@@ -172,6 +172,9 @@ const (
 	DeployServiceRecordBundleProcedure = "/controlplane.v1.DeployService/RecordBundle"
 	// DeployServiceGetBundleProcedure is the fully-qualified name of the DeployService's GetBundle RPC.
 	DeployServiceGetBundleProcedure = "/controlplane.v1.DeployService/GetBundle"
+	// DeployServiceListBundlesProcedure is the fully-qualified name of the DeployService's ListBundles
+	// RPC.
+	DeployServiceListBundlesProcedure = "/controlplane.v1.DeployService/ListBundles"
 	// DeployServiceGetWorkloadConfigProcedure is the fully-qualified name of the DeployService's
 	// GetWorkloadConfig RPC.
 	DeployServiceGetWorkloadConfigProcedure = "/controlplane.v1.DeployService/GetWorkloadConfig"
@@ -535,6 +538,15 @@ type DeployServiceClient interface {
 	// created=false.
 	RecordBundle(context.Context, *connect.Request[v1.RecordDeployBundleRequest]) (*connect.Response[v1.RecordDeployBundleResponse], error)
 	GetBundle(context.Context, *connect.Request[v1.GetDeployBundleRequest]) (*connect.Response[v1.GetDeployBundleResponse], error)
+	// ListBundles pages one environment's recorded bundles, newest first.
+	//
+	// The general reader beside GetBundle's exact lookups: the console, forge's
+	// listing commands, an audit. A list row is the bundle WITHOUT its snapshot
+	// document (see ListDeployBundlesResponse); call GetBundle for that.
+	//
+	// Member, like GetBundle (deploy:read for a machine credential), and org
+	// scoped: another org's environment is NotFound, never an empty page.
+	ListBundles(context.Context, *connect.Request[v1.ListDeployBundlesRequest]) (*connect.Response[v1.ListDeployBundlesResponse], error)
 	// Values require BOTH deploy:read and deploy:config:read. Every read is
 	// synchronously audited. The names-only GetBundle endpoint is unchanged.
 	GetWorkloadConfig(context.Context, *connect.Request[v1.GetWorkloadConfigRequest]) (*connect.Response[v1.GetWorkloadConfigResponse], error)
@@ -1046,6 +1058,13 @@ func NewDeployServiceClient(httpClient connect.HTTPClient, baseURL string, opts 
 			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
 			connect.WithClientOptions(opts...),
 		),
+		listBundles: connect.NewClient[v1.ListDeployBundlesRequest, v1.ListDeployBundlesResponse](
+			httpClient,
+			baseURL+DeployServiceListBundlesProcedure,
+			connect.WithSchema(deployServiceMethods.ByName("ListBundles")),
+			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+			connect.WithClientOptions(opts...),
+		),
 		getWorkloadConfig: connect.NewClient[v1.GetWorkloadConfigRequest, v1.GetWorkloadConfigResponse](
 			httpClient,
 			baseURL+DeployServiceGetWorkloadConfigProcedure,
@@ -1204,6 +1223,7 @@ type deployServiceClient struct {
 	listUsage                    *connect.Client[v1.ListDeployUsageRequest, v1.ListDeployUsageResponse]
 	recordBundle                 *connect.Client[v1.RecordDeployBundleRequest, v1.RecordDeployBundleResponse]
 	getBundle                    *connect.Client[v1.GetDeployBundleRequest, v1.GetDeployBundleResponse]
+	listBundles                  *connect.Client[v1.ListDeployBundlesRequest, v1.ListDeployBundlesResponse]
 	getWorkloadConfig            *connect.Client[v1.GetWorkloadConfigRequest, v1.GetWorkloadConfigResponse]
 	listConvergences             *connect.Client[v1.ListDeployConvergencesRequest, v1.ListDeployConvergencesResponse]
 	openDeployAttempt            *connect.Client[v1.OpenDeployAttemptRequest, v1.OpenDeployAttemptResponse]
@@ -1460,6 +1480,11 @@ func (c *deployServiceClient) RecordBundle(ctx context.Context, req *connect.Req
 // GetBundle calls controlplane.v1.DeployService.GetBundle.
 func (c *deployServiceClient) GetBundle(ctx context.Context, req *connect.Request[v1.GetDeployBundleRequest]) (*connect.Response[v1.GetDeployBundleResponse], error) {
 	return c.getBundle.CallUnary(ctx, req)
+}
+
+// ListBundles calls controlplane.v1.DeployService.ListBundles.
+func (c *deployServiceClient) ListBundles(ctx context.Context, req *connect.Request[v1.ListDeployBundlesRequest]) (*connect.Response[v1.ListDeployBundlesResponse], error) {
+	return c.listBundles.CallUnary(ctx, req)
 }
 
 // GetWorkloadConfig calls controlplane.v1.DeployService.GetWorkloadConfig.
@@ -1856,6 +1881,15 @@ type DeployServiceHandler interface {
 	// created=false.
 	RecordBundle(context.Context, *connect.Request[v1.RecordDeployBundleRequest]) (*connect.Response[v1.RecordDeployBundleResponse], error)
 	GetBundle(context.Context, *connect.Request[v1.GetDeployBundleRequest]) (*connect.Response[v1.GetDeployBundleResponse], error)
+	// ListBundles pages one environment's recorded bundles, newest first.
+	//
+	// The general reader beside GetBundle's exact lookups: the console, forge's
+	// listing commands, an audit. A list row is the bundle WITHOUT its snapshot
+	// document (see ListDeployBundlesResponse); call GetBundle for that.
+	//
+	// Member, like GetBundle (deploy:read for a machine credential), and org
+	// scoped: another org's environment is NotFound, never an empty page.
+	ListBundles(context.Context, *connect.Request[v1.ListDeployBundlesRequest]) (*connect.Response[v1.ListDeployBundlesResponse], error)
 	// Values require BOTH deploy:read and deploy:config:read. Every read is
 	// synchronously audited. The names-only GetBundle endpoint is unchanged.
 	GetWorkloadConfig(context.Context, *connect.Request[v1.GetWorkloadConfigRequest]) (*connect.Response[v1.GetWorkloadConfigResponse], error)
@@ -2363,6 +2397,13 @@ func NewDeployServiceHandler(svc DeployServiceHandler, opts ...connect.HandlerOp
 		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
 		connect.WithHandlerOptions(opts...),
 	)
+	deployServiceListBundlesHandler := connect.NewUnaryHandler(
+		DeployServiceListBundlesProcedure,
+		svc.ListBundles,
+		connect.WithSchema(deployServiceMethods.ByName("ListBundles")),
+		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+		connect.WithHandlerOptions(opts...),
+	)
 	deployServiceGetWorkloadConfigHandler := connect.NewUnaryHandler(
 		DeployServiceGetWorkloadConfigProcedure,
 		svc.GetWorkloadConfig,
@@ -2566,6 +2607,8 @@ func NewDeployServiceHandler(svc DeployServiceHandler, opts ...connect.HandlerOp
 			deployServiceRecordBundleHandler.ServeHTTP(w, r)
 		case DeployServiceGetBundleProcedure:
 			deployServiceGetBundleHandler.ServeHTTP(w, r)
+		case DeployServiceListBundlesProcedure:
+			deployServiceListBundlesHandler.ServeHTTP(w, r)
 		case DeployServiceGetWorkloadConfigProcedure:
 			deployServiceGetWorkloadConfigHandler.ServeHTTP(w, r)
 		case DeployServiceListConvergencesProcedure:
@@ -2797,6 +2840,10 @@ func (UnimplementedDeployServiceHandler) RecordBundle(context.Context, *connect.
 
 func (UnimplementedDeployServiceHandler) GetBundle(context.Context, *connect.Request[v1.GetDeployBundleRequest]) (*connect.Response[v1.GetDeployBundleResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("controlplane.v1.DeployService.GetBundle is not implemented"))
+}
+
+func (UnimplementedDeployServiceHandler) ListBundles(context.Context, *connect.Request[v1.ListDeployBundlesRequest]) (*connect.Response[v1.ListDeployBundlesResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("controlplane.v1.DeployService.ListBundles is not implemented"))
 }
 
 func (UnimplementedDeployServiceHandler) GetWorkloadConfig(context.Context, *connect.Request[v1.GetWorkloadConfigRequest]) (*connect.Response[v1.GetWorkloadConfigResponse], error) {

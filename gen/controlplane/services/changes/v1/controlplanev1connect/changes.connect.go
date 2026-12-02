@@ -24,7 +24,7 @@
 //     member; a token carrying changes:write, changes:launch or obs:read.
 //   - GetChangesSnapshot: a read, and also a token carrying changes:read
 //     (org-wide, or bound to that environment): the credential of an app
-//     not on Reliant hosting, which fetches the snapshot it evaluates. That
+//     not on Reliant Cloud, which fetches the snapshot it evaluates. That
 //     scope reads the snapshot and NOTHING ELSE: every other rpc, the reads
 //     included, refuses a token whose only Changes authority is changes:read
 //     (PermissionDenied, reason "scope_missing").

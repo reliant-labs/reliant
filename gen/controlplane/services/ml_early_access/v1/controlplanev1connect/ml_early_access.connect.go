@@ -84,6 +84,9 @@ const (
 	// MlEarlyAccessServiceListMlEvalSamplesProcedure is the fully-qualified name of the
 	// MlEarlyAccessService's ListMlEvalSamples RPC.
 	MlEarlyAccessServiceListMlEvalSamplesProcedure = "/controlplane.v1.MlEarlyAccessService/ListMlEvalSamples"
+	// MlEarlyAccessServiceRecordMlEvalRunProcedure is the fully-qualified name of the
+	// MlEarlyAccessService's RecordMlEvalRun RPC.
+	MlEarlyAccessServiceRecordMlEvalRunProcedure = "/controlplane.v1.MlEarlyAccessService/RecordMlEvalRun"
 	// MlEarlyAccessServiceListMlModelsProcedure is the fully-qualified name of the
 	// MlEarlyAccessService's ListMlModels RPC.
 	MlEarlyAccessServiceListMlModelsProcedure = "/controlplane.v1.MlEarlyAccessService/ListMlModels"
@@ -192,6 +195,25 @@ type MlEarlyAccessServiceClient interface {
 	//
 	// forge:custom — an early-access read with no table behind it yet.
 	ListMlEvalSamples(context.Context, *connect.Request[v1.ListMlEvalSamplesRequest]) (*connect.Response[v1.ListMlEvalSamplesResponse], error)
+	// RecordMlEvalRun records one eval verdict: the forge.eval-verdict/v1
+	// document `forge ml eval check --json` wrote, sent by `forge ml eval
+	// record` against the candidate's model digest. The document travels as
+	// its own text and is decoded here with this control plane's types, so a
+	// newer forge's extra keys never refuse it. Samples stay in the
+	// customer's bucket: only samples_uri is stored.
+	//
+	// Unlike the reads, a machine credential may record (a CI step does): its
+	// org is the credential's and it needs deploy:read, as RecordTestRun. A
+	// person records into the org the request names (org_id, or the hosted
+	// project's org) as a member. Either way the org needs the "ml"
+	// entitlement.
+	//
+	// A control plane without this rpc answers Unimplemented; forge then says
+	// this control plane cannot record eval runs yet.
+	//
+	// forge:custom — evidence about a model, recorded from a document; not an
+	// entity of the generic CRUD kit.
+	RecordMlEvalRun(context.Context, *connect.Request[v1.RecordMlEvalRunRequest]) (*connect.Response[v1.RecordMlEvalRunResponse], error)
 	// ListMlModels lists models with their aliases and serving summary.
 	//
 	// forge:custom — an early-access read with no table behind it yet.
@@ -349,6 +371,12 @@ func NewMlEarlyAccessServiceClient(httpClient connect.HTTPClient, baseURL string
 			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
 			connect.WithClientOptions(opts...),
 		),
+		recordMlEvalRun: connect.NewClient[v1.RecordMlEvalRunRequest, v1.RecordMlEvalRunResponse](
+			httpClient,
+			baseURL+MlEarlyAccessServiceRecordMlEvalRunProcedure,
+			connect.WithSchema(mlEarlyAccessServiceMethods.ByName("RecordMlEvalRun")),
+			connect.WithClientOptions(opts...),
+		),
 		listMlModels: connect.NewClient[v1.ListMlModelsRequest, v1.ListMlModelsResponse](
 			httpClient,
 			baseURL+MlEarlyAccessServiceListMlModelsProcedure,
@@ -406,6 +434,7 @@ type mlEarlyAccessServiceClient struct {
 	listMlEvalRuns          *connect.Client[v1.ListMlEvalRunsRequest, v1.ListMlEvalRunsResponse]
 	getMlEvalRun            *connect.Client[v1.GetMlEvalRunRequest, v1.GetMlEvalRunResponse]
 	listMlEvalSamples       *connect.Client[v1.ListMlEvalSamplesRequest, v1.ListMlEvalSamplesResponse]
+	recordMlEvalRun         *connect.Client[v1.RecordMlEvalRunRequest, v1.RecordMlEvalRunResponse]
 	listMlModels            *connect.Client[v1.ListMlModelsRequest, v1.ListMlModelsResponse]
 	getMlModel              *connect.Client[v1.GetMlModelRequest, v1.GetMlModelResponse]
 	getMlModelVersion       *connect.Client[v1.GetMlModelVersionRequest, v1.GetMlModelVersionResponse]
@@ -498,6 +527,11 @@ func (c *mlEarlyAccessServiceClient) GetMlEvalRun(ctx context.Context, req *conn
 // ListMlEvalSamples calls controlplane.v1.MlEarlyAccessService.ListMlEvalSamples.
 func (c *mlEarlyAccessServiceClient) ListMlEvalSamples(ctx context.Context, req *connect.Request[v1.ListMlEvalSamplesRequest]) (*connect.Response[v1.ListMlEvalSamplesResponse], error) {
 	return c.listMlEvalSamples.CallUnary(ctx, req)
+}
+
+// RecordMlEvalRun calls controlplane.v1.MlEarlyAccessService.RecordMlEvalRun.
+func (c *mlEarlyAccessServiceClient) RecordMlEvalRun(ctx context.Context, req *connect.Request[v1.RecordMlEvalRunRequest]) (*connect.Response[v1.RecordMlEvalRunResponse], error) {
+	return c.recordMlEvalRun.CallUnary(ctx, req)
 }
 
 // ListMlModels calls controlplane.v1.MlEarlyAccessService.ListMlModels.
@@ -617,6 +651,25 @@ type MlEarlyAccessServiceHandler interface {
 	//
 	// forge:custom — an early-access read with no table behind it yet.
 	ListMlEvalSamples(context.Context, *connect.Request[v1.ListMlEvalSamplesRequest]) (*connect.Response[v1.ListMlEvalSamplesResponse], error)
+	// RecordMlEvalRun records one eval verdict: the forge.eval-verdict/v1
+	// document `forge ml eval check --json` wrote, sent by `forge ml eval
+	// record` against the candidate's model digest. The document travels as
+	// its own text and is decoded here with this control plane's types, so a
+	// newer forge's extra keys never refuse it. Samples stay in the
+	// customer's bucket: only samples_uri is stored.
+	//
+	// Unlike the reads, a machine credential may record (a CI step does): its
+	// org is the credential's and it needs deploy:read, as RecordTestRun. A
+	// person records into the org the request names (org_id, or the hosted
+	// project's org) as a member. Either way the org needs the "ml"
+	// entitlement.
+	//
+	// A control plane without this rpc answers Unimplemented; forge then says
+	// this control plane cannot record eval runs yet.
+	//
+	// forge:custom — evidence about a model, recorded from a document; not an
+	// entity of the generic CRUD kit.
+	RecordMlEvalRun(context.Context, *connect.Request[v1.RecordMlEvalRunRequest]) (*connect.Response[v1.RecordMlEvalRunResponse], error)
 	// ListMlModels lists models with their aliases and serving summary.
 	//
 	// forge:custom — an early-access read with no table behind it yet.
@@ -770,6 +823,12 @@ func NewMlEarlyAccessServiceHandler(svc MlEarlyAccessServiceHandler, opts ...con
 		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
 		connect.WithHandlerOptions(opts...),
 	)
+	mlEarlyAccessServiceRecordMlEvalRunHandler := connect.NewUnaryHandler(
+		MlEarlyAccessServiceRecordMlEvalRunProcedure,
+		svc.RecordMlEvalRun,
+		connect.WithSchema(mlEarlyAccessServiceMethods.ByName("RecordMlEvalRun")),
+		connect.WithHandlerOptions(opts...),
+	)
 	mlEarlyAccessServiceListMlModelsHandler := connect.NewUnaryHandler(
 		MlEarlyAccessServiceListMlModelsProcedure,
 		svc.ListMlModels,
@@ -841,6 +900,8 @@ func NewMlEarlyAccessServiceHandler(svc MlEarlyAccessServiceHandler, opts ...con
 			mlEarlyAccessServiceGetMlEvalRunHandler.ServeHTTP(w, r)
 		case MlEarlyAccessServiceListMlEvalSamplesProcedure:
 			mlEarlyAccessServiceListMlEvalSamplesHandler.ServeHTTP(w, r)
+		case MlEarlyAccessServiceRecordMlEvalRunProcedure:
+			mlEarlyAccessServiceRecordMlEvalRunHandler.ServeHTTP(w, r)
 		case MlEarlyAccessServiceListMlModelsProcedure:
 			mlEarlyAccessServiceListMlModelsHandler.ServeHTTP(w, r)
 		case MlEarlyAccessServiceGetMlModelProcedure:
@@ -926,6 +987,10 @@ func (UnimplementedMlEarlyAccessServiceHandler) GetMlEvalRun(context.Context, *c
 
 func (UnimplementedMlEarlyAccessServiceHandler) ListMlEvalSamples(context.Context, *connect.Request[v1.ListMlEvalSamplesRequest]) (*connect.Response[v1.ListMlEvalSamplesResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("controlplane.v1.MlEarlyAccessService.ListMlEvalSamples is not implemented"))
+}
+
+func (UnimplementedMlEarlyAccessServiceHandler) RecordMlEvalRun(context.Context, *connect.Request[v1.RecordMlEvalRunRequest]) (*connect.Response[v1.RecordMlEvalRunResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("controlplane.v1.MlEarlyAccessService.RecordMlEvalRun is not implemented"))
 }
 
 func (UnimplementedMlEarlyAccessServiceHandler) ListMlModels(context.Context, *connect.Request[v1.ListMlModelsRequest]) (*connect.Response[v1.ListMlModelsResponse], error) {

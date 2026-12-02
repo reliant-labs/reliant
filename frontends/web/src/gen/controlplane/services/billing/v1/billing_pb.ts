@@ -5641,7 +5641,7 @@ export const BillingService: GenService<{
    * the compute pair above. Separate from it because the two cap different
    * products through different gates; see SetCurrentUserInfraOverageRequest.
    *
-   * Deprecated for hosting: Reliant hosting (PAYG) is bounded by the
+   * Deprecated for hosting: Reliant Cloud (PAYG) is bounded by the
    * organization's hosting budget instead (SetUsageBillingBudget, read back by
    * GetCurrentUserUsageBilling). This per-user cap never gates hosted
    * admission. The RPC keeps working for v1 clients and is not removed.
