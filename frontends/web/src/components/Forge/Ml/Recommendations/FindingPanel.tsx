@@ -5,8 +5,8 @@
  * seen, why it matters, the impact, the evidence (chart with its events,
  * table with subject links, facts, the pod-start breakdown), the rule, the
  * adopt-first fix (the KCL diff coloured by line, or the command), the
- * actions (writes refused in the demo; a proposed fix links its PR) and how
- * the fix is verified.
+ * actions (triage, FindingTriage.tsx; a proposed fix links its PR), how the
+ * fix is verified, and the finding's history.
  */
 
 import { ExternalLink, GitPullRequest } from "lucide-react";
@@ -38,6 +38,7 @@ import {
 } from "../kit";
 import { DEMO_READ_ONLY, NO_PRICE_SHEET } from "../Fleet/parts";
 import { CopyButton, CopyCommand } from "./CopyCommand";
+import { FindingHistory, FindingTriage, usePersonName } from "./FindingTriage";
 import { fixKindLabel, impactGpuHours, impactText, impactUsd, isPriced, parseDiff, prNumber } from "./recsModel";
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
@@ -71,10 +72,11 @@ export function KclDiff({ diff, path }: { diff: string; path: string }) {
   );
 }
 
-export function FindingPanel({ finding: f, onClose }: { finding: MlFinding; onClose: () => void }) {
+export function FindingPanel({ finding: f, stored = false, onClose }: { finding: MlFinding; stored?: boolean; onClose: () => void }) {
   const sev = severityOf(f.severity);
   const state = findingStateOf(f.state);
   const nowMs = Date.now();
+  const name = usePersonName();
   const fix = f.fix;
   return (
     <SidePanel
@@ -85,7 +87,7 @@ export function FindingPanel({ finding: f, onClose }: { finding: MlFinding; onCl
       meta={
         <span className="inline-flex flex-wrap items-center gap-x-3 gap-y-1">
           <StatusDot tone={sev.tone} label={sev.label} />
-          <StatusDot tone={state.tone} label={`${state.label}${f.assignee ? ` · ${f.assignee}` : ""}`} />
+          <StatusDot tone={state.tone} label={`${state.label}${f.assignee ? ` · ${name(f.assignee)}` : ""}`} />
           <span>{findingCategoryOf(f.category).label}</span>
           <span>
             first seen {fmtAgo(tsMs(f.firstSeenAt), nowMs)} · last {fmtAgo(tsMs(f.lastSeenAt), nowMs)}
@@ -186,16 +188,19 @@ export function FindingPanel({ finding: f, onClose }: { finding: MlFinding; onCl
           </Button>
         ) : null}
         {fix?.command && <CopyButton text={fix.command} />}
-        {["Assign", "Snooze", "Dismiss with reason"].map((a) => (
-          <Button key={a} variant="outline" size="sm" disabled title={DEMO_READ_ONLY}>
-            {a}
-          </Button>
-        ))}
       </div>
+      <FindingTriage finding={f} stored={stored} />
       {f.verify && (
         <p className="text-ui text-ink-muted">
           <span className="font-medium text-ink">After fix: </span>
           {f.verify}
+        </p>
+      )}
+      {f.resolveReason && (
+        <p className="text-ui text-ink-muted" data-testid="ml-finding-resolution">
+          {findingStateOf(f.state).label}
+          {f.resolvedBy ? ` by ${name(f.resolvedBy)}` : ""}
+          {f.resolvedAt ? ` ${fmtAgo(tsMs(f.resolvedAt), nowMs)}` : ""}: {f.resolveReason}
         </p>
       )}
       {f.dismissReason && <p className="text-ui text-ink-muted">Dismissed: {f.dismissReason}</p>}
@@ -209,6 +214,9 @@ export function FindingPanel({ finding: f, onClose }: { finding: MlFinding; onCl
             </li>
           ))}
         </ul>
+      </Section>
+      <Section title="History">
+        <FindingHistory finding={f} stored={stored} />
       </Section>
     </SidePanel>
   );

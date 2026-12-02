@@ -330,6 +330,13 @@ message ClaimableLimits {
   // whole GiB); the platform provisions database_storage_mib whatever it
   // declares.
   int32 database_declared_storage_gib = 15;
+
+  // Managed key-value stores (forge.KeyValueStore on hosting): how many, the
+  // largest memoryMiB each may declare (the platform sizes the pod from it),
+  // and the largest storageGiB a durable one may declare. No backups.
+  int32 max_key_value_stores = 16;
+  int32 key_value_store_memory_mib = 17;
+  int32 key_value_store_declared_storage_gib = 18;
 }
 
 // ClaimableUnavailableCause is one reason claimable deploys, or their compute,

@@ -44,6 +44,11 @@ const (
 	// A workload inside the tenant's own cluster. No forge CR and no hosted
 	// render path: this tier is declared and refused, not deployed.
 	DeployTier_DEPLOY_TIER_CLUSTER DeployTier = 4
+	// A managed key-value store: one dedicated single-node Valkey (the
+	// Redis-protocol server) with its own volume when durable, run by the
+	// platform in the environment's namespace (forge.KeyValueStore on
+	// forge.OnHosted; CR kind ManagedKeyValueStore).
+	DeployTier_DEPLOY_TIER_KEY_VALUE_STORE DeployTier = 5
 )
 
 // Enum value maps for DeployTier.
@@ -54,13 +59,15 @@ var (
 		2: "DEPLOY_TIER_BACKEND",
 		3: "DEPLOY_TIER_DATABASE",
 		4: "DEPLOY_TIER_CLUSTER",
+		5: "DEPLOY_TIER_KEY_VALUE_STORE",
 	}
 	DeployTier_value = map[string]int32{
-		"DEPLOY_TIER_UNSPECIFIED": 0,
-		"DEPLOY_TIER_STATIC":      1,
-		"DEPLOY_TIER_BACKEND":     2,
-		"DEPLOY_TIER_DATABASE":    3,
-		"DEPLOY_TIER_CLUSTER":     4,
+		"DEPLOY_TIER_UNSPECIFIED":     0,
+		"DEPLOY_TIER_STATIC":          1,
+		"DEPLOY_TIER_BACKEND":         2,
+		"DEPLOY_TIER_DATABASE":        3,
+		"DEPLOY_TIER_CLUSTER":         4,
+		"DEPLOY_TIER_KEY_VALUE_STORE": 5,
 	}
 )
 
@@ -2877,6 +2884,7 @@ type Deployment struct {
 	// This is the JSON of forge's `v1alpha1.<Tier>Spec` for this deployment's
 	// tier (github.com/reliant-labs/forge/pkg/deploy/v1alpha1): WorkloadSpec
 	// for BACKEND, StaticSiteSpec for STATIC, ManagedDatabaseSpec for DATABASE,
+	// ManagedKeyValueStoreSpec for KEY_VALUE_STORE,
 	// in forge's own camelCase json tags. There is deliberately NO proto mirror
 	// of those types. One Go type defines the tier, forge's, and a second
 	// schema here could only ever disagree with it. The same document is what
@@ -9233,14 +9241,15 @@ const file_controlplane_v1_deploy_proto_rawDesc = "" +
 	"\tnamespace\x18\x03 \x01(\tR\tnamespace\x12#\n" +
 	"\rresource_name\x18\x04 \x01(\tR\fresourceName\x12U\n" +
 	"\x19last_reconcile_attempt_at\x18\x05 \x01(\v2\x1a.google.protobuf.TimestampR\x16lastReconcileAttemptAt\x121\n" +
-	"\x14consecutive_failures\x18\x06 \x01(\x05R\x13consecutiveFailures*\x8d\x01\n" +
+	"\x14consecutive_failures\x18\x06 \x01(\x05R\x13consecutiveFailures*\xae\x01\n" +
 	"\n" +
 	"DeployTier\x12\x1b\n" +
 	"\x17DEPLOY_TIER_UNSPECIFIED\x10\x00\x12\x16\n" +
 	"\x12DEPLOY_TIER_STATIC\x10\x01\x12\x17\n" +
 	"\x13DEPLOY_TIER_BACKEND\x10\x02\x12\x18\n" +
 	"\x14DEPLOY_TIER_DATABASE\x10\x03\x12\x17\n" +
-	"\x13DEPLOY_TIER_CLUSTER\x10\x04*\xda\x01\n" +
+	"\x13DEPLOY_TIER_CLUSTER\x10\x04\x12\x1f\n" +
+	"\x1bDEPLOY_TIER_KEY_VALUE_STORE\x10\x05*\xda\x01\n" +
 	"\x15DeployEnvironmentKind\x12'\n" +
 	"#DEPLOY_ENVIRONMENT_KIND_UNSPECIFIED\x10\x00\x12&\n" +
 	"\"DEPLOY_ENVIRONMENT_KIND_PERSISTENT\x10\x01\x12#\n" +

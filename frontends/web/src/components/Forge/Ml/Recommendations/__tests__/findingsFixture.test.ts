@@ -68,12 +68,13 @@ describe("findings fixture", () => {
     expect(new Set(ids).size).toBe(ids.length);
   });
 
-  it("hides fixed and dismissed findings unless asked", () => {
+  it("hides fixed, resolved and dismissed findings unless asked", () => {
     const open = list(false).findings;
-    expect(open.some((f) => f.state === MlFindingState.FIXED || f.state === MlFindingState.DISMISSED)).toBe(false);
-    expect(open.length).toBe(Object.values(FINDINGS).length - 2);
+    expect(open.some((f) => f.state === MlFindingState.FIXED || f.state === MlFindingState.DISMISSED || f.state === MlFindingState.RESOLVED)).toBe(false);
+    expect(open.length).toBe(Object.values(FINDINGS).length - 3);
+    expect(list(false).stored).toBe(true);
     const all = list(true).findings;
-    expect(all.filter((f) => f.state === MlFindingState.ASSIGNED).map((f) => f.assignee)).toContain("maya");
+    expect(all.filter((f) => f.state === MlFindingState.ASSIGNED).map((f) => f.assignee)).toContain("user-maya");
     expect(all.find((f) => f.state === MlFindingState.FIX_PROPOSED)?.prUrl).toBe("https://github.com/acme/shop/pull/412");
     expect(all.some((f) => f.state === MlFindingState.SNOOZED)).toBe(true);
   });

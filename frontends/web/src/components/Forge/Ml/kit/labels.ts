@@ -161,6 +161,7 @@ export const findingStateOf = table<MlFindingState>({
   [MlFindingState.FIXED]: { label: "Fixed", tone: "success" },
   [MlFindingState.DISMISSED]: { label: "Dismissed", tone: "neutral" },
   [MlFindingState.SNOOZED]: { label: "Snoozed", tone: "neutral" },
+  [MlFindingState.RESOLVED]: { label: "Resolved", tone: "success" },
 });
 
 export const impactUnitOf = table<MlImpactUnit>({
