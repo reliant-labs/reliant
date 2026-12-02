@@ -1,0 +1,57 @@
+{
+  "key": "attio",
+  "version": 1,
+  "name": "Attio",
+  "kind": "GTM_CRM_CONNECTOR_KIND_MCP",
+  "server_or_integration": "attio",
+  "crm_system": "attio",
+  "sources": [
+    "Tool names: Attio MCP's supported tools, https://docs.attio.com/mcp/overview (upsert-record, create-note, search-records, list-records, update-record, create-record), checked 2026-12-02.",
+    "Objects and attribute slugs: https://docs.attio.com/docs/standard-objects/standard-objects-people (email_addresses, name, job_title, linkedin), .../standard-objects-companies (domains, name), .../standard-objects-deals (name, stage, owner, associated_people, associated_company).",
+    "Argument names (object, matching_attribute, values; parent_object, parent_record_id, title, format, content) follow Attio's REST API (assert record, create note); the MCP tools' own input schemas are not published, so TestCrmConnector and a first real call confirm them.",
+    "Value formats: a personal name as \"Last, First\" (attribute-types-personal-name), email addresses and domains as lists of strings (attribute-types-email-address, attribute-types-domain), a status by its title (attribute-types-status)."
+  ],
+  "mapping": {
+    "contact_upsert": {
+      "tool": "mcp__attio__upsert-record",
+      "args": {
+        "object": "people",
+        "matching_attribute": "email_addresses",
+        "values": {
+          "email_addresses": ["{{contact.email}}"],
+          "name": "{{contact.name_last_first?}}",
+          "job_title": "{{contact.title?}}",
+          "linkedin": "{{contact.linkedin_url?}}"
+        }
+      }
+    },
+    "account_upsert": {
+      "tool": "mcp__attio__upsert-record",
+      "args": {
+        "object": "companies",
+        "matching_attribute": "domains",
+        "values": {
+          "domains": ["{{account.domain}}"],
+          "name": "{{account.name?}}"
+        }
+      }
+    },
+    "activity_log": {
+      "tool": "mcp__attio__create-note",
+      "args": {
+        "parent_object": "people",
+        "parent_record_id": "{{contact.crm_id}}",
+        "title": "{{activity.title}}",
+        "format": "plaintext",
+        "content": "{{activity.text}}"
+      }
+    },
+    "deal_stage": {
+      "stage_map": {
+        "MEETING": "<set: your Attio deal stage for a meeting>",
+        "NOT_A_FIT": "<set: your Attio deal stage for not a fit>"
+      }
+    }
+  },
+  "instructions_md": "Attio is reached through its MCP server (tools mcp__attio__*). Rows with a rendered call: make the call exactly as given, then acknowledge with ack_gtm_crm_sync: DONE with the id of the record or note Attio returned, FAILED with Attio's error, or SKIPPED with why.\n\nIf Attio rejects a call's arguments (its tool schema names them differently), read the tool's input schema, make the equivalent call with the same values, acknowledge DONE, and tell the person the connector's mapping needs that change.\n\nDeal stage rows (no call is rendered; crm_stage is the stage to set):\n1. Find the person's record (search-records on people by the contact's email) and their open deal (list-records on deals filtered by associated_people).\n2. If the deal's current stage is not the one GTM set last (a person moved it in Attio), do not change it: acknowledge SKIPPED, saying so.\n3. Otherwise set the deal's stage to crm_stage (update-record on the deal). If the person has no deal, create one (create-record on deals) named after their company, with the stage crm_stage, the person in associated_people and their company in associated_company; deals need an owner, so ask the person who owns GTM deals if you do not know, and acknowledge FAILED until they say.\n4. Acknowledge DONE with the deal's record id.\n\nNever write a deal's owner or value, and never overwrite a field a person set in Attio."
+}

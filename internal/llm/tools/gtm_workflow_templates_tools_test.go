@@ -15,9 +15,7 @@ import (
 // list as each lands; TestGTMWorkflowTemplates_RequiredToolsExist fails on an
 // entry that is registered already.
 var pendingGTMTools = map[string]string{
-	"record_gtm_reply":    "N7 reply ingest",
-	"list_gtm_crm_outbox": "N12 CRM outbox and mapping",
-	"ack_gtm_crm_sync":    "N12 CRM outbox and mapping",
+	"record_gtm_reply": "N7 reply ingest",
 }
 
 // Every tool a seeded template requires is registered, or named in

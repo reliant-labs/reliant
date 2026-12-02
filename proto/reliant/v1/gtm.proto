@@ -7,6 +7,7 @@ import "buf/validate/validate.proto";
 import "forge/v1/forge.proto";
 import "google/protobuf/timestamp.proto";
 import "reliant/v1/gtm_common.proto";
+import "reliant/v1/gtm_crm.proto";
 import "reliant/v1/gtm_outcomes.proto";
 import "reliant/v1/gtm_prospects.proto";
 import "reliant/v1/gtm_steps.proto";
@@ -1401,6 +1402,123 @@ service GtmService {
           id: "org_id"
         }
         scope: "org_id"
+      }
+    };
+  }
+
+  // --- CRM sync (messages in gtm_crm.proto). ---
+
+  // ListCrmOutbox lists the org's CRM outbox rows of a status (PENDING by
+  // default), oldest first, each rendered with the org's enabled connector:
+  // the tool call to make, or the connector's instructions for a verb it
+  // does not map. What the "CRM sync" workflow reads.
+  rpc ListCrmOutbox(ListCrmOutboxRequest) returns (ListCrmOutboxResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {none: "read-only"}
+    };
+  }
+
+  // AckCrmSync settles a PENDING outbox row: DONE (a contact's or account's
+  // upsert writes crm_ref back as its crm_id), SKIPPED, or FAILED (it stays
+  // PENDING until its attempts run out). Acknowledging a settled row again
+  // with the same status and ref changes nothing.
+  rpc AckCrmSync(AckCrmSyncRequest) returns (AckCrmSyncResponse) {
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {
+        verb: "ack_sync"
+        target: {
+          kind: "gtm_crm_outbox"
+          id: "id"
+        }
+        scope: "org_id"
+        detail: ["status"]
+      }
+    };
+  }
+
+  // RetryCrmSync puts a FAILED or SKIPPED row back to PENDING with its
+  // attempts reset. A person's act: an agent is PermissionDenied.
+  rpc RetryCrmSync(RetryCrmSyncRequest) returns (RetryCrmSyncResponse) {
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {
+        verb: "retry_sync"
+        target: {
+          kind: "gtm_crm_outbox"
+          id: "id"
+        }
+        scope: "org_id"
+      }
+    };
+  }
+
+  // ListCrmConnectors lists the org's CRM connectors by name, seeding the
+  // defaults (disabled) first.
+  rpc ListCrmConnectors(ListCrmConnectorsRequest) returns (ListCrmConnectorsResponse) {
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {none: "read; a first read seeds the org's default connectors, disabled"}
+    };
+  }
+
+  // UpsertCrmConnector creates a connector (id empty) or replaces one at the
+  // revision read; the mapping is validated. Enabling one disables the
+  // org's others. A person's act: an agent is PermissionDenied.
+  rpc UpsertCrmConnector(UpsertCrmConnectorRequest) returns (UpsertCrmConnectorResponse) {
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {
+        verb: "upsert"
+        target: {
+          kind: "gtm_crm_connector"
+          id: "response.connector.id"
+          label: "response.connector.name"
+        }
+        scope: "org_id"
+        detail: ["enabled"]
+      }
+    };
+  }
+
+  // TestCrmConnector renders a made-up sample row of every kind with a
+  // mapping, stored or not, so a person sees the calls it would make. A
+  // person's act: an agent is PermissionDenied.
+  rpc TestCrmConnector(TestCrmConnectorRequest) returns (TestCrmConnectorResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {none: "renders sample rows; stores nothing"}
+    };
+  }
+
+  // GetGtmSettings returns the org's GTM settings (the defaults, revision
+  // 0, when none is saved).
+  // forge:custom — the org's settings (gtm_org_settings) through the domain service, not CRUD.
+  rpc GetGtmSettings(GetGtmSettingsRequest) returns (GetGtmSettingsResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {none: "read-only"}
+    };
+  }
+
+  // UpdateGtmSettings writes the org's GTM settings at the revision read
+  // (0 for none saved). A person's act: an agent is PermissionDenied.
+  // forge:custom — the org's settings (gtm_org_settings) through the domain service, not CRUD.
+  rpc UpdateGtmSettings(UpdateGtmSettingsRequest) returns (UpdateGtmSettingsResponse) {
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {
+        verb: "update"
+        target: {
+          kind: "gtm_settings"
+          id: "org_id"
+        }
+        scope: "org_id"
+        detail: ["crm_include_bodies"]
       }
     };
   }

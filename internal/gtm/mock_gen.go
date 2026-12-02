@@ -19,7 +19,7 @@ import (
 )
 
 // forge:section MockService
-// forge:hash=ab2dc681536c12a0a9916b7f9a72290d5584d00bf6683910421a046e78f4f66b
+// forge:hash=982693831bee62eb59b65df73ea92f98958501a196b703cb442d003619be07f3
 
 // MockService is a test mock for the Service interface.
 //
@@ -119,6 +119,14 @@ type MockService struct {
 	SetCampaignDefaultAngleFunc    func(context.Context, Actor, SetCampaignDefaultAngleInput) (CampaignDefaultAngle, error)
 	GetDraftingBriefFunc           func(context.Context, Actor, GetDraftingBriefInput) (DraftingBrief, error)
 	GetCampaignBriefFunc           func(context.Context, Actor, GetCampaignBriefInput) (CampaignBrief, error)
+	ListCrmOutboxFunc              func(context.Context, Actor, ListCrmOutboxInput) (ListCrmOutboxResult, error)
+	AckCrmSyncFunc                 func(context.Context, Actor, AckCrmSyncInput) (AckCrmSyncResult, error)
+	RetryCrmSyncFunc               func(context.Context, Actor, RetryCrmSyncInput) (CRMOutboxRow, error)
+	ListCrmConnectorsFunc          func(context.Context, Actor) ([]CRMConnector, error)
+	UpsertCrmConnectorFunc         func(context.Context, Actor, UpsertCrmConnectorInput) (CRMConnector, error)
+	TestCrmConnectorFunc           func(context.Context, Actor, TestCrmConnectorInput) (TestCrmConnectorResult, error)
+	GetGtmSettingsFunc             func(context.Context, Actor) (Settings, error)
+	UpdateGtmSettingsFunc          func(context.Context, Actor, UpdateGtmSettingsInput) (Settings, error)
 }
 
 // GetAccess records the call and delegates to GetAccessFunc when set.
@@ -920,6 +928,78 @@ func (m *MockService) GetCampaignBrief(ctx context.Context, actor Actor, in GetC
 		return m.GetCampaignBriefFunc(ctx, actor, in)
 	}
 	return CampaignBrief{}, contractkit.MockNotSet("MockService", "GetCampaignBrief")
+}
+
+// ListCrmOutbox records the call and delegates to ListCrmOutboxFunc when set.
+func (m *MockService) ListCrmOutbox(ctx context.Context, actor Actor, in ListCrmOutboxInput) (ListCrmOutboxResult, error) {
+	m.Recorder.Record("ListCrmOutbox", ctx, actor, in)
+	if m.ListCrmOutboxFunc != nil {
+		return m.ListCrmOutboxFunc(ctx, actor, in)
+	}
+	return ListCrmOutboxResult{}, contractkit.MockNotSet("MockService", "ListCrmOutbox")
+}
+
+// AckCrmSync records the call and delegates to AckCrmSyncFunc when set.
+func (m *MockService) AckCrmSync(ctx context.Context, actor Actor, in AckCrmSyncInput) (AckCrmSyncResult, error) {
+	m.Recorder.Record("AckCrmSync", ctx, actor, in)
+	if m.AckCrmSyncFunc != nil {
+		return m.AckCrmSyncFunc(ctx, actor, in)
+	}
+	return AckCrmSyncResult{}, contractkit.MockNotSet("MockService", "AckCrmSync")
+}
+
+// RetryCrmSync records the call and delegates to RetryCrmSyncFunc when set.
+func (m *MockService) RetryCrmSync(ctx context.Context, actor Actor, in RetryCrmSyncInput) (CRMOutboxRow, error) {
+	m.Recorder.Record("RetryCrmSync", ctx, actor, in)
+	if m.RetryCrmSyncFunc != nil {
+		return m.RetryCrmSyncFunc(ctx, actor, in)
+	}
+	return CRMOutboxRow{}, contractkit.MockNotSet("MockService", "RetryCrmSync")
+}
+
+// ListCrmConnectors records the call and delegates to ListCrmConnectorsFunc when set.
+func (m *MockService) ListCrmConnectors(ctx context.Context, actor Actor) ([]CRMConnector, error) {
+	m.Recorder.Record("ListCrmConnectors", ctx, actor)
+	if m.ListCrmConnectorsFunc != nil {
+		return m.ListCrmConnectorsFunc(ctx, actor)
+	}
+	return nil, contractkit.MockNotSet("MockService", "ListCrmConnectors")
+}
+
+// UpsertCrmConnector records the call and delegates to UpsertCrmConnectorFunc when set.
+func (m *MockService) UpsertCrmConnector(ctx context.Context, actor Actor, in UpsertCrmConnectorInput) (CRMConnector, error) {
+	m.Recorder.Record("UpsertCrmConnector", ctx, actor, in)
+	if m.UpsertCrmConnectorFunc != nil {
+		return m.UpsertCrmConnectorFunc(ctx, actor, in)
+	}
+	return CRMConnector{}, contractkit.MockNotSet("MockService", "UpsertCrmConnector")
+}
+
+// TestCrmConnector records the call and delegates to TestCrmConnectorFunc when set.
+func (m *MockService) TestCrmConnector(ctx context.Context, actor Actor, in TestCrmConnectorInput) (TestCrmConnectorResult, error) {
+	m.Recorder.Record("TestCrmConnector", ctx, actor, in)
+	if m.TestCrmConnectorFunc != nil {
+		return m.TestCrmConnectorFunc(ctx, actor, in)
+	}
+	return TestCrmConnectorResult{}, contractkit.MockNotSet("MockService", "TestCrmConnector")
+}
+
+// GetGtmSettings records the call and delegates to GetGtmSettingsFunc when set.
+func (m *MockService) GetGtmSettings(ctx context.Context, actor Actor) (Settings, error) {
+	m.Recorder.Record("GetGtmSettings", ctx, actor)
+	if m.GetGtmSettingsFunc != nil {
+		return m.GetGtmSettingsFunc(ctx, actor)
+	}
+	return Settings{}, contractkit.MockNotSet("MockService", "GetGtmSettings")
+}
+
+// UpdateGtmSettings records the call and delegates to UpdateGtmSettingsFunc when set.
+func (m *MockService) UpdateGtmSettings(ctx context.Context, actor Actor, in UpdateGtmSettingsInput) (Settings, error) {
+	m.Recorder.Record("UpdateGtmSettings", ctx, actor, in)
+	if m.UpdateGtmSettingsFunc != nil {
+		return m.UpdateGtmSettingsFunc(ctx, actor, in)
+	}
+	return Settings{}, contractkit.MockNotSet("MockService", "UpdateGtmSettings")
 }
 
 // MockServiceGetAccessCall is one recorded call of MockService.GetAccess, one
@@ -2870,6 +2950,178 @@ func (m *MockService) GetCampaignBriefCalls() []MockServiceGetCampaignBriefCall 
 	return out
 }
 
+// MockServiceListCrmOutboxCall is one recorded call of MockService.ListCrmOutbox, one
+// field per parameter.
+type MockServiceListCrmOutboxCall struct {
+	Ctx   context.Context
+	Actor Actor
+	In    ListCrmOutboxInput
+}
+
+// ListCrmOutboxCalls returns every recorded ListCrmOutbox call, oldest first, with
+// its arguments typed. It reads the same log as Calls("ListCrmOutbox").
+func (m *MockService) ListCrmOutboxCalls() []MockServiceListCrmOutboxCall {
+	var out []MockServiceListCrmOutboxCall
+	for _, c := range m.Recorder.Calls("ListCrmOutbox") {
+		var r MockServiceListCrmOutboxCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Actor, _ = c.Args[1].(Actor)
+		r.In, _ = c.Args[2].(ListCrmOutboxInput)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServiceAckCrmSyncCall is one recorded call of MockService.AckCrmSync, one
+// field per parameter.
+type MockServiceAckCrmSyncCall struct {
+	Ctx   context.Context
+	Actor Actor
+	In    AckCrmSyncInput
+}
+
+// AckCrmSyncCalls returns every recorded AckCrmSync call, oldest first, with
+// its arguments typed. It reads the same log as Calls("AckCrmSync").
+func (m *MockService) AckCrmSyncCalls() []MockServiceAckCrmSyncCall {
+	var out []MockServiceAckCrmSyncCall
+	for _, c := range m.Recorder.Calls("AckCrmSync") {
+		var r MockServiceAckCrmSyncCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Actor, _ = c.Args[1].(Actor)
+		r.In, _ = c.Args[2].(AckCrmSyncInput)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServiceRetryCrmSyncCall is one recorded call of MockService.RetryCrmSync, one
+// field per parameter.
+type MockServiceRetryCrmSyncCall struct {
+	Ctx   context.Context
+	Actor Actor
+	In    RetryCrmSyncInput
+}
+
+// RetryCrmSyncCalls returns every recorded RetryCrmSync call, oldest first, with
+// its arguments typed. It reads the same log as Calls("RetryCrmSync").
+func (m *MockService) RetryCrmSyncCalls() []MockServiceRetryCrmSyncCall {
+	var out []MockServiceRetryCrmSyncCall
+	for _, c := range m.Recorder.Calls("RetryCrmSync") {
+		var r MockServiceRetryCrmSyncCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Actor, _ = c.Args[1].(Actor)
+		r.In, _ = c.Args[2].(RetryCrmSyncInput)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServiceListCrmConnectorsCall is one recorded call of MockService.ListCrmConnectors, one
+// field per parameter.
+type MockServiceListCrmConnectorsCall struct {
+	Ctx   context.Context
+	Actor Actor
+}
+
+// ListCrmConnectorsCalls returns every recorded ListCrmConnectors call, oldest first, with
+// its arguments typed. It reads the same log as Calls("ListCrmConnectors").
+func (m *MockService) ListCrmConnectorsCalls() []MockServiceListCrmConnectorsCall {
+	var out []MockServiceListCrmConnectorsCall
+	for _, c := range m.Recorder.Calls("ListCrmConnectors") {
+		var r MockServiceListCrmConnectorsCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Actor, _ = c.Args[1].(Actor)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServiceUpsertCrmConnectorCall is one recorded call of MockService.UpsertCrmConnector, one
+// field per parameter.
+type MockServiceUpsertCrmConnectorCall struct {
+	Ctx   context.Context
+	Actor Actor
+	In    UpsertCrmConnectorInput
+}
+
+// UpsertCrmConnectorCalls returns every recorded UpsertCrmConnector call, oldest first, with
+// its arguments typed. It reads the same log as Calls("UpsertCrmConnector").
+func (m *MockService) UpsertCrmConnectorCalls() []MockServiceUpsertCrmConnectorCall {
+	var out []MockServiceUpsertCrmConnectorCall
+	for _, c := range m.Recorder.Calls("UpsertCrmConnector") {
+		var r MockServiceUpsertCrmConnectorCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Actor, _ = c.Args[1].(Actor)
+		r.In, _ = c.Args[2].(UpsertCrmConnectorInput)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServiceTestCrmConnectorCall is one recorded call of MockService.TestCrmConnector, one
+// field per parameter.
+type MockServiceTestCrmConnectorCall struct {
+	Ctx   context.Context
+	Actor Actor
+	In    TestCrmConnectorInput
+}
+
+// TestCrmConnectorCalls returns every recorded TestCrmConnector call, oldest first, with
+// its arguments typed. It reads the same log as Calls("TestCrmConnector").
+func (m *MockService) TestCrmConnectorCalls() []MockServiceTestCrmConnectorCall {
+	var out []MockServiceTestCrmConnectorCall
+	for _, c := range m.Recorder.Calls("TestCrmConnector") {
+		var r MockServiceTestCrmConnectorCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Actor, _ = c.Args[1].(Actor)
+		r.In, _ = c.Args[2].(TestCrmConnectorInput)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServiceGetGtmSettingsCall is one recorded call of MockService.GetGtmSettings, one
+// field per parameter.
+type MockServiceGetGtmSettingsCall struct {
+	Ctx   context.Context
+	Actor Actor
+}
+
+// GetGtmSettingsCalls returns every recorded GetGtmSettings call, oldest first, with
+// its arguments typed. It reads the same log as Calls("GetGtmSettings").
+func (m *MockService) GetGtmSettingsCalls() []MockServiceGetGtmSettingsCall {
+	var out []MockServiceGetGtmSettingsCall
+	for _, c := range m.Recorder.Calls("GetGtmSettings") {
+		var r MockServiceGetGtmSettingsCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Actor, _ = c.Args[1].(Actor)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServiceUpdateGtmSettingsCall is one recorded call of MockService.UpdateGtmSettings, one
+// field per parameter.
+type MockServiceUpdateGtmSettingsCall struct {
+	Ctx   context.Context
+	Actor Actor
+	In    UpdateGtmSettingsInput
+}
+
+// UpdateGtmSettingsCalls returns every recorded UpdateGtmSettings call, oldest first, with
+// its arguments typed. It reads the same log as Calls("UpdateGtmSettings").
+func (m *MockService) UpdateGtmSettingsCalls() []MockServiceUpdateGtmSettingsCall {
+	var out []MockServiceUpdateGtmSettingsCall
+	for _, c := range m.Recorder.Calls("UpdateGtmSettings") {
+		var r MockServiceUpdateGtmSettingsCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Actor, _ = c.Args[1].(Actor)
+		r.In, _ = c.Args[2].(UpdateGtmSettingsInput)
+		out = append(out, r)
+	}
+	return out
+}
+
 // Compile-time check.
 var _ Service = (*MockService)(nil)
 
@@ -3637,7 +3889,7 @@ func (m *MockSentFromReader) SentFromCalls() []MockSentFromReaderSentFromCall {
 var _ SentFromReader = (*MockSentFromReader)(nil)
 
 // forge:section MockStore
-// forge:hash=0d7cf9b95a78e16c58b92e55e7b52ccc140887598ebd23ccf23bc5c18fd115f2
+// forge:hash=9a14afe66a6f42a81b9068dc0f07a8df20dcecdca09eae69c29d84163bfa1a02
 
 // MockStore is a test mock for the Store interface.
 //
@@ -3780,6 +4032,23 @@ type MockStore struct {
 	UpdateCampaignAngleFunc           func(context.Context, *store.GtmCampaignAngle, int32) error
 	DeleteCampaignAngleFunc           func(context.Context, string, string, string, int32) error
 	CreateDraftFeedbackFunc           func(context.Context, *store.GtmDraftFeedback) error
+	CreateCRMOutboxFunc               func(context.Context, *store.GtmCrmOutbox) error
+	ListCRMOutboxFunc                 func(context.Context, string, CRMOutboxStatus, int, int) ([]*store.GtmCrmOutbox, error)
+	GetCRMOutboxFunc                  func(context.Context, string, string) (*store.GtmCrmOutbox, error)
+	SettleCRMOutboxFunc               func(context.Context, *store.GtmCrmOutbox, CRMOutboxStatus, int32) error
+	HasPendingCRMOutboxFunc           func(context.Context, string, CRMOutboxKind, string) (bool, error)
+	SetContactCRMIDFunc               func(context.Context, string, string, string, string) error
+	SetAccountCRMIDFunc               func(context.Context, string, string, string, string) error
+	ListCRMConnectorsFunc             func(context.Context, string) ([]*store.GtmCrmConnector, error)
+	GetCRMConnectorFunc               func(context.Context, string, string) (*store.GtmCrmConnector, error)
+	GetEnabledCRMConnectorFunc        func(context.Context, string) (*store.GtmCrmConnector, error)
+	SeedCRMConnectorFunc              func(context.Context, *store.GtmCrmConnector) error
+	RefreshSeededCRMConnectorFunc     func(context.Context, *store.GtmCrmConnector) error
+	CreateCRMConnectorFunc            func(context.Context, *store.GtmCrmConnector) error
+	UpdateCRMConnectorFunc            func(context.Context, *store.GtmCrmConnector, int32) error
+	DisableOtherCRMConnectorsFunc     func(context.Context, string, string) error
+	GetOrgSettingsFunc                func(context.Context, string) (*store.GtmOrgSetting, error)
+	PutOrgSettingsFunc                func(context.Context, *store.GtmOrgSetting, int32) error
 }
 
 // InTx records the call and delegates to InTxFunc when set.
@@ -4968,6 +5237,159 @@ func (m *MockStore) CreateDraftFeedback(ctx context.Context, row *store.GtmDraft
 		return m.CreateDraftFeedbackFunc(ctx, row)
 	}
 	return contractkit.MockNotSet("MockStore", "CreateDraftFeedback")
+}
+
+// CreateCRMOutbox records the call and delegates to CreateCRMOutboxFunc when set.
+func (m *MockStore) CreateCRMOutbox(ctx context.Context, row *store.GtmCrmOutbox) error {
+	m.Recorder.Record("CreateCRMOutbox", ctx, row)
+	if m.CreateCRMOutboxFunc != nil {
+		return m.CreateCRMOutboxFunc(ctx, row)
+	}
+	return contractkit.MockNotSet("MockStore", "CreateCRMOutbox")
+}
+
+// ListCRMOutbox records the call and delegates to ListCRMOutboxFunc when set.
+func (m *MockStore) ListCRMOutbox(ctx context.Context, orgID string, status CRMOutboxStatus, limit int, offset int) ([]*store.GtmCrmOutbox, error) {
+	m.Recorder.Record("ListCRMOutbox", ctx, orgID, status, limit, offset)
+	if m.ListCRMOutboxFunc != nil {
+		return m.ListCRMOutboxFunc(ctx, orgID, status, limit, offset)
+	}
+	return nil, contractkit.MockNotSet("MockStore", "ListCRMOutbox")
+}
+
+// GetCRMOutbox records the call and delegates to GetCRMOutboxFunc when set.
+func (m *MockStore) GetCRMOutbox(ctx context.Context, orgID string, id string) (*store.GtmCrmOutbox, error) {
+	m.Recorder.Record("GetCRMOutbox", ctx, orgID, id)
+	if m.GetCRMOutboxFunc != nil {
+		return m.GetCRMOutboxFunc(ctx, orgID, id)
+	}
+	return nil, contractkit.MockNotSet("MockStore", "GetCRMOutbox")
+}
+
+// SettleCRMOutbox records the call and delegates to SettleCRMOutboxFunc when set.
+func (m *MockStore) SettleCRMOutbox(ctx context.Context, row *store.GtmCrmOutbox, from CRMOutboxStatus, attempts int32) error {
+	m.Recorder.Record("SettleCRMOutbox", ctx, row, from, attempts)
+	if m.SettleCRMOutboxFunc != nil {
+		return m.SettleCRMOutboxFunc(ctx, row, from, attempts)
+	}
+	return contractkit.MockNotSet("MockStore", "SettleCRMOutbox")
+}
+
+// HasPendingCRMOutbox records the call and delegates to HasPendingCRMOutboxFunc when set.
+func (m *MockStore) HasPendingCRMOutbox(ctx context.Context, orgID string, kind CRMOutboxKind, contactID string) (bool, error) {
+	m.Recorder.Record("HasPendingCRMOutbox", ctx, orgID, kind, contactID)
+	if m.HasPendingCRMOutboxFunc != nil {
+		return m.HasPendingCRMOutboxFunc(ctx, orgID, kind, contactID)
+	}
+	return false, contractkit.MockNotSet("MockStore", "HasPendingCRMOutbox")
+}
+
+// SetContactCRMID records the call and delegates to SetContactCRMIDFunc when set.
+func (m *MockStore) SetContactCRMID(ctx context.Context, orgID string, id string, system string, crmID string) error {
+	m.Recorder.Record("SetContactCRMID", ctx, orgID, id, system, crmID)
+	if m.SetContactCRMIDFunc != nil {
+		return m.SetContactCRMIDFunc(ctx, orgID, id, system, crmID)
+	}
+	return contractkit.MockNotSet("MockStore", "SetContactCRMID")
+}
+
+// SetAccountCRMID records the call and delegates to SetAccountCRMIDFunc when set.
+func (m *MockStore) SetAccountCRMID(ctx context.Context, orgID string, id string, system string, crmID string) error {
+	m.Recorder.Record("SetAccountCRMID", ctx, orgID, id, system, crmID)
+	if m.SetAccountCRMIDFunc != nil {
+		return m.SetAccountCRMIDFunc(ctx, orgID, id, system, crmID)
+	}
+	return contractkit.MockNotSet("MockStore", "SetAccountCRMID")
+}
+
+// ListCRMConnectors records the call and delegates to ListCRMConnectorsFunc when set.
+func (m *MockStore) ListCRMConnectors(ctx context.Context, orgID string) ([]*store.GtmCrmConnector, error) {
+	m.Recorder.Record("ListCRMConnectors", ctx, orgID)
+	if m.ListCRMConnectorsFunc != nil {
+		return m.ListCRMConnectorsFunc(ctx, orgID)
+	}
+	return nil, contractkit.MockNotSet("MockStore", "ListCRMConnectors")
+}
+
+// GetCRMConnector records the call and delegates to GetCRMConnectorFunc when set.
+func (m *MockStore) GetCRMConnector(ctx context.Context, orgID string, id string) (*store.GtmCrmConnector, error) {
+	m.Recorder.Record("GetCRMConnector", ctx, orgID, id)
+	if m.GetCRMConnectorFunc != nil {
+		return m.GetCRMConnectorFunc(ctx, orgID, id)
+	}
+	return nil, contractkit.MockNotSet("MockStore", "GetCRMConnector")
+}
+
+// GetEnabledCRMConnector records the call and delegates to GetEnabledCRMConnectorFunc when set.
+func (m *MockStore) GetEnabledCRMConnector(ctx context.Context, orgID string) (*store.GtmCrmConnector, error) {
+	m.Recorder.Record("GetEnabledCRMConnector", ctx, orgID)
+	if m.GetEnabledCRMConnectorFunc != nil {
+		return m.GetEnabledCRMConnectorFunc(ctx, orgID)
+	}
+	return nil, contractkit.MockNotSet("MockStore", "GetEnabledCRMConnector")
+}
+
+// SeedCRMConnector records the call and delegates to SeedCRMConnectorFunc when set.
+func (m *MockStore) SeedCRMConnector(ctx context.Context, row *store.GtmCrmConnector) error {
+	m.Recorder.Record("SeedCRMConnector", ctx, row)
+	if m.SeedCRMConnectorFunc != nil {
+		return m.SeedCRMConnectorFunc(ctx, row)
+	}
+	return contractkit.MockNotSet("MockStore", "SeedCRMConnector")
+}
+
+// RefreshSeededCRMConnector records the call and delegates to RefreshSeededCRMConnectorFunc when set.
+func (m *MockStore) RefreshSeededCRMConnector(ctx context.Context, row *store.GtmCrmConnector) error {
+	m.Recorder.Record("RefreshSeededCRMConnector", ctx, row)
+	if m.RefreshSeededCRMConnectorFunc != nil {
+		return m.RefreshSeededCRMConnectorFunc(ctx, row)
+	}
+	return contractkit.MockNotSet("MockStore", "RefreshSeededCRMConnector")
+}
+
+// CreateCRMConnector records the call and delegates to CreateCRMConnectorFunc when set.
+func (m *MockStore) CreateCRMConnector(ctx context.Context, row *store.GtmCrmConnector) error {
+	m.Recorder.Record("CreateCRMConnector", ctx, row)
+	if m.CreateCRMConnectorFunc != nil {
+		return m.CreateCRMConnectorFunc(ctx, row)
+	}
+	return contractkit.MockNotSet("MockStore", "CreateCRMConnector")
+}
+
+// UpdateCRMConnector records the call and delegates to UpdateCRMConnectorFunc when set.
+func (m *MockStore) UpdateCRMConnector(ctx context.Context, row *store.GtmCrmConnector, expected int32) error {
+	m.Recorder.Record("UpdateCRMConnector", ctx, row, expected)
+	if m.UpdateCRMConnectorFunc != nil {
+		return m.UpdateCRMConnectorFunc(ctx, row, expected)
+	}
+	return contractkit.MockNotSet("MockStore", "UpdateCRMConnector")
+}
+
+// DisableOtherCRMConnectors records the call and delegates to DisableOtherCRMConnectorsFunc when set.
+func (m *MockStore) DisableOtherCRMConnectors(ctx context.Context, orgID string, keepID string) error {
+	m.Recorder.Record("DisableOtherCRMConnectors", ctx, orgID, keepID)
+	if m.DisableOtherCRMConnectorsFunc != nil {
+		return m.DisableOtherCRMConnectorsFunc(ctx, orgID, keepID)
+	}
+	return contractkit.MockNotSet("MockStore", "DisableOtherCRMConnectors")
+}
+
+// GetOrgSettings records the call and delegates to GetOrgSettingsFunc when set.
+func (m *MockStore) GetOrgSettings(ctx context.Context, orgID string) (*store.GtmOrgSetting, error) {
+	m.Recorder.Record("GetOrgSettings", ctx, orgID)
+	if m.GetOrgSettingsFunc != nil {
+		return m.GetOrgSettingsFunc(ctx, orgID)
+	}
+	return nil, contractkit.MockNotSet("MockStore", "GetOrgSettings")
+}
+
+// PutOrgSettings records the call and delegates to PutOrgSettingsFunc when set.
+func (m *MockStore) PutOrgSettings(ctx context.Context, row *store.GtmOrgSetting, expected int32) error {
+	m.Recorder.Record("PutOrgSettings", ctx, row, expected)
+	if m.PutOrgSettingsFunc != nil {
+		return m.PutOrgSettingsFunc(ctx, row, expected)
+	}
+	return contractkit.MockNotSet("MockStore", "PutOrgSettings")
 }
 
 // MockStoreInTxCall is one recorded call of MockStore.InTx, one
@@ -7879,6 +8301,382 @@ func (m *MockStore) CreateDraftFeedbackCalls() []MockStoreCreateDraftFeedbackCal
 		var r MockStoreCreateDraftFeedbackCall
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.Row, _ = c.Args[1].(*store.GtmDraftFeedback)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockStoreCreateCRMOutboxCall is one recorded call of MockStore.CreateCRMOutbox, one
+// field per parameter.
+type MockStoreCreateCRMOutboxCall struct {
+	Ctx context.Context
+	Row *store.GtmCrmOutbox
+}
+
+// CreateCRMOutboxCalls returns every recorded CreateCRMOutbox call, oldest first, with
+// its arguments typed. It reads the same log as Calls("CreateCRMOutbox").
+func (m *MockStore) CreateCRMOutboxCalls() []MockStoreCreateCRMOutboxCall {
+	var out []MockStoreCreateCRMOutboxCall
+	for _, c := range m.Recorder.Calls("CreateCRMOutbox") {
+		var r MockStoreCreateCRMOutboxCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Row, _ = c.Args[1].(*store.GtmCrmOutbox)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockStoreListCRMOutboxCall is one recorded call of MockStore.ListCRMOutbox, one
+// field per parameter.
+type MockStoreListCRMOutboxCall struct {
+	Ctx    context.Context
+	OrgID  string
+	Status CRMOutboxStatus
+	Limit  int
+	Offset int
+}
+
+// ListCRMOutboxCalls returns every recorded ListCRMOutbox call, oldest first, with
+// its arguments typed. It reads the same log as Calls("ListCRMOutbox").
+func (m *MockStore) ListCRMOutboxCalls() []MockStoreListCRMOutboxCall {
+	var out []MockStoreListCRMOutboxCall
+	for _, c := range m.Recorder.Calls("ListCRMOutbox") {
+		var r MockStoreListCRMOutboxCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.OrgID, _ = c.Args[1].(string)
+		r.Status, _ = c.Args[2].(CRMOutboxStatus)
+		r.Limit, _ = c.Args[3].(int)
+		r.Offset, _ = c.Args[4].(int)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockStoreGetCRMOutboxCall is one recorded call of MockStore.GetCRMOutbox, one
+// field per parameter.
+type MockStoreGetCRMOutboxCall struct {
+	Ctx   context.Context
+	OrgID string
+	ID    string
+}
+
+// GetCRMOutboxCalls returns every recorded GetCRMOutbox call, oldest first, with
+// its arguments typed. It reads the same log as Calls("GetCRMOutbox").
+func (m *MockStore) GetCRMOutboxCalls() []MockStoreGetCRMOutboxCall {
+	var out []MockStoreGetCRMOutboxCall
+	for _, c := range m.Recorder.Calls("GetCRMOutbox") {
+		var r MockStoreGetCRMOutboxCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.OrgID, _ = c.Args[1].(string)
+		r.ID, _ = c.Args[2].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockStoreSettleCRMOutboxCall is one recorded call of MockStore.SettleCRMOutbox, one
+// field per parameter.
+type MockStoreSettleCRMOutboxCall struct {
+	Ctx      context.Context
+	Row      *store.GtmCrmOutbox
+	From     CRMOutboxStatus
+	Attempts int32
+}
+
+// SettleCRMOutboxCalls returns every recorded SettleCRMOutbox call, oldest first, with
+// its arguments typed. It reads the same log as Calls("SettleCRMOutbox").
+func (m *MockStore) SettleCRMOutboxCalls() []MockStoreSettleCRMOutboxCall {
+	var out []MockStoreSettleCRMOutboxCall
+	for _, c := range m.Recorder.Calls("SettleCRMOutbox") {
+		var r MockStoreSettleCRMOutboxCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Row, _ = c.Args[1].(*store.GtmCrmOutbox)
+		r.From, _ = c.Args[2].(CRMOutboxStatus)
+		r.Attempts, _ = c.Args[3].(int32)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockStoreHasPendingCRMOutboxCall is one recorded call of MockStore.HasPendingCRMOutbox, one
+// field per parameter.
+type MockStoreHasPendingCRMOutboxCall struct {
+	Ctx       context.Context
+	OrgID     string
+	Kind      CRMOutboxKind
+	ContactID string
+}
+
+// HasPendingCRMOutboxCalls returns every recorded HasPendingCRMOutbox call, oldest first, with
+// its arguments typed. It reads the same log as Calls("HasPendingCRMOutbox").
+func (m *MockStore) HasPendingCRMOutboxCalls() []MockStoreHasPendingCRMOutboxCall {
+	var out []MockStoreHasPendingCRMOutboxCall
+	for _, c := range m.Recorder.Calls("HasPendingCRMOutbox") {
+		var r MockStoreHasPendingCRMOutboxCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.OrgID, _ = c.Args[1].(string)
+		r.Kind, _ = c.Args[2].(CRMOutboxKind)
+		r.ContactID, _ = c.Args[3].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockStoreSetContactCRMIDCall is one recorded call of MockStore.SetContactCRMID, one
+// field per parameter.
+type MockStoreSetContactCRMIDCall struct {
+	Ctx    context.Context
+	OrgID  string
+	ID     string
+	System string
+	CrmID  string
+}
+
+// SetContactCRMIDCalls returns every recorded SetContactCRMID call, oldest first, with
+// its arguments typed. It reads the same log as Calls("SetContactCRMID").
+func (m *MockStore) SetContactCRMIDCalls() []MockStoreSetContactCRMIDCall {
+	var out []MockStoreSetContactCRMIDCall
+	for _, c := range m.Recorder.Calls("SetContactCRMID") {
+		var r MockStoreSetContactCRMIDCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.OrgID, _ = c.Args[1].(string)
+		r.ID, _ = c.Args[2].(string)
+		r.System, _ = c.Args[3].(string)
+		r.CrmID, _ = c.Args[4].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockStoreSetAccountCRMIDCall is one recorded call of MockStore.SetAccountCRMID, one
+// field per parameter.
+type MockStoreSetAccountCRMIDCall struct {
+	Ctx    context.Context
+	OrgID  string
+	ID     string
+	System string
+	CrmID  string
+}
+
+// SetAccountCRMIDCalls returns every recorded SetAccountCRMID call, oldest first, with
+// its arguments typed. It reads the same log as Calls("SetAccountCRMID").
+func (m *MockStore) SetAccountCRMIDCalls() []MockStoreSetAccountCRMIDCall {
+	var out []MockStoreSetAccountCRMIDCall
+	for _, c := range m.Recorder.Calls("SetAccountCRMID") {
+		var r MockStoreSetAccountCRMIDCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.OrgID, _ = c.Args[1].(string)
+		r.ID, _ = c.Args[2].(string)
+		r.System, _ = c.Args[3].(string)
+		r.CrmID, _ = c.Args[4].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockStoreListCRMConnectorsCall is one recorded call of MockStore.ListCRMConnectors, one
+// field per parameter.
+type MockStoreListCRMConnectorsCall struct {
+	Ctx   context.Context
+	OrgID string
+}
+
+// ListCRMConnectorsCalls returns every recorded ListCRMConnectors call, oldest first, with
+// its arguments typed. It reads the same log as Calls("ListCRMConnectors").
+func (m *MockStore) ListCRMConnectorsCalls() []MockStoreListCRMConnectorsCall {
+	var out []MockStoreListCRMConnectorsCall
+	for _, c := range m.Recorder.Calls("ListCRMConnectors") {
+		var r MockStoreListCRMConnectorsCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.OrgID, _ = c.Args[1].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockStoreGetCRMConnectorCall is one recorded call of MockStore.GetCRMConnector, one
+// field per parameter.
+type MockStoreGetCRMConnectorCall struct {
+	Ctx   context.Context
+	OrgID string
+	ID    string
+}
+
+// GetCRMConnectorCalls returns every recorded GetCRMConnector call, oldest first, with
+// its arguments typed. It reads the same log as Calls("GetCRMConnector").
+func (m *MockStore) GetCRMConnectorCalls() []MockStoreGetCRMConnectorCall {
+	var out []MockStoreGetCRMConnectorCall
+	for _, c := range m.Recorder.Calls("GetCRMConnector") {
+		var r MockStoreGetCRMConnectorCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.OrgID, _ = c.Args[1].(string)
+		r.ID, _ = c.Args[2].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockStoreGetEnabledCRMConnectorCall is one recorded call of MockStore.GetEnabledCRMConnector, one
+// field per parameter.
+type MockStoreGetEnabledCRMConnectorCall struct {
+	Ctx   context.Context
+	OrgID string
+}
+
+// GetEnabledCRMConnectorCalls returns every recorded GetEnabledCRMConnector call, oldest first, with
+// its arguments typed. It reads the same log as Calls("GetEnabledCRMConnector").
+func (m *MockStore) GetEnabledCRMConnectorCalls() []MockStoreGetEnabledCRMConnectorCall {
+	var out []MockStoreGetEnabledCRMConnectorCall
+	for _, c := range m.Recorder.Calls("GetEnabledCRMConnector") {
+		var r MockStoreGetEnabledCRMConnectorCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.OrgID, _ = c.Args[1].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockStoreSeedCRMConnectorCall is one recorded call of MockStore.SeedCRMConnector, one
+// field per parameter.
+type MockStoreSeedCRMConnectorCall struct {
+	Ctx context.Context
+	Row *store.GtmCrmConnector
+}
+
+// SeedCRMConnectorCalls returns every recorded SeedCRMConnector call, oldest first, with
+// its arguments typed. It reads the same log as Calls("SeedCRMConnector").
+func (m *MockStore) SeedCRMConnectorCalls() []MockStoreSeedCRMConnectorCall {
+	var out []MockStoreSeedCRMConnectorCall
+	for _, c := range m.Recorder.Calls("SeedCRMConnector") {
+		var r MockStoreSeedCRMConnectorCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Row, _ = c.Args[1].(*store.GtmCrmConnector)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockStoreRefreshSeededCRMConnectorCall is one recorded call of MockStore.RefreshSeededCRMConnector, one
+// field per parameter.
+type MockStoreRefreshSeededCRMConnectorCall struct {
+	Ctx context.Context
+	Row *store.GtmCrmConnector
+}
+
+// RefreshSeededCRMConnectorCalls returns every recorded RefreshSeededCRMConnector call, oldest first, with
+// its arguments typed. It reads the same log as Calls("RefreshSeededCRMConnector").
+func (m *MockStore) RefreshSeededCRMConnectorCalls() []MockStoreRefreshSeededCRMConnectorCall {
+	var out []MockStoreRefreshSeededCRMConnectorCall
+	for _, c := range m.Recorder.Calls("RefreshSeededCRMConnector") {
+		var r MockStoreRefreshSeededCRMConnectorCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Row, _ = c.Args[1].(*store.GtmCrmConnector)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockStoreCreateCRMConnectorCall is one recorded call of MockStore.CreateCRMConnector, one
+// field per parameter.
+type MockStoreCreateCRMConnectorCall struct {
+	Ctx context.Context
+	Row *store.GtmCrmConnector
+}
+
+// CreateCRMConnectorCalls returns every recorded CreateCRMConnector call, oldest first, with
+// its arguments typed. It reads the same log as Calls("CreateCRMConnector").
+func (m *MockStore) CreateCRMConnectorCalls() []MockStoreCreateCRMConnectorCall {
+	var out []MockStoreCreateCRMConnectorCall
+	for _, c := range m.Recorder.Calls("CreateCRMConnector") {
+		var r MockStoreCreateCRMConnectorCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Row, _ = c.Args[1].(*store.GtmCrmConnector)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockStoreUpdateCRMConnectorCall is one recorded call of MockStore.UpdateCRMConnector, one
+// field per parameter.
+type MockStoreUpdateCRMConnectorCall struct {
+	Ctx      context.Context
+	Row      *store.GtmCrmConnector
+	Expected int32
+}
+
+// UpdateCRMConnectorCalls returns every recorded UpdateCRMConnector call, oldest first, with
+// its arguments typed. It reads the same log as Calls("UpdateCRMConnector").
+func (m *MockStore) UpdateCRMConnectorCalls() []MockStoreUpdateCRMConnectorCall {
+	var out []MockStoreUpdateCRMConnectorCall
+	for _, c := range m.Recorder.Calls("UpdateCRMConnector") {
+		var r MockStoreUpdateCRMConnectorCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Row, _ = c.Args[1].(*store.GtmCrmConnector)
+		r.Expected, _ = c.Args[2].(int32)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockStoreDisableOtherCRMConnectorsCall is one recorded call of MockStore.DisableOtherCRMConnectors, one
+// field per parameter.
+type MockStoreDisableOtherCRMConnectorsCall struct {
+	Ctx    context.Context
+	OrgID  string
+	KeepID string
+}
+
+// DisableOtherCRMConnectorsCalls returns every recorded DisableOtherCRMConnectors call, oldest first, with
+// its arguments typed. It reads the same log as Calls("DisableOtherCRMConnectors").
+func (m *MockStore) DisableOtherCRMConnectorsCalls() []MockStoreDisableOtherCRMConnectorsCall {
+	var out []MockStoreDisableOtherCRMConnectorsCall
+	for _, c := range m.Recorder.Calls("DisableOtherCRMConnectors") {
+		var r MockStoreDisableOtherCRMConnectorsCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.OrgID, _ = c.Args[1].(string)
+		r.KeepID, _ = c.Args[2].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockStoreGetOrgSettingsCall is one recorded call of MockStore.GetOrgSettings, one
+// field per parameter.
+type MockStoreGetOrgSettingsCall struct {
+	Ctx   context.Context
+	OrgID string
+}
+
+// GetOrgSettingsCalls returns every recorded GetOrgSettings call, oldest first, with
+// its arguments typed. It reads the same log as Calls("GetOrgSettings").
+func (m *MockStore) GetOrgSettingsCalls() []MockStoreGetOrgSettingsCall {
+	var out []MockStoreGetOrgSettingsCall
+	for _, c := range m.Recorder.Calls("GetOrgSettings") {
+		var r MockStoreGetOrgSettingsCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.OrgID, _ = c.Args[1].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockStorePutOrgSettingsCall is one recorded call of MockStore.PutOrgSettings, one
+// field per parameter.
+type MockStorePutOrgSettingsCall struct {
+	Ctx      context.Context
+	Row      *store.GtmOrgSetting
+	Expected int32
+}
+
+// PutOrgSettingsCalls returns every recorded PutOrgSettings call, oldest first, with
+// its arguments typed. It reads the same log as Calls("PutOrgSettings").
+func (m *MockStore) PutOrgSettingsCalls() []MockStorePutOrgSettingsCall {
+	var out []MockStorePutOrgSettingsCall
+	for _, c := range m.Recorder.Calls("PutOrgSettings") {
+		var r MockStorePutOrgSettingsCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Row, _ = c.Args[1].(*store.GtmOrgSetting)
+		r.Expected, _ = c.Args[2].(int32)
 		out = append(out, r)
 	}
 	return out

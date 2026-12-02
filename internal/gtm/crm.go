@@ -1,0 +1,845 @@
+// Copyright (c) 2026 Reliant Labs
+
+package gtm
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/oklog/ulid/v2"
+
+	"github.com/reliant-labs/reliant/internal/store"
+)
+
+// The CRM sync (gtm_crm.proto). GTM is the system of action and the org's
+// CRM the record: what happens here is written to gtm_crm_outbox in the
+// transaction that makes it happen, and a "CRM sync" linked workflow drains
+// the outbox with the org's own CRM tools, each row rendered to a tool call
+// by the org's enabled connector (crm_render.go). GTM never reads the CRM
+// but on demand, and never writes it itself.
+//
+// The outbox writes (every one in the caller's transaction, so a rolled-back
+// write leaves no row):
+//   - crmContactChanged, crmAccountChanged: a contact or account created or
+//     changed (UpsertContact, UpsertAccount, SaveProspects / the CSV import).
+//   - crmEmailSent: an email-type item recorded SENT (markSent) to the
+//     contact it is linked to. An email to no contact is not a CRM activity.
+//   - crmStageChanged: a contact moved to MEETING or NOT_A_FIT in a campaign
+//     (SetCampaignContactStatus).
+//   - crmReplyRecorded: a reply recorded on a sent email. HOOK for the reply
+//     ingest (N7, record_gtm_reply): call it in the transaction that stores
+//     the reply.
+//
+// An activity or stage row for a contact the CRM does not know yet (no
+// crm_id, and no upsert of it pending) first queues the contact's upsert,
+// so its render, which names contact.crm_id, can wait for the upsert's
+// acknowledgement instead of waiting forever.
+//
+// Privacy: the payload carries ids, addresses, names, subject, timestamps
+// and status; an email body only when a person opted the org in
+// (Settings.CRMIncludeBodies). Deleting a contact, account or item deletes
+// its rows (the foreign keys cascade).
+
+// crmEvents are the payload's event names, by kind.
+var crmEvents = map[CRMOutboxKind]string{
+	CRMContactUpsert: "contact_upsert", CRMAccountUpsert: "account_upsert",
+	CRMEmailSent: "email_sent", CRMReply: "reply", CRMStageChange: "stage_change",
+}
+
+// crmEnqueue writes one outbox row, in the caller's transaction.
+func (s *service) crmEnqueue(ctx context.Context, orgID string, kind CRMOutboxKind, p CRMPayload, links crmLinks) error {
+	p.Event = crmEvents[kind]
+	if p.At.IsZero() {
+		p.At = s.now()
+	}
+	body, err := json.Marshal(p)
+	if err != nil {
+		return fmt.Errorf("crm outbox payload: %w", err)
+	}
+	now := s.now()
+	return s.store.CreateCRMOutbox(ctx, &store.GtmCrmOutbox{
+		ID: ulid.Make().String(), OrgID: orgID, Kind: string(kind),
+		ContactID: strPtrOrNil(links.contact), AccountID: strPtrOrNil(links.account),
+		ItemID: strPtrOrNil(links.item), CampaignID: strPtrOrNil(links.campaign),
+		Payload: body, Status: string(CRMPending), CreatedAt: now, UpdatedAt: now,
+	})
+}
+
+// crmLinks are a row's links.
+type crmLinks struct{ contact, account, item, campaign string }
+
+func crmContact(c *store.GtmContact) *CRMContactPayload {
+	return &CRMContactPayload{
+		ID: c.ID, Name: c.Name, Email: c.Email, Title: c.Title, LinkedInURL: c.LinkedinURL,
+		Segment: c.Segment, AccountID: deref(c.AccountID),
+	}
+}
+
+func crmAccount(a *store.GtmAccount) *CRMAccountPayload {
+	return &CRMAccountPayload{ID: a.ID, Name: a.Name, Domain: a.Domain, Website: a.Website}
+}
+
+// crmContactChanged queues a contact's upsert, with its account's name and
+// domain so the CRM can link the company.
+func (s *service) crmContactChanged(ctx context.Context, c *store.GtmContact) error {
+	p := CRMPayload{Contact: crmContact(c)}
+	if c.AccountID != nil {
+		a, err := s.store.GetAccount(ctx, c.OrgID, *c.AccountID)
+		switch {
+		case err == nil:
+			p.Account = crmAccount(a)
+		case !errors.Is(err, ErrNotFound):
+			return err
+		}
+	}
+	return s.crmEnqueue(ctx, c.OrgID, CRMContactUpsert, p, crmLinks{contact: c.ID})
+}
+
+// crmAccountChanged queues an account's upsert.
+func (s *service) crmAccountChanged(ctx context.Context, a *store.GtmAccount) error {
+	return s.crmEnqueue(ctx, a.OrgID, CRMAccountUpsert, CRMPayload{Account: crmAccount(a)}, crmLinks{account: a.ID})
+}
+
+// crmContactKnown queues the contact's upsert first when the CRM does not
+// know it: no crm_id, and none pending.
+func (s *service) crmContactKnown(ctx context.Context, c *store.GtmContact) error {
+	if c.CrmID != "" {
+		return nil
+	}
+	pending, err := s.store.HasPendingCRMOutbox(ctx, c.OrgID, CRMContactUpsert, c.ID)
+	if err != nil || pending {
+		return err
+	}
+	return s.crmContactChanged(ctx, c)
+}
+
+// crmCampaign is the payload's campaign; nil for none (or one gone).
+func (s *service) crmCampaign(ctx context.Context, orgID string, id *string) (*CRMCampaignPayload, error) {
+	if id == nil || *id == "" {
+		return nil, nil
+	}
+	c, err := s.store.GetCampaign(ctx, orgID, *id)
+	switch {
+	case errors.Is(err, ErrNotFound):
+		return nil, nil
+	case err != nil:
+		return nil, err
+	}
+	return &CRMCampaignPayload{ID: c.ID, Name: c.Name}, nil
+}
+
+// crmBodies reports whether the org opted email bodies into the payload.
+func (s *service) crmBodies(ctx context.Context, orgID string) (bool, error) {
+	set, err := s.store.GetOrgSettings(ctx, orgID)
+	switch {
+	case errors.Is(err, ErrNotFound):
+		return false, nil
+	case err != nil:
+		return false, err
+	}
+	return set.CrmIncludeBodies, nil
+}
+
+// crmEmailSent queues the activity of row, an email recorded SENT, when it
+// is for a contact and went to them (contactIsRecipient, as the contact's
+// campaign status does).
+func (s *service) crmEmailSent(ctx context.Context, row *store.GtmItem) error {
+	if row.ContactID == nil || !ItemFormat(row.Format).EmailType() {
+		return nil
+	}
+	if to, err := s.contactIsRecipient(ctx, row.OrgID, row); err != nil || !to {
+		return err
+	}
+	c, err := s.store.GetContact(ctx, row.OrgID, *row.ContactID)
+	switch {
+	case errors.Is(err, ErrNotFound):
+		return nil
+	case err != nil:
+		return err
+	}
+	if err := s.crmContactKnown(ctx, c); err != nil {
+		return err
+	}
+	campaign, err := s.crmCampaign(ctx, row.OrgID, row.CampaignID)
+	if err != nil {
+		return err
+	}
+	at := s.now()
+	if row.SentAt != nil {
+		at = *row.SentAt
+	}
+	item := &CRMItemPayload{ID: row.ID, Subject: row.EmailSubject, To: slices.Clone(row.EmailTo), From: row.SentFrom, At: at, Direction: "OUTBOUND"}
+	bodies, err := s.crmBodies(ctx, row.OrgID)
+	if err != nil {
+		return err
+	}
+	if bodies {
+		item.Body = row.BodyMd
+	}
+	p := CRMPayload{At: at, Contact: crmContact(c), Campaign: campaign, Item: item}
+	return s.crmEnqueue(ctx, row.OrgID, CRMEmailSent, p, crmLinks{contact: c.ID, item: row.ID, campaign: deref(row.CampaignID)})
+}
+
+// CRMReplyEvent is a reply recorded on a sent email, for crmReplyRecorded.
+type CRMReplyEvent struct {
+	From, Subject string
+	At            time.Time
+	// Body is the reply's text; it reaches the payload only when the org
+	// opted in.
+	Body string
+}
+
+// crmReplyRecorded queues the activity of a reply to item (an email sent
+// to a contact).
+//
+// N7 HOOK: the reply ingest (record_gtm_reply, feat/gtm-n7-replies) calls
+// this in the transaction that stores the reply, with the replied-to item's
+// row. Whichever of N7 and N12 lands second wires the call.
+func (s *service) crmReplyRecorded(ctx context.Context, item *store.GtmItem, ev CRMReplyEvent) error {
+	if item.ContactID == nil {
+		return nil
+	}
+	c, err := s.store.GetContact(ctx, item.OrgID, *item.ContactID)
+	switch {
+	case errors.Is(err, ErrNotFound):
+		return nil
+	case err != nil:
+		return err
+	}
+	if err := s.crmContactKnown(ctx, c); err != nil {
+		return err
+	}
+	campaign, err := s.crmCampaign(ctx, item.OrgID, item.CampaignID)
+	if err != nil {
+		return err
+	}
+	at := ev.At
+	if at.IsZero() {
+		at = s.now()
+	}
+	reply := &CRMItemPayload{ID: item.ID, Subject: ev.Subject, From: strings.ToLower(ev.From), At: at, Direction: "INBOUND"}
+	bodies, err := s.crmBodies(ctx, item.OrgID)
+	if err != nil {
+		return err
+	}
+	if bodies {
+		reply.Body = ev.Body
+	}
+	p := CRMPayload{At: at, Contact: crmContact(c), Campaign: campaign, Item: reply}
+	return s.crmEnqueue(ctx, item.OrgID, CRMReply, p, crmLinks{contact: c.ID, item: item.ID, campaign: deref(item.CampaignID)})
+}
+
+// crmStageChanged queues a contact's move to MEETING or NOT_A_FIT in a
+// campaign; any other move is not a CRM stage.
+func (s *service) crmStageChanged(ctx context.Context, cc *store.GtmCampaignContact, from ProspectStatus) error {
+	to := ProspectStatus(cc.Status)
+	if to == from || (to != ProspectMeeting && to != ProspectNotAFit) {
+		return nil
+	}
+	c, err := s.store.GetContact(ctx, cc.OrgID, cc.ContactID)
+	if err != nil {
+		return err
+	}
+	if err := s.crmContactKnown(ctx, c); err != nil {
+		return err
+	}
+	campaign, err := s.crmCampaign(ctx, cc.OrgID, &cc.CampaignID)
+	if err != nil {
+		return err
+	}
+	p := CRMPayload{
+		At: cc.StatusChangedAt, Contact: crmContact(c), Campaign: campaign,
+		Stage: &CRMStagePayload{Status: prospectWordUpper(to), From: prospectWordUpper(from)},
+	}
+	return s.crmEnqueue(ctx, cc.OrgID, CRMStageChange, p, crmLinks{contact: c.ID, campaign: cc.CampaignID})
+}
+
+// prospectWordUpper is a status's short name, e.g. MEETING.
+func prospectWordUpper(st ProspectStatus) string {
+	return strings.TrimPrefix(string(st), "GTM_PROSPECT_STATUS_")
+}
+
+// --- reading the outbox ---
+
+// ListCrmOutbox lists rows of a status (PENDING by default), oldest first,
+// each PENDING one rendered with the org's enabled connector.
+func (s *service) ListCrmOutbox(ctx context.Context, actor Actor, in ListCrmOutboxInput) (ListCrmOutboxResult, error) {
+	if err := s.admit(ctx, actor); err != nil {
+		return ListCrmOutboxResult{}, err
+	}
+	status := in.Status
+	if status == "" {
+		status = CRMPending
+	}
+	if !slices.Contains([]CRMOutboxStatus{CRMPending, CRMDone, CRMFailed, CRMSkipped}, status) {
+		return ListCrmOutboxResult{}, invalid("status", "unknown status")
+	}
+	limit, offset, err := page(in.PageSize, in.PageToken, DefaultCRMOutboxPage, MaxCRMOutboxPage)
+	if err != nil {
+		return ListCrmOutboxResult{}, err
+	}
+	rows, err := s.store.ListCRMOutbox(ctx, actor.OrgID, status, limit, offset)
+	if err != nil {
+		return ListCrmOutboxResult{}, err
+	}
+	rows, next := nextToken(rows, limit, offset)
+	out := ListCrmOutboxResult{Rows: make([]CRMOutboxRow, 0, len(rows)), NextPageToken: next}
+	conn, err := s.store.GetEnabledCRMConnector(ctx, actor.OrgID)
+	switch {
+	case errors.Is(err, ErrNotFound):
+		conn = nil
+	case err != nil:
+		return ListCrmOutboxResult{}, err
+	}
+	var mapping CRMMapping
+	var mappingErr error
+	if conn != nil {
+		c := crmConnectorFromRow(conn)
+		out.Connector = &c
+		mapping, mappingErr = ParseCRMMapping(c.MappingJSON)
+	}
+	for _, r := range rows {
+		row := crmOutboxFromRow(r)
+		if conn != nil && status == CRMPending {
+			rendered, err := s.renderCRMRow(ctx, mapping, mappingErr, conn.InstructionsMd, r)
+			if err != nil {
+				return ListCrmOutboxResult{}, err
+			}
+			row.Rendered = &rendered
+		}
+		out.Rows = append(out.Rows, row)
+	}
+	return out, nil
+}
+
+// renderCRMRow renders r with the connector's mapping, reading the CRM ids
+// GTM holds now for its contact and account.
+func (s *service) renderCRMRow(ctx context.Context, m CRMMapping, mappingErr error, instructions string, r *store.GtmCrmOutbox) (CRMRendered, error) {
+	if mappingErr != nil {
+		// A stored mapping that no longer parses (it is checked on save):
+		// the instructions stand in for every verb.
+		m = CRMMapping{}
+	}
+	var p CRMPayload
+	if err := json.Unmarshal(r.Payload, &p); err != nil {
+		return CRMRendered{Verb: crmVerbOf(CRMOutboxKind(r.Kind)), SkipReason: "the row's payload does not read"}, nil
+	}
+	var contactCRM, accountCRM string
+	if p.Contact != nil {
+		c, err := s.store.GetContact(ctx, r.OrgID, p.Contact.ID)
+		switch {
+		case err == nil:
+			contactCRM = c.CrmID
+			if p.Account == nil && c.AccountID != nil {
+				p.Account = &CRMAccountPayload{ID: *c.AccountID}
+			}
+		case !errors.Is(err, ErrNotFound):
+			return CRMRendered{}, err
+		}
+	}
+	if p.Account != nil {
+		a, err := s.store.GetAccount(ctx, r.OrgID, p.Account.ID)
+		switch {
+		case err == nil:
+			accountCRM = a.CrmID
+			if p.Account.Name == "" && p.Account.Domain == "" {
+				p.Account = crmAccount(a)
+			}
+		case !errors.Is(err, ErrNotFound):
+			return CRMRendered{}, err
+		}
+	}
+	vars := crmVarsOf(r.ID, CRMOutboxKind(r.Kind), r.CreatedAt, p, contactCRM, accountCRM)
+	return renderCRM(m, instructions, CRMOutboxKind(r.Kind), vars), nil
+}
+
+// crmVarsOf are a row's template values: its payload, cleaned of control
+// and invisible characters, the CRM ids GTM holds, and the activity text
+// GTM composes.
+func crmVarsOf(id string, kind CRMOutboxKind, created time.Time, p CRMPayload, contactCRM, accountCRM string) crmVars {
+	line := func(s string) string { return crmClean(s, maxCRMValueLen, false) }
+	v := crmVars{
+		"outbox.id": id, "outbox.ref": crmRefPrefix + id, "outbox.kind": strings.TrimPrefix(string(kind), "GTM_CRM_OUTBOX_KIND_"),
+		"outbox.at": created.UTC().Format(time.RFC3339),
+	}
+	if c := p.Contact; c != nil {
+		name := line(c.Name)
+		first, last := splitCRMName(name)
+		v["contact.id"], v["contact.name"], v["contact.first_name"], v["contact.last_name"] = c.ID, name, first, last
+		v["contact.name_last_first"] = first
+		if last != "" {
+			v["contact.name_last_first"] = last + ", " + first
+		}
+		v["contact.email"], v["contact.title"] = line(c.Email), line(c.Title)
+		v["contact.linkedin_url"], v["contact.segment"] = line(c.LinkedInURL), line(c.Segment)
+		v["contact.crm_id"] = line(contactCRM)
+	}
+	if a := p.Account; a != nil {
+		v["account.id"], v["account.name"], v["account.domain"], v["account.website"] = a.ID, line(a.Name), line(a.Domain), line(a.Website)
+		v["account.crm_id"] = line(accountCRM)
+	}
+	if c := p.Campaign; c != nil {
+		v["campaign.id"], v["campaign.name"] = c.ID, line(c.Name)
+	}
+	if it := p.Item; it != nil {
+		to := make([]string, 0, len(it.To))
+		for _, a := range it.To {
+			to = append(to, line(a))
+		}
+		at := it.At.UTC().Format(time.RFC3339)
+		v["item.id"], v["item.subject"], v["item.to"], v["item.from"] = it.ID, line(it.Subject), to, line(it.From)
+		v["item.at"], v["item.direction"] = at, it.Direction
+		v["item.body"] = crmClean(it.Body, maxCRMBodyLen, true)
+		title := "Email sent: " + line(it.Subject)
+		who := "To: " + strings.Join(to, ", ")
+		if kind == CRMReply {
+			title, who = "Reply received: "+line(it.Subject), "From: "+line(it.From)
+		}
+		text := []string{title, who, "Date: " + at}
+		if c := p.Campaign; c != nil {
+			text = append(text, "Campaign: "+line(c.Name))
+		}
+		text = append(text, "GTM item: "+it.ID)
+		if body := v["item.body"].(string); body != "" {
+			text = append(text, "", body, "")
+		}
+		text = append(text, crmRefPrefix+id)
+		v["activity.title"], v["activity.text"] = title, strings.Join(text, "\n")
+	}
+	if st := p.Stage; st != nil {
+		v["stage.status"], v["stage.from"] = st.Status, st.From
+	}
+	return v
+}
+
+// splitCRMName splits a full name at its last space: "Ada Lovelace" is
+// ("Ada", "Lovelace"), "Ada" is ("Ada", "").
+func splitCRMName(name string) (first, last string) {
+	if i := strings.LastIndex(name, " "); i > 0 {
+		return name[:i], name[i+1:]
+	}
+	return name, ""
+}
+
+// --- settling rows ---
+
+// AckCrmSync settles a PENDING row; repeating a settlement changes nothing.
+func (s *service) AckCrmSync(ctx context.Context, actor Actor, in AckCrmSyncInput) (AckCrmSyncResult, error) {
+	if err := s.admit(ctx, actor); err != nil {
+		return AckCrmSyncResult{}, err
+	}
+	if err := firstErr(
+		checkID("id", in.ID),
+		checkLen("crm_system", in.CRMSystem, 0, maxCRMSystemLen),
+		checkLen("crm_ref", in.CRMRef, 0, maxCRMRefLen),
+		checkLen("error", in.Error, 0, maxCRMErrorLen),
+	); err != nil {
+		return AckCrmSyncResult{}, err
+	}
+	if in.Status != CRMDone && in.Status != CRMFailed && in.Status != CRMSkipped {
+		return AckCrmSyncResult{}, invalid("status", "DONE, FAILED or SKIPPED")
+	}
+	if in.Status == CRMFailed && strings.TrimSpace(in.Error) == "" {
+		return AckCrmSyncResult{}, invalid("error", "say what failed")
+	}
+	var out AckCrmSyncResult
+	err := s.store.InTx(ctx, func(ctx context.Context) error {
+		out = AckCrmSyncResult{}
+		row, err := s.store.GetCRMOutbox(ctx, actor.OrgID, in.ID)
+		if err != nil {
+			return s.notFound(ctx, err, "crm outbox row", in.ID)
+		}
+		if CRMOutboxStatus(row.Status) != CRMPending {
+			if CRMOutboxStatus(row.Status) == in.Status && (in.CRMRef == "" || in.CRMRef == row.CrmRef) {
+				out = AckCrmSyncResult{Row: crmOutboxFromRow(row), AlreadySettled: true}
+				return nil
+			}
+			return ErrCRMAlreadySettled
+		}
+		system := strings.TrimSpace(in.CRMSystem)
+		if system == "" {
+			conn, err := s.store.GetEnabledCRMConnector(ctx, actor.OrgID)
+			switch {
+			case err == nil:
+				system = conn.CrmSystem
+			case !errors.Is(err, ErrNotFound):
+				return err
+			}
+		}
+		now := s.now()
+		prev := row.Attempts
+		row.Attempts++
+		row.UpdatedAt = now
+		switch in.Status {
+		case CRMDone:
+			row.Status, row.CrmSystem, row.CrmRef, row.LastError, row.DoneAt = string(CRMDone), system, strings.TrimSpace(in.CRMRef), "", &now
+		case CRMSkipped:
+			row.Status, row.LastError, row.DoneAt = string(CRMSkipped), crmClean(in.Error, maxCRMErrorLen, false), &now
+		case CRMFailed:
+			row.LastError = crmClean(in.Error, maxCRMErrorLen, false)
+			if row.Attempts >= MaxCRMAttempts {
+				row.Status, row.DoneAt = string(CRMFailed), &now
+			}
+		}
+		if err := s.store.SettleCRMOutbox(ctx, row, CRMPending, prev); err != nil {
+			return err
+		}
+		if in.Status == CRMDone && row.CrmRef != "" {
+			if err := s.crmWriteBack(ctx, row, system); err != nil {
+				return err
+			}
+		}
+		out.Row = crmOutboxFromRow(row)
+		return nil
+	})
+	if err != nil {
+		return AckCrmSyncResult{}, err
+	}
+	return out, nil
+}
+
+// crmWriteBack records a synced upsert's CRM record id on its contact or
+// account, so the next upsert and every activity name it. It writes no
+// outbox row and no revision: it is the CRM's id, not a person's edit.
+func (s *service) crmWriteBack(ctx context.Context, row *store.GtmCrmOutbox, system string) error {
+	switch CRMOutboxKind(row.Kind) {
+	case CRMContactUpsert:
+		if row.ContactID != nil {
+			return ignoreNotFound(s.store.SetContactCRMID(ctx, row.OrgID, *row.ContactID, system, row.CrmRef))
+		}
+	case CRMAccountUpsert:
+		if row.AccountID != nil {
+			return ignoreNotFound(s.store.SetAccountCRMID(ctx, row.OrgID, *row.AccountID, system, row.CrmRef))
+		}
+	}
+	return nil
+}
+
+func ignoreNotFound(err error) error {
+	if errors.Is(err, ErrNotFound) {
+		return nil
+	}
+	return err
+}
+
+// RetryCrmSync puts a FAILED or SKIPPED row back to PENDING. A person's.
+func (s *service) RetryCrmSync(ctx context.Context, actor Actor, in RetryCrmSyncInput) (CRMOutboxRow, error) {
+	if err := s.admit(ctx, actor); err != nil {
+		return CRMOutboxRow{}, err
+	}
+	if !actor.Person() {
+		return CRMOutboxRow{}, personOnly("retry a CRM sync")
+	}
+	if err := checkID("id", in.ID); err != nil {
+		return CRMOutboxRow{}, err
+	}
+	var out CRMOutboxRow
+	err := s.store.InTx(ctx, func(ctx context.Context) error {
+		row, err := s.store.GetCRMOutbox(ctx, actor.OrgID, in.ID)
+		if err != nil {
+			return s.notFound(ctx, err, "crm outbox row", in.ID)
+		}
+		from := CRMOutboxStatus(row.Status)
+		if from != CRMFailed && from != CRMSkipped {
+			return ErrCRMNotRetryable
+		}
+		prev := row.Attempts
+		row.Status, row.Attempts, row.LastError, row.DoneAt, row.UpdatedAt = string(CRMPending), 0, "", nil, s.now()
+		if err := s.store.SettleCRMOutbox(ctx, row, from, prev); err != nil {
+			return err
+		}
+		out = crmOutboxFromRow(row)
+		return nil
+	})
+	return out, err
+}
+
+// --- connectors ---
+
+// ensureCRMConnectors seeds the default connectors an org lacks
+// (disabled), and refreshes a seeded one nobody edited when its seed rose.
+func (s *service) ensureCRMConnectors(ctx context.Context, orgID string) error {
+	rows, err := s.store.ListCRMConnectors(ctx, orgID)
+	if err != nil {
+		return err
+	}
+	have := make(map[string]*store.GtmCrmConnector, len(rows))
+	for _, r := range rows {
+		if r.SeedKey != "" {
+			have[r.SeedKey] = r
+		}
+	}
+	now := s.now()
+	var seed, refresh []*store.GtmCrmConnector
+	for _, d := range defaultCRMConnectors {
+		r, ok := have[d.Key]
+		switch {
+		case !ok:
+			seed = append(seed, seededCRMConnectorRow(orgID, d, now))
+		case CRMConnectorSource(r.Source) == CRMConnectorSeed && r.SeedVersion < d.Version:
+			refresh = append(refresh, seededCRMConnectorRow(orgID, d, now))
+		}
+	}
+	if len(seed) == 0 && len(refresh) == 0 {
+		return nil
+	}
+	return s.store.InTx(ctx, func(ctx context.Context) error {
+		for _, r := range seed {
+			if err := s.store.SeedCRMConnector(ctx, r); err != nil {
+				return err
+			}
+		}
+		for _, r := range refresh {
+			if err := s.store.RefreshSeededCRMConnector(ctx, r); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
+
+// ListCrmConnectors lists the org's connectors by name, seeding first.
+func (s *service) ListCrmConnectors(ctx context.Context, actor Actor) ([]CRMConnector, error) {
+	if err := s.admit(ctx, actor); err != nil {
+		return nil, err
+	}
+	if err := s.ensureCRMConnectors(ctx, actor.OrgID); err != nil {
+		return nil, err
+	}
+	rows, err := s.store.ListCRMConnectors(ctx, actor.OrgID)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]CRMConnector, 0, len(rows))
+	for _, r := range rows {
+		out = append(out, crmConnectorFromRow(r))
+	}
+	return out, nil
+}
+
+// UpsertCrmConnector creates or replaces a connector. A person's.
+func (s *service) UpsertCrmConnector(ctx context.Context, actor Actor, in UpsertCrmConnectorInput) (CRMConnector, error) {
+	if err := s.admit(ctx, actor); err != nil {
+		return CRMConnector{}, err
+	}
+	if !actor.Person() {
+		return CRMConnector{}, personOnly("change a CRM connector")
+	}
+	name := strings.TrimSpace(in.Name)
+	if err := firstErr(
+		checkLen("name", name, 1, maxCRMConnectorName),
+		checkLen("instructions_md", in.InstructionsMD, 0, MaxCRMInstructionsLen),
+	); err != nil {
+		return CRMConnector{}, err
+	}
+	if in.Kind != CRMConnectorMCP && in.Kind != CRMConnectorIntegration {
+		return CRMConnector{}, invalid("kind", "MCP or INTEGRATION")
+	}
+	if !reCRMServer.MatchString(in.ServerOrIntegration) {
+		return CRMConnector{}, invalid("server_or_integration", "the MCP server's name or the integration's id: letters, digits, _ . -")
+	}
+	if !reCRMSystem.MatchString(in.CRMSystem) {
+		return CRMConnector{}, invalid("crm_system", "a lower-case name, like attio")
+	}
+	mapping, err := ParseCRMMapping(in.MappingJSON)
+	if err != nil {
+		return CRMConnector{}, err
+	}
+	canonical, err := json.Marshal(mapping)
+	if err != nil {
+		return CRMConnector{}, fmt.Errorf("crm mapping: %w", err)
+	}
+	var out CRMConnector
+	err = s.store.InTx(ctx, func(ctx context.Context) error {
+		now := s.now()
+		var row *store.GtmCrmConnector
+		if in.ID == "" {
+			if in.ExpectedRevision != 0 {
+				return invalid("expected_revision", "0 creates a connector")
+			}
+			n, err := s.store.ListCRMConnectors(ctx, actor.OrgID)
+			if err != nil {
+				return err
+			}
+			if len(n) >= MaxCRMConnectors {
+				return ErrTooManyCRMConnectors
+			}
+			row = &store.GtmCrmConnector{ID: ulid.Make().String(), OrgID: actor.OrgID, Revision: 1, CreatedAt: now}
+		} else {
+			if err := checkRevision(in.ExpectedRevision); err != nil {
+				return err
+			}
+			cur, err := s.store.GetCRMConnector(ctx, actor.OrgID, in.ID)
+			if err != nil {
+				return s.notFound(ctx, err, "crm connector", in.ID)
+			}
+			if cur.Revision != in.ExpectedRevision {
+				return conflict(in.ID, in.ExpectedRevision, cur.Revision)
+			}
+			row = cur
+		}
+		row.Name, row.Kind, row.ServerOrIntegration, row.CrmSystem = name, string(in.Kind), in.ServerOrIntegration, in.CRMSystem
+		row.Mapping, row.InstructionsMd, row.Enabled = canonical, in.InstructionsMD, in.Enabled
+		row.Source, row.UpdatedBy, row.UpdatedAt = string(CRMConnectorPerson), actor.UserID, now
+		if in.Enabled {
+			if err := s.store.DisableOtherCRMConnectors(ctx, actor.OrgID, row.ID); err != nil {
+				return err
+			}
+		}
+		if in.ID == "" {
+			if err := s.store.CreateCRMConnector(ctx, row); err != nil {
+				return err
+			}
+		} else if err := s.store.UpdateCRMConnector(ctx, row, in.ExpectedRevision); err != nil {
+			return err
+		}
+		stored, err := s.store.GetCRMConnector(ctx, actor.OrgID, row.ID)
+		if err != nil {
+			return err
+		}
+		out = crmConnectorFromRow(stored)
+		return nil
+	})
+	return out, err
+}
+
+// TestCrmConnector renders a made-up sample row of every kind with a
+// mapping. A person's.
+func (s *service) TestCrmConnector(ctx context.Context, actor Actor, in TestCrmConnectorInput) (TestCrmConnectorResult, error) {
+	if err := s.admit(ctx, actor); err != nil {
+		return TestCrmConnectorResult{}, err
+	}
+	if !actor.Person() {
+		return TestCrmConnectorResult{}, personOnly("test a CRM connector")
+	}
+	if err := checkLen("instructions_md", in.InstructionsMD, 0, MaxCRMInstructionsLen); err != nil {
+		return TestCrmConnectorResult{}, err
+	}
+	m, err := ParseCRMMapping(in.MappingJSON)
+	if err != nil {
+		var v *ValidationError
+		if errors.As(err, &v) {
+			return TestCrmConnectorResult{MappingError: v.Reason}, nil
+		}
+		return TestCrmConnectorResult{}, err
+	}
+	out := TestCrmConnectorResult{Results: make([]CRMTestResult, 0, len(CRMOutboxKinds))}
+	for _, kind := range CRMOutboxKinds {
+		id, p := crmSample(kind)
+		body, err := json.Marshal(p)
+		if err != nil {
+			return TestCrmConnectorResult{}, fmt.Errorf("crm sample: %w", err)
+		}
+		vars := crmVarsOf(id, kind, p.At, p, "sample-person-record-id", "sample-company-record-id")
+		out.Results = append(out.Results, CRMTestResult{Kind: kind, Payload: body, Rendered: renderCRM(m, in.InstructionsMD, kind, vars)})
+	}
+	return out, nil
+}
+
+// crmSample is a made-up row of kind (example.com data only).
+func crmSample(kind CRMOutboxKind) (string, CRMPayload) {
+	at := time.Date(2026, 1, 15, 9, 30, 0, 0, time.UTC)
+	contact := &CRMContactPayload{ID: "sample-contact", Name: "Ada Example", Email: "ada@example.com", Title: "Head of Platform", AccountID: "sample-account"}
+	account := &CRMAccountPayload{ID: "sample-account", Name: "Example Corp", Domain: "example.com", Website: "https://example.com"}
+	campaign := &CRMCampaignPayload{ID: "sample-campaign", Name: "Sample campaign"}
+	p := CRMPayload{Event: crmEvents[kind], At: at}
+	switch kind {
+	case CRMContactUpsert:
+		p.Contact, p.Account = contact, account
+	case CRMAccountUpsert:
+		p.Account = account
+	case CRMEmailSent:
+		p.Contact, p.Campaign = contact, campaign
+		p.Item = &CRMItemPayload{ID: "sample-item", Subject: "Quick question", To: []string{"ada@example.com"}, From: "me@example.org", At: at, Direction: "OUTBOUND"}
+	case CRMReply:
+		p.Contact, p.Campaign = contact, campaign
+		p.Item = &CRMItemPayload{ID: "sample-item", Subject: "Re: Quick question", From: "ada@example.com", At: at, Direction: "INBOUND"}
+	case CRMStageChange:
+		p.Contact, p.Campaign = contact, campaign
+		p.Stage = &CRMStagePayload{Status: "MEETING", From: "REPLIED"}
+	}
+	return "sample-" + crmEvents[kind], p
+}
+
+// --- settings ---
+
+// GetGtmSettings returns the org's settings, the defaults when none is
+// saved.
+func (s *service) GetGtmSettings(ctx context.Context, actor Actor) (Settings, error) {
+	if err := s.admit(ctx, actor); err != nil {
+		return Settings{}, err
+	}
+	row, err := s.store.GetOrgSettings(ctx, actor.OrgID)
+	switch {
+	case errors.Is(err, ErrNotFound):
+		return Settings{OrgID: actor.OrgID}, nil
+	case err != nil:
+		return Settings{}, err
+	}
+	return settingsFromRow(row), nil
+}
+
+// UpdateGtmSettings writes the org's settings at the revision read. A
+// person's.
+func (s *service) UpdateGtmSettings(ctx context.Context, actor Actor, in UpdateGtmSettingsInput) (Settings, error) {
+	if err := s.admit(ctx, actor); err != nil {
+		return Settings{}, err
+	}
+	if !actor.Person() {
+		return Settings{}, personOnly("change the org's GTM settings")
+	}
+	if in.ExpectedRevision < 0 {
+		return Settings{}, invalid("expected_revision", "0 or more")
+	}
+	var out Settings
+	err := s.store.InTx(ctx, func(ctx context.Context) error {
+		now := s.now()
+		row := &store.GtmOrgSetting{OrgID: actor.OrgID, CrmIncludeBodies: in.CRMIncludeBodies, UpdatedBy: actor.UserID, CreatedAt: now, UpdatedAt: now}
+		if err := s.store.PutOrgSettings(ctx, row, in.ExpectedRevision); err != nil {
+			if errors.Is(err, ErrRevisionConflict) {
+				cur, gerr := s.store.GetOrgSettings(ctx, actor.OrgID)
+				current := int32(0)
+				if gerr == nil {
+					current = cur.Revision
+				}
+				return conflict(actor.OrgID, in.ExpectedRevision, current)
+			}
+			return err
+		}
+		stored, err := s.store.GetOrgSettings(ctx, actor.OrgID)
+		if err != nil {
+			return err
+		}
+		out = settingsFromRow(stored)
+		return nil
+	})
+	return out, err
+}
+
+// --- conversions ---
+
+func crmOutboxFromRow(r *store.GtmCrmOutbox) CRMOutboxRow {
+	return CRMOutboxRow{
+		ID: r.ID, OrgID: r.OrgID, Kind: CRMOutboxKind(r.Kind), Status: CRMOutboxStatus(r.Status),
+		ContactID: deref(r.ContactID), AccountID: deref(r.AccountID), ItemID: deref(r.ItemID), CampaignID: deref(r.CampaignID),
+		Payload: slices.Clone(r.Payload), Attempts: r.Attempts, LastError: r.LastError, CRMSystem: r.CrmSystem, CRMRef: r.CrmRef,
+		CreatedAt: r.CreatedAt, DoneAt: r.DoneAt,
+	}
+}
+
+func crmConnectorFromRow(r *store.GtmCrmConnector) CRMConnector {
+	return CRMConnector{
+		ID: r.ID, OrgID: r.OrgID, Name: r.Name, Kind: CRMConnectorKind(r.Kind), ServerOrIntegration: r.ServerOrIntegration,
+		CRMSystem: r.CrmSystem, MappingJSON: string(r.Mapping), InstructionsMD: r.InstructionsMd, Enabled: r.Enabled,
+		Source: CRMConnectorSource(r.Source), Revision: r.Revision, UpdatedBy: r.UpdatedBy, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt,
+	}
+}
+
+func settingsFromRow(r *store.GtmOrgSetting) Settings {
+	return Settings{OrgID: r.OrgID, CRMIncludeBodies: r.CrmIncludeBodies, Revision: r.Revision, UpdatedBy: r.UpdatedBy, UpdatedAt: r.UpdatedAt}
+}

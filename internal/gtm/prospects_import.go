@@ -484,7 +484,10 @@ func (s *service) upsertProspectAccount(ctx context.Context, actor Actor, r pros
 			NotesMd: a.NotesMD, ResearchMd: a.ResearchMD, Source: string(r.source), SourceRef: r.accountRef, SourceURL: r.sourceURL,
 			Revision: 1, CreatedBy: actor.UserID, UpdatedBy: actor.UserID, CreatedAt: now, UpdatedAt: now,
 		}
-		return row, true, false, s.store.CreateAccount(ctx, row)
+		if err := s.store.CreateAccount(ctx, row); err != nil {
+			return nil, false, false, err
+		}
+		return row, true, false, s.crmAccountChanged(ctx, row)
 	}
 	set := func(dst *string, v string) {
 		if v != "" && *dst != v {
@@ -513,7 +516,7 @@ func (s *service) upsertProspectAccount(ctx context.Context, actor Actor, r pros
 		return nil, false, false, err
 	}
 	row.Revision = expected + 1
-	return row, false, true, nil
+	return row, false, true, s.crmAccountChanged(ctx, row)
 }
 
 // upsertProspectContact finds the row's contact (by email, then by
@@ -535,7 +538,10 @@ func (s *service) upsertProspectContact(ctx context.Context, actor Actor, acct *
 			Source: string(r.source), SourceRef: r.sourceRef, SourceURL: r.sourceURL,
 			Revision: 1, CreatedBy: actor.UserID, UpdatedBy: actor.UserID, CreatedAt: now, UpdatedAt: now,
 		}
-		return row, true, false, s.store.CreateContact(ctx, row)
+		if err := s.store.CreateContact(ctx, row); err != nil {
+			return nil, false, false, err
+		}
+		return row, true, false, s.crmContactChanged(ctx, row)
 	}
 	set := func(dst *string, v string) {
 		if v != "" && *dst != v {
@@ -569,7 +575,7 @@ func (s *service) upsertProspectContact(ctx context.Context, actor Actor, acct *
 		return nil, false, false, err
 	}
 	row.Revision = expected + 1
-	return row, false, true, nil
+	return row, false, true, s.crmContactChanged(ctx, row)
 }
 
 // matchContact is the org's contact the row names, or nil.

@@ -196,6 +196,10 @@ const (
 	// A sent GTM email's stored thread (read-only; withheld from unattended
 	// runs unless a step names it).
 	ToolGetGtmThread = "get_gtm_thread"
+	// The GTM CRM sync: read the outbox, each row rendered to the CRM call
+	// to make, and acknowledge a row.
+	ToolListGtmCrmOutbox = "list_gtm_crm_outbox"
+	ToolAckGtmCrmSync    = "ack_gtm_crm_sync"
 )
 
 // AllToolNames returns all known tool names for validation.
@@ -216,6 +220,7 @@ var AllToolNames = []string{
 	ToolSaveGtmProspect, ToolListGtmProspects, ToolSetGtmProspectStatus,
 	ToolGetGtmDraftingBrief, ToolGetGtmCampaignBrief, ToolListGtmAngles, ToolSaveGtmAngle,
 	ToolGetGtmThread,
+	ToolListGtmCrmOutbox, ToolAckGtmCrmSync,
 	ToolProveTest,
 	ToolFetch, ToolWebSearch,
 	ToolCreatePlan, ToolUpdatePlan, ToolGetPlan,

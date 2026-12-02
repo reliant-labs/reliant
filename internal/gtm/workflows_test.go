@@ -430,8 +430,9 @@ func TestWorkflowTemplateSeedRefresh(t *testing.T) {
 }
 
 // Every seed: a purpose, YAML that declares inputs.campaign_id and never
-// enables itself, and (but the per-message reply watcher) a prompt that
-// starts from the campaign brief. Nothing org-specific in a public repo.
+// enables itself, and (but the per-message reply watcher and the org-wide
+// CRM sync) a prompt that starts from the campaign brief. Nothing
+// org-specific in a public repo.
 func TestDefaultWorkflowTemplatesShape(t *testing.T) {
 	purposes := map[WorkflowPurpose]bool{}
 	for _, d := range DefaultWorkflowTemplates() {
@@ -445,6 +446,9 @@ func TestDefaultWorkflowTemplatesShape(t *testing.T) {
 			assert.NotContains(t, d.Definition, "enabled:")
 			if d.Purpose != WorkflowReplyWatcher {
 				assert.Contains(t, d.Definition, "{{ inputs.campaign_id }}")
+			}
+			// The CRM sync drains the org's outbox: no campaign's brief.
+			if d.Purpose != WorkflowReplyWatcher && d.Purpose != WorkflowCRMSync {
 				assert.Contains(t, d.Definition, "get_gtm_campaign_brief", "a run reads the brief first")
 			}
 			lower := strings.ToLower(d.Definition + d.DescriptionMD)

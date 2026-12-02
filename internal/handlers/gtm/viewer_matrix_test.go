@@ -387,6 +387,42 @@ func everyRPC() map[string]rpcCall {
 			_, err := s.ImportContactsCSV(ctx, connect.NewRequest(&pb.ImportContactsCSVRequest{OrgId: org, Csv: "email,name\nann@example.com,Ann"}))
 			return err
 		},
+		// CRM sync (gtm_crm.proto).
+		"ListCrmOutbox": func(ctx context.Context, s *gtm.Service, org, _ string) error {
+			_, err := s.ListCrmOutbox(ctx, connect.NewRequest(&pb.ListCrmOutboxRequest{OrgId: org}))
+			return err
+		},
+		"AckCrmSync": func(ctx context.Context, s *gtm.Service, org, id string) error {
+			_, err := s.AckCrmSync(ctx, connect.NewRequest(&pb.AckCrmSyncRequest{OrgId: org, Id: id, Status: pb.GtmCrmOutboxStatus_GTM_CRM_OUTBOX_STATUS_DONE, CrmRef: "rec-1"}))
+			return err
+		},
+		"RetryCrmSync": func(ctx context.Context, s *gtm.Service, org, id string) error {
+			_, err := s.RetryCrmSync(ctx, connect.NewRequest(&pb.RetryCrmSyncRequest{OrgId: org, Id: id}))
+			return err
+		},
+		"ListCrmConnectors": func(ctx context.Context, s *gtm.Service, org, _ string) error {
+			_, err := s.ListCrmConnectors(ctx, connect.NewRequest(&pb.ListCrmConnectorsRequest{OrgId: org}))
+			return err
+		},
+		"UpsertCrmConnector": func(ctx context.Context, s *gtm.Service, org, id string) error {
+			_, err := s.UpsertCrmConnector(ctx, connect.NewRequest(&pb.UpsertCrmConnectorRequest{
+				OrgId: org, Id: id, ExpectedRevision: 1, Name: "CRM", Kind: pb.GtmCrmConnectorKind_GTM_CRM_CONNECTOR_KIND_MCP,
+				ServerOrIntegration: "crm", CrmSystem: "crm",
+			}))
+			return err
+		},
+		"TestCrmConnector": func(ctx context.Context, s *gtm.Service, org, _ string) error {
+			_, err := s.TestCrmConnector(ctx, connect.NewRequest(&pb.TestCrmConnectorRequest{OrgId: org}))
+			return err
+		},
+		"GetGtmSettings": func(ctx context.Context, s *gtm.Service, org, _ string) error {
+			_, err := s.GetGtmSettings(ctx, connect.NewRequest(&pb.GetGtmSettingsRequest{OrgId: org}))
+			return err
+		},
+		"UpdateGtmSettings": func(ctx context.Context, s *gtm.Service, org, _ string) error {
+			_, err := s.UpdateGtmSettings(ctx, connect.NewRequest(&pb.UpdateGtmSettingsRequest{OrgId: org, ExpectedRevision: 0}))
+			return err
+		},
 		// Voice and messaging (gtm_voice.proto).
 		"GetStyleGuides": func(ctx context.Context, s *gtm.Service, org, _ string) error {
 			_, err := s.GetStyleGuides(ctx, connect.NewRequest(&pb.GetStyleGuidesRequest{OrgId: org}))
@@ -679,6 +715,49 @@ func TestGtmViewerMatrix(t *testing.T) {
 		assert.Equal(t, connect.CodePermissionDenied, svcerr.Code(err), "a token may not dismiss")
 		_, err = svc.DismissItemResponse(alice, connect.NewRequest(&pb.DismissItemResponseRequest{OrgId: orgA, ItemId: itemID}))
 		assert.Equal(t, connect.CodeFailedPrecondition, svcerr.Code(err), "a person gets past the person check; the item is not sent")
+	})
+
+	t.Run("the CRM sync: every member reads and acknowledges; only a person edits connectors and settings or retries", func(t *testing.T) {
+		token := tokenCtx("alice", orgA)
+		_, err := svc.UpsertCrmConnector(token, connect.NewRequest(&pb.UpsertCrmConnectorRequest{
+			OrgId: orgA, Name: "CRM", Kind: pb.GtmCrmConnectorKind_GTM_CRM_CONNECTOR_KIND_MCP, ServerOrIntegration: "crm", CrmSystem: "crm",
+		}))
+		assert.Equal(t, connect.CodePermissionDenied, svcerr.Code(err), "a token may not edit a connector")
+		_, err = svc.TestCrmConnector(token, connect.NewRequest(&pb.TestCrmConnectorRequest{OrgId: orgA}))
+		assert.Equal(t, connect.CodePermissionDenied, svcerr.Code(err))
+		_, err = svc.UpdateGtmSettings(token, connect.NewRequest(&pb.UpdateGtmSettingsRequest{OrgId: orgA, CrmIncludeBodies: true}))
+		assert.Equal(t, connect.CodePermissionDenied, svcerr.Code(err), "a token may not opt bodies in")
+		_, err = svc.RetryCrmSync(token, connect.NewRequest(&pb.RetryCrmSyncRequest{OrgId: orgA, Id: missing}))
+		assert.Equal(t, connect.CodePermissionDenied, svcerr.Code(err))
+
+		conn, err := svc.UpsertCrmConnector(alice, connect.NewRequest(&pb.UpsertCrmConnectorRequest{
+			OrgId: orgA, Name: "CRM", Kind: pb.GtmCrmConnectorKind_GTM_CRM_CONNECTOR_KIND_MCP, ServerOrIntegration: "crm", CrmSystem: "crm",
+			MappingJson: `{"contact_upsert":{"tool":"mcp__crm__upsert","args":{"email":"{{contact.email}}"}}}`, Enabled: true,
+		}))
+		require.NoError(t, err)
+		assert.True(t, conn.Msg.GetConnector().GetEnabled())
+		_, err = svc.UpsertContact(token, connect.NewRequest(&pb.UpsertContactRequest{OrgId: orgA, Name: "Crm Ann", Email: "crm-ann@example.com"}))
+		require.NoError(t, err)
+		list, err := svc.ListCrmOutbox(token, connect.NewRequest(&pb.ListCrmOutboxRequest{OrgId: orgA}))
+		require.NoError(t, err)
+		var row *pb.GtmCrmOutboxRow
+		for _, r := range list.Msg.GetRows() {
+			if r.GetKind() == pb.GtmCrmOutboxKind_GTM_CRM_OUTBOX_KIND_CONTACT_UPSERT && r.GetRendered().GetCall() != nil &&
+				r.GetRendered().GetCall().GetArgumentsJson() == `{"email":"crm-ann@example.com"}` {
+				row = r
+			}
+		}
+		require.NotNil(t, row, "the contact's upsert, rendered")
+		ack, err := svc.AckCrmSync(token, connect.NewRequest(&pb.AckCrmSyncRequest{OrgId: orgA, Id: row.GetId(), Status: pb.GtmCrmOutboxStatus_GTM_CRM_OUTBOX_STATUS_DONE, CrmRef: "rec-ann"}))
+		require.NoError(t, err)
+		assert.Equal(t, "crm", ack.Msg.GetRow().GetCrmSystem())
+		_, err = svc.AckCrmSync(sessionCtx(t, "bob"), connect.NewRequest(&pb.AckCrmSyncRequest{OrgId: orgB, Id: row.GetId(), Status: pb.GtmCrmOutboxStatus_GTM_CRM_OUTBOX_STATUS_DONE}))
+		requireRefused(t, err, missingRow)
+		_, err = svc.AckCrmSync(alice, connect.NewRequest(&pb.AckCrmSyncRequest{OrgId: orgA, Id: row.GetId()}))
+		assert.Equal(t, connect.CodeInvalidArgument, svcerr.Code(err), "a status is required")
+		set, err := svc.GetGtmSettings(sessionCtx(t, "dave"), connect.NewRequest(&pb.GetGtmSettingsRequest{OrgId: orgA}))
+		require.NoError(t, err)
+		assert.False(t, set.Msg.GetSettings().GetCrmIncludeBodies(), "off by default")
 	})
 
 	t.Run("an access token is an Agent; a session is a Person", func(t *testing.T) {

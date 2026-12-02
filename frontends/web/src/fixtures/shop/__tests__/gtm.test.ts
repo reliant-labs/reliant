@@ -789,6 +789,17 @@ describe("the writes", () => {
     expect((await rejection(client.updateStrategy({ ...org, id: made.id, expectedRevision: cleared.revision, libraryKey: "not-in-the-bank" }))).code).toBe(Code.InvalidArgument);
   });
 
+  it("keeps the CRM outbox empty, refuses a connector, and keeps the body opt-in off until a person turns it on", async () => {
+    const client = gtmClient();
+    expect((await client.listCrmOutbox(org)).rows).toHaveLength(0);
+    expect((await rejection(client.upsertCrmConnector({ ...org, name: "Attio" }))).code).toBe(Code.FailedPrecondition);
+    const before = (await client.getGtmSettings(org)).settings!;
+    expect([before.crmIncludeBodies, before.revision]).toEqual([false, 0]);
+    const after = (await client.updateGtmSettings({ ...org, expectedRevision: 0, crmIncludeBodies: true })).settings!;
+    expect([after.crmIncludeBodies, after.revision]).toEqual([true, 1]);
+    expect((await rejection(client.updateGtmSettings({ ...org, expectedRevision: 0 }))).code).toBe(Code.Aborted);
+  });
+
   it("answers the deprecated idea rpcs Unimplemented, as the server does", async () => {
     const client = gtmClient();
     for (const call of [
@@ -871,14 +882,20 @@ describe("the writes", () => {
       setCampaignDefaultAngle: () => client.setCampaignDefaultAngle({ ...other, campaignId: "x" }), getDraftingBrief: () => client.getDraftingBrief(other),
       // Outcomes (N1).
       getItemThread: () => client.getItemThread({ ...other, itemId: "x" }), dismissItemResponse: () => client.dismissItemResponse({ ...other, itemId: "x" }),
+      // CRM sync (N12).
+      listCrmOutbox: () => client.listCrmOutbox(other), ackCrmSync: () => client.ackCrmSync({ ...other, id: "x" }),
+      retryCrmSync: () => client.retryCrmSync({ ...other, id: "x" }), listCrmConnectors: () => client.listCrmConnectors(other),
+      upsertCrmConnector: () => client.upsertCrmConnector({ ...other, name: "x" }), testCrmConnector: () => client.testCrmConnector(other),
+      getGtmSettings: () => client.getGtmSettings(other), updateGtmSettings: () => client.updateGtmSettings(other),
     };
     for (const [name, call] of Object.entries(calls)) expect((await rejection(call())).code, name).toBe(Code.NotFound);
     // r4 dropped the five import, prune and audit rpcs; N5 added seven
     // campaign steps and templates rpcs, N3 nine voice rpcs, N6 six linked-workflow rpcs,
     // wave 5 the positioning's revisions and restore, and the first-party sources;
-    // approvals added ten, send-as aliases one, threads two, and N4 the
-    // eight prospects rpcs (gtm_prospects.proto).
-    expect(GtmService.methods.length).toBe(84);
+    // approvals added ten, send-as aliases one, threads two, N4 the eight
+    // prospects rpcs (gtm_prospects.proto), and N12 the eight CRM sync and
+    // settings rpcs (gtm_crm.proto).
+    expect(GtmService.methods.length).toBe(92);
   });
 
   it("shows a sent email's thread as its own message, never reads Gmail, and dismisses its reply state", async () => {

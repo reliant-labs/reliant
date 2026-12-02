@@ -1,0 +1,284 @@
+// Copyright (c) 2026 Reliant Labs
+
+package gtm
+
+import (
+	"encoding/json"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+// outbox is orgA's rows in status, oldest first.
+func (f *fixture) outbox(t *testing.T, status CRMOutboxStatus) []CRMOutboxRow {
+	t.Helper()
+	res, err := f.svc.ListCrmOutbox(ctx(), agent, ListCrmOutboxInput{Status: status, PageSize: MaxCRMOutboxPage})
+	require.NoError(t, err)
+	return res.Rows
+}
+
+func kinds(rows []CRMOutboxRow) []CRMOutboxKind {
+	out := make([]CRMOutboxKind, 0, len(rows))
+	for _, r := range rows {
+		out = append(out, r.Kind)
+	}
+	return out
+}
+
+// enableCRM enables a connector of mapping as a person.
+func (f *fixture) enableCRM(t *testing.T, mapping string) CRMConnector {
+	t.Helper()
+	c, err := f.svc.UpsertCrmConnector(ctx(), person, UpsertCrmConnectorInput{
+		Name: "Test CRM", Kind: CRMConnectorMCP, ServerOrIntegration: "crm", CRMSystem: "testcrm",
+		MappingJSON: mapping, InstructionsMD: "By hand.", Enabled: true,
+	})
+	require.NoError(t, err)
+	return c
+}
+
+const testCRMMapping = `{
+	"contact_upsert":{"tool":"mcp__crm__upsert","args":{"email":"{{contact.email}}","company":"{{account.domain?}}"}},
+	"account_upsert":{"tool":"mcp__crm__upsert_company","args":{"domain":"{{account.domain}}"}},
+	"activity_log":{"tool":"mcp__crm__note","args":{"parent":"{{contact.crm_id}}","title":"{{activity.title}}","body":"{{item.body?}}"}},
+	"deal_stage":{"stage_map":{"MEETING":"Qualified"}}}`
+
+// What GTM does writes the outbox: a contact and its account saved, an
+// email sent to the contact, a move to MEETING; nothing else.
+func TestCRMOutbox_Writes(t *testing.T) {
+	f := newFixture(t)
+	c := f.prospectCampaign(t)
+	p := f.prospect(t, agent, c.ID, "Ann Lee", "ann@acme.example", "acme.example")
+	assert.Equal(t, []CRMOutboxKind{CRMAccountUpsert, CRMContactUpsert}, kinds(f.outbox(t, "")), "the batch save queued the account, then the contact")
+
+	// An unchanged re-save queues nothing.
+	f.prospect(t, agent, c.ID, "Ann Lee", "ann@acme.example", "acme.example")
+	require.Len(t, f.outbox(t, ""), 2)
+
+	it, err := f.svc.CreateItem(ctx(), agent, CreateItemInput{Format: FormatColdOutreach, Title: "Hi", BodyMD: "Secret body", EmailSubject: "Hi Ann", CampaignID: c.ID, ContactID: p.ContactID})
+	require.NoError(t, err)
+	require.Len(t, f.outbox(t, ""), 2, "a draft is not a CRM activity")
+	approved, err := f.svc.UpdateItem(ctx(), person, UpdateItemInput{ID: it.ID, ExpectedRevision: it.Revision, Status: ptr(ItemApproved)})
+	require.NoError(t, err)
+	_, err = f.svc.SendItemEmail(ctx(), agent, f.send(approved))
+	require.NoError(t, err)
+
+	rows := f.outbox(t, "")
+	require.Equal(t, []CRMOutboxKind{CRMAccountUpsert, CRMContactUpsert, CRMEmailSent}, kinds(rows))
+	sent := rows[2]
+	assert.Equal(t, []string{p.ContactID, it.ID, c.ID}, []string{sent.ContactID, sent.ItemID, sent.CampaignID})
+	var payload CRMPayload
+	require.NoError(t, json.Unmarshal(sent.Payload, &payload))
+	assert.Equal(t, "email_sent", payload.Event)
+	assert.Equal(t, "Hi Ann", payload.Item.Subject)
+	assert.Equal(t, []string{"ann@acme.example"}, payload.Item.To)
+	assert.Empty(t, payload.Item.Body, "no body unless the org opted in")
+	assert.NotContains(t, string(sent.Payload), "Secret body")
+
+	// RESEARCHED is no CRM stage; MEETING is.
+	cc := f.campaignContact(t, c.ID, p.ContactID)
+	_, err = f.svc.SetCampaignContactStatus(ctx(), person, SetCampaignContactStatusInput{CampaignID: c.ID, ContactID: p.ContactID, ExpectedRevision: cc.Revision, Status: ProspectMeeting})
+	require.NoError(t, err)
+	rows = f.outbox(t, "")
+	require.Len(t, rows, 4)
+	require.NoError(t, json.Unmarshal(rows[3].Payload, &payload))
+	assert.Equal(t, CRMStageChange, rows[3].Kind)
+	assert.Equal(t, CRMStagePayload{Status: "MEETING", From: "SENT"}, *payload.Stage)
+
+	t.Run("with bodies opted in, the email's body is in the payload", func(t *testing.T) {
+		_, err := f.svc.UpdateGtmSettings(ctx(), person, UpdateGtmSettingsInput{CRMIncludeBodies: true})
+		require.NoError(t, err)
+		it2, err := f.svc.CreateItem(ctx(), agent, CreateItemInput{Format: FormatEmail, Title: "Again", BodyMD: "Opted-in body", EmailSubject: "Again", CampaignID: c.ID, ContactID: p.ContactID})
+		require.NoError(t, err)
+		approved, err := f.svc.UpdateItem(ctx(), person, UpdateItemInput{ID: it2.ID, ExpectedRevision: it2.Revision, Status: ptr(ItemApproved)})
+		require.NoError(t, err)
+		_, err = f.svc.SendItemEmail(ctx(), agent, f.send(approved))
+		require.NoError(t, err)
+		rows := f.outbox(t, "")
+		assert.Contains(t, string(rows[len(rows)-1].Payload), "Opted-in body")
+	})
+	t.Run("the reply hook (N7) queues the reply's activity", func(t *testing.T) {
+		row, err := f.store.GetItem(ctx(), orgA, it.ID)
+		require.NoError(t, err)
+		require.NoError(t, f.svc.(*service).crmReplyRecorded(ctx(), row, CRMReplyEvent{From: "Ann@Acme.example", Subject: "Re: Hi Ann", Body: "Sounds good"}))
+		rows := f.outbox(t, "")
+		last := rows[len(rows)-1]
+		assert.Equal(t, CRMReply, last.Kind)
+		require.NoError(t, json.Unmarshal(last.Payload, &payload))
+		assert.Equal(t, "ann@acme.example", payload.Item.From)
+		assert.Equal(t, "INBOUND", payload.Item.Direction)
+		assert.Equal(t, "Sounds good", payload.Item.Body, "opted in above")
+	})
+}
+
+// An activity for a contact the CRM does not know yet waits for the
+// contact's upsert; acknowledging the upsert records the CRM id, and the
+// activity renders with it.
+func TestCRMOutbox_RenderAckAndWait(t *testing.T) {
+	f := newFixture(t)
+	c := f.prospectCampaign(t)
+	p := f.prospect(t, agent, c.ID, "Ann Lee", "ann@acme.example", "acme.example")
+	it, err := f.svc.CreateItem(ctx(), agent, CreateItemInput{Format: FormatEmail, Title: "Hi", BodyMD: "Hello", EmailSubject: "Hi", CampaignID: c.ID, ContactID: p.ContactID})
+	require.NoError(t, err)
+	approved, err := f.svc.UpdateItem(ctx(), person, UpdateItemInput{ID: it.ID, ExpectedRevision: it.Revision, Status: ptr(ItemApproved)})
+	require.NoError(t, err)
+	_, err = f.svc.SendItemEmail(ctx(), agent, f.send(approved))
+	require.NoError(t, err)
+
+	res, err := f.svc.ListCrmOutbox(ctx(), agent, ListCrmOutboxInput{})
+	require.NoError(t, err)
+	assert.Nil(t, res.Connector)
+	for _, r := range res.Rows {
+		assert.Nil(t, r.Rendered, "nothing renders without an enabled connector")
+	}
+
+	f.enableCRM(t, testCRMMapping)
+	rows := f.outbox(t, "")
+	require.Equal(t, []CRMOutboxKind{CRMAccountUpsert, CRMContactUpsert, CRMEmailSent}, kinds(rows))
+	assert.Equal(t, `{"company":"acme.example","email":"ann@acme.example"}`, string(rows[1].Rendered.Call.Arguments))
+	assert.Equal(t, "contact.crm_id", rows[2].Rendered.WaitingOn)
+
+	ack := func(a Actor, in AckCrmSyncInput) (AckCrmSyncResult, error) { return f.svc.AckCrmSync(ctx(), a, in) }
+	res2, err := ack(agent, AckCrmSyncInput{ID: rows[1].ID, Status: CRMDone, CRMRef: "rec-ann"})
+	require.NoError(t, err)
+	assert.Equal(t, CRMDone, res2.Row.Status)
+	assert.Equal(t, "testcrm", res2.Row.CRMSystem, "the enabled connector's")
+	contact, err := f.store.GetContact(ctx(), orgA, p.ContactID)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"testcrm", "rec-ann"}, []string{contact.CrmSystem, contact.CrmID}, "written back")
+	assert.Equal(t, int32(1), contact.Revision, "no revision: the CRM's id is no edit")
+
+	t.Run("an acknowledgement repeated changes nothing; another is refused", func(t *testing.T) {
+		again, err := ack(agent, AckCrmSyncInput{ID: rows[1].ID, Status: CRMDone, CRMRef: "rec-ann"})
+		require.NoError(t, err)
+		assert.True(t, again.AlreadySettled)
+		assert.Equal(t, int32(1), again.Row.Attempts)
+		_, err = ack(agent, AckCrmSyncInput{ID: rows[1].ID, Status: CRMDone, CRMRef: "rec-other"})
+		require.ErrorIs(t, err, ErrCRMAlreadySettled)
+		_, err = ack(agent, AckCrmSyncInput{ID: rows[1].ID, Status: CRMSkipped})
+		require.ErrorIs(t, err, ErrCRMAlreadySettled)
+	})
+
+	pending := f.outbox(t, CRMPending)
+	require.Len(t, pending, 2)
+	activity := pending[1]
+	require.NotNil(t, activity.Rendered.Call)
+	args := map[string]any{}
+	require.NoError(t, json.Unmarshal(activity.Rendered.Call.Arguments, &args))
+	assert.Equal(t, "rec-ann", args["parent"])
+	assert.Equal(t, "Email sent: Hi", args["title"])
+	_, hasBody := args["body"]
+	assert.False(t, hasBody, "no body unless opted in")
+
+	t.Run("a failure stays pending until the attempts run out", func(t *testing.T) {
+		_, err := ack(agent, AckCrmSyncInput{ID: activity.ID, Status: CRMFailed})
+		require.ErrorIs(t, err, ErrInvalidArgument, "say what failed")
+		for i := 1; i <= MaxCRMAttempts; i++ {
+			r, err := ack(agent, AckCrmSyncInput{ID: activity.ID, Status: CRMFailed, Error: "timeout"})
+			require.NoError(t, err)
+			want := CRMPending
+			if i == MaxCRMAttempts {
+				want = CRMFailed
+			}
+			assert.Equal(t, want, r.Row.Status, i)
+		}
+		_, err = f.svc.RetryCrmSync(ctx(), agent, RetryCrmSyncInput{ID: activity.ID})
+		require.ErrorIs(t, err, ErrPersonOnly)
+		row, err := f.svc.RetryCrmSync(ctx(), person, RetryCrmSyncInput{ID: activity.ID})
+		require.NoError(t, err)
+		assert.Equal(t, CRMPending, row.Status)
+		assert.Zero(t, row.Attempts)
+		_, err = f.svc.RetryCrmSync(ctx(), person, RetryCrmSyncInput{ID: rows[1].ID})
+		require.ErrorIs(t, err, ErrCRMNotRetryable, "DONE is not retried")
+	})
+	t.Run("another org's rows are missing", func(t *testing.T) {
+		b := Actor{UserID: "u-b", OrgID: orgB, Kind: ActorAgent, ChatID: "chat-b"}
+		_, err := f.svc.AckCrmSync(ctx(), b, AckCrmSyncInput{ID: activity.ID, Status: CRMDone})
+		require.ErrorIs(t, err, ErrNotFound)
+		res, err := f.svc.ListCrmOutbox(ctx(), b, ListCrmOutboxInput{})
+		require.NoError(t, err)
+		assert.Empty(t, res.Rows)
+	})
+}
+
+// Connectors and settings are a person's; the seeds are there, disabled.
+func TestCRMConnectorsAndSettings(t *testing.T) {
+	f := newFixture(t)
+	list, err := f.svc.ListCrmConnectors(ctx(), agent)
+	require.NoError(t, err)
+	require.Len(t, list, 1)
+	attio := list[0]
+	assert.Equal(t, []any{"Attio", CRMConnectorSeed, false, "attio"}, []any{attio.Name, attio.Source, attio.Enabled, attio.CRMSystem})
+	list, err = f.svc.ListCrmConnectors(ctx(), person)
+	require.NoError(t, err)
+	require.Len(t, list, 1, "seeded once")
+
+	in := UpsertCrmConnectorInput{Name: "Mine", Kind: CRMConnectorMCP, ServerOrIntegration: "crm", CRMSystem: "mycrm", MappingJSON: testCRMMapping, Enabled: true}
+	_, err = f.svc.UpsertCrmConnector(ctx(), agent, in)
+	require.ErrorIs(t, err, ErrPersonOnly)
+	bad := in
+	bad.MappingJSON = `{"contact_upsert":{"tool":"t","args":{"x":"{{nope}}"}}}`
+	_, err = f.svc.UpsertCrmConnector(ctx(), person, bad)
+	require.ErrorIs(t, err, ErrInvalidArgument)
+	mine, err := f.svc.UpsertCrmConnector(ctx(), person, in)
+	require.NoError(t, err)
+	assert.True(t, mine.Enabled)
+	dup := in
+	dup.Enabled = false
+	_, err = f.svc.UpsertCrmConnector(ctx(), person, dup)
+	require.ErrorIs(t, err, ErrCRMConnectorExists)
+
+	// Enabling the seed (a person's edit) disables the other.
+	edit := UpsertCrmConnectorInput{ID: attio.ID, ExpectedRevision: attio.Revision, Name: attio.Name, Kind: attio.Kind,
+		ServerOrIntegration: attio.ServerOrIntegration, CRMSystem: attio.CRMSystem, MappingJSON: attio.MappingJSON, InstructionsMD: attio.InstructionsMD, Enabled: true}
+	enabled, err := f.svc.UpsertCrmConnector(ctx(), person, edit)
+	require.NoError(t, err)
+	assert.Equal(t, CRMConnectorPerson, enabled.Source)
+	_, err = f.svc.UpsertCrmConnector(ctx(), person, edit)
+	require.ErrorIs(t, err, ErrRevisionConflict)
+	list, err = f.svc.ListCrmConnectors(ctx(), person)
+	require.NoError(t, err)
+	on := 0
+	for _, c := range list {
+		if c.Enabled {
+			on++
+			assert.Equal(t, "Attio", c.Name)
+		}
+	}
+	assert.Equal(t, 1, on)
+
+	t.Run("test renders the samples, a person's call", func(t *testing.T) {
+		_, err := f.svc.TestCrmConnector(ctx(), agent, TestCrmConnectorInput{MappingJSON: testCRMMapping})
+		require.ErrorIs(t, err, ErrPersonOnly)
+		res, err := f.svc.TestCrmConnector(ctx(), person, TestCrmConnectorInput{MappingJSON: `{"contact_upsert":{}}`})
+		require.NoError(t, err)
+		assert.Contains(t, res.MappingError, "contact_upsert")
+		res, err = f.svc.TestCrmConnector(ctx(), person, TestCrmConnectorInput{MappingJSON: testCRMMapping, InstructionsMD: "By hand."})
+		require.NoError(t, err)
+		require.Len(t, res.Results, len(CRMOutboxKinds))
+		for _, r := range res.Results {
+			assert.Contains(t, string(r.Payload), "example.com", "made-up data")
+			if r.Kind == CRMStageChange {
+				assert.Equal(t, "By hand.", r.Rendered.InstructionsMD, "deal_stage maps a stage but no tool")
+				assert.Equal(t, "Qualified", r.Rendered.CRMStage)
+				continue
+			}
+			assert.NotNil(t, r.Rendered.Call, r.Kind)
+		}
+	})
+	t.Run("settings: defaults, a person's edit at its revision", func(t *testing.T) {
+		set, err := f.svc.GetGtmSettings(ctx(), agent)
+		require.NoError(t, err)
+		assert.Equal(t, Settings{OrgID: orgA}, set)
+		_, err = f.svc.UpdateGtmSettings(ctx(), agent, UpdateGtmSettingsInput{CRMIncludeBodies: true})
+		require.ErrorIs(t, err, ErrPersonOnly)
+		set, err = f.svc.UpdateGtmSettings(ctx(), person, UpdateGtmSettingsInput{CRMIncludeBodies: true})
+		require.NoError(t, err)
+		assert.Equal(t, []any{true, int32(1)}, []any{set.CRMIncludeBodies, set.Revision})
+		_, err = f.svc.UpdateGtmSettings(ctx(), person, UpdateGtmSettingsInput{CRMIncludeBodies: false})
+		require.ErrorIs(t, err, ErrRevisionConflict)
+		set, err = f.svc.UpdateGtmSettings(ctx(), person, UpdateGtmSettingsInput{ExpectedRevision: 1})
+		require.NoError(t, err)
+		assert.False(t, set.CRMIncludeBodies)
+	})
+}

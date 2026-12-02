@@ -41,6 +41,8 @@ type fakeStore struct {
 	threadsS *fakeThreads
 	// feedback are gtm_draft_feedback rows (fake_store_feedback_test.go).
 	feedback []*store.GtmDraftFeedback
+	// crmS holds the CRM sync tables (fake_store_crm_test.go).
+	crmS *fakeCRM
 	// failUpdateItem, when set, is returned by the next UpdateItem.
 	failUpdateItem error
 	// failRelease, when set, is returned by the next ReleaseItemSend.

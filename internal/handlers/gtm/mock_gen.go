@@ -16,7 +16,7 @@ import (
 )
 
 // forge:section MockServiceService
-// forge:hash=a87c695aa34eaab3abaffdc349e678ca6870d9889ac30175d17663b258dd096c
+// forge:hash=a0917a50bbdd1e41418d05a63dbf5eb7f2c28231b8c373cc209d296d97d640b4
 
 // MockServiceService is a test mock for the ServiceService interface.
 //
@@ -72,6 +72,14 @@ type MockServiceService struct {
 	ListSuppressionsFunc           func(context.Context, gtm.Actor) ([]gtm.Suppression, error)
 	AddSuppressionFunc             func(context.Context, gtm.Actor, string) (gtm.Suppression, error)
 	RemoveSuppressionFunc          func(context.Context, gtm.Actor, string) error
+	ListCrmOutboxFunc              func(context.Context, gtm.Actor, gtm.ListCrmOutboxInput) (gtm.ListCrmOutboxResult, error)
+	AckCrmSyncFunc                 func(context.Context, gtm.Actor, gtm.AckCrmSyncInput) (gtm.AckCrmSyncResult, error)
+	RetryCrmSyncFunc               func(context.Context, gtm.Actor, gtm.RetryCrmSyncInput) (gtm.CRMOutboxRow, error)
+	ListCrmConnectorsFunc          func(context.Context, gtm.Actor) ([]gtm.CRMConnector, error)
+	UpsertCrmConnectorFunc         func(context.Context, gtm.Actor, gtm.UpsertCrmConnectorInput) (gtm.CRMConnector, error)
+	TestCrmConnectorFunc           func(context.Context, gtm.Actor, gtm.TestCrmConnectorInput) (gtm.TestCrmConnectorResult, error)
+	GetGtmSettingsFunc             func(context.Context, gtm.Actor) (gtm.Settings, error)
+	UpdateGtmSettingsFunc          func(context.Context, gtm.Actor, gtm.UpdateGtmSettingsInput) (gtm.Settings, error)
 	ListAutoActionsFunc            func(context.Context, gtm.Actor, gtm.ListAutoActionsInput) (gtm.ListAutoActionsResult, error)
 	UnlinkCampaignWorkflowFunc     func(context.Context, gtm.Actor, gtm.UnlinkCampaignWorkflowInput) error
 	UpdateCampaignFunc             func(context.Context, gtm.Actor, gtm.UpdateCampaignInput) (gtm.Campaign, error)
@@ -511,6 +519,78 @@ func (m *MockServiceService) RemoveSuppression(ctx context.Context, actor gtm.Ac
 		return m.RemoveSuppressionFunc(ctx, actor, entry)
 	}
 	return contractkit.MockNotSet("MockServiceService", "RemoveSuppression")
+}
+
+// ListCrmOutbox records the call and delegates to ListCrmOutboxFunc when set.
+func (m *MockServiceService) ListCrmOutbox(ctx context.Context, actor gtm.Actor, in gtm.ListCrmOutboxInput) (gtm.ListCrmOutboxResult, error) {
+	m.Recorder.Record("ListCrmOutbox", ctx, actor, in)
+	if m.ListCrmOutboxFunc != nil {
+		return m.ListCrmOutboxFunc(ctx, actor, in)
+	}
+	return *new(gtm.ListCrmOutboxResult), contractkit.MockNotSet("MockServiceService", "ListCrmOutbox")
+}
+
+// AckCrmSync records the call and delegates to AckCrmSyncFunc when set.
+func (m *MockServiceService) AckCrmSync(ctx context.Context, actor gtm.Actor, in gtm.AckCrmSyncInput) (gtm.AckCrmSyncResult, error) {
+	m.Recorder.Record("AckCrmSync", ctx, actor, in)
+	if m.AckCrmSyncFunc != nil {
+		return m.AckCrmSyncFunc(ctx, actor, in)
+	}
+	return *new(gtm.AckCrmSyncResult), contractkit.MockNotSet("MockServiceService", "AckCrmSync")
+}
+
+// RetryCrmSync records the call and delegates to RetryCrmSyncFunc when set.
+func (m *MockServiceService) RetryCrmSync(ctx context.Context, actor gtm.Actor, in gtm.RetryCrmSyncInput) (gtm.CRMOutboxRow, error) {
+	m.Recorder.Record("RetryCrmSync", ctx, actor, in)
+	if m.RetryCrmSyncFunc != nil {
+		return m.RetryCrmSyncFunc(ctx, actor, in)
+	}
+	return *new(gtm.CRMOutboxRow), contractkit.MockNotSet("MockServiceService", "RetryCrmSync")
+}
+
+// ListCrmConnectors records the call and delegates to ListCrmConnectorsFunc when set.
+func (m *MockServiceService) ListCrmConnectors(ctx context.Context, actor gtm.Actor) ([]gtm.CRMConnector, error) {
+	m.Recorder.Record("ListCrmConnectors", ctx, actor)
+	if m.ListCrmConnectorsFunc != nil {
+		return m.ListCrmConnectorsFunc(ctx, actor)
+	}
+	return nil, contractkit.MockNotSet("MockServiceService", "ListCrmConnectors")
+}
+
+// UpsertCrmConnector records the call and delegates to UpsertCrmConnectorFunc when set.
+func (m *MockServiceService) UpsertCrmConnector(ctx context.Context, actor gtm.Actor, in gtm.UpsertCrmConnectorInput) (gtm.CRMConnector, error) {
+	m.Recorder.Record("UpsertCrmConnector", ctx, actor, in)
+	if m.UpsertCrmConnectorFunc != nil {
+		return m.UpsertCrmConnectorFunc(ctx, actor, in)
+	}
+	return *new(gtm.CRMConnector), contractkit.MockNotSet("MockServiceService", "UpsertCrmConnector")
+}
+
+// TestCrmConnector records the call and delegates to TestCrmConnectorFunc when set.
+func (m *MockServiceService) TestCrmConnector(ctx context.Context, actor gtm.Actor, in gtm.TestCrmConnectorInput) (gtm.TestCrmConnectorResult, error) {
+	m.Recorder.Record("TestCrmConnector", ctx, actor, in)
+	if m.TestCrmConnectorFunc != nil {
+		return m.TestCrmConnectorFunc(ctx, actor, in)
+	}
+	return *new(gtm.TestCrmConnectorResult), contractkit.MockNotSet("MockServiceService", "TestCrmConnector")
+}
+
+// GetGtmSettings records the call and delegates to GetGtmSettingsFunc when set.
+func (m *MockServiceService) GetGtmSettings(ctx context.Context, actor gtm.Actor) (gtm.Settings, error) {
+	m.Recorder.Record("GetGtmSettings", ctx, actor)
+	if m.GetGtmSettingsFunc != nil {
+		return m.GetGtmSettingsFunc(ctx, actor)
+	}
+	return *new(gtm.Settings), contractkit.MockNotSet("MockServiceService", "GetGtmSettings")
+}
+
+// UpdateGtmSettings records the call and delegates to UpdateGtmSettingsFunc when set.
+func (m *MockServiceService) UpdateGtmSettings(ctx context.Context, actor gtm.Actor, in gtm.UpdateGtmSettingsInput) (gtm.Settings, error) {
+	m.Recorder.Record("UpdateGtmSettings", ctx, actor, in)
+	if m.UpdateGtmSettingsFunc != nil {
+		return m.UpdateGtmSettingsFunc(ctx, actor, in)
+	}
+	return *new(gtm.Settings), contractkit.MockNotSet("MockServiceService", "UpdateGtmSettings")
 }
 
 // ListAutoActions records the call and delegates to ListAutoActionsFunc when set.
@@ -1796,6 +1876,178 @@ func (m *MockServiceService) RemoveSuppressionCalls() []MockServiceServiceRemove
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.Actor, _ = c.Args[1].(gtm.Actor)
 		r.Entry, _ = c.Args[2].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServiceServiceListCrmOutboxCall is one recorded call of MockServiceService.ListCrmOutbox, one
+// field per parameter.
+type MockServiceServiceListCrmOutboxCall struct {
+	Ctx   context.Context
+	Actor gtm.Actor
+	In    gtm.ListCrmOutboxInput
+}
+
+// ListCrmOutboxCalls returns every recorded ListCrmOutbox call, oldest first, with
+// its arguments typed. It reads the same log as Calls("ListCrmOutbox").
+func (m *MockServiceService) ListCrmOutboxCalls() []MockServiceServiceListCrmOutboxCall {
+	var out []MockServiceServiceListCrmOutboxCall
+	for _, c := range m.Recorder.Calls("ListCrmOutbox") {
+		var r MockServiceServiceListCrmOutboxCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Actor, _ = c.Args[1].(gtm.Actor)
+		r.In, _ = c.Args[2].(gtm.ListCrmOutboxInput)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServiceServiceAckCrmSyncCall is one recorded call of MockServiceService.AckCrmSync, one
+// field per parameter.
+type MockServiceServiceAckCrmSyncCall struct {
+	Ctx   context.Context
+	Actor gtm.Actor
+	In    gtm.AckCrmSyncInput
+}
+
+// AckCrmSyncCalls returns every recorded AckCrmSync call, oldest first, with
+// its arguments typed. It reads the same log as Calls("AckCrmSync").
+func (m *MockServiceService) AckCrmSyncCalls() []MockServiceServiceAckCrmSyncCall {
+	var out []MockServiceServiceAckCrmSyncCall
+	for _, c := range m.Recorder.Calls("AckCrmSync") {
+		var r MockServiceServiceAckCrmSyncCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Actor, _ = c.Args[1].(gtm.Actor)
+		r.In, _ = c.Args[2].(gtm.AckCrmSyncInput)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServiceServiceRetryCrmSyncCall is one recorded call of MockServiceService.RetryCrmSync, one
+// field per parameter.
+type MockServiceServiceRetryCrmSyncCall struct {
+	Ctx   context.Context
+	Actor gtm.Actor
+	In    gtm.RetryCrmSyncInput
+}
+
+// RetryCrmSyncCalls returns every recorded RetryCrmSync call, oldest first, with
+// its arguments typed. It reads the same log as Calls("RetryCrmSync").
+func (m *MockServiceService) RetryCrmSyncCalls() []MockServiceServiceRetryCrmSyncCall {
+	var out []MockServiceServiceRetryCrmSyncCall
+	for _, c := range m.Recorder.Calls("RetryCrmSync") {
+		var r MockServiceServiceRetryCrmSyncCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Actor, _ = c.Args[1].(gtm.Actor)
+		r.In, _ = c.Args[2].(gtm.RetryCrmSyncInput)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServiceServiceListCrmConnectorsCall is one recorded call of MockServiceService.ListCrmConnectors, one
+// field per parameter.
+type MockServiceServiceListCrmConnectorsCall struct {
+	Ctx   context.Context
+	Actor gtm.Actor
+}
+
+// ListCrmConnectorsCalls returns every recorded ListCrmConnectors call, oldest first, with
+// its arguments typed. It reads the same log as Calls("ListCrmConnectors").
+func (m *MockServiceService) ListCrmConnectorsCalls() []MockServiceServiceListCrmConnectorsCall {
+	var out []MockServiceServiceListCrmConnectorsCall
+	for _, c := range m.Recorder.Calls("ListCrmConnectors") {
+		var r MockServiceServiceListCrmConnectorsCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Actor, _ = c.Args[1].(gtm.Actor)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServiceServiceUpsertCrmConnectorCall is one recorded call of MockServiceService.UpsertCrmConnector, one
+// field per parameter.
+type MockServiceServiceUpsertCrmConnectorCall struct {
+	Ctx   context.Context
+	Actor gtm.Actor
+	In    gtm.UpsertCrmConnectorInput
+}
+
+// UpsertCrmConnectorCalls returns every recorded UpsertCrmConnector call, oldest first, with
+// its arguments typed. It reads the same log as Calls("UpsertCrmConnector").
+func (m *MockServiceService) UpsertCrmConnectorCalls() []MockServiceServiceUpsertCrmConnectorCall {
+	var out []MockServiceServiceUpsertCrmConnectorCall
+	for _, c := range m.Recorder.Calls("UpsertCrmConnector") {
+		var r MockServiceServiceUpsertCrmConnectorCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Actor, _ = c.Args[1].(gtm.Actor)
+		r.In, _ = c.Args[2].(gtm.UpsertCrmConnectorInput)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServiceServiceTestCrmConnectorCall is one recorded call of MockServiceService.TestCrmConnector, one
+// field per parameter.
+type MockServiceServiceTestCrmConnectorCall struct {
+	Ctx   context.Context
+	Actor gtm.Actor
+	In    gtm.TestCrmConnectorInput
+}
+
+// TestCrmConnectorCalls returns every recorded TestCrmConnector call, oldest first, with
+// its arguments typed. It reads the same log as Calls("TestCrmConnector").
+func (m *MockServiceService) TestCrmConnectorCalls() []MockServiceServiceTestCrmConnectorCall {
+	var out []MockServiceServiceTestCrmConnectorCall
+	for _, c := range m.Recorder.Calls("TestCrmConnector") {
+		var r MockServiceServiceTestCrmConnectorCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Actor, _ = c.Args[1].(gtm.Actor)
+		r.In, _ = c.Args[2].(gtm.TestCrmConnectorInput)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServiceServiceGetGtmSettingsCall is one recorded call of MockServiceService.GetGtmSettings, one
+// field per parameter.
+type MockServiceServiceGetGtmSettingsCall struct {
+	Ctx   context.Context
+	Actor gtm.Actor
+}
+
+// GetGtmSettingsCalls returns every recorded GetGtmSettings call, oldest first, with
+// its arguments typed. It reads the same log as Calls("GetGtmSettings").
+func (m *MockServiceService) GetGtmSettingsCalls() []MockServiceServiceGetGtmSettingsCall {
+	var out []MockServiceServiceGetGtmSettingsCall
+	for _, c := range m.Recorder.Calls("GetGtmSettings") {
+		var r MockServiceServiceGetGtmSettingsCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Actor, _ = c.Args[1].(gtm.Actor)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServiceServiceUpdateGtmSettingsCall is one recorded call of MockServiceService.UpdateGtmSettings, one
+// field per parameter.
+type MockServiceServiceUpdateGtmSettingsCall struct {
+	Ctx   context.Context
+	Actor gtm.Actor
+	In    gtm.UpdateGtmSettingsInput
+}
+
+// UpdateGtmSettingsCalls returns every recorded UpdateGtmSettings call, oldest first, with
+// its arguments typed. It reads the same log as Calls("UpdateGtmSettings").
+func (m *MockServiceService) UpdateGtmSettingsCalls() []MockServiceServiceUpdateGtmSettingsCall {
+	var out []MockServiceServiceUpdateGtmSettingsCall
+	for _, c := range m.Recorder.Calls("UpdateGtmSettings") {
+		var r MockServiceServiceUpdateGtmSettingsCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Actor, _ = c.Args[1].(gtm.Actor)
+		r.In, _ = c.Args[2].(gtm.UpdateGtmSettingsInput)
 		out = append(out, r)
 	}
 	return out

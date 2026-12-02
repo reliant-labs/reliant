@@ -165,6 +165,10 @@ func (s *service) markSent(ctx context.Context, actor Actor, row *store.GtmItem,
 			}
 		}
 	}
+	// The CRM outbox's activity, in the record's transaction (crm.go).
+	if err := s.crmEmailSent(ctx, row); err != nil {
+		return Item{}, err
+	}
 	return out, nil
 }
 

@@ -465,6 +465,9 @@ func (s *service) UpsertAccount(ctx context.Context, actor Actor, in UpsertAccou
 		if err != nil {
 			return s.notFound(ctx, err, "account", row.ID)
 		}
+		if err := s.crmAccountChanged(ctx, stored); err != nil {
+			return err
+		}
 		sup, err := s.store.ListSuppressions(ctx, actor.OrgID, 0)
 		if err != nil {
 			return err
@@ -695,6 +698,9 @@ func (s *service) UpsertContact(ctx context.Context, actor Actor, in UpsertConta
 		if err != nil {
 			return s.notFound(ctx, err, "contact", row.ID)
 		}
+		if err := s.crmContactChanged(ctx, stored); err != nil {
+			return err
+		}
 		c, err := s.contactOut(ctx, actor.OrgID, stored)
 		if err != nil {
 			return err
@@ -897,6 +903,7 @@ func (s *service) SetCampaignContactStatus(ctx context.Context, actor Actor, in 
 			return err
 		}
 		now := s.now()
+		from := ProspectStatus(row.Status)
 		row.Status, row.StatusReason = string(in.Status), strings.TrimSpace(in.Reason)
 		row.StatusChangedBy, row.StatusChangedByKind, row.StatusChangedAt = actor.UserID, string(actor.kindName()), now
 		row.UpdatedAt = now
@@ -911,6 +918,9 @@ func (s *service) SetCampaignContactStatus(ctx context.Context, actor Actor, in 
 		}
 		stored, err := s.store.GetCampaignContact(ctx, actor.OrgID, in.CampaignID, in.ContactID)
 		if err != nil {
+			return err
+		}
+		if err := s.crmStageChanged(ctx, stored, from); err != nil {
 			return err
 		}
 		out = campaignContactFromRow(stored)
