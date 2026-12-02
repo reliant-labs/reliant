@@ -44,6 +44,7 @@ function change(overrides: Partial<Change> = {}): Change {
         { name: "factory", valueJson: '"factory"' },
       ],
       description: "",
+      previewUrl: "",
     },
     approvalRequired: false,
     ...overrides,

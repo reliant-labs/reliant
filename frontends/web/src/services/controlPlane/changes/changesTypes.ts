@@ -72,6 +72,13 @@ export interface ChangeDeclaration {
   defaultVariant: string;
   variants: ChangeVariant[];
   description: string;
+  /**
+   * Where a version renders: changes.yaml's preview_url, a URL template in
+   * which `{variant}` stands for the URL-escaped variant name. Empty for a
+   * change with no page to show (a backend change), and from a release or a
+   * control plane older than the field.
+   */
+  previewUrl: string;
 }
 
 /** One randomization epoch: its id is the salt. Launching or changing a running experiment starts a new one. */

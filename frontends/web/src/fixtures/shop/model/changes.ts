@@ -110,6 +110,10 @@ const HOME_HERO = {
     text("minimal", "Cook more. Clean less."),
   ],
   description: "The storefront's home page headline.",
+  // Where each draft renders (changes.yaml preview_url): the Versions table's
+  // View links. The generated client reads it once it carries
+  // ChangeDeclaration.preview_url (field 5); until then create() drops it.
+  previewUrl: "https://shop.example.com/?hero={variant}",
 };
 
 // ── The readouts' arithmetic (forge pkg/experimentstats) ────────────────────

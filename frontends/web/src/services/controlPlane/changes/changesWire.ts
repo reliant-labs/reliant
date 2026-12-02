@@ -145,7 +145,17 @@ function runOf(v: unknown): ChangeRun | null {
 function declarationOf(v: unknown): ChangeDeclaration | null {
   if (!v || typeof v !== "object") return null;
   const d = obj(v);
-  return { type: str(d.type), defaultVariant: str(d.defaultVariant), variants: variantsOf(d.variants), description: str(d.description) };
+  return {
+    type: str(d.type),
+    defaultVariant: str(d.defaultVariant),
+    variants: variantsOf(d.variants),
+    description: str(d.description),
+    // ChangeDeclaration.preview_url (field 5) is newer than the vendored
+    // client (proto-vendor/controlplane), so toJson leaves it out until
+    // `task contract:controlplane:sync` picks it up; the protojson read is
+    // the same before and after, and an older control plane reads as none.
+    previewUrl: str(d.previewUrl),
+  };
 }
 
 export function changeOf(v: unknown): Change {
