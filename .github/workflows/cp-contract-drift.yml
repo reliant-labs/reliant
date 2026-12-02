@@ -12,9 +12,8 @@
 # control-plane proto merge kept every reliant PR reaching the lane out of the
 # merge queue until someone re-vendored.
 #
-# Being behind is a lag, not a break. control-plane's own gate
-# (scripts/check-vendored-proto.sh) fails a control-plane change that reliant's
-# vendored client could not survive, and the pin bot re-vendors a lag
+# Being behind is a lag, not a break. control-plane's own gate fails a
+# control-plane change that reliant's vendored client could not survive, and the pin bot re-vendors a lag
 # (`upgrade.vendored_contracts` in forge.yaml). This workflow is the alert in
 # between: ONE issue, labelled `cp-contract:drift`, open exactly while main's
 # copy is behind control-plane main, closed by the run that finds it caught up.
