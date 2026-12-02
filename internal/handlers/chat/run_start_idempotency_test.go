@@ -34,7 +34,10 @@ func TestStartRunCorrectedDelegatedRefusalReusesKey(t *testing.T) {
 	require.NoError(t, err)
 	req := &pb.StartRunRequest{
 		Workflow: "builtin://agent", IdempotencyKey: proto.String("corrected-start"),
-		Inputs: map[string]*structpb.Value{"model": mustStructValue(t, map[string]interface{}{"id": "mock"})},
+		// A nonempty interactive seed without a user turn is malformed.
+		// An empty seed now intentionally takes the workflow-only start path.
+		Messages: []*pb.InputMessage{{Role: pb.MessageRole_MESSAGE_ROLE_ASSISTANT, Content: "not a user turn"}},
+		Inputs:   map[string]*structpb.Value{"model": mustStructValue(t, map[string]interface{}{"id": "mock"})},
 	}
 	_, err = svc.StartRun(e.ctx, connect.NewRequest(req))
 	require.Equal(t, connect.CodeInvalidArgument, svcerr.Code(err))

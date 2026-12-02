@@ -111,7 +111,7 @@ func (s *Service) startChat(
 		// branch is not a first turn of new work, so it skips the probe. A
 		// command-line run is always titled by StartChat (RunTitle), and a
 		// generated title would replace it with "Run X Workflow".
-		GenerateTitle:   eventKind != core.TriggerEventKindCLIRun,
+		GenerateTitle:   eventKind != core.TriggerEventKindCLIRun && (eventKind != core.TriggerEventKindAgentStartRun || len(msg.Messages) > 0),
 		GreenfieldProbe: msg.GetChatId() == "",
 	}
 	if jwt, ok := auth.GetUserJWT(userID); ok {

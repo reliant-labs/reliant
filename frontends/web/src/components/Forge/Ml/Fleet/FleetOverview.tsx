@@ -7,7 +7,7 @@
  * chart share the window; the health list ranks devices and nodes by score.
  */
 
-import { MlHealth, MlSubjectKind, type GetMlFleetResponse, type MlCluster, type MlPool } from "@/gen/controlplane/services/ml_early_access/v1/ml_early_access_pb";
+import { MlHealth, MlSubjectKind, type GetMlFleetResponse, type MlCluster, type MlPool, type MlSubject } from "@/gen/controlplane/services/ml_early_access/v1/ml_early_access_pb";
 
 import { MlFrame, MlNoCluster, MlRead } from "../MlParts";
 import {
@@ -39,7 +39,7 @@ import {
   useMlSeries,
   type MlColumn,
 } from "../kit";
-import { allocShare, eventCountSeries, heatmapOf, isStale, plural } from "./fleetModel";
+import { allocShare, eventCountSeries, fmtScore, heatmapOf, isStale, plural } from "./fleetModel";
 import { dataOf, NO_PRICE_SHEET, Uncollected } from "./parts";
 
 const ORG = { kind: MlSubjectKind.ORG, id: "" };
@@ -82,7 +82,7 @@ function OverviewBody({ data }: { data: GetMlFleetResponse }) {
             sub: priced ? `${fmtUsd(s?.idleUsdPerDay)}/day of ${fmtUsd(s?.usdPerDay)}/day` : <span title={NO_PRICE_SHEET}>cost unknown: no price sheet</span>,
             href: mlHref("recommendations", [], { filter: "cat=waste" }),
           },
-          { label: "Faulty", value: fmtInt(s?.gpusFaulty), tone: (s?.gpusFaulty ?? 0) > 0 ? "danger" : undefined, sub: worst ? worst.subject?.label : "none", href: worst?.subject ? mlHref("fleet", ["gpus", worst.subject.id]) : undefined },
+          { label: "Faulty", value: fmtInt(s?.gpusFaulty), tone: (s?.gpusFaulty ?? 0) > 0 ? "danger" : undefined, sub: worst ? worst.subject?.label : "none", href: worst?.subject ? healthHref(worst.subject) : undefined },
           { label: "Throttled", value: fmtInt(s?.gpusThrottled), tone: (s?.gpusThrottled ?? 0) > 0 ? "warning" : undefined, sub: "any clock-event reason" },
         ]}
       />
@@ -232,6 +232,9 @@ function UtilisationPanel({ nowMs, pools }: { nowMs: number; pools: readonly MlP
   );
 }
 
+/** An unhealthy item's page: a device's GPU page, a node's node page (its id is "<cluster>/<node>"). */
+const healthHref = (s: MlSubject) => (s.kind === MlSubjectKind.DEVICE ? mlHref("fleet", ["gpus", s.id]) : mlHref("fleet", s.id.split("/")));
+
 function HealthPanel({ data, nowMs }: { data: GetMlFleetResponse; nowMs: number }) {
   const events = useMlEvents(ORG);
   return (
@@ -240,12 +243,12 @@ function HealthPanel({ data, nowMs }: { data: GetMlFleetResponse; nowMs: number 
         <MlTable
           rows={data.unhealthy}
           rowKey={(r) => r.subject?.id ?? ""}
-          rowHref={(r) => (r.subject?.kind === MlSubjectKind.DEVICE ? mlHref("fleet", ["gpus", r.subject.id]) : r.subject ? mlHref("fleet", r.subject.id.split("/")) : null)}
+          rowHref={(r) => (r.subject ? healthHref(r.subject) : null)}
           testId="ml-fleet-unhealthy"
           columns={[
             { key: "h", header: "", render: (r) => <StatusDot tone={healthOf(r.health).tone} label={healthOf(r.health).label} hideLabel />, width: "24px" },
             { key: "s", header: "Subject", render: (r) => (r.subject ? <SubjectLink subject={r.subject} /> : "—") },
-            { key: "score", header: "Score", numeric: true, render: (r) => Math.round(r.score) },
+            { key: "score", header: "Score", numeric: true, render: (r) => fmtScore(r.score) },
             { key: "reason", header: "Reason", render: (r) => <span className="block max-w-72 truncate text-ink-muted" title={r.reason}>{r.reason}</span> },
             { key: "ev", header: "Events 24h", numeric: true, render: (r) => r.events24h },
             { key: "f", header: "", render: (r) => (r.findingId ? <FindingLink id={r.findingId}>Finding</FindingLink> : null) },

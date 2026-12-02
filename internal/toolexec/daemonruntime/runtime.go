@@ -305,6 +305,13 @@ type StartOptions struct {
 	// `reliant update` made and names the update command. Nil: neither. A
 	// managed machine ignores it.
 	SelfUpdate SelfUpdate
+	// RestartRequests delivers daemonstate.RestartSignal: its owner's
+	// `reliant daemon restart` (upgrade_owner.go). Nil: the daemon takes no
+	// restart requests, and its runtime record says so.
+	RestartRequests <-chan os.Signal
+	// Supervisor is what starts the daemon again when it exits for a
+	// restart, as the runtime record names it (daemonstate.State.Supervisor).
+	Supervisor string
 }
 
 // Guards is the daemon's policy for heavy commands (internal/heavyjob), a
@@ -455,6 +462,10 @@ func Start(ctx context.Context, opts StartOptions) error {
 		TLSMode:    string(opts.BootstrapConfig.TLSMode),
 		ServerMode: opts.BootstrapConfig.ServerMode,
 		Managed:    opts.Host.Managed(),
+		Supervisor: opts.Supervisor,
+		// Only once the daemon is listening for them: the CLI signals no
+		// daemon whose record lacks this.
+		RestartRequests: opts.RestartRequests != nil && opts.BootstrapConfig.DataDir != "",
 	}); stateErr != nil {
 		logging.WarnContext(ctx, logPrefix+" Failed to write daemon runtime state", "error", stateErr)
 	}
@@ -478,6 +489,10 @@ func Start(ctx context.Context, opts StartOptions) error {
 	// local/mac daemons. Runs for the daemon's whole lifetime, across
 	// reconnects, in both server and client modes.
 	go client.memWatcher.Run(ctx)
+	// Its owner's `reliant daemon restart` (upgrade_owner.go).
+	if opts.RestartRequests != nil && opts.BootstrapConfig.DataDir != "" {
+		go client.watchRestartRequests(ctx, opts.RestartRequests, opts.BootstrapConfig.DataDir)
+	}
 	// Same lifetime for disk telemetry: statfs of a handful of paths every
 	// 10s, plus a bounded "what is using it" scan only while a volume is
 	// under pressure.
@@ -2854,6 +2869,7 @@ func buildProjectSnapshotContext(ctx context.Context, projectPath string) (*reli
 	nestedRepos, nestedComplete := discoverRepoSourcesScan(ctx, projectPath)
 	heads := readRepoHeads(projectPath, nestedRepos)
 	states := repoStates(ctx, projectPath, heads)
+	forgeName, forgeApps, forgeVersion := snapshotForgeFacts(ctx, projectPath)
 	isGitRepo := checkoutIsGitRepo(projectPath, nestedRepos, nestedComplete)
 
 	version := hashBytes(
@@ -2872,10 +2888,11 @@ func buildProjectSnapshotContext(ctx context.Context, projectPath string) (*reli
 		repoMemoriesBytes,
 		headsVersion(heads),
 		statesVersion(states),
+		forgeVersion,
 		gitRepoVersion(isGitRepo),
 	)
 
-	return &reliantv1.ProjectConfigSnapshot{
+	snapshot := &reliantv1.ProjectConfigSnapshot{
 		ProjectPath:           projectPath,
 		ConfigVersion:         version,
 		DaemonTimestampUnixMs: time.Now().UTC().UnixMilli(),
@@ -2896,7 +2913,9 @@ func buildProjectSnapshotContext(ctx context.Context, projectPath string) (*reli
 		RepoMemoriesMd:  repoMemories,
 		RepoStates:      states,
 		IsGitRepo:       isGitRepo,
-	}, nil
+	}
+	setSnapshotForgeFacts(snapshot, forgeName, forgeApps)
+	return snapshot, nil
 }
 
 // localMemoryFile is the personal, uncommitted companion of a reliant.md. It
@@ -2973,7 +2992,7 @@ func collectRepoMemories(projectPath string) (map[string][]byte, []byte) {
 				case carried:
 					md = prependMemory([]byte(fmt.Sprintf("This repo is also a Forge project: the Forge framework guide included with the `%s` repo's memory applies here too.", carrier)), md)
 				default:
-					md = prependMemory(framework, md)
+					md = prependMemory(markForgeGuide(framework), md)
 					carriers[forge] = rel
 				}
 			}

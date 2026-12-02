@@ -10,6 +10,7 @@ import { githubCredentialSync } from "@/lib/githubCredentialSync";
 import { GradientBackground } from "./GradientBackground";
 import { BrandMark } from "./icons/BrandMark";
 import { authPath, homePath } from "@/lib/paths";
+import { canonicalHop } from "@/lib/canonicalHop";
 
 /**
  * The single landing pad for every identity round-trip, of which there are now
@@ -184,11 +185,15 @@ export function OAuthCallback() {
           // and `//evil.com` is protocol-relative, so the `!startsWith('//')`
           // half of it is load-bearing. See goBack above for why this is a
           // client-side navigate and not window.location.assign.
-          void navigate({ href: returnTo });
+          const hop = canonicalHop(returnTo);
+          if (hop) window.location.replace(hop);
+          else void navigate({ href: returnTo });
           return;
         }
 
-        navigate({ to: homePath(), search: {} });
+        const hop = canonicalHop(homePath());
+        if (hop) window.location.replace(hop);
+        else navigate({ to: homePath(), search: {} });
       } catch (err) {
         const failure = callbackExchangeFailure(err, "Authentication failed. Please start sign-in again.");
         logger.error("[OAuthCallback] Unexpected callback error", { stage: "callback", code: failure.code });

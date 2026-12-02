@@ -46,6 +46,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/chataccess"
 	"github.com/reliant-labs/reliant/internal/chatupdates"
 	reliantconfig "github.com/reliant-labs/reliant/internal/config"
+	"github.com/reliant-labs/reliant/internal/connections"
 	"github.com/reliant-labs/reliant/internal/daemonevents"
 	"github.com/reliant-labs/reliant/internal/daemonplacement"
 	"github.com/reliant-labs/reliant/internal/daemonstate"
@@ -236,6 +237,7 @@ func (g *Graph) newToolsDaemon() (*tools_daemon.Service, error) {
 		Config:          g.Cfg,
 		Repo:            rowreads.WithRepo(g.Database()),
 		Projects:        store.NewProjectExtStore(g.Database().ORM()),
+		Access:          g.Projectaccess(),
 		Installs:        store.NewProjectDaemonExtStore(g.Database().ORM()),
 		Attachments:     store.NewDaemonAttachmentExtStore(g.Database().ORM()),
 		LocalModels:     store.NewDaemonExtStore(g.Database().ORM()),
@@ -573,6 +575,7 @@ func (g *Graph) newWorkerChat() (*WorkerChat, error) {
 		Pause:    g.PauseService(),
 		Router:   g.WorkerDaemonRouter(),
 		DB:       g.Database(),
+		Projects: g.Projectaccess(),
 		Updates:  g.chatUpdates(),
 		Backoff:  g.Providerbackoff(),
 	})
@@ -1274,6 +1277,7 @@ func (g *Graph) newChat() (*chat.Service, error) {
 		Repo:             rowreads.WithRepo(g.Database()),
 		TriggerReads:     store.NewTriggerEventExtStore(g.Database().ORM()),
 		Chats:            chataccess.NewFromORM(g.Database().ORM()),
+		Projects:         g.Projectaccess(),
 		ChatRows:         store.NewChatExtStore(g.Database().ORM()),
 		ChatViews:        store.NewChatsWithActivityExtStore(g.Database().ORM()),
 		ChatLists:        store.NewChatsWithActivityExtStore(g.Database().ORM()),
@@ -1377,6 +1381,12 @@ func (g *Graph) newTrigger() (*trigger.Service, error) {
 		// Binding is off until every replica and the rollback target honour it.
 		OrgRollout: TriggerOrgRollout(g.ApiServerConfig),
 		Gate:       g.FeatureGate(),
+		// The connections a workflow names for its agents are checked on
+		// enable by the rule a run's call applies.
+		NamedConnections: connections.NewResolver(connections.ResolverDeps{
+			Owners: connections.NewOwners(g.Database().ORM()), Runs: store.NewWorkflowExtStore(g.Database().ORM()),
+			Store: g.CredentialsConnectionvault(), Tokens: g.APIConnections().Tokens,
+		}),
 	})
 }
 
@@ -2104,7 +2114,7 @@ func (g *Graph) newWriteLedgerStore() (writeledger.Store, error) {
 // newProjectaccess constructs the projectaccess package (internal/projectaccess).
 func (g *Graph) newProjectaccess() (projectaccess.Service, error) {
 	return projectaccess.NewServiceWithForgeMiddleware(projectaccess.New(projectaccess.Deps{
-		Store: g.Database(),
+		Store: store.NewProjectExtStore(g.Database().ORM()),
 	})), nil
 }
 
@@ -2371,8 +2381,23 @@ func (g *Graph) newRunlog() (runlog.Service, error) {
 // newEngineRun constructs the engine-run handler (internal/handlers/engine_run).
 func (g *Graph) newEngineRun() (*engine_run.Service, error) {
 	return engine_run.New(engine_run.Deps{
-		Logger: g.Log,
-		Config: g.Cfg,
+		Logger:  g.Log,
+		Config:  g.Cfg,
+		Runs:    g.Run(),
+		Records: store.NewEngineRunExtStore(g.Database().ORM()),
+		Events:  g.Runlog(),
+		Gate:    g.EngineGate(),
+		Orgs:    engineOrgs(g.OrgResolver()),
+	})
+}
+
+// newEngineGate constructs the EngineGate provider (NewEngineGate,
+// internal/app/providers_engine.go).
+func (g *Graph) newEngineGate() (*EngineGate, error) {
+	return NewEngineGate(EngineGateDeps{
+		Authority:  g.TokenAuthority(),
+		Membership: g.OrgResolver(),
+		Logger:     g.Log,
 	})
 }
 

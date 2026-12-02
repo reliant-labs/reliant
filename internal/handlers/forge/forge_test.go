@@ -103,8 +103,7 @@ const forgeTestCreatorPath = "/Users/creator/src/control-plane"
 // forgeTestProjects resolves one project owned by the authed test user,
 // checked out at path on forgeTestDaemon, while the row's own path is
 // forgeTestCreatorPath — so every test asserting the dispatched path also
-// proves the per-machine path is the one sent. Its forge name is never
-// written: the tests that use it assert on the dispatch, not on the row.
+// proves the per-machine path is the one sent.
 func forgeTestProjects(path string) *MockRepository {
 	return forgeTestInstalls(&core.ProjectDaemon{DaemonID: forgeTestDaemon, Path: path, InstallState: core.ProjectInstallInstalled})
 }
@@ -113,9 +112,6 @@ func forgeTestProjects(path string) *MockRepository {
 // machine the test user owns.
 func forgeTestInstalls(rows ...*core.ProjectDaemon) *MockRepository {
 	return projectaccesstest.Bound(&MockRepository{
-		SetProjectForgeNameFunc: func(context.Context, string, string, string) (bool, error) {
-			return false, nil
-		},
 		ListProjectDaemonsForProjectFunc: func(_ context.Context, projectID string) ([]*core.ProjectDaemon, error) {
 			out := make([]*core.ProjectDaemon, 0, len(rows))
 			for _, row := range rows {

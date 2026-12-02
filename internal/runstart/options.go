@@ -1,0 +1,21 @@
+package runstart
+
+import "google.golang.org/protobuf/proto"
+
+// Options are what an in-process caller of reliant.v1's RunService.Start asks
+// beyond its StartRunRequest: reliant.engine.v1's EngineRunService.StartRun
+// delegates there. The zero value is RunService.StartRun's own behavior.
+type Options struct {
+	// Keyed is the request the idempotency key is bound to: the key's hash
+	// is taken over it (RequestHash) instead of over the StartRunRequest, so
+	// a caller whose own request carries more (reliant.engine.v1's end_user
+	// and metadata) has a retry that differs in those refused. Nil is the
+	// StartRunRequest.
+	Keyed proto.Message
+	// NoMachine starts the run with no machine by design
+	// (StartChatRequest.no_machine).
+	NoMachine bool
+	// DaemonID runs the run's tools on this daemon of the caller's
+	// (StartChatRequest.daemon_id).
+	DaemonID string
+}

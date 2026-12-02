@@ -8,7 +8,6 @@ import (
 
 	"github.com/reliant-labs/reliant/internal/daemonplacement"
 	"github.com/reliant-labs/reliant/internal/db"
-	"github.com/reliant-labs/reliant/internal/projectfacts"
 )
 
 // Router is the slice of toolexec.DaemonRouter the forge handlers use.
@@ -29,22 +28,22 @@ type Router interface {
 // Repository is the database capability this service needs: resolve a
 // project id to its row, enforcing that the caller owns it; find the
 // project's checkout on each of the caller's machines, and the caller's other
-// projects declaring the same forge project; and record forge's name for the
-// project when a topology report carries one.
+// projects declaring the same forge project.
+//
+// It is read-only on purpose: GetTopology declares NO_SIDE_EFFECTS, and the
+// forge facts a topology read used to store (the project's forge name, its
+// repos' forge apps) are reported by the daemon's config sync instead
+// (tools_daemon's recordSnapshotForgeFacts). A write method added back here
+// is a write a read could reach.
 //
 // A narrow dependency is what makes the handler testable without a database —
 // which is what lets the secret-safety and reachability tests run as plain
 // unit tests. *db.Repo satisfies it.
 type Repository interface {
-	SetProjectForgeName(ctx context.Context, id, userID, forgeProjectName string) (bool, error)
 	// ListProjects lists the caller's projects: a read whose machine is not
 	// reachable is asked of another checkout of the same forge project
 	// (forgeFallbackTargets), which may belong to another of them.
 	ListProjects(ctx context.Context, filters db.ProjectFilters) ([]*db.Project, error)
-	// ForgeAppsStore records the forge apps of the project's repos, which a
-	// topology read refreshes from the machine that answered it
-	// (projectfacts.RefreshForgeApps).
-	projectfacts.ForgeAppsStore
 	// Installs is each machine's checkout of the project (project_daemons)
 	// and who owns each machine (daemonplacement.ProjectCheckout).
 	daemonplacement.Installs
