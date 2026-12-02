@@ -13,6 +13,7 @@ import { mobilePathFor, shouldRedirectToMobileNow } from './lib/mobileRedirect'
 import { getIsDev } from './lib/constants'
 import { createWorkflowsAreaRoutes } from './workflowsAreaRoutes'
 import { retainTourParam } from './components/Onboarding/tourParam'
+import { tourStartHref } from './components/Onboarding/tourStart'
 import { createForgeDemoHandoffRoutes } from './components/Forge/Demo/demoHandoff'
 import { enterForgeDemo } from './components/Forge/Sample/ForgeDemoEntry'
 import { createForgeConsoleRoutes } from './forgeConsoleRoutes'
@@ -452,9 +453,15 @@ const rootRoute = createRootRoute({
   // the table in lib/paths/legacy.ts). Off: a no-op.
   // On the public demo, an old link of its host (`/forge/demo?section=…`,
   // `/demo`) first resolves to the page it showed (lib/demoLayer.ts legacyHref).
-  beforeLoad: ({ location }) => {
-    const legacy = demoLayer()?.legacyHref(location.pathname, (location.search ?? {}) as Record<string, unknown>)
+  // A link that starts a tour (`/?tour=forge`, the document's first route,
+  // cause "enter") opens on its step's page; a later navigation carrying the
+  // tour is the visitor's own and stays put (Onboarding/tourStart.ts).
+  beforeLoad: ({ location, cause }) => {
+    const search = (location.search ?? {}) as Record<string, unknown>
+    const legacy = demoLayer()?.legacyHref(location.pathname, search)
     if (legacy) throw redirect({ href: legacy, replace: true })
+    const start = tourStartHref(cause, location.pathname, search)
+    if (start) throw redirect({ href: start, replace: true })
     return forwardIntoOrg(location)
   },
   // Keep `?tour=` across navigations that don't name it (retainTourParam).

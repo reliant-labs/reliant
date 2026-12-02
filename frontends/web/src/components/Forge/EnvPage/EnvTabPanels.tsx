@@ -35,6 +35,7 @@ import { FrontendList, FrontendsEmpty, FrontendsLoading } from "../Frontends/Fro
 import { INK_LINK } from "../Releases/releaseParts";
 import { formatTimestamp } from "../Overview/EnvironmentList";
 import { RegisterEnvPanel } from "../Preview/RegisterEnvPanel";
+import { environmentAsleep } from "../runStateVocabulary";
 import { DevStackPanel } from "../Status/DevStackPanel";
 import { CheckoutMissing } from "./CheckoutMissing";
 import { DaemonNeeded } from "./DaemonNeeded";
@@ -191,7 +192,7 @@ export function OverviewTab(props: OverviewTabProps) {
           </p>
         ) : (
           <div className="space-y-3">
-            <LiveState env={live} />
+            <LiveState env={live} asleep={environmentAsleep(props.cloudStatus?.workloads ?? [])} />
             {/* THE PROVENANCE LINE (§2.1): images from the release's source,
                 config from the render's. Descriptive, not approving. */}
             {live.provenance !== "" && (

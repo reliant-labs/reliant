@@ -133,6 +133,35 @@ func ResolveThreadAmbientMemoryExclusion(ctx context.Context, db orm.Context, ch
 	return true, nil
 }
 
+// RecordThreadMemoryRepos adds repos to the thread's set of nested repos whose
+// memory its turns carry in full, and returns the whole set, sorted. The set
+// only grows: there is deliberately no way to remove a repo from it. It writes
+// only when repos holds one the set lacks, so a turn that touched nothing new
+// is one read.
+func RecordThreadMemoryRepos(ctx context.Context, db orm.Context, chatID, threadID string, repos []string) ([]string, error) {
+	if repos == nil {
+		repos = []string{}
+	}
+	var found bool
+	var all []string
+	err := db.Bun().NewRaw(`WITH cur AS (
+ SELECT memory_repos FROM threads WHERE id = ?0 AND chat_id = ?1
+), upd AS (
+ UPDATE threads SET memory_repos = ARRAY(SELECT DISTINCT r FROM unnest(threads.memory_repos || ?2::text[]) AS r ORDER BY r)
+ WHERE id = ?0 AND chat_id = ?1 AND NOT (threads.memory_repos @> ?2::text[])
+ RETURNING memory_repos
+) SELECT EXISTS (SELECT 1 FROM cur) AS found,
+ COALESCE((SELECT memory_repos FROM upd), (SELECT memory_repos FROM cur), '{}'::text[]) AS memory_repos`,
+		threadID, chatID, pgdialect.Array(repos)).Scan(ctx, &found, pgdialect.Array(&all))
+	if err != nil {
+		return nil, fmt.Errorf("record thread memory repos: %w", err)
+	}
+	if !found {
+		return nil, fmt.Errorf("record thread memory repos: thread not found")
+	}
+	return all, nil
+}
+
 // GetRootThread returns the chat's root thread (the first with no parent); a
 // miss is a wrapped sql.ErrNoRows.
 func GetRootThread(ctx context.Context, db orm.Context, chatID string) (*core.Thread, error) {
@@ -449,6 +478,7 @@ func threadToRow(t *core.Thread) *Thread {
 		ForkAtMessageID:      t.ForkAtMessageID,
 		WorktreeID:           t.WorktreeID,
 		ExcludeAmbientMemory: t.ExcludeAmbientMemory,
+		MemoryRepos:          []string{},
 	}
 }
 

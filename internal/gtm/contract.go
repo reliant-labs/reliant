@@ -1007,12 +1007,10 @@ type Deps struct {
 	// forge:optional-dep
 	SendAs SendAs
 	// Cfg is the GTM config block. Its send_as_alias_enabled
-	// (GTM_SEND_AS_ALIAS_ENABLED) lets a person set a send-as alias on a
-	// channel or an auto-send rule. Off, setting one is
-	// ErrSendAsAliasesOff: a previous-release worker, which does not
-	// enforce aliases, must never meet one this release configured.
-	// Clearing one, and sending as one already set, work either way.
-	// nil is off, the safe default.
+	// (GTM_SEND_AS_ALIAS_ENABLED, on by default in the config) lets a
+	// person set a send-as alias on a channel or an auto-send rule. Off (an
+	// operator's choice), setting one is ErrSendAsAliasesOff. Clearing one,
+	// and sending as one already set, work either way. nil is off.
 	// forge:optional-dep
 	Cfg *configv1.GtmConfig
 	// Threads reads a sent email's Gmail thread as its sender; nil leaves

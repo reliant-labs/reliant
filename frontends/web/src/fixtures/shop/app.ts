@@ -66,11 +66,9 @@ import { createShopTransport, SHOP_SERVE, shopPack, type ShopPackOptions, type S
  *   BillingService/GetCurrentUserWalletOverview,
  *   BillingService/GetCurrentUserReliantOverview
  *
- * Three are ForgeService reports relayed from the daemon, which the fixture
+ * Two are ForgeService reports relayed from the daemon, which the fixture
  * answers from the story (handlers/reliant/forge.ts) and runs nothing for:
  *
- *   ForgeService/GetTopology       stores the project's forge name and
- *                                  refreshes its forge apps as it reads
  *   ForgeService/GetEnvStatus,     run a forge CLI command on the machine,
  *   ForgeService/GetEnvShape       not yet pinned to a read-only argv
  *
@@ -99,7 +97,6 @@ import { createShopTransport, SHOP_SERVE, shopPack, type ShopPackOptions, type S
  */
 const APP_LAYER_READ_ANSWERS = [
   "reliant.v1.WorktreeService/ListWorktrees",
-  "reliant.v1.ForgeService/GetTopology",
   "reliant.v1.ForgeService/GetEnvStatus",
   "reliant.v1.ForgeService/GetEnvShape",
   "reliant.v1.MCPService/ListServers",
