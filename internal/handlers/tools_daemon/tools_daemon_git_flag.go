@@ -95,7 +95,7 @@ func (s *Service) checkGitForSnapshot(ctx context.Context, conn *daemonConnectio
 		}
 		// Re-read: the row in hand when the snapshot arrived may have
 		// changed while the machine answered, and the update writes it whole.
-		project, err := s.deps.Repo.GetProjectWithUserCheck(checkCtx, projectID, conn.userID)
+		project, err := s.deps.Access.GetProjectWithUserCheck(checkCtx, projectID, conn.userID)
 		if err != nil || project == nil {
 			return
 		}

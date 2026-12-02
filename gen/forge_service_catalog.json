@@ -530,6 +530,7 @@
         "OrgPolicyResolver",
         "OrgResolver",
         "Pprof",
+        "Projectaccess",
         "StateDerivation",
         "TLSFiles",
         "TokenAuthority",
@@ -79480,6 +79481,19 @@
     },
     {
       "consumer": "Chat",
+      "field": "Projects",
+      "interface": "github.com/reliant-labs/reliant/internal/projectaccess.Service",
+      "methods": [],
+      "candidates": [
+        "Projectaccess"
+      ],
+      "providers": [
+        "Projectaccess"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "Chat",
       "field": "QuestionResolver",
       "interface": "github.com/reliant-labs/reliant/internal/handlers/chat.QuestionResolver",
       "methods": [],
@@ -80261,7 +80275,6 @@
       "interface": "github.com/reliant-labs/reliant/internal/projectaccess.Service",
       "methods": [],
       "candidates": [
-        "Database",
         "Projectaccess"
       ],
       "providers": [
@@ -80729,7 +80742,6 @@
       "interface": "github.com/reliant-labs/reliant/internal/projectaccess.Service",
       "methods": [],
       "candidates": [
-        "Database",
         "Projectaccess"
       ],
       "providers": [
@@ -81204,7 +81216,6 @@
       "interface": "github.com/reliant-labs/reliant/internal/projectaccess.Service",
       "methods": [],
       "candidates": [
-        "Database",
         "Projectaccess"
       ],
       "providers": [
@@ -81350,7 +81361,6 @@
       "interface": "github.com/reliant-labs/reliant/internal/projectaccess.Service",
       "methods": [],
       "candidates": [
-        "Database",
         "Projectaccess"
       ],
       "providers": [
@@ -81555,7 +81565,6 @@
       "interface": "github.com/reliant-labs/reliant/internal/projectaccess.Service",
       "methods": [],
       "candidates": [
-        "Database",
         "Projectaccess"
       ],
       "providers": [
@@ -81711,9 +81720,7 @@
       "field": "Store",
       "interface": "github.com/reliant-labs/reliant/internal/projectaccess.Store",
       "methods": [],
-      "candidates": [
-        "Database"
-      ],
+      "candidates": [],
       "providers": [
         "Database"
       ],
@@ -82003,7 +82010,6 @@
       "interface": "github.com/reliant-labs/reliant/internal/projectaccess.Service",
       "methods": [],
       "candidates": [
-        "Database",
         "Projectaccess"
       ],
       "providers": [
@@ -82163,7 +82169,6 @@
       "interface": "github.com/reliant-labs/reliant/internal/projectaccess.Service",
       "methods": [],
       "candidates": [
-        "Database",
         "Projectaccess"
       ],
       "providers": [
@@ -82260,7 +82265,6 @@
       "interface": "github.com/reliant-labs/reliant/internal/projectaccess.Service",
       "methods": [],
       "candidates": [
-        "Database",
         "Projectaccess"
       ],
       "providers": [
@@ -82996,6 +83000,19 @@
     },
     {
       "consumer": "ToolsDaemon",
+      "field": "Access",
+      "interface": "github.com/reliant-labs/reliant/internal/projectaccess.Service",
+      "methods": [],
+      "candidates": [
+        "Projectaccess"
+      ],
+      "providers": [
+        "Projectaccess"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "ToolsDaemon",
       "field": "Attachments",
       "interface": "github.com/reliant-labs/reliant/internal/handlers/tools_daemon.Attachments",
       "methods": [],
@@ -83334,7 +83351,6 @@
       "interface": "github.com/reliant-labs/reliant/internal/projectaccess.Service",
       "methods": [],
       "candidates": [
-        "Database",
         "Projectaccess"
       ],
       "providers": [
@@ -83596,6 +83612,19 @@
       ],
       "providers": [
         "Providerbackoff"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "WorkerChat",
+      "field": "Projects",
+      "interface": "github.com/reliant-labs/reliant/internal/projectaccess.Service",
+      "methods": [],
+      "candidates": [
+        "Projectaccess"
+      ],
+      "providers": [
+        "Projectaccess"
       ],
       "resolution": "composition_expression"
     },
@@ -83922,7 +83951,6 @@
       "interface": "github.com/reliant-labs/reliant/internal/projectaccess.Service",
       "methods": [],
       "candidates": [
-        "Database",
         "Projectaccess"
       ],
       "providers": [
@@ -84099,7 +84127,6 @@
       "interface": "github.com/reliant-labs/reliant/internal/projectaccess.Service",
       "methods": [],
       "candidates": [
-        "Database",
         "Projectaccess"
       ],
       "providers": [

@@ -14,6 +14,7 @@ import (
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/projectaccess/projectaccesstest"
 	"github.com/reliant-labs/reliant/internal/rowreads"
 )
 
@@ -124,7 +125,7 @@ func (f *forgeFactsFixture) push(t *testing.T, ts int64, snapshot *reliantv1.Pro
 
 func (f *forgeFactsFixture) forgeName(t *testing.T) string {
 	t.Helper()
-	row, err := f.repo.GetProjectWithUserCheck(context.Background(), f.project.ID, f.project.UserID)
+	row, err := projectaccesstest.For(f.repo).GetProjectWithUserCheck(context.Background(), f.project.ID, f.project.UserID)
 	require.NoError(t, err)
 	if row.ForgeProjectName == nil {
 		return ""
