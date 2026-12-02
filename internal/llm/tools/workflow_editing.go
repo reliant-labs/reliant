@@ -213,10 +213,12 @@ func (t *createWorkflowTool) plan(ctx *rctx.ToolContext, args CreateWorkflowPara
 		return fail(workflowSlugTakenMessage(slug))
 	}
 
-	return workflowChange{
+	change := workflowChange{
 		Tool: CreateWorkflowToolName, NewName: workflowName, NewSlug: slug, NewDef: definition, Status: workflowStatusOf(status),
 		status: status, check: check,
-	}, nil
+	}
+	change.analyze(ctx, t.repo, t.drafts)
+	return change, nil
 }
 
 // workflowChatOrg is the org a workflow the agent creates belongs to: the
@@ -442,11 +444,13 @@ func (t *editWorkflowTool) plan(ctx *rctx.ToolContext, args EditWorkflowParams) 
 	}
 	slug := generateSlugFromName(workflowName)
 
-	return workflowChange{
+	change := workflowChange{
 		Tool: EditWorkflowToolName, DraftID: draft.ID, Version: draft.Version,
 		OldName: draft.Name, OldDef: oldContent, NewName: workflowName, NewSlug: slug, NewDef: newContent, Status: workflowStatusOf(status),
 		status: status, check: check, draft: draft,
-	}, nil
+	}
+	change.analyze(ctx, t.repo, t.drafts)
+	return change, nil
 }
 
 // =============================================================================
@@ -663,11 +667,13 @@ func (t *writeWorkflowTool) plan(ctx *rctx.ToolContext, args WriteWorkflowParams
 		}
 	}
 
-	return workflowChange{
+	change := workflowChange{
 		Tool: WriteWorkflowToolName, DraftID: draft.ID, Version: draft.Version,
 		OldName: draft.Name, OldDef: draft.Definition, NewName: workflowName, NewSlug: generateSlugFromName(workflowName), NewDef: args.Content,
 		Status: workflowStatusOf(status), status: status, check: check, draft: draft,
-	}, nil
+	}
+	change.analyze(ctx, t.repo, t.drafts)
+	return change, nil
 }
 
 // =============================================================================

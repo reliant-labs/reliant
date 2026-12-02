@@ -8,12 +8,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"regexp"
 	"sort"
 	"strings"
-	"unicode/utf8"
 
-	"github.com/aymanbagabas/go-udiff"
 	"gopkg.in/yaml.v3"
 
 	"github.com/reliant-labs/reliant/internal/auth"
@@ -54,6 +51,10 @@ type workflowChange struct {
 	NewSlug string `json:"new_slug"`
 	NewDef  string `json:"new_definition"`
 	Status  string `json:"status"`
+	// Before and After are what each definition sends where, its
+	// children's included (workflow_secret_card.go).
+	Before workflowSide `json:"before"`
+	After  workflowSide `json:"after"`
 
 	// What the execution saves with, never part of the hash.
 	status db.WorkflowDraftStatus
@@ -114,9 +115,15 @@ const workflowSecretsNote = "\n\n**Workflows with secrets:** when the workflow d
 func (c workflowChange) secretsBefore() []string { return declaredWorkflowSecrets(c.OldDef) }
 func (c workflowChange) secretsAfter() []string  { return declaredWorkflowSecrets(c.NewDef) }
 
-// holdsSecrets reports whether the change needs the person's card.
+// holdsSecrets reports whether the change needs the person's card: the
+// workflow, or a workflow it runs by ref, declares secrets before or after,
+// or may (a ref that could not be resolved, or refs in a definition that
+// could not be parsed).
 func (c workflowChange) holdsSecrets() bool {
-	return len(c.secretsBefore()) > 0 || len(c.secretsAfter()) > 0
+	if len(c.secretsBefore()) > 0 || len(c.secretsAfter()) > 0 || c.Before.childSecrets() || c.After.childSecrets() {
+		return true
+	}
+	return (c.Before.Unparsed && strings.Contains(c.OldDef, "ref")) || (c.After.Unparsed && strings.Contains(c.NewDef, "ref"))
 }
 
 // hash binds an approval to exactly this change.
@@ -166,7 +173,11 @@ func prepareWorkflowChange(ctx *rctx.ToolContext, repo runCallerStore, call Tool
 	if unattended {
 		return ActivationPreview{}, false, RefuseActivation(workflowSecretsUnattended, errors.New("unattended"))
 	}
-	return ActivationPreview{Title: change.card(), Hash: change.hash()}, true, nil
+	title, err := change.card()
+	if err != nil {
+		return ActivationPreview{}, false, RefuseActivation(err.Error(), err)
+	}
+	return ActivationPreview{Title: title, Hash: change.hash()}, true, nil
 }
 
 // decodeWorkflowCall reads a call's input as the tool's execution will,
@@ -220,142 +231,6 @@ func declaredWorkflowSecrets(def string) []string {
 	}
 	sort.Strings(out)
 	return out
-}
-
-// workflowURLLine matches a definition line that carries a URL or a host:
-// anything with "://", and any key ending in url, uri, endpoint, host,
-// hostname or domain (url:, base_url:, endpoint:, host:, …).
-var workflowURLLine = regexp.MustCompile(`(?i)(://|[a-z0-9_-]*(url|uri|endpoint|host|hostname|domain)["']?\s*:)`)
-
-// workflowHost matches the host of a literal URL.
-var workflowHost = regexp.MustCompile(`(?i)[a-z][a-z0-9+.-]*://([^/\s"'?#{}]+)`)
-
-const (
-	// workflowCardURLLines bounds the URL and host lines the card lists
-	// above its details.
-	workflowCardURLLines = 30
-	// workflowCardDiffLines bounds the diff under the card's details.
-	workflowCardDiffLines = 300
-	// workflowCardLineRunes bounds each line the card shows.
-	workflowCardLineRunes = 300
-)
-
-// card is the approval card: a lead, labelled rows, the changed URL and host
-// lines, then the whole diff as technical lines (the layout
-// frontends/web/src/lib/approvalCard.ts reads). Rows and notes are one line
-// each, so a definition cannot forge a row or the details heading.
-func (c workflowChange) card() string {
-	name := oneLine(c.NewName, 120)
-	var lead string
-	switch {
-	case c.DraftID == "":
-		lead = fmt.Sprintf("Allow the agent to create workflow “%s”? It declares secrets; check where its requests send them.", name)
-	case c.Tool == WriteWorkflowToolName:
-		lead = fmt.Sprintf("Allow the agent to replace workflow “%s”? It declares secrets; check where its requests send them.", name)
-	default:
-		lead = fmt.Sprintf("Allow the agent to edit workflow “%s”? It declares secrets; check where its requests send them.", name)
-	}
-	lines := []string{lead}
-
-	before, after := c.secretsBefore(), c.secretsAfter()
-	if c.DraftID != "" && strings.Join(before, ",") != strings.Join(after, ",") {
-		lines = append(lines, "Secrets before: "+secretList(before), "Secrets after: "+secretList(after))
-	} else {
-		lines = append(lines, "Secrets: "+secretList(after))
-	}
-	if c.DraftID != "" && c.OldName != c.NewName {
-		lines = append(lines, "Renamed: "+oneLine(c.OldName, 120)+" → "+name)
-	}
-	lines = append(lines, "Hosts after: "+hostList(c.NewDef))
-
-	diff := workflowDiffLines(c.OldDef, c.NewDef)
-	var urlLines []string
-	for _, line := range diff {
-		if (strings.HasPrefix(line, "+") || strings.HasPrefix(line, "-")) && workflowURLLine.MatchString(line[1:]) {
-			urlLines = append(urlLines, line[:1]+" "+oneLine(line[1:], workflowCardLineRunes))
-		}
-	}
-	if len(urlLines) == 0 {
-		lines = append(lines, "URL and host lines changed: none")
-	} else {
-		lines = append(lines, fmt.Sprintf("URL and host lines changed: %d", len(urlLines)))
-		shown := urlLines
-		if len(shown) > workflowCardURLLines {
-			shown = shown[:workflowCardURLLines]
-		}
-		lines = append(lines, shown...)
-		if more := len(urlLines) - len(shown); more > 0 {
-			lines = append(lines, fmt.Sprintf("… and %d more URL or host lines in the diff below.", more))
-		}
-	}
-	lines = append(lines, "Status: "+c.Status)
-
-	lines = append(lines, "", cardDetailsHeading, "Operation: "+c.Tool)
-	if c.DraftID != "" {
-		lines = append(lines, "Workflow ID: "+c.DraftID, fmt.Sprintf("Version: %d", c.Version))
-	}
-	lines = append(lines, "Diff:")
-	shown := diff
-	if len(shown) > workflowCardDiffLines {
-		shown = shown[:workflowCardDiffLines]
-	}
-	lines = append(lines, shown...)
-	if more := len(diff) - len(shown); more > 0 {
-		lines = append(lines, fmt.Sprintf("… %d more diff lines; the URL and host lines above cover all of them.", more))
-	}
-	return strings.Join(lines, "\n")
-}
-
-// workflowDiffLines is the unified diff of a definition change, without its
-// file header, each line bounded. A blank line keeps its marker.
-func workflowDiffLines(before, after string) []string {
-	if before != "" && !strings.HasSuffix(before, "\n") {
-		before += "\n"
-	}
-	if after != "" && !strings.HasSuffix(after, "\n") {
-		after += "\n"
-	}
-	var out []string
-	for _, line := range strings.Split(udiff.Unified("before", "after", before, after), "\n") {
-		if line == "" || strings.HasPrefix(line, "--- ") || strings.HasPrefix(line, "+++ ") || strings.HasPrefix(line, `\ No newline`) {
-			continue
-		}
-		line = strings.TrimRight(strings.ReplaceAll(line, "\t", "    "), " \r")
-		if utf8.RuneCountInString(line) > workflowCardLineRunes {
-			line = string([]rune(line)[:workflowCardLineRunes]) + "…"
-		}
-		if strings.TrimSpace(line) == "" {
-			line = "·"
-		}
-		out = append(out, line)
-	}
-	return out
-}
-
-func secretList(names []string) string {
-	if len(names) == 0 {
-		return "none"
-	}
-	return oneLine(strings.Join(names, ", "), 240)
-}
-
-// hostList names every literal host the definition's URLs point to. A URL
-// built from an expression has no literal host; the diff shows it.
-func hostList(def string) string {
-	seen := map[string]bool{}
-	var hosts []string
-	for _, m := range workflowHost.FindAllStringSubmatch(def, -1) {
-		host := strings.ToLower(m[1])
-		if !seen[host] {
-			seen[host] = true
-			hosts = append(hosts, host)
-		}
-	}
-	if len(hosts) == 0 {
-		return "none written literally (see the URL lines)"
-	}
-	sort.Strings(hosts)
-	return oneLine(strings.Join(hosts, ", "), 240)
 }
 
 // workflowStatusOf is a status as the card and the hash spell it.

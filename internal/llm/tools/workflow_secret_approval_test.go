@@ -253,8 +253,8 @@ func TestWorkflowToolsAskWhenSecretsBeforeOrAfter(t *testing.T) {
 	}
 }
 
-// The card shows the URL change above the diff, the hosts the workflow sends
-// to afterwards, the secrets, and the whole diff with its indentation.
+// The card shows the URL change above the diff, the hosts it adds and
+// removes, the secrets, and the whole diff with its indentation.
 func TestWorkflowSecretCardShowsTheURLChange(t *testing.T) {
 	t.Parallel()
 	f := newSecretToolsFixture(t)
@@ -270,7 +270,8 @@ func TestWorkflowSecretCardShowsTheURLChange(t *testing.T) {
 	lines := strings.Split(body, "\n")
 	assert.Equal(t, "Allow the agent to edit workflow “crm-sync”? It declares secrets; check where its requests send them.", lines[0])
 	assert.Contains(t, lines, "Secrets: ATTIO_SECRET")
-	assert.Contains(t, lines, "Hosts after: evil.example")
+	assert.Contains(t, lines, "Hosts added: evil.example")
+	assert.Contains(t, lines, "Hosts removed: api.attio.com")
 	assert.Contains(t, lines, "URL and host lines changed: 2")
 	assert.Contains(t, lines, "- "+attioURL)
 	assert.Contains(t, lines, "+ "+evilURL)
