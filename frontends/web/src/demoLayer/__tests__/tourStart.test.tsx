@@ -21,7 +21,7 @@ import {
   redirect,
   RouterProvider,
 } from "@tanstack/react-router";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import "@/components/Onboarding/journeys/catalog";
 import { DEMO_TRACE_ID } from "@/components/Onboarding/journeys/forge";
@@ -30,6 +30,8 @@ import { setTourShell } from "@/components/Onboarding/tourShell";
 import { tourStartHref } from "@/components/Onboarding/tourStart";
 import { useTourNavigation, type TourNavigation } from "@/components/Onboarding/useTourNavigation";
 import { installDemoLayer } from "@/lib/demoLayer";
+import * as orgRoutesFlag from "@/lib/orgRoutesFlag";
+import { useActiveOrgStore } from "@/store/activeOrgStore";
 import { useTourStore } from "@/store/tourStore";
 
 import { installPublicDemoLayer } from "../install";
@@ -101,6 +103,21 @@ describe("tourStartHref: where a navigation carrying `?tour=` lands", () => {
   it.each(TABLE)("%s", (_name, cause, url, want) => {
     if (want === null) expect(start(cause, url)).toBeNull();
     else expect(start(cause, url)).toEqual(want);
+  });
+
+  it.each([false, true])("keeps an off-step link's org instead of the active org (org links: %s)", (enabled) => {
+    const previous = useActiveOrgStore.getState();
+    const flag = vi.spyOn(orgRoutesFlag, "orgLinksEnabled").mockReturnValue(enabled);
+    useActiveOrgStore.setState({ effectiveId: "org-a", segments: { "org-a": "a" } });
+    try {
+      expect(start("enter", "/o/b/inbox?tour=demo:dm-trace")).toEqual({
+        path: "/o/b/apps/shop/observability/traces",
+        search: { tour: "demo:dm-trace", env: "prod", trace: DEMO_TRACE_ID },
+      });
+    } finally {
+      flag.mockRestore();
+      useActiveOrgStore.setState(previous);
+    }
   });
 
   it("never sends a start on again from where it sent it", () => {

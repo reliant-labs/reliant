@@ -23,6 +23,7 @@
  */
 
 import { withSearch } from "@/lib/paths";
+import { inOrgOfPath } from "@/lib/paths/org";
 import { resolveTour } from "./journeys/registry";
 import { parseTourParam } from "./tourParam";
 import { isOnRoute, routeTarget, targetPath } from "./useTourNavigation";
@@ -46,5 +47,5 @@ export function tourStartHref(cause: MatchCause, pathname: string, search: Recor
   const target = routeTarget(tour.step.route, tour.journey);
   // A target off its own step's page would be sent on again from there: never a loop, the card instead.
   if (!target || !isOnRoute(tour.step.route, targetPath(target))) return null;
-  return withSearch(targetPath(target), { ...(target.search ?? {}), ...search, tour: search.tour });
+  return withSearch(inOrgOfPath(pathname, targetPath(target)), { ...(target.search ?? {}), ...search, tour: search.tour });
 }
