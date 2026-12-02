@@ -131,6 +131,16 @@ type upgradeDrain struct {
 	self         *selfRequest
 	selfWake     chan struct{}
 	lastActivity atomic.Int64
+	// terminalActivity is the last terminal use alone: an overdue install
+	// still waits for the terminals to be idle, because an open terminal
+	// session does not survive the restart.
+	terminalActivity atomic.Int64
+	// pendingSince is when this run first staged a release it has not
+	// installed; the install's bound (Host.AutoUpdateWithin) counts from
+	// it, or from the soak's end when that is later. overdueRetryAt is
+	// when an overdue install whose drain was declined may drain again.
+	pendingSince   time.Time
+	overdueRetryAt time.Time
 	// Soak (upgrade_soak.go): when each release was first seen, the staged
 	// release's earliest install time, and the release whose time was logged.
 	firstSeen  map[string]time.Time
@@ -146,6 +156,8 @@ type upgradeDrain struct {
 	selfRetry       time.Duration
 	quietIdle       time.Duration
 	quietDrain      time.Duration
+	overdueDrain    time.Duration
+	overdueRetry    time.Duration
 
 	// The desktop app's upgrade notice (upgrade_supervisor.go):
 	// supervisorNotice is the last one printed, so a repeat is not;

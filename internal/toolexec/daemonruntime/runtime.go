@@ -1547,6 +1547,9 @@ func (d *daemonClient) receiveSession(
 func (d *daemonClient) handleServerMessage(ctx context.Context, s *gatewaySession, msg *reliantv1.ServerMessage) error {
 	if isActivity(msg) {
 		d.upgrade.markActivity() // an auto-update waits for a quiet moment
+		if isTerminalActivity(msg) {
+			d.upgrade.markTerminalActivity() // and even an overdue one for idle terminals
+		}
 	}
 	switch m := msg.Message.(type) {
 	case *reliantv1.ServerMessage_ToolRequest:

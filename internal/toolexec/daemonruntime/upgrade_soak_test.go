@@ -61,6 +61,22 @@ func TestAutoUpdateWaitsOutItsSoak(t *testing.T) {
 	assert.EqualValues(t, 1, s.su.applies.Load())
 }
 
+// A newer release staged in place of one whose soak has ended does not start
+// a soak of its own: a channel that ships faster than the window would
+// otherwise hold the machine back for good.
+func TestAutoUpdateNewerReleaseKeepsTheMachinesTurn(t *testing.T) {
+	s, delay := soakingDaemon(t, "1.27.0")
+	require.Greater(t, soakDelay("d-self", "1.28.0", testSoakWindow), time.Minute, "pick a newer release with a soak of its own")
+	s.start(t)
+	waitForUpgradeState(t, s.d, reliantv1.DaemonUpgradeState_DAEMON_UPGRADE_STATE_STAGED)
+
+	s.su.publish("1.28.0")
+	s.clock.advance(delay)
+	s.waitInstalled(t)
+	drained := waitForUpgradeState(t, s.d, reliantv1.DaemonUpgradeState_DAEMON_UPGRADE_STATE_DRAINED)
+	assert.Contains(t, drained.GetDetail(), "installing 1.28.0")
+}
+
 // The rollback override disables the soak, not the quiet-moment safeguard.
 func TestAutoUpdateZeroSoakInstallsAtFirstQuietMoment(t *testing.T) {
 	s, _ := soakingDaemon(t, "1.27.0")
