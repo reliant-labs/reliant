@@ -26,7 +26,7 @@
 //     member; a token carrying changes:write, changes:launch or obs:read.
 //   - GetChangesSnapshot: a read, and also a token carrying changes:read
 //     (org-wide, or bound to that environment): the credential of an app
-//     not on Reliant hosting, which fetches the snapshot it evaluates. That
+//     not on Reliant Cloud, which fetches the snapshot it evaluates. That
 //     scope reads the snapshot and NOTHING ELSE: every other rpc, the reads
 //     included, refuses a token whose only Changes authority is changes:read
 //     (PermissionDenied, reason "scope_missing").
@@ -1021,8 +1021,13 @@ type ChangeDeclaration struct {
 	DefaultVariant string           `protobuf:"bytes,2,opt,name=default_variant,json=defaultVariant,proto3" json:"default_variant,omitempty"`
 	Variants       []*ChangeVariant `protobuf:"bytes,3,rep,name=variants,proto3" json:"variants,omitempty"`
 	Description    string           `protobuf:"bytes,4,opt,name=description,proto3" json:"description,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	// Where the change's variants render: a URL template from the release's
+	// changes.yaml, with {variant} standing for the URL-escaped variant name.
+	// Empty when the change declares none (a backend change) or the release
+	// predates the field. Clients expand it per variant and show it as a link.
+	PreviewUrl    string `protobuf:"bytes,5,opt,name=preview_url,json=previewUrl,proto3" json:"preview_url,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *ChangeDeclaration) Reset() {
@@ -1079,6 +1084,13 @@ func (x *ChangeDeclaration) GetVariants() []*ChangeVariant {
 func (x *ChangeDeclaration) GetDescription() string {
 	if x != nil {
 		return x.Description
+	}
+	return ""
+}
+
+func (x *ChangeDeclaration) GetPreviewUrl() string {
+	if x != nil {
+		return x.PreviewUrl
 	}
 	return ""
 }
@@ -3864,12 +3876,14 @@ const file_services_changes_v1_changes_proto_rawDesc = "" +
 	"\rChangeVariant\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x1d\n" +
 	"\n" +
-	"value_json\x18\x02 \x01(\tR\tvalueJson\"\xae\x01\n" +
+	"value_json\x18\x02 \x01(\tR\tvalueJson\"\xcf\x01\n" +
 	"\x11ChangeDeclaration\x12\x12\n" +
 	"\x04type\x18\x01 \x01(\tR\x04type\x12'\n" +
 	"\x0fdefault_variant\x18\x02 \x01(\tR\x0edefaultVariant\x12:\n" +
 	"\bvariants\x18\x03 \x03(\v2\x1e.controlplane.v1.ChangeVariantR\bvariants\x12 \n" +
-	"\vdescription\x18\x04 \x01(\tR\vdescription\"\x8b\x05\n" +
+	"\vdescription\x18\x04 \x01(\tR\vdescription\x12\x1f\n" +
+	"\vpreview_url\x18\x05 \x01(\tR\n" +
+	"previewUrl\"\x8b\x05\n" +
 	"\tChangeRun\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1b\n" +
 	"\tchange_id\x18\x02 \x01(\tR\bchangeId\x12\x12\n" +

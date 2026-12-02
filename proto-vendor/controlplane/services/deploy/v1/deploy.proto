@@ -882,6 +882,19 @@ service DeployService {
     option (forge.v1.method) = {auth_required: true};
   }
 
+  // ListBundles pages one environment's recorded bundles, newest first.
+  //
+  // The general reader beside GetBundle's exact lookups: the console, forge's
+  // listing commands, an audit. A list row is the bundle WITHOUT its snapshot
+  // document (see ListDeployBundlesResponse); call GetBundle for that.
+  //
+  // Member, like GetBundle (deploy:read for a machine credential), and org
+  // scoped: another org's environment is NotFound, never an empty page.
+  rpc ListBundles(ListDeployBundlesRequest) returns (ListDeployBundlesResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+    option (forge.v1.method) = {auth_required: true};
+  }
+
   // Values require BOTH deploy:read and deploy:config:read. Every read is
   // synchronously audited. The names-only GetBundle endpoint is unchanged.
   rpc GetWorkloadConfig(GetWorkloadConfigRequest) returns (GetWorkloadConfigResponse) {
@@ -1755,6 +1768,41 @@ message ManagedDatabase {
   optional int64 backup_bytes = 20;
   // When backup_bytes was measured. Unset exactly when backup_bytes is.
   google.protobuf.Timestamp backup_bytes_measured_at = 21;
+  // Why no instance of the database runs, as the platform last observed it;
+  // UNSPECIFIED while it runs, and from a server that predates this field.
+  // SLEEPING: the platform hibernated it because nothing used it for its idle
+  // window (scale-to-zero). Its storage and backups are kept, phase stays as
+  // it was, and it wakes, in about a minute, when its app is next visited or
+  // when it is queried (the data browser, forge db query), whose first call
+  // answers Unavailable with reason database_waking. The other reasons are
+  // the deployment's own (the owner's stop, a lapsed plan).
+  controlplane.v1.DeploySuspendReason suspend_reason = 22;
+
+  // Where each Postgres instance runs: its pod, the zone of its node, and
+  // whether it is the primary, ordered by name. Empty until the platform has
+  // observed them (or from a server that predates the field). An instance
+  // that is not scheduled yet has an empty zone. On hosting, a database with
+  // 2 or more instances is spread across zones where the platform has them:
+  // a standby's volume outlives the loss of the primary's zone, which
+  // protects the data, not uptime.
+  repeated ManagedDatabaseInstance instance_placements = 23;
+  // The declared synchronous replication: "preferred" (a commit waits for
+  // one standby while one is up, and continues without while none is) or
+  // "required" (a commit blocks while no standby is up). Empty when the
+  // database does not declare it, and commits are acknowledged before any
+  // standby has them.
+  string synchronous_data_durability = 24;
+}
+
+// ManagedDatabaseInstance is one Postgres instance of a managed database.
+message ManagedDatabaseInstance {
+  // The instance's pod name (<database>-<n>).
+  string name = 1;
+  // The zone of the node it runs on (topology.kubernetes.io/zone). Empty
+  // while it is not scheduled, or on a node with no zone.
+  string zone = 2;
+  // Whether it is the primary: the one instance that accepts writes.
+  bool primary = 3;
 }
 
 // ManagedDatabaseOrigin is how a managed database came to exist.
@@ -2875,6 +2923,16 @@ message RecordDeployBundleRequest {
   // org. A person must be a member of it; a machine credential may name only
   // its own org.
   optional string org_id = 7;
+  // The bundle's snapshot layer (forge release.BundleSnapshotLayer: gzipped
+  // JSON of the snapshot with its resource specs and asset data elided).
+  // Required exactly when the config names one (`snapshot_layer`), and then
+  // also manifests_layer, which the snapshot is rebuilt from. Sent inline
+  // like manifests_layer, never fetched: the server checks it against the
+  // manifest's descriptor and the config's reference, rebuilds the snapshot
+  // from the manifests layer, and seals THAT. Capped at 8 MiB. A server that
+  // reads it advertises "snapshot-layer" (release.CapabilitySnapshotLayer)
+  // beside the bundle document features.
+  bytes snapshot_layer = 8;
 }
 
 message RecordDeployBundleResponse {
@@ -2923,6 +2981,15 @@ message GetDeployBundleRequest {
   // org. A person must be a member of it; a machine credential may name only
   // its own org.
   optional string org_id = 4;
+  // A third address: the bundle SEALED for this release version in
+  // environment_id, through its intent seal (deploy_snapshot_seals, kind
+  // 'intent', one per release and environment). It is what promoting a
+  // snapshot release ships, and a client holds only the version. Set with
+  // environment_id and neither bundle_id nor digest; a release with no intent
+  // seal in that environment is NotFound. An evidence seal is not an address:
+  // a release may carry several. A server that answers it advertises
+  // "sealed-bundle-lookup" in snapshot_features.
+  optional string sealed_release_version = 5;
 }
 
 message GetDeployBundleResponse {
@@ -2931,6 +2998,38 @@ message GetDeployBundleResponse {
   // resources, ports and environment variable names (never values). Sorted by
   // name. Empty for a bundle that declares no workloads.
   repeated DeclaredWorkload workloads = 2;
+}
+
+message ListDeployBundlesRequest {
+  string environment_id = 1 [(buf.validate.field).required = true];
+  // Rows per page. 0 means the default (50); above 500 is clamped to 500,
+  // as every list on this service treats its limit.
+  int32 limit = 2;
+  // next_page_token from the previous page; empty for the first. Opaque, and
+  // valid only with the same environment_id and release_version.
+  string page_token = 3 [(buf.validate.field).string.max_len = 512];
+  // Only bundles recorded for this release version label. Unset: every
+  // bundle, released or not.
+  optional string release_version = 4;
+  // The org this request acts in (docs/orgs.md). Unset: the caller's default
+  // org. A person must be a member of it; a machine credential may name only
+  // its own org.
+  optional string org_id = 5;
+}
+
+message ListDeployBundlesResponse {
+  // Newest first, by (created_at, id).
+  //
+  // A LIST ROW CARRIES NO SNAPSHOT DOCUMENT: every snapshot Struct on
+  // DeployBundle is left unset here, even for a bundle that recorded one, and
+  // snapshot_digest still says which snapshot it is. A page of hydrated
+  // snapshots would exceed the response size cap; call GetBundle for one
+  // bundle's snapshot.
+  repeated DeployBundle bundles = 1;
+  // The page_token of the next page; empty when this is the last one. A page
+  // may hold fewer than `limit` rows and still have a next page, so only an
+  // empty token means the end.
+  string next_page_token = 2;
 }
 
 // === Convergences ===

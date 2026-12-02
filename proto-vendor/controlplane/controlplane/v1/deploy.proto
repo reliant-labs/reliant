@@ -347,9 +347,17 @@ message DeployEnvironment {
   // does NOT stop storage: a bound volume keeps billing at zero replicas, and
   // that asymmetry is what makes the feature trustworthy rather than a
   // billing trap.
+  //
+  // On Reliant Cloud it applies to the environment's services that declare
+  // no autoscale block and one replica: they sleep together after the idle
+  // window with no request to any of the environment's hosts, and the next
+  // request (or a deploy) wakes them together. Workers, autoscaled services
+  // and services with more replicas stay up. A free or claimable environment
+  // sleeps by its plan whatever this says.
   bool scale_to_zero_enabled = 9;
   // Meaningful only when scale_to_zero_enabled. Must be positive — a zero
-  // timeout would idle a workload the instant it started.
+  // timeout would idle a workload the instant it started. Hosting sleeps no
+  // sooner than 300 seconds: a shorter window is applied as 300.
   int32 scale_to_zero_idle_seconds = 10;
 
   google.protobuf.Timestamp created_at = 11;
@@ -1788,6 +1796,26 @@ message DeployPromotion {
   // older promotion's link may answer 404 "release not available". Every
   // response from it is noindex.
   repeated DeployReleaseURL release_urls = 32;
+
+  // The snapshot of a promotion whose bundle carried it BY LAYER REFERENCE
+  // (forge release.BundleSnapshotLayer), PACKED: forge's
+  // release.PackedSnapshot of the stored snapshot, every resource spec and
+  // asset datum elided, their digests kept. The bundle's manifests layer
+  // holds those bytes, and a reader that needs them fetches the bundle from
+  // the registry, which hydrates it (release.BundleDoc.HydrateSnapshot).
+  //
+  // For such a promotion snapshot (29) and snapshot_digest (26) stay EMPTY
+  // and these two are set instead. A hydrated snapshot that needed a layer
+  // is several MB, over this server's response bound and forge's; and a
+  // forge that predates the layered form, handed a packed snapshot in
+  // `snapshot`, would fail its digest check on it. With the legacy fields
+  // empty that forge reads the promotion as one without a snapshot, which is
+  // what it already does for a legacy cut. A promotion whose bundle carried
+  // its snapshot inline keeps 26 and 29 and leaves these empty.
+  google.protobuf.Struct layered_snapshot = 33;
+  // The digest of the LOGICAL snapshot (release.Snapshot.Digest of the
+  // hydrated form), exactly what snapshot_digest carries for an inline one.
+  string layered_snapshot_digest = 34;
 }
 
 // DeployReleaseURL is one hosted static site's per-release URL.
@@ -2044,6 +2072,26 @@ message DeployBundle {
   string snapshot_digest = 13;
   // Exact forge Snapshot semantic document; resource specs retain original bytes.
   google.protobuf.Struct snapshot = 14;
+
+  // The snapshot of a bundle that carried it BY LAYER REFERENCE (forge
+  // release.BundleSnapshotLayer), PACKED: forge's release.PackedSnapshot of
+  // the stored snapshot, every resource spec and asset datum elided, their
+  // digests kept. The bundle's manifests layer holds those bytes, and a
+  // reader that needs them fetches the bundle from the registry, which
+  // hydrates it (release.BundleDoc.HydrateSnapshot).
+  //
+  // For such a bundle snapshot (14) and snapshot_digest (13) stay EMPTY and
+  // these two are set instead. A hydrated snapshot that needed a layer is
+  // several MB, over this server's response bound and forge's; and a forge
+  // that predates the layered form, handed a packed snapshot in `snapshot`,
+  // would fail its digest check on it. With the legacy fields empty that
+  // forge reads the bundle as one without a snapshot, which is what it
+  // already does for a legacy cut. A bundle that carried its snapshot inline
+  // keeps 13 and 14 and leaves these empty.
+  google.protobuf.Struct layered_snapshot = 15;
+  // The digest of the LOGICAL snapshot (release.Snapshot.Digest of the
+  // hydrated form), exactly what snapshot_digest carries for an inline one.
+  string layered_snapshot_digest = 16;
 }
 
 // WorkloadKind is how a declared workload runs, as the recorded bundle

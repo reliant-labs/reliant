@@ -22,7 +22,7 @@ syntax = "proto3";
 //     member; a token carrying changes:write, changes:launch or obs:read.
 //   - GetChangesSnapshot: a read, and also a token carrying changes:read
 //     (org-wide, or bound to that environment): the credential of an app
-//     not on Reliant hosting, which fetches the snapshot it evaluates. That
+//     not on Reliant Cloud, which fetches the snapshot it evaluates. That
 //     scope reads the snapshot and NOTHING ELSE: every other rpc, the reads
 //     included, refuses a token whose only Changes authority is changes:read
 //     (PermissionDenied, reason "scope_missing").
@@ -549,6 +549,11 @@ message ChangeDeclaration {
   string default_variant = 2;
   repeated ChangeVariant variants = 3;
   string description = 4;
+  // Where the change's variants render: a URL template from the release's
+  // changes.yaml, with {variant} standing for the URL-escaped variant name.
+  // Empty when the change declares none (a backend change) or the release
+  // predates the field. Clients expand it per variant and show it as a link.
+  string preview_url = 5;
 }
 
 // ChangeRun is one randomization epoch: its id is the salt.
