@@ -104,6 +104,29 @@ test('the demo tour walks the whole product, from the welcome to How it was buil
   expect(errors, 'page errors').toEqual([])
 })
 
+test("a link that starts the tour opens stop 1 on its own page, not behind an Open the page card", { tag: '@harness' }, async ({ page }) => {
+  const errors = await demo(page)
+  // The landing page's and a shared link's `/?tour=<journey>`: the home is not stop 1's page (src/components/Onboarding/tourStart.ts).
+  for (const tour of ['forge', 'demo']) {
+    await page.goto(`/?tour=${tour}`)
+    await expect.poll(() => new URL(page.url()).pathname, { message: `?tour=${tour}` }).toMatch(STOPS[0][1])
+    expect(tourParam(page), `?tour=${tour} is kept`).toBe(tour)
+    const card = stepCard(page)
+    await expect(card.getByTestId('tour-step-count'), `?tour=${tour}`).toHaveText(`Step 1 of ${STOPS.length}`)
+    await expect(card, `?tour=${tour}`).toContainText('Meet shop')
+    await expect(page.getByTestId('tour-open-page'), `?tour=${tour}`).toHaveCount(0)
+    await expect(card.getByTestId('tour-next'), `?tour=${tour}`).toBeVisible()
+  }
+  // Mid-tour, a click elsewhere in the shell keeps the tour (`?tour=demo`, the same value that started it) and
+  // stays there: the stop's page is offered, never forced.
+  await page.getByTestId('shell-nav').getByRole('link', { name: /^Inbox/ }).first().click()
+  await expect.poll(() => new URL(page.url()).pathname).toBe('/inbox')
+  expect(tourParam(page)).toBe('demo')
+  await expect(page.getByTestId('tour-open-page')).toBeVisible()
+  expect(new URL(page.url()).pathname).toBe('/inbox')
+  expect(errors, 'page errors').toEqual([])
+})
+
 test('an old forge journey link opens the demo tour at the matching stop', { tag: '@harness' }, async ({ page }) => {
   await demo(page)
   await page.goto('/forge/p/shop/observability/logs?tour=forge:fg-logs&trace=4bf92f3577b34da6a3ce929d0e0e4736')
