@@ -439,7 +439,7 @@ func TestFSArchive_RefusesFoldersOutsideTheWorkspace(t *testing.T) {
 }
 
 // A folder over the cap is refused before anything is written.
-func TestFSArchive_RefusesAFolderOverTheCap(t *testing.T) {
+func TestFSArchive_EnforcesTheFolderCapAndReleasesTheAcceptedArchive(t *testing.T) {
 	t.Parallel()
 	f := newArchiveFixture(t)
 	writeTransferFile(t, filepath.Join(f.root, "a.bin"), make([]byte, 600))
@@ -451,8 +451,14 @@ func TestFSArchive_RefusesAFolderOverTheCap(t *testing.T) {
 	if left := f.leftovers(); len(left) != 0 {
 		t.Fatalf("a refused prepare left %v behind", left)
 	}
-	if _, err := f.prepare(f.root, 1200); err != nil {
+	prep, err := f.prepare(f.root, 1200)
+	if err != nil {
 		t.Fatalf("exactly at the cap: %v", err)
+	}
+	f.wait(prep.ArchiveID)
+	// Release the completed archive before TempDir removes its files.
+	if err := f.release(prep.ArchiveID, f.root); err != nil {
+		t.Fatal(err)
 	}
 }
 
