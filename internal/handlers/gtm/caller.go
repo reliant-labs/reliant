@@ -123,6 +123,7 @@ func typedDomainError(err error) error {
 		inFlight     *gtmsvc.SendInFlightError
 		unrecorded   *gtmsvc.SentUnrecordedError
 		assetRefused *gtmsvc.AssetRejectedError
+		personWrote  *gtmsvc.PersonWrittenError
 	)
 	switch {
 	case errors.As(err, &validation):
@@ -141,6 +142,23 @@ func typedDomainError(err error) error {
 		return unrecorded
 	case errors.As(err, &assetRefused):
 		return assetRefused
+	case errors.As(err, &personWrote):
+		return personWrote
 	}
 	return nil
+}
+
+// ideasRemoved is every deprecated idea rpc's answer: Unimplemented for a
+// caller GTM admits (ideas are folded into strategies), and for anyone else
+// the bare NotFound every refusal gets, so a caller outside GTM still cannot
+// tell the surface exists. Nothing reads or writes gtm_ideas.
+func (s *Service) ideasRemoved(ctx context.Context, orgID string, req proto.Message) error {
+	a, err := s.begin(ctx, orgID, req)
+	if err != nil {
+		return err
+	}
+	if !s.enabled(ctx, a) {
+		return svcerr.Wrap(gtmsvc.ErrNotFound)
+	}
+	return svcerr.Unimplemented("ideas are folded into strategies: use ListStrategies, CreateStrategy and UpdateStrategy")
 }

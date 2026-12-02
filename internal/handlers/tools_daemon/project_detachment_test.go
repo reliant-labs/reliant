@@ -7,6 +7,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/reliant-labs/reliant/internal/rowreads"
+
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -57,7 +59,7 @@ func newDetachedFixture(t *testing.T) *detachedFixture {
 func TestEnsureOwnedProjectForPath_ResolvesTheMachinesOwnCheckoutPath(t *testing.T) {
 	f := newDetachedFixture(t)
 	require.NoError(t, f.repo.UpsertProjectDaemon(f.ctx, f.project.ID, f.laptop, f.localPath, nil))
-	svc := newTestService(f.repo)
+	svc := newTestService(rowreads.WithRepo(f.repo))
 
 	got, err := svc.ensureOwnedProjectForPath(f.ctx, newTestConn(f.userID, f.laptop, nil), f.localPath, nil)
 	require.NoError(t, err)
@@ -80,7 +82,7 @@ func TestEnsureOwnedProjectForPath_AnotherUsersCheckoutRowIsNeverResolved(t *tes
 		Path: "/home/them/theirs-" + uuid.NewString(), CreatedAt: now, UpdatedAt: now, LastActive: now}
 	require.NoError(t, f.repo.CreateProject(f.ctx, foreign))
 	require.NoError(t, f.repo.UpsertProjectDaemon(f.ctx, foreign.ID, f.laptop, f.localPath, nil))
-	svc := newTestService(f.repo)
+	svc := newTestService(rowreads.WithRepo(f.repo))
 
 	got, err := svc.ensureOwnedProjectForPath(f.ctx, newTestConn(f.userID, f.laptop, nil), f.localPath, nil)
 	require.NoError(t, err)
@@ -100,7 +102,7 @@ func TestDetachedProject_StaysOffTheMachine(t *testing.T) {
 	f := newDetachedFixture(t)
 	require.NoError(t, f.repo.UpsertProjectDaemon(f.ctx, f.project.ID, f.laptop, f.project.Path, nil))
 	require.NoError(t, store.DetachProjectFromDaemon(f.ctx, f.repo.ORM(), f.project.ID, f.laptop, f.project.Path, nil))
-	svc := newTestService(f.repo)
+	svc := newTestService(rowreads.WithRepo(f.repo))
 	conn := newTestConn(f.userID, f.laptop, nil)
 
 	_, err := svc.ensureOwnedProjectForPath(f.ctx, conn, f.project.Path, nil)
@@ -111,7 +113,7 @@ func TestDetachedProject_StaysOffTheMachine(t *testing.T) {
 	everythingExists := func(context.Context, string) (projectPathState, error) {
 		return projectPathState{Exists: true}, nil
 	}
-	missing, added, err := reconcileProjectDaemons(f.ctx, reconcileStore{f.repo, store.NewProjectDaemonDetachmentExtStore(f.repo.ORM()), store.NewProjectExtStore(f.repo.ORM()), store.NewProjectDaemonExtStore(f.repo.ORM())}, f.laptop, f.userID, nil, "", everythingExists)
+	missing, added, err := reconcileProjectDaemons(f.ctx, reconcileStore{rowreads.WithRepo(f.repo), store.NewProjectDaemonDetachmentExtStore(f.repo.ORM()), store.NewProjectExtStore(f.repo.ORM()), store.NewProjectDaemonExtStore(f.repo.ORM())}, f.laptop, f.userID, nil, "", everythingExists)
 	require.NoError(t, err)
 	assert.Empty(t, added)
 	assert.Empty(t, missing, "a detached project is not missing either: nothing restores it")
@@ -121,7 +123,7 @@ func TestDetachedProject_StaysOffTheMachine(t *testing.T) {
 	assert.Equal(t, f.cloud, rows[0].DaemonID)
 
 	// Another machine is unaffected.
-	_, added, err = reconcileProjectDaemons(f.ctx, reconcileStore{f.repo, store.NewProjectDaemonDetachmentExtStore(f.repo.ORM()), store.NewProjectExtStore(f.repo.ORM()), store.NewProjectDaemonExtStore(f.repo.ORM())}, f.cloud, f.userID, nil, "", everythingExists)
+	_, added, err = reconcileProjectDaemons(f.ctx, reconcileStore{rowreads.WithRepo(f.repo), store.NewProjectDaemonDetachmentExtStore(f.repo.ORM()), store.NewProjectExtStore(f.repo.ORM()), store.NewProjectDaemonExtStore(f.repo.ORM())}, f.cloud, f.userID, nil, "", everythingExists)
 	require.NoError(t, err)
 	assert.Empty(t, added, "the cloud machine already had its row")
 }
@@ -132,7 +134,7 @@ func TestDetachedProject_ItsOtherPathIsNotANewProject(t *testing.T) {
 	f := newDetachedFixture(t)
 	require.NoError(t, f.repo.UpsertProjectDaemon(f.ctx, f.project.ID, f.laptop, f.localPath, nil))
 	require.NoError(t, store.DetachProjectFromDaemon(f.ctx, f.repo.ORM(), f.project.ID, f.laptop, f.localPath, nil))
-	svc := newTestService(f.repo)
+	svc := newTestService(rowreads.WithRepo(f.repo))
 
 	_, err := svc.ensureOwnedProjectForPath(f.ctx, newTestConn(f.userID, f.laptop, nil), f.localPath, nil)
 	assert.True(t, errors.Is(err, errProjectDetached), "got %v", err)
@@ -154,7 +156,7 @@ func TestDetachedProject_AnotherProjectAttachedAtItsPathSyncs(t *testing.T) {
 		Path: "/home/workspace/other-" + uuid.NewString(), CreatedAt: now, UpdatedAt: now, LastActive: now}
 	require.NoError(t, f.repo.CreateProject(f.ctx, other))
 	require.NoError(t, f.repo.UpsertProjectDaemon(f.ctx, other.ID, f.laptop, f.localPath, nil))
-	svc := newTestService(f.repo)
+	svc := newTestService(rowreads.WithRepo(f.repo))
 
 	got, err := svc.ensureOwnedProjectForPath(f.ctx, newTestConn(f.userID, f.laptop, nil), f.localPath, nil)
 	require.NoError(t, err)
@@ -223,7 +225,7 @@ func TestEnsureOwnedProjectForPath_DetachBetweenItsReadsCreatesNoProject(t *test
 			time.Sleep(5 * time.Millisecond)
 		}
 	}
-	svc := newTestService(f.repo, repo)
+	svc := newTestService(rowreads.WithRepo(f.repo), repo)
 	conn := newTestConn(f.userID, f.laptop, nil)
 
 	got, err := svc.ensureOwnedProjectForPath(f.ctx, conn, f.localPath, nil)
@@ -262,7 +264,7 @@ func TestReconcile_DetachDuringTheProbeStaysDetached(t *testing.T) {
 		require.NoError(t, store.DetachProjectFromDaemon(ctx, f.repo.ORM(), f.project.ID, f.laptop, path, nil))
 		return projectPathState{Exists: true}, nil
 	}
-	_, added, err := reconcileProjectDaemons(f.ctx, reconcileStore{f.repo, store.NewProjectDaemonDetachmentExtStore(f.repo.ORM()), store.NewProjectExtStore(f.repo.ORM()), store.NewProjectDaemonExtStore(f.repo.ORM())}, f.laptop, f.userID, nil, "", detachDuringProbe)
+	_, added, err := reconcileProjectDaemons(f.ctx, reconcileStore{rowreads.WithRepo(f.repo), store.NewProjectDaemonDetachmentExtStore(f.repo.ORM()), store.NewProjectExtStore(f.repo.ORM()), store.NewProjectDaemonExtStore(f.repo.ORM())}, f.laptop, f.userID, nil, "", detachDuringProbe)
 	require.NoError(t, err)
 	assert.Empty(t, added)
 

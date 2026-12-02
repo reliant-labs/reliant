@@ -159,6 +159,13 @@ type ApiServerConfig struct {
 	// that holds the workspace, never on this server, so the limit is about the
 	// machine's disk and the time a transfer takes. 2 GiB by default.
 	MaxWorkspaceUploadSize int64 `protobuf:"varint,111,opt,name=max_workspace_upload_size,json=maxWorkspaceUploadSize,proto3" json:"max_workspace_upload_size,omitempty"`
+	// The most a folder downloaded as .zip from the Files tab may hold, in
+	// bytes of file content before compression
+	// (FileSystemService.PrepareFolderArchive). The archive is built in a
+	// temporary file on the machine that holds the workspace, never on this
+	// server, so the limit is about that machine's disk and the time zipping
+	// and transferring take. 2 GiB by default.
+	MaxFolderArchiveSize int64 `protobuf:"varint,115,opt,name=max_folder_archive_size,json=maxFolderArchiveSize,proto3" json:"max_folder_archive_size,omitempty"`
 	// What the worktree sweep does with active worktrees its daemon reports
 	// finished (clean, merged or pushed, idle over 24h, not in use): dry-run
 	// logs them and archives nothing; on archives them; off never asks.
@@ -220,8 +227,21 @@ type ApiServerConfig struct {
 	Orgs *OrgsConfig `protobuf:"bytes,85,opt,name=orgs,proto3" json:"orgs,omitempty"`
 	// Chat collaboration (per-person grants on a chat) while it rolls out.
 	ChatCollaboration *ChatCollaborationConfig `protobuf:"bytes,98,opt,name=chat_collaboration,json=chatCollaboration,proto3" json:"chat_collaboration,omitempty"`
-	unknownFields     protoimpl.UnknownFields
-	sizeCache         protoimpl.SizeCache
+	// Run-start limits of service-account keys (internal/runlimit,
+	// dev-docs/design/reliant-engine.md §8.3): how many runs one key, and one
+	// org's keys together, may start per minute and have pending or active at
+	// once. A person's credential (a session, a personal access token, a
+	// daemon) is never limited by them. These are the defaults; an org's row
+	// in org_run_limits overrides any of them for that org. The counts are in
+	// Postgres, so they hold across API replicas and are not divided by them.
+	// A refused start is RESOURCE_EXHAUSTED, reason rate_limited, with a
+	// Retry-After.
+	ServiceAccountKeyStartsPerMinute int32 `protobuf:"varint,112,opt,name=service_account_key_starts_per_minute,json=serviceAccountKeyStartsPerMinute,proto3" json:"service_account_key_starts_per_minute,omitempty"`
+	ServiceAccountKeyMaxActiveRuns   int32 `protobuf:"varint,113,opt,name=service_account_key_max_active_runs,json=serviceAccountKeyMaxActiveRuns,proto3" json:"service_account_key_max_active_runs,omitempty"`
+	ServiceAccountOrgStartsPerMinute int32 `protobuf:"varint,114,opt,name=service_account_org_starts_per_minute,json=serviceAccountOrgStartsPerMinute,proto3" json:"service_account_org_starts_per_minute,omitempty"`
+	ServiceAccountOrgMaxActiveRuns   int32 `protobuf:"varint,116,opt,name=service_account_org_max_active_runs,json=serviceAccountOrgMaxActiveRuns,proto3" json:"service_account_org_max_active_runs,omitempty"`
+	unknownFields                    protoimpl.UnknownFields
+	sizeCache                        protoimpl.SizeCache
 }
 
 func (x *ApiServerConfig) Reset() {
@@ -541,6 +561,13 @@ func (x *ApiServerConfig) GetMaxWorkspaceUploadSize() int64 {
 	return 0
 }
 
+func (x *ApiServerConfig) GetMaxFolderArchiveSize() int64 {
+	if x != nil {
+		return x.MaxFolderArchiveSize
+	}
+	return 0
+}
+
 func (x *ApiServerConfig) GetWorktreeAutoArchive() string {
 	if x != nil {
 		return x.WorktreeAutoArchive
@@ -637,6 +664,34 @@ func (x *ApiServerConfig) GetChatCollaboration() *ChatCollaborationConfig {
 		return x.ChatCollaboration
 	}
 	return nil
+}
+
+func (x *ApiServerConfig) GetServiceAccountKeyStartsPerMinute() int32 {
+	if x != nil {
+		return x.ServiceAccountKeyStartsPerMinute
+	}
+	return 0
+}
+
+func (x *ApiServerConfig) GetServiceAccountKeyMaxActiveRuns() int32 {
+	if x != nil {
+		return x.ServiceAccountKeyMaxActiveRuns
+	}
+	return 0
+}
+
+func (x *ApiServerConfig) GetServiceAccountOrgStartsPerMinute() int32 {
+	if x != nil {
+		return x.ServiceAccountOrgStartsPerMinute
+	}
+	return 0
+}
+
+func (x *ApiServerConfig) GetServiceAccountOrgMaxActiveRuns() int32 {
+	if x != nil {
+		return x.ServiceAccountOrgMaxActiveRuns
+	}
+	return 0
 }
 
 // ChatCollaborationConfig gates chat collaboration (control-plane
@@ -819,7 +874,7 @@ var File_reliant_config_v1_api_server_config_proto protoreflect.FileDescriptor
 
 const file_reliant_config_v1_api_server_config_proto_rawDesc = "" +
 	"\n" +
-	")reliant/config/v1/api_server_config.proto\x12\x11reliant.config.v1\x1a\x1bbuf/validate/validate.proto\x1a\x14forge/v1/forge.proto\x1a\x1egoogle/protobuf/duration.proto\"\xd2G\n" +
+	")reliant/config/v1/api_server_config.proto\x12\x11reliant.config.v1\x1a\x1bbuf/validate/validate.proto\x1a\x14forge/v1/forge.proto\x1a\x1egoogle/protobuf/duration.proto\"\xc0P\n" +
 	"\x0fApiServerConfig\x12s\n" +
 	"\x0ejwt_public_key\x18\x01 \x01(\tBM\x82\xce\x18I\n" +
 	"\x0eJWT_PUBLIC_KEY\x12\x0ejwt-public-key*'JWT public key PEM for token validationR\fjwtPublicKey\x12~\n" +
@@ -913,7 +968,10 @@ const file_reliant_config_v1_api_server_config_proto_rawDesc = "" +
 	"\x0fMAX_UPLOAD_SIZE\x1a\b10485760*%Largest attachment accepted, in bytesR\rmaxUploadSize\x12\xb5\x01\n" +
 	"\x19max_workspace_upload_size\x18o \x01(\x03Bz\xbaH\x04\"\x02 \x00\x82\xce\x18o\n" +
 	"\x19MAX_WORKSPACE_UPLOAD_SIZE\x1a\n" +
-	"2147483648*FLargest file uploaded into a workspace through the Files tab, in bytesR\x16maxWorkspaceUploadSize\x12\x9d\x01\n" +
+	"2147483648*FLargest file uploaded into a workspace through the Files tab, in bytesR\x16maxWorkspaceUploadSize\x12\xbc\x01\n" +
+	"\x17max_folder_archive_size\x18s \x01(\x03B\x84\x01\xbaH\x04\"\x02 \x00\x82\xce\x18y\n" +
+	"\x17MAX_FOLDER_ARCHIVE_SIZE\x1a\n" +
+	"2147483648*RLargest folder, in bytes of file content, downloaded as .zip through the Files tabR\x14maxFolderArchiveSize\x12\x9d\x01\n" +
 	"\x15worktree_auto_archive\x18$ \x01(\tBi\x82\xce\x18e\n" +
 	"\x1dRELIANT_WORKTREE_AUTO_ARCHIVE\x1a\adry-run*)Worktree auto-archive: dry-run, on or offJ\adry-runJ\x02onJ\x03offR\x13worktreeAutoArchive\x12\xce\x01\n" +
 	"\x14worktree_landed_idle\x18Q \x01(\v2\x19.google.protobuf.DurationB\x80\x01\xbaH\x05\xaa\x01\x022\x00\x82\xce\x18t\n" +
@@ -939,7 +997,15 @@ const file_reliant_config_v1_api_server_config_proto_rawDesc = "" +
 	"\x0freadiness_paths\x18\x19 \x01(\tBa\x82\xce\x18]\n" +
 	"\x0fREADINESS_PATHS\x1a\x0e/ready,/readyz*:Readiness probe paths on the health port (comma-separated)R\x0ereadinessPaths\x121\n" +
 	"\x04orgs\x18U \x01(\v2\x1d.reliant.config.v1.OrgsConfigR\x04orgs\x12Y\n" +
-	"\x12chat_collaboration\x18b \x01(\v2*.reliant.config.v1.ChatCollaborationConfigR\x11chatCollaboration:\xa0\x02\xbaH\x82\x02\x1av\n" +
+	"\x12chat_collaboration\x18b \x01(\v2*.reliant.config.v1.ChatCollaborationConfigR\x11chatCollaboration\x12\xdc\x01\n" +
+	"%service_account_key_starts_per_minute\x18p \x01(\x05B\x8a\x01\xbaH\x04\x1a\x02(\x00\x82\xce\x18\x7f\n" +
+	"-RELIANT_SERVICE_ACCOUNT_KEY_STARTS_PER_MINUTE\x1a\x0220*JRuns one service-account key may start per minute (an org's override wins)R serviceAccountKeyStartsPerMinute\x12\xe5\x01\n" +
+	"#service_account_key_max_active_runs\x18q \x01(\x05B\x97\x01\xbaH\x04\x1a\x02(\x00\x82\xce\x18\x8b\x01\n" +
+	"+RELIANT_SERVICE_ACCOUNT_KEY_MAX_ACTIVE_RUNS\x1a\x0210*XRuns one service-account key may have pending or active at once (an org's override wins)R\x1eserviceAccountKeyMaxActiveRuns\x12\xed\x01\n" +
+	"%service_account_org_starts_per_minute\x18r \x01(\x05B\x9b\x01\xbaH\x04\x1a\x02(\x00\x82\xce\x18\x8f\x01\n" +
+	"-RELIANT_SERVICE_ACCOUNT_ORG_STARTS_PER_MINUTE\x1a\x0260*ZRuns one org's service-account keys together may start per minute (an org's override wins)R serviceAccountOrgStartsPerMinute\x12\xf5\x01\n" +
+	"#service_account_org_max_active_runs\x18t \x01(\x05B\xa7\x01\xbaH\x04\x1a\x02(\x00\x82\xce\x18\x9b\x01\n" +
+	"+RELIANT_SERVICE_ACCOUNT_ORG_MAX_ACTIVE_RUNS\x1a\x0225*hRuns one org's service-account keys together may have pending or active at once (an org's override wins)R\x1eserviceAccountOrgMaxActiveRuns:\xa0\x02\xbaH\x82\x02\x1av\n" +
 	"\x15auth_api_key_required\x12&AUTH_MODE=apikey requires AUTH_API_KEY\x1a5this.auth_mode != 'apikey' || this.auth_api_key != ''\x1a\x87\x01\n" +
 	"\x15jwt_audience_required\x12<JWT_ISSUER requires JWT_AUDIENCE (the identity project's id)\x1a0this.jwt_issuer == '' || this.jwt_audience != ''\xca\xc1\x18\x16\n" +
 	"\areliant\x12\x06server\x12\x03apiJ\x04\b\x05\x10\x06J\x04\b\n" +

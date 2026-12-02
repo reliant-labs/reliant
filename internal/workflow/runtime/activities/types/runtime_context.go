@@ -225,6 +225,11 @@ type RuntimeContext struct {
 	// runtime, never authored; nil from a workflow that predates it.
 	Telemetry *RunTelemetry `json:"telemetry,omitempty"`
 
+	// CPUWeight is the run's cpu.weight (its root workflow's
+	// placement.cpu_weight): the daemon starts every command this activity's
+	// tools run in a cgroup at it. Set by the runtime, never authored; 0 for
+	// none (the kernel's 100) and from a workflow that predates it.
+	CPUWeight int `json:"cpu_weight,omitempty"`
 	// Attribution names who the run's charges belong to, for metering: the
 	// LLM gateway stamps it on every call's charge, and an Engine run reports
 	// its node executions under it. Set by the runtime, never authored; nil

@@ -567,6 +567,38 @@ service DeployService {
     };
   }
 
+  // WakeEnvironment wakes every workload of an environment that the platform
+  // put to sleep for inactivity (scale-to-zero), and its databases and
+  // key-value stores when the whole environment sleeps: the console's "Wake
+  // now" button. A sleeping environment also wakes by itself on the next
+  // request to any of its hostnames, and on a deploy.
+  //
+  // IT ONLY UNDOES SLEEP. A workload its owner stopped, or one the platform
+  // holds for billing (no compute plan, a lapsed plan, an expired claimable
+  // deploy), is refused with FailedPrecondition naming the hold: a wake never
+  // lifts a higher-precedence hold. Resuming an owner's stop is
+  // SetEnvironmentRunState.
+  //
+  // IDEMPOTENT. An environment with nothing asleep, or already waking, is a
+  // success that says so (sleeping false, or already_waking). The response
+  // returns once the wake is RECORDED, not once the workloads are ready;
+  // GetDeploymentStatus shows them coming up. A MEMBER may wake: waking
+  // changes no declared state and costs only what the environment was
+  // already allowed to run.
+  rpc WakeEnvironment(WakeEnvironmentRequest) returns (WakeEnvironmentResponse) {
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {
+        verb: "wake"
+        target: {
+          kind: "environment"
+          id: "environment_id"
+        }
+        env: "environment_id"
+      }
+    };
+  }
+
   // RestartWorkload asks the platform to restart one workload's pods, one at a
   // time behind their readiness gates (a rolling restart). The release and the
   // declared spec do NOT change, and nothing here scales: replicas are declared
@@ -1681,6 +1713,61 @@ message ManagedDatabase {
 
   // Postgres instances: one primary plus (instances - 1) hot standbys.
   int32 instances = 14;
+
+  // THE RESTORABLE WINDOW. A point-in-time restore can reach any moment from
+  // earliest_restorable_time up to the newest archived WAL. While
+  // wal_archiving_healthy is true that upper end is the present (less at
+  // most the archive timeout, 5 minutes); while it is false, writes since
+  // archiving stopped cannot be recovered. These three fields are the same
+  // observation `forge env status` reports for the database (the
+  // ManagedDatabase CR's status.backup), so the two never disagree.
+
+  // The oldest point a point-in-time restore can reach: the floor the
+  // retention policy sets. Unset until a first base backup has completed
+  // (WAL is replayed on top of a base backup, so an archive alone restores
+  // nothing), and unset when this database is not backed up.
+  google.protobuf.Timestamp earliest_restorable_time = 15;
+  // Whether WAL is reaching the backup store right now. Unset when the
+  // platform has no backup observation for this database (its environment
+  // backs nothing up, or it has not been observed yet): unset is "not
+  // known", false is "archiving is broken".
+  optional bool wal_archiving_healthy = 16;
+  // The last archiving or backup error, verbatim. Empty when there is none.
+  // Also set, with wal_archiving_healthy false, while the environment backs
+  // databases up and this one is not backed up yet.
+  string last_backup_error = 17;
+  // How far back, in days, backups of this database are kept: the retention
+  // in effect for it (the environment's today; a per-database
+  // declaration's once that ships). Unset when backups are not active for
+  // this database. backup_retention_days carries the same value, with 0 for
+  // unset, for clients that predate this field.
+  optional int32 effective_retention_days = 18;
+  // Where the database comes from: declared in main.k (BUNDLE) or restored
+  // from a backup by the platform (RESTORE). UNSPECIFIED only from a server
+  // that predates this field.
+  ManagedDatabaseOrigin origin = 19;
+  // The bytes this database's backups occupy in the backup store: the live
+  // objects (base backups and WAL) of its archive streams, as the platform
+  // last listed them (every 6 hours). Soft-deleted copies the platform keeps
+  // as its own safety net are not counted. Backups count toward the org's
+  // storage pool at the one storage rate. Unset when not measured within
+  // the last 26 hours, or never: unset is "not known", never zero.
+  optional int64 backup_bytes = 20;
+  // When backup_bytes was measured. Unset exactly when backup_bytes is.
+  google.protobuf.Timestamp backup_bytes_measured_at = 21;
+}
+
+// ManagedDatabaseOrigin is how a managed database came to exist.
+enum ManagedDatabaseOrigin {
+  // Not reported: a server that predates the field.
+  MANAGED_DATABASE_ORIGIN_UNSPECIFIED = 0;
+  // Declared in the environment's main.k (forge.ManagedDatabase) and
+  // applied by a promotion.
+  MANAGED_DATABASE_ORIGIN_BUNDLE = 1;
+  // A restored database: a copy the platform created from another
+  // database's backups. It is not in main.k until it is adopted there by
+  // name.
+  MANAGED_DATABASE_ORIGIN_RESTORE = 2;
 }
 
 // ManagedDatabasePhase is the database's lifecycle phase.
@@ -2133,6 +2220,28 @@ message SetEnvironmentRunStateResponse {
   // Every live deployment of the environment after the write, each with its
   // new DECLARED run state beside its still-old OBSERVED one.
   repeated Deployment deployments = 1;
+}
+
+message WakeEnvironmentRequest {
+  string environment_id = 1;
+  // The org this request acts in (docs/orgs.md). Unset: the caller's default
+  // org. A person must be a member of it; a machine credential may name only
+  // its own org.
+  optional string org_id = 2;
+}
+
+message WakeEnvironmentResponse {
+  // sleeping is false when nothing in the environment was asleep or waking:
+  // there was nothing to wake, and the call changed nothing.
+  bool sleeping = 1;
+  // woken is how many workloads this call moved from asleep to waking.
+  int32 woken = 2;
+  // already_waking is how many were already waking (a visitor's request, a
+  // deploy or another "Wake now" got there first).
+  int32 already_waking = 3;
+  // data is true when the environment's databases and key-value stores were
+  // asleep too, so the wake takes about a minute rather than seconds.
+  bool data = 4;
 }
 
 // Exactly one of deployment_id / environment_id. environment_id INSTEAD of a
@@ -3083,6 +3192,30 @@ message PlanDeployResponse {
   // Candidate bundle's exact composition identity; GetBundle supplies the
   // selected/build/carry decisions and independent consumer bindings for review.
   string snapshot_digest = 2;
+  // Changes this deploy would stop (owner decision 6): running changes whose
+  // delivery names a variant, or a key, the candidate release does not
+  // declare. Advisory: not part of the plan or its digest; the promote stops them.
+  repeated DeployPlanChangeWarning change_warnings = 3;
+}
+
+// DeployPlanChangeWarning is one running change (mode everyone, rollout or
+// experiment) the candidate release cannot serve as it runs: promoting it
+// stops the change (mode off, its run ended "release_undeclared") and records
+// a "stop_undeclared" event in the change's audit trail.
+message DeployPlanChangeWarning {
+  string change_id = 1;
+  string key = 2;
+  // everyone | rollout | experiment
+  string mode = 3;
+  // The change's open run; "" when none.
+  string run_id = 4;
+  // The variants the change delivers that the candidate does not declare,
+  // sorted. Empty when the whole key is undeclared.
+  repeated string undeclared_variants = 5;
+  // The candidate does not declare the change's key at all.
+  bool key_undeclared = 6;
+  // Human-readable, one line.
+  string detail = 7;
 }
 
 // === Capacity pre-flight ===

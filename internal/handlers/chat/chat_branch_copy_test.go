@@ -19,6 +19,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/chataccess/chataccesstest"
 	"github.com/reliant-labs/reliant/internal/chatupdates"
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/store/storetest"
 	"github.com/reliant-labs/reliant/internal/threads"
@@ -86,7 +87,7 @@ SELECT $1 || '-task-' || p || '-' || i, $1 || '-plan-' || p,
 
 func branchCopyThreads(repo *db.Repo) *threads.Service {
 	return threads.New(threads.Deps{
-		Repo: repo, Chats: chataccesstest.For(repo),
+		Repo: rowreads.WithRepo(repo), Chats: chataccesstest.For(repo),
 		Messages: store.NewMessageExtStore(repo.ORM()), Senders: store.NewThreadExtStore(repo.ORM()),
 		// Branching must not signal workflows or cancel running tools. These
 		// strict mocks fail on any unexpected call to either collaborator.
@@ -100,7 +101,7 @@ func branchCopyService(probe *storetest.TxProbe) *Service {
 	repo, orm := probe.Repo, probe.ORM
 	return &Service{
 		deps: Deps{
-			Repo: repo, Chats: chataccesstest.For(repo),
+			Repo: rowreads.WithRepo(repo), Chats: chataccesstest.For(repo),
 			Workflows:   store.NewWorkflowExtStore(orm),
 			Worktrees:   store.NewWorktreeExtStore(orm),
 			ProjectRows: store.NewProjectExtStore(orm), TriggerEvents: store.NewTriggerEventExtStore(orm),

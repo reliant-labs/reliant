@@ -20,6 +20,7 @@ import { MembersPage } from "./cloud/members/MembersPage";
 import { PoliciesPage } from "./cloud/policies/PoliciesPage";
 import { OrgAIAccountsPage } from "./cloud/aiAccounts/OrgAIAccountsPage";
 import { OrgAIUsagePage } from "./cloud/orgUsage/OrgAIUsagePage";
+import { EngineAppsPage } from "./cloud/engineApps/EngineAppsPage";
 import { GitConnectionsSettings } from "./GitConnectionsSettings";
 import { OrgGitHubPage } from "./cloud/github/OrgGitHubPage";
 import { IntegrationsSettings } from "./IntegrationsSettings";
@@ -120,6 +121,8 @@ export function SettingsContent({ activeSection }: SettingsContentProps) {
         return <OrgAIAccountsPage />;
       case "org-ai-usage":
         return <OrgAIUsagePage />;
+      case "engine-apps":
+        return <EngineAppsPage />;
       case "git-connections":
         return <GitConnectionsSettings />;
       case "org-github":

@@ -83,7 +83,7 @@ func (x *GetMyOrgEntitlementsRequest) GetOrgId() string {
 type GetMyOrgEntitlementsResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// One entry per feature granted by request, whether or not the org has it,
-	// ordered by feature. Today: "ml".
+	// ordered by feature. Today: "engine", "gtm", "ml".
 	Features      []*OrgFeatureEntitlement `protobuf:"bytes,1,rep,name=features,proto3" json:"features,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache

@@ -17,9 +17,12 @@
  * consoleOverlays): `unregistered` has no rows in the control plane;
  * `daemon-offline` fails every daemon read; `queued` and `queued-member`
  * put prod's newest deploy in the queue on billing, as the viewer who can set
- * it up and as one who cannot.
+ * it up and as one who cannot; `asleep`, `asleep-data`, `asleep-held` and
+ * `asleep-refused` put staging to sleep (scale-to-zero) with Wake now's
+ * answers (src/fixtures/shop/overlays/sleep.ts).
  *
  *   /forge-pane-preview?scenario=registered|unregistered|daemon-offline|queued|queued-member&path=/forge/p/shop/environments/prod
+ *   /forge-pane-preview?scenario=asleep&path=/forge/p/shop/environments/staging
  *
  * `path` is any console URL (or a retired one, to watch it redirect).
  */

@@ -116,7 +116,7 @@ How a machine's own token is stored, checked and revoked is in [the daemon secur
 
 A project `reliant forge project new` creates for an API ships three pieces of repository hygiene:
 
-- **`.github/workflows/build-images.yml`** signs each pushed image with cosign (keyless, through GitHub's OIDC token), generates an SPDX SBOM and uploads it as a workflow artifact, and attaches a build-provenance attestation. All three act on the immutable digest, not a tag. A Trivy scan job runs after the build.
+- **`.github/workflows/build-images.yml`** signs each pushed image with cosign (keyless, through GitHub's OIDC token) and attaches a build-provenance attestation. Both act on the immutable digest, not a tag. A vulnerability-scan job then runs `forge vuln scan` on the pushed image. The workflow makes no SBOM: forge writes a CycloneDX SBOM per artifact when a release is cut, records its digest in the release, and, for an environment on Reliant hosting, uploads it to the control plane ([Vulnerabilities](/forge/security/vulnerabilities)).
 - **`.pre-commit-config.yaml`** includes the gitleaks hook. Where the `pre-commit` tool is installed, the scaffolded git hook runs it and stops a commit that contains a credential-shaped string.
 - **`.github/workflows/pre-commit.yml`** runs the same hooks, gitleaks included, on pull requests and pushes to `main`.
 
@@ -145,7 +145,7 @@ Forge's own releases ship checksums and a Sigstore attestation, and `install.sh`
 - **A hand-built `connect.Error` is not redacted.** Its message goes out as written. The lint rule flags it as a warning, not an error.
 - **The read-only role has gaps.** A `SECURITY DEFINER` function the role may execute runs as its owner, and the grants don't cover views, privileges held by `PUBLIC` or row-level security ([details](/deep-dives/safe-migrations#limits-and-what-it-does-not-do)).
 - **Secret scanning is the gitleaks pre-commit hook only.** It is scaffolded into new API projects, runs locally only if the `pre-commit` tool is installed (the git hook is a no-op otherwise), and in CI through the scaffolded `pre-commit.yml`. `git commit --no-verify` skips it. Static-site projects don't get the hook, and Reliant runs no platform-side secret scanning.
-- **Image signing lives in the generated GitHub workflow.** `reliant forge env build` itself doesn't sign or produce an SBOM. The workflow uploads the SBOM as a run artifact rather than attaching it to the image, and it skips the provenance attestation on private repositories unless you are on GitHub Enterprise Cloud.
+- **Image signing lives in the generated GitHub workflow.** `reliant forge env build` with no `--release` doesn't sign or produce an SBOM. The SBOM is made when a release is cut (`reliant forge env build <env> --release <version>`, or the cut inside `reliant forge env deploy`), and the workflow, which pushes an image and cuts no release, generates none. The workflow's provenance attestation goes to GitHub's attestation store only for public repositories, and to the registry as a cosign attestation for private ones.
 - **`install.sh` falls back to checksums.** With neither `gh` nor `cosign` installed, it warns and installs on the sha256 alone, unless you ask it to require the signature.
 - **A secret is only as safe as the API you send it to.** An endpoint that echoes request headers returns the value in its response. A new secret version reaches a running workload only on its next deploy or restart.
 

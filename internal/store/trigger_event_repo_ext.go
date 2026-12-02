@@ -286,12 +286,15 @@ func ListStalePendingTriggerEvents(ctx context.Context, db orm.Context, olderTha
 		limit = defaultTriggerEventLimit
 	}
 	// Ordinary delivery recovery has its own budget. Capacity recovery rotates
-	// one head per scope by last-attempt time, so a large blocked pool cannot
+	// one head per queue by last-attempt time, so a large blocked pool cannot
 	// monopolize every tenant's redrive or expiry sweep. An unbound launch is a
 	// candidate only while it still holds its slot: a released one has nothing
 	// left to recover, and redriving it forever would starve the heads. A
-	// scope's head is in admission order (priority, then arrival); a head held
-	// back by its key's running cap hands its turn on when its fire declines
+	// scope keeps one queue per placement target (capacityTargetOf), so each
+	// target's head is redriven: a head whose machine pool is full never hides
+	// the head of another pool's queue (bug 91fc4fc4). A head is in admission
+	// order (priority, then arrival); a head held back by its key's running
+	// cap hands its turn on when its fire declines
 	// (triggers.capacityWake.wakeNext), as the redriver does not know the cap.
 	//
 	// A head is due when its scope has changed since it was last redriven:
@@ -308,10 +311,11 @@ func ListStalePendingTriggerEvents(ctx context.Context, db orm.Context, olderTha
  SELECT id FROM trigger_events WHERE capacity_order IS NULL AND outcome = 'pending' AND created_at < ?0
  ORDER BY created_at,id LIMIT ?1
 ), heads AS (
- SELECT DISTINCT ON (user_id,capacity_project_id,capacity_workflow_ref) id,user_id,capacity_project_id,capacity_workflow_ref,capacity_redriven_at,created_at
- FROM trigger_events WHERE capacity_order IS NOT NULL AND created_at < ?0
- AND outcome = 'pending'
- ORDER BY user_id,capacity_project_id,capacity_workflow_ref,COALESCE(capacity_priority,0) DESC,capacity_order
+ SELECT DISTINCT ON (event.user_id,event.capacity_project_id,event.capacity_workflow_ref,`+capacityTargetOf("event")+`)
+  event.id,event.user_id,event.capacity_project_id,event.capacity_workflow_ref,event.capacity_redriven_at,event.created_at
+ FROM trigger_events event WHERE event.capacity_order IS NOT NULL AND event.created_at < ?0
+ AND event.outcome = 'pending'
+ ORDER BY event.user_id,event.capacity_project_id,event.capacity_workflow_ref,`+capacityTargetOf("event")+`,COALESCE(event.capacity_priority,0) DESC,event.capacity_order
 ), due AS (
  SELECT h.id,h.capacity_redriven_at,h.created_at FROM heads h
  WHERE h.capacity_redriven_at IS NULL
@@ -1014,20 +1018,21 @@ func triggerEventFromCore(ev *core.TriggerEvent) (*TriggerEvent, error) {
 		return nil, err
 	}
 	return &TriggerEvent{
-		ID:            ev.ID,
-		TriggerID:     ev.TriggerID,
-		UserID:        ev.UserID,
-		Kind:          ev.Kind,
-		DedupeKey:     ev.DedupeKey,
-		OccurredAt:    ev.OccurredAt,
-		Payload:       payload,
-		Outcome:       ev.Outcome,
-		OutcomeDetail: ev.OutcomeDetail,
-		ChatID:        ev.ChatID,
-		CreatedAt:     ev.CreatedAt,
-		Sender:        sender,
-		Origin:        origin,
-		Definition:    definition,
+		ID:                ev.ID,
+		TriggerID:         ev.TriggerID,
+		UserID:            ev.UserID,
+		Kind:              ev.Kind,
+		DedupeKey:         ev.DedupeKey,
+		OccurredAt:        ev.OccurredAt,
+		Payload:           payload,
+		Outcome:           ev.Outcome,
+		OutcomeDetail:     ev.OutcomeDetail,
+		ChatID:            ev.ChatID,
+		CreatedAt:         ev.CreatedAt,
+		Sender:            sender,
+		Origin:            origin,
+		Definition:        definition,
+		PlacementPriority: ev.PlacementPriority,
 	}, nil
 }
 
@@ -1090,6 +1095,7 @@ func triggerEventToCore(row *TriggerEvent) (*core.TriggerEvent, error) {
 		CapacityKey:         row.CapacityKey,
 		CapacityRunningKey:  row.CapacityRunningKey,
 		CapacityPriority:    row.CapacityPriority,
+		PlacementPriority:   row.PlacementPriority,
 	}
 	if row.RunStatus != nil {
 		ev.RunStatus = *row.RunStatus

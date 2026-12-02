@@ -14,11 +14,11 @@ import (
 )
 
 // How long NewEntitled keeps control-plane's answer: the granted orgs for
-// entitledAnswerTTL, and a failed ask (as "none") for entitledErrorTTL. A
+// grantAnswerTTL, and a failed ask (as "none") for entitledErrorTTL. A
 // grant therefore takes effect, and a revocation holds, within a minute.
 // Variables only so a test can shorten them.
 var (
-	entitledAnswerTTL  = 60 * time.Second
+	grantAnswerTTL     = 60 * time.Second
 	entitledErrorTTL   = 5 * time.Second
 	entitledAskTimeout = 3 * time.Second
 )
@@ -66,14 +66,14 @@ type grants struct {
 	now    func() time.Time
 
 	mu      sync.Mutex
-	answers map[Feature]entitledAnswer
+	answers map[Feature]grantAnswer
 }
 
 func newGrants(source EntitledOrgs) *grants {
-	return &grants{source: source, now: time.Now, answers: map[Feature]entitledAnswer{}}
+	return &grants{source: source, now: time.Now, answers: map[Feature]grantAnswer{}}
 }
 
-type entitledAnswer struct {
+type grantAnswer struct {
 	orgs    []string
 	expires time.Time
 }
@@ -90,7 +90,7 @@ func (g *grants) entitled(ctx context.Context, f Feature) []string {
 	ctx, cancel := context.WithTimeout(ctx, entitledAskTimeout)
 	defer cancel()
 	orgs, err := g.source.ResolveEntitledOrgs(ctx, string(f))
-	ttl := entitledAnswerTTL
+	ttl := grantAnswerTTL
 	switch {
 	case err == nil:
 	case errors.Is(err, accesstokenclient.ErrUnsupported), errors.Is(err, accesstokenclient.ErrUnknownFeature):
@@ -102,7 +102,7 @@ func (g *grants) entitled(ctx context.Context, f Feature) []string {
 		orgs, ttl = nil, entitledErrorTTL
 	}
 	g.mu.Lock()
-	g.answers[f] = entitledAnswer{orgs: orgs, expires: g.now().Add(ttl)}
+	g.answers[f] = grantAnswer{orgs: orgs, expires: g.now().Add(ttl)}
 	g.mu.Unlock()
 	return orgs
 }

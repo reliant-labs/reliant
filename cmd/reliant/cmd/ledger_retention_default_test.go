@@ -10,6 +10,7 @@ import (
 
 	"github.com/reliant-labs/forge/pkg/kcleval"
 	"github.com/reliant-labs/forge/pkg/testkit"
+	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/pkg/config"
 )
 
@@ -17,7 +18,8 @@ import (
 // retention end to end: a WorkerConfig that leaves the retention settings
 // unset must project RELIANT_WORKER_CHAT_UPDATE_RETENTION and
 // RELIANT_WORKER_STEP_EXECUTION_RETENTION as "0s" (deletion off) and the start
-// delay as "1h" into the worker's env through config_gen.workloadEnvMap, and
+// delay as "1h", and RELIANT_WORKER_RUN_EVENT_LOG_RETENTION as "2160h" (on),
+// into the worker's env through config_gen.workloadEnvMap, and
 // explicit settings must reach it as written; the worker config loaded from
 // that env must parse to those durations. The retention loop's own tests take
 // durations directly, so without this a dropped env-map entry, or a default
@@ -33,14 +35,18 @@ func TestLedgerRetentionDefaultReachesTheWorker(t *testing.T) {
 		"RELIANT_WORKER_STEP_EXECUTION_RETENTION",
 		"RELIANT_WORKER_LEDGER_RETENTION_START_DELAY",
 		"RELIANT_WORKER_NODE_OBSERVATION_RETENTION",
+		"RELIANT_WORKER_RUN_EVENT_LOG_RETENTION",
 	}
 	for _, tc := range []struct {
 		selector                              string
 		want                                  map[string]string
 		chats, steps, startWait, observations time.Duration
+		runLog                                time.Duration
 	}{
-		{"default_worker", map[string]string{names[0]: "0s", names[1]: "0s", names[2]: "1h", names[3]: "0s"}, 0, 0, time.Hour, 0},
-		{"enabled_worker", map[string]string{names[0]: "720h", names[1]: "2160h", names[2]: "0s", names[3]: "4320h"}, 720 * time.Hour, 2160 * time.Hour, 0, 4320 * time.Hour},
+		// Run event log retention is on by default, at the pinned
+		// catalog's retention (store.CatalogSnapshotRetention).
+		{"default_worker", map[string]string{names[0]: "0s", names[1]: "0s", names[2]: "1h", names[3]: "0s", names[4]: "2160h"}, 0, 0, time.Hour, 0, store.CatalogSnapshotRetention},
+		{"enabled_worker", map[string]string{names[0]: "720h", names[1]: "2160h", names[2]: "0s", names[3]: "4320h", names[4]: "0s"}, 720 * time.Hour, 2160 * time.Hour, 0, 4320 * time.Hour, 0},
 	} {
 		t.Run(tc.selector, func(t *testing.T) {
 			var env map[string]any
@@ -64,6 +70,7 @@ func TestLedgerRetentionDefaultReachesTheWorker(t *testing.T) {
 			require.Equal(t, tc.steps, worker.GetStepExecutionRetention().AsDuration())
 			require.Equal(t, tc.startWait, worker.GetLedgerRetentionStartDelay().AsDuration())
 			require.Equal(t, tc.observations, worker.GetNodeObservationRetention().AsDuration())
+			require.Equal(t, tc.runLog, worker.GetRunEventLogRetention().AsDuration())
 		})
 	}
 }

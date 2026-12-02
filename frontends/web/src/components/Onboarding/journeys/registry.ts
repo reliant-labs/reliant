@@ -15,6 +15,11 @@
  * registered (the demo, forever) `workflows` is WORKFLOWS_ELSEWHERE: no steps,
  * never available here, only its link for the end card: into the app, on the
  * forge host the demo's sign-up goes to too (Forge/Demo/DemoCta.tsx).
+ *
+ * The public demo's whole-product tour, `demo`, is registered the same way,
+ * by the demo layer alone (src/demoLayer/install.ts): everywhere else it is
+ * DEMO_ELSEWHERE, never available. Where it runs it supersedes the other two
+ * (`Journey.supersedes`): they leave the picker, and their links open it.
  */
 
 import { forgeAppOrigin } from "../../../lib/shell";
@@ -46,7 +51,26 @@ export const WORKFLOWS_ELSEWHERE: Journey = {
   isAvailable: () => false,
 };
 
+/**
+ * The public demo's whole-product tour where its content is not loaded:
+ * everywhere but the demo, whose layer (src/demoLayer/install.ts) registers
+ * the real one (src/demoLayer/tour.tsx). No steps and never available, so
+ * `?tour=demo` opens nothing in the app, and the picker never lists it.
+ */
+export const DEMO_ELSEWHERE: Journey = {
+  id: "demo",
+  version: 1,
+  title: "Take the tour",
+  description: "Reliant end to end, on a sample app.",
+  steps: [],
+  isAvailable: () => false,
+};
+
+/** The placeholders for content this bundle doesn't carry: validation skips them. */
+const PLACEHOLDERS: ReadonlySet<Journey> = new Set([WORKFLOWS_ELSEWHERE, DEMO_ELSEWHERE]);
+
 const journeys: Record<JourneyId, Journey> = {
+  demo: DEMO_ELSEWHERE,
   workflows: WORKFLOWS_ELSEWHERE,
   forge: forgeJourney,
 };
@@ -77,14 +101,19 @@ export function validateJourneys(journeys: Readonly<Record<JourneyId, Journey>>)
   const owner = new Map<string, JourneyId>();
   for (const id of JOURNEY_IDS) {
     const journey = journeys[id];
-    // The placeholder for content this bundle doesn't carry.
-    if (journey === WORKFLOWS_ELSEWHERE) continue;
+    // The placeholders for content this bundle doesn't carry.
+    if (PLACEHOLDERS.has(journey)) continue;
     const where = `[Onboarding] journey "${id}"`;
     if (journey.id !== id) throw new Error(`${where}: declares id "${journey.id}"`);
     if (!Number.isInteger(journey.version) || journey.version < 1) {
       throw new Error(`${where}: version must be an integer >= 1`);
     }
     if (journey.steps.length === 0) throw new Error(`${where}: has no steps`);
+    if (journey.supersedes?.includes(id)) throw new Error(`${where}: supersedes itself`);
+    const own = new Set(allSteps(journey).map((step) => step.id));
+    for (const [from, to] of Object.entries(journey.aliases ?? {})) {
+      if (!own.has(to)) throw new Error(`${where}: alias "${from}" names "${to}", which is not one of its steps`);
+    }
     for (const step of allSteps(journey)) {
       if (!STEP_ID_RE.test(step.id)) throw new Error(`${where}: step id "${step.id}" is not kebab-case`);
       // Unique across journeys, so a bare `?tour=<step>` names one step.
@@ -115,10 +144,20 @@ export function getJourney(id: JourneyId): Journey {
   return JOURNEYS[id];
 }
 
-/** Whether a journey runs here: its shells and its own availability. */
-export function isJourneyAvailable(id: JourneyId): boolean {
+/** Whether a journey's own rules let it run here: its shells and its availability. */
+function runsHere(id: JourneyId): boolean {
   const journey = JOURNEYS[id];
   return inShell(journey.shells) && (journey.isAvailable?.() ?? true);
+}
+
+/** The journey that replaces `id` here (`Journey.supersedes`), when one runs here. */
+export function supersededBy(id: JourneyId): JourneyId | undefined {
+  return JOURNEY_IDS.find((other) => other !== id && (JOURNEYS[other].supersedes?.includes(id) ?? false) && runsHere(other));
+}
+
+/** Whether a journey runs here: its shells and its own availability, and no journey replaces it here. */
+export function isJourneyAvailable(id: JourneyId): boolean {
+  return runsHere(id) && !supersededBy(id);
 }
 
 /** Journeys this user can take here, in picker order. */
@@ -228,6 +267,9 @@ export function resolveTour(parsed: ParsedTourParam | null): ResolvedTour | null
   } else {
     [journey, requested] = [parsed.journey, parsed.stepId];
   }
+  // A replaced journey's link opens its successor, at the step covering the same ground.
+  const successor = supersededBy(journey);
+  if (successor) [journey, requested] = [successor, requested ? (JOURNEYS[successor].aliases?.[requested] ?? null) : null];
   if (!isJourneyAvailable(journey)) return null;
   const declared = requested ? getJourneyStep(journey, requested) : undefined;
   const stepId = declared ? declared.id : firstStepId(journey);

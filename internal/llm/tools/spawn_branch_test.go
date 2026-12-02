@@ -6,6 +6,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/reliant-labs/reliant/internal/rowreads"
+
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 
@@ -47,7 +49,7 @@ func saveFixtureMessage(t *testing.T, repo *db.Repo, ctx context.Context, chatID
 		})
 		require.NoError(t, cwErr)
 	}
-	result, err := threads.New(threads.Deps{Repo: repo, Messages: store.NewMessageExtStore(repo.ORM()), Senders: store.NewThreadExtStore(repo.ORM())}).SaveMessage(ctx, threads.SaveMessageOpts{
+	result, err := threads.New(threads.Deps{Repo: rowreads.WithRepo(repo), Messages: store.NewMessageExtStore(repo.ORM()), Senders: store.NewThreadExtStore(repo.ORM())}).SaveMessage(ctx, threads.SaveMessageOpts{
 		ChatID:  chatID,
 		Thread:  threadID,
 		Role:    int32(role),
@@ -110,7 +112,7 @@ func seedBranchedSpawnFixture(t *testing.T, repo *db.Repo, ctx context.Context) 
 	branchChatID := uuid.New().String()
 	createTestChat(t, repo, branchChatID)
 	f.branchThreadID = branchChatID
-	_, _, _, err = threads.New(threads.Deps{Repo: repo, Messages: store.NewMessageExtStore(repo.ORM()), Senders: store.NewThreadExtStore(repo.ORM())}).CreateWorkflowWithThread(ctx, threads.CreateWorkflowWithThreadOpts{
+	_, _, _, err = threads.New(threads.Deps{Repo: rowreads.WithRepo(repo), Messages: store.NewMessageExtStore(repo.ORM()), Senders: store.NewThreadExtStore(repo.ORM())}).CreateWorkflowWithThread(ctx, threads.CreateWorkflowWithThreadOpts{
 		Workflow: &db.Workflow{
 			ID: branchChatID, ChatID: branchChatID, WorkflowName: "builtin://agent",
 			Thread: branchChatID, Status: db.Pending(), CreatedAt: time.Now(),
@@ -180,7 +182,7 @@ func TestSpawnSendAndStop_BranchedChat_RefuseInheritedChildWithOwnerNamed(t *tes
 	f := seedBranchedSpawnFixture(t, repo, ctx)
 	branchRC := rctx.NewToolContext(ctx, f.branchThreadID, f.branchThreadID, nil, nil)
 
-	send := runSpawnSend(t, NewSpawnSendTool(SpawnSendDeps{Store: repo, Mailbox: agentmailbox.New(agentmailbox.Deps{Store: store.NewAgentMessageExtStore(repo.ORM()), Announcer: repo.UpdateWriter()}), Tree: store.NewToolCallExtStore(repo.ORM()), Notifier: nil}), branchRC, SpawnSendParams{AgentID: f.inheritedChildID, Subject: "Status", Message: "status?"})
+	send := runSpawnSend(t, NewSpawnSendTool(SpawnSendDeps{Store: rowreads.WithRepo(repo), Mailbox: agentmailbox.New(agentmailbox.Deps{Store: store.NewAgentMessageExtStore(repo.ORM()), Announcer: repo.UpdateWriter()}), Tree: store.NewToolCallExtStore(repo.ORM()), Notifier: nil}), branchRC, SpawnSendParams{AgentID: f.inheritedChildID, Subject: "Status", Message: "status?"})
 	require.True(t, send.IsError)
 	require.Contains(t, send.Content, "branched", "the refusal must name the branch as the reason")
 	require.Contains(t, send.Content, f.sourceThreadID, "the refusal must name the owning thread")
@@ -188,7 +190,7 @@ func TestSpawnSendAndStop_BranchedChat_RefuseInheritedChildWithOwnerNamed(t *tes
 		"the agent was spawned by this chat's own (inherited) transcript; calling it unrelated is wrong")
 
 	stopper := &recordingSpawnStopper{}
-	stop := runSpawnStop(t, NewSpawnStopTool(SpawnStopDeps{Store: repo, Tree: store.NewToolCallExtStore(repo.ORM()), Stopper: stopper}), branchRC, SpawnStopParams{AgentID: f.inheritedChildID})
+	stop := runSpawnStop(t, NewSpawnStopTool(SpawnStopDeps{Store: rowreads.WithRepo(repo), Tree: store.NewToolCallExtStore(repo.ORM()), Stopper: stopper}), branchRC, SpawnStopParams{AgentID: f.inheritedChildID})
 	require.True(t, stop.IsError)
 	require.Contains(t, stop.Content, "branched")
 	require.Contains(t, stop.Content, f.sourceThreadID)

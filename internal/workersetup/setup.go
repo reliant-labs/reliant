@@ -13,6 +13,8 @@ import (
 	"runtime"
 	"time"
 
+	"github.com/reliant-labs/reliant/internal/rowreads"
+
 	"github.com/reliant-labs/reliant/internal/automationcred"
 	"github.com/reliant-labs/reliant/internal/chataccess"
 	"github.com/reliant-labs/reliant/internal/config"
@@ -34,6 +36,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/streaming"
 	"github.com/reliant-labs/reliant/internal/telemetry"
+	rtemporal "github.com/reliant-labs/reliant/internal/temporal"
 	"github.com/reliant-labs/reliant/internal/threads"
 	"github.com/reliant-labs/reliant/internal/toolexec"
 	"github.com/reliant-labs/reliant/internal/triggers"
@@ -75,6 +78,8 @@ type Config struct {
 	// Required dependencies
 	TemporalClient client.Client
 	Database       *db.Repo
+	// TransitionMessages writes workflow transition notes; nil skips the note.
+	TransitionMessages handlers.TransitionMessageWriter
 	// Checks records what a workflow's `check:` fire and run activities
 	// report (workflowcheck), never writing GitHub; nil builds the
 	// record-only one over Database.
@@ -302,7 +307,7 @@ func NewWorker(cfg *Config) (*Worker, *v2.ActivityRegistry, error) {
 	}
 
 	// Create threads service
-	threadsService := threads.New(threads.Deps{Repo: cfg.Database, Chats: chataccess.NewFromORM(cfg.Database.ORM()), Messages: store.NewMessageExtStore(cfg.Database.ORM()), Senders: store.NewThreadExtStore(cfg.Database.ORM())})
+	threadsService := threads.New(threads.Deps{Repo: rowreads.WithRepo(cfg.Database), Chats: chataccess.NewFromORM(cfg.Database.ORM()), Messages: store.NewMessageExtStore(cfg.Database.ORM()), Senders: store.NewThreadExtStore(cfg.Database.ORM())})
 
 	// Create activity dependencies
 	activityDeps := v2activities.NewActivities(
@@ -316,6 +321,8 @@ func NewWorker(cfg *Config) (*Worker, *v2.ActivityRegistry, error) {
 		cfg.TemporalClient,
 		cfg.ConfigProvider,
 	)
+
+	activityDeps.TransitionMessages = cfg.TransitionMessages
 
 	// Apply overrides for testing
 	if cfg.RunExecutorOverride != nil {
@@ -421,7 +428,7 @@ func NewWorker(cfg *Config) (*Worker, *v2.ActivityRegistry, error) {
 		// no launcher.
 		poolStore := store.NewMachinePoolExtStore(cfg.Database.ORM())
 		placements := store.NewRunMachinePlacementExtStore(cfg.Database.ORM())
-		runs := machinepool.NewRunPlacer(poolStore, placements, cfg.Database)
+		runs := machinepool.NewRunPlacer(poolStore, placements, cfg.Database).WithQueue(store.NewMachinePoolWaiterExtStore(cfg.Database.ORM()))
 		if w, ok := cfg.DaemonRouter.(toolexec.RunWaker); ok {
 			runs = runs.WithWaker(poolMemberWaker{w: w})
 		}
@@ -442,11 +449,15 @@ func NewWorker(cfg *Config) (*Worker, *v2.ActivityRegistry, error) {
 	if cfg.TriggerLauncher != nil && cfg.Database != nil {
 		// Places pool-bound triggers' runs on a member (internal/machinepool).
 		poolStore := store.NewMachinePoolExtStore(cfg.Database.ORM())
-		pools := machinepool.NewPlacer(poolStore)
+		pools := machinepool.NewPlacer(poolStore).WithQueue(store.NewMachinePoolWaiterExtStore(cfg.Database.ORM()))
 		if w, ok := cfg.DaemonRouter.(toolexec.RunWaker); ok {
 			pools = pools.WithWaker(poolMemberWaker{w: w})
 		}
 		pause := triggerAutoPause(cfg)
+		// A fire that records why its event cannot launch (the trigger's
+		// inputs, its workflow, its daemon) is the owner's to fix and shows
+		// in their run log: the SDK's line about it must not page.
+		rtemporal.DeclareRecordedFailureType(triggers.FireRefusedErrorType)
 		w.RegisterActivityWithOptions(
 			triggers.NewFirer(triggers.NewStores(cfg.Database), cfg.TriggerLauncher).WithWorkflows(declarations).WithCapacityDescriptions(cfg.TemporalClient).WithCapacityWake(cfg.TemporalClient, cfg.taskQueueName()).WithPlacer(pools).WithAutoPause(pause).WithRunCanceller(cfg.TriggerRunCanceller).Fire,
 			activity.RegisterOptions{Name: triggers.FireActivityName},

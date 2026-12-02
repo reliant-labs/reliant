@@ -5,7 +5,7 @@ import './components/Onboarding/journeys/catalog'
 import { ActiveOrgBinding } from './components/Orgs/ActiveOrgBinding'
 import { OrgArrivalNotice } from './components/Orgs/OrgArrivalNotice'
 import { followActiveOrg } from './components/Orgs/followActiveOrg'
-import { createRootRoute, createRoute, createRouter, notFound, Outlet, Navigate, retainSearchParams, useRouterState, useNavigate, type AnyRoute } from '@tanstack/react-router'
+import { createRootRoute, createRoute, createRouter, notFound, Outlet, Navigate, redirect, retainSearchParams, useRouterState, useNavigate, type AnyRoute } from '@tanstack/react-router'
 import { DEMO_BUILT_PATH, demoLayer } from './lib/demoLayer'
 import { SurfaceProvider } from './lib/surfaceContext'
 import { surfaceForPath } from './lib/surface'
@@ -13,6 +13,7 @@ import { mobilePathFor, shouldRedirectToMobileNow } from './lib/mobileRedirect'
 import { getIsDev } from './lib/constants'
 import { createWorkflowsAreaRoutes } from './workflowsAreaRoutes'
 import { retainTourParam } from './components/Onboarding/tourParam'
+import { tourStartHref } from './components/Onboarding/tourStart'
 import { createForgeDemoHandoffRoutes } from './components/Forge/Demo/demoHandoff'
 import { enterForgeDemo } from './components/Forge/Sample/ForgeDemoEntry'
 import { createForgeConsoleRoutes } from './forgeConsoleRoutes'
@@ -65,7 +66,7 @@ import { SwitchProjectDialog } from './components/Projects/SwitchProjectDialog'
 import { AppShellFrame } from './components/Layout/shell/AppShell'
 import { PageVisitTracker } from './components/PageVisitTracker'
 import { JourneyTour } from './components/Onboarding/JourneyTour'
-import { JourneyLiveWatch } from './components/Onboarding/JourneyLiveWatch'
+import { JourneyLiveWatch, tourKeepsShell } from './components/Onboarding/JourneyLiveWatch'
 import { ForgeLandingJourney } from './components/ForgeShell/ForgeLandingJourney'
 import { captureForgeEntry } from './components/ForgeShell/forgeEntry'
 import { bootForgeTour } from './components/ForgeShell/forgeTourBoot'
@@ -205,6 +206,8 @@ const WorkloadsPreview = lazyRoute(
   () => import('./components/Forge/Workloads/__preview__/WorkloadsPreview'), 'default')
 const StoragePreview = lazyRoute(
   () => import('./components/Forge/Storage/__preview__/StoragePreview'), 'default')
+const MlPreview = lazyRoute(
+  () => import('./components/Forge/Ml/__preview__/MlPreview'), 'default')
 const SettingsPage = lazyRoute(
   () => import('./components/Settings/SettingsPage'), 'SettingsPage')
 const ConnectorConsentPage = lazyRoute(
@@ -230,16 +233,18 @@ const GtmStrategyPage = lazyRoute(
   () => import('./components/Gtm/Strategy/StrategyPage'), 'StrategyPage')
 const GtmChannelsPage = lazyRoute(
   () => import('./components/Gtm/Channels/ChannelsPage'), 'ChannelsPage')
-const GtmIdeasPage = lazyRoute(
-  () => import('./components/Gtm/Ideas/IdeasPage'), 'IdeasPage')
-const GtmIdeaDetailPage = lazyRoute(
-  () => import('./components/Gtm/Ideas/IdeaDetailPage'), 'IdeaDetailPage')
 const GtmCampaignsPage = lazyRoute(
   () => import('./components/Gtm/Campaigns/CampaignsPage'), 'CampaignsPage')
 const GtmCalendarPage = lazyRoute(
   () => import('./components/Gtm/Calendar/CalendarPage'), 'CalendarPage')
 const GtmPositioningPage = lazyRoute(
   () => import('./components/Gtm/Positioning/PositioningPage'), 'PositioningPage')
+const GtmOverviewPage = lazyRoute(
+  () => import('./components/Gtm/Overview/OverviewPage'), 'OverviewPage')
+const GtmSettingsPage = lazyRoute(
+  () => import('./components/Gtm/Settings/SettingsPage'), 'GtmSettingsPage')
+const GtmApprovalsPage = lazyRoute(
+  () => import('./components/Gtm/Approvals/ApprovalsPage'), 'ApprovalsPage')
 const UsageBillingPage = lazyRoute(
   () => import('./components/Usage/UsageBillingPage'), 'UsageBillingPage')
 const ConnectorsPage = lazyRoute(
@@ -357,12 +362,15 @@ function RootShell() {
     // org is then the tab's, which the mobile tree reads until U15): never
     // from a "no access" page, and never before the org is known.
     if (!mobileHandoffAllowed({ pathname, committedPathname, routeOrgScope })) return;
+    // A journey drawn over the shell on a phone (Journey.phoneSheet) keeps it while it runs, and
+    // the public demo keeps the pages it has no phone twin for (its welcome, How it was built).
+    if (tourKeepsShell((search as Record<string, unknown>).tour) || demo?.holdsPhoneHandoff(pathname)) return;
     if (shouldRedirectToMobileNow({ pathname, search: searchString })) {
       // To the mobile twin of what was asked for (the Inbox, a run's chat,
       // settings), not always the chat list — see mobilePathFor.
       navigate({ href: mobilePathFor(pathname, searchString), replace: true });
     }
-  }, [pathname, search, navigate, committedPathname, routeOrgScope]);
+  }, [pathname, search, navigate, committedPathname, routeOrgScope, demo]);
 
   // Keyboard shortcuts are app-global too, for the same reason: the host here
   // owns the one dispatcher, the desktop menu bridge and the command palette
@@ -443,7 +451,19 @@ const rootRoute = createRootRoute({
   // With the flag web.org_routes on, an org-scoped page's org-less path (`/`,
   // `/inbox`, an old bookmark) redirects into the tab's org (lib/orgRouting.ts,
   // the table in lib/paths/legacy.ts). Off: a no-op.
-  beforeLoad: ({ location }) => forwardIntoOrg(location),
+  // On the public demo, an old link of its host (`/forge/demo?section=…`,
+  // `/demo`) first resolves to the page it showed (lib/demoLayer.ts legacyHref).
+  // A link that starts a tour (`/?tour=forge`, the document's first route,
+  // cause "enter") opens on its step's page; a later navigation carrying the
+  // tour is the visitor's own and stays put (Onboarding/tourStart.ts).
+  beforeLoad: ({ location, cause }) => {
+    const search = (location.search ?? {}) as Record<string, unknown>
+    const legacy = demoLayer()?.legacyHref(location.pathname, search)
+    if (legacy) throw redirect({ href: legacy, replace: true })
+    const start = tourStartHref(cause, location.pathname, search)
+    if (start) throw redirect({ href: start, replace: true })
+    return forwardIntoOrg(location)
+  },
   // Keep `?tour=` across navigations that don't name it (retainTourParam).
   // The root has no search schema, so its middleware type is `{}`-shaped.
   // The shell's scope (`?projects=`, `?focus=`) rides on every page the same
@@ -877,6 +897,15 @@ const forgeMetricsPreviewRoute = createRoute({
   component: () => <DevOnlyRoute><MetricsExplorerPreview /></DevOnlyRoute>,
 })
 
+// The ML tab behind its entitlement gate — the "Reach out to Reliant for
+// access" page, a request, a revocation, and the six pages — in the real
+// console over the shop fixture pack, no control plane.
+const forgeMlPreviewRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/forge-ml-preview',
+  component: () => <DevOnlyRoute><MlPreview /></DevOnlyRoute>,
+})
+
 // (`/checkout/embed` removed with the embedded-checkout path. It existed to
 // host Stripe's hosted checkout page in a bare Electron BrowserWindow, because
 // payment-method domains are registered by HOSTNAME and app://bundle cannot be
@@ -1039,23 +1068,27 @@ function createOrgScopedRoutes<TApp extends AnyRoute, TAuth extends AnyRoute>(
     component: InboxPage,
   })
 
-  // GTM: strategy (with its library, `?view=library`), ideas, campaigns, the
-  // calendar, channels, positioning and facts. Each page
-  // asks the org gate itself (components/Gtm/shared/GtmShell.tsx); `/gtm`
-  // opens Ideas.
+  // GTM: the Overview (`/gtm`), strategies (with the strategy library,
+  // `?view=library`), campaigns, the calendar, channels, positioning and
+  // facts, and settings (with approvals,
+  // `/gtm/settings/approvals`). Each page asks the org gate itself
+  // (components/Gtm/shared/GtmShell.tsx). Ideas are folded into strategies:
+  // the old Ideas URLs open Strategies.
   const gtmIndexRoute = createRoute({
     getParentRoute: authParent,
     path: '/gtm',
-    component: () => <Navigate to={gtmPath('ideas')} replace />,
+    component: GtmOverviewPage,
   })
   const gtmStrategyRoute = createRoute({ getParentRoute: authParent, path: '/gtm/strategy', component: GtmStrategyPage })
   const gtmChannelsRoute = createRoute({ getParentRoute: authParent, path: '/gtm/channels', component: GtmChannelsPage })
-  const gtmIdeasRoute = createRoute({ getParentRoute: authParent, path: '/gtm/ideas', component: GtmIdeasPage })
-  const gtmIdeaRoute = createRoute({ getParentRoute: authParent, path: '/gtm/ideas/$ideaId', component: GtmIdeaDetailPage })
+  const gtmIdeasRoute = createRoute({ getParentRoute: authParent, path: '/gtm/ideas', component: () => <Navigate to={gtmPath('strategy')} replace /> })
+  const gtmIdeaRoute = createRoute({ getParentRoute: authParent, path: '/gtm/ideas/$ideaId', component: () => <Navigate to={gtmPath('strategy')} replace /> })
   const gtmCampaignsRoute = createRoute({ getParentRoute: authParent, path: '/gtm/campaigns', component: GtmCampaignsPage })
   const gtmCalendarRoute = createRoute({ getParentRoute: authParent, path: '/gtm/calendar', component: GtmCalendarPage })
   const gtmPositioningRoute = createRoute({ getParentRoute: authParent, path: '/gtm/positioning', component: GtmPositioningPage })
-  const gtmRoutes = [gtmIndexRoute, gtmStrategyRoute, gtmChannelsRoute, gtmIdeasRoute, gtmIdeaRoute, gtmCampaignsRoute, gtmCalendarRoute, gtmPositioningRoute] as const
+  const gtmApprovalsRoute = createRoute({ getParentRoute: authParent, path: '/gtm/settings/approvals', component: GtmApprovalsPage })
+  const gtmSettingsRoute = createRoute({ getParentRoute: authParent, path: '/gtm/settings', component: GtmSettingsPage })
+  const gtmRoutes = [gtmIndexRoute, gtmStrategyRoute, gtmChannelsRoute, gtmIdeasRoute, gtmIdeaRoute, gtmCampaignsRoute, gtmCalendarRoute, gtmPositioningRoute, gtmSettingsRoute, gtmApprovalsRoute] as const
 
   // Usage & billing: the org's spend over time, per project, AI and sandbox
   // time, plan, credits and invoices (components/Usage/UsageBillingPage.tsx;
@@ -1165,7 +1198,9 @@ const orgOrgScopedRoutes = createOrgScopedRoutes(() => orgAppLayoutRoute, () => 
 // landing page's `?journey=forge` (ForgeShell/ForgeLandingJourney) continue there.
 // Public, at the root and outside every guard (components/Forge/Demo/demoHandoff.ts).
 // Signed in, they open the sample app in the shell instead, where the forge
-// journey walks it (components/Forge/Sample/ForgeDemoEntry.ts).
+// journey walks it (components/Forge/Sample/ForgeDemoEntry.ts). On the public
+// demo itself (the demo layer on) neither runs: the root resolves both in
+// place first (src/demoLayer/legacyLinks.ts).
 const [forgeDemoRoute, forgeDemoRedirectRoute] = createForgeDemoHandoffRoutes(() => rootRoute, enterForgeDemo)
 
 // How it was built (lib/demoLayer.ts DEMO_BUILT_PATH): the recorded forge run
@@ -1402,6 +1437,7 @@ export const routeTree = rootRoute.addChildren([
   forgeDataPreviewRoute,
   forgeDashboardsPreviewRoute,
   forgeMetricsPreviewRoute,
+  forgeMlPreviewRoute,
   ...rootRetiredPageRoutes,
   mobileIndexRoute,
   forgeDemoRoute,

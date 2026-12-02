@@ -111,3 +111,66 @@ func pids(ps []Proc) []int {
 	}
 	return out
 }
+
+// A daemon systemd runs is stopped by its unit's stop job far more often than
+// by anything in its own tree: prod 2026-11-29, `sudo systemctl restart
+// reliant-daemon` on two BYO machines after `reliant update`, and the log
+// named only "an unknown process" (reports a79a12d5, 20df53d9). The report
+// names the unit and where to find who stopped it.
+func TestCaptureNamesTheSystemdUnit(t *testing.T) {
+	boot := time.Unix(1_700_000_000, 0)
+	now := boot.Add(time.Hour)
+	fp := newFakeProc(t, boot)
+	fp.add(t, 1, 0, "systemd", boot, "/sbin/init")
+	fp.add(t, 7, 1, "reliant", boot.Add(time.Second), "/opt/reliant/bin/reliant", "daemon", "start")
+	require.NoError(t, os.WriteFile(filepath.Join(fp.root, "7", "cgroup"),
+		[]byte("0::/system.slice/reliant-daemon.service\n"), 0o600))
+
+	r := Capture(syscall.SIGTERM, fp.root, 7, now.Add(-time.Minute), now)
+
+	require.Equal(t, "reliant-daemon.service", r.Unit)
+	require.Contains(t, r.String(), "supervisor: systemd runs this daemon as reliant-daemon.service")
+	require.Contains(t, r.String(), "journalctl -u reliant-daemon.service")
+}
+
+// A cgroup path that names no service (a login session's scope, a container)
+// is no supervisor: nothing is claimed.
+func TestCaptureNoUnitOutsideAService(t *testing.T) {
+	boot := time.Unix(1_700_000_000, 0)
+	now := boot.Add(time.Hour)
+	fp := newFakeProc(t, boot)
+	fp.add(t, 1, 0, "systemd", boot, "/sbin/init")
+	fp.add(t, 7, 1, "reliant", boot.Add(time.Second), "reliant", "daemon", "start")
+	require.NoError(t, os.WriteFile(filepath.Join(fp.root, "7", "cgroup"),
+		[]byte("0::/user.slice/user-1000.slice/session-4.scope\n"), 0o600))
+
+	r := Capture(syscall.SIGTERM, fp.root, 7, now.Add(-time.Minute), now)
+
+	require.Empty(t, r.Unit)
+	require.NotContains(t, r.String(), "supervisor:")
+}
+
+// ServiceUnit names the unit only when a systemd service manager is the
+// parent: a daemon started from a terminal sits under its session's
+// user@<uid>.service too, and that unit would not restart it.
+func TestServiceUnitNeedsASystemdParent(t *testing.T) {
+	boot := time.Unix(1_700_000_000, 0)
+	fp := newFakeProc(t, boot)
+	fp.add(t, 1, 0, "systemd", boot, "/sbin/init")
+	fp.add(t, 300, 1, "systemd", boot, "/usr/lib/systemd/systemd", "--user")
+	fp.add(t, 400, 300, "bash", boot, "bash")
+	fp.add(t, 7, 1, "reliant", boot, "reliant", "daemon", "start")
+	fp.add(t, 8, 300, "reliant", boot, "reliant", "daemon", "start")
+	fp.add(t, 9, 400, "reliant", boot, "reliant", "daemon", "start")
+	require.NoError(t, os.WriteFile(filepath.Join(fp.root, "7", "cgroup"),
+		[]byte("0::/system.slice/reliant-daemon.service\n"), 0o600))
+	require.NoError(t, os.WriteFile(filepath.Join(fp.root, "8", "cgroup"),
+		[]byte("0::/user.slice/user-1000.slice/user@1000.service/app.slice/reliant-daemon.service\n"), 0o600))
+	require.NoError(t, os.WriteFile(filepath.Join(fp.root, "9", "cgroup"),
+		[]byte("0::/user.slice/user-1000.slice/user@1000.service/app.slice/vte-spawn-1.scope\n"), 0o600))
+
+	require.Equal(t, "reliant-daemon.service", ServiceUnit(fp.root, 7, 1), "a system service")
+	require.Equal(t, "reliant-daemon.service", ServiceUnit(fp.root, 8, 300), "a user service")
+	require.Empty(t, ServiceUnit(fp.root, 9, 400), "a terminal's shell is no supervisor")
+	require.Empty(t, ServiceUnit(t.TempDir(), 7, 1), "no /proc: nothing claimed")
+}

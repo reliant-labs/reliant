@@ -64,9 +64,9 @@ const ROWS: Record<string, Row> = {
   },
   newChatPath: { build: () => paths.newChatPath(), url: "/new", template: "/new" },
   inboxPath: { build: () => paths.inboxPath(), url: "/inbox", template: "/inbox" },
-  gtmPath: { build: () => paths.gtmPath("ideas"), url: "/gtm/ideas", template: "/gtm/ideas" },
-  gtmIdeaPath: { build: () => paths.gtmIdeaPath("idea-1"), url: "/gtm/ideas/idea-1", template: "/gtm/ideas/$ideaId", params: { ideaId: "idea-1" } },
+  gtmPath: { build: () => paths.gtmPath("campaigns"), url: "/gtm/campaigns", template: "/gtm/campaigns" },
   gtmLibraryPath: { build: () => paths.gtmLibraryPath("e-1"), url: "/gtm/strategy?view=library&entry=e-1" },
+  gtmApprovalsPath: { build: () => paths.gtmApprovalsPath(), url: "/gtm/settings/approvals", template: "/gtm/settings/approvals" },
   usagePath: { build: () => paths.usagePath(), url: "/usage", template: "/usage" },
   usageBillingPath: { build: () => paths.usageBillingPath(), url: "/usage", template: "/usage" },
   connectorsPath: { build: () => paths.connectorsPath(), url: "/connectors", template: "/connectors" },
@@ -191,6 +191,12 @@ const ROWS: Record<string, Row> = {
     template: "/forge/observability/$view",
     params: { view: "logs" },
   },
+  "orgPath(ml)": {
+    build: () => orgPath({ kind: "ml", view: "runs" }),
+    url: "/forge/ml/runs",
+    template: "/forge/ml/$view",
+    params: { view: "runs" },
+  },
   orgUsagePath: { build: () => orgUsagePath(), url: "/settings/billing", template: "/settings/$section", params: { section: "billing" } },
 };
 
@@ -212,9 +218,9 @@ const ORG_URLS: Record<string, string> = {
   threadPath: "/o/acme/c/c-1/t/t-1",
   newChatPath: "/o/acme/new",
   inboxPath: "/o/acme/inbox",
-  gtmPath: "/o/acme/gtm/ideas",
-  gtmIdeaPath: "/o/acme/gtm/ideas/idea-1",
+  gtmPath: "/o/acme/gtm/campaigns",
   gtmLibraryPath: "/o/acme/gtm/strategy?view=library&entry=e-1",
+  gtmApprovalsPath: "/o/acme/gtm/settings/approvals",
   usagePath: "/o/acme/usage",
   usageBillingPath: "/o/acme/usage",
   connectorsPath: "/o/acme/connectors",
@@ -232,6 +238,7 @@ const ORG_URLS: Record<string, string> = {
   "consolePath(environment)": "/o/acme/apps/shop/environments/prod",
   "orgPath(observability)": "/o/acme/observability",
   "orgPath(obs-view)": "/o/acme/observability/logs",
+  "orgPath(ml)": "/o/acme/ml/runs",
 };
 
 /** Builders that take an id, with the template the old call sites passed it to. */
@@ -259,6 +266,7 @@ function orgTemplateOf(template: string): string {
   if (template === "/") return "/o/$org";
   if (template.startsWith("/forge/p/")) return `/o/$org/apps/${template.slice("/forge/p/".length)}`;
   if (template.startsWith("/forge/observability")) return `/o/$org${template.slice("/forge".length)}`;
+  if (template.startsWith("/forge/ml")) return `/o/$org${template.slice("/forge".length)}`;
   return `/o/$org${template}`;
 }
 

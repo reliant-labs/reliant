@@ -14,50 +14,26 @@ import (
 // Converters between the domain types and the internal/store rows. The
 // handler's proto converters live in internal/handlers/gtm.
 
-func ideaFromRow(r *store.GtmIdea) (Idea, error) {
+// evidenceOf and tailorAnswersOf decode a row's JSON lists; what names the
+// row in an error.
+func evidenceOf(raw json.RawMessage, what string) ([]Evidence, error) {
 	var ev []Evidence
-	if len(r.Evidence) > 0 {
-		if err := json.Unmarshal(r.Evidence, &ev); err != nil {
-			return Idea{}, fmt.Errorf("idea %s evidence: %w", r.ID, err)
+	if len(raw) > 0 {
+		if err := json.Unmarshal(raw, &ev); err != nil {
+			return nil, fmt.Errorf("%s evidence: %w", what, err)
 		}
 	}
-	var answers []TailorAnswer
-	if len(r.TailorAnswers) > 0 {
-		if err := json.Unmarshal(r.TailorAnswers, &answers); err != nil {
-			return Idea{}, fmt.Errorf("idea %s tailor answers: %w", r.ID, err)
-		}
-	}
-	return Idea{
-		LibraryKey:          deref(r.LibraryKey),
-		TailorAnswers:       answers,
-		SuggestedWorkflowMD: r.SuggestedWorkflowMd,
-		ID:                  r.ID,
-		OrgID:               r.OrgID,
-		Kind:                IdeaKind(r.Kind),
-		Title:               r.Title,
-		BodyMD:              r.BodyMd,
-		Evidence:            ev,
-		Status:              IdeaStatus(r.Status),
-		Source:              IdeaSource(r.Source),
-		SourceChatID:        r.SourceChatID,
-		CreatedBy:           r.CreatedBy,
-		CampaignID:          deref(r.CampaignID),
-		Revision:            r.Revision,
-		CreatedAt:           r.CreatedAt,
-		UpdatedAt:           r.UpdatedAt,
-	}, nil
+	return ev, nil
 }
 
-func ideasFromRows(rows []*store.GtmIdea) ([]Idea, error) {
-	out := make([]Idea, 0, len(rows))
-	for _, r := range rows {
-		i, err := ideaFromRow(r)
-		if err != nil {
-			return nil, err
+func tailorAnswersOf(raw json.RawMessage, what string) ([]TailorAnswer, error) {
+	var answers []TailorAnswer
+	if len(raw) > 0 {
+		if err := json.Unmarshal(raw, &answers); err != nil {
+			return nil, fmt.Errorf("%s tailor answers: %w", what, err)
 		}
-		out = append(out, i)
 	}
-	return out, nil
+	return answers, nil
 }
 
 func evidenceJSON(ev []Evidence) (json.RawMessage, error) {
@@ -91,12 +67,17 @@ func campaignFromRow(r *store.GtmCampaign) Campaign {
 		PeriodStart:       r.PeriodStart,
 		PeriodEnd:         r.PeriodEnd,
 		Status:            CampaignStatus(r.Status),
-		StrategyID:        r.StrategyID,
+		StrategyID:        deref(r.StrategyID),
 		PlannedChannelIDs: slices.Clone(r.PlannedChannelIds),
 		PlannedFormats:    formatsOf(r.PlannedFormats),
 		Revision:          r.Revision,
 		CreatedAt:         r.CreatedAt,
 		UpdatedAt:         r.UpdatedAt,
+		DirectionMD:       r.DirectionMd,
+
+		DirectionUpdatedBy:     r.DirectionUpdatedBy,
+		DirectionUpdatedByKind: ActorKindName(r.DirectionUpdatedByKind),
+		DirectionUpdatedAt:     r.DirectionUpdatedAt,
 	}
 }
 
@@ -110,26 +91,33 @@ func campaignsFromRows(rows []*store.GtmCampaign) []Campaign {
 
 func itemFromRow(r *store.GtmItem) Item {
 	return Item{
-		ID:             r.ID,
-		OrgID:          r.OrgID,
-		CampaignID:     deref(r.CampaignID),
-		IdeaID:         deref(r.IdeaID),
-		Format:         ItemFormat(r.Format),
-		ChannelID:      deref(r.ChannelID),
-		Title:          r.Title,
-		BodyMD:         r.BodyMd,
-		Status:         ItemStatus(r.Status),
-		ScheduledAt:    r.ScheduledAt,
-		EmailTo:        slices.Clone(r.EmailTo),
-		EmailSubject:   r.EmailSubject,
-		GmailMessageID: r.GmailMessageID,
-		SentAt:         r.SentAt,
-		SentBy:         r.SentBy,
-		ApprovalHash:   r.ApprovalHash,
-		PublishedURL:   deref(r.PublishedURL),
-		Revision:       r.Revision,
-		CreatedAt:      r.CreatedAt,
-		UpdatedAt:      r.UpdatedAt,
+		ID:                  r.ID,
+		OrgID:               r.OrgID,
+		CampaignID:          deref(r.CampaignID),
+		Format:              ItemFormat(r.Format),
+		ChannelID:           deref(r.ChannelID),
+		Title:               r.Title,
+		BodyMD:              r.BodyMd,
+		Status:              ItemStatus(r.Status),
+		ScheduledAt:         r.ScheduledAt,
+		EmailTo:             slices.Clone(r.EmailTo),
+		EmailSubject:        r.EmailSubject,
+		GmailMessageID:      r.GmailMessageID,
+		SentAt:              r.SentAt,
+		SentBy:              r.SentBy,
+		ApprovalHash:        r.ApprovalHash,
+		PublishedURL:        deref(r.PublishedURL),
+		SentFrom:            r.SentFrom,
+		SentNote:            r.SentNote,
+		GmailThreadID:       r.GmailThreadID,
+		NeedsResponse:       r.NeedsResponse,
+		LastInboundAt:       r.LastInboundAt,
+		ResponseDismissedAt: r.ResponseDismissedAt,
+		ResponseDismissedBy: r.ResponseDismissedBy,
+		Revision:            r.Revision,
+		CreatedAt:           r.CreatedAt,
+		UpdatedAt:           r.UpdatedAt,
+		ContactID:           deref(r.ContactID),
 	}
 }
 
@@ -157,7 +145,30 @@ func positioningFromRow(r *store.GtmPositioning) Positioning {
 			}
 			return out
 		}(),
+		UpdatedByKind: WrittenBy(r.UpdatedByKind),
 	}
+}
+
+func positioningRevisionFromRow(r *store.GtmPositioningRevision) PositioningRevision {
+	out := PositioningRevision{
+		Revision:       r.Revision,
+		PositioningMD:  r.PositioningMd,
+		Audiences:      slices.Clone(r.Audiences),
+		BusinessType:   BusinessType(r.BusinessType),
+		BusinessModels: make([]BusinessModel, 0, len(r.BusinessModels)),
+		ActorKind:      WrittenBy(r.ActorKind),
+		ActorUserID:    r.ActorUserID,
+		CreatedAt:      r.CreatedAt,
+
+		ConfirmedByPerson: r.ConfirmedByPerson,
+	}
+	for _, m := range r.BusinessModels {
+		out.BusinessModels = append(out.BusinessModels, BusinessModel(m))
+	}
+	if r.RestoredFromRevision != nil {
+		out.RestoredFromRevision = *r.RestoredFromRevision
+	}
+	return out
 }
 
 func claimFromRow(r *store.GtmClaim) Claim {
@@ -174,6 +185,8 @@ func claimFromRow(r *store.GtmClaim) Claim {
 		VerifiedBy:         r.VerifiedBy,
 		ExpiresOrRecheckAt: r.ExpiresOrRecheckAt,
 		Notes:              r.Notes,
+		Excerpt:            r.Excerpt,
+		CreatedByKind:      WrittenBy(r.CreatedByKind),
 		Revision:           r.Revision,
 		CreatedAt:          r.CreatedAt,
 		UpdatedAt:          r.UpdatedAt,
@@ -226,24 +239,40 @@ func parseDate(field, s string) (*time.Time, error) {
 	return &t, nil
 }
 
-func strategyFromRow(r *store.GtmStrategy) Strategy {
-	return Strategy{
-		ID:           r.ID,
-		OrgID:        r.OrgID,
-		Name:         r.Name,
-		GoalMD:       r.GoalMd,
-		TargetMetric: r.TargetMetric,
-		PeriodStart:  dateString(r.PeriodStart),
-		PeriodEnd:    dateString(r.PeriodEnd),
-		Status:       StrategyStatus(r.Status),
-		Category:     StrategyCategory(deref(r.Category)),
-		LibraryKey:   deref(r.LibraryKey),
-		Revision:     r.Revision,
-		CreatedBy:    r.CreatedBy,
-		UpdatedBy:    r.UpdatedBy,
-		CreatedAt:    r.CreatedAt,
-		UpdatedAt:    r.UpdatedAt,
+// strategyFromRow reads a legacy DRAFT row as PROPOSED.
+func strategyFromRow(r *store.GtmStrategy) (Strategy, error) {
+	what := "strategy " + r.ID
+	ev, err := evidenceOf(r.Evidence, what)
+	if err != nil {
+		return Strategy{}, err
 	}
+	answers, err := tailorAnswersOf(r.TailorAnswers, what)
+	if err != nil {
+		return Strategy{}, err
+	}
+	return Strategy{
+		ID:                  r.ID,
+		OrgID:               r.OrgID,
+		Name:                r.Name,
+		GoalMD:              r.GoalMd,
+		TargetMetric:        r.TargetMetric,
+		PeriodStart:         dateString(r.PeriodStart),
+		PeriodEnd:           dateString(r.PeriodEnd),
+		Status:              strategyStatus(StrategyStatus(r.Status)),
+		Category:            StrategyCategory(deref(r.Category)),
+		LibraryKey:          deref(r.LibraryKey),
+		BodyMD:              r.BodyMd,
+		Evidence:            ev,
+		Source:              StrategySource(r.Source),
+		SourceChatID:        r.SourceChatID,
+		TailorAnswers:       answers,
+		SuggestedWorkflowMD: r.SuggestedWorkflowMd,
+		Revision:            r.Revision,
+		CreatedBy:           r.CreatedBy,
+		UpdatedBy:           r.UpdatedBy,
+		CreatedAt:           r.CreatedAt,
+		UpdatedAt:           r.UpdatedAt,
+	}, nil
 }
 
 func channelFromRow(r *store.GtmChannel) Channel {
@@ -258,6 +287,7 @@ func channelFromRow(r *store.GtmChannel) Channel {
 		ManualInstructionsMD: r.ManualInstructionsMd,
 		ChannelTypes:         channelTypesOf(r),
 		Status:               ChannelStatus(r.Status),
+		FromAddress:          deref(r.FromAddress),
 		Source:               ChannelSource(r.Source),
 		CreatedBy:            r.CreatedBy,
 		Revision:             r.Revision,

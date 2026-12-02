@@ -1321,6 +1321,12 @@ export const RunService: GenService<{
    * event is emitted with no content. A message reaches the agent as thread
    * history, which is a property of running WITH a session.
    *
+   * A service account's key is limited in how many runs it, and its org's
+   * keys together, may start per minute and have pending or active at once.
+   * Over a limit the start is refused with RESOURCE_EXHAUSTED (reason
+   * rate_limited) carrying a Retry-After header and a google.rpc.RetryInfo
+   * detail; nothing was started. A person's credential is not limited.
+   *
    * @generated from rpc reliant.v1.RunService.StartRun
    */
   startRun: {

@@ -1,7 +1,8 @@
 // Copyright (c) 2026 Reliant Labs
 
-// Package gtm is the GTM domain: an org's strategies and the campaigns under
-// them, ideas, items (posts, emails, videos: the calendar) in a format and on
+// Package gtm is the GTM domain: an org's strategies (its own plays, proposed
+// by an agent or a person, usually from the library) and the campaigns under
+// them, items (posts, emails, videos: the calendar) in a format and on
 // a channel, the assets attached to items and campaigns, positioning and
 // claims registry, and the strategy library (the embedded, read-only idea
 // bank of internal/gtm/library). Both the Connect
@@ -14,18 +15,18 @@
 //     it (featuregate.GTM). Anything else, a gate outage included, is
 //     ErrNotFound: a caller outside GTM cannot tell it exists.
 //  2. Every row is read and written WHERE org_id = the actor's org. A link to
-//     a campaign or idea is checked to be the same org inside the write's
+//     a strategy or campaign is checked to be the same org inside the write's
 //     transaction (and the composite foreign keys hold it too).
 //  3. A write names the revision it read; a row that moved on is a
 //     *RevisionConflictError carrying the current revision.
-//  4. Only a Person moves an idea to ACCEPTED or REJECTED, approves,
+//  4. Only a Person moves a strategy to ACTIVE, REJECTED or DONE, approves,
 //     schedules, publishes or pauses an item, or verifies or retires a
-//     claim. An Agent creates and edits PROPOSED ideas, DRAFT / REVIEW items
-//     (content, status between the two, and scheduled_at, which records a
-//     date and never publishes) and UNVERIFIED claims, and touches nothing
-//     else. The item lifecycle is checkTransition's. An agent creates and
-//     edits DRAFT strategies and MANUAL channels; integrations, strategy
-//     status and published URLs are a person's.
+//     claim. An Agent creates and edits PROPOSED strategies (and may
+//     withdraw an agent's proposal, ARCHIVED), DRAFT / REVIEW items (content, status between
+//     the two, and scheduled_at, which records a date and never publishes)
+//     and UNVERIFIED claims, and touches nothing else. The item lifecycle is
+//     checkTransition's. An agent creates and edits MANUAL channels;
+//     integrations and published URLs are a person's.
 //  5. Nothing here publishes. SENT is written only by the approved email
 //     path: SendItemEmail, or a person's ResolveInDoubtSend for a send that
 //     left without its record.
@@ -41,6 +42,7 @@ import (
 	"io"
 	"time"
 
+	configv1 "github.com/reliant-labs/reliant/gen/reliant/config/v1"
 	"github.com/reliant-labs/reliant/internal/featuregate"
 	"github.com/reliant-labs/reliant/internal/store"
 )
@@ -52,30 +54,19 @@ type Service interface {
 	// gate outage, are Enabled false with a nil error.
 	GetAccess(ctx context.Context, actor Actor) (Access, error)
 
-	// ListIdeas lists the org's ideas, newest first.
-	ListIdeas(ctx context.Context, actor Actor, in ListIdeasInput) (ListIdeasResult, error)
-	// GetIdea returns one idea.
-	GetIdea(ctx context.Context, actor Actor, in GetIdeaInput) (Idea, error)
-	// CreateIdea creates a PROPOSED idea. An agent's idea has source AGENT and
-	// the actor's chat as its source chat. An idea drawn from the idea bank
-	// names its entry (LibraryKey: a key the bank does not hold is
-	// InvalidArgument) and answers its tailor questions (TailorAnswers).
-	CreateIdea(ctx context.Context, actor Actor, in CreateIdeaInput) (Idea, error)
-	// UpdateIdea changes an idea's fields. An agent edits PROPOSED ideas only.
-	UpdateIdea(ctx context.Context, actor Actor, in UpdateIdeaInput) (Idea, error)
-	// SetIdeaStatus moves an idea to a status. ACCEPTED and REJECTED are a
-	// person's call, and an agent changes no idea's status.
-	SetIdeaStatus(ctx context.Context, actor Actor, in SetIdeaStatusInput) (Idea, error)
-
 	// ListCampaigns lists the org's campaigns, newest first.
 	ListCampaigns(ctx context.Context, actor Actor, in ListCampaignsInput) (ListCampaignsResult, error)
-	// GetCampaign returns a campaign with the ideas and items linked to it,
-	// at most MaxCampaignIdeas / MaxCampaignItems of each (Truncated says
-	// when either was cut).
+	// GetCampaign returns a campaign with the items linked to it, at most
+	// MaxCampaignItems (Truncated says when they were cut).
 	GetCampaign(ctx context.Context, actor Actor, in GetCampaignInput) (CampaignDetail, error)
-	// CreateCampaign creates a campaign (DRAFT unless a status is given).
+	// CreateCampaign creates a campaign (DRAFT unless a status is given). An
+	// agent creates DRAFT campaigns only (any other status is a person's),
+	// and so sets DirectionMD only on a DRAFT one (checkDirectionWriter).
 	CreateCampaign(ctx context.Context, actor Actor, in CreateCampaignInput) (Campaign, error)
-	// UpdateCampaign changes a campaign's fields.
+	// UpdateCampaign changes a campaign's fields. An agent never changes its
+	// status (resending the stored one is fine), and changes DirectionMD
+	// only while the campaign is DRAFT; a person always may. Who changed
+	// the direction, and when, is recorded.
 	UpdateCampaign(ctx context.Context, actor Actor, in UpdateCampaignInput) (Campaign, error)
 
 	// ListItems lists the org's items: scheduled ones soonest first, then the
@@ -119,12 +110,100 @@ type Service interface {
 	// approval card is void. An item that is not held is ErrNotHeld.
 	ResolveInDoubtSend(ctx context.Context, actor Actor, in ResolveInDoubtSendInput) (Item, error)
 
+	// EvaluateAutoSend reports the auto-send rule that covers sending the
+	// item at the revision named from the account named, and records what it
+	// bound (the rule and its revision, the item revision and the card hash)
+	// for in.Run's call, which SendItemEmail's auto path re-checks. Every
+	// guardrail is evaluated on the current row: the kill switch, the rule
+	// on, its campaign, format and recipient scope, the item's status (and
+	// the rule's send-from-review toggle), the suppression list, a COLD
+	// OUTREACH unsubscribe line, no blocking claim finding, the bound
+	// account, and the caps. A send no rule covers is *AutoRefusalError
+	// (ErrAutoNotApplied) naming why: the caller falls back to the card.
+	EvaluateAutoSend(ctx context.Context, actor Actor, in EvaluateAutoSendInput) (AutoSendDecision, error)
+	// GetAutoSendGrant is what EvaluateAutoSend recorded for run's call;
+	// ErrNotFound when none.
+	GetAutoSendGrant(ctx context.Context, actor Actor, run EmailRun) (AutoSendGrant, error)
+	// CheckSuppression refuses an email-type item one of whose recipients
+	// is on the org's suppression list (ErrRecipientSuppressed), or whose
+	// linked contact is suppressed by its address or its account's domain
+	// (ErrContactSuppressed): no send reaches one, card or auto, until a
+	// person removes the entry. The approval card asks it before it is
+	// raised.
+	CheckSuppression(ctx context.Context, actor Actor, itemID string) error
+	// ListGmailSendAs lists the addresses a Gmail connection can send as,
+	// for a person choosing a channel's from_address: the channel's
+	// connection (in.ChannelID), else in.ConnectionID, else the actor's
+	// default. It reads the actor's OWN connection with the actor's own
+	// credential (SendAs), read-only. A person's (*PersonOnlyError);
+	// ErrSendAsUnavailable without a SendAs. With aliases off
+	// (Deps.Cfg send_as_alias_enabled) it reads nothing and says so (AliasesEnabled
+	// false).
+	ListGmailSendAs(ctx context.Context, actor Actor, in ListGmailSendAsInput) (SendAsList, error)
+
+	// GetItemThread returns a sent email's stored thread, oldest first, and
+	// its reply state; every member GTM admits reads it. With in.Refresh,
+	// and only for the person who sent it (a Person actor whose user is the
+	// item's sent_by), it first reads the thread from their own Gmail
+	// (Threads), stores the messages it has not seen and recomputes
+	// needs_response; anyone else gets the stored copy and a RefreshNote. A
+	// view by that person also backfills the thread id of an email sent
+	// before threads were recorded. A Gmail failure is a RefreshNote, never
+	// an error: the stored copy is always returned.
+	GetItemThread(ctx context.Context, actor Actor, in GetItemThreadInput) (ItemThread, error)
+	// DismissItemResponse is a person's "no response needed" on a SENT
+	// email (*PersonOnlyError for an agent; ErrNotSentEmail otherwise):
+	// needs_response clears until a reply newer than it is stored.
+	DismissItemResponse(ctx context.Context, actor Actor, in DismissItemResponseInput) (ThreadState, error)
+
+	// Approvals settings. Every one is a person's: an agent is
+	// *PersonOnlyError (there is no agent tool for any of them).
+	//
+	// GetApprovalSettings returns the kill switch and every rule.
+	GetApprovalSettings(ctx context.Context, actor Actor) (ApprovalSettings, error)
+	// SetAutoRulesPaused flips the kill switch.
+	SetAutoRulesPaused(ctx context.Context, actor Actor, paused bool) (ApprovalSettings, error)
+	// SetAutoSendCaps sets the org's auto-send caps (per rolling hour and
+	// day, across every rule).
+	SetAutoSendCaps(ctx context.Context, actor Actor, hourly, daily int32) (ApprovalSettings, error)
+	// CreateAutoRule adds a rule; its creator is its approver of record.
+	CreateAutoRule(ctx context.Context, actor Actor, in CreateAutoRuleInput) (AutoRule, error)
+	// UpdateAutoRule replaces a rule's settings; its kind is fixed.
+	UpdateAutoRule(ctx context.Context, actor Actor, in UpdateAutoRuleInput) (AutoRule, error)
+	// DeleteAutoRule removes a rule; its audit rows stay.
+	DeleteAutoRule(ctx context.Context, actor Actor, in DeleteAutoRuleInput) error
+	// ListSuppressions lists the suppression list.
+	ListSuppressions(ctx context.Context, actor Actor) ([]Suppression, error)
+	// AddSuppression adds an address or a bare domain (lower-cased).
+	AddSuppression(ctx context.Context, actor Actor, entry string) (Suppression, error)
+	// RemoveSuppression takes an entry off the list.
+	RemoveSuppression(ctx context.Context, actor Actor, entry string) error
+	// ListAutoActions lists what the rules did, newest first.
+	ListAutoActions(ctx context.Context, actor Actor, in ListAutoActionsInput) (ListAutoActionsResult, error)
+
 	// GetPositioning returns the org's positioning; revision 0 when it has none.
 	GetPositioning(ctx context.Context, actor Actor) (Positioning, error)
 	// UpdatePositioning replaces the org's positioning whole, its business
 	// type and models included (what FitsMyBusiness reads). Expected
 	// revision 0 creates it.
 	UpdatePositioning(ctx context.Context, actor Actor, in UpdatePositioningInput) (Positioning, error)
+	// ListPositioningRevisions lists the positioning's recorded revisions,
+	// newest first, each whole with who wrote it. Every UpdatePositioning
+	// and restore records one.
+	ListPositioningRevisions(ctx context.Context, actor Actor, in ListPositioningRevisionsInput) (ListPositioningRevisionsResult, error)
+	// RestorePositioningRevision writes a recorded revision back as a NEW
+	// revision, as the actor, at ExpectedRevision: a person's act.
+	RestorePositioningRevision(ctx context.Context, actor Actor, in RestorePositioningRevisionInput) (Positioning, error)
+	// GetPositioningAuthorship returns the positioning, who last changed
+	// each field (person or agent, the user, the revision and when), and
+	// its latest revisions with the fields each changed: what an agent
+	// reads to draft only empty fields and fields an agent wrote.
+	GetPositioningAuthorship(ctx context.Context, actor Actor, in GetPositioningAuthorshipInput) (PositioningAuthorship, error)
+	// GetFirstPartySources returns the org's own domains and repos, where a
+	// SOURCED claim's evidence must be; revision 0 when none are set.
+	GetFirstPartySources(ctx context.Context, actor Actor) (FirstPartySources, error)
+	// UpdateFirstPartySources replaces them: a person's act.
+	UpdateFirstPartySources(ctx context.Context, actor Actor, in UpdateFirstPartySourcesInput) (FirstPartySources, error)
 
 	// ListClaims lists the org's claims registry.
 	ListClaims(ctx context.Context, actor Actor, in ListClaimsInput) (ListClaimsResult, error)
@@ -145,10 +224,16 @@ type Service interface {
 	ListStrategies(ctx context.Context, actor Actor, in ListStrategiesInput) (ListStrategiesResult, error)
 	// GetStrategy returns a strategy with its campaigns (capped, Truncated).
 	GetStrategy(ctx context.Context, actor Actor, in GetStrategyInput) (StrategyDetail, error)
-	// CreateStrategy creates a strategy, DRAFT unless a person says otherwise.
+	// CreateStrategy creates a strategy, PROPOSED unless a person says
+	// otherwise. An agent's has source AGENT and the actor's chat as its
+	// source chat. One drawn from the library names its entry (LibraryKey: a
+	// key the library does not hold is InvalidArgument) and answers its
+	// tailor questions (TailorAnswers).
 	CreateStrategy(ctx context.Context, actor Actor, in CreateStrategyInput) (Strategy, error)
-	// UpdateStrategy edits a strategy or moves its status. An agent edits
-	// DRAFT strategies only and never changes a status.
+	// UpdateStrategy edits a strategy or moves its status. ACTIVE, REJECTED
+	// and DONE are a person's call; an agent edits PROPOSED strategies only,
+	// and the only move it makes is PROPOSED -> ARCHIVED (withdrawing an
+	// agent's proposal, never a person's).
 	UpdateStrategy(ctx context.Context, actor Actor, in UpdateStrategyInput) (Strategy, error)
 
 	// ListChannels lists the org's channels by key, seeding the defaults
@@ -199,9 +284,138 @@ type Service interface {
 	// GetStrategyLibraryEntry returns one bank entry by key; a key the bank
 	// does not hold is ErrNotFound.
 	GetStrategyLibraryEntry(ctx context.Context, actor Actor, in GetStrategyLibraryEntryInput) (LibraryEntry, error)
-	// UseLibraryStrategy makes a DRAFT strategy from a bank entry, and
-	// optionally a first DRAFT campaign planning the matching channels.
+	// UseLibraryStrategy makes a PROPOSED strategy from a bank entry (with
+	// the caller's tailor answers), and optionally a first DRAFT campaign
+	// planning the matching channels.
 	UseLibraryStrategy(ctx context.Context, actor Actor, in UseLibraryStrategyInput) (UseLibraryStrategyResult, error)
+
+	// ListCampaignWorkflows lists the workflows linked to a campaign, oldest
+	// first, each with its name, owner, purpose, whether an activation is
+	// enabled and how its latest firing went (WorkflowCatalog,
+	// TriggerStatus). The run is named for the workflow's owner only.
+	ListCampaignWorkflows(ctx context.Context, actor Actor, in ListCampaignWorkflowsInput) (ListCampaignWorkflowsResult, error)
+	// LinkCampaignWorkflow links a workflow the actor may read to a campaign
+	// (agent or person). A workflow with no org is given the campaign's;
+	// one of another org is ErrWorkflowOtherOrg. It never enables anything.
+	LinkCampaignWorkflow(ctx context.Context, actor Actor, in LinkCampaignWorkflowInput) (LinkCampaignWorkflowResult, error)
+	// UnlinkCampaignWorkflow removes a link; the workflow is untouched.
+	UnlinkCampaignWorkflow(ctx context.Context, actor Actor, in UnlinkCampaignWorkflowInput) error
+	// ListWorkflowTemplates lists the org's workflow templates by key,
+	// seeding the defaults (DefaultWorkflowTemplates()) it lacks.
+	ListWorkflowTemplates(ctx context.Context, actor Actor, in ListWorkflowTemplatesInput) (ListWorkflowTemplatesResult, error)
+	// GetWorkflowTemplate returns one template by key, seeding first.
+	GetWorkflowTemplate(ctx context.Context, actor Actor, in GetWorkflowTemplateInput) (WorkflowTemplate, error)
+	// UpsertWorkflowTemplate creates or changes a template: a person's act.
+	UpsertWorkflowTemplate(ctx context.Context, actor Actor, in UpsertWorkflowTemplateInput) (UpsertWorkflowTemplateResult, error)
+
+	// ListCampaignTemplates lists the org's campaign templates by key,
+	// seeding the defaults (DefaultCampaignTemplates()) for an org with
+	// none, idempotently.
+	ListCampaignTemplates(ctx context.Context, actor Actor) (ListCampaignTemplatesResult, error)
+	// UpsertCampaignTemplate creates a template (ExpectedRevision 0) or
+	// replaces the org's template with that key whole. A person's call.
+	UpsertCampaignTemplate(ctx context.Context, actor Actor, in UpsertCampaignTemplateInput) (UpsertCampaignTemplateResult, error)
+	// ApplyCampaignTemplate gives a campaign with no steps the template's
+	// steps, all TODO; one with steps is ErrCampaignHasSteps, and a key
+	// the org does not hold a *LinkError.
+	ApplyCampaignTemplate(ctx context.Context, actor Actor, in ApplyCampaignTemplateInput) ([]CampaignStep, error)
+	// ListCampaignSteps lists a campaign's steps in order, each with its
+	// derived progress counter.
+	ListCampaignSteps(ctx context.Context, actor Actor, in ListCampaignStepsInput) ([]CampaignStep, error)
+	// UpdateCampaignStep edits a step. An agent only moves a TODO or DOING
+	// step forward (TODO -> DOING, TODO -> DONE, DOING -> DONE) and sets its
+	// note; a DONE or SKIPPED step is a person's.
+	UpdateCampaignStep(ctx context.Context, actor Actor, in UpdateCampaignStepInput) (CampaignStep, error)
+	// ReorderCampaignSteps puts every step of a campaign in a new order. A
+	// person's call.
+	ReorderCampaignSteps(ctx context.Context, actor Actor, in ReorderCampaignStepsInput) ([]CampaignStep, error)
+	// AddCampaignStep adds a TODO step at the end of a campaign's order
+	// (MaxCampaignSteps). A person's call.
+	AddCampaignStep(ctx context.Context, actor Actor, in AddCampaignStepInput) (CampaignStep, error)
+
+	// Prospects (prospects.go). Every Account and Contact read carries its
+	// computed Suppressed flag.
+	//
+	// ListAccounts lists the org's accounts, newest first.
+	ListAccounts(ctx context.Context, actor Actor, in ListAccountsInput) (ListAccountsResult, error)
+	// UpsertAccount creates an account (no ID) or replaces one at the
+	// revision read; a domain the org holds is ErrAccountExists.
+	UpsertAccount(ctx context.Context, actor Actor, in UpsertAccountInput) (UpsertAccountResult, error)
+	// ListContacts lists the org's contacts, newest first; naming a
+	// campaign lists its contacts, each with its status there.
+	ListContacts(ctx context.Context, actor Actor, in ListContactsInput) (ListContactsResult, error)
+	// GetContact returns one contact, with its row in a campaign when one
+	// is named.
+	GetContact(ctx context.Context, actor Actor, in GetContactInput) (Contact, error)
+	// UpsertContact is UpsertAccount for a contact; an address the org
+	// holds is ErrContactExists.
+	UpsertContact(ctx context.Context, actor Actor, in UpsertContactInput) (UpsertContactResult, error)
+	// DeleteContact hard-deletes a contact and its campaign rows, unlinks
+	// its items (scrubbing its address from the unsent ones), and with
+	// Suppress, or when a held item still names the address (HeldItemIDs),
+	// puts the address on the suppression list. A person's call.
+	DeleteContact(ctx context.Context, actor Actor, in DeleteContactInput) (DeleteContactResult, error)
+	// AddContactsToCampaign adds contacts to a campaign, NEW; one already in
+	// it is left alone.
+	AddContactsToCampaign(ctx context.Context, actor Actor, in AddContactsToCampaignInput) (AddContactsToCampaignResult, error)
+	// SetCampaignContactStatus sets a contact's status in a campaign under
+	// checkProspectMove: an agent sets RESEARCHED or NOT_A_FIT (with a
+	// reason) only, and never moves one out of SENT, REPLIED or MEETING.
+	SetCampaignContactStatus(ctx context.Context, actor Actor, in SetCampaignContactStatusInput) (CampaignContact, error)
+	// SaveProspects upserts up to MaxProspectBatch rows of accounts and
+	// contacts (save_gtm_prospect), each reported created, updated,
+	// unchanged or failed.
+	SaveProspects(ctx context.Context, actor Actor, in SaveProspectsInput) (SaveProspectsResult, error)
+	// ImportContactsCSV upserts the contacts of a CSV of at most
+	// MaxImportRows rows, as SaveProspects does. A person's call.
+	ImportContactsCSV(ctx context.Context, actor Actor, in ImportContactsCSVInput) (ImportContactsCSVResult, error)
+	// GetStyleGuides lists the org's style guides, ORG first, then
+	// CHANNEL, FORMAT and ANGLE, each by scope_ref.
+	GetStyleGuides(ctx context.Context, actor Actor, in GetStyleGuidesInput) ([]StyleGuide, error)
+	// UpdateStyleGuide creates (ExpectedRevision 0) or replaces the org's
+	// guide for one scope. A person's call; a CHANNEL or ANGLE ref the org
+	// does not hold is a *LinkError.
+	UpdateStyleGuide(ctx context.Context, actor Actor, in UpdateStyleGuideInput) (UpdateStyleGuideResult, error)
+	// ListAngles lists the org's angles by key (at most MaxAngles), each
+	// with its proof facts.
+	ListAngles(ctx context.Context, actor Actor, in ListAnglesInput) ([]Angle, error)
+	// GetAngle returns one angle with its proof facts.
+	GetAngle(ctx context.Context, actor Actor, in GetAngleInput) (Angle, error)
+	// CreateAngle adds an angle. An agent adds DRAFT angles only; a key the
+	// org holds is ErrAngleExists, a claim it does not hold a *LinkError.
+	CreateAngle(ctx context.Context, actor Actor, in CreateAngleInput) (Angle, error)
+	// UpdateAngle edits an angle. An agent edits DRAFT angles only and
+	// never changes an angle's status.
+	UpdateAngle(ctx context.Context, actor Actor, in UpdateAngleInput) (Angle, error)
+	// GetCampaignDefaultAngle returns a campaign's default angle and the
+	// pick's revision.
+	GetCampaignDefaultAngle(ctx context.Context, actor Actor, in GetCampaignDefaultAngleInput) (CampaignDefaultAngle, error)
+	// SetCampaignDefaultAngle sets or clears (AngleID "") the angle a
+	// campaign's items are drafted under, at the pick's revision read; an
+	// ARCHIVED angle is ErrAngleArchived. An agent may only while the
+	// campaign is DRAFT (otherwise *PersonOnlyError).
+	SetCampaignDefaultAngle(ctx context.Context, actor Actor, in SetCampaignDefaultAngleInput) (CampaignDefaultAngle, error)
+	// GetDraftingBrief assembles what a draft is written from (brief.go),
+	// within MaxBriefChars.
+	GetDraftingBrief(ctx context.Context, actor Actor, in GetDraftingBriefInput) (DraftingBrief, error)
+	// GetCampaignBrief is a campaign's goal, direction, steps and default angle,
+	// with the drafting brief for its main channel and format: what every
+	// run working on the campaign reads first (get_gtm_campaign_brief).
+	GetCampaignBrief(ctx context.Context, actor Actor, in GetCampaignBriefInput) (CampaignBrief, error)
+}
+
+// BriefLimits is what the drafting brief shows of the org's sending limits:
+// how many addresses and domains it suppresses, and the caps that apply to
+// a channel. The auto-approve work implements it over its tables
+// (gtm_suppressions, gtm_auto_rules); until then it is nil, and the brief
+// leaves both out. Display only: nothing is decided on it, and sending
+// enforces its own checks.
+type BriefLimits interface {
+	// SuppressedCount counts orgID's suppressed addresses and domains.
+	SuppressedCount(ctx context.Context, orgID string) (int, error)
+	// Caps are the sending caps that apply to channelID ("" for none
+	// chosen) in orgID, as name and value for a reader.
+	Caps(ctx context.Context, orgID, channelID string) ([]BriefCap, error)
 }
 
 // Connections reports whether the actor can reach an integration now, for
@@ -321,7 +535,43 @@ type Email interface {
 	// less the hold's updated_at, which the Service stamps from that same
 	// clock, so every replica's clock must be within a small fraction of
 	// EmailSendTimeout of true time (NTP-synced hosts are).
-	Send(ctx context.Context, actor Actor, run EmailRun, msg EmailMessage) (gmailMessageID string, err error)
+	//
+	// It returns Gmail's message id and the thread the message went out in
+	// (SendResult); a result with no message id is treated as in doubt.
+	Send(ctx context.Context, actor Actor, run EmailRun, msg EmailMessage) (SendResult, error)
+}
+
+// Threads reads a Gmail thread through a person's own connection
+// (connauth's ForUser: their own connection and credential, read-only),
+// never anyone else's. internal/gtm/email's ThreadReader implements it.
+type Threads interface {
+	// GetThread reads threadID through connectionID ("" is userID's default
+	// Gmail connection), each body cut to MaxThreadBodyChars. A connection
+	// that is not userID's, or none usable, is ErrNoGmailAccount.
+	GetThread(ctx context.Context, userID, connectionID, threadID string) (GmailThread, error)
+	// MessageThreadID reads the thread id of messageID (message.get
+	// metadata), as GetThread reads.
+	MessageThreadID(ctx context.Context, userID, connectionID, messageID string) (string, error)
+}
+
+// SendAs lists what a person's own Gmail connection can send as
+// (gmail/sendas.list@1, through connauth's ForUser: the user's own
+// connection and credential, read-only). internal/gtm/email's SendAsReader
+// implements it.
+type SendAs interface {
+	// ListSendAs lists the addresses connectionID ("" is userID's default
+	// Gmail connection) can send as. A connection that is not userID's own
+	// is ErrNoGmailAccount.
+	ListSendAs(ctx context.Context, userID, connectionID string) ([]SendAsAddress, error)
+}
+
+// SentFromReader reads back the From a sent message went out with, as the
+// mailbox recorded it (a bare lower-cased address). An Email that can
+// implements it (internal/gtm/email's Gmail, by message.get metadata);
+// SendItemEmail then checks that an alias send was not rewritten to the
+// primary address.
+type SentFromReader interface {
+	SentFrom(ctx context.Context, actor Actor, run EmailRun, messageID string) (string, error)
 }
 
 // Store is GTM's persistence, over the generated internal/store entities.
@@ -337,23 +587,13 @@ type Store interface {
 	// database. Store calls with the ctx fn receives join it.
 	InTx(ctx context.Context, fn func(ctx context.Context) error) error
 
-	// ListIdeas returns the ideas f matches, newest first.
-	ListIdeas(ctx context.Context, f IdeaFilter) ([]*store.GtmIdea, error)
-	// GetIdea returns orgID's idea id.
-	GetIdea(ctx context.Context, orgID, id string) (*store.GtmIdea, error)
-	// CreateIdea inserts row, assigning its ID when empty.
-	CreateIdea(ctx context.Context, row *store.GtmIdea) error
-	// UpdateIdea writes row's mutable columns and revision expected+1 where
-	// the stored row is at expected; one that is not is ErrRevisionConflict.
-	UpdateIdea(ctx context.Context, row *store.GtmIdea, expected int32) error
-
 	// ListCampaigns returns the campaigns f matches, newest first.
 	ListCampaigns(ctx context.Context, f CampaignFilter) ([]*store.GtmCampaign, error)
 	// GetCampaign returns orgID's campaign id.
 	GetCampaign(ctx context.Context, orgID, id string) (*store.GtmCampaign, error)
 	// CreateCampaign inserts row, assigning its ID when empty.
 	CreateCampaign(ctx context.Context, row *store.GtmCampaign) error
-	// UpdateCampaign is UpdateIdea for a campaign.
+	// UpdateCampaign is UpdateStrategy for a campaign.
 	UpdateCampaign(ctx context.Context, row *store.GtmCampaign, expected int32) error
 
 	// ListItems returns the items f matches: scheduled ones soonest first,
@@ -368,22 +608,136 @@ type Store interface {
 	// or in doubt. A row not in that state is ErrRevisionConflict.
 	HoldItemSend(ctx context.Context, orgID, id string, revision int32, hash string, at time.Time) error
 	// ReleaseItemSend lifts the hold `hash` from an APPROVED item at
-	// revision: approval_hash = '' and updated_at = at. With invalidate it
-	// also advances the revision, so every card issued before stops
-	// matching ApprovalHash. A row not in that state is ErrRevisionConflict.
-	ReleaseItemSend(ctx context.Context, orgID, id string, revision int32, hash string, at time.Time, invalidate bool) error
+	// revision: approval_hash = '' and updated_at = at, and status = status
+	// (APPROVED, or REVIEW for an auto-send that held it from REVIEW). With
+	// invalidate it also advances the revision, so every card issued before
+	// stops matching ApprovalHash. A row not in that state is
+	// ErrRevisionConflict.
+	ReleaseItemSend(ctx context.Context, orgID, id string, revision int32, hash string, at time.Time, invalidate bool, status ItemStatus) error
+	// AutoHoldItemSend is HoldItemSend for an auto-send under a rule that
+	// sends from review: a REVIEW or APPROVED, unheld item at revision
+	// becomes APPROVED and held under hash, its revision unchanged (the hash
+	// covers it). A row not in that state is ErrRevisionConflict.
+	AutoHoldItemSend(ctx context.Context, orgID, id string, revision int32, hash string, at time.Time) error
+	// RecordSendConnection writes the Gmail connection a held send goes out
+	// on (gmail_connection_id, "" for the owner's default) on the item held
+	// under hash, without moving its revision: the hold's transaction
+	// records it, and SENT keeps it. An item not held under hash is
+	// ErrRevisionConflict.
+	RecordSendConnection(ctx context.Context, orgID, id, hash, connectionID string) error
+
+	// GetAutoSettings returns orgID's approvals settings; an org with no row
+	// gets the defaults (not paused, DefaultAutoHourlyCap, DefaultAutoDailyCap).
+	GetAutoSettings(ctx context.Context, orgID string) (*store.GtmAutoSetting, error)
+	// LockAutoSettings is GetAutoSettings holding the org's row lock (FOR
+	// UPDATE, creating the row first) until the transaction ends: what every
+	// auto-send of the org serializes on while it counts its caps.
+	LockAutoSettings(ctx context.Context, orgID string) (*store.GtmAutoSetting, error)
+	// PutAutoSettings writes row (insert or update).
+	PutAutoSettings(ctx context.Context, row *store.GtmAutoSetting) error
+	// ListAutoRules returns orgID's rules of kind ("" for all), oldest first.
+	ListAutoRules(ctx context.Context, orgID string, kind AutoRuleKind) ([]*store.GtmAutoRule, error)
+	// GetAutoRule returns orgID's rule id.
+	GetAutoRule(ctx context.Context, orgID, id string) (*store.GtmAutoRule, error)
+	// PauseAutoRule switches orgID's rule id off (enabled = false) and
+	// records why (reason, naming item itemID) and when, moving its
+	// revision and updated_at but not updated_by: the system paused it (an
+	// auto-send it covered went out from another address than its alias).
+	// It pauses the rule only while it is still at revision, the one the
+	// send was claimed under: a rule a person has changed since (another
+	// alias, another connection, turned back on) is theirs, and left as it
+	// is. A missing rule, or one whose revision moved, is ErrNotFound.
+	PauseAutoRule(ctx context.Context, orgID, id string, revision int32, at time.Time, itemID, reason string) error
+	// RecordSentFrom writes the From a SENT item went out with as Gmail
+	// recorded it, and a note about it, without moving its revision: the
+	// read-back after the send, apart from the SENT record. An item that is
+	// not SENT is ErrNotFound.
+	RecordSentFrom(ctx context.Context, orgID, id, from, note string) error
+	// CreateAutoRule inserts row, assigning its ID when empty.
+	CreateAutoRule(ctx context.Context, row *store.GtmAutoRule) error
+	// UpdateAutoRule is UpdateIdea for a rule (its kind is never written).
+	UpdateAutoRule(ctx context.Context, row *store.GtmAutoRule, expected int32) error
+	// DeleteAutoRule deletes orgID's rule id; a missing one is ErrNotFound.
+	DeleteAutoRule(ctx context.Context, orgID, id string) error
+	// ListSuppressions returns orgID's suppression list, by entry.
+	ListSuppressions(ctx context.Context, orgID string, limit int) ([]*store.GtmSuppression, error)
+	// AddSuppression inserts row; an entry already there is left as it is.
+	AddSuppression(ctx context.Context, row *store.GtmSuppression) error
+	// RemoveSuppression deletes orgID's entry; a missing one is ErrNotFound.
+	RemoveSuppression(ctx context.Context, orgID, entry string) error
+	// CreateAutoAction inserts an audit row, assigning its ID when empty.
+	CreateAutoAction(ctx context.Context, row *store.GtmAutoAction) error
+	// SettleAutoAction sets orgID's audit row id's outcome (and Gmail
+	// message id when not "").
+	SettleAutoAction(ctx context.Context, orgID, id string, outcome AutoActionOutcome, gmailMessageID string, at time.Time) error
+	// ListAutoActions returns orgID's audit rows since, newest first.
+	ListAutoActions(ctx context.Context, orgID string, since time.Time, limit int) ([]*store.GtmAutoAction, error)
+	// CountAutoSends counts orgID's SEND audit rows since that may have sent
+	// (every outcome but NOT_SENT).
+	CountAutoSends(ctx context.Context, orgID string, since time.Time) (int, error)
+	// PutAutoSendGrant writes row, replacing one for the same call.
+	PutAutoSendGrant(ctx context.Context, row *store.GtmAutoSendGrant) error
+	// GetAutoSendGrant returns the grant for orgID's run and call.
+	GetAutoSendGrant(ctx context.Context, orgID, runID, toolCallID string) (*store.GtmAutoSendGrant, error)
+	// PruneAutoSendGrants deletes at most limit of orgID's grants written
+	// before before, and returns how many.
+	PruneAutoSendGrants(ctx context.Context, orgID string, before time.Time, limit int) (int, error)
+	// LatestAutoSend returns orgID's newest SEND audit row for item itemID
+	// under contentHash (the hold's hash); ErrNotFound when none.
+	LatestAutoSend(ctx context.Context, orgID, itemID, contentHash string) (*store.GtmAutoAction, error)
 	// CreateItem inserts row, assigning its ID when empty.
 	CreateItem(ctx context.Context, row *store.GtmItem) error
-	// UpdateItem is UpdateIdea for an item.
+	// UpdateItem is UpdateStrategy for an item.
 	UpdateItem(ctx context.Context, row *store.GtmItem, expected int32) error
+
+	// PutEmailMessages stores rows (their IDs set by the caller), each
+	// skipped when the org already holds its Gmail message id: storing a
+	// message again is a no-op, except that a stored row with no
+	// rfc822_message_id takes the new row's. It returns how many rows it
+	// wrote. A row for an item the org does not have is a *LinkError.
+	PutEmailMessages(ctx context.Context, rows []*store.GtmEmailMessage) (int, error)
+	// ListEmailMessages returns orgID's item's stored messages, oldest
+	// first: the newest limit of them (every one for limit 0).
+	ListEmailMessages(ctx context.Context, orgID, itemID string, limit int) ([]*store.GtmEmailMessage, error)
+	// RecordThreadID sets a SENT item's gmail_thread_id while it is '',
+	// without moving its revision (a backfill); one already set is left.
+	RecordThreadID(ctx context.Context, orgID, itemID, threadID string) error
+	// SetItemReplyState writes an item's needs_response and
+	// last_inbound_at, without moving its revision.
+	SetItemReplyState(ctx context.Context, orgID, itemID string, needsResponse bool, lastInboundAt *time.Time) error
+	// DismissItemResponse records a person's "no response needed" on a
+	// SENT item (response_dismissed_at and _by, needs_response false),
+	// without moving its revision. An item that is not SENT is ErrNotFound.
+	DismissItemResponse(ctx context.Context, orgID, itemID, by string, at time.Time) error
 
 	// GetPositioning returns orgID's positioning.
 	GetPositioning(ctx context.Context, orgID string) (*store.GtmPositioning, error)
 	// CreatePositioning inserts orgID's first positioning; one that exists is
 	// ErrRevisionConflict.
 	CreatePositioning(ctx context.Context, row *store.GtmPositioning) error
-	// UpdatePositioning is UpdateIdea for the positioning.
+	// UpdatePositioning is UpdateStrategy for the positioning.
 	UpdatePositioning(ctx context.Context, row *store.GtmPositioning, expected int32) error
+	// CreatePositioningRevision records one revision of orgID's positioning;
+	// one already recorded at that revision is ErrRevisionConflict.
+	CreatePositioningRevision(ctx context.Context, row *store.GtmPositioningRevision) error
+	// ListPositioningRevisions returns orgID's recorded revisions, newest
+	// first.
+	ListPositioningRevisions(ctx context.Context, orgID string, limit, offset int) ([]*store.GtmPositioningRevision, error)
+	// GetPositioningRevision returns orgID's recorded revision; ErrNotFound
+	// when it was never recorded.
+	GetPositioningRevision(ctx context.Context, orgID string, revision int32) (*store.GtmPositioningRevision, error)
+	// PrunePositioningRevisions deletes orgID's recorded revisions older
+	// than its latest keep, except any a kept revision restored.
+	PrunePositioningRevisions(ctx context.Context, orgID string, keep int) error
+
+	// GetFirstPartySources returns orgID's first-party sources; ErrNotFound
+	// when none are set.
+	GetFirstPartySources(ctx context.Context, orgID string) (*store.GtmFirstPartySource, error)
+	// CreateFirstPartySources inserts orgID's first row; one that exists is
+	// ErrRevisionConflict.
+	CreateFirstPartySources(ctx context.Context, row *store.GtmFirstPartySource) error
+	// UpdateFirstPartySources is UpdateIdea for the first-party sources.
+	UpdateFirstPartySources(ctx context.Context, row *store.GtmFirstPartySource, expected int32) error
 
 	// ListClaims returns the claims f matches, newest first.
 	ListClaims(ctx context.Context, f ClaimFilter) ([]*store.GtmClaim, error)
@@ -391,7 +745,7 @@ type Store interface {
 	GetClaim(ctx context.Context, orgID, id string) (*store.GtmClaim, error)
 	// CreateClaim inserts row, assigning its ID when empty.
 	CreateClaim(ctx context.Context, row *store.GtmClaim) error
-	// UpdateClaim is UpdateIdea for a claim; text and category are never
+	// UpdateClaim is UpdateStrategy for a claim; text and category are never
 	// written.
 	UpdateClaim(ctx context.Context, row *store.GtmClaim, expected int32) error
 
@@ -401,7 +755,9 @@ type Store interface {
 	GetStrategy(ctx context.Context, orgID, id string) (*store.GtmStrategy, error)
 	// CreateStrategy inserts row, assigning its ID when empty.
 	CreateStrategy(ctx context.Context, row *store.GtmStrategy) error
-	// UpdateStrategy is UpdateIdea for a strategy.
+	// UpdateStrategy writes row's mutable columns and revision expected+1
+	// where the stored row is at expected; one that is not is
+	// ErrRevisionConflict.
 	UpdateStrategy(ctx context.Context, row *store.GtmStrategy, expected int32) error
 
 	// ListChannels returns the channels f matches, by key.
@@ -415,7 +771,7 @@ type Store interface {
 	SeedChannels(ctx context.Context, rows []*store.GtmChannel) error
 	// CreateChannel inserts row; a key the org holds is ErrChannelExists.
 	CreateChannel(ctx context.Context, row *store.GtmChannel) error
-	// UpdateChannel is UpdateIdea for a channel (its key is never written).
+	// UpdateChannel is UpdateStrategy for a channel (its key is never written).
 	UpdateChannel(ctx context.Context, row *store.GtmChannel, expected int32) error
 
 	// CampaignItemCounts counts orgID's campaign's items by channel, format
@@ -444,6 +800,159 @@ type Store interface {
 	DeletePendingAsset(ctx context.Context, orgID, id string, createdBefore time.Time) (bool, error)
 	// DeleteAsset removes orgID's asset id; a missing one is not an error.
 	DeleteAsset(ctx context.Context, orgID, id string) error
+
+	// ListCampaignWorkflows returns orgID's campaign's links, oldest first
+	// (at most MaxCampaignWorkflows).
+	ListCampaignWorkflows(ctx context.Context, orgID, campaignID string) ([]*store.GtmCampaignWorkflow, error)
+	// CountCampaignWorkflows counts orgID's campaign's links.
+	CountCampaignWorkflows(ctx context.Context, orgID, campaignID string) (int64, error)
+	// GetCampaignWorkflow returns the link of workflowID to orgID's campaign.
+	GetCampaignWorkflow(ctx context.Context, orgID, campaignID, workflowID string) (*store.GtmCampaignWorkflow, error)
+	// CreateCampaignWorkflow inserts row; a campaign the org does not have
+	// is a *LinkError.
+	CreateCampaignWorkflow(ctx context.Context, row *store.GtmCampaignWorkflow) error
+	// DeleteCampaignWorkflow removes a link and reports whether it did.
+	DeleteCampaignWorkflow(ctx context.Context, orgID, campaignID, workflowID string) (bool, error)
+	// ListWorkflowTemplates returns orgID's workflow templates by key.
+	ListWorkflowTemplates(ctx context.Context, orgID string) ([]*store.GtmWorkflowTemplate, error)
+	// GetWorkflowTemplate returns orgID's template id.
+	GetWorkflowTemplate(ctx context.Context, orgID, id string) (*store.GtmWorkflowTemplate, error)
+	// GetWorkflowTemplateByKey returns orgID's template with key.
+	GetWorkflowTemplateByKey(ctx context.Context, orgID, key string) (*store.GtmWorkflowTemplate, error)
+	// SeedWorkflowTemplates inserts rows, each skipped when its org already
+	// holds its key.
+	SeedWorkflowTemplates(ctx context.Context, rows []*store.GtmWorkflowTemplate) error
+	// RefreshSeededWorkflowTemplate rewrites the seeded content of row's key
+	// while the stored row is still SEED and of an older seed_version.
+	RefreshSeededWorkflowTemplate(ctx context.Context, row *store.GtmWorkflowTemplate) error
+	// CreateWorkflowTemplate inserts row; a key the org holds is
+	// ErrWorkflowTemplateExists.
+	CreateWorkflowTemplate(ctx context.Context, row *store.GtmWorkflowTemplate) error
+	// UpdateWorkflowTemplate is UpdateIdea for a template (its key is never
+	// written).
+	UpdateWorkflowTemplate(ctx context.Context, row *store.GtmWorkflowTemplate, expected int32) error
+
+	// ListCampaignTemplates returns up to limit of orgID's templates, by key.
+	ListCampaignTemplates(ctx context.Context, orgID string, limit int) ([]*store.GtmCampaignTemplate, error)
+	// CountCampaignTemplates counts orgID's templates.
+	CountCampaignTemplates(ctx context.Context, orgID string) (int64, error)
+	// GetCampaignTemplateByKey returns orgID's template key.
+	GetCampaignTemplateByKey(ctx context.Context, orgID, key string) (*store.GtmCampaignTemplate, error)
+	// SeedCampaignTemplates inserts rows, each skipped when its org already
+	// holds its key (ON CONFLICT (org_id, key) DO NOTHING).
+	SeedCampaignTemplates(ctx context.Context, rows []*store.GtmCampaignTemplate) error
+	// CreateCampaignTemplate inserts row; a key the org holds is
+	// ErrRevisionConflict.
+	CreateCampaignTemplate(ctx context.Context, row *store.GtmCampaignTemplate) error
+	// UpdateCampaignTemplate is UpdateIdea for a template (its key is never
+	// written).
+	UpdateCampaignTemplate(ctx context.Context, row *store.GtmCampaignTemplate, expected int32) error
+	// ListCampaignSteps returns orgID's campaign's steps, by position.
+	ListCampaignSteps(ctx context.Context, orgID, campaignID string) ([]*store.GtmCampaignStep, error)
+	// CountCampaignSteps counts orgID's campaign's steps.
+	CountCampaignSteps(ctx context.Context, orgID, campaignID string) (int64, error)
+	// GetCampaignStep returns orgID's step id.
+	GetCampaignStep(ctx context.Context, orgID, id string) (*store.GtmCampaignStep, error)
+	// CreateCampaignSteps inserts rows (their IDs set by the caller).
+	CreateCampaignSteps(ctx context.Context, rows []*store.GtmCampaignStep) error
+	// UpdateCampaignStep is UpdateIdea for a step (its campaign is never
+	// written).
+	UpdateCampaignStep(ctx context.Context, row *store.GtmCampaignStep, expected int32) error
+
+	// ListAccounts returns the accounts f matches, newest first.
+	ListAccounts(ctx context.Context, f AccountFilter) ([]*store.GtmAccount, error)
+	// GetAccount returns orgID's account id.
+	GetAccount(ctx context.Context, orgID, id string) (*store.GtmAccount, error)
+	// GetAccountsByID returns those of ids that are orgID's accounts.
+	GetAccountsByID(ctx context.Context, orgID string, ids []string) ([]*store.GtmAccount, error)
+	// GetAccountByDomain returns orgID's account with domain.
+	GetAccountByDomain(ctx context.Context, orgID, domain string) (*store.GtmAccount, error)
+	// FindAccountByName returns orgID's oldest account with no domain whose
+	// name is name, trimmed and case-insensitively.
+	FindAccountByName(ctx context.Context, orgID, name string) (*store.GtmAccount, error)
+	// CreateAccount inserts row (its ID set by the caller); a domain the org
+	// holds is ErrAccountExists.
+	CreateAccount(ctx context.Context, row *store.GtmAccount) error
+	// UpdateAccount is UpdateIdea for an account.
+	UpdateAccount(ctx context.Context, row *store.GtmAccount, expected int32) error
+	// ListContacts returns the contacts f matches, newest first.
+	ListContacts(ctx context.Context, f ContactFilter) ([]*store.GtmContact, error)
+	// GetContact returns orgID's contact id.
+	GetContact(ctx context.Context, orgID, id string) (*store.GtmContact, error)
+	// GetContactByEmail returns orgID's contact with email.
+	GetContactByEmail(ctx context.Context, orgID, email string) (*store.GtmContact, error)
+	// FindContactBySourceRef returns orgID's oldest contact from source
+	// with ref.
+	FindContactBySourceRef(ctx context.Context, orgID string, source ProspectSource, ref string) (*store.GtmContact, error)
+	// FindContactByName returns orgID's oldest contact at accountID ("" for
+	// none) whose name is name, trimmed and case-insensitively.
+	FindContactByName(ctx context.Context, orgID, accountID, name string) (*store.GtmContact, error)
+	// CreateContact inserts row (its ID set by the caller); an address the
+	// org holds is ErrContactExists.
+	CreateContact(ctx context.Context, row *store.GtmContact) error
+	// UpdateContact is UpdateIdea for a contact.
+	UpdateContact(ctx context.Context, row *store.GtmContact, expected int32) error
+	// DeleteContact deletes orgID's contact id with its campaign rows, and
+	// unlinks its items; a missing one is ErrNotFound.
+	DeleteContact(ctx context.Context, orgID, id string) error
+	// GetCampaignContact returns contactID's row in orgID's campaignID.
+	GetCampaignContact(ctx context.Context, orgID, campaignID, contactID string) (*store.GtmCampaignContact, error)
+	// ListCampaignContacts returns the rows of contactIDs in orgID's
+	// campaignID.
+	ListCampaignContacts(ctx context.Context, orgID, campaignID string, contactIDs []string) ([]*store.GtmCampaignContact, error)
+	// CreateCampaignContact inserts row; a contact already in the campaign
+	// is ErrRevisionConflict.
+	CreateCampaignContact(ctx context.Context, row *store.GtmCampaignContact) error
+	// UpdateCampaignContact is UpdateIdea for a campaign contact.
+	UpdateCampaignContact(ctx context.Context, row *store.GtmCampaignContact, expected int32) error
+	// CampaignContactCounts counts orgID's campaign's contacts by status.
+	CampaignContactCounts(ctx context.Context, orgID, campaignID string) ([]ContactCount, error)
+	// ListStyleGuides returns up to limit of orgID's guides, of scope ("":
+	// every scope).
+	ListStyleGuides(ctx context.Context, orgID string, scope StyleScope, limit int) ([]*store.GtmStyleGuide, error)
+	// GetStyleGuide returns orgID's guide for (scope, ref).
+	GetStyleGuide(ctx context.Context, orgID string, scope StyleScope, ref string) (*store.GtmStyleGuide, error)
+	// CreateStyleGuide inserts row; a scope the org holds a guide for is
+	// ErrRevisionConflict.
+	CreateStyleGuide(ctx context.Context, row *store.GtmStyleGuide) error
+	// UpdateStyleGuide is UpdateIdea for a guide (only its text and who
+	// wrote it are written).
+	UpdateStyleGuide(ctx context.Context, row *store.GtmStyleGuide, expected int32) error
+	// ListAngles returns up to limit of orgID's angles in status ("": any),
+	// by key.
+	ListAngles(ctx context.Context, orgID string, status AngleStatus, limit int) ([]*store.GtmAngle, error)
+	// CountAngles counts orgID's angles.
+	CountAngles(ctx context.Context, orgID string) (int64, error)
+	// GetAngle returns orgID's angle id.
+	GetAngle(ctx context.Context, orgID, id string) (*store.GtmAngle, error)
+	// CreateAngle inserts row; a key the org holds is ErrAngleExists.
+	CreateAngle(ctx context.Context, row *store.GtmAngle) error
+	// UpdateAngle is UpdateIdea for an angle (its key is never written).
+	UpdateAngle(ctx context.Context, row *store.GtmAngle, expected int32) error
+	// ListAngleClaims returns orgID's proof links of angleIDs, by angle and
+	// position.
+	ListAngleClaims(ctx context.Context, orgID string, angleIDs []string) ([]*store.GtmAngleClaim, error)
+	// ReplaceAngleClaims makes rows angleID's proof links, whole; a claim
+	// the org does not hold is a *LinkError.
+	ReplaceAngleClaims(ctx context.Context, orgID, angleID string, rows []*store.GtmAngleClaim) error
+	// ListClaimsByID returns orgID's claims among ids (any order; a missing
+	// one is left out).
+	ListClaimsByID(ctx context.Context, orgID string, ids []string) ([]*store.GtmClaim, error)
+	// GetCampaignAngle returns orgID's campaign's angle pick for segment
+	// ("" is the default).
+	GetCampaignAngle(ctx context.Context, orgID, campaignID, segment string) (*store.GtmCampaignAngle, error)
+	// CreateCampaignAngle inserts row; a (campaign, segment) the org already
+	// holds a pick for is ErrRevisionConflict.
+	CreateCampaignAngle(ctx context.Context, row *store.GtmCampaignAngle) error
+	// UpdateCampaignAngle points row's pick at row.AngleID if it is still
+	// at revision expected (ErrRevisionConflict otherwise).
+	UpdateCampaignAngle(ctx context.Context, row *store.GtmCampaignAngle, expected int32) error
+	// DeleteCampaignAngle removes the (campaign, segment) pick if it is
+	// still at revision expected (ErrRevisionConflict otherwise).
+	DeleteCampaignAngle(ctx context.Context, orgID, campaignID, segment string, expected int32) error
+	// CreateDraftFeedback inserts row; an item, campaign, channel or angle
+	// the org does not hold is a *LinkError.
+	CreateDraftFeedback(ctx context.Context, row *store.GtmDraftFeedback) error
 }
 
 // Deps are the service's collaborators.
@@ -474,4 +983,40 @@ type Deps struct {
 	// ErrAttachmentsUnavailable.
 	// forge:optional-dep
 	Attachments Attachments
+	// SendAs lists a person's Gmail send-as addresses; nil makes
+	// ListGmailSendAs ErrSendAsUnavailable.
+	// forge:optional-dep
+	SendAs SendAs
+	// Cfg is the GTM config block. Its send_as_alias_enabled
+	// (GTM_SEND_AS_ALIAS_ENABLED, on by default in the config) lets a
+	// person set a send-as alias on a channel or an auto-send rule. Off (an
+	// operator's choice), setting one is ErrSendAsAliasesOff. Clearing one,
+	// and sending as one already set, work either way. nil is off.
+	// forge:optional-dep
+	Cfg *configv1.GtmConfig
+	// Threads reads a sent email's Gmail thread as its sender; nil leaves
+	// GetItemThread with the stored copy only (a refresh says it is not
+	// available here).
+	// forge:optional-dep
+	Threads Threads
+	// BriefLimits is what the drafting brief shows of the org's sending
+	// limits; nil leaves them out of the brief.
+	// forge:optional-dep
+	BriefLimits BriefLimits
+	// Workflows reads and assigns saved workflows for linking; nil makes
+	// LinkCampaignWorkflow ErrWorkflowsUnavailable and lists the links
+	// without their workflows' names.
+	// forge:optional-dep
+	Workflows WorkflowCatalog
+	// Triggers reads linked workflows' activations; nil lists the links
+	// with no activity.
+	// forge:optional-dep
+	Triggers TriggerStatus
+	// Pools names a template's default machine pool; nil leaves it unnamed.
+	// forge:optional-dep
+	Pools MachinePools
+	// Tools says which agent tools are registered; nil reports every
+	// workflow template available.
+	// forge:optional-dep
+	Tools ToolCatalog
 }

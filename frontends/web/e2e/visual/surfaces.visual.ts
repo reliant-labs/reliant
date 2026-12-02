@@ -55,7 +55,7 @@ const KNOWN_REFUSALS: Record<string, { why: string; surfaces?: string[]; except?
     why: 'projectStore touches the selected project on every selection, fire-and-forget (hooks/project-queries touchProject; reliant#3458)',
     except: [
       'projects', 'projects-project-page', 'billing', 'usage', 'hosting', 'shell-usage-billing', 'shell-settings (desktop)',
-      'shell-inbox (desktop)', 'gtm-strategy', 'gtm-strategy-library', 'gtm-channels', 'gtm-ideas', 'gtm-campaigns', 'gtm-calendar', 'gtm-positioning', 'shell-apps', 'shell-connectors', 'shell-empty-cta', 'shell-daemonless-home (desktop)',
+      'shell-inbox (desktop)', 'gtm-overview', 'gtm-strategy', 'gtm-strategy-first-run', 'gtm-strategy-library', 'gtm-channels', 'gtm-campaigns', 'gtm-calendar', 'gtm-positioning', 'shell-apps', 'shell-connectors', 'shell-empty-cta', 'shell-daemonless-home (desktop)',
       'observability-overview', 'settings-appearance', 'settings-org-github',
     ],
     // The desktop daemonless home sends Alex to Projects; a project selected
@@ -729,10 +729,25 @@ const SURFACES: Surface[] = [
   {
     // The GTM area (components/Gtm, sample pack in src/fixtures/shop/handlers/reliant/gtm.ts):
     // each page waits on a sample record that only its own read can supply.
+    name: 'gtm-overview',
+    path: '/gtm',
+    on: ['desktop', 'mobile'],
+    ready: (page) => page.getByTestId('gtm-overview-decisions').getByText('Explain roast dates in one post'),
+  },
+  {
+    // Strategies opens on Proposed while proposals wait for a decision.
     name: 'gtm-strategy',
     path: '/gtm/strategy',
     on: ['desktop', 'mobile'],
-    ready: (page) => page.getByText('Subscriber-led growth this half').first(),
+    ready: (page) => page.getByText('Explain roast dates in one post').first(),
+  },
+  {
+    // No strategy yet: the first run, twelve library plays to add from.
+    name: 'gtm-strategy-first-run',
+    path: '/gtm/strategy',
+    on: ['desktop', 'mobile'],
+    ready: (page) => page.getByTestId('gtm-library-strip-card').nth(11),
+    harness: { overlays: ['gtm-first-run'] },
   },
   {
     // The strategy library: real idea-bank entries that fit the sample org's
@@ -747,12 +762,6 @@ const SURFACES: Surface[] = [
     path: '/gtm/channels',
     on: ['desktop', 'mobile'],
     ready: (page) => page.getByText('Podcast guest spots').first(),
-  },
-  {
-    name: 'gtm-ideas',
-    path: '/gtm/ideas',
-    on: ['desktop', 'mobile'],
-    ready: (page) => page.getByText('Explain roast dates in one post').first(),
   },
   {
     name: 'gtm-campaigns',

@@ -23,7 +23,6 @@ import {
   BarChart3,
   CalendarDays,
   Compass,
-  Lightbulb,
   Megaphone,
   Radio,
   SquareKanban,
@@ -32,7 +31,10 @@ import {
   Boxes,
   Bug,
   ChartLine,
+  CircleHelp,
+  Cpu,
   Flame,
+  Sparkles,
   GitPullRequest,
   History,
   Inbox,
@@ -59,6 +61,9 @@ import {
   KeyRound,
   LayoutDashboard,
   LayoutGrid,
+  ListChecks,
+  ListOrdered,
+  Lightbulb,
   Layers,
   Rocket,
   Receipt,
@@ -71,12 +76,28 @@ import {
 } from "lucide-react";
 import type { ReactNode } from "react";
 
-import { connectorsPath, gtmPath, homePath, inboxPath, projectChatsPath, projectPath, projectsPath, runsPath, sandboxesPath, settingsPath, usageBillingPath, withSearch, workflowLibraryPath, type GtmPage } from "@/lib/paths";
+import { connectorsPath, gtmLibraryPath, gtmPath, homePath, inboxPath, projectChatsPath, projectPath, projectsPath, runsPath, sandboxesPath, settingsPath, usageBillingPath, withSearch, workflowLibraryPath, type GtmPage } from "@/lib/paths";
 import { changesUIEnabled } from "@/lib/changesFeature";
 import { isWorkflowsAreaPath, workflowsTabForPath } from "@/lib/workflowsArea";
 
 import { consoleNavEntries, consoleNavEntryLights, consoleNavEntryTarget, type ConsoleNavEntry, type ConsoleNavGroup } from "../../../Forge/Console/consoleNavRegistry";
-import { ANALYTICS_TAB_LABELS, ANALYTICS_TABS, authPath, consolePath, obsOverviewPath, OBS_NAV_LABELS, orgPath, type AnalyticsTab, type ConsolePage, type ConsoleTarget, type ObsNavView } from "../../../Forge/Console/paths";
+import {
+  ANALYTICS_TAB_LABELS,
+  ANALYTICS_TABS,
+  authPath,
+  consolePath,
+  ML_EARLY_ACCESS_VIEWS,
+  ML_VIEW_LABELS,
+  ML_VIEWS,
+  obsOverviewPath,
+  OBS_NAV_LABELS,
+  orgPath,
+  type AnalyticsTab,
+  type ConsolePage,
+  type ConsoleTarget,
+  type MlView,
+  type ObsNavView,
+} from "../../../Forge/Console/paths";
 import { isAt, isAtOrBelow } from "../navLocation";
 import { isChatPage } from "../shellProject";
 import { BrandMark } from "../../../icons/BrandMark";
@@ -387,6 +408,56 @@ export const observabilityArea: NavArea = {
   children: [obsOverview, ...observabilityRows, ...performanceRows],
 };
 
+// ── ML ──────────────────────────────────────────────────────────────────────
+
+/** The flat nav's icon for each ML page (NavRow `flatIcon`). */
+const ML_VIEW_ICONS: Record<MlView, typeof Activity> = {
+  overview: LayoutDashboard,
+  runs: Rocket,
+  evals: ListChecks,
+  models: Boxes,
+  inference: Sparkles,
+  fleet: Server,
+  queues: ListOrdered,
+  recommendations: Lightbulb,
+  setup: Layers,
+};
+
+function mlRow(view: MlView): NavRow {
+  return {
+    kind: "row",
+    id: `ml-${view}`,
+    label: ML_VIEW_LABELS[view],
+    flatIcon: icon(ML_VIEW_ICONS[view]),
+    href: () => orgPath({ kind: "ml", view }),
+    match: (ctx) => ctx.orgPage?.kind === "ml" && ctx.orgPage.view === view,
+    // A stage the page is in, not something asking for attention (NavBadge `label`).
+    ...(ML_EARLY_ACCESS_VIEWS.includes(view) ? { badge: () => ({ type: "label" as const, text: "Early access" }) } : {}),
+  };
+}
+
+export const mlRows: readonly NavRow[] = ML_VIEWS.map(mlRow);
+
+/** The ML tab's pages: all are org pages (Forge/Ml). */
+export const isMlRoute = (ctx: NavCtx): boolean => ctx.orgPage?.kind === "ml";
+
+/**
+ * ML › (forge docs/proposals/ml-workloads.md §8): a drill-in like
+ * Observability. Shown to every signed-in org, entitled or not, so the
+ * feature can be found: without the "ml" entitlement every page is the one
+ * access page (Forge/Ml/MlAccessPage). Its pages are the org's, so it needs
+ * no app.
+ */
+export const mlArea: NavArea = {
+  kind: "area",
+  id: "ml",
+  label: "ML",
+  icon: icon(Cpu),
+  match: isMlRoute,
+  href: mlRows[0].href,
+  children: mlRows,
+};
+
 // ── Analytics ───────────────────────────────────────────────────────────────
 
 const analyticsTabOf = (ctx: NavCtx): AnalyticsTab | null =>
@@ -544,11 +615,14 @@ function gtmRow(page: GtmPage, label: string, Icon: typeof Activity): NavRow {
   return { kind: "row", id: `gtm-${page}`, label, flatIcon: icon(Icon), href: () => gtmPath(page), match: (ctx) => isAtOrBelow(ctx.pathname, gtmPath(page)) };
 }
 
+/** The strategy library is Strategies' library view (`/gtm/strategy?view=library`), with a row of its own. */
+const inStrategyLibrary = (ctx: NavCtx) => isAtOrBelow(ctx.pathname, gtmPath("strategy")) && ctx.search.view === "library";
+
 /**
- * GTM › — a drill-in like Agents: Strategy, Ideas, Campaigns, Calendar,
- * Channels, Positioning & facts. Org-gated: shown only when the server says the org may see it
- * (`ctx.features.gtm`, components/Gtm/shared/access.ts); hidden while that
- * answer is missing.
+ * GTM › — a drill-in like Agents: Overview, Strategies, Strategy library,
+ * Campaigns, Calendar, Channels, Positioning & facts, Settings. Org-gated:
+ * shown only when the server says the org may see it (`ctx.features.gtm`,
+ * components/Gtm/shared/access.ts); hidden while that answer is missing.
  */
 export const gtmArea: NavArea = {
   kind: "area",
@@ -556,15 +630,18 @@ export const gtmArea: NavArea = {
   label: "GTM",
   icon: icon(Megaphone),
   match: (ctx) => isAtOrBelow(ctx.pathname, gtmPath()),
-  href: () => gtmPath("ideas"),
+  href: () => gtmPath(),
   available: (ctx) => ctx.features?.gtm === true,
   children: [
-    gtmRow("strategy", "Strategy", Compass),
-    gtmRow("ideas", "Ideas", Lightbulb),
+    { kind: "row", id: "gtm-overview", label: "Overview", flatIcon: icon(LayoutDashboard), href: () => gtmPath(), match: (ctx) => isAt(ctx.pathname, gtmPath()) },
+    // Strategies stays dark on the library: that row is lit instead.
+    { ...gtmRow("strategy", "Strategies", Compass), match: (ctx) => isAtOrBelow(ctx.pathname, gtmPath("strategy")) && !inStrategyLibrary(ctx) },
+    { kind: "row", id: "gtm-library", label: "Strategy library", flatIcon: icon(BookOpen), href: () => gtmLibraryPath(), match: inStrategyLibrary },
     gtmRow("campaigns", "Campaigns", SquareKanban),
     gtmRow("calendar", "Calendar", CalendarDays),
     gtmRow("channels", "Channels", Radio),
     gtmRow("positioning", "Positioning & facts", BadgeCheck),
+    gtmRow("settings", "Settings", Settings),
   ],
 };
 
@@ -600,9 +677,15 @@ export const settings: NavRow = {
 };
 
 /**
+ * Help's slot (sidebar/HelpMenu draws it in the app). Its label, icon and
+ * test id are HelpMenu's trigger's, drawn only when a host disables the slot.
+ */
+export const help: NavSlot = { ...slot("help"), label: "Help", icon: icon(CircleHelp), testId: "nav-help" };
+
+/**
  * The footer. Help sits beside Settings: the journeys, the docs and the
  * shortcuts, and the way back to a dismissed Setup Guide.
  */
-export const footer: readonly NavItem[] = [usageBilling, slot("help"), settings];
+export const footer: readonly NavItem[] = [usageBilling, help, settings];
 
 export const externalMark = <ArrowUpRight className="size-3.5" aria-hidden="true" />;

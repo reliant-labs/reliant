@@ -61,6 +61,17 @@ const (
 	// FileTooLargeToDownload: DownloadFile on a file over its whole-file cap
 	// (25 MB). FailedPrecondition; the message names the size and the cap.
 	FileTooLargeToDownload = "file_too_large_to_download"
+	// RangedDownloadUnsupported: ReadFileRange or PrepareFolderArchive on a
+	// machine whose Reliant predates ranged reads and folder archives.
+	// FailedPrecondition; the message names the machine to update.
+	RangedDownloadUnsupported = "ranged_download_unsupported"
+	// FileChangedDuringDownload: ReadFileRange named an if_version the file
+	// no longer has. FailedPrecondition; the download starts over.
+	FileChangedDuringDownload = "file_changed_during_download"
+	// FolderTooLargeToDownload: PrepareFolderArchive on a folder over the
+	// archive cap (max_folder_archive_size, or the entry cap).
+	// FailedPrecondition; the message names the limit.
+	FolderTooLargeToDownload = "folder_too_large_to_download"
 	// MachineNeedsUpdateForUploads: BeginFileUpload into the machine's
 	// uploads folder (USER_UPLOADS) on a daemon too old to have it.
 	// FailedPrecondition; the message names the machine to update.
@@ -97,6 +108,12 @@ const (
 	// (a shell command, a file edit). FailedPrecondition; start it on the
 	// app's machine (Compute.daemon_id) instead.
 	NoMachine = "no_machine"
+	// RateLimited: a service account's key, or its org's keys together, are
+	// at one of their run-start limits (internal/runlimit): runs started per
+	// minute, or runs pending or active at once. ResourceExhausted; nothing
+	// was started. RetryAfterHeader and a google.rpc.RetryInfo detail say
+	// when to retry.
+	RateLimited = "rate_limited"
 
 	// ScopeMissing is forge's accesstoken.ReasonScopeMissing: authenticated,
 	// but the credential lacks a scope; the scopes ride
@@ -135,3 +152,8 @@ const SubAgentChatHeader = "X-Reliant-Sub-Agent-Chat-Id"
 // OriginalRunIDHeader is the error metadata an IdempotencyKeyReused refusal
 // carries: the id of the run the key is bound to.
 const OriginalRunIDHeader = "X-Reliant-Original-Run-Id"
+
+// RetryAfterHeader is the error metadata a RateLimited refusal carries: the
+// whole seconds to wait before retrying (RFC 9110 Retry-After, delay form).
+// The server's CORS policy already exposes it.
+const RetryAfterHeader = "Retry-After"

@@ -3,6 +3,8 @@ package runtime
 
 import (
 	"fmt"
+	"strconv"
+	"strings"
 	"time"
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
@@ -102,6 +104,7 @@ func askPlacement(ctx workflow.Context, chatID, workflowID, scope string, ds *Da
 		Scope:      scope,
 		Pool:       ds.Pool,
 		Exclude:    exclude,
+		Priority:   runPlacementsFrom(ctx).placementPriority(),
 	}
 
 	start := workflow.Now(ctx)
@@ -225,6 +228,38 @@ type runPlacements struct {
 	// machines it failed on and the one it moved to. Nil until a node with
 	// a preflight starts.
 	preflights map[string]*nodePreflightEntry
+	// priority is the run's workflow's placement.priority when it is an
+	// integer literal (setPlacementPriority): the priority its placements
+	// wait at in a pool's queue, unless the firing that launched the chat
+	// recorded one (machinepool PlaceRunInput.Priority). Nil sends none.
+	priority *int32
+}
+
+// setPlacementPriority keeps the run's workflow's placement.priority for its
+// placements, when it is an integer literal. A CEL expression is the trigger
+// firing's to evaluate (it is over `trigger`), and is recorded on the firing
+// that launched the chat, which the placement reads; a run no trigger
+// launched waits at priority 0. Not a Temporal command: the value only rides
+// in the activity's input, which replay does not compare.
+func (r *runPlacements) setPlacementPriority(expr string) {
+	if r == nil {
+		return
+	}
+	n, err := strconv.ParseInt(strings.TrimSpace(expr), 10, 32)
+	if err != nil {
+		r.priority = nil
+		return
+	}
+	p := int32(n)
+	r.priority = &p
+}
+
+// placementPriority is the priority setPlacementPriority kept, or nil.
+func (r *runPlacements) placementPriority() *int32 {
+	if r == nil {
+		return nil
+	}
+	return r.priority
 }
 
 // placementEntry is one node's placement: done is set once it is decided, so

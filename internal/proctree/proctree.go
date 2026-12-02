@@ -35,8 +35,17 @@
 //     thread fails; no other command's does. The cgroup also lets a kill
 //     reach every process the command started, including any that left its
 //     process group with setsid (cgroup.kill).
+//     A command entering new namespaces — credsandbox's, which every
+//     `credentials: none` command is — is cloned into its cgroup like any
+//     other (clone3 takes CLONE_INTO_CGROUP with CLONE_NEWUSER); a kernel
+//     that refuses the combination starts it once more without one, and the
+//     daemon stops asking (cloneIntoCgroupRefused).
+//   - Each command cgroup gets the cpu.weight of the run it belongs to,
+//     where that run's root workflow declares one (placement.cpu_weight,
+//     CPUWeight), so a machine's priority work wins the CPU agents'
+//     commands contend for.
 //   - A command that cannot have a cgroup (no delegated subtree, or a
-//     command entering new namespaces) has its RLIMIT_NPROC lowered to
+//     kernel that refused one) has its RLIMIT_NPROC lowered to
 //     CommandsShare of the user's instead, applied with prlimit as soon as it
 //     has started. RLIMIT_NPROC counts every thread of the user — every other
 //     agent's too — so this is no per-command bound, only the daemon's
@@ -47,7 +56,8 @@
 //	/sys/fs/cgroup/daemon/   delegated; the daemon's cgroup's parent
 //	├── self/                the daemon
 //	└── commands/            pids.max: Sizing.Shared, all commands together
-//	    └── cmd-<pid>-<n>/   pids.max: Sizing.PerCommand, one command
+//	    └── cmd-<pid>-<n>/   pids.max: Sizing.PerCommand, one command;
+//	                         cpu.weight: its run's (CPUWeight)
 //
 // A command that reaches a limit is told so in its own output
 // (Tree.LimitNote): which limit, how many threads it refused, and the setting
@@ -62,6 +72,12 @@
 // internal/procledger for its lifetime, with the paths it holds: the init is
 // undumpable, and the ledger is how a workspace retirement knows what it holds
 // open without reading its descriptors (reliant#1998).
+//
+// Prepare also gives each command its own GOTMPDIR (gotmp_linux.go), and a
+// command run inside an agent worktree or a chat's scratch tree its tree's own
+// Go build cache overlay, when the machine's GOCACHEPROG is forge's cache
+// prog (gotreecache.go): transient trees' compiles go to a directory removed
+// with the tree (internal/diskwatch, gotreecache.go), not the shared cache.
 //
 //forge:exclude-contract: one concrete policy over exec.Cmd values and the daemon's own cgroup v2 subtree; local /proc and /sys only, no second implementation
 package proctree
@@ -183,6 +199,9 @@ type Limiter struct {
 	// nproc is the RLIMIT_NPROC a command with no cgroup gets; 0 leaves it
 	// alone.
 	nproc uint64
+	// goTrees is where commands get a Go build cache overlay of their tree's
+	// own (gotreecache.go); nil for none.
+	goTrees *goTreePolicy
 }
 
 // cgroupSeq numbers this process's commands: their cgroups, cmd-<pid>-<n>,
@@ -201,6 +220,15 @@ type Config struct {
 	// CgroupRoot overrides the detected delegated cgroup directory; tests
 	// use it. "-" turns cgroups off.
 	CgroupRoot string
+	// GoTreeCache is DaemonConfig go_tree_cache: "off" gives no command a
+	// Go build cache overlay of its tree's own (gotreecache.go); "" or "on"
+	// does, in the trees below WorktreeRoots and ScratchRoots.
+	GoTreeCache string
+	// WorktreeRoots hold agent worktrees, <root>/<project>/<name>, and
+	// ScratchRoots chats' scratch trees, <root>/<chat>/<agent>. A command
+	// run inside one gets that tree's overlay. None: no command does.
+	WorktreeRoots []string
+	ScratchRoots  []string
 }
 
 var (
@@ -245,6 +273,9 @@ func (l *Limiter) String() string {
 		} else {
 			s += fmt.Sprintf("; RLIMIT_NPROC %d per command (the rest of the user's threads are the daemon's reserve)", l.nproc)
 		}
+	}
+	if l.goTrees != nil && goTreeCacheSupported {
+		s += "; a command in an agent worktree or scratch tree builds into its tree's own Go cache overlay when GOCACHEPROG is forge's cache prog (go_tree_cache, env RELIANT_GO_TREE_CACHE)"
 	}
 	return s
 }
@@ -332,6 +363,10 @@ type Owner struct {
 	ChatID string
 	// Command is the command line as the caller gave it.
 	Command string
+	// CPUWeight is the cpu.weight the run the command belongs to declared
+	// (its root workflow's placement.cpu_weight; CPUWeight); 0 for none,
+	// which keeps the kernel's 100.
+	CPUWeight int
 }
 
 // Tree is one command's process tree. Its methods are safe on a nil *Tree.
@@ -379,6 +414,9 @@ func (l *Limiter) Prepare(cmd *exec.Cmd, owner Owner) *Tree {
 		t.prepareCgroup(cmd, seq)
 	}
 	t.prepareGoTmp(cmd, seq)
+	// And, inside an agent worktree or scratch tree, its tree's own Go
+	// build cache overlay (gotreecache.go).
+	l.prepareGoTreeCache(cmd)
 	return t
 }
 
@@ -408,10 +446,23 @@ func (l *Limiter) Reattach(pid int, cgroup string, owner Owner) *Tree {
 // the retry is made only when the cgroup itself is gone, and only once.
 func (t *Tree) Start(ctx context.Context, cmd *exec.Cmd) error {
 	err := cmd.Start()
-	if err != nil && t.cgroupVanished(err) {
+	switch {
+	case err == nil:
+	case t.cgroupVanished(err):
 		t.recreateCgroup(cmd, err)
 		renew(ctx, cmd)
 		err = cmd.Start()
+	case ctx.Err() == nil && t.cloneIntoCgroupFailed(cmd, err):
+		// A command entering namespaces that the kernel would not clone
+		// into its cgroup starts without one, bounded as it was before
+		// such commands had cgroups: a broken limiter never stops work.
+		cloneErr := err
+		t.dropCgroup(cmd)
+		renew(ctx, cmd)
+		err = cmd.Start()
+		if err == nil {
+			t.rememberCgroupRefusal(cloneErr)
+		}
 	}
 	pid := 0
 	if err == nil {

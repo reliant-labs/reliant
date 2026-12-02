@@ -61,6 +61,10 @@ type InboundEvent struct {
 	// Reliant made (see Enricher). Evidence only: it is never recorded and never
 	// reaches a filter. nil for a source that has none.
 	Echo *provenance.Echo
+	// PlacementPriority is a manual fire's own placement priority
+	// (FireTriggerRequest.placement_priority), recorded on the event row.
+	// nil for every event a source sent.
+	PlacementPriority *int32
 }
 
 // AcceptOptions modify Accept.
@@ -242,19 +246,20 @@ func (in *Intake) Accept(ctx context.Context, trigger *core.Trigger, ev InboundE
 	}
 	dedupeKey := in.declaredDedupeKeyAt(ctx, trigger, decl, ev, occurredAt, dedupeAt)
 	row := &core.TriggerEvent{
-		ID:            uuid.NewString(),
-		TriggerID:     &trigger.ID,
-		UserID:        trigger.UserID,
-		Kind:          ev.Kind,
-		DedupeKey:     dedupeKey,
-		OccurredAt:    occurredAt,
-		Payload:       ev.Payload,
-		Sender:        ev.Sender,
-		Origin:        origin,
-		Outcome:       outcome,
-		OutcomeDetail: detail,
-		Definition:    def,
-		CreatedAt:     in.now().UTC(),
+		ID:                uuid.NewString(),
+		TriggerID:         &trigger.ID,
+		UserID:            trigger.UserID,
+		Kind:              ev.Kind,
+		DedupeKey:         dedupeKey,
+		OccurredAt:        occurredAt,
+		Payload:           ev.Payload,
+		Sender:            ev.Sender,
+		Origin:            origin,
+		Outcome:           outcome,
+		OutcomeDetail:     detail,
+		Definition:        def,
+		CreatedAt:         in.now().UTC(),
+		PlacementPriority: ev.PlacementPriority,
 	}
 	var created bool
 	if opts.Receipt != nil {

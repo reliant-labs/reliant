@@ -193,7 +193,7 @@ func (h *saHarness) serve(t *testing.T, rpcs []rpc, tokens map[string]string) {
 	interceptor, err := NewAuthInterceptor(auth.Settings{Mode: auth.ModeAPIKey, APIKey: "sa-harness-shared-key"},
 		middleware.UnauthenticatedProcedures)
 	require.NoError(t, err)
-	client := accesstokenclient.New(accesstokenclient.Deps{BaseURL: cp.URL, Sign: func() (string, error) { return "signed", nil }})
+	client := accesstokenclient.New(accesstokenclient.Deps{BaseURL: cp.URL, Sign: func() (string, error) { return "signed", nil }, HTTPClient: cp.Client()})
 	interceptor.SetAccessTokenIntrospector(accesstokenclient.NewCachedIntrospector(client))
 	h.interceptor = interceptor
 

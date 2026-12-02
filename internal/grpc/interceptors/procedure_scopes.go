@@ -26,7 +26,9 @@ import (
 // The inbox slice (forge pkg/accesstoken/inbox.go) is mapped the same way:
 // ListInbox (which is also the counts call, limit 0) needs inbox:read,
 // Dismiss and Restore need inbox:manage, ResolveQuestion needs
-// questions:answer. Approve, Deny, BatchApprove and BatchDeny need
+// questions:answer (and its handler refuses a machine-bound credential,
+// auth.RequireNotMachineBound: a person's own token answers, an agent's run
+// never does). Approve, Deny, BatchApprove and BatchDeny need
 // approvals:decide (owner decision 2026-11-06), EXPLICITLY: reliant:api does not
 // satisfy them here (explicitScopeProcedures), though Set.Permits implies it
 // elsewhere. This is only the first gate: the approval handler refuses every

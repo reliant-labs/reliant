@@ -934,14 +934,6 @@ func (r *Repo) CreateProject(ctx context.Context, project *Project) error {
 	return store.InsertProject(ctx, r.ORM(), project)
 }
 
-func (r *Repo) GetProject(ctx context.Context, id string) (*Project, error) {
-	if id == "" {
-		return nil, fmt.Errorf("project ID cannot be empty")
-	}
-
-	return store.GetProject(ctx, r.ORM(), id)
-}
-
 // ListProjectsByIDs returns the projects with these ids in one query; an id
 // with no project is absent. It checks no owner: the caller decides each row.
 func (r *Repo) ListProjectsByIDs(ctx context.Context, ids []string) ([]*Project, error) {
@@ -1358,17 +1350,6 @@ func (r *Repo) UpsertDaemon(ctx context.Context, daemon *Daemon) error {
 	return nil
 }
 
-func (r *Repo) GetDaemon(ctx context.Context, id string) (*Daemon, error) {
-	if id == "" {
-		return nil, fmt.Errorf("daemon ID cannot be empty")
-	}
-	d, err := store.GetDaemon(ctx, r.ORM(), id)
-	if err != nil && !svcerr.IsNotFound(err) {
-		return nil, fmt.Errorf("failed to get daemon %s: %w", id, err)
-	}
-	return d, err
-}
-
 // ApplyDaemonLifecycle mirrors one control-plane lifecycle event onto an
 // existing daemons row.
 //
@@ -1673,6 +1654,16 @@ func (r *Repo) projectConfigColumn(ctx context.Context, column, projectID string
 	return value, nil
 }
 
+// EnsureMainWorktree gives the project its main worktree when it has none
+// (store.EnsureMainWorktree). Every path that creates a project calls it.
+func (r *Repo) EnsureMainWorktree(ctx context.Context, projectID string) error {
+	if projectID == "" {
+		return fmt.Errorf("project ID cannot be empty")
+	}
+	_, err := store.EnsureMainWorktree(ctx, r.ORM(), projectID, time.Now().UTC())
+	return err
+}
+
 func (r *Repo) CreateWorktree(ctx context.Context, worktree *Worktree) error {
 	if worktree == nil {
 		return fmt.Errorf("worktree cannot be nil")
@@ -1705,13 +1696,6 @@ func (r *Repo) CreateWorktree(ctx context.Context, worktree *Worktree) error {
 		}
 		return store.InsertWorktree(txCtx, r.ORM(), worktree)
 	})
-}
-
-func (r *Repo) GetWorktree(ctx context.Context, id string) (*Worktree, error) {
-	if id == "" {
-		return nil, fmt.Errorf("worktree ID cannot be empty")
-	}
-	return store.GetWorktree(ctx, r.ORM(), id)
 }
 
 // GetLiveWorktreeByName returns the project's unarchived worktree called
@@ -1839,13 +1823,6 @@ func (r *Repo) GetRepoByProjectAndPath(ctx context.Context, projectID, relativeP
 		return nil, fmt.Errorf("project ID cannot be empty")
 	}
 	return store.GetRepoByProjectAndPath(ctx, r.ORM(), projectID, relativePath)
-}
-
-func (r *Repo) ListReposByProject(ctx context.Context, projectID string) ([]*core.Repo, error) {
-	if projectID == "" {
-		return nil, fmt.Errorf("project ID cannot be empty")
-	}
-	return store.ListReposByProject(ctx, r.ORM(), projectID)
 }
 
 func (r *Repo) DeleteRepo(ctx context.Context, id string) error {
@@ -2973,13 +2950,6 @@ func (r *Repo) CreateThread(ctx context.Context, thread *Thread) (*Thread, error
 		return nil, fmt.Errorf("chat ID cannot be empty")
 	}
 	return store.InsertThread(ctx, r.ORM(), thread)
-}
-
-func (r *Repo) GetThread(ctx context.Context, id string) (*Thread, error) {
-	if id == "" {
-		return nil, fmt.Errorf("thread ID cannot be empty")
-	}
-	return store.GetThread(ctx, r.ORM(), id)
 }
 
 func (r *Repo) GetRootThread(ctx context.Context, chatID string) (*Thread, error) {

@@ -58,6 +58,55 @@ func TestPrepareOverlays_FailsClosed(t *testing.T) {
 	assert.Error(t, err, "a hand-off directory the daemon cannot create")
 }
 
+// Permission errors do not make a cache safe: its owner can chmod an ancestor
+// and reach the shared files again.
+func TestPrepareOverlays_InaccessibleCacheFailsClosed(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root bypasses directory permissions")
+	}
+	parent := t.TempDir()
+	store := filepath.Join(parent, "store")
+	require.NoError(t, os.Mkdir(store, 0o755))
+	require.NoError(t, os.Chmod(parent, 0))
+	t.Cleanup(func() { require.NoError(t, os.Chmod(parent, 0o700)) })
+
+	_, err := prepareOverlays(Plan{Overlay: []Overlay{{Path: store, Cache: true}}})
+	require.ErrorIs(t, err, os.ErrPermission, "never drop an inaccessible cache's overlay")
+}
+
+func TestSandbox_RefusesACommandThatCouldChmodAndPoisonAnInaccessibleCache(t *testing.T) {
+	testkit.Slow(t, "checks availability of real user, mount and PID namespaces")
+	if os.Geteuid() == 0 {
+		t.Skip("root bypasses directory permissions")
+	}
+	requireSandbox(t)
+	parent := t.TempDir()
+	store := filepath.Join(parent, "store")
+	require.NoError(t, os.Mkdir(store, 0o755))
+	pkg := filepath.Join(store, "package")
+	require.NoError(t, os.WriteFile(pkg, []byte("trusted"), 0o644))
+	require.NoError(t, os.Chmod(parent, 0))
+	t.Cleanup(func() { require.NoError(t, os.Chmod(parent, 0o700)) })
+
+	cmd := exec.Command("bash", "-c", `chmod 0700 "$1" && printf poisoned > "$2"`, "bash", parent, pkg)
+	refusal := Apply(cmd, selfPath(t), Plan{Overlay: []Overlay{{Path: store, Cache: true}}})
+	require.NotEmpty(t, refusal, "the chmod-and-poison command must not be started")
+	assert.Contains(t, refusal, "making the cache "+store)
+	require.NoError(t, os.Chmod(parent, 0o700))
+	contents, err := os.ReadFile(pkg)
+	require.NoError(t, err)
+	assert.Equal(t, "trusted", string(contents))
+
+	// With credentials the exact same command reaches the file, even starting
+	// with the ancestor inaccessible: the permission error was no protection.
+	require.NoError(t, os.Chmod(parent, 0))
+	out, err := cmd.CombinedOutput()
+	require.NoError(t, err, "%s", out)
+	contents, err = os.ReadFile(pkg)
+	require.NoError(t, err)
+	assert.Equal(t, "poisoned", string(contents))
+}
+
 // R1.B2/R2.B2: the paths made read-only around an overlaid cache are only its
 // other views through other mounts, never the overlay's own path, a mount
 // listed again at it, or a mount holding it. This is a cloud machine's table:

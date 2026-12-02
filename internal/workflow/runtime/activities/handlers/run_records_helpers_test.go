@@ -13,6 +13,9 @@ import (
 // is (or wraps) a *db.Repo. A mock store brings its own MockRunRecords.
 func workflowStatusDeps(repo WorkflowStatusStore) WorkflowStatusDeps {
 	d := WorkflowStatusDeps{Repo: repo}
+	if w, ok := repo.(TransitionMessageWriter); ok {
+		d.Messages = w
+	}
 	if o, ok := repo.(interface{ ORM() *orm.Client }); ok && o.ORM() != nil {
 		d.MachinePause = store.NewChatExtStore(o.ORM())
 		d.Triggers = NewTriggerReads(o.ORM())

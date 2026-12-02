@@ -16,8 +16,12 @@
  *                                  still honoured (LEGACY_TOUR_STEP_IDS)
  */
 
-/** Every journey, in picker order. */
-export const JOURNEY_IDS = ["forge", "workflows"] as const;
+/**
+ * Every journey, in picker order. `demo` is the public demo's whole-product
+ * tour (src/demoLayer/tour.tsx), which replaces the other two there and runs
+ * nowhere else.
+ */
+export const JOURNEY_IDS = ["demo", "forge", "workflows"] as const;
 
 export type JourneyId = (typeof JOURNEY_IDS)[number];
 
@@ -25,8 +29,9 @@ export function isJourneyId(value: unknown): value is JourneyId {
   return typeof value === "string" && (JOURNEY_IDS as readonly string[]).includes(value);
 }
 
-/** The other journey: what "Try the other journey" offers. */
-export function otherJourney(journey: JourneyId): JourneyId {
+/** The other journey: what "Try the other journey" offers. The demo's tour is the whole product, so it has none. */
+export function otherJourney(journey: JourneyId): JourneyId | null {
+  if (journey === "demo") return null;
   return journey === "forge" ? "workflows" : "forge";
 }
 

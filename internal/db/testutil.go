@@ -8,9 +8,11 @@ import (
 	"database/sql"
 	"encoding/base64"
 	"encoding/hex"
+	"flag"
 	"fmt"
 	"io/fs"
 	"sort"
+	"strconv"
 	"sync"
 	"testing"
 	"time"
@@ -198,6 +200,36 @@ func PrepareTestDatabases() (release func(), err error) {
 	}, nil
 }
 
+// testDBParallelism is the -parallel floor WidenTestParallelism sets.
+const testDBParallelism = 8
+
+// WidenTestParallelism raises -test.parallel to at least testDBParallelism
+// (8), unless the run set -parallel itself, for a package's TestMain. Call it
+// before m.Run.
+//
+// -parallel defaults to GOMAXPROCS, and the merge gate runs Go tests with
+// GOMAXPROCS at half its CPU budget: 2 on a loaded host. A DB-backed test
+// spends nearly all its time waiting on Postgres rather than on a CPU, so at 2
+// a package of several hundred of them ran two at a time and took 150-190s
+// idle and past the 5m -short timeout on a loaded host; at 8 it takes ~55s
+// under the same load. 8 is still below what a plain `go test` on a
+// workstation already runs (GOMAXPROCS is the core count there), so the
+// server's connections see nothing new.
+func WidenTestParallelism() {
+	if !flag.Parsed() {
+		flag.Parse()
+	}
+	set := false
+	flag.Visit(func(f *flag.Flag) { set = set || f.Name == "test.parallel" })
+	f := flag.Lookup("test.parallel")
+	if set || f == nil {
+		return
+	}
+	if n, err := strconv.Atoi(f.Value.String()); err == nil && n < testDBParallelism {
+		_ = f.Value.Set(strconv.Itoa(testDBParallelism))
+	}
+}
+
 // testDBSupply takes the copy and the drop of a test's database off the test's
 // own time, for a process whose TestMain called PrepareTestDatabases.
 //
@@ -221,6 +253,13 @@ type testDBSupply struct {
 	mu      sync.Mutex
 	stopped bool
 	drops   sync.WaitGroup
+	// made is the DSN of every copy the workers made, for a test of the
+	// supply that must find each one dropped whatever else the process holds.
+	made []string
+
+	// outer is the supply this one replaced as the process's, restored when
+	// this one stops: a test of the supply runs inside a TestMain's.
+	outer *testDBSupply
 }
 
 type preparedTestDB struct {
@@ -251,7 +290,7 @@ func startTestDBSupply(key string) *testDBSupply {
 		go s.fill(key)
 	}
 	activeSupplyMu.Lock()
-	activeSupply = s
+	s.outer, activeSupply = activeSupply, s
 	activeSupplyMu.Unlock()
 	return s
 }
@@ -278,6 +317,9 @@ func (s *testDBSupply) fill(key string) {
 		if err != nil {
 			return
 		}
+		s.mu.Lock()
+		s.made = append(s.made, dsn)
+		s.mu.Unlock()
 		select {
 		case s.ready <- preparedTestDB{raw: raw, dsn: dsn, cleanup: cleanup}:
 		case <-s.done:
@@ -331,7 +373,7 @@ func (s *testDBSupply) stop() { s.stopOnce.Do(s.stopNow) }
 func (s *testDBSupply) stopNow() {
 	activeSupplyMu.Lock()
 	if activeSupply == s {
-		activeSupply = nil
+		activeSupply = s.outer
 	}
 	activeSupplyMu.Unlock()
 	close(s.done)
