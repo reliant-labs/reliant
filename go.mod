@@ -43,7 +43,7 @@ require (
 	github.com/prometheus/client_golang v1.25.0
 	github.com/prometheus/client_model v0.6.3
 	github.com/reliant-labs/forge v1.21.1-0.20261201213741-d93d4ae0b5eb
-	github.com/reliant-labs/reliant/sdk/go v0.0.0-20261118022545-a03a070e8d9f
+	github.com/reliant-labs/reliant/sdk/go v0.0.0-20261202040959-c3b112c0dc4d
 	github.com/robfig/cron/v3 v3.0.1
 	github.com/spf13/cobra v1.10.2
 	github.com/spf13/pflag v1.1.0
