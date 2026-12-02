@@ -1750,10 +1750,12 @@ message ManagedDatabase {
   // databases up and this one is not backed up yet.
   string last_backup_error = 17;
   // How far back, in days, backups of this database are kept: the retention
-  // in effect for it (the environment's today; a per-database
-  // declaration's once that ships). Unset when backups are not active for
+  // in effect for it, its own declaration (declared_retention_days) when it
+  // makes one, else the environment's. Unset when backups are not active for
   // this database. backup_retention_days carries the same value, with 0 for
-  // unset, for clients that predate this field.
+  // unset, for clients that predate this field. A raised retention is a
+  // promise the window grows into: earliest_restorable_time shows how far
+  // back it reaches today.
   optional int32 effective_retention_days = 18;
   // Where the database comes from: declared in main.k (BUNDLE) or restored
   // from a backup by the platform (RESTORE). UNSPECIFIED only from a server
@@ -1768,6 +1770,13 @@ message ManagedDatabase {
   optional int64 backup_bytes = 20;
   // When backup_bytes was measured. Unset exactly when backup_bytes is.
   google.protobuf.Timestamp backup_bytes_measured_at = 21;
+  // The backup retention this database's declaration asks for, in days
+  // (forge's backup.retentionDays, 1 to 35, 7 when the block is declared
+  // empty). Unset when it declares none, and the environment's retention
+  // applies. A deleted database's backups are kept for the larger of this
+  // and the 14-day purge grace.
+  optional int32 declared_retention_days = 25;
+
   // Why no instance of the database runs, as the platform last observed it;
   // UNSPECIFIED while it runs, and from a server that predates this field.
   // SLEEPING: the platform hibernated it because nothing used it for its idle

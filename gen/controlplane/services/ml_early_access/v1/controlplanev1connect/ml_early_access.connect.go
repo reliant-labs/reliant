@@ -57,6 +57,21 @@ const (
 	// MlEarlyAccessServiceListMlFindingsProcedure is the fully-qualified name of the
 	// MlEarlyAccessService's ListMlFindings RPC.
 	MlEarlyAccessServiceListMlFindingsProcedure = "/controlplane.v1.MlEarlyAccessService/ListMlFindings"
+	// MlEarlyAccessServiceAssignMlFindingProcedure is the fully-qualified name of the
+	// MlEarlyAccessService's AssignMlFinding RPC.
+	MlEarlyAccessServiceAssignMlFindingProcedure = "/controlplane.v1.MlEarlyAccessService/AssignMlFinding"
+	// MlEarlyAccessServiceSnoozeMlFindingProcedure is the fully-qualified name of the
+	// MlEarlyAccessService's SnoozeMlFinding RPC.
+	MlEarlyAccessServiceSnoozeMlFindingProcedure = "/controlplane.v1.MlEarlyAccessService/SnoozeMlFinding"
+	// MlEarlyAccessServiceResolveMlFindingProcedure is the fully-qualified name of the
+	// MlEarlyAccessService's ResolveMlFinding RPC.
+	MlEarlyAccessServiceResolveMlFindingProcedure = "/controlplane.v1.MlEarlyAccessService/ResolveMlFinding"
+	// MlEarlyAccessServiceReopenMlFindingProcedure is the fully-qualified name of the
+	// MlEarlyAccessService's ReopenMlFinding RPC.
+	MlEarlyAccessServiceReopenMlFindingProcedure = "/controlplane.v1.MlEarlyAccessService/ReopenMlFinding"
+	// MlEarlyAccessServiceListMlFindingHistoryProcedure is the fully-qualified name of the
+	// MlEarlyAccessService's ListMlFindingHistory RPC.
+	MlEarlyAccessServiceListMlFindingHistoryProcedure = "/controlplane.v1.MlEarlyAccessService/ListMlFindingHistory"
 	// MlEarlyAccessServiceListMlExperimentsProcedure is the fully-qualified name of the
 	// MlEarlyAccessService's ListMlExperiments RPC.
 	MlEarlyAccessServiceListMlExperimentsProcedure = "/controlplane.v1.MlEarlyAccessService/ListMlExperiments"
@@ -149,8 +164,43 @@ type MlEarlyAccessServiceClient interface {
 	// per scope with its subjects inside, each with its impact, evidence and
 	// the adopt-first fix.
 	//
-	// forge:custom — an early-access read with no table behind it yet.
+	// It reads the findings store the evaluator keeps (stored = true), where a
+	// finding carries its triage state, first and last seen. An org the
+	// evaluator has not recorded yet is answered as before, computed on read
+	// (stored = false): every finding OPEN and last seen at the read.
+	//
+	// forge:custom — the findings store is keyed by rule and subject, not an
+	// entity of the generic CRUD kit.
 	ListMlFindings(context.Context, *connect.Request[v1.ListMlFindingsRequest]) (*connect.Response[v1.ListMlFindingsResponse], error)
+	// AssignMlFinding assigns a finding to an org member, or unassigns it
+	// when assignee is empty. An open finding becomes ASSIGNED; unassigned it
+	// becomes OPEN again. A resolved finding is reopened first (ReopenMlFinding).
+	//
+	// forge:custom — a triage transition on a stored finding.
+	AssignMlFinding(context.Context, *connect.Request[v1.AssignMlFindingRequest]) (*connect.Response[v1.AssignMlFindingResponse], error)
+	// SnoozeMlFinding hides a finding until a time: it is SNOOZED until then,
+	// and reads as OPEN (ASSIGNED when it has an assignee) after.
+	//
+	// forge:custom — a triage transition on a stored finding.
+	SnoozeMlFinding(context.Context, *connect.Request[v1.SnoozeMlFindingRequest]) (*connect.Response[v1.SnoozeMlFindingResponse], error)
+	// ResolveMlFinding resolves a finding by hand: it becomes RESOLVED with the
+	// reason. While its rule still fires it stays resolved; it reopens only
+	// when the rule clears and then fires again.
+	//
+	// forge:custom — a triage transition on a stored finding.
+	ResolveMlFinding(context.Context, *connect.Request[v1.ResolveMlFindingRequest]) (*connect.Response[v1.ResolveMlFindingResponse], error)
+	// ReopenMlFinding reopens a resolved, fixed, dismissed or snoozed finding:
+	// OPEN, or ASSIGNED when it keeps an assignee.
+	//
+	// forge:custom — a triage transition on a stored finding.
+	ReopenMlFinding(context.Context, *connect.Request[v1.ReopenMlFindingRequest]) (*connect.Response[v1.ReopenMlFindingResponse], error)
+	// ListMlFindingHistory lists a stored finding's history, newest first:
+	// every transition the evaluator (opened, cleared, recurred) and people
+	// (assigned, snoozed, resolved, reopened) made, with actor and reason.
+	// A finding the store does not hold is NotFound.
+	//
+	// forge:custom — an append-only history of a stored finding.
+	ListMlFindingHistory(context.Context, *connect.Request[v1.ListMlFindingHistoryRequest]) (*connect.Response[v1.ListMlFindingHistoryResponse], error)
 	// ListMlExperiments lists experiments: named lines of work whose runs are
 	// compared with each other.
 	//
@@ -308,6 +358,37 @@ func NewMlEarlyAccessServiceClient(httpClient connect.HTTPClient, baseURL string
 			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
 			connect.WithClientOptions(opts...),
 		),
+		assignMlFinding: connect.NewClient[v1.AssignMlFindingRequest, v1.AssignMlFindingResponse](
+			httpClient,
+			baseURL+MlEarlyAccessServiceAssignMlFindingProcedure,
+			connect.WithSchema(mlEarlyAccessServiceMethods.ByName("AssignMlFinding")),
+			connect.WithClientOptions(opts...),
+		),
+		snoozeMlFinding: connect.NewClient[v1.SnoozeMlFindingRequest, v1.SnoozeMlFindingResponse](
+			httpClient,
+			baseURL+MlEarlyAccessServiceSnoozeMlFindingProcedure,
+			connect.WithSchema(mlEarlyAccessServiceMethods.ByName("SnoozeMlFinding")),
+			connect.WithClientOptions(opts...),
+		),
+		resolveMlFinding: connect.NewClient[v1.ResolveMlFindingRequest, v1.ResolveMlFindingResponse](
+			httpClient,
+			baseURL+MlEarlyAccessServiceResolveMlFindingProcedure,
+			connect.WithSchema(mlEarlyAccessServiceMethods.ByName("ResolveMlFinding")),
+			connect.WithClientOptions(opts...),
+		),
+		reopenMlFinding: connect.NewClient[v1.ReopenMlFindingRequest, v1.ReopenMlFindingResponse](
+			httpClient,
+			baseURL+MlEarlyAccessServiceReopenMlFindingProcedure,
+			connect.WithSchema(mlEarlyAccessServiceMethods.ByName("ReopenMlFinding")),
+			connect.WithClientOptions(opts...),
+		),
+		listMlFindingHistory: connect.NewClient[v1.ListMlFindingHistoryRequest, v1.ListMlFindingHistoryResponse](
+			httpClient,
+			baseURL+MlEarlyAccessServiceListMlFindingHistoryProcedure,
+			connect.WithSchema(mlEarlyAccessServiceMethods.ByName("ListMlFindingHistory")),
+			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+			connect.WithClientOptions(opts...),
+		),
 		listMlExperiments: connect.NewClient[v1.ListMlExperimentsRequest, v1.ListMlExperimentsResponse](
 			httpClient,
 			baseURL+MlEarlyAccessServiceListMlExperimentsProcedure,
@@ -425,6 +506,11 @@ type mlEarlyAccessServiceClient struct {
 	getMlStack              *connect.Client[v1.GetMlStackRequest, v1.GetMlStackResponse]
 	getMlQueues             *connect.Client[v1.GetMlQueuesRequest, v1.GetMlQueuesResponse]
 	listMlFindings          *connect.Client[v1.ListMlFindingsRequest, v1.ListMlFindingsResponse]
+	assignMlFinding         *connect.Client[v1.AssignMlFindingRequest, v1.AssignMlFindingResponse]
+	snoozeMlFinding         *connect.Client[v1.SnoozeMlFindingRequest, v1.SnoozeMlFindingResponse]
+	resolveMlFinding        *connect.Client[v1.ResolveMlFindingRequest, v1.ResolveMlFindingResponse]
+	reopenMlFinding         *connect.Client[v1.ReopenMlFindingRequest, v1.ReopenMlFindingResponse]
+	listMlFindingHistory    *connect.Client[v1.ListMlFindingHistoryRequest, v1.ListMlFindingHistoryResponse]
 	listMlExperiments       *connect.Client[v1.ListMlExperimentsRequest, v1.ListMlExperimentsResponse]
 	listMlRuns              *connect.Client[v1.ListMlRunsRequest, v1.ListMlRunsResponse]
 	getMlRun                *connect.Client[v1.GetMlRunRequest, v1.GetMlRunResponse]
@@ -482,6 +568,31 @@ func (c *mlEarlyAccessServiceClient) GetMlQueues(ctx context.Context, req *conne
 // ListMlFindings calls controlplane.v1.MlEarlyAccessService.ListMlFindings.
 func (c *mlEarlyAccessServiceClient) ListMlFindings(ctx context.Context, req *connect.Request[v1.ListMlFindingsRequest]) (*connect.Response[v1.ListMlFindingsResponse], error) {
 	return c.listMlFindings.CallUnary(ctx, req)
+}
+
+// AssignMlFinding calls controlplane.v1.MlEarlyAccessService.AssignMlFinding.
+func (c *mlEarlyAccessServiceClient) AssignMlFinding(ctx context.Context, req *connect.Request[v1.AssignMlFindingRequest]) (*connect.Response[v1.AssignMlFindingResponse], error) {
+	return c.assignMlFinding.CallUnary(ctx, req)
+}
+
+// SnoozeMlFinding calls controlplane.v1.MlEarlyAccessService.SnoozeMlFinding.
+func (c *mlEarlyAccessServiceClient) SnoozeMlFinding(ctx context.Context, req *connect.Request[v1.SnoozeMlFindingRequest]) (*connect.Response[v1.SnoozeMlFindingResponse], error) {
+	return c.snoozeMlFinding.CallUnary(ctx, req)
+}
+
+// ResolveMlFinding calls controlplane.v1.MlEarlyAccessService.ResolveMlFinding.
+func (c *mlEarlyAccessServiceClient) ResolveMlFinding(ctx context.Context, req *connect.Request[v1.ResolveMlFindingRequest]) (*connect.Response[v1.ResolveMlFindingResponse], error) {
+	return c.resolveMlFinding.CallUnary(ctx, req)
+}
+
+// ReopenMlFinding calls controlplane.v1.MlEarlyAccessService.ReopenMlFinding.
+func (c *mlEarlyAccessServiceClient) ReopenMlFinding(ctx context.Context, req *connect.Request[v1.ReopenMlFindingRequest]) (*connect.Response[v1.ReopenMlFindingResponse], error) {
+	return c.reopenMlFinding.CallUnary(ctx, req)
+}
+
+// ListMlFindingHistory calls controlplane.v1.MlEarlyAccessService.ListMlFindingHistory.
+func (c *mlEarlyAccessServiceClient) ListMlFindingHistory(ctx context.Context, req *connect.Request[v1.ListMlFindingHistoryRequest]) (*connect.Response[v1.ListMlFindingHistoryResponse], error) {
+	return c.listMlFindingHistory.CallUnary(ctx, req)
 }
 
 // ListMlExperiments calls controlplane.v1.MlEarlyAccessService.ListMlExperiments.
@@ -605,8 +716,43 @@ type MlEarlyAccessServiceHandler interface {
 	// per scope with its subjects inside, each with its impact, evidence and
 	// the adopt-first fix.
 	//
-	// forge:custom — an early-access read with no table behind it yet.
+	// It reads the findings store the evaluator keeps (stored = true), where a
+	// finding carries its triage state, first and last seen. An org the
+	// evaluator has not recorded yet is answered as before, computed on read
+	// (stored = false): every finding OPEN and last seen at the read.
+	//
+	// forge:custom — the findings store is keyed by rule and subject, not an
+	// entity of the generic CRUD kit.
 	ListMlFindings(context.Context, *connect.Request[v1.ListMlFindingsRequest]) (*connect.Response[v1.ListMlFindingsResponse], error)
+	// AssignMlFinding assigns a finding to an org member, or unassigns it
+	// when assignee is empty. An open finding becomes ASSIGNED; unassigned it
+	// becomes OPEN again. A resolved finding is reopened first (ReopenMlFinding).
+	//
+	// forge:custom — a triage transition on a stored finding.
+	AssignMlFinding(context.Context, *connect.Request[v1.AssignMlFindingRequest]) (*connect.Response[v1.AssignMlFindingResponse], error)
+	// SnoozeMlFinding hides a finding until a time: it is SNOOZED until then,
+	// and reads as OPEN (ASSIGNED when it has an assignee) after.
+	//
+	// forge:custom — a triage transition on a stored finding.
+	SnoozeMlFinding(context.Context, *connect.Request[v1.SnoozeMlFindingRequest]) (*connect.Response[v1.SnoozeMlFindingResponse], error)
+	// ResolveMlFinding resolves a finding by hand: it becomes RESOLVED with the
+	// reason. While its rule still fires it stays resolved; it reopens only
+	// when the rule clears and then fires again.
+	//
+	// forge:custom — a triage transition on a stored finding.
+	ResolveMlFinding(context.Context, *connect.Request[v1.ResolveMlFindingRequest]) (*connect.Response[v1.ResolveMlFindingResponse], error)
+	// ReopenMlFinding reopens a resolved, fixed, dismissed or snoozed finding:
+	// OPEN, or ASSIGNED when it keeps an assignee.
+	//
+	// forge:custom — a triage transition on a stored finding.
+	ReopenMlFinding(context.Context, *connect.Request[v1.ReopenMlFindingRequest]) (*connect.Response[v1.ReopenMlFindingResponse], error)
+	// ListMlFindingHistory lists a stored finding's history, newest first:
+	// every transition the evaluator (opened, cleared, recurred) and people
+	// (assigned, snoozed, resolved, reopened) made, with actor and reason.
+	// A finding the store does not hold is NotFound.
+	//
+	// forge:custom — an append-only history of a stored finding.
+	ListMlFindingHistory(context.Context, *connect.Request[v1.ListMlFindingHistoryRequest]) (*connect.Response[v1.ListMlFindingHistoryResponse], error)
 	// ListMlExperiments lists experiments: named lines of work whose runs are
 	// compared with each other.
 	//
@@ -760,6 +906,37 @@ func NewMlEarlyAccessServiceHandler(svc MlEarlyAccessServiceHandler, opts ...con
 		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
 		connect.WithHandlerOptions(opts...),
 	)
+	mlEarlyAccessServiceAssignMlFindingHandler := connect.NewUnaryHandler(
+		MlEarlyAccessServiceAssignMlFindingProcedure,
+		svc.AssignMlFinding,
+		connect.WithSchema(mlEarlyAccessServiceMethods.ByName("AssignMlFinding")),
+		connect.WithHandlerOptions(opts...),
+	)
+	mlEarlyAccessServiceSnoozeMlFindingHandler := connect.NewUnaryHandler(
+		MlEarlyAccessServiceSnoozeMlFindingProcedure,
+		svc.SnoozeMlFinding,
+		connect.WithSchema(mlEarlyAccessServiceMethods.ByName("SnoozeMlFinding")),
+		connect.WithHandlerOptions(opts...),
+	)
+	mlEarlyAccessServiceResolveMlFindingHandler := connect.NewUnaryHandler(
+		MlEarlyAccessServiceResolveMlFindingProcedure,
+		svc.ResolveMlFinding,
+		connect.WithSchema(mlEarlyAccessServiceMethods.ByName("ResolveMlFinding")),
+		connect.WithHandlerOptions(opts...),
+	)
+	mlEarlyAccessServiceReopenMlFindingHandler := connect.NewUnaryHandler(
+		MlEarlyAccessServiceReopenMlFindingProcedure,
+		svc.ReopenMlFinding,
+		connect.WithSchema(mlEarlyAccessServiceMethods.ByName("ReopenMlFinding")),
+		connect.WithHandlerOptions(opts...),
+	)
+	mlEarlyAccessServiceListMlFindingHistoryHandler := connect.NewUnaryHandler(
+		MlEarlyAccessServiceListMlFindingHistoryProcedure,
+		svc.ListMlFindingHistory,
+		connect.WithSchema(mlEarlyAccessServiceMethods.ByName("ListMlFindingHistory")),
+		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+		connect.WithHandlerOptions(opts...),
+	)
 	mlEarlyAccessServiceListMlExperimentsHandler := connect.NewUnaryHandler(
 		MlEarlyAccessServiceListMlExperimentsProcedure,
 		svc.ListMlExperiments,
@@ -882,6 +1059,16 @@ func NewMlEarlyAccessServiceHandler(svc MlEarlyAccessServiceHandler, opts ...con
 			mlEarlyAccessServiceGetMlQueuesHandler.ServeHTTP(w, r)
 		case MlEarlyAccessServiceListMlFindingsProcedure:
 			mlEarlyAccessServiceListMlFindingsHandler.ServeHTTP(w, r)
+		case MlEarlyAccessServiceAssignMlFindingProcedure:
+			mlEarlyAccessServiceAssignMlFindingHandler.ServeHTTP(w, r)
+		case MlEarlyAccessServiceSnoozeMlFindingProcedure:
+			mlEarlyAccessServiceSnoozeMlFindingHandler.ServeHTTP(w, r)
+		case MlEarlyAccessServiceResolveMlFindingProcedure:
+			mlEarlyAccessServiceResolveMlFindingHandler.ServeHTTP(w, r)
+		case MlEarlyAccessServiceReopenMlFindingProcedure:
+			mlEarlyAccessServiceReopenMlFindingHandler.ServeHTTP(w, r)
+		case MlEarlyAccessServiceListMlFindingHistoryProcedure:
+			mlEarlyAccessServiceListMlFindingHistoryHandler.ServeHTTP(w, r)
 		case MlEarlyAccessServiceListMlExperimentsProcedure:
 			mlEarlyAccessServiceListMlExperimentsHandler.ServeHTTP(w, r)
 		case MlEarlyAccessServiceListMlRunsProcedure:
@@ -951,6 +1138,26 @@ func (UnimplementedMlEarlyAccessServiceHandler) GetMlQueues(context.Context, *co
 
 func (UnimplementedMlEarlyAccessServiceHandler) ListMlFindings(context.Context, *connect.Request[v1.ListMlFindingsRequest]) (*connect.Response[v1.ListMlFindingsResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("controlplane.v1.MlEarlyAccessService.ListMlFindings is not implemented"))
+}
+
+func (UnimplementedMlEarlyAccessServiceHandler) AssignMlFinding(context.Context, *connect.Request[v1.AssignMlFindingRequest]) (*connect.Response[v1.AssignMlFindingResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("controlplane.v1.MlEarlyAccessService.AssignMlFinding is not implemented"))
+}
+
+func (UnimplementedMlEarlyAccessServiceHandler) SnoozeMlFinding(context.Context, *connect.Request[v1.SnoozeMlFindingRequest]) (*connect.Response[v1.SnoozeMlFindingResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("controlplane.v1.MlEarlyAccessService.SnoozeMlFinding is not implemented"))
+}
+
+func (UnimplementedMlEarlyAccessServiceHandler) ResolveMlFinding(context.Context, *connect.Request[v1.ResolveMlFindingRequest]) (*connect.Response[v1.ResolveMlFindingResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("controlplane.v1.MlEarlyAccessService.ResolveMlFinding is not implemented"))
+}
+
+func (UnimplementedMlEarlyAccessServiceHandler) ReopenMlFinding(context.Context, *connect.Request[v1.ReopenMlFindingRequest]) (*connect.Response[v1.ReopenMlFindingResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("controlplane.v1.MlEarlyAccessService.ReopenMlFinding is not implemented"))
+}
+
+func (UnimplementedMlEarlyAccessServiceHandler) ListMlFindingHistory(context.Context, *connect.Request[v1.ListMlFindingHistoryRequest]) (*connect.Response[v1.ListMlFindingHistoryResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("controlplane.v1.MlEarlyAccessService.ListMlFindingHistory is not implemented"))
 }
 
 func (UnimplementedMlEarlyAccessServiceHandler) ListMlExperiments(context.Context, *connect.Request[v1.ListMlExperimentsRequest]) (*connect.Response[v1.ListMlExperimentsResponse], error) {

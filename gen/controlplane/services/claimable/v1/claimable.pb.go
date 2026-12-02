@@ -745,8 +745,14 @@ type ClaimableLimits struct {
 	// whole GiB); the platform provisions database_storage_mib whatever it
 	// declares.
 	DatabaseDeclaredStorageGib int32 `protobuf:"varint,15,opt,name=database_declared_storage_gib,json=databaseDeclaredStorageGib,proto3" json:"database_declared_storage_gib,omitempty"`
-	unknownFields              protoimpl.UnknownFields
-	sizeCache                  protoimpl.SizeCache
+	// Managed key-value stores (forge.KeyValueStore on hosting): how many, the
+	// largest memoryMiB each may declare (the platform sizes the pod from it),
+	// and the largest storageGiB a durable one may declare. No backups.
+	MaxKeyValueStores               int32 `protobuf:"varint,16,opt,name=max_key_value_stores,json=maxKeyValueStores,proto3" json:"max_key_value_stores,omitempty"`
+	KeyValueStoreMemoryMib          int32 `protobuf:"varint,17,opt,name=key_value_store_memory_mib,json=keyValueStoreMemoryMib,proto3" json:"key_value_store_memory_mib,omitempty"`
+	KeyValueStoreDeclaredStorageGib int32 `protobuf:"varint,18,opt,name=key_value_store_declared_storage_gib,json=keyValueStoreDeclaredStorageGib,proto3" json:"key_value_store_declared_storage_gib,omitempty"`
+	unknownFields                   protoimpl.UnknownFields
+	sizeCache                       protoimpl.SizeCache
 }
 
 func (x *ClaimableLimits) Reset() {
@@ -880,6 +886,27 @@ func (x *ClaimableLimits) GetDatabaseMaxConnections() int32 {
 func (x *ClaimableLimits) GetDatabaseDeclaredStorageGib() int32 {
 	if x != nil {
 		return x.DatabaseDeclaredStorageGib
+	}
+	return 0
+}
+
+func (x *ClaimableLimits) GetMaxKeyValueStores() int32 {
+	if x != nil {
+		return x.MaxKeyValueStores
+	}
+	return 0
+}
+
+func (x *ClaimableLimits) GetKeyValueStoreMemoryMib() int32 {
+	if x != nil {
+		return x.KeyValueStoreMemoryMib
+	}
+	return 0
+}
+
+func (x *ClaimableLimits) GetKeyValueStoreDeclaredStorageGib() int32 {
+	if x != nil {
+		return x.KeyValueStoreDeclaredStorageGib
 	}
 	return 0
 }
@@ -1733,7 +1760,7 @@ const file_services_claimable_v1_claimable_proto_rawDesc = "" +
 	"\x11compute_available\x18\x03 \x01(\bR\x10computeAvailable\x12Q\n" +
 	"\x0ecompute_causes\x18\x04 \x03(\v2*.controlplane.v1.ClaimableUnavailableCauseR\rcomputeCauses\x128\n" +
 	"\x06limits\x18\x05 \x01(\v2 .controlplane.v1.ClaimableLimitsR\x06limits\x120\n" +
-	"\x14project_instance_ids\x18\x06 \x01(\bR\x12projectInstanceIds\"\xfa\x05\n" +
+	"\x14project_instance_ids\x18\x06 \x01(\bR\x12projectInstanceIds\"\xb6\a\n" +
 	"\x0fClaimableLimits\x12(\n" +
 	"\x10max_static_sites\x18\x01 \x01(\x05R\x0emaxStaticSites\x121\n" +
 	"\x15max_static_stored_mib\x18\x02 \x01(\x05R\x12maxStaticStoredMib\x12!\n" +
@@ -1750,7 +1777,10 @@ const file_services_claimable_v1_claimable_proto_rawDesc = "" +
 	"\x13database_memory_mib\x18\f \x01(\x05R\x11databaseMemoryMib\x120\n" +
 	"\x14database_storage_mib\x18\r \x01(\x05R\x12databaseStorageMib\x128\n" +
 	"\x18database_max_connections\x18\x0e \x01(\x05R\x16databaseMaxConnections\x12A\n" +
-	"\x1ddatabase_declared_storage_gib\x18\x0f \x01(\x05R\x1adatabaseDeclaredStorageGib\"g\n" +
+	"\x1ddatabase_declared_storage_gib\x18\x0f \x01(\x05R\x1adatabaseDeclaredStorageGib\x12/\n" +
+	"\x14max_key_value_stores\x18\x10 \x01(\x05R\x11maxKeyValueStores\x12:\n" +
+	"\x1akey_value_store_memory_mib\x18\x11 \x01(\x05R\x16keyValueStoreMemoryMib\x12M\n" +
+	"$key_value_store_declared_storage_gib\x18\x12 \x01(\x05R\x1fkeyValueStoreDeclaredStorageGib\"g\n" +
 	"\x19ClaimableUnavailableCause\x12\x12\n" +
 	"\x04code\x18\x01 \x01(\tR\x04code\x12\x1c\n" +
 	"\tcomponent\x18\x02 \x01(\tR\tcomponent\x12\x18\n" +

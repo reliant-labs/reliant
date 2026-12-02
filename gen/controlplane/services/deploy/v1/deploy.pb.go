@@ -3137,10 +3137,12 @@ type ManagedDatabase struct {
 	// databases up and this one is not backed up yet.
 	LastBackupError string `protobuf:"bytes,17,opt,name=last_backup_error,json=lastBackupError,proto3" json:"last_backup_error,omitempty"`
 	// How far back, in days, backups of this database are kept: the retention
-	// in effect for it (the environment's today; a per-database
-	// declaration's once that ships). Unset when backups are not active for
+	// in effect for it, its own declaration (declared_retention_days) when it
+	// makes one, else the environment's. Unset when backups are not active for
 	// this database. backup_retention_days carries the same value, with 0 for
-	// unset, for clients that predate this field.
+	// unset, for clients that predate this field. A raised retention is a
+	// promise the window grows into: earliest_restorable_time shows how far
+	// back it reaches today.
 	EffectiveRetentionDays *int32 `protobuf:"varint,18,opt,name=effective_retention_days,json=effectiveRetentionDays,proto3,oneof" json:"effective_retention_days,omitempty"`
 	// Where the database comes from: declared in main.k (BUNDLE) or restored
 	// from a backup by the platform (RESTORE). UNSPECIFIED only from a server
@@ -3155,6 +3157,12 @@ type ManagedDatabase struct {
 	BackupBytes *int64 `protobuf:"varint,20,opt,name=backup_bytes,json=backupBytes,proto3,oneof" json:"backup_bytes,omitempty"`
 	// When backup_bytes was measured. Unset exactly when backup_bytes is.
 	BackupBytesMeasuredAt *timestamppb.Timestamp `protobuf:"bytes,21,opt,name=backup_bytes_measured_at,json=backupBytesMeasuredAt,proto3" json:"backup_bytes_measured_at,omitempty"`
+	// The backup retention this database's declaration asks for, in days
+	// (forge's backup.retentionDays, 1 to 35, 7 when the block is declared
+	// empty). Unset when it declares none, and the environment's retention
+	// applies. A deleted database's backups are kept for the larger of this
+	// and the 14-day purge grace.
+	DeclaredRetentionDays *int32 `protobuf:"varint,25,opt,name=declared_retention_days,json=declaredRetentionDays,proto3,oneof" json:"declared_retention_days,omitempty"`
 	// Why no instance of the database runs, as the platform last observed it;
 	// UNSPECIFIED while it runs, and from a server that predates this field.
 	// SLEEPING: the platform hibernated it because nothing used it for its idle
@@ -3357,6 +3365,13 @@ func (x *ManagedDatabase) GetBackupBytesMeasuredAt() *timestamppb.Timestamp {
 		return x.BackupBytesMeasuredAt
 	}
 	return nil
+}
+
+func (x *ManagedDatabase) GetDeclaredRetentionDays() int32 {
+	if x != nil && x.DeclaredRetentionDays != nil {
+		return *x.DeclaredRetentionDays
+	}
+	return 0
 }
 
 func (x *ManagedDatabase) GetSuspendReason() v1.DeploySuspendReason {
@@ -12291,8 +12306,7 @@ const file_services_deploy_v1_deploy_proto_rawDesc = "" +
 	"\bdatabase\x18\x04 \x01(\tR\bdatabaseB\t\n" +
 	"\a_org_id\"Z\n" +
 	"\x1aGetManagedDatabaseResponse\x12<\n" +
-	"\bdatabase\x18\x01 \x01(\v2 .controlplane.v1.ManagedDatabaseR\bdatabase\"\xfd\n" +
-	"\n" +
+	"\bdatabase\x18\x01 \x01(\v2 .controlplane.v1.ManagedDatabaseR\bdatabase\"\xd6\v\n" +
 	"\x0fManagedDatabase\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12%\n" +
 	"\x0eenvironment_id\x18\x02 \x01(\tR\renvironmentId\x12#\n" +
@@ -12316,13 +12330,15 @@ const file_services_deploy_v1_deploy_proto_rawDesc = "" +
 	"\x18effective_retention_days\x18\x12 \x01(\x05H\x01R\x16effectiveRetentionDays\x88\x01\x01\x12>\n" +
 	"\x06origin\x18\x13 \x01(\x0e2&.controlplane.v1.ManagedDatabaseOriginR\x06origin\x12&\n" +
 	"\fbackup_bytes\x18\x14 \x01(\x03H\x02R\vbackupBytes\x88\x01\x01\x12S\n" +
-	"\x18backup_bytes_measured_at\x18\x15 \x01(\v2\x1a.google.protobuf.TimestampR\x15backupBytesMeasuredAt\x12K\n" +
+	"\x18backup_bytes_measured_at\x18\x15 \x01(\v2\x1a.google.protobuf.TimestampR\x15backupBytesMeasuredAt\x12;\n" +
+	"\x17declared_retention_days\x18\x19 \x01(\x05H\x03R\x15declaredRetentionDays\x88\x01\x01\x12K\n" +
 	"\x0esuspend_reason\x18\x16 \x01(\x0e2$.controlplane.v1.DeploySuspendReasonR\rsuspendReason\x12Y\n" +
 	"\x13instance_placements\x18\x17 \x03(\v2(.controlplane.v1.ManagedDatabaseInstanceR\x12instancePlacements\x12>\n" +
 	"\x1bsynchronous_data_durability\x18\x18 \x01(\tR\x19synchronousDataDurabilityB\x18\n" +
 	"\x16_wal_archiving_healthyB\x1b\n" +
 	"\x19_effective_retention_daysB\x0f\n" +
-	"\r_backup_bytes\"[\n" +
+	"\r_backup_bytesB\x1a\n" +
+	"\x18_declared_retention_days\"[\n" +
 	"\x17ManagedDatabaseInstance\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x12\n" +
 	"\x04zone\x18\x02 \x01(\tR\x04zone\x12\x18\n" +

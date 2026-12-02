@@ -155,8 +155,103 @@ service MlEarlyAccessService {
   // per scope with its subjects inside, each with its impact, evidence and
   // the adopt-first fix.
   //
-  // forge:custom — an early-access read with no table behind it yet.
+  // It reads the findings store the evaluator keeps (stored = true), where a
+  // finding carries its triage state, first and last seen. An org the
+  // evaluator has not recorded yet is answered as before, computed on read
+  // (stored = false): every finding OPEN and last seen at the read.
+  //
+  // forge:custom — the findings store is keyed by rule and subject, not an
+  // entity of the generic CRUD kit.
   rpc ListMlFindings(ListMlFindingsRequest) returns (ListMlFindingsResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+    option (forge.v1.method) = {
+      auth_required: true
+      idempotent: true
+    };
+  }
+
+  // TRIAGE. AssignMlFinding, SnoozeMlFinding, ResolveMlFinding and
+  // ReopenMlFinding change a stored finding's triage state. Each takes a
+  // reason, records the caller as the actor in the finding's history, the
+  // audit log and the activity stream (target kind "ml_finding"), and runs
+  // the same gate as every rpc here. A finding the store does not hold
+  // (ListMlFindings answered stored = false, or the id is unknown) is
+  // NotFound; a transition the finding's state does not allow (reopening an
+  // open finding) is FailedPrecondition.
+
+  // AssignMlFinding assigns a finding to an org member, or unassigns it
+  // when assignee is empty. An open finding becomes ASSIGNED; unassigned it
+  // becomes OPEN again. A resolved finding is reopened first (ReopenMlFinding).
+  //
+  // forge:custom — a triage transition on a stored finding.
+  rpc AssignMlFinding(AssignMlFindingRequest) returns (AssignMlFindingResponse) {
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {
+        verb: "assign"
+        target: {kind: "ml_finding", id: "finding_id", label: "response.finding.title"}
+        scope: "org_id"
+        detail: ["assignee", "reason"]
+      }
+    };
+  }
+
+  // SnoozeMlFinding hides a finding until a time: it is SNOOZED until then,
+  // and reads as OPEN (ASSIGNED when it has an assignee) after.
+  //
+  // forge:custom — a triage transition on a stored finding.
+  rpc SnoozeMlFinding(SnoozeMlFindingRequest) returns (SnoozeMlFindingResponse) {
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {
+        verb: "snooze"
+        target: {kind: "ml_finding", id: "finding_id", label: "response.finding.title"}
+        scope: "org_id"
+        detail: ["reason"]
+      }
+    };
+  }
+
+  // ResolveMlFinding resolves a finding by hand: it becomes RESOLVED with the
+  // reason. While its rule still fires it stays resolved; it reopens only
+  // when the rule clears and then fires again.
+  //
+  // forge:custom — a triage transition on a stored finding.
+  rpc ResolveMlFinding(ResolveMlFindingRequest) returns (ResolveMlFindingResponse) {
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {
+        verb: "resolve"
+        target: {kind: "ml_finding", id: "finding_id", label: "response.finding.title"}
+        scope: "org_id"
+        detail: ["reason"]
+      }
+    };
+  }
+
+  // ReopenMlFinding reopens a resolved, fixed, dismissed or snoozed finding:
+  // OPEN, or ASSIGNED when it keeps an assignee.
+  //
+  // forge:custom — a triage transition on a stored finding.
+  rpc ReopenMlFinding(ReopenMlFindingRequest) returns (ReopenMlFindingResponse) {
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {
+        verb: "reopen"
+        target: {kind: "ml_finding", id: "finding_id", label: "response.finding.title"}
+        scope: "org_id"
+        detail: ["reason"]
+      }
+    };
+  }
+
+  // ListMlFindingHistory lists a stored finding's history, newest first:
+  // every transition the evaluator (opened, cleared, recurred) and people
+  // (assigned, snoozed, resolved, reopened) made, with actor and reason.
+  // A finding the store does not hold is NotFound.
+  //
+  // forge:custom — an append-only history of a stored finding.
+  rpc ListMlFindingHistory(ListMlFindingHistoryRequest) returns (ListMlFindingHistoryResponse) {
     option idempotency_level = NO_SIDE_EFFECTS;
     option (forge.v1.method) = {
       auth_required: true
@@ -1156,7 +1251,8 @@ message MlPreemption {
 message ListMlFindingsRequest {
   string org_id = 1 [(buf.validate.field).required = true];
   optional string cluster_id = 2;
-  // Also return fixed and dismissed findings.
+  // Also return closed findings: FIXED, RESOLVED and DISMISSED. Without it
+  // the list holds OPEN, ASSIGNED, FIX_PROPOSED and SNOOZED findings.
   optional bool include_closed = 3;
 }
 
@@ -1164,6 +1260,133 @@ message ListMlFindingsResponse {
   repeated MlFinding findings = 1;
   // Telemetry coverage across clusters, 0-1 (the Coverage category rolled up).
   double coverage_ratio = 2;
+  // True when the findings come from the findings store and can be triaged.
+  // False when they were computed on read because the evaluator has not
+  // recorded this org's findings: every one OPEN, and the triage rpcs
+  // answer NotFound.
+  bool stored = 3;
+  // When the evaluator last evaluated this org's findings (stored = true).
+  google.protobuf.Timestamp evaluated_at = 4;
+}
+
+message AssignMlFindingRequest {
+  string org_id = 1 [(buf.validate.field).required = true];
+  // MlFinding.id.
+  string finding_id = 2 [
+    (buf.validate.field).string.min_len = 1,
+    (buf.validate.field).string.max_len = 512
+  ];
+  // The org member's user id; empty unassigns.
+  string assignee = 3 [(buf.validate.field).string.max_len = 256];
+  string reason = 4 [
+    (buf.validate.field).string.min_len = 1,
+    (buf.validate.field).string.max_len = 2000
+  ];
+}
+
+message AssignMlFindingResponse {
+  MlFinding finding = 1;
+}
+
+message SnoozeMlFindingRequest {
+  string org_id = 1 [(buf.validate.field).required = true];
+  string finding_id = 2 [
+    (buf.validate.field).string.min_len = 1,
+    (buf.validate.field).string.max_len = 512
+  ];
+  // When the snooze ends; must be in the future.
+  google.protobuf.Timestamp until = 3 [(buf.validate.field).required = true];
+  string reason = 4 [
+    (buf.validate.field).string.min_len = 1,
+    (buf.validate.field).string.max_len = 2000
+  ];
+}
+
+message SnoozeMlFindingResponse {
+  MlFinding finding = 1;
+}
+
+message ResolveMlFindingRequest {
+  string org_id = 1 [(buf.validate.field).required = true];
+  string finding_id = 2 [
+    (buf.validate.field).string.min_len = 1,
+    (buf.validate.field).string.max_len = 512
+  ];
+  string reason = 3 [
+    (buf.validate.field).string.min_len = 1,
+    (buf.validate.field).string.max_len = 2000
+  ];
+}
+
+message ResolveMlFindingResponse {
+  MlFinding finding = 1;
+}
+
+message ReopenMlFindingRequest {
+  string org_id = 1 [(buf.validate.field).required = true];
+  string finding_id = 2 [
+    (buf.validate.field).string.min_len = 1,
+    (buf.validate.field).string.max_len = 512
+  ];
+  string reason = 3 [
+    (buf.validate.field).string.min_len = 1,
+    (buf.validate.field).string.max_len = 2000
+  ];
+}
+
+message ReopenMlFindingResponse {
+  MlFinding finding = 1;
+}
+
+message ListMlFindingHistoryRequest {
+  string org_id = 1 [(buf.validate.field).required = true];
+  string finding_id = 2 [
+    (buf.validate.field).string.min_len = 1,
+    (buf.validate.field).string.max_len = 512
+  ];
+  // At most this many events (default 100, at most 500).
+  optional int32 limit = 3 [(buf.validate.field).int32 = {gte: 1, lte: 500}];
+}
+
+message ListMlFindingHistoryResponse {
+  repeated MlFindingEvent events = 1;
+}
+
+// MlFindingEventKind is what happened to a stored finding.
+enum MlFindingEventKind {
+  ML_FINDING_EVENT_KIND_UNSPECIFIED = 0;
+  // The evaluator saw the finding for the first time.
+  ML_FINDING_EVENT_KIND_OPENED = 1;
+  // The evaluator no longer sees it: resolved with reason "cleared" (FIXED),
+  // or, already resolved by hand, noted as cleared.
+  ML_FINDING_EVENT_KIND_CLEARED = 2;
+  // The evaluator sees it again after it cleared: reopened.
+  ML_FINDING_EVENT_KIND_RECURRED = 3;
+  ML_FINDING_EVENT_KIND_ASSIGNED = 4;
+  ML_FINDING_EVENT_KIND_UNASSIGNED = 5;
+  ML_FINDING_EVENT_KIND_SNOOZED = 6;
+  ML_FINDING_EVENT_KIND_RESOLVED = 7;
+  ML_FINDING_EVENT_KIND_REOPENED = 8;
+  // A snooze ended and the finding reads as open again.
+  ML_FINDING_EVENT_KIND_SNOOZE_ENDED = 9;
+}
+
+// MlFindingEvent is one entry of a finding's history.
+message MlFindingEvent {
+  string id = 1;
+  google.protobuf.Timestamp occurred_at = 2;
+  MlFindingEventKind kind = 3;
+  // A user id, or "system" for the evaluator.
+  string actor_id = 4;
+  // The actor as a person reads it: an email, or "Reliant" for the evaluator.
+  string actor_name = 5;
+  string reason = 6;
+  MlFindingState from_state = 7;
+  MlFindingState to_state = 8;
+  // The assignee after the event (ASSIGNED).
+  string assignee = 9;
+  // The snooze's end (SNOOZED).
+  google.protobuf.Timestamp snoozed_until = 10;
 }
 
 enum MlFindingCategory {
@@ -1231,6 +1454,9 @@ enum MlFindingState {
   ML_FINDING_STATE_FIXED = 4;
   ML_FINDING_STATE_DISMISSED = 5;
   ML_FINDING_STATE_SNOOZED = 6;
+  // A person resolved it (ResolveMlFinding), with resolve_reason. FIXED is
+  // the evaluator's resolution: the rule cleared.
+  ML_FINDING_STATE_RESOLVED = 7;
 }
 
 // MlEvidenceTable is a finding's evidence as rows, each opening its subject.
@@ -1282,6 +1508,12 @@ message MlFinding {
   string dismiss_reason = 29;
   google.protobuf.Timestamp snoozed_until = 30;
   MlPodStart start_breakdown = 31;
+  // Why it was resolved: "cleared" when the evaluator saw its rule clear
+  // (FIXED), else the reason a person gave (RESOLVED).
+  string resolve_reason = 32;
+  google.protobuf.Timestamp resolved_at = 33;
+  // Who resolved it: a user id, or "system" for the evaluator.
+  string resolved_by = 34;
   // Deprecated: fields of the first early-access shape, kept for wire compatibility.
   string cluster_id = 6 [deprecated = true];
   string subject = 7 [deprecated = true];
