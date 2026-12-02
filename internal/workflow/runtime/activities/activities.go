@@ -68,8 +68,9 @@ type Activities struct {
 	// Optional: nil records nothing.
 	WriteLedger writeledger.Service
 	// FeatureGate decides which feature-gated tools call_llm offers a run's
-	// owner (CallLLMActivity.WithFeatureGate). Optional: nil entitles
-	// nothing, so every gated tool is absent.
+	// owner (CallLLMActivity.WithFeatureGate), and whether an invoke_tool
+	// node may run a gated tool it names (InvokeToolActivity.WithFeatureGate).
+	// Optional: nil entitles nothing, so every gated tool is absent.
 	FeatureGate featuregate.Gate
 	// AccountRouting routes call_llm and compaction across a provider's
 	// accounts. Optional: nil uses each provider's default account.

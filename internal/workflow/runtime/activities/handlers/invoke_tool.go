@@ -14,6 +14,8 @@ import (
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	cfgpkg "github.com/reliant-labs/reliant/internal/config"
+	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/featuregate"
 	"github.com/reliant-labs/reliant/internal/llm/tools"
 	"github.com/reliant-labs/reliant/internal/models/message"
 	"github.com/reliant-labs/reliant/internal/toolexec"
@@ -43,6 +45,20 @@ type InvokeToolActivity struct {
 	// implementation and no substitution point — an interface here would be
 	// indirection, not abstraction.
 	executeTools *ExecuteToolsActivity
+	// gate decides whether the run's owner is entitled to a feature-gated
+	// tool a node names (gatedToolCapabilities); nil entitles nothing, so
+	// such a node's tool is not found.
+	gate featuregate.Gate
+	// entitlements keeps the gate's answers briefly (entitledFeatures).
+	entitlements *entitlementCache
+}
+
+// WithFeatureGate wires the gate a node naming a feature-gated tool is
+// checked against (gatedToolCapabilities), with a fresh answer cache.
+func (a *InvokeToolActivity) WithFeatureGate(g featuregate.Gate) *InvokeToolActivity {
+	a.gate = g
+	a.entitlements = newEntitlementCache(nil)
+	return a
 }
 
 // NewInvokeToolActivity creates a new InvokeToolActivity.
@@ -160,6 +176,15 @@ func (a *InvokeToolActivity) Execute(ctx context.Context, input ActivityInput) (
 			temporal.ApplicationErrorOptions{NonRetryable: true, Category: temporal.ApplicationErrorCategoryBenign})
 	}
 
+	// A feature-gated tool runs only for an owner the gate entitles.
+	caps, err := a.gatedToolCapabilities(ctx, rtx.ChatID, toolName)
+	if err != nil {
+		return nil, fmt.Errorf("invoke_tool node %s: %w", rtx.StepID, err)
+	}
+	if caps != nil {
+		ctx = tools.WithCapabilities(ctx, caps)
+	}
+
 	toolInput, err := toolInputFromParams(args.GetParams())
 	if err != nil {
 		return nil, fmt.Errorf("invoke_tool node %s: %w", rtx.StepID, err)
@@ -174,11 +199,12 @@ func (a *InvokeToolActivity) Execute(ctx context.Context, input ActivityInput) (
 	meter := newToolUsageMeter(a.executeTools.usage, a.executeTools.repo, rtx.ChatID, rtx.Thread)
 	call := meteredToolCall{name: toolName, callID: toolCallID, location: toolLocation(toolName)}
 	result := meter.run(ctx, call, func(callCtx context.Context) message.ToolResult {
-		// No capability set: the node's author wrote every parameter, and no
-		// model was offered a schema with some of them bound away.
+		// No capability set but a gated tool's (gatedToolCapabilities): the
+		// node's author wrote every parameter, and no model was offered a
+		// schema with some of them bound away.
 		return a.executeTools.executeSingleTool(
 			callCtx,
-			nil,
+			caps,
 			rtx.ChatID,
 			rtx.Thread,
 			toolName,
@@ -211,6 +237,42 @@ func (a *InvokeToolActivity) Execute(ctx context.Context, input ActivityInput) (
 	// and returning an error here would instead burn Temporal retries on
 	// something that is not a transient fault.
 	return output, nil
+}
+
+// gatedToolCapabilities is the capability set a node naming a
+// feature-gated tool runs with, or nil for every other tool (which runs, as
+// it always has, with no set).
+//
+// A gated tool is node-exposed only by its own nodeExposedTools entry, and
+// that opt-in is not an entitlement: with no set, the executor treats a
+// gated tool as not found (Capabilities.HidesTool). So the node asks the
+// gate itself, exactly as call_llm does for a turn (entitledFeatures): for
+// the run's owner in the run's org. It FAILS CLOSED: no gate, a chat with no
+// owner or org, a refusal, a timeout or an error leaves the feature out, and
+// the set it returns then does not offer the tool, so the call is refused
+// with the set's reason and nothing runs. The answer is CACHED per (owner,
+// org, feature) briefly (entitlementAnswerTTL; an error for
+// entitlementErrorTTL), so a busy trigger does not ask on every event; the
+// feature's own service re-checks the gate on every call anyway. The set
+// preloads this one tool and nothing else.
+func (a *InvokeToolActivity) gatedToolCapabilities(ctx context.Context, chatID, toolName string) (*tools.Capabilities, error) {
+	if _, gated := tools.FeatureGate(toolName); !gated {
+		return nil, nil
+	}
+	access := tools.ResolveToolAccess([]string{toolName}, nil, nil)
+	var chat *db.Chat
+	if a.executeTools != nil && a.executeTools.repo != nil && chatID != "" {
+		c, err := a.executeTools.repo.GetChat(ctx, chatID)
+		if err != nil {
+			return nil, fmt.Errorf("read the run's chat: %w", err)
+		}
+		chat = c
+	}
+	return tools.ResolveCapabilities(tools.CapabilityInputs{
+		Access:           access,
+		Permission:       tools.PermissionMutating,
+		EntitledFeatures: entitledFeatures(ctx, a.gate, a.entitlements, chat, access),
+	}), nil
 }
 
 // toolInputFromParams renders the node's params map as the JSON object the

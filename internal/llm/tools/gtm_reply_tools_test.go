@@ -48,9 +48,21 @@ func TestRecordGtmReply(t *testing.T) {
 	})
 }
 
-// record_gtm_reply is reachable unattended: it is the reply watcher's own
-// unattended step.
-func TestRecordGtmReply_Unattended(t *testing.T) {
+// record_gtm_reply is node-exposed (the reply watcher), with its output
+// fields typed for the next node, and reachable unattended: it is the
+// watcher's own unattended step.
+func TestRecordGtmReply_NodeExposedAndUnattended(t *testing.T) {
+	require.True(t, IsNodeExposedTool(ToolRecordGtmReply))
+	schema := NodeOutputSchema(ToolRecordGtmReply)
+	require.NotNil(t, schema)
+	for _, field := range []string{"matched", "item_id", "campaign_id", "contact_id", "messages_stored", "auto_reply", "needs_response", "contact_replied"} {
+		_, ok := schema.Properties.Get(field)
+		assert.True(t, ok, field)
+	}
+	for _, field := range []string{"body", "body_text", "subject", "from", "snippet"} {
+		_, ok := schema.Properties.Get(field)
+		assert.False(t, ok, "%s: the output never carries the message's text", field)
+	}
 	assert.Empty(t, UnattendedWithholding(ToolRecordGtmReply))
 	assert.True(t, gtmCaps([]string{ToolRecordGtmReply}, nil, true).Offers(ToolRecordGtmReply))
 }
