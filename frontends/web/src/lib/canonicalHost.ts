@@ -91,18 +91,16 @@ export interface CanonicalInputs {
   /** This document's hostname. */
   hostname: string;
   electron: boolean;
-  /** This bundle is the public demo's own build. */
-  demoBuild: boolean;
 }
 
 /**
  * The canonical host to send this document to, or "" when the shim is off for
- * it: nothing configured (or unusable), the desktop app, the demo's build, any
- * host but the forge host, or the forge host being the canonical one.
+ * it: nothing configured (or unusable), the desktop app, any host but the
+ * forge host, or the forge host being the canonical one.
  */
-export function canonicalTargetHost({ canonicalHost, forgeHost, hostname, electron, demoBuild }: CanonicalInputs): string {
+export function canonicalTargetHost({ canonicalHost, forgeHost, hostname, electron }: CanonicalInputs): string {
   const canonical = normalizeHost(canonicalHost);
-  if (!canonical || electron || demoBuild) return "";
+  if (!canonical || electron) return "";
   if (normalizeHost(hostname) !== forgeHost || forgeHost === canonical) return "";
   return canonical;
 }

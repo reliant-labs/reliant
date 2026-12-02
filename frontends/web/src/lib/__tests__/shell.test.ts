@@ -10,7 +10,6 @@ import {
   forgeAppHost,
   forgeAppOrigin,
   normalizeHost,
-  isDemoShell,
   isForgeShell,
   resetShellForTests,
   resolveShell,
@@ -141,27 +140,25 @@ describe("resolveShell", () => {
 
   it("is always Reliant in the desktop app, override or journey or not", () => {
     expect(resolveShell(base({ search: "?shell=forge", electron: true }))).toBe("reliant");
-    expect(resolveShell(base({ search: "?shell=demo", electron: true }))).toBe("reliant");
     expect(resolveShell(base({ search: "?journey=forge", pathname: "/claim", heldJourney: "forge", electron: true }))).toBe("reliant");
   });
 
-  it("?shell=demo picks the demo anywhere and remembers it, like ?shell=forge", () => {
+  it("ignores ?shell=demo and a remembered demo: the separate demo bundle's shell is gone", () => {
     const storage = memoryStorage();
-    expect(resolveShell(base({ search: "?shell=demo", storage }))).toBe("demo");
-    expect(storage.data.get(SHELL_OVERRIDE_KEY)).toBe("demo");
-    expect(resolveShell(base({ storage }))).toBe("demo");
-    expect(resolveShell(base({ search: "?shell=reliant", storage }))).toBe("reliant");
+    expect(resolveShell(base({ search: "?shell=demo", storage }))).toBe("reliant");
+    expect(storage.data.has(SHELL_OVERRIDE_KEY)).toBe(false);
+    storage.setItem(SHELL_OVERRIDE_KEY, "demo");
+    expect(resolveShell(base({ storage }))).toBe("reliant");
+    expect(resolveShell(base({ search: "?shell=demo&journey=forge", storage }))).toBe("forge");
   });
 });
 
 describe("shell predicates", () => {
-  it("isForgeShell covers the forge shell and the demo; isDemoShell only the demo", () => {
+  it("isForgeShell is the forge shell", () => {
     resetShellForTests("reliant");
-    expect([isForgeShell(), isDemoShell()]).toEqual([false, false]);
+    expect(isForgeShell()).toBe(false);
     resetShellForTests("forge");
-    expect([isForgeShell(), isDemoShell()]).toEqual([true, false]);
-    resetShellForTests("demo");
-    expect([isForgeShell(), isDemoShell()]).toEqual([true, true]);
+    expect(isForgeShell()).toBe(true);
   });
 });
 

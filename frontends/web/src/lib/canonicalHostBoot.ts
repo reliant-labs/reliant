@@ -45,7 +45,6 @@ export function bootCanonicalHost(loc: BootLocation): void {
     search: loc.search,
     hash: loc.hash,
     electron: !!window.electronAPI || !!window.RELIANT_CONFIG?.isElectron,
-    demoBuild: __WEB_TARGET__ === "demo",
   });
   if (!target) return;
   loc.replace(target);

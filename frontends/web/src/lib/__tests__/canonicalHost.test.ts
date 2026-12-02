@@ -16,7 +16,6 @@ const on = (over: Partial<CanonicalRedirectInputs> = {}): CanonicalRedirectInput
   forgeHost: "forge.reliantlabs.io",
   hostname: "forge.reliantlabs.io",
   electron: false,
-  demoBuild: false,
   pathname: "/projects",
   search: "",
   hash: "",
@@ -64,9 +63,8 @@ describe("canonicalRedirectUrl", () => {
     expect(canonicalRedirectUrl(on({ forgeHost: "console.example.test" }))).toBeNull();
   });
 
-  it("is off in the desktop app and in the demo's build", () => {
+  it("is off in the desktop app", () => {
     expect(canonicalRedirectUrl(on({ electron: true }))).toBeNull();
-    expect(canonicalRedirectUrl(on({ demoBuild: true }))).toBeNull();
   });
 
   it("is off when the canonical host IS the forge host (no loop)", () => {
@@ -124,8 +122,7 @@ describe("canonicalHopUrl", () => {
     forgeHost: "forge.reliantlabs.io",
     hostname: "forge.reliantlabs.io",
     electron: false,
-    demoBuild: false,
-    pathname: "/auth/callback",
+      pathname: "/auth/callback",
     sharedSession: true,
     target: "/projects?show=apps",
     ...over,
@@ -152,7 +149,6 @@ describe("canonicalHopUrl", () => {
     expect(canonicalHopUrl(hop({ canonicalHost: "" }))).toBeNull();
     expect(canonicalHopUrl(hop({ hostname: "app.reliantlabs.io" }))).toBeNull();
     expect(canonicalHopUrl(hop({ electron: true }))).toBeNull();
-    expect(canonicalHopUrl(hop({ demoBuild: true }))).toBeNull();
     expect(canonicalHopUrl(hop({ canonicalHost: "forge.reliantlabs.io" }))).toBeNull();
   });
 

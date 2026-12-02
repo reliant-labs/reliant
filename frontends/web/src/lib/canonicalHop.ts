@@ -28,7 +28,6 @@ export function canonicalHop(target: string): string | null {
       hostname: window.location.hostname,
       pathname: window.location.pathname,
       electron: !!window.electronAPI || !!window.RELIANT_CONFIG?.isElectron,
-      demoBuild: __WEB_TARGET__ === "demo",
       sharedSession: hasSharedAuthSession(),
       target,
     });

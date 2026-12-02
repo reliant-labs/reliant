@@ -54,7 +54,7 @@ const hosted = (overrides: Partial<AuthStorageInputs> = {}): AuthStorageInputs =
   cookieDomain: '.reliantlabs.io',
   hostname: 'app.reliantlabs.io',
   protocol: 'https:',
-  demoShell: false,
+  publicDemo: false,
   ...overrides,
 })
 
@@ -86,11 +86,11 @@ describe('resolveAuthStorageMode', () => {
     expect(resolveAuthStorageMode(hosted({ cookieDomain: '' }))).toBe('local')
   })
 
-  it('never uses the cookie in the demo shell', () => {
-    // The demo's own build (demo.html) on the demo host is always the demo shell.
-    expect(resolveAuthStorageMode(hosted({ hostname: 'demo.reliantlabs.io', demoShell: true }))).toBe('local')
-    // ?shell=demo on app.* mounts the demo, which has no auth either.
-    expect(resolveAuthStorageMode(hosted({ demoShell: true }))).toBe('local')
+  it('never uses the cookie on the public demo', () => {
+    // The demo host is inside the cookie domain; the demo layer keeps it out.
+    expect(resolveAuthStorageMode(hosted({ hostname: 'demo.reliantlabs.io', publicDemo: true }))).toBe('local')
+    // Whatever host serves the demo layer.
+    expect(resolveAuthStorageMode(hosted({ publicDemo: true }))).toBe('local')
   })
 
   it('keeps Electron, dev servers, localhost, preview hosts and plain http on their own storage', () => {

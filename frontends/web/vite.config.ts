@@ -227,10 +227,6 @@ const appConfig: ViteUserConfig = {
   // Define global constants available in the app
   define: {
     __WORKTREE_NAME__: JSON.stringify(getWorktreeName()),
-    // Which build this is: the app, or the forge demo (demoConfig below).
-    // lib/shell.ts reads it, so the demo bundle is the demo shell whatever
-    // host serves it, and the app's build drops the check entirely.
-    __WEB_TARGET__: JSON.stringify("app"),
   },
   resolve: {
     // @reliantlabs/sdk is a workspace member, built from source here: the app

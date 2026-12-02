@@ -77,8 +77,8 @@ function sendToClickstack(
 ): void {
   try {
     // Which product the event happened in (lib/shell.ts; the demo layer is
-    // the public demo, as the demo shell is). A default, so a caller that
-    // names its own `surface` keeps it.
+    // the public demo). A default, so a caller that names its own `surface`
+    // keeps it.
     const props: Record<string, string | number | boolean> = { surface: demoLayerRequested() ? "demo" : getShell() };
     if (metadata) {
       for (const [key, value] of Object.entries(metadata)) {
