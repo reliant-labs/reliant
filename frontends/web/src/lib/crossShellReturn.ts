@@ -13,7 +13,7 @@
  * cannot name another host.
  */
 
-import { forgeAppOrigin, onForgeHost } from "@/lib/shell";
+import { forgeAppOrigin, isForgeShell } from "@/lib/shell";
 import { isSafeReturnTo } from "@/lib/returnTo";
 
 /** The path prefix that means "on the forge site". */
@@ -21,7 +21,7 @@ export const FORGE_SHELL_RETURN_PREFIX = "/__forge";
 
 /** `path` (a same-origin path of this page) as a `returnTo` that survives a hop through the Reliant host. */
 export function crossShellReturnTo(path: string): string {
-  return onForgeHost() ? `${FORGE_SHELL_RETURN_PREFIX}${path}` : path;
+  return isForgeShell() ? `${FORGE_SHELL_RETURN_PREFIX}${path}` : path;
 }
 
 /** The forge-site URL a prefixed `returnTo` means, or null when it is not one. */
