@@ -155,6 +155,12 @@ func TestNoRawNodeTypeLiteralsInProductionFiles(t *testing.T) {
 		"yaml/nodes.go": {
 			"save_message": {},
 		},
+		// The workflow-level `approval:` block (who decides a run's
+		// approvals), parsed and marshalled as a workflow field key, not the
+		// approval node type.
+		"yaml/parser.go": {
+			"approval": {},
+		},
 	}
 
 	// This package's source directory: the working directory `go test` runs
