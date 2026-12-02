@@ -876,6 +876,21 @@ export type WorkloadHealth = "healthy" | "degraded" | "crash_looping" | "pending
 export type WorkloadCause = "none" | "workload" | "platform" | "undetermined";
 
 /**
+ * Why the workload's hosted deployment is stopped, from the deploy ledger
+ * (control-plane's Workload.suspend_reason): "sleeping" is scale-to-zero,
+ * "owner" the owner's stop. "unspecified" when it is not stopped, the ledger
+ * names no reason, or the control plane predates the field: then read
+ * `health` and `healthReason` instead.
+ */
+export type WorkloadSuspendReason =
+  | "unspecified"
+  | "owner"
+  | "no_compute_plan"
+  | "billing_lapsed"
+  | "claimable_expired"
+  | "sleeping";
+
+/**
  * How `releaseVersion` was established: "digest" — the observed image digest
  * is the one a promotion pinned (verified); "promotion" — the newest promotion
  * that moved the workload (declared, not verified); "none" — not established.
@@ -960,6 +975,8 @@ export interface Workload {
   healthCause: WorkloadCause;
   /** The raw machinery behind healthReason, for a "details" disclosure. Never the headline. */
   healthDetail: string;
+  /** Why its hosted deployment is stopped. Absent reads as "unspecified". */
+  suspendReason?: WorkloadSuspendReason;
   /** The deploy ledger's observed ready count, else the pods reporting. */
   readyReplicas: number | null;
   /** Null when neither the ledger nor the bundle knows it: render ready alone. */

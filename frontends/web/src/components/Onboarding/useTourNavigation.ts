@@ -76,6 +76,11 @@ export function routeTarget(route: JourneyRoute, journey: JourneyId): RouteTarge
   }
 }
 
+/** A target's path with its `$params` filled in. */
+export function targetPath(target: RouteTarget): string {
+  return target.to.replace(/\$([A-Za-z0-9_]+)/g, (_, name: string) => encodeURIComponent(target.params?.[name] ?? ""));
+}
+
 function runHook(hook: (() => void) | undefined): void {
   try {
     hook?.();
@@ -196,10 +201,7 @@ export function useTourNavigation(): TourNavigation {
 
   const navigateTo = useCallback(
     (target: RouteTarget, tourValue: string | undefined) => {
-      const path = target.to.replace(/\$([A-Za-z0-9_]+)/g, (_, name: string) =>
-        encodeURIComponent(target.params?.[name] ?? ""),
-      );
-      const here = orgFreePath(router.history.location.pathname) === orgFreePath(path);
+      const here = orgFreePath(router.history.location.pathname) === orgFreePath(targetPath(target));
       startTransition(() => {
         void navigate({
           to: target.to,

@@ -250,7 +250,7 @@ func TestAgentNamedConnection_NeverFallsBack(t *testing.T) {
 		api.auths, broker.asked = nil, nil
 		run := e.newOrgRun(appAccount, orgA)
 		// No broker identity for the app this time.
-		plain := connauth.New(connauth.Deps{Resolver: e.resolver})
+		plain := e.withBroker(connectedBroker())
 		byOwner, err := plain.UsableIntegrations(ctx, run, specs(t, "github"))
 		require.NoError(t, err)
 		assert.False(t, byOwner["github"], "the org's connection is no default for the app")

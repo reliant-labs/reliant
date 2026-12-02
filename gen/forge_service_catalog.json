@@ -20079,7 +20079,7 @@
           "output": "reliant.v1.GetForgeTopologyResponse",
           "client_streaming": false,
           "server_streaming": false,
-          "idempotency": "UNKNOWN",
+          "idempotency": "NO_SIDE_EFFECTS",
           "auth_required": true
         },
         {
@@ -20157,7 +20157,8 @@
             "ServerStreaming": false,
             "AuthRequired": true,
             "Errors": null,
-            "Idempotency": "IDEMPOTENCY_UNKNOWN",
+            "NoSideEffects": true,
+            "Idempotency": "NO_SIDE_EFFECTS",
             "InputTypeFQ": "reliant.v1.GetForgeTopologyRequest",
             "OutputTypeFQ": "reliant.v1.GetForgeTopologyResponse",
             "InputProtoFile": "reliant/v1/forge.proto",
@@ -63687,6 +63688,16 @@
               "name": "is_git_repo",
               "kind": "bool",
               "optional": true
+            },
+            {
+              "name": "forge_project_name",
+              "kind": "string",
+              "optional": true
+            },
+            {
+              "name": "forge_apps",
+              "kind": "message",
+              "type_name": "reliant.v1.SyncedForgeApps"
             }
           ],
           "reliant.v1.ProjectDiscovery": [
@@ -63949,6 +63960,40 @@
               "kind": "message",
               "type_name": "reliant.v1.RestartRequested",
               "oneof": "message"
+            }
+          ],
+          "reliant.v1.SyncedForgeApp": [
+            {
+              "name": "subpath",
+              "kind": "string"
+            },
+            {
+              "name": "name",
+              "kind": "string"
+            }
+          ],
+          "reliant.v1.SyncedForgeApps": [
+            {
+              "name": "repos",
+              "kind": "message",
+              "type_name": "reliant.v1.SyncedRepoForgeApps",
+              "repeated": true
+            }
+          ],
+          "reliant.v1.SyncedRepoForgeApps": [
+            {
+              "name": "repo",
+              "kind": "string"
+            },
+            {
+              "name": "apps",
+              "kind": "message",
+              "type_name": "reliant.v1.SyncedForgeApp",
+              "repeated": true
+            },
+            {
+              "name": "truncated",
+              "kind": "bool"
             }
           ],
           "reliant.v1.SyncedRepoState": [
@@ -64324,6 +64369,9 @@
           "reliant.v1.RestartRequested": "reliant/v1/tools_daemon.proto",
           "reliant.v1.ServerHeartbeat": "reliant/v1/tools_daemon.proto",
           "reliant.v1.ServerMessage": "reliant/v1/tools_daemon.proto",
+          "reliant.v1.SyncedForgeApp": "reliant/v1/tools_daemon.proto",
+          "reliant.v1.SyncedForgeApps": "reliant/v1/tools_daemon.proto",
+          "reliant.v1.SyncedRepoForgeApps": "reliant/v1/tools_daemon.proto",
           "reliant.v1.SyncedRepoState": "reliant/v1/tools_daemon.proto",
           "reliant.v1.TerminalInputMessage": "reliant/v1/tools_daemon.proto",
           "reliant.v1.TerminalOutputMessage": "reliant/v1/tools_daemon.proto",
