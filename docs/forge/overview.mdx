@@ -6,7 +6,7 @@ description: "Forge is an open-source Go and React framework and deploy platform
 
 Forge is an open-source framework and CLI that puts guardrails on any app and deploys it with no account: `npx -y @reliantlabs/forge@latest env deploy prod --claimable`. It is one of four Reliant products, beside [Reliant Cloud](/hosting/overview), [Reliant Workflows](/workflows/overview) and Reliant Engine (coming soon). It scaffolds the Go and React app itself, with the tests, deploys and monitoring that make it something you can run in production rather than a demo.
 
-A forge project holds Go services (Connect RPC, callable from a browser as plain HTTP+JSON), background workers, jobs, Kubernetes operators and CLIs, plus Next.js, Vite or Expo frontends and plain static sites. From the first commit it has a local dev stack that comes up with one command, a Postgres schema with generated data access, structured logs, traces and metrics on every boundary, secrets handling, linters, tests, CI, and `dev`, `staging` and `prod` environments, with the last two already set up to deploy to Reliant hosting.
+A forge project holds Go services (Connect RPC, callable from a browser as plain HTTP+JSON), background workers, jobs, Kubernetes operators and CLIs, plus Next.js, Vite or Expo frontends and plain static sites. From the first commit it has a local dev stack that comes up with one command, a Postgres schema with generated data access, structured logs, traces and metrics on every boundary, secrets handling, linters, tests, CI, and `dev`, `staging` and `prod` environments, with the last two already set up to deploy to Reliant Cloud.
 
 Ready to try it? The [Forge quick start](/forge/quick-start) goes from a prompt to a deployed URL.
 
@@ -26,15 +26,15 @@ Structured logs, traces and metrics on every boundary, health probes, graceful s
 
 ### Environments you declare, releases you build once
 
-Every place the app runs is an environment, declared as code under `deploy/kcl/`. A new project has `dev` on your machine and `staging` and `prod` on Reliant hosting. `forge env deploy` builds your artifacts once, cuts an immutable release, shows you a plan of what will change, and applies it only after you approve. Promoting to production ships the exact release staging ran, with `forge env deploy prod --from staging`, so what you tested is what goes live. [Environments & deploys](/forge/environments-and-deploys) covers releases, plans, rollback and deploying to a Kubernetes cluster you run.
+Every place the app runs is an environment, declared as code under `deploy/kcl/`. A new project has `dev` on your machine and `staging` and `prod` on Reliant Cloud. `forge env deploy` builds your artifacts once, cuts an immutable release, shows you a plan of what will change, and applies it only after you approve. Promoting to production ships the exact release staging ran, with `forge env deploy prod --from staging`, so what you tested is what goes live. [Environments & deploys](/forge/environments-and-deploys) covers releases, plans, rollback and deploying to a Kubernetes cluster you run.
 
 ### Hosting on Reliant
 
-Publishing is one command, with no cluster, registry or DNS to arrange first. Reliant hosting runs your services, workers and jobs, gives the app a managed Postgres, publishes frontends as static sites behind a CDN, gives everything a hostname, and supports [custom domains](/hosting/custom-domains) and managed [secrets](/hosting/secrets). A project that is only a static site, such as a landing page, can be published on the free static tier without a compute plan. Anything that runs a process needs a Reliant Compute plan; see [Hosting on Reliant](/hosting/overview) for what is hosted, what is not, and how a deploy waits on billing, and the [pricing page](https://reliantlabs.io/pricing) for current plans and prices.
+Publishing is one command, with no cluster, registry or DNS to arrange first. Reliant Cloud runs your services, workers and jobs, gives the app a managed Postgres, publishes frontends as static sites behind a CDN, gives everything a hostname, and supports [custom domains](/hosting/custom-domains) and managed [secrets](/hosting/secrets). A project that is only a static site, such as a landing page, can be published on the free static tier without a compute plan. Anything that runs a process needs a Reliant Compute plan; see [Reliant Cloud](/hosting/overview) for what is hosted, what is not, and how a deploy waits on billing, and the [pricing page](https://reliantlabs.io/pricing) for current plans and prices.
 
 ### Observability without configuration
 
-An app deployed to Reliant hosting reports on itself from its first deploy: generated dashboards for every service and frontend, default alerts, browser error tracking with source maps, and logs, traces and metrics linked to each other. Locally, `forge env up` runs the same stack, so what you see in development is what you see in production. After a deploy, `forge obs check <env>` judges the release against the one before it and exits non-zero when it made things worse, which is the signal an agent or a CI job needs to know whether to roll on or stop. See [Observability](/hosting/observability).
+An app deployed to Reliant Cloud reports on itself from its first deploy: generated dashboards for every service and frontend, default alerts, browser error tracking with source maps, and logs, traces and metrics linked to each other. Locally, `forge env up` runs the same stack, so what you see in development is what you see in production. After a deploy, `forge obs check <env>` judges the release against the one before it and exits non-zero when it made things worse, which is the signal an agent or a CI job needs to know whether to roll on or stop. See [Observability](/hosting/observability).
 
 ### Static sites, with or without a backend
 
@@ -42,7 +42,7 @@ A landing page, docs site, SPA or PWA with no backend is a complete forge projec
 
 ### An app you already have, in any language
 
-A server written in another language keeps its code and its Dockerfile. `forge project new --in-place --kind app` reads them and writes `forge.yaml` and the environments declaring the app, without changing a file of yours ([Deploy an existing app from its Dockerfile](/guides/forge/bring-existing-app-any-language)). From there your agent follows `forge agent skill load adopt`, which works in tiers. Tier 1 ships the app to Reliant hosting with a managed Postgres, and you can stop there. The later tiers add OpenTelemetry, gated promotion and CI, and, only when it pays, moving pieces onto Forge's Go stack. [Escape hatches](/forge/deploy/escape-hatches#adopt-an-app-that-already-exists) has the details.
+A server written in another language keeps its code and its Dockerfile. `forge project new --in-place --kind app` reads them and writes `forge.yaml` and the environments declaring the app, without changing a file of yours ([Deploy an existing app from its Dockerfile](/guides/forge/bring-existing-app-any-language)). From there your agent follows `forge agent skill load adopt`, which works in tiers. Tier 1 ships the app to Reliant Cloud with a managed Postgres, and you can stop there. The later tiers add OpenTelemetry, gated promotion and CI, and, only when it pays, moving pieces onto Forge's Go stack. [Escape hatches](/forge/deploy/escape-hatches#adopt-an-app-that-already-exists) has the details.
 
 ## How Forge and Reliant fit together
 
@@ -61,5 +61,5 @@ The two products meet in a few places. The **Build an App** workflow scopes an a
 
 - [Forge quick start](/forge/quick-start): a prompt to a deployed URL, with the real commands
 - [Project anatomy](/forge/project-anatomy): where code goes, and which files forge owns
-- [Hosting on Reliant](/hosting/overview): what hosting runs, what it refuses, and queued deploys
+- [Reliant Cloud](/hosting/overview): what hosting runs, what it refuses, and queued deploys
 - [Observability](/hosting/observability): what you get without configuring anything

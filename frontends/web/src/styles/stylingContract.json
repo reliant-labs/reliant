@@ -59,7 +59,6 @@
       "components/Forge/Data/FilterBar.tsx": 1,
       "components/Forge/Data/RowPage.tsx": 4,
       "components/Forge/Data/TableRail.tsx": 2,
-      "components/Forge/Demo/sections/DemoHome.tsx": 3,
       "components/Forge/Deploy/ApprovablePlanView.tsx": 9,
       "components/Forge/Deploy/DeployFlow.tsx": 1,
       "components/Forge/Deploy/DeployJobPanel.tsx": 3,

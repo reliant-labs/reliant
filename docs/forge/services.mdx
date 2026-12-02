@@ -36,7 +36,7 @@ The **managed database** row opens a page of its own. It lists the environments 
 
 ## What you need for the numbers
 
-Status, readiness, CPU and memory come from the platform watching your workloads, so they appear for anything running on [Reliant hosting](/hosting/overview) without setup. Request rate, latency and error rate come from each service's own OpenTelemetry traces. A forge-built service sends them automatically. An app forge didn't build, such as one deployed from its own Dockerfile, shows a dash in those columns until it exports traces; see [Send OpenTelemetry from any app](/guides/observability/send-opentelemetry-from-any-app). Until a workload has been seen, the page says "Nothing has reported in this scope yet. Workloads appear once Reliant sees their pods."
+Status, readiness, CPU and memory come from the platform watching your workloads, so they appear for anything running on [Reliant Cloud](/hosting/overview) without setup. Request rate, latency and error rate come from each service's own OpenTelemetry traces. A forge-built service sends them automatically. An app forge didn't build, such as one deployed from its own Dockerfile, shows a dash in those columns until it exports traces; see [Send OpenTelemetry from any app](/guides/observability/send-opentelemetry-from-any-app). Until a workload has been seen, the page says "Nothing has reported in this scope yet. Workloads appear once Reliant sees their pods."
 
 ## Limits
 
@@ -44,7 +44,7 @@ CPU and memory are reported per container, not per instance. The instance table 
 
 ## Related topics
 
-- [Hosting on Reliant](/hosting/overview): what gets hosted
+- [Reliant Cloud](/hosting/overview): what gets hosted
 - [Observability](/hosting/observability) and [Querying with forge obs](/hosting/observability/forge-obs)
 - [Managed Postgres](/hosting/managed-postgres) and [Data](/forge/data)
 - [Releases and promotion](/forge/deploy/releases-and-promotion): where each release comes from

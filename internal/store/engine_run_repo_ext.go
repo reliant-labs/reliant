@@ -161,7 +161,11 @@ ON CONFLICT (run_id) DO NOTHING`, r.RunID, r.UserID, r.OrgID, r.Workflow, endUse
 }
 
 const engineRunViewColumns = `er.run_id, er.user_id, er.org_id, er.workflow, er.end_user, er.metadata, er.created_at,
+<<<<<<< HEAD
     w.state, w.stop_reason, w.outcome, w.completed_at, w.end_user_id`
+=======
+    w.state, w.stop_reason, w.outcome, w.completed_at`
+>>>>>>> refs/remotes/origin/main
 
 // GetEngineRun reads runID's record and lifecycle. found is false when the
 // run has none (it was not started through Engine, or does not exist).
@@ -197,9 +201,12 @@ func ListEngineRuns(ctx context.Context, db orm.Context, f EngineRunFilters) (ru
 	if f.EndUser != nil {
 		where = append(where, "er.end_user = "+arg(*f.EndUser))
 	}
+<<<<<<< HEAD
 	if f.EndUserID != nil {
 		where = append(where, "w.end_user_id = "+arg(*f.EndUserID))
 	}
+=======
+>>>>>>> refs/remotes/origin/main
 	if len(f.Workflows) > 0 {
 		where = append(where, "er.workflow = ANY("+arg(f.Workflows)+"::text[])")
 	}
@@ -260,6 +267,7 @@ func scanEngineRunView(row rowScanner) (EngineRunView, error) {
 		state, stop int
 		outcome     sql.NullString
 		completedAt sql.NullTime
+<<<<<<< HEAD
 		endUserID   sql.NullString
 	)
 	if err := row.Scan(&v.RunID, &v.UserID, &v.OrgID, &v.Workflow, &endUser, &meta, &v.CreatedAt,
@@ -268,6 +276,14 @@ func scanEngineRunView(row rowScanner) (EngineRunView, error) {
 	}
 	v.EndUser = endUser.String
 	v.EndUserID = endUserID.String
+=======
+	)
+	if err := row.Scan(&v.RunID, &v.UserID, &v.OrgID, &v.Workflow, &endUser, &meta, &v.CreatedAt,
+		&state, &stop, &outcome, &completedAt); err != nil {
+		return EngineRunView{}, err
+	}
+	v.EndUser = endUser.String
+>>>>>>> refs/remotes/origin/main
 	v.Metadata = map[string]string{}
 	if len(meta) > 0 {
 		if err := json.Unmarshal(meta, &v.Metadata); err != nil {
@@ -289,6 +305,7 @@ func nonNilMetadata(m map[string]string) map[string]string {
 	}
 	return m
 }
+<<<<<<< HEAD
 
 // EnginePendingKind is what an EnginePendingItem is.
 type EnginePendingKind string
@@ -434,3 +451,5 @@ LIMIT `+limit, args...)
 	}
 	return items, false, nil
 }
+=======
+>>>>>>> refs/remotes/origin/main

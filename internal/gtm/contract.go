@@ -155,6 +155,26 @@ type Service interface {
 	// email (*PersonOnlyError for an agent; ErrNotSentEmail otherwise):
 	// needs_response clears until a reply newer than it is stored.
 	DismissItemResponse(ctx context.Context, actor Actor, in DismissItemResponseInput) (ThreadState, error)
+	// ResolveEmailThread is the Gmail thread an email item would go out in
+	// through in.ConnectionID (followups.go): a follow-up in thread replies
+	// in its first email's thread, a zero EmailThread is a new thread. A
+	// follow-up whose first email is not sent is ErrFollowUpParentNotSent,
+	// one sent through another connection than that email
+	// ErrThreadMailbox, and one whose reply headers cannot be told
+	// ErrThreadNotResolved. The approval card binds what it returns, and
+	// SendItemEmail refuses a send whose EmailRun.Thread is not it.
+	ResolveEmailThread(ctx context.Context, actor Actor, in ResolveEmailThreadInput) (EmailThread, error)
+	// RecordReply records a new Gmail message (the reply watcher's
+	// record_gtm_reply) when it belongs to the thread of an email the actor
+	// sent: the actor's own SENT items in that thread are the only match,
+	// and no match stores nothing (Matched false). On a match it reads the
+	// thread from the actor's own Gmail, as N1's refresh does, through the
+	// connection the send went out on, stores the messages not stored yet
+	// (idempotent on the Gmail message id), recomputes needs_response
+	// (auto-replies never set it) and moves the item's contact in its
+	// campaign to REPLIED on a reply that is not an auto-reply. A Gmail
+	// read that fails is ErrReplyReadFailed; nothing is stored.
+	RecordReply(ctx context.Context, actor Actor, in RecordReplyInput) (RecordReplyResult, error)
 
 	// Approvals settings. Every one is a person's: an agent is
 	// *PersonOnlyError (there is no agent tool for any of them).
@@ -552,6 +572,9 @@ type Threads interface {
 	// MessageThreadID reads the thread id of messageID (message.get
 	// metadata), as GetThread reads.
 	MessageThreadID(ctx context.Context, userID, connectionID, messageID string) (string, error)
+	// MessageRFC822ID reads the Message-ID header of messageID (message.get
+	// metadata), as GetThread reads.
+	MessageRFC822ID(ctx context.Context, userID, connectionID, messageID string) (string, error)
 }
 
 // SendAs lists what a person's own Gmail connection can send as
@@ -565,13 +588,26 @@ type SendAs interface {
 	ListSendAs(ctx context.Context, userID, connectionID string) ([]SendAsAddress, error)
 }
 
-// SentFromReader reads back the From a sent message went out with, as the
-// mailbox recorded it (a bare lower-cased address). An Email that can
-// implements it (internal/gtm/email's Gmail, by message.get metadata);
-// SendItemEmail then checks that an alias send was not rewritten to the
-// primary address.
-type SentFromReader interface {
-	SentFrom(ctx context.Context, actor Actor, run EmailRun, messageID string) (string, error)
+// SentHeaders is what SentHeadersReader reads back of a sent message.
+type SentHeaders struct {
+	// From is the From it went out with, a bare lower-cased address.
+	From string
+	// MessageID is its Message-ID header; "" when Gmail's copy has none.
+	MessageID string
+}
+
+// SentHeadersReader reads back the headers a sent message went out with, as
+// the mailbox recorded them, in one call. An Email that can implements it
+// (internal/gtm/email's Gmail, by message.get metadata). SendItemEmail reads
+// every sent message back with it, after SENT is recorded, through the
+// send's own run and connection (the run-owner check Send makes, not a
+// person's ForUser read): it checks that an alias send was not rewritten to
+// the primary address, and stores the Message-ID, so a follow-up in thread
+// can reply to the message without anyone reading the thread from Gmail
+// first. A read whose From cannot be told returns an error and, when Gmail
+// returned one, the Message-ID still.
+type SentHeadersReader interface {
+	SentHeaders(ctx context.Context, actor Actor, run EmailRun, messageID string) (SentHeaders, error)
 }
 
 // Store is GTM's persistence, over the generated internal/store entities.
@@ -699,9 +735,19 @@ type Store interface {
 	// ListEmailMessages returns orgID's item's stored messages, oldest
 	// first: the newest limit of them (every one for limit 0).
 	ListEmailMessages(ctx context.Context, orgID, itemID string, limit int) ([]*store.GtmEmailMessage, error)
+	// ListThreadMessages returns the stored messages of every orgID item
+	// sent in Gmail thread threadID, oldest first (by sent_at, then id):
+	// the newest limit of them (every one for limit 0).
+	ListThreadMessages(ctx context.Context, orgID, threadID string, limit int) ([]*store.GtmEmailMessage, error)
+	// RecordMessageRFC822ID sets a stored message's rfc822_message_id
+	// while it is ''; one already set is left.
+	RecordMessageRFC822ID(ctx context.Context, orgID, gmailMessageID, rfc822ID string) error
 	// RecordThreadID sets a SENT item's gmail_thread_id while it is '',
 	// without moving its revision (a backfill); one already set is left.
 	RecordThreadID(ctx context.Context, orgID, itemID, threadID string) error
+	// ListSentItemsInThread returns orgID's SENT items in Gmail thread
+	// threadID that sentBy sent, the earliest sent first.
+	ListSentItemsInThread(ctx context.Context, orgID, threadID, sentBy string) ([]*store.GtmItem, error)
 	// SetItemReplyState writes an item's needs_response and
 	// last_inbound_at, without moving its revision.
 	SetItemReplyState(ctx context.Context, orgID, itemID string, needsResponse bool, lastInboundAt *time.Time) error

@@ -26,7 +26,7 @@ const WEB = join(__dirname, "..", "..", "..");
 const CDN = /jsdelivr\.net/i;
 
 /** Directories and files whose contents are runtime code or shape it. */
-const ROOTS = ["src", "public", "index.html", "find-bar.html", "demo.html", "vite.config.ts"];
+const ROOTS = ["src", "public", "index.html", "find-bar.html", "vite.config.ts"];
 
 /** The bundled dependencies that once defaulted to the CDN (the loader is patched). */
 const DEPENDENCIES = ["@monaco-editor/loader/lib/es", "@monaco-editor/react/dist/index.mjs"];

@@ -43,6 +43,7 @@ var (
 		store.GtmItemFieldGmailThreadID, store.GtmItemFieldGmailConnectionID,
 		store.GtmItemFieldContactID,
 		store.GtmItemFieldAgentBodyMd, store.GtmItemFieldAgentSubject, store.GtmItemFieldAgentSavedAt, store.GtmItemFieldStyleVersion,
+		store.GtmItemFieldFollowUpOfItemID, store.GtmItemFieldFollowUpAfterDays, store.GtmItemFieldInThread, store.GtmItemFieldPublishPrURL,
 	}
 	strategyUpdateCols = []string{
 		store.GtmStrategyFieldName, store.GtmStrategyFieldGoalMd, store.GtmStrategyFieldTargetMetric,
@@ -146,6 +147,21 @@ func (p pgStore) ListItems(ctx context.Context, f ItemFilter) ([]*store.GtmItem,
 	}
 	if f.ContactID != nil {
 		opts = append(opts, orm.WhereEq(store.GtmItemFieldContactID, *f.ContactID))
+	}
+	if f.FollowUpOf != nil {
+		opts = append(opts, orm.WhereEq(store.GtmItemFieldFollowUpOfItemID, *f.FollowUpOf))
+	}
+	if f.DueBefore != nil {
+		opts = append(opts, orm.WhereIsNotNull(store.GtmItemFieldFollowUpOfItemID),
+			orm.WhereLt(store.GtmItemFieldScheduledAt, *f.DueBefore),
+			orm.WhereIn(store.GtmItemFieldStatus, []string{string(ItemDraft), string(ItemReview), string(ItemApproved)}),
+			orm.WhereEq(store.GtmItemFieldApprovalHash, ""))
+	}
+	if f.NeedsResponse != nil {
+		opts = append(opts, orm.WhereEq(store.GtmItemFieldNeedsResponse, *f.NeedsResponse))
+	}
+	if f.GmailThreadID != "" {
+		opts = append(opts, orm.WhereEq(store.GtmItemFieldGmailThreadID, f.GmailThreadID))
 	}
 	opts = append(opts, calendarOrder, pageOpts(f.Limit, f.Offset))
 	rows, err := store.ListGtmItem(ctx, p.db, opts...)
@@ -399,6 +415,8 @@ func classify(err error, op string) error {
 		return &LinkError{Field: "channel_id"}
 	case store.GtmItemConstraintAngleSameOrgFkey:
 		return &LinkError{Field: "angle_id"}
+	case store.GtmItemConstraintFollowUpSameOrgFkey:
+		return &LinkError{Field: "follow_up_of_item_id"}
 	case store.GtmCampaignConstraintStrategySameOrgFkey:
 		return &LinkError{Field: "strategy_id"}
 	case store.GtmAssetConstraintItemSameOrgFkey:

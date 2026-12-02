@@ -93,7 +93,7 @@ function demo(search: Record<string, unknown>): JourneyRoute {
   return { path: FORGE_DEMO_PATH, open, label: "Open the demo console", message: "This step is on the Forge demo console." };
 }
 
-/** On the public demo: its boot installs the demo's tour hooks (Forge/Demo/demoShellBoot.ts), and nothing else does. */
+/** On a demo host: one whose boot installs the demo's tour hooks (tourShell.ts); since the separate demo bundle was deleted, none does. */
 const onPublicDemo = (): boolean => getDemoTourHooks() !== null;
 
 /**

@@ -105,13 +105,9 @@ describe("ClickStack prop keys", () => {
   });
 
   it("tags the public demo's events surface=demo", () => {
-    resetShellForTests("demo");
-    try {
-      trackEvent("demo_tour_autostarted", { deepLink: false });
-      expect(track).toHaveBeenLastCalledWith("product.demo_tour_autostarted", { surface: "demo", deep_link: false });
-    } finally {
-      resetShellForTests();
-    }
+    setRuntimeConfig({ OTEL_ENDPOINT: "https://ingest.example.dev/k/rbk_x", FIXTURES_SCENARIO: "shop", DEMO_LAYER: "true" });
+    trackEvent("demo_tour_autostarted", { deepLink: false });
+    expect(track).toHaveBeenLastCalledWith("product.demo_tour_autostarted", { surface: "demo", deep_link: false });
   });
 
   it("leaves already-conforming keys alone", () => {

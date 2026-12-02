@@ -1,9 +1,11 @@
 // Copyright (c) 2025 Reliant Labs
 
 /**
- * One change: what the release declares for it, whether its revision
- * reached the environment's apps (ChangeDelivery), who gets it, the preview
- * list, its results and its history, and the kill switch.
+ * One change: who gets it now and where it runs (the header, whose facts
+ * link to the environment, the release and the site: changeLinks.ts), what
+ * the release declares it can be (Versions), its results, who gets it next,
+ * the preview list, whether its revision reached the environment's apps
+ * (ChangeDelivery), its history, and the kill switch.
  *
  * ── EVERY WRITE, ONE PATH (`write`) ─────────────────────────────────────────
  *   - It names the revision the page read. A stale one is refused with
@@ -18,10 +20,10 @@
  *     no revision (the kill switch never loses a race), never an approval.
  */
 
-import { useCallback, useState } from "react";
+import { useCallback, useId, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useSearch } from "@tanstack/react-router";
-import { Octagon } from "lucide-react";
+import { ArrowLeft, ExternalLink, Octagon } from "lucide-react";
 
 import AlertBanner from "@/components/forge-ui/alert_banner";
 import Button from "@/components/forge-ui/button";
@@ -35,7 +37,7 @@ import Tag from "@/components/forge-ui/tag";
 import { changesServiceQueries } from "@/hooks/controlplane/changes-service-hooks_gen";
 import { NO_REFETCH, rememberChange, useChange, useChangeWrites, type ChangeReply } from "@/hooks/changes-queries";
 import { stopChangeRequest } from "@/services/controlPlane/changes/changesRequests";
-import type { Change, ChangeApprovalCode } from "@/services/controlPlane/changes/changesTypes";
+import type { Change, ChangeApprovalCode, ChangeDeclaration } from "@/services/controlPlane/changes/changesTypes";
 import { approvalCodeFrom, changeFrom } from "@/services/controlPlane/changes/changesWire";
 import { changeErrorKind, describeChangeError } from "@/services/controlPlane/changes/errors";
 
@@ -45,7 +47,8 @@ import { BetaTag } from "./BetaTag";
 import { ChangeHistory } from "./ChangeHistory";
 import { ChangeResults } from "./ChangeResults";
 import { ChangeDelivery } from "./ChangeDelivery";
-import { ageOf, changedFields, deliveryPhrase, MODE_LABELS, type WhoGetsIt as Who } from "./changeModel";
+import { versionPreviewUrl, type ChangeLinks } from "./changeLinks";
+import { ageOf, changedFields, deliveryPhrase, MODE_LABELS, valuesWorthShowing, variantAudience, variantValueText, type WhoGetsIt as Who } from "./changeModel";
 import type { NewChangeEnv } from "./NewChangeDialog";
 import { PreviewEditor } from "./PreviewEditor";
 import { WhoGetsIt } from "./WhoGetsIt";
@@ -61,7 +64,10 @@ interface PendingApproval {
 
 const WHO_VALUES: readonly Who[] = ["everyone", "some", "compare"];
 
-export function ChangeDetail({ changeId, envs, backHref }: { changeId: string; envs: NewChangeEnv[]; backHref: string }) {
+/** A fact in the header that opens its page: ink, underlined on hover, like the console's other inline links. */
+const META_LINK = "text-ink underline decoration-ink-subtle underline-offset-2 hover:decoration-ink";
+
+export function ChangeDetail({ changeId, envs, backHref, links }: { changeId: string; envs: NewChangeEnv[]; backHref: string; links?: ChangeLinks }) {
   const writes = useChangeWrites();
   const queryClient = useQueryClient();
   const lock = useObsReadOnly();
@@ -129,11 +135,15 @@ export function ChangeDetail({ changeId, envs, backHref }: { changeId: string; e
 
   const envName = envs.find((e) => e.id === change.environmentId)?.name ?? change.environmentId;
   const declaration = change.declaration;
+  const sites = links?.sites ?? [];
 
   return (
     <div className="min-w-0 space-y-4" data-testid="console-experiment">
+      <Link href={backHref} className="no-color inline-flex items-center gap-1 text-ui text-ink-muted hover:text-ink hover:underline" data-testid="change-back">
+        <ArrowLeft className="size-4" aria-hidden="true" />
+        All changes
+      </Link>
       <PageHeader
-        density="compact"
         title={<span className="font-mono">{change.key}</span>}
         titleAccessory={
           <span className="inline-flex items-center gap-1.5">
@@ -144,17 +154,49 @@ export function ChangeDetail({ changeId, envs, backHref }: { changeId: string; e
         subtitle={change.description || undefined}
         meta={
           <>
-            <span>{envName}</span>
-            <span>{deliveryPhrase(change)}</span>
-            {change.currentRun && <span>{`Run ${change.currentRun.id}, ${ageOf(change.currentRun.startedAt)}`}</span>}
+            <span className="font-medium text-ink" data-testid="change-who">
+              {deliveryPhrase(change)}
+            </span>
+            <span className="inline-flex items-center gap-1.5" data-testid="change-env">
+              <span>Environment</span>
+              {links?.envHref ? (
+                <Link href={links.envHref} className={META_LINK}>
+                  {envName}
+                </Link>
+              ) : (
+                <span className="text-ink">{envName}</span>
+              )}
+            </span>
+            {links?.release && (
+              <span className="inline-flex items-center gap-1.5" data-testid="change-release">
+                <span>Release</span>
+                <Link href={links.release.href} className={`${META_LINK} tabular-nums`}>
+                  {links.release.version}
+                </Link>
+              </span>
+            )}
+            {change.currentRun && <span title={`Run ${change.currentRun.id}`}>{`Running for ${ageOf(change.currentRun.startedAt)}`}</span>}
             <span className="tabular-nums">{`Revision ${change.revision}`}</span>
           </>
         }
-        className="mb-0"
+        className="pb-1"
         controls={
-          <Link href={backHref} className="text-sm text-ink-muted underline-offset-2 hover:underline">
-            All changes
-          </Link>
+          <>
+            {sites.map((site) => (
+              <a
+                key={site.name}
+                href={site.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="no-color inline-flex h-8 items-center gap-1.5 rounded-md border border-border bg-surface px-3 text-sm font-medium text-ink hover:bg-ink/5"
+                data-testid={`change-open-site-${site.name}`}
+                title={`Open ${site.name} in ${envName} (${site.url}). You see the version you are assigned.`}
+              >
+                <ExternalLink className="size-4" aria-hidden="true" />
+                {sites.length === 1 ? "Open site" : `Open ${site.name}`}
+              </a>
+            ))}
+          </>
         }
         actions={[{ label: "Stop", onClick: () => setStopping(true), variant: "danger", disabled: lock.readOnly, icon: <Octagon className="h-4 w-4" aria-hidden="true" /> }]}
       />
@@ -211,26 +253,12 @@ export function ChangeDetail({ changeId, envs, backHref }: { changeId: string; e
 
       {error && <AlertBanner variant="error" message={error} role="alert" dismissible onDismiss={() => setError(null)} />}
 
-      {declaration && (
-        <Card padding="md" className="space-y-2">
-          <h2 className="text-section text-ink">Versions</h2>
-          <p className="text-meta text-ink-muted">Declared by the release running in {envName}{declaration.type ? ` (${declaration.type})` : ""}.</p>
-          <ul className="divide-y divide-border-subtle" aria-label="Versions">
-            {declaration.variants.map((v) => (
-              <li key={v.name} className="flex items-center gap-3 py-1.5 text-ui">
-                <span className="font-mono text-ink">{v.name}</span>
-                {v.name === declaration.defaultVariant && <Tag>Default</Tag>}
-                <span className="ml-auto truncate font-mono text-meta text-ink-muted">{v.valueJson}</span>
-              </li>
-            ))}
-          </ul>
-        </Card>
-      )}
+      {declaration && <Versions change={change} declaration={declaration} envName={envName} links={links} />}
 
-      <ChangeDelivery change={change} envName={envName} />
+      <ChangeResults change={change} eventsHref={links?.eventsHref} />
       <WhoGetsIt change={change} initialWho={initialWho} busy={busy} onWrite={onWrite} />
       <PreviewEditor change={change} busy={busy} onWrite={onWrite} />
-      <ChangeResults change={change} />
+      <ChangeDelivery change={change} envName={envName} siteHref={links?.siteHref} />
       <ChangeHistory changeId={change.id} />
 
       <ConfirmationDialog
@@ -249,6 +277,95 @@ export function ChangeDetail({ changeId, envs, backHref }: { changeId: string; e
         }}
       />
     </div>
+  );
+}
+
+/**
+ * What the release declares the change can be, one row per version: its
+ * value in full (the copy a string change renders, never truncated) and who
+ * gets it now. The value column is left out when every value is its own name,
+ * and the View column (each version's own page, from preview_url) when the
+ * change declares no page to show.
+ */
+export function Versions({ change, declaration, envName, links }: { change: Change; declaration: ChangeDeclaration; envName: string; links?: ChangeLinks }) {
+  const id = useId();
+  const showValues = valuesWorthShowing(declaration);
+  // A string's value is prose; a bool, number or JSON value is code.
+  const valueClass = declaration.type === "string" ? "text-ink" : "font-mono text-code text-ink";
+  const count = declaration.variants.length;
+  const viewUrls = new Map(declaration.variants.map((v) => [v.name, versionPreviewUrl(declaration.previewUrl, v.name)]));
+  const showView = [...viewUrls.values()].some(Boolean);
+  return (
+    <Card padding="none" aria-labelledby={`${id}-title`} data-testid="change-versions">
+      <div className="space-y-1 px-5 pb-3 pt-5">
+        <h2 id={`${id}-title`} className="text-section text-ink">
+          Versions
+        </h2>
+        <p className="text-ui text-ink-muted">
+          {`${count} ${count === 1 ? "version" : "versions"}${declaration.type ? ` of a ${declaration.type}` : ""}, declared by `}
+          {links?.release ? (
+            <Link href={links.release.href} className={META_LINK}>
+              {links.release.version}
+            </Link>
+          ) : (
+            "the release"
+          )}
+          {` running in ${envName}.`}
+        </p>
+      </div>
+      <table className="w-full text-left text-ui" aria-label="Versions">
+        <thead className="text-ui text-ink-muted">
+          <tr className="border-y border-border-subtle">
+            <th scope="col" className="px-5 py-2 font-medium">Version</th>
+            {showValues && <th scope="col" className="px-5 py-2 font-medium">Value</th>}
+            <th scope="col" className="px-5 py-2 font-medium">Who gets it now</th>
+            {showView && (
+              <th scope="col" className="px-5 py-2 font-medium">
+                <span className="sr-only">Page</span>
+              </th>
+            )}
+          </tr>
+        </thead>
+        <tbody>
+          {declaration.variants.map((v) => {
+            const audience = variantAudience(change, v.name);
+            const viewUrl = viewUrls.get(v.name);
+            return (
+              <tr key={v.name} className="border-b border-border-subtle align-top last:border-0" data-testid={`version-${v.name}`}>
+                <td className="whitespace-nowrap px-5 py-2.5">
+                  <span className="font-mono font-medium text-ink">{v.name}</span>
+                  {v.name === declaration.defaultVariant && (
+                    <span className="ml-2 align-middle">
+                      <Tag>Default</Tag>
+                    </span>
+                  )}
+                </td>
+                {showValues && <td className={`max-w-xl whitespace-pre-wrap break-words px-5 py-2.5 ${valueClass}`}>{variantValueText(v.valueJson) || <span className="text-ink-muted">(empty)</span>}</td>}
+                <td className="px-5 py-2.5">{audience.length > 0 ? <span className="text-ink">{audience.join(" · ")}</span> : <span className="text-ink-muted">No one</span>}</td>
+                {showView && (
+                  <td className="whitespace-nowrap px-5 py-2.5 text-right">
+                    {viewUrl && (
+                      <a
+                        href={viewUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        aria-label={`View ${v.name}`}
+                        title={viewUrl}
+                        className={`${META_LINK} no-color inline-flex items-center gap-1`}
+                        data-testid={`version-view-${v.name}`}
+                      >
+                        View
+                        <ExternalLink className="size-3.5" aria-hidden="true" />
+                      </a>
+                    )}
+                  </td>
+                )}
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </Card>
   );
 }
 

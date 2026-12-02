@@ -684,6 +684,15 @@ func (s *service) autoSendCheck(ctx context.Context, row *store.GtmItem, rule *s
 	case from != rule.FromAddress:
 		return "it would go out from another send-as address than the rule's", nil
 	}
+	// Never into a thread the recipient wrote in (followups.go): what they
+	// wrote is outside text, and a reply to it is a person's to approve.
+	inbound, err := s.threadHasInbound(ctx, row)
+	if err != nil {
+		return "", err
+	}
+	if inbound {
+		return "it follows up an email that has a reply in its thread; a reply to inbound mail always needs a person's approval card", nil
+	}
 	for _, to := range row.EmailTo {
 		if !recipientAllowed(rule, to) {
 			return "a recipient is outside the rule's allowed recipients", nil

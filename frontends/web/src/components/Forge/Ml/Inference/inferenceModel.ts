@@ -77,10 +77,13 @@ export interface ServicesKpis {
   /** GPU-weighted busy ratio. */
   busy: number;
   usd24h: number;
+  /** Whether any service's cost is priced (a price sheet covers it). */
+  priced: boolean;
 }
 
 export function servicesKpis(services: readonly MlInferenceService[]): ServicesKpis {
-  const rps = services.reduce((s, x) => s + (has(x.rps) ? x.rps : 0), 0);
+  // NaN (not collected) when no service measured its requests, never 0.
+  const rps = services.some((x) => has(x.rps)) ? services.reduce((s, x) => s + (has(x.rps) ? x.rps : 0), 0) : NaN;
   const slo = services.filter((s) => has(s.sloAttainment));
   const worstSlo = [...slo].sort((a, b) => a.sloAttainment - b.sloAttainment)[0];
   const worstTtft = [...services.filter((s) => has(s.ttftP95Ms))].sort((a, b) => b.ttftP95Ms - a.ttftP95Ms)[0];
@@ -94,7 +97,7 @@ export function servicesKpis(services: readonly MlInferenceService[]): ServicesK
   }
   const gpus = services.reduce((sum, s) => sum + s.accelerators, 0);
   const busy = gpus ? services.reduce((sum, s) => sum + (has(s.busyRatio) ? s.busyRatio * s.accelerators : 0), 0) / gpus : NaN;
-  return { services: services.length, rps, worstSlo, worstTtft, blendedUsdPerMillion: millions ? usd / millions : NaN, gpus, busy, usd24h: services.reduce((s, x) => s + (x.cost?.usd ?? 0), 0) };
+  return { services: services.length, rps, worstSlo, worstTtft, blendedUsdPerMillion: millions ? usd / millions : NaN, gpus, busy, usd24h: services.reduce((s, x) => s + (x.cost?.usd ?? 0), 0), priced: services.some((x) => x.cost?.priced) };
 }
 
 /** Below target is a warning; below target by more than the budget is danger. */

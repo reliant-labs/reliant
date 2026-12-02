@@ -13,6 +13,10 @@ import "./fixtures/previewBoot";
 // any module that reads it evaluates, and on a document that cannot work it
 // shows what is wrong and stops the boot — see lib/configGuard.ts.
 import "./lib/configGuard";
+// Then, when CANONICAL_APP_HOST is set, a page load on the forge host is sent
+// to it (stopping the boot), before the claim token below leaves the fragment —
+// see lib/canonicalHost.ts. Unset, a no-op.
+import "./lib/canonicalHostBoot";
 // Then a claim link's token leaves the address bar before the router or any
 // telemetry SDK can read it — see lib/claimLink.ts.
 import "./lib/claimLinkBoot";
@@ -41,7 +45,6 @@ import { STARTUP_SPINNER_MARKUP } from "./components/icons/StartupSpinnerMark";
 
 import { prefetchMonaco } from "./lib/monacoManager";
 import { shouldPreloadMonaco } from "./lib/monacoPreload";
-import { isDemoShell } from "./lib/shell";
 import { waitForConfig, isConfigReady, renderConfigError } from "./lib/configReady";
 import { bootFixtures } from "./lib/fixturesBoot";
 import { startChanges } from "./lib/changesStore";
@@ -114,8 +117,7 @@ if (!isConfigReady()) {
 // /oauth/consent — see lib/monacoPreload for why each is excluded. Reading the
 // pathname rather than the router is deliberate: this runs before React
 // mounts, and the predicate is pure.
-// The public demo host has no editor.
-if (!isDemoShell() && shouldPreloadMonaco(window.location.pathname)) {
+if (shouldPreloadMonaco(window.location.pathname)) {
   prefetchMonaco();
 } else {
   logger.info('[Main] ⏭️  Skipping the Monaco prefetch (no editor on this surface)');

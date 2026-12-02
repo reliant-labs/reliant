@@ -39,7 +39,7 @@ test.describe('demo Data and Storage browser routes', () => {
       await page.goto('/forge/p/shop/environments/staging?tab=identity');
       await expect(page.getByText('maya@example.com', { exact: true })).toBeVisible();
       if (width < 768) {
-        // The demo's nav is the app shell's drawer (demoShellRoutes.tsx): the page header's toggle opens it,
+        // The nav is the app shell's drawer: the page header's toggle opens it,
         // and a tap beside it closes it (Escape on a console page leaves the console).
         await page.getByTestId('shell-nav-toggle').click();
         const drawer = page.getByTestId('shell-nav');

@@ -148,7 +148,15 @@ first session.
 (`components/PageVisitTracker.tsx`). `page_name` is the matched route template
 (`/project/$projectId`), never the URL, so ids, query strings and hashes (a claim
 link's token rides the hash) cannot reach the event's own properties;
-`previous_page` is the previous template. (The browser SDK separately stamps the
+`previous_page` is the previous template. Every visit carries `brand_journey`
+(`reliant` | `forge` | `demo`: the brand the page load wears, which follows the
+visitor's journey, never the host) and `brand_entry` (what chose it:
+`journey_param` | `claim` | `held_journey` | `session` | `tour` | `override` |
+`none`), because one `service.name`, `reliant-web`, covers every host and
+journey (it was `forge-web` for the forge brand before the single sign-in host;
+dashboards filtered on `forge-web` union both names for the cutover window).
+They are not the landing picker's `journey` (`forge` | `workflows`), which rides
+the first visit only. (The browser SDK separately stamps the
 page URL as `location.href` on every span, product events included; the runtime
 leaves scrubbing that attribute to the ingest side.) A search-only change is not a visit. It goes through `trackEvent`, so
 the analytics toggle, dev mode and `OTEL_ENDPOINT` gate it like every web event.

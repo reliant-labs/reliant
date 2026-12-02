@@ -311,19 +311,6 @@ func TestGolangciRowDecidesTheGate(t *testing.T) {
 	}
 }
 
-// A selected demo build that never ran fails the gate, by name.
-func TestSelectedDemoBuildIsObliged(t *testing.T) {
-	pl := &Plan{Files: []FileReport{{Path: "frontends/web/src/hooks/useOrgs.ts"}}, WebDemo: WebDemoPlan{LaneFull: selected("in the forge demo bundle's import graph")}}
-	dir := gateDir(t, pl, map[string]int{"plan": 0, "build": 0, "test": 0, "typecheck": 0, "lint": 0})
-	if code, _ := verify(t, dir); code == 0 || !strings.Contains(verdict(t, dir), "demo never completed") {
-		t.Fatalf("a selected demo build with no row passed: %q", verdict(t, dir))
-	}
-	dir = gateDir(t, pl, map[string]int{"plan": 0, "build": 0, "test": 0, "typecheck": 0, "lint": 0, "demo": 0})
-	if code, v := verify(t, dir); code != 0 {
-		t.Fatalf("a completed demo build failed: %q", v)
-	}
-}
-
 // A phase the script decided to run is declared in <dir>/expected; one that
 // left no row (the gate was cut off before it finished) fails.
 func TestDeclaredPhaseWithoutARowFails(t *testing.T) {

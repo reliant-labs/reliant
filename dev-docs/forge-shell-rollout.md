@@ -1,11 +1,26 @@
 # Activating the forge shell host (forge.reliantlabs.io)
 
-The forge shell is the same `reliant-web` bundle as `app.reliantlabs.io`,
-picked by hostname (`frontends/web/src/lib/shell.ts`, runtime config
-`FORGE_APP_HOST`, default `forge.reliantlabs.io`). Since the one shell (U6)
-both hosts mount the same routes and pages; the host decides only the brand.
-Nothing in `app.reliantlabs.io` links to the forge host (the public demo's
-sign-up and "Try AI workflows" links do).
+The forge host is the same `reliant-web` bundle as `app.reliantlabs.io`
+(runtime config `FORGE_APP_HOST`, default `forge.reliantlabs.io`). Since the
+one shell (U6) both hosts mount the same routes and pages, and **the host
+decides nothing about the brand**: the forge brand follows the visitor's
+journey (`frontends/web/src/lib/forgeJourney.ts`: `?journey=forge`, a `/claim`
+entry, a held landing journey, a forge journey this tab already entered, or a
+forge tour in progress), on either host. The host still decides the origin
+(`onForgeHost()`: where an OAuth or magic-link sign-in returns, so it finds
+its PKCE verifier). Nothing in `app.reliantlabs.io` links to the forge host
+(the public demo's sign-up and "Try AI workflows" links do).
+
+**One sign-in host.** Setting the runtime config `CANONICAL_APP_HOST`
+(e.g. `app.reliantlabs.io`) sends every page load on the forge host to the same
+path, query and fragment on that host before the app boots
+(`lib/canonicalHost.ts`), except the sign-in and OAuth return paths
+(`CANONICAL_EXEMPT_EXACT` / `CANONICAL_EXEMPT_PREFIXES`), which finish on the
+origin that started them. Unset (the default), nothing redirects. **Gate the
+flip on `AUTH_COOKIE_DOMAIN`** being set (a session shared across both hosts):
+without it the redirect still works, but a sign-in finished on the forge host
+stays there instead of hopping, and a person already signed in on the forge
+host arrives signed out on app. Rollback: unset `CANONICAL_APP_HOST`.
 
 The host itself works only once four things outside this repo are configured.
 This page is the order to do them in, how to prove each one live, and how to
@@ -51,8 +66,9 @@ Run them in order; stop at the first failure and roll back.
 1. **TLS and loading.**
    `curl -sSI https://forge.reliantlabs.io/` answers `200` with a valid
    certificate for that name (no `-k`), and the page body is the reliant-web
-   `index.html`. In a browser, the page shows the "Forge by Reliant" brand, not
-   Reliant's.
+   `index.html`. In a browser, `https://forge.reliantlabs.io/?journey=forge` shows
+   the "Forge by Reliant" brand and the bare host shows Reliant's (the
+   hostname does not pick the brand).
 2. **Sign-in callback.** Sign in with email and with one OAuth provider from
    `https://forge.reliantlabs.io/`. The callback returns to
    `forge.reliantlabs.io` (not `app.reliantlabs.io`) and lands on the forge
@@ -64,7 +80,9 @@ Run them in order; stop at the first failure and roll back.
    returns `Access-Control-Allow-Origin: https://forge.reliantlabs.io`; the
    same against reliant-api-server. In the browser, Apps, Sites, Usage & spend
    and Settings › API tokens load with no CORS error in the console (and no
-   `[browser:error]` lines in the session's telemetry for `forge-web`).
+   `[browser:error]` lines in the session's telemetry for `reliant-web`;
+   split forge-journey visitors by `brand_journey = 'forge'` on `page_visited`.
+   The service was `forge-web` before the single sign-in host).
 4. **Claim.** Make a claimable deploy (`forge env deploy <env> --claimable`
    from a signed-out forge CLI), open its claim link on the forge host, claim
    it, and confirm it lands in the claimed app's forge console.
@@ -104,7 +122,7 @@ SameSite=Lax`, 400-day rolling lifetime) and is shared: a sign-in, refresh or
 sign-out on one host applies to the other (lib/auth/sharedSession.ts).
 
 - Only https pages inside the domain use it. Electron, dev servers, localhost,
-  preview hosts and the demo host (and the demo shell) keep their own storage.
+  preview hosts and the demo host keep their own storage.
 - The first load after it is set moves an existing localStorage session into
   the cookie, so nobody is signed out.
 - The PKCE code verifier stays per origin; the OAuth round trip returns to the
@@ -116,25 +134,19 @@ sign-out on one host applies to the other (lib/auth/sharedSession.ts).
   migration emptied, so users sign in once more; the shared cookies expire
   unused (or clear them by signing out before the rollback ships).
 
-## The demo (demo.reliantlabs.io) is not this bundle
+## The demo (demo.reliantlabs.io) is this bundle in fixture mode
 
-`demo.reliantlabs.io` is its own build: the `forge-demo` frontend of
-control-plane's prod env (`deploy/kcl/lib/reliant_web.k` `forge_demo`), built
-from `frontends/web/demo.html` (`npm run build:demo`, or `WEB_BUILD_TARGET=demo`,
-which is how forge builds it) at the same reliant pin as reliant-web, and
-shipped by every prod promotion. That bundle is always the demo shell
-(`__WEB_TARGET__`, `lib/shell.ts`), mounts the forge console on sample data and
-contains no Reliant chat, onboarding, sign-in, Supabase, daemon or settings
-code (`vite-plugin-demo-bundle.ts` fails a build that would). `?shell=demo`
-still mounts the demo shell on `prod/reliant-web`, for a look in local dev.
+Since 2026-12-01 `demo.reliantlabs.io` is served by this same production
+build: control-plane prod's `reliant-preview` frontend, in fixture mode
+(`FIXTURES_SCENARIO=shop`, read-only) with the demo layer switched on by its
+config.js (`DEMO_LAYER`, `src/demoLayer/`, `lib/demoLayer.ts`).
+`dev-docs/preview-env.md` has the declaration and why it is inert. The old
+demo host's links (`/forge/demo?section=…&view=…&tour=…`) resolve in place
+(`src/demoLayer/legacyLinks.ts`), and the app's own `/forge/demo` and `/demo`,
+signed out, still leave for `https://demo.reliantlabs.io/forge/demo`, query
+kept (`Forge/Demo/demoHandoff.ts`).
 
-Its runtime config (`DEMO_DATA_SOURCE`, `DEMO_DATA_URL`, `DEMO_TELEMETRY`,
-`OTEL_ENDPOINT=/_otel`, `OTEL_REPLAY`) names no API and no key. It needs no
-control-plane CORS entry and no GoTrue redirect entry: it calls no backend.
-
-`DEMO_APP_HOST` (proto field 24) was removed (2026-11-19): `prod/reliant-web`
-no longer mounts the demo shell on any host, only through `?shell=demo`.
-
-reliant's own `demo` env (`deploy/kcl/demo/`), the demo's home from 2026-11-06
-until prod took it over on 2026-11-10, was retired on 2026-11-30. The domain
-binding, the checks and the rollback are in `dev-docs/forge-demo-cutover.md`.
+The demo used to be a build of its own (`WEB_BUILD_TARGET=demo`, `demo.html`,
+the `forge-demo` frontend) with its own route tree and a `?shell=demo` dev
+override. That bundle and the override are deleted; reliant's own `demo` env
+(`deploy/kcl/demo/`) was retired on 2026-11-30.

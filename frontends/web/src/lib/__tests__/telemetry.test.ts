@@ -59,7 +59,7 @@ vi.mock("../appBuild", () => ({
 import { holdLandingAttribution, LANDING_ATTRIBUTION_KEY } from "../landingAttribution";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { forgeAppHost, resetShellForTests, resolveShell } from "../shell";
+import { resetShellForTests, resolveShell } from "../shell";
 import {
   buildTelemetryConfig,
   DEMO_SHELL_SERVICE_NAME,
@@ -502,83 +502,44 @@ describe("buildTelemetryConfig", () => {
   });
 });
 
-// The public demo (lib/shell.ts `demo`): anonymous visitors, its own service,
-// replay by DEMO_TELEMETRY, and nothing at all for a browser that opted out.
-describe("the demo shell", () => {
+// The public demo's visitors (demoVisitors: the production build under the
+// demo layer, below): anonymous, their own service, replay by DEMO_TELEMETRY.
+describe("the demo's visitors", () => {
   const base = { config: {}, prerelease: false, buildVersion: "1", replayRate: 1 };
-  const setNavigator = (props: Record<string, unknown>) => {
-    for (const [key, value] of Object.entries(props)) Object.defineProperty(navigator, key, { value, configurable: true });
-  };
-  afterEach(() => setNavigator({ doNotTrack: null, globalPrivacyControl: undefined }));
 
-  it("reports as reliant-forge-demo; the demo's own build is the forge-demo frontend (source maps)", () => {
-    const config = buildTelemetryConfig({ ...base, shell: "demo", demoTelemetry: "replay", demoBuild: true });
+  it("report as reliant-forge-demo on reliant-web's source maps, separate from the app's shells", () => {
+    const config = buildTelemetryConfig({ ...base, demoVisitors: true, demoTelemetry: "replay" });
     expect(config.serviceName).toBe(DEMO_SHELL_SERVICE_NAME);
     expect(DEMO_SHELL_SERVICE_NAME).toBe("reliant-forge-demo");
-    expect(config.frontend).toBe("forge-demo");
-    // ?shell=demo in the app's own bundle: still reliant-web's source maps.
-    expect(buildTelemetryConfig({ ...base, shell: "demo", demoTelemetry: "replay" }).frontend).toBe("reliant-web");
-    expect(buildTelemetryConfig({ ...base, shell: "forge" }).serviceName).toBe("forge-web");
+    expect(config.frontend).toBe("reliant-web");
+    // One service for every host and journey: the forge brand is reliant-web too.
+    expect(buildTelemetryConfig({ ...base, shell: "forge" }).serviceName).toBe("reliant-web");
     expect(buildTelemetryConfig(base).serviceName).toBe("reliant-web");
   });
 
-  it("records replay by DEMO_TELEMETRY, not OTEL_REPLAY", () => {
-    expect(buildTelemetryConfig({ ...base, shell: "demo", demoTelemetry: "replay" }).replay).toBe(true);
-    expect(buildTelemetryConfig({ ...base, config: { OTEL_REPLAY: "true" }, shell: "demo", demoTelemetry: "analytics" }).replay).toBe(false);
+  it("record replay by DEMO_TELEMETRY, not OTEL_REPLAY", () => {
+    expect(buildTelemetryConfig({ ...base, demoVisitors: true, demoTelemetry: "replay" }).replay).toBe(true);
+    expect(buildTelemetryConfig({ ...base, config: { OTEL_REPLAY: "true" }, demoVisitors: true, demoTelemetry: "analytics" }).replay).toBe(false);
     expect(demoReplayRate(undefined)).toBe(1);
     expect(demoReplayRate("0.25")).toBe(0.25);
   });
 
-  it("starts anonymously with replay on by default", async () => {
-    resetShellForTests("demo");
-    expect(await initTelemetry()).toBe(true);
-    expect(lastConfig()).toMatchObject({ serviceName: "reliant-forge-demo", replay: true, replaySampleRate: 1 });
-    expect(runtime.setTelemetryUser).not.toHaveBeenCalled();
-  });
-
-  it("runs the full analytics tier on its notice: consent granted before the SDK starts", async () => {
-    resetShellForTests("demo");
-    expect(await initTelemetry()).toBe(true);
-    expect(lastConfig().analytics).toBe("full");
-    expect(runtime.grantAnalyticsConsent).toHaveBeenCalledTimes(1);
-    expect(runtime.grantAnalyticsConsent.mock.invocationCallOrder[0]).toBeLessThan(runtime.initBrowserTelemetry.mock.invocationCallOrder[0]!);
-    expect(buildTelemetryConfig({ ...base, shell: "demo", demoTelemetry: "analytics" }).analytics).toBe("full");
-  });
-
-  it("leaves the app's own shells on forge's default tier, without consent", async () => {
+  it("run the full analytics tier; the app's own people stay on forge's default tier, without consent", async () => {
+    expect(buildTelemetryConfig({ ...base, demoVisitors: true, demoTelemetry: "analytics" }).analytics).toBe("full");
     expect(buildTelemetryConfig(base).analytics).toBeUndefined();
-    expect(buildTelemetryConfig({ ...base, shell: "forge" }).analytics).toBeUndefined();
     resetShellForTests("forge");
     expect(await initTelemetry()).toBe(true);
     expect(runtime.grantAnalyticsConsent).not.toHaveBeenCalled();
   });
 
-  it("records analytics without replay when DEMO_TELEMETRY=analytics, and nothing when off", async () => {
-    resetShellForTests("demo");
-    stubConfig({ DEMO_TELEMETRY: "analytics" });
-    await initTelemetry();
-    expect(lastConfig().replay).toBe(false);
-    resetTelemetryForTests();
-    runtime.initBrowserTelemetry.mockClear();
-    stubConfig({ DEMO_TELEMETRY: "off" });
-    expect(await initTelemetry()).toBe(false);
-    expect(runtime.initBrowserTelemetry).not.toHaveBeenCalled();
-  });
-
-  it.each([
-    ["Global Privacy Control", { globalPrivacyControl: true }],
-    ["Do Not Track", { doNotTrack: "1" }],
-  ])("never starts for a browser that sends %s", async (_name, signal) => {
-    resetShellForTests("demo");
-    setNavigator(signal);
-    expect(await initTelemetry()).toBe(false);
-    expect(runtime.initBrowserTelemetry).not.toHaveBeenCalled();
-  });
-
-  it("leaves the other shells alone when the browser sends DNT (their consent is the settings switch)", async () => {
-    resetShellForTests("forge");
-    setNavigator({ doNotTrack: "1" });
-    expect(await initTelemetry()).toBe(true);
+  it("leaves the app's shells alone when the browser sends DNT (their consent is the settings switch)", async () => {
+    Object.defineProperty(navigator, "doNotTrack", { value: "1", configurable: true });
+    try {
+      resetShellForTests("forge");
+      expect(await initTelemetry()).toBe(true);
+    } finally {
+      Object.defineProperty(navigator, "doNotTrack", { value: null, configurable: true });
+    }
   });
 });
 
@@ -665,14 +626,12 @@ describe("the demo layer", () => {
   });
 });
 
-// The demo host on PRODUCTION's config.js. Prod's document is rendered by
-// control-plane (deploy/kcl/lib/env.k: reliant_web_runtime_config("prod") |
+// PRODUCTION's config.js. Prod's document is rendered by control-plane
+// (deploy/kcl/lib/env.k: reliant_web_runtime_config("prod") |
 // reliant_web_telemetry_config(), served by lib/reliant_web.k): the same
-// document for every host of the reliant-web site, and it carries no DEMO_*
-// key, so the demo runs on this bundle's defaults plus prod's same-origin
-// OTEL_ENDPOINT. This pins that projection end to end: the keys a render may
-// carry, their defaults, the shell the host resolves to, and what telemetry
-// starts with.
+// document for every host of the reliant-web site, carrying no DEMO_* key.
+// This pins the demo keys a render may carry and the shell a prod host
+// resolves to.
 describe("the demo host on the production config document", () => {
   // Prod's key set, as control-plane renders it (values are placeholders
   // except the ones the demo reads).
@@ -692,8 +651,7 @@ describe("the demo host on the production config document", () => {
     OTEL_REPLAY_SAMPLE_POLICY: "new-user-funnel",
   };
   const DEMO_KEYS = ["DEMO_TELEMETRY", "DEMO_TOUR", "DEMO_DATA_SOURCE", "DEMO_DATA_URL"];
-  const shellOn = (hostname: string) =>
-    resolveShell({ hostname, search: "", forgeHost: forgeAppHost(), electron: false, storage: null });
+  const shell = () => resolveShell({ search: "", pathname: "/", electron: false, storage: null });
 
   it("lets a render carry every demo key, and the KCL runtime projection emits each", () => {
     // config_schema_gen.json is what control-plane's render admits keys by;
@@ -706,33 +664,9 @@ describe("the demo host on the production config document", () => {
     }
   });
 
-  it("resolves the forge host to forge and every other prod host to Reliant (the demo is its own build)", () => {
+  it("resolves every prod host to Reliant with no journey: the hostname picks nothing (the demo layer is not a shell)", () => {
     setRuntimeConfig(PROD_DOCUMENT);
-    expect(shellOn("demo.reliantlabs.io")).toBe("reliant");
-    expect(shellOn("forge.reliantlabs.io")).toBe("forge");
-    expect(shellOn("app.reliantlabs.io")).toBe("reliant");
-  });
-
-  it("starts telemetry as forge-demo, to the same-origin /_otel, with replay on every visit", async () => {
-    setRuntimeConfig(PROD_DOCUMENT);
-    resetShellForTests("demo");
-    expect(await initTelemetry()).toBe(true);
-    expect(lastConfig()).toMatchObject({ serviceName: "reliant-forge-demo", endpoint: "/_otel", replay: true, replaySampleRate: 1 });
-    // A relative endpoint is the demo host's own origin: no cross-origin ingest.
-    expect(lastConfig().endpoint?.startsWith("/")).toBe(true);
-  });
-
-  it("follows an override of the demo keys in the document", async () => {
-    setRuntimeConfig({ ...PROD_DOCUMENT, DEMO_TELEMETRY: "analytics" });
-    resetShellForTests("demo");
-    expect(await initTelemetry()).toBe(true);
-    expect(lastConfig()).toMatchObject({ serviceName: "reliant-forge-demo", endpoint: "/_otel", replay: false });
-
-    resetTelemetryForTests();
-    runtime.initBrowserTelemetry.mockClear();
-    setRuntimeConfig({ ...PROD_DOCUMENT, DEMO_TELEMETRY: "off" });
-    expect(await initTelemetry()).toBe(false);
-    expect(runtime.initBrowserTelemetry).not.toHaveBeenCalled();
+    expect(shell()).toBe("reliant");
   });
 });
 

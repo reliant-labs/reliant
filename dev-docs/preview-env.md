@@ -140,18 +140,11 @@ it:
 Prod's `config.js` is rendered by control-plane's `deploy/kcl`, which these
 tests cannot see. The post-merge check of #3453 covers it.
 
-The longer-term answer is a bundle with no sign-in code at all, built for the
-preview after phase 3's session port:
-https://github.com/reliant-labs/reliant/issues/3459. The public demo
-(demo.reliantlabs.io, `WEB_BUILD_TARGET=demo`) is that kind of bundle, and it now
-shows the same app surfaces on the same shop data (chats, Inbox, Workflows,
-Connectors, Sandboxes, the app's nav, "Acme · Starter"), as a fixed signed-in visitor
-with no token. Its build guard (`vite-plugin-demo-bundle.ts` `DEMO_FORBIDDEN`) fails the
-build if Supabase, `lib/auth`, the auth store, billing or the Settings page's account
-sections reach it, so unlike this env its inertness is a property of the bundle, not
-of a config. It serves the app layer (`fixtures/shop/app.ts`) without fixture mode's
-install or fake Supabase. See `demo-inventory.md`, "The bundle guard". This env stays
-as the check that prod's own build, sign-in code included, is inert on fixtures.
+The public demo (demo.reliantlabs.io) is this env's build too, with the demo
+layer on: the separate demo bundle (`WEB_BUILD_TARGET=demo`, whose build guard
+kept sign-in code out of it) was deleted once the demo moved here. So this env
+is the check that prod's own build, sign-in code included, is inert on
+fixtures, for the preview and the demo alike.
 
 ## Not indexed
 
@@ -170,7 +163,7 @@ includes it, `forge env render preview` fails to compile the env, and so do
 the tests above that render it.
 
 **Where it is hosted (owner decision, option A):** the preview is a frontend
-in **control-plane's prod env**, beside `reliant-web` and `forge-demo`:
+in **control-plane's prod env**, beside `reliant-web`:
 
 - built from the same pinned reliant source;
 - promoted by digest with every prod release (the release train, rc-train,

@@ -20,7 +20,7 @@ import (
 )
 
 // forge:section MockService
-// forge:hash=39f028a063e39f9104b15bbaae1ba1f3e3b3f5963c6817d990ab520d10c64e0e
+// forge:hash=ce6a13943921bd09c87acbcaba7f7fefc62475bdd843dcd1f2df9381fb8d4297
 
 // MockService is a test mock for the Service interface.
 //
@@ -31,8 +31,8 @@ import (
 // canonical "MockService.<Method>Func not set" error.
 type MockService struct {
 	contractkit.Recorder
-	SendFunc     func(context.Context, gtm.Actor, gtm.EmailRun, gtm.EmailMessage) (gtm.SendResult, error)
-	SentFromFunc func(context.Context, gtm.Actor, gtm.EmailRun, string) (string, error)
+	SendFunc        func(context.Context, gtm.Actor, gtm.EmailRun, gtm.EmailMessage) (gtm.SendResult, error)
+	SentHeadersFunc func(context.Context, gtm.Actor, gtm.EmailRun, string) (gtm.SentHeaders, error)
 }
 
 // Send records the call and delegates to SendFunc when set.
@@ -44,13 +44,13 @@ func (m *MockService) Send(ctx context.Context, actor gtm.Actor, run gtm.EmailRu
 	return *new(gtm.SendResult), contractkit.MockNotSet("MockService", "Send")
 }
 
-// SentFrom records the call and delegates to SentFromFunc when set.
-func (m *MockService) SentFrom(ctx context.Context, actor gtm.Actor, run gtm.EmailRun, messageID string) (string, error) {
-	m.Recorder.Record("SentFrom", ctx, actor, run, messageID)
-	if m.SentFromFunc != nil {
-		return m.SentFromFunc(ctx, actor, run, messageID)
+// SentHeaders records the call and delegates to SentHeadersFunc when set.
+func (m *MockService) SentHeaders(ctx context.Context, actor gtm.Actor, run gtm.EmailRun, messageID string) (gtm.SentHeaders, error) {
+	m.Recorder.Record("SentHeaders", ctx, actor, run, messageID)
+	if m.SentHeadersFunc != nil {
+		return m.SentHeadersFunc(ctx, actor, run, messageID)
 	}
-	return "", contractkit.MockNotSet("MockService", "SentFrom")
+	return *new(gtm.SentHeaders), contractkit.MockNotSet("MockService", "SentHeaders")
 }
 
 // MockServiceSendCall is one recorded call of MockService.Send, one
@@ -77,21 +77,21 @@ func (m *MockService) SendCalls() []MockServiceSendCall {
 	return out
 }
 
-// MockServiceSentFromCall is one recorded call of MockService.SentFrom, one
+// MockServiceSentHeadersCall is one recorded call of MockService.SentHeaders, one
 // field per parameter.
-type MockServiceSentFromCall struct {
+type MockServiceSentHeadersCall struct {
 	Ctx       context.Context
 	Actor     gtm.Actor
 	Run       gtm.EmailRun
 	MessageID string
 }
 
-// SentFromCalls returns every recorded SentFrom call, oldest first, with
-// its arguments typed. It reads the same log as Calls("SentFrom").
-func (m *MockService) SentFromCalls() []MockServiceSentFromCall {
-	var out []MockServiceSentFromCall
-	for _, c := range m.Recorder.Calls("SentFrom") {
-		var r MockServiceSentFromCall
+// SentHeadersCalls returns every recorded SentHeaders call, oldest first, with
+// its arguments typed. It reads the same log as Calls("SentHeaders").
+func (m *MockService) SentHeadersCalls() []MockServiceSentHeadersCall {
+	var out []MockServiceSentHeadersCall
+	for _, c := range m.Recorder.Calls("SentHeaders") {
+		var r MockServiceSentHeadersCall
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.Actor, _ = c.Args[1].(gtm.Actor)
 		r.Run, _ = c.Args[2].(gtm.EmailRun)

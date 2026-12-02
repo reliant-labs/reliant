@@ -694,6 +694,47 @@ message CallLLMArgs {
     hidden: true
     category: "Prompt"
   }];
+  // Connections names, per integration, the saved connection this agent's
+  // integration tools authenticate with, keyed by integration id:
+  //
+  //   - id: agent
+  //     type: call_llm
+  //     args:
+  //       tools_config: {preloaded_tools: [github__pr_get]}
+  //       connections:
+  //         github: "{{ inputs.github_connection }}"
+  //
+  // It is how an agent uses an ORGANIZATION's connection (an org connection
+  // is never anyone's default, so a tool call that names none never reaches
+  // it), and the only way an agent of a run whose owner has no connection of
+  // its own (a Reliant Engine app's service account) gets integration tools.
+  //
+  // Each value is a connection id: the run owner's own, one of the run's
+  // org's, or the org's GitHub App installation. The model never sees it, and
+  // never sees the credential. The server binds every tool of that
+  // integration to it (as a `connection` binding in tools_config.tools), so:
+  //
+  //   - a tool of that integration is offered only while the named
+  //     connection is usable by the run's owner in the run's org;
+  //   - a call never falls back to the owner's default connection or a
+  //     delegated authority when the named one is unusable: it fails;
+  //   - naming nothing (the field unset, or a value that resolves to "")
+  //     keeps the integration's usual resolution.
+  //
+  // A value may be a {{ }} expression, and the whole map may be one
+  // ("{{ inputs.connections }}"), resolved when the node runs.
+  //
+  // It is a call_llm argument, not a tools_config key, on purpose: a
+  // release that predates it refuses an unknown argument when it parses the
+  // workflow, where an unknown tools_config key would be dropped and the
+  // agent would run on the owner's own resolution instead.
+  map<string, google.protobuf.Value> connections = 19 [(reliant) = {
+    description: "Per-integration connection ids this agent's integration tools authenticate with (for example an organization's GitHub connection). Never shown to the model; never falls back."
+    example: "{\"github\": \"{{inputs.github_connection}}\"}"
+    label: "Connections"
+    visibility_contexts: "advanced"
+    category: "Tools"
+  }];
 }
 
 // ResponseTool defines a custom tool for structured LLM output.

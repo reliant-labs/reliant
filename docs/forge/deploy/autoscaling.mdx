@@ -1,13 +1,13 @@
 ---
 title: "Autoscale a service or worker on your cluster"
 sidebarTitle: "Autoscaling"
-description: "Declare a replica range with forge.Autoscale and forge renders a HorizontalPodAutoscaler that holds average CPU at a target: the fields, how it scales, what it refuses, and why Reliant hosting does not apply it yet."
+description: "Declare a replica range with forge.Autoscale and forge renders a HorizontalPodAutoscaler that holds average CPU at a target: the fields, how it scales, what it refuses, and why Reliant Cloud does not apply it yet."
 keywords: ["forge autoscale", "HorizontalPodAutoscaler", "autoscaling workloads", "min max replicas", "cpuTargetPercent"]
 ---
 
 {/* verified: 2026-11-27 · sources: forge v1.12.0 kcl/workload.k, kcl/tiers (Autoscale), pkg/deploy/workload_render.go (horizontalPodAutoscaler), pkg/release/bundle_features.go (CheckAutoscaledWorkloads), skills deploy/model and deploy/hosting; rendered on forge main against a scaffolded project */}
 
-A workload that declares a replica **range** instead of a fixed count lets the cluster add pods when the service is busy and remove them when it is not. You write the range on the workload, and forge renders a Kubernetes `HorizontalPodAutoscaler` (HPA) beside its Deployment. This page is about workloads that run on a cluster you operate. [Reliant hosting does not apply an autoscaled workload yet](#on-reliant-hosting), and `forge env deploy` says so before it changes anything.
+A workload that declares a replica **range** instead of a fixed count lets the cluster add pods when the service is busy and remove them when it is not. You write the range on the workload, and forge renders a Kubernetes `HorizontalPodAutoscaler` (HPA) beside its Deployment. This page is about workloads that run on a cluster you operate. [Reliant Cloud does not apply an autoscaled workload yet](#on-reliant-hosting), and `forge env deploy` says so before it changes anything.
 
 Autoscaling needs forge v1.12.0 or later.
 
@@ -76,9 +76,11 @@ Each rule below fails at render, naming the workload and the fix.
 
 The HPA reads CPU from the cluster's metrics API, so the cluster needs `metrics-server`. k3d, GKE, EKS and AKS ship it. On a cluster without it the HPA exists but reports unknown metrics and never scales; `kubectl describe hpa api` says so.
 
-## On Reliant hosting
+<a id="on-reliant-hosting" />
 
-A workload bound to `forge.OnHosted` can declare `autoscale`, and it passes forge's hosted checks, but Reliant hosting does not apply it yet. `forge env deploy` asks the control plane whether it advertises the `autoscales-workloads` capability before building. A control plane that does not would run the workload at one replica and never scale it, so forge refuses the deploy and names each workload:
+## On Reliant Cloud
+
+A workload bound to `forge.OnHosted` can declare `autoscale`, and it passes forge's hosted checks, but Reliant Cloud does not apply it yet. `forge env deploy` asks the control plane whether it advertises the `autoscales-workloads` capability before building. A control plane that does not would run the workload at one replica and never scale it, so forge refuses the deploy and names each workload:
 
 ```text
 workload "api" declares autoscale, but this control plane does not apply HorizontalPodAutoscalers yet (it does not advertise "autoscales-workloads"); set replicas instead until it is upgraded

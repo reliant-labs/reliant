@@ -1,7 +1,7 @@
 ---
 title: "Restore a managed Postgres database to a point in time"
 sidebarTitle: "Restore to a point in time"
-description: "Undo a bad delete on Reliant hosting: declare a new managed Postgres restored from backups to the moment before it, check the rows, and point your app at it."
+description: "Undo a bad delete on Reliant Cloud: declare a new managed Postgres restored from backups to the moment before it, check the rows, and point your app at it."
 keywords: ["postgres point in time recovery", "PITR", "restore managed Postgres", "undo bad delete Postgres", "ManagedDatabase restore"]
 ---
 
@@ -11,7 +11,7 @@ There is no restore button or command. Hosted Postgres archives every change con
 
 ## Before you begin
 
-- A Forge app on Reliant hosting with a managed database, such as the one from [Deploy a Go API with managed Postgres](/guides/hosting/deploy-go-api-managed-postgres).
+- A Forge app on Reliant Cloud with a managed database, such as the one from [Deploy a Go API with managed Postgres](/guides/hosting/deploy-go-api-managed-postgres).
 - The database belongs to an environment in your organization. A [claimable deploy](/forge/deploy-without-an-account) has no backups.
 - The moment you want back is less than 7 days old, and after the database's first base backup.
 - The organization's `db:query` grant, to check the restored rows with `forge db query`.

@@ -142,6 +142,7 @@ import (
 	"errors"
 	"sync"
 	"sync/atomic"
+	"time"
 
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/logging"
@@ -1017,6 +1018,75 @@ func RequireOrgAdminRole(ctx context.Context, userID, orgID string) error {
 		logging.InfoContext(ctx, "[authz] the org role is unknown (an older control plane?); denying an admin action", "user_id", userID, "org_id", orgID)
 	}
 	return ErrNotOrgAdmin
+}
+
+// orgMemberSince is a Membership that also says when a member's CURRENT
+// membership of an org began (a rejoin's time). *orgs.Resolver is one. ok is
+// false when there is no such time to give (a non-member, no orgs, a control
+// plane that predates the field); err is an outage.
+type orgMemberSince interface {
+	MemberSince(ctx context.Context, userID, orgID string) (since time.Time, ok bool, err error)
+}
+
+// MemberSince is when userID's CURRENT membership of orgID began: a person
+// who left and rejoined has the rejoin's time. It is how a decision made
+// during one membership is bound to it, so a rejoin cannot revive it. known
+// is false when no time can be given (a non-member, a context whose
+// Membership cannot say, an older control plane); err is
+// ErrMembershipUnavailable on an outage or a context with no Membership.
+func MemberSince(ctx context.Context, userID, orgID string) (since time.Time, known bool, err error) {
+	if userID == "" || orgID == "" {
+		return time.Time{}, false, nil
+	}
+	m := membershipOf(ctx)
+	if m == nil {
+		return time.Time{}, false, ErrMembershipUnavailable
+	}
+	src, ok := m.(orgMemberSince)
+	if !ok {
+		return time.Time{}, false, nil
+	}
+	since, known, err = src.MemberSince(ctx, userID, orgID)
+	if err != nil {
+		logging.WarnContext(ctx, "[authz] could not read when the org membership began", "user_id", userID, "org_id", orgID, "error", err)
+		return time.Time{}, false, ErrMembershipUnavailable
+	}
+	return since, known, nil
+}
+
+// orgDepartedAt is a Membership that also says when a non-member last left an
+// org. *orgs.Resolver is one. ok is false when there is no such time to give
+// (a member, someone who never left, no orgs, a control plane that predates
+// the field); err is an outage.
+type orgDepartedAt interface {
+	DepartedAt(ctx context.Context, userID, orgID string) (at time.Time, ok bool, err error)
+}
+
+// DepartedAt is when userID's MOST RECENT departure from orgID began: a
+// person who left, rejoined and left again has the second departure's time.
+// It is how a decision made while a person was away is bound to that absence,
+// so a return in between cannot be missed once they are gone again. known is
+// false when no time can be given (a member, someone who never left, a
+// context whose Membership cannot say, an older control plane); err is
+// ErrMembershipUnavailable on an outage or a context with no Membership.
+func DepartedAt(ctx context.Context, userID, orgID string) (at time.Time, known bool, err error) {
+	if userID == "" || orgID == "" {
+		return time.Time{}, false, nil
+	}
+	m := membershipOf(ctx)
+	if m == nil {
+		return time.Time{}, false, ErrMembershipUnavailable
+	}
+	src, ok := m.(orgDepartedAt)
+	if !ok {
+		return time.Time{}, false, nil
+	}
+	at, known, err = src.DepartedAt(ctx, userID, orgID)
+	if err != nil {
+		logging.WarnContext(ctx, "[authz] could not read when the org departure began", "user_id", userID, "org_id", orgID, "error", err)
+		return time.Time{}, false, ErrMembershipUnavailable
+	}
+	return at, known, nil
 }
 
 // orgScopes is a Membership that also names the org-administration scopes a

@@ -8,7 +8,7 @@ description: "Managed identity gives a forge app sign-in for its own users with 
 
 This page is about the people who use the app you deploy: the customers or teammates who open your site and sign in. It is not about signing the `reliant` or `forge` command line in to Reliant, which is [Forge sign-in](/forge/sign-in).
 
-A forge app that needs accounts doesn't need you to run an identity provider. You declare its users once in KCL, and on [Reliant hosting](/hosting/overview) the platform runs a sign-in service for each environment, hands your API its issuer and client id, and gives you a page to see and manage the people in it. That declaration is **managed identity**.
+A forge app that needs accounts doesn't need you to run an identity provider. You declare its users once in KCL, and on [Reliant Cloud](/hosting/overview) the platform runs a sign-in service for each environment, hands your API its issuer and client id, and gives you a page to see and manage the people in it. That declaration is **managed identity**.
 
 ## Turn it on
 
@@ -113,7 +113,7 @@ Managed identity is the default, not a requirement. For Auth0, Okta, Keycloak, S
 
 - [Forge sign-in](/forge/sign-in): signing the `forge` and `reliant` commands in to Reliant, which is separate from this page
 - [What gets deployed](/forge/deploy/what-gets-deployed#on-reliant-hosting): where identity sits among the other hosted resources
-- [Hosting on Reliant](/hosting/overview) and [Environments](/forge/deploy/environments)
+- [Reliant Cloud](/hosting/overview) and [Environments](/forge/deploy/environments)
 - [Data](/forge/data): the app's own rows, linked to the person who owns them
 - [Product analytics](/forge/observability/product-analytics): sign-ups and active users counted from sign-in events
 - [Secrets](/hosting/secrets): where an SMTP password or social client secret is stored

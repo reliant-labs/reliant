@@ -75,7 +75,7 @@ adoption changes the control-plane pin operator's work.
   `reportException` via `src/lib/errorReporting.ts` and `initBrowserTelemetry`
   in `telemetry.ts`; cp initializes generated telemetry and mounts RuntimeShell.
   Reliant's consent gate, console-capture suppression (chat privacy), desktop
-  process consent, demo shell, handled-RPC suppression and sampling are product
+  process consent, demo visitors, handled-RPC suppression and sampling are product
   policies. Do not replace them with unconditional `initTelemetry()`.
 - [x] **One retry owner at the framework boundary.** cp's QueryClient owns query
   retries and mutation error toasts; its transport does not retry writes.

@@ -52,6 +52,22 @@ const ALLOWED_ROUTE: Record<string, { why: string; texts: readonly string[] }> =
     why: "Matchers: the area's paths as a pathname is tested against them (which tab, is this a workflow page). Its destinations, the retired paths' included, go through lib/paths.",
     texts: ["/workflows", "/workflows/library", "/workflows/runs", "/workflow", "/workflows/automations"],
   },
+  "lib/canonicalHost.ts": {
+    why: "Matchers: the sign-in and OAuth return paths the CANONICAL_APP_HOST redirect leaves alone, compared against the pathname; nothing here is navigated to.",
+    texts: [
+      "/auth/callback",
+      "/auth/confirm",
+      "/auth/social/callback",
+      "/auth/account/email/confirm",
+      "/auth/magic",
+      "/auth/reset",
+      "/auth/verify",
+      "/auth/handoff",
+      "/auth/github/callback",
+      "/connections/oauth/callback",
+      "/oauth/",
+    ],
+  },
   "lib/mobileRedirect.ts": {
     why: "Matchers: the desktop paths a phone is never handed off from. Each desktop path's mobile twin is built by lib/paths.",
     texts: ["/auth", "/oauth", "/connections/oauth", "/onboarding", "/reset-password", "/verify-email", "/upgrade", "/claim", "/accept-invite", "/design-sandbox", "/forge", "/projects", "/apps", "/sites", "/connectors", "/usage", "/gtm"],

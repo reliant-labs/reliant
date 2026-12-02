@@ -289,55 +289,6 @@ func (m *MockEvents) EventsCalls() []MockEventsEventsCall {
 // Compile-time check.
 var _ Events = (*MockEvents)(nil)
 
-// forge:section MockEndUsers
-// forge:hash=773eb4eb15ada556147ac8d336bf73ff2301f0011e58210141a62b6885e6aa3f
-
-// MockEndUsers is a test mock for the EndUsers interface.
-//
-// The embedded contractkit.Recorder records every call so tests can
-// assert call counts and captured arguments; each method's <Method>Calls
-// returns its calls with every argument as a named, typed field. Set
-// XxxFunc fields to override per-method behaviour; unset methods return the
-// canonical "MockEndUsers.<Method>Func not set" error.
-type MockEndUsers struct {
-	contractkit.Recorder
-	ResolveFunc func(context.Context, string, string) (*core.EndUser, error)
-}
-
-// Resolve records the call and delegates to ResolveFunc when set.
-func (m *MockEndUsers) Resolve(ctx context.Context, orgID string, externalID string) (*core.EndUser, error) {
-	m.Recorder.Record("Resolve", ctx, orgID, externalID)
-	if m.ResolveFunc != nil {
-		return m.ResolveFunc(ctx, orgID, externalID)
-	}
-	return nil, contractkit.MockNotSet("MockEndUsers", "Resolve")
-}
-
-// MockEndUsersResolveCall is one recorded call of MockEndUsers.Resolve, one
-// field per parameter.
-type MockEndUsersResolveCall struct {
-	Ctx        context.Context
-	OrgID      string
-	ExternalID string
-}
-
-// ResolveCalls returns every recorded Resolve call, oldest first, with
-// its arguments typed. It reads the same log as Calls("Resolve").
-func (m *MockEndUsers) ResolveCalls() []MockEndUsersResolveCall {
-	var out []MockEndUsersResolveCall
-	for _, c := range m.Recorder.Calls("Resolve") {
-		var r MockEndUsersResolveCall
-		r.Ctx, _ = c.Args[0].(context.Context)
-		r.OrgID, _ = c.Args[1].(string)
-		r.ExternalID, _ = c.Args[2].(string)
-		out = append(out, r)
-	}
-	return out
-}
-
-// Compile-time check.
-var _ EndUsers = (*MockEndUsers)(nil)
-
 // forge:section MockOrgResolver
 // forge:hash=5bae17d296cc996ac701842041f4aba5e9be9e72260f2e9c36e42481f1d11e65
 

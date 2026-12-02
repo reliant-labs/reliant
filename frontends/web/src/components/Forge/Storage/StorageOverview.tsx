@@ -24,7 +24,7 @@ import { useBrowsableBuckets } from "./useStorageBrowser";
 const TH = "h-9 px-3 text-left text-meta font-medium text-ink-muted whitespace-nowrap";
 const TD = "h-11 px-3 align-middle text-ui whitespace-nowrap";
 
-const RUNTIME_LABEL: Record<StorageBucket["runtime"], string> = { minio: "MinIO", s3: "S3", gcs: "Google Cloud Storage", hosted: "Reliant hosted", unknown: "—" };
+const RUNTIME_LABEL: Record<StorageBucket["runtime"], string> = { minio: "MinIO", s3: "S3", gcs: "Google Cloud Storage", hosted: "Reliant Cloud", unknown: "—" };
 
 export function EmptyRow({ children }: { children: ReactNode }) {
   return <p className="rounded-xl border border-dashed border-border px-4 py-5 text-ui text-ink-muted">{children}</p>;

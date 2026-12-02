@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 
 import { GetCurrentUserUsageBillingResponseSchema } from "@/gen/controlplane/services/billing/v1/billing_pb";
 
-describe("hosting billing wire contract", () => {
+describe("Reliant Cloud billing wire contract", () => {
   it.each([
     { granted: true, applied: true, expired: false, refusedReason: "" },
     { granted: true, applied: true, expired: true, refusedReason: "" },

@@ -13,16 +13,13 @@ vi.mock("@reliantlabs/forge-web-runtime", () => ({
   },
 }));
 
-import { resetShellForTests } from "@/lib/shell";
-import { deployHref, DeployYoursButton, DemoCta, SignUpLink, signupHref } from "../DemoCta";
+import { deployHref, DemoCta, signupHref } from "../DemoCta";
 
 beforeEach(() => {
   vi.clearAllMocks();
-  resetShellForTests("demo");
 });
 afterEach(() => {
   cleanup();
-  resetShellForTests();
 });
 
 describe("the demo's call to action", () => {
@@ -64,17 +61,5 @@ describe("the demo's call to action", () => {
   it("deployHref and signupHref differ only by destination", () => {
     expect(new URL(deployHref("banner")).hash).toBe("#start");
     expect(deployHref("banner")).not.toBe(signupHref("banner"));
-  });
-
-  it("shows nothing inside page cards on the demo host (the action row carries it)", () => {
-    render(
-      <>
-        <DemoCta placement="page_card" />
-        <DeployYoursButton placement="toast" />
-        <SignUpLink placement="corner" />
-      </>,
-    );
-    expect(screen.queryByTestId("demo-cta-deploy")).toBeNull();
-    expect(screen.queryByTestId("demo-cta-signup")).toBeNull();
   });
 });

@@ -179,6 +179,10 @@ func TestEveryMethodIsNotFoundWhenTheGateRefuses(t *testing.T) {
 			_, err := s.SendItemEmail(ctx(), a, SendItemEmailInput{ItemID: "x", ExpectedRevision: 1, ApprovalHash: "h", Run: EmailRun{RunID: "r"}})
 			return err
 		},
+		"ResolveEmailThread": func(s Service, a Actor) error {
+			_, err := s.ResolveEmailThread(ctx(), a, ResolveEmailThreadInput{ItemID: "x"})
+			return err
+		},
 		"GetPositioning": func(s Service, a Actor) error { _, err := s.GetPositioning(ctx(), a); return err },
 		"UpdatePositioning": func(s Service, a Actor) error {
 			_, err := s.UpdatePositioning(ctx(), a, UpdatePositioningInput{})

@@ -8,6 +8,7 @@ import (
 	"connectrpc.com/connect"
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
+	"github.com/reliant-labs/reliant/internal/featuregate"
 	"github.com/reliant-labs/reliant/internal/llm/tools"
 	"github.com/reliant-labs/reliant/internal/workflow/runtime/schema"
 )
@@ -53,8 +54,10 @@ const uiHintNodeTool = "node_tool"
 
 // nodeToolOptions are the tools an invoke_tool node may name — the ones that
 // opted in to node exposure — with the first sentence of each tool's own
-// description, for the editor's tool picker.
-func (s *Service) nodeToolOptions() []*reliantv1.NodeFieldOption {
+// description, for the editor's tool picker. A feature-gated one is offered
+// only to a caller entitled to its feature, as ListTools lists it
+// (entitled, from entitledFeatures: fails closed).
+func (s *Service) nodeToolOptions(entitled func(featuregate.Feature) bool) []*reliantv1.NodeFieldOption {
 	registry := map[string]tools.ToolDefinition{}
 	for _, def := range tools.GetToolRegistry() {
 		registry[def.Name] = def
@@ -63,6 +66,9 @@ func (s *Service) nodeToolOptions() []*reliantv1.NodeFieldOption {
 	exposed := tools.NodeExposedTools()
 	options := make([]*reliantv1.NodeFieldOption, 0, len(exposed))
 	for _, exposure := range exposed {
+		if f, gated := tools.FeatureGate(exposure.Tool); gated && !entitled(f) {
+			continue
+		}
 		option := &reliantv1.NodeFieldOption{Value: exposure.Tool}
 		if def, ok := registry[exposure.Tool]; ok {
 			if tool := builder.ToolFor(def); tool != nil {
@@ -76,12 +82,13 @@ func (s *Service) nodeToolOptions() []*reliantv1.NodeFieldOption {
 
 // ListNodes returns all workflow nodes available for the builder
 //
-// forge:auth-unscoped-ok: the workflow node registry is built into the binary and the same for every caller
+// forge:auth-unscoped-ok: the workflow node registry is built into the binary; the only caller-dependent part is that invoke_tool's tool picker offers a feature-gated tool only to a member of an org entitled to its feature (Gate.AllowedForUser)
 func (s *Service) ListNodes(
 	ctx context.Context,
 	req *connect.Request[reliantv1.ListNodesRequest],
 ) (*connect.Response[reliantv1.ListNodesResponse], error) {
 	category := req.Msg.GetCategory()
+	entitled := s.entitledFeatures(ctx)
 
 	// Get only nodes visible in the workflow builder
 	// Uses reflection-based schema - activities must implement ActivityWithMetadata
@@ -137,7 +144,7 @@ func (s *Service) ListNodes(
 				protoField.CleanupSemantics = field.CleanupSemantics
 			}
 			if field.UIHint == uiHintNodeTool {
-				protoField.Options = s.nodeToolOptions()
+				protoField.Options = s.nodeToolOptions(entitled)
 			}
 
 			inputFields = append(inputFields, protoField)

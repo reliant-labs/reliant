@@ -46,7 +46,6 @@
         "Daemonmirror",
         "Database",
         "Endusers",
-        "EngineApproval",
         "EngineEndUser",
         "EngineGate",
         "EngineRun",
@@ -146,13 +145,6 @@
         "WorktreeSweeper"
       ],
       "serves": [
-        {
-          "component": "EngineApproval",
-          "service": "reliant.engine.v1.EngineApprovalService",
-          "route_set": "UserRoutes",
-          "audience": "user",
-          "resolution": "declared_route_set"
-        },
         {
           "component": "EngineEndUser",
           "service": "reliant.engine.v1.EngineEndUserService",
@@ -538,6 +530,7 @@
         "OrgPolicyResolver",
         "OrgResolver",
         "Pprof",
+        "Projectaccess",
         "StateDerivation",
         "TLSFiles",
         "TokenAuthority",
@@ -648,530 +641,6 @@
     }
   ],
   "services": [
-    {
-      "name": "reliant.engine.v1.EngineApprovalService",
-      "proto_file": "reliant/engine/v1/approval.proto",
-      "methods": [
-        {
-          "id": "reliant.engine.v1.EngineApprovalService/Answer",
-          "name": "Answer",
-          "input": "reliant.engine.v1.AnswerRequest",
-          "output": "reliant.engine.v1.AnswerResponse",
-          "client_streaming": false,
-          "server_streaming": false,
-          "idempotency": "IDEMPOTENT",
-          "auth_required": true
-        },
-        {
-          "id": "reliant.engine.v1.EngineApprovalService/Decide",
-          "name": "Decide",
-          "input": "reliant.engine.v1.DecideRequest",
-          "output": "reliant.engine.v1.DecideResponse",
-          "client_streaming": false,
-          "server_streaming": false,
-          "idempotency": "IDEMPOTENT",
-          "auth_required": true
-        },
-        {
-          "id": "reliant.engine.v1.EngineApprovalService/ListPending",
-          "name": "ListPending",
-          "input": "reliant.engine.v1.ListPendingRequest",
-          "output": "reliant.engine.v1.ListPendingResponse",
-          "client_streaming": false,
-          "server_streaming": false,
-          "idempotency": "NO_SIDE_EFFECTS",
-          "auth_required": true
-        }
-      ],
-      "descriptor": {
-        "Name": "EngineApprovalService",
-        "Package": "reliant.engine.v1",
-        "GoPackage": "github.com/reliant-labs/reliant/gen/reliant/engine/v1",
-        "PkgName": "enginev1",
-        "Methods": [
-          {
-            "Name": "ListPending",
-            "InputType": "ListPendingRequest",
-            "OutputType": "ListPendingResponse",
-            "ClientStreaming": false,
-            "ServerStreaming": false,
-            "AuthRequired": true,
-            "Errors": null,
-            "Custom": true,
-            "NoSideEffects": true,
-            "Idempotency": "NO_SIDE_EFFECTS",
-            "InputTypeFQ": "reliant.engine.v1.ListPendingRequest",
-            "OutputTypeFQ": "reliant.engine.v1.ListPendingResponse",
-            "InputProtoFile": "reliant/engine/v1/approval.proto",
-            "OutputProtoFile": "reliant/engine/v1/approval.proto",
-            "InputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/engine/v1",
-            "OutputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/engine/v1",
-            "Activity": {
-              "Mutating": false
-            },
-            "Description": "ListPending lists the approvals and questions the caller's runs are\nwaiting on, oldest first, paged by page_token."
-          },
-          {
-            "Name": "Decide",
-            "InputType": "DecideRequest",
-            "OutputType": "DecideResponse",
-            "ClientStreaming": false,
-            "ServerStreaming": false,
-            "AuthRequired": true,
-            "Errors": null,
-            "Custom": true,
-            "Idempotency": "IDEMPOTENT",
-            "InputTypeFQ": "reliant.engine.v1.DecideRequest",
-            "OutputTypeFQ": "reliant.engine.v1.DecideResponse",
-            "InputProtoFile": "reliant/engine/v1/approval.proto",
-            "OutputProtoFile": "reliant/engine/v1/approval.proto",
-            "InputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/engine/v1",
-            "OutputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/engine/v1",
-            "Activity": {
-              "Mutating": true,
-              "Declared": true,
-              "Verb": "decide",
-              "TargetKind": "approval",
-              "Writer": "INTERCEPTOR"
-            },
-            "Description": "Decide approves or denies one pending approval, as the end user of the\ncaller's session token.\n\nIt is safe to retry: deciding an approval again the same way (the same\ndecision and comment) answers with the recorded decision and `replayed`\nset. Deciding it differently, or deciding one that was decided\notherwise (it expired, its run ended), is FAILED_PRECONDITION with\nreason `approval_not_pending`. The same idempotency_key with a different\nrequest is ALREADY_EXISTS, reason `idempotency_key_reused`."
-          },
-          {
-            "Name": "Answer",
-            "InputType": "AnswerRequest",
-            "OutputType": "AnswerResponse",
-            "ClientStreaming": false,
-            "ServerStreaming": false,
-            "AuthRequired": true,
-            "Errors": null,
-            "Custom": true,
-            "Idempotency": "IDEMPOTENT",
-            "InputTypeFQ": "reliant.engine.v1.AnswerRequest",
-            "OutputTypeFQ": "reliant.engine.v1.AnswerResponse",
-            "InputProtoFile": "reliant/engine/v1/approval.proto",
-            "OutputProtoFile": "reliant/engine/v1/approval.proto",
-            "InputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/engine/v1",
-            "OutputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/engine/v1",
-            "Activity": {
-              "Mutating": true,
-              "Declared": true,
-              "Verb": "answer",
-              "TargetKind": "question",
-              "Writer": "INTERCEPTOR"
-            },
-            "Description": "Answer answers one pending question, as the end user of the caller's\nsession token. Answering it again with the same response answers with\nthe recorded answer and `replayed` set; a different response to an\nanswered question is FAILED_PRECONDITION, reason `question_not_pending`."
-          }
-        ],
-        "ProtoFile": "reliant/engine/v1/approval.proto",
-        "ModulePath": "github.com/reliant-labs/reliant",
-        "Messages": {
-          "AnswerRequest": [
-            {
-              "Name": "question_id",
-              "ProtoType": "string",
-              "IsOptional": false
-            },
-            {
-              "Name": "response",
-              "ProtoType": "message",
-              "IsOptional": false,
-              "MessageType": "google.protobuf.Struct"
-            },
-            {
-              "Name": "idempotency_key",
-              "ProtoType": "string",
-              "IsOptional": true
-            }
-          ],
-          "AnswerResponse": [
-            {
-              "Name": "question_id",
-              "ProtoType": "string",
-              "IsOptional": false
-            },
-            {
-              "Name": "answer_time",
-              "ProtoType": "message",
-              "IsOptional": false,
-              "MessageType": "google.protobuf.Timestamp"
-            },
-            {
-              "Name": "replayed",
-              "ProtoType": "bool",
-              "IsOptional": false
-            }
-          ],
-          "DecideRequest": [
-            {
-              "Name": "approval_id",
-              "ProtoType": "string",
-              "IsOptional": false
-            },
-            {
-              "Name": "decision",
-              "ProtoType": "enum",
-              "IsOptional": false
-            },
-            {
-              "Name": "comment",
-              "ProtoType": "string",
-              "IsOptional": true
-            },
-            {
-              "Name": "idempotency_key",
-              "ProtoType": "string",
-              "IsOptional": true
-            }
-          ],
-          "DecideResponse": [
-            {
-              "Name": "decision",
-              "ProtoType": "message",
-              "IsOptional": false,
-              "MessageType": "reliant.engine.v1.ApprovalDecision"
-            },
-            {
-              "Name": "replayed",
-              "ProtoType": "bool",
-              "IsOptional": false
-            }
-          ],
-          "ListPendingRequest": [
-            {
-              "Name": "end_user",
-              "ProtoType": "string",
-              "IsOptional": true
-            },
-            {
-              "Name": "run_id",
-              "ProtoType": "string",
-              "IsOptional": true
-            },
-            {
-              "Name": "page_size",
-              "ProtoType": "int32",
-              "IsOptional": false
-            },
-            {
-              "Name": "page_token",
-              "ProtoType": "string",
-              "IsOptional": false
-            }
-          ],
-          "ListPendingResponse": [
-            {
-              "Name": "items",
-              "ProtoType": "[]message",
-              "IsOptional": false,
-              "MessageType": "reliant.engine.v1.PendingItem"
-            },
-            {
-              "Name": "next_page_token",
-              "ProtoType": "string",
-              "IsOptional": false
-            }
-          ]
-        },
-        "Audience": "user",
-        "Schemas": {
-          "reliant.engine.v1.AnswerRequest": [
-            {
-              "name": "question_id",
-              "kind": "string",
-              "validate": {
-                "min_len": 1,
-                "max_len": 64
-              }
-            },
-            {
-              "name": "response",
-              "kind": "message",
-              "type_name": "google.protobuf.Struct",
-              "validate": {
-                "required": true
-              }
-            },
-            {
-              "name": "idempotency_key",
-              "kind": "string",
-              "optional": true,
-              "validate": {
-                "min_len": 1,
-                "max_len": 255
-              }
-            }
-          ],
-          "reliant.engine.v1.AnswerResponse": [
-            {
-              "name": "question_id",
-              "kind": "string"
-            },
-            {
-              "name": "answer_time",
-              "kind": "message",
-              "type_name": "google.protobuf.Timestamp"
-            },
-            {
-              "name": "replayed",
-              "kind": "bool"
-            }
-          ],
-          "reliant.engine.v1.ApprovalDecision": [
-            {
-              "name": "approval_id",
-              "kind": "string"
-            },
-            {
-              "name": "decision",
-              "kind": "enum",
-              "type_name": "reliant.engine.v1.Decision"
-            },
-            {
-              "name": "comment",
-              "kind": "string"
-            },
-            {
-              "name": "decide_time",
-              "kind": "message",
-              "type_name": "google.protobuf.Timestamp"
-            }
-          ],
-          "reliant.engine.v1.DecideRequest": [
-            {
-              "name": "approval_id",
-              "kind": "string",
-              "validate": {
-                "min_len": 1,
-                "max_len": 64
-              }
-            },
-            {
-              "name": "decision",
-              "kind": "enum",
-              "type_name": "reliant.engine.v1.Decision"
-            },
-            {
-              "name": "comment",
-              "kind": "string",
-              "optional": true,
-              "validate": {
-                "max_len": 2000
-              }
-            },
-            {
-              "name": "idempotency_key",
-              "kind": "string",
-              "optional": true,
-              "validate": {
-                "min_len": 1,
-                "max_len": 255
-              }
-            }
-          ],
-          "reliant.engine.v1.DecideResponse": [
-            {
-              "name": "decision",
-              "kind": "message",
-              "type_name": "reliant.engine.v1.ApprovalDecision"
-            },
-            {
-              "name": "replayed",
-              "kind": "bool"
-            }
-          ],
-          "reliant.engine.v1.ListPendingRequest": [
-            {
-              "name": "end_user",
-              "kind": "string",
-              "optional": true,
-              "validate": {
-                "min_len": 1,
-                "max_len": 255
-              }
-            },
-            {
-              "name": "run_id",
-              "kind": "string",
-              "optional": true,
-              "validate": {
-                "min_len": 1,
-                "max_len": 64
-              }
-            },
-            {
-              "name": "page_size",
-              "kind": "int32",
-              "validate": {
-                "gte": "0",
-                "lte": "200"
-              }
-            },
-            {
-              "name": "page_token",
-              "kind": "string",
-              "validate": {
-                "max_len": 512
-              }
-            }
-          ],
-          "reliant.engine.v1.ListPendingResponse": [
-            {
-              "name": "items",
-              "kind": "message",
-              "type_name": "reliant.engine.v1.PendingItem",
-              "repeated": true
-            },
-            {
-              "name": "next_page_token",
-              "kind": "string"
-            }
-          ],
-          "reliant.engine.v1.PendingApproval": [
-            {
-              "name": "approval_id",
-              "kind": "string"
-            },
-            {
-              "name": "run_id",
-              "kind": "string"
-            },
-            {
-              "name": "end_user",
-              "kind": "string"
-            },
-            {
-              "name": "title",
-              "kind": "string"
-            },
-            {
-              "name": "kind",
-              "kind": "enum",
-              "type_name": "reliant.engine.v1.ApprovalKind"
-            },
-            {
-              "name": "decider",
-              "kind": "enum",
-              "type_name": "reliant.engine.v1.Decider"
-            },
-            {
-              "name": "batch_id",
-              "kind": "string"
-            },
-            {
-              "name": "create_time",
-              "kind": "message",
-              "type_name": "google.protobuf.Timestamp"
-            }
-          ],
-          "reliant.engine.v1.PendingItem": [
-            {
-              "name": "approval",
-              "kind": "message",
-              "type_name": "reliant.engine.v1.PendingApproval",
-              "oneof": "item"
-            },
-            {
-              "name": "question",
-              "kind": "message",
-              "type_name": "reliant.engine.v1.PendingQuestion",
-              "oneof": "item"
-            }
-          ],
-          "reliant.engine.v1.PendingQuestion": [
-            {
-              "name": "question_id",
-              "kind": "string"
-            },
-            {
-              "name": "run_id",
-              "kind": "string"
-            },
-            {
-              "name": "end_user",
-              "kind": "string"
-            },
-            {
-              "name": "node_id",
-              "kind": "string"
-            },
-            {
-              "name": "details",
-              "kind": "message",
-              "type_name": "google.protobuf.Struct"
-            },
-            {
-              "name": "async",
-              "kind": "bool"
-            },
-            {
-              "name": "create_time",
-              "kind": "message",
-              "type_name": "google.protobuf.Timestamp"
-            }
-          ]
-        },
-        "SchemaFiles": {
-          "reliant.engine.v1.AnswerRequest": "reliant/engine/v1/approval.proto",
-          "reliant.engine.v1.AnswerResponse": "reliant/engine/v1/approval.proto",
-          "reliant.engine.v1.ApprovalDecision": "reliant/engine/v1/approval.proto",
-          "reliant.engine.v1.DecideRequest": "reliant/engine/v1/approval.proto",
-          "reliant.engine.v1.DecideResponse": "reliant/engine/v1/approval.proto",
-          "reliant.engine.v1.ListPendingRequest": "reliant/engine/v1/approval.proto",
-          "reliant.engine.v1.ListPendingResponse": "reliant/engine/v1/approval.proto",
-          "reliant.engine.v1.PendingApproval": "reliant/engine/v1/approval.proto",
-          "reliant.engine.v1.PendingItem": "reliant/engine/v1/approval.proto",
-          "reliant.engine.v1.PendingQuestion": "reliant/engine/v1/approval.proto"
-        },
-        "Enums": {
-          "reliant.engine.v1.ApprovalKind": [
-            "APPROVAL_KIND_UNSPECIFIED",
-            "APPROVAL_KIND_WORKFLOW_STEP",
-            "APPROVAL_KIND_TOOL_CALL"
-          ],
-          "reliant.engine.v1.Decider": [
-            "DECIDER_UNSPECIFIED",
-            "DECIDER_END_USER",
-            "DECIDER_ORG_MEMBER"
-          ],
-          "reliant.engine.v1.Decision": [
-            "DECISION_UNSPECIFIED",
-            "DECISION_APPROVE",
-            "DECISION_DENY"
-          ]
-        },
-        "EnumNumbers": {
-          "reliant.engine.v1.ApprovalKind": [
-            0,
-            1,
-            2
-          ],
-          "reliant.engine.v1.Decider": [
-            0,
-            1,
-            2
-          ],
-          "reliant.engine.v1.Decision": [
-            0,
-            1,
-            2
-          ]
-        },
-        "EnumGoRefs": {
-          "reliant.engine.v1.ApprovalKind": {
-            "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/engine/v1",
-            "GoName": "ApprovalKind"
-          },
-          "reliant.engine.v1.Decider": {
-            "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/engine/v1",
-            "GoName": "Decider"
-          },
-          "reliant.engine.v1.Decision": {
-            "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/engine/v1",
-            "GoName": "Decision"
-          }
-        }
-      }
-    },
     {
       "name": "reliant.engine.v1.EngineEndUserService",
       "proto_file": "reliant/engine/v1/end_user.proto",
@@ -25304,6 +24773,26 @@
               "Name": "contact_id",
               "ProtoType": "string",
               "IsOptional": false
+            },
+            {
+              "Name": "follow_up_of_item_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "follow_up_after_days",
+              "ProtoType": "int32",
+              "IsOptional": false
+            },
+            {
+              "Name": "in_thread",
+              "ProtoType": "bool",
+              "IsOptional": true
+            },
+            {
+              "Name": "publish_pr_url",
+              "ProtoType": "string",
+              "IsOptional": false
             }
           ],
           "CreateItemResponse": [
@@ -26478,6 +25967,27 @@
               "Name": "channel_id",
               "ProtoType": "string",
               "IsOptional": true
+            },
+            {
+              "Name": "due_before",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "google.protobuf.Timestamp"
+            },
+            {
+              "Name": "follow_up_of",
+              "ProtoType": "string",
+              "IsOptional": true
+            },
+            {
+              "Name": "needs_response",
+              "ProtoType": "bool",
+              "IsOptional": true
+            },
+            {
+              "Name": "contact_id",
+              "ProtoType": "string",
+              "IsOptional": true
             }
           ],
           "ListItemsResponse": [
@@ -27430,6 +26940,26 @@
             },
             {
               "Name": "contact_id",
+              "ProtoType": "string",
+              "IsOptional": true
+            },
+            {
+              "Name": "follow_up_of_item_id",
+              "ProtoType": "string",
+              "IsOptional": true
+            },
+            {
+              "Name": "follow_up_after_days",
+              "ProtoType": "int32",
+              "IsOptional": true
+            },
+            {
+              "Name": "in_thread",
+              "ProtoType": "bool",
+              "IsOptional": true
+            },
+            {
+              "Name": "publish_pr_url",
               "ProtoType": "string",
               "IsOptional": true
             }
@@ -28644,6 +28174,31 @@
             {
               "name": "contact_id",
               "kind": "string"
+            },
+            {
+              "name": "follow_up_of_item_id",
+              "kind": "string"
+            },
+            {
+              "name": "follow_up_after_days",
+              "kind": "int32",
+              "validate": {
+                "gte": "0",
+                "lte": "60"
+              }
+            },
+            {
+              "name": "in_thread",
+              "kind": "bool",
+              "optional": true
+            },
+            {
+              "name": "publish_pr_url",
+              "kind": "string",
+              "validate": {
+                "max_len": 2048,
+                "pattern": "^(https?://.+)?$"
+              }
             }
           ],
           "reliant.v1.CreateItemResponse": [
@@ -30994,6 +30549,22 @@
             {
               "name": "contact_id",
               "kind": "string"
+            },
+            {
+              "name": "follow_up_of_item_id",
+              "kind": "string"
+            },
+            {
+              "name": "follow_up_after_days",
+              "kind": "int32"
+            },
+            {
+              "name": "in_thread",
+              "kind": "bool"
+            },
+            {
+              "name": "publish_pr_url",
+              "kind": "string"
             }
           ],
           "reliant.v1.GtmItemFormatList": [
@@ -32167,6 +31738,26 @@
               "name": "channel_id",
               "kind": "string",
               "optional": true
+            },
+            {
+              "name": "due_before",
+              "kind": "message",
+              "type_name": "google.protobuf.Timestamp"
+            },
+            {
+              "name": "follow_up_of",
+              "kind": "string",
+              "optional": true
+            },
+            {
+              "name": "needs_response",
+              "kind": "bool",
+              "optional": true
+            },
+            {
+              "name": "contact_id",
+              "kind": "string",
+              "optional": true
             }
           ],
           "reliant.v1.ListItemsResponse": [
@@ -33279,6 +32870,34 @@
               "name": "contact_id",
               "kind": "string",
               "optional": true
+            },
+            {
+              "name": "follow_up_of_item_id",
+              "kind": "string",
+              "optional": true
+            },
+            {
+              "name": "follow_up_after_days",
+              "kind": "int32",
+              "optional": true,
+              "validate": {
+                "gte": "1",
+                "lte": "60"
+              }
+            },
+            {
+              "name": "in_thread",
+              "kind": "bool",
+              "optional": true
+            },
+            {
+              "name": "publish_pr_url",
+              "kind": "string",
+              "optional": true,
+              "validate": {
+                "max_len": 2048,
+                "pattern": "^(https?://.+)?$"
+              }
             }
           ],
           "reliant.v1.UpdateItemResponse": [
@@ -69329,6 +68948,13 @@
               "name": "continuation",
               "kind": "message",
               "type_name": "reliant.v1.CelString"
+            },
+            {
+              "name": "connections",
+              "kind": "map",
+              "map_key_kind": "string",
+              "map_value_kind": "message",
+              "map_value_type_name": "google.protobuf.Value"
             }
           ],
           "reliant.v1.CallLLMMessageInput": [
@@ -71953,17 +71579,6 @@
               "name": "placement",
               "kind": "message",
               "type_name": "reliant.v1.WorkflowPlacement"
-            },
-            {
-              "name": "approval",
-              "kind": "message",
-              "type_name": "reliant.v1.WorkflowApprovalPolicy"
-            }
-          ],
-          "reliant.v1.WorkflowApprovalPolicy": [
-            {
-              "name": "decider",
-              "kind": "string"
             }
           ],
           "reliant.v1.WorkflowAttention": [
@@ -72389,7 +72004,6 @@
           "reliant.v1.WebhookHmac": "reliant/v1/trigger.proto",
           "reliant.v1.WebhookSource": "reliant/v1/trigger.proto",
           "reliant.v1.Workflow": "reliant/v1/workflow_v2.proto",
-          "reliant.v1.WorkflowApprovalPolicy": "reliant/v1/workflow_v2.proto",
           "reliant.v1.WorkflowAttention": "reliant/v1/workflow_v2.proto",
           "reliant.v1.WorkflowCheck": "reliant/v1/workflow_v2.proto",
           "reliant.v1.WorkflowConcurrency": "reliant/v1/workflow_v2.proto",
@@ -76461,18 +76075,6 @@
       ]
     },
     {
-      "id": "EngineApproval",
-      "name": "EngineApproval",
-      "kind": "component",
-      "type": "*github.com/reliant-labs/reliant/internal/handlers/engine_approval.Service",
-      "source": {
-        "path": "internal/handlers/engine_approval/service.go",
-        "symbol": "New"
-      },
-      "methods": [],
-      "implementation_candidates": []
-    },
-    {
       "id": "EngineEndUser",
       "name": "EngineEndUser",
       "kind": "component",
@@ -78501,17 +78103,6 @@
     },
     {
       "consumer": "Approval",
-      "field": "Deciders",
-      "interface": "github.com/reliant-labs/reliant/internal/handlers/approval.RunDeciders",
-      "methods": [],
-      "candidates": [],
-      "providers": [
-        "Database"
-      ],
-      "resolution": "composition_expression"
-    },
-    {
-      "consumer": "Approval",
       "field": "Grants",
       "interface": "github.com/reliant-labs/reliant/internal/handlers/approval.CapabilityGrants",
       "methods": [],
@@ -78912,6 +78503,19 @@
       "candidates": [],
       "providers": [
         "Database"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "Chat",
+      "field": "Projects",
+      "interface": "github.com/reliant-labs/reliant/internal/projectaccess.Service",
+      "methods": [],
+      "candidates": [
+        "Projectaccess"
+      ],
+      "providers": [
+        "Projectaccess"
       ],
       "resolution": "composition_expression"
     },
@@ -79522,69 +79126,6 @@
       "resolution": "composition_expression"
     },
     {
-      "consumer": "EngineApproval",
-      "field": "Approvals",
-      "interface": "github.com/reliant-labs/reliant/internal/handlers/engine_approval.Approvals",
-      "methods": [],
-      "candidates": [
-        "Approval"
-      ],
-      "providers": [
-        "Approval"
-      ],
-      "resolution": "composition_expression"
-    },
-    {
-      "consumer": "EngineApproval",
-      "field": "Gate",
-      "interface": "github.com/reliant-labs/reliant/internal/handlers/engine_approval.EngineGate",
-      "methods": [],
-      "candidates": [
-        "EngineGate"
-      ],
-      "providers": [
-        "EngineGate"
-      ],
-      "resolution": "composition_expression"
-    },
-    {
-      "consumer": "EngineApproval",
-      "field": "Orgs",
-      "interface": "github.com/reliant-labs/reliant/internal/handlers/engine_approval.OrgResolver",
-      "methods": [],
-      "candidates": [
-        "OrgResolver"
-      ],
-      "providers": [
-        "OrgResolver"
-      ],
-      "resolution": "composition_expression"
-    },
-    {
-      "consumer": "EngineApproval",
-      "field": "Pending",
-      "interface": "github.com/reliant-labs/reliant/internal/handlers/engine_approval.Pending",
-      "methods": [],
-      "candidates": [],
-      "providers": [
-        "Database"
-      ],
-      "resolution": "composition_expression"
-    },
-    {
-      "consumer": "EngineApproval",
-      "field": "Questions",
-      "interface": "github.com/reliant-labs/reliant/internal/handlers/engine_approval.Questions",
-      "methods": [],
-      "candidates": [
-        "Question"
-      ],
-      "providers": [
-        "Question"
-      ],
-      "resolution": "composition_expression"
-    },
-    {
       "consumer": "EngineEndUser",
       "field": "EndUsers",
       "interface": "github.com/reliant-labs/reliant/internal/endusers.Service",
@@ -79602,13 +79143,9 @@
       "field": "Gate",
       "interface": "github.com/reliant-labs/reliant/internal/handlers/engine_end_user.EngineGate",
       "methods": [],
-      "candidates": [
-        "EngineGate"
-      ],
-      "providers": [
-        "EngineGate"
-      ],
-      "resolution": "composition_expression"
+      "candidates": [],
+      "providers": [],
+      "resolution": "unresolved"
     },
     {
       "consumer": "EngineEndUser",
@@ -79653,19 +79190,6 @@
       ],
       "providers": [
         "TokenAuthority"
-      ],
-      "resolution": "composition_expression"
-    },
-    {
-      "consumer": "EngineRun",
-      "field": "EndUsers",
-      "interface": "github.com/reliant-labs/reliant/internal/handlers/engine_run.EndUsers",
-      "methods": [],
-      "candidates": [
-        "Endusers"
-      ],
-      "providers": [
-        "Endusers"
       ],
       "resolution": "composition_expression"
     },
@@ -79778,7 +79302,6 @@
       "interface": "github.com/reliant-labs/reliant/internal/projectaccess.Service",
       "methods": [],
       "candidates": [
-        "Database",
         "Projectaccess"
       ],
       "providers": [
@@ -80246,7 +79769,6 @@
       "interface": "github.com/reliant-labs/reliant/internal/projectaccess.Service",
       "methods": [],
       "candidates": [
-        "Database",
         "Projectaccess"
       ],
       "providers": [
@@ -80721,7 +80243,6 @@
       "interface": "github.com/reliant-labs/reliant/internal/projectaccess.Service",
       "methods": [],
       "candidates": [
-        "Database",
         "Projectaccess"
       ],
       "providers": [
@@ -80867,7 +80388,6 @@
       "interface": "github.com/reliant-labs/reliant/internal/projectaccess.Service",
       "methods": [],
       "candidates": [
-        "Database",
         "Projectaccess"
       ],
       "providers": [
@@ -81072,7 +80592,6 @@
       "interface": "github.com/reliant-labs/reliant/internal/projectaccess.Service",
       "methods": [],
       "candidates": [
-        "Database",
         "Projectaccess"
       ],
       "providers": [
@@ -81228,9 +80747,7 @@
       "field": "Store",
       "interface": "github.com/reliant-labs/reliant/internal/projectaccess.Store",
       "methods": [],
-      "candidates": [
-        "Database"
-      ],
+      "candidates": [],
       "providers": [
         "Database"
       ],
@@ -81520,7 +81037,6 @@
       "interface": "github.com/reliant-labs/reliant/internal/projectaccess.Service",
       "methods": [],
       "candidates": [
-        "Database",
         "Projectaccess"
       ],
       "providers": [
@@ -81680,7 +81196,6 @@
       "interface": "github.com/reliant-labs/reliant/internal/projectaccess.Service",
       "methods": [],
       "candidates": [
-        "Database",
         "Projectaccess"
       ],
       "providers": [
@@ -81777,7 +81292,6 @@
       "interface": "github.com/reliant-labs/reliant/internal/projectaccess.Service",
       "methods": [],
       "candidates": [
-        "Database",
         "Projectaccess"
       ],
       "providers": [
@@ -82513,6 +82027,19 @@
     },
     {
       "consumer": "ToolsDaemon",
+      "field": "Access",
+      "interface": "github.com/reliant-labs/reliant/internal/projectaccess.Service",
+      "methods": [],
+      "candidates": [
+        "Projectaccess"
+      ],
+      "providers": [
+        "Projectaccess"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "ToolsDaemon",
       "field": "Attachments",
       "interface": "github.com/reliant-labs/reliant/internal/handlers/tools_daemon.Attachments",
       "methods": [],
@@ -82766,6 +82293,19 @@
     },
     {
       "consumer": "Trigger",
+      "field": "NamedConnections",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/trigger.NamedConnections",
+      "methods": [],
+      "candidates": [],
+      "providers": [
+        "APIConnections",
+        "CredentialsConnectionvault",
+        "Database"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "Trigger",
       "field": "Options",
       "interface": "github.com/reliant-labs/reliant/internal/handlers/trigger.OptionsChecker",
       "methods": [],
@@ -82838,7 +82378,6 @@
       "interface": "github.com/reliant-labs/reliant/internal/projectaccess.Service",
       "methods": [],
       "candidates": [
-        "Database",
         "Projectaccess"
       ],
       "providers": [
@@ -83100,6 +82639,19 @@
       ],
       "providers": [
         "Providerbackoff"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "WorkerChat",
+      "field": "Projects",
+      "interface": "github.com/reliant-labs/reliant/internal/projectaccess.Service",
+      "methods": [],
+      "candidates": [
+        "Projectaccess"
+      ],
+      "providers": [
+        "Projectaccess"
       ],
       "resolution": "composition_expression"
     },
@@ -83426,7 +82978,6 @@
       "interface": "github.com/reliant-labs/reliant/internal/projectaccess.Service",
       "methods": [],
       "candidates": [
-        "Database",
         "Projectaccess"
       ],
       "providers": [
@@ -83603,7 +83154,6 @@
       "interface": "github.com/reliant-labs/reliant/internal/projectaccess.Service",
       "methods": [],
       "candidates": [
-        "Database",
         "Projectaccess"
       ],
       "providers": [
@@ -83839,6 +83389,14 @@
       "component": "Daemonmirror.Daemons",
       "source": {
         "path": "internal/daemonmirror/service.go",
+        "symbol": "New"
+      }
+    },
+    {
+      "code": "binding_unresolved",
+      "component": "EngineEndUser.Gate",
+      "source": {
+        "path": "internal/handlers/engine_end_user/service.go",
         "symbol": "New"
       }
     },

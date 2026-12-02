@@ -191,7 +191,7 @@ describe("WalletTopupCheckout — the page is ours", () => {
         legs={[
           {
             label: "Cloud machine",
-            detail: "A Reliant-hosted machine.",
+            detail: "A Reliant Cloud machine.",
             covered: true,
             coveredBy: "coupon applied",
           },

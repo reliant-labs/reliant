@@ -1,17 +1,17 @@
 ---
 title: "Deploy Rails with Reliant Forge"
 sidebarTitle: "Deploy Rails"
-description: "Deploy a Ruby on Rails app with Postgres from its own Dockerfile: Forge adopts it in place, runs bin/rails db:migrate before every rollout, and ships it to Reliant hosting."
+description: "Deploy a Ruby on Rails app with Postgres from its own Dockerfile: Forge adopts it in place, runs bin/rails db:migrate before every rollout, and ships it to Reliant Cloud."
 keywords: ["deploy rails app", "rails postgres hosting", "deploy rails docker", "rails db:migrate production", "RAILS_MASTER_KEY", "forge project new --kind app"]
 ---
 
-You will deploy an existing Rails app, using the Dockerfile Rails 7.1+ generates, to [Reliant hosting](/hosting/overview) with a managed Postgres. Forge reads the Dockerfile, the `Gemfile` and `db/migrate` and writes its declarations beside them; no Ruby changes. The detector output here is from Forge `v1.10.1-0.20261123064811-54313eead62f`.
+You will deploy an existing Rails app, using the Dockerfile Rails 7.1+ generates, to [Reliant Cloud](/hosting/overview) with a managed Postgres. Forge reads the Dockerfile, the `Gemfile` and `db/migrate` and writes its declarations beside them; no Ruby changes. The detector output here is from Forge `v1.10.1-0.20261123064811-54313eead62f`.
 
 ## Before you begin
 
 - Docker, and the app in a git repository with a root `Dockerfile` that builds on its own.
 - Forge: `reliant forge` inside Reliant, or `npx -y @reliantlabs/forge@latest` anywhere else.
-- For a deploy that lasts, a Reliant account with [app hosting billing](/hosting/overview#billing).
+- For a deploy that lasts, a Reliant account with [Reliant Cloud billing](/hosting/overview#billing).
 
 ## What the Dockerfile must do
 
@@ -83,7 +83,7 @@ With `pg` in the `Gemfile`, the detector adds a managed Postgres on staging and 
     reliant forge env deploy prod --yes
     ```
 
-    Without app hosting billing the deploy is queued and exits **7** with the billing link. The default size is 250m CPU and 1 GiB per workload; set `WEB_CONCURRENCY` and `RAILS_MAX_THREADS` to fit it.
+    Without Reliant Cloud billing the deploy is queued and exits **7** with the billing link. The default size is 250m CPU and 1 GiB per workload; set `WEB_CONCURRENCY` and `RAILS_MAX_THREADS` to fit it.
 
     With no account, `npx -y @reliantlabs/forge@latest env deploy prod --claimable` publishes a 72-hour preview (adopt with `--kind app --claimable`, then check with `--plan-only`). It is one service at 125m CPU and **128 MiB**, which a typical Rails app exceeds at boot, and it gets no secret values, so Rails production can't find its master key. For Rails, sign in and deploy to your organization. See [Deploy without an account](/forge/deploy-without-an-account).
   </Step>

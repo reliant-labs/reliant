@@ -188,6 +188,7 @@ func staticAnalysisOne(wf *reliantv1.Workflow, opts *ValidationOptions) *Result 
 	// parameters. Unconditional — the catalog is generated and always present,
 	// so unlike the skill layer there is no optional dependency to skip on.
 	validateToolsConfigBindings(wf, result)
+	validateCallLLMConnections(wf, result)
 	validateCredentialValues(wf, result)
 
 	if !opts.Authoring {

@@ -7,7 +7,7 @@
  * one). The console reads control-plane data only when one is configured
  * (services/controlPlane/config.ts, read once at module scope), and a
  * preview's control plane is the fixture transport: so the URL is the page's
- * own origin, as in the public demo (config.demo.ts), and nothing dials it.
+ * own origin, and nothing dials it.
  *
  * A bare import in main.tsx, before lib/configGuard, so it runs before any
  * module reads the config. Production builds drop its body

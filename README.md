@@ -111,13 +111,13 @@ An agent runs where you tell it to: your desktop, a server you own, or a Reliant
 
 ## Better with Forge
 
-[Forge](https://github.com/reliant-labs/forge) is an open-source, opinionated framework for Go + React apps (Next.js, Vite or Expo frontends) that ships what you would otherwise stitch together: SQL migrations with safety checks, multiple environments and secrets from the first commit, logs, traces, metrics and error tracking, dashboards and default alerts, releases promoted by digest, and deploys to your own Kubernetes or to Reliant hosting. Scaffolding and custom linters are guardrails against AI slop.
+[Forge](https://github.com/reliant-labs/forge) is an open-source, opinionated framework for Go + React apps (Next.js, Vite or Expo frontends) that ships what you would otherwise stitch together: SQL migrations with safety checks, multiple environments and secrets from the first commit, logs, traces, metrics and error tracking, dashboards and default alerts, releases promoted by digest, and deploys to your own Kubernetes or to Reliant Cloud. Scaffolding and custom linters are guardrails against AI slop.
 
 Reliant and Forge are built for each other:
 
 - **Reliant already knows Forge.** Every Forge skill is available to the agent, so it uses the framework's conventions from the first prompt.
 - **`reliant forge` is built in**, and already signed in. Agents' shells have it too.
-- **Cloud machines are authenticated to Forge and Reliant hosting**, so an agent can deploy what it built.
+- **Cloud machines are authenticated to Forge and Reliant Cloud**, so an agent can deploy what it built.
 - **On-call reacts to Forge's alerts and errors** and opens the fix, closing the loop from production back to the code.
 
 Forge is best for new apps, but you can bring an existing app as-is and migrate over time (the built-in Move to Forge workflow does the porting). See the [Forge docs](https://docs.reliantlabs.io/forge/overview).

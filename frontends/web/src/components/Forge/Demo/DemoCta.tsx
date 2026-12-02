@@ -21,7 +21,7 @@ import { withAttribution } from "@reliantlabs/forge-web-runtime";
 import { Download, Rocket } from "lucide-react";
 
 import { trackEvent } from "@/lib/analytics";
-import { forgeAppOrigin, isDemoShell } from "@/lib/shell";
+import { forgeAppOrigin } from "@/lib/shell";
 import { cn } from "@/lib/utils";
 
 import { InstallForgeSheet } from "./InstallForgeSheet";
@@ -50,19 +50,11 @@ export function signupHref(placement: DemoCtaPlacement): string {
   return attributed(`${forgeAppOrigin()}/auth?mode=signup&journey=forge&utm_source=demo&utm_campaign=forge_demo&utm_content=${placement}`);
 }
 
-/**
- * Where the public demo shows no CTA: its action row carries them, so a page
- * explanation or a mid-tour card never repeats them. The tour's end card does:
- * it is where the tour hands off.
- */
-const OFF_ON_DEMO: readonly DemoCtaPlacement[] = ["page_card", "toast", "tour_intro", "corner"];
-
 const tracked = (cta: "deploy" | "signup" | "install", placement: DemoCtaPlacement) => trackEvent("demo_cta_clicked", { cta, placement });
 
 /** "Install Forge" as a text link (the tour's intro, the toast), opening the same sheet. */
 export function InstallForgeLink({ placement, children = "Install Forge" }: { placement: DemoCtaPlacement; children?: React.ReactNode }) {
   const [installing, setInstalling] = useState(false);
-  if (isDemoShell() && OFF_ON_DEMO.includes(placement)) return null;
   return (
     <>
       <button
@@ -83,7 +75,6 @@ export function InstallForgeLink({ placement, children = "Install Forge" }: { pl
 
 /** Deploy yours free, as the page's primary button. */
 export function DeployYoursButton({ placement, size = "lg", className }: { placement: DemoCtaPlacement; size?: "md" | "lg"; className?: string }) {
-  if (isDemoShell() && OFF_ON_DEMO.includes(placement)) return null;
   return (
     <a
       href={deployHref(placement)}
@@ -105,7 +96,6 @@ export function DeployYoursButton({ placement, size = "lg", className }: { place
 
 /** Sign up free, as a quiet secondary link. */
 export function SignUpLink({ placement, className }: { placement: DemoCtaPlacement; className?: string }) {
-  if (isDemoShell() && OFF_ON_DEMO.includes(placement)) return null;
   return (
     <a
       href={signupHref(placement)}
@@ -123,9 +113,6 @@ export function SignUpLink({ placement, className }: { placement: DemoCtaPlaceme
 /** Deploy yours free (primary), Install Forge and Sign up free (secondary). */
 export function DemoCta({ placement, size = "lg" }: { placement: DemoCtaPlacement; size?: "md" | "lg" }) {
   const [installing, setInstalling] = useState(false);
-  // The public demo keeps sales actions in its persistent screen action row,
-  // never inside a page explanation or journey callout.
-  if (isDemoShell() && OFF_ON_DEMO.includes(placement)) return null;
   return (
     <span className="inline-flex flex-wrap items-center gap-2" data-testid={`demo-cta-${placement}`}>
       <DeployYoursButton placement={placement} size={size} />

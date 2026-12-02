@@ -16,8 +16,9 @@ import (
 // edits them as data, and the org's own direction, voice and caps live in the
 // campaign brief each run reads (get_gtm_campaign_brief), not here.
 //
-// Every one declares inputs.campaign_id, which the agent tailoring it sets to
-// the campaign's id, and none enables itself: a person enables the workflow
+// Every one but the reply watcher declares inputs.campaign_id, which the agent
+// tailoring it sets to the campaign's id (one reply watcher per mailbox
+// covers every campaign its owner sends for), and none enables itself: a person enables the workflow
 // the agent creates. Nothing org-specific is written here (no repository, CRM
 // stage, domain or machine pool): a TAILOR line says what the agent asks the
 // person for, or reads from the brief.
@@ -115,9 +116,12 @@ var defaultWorkflowTemplates = []DefaultWorkflowTemplate{
 		Purpose:       WorkflowReplyWatcher,
 		NeedsMCP:      false,
 		RequiredTools: []string{"record_gtm_reply"},
-		Version:       1,
-		DescriptionMD: "On each new email in the sender's inbox, records it when it replies to one of the campaign's sent emails. " +
-			"The mailbox owner enables it, with their own Gmail connection. No MCP: no_machine is fine." + enableInProject,
+		Version:       2,
+		DescriptionMD: "On each new email in the sender's inbox, records it when it replies to a GTM email that person sent, with no model and no tokens: " +
+			"it stores the reply, marks the email as needing a response (not for an auto-reply) and the contact as replied. " +
+			"One per mailbox is enough: it covers every campaign that person sends for, so it has no campaign_id to set. " +
+			"Replies it records, and anything else in the thread such as an internal forward, are stored where every member of the org can read them. " +
+			"The mailbox owner enables it, with their own Gmail connection, and no machine (no_machine)." + enableInProject,
 		Definition: replyWatcherYAML,
 	},
 }
@@ -150,7 +154,8 @@ func seededWorkflowTemplateRow(orgID string, d DefaultWorkflowTemplate, now time
 	}
 }
 
-// campaignInput is every template's campaign_id input.
+// campaignInput is every template's campaign_id input (but the reply
+// watcher's, which has none).
 const campaignInput = `  campaign_id:
     type: string
     default: ""
@@ -228,11 +233,12 @@ nodes:
 
 const replyWatcherYAML = `name: gtm-reply-watcher
 title: GTM reply watcher
-description: Records replies to one GTM campaign's sent email. Enabled by the mailbox owner, on their own Gmail connection.
+description: Records replies to the GTM email its owner sent. Runs record_gtm_reply with no model on each new email in the owner's Gmail; enabled by the mailbox owner, on their own Gmail connection, with no machine.
+automation_only: true
 requires:
   integrations: [gmail]
 inputs:
-` + campaignInput + `  message_id:
+  message_id:
     type: string
     default: ""
     description: The new message (from the trigger).
@@ -252,20 +258,16 @@ triggers:
       message_id: "{{ trigger.payload.data.message_id }}"
       thread_id: "{{ trigger.payload.data.thread_id }}"
     prompt: Record the reply.
-entry: [agent]
+entry: [record]
 nodes:
-  - id: agent
-    type: workflow
-    ref: builtin://agent
-    args:
-      tools: [record_gtm_reply]
-    thread:
-      mode: fork
-      inject:
-        role: user
-        content: |
-          Call record_gtm_reply with message_id "{{ inputs.message_id }}" and thread_id "{{ inputs.thread_id }}", then stop.
-          It records the message only when it replies to an email this campaign's owner sent; otherwise it stores nothing. Do nothing else.
+  # No model: record_gtm_reply matches the message to a GTM email this
+  # workflow's owner sent (by thread), and stores nothing otherwise.
+  - id: record
+    type: invoke_tool
+    tool: record_gtm_reply
+    params:
+      message_id: "{{ inputs.message_id }}"
+      thread_id: "{{ inputs.thread_id }}"
 `
 
 const followUpSenderYAML = `name: gtm-follow-up-sender
@@ -293,7 +295,7 @@ nodes:
         content: |
           You send follow-ups for GTM campaign {{ inputs.campaign_id }}.
           ` + briefFirst + `
-          Then list the campaign's follow-ups that are due. Draft any that have no body yet with save_gtm_item.
+          Then list the campaign's follow-ups that are due: list_gtm_calendar with its campaign_id and due_before now. Draft any that have no body yet with save_gtm_item. One the recipient has replied to is paused: leave it for a person.
           Send only APPROVED ones, with send_gtm_email. An unattended send that no auto-approve rule covers is refused: leave that follow-up APPROVED for a person to send, and say so in your output.
 `
 
