@@ -202,9 +202,19 @@ type Item struct {
 	LastInboundAt       *time.Time
 	ResponseDismissedAt *time.Time
 	ResponseDismissedBy string
-	Revision            int32
-	CreatedAt           time.Time
-	UpdatedAt           time.Time
+	// FollowUpOfItemID is the email this one follows up; "" for none.
+	// FollowUpAfterDays is how many days after that email is sent this one
+	// falls due (its ScheduledAt), 0 for none; InThread, that it goes out as
+	// a reply in that email's Gmail thread (followups.go).
+	FollowUpOfItemID  string
+	FollowUpAfterDays int32
+	InThread          bool
+	// PublishPRURL is the pull request a blog publisher opened for it; ""
+	// for none.
+	PublishPRURL string
+	Revision     int32
+	CreatedAt    time.Time
+	UpdatedAt    time.Time
 }
 
 // Positioning is the org's positioning and audiences. Revision 0 is "none yet".
@@ -514,8 +524,18 @@ type ListItemsInput struct {
 	// ScheduledTo. Either bound set lists only scheduled items.
 	ScheduledFrom *time.Time
 	ScheduledTo   *time.Time
-	PageSize      int
-	PageToken     string
+	// DueBefore, when set, lists only follow-ups due before it: not yet
+	// sent (DRAFT, REVIEW or APPROVED, not held), dated before it.
+	DueBefore *time.Time
+	// FollowUpOf, when set, lists only that email's follow-ups.
+	FollowUpOf *string
+	// NeedsResponse, when set, lists only items whose thread does (true)
+	// or does not (false) wait on a response from us.
+	NeedsResponse *bool
+	// ContactID, when set, lists only the contact's items.
+	ContactID *string
+	PageSize  int
+	PageToken string
 }
 
 // ListItemsResult is the result of Service.ListItems.
@@ -548,6 +568,17 @@ type CreateItemInput struct {
 	// email-type item with no EmailTo gets the contact's address, and one
 	// for a suppressed contact is ErrContactSuppressed.
 	ContactID string
+	// FollowUpOfItemID makes it a follow-up of that email (followups.go):
+	// "" for none. It needs FollowUpAfterDays (1..60), and takes the first
+	// email's channel, campaign, contact and recipients when it names none.
+	FollowUpOfItemID  string
+	FollowUpAfterDays int32
+	// InThread is whether a follow-up replies in the first email's thread;
+	// nil is true.
+	InThread *bool
+	// PublishPRURL is the pull request opened for it (http or https); ""
+	// for none.
+	PublishPRURL string
 }
 
 // UpdateItemInput is the input to Service.UpdateItem. A nil field is left
@@ -579,6 +610,16 @@ type UpdateItemInput struct {
 	// FeedbackReason is a person's reason for this change, kept with the
 	// draft feedback it makes (feedback.go); an agent's is refused.
 	FeedbackReason *string
+	// FollowUpOfItemID, when non-nil, makes it a follow-up of that email;
+	// "" makes it none. FollowUpAfterDays and InThread, when non-nil, set
+	// a follow-up's days and whether it replies in thread.
+	FollowUpOfItemID  *string
+	FollowUpAfterDays *int32
+	InThread          *bool
+	// PublishPRURL, when non-nil, records the pull request opened for it
+	// (http or https; "" clears it). Not a content edit: an agent may
+	// record it on an item it may not otherwise edit, alone.
+	PublishPRURL *string
 }
 
 // ResolveInDoubtSendInput is the input to Service.ResolveInDoubtSend.
@@ -627,6 +668,10 @@ type EmailRun struct {
 	// it, recorded as the item's sent_from of a send with no alias
 	// (display only: it decides nothing about the send).
 	SenderAddress string
+	// Thread is the Gmail thread the caller resolved a follow-up to reply
+	// in (ResolveEmailThread; zero for a new thread): SendItemEmail
+	// refuses the send unless it is the thread the hold resolves.
+	Thread EmailThread
 }
 
 // EmailMessage is one email to send.
@@ -637,6 +682,11 @@ type EmailMessage struct {
 	BodyMD string
 	// From is the send-as alias it goes out as; "" is the primary address.
 	From string
+	// ThreadID, InReplyTo and References thread a follow-up as a reply in
+	// an earlier email's Gmail thread (EmailThread); all "" for a new one.
+	ThreadID   string
+	InReplyTo  string
+	References string
 }
 
 // UpdatePositioningInput is the input to Service.UpdatePositioning.
@@ -734,8 +784,16 @@ type ItemFilter struct {
 	ScheduledTo   *time.Time
 	// ContactID, when set, keeps the contact's items.
 	ContactID *string
-	Limit     int
-	Offset    int
+	// DueBefore, when set, keeps follow-ups due before it (ListItemsInput).
+	DueBefore *time.Time
+	// FollowUpOf, when set, keeps that email's follow-ups.
+	FollowUpOf *string
+	// NeedsResponse, when set, keeps items whose needs_response is it.
+	NeedsResponse *bool
+	// GmailThreadID, when not "", keeps the items sent in that thread.
+	GmailThreadID string
+	Limit         int
+	Offset        int
 }
 
 // ClaimFilter selects claims for Store.ListClaims.

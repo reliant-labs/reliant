@@ -95,7 +95,12 @@ func (s *service) GetItemThread(ctx context.Context, actor Actor, in GetItemThre
 			return ItemThread{}, s.notFound(ctx, err, "item", id)
 		}
 	}
-	msgs, err := s.store.ListEmailMessages(ctx, org, id, maxThreadMessages)
+	var msgs []*store.GtmEmailMessage
+	if row.GmailThreadID != "" {
+		msgs, err = s.store.ListThreadMessages(ctx, org, row.GmailThreadID, maxThreadMessages)
+	} else {
+		msgs, err = s.store.ListEmailMessages(ctx, org, id, maxThreadMessages)
+	}
 	if err != nil {
 		return ItemThread{}, err
 	}
@@ -188,8 +193,9 @@ type threadStored struct {
 
 // storeThread stores thread's messages on row (each skipped when stored
 // already), recomputes row's reply state and, when the thread holds a reply
-// that is not an auto-reply, moves row's contact in its campaign to REPLIED,
-// all in one transaction. A message is FETCH but triggerID's, which is
+// that is not an auto-reply, moves row's contact in its campaign to REPLIED;
+// on a reply newer than any before it pauses row's follow-ups still waiting
+// (pauseFollowUpsOnReply); all in one transaction. A message is FETCH but triggerID's, which is
 // TRIGGER (the reply watcher's own).
 func (s *service) storeThread(ctx context.Context, actor Actor, row *store.GtmItem, thread GmailThread, triggerID string) (threadStored, error) {
 	var out threadStored
@@ -213,7 +219,8 @@ func (s *service) storeThread(ctx context.Context, actor Actor, row *store.GtmIt
 			return err
 		}
 		out.stored = n
-		if err := s.recomputeReplyState(ctx, actor.OrgID, row.ID); err != nil {
+		replied, err := s.recomputeReplyState(ctx, actor.OrgID, row.ID)
+		if err != nil {
 			return err
 		}
 		if out.replied && row.CampaignID != nil && row.ContactID != nil {
@@ -223,8 +230,16 @@ func (s *service) storeThread(ctx context.Context, actor Actor, row *store.GtmIt
 				return err
 			}
 		}
-		// TODO(N8): pause the item's follow-ups on a reply (out.replied),
-		// in this transaction.
+		// A NEW reply (recomputeReplyState: newer than the item's last one),
+		// never out.replied, which also holds for a reply stored before: the
+		// follow-ups still waiting pause, for a person to decide what goes
+		// next (followups.go), and one a person resumed since an older reply
+		// stays resumed.
+		if replied {
+			if _, err := s.pauseFollowUpsOnReply(ctx, actor.OrgID, row.ID); err != nil {
+				return err
+			}
+		}
 		// TODO(N12): write the REPLY_RECEIVED CRM outbox row here.
 		return nil
 	})
@@ -232,18 +247,47 @@ func (s *service) storeThread(ctx context.Context, actor Actor, row *store.GtmIt
 }
 
 // recomputeReplyState writes an item's needs_response and last_inbound_at
-// from its stored messages, in the caller's transaction.
-func (s *service) recomputeReplyState(ctx context.Context, orgID, itemID string) error {
+// from its stored messages, in the caller's transaction. An item sent in a
+// Gmail thread shares it with the other emails sent in it (a follow-up in
+// thread, its first email): the thread's messages, all of them, set the
+// state of every one, each against its own dismissal. It reports whether
+// itemID's newest reply is newer than before (a new reply arrived).
+func (s *service) recomputeReplyState(ctx context.Context, orgID, itemID string) (bool, error) {
 	item, err := s.store.GetItem(ctx, orgID, itemID)
 	if err != nil {
-		return err
+		return false, err
 	}
-	msgs, err := s.store.ListEmailMessages(ctx, orgID, itemID, 0)
-	if err != nil {
-		return err
+	items := []*store.GtmItem{item}
+	var msgs []*store.GtmEmailMessage
+	if item.GmailThreadID == "" {
+		if msgs, err = s.store.ListEmailMessages(ctx, orgID, itemID, 0); err != nil {
+			return false, err
+		}
+	} else {
+		if msgs, err = s.store.ListThreadMessages(ctx, orgID, item.GmailThreadID, 0); err != nil {
+			return false, err
+		}
+		thread, err := s.store.ListItems(ctx, ItemFilter{OrgID: orgID, GmailThreadID: item.GmailThreadID, Limit: maxFollowUps})
+		if err != nil {
+			return false, err
+		}
+		for _, r := range thread {
+			if r.ID != item.ID {
+				items = append(items, r)
+			}
+		}
 	}
-	needs, last := replyState(msgs, item.ResponseDismissedAt)
-	return s.store.SetItemReplyState(ctx, orgID, itemID, needs, last)
+	replied := false
+	for _, r := range items {
+		needs, last := replyState(msgs, r.ResponseDismissedAt)
+		if r.ID == item.ID {
+			replied = last != nil && (item.LastInboundAt == nil || last.After(*item.LastInboundAt))
+		}
+		if err := s.store.SetItemReplyState(ctx, orgID, r.ID, needs, last); err != nil {
+			return false, err
+		}
+	}
+	return replied, nil
 }
 
 // replyState is a thread's reply state from its messages: lastInbound is

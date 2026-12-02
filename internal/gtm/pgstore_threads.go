@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/reliant-labs/forge/pkg/orm"
+	"github.com/uptrace/bun"
 
 	"github.com/reliant-labs/reliant/internal/store"
 )
@@ -59,6 +60,34 @@ func (p pgStore) ListEmailMessages(ctx context.Context, orgID, itemID string, li
 	}
 	slices.Reverse(rows)
 	return rows, nil
+}
+
+func (p pgStore) ListThreadMessages(ctx context.Context, orgID, threadID string, limit int) ([]*store.GtmEmailMessage, error) {
+	if threadID == "" {
+		return nil, nil
+	}
+	// Through the items sent in the thread (gtm_items_org_id_gmail_thread_id_idx),
+	// then each one's messages (gtm_email_messages_org_id_item_id_sent_at_idx).
+	var rows []*store.GtmEmailMessage
+	q := p.db.Bun().NewSelect().Model(&rows).
+		Where("? = ?", bun.Ident(store.GtmEmailMessageFieldOrgID), orgID).
+		Where("? IN (SELECT id FROM gtm_items WHERE org_id = ? AND gmail_thread_id = ?)", bun.Ident(store.GtmEmailMessageFieldItemID), orgID, threadID).
+		OrderExpr("sent_at DESC, id DESC")
+	if limit > 0 {
+		q = q.Limit(int64(limit))
+	}
+	if err := q.Scan(ctx); err != nil {
+		return nil, fmt.Errorf("list gtm thread messages: %w", err)
+	}
+	slices.Reverse(rows)
+	return rows, nil
+}
+
+func (p pgStore) RecordMessageRFC822ID(ctx context.Context, orgID, gmailMessageID, rfc822ID string) error {
+	_, err := p.db.Exec(ctx, `UPDATE gtm_email_messages SET rfc822_message_id = $1, updated_at = now()
+		WHERE org_id = $2 AND gmail_message_id = $3 AND rfc822_message_id = ''`,
+		rfc822ID, orgID, gmailMessageID)
+	return classify(err, "record gtm email message id")
 }
 
 func (p pgStore) RecordSendConnection(ctx context.Context, orgID, id, hash, connectionID string) error {

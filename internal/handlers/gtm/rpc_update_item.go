@@ -26,20 +26,24 @@ func (s *Service) UpdateItem(
 		return nil, s.invalid(ctx, a, err)
 	}
 	in := gtmsvc.UpdateItemInput{
-		ID:               m.GetId(),
-		ExpectedRevision: m.GetExpectedRevision(),
-		Format:           optEnumIn[gtmsvc.ItemFormat](m.Format),
-		Title:            m.Title,
-		BodyMD:           m.BodyMd,
-		ChannelID:        m.ChannelId,
-		CampaignID:       m.CampaignId,
-		ScheduledAt:      scheduled,
-		ClearScheduledAt: m.GetClearScheduledAt(),
-		EmailSubject:     m.EmailSubject,
-		Status:           optEnumIn[gtmsvc.ItemStatus](m.Status),
-		PublishedURL:     m.PublishedUrl,
-		ContactID:        m.ContactId,
-		FeedbackReason:   m.FeedbackReason,
+		ID:                m.GetId(),
+		ExpectedRevision:  m.GetExpectedRevision(),
+		Format:            optEnumIn[gtmsvc.ItemFormat](m.Format),
+		Title:             m.Title,
+		BodyMD:            m.BodyMd,
+		ChannelID:         m.ChannelId,
+		CampaignID:        m.CampaignId,
+		ScheduledAt:       scheduled,
+		ClearScheduledAt:  m.GetClearScheduledAt(),
+		EmailSubject:      m.EmailSubject,
+		Status:            optEnumIn[gtmsvc.ItemStatus](m.Status),
+		PublishedURL:      m.PublishedUrl,
+		ContactID:         m.ContactId,
+		FeedbackReason:    m.FeedbackReason,
+		FollowUpOfItemID:  m.FollowUpOfItemId,
+		FollowUpAfterDays: m.FollowUpAfterDays,
+		InThread:          m.InThread,
+		PublishPRURL:      m.PublishPrUrl,
 	}
 	if m.GetEmailTo() != nil {
 		to := append([]string{}, m.GetEmailTo().GetAddresses()...)

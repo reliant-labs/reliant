@@ -27,6 +27,10 @@ func (s *Service) ListItems(
 	if err != nil {
 		return nil, s.invalid(ctx, a, err)
 	}
+	due, err := timeIn("due_before", m.GetDueBefore())
+	if err != nil {
+		return nil, s.invalid(ctx, a, err)
+	}
 	res, err := s.deps.Service.ListItems(ctx, a, gtmsvc.ListItemsInput{
 		CampaignID:    m.CampaignId,
 		Format:        enumIn[gtmsvc.ItemFormat](m.GetFormat()),
@@ -34,6 +38,10 @@ func (s *Service) ListItems(
 		Status:        enumIn[gtmsvc.ItemStatus](m.GetStatus()),
 		ScheduledFrom: from,
 		ScheduledTo:   to,
+		DueBefore:     due,
+		FollowUpOf:    m.FollowUpOf,
+		NeedsResponse: m.NeedsResponse,
+		ContactID:     m.ContactId,
 		PageSize:      int(m.GetPageSize()),
 		PageToken:     m.GetPageToken(),
 	})

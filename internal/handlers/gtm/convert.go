@@ -370,6 +370,10 @@ func itemOut(i gtmsvc.Item) *pb.GtmItem {
 		ResponseDismissedAt: optTimeOut(i.ResponseDismissedAt),
 		ResponseDismissedBy: i.ResponseDismissedBy,
 		ContactId:           i.ContactID,
+		FollowUpOfItemId:    i.FollowUpOfItemID,
+		FollowUpAfterDays:   i.FollowUpAfterDays,
+		InThread:            i.InThread,
+		PublishPrUrl:        i.PublishPRURL,
 	}
 }
 
