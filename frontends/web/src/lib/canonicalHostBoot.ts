@@ -15,6 +15,7 @@
 import { loadConfig } from "./config_gen";
 import { canonicalRedirectUrl } from "./canonicalHost";
 import { forgeAppHost } from "./shell";
+import { demoLayer } from "./demoLayer";
 import { readPendingClaim } from "./claimLink";
 import { hasPreservedAuthOrigin } from "./canonicalAuthOrigin";
 
@@ -45,7 +46,7 @@ export function bootCanonicalHost(loc: BootLocation): void {
     search: loc.search,
     hash: loc.hash,
     electron: !!window.electronAPI || !!window.RELIANT_CONFIG?.isElectron,
-    demoBuild: __WEB_TARGET__ === "demo",
+    demoBuild: !!demoLayer(),
   });
   if (!target) return;
   loc.replace(target);

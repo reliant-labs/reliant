@@ -118,6 +118,10 @@ func itemFromRow(r *store.GtmItem) Item {
 		CreatedAt:           r.CreatedAt,
 		UpdatedAt:           r.UpdatedAt,
 		ContactID:           deref(r.ContactID),
+		FollowUpOfItemID:    deref(r.FollowUpOfItemID),
+		FollowUpAfterDays:   followUpDays(r),
+		InThread:            inThread(r),
+		PublishPRURL:        deref(r.PublishPrURL),
 	}
 }
 

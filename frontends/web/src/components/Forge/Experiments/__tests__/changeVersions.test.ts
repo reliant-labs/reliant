@@ -44,6 +44,7 @@ function change(overrides: Partial<Change> = {}): Change {
         { name: "factory", valueJson: '"factory"' },
       ],
       description: "",
+      previewUrl: "",
     },
     approvalRequired: false,
     ...overrides,
@@ -102,6 +103,41 @@ describe("variantAudience", () => {
     if (mode === "experiment") {
       expect(variantAudience({ ...targeted, split: [{ variant: "current", weightBp: 10000 }] }, "current")).toEqual(["100% of the comparison", "Excluded callers or callers without a unit ID"]);
     }
+  });
+
+  it.each(["rollout", "experiment"] as const)("reads %s targeting from the active run, not the next draft", (mode) => {
+    const live = change({
+      mode,
+      unit: "account",
+      audience: null,
+      percentBp: 10000,
+      rolloutVariant: "deploy",
+      currentRun: {
+        id: "r1",
+        kind: mode,
+        unit: "visitor",
+        audience: { attribute: "plan", in: ["pro"] },
+        split: [{ variant: "deploy", weightBp: 10000 }],
+        variants: [],
+        defaultVariant: "current",
+        metric: null,
+        startedAt: null,
+        endedAt: null,
+        endedReason: "",
+        startedBy: "",
+        approvedBy: "",
+        approvalMethod: "",
+      },
+    });
+    expect(deliveryPhrase(live)).toBe(mode === "rollout" ? "100% of eligible visitors get deploy" : "100% of eligible visitors are in the comparison");
+    expect(variantAudience(live, "current")).toEqual(["Excluded callers or callers without a unit ID"]);
+    expect(variantAudience(live, "deploy")).toEqual([mode === "rollout" ? "100% of eligible visitors" : "100% of the comparison"]);
+
+    // A newly targeted draft must not make an untargeted run look targeted.
+    const untargeted = { ...live, audience: live.currentRun!.audience, currentRun: { ...live.currentRun!, audience: null } };
+    expect(deliveryPhrase(untargeted)).toBe(mode === "rollout" ? "100% of visitors get deploy" : "100% of visitors are in the comparison");
+    expect(variantAudience(untargeted, "current")).toEqual(["Callers without a unit ID"]);
+    expect(variantAudience(untargeted, "deploy")).toEqual([mode === "rollout" ? "100% of visitors" : "100% of the comparison"]);
   });
 
   it("reads an experiment's arms from its run", () => {

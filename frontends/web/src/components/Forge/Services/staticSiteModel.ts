@@ -79,7 +79,7 @@ const STATE_RANK: Record<MeterState, number> = { uncapped: 0, under: 1, near: 2,
 const HOSTING_SUMMARY: Record<StaticSiteHosting, string> = {
   [StaticSiteHosting.FREE]: "Free static hosting: this site counts against the organization's free allowance.",
   [StaticSiteHosting.PAID]: "Paid hosting: storage and transfer are billed, with no free caps.",
-  [StaticSiteHosting.NOT_COVERED]: "This organization has neither the free allowance nor hosting billing, so its new deploys wait for billing.",
+  [StaticSiteHosting.NOT_COVERED]: "This organization has neither the free allowance nor Reliant Cloud billing, so its new deploys wait for billing.",
   [StaticSiteHosting.UNSPECIFIED]: "The organization's hosting plan could not be read, so no caps are shown.",
 };
 
@@ -143,7 +143,7 @@ export function usageView(usage: StaticSiteUsage): UsageView {
 
 /** What the page says beside the billing link, by the worst meter. */
 export function capNote(view: UsageView): string | null {
-  if (view.hosting === StaticSiteHosting.NOT_COVERED) return "Set up hosting billing to deploy this site again.";
+  if (view.hosting === StaticSiteHosting.NOT_COVERED) return "Set up Reliant Cloud billing to deploy this site again.";
   if (view.hosting === StaticSiteHosting.PAID) return null;
   if (view.worst === "over") return "Over the free allowance. Hosting past it needs billing.";
   if (view.worst === "near") return "Close to the free allowance.";

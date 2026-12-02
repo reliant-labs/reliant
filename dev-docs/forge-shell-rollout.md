@@ -122,7 +122,7 @@ SameSite=Lax`, 400-day rolling lifetime) and is shared: a sign-in, refresh or
 sign-out on one host applies to the other (lib/auth/sharedSession.ts).
 
 - Only https pages inside the domain use it. Electron, dev servers, localhost,
-  preview hosts and the demo host (and the demo shell) keep their own storage.
+  preview hosts and the demo host keep their own storage.
 - The first load after it is set moves an existing localStorage session into
   the cookie, so nobody is signed out.
 - The PKCE code verifier stays per origin; the OAuth round trip returns to the
@@ -134,25 +134,19 @@ sign-out on one host applies to the other (lib/auth/sharedSession.ts).
   migration emptied, so users sign in once more; the shared cookies expire
   unused (or clear them by signing out before the rollback ships).
 
-## The demo (demo.reliantlabs.io) is not this bundle
+## The demo (demo.reliantlabs.io) is this bundle in fixture mode
 
-`demo.reliantlabs.io` is its own build: the `forge-demo` frontend of
-control-plane's prod env (`deploy/kcl/lib/reliant_web.k` `forge_demo`), built
-from `frontends/web/demo.html` (`npm run build:demo`, or `WEB_BUILD_TARGET=demo`,
-which is how forge builds it) at the same reliant pin as reliant-web, and
-shipped by every prod promotion. That bundle is always the demo shell
-(`__WEB_TARGET__`, `lib/shell.ts`), mounts the forge console on sample data and
-contains no Reliant chat, onboarding, sign-in, Supabase, daemon or settings
-code (`vite-plugin-demo-bundle.ts` fails a build that would). `?shell=demo`
-still mounts the demo shell on `prod/reliant-web`, for a look in local dev.
+Since 2026-12-01 `demo.reliantlabs.io` is served by this same production
+build: control-plane prod's `reliant-preview` frontend, in fixture mode
+(`FIXTURES_SCENARIO=shop`, read-only) with the demo layer switched on by its
+config.js (`DEMO_LAYER`, `src/demoLayer/`, `lib/demoLayer.ts`).
+`dev-docs/preview-env.md` has the declaration and why it is inert. The old
+demo host's links (`/forge/demo?section=…&view=…&tour=…`) resolve in place
+(`src/demoLayer/legacyLinks.ts`), and the app's own `/forge/demo` and `/demo`,
+signed out, still leave for `https://demo.reliantlabs.io/forge/demo`, query
+kept (`Forge/Demo/demoHandoff.ts`).
 
-Its runtime config (`DEMO_DATA_SOURCE`, `DEMO_DATA_URL`, `DEMO_TELEMETRY`,
-`OTEL_ENDPOINT=/_otel`, `OTEL_REPLAY`) names no API and no key. It needs no
-control-plane CORS entry and no GoTrue redirect entry: it calls no backend.
-
-`DEMO_APP_HOST` (proto field 24) was removed (2026-11-19): `prod/reliant-web`
-no longer mounts the demo shell on any host, only through `?shell=demo`.
-
-reliant's own `demo` env (`deploy/kcl/demo/`), the demo's home from 2026-11-06
-until prod took it over on 2026-11-10, was retired on 2026-11-30. The domain
-binding, the checks and the rollback are in `dev-docs/forge-demo-cutover.md`.
+The demo used to be a build of its own (`WEB_BUILD_TARGET=demo`, `demo.html`,
+the `forge-demo` frontend) with its own route tree and a `?shell=demo` dev
+override. That bundle and the override are deleted; reliant's own `demo` env
+(`deploy/kcl/demo/`) was retired on 2026-11-30.

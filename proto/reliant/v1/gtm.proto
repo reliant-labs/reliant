@@ -2230,6 +2230,18 @@ message GtmItem {
   // email-type item for a contact moves the contact to DRAFTED in the
   // item's campaign, and sending it to SENT.
   string contact_id = 23;
+  // Email-type only: the email (GtmItem.id) this one follows up; empty for
+  // none. Its scheduled_at is set from that email's sent_at plus
+  // follow_up_after_days once it is sent; a reply on its thread pauses it.
+  string follow_up_of_item_id = 35;
+  // A follow-up's days after the first email is sent (1..60); 0 for none.
+  int32 follow_up_after_days = 36;
+  // A follow-up goes out as a reply in the first email's Gmail thread
+  // ("Re: <its subject>"); false sends it as a new thread.
+  bool in_thread = 37;
+  // The pull request a blog publisher opened for it on the site repo (http
+  // or https); empty for none. Not a content edit.
+  string publish_pr_url = 38;
 }
 
 // GtmPositioning is the org's positioning (gtm_positioning): one per org.
@@ -3113,6 +3125,17 @@ message ListItemsRequest {
   }];
   string page_token = 8;
   optional string channel_id = 9;
+  // Set: only follow-ups that are due before it: unsent (DRAFT, REVIEW or
+  // APPROVED, not held), with a date before it. (Tags 35 to 38 are
+  // follow-ups'.)
+  google.protobuf.Timestamp due_before = 35;
+  // Set: only this email's follow-ups.
+  optional string follow_up_of = 36;
+  // Set: only items whose thread does (true) or does not (false) wait on
+  // a response from us.
+  optional bool needs_response = 37;
+  // Set: only the contact's items.
+  optional string contact_id = 38;
 }
 
 message ListItemsResponse {
@@ -3163,6 +3186,23 @@ message CreateItemRequest {
   // item with no recipients gets the contact's address; one for a
   // suppressed contact is refused (FailedPrecondition).
   string contact_id = 12;
+  // Email-type only: makes it a follow-up of this email (GtmItem.id, of the
+  // org); empty for none. Unset fields (channel, campaign, contact,
+  // recipients) are the first email's. Needs follow_up_after_days.
+  string follow_up_of_item_id = 13;
+  // A follow-up's days after the first email is sent (1..60).
+  int32 follow_up_after_days = 14 [(buf.validate.field).int32 = {
+    gte: 0
+    lte: 60
+  }];
+  // A follow-up in thread (the default) replies in the first email's Gmail
+  // thread, with its subject as "Re: <subject>"; false sends a new thread.
+  optional bool in_thread = 15;
+  // The pull request opened for it on the site repo (http or https).
+  string publish_pr_url = 16 [(buf.validate.field).string = {
+    pattern: "^(https?://.+)?$"
+    max_len: 2048
+  }];
 }
 
 message CreateItemResponse {
@@ -3222,6 +3262,23 @@ message UpdateItemRequest {
   // Set: links the contact it is for; empty unlinks it. As on
   // CreateItemRequest.
   optional string contact_id = 16;
+  // Set: makes it a follow-up of this email; empty makes it no follow-up.
+  // As on CreateItemRequest. (Tags 31 to 35 are follow-ups'.)
+  optional string follow_up_of_item_id = 31;
+  // Set: a follow-up's days after the first email is sent (1..60).
+  optional int32 follow_up_after_days = 32 [(buf.validate.field).int32 = {
+    gte: 1
+    lte: 60
+  }];
+  // Set: whether a follow-up replies in the first email's thread.
+  optional bool in_thread = 33;
+  // Set: records the pull request opened for it (http or https); empty
+  // clears it. Not a content edit: an agent may record it on an approved
+  // item, in an update that changes nothing else.
+  optional string publish_pr_url = 34 [(buf.validate.field).string = {
+    pattern: "^(https?://.+)?$"
+    max_len: 2048
+  }];
 }
 
 message UpdateItemResponse {

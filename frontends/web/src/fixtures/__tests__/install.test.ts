@@ -6,6 +6,7 @@
 import { createRouterTransport, createClient, Code, ConnectError } from "@connectrpc/connect";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { BillingService } from "@/gen/controlplane/services/billing/v1/billing_pb";
 import { ChatService } from "@/gen/reliant/v1/chat_pb";
 import { DaemonRegistryService } from "@/gen/reliant/v1/daemon_registry_pb";
 import { ProjectService } from "@/gen/reliant/v1/project_pb";
@@ -122,6 +123,33 @@ describe("installFixtures", () => {
     await installFixtures({ scenario: "shop", readOnly: true, overlays: [] });
     await expect(connectClient(ChatService).deleteChat({ chatId: CHAT_IDS.cartTotals })).rejects.toThrow();
     expect(probe().refused).toEqual(["reliant.v1.ChatService/DeleteChat"]);
+  });
+
+  it("denies billing checkout and portal creation without reaching the network", async () => {
+    const network = vi.fn();
+    window.fetch = network;
+    await installFixtures({ scenario: "shop", readOnly: true, overlays: [] });
+    const billing = connectClient(BillingService);
+    for (const request of [
+      () => billing.createCurrentUserCheckoutSession({}),
+      () => billing.createCurrentUserUsageBillingCheckout({}),
+      () => billing.createCurrentUserBillingPortalSession({}),
+    ]) {
+      await expect(request()).rejects.toMatchObject({ code: Code.PermissionDenied, rawMessage: SHOP_READ_ONLY_MESSAGE });
+    }
+    expect(probe().refused).toEqual([
+      "controlplane.v1.BillingService/CreateCurrentUserCheckoutSession",
+      "controlplane.v1.BillingService/CreateCurrentUserUsageBillingCheckout",
+      "controlplane.v1.BillingService/CreateCurrentUserBillingPortalSession",
+    ]);
+    // Bypassing the fixture client must not permit a real checkout either.
+    const escaped = "https://api.example.test/controlplane.v1.BillingService/CreateCurrentUserCheckoutSession";
+    await expect(fetch(escaped, { method: "POST" })).rejects.toThrow(/escaped/);
+    await expect(fetch("https://checkout.stripe.com/session", { method: "POST" })).rejects.toThrow(/network outside the page is off/);
+    expect(probe().escaped).toEqual([`POST ${escaped}`]);
+    expect(probe().outside).toEqual(["POST https://checkout.stripe.com/session"]);
+    expect(probe().inflight).toBe(0);
+    expect(network).not.toHaveBeenCalled();
   });
 
   it("marks the page noindex", async () => {

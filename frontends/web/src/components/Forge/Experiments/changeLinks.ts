@@ -11,10 +11,10 @@
  * a panel renders a fact as a link when there is somewhere to go and as text
  * when there is not (a test, an environment the platform does not run).
  *
- * There is no per-version link: a change does not declare where a version
- * renders or how to force one (changes.proto ChangeDeclaration), so the most
- * the console can open is the site, where a visitor gets the version they
- * are assigned.
+ * A version links to its own page only when the change declares where its
+ * versions render (changes.yaml preview_url, `versionPreviewUrl`); otherwise
+ * the most the console can open is the site, where a visitor gets the
+ * version they are assigned. A backend change declares no page at all.
  */
 
 import { workloadOpenUrl, type ForgeHostedWorkload } from "@/services/forge/topology";
@@ -39,6 +39,28 @@ export interface ChangeLinks {
   siteHref?: (name: string) => string;
   /** The product events page, where the success metric's event is counted. */
   eventsHref?: string;
+}
+
+const VARIANT_PLACEHOLDER = "{variant}";
+
+/**
+ * The page that shows one version of a change: the declaration's preview_url
+ * with every `{variant}` replaced by the URL-escaped variant name. Empty when
+ * the change declares none, or when the result is not an absolute http(s) URL
+ * without credentials (forge refuses such a template; the console checks
+ * again before it renders a link anyone in the org can click).
+ */
+export function versionPreviewUrl(template: string, variant: string): string {
+  if (!template.includes(VARIANT_PLACEHOLDER) || !variant) return "";
+  let url: URL;
+  try {
+    url = new URL(template.split(VARIANT_PLACEHOLDER).join(encodeURIComponent(variant)));
+  } catch {
+    return "";
+  }
+  if (url.protocol !== "http:" && url.protocol !== "https:") return "";
+  if (!url.hostname || url.username || url.password) return "";
+  return url.href;
 }
 
 /** The hosted static sites among an environment's workloads, with a URL to open. */

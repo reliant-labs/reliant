@@ -80,7 +80,7 @@ describe("Wake now", () => {
     wrap(<EnvLifecycleControls environmentId="env_1" envName="staging" status={status([asleep("api"), asleep("worker", { suspend_reason: "no_compute_plan" })])} />);
     const wake = screen.getByTestId("env-action-wake") as HTMLButtonElement;
     expect(wake.disabled).toBe(true);
-    expect(screen.getByTestId("env-wake-blocked").textContent).toContain("Enable independent app hosting billing");
+    expect(screen.getByTestId("env-wake-blocked").textContent).toContain("Enable independent Reliant Cloud billing");
     await userEvent.click(wake);
     expect(wakeEnvironment).not.toHaveBeenCalled();
     expect(screen.queryByTestId("env-wake-requested")).toBeNull();

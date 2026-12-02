@@ -1,17 +1,17 @@
 ---
 title: "Deploy Django with Reliant Forge"
 sidebarTitle: "Deploy Django"
-description: "Deploy a Django app with Postgres from its own Dockerfile: Forge adopts it in place, runs python manage.py migrate before every rollout, and ships it to Reliant hosting behind gunicorn."
+description: "Deploy a Django app with Postgres from its own Dockerfile: Forge adopts it in place, runs python manage.py migrate before every rollout, and ships it to Reliant Cloud behind gunicorn."
 keywords: ["deploy django", "django postgres hosting", "deploy django docker", "django gunicorn production", "manage.py migrate deploy", "forge project new --kind app"]
 ---
 
-You will deploy an existing Django project, with a Dockerfile, to [Reliant hosting](/hosting/overview) with a managed Postgres. Forge reads the Dockerfile, `requirements.txt` and `manage.py` and writes its declarations beside them; your Django code changes only where production settings need it (below). The detector output here is from Forge `v1.10.1-0.20261123064811-54313eead62f`.
+You will deploy an existing Django project, with a Dockerfile, to [Reliant Cloud](/hosting/overview) with a managed Postgres. Forge reads the Dockerfile, `requirements.txt` and `manage.py` and writes its declarations beside them; your Django code changes only where production settings need it (below). The detector output here is from Forge `v1.10.1-0.20261123064811-54313eead62f`.
 
 ## Before you begin
 
 - Docker, and the project in a git repository with a root `Dockerfile` that builds on its own.
 - Forge: `reliant forge` inside Reliant, or `npx -y @reliantlabs/forge@latest` anywhere else.
-- For a deploy that lasts, a Reliant account with [app hosting billing](/hosting/overview#billing).
+- For a deploy that lasts, a Reliant account with [Reliant Cloud billing](/hosting/overview#billing).
 
 ## What the Dockerfile must do
 
@@ -34,7 +34,7 @@ The detector reads the port from `EXPOSE` (or the compose service's published po
 
 ## Production settings
 
-Hosting serves the app on a generated `*.reliantlabs.dev` hostname, TLS terminated at the ingress. Read everything from the environment:
+Reliant Cloud serves the app on a generated `*.reliantlabs.dev` hostname, TLS terminated at the ingress. Read everything from the environment:
 
 ```python mysite/settings.py (excerpt)
 import os, dj_database_url
@@ -107,7 +107,7 @@ With `psycopg` (or `psycopg2`) in `requirements.txt`, the detector adds a manage
     reliant forge env deploy prod --yes
     ```
 
-    The deploy builds the image, runs `migrate`, then rolls out `api`. Without app hosting billing it is queued and exits **7** with the billing link. The default size is 250m CPU and 1 GiB per workload; two gunicorn sync workers fit comfortably.
+    The deploy builds the image, runs `migrate`, then rolls out `api`. Without Reliant Cloud billing it is queued and exits **7** with the billing link. The default size is 250m CPU and 1 GiB per workload; two gunicorn sync workers fit comfortably.
 
     With no account, `npx -y @reliantlabs/forge@latest env deploy prod --claimable` publishes a 72-hour preview (adopt with `--kind app --claimable` first, and run `--plan-only` to check it fits). It is one service at 125m CPU and **128 MiB**, so run a single gunicorn worker (`--workers 1`); it gets no secret values and no outbound internet until claimed. A `SECRET_KEY` read with `os.environ[...]` therefore won't start unclaimed: claim first, or sign in. See [Deploy without an account](/forge/deploy-without-an-account).
   </Step>

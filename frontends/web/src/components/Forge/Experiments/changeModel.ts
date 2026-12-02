@@ -54,9 +54,15 @@ export function parsePercent(text: string): number | null {
   return Math.round(value * 100);
 }
 
+/** Active runs keep their targeting settings even when the next draft changes. */
+function deliveryTargeting(change: Change): Pick<Change, "unit" | "audience"> {
+  return (change.mode === "rollout" || change.mode === "experiment") && change.currentRun ? change.currentRun : change;
+}
+
 /** Who gets the change right now, in a phrase. */
 export function deliveryPhrase(change: Change): string {
-  const units = `${change.audience ? "eligible " : ""}${change.unit}s`;
+  const { unit, audience } = deliveryTargeting(change);
+  const units = `${audience ? "eligible " : ""}${unit}s`;
   switch (change.mode) {
     case "off":
       return "Everyone gets the default";
@@ -103,8 +109,9 @@ export function valuesWorthShowing(declaration: Pick<ChangeDeclaration, "variant
  */
 export function variantAudience(change: Change, variant: string): string[] {
   const defaultVariant = change.declaration?.defaultVariant ?? change.currentRun?.defaultVariant ?? "";
-  const units = `${change.audience ? "eligible " : ""}${change.unit}s`;
-  const defaultAudience = change.percentBp < 10000 ? "Everyone else" : change.audience ? "Excluded callers or callers without a unit ID" : "Callers without a unit ID";
+  const { unit, audience } = deliveryTargeting(change);
+  const units = `${audience ? "eligible " : ""}${unit}s`;
+  const defaultAudience = change.percentBp < 10000 ? "Everyone else" : audience ? "Excluded callers or callers without a unit ID" : "Callers without a unit ID";
   const out: string[] = [];
   // Previews hold under every mode but off.
   const previewing = change.mode === "off" ? 0 : change.preview.filter((entry) => entry.variant === variant).length;

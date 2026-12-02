@@ -534,7 +534,7 @@ func TestGreenfieldGuidanceStatesWhatHostingRefuses(t *testing.T) {
 
 	content := BuildGreenfieldGuidance(nil)
 
-	assert.Contains(t, content, "Reliant hosting runs services, workers and jobs")
+	assert.Contains(t, content, "Reliant Cloud runs services, workers and jobs")
 	assert.Contains(t, content, "a cron-kind workload or an operator needs a cluster they operate")
 	assert.Contains(t, content, "a worker that runs its own schedule is fine hosted")
 }

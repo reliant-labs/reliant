@@ -37,8 +37,8 @@
 #                 changed, and check-compat.sh (CI_QUEUE_ENTRY=1) judges only
 #                 the entry's own single-parent squash against HEAD^, so never
 #                 pass it on a PR branch. Build, the affected tests, typecheck,
-#                 the scoped forge lint, the demo build, generate, docs,
-#                 migsafety and migorder stay. It used to imply --skip-lint, so
+#                 the scoped forge lint, generate, docs, migsafety and
+#                 migorder stay. It used to imply --skip-lint, so
 #                 the queue ran no forge lint at all, and #2696 and #2662 turned
 #                 main red on findings the scoped lint names in about a minute
 #                 (/home/workspace/designs/reverse-walk-backtest-2026-11-13.md).
@@ -102,10 +102,6 @@
 #              like build and test it starts after the generators in --amend
 #              mode, so it reads the amended tree (lint reads generated files
 #              such as gen/forge_descriptor.json)
-#   demo       the forge demo bundle's build (WEB_BUILD_TARGET=demo vite build),
-#              whose guard plugin fails on a Reliant-only module in the bundle,
-#              when the plan's web-demo lane is selected: a change in the
-#              bundle's import graph, its build config, or a FULL web lane
 #   migsafety  forge lint --migration-safety, only when a migration or forge.yaml changed
 #   projectlint forge lint --graph --closed-sets --proto-format, unscoped, in every
 #              tier: the whole-project lanes that take seconds. --graph: every
@@ -475,7 +471,7 @@ j() { jq -r "$1" "$run_plan"; }
 load_selection() {
   jq -e . "$run_plan" >/dev/null || return 1
   gofull=$(j .go.full) ngo=$(j '.go.packages|length') ndef=$(j '.go.deferred|length') webfull=$(j .web.full) nweb=$(j '.web.tests|length')
-  elec=$(j .electron.full) fgen=$(j .forge_generate.full) dgen=$(j .docs_generate.full) webdemo=$(j '.web_demo.full // false')
+  elec=$(j .electron.full) fgen=$(j .forge_generate.full) dgen=$(j .docs_generate.full)
   # The renderer's release build (tools/test-affected's web-build lane): a
   # dependency, lockfile or vite config change (reliant#2850).
   webbuild=$(j '.web_build.full // false')
@@ -487,7 +483,7 @@ load_selection() {
   if [ "$webfull" = true ] || [ "$nweb" -gt 0 ] || echo "$files" | grep -q '^frontends/web/'; then typecheck=true; fi
 }
 load_selection || exit 1
-notes+=("plan: go $([ "$gofull" = true ] && echo FULL || echo "$ngo package(s), reach $(j .go.reach) (transitive budget $reach_cap), $ndef transitive dependent(s) left to the release gate"); web $([ "$webfull" = true ] && echo "FULL ($nweb reached file(s))" || echo "$nweb file(s)"); typecheck $typecheck; demo-build $webdemo; web-build $webbuild; electron $elec; forge-generate $fgen$([ "$hooks_only" = true ] && echo " (hooks only: $hooks)"); docs-generate $dgen")
+notes+=("plan: go $([ "$gofull" = true ] && echo FULL || echo "$ngo package(s), reach $(j .go.reach) (transitive budget $reach_cap), $ndef transitive dependent(s) left to the release gate"); web $([ "$webfull" = true ] && echo "FULL ($nweb reached file(s))" || echo "$nweb file(s)"); typecheck $typecheck; web-build $webbuild; electron $elec; forge-generate $fgen$([ "$hooks_only" = true ] && echo " (hooks only: $hooks)"); docs-generate $dgen")
 
 # ── pnpm installs a selected lane needs ───────────────────────────────────
 # npm_install <dir>: pnpm's frozen install in <dir> unless its install is
@@ -515,7 +511,7 @@ npm_install() {
 prepare_dependencies() {
   local d p
   local -a need=() npm_pids=()
-  if [ "$webfull" = true ] || [ "$nweb" -gt 0 ] || [ "$typecheck" = true ] || [ "$webdemo" = true ] || [ "$webbuild" = true ]; then need+=(frontends/web); fi
+  if [ "$webfull" = true ] || [ "$nweb" -gt 0 ] || [ "$typecheck" = true ] || [ "$webbuild" = true ]; then need+=(frontends/web); fi
   if [ "$elec" = true ]; then need+=(electron); fi
   if [ "$fgen" = true ] && [ "$hooks_only" != true ]; then need+=(tools/protoc-gen-es); fi
   for d in $(printf '%s\n' ${need[@]+"${need[@]}"} | sort -u); do
@@ -673,16 +669,6 @@ if [ "$skip_vitest" = 1 ]; then
 elif [ "$webfull" = true ]; then
   notes+=("web: FULL fallback; tsc -b and the $nweb vitest file(s) the diff's modules reach run here, the whole vitest suite in the release gate")
 fi
-# demo_build: the forge demo bundle (frontends/web/vite.config.ts's demo
-# target), as tools/test-affected's web-demo lane runs it but into the log
-# directory, removed after: its guard plugin is the check, not the output.
-# tsc -b is the typecheck phase's.
-demo_build() {
-  local out=$L/dist-demo rc
-  (cd frontends/web && WEB_BUILD_TARGET=demo npx vite build --logLevel warn --outDir "$out" --emptyOutDir); rc=$?
-  rm -rf "$out"
-  return "$rc"
-}
 if [ "$fail" = 0 ]; then
   # Every test package compiles, in every tier (scripts/test-build.sh says
   # why): a fixture broken by a required field or a signature change in a
@@ -700,21 +686,17 @@ if [ "$fail" = 0 ]; then
     # tsgo checks in parallel and sizes itself by GOMAXPROCS: a quarter, like build and lint.
     phase typecheck env GOMAXPROCS="$quarter" scripts/web-typecheck.sh & pids+=($!)
   fi
-  # The two vite builds are the gate's largest phases: on reliant#2935's merge
-  # with main the demo bundle peaked at 9.1 GB RSS and the renderer's release
-  # bundle at 11.8 GB, each on its own. Beside test, tsc -b and lint on the
-  # queue's 16 GiB runner the demo build alone took the gate to 14.6 GiB
-  # (cgroup memory.peak); with both, the runner ran out (#2935 twice, #3009
-  # twice: "The runner has received a shutdown signal", or a job with no log
-  # at its 30-minute timeout). So on a small host (gen_alone, the memory
-  # budget above) they run after every other phase, one at a time
-  # (run_bundles, below); on a bigger host, beside the rest.
+  # The renderer's release build is the gate's largest phase: on reliant#2935's
+  # merge with main it peaked at 11.8 GB RSS on its own. Beside test, tsc -b
+  # and lint on the queue's 16 GiB runner a vite build took the gate to
+  # 14.6 GiB (cgroup memory.peak); two ran it out (#2935 twice, #3009 twice:
+  # "The runner has received a shutdown signal", or a job with no log at its
+  # 30-minute timeout). So on a small host (gen_alone, the memory budget
+  # above) it runs after every other phase (run_bundles, below); on a bigger
+  # host, beside the rest.
   if [ "$gen_alone" = 1 ]; then
     bundles_after=1
   else
-    if [ "$webdemo" = true ]; then
-      phase demo demo_build & pids+=($!)
-    fi
     # The renderer's release bundle: what vitest and tsc -b cannot judge, a
     # dependency the bundler refuses (#2829's `node:module`, reliant#2850).
     if [ "$webbuild" = true ]; then
@@ -801,14 +783,13 @@ fi
 # Every launched phase is waited for, the generators too when the gate failed
 # before build: cleanup must not remove a checkout a generator still writes.
 for p in ${pids[@]+"${pids[@]}"}; do wait "$p" || fail=1; done
-# run_bundles: a small host's vite builds, deferred above, one at a time now
-# that nothing else runs. They run even when another phase failed, so the
+# run_bundles: a small host's vite build, deferred above, now that nothing
+# else runs. They run even when another phase failed, so the
 # summary names every failure, and before an --amend failure resets the tree.
 run_bundles() {
   local rc=0
-  [ "$webdemo" = true ] || [ "$webbuild" = true ] || return 0
-  notes+=("memory: ${mem_gib} GiB < ${MG_GEN_ALONE_GIB:-32}; the vite builds (demo, release) ran one at a time after the other phases")
-  if [ "$webdemo" = true ]; then phase demo demo_build || rc=1; fi
+  [ "$webbuild" = true ] || return 0
+  notes+=("memory: ${mem_gib} GiB < ${MG_GEN_ALONE_GIB:-32}; the renderer's release build ran after the other phases")
   if [ "$webbuild" = true ]; then phase webbuild scripts/web-release-build.sh || rc=1; fi
   return "$rc"
 }
@@ -849,7 +830,7 @@ end=$(date +%s)
   echo "| phase | result | seconds | started +s |"
   echo "|---|---|---|---|"
   echo "| heavy slot (queue) | - | $slot_wait | - |"
-  for f in plan pnpm-frontends-web pnpm-electron pnpm-tools-protoc-gen-es pgtest generate docs plan-2 build testbuild test typecheck demo webbuild golangci lint projectlint proto vet migsafety migorder; do
+  for f in plan pnpm-frontends-web pnpm-electron pnpm-tools-protoc-gen-es pgtest generate docs plan-2 build testbuild test typecheck webbuild golangci lint projectlint proto vet migsafety migorder; do
     [ -f "$L/$f.row" ] || continue
     read -r n rc s st <"$L/$f.row"
     echo "| $n | $([ "$rc" = 0 ] && echo PASS || echo "FAIL ($rc)") | $s | $st |"

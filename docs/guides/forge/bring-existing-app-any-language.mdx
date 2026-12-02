@@ -1,11 +1,11 @@
 ---
 title: "Deploy an existing app from its Dockerfile, in any language"
 sidebarTitle: "Bring an existing app"
-description: "Adopt an Express, Django or Rails app where it stands: Forge reads its Dockerfile and compose file, writes the deploy config, and ships it to Reliant hosting."
+description: "Adopt an Express, Django or Rails app where it stands: Forge reads its Dockerfile and compose file, writes the deploy config, and ships it to Reliant Cloud."
 keywords: ["deploy Dockerfile app", "deploy existing app", "docker compose to production", "adopt existing app", "forge project new --kind app"]
 ---
 
-You will take an existing Express API, with a Dockerfile and a `docker-compose.yml` that runs Postgres, and give it dev, staging and prod environments on [Reliant hosting](/hosting/overview) with a managed Postgres. No app file changes: Forge reads the Dockerfile and compose file and writes its declarations beside them.
+You will take an existing Express API, with a Dockerfile and a `docker-compose.yml` that runs Postgres, and give it dev, staging and prod environments on [Reliant Cloud](/hosting/overview) with a managed Postgres. No app file changes: Forge reads the Dockerfile and compose file and writes its declarations beside them.
 
 The same works for Django, Rails, Spring or Go, because Forge deploys the image your Dockerfile builds and never compiles your code. [Escape hatches](/forge/deploy/escape-hatches#adopt-an-app-that-already-exists) describes the tiers after this one.
 
@@ -30,7 +30,7 @@ The same works for Django, Rails, Spring or Go, because Forge deploys the image 
       - migrations: npm run migrate (compose service "migrate") → job migrate, before every rollout
     Where it runs:
       - dev: docker-compose.yml, through docker compose, as before
-      - staging and prod: Reliant hosting (forge.OnHosted), built once and promoted by digest
+      - staging and prod: Reliant Cloud (forge.OnHosted), built once and promoted by digest
     ```
 
     With no compose file, it reads the port from `EXPOSE` or `ENV PORT` and runs dev from your `dev` script, Procfile or `CMD`, beside a local Postgres.
@@ -171,7 +171,7 @@ Forge does not have to deploy the app. Two lighter steps need no `forge.yaml` an
 
 ## What this does not do
 
-- It does not instrument the app. Hosting sets `OTEL_EXPORTER_OTLP_ENDPOINT` and `OTEL_SERVICE_NAME`; until an OpenTelemetry SDK reads them, `obs check` stays INCONCLUSIVE.
+- It does not instrument the app. Reliant Cloud sets `OTEL_EXPORTER_OTLP_ENDPOINT` and `OTEL_SERVICE_NAME`; until an OpenTelemetry SDK reads them, `obs check` stays INCONCLUSIVE.
 - It does not roll back. You recover by deploying an earlier release, and migrations run before every rollout, so keep them backward-compatible.
 - It does not write CI. [Releases and promotion](/forge/deploy/releases-and-promotion) covers deploying from a pipeline.
 

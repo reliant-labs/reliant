@@ -27,7 +27,7 @@ function mount() {
   return { ...render(view()), view };
 }
 async function consent() {
-  fireEvent.change(await screen.findByLabelText(/Monthly app hosting admission budget/), { target: { value: "25.00" } });
+  fireEvent.change(await screen.findByLabelText(/Monthly Reliant Cloud admission budget/), { target: { value: "25.00" } });
   fireEvent.click(screen.getByRole("checkbox"));
   fireEvent.click(screen.getByRole("button", { name: /Authorize and continue/ }));
 }
@@ -41,7 +41,7 @@ it("submits explicit org/policy/budget and does not treat checkout success as ac
   await waitFor(() => expect(mocks.checkout).toHaveBeenCalledWith(expect.objectContaining({ orgId: "org-a", policyVersion: "p1", infraBudgetCents: 2500n, successUrl: "https://app.test/settings/billing?tab=usage&checkout=success#app-hosting", cancelUrl: "https://app.test/settings/billing?tab=usage&checkout=cancelled#app-hosting" })));
   // The desktop checkout window settles on the success URL's `checkout` marker.
   await waitFor(() => expect(mocks.open).toHaveBeenCalledWith("https://checkout.stripe.test/session", "https://app.test/settings/billing?tab=usage&checkout=success#app-hosting"));
-  expect(screen.queryByText("App hosting billing is active.")).not.toBeInTheDocument();
+  expect(screen.queryByText("Reliant Cloud billing is active.")).not.toBeInTheDocument();
 });
 it("clears consent on org switch and keys the new read to that org", async () => {
   const { rerender, view } = mount();
@@ -75,7 +75,7 @@ it("shows an actionable error when checkout returns no URL", async () => {
 it("keeps disabled billing recoverable without offering checkout or a machine purchase", async () => {
   mocks.read.mockResolvedValue({ enabled: false });
   mount();
-  expect(await screen.findByText("App hosting billing isn’t available yet.")).toBeInTheDocument();
+  expect(await screen.findByText("Reliant Cloud billing isn’t available yet.")).toBeInTheDocument();
   expect(screen.getByTestId("hosting-billing-unavailable").textContent).not.toMatch(/machine plan/i);
   expect(screen.getByTestId("hosting-billing-contact-support")).toBeInTheDocument();
   expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
@@ -87,11 +87,11 @@ it("keeps disabled billing recoverable without offering checkout or a machine pu
 it("keeps genuine read failures actionable rather than treating them as disabled billing", async () => {
   mocks.read.mockRejectedValue(new ConnectError("temporary outage", Code.Unavailable));
   mount();
-  expect(await screen.findByRole("alert")).toHaveTextContent(/Could not verify app hosting billing/);
+  expect(await screen.findByRole("alert")).toHaveTextContent(/Could not verify Reliant Cloud billing/);
   expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
   mocks.read.mockResolvedValue({ enabled: false });
   fireEvent.click(screen.getByRole("button", { name: "Check billing status" }));
-  expect(await screen.findByText("App hosting billing isn’t available yet.")).toBeInTheDocument();
+  expect(await screen.findByText("Reliant Cloud billing isn’t available yet.")).toBeInTheDocument();
   expect(screen.queryByRole("alert")).not.toBeInTheDocument();
 });
 it("discloses the server's free egress allowance and monthly minimum, never its own", async () => {

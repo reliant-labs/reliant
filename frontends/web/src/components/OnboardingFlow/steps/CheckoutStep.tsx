@@ -282,8 +282,8 @@ export function CheckoutStep({ plan, updatePlan, onNext }: StepProps) {
         kind: "compute",
         label: "Sandbox",
         detail: selectedPlan
-          ? `${planDisplayName(selectedPlan)} — a Reliant-hosted machine to run your work on.`
-          : "A Reliant-hosted machine to run your work on.",
+          ? `${planDisplayName(selectedPlan)} — a Reliant Cloud machine to run your work on.`
+          : "A Reliant Cloud machine to run your work on.",
         amountCents: display.monthlyPriceCents ?? 0,
         recurring: true,
         covered: !requirement.needsCompute,

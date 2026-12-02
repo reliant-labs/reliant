@@ -61,9 +61,9 @@ function watchStep(id: string, entry: Record<string, unknown>, pathname?: string
 
 const openSearch = (id: string) => (step(id).route?.open as RouteTarget).search ?? {};
 
-/** The public demo host, as its boot leaves it (demoShellBoot.ts): the demo shell, and the demo's tour hooks on its own app. */
+/** A demo host, as the separate demo bundle's boot left it: forge-branded, with the demo's tour hooks on its own app. */
 function onDemoHost() {
-  resetShellForTests("demo");
+  resetShellForTests("forge");
   setDemoTourHooks({ app: "shop" });
 }
 

@@ -10,7 +10,7 @@ keywords: ["release health check", "deployment verification", "post-deploy verif
 - Your services report a span per RPC, your pages report browser errors and page loads, and the platform adds restarts and alerts. Errors are grouped into **issues**, each tied to the release it first appeared in.
 - A release is judged by comparing a window after its promotion with an equal window before it, per service: requests, error rate and p95 latency, plus the issues, alerts and restarts it opened.
 - There are three verdicts. PASS: we looked, and nothing got worse. FAIL: we looked, and it did. INCONCLUSIVE: not proven good, which is what missing or thin evidence produces. Missing telemetry is never green.
-- One rule computes the verdict for `reliant forge obs check`, the console and the control plane. On Reliant hosting the control plane judges every promotion once, stores the verdict, raises `ReleaseRegressed` on a FAIL, and an opt-in health gate can hold the next environment's promotion on it.
+- One rule computes the verdict for `reliant forge obs check`, the console and the control plane. On Reliant Cloud the control plane judges every promotion once, stores the verdict, raises `ReleaseRegressed` on a FAIL, and an opt-in health gate can hold the next environment's promotion on it.
 - Nothing rolls back. Recovering is deploying a fixed or earlier release.
 
 ## The problem this solves
@@ -111,7 +111,7 @@ An INCONCLUSIVE document names its cause in `reason_code`, in that same order of
 
 `reliant forge obs check <env>` computes the verdict on request and exits with it: 0 PASS, 1 FAIL, 2 INCONCLUSIVE or could not look, and 8 when `--wait` ran out before the after window closed. The exit code always equals the document's `exit_code`. Against a hosted environment the CLI asks the control plane, which reads the telemetry and runs the rule; against your local stack it reads the local store and runs the same rule itself.
 
-On Reliant hosting the control plane also judges every promotion on its own. Two minutes after the after window closes, so late telemetry is in, it judges the promotion with the environment's declared `release_health` and no client overrides, and writes the verdict once: one row per promotion, first writer wins, and the table rejects updates. A restart or a second evaluator reads the stored row instead of judging again. `reliant forge env releases list <env>` shows it in the `HEALTH` column.
+On Reliant Cloud the control plane also judges every promotion on its own. Two minutes after the after window closes, so late telemetry is in, it judges the promotion with the environment's declared `release_health` and no client overrides, and writes the verdict once: one row per promotion, first writer wins, and the table rejects updates. A restart or a second evaluator reads the stored row instead of judging again. `reliant forge env releases list <env>` shows it in the `HEALTH` column.
 
 A stored FAIL raises a `ReleaseRegressed` alert naming the release, the previous release, the commit range and the count of failing findings. It fires for an hour, then resolves; PASS and INCONCLUSIVE raise nothing. It never counts against the next release, so a fix promoted right after a bad deploy is not failed by its predecessor's alert.
 
@@ -121,7 +121,7 @@ The gate is how a verdict holds a promotion. With `delivery_policy.health_gate.a
 
 ## A real run, three releases
 
-These are real results from a throwaway Go API on Reliant hosting, with `release_health { window = "5m", min_requests = 20 }` declared in its prod KCL and a loop calling one RPC twice a second.
+These are real results from a throwaway Go API on Reliant Cloud, with `release_health { window = "5m", min_requests = 20 }` declared in its prod KCL and a loop calling one RPC twice a second.
 
 **v9.3.0, the first deploy.** The traffic loop started only when `env deploy` returned, seconds before the 5-minute after window closed, and no request landed in either window. No evidence, so the verdict is not a pass:
 

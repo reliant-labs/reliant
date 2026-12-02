@@ -4,11 +4,9 @@
  * effects:
  *
  *  - registers the workflows journey's content (registry.ts keeps only a
- *    placeholder for it, so the forge demo's bundle needn't carry it);
+ *    placeholder for it, so a tree that never imports this needn't carry it);
  *  - installs what a tour's end does in Reliant: land on the chat, and ask
  *    for an API key (tourShell.ts `setReliantTourHooks`).
- *
- * The forge demo's bundle (demo.html) never imports this module.
  */
 
 import { useAuthStore } from "../../../store/authStore";

@@ -105,7 +105,7 @@ describe("OnboardingCheckout — nothing actually chargeable", () => {
       {
         kind: "compute",
         label: "Cloud machine",
-        detail: "A Reliant-hosted machine.",
+        detail: "A Reliant Cloud machine.",
         amountCents: 2000,
         recurring: true,
         covered: true,
@@ -137,7 +137,7 @@ describe("OnboardingCheckout — nothing actually chargeable", () => {
           {
             kind: "compute",
             label: "Cloud machine",
-            detail: "A Reliant-hosted machine.",
+            detail: "A Reliant Cloud machine.",
             // The catalog could not price this plan.
             amountCents: 0,
             recurring: true,
@@ -159,7 +159,7 @@ describe("OnboardingCheckout — nothing actually chargeable", () => {
         {
           kind: "compute",
           label: "Cloud machine",
-          detail: "A Reliant-hosted machine.",
+          detail: "A Reliant Cloud machine.",
           amountCents: 0,
           recurring: true,
           covered: false,
@@ -181,7 +181,7 @@ describe("OnboardingCheckout — nothing actually chargeable", () => {
         {
           kind: "compute",
           label: "Cloud machine",
-          detail: "A Reliant-hosted machine.",
+          detail: "A Reliant Cloud machine.",
           amountCents: 2000,
           recurring: true,
           covered: false,

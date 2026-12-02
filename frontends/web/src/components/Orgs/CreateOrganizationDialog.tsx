@@ -20,7 +20,7 @@ const MAX_NAME = 80;
  *
  * Then a next step in the same dialog: free static hosting stays with the
  * person's one free hosting org, so in a new org a backend or a static site
- * waits on app hosting billing,
+ * waits on Reliant Cloud billing,
  * so the dialog offers it now rather than at the first queued deploy. It
  * never blocks: "Not now" closes, and the org exists either way. Inviting
  * people stays in Settings › Members (the closing toast says so).
@@ -40,7 +40,7 @@ export function CreateOrganizationDialog({ open, onClose }: { open: boolean; onC
     setCreated(null);
   }, [open]);
 
-  // Closing the next step any way but "Set up hosting billing" is "Not now".
+  // Closing the next step any way but "Set up Reliant Cloud billing" is "Not now".
   const notNow = () => {
     if (created) toast.success(`Created ${created.name}. Invite people to it from Settings › Members.`);
     onClose();
@@ -82,7 +82,7 @@ export function CreateOrganizationDialog({ open, onClose }: { open: boolean; onC
         open={open}
         onClose={notNow}
         title={`Created ${created.name}`}
-        description="Next: set up app hosting billing, so this organization can host backends and static sites. Free static hosting stays with your one free hosting organization."
+        description="Next: set up Reliant Cloud billing, so this organization can host backends and static sites. Free static hosting stays with your one free hosting organization."
         size="md"
         footer={
           <>
@@ -90,13 +90,13 @@ export function CreateOrganizationDialog({ open, onClose }: { open: boolean; onC
               Not now
             </Button>
             <Button variant="primary" onClick={setUpHostingBilling} data-testid="create-org-hosting-billing">
-              Set up hosting billing
+              Set up Reliant Cloud billing
             </Button>
           </>
         }
       >
         <p className="text-sm text-muted-foreground" data-testid="create-org-next-step">
-          It isn't required to use the organization: you can set it up any time from Settings › Billing › App hosting.
+          It isn't required to use the organization: you can set it up any time from Settings › Billing › Reliant Cloud.
         </p>
       </Modal>
     );

@@ -340,19 +340,6 @@ describe("the app layer's data/*.json", () => {
 describe("the packs' boundaries", () => {
   const SRC = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
   const APP_LAYER = [/\/fixtures\/shop\/app\.ts$/, /\/fixtures\/shop\/workspace\.ts$/, /\/fixtures\/shop\/handlers\/reliant\//, /\/fixtures\/shop\/handlers\/(billing|account|serve)\.ts$/];
-  /** Fixture mode's install (the app bundle's), the fake Supabase it serves, and sign-in code. */
-  const NEVER_IN_THE_DEMO = [
-    /\/fixtures\/install\.ts$/,
-    /\/fixtures\/outside\.ts$/,
-    /\/fixtures\/previewBoot\.ts$/,
-    /\/lib\/fixturesBoot\.ts$/,
-    /\/lib\/supabase\.ts$/,
-    // lib/auth/ but its demo twins and apiKeyUser.ts, as the guard allows (vite-plugin-demo-bundle.ts).
-    /\/lib\/auth\/(?!apiKeyUser\.ts$)(?!.*\.demo\.tsx?$)/,
-    /\/store\/authStore\.ts$/,
-    /\/api\/authProvider\.ts$/,
-  ];
-
   const exists = (p: string) => {
     try {
       return readFileSync(p) && true;
@@ -361,17 +348,9 @@ describe("the packs' boundaries", () => {
     }
   };
 
-  /**
-   * Every module under src/ that `entry` reaches by static or dynamic import.
-   * `demo`: as the demo build resolves them, where a module `x.ts` with a
-   * sibling `x.demo.ts(x)` is that twin (vite-plugin-demo-bundle.ts demoSubstitutes).
-   */
-  function reach(entry: string, { demo = false } = {}): Set<string> {
+  /** Every module under src/ that `entry` reaches by static or dynamic import. */
+  function reach(entry: string): Set<string> {
     const seen = new Set<string>();
-    const twinOf = (file: string) => {
-      if (!demo || /\.demo\.tsx?$/.test(file)) return file;
-      return [file.replace(/\.tsx?$/, ".demo.ts"), file.replace(/\.tsx?$/, ".demo.tsx")].find(exists) ?? file;
-    };
     const visit = (file: string) => {
       if (seen.has(file)) return;
       seen.add(file);
@@ -380,7 +359,7 @@ describe("the packs' boundaries", () => {
         if (!spec.startsWith(".") && !spec.startsWith("@/")) continue;
         const base = spec.startsWith("@/") ? join(SRC, spec.slice(2)) : resolve(dirname(file), spec);
         const target = [base, `${base}.ts`, `${base}.tsx`, join(base, "index.ts"), join(base, "index.tsx")].find(exists);
-        if (target && /\.tsx?$/.test(target)) visit(twinOf(target));
+        if (target && /\.tsx?$/.test(target)) visit(target);
       }
     };
     visit(entry);
@@ -391,11 +370,5 @@ describe("the packs' boundaries", () => {
     const reached = [...reach(join(SRC, "fixtures/shop/index.ts"))];
     expect(reached.length).toBeGreaterThan(10);
     expect(reached.filter((f) => APP_LAYER.some((re) => re.test(f)))).toEqual([]);
-  });
-
-  it("the public demo's transport serves the app layer, and reaches nothing of fixture mode, its fake Supabase or sign-in", () => {
-    const reached = [...reach(join(SRC, "components/Forge/Demo/demoTransport.ts"), { demo: true })];
-    expect(reached.some((f) => /\/fixtures\/shop\/app\.ts$/.test(f))).toBe(true);
-    expect(reached.filter((f) => NEVER_IN_THE_DEMO.some((re) => re.test(f)))).toEqual([]);
   });
 });

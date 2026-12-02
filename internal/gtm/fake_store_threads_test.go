@@ -85,6 +85,33 @@ func (f *fakeStore) ListEmailMessages(_ context.Context, orgID, itemID string, l
 	return out, nil
 }
 
+func (f *fakeStore) ListThreadMessages(_ context.Context, orgID, threadID string, limit int) ([]*store.GtmEmailMessage, error) {
+	var out []*store.GtmEmailMessage
+	for _, m := range f.threads().messages[orgID] {
+		if it, ok := f.items[m.ItemID]; ok && it.OrgID == orgID && threadID != "" && it.GmailThreadID == threadID {
+			c := *m
+			out = append(out, &c)
+		}
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if !out[i].SentAt.Equal(out[j].SentAt) {
+			return out[i].SentAt.Before(out[j].SentAt)
+		}
+		return out[i].ID < out[j].ID
+	})
+	if limit > 0 && len(out) > limit {
+		out = out[len(out)-limit:]
+	}
+	return out, nil
+}
+
+func (f *fakeStore) RecordMessageRFC822ID(_ context.Context, orgID, gmailMessageID, rfc822ID string) error {
+	if m, ok := f.threads().messages[orgID][gmailMessageID]; ok && m.Rfc822MessageID == "" {
+		m.Rfc822MessageID = rfc822ID
+	}
+	return nil
+}
+
 func (f *fakeStore) sentItem(orgID, itemID string) *store.GtmItem {
 	it, ok := f.items[itemID]
 	if !ok || it.OrgID != orgID {

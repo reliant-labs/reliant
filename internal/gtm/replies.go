@@ -49,8 +49,10 @@ func (s *service) RecordReply(ctx context.Context, actor Actor, in RecordReplyIn
 	}
 	// The thread's first send holds it: N1 stores a thread's messages once
 	// per org, on one item.
-	// TODO(N8): follow-ups in the same thread are further items here;
-	// record on the first, and pause the others' follow-ups.
+	// A follow-up sent in the thread (N8) is a further item here: the
+	// reply is recorded on the first, and storeThread recomputes the reply
+	// state of every email in the thread and, on a new reply, pauses what
+	// waits on any of them (pauseFollowUpsOnReply).
 	row := items[0]
 	conn := s.threadConnection(ctx, actor.OrgID, row)
 	readCtx, cancel := context.WithTimeout(ctx, threadReadTimeout)

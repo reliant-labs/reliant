@@ -40,8 +40,8 @@ export interface RunStateView {
 }
 
 export const BILLING_FIX =
-  "Suspended — billing. Resolve app hosting billing in Settings → Billing, then start it again. A machine subscription does not enable app hosting.";
-export const NO_COMPUTE_PLAN_FIX = "Enable independent app hosting billing, then start it again. No machine purchase is required.";
+  "Suspended — billing. Resolve Reliant Cloud billing in Settings → Billing, then start it again. A machine subscription does not enable Reliant Cloud billing.";
+export const NO_COMPUTE_PLAN_FIX = "Enable independent Reliant Cloud billing, then start it again. No machine purchase is required.";
 export const BILLING_LAPSED_FIX = "Settle the invoice in Billing, then start it again.";
 
 export const CLAIMABLE_EXPIRED_FIX = "This unclaimed preview expired. Claim it before it is deleted to bring it back.";
@@ -69,7 +69,7 @@ function viewForSuspendReason(reason: string | undefined, error: string): RunSta
     case "no_compute_plan":
       return {
         kind: "billing",
-        label: "Suspended — app hosting billing required",
+        label: "Suspended — Reliant Cloud billing required",
         detail: `${NO_COMPUTE_PLAN_FIX}${platform}`,
       };
     case "billing_lapsed":

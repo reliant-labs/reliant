@@ -121,7 +121,7 @@ By the end of this guide your Forge project has a second frontend, an Expo React
     Scan the QR code with Expo Go. Every RPC requires sign-in by default, and the app sends no credentials yet, so the screen shows an `unauthenticated` error (`missing Authorization header`) until you wire a sign-in (below).
   </Step>
   <Step title="Keep the app out of hosted deploys">
-    The scaffold also adds the app to the staging and prod bundles in `deploy/kcl/staging/main.k` and `deploy/kcl/prod/main.k`. Reliant hosting serves web frontends; it does not build or serve a native app. Delete these lines from both files:
+    The scaffold also adds the app to the staging and prod bundles in `deploy/kcl/staging/main.k` and `deploy/kcl/prod/main.k`. Reliant Cloud serves web frontends; it does not build or serve a native app. Delete these lines from both files:
 
     ```kcl deploy/kcl/prod/main.k
         frontends += [
@@ -145,7 +145,7 @@ By the end of this guide your Forge project has a second frontend, an Expo React
 
 ## What this does not do
 
-- **It does not ship the app to phones.** Reliant hosting does not build, sign, host or distribute iOS or Android apps. Build and submit them with Expo's own tools (EAS Build and Submit) or Xcode and Android Studio.
+- **It does not ship the app to phones.** Reliant Cloud does not build, sign, host or distribute iOS or Android apps. Build and submit them with Expo's own tools (EAS Build and Submit) or Xcode and Android Studio.
 - **It does not sign users in.** The scaffold ships a mock session provider, so the app attaches no token. Implement `AuthProvider` in `src/lib/auth/provider.ts` over your identity source, then call `setAuthTokenGetter(() => provider.getToken())` in `app/_layout.tsx`, as the comment there shows. Until then, only RPCs with `auth_required: false` answer the app.
 - **It does not design the app.** The scaffolded screen is a placeholder.
 
