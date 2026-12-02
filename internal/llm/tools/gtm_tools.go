@@ -17,6 +17,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/ctxkeys"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/gtm"
+	"github.com/reliant-labs/reliant/internal/gtm/claimcheck"
 	"github.com/reliant-labs/reliant/internal/llm/tools/names"
 	"github.com/reliant-labs/reliant/internal/logging"
 	"github.com/reliant-labs/reliant/internal/ptr"
@@ -24,14 +25,14 @@ import (
 )
 
 // The GTM tools are an agent's hands on an org's go-to-market workspace
-// (internal/gtm): ideas, strategies and the idea bank, campaigns, the
+// (internal/gtm): strategies and the strategy library (the idea bank), campaigns, the
 // calendar of items, channels, positioning, claims and product analytics.
 //
 // Every tool resolves the calling chat (resolveRunCaller) and acts as
 // gtm.Actor{Kind: Agent} for the chat's user, in the chat's org. Access,
 // validation and the agent's limits are gtm.Service's, decided once for the
-// agent and the web app alike: an agent proposes ideas, drafts strategies,
-// campaigns and items, adds manual channels, and never approves, publishes,
+// agent and the web app alike: an agent proposes strategies, drafts
+// campaigns and items, adds manual channels, and never activates a strategy, approves, publishes,
 // verifies a claim or touches an integration. A refusal at the GTM gate is
 // the bare gtm.ErrNotFound, which these tools word exactly as a missing row.
 // The tools themselves are feature-gated (feature_gated.go), so to a caller
@@ -42,8 +43,6 @@ import (
 // send and is refused in an unattended run.
 
 const (
-	ToolListGtmIdeas           = names.ToolListGtmIdeas
-	ToolSaveGtmIdea            = names.ToolSaveGtmIdea
 	ToolListGtmStrategies      = names.ToolListGtmStrategies
 	ToolSaveGtmStrategy        = names.ToolSaveGtmStrategy
 	ToolListGtmStrategyLibrary = names.ToolListGtmStrategyLibrary
@@ -67,11 +66,6 @@ const (
 // satisfies it. Optional on the factory: nil makes every GTM tool report
 // that GTM is unavailable here.
 type GTMService interface {
-	ListIdeas(ctx context.Context, actor gtm.Actor, in gtm.ListIdeasInput) (gtm.ListIdeasResult, error)
-	GetIdea(ctx context.Context, actor gtm.Actor, in gtm.GetIdeaInput) (gtm.Idea, error)
-	CreateIdea(ctx context.Context, actor gtm.Actor, in gtm.CreateIdeaInput) (gtm.Idea, error)
-	UpdateIdea(ctx context.Context, actor gtm.Actor, in gtm.UpdateIdeaInput) (gtm.Idea, error)
-
 	ListStrategies(ctx context.Context, actor gtm.Actor, in gtm.ListStrategiesInput) (gtm.ListStrategiesResult, error)
 	GetStrategy(ctx context.Context, actor gtm.Actor, in gtm.GetStrategyInput) (gtm.StrategyDetail, error)
 	CreateStrategy(ctx context.Context, actor gtm.Actor, in gtm.CreateStrategyInput) (gtm.Strategy, error)
@@ -108,12 +102,21 @@ type GTMService interface {
 	// Campaign steps (gtm_outreach_tools.go).
 	ListCampaignSteps(ctx context.Context, actor gtm.Actor, in gtm.ListCampaignStepsInput) ([]gtm.CampaignStep, error)
 	UpdateCampaignStep(ctx context.Context, actor gtm.Actor, in gtm.UpdateCampaignStepInput) (gtm.CampaignStep, error)
+
+	// Prospects (gtm_outreach_tools.go).
+	SaveProspects(ctx context.Context, actor gtm.Actor, in gtm.SaveProspectsInput) (gtm.SaveProspectsResult, error)
+	ListContacts(ctx context.Context, actor gtm.Actor, in gtm.ListContactsInput) (gtm.ListContactsResult, error)
+	GetContact(ctx context.Context, actor gtm.Actor, in gtm.GetContactInput) (gtm.Contact, error)
+	SetCampaignContactStatus(ctx context.Context, actor gtm.Actor, in gtm.SetCampaignContactStatusInput) (gtm.CampaignContact, error)
+
 	// Voice: the briefs and angles (gtm_voice_tools.go).
 	GetDraftingBrief(ctx context.Context, actor gtm.Actor, in gtm.GetDraftingBriefInput) (gtm.DraftingBrief, error)
 	GetCampaignBrief(ctx context.Context, actor gtm.Actor, in gtm.GetCampaignBriefInput) (gtm.CampaignBrief, error)
 	ListAngles(ctx context.Context, actor gtm.Actor, in gtm.ListAnglesInput) ([]gtm.Angle, error)
 	CreateAngle(ctx context.Context, actor gtm.Actor, in gtm.CreateAngleInput) (gtm.Angle, error)
 	UpdateAngle(ctx context.Context, actor gtm.Actor, in gtm.UpdateAngleInput) (gtm.Angle, error)
+	// A sent email's stored thread (gtm_thread_tools.go).
+	GetItemThread(ctx context.Context, actor gtm.Actor, in gtm.GetItemThreadInput) (gtm.ItemThread, error)
 }
 
 // GTMEmailSender is send_gtm_email's logic: internal/gtm/email's *Approver,
@@ -138,7 +141,7 @@ type GTMEmailSender interface {
 
 // gtmAgentLimits ends every GTM tool's description: what an agent cannot do,
 // so it says so instead of trying.
-const gtmAgentLimits = " You can't approve or publish anything, mark an item scheduled or published, verify a claim, change a strategy's status, or connect an integration or set one up on a channel: those are a person's, in the GTM pages of the Reliant web app."
+const gtmAgentLimits = " You can't approve or publish anything, mark an item scheduled or published, verify a claim, activate, reject or finish a strategy, or connect an integration or set one up on a channel: those are a person's, in the GTM pages of the Reliant web app."
 
 const gtmUnavailable = "GTM is not available on this server."
 
@@ -146,8 +149,8 @@ const gtmUnavailable = "GTM is not available on this server."
 const (
 	gtmDefaultPage = 20
 	gtmMaxPage     = 50
-	// gtmDetailCap caps the lists inside one record (a campaign's ideas and
-	// items, a strategy's campaigns, a check's findings).
+	// gtmDetailCap caps the lists inside one record (a campaign's items, a
+	// strategy's campaigns, a check's findings).
 	gtmDetailCap = 50
 	// gtmPreviewRunes is how much of a body a list shows.
 	gtmPreviewRunes = 240
@@ -299,7 +302,7 @@ var gtmSafeSentinels = []error{
 	gtm.ErrAssetsUnavailable, gtm.ErrAttachmentsUnavailable, gtm.ErrAssetTooLarge,
 	gtm.ErrAssetQuota, gtm.ErrAssetRejected, gtm.ErrAssetNotPending, gtm.ErrAssetNotUploaded,
 	gtm.ErrAssetUploadExpired, gtm.ErrAssetNotReady, gtm.ErrAssetStorageFailed, gtm.ErrObjectNotFound,
-	gtm.ErrAutoNotApplied, gtm.ErrRecipientSuppressed,
+	gtm.ErrAutoNotApplied, gtm.ErrRecipientSuppressed, gtm.ErrContactSuppressed, gtm.ErrFromNotSendable,
 }
 
 func gtmNotFound(entity, id, lister string) string {
@@ -312,13 +315,11 @@ func gtmNotFound(entity, id, lister string) string {
 // Enum values travel as their short names ("DRAFT"); the service stores
 // the proto value names ("GTM_ITEM_STATUS_DRAFT").
 const (
-	gtmIdeaKind       = "GTM_IDEA_KIND_"
-	gtmIdeaStatus     = "GTM_IDEA_STATUS_"
-	gtmIdeaSource     = "GTM_IDEA_SOURCE_"
 	gtmCampaignStatus = "GTM_CAMPAIGN_STATUS_"
 	gtmItemStatus     = "GTM_ITEM_STATUS_"
 	gtmItemFormat     = "GTM_ITEM_FORMAT_"
 	gtmStrategyStatus = "GTM_STRATEGY_STATUS_"
+	gtmStrategySource = "GTM_STRATEGY_SOURCE_"
 	gtmCategory       = "GTM_STRATEGY_CATEGORY_"
 	gtmChannelMode    = "GTM_CHANNEL_MODE_"
 	gtmChannelStatus  = "GTM_CHANNEL_STATUS_"
@@ -424,60 +425,44 @@ type gtmEvidenceView struct {
 	SummaryMD string `json:"summary_md,omitempty"`
 }
 
-type gtmIdeaView struct {
-	ID            string             `json:"id"`
-	Kind          string             `json:"kind"`
-	Title         string             `json:"title"`
-	BodyMD        string             `json:"body_md,omitempty"`
-	BodyTruncated bool               `json:"body_truncated,omitempty"`
-	Status        string             `json:"status"`
-	Source        string             `json:"source"`
-	CampaignID    string             `json:"campaign_id,omitempty"`
-	Evidence      []gtmEvidenceView  `json:"evidence,omitempty"`
-	LibraryKey    string             `json:"library_key,omitempty"`
-	TailorAnswers []gtm.TailorAnswer `json:"tailor_answers,omitempty"`
-	// SuggestedWorkflowMD is on a full read only.
-	SuggestedWorkflowMD string `json:"suggested_workflow_md,omitempty"`
-	Revision            int32  `json:"revision"`
-	UpdatedAt           string `json:"updated_at"`
+type gtmStrategyView struct {
+	ID            string `json:"id"`
+	Name          string `json:"name"`
+	Status        string `json:"status"`
+	Source        string `json:"source,omitempty"`
+	Category      string `json:"category,omitempty"`
+	LibraryKey    string `json:"library_key,omitempty"`
+	GoalMD        string `json:"goal_md,omitempty"`
+	TargetMetric  string `json:"target_metric,omitempty"`
+	PeriodStart   string `json:"period_start,omitempty"`
+	PeriodEnd     string `json:"period_end,omitempty"`
+	BodyMD        string `json:"body_md,omitempty"`
+	BodyTruncated bool   `json:"body_truncated,omitempty"`
+	// Evidence, TailorAnswers and SuggestedWorkflowMD are on a full read
+	// only.
+	Evidence            []gtmEvidenceView  `json:"evidence,omitempty"`
+	TailorAnswers       []gtm.TailorAnswer `json:"tailor_answers,omitempty"`
+	SuggestedWorkflowMD string             `json:"suggested_workflow_md,omitempty"`
+	Revision            int32              `json:"revision"`
+	UpdatedAt           string             `json:"updated_at"`
 }
 
-func gtmIdea(i gtm.Idea, full bool) gtmIdeaView {
-	v := gtmIdeaView{
-		ID: i.ID, Kind: gtmShort(gtmIdeaKind, string(i.Kind)), Title: i.Title, BodyMD: i.BodyMD,
-		Status: gtmShort(gtmIdeaStatus, string(i.Status)), Source: gtmShort(gtmIdeaSource, string(i.Source)),
-		CampaignID: i.CampaignID, LibraryKey: i.LibraryKey, Revision: i.Revision, UpdatedAt: gtmTimeOut(&i.UpdatedAt),
+func gtmStrategy(s gtm.Strategy, full bool) gtmStrategyView {
+	v := gtmStrategyView{
+		ID: s.ID, Name: s.Name, Status: gtmShort(gtmStrategyStatus, string(s.Status)), Source: gtmShort(gtmStrategySource, string(s.Source)),
+		Category: gtmShort(gtmCategory, string(s.Category)), LibraryKey: s.LibraryKey, GoalMD: s.GoalMD, TargetMetric: s.TargetMetric,
+		PeriodStart: s.PeriodStart, PeriodEnd: s.PeriodEnd, BodyMD: s.BodyMD, Revision: s.Revision, UpdatedAt: gtmTimeOut(&s.UpdatedAt),
 	}
 	if !full {
-		v.BodyMD, v.BodyTruncated = gtmPreview(i.BodyMD)
+		v.BodyMD, v.BodyTruncated = gtmPreview(s.BodyMD)
+		v.GoalMD, _ = gtmPreview(s.GoalMD)
 		return v
 	}
-	for _, e := range i.Evidence {
+	for _, e := range s.Evidence {
 		v.Evidence = append(v.Evidence, gtmEvidenceView{Kind: e.Kind, Title: e.Title, URL: e.URL, SummaryMD: e.SummaryMD})
 	}
-	v.TailorAnswers, v.SuggestedWorkflowMD = i.TailorAnswers, i.SuggestedWorkflowMD
+	v.TailorAnswers, v.SuggestedWorkflowMD = s.TailorAnswers, s.SuggestedWorkflowMD
 	return v
-}
-
-type gtmStrategyView struct {
-	ID           string `json:"id"`
-	Name         string `json:"name"`
-	GoalMD       string `json:"goal_md,omitempty"`
-	TargetMetric string `json:"target_metric,omitempty"`
-	PeriodStart  string `json:"period_start,omitempty"`
-	PeriodEnd    string `json:"period_end,omitempty"`
-	Status       string `json:"status"`
-	Category     string `json:"category,omitempty"`
-	LibraryKey   string `json:"library_key,omitempty"`
-	Revision     int32  `json:"revision"`
-}
-
-func gtmStrategy(s gtm.Strategy) gtmStrategyView {
-	return gtmStrategyView{
-		ID: s.ID, Name: s.Name, GoalMD: s.GoalMD, TargetMetric: s.TargetMetric, PeriodStart: s.PeriodStart, PeriodEnd: s.PeriodEnd,
-		Status: gtmShort(gtmStrategyStatus, string(s.Status)), Category: gtmShort(gtmCategory, string(s.Category)),
-		LibraryKey: s.LibraryKey, Revision: s.Revision,
-	}
 }
 
 type gtmCampaignView struct {
@@ -485,13 +470,16 @@ type gtmCampaignView struct {
 	Name              string   `json:"name"`
 	Goal              string   `json:"goal,omitempty"`
 	Status            string   `json:"status"`
-	StrategyID        string   `json:"strategy_id"`
+	StrategyID        string   `json:"strategy_id,omitempty"`
 	PeriodStart       string   `json:"period_start,omitempty"`
 	PeriodEnd         string   `json:"period_end,omitempty"`
 	PlannedChannelIDs []string `json:"planned_channel_ids,omitempty"`
 	PlannedFormats    []string `json:"planned_formats,omitempty"`
 	Revision          int32    `json:"revision"`
-	DirectionMD       string   `json:"direction_md,omitempty"`
+	// HasDirection says the campaign has an agent direction. Its text is
+	// org-written guidance, read only from get_gtm_campaign_brief's fenced,
+	// attributed block, never inline with the campaign's fields.
+	HasDirection bool `json:"has_direction,omitempty"`
 }
 
 func gtmCampaign(c gtm.Campaign) gtmCampaignView {
@@ -499,7 +487,7 @@ func gtmCampaign(c gtm.Campaign) gtmCampaignView {
 		ID: c.ID, Name: c.Name, Goal: c.Goal, Status: gtmShort(gtmCampaignStatus, string(c.Status)), StrategyID: c.StrategyID,
 		PeriodStart: gtmTimeOut(c.PeriodStart), PeriodEnd: gtmTimeOut(c.PeriodEnd),
 		PlannedChannelIDs: c.PlannedChannelIDs, PlannedFormats: gtmShorts(gtmItemFormat, c.PlannedFormats), Revision: c.Revision,
-		DirectionMD: c.DirectionMD,
+		HasDirection: strings.TrimSpace(c.DirectionMD) != "",
 	}
 }
 
@@ -511,7 +499,6 @@ type gtmItemView struct {
 	Status        string   `json:"status"`
 	ScheduledAt   string   `json:"scheduled_at,omitempty"`
 	CampaignID    string   `json:"campaign_id,omitempty"`
-	IdeaID        string   `json:"idea_id,omitempty"`
 	BodyMD        string   `json:"body_md,omitempty"`
 	BodyTruncated bool     `json:"body_truncated,omitempty"`
 	EmailTo       []string `json:"email_to,omitempty"`
@@ -519,14 +506,18 @@ type gtmItemView struct {
 	PublishedURL  string   `json:"published_url,omitempty"`
 	SentAt        string   `json:"sent_at,omitempty"`
 	Revision      int32    `json:"revision"`
+	ContactID     string   `json:"contact_id,omitempty"`
+	// ContactNote says why a save did not move the contact's status.
+	ContactNote string `json:"contact_note,omitempty"`
 }
 
 func gtmItem(i gtm.Item, full bool) gtmItemView {
 	v := gtmItemView{
 		ID: i.ID, Title: i.Title, Format: gtmShort(gtmItemFormat, string(i.Format)), ChannelID: i.ChannelID,
 		Status: gtmShort(gtmItemStatus, string(i.Status)), ScheduledAt: gtmTimeOut(i.ScheduledAt),
-		CampaignID: i.CampaignID, IdeaID: i.IdeaID, BodyMD: i.BodyMD, EmailTo: i.EmailTo, EmailSubject: i.EmailSubject,
-		PublishedURL: i.PublishedURL, SentAt: gtmTimeOut(i.SentAt), Revision: i.Revision,
+		CampaignID: i.CampaignID, BodyMD: i.BodyMD, EmailTo: i.EmailTo, EmailSubject: i.EmailSubject,
+		PublishedURL: i.PublishedURL, SentAt: gtmTimeOut(i.SentAt), Revision: i.Revision, ContactID: i.ContactID,
+		ContactNote: i.ContactNote,
 	}
 	if !full {
 		v.BodyMD, v.BodyTruncated = gtmPreview(i.BodyMD)
@@ -566,68 +557,11 @@ func gtmChannel(c gtm.Channel, full bool) gtmChannelView {
 	return v
 }
 
-// =============================================================================
-// Ideas
-// =============================================================================
-
-type ListGtmIdeasParams struct {
-	ID         string `json:"id,omitempty" jsonschema:"description=One idea's id: returns it whole (body and evidence). Omit to list."`
-	Status     string `json:"status,omitempty" jsonschema:"enum=PROPOSED,enum=ACCEPTED,enum=DONE,enum=REJECTED,description=Only ideas in this status."`
-	Kind       string `json:"kind,omitempty" jsonschema:"enum=PRODUCT,enum=GTM,enum=CONTENT,description=Only ideas of this kind."`
-	CampaignID string `json:"campaign_id,omitempty" jsonschema:"description=Only ideas linked to this campaign."`
-	PageSize   int    `json:"page_size,omitempty" jsonschema:"description=Ideas per page: default 20; at most 50."`
-	PageToken  string `json:"page_token,omitempty" jsonschema:"description=next_page_token from the previous page."`
-}
-
-const listGtmIdeasDescription = "List the org's GTM ideas (things to build, go-to-market moves, content to write), newest first, or read one whole with id. A list shows each idea's id, kind, title, the start of its body, status, source (AGENT or HUMAN), campaign and revision; save_gtm_idea needs the id and revision to edit one."
-
-func listGtmIdeas(ctx context.Context, svc GTMService, actor gtm.Actor, p ListGtmIdeasParams) ToolResponse {
-	if id := strings.TrimSpace(p.ID); id != "" {
-		idea, err := svc.GetIdea(ctx, actor, gtm.GetIdeaInput{ID: id})
-		if err != nil {
-			return gtmFailure(err, gtmNotFound("idea", id, ToolListGtmIdeas), false)
-		}
-		return gtmJSON(gtmIdea(idea, true))
-	}
-	in := gtm.ListIdeasInput{
-		Kind: gtm.IdeaKind(gtmLong(gtmIdeaKind, p.Kind)), Status: gtm.IdeaStatus(gtmLong(gtmIdeaStatus, p.Status)),
-		PageSize: gtmPage(p.PageSize), PageToken: p.PageToken,
-	}
-	if c := strings.TrimSpace(p.CampaignID); c != "" {
-		in.CampaignID = &c
-	}
-	res, err := svc.ListIdeas(ctx, actor, in)
-	if err != nil {
-		return gtmFailure(err, gtmNotFound("campaign", strings.TrimSpace(p.CampaignID), ToolListGtmCampaigns), false)
-	}
-	out := struct {
-		Ideas         []gtmIdeaView `json:"ideas"`
-		NextPageToken string        `json:"next_page_token,omitempty"`
-	}{Ideas: []gtmIdeaView{}, NextPageToken: res.NextPageToken}
-	for _, i := range res.Ideas {
-		out.Ideas = append(out.Ideas, gtmIdea(i, false))
-	}
-	return gtmJSON(out)
-}
-
 type GtmEvidenceParam struct {
 	Kind      string `json:"kind,omitempty" jsonschema:"description=What it is: analytics or link or note."`
 	Title     string `json:"title,omitempty"`
 	URL       string `json:"url,omitempty"`
 	SummaryMD string `json:"summary_md,omitempty" jsonschema:"description=What it shows\\, in markdown."`
-}
-
-type SaveGtmIdeaParams struct {
-	ID                  string              `json:"id,omitempty" jsonschema:"description=The idea to edit. Omit to create one."`
-	ExpectedRevision    int32               `json:"expected_revision,omitempty" jsonschema:"description=The revision you read. Required to edit."`
-	Kind                string              `json:"kind,omitempty" jsonschema:"enum=PRODUCT,enum=GTM,enum=CONTENT,description=Required to create."`
-	Title               *string             `json:"title,omitempty" jsonschema:"description=Required to create."`
-	BodyMD              *string             `json:"body_md,omitempty" jsonschema:"description=The idea in markdown: what and why."`
-	Evidence            *[]GtmEvidenceParam `json:"evidence,omitempty" jsonschema:"description=What backs it (analytics readouts\\, links\\, notes). On an edit it replaces the whole list."`
-	CampaignID          *string             `json:"campaign_id,omitempty" jsonschema:"description=A campaign to link it to. On an edit an empty string unlinks it."`
-	LibraryKey          *string             `json:"library_key,omitempty" jsonschema:"description=The idea-bank entry it comes from (list_gtm_strategy_library key). Never guess one. On an edit an empty string clears it."`
-	TailorAnswers       *[]GtmTailorAnswer  `json:"tailor_answers,omitempty" jsonschema:"description=That entry's tailor_questions\\, each answered for this business (at most 20; each answer at most 2000 characters). On an edit it replaces the whole list."`
-	SuggestedWorkflowMD *string             `json:"suggested_workflow_md,omitempty" jsonschema:"description=How the idea could run as an automation\\, in markdown\\, tool-agnostic: the entry's suggested workflow tailored to this business. A suggestion only: nothing is created from it. On an edit an empty string clears it."`
 }
 
 type GtmTailorAnswer struct {
@@ -646,61 +580,30 @@ func gtmTailorAnswers(in *[]GtmTailorAnswer) *[]gtm.TailorAnswer {
 	return &out
 }
 
-const saveGtmIdeaDescription = "Propose a GTM idea, or edit one you can still edit. A new idea is PROPOSED with source AGENT and stays PROPOSED: accepting, rejecting or finishing one is a person's call, and an agent edits only PROPOSED ideas. An idea drawn from the idea bank (list_gtm_strategy_library) cites its library_key, answers that entry's tailor_questions in tailor_answers, and may carry suggested_workflow_md, the entry's suggested automation tailored to this business (a suggestion: nothing is created from it). Edit with id and expected_revision; fields you omit are left alone. Back an idea with evidence (read_product_analytics readouts, links)."
-
-func saveGtmIdea(ctx context.Context, svc GTMService, actor gtm.Actor, p SaveGtmIdeaParams) ToolResponse {
-	var evidence *[]gtm.Evidence
-	if p.Evidence != nil {
-		ev := make([]gtm.Evidence, 0, len(*p.Evidence))
-		for _, e := range *p.Evidence {
-			ev = append(ev, gtm.Evidence{Kind: e.Kind, Title: e.Title, URL: e.URL, SummaryMD: e.SummaryMD})
-		}
-		evidence = &ev
+// gtmEvidence is the evidence params as the service's; nil stays nil.
+func gtmEvidence(in *[]GtmEvidenceParam) *[]gtm.Evidence {
+	if in == nil {
+		return nil
 	}
-	id := strings.TrimSpace(p.ID)
-	if id == "" {
-		if p.Title == nil || p.Kind == "" {
-			return gtmInvalid("A new idea needs kind and title")
-		}
-		in := gtm.CreateIdeaInput{Kind: gtm.IdeaKind(gtmLong(gtmIdeaKind, p.Kind)), Title: *p.Title, BodyMD: ptr.From(p.BodyMD), CampaignID: ptr.From(p.CampaignID),
-			LibraryKey: strings.TrimSpace(ptr.From(p.LibraryKey)), SuggestedWorkflowMD: ptr.From(p.SuggestedWorkflowMD)}
-		if evidence != nil {
-			in.Evidence = *evidence
-		}
-		if answers := gtmTailorAnswers(p.TailorAnswers); answers != nil {
-			in.TailorAnswers = *answers
-		}
-		idea, err := svc.CreateIdea(ctx, actor, in)
-		if err != nil {
-			return gtmFailure(err, "Not found.", true)
-		}
-		return gtmJSON(gtmIdea(idea, true))
+	ev := make([]gtm.Evidence, 0, len(*in))
+	for _, e := range *in {
+		ev = append(ev, gtm.Evidence{Kind: e.Kind, Title: e.Title, URL: e.URL, SummaryMD: e.SummaryMD})
 	}
-	in := gtm.UpdateIdeaInput{ID: id, ExpectedRevision: p.ExpectedRevision, Title: p.Title, BodyMD: p.BodyMD, Evidence: evidence, CampaignID: p.CampaignID,
-		LibraryKey: trimPtr(p.LibraryKey), TailorAnswers: gtmTailorAnswers(p.TailorAnswers), SuggestedWorkflowMD: p.SuggestedWorkflowMD}
-	if p.Kind != "" {
-		k := gtm.IdeaKind(gtmLong(gtmIdeaKind, p.Kind))
-		in.Kind = &k
-	}
-	idea, err := svc.UpdateIdea(ctx, actor, in)
-	if err != nil {
-		return gtmFailure(err, gtmNotFound("idea", id, ToolListGtmIdeas), true)
-	}
-	return gtmJSON(gtmIdea(idea, true))
+	return &ev
 }
 
 // =============================================================================
-// Strategies and the idea bank
+// Strategies and the strategy library
 // =============================================================================
 
 type ListGtmStrategiesParams struct {
-	ID        string `json:"id,omitempty" jsonschema:"description=One strategy's id: returns it with its campaigns. Omit to list."`
-	Status    string `json:"status,omitempty" jsonschema:"enum=DRAFT,enum=ACTIVE,enum=DONE,enum=ARCHIVED,description=Only strategies in this status."`
+	ID        string `json:"id,omitempty" jsonschema:"description=One strategy's id: returns it whole (body\\, evidence\\, tailor answers\\, suggested workflow) with its campaigns. Omit to list."`
+	Status    string `json:"status,omitempty" jsonschema:"enum=PROPOSED,enum=ACTIVE,enum=DONE,enum=REJECTED,enum=ARCHIVED,description=Only strategies in this status."`
 	PageSize  int    `json:"page_size,omitempty" jsonschema:"description=Strategies per page: default 20; at most 50."`
 	PageToken string `json:"page_token,omitempty" jsonschema:"description=next_page_token from the previous page."`
 }
 
-const listGtmStrategiesDescription = "List the org's GTM strategies (a goal with a target metric over a period, pursued by campaigns), newest first, or read one with id together with its campaigns. Every campaign belongs to one strategy."
+const listGtmStrategiesDescription = "List the org's GTM strategies, newest first, or read one whole with id together with its campaigns. A strategy is the org's own play: a goal with a target metric over a period and the evidence behind it, proposed by an agent or a person, usually from a strategy library entry (library_key), and pursued by campaigns. Its status is PROPOSED (waiting for a person), ACTIVE, DONE, REJECTED or ARCHIVED. A list shows each one's id, name, status, source (AGENT or HUMAN), category, library_key, the start of its goal and body, and revision; save_gtm_strategy needs the id and revision to edit one. Check the existing strategies, whatever their status, before proposing new ones, so you never propose a duplicate."
 
 func listGtmStrategies(ctx context.Context, svc GTMService, actor gtm.Actor, p ListGtmStrategiesParams) ToolResponse {
 	if id := strings.TrimSpace(p.ID); id != "" {
@@ -712,7 +615,7 @@ func listGtmStrategies(ctx context.Context, svc GTMService, actor gtm.Actor, p L
 			gtmStrategyView
 			Campaigns          []gtmCampaignView `json:"campaigns"`
 			CampaignsTruncated bool              `json:"campaigns_truncated,omitempty"`
-		}{gtmStrategyView: gtmStrategy(d.Strategy), Campaigns: []gtmCampaignView{}, CampaignsTruncated: d.Truncated}
+		}{gtmStrategyView: gtmStrategy(d.Strategy, true), Campaigns: []gtmCampaignView{}, CampaignsTruncated: d.Truncated}
 		for i, c := range d.Campaigns {
 			if i == gtmDetailCap {
 				out.CampaignsTruncated = true
@@ -733,26 +636,33 @@ func listGtmStrategies(ctx context.Context, svc GTMService, actor gtm.Actor, p L
 		NextPageToken string            `json:"next_page_token,omitempty"`
 	}{Strategies: []gtmStrategyView{}, NextPageToken: res.NextPageToken}
 	for _, s := range res.Strategies {
-		out.Strategies = append(out.Strategies, gtmStrategy(s))
+		out.Strategies = append(out.Strategies, gtmStrategy(s, false))
 	}
 	return gtmJSON(out)
 }
 
 type SaveGtmStrategyParams struct {
-	ID                  string  `json:"id,omitempty" jsonschema:"description=The strategy to edit. Omit to create one."`
-	ExpectedRevision    int32   `json:"expected_revision,omitempty" jsonschema:"description=The revision you read. Required to edit."`
-	FromLibraryKey      string  `json:"from_library_key,omitempty" jsonschema:"description=Create the strategy from this idea-bank entry (list_gtm_strategy_library): name\\, goal\\, target metric and category come from it. Create only; the other fields then do not apply."`
-	CreateFirstCampaign bool    `json:"create_first_campaign,omitempty" jsonschema:"description=With from_library_key: also create its first DRAFT campaign\\, planning the org's channels that match the entry."`
-	CampaignName        *string `json:"campaign_name,omitempty" jsonschema:"description=With create_first_campaign: the campaign's name. Default: the entry's name."`
-	Name                *string `json:"name,omitempty" jsonschema:"description=Required to create (unless from_library_key)."`
-	GoalMD              *string `json:"goal_md,omitempty" jsonschema:"description=The goal or north star\\, in markdown."`
-	TargetMetric        *string `json:"target_metric,omitempty" jsonschema:"description=What success is measured by\\, e.g. 200 weekly active orgs."`
-	PeriodStart         *string `json:"period_start,omitempty" jsonschema:"description=YYYY-MM-DD. On an edit an empty string clears it."`
-	PeriodEnd           *string `json:"period_end,omitempty" jsonschema:"description=YYYY-MM-DD\\, not before period_start. On an edit an empty string clears it."`
-	Category            *string `json:"category,omitempty" jsonschema:"description=One of PRICING_OFFERS_INCENTIVES REFERRAL_VIRAL_GROWTH PAID_ACQUISITION ORGANIC_CONTENT_SEO OUTBOUND_SALES_PROSPECTING PARTNERSHIPS_DISTRIBUTION LAUNCHES_PR COMMUNITY_EVENTS PRODUCT_LED_GROWTH CONVERSION_OPTIMIZATION RETENTION_EXPANSION TRUST_REPUTATION MARKET_RESEARCH_POSITIONING. On an edit an empty string clears it."`
+	ID                  string              `json:"id,omitempty" jsonschema:"description=The strategy to edit (one still PROPOSED). Omit to propose one."`
+	ExpectedRevision    int32               `json:"expected_revision,omitempty" jsonschema:"description=The revision you read. Required to edit."`
+	FromLibraryKey      string              `json:"from_library_key,omitempty" jsonschema:"description=Propose the strategy straight from this strategy library entry (list_gtm_strategy_library key; never guess one): its name\\, goal\\, target metric\\, category and suggested workflow come from the entry. Create only; with it you may also send tailor_answers\\, create_first_campaign and campaign_name\\, and nothing else (edit the proposal it creates for the rest)."`
+	CreateFirstCampaign bool                `json:"create_first_campaign,omitempty" jsonschema:"description=With from_library_key: also create its first DRAFT campaign\\, planning the org's channels that match the entry."`
+	CampaignName        *string             `json:"campaign_name,omitempty" jsonschema:"description=With create_first_campaign: the campaign's name. Default: the entry's name."`
+	Name                *string             `json:"name,omitempty" jsonschema:"description=Required to create (unless from_library_key): specific to this business\\, not an entry's generic name."`
+	GoalMD              *string             `json:"goal_md,omitempty" jsonschema:"description=The goal or north star\\, in markdown."`
+	TargetMetric        *string             `json:"target_metric,omitempty" jsonschema:"description=What success is measured by\\, e.g. 200 weekly active orgs."`
+	PeriodStart         *string             `json:"period_start,omitempty" jsonschema:"description=YYYY-MM-DD. On an edit an empty string clears it."`
+	PeriodEnd           *string             `json:"period_end,omitempty" jsonschema:"description=YYYY-MM-DD\\, not before period_start. On an edit an empty string clears it."`
+	Category            *string             `json:"category,omitempty" jsonschema:"description=One of PRICING_OFFERS_INCENTIVES REFERRAL_VIRAL_GROWTH PAID_ACQUISITION ORGANIC_CONTENT_SEO OUTBOUND_SALES_PROSPECTING PARTNERSHIPS_DISTRIBUTION LAUNCHES_PR COMMUNITY_EVENTS PRODUCT_LED_GROWTH CONVERSION_OPTIMIZATION RETENTION_EXPANSION TRUST_REPUTATION MARKET_RESEARCH_POSITIONING. On an edit an empty string clears it."`
+	BodyMD              *string             `json:"body_md,omitempty" jsonschema:"description=The strategy in markdown: what to do\\, why it fits now\\, the first concrete step and how to measure it."`
+	Evidence            *[]GtmEvidenceParam `json:"evidence,omitempty" jsonschema:"description=What backs it (read_product_analytics readouts\\, links\\, notes). On an edit it replaces the whole list."`
+	LibraryKey          *string             `json:"library_key,omitempty" jsonschema:"description=The strategy library entry it comes from (list_gtm_strategy_library key). Never guess one. On an edit an empty string clears it."`
+	TailorAnswers       *[]GtmTailorAnswer  `json:"tailor_answers,omitempty" jsonschema:"description=That entry's tailor_questions\\, each answered for this business (at most 20; each answer at most 2000 characters). On an edit it replaces the whole list."`
+	SuggestedWorkflowMD *string             `json:"suggested_workflow_md,omitempty" jsonschema:"description=How the strategy could run as an automation\\, in markdown\\, tool-agnostic: the entry's suggested workflow tailored to this business. When the person asks for it\\, build it with create_workflow as their own user workflow: it needs no repo or machine sync\\, it is left as a draft\\, and you never enable it. On an edit an empty string clears it."`
 }
 
-const saveGtmStrategyDescription = "Draft a GTM strategy, or edit a DRAFT one. Every strategy you create is a DRAFT and you edit DRAFT strategies only: a person makes it ACTIVE, DONE or ARCHIVED, and edits it after that. Create from scratch with name (and goal_md, target_metric, period_start, period_end, category), or from an idea-bank entry with from_library_key, optionally with its first campaign. Edit with id and expected_revision; fields you omit are left alone."
+const saveGtmStrategyDescription = `Propose a GTM strategy, or edit one you can still edit. A strategy is the org's own play, usually drawn from the strategy library (list_gtm_strategy_library). Every strategy you create is PROPOSED with source AGENT, and you create and edit PROPOSED strategies only: a person activates it (ACTIVE), rejects it or marks it DONE, and edits it after that. You never set a status.
+Propose from the library: call list_gtm_strategy_library with diverse=true first, and propose strategies from AT LEAST 4 different categories, including in-person and community ones (meetups, conferences, hackathons, networking) and founder-led, high-touch outreach, unless the business makes them impossible; when you skip one, say why. Check list_gtm_strategies first so you never propose a duplicate.
+A strategy drawn from a library entry cites it and answers that entry's tailor_questions in tailor_answers, one answer per question, for this business. Either propose it in one call with name, library_key, tailor_answers, body_md (and goal_md, target_metric, category, evidence, suggested_workflow_md, the entry's suggested automation tailored to this business; when the person asks for it, build it with create_workflow as their own user workflow, which needs no repo or machine sync, is left as a draft, and is never enabled by you), or with from_library_key (plus tailor_answers, optionally its first campaign) and then edit the proposal it returns. Back a strategy with evidence (read_product_analytics readouts, links). Edit with id and expected_revision; fields you omit are left alone.`
 
 func saveGtmStrategy(ctx context.Context, svc GTMService, actor gtm.Actor, p SaveGtmStrategyParams) ToolResponse {
 	id, key := strings.TrimSpace(p.ID), strings.TrimSpace(p.FromLibraryKey)
@@ -763,19 +673,25 @@ func saveGtmStrategy(ctx context.Context, svc GTMService, actor gtm.Actor, p Sav
 		c := gtm.StrategyCategory(gtmLong(gtmCategory, *p.Category))
 		return &c
 	}
+	evidence, answers := gtmEvidence(p.Evidence), gtmTailorAnswers(p.TailorAnswers)
 	switch {
 	case key != "":
-		if id != "" || p.Name != nil || p.GoalMD != nil || p.TargetMetric != nil || p.PeriodStart != nil || p.PeriodEnd != nil || p.Category != nil {
-			return gtmInvalid("from_library_key creates a strategy from the entry alone; omit id and the strategy fields, then edit the draft it creates")
+		if id != "" || p.Name != nil || p.GoalMD != nil || p.TargetMetric != nil || p.PeriodStart != nil || p.PeriodEnd != nil || p.Category != nil ||
+			p.BodyMD != nil || p.Evidence != nil || p.LibraryKey != nil || p.SuggestedWorkflowMD != nil {
+			return gtmInvalid("from_library_key proposes a strategy from the entry, with tailor_answers and an optional first campaign only; omit id and the other strategy fields, then edit the proposal it creates (or propose in one call with name and library_key instead)")
 		}
-		res, err := svc.UseLibraryStrategy(ctx, actor, gtm.UseLibraryStrategyInput{LibraryKey: key, CreateFirstCampaign: p.CreateFirstCampaign, CampaignName: p.CampaignName})
+		in := gtm.UseLibraryStrategyInput{LibraryKey: key, CreateFirstCampaign: p.CreateFirstCampaign, CampaignName: p.CampaignName}
+		if answers != nil {
+			in.TailorAnswers = *answers
+		}
+		res, err := svc.UseLibraryStrategy(ctx, actor, in)
 		if err != nil {
-			return gtmFailure(err, fmt.Sprintf("No idea-bank entry %q. %s lists them; never guess keys.", key, ToolListGtmStrategyLibrary), true)
+			return gtmFailure(err, fmt.Sprintf("No strategy library entry %q. %s lists them; never guess keys.", key, ToolListGtmStrategyLibrary), true)
 		}
 		out := struct {
 			Strategy gtmStrategyView  `json:"strategy"`
 			Campaign *gtmCampaignView `json:"campaign,omitempty"`
-		}{Strategy: gtmStrategy(res.Strategy)}
+		}{Strategy: gtmStrategy(res.Strategy, true)}
 		if res.Campaign != nil {
 			c := gtmCampaign(*res.Campaign)
 			out.Campaign = &c
@@ -785,32 +701,40 @@ func saveGtmStrategy(ctx context.Context, svc GTMService, actor gtm.Actor, p Sav
 		return gtmInvalid("create_first_campaign and campaign_name go with from_library_key; save_gtm_campaign creates a campaign for any strategy")
 	case id == "":
 		if p.Name == nil {
-			return gtmInvalid("A new strategy needs name")
+			return gtmInvalid("A new strategy needs name (or from_library_key)")
 		}
 		in := gtm.CreateStrategyInput{Name: *p.Name, GoalMD: ptr.From(p.GoalMD), TargetMetric: ptr.From(p.TargetMetric),
-			PeriodStart: ptr.From(p.PeriodStart), PeriodEnd: ptr.From(p.PeriodEnd), Status: gtm.StrategyDraft}
+			PeriodStart: ptr.From(p.PeriodStart), PeriodEnd: ptr.From(p.PeriodEnd), Status: gtm.StrategyProposed,
+			BodyMD: ptr.From(p.BodyMD), LibraryKey: strings.TrimSpace(ptr.From(p.LibraryKey)), SuggestedWorkflowMD: ptr.From(p.SuggestedWorkflowMD)}
 		if c := category(); c != nil {
 			in.Category = *c
+		}
+		if evidence != nil {
+			in.Evidence = *evidence
+		}
+		if answers != nil {
+			in.TailorAnswers = *answers
 		}
 		s, err := svc.CreateStrategy(ctx, actor, in)
 		if err != nil {
 			return gtmFailure(err, "Not found.", true)
 		}
-		return gtmJSON(gtmStrategy(s))
+		return gtmJSON(gtmStrategy(s, true))
 	}
 	s, err := svc.UpdateStrategy(ctx, actor, gtm.UpdateStrategyInput{
 		ID: id, ExpectedRevision: p.ExpectedRevision, Name: p.Name, GoalMD: p.GoalMD, TargetMetric: p.TargetMetric,
 		PeriodStart: p.PeriodStart, PeriodEnd: p.PeriodEnd, Category: category(),
+		BodyMD: p.BodyMD, Evidence: evidence, LibraryKey: trimPtr(p.LibraryKey), TailorAnswers: answers, SuggestedWorkflowMD: p.SuggestedWorkflowMD,
 	})
 	if err != nil {
 		return gtmFailure(err, gtmNotFound("strategy", id, ToolListGtmStrategies), true)
 	}
-	return gtmJSON(gtmStrategy(s))
+	return gtmJSON(gtmStrategy(s, true))
 }
 
 type ListGtmStrategyLibraryParams struct {
 	Key            string   `json:"key,omitempty" jsonschema:"description=One entry's key: returns it whole (why it works\\, suggested workflow\\, KPIs\\, channel types). Omit to list."`
-	Diverse        bool     `json:"diverse,omitempty" jsonschema:"description=Return a spread across categories instead of a page: call with diverse=true first when generating ideas."`
+	Diverse        bool     `json:"diverse,omitempty" jsonschema:"description=Return a spread across categories instead of a page: call with diverse=true first when proposing strategies."`
 	Categories     []string `json:"categories,omitempty" jsonschema:"description=Only these categories (at most 13): PRICING_OFFERS_INCENTIVES REFERRAL_VIRAL_GROWTH PAID_ACQUISITION ORGANIC_CONTENT_SEO OUTBOUND_SALES_PROSPECTING PARTNERSHIPS_DISTRIBUTION LAUNCHES_PR COMMUNITY_EVENTS PRODUCT_LED_GROWTH CONVERSION_OPTIMIZATION RETENTION_EXPANSION TRUST_REPUTATION MARKET_RESEARCH_POSITIONING."`
 	BusinessTypes  []string `json:"business_types,omitempty" jsonschema:"description=Only entries that fit one of these business types (or any): B2B_SAAS B2C_APP DEVELOPER_TOOLS ECOMMERCE MARKETPLACE AGENCY_SERVICES CREATOR_MEDIA LOCAL_BUSINESS OPEN_SOURCE HARDWARE."`
 	BusinessModels []string `json:"business_models,omitempty" jsonschema:"description=Only entries that fit one of these business models (or any): SUBSCRIPTION USAGE_BASED ONE_TIME FREEMIUM FREE_OSS MARKETPLACE SERVICES AD_SUPPORTED."`
@@ -824,8 +748,8 @@ type ListGtmStrategyLibraryParams struct {
 	PageToken      string   `json:"page_token,omitempty" jsonschema:"description=next_page_token from the previous page (not with diverse)."`
 }
 
-const listGtmStrategyLibraryDescription = `Browse the GTM idea bank: generic go-to-market plays across 13 categories, filtered by default to the ones that fit the org's business (fits_my_business, from get_gtm_positioning's business type and models). The entries are generic jumping-off points to tailor to this business, not scripts to follow. Read one whole with key. If the org has not set its business type and business models in Positioning (get_gtm_positioning shows neither), fits_my_business filters nothing, so ask the person to set them.
-When generating ideas, call it with diverse=true first, then narrow with categories, business_types, business_models, stage, objective, effort, cost or query. Propose ideas from AT LEAST 4 different categories, including in-person and community ones (meetups, conferences, hackathons, networking) and founder-led, high-touch outreach, unless the business makes them impossible; when you skip one, say why. Each idea you propose (save_gtm_idea) cites the entry's library_key and answers that entry's tailor_questions in tailor_answers, one answer per question, for this business. An entry can also seed a draft strategy (save_gtm_strategy from_library_key). Read-only.`
+const listGtmStrategyLibraryDescription = `Browse the GTM strategy library (the idea bank): generic go-to-market plays across 13 categories, filtered by default to the ones that fit the org's business (fits_my_business, from get_gtm_positioning's business type and models). The entries are generic jumping-off points to tailor to this business, not scripts to follow. Read one whole with key. If the org has not set its business type and business models in Positioning (get_gtm_positioning shows neither), fits_my_business filters nothing, so ask the person to set them.
+When proposing strategies, call it with diverse=true first, then narrow with categories, business_types, business_models, stage, objective, effort, cost or query. Propose strategies from AT LEAST 4 different categories, including in-person and community ones (meetups, conferences, hackathons, networking) and founder-led, high-touch outreach, unless the business makes them impossible; when you skip one, say why. Each strategy you propose (save_gtm_strategy, PROPOSED for a person to activate) cites the entry's library_key (or from_library_key) and answers that entry's tailor_questions in tailor_answers, one answer per question, for this business. Read-only.`
 
 type gtmLibraryView struct {
 	Key              string   `json:"key"`
@@ -884,7 +808,7 @@ func listGtmStrategyLibrary(ctx context.Context, svc GTMService, actor gtm.Actor
 	if key := strings.TrimSpace(p.Key); key != "" {
 		e, err := svc.GetStrategyLibraryEntry(ctx, actor, gtm.GetStrategyLibraryEntryInput{Key: key})
 		if err != nil {
-			return gtmFailure(err, fmt.Sprintf("No idea-bank entry %q. %s lists them; never guess keys.", key, ToolListGtmStrategyLibrary), false)
+			return gtmFailure(err, fmt.Sprintf("No strategy library entry %q. %s lists them; never guess keys.", key, ToolListGtmStrategyLibrary), false)
 		}
 		return gtmJSON(gtmLibraryEntryView{
 			gtmLibraryView: gtmLibrary(e, true), WhyItWorksMD: e.WhyItWorksMD, SuggestedWorkflowMD: e.SuggestedWorkflowMD,
@@ -926,14 +850,14 @@ func listGtmStrategyLibrary(ctx context.Context, svc GTMService, actor gtm.Actor
 // =============================================================================
 
 type ListGtmCampaignsParams struct {
-	ID         string `json:"id,omitempty" jsonschema:"description=One campaign's id: returns it with its ideas\\, items and coverage. Omit to list."`
+	ID         string `json:"id,omitempty" jsonschema:"description=One campaign's id: returns it with its items and coverage. Omit to list."`
 	Status     string `json:"status,omitempty" jsonschema:"enum=DRAFT,enum=ACTIVE,enum=DONE,enum=ARCHIVED,description=Only campaigns in this status."`
 	StrategyID string `json:"strategy_id,omitempty" jsonschema:"description=Only this strategy's campaigns."`
 	PageSize   int    `json:"page_size,omitempty" jsonschema:"description=Campaigns per page: default 20; at most 50."`
 	PageToken  string `json:"page_token,omitempty" jsonschema:"description=next_page_token from the previous page."`
 }
 
-const listGtmCampaignsDescription = "List the org's GTM campaigns, newest first, or read one with id: its linked ideas and items, and its coverage, one row per planned or used (channel, format) pair with its items counted by status, so you can see what is planned but not drafted (\"reddit SHORT_POST planned, nothing drafted\")."
+const listGtmCampaignsDescription = "List the org's GTM campaigns, newest first, or read one with id: its linked items and its coverage, one row per planned or used (channel, format) pair with its items counted by status, so you can see what is planned but not drafted (\"reddit SHORT_POST planned, nothing drafted\"). has_direction says a campaign has an agent direction: read it with get_gtm_campaign_brief."
 
 type gtmCoverageView struct {
 	ChannelID string         `json:"channel_id,omitempty"`
@@ -951,19 +875,11 @@ func listGtmCampaigns(ctx context.Context, svc GTMService, actor gtm.Actor, p Li
 		}
 		out := struct {
 			gtmCampaignView
-			Ideas             []gtmIdeaView     `json:"ideas"`
 			Items             []gtmItemView     `json:"items"`
 			Truncated         bool              `json:"truncated,omitempty"`
 			Coverage          []gtmCoverageView `json:"coverage"`
 			CoverageTruncated bool              `json:"coverage_truncated,omitempty"`
-		}{gtmCampaignView: gtmCampaign(d.Campaign), Ideas: []gtmIdeaView{}, Items: []gtmItemView{}, Truncated: d.Truncated, Coverage: []gtmCoverageView{}}
-		for i, idea := range d.Ideas {
-			if i == gtmDetailCap {
-				out.Truncated = true
-				break
-			}
-			out.Ideas = append(out.Ideas, gtmIdea(idea, false))
-		}
+		}{gtmCampaignView: gtmCampaign(d.Campaign), Items: []gtmItemView{}, Truncated: d.Truncated, Coverage: []gtmCoverageView{}}
 		for i, it := range d.Items {
 			if i == gtmDetailCap {
 				out.Truncated = true
@@ -1008,7 +924,7 @@ func listGtmCampaigns(ctx context.Context, svc GTMService, actor gtm.Actor, p Li
 type SaveGtmCampaignParams struct {
 	ID                string    `json:"id,omitempty" jsonschema:"description=The campaign to edit. Omit to create one."`
 	ExpectedRevision  int32     `json:"expected_revision,omitempty" jsonschema:"description=The revision you read. Required to edit."`
-	StrategyID        *string   `json:"strategy_id,omitempty" jsonschema:"description=The strategy it belongs to (list_gtm_strategies). Required to create; on an edit it moves the campaign to that strategy."`
+	StrategyID        *string   `json:"strategy_id,omitempty" jsonschema:"description=The strategy it belongs to (list_gtm_strategies); a campaign may also stand alone. On an edit it moves the campaign to that strategy\\, and an empty string takes it off its strategy."`
 	Name              *string   `json:"name,omitempty" jsonschema:"description=Required to create."`
 	Goal              *string   `json:"goal,omitempty"`
 	PeriodStart       string    `json:"period_start,omitempty" jsonschema:"description=YYYY-MM-DD or an RFC 3339 time."`
@@ -1021,7 +937,7 @@ type SaveGtmCampaignParams struct {
 	TemplateKey       string    `json:"template_key,omitempty" jsonschema:"description=Create only: start the campaign with this template's steps (outreach or blog-post\\, or another template of the org) and its default formats when planned_formats is omitted."`
 }
 
-const saveGtmCampaignDescription = "Create a GTM campaign under a strategy, or edit one: name, goal, period, the channels and formats it plans (which list_gtm_campaigns' coverage checks the items against), and its agent direction (direction_md). You may set or change direction_md only while the campaign is DRAFT: once a person has made it ACTIVE (or DONE or ARCHIVED) every linked workflow runs on it, so propose the new direction in the chat and let a person apply it. A campaign you create is a DRAFT; a person moves it to ACTIVE, DONE or ARCHIVED. On create, template_key gives it a template's steps (list_gtm_campaign_steps reads them). Edit with id and expected_revision; fields you omit are left alone. Link ideas and items to it with save_gtm_idea and save_gtm_item campaign_id."
+const saveGtmCampaignDescription = "Create a GTM campaign, under a strategy or on its own, or edit one: name, goal, period, the channels and formats it plans (which list_gtm_campaigns' coverage checks the items against), and its agent direction (direction_md). You may set or change direction_md only while the campaign is DRAFT; to edit it, read the current direction first with get_gtm_campaign_brief (the campaign views say only has_direction), since direction_md replaces it whole. Once a person has made it ACTIVE (or DONE or ARCHIVED) every linked workflow runs on it, so propose the new direction in the chat and let a person apply it. A campaign you create is a DRAFT; a person moves it to ACTIVE, DONE or ARCHIVED. On create, template_key gives it a template's steps (list_gtm_campaign_steps reads them). Edit with id and expected_revision; fields you omit are left alone. Link items to it with save_gtm_item campaign_id."
 
 func saveGtmCampaign(ctx context.Context, svc GTMService, actor gtm.Actor, p SaveGtmCampaignParams) ToolResponse {
 	start, err := gtmTime("period_start", p.PeriodStart)
@@ -1044,13 +960,13 @@ func saveGtmCampaign(ctx context.Context, svc GTMService, actor gtm.Actor, p Sav
 	}
 	id := strings.TrimSpace(p.ID)
 	if id == "" {
-		if p.Name == nil || p.StrategyID == nil || strings.TrimSpace(*p.StrategyID) == "" {
-			return gtmInvalid("A new campaign needs name and strategy_id (list_gtm_strategies; save_gtm_strategy drafts one)")
+		if p.Name == nil {
+			return gtmInvalid("A new campaign needs name")
 		}
 		if p.ClearPeriodStart || p.ClearPeriodEnd {
 			return gtmInvalid("clear_period_start and clear_period_end apply to an edit")
 		}
-		in := gtm.CreateCampaignInput{Name: *p.Name, Goal: ptr.From(p.Goal), PeriodStart: start, PeriodEnd: end, Status: gtm.CampaignDraft, StrategyID: strings.TrimSpace(*p.StrategyID),
+		in := gtm.CreateCampaignInput{Name: *p.Name, Goal: ptr.From(p.Goal), PeriodStart: start, PeriodEnd: end, Status: gtm.CampaignDraft, StrategyID: strings.TrimSpace(ptr.From(p.StrategyID)),
 			DirectionMD: ptr.From(p.DirectionMD), TemplateKey: strings.TrimSpace(p.TemplateKey)}
 		if channels != nil {
 			in.PlannedChannelIDs = *channels
@@ -1150,14 +1066,14 @@ type SaveGtmItemParams struct {
 	BodyMD           *string   `json:"body_md,omitempty" jsonschema:"description=The content in markdown: the post\\, the email body\\, the script."`
 	ChannelID        *string   `json:"channel_id,omitempty" jsonschema:"description=Where it goes out (list_gtm_channels id). On an edit an empty string takes it off its channel."`
 	CampaignID       *string   `json:"campaign_id,omitempty" jsonschema:"description=The campaign it is part of. On an edit an empty string unlinks it."`
-	IdeaID           *string   `json:"idea_id,omitempty" jsonschema:"description=The idea it comes from. On an edit an empty string unlinks it."`
 	ScheduledAt      string    `json:"scheduled_at,omitempty" jsonschema:"description=When it is planned to go out (RFC 3339 or YYYY-MM-DD): a date on the calendar\\, which never publishes it."`
 	ClearScheduledAt bool      `json:"clear_scheduled_at,omitempty" jsonschema:"description=Take it off the calendar date."`
 	EmailTo          *[]string `json:"email_to,omitempty" jsonschema:"description=An email's recipients (bare addresses). On an edit it replaces the list."`
 	EmailSubject     *string   `json:"email_subject,omitempty" jsonschema:"description=An email's subject."`
+	ContactID        *string   `json:"contact_id,omitempty" jsonschema:"description=The contact it is for (list_gtm_prospects id). An EMAIL or COLD_OUTREACH item with no email_to goes to the contact's address\\, and saving it moves the contact to DRAFTED in the item's campaign. An email for a suppressed contact is refused. On an edit an empty string unlinks it."`
 }
 
-const saveGtmItemDescription = "Draft a GTM item (a post, email, video script, media pitch or ad) or edit one: format, channel_id, title, body_md, scheduled_at, campaign and idea links, and for an email (EMAIL or COLD_OUTREACH) email_to and email_subject. An item you save is DRAFT or REVIEW, and you edit only DRAFT and REVIEW items; set REVIEW when it is ready for a person. scheduled_at puts it on the calendar and never publishes it. This never publishes or sends anything: a person approves an item, posts it and records where it went out; an approved email goes out only through send_gtm_email with their approval card. Check claims first with check_gtm_claims. Edit with id and expected_revision; fields you omit are left alone."
+const saveGtmItemDescription = "Draft a GTM item (a post, email, video script, media pitch or ad) or edit one: format, channel_id, title, body_md, scheduled_at, its campaign link, and for an email (EMAIL or COLD_OUTREACH) email_to and email_subject, or contact_id for a prospect (its address becomes email_to when you give none). An item you save is DRAFT or REVIEW, and you edit only DRAFT and REVIEW items; set REVIEW when it is ready for a person. scheduled_at puts it on the calendar and never publishes it. This never publishes or sends anything: a person approves an item, posts it and records where it went out; an approved email goes out only through send_gtm_email with their approval card. Check claims first with check_gtm_claims. Edit with id and expected_revision; fields you omit are left alone."
 
 func saveGtmItem(ctx context.Context, svc GTMService, actor gtm.Actor, p SaveGtmItemParams) ToolResponse {
 	var status *gtm.ItemStatus
@@ -1188,7 +1104,8 @@ func saveGtmItem(ctx context.Context, svc GTMService, actor gtm.Actor, p SaveGtm
 		in := gtm.CreateItemInput{
 			Format: gtm.ItemFormat(gtmLong(gtmItemFormat, p.Format)), Title: *p.Title, BodyMD: ptr.From(p.BodyMD),
 			ChannelID: strings.TrimSpace(ptr.From(p.ChannelID)), CampaignID: strings.TrimSpace(ptr.From(p.CampaignID)),
-			IdeaID: strings.TrimSpace(ptr.From(p.IdeaID)), ScheduledAt: at, EmailSubject: ptr.From(p.EmailSubject),
+			ScheduledAt: at, EmailSubject: ptr.From(p.EmailSubject),
+			ContactID: strings.TrimSpace(ptr.From(p.ContactID)),
 		}
 		if status != nil {
 			in.Status = *status
@@ -1204,8 +1121,8 @@ func saveGtmItem(ctx context.Context, svc GTMService, actor gtm.Actor, p SaveGtm
 	}
 	in := gtm.UpdateItemInput{
 		ID: id, ExpectedRevision: p.ExpectedRevision, Title: p.Title, BodyMD: p.BodyMD, ChannelID: trimPtr(p.ChannelID),
-		CampaignID: trimPtr(p.CampaignID), IdeaID: trimPtr(p.IdeaID), ScheduledAt: at, ClearScheduledAt: p.ClearScheduledAt,
-		EmailTo: emailTo, EmailSubject: p.EmailSubject, Status: status,
+		CampaignID: trimPtr(p.CampaignID), ScheduledAt: at, ClearScheduledAt: p.ClearScheduledAt,
+		EmailTo: emailTo, EmailSubject: p.EmailSubject, Status: status, ContactID: trimPtr(p.ContactID),
 	}
 	if p.Format != "" {
 		f := gtm.ItemFormat(gtmLong(gtmItemFormat, p.Format))
@@ -1580,6 +1497,8 @@ type gtmFactView struct {
 	CreatedByKind    string `json:"created_by_kind,omitempty"`
 	VerifiedBy       string `json:"verified_by,omitempty"`
 	Revision         int32  `json:"revision"`
+	// SourceNote says a SOURCED fact no longer backs anything.
+	SourceNote string `json:"source_note,omitempty"`
 }
 
 func gtmFact(c gtm.Claim, full bool) gtmFactView {
@@ -1590,6 +1509,9 @@ func gtmFact(c gtm.Claim, full bool) gtmFactView {
 	}
 	if c.SourceKind != gtm.ClaimSourceNone {
 		v.SourceKind = gtmShort(gtmClaimSourceKind, string(c.SourceKind))
+	}
+	if c.SourceRevoked {
+		v.SourceNote = claimcheck.ReasonSourceRevoked + ": check_gtm_claims treats it as unverified until it is re-sourced on a first-party source or a person verifies it"
 	}
 	if !full {
 		v.Excerpt, v.ExcerptTruncated = gtmPreview(c.Excerpt)
@@ -1759,7 +1681,7 @@ const readProductAnalyticsDescription = `Read aggregate product analytics for th
 - property_breakdown: one event's count grouped by the values of one property.
 - funnel: how many accounts reached each of 2 to 10 steps in order, with each step's rate of step 1.
 Limits: event_counts, event_trend and property_breakdown read at most 30 days, a funnel at most 90 days; at most 200 rows (truncated says when rows were cut). Groups seen by fewer than 3 signed-in people are hidden and counted in hidden_groups.
-Scope: environment (a deploy environment's name, e.g. "prod") and project_id narrow the read. Without them, results cover all environments and are labelled "all environments": that includes preview and local environments and events with no environment, so name environment "prod" for production numbers. An environment name is matched exactly, across all of the org's projects unless project_id is given; a name that matches nothing is refused with the list of available environment names. Results are aggregates only: there are no user ids or other identifiers. Cite what you read as evidence on an idea (save_gtm_idea evidence).`
+Scope: environment (a deploy environment's name, e.g. "prod") and project_id narrow the read. Without them, results cover all environments and are labelled "all environments": that includes preview and local environments and events with no environment, so name environment "prod" for production numbers. An environment name is matched exactly, across all of the org's projects unless project_id is given; a name that matches nothing is refused with the list of available environment names. Results are aggregates only: there are no user ids or other identifiers. Cite what you read as evidence on a strategy (save_gtm_strategy evidence).`
 
 func readProductAnalytics(ctx context.Context, svc GTMService, actor gtm.Actor, p ReadProductAnalyticsParams) ToolResponse {
 	from, err := gtmTime("from", p.From)
@@ -2026,14 +1948,6 @@ func (t *sendGtmEmailTypedTool) Execute(ctx *rctx.ToolContext, p SendGtmEmailPar
 // Constructors
 // =============================================================================
 
-func NewListGtmIdeasTool(repo runCallerStore, svc GTMService) Tool {
-	return newGTMTool(gtmDeps{repo, svc}, ToolListGtmIdeas, listGtmIdeasDescription, listGtmIdeas)
-}
-
-func NewSaveGtmIdeaTool(repo runCallerStore, svc GTMService) Tool {
-	return newGTMTool(gtmDeps{repo, svc}, ToolSaveGtmIdea, saveGtmIdeaDescription, saveGtmIdea)
-}
-
 func NewListGtmStrategiesTool(repo runCallerStore, svc GTMService) Tool {
 	return newGTMTool(gtmDeps{repo, svc}, ToolListGtmStrategies, listGtmStrategiesDescription, listGtmStrategies)
 }
@@ -2115,8 +2029,6 @@ func (f *ToolsFactory) gtmEmail() GTMEmailSender {
 	return f.opts.GTMEmail
 }
 
-func (f *ToolsFactory) ListGtmIdeas() Tool      { return NewListGtmIdeasTool(f.store(), f.gtm()) }
-func (f *ToolsFactory) SaveGtmIdea() Tool       { return NewSaveGtmIdeaTool(f.store(), f.gtm()) }
 func (f *ToolsFactory) ListGtmStrategies() Tool { return NewListGtmStrategiesTool(f.store(), f.gtm()) }
 func (f *ToolsFactory) SaveGtmStrategy() Tool   { return NewSaveGtmStrategyTool(f.store(), f.gtm()) }
 func (f *ToolsFactory) ListGtmStrategyLibrary() Tool {

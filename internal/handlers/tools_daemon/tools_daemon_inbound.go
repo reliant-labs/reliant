@@ -121,11 +121,7 @@ func (s *Service) handleIncoming(ctx context.Context, conn *daemonConnection) er
 			continue
 		}
 
-		now := time.Now().UTC()
-		s.mu.Lock()
-		conn.lastActivity = now
-		conn.lastReceived = now
-		s.mu.Unlock()
+		s.noteReceived(conn, time.Now().UTC())
 		// conn.lastReceived (above) feeds the dead-connection sweeper and MUST
 		// bump on every message, heartbeats included. It is NOT the activity
 		// that keeps a cloud machine from idle-suspending: nothing the daemon

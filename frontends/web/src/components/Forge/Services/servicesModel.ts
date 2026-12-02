@@ -29,7 +29,7 @@ import { workloadCustomDomain, workloadOpenUrl, type ForgeHostedWorkload } from 
 import { ENV_ALL } from "../Console/envScope";
 import { ENV_KEY, SERVICE_KEY } from "../Observability/attributes";
 import { defaultSeriesFor } from "../Observability/Metrics/model/explorerState";
-import { HEALTH_STATUS, JOB_STATUS, KIND_LABEL, isJobKind, jobRows, jobStatusOf, latestRunsByWorkload } from "../Workloads/workloadModel";
+import { healthStatusOf, JOB_STATUS, KIND_LABEL, isJobKind, jobRows, jobStatusOf, latestRunsByWorkload } from "../Workloads/workloadModel";
 
 export interface ContainerFigure {
   container: string;
@@ -128,7 +128,7 @@ export function servicesRows({ workloads, jobs, telemetry, hosted, envs, env }: 
     // pod running after a completed run is its normal state, not a shortfall.
     const runs = isJobKind(w.kind);
     const lastRun = runs ? (latestRuns.get(key) ?? null) : null;
-    const status = runs ? jobStatusOf(w, lastRun) : HEALTH_STATUS[w.health];
+    const status = runs ? jobStatusOf(w, lastRun) : healthStatusOf(w);
     const containers = containerFigures(w.containers);
     rows.push({
       type: "workload",
@@ -249,7 +249,7 @@ export interface SiteState {
   drifted: boolean;
   /** The control plane's last error, as reported (history too: callers decide when it still matters). */
   lastError: string;
-  /** Why it is suspended (owner | no_compute_plan | billing_lapsed | claimable_expired); "" when not, or not reported. */
+  /** Why it is suspended (owner | no_compute_plan | billing_lapsed | claimable_expired | sleeping); "" when not, or not reported. */
   suspendReason: string;
   domains: SiteDomain[];
 }

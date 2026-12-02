@@ -379,14 +379,14 @@ func (f *ToolsFactory) spawnSendStore() spawnSendStore {
 	if f.opts == nil || f.opts.Repo == nil {
 		return nil
 	}
-	return f.opts.Repo
+	return WithChats(f.opts.Repo)
 }
 
 func (f *ToolsFactory) spawnStopStore() spawnStopStore {
 	if f.opts == nil || f.opts.Repo == nil {
 		return nil
 	}
-	return f.opts.Repo
+	return WithChats(f.opts.Repo)
 }
 
 // cloneOpts copies this factory's options so a With* helper can override one
@@ -939,9 +939,13 @@ Write every question and option as you, the agent, speaking directly to the user
 - "I", "me", "my" are you, the agent asking. "You", "your" are the person reading and answering.
 - Never call the reader "the user" or "they", and never call yourself "the agent" or "we": they read the question as if you were talking to them.
 - Name anyone else explicitly: "the sub-agent fixing the build", "the PR author", "the reviewer bot", "the owner", not "it", "they" or "you".
-- In option labels and descriptions, say who acts whenever it is not obvious: "I delete the branch" or "You review the diff first", not a bare "Delete the branch".
-- Good: "I found two migrations that conflict. Should I keep yours and drop mine? If you don't answer, I'll keep yours."
-- Bad: "Should the user's migration be kept? The agent will default to keeping it." (Whose migration? Who is "the user"?)
+- Every option says who does the work, in its label AND its description, and both name the SAME party. "I" in an option means you, the agent, will do it once picked; "You" means the reader must do it themselves. The reader picks an option; picking it does not make them the actor.
+- If you will do the work, the label starts with "I" (or names you): "I add the label", "I merge it now". If the reader must do it, start with "You": "You add the label yourself". A bare verb ("Apply it", "Delete the branch") is ambiguous: avoid it.
+- Never write a "You…" label whose description says "I…" (or the reverse): the reader cannot tell whether they are being asked to act.
+- Good option: label "I add the label (Recommended)", description "I add breaking:approved to PR #4174 once the fixes are in, citing your approval; the pipeline then re-reviews and merges it. You do nothing more."
+- Bad option: label "You apply it", description "I add breaking:approved to #4174…" (Who applies it: the reader or you?)
+- Good question: "I found two migrations that conflict. Should I keep yours and drop mine? If you don't answer, I'll keep yours."
+- Bad question: "Should the user's migration be kept? The agent will default to keeping it." (Whose migration? Who is "the user"?)
 
 Usage notes:
 - The user will always have an option to provide freetext input in addition to any predefined options.
@@ -973,11 +977,11 @@ Usage notes:
 									"properties": map[string]interface{}{
 										"label": map[string]interface{}{
 											"type":        "string",
-											"description": "Short display text for this option (1-5 words).",
+											"description": "Short display text for this option (1-5 words). Name who acts: 'I…' when you, the agent, will do it once picked ('I merge it now'); 'You…' only when the reader must do it themselves ('You merge it yourself'). Must name the same party as the description.",
 										},
 										"description": map[string]interface{}{
 											"type":        "string",
-											"description": "What choosing this option means in practice: its consequence and main trade-off. Do not restate the label. Say who acts when it is not obvious: 'I'll…' for you, the agent; 'You…' for the reader.",
+											"description": "What choosing this option means in practice: its consequence and main trade-off. Do not restate the label. Say who acts: 'I'll…' for you, the agent; 'You…' only for work the reader must do themselves. Never contradict the label's actor (a 'You…' label with an 'I…' description leaves the reader unsure who acts).",
 										},
 										"preview": map[string]interface{}{
 											"type":        "string",

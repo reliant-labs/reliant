@@ -148,6 +148,7 @@ func summarize(tr *reliantv1.Trigger) tools.TriggerSummary {
 		MachinePoolID:      tr.GetMachinePoolId(),
 		MachinePoolName:    tr.GetMachinePoolName(),
 		PlacementPriority:  tr.PlacementPriority,
+		Concurrency:        concurrency(tr.GetConcurrency()),
 		ConnectionID:       tr.GetConnectionId(),
 		WebhookURL:         tr.GetWebhookUrl(),
 		NextFireAt:         tr.GetNextFireAt(),
@@ -220,4 +221,13 @@ func describeSource(tr *reliantv1.Trigger) (string, string) {
 // failure's own text stays server-side; the code adds nothing it can act on.
 func unwrapConnect(err error) error {
 	return errors.New(svcerr.ToConnect(err).Message())
+}
+
+// concurrency is a trigger's own caps for the agent's summary: nil when it
+// sets none and shares its workflow's pool.
+func concurrency(c *reliantv1.TriggerConcurrency) *tools.ActivationConcurrency {
+	if c == nil {
+		return nil
+	}
+	return &tools.ActivationConcurrency{MaxRunning: c.MaxRunning, MaxRunningPerKey: c.MaxRunningPerKey, PerMember: c.PerMember}
 }

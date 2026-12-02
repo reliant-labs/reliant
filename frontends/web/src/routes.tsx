@@ -13,6 +13,7 @@ import { mobilePathFor, shouldRedirectToMobileNow } from './lib/mobileRedirect'
 import { getIsDev } from './lib/constants'
 import { createWorkflowsAreaRoutes } from './workflowsAreaRoutes'
 import { retainTourParam } from './components/Onboarding/tourParam'
+import { tourStartHref } from './components/Onboarding/tourStart'
 import { createForgeDemoHandoffRoutes } from './components/Forge/Demo/demoHandoff'
 import { enterForgeDemo } from './components/Forge/Sample/ForgeDemoEntry'
 import { createForgeConsoleRoutes } from './forgeConsoleRoutes'
@@ -232,16 +233,16 @@ const GtmStrategyPage = lazyRoute(
   () => import('./components/Gtm/Strategy/StrategyPage'), 'StrategyPage')
 const GtmChannelsPage = lazyRoute(
   () => import('./components/Gtm/Channels/ChannelsPage'), 'ChannelsPage')
-const GtmIdeasPage = lazyRoute(
-  () => import('./components/Gtm/Ideas/IdeasPage'), 'IdeasPage')
-const GtmIdeaDetailPage = lazyRoute(
-  () => import('./components/Gtm/Ideas/IdeaDetailPage'), 'IdeaDetailPage')
 const GtmCampaignsPage = lazyRoute(
   () => import('./components/Gtm/Campaigns/CampaignsPage'), 'CampaignsPage')
 const GtmCalendarPage = lazyRoute(
   () => import('./components/Gtm/Calendar/CalendarPage'), 'CalendarPage')
 const GtmPositioningPage = lazyRoute(
   () => import('./components/Gtm/Positioning/PositioningPage'), 'PositioningPage')
+const GtmOverviewPage = lazyRoute(
+  () => import('./components/Gtm/Overview/OverviewPage'), 'OverviewPage')
+const GtmSettingsPage = lazyRoute(
+  () => import('./components/Gtm/Settings/SettingsPage'), 'GtmSettingsPage')
 const GtmApprovalsPage = lazyRoute(
   () => import('./components/Gtm/Approvals/ApprovalsPage'), 'ApprovalsPage')
 const UsageBillingPage = lazyRoute(
@@ -452,9 +453,15 @@ const rootRoute = createRootRoute({
   // the table in lib/paths/legacy.ts). Off: a no-op.
   // On the public demo, an old link of its host (`/forge/demo?section=…`,
   // `/demo`) first resolves to the page it showed (lib/demoLayer.ts legacyHref).
-  beforeLoad: ({ location }) => {
-    const legacy = demoLayer()?.legacyHref(location.pathname, (location.search ?? {}) as Record<string, unknown>)
+  // A link that starts a tour (`/?tour=forge`, the document's first route,
+  // cause "enter") opens on its step's page; a later navigation carrying the
+  // tour is the visitor's own and stays put (Onboarding/tourStart.ts).
+  beforeLoad: ({ location, cause }) => {
+    const search = (location.search ?? {}) as Record<string, unknown>
+    const legacy = demoLayer()?.legacyHref(location.pathname, search)
     if (legacy) throw redirect({ href: legacy, replace: true })
+    const start = tourStartHref(cause, location.pathname, search)
+    if (start) throw redirect({ href: start, replace: true })
     return forwardIntoOrg(location)
   },
   // Keep `?tour=` across navigations that don't name it (retainTourParam).
@@ -1061,24 +1068,27 @@ function createOrgScopedRoutes<TApp extends AnyRoute, TAuth extends AnyRoute>(
     component: InboxPage,
   })
 
-  // GTM: strategy (with its library, `?view=library`), ideas, campaigns, the
-  // calendar, channels, positioning and facts, and settings (approvals). Each page
-  // asks the org gate itself (components/Gtm/shared/GtmShell.tsx); `/gtm`
-  // opens Ideas.
+  // GTM: the Overview (`/gtm`), strategies (with the strategy library,
+  // `?view=library`), campaigns, the calendar, channels, positioning and
+  // facts, and settings (with approvals,
+  // `/gtm/settings/approvals`). Each page asks the org gate itself
+  // (components/Gtm/shared/GtmShell.tsx). Ideas are folded into strategies:
+  // the old Ideas URLs open Strategies.
   const gtmIndexRoute = createRoute({
     getParentRoute: authParent,
     path: '/gtm',
-    component: () => <Navigate to={gtmPath('ideas')} replace />,
+    component: GtmOverviewPage,
   })
   const gtmStrategyRoute = createRoute({ getParentRoute: authParent, path: '/gtm/strategy', component: GtmStrategyPage })
   const gtmChannelsRoute = createRoute({ getParentRoute: authParent, path: '/gtm/channels', component: GtmChannelsPage })
-  const gtmIdeasRoute = createRoute({ getParentRoute: authParent, path: '/gtm/ideas', component: GtmIdeasPage })
-  const gtmIdeaRoute = createRoute({ getParentRoute: authParent, path: '/gtm/ideas/$ideaId', component: GtmIdeaDetailPage })
+  const gtmIdeasRoute = createRoute({ getParentRoute: authParent, path: '/gtm/ideas', component: () => <Navigate to={gtmPath('strategy')} replace /> })
+  const gtmIdeaRoute = createRoute({ getParentRoute: authParent, path: '/gtm/ideas/$ideaId', component: () => <Navigate to={gtmPath('strategy')} replace /> })
   const gtmCampaignsRoute = createRoute({ getParentRoute: authParent, path: '/gtm/campaigns', component: GtmCampaignsPage })
   const gtmCalendarRoute = createRoute({ getParentRoute: authParent, path: '/gtm/calendar', component: GtmCalendarPage })
   const gtmPositioningRoute = createRoute({ getParentRoute: authParent, path: '/gtm/positioning', component: GtmPositioningPage })
   const gtmApprovalsRoute = createRoute({ getParentRoute: authParent, path: '/gtm/settings/approvals', component: GtmApprovalsPage })
-  const gtmRoutes = [gtmIndexRoute, gtmStrategyRoute, gtmChannelsRoute, gtmIdeasRoute, gtmIdeaRoute, gtmCampaignsRoute, gtmCalendarRoute, gtmPositioningRoute, gtmApprovalsRoute] as const
+  const gtmSettingsRoute = createRoute({ getParentRoute: authParent, path: '/gtm/settings', component: GtmSettingsPage })
+  const gtmRoutes = [gtmIndexRoute, gtmStrategyRoute, gtmChannelsRoute, gtmIdeasRoute, gtmIdeaRoute, gtmCampaignsRoute, gtmCalendarRoute, gtmPositioningRoute, gtmSettingsRoute, gtmApprovalsRoute] as const
 
   // Usage & billing: the org's spend over time, per project, AI and sandbox
   // time, plan, credits and invoices (components/Usage/UsageBillingPage.tsx;

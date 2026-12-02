@@ -13,7 +13,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file reliant/config/v1/gtm_config.proto.
  */
 export const file_reliant_config_v1_gtm_config: GenFile = /*@__PURE__*/
-  fileDesc("CiJyZWxpYW50L2NvbmZpZy92MS9ndG1fY29uZmlnLnByb3RvEhFyZWxpYW50LmNvbmZpZy52MSLjAwoJR3RtQ29uZmlnEoUBCg9hbGxvd2VkX29yZ19pZHMYASADKAlCbILOGGgKE0dUTV9BTExPV0VEX09SR19JRFMqUUNvbW1hLXNlcGFyYXRlZCBvcmdhbml6YXRpb24gaWRzIEdUTSBpcyBlbmFibGVkIGZvciAobm9uZTogR1RNIGlzIG9mZiBldmVyeXdoZXJlKRKgAQoPYW5hbHl0aWNzX3Rva2VuGAIgASgJQoYBgs4YgQEKE0dUTV9BTkFMWVRJQ1NfVE9LRU4qZkNvbnRyb2wtcGxhbmUgYWNjZXNzIHRva2VuIChvYnM6cmVhZCwgb3JnLWJvdW5kKSBmb3IgR1RNJ3MgcHJvZHVjdC1hbmFseXRpY3MgcmVhZCAodW5zZXQ6IHVuYXZhaWxhYmxlKTABUAESqgEKGGF0dGFjaF9mcm9tX2NoYXRfZW5hYmxlZBgDIAEoCEKHAYLOGIIBChxHVE1fQVRUQUNIX0ZST01fQ0hBVF9FTkFCTEVEKmJMZXQgR1RNJ3MgYWdlbnQgY29weSBhbiBhdHRhY2htZW50IHN0YW1wZWQgd2l0aCB0aGUgR1RNIG9yZyBpbnRvIHRoZSBhc3NldCBsaWJyYXJ5IChkZWZhdWx0IGZhbHNlKSLMCQoPR3RtQXNzZXRzQ29uZmlnEnkKCGVuZHBvaW50GAEgASgJQmeCzhhjChNHVE1fQVNTRVRTX0VORFBPSU5UKkxHVE0gYXNzZXRzIGJ1Y2tldDogdGhlIFMzIEFQSSBiYXNlIFVSTCB0aGlzIHByb2Nlc3MgZGlhbHMgKGZvcmdlLmJ1Y2tldF9lbnYpEqsBCg9wdWJsaWNfZW5kcG9pbnQYAiABKAlCkQGCzhiMAQoaR1RNX0FTU0VUU19QVUJMSUNfRU5EUE9JTlQqbkdUTSBhc3NldHMgYnVja2V0OiB0aGUgUzMgQVBJIGJhc2UgVVJMIGEgYnJvd3NlciByZWFjaGVzLCB3aGVuIGl0IGRpZmZlcnMgZnJvbSB0aGUgZW5kcG9pbnQgKGZvcmdlLmJ1Y2tldF9lbnYpEmcKBnJlZ2lvbhgDIAEoCUJXgs4YUwoRR1RNX0FTU0VUU19SRUdJT04qPkdUTSBhc3NldHMgYnVja2V0OiByZWdpb24gKGZvcmdlLmJ1Y2tldF9lbnY7IHVuc2V0OiB1cy1lYXN0LTEpEnIKBmJ1Y2tldBgEIAEoCUJigs4YXgoRR1RNX0FTU0VUU19CVUNLRVQqSUdUTSBhc3NldHMgYnVja2V0OiBpdHMgbmFtZSAoZm9yZ2UuYnVja2V0X2VudjsgdW5zZXQ6IEdUTSBhc3NldHMgYXJlIG9mZikScQoNYWNjZXNzX2tleV9pZBgFIAEoCUJags4YVgoYR1RNX0FTU0VUU19BQ0NFU1NfS0VZX0lEKjZHVE0gYXNzZXRzIGJ1Y2tldDogUzMgYWNjZXNzIGtleSBpZCAoZm9yZ2UuYnVja2V0X2VudikwAVABEn0KEXNlY3JldF9hY2Nlc3Nfa2V5GAYgASgJQmKCzhheChxHVE1fQVNTRVRTX1NFQ1JFVF9BQ0NFU1NfS0VZKjpHVE0gYXNzZXRzIGJ1Y2tldDogUzMgc2VjcmV0IGFjY2VzcyBrZXkgKGZvcmdlLmJ1Y2tldF9lbnYpMAFQARJ8CgpwYXRoX3N0eWxlGAcgASgIQmiCzhhkChVHVE1fQVNTRVRTX1BBVEhfU1RZTEUqS0dUTSBhc3NldHMgYnVja2V0OiBwYXRoLXN0eWxlIGFkZHJlc3NpbmcgKGZvcmdlLmJ1Y2tldF9lbnY7IE1pbklPIG5lZWRzIGl0KTr2AbpI8gEa7wEKGmd0bV9hc3NldHNfYnVja2V0X2NvbXBsZXRlEmlHVE1fQVNTRVRTX0JVQ0tFVCByZXF1aXJlcyBHVE1fQVNTRVRTX0VORFBPSU5ULCBHVE1fQVNTRVRTX0FDQ0VTU19LRVlfSUQgYW5kIEdUTV9BU1NFVFNfU0VDUkVUX0FDQ0VTU19LRVkaZnRoaXMuYnVja2V0ID09ICcnIHx8ICh0aGlzLmVuZHBvaW50ICE9ICcnICYmIHRoaXMuYWNjZXNzX2tleV9pZCAhPSAnJyAmJiB0aGlzLnNlY3JldF9hY2Nlc3Nfa2V5ICE9ICcnKUoECAgQCUoECAkQCkoECAoQC1IPbWF4X2Fzc2V0X2J5dGVzUhZtYXhfY29waWVkX2Fzc2V0X2J5dGVzUg9vcmdfcXVvdGFfYnl0ZXNCQFo+Z2l0aHViLmNvbS9yZWxpYW50LWxhYnMvcmVsaWFudC9nZW4vcmVsaWFudC9jb25maWcvdjE7Y29uZmlndjFiBnByb3RvMw", [file_buf_validate_validate, file_forge_v1_forge]);
+  fileDesc("CiJyZWxpYW50L2NvbmZpZy92MS9ndG1fY29uZmlnLnByb3RvEhFyZWxpYW50LmNvbmZpZy52MSLQBQoJR3RtQ29uZmlnErQBCg9hbGxvd2VkX29yZ19pZHMYASADKAlCmgEYAYLOGJMBChNHVE1fQUxMT1dFRF9PUkdfSURTKnxEZXByZWNhdGVkOiBncmFudCB0aGUgZ3RtIG9yZyBlbnRpdGxlbWVudCBhdCBjb250cm9sLXBsYW5lIGluc3RlYWQuIENvbW1hLXNlcGFyYXRlZCBvcmdhbml6YXRpb24gaWRzIEdUTSBpcyBhbHNvIGVuYWJsZWQgZm9yEqABCg9hbmFseXRpY3NfdG9rZW4YAiABKAlChgGCzhiBAQoTR1RNX0FOQUxZVElDU19UT0tFTipmQ29udHJvbC1wbGFuZSBhY2Nlc3MgdG9rZW4gKG9iczpyZWFkLCBvcmctYm91bmQpIGZvciBHVE0ncyBwcm9kdWN0LWFuYWx5dGljcyByZWFkICh1bnNldDogdW5hdmFpbGFibGUpMAFQARKqAQoYYXR0YWNoX2Zyb21fY2hhdF9lbmFibGVkGAMgASgIQocBgs4YggEKHEdUTV9BVFRBQ0hfRlJPTV9DSEFUX0VOQUJMRUQqYkxldCBHVE0ncyBhZ2VudCBjb3B5IGFuIGF0dGFjaG1lbnQgc3RhbXBlZCB3aXRoIHRoZSBHVE0gb3JnIGludG8gdGhlIGFzc2V0IGxpYnJhcnkgKGRlZmF1bHQgZmFsc2UpErsBChVzZW5kX2FzX2FsaWFzX2VuYWJsZWQYBCABKAhCmwGCzhiWAQoZR1RNX1NFTkRfQVNfQUxJQVNfRU5BQkxFRBoEdHJ1ZSpzTGV0IGEgcGVyc29uIHNldCBhIEdtYWlsIHNlbmQtYXMgYWxpYXMgb24gYSBHVE0gY2hhbm5lbCBvciBhdXRvLXNlbmQgcnVsZSAoZGVmYXVsdCB0cnVlOyBmYWxzZSByZWZ1c2VzIGEgbmV3IGFsaWFzKSLMCQoPR3RtQXNzZXRzQ29uZmlnEnkKCGVuZHBvaW50GAEgASgJQmeCzhhjChNHVE1fQVNTRVRTX0VORFBPSU5UKkxHVE0gYXNzZXRzIGJ1Y2tldDogdGhlIFMzIEFQSSBiYXNlIFVSTCB0aGlzIHByb2Nlc3MgZGlhbHMgKGZvcmdlLmJ1Y2tldF9lbnYpEqsBCg9wdWJsaWNfZW5kcG9pbnQYAiABKAlCkQGCzhiMAQoaR1RNX0FTU0VUU19QVUJMSUNfRU5EUE9JTlQqbkdUTSBhc3NldHMgYnVja2V0OiB0aGUgUzMgQVBJIGJhc2UgVVJMIGEgYnJvd3NlciByZWFjaGVzLCB3aGVuIGl0IGRpZmZlcnMgZnJvbSB0aGUgZW5kcG9pbnQgKGZvcmdlLmJ1Y2tldF9lbnYpEmcKBnJlZ2lvbhgDIAEoCUJXgs4YUwoRR1RNX0FTU0VUU19SRUdJT04qPkdUTSBhc3NldHMgYnVja2V0OiByZWdpb24gKGZvcmdlLmJ1Y2tldF9lbnY7IHVuc2V0OiB1cy1lYXN0LTEpEnIKBmJ1Y2tldBgEIAEoCUJigs4YXgoRR1RNX0FTU0VUU19CVUNLRVQqSUdUTSBhc3NldHMgYnVja2V0OiBpdHMgbmFtZSAoZm9yZ2UuYnVja2V0X2VudjsgdW5zZXQ6IEdUTSBhc3NldHMgYXJlIG9mZikScQoNYWNjZXNzX2tleV9pZBgFIAEoCUJags4YVgoYR1RNX0FTU0VUU19BQ0NFU1NfS0VZX0lEKjZHVE0gYXNzZXRzIGJ1Y2tldDogUzMgYWNjZXNzIGtleSBpZCAoZm9yZ2UuYnVja2V0X2VudikwAVABEn0KEXNlY3JldF9hY2Nlc3Nfa2V5GAYgASgJQmKCzhheChxHVE1fQVNTRVRTX1NFQ1JFVF9BQ0NFU1NfS0VZKjpHVE0gYXNzZXRzIGJ1Y2tldDogUzMgc2VjcmV0IGFjY2VzcyBrZXkgKGZvcmdlLmJ1Y2tldF9lbnYpMAFQARJ8CgpwYXRoX3N0eWxlGAcgASgIQmiCzhhkChVHVE1fQVNTRVRTX1BBVEhfU1RZTEUqS0dUTSBhc3NldHMgYnVja2V0OiBwYXRoLXN0eWxlIGFkZHJlc3NpbmcgKGZvcmdlLmJ1Y2tldF9lbnY7IE1pbklPIG5lZWRzIGl0KTr2AbpI8gEa7wEKGmd0bV9hc3NldHNfYnVja2V0X2NvbXBsZXRlEmlHVE1fQVNTRVRTX0JVQ0tFVCByZXF1aXJlcyBHVE1fQVNTRVRTX0VORFBPSU5ULCBHVE1fQVNTRVRTX0FDQ0VTU19LRVlfSUQgYW5kIEdUTV9BU1NFVFNfU0VDUkVUX0FDQ0VTU19LRVkaZnRoaXMuYnVja2V0ID09ICcnIHx8ICh0aGlzLmVuZHBvaW50ICE9ICcnICYmIHRoaXMuYWNjZXNzX2tleV9pZCAhPSAnJyAmJiB0aGlzLnNlY3JldF9hY2Nlc3Nfa2V5ICE9ICcnKUoECAgQCUoECAkQCkoECAoQC1IPbWF4X2Fzc2V0X2J5dGVzUhZtYXhfY29waWVkX2Fzc2V0X2J5dGVzUg9vcmdfcXVvdGFfYnl0ZXNCQFo+Z2l0aHViLmNvbS9yZWxpYW50LWxhYnMvcmVsaWFudC9nZW4vcmVsaWFudC9jb25maWcvdjE7Y29uZmlndjFiBnByb3RvMw", [file_buf_validate_validate, file_forge_v1_forge]);
 
 /**
  * GtmConfig is who gets GTM (the go-to-market workspace) and how its
@@ -21,20 +21,25 @@ export const file_reliant_config_v1_gtm_config: GenFile = /*@__PURE__*/
  * ServerProcessConfig, which every server role loads, because the API server
  * (nav, GtmService) and the worker (the agent's GTM tools) must give one
  * answer from one setting; nothing else reads it, so no other role's env
- * carries it (pkg/config's gateway reach test). internal/featuregate turns allowed_org_ids into the Gate every
- * GTM surface asks. The rules every config here follows are in config.proto's
- * header.
+ * carries it (pkg/config's gateway reach test). internal/featuregate builds
+ * the Gate every GTM surface asks: GTM is on in an org that holds
+ * control-plane's "gtm" org entitlement, or that allowed_org_ids lists. The
+ * rules every config here follows are in config.proto's header.
  *
  * @generated from message reliant.config.v1.GtmConfig
  */
 export type GtmConfig = Message<"reliant.config.v1.GtmConfig"> & {
   /**
-   * The organizations GTM is on for, comma-separated; none turns GTM off
-   * everywhere (the kill switch). A person sees GTM only in a listed org they
-   * are a live member of. The loader trims each element and drops blank
-   * ones, so " a, ,b" means a and b.
+   * Deprecated: grant the org control-plane's "gtm" org entitlement instead
+   * (DeployAdminService.GrantOrgEntitlement there, feature "gtm"; owner,
+   * 2026-11-29). It keeps working until a future major removes it: GTM is on
+   * in an org listed here OR entitled there, for its live members only. An
+   * empty list no longer turns GTM off everywhere; revoking the entitlement
+   * (RevokeOrgEntitlement) is how GTM is withdrawn from an entitled org. The
+   * loader trims each element and drops blank ones, so " a, ,b" means a and b.
    *
-   * @generated from field: repeated string allowed_org_ids = 1;
+   * @generated from field: repeated string allowed_org_ids = 1 [deprecated = true];
+   * @deprecated
    */
   allowedOrgIds: string[];
 
@@ -58,6 +63,21 @@ export type GtmConfig = Message<"reliant.config.v1.GtmConfig"> & {
    * @generated from field: bool attach_from_chat_enabled = 3;
    */
   attachFromChatEnabled: boolean;
+
+  /**
+   * Whether a person may set a Gmail send-as alias on a channel or an
+   * auto-send rule (from_address). On by default. Every release since
+   * aliases exist (#4178) enforces them when sending (the card hash, the
+   * hold, the rule match and the From read-back); the default was off
+   * until a release enforcing them ran everywhere, so rolling back one
+   * release from here still lands on one that enforces aliases. An
+   * operator can still turn it off (GTM_SEND_AS_ALIAS_ENABLED=false):
+   * then setting an alias is refused (FailedPrecondition); clearing one,
+   * and sending as one already set, still work.
+   *
+   * @generated from field: bool send_as_alias_enabled = 4;
+   */
+  sendAsAliasEnabled: boolean;
 };
 
 /**

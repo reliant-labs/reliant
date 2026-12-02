@@ -112,6 +112,13 @@ The chat and run events, and their props:
 | `workflow_started` | worker | `workflow_id`, `workflow_name`, `workflow_type`, `chat_id`, `project_id`, `is_workspace`, `is_child`, `model_id`, `presets`, `preset_types`, `providers`, `origin` |
 | `workflow_ended` | worker | `workflow_started`'s, plus `duration_ms`, `success`, `error_message`, `iterations` |
 
+`project_opened` is the web app's (`store/projectStore.ts` `selectProject`,
+client `web` or `electron`): a person opening a project in the UI, with
+`project_id` and `is_git_repo`. Until reliant#3444 the API server also sent one
+from every `GetProject` read, which counted reads (a refresh, a link lookup), not
+opens; that emitter is gone, so `GetProject` can declare `NO_SIDE_EFFECTS`. Like
+every web event it is sent only with the user's analytics consent.
+
 **`origin` is who started the chat** (`chats.origin`, `core.ChatOriginLabel`):
 `user` for a chat a person started, `automation` (a schedule, webhook,
 integration or workflow event), `agent` (an agent started it through the API),

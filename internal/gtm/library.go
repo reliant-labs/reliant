@@ -18,7 +18,7 @@ import (
 
 // The strategy library is the embedded idea bank (internal/gtm/library):
 // generic, read-only, the same for every org GTM admits. An org's own
-// strategies and ideas are its rows; they name an entry by library_key.
+// strategies are its rows; they name an entry by library_key.
 
 var libraryKey = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,127}$`)
 
@@ -276,7 +276,8 @@ func (s *service) GetStrategyLibraryEntry(ctx context.Context, actor Actor, in G
 	return libraryEntry(e), nil
 }
 
-// UseLibraryStrategy makes a DRAFT strategy from a bank entry, and
+// UseLibraryStrategy makes a PROPOSED strategy from a bank entry (with the
+// caller's tailor answers and the entry's suggested workflow), and
 // optionally a first DRAFT campaign planning the org's ACTIVE channels that
 // fit the entry's channel types.
 func (s *service) UseLibraryStrategy(ctx context.Context, actor Actor, in UseLibraryStrategyInput) (UseLibraryStrategyResult, error) {
@@ -299,13 +300,25 @@ func (s *service) UseLibraryStrategy(ctx context.Context, actor Actor, in UseLib
 		return UseLibraryStrategyResult{}, s.notFound(ctx, ErrNotFound, "library entry", in.LibraryKey)
 	}
 	entry := libraryEntry(be)
+	workflow := clip(entry.SuggestedWorkflowMD, MaxSuggestedWorkflowLen)
+	if err := checkLibraryFields(entry.Key, in.TailorAnswers, workflow); err != nil {
+		return UseLibraryStrategyResult{}, err
+	}
+	answers, err := tailorAnswersJSON(in.TailorAnswers)
+	if err != nil {
+		return UseLibraryStrategyResult{}, err
+	}
+	evidence, err := evidenceJSON(nil)
+	if err != nil {
+		return UseLibraryStrategyResult{}, err
+	}
 	if in.CreateFirstCampaign {
 		if err := s.ensureChannels(ctx, actor.OrgID); err != nil {
 			return UseLibraryStrategyResult{}, err
 		}
 	}
 	var out UseLibraryStrategyResult
-	err := s.store.InTx(ctx, func(ctx context.Context) error {
+	err = s.store.InTx(ctx, func(ctx context.Context) error {
 		out = UseLibraryStrategyResult{}
 		now := s.now()
 		srow := &store.GtmStrategy{
@@ -313,19 +326,25 @@ func (s *service) UseLibraryStrategy(ctx context.Context, actor Actor, in UseLib
 			Name:         clip(entry.Name, maxStrategyNameLen),
 			GoalMd:       clip(joinNonEmpty("\n\n", entry.SummaryMD, objectiveLine(entry.Objective)), MaxBodyLen),
 			TargetMetric: clip(strings.Join(entry.KPIs, ", "), maxTargetMetricLen),
-			Status:       string(StrategyDraft),
+			Status:       storedStrategyStatus(StrategyProposed),
 			Category:     strPtrOrNil(string(entry.Category)),
 			LibraryKey:   strPtrOrNil(entry.Key),
+			Evidence:     evidence,
 			Revision:     1,
 			CreatedBy:    actor.UserID,
 			UpdatedBy:    actor.UserID,
 			CreatedAt:    now,
 			UpdatedAt:    now,
 		}
+		srow.TailorAnswers, srow.SuggestedWorkflowMd = answers, workflow
+		srow.Source, srow.SourceChatID = strategySource(actor)
 		if err := s.store.CreateStrategy(ctx, srow); err != nil {
 			return err
 		}
-		out.Strategy = strategyFromRow(srow)
+		var err error
+		if out.Strategy, err = strategyFromRow(srow); err != nil {
+			return err
+		}
 		if !in.CreateFirstCampaign {
 			return nil
 		}
@@ -341,7 +360,7 @@ func (s *service) UseLibraryStrategy(ctx context.Context, actor Actor, in UseLib
 			OrgID:             actor.OrgID,
 			Name:              clip(name, MaxCampaignNameLen),
 			Status:            string(CampaignDraft),
-			StrategyID:        srow.ID,
+			StrategyID:        &srow.ID,
 			PlannedChannelIds: plannedChannels(entry.ChannelTypes, channels),
 			PlannedFormats:    []string{},
 			Revision:          1,

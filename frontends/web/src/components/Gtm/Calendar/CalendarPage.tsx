@@ -31,6 +31,8 @@ import { gtmServiceKeys, useListItems, useUpdateItem } from "@/hooks/gtm-service
 import { useMediaQuery } from "@/hooks/useMediaQuery";
 import { keepPreviousInOrg, keyNamesOrg } from "@/lib/orgScope";
 
+import { CALENDAR_ASK_PROMPT } from "../shared/askAgent";
+import { AskAgentButton } from "../shared/AskAgentButton";
 import { GtmShell, useGtmOrgId } from "../shared/GtmShell";
 import { ItemDialog } from "../shared/ItemDialog";
 import { canEdit } from "../shared/lifecycle";
@@ -174,16 +176,19 @@ export function GtmCalendarView() {
 
   return (
     <>
-      <PageHeader
-        title="Calendar"
-        meta={
-          <>
-            <span>What goes out when.</span>
-            <span>Drag to reschedule. Scheduling never publishes.</span>
-          </>
-        }
-        className=""
-      />
+      <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
+        <PageHeader
+          title="Calendar"
+          meta={
+            <>
+              <span>What goes out when.</span>
+              <span>Drag to reschedule. Scheduling never publishes.</span>
+            </>
+          }
+          className=""
+        />
+        <AskAgentButton slug="calendar" prompt={CALENDAR_ASK_PROMPT} />
+      </div>
       <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Filter the calendar">
         <select aria-label="Channel" className={FILTER} value={channelFilter} onChange={(e) => setFilter("channel", e.target.value)}>
           <option value="">All channels</option>
@@ -243,7 +248,7 @@ export function GtmCalendarView() {
           ) : null}
         </>
       )}
-      <ItemDialog item={items.find((i) => i.id === openId) ?? null} onClose={() => setOpenId(null)} />
+      <ItemDialog itemId={openId} item={items.find((i) => i.id === openId)} onClose={() => setOpenId(null)} />
     </>
   );
 }
@@ -322,7 +327,7 @@ function Agenda({
                   const channel = channels.find((c) => c.id === i.channelId);
                   return (
                     <li key={i.id}>
-                      <button type="button" onClick={() => onOpen(i.id)} className="flex w-full items-start gap-3 px-3 py-2.5 text-left hover:bg-ink/5">
+                      <button type="button" onClick={() => onOpen(i.id)} className="flex w-full items-start gap-3 px-3 py-2.5 text-left hover:bg-ink/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring">
                         <span
                           aria-hidden="true"
                           className="mt-1.5 size-2 shrink-0 rounded-full"

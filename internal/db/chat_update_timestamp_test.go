@@ -2,10 +2,13 @@ package db
 
 import (
 	"context"
+	"os"
+	"os/exec"
 	"testing"
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/reliant-labs/forge/pkg/testkit"
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/stretchr/testify/require"
 )
@@ -23,17 +26,26 @@ import (
 // apart, both claiming Zulu. Any timeline rebuilt from those artifacts is
 // wrong, and nothing downstream can detect it.
 //
-// time.Local is pinned to a non-UTC zone for the duration of the test. Without
-// that, the test would pass on a UTC machine whether or not the bug is
-// present — a guard that cannot fail, which is worse than no guard.
+// Run in a child with a non-UTC TZ from process startup. Reassigning time.Local
+// races with the warm database supply's background copies and drops, even in
+// a non-parallel test. The child still runs the real database assertions below.
 func TestCreateChatUpdateStampsUTC(t *testing.T) {
+	testkit.Slow(t, "runs the timestamp regression in a separate process with a non-UTC timezone")
+	if os.Getenv("RELIANT_TEST_CHAT_TIMESTAMP_CHILD") != "1" {
+		binary, err := os.Executable()
+		require.NoError(t, err)
+		cmd := exec.CommandContext(context.Background(), binary, "-test.run=^TestCreateChatUpdateStampsUTC$")
+		cmd.Env = append(os.Environ(), "TZ=Etc/GMT+4", "RELIANT_TEST_CHAT_TIMESTAMP_CHILD=1")
+		output, err := cmd.CombinedOutput()
+		require.NoError(t, err, "%s", output)
+		return
+	}
+	_, offset := time.Now().Zone()
+	require.Equal(t, -4*60*60, offset, "the regression must run outside UTC")
+
 	repo, cleanup := setupTestDB(t)
 	defer cleanup()
 	ctx := context.Background()
-
-	originalLocal := time.Local
-	time.Local = time.FixedZone("TEST-0400", -4*60*60)
-	t.Cleanup(func() { time.Local = originalLocal })
 
 	chatID := uuid.New().String()
 	now := time.Now().UTC()

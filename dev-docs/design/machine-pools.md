@@ -97,7 +97,7 @@ The migration is backward-compatible. A release that does not know the column
 sees a pool-bound trigger with no daemon, and fails it loudly ("trigger's
 daemon no longer exists") instead of running it on some other machine.
 
-Migration `20261130155200_machine_pool_priority` (reliant#4091, priority
+Migration `20261130215301_machine_pool_priority` (reliant#4091, priority
 placement):
 
 - `machine_pools.reserved_slots`, `reserved_min_priority` (default 0): on
@@ -118,13 +118,15 @@ A workflow declares its priority with `placement: {priority: <int | CEL over
 trigger>}`. It is not `concurrency.priority`: that orders one workflow's own
 waiting firings for its own cap; `placement.priority` orders the runs of every
 workflow sharing a pool for the pool's slots, and decides which may use its
-reserved slots.
+reserved slots. How placement uses all of this: "Priority and reserved slots"
+below.
 
 ## Placement
 
-`internal/machinepool`: `Decide(pool, members)` is the whole policy, as a pure
-function. `Placer` reads its inputs (`store.ListMachinePoolMembers`: phase,
-install, synced catalog, live runs, all in one query) and owns the
+`internal/machinepool`: `DecideTurn(pool, members, turn)` is the whole policy,
+as a pure function (`Decide` is it for a run outside the queue). `Placer`
+reads its inputs (`store.ListMachinePoolMembers`: phase, install, synced
+catalog, live runs, all in one query; the pool's queue, below) and owns the
 in-transaction slot guard.
 
 Rules, in order:
@@ -132,17 +134,21 @@ Rules, in order:
 1. **Eligible**: the project is installed on the member, it has not failed or
    been removed, and its catalog digest equals the pool's **expected catalog**.
    Each member passed over is reported with its reason.
-2. Among eligible **connected** members with a free slot
-   (`live_runs < max_runs_per_member`, or no limit), pick the one with the
-   fewest live runs. Ties break on name, then id, so placement is deterministic.
+2. Among eligible **connected** members with a slot free for the run's
+   priority (`live_runs < cap(p)`, or no limit; see "Priority and reserved
+   slots"), pick the one with the fewest live runs, unless the runs ahead of
+   it in the pool's queue are owed every slot it could use: then it waits its
+   turn. Ties break on name, then id, so placement is deterministic.
 3. Otherwise a **starting** member, in the same order. The run's preflight
    waits for it.
 4. Otherwise a **suspended** member: the run is pinned to it, and the run's
    preflight wakes it (the trigger's `daemon:resume` grant is minted for every
    member).
 5. Otherwise **queue**. The fire's event stays pending, with a reason such as
-   `waiting for a machine in pool cicd (a: full (3/3 runs); b: disconnected)`.
-   The redriver re-fires it every ~2 minutes and expires it after 24 hours.
+   `waiting for a machine in pool cicd (2 runs ahead at priority ≥ 0; a: full (3/3 runs); b: disconnected)`,
+   and keeps its place in the pool's queue. The redriver fires it again when a
+   slot is free for it (the pool wake), as well as on its own redrive, and
+   expires it after 24 hours.
 
 A machine's phase is computed exactly as a trigger's `machine_state`
 (attachment lease, then lifecycle), so a pool and a trigger never disagree
@@ -185,13 +191,132 @@ capacity.
 `live_runs` counts the chats with `machine_pool_id = pool` and
 `active_daemon_id = member` whose newest root run is live (pending, active,
 paused). It is read twice: once to choose, and once inside the launch
-transaction (`Spec.Guard`) after `SELECT … FOR UPDATE` on the pool row. If a
-concurrent launch took the last slot, the guard declines `pool member busy`,
-and the fire re-places, up to 3 times.
+transaction (`Spec.Guard`, `SlotGuardFor`) after `SELECT … FOR UPDATE` on the
+pool row. If a concurrent launch took the last slot, the guard declines `pool
+member busy`, and the fire re-places, up to 3 times.
+
+The queue's gate is checked the same way: once to choose, and authoritatively
+inside the guard, under the pool's row lock, against the queue and the members
+as they are then. A run the gate turns away there waits (its reason starts
+with `waiting for a machine in pool`); one it admits is taken out of the queue
+in the same transaction that places it. The pool's lock is taken before the
+workflow-capacity lock (`composeGuards(SlotGuardFor, capacity)`), as before:
+never the other way round, or a mixed-version fleet could deadlock.
 
 A resumed fire (its event already launched) is **never re-placed**. The chat
 exists and is pinned to its member, and moving it would split the run from its
 checkout.
+
+## Priority and reserved slots
+
+reliant#4091 (owner decision 2026-11-30). A pool with `max_runs_per_member > 0`
+is a shared resource that runs of many workflows wait for. Before the queue,
+nothing ordered them across workflows: whoever was fired again first after a
+slot freed took it. On 2026-11-30 control-plane's main-red-fix waited 19
+minutes behind pr review runs on pool `pipeline` (one member, 10 slots): its
+pending firing was a capacity head (`concurrency: {per_member: 4, max_running:
+8}`), which the redriver fires again only when its own workflow frees a slot
+or every 5 minutes (`CapacityHeadRedriveInterval`), while `pr`'s head was
+fired again in the same pass that freed the pool slot, and took it each time.
+
+### Placement priority
+
+An int32, higher first, default 0, resolved **once** per firing or run and
+recorded:
+
+- A trigger firing (path A): the event's own (`FireTrigger`'s
+  `placement_priority`, recorded at creation), else the activation's
+  (`triggers.placement_priority`), else the workflow's `placement.priority` (an
+  integer, or a CEL expression over the same `trigger` root as
+  `concurrency.priority`; one that does not evaluate logs and is 0), else 0.
+  Recorded in `trigger_events.placement_priority` the first time the fire
+  needs it (`triggers.placementPriority`).
+- A workflow's `daemon: {pool: …}` (path B, `PlaceRunOnMachinePool`): the
+  priority recorded on the firing that launched its chat, else the workflow's
+  `placement.priority` when it is an integer literal
+  (`PlaceRunInput.Priority`; a CEL expression is over `trigger` and only a
+  firing can evaluate it), else 0.
+
+### Reserved slots
+
+A pool's `reserved_slots` R and `reserved_min_priority` P (see "Data model"):
+`Pool.Cap(p)` is `max_runs_per_member - R` for a declared priority below P,
+and `max_runs_per_member` otherwise. R = 0 is the rule before the queue.
+
+### The queue
+
+`machine_pool_waiters`, one row per waiting run: `event:<trigger_event_id>`
+or `run:<workflow_id>/<scope>`. A placement that waits (Queue, Wake, or turned
+away by the gate) **enrolls**: an upsert that keeps its `seq` and
+`enqueued_at` and refreshes `last_seen_at` and its priority. It is
+**dequeued** in the transaction that places it.
+
+- **Order**: effective priority (declared priority + one for every
+  `PriorityAgingInterval`, 15 minutes, waited) highest first, then `seq`.
+  Aging orders the queue only; reserved slots go by the declared priority.
+- **Gate** (`Admits`): the free slots of the members that can take a run now
+  (eligible, connected, verified) are handed to the counted waiters ahead, in
+  order, each taking one it may use (a reserved one first when it may); the
+  run may take a slot only if one it may use is left, and its member has room
+  under `cap(p)`. A run not in the queue yet (a first fire) is behind every
+  waiter. With no waiter and no reservation this is placement as before.
+- **Who waits**: a firing whose event is still pending and whose trigger still
+  places on the pool; a run whose workflows row is live and has no placement
+  at its scope. Anything else holds no place, whatever its row says, and the
+  redriver deletes it.
+- **Who counts** for the gate: a waiter that asked within `WaiterTTL` (15
+  minutes). A pending firing is fired again at least every
+  `CapacityHeadRedriveInterval` (a capped head) or every pass (an uncapped
+  one), and a waiting run asks at least every 5 minutes, so a live waiter
+  stays counted; one that stopped asking stops holding others back, but keeps
+  its place for 24 hours. The pool wake treats every pending firing as queued
+  whatever its `last_seen_at`, so a head never drops out of the queue while
+  its event is pending.
+- **Capped firings**: a firing whose workflow declares `concurrency` enrolls
+  only while its own scope admits it next (`NextAdmissibleTriggerCapacityEvent`
+  is this event): one held by its workflow's cap never holds back other
+  workflows. A fire that declines for workflow capacity is dequeued.
+
+### Waking
+
+- **Pool wake** (the redriver, every pass, before the stale-event redrive and
+  independent of `CapacityHeadRedriveInterval`): for each pool a firing waits
+  for, hand its free slots to the queue in order (`Placer.Wakeable`) and fire
+  again the firings that get one. This is the fix for the 19 minutes: a
+  pool-waiting capacity head is fired as soon as the pool has room for it.
+- **Hand-off**: a fire the gate turns away fires the firings now owed a slot
+  (`handPoolTurn`), as `capacityWake.wakeNext` does within a workflow's scope.
+  So does a fire its workflow's capacity turns away after it passed the pool's
+  guard.
+- Runs waiting for a pool (path B) are not woken: they ask again on their own
+  timer, at most `placeRunWaitMax` (5 minutes) apart. A freed slot may sit up
+  to that long for a high-priority run of this kind; the gate still keeps it
+  from lower runs that arrive meanwhile.
+
+### Starvation bounds
+
+- Aging: a run that has waited W outranks every newer arrival below
+  `p + W/15m`.
+- Dead waiters (settled firing, ended or placed run, silent past `WaiterTTL`)
+  never block anyone.
+- The 24-hour expiry of a pending firing, and of a run's wait, still applies.
+- Reserved slots keep room for high-priority runs on every member.
+- A running run is never preempted.
+
+### Rolling deploys
+
+A worker older than the queue ignores the table: it places without the gate
+and the reservation, as before. While both run, an old worker can take a slot
+a waiter was owed; the next pass of a new one restores the order. Nothing is
+lost either way.
+
+### Visibility
+
+`ListMachinePools` returns each pool's `reserved_slots`,
+`reserved_min_priority` and `waiting`: the counted waiters in order, with
+position, priority, effective priority, `enqueued_at`, and the firing (event,
+trigger) or run (workflow id, scope), the workflow's name and the chat. A
+waiting firing's `outcome_detail` carries its reason, with its place.
 
 ## Concurrency follows the pool
 

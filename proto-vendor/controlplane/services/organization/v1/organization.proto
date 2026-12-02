@@ -376,12 +376,15 @@ service OrganizationService {
   // --- Features by request (forge docs/proposals/ml-workloads.md §4.1) ------
   //
   // Some features are granted to an org by Reliant, not bought or switched on
-  // by the org itself: today only "ml" (ML training and inference, early
-  // access). Reliant staff grant and revoke them with
+  // by the org itself: "engine" (Reliant Engine, approval-gated sign-up),
+  // "gtm" (reliant's go-to-market workspace) and "ml" (ML training and
+  // inference, early access). Reliant staff grant and revoke them with
   // DeployAdminService.GrantOrgEntitlement / RevokeOrgEntitlement. The
-  // authoritative gate is server-side: every rpc of a gated feature refuses an
-  // org without the entitlement with PermissionDenied, reason
-  // FEATURE_NOT_ENTITLED and metadata feature=<feature>. These two rpcs let a
+  // authoritative gate is server-side: every control-plane rpc of a gated
+  // feature refuses an org without the entitlement with PermissionDenied,
+  // reason FEATURE_NOT_ENTITLED and metadata feature=<feature>; reliant gates
+  // "engine" and "gtm" itself, from
+  // AccessTokenInternalService.ResolveEntitledOrgs. These two rpcs let a
   // console predict that gate and ask for access; they never grant anything.
 
   // GetMyOrgEntitlements reports, for every feature that is granted by
@@ -424,7 +427,7 @@ message GetMyOrgEntitlementsRequest {
 
 message GetMyOrgEntitlementsResponse {
   // One entry per feature granted by request, whether or not the org has it,
-  // ordered by feature. Today: "ml".
+  // ordered by feature. Today: "engine", "gtm", "ml".
   repeated OrgFeatureEntitlement features = 1;
 }
 

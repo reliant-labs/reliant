@@ -30,10 +30,10 @@ func (s *Service) CreateItem(
 		BodyMD:       m.GetBodyMd(),
 		ChannelID:    m.GetChannelId(),
 		CampaignID:   m.GetCampaignId(),
-		IdeaID:       m.GetIdeaId(),
 		ScheduledAt:  scheduled,
 		EmailTo:      m.GetEmailTo(),
 		EmailSubject: m.GetEmailSubject(),
+		ContactID:    m.GetContactId(),
 	})
 	if err != nil {
 		return nil, wireErr(err)

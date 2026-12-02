@@ -38,12 +38,13 @@ import { defineFixturePack, type FixturePack } from "../transport";
 import catalogJson from "./data/catalog.json?raw";
 import { accountScenarioHandlers } from "./handlers/account";
 import { chatHandlers } from "./handlers/reliant/chats";
-import { gtmAccess } from "./handlers/reliant/gtm";
+import { gtmAccess, gtmHandlers } from "./handlers/reliant/gtm";
 import { serve } from "./handlers/serve";
 import { settingsHandlers } from "./handlers/reliant/settings";
 import { chatStreamEvents, untilAborted } from "./handlers/reliant/streaming";
 import { DATA_ANCHOR, packJson } from "./packJson";
 import { agentsChatHandlers, agentsChatStream } from "./overlays/agents";
+import { imageScrollChatStream, imageScrollHandlers } from "./overlays/imageScroll";
 import { projectGroupsDefaultScopeOverlay, projectGroupsNewChatOverlay, projectGroupsOverlay } from "./overlays/projectGroups";
 import { chartHoverHandlers, sandboxesHandlers } from "./overlays/dashboards";
 import { chatScopeHandlers } from "./overlays/chatScope";
@@ -375,10 +376,26 @@ export const SHOP_OVERLAYS: Readonly<Record<string, ShopOverlay>> = {
       scenario: agentsChatHandlers(),
       routes: (router) => router.service(StreamingService, { streamChatUpdates: (req: StreamChatUpdatesRequest, ctx) => agentsChatStream(req, ctx) }),
     }),
+  /** A long chat opened by URL, never listed: most turns carry an image (generated, presented, markdown), GetAttachment answers with slow real PNG bytes (overlays/imageScroll.ts); for e2e/visual/chat-image-scroll.measure.ts. */
+  "chat-image-scroll": () =>
+    defineFixturePack({
+      name: "chat-image-scroll",
+      scenario: imageScrollHandlers(),
+      routes: (router) => router.service(StreamingService, { streamChatUpdates: (req: StreamChatUpdatesRequest, ctx) => imageScrollChatStream(req, ctx) }),
+    }),
   /** The platform's Sandboxes dashboard opened by URL under shop's release dashboards (overlays/dashboards.ts). */
   "sandboxes-dashboard": () => defineFixturePack({ name: "sandboxes-dashboard", scenario: sandboxesHandlers }),
   /** The phone's project pickers: both projects on the cloud machine, ListChats and StartChat requests noted, StartChat still refused. */
   "project-pickers": projectPickers,
+  /**
+   * GTM before the first strategy: Strategies' first run (the library strip), campaigns with no
+   * strategy. Access stays early-access's to grant: this layer leaves GetGtmAccess alone.
+   */
+  "gtm-first-run": () =>
+    defineFixturePack({
+      name: "gtm-first-run",
+      scenario: Object.fromEntries(Object.entries(gtmHandlers({ firstRun: true })).filter(([key]) => key !== `${GtmService.typeName}/GetGtmAccess`)),
+    }),
   /** Every read no fixture answers gets the empty response (the screenshot harness only). */
   "empty-reads": emptyReads,
   /**

@@ -2421,8 +2421,7 @@ export const WorktreeService: GenService<{
     output: typeof CreateWorktreeResponseSchema;
   },
   /**
-   * forge:custom — authorizes through the project, and creates its main worktree when none exists
-   * forge:lint-disable-next-line forge-idempotency-read-undeclared: writes as it reads: it creates the project's main worktree row when it has none
+   * forge:custom — authorizes through the project; retains legacy main-worktree repair during stage one
    *
    * @generated from rpc reliant.v1.WorktreeService.ListWorktrees
    */

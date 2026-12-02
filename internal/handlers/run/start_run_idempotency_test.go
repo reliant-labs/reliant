@@ -16,6 +16,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/errreason"
 	run "github.com/reliant-labs/reliant/internal/handlers/run"
+	"github.com/reliant-labs/reliant/internal/launch"
 	"github.com/reliant-labs/reliant/internal/runstart"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/pkg/config"
@@ -219,6 +220,30 @@ func TestStartRun_AFailedStartReleasesTheKey(t *testing.T) {
 	require.Empty(t, f.keys.CompleteRunStartKeyCalls())
 }
 
+func TestStartRun_DelegatedRefusalReleasesOnlyDefinitiveValidation(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name    string
+		err     error
+		release bool
+	}{
+		{"invalid input", svcerr.InvalidArgument("missing user message"), true},
+		{"launch validation", &launch.ValidationError{Kind: launch.ValidationFailedPrecondition, Reason: "invalid workflow"}, true},
+		{"uncertain precondition", svcerr.FailedPrecondition("acceptance unknown"), false},
+		{"uncertain internal", svcerr.Internal("read-back failed"), false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newStartFixture(t, proceedUnder("g1"), tc.err, nil)
+			req := keyedStart("k1")
+			req.SessionId = "chat-1"
+			_, err := f.svc.StartRun(run.AuthedContext(t), connect.NewRequest(req))
+			require.Error(t, err)
+			require.Equal(t, tc.release, len(f.keys.ReleaseRunStartKeyCalls()) == 1)
+			require.Empty(t, f.keys.CompleteRunStartKeyCalls())
+		})
+	}
+}
+
 // A run that started but could not be read back stays bound: a retry
 // replays it rather than starting a second.
 func TestStartRun_AStartedRunNotReadBackStaysBound(t *testing.T) {
@@ -267,24 +292,41 @@ func TestStartRun_PostAcceptErrorRetainsGeneration(t *testing.T) {
 	require.Equal(t, "run-1", f.keys.CompleteRunStartKeyCalls()[0].RunID)
 }
 
-func TestStartRun_NoMessagesFailedCompleteKeepsStartIdentity(t *testing.T) {
+func TestStartRun_LocalRecoveryFailureRetainsUncertainBinding(t *testing.T) {
 	t.Parallel()
-	f := newStartFixture(t, proceedUnder("g1"), nil, nil)
-	f.keys.CompleteRunStartKeyFunc = func(context.Context, string, string, string, string) (bool, error) {
-		return false, errors.New("connection lost")
+	f := newStartFixture(t, proceedUnder("g1"), errors.New("read-back failed after acceptance"), nil)
+	var hash string
+	released := false
+	attempt := 0
+	f.keys.ClaimRunStartKeyFunc = func(_ context.Context, a store.RunStartKeyClaimArgs) (store.RunStartKeyClaim, error) {
+		attempt++
+		if attempt == 1 {
+			hash = a.RequestHash
+			return proceedUnder("g1"), nil
+		}
+		if a.RequestHash != hash && !released {
+			return store.RunStartKeyClaim{Outcome: store.RunStartKeyConflict}, nil
+		}
+		// The lease expired: this attempt inherits the original uncertainty.
+		return store.RunStartKeyClaim{Outcome: store.RunStartKeyProceed, Generation: "g1", Recovering: !released}, nil
 	}
-	request := keyedStart("empty-start")
-	request.Messages = nil
-	_, err := f.svc.StartRun(run.AuthedContext(t), connect.NewRequest(request))
-	require.NoError(t, err)
-	f.keys.CompleteRunStartKeyFunc = func(context.Context, string, string, string, string) (bool, error) { return true, nil }
-	_, err = f.svc.StartRun(run.AuthedContext(t), connect.NewRequest(request))
-	require.NoError(t, err)
-	starts := f.chats.StartChatCalls()
-	require.Len(t, starts, 2)
-	require.Empty(t, starts[0].Req.Msg.Messages)
-	require.NotEmpty(t, starts[0].Req.Msg.GetClientMessageId())
-	require.Equal(t, starts[0].Req.Msg.GetClientMessageId(), starts[1].Req.Msg.GetClientMessageId())
+	f.keys.ReleaseRunStartKeyFunc = func(context.Context, string, string, string) error {
+		released = true
+		return nil
+	}
+	_, err := f.svc.StartRun(run.AuthedContext(t), connect.NewRequest(keyedStart("k1")))
+	require.Error(t, err)
+	f.repo.ListProjectsFunc = func(context.Context, db.ProjectFilters) ([]*db.Project, error) {
+		return nil, errors.New("transient project lookup failure")
+	}
+	_, err = f.svc.StartRun(run.AuthedContext(t), connect.NewRequest(keyedStart("k1")))
+	require.Error(t, err)
+	require.Empty(t, f.keys.ReleaseRunStartKeyCalls())
+	other := keyedStart("k1")
+	other.Mode = "plan"
+	_, err = f.svc.StartRun(run.AuthedContext(t), connect.NewRequest(other))
+	require.Equal(t, connect.CodeAlreadyExists, svcerr.Code(err))
+	require.Len(t, f.chats.StartChatCalls(), 1)
 }
 
 func TestStartRun_FailedCompleteRecoversOriginalRun(t *testing.T) {

@@ -26,8 +26,6 @@ import (
 // which cannot import this package.
 var featureGatedTools = map[string]featuregate.Feature{
 	// GTM (gtm_tools.go): every GTM tool, reads and send alike.
-	ToolListGtmIdeas:           featuregate.GTM,
-	ToolSaveGtmIdea:            featuregate.GTM,
 	ToolListGtmStrategies:      featuregate.GTM,
 	ToolSaveGtmStrategy:        featuregate.GTM,
 	ToolListGtmStrategyLibrary: featuregate.GTM,
@@ -50,11 +48,16 @@ var featureGatedTools = map[string]featuregate.Feature{
 	// GTM outreach (gtm_outreach_tools.go).
 	ToolListGtmCampaignSteps:  featuregate.GTM,
 	ToolUpdateGtmCampaignStep: featuregate.GTM,
+	ToolSaveGtmProspect:       featuregate.GTM,
+	ToolListGtmProspects:      featuregate.GTM,
+	ToolSetGtmProspectStatus:  featuregate.GTM,
 	// GTM voice (gtm_voice_tools.go).
 	ToolGetGtmDraftingBrief: featuregate.GTM,
 	ToolGetGtmCampaignBrief: featuregate.GTM,
 	ToolListGtmAngles:       featuregate.GTM,
 	ToolSaveGtmAngle:        featuregate.GTM,
+	// A sent email's stored thread (gtm_thread_tools.go).
+	ToolGetGtmThread: featuregate.GTM,
 }
 
 // featureGatedOverride replaces featureGatedTools for the length of a test

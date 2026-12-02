@@ -191,3 +191,50 @@ func (m *MockMembership) IsMemberCalls() []MockMembershipIsMemberCall {
 
 // Compile-time check.
 var _ Membership = (*MockMembership)(nil)
+
+// forge:section MockEntitledOrgs
+// forge:hash=e19113a8af075bab0ac09b59bb769d4296f8cd53e9b8112ba8cd89d72441105e
+
+// MockEntitledOrgs is a test mock for the EntitledOrgs interface.
+//
+// The embedded contractkit.Recorder records every call so tests can
+// assert call counts and captured arguments; each method's <Method>Calls
+// returns its calls with every argument as a named, typed field. Set
+// XxxFunc fields to override per-method behaviour; unset methods return the
+// canonical "MockEntitledOrgs.<Method>Func not set" error.
+type MockEntitledOrgs struct {
+	contractkit.Recorder
+	ResolveEntitledOrgsFunc func(context.Context, string) ([]string, error)
+}
+
+// ResolveEntitledOrgs records the call and delegates to ResolveEntitledOrgsFunc when set.
+func (m *MockEntitledOrgs) ResolveEntitledOrgs(ctx context.Context, feature string) ([]string, error) {
+	m.Recorder.Record("ResolveEntitledOrgs", ctx, feature)
+	if m.ResolveEntitledOrgsFunc != nil {
+		return m.ResolveEntitledOrgsFunc(ctx, feature)
+	}
+	return nil, contractkit.MockNotSet("MockEntitledOrgs", "ResolveEntitledOrgs")
+}
+
+// MockEntitledOrgsResolveEntitledOrgsCall is one recorded call of MockEntitledOrgs.ResolveEntitledOrgs, one
+// field per parameter.
+type MockEntitledOrgsResolveEntitledOrgsCall struct {
+	Ctx     context.Context
+	Feature string
+}
+
+// ResolveEntitledOrgsCalls returns every recorded ResolveEntitledOrgs call, oldest first, with
+// its arguments typed. It reads the same log as Calls("ResolveEntitledOrgs").
+func (m *MockEntitledOrgs) ResolveEntitledOrgsCalls() []MockEntitledOrgsResolveEntitledOrgsCall {
+	var out []MockEntitledOrgsResolveEntitledOrgsCall
+	for _, c := range m.Recorder.Calls("ResolveEntitledOrgs") {
+		var r MockEntitledOrgsResolveEntitledOrgsCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Feature, _ = c.Args[1].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// Compile-time check.
+var _ EntitledOrgs = (*MockEntitledOrgs)(nil)

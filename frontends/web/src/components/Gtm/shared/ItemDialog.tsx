@@ -1,8 +1,8 @@
 // Copyright (c) 2026 Reliant Labs
 
 /**
- * One post, email or video, opened from the calendar, a campaign's board or
- * an idea: its format and channel, its body, where and when it goes out, its
+ * One post, email or video, opened from the calendar or a campaign's board:
+ * its format and channel, its body, where and when it goes out, its
  * files, its claim-check findings, and what a person may do with it
  * (lifecycle.ts): approve, schedule, pause or resume, and edit. A sheet on a
  * phone.
@@ -21,33 +21,99 @@
  *     person resolves it: it went out (its Gmail id), or it did not (the hold
  *     is released) — ResolveItemSend.
  * A SENT item is read-only.
+ *
+ * The dialog reads the item itself (GetItem, by id): a list row the caller
+ * hands in is only a seed for the first paint. So after an edit, an approval
+ * or a conflict's refetch the dialog shows the current content, status and
+ * revision, and the next save goes on that revision, even once the item has
+ * left the list it was opened from. A write's own answer counts too, so
+ * nothing older shows for the round trip before the read catches up.
+ *
+ * An open edit is never thrown away by a change from elsewhere: the editor
+ * keeps the person's text on the revision it started from and says the item
+ * changed; its save then conflicts, and the conflict starts it again from the
+ * current version.
  */
 
-import { Code } from "@connectrpc/connect";
+import { Code, ConnectError } from "@connectrpc/connect";
 import { AlertTriangle, CalendarCheck, CheckCircle2, ExternalLink, Hand, Pause, Pencil, Play } from "lucide-react";
-import { useEffect, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useState } from "react";
 
 import Button from "@/components/forge-ui/button";
 import Input from "@/components/forge-ui/input";
-import Link from "@/components/forge-ui/link";
 import Modal from "@/components/forge-ui/modal";
 import SkeletonLoader from "@/components/forge-ui/skeleton_loader";
 import Tag from "@/components/forge-ui/tag";
 import Textarea from "@/components/forge-ui/textarea";
 import { GtmChannelMode, GtmChannelStatus, GtmClaimFindingKind, GtmItemFormat, GtmItemStatus, type GtmChannel, type GtmClaimFinding, type GtmItem } from "@/gen/reliant/v1/gtm_pb";
-import { useCheckClaims, useGetIdea, useListCampaigns, useListChannels, useResolveItemSend, useUpdateItem } from "@/hooks/gtm-service-hooks_gen";
-import { gtmIdeaPath } from "@/lib/paths";
+import { useCheckClaims, useGetItem, useListCampaigns, useListChannels, useResolveItemSend, useUpdateItem } from "@/hooks/gtm-service-hooks_gen";
 
 import { AssetPanel } from "./Assets";
 import { useGtmOrgId } from "./GtmShell";
 import { canApprove, canEdit, canMarkPublished, canPause, canResume, canSchedule, editReturnsToReview, isEmailItem, isHeld, postsByHand } from "./lifecycle";
 import { EmailSendNote, PersonActionButton, PersonActionDialog, PersonOnlyTag } from "./PersonAction";
 import { Fields, formatAndChannel, formatLabel, formatWhen, ITEM_FORMATS, ItemStatusBadge, OutboundLink } from "./ui";
-import { useGtmWriteError } from "./writes";
+import { isRevisionConflict, useGtmWriteError } from "./writes";
 
-export function ItemDialog({ item, onClose }: { item: GtmItem | null; onClose: () => void }) {
-  if (!item) return null;
-  return <OpenItemDialog key={item.id} item={item} onClose={onClose} />;
+/**
+ * `itemId` is the open item (null: closed); `item` is the caller's copy of
+ * it, if it has one, shown until GetItem answers. A caller with only an item
+ * (no id) passes `item` alone.
+ */
+export function ItemDialog({ itemId, item, onClose }: { itemId?: string | null; item?: GtmItem | null; onClose: () => void }) {
+  const id = itemId ?? item?.id ?? null;
+  if (!id) return null;
+  return <LiveItemDialog key={id} id={id} seed={item?.id === id ? item : undefined} onClose={onClose} />;
+}
+
+/** A write in the dialog hands back the item it wrote, so the dialog shows that revision at once. */
+const ItemSavedContext = createContext<(item: GtmItem | undefined) => void>(() => {});
+
+/** The newest of the candidates, by revision; the first wins a tie. */
+export function newestItem(...candidates: (GtmItem | undefined)[]): GtmItem | undefined {
+  return candidates.reduce<GtmItem | undefined>((best, c) => (c && (!best || c.revision > best.revision) ? c : best), undefined);
+}
+
+/**
+ * The newest of: what GetItem has now, what this dialog's last write
+ * returned, and the caller's seed. A NotFound read wins over them all (the
+ * item is gone); any other failed read is a sheet with Try again, or, over a
+ * copy already on screen, a notice above it.
+ */
+function LiveItemDialog({ id, seed, onClose }: { id: string; seed: GtmItem | undefined; onClose: () => void }) {
+  const orgId = useGtmOrgId();
+  const q = useGetItem({ orgId, id }, { enabled: !!orgId });
+  const [saved, setSaved] = useState<GtmItem | undefined>(undefined);
+  // Only this dialog's item: a write that answers another item is not this one's newest.
+  const onSaved = useCallback((written: GtmItem | undefined) => written?.id === id && setSaved((cur) => newestItem(written, cur)), [id]);
+  const notFound = q.isError && ConnectError.from(q.error).code === Code.NotFound;
+  const item = newestItem(q.data?.item, saved, seed);
+  if (notFound || !item) {
+    const failed = q.isError && !notFound;
+    return (
+      <Modal open onClose={onClose} size="lg" sheetOnMobile title={notFound ? "Item not found" : failed ? "Couldn't load this item" : "Loading…"}>
+        {notFound ? (
+          <p className="text-sm text-ink-muted" data-testid="gtm-item-not-found">
+            This item is no longer here. It may have been deleted.
+          </p>
+        ) : failed ? (
+          <div className="space-y-3" data-testid="gtm-item-read-error">
+            <p className="text-sm text-ink-muted">Something went wrong reading it.</p>
+            <Button variant="secondary" size="sm" onClick={() => void q.refetch()} loading={q.isFetching}>
+              Try again
+            </Button>
+          </div>
+        ) : (
+          <SkeletonLoader variant="card" count={1} />
+        )}
+      </Modal>
+    );
+  }
+  return (
+    <ItemSavedContext.Provider value={onSaved}>
+      <OpenItemDialog item={item} readFailed={q.isError} onRetry={() => void q.refetch()} retrying={q.isFetching} onClose={onClose} />
+    </ItemSavedContext.Provider>
+  );
 }
 
 /** The org's channels, for an item's channel name and mode (one cached read shared by every GTM page). */
@@ -60,22 +126,47 @@ export function useGtmChannels(): GtmChannel[] {
 const SELECT =
   "h-9 w-full rounded-md border border-border-strong bg-surface px-2.5 text-sm text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
 
-function OpenItemDialog({ item, onClose }: { item: GtmItem; onClose: () => void }) {
+function OpenItemDialog({
+  item,
+  readFailed,
+  onRetry,
+  retrying,
+  onClose,
+}: {
+  item: GtmItem;
+  readFailed: boolean;
+  onRetry: () => void;
+  retrying: boolean;
+  onClose: () => void;
+}) {
   const orgId = useGtmOrgId();
   const campaigns = useListCampaigns({ orgId, pageSize: 200 }, { enabled: !!orgId });
-  const idea = useGetIdea({ orgId, id: item.ideaId }, { enabled: !!orgId && item.ideaId !== "" });
   const channels = useGtmChannels();
   const channel = channels.find((c) => c.id === item.channelId);
   const campaign = campaigns.data?.campaigns.find((c) => c.id === item.campaignId);
   const isEmail = isEmailItem(item);
-  const [editing, setEditing] = useState(false);
+  // The revision the open editor edits (null: not editing). It follows the item only while the editor holds nothing
+  // the person typed, or after a conflict; otherwise their text stays, on the revision it started from.
+  const [base, setBase] = useState<GtmItem | null>(null);
+  const [dirty, setDirty] = useState(false);
+  const [rebase, setRebase] = useState(false);
+  const editing = base !== null;
   // The body being edited, for the live claim check; null when not editing.
   const [draftBody, setDraftBody] = useState<string | null>(null);
   const checked = useDebounced(editing && draftBody !== null ? draftBody : item.bodyMd, 600);
   const stopEditing = () => {
-    setEditing(false);
+    setBase(null);
+    setDirty(false);
+    setRebase(false);
     setDraftBody(null);
   };
+  const moved = base !== null && base.revision !== item.revision;
+  useEffect(() => {
+    if (moved && (!dirty || rebase)) {
+      setBase(item);
+      setRebase(false);
+    }
+  }, [moved, dirty, rebase, item]);
 
   return (
     <Modal
@@ -93,7 +184,21 @@ function OpenItemDialog({ item, onClose }: { item: GtmItem; onClose: () => void 
       }
     >
       <div className="space-y-5 text-sm" data-testid="gtm-item-dialog">
+        {readFailed && (
+          <p className="flex flex-wrap items-center gap-2 rounded-lg border border-warning/40 bg-warning-surface px-3 py-2 text-warning-ink" role="status" data-testid="gtm-item-read-failed">
+            <AlertTriangle className="size-4 shrink-0" aria-hidden="true" />
+            Couldn't read the latest version of this item; what you see may be out of date.
+            <Button variant="ghost" size="xs" onClick={onRetry} loading={retrying}>
+              Try again
+            </Button>
+          </p>
+        )}
         {isHeld(item) && <HeldSend item={item} />}
+        {item.sentNote && (
+          <p className="rounded-lg border border-warning-border bg-warning-surface px-3 py-2 text-warning-ink" role="status" data-testid="gtm-item-sent-note">
+            {item.sentNote}
+          </p>
+        )}
 
         <Fields
           columns={2}
@@ -105,6 +210,7 @@ function OpenItemDialog({ item, onClose }: { item: GtmItem; onClose: () => void 
             ...(isEmail ? [{ label: "To", value: item.emailTo.length ? item.emailTo.join(", ") : "No recipients yet" }] : []),
             ...(isEmail ? [{ label: "Subject", value: item.emailSubject || "No subject yet" }] : []),
             ...(item.sentBy ? [{ label: "Sent by", value: item.sentBy }] : []),
+            ...(item.sentFrom ? [{ label: "Sent from", value: item.sentFrom }] : []),
             ...(item.publishedUrl
               ? [
                   {
@@ -118,9 +224,6 @@ function OpenItemDialog({ item, onClose }: { item: GtmItem; onClose: () => void 
                   },
                 ]
               : []),
-            ...(idea.data?.idea
-              ? [{ label: "From idea", value: <Link href={gtmIdeaPath(idea.data.idea.id)} className="underline underline-offset-2">{idea.data.idea.title}</Link> }]
-              : []),
           ]}
         />
 
@@ -132,16 +235,33 @@ function OpenItemDialog({ item, onClose }: { item: GtmItem; onClose: () => void 
               {isEmail ? "Email body" : "Draft"}
             </h3>
             {canEdit(item) && !editing && (
-              <Button variant="ghost" size="xs" leftIcon={<Pencil />} onClick={() => setEditing(true)}>
+              <Button variant="ghost" size="xs" leftIcon={<Pencil />} onClick={() => setBase(item)}>
                 Edit
               </Button>
             )}
           </div>
-          {editing ? (
-            // Keyed on the revision: when the item moves under the editor (a
-            // conflict re-reads it), the fields start again from the current
-            // version, so a second Save cannot overwrite what changed.
-            <ItemEditor key={`${item.id}@${item.revision}`} item={item} channels={channels} onBodyChange={setDraftBody} onDone={stopEditing} />
+          {base ? (
+            <>
+              {/* Only over typing kept: a clean editor follows the new revision at once (the effect above), with no flash. */}
+              {moved && dirty && !rebase && (
+                <p className="mb-2 flex flex-wrap items-center gap-2 rounded-lg border border-border bg-surface-muted px-3 py-2 text-ink-muted" role="status" data-testid="gtm-item-edit-moved">
+                  Changed since you opened it: reload to see the latest. Saving as it is will be refused.
+                  <Button variant="ghost" size="xs" onClick={() => setRebase(true)}>
+                    Reload
+                  </Button>
+                </p>
+              )}
+              {/* Keyed on the revision it edits: it starts again from the current version only when `base` moves (above). */}
+              <ItemEditor
+                key={`${base.id}@${base.revision}`}
+                item={base}
+                channels={channels}
+                onBodyChange={setDraftBody}
+                onDirtyChange={setDirty}
+                onConflict={() => setRebase(true)}
+                onDone={stopEditing}
+              />
+            </>
           ) : (
             <div className="max-h-72 overflow-auto whitespace-pre-wrap rounded-lg border border-border bg-surface-sunken p-3 text-sm text-ink">
               {item.bodyMd || "Empty."}
@@ -163,18 +283,23 @@ function OpenItemDialog({ item, onClose }: { item: GtmItem; onClose: () => void 
 
 /**
  * The edit form, on one revision of the item: it sends only the fields that
- * changed, against that revision. The parent remounts it when the revision
- * moves.
+ * changed, against that revision. The parent remounts it when the revision it
+ * edits moves (never under the person's typing), and hears whether it holds
+ * edits and when a save conflicted.
  */
 function ItemEditor({
   item,
   channels,
   onBodyChange,
+  onDirtyChange,
+  onConflict,
   onDone,
 }: {
   item: GtmItem;
   channels: GtmChannel[];
   onBodyChange: (body: string) => void;
+  onDirtyChange: (dirty: boolean) => void;
+  onConflict: () => void;
   onDone: () => void;
 }) {
   const orgId = useGtmOrgId();
@@ -183,8 +308,20 @@ function ItemEditor({
   const [format, setFormat] = useState<GtmItemFormat>(item.format);
   const [channelId, setChannelId] = useState(item.channelId);
   const onError = useGtmWriteError();
-  const save = useUpdateItem({ onSuccess: onDone, onError });
+  const onSaved = useContext(ItemSavedContext);
+  const save = useUpdateItem({
+    onSuccess: (res) => {
+      onSaved(res.item);
+      onDone();
+    },
+    onError: (e) => {
+      if (isRevisionConflict(e)) onConflict();
+      onError(e);
+    },
+  });
+  const dirty = title !== item.title || body !== item.bodyMd || format !== item.format || channelId !== item.channelId;
   useEffect(() => onBodyChange(body), [body, onBodyChange]);
+  useEffect(() => onDirtyChange(dirty), [dirty, onDirtyChange]);
 
   return (
     <div className="space-y-3" data-testid="gtm-item-edit">
@@ -263,7 +400,8 @@ function ManualPostStep({ item, channel }: { item: GtmItem; channel: GtmChannel 
   const orgId = useGtmOrgId();
   const [url, setUrl] = useState("");
   const onError = useGtmWriteError();
-  const publish = useUpdateItem({ onError });
+  const onSaved = useContext(ItemSavedContext);
+  const publish = useUpdateItem({ onSuccess: (res) => onSaved(res.item), onError });
   const valid = /^https?:\/\/\S+$/.test(url.trim());
   return (
     <section aria-labelledby="gtm-manual-step" className="rounded-lg border border-border bg-surface-muted p-4" data-testid="gtm-manual-step">
@@ -320,8 +458,12 @@ function HeldSend({ item }: { item: GtmItem }) {
   const [gmailId, setGmailId] = useState("");
   const [refusal, setRefusal] = useState<string | null>(null);
   const onError = useGtmWriteError();
+  const onSaved = useContext(ItemSavedContext);
   const resolve = useResolveItemSend({
-    onSuccess: () => setChoice(null),
+    onSuccess: (res) => {
+      onSaved(res.item);
+      setChoice(null);
+    },
     onError: (error) => {
       // A refusal (the send may still be in flight, the item moved) stays in the dialog, in the server's words.
       const message = error.code === Code.FailedPrecondition ? error.rawMessage : null;
@@ -420,7 +562,14 @@ function ItemActions({ item }: { item: GtmItem }) {
   const orgId = useGtmOrgId();
   const [approving, setApproving] = useState(false);
   const onError = useGtmWriteError();
-  const update = useUpdateItem({ onSuccess: () => setApproving(false), onError: (e) => (setApproving(false), onError(e)) });
+  const onSaved = useContext(ItemSavedContext);
+  const update = useUpdateItem({
+    onSuccess: (res) => {
+      onSaved(res.item);
+      setApproving(false);
+    },
+    onError: (e) => (setApproving(false), onError(e)),
+  });
   const moveTo = (status: GtmItemStatus) => update.mutate({ orgId, id: item.id, expectedRevision: item.revision, status });
   const pending = update.isPending ? update.variables?.status : undefined;
 

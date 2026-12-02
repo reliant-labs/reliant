@@ -482,7 +482,11 @@ func superviseCommand(s spec) int {
 	// Read from the view built for the command: its mounts are the ones a
 	// hard link from pnpm's store must not cross (pnpm_linux.go).
 	if mounts, err := readMounts(); err == nil {
-		env = pnpmStoreEnv(env, s.Dir, mounts)
+		var private []string
+		for _, o := range s.Plan.Overlay {
+			private = append(private, canonical(o.Path))
+		}
+		env = pnpmStoreEnv(env, s.Dir, mounts, private)
 	}
 	// An interactive shell on the helper's terminal (Plan.Terminal) runs in
 	// the terminal's foreground: in a background process group it would stop
@@ -1126,6 +1130,7 @@ func mountFlags(options string) uintptr {
 }
 
 type mountInfo struct {
+	id, parent string // the mount's ID and the ID of the mount it is mounted on
 	devMajMin  string
 	root       string
 	mountPoint string
@@ -1149,6 +1154,8 @@ func parseMounts(raw string) []mountInfo {
 			continue
 		}
 		out = append(out, mountInfo{
+			id:         f[0],
+			parent:     f[1],
 			devMajMin:  f[2],
 			root:       unescapeMount(f[3]),
 			mountPoint: unescapeMount(f[4]),

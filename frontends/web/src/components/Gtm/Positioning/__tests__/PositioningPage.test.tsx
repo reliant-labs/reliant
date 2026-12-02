@@ -73,6 +73,9 @@ describe("PositioningView", () => {
     expect(source).toHaveAttribute("href", "https://docs.example/deploy");
     expect(source).toHaveAttribute("target", "_blank");
     expect(source).toHaveAttribute("rel", "noopener noreferrer");
+    // The header's asks: research facts, and draft from the code and site (shared/AskAgentButton).
+    expect(screen.getByRole("button", { name: "Research facts" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Draft from our code and site" })).toBeInTheDocument();
   });
 
   it("saves an edit on the revision on screen", async () => {

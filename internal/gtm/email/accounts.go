@@ -24,6 +24,9 @@ type Account struct {
 	ConnectionID string
 	// Address is the mailbox's own address, as the connection recorded it.
 	Address string
+	// FromAddress is the send-as alias the send goes out as (the item's
+	// channel's from_address); "" is Address itself.
+	FromAddress string
 }
 
 // Accounts names the Gmail account a send as an actor goes out from, for

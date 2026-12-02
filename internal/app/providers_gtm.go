@@ -14,6 +14,7 @@ import (
 	"github.com/reliant-labs/forge/pkg/svcerr"
 
 	configv1 "github.com/reliant-labs/reliant/gen/reliant/config/v1"
+	"github.com/reliant-labs/reliant/internal/connections"
 	"github.com/reliant-labs/reliant/internal/credentials/connectionvault"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
@@ -23,6 +24,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/gtm/analytics"
 	"github.com/reliant-labs/reliant/internal/gtm/assetstore"
 	"github.com/reliant-labs/reliant/internal/gtm/email"
+	"github.com/reliant-labs/reliant/internal/integrations/credwire"
 	"github.com/reliant-labs/reliant/internal/integrations/httpaction"
 	"github.com/reliant-labs/reliant/internal/integrations/writeledger"
 	"github.com/reliant-labs/reliant/internal/logging"
@@ -99,13 +101,22 @@ func NewFeatureGate(d FeatureGateDeps) (featuregate.Gate, error) {
 // GtmDomain is the api-server's GTM domain, which GtmService serves.
 type GtmDomain struct{ gtmsvc.Service }
 
-// GtmDomainDeps is the database, the gate, and the saved connections a
-// channel's connection_state is read from.
+// GtmDomainDeps is the database, the gate, the saved connections a
+// channel's connection_state is read from, and the connection tokens and
+// control plane a person's Gmail send-as list is read with.
 type GtmDomainDeps struct {
 	DB              *db.Repo
 	Gate            featuregate.Gate
 	ConnectionVault connectionvault.Service
 	Assets          *GtmAssets
+	// Gtm is ServerProcessConfig.gtm: whether a person may set a send-as
+	// alias (send_as_alias_enabled).
+	Gtm *configv1.GtmConfig
+	// Connections and ControlPlane build the credential source
+	// ListGmailSendAs reads the caller's own Gmail connection with (as
+	// NewInputOptions does); without Connections it is unavailable.
+	Connections  *APIConnections
+	ControlPlane *configv1.ControlPlaneConfig
 	// WorkflowDrafts stamps an org-less workflow's org when GTM links it.
 	WorkflowDrafts workflowdrafts.Service
 }
@@ -115,16 +126,51 @@ type GtmDomainDeps struct {
 //
 //forge:root-only api
 func NewGtmDomain(d GtmDomainDeps) (*GtmDomain, error) {
+	sendAs, threads, err := gtmGmailReaders(d)
+	if err != nil {
+		return nil, err
+	}
 	return &GtmDomain{gtmsvc.NewInstrumented(gtmsvc.Deps{
 		Store:       gtmsvc.NewStore(d.DB.ORM()),
 		Gate:        d.Gate,
 		Connections: gtmConnections{store: d.ConnectionVault},
 		Assets:      d.Assets.store(),
-		Workflows:   gtmWorkflowCatalog{db: d.DB.ORM(), drafts: d.WorkflowDrafts},
-		Triggers:    gtmTriggerStatus{db: d.DB.ORM()},
-		Pools:       gtmMachinePools{db: d.DB.ORM()},
-		Tools:       gtmToolCatalog{},
+		SendAs:      sendAs,
+		Threads:     threads,
+		// Send-as aliases are on by default; an operator can turn them off
+		// (GTM_SEND_AS_ALIAS_ENABLED).
+		Cfg:       d.Gtm,
+		Workflows: gtmWorkflowCatalog{db: d.DB.ORM(), drafts: d.WorkflowDrafts},
+		Triggers:  gtmTriggerStatus{db: d.DB.ORM()},
+		Pools:     gtmMachinePools{db: d.DB.ORM()},
+		Tools:     gtmToolCatalog{},
 	})}, nil
+}
+
+// gtmGmailReaders are the readers of a person's Gmail send-as addresses
+// and of a sent email's thread, through the same credential rules a
+// picker's reads follow (credwire, ForUser: the caller's own connection
+// only), or nil (ListGmailSendAs unavailable, GetItemThread stored-only)
+// without the connection tokens.
+func gtmGmailReaders(d GtmDomainDeps) (gtmsvc.SendAs, gtmsvc.Threads, error) {
+	if d.Connections == nil || d.Connections.Tokens == nil || d.DB == nil {
+		return nil, nil, nil
+	}
+	repo := d.DB
+	creds, err := credwire.New(connections.NewResolver(connections.ResolverDeps{Owners: connections.NewOwners(repo.ORM()), Runs: store.NewWorkflowExtStore(repo.ORM()), Store: d.ConnectionVault, Tokens: d.Connections.Tokens}), d.ControlPlane)
+	if err != nil {
+		return nil, nil, err
+	}
+	runner := httpaction.NewRunner(netguard.New())
+	sendAs, err := email.NewSendAsReader(email.SendAsDeps{Runner: runner, Credentials: creds})
+	if err != nil {
+		return nil, nil, err
+	}
+	threads, err := email.NewThreadReader(email.ThreadDeps{Runner: runner, Credentials: creds})
+	if err != nil {
+		return nil, nil, err
+	}
+	return sendAs, threads, nil
 }
 
 // WorkerGtmDomain is the worker's GTM domain, which the agent's GTM tools
@@ -171,10 +217,13 @@ func NewWorkerGtmDomain(d WorkerGtmDomainDeps) (*WorkerGtmDomain, error) {
 		Connections: gtmConnections{store: d.ConnectionVault},
 		Assets:      d.Assets.store(),
 		Attachments: gtmChatAttachments(d.Gtm, d.DB, log),
-		Workflows:   gtmWorkflowCatalog{db: d.DB.ORM(), drafts: d.WorkflowDrafts},
-		Triggers:    gtmTriggerStatus{db: d.DB.ORM()},
-		Pools:       gtmMachinePools{db: d.DB.ORM()},
-		Tools:       gtmToolCatalog{},
+		// No agent tool sets an alias; set as the api's, so the two
+		// processes never disagree about it.
+		Cfg:       d.Gtm,
+		Workflows: gtmWorkflowCatalog{db: d.DB.ORM(), drafts: d.WorkflowDrafts},
+		Triggers:  gtmTriggerStatus{db: d.DB.ORM()},
+		Pools:     gtmMachinePools{db: d.DB.ORM()},
+		Tools:     gtmToolCatalog{},
 	})
 	return &WorkerGtmDomain{
 		Service: svc,

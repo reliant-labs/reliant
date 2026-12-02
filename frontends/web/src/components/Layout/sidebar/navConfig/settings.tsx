@@ -19,7 +19,7 @@ import { isSettingsItemCurrent, settingsItemEntry, settingsNavGroups, type Secti
 import type { SettingsTab } from "../../../../routeSchemas";
 import { isAtOrBelow } from "../navLocation";
 import { heading, isSettingsRoute } from "./items";
-import type { NavArea, NavItem, NavRow } from "./types";
+import type { NavArea, NavCtx, NavItem, NavRow } from "./types";
 
 /**
  * One Settings entry as a row. A section with two entries (Settings → AI:
@@ -46,9 +46,13 @@ function settingsRow(item: SectionItem): NavRow {
 /** A collapsible section's icon in a flat nav (NavGroup `flatIcon`). */
 const groupIcon = <SlidersHorizontal className="size-4" aria-hidden="true" />;
 
-/** Settings' sections, from Settings' own list (SettingsNavigation), as the drill-in's rows. */
-function settingsChildren(): readonly NavItem[] {
-  const { groups, about } = settingsNavGroups();
+/**
+ * Settings' sections, from Settings' own list (SettingsNavigation), as the
+ * drill-in's rows. An org-gated section (Engine apps) is listed only once the
+ * context says the server allows it (`ctx.features`, fail-closed).
+ */
+function settingsChildren(ctx: NavCtx): readonly NavItem[] {
+  const { groups, about } = settingsNavGroups({ engineApps: ctx.features?.engineApps === true });
   const items: NavItem[] = [];
   for (const group of groups) {
     const rows = group.items.map(settingsRow);

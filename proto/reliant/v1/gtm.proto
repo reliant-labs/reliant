@@ -7,27 +7,32 @@ import "buf/validate/validate.proto";
 import "forge/v1/forge.proto";
 import "google/protobuf/timestamp.proto";
 import "reliant/v1/gtm_common.proto";
+import "reliant/v1/gtm_outcomes.proto";
+import "reliant/v1/gtm_prospects.proto";
 import "reliant/v1/gtm_steps.proto";
 import "reliant/v1/gtm_voice.proto";
 import "reliant/v1/gtm_workflows.proto";
 
 option go_package = "github.com/reliant-labs/reliant/gen/reliant/v1;reliantv1";
 
-// GtmService is go-to-market work inside Reliant: strategies (a goal over a
-// period) and the campaigns under them, ideas (what to build or say next, with
-// the evidence behind them), the items that carry them out (posts, emails,
+// GtmService is go-to-market work inside Reliant: strategies (the org's own
+// plays: a goal over a period with the evidence behind it, proposed by an
+// agent or a person, usually from the strategy library) and the campaigns
+// under them, the items that carry them out (posts, emails,
 // videos, pitches: the calendar), each in a format and on a channel (where it
 // goes out: integrated, like Gmail, or manual), the files attached to items
 // and campaigns (assets), the org's positioning, and its claims registry (the
 // facts an item may state, each with its source).
 //
 // INTERNAL. It is never public (proto/public-api.txt withholds it) and it
-// answers only orgs the deployment allowlists (GtmConfig). For any other org
+// answers only orgs that hold control-plane's "gtm" org entitlement, or that
+// the deployment lists in the deprecated GtmConfig.allowed_org_ids
+// (internal/featuregate), to their live members. For any other org
 // every rpc but GetGtmAccess is NotFound, never PermissionDenied, so the
 // surface cannot be probed; GetGtmAccess answers enabled = false.
 //
 // Every request names its org (org_id), and every row read or written is that
-// org's. A link to a strategy, campaign, channel, idea or item of another org
+// org's. A link to a strategy, campaign, channel or item of another org
 // is NotFound.
 //
 // The (buf.validate) rules state the contract; the user API chain does not
@@ -43,11 +48,17 @@ option go_package = "github.com/reliant-labs/reliant/gen/reliant/v1;reliantv1";
 // a shared key, a browser session). Every other credential, access tokens and
 // the CLI login an agent's shell inherits included, acts as an agent.
 //
-// Only a person may accept or reject an idea, approve an item, or verify a
-// claim; an agent proposes ideas, drafts items (and dates them while they are
-// DRAFT or REVIEW) and proposes claims. The item lifecycle is on GtmItemStatus,
-// the claim rules on UpsertClaim. Nothing here publishes or sends: there is no
-// publish rpc, and an item becomes SENT only through the approved email path.
+// Only a person may activate, reject or finish a strategy, approve an item, or
+// verify a claim; an agent proposes strategies, drafts items (and dates them
+// while they are DRAFT or REVIEW) and proposes claims. The item lifecycle is on
+// GtmItemStatus, the claim rules on UpsertClaim. Nothing here publishes or
+// sends: there is no publish rpc, and an item becomes SENT only through the
+// approved email path.
+//
+// Ideas are folded into strategies. The idea rpcs, messages and enums are
+// deprecated: every idea rpc answers Unimplemented (NotFound for an org GTM
+// refuses). The gtm_ideas cleanup PR removes them (a breaking change that needs
+// approval) or keeps them as reserved stubs.
 service GtmService {
   // GetGtmAccess reports whether GTM is enabled for the org. It is the one
   // rpc an org without access gets an answer from (enabled = false); the web
@@ -82,8 +93,11 @@ service GtmService {
     };
   }
 
-  // CreateStrategy adds a strategy. An agent creates DRAFT strategies only;
-  // a person may create one in any status (unset: DRAFT).
+  // CreateStrategy adds a strategy. Its source (AGENT or HUMAN) and creator
+  // are the caller's. An agent creates PROPOSED strategies only; a person
+  // may create one in any status (unset: PROPOSED). A strategy drawn from the
+  // strategy library names its entry (library_key) and answers that entry's
+  // tailor_questions (tailor_answers).
   rpc CreateStrategy(CreateStrategyRequest) returns (CreateStrategyResponse) {
     option (forge.v1.method) = {
       auth_required: true
@@ -100,10 +114,10 @@ service GtmService {
   }
 
   // UpdateStrategy edits a strategy or moves its status. Unset fields are
-  // left alone. An agent edits DRAFT strategies only and never changes a
-  // status; only a person moves a strategy to ACTIVE, DONE or ARCHIVED, or
-  // edits one that is not DRAFT (PermissionDenied for an agent). Several
-  // strategies may be ACTIVE at once.
+  // left alone. An agent edits PROPOSED strategies only, and may withdraw
+  // an agent's proposal (ARCHIVED), never a person's; only a person moves a strategy to ACTIVE, REJECTED or
+  // DONE, or edits one that is not PROPOSED (PermissionDenied for an agent).
+  // Several strategies may be ACTIVE at once.
   rpc UpdateStrategy(UpdateStrategyRequest) returns (UpdateStrategyResponse) {
     option (forge.v1.method) = {
       auth_required: true
@@ -187,6 +201,21 @@ service GtmService {
         scope: "org_id"
         detail: ["response.channel.status"]
       }
+    };
+  }
+
+  // ListGmailSendAs lists the addresses a Gmail connection can send as (its
+  // primary address and its "Send mail as" aliases, with each one's
+  // verification), for a person choosing a channel's from_address. It reads
+  // the caller's OWN connection (the channel's connection_id, else
+  // connection_id, else the caller's default Gmail connection) through the
+  // caller's own credential, read-only. A person's (PermissionDenied for an
+  // agent).
+  rpc ListGmailSendAs(ListGmailSendAsRequest) returns (ListGmailSendAsResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {none: "read-only"}
     };
   }
 
@@ -289,7 +318,7 @@ service GtmService {
 
   // ListStrategyLibrary lists the strategy library: the generic idea bank
   // embedded in Reliant, read-only and the same for every allowlisted org (an
-  // org's own strategies and ideas are its rows). By category then name, paged;
+  // org's own strategies are its rows). By category then name, paged;
   // with diverse, a spread across categories instead (see the request).
   rpc ListStrategyLibrary(ListStrategyLibraryRequest) returns (ListStrategyLibraryResponse) {
     option idempotency_level = NO_SIDE_EFFECTS;
@@ -309,9 +338,10 @@ service GtmService {
     };
   }
 
-  // UseLibraryStrategy makes a DRAFT strategy from an entry of the embedded
-  // idea bank: name, goal (from its summary_md and objective), target metric
-  // (from its kpis), category and library_key. With create_first_campaign it also makes a
+  // UseLibraryStrategy makes a PROPOSED strategy from an entry of the embedded
+  // strategy library: name, goal (from its summary_md and objective), target
+  // metric (from its kpis), category, library_key, suggested_workflow_md and
+  // the request's tailor_answers. With create_first_campaign it also makes a
   // first DRAFT campaign under it (campaign_name, or the entry's name), whose
   // planned_channel_ids are the org's ACTIVE channels that fit the entry: a
   // channel whose channel_types share a type with the entry's channel_types,
@@ -333,7 +363,11 @@ service GtmService {
   }
 
   // ListIdeas lists the org's ideas, newest first.
+  // Deprecated: ideas are folded into strategies; answers Unimplemented.
+  // The gtm_ideas cleanup PR removes it (a breaking change that needs
+  // approval) or keeps it as a reserved stub.
   rpc ListIdeas(ListIdeasRequest) returns (ListIdeasResponse) {
+    option deprecated = true;
     option idempotency_level = NO_SIDE_EFFECTS;
     option (forge.v1.method) = {
       auth_required: true
@@ -342,7 +376,11 @@ service GtmService {
   }
 
   // GetIdea returns one idea.
+  // Deprecated: ideas are folded into strategies; answers Unimplemented.
+  // The gtm_ideas cleanup PR removes it (a breaking change that needs
+  // approval) or keeps it as a reserved stub.
   rpc GetIdea(GetIdeaRequest) returns (GetIdeaResponse) {
+    option deprecated = true;
     option idempotency_level = NO_SIDE_EFFECTS;
     option (forge.v1.method) = {
       auth_required: true
@@ -354,7 +392,11 @@ service GtmService {
   // are the caller's. An idea drawn from the idea bank names its entry
   // (library_key) and answers that entry's tailor_questions
   // (tailor_answers).
+  // Deprecated: ideas are folded into strategies; answers Unimplemented.
+  // The gtm_ideas cleanup PR removes it (a breaking change that needs
+  // approval) or keeps it as a reserved stub.
   rpc CreateIdea(CreateIdeaRequest) returns (CreateIdeaResponse) {
+    option deprecated = true;
     option (forge.v1.method) = {
       auth_required: true
       activity: {
@@ -371,7 +413,11 @@ service GtmService {
 
   // UpdateIdea edits an idea's content and campaign link. Unset fields are
   // left alone. Its status moves only through SetIdeaStatus.
+  // Deprecated: ideas are folded into strategies; answers Unimplemented.
+  // The gtm_ideas cleanup PR removes it (a breaking change that needs
+  // approval) or keeps it as a reserved stub.
   rpc UpdateIdea(UpdateIdeaRequest) returns (UpdateIdeaResponse) {
+    option deprecated = true;
     option (forge.v1.method) = {
       auth_required: true
       activity: {
@@ -388,7 +434,11 @@ service GtmService {
 
   // SetIdeaStatus moves an idea: PROPOSED -> ACCEPTED -> DONE, or to
   // REJECTED. ACCEPTED and REJECTED are a person's decision.
+  // Deprecated: ideas are folded into strategies; answers Unimplemented.
+  // The gtm_ideas cleanup PR removes it (a breaking change that needs
+  // approval) or keeps it as a reserved stub.
   rpc SetIdeaStatus(SetIdeaStatusRequest) returns (SetIdeaStatusResponse) {
+    option deprecated = true;
     option (forge.v1.method) = {
       auth_required: true
       activity: {
@@ -413,9 +463,9 @@ service GtmService {
     };
   }
 
-  // GetCampaign returns one campaign with the ideas and items linked to it,
-  // at most 200 of each (truncated says when either list was cut; ListIdeas
-  // and ListItems with campaign_id page through all of them), and its
+  // GetCampaign returns one campaign with the items linked to it, at most 200
+  // (truncated says when the list was cut; ListItems with campaign_id pages
+  // through all of them), and its
   // coverage: what it planned (planned_channel_ids x planned_formats) against
   // what its items are, counted by status, over ALL its items.
   rpc GetCampaign(GetCampaignRequest) returns (GetCampaignResponse) {
@@ -426,8 +476,8 @@ service GtmService {
     };
   }
 
-  // CreateCampaign adds a campaign under a strategy of the org, DRAFT unless
-  // the request says otherwise. Every planned channel id must be a channel of
+  // CreateCampaign adds a campaign, under a strategy of the org or none, DRAFT
+  // unless the request says otherwise. Every planned channel id must be a channel of
   // the org (NotFound otherwise). An agent creates DRAFT campaigns only
   // (PermissionDenied otherwise): a person activates.
   rpc CreateCampaign(CreateCampaignRequest) returns (CreateCampaignResponse) {
@@ -446,9 +496,9 @@ service GtmService {
   }
 
   // UpdateCampaign edits a campaign. Unset fields are left alone. It may move
-  // the campaign to another strategy of the same org. A campaign's status is
-  // a person's: an agent that sets status to anything but the stored one is
-  // PermissionDenied.
+  // the campaign to another strategy of the same org, or take it off one. A
+  // campaign's status is a person's: an agent that sets status to anything but
+  // the stored one is PermissionDenied.
   rpc UpdateCampaign(UpdateCampaignRequest) returns (UpdateCampaignResponse) {
     option (forge.v1.method) = {
       auth_required: true
@@ -900,6 +950,136 @@ service GtmService {
     };
   }
 
+  // --- Voice and messaging (messages in gtm_voice.proto). ---
+
+  // GetStyleGuides lists the org's style guides: its voice, each channel's
+  // tone, each format's style and each angle's.
+  rpc GetStyleGuides(GetStyleGuidesRequest) returns (GetStyleGuidesResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {none: "read-only"}
+    };
+  }
+
+  // UpdateStyleGuide creates (expected_revision 0) or replaces the org's
+  // guide for one scope. A person's act: an agent is PermissionDenied (it
+  // proposes style rules instead).
+  rpc UpdateStyleGuide(UpdateStyleGuideRequest) returns (UpdateStyleGuideResponse) {
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {
+        verb: "update"
+        target: {
+          kind: "gtm_style_guide"
+          id: "response.guide.id"
+        }
+        scope: "org_id"
+        detail: [
+          "scope",
+          "scope_ref"
+        ]
+      }
+    };
+  }
+
+  // ListAngles lists the org's messaging angles by key.
+  rpc ListAngles(ListAnglesRequest) returns (ListAnglesResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {none: "read-only"}
+    };
+  }
+
+  // GetAngle returns one angle with its proof facts.
+  rpc GetAngle(GetAngleRequest) returns (GetAngleResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {none: "read-only"}
+    };
+  }
+
+  // CreateAngle adds an angle. An agent adds DRAFT angles only; a key the org
+  // holds is AlreadyExists, a claim it does not hold NotFound.
+  rpc CreateAngle(CreateAngleRequest) returns (CreateAngleResponse) {
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {
+        verb: "create"
+        target: {
+          kind: "gtm_angle"
+          id: "response.angle.id"
+          label: "response.angle.name"
+        }
+        scope: "org_id"
+        detail: ["response.angle.status"]
+      }
+    };
+  }
+
+  // UpdateAngle edits an angle. Unset fields are left alone. An agent edits
+  // DRAFT angles only and never changes an angle's status; ACTIVE and
+  // ARCHIVED are a person's (PermissionDenied).
+  rpc UpdateAngle(UpdateAngleRequest) returns (UpdateAngleResponse) {
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {
+        verb: "update"
+        target: {
+          kind: "gtm_angle"
+          id: "id"
+          label: "response.angle.name"
+        }
+        scope: "org_id"
+        detail: ["response.angle.status"]
+      }
+    };
+  }
+
+  // SetCampaignDefaultAngle sets (or, with an empty angle_id, clears) the
+  // angle a campaign's items are drafted under when they name none, at the
+  // pick's revision read. An agent may only while the campaign is DRAFT; on
+  // any other campaign it is PermissionDenied, and a person applies the
+  // change.
+  rpc SetCampaignDefaultAngle(SetCampaignDefaultAngleRequest) returns (SetCampaignDefaultAngleResponse) {
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {
+        verb: "set_default_angle"
+        target: {
+          kind: "gtm_campaign"
+          id: "campaign_id"
+        }
+        scope: "org_id"
+        detail: ["angle_id"]
+      }
+    };
+  }
+
+  // GetDraftingBrief assembles what a draft is written from: the org's
+  // guides (ORG, then CHANNEL, FORMAT and ANGLE), the angle with its proof
+  // facts, the positioning, the channel, and what limits apply. Agents read
+  // it before drafting; the web shows it as "What the agent sees".
+  rpc GetDraftingBrief(GetDraftingBriefRequest) returns (GetDraftingBriefResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {none: "read-only"}
+    };
+  }
+
+  // GetCampaignDefaultAngle returns a campaign's default angle and the
+  // pick's revision (what SetCampaignDefaultAngle names).
+  rpc GetCampaignDefaultAngle(GetCampaignDefaultAngleRequest) returns (GetCampaignDefaultAngleResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {none: "read-only"}
+    };
+  }
+
   // ---------------------------------------------------------------------
   // Approvals settings: auto-approve rules, the kill switch, the
   // suppression list and the audit of what the rules did. Every write is a
@@ -1058,41 +1238,44 @@ service GtmService {
     };
   }
 
-  // --- Voice and messaging (messages in gtm_voice.proto). ---
+  // --- Outcomes (messages in gtm_outcomes.proto). ---
 
-  // GetStyleGuides lists the org's style guides: its voice, each channel's
-  // tone, each format's style and each angle's.
-  rpc GetStyleGuides(GetStyleGuidesRequest) returns (GetStyleGuidesResponse) {
-    option idempotency_level = NO_SIDE_EFFECTS;
+  // GetItemThread returns a sent email's stored thread, oldest message
+  // first, and its reply state. With refresh, and only for the person who
+  // sent it, it first reads the thread from their own Gmail connection
+  // (read-only), stores the messages it has not seen and recomputes
+  // needs_response; anyone else gets the stored copy and refresh_note. A
+  // view by the sender also fills in the thread id of an email sent before
+  // threads were recorded. Not idempotent: a refresh stores what it reads.
+  rpc GetItemThread(GetItemThreadRequest) returns (GetItemThreadResponse) {
     option (forge.v1.method) = {
       auth_required: true
-      activity: {none: "read-only"}
+      activity: {none: "reads the caller's own Gmail and stores the thread's new messages; nothing leaves Reliant"}
     };
   }
 
-  // UpdateStyleGuide creates (expected_revision 0) or replaces the org's
-  // guide for one scope. A person's act: an agent is PermissionDenied (it
-  // proposes style rules instead).
-  rpc UpdateStyleGuide(UpdateStyleGuideRequest) returns (UpdateStyleGuideResponse) {
+  // DismissItemResponse is a person's "no response needed" on a sent
+  // email: needs_response clears until a newer reply arrives. A person's
+  // (PermissionDenied for an agent).
+  rpc DismissItemResponse(DismissItemResponseRequest) returns (DismissItemResponseResponse) {
     option (forge.v1.method) = {
       auth_required: true
       activity: {
-        verb: "update"
+        verb: "dismiss_response"
         target: {
-          kind: "gtm_style_guide"
-          id: "response.guide.id"
+          kind: "gtm_item"
+          id: "item_id"
         }
         scope: "org_id"
-        detail: [
-          "scope",
-          "scope_ref"
-        ]
       }
     };
   }
 
-  // ListAngles lists the org's messaging angles by key.
-  rpc ListAngles(ListAnglesRequest) returns (ListAnglesResponse) {
+  // --- Prospects (messages in gtm_prospects.proto). ---
+
+  // ListAccounts lists the org's accounts (companies), newest first, each
+  // flagged suppressed when its domain is on the suppression list.
+  rpc ListAccounts(ListAccountsRequest) returns (ListAccountsResponse) {
     option idempotency_level = NO_SIDE_EFFECTS;
     option (forge.v1.method) = {
       auth_required: true
@@ -1100,91 +1283,125 @@ service GtmService {
     };
   }
 
-  // GetAngle returns one angle with its proof facts.
-  rpc GetAngle(GetAngleRequest) returns (GetAngleResponse) {
-    option idempotency_level = NO_SIDE_EFFECTS;
-    option (forge.v1.method) = {
-      auth_required: true
-      activity: {none: "read-only"}
-    };
-  }
-
-  // CreateAngle adds an angle. An agent adds DRAFT angles only; a key the org
-  // holds is AlreadyExists, a claim it does not hold NotFound.
-  rpc CreateAngle(CreateAngleRequest) returns (CreateAngleResponse) {
+  // UpsertAccount creates an account (no id, expected_revision 0) or
+  // replaces one at the revision read. A domain another account of the org
+  // holds is AlreadyExists.
+  rpc UpsertAccount(UpsertAccountRequest) returns (UpsertAccountResponse) {
     option (forge.v1.method) = {
       auth_required: true
       activity: {
-        verb: "create"
+        verb: "upsert"
         target: {
-          kind: "gtm_angle"
-          id: "response.angle.id"
-          label: "response.angle.name"
+          kind: "gtm_account"
+          id: "response.account.id"
+          label: "response.account.name"
         }
         scope: "org_id"
-        detail: ["response.angle.status"]
       }
     };
   }
 
-  // UpdateAngle edits an angle. Unset fields are left alone. An agent edits
-  // DRAFT angles only and never changes an angle's status; ACTIVE and
-  // ARCHIVED are a person's (PermissionDenied).
-  rpc UpdateAngle(UpdateAngleRequest) returns (UpdateAngleResponse) {
+  // ListContacts lists the org's contacts, newest first, each flagged
+  // suppressed when computed so. Naming a campaign lists its contacts, each
+  // with its status there; status filters within that campaign (and needs
+  // it).
+  rpc ListContacts(ListContactsRequest) returns (ListContactsResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {none: "read-only"}
+    };
+  }
+
+  // UpsertContact creates a contact (no id, expected_revision 0) or replaces
+  // one at the revision read. An address another contact of the org holds
+  // is AlreadyExists.
+  rpc UpsertContact(UpsertContactRequest) returns (UpsertContactResponse) {
     option (forge.v1.method) = {
       auth_required: true
       activity: {
-        verb: "update"
+        verb: "upsert"
         target: {
-          kind: "gtm_angle"
+          kind: "gtm_contact"
+          id: "response.contact.id"
+        }
+        scope: "org_id"
+      }
+    };
+  }
+
+  // DeleteContact hard-deletes a contact and its campaign rows, unlinks its
+  // items, removes its address from the unsent ones' recipients, and with
+  // suppress, or when an item held by a send in doubt still names the
+  // address (held_item_ids), puts it on the suppression list. A person's
+  // act: an agent is PermissionDenied.
+  rpc DeleteContact(DeleteContactRequest) returns (DeleteContactResponse) {
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {
+        verb: "delete"
+        target: {
+          kind: "gtm_contact"
           id: "id"
-          label: "response.angle.name"
         }
         scope: "org_id"
-        detail: ["response.angle.status"]
+        detail: ["suppress"]
       }
     };
   }
 
-  // SetCampaignDefaultAngle sets (or, with an empty angle_id, clears) the
-  // angle a campaign's items are drafted under when they name none, at the
-  // pick's revision read. An agent may only while the campaign is DRAFT; on
-  // any other campaign it is PermissionDenied, and a person applies the
-  // change.
-  rpc SetCampaignDefaultAngle(SetCampaignDefaultAngleRequest) returns (SetCampaignDefaultAngleResponse) {
+  // AddContactsToCampaign adds contacts of the org to a campaign, NEW; one
+  // already in it is left as it is.
+  rpc AddContactsToCampaign(AddContactsToCampaignRequest) returns (AddContactsToCampaignResponse) {
     option (forge.v1.method) = {
       auth_required: true
       activity: {
-        verb: "set_default_angle"
+        verb: "add_contacts"
         target: {
           kind: "gtm_campaign"
           id: "campaign_id"
         }
         scope: "org_id"
-        detail: ["angle_id"]
       }
     };
   }
 
-  // GetDraftingBrief assembles what a draft is written from: the org's
-  // guides (ORG, then CHANNEL, FORMAT and ANGLE), the angle with its proof
-  // facts, the positioning, the channel, and what limits apply. Agents read
-  // it before drafting; the web shows it as "What the agent sees".
-  rpc GetDraftingBrief(GetDraftingBriefRequest) returns (GetDraftingBriefResponse) {
-    option idempotency_level = NO_SIDE_EFFECTS;
+  // SetCampaignContactStatus sets a contact's status in a campaign. An agent
+  // sets RESEARCHED (from NEW) or NOT_A_FIT with a reason (before SENT), and
+  // nothing else; MEETING, and any move out of SENT, REPLIED or MEETING, are
+  // a person's (PermissionDenied).
+  rpc SetCampaignContactStatus(SetCampaignContactStatusRequest) returns (SetCampaignContactStatusResponse) {
     option (forge.v1.method) = {
       auth_required: true
-      activity: {none: "read-only"}
+      activity: {
+        verb: "set_status"
+        target: {
+          kind: "gtm_campaign_contact"
+          id: "contact_id"
+        }
+        scope: "org_id"
+        detail: [
+          "campaign_id",
+          "status"
+        ]
+      }
     };
   }
 
-  // GetCampaignDefaultAngle returns a campaign's default angle and the
-  // pick's revision (what SetCampaignDefaultAngle names).
-  rpc GetCampaignDefaultAngle(GetCampaignDefaultAngleRequest) returns (GetCampaignDefaultAngleResponse) {
-    option idempotency_level = NO_SIDE_EFFECTS;
+  // ImportContactsCSV upserts contacts (and their accounts) from a CSV of at
+  // most 1000 rows, by email, then by company and name, and reports each
+  // row. A person's act: an agent is PermissionDenied.
+  rpc ImportContactsCSV(ImportContactsCSVRequest) returns (ImportContactsCSVResponse) {
     option (forge.v1.method) = {
       auth_required: true
-      activity: {none: "read-only"}
+      activity: {
+        verb: "import"
+        target: {
+          kind: "gtm_contact"
+          id: "org_id"
+        }
+        scope: "org_id"
+      }
     };
   }
 }
@@ -1195,7 +1412,11 @@ service GtmService {
 // ---------------------------------------------------------------------------
 
 // GtmIdeaKind is what an idea is about.
+// Deprecated: ideas are folded into strategies. The gtm_ideas cleanup PR
+// removes it (a breaking change that needs approval) or keeps it as a
+// reserved stub.
 enum GtmIdeaKind {
+  option deprecated = true;
   GTM_IDEA_KIND_UNSPECIFIED = 0;
   // Something to build or change in the product.
   GTM_IDEA_KIND_PRODUCT = 1;
@@ -1207,7 +1428,11 @@ enum GtmIdeaKind {
 
 // GtmIdeaStatus is an idea's lifecycle: PROPOSED -> ACCEPTED -> DONE, or
 // REJECTED.
+// Deprecated: ideas are folded into strategies. The gtm_ideas cleanup PR
+// removes it (a breaking change that needs approval) or keeps it as a
+// reserved stub.
 enum GtmIdeaStatus {
+  option deprecated = true;
   GTM_IDEA_STATUS_UNSPECIFIED = 0;
   GTM_IDEA_STATUS_PROPOSED = 1;
   // A person accepted it.
@@ -1218,7 +1443,11 @@ enum GtmIdeaStatus {
 }
 
 // GtmIdeaSource is who proposed an idea.
+// Deprecated: ideas are folded into strategies (GtmStrategySource). The
+// gtm_ideas cleanup PR removes it (a breaking change that needs approval) or
+// keeps it as a reserved stub.
 enum GtmIdeaSource {
+  option deprecated = true;
   GTM_IDEA_SOURCE_UNSPECIFIED = 0;
   GTM_IDEA_SOURCE_AGENT = 1;
   GTM_IDEA_SOURCE_HUMAN = 2;
@@ -1233,15 +1462,32 @@ enum GtmCampaignStatus {
   GTM_CAMPAIGN_STATUS_ARCHIVED = 4;
 }
 
-// GtmStrategyStatus is a strategy's lifecycle. An agent creates and edits
-// DRAFT strategies only; only a person moves one to ACTIVE, DONE or ARCHIVED.
+// GtmStrategyStatus is a strategy's lifecycle: PROPOSED -> ACTIVE -> DONE,
+// or REJECTED, and ARCHIVED from any. An agent creates and edits PROPOSED
+// strategies only (and may withdraw an agent's proposal, ARCHIVED); only a
+// person moves one to
+// ACTIVE, REJECTED or DONE.
 enum GtmStrategyStatus {
   GTM_STRATEGY_STATUS_UNSPECIFIED = 0;
-  GTM_STRATEGY_STATUS_DRAFT = 1;
-  // Being worked; several strategies may be ACTIVE at once.
+  // Deprecated: PROPOSED replaced it. The service reads a stored DRAFT as
+  // PROPOSED, takes DRAFT in a request as PROPOSED, and never answers it.
+  GTM_STRATEGY_STATUS_DRAFT = 1 [deprecated = true];
+  // Being worked; several strategies may be ACTIVE at once. A person's call.
   GTM_STRATEGY_STATUS_ACTIVE = 2;
+  // A person's call.
   GTM_STRATEGY_STATUS_DONE = 3;
   GTM_STRATEGY_STATUS_ARCHIVED = 4;
+  // Proposed by an agent or a person, waiting for a person's decision.
+  GTM_STRATEGY_STATUS_PROPOSED = 5;
+  // A person turned it down.
+  GTM_STRATEGY_STATUS_REJECTED = 6;
+}
+
+// GtmStrategySource is who proposed a strategy.
+enum GtmStrategySource {
+  GTM_STRATEGY_SOURCE_UNSPECIFIED = 0;
+  GTM_STRATEGY_SOURCE_AGENT = 1;
+  GTM_STRATEGY_SOURCE_HUMAN = 2;
 }
 
 // GtmChannelMode is how items go out on a channel.
@@ -1509,8 +1755,8 @@ enum GtmClaimFindingKind {
 // Entities. Each mirrors its gtm_* table.
 // ---------------------------------------------------------------------------
 
-// GtmStrategy is one strategy (gtm_strategies): a goal over a period, and the
-// campaigns that pursue it.
+// GtmStrategy is one strategy (gtm_strategies): the org's own play, a goal
+// over a period with the evidence behind it, and the campaigns that pursue it.
 message GtmStrategy {
   string id = 1;
   string org_id = 2;
@@ -1529,9 +1775,23 @@ message GtmStrategy {
   google.protobuf.Timestamp created_at = 12;
   google.protobuf.Timestamp updated_at = 13;
   GtmStrategyCategory category = 14;
-  // The idea bank entry it was made from (UseLibraryStrategy); empty for
-  // none. A reference, not a link: a later release may drop the entry.
+  // The strategy library entry it was made from (GtmStrategyLibraryEntry.key);
+  // empty for none. A reference, not a link: a later release may drop the
+  // entry.
   string library_key = 15;
+  // What it is and why, in markdown.
+  string body_md = 16;
+  // What backs it: analytics readouts, links, notes.
+  repeated GtmEvidence evidence = 17;
+  // Who proposed it.
+  GtmStrategySource source = 18;
+  // The chat that proposed it, when an agent did.
+  string source_chat_id = 19;
+  // The library entry's tailor_questions, answered for this business.
+  repeated GtmTailorAnswer tailor_answers = 20;
+  // A tool-agnostic description of an automation that carries it out, in
+  // markdown (the entry's, tailored); empty for none.
+  string suggested_workflow_md = 21;
 }
 
 // GtmChannel is one place items go out (gtm_channels): integrated (a Reliant
@@ -1569,6 +1829,11 @@ message GtmChannel {
   // entry's channel_types are matched against (UseLibraryStrategy). The org
   // chooses its own; the seeded defaults carry a small generic set.
   repeated string channel_types = 16;
+  // INTEGRATED gmail only: the "send mail as" alias its emails go out as, a
+  // lower-cased bare address; empty (NULL in the table) is the mailbox's
+  // primary address. Only a person sets it. ListGmailSendAs lists the
+  // addresses a connection can send as.
+  string from_address = 17;
 }
 
 // GtmChannelTypeList is a whole channel_types list, so an update can tell
@@ -1582,7 +1847,7 @@ message GtmChannelTypeList {
   }];
 }
 
-// GtmStrategyLibraryEntry is one idea of the strategy library: the generic
+// GtmStrategyLibraryEntry is one entry of the strategy library: the generic
 // idea bank embedded in Reliant (internal/gtm/library), the same, read-only,
 // for every allowlisted org. An entry is a jumping-off point an agent tailors
 // to the business (tailor_questions), not a script.
@@ -1609,7 +1874,7 @@ message GtmStrategyLibraryEntry {
   // Days to a first signal; 0 when the entry does not say.
   int32 signal_days = 12;
   // The 2 to 5 questions an agent answers for this business before proposing
-  // the idea (GtmIdea.tailor_answers).
+  // a strategy from it (GtmStrategy.tailor_answers).
   repeated string tailor_questions = 13;
   // A tool-agnostic description of an automation that carries the idea out,
   // in markdown; empty for none.
@@ -1662,8 +1927,8 @@ message GtmAsset {
   GtmAssetStatus status = 12;
 }
 
-// GtmEvidence is one piece of evidence behind an idea: an analytics readout,
-// a link, a note.
+// GtmEvidence is one piece of evidence behind a strategy: an analytics
+// readout, a link, a note.
 message GtmEvidence {
   // What it is, free-form: "analytics", "link", "note", "feedback".
   string kind = 1;
@@ -1683,7 +1948,11 @@ message GtmEvidenceList {
 }
 
 // GtmIdea is one idea (gtm_ideas).
+// Deprecated: ideas are folded into strategies (GtmStrategy). The gtm_ideas
+// cleanup PR removes it (a breaking change that needs approval) or keeps it as
+// a reserved stub.
 message GtmIdea {
+  option deprecated = true;
   string id = 1;
   string org_id = 2;
   GtmIdeaKind kind = 3;
@@ -1724,7 +1993,7 @@ message GtmCampaign {
   int32 revision = 8;
   google.protobuf.Timestamp created_at = 9;
   google.protobuf.Timestamp updated_at = 10;
-  // The strategy it belongs to (every campaign has one).
+  // The strategy it belongs to; empty for none.
   string strategy_id = 11;
   // The channels (GtmChannel.id) and formats it plans to use. Coverage
   // (GetCampaignResponse.coverage) holds them against its items.
@@ -1788,8 +2057,10 @@ message GtmItem {
   string org_id = 2;
   // The campaign it belongs to; empty for none.
   string campaign_id = 3;
-  // The idea it carries out; empty for none.
-  string idea_id = 4;
+  // Deprecated: ideas are folded into strategies; never set. The gtm_ideas
+  // cleanup PR removes it (reserving its number and name; a breaking change
+  // that needs approval) or keeps it, unset.
+  string idea_id = 4 [deprecated = true];
   GtmItemFormat format = 5;
   // The channel it goes out on (GtmChannel.id); empty for none yet.
   string channel_id = 6;
@@ -1818,6 +2089,29 @@ message GtmItem {
   // Where it went out (http or https), recorded by a person; required to mark
   // an item on a MANUAL channel PUBLISHED. Empty: not recorded.
   string published_url = 20;
+  // Email-type, once SENT: the address it went out from, as Gmail recorded
+  // it (read back after the send).
+  string sent_from = 21;
+  // Email-type, once SENT: a warning about the send, e.g. that Gmail sent it
+  // from the primary address rather than the channel's alias. Empty: none.
+  string sent_note = 22;
+  // 23 is reserved for contact_id (prospects).
+  // Email-type, once SENT: the Gmail thread it went out in; empty until it
+  // is known (GetItemThread).
+  string gmail_thread_id = 24;
+  // Email-type, once SENT: the thread's newest reply (not an auto-reply) is
+  // newer than our newest message and than any "no response needed"
+  // (GtmItemThreadState).
+  bool needs_response = 25;
+  // When the newest reply (not an auto-reply) arrived; unset for none.
+  google.protobuf.Timestamp last_inbound_at = 26;
+  // A person's "no response needed" (DismissItemResponse): when and who.
+  google.protobuf.Timestamp response_dismissed_at = 27;
+  string response_dismissed_by = 28;
+  // The contact (GtmContact.id) it is for; empty for none. Saving an
+  // email-type item for a contact moves the contact to DRAFTED in the
+  // item's campaign, and sending it to SENT.
+  string contact_id = 23;
 }
 
 // GtmPositioning is the org's positioning (gtm_positioning): one per org.
@@ -2013,7 +2307,8 @@ message CreateStrategyRequest {
   // A real calendar date, YYYY-MM-DD (2026-02-30 is InvalidArgument), or empty.
   string period_start = 5 [(buf.validate.field).string.pattern = "^([0-9]{4}-[0-9]{2}-[0-9]{2})?$"];
   string period_end = 6 [(buf.validate.field).string.pattern = "^([0-9]{4}-[0-9]{2}-[0-9]{2})?$"];
-  // Unset: DRAFT. An agent creates DRAFT only.
+  // Unset: PROPOSED. An agent creates PROPOSED only. DRAFT is taken as
+  // PROPOSED.
   optional GtmStrategyStatus status = 7 [(buf.validate.field).enum = {
     defined_only: true
     not_in: [0]
@@ -2023,6 +2318,16 @@ message CreateStrategyRequest {
     defined_only: true
     not_in: [0]
   }];
+  // What it is and why, in markdown.
+  string body_md = 9 [(buf.validate.field).string.max_len = 200000];
+  // At most 50.
+  repeated GtmEvidence evidence = 10 [(buf.validate.field).repeated.max_items = 50];
+  // The strategy library entry it comes from; empty for none. A key the
+  // library does not hold is InvalidArgument.
+  string library_key = 11 [(buf.validate.field).string.pattern = "^([a-z0-9][a-z0-9_-]{0,127})?$"];
+  // That entry's tailor_questions, answered for this business. At most 20.
+  repeated GtmTailorAnswer tailor_answers = 12 [(buf.validate.field).repeated.max_items = 20];
+  string suggested_workflow_md = 13 [(buf.validate.field).string.max_len = 20000];
 }
 
 message CreateStrategyResponse {
@@ -2042,13 +2347,24 @@ message UpdateStrategyRequest {
   // Set: a real calendar date, YYYY-MM-DD, or empty to clear.
   optional string period_start = 7 [(buf.validate.field).string.pattern = "^([0-9]{4}-[0-9]{2}-[0-9]{2})?$"];
   optional string period_end = 8 [(buf.validate.field).string.pattern = "^([0-9]{4}-[0-9]{2}-[0-9]{2})?$"];
-  // A person's act only.
+  // ACTIVE, REJECTED and DONE are a person's act only; an agent may move a
+  // PROPOSED strategy an agent proposed to ARCHIVED (withdraw it), never a
+  // person's. DRAFT is taken as PROPOSED.
   optional GtmStrategyStatus status = 9 [(buf.validate.field).enum = {
     defined_only: true
     not_in: [0]
   }];
   // Set: its category; UNSPECIFIED clears it.
   optional GtmStrategyCategory category = 10 [(buf.validate.field).enum.defined_only = true];
+  optional string body_md = 11 [(buf.validate.field).string.max_len = 200000];
+  // Set: replaces the whole list (empty clears it).
+  GtmEvidenceList evidence = 12;
+  // Set: the strategy library entry it comes from (a key the library does
+  // not hold is InvalidArgument); empty clears it.
+  optional string library_key = 13 [(buf.validate.field).string.pattern = "^([a-z0-9][a-z0-9_-]{0,127})?$"];
+  // Set: replaces the whole list (empty clears it).
+  GtmTailorAnswerList tailor_answers = 14;
+  optional string suggested_workflow_md = 15 [(buf.validate.field).string.max_len = 20000];
 }
 
 message UpdateStrategyResponse {
@@ -2112,6 +2428,41 @@ message CreateChannelRequest {
       string: {pattern: "^[a-z0-9-]{1,32}$"}
     }
   }];
+  // INTEGRATED gmail only: the send-as alias (a person's to set); empty is
+  // the primary address.
+  string from_address = 10 [(buf.validate.field).string.max_len = 320];
+}
+
+message ListGmailSendAsRequest {
+  string org_id = 1 [(buf.validate.field).required = true];
+  // The channel being edited: its connection is listed. Empty: a channel
+  // not created yet, listed for connection_id.
+  string channel_id = 2;
+  // Used only without channel_id: the connection to list; empty is the
+  // caller's default Gmail connection.
+  string connection_id = 3;
+}
+
+// GtmSendAs is one address a Gmail mailbox can send as.
+message GtmSendAs {
+  string email = 1;
+  string display_name = 2;
+  bool is_primary = 3;
+  bool is_default = 4;
+  // Gmail's verificationStatus: "accepted" or "pending" (the primary reports
+  // accepted).
+  string verification_status = 5;
+  // Whether a send may go out as it: the primary, or an accepted alias. A
+  // channel set to any other is refused at the send.
+  bool sendable = 6;
+}
+
+message ListGmailSendAsResponse {
+  repeated GtmSendAs addresses = 1;
+  // Whether a person may set a send-as alias on this server
+  // (GTM_SEND_AS_ALIAS_ENABLED). False: addresses is empty, and setting an
+  // alias on a channel or a rule is FailedPrecondition; clearing one works.
+  bool aliases_enabled = 2;
 }
 
 message CreateChannelResponse {
@@ -2144,6 +2495,10 @@ message UpdateChannelRequest {
   optional string key = 10 [(buf.validate.field).string.pattern = "^[a-z0-9-]{1,32}$"];
   // Set: replaces channel_types (empty clears them).
   GtmChannelTypeList channel_types = 11;
+  // Set: replaces the send-as alias (a person's to set); empty clears it, so
+  // the channel sends from the primary address. A change voids every
+  // approval card issued for the channel's emails.
+  optional string from_address = 12 [(buf.validate.field).string.max_len = 320];
 }
 
 message UpdateChannelResponse {
@@ -2366,20 +2721,25 @@ message UseLibraryStrategyRequest {
     min_len: 1
     max_len: 200
   }];
+  // The entry's tailor_questions, answered for this business. At most 20.
+  repeated GtmTailorAnswer tailor_answers = 5 [(buf.validate.field).repeated.max_items = 20];
 }
 
 message UseLibraryStrategyResponse {
-  // The DRAFT strategy.
+  // The PROPOSED strategy.
   GtmStrategy strategy = 1;
   // The DRAFT first campaign; unset when none was asked for.
   GtmCampaign campaign = 2;
 }
 
 // ---------------------------------------------------------------------------
-// Ideas.
+// Ideas. Deprecated: folded into strategies. The gtm_ideas cleanup PR removes
+// every message here (a breaking change that needs approval) or keeps them as
+// reserved stubs.
 // ---------------------------------------------------------------------------
 
 message ListIdeasRequest {
+  option deprecated = true;
   string org_id = 1 [(buf.validate.field).required = true];
   optional GtmIdeaKind kind = 2;
   optional GtmIdeaStatus status = 3;
@@ -2394,21 +2754,25 @@ message ListIdeasRequest {
 }
 
 message ListIdeasResponse {
+  option deprecated = true;
   repeated GtmIdea ideas = 1;
   // next_page_token is empty on the last page.
   string next_page_token = 2;
 }
 
 message GetIdeaRequest {
+  option deprecated = true;
   string org_id = 1 [(buf.validate.field).required = true];
   string id = 2 [(buf.validate.field).required = true];
 }
 
 message GetIdeaResponse {
+  option deprecated = true;
   GtmIdea idea = 1;
 }
 
 message CreateIdeaRequest {
+  option deprecated = true;
   string org_id = 1 [(buf.validate.field).required = true];
   GtmIdeaKind kind = 2 [(buf.validate.field).enum = {
     defined_only: true
@@ -2433,10 +2797,12 @@ message CreateIdeaRequest {
 }
 
 message CreateIdeaResponse {
+  option deprecated = true;
   GtmIdea idea = 1;
 }
 
 message UpdateIdeaRequest {
+  option deprecated = true;
   string org_id = 1 [(buf.validate.field).required = true];
   string id = 2 [(buf.validate.field).required = true];
   // The revision the caller read.
@@ -2463,10 +2829,12 @@ message UpdateIdeaRequest {
 }
 
 message UpdateIdeaResponse {
+  option deprecated = true;
   GtmIdea idea = 1;
 }
 
 message SetIdeaStatusRequest {
+  option deprecated = true;
   string org_id = 1 [(buf.validate.field).required = true];
   string id = 2 [(buf.validate.field).required = true];
   int32 expected_revision = 3 [(buf.validate.field).int32.gt = 0];
@@ -2477,6 +2845,7 @@ message SetIdeaStatusRequest {
 }
 
 message SetIdeaStatusResponse {
+  option deprecated = true;
   GtmIdea idea = 1;
 }
 
@@ -2508,12 +2877,14 @@ message GetCampaignRequest {
 
 message GetCampaignResponse {
   GtmCampaign campaign = 1;
-  // The ideas linked to it, newest first.
-  repeated GtmIdea ideas = 2;
+  // Deprecated: ideas are folded into strategies; always empty. The
+  // gtm_ideas cleanup PR removes it (reserving its number and name; a breaking
+  // change that needs approval) or keeps it, empty.
+  repeated GtmIdea ideas = 2 [deprecated = true];
   // The items linked to it: scheduled ones soonest first, then the rest
   // newest first.
   repeated GtmItem items = 3;
-  // ideas and items each hold at most 200 rows; true when either was cut.
+  // items holds at most 200 rows; true when it was cut.
   bool truncated = 4;
   // Planned against actual, over ALL its items (not only those above):
   // planned rows first, then one row per unplanned (channel, format) pair its
@@ -2540,8 +2911,8 @@ message CreateCampaignRequest {
     defined_only: true
     not_in: [0]
   }];
-  // The strategy it belongs to, in the same org.
-  string strategy_id = 7 [(buf.validate.field).required = true];
+  // The strategy it belongs to, in the same org; empty for none.
+  string strategy_id = 7;
   repeated string planned_channel_ids = 8;
   repeated GtmItemFormat planned_formats = 9 [(buf.validate.field).repeated.items.enum = {
     defined_only: true
@@ -2582,8 +2953,9 @@ message UpdateCampaignRequest {
     defined_only: true
     not_in: [0]
   }];
-  // Set: moves the campaign to this strategy of the same org.
-  optional string strategy_id = 11 [(buf.validate.field).string.min_len = 1];
+  // Set: moves the campaign to this strategy of the same org; empty takes it
+  // off any strategy.
+  optional string strategy_id = 11;
   // Set: replaces the planned channels / formats (empty clears them).
   GtmChannelIdList planned_channel_ids = 12;
   GtmItemFormatList planned_formats = 13;
@@ -2652,9 +3024,12 @@ message CreateItemRequest {
   string body_md = 4;
   // The channel (GtmChannel.id) it goes out on; empty for none yet.
   string channel_id = 5;
-  // Empty: no campaign / idea.
+  // Empty: no campaign.
   string campaign_id = 6;
-  string idea_id = 7;
+  // Deprecated: ideas are folded into strategies; ignored. The gtm_ideas
+  // cleanup PR removes it (reserving its number and name; a breaking change
+  // that needs approval) or keeps it, ignored.
+  string idea_id = 7 [deprecated = true];
   google.protobuf.Timestamp scheduled_at = 8;
   // Email-type only.
   repeated string email_to = 9;
@@ -2666,6 +3041,10 @@ message CreateItemRequest {
       2
     ]
   }];
+  // The contact it is for (GtmContact.id); empty for none. An email-type
+  // item with no recipients gets the contact's address; one for a
+  // suppressed contact is refused (FailedPrecondition).
+  string contact_id = 12;
 }
 
 message CreateItemResponse {
@@ -2693,9 +3072,12 @@ message UpdateItemRequest {
   optional string body_md = 6;
   // Set: moves it to this channel; empty takes it off any channel.
   optional string channel_id = 7;
-  // Set: links the campaign / idea; empty unlinks it.
+  // Set: links the campaign; empty unlinks it.
   optional string campaign_id = 8;
-  optional string idea_id = 9;
+  // Deprecated: ideas are folded into strategies; ignored. The gtm_ideas
+  // cleanup PR removes it (reserving its number and name; a breaking change
+  // that needs approval) or keeps it, ignored.
+  optional string idea_id = 9 [deprecated = true];
   google.protobuf.Timestamp scheduled_at = 10;
   // Takes the item off the calendar (wins over scheduled_at).
   bool clear_scheduled_at = 11;
@@ -2713,6 +3095,15 @@ message UpdateItemRequest {
     pattern: "^(https?://.+)?$"
     max_len: 2048
   }];
+  // A person's reason for this change, recorded with the draft feedback it
+  // makes on an agent-drafted item (an edit of its content, sending it back
+  // to DRAFT, an approval); at most 2000 characters. Ignored when the change
+  // makes no feedback. A person's act: an agent sending it is
+  // PermissionDenied. (Tag 30: 16 to 29 are left to the other GTM changes.)
+  optional string feedback_reason = 30 [(buf.validate.field).string.max_len = 2000];
+  // Set: links the contact it is for; empty unlinks it. As on
+  // CreateItemRequest.
+  optional string contact_id = 16;
 }
 
 message UpdateItemResponse {
@@ -2977,6 +3368,16 @@ message GtmAutoRule {
   int32 revision = 19;
   google.protobuf.Timestamp created_at = 20;
   google.protobuf.Timestamp updated_at = 21;
+  // EMAIL_SEND: the send-as alias the rule sends as; empty is the primary
+  // address only, never any alias.
+  string from_address = 22;
+  // Set when the system switched the rule off (enabled false): Gmail sent
+  // item paused_item_id, which the rule covered, from another address than
+  // its alias. paused_reason says so in words. Cleared when a person turns
+  // the rule back on.
+  string paused_reason = 23;
+  string paused_item_id = 24;
+  google.protobuf.Timestamp paused_at = 25;
 }
 
 // GtmAutoRuleSettings is a rule's settings as a person writes them.
@@ -3014,6 +3415,10 @@ message GtmAutoRuleSettings {
   string connection_id = 11;
   string sender_address = 12;
   bool send_from_review = 13;
+  // EMAIL_SEND: the send-as alias the rule sends as. Empty: the primary
+  // address only, never any alias. A send covered by the rule must go out
+  // From exactly this.
+  string from_address = 14 [(buf.validate.field).string.max_len = 320];
 }
 
 // GtmAutoAction is one audit row: what a rule approved or sent.
@@ -3036,6 +3441,8 @@ message GtmAutoAction {
   string text = 14;
   // The rule's creator.
   string rule_created_by = 15;
+  // SEND: the send-as alias it asked to go out as; empty is the primary.
+  string from_address = 16;
 }
 
 message GtmSuppression {

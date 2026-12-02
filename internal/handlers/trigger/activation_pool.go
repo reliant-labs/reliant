@@ -41,7 +41,7 @@ func hasEdits(p tools.ActivationParams) bool {
 	return p.Name != "" || p.Workflow != "" || p.WorkflowTrigger != "" || p.ProjectID != "" ||
 		p.MachineID != nil || p.NoMachine != nil || p.MachinePoolID != nil || p.MachinePool != nil ||
 		p.ConnectionID != nil || p.Params != nil || p.Presets != nil || p.Message != nil || p.ActingIdentity != nil ||
-		p.PlacementPriority != nil
+		p.PlacementPriority != nil || p.MaxRunning != nil || p.MaxRunningPerKey != nil || p.PerMember != nil
 }
 
 // poolNotFound is the refusal for a pool that is not one of the caller's: a

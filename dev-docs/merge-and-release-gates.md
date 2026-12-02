@@ -696,6 +696,47 @@ gated yet. Two `v*` tags on one commit would also make
 `scripts/release-identity.sh`'s `describe --exact-match` ambiguous. The
 `release/` branch and the `rc/` tag trigger no workflow.
 
+### reliant's version: bumped on the release branch (owner, 2026-12-01)
+
+The train no longer names a candidate after the version `electron/package.json`
+declares on main. That made every cut after a promotion wait 35-90 minutes for
+a `chore: release` bump PR to merge on main and for a green main at or after it,
+and a cut taken while the previous set was still promoting got that set's
+version, so it shipped no desktop app. With control-plane's
+`cut.reliant_version: branch` (the default):
+
+1. **A version per set.** The cut counts from reliant's newest final tag, or from
+   the newest version a set that may still be promoted holds above it, and adds
+   the set's PR titles with `scripts/semver-next.sh`'s rules: any `feat` makes a
+   minor, anything else a patch, and a breaking change refuses the cut. The
+   version is reserved (control-plane's `refs/rc/reliant-version/<v>`, a
+   compare-and-set push) before anything is pushed, so two sets never share one.
+2. **The bump is on the RC branch.** R' ends in `chore: release vX.Y.Z`
+   (`RC-Release:` trailer): the version in `electron/package.json`,
+   `docs/data/releases/vX.Y.Z.yaml` written by `tools/releasenotes` from exactly
+   the set's PRs, and `docs/changelog.mdx` regenerated. It is release metadata,
+   so `release-gate.sh check` treats it as such. The desktop prebuild and the
+   tag read that version.
+3. **The tag.** At promotion the train runs
+   `scripts/release-tag.sh vX.Y.Z --commit <R'> --rc --branch-version`: the
+   version is the RC head's own, never main's, and must be above every final tag
+   on origin (the update feed never goes backwards). The RC shape, the notes, the
+   Go SDK rule and the release gate are judged as for any `--rc` tag.
+4. **main catches up, and never goes backwards.** After each promotion one bot
+   PR, branch `rc-train/release-merge-back`, titled `chore: release vX.Y.Z`,
+   records the releases main lacks: their notes (from the tags), the regenerated
+   changelog page, and `electron/package.json` raised to the newest of them,
+   never lowered. It is rebuilt from main after every promotion, and no cut waits
+   for it. So between a release and that PR's merge, main's
+   `electron/package.json` may name an older version than the newest tag; that is
+   expected, and the train does not read it.
+
+`./scripts/release.sh` (a bump PR on main) is the path the train used before,
+and still uses with `cut.reliant_version: main`, the one-line rollback in
+control-plane's `deploy/release-pipeline.yaml`. control-plane
+`docs/pr-pipeline.md`, "reliant's version: on the set's release branch", has the
+details.
+
 ### Hotfixes: prod's commit plus the fix, gated narrowly (owner, 2026-11-20)
 
 **History (2026-11-30): rc-train has no hotfix lane today** (no `hotfix` in `rc-train.yaml`,

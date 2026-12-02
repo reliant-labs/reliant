@@ -35,7 +35,6 @@ import { GitCredentialService } from "@/gen/controlplane/services/git_credential
 import { UserService } from "@/gen/controlplane/services/user/v1/user_pb";
 import { ForgeService } from "@/gen/reliant/v1/forge_pb";
 import { MCPService } from "@/gen/reliant/v1/mcp_pb";
-import { ProjectService } from "@/gen/reliant/v1/project_pb";
 import { StreamingService } from "@/gen/reliant/v1/streaming_pb";
 import { WorktreeService } from "@/gen/reliant/v1/worktree_pb";
 
@@ -57,9 +56,6 @@ import { createShopTransport, SHOP_SERVE, shopPack, type ShopPackOptions, type S
  * Each is a server-side write by the read-only audit (reliant's, and
  * control-plane's in cp#3513), and so stays unannotated:
  *
- *   ProjectService/GetProject      reconciles the stored is_git_repo flag
- *                                  from a live daemon check, and sends a
- *                                  project-opened analytics event
  *   WorktreeService/ListWorktrees  creates the project's main worktree row
  *                                  when it has none
  *   GitCredentialService/GetGitCredential
@@ -70,11 +66,9 @@ import { createShopTransport, SHOP_SERVE, shopPack, type ShopPackOptions, type S
  *   BillingService/GetCurrentUserWalletOverview,
  *   BillingService/GetCurrentUserReliantOverview
  *
- * Three are ForgeService reports relayed from the daemon, which the fixture
+ * Two are ForgeService reports relayed from the daemon, which the fixture
  * answers from the story (handlers/reliant/forge.ts) and runs nothing for:
  *
- *   ForgeService/GetTopology       stores the project's forge name and
- *                                  refreshes its forge apps as it reads
  *   ForgeService/GetEnvStatus,     run a forge CLI command on the machine,
  *   ForgeService/GetEnvShape       not yet pinned to a read-only argv
  *
@@ -102,9 +96,7 @@ import { createShopTransport, SHOP_SERVE, shopPack, type ShopPackOptions, type S
  * passthrough is not one, and never sees an rpc this layer answers.
  */
 const APP_LAYER_READ_ANSWERS = [
-  "reliant.v1.ProjectService/GetProject",
   "reliant.v1.WorktreeService/ListWorktrees",
-  "reliant.v1.ForgeService/GetTopology",
   "reliant.v1.ForgeService/GetEnvStatus",
   "reliant.v1.ForgeService/GetEnvShape",
   "reliant.v1.MCPService/ListServers",
@@ -120,7 +112,7 @@ const APP_LAYER_READ_ANSWERS = [
 export const APP_LAYER_ANSWERS = [...APP_LAYER_READ_ANSWERS, ...GTM_ANSWERS] as const;
 
 /** The services APP_LAYER_ANSWERS names, so the transport checks each name against the proto. */
-const ANSWERED_SERVICES = [ProjectService, WorktreeService, ForgeService, MCPService, GitCredentialService, UserService, BillingService, ...GTM_SERVICES];
+const ANSWERED_SERVICES = [WorktreeService, ForgeService, MCPService, GitCredentialService, UserService, BillingService, ...GTM_SERVICES];
 
 /** The app layer's own answers, "pkg.Service/Method" keyed. */
 export function appLayerScenarioHandlers(): MockHandlers {
