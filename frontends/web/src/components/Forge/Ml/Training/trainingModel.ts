@@ -67,6 +67,7 @@ export function listKpis(runs: readonly MlRun[], now: number): ListKpis {
   let gpuHours = 0;
   let usd = 0;
   let priced = false;
+  let missingPrice = false;
   let failures = 0;
   let restarts = 0;
   let gpus = 0;
@@ -76,7 +77,6 @@ export function listKpis(runs: readonly MlRun[], now: number): ListKpis {
     for (const phase of run.phases) {
       for (const a of phase.attempts) {
         const price = a.cost && a.cost.gpuHours > 0 ? a.cost.usd / a.cost.gpuHours : 0;
-        if (a.cost?.priced) priced = true;
         let ms = 0;
         for (const s of a.spans) {
           if (s.state === "queued" || s.state === "pending") continue;
@@ -87,6 +87,10 @@ export function listKpis(runs: readonly MlRun[], now: number): ListKpis {
         const h = (ms / 3600_000) * a.worldSize;
         gpuHours += h;
         usd += h * price;
+        if (h > 0) {
+          if (a.cost?.priced && a.cost.gpuHours > 0) priced = true;
+          else missingPrice = true;
+        }
         const ended = tsMs(a.endedAt);
         if (ended !== null && ended >= weekAgo && isFailure(a)) failures++;
         const queued = tsMs(a.queuedAt);
@@ -107,7 +111,7 @@ export function listKpis(runs: readonly MlRun[], now: number): ListKpis {
     gpusInUse: gpus,
     goodput: allocated > 0 ? productive / allocated : Number.NaN,
     gpuHours24h: gpuHours,
-    usd24h: priced ? usd : Number.NaN,
+    usd24h: priced && !missingPrice ? usd : Number.NaN,
     failures7d: failures,
     restarts7d: restarts,
   };
