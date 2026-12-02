@@ -43,46 +43,46 @@
           "key": "power-metrics",
           "title": "Power",
           "state": "ML_COMPONENT_STATE_ADOPTED",
-          "component": "dcgm-exporter (synthetic)",
-          "version": "4.2.3",
+          "component": "fake-gpu-operator status-exporter",
+          "version": "0.2.1",
           "namespace": "gpu-operator",
-          "detail": "collected on 3 of 32 GPUs (both naming schemes)"
+          "detail": "collected: DCGM_FI_DEV_POWER_USAGE, DCGM_FI_DEV_BOARD_POWER_WATTS"
         },
         {
           "key": "thermal-metrics",
           "title": "Temperature",
           "state": "ML_COMPONENT_STATE_ADOPTED",
-          "component": "dcgm-exporter (synthetic)",
-          "version": "4.2.3",
+          "component": "fake-gpu-operator status-exporter",
+          "version": "0.2.1",
           "namespace": "gpu-operator",
-          "detail": "collected on 3 of 32 GPUs (both naming schemes)"
+          "detail": "collected: DCGM_FI_DEV_GPU_TEMP, DCGM_FI_DEV_GPU_TEMP_CELSIUS, DCGM_FI_DEV_MEMORY_TEMP, DCGM_FI_DEV_MEMORY_TEMP_CELSIUS"
         },
         {
           "key": "clock-metrics",
           "title": "Clocks and clock events",
           "state": "ML_COMPONENT_STATE_ADOPTED",
-          "component": "dcgm-exporter (synthetic)",
-          "version": "4.2.3",
+          "component": "fake-gpu-operator status-exporter",
+          "version": "0.2.1",
           "namespace": "gpu-operator",
-          "detail": "collected on 3 of 32 GPUs (both naming schemes)"
+          "detail": "collected: DCGM_FI_DEV_SM_CLOCK, DCGM_FI_DEV_SM_CLOCK_HERTZ, DCGM_FI_DEV_CLOCK_THROTTLE_REASONS, DCGM_FI_DEV_CLOCKS_EVENT_REASONS, DCGM_EXP_CLOCK_EVENTS_COUNT"
         },
         {
           "key": "xid-errors",
           "title": "Xid errors",
           "state": "ML_COMPONENT_STATE_ADOPTED",
-          "component": "dcgm-exporter (synthetic)",
-          "version": "4.2.3",
+          "component": "fake-gpu-operator status-exporter",
+          "version": "0.2.1",
           "namespace": "gpu-operator",
-          "detail": "collected on 3 of 32 GPUs (both naming schemes)"
+          "detail": "collected: DCGM_FI_DEV_XID_ERRORS, DCGM_FI_DEV_XID_ERROR"
         },
         {
           "key": "ecc-errors",
           "title": "ECC errors",
           "state": "ML_COMPONENT_STATE_ADOPTED",
-          "component": "dcgm-exporter (synthetic)",
-          "version": "4.2.3",
+          "component": "fake-gpu-operator status-exporter",
+          "version": "0.2.1",
           "namespace": "gpu-operator",
-          "detail": "collected on 3 of 32 GPUs (both naming schemes)"
+          "detail": "collected: DCGM_FI_DEV_ECC_DBE_VOL_TOTAL"
         },
         {
           "key": "profiling-counters",
@@ -91,14 +91,52 @@
           "component": "fake-gpu-operator status-exporter",
           "version": "0.2.1",
           "namespace": "gpu-operator",
-          "detail": "not collected: no device reports DCGM_FI_PROF_SM_ACTIVE or DCGM_FI_PROF_GR_ENGINE_ACTIVE or DCGM_FI_PROF_PIPE_TENSOR_ACTIVE"
+          "detail": "not collected: no device reports DCGM_FI_PROF_SM_ACTIVE or DCGM_FI_PROF_SM_UTIL_RATIO or DCGM_FI_PROF_GR_ENGINE_ACTIVE or DCGM_FI_PROF_GR_ENGINE_UTIL_RATIO or DCGM_FI_PROF_PIPE_TENSOR_ACTIVE or DCGM_FI_PROF_TENSOR_UTIL_RATIO"
+        },
+        {
+          "key": "row-remap",
+          "title": "Row remapping and retired pages",
+          "state": "ML_COMPONENT_STATE_ADOPTED",
+          "component": "fake-gpu-operator status-exporter",
+          "version": "0.2.1",
+          "namespace": "gpu-operator",
+          "detail": "collected: DCGM_FI_DEV_ROW_REMAP_PENDING"
+        },
+        {
+          "key": "pcie-metrics",
+          "title": "PCIe",
+          "state": "ML_COMPONENT_STATE_MISSING",
+          "component": "fake-gpu-operator status-exporter",
+          "version": "0.2.1",
+          "namespace": "gpu-operator",
+          "detail": "not collected: no device reports DCGM_FI_DEV_PCIE_REPLAY_COUNTER or DCGM_FI_DEV_PCIE_REPLAY_TOTAL or DCGM_FI_PROF_PCIE_TX_BYTES or DCGM_FI_DEV_PCIE_TX_THROUGHPUT or DCGM_FI_DEV_PCIE_LINK_GEN"
+        },
+        {
+          "key": "nvlink-metrics",
+          "title": "NVLink",
+          "state": "ML_COMPONENT_STATE_MISSING",
+          "component": "fake-gpu-operator status-exporter",
+          "version": "0.2.1",
+          "namespace": "gpu-operator",
+          "detail": "not collected: no device reports DCGM_FI_DEV_NVLINK_BANDWIDTH_TOTAL or DCGM_FI_DEV_NVLINK_THROUGHPUT_BYTES_PER_SECOND or DCGM_FI_DEV_NVLINK_CRC_FLIT_ERROR_COUNT_TOTAL or DCGM_FI_DEV_NVLINK_CRC_DATA_ERROR_COUNT_TOTAL or DCGM_FI_DEV_NVLINK_REPLAY_ERROR_COUNT_TOTAL or DCGM_FI_DEV_NVLINK_RECOVERY_ERROR_COUNT_TOTAL or DCGM_FI_DEV_NVLINK_CRC_ERROR_TOTAL or DCGM_FI_DEV_NVLINK_REPLAY_TOTAL or DCGM_FI_DEV_NVLINK_RECOVERY_TOTAL"
         },
         {
           "key": "node-health",
           "title": "Node health (node-problem-detector)",
           "state": "ML_COMPONENT_STATE_ADOPTED",
           "component": "node-problem-detector",
+          "version": "v0.8.20",
+          "namespace": "kube-system",
           "detail": "node-problem-detector conditions present"
+        },
+        {
+          "key": "node-problem-detector",
+          "title": "node-problem-detector DaemonSet",
+          "state": "ML_COMPONENT_STATE_ADOPTED",
+          "component": "node-problem-detector",
+          "version": "v0.8.20",
+          "namespace": "kube-system",
+          "detail": "node-problem-detector DaemonSet seen; condition types on nodes: GPUProblem, gpu-fractioning.nvidia.com/Ready"
         },
         {
           "key": "pod-attribution",
@@ -108,42 +146,6 @@
           "version": "0.2.1",
           "namespace": "gpu-operator",
           "detail": "devices carry pod/namespace labels"
-        },
-        {
-          "key": "row-remap",
-          "title": "Row remapping",
-          "state": "ML_COMPONENT_STATE_ADOPTED",
-          "component": "dcgm-exporter (synthetic)",
-          "version": "4.2.3",
-          "namespace": "gpu-operator",
-          "detail": "collected: DCGM_FI_DEV_ROW_REMAP_PENDING"
-        },
-        {
-          "key": "pcie",
-          "title": "PCIe",
-          "state": "ML_COMPONENT_STATE_MISSING",
-          "component": "dcgm-exporter (synthetic)",
-          "version": "4.2.3",
-          "namespace": "gpu-operator",
-          "detail": "not collected: no device reports DCGM_FI_DEV_PCIE_REPLAY_COUNTER or DCGM_FI_DEV_PCIE_REPLAY_TOTAL"
-        },
-        {
-          "key": "nvlink",
-          "title": "NVLink",
-          "state": "ML_COMPONENT_STATE_MISSING",
-          "component": "dcgm-exporter (synthetic)",
-          "version": "4.2.3",
-          "namespace": "gpu-operator",
-          "detail": "not collected: no device reports DCGM_FI_DEV_NVLINK_CRC_FLIT_ERROR_COUNT_TOTAL or DCGM_FI_DEV_NVLINK_CRC_ERROR_TOTAL"
-        },
-        {
-          "key": "node-health",
-          "title": "Node health (node-problem-detector)",
-          "state": "ML_COMPONENT_STATE_ADOPTED",
-          "component": "node-problem-detector",
-          "version": "v0.8.20",
-          "namespace": "kube-system",
-          "detail": "DaemonSet seen; condition types on nodes: GPUProblem, KernelDeadlock"
         }
       ],
       "inventory": {
@@ -158,7 +160,7 @@
       },
       "discoveredAt": "2026-11-26T12:00:00Z",
       "discoverCommand": "reliant forge ml discover --cluster ml-fleet-e2e",
-      "coverageRatio": 0.45454545454545453
+      "coverageRatio": 0.8
     }
   ]
 }

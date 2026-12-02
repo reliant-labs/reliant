@@ -87,11 +87,15 @@ export function groupFields(fields: readonly MlFieldValue[]): FieldGroup[] {
     }));
 }
 
+const isClockEventsKey = (f: { key?: string }) => f.key === "gpu.clock.event_reasons" || f.key === "gpu.clock_event_reasons";
+
 /** A field's value as written: text fields as text, integers without decimals; null when not collected. */
-export function fmtField(f: Pick<MlFieldValue, "value" | "text" | "unit" | "collection">): string | null {
+export function fmtField(f: Pick<MlFieldValue, "value" | "text" | "unit" | "collection"> & { key?: string }): string | null {
   if (f.collection === MlCollection.NOT_COLLECTED || f.collection === MlCollection.NOT_APPLICABLE) return null;
   if (f.text) return f.text;
   if (!has(f.value)) return null;
+  // A collected clock-event bitmask of 0 (proto3 drops it, so no text either) is no reason, not "0".
+  if (isClockEventsKey(f) && f.value === 0) return "none";
   if (f.unit === "" || f.unit === "count") return Number.isInteger(f.value) ? f.value.toLocaleString("en-US") : f.unit === "count" ? fmtCompact(f.value) : f.value.toFixed(2);
   if (f.unit === "ms") return `${f.value.toFixed(2)} ms`;
   if (f.unit === "kWh") return `${fmtCompact(f.value)} kWh`;

@@ -2,13 +2,13 @@
   "summary": {
     "gpusTotal": 32,
     "gpusAllocated": 1,
-    "busyRatio": 0.65,
+    "busyRatio": 0.68,
     "gpusUnallocated": 31,
+    "gpusFaulty": 2,
+    "gpusThrottled": 1,
     "usdPerDay": "NaN",
     "idleUsdPerDay": "NaN",
-    "trainingGoodput": "NaN",
-    "gpusFaulty": 2,
-    "gpusThrottled": 1
+    "trainingGoodput": "NaN"
   },
   "clusters": [
     {
@@ -33,62 +33,103 @@
       "nodeCount": 4,
       "gpusTotal": 32,
       "gpusAllocated": 1,
+      "gpusFaulty": 2,
       "smActiveP50": "NaN",
-      "busyRatio": 0.65,
-      "nodesUnhealthy": 1,
+      "busyRatio": 0.68,
+      "nodesUnhealthy": 2,
       "usdPerGpuHour": "NaN",
-      "usdPerDay": "NaN",
-      "gpusFaulty": 2
+      "usdPerDay": "NaN"
     }
   ],
   "unhealthy": [
-    {
-      "subject": {
-        "kind": "ML_SUBJECT_KIND_DEVICE",
-        "id": "GPU-00000000-0000-0000-0000-0000000000a0",
-        "label": "k3d-ml-fleet-e2e-agent-0 \u00b7 GPU 0"
-      },
-      "score": 60,
-      "health": "ML_HEALTH_FAULTY",
-      "reason": "Xid 79: GPU has fallen off the bus",
-      "events24h": 2,
-      "nodeId": "ml-fleet-e2e/k3d-ml-fleet-e2e-agent-0"
-    },
     {
       "subject": {
         "kind": "ML_SUBJECT_KIND_NODE",
         "id": "ml-fleet-e2e/k3d-ml-fleet-e2e-agent-0",
         "label": "k3d-ml-fleet-e2e-agent-0"
       },
-      "score": 60,
+      "score": 100,
       "health": "ML_HEALTH_FAULTY",
-      "reason": "GPUProblem: NVRM Xid 79 (node-problem-detector)",
+      "reason": "GPUProblem: GPUXid79",
       "events24h": 2,
       "nodeId": "ml-fleet-e2e/k3d-ml-fleet-e2e-agent-0"
     },
     {
       "subject": {
-        "kind": "ML_SUBJECT_KIND_DEVICE",
-        "id": "GPU-00000000-0000-0000-0000-0000000000a1",
-        "label": "k3d-ml-fleet-e2e-agent-0 \u00b7 GPU 1"
+        "kind": "ML_SUBJECT_KIND_NODE",
+        "id": "ml-fleet-e2e/kwok-gpu-1",
+        "label": "kwok-gpu-1"
       },
-      "score": 25,
+      "score": 100,
       "health": "ML_HEALTH_FAULTY",
-      "reason": "ECC DBE increased; row remap pending",
-      "events24h": 0,
-      "nodeId": "ml-fleet-e2e/k3d-ml-fleet-e2e-agent-0"
+      "reason": "gpu-fractioning.nvidia.com/Ready: FakeGpuSimulation",
+      "nodeId": "ml-fleet-e2e/kwok-gpu-1"
     },
     {
       "subject": {
         "kind": "ML_SUBJECT_KIND_DEVICE",
-        "id": "GPU-00000000-0000-0000-0000-0000000000a2",
-        "label": "k3d-ml-fleet-e2e-agent-0 \u00b7 GPU 2"
+        "id": "GPU-00000000-0000-0000-0000-000000000000",
+        "label": "GPU 0"
+      },
+      "score": 60,
+      "health": "ML_HEALTH_FAULTY",
+      "reason": "fatal Xid 79 in the last 7d",
+      "nodeId": "ml-fleet-e2e/kwok-gpu-1"
+    },
+    {
+      "subject": {
+        "kind": "ML_SUBJECT_KIND_DEVICE",
+        "id": "GPU-00000000-0000-0000-0000-000000000001",
+        "label": "GPU 1"
+      },
+      "score": 60,
+      "health": "ML_HEALTH_FAULTY",
+      "reason": "ECC double-bit errors",
+      "nodeId": "ml-fleet-e2e/kwok-gpu-1"
+    },
+    {
+      "subject": {
+        "kind": "ML_SUBJECT_KIND_NODE",
+        "id": "ml-fleet-e2e/kwok-gpu-0",
+        "label": "kwok-gpu-0"
+      },
+      "score": 55,
+      "health": "ML_HEALTH_DEGRADED",
+      "reason": "gpu-fractioning.nvidia.com/Ready: FakeGpuSimulation",
+      "nodeId": "ml-fleet-e2e/kwok-gpu-0"
+    },
+    {
+      "subject": {
+        "kind": "ML_SUBJECT_KIND_DEVICE",
+        "id": "GPU-00000000-0000-0000-0000-000000000002",
+        "label": "GPU 3"
+      },
+      "score": 25,
+      "health": "ML_HEALTH_DEGRADED",
+      "reason": "row remap pending: true",
+      "nodeId": "ml-fleet-e2e/kwok-gpu-0"
+    },
+    {
+      "subject": {
+        "kind": "ML_SUBJECT_KIND_NODE",
+        "id": "ml-fleet-e2e/k3d-ml-fleet-e2e-agent-1",
+        "label": "k3d-ml-fleet-e2e-agent-1"
+      },
+      "score": 20,
+      "health": "ML_HEALTH_DEGRADED",
+      "reason": "gpu-fractioning.nvidia.com/Ready: FakeGpuSimulation",
+      "nodeId": "ml-fleet-e2e/k3d-ml-fleet-e2e-agent-1"
+    },
+    {
+      "subject": {
+        "kind": "ML_SUBJECT_KIND_DEVICE",
+        "id": "GPU-00000000-0000-0000-0000-000000000003",
+        "label": "GPU 2"
       },
       "score": 10,
       "health": "ML_HEALTH_DEGRADED",
-      "reason": "HW thermal slowdown 4.2% of the window",
-      "events24h": 0,
-      "nodeId": "ml-fleet-e2e/k3d-ml-fleet-e2e-agent-0"
+      "reason": "HW slowdown, thermal or power-brake time, 24h: 100%",
+      "nodeId": "ml-fleet-e2e/kwok-gpu-0"
     }
   ],
   "observedAt": "2026-11-26T12:00:00Z"

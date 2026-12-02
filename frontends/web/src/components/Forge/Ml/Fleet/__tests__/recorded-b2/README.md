@@ -4,27 +4,24 @@
 renders Fleet, Pool, Node, GPU and Setup over them. Each file is the protojson
 of a `controlplane.v1.MlEarlyAccessService` response.
 
-**These are hand-written stand-ins, not recordings yet.** They follow the shape
-control-plane's B2 handlers send: the B1 recordings in `../recorded/` plus a
-synthetic DCGM exporter on agent 0 (main-branch and legacy names), Xid 79 on
-GPU 0, an ECC DBE increase with row remap pending on GPU 1, HW thermal slowdown
-on GPU 2, and a node-problem-detector `GPUProblem` condition on the node. A
-double that was not collected is `"NaN"`; a field that was not collected
-carries `ML_COLLECTION_NOT_COLLECTED` and `missingSource`.
+**They are real recordings.** control-plane's `e2e/ml_fleet` writes them on
+branch `ml/b2-dcgm-npd-health`, through the real B2 handlers, from the k3d
+cluster `ml-fleet-e2e`: fake-gpu-operator plus KWOK, a synthetic DCGM exporter
+(power 310/400 W, 62 °C, HBM 70 °C, SM 1410 MHz; dev0 Xid 79, dev1 an ECC DBE
+increase, dev2 the 0x40 HW thermal clock event, dev3 row remap pending) and
+node-problem-detector (a `GPUProblem` condition, reason `GPUXid79`, on agent 0).
+GPUs only fake-gpu-operator reports have NaN power and temperature. Do not edit
+these files by hand.
 
-Replace them with control-plane's `e2e/ml_fleet` recordings once that e2e
-records B2 (same file names, plus `get_ml_pool.json`):
+- `get_ml_node_faulty.json`: the NPD node.
+- `get_ml_device_xid.json`: the Xid-79 GPU with its score inputs.
+- The rest: `get_ml_fleet`, `get_ml_pool`, `get_ml_node`, `get_ml_device`, `get_ml_stack`.
+
+Regenerate in control-plane (needs docker and k3d), then copy all seven here:
 
 ```bash
 cd ../control-plane
 ML_FLEET_E2E=1 go test -tags e2e ./e2e/ml_fleet/ -run TestMLFleet -update
-for n in get_ml_fleet get_ml_pool get_ml_node get_ml_device get_ml_stack; do
-  cp e2e/ml_fleet/testdata/recorded/$n.json \
-    ../reliant/frontends/web/src/components/Forge/Ml/Fleet/__tests__/recorded-b2/
-done
+cp e2e/ml_fleet/testdata/recorded/get_ml_{fleet,pool,node,node_faulty,device,device_xid,stack}.json \
+  ../reliant/frontends/web/src/components/Forge/Ml/Fleet/__tests__/recorded-b2/
 ```
-
-The test reads the subject ids (node, Xid GPU) from the files, so a
-re-recording with different normalised ids needs no test edit; the asserted
-texts (Xid 79, NPD, HW thermal slowdown, the DBE alarm) are what the e2e
-injects.
