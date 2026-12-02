@@ -107,6 +107,8 @@ const workflowSecretsHashPrefix = "workflow_secrets:v1:"
 const workflowSecretsUnattended = "this workflow declares secrets, so changing it needs the person's approval card, and an unattended run cannot show one; nothing was saved"
 
 // workflowSecretsNote is what the tools' descriptions say about the card.
+//
+//nolint:gosec // G101: a tool description that names secrets, not a credential.
 const workflowSecretsNote = "\n\n**Workflows with secrets:** when the workflow declares `secrets:` before or after the change (including a change that adds or removes them, or renames the workflow), the person must approve the change on a card that shows the diff and every URL and host change; it is refused in an unattended run. Make one change per turn to such a workflow: the approval covers the workflow exactly as you read it."
 
 func (c workflowChange) secretsBefore() []string { return declaredWorkflowSecrets(c.OldDef) }
