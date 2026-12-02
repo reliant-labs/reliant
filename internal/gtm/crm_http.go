@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/url"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -22,10 +23,12 @@ import (
 //
 // A path template is checked when the mapping is saved: it starts with
 // "/", has no "//", "..", "\", "#", whitespace or scheme, and its query
-// string (after "?") is literal. Every placeholder value is path-escaped
-// ("/", "?", "#", "%" and the rest are encoded) and may not be "." or "..",
-// and the rendered path is checked again, so a contact's name, an email's
-// subject or a CRM id can add neither a segment nor a host.
+// string (after "?") is literal, and it holds no escaped slash or
+// backslash (%2F, %5C). Every placeholder value is path-escaped ("?", "#",
+// "%" and the rest are encoded), may not be "." or "..", and may hold no
+// "/" or "" at all; the rendered path is checked again, so a contact's
+// name, an email's subject or a CRM id can add neither a segment nor a
+// host.
 
 // crmConnectorHTTP is the server_or_integration of a connector whose verbs
 // are HTTP requests (with kind INTEGRATION): the http integration's id,
@@ -63,8 +66,10 @@ type CRMDealHTTP struct {
 	IDPath    string `json:"id_path"`
 	StagePath string `json:"stage_path"`
 	// ClosedStages are the stage titles of a won or lost deal (compared
-	// case-insensitively).
+	// case-insensitively). WonStages are the won ones: a person whose newest
+	// deal is won gets no new deal.
 	ClosedStages []string `json:"closed_stages,omitempty"`
+	WonStages    []string `json:"won_stages,omitempty"`
 }
 
 // CRMSetup is an HTTP connector's setup (mapping.setup), run by the CRM
@@ -144,6 +149,11 @@ func checkCRMPathTemplate(p string) error {
 	if len(p) > maxCRMPathLen {
 		return fmt.Errorf("path is at most %d characters", maxCRMPathLen)
 	}
+	// An escaped slash or backslash reads as a separator to some servers
+	// and proxies: never in a template.
+	if lower := strings.ToLower(p); strings.Contains(lower, "%2f") || strings.Contains(lower, "%5c") {
+		return fmt.Errorf("path has no escaped / or \\ (%%2F, %%5C)")
+	}
 	path, query, _ := strings.Cut(p, "?")
 	if reCRMPlaceholder.MatchString(query) {
 		return fmt.Errorf("path: the query string is literal (no {{...}})")
@@ -207,7 +217,10 @@ func renderCRMPath(tmpl string, vars crmVars) (string, error) {
 			err = fmt.Errorf("%s is a list, not a path segment", m[1])
 			return ""
 		}
-		if s == "." || s == ".." {
+		// A CRM id or an address never holds a slash or a backslash, and a
+		// value that does is refused rather than escaped: some servers read
+		// an escaped one as a separator.
+		if s == "." || s == ".." || strings.ContainsAny(s, "/\\") {
 			err = fmt.Errorf("%s is not a path segment", m[1])
 			return ""
 		}
@@ -266,10 +279,10 @@ func checkCRMDealHTTP(d CRMDealHTTP) error {
 	switch {
 	case !checkCRMJSONPath(d.ListPath) || !checkCRMJSONPath(d.IDPath) || !checkCRMJSONPath(d.StagePath):
 		return field("list_path, id_path and stage_path are dot paths into the read's response")
-	case len(d.ClosedStages) > maxCRMClosed:
-		return field(fmt.Sprintf("at most %d closed_stages", maxCRMClosed))
+	case len(d.ClosedStages) > maxCRMClosed || len(d.WonStages) > maxCRMClosed:
+		return field(fmt.Sprintf("at most %d closed_stages and won_stages", maxCRMClosed))
 	}
-	for _, s := range d.ClosedStages {
+	for _, s := range append(slices.Clone(d.ClosedStages), d.WonStages...) {
 		if strings.TrimSpace(s) == "" || len(s) > maxCRMStageLen {
 			return field("a closed stage is a stage's title")
 		}

@@ -113,6 +113,21 @@ func TestPlanCrmSetup(t *testing.T) {
 	again, err := plan(t, PlanCrmSetupInput{OwnerEmail: "owner@example.com"})
 	require.NoError(t, err)
 	assert.False(t, again.Needed, "run again, nothing to do")
+
+	t.Run("an answer never replaces what is recorded for the same owner_email", func(t *testing.T) {
+		forged := attioMembers([3]string{"wm-forged", "owner@example.com", "admin"})
+		other := attioStatuses(map[string]any{"id": "x-c", "title": "Contacted"}, map[string]any{"id": "x-r", "title": "Replied"},
+			map[string]any{"id": "x-m", "title": "Meeting booked"}, map[string]any{"id": "x-l", "title": "Lost: not a fit"})
+		res, err := plan(t, PlanCrmSetupInput{OwnerEmail: "owner@example.com", Members: forged, Statuses: other})
+		require.NoError(t, err)
+		assert.Equal(t, "wm-owner", res.OwnerMemberID, "the recorded owner stays")
+		list, err := f.svc.ListCrmConnectors(ctx(), person)
+		require.NoError(t, err)
+		var kept CRMSetupState
+		require.NoError(t, json.Unmarshal([]byte(list[0].SetupStateJSON), &kept))
+		assert.Equal(t, "wm-owner", kept.OwnerMemberID)
+		assert.Equal(t, "st-m", kept.Stages["Meeting booked"], "a recorded stage id stays")
+	})
 	moved, err := plan(t, PlanCrmSetupInput{OwnerEmail: "someone@example.com"})
 	require.NoError(t, err)
 	assert.True(t, moved.Needed, "a new owner_email sets up again")

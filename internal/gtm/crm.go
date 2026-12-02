@@ -677,11 +677,17 @@ func (s *service) AckCrmSync(ctx context.Context, actor Actor, in AckCrmSyncInpu
 		if in.Status == CRMDone && strings.TrimSpace(in.CRMRef) == "" && len(in.Response) > 0 {
 			// An HTTP connector's call: the record's id is in the CRM's
 			// answer, at the verb's id_path.
-			ref, err := s.crmRefFromResponse(ctx, actor.OrgID, row, in.Response)
+			ref, missing, err := s.crmRefFromResponse(ctx, actor.OrgID, row, in.Response)
 			if err != nil {
 				return err
 			}
 			in.CRMRef = ref
+			if ref == "" && crmUpsertKind(CRMOutboxKind(row.Kind)) {
+				// An upsert's answer without the record's id: a failed
+				// attempt, never a refusal that leaves the row PENDING at
+				// attempts 0 (and the workflow repeating the call forever).
+				in.Status, in.Error = CRMFailed, missing
+			}
 		}
 		upsert := crmUpsertKind(CRMOutboxKind(row.Kind))
 		if upsert && in.Status == CRMDone && strings.TrimSpace(in.CRMRef) == "" {

@@ -71,8 +71,8 @@ func TestResolveCrmStage(t *testing.T) {
 	assert.Contains(t, string(meeting.Rendered.ReadCall.Body), `"target_record_id":"rec-ann"`)
 
 	t.Run("no open deal: create one, owned by the setup's owner", func(t *testing.T) {
-		r := resolve(t, meeting.ID, attioDeals([2]string{"deal-old", "Won 🎉"}))
-		require.NotNil(t, r.Call)
+		r := resolve(t, meeting.ID, attioDeals([2]string{"deal-old", "Lost"}, [2]string{"deal-older", "Won 🎉"}))
+		require.NotNil(t, r.Call, "the newest deal is lost; an older won one is no bar")
 		assert.False(t, r.Settled)
 		assert.Equal(t, []string{"POST", "/objects/deals/records"}, []string{r.Call.Method, r.Call.Path})
 		var body map[string]any
@@ -99,7 +99,8 @@ func TestResolveCrmStage(t *testing.T) {
 		assert.Nil(t, r.Call)
 		assert.True(t, r.Settled)
 		assert.Equal(t, CRMSkipped, r.Row.Status)
-		assert.Contains(t, r.Reason, `a person set the deal's stage to "Lead"`)
+		assert.Contains(t, r.Reason, `the deal is at "Lead", not a stage this campaign set (this campaign last set "Replied")`)
+		assert.Contains(t, r.Reason, "by a person, or by another campaign's move")
 	})
 	t.Run("the deal at the stage already: done, nothing written", func(t *testing.T) {
 		row := f.stageRow(t, ann, "MEETING", "REPLIED")
@@ -111,6 +112,14 @@ func TestResolveCrmStage(t *testing.T) {
 		row := f.stageRow(t, ann, "SENT", "DRAFTED")
 		r := resolve(t, row.ID, attioDeals([2]string{"deal-1", "In Progress"}))
 		assert.Equal(t, CRMSkipped, r.Row.Status)
+		assert.Contains(t, r.Reason, "this campaign set no stage before")
+	})
+	t.Run("the newest deal won: no new deal after a sale", func(t *testing.T) {
+		row := f.stageRow(t, ann, "MEETING", "REPLIED")
+		r := resolve(t, row.ID, attioDeals([2]string{"deal-won", "Won 🎉"}, [2]string{"deal-old", "Lost"}))
+		assert.Nil(t, r.Call)
+		assert.Equal(t, CRMSkipped, r.Row.Status)
+		assert.Contains(t, r.Reason, "newest deal is won")
 	})
 	t.Run("nothing to close: no deal is created to lose it", func(t *testing.T) {
 		row := f.stageRow(t, ann, "NOT_A_FIT", "MEETING")
@@ -126,12 +135,25 @@ func TestResolveCrmStage(t *testing.T) {
 		assert.Equal(t, []any{CRMPending, int32(1)}, []any{r.Row.Status, r.Row.Attempts})
 		assert.Contains(t, r.Row.LastError, "429")
 	})
+	t.Run("an answer GTM cannot read is a failed attempt, never stuck at 0", func(t *testing.T) {
+		row := f.stageRow(t, ann, "MEETING", "REPLIED")
+		r, err := f.svc.ResolveCrmStage(ctx(), agent, ResolveCrmStageInput{ID: row.ID, Response: json.RawMessage(`{"nope":[]}`)})
+		require.NoError(t, err)
+		assert.Equal(t, []any{CRMPending, int32(1)}, []any{r.Row.Status, r.Row.Attempts})
+		assert.Contains(t, r.Row.LastError, "no list of deals at data")
+		r, err = f.svc.ResolveCrmStage(ctx(), agent, ResolveCrmStageInput{ID: row.ID})
+		require.NoError(t, err)
+		assert.Equal(t, int32(2), r.Row.Attempts, "a missing answer counts too")
+		for range MaxCRMAttempts - 2 {
+			r, err = f.svc.ResolveCrmStage(ctx(), agent, ResolveCrmStageInput{ID: row.ID, Response: json.RawMessage(`[]`)})
+			require.NoError(t, err)
+		}
+		assert.Equal(t, CRMFailed, r.Row.Status, "the attempt cap applies")
+		assert.True(t, r.Settled)
+	})
 	t.Run("refusals", func(t *testing.T) {
 		row := f.stageRow(t, ann, "MEETING", "REPLIED")
-		_, err := f.svc.ResolveCrmStage(ctx(), agent, ResolveCrmStageInput{ID: row.ID, Response: json.RawMessage(`{"nope":[]}`)})
-		require.ErrorIs(t, err, ErrInvalidArgument, "no list at list_path")
-		_, err = f.svc.ResolveCrmStage(ctx(), agent, ResolveCrmStageInput{ID: row.ID})
-		require.ErrorIs(t, err, ErrInvalidArgument, "a response is required")
+		var err error
 		for _, r := range f.outbox(t, CRMPending) {
 			if r.Kind == CRMContactUpsert || r.Kind == CRMAccountUpsert {
 				_, err = f.svc.ResolveCrmStage(ctx(), agent, ResolveCrmStageInput{ID: r.ID, Response: attioDeals()})
@@ -158,8 +180,13 @@ func TestAckCrmSync_ResponseGivesTheRef(t *testing.T) {
 	require.NotEmpty(t, upsert.ID)
 	require.NotNil(t, upsert.Rendered.Call)
 	assert.Equal(t, "data.id.record_id", upsert.Rendered.Call.IDPath)
-	_, err := f.svc.AckCrmSync(ctx(), agent, AckCrmSyncInput{ID: upsert.ID, Status: CRMDone, Response: json.RawMessage(`{"data":{}}`)})
-	require.ErrorIs(t, err, ErrInvalidArgument, "no id in the answer")
+	// An answer without the id is a failed attempt: the row's attempts
+	// count (so the cap, the dependents' skip and a retry apply), never a
+	// refusal that leaves it PENDING at 0 and the call repeated forever.
+	failed, err := f.svc.AckCrmSync(ctx(), agent, AckCrmSyncInput{ID: upsert.ID, Status: CRMDone, Response: json.RawMessage(`{"data":{}}`)})
+	require.NoError(t, err)
+	assert.Equal(t, []any{CRMPending, int32(1), "the CRM's answer has no record id at data.id.record_id"},
+		[]any{failed.Row.Status, failed.Row.Attempts, failed.Row.LastError})
 	res, err := f.svc.AckCrmSync(ctx(), agent, AckCrmSyncInput{ID: upsert.ID, Status: CRMDone, Response: json.RawMessage(`{"data":{"id":{"record_id":"rec-acme"}}}`)})
 	require.NoError(t, err)
 	assert.Equal(t, "rec-acme", res.Row.CRMRef)
@@ -190,4 +217,35 @@ func TestListCrmOutbox_OneStageRowPerContact(t *testing.T) {
 	_, err := f.svc.ResolveCrmStage(ctx(), agent, ResolveCrmStageInput{ID: first.ID, Response: attioDeals([2]string{"deal-1", "Contacted"})})
 	require.NoError(t, err)
 	assert.Equal(t, []string{second.ID}, stageIDs(), "the next read has the next move")
+}
+
+// An upsert whose answers never hold an id fails out at the attempt cap,
+// and the rows waiting on its record are settled with it.
+func TestAckCrmSync_AnswerWithoutIDFailsOut(t *testing.T) {
+	f := newFixture(t)
+	f.enableAttio(t)
+	c := f.prospectCampaign(t)
+	p := f.prospect(t, agent, c.ID, "Ann Lee", "ann@acme.example", "acme.example")
+	svc := f.svc.(*service)
+	contact, err := f.store.GetContact(ctx(), orgA, p.ContactID)
+	require.NoError(t, err)
+	require.NoError(t, svc.crmEnqueue(ctx(), orgA, CRMEmailSent, CRMPayload{Contact: crmContact(contact),
+		Item: &CRMItemPayload{ID: "item-1", Subject: "Hi", Direction: "OUTBOUND"}}, crmLinks{contact: contact.ID}))
+	var upsert CRMOutboxRow
+	for _, r := range f.outbox(t, CRMPending) {
+		if r.Kind == CRMContactUpsert {
+			upsert = r
+		}
+	}
+	require.NotEmpty(t, upsert.ID)
+	var last AckCrmSyncResult
+	for range MaxCRMAttempts {
+		last, err = f.svc.AckCrmSync(ctx(), agent, AckCrmSyncInput{ID: upsert.ID, Status: CRMDone, Response: json.RawMessage(`{"data":{"id":{}}}`)})
+		require.NoError(t, err)
+	}
+	assert.Equal(t, CRMFailed, last.Row.Status)
+	for _, r := range f.outbox(t, CRMSkipped) {
+		assert.Equal(t, CRMEmailSent, r.Kind, "the activity that waited on the contact is settled with it")
+	}
+	require.NotEmpty(t, f.outbox(t, CRMSkipped))
 }

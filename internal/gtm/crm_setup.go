@@ -93,6 +93,19 @@ func (s *service) PlanCrmSetup(ctx context.Context, actor Actor, in PlanCrmSetup
 	if len(plan.Create) > 0 || len(plan.Archived) > 0 {
 		return plan, nil
 	}
+	// What is recorded stays: an answer (which any caller of the tool can
+	// hand over, not only the workflow's own read) never replaces the
+	// recorded owner of the same owner_email, or a recorded stage's id. A
+	// new owner_email (the workflow's input, a person's) records anew.
+	prev := crmSetupStateOf(conn.SetupState)
+	if prev.OwnerMemberID != "" && prev.OwnerEmail == email {
+		state.OwnerMemberID, plan.OwnerMemberID = prev.OwnerMemberID, prev.OwnerMemberID
+	}
+	for title, id := range prev.Stages {
+		if _, ok := state.Stages[title]; ok && id != "" {
+			state.Stages[title] = id
+		}
+	}
 	body, err := json.Marshal(state)
 	if err != nil {
 		return CRMSetupPlan{}, fmt.Errorf("crm setup state: %w", err)

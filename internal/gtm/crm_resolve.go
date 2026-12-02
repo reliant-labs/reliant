@@ -23,9 +23,13 @@ import (
 //   - it is at any other stage: a person set it in the CRM, and it is left
 //     alone (SKIPPED, saying which);
 //   - they have no open deal: create one at the row's stage, owned by the
-//     setup's owner, with the person (and their company) on it; unless the
-//     row's stage is itself closed (a NOT_A_FIT with no deal to close:
-//     SKIPPED).
+//     setup's owner, with the person (and their company) on it; unless
+//     their newest deal is won (won_stages: a sale is not reopened), or the
+//     row's stage is itself closed (a NOT_A_FIT with no deal to close),
+//     both SKIPPED.
+//
+// An answer GTM cannot read (missing, not JSON, no list at list_path) is a
+// FAILED attempt, so the attempt cap, the dependents and a retry apply.
 
 // ResolveCrmStage implements Service.ResolveCrmStage.
 func (s *service) ResolveCrmStage(ctx context.Context, actor Actor, in ResolveCrmStageInput) (CRMStageResolution, error) {
@@ -71,14 +75,24 @@ func (s *service) ResolveCrmStage(ctx context.Context, actor Actor, in ResolveCr
 	if !ok {
 		return settle(CRMSkipped, "", "the CRM connector maps no CRM stage for this row's status (deal_stage.stage_map)")
 	}
+	// An answer GTM cannot read is a failed attempt, never a refusal: the
+	// row's attempts count, and the cap, the dependents and a retry apply.
 	resp, err := decodeCRMResponse(in.Response)
 	if err != nil {
-		return CRMStageResolution{}, err
+		return settle(CRMFailed, "", "the CRM's answer to the deals read is missing or does not read as JSON")
 	}
 	deals, listed := crmJSONAt(resp, d.ListPath)
 	list, isList := deals.([]any)
 	if !listed || !isList {
-		return CRMStageResolution{}, invalid("response", "the CRM's answer has no list at "+d.ListPath)
+		return settle(CRMFailed, "", "the CRM's answer has no list of deals at "+d.ListPath)
+	}
+	won := map[string]bool{}
+	for _, w := range d.WonStages {
+		won[crmStageFold(w)] = true
+	}
+	newestStage := ""
+	if len(list) > 0 {
+		newestStage = crmClean(crmJSONString(list[0], d.StagePath), maxCRMStageLen, false)
 	}
 	closed := map[string]bool{}
 	for _, c := range d.ClosedStages {
@@ -106,7 +120,18 @@ func (s *service) ResolveCrmStage(ctx context.Context, actor Actor, in ResolveCr
 		vars["deal.id"] = dealID
 		return write(d.Update)
 	case dealID != "":
-		return settle(CRMSkipped, "", fmt.Sprintf("a person set the deal's stage to %s in the CRM; GTM leaves it (it would have set %s)", strconvQuote(dealStage), strconvQuote(stage)))
+		// Not the stage this row's campaign moved the deal to last: set in
+		// the CRM by a person, or by another campaign's move of the
+		// person. Either way it is not this row's to change.
+		set := "this campaign set no stage before"
+		if from != "" {
+			set = "this campaign last set " + strconvQuote(from)
+		}
+		return settle(CRMSkipped, "", fmt.Sprintf("the deal is at %s, not a stage this campaign set (%s): it was set in the CRM by a person, or by another campaign's move; GTM leaves it (it would have set %s)",
+			strconvQuote(dealStage), set, strconvQuote(stage)))
+	case won[crmStageFold(newestStage)]:
+		// The person's newest deal is won: a sale, not a lead to reopen.
+		return settle(CRMSkipped, "", fmt.Sprintf("the person's newest deal is won (%s); GTM opens no new deal after a won one", strconvQuote(newestStage)))
 	case closed[crmStageFold(stage)]:
 		return settle(CRMSkipped, "", fmt.Sprintf("the person has no open deal to move to %s", strconvQuote(stage)))
 	default:
@@ -115,12 +140,14 @@ func (s *service) ResolveCrmStage(ctx context.Context, actor Actor, in ResolveCr
 }
 
 // crmRefFromResponse is the record id an HTTP connector's call returned:
-// read at the row's verb's id_path (a deal stage's create or update).
-// "" when the mapping names none or the response has none there.
-func (s *service) crmRefFromResponse(ctx context.Context, orgID string, row *store.GtmCrmOutbox, raw json.RawMessage) (string, error) {
+// read at the row's verb's id_path (a deal stage's create or update), and
+// the path it read (the first, when none held one). ref "" when the
+// mapping names no id_path or the answer has none there; missing is the
+// reason, for a FAILED attempt, when the answer does not read or has none.
+func (s *service) crmRefFromResponse(ctx context.Context, orgID string, row *store.GtmCrmOutbox, raw json.RawMessage) (ref, missing string, err error) {
 	rc, err := s.crmRenderContextOf(ctx, orgID)
 	if err != nil || rc == nil {
-		return "", err
+		return "", "no CRM connector is enabled to read the CRM's answer with", err
 	}
 	var paths []string
 	if CRMOutboxKind(row.Kind) == CRMStageChange {
@@ -132,15 +159,19 @@ func (s *service) crmRefFromResponse(ctx context.Context, orgID string, row *sto
 	}
 	resp, err := decodeCRMResponse(raw)
 	if err != nil {
-		return "", err
+		return "", "the CRM's answer does not read as JSON", nil
 	}
+	missing = "the connector maps no id_path for this row's verb"
 	for _, p := range paths {
 		if p == "" {
 			continue
 		}
 		if ref := crmJSONString(resp, p); ref != "" {
-			return crmClean(ref, maxCRMRefLen, false), nil
+			return crmClean(ref, maxCRMRefLen, false), "", nil
+		}
+		if missing == "the connector maps no id_path for this row's verb" {
+			missing = "the CRM's answer has no record id at " + p
 		}
 	}
-	return "", nil
+	return "", missing, nil
 }

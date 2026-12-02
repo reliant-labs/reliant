@@ -76,6 +76,16 @@ var unattendedWithheld = []struct {
 		reason:    "unattended runs can't send GTM emails",
 	},
 	{
+		// The CRM sync's writing steps record what the CRM answered:
+		// a row's CRM id and status, a deal stage's write, the setup's owner
+		// and stages. The gtm-crm-sync workflow runs them as its own
+		// invoke_tool nodes (not withheld: no agent turn); an unattended
+		// agent fed outside text gets them only when its step names them.
+		// list_gtm_crm_outbox only reads.
+		withholds: toolNamed(ToolPlanGtmCrmSetup, ToolAckGtmCrmSync, ToolResolveGtmCrmStage),
+		reason:    "unattended runs can't record GTM CRM sync results unless their step names the tool",
+	},
+	{
 		// A GTM email's thread holds what its recipients wrote back:
 		// outside text nobody vetted, which a run reads only when a step
 		// decided it should (a reply drafter, a reply watcher).

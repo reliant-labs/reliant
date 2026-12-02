@@ -26,29 +26,43 @@ func TestCRMPathTemplates(t *testing.T) {
 		assert.NoError(t, checkCRMPathTemplate(ok), ok)
 	}
 	for name, bad := range map[string]string{
-		"no leading slash":     "objects/people",
-		"a scheme":             "https://evil.example/x",
-		"a host":               "//evil.example/x",
-		"an empty segment":     "/objects//people",
-		"a dot segment":        "/objects/../workspace_members",
-		"an escaped dot":       "/objects/%2e%2e/x",
-		"a backslash":          `/objects\people`,
-		"a fragment":           "/objects#x",
-		"a space":              "/objects/a b",
-		"a value in the query": "/objects?x={{contact.email}}",
-		"an optional segment":  "/objects/{{deal.id?}}",
-		"an unknown value":     "/objects/{{nope}}",
+		"no leading slash":                 "objects/people",
+		"a scheme":                         "https://evil.example/x",
+		"a host":                           "//evil.example/x",
+		"an empty segment":                 "/objects//people",
+		"a dot segment":                    "/objects/../workspace_members",
+		"an escaped dot":                   "/objects/%2e%2e/x",
+		"a backslash":                      `/objects\people`,
+		"a fragment":                       "/objects#x",
+		"a space":                          "/objects/a b",
+		"a value in the query":             "/objects?x={{contact.email}}",
+		"an optional segment":              "/objects/{{deal.id?}}",
+		"an unknown value":                 "/objects/{{nope}}",
+		"an escaped slash":                 "/objects/a%2Fb",
+		"an escaped slash, lower case":     "/objects/a%2fb",
+		"an escaped backslash":             "/objects/a%5Cb",
+		"an escaped backslash, lower case": "/objects/a%5cb",
+		"an escaped slash in the query":    "/objects?x=%2F",
+		"a placeholder in the query":       "/objects/records?matching_attribute={{contact.email}}",
+		"a space in the query":             "/objects?x=a b",
+		"a fragment in the query":          "/objects?x=1#y",
+		"a brace in the query":             "/objects?x={y}",
+		"a backslash in the query":         `/objects?x=\y`,
 	} {
 		assert.Error(t, checkCRMPathTemplate(bad), name)
 	}
 }
 
-// No value, however hostile, changes the host or adds a segment: each is
-// escaped into its one segment, or the render refuses it.
+// No value, however hostile, changes the host or adds a segment: one with
+// a slash or a backslash, or that is a dot segment, is refused; any other
+// is escaped into its one segment.
 func TestCRMPathRenderHostileValues(t *testing.T) {
+	for _, v := range []string{"../../workspace_members", "a/b", "/", "http://evil.example/", "//evil.example", `\\evil.example`, `a\b`, ".", "..", ""} {
+		_, err := renderCRMPath("/objects/deals/records/{{deal.id}}", crmVars{"deal.id": v})
+		assert.Error(t, err, "%q is refused", v)
+	}
 	for _, v := range []string{
-		"../../workspace_members", "a/b", "?x=1", "#frag", "%2e%2e", "@evil.example", "http://evil.example/",
-		"//evil.example", `\\evil.example`, "rec 1", "réc", "a;b,c", "\x00\r\n",
+		"?x=1", "#frag", "%2e%2e", "%2f", "%5C", "@evil.example", "evil.example:443", "rec 1", "réc", "a;b,c", "\x00\r\n", "...",
 	} {
 		path, err := renderCRMPath("/objects/deals/records/{{deal.id}}", crmVars{"deal.id": v})
 		require.NoError(t, err, "%q is escaped, not refused", v)
@@ -60,10 +74,6 @@ func TestCRMPathRenderHostileValues(t *testing.T) {
 		assert.Empty(t, u.Fragment, "%q adds no fragment", v)
 		assert.True(t, strings.HasPrefix(u.EscapedPath(), "/v2/objects/deals/records/"), "%q: %s", v, u.EscapedPath())
 		assert.Equal(t, 5, strings.Count(u.EscapedPath(), "/"), "%q is one segment: %s", v, u.EscapedPath())
-	}
-	for _, v := range []string{"..", ".", ""} {
-		_, err := renderCRMPath("/objects/deals/records/{{deal.id}}", crmVars{"deal.id": v})
-		assert.Error(t, err, "%q is no segment", v)
 	}
 	_, err := renderCRMPath("/objects/{{item.to}}", crmVars{"item.to": []string{"a", "b"}})
 	assert.Error(t, err, "a list is no segment")
@@ -92,6 +102,9 @@ func TestCRMConnectorHTTPRules(t *testing.T) {
 	assert.Error(t, checkCRMTools(CRMConnectorIntegration, crmConnectorHTTP, toolMapping), "an HTTP connector calls no tools")
 	for name, bad := range map[string]string{
 		"a GET write":         `{"contact_upsert":{"http":{"method":"GET","path":"/people","body":{}}}}`,
+		"a DELETE":            `{"contact_upsert":{"http":{"method":"DELETE","path":"/people","body":{}}}}`,
+		"a lower-case method": `{"contact_upsert":{"http":{"method":"put","path":"/people","body":{}}}}`,
+		"a DELETE setup read": `{"setup":{"statuses":{"path":"/s","list_path":"data","id_path":"id","name_path":"t"},"members":{"path":"/m","list_path":"data","id_path":"id","name_path":"e"},"create_status":{"method":"DELETE","path":"/s","body":{}}}}`,
 		"no body":             `{"contact_upsert":{"http":{"method":"PUT","path":"/people"}}}`,
 		"a bad id path":       `{"contact_upsert":{"http":{"method":"PUT","path":"/people","body":{},"id_path":"data[0]"}}}`,
 		"http and a tool":     `{"contact_upsert":{"tool":"mcp__crm__x","http":{"method":"PUT","path":"/people","body":{}}}}`,
