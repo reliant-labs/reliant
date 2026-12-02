@@ -7,7 +7,7 @@ keywords: ["deploy to own Kubernetes", "self-hosted Kubernetes deploy", "forge e
 
 You will run the `shop` API from [Build a Go and React app](/guides/forge/build-go-react-app-connect-rpc) on a Kubernetes cluster you operate, deploy it with one `forge env deploy`, and check that the pods run what the release recorded. An optional step hands delivery to an in-cluster Flux.
 
-An environment with no control plane is **self-hosted**: forge applies it with your kubectl context and records releases in your machine's ledger. The release model is the one [the hosted deploy](/guides/hosting/deploy-go-api-managed-postgres) uses; only one KCL file differs. Your cluster is also where the kinds Reliant hosting refuses run: `kind = "cron"` workloads and operators.
+An environment with no control plane is **self-hosted**: forge applies it with your kubectl context and records releases in your machine's ledger. The release model is the one [the hosted deploy](/guides/hosting/deploy-go-api-managed-postgres) uses; only one KCL file differs. Your cluster is also where the kinds Reliant Cloud refuses run: `kind = "cron"` workloads and operators.
 
 ## Before you begin
 

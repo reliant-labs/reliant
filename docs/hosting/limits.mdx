@@ -1,11 +1,11 @@
 ---
-title: "Limits: what Reliant hosting does and does not do"
+title: "Limits: what Reliant Cloud does and does not do"
 sidebarTitle: "Limits"
 description: "Every limit in one place: the no-account claimable deploy (72 hours, one service, 125m CPU), free static hosting (any number of sites in one organization per person, 1 GiB each, 10 GiB in total), what needs billing, no hosted cron, deploying a Next.js app, and telemetry retention."
-keywords: ["reliant hosting limits", "forge claimable limits", "free static site limits", "telemetry retention", "next.js static export"]
+keywords: ["reliant cloud limits", "reliant hosting limits", "forge claimable limits", "free static site limits", "telemetry retention", "next.js static export"]
 ---
 
-This page gathers the limits of [Reliant hosting](/hosting/overview) and of a no-account `--claimable` deploy in one place, so you can decide before you build whether your app fits. Each section points at the page that explains the behavior in depth. If a number here disagrees with what a deploy prints, trust the deploy: the numbers come from the platform's own plan definitions, and `forge env deploy <env> --plan-only` and `forge env shape <env>` print the ones that apply to your environment.
+This page gathers the limits of [Reliant Cloud](/hosting/overview) and of a no-account `--claimable` deploy in one place, so you can decide before you build whether your app fits. Each section points at the page that explains the behavior in depth. If a number here disagrees with what a deploy prints, trust the deploy: the numbers come from the platform's own plan definitions, and `forge env deploy <env> --plan-only` and `forge env shape <env>` print the ones that apply to your environment.
 
 Nothing here is a promise of capacity beyond what is stated. Reliant is young, and where a limit has no declared value the page says so instead of guessing.
 
@@ -52,7 +52,7 @@ Each person's free hosting organization (one per person, see below) can publish 
 
 Everything that runs a process or a database needs [app hosting billing](/hosting/overview#billing), a pay-as-you-go agreement an organization owner or admin authorizes under **Settings → Billing**. That covers any hosted service, worker, job or managed Postgres, and static sites in any organization other than your free hosting one. Until billing is on, such a deploy is **queued, not refused**: forge builds and records the release, holds it, and exits with code **7**, printing a billing link. Nothing needs re-running once billing is on.
 
-Hosted workloads are held to a fixed shape: 4 GiB of memory per vCPU, in 125m steps (125m with 512 MiB, 250m with 1 GiB, 500m with 2 GiB). One deploy may ask for at most 2,000m of CPU, 8 GiB of memory and 50 GiB of storage in total, summed over every workload and replica. A deploy over that is refused, not queued. [Inside Reliant hosting](/deep-dives/inside-reliant-hosting#capacity-shape-and-the-limits-block) explains why.
+Hosted workloads are held to a fixed shape: 4 GiB of memory per vCPU, in 125m steps (125m with 512 MiB, 250m with 1 GiB, 500m with 2 GiB). One deploy may ask for at most 2,000m of CPU, 8 GiB of memory and 50 GiB of storage in total, summed over every workload and replica. A deploy over that is refused, not queued. [Inside Reliant Cloud](/deep-dives/inside-reliant-hosting#capacity-shape-and-the-limits-block) explains why.
 
 Observability has its own allowance: 10 GiB of ingestion per organization per month, then billed per GB. See [Observability billing](/hosting/observability-billing).
 
@@ -67,7 +67,7 @@ Observability has its own allowance: 10 GiB of ingestion per organization per mo
 | **Connecting to the managed database from your laptop.** It is reachable only from inside its environment | `forge db query` reads it with audit |
 | **A separate origin for each service.** Every service and worker runs in the one `api` workload, reached at `/_api` on the site's host | Split a service out only when no browser calls it |
 
-The full list, with the reason for each, is in [What hosting does not run](/hosting/overview#what-hosting-does-not-run) and [Inside Reliant hosting](/deep-dives/inside-reliant-hosting#limits-and-what-it-does-not-do).
+The full list, with the reason for each, is in [What hosting does not run](/hosting/overview#what-hosting-does-not-run) and [Inside Reliant Cloud](/deep-dives/inside-reliant-hosting#limits-and-what-it-does-not-do).
 
 ## Deploying a Next.js app
 
@@ -108,4 +108,4 @@ The request timeout and maximum request body for a hosted service are not set as
 
 ## Related topics
 
-[Hosting overview](/hosting/overview), [Deploy without an account](/forge/deploy-without-an-account), [Inside Reliant hosting](/deep-dives/inside-reliant-hosting), [Managed Postgres](/hosting/managed-postgres), [When not to use Forge](/forge/when-not-to-use-forge).
+[Hosting overview](/hosting/overview), [Deploy without an account](/forge/deploy-without-an-account), [Inside Reliant Cloud](/deep-dives/inside-reliant-hosting), [Managed Postgres](/hosting/managed-postgres), [When not to use Forge](/forge/when-not-to-use-forge).

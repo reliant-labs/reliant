@@ -25,7 +25,7 @@ There are no line numbers on purpose: they would change the generated file on ev
 
 A fixed latency threshold is wrong for most code, because a 200 ms call is a disaster in one method and routine in another. Each op keeps a rolling estimate of its own normal duration inside the process. A call is marked `forge.slow=true` when it takes more than five times that normal **and** more than 100 ms, and only once the op has seen 32 samples. Both numbers must be exceeded, so a method that normally takes 2 ms is never flagged for taking 15.
 
-The mark is for the platform's tail sampler. On Reliant hosting, the telemetry pipeline keeps traces that contain a `forge.slow` span (control plane v1.25.0 and later), under a cap on how many it keeps, so a slow request tends to survive sampling instead of being thrown away with the fast majority. The marking only applies to spans being recorded: a call that was not sampled pays for none of it.
+The mark is for the platform's tail sampler. On Reliant Cloud, the telemetry pipeline keeps traces that contain a `forge.slow` span (control plane v1.25.0 and later), under a cap on how many it keeps, so a slow request tends to survive sampling instead of being thrown away with the fast majority. The marking only applies to spans being recorded: a call that was not sampled pays for none of it.
 
 ## Redacted forensics when a call fails or runs slow
 

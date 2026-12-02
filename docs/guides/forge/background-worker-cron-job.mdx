@@ -5,7 +5,7 @@ description: "Scaffold a Go cron job worker that fires each tick on one replica,
 keywords: ["Go cron job worker", "background worker", "forge scaffold worker", "cronkit", "scheduled job Postgres"]
 ---
 
-You will add `digest`, a scheduled job that counts the active products in `shop` once a minute, and watch it run locally and on Reliant hosting. The worker runs inside your existing `server` process, so a schedule needs no new process, queue or Kubernetes object, and it claims each tick in your app's Postgres, so each tick fires on one replica. `reliant forge agent skill load workers` is the full reference.
+You will add `digest`, a scheduled job that counts the active products in `shop` once a minute, and watch it run locally and on Reliant Cloud. The worker runs inside your existing `server` process, so a schedule needs no new process, queue or Kubernetes object, and it claims each tick in your app's Postgres, so each tick fires on one replica. `reliant forge agent skill load workers` is the full reference.
 
 ## Before you begin
 
@@ -111,7 +111,7 @@ You will add `digest`, a scheduled job that counts the active products in `shop`
     hosted   StaticSite       -          web      -
     hosted   ManagedDatabase  -          shop     -
     ```
-    The list is the same as before the worker existed: `digest` ships inside the `api` workload, which is why it can run on Reliant hosting.
+    The list is the same as before the worker existed: `digest` ships inside the `api` workload, which is why it can run on Reliant Cloud.
   </Step>
   <Step title="Deploy it and see the ticks hosted">
     Build a release and promote it, as in [Deploy a Go API with managed Postgres](/guides/hosting/deploy-go-api-managed-postgres):
@@ -134,7 +134,7 @@ You will add `digest`, a scheduled job that counts the active products in `shop`
 
 ## What this does not do
 
-- **No hosted cron-kind workloads.** A workload declared with `kind = "cron"` in `deploy/kcl` becomes a Kubernetes CronJob, and Reliant hosting does not run those yet. Binding one to `forge.OnHosted` fails the render with `cron is not available on hosted until metering covers it`. Bind it to a cluster you run, or use a cron worker as in this guide, which runs hosted.
+- **No hosted cron-kind workloads.** A workload declared with `kind = "cron"` in `deploy/kcl` becomes a Kubernetes CronJob, and Reliant Cloud does not run those yet. Binding one to `forge.OnHosted` fails the render with `cron is not available on hosted until metering covers it`. Bind it to a cluster you run, or use a cron worker as in this guide, which runs hosted.
 - **No catch-up.** Each tick runs at most once. If the replica that claimed a tick crashes mid-run, that tick is lost, and ticks missed while the app was down are not replayed.
 - **No overlap guard across replicas.** Ticks on one replica never overlap, but a slow tick on one replica can still be running when the next tick starts on another. If `Run` must never overlap itself, hold a `pkg/lease` lease inside it (`reliant forge project libraries lease`).
 - **No database, no claims.** Without a database every replica fires every tick, and the worker logs a warning at start.
@@ -154,5 +154,5 @@ You will add `digest`, a scheduled job that counts the active products in `shop`
 
 - [Add a custom RPC](/guides/forge/add-custom-rpc): write a Connect RPC handler and call it through a typed hook
 - [Add a table](/guides/forge/add-table-crud-api-pages): generate the CRUD API and pages for a new entity
-- [Deploy a Go API](/guides/hosting/deploy-go-api-managed-postgres): ship the API, its workers and Postgres to Reliant hosting
+- [Deploy a Go API](/guides/hosting/deploy-go-api-managed-postgres): ship the API, its workers and Postgres to Reliant Cloud
 - [Hosting overview](/hosting/overview): what hosting runs, and what it does not run yet

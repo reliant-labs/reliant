@@ -1,8 +1,8 @@
 ---
-title: "How Reliant hosting works: what runs where"
-sidebarTitle: "Inside hosting"
+title: "How Reliant Cloud works: what runs where"
+sidebarTitle: "Inside Reliant Cloud"
 description: "Where each part of a hosted forge app runs: the CDN edge and static origin, the environment namespace with default-deny networking, managed Postgres, and the limits."
-keywords: ["how reliant hosting works", "hosted app architecture", "static site cdn cache headers", "managed postgres isolation", "default deny network policy", "free static site hosting rule", "claimable deploy content scanning"]
+keywords: ["how reliant cloud works", "how reliant hosting works", "hosted app architecture", "static site cdn cache headers", "managed postgres isolation", "default deny network policy", "free static site hosting rule", "claimable deploy content scanning"]
 ---
 
 **In short**
@@ -17,7 +17,7 @@ keywords: ["how reliant hosting works", "hosted app architecture", "static site 
 
 A small team that ships a frontend, an API and a database on rented infrastructure ends up stitching together a CDN, a bucket, a container platform, a managed database and DNS, each with its own account and its own defaults. The defaults are where it goes wrong: outbound traffic is usually open, so one compromised dependency can reach the cloud metadata server; database passwords end up on laptops; and every deploy needs a cache purge someone eventually forgets.
 
-Reliant hosting is one platform with one set of defaults, chosen for a shared, multi-tenant setting. You declare what to run in your environment's KCL ([Environments & deploys](/forge/environments-and-deploys)). The parts that would loosen isolation (the pod spec, the network policy, the database credential) are composed by the platform rather than written by you, so you can't loosen them by accident. [Hosting overview](/hosting/overview) is the product introduction, with billing and what hosting refuses. This page is about how it works.
+Reliant Cloud is one platform with one set of defaults, chosen for a shared, multi-tenant setting. You declare what to run in your environment's KCL ([Environments & deploys](/forge/environments-and-deploys)). The parts that would loosen isolation (the pod spec, the network policy, the database credential) are composed by the platform rather than written by you, so you can't loosen them by accident. [Reliant Cloud overview](/hosting/overview) is the product introduction, with billing and what hosting refuses. This page is about how it works.
 
 ## How it works
 
@@ -270,7 +270,7 @@ Kept: the project's release images in the registry (they belong to the project, 
 
 ## Reference
 
-- [Hosting overview](/hosting/overview): what gets hosted, billing, queued deploys and what hosting refuses
+- [Reliant Cloud overview](/hosting/overview): what gets hosted, billing, queued deploys and what hosting refuses
 - [Managed Postgres](/hosting/managed-postgres): declaring a database, backups, restore and read-only queries
 - [Secrets](/hosting/secrets): write-only secrets and how they reach workloads
 - [Custom domains](/hosting/custom-domains): DNS records, states and certificates

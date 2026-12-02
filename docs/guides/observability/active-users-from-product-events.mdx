@@ -5,11 +5,11 @@ description: "Record what signed-in users do with observe.Track, deploy, and rea
 keywords: ["active users count", "new and returning users", "product events Go", "observe.Track", "forge obs users", "DAU WAU from events"]
 ---
 
-By the end of this guide your API records a product event each time a user does something that matters, and you can ask how many users were active in the last week, how many were new, and how many came back. There is no analytics SDK to add: a product event is a log record with a reserved shape, and Reliant hosting counts users from the events in each environment.
+By the end of this guide your API records a product event each time a user does something that matters, and you can ask how many users were active in the last week, how many were new, and how many came back. There is no analytics SDK to add: a product event is a log record with a reserved shape, and Reliant Cloud counts users from the events in each environment.
 
 ## Before you begin
 
-- A Forge Go project deployed to Reliant hosting: [Deploy a Go API with managed Postgres](/guides/hosting/deploy-go-api-managed-postgres).
+- A Forge Go project deployed to Reliant Cloud: [Deploy a Go API with managed Postgres](/guides/hosting/deploy-go-api-managed-postgres).
 - Users who sign in to it, so events carry a user id: [Add sign-in with passkeys](/guides/forge/add-sign-in-passkeys).
 - Forge v1.6.1 or later in the project (`reliant forge --version`).
 
@@ -43,7 +43,7 @@ By the end of this guide your API records a product event each time a user does 
     {"level":"INFO","msg":"product.report_exported","event.name":"product.report_exported","user.id":"…","app.client":"backend","product.format":"csv","trace_id":"451f2d0af1ca72cd0de6b1fdcdd8e79b"}
     ```
 
-    The local stack shows the record but cannot count users from it; counting happens on Reliant hosting.
+    The local stack shows the record but cannot count users from it; counting happens on Reliant Cloud.
   </Step>
   <Step title="Deploy">
     Ship the change the way you ship any release:
@@ -88,13 +88,13 @@ By the end of this guide your API records a product event each time a user does 
 
 - **No product-analytics dashboards yet.** Dashboards for these counts, retention and funnels are coming. Today you read them with `forge obs users`, or chart your events in a dashboard of your own: [Build a dashboard in the UI and keep it as code](/guides/observability/dashboard-ui-to-code).
 - **It does not count anonymous callers as users.** An event with no signed-in user carries no `user.id`, so it never adds to Active.
-- **It does not count on a local stack.** `forge obs users dev` reads a table only Reliant hosting keeps.
+- **It does not count on a local stack.** `forge obs users dev` reads a table only Reliant Cloud keeps.
 
 ## Troubleshooting
 
 <AccordionGroup>
   <Accordion title="Unknown table expression identifier 'default.product_events'">
-    You asked a local environment. The counts come from Reliant hosting: run the command against a hosted environment such as `prod`.
+    You asked a local environment. The counts come from Reliant Cloud: run the command against a hosted environment such as `prod`.
   </Accordion>
   <Accordion title="product event dropped: name must be snake_case">
     The event name had capitals, dashes or spaces, or was longer than 64 characters. Use lowercase letters, digits and underscores, starting with a letter.

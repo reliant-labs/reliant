@@ -1,7 +1,7 @@
 ---
 title: "When not to use Forge"
 sidebarTitle: "When not to use Forge"
-description: "Where Forge and Reliant hosting are the wrong fit: generated code you don't want, a REST-first API, a database that isn't Postgres, a backend that isn't a container, and a one-time scaffold."
+description: "Where Forge and Reliant Cloud are the wrong fit: generated code you don't want, a REST-first API, a database that isn't Postgres, a backend that isn't a container, and a one-time scaffold."
 keywords: ["forge alternatives", "when not to use forge", "forge limitations", "forge vs vercel", "forge fit"]
 ---
 
@@ -17,15 +17,15 @@ Connect RPC is Forge's native surface: your proto file is the API, and browsers 
 
 ## Postgres isn't your database
 
-Forge's schema, ORM, migration linter, seeds and managed database all assume Postgres. MySQL, SQLite and non-relational stores are not supported for the generated stack, and Reliant hosting provisions only Postgres. An app you bring from a Dockerfile can talk to anything over HTTPS, but a hosted workload reaches the internet only over TCP 80 and 443 ([the full list](/hosting/limits#what-hosting-does-not-do)), so a database on another port is reachable only from a workload bound to a cluster you operate.
+Forge's schema, ORM, migration linter, seeds and managed database all assume Postgres. MySQL, SQLite and non-relational stores are not supported for the generated stack, and Reliant Cloud provisions only Postgres. An app you bring from a Dockerfile can talk to anything over HTTPS, but a hosted workload reaches the internet only over TCP 80 and 443 ([the full list](/hosting/limits#what-hosting-does-not-do)), so a database on another port is reachable only from a workload bound to a cluster you operate.
 
 ## Your backend isn't a container
 
 A service deploys as an image, and a frontend as static files. A function-as-a-service model, a binary you copy onto a VM, or a platform that insists on its own build packs does not map onto Forge's deploy. Static sites are the exception that proves the rule: they ship as files, not an image.
 
-## You need a managed platform feature Reliant hosting doesn't have
+## You need a managed platform feature Reliant Cloud doesn't have
 
-Reliant hosting is deliberately small, and the [Limits page](/hosting/limits) is the whole list. The ones that most often decide the question are no hosted cron-kind workloads (a worker that runs its own schedule does run) and no operators or CRDs. Each has a way out: bind that one workload to a cluster you operate and keep the rest hosted. If you need any of them across the board, and don't want to run a cluster, another host is the better choice.
+Reliant Cloud is deliberately small, and the [Limits page](/hosting/limits) is the whole list. The ones that most often decide the question are no hosted cron-kind workloads (a worker that runs its own schedule does run) and no operators or CRDs. Each has a way out: bind that one workload to a cluster you operate and keep the rest hosted. If you need any of them across the board, and don't want to run a cluster, another host is the better choice.
 
 ## You want a framework you'll outgrow and replace
 
@@ -33,7 +33,7 @@ Forge holds structure for the life of the project: the layout, the lint rules, t
 
 ## You need a compliance attestation
 
-The docs do not describe a compliance certification for Reliant hosting. If a contract requires an attestation such as SOC 2, settle that before choosing the platform. The Forge framework itself is Apache-2.0 and runs against a cluster you operate, without Reliant hosting.
+The docs do not describe a compliance certification for Reliant Cloud. If a contract requires an attestation such as SOC 2, settle that before choosing the platform. The Forge framework itself is Apache-2.0 and runs against a cluster you operate, without Reliant Cloud.
 
 ## Related topics
 

@@ -1,11 +1,11 @@
 ---
 title: "Deploy FastAPI with Reliant Forge"
 sidebarTitle: "Deploy FastAPI"
-description: "Deploy a FastAPI app with Postgres and Alembic migrations from its own Dockerfile: Forge adopts it in place, runs alembic upgrade head before every rollout, and ships it to Reliant hosting."
+description: "Deploy a FastAPI app with Postgres and Alembic migrations from its own Dockerfile: Forge adopts it in place, runs alembic upgrade head before every rollout, and ships it to Reliant Cloud."
 keywords: ["deploy fastapi", "fastapi postgres hosting", "deploy fastapi docker", "alembic migrations deploy", "uvicorn production", "forge project new --kind app"]
 ---
 
-You will take a FastAPI app that already has a Dockerfile, a `docker-compose.yml` with Postgres and Alembic migrations, and deploy it to [Reliant hosting](/hosting/overview) with a managed Postgres. Forge reads the Dockerfile and the compose file and writes its declarations beside them; none of your Python changes. This guide was run on a minimal notes API at Forge `v1.10.1-0.20261123064811-54313eead62f`.
+You will take a FastAPI app that already has a Dockerfile, a `docker-compose.yml` with Postgres and Alembic migrations, and deploy it to [Reliant Cloud](/hosting/overview) with a managed Postgres. Forge reads the Dockerfile and the compose file and writes its declarations beside them; none of your Python changes. This guide was run on a minimal notes API at Forge `v1.10.1-0.20261123064811-54313eead62f`.
 
 ## Before you begin
 
@@ -34,7 +34,7 @@ Uvicorn's default host is `127.0.0.1`, which nothing outside the container can r
 
 ## Postgres and migrations
 
-Read the database URL from `DATABASE_URL`. Hosting injects a Postgres URL there. SQLAlchemy with psycopg 3 wants the `postgresql+psycopg://` scheme, so rewrite `postgres://` or `postgresql://` to it in `migrations/env.py` and wherever you create the engine. The detector turns any of these into a `migrate` job that runs before every rollout: a compose service that migrates, or an `alembic.ini`. In the test app the compose file has one:
+Read the database URL from `DATABASE_URL`. Reliant Cloud injects a Postgres URL there. SQLAlchemy with psycopg 3 wants the `postgresql+psycopg://` scheme, so rewrite `postgres://` or `postgresql://` to it in `migrations/env.py` and wherever you create the engine. The detector turns any of these into a `migrate` job that runs before every rollout: a compose service that migrates, or an `alembic.ini`. In the test app the compose file has one:
 
 ```yaml docker-compose.yml (excerpt)
   migrate:
@@ -64,7 +64,7 @@ Use `service_completed_successfully`: with a plain `depends_on`, `forge env up d
       - migrations: alembic upgrade head (compose service "migrate") → job migrate, before every rollout
     Where it runs:
       - dev: docker-compose.yml, through docker compose, as before
-      - staging and prod: Reliant hosting (forge.OnHosted), built once and promoted by digest
+      - staging and prod: Reliant Cloud (forge.OnHosted), built once and promoted by digest
     ```
   </Step>
   <Step title="Adopt the app">

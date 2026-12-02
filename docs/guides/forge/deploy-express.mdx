@@ -1,11 +1,11 @@
 ---
 title: "Deploy Express with Reliant Forge"
 sidebarTitle: "Deploy Express"
-description: "Deploy a Node.js Express API with Postgres from its own Dockerfile: Forge adopts it in place, runs npm run migrate or prisma migrate deploy before every rollout, and ships it to Reliant hosting."
+description: "Deploy a Node.js Express API with Postgres from its own Dockerfile: Forge adopts it in place, runs npm run migrate or prisma migrate deploy before every rollout, and ships it to Reliant Cloud."
 keywords: ["deploy express app", "deploy node.js api", "express postgres hosting", "prisma migrate deploy production", "deploy express docker", "forge project new --kind app"]
 ---
 
-You will take an Express API with a Dockerfile, a `docker-compose.yml` that runs Postgres, and a `migrate` script, and deploy it to [Reliant hosting](/hosting/overview) with a managed Postgres. Forge reads the Dockerfile, the compose file and `package.json` and writes its declarations beside them; no JavaScript changes. This guide was run on a minimal notes API (`express` + `pg`) at Forge `v1.10.1-0.20261123064811-54313eead62f`.
+You will take an Express API with a Dockerfile, a `docker-compose.yml` that runs Postgres, and a `migrate` script, and deploy it to [Reliant Cloud](/hosting/overview) with a managed Postgres. Forge reads the Dockerfile, the compose file and `package.json` and writes its declarations beside them; no JavaScript changes. This guide was run on a minimal notes API (`express` + `pg`) at Forge `v1.10.1-0.20261123064811-54313eead62f`.
 
 ## Before you begin
 
@@ -38,7 +38,7 @@ CMD ["node", "server.js"]
 
 ## Postgres and migrations
 
-Read `DATABASE_URL` (`new Pool({ connectionString: process.env.DATABASE_URL })`). Hosting fills it from a managed Postgres per environment; dev keeps the compose `db` service. The detector makes a `migrate` job, run from the app's image before every rollout, from the first of: a compose service that migrates, a `migrate` script in `package.json`, or prisma, knex, sequelize-cli or drizzle-kit in the dependencies. With Prisma the command is `npx prisma migrate deploy`; keep `prisma` (and the `prisma/` directory) in the final image, not in devDependencies you prune, because the job runs that image.
+Read `DATABASE_URL` (`new Pool({ connectionString: process.env.DATABASE_URL })`). Reliant Cloud fills it from a managed Postgres per environment; dev keeps the compose `db` service. The detector makes a `migrate` job, run from the app's image before every rollout, from the first of: a compose service that migrates, a `migrate` script in `package.json`, or prisma, knex, sequelize-cli or drizzle-kit in the dependencies. With Prisma the command is `npx prisma migrate deploy`; keep `prisma` (and the `prisma/` directory) in the final image, not in devDependencies you prune, because the job runs that image.
 
 <Steps>
   <Step title="Preview what Forge would write">

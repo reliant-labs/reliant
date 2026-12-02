@@ -254,7 +254,7 @@
         ]
       },
       {
-        "tab": "Hosting",
+        "tab": "Reliant Cloud",
         "groups": [
           {
             "group": "Host your app",
@@ -481,7 +481,7 @@
             ]
           },
           {
-            "group": "Hosting",
+            "group": "Reliant Cloud",
             "pages": [
               {
                 "group": "How it works",

@@ -56,13 +56,13 @@ A **forge project** is a repository with a fixed structure: Go services defined 
 
 ### Environment and release
 
-An **environment** is a place the project runs, declared as code under `deploy/kcl/`. A new project has `dev` on your machine, and `staging` and `prod` on Reliant hosting. A **release** is an immutable build of the project, cut once by `forge env deploy` and promoted unchanged from one environment to the next, so what you tested in staging is what goes to prod. Every deploy shows a plan of what will change and waits for your approval.
+An **environment** is a place the project runs, declared as code under `deploy/kcl/`. A new project has `dev` on your machine, and `staging` and `prod` on Reliant Cloud. A **release** is an immutable build of the project, cut once by `forge env deploy` and promoted unchanged from one environment to the next, so what you tested in staging is what goes to prod. Every deploy shows a plan of what will change and waits for your approval.
 
 **Related**: [Environments & deploys](/forge/environments-and-deploys)
 
 ### Hosting
 
-**Reliant hosting**, the hosting part of Reliant Cloud, is where `staging` and `prod` run by default: your services, workers and jobs, a managed Postgres, and frontends published as static sites behind a CDN, each with a hostname, with custom domains and managed secrets. It needs app hosting billing, except for static sites in one organization per person, which have a free tier. See the [pricing page](https://reliantlabs.io/pricing) for current plans.
+**Reliant Cloud**, the hosting part of Reliant Cloud, is where `staging` and `prod` run by default: your services, workers and jobs, a managed Postgres, and frontends published as static sites behind a CDN, each with a hostname, with custom domains and managed secrets. It needs app hosting billing, except for static sites in one organization per person, which have a free tier. See the [pricing page](https://reliantlabs.io/pricing) for current plans.
 
 **Related**: [Reliant Cloud](/hosting/overview)
 

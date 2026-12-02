@@ -7,7 +7,7 @@ description: "Forge Changes runs remote config, gradual rollouts and A/B tests f
 {/* verified: 2026-11-27 · sources: forge docs/changes.md, pkg/changes, skill observability/changes (forge v1.12.0: changes.yaml from a pinned source, changes:read fetch, plan warning); control-plane proto/services/changes/v1/changes.proto and internal/operators (cp v1.31.0: delivery to sites and workloads, GetChangesDeliveryStatus); reliant web Experiments delivery status (reliant v1.33.0); control-plane#3712 and #3713 are open and documented as coming; live reliantlabs.io/_forge/changes.json */}
 
 <Info>
-**Beta.** Forge Changes is in beta. On Reliant hosting, the platform delivers each environment's snapshot to its static sites and to its hosted backend workloads (control plane v1.31.0 and later). Until a snapshot reaches an app, the app evaluates every change to the default written in your code. [Delivery status](#check-that-a-change-reached-your-apps) shows where a change stands.
+**Beta.** Forge Changes is in beta. On Reliant Cloud, the platform delivers each environment's snapshot to its static sites and to its hosted backend workloads (control plane v1.31.0 and later). Until a snapshot reaches an app, the app evaluates every change to the default written in your code. [Delivery status](#check-that-a-change-reached-your-apps) shows where a change stands.
 </Info>
 
 A **change** is one piece of app behavior that can differ between people without a deploy. The same object covers three jobs:
@@ -58,7 +58,7 @@ The same key declared twice is kept once when both declarations are identical in
 
 Evaluation is local: the app reads the environment's snapshot and decides without a network call per request. It never errors. A change the snapshot does not carry, or a snapshot that could not load, gives you the default written in your code.
 
-In Go, open one store per process. On Reliant hosting, `FORGE_CHANGES_FILE` (`changes.EnvFile`) names the snapshot file:
+In Go, open one store per process. On Reliant Cloud, `FORGE_CHANGES_FILE` (`changes.EnvFile`) names the snapshot file:
 
 ```go
 store := changes.OpenFile(ctx, os.Getenv(changes.EnvFile), changes.Options{})
@@ -95,7 +95,7 @@ A local `forge env up dev` stack serves no snapshot, so every change evaluates t
 
 ## How changes reach your app
 
-On Reliant hosting the platform writes each environment's snapshot for you whenever a change moves:
+On Reliant Cloud the platform writes each environment's snapshot for you whenever a change moves:
 
 - A static site serves it at `/_forge/changes.json` on its own origin. A page reads it once, so a new revision applies on the page's next load and a treatment never switches mid-interaction.
 - A hosted backend reads it from the file `FORGE_CHANGES_FILE` names and re-reads it every 10 seconds.
@@ -115,13 +115,13 @@ Saving a change and delivering it are two steps. The change's page in the Experi
 
 "Delivered" means written to the static site's origin or to the workload's ConfigMap, not seen by every page or pod. A page applies it on its next load, and a running workload picks it up about a minute after the write plus the SDK's 10 second re-read. Each target is listed with its kind (hosted site or hosted workloads), name and the time it was last written.
 
-### Apps that are not on Reliant hosting
+### Apps that are not on Reliant Cloud
 
 <Warning>
-**Coming in a later release.** forge v1.12.0 includes the app side described here, but the control plane has not shipped the token scope it needs (control-plane#3713 is open). Until it does, an app outside Reliant hosting cannot fetch a snapshot, and you should not put a broader token such as `changes:write` or `obs:read` in an app to work around it.
+**Coming in a later release.** forge v1.12.0 includes the app side described here, but the control plane has not shipped the token scope it needs (control-plane#3713 is open). Until it does, an app outside Reliant Cloud cannot fetch a snapshot, and you should not put a broader token such as `changes:write` or `obs:read` in an app to work around it.
 </Warning>
 
-An app that runs on your own cluster, a VM or another host will fetch the same snapshot from the control plane with an access token carrying the `changes:read` scope, which reads one environment's snapshot and nothing else. You create the token in [Settings → API tokens](https://forge.reliantlabs.io/settings/tokens), bound to one environment, and give the backend three environment variables: `FORGE_CHANGES_URL`, `FORGE_CHANGES_ENVIRONMENT_ID` and `FORGE_CHANGES_TOKEN`. Then open the store with `changes.OpenFromEnv(ctx, os.Getenv, changes.Options{})`, which reads `FORGE_CHANGES_FILE` when it is set and otherwise fetches every 15 seconds, keeping the last good snapshot when a fetch fails. The browser never holds the token: serve `/_forge/changes.json` from your own server with `fetchChangesSnapshot` from `@reliantlabs/forge-web-runtime/changes-server`. The full walk-through is in forge's `docs/changes.md`, under "Apps not on Reliant hosting".
+An app that runs on your own cluster, a VM or another host will fetch the same snapshot from the control plane with an access token carrying the `changes:read` scope, which reads one environment's snapshot and nothing else. You create the token in [Settings → API tokens](https://forge.reliantlabs.io/settings/tokens), bound to one environment, and give the backend three environment variables: `FORGE_CHANGES_URL`, `FORGE_CHANGES_ENVIRONMENT_ID` and `FORGE_CHANGES_TOKEN`. Then open the store with `changes.OpenFromEnv(ctx, os.Getenv, changes.Options{})`, which reads `FORGE_CHANGES_FILE` when it is set and otherwise fetches every 15 seconds, keeping the last good snapshot when a fetch fails. The browser never holds the token: serve `/_forge/changes.json` from your own server with `fetchChangesSnapshot` from `@reliantlabs/forge-web-runtime/changes-server`. The full walk-through is in forge's `docs/changes.md`, under "Apps not on Reliant Cloud".
 
 ## Run a change
 

@@ -1,10 +1,10 @@
 ---
 title: "Managed Postgres: backups, point-in-time restore and access"
 sidebarTitle: "Managed Postgres"
-description: "Managed Postgres on Reliant hosting: a database per environment, WAL backups with 7-day point-in-time restore, audited read-only queries, and keeping data."
+description: "Managed Postgres on Reliant Cloud: a database per environment, WAL backups with 7-day point-in-time restore, audited read-only queries, and keeping data."
 ---
 
-An environment on [Reliant hosting](/hosting/overview) can have a Postgres database that the platform provisions and operates for you. Each database is its own server in your organization's namespace for that environment, so no other customer shares it, and staging never receives a credential for prod's data. This page covers how you declare one, what its backups do and don't cover, how to read its data safely, and what happens to it when you delete the environment.
+An environment on [Reliant Cloud](/hosting/overview) can have a Postgres database that the platform provisions and operates for you. Each database is its own server in your organization's namespace for that environment, so no other customer shares it, and staging never receives a credential for prod's data. This page covers how you declare one, what its backups do and don't cover, how to read its data safely, and what happens to it when you delete the environment.
 
 ## Declare the database
 
@@ -120,11 +120,11 @@ Nothing else ever deletes retained data, so a kept database stays, and keeps bil
 
 ## Bring your own database
 
-You don't have to use the managed one. Keep your own Postgres and set its connection string as a secret with `forge env secret set --env <env> DATABASE_URL` (see [Secrets](/hosting/secrets)); to let `forge db query` read a database forge doesn't run, such as Cloud SQL or RDS, declare it as a `forge.ExternalDatabase` in the environment's `external_databases`. forge renders nothing for it; the declaration only gives `forge db query` a route, under the same read-only and audit rules. Backups of a database you bring are yours to manage. A workload on Reliant hosting reaches the internet only over TCP 80 and 443, so it cannot connect to a Postgres server outside hosting on 5432; bringing your own database works for workloads bound to a cluster you operate.
+You don't have to use the managed one. Keep your own Postgres and set its connection string as a secret with `forge env secret set --env <env> DATABASE_URL` (see [Secrets](/hosting/secrets)); to let `forge db query` read a database forge doesn't run, such as Cloud SQL or RDS, declare it as a `forge.ExternalDatabase` in the environment's `external_databases`. forge renders nothing for it; the declaration only gives `forge db query` a route, under the same read-only and audit rules. Backups of a database you bring are yours to manage. A workload on Reliant Cloud reaches the internet only over TCP 80 and 443, so it cannot connect to a Postgres server outside hosting on 5432; bringing your own database works for workloads bound to a cluster you operate.
 
 ## Related topics
 
-- [Hosting on Reliant](/hosting/overview)
+- [Reliant Cloud](/hosting/overview)
 - [Migration lint rules](/forge/linting/rules-migrations)
 - [Checking a deploy with forge obs](/hosting/observability/forge-obs)
 - [Release gates and regression checks](/forge/deploy/release-gates)

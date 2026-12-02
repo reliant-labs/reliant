@@ -53,9 +53,9 @@ existing codebase with its own stack.
   never leak internals, secrets kept out of git, and linters for whole classes of
   bugs.
 - **Deploy anywhere:** host processes, Docker Compose, a Kubernetes cluster the
-  user runs, or Reliant hosting (`reliant forge env deploy <env>`) with managed
+  user runs, or Reliant Cloud (`reliant forge env deploy <env>`) with managed
   Postgres, static hosting and a CDN, managed secrets and custom domains. Reliant
-  hosting runs services, workers and jobs; cron-kind workloads and operators need
+  Cloud runs services, workers and jobs; cron-kind workloads and operators need
   a cluster the user runs (a worker with its own schedule runs hosted).
 
 **After every `reliant forge env deploy <env>`, prove it is good:**

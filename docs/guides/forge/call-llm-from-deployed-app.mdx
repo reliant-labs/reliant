@@ -11,7 +11,7 @@ Reliant's gateway speaks both the OpenAI and Anthropic wire formats, so `anthrop
 
 ## Before you begin
 
-- A Forge Go API deployed to Reliant hosting, such as the one from [Deploy a Go API with managed Postgres](/guides/hosting/deploy-go-api-managed-postgres).
+- A Forge Go API deployed to Reliant Cloud, such as the one from [Deploy a Go API with managed Postgres](/guides/hosting/deploy-go-api-managed-postgres).
 - Forge v1.6.1 or later in the project (`reliant forge --version`).
 - An organization with [hosting billing](/hosting/overview#billing). The gateway key exists only for environments in an account. An unclaimed [deploy without an account](/forge/deploy-without-an-account) gets blank variables.
 
@@ -126,12 +126,12 @@ Reliant's gateway speaks both the OpenAI and Anthropic wire formats, so `anthrop
 
     ```bash terminal
     curl -s -X POST -H 'Content-Type: application/json' \
-      -d '{"text":"Reliant hosting runs your API, its migrations and a managed Postgres from one release, and fills DATABASE_URL at deploy time so you never handle a connection string."}' \
+      -d '{"text":"Reliant Cloud runs your API, its migrations and a managed Postgres from one release, and fills DATABASE_URL at deploy time so you never handle a connection string."}' \
       https://vivid-puffin.reliantlabs.dev/services.assistant.v1.AssistantService/Summarize
     ```
 
     ```json Output
-    {"summary":"Reliant hosting automatically manages your API, database migrations, and Postgres infrastructure as a single deployable unit, automatically configuring the database connection without requiring manual setup.","model":"claude-haiku-4-5"}
+    {"summary":"Reliant Cloud automatically manages your API, database migrations, and Postgres infrastructure as a single deployable unit, automatically configuring the database connection without requiring manual setup.","model":"claude-haiku-4-5"}
     ```
 
     A model's answer, not just an HTTP 200, is what proves the key reached the pod. If the call fails, the API logs the SDK error: see [Troubleshooting](#troubleshooting).

@@ -38,7 +38,7 @@ In an audited environment each read writes an audit record with the reason, and 
 
 ## When it can't show data
 
-The page says what is wrong rather than showing an empty grid: you lack the grant, the environment denies reads, the environment hasn't recorded what it deploys yet (deploy once), the database can't be reached, or the control plane serving you doesn't have the data browser configured yet. In that last case the page says so and points you to `forge db query`, which works in the meantime. The browser needs the control plane to be able to reach the database: managed databases on Reliant hosting are reached through the platform, and an external database needs a route declared for it ([Managed Postgres](/hosting/managed-postgres#bring-your-own-database)).
+The page says what is wrong rather than showing an empty grid: you lack the grant, the environment denies reads, the environment hasn't recorded what it deploys yet (deploy once), the database can't be reached, or the control plane serving you doesn't have the data browser configured yet. In that last case the page says so and points you to `forge db query`, which works in the meantime. The browser needs the control plane to be able to reach the database: managed databases on Reliant Cloud are reached through the platform, and an external database needs a route declared for it ([Managed Postgres](/hosting/managed-postgres#bring-your-own-database)).
 
 ## Limits
 
