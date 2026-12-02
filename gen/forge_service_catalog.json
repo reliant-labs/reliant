@@ -77259,6 +77259,27 @@
     },
     {
       "consumer": "Workflowcatalog",
+      "field": "OrgConnections",
+      "interface": "github.com/reliant-labs/reliant/internal/workflowcatalog.OrgConnections",
+      "methods": [],
+      "candidates": [],
+      "providers": [
+        "APIConnections",
+        "CredentialsConnectionvault"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "Workflowcatalog",
+      "field": "OrgGitHubApps",
+      "interface": "github.com/reliant-labs/reliant/internal/workflowcatalog.OrgGitHubApps",
+      "methods": [],
+      "candidates": [],
+      "providers": [],
+      "resolution": "unresolved"
+    },
+    {
+      "consumer": "Workflowcatalog",
       "field": "Orgs",
       "interface": "github.com/reliant-labs/reliant/internal/workflowcatalog.Orgs",
       "methods": [],
@@ -78298,6 +78319,14 @@
     {
       "code": "binding_unresolved",
       "component": "Workflowcatalog.Labels",
+      "source": {
+        "path": "internal/workflowcatalog/service.go",
+        "symbol": "New"
+      }
+    },
+    {
+      "code": "binding_unresolved",
+      "component": "Workflowcatalog.OrgGitHubApps",
       "source": {
         "path": "internal/workflowcatalog/service.go",
         "symbol": "New"

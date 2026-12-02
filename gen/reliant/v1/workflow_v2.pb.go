@@ -10353,7 +10353,7 @@ const file_reliant_v1_workflow_v2_proto_rawDesc = "" +
 	"\n" +
 	"ToolsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12-\n" +
-	"\x05value\x18\x02 \x01(\v2\x17.google.protobuf.StructR\x05value:\x028\x01\"\x80\x17\n" +
+	"\x05value\x18\x02 \x01(\v2\x17.google.protobuf.StructR\x05value:\x028\x01\"\xad\x17\n" +
 	"\vCallLLMArgs\x12\x97\x01\n" +
 	"\x05model\x18\x01 \x01(\v2\x1c.reliant.v1.CelModelSelectorBc\x82\xb5\x18_\n" +
 	";A model tag (flagship, fast, cheap) or an explicit model ID*\x05ModelJ\x05ModelZ\x05basicp\x01\x82\x01\bflagshipR\x05model\x12\xd4\x01\n" +
@@ -10383,9 +10383,9 @@ const file_reliant_v1_workflow_v2_proto_rawDesc = "" +
 	"\x15exclude_skill_catalog\x18\x11 \x01(\bB\xb1\x01\x82\xb5\x18\xac\x01\n" +
 	"\x80\x01Exclude configured skills for this call (default false); rejects skill preloads, does not redact history or restrict other tools*\x06PromptJ\x15Exclude skill catalogZ\badvancedR\x13excludeSkillCatalog\x12\xf0\x01\n" +
 	"\fcontinuation\x18\x12 \x01(\v2\x15.reliant.v1.CelStringB\xb4\x01\x82\xb5\x18\xaf\x01\n" +
-	"\x8a\x01Continue the previous turn with a hidden nudge (truncated | commentary | reasoning_only); set from the previous call's continuation output \x01*\x06PromptJ\fContinuationZ\badvancedR\fcontinuation\x12\xa1\x02\n" +
-	"\vconnections\x18\x13 \x03(\v2(.reliant.v1.CallLLMArgs.ConnectionsEntryB\xd4\x01\x82\xb5\x18\xcf\x01\n" +
-	"\xae\x01Per-integration connection ids this agent's integration tools authenticate with (for example an organization's GitHub connection). Never shown to the model; never falls back.*\x05ToolsJ\vConnectionsZ\badvancedR\vconnections\x1aV\n" +
+	"\x8a\x01Continue the previous turn with a hidden nudge (truncated | commentary | reasoning_only); set from the previous call's continuation output \x01*\x06PromptJ\fContinuationZ\badvancedR\fcontinuation\x12\xce\x02\n" +
+	"\vconnections\x18\x13 \x03(\v2(.reliant.v1.CallLLMArgs.ConnectionsEntryB\x81\x02\x82\xb5\x18\xfc\x01\n" +
+	"\xae\x01Per-integration connection ids this agent's integration tools authenticate with (for example an organization's GitHub connection). Never shown to the model; never falls back.*\x05ToolsJ\vConnectionsZ\badvanced\x82\x01*{\"github\": \"{{inputs.github_connection}}\"}R\vconnections\x1aV\n" +
 	"\x10ConnectionsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12,\n" +
 	"\x05value\x18\x02 \x01(\v2\x16.google.protobuf.ValueR\x05value:\x028\x01:\\\x8a\xb5\x18X\n" +
