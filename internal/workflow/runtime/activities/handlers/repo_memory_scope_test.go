@@ -70,21 +70,41 @@ func TestReposWorkedIn(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			workingDir := tc.workingDir
-			projectPath := root
+			checkoutPath := root
 			if workingDir != root && !strings.HasPrefix(workingDir, root) {
-				projectPath = "/wt/feature"
+				checkoutPath = "/wt/feature"
 			}
-			got := reposWorkedIn(tc.history, scopeKeys, scopeRepos, projectPath, workingDir)
+			got := reposWorkedIn(tc.history, scopeKeys, scopeRepos, root, checkoutPath, workingDir)
 			assert.Equal(t, tc.want, got)
 		})
 	}
+}
+
+func TestReposWorkedIn_Worktree(t *testing.T) {
+	t.Parallel()
+	for _, input := range []string{
+		`{"file_path":"forge/reliant.md"}`,
+		`{"file_path":"/wt/feature/forge/reliant.md"}`,
+		`{"file_path":"/p/forge/reliant.md"}`,
+	} {
+		got := reposWorkedIn([]message.Message{toolCallTurn(input)},
+			scopeKeys, scopeRepos, "/p", "/wt/feature", "/wt/feature")
+		assert.Equal(t, []string{"forge"}, got, input)
+	}
+	got := reposWorkedIn([]message.Message{toolCallTurn(`{"file_path":"../forge/reliant.md"}`)},
+		scopeKeys, scopeRepos, "/p", "/wt/feature", "/wt/feature/reliant")
+	assert.Equal(t, []string{"forge", "reliant"}, got)
+
+	got = reposWorkedIn([]message.Message{toolCallTurn(`{"file_path":"forge/reliant.md"}`)},
+		scopeKeys, scopeRepos, "/p", "/wt/feature", "/wt/feature/reliant")
+	assert.Equal(t, []string{"reliant"}, got, "tool working directory is not a checkout root")
 }
 
 // A repo nested in another wins over the repo that contains it.
 func TestReposWorkedIn_NestedRepoWins(t *testing.T) {
 	t.Parallel()
 	got := reposWorkedIn([]message.Message{toolCallTurn(`{"path":"apps/web/src/x.ts"}`)},
-		[]string{"apps", "apps/web"}, nil, "/p", "/p")
+		[]string{"apps", "apps/web"}, nil, "/p", "/p", "/p")
 	assert.Equal(t, []string{"apps/web"}, got)
 }
 

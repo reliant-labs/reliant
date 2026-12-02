@@ -1,7 +1,7 @@
 -- forge:backward-compatible — additive column with an empty default; older binaries never read or write it.
 
 -- Migration: thread_memory_repos
--- Created: 2026-12-01T22:20:10Z
+-- Created: 2026-12-02T00:26:50Z
 --
 -- The nested repos whose memory (reliant.md) a thread's turns carry in full,
 -- rather than as a one-line index entry: the repos the thread has worked in.

@@ -65,8 +65,8 @@ var repoCommandKeys = map[string]bool{"command": true, "cmd": true}
 // repo name or path) or reached (a path parameter under the repo, or a path
 // under it in a shell command). It reads only what the history holds; an
 // over-match costs a repo's memory in tokens, never a wrong answer.
-func reposWorkedIn(history []message.Message, memoryKeys []string, repos []*core.Repo, projectPath, workingDir string) []string {
-	m := newRepoMatcher(memoryKeys, repos, projectPath, workingDir)
+func reposWorkedIn(history []message.Message, memoryKeys []string, repos []*core.Repo, projectPath, checkoutPath, workingDir string) []string {
+	m := newRepoMatcher(memoryKeys, repos, projectPath, checkoutPath, workingDir)
 	if len(m.keys) == 0 {
 		return []string{}
 	}
@@ -98,19 +98,24 @@ type repoMatcher struct {
 	// original maps a normalized key back to the repo memory's own key.
 	original map[string]string
 	// names maps a repo's name (the `repo` parameter's value) to its key.
-	names       map[string]string
-	projectPath string
-	workingDir  string
+	names        map[string]string
+	projectPath  string
+	checkoutPath string // effective checkout root, not a tool's subdirectory
+	workingDir   string
 }
 
-func newRepoMatcher(memoryKeys []string, repos []*core.Repo, projectPath, workingDir string) repoMatcher {
+func newRepoMatcher(memoryKeys []string, repos []*core.Repo, projectPath, checkoutPath, workingDir string) repoMatcher {
 	m := repoMatcher{
 		original: map[string]string{}, names: map[string]string{},
-		projectPath: path.Clean(normalizeSlashes(projectPath)),
-		workingDir:  path.Clean(normalizeSlashes(workingDir)),
+		projectPath:  path.Clean(normalizeSlashes(projectPath)),
+		checkoutPath: path.Clean(normalizeSlashes(checkoutPath)),
+		workingDir:   path.Clean(normalizeSlashes(workingDir)),
+	}
+	if checkoutPath == "" {
+		m.checkoutPath = m.projectPath
 	}
 	if workingDir == "" {
-		m.workingDir = m.projectPath
+		m.workingDir = m.checkoutPath
 	}
 	for _, k := range memoryKeys {
 		n := normalizeSlashes(k)
@@ -208,7 +213,7 @@ func (m repoMatcher) anyPath(p string) (string, bool) {
 	return m.absolute(path.Join(m.workingDir, p))
 }
 
-// absolute matches a path against repository roots in the project's checkout.
+// absolute matches repository roots in both the main and effective checkouts.
 func (m repoMatcher) absolute(p string) (string, bool) {
 	p = normalizeSlashes(p)
 	if p == "" {
@@ -216,9 +221,11 @@ func (m repoMatcher) absolute(p string) (string, bool) {
 	}
 	p = path.Clean(p)
 	for _, k := range m.keys {
-		root := path.Join(m.projectPath, k)
-		if p == root || strings.HasPrefix(p, root+"/") {
-			return m.original[k], true
+		for _, checkout := range []string{m.projectPath, m.checkoutPath} {
+			root := path.Join(checkout, k)
+			if p == root || strings.HasPrefix(p, root+"/") {
+				return m.original[k], true
+			}
 		}
 	}
 	return "", false

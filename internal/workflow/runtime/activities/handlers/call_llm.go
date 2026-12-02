@@ -1508,6 +1508,7 @@ func (a *CallLLMActivity) streamLLMResponse(ctx context.Context, chat *db.Chat, 
 	if worktreePath != "" {
 		workingDir = worktreePath
 	}
+	checkoutPath := workingDir // keep the effective root separate from tool-relative paths
 
 	// The project config (skills, memory, MCP servers) is the one the machine
 	// this turn's tools run on synced: routed as ExecuteTools routes them.
@@ -1895,7 +1896,7 @@ func (a *CallLLMActivity) streamLLMResponse(ctx context.Context, chat *db.Chat, 
 			for k := range projectCfg.RepoMemories {
 				keys = append(keys, k)
 			}
-			full = a.fullMemoryRepos(ctx, chat.ID, thread, reposWorkedIn(history, keys, repos, projectPath, workingDir))
+			full = a.fullMemoryRepos(ctx, chat.ID, thread, reposWorkedIn(history, keys, repos, projectPath, checkoutPath, workingDir))
 		}
 		memMsgs, omitted := formatScopedRepoMemoryMessages(projectCfg.RepoMemories, full, budget)
 		if len(memMsgs) > 0 {
