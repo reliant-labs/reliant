@@ -1218,7 +1218,7 @@ JSON with id, name, slug, and status.
   "content": "name: my-review-workflow\nentry: [agent]\nnodes:\n  - id: agent\n    type: call_llm"
 }
 
-**Workflows with secrets:** when the workflow declares `secrets:` before or after the change (including a change that adds or removes them, or renames the workflow), the person must approve the change on a card that shows the diff and every URL and host change; it is refused in an unattended run. Make one change per turn to such a workflow: the approval covers the workflow exactly as you read it.
+**Workflows with secrets:** when the workflow, or a workflow it runs by ref, declares `secrets:` before or after the change (including a change that adds or removes them, adds such a ref, or renames the workflow), the person must approve the change on a card that shows the diff, the hosts it adds and removes, and every URL and host change; it is refused in an unattended run. A change too large to show whole on one card is refused: make it in smaller steps. Make one change per turn to such a workflow: the approval covers the workflow exactly as you read it.
 
 ---
 
@@ -1314,7 +1314,7 @@ every current error and warning.
   "new_string": "  - id: agent\n    type: call_llm\n    model: \"{{inputs.model}}\""
 }
 
-**Workflows with secrets:** when the workflow declares `secrets:` before or after the change (including a change that adds or removes them, or renames the workflow), the person must approve the change on a card that shows the diff and every URL and host change; it is refused in an unattended run. Make one change per turn to such a workflow: the approval covers the workflow exactly as you read it.
+**Workflows with secrets:** when the workflow, or a workflow it runs by ref, declares `secrets:` before or after the change (including a change that adds or removes them, adds such a ref, or renames the workflow), the person must approve the change on a card that shows the diff, the hosts it adds and removes, and every URL and host change; it is refused in an unattended run. A change too large to show whole on one card is refused: make it in smaller steps. Make one change per turn to such a workflow: the approval covers the workflow exactly as you read it.
 
 ---
 
@@ -1719,7 +1719,7 @@ The resulting status and every current validation error and warning, plus
 JSON with id, name, slug, status, and created (false for updates).
 The slug can be used in ref: fields to reference this workflow.
 
-**Workflows with secrets:** when the workflow declares `secrets:` before or after the change (including a change that adds or removes them, or renames the workflow), the person must approve the change on a card that shows the diff and every URL and host change; it is refused in an unattended run. Make one change per turn to such a workflow: the approval covers the workflow exactly as you read it.
+**Workflows with secrets:** when the workflow, or a workflow it runs by ref, declares `secrets:` before or after the change (including a change that adds or removes them, adds such a ref, or renames the workflow), the person must approve the change on a card that shows the diff, the hosts it adds and removes, and every URL and host change; it is refused in an unattended run. A change too large to show whole on one card is refused: make it in smaller steps. Make one change per turn to such a workflow: the approval covers the workflow exactly as you read it.
 
 ---
 

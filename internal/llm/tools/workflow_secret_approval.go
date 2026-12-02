@@ -110,7 +110,7 @@ const workflowSecretsUnattended = "this workflow declares secrets, so changing i
 // workflowSecretsNote is what the tools' descriptions say about the card.
 //
 //nolint:gosec // G101: a tool description that names secrets, not a credential.
-const workflowSecretsNote = "\n\n**Workflows with secrets:** when the workflow declares `secrets:` before or after the change (including a change that adds or removes them, or renames the workflow), the person must approve the change on a card that shows the diff and every URL and host change; it is refused in an unattended run. Make one change per turn to such a workflow: the approval covers the workflow exactly as you read it."
+const workflowSecretsNote = "\n\n**Workflows with secrets:** when the workflow, or a workflow it runs by ref, declares `secrets:` before or after the change (including a change that adds or removes them, adds such a ref, or renames the workflow), the person must approve the change on a card that shows the diff, the hosts it adds and removes, and every URL and host change; it is refused in an unattended run. A change too large to show whole on one card is refused: make it in smaller steps. Make one change per turn to such a workflow: the approval covers the workflow exactly as you read it."
 
 func (c workflowChange) secretsBefore() []string { return declaredWorkflowSecrets(c.OldDef) }
 func (c workflowChange) secretsAfter() []string  { return declaredWorkflowSecrets(c.NewDef) }
