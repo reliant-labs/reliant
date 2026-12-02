@@ -1,0 +1,60 @@
+name: confirmed_request_changes_posts_request_changes
+description: >-
+  The reviewer finds a defect on someone else's PR. The run tells the PR, waits on the maintainers'
+  approval, and once it is approved posts REQUEST_CHANGES.
+inputs:
+  repo: reliant-labs/forge
+  pr_number: 102
+  head_sha: 0123456789abcdef0123456789abcdef01234567
+  github_connection: conn_org_github
+events:
+  - node: me
+    output: {is_error: false, data: {login: reliant-engine-dogfood, id: 1}}
+  - node: pr
+    output:
+      is_error: false
+      data:
+        number: 102
+        state: open
+        draft: false
+        user: nunoo
+        title: Fix a thing
+        changed_files: 1
+        head: {ref: fix/x, sha: 0123456789abcdef0123456789abcdef01234567}
+        base: {ref: main, sha: fedcba9876543210fedcba9876543210fedcba98}
+  - node: files
+    output:
+      is_error: false
+      data:
+        items:
+          - {filename: internal/a.go, status: modified, additions: 1, deletions: 1, patch: "@@ -1 +1 @@\n-if x != nil {\n+if x == nil {"}
+  - node: review.agent_loop.call_llm
+    output:
+      message: {role: assistant, text: ""}
+      response_text: ""
+      stop_reason: tool_use
+      model: test-model
+      tool_calls:
+        - id: call_0
+          name: submit_review
+          input: '{"verdict":"REQUEST_CHANGES","defects":1,"risks":0,"body":"### Defects\n- **`internal/a.go:1`** inverted nil check"}'
+  - node: review.agent_loop.execute_tools
+    output:
+      message: {role: tool, text: ""}
+      tool_results:
+        - {tool_call_id: call_0, content: "ok"}
+      response_data:
+        submit_review: {verdict: REQUEST_CHANGES, defects: 1, risks: 0, body: "### Defects\n- **`internal/a.go:1`** inverted nil check"}
+  - node: ask
+    output: {is_error: false, data: {id: 9, html_url: "https://github.com/reliant-labs/forge/pull/102#issuecomment-9"}}
+  - node: confirm
+    output: {status: approved, approval_id: a1, action_taken: approved}
+  - node: post
+    output: {is_error: false, data: {id: 2, html_url: "https://github.com/reliant-labs/forge/pull/102#pullrequestreview-2"}}
+expect:
+  outcome: completed
+  completed: [decide, ask, confirm, event, post, posted]
+  not_reached: [no_review, post_failed]
+  node_outputs:
+    decide: {requested_changes: true, own_pr: false, wants_changes: true, findings: 1}
+    event: {value: REQUEST_CHANGES, note: ""}

@@ -1,0 +1,59 @@
+name: unconfirmed_request_changes_posts_a_comment
+description: >-
+  The maintainers do not confirm a blocking review (here the approval times out). It is still posted, as a
+  COMMENT that says nobody confirmed it: a run never ends without a review because nobody answered.
+inputs:
+  repo: reliant-labs/forge
+  pr_number: 102
+  github_connection: conn_org_github
+events:
+  - node: me
+    output: {is_error: false, data: {login: reliant-engine-dogfood, id: 1}}
+  - node: pr
+    output:
+      is_error: false
+      data:
+        number: 102
+        state: open
+        draft: false
+        user: nunoo
+        title: Fix a thing
+        changed_files: 1
+        head: {ref: fix/x, sha: 0123456789abcdef0123456789abcdef01234567}
+        base: {ref: main, sha: fedcba9876543210fedcba9876543210fedcba98}
+  - node: files
+    output:
+      is_error: false
+      data:
+        items:
+          - {filename: internal/a.go, status: modified, additions: 1, deletions: 1, patch: "@@ -1 +1 @@\n-a\n+b"}
+  - node: review.agent_loop.call_llm
+    output:
+      message: {role: assistant, text: ""}
+      response_text: ""
+      stop_reason: tool_use
+      model: test-model
+      tool_calls:
+        - id: call_0
+          name: submit_review
+          input: '{"verdict":"REQUEST_CHANGES","defects":1,"risks":0,"body":"### Defects\n- **`internal/a.go:1`** wrong"}'
+  - node: review.agent_loop.execute_tools
+    output:
+      message: {role: tool, text: ""}
+      tool_results:
+        - {tool_call_id: call_0, content: "ok"}
+      response_data:
+        submit_review: {verdict: REQUEST_CHANGES, defects: 1, risks: 0, body: "### Defects\n- **`internal/a.go:1`** wrong"}
+  - node: ask
+    output: {is_error: false, data: {id: 9}}
+  - node: confirm
+    output: {status: timeout, approval_id: a1, action_taken: timeout}
+  - node: post
+    output: {is_error: false, data: {id: 3}}
+expect:
+  outcome: completed
+  completed: [ask, confirm, event, post, posted]
+  node_outputs:
+    event:
+      value: COMMENT
+      note: "**The reviewer would request changes; a maintainer did not confirm it (timeout), so this is a comment.**\n\n"

@@ -1,0 +1,26 @@
+name: draft_pr_skipped
+description: A draft PR is not reviewed, and nothing is posted.
+inputs:
+  repo: reliant-labs/forge
+  pr_number: 103
+  github_connection: conn_org_github
+events:
+  - node: me
+    output: {is_error: false, data: {login: reliant-engine-dogfood, id: 1}}
+  - node: pr
+    output:
+      is_error: false
+      data:
+        number: 103
+        state: open
+        draft: true
+        user: nunoo
+        title: WIP
+        head: {ref: wip, sha: 0123456789abcdef0123456789abcdef01234567}
+        base: {ref: main, sha: fedcba9876543210fedcba9876543210fedcba98}
+  - node: files
+    output: {is_error: false, data: {items: []}}
+expect:
+  outcome: completed
+  completed: [eligible, skipped]
+  not_reached: [diff, review, decide, ask, confirm, post]
