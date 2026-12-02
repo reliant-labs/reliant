@@ -445,6 +445,37 @@ is unchanged, but `output` (stdout and stderr together) carries the line.
 Publish a branch with a `git_publish` node, which never gives its credential to a shell. See
 [Run AI agent commands without access to your credentials](/guides/machines/sandbox-agent-commands-credentials-none).
 
+**Agents that use an organization's connection.** An agent's integration tools normally authenticate with the
+run owner's default connection for that integration. An organization's connection is never anyone's default, so an
+agent reaches one only when its `call_llm` node names it in `tools_config.connections`, keyed by integration id.
+That is also the only way an agent gets integration tools in a run whose owner has no connection of its own, such as
+a Reliant Engine app's service account:
+
+```yaml
+- id: think
+  type: call_llm
+  args:
+    model: "{{ inputs.model }}"
+    tools_config:
+      preloaded_tools: [github__pr_get, github__issue_comment]
+      connections:
+        github: "{{ inputs.github_connection }}"   # or a literal connection id
+```
+
+Each value is a connection id (yours, one of the run's organization's, or its GitHub App installation) or a `{{ }}`
+expression, and the whole map may be one expression (`connections: "{{ inputs.connections }}"`). The model never
+sees the id, and never sees the credential. Every tool of a named integration is bound to that connection, so:
+
+- the tool is offered only while the named connection is usable by the run's owner in the run's organization;
+- a call never falls back to the owner's default connection or the integration's delegated broker: if the named
+  connection is unusable, the call fails;
+- naming nothing (the field left out, or a value that resolves to an empty string) keeps the usual resolution.
+
+The setting belongs to one agent node, so each agent gets only the connections it is given. Validation refuses a key
+that is not an integration whose agent tools take a connection, a value that is not a non-empty string, and an
+integration named both here and in a tool's own `tools_config.tools.<tool>.connection`. A workflow that runs
+`builtin://autopilot-agent` passes the map as its `connections` input.
+
 **Loop nodes** repeat a sub-workflow while a condition is true:
 
 {/* docs-validate: skip — fragment, the inline workflow is left out */}
