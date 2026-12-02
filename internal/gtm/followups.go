@@ -358,7 +358,7 @@ func (s *service) sendThread(ctx context.Context, actor Actor, row *store.GtmIte
 	}
 	last := msgs[len(msgs)-1]
 	if last.Rfc822MessageID == "" && fetch && s.threads != nil &&
-		EmailDirection(last.Direction) == EmailOutbound && parent.SentBy == actor.UserID {
+		EmailDirection(last.Direction) == EmailOutbound && refreshesAsSender(parent, actor) {
 		readCtx, cancel := context.WithTimeout(ctx, threadReadTimeout)
 		id, err := s.threads.MessageRFC822ID(readCtx, actor.UserID, parent.GmailConnectionID, last.GmailMessageID)
 		cancel()
