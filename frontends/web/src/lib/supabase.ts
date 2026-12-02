@@ -352,6 +352,14 @@ const getStorage = (): { storage: SupportedStorage; shared: SharedCookieSession 
 let selectedStorage: ReturnType<typeof getStorage> | null = null
 const selectStorage = (): ReturnType<typeof getStorage> => (selectedStorage ??= getStorage())
 
+/** True only after shared storage was selected and its session landed whole in cookies. */
+export const hasSharedAuthSession = (): boolean => {
+  const shared = selectedStorage?.shared
+  if (!shared) return false
+  const persisted = shared.store.readComplete()
+  return persisted !== null && persisted === shared.store.read()
+}
+
 /**
  * DEV SIGN-IN ONLY (lib/devSignIn.ts): stores session where the client looks
  * for one at start, under the client's own key. The caller restarts the page
