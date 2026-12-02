@@ -16,7 +16,9 @@ import { useManagedDatabase, type ManagedDatabaseTarget } from "../../useManaged
 
 const HOUR = 60 * 60 * 1000;
 const DAY = 24 * HOUR;
-const ago = (ms: number) => timestampFromMs(Date.now() - ms);
+// Share one clock reading so the first backup is exactly on the window boundary.
+const NOW = Date.now();
+const ago = (ms: number) => timestampFromMs(NOW - ms);
 
 const backup = (msAgo: number, status = ManagedDatabaseBackupStatus.COMPLETED, kind = ManagedDatabaseBackupKind.SCHEDULED, error = "") => ({
   at: ago(msAgo),
