@@ -583,8 +583,10 @@ func TestAutoRules_NeverCoverClaimsOrStrategies(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, ClaimUnverified, got.Claims[0].Status)
 
+	// ACTIVE, REJECTED and DONE are a person's; withdrawing its own proposal
+	// (ARCHIVED) is the agent's (agentMayMove), no rule's.
 	st := f.strategy(t, agent)
-	for _, to := range []StrategyStatus{StrategyActive, StrategyDone, StrategyArchived} {
+	for _, to := range []StrategyStatus{StrategyActive, StrategyDone, StrategyRejected} {
 		cur, err := f.svc.GetStrategy(ctx(), person, GetStrategyInput{ID: st})
 		require.NoError(t, err)
 		_, err = f.svc.UpdateStrategy(ctx(), agent, UpdateStrategyInput{ID: st, ExpectedRevision: cur.Strategy.Revision, Status: ptr(to)})

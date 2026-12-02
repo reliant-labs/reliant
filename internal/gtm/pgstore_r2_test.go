@@ -85,7 +85,7 @@ func TestPGStoreR2(t *testing.T) {
 		var link *LinkError
 		require.ErrorAs(t, err, &link)
 		assert.Equal(t, "channel_id", link.Field)
-		err = st.CreateCampaign(ctx, &store.GtmCampaign{OrgID: orgB, Name: "x", StrategyID: strat.ID, Status: string(CampaignDraft), Revision: 1, CreatedAt: now, UpdatedAt: now})
+		err = st.CreateCampaign(ctx, &store.GtmCampaign{OrgID: orgB, Name: "x", StrategyID: &strat.ID, Status: string(CampaignDraft), Revision: 1, CreatedAt: now, UpdatedAt: now})
 		require.ErrorAs(t, err, &link)
 		assert.Equal(t, "strategy_id", link.Field)
 
@@ -144,7 +144,7 @@ func TestPGStoreR2(t *testing.T) {
 		require.ErrorIs(t, err, ErrNotFound)
 	})
 
-	t.Run("the idea bank's columns round-trip: positioning profile, idea fields, a used strategy", func(t *testing.T) {
+	t.Run("the library's columns round-trip: positioning profile, a strategy's idea fields, a used strategy", func(t *testing.T) {
 		pos, err := svc.UpdatePositioning(ctx, person, UpdatePositioningInput{PositioningMD: "p", BusinessType: BusinessDeveloperTools, BusinessModels: []BusinessModel{ModelFreemium, ModelUsageBased}})
 		require.NoError(t, err)
 		pos, err = svc.UpdatePositioning(ctx, person, UpdatePositioningInput{ExpectedRevision: pos.Revision, PositioningMD: "p2", BusinessType: BusinessDeveloperTools, BusinessModels: []BusinessModel{ModelSubscription}})
@@ -161,17 +161,21 @@ func TestPGStoreR2(t *testing.T) {
 
 		key := library.All()[0].Key
 		answers := []TailorAnswer{{Question: "Who?", Answer: "Builders"}}
-		idea, err := svc.CreateIdea(ctx, agent, CreateIdeaInput{Kind: IdeaKindGTM, Title: "t", LibraryKey: key, TailorAnswers: answers, SuggestedWorkflowMD: "w"})
+		idea, err := svc.CreateStrategy(ctx, agent, CreateStrategyInput{Name: "t", LibraryKey: key, TailorAnswers: answers, SuggestedWorkflowMD: "w", BodyMD: "b"})
 		require.NoError(t, err)
-		stored, err := svc.GetIdea(ctx, person, GetIdeaInput{ID: idea.ID})
+		d, err := svc.GetStrategy(ctx, person, GetStrategyInput{ID: idea.ID})
 		require.NoError(t, err)
+		stored := d.Strategy
 		assert.Equal(t, key, stored.LibraryKey)
+		assert.Equal(t, "b", stored.BodyMD)
+		assert.Equal(t, StrategySourceAgent, stored.Source)
 		assert.Equal(t, answers, stored.TailorAnswers)
 		assert.Equal(t, "w", stored.SuggestedWorkflowMD)
-		cleared, err := svc.UpdateIdea(ctx, agent, UpdateIdeaInput{ID: idea.ID, ExpectedRevision: idea.Revision, LibraryKey: ptr(""), TailorAnswers: &[]TailorAnswer{}, SuggestedWorkflowMD: ptr("")})
+		cleared, err := svc.UpdateStrategy(ctx, agent, UpdateStrategyInput{ID: idea.ID, ExpectedRevision: idea.Revision, LibraryKey: ptr(""), TailorAnswers: &[]TailorAnswer{}, SuggestedWorkflowMD: ptr("")})
 		require.NoError(t, err)
-		stored, err = svc.GetIdea(ctx, person, GetIdeaInput{ID: idea.ID})
+		d, err = svc.GetStrategy(ctx, person, GetStrategyInput{ID: idea.ID})
 		require.NoError(t, err)
+		stored = d.Strategy
 		assert.Equal(t, cleared.Revision, stored.Revision)
 		assert.Empty(t, stored.LibraryKey)
 		assert.Empty(t, stored.TailorAnswers)

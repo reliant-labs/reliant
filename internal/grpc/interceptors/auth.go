@@ -219,6 +219,16 @@ func (i *AuthInterceptor) authenticateCredential(ctx context.Context, procedure,
 		return nil, nil, svcerr.ToConnect(svcerr.Unauthenticated("invalid or expired token"))
 	}
 
+	// An end-user session token reaches only endUserProcedures. It is a
+	// service account's token too, so it is asked first: the service
+	// account's allowlist is wider than any end user may reach.
+	if err := requireEndUserProcedure(procedure, verified); err != nil {
+		logging.DebugContext(ctx, "[gRPC Auth] End-user session refused a procedure outside its allowlist",
+			"procedure", procedure,
+			"token_id", verified.Principal.TokenID)
+		return nil, nil, svcerr.ToConnect(err)
+	}
+
 	// A service account reaches only serviceAccountProcedures, whatever its
 	// key's scopes (deny-by-default). It is asked before the scope so the
 	// refusal says what is wrong: no scope would let it through.

@@ -1,11 +1,16 @@
 // Copyright (c) 2026 Reliant Labs
 
 /**
- * Create or edit a campaign: its strategy (every campaign belongs to one),
- * name, goal, period and status, and what it plans: the channels it means to
+ * Create or edit a campaign: its strategy (optional: "No strategy" is a
+ * choice, never filled in for the person), name, goal, period and status, and what it plans: the channels it means to
  * show up on and the formats it means to use, which its coverage holds
  * against its items. An edit names the revision it read (expected_revision)
  * and sends the planned lists whole (GtmChannelIdList, GtmItemFormatList).
+ *
+ * The strategy on an edit is sent only when the person changed it:
+ * UpdateCampaign reads strategy_id "" as "unlink", so a campaign with no
+ * strategy is never attached to one, and one with a strategy is unlinked
+ * only by picking "No strategy".
  */
 
 import { create } from "@bufbuild/protobuf";
@@ -82,15 +87,14 @@ export function CampaignForm({
   const createC = useCreateCampaign({ onSuccess: (r) => done(r.campaign?.id ?? ""), onError });
   const updateC = useUpdateCampaign({ onSuccess: (r) => done(r.campaign?.id ?? ""), onError });
   const busy = createC.isPending || updateC.isPending;
-  const strategyId_ = strategyId || strategies[0]?.id || "";
   const badPeriod = start !== "" && end !== "" && end < start;
-  const valid = name.trim() !== "" && strategyId_ !== "" && !badPeriod;
+  const valid = name.trim() !== "" && !badPeriod;
 
   function save() {
     if (!campaign) {
       createC.mutate({
         orgId,
-        strategyId: strategyId_,
+        strategyId,
         name: name.trim(),
         goal,
         periodStart: tsOfDay(start),
@@ -107,7 +111,7 @@ export function CampaignForm({
       expectedRevision: campaign.revision,
       name: name.trim(),
       goal,
-      strategyId: strategyId_,
+      ...(strategyId !== campaign.strategyId ? { strategyId } : {}),
       status,
       ...(start ? { periodStart: tsOfDay(start) } : { clearPeriodStart: campaign.periodStart !== undefined }),
       ...(end ? { periodEnd: tsOfDay(end) } : { clearPeriodEnd: campaign.periodEnd !== undefined }),
@@ -146,8 +150,10 @@ export function CampaignForm({
           </label>
           <label className="block space-y-1.5">
             <span className="font-medium text-ink">Strategy</span>
-            <select className={SELECT} value={strategyId_} onChange={(e) => setStrategyId(e.target.value)} aria-label="Strategy">
-              {strategies.length === 0 && <option value="">No strategy yet: create one on the Strategy page</option>}
+            <select className={SELECT} value={strategyId} onChange={(e) => setStrategyId(e.target.value)} aria-label="Strategy">
+              <option value="">No strategy</option>
+              {/* A strategy the list no longer holds (archived out of the first page) stays the picked one. */}
+              {strategyId && !strategies.some((s) => s.id === strategyId) && <option value={strategyId}>The current strategy</option>}
               {strategies.map((s) => (
                 <option key={s.id} value={s.id}>
                   {s.name}

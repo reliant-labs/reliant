@@ -1654,6 +1654,16 @@ func (r *Repo) projectConfigColumn(ctx context.Context, column, projectID string
 	return value, nil
 }
 
+// EnsureMainWorktree gives the project its main worktree when it has none
+// (store.EnsureMainWorktree). Every path that creates a project calls it.
+func (r *Repo) EnsureMainWorktree(ctx context.Context, projectID string) error {
+	if projectID == "" {
+		return fmt.Errorf("project ID cannot be empty")
+	}
+	_, err := store.EnsureMainWorktree(ctx, r.ORM(), projectID, time.Now().UTC())
+	return err
+}
+
 func (r *Repo) CreateWorktree(ctx context.Context, worktree *Worktree) error {
 	if worktree == nil {
 		return fmt.Errorf("worktree cannot be nil")
@@ -2940,13 +2950,6 @@ func (r *Repo) CreateThread(ctx context.Context, thread *Thread) (*Thread, error
 		return nil, fmt.Errorf("chat ID cannot be empty")
 	}
 	return store.InsertThread(ctx, r.ORM(), thread)
-}
-
-func (r *Repo) GetThread(ctx context.Context, id string) (*Thread, error) {
-	if id == "" {
-		return nil, fmt.Errorf("thread ID cannot be empty")
-	}
-	return store.GetThread(ctx, r.ORM(), id)
 }
 
 func (r *Repo) GetRootThread(ctx context.Context, chatID string) (*Thread, error) {

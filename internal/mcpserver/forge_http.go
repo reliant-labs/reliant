@@ -383,7 +383,7 @@ func resolveForgeForUser(
 	if bound == nil {
 		return nil, consent
 	}
-	if g, err := store.GetGrantByID(ctx, bound.GrantID); err == nil && isForgeGrantOf(g, userID) && g.IsLive(time.Now()) == nil {
+	if g, err := store.GetGrantByID(ctx, bound.GrantID); err == nil && isForgeGrantOf(ctx, g, userID) && g.IsLive(time.Now()) == nil {
 		return forgeSessionForGrant(g), nil
 	}
 	return nil, consent
@@ -395,8 +395,8 @@ func forgeBindingOf(ctx context.Context, bindings ForgeBindingStore, userID, cli
 	return bindingFor(ctx, bindings, userID, connectorgrant.BindingClientID(connectorgrant.KindForge, clientID))
 }
 
-func isForgeGrantOf(g *connectorgrant.Grant, userID string) bool {
-	return g != nil && g.KindOrDefault() == connectorgrant.KindForge && authz.CanAccessPersonal(userID, g.UserID)
+func isForgeGrantOf(ctx context.Context, g *connectorgrant.Grant, userID string) bool {
+	return g != nil && g.KindOrDefault() == connectorgrant.KindForge && authz.CanAccessPersonal(ctx, userID, g.UserID)
 }
 
 func forgeSessionForGrant(g *connectorgrant.Grant) *ForgeSession {

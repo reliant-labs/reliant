@@ -164,9 +164,9 @@ func TestPGStoreVoice(t *testing.T) {
 		require.ErrorAs(t, err, &link, "the composite foreign key to gtm_angles")
 		assert.Equal(t, "angle_id", link.Field)
 
-		sb := &store.GtmStrategy{OrgID: orgB, Name: "B", Status: string(StrategyDraft), Revision: 1, CreatedBy: "u", UpdatedBy: "u", CreatedAt: now, UpdatedAt: now}
+		sb := &store.GtmStrategy{OrgID: orgB, Name: "B", Status: string(StrategyProposed), Revision: 1, CreatedBy: "u", UpdatedBy: "u", CreatedAt: now, UpdatedAt: now}
 		require.NoError(t, st.CreateStrategy(ctx, sb))
-		cb := &store.GtmCampaign{OrgID: orgB, Name: "B", Status: string(CampaignDraft), StrategyID: sb.ID, Revision: 1, CreatedAt: now, UpdatedAt: now}
+		cb := &store.GtmCampaign{OrgID: orgB, Name: "B", Status: string(CampaignDraft), StrategyID: &sb.ID, Revision: 1, CreatedAt: now, UpdatedAt: now}
 		require.NoError(t, st.CreateCampaign(ctx, cb))
 		err = st.CreateCampaignAngle(ctx, &store.GtmCampaignAngle{
 			ID: "cross-pick", OrgID: orgB, CampaignID: cb.ID, AngleID: angle.ID, Revision: 1, CreatedBy: "u", UpdatedBy: "u", CreatedAt: now, UpdatedAt: now,

@@ -40,7 +40,7 @@ func (s *service) ListCampaigns(ctx context.Context, actor Actor, in ListCampaig
 	return ListCampaignsResult{Campaigns: campaignsFromRows(rows), NextPageToken: next}, nil
 }
 
-// GetCampaign returns a campaign with its linked ideas and items.
+// GetCampaign returns a campaign with its linked items.
 func (s *service) GetCampaign(ctx context.Context, actor Actor, in GetCampaignInput) (CampaignDetail, error) {
 	if err := s.admit(ctx, actor); err != nil {
 		return CampaignDetail{}, err
@@ -52,22 +52,13 @@ func (s *service) GetCampaign(ctx context.Context, actor Actor, in GetCampaignIn
 	if err != nil {
 		return CampaignDetail{}, s.notFound(ctx, err, "campaign", in.ID)
 	}
-	// One row past each cap says whether the list was cut.
-	ideaRows, err := s.store.ListIdeas(ctx, IdeaFilter{OrgID: actor.OrgID, CampaignID: &in.ID, Limit: MaxCampaignIdeas + 1})
-	if err != nil {
-		return CampaignDetail{}, err
-	}
+	// One row past the cap says whether the list was cut.
 	itemRows, err := s.store.ListItems(ctx, ItemFilter{OrgID: actor.OrgID, CampaignID: &in.ID, Limit: MaxCampaignItems + 1})
 	if err != nil {
 		return CampaignDetail{}, err
 	}
-	truncated := len(ideaRows) > MaxCampaignIdeas || len(itemRows) > MaxCampaignItems
-	ideaRows = ideaRows[:min(len(ideaRows), MaxCampaignIdeas)]
+	truncated := len(itemRows) > MaxCampaignItems
 	itemRows = itemRows[:min(len(itemRows), MaxCampaignItems)]
-	ideas, err := ideasFromRows(ideaRows)
-	if err != nil {
-		return CampaignDetail{}, err
-	}
 	counts, err := s.store.CampaignItemCounts(ctx, actor.OrgID, in.ID)
 	if err != nil {
 		return CampaignDetail{}, err
@@ -75,7 +66,6 @@ func (s *service) GetCampaign(ctx context.Context, actor Actor, in GetCampaignIn
 	campaign := campaignFromRow(row)
 	return CampaignDetail{
 		Campaign:  campaign,
-		Ideas:     ideas,
 		Items:     itemsFromRows(itemRows),
 		Truncated: truncated,
 		Coverage:  coverage(campaign.PlannedChannelIDs, campaign.PlannedFormats, counts),
@@ -210,9 +200,6 @@ func (s *service) CreateCampaign(ctx context.Context, actor Actor, in CreateCamp
 	}
 	now := s.now()
 	var out Campaign
-	if err := checkID("strategy_id", in.StrategyID); err != nil {
-		return Campaign{}, err
-	}
 	err := s.store.InTx(ctx, func(ctx context.Context) error {
 		var tpl *CampaignTemplate
 		if in.TemplateKey != "" {
@@ -238,7 +225,7 @@ func (s *service) CreateCampaign(ctx context.Context, actor Actor, in CreateCamp
 			PeriodStart:       start,
 			PeriodEnd:         end,
 			Status:            string(status),
-			StrategyID:        in.StrategyID,
+			StrategyID:        strPtrOrNil(in.StrategyID),
 			PlannedChannelIds: nonNil(in.PlannedChannelIDs),
 			PlannedFormats:    formatNames(in.PlannedFormats),
 			Revision:          1,
@@ -282,9 +269,6 @@ func (s *service) UpdateCampaign(ctx context.Context, actor Actor, in UpdateCamp
 	}
 	if in.Status != nil && !slices.Contains(campaignStatuses, *in.Status) {
 		return Campaign{}, invalid("status", "unknown status")
-	}
-	if in.StrategyID != nil && *in.StrategyID == "" {
-		return Campaign{}, invalid("strategy_id", "a campaign always has a strategy")
 	}
 	if in.DirectionMD != nil {
 		if err := checkDirection(*in.DirectionMD); err != nil {
@@ -344,7 +328,7 @@ func (s *service) UpdateCampaign(ctx context.Context, actor Actor, in UpdateCamp
 			if err := s.checkStrategyLink(ctx, actor.OrgID, *in.StrategyID); err != nil {
 				return err
 			}
-			row.StrategyID = *in.StrategyID
+			row.StrategyID = strPtrOrNil(*in.StrategyID)
 		}
 		if in.PlannedChannelIDs != nil || in.PlannedFormats != nil {
 			channels, formats := row.PlannedChannelIds, formatsOf(row.PlannedFormats)

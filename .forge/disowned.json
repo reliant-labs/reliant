@@ -4,6 +4,10 @@
       "reason": "hand-curated barrel of generated + hand hooks; P9 R4 owns it",
       "disowned_at": "2026-10-24T17:22:05Z"
     },
+    "internal/endusers/helpers_gen_test.go": {
+      "reason": "Package test harness requires a Store; forge emits an empty Deps literal that fails the required-dependencies architecture guard",
+      "disowned_at": "2026-12-01T10:32:40Z"
+    },
     "internal/messagewrite/helpers_gen_test.go": {
       "reason": "Package test harness needs the nine required mocked dependencies; forge emits an empty Deps literal and fails the architecture guard",
       "disowned_at": "2026-11-26T17:43:38Z"

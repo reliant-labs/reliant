@@ -9,6 +9,314 @@ info:
     Authenticate with your app's API key: `Authorization: Bearer rlat_...`.
   version: v1
 paths:
+  /engine/v1/end-users:
+    get:
+      tags:
+        - reliant.engine.v1.EngineEndUserService
+      summary: ListEndUsers
+      description: |-
+        ListEndUsers lists the key's organization's end users, by external_id.
+         forge:custom — pages the app key's organization's end users by external id
+      operationId: reliant.engine.v1.EngineEndUserService.ListEndUsers
+      parameters:
+        - name: pageSize
+          in: query
+          description: At most 200; 0 is 50.
+          schema:
+            type: integer
+            title: page_size
+            maximum: 200
+            minimum: 0
+            format: int32
+        - name: pageToken
+          in: query
+          description: The next_page_token of the previous page; empty for the first.
+          schema:
+            type: string
+            title: page_token
+      responses:
+        default:
+          description: An unexpected error response.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/google.rpc.Status'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/reliant.engine.v1.ListEndUsersResponse'
+    post:
+      tags:
+        - reliant.engine.v1.EngineEndUserService
+      summary: UpsertEndUser
+      description: |-
+        UpsertEndUser creates the end user with this external_id in the key's
+         organization, or replaces its display_name and metadata with the
+         request's (unset clears them). Calling it again with the same request
+         changes nothing. A run naming an end user that does not exist yet creates
+         it too, with no display name or metadata.
+         forge:custom — creates or replaces an end user of the app key's organization
+      operationId: reliant.engine.v1.EngineEndUserService.UpsertEndUser
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/reliant.engine.v1.UpsertEndUserRequest'
+        required: true
+      responses:
+        default:
+          description: An unexpected error response.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/google.rpc.Status'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/reliant.engine.v1.UpsertEndUserResponse'
+  /engine/v1/end-users/{endUserId}:
+    get:
+      tags:
+        - reliant.engine.v1.EngineEndUserService
+      summary: GetEndUser
+      description: |-
+        GetEndUser returns one end user of the key's organization, by id or by
+         external_id. Any other is NOT_FOUND.
+         forge:custom — reads an end user of the app key's organization by id or external id
+      operationId: reliant.engine.v1.EngineEndUserService.GetEndUser
+      parameters:
+        - name: endUserId
+          in: path
+          required: true
+          schema:
+            type: string
+            title: end_user_id
+            maxLength: 128
+            minLength: 1
+        - name: externalId
+          in: query
+          schema:
+            type: string
+            title: external_id
+            maxLength: 256
+            minLength: 1
+      responses:
+        default:
+          description: An unexpected error response.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/google.rpc.Status'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/reliant.engine.v1.GetEndUserResponse'
+    delete:
+      tags:
+        - reliant.engine.v1.EngineEndUserService
+      summary: DeleteEndUser
+      description: |-
+        DeleteEndUser deletes an end user: its session tokens stop working at
+         once, its chats and runs keep running as the app's but no longer name it,
+         and its stored data is destroyed. A missing end user is NOT_FOUND.
+         forge:custom — revokes the end user's session tokens, then deletes it and its attribution
+      operationId: reliant.engine.v1.EngineEndUserService.DeleteEndUser
+      parameters:
+        - name: endUserId
+          in: path
+          required: true
+          schema:
+            type: string
+            title: end_user_id
+            maxLength: 128
+            minLength: 1
+        - name: externalId
+          in: query
+          schema:
+            type: string
+            title: external_id
+            maxLength: 256
+            minLength: 1
+      responses:
+        default:
+          description: An unexpected error response.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/google.rpc.Status'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/reliant.engine.v1.DeleteEndUserResponse'
+  /engine/v1/end-users/{endUserId}/session-tokens:
+    post:
+      tags:
+        - reliant.engine.v1.EngineEndUserService
+      summary: CreateSessionToken
+      description: |-
+        CreateSessionToken mints an END-USER SESSION TOKEN: an `rlat_` access
+         token bound to one end user of the key's organization, for at most an
+         hour, carrying a subset of the end-user session scopes (`runs:read`,
+         `approvals:decide`, `questions:answer`). It reaches only that end user's
+         runs, and it can never mint, exchange or widen a token itself. Revoking
+         the app key, or deleting the end user, ends it. `runs:read` needs the app
+         key to hold `runs:read`. The secret is returned exactly once.
+         forge:custom — exchanges the app key for an attenuated token bound to one end user
+      operationId: reliant.engine.v1.EngineEndUserService.CreateSessionToken
+      parameters:
+        - name: endUserId
+          in: path
+          required: true
+          schema:
+            type: string
+            title: end_user_id
+            maxLength: 128
+            minLength: 1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              not:
+                anyOf:
+                  - required:
+                      - endUserId
+                      - externalId
+                  - not:
+                      anyOf:
+                        - required:
+                            - endUserId
+                        - required:
+                            - externalId
+              properties:
+                externalId:
+                  type: string
+                  title: external_id
+                  maxLength: 256
+                  minLength: 1
+                scopes:
+                  type: array
+                  items:
+                    type: string
+                    enum:
+                      - runs:read
+                      - approvals:decide
+                      - questions:answer
+                  title: scopes
+                  maxItems: 3
+                  minItems: 1
+                  uniqueItems: true
+                  description: |-
+                    A non-empty subset of `runs:read`, `approvals:decide` and
+                     `questions:answer`.
+                ttl:
+                  title: ttl
+                  description: |
+                    How long the token lives: 1s to 1h. Unset is 1h.
+                    duration.gte = 1s
+                    duration.lte = 3600s
+                  $ref: '#/components/schemas/google.protobuf.Duration'
+              title: CreateSessionTokenRequest
+              additionalProperties: false
+              description: Exactly one of `endUserId`, `externalId` must be set.
+        required: true
+      responses:
+        default:
+          description: An unexpected error response.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/google.rpc.Status'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/reliant.engine.v1.CreateSessionTokenResponse'
+  /engine/v1/end-users:lookup:
+    get:
+      tags:
+        - reliant.engine.v1.EngineEndUserService
+      summary: GetEndUser
+      description: |-
+        GetEndUser returns one end user of the key's organization, by id or by
+         external_id. Any other is NOT_FOUND.
+         forge:custom — reads an end user of the app key's organization by id or external id
+      operationId: reliant.engine.v1.EngineEndUserService.GetEndUser2
+      parameters:
+        - name: endUserId
+          in: query
+          schema:
+            type: string
+            title: end_user_id
+            maxLength: 128
+            minLength: 1
+        - name: externalId
+          in: query
+          schema:
+            type: string
+            title: external_id
+            maxLength: 256
+            minLength: 1
+      responses:
+        default:
+          description: An unexpected error response.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/google.rpc.Status'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/reliant.engine.v1.GetEndUserResponse'
+    delete:
+      tags:
+        - reliant.engine.v1.EngineEndUserService
+      summary: DeleteEndUser
+      description: |-
+        DeleteEndUser deletes an end user: its session tokens stop working at
+         once, its chats and runs keep running as the app's but no longer name it,
+         and its stored data is destroyed. A missing end user is NOT_FOUND.
+         forge:custom — revokes the end user's session tokens, then deletes it and its attribution
+      operationId: reliant.engine.v1.EngineEndUserService.DeleteEndUser2
+      parameters:
+        - name: endUserId
+          in: query
+          schema:
+            type: string
+            title: end_user_id
+            maxLength: 128
+            minLength: 1
+        - name: externalId
+          in: query
+          schema:
+            type: string
+            title: external_id
+            maxLength: 256
+            minLength: 1
+      responses:
+        default:
+          description: An unexpected error response.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/google.rpc.Status'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/reliant.engine.v1.DeleteEndUserResponse'
   /engine/v1/runs:
     get:
       tags:
@@ -174,6 +482,40 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/reliant.engine.v1.CancelRunResponse'
+  /engine/v1/session-tokens:
+    post:
+      tags:
+        - reliant.engine.v1.EngineEndUserService
+      summary: CreateSessionToken
+      description: |-
+        CreateSessionToken mints an END-USER SESSION TOKEN: an `rlat_` access
+         token bound to one end user of the key's organization, for at most an
+         hour, carrying a subset of the end-user session scopes (`runs:read`,
+         `approvals:decide`, `questions:answer`). It reaches only that end user's
+         runs, and it can never mint, exchange or widen a token itself. Revoking
+         the app key, or deleting the end user, ends it. `runs:read` needs the app
+         key to hold `runs:read`. The secret is returned exactly once.
+         forge:custom — exchanges the app key for an attenuated token bound to one end user
+      operationId: reliant.engine.v1.EngineEndUserService.CreateSessionToken2
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/reliant.engine.v1.CreateSessionTokenRequest'
+        required: true
+      responses:
+        default:
+          description: An unexpected error response.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/google.rpc.Status'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/reliant.engine.v1.CreateSessionTokenResponse'
 components:
   schemas:
     connect-protocol-version:
@@ -250,6 +592,10 @@ components:
           description: A URL/resource name that uniquely identifies the type of the serialized message.
       additionalProperties: true
       description: Contains an arbitrary serialized message along with a @type that describes the type of the serialized message.
+    google.protobuf.Duration:
+      type: string
+      pattern: ^-?[0-9]+(\.[0-9]{1,9})?s$
+      description: A signed duration in seconds, with up to nine fractional digits and an `s` suffix (for example, `3s` or `-0.001s`).
     google.protobuf.ListValue:
       type: array
       items:
@@ -345,6 +691,193 @@ components:
         Compute says where a run's tools execute (D7).
 
         At most one of `noMachine`, `daemonId` may be set.
+    reliant.engine.v1.CreateSessionTokenRequest:
+      type: object
+      not:
+        anyOf:
+          - required:
+              - endUserId
+              - externalId
+          - not:
+              anyOf:
+                - required:
+                    - endUserId
+                - required:
+                    - externalId
+      properties:
+        endUserId:
+          type: string
+          title: end_user_id
+          maxLength: 128
+          minLength: 1
+        externalId:
+          type: string
+          title: external_id
+          maxLength: 256
+          minLength: 1
+        scopes:
+          type: array
+          items:
+            type: string
+            enum:
+              - runs:read
+              - approvals:decide
+              - questions:answer
+          title: scopes
+          maxItems: 3
+          minItems: 1
+          uniqueItems: true
+          description: |-
+            A non-empty subset of `runs:read`, `approvals:decide` and
+             `questions:answer`.
+        ttl:
+          title: ttl
+          description: |
+            How long the token lives: 1s to 1h. Unset is 1h.
+            duration.gte = 1s
+            duration.lte = 3600s
+          $ref: '#/components/schemas/google.protobuf.Duration'
+      title: CreateSessionTokenRequest
+      additionalProperties: false
+      description: Exactly one of `endUserId`, `externalId` must be set.
+    reliant.engine.v1.CreateSessionTokenResponse:
+      type: object
+      properties:
+        token:
+          type: string
+          title: token
+          description: token is the `rlat_` secret, returned exactly once.
+        expiresAt:
+          title: expires_at
+          $ref: '#/components/schemas/google.protobuf.Timestamp'
+        scopes:
+          type: array
+          items:
+            type: string
+          title: scopes
+          description: The scopes the token carries.
+        endUserId:
+          type: string
+          title: end_user_id
+        tokenId:
+          type: string
+          title: token_id
+          description: token_id identifies the token without its secret.
+      title: CreateSessionTokenResponse
+      additionalProperties: false
+    reliant.engine.v1.DeleteEndUserRequest:
+      type: object
+      not:
+        anyOf:
+          - required:
+              - endUserId
+              - externalId
+          - not:
+              anyOf:
+                - required:
+                    - endUserId
+                - required:
+                    - externalId
+      properties:
+        endUserId:
+          type: string
+          title: end_user_id
+          maxLength: 128
+          minLength: 1
+        externalId:
+          type: string
+          title: external_id
+          maxLength: 256
+          minLength: 1
+      title: DeleteEndUserRequest
+      additionalProperties: false
+      description: Exactly one of `endUserId`, `externalId` must be set.
+    reliant.engine.v1.DeleteEndUserResponse:
+      type: object
+      properties:
+        endUserId:
+          type: string
+          title: end_user_id
+          description: The deleted end user's id.
+        revokedTokens:
+          type: string
+          title: revoked_tokens
+          format: int64
+          description: How many live session tokens were revoked.
+      title: DeleteEndUserResponse
+      additionalProperties: false
+    reliant.engine.v1.EndUser:
+      type: object
+      properties:
+        id:
+          type: string
+          title: id
+          description: 'id is Reliant''s id for the end user: what a run and a session token name.'
+        externalId:
+          type: string
+          title: external_id
+          description: |-
+            external_id is the customer's own id for the end user, unique in the
+             organization.
+        displayName:
+          type:
+            - string
+            - "null"
+          title: display_name
+        metadata:
+          type: object
+          title: metadata
+          additionalProperties:
+            type: string
+            title: value
+          description: |-
+            metadata is the customer's own tags (plan, region, ...): at most 16 keys,
+             each key and value at most 256 characters. It is never a security
+             boundary.
+        createdAt:
+          title: created_at
+          $ref: '#/components/schemas/google.protobuf.Timestamp'
+        updatedAt:
+          title: updated_at
+          $ref: '#/components/schemas/google.protobuf.Timestamp'
+      title: EndUser
+      additionalProperties: false
+      description: EndUser is one of an app's end users.
+    reliant.engine.v1.GetEndUserRequest:
+      type: object
+      not:
+        anyOf:
+          - required:
+              - endUserId
+              - externalId
+          - not:
+              anyOf:
+                - required:
+                    - endUserId
+                - required:
+                    - externalId
+      properties:
+        endUserId:
+          type: string
+          title: end_user_id
+          maxLength: 128
+          minLength: 1
+        externalId:
+          type: string
+          title: external_id
+          maxLength: 256
+          minLength: 1
+      title: GetEndUserRequest
+      additionalProperties: false
+      description: Exactly one of `endUserId`, `externalId` must be set.
+    reliant.engine.v1.GetEndUserResponse:
+      type: object
+      properties:
+        endUser:
+          title: end_user
+          $ref: '#/components/schemas/reliant.engine.v1.EndUser'
+      title: GetEndUserResponse
+      additionalProperties: false
     reliant.engine.v1.GetRunRequest:
       type: object
       properties:
@@ -377,6 +910,36 @@ components:
       description: |-
         Heartbeat is sent while no event arrives, so a reader (and every proxy
          between) can tell an idle stream from a dead one.
+    reliant.engine.v1.ListEndUsersRequest:
+      type: object
+      properties:
+        pageSize:
+          type: integer
+          title: page_size
+          maximum: 200
+          minimum: 0
+          format: int32
+          description: At most 200; 0 is 50.
+        pageToken:
+          type: string
+          title: page_token
+          description: The next_page_token of the previous page; empty for the first.
+      title: ListEndUsersRequest
+      additionalProperties: false
+    reliant.engine.v1.ListEndUsersResponse:
+      type: object
+      properties:
+        endUsers:
+          type: array
+          items:
+            $ref: '#/components/schemas/reliant.engine.v1.EndUser'
+          title: end_users
+        nextPageToken:
+          type: string
+          title: next_page_token
+          description: Empty on the last page.
+      title: ListEndUsersResponse
+      additionalProperties: false
     reliant.engine.v1.ListRunsRequest:
       type: object
       properties:
@@ -652,8 +1215,68 @@ components:
       title: StreamRunEventsResponse
       additionalProperties: false
       description: At most one of `event`, `heartbeat` may be set.
+    reliant.engine.v1.UpsertEndUserRequest:
+      type: object
+      properties:
+        externalId:
+          type: string
+          title: external_id
+          maxLength: 256
+          minLength: 1
+        displayName:
+          type:
+            - string
+            - "null"
+          title: display_name
+          maxLength: 256
+          description: Unset clears it.
+        metadata:
+          type: object
+          title: metadata
+          maxProperties: 16
+          additionalProperties:
+            type: string
+            title: value
+            maxLength: 256
+          description: Replaces the end user's metadata; empty clears it.
+      title: UpsertEndUserRequest
+      additionalProperties: false
+    reliant.engine.v1.UpsertEndUserResponse:
+      type: object
+      properties:
+        endUser:
+          title: end_user
+          $ref: '#/components/schemas/reliant.engine.v1.EndUser'
+        created:
+          type: boolean
+          title: created
+          description: created is true when this call created the end user.
+      title: UpsertEndUserResponse
+      additionalProperties: false
 security: []
 tags:
+  - name: reliant.engine.v1.EngineEndUserService
+    description: |-
+      EngineEndUserService manages an app's END USERS (dev-docs/design/reliant-engine.md
+       §4.2, D3): the customer's own users, kept under the customer's
+       organization and keyed by the customer's own id for them (external_id). A
+       run started for an end user is attributed to them, and an END-USER SESSION
+       TOKEN (CreateSessionToken) reaches only that end user's runs. That token is
+       what a browser, an embedded component or a mobile app holds; the app key
+       never leaves the customer's backend.
+
+       Every rpc is the app key's alone: a service-account key with no end-user
+       binding (the customer's backend). A person's session or access token, and
+       an end-user session token, are refused PERMISSION_DENIED with reason
+       `app_key_required`. The organization is always the key's own, so an end
+       user of another organization is NOT_FOUND.
+
+       The (buf.validate) rules state the contract; the user API chain does not
+       run them (serverkit.NoValidate), so the service checks each one and answers
+       INVALID_ARGUMENT.
+
+       REST (/engine/v1/end-users): an end user is named by its id in the path, or
+       by external_id in the query (`:lookup`) or the body; Connect takes either.
   - name: reliant.engine.v1.EngineRunService
     description: |-
       EngineRunService starts a published workflow for one of the app's end users,

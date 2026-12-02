@@ -19,7 +19,7 @@ import (
 // Reliant Engine's, reliant.engine.v1 EngineRunService) whose
 // procedureScopes scope is one a service-account key can hold (runs:start,
 // runs:read, runs:control, triggers:fire, triggers:manage, inbox:read,
-// inbox:manage).
+// inbox:manage), and Reliant Engine's end-user management.
 //
 // It is deny-by-default: a service account calling any other procedure is
 // refused with person_required whatever scopes its key holds, so every new
@@ -60,11 +60,16 @@ var serviceAccountProcedures = map[string]bool{
 	enginev1connect.EngineRunServiceListRunsProcedure:        true,
 	enginev1connect.EngineRunServiceCancelRunProcedure:       true,
 	enginev1connect.EngineRunServiceStreamRunEventsProcedure: true,
-	// TODO(engine slice 1, stream 3: end users): an end-user-bound token
-	// (an `rlat_` key with an end_user_id binding) is checked first, against
-	// its own deny-by-default list. Of EngineRunService that list holds the
-	// reads only: GetRun, ListRuns and StreamRunEvents, never StartRun or
-	// CancelRun (D4). engine_run's reads then narrow to that end user's runs.
+
+	// Reliant Engine's end-user management (reliant.engine.v1): the app
+	// key's alone. Its handler also refuses every caller but an unbound
+	// service-account key (app_key_required), and an end-user session never
+	// gets this far (endUserProcedures).
+	enginev1connect.EngineEndUserServiceUpsertEndUserProcedure:      true,
+	enginev1connect.EngineEndUserServiceGetEndUserProcedure:         true,
+	enginev1connect.EngineEndUserServiceListEndUsersProcedure:       true,
+	enginev1connect.EngineEndUserServiceDeleteEndUserProcedure:      true,
+	enginev1connect.EngineEndUserServiceCreateSessionTokenProcedure: true,
 }
 
 // requireServiceAccountProcedure refuses a service account a procedure outside
@@ -85,7 +90,7 @@ func requireServiceAccountProcedure(procedure string, verified *auth.Verified) e
 func allowedServiceAccountProcedures() string {
 	names := make([]string, 0, len(serviceAccountProcedures))
 	for p := range serviceAccountProcedures {
-		names = append(names, strings.TrimPrefix(strings.TrimPrefix(p, "/reliant.v1."), "/reliant."))
+		names = append(names, strings.TrimPrefix(strings.TrimPrefix(p, "/reliant.v1."), "/"))
 	}
 	slices.Sort(names)
 	return strings.Join(names, ", ")

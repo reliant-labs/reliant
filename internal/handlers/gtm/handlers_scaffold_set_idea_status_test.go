@@ -8,7 +8,6 @@ import (
 	"testing"
 
 	"connectrpc.com/connect"
-	"github.com/stretchr/testify/assert"
 
 	"github.com/reliant-labs/forge/pkg/tdd"
 
@@ -17,43 +16,30 @@ import (
 	gtm "github.com/reliant-labs/reliant/internal/handlers/gtm"
 )
 
+// SetIdeaStatus is deprecated (ideas are folded into strategies): Unimplemented
+// for a caller GTM admits, the bare NotFound for anyone else.
 func TestSetIdeaStatus_Generated(t *testing.T) {
 	t.Parallel()
 	svc, m := mocked(t)
-	req := func() *connect.Request[pb.SetIdeaStatusRequest] {
-		return connect.NewRequest(&pb.SetIdeaStatusRequest{
-			OrgId: testOrg, Id: "i1", ExpectedRevision: 1, Status: pb.GtmIdeaStatus_GTM_IDEA_STATUS_ACCEPTED,
-		})
-	}
 
 	tdd.RunRPCCases(t, []tdd.RPCCase[pb.SetIdeaStatusRequest, pb.SetIdeaStatusResponse]{
 		{
-			Name: "a person accepts",
-			Req:  req(),
+			Name: "an admitted caller gets Unimplemented",
+			Req:  connect.NewRequest(&pb.SetIdeaStatusRequest{OrgId: testOrg, Id: "i1", ExpectedRevision: 1, Status: pb.GtmIdeaStatus_GTM_IDEA_STATUS_ACCEPTED}),
 			Ctx:  gtm.AuthedContext(t),
 			Setup: func(t *testing.T) {
-				m.SetIdeaStatusFunc = func(_ context.Context, a gtmsvc.Actor, in gtmsvc.SetIdeaStatusInput) (gtmsvc.Idea, error) {
-					asPerson(t, a)
-					assert.Equal(t, gtmsvc.SetIdeaStatusInput{ID: "i1", ExpectedRevision: 1, Status: gtmsvc.IdeaAccepted}, in)
-					return gtmsvc.Idea{ID: "i1", Status: gtmsvc.IdeaAccepted}, nil
-				}
+				m.GetAccessFunc = func(context.Context, gtmsvc.Actor) (gtmsvc.Access, error) { return gtmsvc.Access{Enabled: true}, nil }
 			},
-			Check: func(t *testing.T, resp *connect.Response[pb.SetIdeaStatusResponse]) {
-				assert.Equal(t, pb.GtmIdeaStatus_GTM_IDEA_STATUS_ACCEPTED, resp.Msg.GetIdea().GetStatus())
-			},
+			WantErr: connect.CodeUnimplemented,
 		},
 		{
-			Name: "an API token is an Agent, which may not accept",
-			Req:  req(),
-			Ctx:  tokenCtx("test-user", testOrg),
+			Name: "a caller GTM refuses gets NotFound",
+			Req:  connect.NewRequest(&pb.SetIdeaStatusRequest{OrgId: testOrg, Id: "i1", ExpectedRevision: 1, Status: pb.GtmIdeaStatus_GTM_IDEA_STATUS_ACCEPTED}),
+			Ctx:  gtm.AuthedContext(t),
 			Setup: func(t *testing.T) {
-				m.SetIdeaStatusFunc = func(_ context.Context, a gtmsvc.Actor, _ gtmsvc.SetIdeaStatusInput) (gtmsvc.Idea, error) {
-					assert.Equal(t, gtmsvc.ActorAgent, a.Kind)
-					assert.Empty(t, a.ChatID)
-					return gtmsvc.Idea{}, &gtmsvc.PersonOnlyError{Action: "accept or reject an idea"}
-				}
+				m.GetAccessFunc = func(context.Context, gtmsvc.Actor) (gtmsvc.Access, error) { return gtmsvc.Access{}, nil }
 			},
-			WantErr: connect.CodePermissionDenied,
+			WantErr: connect.CodeNotFound,
 		},
 	}, svc.SetIdeaStatus)
 }

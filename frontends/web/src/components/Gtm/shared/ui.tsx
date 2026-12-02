@@ -7,7 +7,25 @@
  */
 
 import { timestampDate, type Timestamp } from "@bufbuild/protobuf/wkt";
-import { Bot, UserRound } from "lucide-react";
+import {
+  Bot,
+  Funnel,
+  Handshake,
+  Megaphone,
+  PenLine,
+  Repeat,
+  Rocket,
+  Send,
+  Share2,
+  ShieldCheck,
+  Sprout,
+  Tag as TagIcon,
+  Target,
+  Telescope,
+  UserRound,
+  Users,
+  type LucideIcon,
+} from "lucide-react";
 import type { ReactNode } from "react";
 
 import Badge from "@/components/forge-ui/badge";
@@ -21,12 +39,10 @@ import {
   GtmChannelSource,
   GtmClaimStatus,
   GtmConnectionState,
-  GtmIdeaKind,
-  GtmIdeaSource,
-  GtmIdeaStatus,
   GtmItemFormat,
   GtmItemStatus,
   GtmStrategyCategory,
+  GtmStrategySource,
   GtmStrategyStatus,
   type GtmChannel,
 } from "@/gen/reliant/v1/gtm_pb";
@@ -41,19 +57,6 @@ interface Label {
 }
 
 const UNKNOWN: Label = { label: "Unknown", variant: "neutral" };
-
-export const IDEA_STATUS: Partial<Record<GtmIdeaStatus, Label>> = {
-  [GtmIdeaStatus.PROPOSED]: { label: "Proposed", variant: "warning" },
-  [GtmIdeaStatus.ACCEPTED]: { label: "Accepted", variant: "success" },
-  [GtmIdeaStatus.DONE]: { label: "Done", variant: "neutral" },
-  [GtmIdeaStatus.REJECTED]: { label: "Rejected", variant: "error" },
-};
-
-export const IDEA_KIND: Partial<Record<GtmIdeaKind, string>> = {
-  [GtmIdeaKind.PRODUCT]: "Product",
-  [GtmIdeaKind.GTM]: "GTM",
-  [GtmIdeaKind.CONTENT]: "Content",
-};
 
 export const ITEM_STATUS: Partial<Record<GtmItemStatus, Label>> = {
   [GtmItemStatus.DRAFT]: { label: "Draft", variant: "neutral" },
@@ -94,9 +97,10 @@ export const formatLabel = (format: GtmItemFormat) => ITEM_FORMAT[format] ?? "An
 export const isEmailFormat = (format: GtmItemFormat) => format === GtmItemFormat.EMAIL || format === GtmItemFormat.COLD_OUTREACH;
 
 export const STRATEGY_STATUS: Partial<Record<GtmStrategyStatus, Label>> = {
-  [GtmStrategyStatus.DRAFT]: { label: "Draft", variant: "neutral" },
+  [GtmStrategyStatus.PROPOSED]: { label: "Proposed", variant: "warning" },
   [GtmStrategyStatus.ACTIVE]: { label: "Active", variant: "success" },
   [GtmStrategyStatus.DONE]: { label: "Done", variant: "neutral" },
+  [GtmStrategyStatus.REJECTED]: { label: "Rejected", variant: "error" },
   [GtmStrategyStatus.ARCHIVED]: { label: "Archived", variant: "neutral" },
 };
 
@@ -118,6 +122,65 @@ export const STRATEGY_CATEGORIES: { id: GtmStrategyCategory; label: string }[] =
 ];
 
 export const categoryLabel = (id: GtmStrategyCategory) => STRATEGY_CATEGORIES.find((c) => c.id === id)?.label ?? "No category";
+
+/**
+ * Each category's icon and hue, so a play reads at a glance on a library card,
+ * a strategy card and the Overview. The hues share one lightness and chroma
+ * (oklch) and vary only in hue, so no category shouts over another; the tile
+ * is that hue at low opacity under the icon in full.
+ */
+const CATEGORY_STYLE: Record<number, { icon: LucideIcon; hue: number }> = {
+  [GtmStrategyCategory.PRICING_OFFERS_INCENTIVES]: { icon: TagIcon, hue: 85 },
+  [GtmStrategyCategory.REFERRAL_VIRAL_GROWTH]: { icon: Share2, hue: 330 },
+  [GtmStrategyCategory.PAID_ACQUISITION]: { icon: Target, hue: 25 },
+  [GtmStrategyCategory.ORGANIC_CONTENT_SEO]: { icon: PenLine, hue: 150 },
+  [GtmStrategyCategory.OUTBOUND_SALES_PROSPECTING]: { icon: Send, hue: 230 },
+  [GtmStrategyCategory.PARTNERSHIPS_DISTRIBUTION]: { icon: Handshake, hue: 190 },
+  [GtmStrategyCategory.LAUNCHES_PR]: { icon: Rocket, hue: 280 },
+  [GtmStrategyCategory.COMMUNITY_EVENTS]: { icon: Users, hue: 55 },
+  [GtmStrategyCategory.PRODUCT_LED_GROWTH]: { icon: Sprout, hue: 130 },
+  [GtmStrategyCategory.CONVERSION_OPTIMIZATION]: { icon: Funnel, hue: 260 },
+  [GtmStrategyCategory.RETENTION_EXPANSION]: { icon: Repeat, hue: 170 },
+  [GtmStrategyCategory.TRUST_REPUTATION]: { icon: ShieldCheck, hue: 210 },
+  [GtmStrategyCategory.MARKET_RESEARCH_POSITIONING]: { icon: Telescope, hue: 305 },
+};
+
+/**
+ * A card on a GTM page: a primary surface (border and fill, no shadow: only
+ * overlays cast one, forge-ui card.tsx), its edge firming on hover.
+ */
+export const CARD = "flex h-full flex-col rounded-lg border border-border bg-surface p-4 transition-colors hover:border-border-strong";
+
+/** A category's colour (oklch); a neutral grey for none. */
+export function categoryColor(id: GtmStrategyCategory, alpha = 1): string {
+  const style = CATEGORY_STYLE[id];
+  return style ? `oklch(60% 0.13 ${style.hue}deg / ${alpha})` : `oklch(60% 0.01 260deg / ${alpha})`;
+}
+
+/** A category's icon on its tinted tile; Megaphone for none. Decorative: the label beside it names the category. */
+export function CategoryIcon({ category, size = "md" }: { category: GtmStrategyCategory; size?: "sm" | "md" }) {
+  const Icon = CATEGORY_STYLE[category]?.icon ?? Megaphone;
+  return (
+    <span
+      aria-hidden="true"
+      data-category={category}
+      className={`inline-flex shrink-0 items-center justify-center rounded-md ${size === "sm" ? "size-6" : "size-8"}`}
+      style={{ backgroundColor: categoryColor(category, 0.14), color: categoryColor(category) }}
+    >
+      <Icon className={size === "sm" ? "size-3.5" : "size-4"} />
+    </span>
+  );
+}
+
+/** The category's icon and name, for a card's eyebrow line. */
+export function CategoryLabel({ category }: { category: GtmStrategyCategory }) {
+  return (
+    <span className="inline-flex min-w-0 items-center gap-2 text-xs font-medium text-ink-muted">
+      <CategoryIcon category={category} size="sm" />
+      <span className="truncate">{categoryLabel(category)}</span>
+    </span>
+  );
+}
 
 /** What kind of business an org is (GtmBusinessType), with display labels, in the proto's order. */
 export const BUSINESS_TYPES: { id: GtmBusinessType; label: string }[] = [
@@ -264,11 +327,6 @@ export function formatAndChannel(format: GtmItemFormat, channel: GtmChannel | un
   return format === GtmItemFormat.EMAIL && channel.key === "email" ? formatLabel(format) : `${formatLabel(format)} · ${channel.name}`;
 }
 
-export function IdeaStatusBadge({ status }: { status: GtmIdeaStatus }) {
-  const s = IDEA_STATUS[status] ?? UNKNOWN;
-  return <Badge label={s.label} variant={s.variant} size="sm" />;
-}
-
 export function ItemStatusBadge({ status }: { status: GtmItemStatus }) {
   const s = ITEM_STATUS[status] ?? UNKNOWN;
   return <Badge label={s.label} variant={s.variant} size="sm" />;
@@ -302,13 +360,15 @@ export function ChannelSourceTag({ source }: { source: GtmChannelSource }) {
   return null;
 }
 
-/** Agent or Human, with the icon carrying the difference as well as the word. */
-export function SourceTag({ source }: { source: GtmIdeaSource }) {
-  return source === GtmIdeaSource.AGENT ? (
-    <Tag icon={<Bot className="size-3" aria-hidden="true" />}>Agent</Tag>
-  ) : (
-    <Tag icon={<UserRound className="size-3" aria-hidden="true" />}>Human</Tag>
-  );
+/**
+ * Who proposed a strategy: Agent or Person, the icon carrying the difference
+ * as well as the word. A strategy a person added from the library is a
+ * person's (HUMAN); none is shown when the source is unknown.
+ */
+export function SourceTag({ source }: { source: GtmStrategySource }) {
+  if (source === GtmStrategySource.AGENT) return <Tag icon={<Bot className="size-3" aria-hidden="true" />}>Agent</Tag>;
+  if (source === GtmStrategySource.HUMAN) return <Tag icon={<UserRound className="size-3" aria-hidden="true" />}>Person</Tag>;
+  return null;
 }
 
 const dateFmt = new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric" });

@@ -26,8 +26,6 @@ import (
 // which cannot import this package.
 var featureGatedTools = map[string]featuregate.Feature{
 	// GTM (gtm_tools.go): every GTM tool, reads and send alike.
-	ToolListGtmIdeas:           featuregate.GTM,
-	ToolSaveGtmIdea:            featuregate.GTM,
 	ToolListGtmStrategies:      featuregate.GTM,
 	ToolSaveGtmStrategy:        featuregate.GTM,
 	ToolListGtmStrategyLibrary: featuregate.GTM,

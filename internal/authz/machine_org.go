@@ -46,6 +46,11 @@ var ErrMachineOwnerNotMember = errors.New("authz: the machine's owner is not a l
 // The default org is the process's (or ctx's) membership's answer, cached
 // like every membership answer.
 func OrgScopeFor(ctx context.Context, userID, org string) (*core.OrgScope, error) {
+	if endUserBound(ctx) {
+		// An end-user session lists nothing by org: its end user's rows are
+		// read by end user, never by an org scope.
+		return nil, ErrDenied
+	}
 	if org == "" {
 		return nil, nil
 	}
@@ -78,6 +83,10 @@ func OrgScopeFor(ctx context.Context, userID, org string) (*core.OrgScope, error
 // Membership is asked on every call, never kept from the connect: a caller
 // about to write asks it inside the write's transaction.
 func MachineScopeFor(ctx context.Context, userID, machineOrg string) (scope *core.OrgScope, known bool, err error) {
+	if endUserBound(ctx) {
+		// No machine acts for an end-user session.
+		return nil, false, ErrDenied
+	}
 	if machineOrg != "" {
 		if err := deny(ctx, userID, resource{present: true, ownerUserID: userID, orgID: machineOrg}); err != nil {
 			if errors.Is(err, ErrNotOrgMember) || errors.Is(err, ErrDenied) {

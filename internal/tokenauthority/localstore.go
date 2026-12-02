@@ -10,6 +10,7 @@ import (
 	"github.com/google/uuid"
 	fat "github.com/reliant-labs/forge/pkg/accesstoken"
 	"github.com/reliant-labs/forge/pkg/orm"
+	"github.com/reliant-labs/forge/pkg/svcerr"
 
 	"github.com/reliant-labs/reliant/internal/accesstokenclient"
 	"github.com/reliant-labs/reliant/internal/auth"
@@ -251,4 +252,21 @@ func (s *LocalStore) RevokeResource(ctx context.Context, resource fat.Resource) 
 // RevokeEphemeral revokes userID's ephemeral tokens.
 func (s *LocalStore) RevokeEphemeral(ctx context.Context, userID string) (int64, error) {
 	return store.RevokeEphemeralAccessTokens(ctx, s.db, userID)
+}
+
+// ErrEndUserTokensSelfHosted is the self-hosted store's answer to the
+// end-user session rpcs: it has no service accounts, so no app key to
+// exchange and no session token to revoke.
+var ErrEndUserTokensSelfHosted = svcerr.FailedPrecondition("a self-hosted deployment has no service accounts, so it cannot mint end-user session tokens")
+
+// ExchangeEndUserSessionToken implements Authority: a self-hosted deployment
+// has no service accounts (ErrEndUserTokensSelfHosted).
+func (s *LocalStore) ExchangeEndUserSessionToken(context.Context, EndUserSessionRequest) (EndUserSession, error) {
+	return EndUserSession{}, ErrEndUserTokensSelfHosted
+}
+
+// RevokeEndUserTokens implements Authority: a self-hosted deployment has no
+// session tokens to revoke (ErrEndUserTokensSelfHosted).
+func (s *LocalStore) RevokeEndUserTokens(context.Context, string, string) (int64, error) {
+	return 0, ErrEndUserTokensSelfHosted
 }

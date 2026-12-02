@@ -27,12 +27,6 @@ var _ Store = pgStore{}
 // creation stamp (updated_at is stamped by the write) and, for a claim, its
 // immutable text and category.
 var (
-	ideaUpdateCols = []string{
-		store.GtmIdeaFieldKind, store.GtmIdeaFieldTitle, store.GtmIdeaFieldBodyMd, store.GtmIdeaFieldEvidence,
-		store.GtmIdeaFieldStatus, store.GtmIdeaFieldSource, store.GtmIdeaFieldSourceChatID,
-		store.GtmIdeaFieldCampaignID, store.GtmIdeaFieldRevision,
-		store.GtmIdeaFieldLibraryKey, store.GtmIdeaFieldTailorAnswers, store.GtmIdeaFieldSuggestedWorkflowMd,
-	}
 	campaignUpdateCols = []string{
 		store.GtmCampaignFieldName, store.GtmCampaignFieldGoal, store.GtmCampaignFieldPeriodStart,
 		store.GtmCampaignFieldPeriodEnd, store.GtmCampaignFieldStatus, store.GtmCampaignFieldRevision,
@@ -41,7 +35,7 @@ var (
 		store.GtmCampaignFieldDirectionUpdatedByKind, store.GtmCampaignFieldDirectionUpdatedAt,
 	}
 	itemUpdateCols = []string{
-		store.GtmItemFieldCampaignID, store.GtmItemFieldIdeaID, store.GtmItemFieldFormat, store.GtmItemFieldChannelID,
+		store.GtmItemFieldCampaignID, store.GtmItemFieldFormat, store.GtmItemFieldChannelID,
 		store.GtmItemFieldTitle, store.GtmItemFieldBodyMd, store.GtmItemFieldStatus, store.GtmItemFieldScheduledAt,
 		store.GtmItemFieldEmailTo, store.GtmItemFieldEmailSubject, store.GtmItemFieldGmailMessageID,
 		store.GtmItemFieldSentAt, store.GtmItemFieldSentBy, store.GtmItemFieldApprovalHash, store.GtmItemFieldRevision,
@@ -54,6 +48,8 @@ var (
 		store.GtmStrategyFieldName, store.GtmStrategyFieldGoalMd, store.GtmStrategyFieldTargetMetric,
 		store.GtmStrategyFieldPeriodStart, store.GtmStrategyFieldPeriodEnd, store.GtmStrategyFieldStatus,
 		store.GtmStrategyFieldCategory, store.GtmStrategyFieldUpdatedBy, store.GtmStrategyFieldRevision,
+		store.GtmStrategyFieldLibraryKey, store.GtmStrategyFieldBodyMd, store.GtmStrategyFieldEvidence,
+		store.GtmStrategyFieldTailorAnswers, store.GtmStrategyFieldSuggestedWorkflowMd,
 	}
 	channelUpdateCols = []string{
 		store.GtmChannelFieldKey, store.GtmChannelFieldName, store.GtmChannelFieldMode, store.GtmChannelFieldIntegrationKind,
@@ -94,41 +90,6 @@ func (p pgStore) InTx(ctx context.Context, fn func(ctx context.Context) error) e
 		}), fn)
 	}
 	return p.db.RunTx(ctx, orm.Serializable, fn)
-}
-
-// --- ideas ---
-
-func (p pgStore) ListIdeas(ctx context.Context, f IdeaFilter) ([]*store.GtmIdea, error) {
-	opts := []orm.QueryOption{orm.WhereEq(store.GtmIdeaFieldOrgID, f.OrgID)}
-	if f.Kind != "" {
-		opts = append(opts, orm.WhereEq(store.GtmIdeaFieldKind, string(f.Kind)))
-	}
-	if f.Status != "" {
-		opts = append(opts, orm.WhereEq(store.GtmIdeaFieldStatus, string(f.Status)))
-	}
-	opts = append(opts, linkFilter(store.GtmIdeaFieldCampaignID, f.CampaignID)...)
-	opts = append(opts, newestFirst, pageOpts(f.Limit, f.Offset))
-	rows, err := store.ListGtmIdea(ctx, p.db, opts...)
-	if err != nil {
-		return nil, fmt.Errorf("list gtm ideas: %w", err)
-	}
-	return rows, nil
-}
-
-func (p pgStore) GetIdea(ctx context.Context, orgID, id string) (*store.GtmIdea, error) {
-	rows, err := store.ListGtmIdea(ctx, p.db, byOrgID(orgID, id)...)
-	return one(rows, err, "gtm idea")
-}
-
-func (p pgStore) CreateIdea(ctx context.Context, row *store.GtmIdea) error {
-	return classify(store.CreateGtmIdea(ctx, p.db, row), "create gtm idea")
-}
-
-func (p pgStore) UpdateIdea(ctx context.Context, row *store.GtmIdea, expected int32) error {
-	v := *row
-	v.Revision = expected + 1
-	n, err := store.UpdateGtmIdeaWhere(ctx, p.db, &v, ideaUpdateCols, atRevision(row.OrgID, row.ID, expected)...)
-	return updated(n, err, "update gtm idea")
 }
 
 // --- campaigns ---
@@ -432,10 +393,8 @@ func classify(err error, op string) error {
 		return nil
 	}
 	switch name := orm.ConstraintName(err); name {
-	case store.GtmIdeaConstraintCampaignSameOrgFkey, store.GtmItemConstraintCampaignSameOrgFkey, store.GtmAssetConstraintCampaignSameOrgFkey:
+	case store.GtmItemConstraintCampaignSameOrgFkey, store.GtmAssetConstraintCampaignSameOrgFkey:
 		return &LinkError{Field: "campaign_id"}
-	case store.GtmItemConstraintIdeaSameOrgFkey:
-		return &LinkError{Field: "idea_id"}
 	case store.GtmItemConstraintChannelSameOrgFkey:
 		return &LinkError{Field: "channel_id"}
 	case store.GtmItemConstraintAngleSameOrgFkey:

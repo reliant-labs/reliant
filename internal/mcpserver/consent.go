@@ -111,7 +111,7 @@ func resolveForUser(
 			return nil, err
 		}
 		if bound != nil {
-			if g, err := store.GetGrantByID(ctx, bound.GrantID); err == nil && isWorkspaceGrantOf(g, userID) && g.IsLive(time.Now()) == nil {
+			if g, err := store.GetGrantByID(ctx, bound.GrantID); err == nil && isWorkspaceGrantOf(ctx, g, userID) && g.IsLive(time.Now()) == nil {
 				return sessionForGrant(g), nil
 			}
 			return nil, consent
@@ -139,8 +139,8 @@ func resolveForUser(
 	return nil, consent
 }
 
-func isWorkspaceGrantOf(g *connectorgrant.Grant, userID string) bool {
-	return g != nil && g.KindOrDefault() == connectorgrant.KindWorkspace && authz.CanAccessPersonal(userID, g.UserID)
+func isWorkspaceGrantOf(ctx context.Context, g *connectorgrant.Grant, userID string) bool {
+	return g != nil && g.KindOrDefault() == connectorgrant.KindWorkspace && authz.CanAccessPersonal(ctx, userID, g.UserID)
 }
 
 // consentURLFor builds the URL a client sends its user to.

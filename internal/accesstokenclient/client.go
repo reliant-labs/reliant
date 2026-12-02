@@ -23,6 +23,7 @@ import (
 
 	controlplanev1 "github.com/reliant-labs/reliant/gen/controlplane/controlplane/v1"
 	"github.com/reliant-labs/reliant/internal/auth"
+	"github.com/reliant-labs/reliant/internal/logging"
 )
 
 // CacheTTL bounds how long CachedIntrospector trusts a positive OR negative
@@ -97,6 +98,12 @@ type introspectResponse struct {
 	// 14): an org's app principal, never a person. Absent (false) from an
 	// older control plane, which cannot have minted such a key.
 	ServiceAccount bool `json:"serviceAccount"`
+	// EndUserID is set for a Reliant Engine end-user session token: the
+	// reliant engine_end_users.id it is bound to (control-plane's
+	// IntrospectResponse.end_user_id, field 15; opaque to control-plane).
+	// serviceAccount is then true too. Absent from an older control plane,
+	// which cannot have minted one.
+	EndUserID string `json:"endUserId"`
 }
 
 // Introspect resolves a presented token, uncached. A token that is not even
@@ -125,8 +132,17 @@ func (c *Client) IntrospectAccount(ctx context.Context, token string) (auth.Acce
 	if err != nil {
 		return auth.AccessTokenAccount{}, err
 	}
+	endUser := strings.TrimSpace(out.EndUserID)
+	if endUser != "" && !out.ServiceAccount {
+		// An end-user session token always acts as the app's service
+		// account. A binding on anything else is a shape control-plane never
+		// mints: the token is not live, for every caller of this client.
+		logging.ErrorContext(ctx, "[accesstokenclient] control-plane named an end-user binding on a token that is not a service account's; refusing it",
+			"token_id", out.TokenID)
+		return auth.AccessTokenAccount{}, ErrInactive
+	}
 	account := auth.AccessTokenAccount{Principal: p, Email: strings.TrimSpace(out.ActingUserEmail),
-		ServiceAccount: out.ServiceAccount}
+		ServiceAccount: out.ServiceAccount, EndUserID: endUser}
 	if p.Resource != nil && p.Resource.Kind == fat.ResourceDaemon {
 		// The machine's org is about the machine the token is bound to:
 		// read only for such a token, whatever an authority sends.
