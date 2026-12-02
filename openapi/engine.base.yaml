@@ -1,0 +1,13 @@
+# The hand-written part of openapi/engine.yaml (scripts/openapi-generate.sh
+# merges it with what proto/reliant/engine/v1 projects). Everything else in
+# that document comes from the protos: edit them, not the output.
+openapi: 3.1.0
+info:
+  title: Reliant Engine API
+  description: |-
+    Reliant Engine (reliant.engine.v1): run published workflows for your own
+    end users. Served as REST/JSON at these paths, and as Connect and gRPC.
+    A run's events stream as server-sent events from
+    GET /engine/v1/runs/{run_id}/events (Connect: EngineRunService.StreamRunEvents).
+    Authenticate with your app's API key: `Authorization: Bearer rlat_...`.
+  version: v1

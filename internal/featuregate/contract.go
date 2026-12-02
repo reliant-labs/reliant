@@ -34,6 +34,12 @@ type Feature string
 // GTM tools. The value is control-plane's org entitlement key.
 const GTM Feature = "gtm"
 
+// Engine is Reliant Engine: every reliant.engine.v1 rpc
+// (dev-docs/design/reliant-engine.md, D14). An org holds it only once staff
+// grant it (control-plane's org_entitlements, feature "engine"), so Engine
+// ships dark.
+const Engine Feature = "engine"
+
 // Gate decides whether a person may use a feature.
 type Gate interface {
 	// Allowed reports whether userID is a live member of orgID
@@ -48,18 +54,16 @@ type Gate interface {
 	AllowedForUser(ctx context.Context, f Feature, userID string) (bool, error)
 }
 
+// EntitledOrgs lists the orgs granted a feature now: control-plane's
+// org_entitlements (accesstokenclient.Service.ResolveEntitledOrgs is one).
+// An error is never "no org": the Gate that asks reads it as "no".
+type EntitledOrgs interface {
+	ResolveEntitledOrgs(ctx context.Context, feature string) ([]string, error)
+}
+
 // Membership answers whether userID is a live member of orgID: the check
 // behind authz.OrgMemberDenial (authz.Membership; *orgs.Resolver is one). ok
 // is false when the deployment has no answer (no orgs); err is an outage.
 type Membership interface {
 	IsMember(ctx context.Context, userID, orgID string) (member, ok bool, err error)
-}
-
-// EntitledOrgs lists the orgs control-plane has granted feature's org
-// entitlement (AccessTokenInternalService.ResolveEntitledOrgs there;
-// accesstokenclient.Service is one). An error is never "none", except
-// accesstokenclient.ErrUnsupported: a control plane without entitlements,
-// which grants nothing.
-type EntitledOrgs interface {
-	ResolveEntitledOrgs(ctx context.Context, feature string) ([]string, error)
 }

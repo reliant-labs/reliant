@@ -47,6 +47,7 @@
         "Database",
         "Endusers",
         "EngineEndUser",
+        "EngineGate",
         "EngineRun",
         "FeatureGate",
         "FileSystem",
@@ -102,6 +103,7 @@
         "ResetGuard",
         "Run",
         "RunLifecycle",
+        "Runlog",
         "Scenario",
         "ScheduleSyncer",
         "Seatmatch",
@@ -75934,6 +75936,18 @@
       "implementation_candidates": []
     },
     {
+      "id": "EngineGate",
+      "name": "EngineGate",
+      "kind": "provider",
+      "type": "*github.com/reliant-labs/reliant/internal/app.EngineGate",
+      "source": {
+        "path": "internal/app/providers_engine.go",
+        "symbol": "NewEngineGate"
+      },
+      "methods": [],
+      "implementation_candidates": []
+    },
+    {
       "id": "EngineRun",
       "name": "EngineRun",
       "kind": "component",
@@ -78066,6 +78080,7 @@
       "interface": "github.com/reliant-labs/reliant/internal/featuregate.Gate",
       "methods": [],
       "candidates": [
+        "EngineGate",
         "FeatureGate"
       ],
       "providers": [
@@ -79002,6 +79017,84 @@
       "resolution": "composition_expression"
     },
     {
+      "consumer": "EngineGate",
+      "field": "Authority",
+      "interface": "github.com/reliant-labs/reliant/internal/tokenauthority.Authority",
+      "methods": [],
+      "candidates": [
+        "TokenAuthority"
+      ],
+      "providers": [
+        "TokenAuthority"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "EngineRun",
+      "field": "Events",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/engine_run.Events",
+      "methods": [],
+      "candidates": [
+        "Runlog"
+      ],
+      "providers": [
+        "Runlog"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "EngineRun",
+      "field": "Gate",
+      "interface": "github.com/reliant-labs/reliant/internal/featuregate.Gate",
+      "methods": [],
+      "candidates": [
+        "EngineGate",
+        "FeatureGate"
+      ],
+      "providers": [
+        "EngineGate"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "EngineRun",
+      "field": "Orgs",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/engine_run.OrgResolver",
+      "methods": [],
+      "candidates": [
+        "OrgResolver"
+      ],
+      "providers": [
+        "OrgResolver"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "EngineRun",
+      "field": "Records",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/engine_run.Records",
+      "methods": [],
+      "candidates": [],
+      "providers": [
+        "Database"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "EngineRun",
+      "field": "Runs",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/engine_run.Runs",
+      "methods": [],
+      "candidates": [
+        "Run",
+        "WorkerRun"
+      ],
+      "providers": [
+        "Run"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
       "consumer": "FileSystem",
       "field": "Placement",
       "interface": "github.com/reliant-labs/reliant/internal/handlers/file_system.Placement",
@@ -79123,6 +79216,7 @@
       "interface": "github.com/reliant-labs/reliant/internal/featuregate.Gate",
       "methods": [],
       "candidates": [
+        "EngineGate",
         "FeatureGate"
       ],
       "providers": [
@@ -81576,6 +81670,7 @@
       "interface": "github.com/reliant-labs/reliant/internal/featuregate.Gate",
       "methods": [],
       "candidates": [
+        "EngineGate",
         "FeatureGate"
       ],
       "providers": [
@@ -82012,6 +82107,7 @@
       "interface": "github.com/reliant-labs/reliant/internal/featuregate.Gate",
       "methods": [],
       "candidates": [
+        "EngineGate",
         "FeatureGate"
       ],
       "providers": [
@@ -82421,6 +82517,7 @@
       "interface": "github.com/reliant-labs/reliant/internal/featuregate.Gate",
       "methods": [],
       "candidates": [
+        "EngineGate",
         "FeatureGate"
       ],
       "providers": [
@@ -82600,6 +82697,7 @@
       "interface": "github.com/reliant-labs/reliant/internal/featuregate.Gate",
       "methods": [],
       "candidates": [
+        "EngineGate",
         "FeatureGate"
       ],
       "providers": [

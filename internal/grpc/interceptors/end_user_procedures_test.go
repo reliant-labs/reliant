@@ -216,13 +216,28 @@ func TestEndUserACannotReadEndUserBsRunThroughTheAPI(t *testing.T) {
 	procedure := enginev1connect.EngineRunServiceGetRunProcedure
 	// As stream 1 will list it: allowlisted for end users and service
 	// accounts, under runs:read.
+	previousEndUser, hadEndUser := endUserProcedures[procedure]
+	previousServiceAccount, hadServiceAccount := serviceAccountProcedures[procedure]
+	previousScope, hadScope := procedureScopes[procedure]
 	endUserProcedures[procedure] = true
 	serviceAccountProcedures[procedure] = true
 	procedureScopes[procedure] = fat.ScopeRunsRead
 	t.Cleanup(func() {
-		delete(endUserProcedures, procedure)
-		delete(serviceAccountProcedures, procedure)
-		delete(procedureScopes, procedure)
+		if hadEndUser {
+			endUserProcedures[procedure] = previousEndUser
+		} else {
+			delete(endUserProcedures, procedure)
+		}
+		if hadServiceAccount {
+			serviceAccountProcedures[procedure] = previousServiceAccount
+		} else {
+			delete(serviceAccountProcedures, procedure)
+		}
+		if hadScope {
+			procedureScopes[procedure] = previousScope
+		} else {
+			delete(procedureScopes, procedure)
+		}
 	})
 
 	runs := map[string]*core.Chat{ // a run is decided through its chat
