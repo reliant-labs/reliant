@@ -115,9 +115,11 @@ var defaultWorkflowTemplates = []DefaultWorkflowTemplate{
 		Purpose:       WorkflowReplyWatcher,
 		NeedsMCP:      false,
 		RequiredTools: []string{"record_gtm_reply"},
-		Version:       1,
-		DescriptionMD: "On each new email in the sender's inbox, records it when it replies to one of the campaign's sent emails. " +
-			"The mailbox owner enables it, with their own Gmail connection. No MCP: no_machine is fine." + enableInProject,
+		Version:       2,
+		DescriptionMD: "On each new email in the sender's inbox, records it when it replies to a GTM email that person sent, with no model and no tokens: " +
+			"it stores the reply, marks the email as needing a response (not for an auto-reply) and the contact as replied. " +
+			"One per mailbox is enough: it covers every campaign that person sends for. " +
+			"The mailbox owner enables it, with their own Gmail connection, and no machine (no_machine)." + enableInProject,
 		Definition: replyWatcherYAML,
 	},
 }
@@ -228,7 +230,8 @@ nodes:
 
 const replyWatcherYAML = `name: gtm-reply-watcher
 title: GTM reply watcher
-description: Records replies to one GTM campaign's sent email. Enabled by the mailbox owner, on their own Gmail connection.
+description: Records replies to the GTM email its owner sent. Runs record_gtm_reply with no model on each new email in the owner's Gmail; enabled by the mailbox owner, on their own Gmail connection, with no machine.
+automation_only: true
 requires:
   integrations: [gmail]
 inputs:
@@ -252,20 +255,16 @@ triggers:
       message_id: "{{ trigger.payload.data.message_id }}"
       thread_id: "{{ trigger.payload.data.thread_id }}"
     prompt: Record the reply.
-entry: [agent]
+entry: [record]
 nodes:
-  - id: agent
-    type: workflow
-    ref: builtin://agent
-    args:
-      tools: [record_gtm_reply]
-    thread:
-      mode: fork
-      inject:
-        role: user
-        content: |
-          Call record_gtm_reply with message_id "{{ inputs.message_id }}" and thread_id "{{ inputs.thread_id }}", then stop.
-          It records the message only when it replies to an email this campaign's owner sent; otherwise it stores nothing. Do nothing else.
+  # No model: record_gtm_reply matches the message to a GTM email this
+  # workflow's owner sent (by thread), and stores nothing otherwise.
+  - id: record
+    type: invoke_tool
+    tool: record_gtm_reply
+    params:
+      message_id: "{{ inputs.message_id }}"
+      thread_id: "{{ inputs.thread_id }}"
 `
 
 const followUpSenderYAML = `name: gtm-follow-up-sender
