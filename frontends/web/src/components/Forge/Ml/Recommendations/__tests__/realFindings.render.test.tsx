@@ -4,7 +4,7 @@ import "@/components/Forge/Ml/__tests__/jsdomShims";
 
 /**
  * The Recommendations inbox over control-plane's ListMlFindings answer
- * (./recorded, README there): findings computed on read from the fleet, no
+ * (./recorded, README there; recorded by control-plane's e2e/ml_fleet): findings computed on read from the fleet, no
  * price sheet (usd NaN on the wire), COMMAND fixes with no KCL diff, a
  * coverage finding folded into the coverage row, and evidence that links to
  * the GPU and node pages by subject id. An empty list is "no findings",
@@ -31,9 +31,9 @@ vi.mock("@/components/Forge/Observability/charts/UPlotChart", () => ({ UPlotChar
 import { MlGatedView } from "@/components/Forge/Ml/MlRoute";
 
 type Answer = "recorded" | "empty" | "unimplemented";
-type Finding = { id: string; ruleId: string; category: string; fix: { command?: string } };
+type Finding = { id: string; ruleId: string; category: string; fix: { command?: string }; subjects: { kind: string; id: string }[] };
 const findings = (findingsJson as { findings: Finding[] }).findings;
-const bad = findings.find((f) => f.category === "ML_FINDING_CATEGORY_HEALTH")!;
+const bad = findings.find((f) => f.ruleId === "bad-accelerator")!;
 const coverage = findings.find((f) => f.category === "ML_FINDING_CATEGORY_COVERAGE")!;
 
 function transport(answer: Answer): Transport {
@@ -70,9 +70,10 @@ describe("ML Recommendations on real findings", () => {
     mount();
     const kpis = await screen.findByTestId("ml-recs-kpis");
     expect(kpis).toHaveTextContent("unpriced");
-    expect(kpis).toHaveTextContent("45.4 GPU-h/day");
-    expect(kpis).toHaveTextContent("55%");
-    expect(screen.getByTestId(`ml-recs-row-${bad.id}`)).toHaveTextContent("24.0 GPU-h/day");
+    expect(kpis).toHaveTextContent("840 GPU-h/day");
+    expect(kpis).toHaveTextContent("80%");
+    expect(kpis).toHaveTextContent("3 gaps");
+    expect(screen.getByTestId(`ml-recs-row-${bad.id}`)).toHaveTextContent("2 GPUs out of service · 48 GPU-h/day");
     expect(screen.queryByTestId(`ml-recs-row-${coverage.id}`)).toBeNull();
     fireEvent.click(screen.getByTestId("ml-recs-coverage-row"));
     const gap = screen.getByTestId(`ml-recs-row-${coverage.id}`);
@@ -84,12 +85,20 @@ describe("ML Recommendations on real findings", () => {
   it("a hardware finding: the cordon command with copy, no KCL diff, evidence linked to the GPU page, triage demo-only", async () => {
     mount("recorded", `?sel=${encodeURIComponent(bad.id)}`);
     const panel = await screen.findByTestId("ml-finding-panel");
+    expect(bad.fix.command).toMatch(/^kubectl cordon k3d-ml-fleet-e2e-agent-0$/);
     expect(within(panel).getByTestId("ml-finding-command")).toHaveTextContent(bad.fix.command!);
     expect(within(panel).getAllByRole("button", { name: /Copy/ }).length).toBeGreaterThan(0);
     expect(within(panel).queryByTestId("ml-finding-diff")).toBeNull();
+    // One evidence row per bad GPU, each linking to its GPU page by subject id; the node subject links to its node page.
     const table = within(panel).getByTestId("ml-finding-table");
-    expect(within(table).getByRole("link")).toHaveAttribute("href", expect.stringContaining("gpus/GPU-00000000-0000-0000-0000-0000000000a0"));
-    expect(within(panel).getByTestId("ml-finding-subjects")).toHaveTextContent("k3d-ml-fleet-e2e-agent-0");
+    const gpuHrefs = within(table).getAllByRole("link").map((a) => a.getAttribute("href"));
+    const devices = bad.subjects.filter((x) => x.kind === "ML_SUBJECT_KIND_DEVICE").map((x) => x.id);
+    expect(devices.length).toBeGreaterThan(1);
+    for (const uuid of devices) expect(gpuHrefs.some((h) => h?.endsWith(`gpus/${uuid}`))).toBe(true);
+    expect(table).toHaveTextContent("fatal Xid 79 in the last 7d");
+    const node = bad.subjects.find((x) => x.kind === "ML_SUBJECT_KIND_NODE")!;
+    const subjects = within(panel).getByTestId("ml-finding-subjects");
+    expect(within(subjects).getAllByRole("link").some((a) => a.getAttribute("href")?.endsWith(`/${node.id}`))).toBe(true);
     expect(within(panel).getByText("unpriced: no price sheet")).toBeInTheDocument();
     for (const action of ["Assign", "Snooze", "Dismiss with reason"]) expect(within(panel).getByRole("button", { name: action })).toBeDisabled();
     noMoneyInvented(panel);
@@ -98,7 +107,9 @@ describe("ML Recommendations on real findings", () => {
   it("a coverage finding's fix is forge ml discover, adopting what runs", async () => {
     mount("recorded", `?sel=${encodeURIComponent(coverage.id)}`);
     const panel = await screen.findByTestId("ml-finding-panel");
-    expect(within(panel).getByTestId("ml-finding-command")).toHaveTextContent("reliant forge ml discover --context ml-fleet-e2e");
+    expect(within(panel).getByTestId("ml-finding-command")).toHaveTextContent(coverage.fix.command!);
+    expect(coverage.fix.command).toMatch(/^reliant forge ml discover --context \S+$/);
+    expect(within(panel).queryByTestId("ml-finding-diff")).toBeNull();
     expect(panel).toHaveTextContent("adopt what exists");
     expect(panel).toHaveTextContent("blind spot");
   });
