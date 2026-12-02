@@ -107,6 +107,16 @@ func (r *ThreadReader) MessageThreadID(ctx context.Context, userID, connectionID
 	return str(data["thread_id"]), nil
 }
 
+// MessageRFC822ID implements gtm.Threads: messageID's Message-ID header,
+// from its metadata.
+func (r *ThreadReader) MessageRFC822ID(ctx context.Context, userID, connectionID, messageID string) (string, error) {
+	data, err := r.run(ctx, r.get, userID, connectionID, messageID, map[string]any{"id": messageID, "format": "metadata"})
+	if err != nil {
+		return "", err
+	}
+	return str(data["message_id"]), nil
+}
+
 // run runs action as userID's own connection and returns its data. A
 // credential that is not usable is ErrNoGmailAccount.
 func (r *ThreadReader) run(ctx context.Context, action *catalog.Action, userID, connectionID, id string, params map[string]any) (map[string]any, error) {

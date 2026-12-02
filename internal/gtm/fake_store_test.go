@@ -158,6 +158,18 @@ func (f *fakeStore) ListItems(_ context.Context, flt ItemFilter) ([]*store.GtmIt
 		if flt.ScheduledTo != nil && (r.ScheduledAt == nil || !r.ScheduledAt.Before(*flt.ScheduledTo)) {
 			return false
 		}
+		if flt.FollowUpOf != nil && deref(r.FollowUpOfItemID) != *flt.FollowUpOf {
+			return false
+		}
+		if flt.DueBefore != nil && (r.FollowUpOfItemID == nil || r.ScheduledAt == nil || !r.ScheduledAt.Before(*flt.DueBefore) || !pendingFollowUp(r)) {
+			return false
+		}
+		if flt.NeedsResponse != nil && r.NeedsResponse != *flt.NeedsResponse {
+			return false
+		}
+		if flt.GmailThreadID != "" && r.GmailThreadID != flt.GmailThreadID {
+			return false
+		}
 		return true
 	}, func(r *store.GtmItem) string { return r.ID }, flt.Limit, flt.Offset), nil
 }

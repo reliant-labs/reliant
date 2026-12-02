@@ -25,10 +25,14 @@ const ToolName = names.ToolSendGtmEmail
 // the plain-text-only send, so a card approved under it no longer applies.
 // v3 (deliveryHashAliasVersion) is v2 plus the send-as alias, used only when
 // there is one: a card for the primary address keeps its v2 hash, and no v2
-// hash ever matches a send from an alias.
+// hash ever matches a send from an alias. v4 (deliveryHashThreadVersion) is
+// v3 plus the Gmail thread a follow-up replies in, used only for a reply in
+// thread: every other card keeps its v2 or v3 hash, byte for byte, and no
+// v2 or v3 hash ever matches a reply.
 const (
-	deliveryHashVersion      = "gtm-delivery-v2"
-	deliveryHashAliasVersion = "gtm-delivery-v3"
+	deliveryHashVersion       = "gtm-delivery-v2"
+	deliveryHashAliasVersion  = "gtm-delivery-v3"
+	deliveryHashThreadVersion = "gtm-delivery-v4"
 )
 
 // CardHash is what an approval card binds: gtm.ApprovalHash(it), the email,
@@ -40,6 +44,11 @@ const (
 //
 //	"gtm-delivery-v3", RenderVersion, from.ConnectionID, from.Address, from.FromAddress
 //
+// or, when it replies in a Gmail thread (from.Thread, a follow-up),
+//
+//	"gtm-delivery-v4", RenderVersion, from.ConnectionID, from.Address, from.FromAddress,
+//	from.Thread.ThreadID, from.Thread.InReplyTo, from.Thread.References
+//
 // each written as an 8-byte big-endian length followed by its bytes. It is
 // 129 characters: within the service's approval-hash limit (the item part,
 // 64, is all SendItemEmail is given) and the runtime's approval map, which
@@ -49,7 +58,9 @@ const (
 // default connection, a reconnect to another Google account, a channel
 // re-pointed to another connection, or a channel's alias set, changed or
 // cleared all change it, so a card approved for one sender never sends from
-// another. And the renderer: the item hash binds the
+// another. The thread: a card approved as a reply to one message never
+// sends into another thread, nor as a reply to a newer message (a reply
+// that arrived since). And the renderer: the item hash binds the
 // markdown, the HTML and plain-text parts that go out are RenderBody's
 // rendering of it, and RenderVersion names that rendering, so a change to
 // the renderer voids the cards approved under the old one instead of
@@ -63,7 +74,10 @@ func deliveryHash(from Account) string { return deliveryHashFor(RenderVersion, f
 func deliveryHashFor(renderVersion string, from Account) string {
 	h := sha256.New()
 	fields := []string{deliveryHashVersion, renderVersion, from.ConnectionID, from.Address}
-	if from.FromAddress != "" {
+	switch t := from.Thread; {
+	case !t.IsZero():
+		fields = []string{deliveryHashThreadVersion, renderVersion, from.ConnectionID, from.Address, from.FromAddress, t.ThreadID, t.InReplyTo, t.References}
+	case from.FromAddress != "":
 		fields = []string{deliveryHashAliasVersion, renderVersion, from.ConnectionID, from.Address, from.FromAddress}
 	}
 	for _, field := range fields {
@@ -186,8 +200,13 @@ func BuildCard(it gtm.Item, ch *gtm.Channel, from Account) (Card, error) {
 		"To: " + strings.Join(it.EmailTo, ", "),
 		"Subject: " + it.EmailSubject,
 		"From: " + fromRow(from, ch),
-		"Approval needed: Sending cannot be undone. The email goes out once, from the account shown, as an HTML message with the plain-text version shown here; each link goes to the address in parentheses. If the email or the account changes first, this approval no longer applies and nothing is sent.",
 	}
+	if !from.Thread.IsZero() {
+		lines = append(lines, "Thread: a reply in the Gmail thread of an earlier email, to its newest message")
+	}
+	lines = append(lines,
+		"Approval needed: Sending cannot be undone. The email goes out once, from the account shown, as an HTML message with the plain-text version shown here; each link goes to the address in parentheses. If the email or the account changes first, this approval no longer applies and nothing is sent.",
+	)
 	if rendered.Dropped > 0 {
 		lines = append(lines, droppedNote(rendered.Dropped))
 	}
@@ -198,8 +217,11 @@ func BuildCard(it gtm.Item, ch *gtm.Channel, from Account) (Card, error) {
 		"Operation: "+ToolName,
 		"Item: "+it.ID,
 		"Revision: "+strconv.FormatInt(int64(it.Revision), 10),
-		"Approval hash: "+hash,
 	)
+	if t := from.Thread; !t.IsZero() {
+		lines = append(lines, "Gmail thread: "+escapeInvisible(t.ThreadID), "In reply to: "+escapeInvisible(t.InReplyTo))
+	}
+	lines = append(lines, "Approval hash: "+hash)
 	return Card{Title: strings.Join(lines, "\n"), Hash: hash, ItemID: it.ID, Revision: it.Revision}, nil
 }
 

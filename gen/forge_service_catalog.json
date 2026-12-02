@@ -23561,6 +23561,26 @@
               "Name": "contact_id",
               "ProtoType": "string",
               "IsOptional": false
+            },
+            {
+              "Name": "follow_up_of_item_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "follow_up_after_days",
+              "ProtoType": "int32",
+              "IsOptional": false
+            },
+            {
+              "Name": "in_thread",
+              "ProtoType": "bool",
+              "IsOptional": true
+            },
+            {
+              "Name": "publish_pr_url",
+              "ProtoType": "string",
+              "IsOptional": false
             }
           ],
           "CreateItemResponse": [
@@ -24735,6 +24755,27 @@
               "Name": "channel_id",
               "ProtoType": "string",
               "IsOptional": true
+            },
+            {
+              "Name": "due_before",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "google.protobuf.Timestamp"
+            },
+            {
+              "Name": "follow_up_of",
+              "ProtoType": "string",
+              "IsOptional": true
+            },
+            {
+              "Name": "needs_response",
+              "ProtoType": "bool",
+              "IsOptional": true
+            },
+            {
+              "Name": "contact_id",
+              "ProtoType": "string",
+              "IsOptional": true
             }
           ],
           "ListItemsResponse": [
@@ -25687,6 +25728,26 @@
             },
             {
               "Name": "contact_id",
+              "ProtoType": "string",
+              "IsOptional": true
+            },
+            {
+              "Name": "follow_up_of_item_id",
+              "ProtoType": "string",
+              "IsOptional": true
+            },
+            {
+              "Name": "follow_up_after_days",
+              "ProtoType": "int32",
+              "IsOptional": true
+            },
+            {
+              "Name": "in_thread",
+              "ProtoType": "bool",
+              "IsOptional": true
+            },
+            {
+              "Name": "publish_pr_url",
               "ProtoType": "string",
               "IsOptional": true
             }
@@ -26901,6 +26962,31 @@
             {
               "name": "contact_id",
               "kind": "string"
+            },
+            {
+              "name": "follow_up_of_item_id",
+              "kind": "string"
+            },
+            {
+              "name": "follow_up_after_days",
+              "kind": "int32",
+              "validate": {
+                "gte": "0",
+                "lte": "60"
+              }
+            },
+            {
+              "name": "in_thread",
+              "kind": "bool",
+              "optional": true
+            },
+            {
+              "name": "publish_pr_url",
+              "kind": "string",
+              "validate": {
+                "max_len": 2048,
+                "pattern": "^(https?://.+)?$"
+              }
             }
           ],
           "reliant.v1.CreateItemResponse": [
@@ -29251,6 +29337,22 @@
             {
               "name": "contact_id",
               "kind": "string"
+            },
+            {
+              "name": "follow_up_of_item_id",
+              "kind": "string"
+            },
+            {
+              "name": "follow_up_after_days",
+              "kind": "int32"
+            },
+            {
+              "name": "in_thread",
+              "kind": "bool"
+            },
+            {
+              "name": "publish_pr_url",
+              "kind": "string"
             }
           ],
           "reliant.v1.GtmItemFormatList": [
@@ -30424,6 +30526,26 @@
               "name": "channel_id",
               "kind": "string",
               "optional": true
+            },
+            {
+              "name": "due_before",
+              "kind": "message",
+              "type_name": "google.protobuf.Timestamp"
+            },
+            {
+              "name": "follow_up_of",
+              "kind": "string",
+              "optional": true
+            },
+            {
+              "name": "needs_response",
+              "kind": "bool",
+              "optional": true
+            },
+            {
+              "name": "contact_id",
+              "kind": "string",
+              "optional": true
             }
           ],
           "reliant.v1.ListItemsResponse": [
@@ -31536,6 +31658,34 @@
               "name": "contact_id",
               "kind": "string",
               "optional": true
+            },
+            {
+              "name": "follow_up_of_item_id",
+              "kind": "string",
+              "optional": true
+            },
+            {
+              "name": "follow_up_after_days",
+              "kind": "int32",
+              "optional": true,
+              "validate": {
+                "gte": "1",
+                "lte": "60"
+              }
+            },
+            {
+              "name": "in_thread",
+              "kind": "bool",
+              "optional": true
+            },
+            {
+              "name": "publish_pr_url",
+              "kind": "string",
+              "optional": true,
+              "validate": {
+                "max_len": 2048,
+                "pattern": "^(https?://.+)?$"
+              }
             }
           ],
           "reliant.v1.UpdateItemResponse": [

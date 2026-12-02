@@ -306,6 +306,16 @@ func (g *Gmail) deliver(ctx context.Context, actor gtm.Actor, run gtm.EmailRun, 
 		// before anything is posted (from_not_sendable).
 		params["from"] = msg.From
 	}
+	if msg.ThreadID != "" {
+		// A follow-up in thread: Gmail threads it when the id and the
+		// reply headers match (checkMessage made sure the subject already
+		// opens with "Re:", so the executor sends it unchanged).
+		params["thread_id"] = msg.ThreadID
+		params["in_reply_to"] = msg.InReplyTo
+		if msg.References != "" {
+			params["references"] = msg.References
+		}
+	}
 	if run.ConnectionID != "" {
 		params[httpaction.ConnectionParam] = run.ConnectionID
 	}
@@ -485,7 +495,21 @@ func checkMessage(msg gtm.EmailMessage) error {
 	if err != nil {
 		return svcerr.WithCause(svcerr.InvalidArgument(err.Error()), err)
 	}
-	if _, err := gmail.Build(gmail.Message{From: msg.From, To: msg.To, Subject: msg.Subject, Text: rendered.Text, HTML: rendered.HTML}); err != nil {
+	// A reply in thread: the executor would prefix a subject that does not
+	// open with "Re:" (so it would go out other than as approved), and
+	// refuses reply headers without the thread.
+	if msg.ThreadID != "" || msg.InReplyTo != "" || msg.References != "" {
+		switch {
+		case msg.ThreadID == "" || msg.InReplyTo == "":
+			return svcerr.InvalidArgument("a reply in thread needs both the thread and the message it replies to")
+		case !strings.HasPrefix(strings.ToLower(msg.Subject), "re:"):
+			return svcerr.InvalidArgument("a reply in thread has a subject that opens with \"Re:\"")
+		}
+	}
+	if _, err := gmail.Build(gmail.Message{
+		From: msg.From, To: msg.To, Subject: msg.Subject, Text: rendered.Text, HTML: rendered.HTML,
+		InReplyTo: msg.InReplyTo, References: msg.References,
+	}); err != nil {
 		return svcerr.WithCause(svcerr.InvalidArgument("Gmail would refuse this message: "+err.Error()), err)
 	}
 	return nil

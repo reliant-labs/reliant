@@ -293,7 +293,7 @@ nodes:
         content: |
           You send follow-ups for GTM campaign {{ inputs.campaign_id }}.
           ` + briefFirst + `
-          Then list the campaign's follow-ups that are due. Draft any that have no body yet with save_gtm_item.
+          Then list the campaign's follow-ups that are due: list_gtm_calendar with its campaign_id and due_before now. Draft any that have no body yet with save_gtm_item. One the recipient has replied to is paused: leave it for a person.
           Send only APPROVED ones, with send_gtm_email. An unattended send that no auto-approve rule covers is refused: leave that follow-up APPROVED for a person to send, and say so in your output.
 `
 

@@ -165,6 +165,10 @@ func (s *service) markSent(ctx context.Context, actor Actor, row *store.GtmItem,
 			}
 		}
 	}
+	// Its follow-ups fall due from now (followups.go).
+	if err := s.scheduleFollowUps(ctx, actor.OrgID, row); err != nil {
+		return Item{}, err
+	}
 	return out, nil
 }
 
@@ -313,6 +317,16 @@ func (s *service) SendItemEmail(ctx context.Context, actor Actor, in SendItemEma
 		if run, err = sendRun(in.Run, ch); err != nil {
 			return err
 		}
+		// A follow-up in thread goes out in the thread the card bound, as
+		// the store reads it now: a newer message in it, or another
+		// mailbox, voids the approval.
+		thread, err := s.sendThread(ctx, actor, row, run.ConnectionID, false)
+		if err != nil {
+			return err
+		}
+		if thread != run.Thread {
+			return ErrApprovalMismatch
+		}
 		want := ApprovalHash(itemFromRow(row))
 		if subtle.ConstantTimeCompare([]byte(want), []byte(hash)) != 1 {
 			return ErrApprovalMismatch
@@ -335,7 +349,10 @@ func (s *service) SendItemEmail(ctx context.Context, actor Actor, in SendItemEma
 		if err := s.checkSuppressed(ctx, org, row); err != nil {
 			return err
 		}
-		msg = EmailMessage{To: slices.Clone(row.EmailTo), Subject: row.EmailSubject, BodyMD: row.BodyMd, From: run.From}
+		msg = EmailMessage{
+			To: slices.Clone(row.EmailTo), Subject: row.EmailSubject, BodyMD: row.BodyMd, From: run.From,
+			ThreadID: thread.ThreadID, InReplyTo: thread.InReplyTo, References: thread.References,
+		}
 		hold := s.store.HoldItemSend
 		if in.Auto != nil {
 			// Every auto-send guardrail, again, on the row as it is now and
@@ -426,7 +443,15 @@ func (s *service) SendItemEmail(ctx context.Context, actor Actor, in SendItemEma
 		}
 		// The thread's first stored message, in the same transaction as
 		// SENT: the subject and body exactly as approved and sent.
-		_, err = s.store.PutEmailMessages(ctx, []*store.GtmEmailMessage{s.outboundMessage(org, id, sent, run, msg)})
+		if _, err = s.store.PutEmailMessages(ctx, []*store.GtmEmailMessage{s.outboundMessage(org, id, sent, run, msg)}); err != nil {
+			return err
+		}
+		if msg.ThreadID == "" {
+			return nil
+		}
+		// A reply in an earlier email's thread answers it: the thread's
+		// reply state, on every email in it, counts this message.
+		_, err = s.recomputeReplyState(ctx, org, id)
 		return err
 	})
 	if err != nil {

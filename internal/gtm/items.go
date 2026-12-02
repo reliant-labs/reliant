@@ -46,7 +46,8 @@ func (s *service) ListItems(ctx context.Context, actor Actor, in ListItemsInput)
 	}
 	rows, err := s.store.ListItems(ctx, ItemFilter{
 		OrgID: actor.OrgID, CampaignID: in.CampaignID, ChannelID: in.ChannelID, Format: in.Format, Status: in.Status,
-		ScheduledFrom: from, ScheduledTo: to, Limit: limit, Offset: offset,
+		ScheduledFrom: from, ScheduledTo: to, DueBefore: utcPtr(in.DueBefore), FollowUpOf: in.FollowUpOf,
+		NeedsResponse: in.NeedsResponse, ContactID: in.ContactID, Limit: limit, Offset: offset,
 	})
 	if err != nil {
 		return ListItemsResult{}, err
@@ -96,8 +97,12 @@ func (s *service) CreateItem(ctx context.Context, actor Actor, in CreateItemInpu
 		checkSubject(in.EmailSubject),
 		checkRecipients(in.EmailTo),
 		checkEmailFields(in.Format, in.EmailTo, in.EmailSubject),
+		checkPublishPRURL(in.Format, in.PublishPRURL),
 	); err != nil {
 		return Item{}, err
+	}
+	if in.FollowUpOfItemID == "" && in.FollowUpAfterDays != 0 {
+		return Item{}, invalid("follow_up_after_days", "only a follow-up (follow_up_of_item_id) has days")
 	}
 	now := s.now()
 	var out Item
@@ -123,6 +128,22 @@ func (s *service) CreateItem(ctx context.Context, actor Actor, in CreateItemInpu
 			CreatedAt:    now,
 			UpdatedAt:    now,
 			ContactID:    strPtrOrNil(in.ContactID),
+			PublishPrURL: strPtrOrNil(in.PublishPRURL),
+		}
+		if err := setFollowUp(row, strPtrOrNil(in.FollowUpOfItemID), &in.FollowUpAfterDays, in.InThread); err != nil {
+			return err
+		}
+		// A follow-up's link, date and (in thread) subject, and what it
+		// takes from its first email: before the contact fills recipients.
+		parent, err := s.applyFollowUp(ctx, actor.OrgID, row, followUpSave{dated: in.ScheduledAt != nil, subject: &in.EmailSubject})
+		if err != nil {
+			return err
+		}
+		if parent != nil {
+			inheritFollowUp(row, parent)
+			if err := s.checkChannelLink(ctx, actor.OrgID, deref(row.ChannelID)); err != nil {
+				return err
+			}
 		}
 		// The contact it is for: the org's, not suppressed for an email, and
 		// the email's recipient when it names none.
@@ -186,7 +207,7 @@ func (s *service) UpdateItem(ctx context.Context, actor Actor, in UpdateItemInpu
 		if row.Revision != in.ExpectedRevision {
 			return conflict(in.ID, in.ExpectedRevision, row.Revision)
 		}
-		if !actor.Person() && !agentEditable(cur) {
+		if !actor.Person() && !agentEditable(cur) && !publishPRURLOnly(in) {
 			return personOnly("change an item that is " + statusWord(cur))
 		}
 		if in.PublishedURL != nil && !actor.Person() {
@@ -194,6 +215,14 @@ func (s *service) UpdateItem(ctx context.Context, actor Actor, in UpdateItemInpu
 		}
 		before, prev := itemContent(row), *row
 		if err := s.applyItemUpdate(ctx, actor.OrgID, row, in); err != nil {
+			return err
+		}
+		// A follow-up's date and (in thread) subject follow from its first
+		// email on every save.
+		if _, err := s.applyFollowUp(ctx, actor.OrgID, row, followUpSave{dated: in.ScheduledAt != nil || in.ClearScheduledAt, subject: in.EmailSubject}); err != nil {
+			return err
+		}
+		if err := checkPublishPRURL(ItemFormat(row.Format), deref(row.PublishPrURL)); err != nil {
 			return err
 		}
 		// Before the content compare: a contact's address filled in as the
@@ -299,6 +328,12 @@ func checkItemUpdate(in UpdateItemInput) error {
 	if in.FeedbackReason != nil {
 		checks = append(checks, checkLen("feedback_reason", *in.FeedbackReason, 0, MaxFeedbackReasonLen))
 	}
+	if in.FollowUpAfterDays != nil && (*in.FollowUpAfterDays < 1 || *in.FollowUpAfterDays > MaxFollowUpDays) {
+		checks = append(checks, invalid("follow_up_after_days", "1 to 60"))
+	}
+	if in.PublishPRURL != nil {
+		checks = append(checks, checkURL("publish_pr_url", *in.PublishPRURL))
+	}
 	return firstErr(checks...)
 }
 
@@ -402,7 +437,62 @@ func (s *service) applyItemUpdate(ctx context.Context, orgID string, row *store.
 		// itemContact checks the link, in the same transaction.
 		row.ContactID = strPtrOrNil(*in.ContactID)
 	}
+	if in.PublishPRURL != nil {
+		row.PublishPrURL = strPtrOrNil(*in.PublishPRURL)
+	}
+	link := row.FollowUpOfItemID
+	if in.FollowUpOfItemID != nil {
+		link = strPtrOrNil(*in.FollowUpOfItemID)
+	}
+	// applyFollowUp checks the link, in the same transaction.
+	return setFollowUp(row, link, in.FollowUpAfterDays, in.InThread)
+}
+
+// setFollowUp writes a follow-up's link, days (nil: kept) and in_thread
+// (nil: kept; true on a new row) onto row.
+func setFollowUp(row *store.GtmItem, link *string, days *int32, thread *bool) error {
+	row.FollowUpOfItemID = link
+	if days != nil {
+		switch {
+		case *days == 0:
+			row.FollowUpAfterDays = nil
+		case *days < 1 || *days > MaxFollowUpDays:
+			return invalid("follow_up_after_days", "1 to 60")
+		default:
+			d := int16(*days) //nolint:gosec // 1..60, checked above
+			row.FollowUpAfterDays = &d
+		}
+	}
+	switch {
+	case thread != nil:
+		v := *thread
+		row.InThread = &v
+	case row.InThread == nil:
+		v := true
+		row.InThread = &v
+	}
 	return nil
+}
+
+// publishPRURLOnly reports an update that records publish_pr_url and
+// nothing else: an agent's on an item past review (a blog publisher's).
+func publishPRURLOnly(in UpdateItemInput) bool {
+	return in.PublishPRURL != nil && in.Format == nil && in.Title == nil && in.BodyMD == nil && in.ChannelID == nil &&
+		in.CampaignID == nil && in.ScheduledAt == nil && !in.ClearScheduledAt && in.EmailTo == nil && in.EmailSubject == nil &&
+		in.Status == nil && in.PublishedURL == nil && in.ContactID == nil && in.FeedbackReason == nil &&
+		in.FollowUpOfItemID == nil && in.FollowUpAfterDays == nil && in.InThread == nil
+}
+
+// checkPublishPRURL keeps a pull request off emails: it is a blog
+// publisher's, for a post.
+func checkPublishPRURL(format ItemFormat, url string) error {
+	if url == "" {
+		return nil
+	}
+	if format.EmailType() {
+		return invalid("publish_pr_url", "an email has no pull request; it is a post's (a blog publisher's)")
+	}
+	return checkURL("publish_pr_url", url)
 }
 
 // checkEmailFields keeps recipients and a subject on emails only.

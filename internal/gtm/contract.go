@@ -155,6 +155,15 @@ type Service interface {
 	// email (*PersonOnlyError for an agent; ErrNotSentEmail otherwise):
 	// needs_response clears until a reply newer than it is stored.
 	DismissItemResponse(ctx context.Context, actor Actor, in DismissItemResponseInput) (ThreadState, error)
+	// ResolveEmailThread is the Gmail thread an email item would go out in
+	// through in.ConnectionID (followups.go): a follow-up in thread replies
+	// in its first email's thread, a zero EmailThread is a new thread. A
+	// follow-up whose first email is not sent is ErrFollowUpParentNotSent,
+	// one sent through another connection than that email
+	// ErrThreadMailbox, and one whose reply headers cannot be told
+	// ErrThreadNotResolved. The approval card binds what it returns, and
+	// SendItemEmail refuses a send whose EmailRun.Thread is not it.
+	ResolveEmailThread(ctx context.Context, actor Actor, in ResolveEmailThreadInput) (EmailThread, error)
 
 	// Approvals settings. Every one is a person's: an agent is
 	// *PersonOnlyError (there is no agent tool for any of them).
@@ -552,6 +561,9 @@ type Threads interface {
 	// MessageThreadID reads the thread id of messageID (message.get
 	// metadata), as GetThread reads.
 	MessageThreadID(ctx context.Context, userID, connectionID, messageID string) (string, error)
+	// MessageRFC822ID reads the Message-ID header of messageID (message.get
+	// metadata), as GetThread reads.
+	MessageRFC822ID(ctx context.Context, userID, connectionID, messageID string) (string, error)
 }
 
 // SendAs lists what a person's own Gmail connection can send as
@@ -699,6 +711,13 @@ type Store interface {
 	// ListEmailMessages returns orgID's item's stored messages, oldest
 	// first: the newest limit of them (every one for limit 0).
 	ListEmailMessages(ctx context.Context, orgID, itemID string, limit int) ([]*store.GtmEmailMessage, error)
+	// ListThreadMessages returns the stored messages of every orgID item
+	// sent in Gmail thread threadID, oldest first (by sent_at, then id):
+	// the newest limit of them (every one for limit 0).
+	ListThreadMessages(ctx context.Context, orgID, threadID string, limit int) ([]*store.GtmEmailMessage, error)
+	// RecordMessageRFC822ID sets a stored message's rfc822_message_id
+	// while it is ''; one already set is left.
+	RecordMessageRFC822ID(ctx context.Context, orgID, gmailMessageID, rfc822ID string) error
 	// RecordThreadID sets a SENT item's gmail_thread_id while it is '',
 	// without moving its revision (a backfill); one already set is left.
 	RecordThreadID(ctx context.Context, orgID, itemID, threadID string) error

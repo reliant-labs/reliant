@@ -19,7 +19,7 @@ import (
 )
 
 // forge:section MockService
-// forge:hash=ab2dc681536c12a0a9916b7f9a72290d5584d00bf6683910421a046e78f4f66b
+// forge:hash=3f1323b216f16366263ffc5ff9c06e886aa9f35cdfeee9e261540f0b0318b62b
 
 // MockService is a test mock for the Service interface.
 //
@@ -47,6 +47,7 @@ type MockService struct {
 	ListGmailSendAsFunc            func(context.Context, Actor, ListGmailSendAsInput) (SendAsList, error)
 	GetItemThreadFunc              func(context.Context, Actor, GetItemThreadInput) (ItemThread, error)
 	DismissItemResponseFunc        func(context.Context, Actor, DismissItemResponseInput) (ThreadState, error)
+	ResolveEmailThreadFunc         func(context.Context, Actor, ResolveEmailThreadInput) (EmailThread, error)
 	GetApprovalSettingsFunc        func(context.Context, Actor) (ApprovalSettings, error)
 	SetAutoRulesPausedFunc         func(context.Context, Actor, bool) (ApprovalSettings, error)
 	SetAutoSendCapsFunc            func(context.Context, Actor, int32, int32) (ApprovalSettings, error)
@@ -272,6 +273,15 @@ func (m *MockService) DismissItemResponse(ctx context.Context, actor Actor, in D
 		return m.DismissItemResponseFunc(ctx, actor, in)
 	}
 	return ThreadState{}, contractkit.MockNotSet("MockService", "DismissItemResponse")
+}
+
+// ResolveEmailThread records the call and delegates to ResolveEmailThreadFunc when set.
+func (m *MockService) ResolveEmailThread(ctx context.Context, actor Actor, in ResolveEmailThreadInput) (EmailThread, error) {
+	m.Recorder.Record("ResolveEmailThread", ctx, actor, in)
+	if m.ResolveEmailThreadFunc != nil {
+		return m.ResolveEmailThreadFunc(ctx, actor, in)
+	}
+	return EmailThread{}, contractkit.MockNotSet("MockService", "ResolveEmailThread")
 }
 
 // GetApprovalSettings records the call and delegates to GetApprovalSettingsFunc when set.
@@ -1289,6 +1299,28 @@ func (m *MockService) DismissItemResponseCalls() []MockServiceDismissItemRespons
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.Actor, _ = c.Args[1].(Actor)
 		r.In, _ = c.Args[2].(DismissItemResponseInput)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServiceResolveEmailThreadCall is one recorded call of MockService.ResolveEmailThread, one
+// field per parameter.
+type MockServiceResolveEmailThreadCall struct {
+	Ctx   context.Context
+	Actor Actor
+	In    ResolveEmailThreadInput
+}
+
+// ResolveEmailThreadCalls returns every recorded ResolveEmailThread call, oldest first, with
+// its arguments typed. It reads the same log as Calls("ResolveEmailThread").
+func (m *MockService) ResolveEmailThreadCalls() []MockServiceResolveEmailThreadCall {
+	var out []MockServiceResolveEmailThreadCall
+	for _, c := range m.Recorder.Calls("ResolveEmailThread") {
+		var r MockServiceResolveEmailThreadCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Actor, _ = c.Args[1].(Actor)
+		r.In, _ = c.Args[2].(ResolveEmailThreadInput)
 		out = append(out, r)
 	}
 	return out
@@ -3452,7 +3484,7 @@ func (m *MockEmail) SendCalls() []MockEmailSendCall {
 var _ Email = (*MockEmail)(nil)
 
 // forge:section MockThreads
-// forge:hash=84fddb5951498cf4ec13f83a486609c8c992cc64f355d0b4f9216ced71bbe079
+// forge:hash=95688fdb39f45ce285245b9a5f16275f3e8873c5b001517cc3e84e7f81fbdca1
 
 // MockThreads is a test mock for the Threads interface.
 //
@@ -3465,6 +3497,7 @@ type MockThreads struct {
 	contractkit.Recorder
 	GetThreadFunc       func(context.Context, string, string, string) (GmailThread, error)
 	MessageThreadIDFunc func(context.Context, string, string, string) (string, error)
+	MessageRFC822IDFunc func(context.Context, string, string, string) (string, error)
 }
 
 // GetThread records the call and delegates to GetThreadFunc when set.
@@ -3483,6 +3516,15 @@ func (m *MockThreads) MessageThreadID(ctx context.Context, userID string, connec
 		return m.MessageThreadIDFunc(ctx, userID, connectionID, messageID)
 	}
 	return "", contractkit.MockNotSet("MockThreads", "MessageThreadID")
+}
+
+// MessageRFC822ID records the call and delegates to MessageRFC822IDFunc when set.
+func (m *MockThreads) MessageRFC822ID(ctx context.Context, userID string, connectionID string, messageID string) (string, error) {
+	m.Recorder.Record("MessageRFC822ID", ctx, userID, connectionID, messageID)
+	if m.MessageRFC822IDFunc != nil {
+		return m.MessageRFC822IDFunc(ctx, userID, connectionID, messageID)
+	}
+	return "", contractkit.MockNotSet("MockThreads", "MessageRFC822ID")
 }
 
 // MockThreadsGetThreadCall is one recorded call of MockThreads.GetThread, one
@@ -3524,6 +3566,30 @@ func (m *MockThreads) MessageThreadIDCalls() []MockThreadsMessageThreadIDCall {
 	var out []MockThreadsMessageThreadIDCall
 	for _, c := range m.Recorder.Calls("MessageThreadID") {
 		var r MockThreadsMessageThreadIDCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.UserID, _ = c.Args[1].(string)
+		r.ConnectionID, _ = c.Args[2].(string)
+		r.MessageID, _ = c.Args[3].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockThreadsMessageRFC822IDCall is one recorded call of MockThreads.MessageRFC822ID, one
+// field per parameter.
+type MockThreadsMessageRFC822IDCall struct {
+	Ctx          context.Context
+	UserID       string
+	ConnectionID string
+	MessageID    string
+}
+
+// MessageRFC822IDCalls returns every recorded MessageRFC822ID call, oldest first, with
+// its arguments typed. It reads the same log as Calls("MessageRFC822ID").
+func (m *MockThreads) MessageRFC822IDCalls() []MockThreadsMessageRFC822IDCall {
+	var out []MockThreadsMessageRFC822IDCall
+	for _, c := range m.Recorder.Calls("MessageRFC822ID") {
+		var r MockThreadsMessageRFC822IDCall
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.UserID, _ = c.Args[1].(string)
 		r.ConnectionID, _ = c.Args[2].(string)
@@ -3637,7 +3703,7 @@ func (m *MockSentFromReader) SentFromCalls() []MockSentFromReaderSentFromCall {
 var _ SentFromReader = (*MockSentFromReader)(nil)
 
 // forge:section MockStore
-// forge:hash=0d7cf9b95a78e16c58b92e55e7b52ccc140887598ebd23ccf23bc5c18fd115f2
+// forge:hash=4c90ba9806849b86861c82df9ce8f404f5f51a10f1e6c85905de026ca883fad6
 
 // MockStore is a test mock for the Store interface.
 //
@@ -3684,6 +3750,8 @@ type MockStore struct {
 	UpdateItemFunc                    func(context.Context, *store.GtmItem, int32) error
 	PutEmailMessagesFunc              func(context.Context, []*store.GtmEmailMessage) (int, error)
 	ListEmailMessagesFunc             func(context.Context, string, string, int) ([]*store.GtmEmailMessage, error)
+	ListThreadMessagesFunc            func(context.Context, string, string, int) ([]*store.GtmEmailMessage, error)
+	RecordMessageRFC822IDFunc         func(context.Context, string, string, string) error
 	RecordThreadIDFunc                func(context.Context, string, string, string) error
 	SetItemReplyStateFunc             func(context.Context, string, string, bool, *time.Time) error
 	DismissItemResponseFunc           func(context.Context, string, string, string, time.Time) error
@@ -4104,6 +4172,24 @@ func (m *MockStore) ListEmailMessages(ctx context.Context, orgID string, itemID 
 		return m.ListEmailMessagesFunc(ctx, orgID, itemID, limit)
 	}
 	return nil, contractkit.MockNotSet("MockStore", "ListEmailMessages")
+}
+
+// ListThreadMessages records the call and delegates to ListThreadMessagesFunc when set.
+func (m *MockStore) ListThreadMessages(ctx context.Context, orgID string, threadID string, limit int) ([]*store.GtmEmailMessage, error) {
+	m.Recorder.Record("ListThreadMessages", ctx, orgID, threadID, limit)
+	if m.ListThreadMessagesFunc != nil {
+		return m.ListThreadMessagesFunc(ctx, orgID, threadID, limit)
+	}
+	return nil, contractkit.MockNotSet("MockStore", "ListThreadMessages")
+}
+
+// RecordMessageRFC822ID records the call and delegates to RecordMessageRFC822IDFunc when set.
+func (m *MockStore) RecordMessageRFC822ID(ctx context.Context, orgID string, gmailMessageID string, rfc822ID string) error {
+	m.Recorder.Record("RecordMessageRFC822ID", ctx, orgID, gmailMessageID, rfc822ID)
+	if m.RecordMessageRFC822IDFunc != nil {
+		return m.RecordMessageRFC822IDFunc(ctx, orgID, gmailMessageID, rfc822ID)
+	}
+	return contractkit.MockNotSet("MockStore", "RecordMessageRFC822ID")
 }
 
 // RecordThreadID records the call and delegates to RecordThreadIDFunc when set.
@@ -5785,6 +5871,54 @@ func (m *MockStore) ListEmailMessagesCalls() []MockStoreListEmailMessagesCall {
 		r.OrgID, _ = c.Args[1].(string)
 		r.ItemID, _ = c.Args[2].(string)
 		r.Limit, _ = c.Args[3].(int)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockStoreListThreadMessagesCall is one recorded call of MockStore.ListThreadMessages, one
+// field per parameter.
+type MockStoreListThreadMessagesCall struct {
+	Ctx      context.Context
+	OrgID    string
+	ThreadID string
+	Limit    int
+}
+
+// ListThreadMessagesCalls returns every recorded ListThreadMessages call, oldest first, with
+// its arguments typed. It reads the same log as Calls("ListThreadMessages").
+func (m *MockStore) ListThreadMessagesCalls() []MockStoreListThreadMessagesCall {
+	var out []MockStoreListThreadMessagesCall
+	for _, c := range m.Recorder.Calls("ListThreadMessages") {
+		var r MockStoreListThreadMessagesCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.OrgID, _ = c.Args[1].(string)
+		r.ThreadID, _ = c.Args[2].(string)
+		r.Limit, _ = c.Args[3].(int)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockStoreRecordMessageRFC822IDCall is one recorded call of MockStore.RecordMessageRFC822ID, one
+// field per parameter.
+type MockStoreRecordMessageRFC822IDCall struct {
+	Ctx            context.Context
+	OrgID          string
+	GmailMessageID string
+	Rfc822ID       string
+}
+
+// RecordMessageRFC822IDCalls returns every recorded RecordMessageRFC822ID call, oldest first, with
+// its arguments typed. It reads the same log as Calls("RecordMessageRFC822ID").
+func (m *MockStore) RecordMessageRFC822IDCalls() []MockStoreRecordMessageRFC822IDCall {
+	var out []MockStoreRecordMessageRFC822IDCall
+	for _, c := range m.Recorder.Calls("RecordMessageRFC822ID") {
+		var r MockStoreRecordMessageRFC822IDCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.OrgID, _ = c.Args[1].(string)
+		r.GmailMessageID, _ = c.Args[2].(string)
+		r.Rfc822ID, _ = c.Args[3].(string)
 		out = append(out, r)
 	}
 	return out

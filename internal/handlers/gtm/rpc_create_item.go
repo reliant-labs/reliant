@@ -24,16 +24,20 @@ func (s *Service) CreateItem(
 		return nil, s.invalid(ctx, a, err)
 	}
 	item, err := s.deps.Service.CreateItem(ctx, a, gtmsvc.CreateItemInput{
-		Status:       enumIn[gtmsvc.ItemStatus](m.GetStatus()),
-		Format:       enumIn[gtmsvc.ItemFormat](m.GetFormat()),
-		Title:        m.GetTitle(),
-		BodyMD:       m.GetBodyMd(),
-		ChannelID:    m.GetChannelId(),
-		CampaignID:   m.GetCampaignId(),
-		ScheduledAt:  scheduled,
-		EmailTo:      m.GetEmailTo(),
-		EmailSubject: m.GetEmailSubject(),
-		ContactID:    m.GetContactId(),
+		Status:            enumIn[gtmsvc.ItemStatus](m.GetStatus()),
+		Format:            enumIn[gtmsvc.ItemFormat](m.GetFormat()),
+		Title:             m.GetTitle(),
+		BodyMD:            m.GetBodyMd(),
+		ChannelID:         m.GetChannelId(),
+		CampaignID:        m.GetCampaignId(),
+		ScheduledAt:       scheduled,
+		EmailTo:           m.GetEmailTo(),
+		EmailSubject:      m.GetEmailSubject(),
+		ContactID:         m.GetContactId(),
+		FollowUpOfItemID:  m.GetFollowUpOfItemId(),
+		FollowUpAfterDays: m.GetFollowUpAfterDays(),
+		InThread:          m.InThread,
+		PublishPRURL:      m.GetPublishPrUrl(),
 	})
 	if err != nil {
 		return nil, wireErr(err)

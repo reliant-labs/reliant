@@ -509,6 +509,12 @@ type gtmItemView struct {
 	ContactID     string   `json:"contact_id,omitempty"`
 	// ContactNote says why a save did not move the contact's status.
 	ContactNote string `json:"contact_note,omitempty"`
+	// A follow-up's first email, days and whether it replies in thread.
+	FollowUpOfItemID  string `json:"follow_up_of_item_id,omitempty"`
+	FollowUpAfterDays int32  `json:"follow_up_after_days,omitempty"`
+	InThread          *bool  `json:"in_thread,omitempty"`
+	NeedsResponse     bool   `json:"needs_response,omitempty"`
+	PublishPRURL      string `json:"publish_pr_url,omitempty"`
 }
 
 func gtmItem(i gtm.Item, full bool) gtmItemView {
@@ -517,7 +523,11 @@ func gtmItem(i gtm.Item, full bool) gtmItemView {
 		Status: gtmShort(gtmItemStatus, string(i.Status)), ScheduledAt: gtmTimeOut(i.ScheduledAt),
 		CampaignID: i.CampaignID, BodyMD: i.BodyMD, EmailTo: i.EmailTo, EmailSubject: i.EmailSubject,
 		PublishedURL: i.PublishedURL, SentAt: gtmTimeOut(i.SentAt), Revision: i.Revision, ContactID: i.ContactID,
-		ContactNote: i.ContactNote,
+		ContactNote: i.ContactNote, FollowUpOfItemID: i.FollowUpOfItemID, FollowUpAfterDays: i.FollowUpAfterDays,
+		NeedsResponse: i.NeedsResponse, PublishPRURL: i.PublishPRURL,
+	}
+	if i.FollowUpOfItemID != "" {
+		v.InThread = &i.InThread
 	}
 	if !full {
 		v.BodyMD, v.BodyTruncated = gtmPreview(i.BodyMD)
@@ -1013,9 +1023,14 @@ type ListGtmCalendarParams struct {
 	Status     string `json:"status,omitempty" jsonschema:"enum=DRAFT,enum=REVIEW,enum=APPROVED,enum=SCHEDULED,enum=SENT,enum=PUBLISHED,enum=PAUSED,description=Only items in this status."`
 	PageSize   int    `json:"page_size,omitempty" jsonschema:"description=Items per page: default 20; at most 50."`
 	PageToken  string `json:"page_token,omitempty" jsonschema:"description=next_page_token from the previous page."`
+	DueBefore  string `json:"due_before,omitempty" jsonschema:"description=Only follow-ups due before this (YYYY-MM-DD or RFC 3339; now for the ones due now): not yet sent\\, dated before it."`
+	FollowUpOf string `json:"follow_up_of,omitempty" jsonschema:"description=Only this email's follow-ups."`
+	// NeedsResponse filters on the thread's reply state.
+	NeedsResponse *bool  `json:"needs_response,omitempty" jsonschema:"description=true: only sent emails whose thread waits on a response from us; false: only the others."`
+	ContactID     string `json:"contact_id,omitempty" jsonschema:"description=Only the items for this contact (list_gtm_prospects id)."`
 }
 
-const listGtmCalendarDescription = "List the org's GTM items (posts, emails, videos, pitches, ads), the content calendar: scheduled ones soonest first, then the rest newest first. from and to make it a calendar range (from inclusive, to exclusive; either one lists only scheduled items). Filter by format, channel, campaign or status, or read one whole with id. Each item shows its id, title, format, channel, status, scheduled_at and revision; save_gtm_item needs the id and revision to edit one."
+const listGtmCalendarDescription = "List the org's GTM items (posts, emails, videos, pitches, ads), the content calendar: scheduled ones soonest first, then the rest newest first. from and to make it a calendar range (from inclusive, to exclusive; either one lists only scheduled items). Filter by format, channel, campaign, status or contact, list an email's follow-ups (follow_up_of), the follow-ups due (due_before, e.g. now) or the sent emails waiting on our response (needs_response), or read one whole with id. Each item shows its id, title, format, channel, status, scheduled_at and revision; save_gtm_item needs the id and revision to edit one."
 
 func listGtmCalendar(ctx context.Context, svc GTMService, actor gtm.Actor, p ListGtmCalendarParams) ToolResponse {
 	if id := strings.TrimSpace(p.ID); id != "" {
@@ -1033,9 +1048,20 @@ func listGtmCalendar(ctx context.Context, svc GTMService, actor gtm.Actor, p Lis
 	if err != nil {
 		return NewTextErrorResponse(err.Error())
 	}
+	due, err := gtmDueBefore(p.DueBefore)
+	if err != nil {
+		return NewTextErrorResponse(err.Error())
+	}
 	in := gtm.ListItemsInput{
 		Format: gtm.ItemFormat(gtmLong(gtmItemFormat, p.Format)), Status: gtm.ItemStatus(gtmLong(gtmItemStatus, p.Status)),
 		ScheduledFrom: from, ScheduledTo: to, PageSize: gtmPage(p.PageSize), PageToken: p.PageToken,
+		DueBefore: due, NeedsResponse: p.NeedsResponse,
+	}
+	if c := strings.TrimSpace(p.FollowUpOf); c != "" {
+		in.FollowUpOf = &c
+	}
+	if c := strings.TrimSpace(p.ContactID); c != "" {
+		in.ContactID = &c
 	}
 	if c := strings.TrimSpace(p.CampaignID); c != "" {
 		in.CampaignID = &c
@@ -1058,22 +1084,26 @@ func listGtmCalendar(ctx context.Context, svc GTMService, actor gtm.Actor, p Lis
 }
 
 type SaveGtmItemParams struct {
-	ID               string    `json:"id,omitempty" jsonschema:"description=The item to edit. Omit to create one."`
-	ExpectedRevision int32     `json:"expected_revision,omitempty" jsonschema:"description=The revision you read. Required to edit."`
-	Status           string    `json:"status,omitempty" jsonschema:"enum=DRAFT,enum=REVIEW,description=DRAFT (the default) or REVIEW: ready for a person to review. Nothing else."`
-	Format           string    `json:"format,omitempty" jsonschema:"enum=SHORT_POST,enum=LONG_POST,enum=EMAIL,enum=COLD_OUTREACH,enum=VIDEO,enum=MEDIA_PITCH,enum=AD,enum=OTHER,description=What it is. Required to create. EMAIL and COLD_OUTREACH are emails: they need email_to and email_subject and are sent only with send_gtm_email."`
-	Title            *string   `json:"title,omitempty" jsonschema:"description=Required to create."`
-	BodyMD           *string   `json:"body_md,omitempty" jsonschema:"description=The content in markdown: the post\\, the email body\\, the script."`
-	ChannelID        *string   `json:"channel_id,omitempty" jsonschema:"description=Where it goes out (list_gtm_channels id). On an edit an empty string takes it off its channel."`
-	CampaignID       *string   `json:"campaign_id,omitempty" jsonschema:"description=The campaign it is part of. On an edit an empty string unlinks it."`
-	ScheduledAt      string    `json:"scheduled_at,omitempty" jsonschema:"description=When it is planned to go out (RFC 3339 or YYYY-MM-DD): a date on the calendar\\, which never publishes it."`
-	ClearScheduledAt bool      `json:"clear_scheduled_at,omitempty" jsonschema:"description=Take it off the calendar date."`
-	EmailTo          *[]string `json:"email_to,omitempty" jsonschema:"description=An email's recipients (bare addresses). On an edit it replaces the list."`
-	EmailSubject     *string   `json:"email_subject,omitempty" jsonschema:"description=An email's subject."`
-	ContactID        *string   `json:"contact_id,omitempty" jsonschema:"description=The contact it is for (list_gtm_prospects id). An EMAIL or COLD_OUTREACH item with no email_to goes to the contact's address\\, and saving it moves the contact to DRAFTED in the item's campaign. An email for a suppressed contact is refused. On an edit an empty string unlinks it."`
+	ID                string    `json:"id,omitempty" jsonschema:"description=The item to edit. Omit to create one."`
+	ExpectedRevision  int32     `json:"expected_revision,omitempty" jsonschema:"description=The revision you read. Required to edit."`
+	Status            string    `json:"status,omitempty" jsonschema:"enum=DRAFT,enum=REVIEW,description=DRAFT (the default) or REVIEW: ready for a person to review. Nothing else."`
+	Format            string    `json:"format,omitempty" jsonschema:"enum=SHORT_POST,enum=LONG_POST,enum=EMAIL,enum=COLD_OUTREACH,enum=VIDEO,enum=MEDIA_PITCH,enum=AD,enum=OTHER,description=What it is. Required to create. EMAIL and COLD_OUTREACH are emails: they need email_to and email_subject and are sent only with send_gtm_email."`
+	Title             *string   `json:"title,omitempty" jsonschema:"description=Required to create."`
+	BodyMD            *string   `json:"body_md,omitempty" jsonschema:"description=The content in markdown: the post\\, the email body\\, the script."`
+	ChannelID         *string   `json:"channel_id,omitempty" jsonschema:"description=Where it goes out (list_gtm_channels id). On an edit an empty string takes it off its channel."`
+	CampaignID        *string   `json:"campaign_id,omitempty" jsonschema:"description=The campaign it is part of. On an edit an empty string unlinks it."`
+	ScheduledAt       string    `json:"scheduled_at,omitempty" jsonschema:"description=When it is planned to go out (RFC 3339 or YYYY-MM-DD): a date on the calendar\\, which never publishes it."`
+	ClearScheduledAt  bool      `json:"clear_scheduled_at,omitempty" jsonschema:"description=Take it off the calendar date."`
+	EmailTo           *[]string `json:"email_to,omitempty" jsonschema:"description=An email's recipients (bare addresses). On an edit it replaces the list."`
+	EmailSubject      *string   `json:"email_subject,omitempty" jsonschema:"description=An email's subject."`
+	ContactID         *string   `json:"contact_id,omitempty" jsonschema:"description=The contact it is for (list_gtm_prospects id). An EMAIL or COLD_OUTREACH item with no email_to goes to the contact's address\\, and saving it moves the contact to DRAFTED in the item's campaign. An email for a suppressed contact is refused. On an edit an empty string unlinks it."`
+	FollowUpOfItemID  *string   `json:"follow_up_of_item_id,omitempty" jsonschema:"description=Makes this email a follow-up of that email (its id). Needs follow_up_after_days. A new follow-up takes the first email's channel\\, campaign\\, contact and recipients when you give none; its date is set for you (the first email's send date plus the days)\\, so give no scheduled_at. On an edit an empty string makes it no follow-up."`
+	FollowUpAfterDays *int32    `json:"follow_up_after_days,omitempty" jsonschema:"minimum=1,maximum=60,description=A follow-up's days after its first email is sent (1 to 60)."`
+	InThread          *bool     `json:"in_thread,omitempty" jsonschema:"description=Whether a follow-up replies in its first email's Gmail thread (the default: true). In thread its subject is the first email's as Re: <subject>\\, set for you: give no email_subject. false sends it as a new email."`
+	PublishPRURL      *string   `json:"publish_pr_url,omitempty" jsonschema:"description=The pull request you opened for this post on the site repo (http or https). You may record it alone on an approved post. Not for emails. On an edit an empty string clears it."`
 }
 
-const saveGtmItemDescription = "Draft a GTM item (a post, email, video script, media pitch or ad) or edit one: format, channel_id, title, body_md, scheduled_at, its campaign link, and for an email (EMAIL or COLD_OUTREACH) email_to and email_subject, or contact_id for a prospect (its address becomes email_to when you give none). An item you save is DRAFT or REVIEW, and you edit only DRAFT and REVIEW items; set REVIEW when it is ready for a person. scheduled_at puts it on the calendar and never publishes it. This never publishes or sends anything: a person approves an item, posts it and records where it went out; an approved email goes out only through send_gtm_email with their approval card. Check claims first with check_gtm_claims. Edit with id and expected_revision; fields you omit are left alone."
+const saveGtmItemDescription = "Draft a GTM item (a post, email, video script, media pitch or ad) or edit one: format, channel_id, title, body_md, scheduled_at, its campaign link, and for an email (EMAIL or COLD_OUTREACH) email_to and email_subject, or contact_id for a prospect (its address becomes email_to when you give none). An item you save is DRAFT or REVIEW, and you edit only DRAFT and REVIEW items; set REVIEW when it is ready for a person. scheduled_at puts it on the calendar and never publishes it. This never publishes or sends anything: a person approves an item, posts it and records where it went out; an approved email goes out only through send_gtm_email with their approval card. An email may follow up another (follow_up_of_item_id and follow_up_after_days): it falls due that many days after the first one is sent, replies in its Gmail thread unless in_thread is false, and is paused when the recipient replies. A blog publisher records the pull request it opened with publish_pr_url. Check claims first with check_gtm_claims. Edit with id and expected_revision; fields you omit are left alone."
 
 func saveGtmItem(ctx context.Context, svc GTMService, actor gtm.Actor, p SaveGtmItemParams) ToolResponse {
 	var status *gtm.ItemStatus
@@ -1105,7 +1135,9 @@ func saveGtmItem(ctx context.Context, svc GTMService, actor gtm.Actor, p SaveGtm
 			Format: gtm.ItemFormat(gtmLong(gtmItemFormat, p.Format)), Title: *p.Title, BodyMD: ptr.From(p.BodyMD),
 			ChannelID: strings.TrimSpace(ptr.From(p.ChannelID)), CampaignID: strings.TrimSpace(ptr.From(p.CampaignID)),
 			ScheduledAt: at, EmailSubject: ptr.From(p.EmailSubject),
-			ContactID: strings.TrimSpace(ptr.From(p.ContactID)),
+			ContactID:        strings.TrimSpace(ptr.From(p.ContactID)),
+			FollowUpOfItemID: strings.TrimSpace(ptr.From(p.FollowUpOfItemID)), FollowUpAfterDays: ptr.From(p.FollowUpAfterDays),
+			InThread: p.InThread, PublishPRURL: strings.TrimSpace(ptr.From(p.PublishPRURL)),
 		}
 		if status != nil {
 			in.Status = *status
@@ -1123,6 +1155,8 @@ func saveGtmItem(ctx context.Context, svc GTMService, actor gtm.Actor, p SaveGtm
 		ID: id, ExpectedRevision: p.ExpectedRevision, Title: p.Title, BodyMD: p.BodyMD, ChannelID: trimPtr(p.ChannelID),
 		CampaignID: trimPtr(p.CampaignID), ScheduledAt: at, ClearScheduledAt: p.ClearScheduledAt,
 		EmailTo: emailTo, EmailSubject: p.EmailSubject, Status: status, ContactID: trimPtr(p.ContactID),
+		FollowUpOfItemID: trimPtr(p.FollowUpOfItemID), FollowUpAfterDays: p.FollowUpAfterDays, InThread: p.InThread,
+		PublishPRURL: trimPtr(p.PublishPRURL),
 	}
 	if p.Format != "" {
 		f := gtm.ItemFormat(gtmLong(gtmItemFormat, p.Format))
@@ -1133,6 +1167,15 @@ func saveGtmItem(ctx context.Context, svc GTMService, actor gtm.Actor, p SaveGtm
 		return gtmFailure(err, gtmNotFound("item", id, ToolListGtmCalendar), true)
 	}
 	return gtmJSON(gtmItem(it, true))
+}
+
+// gtmDueBefore is due_before: "now", a date or a time; nil for none.
+func gtmDueBefore(s string) (*time.Time, error) {
+	if strings.EqualFold(strings.TrimSpace(s), "now") {
+		now := time.Now().UTC()
+		return &now, nil
+	}
+	return gtmTime("due_before", s)
 }
 
 func trimPtr(s *string) *string {
