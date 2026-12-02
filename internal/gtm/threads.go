@@ -164,24 +164,65 @@ func (s *service) refreshThread(ctx context.Context, actor Actor, row *store.Gtm
 		s.log.WarnContext(ctx, "gtm: reading a sent email's thread from Gmail failed", append(attrs, "error", err)...)
 		return false, noteGmailFailed
 	}
+	if _, err := s.storeThread(ctx, actor, row, thread, ""); err != nil {
+		s.log.WarnContext(ctx, "gtm: storing a sent email's thread failed", append(attrs, "error", err)...)
+		return false, noteStoreFailed
+	}
+	return true, ""
+}
+
+// threadStored is what storeThread did.
+type threadStored struct {
+	// stored counts the rows written (new messages, and Message-IDs filled
+	// in on stored ones).
+	stored int
+	// replied: the thread holds a reply that is not an auto-reply.
+	replied bool
+}
+
+// storeThread stores thread's messages on row (each skipped when stored
+// already), recomputes row's reply state and, when the thread holds a reply
+// that is not an auto-reply, moves row's contact in its campaign to REPLIED,
+// all in one transaction. A message is FETCH but triggerID's, which is
+// TRIGGER (the reply watcher's own).
+func (s *service) storeThread(ctx context.Context, actor Actor, row *store.GtmItem, thread GmailThread, triggerID string) (threadStored, error) {
+	var out threadStored
 	rows := make([]*store.GtmEmailMessage, 0, len(thread.Messages))
 	for _, m := range thread.Messages {
 		if m.ID == "" {
 			continue
 		}
-		rows = append(rows, s.fetchedMessage(actor.OrgID, row.ID, row.GmailThreadID, m))
+		r := s.fetchedMessage(actor.OrgID, row.ID, row.GmailThreadID, m)
+		if m.ID == triggerID {
+			r.IngestedVia = string(IngestedViaTrigger)
+		}
+		if EmailDirection(r.Direction) == EmailInbound && !r.AutoReply {
+			out.replied = true
+		}
+		rows = append(rows, r)
 	}
-	err = s.store.InTx(ctx, func(ctx context.Context) error {
-		if _, err := s.store.PutEmailMessages(ctx, rows); err != nil {
+	err := s.store.InTx(ctx, func(ctx context.Context) error {
+		n, err := s.store.PutEmailMessages(ctx, rows)
+		if err != nil {
 			return err
 		}
-		return s.recomputeReplyState(ctx, actor.OrgID, row.ID)
+		out.stored = n
+		if err := s.recomputeReplyState(ctx, actor.OrgID, row.ID); err != nil {
+			return err
+		}
+		if out.replied && row.CampaignID != nil && row.ContactID != nil {
+			// The automatic forward move (advanceProspect): a contact past
+			// REPLIED (MEETING) or there already stays where it is.
+			if err := s.advanceProspect(ctx, actor, *row.CampaignID, *row.ContactID, row.ID, ProspectReplied); err != nil {
+				return err
+			}
+		}
+		// TODO(N8): pause the item's follow-ups on a reply (out.replied),
+		// in this transaction.
+		// TODO(N12): write the REPLY_RECEIVED CRM outbox row here.
+		return nil
 	})
-	if err != nil {
-		s.log.WarnContext(ctx, "gtm: storing a sent email's thread failed", append(attrs, "error", err)...)
-		return false, noteStoreFailed
-	}
-	return true, ""
+	return out, err
 }
 
 // recomputeReplyState writes an item's needs_response and last_inbound_at

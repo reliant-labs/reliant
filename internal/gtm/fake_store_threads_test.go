@@ -92,6 +92,23 @@ func (f *fakeStore) RecordSendConnection(_ context.Context, orgID, id, hash, con
 	return nil
 }
 
+func (f *fakeStore) ListSentItemsInThread(_ context.Context, orgID, threadID, sentBy string) ([]*store.GtmItem, error) {
+	var out []*store.GtmItem
+	for _, it := range f.items {
+		if it.OrgID == orgID && it.GmailThreadID == threadID && it.SentBy == sentBy && ItemStatus(it.Status) == ItemSent {
+			c := *it
+			out = append(out, &c)
+		}
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if !out[i].SentAt.Equal(*out[j].SentAt) {
+			return out[i].SentAt.Before(*out[j].SentAt)
+		}
+		return out[i].ID < out[j].ID
+	})
+	return out, nil
+}
+
 func (f *fakeStore) RecordThreadID(_ context.Context, orgID, itemID, threadID string) error {
 	if it := f.sentItem(orgID, itemID); it != nil && ItemStatus(it.Status) == ItemSent && it.GmailThreadID == "" {
 		it.GmailThreadID = threadID

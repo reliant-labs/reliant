@@ -196,6 +196,9 @@ const (
 	// A sent GTM email's stored thread (read-only; withheld from unattended
 	// runs unless a step names it).
 	ToolGetGtmThread = "get_gtm_thread"
+	// The reply watcher's step: record a new Gmail message as a reply to a
+	// sent GTM email.
+	ToolRecordGtmReply = "record_gtm_reply"
 )
 
 // AllToolNames returns all known tool names for validation.
@@ -215,7 +218,7 @@ var AllToolNames = []string{
 	ToolListGtmCampaignSteps, ToolUpdateGtmCampaignStep,
 	ToolSaveGtmProspect, ToolListGtmProspects, ToolSetGtmProspectStatus,
 	ToolGetGtmDraftingBrief, ToolGetGtmCampaignBrief, ToolListGtmAngles, ToolSaveGtmAngle,
-	ToolGetGtmThread,
+	ToolGetGtmThread, ToolRecordGtmReply,
 	ToolProveTest,
 	ToolFetch, ToolWebSearch,
 	ToolCreatePlan, ToolUpdatePlan, ToolGetPlan,

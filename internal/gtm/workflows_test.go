@@ -470,6 +470,8 @@ func TestRequiredTools(t *testing.T) {
 	def := "name: x\nnodes:\n  - id: a\n    args:\n      tools: [b_tool, \"tag:web\", \"mcp__apollo__*\", \"mcp__crm__x\", \"!shell\", \"gtm_*\", \"{{ inputs.tools }}\", a_tool]\n  - id: b\n    args:\n      tools: [a_tool, c_tool]\n"
 	assert.Equal(t, []string{"a_tool", "b_tool", "c_tool"}, RequiredTools(def))
 	assert.Empty(t, RequiredTools("- not: [a mapping"))
+	invoke := "name: x\nnodes:\n  - id: a\n    type: invoke_tool\n    tool: d_tool\n  - id: b\n    type: compute\n    tool: not_a_tool\n"
+	assert.Equal(t, []string{"d_tool"}, RequiredTools(invoke), "an invoke_tool node's tool, and only its")
 }
 
 // An org-less workflow that took another org between the read and the stamp:

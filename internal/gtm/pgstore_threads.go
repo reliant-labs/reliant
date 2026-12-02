@@ -68,6 +68,19 @@ func (p pgStore) RecordSendConnection(ctx context.Context, orgID, id, hash, conn
 	return execUpdated(res, err, "record gtm item send connection")
 }
 
+func (p pgStore) ListSentItemsInThread(ctx context.Context, orgID, threadID, sentBy string) ([]*store.GtmItem, error) {
+	rows, err := store.ListGtmItem(ctx, p.db,
+		orm.WhereEq(store.GtmItemFieldOrgID, orgID),
+		orm.WhereEq(store.GtmItemFieldGmailThreadID, threadID),
+		orm.WhereEq(store.GtmItemFieldSentBy, sentBy),
+		orm.WhereEq(store.GtmItemFieldStatus, string(ItemSent)),
+		orm.WithOrderBy("sent_at ASC, id ASC", orm.Asc), orm.WithLimit(maxThreadItems))
+	if err != nil {
+		return nil, fmt.Errorf("list gtm items in thread: %w", err)
+	}
+	return rows, nil
+}
+
 func (p pgStore) RecordThreadID(ctx context.Context, orgID, itemID, threadID string) error {
 	_, err := p.db.Exec(ctx, `UPDATE gtm_items SET gmail_thread_id = $1
 		WHERE org_id = $2 AND id = $3 AND status = $4 AND gmail_thread_id = ''`,

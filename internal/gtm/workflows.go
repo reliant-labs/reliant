@@ -813,7 +813,8 @@ func CheckWorkflowTemplateDefinition(def string) error {
 }
 
 // RequiredTools is the agent tools a workflow definition names in its nodes'
-// tools lists (args.tools), sorted and once each: every literal name but an
+// tools lists (args.tools) and as its invoke_tool nodes' tool, sorted and
+// once each: every literal name but an
 // MCP tool (mcp__…, the run's machine supplies it), a tag (tag:…), a glob, an
 // exclusion (!…) or an expression ({{…}}). Undecodable YAML names none: its
 // own checks refuse it.
@@ -826,8 +827,16 @@ func RequiredTools(definition string) []string {
 	var walk func(n *yaml.Node)
 	walk = func(n *yaml.Node) {
 		if n.Kind == yaml.MappingNode {
+			invoke := false
+			for i := 0; i+1 < len(n.Content); i += 2 {
+				invoke = invoke || (n.Content[i].Value == "type" && n.Content[i+1].Value == "invoke_tool")
+			}
 			for i := 0; i+1 < len(n.Content); i += 2 {
 				key, val := n.Content[i], n.Content[i+1]
+				// An invoke_tool node's tool, with no model.
+				if invoke && key.Value == "tool" && val.Kind == yaml.ScalarNode && literalTool(val.Value) {
+					seen[val.Value] = true
+				}
 				if key.Value == "tools" && val.Kind == yaml.SequenceNode {
 					for _, item := range val.Content {
 						if item.Kind == yaml.ScalarNode && literalTool(item.Value) {
