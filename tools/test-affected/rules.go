@@ -23,11 +23,6 @@ const (
 	// this branch whose version is at or below origin/main's newest
 	// (migrationorder.go).
 	laneMigOrder lane = "migration-order"
-	// laneWebDemo is not a test runner either: it builds the forge demo
-	// bundle (frontends/web's `vite build --mode demo`), whose
-	// vite-plugin-demo-bundle.ts guard fails on a Reliant-only module in it.
-	// tsc -b cannot see that (#2669 passed it and failed the demo build).
-	laneWebDemo lane = "web-demo"
 	// laneWebBuild is not a test runner either: it builds the renderer as a
 	// release does (frontends/web's production `vite build`) and verifies the
 	// bundle. vitest and tsc -b cannot see what only the bundler resolves:
@@ -36,7 +31,7 @@ const (
 	laneWebBuild lane = "web-build"
 )
 
-var allLanes = []lane{laneGo, laneWeb, laneElectron, laneForgeGen, laneDocGen, laneMigOrder, laneWebDemo, laneWebBuild}
+var allLanes = []lane{laneGo, laneWeb, laneElectron, laneForgeGen, laneDocGen, laneMigOrder, laneWebBuild}
 
 // webBuildInputs are the files the renderer's release build reads that are
 // not web sources: its vite config, the plugins that config imports, and its
@@ -45,15 +40,6 @@ var allLanes = []lane{laneGo, laneWeb, laneElectron, laneForgeGen, laneDocGen, l
 // runs the build too, through the web lane's FULL reasons.
 var webBuildInputs = []string{
 	"frontends/web/vite.config.ts", "frontends/web/vite-plugin-*.ts", "frontends/web/index.html",
-}
-
-// demoBuildInputs are the files the forge demo build reads that are not
-// modules in its import graph (WebGraph.Demo): its vite config and plugins
-// and its HTML entry. A change to the web lane's dependencies or build config
-// (the web-config rule) runs the demo build as well, through the web lane's
-// FULL reasons.
-var demoBuildInputs = []string{
-	"frontends/web/vite.config.ts", "frontends/web/vite-plugin-*.ts", "frontends/web/demo.html",
 }
 
 // forgeInputs are the paths `forge generate` reads (protos, migrations,
@@ -410,12 +396,12 @@ var rules = []rule{
 	},
 	{
 		id:       "web-static",
-		patterns: []string{"frontends/web/index.html", "frontends/web/demo.html", "frontends/web/public/**", "frontends/web/design-sandbox/**"},
+		patterns: []string{"frontends/web/index.html", "frontends/web/public/**", "frontends/web/design-sandbox/**"},
 		note:     "served assets: only tests that name the file run",
 	},
 	{
-		// The forge demo's capture and smoke scripts (run by hand, never by
-		// vitest): the fixtures test reads the capture script's text, a web
+		// The public demo's capture scripts (run by hand after a forge bump,
+		// never by vitest): the fixtures test reads the capture script's text, a web
 		// module importing one reaches it through the import graph, and the
 		// tests that walk frontends/web/ run as for any web module.
 		// Unclaimed, each edit ran every lane in full (cp#2189: 8 of 60 merge
@@ -423,7 +409,7 @@ var rules = []rule{
 		id:       "web-demo-scripts",
 		patterns: []string{"frontends/web/scripts/demo/**"},
 		webSrc:   true,
-		note:     "the forge demo's scripts: only tests that import or name the file run",
+		note:     "the public demo's scripts: only tests that import or name the file run",
 	},
 	{
 		// sdk/go is its own Go module (go.mod), which the root `go list ./...`
