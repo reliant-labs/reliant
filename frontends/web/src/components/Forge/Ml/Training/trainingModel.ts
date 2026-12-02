@@ -66,6 +66,8 @@ export function listKpis(runs: readonly MlRun[], now: number): ListKpis {
   const weekAgo = now - 7 * 24 * 3600_000;
   let gpuHours = 0;
   let usd = 0;
+  let priced = false;
+  let missingPrice = false;
   let failures = 0;
   let restarts = 0;
   let gpus = 0;
@@ -85,11 +87,17 @@ export function listKpis(runs: readonly MlRun[], now: number): ListKpis {
         const h = (ms / 3600_000) * a.worldSize;
         gpuHours += h;
         usd += h * price;
+        if (h > 0) {
+          if (a.cost?.priced && a.cost.gpuHours > 0) priced = true;
+          else missingPrice = true;
+        }
         const ended = tsMs(a.endedAt);
         if (ended !== null && ended >= weekAgo && isFailure(a)) failures++;
         const queued = tsMs(a.queuedAt);
         if (a.n > 1 && queued !== null && queued >= weekAgo) restarts++;
-        if (isRunning(a) && activeRun(run) && a.spans.some((s) => !s.end && s.state !== "queued")) gpus += a.worldSize;
+        // An attempt with no spans (an observed run's list row may omit them) holds its GPUs while it has not ended.
+        const holding = a.spans.length ? a.spans.some((s) => !s.end && s.state !== "queued") : tsMs(a.runningAt) !== null && tsMs(a.endedAt) === null;
+        if (isRunning(a) && activeRun(run) && holding) gpus += a.worldSize;
       }
     }
     if (activeRun(run) && run.cost) {
@@ -103,7 +111,7 @@ export function listKpis(runs: readonly MlRun[], now: number): ListKpis {
     gpusInUse: gpus,
     goodput: allocated > 0 ? productive / allocated : Number.NaN,
     gpuHours24h: gpuHours,
-    usd24h: usd,
+    usd24h: priced && !missingPrice ? usd : Number.NaN,
     failures7d: failures,
     restarts7d: restarts,
   };
@@ -203,8 +211,21 @@ export function failureCards(run: MlRun): FailureCard[] {
 
 /** What failures cost the run: the sum of every recovery's GPU-hours and dollars lost. */
 export function lostToFailures(run: MlRun): { gpuHours: number; usd: number; count: number } {
-  const cards = failureCards(run);
-  return { gpuHours: cards.reduce((s, c) => s + c.gpuHoursLost, 0), usd: cards.reduce((s, c) => s + c.usdLost, 0), count: cards.length };
+  return lostSum(run, failureCards(run));
+}
+
+/**
+ * Sums the cards' losses. Dollars are NaN ("not collected") when nothing on the
+ * run is priced: a run observed from the cluster has no price sheet, and $0
+ * would claim the failures were free.
+ */
+function lostSum(run: MlRun, cards: readonly FailureCard[]): { gpuHours: number; usd: number; count: number } {
+  const priced = Boolean(run.cost?.priced) || cards.some((c) => c.usdLost > 0);
+  return {
+    gpuHours: cards.reduce((s, c) => s + c.gpuHoursLost, 0),
+    usd: priced ? cards.reduce((s, c) => s + c.usdLost, 0) : Number.NaN,
+    count: cards.length,
+  };
 }
 
 /** The order "where the time went" draws categories in: productive first, then waste by kind. */
@@ -435,9 +456,18 @@ export interface ScopedNumbers {
  * phase's (its attempts summed, its failures), or an attempt's (its steps, its
  * world size, its cost, and the failure that ended it).
  */
+/**
+ * The run's goodput, NaN when not collected. proto3 cannot tell an unset double
+ * from 0, and an observed run's control plane leaves it unset when it cannot
+ * compute it, so an observed 0 is "not collected", never 0%.
+ */
+export const runGoodput = (run: MlRun): number => (run.launchedVia === "observed" && run.goodput === 0 ? Number.NaN : run.goodput);
+
+const runStart = (run: MlRun) => tsMs(run.startedAt) ?? tsMs(run.createdAt);
+
 export function scopedNumbers(run: MlRun, phase: MlPhase | null, attempt: MlAttempt | null, phaseScoped: boolean, now: number): ScopedNumbers {
   const cards = failureCards(run);
-  const sum = (cs: FailureCard[]) => ({ gpuHours: cs.reduce((s, c) => s + c.gpuHoursLost, 0), usd: cs.reduce((s, c) => s + c.usdLost, 0), count: cs.length });
+  const sum = (cs: FailureCard[]) => lostSum(run, cs);
   if (phase && attempt) {
     const start = tsMs(attempt.runningAt) ?? tsMs(attempt.queuedAt);
     const end = tsMs(attempt.endedAt);
@@ -476,10 +506,10 @@ export function scopedNumbers(run: MlRun, phase: MlPhase | null, attempt: MlAtte
     scopeLabel: "whole run",
     step: num(run.step),
     totalSteps: num(run.totalSteps),
-    ranSeconds: null,
+    ranSeconds: runStart(run) !== null ? ((tsMs(run.endedAt) ?? now) - runStart(run)!) / 1000 : null,
     etaSeconds: run.etaSeconds ?? null,
     accelerators: run.accelerators,
-    goodput: run.goodput,
+    goodput: runGoodput(run),
     gpuHours: run.cost?.gpuHours ?? Number.NaN,
     usd: run.cost?.usd ?? Number.NaN,
     lost: sum(cards),

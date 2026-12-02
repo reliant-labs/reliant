@@ -43,8 +43,8 @@
 // someone re-vendored: a verdict that changed with no change here. Being
 // BEHIND control-plane main is a lag, not a defect of the change under review,
 // and wire compatibility with the server is control-plane's gate to enforce
-// (control-plane scripts/check-vendored-proto.sh fails a control-plane change
-// that reliant's vendored client cannot survive). Lag is reported by
+// (a control-plane gate fails a control-plane change that reliant's vendored
+// client cannot survive). Lag is reported by
 //
 //   --upstream  compare against CONTROL_PLANE_DIR's checked-out tree (control-
 //               plane main, in .github/workflows/cp-contract-drift.yml), print
@@ -436,8 +436,8 @@ if (upstream) {
         problems.join("\n") +
         "\n```\n\n" +
         "Not a gate: pull requests are judged against `SOURCE`, not control-plane main.\n" +
-        "control-plane's own gate (`scripts/check-vendored-proto.sh`) blocks a control-plane\n" +
-        "change this copy could not survive, so this is a lag, not a break. Re-vendor:\n\n" +
+        "control-plane's own gate blocks a control-plane change this copy could not\n" +
+        "survive, so this is a lag, not a break. Re-vendor:\n\n" +
         "```bash\n" +
         "CONTROL_PLANE_DIR=<a control-plane checkout at main> task contract:controlplane:sync\n" +
         "```\n\n" +

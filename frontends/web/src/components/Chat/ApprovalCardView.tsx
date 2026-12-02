@@ -63,7 +63,7 @@ export function ApprovalCardView({ title, bodyMarkdown, hideLead, className }: A
           </summary>
           <ul className="ml-2 mt-1 space-y-1 border-l border-border-subtle pl-4 font-mono text-code text-muted-foreground">
             {card.details.map((line, index) => (
-              <li key={index} className="break-words">
+              <li key={index} className="whitespace-pre-wrap break-words">
                 {line}
               </li>
             ))}
