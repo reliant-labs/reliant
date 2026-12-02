@@ -32,14 +32,11 @@ export interface PrReviewConfig {
 /** What each entry point needs: the server handles both webhooks; setup only talks to Engine. */
 export type ConfigRole = "server" | "setup";
 
+// RELIANT_WEBHOOK_SECRETS is not required: setup.ts mints it, and setup needs
+// the server's URL, which exists only once the server is deployed. Until it is
+// set, /engine refuses every delivery (app.ts).
 const REQUIRED: Record<ConfigRole, string[]> = {
-  server: [
-    "RELIANT_ENGINE_KEY",
-    "GITHUB_WEBHOOK_SECRET",
-    "RELIANT_WEBHOOK_SECRETS",
-    "PR_REVIEW_REPOS",
-    "PR_REVIEW_GITHUB_CONNECTION",
-  ],
+  server: ["RELIANT_ENGINE_KEY", "GITHUB_WEBHOOK_SECRET", "PR_REVIEW_REPOS", "PR_REVIEW_GITHUB_CONNECTION"],
   setup: ["RELIANT_ENGINE_KEY", "PR_REVIEW_REPOS", "PR_REVIEW_PUBLIC_URL"],
 };
 

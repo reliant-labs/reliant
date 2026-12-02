@@ -59,7 +59,7 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
 }
 
 const port = Number(process.env.PORT ?? 8080);
-createServer((req, res) => {
+const server = createServer((req, res) => {
   handle(req, res).catch((err: unknown) => {
     console.log(JSON.stringify({ at: new Date().toISOString(), kind: "server_error", error: String(err) }));
     if (!res.headersSent) res.writeHead(500);
@@ -68,3 +68,13 @@ createServer((req, res) => {
 }).listen(port, () => {
   console.log(JSON.stringify({ at: new Date().toISOString(), kind: "listening", port, repos: config.repos }));
 });
+
+// A rollout stops the old pod with SIGTERM: finish the requests in flight
+// (GitHub and Engine both retry a delivery that got no answer), then exit.
+for (const signal of ["SIGTERM", "SIGINT"] as const) {
+  process.once(signal, () => {
+    console.log(JSON.stringify({ at: new Date().toISOString(), kind: "shutdown", signal }));
+    server.close(() => process.exit(0));
+    server.closeIdleConnections();
+  });
+}

@@ -41,7 +41,7 @@ dogfood of Engine; the plan, and what it is meant to prove, is
 | `RELIANT_ENGINE_KEY` | The app key. Required. |
 | `RELIANT_ENGINE_URL` | Engine's base URL; default the SDK's. |
 | `GITHUB_WEBHOOK_SECRET` | The GitHub webhook's secret (content type `application/json`; events: pull requests, issue comments). Required by the server. |
-| `RELIANT_WEBHOOK_SECRETS` | The Engine endpoint's `whsec_` secret, comma-separated (two during a rotation). Required by the server; `setup.ts` prints it. |
+| `RELIANT_WEBHOOK_SECRETS` | The Engine endpoint's `whsec_` secret, comma-separated (two during a rotation). `setup.ts` prints it. Until it is set the server runs, and `/engine` refuses every delivery with 503. |
 | `PR_REVIEW_REPOS` | `owner/repo` allowlist, comma-separated. Required. |
 | `PR_REVIEW_GITHUB_CONNECTION` | The organization's GitHub connection id the workflow uses. Required by the server. |
 | `PR_REVIEW_WORKFLOW` | Default `pr-review`; `pr-review@prod` pins a label. |
@@ -52,3 +52,21 @@ dogfood of Engine; the plan, and what it is meant to prove, is
 | `PORT` | Default 8080. |
 
 `src/pr-review.test.ts` runs all of it against the in-process Engine (`src/test/fake-engine.ts`).
+
+## Deploying
+
+This directory is also a forge app, `engine-dogfood` (`forge.yaml`, `deploy/kcl/`): one env,
+`prod`, on Reliant hosting. The `Dockerfile` builds `@reliantlabs/engine` from this checkout,
+through the named build contexts `workloads.k` declares. The secrets are `forge.ManagedSecret`
+references with no values. `PR_REVIEW_REPOS`, `PR_REVIEW_SAMPLE_PERCENT` and
+`PR_REVIEW_GITHUB_CONNECTION` are literals in `deploy/kcl/prod/main.k`.
+
+```bash
+reliant forge env render prod          # what prod runs
+reliant forge lint
+docker buildx build --build-context engine=../.. --build-context sdkts=../../.. \
+  --build-context web=../../../../../frontends/web -t pr-review .
+```
+
+Deploying is a cutover step that needs the owner's go-ahead (`dev-docs/design/engine-dogfood.md`
+§9 and §11, which list the commands).

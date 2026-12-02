@@ -147,7 +147,7 @@ function approvalOf(repo: string, n: number) {
 describe("config", () => {
   it("names every missing variable", () => {
     expect(() => configFromEnv({ PR_REVIEW_REPOS: REPO })).toThrow(
-      "set RELIANT_ENGINE_KEY, GITHUB_WEBHOOK_SECRET, RELIANT_WEBHOOK_SECRETS, PR_REVIEW_GITHUB_CONNECTION",
+      "set RELIANT_ENGINE_KEY, GITHUB_WEBHOOK_SECRET, PR_REVIEW_GITHUB_CONNECTION",
     );
     expect(() => configFromEnv({ RELIANT_ENGINE_KEY: KEY }, "setup")).toThrow("set PR_REVIEW_REPOS, PR_REVIEW_PUBLIC_URL");
     expect(() => configFromEnv({ ...ENV, PR_REVIEW_REPOS: "forge" })).toThrow("must be owner/repo, not forge");
@@ -444,6 +444,16 @@ describe("Engine webhooks", () => {
     expect(res.status).toBe(400);
     expect(await res.text()).toBe("no_matching_signature");
     expect(logs.filter((l) => l.kind === "engine_event")).toHaveLength(0);
+  });
+
+  it("refuses every delivery, signed or not, until RELIANT_WEBHOOK_SECRETS is set", async () => {
+    const { RELIANT_WEBHOOK_SECRETS: _, ...env } = ENV;
+    build(env);
+    expect(config.webhookSecrets).toEqual([]);
+    const res = await post(body);
+    expect(res.status).toBe(503);
+    expect(logs.filter((l) => l.kind === "engine_event")).toHaveLength(0);
+    expect(logs).toContainEqual(expect.objectContaining({ kind: "engine_webhook_refused" }));
   });
 });
 

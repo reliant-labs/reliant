@@ -24,11 +24,15 @@ Engine slice 1 stack. Its merge order is in #4160's body. None of it is on main 
   and two weeks of our alerts may be too few runs.
 - **Prepared, no prod change:** the published workflow plus 7 runtime scenarios, a Go test that
   it passes the real publish gate with **no machine**, and the caller, a small TypeScript backend
-  written only against `@reliantlabs/engine`, with tests on the SDK's in-process fake Engine. All
-  of it is in `sdk/ts/engine/examples/pr-review/`.
-- **Cutover needs the owner:** enable `engine` and `service_accounts` for the reliant-labs org,
-  set its Engine node rate, create the service account and keys, save a GitHub bot connection
-  owned by the org, host the caller, and point GitHub and Engine webhooks at it. All of it is in
+  written only against `@reliantlabs/engine`, with tests on the SDK's in-process fake Engine. The
+  caller is also a forge app bound to Reliant hosting (`prod`, `forge.OnHosted`), rendered and
+  built locally but never deployed ([§11](#11-the-caller-as-a-forge-app)). All of it is in
+  `sdk/ts/engine/examples/pr-review/`.
+- **Owner decisions, 2026-12-01** ([§10](#10-owner-decisions)): Reliant hosting for the caller, a
+  dedicated GitHub bot account, a $0.005 node rate, and 25% sampling after the smoke test.
+- **Cutover needs the owner's go:** enable `engine` and `service_accounts` for the reliant-labs
+  org, set its Engine node rate, create the service account and keys, save a GitHub bot connection
+  owned by the org, deploy the caller, and point GitHub and Engine webhooks at it. All of it is in
   [§9](#9-cutover-owner-approved-steps).
 
 ## 1. Candidates
@@ -195,7 +199,8 @@ engine and the new.
     terminal delivery (§8).
   - During a secret rotation, `RELIANT_WEBHOOK_SECRETS` holds both secrets.
 
-**Hosting the caller is an open owner decision** (it is a new public endpoint):
+**Hosting the caller** (it is a new public endpoint). **Decided (owner, 2026-12-01): option A**,
+prepared as a forge app (§11):
 
 | Option | For | Against |
 |---|---|---|
@@ -320,10 +325,9 @@ repos).
 5. **Save the GitHub bot connection, owned by the org.** It is a fine-grained PAT of a dedicated
    bot account (not `reliant-01`, not a person), scoped to the three repositories. Record the
    connection id as `PR_REVIEW_GITHUB_CONNECTION`.
-6. **Host the caller** (the §5 decision), with its environment set:
-   `RELIANT_ENGINE_KEY` (runtime key), `GITHUB_WEBHOOK_SECRET`, `RELIANT_WEBHOOK_SECRETS`,
-   `PR_REVIEW_REPOS`, `PR_REVIEW_GITHUB_CONNECTION`, `PR_REVIEW_SAMPLE_PERCENT=0` (start dark),
-   and `PR_REVIEW_DECIDERS=OWNER,MEMBER`.
+6. **Deploy the caller, dark, to Reliant hosting** (§10 decision 1): set its two secrets and
+   `_github_connection`, then `reliant forge env deploy prod` with `_sample = "0"`. The commands
+   are in §11.
 7. **Run `setup.ts` once with the setup key.** It publishes `pr-review` (v1), upserts the three
    end users, and registers the Engine webhook endpoint at the caller's `/engine` (it prints the
    secret once; put it in `RELIANT_WEBHOOK_SECRETS`). Then revoke the setup key.
@@ -346,11 +350,76 @@ repos).
 Day 14: run `report.ts` over the window, attach the report to the slice 1 exit review, and decide
 with the owner whether to keep the reviewer, widen it, or roll back (§7).
 
-## 10. Open owner decisions
+## 10. Owner decisions
 
-1. **Where the caller is hosted** (§5). Recommend Reliant hosting as a forge app.
-2. **The GitHub bot account** for the org connection (§3, step 5). Its identity appears on every
-   review.
-3. **The node rate for the dogfood** (step 3). Recommend D9's hypothesised $0.005, so the report
-   measures the price as well as the cost.
-4. **Sampling**, defaulting to 25% after the smoke test, which is ~60 reviews a day.
+**Decided (owner, 2026-12-01).** The owner accepted all four recommendations. Do not re-ask.
+
+1. **The caller is hosted on Reliant hosting, as a forge app** (§5, option A). It is adopted in
+   place at `sdk/ts/engine/examples/pr-review/` (§11), with one env, `prod`, bound
+   `forge.OnHosted`.
+2. **A dedicated GitHub bot account posts the reviews**, through the org connection (§3, step 5).
+   It is not `reliant-01` and not a person. The owner creates the account; it is a to-do in the
+   owner's inbox, and step 5 waits for it.
+3. **The reliant-labs org's Engine node rate is $0.005** (`node_execution_rate_usd_nanos:
+   5000000`, step 3): D9's hypothesised price, so the report measures the price as well as the
+   cost.
+4. **Sampling is 25% after the smoke test**, about 60 reviews a day (step 9). The re-review label
+   is never sampled out.
+
+None of these is a go-ahead for §9. The cutover still waits for the Engine stack to merge and for
+the owner's go.
+
+## 11. The caller as a forge app
+
+The caller is a forge project of its own, adopted in place (`reliant forge project new --in-place
+--kind app --name engine-dogfood`, then edited) in `sdk/ts/engine/examples/pr-review/`. It is
+ready for cutover and has never been deployed.
+
+| File | What |
+|---|---|
+| `forge.yaml` | `name: engine-dogfood`, pinned to a published forge release. There is no Go module. |
+| `Dockerfile` | Builds `@reliantlabs/engine` from this checkout (`scripts/build.mjs`, the published `dist/`) with dependencies installed from `frontends/web/pnpm-lock.yaml`, then compiles the server against it with Node's own module resolution (`nodenext`). The runtime is `node:24-alpine` by digest, as `node` (non-root), running `server.js`. |
+| `deploy/kcl/workloads.k` | One `service`, `pr-review`: port 8080 exposed, `/healthz` readiness and liveness probes, 125m CPU and 512 MiB (hosting's smallest step). Three named build contexts bring in the SDK and the lockfile; BuildKit sends only the files the Dockerfile copies. |
+| `deploy/kcl/prod/main.k` | The only env, `prod`, bound `forge.OnHosted` with `forge.HostedSecrets`. The rollout's knobs are its literals: `_sample`, `_repos`, `_github_connection`. |
+
+**Secrets are references with no values.** Each is a `forge.ManagedSecret` in the hosted store, set
+with `reliant forge secret set --env prod <NAME>` at cutover:
+
+| Secret | Set when |
+|---|---|
+| `RELIANT_ENGINE_KEY` | Before the first deploy (step 4's runtime key). |
+| `GITHUB_WEBHOOK_SECRET` | Before the first deploy (step 8's shared secret; choose it then). |
+| `RELIANT_WEBHOOK_SECRETS` | After `setup.ts` prints it (step 7). It is `optional`: `setup.ts` needs the deployed server's URL, so the first deploy runs without it, and until it is set `/engine` answers every delivery 503 (Engine retries them). The server never accepts an unverified delivery. |
+
+The connection id (`PR_REVIEW_GITHUB_CONNECTION`) is not a secret, so it is a literal in
+`prod/main.k`. The server refuses to start while it is empty.
+
+**Proven without deploying:**
+- `reliant forge env render prod` resolves one hosted object, `pr-review`, with the three
+  `managedSecret` references.
+- A local `docker buildx build` of the same Dockerfile and build contexts succeeds.
+- The image was run locally:
+  - without config, it exits naming the missing variables;
+  - with config, it answers `/healthz` 200;
+  - a signed `pull_request` at 0% sampling is skipped (204), and a bad signature is refused (401);
+  - `/engine` with no secret answers 503;
+  - SIGTERM shuts it down cleanly.
+
+**Cutover with the app (replaces step 6's "host the caller"):**
+
+```bash
+cd sdk/ts/engine/examples/pr-review
+# set _github_connection in deploy/kcl/prod/main.k (step 5), commit
+reliant forge secret set --env prod RELIANT_ENGINE_KEY       # value on stdin
+reliant forge secret set --env prod GITHUB_WEBHOOK_SECRET
+reliant forge env deploy prod --yes                         # dark: _sample = "0"
+reliant forge obs check prod --wait --json
+reliant forge env status prod                               # the URL setup.ts and GitHub point at
+```
+
+Then step 7 (`PR_REVIEW_PUBLIC_URL=<that URL>`), `reliant forge secret set --env prod
+RELIANT_WEBHOOK_SECRETS`, step 8, and the step 9 ramp, each an edit of `_sample` / `_repos` and a
+redeploy. Rollback step 1 (§7) is the same edit back to `_sample = "0"`.
+
+Hosted workloads need hosting billing on the reliant-labs org. Without it, the deploy is queued
+and `env deploy` exits 7 with the billing link.

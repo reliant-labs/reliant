@@ -230,6 +230,13 @@ export function createApp(deps: Deps): App {
 
     async engineWebhook(req) {
       const raw = await req.text();
+      // Before setup.ts has registered the endpoint there is no secret to
+      // verify with: refuse every delivery (Engine retries them) rather than
+      // accept one unverified.
+      if (config.webhookSecrets.length === 0) {
+        log({ kind: "engine_webhook_refused", why: "RELIANT_WEBHOOK_SECRETS is not set" });
+        return new Response("no webhook secret configured", { status: 503 });
+      }
       try {
         const { webhookId, signedAt, event } = await verifyWebhook(raw, req.headers, config.webhookSecrets, { now });
         // Delivery is at least once: the report dedupes on webhookId.
