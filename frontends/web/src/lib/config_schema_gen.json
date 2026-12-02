@@ -46,6 +46,11 @@
       "source": "config"
     },
     {
+      "name": "CANONICAL_APP_HOST",
+      "type": "string",
+      "source": "config"
+    },
+    {
       "name": "CHANGES_UI",
       "type": "string",
       "source": "config"

@@ -914,44 +914,21 @@ func (f *ToolsFactory) ListAvailableTools() []string {
 func (f *ToolsFactory) AskUser() Tool {
 	return NewSchemaOnlyTool(
 		ToolAskUser,
-		`Ask the user one or more questions. By default the question is posted to the user (in the chat and their inbox) and the tool returns at once: you keep working. Use this when you want to:
-1. Clarify ambiguous instructions
-2. Get user preferences or decisions
-3. Offer choices about implementation direction
-4. Confirm before taking significant actions
+		`Ask the user one or more questions (up to 4, related ones in one call): to clarify, get a decision or preference, offer implementation choices, or confirm a significant action.
 
-Default (async) — the norm: proceed on a sensible default, usually the option you recommend, and say in the question which one you are going with. If the user answers, the answer arrives later as a message from the user; adjust your work then if it changes anything. Do not wait for it and do not ask the same question again. If your work makes a question moot before it is answered, withdraw it (withdraw_question) so it leaves the user's inbox.
+- Default (async), the norm: the question is posted (chat and inbox) and the tool returns at once. Proceed on a sensible default, usually your recommended option, and say in the question which one. An answer arrives later as a user message; adjust then if needed. Do not wait or ask again.
+- blocking: true, the exception: stop until the user answers. Only when every reasonable default would be wrong or wasted work, or the next action is significant or hard to undo and needs their go-ahead.
+- task: true: each entry is a to-do only the user can do (sign in or run a command on their machine, change something in an external system, provide a secret or file, a physical action). Write it as an instruction (what and why), say what you do meanwhile and what happens once it is done; no options. The user marks it done or not done, optionally with a note. Combines with blocking (e.g. "Run gcloud auth login, then mark this done").
 
-blocking: true — the exception: stop and wait for the answer. Use it only when you truly cannot make progress without it — every reasonable default would be wrong or wasted work, or the next action is significant or hard to undo and needs the user's go-ahead first.
+Before asking, call list_pending_questions if you may have asked already: never re-ask a pending question. Withdraw (withdraw_question) any question your work or default made moot, so it leaves the user's inbox; check before finishing.
 
-task: true — a to-do for the user instead of a question. Use it for something only the user can do: sign in or run a command on their machine, approve or change something in an external system, provide a secret or a file, a physical action. Each entry of questions is then one task: write its question as an instruction to the user (what to do, and why), say what you do meanwhile and what happens once it is done, and give no options. The user marks each task done or not done, optionally with a note or the reason they did not do it. It combines with blocking: by default you keep working and get a message when the user marks it; with blocking: true you wait until they do (e.g. "Run gcloud auth login, then mark this done").
+Each question stands on its own: the user may see it alone in their inbox, without this chat. Name what it is about (the issue, PR, file or system, not a bare id: "PR #123, retrying on daemon reconnect", not "#123"), why you are asking now, and what you will do by default. No internal shorthand, no "above" or "earlier". Each option's description says what choosing it means in practice and its main trade-off, never the label again.
 
-Before asking, call list_pending_questions if you may have asked already: do not ask a question that is still pending. Before finishing, withdraw questions your default made moot.
+Voice: "I" is you, the agent; "you" is the reader. Never write "the user", "they", "the agent" or "we"; name anyone else ("the PR author", "the sub-agent fixing the build"). Every option names who acts, the same party in its label and its description: "I…" when you will do it once it is picked, "You…" when the reader must do it. A bare verb ("Apply it") is ambiguous.
+- Good: label "I add the label (Recommended)", description "I add breaking:approved to PR #4174 once the fixes are in; you do nothing more."
+- Bad: label "You apply it", description "I add breaking:approved to #4174…" (who acts: the reader or you?)
 
-Make each question stand on its own. Include enough context for users, as sometimes they may only see the question in isolation in their feed. Someone who has not read this chat must be able to answer it:
-- Say what the decision is about: name the issue, PR, file or system, not just an id ("PR #123, retrying on daemon reconnect", not "#123").
-- Say why you are asking now: what you found, or what is blocked on the answer.
-- In each option's description, say what choosing it means in practice and its main trade-off; do not restate the label.
-- Say what you will do by default if nobody answers.
-- Avoid internal shorthand, ids with no description, and references to "above", "earlier" or other messages the user may not see.
-
-Write every question and option as you, the agent, speaking directly to the user, so that "I" and "you" each mean exactly one party:
-- "I", "me", "my" are you, the agent asking. "You", "your" are the person reading and answering.
-- Never call the reader "the user" or "they", and never call yourself "the agent" or "we": they read the question as if you were talking to them.
-- Name anyone else explicitly: "the sub-agent fixing the build", "the PR author", "the reviewer bot", "the owner", not "it", "they" or "you".
-- Every option says who does the work, in its label AND its description, and both name the SAME party. "I" in an option means you, the agent, will do it once picked; "You" means the reader must do it themselves. The reader picks an option; picking it does not make them the actor.
-- If you will do the work, the label starts with "I" (or names you): "I add the label", "I merge it now". If the reader must do it, start with "You": "You add the label yourself". A bare verb ("Apply it", "Delete the branch") is ambiguous: avoid it.
-- Never write a "You…" label whose description says "I…" (or the reverse): the reader cannot tell whether they are being asked to act.
-- Good option: label "I add the label (Recommended)", description "I add breaking:approved to PR #4174 once the fixes are in, citing your approval; the pipeline then re-reviews and merges it. You do nothing more."
-- Bad option: label "You apply it", description "I add breaking:approved to #4174…" (Who applies it: the reader or you?)
-- Good question: "I found two migrations that conflict. Should I keep yours and drop mine? If you don't answer, I'll keep yours."
-- Bad question: "Should the user's migration be kept? The agent will default to keeping it." (Whose migration? Who is "the user"?)
-
-Usage notes:
-- The user will always have an option to provide freetext input in addition to any predefined options.
-- If you recommend a specific option, list it first and add "(Recommended)" to the label.
-- Use allow_multiple: true when choices are not mutually exclusive.
-- Group related questions in a single call (up to 4 questions).`,
+The user can always answer in free text. List the option you recommend first, with "(Recommended)" in its label. allow_multiple: true when choices are not mutually exclusive.`,
 		map[string]interface{}{
 			"type": "object",
 			"properties": map[string]interface{}{
@@ -965,11 +942,11 @@ Usage notes:
 						"properties": map[string]interface{}{
 							"question": map[string]interface{}{
 								"type":        "string",
-								"description": "The question to ask, clear, specific and able to stand on its own: the user may see it alone in their inbox or feed, without this chat. Name what it is about (the issue, PR or system, not a bare id), why you are asking now, and the default you will proceed with. No internal shorthand, and no references to \"above\" or earlier messages. Speak to the reader directly: 'I' is you, the agent, and 'you' is the reader; never 'the user' or 'the agent'.",
+								"description": "The question, able to stand alone (the user may see it without this chat): what it is about, why now, and your default. 'I' is you, the agent; 'you' is the reader.",
 							},
 							"options": map[string]interface{}{
 								"type":        "array",
-								"description": "Available choices. Required for a question; omit it for a task (task: true), which the user marks done or not done. The user can always provide freetext instead.",
+								"description": "Choices: required for a question, omitted for a task (task: true). The user can always answer in free text.",
 								"minItems":    2,
 								"maxItems":    6,
 								"items": map[string]interface{}{
@@ -977,11 +954,11 @@ Usage notes:
 									"properties": map[string]interface{}{
 										"label": map[string]interface{}{
 											"type":        "string",
-											"description": "Short display text for this option (1-5 words). Name who acts: 'I…' when you, the agent, will do it once picked ('I merge it now'); 'You…' only when the reader must do it themselves ('You merge it yourself'). Must name the same party as the description.",
+											"description": "1-5 words naming who acts: 'I…' (you, the agent, once picked) or 'You…' (the reader must), the same party as the description.",
 										},
 										"description": map[string]interface{}{
 											"type":        "string",
-											"description": "What choosing this option means in practice: its consequence and main trade-off. Do not restate the label. Say who acts: 'I'll…' for you, the agent; 'You…' only for work the reader must do themselves. Never contradict the label's actor (a 'You…' label with an 'I…' description leaves the reader unsure who acts).",
+											"description": "What choosing it means in practice and its main trade-off, not the label again; names the same actor as the label.",
 										},
 										"preview": map[string]interface{}{
 											"type":        "string",
@@ -1004,12 +981,12 @@ Usage notes:
 				},
 				"blocking": map[string]interface{}{
 					"type":        "boolean",
-					"description": "If true, stop and wait for the user's answer before continuing. Only when you cannot make progress without it. Default is false: the questions are posted, the tool returns at once, you keep working on your best default, and the user's answer, if any, arrives later as a message.",
+					"description": "Stop and wait for the answer; only when you cannot make progress without it. Default false: post, keep working on your default; an answer arrives later as a message.",
 					"default":     false,
 				},
 				"task": map[string]interface{}{
 					"type":        "boolean",
-					"description": "If true, each entry of questions is a to-do for the user rather than a question: something only they can do, written as an instruction to them, with no options. The user marks each one done or not done, optionally saying why. Independent of blocking. Default is false.",
+					"description": "Each entry is a to-do only the user can do, written as an instruction, with no options; the user marks it done or not done. Independent of blocking. Default false.",
 					"default":     false,
 				},
 			},
