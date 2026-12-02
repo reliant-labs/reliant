@@ -600,8 +600,14 @@ func (s *service) UpsertWorkflowTemplate(ctx context.Context, actor Actor, in Up
 	if in.DescriptionMD != nil {
 		checks = append(checks, checkLen("description_md", *in.DescriptionMD, 0, MaxShortTextLen))
 	}
-	if in.Definition != nil {
-		checks = append(checks, CheckWorkflowTemplateDefinition(*in.Definition))
+	// A definition is checked for its purpose: the one given, or on a change
+	// that gives none the stored one (checked in the change, below).
+	if in.Definition != nil && (in.ID == "" || in.Purpose != nil) {
+		var purpose WorkflowPurpose
+		if in.Purpose != nil {
+			purpose = *in.Purpose
+		}
+		checks = append(checks, CheckWorkflowTemplateDefinition(purpose, *in.Definition))
 	}
 	if in.DefaultMachinePoolID != nil {
 		checks = append(checks, checkMachinePoolID(*in.DefaultMachinePoolID))
@@ -643,6 +649,13 @@ func (s *service) UpsertWorkflowTemplate(ctx context.Context, actor Actor, in Up
 		}
 		set(&row.DescriptionMd, in.DescriptionMD)
 		set(&row.Definition, in.Definition)
+		// The definition as changed, for the purpose as changed: a reply
+		// watcher's (no campaign_id) may not become another purpose's.
+		if in.Definition != nil || in.Purpose != nil {
+			if err := CheckWorkflowTemplateDefinition(WorkflowPurpose(row.Purpose), row.Definition); err != nil {
+				return err
+			}
+		}
 		if in.NeedsMCP != nil && *in.NeedsMCP != row.NeedsMCP {
 			row.NeedsMCP, content = *in.NeedsMCP, true
 		}
@@ -775,12 +788,14 @@ func checkMachinePoolID(id string) error {
 	return nil
 }
 
-// CheckWorkflowTemplateDefinition is a template definition's rule: workflow
-// YAML (a mapping) with a name, that declares inputs.campaign_id and never
+// CheckWorkflowTemplateDefinition is a template definition's rule, for a
+// template of purpose: workflow YAML (a mapping) with a name, that declares
+// inputs.campaign_id (but a reply watcher's: one per mailbox covers every
+// campaign its owner sends for, so it works for no one campaign) and never
 // says enabled, at its top level or on a trigger: a person enables the
 // workflow made from it. It does not run the workflow validator, which the
 // workflow's own save does.
-func CheckWorkflowTemplateDefinition(def string) error {
+func CheckWorkflowTemplateDefinition(purpose WorkflowPurpose, def string) error {
 	if len(def) > MaxWorkflowTemplateBytes {
 		return invalid("definition", fmt.Sprintf("at most %d bytes", MaxWorkflowTemplateBytes))
 	}
@@ -796,12 +811,10 @@ func CheckWorkflowTemplateDefinition(def string) error {
 	switch {
 	case doc.Name == "":
 		return invalid("definition", "a workflow name (name:)")
-	case doc.Inputs == nil:
-		return invalid("definition", "inputs.campaign_id: the campaign the workflow works for")
 	case doc.Enabled != nil:
 		return invalid("definition", "no enabled: a person enables the workflow")
 	}
-	if _, ok := doc.Inputs["campaign_id"]; !ok {
+	if _, ok := doc.Inputs["campaign_id"]; !ok && purpose != WorkflowReplyWatcher {
 		return invalid("definition", "inputs.campaign_id: the campaign the workflow works for")
 	}
 	for _, t := range doc.Triggers {

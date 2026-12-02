@@ -16,8 +16,9 @@ import (
 // edits them as data, and the org's own direction, voice and caps live in the
 // campaign brief each run reads (get_gtm_campaign_brief), not here.
 //
-// Every one declares inputs.campaign_id, which the agent tailoring it sets to
-// the campaign's id, and none enables itself: a person enables the workflow
+// Every one but the reply watcher declares inputs.campaign_id, which the agent
+// tailoring it sets to the campaign's id (one reply watcher per mailbox
+// covers every campaign its owner sends for), and none enables itself: a person enables the workflow
 // the agent creates. Nothing org-specific is written here (no repository, CRM
 // stage, domain or machine pool): a TAILOR line says what the agent asks the
 // person for, or reads from the brief.
@@ -118,7 +119,8 @@ var defaultWorkflowTemplates = []DefaultWorkflowTemplate{
 		Version:       2,
 		DescriptionMD: "On each new email in the sender's inbox, records it when it replies to a GTM email that person sent, with no model and no tokens: " +
 			"it stores the reply, marks the email as needing a response (not for an auto-reply) and the contact as replied. " +
-			"One per mailbox is enough: it covers every campaign that person sends for. " +
+			"One per mailbox is enough: it covers every campaign that person sends for, so it has no campaign_id to set. " +
+			"Replies it records, and anything else in the thread such as an internal forward, are stored where every member of the org can read them. " +
 			"The mailbox owner enables it, with their own Gmail connection, and no machine (no_machine)." + enableInProject,
 		Definition: replyWatcherYAML,
 	},
@@ -152,7 +154,8 @@ func seededWorkflowTemplateRow(orgID string, d DefaultWorkflowTemplate, now time
 	}
 }
 
-// campaignInput is every template's campaign_id input.
+// campaignInput is every template's campaign_id input (but the reply
+// watcher's, which has none).
 const campaignInput = `  campaign_id:
     type: string
     default: ""
@@ -235,7 +238,7 @@ automation_only: true
 requires:
   integrations: [gmail]
 inputs:
-` + campaignInput + `  message_id:
+  message_id:
     type: string
     default: ""
     description: The new message (from the trigger).

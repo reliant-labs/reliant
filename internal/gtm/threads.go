@@ -19,9 +19,15 @@ import (
 // state (the plan's N1). The send stores its own message (send.go); the
 // sender's refresh reads the rest from their Gmail. Every member GTM admits
 // reads the stored copy. Gmail is read only as the person who sent the
-// email, through their own connection (Threads, connauth's ForUser), and
-// only for a Person actor: an agent (the get_gtm_thread tool, a CLI token)
-// reads the stored copy and never reaches Gmail from here.
+// email, through their own connection (Threads, connauth's ForUser), on two
+// paths: the sender's refresh, for a Person actor only; and RecordReply
+// (replies.go, the record_gtm_reply tool), for any actor, as the actor and
+// only for a thread of the actor's own sent items. record_gtm_reply is the
+// reply watcher's invoke_tool node, and a model may be given it too (a GTM
+// tool, gated like the rest); either way it reads only the acting user's own
+// mailbox, stores what Gmail holds there, and returns ids and the reply
+// state, never the text. Every other agent path (the get_gtm_thread tool, a
+// CLI token) reads the stored copy and never reaches Gmail.
 
 // Bounds on what a thread stores and returns.
 const (
