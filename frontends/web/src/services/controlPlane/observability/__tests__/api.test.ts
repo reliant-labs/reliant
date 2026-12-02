@@ -20,7 +20,7 @@ import {
   WorkloadPodState,
   WorkloadReleaseBasis,
 } from "@/gen/controlplane/services/observability/v1/observability_pb";
-import { DeclaredSpecGap, WorkloadKind } from "@/gen/controlplane/controlplane/v1/deploy_pb";
+import { DeclaredSpecGap, DeploySuspendReason, WorkloadKind } from "@/gen/controlplane/controlplane/v1/deploy_pb";
 import {
   GetObservabilityUsageResponseSchema,
   ObservabilityQuotaState,
@@ -540,6 +540,17 @@ describe("workloads: the server's verdict, pods, jobs and the declaration", () =
     // A verdict this build does not know reads as unknown; unset replicas stay null, not 0;
     // no release means no basis, whatever the wire says.
     expect(workloads[1]).toMatchObject({ kind: "unknown", health: "unknown", readyReplicas: null, desiredReplicas: null, releaseBasis: "none" });
+  });
+
+  it("maps the structured suspend reason, and reads one an older control plane leaves out as unspecified", async () => {
+    client.listWorkloads.mockResolvedValue({
+      truncated: false,
+      workloads: [wire({ health: WorkloadHealth.SUSPENDED, suspendReason: DeploySuspendReason.SLEEPING }), wire({ suspendReason: 42 }), wire()],
+      jobs: [],
+      jobsTruncated: false,
+    });
+    const { workloads } = await listWorkloads({ ...env, window });
+    expect(workloads.map((w) => w.suspendReason)).toEqual(["sleeping", "unspecified", "unspecified"]);
   });
 
   it("maps Job runs, keeping a running one's finish and duration unknown", async () => {
