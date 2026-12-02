@@ -1,0 +1,9 @@
+version: "v1.52.0"
+date: "2026-12-02"
+title: "1 new feature"
+summary: "Every pull request merged since v1.51.0 (set v1.51.1-rc.1, unreleased at this cut), grouped by its conventional-commit type."
+sections:
+  - title: "Added"
+    items:
+      - title: "gtm: turn Gmail send-as aliases on by default (GTM_SEND_AS_ALIAS_ENABLED=true)"
+        description: "[#4215](https://github.com/reliant-labs/reliant/pull/4215)"
