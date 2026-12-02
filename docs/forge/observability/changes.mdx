@@ -4,7 +4,7 @@ sidebarTitle: "Feature flags and experiments"
 description: "Forge Changes runs remote config, gradual rollouts and A/B tests for a hosted forge app as one object: declare a change in changes.yaml, evaluate it in Go or the browser, and decide who gets it from the console or an agent."
 ---
 
-{/* verified: 2026-11-27 · sources: forge docs/changes.md, pkg/changes, skill observability/changes (forge v1.12.0: changes.yaml from a pinned source, changes:read fetch, plan warning); control-plane proto/services/changes/v1/changes.proto and internal/operators (cp v1.31.0: delivery to sites and workloads, GetChangesDeliveryStatus); reliant web Experiments delivery status (reliant v1.33.0); control-plane#3712 and #3713 are open and documented as coming; live reliantlabs.io/_forge/changes.json */}
+{/* verified: 2026-11-27 · sources: forge docs/changes.md, pkg/changes, skill observability/changes (forge v1.12.0: changes.yaml from a pinned source, changes:read fetch, plan warning); control-plane proto/services/changes/v1/changes.proto and internal/operators (cp v1.31.0: delivery to sites and workloads, GetChangesDeliveryStatus); reliant web Experiments delivery status (reliant v1.33.0); control-plane#3712 and #3713 are open and documented as coming; preview_url (owner-approved 2026-12-02): forge and control-plane PRs open, reliant web View links in the Versions table, documented as coming; live reliantlabs.io/_forge/changes.json */}
 
 <Info>
 **Beta.** Forge Changes is in beta. On Reliant Cloud, the platform delivers each environment's snapshot to its static sites and to its hosted backend workloads (control plane v1.31.0 and later). Until a snapshot reaches an app, the app evaluates every change to the default written in your code. [Delivery status](#check-that-a-change-reached-your-apps) shows where a change stands.
@@ -47,6 +47,36 @@ Each change has a `type` (`bool`, `string`, `number` or `json`), one to 32 named
 Run `reliant forge generate`. It writes typed accessors: `internal/changes/changes_gen.go` for a Go backend, and `src/lib/changes_gen.ts` for each frontend that depends on `@reliantlabs/forge-web-runtime`. An invalid file fails `forge generate` and every release build, with each problem and its line number.
 
 Every release carries the declaration. The control plane uses it to refuse launching, ramping or rolling out a variant that the environment's current release does not declare. You can still draft, preview and stop a change before the release that declares it ships.
+
+### Link each version to its page
+
+<Warning>
+**Coming in a later release.** `preview_url` needs a forge release that accepts the field and a control plane that returns it to the console. Until both have shipped, leave it out: the Experiments page shows no View links either way.
+</Warning>
+
+A change that renders somewhere can say where, so the change's page in the Experiments view can open each version. Add an optional `preview_url` to the change: a URL in which `{variant}` stands for a variant's name.
+
+```yaml
+changes:
+  hero-copy:
+    type: string
+    default: control
+    preview_url: "https://reliantlabs.io/?hero={variant}"
+    variants:
+      control: Ship any app
+      bold: Your own software factory
+```
+
+The Versions table on the change's page then has a **View** link on each variant's row, here to `https://reliantlabs.io/?hero=control` and `https://reliantlabs.io/?hero=bold`, opening in a new tab. Each `{variant}` is replaced by the URL-escaped variant name. Your page decides what the parameter does: typically it shows that version to whoever opens the link, so a teammate can review a variant without being assigned it.
+
+`forge generate` checks the URL and names the line of anything wrong:
+
+- it is an absolute `http` or `https` URL with a host and no user name or password (every member of your org sees it);
+- it contains `{variant}` at least once;
+- it has no other placeholder: any `{` or `}` outside `{variant}` is an error;
+- it is at most 2048 bytes.
+
+A change with no page to show, such as a backend change, leaves `preview_url` out. Its versions have no View links, and nothing else changes.
 
 ### Frontends built from another repository
 

@@ -47,7 +47,7 @@ import { BetaTag } from "./BetaTag";
 import { ChangeHistory } from "./ChangeHistory";
 import { ChangeResults } from "./ChangeResults";
 import { ChangeDelivery } from "./ChangeDelivery";
-import type { ChangeLinks } from "./changeLinks";
+import { versionPreviewUrl, type ChangeLinks } from "./changeLinks";
 import { ageOf, changedFields, deliveryPhrase, MODE_LABELS, valuesWorthShowing, variantAudience, variantValueText, type WhoGetsIt as Who } from "./changeModel";
 import type { NewChangeEnv } from "./NewChangeDialog";
 import { PreviewEditor } from "./PreviewEditor";
@@ -283,14 +283,18 @@ export function ChangeDetail({ changeId, envs, backHref, links }: { changeId: st
 /**
  * What the release declares the change can be, one row per version: its
  * value in full (the copy a string change renders, never truncated) and who
- * gets it now. The value column is left out when every value is its own name.
+ * gets it now. The value column is left out when every value is its own name,
+ * and the View column (each version's own page, from preview_url) when the
+ * change declares no page to show.
  */
-function Versions({ change, declaration, envName, links }: { change: Change; declaration: ChangeDeclaration; envName: string; links?: ChangeLinks }) {
+export function Versions({ change, declaration, envName, links }: { change: Change; declaration: ChangeDeclaration; envName: string; links?: ChangeLinks }) {
   const id = useId();
   const showValues = valuesWorthShowing(declaration);
   // A string's value is prose; a bool, number or JSON value is code.
   const valueClass = declaration.type === "string" ? "text-ink" : "font-mono text-code text-ink";
   const count = declaration.variants.length;
+  const viewUrls = new Map(declaration.variants.map((v) => [v.name, versionPreviewUrl(declaration.previewUrl, v.name)]));
+  const showView = [...viewUrls.values()].some(Boolean);
   return (
     <Card padding="none" aria-labelledby={`${id}-title`} data-testid="change-versions">
       <div className="space-y-1 px-5 pb-3 pt-5">
@@ -315,11 +319,17 @@ function Versions({ change, declaration, envName, links }: { change: Change; dec
             <th scope="col" className="px-5 py-2 font-medium">Version</th>
             {showValues && <th scope="col" className="px-5 py-2 font-medium">Value</th>}
             <th scope="col" className="px-5 py-2 font-medium">Who gets it now</th>
+            {showView && (
+              <th scope="col" className="px-5 py-2 font-medium">
+                <span className="sr-only">Page</span>
+              </th>
+            )}
           </tr>
         </thead>
         <tbody>
           {declaration.variants.map((v) => {
             const audience = variantAudience(change, v.name);
+            const viewUrl = viewUrls.get(v.name);
             return (
               <tr key={v.name} className="border-b border-border-subtle align-top last:border-0" data-testid={`version-${v.name}`}>
                 <td className="whitespace-nowrap px-5 py-2.5">
@@ -332,6 +342,24 @@ function Versions({ change, declaration, envName, links }: { change: Change; dec
                 </td>
                 {showValues && <td className={`max-w-xl whitespace-pre-wrap break-words px-5 py-2.5 ${valueClass}`}>{variantValueText(v.valueJson) || <span className="text-ink-muted">(empty)</span>}</td>}
                 <td className="px-5 py-2.5">{audience.length > 0 ? <span className="text-ink">{audience.join(" · ")}</span> : <span className="text-ink-muted">No one</span>}</td>
+                {showView && (
+                  <td className="whitespace-nowrap px-5 py-2.5 text-right">
+                    {viewUrl && (
+                      <a
+                        href={viewUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        aria-label={`View ${v.name}`}
+                        title={viewUrl}
+                        className={`${META_LINK} no-color inline-flex items-center gap-1`}
+                        data-testid={`version-view-${v.name}`}
+                      >
+                        View
+                        <ExternalLink className="size-3.5" aria-hidden="true" />
+                      </a>
+                    )}
+                  </td>
+                )}
               </tr>
             );
           })}
