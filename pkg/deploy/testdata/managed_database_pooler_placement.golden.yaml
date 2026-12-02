@@ -1,0 +1,124 @@
+---
+apiVersion: postgresql.cnpg.io/v1
+kind: Cluster
+metadata:
+  annotations:
+    forge.dev/deletion-policy: retain
+  labels:
+    app.kubernetes.io/managed-by: forge
+    app.kubernetes.io/name: orders
+    app.kubernetes.io/part-of: demo
+    forge.dev/env: prod
+  name: orders
+  namespace: demo-prod
+spec:
+  affinity:
+    enablePodAntiAffinity: true
+    nodeSelector:
+      cloud.google.com/gke-nodepool: default-pool
+    podAntiAffinityType: required
+    tolerations:
+    - effect: NoSchedule
+      key: reliant.dev/data
+      operator: Exists
+    topologyKey: kubernetes.io/hostname
+  bootstrap:
+    initdb:
+      database: orders
+      owner: orders_app
+  enableSuperuserAccess: false
+  instances: 3
+  managed:
+    roles:
+    - bypassrls: false
+      comment: 'forge read-only role: column grants only, no forge:secret column,
+        no write privilege'
+      connectionLimit: 10
+      createdb: false
+      createrole: false
+      ensure: present
+      inherit: false
+      login: true
+      name: forge_ro
+      passwordSecret:
+        name: orders-forge-ro
+      replication: false
+      superuser: false
+    - bypassrls: false
+      comment: 'forge dashboard role: OFF (cannot log in, no password); dashboards
+        are not enabled on this database'
+      createdb: false
+      createrole: false
+      disablePassword: true
+      ensure: present
+      inherit: false
+      login: false
+      name: forge_dash
+      replication: false
+      superuser: false
+  storage:
+    size: 10Gi
+  topologySpreadConstraints:
+  - labelSelector:
+      matchLabels:
+        cnpg.io/cluster: orders
+        cnpg.io/podRole: instance
+    maxSkew: 1
+    topologyKey: topology.kubernetes.io/zone
+    whenUnsatisfiable: ScheduleAnyway
+---
+apiVersion: postgresql.cnpg.io/v1
+kind: Pooler
+metadata:
+  labels:
+    app.kubernetes.io/managed-by: forge
+    app.kubernetes.io/name: orders-pooler-rw
+    app.kubernetes.io/part-of: demo
+    forge.dev/env: prod
+  name: orders-pooler-rw
+  namespace: demo-prod
+spec:
+  cluster:
+    name: orders
+  instances: 1
+  pgbouncer:
+    parameters:
+      default_pool_size: "20"
+      max_client_conn: "500"
+      max_prepared_statements: "200"
+    poolMode: transaction
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/part-of: demo
+        forge.dev/env: prod
+    spec:
+      containers:
+      - name: pgbouncer
+        resources:
+          limits:
+            cpu: 500m
+            memory: 128Mi
+          requests:
+            cpu: 100m
+            memory: 128Mi
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+            - ALL
+          readOnlyRootFilesystem: true
+          runAsNonRoot: true
+          seccompProfile:
+            type: RuntimeDefault
+      nodeSelector:
+        cloud.google.com/gke-nodepool: default-pool
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      tolerations:
+      - effect: NoSchedule
+        key: reliant.dev/data
+        operator: Exists
+  type: rw
