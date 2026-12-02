@@ -25,4 +25,10 @@ var (
 	protoMessageFullNameResponseTool  = (&reliantv1.ResponseTool{}).ProtoReflect().Descriptor().FullName()
 	protoMessageFullNameProjectConfig = (&reliantv1.ProjectConfig{}).ProtoReflect().Descriptor().FullName()
 	protoMessageFullNameStruct        = (&structpb.Struct{}).ProtoReflect().Descriptor().FullName()
+
+	// protoFieldFullNameToolsConfigConnections is the one map<string, Value>
+	// field whose whole map may be a single CEL expression
+	// (`connections: "{{ inputs.connections }}"`). Other Value maps (an
+	// action's `with`) keep rejecting a scalar.
+	protoFieldFullNameToolsConfigConnections = (&reliantv1.ToolsConfig{}).ProtoReflect().Descriptor().Fields().ByName("connections").FullName()
 )
