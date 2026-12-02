@@ -346,6 +346,7 @@ nodes:
       method: GET
       timeout: 30
       follow_redirects: false
+      response_format: json
       headers:
         Authorization: "Bearer {{ secrets.ATTIO_SECRET }}"
   - id: read_members
@@ -356,6 +357,7 @@ nodes:
       method: GET
       timeout: 30
       follow_redirects: false
+      response_format: json
       headers:
         Authorization: "Bearer {{ secrets.ATTIO_SECRET }}"
   # GTM compares: the stages to create (never an archived one again) and
@@ -385,6 +387,7 @@ nodes:
             body: "{{ iter.item.body }}"
             timeout: 30
             follow_redirects: false
+            response_format: json
             headers:
               Authorization: "Bearer {{ secrets.ATTIO_SECRET }}"
   - id: reread_statuses
@@ -395,6 +398,7 @@ nodes:
       method: GET
       timeout: 30
       follow_redirects: false
+      response_format: json
       headers:
         Authorization: "Bearer {{ secrets.ATTIO_SECRET }}"
   # With nothing left to create, GTM records the stages and the owner.
@@ -443,6 +447,7 @@ nodes:
             body: "{{ iter.item.call.body }}"
             timeout: 30
             follow_redirects: false
+            response_format: json
             headers:
               Authorization: "Bearer {{ secrets.ATTIO_SECRET }}"
         - id: ack_call
@@ -462,6 +467,7 @@ nodes:
             body: "{{ iter.item.read_call.body }}"
             timeout: 30
             follow_redirects: false
+            response_format: json
             headers:
               Authorization: "Bearer {{ secrets.ATTIO_SECRET }}"
         # GTM decides: update the open deal, create one, or leave a stage a
@@ -482,6 +488,7 @@ nodes:
             body: "{{ nodes.resolve.data.call.body }}"
             timeout: 30
             follow_redirects: false
+            response_format: json
             headers:
               Authorization: "Bearer {{ secrets.ATTIO_SECRET }}"
         - id: ack_write

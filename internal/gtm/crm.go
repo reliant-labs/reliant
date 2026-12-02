@@ -387,11 +387,10 @@ func (s *service) ListCrmOutbox(ctx context.Context, actor Actor, in ListCrmOutb
 // its id, so it is older than them and among the first rows scanned.
 func (s *service) listReadyCRMOutbox(ctx context.Context, orgID string, rc *crmRenderContext, limit int, out ListCrmOutboxResult) (ListCrmOutboxResult, error) {
 	out.Rows = make([]CRMOutboxRow, 0, limit)
-	// One deal stage row per contact per read: the sync makes a read's rows
-	// side by side, and two moves of one contact (SENT, then REPLIED) must
-	// not both find no deal and each create one. The later waits for the
-	// next read.
-	staged := map[string]bool{}
+	// The sync runs a page in parallel. Serialize snapshots and stage
+	// changes for a contact, and account snapshots, across passes so an
+	// older write cannot finish last. Activity rows create separate notes.
+	contacts, accounts := map[string]bool{}, map[string]bool{}
 	for offset := 0; offset < maxCRMOutboxScan; {
 		batch, err := s.store.ListCRMOutbox(ctx, orgID, CRMPending, MaxCRMOutboxPage, offset)
 		if err != nil {
@@ -402,16 +401,26 @@ func (s *service) listReadyCRMOutbox(ctx context.Context, orgID string, rc *crmR
 			return ListCrmOutboxResult{}, err
 		}
 		for i, r := range batch {
-			if rendered[i].WaitingOn != "" {
-				out.Waiting++
-				continue
-			}
-			if CRMOutboxKind(r.Kind) == CRMStageChange && r.ContactID != nil {
-				if staged[*r.ContactID] {
+			kind := CRMOutboxKind(r.Kind)
+			if (kind == CRMStageChange || kind == CRMContactUpsert) && r.ContactID != nil {
+				// People and deals are distinct CRM records.
+				key := string(kind) + ":" + *r.ContactID
+				if contacts[key] {
 					out.More = true
 					continue
 				}
-				staged[*r.ContactID] = true
+				contacts[key] = true
+			}
+			if kind == CRMAccountUpsert && r.AccountID != nil {
+				if accounts[*r.AccountID] {
+					out.More = true
+					continue
+				}
+				accounts[*r.AccountID] = true
+			}
+			if rendered[i].WaitingOn != "" {
+				out.Waiting++
+				continue
 			}
 			if len(out.Rows) == limit {
 				out.More = true
@@ -673,6 +682,17 @@ func (s *service) AckCrmSync(ctx context.Context, actor Actor, in AckCrmSyncInpu
 				return nil
 			}
 			return ErrCRMAlreadySettled
+		}
+		if in.Status == CRMDone && strings.TrimSpace(in.CRMRef) == "" && len(in.Response) == 0 {
+			// http/request's auto format can return json:null, which the
+			// tool translates to no Response. It is still an HTTP attempt.
+			rc, err := s.crmRenderContextOf(ctx, actor.OrgID)
+			if err != nil {
+				return err
+			}
+			if rc != nil && rc.conn.ServerOrIntegration == crmConnectorHTTP {
+				in.Response = json.RawMessage(`null`)
+			}
 		}
 		if in.Status == CRMDone && strings.TrimSpace(in.CRMRef) == "" && len(in.Response) > 0 {
 			// An HTTP connector's call: the record's id is in the CRM's

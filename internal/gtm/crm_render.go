@@ -397,6 +397,11 @@ func renderCRMValue(v any, vars crmVars, depth int) (any, error) {
 				out = append(out, r)
 			}
 		}
+		// Optional elements disappearing must not turn an attribute into
+		// an explicit clear. Literal empty lists remain intentional.
+		if len(x) > 0 && len(out) == 0 {
+			return crmOmit, nil
+		}
 		return out, nil
 	case map[string]any:
 		out := make(map[string]any, len(x))
