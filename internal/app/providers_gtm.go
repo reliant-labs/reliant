@@ -446,7 +446,7 @@ func gtmCRMActions(creds *WorkerIntegrationCredentials, ledger writeledger.Servi
 		return nil
 	}
 	runner := ledger.Wrap(httpaction.NewRunner(netguard.New()))
-	actions, err := crmactions.New(crmactions.Deps{Runner: runner, Credentials: creds.Source, Runs: creds.Runs})
+	actions, err := crmactions.NewInstrumented(crmactions.Deps{Runner: runner, Credentials: creds.Source, Runs: creds.Runs})
 	if err != nil {
 		log.Error("gtm: CRM connector setup unavailable", "error", err)
 		return nil

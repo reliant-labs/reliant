@@ -250,6 +250,6 @@ func TestRunAction_Refusals(t *testing.T) {
 }
 
 func TestNew_RequiresItsDeps(t *testing.T) {
-	_, err := crmactions.New(crmactions.Deps{Runner: httpaction.NewRunner(netguardtest.Guard()), Credentials: &creds{}})
+	_, err := crmactions.New(crmactions.Deps{Runner: httpaction.NewRunner(netguardtest.Guard()), Credentials: &creds{}, Runs: nil})
 	require.Error(t, err, "run records are required")
 }
