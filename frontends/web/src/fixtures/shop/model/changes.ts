@@ -24,6 +24,9 @@
  *   the finished    banner.free_shipping in prod (priya): a free-shipping
  *                   banner against none, per visitor, for six days. It ended
  *                   two days ago with no clear difference, and is off.
+ *   the drafts      home.hero in prod (priya): a string change with six
+ *                   headline drafts, previewed by priya and jon before any
+ *                   test (the Versions table's long values).
  *
  * The readouts' arithmetic is the server's (forge pkg/experimentstats: Wilson
  * intervals, Newcombe's interval for the difference, the pooled z-test, a
@@ -92,6 +95,21 @@ const FREE_SHIPPING = {
     { name: "banner", valueJson: '"Free shipping on orders over $50"' },
   ],
   description: "The storefront's free-shipping banner.",
+};
+const text = (name: string, value: string) => ({ name, valueJson: JSON.stringify(value) });
+/** The home page's headline: one version per draft, previewed by the team before any test. */
+const HOME_HERO = {
+  type: "string",
+  defaultVariant: "current",
+  variants: [
+    text("current", "Everything for your kitchen, delivered tomorrow"),
+    text("seasonal", "Autumn baking, sorted: new pans, old favourites"),
+    text("price", "Pro cookware at prices that don't need a sale"),
+    text("speed", "Order by 9pm, cook with it tomorrow"),
+    text("story", "Made by cooks, tested in real kitchens, sent to yours"),
+    text("minimal", "Cook more. Clean less."),
+  ],
+  description: "The storefront's home page headline.",
 };
 
 // ── The readouts' arithmetic (forge pkg/experimentstats) ────────────────────
@@ -376,6 +394,31 @@ function storyChanges(now: number): StoryChange[] {
         final: true,
         metric: bannerRun.metric,
       }),
+    },
+    {
+      change: {
+        id: "chg-home-hero-prod",
+        environmentId: "env-prod",
+        key: "home.hero",
+        description: "Six headline drafts for the home page: the team previews them before choosing two to test.",
+        mode: ChangeMode.PREVIEW,
+        unit: ChangeUnit.VISITOR,
+        preview: [
+          { unitHash: "5d0c81ae", variant: "speed", label: email("priya") },
+          { unitHash: "a73e2f19", variant: "story", label: email("jon") },
+        ],
+        revision: BigInt(2),
+        createdAt: at(now, 2 * DAY + 3 * HOUR),
+        updatedAt: at(now, 2 * DAY),
+        createdBy: email("priya"),
+        updatedBy: email("priya"),
+        declaration: HOME_HERO,
+        approvalRequired: true,
+      },
+      events: [
+        event(1, "priya", "create", 2 * DAY + 3 * HOUR),
+        event(2, "priya", "set_preview", 2 * DAY, { mode: { from: "off", to: "preview" }, preview: { from: 0, to: 2 } }),
+      ],
     },
   ];
 }
