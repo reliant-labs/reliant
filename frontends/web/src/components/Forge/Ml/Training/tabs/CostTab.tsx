@@ -8,7 +8,7 @@
 
 import { MlCostCategory } from "@/gen/controlplane/services/ml_early_access/v1/ml_early_access_pb";
 
-import { costCategoryOf, fmtGpuHours, fmtPct, fmtUsd, has, KpiStrip, MlLink, MlTable, mlHref, Panel, StackedBar } from "../../kit";
+import { costCategoryOf, EmptyNote, fmtGpuHours, fmtPct, fmtUsd, has, KpiStrip, MlLink, MlTable, mlHref, Panel, StackedBar } from "../../kit";
 import type { RunScope } from "../runScope";
 import { costSegments, costTable, type CostRow } from "../trainingModel";
 
@@ -20,6 +20,14 @@ export function CostTab({ scope }: { scope: RunScope }) {
   const waste = segs.filter((s) => s.category !== MlCostCategory.PRODUCTIVE).reduce((s, x) => s + x.usd, 0);
   const vsMedian = cost && has(cost.experimentMedianUsd) && cost.experimentMedianUsd > 0 ? (run.cost?.usd ?? 0) / cost.experimentMedianUsd : Number.NaN;
   const base = run.name || run.id;
+  if (!run.cost && !cost) {
+    // An observed run: the cluster reports no price sheet and no GPU-time accounting.
+    return (
+      <div data-testid="ml-run-cost">
+        <EmptyNote>Not collected: this run has no cost data. Cost appears once a price sheet and GPU-time accounting cover the cluster.</EmptyNote>
+      </div>
+    );
+  }
   return (
     <div className="space-y-4" data-testid="ml-run-cost">
       <KpiStrip

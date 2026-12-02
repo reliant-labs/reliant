@@ -67,7 +67,7 @@ export function CheckpointsTab({ scope, now }: { scope: RunScope; now: number })
             { key: "size", header: "Size", numeric: true, render: (c) => fmtBytes(c.sizeBytes) },
             { key: "save", header: "Save", numeric: true, render: (c) => fmtDuration(c.saveSeconds) },
             { key: "upload", header: "Upload", numeric: true, render: (c) => (c.uploadSeconds ? fmtDuration(c.uploadSeconds) : "—") },
-            { key: "blocking", header: "Blocked loop", numeric: true, render: (c) => fmtDuration(c.blockingSeconds) },
+            { key: "blocking", header: "Blocked loop", numeric: true, render: (c) => (c.blockingSeconds || c.async || scope.run.launchedVia !== "observed" ? fmtDuration(c.blockingSeconds) : <span className="text-ink-muted">not collected</span>) },
             { key: "async", header: "Async", render: (c) => <span className="text-ink-muted">{c.async ? "yes" : "no"}</span> },
             { key: "val", header: "Val loss", numeric: true, sort: (c) => c.metrics["val/loss"] ?? 99, render: (c) => (Number.isFinite(c.metrics["val/loss"]) ? c.metrics["val/loss"].toFixed(3) : "—") },
             {
