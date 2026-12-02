@@ -9,14 +9,14 @@ import (
 	"github.com/reliant-labs/reliant/internal/authz"
 )
 
-// memberOf is authz.OrgMemberDenial over membership, bounded by
+// memberOf is authz.OrgMembershipDenial over membership, bounded by
 // checkTimeout: so a credential bound to another org is refused here exactly
 // as it is at every org resource. err is set only for an outage (or a check
 // that ran out of time); any other refusal is (false, nil).
 func memberOf(ctx context.Context, membership Membership, userID, orgID string) (bool, error) {
 	ctx, cancel := context.WithTimeout(ctx, checkTimeout)
 	defer cancel()
-	switch err := authz.OrgMemberDenial(authz.WithMembership(ctx, membership), userID, orgID); {
+	switch err := authz.OrgMembershipDenial(authz.WithMembership(ctx, membership), userID, orgID); {
 	case err == nil:
 		return true, nil
 	case errors.Is(err, authz.ErrMembershipUnavailable):

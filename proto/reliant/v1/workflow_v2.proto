@@ -2725,6 +2725,29 @@ message Workflow {
   // Placement orders this workflow's runs against every other run waiting
   // for the same machine pool (dev-docs/design/machine-pools.md).
   WorkflowPlacement placement = 29;
+  // Approval says who may decide the run's approvals (Reliant Engine,
+  // dev-docs/design/reliant-engine.md §4.4). Like timeout, it governs the
+  // run whose root this workflow is, every approval of it included (those of
+  // the workflows it runs); a workflow run by ref inside another run is
+  // governed by that run's root instead. Absent keeps today's rules.
+  WorkflowApprovalPolicy approval = 30;
+}
+
+// WorkflowApprovalPolicy is who may decide a run's approvals.
+message WorkflowApprovalPolicy {
+  // Decider is "end_user" or "org_member"; absent (the default) is
+  // "end_user".
+  //
+  //   - end_user: today's rules. The chat's owner decides in the Reliant app,
+  //     and a Reliant Engine run's end user decides through Engine with an
+  //     end-user session token (EngineApprovalService.Decide).
+  //   - org_member: for high-risk steps. A live member of the run's
+  //     organization decides, as a person signed in to the Reliant app (and
+  //     the chat's owner still may); Engine refuses its end users
+  //     (org_member_decider_required).
+  //
+  // An unknown value is a validation error.
+  string decider = 1;
 }
 
 // WorkflowPlacement is how a workflow's runs queue for a slot on a machine

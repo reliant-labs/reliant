@@ -9,6 +9,7 @@ import (
 
 	pb "github.com/reliant-labs/reliant/gen/reliant/engine/v1"
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
+	"github.com/reliant-labs/reliant/internal/auth"
 	"github.com/reliant-labs/reliant/internal/runstart"
 	"github.com/reliant-labs/reliant/internal/store"
 )
@@ -33,10 +34,27 @@ func (s *Service) StartRun(
 		return nil, err
 	}
 
-	// TODO(engine slice 1, stream 3: end users): resolve end_user to the
-	// end-user principal (engine_end_users, resolve-or-create on (org,
-	// external id)) and stamp its id on the run's chat. Until that lands the
-	// app's external id is recorded in engine_runs only.
+	// An end-user session token never starts a run (D4), and the
+	// interceptor's end-user allowlist never admits this rpc; refuse it here
+	// too, so the rule does not rest on one list.
+	if _, bound := auth.EndUserID(ctx); bound {
+		return nil, svcerr.WithReason(svcerr.PermissionDenied(
+			"an end-user session token cannot start a run; the app's backend starts it with its app key"),
+			auth.ReasonEndUserSessionNotAllowed)
+	}
+	// end_user names the app's own id for the person the run is for. It is
+	// resolved to Reliant Engine's end-user principal in the app's org
+	// (created on first use) and the run's chat is attributed to it; the run,
+	// and every run in that chat, inherits it (workflows_inherit_chat_org).
+	// That attribution is what an end-user session token is scoped by.
+	var endUserID string
+	if ext := req.Msg.GetEndUser(); ext != "" {
+		eu, err := s.deps.EndUsers.Resolve(ctx, orgID, ext)
+		if err != nil {
+			return nil, svcerr.WrapOr(err, svcerr.Internal("failed to resolve end_user"))
+		}
+		endUserID = eu.ID
+	}
 	start := &reliantv1.StartRunRequest{
 		Workflow:       req.Msg.GetWorkflow(),
 		Inputs:         req.Msg.GetInputs(),
@@ -46,6 +64,7 @@ func (s *Service) StartRun(
 		Keyed:     req.Msg,
 		NoMachine: req.Msg.GetCompute().GetNoMachine(),
 		DaemonID:  req.Msg.GetCompute().GetDaemonId(),
+		EndUserID: endUserID,
 	})
 	if err != nil {
 		return nil, err
@@ -71,6 +90,6 @@ func (s *Service) StartRun(
 	if err := s.deps.Records.RecordEngineRun(context.WithoutCancel(ctx), rec); err != nil {
 		return nil, svcerr.WrapOr(err, svcerr.Internal("run was started but could not be recorded; retry with the same idempotency_key"))
 	}
-	view := store.EngineRunView{EngineRun: rec}
+	view := store.EngineRunView{EngineRun: rec, EndUserID: endUserID}
 	return connect.NewResponse(&pb.StartRunResponse{Run: runFromV1(run, &view)}), nil
 }

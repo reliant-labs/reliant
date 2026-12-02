@@ -42,6 +42,13 @@ type Events interface {
 	Events(ctx context.Context, userID, runID string, afterSeq int64, limit int) ([]core.RunLogEvent, error)
 }
 
+// EndUsers resolves the app's own id for an end user to Reliant Engine's
+// end-user principal in the app's org, creating it on first use
+// (endusers.Service).
+type EndUsers interface {
+	Resolve(ctx context.Context, orgID, externalID string) (*core.EndUser, error)
+}
+
 // OrgResolver names the org a request acts in: a machine credential's own
 // org, else the caller's default (orgs.Resolver.ActingOrg).
 type OrgResolver interface {

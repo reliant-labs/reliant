@@ -43,6 +43,9 @@ type Deps struct {
 	Records Records
 	// Events reads a run's event log (runlog.Service).
 	Events Events
+	// EndUsers resolves StartRun's end_user to the end-user principal the
+	// run's chat is attributed to (endusers.Service).
+	EndUsers EndUsers
 	// Gate answers whether an org holds Reliant Engine
 	// (featuregate.NewEntitled over control-plane's org entitlements).
 	Gate featuregate.Gate
@@ -69,6 +72,9 @@ func (d Deps) validateDeps() error {
 	}
 	if d.Events == nil {
 		return fmt.Errorf("engine_run: Deps.Events is required")
+	}
+	if d.EndUsers == nil {
+		return fmt.Errorf("engine_run: Deps.EndUsers is required")
 	}
 	if d.Gate == nil {
 		return fmt.Errorf("engine_run: Deps.Gate is required")

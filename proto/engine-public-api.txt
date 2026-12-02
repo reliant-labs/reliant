@@ -21,3 +21,6 @@ export   EngineRunService
 
 # --- End users: manage an app's users and mint their session tokens. ---
 export   EngineEndUserService
+
+# --- Human in the loop: list what runs wait on; end users decide and answer. ---
+export   EngineApprovalService
