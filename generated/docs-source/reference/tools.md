@@ -1218,6 +1218,8 @@ JSON with id, name, slug, and status.
   "content": "name: my-review-workflow\nentry: [agent]\nnodes:\n  - id: agent\n    type: call_llm"
 }
 
+**Workflows with secrets:** when the workflow declares `secrets:` before or after the change (including a change that adds or removes them, or renames the workflow), the person must approve the change on a card that shows the diff and every URL and host change; it is refused in an unattended run. Make one change per turn to such a workflow: the approval covers the workflow exactly as you read it.
+
 ---
 
 ### delete_scenario
@@ -1311,6 +1313,8 @@ every current error and warning.
   "old_string": "  - id: agent\n    type: call_llm",
   "new_string": "  - id: agent\n    type: call_llm\n    model: \"{{inputs.model}}\""
 }
+
+**Workflows with secrets:** when the workflow declares `secrets:` before or after the change (including a change that adds or removes them, or renames the workflow), the person must approve the change on a card that shows the diff and every URL and host change; it is refused in an unattended run. Make one change per turn to such a workflow: the approval covers the workflow exactly as you read it.
 
 ---
 
@@ -1714,6 +1718,8 @@ complete once it validates.
 The resulting status and every current validation error and warning, plus
 JSON with id, name, slug, status, and created (false for updates).
 The slug can be used in ref: fields to reference this workflow.
+
+**Workflows with secrets:** when the workflow declares `secrets:` before or after the change (including a change that adds or removes them, or renames the workflow), the person must approve the change on a card that shows the diff and every URL and host change; it is refused in an unattended run. Make one change per turn to such a workflow: the approval covers the workflow exactly as you read it.
 
 ---
 

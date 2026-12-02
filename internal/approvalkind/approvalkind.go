@@ -50,6 +50,9 @@ const (
 	toolManageChange            = "manage_change"
 	toolProposeConnection       = "propose_connection"
 	toolSendGtmEmail            = "send_gtm_email"
+	toolCreateWorkflow          = "create_workflow"
+	toolEditWorkflow            = "edit_workflow"
+	toolWriteWorkflow           = "write_workflow"
 )
 
 // toolRoles is every card-raising tool and the level that decides its card.
@@ -75,6 +78,12 @@ var toolRoles = map[string]Role{
 	// Sending GTM email leaves Reliant through the owner's connection and
 	// requires the owner's approval for every send.
 	toolSendGtmEmail: Owner,
+	// A change to a workflow that declares secrets: it can change where a
+	// hosted secret the owner's organization allowed for that workflow is
+	// sent, so only the owner decides it.
+	toolCreateWorkflow: Owner,
+	toolEditWorkflow:   Owner,
+	toolWriteWorkflow:  Owner,
 }
 
 // Source is what raised an approval, as ApprovalCreate knows it.

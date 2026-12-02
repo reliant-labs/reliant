@@ -32,6 +32,15 @@ const connectionProposalChangeID = "connection-proposal-approvals"
 // timeout held the agent's turn for hours (2026-11-20).
 const activationPreviewBoundedChangeID = "activation-preview-bounded"
 
+// workflowSecretApprovalsChangeID gates previewing create_workflow,
+// edit_workflow and write_workflow calls, so a change to a workflow that
+// declares secrets asks for the person's card (llm/tools'
+// workflow_secret_approval.go). Histories recorded before it sent those calls
+// straight to ExecuteTools, and replay so; their execution still refuses a
+// change with secrets that no card approved. The version is read only for a
+// turn that has such a call, so no other history records the marker.
+const workflowSecretApprovalsChangeID = "workflow-secret-edit-approvals"
+
 // activationPreviewAttempts bounds the preview's attempts. A preview that
 // cannot finish fails into a refusal the model sees, instead of blocking it.
 const activationPreviewAttempts = 3
@@ -71,8 +80,16 @@ func executeWithActivationApprovals(ctx, activityCtx workflow.Context, rtx types
 // production gate.
 func executeWithActivationApprovalsGated(ctx, activityCtx workflow.Context, rtx types.RuntimeContext, node *pb.Node, unattended bool, proposalsGate func(workflow.Context) bool) workflow.Future {
 	var calls []*pb.ToolCallMsg
+	workflowEdits := -1 // unread: workflowSecretApprovalsChangeID's version
 	for _, tc := range node.GetExecuteTools().GetResolvedToolCalls() {
-		if !isActivationCall(tc.GetName()) {
+		if isWorkflowEditCall(tc.GetName()) {
+			if workflowEdits < 0 {
+				workflowEdits = int(workflow.GetVersion(ctx, workflowSecretApprovalsChangeID, workflow.DefaultVersion, 1))
+			}
+			if workflowEdits < 1 {
+				continue
+			}
+		} else if !isActivationCall(tc.GetName()) {
 			continue
 		}
 		// Never ask for a call the model was not actually offered.
@@ -328,6 +345,17 @@ func (a activationApprovalAsk) oneByOne(gctx workflow.Context, calls []*pb.ToolC
 		output, err := a.wait(gctx, card, "")
 		a.settle(gctx, card, output, err)
 	}
+}
+
+// isWorkflowEditCall reports whether name is a tool that writes a workflow
+// definition: its preview asks for a card only when the workflow declares
+// secrets before or after the call (workflowSecretApprovalsChangeID).
+func isWorkflowEditCall(name string) bool {
+	switch name {
+	case names.ToolCreateWorkflow, names.ToolEditWorkflow, names.ToolWriteWorkflow:
+		return true
+	}
+	return false
 }
 
 func isActivationCall(name string) bool {

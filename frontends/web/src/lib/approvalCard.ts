@@ -83,7 +83,7 @@ export function parseApprovalCard(title: string): ApprovalCard {
   const separator = `\n\n${DETAILS_HEADING}\n`;
   const at = title.indexOf(separator);
   const body = at >= 0 ? title.slice(0, at) : title;
-  const details = at >= 0 ? splitLines(title.slice(at + separator.length)) : [];
+  const details = at >= 0 ? splitDetailLines(title.slice(at + separator.length)) : [];
   const [lead = "", ...rest] = splitLines(body);
   const rows: ApprovalCardRow[] = [];
   const notes: string[] = [];
@@ -114,6 +114,18 @@ function splitLines(text: string): string[] {
     .split("\n")
     .map((line) => line.trim())
     .filter(Boolean);
+}
+
+/**
+ * Technical lines keep their leading whitespace: a workflow change's diff
+ * (internal/llm/tools/workflow_secret_approval.go) is YAML, whose indentation
+ * is its structure.
+ */
+function splitDetailLines(text: string): string[] {
+  return text
+    .split("\n")
+    .map((line) => line.trimEnd())
+    .filter((line) => line.trim() !== "");
 }
 
 /** Why an approval is left out of "Approve all", shown beside it. */
