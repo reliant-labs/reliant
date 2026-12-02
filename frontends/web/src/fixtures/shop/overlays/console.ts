@@ -18,6 +18,7 @@ import { ForgeService } from "@/gen/reliant/v1/forge_pb";
 import { emptying, failing, refining } from "../../overlay";
 import type { FixturePack } from "../../transport";
 import { consoleScenarioHandlers } from "../handlers/console";
+import { databaseOverlays } from "./databases";
 import { DEMO_PROJECT } from "../handlers/scope";
 import { demoNow, MINUTE } from "../shopStory";
 
@@ -61,4 +62,6 @@ export const consoleOverlays = {
   "daemon-offline": failing("console.daemon-offline", ForgeService, Code.Unavailable, "no daemon connected for user"),
   queued: queued(true),
   "queued-member": queued(false),
+  // shop's managed Postgres on the Data page's database cards (./databases.ts).
+  ...databaseOverlays,
 } satisfies Record<string, FixturePack | readonly FixturePack[]>;

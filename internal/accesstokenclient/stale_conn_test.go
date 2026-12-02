@@ -218,6 +218,7 @@ func TestReplayable_IsExactlyTheVerifiedReads(t *testing.T) {
 		"ResolveOrgMembership": true,
 		"ResolveGoneOrgs":      true,
 		"ResolveOrgPolicy":     true,
+		"ResolveEntitledOrgs":  true,
 	}
 	if len(replayable) != len(want) {
 		t.Fatalf("replayable has %d methods, want %d: %v", len(replayable), len(want), replayable)

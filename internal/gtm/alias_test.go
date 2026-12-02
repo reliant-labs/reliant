@@ -287,8 +287,8 @@ func TestSendItemEmail_Alias(t *testing.T) {
 
 	t.Run("an alias Gmail will not send as releases the hold and says why", func(t *testing.T) {
 		f := newFixture(t)
-		f.email.SendFunc = func(context.Context, Actor, EmailRun, EmailMessage) (string, error) {
-			return "", fmt.Errorf("gmail: %w: %w", ErrEmailNotSent, ErrFromNotSendable)
+		f.email.SendFunc = func(context.Context, Actor, EmailRun, EmailMessage) (SendResult, error) {
+			return SendResult{}, fmt.Errorf("gmail: %w: %w", ErrEmailNotSent, ErrFromNotSendable)
 		}
 		ch := f.aliasChannel(t, "", "pending@reliant.test")
 		it := f.channelMail(t, ch.ID)

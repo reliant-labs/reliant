@@ -45,10 +45,12 @@ var rootDepsOnlySomeRoots = map[string]string{
 	"workflowcheck.GitHub":         "pre-existing difference between roots, to review",
 	"workflowcheck.RunURL":         "pre-existing difference between roots, to review",
 	"run.Orgs":                     "pre-existing difference between roots, to review",
+	"run.StartLimits":              "api-only: only the API binds a service account's key (auth.Verified.Bind), and the limits are ApiServerConfig's; the worker's run service (control_run, send_to_run) never sees one, and would refuse a service-account start with UNIMPLEMENTED rather than start it unlimited",
 	"chat.Orgs":                    "pre-existing difference between roots, to review",
 	"gtmsvc.Analytics":             "worker-only: product analytics is read by the agent's read_product_analytics tool; no GtmService rpc reads it (providers_gtm.go)",
 	"gtmsvc.Attachments":           "worker-only: only attach_gtm_asset copies a chat attachment, behind GTM_ATTACH_FROM_CHAT_ENABLED; no GtmService rpc reads one (providers_gtm.go)",
 	"gtmsvc.Email":                 "worker-only: only send_gtm_email sends, through the worker's integration credentials; no GtmService rpc sends (providers_gtm.go)",
+	"gtmsvc.Threads":               "api-only: only the GetItemThread rpc (the sender's \"Check for replies\") reads Gmail threads; get_gtm_thread reads the stored copy (providers_gtm.go)",
 	"gtmsvc.SendAs":                "api-only: only the ListGmailSendAs rpc (a person's channel alias picker) reads it; no agent tool lists send-as addresses (providers_gtm.go)",
 	"controlplane.Sign":            "only the clients that call the control plane as this process sign; the per-caller (bearer) clients do not",
 }

@@ -76,6 +76,10 @@ func (p *Placer) AgreedCatalog(ctx context.Context, userID, poolID, projectID st
 type Placer struct {
 	store Store
 	waker Waker
+	// queue is the pools' waiting queues (WithQueue); nil places without
+	// them, as before the queue existed.
+	queue WaiterStore
+	now   func() time.Time
 }
 
 // Waker wakes one of the owner's suspended machines. The worker's daemon
@@ -86,7 +90,7 @@ type Waker interface {
 
 // NewPlacer builds a Placer.
 func NewPlacer(store Store) *Placer {
-	return &Placer{store: store}
+	return &Placer{store: store, now: time.Now}
 }
 
 // WithWaker lets the Placer act on a Wake decision.
@@ -117,14 +121,11 @@ type Placement struct {
 	Decision Decision
 }
 
-// Place reads poolID (userID's) and its members for projectID and decides.
-// core.ErrMachinePoolNotFound when the pool is not the user's.
+// Place reads poolID (userID's) and its members for projectID and decides,
+// for a run outside the pool's queue at priority 0 (PlaceAs with the zero
+// Ask). core.ErrMachinePoolNotFound when the pool is not the user's.
 func (p *Placer) Place(ctx context.Context, userID, poolID, projectID string) (Placement, error) {
-	pool, members, err := p.Read(ctx, userID, poolID, projectID)
-	if err != nil {
-		return Placement{}, err
-	}
-	return Placement{Pool: pool, Members: members, Decision: Decide(pool, members)}, nil
+	return p.PlaceAs(ctx, userID, poolID, projectID, Ask{})
 }
 
 // Read loads a pool and its members as placement sees them.
@@ -211,12 +212,21 @@ func PerMemberCapacity(members []Member, perMember uint32, held map[string]int) 
 	return total
 }
 
-// SlotGuard is the launch-transaction check that member still has a free
-// slot in pool: it row-locks the pool, so concurrent launches onto it take
-// slots one at a time, then counts the member's live runs. It returns a
-// decline reason, or "" to proceed. A pool with no per-member bound only
-// takes the lock.
+// SlotGuard is SlotGuardFor a run outside the pool's queue at priority 0.
 func (p *Placer) SlotGuard(pool Pool, member Member) func(ctx context.Context) (string, error) {
+	return p.SlotGuardFor(pool, member, "", Ask{})
+}
+
+// SlotGuardFor is the launch-transaction check that member still has a slot
+// free for ask in pool: it row-locks the pool, so concurrent launches onto it
+// take slots one at a time, then counts the member's live runs against the
+// ask's cap (Pool.Cap). With a queue, it then checks the ask's turn (Admits,
+// over the queue and the members of projectID as they are inside the lock)
+// and takes the ask out of the queue: placed and dequeued in one
+// transaction. It returns a decline reason — MemberBusy, or a WaitingPrefix
+// one when the runs ahead are owed the slot — or "" to proceed. A pool with
+// no per-member bound only takes the lock.
+func (p *Placer) SlotGuardFor(pool Pool, member Member, projectID string, ask Ask) func(ctx context.Context) (string, error) {
 	return func(ctx context.Context) (string, error) {
 		if err := p.store.LockMachinePool(ctx, pool.ID); err != nil {
 			return "", fmt.Errorf("lock machine pool %s: %w", pool.Name, err)
@@ -228,10 +238,10 @@ func (p *Placer) SlotGuard(pool Pool, member Member) func(ctx context.Context) (
 		if err != nil {
 			return "", err
 		}
-		if n >= pool.MaxRunsPerMember {
+		if n >= pool.Cap(ask.Priority) {
 			return MemberBusy, nil
 		}
-		return "", nil
+		return p.takeTurn(ctx, pool, projectID, ask)
 	}
 }
 
@@ -246,6 +256,7 @@ func PoolFromCore(row *core.MachinePool) Pool {
 		ID: row.ID, UserID: row.UserID, Name: row.Name, Selector: row.Selector,
 		MaxRunsPerMember: row.MaxRunsPerMember, MinMembers: row.MinMembers,
 		MaxMembers: row.MaxMembers, MemberSize: row.MemberSize,
+		ReservedSlots: row.ReservedSlots, ReservedMinPriority: row.ReservedMinPriority,
 	}
 }
 

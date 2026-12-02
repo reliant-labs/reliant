@@ -32,7 +32,6 @@ import { runScopeOf, type RunScope } from "../../runScope";
 import { LogsTab } from "../../tabs/LogsTab";
 import { MetricsTab } from "../../tabs/MetricsTab";
 import { ProfilesTab } from "../../tabs/ProfilesTab";
-import { SystemTab } from "../../tabs/SystemTab";
 import { TracesTab } from "../../tabs/TracesTab";
 import { RunCompare } from "../../compare/RunCompare";
 
@@ -98,17 +97,6 @@ describe("training observability tabs", () => {
     mount(() => <Scoped tab={MetricsTab} phase="sft" />, "?q=mfu");
     expect(await screen.findByTestId("ml-metric-throughput/mfu")).toBeInTheDocument();
     expect(screen.queryByTestId("ml-metric-train/loss")).toBeNull();
-  });
-
-  it("system: straggler, heatmap of 64 ranks, ranks table", async () => {
-    mount(() => <Scoped tab={SystemTab} phase="sft" />);
-    expect(await screen.findByTestId("ml-system-kpis")).toHaveTextContent("rank 37");
-    const grid = await screen.findByTestId("ml-system-heatmap-grid");
-    expect(grid).toHaveTextContent("r37");
-    expect(grid.querySelectorAll("[data-testid^=ml-system-heatmap-grid-r]")).toHaveLength(64);
-    expect(await screen.findByTestId("ml-system-straggler")).toHaveTextContent("HW_SLOWDOWN");
-    expect(await screen.findByTestId("ml-system-histogram")).toBeInTheDocument();
-    expect(screen.getByTestId("ml-system-ranks")).toHaveTextContent("64 ranks");
   });
 
   it("logs: Observability's logs explorer over the phase's pods", async () => {

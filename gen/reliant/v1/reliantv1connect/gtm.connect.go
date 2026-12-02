@@ -234,6 +234,34 @@ const (
 	// GtmServiceListAutoActionsProcedure is the fully-qualified name of the GtmService's
 	// ListAutoActions RPC.
 	GtmServiceListAutoActionsProcedure = "/reliant.v1.GtmService/ListAutoActions"
+	// GtmServiceGetItemThreadProcedure is the fully-qualified name of the GtmService's GetItemThread
+	// RPC.
+	GtmServiceGetItemThreadProcedure = "/reliant.v1.GtmService/GetItemThread"
+	// GtmServiceDismissItemResponseProcedure is the fully-qualified name of the GtmService's
+	// DismissItemResponse RPC.
+	GtmServiceDismissItemResponseProcedure = "/reliant.v1.GtmService/DismissItemResponse"
+	// GtmServiceListAccountsProcedure is the fully-qualified name of the GtmService's ListAccounts RPC.
+	GtmServiceListAccountsProcedure = "/reliant.v1.GtmService/ListAccounts"
+	// GtmServiceUpsertAccountProcedure is the fully-qualified name of the GtmService's UpsertAccount
+	// RPC.
+	GtmServiceUpsertAccountProcedure = "/reliant.v1.GtmService/UpsertAccount"
+	// GtmServiceListContactsProcedure is the fully-qualified name of the GtmService's ListContacts RPC.
+	GtmServiceListContactsProcedure = "/reliant.v1.GtmService/ListContacts"
+	// GtmServiceUpsertContactProcedure is the fully-qualified name of the GtmService's UpsertContact
+	// RPC.
+	GtmServiceUpsertContactProcedure = "/reliant.v1.GtmService/UpsertContact"
+	// GtmServiceDeleteContactProcedure is the fully-qualified name of the GtmService's DeleteContact
+	// RPC.
+	GtmServiceDeleteContactProcedure = "/reliant.v1.GtmService/DeleteContact"
+	// GtmServiceAddContactsToCampaignProcedure is the fully-qualified name of the GtmService's
+	// AddContactsToCampaign RPC.
+	GtmServiceAddContactsToCampaignProcedure = "/reliant.v1.GtmService/AddContactsToCampaign"
+	// GtmServiceSetCampaignContactStatusProcedure is the fully-qualified name of the GtmService's
+	// SetCampaignContactStatus RPC.
+	GtmServiceSetCampaignContactStatusProcedure = "/reliant.v1.GtmService/SetCampaignContactStatus"
+	// GtmServiceImportContactsCSVProcedure is the fully-qualified name of the GtmService's
+	// ImportContactsCSV RPC.
+	GtmServiceImportContactsCSVProcedure = "/reliant.v1.GtmService/ImportContactsCSV"
 )
 
 // GtmServiceClient is a client for the reliant.v1.GtmService service.
@@ -250,14 +278,17 @@ type GtmServiceClient interface {
 	// (truncated says when the list was cut; ListCampaigns with strategy_id
 	// pages through all of them).
 	GetStrategy(context.Context, *connect.Request[v1.GetStrategyRequest]) (*connect.Response[v1.GetStrategyResponse], error)
-	// CreateStrategy adds a strategy. An agent creates DRAFT strategies only;
-	// a person may create one in any status (unset: DRAFT).
+	// CreateStrategy adds a strategy. Its source (AGENT or HUMAN) and creator
+	// are the caller's. An agent creates PROPOSED strategies only; a person
+	// may create one in any status (unset: PROPOSED). A strategy drawn from the
+	// strategy library names its entry (library_key) and answers that entry's
+	// tailor_questions (tailor_answers).
 	CreateStrategy(context.Context, *connect.Request[v1.CreateStrategyRequest]) (*connect.Response[v1.CreateStrategyResponse], error)
 	// UpdateStrategy edits a strategy or moves its status. Unset fields are
-	// left alone. An agent edits DRAFT strategies only and never changes a
-	// status; only a person moves a strategy to ACTIVE, DONE or ARCHIVED, or
-	// edits one that is not DRAFT (PermissionDenied for an agent). Several
-	// strategies may be ACTIVE at once.
+	// left alone. An agent edits PROPOSED strategies only, and may withdraw
+	// an agent's proposal (ARCHIVED), never a person's; only a person moves a strategy to ACTIVE, REJECTED or
+	// DONE, or edits one that is not PROPOSED (PermissionDenied for an agent).
+	// Several strategies may be ACTIVE at once.
 	UpdateStrategy(context.Context, *connect.Request[v1.UpdateStrategyRequest]) (*connect.Response[v1.UpdateStrategyResponse], error)
 	// ListChannels lists the org's channels by key. An allowlisted org with no
 	// channel yet is given the default set on its first List or Get (blog,
@@ -332,52 +363,78 @@ type GtmServiceClient interface {
 	GetAssetDownload(context.Context, *connect.Request[v1.GetAssetDownloadRequest]) (*connect.Response[v1.GetAssetDownloadResponse], error)
 	// ListStrategyLibrary lists the strategy library: the generic idea bank
 	// embedded in Reliant, read-only and the same for every allowlisted org (an
-	// org's own strategies and ideas are its rows). By category then name, paged;
+	// org's own strategies are its rows). By category then name, paged;
 	// with diverse, a spread across categories instead (see the request).
 	ListStrategyLibrary(context.Context, *connect.Request[v1.ListStrategyLibraryRequest]) (*connect.Response[v1.ListStrategyLibraryResponse], error)
 	// GetStrategyLibraryEntry returns one entry of the embedded idea bank by key
 	// (NotFound for a key the bank does not hold).
 	GetStrategyLibraryEntry(context.Context, *connect.Request[v1.GetStrategyLibraryEntryRequest]) (*connect.Response[v1.GetStrategyLibraryEntryResponse], error)
-	// UseLibraryStrategy makes a DRAFT strategy from an entry of the embedded
-	// idea bank: name, goal (from its summary_md and objective), target metric
-	// (from its kpis), category and library_key. With create_first_campaign it also makes a
+	// UseLibraryStrategy makes a PROPOSED strategy from an entry of the embedded
+	// strategy library: name, goal (from its summary_md and objective), target
+	// metric (from its kpis), category, library_key, suggested_workflow_md and
+	// the request's tailor_answers. With create_first_campaign it also makes a
 	// first DRAFT campaign under it (campaign_name, or the entry's name), whose
 	// planned_channel_ids are the org's ACTIVE channels that fit the entry: a
 	// channel whose channel_types share a type with the entry's channel_types,
 	// or whose key equals one of them. A person or an agent may call it.
 	UseLibraryStrategy(context.Context, *connect.Request[v1.UseLibraryStrategyRequest]) (*connect.Response[v1.UseLibraryStrategyResponse], error)
 	// ListIdeas lists the org's ideas, newest first.
+	// Deprecated: ideas are folded into strategies; answers Unimplemented.
+	// The gtm_ideas cleanup PR removes it (a breaking change that needs
+	// approval) or keeps it as a reserved stub.
+	//
+	// Deprecated: do not use.
 	ListIdeas(context.Context, *connect.Request[v1.ListIdeasRequest]) (*connect.Response[v1.ListIdeasResponse], error)
 	// GetIdea returns one idea.
+	// Deprecated: ideas are folded into strategies; answers Unimplemented.
+	// The gtm_ideas cleanup PR removes it (a breaking change that needs
+	// approval) or keeps it as a reserved stub.
+	//
+	// Deprecated: do not use.
 	GetIdea(context.Context, *connect.Request[v1.GetIdeaRequest]) (*connect.Response[v1.GetIdeaResponse], error)
 	// CreateIdea adds a PROPOSED idea. Its source (AGENT or HUMAN) and creator
 	// are the caller's. An idea drawn from the idea bank names its entry
 	// (library_key) and answers that entry's tailor_questions
 	// (tailor_answers).
+	// Deprecated: ideas are folded into strategies; answers Unimplemented.
+	// The gtm_ideas cleanup PR removes it (a breaking change that needs
+	// approval) or keeps it as a reserved stub.
+	//
+	// Deprecated: do not use.
 	CreateIdea(context.Context, *connect.Request[v1.CreateIdeaRequest]) (*connect.Response[v1.CreateIdeaResponse], error)
 	// UpdateIdea edits an idea's content and campaign link. Unset fields are
 	// left alone. Its status moves only through SetIdeaStatus.
+	// Deprecated: ideas are folded into strategies; answers Unimplemented.
+	// The gtm_ideas cleanup PR removes it (a breaking change that needs
+	// approval) or keeps it as a reserved stub.
+	//
+	// Deprecated: do not use.
 	UpdateIdea(context.Context, *connect.Request[v1.UpdateIdeaRequest]) (*connect.Response[v1.UpdateIdeaResponse], error)
 	// SetIdeaStatus moves an idea: PROPOSED -> ACCEPTED -> DONE, or to
 	// REJECTED. ACCEPTED and REJECTED are a person's decision.
+	// Deprecated: ideas are folded into strategies; answers Unimplemented.
+	// The gtm_ideas cleanup PR removes it (a breaking change that needs
+	// approval) or keeps it as a reserved stub.
+	//
+	// Deprecated: do not use.
 	SetIdeaStatus(context.Context, *connect.Request[v1.SetIdeaStatusRequest]) (*connect.Response[v1.SetIdeaStatusResponse], error)
 	// ListCampaigns lists the org's campaigns, newest first.
 	ListCampaigns(context.Context, *connect.Request[v1.ListCampaignsRequest]) (*connect.Response[v1.ListCampaignsResponse], error)
-	// GetCampaign returns one campaign with the ideas and items linked to it,
-	// at most 200 of each (truncated says when either list was cut; ListIdeas
-	// and ListItems with campaign_id page through all of them), and its
+	// GetCampaign returns one campaign with the items linked to it, at most 200
+	// (truncated says when the list was cut; ListItems with campaign_id pages
+	// through all of them), and its
 	// coverage: what it planned (planned_channel_ids x planned_formats) against
 	// what its items are, counted by status, over ALL its items.
 	GetCampaign(context.Context, *connect.Request[v1.GetCampaignRequest]) (*connect.Response[v1.GetCampaignResponse], error)
-	// CreateCampaign adds a campaign under a strategy of the org, DRAFT unless
-	// the request says otherwise. Every planned channel id must be a channel of
+	// CreateCampaign adds a campaign, under a strategy of the org or none, DRAFT
+	// unless the request says otherwise. Every planned channel id must be a channel of
 	// the org (NotFound otherwise). An agent creates DRAFT campaigns only
 	// (PermissionDenied otherwise): a person activates.
 	CreateCampaign(context.Context, *connect.Request[v1.CreateCampaignRequest]) (*connect.Response[v1.CreateCampaignResponse], error)
 	// UpdateCampaign edits a campaign. Unset fields are left alone. It may move
-	// the campaign to another strategy of the same org. A campaign's status is
-	// a person's: an agent that sets status to anything but the stored one is
-	// PermissionDenied.
+	// the campaign to another strategy of the same org, or take it off one. A
+	// campaign's status is a person's: an agent that sets status to anything but
+	// the stored one is PermissionDenied.
 	UpdateCampaign(context.Context, *connect.Request[v1.UpdateCampaignRequest]) (*connect.Response[v1.UpdateCampaignResponse], error)
 	// ListItems lists the org's items. With a scheduled range it is the
 	// calendar: the items scheduled inside [scheduled_from, scheduled_to),
@@ -574,6 +631,52 @@ type GtmServiceClient interface {
 	// ListAutoActions lists what the org's rules approved or sent in the
 	// last days (newest first): the audit.
 	ListAutoActions(context.Context, *connect.Request[v1.ListAutoActionsRequest]) (*connect.Response[v1.ListAutoActionsResponse], error)
+	// GetItemThread returns a sent email's stored thread, oldest message
+	// first, and its reply state. With refresh, and only for the person who
+	// sent it, it first reads the thread from their own Gmail connection
+	// (read-only), stores the messages it has not seen and recomputes
+	// needs_response; anyone else gets the stored copy and refresh_note. A
+	// view by the sender also fills in the thread id of an email sent before
+	// threads were recorded. Not idempotent: a refresh stores what it reads.
+	GetItemThread(context.Context, *connect.Request[v1.GetItemThreadRequest]) (*connect.Response[v1.GetItemThreadResponse], error)
+	// DismissItemResponse is a person's "no response needed" on a sent
+	// email: needs_response clears until a newer reply arrives. A person's
+	// (PermissionDenied for an agent).
+	DismissItemResponse(context.Context, *connect.Request[v1.DismissItemResponseRequest]) (*connect.Response[v1.DismissItemResponseResponse], error)
+	// ListAccounts lists the org's accounts (companies), newest first, each
+	// flagged suppressed when its domain is on the suppression list.
+	ListAccounts(context.Context, *connect.Request[v1.ListAccountsRequest]) (*connect.Response[v1.ListAccountsResponse], error)
+	// UpsertAccount creates an account (no id, expected_revision 0) or
+	// replaces one at the revision read. A domain another account of the org
+	// holds is AlreadyExists.
+	UpsertAccount(context.Context, *connect.Request[v1.UpsertAccountRequest]) (*connect.Response[v1.UpsertAccountResponse], error)
+	// ListContacts lists the org's contacts, newest first, each flagged
+	// suppressed when computed so. Naming a campaign lists its contacts, each
+	// with its status there; status filters within that campaign (and needs
+	// it).
+	ListContacts(context.Context, *connect.Request[v1.ListContactsRequest]) (*connect.Response[v1.ListContactsResponse], error)
+	// UpsertContact creates a contact (no id, expected_revision 0) or replaces
+	// one at the revision read. An address another contact of the org holds
+	// is AlreadyExists.
+	UpsertContact(context.Context, *connect.Request[v1.UpsertContactRequest]) (*connect.Response[v1.UpsertContactResponse], error)
+	// DeleteContact hard-deletes a contact and its campaign rows, unlinks its
+	// items, removes its address from the unsent ones' recipients, and with
+	// suppress, or when an item held by a send in doubt still names the
+	// address (held_item_ids), puts it on the suppression list. A person's
+	// act: an agent is PermissionDenied.
+	DeleteContact(context.Context, *connect.Request[v1.DeleteContactRequest]) (*connect.Response[v1.DeleteContactResponse], error)
+	// AddContactsToCampaign adds contacts of the org to a campaign, NEW; one
+	// already in it is left as it is.
+	AddContactsToCampaign(context.Context, *connect.Request[v1.AddContactsToCampaignRequest]) (*connect.Response[v1.AddContactsToCampaignResponse], error)
+	// SetCampaignContactStatus sets a contact's status in a campaign. An agent
+	// sets RESEARCHED (from NEW) or NOT_A_FIT with a reason (before SENT), and
+	// nothing else; MEETING, and any move out of SENT, REPLIED or MEETING, are
+	// a person's (PermissionDenied).
+	SetCampaignContactStatus(context.Context, *connect.Request[v1.SetCampaignContactStatusRequest]) (*connect.Response[v1.SetCampaignContactStatusResponse], error)
+	// ImportContactsCSV upserts contacts (and their accounts) from a CSV of at
+	// most 1000 rows, by email, then by company and name, and reports each
+	// row. A person's act: an agent is PermissionDenied.
+	ImportContactsCSV(context.Context, *connect.Request[v1.ImportContactsCSVRequest]) (*connect.Response[v1.ImportContactsCSVResponse], error)
 }
 
 // NewGtmServiceClient constructs a client for the reliant.v1.GtmService service. By default, it
@@ -1063,6 +1166,68 @@ func NewGtmServiceClient(httpClient connect.HTTPClient, baseURL string, opts ...
 			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
 			connect.WithClientOptions(opts...),
 		),
+		getItemThread: connect.NewClient[v1.GetItemThreadRequest, v1.GetItemThreadResponse](
+			httpClient,
+			baseURL+GtmServiceGetItemThreadProcedure,
+			connect.WithSchema(gtmServiceMethods.ByName("GetItemThread")),
+			connect.WithClientOptions(opts...),
+		),
+		dismissItemResponse: connect.NewClient[v1.DismissItemResponseRequest, v1.DismissItemResponseResponse](
+			httpClient,
+			baseURL+GtmServiceDismissItemResponseProcedure,
+			connect.WithSchema(gtmServiceMethods.ByName("DismissItemResponse")),
+			connect.WithClientOptions(opts...),
+		),
+		listAccounts: connect.NewClient[v1.ListAccountsRequest, v1.ListAccountsResponse](
+			httpClient,
+			baseURL+GtmServiceListAccountsProcedure,
+			connect.WithSchema(gtmServiceMethods.ByName("ListAccounts")),
+			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+			connect.WithClientOptions(opts...),
+		),
+		upsertAccount: connect.NewClient[v1.UpsertAccountRequest, v1.UpsertAccountResponse](
+			httpClient,
+			baseURL+GtmServiceUpsertAccountProcedure,
+			connect.WithSchema(gtmServiceMethods.ByName("UpsertAccount")),
+			connect.WithClientOptions(opts...),
+		),
+		listContacts: connect.NewClient[v1.ListContactsRequest, v1.ListContactsResponse](
+			httpClient,
+			baseURL+GtmServiceListContactsProcedure,
+			connect.WithSchema(gtmServiceMethods.ByName("ListContacts")),
+			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+			connect.WithClientOptions(opts...),
+		),
+		upsertContact: connect.NewClient[v1.UpsertContactRequest, v1.UpsertContactResponse](
+			httpClient,
+			baseURL+GtmServiceUpsertContactProcedure,
+			connect.WithSchema(gtmServiceMethods.ByName("UpsertContact")),
+			connect.WithClientOptions(opts...),
+		),
+		deleteContact: connect.NewClient[v1.DeleteContactRequest, v1.DeleteContactResponse](
+			httpClient,
+			baseURL+GtmServiceDeleteContactProcedure,
+			connect.WithSchema(gtmServiceMethods.ByName("DeleteContact")),
+			connect.WithClientOptions(opts...),
+		),
+		addContactsToCampaign: connect.NewClient[v1.AddContactsToCampaignRequest, v1.AddContactsToCampaignResponse](
+			httpClient,
+			baseURL+GtmServiceAddContactsToCampaignProcedure,
+			connect.WithSchema(gtmServiceMethods.ByName("AddContactsToCampaign")),
+			connect.WithClientOptions(opts...),
+		),
+		setCampaignContactStatus: connect.NewClient[v1.SetCampaignContactStatusRequest, v1.SetCampaignContactStatusResponse](
+			httpClient,
+			baseURL+GtmServiceSetCampaignContactStatusProcedure,
+			connect.WithSchema(gtmServiceMethods.ByName("SetCampaignContactStatus")),
+			connect.WithClientOptions(opts...),
+		),
+		importContactsCSV: connect.NewClient[v1.ImportContactsCSVRequest, v1.ImportContactsCSVResponse](
+			httpClient,
+			baseURL+GtmServiceImportContactsCSVProcedure,
+			connect.WithSchema(gtmServiceMethods.ByName("ImportContactsCSV")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
@@ -1142,6 +1307,16 @@ type gtmServiceClient struct {
 	addSuppression             *connect.Client[v1.AddSuppressionRequest, v1.AddSuppressionResponse]
 	removeSuppression          *connect.Client[v1.RemoveSuppressionRequest, v1.RemoveSuppressionResponse]
 	listAutoActions            *connect.Client[v1.ListAutoActionsRequest, v1.ListAutoActionsResponse]
+	getItemThread              *connect.Client[v1.GetItemThreadRequest, v1.GetItemThreadResponse]
+	dismissItemResponse        *connect.Client[v1.DismissItemResponseRequest, v1.DismissItemResponseResponse]
+	listAccounts               *connect.Client[v1.ListAccountsRequest, v1.ListAccountsResponse]
+	upsertAccount              *connect.Client[v1.UpsertAccountRequest, v1.UpsertAccountResponse]
+	listContacts               *connect.Client[v1.ListContactsRequest, v1.ListContactsResponse]
+	upsertContact              *connect.Client[v1.UpsertContactRequest, v1.UpsertContactResponse]
+	deleteContact              *connect.Client[v1.DeleteContactRequest, v1.DeleteContactResponse]
+	addContactsToCampaign      *connect.Client[v1.AddContactsToCampaignRequest, v1.AddContactsToCampaignResponse]
+	setCampaignContactStatus   *connect.Client[v1.SetCampaignContactStatusRequest, v1.SetCampaignContactStatusResponse]
+	importContactsCSV          *connect.Client[v1.ImportContactsCSVRequest, v1.ImportContactsCSVResponse]
 }
 
 // GetGtmAccess calls reliant.v1.GtmService.GetGtmAccess.
@@ -1240,26 +1415,36 @@ func (c *gtmServiceClient) UseLibraryStrategy(ctx context.Context, req *connect.
 }
 
 // ListIdeas calls reliant.v1.GtmService.ListIdeas.
+//
+// Deprecated: do not use.
 func (c *gtmServiceClient) ListIdeas(ctx context.Context, req *connect.Request[v1.ListIdeasRequest]) (*connect.Response[v1.ListIdeasResponse], error) {
 	return c.listIdeas.CallUnary(ctx, req)
 }
 
 // GetIdea calls reliant.v1.GtmService.GetIdea.
+//
+// Deprecated: do not use.
 func (c *gtmServiceClient) GetIdea(ctx context.Context, req *connect.Request[v1.GetIdeaRequest]) (*connect.Response[v1.GetIdeaResponse], error) {
 	return c.getIdea.CallUnary(ctx, req)
 }
 
 // CreateIdea calls reliant.v1.GtmService.CreateIdea.
+//
+// Deprecated: do not use.
 func (c *gtmServiceClient) CreateIdea(ctx context.Context, req *connect.Request[v1.CreateIdeaRequest]) (*connect.Response[v1.CreateIdeaResponse], error) {
 	return c.createIdea.CallUnary(ctx, req)
 }
 
 // UpdateIdea calls reliant.v1.GtmService.UpdateIdea.
+//
+// Deprecated: do not use.
 func (c *gtmServiceClient) UpdateIdea(ctx context.Context, req *connect.Request[v1.UpdateIdeaRequest]) (*connect.Response[v1.UpdateIdeaResponse], error) {
 	return c.updateIdea.CallUnary(ctx, req)
 }
 
 // SetIdeaStatus calls reliant.v1.GtmService.SetIdeaStatus.
+//
+// Deprecated: do not use.
 func (c *gtmServiceClient) SetIdeaStatus(ctx context.Context, req *connect.Request[v1.SetIdeaStatusRequest]) (*connect.Response[v1.SetIdeaStatusResponse], error) {
 	return c.setIdeaStatus.CallUnary(ctx, req)
 }
@@ -1514,6 +1699,56 @@ func (c *gtmServiceClient) ListAutoActions(ctx context.Context, req *connect.Req
 	return c.listAutoActions.CallUnary(ctx, req)
 }
 
+// GetItemThread calls reliant.v1.GtmService.GetItemThread.
+func (c *gtmServiceClient) GetItemThread(ctx context.Context, req *connect.Request[v1.GetItemThreadRequest]) (*connect.Response[v1.GetItemThreadResponse], error) {
+	return c.getItemThread.CallUnary(ctx, req)
+}
+
+// DismissItemResponse calls reliant.v1.GtmService.DismissItemResponse.
+func (c *gtmServiceClient) DismissItemResponse(ctx context.Context, req *connect.Request[v1.DismissItemResponseRequest]) (*connect.Response[v1.DismissItemResponseResponse], error) {
+	return c.dismissItemResponse.CallUnary(ctx, req)
+}
+
+// ListAccounts calls reliant.v1.GtmService.ListAccounts.
+func (c *gtmServiceClient) ListAccounts(ctx context.Context, req *connect.Request[v1.ListAccountsRequest]) (*connect.Response[v1.ListAccountsResponse], error) {
+	return c.listAccounts.CallUnary(ctx, req)
+}
+
+// UpsertAccount calls reliant.v1.GtmService.UpsertAccount.
+func (c *gtmServiceClient) UpsertAccount(ctx context.Context, req *connect.Request[v1.UpsertAccountRequest]) (*connect.Response[v1.UpsertAccountResponse], error) {
+	return c.upsertAccount.CallUnary(ctx, req)
+}
+
+// ListContacts calls reliant.v1.GtmService.ListContacts.
+func (c *gtmServiceClient) ListContacts(ctx context.Context, req *connect.Request[v1.ListContactsRequest]) (*connect.Response[v1.ListContactsResponse], error) {
+	return c.listContacts.CallUnary(ctx, req)
+}
+
+// UpsertContact calls reliant.v1.GtmService.UpsertContact.
+func (c *gtmServiceClient) UpsertContact(ctx context.Context, req *connect.Request[v1.UpsertContactRequest]) (*connect.Response[v1.UpsertContactResponse], error) {
+	return c.upsertContact.CallUnary(ctx, req)
+}
+
+// DeleteContact calls reliant.v1.GtmService.DeleteContact.
+func (c *gtmServiceClient) DeleteContact(ctx context.Context, req *connect.Request[v1.DeleteContactRequest]) (*connect.Response[v1.DeleteContactResponse], error) {
+	return c.deleteContact.CallUnary(ctx, req)
+}
+
+// AddContactsToCampaign calls reliant.v1.GtmService.AddContactsToCampaign.
+func (c *gtmServiceClient) AddContactsToCampaign(ctx context.Context, req *connect.Request[v1.AddContactsToCampaignRequest]) (*connect.Response[v1.AddContactsToCampaignResponse], error) {
+	return c.addContactsToCampaign.CallUnary(ctx, req)
+}
+
+// SetCampaignContactStatus calls reliant.v1.GtmService.SetCampaignContactStatus.
+func (c *gtmServiceClient) SetCampaignContactStatus(ctx context.Context, req *connect.Request[v1.SetCampaignContactStatusRequest]) (*connect.Response[v1.SetCampaignContactStatusResponse], error) {
+	return c.setCampaignContactStatus.CallUnary(ctx, req)
+}
+
+// ImportContactsCSV calls reliant.v1.GtmService.ImportContactsCSV.
+func (c *gtmServiceClient) ImportContactsCSV(ctx context.Context, req *connect.Request[v1.ImportContactsCSVRequest]) (*connect.Response[v1.ImportContactsCSVResponse], error) {
+	return c.importContactsCSV.CallUnary(ctx, req)
+}
+
 // GtmServiceHandler is an implementation of the reliant.v1.GtmService service.
 type GtmServiceHandler interface {
 	// GetGtmAccess reports whether GTM is enabled for the org. It is the one
@@ -1528,14 +1763,17 @@ type GtmServiceHandler interface {
 	// (truncated says when the list was cut; ListCampaigns with strategy_id
 	// pages through all of them).
 	GetStrategy(context.Context, *connect.Request[v1.GetStrategyRequest]) (*connect.Response[v1.GetStrategyResponse], error)
-	// CreateStrategy adds a strategy. An agent creates DRAFT strategies only;
-	// a person may create one in any status (unset: DRAFT).
+	// CreateStrategy adds a strategy. Its source (AGENT or HUMAN) and creator
+	// are the caller's. An agent creates PROPOSED strategies only; a person
+	// may create one in any status (unset: PROPOSED). A strategy drawn from the
+	// strategy library names its entry (library_key) and answers that entry's
+	// tailor_questions (tailor_answers).
 	CreateStrategy(context.Context, *connect.Request[v1.CreateStrategyRequest]) (*connect.Response[v1.CreateStrategyResponse], error)
 	// UpdateStrategy edits a strategy or moves its status. Unset fields are
-	// left alone. An agent edits DRAFT strategies only and never changes a
-	// status; only a person moves a strategy to ACTIVE, DONE or ARCHIVED, or
-	// edits one that is not DRAFT (PermissionDenied for an agent). Several
-	// strategies may be ACTIVE at once.
+	// left alone. An agent edits PROPOSED strategies only, and may withdraw
+	// an agent's proposal (ARCHIVED), never a person's; only a person moves a strategy to ACTIVE, REJECTED or
+	// DONE, or edits one that is not PROPOSED (PermissionDenied for an agent).
+	// Several strategies may be ACTIVE at once.
 	UpdateStrategy(context.Context, *connect.Request[v1.UpdateStrategyRequest]) (*connect.Response[v1.UpdateStrategyResponse], error)
 	// ListChannels lists the org's channels by key. An allowlisted org with no
 	// channel yet is given the default set on its first List or Get (blog,
@@ -1610,52 +1848,78 @@ type GtmServiceHandler interface {
 	GetAssetDownload(context.Context, *connect.Request[v1.GetAssetDownloadRequest]) (*connect.Response[v1.GetAssetDownloadResponse], error)
 	// ListStrategyLibrary lists the strategy library: the generic idea bank
 	// embedded in Reliant, read-only and the same for every allowlisted org (an
-	// org's own strategies and ideas are its rows). By category then name, paged;
+	// org's own strategies are its rows). By category then name, paged;
 	// with diverse, a spread across categories instead (see the request).
 	ListStrategyLibrary(context.Context, *connect.Request[v1.ListStrategyLibraryRequest]) (*connect.Response[v1.ListStrategyLibraryResponse], error)
 	// GetStrategyLibraryEntry returns one entry of the embedded idea bank by key
 	// (NotFound for a key the bank does not hold).
 	GetStrategyLibraryEntry(context.Context, *connect.Request[v1.GetStrategyLibraryEntryRequest]) (*connect.Response[v1.GetStrategyLibraryEntryResponse], error)
-	// UseLibraryStrategy makes a DRAFT strategy from an entry of the embedded
-	// idea bank: name, goal (from its summary_md and objective), target metric
-	// (from its kpis), category and library_key. With create_first_campaign it also makes a
+	// UseLibraryStrategy makes a PROPOSED strategy from an entry of the embedded
+	// strategy library: name, goal (from its summary_md and objective), target
+	// metric (from its kpis), category, library_key, suggested_workflow_md and
+	// the request's tailor_answers. With create_first_campaign it also makes a
 	// first DRAFT campaign under it (campaign_name, or the entry's name), whose
 	// planned_channel_ids are the org's ACTIVE channels that fit the entry: a
 	// channel whose channel_types share a type with the entry's channel_types,
 	// or whose key equals one of them. A person or an agent may call it.
 	UseLibraryStrategy(context.Context, *connect.Request[v1.UseLibraryStrategyRequest]) (*connect.Response[v1.UseLibraryStrategyResponse], error)
 	// ListIdeas lists the org's ideas, newest first.
+	// Deprecated: ideas are folded into strategies; answers Unimplemented.
+	// The gtm_ideas cleanup PR removes it (a breaking change that needs
+	// approval) or keeps it as a reserved stub.
+	//
+	// Deprecated: do not use.
 	ListIdeas(context.Context, *connect.Request[v1.ListIdeasRequest]) (*connect.Response[v1.ListIdeasResponse], error)
 	// GetIdea returns one idea.
+	// Deprecated: ideas are folded into strategies; answers Unimplemented.
+	// The gtm_ideas cleanup PR removes it (a breaking change that needs
+	// approval) or keeps it as a reserved stub.
+	//
+	// Deprecated: do not use.
 	GetIdea(context.Context, *connect.Request[v1.GetIdeaRequest]) (*connect.Response[v1.GetIdeaResponse], error)
 	// CreateIdea adds a PROPOSED idea. Its source (AGENT or HUMAN) and creator
 	// are the caller's. An idea drawn from the idea bank names its entry
 	// (library_key) and answers that entry's tailor_questions
 	// (tailor_answers).
+	// Deprecated: ideas are folded into strategies; answers Unimplemented.
+	// The gtm_ideas cleanup PR removes it (a breaking change that needs
+	// approval) or keeps it as a reserved stub.
+	//
+	// Deprecated: do not use.
 	CreateIdea(context.Context, *connect.Request[v1.CreateIdeaRequest]) (*connect.Response[v1.CreateIdeaResponse], error)
 	// UpdateIdea edits an idea's content and campaign link. Unset fields are
 	// left alone. Its status moves only through SetIdeaStatus.
+	// Deprecated: ideas are folded into strategies; answers Unimplemented.
+	// The gtm_ideas cleanup PR removes it (a breaking change that needs
+	// approval) or keeps it as a reserved stub.
+	//
+	// Deprecated: do not use.
 	UpdateIdea(context.Context, *connect.Request[v1.UpdateIdeaRequest]) (*connect.Response[v1.UpdateIdeaResponse], error)
 	// SetIdeaStatus moves an idea: PROPOSED -> ACCEPTED -> DONE, or to
 	// REJECTED. ACCEPTED and REJECTED are a person's decision.
+	// Deprecated: ideas are folded into strategies; answers Unimplemented.
+	// The gtm_ideas cleanup PR removes it (a breaking change that needs
+	// approval) or keeps it as a reserved stub.
+	//
+	// Deprecated: do not use.
 	SetIdeaStatus(context.Context, *connect.Request[v1.SetIdeaStatusRequest]) (*connect.Response[v1.SetIdeaStatusResponse], error)
 	// ListCampaigns lists the org's campaigns, newest first.
 	ListCampaigns(context.Context, *connect.Request[v1.ListCampaignsRequest]) (*connect.Response[v1.ListCampaignsResponse], error)
-	// GetCampaign returns one campaign with the ideas and items linked to it,
-	// at most 200 of each (truncated says when either list was cut; ListIdeas
-	// and ListItems with campaign_id page through all of them), and its
+	// GetCampaign returns one campaign with the items linked to it, at most 200
+	// (truncated says when the list was cut; ListItems with campaign_id pages
+	// through all of them), and its
 	// coverage: what it planned (planned_channel_ids x planned_formats) against
 	// what its items are, counted by status, over ALL its items.
 	GetCampaign(context.Context, *connect.Request[v1.GetCampaignRequest]) (*connect.Response[v1.GetCampaignResponse], error)
-	// CreateCampaign adds a campaign under a strategy of the org, DRAFT unless
-	// the request says otherwise. Every planned channel id must be a channel of
+	// CreateCampaign adds a campaign, under a strategy of the org or none, DRAFT
+	// unless the request says otherwise. Every planned channel id must be a channel of
 	// the org (NotFound otherwise). An agent creates DRAFT campaigns only
 	// (PermissionDenied otherwise): a person activates.
 	CreateCampaign(context.Context, *connect.Request[v1.CreateCampaignRequest]) (*connect.Response[v1.CreateCampaignResponse], error)
 	// UpdateCampaign edits a campaign. Unset fields are left alone. It may move
-	// the campaign to another strategy of the same org. A campaign's status is
-	// a person's: an agent that sets status to anything but the stored one is
-	// PermissionDenied.
+	// the campaign to another strategy of the same org, or take it off one. A
+	// campaign's status is a person's: an agent that sets status to anything but
+	// the stored one is PermissionDenied.
 	UpdateCampaign(context.Context, *connect.Request[v1.UpdateCampaignRequest]) (*connect.Response[v1.UpdateCampaignResponse], error)
 	// ListItems lists the org's items. With a scheduled range it is the
 	// calendar: the items scheduled inside [scheduled_from, scheduled_to),
@@ -1852,6 +2116,52 @@ type GtmServiceHandler interface {
 	// ListAutoActions lists what the org's rules approved or sent in the
 	// last days (newest first): the audit.
 	ListAutoActions(context.Context, *connect.Request[v1.ListAutoActionsRequest]) (*connect.Response[v1.ListAutoActionsResponse], error)
+	// GetItemThread returns a sent email's stored thread, oldest message
+	// first, and its reply state. With refresh, and only for the person who
+	// sent it, it first reads the thread from their own Gmail connection
+	// (read-only), stores the messages it has not seen and recomputes
+	// needs_response; anyone else gets the stored copy and refresh_note. A
+	// view by the sender also fills in the thread id of an email sent before
+	// threads were recorded. Not idempotent: a refresh stores what it reads.
+	GetItemThread(context.Context, *connect.Request[v1.GetItemThreadRequest]) (*connect.Response[v1.GetItemThreadResponse], error)
+	// DismissItemResponse is a person's "no response needed" on a sent
+	// email: needs_response clears until a newer reply arrives. A person's
+	// (PermissionDenied for an agent).
+	DismissItemResponse(context.Context, *connect.Request[v1.DismissItemResponseRequest]) (*connect.Response[v1.DismissItemResponseResponse], error)
+	// ListAccounts lists the org's accounts (companies), newest first, each
+	// flagged suppressed when its domain is on the suppression list.
+	ListAccounts(context.Context, *connect.Request[v1.ListAccountsRequest]) (*connect.Response[v1.ListAccountsResponse], error)
+	// UpsertAccount creates an account (no id, expected_revision 0) or
+	// replaces one at the revision read. A domain another account of the org
+	// holds is AlreadyExists.
+	UpsertAccount(context.Context, *connect.Request[v1.UpsertAccountRequest]) (*connect.Response[v1.UpsertAccountResponse], error)
+	// ListContacts lists the org's contacts, newest first, each flagged
+	// suppressed when computed so. Naming a campaign lists its contacts, each
+	// with its status there; status filters within that campaign (and needs
+	// it).
+	ListContacts(context.Context, *connect.Request[v1.ListContactsRequest]) (*connect.Response[v1.ListContactsResponse], error)
+	// UpsertContact creates a contact (no id, expected_revision 0) or replaces
+	// one at the revision read. An address another contact of the org holds
+	// is AlreadyExists.
+	UpsertContact(context.Context, *connect.Request[v1.UpsertContactRequest]) (*connect.Response[v1.UpsertContactResponse], error)
+	// DeleteContact hard-deletes a contact and its campaign rows, unlinks its
+	// items, removes its address from the unsent ones' recipients, and with
+	// suppress, or when an item held by a send in doubt still names the
+	// address (held_item_ids), puts it on the suppression list. A person's
+	// act: an agent is PermissionDenied.
+	DeleteContact(context.Context, *connect.Request[v1.DeleteContactRequest]) (*connect.Response[v1.DeleteContactResponse], error)
+	// AddContactsToCampaign adds contacts of the org to a campaign, NEW; one
+	// already in it is left as it is.
+	AddContactsToCampaign(context.Context, *connect.Request[v1.AddContactsToCampaignRequest]) (*connect.Response[v1.AddContactsToCampaignResponse], error)
+	// SetCampaignContactStatus sets a contact's status in a campaign. An agent
+	// sets RESEARCHED (from NEW) or NOT_A_FIT with a reason (before SENT), and
+	// nothing else; MEETING, and any move out of SENT, REPLIED or MEETING, are
+	// a person's (PermissionDenied).
+	SetCampaignContactStatus(context.Context, *connect.Request[v1.SetCampaignContactStatusRequest]) (*connect.Response[v1.SetCampaignContactStatusResponse], error)
+	// ImportContactsCSV upserts contacts (and their accounts) from a CSV of at
+	// most 1000 rows, by email, then by company and name, and reports each
+	// row. A person's act: an agent is PermissionDenied.
+	ImportContactsCSV(context.Context, *connect.Request[v1.ImportContactsCSVRequest]) (*connect.Response[v1.ImportContactsCSVResponse], error)
 }
 
 // NewGtmServiceHandler builds an HTTP handler from the service implementation. It returns the path
@@ -2337,6 +2647,68 @@ func NewGtmServiceHandler(svc GtmServiceHandler, opts ...connect.HandlerOption) 
 		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
 		connect.WithHandlerOptions(opts...),
 	)
+	gtmServiceGetItemThreadHandler := connect.NewUnaryHandler(
+		GtmServiceGetItemThreadProcedure,
+		svc.GetItemThread,
+		connect.WithSchema(gtmServiceMethods.ByName("GetItemThread")),
+		connect.WithHandlerOptions(opts...),
+	)
+	gtmServiceDismissItemResponseHandler := connect.NewUnaryHandler(
+		GtmServiceDismissItemResponseProcedure,
+		svc.DismissItemResponse,
+		connect.WithSchema(gtmServiceMethods.ByName("DismissItemResponse")),
+		connect.WithHandlerOptions(opts...),
+	)
+	gtmServiceListAccountsHandler := connect.NewUnaryHandler(
+		GtmServiceListAccountsProcedure,
+		svc.ListAccounts,
+		connect.WithSchema(gtmServiceMethods.ByName("ListAccounts")),
+		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+		connect.WithHandlerOptions(opts...),
+	)
+	gtmServiceUpsertAccountHandler := connect.NewUnaryHandler(
+		GtmServiceUpsertAccountProcedure,
+		svc.UpsertAccount,
+		connect.WithSchema(gtmServiceMethods.ByName("UpsertAccount")),
+		connect.WithHandlerOptions(opts...),
+	)
+	gtmServiceListContactsHandler := connect.NewUnaryHandler(
+		GtmServiceListContactsProcedure,
+		svc.ListContacts,
+		connect.WithSchema(gtmServiceMethods.ByName("ListContacts")),
+		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+		connect.WithHandlerOptions(opts...),
+	)
+	gtmServiceUpsertContactHandler := connect.NewUnaryHandler(
+		GtmServiceUpsertContactProcedure,
+		svc.UpsertContact,
+		connect.WithSchema(gtmServiceMethods.ByName("UpsertContact")),
+		connect.WithHandlerOptions(opts...),
+	)
+	gtmServiceDeleteContactHandler := connect.NewUnaryHandler(
+		GtmServiceDeleteContactProcedure,
+		svc.DeleteContact,
+		connect.WithSchema(gtmServiceMethods.ByName("DeleteContact")),
+		connect.WithHandlerOptions(opts...),
+	)
+	gtmServiceAddContactsToCampaignHandler := connect.NewUnaryHandler(
+		GtmServiceAddContactsToCampaignProcedure,
+		svc.AddContactsToCampaign,
+		connect.WithSchema(gtmServiceMethods.ByName("AddContactsToCampaign")),
+		connect.WithHandlerOptions(opts...),
+	)
+	gtmServiceSetCampaignContactStatusHandler := connect.NewUnaryHandler(
+		GtmServiceSetCampaignContactStatusProcedure,
+		svc.SetCampaignContactStatus,
+		connect.WithSchema(gtmServiceMethods.ByName("SetCampaignContactStatus")),
+		connect.WithHandlerOptions(opts...),
+	)
+	gtmServiceImportContactsCSVHandler := connect.NewUnaryHandler(
+		GtmServiceImportContactsCSVProcedure,
+		svc.ImportContactsCSV,
+		connect.WithSchema(gtmServiceMethods.ByName("ImportContactsCSV")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/reliant.v1.GtmService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case GtmServiceGetGtmAccessProcedure:
@@ -2487,6 +2859,26 @@ func NewGtmServiceHandler(svc GtmServiceHandler, opts ...connect.HandlerOption) 
 			gtmServiceRemoveSuppressionHandler.ServeHTTP(w, r)
 		case GtmServiceListAutoActionsProcedure:
 			gtmServiceListAutoActionsHandler.ServeHTTP(w, r)
+		case GtmServiceGetItemThreadProcedure:
+			gtmServiceGetItemThreadHandler.ServeHTTP(w, r)
+		case GtmServiceDismissItemResponseProcedure:
+			gtmServiceDismissItemResponseHandler.ServeHTTP(w, r)
+		case GtmServiceListAccountsProcedure:
+			gtmServiceListAccountsHandler.ServeHTTP(w, r)
+		case GtmServiceUpsertAccountProcedure:
+			gtmServiceUpsertAccountHandler.ServeHTTP(w, r)
+		case GtmServiceListContactsProcedure:
+			gtmServiceListContactsHandler.ServeHTTP(w, r)
+		case GtmServiceUpsertContactProcedure:
+			gtmServiceUpsertContactHandler.ServeHTTP(w, r)
+		case GtmServiceDeleteContactProcedure:
+			gtmServiceDeleteContactHandler.ServeHTTP(w, r)
+		case GtmServiceAddContactsToCampaignProcedure:
+			gtmServiceAddContactsToCampaignHandler.ServeHTTP(w, r)
+		case GtmServiceSetCampaignContactStatusProcedure:
+			gtmServiceSetCampaignContactStatusHandler.ServeHTTP(w, r)
+		case GtmServiceImportContactsCSVProcedure:
+			gtmServiceImportContactsCSVHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -2790,4 +3182,44 @@ func (UnimplementedGtmServiceHandler) RemoveSuppression(context.Context, *connec
 
 func (UnimplementedGtmServiceHandler) ListAutoActions(context.Context, *connect.Request[v1.ListAutoActionsRequest]) (*connect.Response[v1.ListAutoActionsResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.ListAutoActions is not implemented"))
+}
+
+func (UnimplementedGtmServiceHandler) GetItemThread(context.Context, *connect.Request[v1.GetItemThreadRequest]) (*connect.Response[v1.GetItemThreadResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.GetItemThread is not implemented"))
+}
+
+func (UnimplementedGtmServiceHandler) DismissItemResponse(context.Context, *connect.Request[v1.DismissItemResponseRequest]) (*connect.Response[v1.DismissItemResponseResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.DismissItemResponse is not implemented"))
+}
+
+func (UnimplementedGtmServiceHandler) ListAccounts(context.Context, *connect.Request[v1.ListAccountsRequest]) (*connect.Response[v1.ListAccountsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.ListAccounts is not implemented"))
+}
+
+func (UnimplementedGtmServiceHandler) UpsertAccount(context.Context, *connect.Request[v1.UpsertAccountRequest]) (*connect.Response[v1.UpsertAccountResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.UpsertAccount is not implemented"))
+}
+
+func (UnimplementedGtmServiceHandler) ListContacts(context.Context, *connect.Request[v1.ListContactsRequest]) (*connect.Response[v1.ListContactsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.ListContacts is not implemented"))
+}
+
+func (UnimplementedGtmServiceHandler) UpsertContact(context.Context, *connect.Request[v1.UpsertContactRequest]) (*connect.Response[v1.UpsertContactResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.UpsertContact is not implemented"))
+}
+
+func (UnimplementedGtmServiceHandler) DeleteContact(context.Context, *connect.Request[v1.DeleteContactRequest]) (*connect.Response[v1.DeleteContactResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.DeleteContact is not implemented"))
+}
+
+func (UnimplementedGtmServiceHandler) AddContactsToCampaign(context.Context, *connect.Request[v1.AddContactsToCampaignRequest]) (*connect.Response[v1.AddContactsToCampaignResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.AddContactsToCampaign is not implemented"))
+}
+
+func (UnimplementedGtmServiceHandler) SetCampaignContactStatus(context.Context, *connect.Request[v1.SetCampaignContactStatusRequest]) (*connect.Response[v1.SetCampaignContactStatusResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.SetCampaignContactStatus is not implemented"))
+}
+
+func (UnimplementedGtmServiceHandler) ImportContactsCSV(context.Context, *connect.Request[v1.ImportContactsCSVRequest]) (*connect.Response[v1.ImportContactsCSVResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.ImportContactsCSV is not implemented"))
 }

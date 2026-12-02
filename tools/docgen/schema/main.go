@@ -96,15 +96,23 @@ var toolHints = map[string]string{
 		"firing's, so a comment, or a firing on the same head, never cancels. The cancel is a user stop's: the run's " +
 		"`finally:` runs, its firing records run status cancelled and \"superseded by event <id>\", and the new firing " +
 		"takes the slot under `waiting`.",
-	"placement": "How the workflow's runs queue for a slot on a machine pool: {priority: <int | CEL>}. It orders runs " +
-		"of EVERY workflow sharing the pool (concurrency.priority orders only this workflow's own waiting firings). " +
-		"See WorkflowPlacement below.",
+	"placement": "How the workflow's runs queue for a slot on a machine pool, and how they share its CPU once placed: " +
+		"{priority: <int | CEL>, cpu_weight: <int>}, at least one. priority orders runs of EVERY workflow sharing the " +
+		"pool (concurrency.priority orders only this workflow's own waiting firings). See WorkflowPlacement below.",
 	"WorkflowPlacement.priority": "An integer (`priority: 10`) or a CEL expression over `trigger` (no `{{ }}`) " +
 		"yielding one, e.g. `\"'main-red:fix' in trigger.payload.labels ? 10 : 0\"`, evaluated once per firing when it " +
 		"first needs a pool slot. When the pool is full, waiting runs take freed slots highest priority first, then " +
 		"first come; a run that has waited long gains priority, so none starves. Only a run at or above the pool's " +
 		"reserved_min_priority may use its reserved slots. A trigger activation's placement_priority, or a manual " +
 		"fire's, overrides it. Unset, or an expression that fails: 0. Running runs are never preempted.",
+	"WorkflowPlacement.cpu_weight": "The Linux cgroup cpu.weight, 1-10000 (the default is 100), of every command the " +
+		"run starts on a machine: its run nodes', its agents' and its sub-agents' shell commands, credentials: none " +
+		"included. It divides only CPU the machine's commands contend for: on an idle machine every command gets all it " +
+		"asks for; on a saturated one a command at 600 gets six times the CPU of one at 100. It is the root workflow's: " +
+		"a workflow run by ref or spawned inside the run takes the run's weight. Unset: 100. Applied where the daemon " +
+		"gives each command a cgroup with the cpu controller (Linux, a delegated cgroup), ignored elsewhere; a daemon " +
+		"older than the field ignores it. E.g. `placement: {cpu_weight: 600}` on a review pipeline sharing a machine " +
+		"with agents' chats.",
 	"check": "A GitHub check run the engine owns, one per run an event trigger fires, written as the Reliant App: " +
 		"queued when the firing is recorded, in_progress when the first node starts, and concluded on every ending " +
 		"(success, failure, cancelled, timed_out; never neutral or skipped). `check: <name>` or {name, repository, " +
@@ -209,7 +217,11 @@ func extractTypesFromProto() []TypeInfo {
 				"'{{ trigger.payload.attributes.repository }}'}`. Another, at most six reviews at once and one per "+
 				"pull request, main-red fixes first: `concurrency: {max_running: 6, max_running_per_key: 1, key: "+
 				"'{{ trigger.payload.attributes.repository }}#{{ trigger.payload.pull_request.number }}', priority: "+
-				"\"'main-red' in trigger.payload.labels ? 10 : 0\"}`.", 4),
+				"\"'main-red' in trigger.payload.labels ? 10 : 0\"}`. The block is the default for every "+
+				"activation: one may override max_running, max_running_per_key and per_member for itself "+
+				"(`reliant trigger update <activation> --max-running 4`, or the API's TriggerConcurrency), which "+
+				"gives it its own pool, separate from the one the workflow's other activations share; key, waiting, "+
+				"priority and cancel_running stay the workflow's.", 4),
 		extractTypeFromMessage("WorkflowPlacement",
 			(&reliantv1.WorkflowPlacement{}).ProtoReflect().Descriptor(),
 			"How a workflow's runs queue for a machine pool (`placement:`), for a trigger bound to a pool or a "+

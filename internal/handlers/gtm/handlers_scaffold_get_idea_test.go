@@ -6,10 +6,8 @@ package gtm_test
 import (
 	"context"
 	"testing"
-	"time"
 
 	"connectrpc.com/connect"
-	"github.com/stretchr/testify/assert"
 
 	"github.com/reliant-labs/forge/pkg/tdd"
 
@@ -18,42 +16,28 @@ import (
 	gtm "github.com/reliant-labs/reliant/internal/handlers/gtm"
 )
 
+// GetIdea is deprecated (ideas are folded into strategies): Unimplemented
+// for a caller GTM admits, the bare NotFound for anyone else.
 func TestGetIdea_Generated(t *testing.T) {
 	t.Parallel()
 	svc, m := mocked(t)
-	observed := time.Date(2026, 2, 1, 0, 0, 0, 0, time.UTC)
 
 	tdd.RunRPCCases(t, []tdd.RPCCase[pb.GetIdeaRequest, pb.GetIdeaResponse]{
 		{
-			Name: "maps the idea and its evidence",
+			Name: "an admitted caller gets Unimplemented",
 			Req:  connect.NewRequest(&pb.GetIdeaRequest{OrgId: testOrg, Id: "i1"}),
 			Ctx:  gtm.AuthedContext(t),
 			Setup: func(t *testing.T) {
-				m.GetIdeaFunc = func(_ context.Context, a gtmsvc.Actor, in gtmsvc.GetIdeaInput) (gtmsvc.Idea, error) {
-					asPerson(t, a)
-					assert.Equal(t, "i1", in.ID)
-					return gtmsvc.Idea{
-						ID: "i1", Kind: gtmsvc.IdeaKindGTM, Status: gtmsvc.IdeaAccepted, Revision: 2,
-						Evidence: []gtmsvc.Evidence{{Kind: "analytics", URL: "https://x", ObservedAt: &observed}},
-					}, nil
-				}
+				m.GetAccessFunc = func(context.Context, gtmsvc.Actor) (gtmsvc.Access, error) { return gtmsvc.Access{Enabled: true}, nil }
 			},
-			Check: func(t *testing.T, resp *connect.Response[pb.GetIdeaResponse]) {
-				i := resp.Msg.GetIdea()
-				assert.Equal(t, pb.GtmIdeaKind_GTM_IDEA_KIND_GTM, i.GetKind())
-				assert.Equal(t, pb.GtmIdeaStatus_GTM_IDEA_STATUS_ACCEPTED, i.GetStatus())
-				assert.Equal(t, "https://x", i.GetEvidence()[0].GetUrl())
-				assert.True(t, observed.Equal(i.GetEvidence()[0].GetObservedAt().AsTime()))
-			},
+			WantErr: connect.CodeUnimplemented,
 		},
 		{
-			Name: "a missing idea is NotFound",
+			Name: "a caller GTM refuses gets NotFound",
 			Req:  connect.NewRequest(&pb.GetIdeaRequest{OrgId: testOrg, Id: "i1"}),
 			Ctx:  gtm.AuthedContext(t),
 			Setup: func(t *testing.T) {
-				m.GetIdeaFunc = func(context.Context, gtmsvc.Actor, gtmsvc.GetIdeaInput) (gtmsvc.Idea, error) {
-					return gtmsvc.Idea{}, gtmsvc.ErrNotFound
-				}
+				m.GetAccessFunc = func(context.Context, gtmsvc.Actor) (gtmsvc.Access, error) { return gtmsvc.Access{}, nil }
 			},
 			WantErr: connect.CodeNotFound,
 		},

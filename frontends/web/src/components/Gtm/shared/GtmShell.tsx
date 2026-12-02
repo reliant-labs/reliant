@@ -25,9 +25,12 @@ import { gtmPath, homePath, type GtmPage } from "@/lib/paths";
 import { AreaShell } from "../../Layout/AreaShell";
 import { useGtmAccess } from "./access";
 
-export const GTM_PAGE_LABELS: Record<GtmPage, string> = {
-  strategy: "Strategy",
-  ideas: "Ideas",
+/** A GTM page, or the Overview at `/gtm`. */
+export type GtmShellPage = GtmPage | "overview";
+
+export const GTM_PAGE_LABELS: Record<GtmShellPage, string> = {
+  overview: "Overview",
+  strategy: "Strategies",
   campaigns: "Campaigns",
   calendar: "Calendar",
   channels: "Channels",
@@ -56,13 +59,13 @@ export function GtmNotFound() {
   return <Navigate to={homePath()} search={{}} />;
 }
 
-export function GtmShell({ page, children }: { page: GtmPage; children: ReactNode }) {
+export function GtmShell({ page, children }: { page: GtmShellPage; children: ReactNode }) {
   const access = useGtmAccess();
   if (access.loading) return null;
   if (!access.enabled || !access.orgId) return <GtmNotFound />;
   return (
     <GtmOrgProvider value={access.orgId}>
-      <AreaShell areaPath={gtmPath(page)} areaLabel={GTM_PAGE_LABELS[page]} areaNoun="GTM" wide>
+      <AreaShell areaPath={page === "overview" ? gtmPath() : gtmPath(page)} areaLabel={GTM_PAGE_LABELS[page]} areaNoun="GTM" wide>
         <div className="space-y-6" data-testid={`gtm-${page}`}>
           {children}
         </div>

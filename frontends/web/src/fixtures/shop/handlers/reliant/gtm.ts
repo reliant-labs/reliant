@@ -3,7 +3,7 @@
 /**
  * GtmService, answered in the page: strategies and their campaigns, channels,
  * items (the calendar), assets, the strategy library (a subset of the real
- * embedded idea bank, read-only), ideas, positioning and the claims registry,
+ * embedded idea bank, read-only), positioning and the claims registry,
  * from the sample pack (../../data/gtm.ts) held IN MEMORY. Every rpc is
  * answered. The reads honour their filters; the writes (GTM_ANSWERS, the
  * pack's `answers`) change that memory, so accept, edit, approve, record a
@@ -34,13 +34,15 @@
  *     stage, objective, effort and cost, a query whose every word must be in
  *     the name or summary, fits_my_business against the org's positioning,
  *     and diverse (round-robin across categories, no pages); otherwise by
- *     category, then name. An idea's library_key must be an entry the
- *     fixture's bank holds;
+ *     category, then name. A strategy's library_key must be an entry the
+ *     fixture's bank holds; the deprecated idea rpcs answer Unimplemented,
+ *     as the server does (ideas are folded into strategies);
  *   - there is no bucket in the preview: CreateAssetUpload and
  *     ConfirmAssetUpload are Unavailable, and GetAssetDownload answers an
  *     inline image as its download_url;
  *   - approvals: the kill switch, the rules and the suppression list live in
- *     memory and start empty; no rule ever acts here (nothing is sent), so
+ *     memory; the rules start empty and the list holds one sample address
+ *     (a prospect's, below); no rule ever acts here (nothing is sent), so
  *     ListAutoActions is always empty;
  *   - CheckClaims is a small deterministic stand-in for the Go claim checker:
  *     it flags prices, percentages, durations, "free" and absolutes, and
@@ -50,7 +52,16 @@
  *     person upserts another; a template applies to a campaign with no
  *     steps only; a step's progress counter is derived from the campaign's
  *     items (drafted, approved, sent, published), never stored; and a
- *     change to a campaign's direction_md is stamped with who and when.
+ *     change to a campaign's direction_md is stamped with who and when;
+ *   - prospects (gtm_prospects.proto) follow N4: three make-believe accounts
+ *     and their contacts sit on the tasting club campaign, one of them on
+ *     the suppression list; suppression is computed from the list when read
+ *     (an address, minus any +tag, or a domain or parent domain), never
+ *     stored; an account is unique by domain and a contact by email; an
+ *     email item saved for a contact goes to the contact's address when it
+ *     names none, is refused for a suppressed one, and moves the contact to
+ *     DRAFTED in the item's campaign; the CSV import is strict (known
+ *     columns, each once; every row as many fields; no quoted fields here);
  *   - voice and messaging (gtm_voice.proto) start from a made-up org voice, a
  *     blog style and one ACTIVE angle; GetDraftingBrief assembles them as
  *     internal/gtm/brief.go does (guides broadest first, the item's angle
@@ -87,9 +98,6 @@ import {
   GtmClaimStatus,
   GtmConnectionState,
   GtmCoverageRowSchema,
-  GtmIdeaSchema,
-  GtmIdeaSource,
-  GtmIdeaStatus,
   GtmItemFormat,
   GtmItemSchema,
   GtmItemStatus,
@@ -101,6 +109,7 @@ import {
   GtmService,
   GtmStrategySchema,
   GtmStrategyCategory,
+  GtmStrategySource,
   GtmStrategyStatus,
   type GtmAutoRule,
   type GtmAutoRuleSettings,
@@ -128,6 +137,13 @@ import {
   type GtmStyleGuide,
 } from "@/gen/reliant/v1/gtm_voice_pb";
 import {
+  GtmEmailDirection,
+  GtmEmailIngestedVia,
+  GtmEmailMessageSchema,
+  GtmItemThreadStateSchema,
+  type GtmItemThreadState,
+} from "@/gen/reliant/v1/gtm_outcomes_pb";
+import {
   GtmCampaignWorkflowSchema,
   GtmWorkflowPurpose,
   GtmWorkflowTemplateSchema,
@@ -148,6 +164,18 @@ import {
   type GtmCampaignStepProgress,
   type GtmCampaignTemplate,
 } from "@/gen/reliant/v1/gtm_steps_pb";
+import {
+  GtmAccountSchema,
+  GtmCampaignContactSchema,
+  GtmContactSchema,
+  GtmProspectImportRowSchema,
+  GtmProspectOutcome,
+  GtmProspectSource,
+  GtmProspectStatus,
+  type GtmAccount,
+  type GtmCampaignContact,
+  type GtmContact,
+} from "@/gen/reliant/v1/gtm_prospects_pb";
 
 import { gtmAssetImageUrl, gtmSampleData, GTM_SAMPLE_PERSON } from "../../data/gtm";
 import { DEMO_ORG, demoNow, MINUTE } from "../../shopStory";
@@ -199,10 +227,19 @@ export const GTM_ANSWERS = [
   "reliant.v1.GtmService/UpdateCampaignStep",
   "reliant.v1.GtmService/ReorderCampaignSteps",
   "reliant.v1.GtmService/AddCampaignStep",
+  "reliant.v1.GtmService/UpsertAccount",
+  "reliant.v1.GtmService/UpsertContact",
+  "reliant.v1.GtmService/DeleteContact",
+  "reliant.v1.GtmService/AddContactsToCampaign",
+  "reliant.v1.GtmService/SetCampaignContactStatus",
+  "reliant.v1.GtmService/ImportContactsCSV",
   "reliant.v1.GtmService/UpdateStyleGuide",
   "reliant.v1.GtmService/CreateAngle",
   "reliant.v1.GtmService/UpdateAngle",
   "reliant.v1.GtmService/SetCampaignDefaultAngle",
+  // Outcomes (gtm_outcomes.proto): a refresh stores what it reads, so it counts as a write.
+  "reliant.v1.GtmService/GetItemThread",
+  "reliant.v1.GtmService/DismissItemResponse",
 ] as const;
 
 /** The services GTM_ANSWERS names, for the app pack's check of its answers (../../app.ts). */
@@ -249,7 +286,7 @@ const formatName = (f: GtmItemFormat) => `GTM_ITEM_FORMAT_${GtmItemFormat[f]}`;
 const formatOfName = (n: string): GtmItemFormat | undefined => FORMAT_NAMES.find((f) => formatName(f) === n);
 const LIBRARY_KEY = /^[a-z0-9][a-z0-9_-]{0,127}$/;
 const DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
-/** GetCampaign's cap on each of its ideas and items lists (the domain's MaxCampaignIdeas and MaxCampaignItems). */
+/** GetCampaign's cap on its items list (the domain's MaxCampaignItems). */
 const MAX_CAMPAIGN_ROWS = 200;
 const DOWNLOAD_TTL_MS = 15 * MINUTE;
 
@@ -260,7 +297,7 @@ const EFFORTS = ["low", "medium", "high"];
 const COSTS = ["free", "low", "medium", "high"];
 const MAX_LIBRARY_QUERY = 200;
 const MAX_LIBRARY_PAGE = 200;
-// The idea fields that cite the bank (PR-5's MaxTailorAnswers, MaxTailorAnswerLen, MaxSuggestedWorkflowLen).
+// The strategy fields that cite the bank (the domain's MaxTailorAnswers, MaxTailorAnswerLen, MaxSuggestedWorkflowLen).
 const MAX_TAILOR_ANSWERS = 20;
 const MAX_TAILOR_ANSWER_LEN = 2000;
 const MAX_SUGGESTED_WORKFLOW_LEN = 20000;
@@ -319,9 +356,9 @@ function diverse(entries: readonly GtmStrategyLibraryEntry[], n: number): GtmStr
   return out;
 }
 
-/** An idea's bank citation (PR-5's checkIdeaLibrary): a key the bank holds (or none), its answers and its workflow. */
-function checkIdeaLibrary(library: readonly GtmStrategyLibraryEntry[], key: string, answers: readonly GtmTailorAnswer[], workflow: string) {
-  if (key && !library.some((e) => e.key === key)) throw invalid("library_key", `the idea bank holds no entry "${key}"`);
+/** A strategy's library citation (the domain's checkLibraryFields): a key the bank holds (or none), its answers and its workflow. */
+function checkLibraryFields(library: readonly GtmStrategyLibraryEntry[], key: string, answers: readonly GtmTailorAnswer[], workflow: string) {
+  if (key && !library.some((e) => e.key === key)) throw invalid("library_key", `the strategy library holds no entry "${key}"`);
   if (answers.length > MAX_TAILOR_ANSWERS) throw invalid("tailor_answers", `at most ${MAX_TAILOR_ANSWERS}`);
   answers.forEach((a, i) => {
     if (a.question.length < 1 || a.question.length > MAX_TAILOR_ANSWER_LEN) throw invalid(`tailor_answers[${i}].question`, `1 to ${MAX_TAILOR_ANSWER_LEN} characters`);
@@ -344,6 +381,7 @@ function checkBusiness(type: GtmBusinessType, models: readonly GtmBusinessModel[
 const notFound = (what: string) => new ConnectError(`${what} not found`, Code.NotFound);
 const invalid = (field: string, reason: string) => new ConnectError(`${field}: ${reason}`, Code.InvalidArgument);
 const precondition = (message: string) => new ConnectError(message, Code.FailedPrecondition);
+const ideasRemoved = () => new ConnectError("ideas are folded into strategies: use ListStrategies, CreateStrategy and UpdateStrategy", Code.Unimplemented);
 
 // A SOURCED claim's evidence (the domain's checkSourced): first-party kinds, an excerpt, and an https URL on the org's
 // first-party sources: a page on one of its domains, or a commit-pinned permalink with a line range under one of its repos.
@@ -448,6 +486,11 @@ const byCreated = <T extends { createdAt?: Timestamp }>(a: T, b: T) => ms(b.crea
 const isEmailType = (format: GtmItemFormat) => format === GtmItemFormat.EMAIL || format === GtmItemFormat.COLD_OUTREACH;
 /** A send started and its outcome is unknown: the item is frozen until a person resolves it. */
 const isHeld = (item: GtmItem) => item.approvalHash !== "" && item.status !== GtmItemStatus.SENT;
+/** A sent email's reply state, from its item (GetItemThread, DismissItemResponse). */
+const threadState = (i: GtmItem): GtmItemThreadState => create(GtmItemThreadStateSchema, {
+  itemId: i.id, gmailThreadId: i.gmailThreadId, needsResponse: i.needsResponse, lastInboundAt: i.lastInboundAt,
+  responseDismissedAt: i.responseDismissedAt, responseDismissedBy: i.responseDismissedBy, sentBy: i.sentBy,
+});
 const draftish = (s: GtmItemStatus) => s === GtmItemStatus.DRAFT || s === GtmItemStatus.REVIEW;
 const statusWord = (s: GtmItemStatus) => (GtmItemStatus[s] ?? "unknown").toLowerCase();
 
@@ -477,10 +520,19 @@ export function gtmAccess(granted: boolean) {
   return (req: { orgId: string }) => ({ enabled: granted && req.orgId === DEMO_ORG });
 }
 
-export function gtmHandlers() {
+/**
+ * `firstRun`: the org has no strategy yet (the gtm-first-run overlay): its
+ * campaigns stand on their own, and everything else is the sample.
+ */
+export function gtmHandlers({ firstRun = false }: { firstRun?: boolean } = {}) {
   let data: ReturnType<typeof gtmSampleData> | null = null;
   let seq = 0;
-  const state = () => (data ??= gtmSampleData(demoNow()));
+  const sample = (now: number) => {
+    const d = gtmSampleData(now);
+    if (!firstRun) return d;
+    return { ...d, strategies: [], campaigns: d.campaigns.map((c) => create(GtmCampaignSchema, { ...c, strategyId: "" })) };
+  };
+  const state = () => (data ??= sample(demoNow()));
   const nowTs = () => timestampFromMs(demoNow());
   const nextId = (prefix: string) => `${prefix}-new-${++seq}`;
 
@@ -493,16 +545,14 @@ export function gtmHandlers() {
 
   const strategy = (orgId: string, id: string) => find(org(orgId).strategies, id, "strategy");
   const channel = (orgId: string, id: string) => find(org(orgId).channels, id, "channel");
-  const idea = (orgId: string, id: string) => find(org(orgId).ideas, id, "idea");
   const campaign = (orgId: string, id: string) => find(org(orgId).campaigns, id, "campaign");
   const item = (orgId: string, id: string) => find(org(orgId).items, id, "item");
   const asset = (orgId: string, id: string) => find(org(orgId).assets, id, "asset");
 
   /** A link names one of the org's own rows. Empty is none. */
-  const link = (orgId: string, id: string | undefined, kind: "campaign" | "idea" | "channel") => {
+  const link = (orgId: string, id: string | undefined, kind: "campaign" | "channel") => {
     if (!id) return;
     if (kind === "campaign") campaign(orgId, id);
-    else if (kind === "idea") idea(orgId, id);
     else channel(orgId, id);
   };
 
@@ -619,7 +669,7 @@ export function gtmHandlers() {
   };
 
   // Approvals: the org's kill switch, rules and suppression list.
-  const approvals = { paused: false, hourlyCap: 5, dailyCap: 20, rules: [] as GtmAutoRule[], suppressions: [] as string[] };
+  const approvals = { paused: false, hourlyCap: 5, dailyCap: 20, rules: [] as GtmAutoRule[], suppressions: ["ines@oldmill.example"] as string[] };
   const ruleOf = (orgId: string, kind: GtmAutoRuleKind, s: GtmAutoRuleSettings | undefined, existing?: GtmAutoRule): GtmAutoRule => {
     org(orgId);
     if (!s?.name.trim()) throw invalid("settings.name", "a rule needs a name");
@@ -644,6 +694,7 @@ export function gtmHandlers() {
     org(orgId);
     return find(approvals.rules, id, "rule");
   };
+
   // ── Campaign steps and templates (N5) ────────────────────────────────────
   let templates: GtmCampaignTemplate[] | null = null;
   /** The org's templates by key, seeded with the two generic ones on first use. */
@@ -690,6 +741,15 @@ export function gtmHandlers() {
     const live = items.filter((i) => i.status !== GtmItemStatus.PAUSED);
     const count = (rows: GtmItem[], keep: (i: GtmItem) => boolean) => rows.filter(keep).length;
     const S = GtmItemStatus;
+    if (kind === K.FIND || kind === K.RESEARCH) {
+      // The campaign's contacts (internal/gtm/steps.go contactProgress); none yet is no counter.
+      const links = pros(DEMO_ORG).links.filter((l) => l.campaignId === campaignId);
+      if (links.length === 0) return undefined;
+      if (kind === K.FIND) return create(GtmCampaignStepProgressSchema, { done: links.length, total: 0, unit: "found" });
+      const live = links.filter((l) => l.status !== GtmProspectStatus.NOT_A_FIT);
+      const researched = live.filter((l) => l.status !== GtmProspectStatus.NEW);
+      return create(GtmCampaignStepProgressSchema, { done: researched.length, total: live.length, unit: "researched" });
+    }
     switch (kind) {
       case K.DRAFT: return create(GtmCampaignStepProgressSchema, { done: items.length, total: 0, unit: "drafted" });
       case K.APPROVE: return create(GtmCampaignStepProgressSchema, { done: count(items, (i) => [S.APPROVED, S.SCHEDULED, S.SENT, S.PUBLISHED].includes(i.status)), total: live.length, unit: "approved" });
@@ -776,6 +836,122 @@ export function gtmHandlers() {
     return voiceOf(orgId).picks.get(campaignId);
   };
 
+  // ── Prospects (N4) ───────────────────────────────────────────────────────
+  type Prospects = { accounts: GtmAccount[]; contacts: GtmContact[]; links: GtmCampaignContact[] };
+  let prospects: Prospects | null = null;
+  const PS = GtmProspectStatus;
+  /** The org's prospects: make-believe accounts and contacts on the tasting club, seeded on first use. */
+  const pros = (orgId: string): Prospects => {
+    org(orgId);
+    if (prospects) return prospects;
+    const at = (daysAgo: number) => timestampFromMs(demoNow() - daysAgo * 24 * 60 * MINUTE);
+    const account = (id: string, name: string, domain: string, daysAgo: number) =>
+      create(GtmAccountSchema, {
+        id, orgId: DEMO_ORG, name, domain, website: `https://${domain}`, source: GtmProspectSource.WEB, sourceUrl: `https://${domain}/about`,
+        revision: 1, createdBy: GTM_SAMPLE_PERSON, updatedBy: GTM_SAMPLE_PERSON, createdAt: at(daysAgo), updatedAt: at(daysAgo),
+      });
+    const contact = (id: string, accountId: string, name: string, title: string, email: string, researchMd: string, daysAgo: number) =>
+      create(GtmContactSchema, {
+        id, orgId: DEMO_ORG, accountId, name, title, email, segment: "independent-cafes", researchMd, source: GtmProspectSource.WEB,
+        revision: 1, createdBy: GTM_SAMPLE_PERSON, updatedBy: GTM_SAMPLE_PERSON, createdAt: at(daysAgo), updatedAt: at(daysAgo),
+      });
+    const linkRow = (contactId: string, status: GtmProspectStatus, daysAgo: number, reason = "") =>
+      create(GtmCampaignContactSchema, {
+        orgId: DEMO_ORG, campaignId: "gtm-cmp-tasting-club", contactId, status, statusReason: reason,
+        statusChangedBy: GTM_SAMPLE_PERSON, statusChangedByKind: GtmActorKind.AGENT, statusChangedAt: at(daysAgo),
+        revision: 1, createdBy: GTM_SAMPLE_PERSON, createdAt: at(daysAgo), updatedAt: at(daysAgo),
+      });
+    return (prospects = {
+      accounts: [
+        account("gtm-acct-corner-bakery", "Corner Bakery Co.", "cornerbakery.example", 6),
+        account("gtm-acct-harbor-deli", "Harbor Deli", "harbordeli.example", 5),
+        account("gtm-acct-old-mill", "Old Mill Café", "oldmill.example", 4),
+      ],
+      contacts: [
+        contact("gtm-contact-rosa", "gtm-acct-corner-bakery", "Rosa Lindqvist", "Owner", "rosa@cornerbakery.example", "Runs a weekend pastry pop-up; asked on her blog for a coffee pairing.", 6),
+        contact("gtm-contact-theo", "gtm-acct-harbor-deli", "Theo Marsh", "Buyer", "theo@harbordeli.example", "", 5),
+        contact("gtm-contact-ines", "gtm-acct-old-mill", "Ines Okafor", "Manager", "ines@oldmill.example", "", 4),
+      ],
+      links: [linkRow("gtm-contact-rosa", PS.RESEARCHED, 3), linkRow("gtm-contact-theo", PS.NEW, 5), linkRow("gtm-contact-ines", PS.NEW, 4)],
+    });
+  };
+  const suppressedAddress = (email: string) => {
+    const [local = "", domain = ""] = email.toLowerCase().split("@");
+    const bare = `${local.split("+")[0]}@${domain}`;
+    return approvals.suppressions.some((e) => (e.includes("@") ? e === bare : domainCovered(domain, e)));
+  };
+  const domainCovered = (domain: string, entry: string) => domain !== "" && (domain === entry || domain.endsWith(`.${entry}`));
+  const domainSuppressed = (domain: string) => approvals.suppressions.some((e) => !e.includes("@") && domainCovered(domain, e));
+  const accountRow = (orgId: string, id: string) => find(pros(orgId).accounts, id, "account");
+  const contactRow = (orgId: string, id: string) => find(pros(orgId).contacts, id, "contact");
+  const accountOut = (a: GtmAccount) => create(GtmAccountSchema, { ...a, suppressed: domainSuppressed(a.domain) });
+  const contactOut = (c: GtmContact, campaignId?: string) => {
+    const acct = c.accountId ? pros(c.orgId).accounts.find((a) => a.id === c.accountId) : undefined;
+    const link = campaignId ? pros(c.orgId).links.find((l) => l.campaignId === campaignId && l.contactId === c.id) : undefined;
+    return create(GtmContactSchema, {
+      ...c, accountName: acct?.name ?? "", accountDomain: acct?.domain ?? "", campaign: link,
+      suppressed: (c.email !== "" && suppressedAddress(c.email)) || domainSuppressed(acct?.domain ?? ""),
+    });
+  };
+  const EMAIL = /^[^@\s]+@[a-z0-9-]+(\.[a-z0-9-]+)+$/;
+  const DOMAIN = /^[a-z0-9-]+(\.[a-z0-9-]+)+$/;
+  const SEGMENT = /^([a-z0-9][a-z0-9-]{0,63})?$/;
+  const checkProspectText = (field: string, v: string) => {
+    if (v.length > 20000) throw invalid(field, "at most 20000 characters");
+  };
+  /** A contact's status in a campaign, moved forward by an item (DRAFTED): never back, and a draft leaves NOT_A_FIT alone. */
+  const ORDER = [PS.NEW, PS.RESEARCHED, PS.DRAFTED, PS.SENT, PS.REPLIED, PS.MEETING];
+  const advance = (orgId: string, campaignId: string, contactId: string, itemId: string, to: GtmProspectStatus) => {
+    const all = pros(orgId).links;
+    const cur = all.find((l) => l.campaignId === campaignId && l.contactId === contactId);
+    if (cur && (cur.status === PS.NOT_A_FIT || ORDER.indexOf(cur.status) >= ORDER.indexOf(to))) return;
+    const next = create(GtmCampaignContactSchema, {
+      ...(cur ?? { orgId, campaignId, contactId, createdBy: GTM_SAMPLE_PERSON, createdAt: nowTs(), revision: 0 }),
+      status: to, statusReason: "", lastItemId: itemId, statusChangedBy: GTM_SAMPLE_PERSON, statusChangedByKind: GtmActorKind.PERSON,
+      statusChangedAt: nowTs(), updatedAt: nowTs(), revision: (cur?.revision ?? 0) + 1,
+    });
+    pros(orgId).links = [...all.filter((l) => l !== cur), next];
+  };
+  /** Whether the item goes to its contact (address compared as suppression compares it): only then does the contact's status move. */
+  const bareAddress = (a: string) => {
+    const [local = "", domain = ""] = a.toLowerCase().split("@");
+    return `${local.split("+")[0]}@${domain}`;
+  };
+  const goesToContact = (orgId: string, contactId: string, emailTo: readonly string[]) => {
+    const c = pros(orgId).contacts.find((x) => x.id === contactId);
+    return !!c?.email && emailTo.some((to) => bareAddress(to) === bareAddress(c.email));
+  };
+  /** An item's contact: the org's; an email for a suppressed one is refused; an email with no recipients goes to the contact. */
+  const itemContact = (orgId: string, contactId: string, format: GtmItemFormat, emailTo: string[]) => {
+    if (!contactId) return emailTo;
+    const c = contactRow(orgId, contactId);
+    if (!isEmailType(format)) return emailTo;
+    if (contactOut(c).suppressed) throw precondition("this contact is on the org's suppression list (their address, or their account's domain), so no email can be drafted or sent to them; a person must remove the entry in GTM Settings > Approvals first");
+    return emailTo.length === 0 && c.email ? [c.email] : emailTo;
+  };
+  /** The CSV import's parse: a known header, each column once, every row as many fields, no quotes (the fixture's stand-in). */
+  const IMPORT_COLUMNS = ["email", "name", "title", "company", "domain", "website", "linkedin_url", "segment", "notes"];
+  const parseCsv = (csv: string) => {
+    const lines = csv.replace(/^\uFEFF/, "").split(/\r?\n/);
+    const header = (lines[0] ?? "").split(",").map((h) => h.trim().toLowerCase());
+    header.forEach((h, i) => {
+      if (!IMPORT_COLUMNS.includes(h)) throw invalid("csv", `line 1: unknown column "${h}"; the columns are ${IMPORT_COLUMNS.join(", ")}`);
+      if (header.indexOf(h) !== i) throw invalid("csv", `line 1: column "${h}" is named twice`);
+    });
+    if (!header.includes("email") && !header.includes("name")) throw invalid("csv", "line 1: the header needs an email or a name column");
+    const rows: { line: number; get: (c: string) => string }[] = [];
+    lines.slice(1).forEach((text, i) => {
+      if (text.trim() === "") return;
+      if (text.includes('"')) throw invalid("csv", `line ${i + 2}: quoted fields are not supported here`);
+      const fields = text.split(",");
+      if (fields.length !== header.length) throw invalid("csv", `line ${i + 2}: wrong number of fields`);
+      if (rows.length === 1000) throw invalid("csv", "at most 1000 rows");
+      rows.push({ line: i + 2, get: (c) => (fields[header.indexOf(c)] ?? "").trim() });
+    });
+    if (rows.length === 0) throw invalid("csv", "the file has a header and no rows");
+    return rows;
+  };
+
   return serve(GtmService, {
     getGtmAccess: gtmAccess(false),
 
@@ -840,7 +1016,9 @@ export function gtmHandlers() {
 
     // ── Strategies ───────────────────────────────────────────────────────────
     listStrategies: (req) => {
-      const rows = org(req.orgId).strategies.filter((s) => req.status === undefined || s.status === req.status).sort(byCreated);
+      // A legacy DRAFT reads as PROPOSED (the server never answers DRAFT).
+      const status = req.status === GtmStrategyStatus.DRAFT ? GtmStrategyStatus.PROPOSED : req.status;
+      const rows = org(req.orgId).strategies.filter((s) => status === undefined || s.status === status).sort(byCreated);
       const { rows: strategies, next } = page(rows, req.pageSize, 50, req.pageToken);
       return { strategies, nextPageToken: next };
     },
@@ -850,18 +1028,27 @@ export function gtmHandlers() {
       return { strategy: found, campaigns: campaigns.slice(0, 200), truncated: campaigns.length > 200 };
     },
     createStrategy: (req) => {
-      org(req.orgId);
+      const all = org(req.orgId);
       if (!req.name) throw invalid("name", "required");
       checkPeriod(req.periodStart, req.periodEnd);
+      checkLibraryFields(all.library, req.libraryKey, req.tailorAnswers, req.suggestedWorkflowMd);
+      const status = req.status === undefined || req.status === GtmStrategyStatus.DRAFT ? GtmStrategyStatus.PROPOSED : req.status;
       const created = create(GtmStrategySchema, {
         id: nextId("gtm-str"), orgId: req.orgId, name: req.name, goalMd: req.goalMd, targetMetric: req.targetMetric, periodStart: req.periodStart, periodEnd: req.periodEnd,
-        status: req.status ?? GtmStrategyStatus.DRAFT, category: req.category ?? 0, revision: 1, createdBy: GTM_SAMPLE_PERSON, updatedBy: GTM_SAMPLE_PERSON, createdAt: nowTs(), updatedAt: nowTs(),
+        status, category: req.category ?? 0, bodyMd: req.bodyMd, evidence: req.evidence, source: GtmStrategySource.HUMAN,
+        libraryKey: req.libraryKey, tailorAnswers: req.tailorAnswers, suggestedWorkflowMd: req.suggestedWorkflowMd,
+        revision: 1, createdBy: GTM_SAMPLE_PERSON, updatedBy: GTM_SAMPLE_PERSON, createdAt: nowTs(), updatedAt: nowTs(),
       });
       return { strategy: put(state().strategies, created) };
     },
     updateStrategy: (req) => {
       const current = strategy(req.orgId, req.id);
       checkRevision(req.id, req.expectedRevision, current.revision);
+      // Unset leaves a field alone; set (an empty value included) replaces it.
+      const libraryKey = req.libraryKey ?? current.libraryKey;
+      const tailorAnswers = req.tailorAnswers ? req.tailorAnswers.answers : current.tailorAnswers;
+      const suggestedWorkflowMd = req.suggestedWorkflowMd ?? current.suggestedWorkflowMd;
+      checkLibraryFields(org(req.orgId).library, libraryKey, tailorAnswers, suggestedWorkflowMd);
       const next = create(GtmStrategySchema, {
         ...current,
         name: req.name ?? current.name,
@@ -869,8 +1056,11 @@ export function gtmHandlers() {
         targetMetric: req.targetMetric ?? current.targetMetric,
         periodStart: req.periodStart ?? current.periodStart,
         periodEnd: req.periodEnd ?? current.periodEnd,
-        status: req.status ?? current.status,
+        status: req.status === GtmStrategyStatus.DRAFT ? GtmStrategyStatus.PROPOSED : (req.status ?? current.status),
         category: req.category ?? current.category,
+        bodyMd: req.bodyMd ?? current.bodyMd,
+        evidence: req.evidence ? req.evidence.evidence : current.evidence,
+        libraryKey, tailorAnswers, suggestedWorkflowMd,
         revision: current.revision + 1, updatedBy: GTM_SAMPLE_PERSON, updatedAt: nowTs(),
       });
       checkPeriod(next.periodStart, next.periodEnd);
@@ -1003,7 +1193,8 @@ export function gtmHandlers() {
       if (req.campaignName !== undefined && !req.createFirstCampaign) throw invalid("campaign_name", "only with create_first_campaign");
       const created = put(all.strategies, create(GtmStrategySchema, {
         id: nextId("gtm-str"), orgId: req.orgId, name: entry.name, goalMd: [entry.summaryMd, entry.objective ? `Objective: ${entry.objective}` : ""].filter((p) => p.trim()).join("\n\n"), targetMetric: entry.kpis.join(", "),
-        status: GtmStrategyStatus.DRAFT, category: entry.category, libraryKey: entry.key, revision: 1, createdBy: GTM_SAMPLE_PERSON, updatedBy: GTM_SAMPLE_PERSON, createdAt: nowTs(), updatedAt: nowTs(),
+        status: GtmStrategyStatus.PROPOSED, category: entry.category, libraryKey: entry.key, source: GtmStrategySource.HUMAN,
+        tailorAnswers: req.tailorAnswers, suggestedWorkflowMd: entry.suggestedWorkflowMd, revision: 1, createdBy: GTM_SAMPLE_PERSON, updatedBy: GTM_SAMPLE_PERSON, createdAt: nowTs(), updatedAt: nowTs(),
       }));
       if (!req.createFirstCampaign) return { strategy: created };
       // The org's ACTIVE channels that fit: a channel type in common, or a key that is one of the entry's types.
@@ -1020,55 +1211,26 @@ export function gtmHandlers() {
       return { strategy: created, campaign: first };
     },
 
-    // ── Ideas ────────────────────────────────────────────────────────────────
+    // ── Ideas: folded into strategies; the deprecated rpcs answer Unimplemented ──
     listIdeas: (req) => {
-      const rows = org(req.orgId).ideas
-        .filter((i) => (req.kind === undefined || i.kind === req.kind) && (req.status === undefined || i.status === req.status) && (req.campaignId === undefined || i.campaignId === req.campaignId))
-        .sort(byCreated);
-      const { rows: ideas, next } = page(rows, req.pageSize, 50, req.pageToken);
-      return { ideas, nextPageToken: next };
+      org(req.orgId);
+      throw ideasRemoved();
     },
-    getIdea: (req) => ({ idea: idea(req.orgId, req.id) }),
+    getIdea: (req) => {
+      org(req.orgId);
+      throw ideasRemoved();
+    },
     createIdea: (req) => {
-      const all = org(req.orgId);
-      link(req.orgId, req.campaignId, "campaign");
-      checkIdeaLibrary(all.library, req.libraryKey, req.tailorAnswers, req.suggestedWorkflowMd);
-      const created = create(GtmIdeaSchema, {
-        id: nextId("gtm-idea"), orgId: req.orgId, kind: req.kind, title: req.title, bodyMd: req.bodyMd, evidence: req.evidence, status: GtmIdeaStatus.PROPOSED,
-        source: GtmIdeaSource.HUMAN, sourceChatId: req.sourceChatId, createdBy: GTM_SAMPLE_PERSON, campaignId: req.campaignId,
-        libraryKey: req.libraryKey, tailorAnswers: req.tailorAnswers, suggestedWorkflowMd: req.suggestedWorkflowMd, revision: 1, createdAt: nowTs(), updatedAt: nowTs(),
-      });
-      return { idea: put(state().ideas, created) };
+      org(req.orgId);
+      throw ideasRemoved();
     },
     updateIdea: (req) => {
-      const current = idea(req.orgId, req.id);
-      checkRevision(req.id, req.expectedRevision, current.revision);
-      link(req.orgId, req.campaignId, "campaign");
-      // Unset leaves a field alone; set (an empty value included) replaces it.
-      const libraryKey = req.libraryKey ?? current.libraryKey;
-      const tailorAnswers = req.tailorAnswers ? req.tailorAnswers.answers : current.tailorAnswers;
-      const suggestedWorkflowMd = req.suggestedWorkflowMd ?? current.suggestedWorkflowMd;
-      checkIdeaLibrary(org(req.orgId).library, libraryKey, tailorAnswers, suggestedWorkflowMd);
-      const next = create(GtmIdeaSchema, {
-        ...current,
-        kind: req.kind ?? current.kind,
-        title: req.title ?? current.title,
-        bodyMd: req.bodyMd ?? current.bodyMd,
-        evidence: req.evidence ? req.evidence.evidence : current.evidence,
-        campaignId: req.campaignId ?? current.campaignId,
-        libraryKey, tailorAnswers, suggestedWorkflowMd,
-        revision: current.revision + 1,
-        updatedAt: nowTs(),
-      });
-      return { idea: put(state().ideas, next) };
+      org(req.orgId);
+      throw ideasRemoved();
     },
     setIdeaStatus: (req) => {
-      const current = idea(req.orgId, req.id);
-      checkRevision(req.id, req.expectedRevision, current.revision);
-      // The status it already has is no write: no revision bump, no new updated_at.
-      if (current.status === req.status) return { idea: current };
-      const next = create(GtmIdeaSchema, { ...current, status: req.status, revision: current.revision + 1, updatedAt: nowTs() });
-      return { idea: put(state().ideas, next) };
+      org(req.orgId);
+      throw ideasRemoved();
     },
 
     // ── Campaigns ────────────────────────────────────────────────────────────
@@ -1083,22 +1245,19 @@ export function gtmHandlers() {
       const found = campaign(req.orgId, req.id);
       const all = state();
       const items = all.items.filter((i) => i.campaignId === found.id);
-      const ideas = all.ideas.filter((i) => i.campaignId === found.id).sort(byCreated);
       const sorted = sortedItems(items);
-      // Each list is capped; truncated says either was cut. Coverage counts every item.
+      // The items are capped; truncated says they were cut. Coverage counts every item.
       return {
         campaign: found,
-        ideas: ideas.slice(0, MAX_CAMPAIGN_ROWS),
         items: sorted.slice(0, MAX_CAMPAIGN_ROWS),
-        truncated: ideas.length > MAX_CAMPAIGN_ROWS || sorted.length > MAX_CAMPAIGN_ROWS,
+        truncated: sorted.length > MAX_CAMPAIGN_ROWS,
         coverage: coverageOf(found, items, all.channels),
       };
     },
     createCampaign: (req) => {
       org(req.orgId);
       if (!req.name) throw invalid("name", "required");
-      if (!req.strategyId) throw invalid("strategy_id", "required");
-      strategy(req.orgId, req.strategyId);
+      if (req.strategyId) strategy(req.orgId, req.strategyId);
       if (req.periodStart && req.periodEnd && ms(req.periodEnd) < ms(req.periodStart)) throw invalid("period_end", "before period_start");
       checkPlanned(req.orgId, req.plannedChannelIds);
       checkFormats(req.plannedFormats);
@@ -1118,10 +1277,8 @@ export function gtmHandlers() {
     updateCampaign: (req) => {
       const current = campaign(req.orgId, req.id);
       checkRevision(req.id, req.expectedRevision, current.revision);
-      if (req.strategyId !== undefined) {
-        if (!req.strategyId) throw invalid("strategy_id", "a campaign always has a strategy");
-        strategy(req.orgId, req.strategyId);
-      }
+      // Set: moves it to that strategy; empty takes it off any strategy.
+      if (req.strategyId) strategy(req.orgId, req.strategyId);
       if (req.plannedChannelIds) checkPlanned(req.orgId, req.plannedChannelIds.ids);
       if (req.plannedFormats) checkFormats(req.plannedFormats.formats);
       if (req.directionMd !== undefined) checkDirection(req.directionMd);
@@ -1218,6 +1375,190 @@ export function gtmHandlers() {
       return { step: withProgress(added) };
     },
 
+    // ── Prospects ────────────────────────────────────────────────────────────
+    listAccounts: (req) => {
+      const q = req.q.trim().toLowerCase();
+      const rows = pros(req.orgId).accounts.filter((a) => !q || a.name.toLowerCase().includes(q) || a.domain.includes(q)).sort(byCreated);
+      const { rows: accounts, next } = page(rows, req.pageSize, 50, req.pageToken);
+      return { accounts: accounts.map(accountOut), nextPageToken: next };
+    },
+    upsertAccount: (req) => {
+      const all = pros(req.orgId);
+      const domain = req.domain.trim().toLowerCase().replace(/^www\./, "");
+      if (!req.name.trim()) throw invalid("name", "required");
+      if (domain && !DOMAIN.test(domain)) throw invalid("domain", "a bare domain, like example.com");
+      checkProspectText("notes_md", req.notesMd);
+      checkProspectText("research_md", req.researchMd);
+      const current = req.id ? accountRow(req.orgId, req.id) : undefined;
+      if (current) checkRevision(req.id, req.expectedRevision, current.revision);
+      else if (req.expectedRevision !== 0) throw invalid("expected_revision", "0 creates an account");
+      if (domain && all.accounts.some((a) => a.domain === domain && a.id !== current?.id)) throw new ConnectError("an account with this domain already exists", Code.AlreadyExists);
+      const next = create(GtmAccountSchema, {
+        ...(current ?? { id: nextId("gtm-acct"), orgId: req.orgId, source: req.source || GtmProspectSource.PERSON, createdBy: GTM_SAMPLE_PERSON, createdAt: nowTs() }),
+        name: req.name.trim(), domain, website: req.website, notesMd: req.notesMd, researchMd: req.researchMd, sourceRef: req.sourceRef, sourceUrl: req.sourceUrl,
+        crmSystem: req.crmSystem ?? current?.crmSystem ?? "", crmId: req.crmId ?? current?.crmId ?? "",
+        revision: (current?.revision ?? 0) + 1, updatedBy: GTM_SAMPLE_PERSON, updatedAt: nowTs(),
+      });
+      return { account: accountOut(put(all.accounts, next)), created: !current };
+    },
+    listContacts: (req) => {
+      const all = pros(req.orgId);
+      if (req.status !== undefined && req.campaignId === undefined) throw invalid("status", "a status is a campaign's: name the campaign");
+      if (req.campaignId !== undefined) campaign(req.orgId, req.campaignId);
+      const q = req.q.trim().toLowerCase();
+      const rows = all.contacts.filter((c) => {
+        if (req.campaignId !== undefined) {
+          const l = all.links.find((x) => x.campaignId === req.campaignId && x.contactId === c.id);
+          if (!l || (req.status !== undefined && l.status !== req.status)) return false;
+        }
+        return (req.segment === undefined || c.segment === req.segment) && (req.accountId === undefined || c.accountId === req.accountId) &&
+          (req.sourceRef === undefined || c.sourceRef === req.sourceRef) &&
+          (!q || c.name.toLowerCase().includes(q) || c.email.includes(q) || c.title.toLowerCase().includes(q));
+      }).sort(byCreated);
+      const { rows: contacts, next } = page(rows, req.pageSize, 50, req.pageToken);
+      return { contacts: contacts.map((c) => contactOut(c, req.campaignId)), nextPageToken: next };
+    },
+    upsertContact: (req) => {
+      const all = pros(req.orgId);
+      const email = req.email.trim().toLowerCase();
+      if (!req.name.trim() && !email) throw invalid("name", "a contact needs a name or an email");
+      if (email && !EMAIL.test(email)) throw invalid("email", "a bare email address");
+      if (!SEGMENT.test(req.segment)) throw invalid("segment", "a slug: lower-case letters, digits and dashes");
+      if (req.accountId) accountRow(req.orgId, req.accountId);
+      checkProspectText("notes_md", req.notesMd);
+      checkProspectText("research_md", req.researchMd);
+      const current = req.id ? contactRow(req.orgId, req.id) : undefined;
+      if (current) checkRevision(req.id, req.expectedRevision, current.revision);
+      else if (req.expectedRevision !== 0) throw invalid("expected_revision", "0 creates a contact");
+      if (email && all.contacts.some((c) => c.email === email && c.id !== current?.id)) throw new ConnectError("a contact with this email address already exists", Code.AlreadyExists);
+      const next = create(GtmContactSchema, {
+        ...(current ?? { id: nextId("gtm-contact"), orgId: req.orgId, source: req.source || GtmProspectSource.PERSON, createdBy: GTM_SAMPLE_PERSON, createdAt: nowTs() }),
+        accountId: req.accountId, name: req.name.trim(), title: req.title.trim(), email, linkedinUrl: req.linkedinUrl, segment: req.segment,
+        notesMd: req.notesMd, researchMd: req.researchMd, sourceRef: req.sourceRef, sourceUrl: req.sourceUrl,
+        crmSystem: req.crmSystem ?? current?.crmSystem ?? "", crmId: req.crmId ?? current?.crmId ?? "",
+        revision: (current?.revision ?? 0) + 1, updatedBy: GTM_SAMPLE_PERSON, updatedAt: nowTs(),
+      });
+      return { contact: contactOut(put(all.contacts, next)), created: !current };
+    },
+    deleteContact: (req) => {
+      const all = pros(req.orgId);
+      const c = contactRow(req.orgId, req.id);
+      all.contacts = all.contacts.filter((x) => x.id !== c.id);
+      all.links = all.links.filter((l) => l.contactId !== c.id);
+      const heldItemIds: string[] = [];
+      for (const it of state().items) {
+        if (it.contactId !== c.id) continue;
+        it.contactId = "";
+        // Its address leaves the unsent items' recipients (DRAFT, REVIEW, APPROVED, PAUSED; an approved one returns to
+        // review). A sent one is a record; a held one is frozen, so it is reported and the address suppressed.
+        const unsent = [GtmItemStatus.DRAFT, GtmItemStatus.REVIEW, GtmItemStatus.APPROVED, GtmItemStatus.PAUSED].includes(it.status);
+        if (!unsent || !c.email) continue;
+        const kept = it.emailTo.filter((to) => bareAddress(to) !== bareAddress(c.email));
+        if (kept.length === it.emailTo.length) continue;
+        if (isHeld(it)) {
+          heldItemIds.push(it.id);
+          continue;
+        }
+        it.emailTo = kept;
+        if (it.status === GtmItemStatus.APPROVED) it.status = GtmItemStatus.REVIEW;
+        it.revision += 1;
+      }
+      let suppressedEntry = "";
+      if ((req.suppress || heldItemIds.length > 0) && c.email) {
+        suppressedEntry = bareAddress(c.email);
+        if (!approvals.suppressions.includes(suppressedEntry)) approvals.suppressions.push(suppressedEntry);
+      }
+      return { suppressedEntry, heldItemIds };
+    },
+    addContactsToCampaign: (req) => {
+      const all = pros(req.orgId);
+      campaign(req.orgId, req.campaignId);
+      if (req.contactIds.length === 0 || req.contactIds.length > 500 || new Set(req.contactIds).size !== req.contactIds.length) throw invalid("contact_ids", "1 to 500, each once");
+      req.contactIds.forEach((id) => contactRow(req.orgId, id));
+      const added: GtmCampaignContact[] = [];
+      let alreadyInCampaign = 0;
+      for (const contactId of req.contactIds) {
+        if (all.links.some((l) => l.campaignId === req.campaignId && l.contactId === contactId)) {
+          alreadyInCampaign++;
+          continue;
+        }
+        const row = create(GtmCampaignContactSchema, {
+          orgId: req.orgId, campaignId: req.campaignId, contactId, status: PS.NEW, statusChangedBy: GTM_SAMPLE_PERSON, statusChangedByKind: GtmActorKind.PERSON,
+          statusChangedAt: nowTs(), revision: 1, createdBy: GTM_SAMPLE_PERSON, createdAt: nowTs(), updatedAt: nowTs(),
+        });
+        all.links.push(row);
+        added.push(row);
+      }
+      return { added, alreadyInCampaign };
+    },
+    setCampaignContactStatus: (req) => {
+      const all = pros(req.orgId);
+      const cur = all.links.find((l) => l.campaignId === req.campaignId && l.contactId === req.contactId) ?? (() => { throw notFound("campaign contact"); })();
+      checkRevision(req.contactId, req.expectedRevision, cur.revision);
+      if (req.status === PS.UNSPECIFIED) throw invalid("status", "required");
+      const next = create(GtmCampaignContactSchema, {
+        ...cur, status: req.status, statusReason: req.reason.trim(), statusChangedBy: GTM_SAMPLE_PERSON, statusChangedByKind: GtmActorKind.PERSON,
+        statusChangedAt: nowTs(), updatedAt: nowTs(), revision: cur.revision + 1,
+      });
+      all.links = all.links.map((l) => (l === cur ? next : l));
+      return { campaignContact: next };
+    },
+    importContactsCSV: (req) => {
+      const all = pros(req.orgId);
+      if (req.campaignId) campaign(req.orgId, req.campaignId);
+      const parsed = parseCsv(req.csv);
+      const counts = { created: 0, updated: 0, unchanged: 0, failed: 0 };
+      const rows = parsed.map(({ line, get }) => {
+        const email = get("email").toLowerCase();
+        const name = get("name");
+        const segment = get("segment") || req.segment;
+        const fail = (error: string) => {
+          counts.failed++;
+          return create(GtmProspectImportRowSchema, { line, outcome: GtmProspectOutcome.FAILED, error });
+        };
+        if (!name && !email) return fail("name: a contact needs a name or an email");
+        if (email && !EMAIL.test(email)) return fail("email: a bare email address");
+        if (!SEGMENT.test(segment)) return fail("segment: a slug: lower-case letters, digits and dashes");
+        const domain = get("domain").toLowerCase() || get("website").replace(/^https?:\/\//, "").replace(/\/.*$/, "").replace(/^www\./, "").toLowerCase();
+        let accountId = "";
+        if (get("company") || domain) {
+          let acct = all.accounts.find((a) => (domain ? a.domain === domain : a.domain === "" && a.name.toLowerCase() === get("company").toLowerCase()));
+          if (!acct) {
+            acct = create(GtmAccountSchema, {
+              id: nextId("gtm-acct"), orgId: req.orgId, name: get("company") || domain, domain, website: get("website"), source: GtmProspectSource.IMPORT,
+              revision: 1, createdBy: GTM_SAMPLE_PERSON, updatedBy: GTM_SAMPLE_PERSON, createdAt: nowTs(), updatedAt: nowTs(),
+            });
+            all.accounts.unshift(acct);
+          }
+          accountId = acct.id;
+        }
+        const cur = all.contacts.find((c) => (email ? c.email === email : c.email === "" && c.accountId === accountId && c.name.toLowerCase() === name.toLowerCase()));
+        const fields = { accountId: accountId || cur?.accountId || "", name: name || cur?.name || "", title: get("title") || cur?.title || "", email: email || cur?.email || "",
+          linkedinUrl: get("linkedin_url") || cur?.linkedinUrl || "", segment: segment || cur?.segment || "", notesMd: get("notes") || cur?.notesMd || "" };
+        const changed = !cur || Object.entries(fields).some(([k, v]) => cur[k as keyof typeof fields] !== v);
+        const contact = changed
+          ? put(all.contacts, create(GtmContactSchema, {
+              ...(cur ?? { id: nextId("gtm-contact"), orgId: req.orgId, source: GtmProspectSource.IMPORT, createdBy: GTM_SAMPLE_PERSON, createdAt: nowTs() }),
+              ...fields, revision: (cur?.revision ?? 0) + 1, updatedBy: GTM_SAMPLE_PERSON, updatedAt: nowTs(),
+            }))
+          : cur!;
+        let linked = false;
+        if (req.campaignId && !all.links.some((l) => l.campaignId === req.campaignId && l.contactId === contact.id)) {
+          all.links.push(create(GtmCampaignContactSchema, {
+            orgId: req.orgId, campaignId: req.campaignId, contactId: contact.id, status: PS.NEW, statusChangedBy: GTM_SAMPLE_PERSON,
+            statusChangedByKind: GtmActorKind.PERSON, statusChangedAt: nowTs(), revision: 1, createdBy: GTM_SAMPLE_PERSON, createdAt: nowTs(), updatedAt: nowTs(),
+          }));
+          linked = true;
+        }
+        const outcome = !cur ? GtmProspectOutcome.CREATED : changed || linked ? GtmProspectOutcome.UPDATED : GtmProspectOutcome.UNCHANGED;
+        if (outcome === GtmProspectOutcome.CREATED) counts.created++;
+        else if (outcome === GtmProspectOutcome.UPDATED) counts.updated++;
+        else counts.unchanged++;
+        return create(GtmProspectImportRowSchema, { line, outcome, accountId, contactId: contact.id, suppressed: contactOut(contact).suppressed });
+      });
+      return { rows, ...counts };
+    },
+
     // ── Items ────────────────────────────────────────────────────────────────
     listItems: (req) => {
       const from = req.scheduledFrom ? ms(req.scheduledFrom) : null;
@@ -1246,12 +1587,14 @@ export function gtmHandlers() {
       if (!req.title) throw invalid("title", "required");
       checkEmailFields(req.format, req.emailTo, req.emailSubject);
       link(req.orgId, req.campaignId, "campaign");
-      link(req.orgId, req.ideaId, "idea");
       link(req.orgId, req.channelId, "channel");
+      const emailTo = itemContact(req.orgId, req.contactId, req.format, req.emailTo);
       const created = create(GtmItemSchema, {
-        id: nextId("gtm-item"), orgId: req.orgId, campaignId: req.campaignId, ideaId: req.ideaId, format: req.format, channelId: req.channelId, title: req.title, bodyMd: req.bodyMd,
-        status: req.status ?? GtmItemStatus.DRAFT, scheduledAt: req.scheduledAt, emailTo: req.emailTo, emailSubject: req.emailSubject, revision: 1, createdAt: nowTs(), updatedAt: nowTs(),
+        id: nextId("gtm-item"), orgId: req.orgId, campaignId: req.campaignId, format: req.format, channelId: req.channelId, title: req.title, bodyMd: req.bodyMd,
+        status: req.status ?? GtmItemStatus.DRAFT, scheduledAt: req.scheduledAt, emailTo, emailSubject: req.emailSubject, revision: 1, createdAt: nowTs(), updatedAt: nowTs(),
+        contactId: req.contactId,
       });
+      if (req.contactId && req.campaignId && isEmailType(req.format) && goesToContact(req.orgId, req.contactId, emailTo)) advance(req.orgId, req.campaignId, req.contactId, created.id, PS.DRAFTED);
       return { item: put(state().items, created) };
     },
     updateItem: (req) => {
@@ -1263,7 +1606,6 @@ export function gtmHandlers() {
       if (isHeld(current)) throw precondition("a send of this item was started and not recorded; check the sent mail in Gmail, then resolve the send");
       checkRevision(req.id, req.expectedRevision, current.revision);
       link(req.orgId, req.campaignId, "campaign");
-      link(req.orgId, req.ideaId, "idea");
       if (req.channelId !== undefined) link(req.orgId, req.channelId, "channel");
 
       const draft = create(GtmItemSchema, {
@@ -1273,12 +1615,13 @@ export function gtmHandlers() {
         bodyMd: req.bodyMd ?? current.bodyMd,
         channelId: req.channelId ?? current.channelId,
         campaignId: req.campaignId ?? current.campaignId,
-        ideaId: req.ideaId ?? current.ideaId,
         publishedUrl: req.publishedUrl ?? current.publishedUrl,
         scheduledAt: req.clearScheduledAt ? undefined : (req.scheduledAt ?? current.scheduledAt),
         emailTo: req.emailTo ? req.emailTo.addresses : current.emailTo,
         emailSubject: req.emailSubject ?? current.emailSubject,
+        contactId: req.contactId ?? current.contactId,
       });
+      if (req.status !== GtmItemStatus.PAUSED) draft.emailTo = itemContact(req.orgId, draft.contactId, draft.format, draft.emailTo);
       // A content edit of an APPROVED or SCHEDULED item returns it to REVIEW.
       let from = current.status;
       if (contentOf(draft) !== contentOf(current) && (from === GtmItemStatus.APPROVED || from === GtmItemStatus.SCHEDULED)) from = GtmItemStatus.REVIEW;
@@ -1299,6 +1642,7 @@ export function gtmHandlers() {
         throw invalid("scheduled_at", "a scheduled item needs a date");
       }
       const next = create(GtmItemSchema, { ...draft, status, revision: current.revision + 1, updatedAt: nowTs() });
+      if (next.contactId && next.campaignId && isEmailType(next.format) && goesToContact(req.orgId, next.contactId, next.emailTo)) advance(req.orgId, next.campaignId, next.contactId, next.id, PS.DRAFTED);
       return { item: put(state().items, next) };
     },
     resolveItemSend: (req) => {
@@ -1313,6 +1657,29 @@ export function gtmHandlers() {
       return { item: put(state().items, next) };
     },
 
+    // ── Outcomes: a sent email's thread ──────────────────────────────────────
+    // The preview never reads Gmail: a sent email's thread is its own message,
+    // and a refresh says so.
+    getItemThread: (req) => {
+      const current = item(req.orgId, req.itemId);
+      const sent = current.status === GtmItemStatus.SENT;
+      const messages = sent
+        ? [create(GtmEmailMessageSchema, {
+          id: `${current.id}-out`, itemId: current.id, gmailMessageId: current.gmailMessageId, gmailThreadId: current.gmailThreadId,
+          direction: GtmEmailDirection.OUTBOUND, toAddrs: current.emailTo, subject: current.emailSubject, snippet: current.bodyMd.slice(0, 200),
+          bodyText: current.bodyMd, sentAt: current.sentAt, ingestedVia: GtmEmailIngestedVia.SEND,
+        })]
+        : [];
+      const canRefresh = sent && current.sentBy === GTM_SAMPLE_PERSON;
+      const refreshNote = !req.refresh ? "" : !sent ? "This email has not been sent, so it has no replies yet." : canRefresh ? "The preview does not read Gmail; this is the stored copy." : "Only the person who sent this email can check Gmail for its replies; this is the stored copy.";
+      return { state: threadState(current), messages, canRefresh, refreshed: false, refreshNote };
+    },
+    dismissItemResponse: (req) => {
+      const current = item(req.orgId, req.itemId);
+      if (current.status !== GtmItemStatus.SENT) throw precondition("the item is not a sent email, so it has no replies");
+      const next = create(GtmItemSchema, { ...current, needsResponse: false, responseDismissedAt: nowTs(), responseDismissedBy: GTM_SAMPLE_PERSON });
+      return { state: threadState(put(state().items, next)) };
+    },
     // ── Positioning ──────────────────────────────────────────────────────────
     getPositioning: (req) => ({ positioning: org(req.orgId).positioning }),
     updatePositioning: (req) => {

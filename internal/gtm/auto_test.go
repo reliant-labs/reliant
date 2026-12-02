@@ -247,7 +247,9 @@ func TestAutoSend_Caps(t *testing.T) {
 func TestAutoSend_NotSentIsNotCounted(t *testing.T) {
 	f := newFixture(t)
 	f.emailRule(t, func(s *AutoRuleSettings) { s.HourlyCap, s.DailyCap = 1, 1 })
-	f.email.SendFunc = func(context.Context, Actor, EmailRun, EmailMessage) (string, error) { return "", ErrEmailNotSent }
+	f.email.SendFunc = func(context.Context, Actor, EmailRun, EmailMessage) (SendResult, error) {
+		return SendResult{}, ErrEmailNotSent
+	}
 	_, err := f.evaluateAndSend(t, f.mail(t, FormatEmail, ItemApproved, ""), "c1")
 	require.ErrorIs(t, err, ErrEmailNotSent)
 	acts := f.store.sendActions(orgA)
@@ -581,8 +583,10 @@ func TestAutoRules_NeverCoverClaimsOrStrategies(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, ClaimUnverified, got.Claims[0].Status)
 
+	// ACTIVE, REJECTED and DONE are a person's; withdrawing its own proposal
+	// (ARCHIVED) is the agent's (agentMayMove), no rule's.
 	st := f.strategy(t, agent)
-	for _, to := range []StrategyStatus{StrategyActive, StrategyDone, StrategyArchived} {
+	for _, to := range []StrategyStatus{StrategyActive, StrategyDone, StrategyRejected} {
 		cur, err := f.svc.GetStrategy(ctx(), person, GetStrategyInput{ID: st})
 		require.NoError(t, err)
 		_, err = f.svc.UpdateStrategy(ctx(), agent, UpdateStrategyInput{ID: st, ExpectedRevision: cur.Strategy.Revision, Status: ptr(to)})
@@ -791,8 +795,8 @@ func TestAutoSend_NotSentWithAFailedRelease(t *testing.T) {
 			f := newFixture(t)
 			f.emailRule(t, func(s *AutoRuleSettings) { s.SendFromReview = true })
 			it := f.mail(t, FormatEmail, ItemReview, "")
-			f.email.SendFunc = func(context.Context, Actor, EmailRun, EmailMessage) (string, error) {
-				return "", fmt.Errorf("refused: %w", ErrEmailNotSent)
+			f.email.SendFunc = func(context.Context, Actor, EmailRun, EmailMessage) (SendResult, error) {
+				return SendResult{}, fmt.Errorf("refused: %w", ErrEmailNotSent)
 			}
 			f.store.failRelease = errors.New("db down")
 			_, err := f.evaluateAndSend(t, it, "c1")

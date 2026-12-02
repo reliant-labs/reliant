@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { act, render } from "@testing-library/react";
 
-import { useComposerHandoffStore } from "../../../store/composerHandoffStore";
+import { HANDOFF_TTL_MS, useComposerHandoffStore } from "../../../store/composerHandoffStore";
 
 const seen = vi.hoisted(() => ({ props: [] as Array<{ composerPrefill?: { text: string; id: number }; onChatCreated?: (id: string) => void }> }));
 vi.mock("../NewChatView", () => ({
@@ -50,6 +50,29 @@ describe("MainNewChatView", () => {
     render(<MainNewChatView tabId="t" />);
     expect(last().composerPrefill).toBeUndefined();
     expect(useComposerHandoffStore.getState().pending?.projectId).toBe("p2");
+  });
+
+  it("takes an offer made for another project once that project becomes current, within the TTL", () => {
+    // A GTM ask offers the prompt, then openNewChat switches the project: the
+    // view is already on screen for the old one when the offer lands.
+    useComposerHandoffStore.getState().offer({ projectId: "p2", worktreeId: "", text: "for p2" });
+    const view = render(<MainNewChatView tabId="t" />);
+    expect(last().composerPrefill).toBeUndefined();
+    expect(useComposerHandoffStore.getState().pending?.projectId).toBe("p2");
+    project.id = "p2";
+    view.rerender(<MainNewChatView tabId="t" />);
+    expect(last().composerPrefill?.text).toBe("for p2");
+    expect(useComposerHandoffStore.getState().pending).toBeNull();
+  });
+
+  it("drops an offer older than the TTL instead of applying it", () => {
+    useComposerHandoffStore.getState().offer({ projectId: "p2", worktreeId: "", text: "stale" });
+    const pending = useComposerHandoffStore.getState().pending!;
+    useComposerHandoffStore.setState({ pending: { ...pending, offeredAt: Date.now() - HANDOFF_TTL_MS - 1 } });
+    project.id = "p2";
+    render(<MainNewChatView tabId="t" />);
+    expect(last().composerPrefill).toBeUndefined();
+    expect(useComposerHandoffStore.getState().pending).toBeNull();
   });
 
   it("reports the chat's id to whoever made the offer, and to the host, when the user sends", () => {

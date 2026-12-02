@@ -28,15 +28,21 @@ const (
 // ServerProcessConfig, which every server role loads, because the API server
 // (nav, GtmService) and the worker (the agent's GTM tools) must give one
 // answer from one setting; nothing else reads it, so no other role's env
-// carries it (pkg/config's gateway reach test). internal/featuregate turns allowed_org_ids into the Gate every
-// GTM surface asks. The rules every config here follows are in config.proto's
-// header.
+// carries it (pkg/config's gateway reach test). internal/featuregate builds
+// the Gate every GTM surface asks: GTM is on in an org that holds
+// control-plane's "gtm" org entitlement, or that allowed_org_ids lists. The
+// rules every config here follows are in config.proto's header.
 type GtmConfig struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// The organizations GTM is on for, comma-separated; none turns GTM off
-	// everywhere (the kill switch). A person sees GTM only in a listed org they
-	// are a live member of. The loader trims each element and drops blank
-	// ones, so " a, ,b" means a and b.
+	// Deprecated: grant the org control-plane's "gtm" org entitlement instead
+	// (DeployAdminService.GrantOrgEntitlement there, feature "gtm"; owner,
+	// 2026-11-29). It keeps working until a future major removes it: GTM is on
+	// in an org listed here OR entitled there, for its live members only. An
+	// empty list no longer turns GTM off everywhere; revoking the entitlement
+	// (RevokeOrgEntitlement) is how GTM is withdrawn from an entitled org. The
+	// loader trims each element and drops blank ones, so " a, ,b" means a and b.
+	//
+	// Deprecated: Marked as deprecated in reliant/config/v1/gtm_config.proto.
 	AllowedOrgIds []string `protobuf:"bytes,1,rep,name=allowed_org_ids,json=allowedOrgIds,proto3" json:"allowed_org_ids,omitempty"`
 	// The control-plane access token GTM's product-analytics read sends: an
 	// org-bound token with obs:read only, minted by the owner. Unset, the
@@ -93,6 +99,7 @@ func (*GtmConfig) Descriptor() ([]byte, []int) {
 	return file_reliant_config_v1_gtm_config_proto_rawDescGZIP(), []int{0}
 }
 
+// Deprecated: Marked as deprecated in reliant/config/v1/gtm_config.proto.
 func (x *GtmConfig) GetAllowedOrgIds() []string {
 	if x != nil {
 		return x.AllowedOrgIds
@@ -240,10 +247,10 @@ var File_reliant_config_v1_gtm_config_proto protoreflect.FileDescriptor
 
 const file_reliant_config_v1_gtm_config_proto_rawDesc = "" +
 	"\n" +
-	"\"reliant/config/v1/gtm_config.proto\x12\x11reliant.config.v1\x1a\x1bbuf/validate/validate.proto\x1a\x14forge/v1/forge.proto\"\xeb\x05\n" +
-	"\tGtmConfig\x12\x94\x01\n" +
-	"\x0fallowed_org_ids\x18\x01 \x03(\tBl\x82\xce\x18h\n" +
-	"\x13GTM_ALLOWED_ORG_IDS*QComma-separated organization ids GTM is enabled for (none: GTM is off everywhere)R\rallowedOrgIds\x12\xb0\x01\n" +
+	"\"reliant/config/v1/gtm_config.proto\x12\x11reliant.config.v1\x1a\x1bbuf/validate/validate.proto\x1a\x14forge/v1/forge.proto\"\x9a\x06\n" +
+	"\tGtmConfig\x12\xc3\x01\n" +
+	"\x0fallowed_org_ids\x18\x01 \x03(\tB\x9a\x01\x82\xce\x18\x93\x01\n" +
+	"\x13GTM_ALLOWED_ORG_IDS*|Deprecated: grant the gtm org entitlement at control-plane instead. Comma-separated organization ids GTM is also enabled for\x18\x01R\rallowedOrgIds\x12\xb0\x01\n" +
 	"\x0fanalytics_token\x18\x02 \x01(\tB\x86\x01\x82\xce\x18\x81\x01\n" +
 	"\x13GTM_ANALYTICS_TOKEN*fControl-plane access token (obs:read, org-bound) for GTM's product-analytics read (unset: unavailable)0\x01P\x01R\x0eanalyticsToken\x12\xc1\x01\n" +
 	"\x18attach_from_chat_enabled\x18\x03 \x01(\bB\x87\x01\x82\xce\x18\x82\x01\n" +

@@ -99,7 +99,13 @@ func sendable(row *store.GtmItem, expected int32) error {
 // sendRecord is what markSent writes.
 type sendRecord struct {
 	GmailMessageID string
-	ApprovalHash   string
+	// GmailThreadID is the thread the send went out in ("" when unknown:
+	// a person's resolve, or Gmail did not say).
+	GmailThreadID string
+	// GmailConnectionID is the connection it went out on ("" for the
+	// owner's default, or unknown).
+	GmailConnectionID string
+	ApprovalHash      string
 	// SentFrom is the mailbox's own address for a send with no alias ("":
 	// an alias send's is checkSentFrom's to record).
 	SentFrom string
@@ -135,11 +141,31 @@ func (s *service) markSent(ctx context.Context, actor Actor, row *store.GtmItem,
 	now := s.now()
 	row.Status = string(ItemSent)
 	row.GmailMessageID = rec.GmailMessageID
+	row.GmailThreadID = rec.GmailThreadID
+	row.GmailConnectionID = rec.GmailConnectionID
 	row.SentAt = &now
 	row.SentBy = actor.UserID
 	row.ApprovalHash = rec.ApprovalHash
 	row.SentFrom = rec.SentFrom
-	return s.writeItem(ctx, actor.OrgID, row, expected)
+	out, err := s.writeItem(ctx, actor.OrgID, row, expected)
+	if err != nil {
+		return Item{}, err
+	}
+	// The contact it went to is SENT in its campaign, in the record's
+	// transaction (after the hold; the send itself is outside any), when
+	// the contact's address is one of the recipients: never another person.
+	if row.ContactID != nil && row.CampaignID != nil {
+		to, err := s.contactIsRecipient(ctx, actor.OrgID, row)
+		if err != nil {
+			return Item{}, err
+		}
+		if to {
+			if err := s.advanceProspect(ctx, actor, *row.CampaignID, *row.ContactID, row.ID, ProspectSent); err != nil {
+				return Item{}, err
+			}
+		}
+	}
+	return out, nil
 }
 
 // holdMayBeInFlight reports whether row's hold is young enough that the send
@@ -222,7 +248,9 @@ func sendRun(in EmailRun, ch *store.GtmChannel) (EmailRun, error) {
 //     (the same card may try again); any other error, a timeout included,
 //     may have sent, so the hold stays.
 //  3. Record SENT in a second transaction, detached from ctx's cancellation
-//     so a caller that gives up after the send still gets it recorded. If
+//     so a caller that gives up after the send still gets it recorded,
+//     with the Gmail thread and the thread's first stored message (OUTBOUND,
+//     as approved), all or nothing. If
 //     that fails the error is a *SentUnrecordedError naming the Gmail
 //     message: never retried, and the hold stays.
 //
@@ -300,9 +328,11 @@ func (s *service) SendItemEmail(ctx context.Context, actor Actor, in SendItemEma
 		if err := checkEmailNormalized(row.EmailSubject, row.BodyMd); err != nil {
 			return err
 		}
-		// Every send, card or auto: no suppressed recipient, as the list
-		// stands now (an entry added after the card was approved counts).
-		if err := s.checkSuppressed(ctx, org, row.EmailTo); err != nil {
+		// Every send, card or auto: no suppressed recipient and no
+		// suppressed linked contact (its account's domain included), as the
+		// list stands now (an entry added after the card was approved
+		// counts).
+		if err := s.checkSuppressed(ctx, org, row); err != nil {
 			return err
 		}
 		msg = EmailMessage{To: slices.Clone(row.EmailTo), Subject: row.EmailSubject, BodyMD: row.BodyMd, From: run.From}
@@ -325,7 +355,9 @@ func (s *service) SendItemEmail(ctx context.Context, actor Actor, in SendItemEma
 			}
 			return err
 		}
-		return nil
+		// The connection the send is pinned to, with the hold: SENT keeps
+		// it, and a person's resolve of a held send still knows it.
+		return s.store.RecordSendConnection(ctx, org, id, hash, run.ConnectionID)
 	})
 	if err != nil {
 		return Item{}, err
@@ -333,8 +365,9 @@ func (s *service) SendItemEmail(ctx context.Context, actor Actor, in SendItemEma
 
 	// 2. Send.
 	sendCtx, cancel := context.WithTimeout(ctx, s.sendTimeout)
-	sentID, err := s.email.Send(sendCtx, actor, run, msg)
+	sent, err := s.email.Send(sendCtx, actor, run, msg)
 	cancel()
+	sentID := sent.MessageID
 	detached := context.WithoutCancel(ctx)
 	if err != nil {
 		if errors.Is(err, ErrEmailNotSent) {
@@ -385,7 +418,15 @@ func (s *service) SendItemEmail(ctx context.Context, actor Actor, in SendItemEma
 		if run.From == "" {
 			from = strings.ToLower(run.SenderAddress)
 		}
-		out, err = s.markSent(ctx, actor, row, sendRecord{GmailMessageID: sentID, ApprovalHash: hash, SentFrom: from})
+		out, err = s.markSent(ctx, actor, row, sendRecord{
+			GmailMessageID: sentID, GmailThreadID: sent.ThreadID, GmailConnectionID: run.ConnectionID, ApprovalHash: hash, SentFrom: from,
+		})
+		if err != nil {
+			return err
+		}
+		// The thread's first stored message, in the same transaction as
+		// SENT: the subject and body exactly as approved and sent.
+		_, err = s.store.PutEmailMessages(ctx, []*store.GtmEmailMessage{s.outboundMessage(org, id, sent, run, msg)})
 		return err
 	})
 	if err != nil {
@@ -526,7 +567,9 @@ func (s *service) ResolveInDoubtSend(ctx context.Context, actor Actor, in Resolv
 		}
 		unsettled := auto != nil && (AutoActionOutcome(auto.Outcome) == AutoOutcomePending || AutoActionOutcome(auto.Outcome) == AutoOutcomeInDoubt)
 		if in.GmailMessageID != nil {
-			if out, err = s.markSent(ctx, actor, row, sendRecord{GmailMessageID: *in.GmailMessageID, ApprovalHash: in.ApprovalHash}); err != nil {
+			// The connection the hold recorded, when it did.
+			rec := sendRecord{GmailMessageID: *in.GmailMessageID, GmailConnectionID: row.GmailConnectionID, ApprovalHash: in.ApprovalHash}
+			if out, err = s.markSent(ctx, actor, row, rec); err != nil {
 				return err
 			}
 			if unsettled {

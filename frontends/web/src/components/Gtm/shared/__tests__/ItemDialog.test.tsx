@@ -27,12 +27,13 @@ import {
   GtmItemFormat,
   GtmItemSchema,
   GtmItemStatus,
+  type UpdateItemRequest,
 } from "@/gen/reliant/v1/gtm_pb";
 import { useGetItem } from "@/hooks/gtm-service-hooks_gen";
 
 import { timestampFromDate } from "@bufbuild/protobuf/wkt";
 
-import { ItemDialog } from "../ItemDialog";
+import { ItemDialog, newestItem } from "../ItemDialog";
 import { REVISION_CONFLICT_MESSAGE } from "../writes";
 import { renderGtm, TEST_ORG } from "./gtmHarness";
 
@@ -210,11 +211,14 @@ describe("ItemDialog", () => {
   });
 
   it("resumes a paused item as a draft", async () => {
-    const update = vi.fn(() => ({ item: post }));
+    // The write's answer is the item it wrote: a draft, one revision on.
+    const update = vi.fn(() => ({ item: create(GtmItemSchema, { ...post, status: GtmItemStatus.DRAFT, revision: 4 }) }));
     renderGtm(<ItemDialog item={create(GtmItemSchema, { ...post, status: GtmItemStatus.PAUSED })} onClose={() => {}} />, { ...reads, "GtmService.UpdateItem": update });
     fireEvent.click(await screen.findByRole("button", { name: "Resume as draft" }));
     await waitFor(() => expect(update).toHaveBeenCalledWith(expect.objectContaining({ status: GtmItemStatus.DRAFT })));
-    expect(screen.queryByRole("button", { name: "Pause" })).not.toBeInTheDocument();
+    // The drawer shows what the write made: a draft, which may be paused again but not resumed.
+    expect(await screen.findByRole("button", { name: "Pause" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Resume as draft" })).not.toBeInTheDocument();
   });
 
   it("keeps a sent email read-only", async () => {
@@ -387,5 +391,111 @@ describe("ItemDialog", () => {
     renderGtm(<ItemDialog item={create(GtmItemSchema, { ...post, status: GtmItemStatus.PUBLISHED })} onClose={() => {}} />, reads);
     expect(await screen.findByTestId("gtm-item-dialog")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /approve/i })).not.toBeInTheDocument();
+  });
+});
+
+describe("ItemDialog reads its item", () => {
+  const at = (revision: number, extra = {}) => create(GtmItemSchema, { ...post, revision, ...extra });
+
+  it("picks the newest revision of the read, the last write and the seed", () => {
+    expect(newestItem(at(3), undefined, at(5))?.revision).toBe(5);
+    expect(newestItem(at(4, { title: "read" }), at(4, { title: "saved" }))?.title).toBe("read");
+    expect(newestItem(undefined, undefined, undefined)).toBeUndefined();
+  });
+
+  it("shows the seed while it is newer than what GetItem answers", async () => {
+    renderGtm(<ItemDialog itemId="item-1" item={at(5, { title: "Seed title" })} onClose={() => {}} />, { ...reads, "GtmService.GetItem": { response: { item: at(3, { title: "Cached title" }) } } });
+    expect(await screen.findByRole("heading", { name: "Seed title" })).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByText("Cached title")).not.toBeInTheDocument());
+  });
+
+  it("says the item is gone on NotFound, even over a seed", async () => {
+    renderGtm(<ItemDialog itemId="item-1" item={post} onClose={() => {}} />, { ...reads, "GtmService.GetItem": { error: new ConnectError("no", Code.NotFound) } });
+    expect(await screen.findByTestId("gtm-item-not-found")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Item not found" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Approve: Launch post" })).not.toBeInTheDocument();
+  });
+
+  it("offers Try again when another error stops the read, and shows the item once it answers", async () => {
+    let fail = true;
+    const getItem = vi.fn(() => {
+      if (fail) throw new ConnectError("boom", Code.Unavailable);
+      return { item: post };
+    });
+    renderGtm(<ItemDialog itemId="item-1" onClose={() => {}} />, { ...reads, "GtmService.GetItem": getItem });
+    const sheet = await screen.findByTestId("gtm-item-read-error");
+    expect(screen.getByRole("heading", { name: "Couldn't load this item" })).toBeInTheDocument();
+    fail = false;
+    fireEvent.click(within(sheet).getByRole("button", { name: "Try again" }));
+    expect(await screen.findByRole("heading", { name: "Launch post" })).toBeInTheDocument();
+  });
+
+  it("over a seed, a failed read is a notice with Try again, not a silent stale copy", async () => {
+    renderGtm(<ItemDialog itemId="item-1" item={post} onClose={() => {}} />, { ...reads, "GtmService.GetItem": { error: new ConnectError("boom", Code.Unavailable) } });
+    const notice = await screen.findByTestId("gtm-item-read-failed");
+    expect(within(notice).getByRole("button", { name: "Try again" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Launch post" })).toBeInTheDocument();
+  });
+
+  it("shows what a save wrote at once, so an Approve right after goes on the new revision", async () => {
+    // GetItem keeps answering revision 3 (the refetch has not landed): the save's own answer must win.
+    const update = vi.fn((req: UpdateItemRequest) => ({ item: at(req.expectedRevision + 1, { title: req.title ?? post.title, status: req.status ?? post.status }) }));
+    renderGtm(<ItemDialog itemId="item-1" item={post} onClose={() => {}} />, { ...reads, "GtmService.GetItem": { response: { item: post } }, "GtmService.UpdateItem": (req: unknown) => update(req as UpdateItemRequest) });
+    fireEvent.click(await screen.findByRole("button", { name: "Edit" }));
+    fireEvent.change(screen.getByLabelText("Title"), { target: { value: "Saved title" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(await screen.findByRole("heading", { name: "Saved title" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Launch post" })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Approve: Saved title" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Approve" }));
+    await waitFor(() => expect(update).toHaveBeenCalledTimes(2));
+    expect(update.mock.calls[1]![0]).toMatchObject({ expectedRevision: 4, status: GtmItemStatus.APPROVED });
+  });
+
+  it("keeps the person's typing when the item changes elsewhere, says so, and starts again from the latest only after the conflict", async () => {
+    let server = post;
+    const update = vi.fn((req: UpdateItemRequest) => {
+      if (req.expectedRevision !== server.revision) throw new ConnectError("revision moved", Code.Aborted);
+      return { item: (server = at(server.revision + 1, { title: req.title ?? server.title })) };
+    });
+    const { queryClient } = renderGtm(<ItemDialog itemId="item-1" item={post} onClose={() => {}} />, { ...reads, "GtmService.GetItem": () => ({ item: server }), "GtmService.UpdateItem": (req: unknown) => update(req as UpdateItemRequest) });
+    fireEvent.click(await screen.findByRole("button", { name: "Edit" }));
+    fireEvent.change(screen.getByLabelText("Title"), { target: { value: "My title" } });
+
+    // A teammate's edit lands, and a background refetch brings it in.
+    server = at(4, { title: "Their title" });
+    await queryClient.invalidateQueries();
+    expect(await screen.findByTestId("gtm-item-edit-moved")).toHaveTextContent("Changed since you opened it: reload to see the latest");
+    expect(screen.getByLabelText("Title")).toHaveValue("My title");
+
+    // Saving as it is goes on the revision it started from, is refused, and the editor starts again from the latest.
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(toasts.warning).toHaveBeenCalledWith(REVISION_CONFLICT_MESSAGE));
+    expect(update.mock.calls[0]![0]).toMatchObject({ expectedRevision: 3 });
+    await waitFor(() => expect(screen.getByLabelText("Title")).toHaveValue("Their title"));
+    expect(screen.queryByTestId("gtm-item-edit-moved")).not.toBeInTheDocument();
+  });
+
+  it("Reload drops the person's typing and opens the latest version", async () => {
+    let server = post;
+    const { queryClient } = renderGtm(<ItemDialog itemId="item-1" item={post} onClose={() => {}} />, { ...reads, "GtmService.GetItem": () => ({ item: server }) });
+    fireEvent.click(await screen.findByRole("button", { name: "Edit" }));
+    fireEvent.change(screen.getByLabelText("Title"), { target: { value: "My title" } });
+    server = at(4, { title: "Their title" });
+    await queryClient.invalidateQueries();
+    const notice = await screen.findByTestId("gtm-item-edit-moved");
+    fireEvent.click(within(notice).getByRole("button", { name: "Reload" }));
+    await waitFor(() => expect(screen.getByLabelText("Title")).toHaveValue("Their title"));
+    expect(screen.queryByTestId("gtm-item-edit-moved")).not.toBeInTheDocument();
+  });
+
+  it("follows a change elsewhere while the editor holds nothing typed", async () => {
+    let server = post;
+    const { queryClient } = renderGtm(<ItemDialog itemId="item-1" item={post} onClose={() => {}} />, { ...reads, "GtmService.GetItem": () => ({ item: server }) });
+    fireEvent.click(await screen.findByRole("button", { name: "Edit" }));
+    server = at(4, { title: "Their title" });
+    await queryClient.invalidateQueries();
+    await waitFor(() => expect(screen.getByLabelText("Title")).toHaveValue("Their title"));
+    expect(screen.queryByTestId("gtm-item-edit-moved")).not.toBeInTheDocument();
   });
 });

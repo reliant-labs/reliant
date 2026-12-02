@@ -307,6 +307,15 @@ func everyRPC() map[string]rpcCall {
 			_, err := s.ListGmailSendAs(ctx, connect.NewRequest(&pb.ListGmailSendAsRequest{OrgId: org}))
 			return err
 		},
+		// A sent email's thread (gtm_outcomes.proto).
+		"GetItemThread": func(ctx context.Context, s *gtm.Service, org, id string) error {
+			_, err := s.GetItemThread(ctx, connect.NewRequest(&pb.GetItemThreadRequest{OrgId: org, ItemId: id, Refresh: true}))
+			return err
+		},
+		"DismissItemResponse": func(ctx context.Context, s *gtm.Service, org, id string) error {
+			_, err := s.DismissItemResponse(ctx, connect.NewRequest(&pb.DismissItemResponseRequest{OrgId: org, ItemId: id}))
+			return err
+		},
 		// Campaign steps and templates (gtm_steps.proto).
 		"ListCampaignTemplates": func(ctx context.Context, s *gtm.Service, org, _ string) error {
 			_, err := s.ListCampaignTemplates(ctx, connect.NewRequest(&pb.ListCampaignTemplatesRequest{OrgId: org}))
@@ -341,6 +350,41 @@ func everyRPC() map[string]rpcCall {
 		},
 		"AddCampaignStep": func(ctx context.Context, s *gtm.Service, org, id string) error {
 			_, err := s.AddCampaignStep(ctx, connect.NewRequest(&pb.AddCampaignStepRequest{OrgId: org, CampaignId: id, Title: "Retro"}))
+			return err
+		},
+		// Prospects (gtm_prospects.proto).
+		"ListAccounts": func(ctx context.Context, s *gtm.Service, org, _ string) error {
+			_, err := s.ListAccounts(ctx, connect.NewRequest(&pb.ListAccountsRequest{OrgId: org}))
+			return err
+		},
+		"UpsertAccount": func(ctx context.Context, s *gtm.Service, org, id string) error {
+			_, err := s.UpsertAccount(ctx, connect.NewRequest(&pb.UpsertAccountRequest{OrgId: org, Id: id, ExpectedRevision: 1, Name: "Acme"}))
+			return err
+		},
+		"ListContacts": func(ctx context.Context, s *gtm.Service, org, id string) error {
+			_, err := s.ListContacts(ctx, connect.NewRequest(&pb.ListContactsRequest{OrgId: org, CampaignId: proto.String(id)}))
+			return err
+		},
+		"UpsertContact": func(ctx context.Context, s *gtm.Service, org, id string) error {
+			_, err := s.UpsertContact(ctx, connect.NewRequest(&pb.UpsertContactRequest{OrgId: org, Id: id, ExpectedRevision: 1, Name: "Ann"}))
+			return err
+		},
+		"DeleteContact": func(ctx context.Context, s *gtm.Service, org, id string) error {
+			_, err := s.DeleteContact(ctx, connect.NewRequest(&pb.DeleteContactRequest{OrgId: org, Id: id, Suppress: true}))
+			return err
+		},
+		"AddContactsToCampaign": func(ctx context.Context, s *gtm.Service, org, id string) error {
+			_, err := s.AddContactsToCampaign(ctx, connect.NewRequest(&pb.AddContactsToCampaignRequest{OrgId: org, CampaignId: id, ContactIds: []string{id}}))
+			return err
+		},
+		"SetCampaignContactStatus": func(ctx context.Context, s *gtm.Service, org, id string) error {
+			_, err := s.SetCampaignContactStatus(ctx, connect.NewRequest(&pb.SetCampaignContactStatusRequest{
+				OrgId: org, CampaignId: id, ContactId: id, ExpectedRevision: 1, Status: pb.GtmProspectStatus_GTM_PROSPECT_STATUS_RESEARCHED,
+			}))
+			return err
+		},
+		"ImportContactsCSV": func(ctx context.Context, s *gtm.Service, org, _ string) error {
+			_, err := s.ImportContactsCSV(ctx, connect.NewRequest(&pb.ImportContactsCSVRequest{OrgId: org, Csv: "email,name\nann@example.com,Ann"}))
 			return err
 		},
 		// Voice and messaging (gtm_voice.proto).
@@ -425,20 +469,25 @@ func withBadTimestamp() map[string]rpcCall {
 			_, err := s.UpsertClaim(ctx, connect.NewRequest(&pb.UpsertClaimRequest{OrgId: org, Id: id, ExpectedRevision: 1, ExpiresOrRecheckAt: badTimestamp}))
 			return err
 		},
-		"CreateIdea": func(ctx context.Context, s *gtm.Service, org, _ string) error {
-			_, err := s.CreateIdea(ctx, connect.NewRequest(&pb.CreateIdeaRequest{
-				OrgId: org, Kind: pb.GtmIdeaKind_GTM_IDEA_KIND_PRODUCT, Title: "I", Evidence: []*pb.GtmEvidence{{ObservedAt: badTimestamp}},
+		"CreateStrategy": func(ctx context.Context, s *gtm.Service, org, _ string) error {
+			_, err := s.CreateStrategy(ctx, connect.NewRequest(&pb.CreateStrategyRequest{
+				OrgId: org, Name: "S", Evidence: []*pb.GtmEvidence{{ObservedAt: badTimestamp}},
 			}))
 			return err
 		},
-		"UpdateIdea": func(ctx context.Context, s *gtm.Service, org, id string) error {
-			_, err := s.UpdateIdea(ctx, connect.NewRequest(&pb.UpdateIdeaRequest{
+		"UpdateStrategy": func(ctx context.Context, s *gtm.Service, org, id string) error {
+			_, err := s.UpdateStrategy(ctx, connect.NewRequest(&pb.UpdateStrategyRequest{
 				OrgId: org, Id: id, ExpectedRevision: 1, Evidence: &pb.GtmEvidenceList{Evidence: []*pb.GtmEvidence{{ObservedAt: badTimestamp}}},
 			}))
 			return err
 		},
 	}
 }
+
+// deprecatedIdeaRPCs are the idea rpcs ideas-into-strategies deprecated: each
+// answers Unimplemented to a caller GTM admits, and the bare NotFound to
+// anyone else (removed in the gtm_ideas cleanup PR).
+var deprecatedIdeaRPCs = []string{"ListIdeas", "GetIdea", "CreateIdea", "UpdateIdea", "SetIdeaStatus"}
 
 // bankKey is a key of the embedded idea bank.
 func bankKey() string { return library.All()[0].Key }
@@ -478,7 +527,7 @@ func TestGtmViewerMatrix(t *testing.T) {
 
 	// A missing row, asked for by an entitled person: what every refusal
 	// must be indistinguishable from.
-	_, missingRow := svc.GetIdea(alice, connect.NewRequest(&pb.GetIdeaRequest{OrgId: orgA, Id: missing}))
+	_, missingRow := svc.GetStrategy(alice, connect.NewRequest(&pb.GetStrategyRequest{OrgId: orgA, Id: missing}))
 	require.Error(t, missingRow)
 	require.Equal(t, connect.CodeNotFound, svcerr.Code(missingRow))
 
@@ -556,48 +605,80 @@ func TestGtmViewerMatrix(t *testing.T) {
 		assert.True(t, resp.Msg.GetEnabled())
 	})
 
+	t.Run("the deprecated idea rpcs are Unimplemented for an admitted caller, NotFound for anyone else", func(t *testing.T) {
+		rpcs := everyRPC()
+		for _, rpc := range deprecatedIdeaRPCs {
+			err := rpcs[rpc](alice, svc, orgA, missing)
+			assert.Equal(t, connect.CodeUnimplemented, svcerr.Code(err), rpc)
+			assert.Contains(t, svcerr.ToConnect(err).Message(), "folded into strategies", rpc)
+			for _, who := range refused {
+				requireRefused(t, rpcs[rpc](who.ctx, svc, who.org, missing), missingRow)
+			}
+		}
+	})
+
 	// Org A's rows, made by alice.
 	strategy, err := svc.CreateStrategy(alice, connect.NewRequest(&pb.CreateStrategyRequest{OrgId: orgA, Name: "Launch"}))
 	require.NoError(t, err)
-	idea, err := svc.CreateIdea(alice, connect.NewRequest(&pb.CreateIdeaRequest{OrgId: orgA, Kind: pb.GtmIdeaKind_GTM_IDEA_KIND_GTM, Title: "Launch week"}))
-	require.NoError(t, err)
-	assert.Equal(t, pb.GtmIdeaSource_GTM_IDEA_SOURCE_HUMAN, idea.Msg.GetIdea().GetSource(), "a session is a Person")
+	assert.Equal(t, pb.GtmStrategySource_GTM_STRATEGY_SOURCE_HUMAN, strategy.Msg.GetStrategy().GetSource(), "a session is a Person")
+	assert.Equal(t, pb.GtmStrategyStatus_GTM_STRATEGY_STATUS_PROPOSED, strategy.Msg.GetStrategy().GetStatus(), "unset is PROPOSED")
 
 	t.Run("org B cannot read org A even when both are allowlisted", func(t *testing.T) {
 		bob := sessionCtx(t, "bob")
-		ideaID, strategyID := idea.Msg.GetIdea().GetId(), strategy.Msg.GetStrategy().GetId()
+		strategyID := strategy.Msg.GetStrategy().GetId()
 		for _, org := range []string{orgB, orgA} {
-			_, err := svc.GetIdea(bob, connect.NewRequest(&pb.GetIdeaRequest{OrgId: org, Id: ideaID}))
+			_, err := svc.GetStrategy(bob, connect.NewRequest(&pb.GetStrategyRequest{OrgId: org, Id: strategyID}))
 			requireRefused(t, err, missingRow)
-			_, err = svc.UpdateIdea(bob, connect.NewRequest(&pb.UpdateIdeaRequest{OrgId: org, Id: ideaID, ExpectedRevision: 1, Title: proto.String("x")}))
-			requireRefused(t, err, missingRow)
-			_, err = svc.GetStrategy(bob, connect.NewRequest(&pb.GetStrategyRequest{OrgId: org, Id: strategyID}))
+			_, err = svc.UpdateStrategy(bob, connect.NewRequest(&pb.UpdateStrategyRequest{OrgId: org, Id: strategyID, ExpectedRevision: 1, Name: proto.String("x")}))
 			requireRefused(t, err, missingRow)
 		}
-		list, err := svc.ListIdeas(bob, connect.NewRequest(&pb.ListIdeasRequest{OrgId: orgB}))
+		list, err := svc.ListStrategies(bob, connect.NewRequest(&pb.ListStrategiesRequest{OrgId: orgB}))
 		require.NoError(t, err)
-		assert.Empty(t, list.Msg.GetIdeas())
+		assert.Empty(t, list.Msg.GetStrategies())
 		// dave, a member of both, sees it in org A only.
 		dave := sessionCtx(t, "dave")
-		_, err = svc.GetIdea(dave, connect.NewRequest(&pb.GetIdeaRequest{OrgId: orgB, Id: ideaID}))
+		_, err = svc.GetStrategy(dave, connect.NewRequest(&pb.GetStrategyRequest{OrgId: orgB, Id: strategyID}))
 		requireRefused(t, err, missingRow)
-		got, err := svc.GetIdea(dave, connect.NewRequest(&pb.GetIdeaRequest{OrgId: orgA, Id: ideaID}))
+		got, err := svc.GetStrategy(dave, connect.NewRequest(&pb.GetStrategyRequest{OrgId: orgA, Id: strategyID}))
 		require.NoError(t, err)
-		assert.Equal(t, "Launch week", got.Msg.GetIdea().GetTitle())
+		assert.Equal(t, "Launch", got.Msg.GetStrategy().GetName())
 	})
 
 	t.Run("a revision conflict carries GtmRevisionConflict", func(t *testing.T) {
-		ideaID := idea.Msg.GetIdea().GetId()
-		_, err := svc.UpdateIdea(alice, connect.NewRequest(&pb.UpdateIdeaRequest{OrgId: orgA, Id: ideaID, ExpectedRevision: 1, Title: proto.String("v2")}))
+		made, err := svc.CreateStrategy(alice, connect.NewRequest(&pb.CreateStrategyRequest{OrgId: orgA, Name: "Conflict"}))
 		require.NoError(t, err)
-		_, err = svc.UpdateIdea(alice, connect.NewRequest(&pb.UpdateIdeaRequest{OrgId: orgA, Id: ideaID, ExpectedRevision: 1, Title: proto.String("v3")}))
+		id := made.Msg.GetStrategy().GetId()
+		_, err = svc.UpdateStrategy(alice, connect.NewRequest(&pb.UpdateStrategyRequest{OrgId: orgA, Id: id, ExpectedRevision: 1, Name: proto.String("v2")}))
+		require.NoError(t, err)
+		_, err = svc.UpdateStrategy(alice, connect.NewRequest(&pb.UpdateStrategyRequest{OrgId: orgA, Id: id, ExpectedRevision: 1, Name: proto.String("v3")}))
 		var ce *connect.Error
 		require.True(t, errors.As(err, &ce))
 		assert.Equal(t, connect.CodeAborted, ce.Code())
 		require.Len(t, ce.Details(), 1)
 		v, derr := ce.Details()[0].Value()
 		require.NoError(t, derr)
-		assert.True(t, proto.Equal(&pb.GtmRevisionConflict{Id: ideaID, ExpectedRevision: 1, CurrentRevision: 2}, v), "%v", v)
+		assert.True(t, proto.Equal(&pb.GtmRevisionConflict{Id: id, ExpectedRevision: 1, CurrentRevision: 2}, v), "%v", v)
+	})
+
+	t.Run("an email's thread: every member of its org reads it, nobody else; only a person dismisses", func(t *testing.T) {
+		item, err := svc.CreateItem(alice, connect.NewRequest(&pb.CreateItemRequest{
+			OrgId: orgA, Format: pb.GtmItemFormat_GTM_ITEM_FORMAT_EMAIL, Title: "Mail", EmailTo: []string{"ann@example.com"}, EmailSubject: "News",
+		}))
+		require.NoError(t, err)
+		itemID := item.Msg.GetItem().GetId()
+		for _, who := range []context.Context{alice, sessionCtx(t, "dave")} {
+			got, err := svc.GetItemThread(who, connect.NewRequest(&pb.GetItemThreadRequest{OrgId: orgA, ItemId: itemID, Refresh: true}))
+			require.NoError(t, err)
+			assert.Empty(t, got.Msg.GetMessages())
+			assert.False(t, got.Msg.GetCanRefresh(), "not sent: nothing to read from Gmail")
+			assert.NotEmpty(t, got.Msg.GetRefreshNote())
+		}
+		_, err = svc.GetItemThread(sessionCtx(t, "bob"), connect.NewRequest(&pb.GetItemThreadRequest{OrgId: orgB, ItemId: itemID}))
+		requireRefused(t, err, missingRow)
+		_, err = svc.DismissItemResponse(tokenCtx("alice", orgA), connect.NewRequest(&pb.DismissItemResponseRequest{OrgId: orgA, ItemId: itemID}))
+		assert.Equal(t, connect.CodePermissionDenied, svcerr.Code(err), "a token may not dismiss")
+		_, err = svc.DismissItemResponse(alice, connect.NewRequest(&pb.DismissItemResponseRequest{OrgId: orgA, ItemId: itemID}))
+		assert.Equal(t, connect.CodeFailedPrecondition, svcerr.Code(err), "a person gets past the person check; the item is not sent")
 	})
 
 	t.Run("an access token is an Agent; a session is a Person", func(t *testing.T) {
@@ -637,7 +718,7 @@ func TestGtmViewerMatrix(t *testing.T) {
 		assert.Equal(t, connect.CodeFailedPrecondition, svcerr.Code(err), "a person gets past the person check; the item is not held")
 	})
 
-	t.Run("the idea bank, positioning and an idea from it, mapped both ways", func(t *testing.T) {
+	t.Run("the strategy library, positioning and a strategy from it, mapped both ways", func(t *testing.T) {
 		pos, err := svc.UpdatePositioning(alice, connect.NewRequest(&pb.UpdatePositioningRequest{
 			OrgId: orgA, PositioningMd: "We help teams ship.",
 			BusinessType:   pb.GtmBusinessType_GTM_BUSINESS_TYPE_DEVELOPER_TOOLS,
@@ -680,30 +761,55 @@ func TestGtmViewerMatrix(t *testing.T) {
 		require.NotEmpty(t, entry.Msg.GetEntry().GetTailorQuestions())
 		question := entry.Msg.GetEntry().GetTailorQuestions()[0]
 
-		idea, err := svc.CreateIdea(alice, connect.NewRequest(&pb.CreateIdeaRequest{
-			OrgId: orgA, Kind: pb.GtmIdeaKind_GTM_IDEA_KIND_GTM, Title: "From the bank", LibraryKey: key,
+		made, err := svc.CreateStrategy(alice, connect.NewRequest(&pb.CreateStrategyRequest{
+			OrgId: orgA, Name: "From the bank", LibraryKey: key, BodyMd: "Why now.",
+			Evidence:            []*pb.GtmEvidence{{Kind: "note", Title: "asked"}},
 			TailorAnswers:       []*pb.GtmTailorAnswer{{Question: question, Answer: "Developers at small teams."}},
 			SuggestedWorkflowMd: "Weekly digest.",
 		}))
 		require.NoError(t, err)
-		got := idea.Msg.GetIdea()
+		got := made.Msg.GetStrategy()
 		assert.Equal(t, key, got.GetLibraryKey())
+		assert.Equal(t, "Why now.", got.GetBodyMd())
+		assert.Equal(t, "asked", got.GetEvidence()[0].GetTitle())
 		assert.Equal(t, "Developers at small teams.", got.GetTailorAnswers()[0].GetAnswer())
 		assert.Equal(t, "Weekly digest.", got.GetSuggestedWorkflowMd())
 
-		cleared, err := svc.UpdateIdea(alice, connect.NewRequest(&pb.UpdateIdeaRequest{
+		cleared, err := svc.UpdateStrategy(alice, connect.NewRequest(&pb.UpdateStrategyRequest{
 			OrgId: orgA, Id: got.GetId(), ExpectedRevision: got.GetRevision(),
-			TailorAnswers: &pb.GtmTailorAnswerList{}, LibraryKey: proto.String(""),
+			TailorAnswers: &pb.GtmTailorAnswerList{}, LibraryKey: proto.String(""), Evidence: &pb.GtmEvidenceList{},
 		}))
 		require.NoError(t, err)
-		assert.Empty(t, cleared.Msg.GetIdea().GetTailorAnswers())
-		assert.Empty(t, cleared.Msg.GetIdea().GetLibraryKey())
-		assert.Equal(t, "Weekly digest.", cleared.Msg.GetIdea().GetSuggestedWorkflowMd(), "unset is left alone")
+		assert.Empty(t, cleared.Msg.GetStrategy().GetTailorAnswers())
+		assert.Empty(t, cleared.Msg.GetStrategy().GetLibraryKey())
+		assert.Empty(t, cleared.Msg.GetStrategy().GetEvidence())
+		assert.Equal(t, "Weekly digest.", cleared.Msg.GetStrategy().GetSuggestedWorkflowMd(), "unset is left alone")
 
-		_, err = svc.CreateIdea(alice, connect.NewRequest(&pb.CreateIdeaRequest{
-			OrgId: orgA, Kind: pb.GtmIdeaKind_GTM_IDEA_KIND_GTM, Title: "x", LibraryKey: "no-such-entry",
+		used, err := svc.UseLibraryStrategy(alice, connect.NewRequest(&pb.UseLibraryStrategyRequest{
+			OrgId: orgA, LibraryKey: key, TailorAnswers: []*pb.GtmTailorAnswer{{Question: question, Answer: "Founders."}},
 		}))
-		assert.Equal(t, connect.CodeInvalidArgument, svcerr.Code(err), "a library key must be in the bank")
+		require.NoError(t, err)
+		assert.Equal(t, pb.GtmStrategyStatus_GTM_STRATEGY_STATUS_PROPOSED, used.Msg.GetStrategy().GetStatus())
+		assert.Equal(t, "Founders.", used.Msg.GetStrategy().GetTailorAnswers()[0].GetAnswer())
+
+		_, err = svc.CreateStrategy(alice, connect.NewRequest(&pb.CreateStrategyRequest{OrgId: orgA, Name: "x", LibraryKey: "no-such-entry"}))
+		assert.Equal(t, connect.CodeInvalidArgument, svcerr.Code(err), "a library key must be in the library")
+	})
+
+	t.Run("a campaign may stand without a strategy, and leave one", func(t *testing.T) {
+		alone, err := svc.CreateCampaign(alice, connect.NewRequest(&pb.CreateCampaignRequest{OrgId: orgA, Name: "Standalone"}))
+		require.NoError(t, err)
+		assert.Empty(t, alone.Msg.GetCampaign().GetStrategyId())
+		linked, err := svc.UpdateCampaign(alice, connect.NewRequest(&pb.UpdateCampaignRequest{
+			OrgId: orgA, Id: alone.Msg.GetCampaign().GetId(), ExpectedRevision: 1, StrategyId: proto.String(strategy.Msg.GetStrategy().GetId()),
+		}))
+		require.NoError(t, err)
+		assert.Equal(t, strategy.Msg.GetStrategy().GetId(), linked.Msg.GetCampaign().GetStrategyId())
+		unlinked, err := svc.UpdateCampaign(alice, connect.NewRequest(&pb.UpdateCampaignRequest{
+			OrgId: orgA, Id: alone.Msg.GetCampaign().GetId(), ExpectedRevision: 2, StrategyId: proto.String(""),
+		}))
+		require.NoError(t, err)
+		assert.Empty(t, unlinked.Msg.GetCampaign().GetStrategyId())
 	})
 
 	t.Run("an access token is an Agent on every rpc, with no exception left", func(t *testing.T) {
@@ -809,6 +915,67 @@ func TestGtmViewerMatrix(t *testing.T) {
 		requireRefused(t, err, missingRow)
 	})
 
+	t.Run("prospects: a token is an Agent (RESEARCHED / NOT_A_FIT, no delete, no import), a session a Person", func(t *testing.T) {
+		token := tokenCtx("alice", orgA)
+		c, err := svc.CreateCampaign(alice, connect.NewRequest(&pb.CreateCampaignRequest{OrgId: orgA, Name: "Prospects", StrategyId: strategy.Msg.GetStrategy().GetId()}))
+		require.NoError(t, err)
+		campaignID := c.Msg.GetCampaign().GetId()
+		contact, err := svc.UpsertContact(token, connect.NewRequest(&pb.UpsertContactRequest{OrgId: orgA, Name: "Ann", Email: "Ann@Acme.example"}))
+		require.NoError(t, err, "an agent records a contact")
+		assert.Equal(t, pb.GtmProspectSource_GTM_PROSPECT_SOURCE_WEB, contact.Msg.GetContact().GetSource(), "an agent's default source")
+		contactID := contact.Msg.GetContact().GetId()
+		_, err = svc.UpsertContact(token, connect.NewRequest(&pb.UpsertContactRequest{OrgId: orgA, Name: "Bo", Source: pb.GtmProspectSource_GTM_PROSPECT_SOURCE_IMPORT}))
+		assert.Equal(t, connect.CodeInvalidArgument, svcerr.Code(err), "an agent never records an import")
+		_, err = svc.UpsertContact(alice, connect.NewRequest(&pb.UpsertContactRequest{OrgId: orgA, Name: "Copy", Email: "ann@acme.example"}))
+		assert.Equal(t, connect.CodeAlreadyExists, svcerr.Code(err))
+		added, err := svc.AddContactsToCampaign(token, connect.NewRequest(&pb.AddContactsToCampaignRequest{OrgId: orgA, CampaignId: campaignID, ContactIds: []string{contactID}}))
+		require.NoError(t, err)
+		require.Len(t, added.Msg.GetAdded(), 1)
+		rev := added.Msg.GetAdded()[0].GetRevision()
+
+		setStatus := func(ctx context.Context, rev int32, st pb.GtmProspectStatus, reason string) (*connect.Response[pb.SetCampaignContactStatusResponse], error) {
+			return svc.SetCampaignContactStatus(ctx, connect.NewRequest(&pb.SetCampaignContactStatusRequest{
+				OrgId: orgA, CampaignId: campaignID, ContactId: contactID, ExpectedRevision: rev, Status: st, Reason: reason,
+			}))
+		}
+		_, err = setStatus(token, rev, pb.GtmProspectStatus_GTM_PROSPECT_STATUS_MEETING, "")
+		assert.Equal(t, connect.CodePermissionDenied, svcerr.Code(err), "MEETING is a person's")
+		researched, err := setStatus(token, rev, pb.GtmProspectStatus_GTM_PROSPECT_STATUS_RESEARCHED, "")
+		require.NoError(t, err)
+		assert.Equal(t, pb.GtmActorKind_GTM_ACTOR_KIND_AGENT, researched.Msg.GetCampaignContact().GetStatusChangedByKind())
+		met, err := setStatus(alice, researched.Msg.GetCampaignContact().GetRevision(), pb.GtmProspectStatus_GTM_PROSPECT_STATUS_MEETING, "Booked Tuesday.")
+		require.NoError(t, err)
+		_, err = setStatus(token, met.Msg.GetCampaignContact().GetRevision(), pb.GtmProspectStatus_GTM_PROSPECT_STATUS_NOT_A_FIT, "Changed their mind.")
+		assert.Equal(t, connect.CodePermissionDenied, svcerr.Code(err), "never out of MEETING")
+
+		list, err := svc.ListContacts(token, connect.NewRequest(&pb.ListContactsRequest{OrgId: orgA, CampaignId: proto.String(campaignID)}))
+		require.NoError(t, err)
+		require.Len(t, list.Msg.GetContacts(), 1)
+		assert.Equal(t, pb.GtmProspectStatus_GTM_PROSPECT_STATUS_MEETING, list.Msg.GetContacts()[0].GetCampaign().GetStatus())
+		_, err = svc.ListContacts(token, connect.NewRequest(&pb.ListContactsRequest{OrgId: orgA, Status: pb.GtmProspectStatus_GTM_PROSPECT_STATUS_NEW.Enum()}))
+		assert.Equal(t, connect.CodeInvalidArgument, svcerr.Code(err), "a status needs its campaign")
+
+		_, err = svc.ImportContactsCSV(token, connect.NewRequest(&pb.ImportContactsCSVRequest{OrgId: orgA, Csv: "email\nbo@acme.example"}))
+		assert.Equal(t, connect.CodePermissionDenied, svcerr.Code(err), "a token may not import")
+		imported, err := svc.ImportContactsCSV(alice, connect.NewRequest(&pb.ImportContactsCSVRequest{OrgId: orgA, Csv: "email\nbo@acme.example\nnope"}))
+		require.NoError(t, err)
+		assert.Equal(t, []int32{1, 1}, []int32{imported.Msg.GetCreated(), imported.Msg.GetFailed()})
+		assert.Equal(t, int32(3), imported.Msg.GetRows()[1].GetLine())
+		_, err = svc.DeleteContact(token, connect.NewRequest(&pb.DeleteContactRequest{OrgId: orgA, Id: contactID}))
+		assert.Equal(t, connect.CodePermissionDenied, svcerr.Code(err), "a token may not delete a contact")
+
+		bob := sessionCtx(t, "bob")
+		for _, org := range []string{orgA, orgB} {
+			_, err = svc.DeleteContact(bob, connect.NewRequest(&pb.DeleteContactRequest{OrgId: org, Id: contactID}))
+			requireRefused(t, err, missingRow)
+			_, err = svc.UpsertContact(bob, connect.NewRequest(&pb.UpsertContactRequest{OrgId: org, Id: contactID, ExpectedRevision: 1, Name: "Mine"}))
+			requireRefused(t, err, missingRow)
+		}
+		deleted, err := svc.DeleteContact(alice, connect.NewRequest(&pb.DeleteContactRequest{OrgId: orgA, Id: contactID, Suppress: true}))
+		require.NoError(t, err)
+		assert.Equal(t, "ann@acme.example", deleted.Msg.GetSuppressedEntry())
+	})
+
 	t.Run("voice: a token is an Agent (DRAFT angles, no guides), a session a Person", func(t *testing.T) {
 		token := tokenCtx("alice", orgA)
 		guide := &pb.UpdateStyleGuideRequest{OrgId: orgA, Scope: pb.GtmStyleScope_GTM_STYLE_SCOPE_FORMAT, ScopeRef: "GTM_ITEM_FORMAT_LONG_POST", GuideMd: "Blog style."}
@@ -904,15 +1071,19 @@ func TestGtmViewerMatrix(t *testing.T) {
 
 	t.Run("over a Connect client: the refusal, and the conflict detail on the wire", func(t *testing.T) {
 		_, carol := gtm.NewTestGtmServer(t, gtm.WithGtmDeps(gtm.Deps{Logger: testkit.Logger(t), Config: config.Defaults(), Service: domain}), gtm.WithPrincipal(testkit.WithUserID("carol")))
-		_, err := carol.ListIdeas(context.Background(), connect.NewRequest(&pb.ListIdeasRequest{OrgId: orgC}))
+		_, err := carol.ListStrategies(context.Background(), connect.NewRequest(&pb.ListStrategiesRequest{OrgId: orgC}))
 		assert.Equal(t, connect.CodeNotFound, connect.CodeOf(err))
 		resp, err := carol.GetGtmAccess(context.Background(), connect.NewRequest(&pb.GetGtmAccessRequest{OrgId: orgC}))
 		require.NoError(t, err)
 		assert.False(t, resp.Msg.GetEnabled())
 
 		_, aliceClient := gtm.NewTestGtmServer(t, gtm.WithGtmDeps(gtm.Deps{Logger: testkit.Logger(t), Config: config.Defaults(), Service: domain}), gtm.WithPrincipal(testkit.WithUserID("alice")))
-		_, err = aliceClient.UpdateIdea(context.Background(), connect.NewRequest(&pb.UpdateIdeaRequest{
-			OrgId: orgA, Id: idea.Msg.GetIdea().GetId(), ExpectedRevision: 1, Title: proto.String("stale"),
+		_, err = aliceClient.UpdateStrategy(context.Background(), connect.NewRequest(&pb.UpdateStrategyRequest{
+			OrgId: orgA, Id: strategy.Msg.GetStrategy().GetId(), ExpectedRevision: 1, Name: proto.String("fresh"),
+		}))
+		require.NoError(t, err)
+		_, err = aliceClient.UpdateStrategy(context.Background(), connect.NewRequest(&pb.UpdateStrategyRequest{
+			OrgId: orgA, Id: strategy.Msg.GetStrategy().GetId(), ExpectedRevision: 1, Name: proto.String("stale"),
 		}))
 		var ce *connect.Error
 		require.True(t, errors.As(err, &ce))

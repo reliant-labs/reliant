@@ -13,6 +13,55 @@ Regenerate with: task generate:docs:changelog
 
 Track what's new in each Reliant release.
 
+<Update label="v1.49.0" description="December 1, 2026">
+### 4 new features, 1 fix and 2 other changes
+
+Every pull request merged since v1.48.0, grouped by its conventional-commit type.
+
+#### Added
+
+- **release: release-tag.sh --branch-version tags the version rc-train bumps on the release branch** [#4194](https://github.com/reliant-labs/reliant/pull/4194)
+- **gtm: gate GTM on control-plane's gtm org entitlement OR the deprecated GTM_ALLOWED_ORG_IDS** [#4056](https://github.com/reliant-labs/reliant/pull/4056)
+- **auth: service-account keys reach only an allowlist of run, trigger and inbox rpcs** [#4100](https://github.com/reliant-labs/reliant/pull/4100)
+- **web: Settings › Engine apps, where an org admin creates and manages Engine app keys** [#4191](https://github.com/reliant-labs/reliant/pull/4191)
+
+#### Changed
+
+- **contract: re-vendor control-plane's public contract at 3f55c0386199** [#4145](https://github.com/reliant-labs/reliant/pull/4145)
+- **feat(workflows): judge loop bodies' declared failures too (failure_handled, opt-in propagate_outcome) (#3968)** [#4119](https://github.com/reliant-labs/reliant/pull/4119)
+
+#### Fixed
+
+- **get_run: a live run shows the retry of a released attempt instead of a lost result** [#4166](https://github.com/reliant-labs/reliant/pull/4166)
+
+</Update>
+
+<Update label="v1.48.0" description="December 1, 2026">
+### 4 new features, 4 fixes and 2 other changes
+
+Every pull request merged since v1.47.0, grouped by its conventional-commit type.
+
+#### Added
+
+- **gtm: send from a verified Gmail alias, bound into approvals and auto-send** [#4178](https://github.com/reliant-labs/reliant/pull/4178)
+- **gtm: capture email threads and show them on the item, with needs-response (N1)** [#4198](https://github.com/reliant-labs/reliant/pull/4198)
+- **triggers: per-activation concurrency caps (max_running, max_running_per_key, per_member) settable by API, agent tool and CLI** [#4196](https://github.com/reliant-labs/reliant/pull/4196)
+- **workflows: placement.cpu_weight sets the cgroup CPU weight of a run's commands; credentials:none commands get cgroups of their own** [#4139](https://github.com/reliant-labs/reliant/pull/4139)
+
+#### Changed
+
+- **design: record the owner's Engine pricing, hostname and publishing decisions** [#4190](https://github.com/reliant-labs/reliant/pull/4190)
+- **db: GetDaemon leaves the facade; machine reads come from the generated daemon store through rowreads and launch's Installs role** [#3647](https://github.com/reliant-labs/reliant/pull/3647)
+
+#### Fixed
+
+- **tools: ask_user options must name one actor in label and description** [#4189](https://github.com/reliant-labs/reliant/pull/4189)
+- **triggers: a firing waiting on a full machine pool no longer blocks another pool's firings** [#4195](https://github.com/reliant-labs/reliant/pull/4195)
+- **gtm: take the send-as alias switch from GtmConfig, not a naked bool Dep** [#4197](https://github.com/reliant-labs/reliant/pull/4197)
+- **gtm: keep inline white space in an HTML-only reply's text** [#4199](https://github.com/reliant-labs/reliant/pull/4199)
+
+</Update>
+
 <Update label="v1.47.0" description="December 1, 2026">
 ### 3 new features, 12 fixes and 5 other changes
 

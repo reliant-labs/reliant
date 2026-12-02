@@ -35,8 +35,17 @@
 //     thread fails; no other command's does. The cgroup also lets a kill
 //     reach every process the command started, including any that left its
 //     process group with setsid (cgroup.kill).
+//     A command entering new namespaces — credsandbox's, which every
+//     `credentials: none` command is — is cloned into its cgroup like any
+//     other (clone3 takes CLONE_INTO_CGROUP with CLONE_NEWUSER); a kernel
+//     that refuses the combination starts it once more without one, and the
+//     daemon stops asking (cloneIntoCgroupRefused).
+//   - Each command cgroup gets the cpu.weight of the run it belongs to,
+//     where that run's root workflow declares one (placement.cpu_weight,
+//     CPUWeight), so a machine's priority work wins the CPU agents'
+//     commands contend for.
 //   - A command that cannot have a cgroup (no delegated subtree, or a
-//     command entering new namespaces) has its RLIMIT_NPROC lowered to
+//     kernel that refused one) has its RLIMIT_NPROC lowered to
 //     CommandsShare of the user's instead, applied with prlimit as soon as it
 //     has started. RLIMIT_NPROC counts every thread of the user — every other
 //     agent's too — so this is no per-command bound, only the daemon's
@@ -47,7 +56,8 @@
 //	/sys/fs/cgroup/daemon/   delegated; the daemon's cgroup's parent
 //	├── self/                the daemon
 //	└── commands/            pids.max: Sizing.Shared, all commands together
-//	    └── cmd-<pid>-<n>/   pids.max: Sizing.PerCommand, one command
+//	    └── cmd-<pid>-<n>/   pids.max: Sizing.PerCommand, one command;
+//	                         cpu.weight: its run's (CPUWeight)
 //
 // A command that reaches a limit is told so in its own output
 // (Tree.LimitNote): which limit, how many threads it refused, and the setting
@@ -353,6 +363,10 @@ type Owner struct {
 	ChatID string
 	// Command is the command line as the caller gave it.
 	Command string
+	// CPUWeight is the cpu.weight the run the command belongs to declared
+	// (its root workflow's placement.cpu_weight; CPUWeight); 0 for none,
+	// which keeps the kernel's 100.
+	CPUWeight int
 }
 
 // Tree is one command's process tree. Its methods are safe on a nil *Tree.
@@ -432,10 +446,23 @@ func (l *Limiter) Reattach(pid int, cgroup string, owner Owner) *Tree {
 // the retry is made only when the cgroup itself is gone, and only once.
 func (t *Tree) Start(ctx context.Context, cmd *exec.Cmd) error {
 	err := cmd.Start()
-	if err != nil && t.cgroupVanished(err) {
+	switch {
+	case err == nil:
+	case t.cgroupVanished(err):
 		t.recreateCgroup(cmd, err)
 		renew(ctx, cmd)
 		err = cmd.Start()
+	case ctx.Err() == nil && t.cloneIntoCgroupFailed(cmd, err):
+		// A command entering namespaces that the kernel would not clone
+		// into its cgroup starts without one, bounded as it was before
+		// such commands had cgroups: a broken limiter never stops work.
+		cloneErr := err
+		t.dropCgroup(cmd)
+		renew(ctx, cmd)
+		err = cmd.Start()
+		if err == nil {
+			t.rememberCgroupRefusal(cloneErr)
+		}
 	}
 	pid := 0
 	if err == nil {

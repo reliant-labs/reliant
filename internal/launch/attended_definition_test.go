@@ -14,12 +14,14 @@ import (
 	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 )
 
 // attendedPinRecorder proves authorization happens before even reading a catalog.
 type attendedPinRecorder struct {
 	*db.Repo
+	rowreads.Reads
 	scopes []db.CatalogPinScope
 }
 
@@ -79,7 +81,7 @@ nodes:
 		t.Run(string(kind), func(t *testing.T) {
 			when := at.Add(time.Duration(i+1) * time.Hour)
 			push(projectID, ownDaemon, ownYAML, when)
-			recorded := &attendedPinRecorder{Repo: repo}
+			recorded := &attendedPinRecorder{Repo: repo, Reads: rowreads.Of(repo)}
 			starter := &fakeStarter{failRootStarts: 1}
 			launcher, _ := newTestLauncher(t, recorded, starter)
 			// Qualify the nested repo to address its project definition explicitly;
@@ -170,7 +172,7 @@ nodes:
 			at := now.Add(time.Duration(i) * time.Hour)
 			push(t, original, at)
 			starter := &fakeStarter{failRootStarts: 1}
-			launcher, _ := newTestLauncher(t, repo, starter)
+			launcher, _ := newTestLauncher(t, rowreads.WithRepo(repo), starter)
 			ev := Event{Kind: kind, DedupeKey: uuid.NewString(), Payload: map[string]any{"launch_definition": map[string]any{"content_hash": "forged"}}}
 			spec := Spec{OwnerUserID: launchTestUserID, ProjectID: projectID, DaemonID: daemon, Workflow: "project://release-proof", Messages: userSeed("recover the release"),
 				Params: map[string]*structpb.Value{"cut_now": structpb.NewBoolValue(true), "require_approval": structpb.NewBoolValue(false)}}
