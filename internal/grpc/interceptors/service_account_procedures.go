@@ -19,7 +19,15 @@ import (
 // Reliant Engine's, reliant.engine.v1 EngineRunService) whose
 // procedureScopes scope is one a service-account key can hold (runs:start,
 // runs:read, runs:control, triggers:fire, triggers:manage, inbox:read,
-// inbox:manage), and Reliant Engine's end-user management.
+// inbox:manage), Reliant Engine's end-user management, and Engine's usage read
+// (billing:read).
+//
+// billing:read on an app key reaches ONLY EngineUsageService's GetUsage and
+// ExportUsage (owner decision 2026-12-01): the scope that already gates the
+// org's spend is reused rather than a new public scope name, and this
+// per-procedure list is the real gate. Every other rpc billing:read could
+// reach (OrgUsageService, control-plane's billing) stays refused here, and
+// engineusage.Authorize admits a service account on the key scope alone.
 //
 // It is deny-by-default: a service account calling any other procedure is
 // refused with person_required whatever scopes its key holds, so every new
@@ -76,6 +84,27 @@ var serviceAccountProcedures = map[string]bool{
 	// an end-user session's alone (endUserOnlyProcedures), admitted by its own
 	// allowlist (requireServiceAccountProcedure).
 	enginev1connect.EngineApprovalServiceListPendingProcedure: true,
+	// Its published workflow catalog: the app publishes what it runs.
+	enginev1connect.EngineWorkflowServicePublishWorkflowProcedure:          true,
+	enginev1connect.EngineWorkflowServiceListWorkflowsProcedure:            true,
+	enginev1connect.EngineWorkflowServiceGetWorkflowProcedure:              true,
+	enginev1connect.EngineWorkflowServiceValidateWorkflowProcedure:         true,
+	enginev1connect.EngineWorkflowServiceDeprecateWorkflowVersionProcedure: true,
+	enginev1connect.EngineWorkflowServicePromoteWorkflowVersionProcedure:   true,
+	// Webhooks out (EngineWebhookEndpointService): the app registers its
+	// own org's endpoints, rotates their secrets and reads their delivery
+	// log (dev-docs/design/webhooks-out.md).
+	enginev1connect.EngineWebhookEndpointServiceCreateWebhookEndpointProcedure:       true,
+	enginev1connect.EngineWebhookEndpointServiceListWebhookEndpointsProcedure:        true,
+	enginev1connect.EngineWebhookEndpointServiceGetWebhookEndpointProcedure:          true,
+	enginev1connect.EngineWebhookEndpointServiceUpdateWebhookEndpointProcedure:       true,
+	enginev1connect.EngineWebhookEndpointServiceDeleteWebhookEndpointProcedure:       true,
+	enginev1connect.EngineWebhookEndpointServiceRotateWebhookEndpointSecretProcedure: true,
+	enginev1connect.EngineWebhookEndpointServiceListWebhookDeliveriesProcedure:       true,
+	enginev1connect.EngineWebhookEndpointServiceRedeliverWebhookDeliveryProcedure:    true,
+	// Engine's usage read (billing:read; see above).
+	enginev1connect.EngineUsageServiceGetUsageProcedure:    true,
+	enginev1connect.EngineUsageServiceExportUsageProcedure: true,
 }
 
 // requireServiceAccountProcedure refuses a service account a procedure outside

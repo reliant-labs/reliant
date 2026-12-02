@@ -663,6 +663,7 @@ tools daemon, authenticating, and working with workflows.
 | [`reliant workflow lint`](#reliant-workflow-lint) | Check workflows for behaviour validation cannot see |
 | [`reliant workflow list`](#reliant-workflow-list) | List available workflows |
 | [`reliant workflow pause`](#reliant-workflow-pause) | Pause a running workflow execution (keeps it resumable) |
+| [`reliant workflow publish`](#reliant-workflow-publish) | Publish a workflow to your organization's workflow catalog |
 | [`reliant workflow questions`](#reliant-workflow-questions) | List the open question(s) awaiting input on a workflow execution |
 | [`reliant workflow resume`](#reliant-workflow-resume) | Resume a paused or expired workflow execution |
 | [`reliant workflow run`](#reliant-workflow-run) | Run a workflow |
@@ -28232,6 +28233,7 @@ reliant workflow
 | [`lint`](#reliant-workflow-lint) | Check workflows for behaviour validation cannot see |
 | [`list`](#reliant-workflow-list) | List available workflows |
 | [`pause`](#reliant-workflow-pause) | Pause a running workflow execution (keeps it resumable) |
+| [`publish`](#reliant-workflow-publish) | Publish a workflow to your organization's workflow catalog |
 | [`questions`](#reliant-workflow-questions) | List the open question(s) awaiting input on a workflow execution |
 | [`resume`](#reliant-workflow-resume) | Resume a paused or expired workflow execution |
 | [`run`](#reliant-workflow-run) | Run a workflow |
@@ -28503,6 +28505,41 @@ and drops the checkpoint.
 ```
 reliant workflow pause <execution-id>
 ```
+
+---
+
+### reliant workflow publish
+
+Publish a workflow to your organization's workflow catalog
+
+Publishes a workflow, with the child workflows it runs and the presets it
+applies, as the next immutable version in your organization's published
+workflow catalog (Reliant Engine). A run started from the catalog is pinned
+to one version: "name" runs the newest version that is not deprecated,
+"name@v3" that version, and "name@prod" the version the label "prod" points at.
+
+The argument is a project directory (its .reliant/workflows and
+.reliant/presets are published), a workflows directory, or one workflow file.
+--name names the root workflow when the bundle holds more than one.
+
+Publishing content identical to the newest version returns that version.
+--validate runs the publish gate without publishing.
+
+```
+reliant workflow publish <dir-or-file> [flags]
+```
+
+**Flags:**
+
+| Flag | Type | Default | Description |
+|------|------|---------|-------------|
+| `--description` | `string` | - | A note recorded on the version |
+| `--idempotency-key` | `string` | - | Make a retry return the version the first attempt published (24 hours) |
+| `--json` | `bool` | - | Output in JSON format |
+| `--name` | `string` | - | The root workflow's name (required when the bundle holds more than one workflow) |
+| `--promote` | `stringSlice` | `[]` | Point these labels (such as prod) at the published version |
+| `--validate` | `bool` | - | Run the publish gate without publishing |
+| `--version` | `int32` | `0` | Publish only as this version: the next one, or an existing one with exactly this content |
 
 ---
 

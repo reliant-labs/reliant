@@ -12,6 +12,7 @@ import (
 
 	"github.com/reliant-labs/reliant/internal/chatviews"
 
+	"github.com/reliant-labs/forge/pkg/orm"
 	"google.golang.org/protobuf/encoding/protojson"
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
@@ -20,6 +21,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/logging"
 	"github.com/reliant-labs/reliant/internal/preset"
+	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/telemetry"
 	"github.com/reliant-labs/reliant/internal/workflow/builtin"
 	"github.com/reliant-labs/reliant/internal/workflow/runtime/activities/types"
@@ -59,12 +61,35 @@ type LoadWorkflowOutput struct {
 	// cannot look up itself. Telemetry only; empty when the chat has none,
 	// or from a worker that predates it.
 	OrgID string `json:"org_id,omitempty"`
+	// EngineMetered reports that OrgID has Reliant Engine on, so the run's
+	// node executions are reported for billing (RunAttribution). Decided by
+	// a root load only, once: the workflow reads it from this recorded
+	// result, so a replay never asks again. False when the switch says off,
+	// fails, or the run has no org, and from a worker that predates it.
+	EngineMetered bool `json:"engine_metered,omitempty"`
+	// EndUserID is the Engine end user the run is for (its chat's
+	// end_user_id, which every run of the chat inherits), from a root load;
+	// empty when the run is for none.
+	EndUserID string `json:"end_user_id,omitempty"`
+	// EngineAppID is the Engine app (service-account user) that started the
+	// run through reliant.engine.v1's StartRun (its chat's engine_app_id),
+	// from a root load; empty for a run a person started.
+	EngineAppID string `json:"engine_app_id,omitempty"`
 }
 
 // LoadWorkflowActivity loads a workflow definition from the filesystem
 type LoadWorkflowActivity struct {
 	repo LoadWorkflowStore
 	rows ProjectWorktreeReader
+	// engine decides EngineMetered on a root load; nil is Engine off.
+	engine EngineSwitch
+}
+
+// WithEngineSwitch sets the switch a root load asks whether the run's org
+// has Engine on (LoadWorkflowOutput.EngineMetered). nil leaves Engine off.
+func (a *LoadWorkflowActivity) WithEngineSwitch(s EngineSwitch) *LoadWorkflowActivity {
+	a.engine = s
+	return a
 }
 
 // NewLoadWorkflowActivity creates a new LoadWorkflow activity
@@ -172,8 +197,26 @@ func (a *LoadWorkflowActivity) Execute(ctx context.Context, input LoadWorkflowIn
 		} else {
 			out.WorkflowSource = &src
 		}
+		out.EngineMetered = a.engineMetered(ctx, out.OrgID)
+		out.EndUserID, out.EngineAppID = wfCtx.endUserID, wfCtx.engineAppID
 	}
 	return out, nil
+}
+
+// engineMetered is whether a run in orgID is metered as an Engine run:
+// failing closed, so a switch that cannot answer leaves the run unmetered
+// (logged), and a run with no org is never metered.
+func (a *LoadWorkflowActivity) engineMetered(ctx context.Context, orgID string) bool {
+	if a.engine == nil || orgID == "" {
+		return false
+	}
+	on, err := a.engine.EngineEnabled(ctx, orgID)
+	if err != nil {
+		logging.WarnContext(ctx, "could not read the Engine switch; the run is not metered as an Engine run",
+			"org_id", orgID, "error", err)
+		return false
+	}
+	return on
 }
 
 // pinCatalog sets the project catalog this load resolves against: pin, the
@@ -226,6 +269,13 @@ func (a *LoadWorkflowActivity) describeWorkflowSource(ctx context.Context, input
 		return src, fmt.Errorf("catalog %s is no longer stored", wfCtx.catalogPin)
 	}
 	src.Kind = db.RunSourceUnion
+	if p := catalog.Published; p != nil {
+		src.Kind = db.RunSourcePublished
+		src.Published = &db.RunPublishedVersion{
+			OrgID: p.OrgID, Name: p.Name, Version: p.Version, VersionID: p.VersionID, BundleHash: p.BundleHash,
+		}
+		return src, nil
+	}
 	if catalog.DaemonID != "" {
 		src.Kind, src.DaemonID, src.Repos = db.RunSourceMachine, catalog.DaemonID, catalog.RepoStates
 	}
@@ -254,6 +304,11 @@ type workflowContext struct {
 	// could not read (a store error, not an absent one): Execute retries
 	// such a load instead of reporting the tree invalid.
 	unreadable error
+	// endUserID and engineAppID are the chat's Engine attribution
+	// (chats.end_user_id, chats.engine_app_id): what a root load reports for
+	// the run's metering (LoadWorkflowOutput.EndUserID, EngineAppID).
+	endUserID   string
+	engineAppID string
 }
 
 // recordUnreadable keeps err when it is a failure to read the catalog
@@ -344,8 +399,40 @@ func (a *LoadWorkflowActivity) resolveWorkflowContext(ctx context.Context, chatI
 	if !chat.NoMachine && chat.ActiveDaemonID != nil {
 		wfCtx.daemonID = *chat.ActiveDaemonID
 	}
+	if chat.EndUserID != nil {
+		wfCtx.endUserID = *chat.EndUserID
+	}
+	wfCtx.engineAppID = a.chatEngineApp(ctx, chatID)
 
 	return wfCtx, nil
+}
+
+// chatEngineApp is the Engine app that started the chat (chats.engine_app_id),
+// read from the chat's own row: the chats_with_activity view does not carry
+// it. "" when the store cannot read rows (a test double) or the chat has
+// none. A read failure is logged and leaves the run unattributed to an app:
+// attribution never fails a run.
+func (a *LoadWorkflowActivity) chatEngineApp(ctx context.Context, chatID string) string {
+	rows, ok := a.repo.(interface {
+		GetChatRow(ctx context.Context, id string) (*core.ChatRow, error)
+	})
+	if !ok {
+		o, isORM := a.repo.(interface{ ORM() *orm.Client })
+		if !isORM || o.ORM() == nil {
+			return ""
+		}
+		rows = store.NewChatExtStore(o.ORM())
+	}
+	row, err := rows.GetChatRow(ctx, chatID)
+	if err != nil {
+		logging.WarnContext(ctx, "could not read the chat's Engine app; the run's calls are not attributed to one",
+			"chat_id", chatID, "error", err)
+		return ""
+	}
+	if row == nil || row.EngineAppID == nil {
+		return ""
+	}
+	return *row.EngineAppID
 }
 
 // loadWorkflowByName loads a workflow by name from either builtin FS or DB.

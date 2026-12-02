@@ -389,3 +389,30 @@ func TestNewFailsClosed(t *testing.T) {
 		})
 	}
 }
+
+// The org-only answer reads the same grants with no person: an org holds a
+// feature or it does not, and every failure is "no".
+func TestOrgEntitlements(t *testing.T) {
+	ctx := context.Background()
+	for _, tc := range []struct {
+		name    string
+		source  featuregate.EntitledOrgs
+		feature featuregate.Feature
+		org     string
+		want    bool
+	}{
+		{name: "granted org", source: entitledSource(nil, tenantZero), feature: featuregate.Engine, org: tenantZero, want: true},
+		{name: "org not granted", source: entitledSource(nil, tenantZero), feature: featuregate.Engine, org: otherOrg},
+		{name: "another feature's grant", source: entitledSource(nil, tenantZero), feature: featuregate.GTM, org: tenantZero},
+		{name: "control plane predates the rpc", source: entitledSource(fmt.Errorf("%w: x", accesstokenclient.ErrUnsupported)), feature: featuregate.Engine, org: tenantZero},
+		{name: "control plane down", source: entitledSource(errors.New("connection refused")), feature: featuregate.Engine, org: tenantZero},
+		{name: "no source", source: nil, feature: featuregate.Engine, org: tenantZero},
+		{name: "empty org", source: entitledSource(nil, tenantZero), feature: featuregate.Engine, org: ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := featuregate.NewOrgEntitlements(tc.source).OrgEntitled(ctx, tc.feature, tc.org)
+			require.NoError(t, err)
+			require.Equal(t, tc.want, got)
+		})
+	}
+}

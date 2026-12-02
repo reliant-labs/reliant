@@ -9,11 +9,13 @@ import (
 	"github.com/reliant-labs/forge/pkg/svcerr"
 
 	"github.com/reliant-labs/reliant/internal/auth"
+	"github.com/reliant-labs/reliant/internal/authz"
 	"github.com/reliant-labs/reliant/internal/errreason"
 	"github.com/reliant-labs/reliant/internal/featuregate"
 	"github.com/reliant-labs/reliant/internal/handlers/engine_run"
 	"github.com/reliant-labs/reliant/internal/orgs"
 	"github.com/reliant-labs/reliant/internal/tokenauthority"
+	"github.com/reliant-labs/reliant/internal/workflowcatalog"
 )
 
 // Reliant Engine's providers (dev-docs/design/reliant-engine.md): the per-org
@@ -50,6 +52,16 @@ func NewEngineGate(d EngineGateDeps) (*EngineGate, error) {
 	return &EngineGate{featuregate.NewEntitled(src, d.Membership)}, nil
 }
 
+// Allowed is the Gate's answer for the acting principal. An end-user session
+// token acts as its app's service account, and the question here is that
+// account's membership of an org holding Engine, not access to a row, so the
+// token's end-user binding (which authz refuses every org-membership decision
+// under) is left out of it. What the session may reach is decided per row, by
+// each handler, with the binding intact.
+func (g *EngineGate) Allowed(ctx context.Context, f featuregate.Feature, userID, orgID string) (bool, error) {
+	return g.Gate.Allowed(authz.WithoutEndUser(ctx), f, userID, orgID)
+}
+
 // RequireEngine refuses a request in an org that does not hold Reliant
 // Engine (PermissionDenied, errreason.EngineNotEnabled), or for a caller who
 // is no live member of it; nil when it does. It fails closed: no org, a
@@ -81,6 +93,16 @@ func engineNotEnabled() error {
 // engineOrgs keeps a nil *orgs.Resolver a nil interface, so the engine
 // handler reads "no orgs" and refuses, rather than calling a nil resolver.
 func engineOrgs(r *orgs.Resolver) engine_run.OrgResolver {
+	if r == nil {
+		return nil
+	}
+	return r
+}
+
+// catalogOrgs is r as workflowcatalog's Orgs: nil (the interface) when r is,
+// never a nil *orgs.Resolver, so a deployment with no orgs is refused by the
+// catalog instead of panicking in it.
+func catalogOrgs(r *orgs.Resolver) workflowcatalog.Orgs {
 	if r == nil {
 		return nil
 	}

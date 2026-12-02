@@ -18,6 +18,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/handlers/run"
 	"github.com/reliant-labs/reliant/internal/runstart"
 	"github.com/reliant-labs/reliant/internal/store"
+	"github.com/reliant-labs/reliant/internal/workflowcatalog"
 	"github.com/reliant-labs/reliant/pkg/config"
 )
 
@@ -54,9 +55,17 @@ nodes:
 	engine, err := engine_run.New(engine_run.Deps{
 		Logger: testkit.Logger(t), Config: &config.Config{}, Runs: runs,
 		Records: store.NewEngineRunExtStore(f.repo.ORM()), Events: &engine_run.MockEvents{},
-		Gate:     &featuregate.MockGate{AllowedFunc: func(context.Context, featuregate.Feature, string, string) (bool, error) { return true, nil }},
-		Orgs:     &engine_run.MockOrgResolver{ActingOrgFunc: func(context.Context, string, string) (string, error) { return "org-engine", nil }},
-		EndUsers: &engine_run.MockEndUsers{}, // the request names no end user
+		Gate:      &featuregate.MockGate{AllowedFunc: func(context.Context, featuregate.Feature, string, string) (bool, error) { return true, nil }},
+		Orgs:      &engine_run.MockOrgResolver{ActingOrgFunc: func(context.Context, string, string) (string, error) { return "org-engine", nil }},
+		EndUsers:  &engine_run.MockEndUsers{}, // the request names no end user
+		Admission: &engine_run.MockAdmission{AdmitFunc: func(context.Context, string) error { return nil }},
+		// The catalog resolves the ref to the draft itself, unpinned, so the
+		// root load reads the draft this test wrote (a person's start needs
+		// no app project). Its run node needs a machine, as the draft's does.
+		Catalog: &engine_run.MockCatalog{ResolveFunc: func(_ context.Context, _, _, ref string) (*workflowcatalog.Resolved, error) {
+			return &workflowcatalog.Resolved{Name: ref, Version: 1, RootRef: ref, MachineRequirements: []string{"node `echo` runs a shell command"}}, nil
+		}},
+		AppProjects: &engine_run.MockAppProjects{},
 	})
 	require.NoError(t, err)
 	request := &enginev1.StartRunRequest{Workflow: "bt-draft", Inputs: map[string]*structpb.Value{"subject": structpb.NewStringValue("ticket-42")}}

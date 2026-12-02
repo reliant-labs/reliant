@@ -90,6 +90,7 @@
               "sdk/overview",
               "sdk/go",
               "sdk/typescript",
+              "sdk/engine",
               "sdk/reference"
             ]
           },

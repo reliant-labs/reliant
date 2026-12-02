@@ -24,3 +24,12 @@ export   EngineEndUserService
 
 # --- Human in the loop: list what runs wait on; end users decide and answer. ---
 export   EngineApprovalService
+
+# --- Workflows: publish immutable versions, list, read, promote, deprecate. ---
+export   EngineWorkflowService
+
+# --- Webhooks out: an app's Standard Webhooks endpoints for run events. ---
+export   EngineWebhookEndpointService
+
+# --- Usage: what an app's runs consumed, read and exported for billing. ---
+export   EngineUsageService

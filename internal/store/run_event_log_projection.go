@@ -112,6 +112,12 @@ func appendRunEvent(ctx context.Context, db orm.Context, chatID, sourceID string
 //     "started" while started or resumed) is dropped by the DO UPDATE's
 //     WHERE, consuming no seq, and a "started" after run.paused is recorded
 //     as run.resumed;
+//   - hook: the event's webhook fan-out row (webhook_outbox), when the run's
+//     org has an enabled webhook endpoint whose filter admits the type. It
+//     is written by this same statement, so an event has an outbox row
+//     exactly when its log row commits, and the fan-out can never miss one
+//     (internal/webhookout, dev-docs/design/webhooks-out.md). An org with no
+//     endpoint pays three primary-key/index probes and writes nothing;
 //   - the log row itself, under the seq ctr returned.
 //
 // Lock order: every caller runs in the transaction of a ledger write, which
@@ -159,6 +165,22 @@ ctr AS (
        OR NOT (excluded.lifecycle = c.lifecycle
                OR (excluded.lifecycle = 'run.started' AND c.lifecycle = 'run.resumed'))
     RETURNING c.run_id, c.last_seq, c.lifecycle
+),
+hook AS (
+    INSERT INTO webhook_outbox (run_id, seq, org_id, event_type)
+    SELECT ctr.run_id, ctr.last_seq, o.org_id,
+           CASE WHEN $5::text IS NULL THEN $4::text ELSE ctr.lifecycle END
+      FROM ctr
+      CROSS JOIN LATERAL (
+          SELECT COALESCE(w.org_id, ch.org_id) AS org_id
+            FROM workflows w LEFT JOIN chats ch ON ch.id = w.chat_id
+           WHERE w.id = ctr.run_id) o
+     WHERE o.org_id IS NOT NULL
+       AND EXISTS (
+           SELECT 1 FROM webhook_endpoints e
+            WHERE e.org_id = o.org_id AND e.enabled
+              AND (cardinality(e.event_types) = 0
+                   OR (CASE WHEN $5::text IS NULL THEN $4::text ELSE ctr.lifecycle END) = ANY(e.event_types)))
 )
 INSERT INTO run_event_log (run_id, seq, chat_id, workflow_id, event_type, event_version,
                            source_kind, source_id, payload, occurred_at)

@@ -6,6 +6,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/llm/accountlimits"
 	"github.com/reliant-labs/reliant/internal/triggers/recorddue"
 	"github.com/reliant-labs/reliant/internal/triggers/workflowevent"
+	webhookdelivery "github.com/reliant-labs/reliant/internal/webhookout/delivery"
 	"github.com/reliant-labs/reliant/internal/workersetup"
 	"github.com/reliant-labs/reliant/internal/workflowcheck"
 )
@@ -58,8 +59,11 @@ import (
 //
 //forge:root worker command=server,worker migrate=wait
 type Worker struct {
-	TemporalWorker    *workersetup.Worker
-	Relay             *workflowevent.Relay
+	TemporalWorker *workersetup.Worker
+	Relay          *workflowevent.Relay
+	// WebhookRelay fans run events out to their org's webhook endpoints
+	// (internal/webhookout/delivery), a background loop like Relay.
+	WebhookRelay      *webhookdelivery.Relay
 	TriggerDeliveries *TriggerDeliveryRelay
 	// RecordDue fires record_due triggers from the due scan; nil while
 	// pipeline.enabled is off.

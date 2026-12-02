@@ -543,6 +543,14 @@ Reliant refuses a service account every procedure outside one deny-by-default
 allowlist (`interceptors.serviceAccountProcedures`: the run, trigger and inbox
 RPCs its key scopes reach), so a new RPC is human-only until it is added there.
 
+**The app's project (owner decision, 2026-12-01).** Each service account gets
+one hidden "app project" with no repository (`projects.kind = 'engine_app'`),
+created on its first Engine `StartRun`, which hosts every run it starts
+without naming a project. No person's project list, sidebar or picker shows it
+(`store.ListProjects`, `ListSharedProjects`, `ListTaggedProjectCandidates`).
+A BYOC run that works in a repository names a project the app may write
+(`StartRunRequest.project_id`).
+
 ### 4.2 The end user (decision D3)
 
 | Option | Shape | For | Against |
@@ -654,6 +662,16 @@ database, and the audit trail records it.
   gateway stamps them from the run's credential. Today only the deprecated step
   keys do this, inside `Metadata` (`stepkey.go:150-155`), so this replaces that
   path rather than reviving it. See §6 for the cost and charge model.
+- **As built (slice 1).** A text LLM call through the gateway writes no
+  reservation or usage event: its one per-call record is a
+  `wallet_ledger_entries` row (`source_type llm_proxy_usage`,
+  `control-plane/internal/db/llm_settlements.go` `ChargeLLMCall`). So the three
+  columns are on `wallet_ledger_entries` too, with a partial index on attributed
+  rows, and the cost read groups the ledger. The gateway learns the run from a
+  short-lived (5 min) HS256 assertion, `X-Reliant-Run-Attribution`, that
+  reliant's worker signs with the internal-service secret per call. The gateway
+  trusts it only when its `org_id` matches the calling token's org, and ignores
+  a forged, expired or mismatched one. The per-user `rlat_` key carries no run.
 
 ### 4.6 Data residency (decision D12)
 
@@ -696,6 +714,13 @@ data plane in the customer's cloud: worker, Temporal, Postgres. That is an
 enterprise project of months, and not proposed now. Managed runners' node-token
 registration (`control-plane/docs/design/managed-runners.md:37-80, 135-163`) is
 the model for a BYOC node pool.
+
+**Where a headless run lives (owner decision, 2026-12-01).** A no-machine run
+has no checkout, but a chat still needs a project. An app key's run that names
+no project runs in the app's hidden app project (§4.1); a published version
+that needs no machine (`MachineRequirements` empty) runs with no machine when
+`compute` is unset, and `compute.no_machine` is refused (`no_machine`) for one
+that does.
 
 ### 5.2 Sandbox security and egress
 
@@ -805,6 +830,18 @@ piece every vendor sells separately. Engine records cost per `end_user_id`,
   `(run_id, node_id, attempt)` so Temporal retries never double-charge.
 - Admission refuses a run when the org's wallet or plan cannot cover the
   reservation, with a typed reason, never a silent queue.
+- **As built (slice 1).** `engine_node_execution` is a wallet ledger
+  `source_type` (`source_id = run_id:node_id:attempt`, unique per wallet), since
+  `usage_events` is LLM-shaped. The rate is a per-org row in
+  `org_engine_rates`, set by staff by contract, with no default: an org with no
+  rate is refused at admission (`engine_rate_not_configured`), and one whose
+  balance is below one node's rate is refused as `engine_wallet_insufficient`.
+  Admission is a check, not a hold. A node that already ran is charged up to
+  the remaining balance (drain-and-record, as LLM calls are). `attempt` is the
+  node's execution ordinal in the run (a loop iteration or re-run), never
+  Temporal's activity attempt, so a retried report carries the same key.
+  control-plane's `EngineMeteringInternalService` (internal-service identity
+  only) takes the reports, admission and the usage read.
 
 ---
 

@@ -247,6 +247,35 @@ type Service interface {
 	// not read the org's apps (or the bearer is refused); any other error is
 	// the control plane being unreachable or failing.
 	ListHostedApps(ctx context.Context, jwt, orgID string) ([]HostedApp, error)
+
+	// AdmitEngineRun asks control-plane's EngineMeteringInternalService
+	// whether orgID may start a Reliant Engine run: a read-only check (no
+	// hold) that the org has an Engine contract rate and a wallet holding at
+	// least one node execution at it. Signed with this process's
+	// internal-service identity. A refusal is an answer (Admitted false with
+	// its Reason), not an error. Errors: ErrEngineUsageUnsupported when the
+	// control plane has no such service or this adapter cannot sign;
+	// otherwise a *ProjectOrgMoveError carrying control-plane's code, or a
+	// transport failure.
+	AdmitEngineRun(ctx context.Context, orgID string) (EngineAdmission, error)
+
+	// GetEngineUsage reads one page of q.OrgID's run-attributed usage (LLM
+	// calls and node executions charged to a run) grouped by q.GroupBy,
+	// from EngineMeteringInternalService. control-plane reads q.OrgID and
+	// nothing else, and checks nothing about people: the caller MUST have
+	// decided the reader may see that org's usage. Errors as AdmitEngineRun.
+	GetEngineUsage(ctx context.Context, q EngineUsageQuery) (EngineUsagePage, error)
+
+	// ReportNodeExecution reports one execution of an Engine run's node to
+	// control-plane's EngineMeteringInternalService for billing, signed with
+	// this process's internal-service identity. Idempotent on (RunID, NodeID,
+	// Attempt): a repeat answers NodeExecutionAlreadyReported and charges
+	// nothing. Every outcome, RATE_NOT_CONFIGURED included, is an answer, not
+	// an error. Errors: ErrEngineMeteringUnsupported when the control plane
+	// has no such service or this adapter cannot sign; otherwise a
+	// *ProjectOrgMoveError carrying control-plane's code, or a transport
+	// failure (NodeExecutionReportRetryable tells them apart).
+	ReportNodeExecution(ctx context.Context, r NodeExecutionReport) (NodeExecutionReceipt, error)
 }
 
 // Deps configures the adapter.
@@ -260,8 +289,10 @@ type Deps struct {
 	// Sign mints the internal-service bearer ResumeDaemonForRun presents.
 	// Nil — no INTERNAL_SERVICE_SECRET — leaves that one call unsupported;
 	// every other call presents the caller's own token.
+	// forge:optional-dep
 	Sign func() (string, error)
 	// HTTPClient carries every call. Nil uses a client with a 30s timeout.
+	// forge:optional-dep
 	HTTPClient *http.Client
 }
 

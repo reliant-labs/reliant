@@ -130,6 +130,7 @@ func (a *CompactActivity) Category() schema.ActivityCategory {
 // Execute contains PURE BUSINESS LOGIC only
 func (a *CompactActivity) Execute(ctx context.Context, input ActivityInput) (CompactOutput, error) {
 	rtx := input.Runtime
+	ctx = withRunAttribution(ctx, rtx)
 
 	// Load the chat to get current context
 	chat, err := chatviews.Of(a.repo).GetChat(ctx, rtx.ChatID)
