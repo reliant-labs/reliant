@@ -19,6 +19,7 @@ import (
 	"google.golang.org/protobuf/types/known/emptypb"
 
 	"github.com/reliant-labs/forge/pkg/svcerr"
+	"github.com/reliant-labs/reliant/gen/reliant/engine/v1/enginev1connect"
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/gen/reliant/v1/reliantv1connect"
 	"github.com/reliant-labs/reliant/internal/accesstokenclient"
@@ -37,6 +38,10 @@ import (
 	"github.com/reliant-labs/reliant/internal/handlers/coverage_source"
 	"github.com/reliant-labs/reliant/internal/handlers/daemon"
 	"github.com/reliant-labs/reliant/internal/handlers/daemon_registry"
+	"github.com/reliant-labs/reliant/internal/handlers/engine_run"
+	"github.com/reliant-labs/reliant/internal/handlers/engine_usage"
+	"github.com/reliant-labs/reliant/internal/handlers/engine_webhook_endpoint"
+	"github.com/reliant-labs/reliant/internal/handlers/engine_workflow"
 	"github.com/reliant-labs/reliant/internal/handlers/file_system"
 	"github.com/reliant-labs/reliant/internal/handlers/forge"
 	"github.com/reliant-labs/reliant/internal/handlers/gtm"
@@ -73,9 +78,8 @@ import (
 	"github.com/reliant-labs/reliant/internal/handlers/worktree"
 	"github.com/reliant-labs/reliant/internal/handlers/worktree_reclaim"
 
-	"github.com/reliant-labs/reliant/gen/reliant/engine/v1/enginev1connect"
+	"github.com/reliant-labs/reliant/internal/handlers/engine_approval"
 	"github.com/reliant-labs/reliant/internal/handlers/engine_end_user"
-	"github.com/reliant-labs/reliant/internal/handlers/engine_run"
 )
 
 const routesTestAPIKey = "api-routes-test-key"
@@ -101,7 +105,9 @@ var userServices = []string{
 	reliantv1connect.CoverageSourceServiceName, reliantv1connect.PullRequestRecordServiceName,
 	reliantv1connect.ChatTraceServiceName, reliantv1connect.PipelineServiceName,
 	reliantv1connect.GtmServiceName, reliantv1connect.ProjectGroupServiceName,
-	enginev1connect.EngineRunServiceName, enginev1connect.EngineEndUserServiceName,
+	enginev1connect.EngineRunServiceName, enginev1connect.EngineEndUserServiceName, enginev1connect.EngineApprovalServiceName,
+	enginev1connect.EngineWorkflowServiceName, enginev1connect.EngineWebhookEndpointServiceName,
+	enginev1connect.EngineUsageServiceName,
 }
 
 // testUserRoutes is the api's route set over services that are never called
@@ -123,15 +129,19 @@ func testUserRoutes(t *testing.T, opts MountOptions) *UserRoutes {
 		Workflow: &workflowhandler.Service{}, Usage: &usage.Service{}, WorktreeReclaim: &worktree_reclaim.Service{},
 		AutomationTakeover: &automation_takeover.Service{}, OrgProviderAccount: &org_provider_account.Service{},
 		OrgUsage: &org_usage.Service{}, OrgPolicyImpact: &org_policy_impact.Service{}, CoverageSource: &coverage_source.Service{},
-		PullRequestRecord: &pull_request_record.Service{},
-		ChatTrace:         &chat_trace.Service{},
-		Pipeline:          &pipeline.Service{},
-		SvcGtm:            &gtm.Service{},
-		ProjectGroup:      &project_group.Service{},
-		EngineRun:         &engine_run.Service{},
-		EngineEndUser:     &engine_end_user.Service{},
-		Logger:            slog.Default(),
-		Options:           opts,
+		PullRequestRecord:     &pull_request_record.Service{},
+		ChatTrace:             &chat_trace.Service{},
+		Pipeline:              &pipeline.Service{},
+		SvcGtm:                &gtm.Service{},
+		ProjectGroup:          &project_group.Service{},
+		EngineRun:             &engine_run.Service{},
+		EngineEndUser:         &engine_end_user.Service{},
+		EngineApproval:        &engine_approval.Service{},
+		EngineWorkflow:        &engine_workflow.Service{},
+		Logger:                slog.Default(),
+		Options:               opts,
+		EngineWebhookEndpoint: &engine_webhook_endpoint.Service{},
+		EngineUsage:           &engine_usage.Service{},
 	})
 	require.NoError(t, err)
 	return routes

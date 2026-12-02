@@ -23,6 +23,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"google.golang.org/protobuf/reflect/protoreflect"
 
+	enginev1 "github.com/reliant-labs/reliant/gen/reliant/engine/v1"
 	"github.com/reliant-labs/reliant/gen/reliant/engine/v1/enginev1connect"
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/gen/reliant/v1/reliantv1connect"
@@ -86,6 +87,37 @@ var runTriggerRows = []scopeRow{
 
 // inboxRows is the inbox slice. The approval decisions need approvals:decide,
 // granted explicitly (enforceRows treats them apart: reliant:api is refused).
+// engineRows is Reliant Engine's runs (reliant.engine.v1): the same scopes
+// as reliant.v1's, so an app's key reaches either API with one grant.
+var engineRows = []scopeRow{
+	{enginev1connect.EngineRunServiceStartRunProcedure, fat.ScopeRunsStart},
+	{enginev1connect.EngineRunServiceGetRunProcedure, fat.ScopeRunsRead},
+	{enginev1connect.EngineRunServiceListRunsProcedure, fat.ScopeRunsRead},
+	{enginev1connect.EngineRunServiceStreamRunEventsProcedure, fat.ScopeRunsRead},
+	{enginev1connect.EngineRunServiceCancelRunProcedure, fat.ScopeRunsControl},
+	// Engine's human in the loop: the end user's session token holds
+	// approvals:decide and questions:answer, granted explicitly.
+	{enginev1connect.EngineApprovalServiceListPendingProcedure, fat.ScopeRunsRead},
+	{enginev1connect.EngineApprovalServiceDecideProcedure, fat.ScopeApprovalsDecide},
+	{enginev1connect.EngineApprovalServiceAnswerProcedure, fat.ScopeQuestionsAnswer},
+	// The published workflow catalog: reads are runs:read, changes to what
+	// runs are triggers:manage.
+	{enginev1connect.EngineWorkflowServiceListWorkflowsProcedure, fat.ScopeRunsRead},
+	{enginev1connect.EngineWorkflowServiceGetWorkflowProcedure, fat.ScopeRunsRead},
+	{enginev1connect.EngineWorkflowServiceValidateWorkflowProcedure, fat.ScopeRunsRead},
+	{enginev1connect.EngineWorkflowServicePublishWorkflowProcedure, fat.ScopeTriggersManage},
+	{enginev1connect.EngineWorkflowServiceDeprecateWorkflowVersionProcedure, fat.ScopeTriggersManage},
+	{enginev1connect.EngineWorkflowServicePromoteWorkflowVersionProcedure, fat.ScopeTriggersManage},
+	{enginev1connect.EngineWebhookEndpointServiceCreateWebhookEndpointProcedure, fat.ScopeTriggersManage},
+	{enginev1connect.EngineWebhookEndpointServiceListWebhookEndpointsProcedure, fat.ScopeTriggersManage},
+	{enginev1connect.EngineWebhookEndpointServiceGetWebhookEndpointProcedure, fat.ScopeTriggersManage},
+	{enginev1connect.EngineWebhookEndpointServiceUpdateWebhookEndpointProcedure, fat.ScopeTriggersManage},
+	{enginev1connect.EngineWebhookEndpointServiceDeleteWebhookEndpointProcedure, fat.ScopeTriggersManage},
+	{enginev1connect.EngineWebhookEndpointServiceRotateWebhookEndpointSecretProcedure, fat.ScopeTriggersManage},
+	{enginev1connect.EngineWebhookEndpointServiceListWebhookDeliveriesProcedure, fat.ScopeRunsRead},
+	{enginev1connect.EngineWebhookEndpointServiceRedeliverWebhookDeliveryProcedure, fat.ScopeTriggersManage},
+}
+
 var inboxRows = []scopeRow{
 	{reliantv1connect.InboxServiceListInboxProcedure, fat.ScopeInboxRead},
 	{reliantv1connect.InboxServiceDismissInboxItemProcedure, fat.ScopeInboxManage},
@@ -104,6 +136,13 @@ var inboxRows = []scopeRow{
 	{reliantv1connect.ApprovalServiceDenyProcedure, fat.ScopeApprovalsDecide},
 	{reliantv1connect.ApprovalServiceBatchApproveProcedure, fat.ScopeApprovalsDecide},
 	{reliantv1connect.ApprovalServiceBatchDenyProcedure, fat.ScopeApprovalsDecide},
+}
+
+// engineUsageRows is Engine's usage read: billing:read, the scope that gates
+// the org's spend.
+var engineUsageRows = []scopeRow{
+	{enginev1connect.EngineUsageServiceGetUsageProcedure, fat.ScopeBillingRead},
+	{enginev1connect.EngineUsageServiceExportUsageProcedure, fat.ScopeBillingRead},
 }
 
 // wrongScope is a scope that does not permit need, nor satisfy an unmapped rpc.
@@ -320,11 +359,17 @@ func TestScopeForProcedureMatchesTable(t *testing.T) {
 		}
 		require.Equal(t, want, ScopeForProcedure(row.procedure), row.procedure)
 	}
+	for _, row := range engineRows {
+		require.Equal(t, row.need, ScopeForProcedure(row.procedure), row.procedure)
+	}
 	for procedure, want := range engineEndUserScopes {
 		require.Equal(t, want, ScopeForProcedure(procedure), procedure)
 	}
-	require.Len(t, procedureScopes, 25+len(engineEndUserScopes),
-		"an entry beyond the 25 documented rpcs and Engine's end-user management widens what a narrow token reaches")
+	for _, row := range engineUsageRows {
+		require.Equal(t, row.need, ScopeForProcedure(row.procedure), row.procedure)
+	}
+	require.Len(t, procedureScopes, 49+len(engineEndUserScopes),
+		"an entry beyond the 49 documented rpcs and Engine's end-user management widens what a narrow token reaches")
 }
 
 // engineEndUserScopes are Reliant Engine's end-user management rpcs: the app
@@ -337,6 +382,57 @@ var engineEndUserScopes = map[string]fat.Scope{
 	enginev1connect.EngineEndUserServiceCreateSessionTokenProcedure: fat.ScopeRunsStart,
 	enginev1connect.EngineEndUserServiceGetEndUserProcedure:         fat.ScopeRunsRead,
 	enginev1connect.EngineEndUserServiceListEndUsersProcedure:       fat.ScopeRunsRead,
+}
+
+// Every rpc of every Engine service has a row, so a new one cannot ship
+// without a decision about its scope.
+func TestEngineTableCoversEveryRPC(t *testing.T) {
+	rows := map[string]bool{}
+	for _, row := range engineRows {
+		rows[row.procedure] = true
+	}
+	methods := 0
+	for _, sd := range []protoreflect.ServiceDescriptor{
+		enginev1.File_reliant_engine_v1_run_proto.Services().ByName("EngineRunService"),
+		enginev1.File_reliant_engine_v1_approval_proto.Services().ByName("EngineApprovalService"),
+		enginev1.File_reliant_engine_v1_workflow_proto.Services().ByName("EngineWorkflowService"),
+		enginev1.File_reliant_engine_v1_webhook_proto.Services().ByName("EngineWebhookEndpointService"),
+	} {
+		require.NotNil(t, sd)
+		for i := 0; i < sd.Methods().Len(); i++ {
+			p := "/" + string(sd.FullName()) + "/" + string(sd.Methods().Get(i).Name())
+			require.True(t, rows[p], "%s has no row in engineRows: decide its scope", p)
+			methods++
+		}
+	}
+	require.Len(t, rows, methods)
+}
+
+// Deciding and answering through Engine need their scope GRANTED on the end
+// user's session token: reliant:api never stands in for it.
+func TestEngineDecisionsNeedTheirScopeExplicitly(t *testing.T) {
+	for _, p := range []string{enginev1connect.EngineApprovalServiceDecideProcedure, enginev1connect.EngineApprovalServiceAnswerProcedure} {
+		require.True(t, explicitScopeProcedures[p], p)
+	}
+}
+
+// Every EngineUsageService rpc has a row, so a new one cannot ship without a
+// decision about its scope.
+func TestEngineUsageTableCoversEveryRPC(t *testing.T) {
+	sd := enginev1.File_reliant_engine_v1_usage_proto.Services().ByName("EngineUsageService")
+	require.NotNil(t, sd)
+	declared := map[string]bool{}
+	for i := 0; i < sd.Methods().Len(); i++ {
+		declared["/reliant.engine.v1.EngineUsageService/"+string(sd.Methods().Get(i).Name())] = false
+	}
+	for _, row := range engineUsageRows {
+		_, ok := declared[row.procedure]
+		require.True(t, ok, "%s is in the table but not in the service", row.procedure)
+		declared[row.procedure] = true
+	}
+	for procedure, covered := range declared {
+		require.True(t, covered, "%s has no row in engineUsageRows: decide its scope", procedure)
+	}
 }
 
 // Every rpc of the inbox, question and approval services has a row, so a new

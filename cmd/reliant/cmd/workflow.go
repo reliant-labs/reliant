@@ -55,6 +55,7 @@ func newWorkflowCmd() *cobra.Command {
 	cmd.AddCommand(newWorkflowEvalCmd())
 	cmd.AddCommand(newWorkflowListCmd())
 	cmd.AddCommand(newWorkflowRunCmd())
+	cmd.AddCommand(newWorkflowPublishCmd())
 	cmd.AddCommand(newWorkflowFollowCmd())
 	cmd.AddCommand(newWorkflowFundingCmd())
 	cmd.AddCommand(newWorkflowScenarioCmd())

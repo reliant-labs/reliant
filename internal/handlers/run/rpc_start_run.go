@@ -16,6 +16,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/runlimit"
 	"github.com/reliant-labs/reliant/internal/runstart"
+	"google.golang.org/protobuf/proto"
 )
 
 // errRunNotReadBack is a run StartRun started but cannot read back: the start
@@ -48,27 +49,68 @@ func (s *Service) StartRun(
 	}
 
 	if req.Msg.IdempotencyKey != nil {
-		return s.startIdempotent(ctx, userID, req.Msg)
+		return s.startIdempotent(ctx, userID, req.Msg, runstart.Options{})
 	}
-	return s.start(ctx, userID, req.Msg, "", func(string) {})
+	return s.start(ctx, userID, req.Msg, runstart.Options{}, "", func(string) {})
 }
 
-// start runs whichever path the request takes. clientMessageID, when set, is
+// Start is StartRun for an in-process caller: reliant.engine.v1's
+// EngineRunService.StartRun delegates here, so a run started through either
+// API is started by the same code, with the same idempotency keys
+// (internal/runstart) and the same ownership. NoMachine and DaemonID apply to
+// a headless start only (no session_id).
+func (s *Service) Start(ctx context.Context, msg *reliantv1.StartRunRequest, opts runstart.Options) (*reliantv1.Run, error) {
+	userID := auth.MustGetUserID(ctx)
+	if msg.GetWorkflow() == "" {
+		return nil, svcerr.InvalidArgument("workflow is required")
+	}
+	if opts.NoMachine && opts.DaemonID != "" {
+		return nil, svcerr.InvalidArgument("no_machine and daemon_id are mutually exclusive")
+	}
+	if msg.GetSessionId() != "" && (opts.NoMachine || opts.DaemonID != "") {
+		return nil, svcerr.InvalidArgument("compute applies to a headless run only, not one in a session")
+	}
+	if msg.GetSessionId() != "" && opts.EndUserID != "" {
+		return nil, svcerr.InvalidArgument("an end user is attributed to a headless run only, not one in a session")
+	}
+	if msg.GetSessionId() != "" && (opts.ProjectID != "" || opts.CatalogPin != "" || opts.EngineAppID != "") {
+		return nil, svcerr.InvalidArgument("a project, published version or Engine app applies to a headless run only, not one in a session")
+	}
+	var (
+		resp *connect.Response[reliantv1.StartRunResponse]
+		err  error
+	)
+	if msg.IdempotencyKey != nil {
+		resp, err = s.startIdempotent(ctx, userID, msg, opts)
+	} else {
+		resp, err = s.start(ctx, userID, msg, opts, "", func(string) {})
+	}
+	if err != nil {
+		return nil, err
+	}
+	return resp.Msg.GetRun(), nil
+}
+
+// start runs whichever path the request takes, once opts.Admit (if any)
+// admits it. clientMessageID, when set, is
 // the client_message_id the start is delegated with; started is called with
 // the run's id as soon as it is known, before the run is read back.
-//
-// A service account's start is admitted by its run-start limits first
-// (internal/runlimit): over one it is refused before anything is delegated.
-// An admitted start binds its admission to the run it made, and gives it back
-// when it failed before it delegated.
 func (s *Service) start(
 	ctx context.Context,
 	userID string,
 	msg *reliantv1.StartRunRequest,
+	opts runstart.Options,
 	clientMessageID string,
 	started func(runID string),
 	delegating ...func(),
 ) (*connect.Response[reliantv1.StartRunResponse], error) {
+	// A new start, never a replay (startIdempotent replays before it gets
+	// here): the caller's admission decides it before anything is created.
+	if opts.Admit != nil {
+		if err := opts.Admit(ctx); err != nil {
+			return nil, err
+		}
+	}
 	admission, err := s.admitStart(ctx)
 	if err != nil {
 		return nil, err
@@ -81,15 +123,12 @@ func (s *Service) start(
 	}
 	delegated := false
 	notify := append(append([]func(){}, delegating...), func() { delegated = true })
-
 	var resp *connect.Response[reliantv1.StartRunResponse]
 	if msg.SessionId != "" {
 		resp, err = s.startInSession(ctx, userID, msg, clientMessageID, bound, notify...)
 	} else {
-		resp, err = s.startWithNewSession(ctx, userID, msg, clientMessageID, bound, notify...)
+		resp, err = s.startWithNewSession(ctx, userID, msg, opts, clientMessageID, bound, notify...)
 	}
-	// As with the idempotency key: only a failure before delegation proves
-	// no run was started.
 	if err != nil && !delegated {
 		if relErr := admission.Release(ctx); relErr != nil {
 			s.deps.Logger.WarnContext(ctx, "failed to release the run-start admission of a failed start", "error", relErr)
@@ -98,9 +137,6 @@ func (s *Service) start(
 	return resp, err
 }
 
-// admitStart admits a start by its caller's run-start limits. Only a service
-// account is limited; a server with no limiter refuses one rather than start
-// it unlimited.
 func (s *Service) admitStart(ctx context.Context) (*runlimit.Admission, error) {
 	if s.deps.StartLimits == nil {
 		if auth.IsServiceAccount(ctx) {
@@ -121,6 +157,7 @@ func (s *Service) startIdempotent(
 	ctx context.Context,
 	userID string,
 	msg *reliantv1.StartRunRequest,
+	opts runstart.Options,
 ) (*connect.Response[reliantv1.StartRunResponse], error) {
 	key := msg.GetIdempotencyKey()
 	if key == "" {
@@ -130,7 +167,11 @@ func (s *Service) startIdempotent(
 		// Never start it unkeyed: the caller asked for a promise.
 		return nil, svcerr.Unimplemented("idempotency_key is not supported by this server")
 	}
-	claim, err := s.deps.StartKeys.Claim(ctx, userID, key, msg)
+	var keyed proto.Message = msg
+	if opts.Keyed != nil {
+		keyed = opts.Keyed
+	}
+	claim, err := s.deps.StartKeys.Claim(ctx, userID, key, keyed)
 	if err != nil {
 		return nil, svcerr.WrapOr(err, svcerr.Internal("failed to claim the idempotency key"))
 	}
@@ -164,7 +205,7 @@ func (s *Service) startIdempotent(
 		}
 	}
 	delegated := false
-	resp, err := s.start(ctx, userID, msg, claim.ClientMessageID, started, func() { delegated = true })
+	resp, err := s.start(ctx, userID, msg, opts, claim.ClientMessageID, started, func() { delegated = true })
 	// Local failures and delegated validation refusals prove only this attempt
 	// did not start. A recovery inherits uncertainty from the earlier attempt.
 	var validation *launch.ValidationError
@@ -255,13 +296,19 @@ func (s *Service) startWithNewSession(
 	ctx context.Context,
 	userID string,
 	msg *reliantv1.StartRunRequest,
+	opts runstart.Options,
 	clientMessageID string,
 	started func(runID string),
 	delegating ...func(),
 ) (*connect.Response[reliantv1.StartRunResponse], error) {
-	projectID, err := s.defaultProjectID(ctx, userID)
-	if err != nil {
-		return nil, err
+	// A caller that names the project (reliant.engine.v1's StartRun) hosts
+	// the run there; StartChat decides whether the caller may.
+	projectID := opts.ProjectID
+	if projectID == "" {
+		var err error
+		if projectID, err = s.defaultProjectID(ctx, userID); err != nil {
+			return nil, err
+		}
 	}
 
 	create := &reliantv1.StartChatRequest{
@@ -274,10 +321,26 @@ func (s *Service) startWithNewSession(
 	if msg.Mode != "" {
 		create.Mode = &msg.Mode
 	}
-	if clientMessageID != "" && len(msg.Messages) > 0 {
+	if clientMessageID != "" {
 		create.ClientMessageId = &clientMessageID
 	}
+	if opts.NoMachine {
+		create.NoMachine = proto.Bool(true)
+	}
+	if opts.DaemonID != "" {
+		create.DaemonId = &opts.DaemonID
+	}
 
+	// The end user rides the context, never the request: StartChatRequest is
+	// public, and only an in-process caller that resolved the end user in its
+	// own org may attribute a chat to one (runstart.WithEndUser).
+	if opts.EndUserID != "" {
+		ctx = runstart.WithEndUser(ctx, opts.EndUserID)
+	}
+	// The published version and the Engine app ride the context the same
+	// way, for the same reason.
+	ctx = runstart.WithCatalogPin(ctx, opts.CatalogPin)
+	ctx = runstart.WithEngineApp(ctx, opts.EngineAppID)
 	for _, notify := range delegating {
 		notify()
 	}

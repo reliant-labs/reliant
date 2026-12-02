@@ -1,0 +1,98 @@
+// VENDORED from the stream-5 (Engine metering) wire contract, ahead of
+// control-plane's proto/services/engine_metering_internal/v1/engine_metering_internal.proto
+// landing. Do not edit; re-vendor from control-plane main once it merges.
+// TestEngineUsage_SpeaksTheVendoredContract holds the client to it.
+syntax = "proto3";
+
+// EngineMeteringInternalService meters Reliant Engine runs: reliant reports
+// each node execution, asks whether an org may start a run, and reads the
+// org's run-attributed usage. Every RPC requires an internal-service JWT.
+package controlplane.v1;
+
+import "google/protobuf/timestamp.proto";
+
+service EngineMeteringInternalService {
+  rpc ReportNodeExecution(ReportNodeExecutionRequest) returns (ReportNodeExecutionResponse);
+  rpc AdmitEngineRun(AdmitEngineRunRequest) returns (AdmitEngineRunResponse);
+  rpc GetEngineUsage(GetEngineUsageRequest) returns (GetEngineUsageResponse);
+}
+
+message ReportNodeExecutionRequest {
+  string org_id = 1;
+  string run_id = 2;
+  string node_id = 3;
+  int64 attempt = 4;
+  string node_type = 5;
+  string workflow_ref = 6;
+  string end_user_id = 7;
+  string engine_app_id = 8;
+  google.protobuf.Timestamp executed_at = 9;
+}
+
+enum NodeExecutionOutcome {
+  NODE_EXECUTION_OUTCOME_UNSPECIFIED = 0;
+  NODE_EXECUTION_OUTCOME_CHARGED = 1;
+  NODE_EXECUTION_OUTCOME_ALREADY_REPORTED = 2;
+  NODE_EXECUTION_OUTCOME_DRAINED = 3;
+  NODE_EXECUTION_OUTCOME_RATE_NOT_CONFIGURED = 4;
+}
+
+message ReportNodeExecutionResponse {
+  NodeExecutionOutcome outcome = 1;
+  int64 charged_usd_nanos = 2;
+}
+
+message AdmitEngineRunRequest {
+  string org_id = 1;
+}
+
+enum EngineAdmissionReason {
+  ENGINE_ADMISSION_REASON_UNSPECIFIED = 0;
+  ENGINE_ADMISSION_REASON_RATE_NOT_CONFIGURED = 1;
+  ENGINE_ADMISSION_REASON_WALLET_INSUFFICIENT = 2;
+}
+
+message AdmitEngineRunResponse {
+  bool admitted = 1;
+  EngineAdmissionReason reason = 2;
+  int64 balance_usd_nanos = 3;
+  int64 node_execution_rate_usd_nanos = 4;
+}
+
+enum EngineUsageGroupBy {
+  ENGINE_USAGE_GROUP_BY_UNSPECIFIED = 0;
+  ENGINE_USAGE_GROUP_BY_END_USER = 1;
+  ENGINE_USAGE_GROUP_BY_RUN = 2;
+  ENGINE_USAGE_GROUP_BY_MODEL = 3;
+  ENGINE_USAGE_GROUP_BY_DAY = 4;
+  ENGINE_USAGE_GROUP_BY_ENGINE_APP = 5;
+}
+
+message GetEngineUsageRequest {
+  string org_id = 1;
+  google.protobuf.Timestamp start_time = 2;
+  google.protobuf.Timestamp end_time = 3;
+  repeated EngineUsageGroupBy group_by = 4;
+  int32 page_size = 5;
+  string page_token = 6;
+}
+
+message EngineUsageRow {
+  string end_user_id = 1;
+  string run_id = 2;
+  string model = 3;
+  string day = 4;
+  string engine_app_id = 5;
+  int64 llm_cost_usd_nanos = 10;
+  int64 llm_calls = 11;
+  int64 input_tokens = 12;
+  int64 output_tokens = 13;
+  int64 node_executions = 14;
+  int64 node_execution_cost_usd_nanos = 15;
+  int64 total_cost_usd_nanos = 16;
+}
+
+message GetEngineUsageResponse {
+  repeated EngineUsageRow rows = 1;
+  string next_page_token = 2;
+}

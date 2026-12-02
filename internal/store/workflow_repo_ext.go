@@ -22,6 +22,7 @@ import (
 	"github.com/reliant-labs/forge/pkg/orm"
 	"github.com/reliant-labs/forge/pkg/svcerr"
 	"github.com/uptrace/bun"
+	"github.com/uptrace/bun/dialect/pgdialect"
 
 	"github.com/reliant-labs/reliant/internal/db/core"
 )
@@ -175,6 +176,44 @@ WHERE w.parent_id IS NULL
   AND w.chat_id = ?0
 ORDER BY w.created_at DESC
 LIMIT 1`
+
+// rootWorkflowNamesBatch bounds the ids one RootWorkflowNamesInOrg query
+// binds; a longer list is read in batches.
+const rootWorkflowNamesBatch = 1000
+
+// RootWorkflowNamesInOrg is the workflow name of each id in runIDs that is a
+// ROOT run (no parent) belonging to orgID: Engine's usage view groups a
+// run's spend under its workflow. An id that is not one (another org's run,
+// a child run, a deleted run, no run at all) is absent from the map, so a
+// caller never learns anything of a run outside orgID. An empty orgID
+// matches nothing.
+func RootWorkflowNamesInOrg(ctx context.Context, db orm.Context, orgID string, runIDs []string) (map[string]string, error) {
+	out := make(map[string]string, len(runIDs))
+	if orgID == "" {
+		return out, nil
+	}
+	for start := 0; start < len(runIDs); start += rootWorkflowNamesBatch {
+		batch := runIDs[start:min(start+rootWorkflowNamesBatch, len(runIDs))]
+		var rows []struct {
+			ID           string `bun:"id"`
+			WorkflowName string `bun:"workflow_name"`
+		}
+		err := db.Bun().NewSelect().
+			TableExpr(WorkflowTableName).
+			Column(WorkflowFieldID, WorkflowFieldWorkflowName).
+			Where("id = ANY(?::text[])", pgdialect.Array(batch)).
+			Where("org_id = ?", orgID).
+			Where("parent_id IS NULL").
+			Scan(ctx, &rows)
+		if err != nil {
+			return nil, err
+		}
+		for _, r := range rows {
+			out[r.ID] = r.WorkflowName
+		}
+	}
+	return out, nil
+}
 
 // RootWorkflowStatusForChats is the effective lifecycle of each chat that
 // has a root workflow; a chat with none is absent from the map.
@@ -615,6 +654,66 @@ func GetWorkflowSourceJSON(ctx context.Context, db orm.Context, id string) (*str
 		return nil, err
 	}
 	return row.WorkflowSourceJSON, nil
+}
+
+// RunApprovalDeciders is, for each run the workflows ids belong to (a run's
+// root, or a workflow it started, at any depth), the `approval.decider` its
+// root recorded with its workflow source (db.RunWorkflowSource): "" where
+// the root declared none. When none of ids is a workflow, it is every root
+// run of chatID instead ("" names no chat). unknown counts the roots that
+// recorded no source at all (a run that started before sources were
+// recorded, or whose source could not be described), whose decider cannot
+// be read. A root is counted once however many ids reach it.
+func RunApprovalDeciders(ctx context.Context, db orm.Context, ids []string, chatID string) (deciders []string, unknown int, err error) {
+	if len(ids) > 0 {
+		deciders, unknown, err = runApprovalDeciders(ctx, db, `SELECT id, parent_id, workflow_source_json, 0 FROM workflows WHERE id = ANY($1::text[])`, ids)
+		if err != nil || len(deciders)+unknown > 0 {
+			return deciders, unknown, err
+		}
+	}
+	if chatID == "" {
+		return nil, 0, nil
+	}
+	return runApprovalDeciders(ctx, db, `SELECT id, parent_id, workflow_source_json, 0 FROM workflows
+    WHERE chat_id = $1 AND (parent_id IS NULL OR parent_id = '')`, chatID)
+}
+
+// runApprovalDeciders walks seed (a SELECT of id, parent_id,
+// workflow_source_json, 0 over workflows, with one parameter) up to its
+// roots and reads each root's recorded approval decider.
+func runApprovalDeciders(ctx context.Context, db orm.Context, seed string, arg any) (deciders []string, unknown int, err error) {
+	rows, err := db.Query(ctx, `WITH RECURSIVE up (id, parent_id, workflow_source_json, depth) AS (
+    `+seed+`
+    UNION
+    SELECT w.id, w.parent_id, w.workflow_source_json, up.depth + 1
+    FROM workflows w JOIN up ON w.id = up.parent_id
+    WHERE up.depth < 64
+)
+SELECT DISTINCT id, workflow_source_json IS NULL, COALESCE(workflow_source_json::jsonb ->> 'approval_decider', '')
+FROM up WHERE parent_id IS NULL OR parent_id = ''`, arg)
+	if err != nil {
+		return nil, 0, fmt.Errorf("read the approval decider of runs: %w", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var (
+			id      string
+			missing bool
+			decider string
+		)
+		if err := rows.Scan(&id, &missing, &decider); err != nil {
+			return nil, 0, fmt.Errorf("read the approval decider of runs: %w", err)
+		}
+		if missing {
+			unknown++
+			continue
+		}
+		deciders = append(deciders, decider)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, 0, fmt.Errorf("read the approval decider of runs: %w", err)
+	}
+	return deciders, unknown, nil
 }
 
 func workflowToCore(row *Workflow) *core.Workflow {

@@ -178,6 +178,12 @@ generate:
         - name: sdk-ts-gen
           command: [scripts/proto-generate-atomic.sh, buf.gen.sdk-ts.yaml, sdk/ts/src/gen]
           writes: [sdk/ts/src/gen]
+        # Reliant Engine's TypeScript SDK's generated protobuf subset
+        # (@reliantlabs/engine), from buf.gen.sdk-engine-ts.yaml. Replaced
+        # wholesale, only after buf succeeds.
+        - name: sdk-engine-ts-gen
+          command: [scripts/proto-generate-atomic.sh, buf.gen.sdk-engine-ts.yaml, sdk/ts/engine/src/gen]
+          writes: [sdk/ts/engine/src/gen]
         # The Go SDK's copy of the public protos (sdk/go/gen, its own module),
         # from buf.gen.sdk-go.yaml. Replaced wholesale, only after buf succeeds;
         # the script then strips the forgepb import so the SDK needs no forge.
@@ -190,6 +196,13 @@ generate:
         - name: sdk-aliases
           command: [go, run, ./tools/sdkalias]
           writes: [gen/reliant/v1/sdk_alias.pb.go]
+        # Reliant Engine's OpenAPI 3 document (openapi/engine.yaml), from
+        # proto/reliant/engine/v1 with forge's pinned
+        # protoc-gen-connect-openapi. A hook until forge's api.openapi reads
+        # protos outside proto/services (forge#3239); see the script.
+        - name: openapi-engine
+          command: [scripts/openapi-generate.sh]
+          writes: [openapi/engine.yaml]
         - name: yaml-bindings
           command: [go, generate, ./internal/workflow/yaml]
           writes: [internal/workflow/yaml/bindings_generated.go]

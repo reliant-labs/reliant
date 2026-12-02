@@ -1074,6 +1074,9 @@ func (e *InlineWorkflowExecutor) executeSubWorkflow() (map[string]interface{}, e
 				nid := node.GetId()
 				if !tolerated {
 					inlineOutput = publishWorkflowNodeOutputs(e.ctx, node, inlineOutput)
+					if node.GetType() == model.NodeTypeWorkflow {
+						reportNodeExecution(e.ctx, e.execContext, joinNodePath(e.nodePath(), nid), model.NodeTypeWorkflow)
+					}
 				}
 				subNodeOutputs[nid] = inlineOutput
 
@@ -1125,6 +1128,8 @@ func (e *InlineWorkflowExecutor) executeSubWorkflow() (map[string]interface{}, e
 					return nil, fmt.Errorf("approval %s failed: %w", node.GetId(), err)
 				}
 				nid := node.GetId()
+				// Reported once resolved: the wait is never charged.
+				reportNodeExecution(e.ctx, e.execContext, joinNodePath(e.nodePath(), nid), model.NodeTypeApproval)
 				subNodeOutputs[nid] = approvalOutput
 				approvalEvent := &core.WorkflowEvent{
 					ID:           fmt.Sprintf("%s-approval-%s", uniqueActivityIDBase, nid),
@@ -1145,6 +1150,9 @@ func (e *InlineWorkflowExecutor) executeSubWorkflow() (map[string]interface{}, e
 					return nil, fmt.Errorf("ask_question %s failed: %w", node.GetId(), err)
 				}
 				nid := node.GetId()
+				// An activity node where StepExecutor runs it (reported in
+				// HandleCompletion); answered inline here, and reported the same.
+				reportNodeExecution(e.ctx, e.execContext, joinNodePath(e.nodePath(), nid), model.NodeTypeAskQuestion)
 				subNodeOutputs[nid] = questionOutput
 				questionEvent := &core.WorkflowEvent{
 					ID:           fmt.Sprintf("ask-question-%s-%s", nid, uniqueActivityIDBase),

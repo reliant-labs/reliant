@@ -35,6 +35,10 @@ import (
 // access token, approvals:decide included (auth.RequireApprovalDecider; owner
 // decision 2026-11-19: only a person's browser session decides an approval). CleanupStorage and ForgetStorageWorktree
 // (they manage a machine) need reliant:api.
+//
+// Engine's usage read (EngineUsageService GetUsage and ExportUsage) needs
+// billing:read, the scope that gates the org's spend; engineusage.Authorize
+// checks it again with the org grant (or, for a service account, alone).
 var procedureScopes = map[string]fat.Scope{
 	reliantv1connect.RunServiceStartRunProcedure:           fat.ScopeRunsStart,
 	reliantv1connect.RunServiceGetRunProcedure:             fat.ScopeRunsRead,
@@ -74,6 +78,44 @@ var procedureScopes = map[string]fat.Scope{
 	enginev1connect.EngineEndUserServiceCreateSessionTokenProcedure: fat.ScopeRunsStart,
 	enginev1connect.EngineEndUserServiceGetEndUserProcedure:         fat.ScopeRunsRead,
 	enginev1connect.EngineEndUserServiceListEndUsersProcedure:       fat.ScopeRunsRead,
+	// Reliant Engine (reliant.engine.v1) runs need the same scopes as
+	// reliant.v1's: an app's key holds runs:start, runs:read, runs:control.
+	enginev1connect.EngineRunServiceStartRunProcedure:        fat.ScopeRunsStart,
+	enginev1connect.EngineRunServiceGetRunProcedure:          fat.ScopeRunsRead,
+	enginev1connect.EngineRunServiceListRunsProcedure:        fat.ScopeRunsRead,
+	enginev1connect.EngineRunServiceStreamRunEventsProcedure: fat.ScopeRunsRead,
+	enginev1connect.EngineRunServiceCancelRunProcedure:       fat.ScopeRunsControl,
+	// Reliant Engine's human in the loop: listing what runs wait on is
+	// reading runs; an end user's session token holds approvals:decide and
+	// questions:answer, granted explicitly (explicitScopeProcedures).
+	enginev1connect.EngineApprovalServiceListPendingProcedure: fat.ScopeRunsRead,
+	enginev1connect.EngineApprovalServiceDecideProcedure:      fat.ScopeApprovalsDecide,
+	enginev1connect.EngineApprovalServiceAnswerProcedure:      fat.ScopeQuestionsAnswer,
+
+	// Its published workflow catalog: reading what the app may run is
+	// runs:read; publishing, deprecating and promoting change what its runs
+	// and automations execute, which is triggers:manage (there is no
+	// narrower workflow scope yet).
+	enginev1connect.EngineWorkflowServiceListWorkflowsProcedure:            fat.ScopeRunsRead,
+	enginev1connect.EngineWorkflowServiceGetWorkflowProcedure:              fat.ScopeRunsRead,
+	enginev1connect.EngineWorkflowServiceValidateWorkflowProcedure:         fat.ScopeRunsRead,
+	enginev1connect.EngineWorkflowServicePublishWorkflowProcedure:          fat.ScopeTriggersManage,
+	enginev1connect.EngineWorkflowServiceDeprecateWorkflowVersionProcedure: fat.ScopeTriggersManage,
+	enginev1connect.EngineWorkflowServicePromoteWorkflowVersionProcedure:   fat.ScopeTriggersManage,
+
+	// Engine's webhook endpoints are subscriptions to the org's run events:
+	// managing them is triggers:manage (as a trigger's webhook token is),
+	// and their delivery log, which names runs and events, is runs:read.
+	enginev1connect.EngineWebhookEndpointServiceCreateWebhookEndpointProcedure:       fat.ScopeTriggersManage,
+	enginev1connect.EngineWebhookEndpointServiceListWebhookEndpointsProcedure:        fat.ScopeTriggersManage,
+	enginev1connect.EngineWebhookEndpointServiceGetWebhookEndpointProcedure:          fat.ScopeTriggersManage,
+	enginev1connect.EngineWebhookEndpointServiceUpdateWebhookEndpointProcedure:       fat.ScopeTriggersManage,
+	enginev1connect.EngineWebhookEndpointServiceDeleteWebhookEndpointProcedure:       fat.ScopeTriggersManage,
+	enginev1connect.EngineWebhookEndpointServiceRotateWebhookEndpointSecretProcedure: fat.ScopeTriggersManage,
+	enginev1connect.EngineWebhookEndpointServiceListWebhookDeliveriesProcedure:       fat.ScopeRunsRead,
+	enginev1connect.EngineWebhookEndpointServiceRedeliverWebhookDeliveryProcedure:    fat.ScopeTriggersManage,
+	enginev1connect.EngineUsageServiceGetUsageProcedure:                              fat.ScopeBillingRead,
+	enginev1connect.EngineUsageServiceExportUsageProcedure:                           fat.ScopeBillingRead,
 }
 
 // explicitScopeProcedures are the procedures whose scope must be GRANTED on the
@@ -84,6 +126,8 @@ var explicitScopeProcedures = map[string]bool{
 	reliantv1connect.ApprovalServiceDenyProcedure:         true,
 	reliantv1connect.ApprovalServiceBatchApproveProcedure: true,
 	reliantv1connect.ApprovalServiceBatchDenyProcedure:    true,
+	enginev1connect.EngineApprovalServiceDecideProcedure:  true,
+	enginev1connect.EngineApprovalServiceAnswerProcedure:  true,
 }
 
 // ScopeForProcedure is the scope a machine credential needs for procedure:

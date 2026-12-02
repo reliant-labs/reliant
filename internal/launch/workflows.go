@@ -1068,6 +1068,29 @@ func ResolveRunPreset(ctx context.Context, repo WorkflowResolver, userID, projec
 func loadPresetFromDB(ctx context.Context, repo WorkflowResolver, userID, projectID, daemonID, pin, name string) (*preset.Preset, error) {
 	slug := strings.ToLower(strings.ReplaceAll(name, " ", "-"))
 
+	// A published version is a closed bundle: its presets, then the
+	// builtins. Its owner's own presets never shadow what was published.
+	if db.IsPublishedPin(pin) {
+		if repo == nil {
+			return nil, &workflowsource.StoreError{Err: fmt.Errorf("no store to read the published workflow's presets")}
+		}
+		presets, err := workflowsource.PinnedPresets(ctx, repo, pin)
+		if err != nil {
+			// A read failure is already a *StoreError (retryable); a
+			// version that is gone is final.
+			return nil, fmt.Errorf("read the published workflow's presets: %w", err)
+		}
+		if sp := cfg.FindStoredPresetByName(presets, name); sp != nil {
+			p, err := preset.ParsePreset([]byte(sp.YAMLContent), name)
+			if err != nil {
+				return nil, fmt.Errorf("published preset %s (%s) does not parse: %w", name, sp.RelativePath, err)
+			}
+			p.Source = "published"
+			return p, nil
+		}
+		repo = nil // straight to the builtins
+	}
+
 	if repo != nil {
 		// Try project-scoped user preset first.
 		if projectID != "" {

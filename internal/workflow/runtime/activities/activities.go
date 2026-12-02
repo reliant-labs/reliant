@@ -73,6 +73,15 @@ type Activities struct {
 	// owner (CallLLMActivity.WithFeatureGate). Optional: nil entitles
 	// nothing, so every gated tool is absent.
 	FeatureGate featuregate.Gate
+	// EngineSwitch decides, when a run's root loads, whether its org has
+	// Reliant Engine on, so its node executions are metered
+	// (LoadWorkflowActivity.WithEngineSwitch). Optional: nil is Engine off
+	// for every org.
+	EngineSwitch handlers.EngineSwitch
+	// NodeExecutions reports an Engine run's node executions for billing
+	// (ReportNodeExecutionActivity). Optional: nil reports nothing (a
+	// self-hosted worker, with no control plane).
+	NodeExecutions handlers.NodeExecutionReporter
 	// AccountRouting routes call_llm and compaction across a provider's
 	// accounts. Optional: nil uses each provider's default account.
 	AccountRouting *handlers.AccountRouting

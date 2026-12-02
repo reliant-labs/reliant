@@ -308,6 +308,8 @@ func (r *RouterExecutor) executeNodeRouting(args *reliantv1.RouterArgs) (map[str
 		NodePath:           joinNodePath(r.nodePathPrefix, callLLMNode.GetId()),
 		AssistantMessageID: preallocatedID,
 	}
+	// The router's model call is the run's: attributed to its root.
+	rtx.Attribution = runAttributionFrom(r.ctx)
 
 	rtx.ExcludeAmbientMemory = excludesAmbientMemory(r.workflowInputs) || r.childTracker.excludesAmbientMemory(rtx.Thread)
 	if r.execContext != nil {
@@ -589,6 +591,8 @@ func (r *RouterExecutor) makeRoutingDecision(args *reliantv1.RouterArgs) error {
 		NodePath:           joinNodePath(r.nodePathPrefix, callLLMNode.GetId()),
 		AssistantMessageID: preallocatedID,
 	}
+	// The router's model call is the run's: attributed to its root.
+	rtx.Attribution = runAttributionFrom(r.ctx)
 
 	rtx.ExcludeAmbientMemory = excludesAmbientMemory(r.workflowInputs) || r.childTracker.excludesAmbientMemory(rtx.Thread)
 	if r.execContext != nil {

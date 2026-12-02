@@ -27,6 +27,7 @@ import (
 	"github.com/openai/openai-go/v3/shared"
 	accesstoken "github.com/reliant-labs/forge/pkg/accesstoken"
 	"github.com/reliant-labs/forge/pkg/svcerr"
+	"github.com/reliant-labs/reliant/internal/auth"
 	"github.com/reliant-labs/reliant/internal/chatmarkers"
 	"github.com/reliant-labs/reliant/internal/llm"
 	"github.com/reliant-labs/reliant/internal/llm/cache"
@@ -568,7 +569,7 @@ func (c *ReliantClient) SendMessages(ctx context.Context, prompts []string, mess
 	if err := c.retryer().Run(ctx, func(attempt int) (ratelimit.Failure, bool) {
 		var callErr error
 		rawResp = nil
-		openaiResponse, callErr = c.Client.Chat.Completions.New(ctx, params, option.WithResponseInto(&rawResp))
+		openaiResponse, callErr = c.Client.Chat.Completions.New(ctx, params, requestOptions(ctx, &rawResp)...)
 		recordGatewayCallID(ctx, rawResp)
 		if callErr != nil {
 			return c.failure(attempt, callErr), false
@@ -630,7 +631,7 @@ func (c *ReliantClient) StreamResponse(ctx context.Context, prompts []string, me
 		openErr := c.retryer().Run(ctx, func(attempt int) (ratelimit.Failure, bool) {
 			attempts = attempt
 			streamResp = nil
-			openaiStream = c.Client.Chat.Completions.NewStreaming(ctx, params, option.WithResponseInto(&streamResp))
+			openaiStream = c.Client.Chat.Completions.NewStreaming(ctx, params, requestOptions(ctx, &streamResp)...)
 			hasNext = openaiStream.Next()
 			// The headers came with the response, before its first chunk, so
 			// the id is on the span even if the stream fails part way.
@@ -1231,6 +1232,19 @@ func extractFilenameFromPath(path string) string {
 		}
 	}
 	return path
+}
+
+// requestOptions are one attempt's per-request options: its raw response,
+// captured into resp, and in an attributed run (llm.WithRunAttribution) the
+// run-attribution assertion, signed afresh for each attempt so a request the
+// ladder retries minutes later still carries a live one. Only this driver
+// sends the assertion: every request it makes goes to Reliant's gateway.
+func requestOptions(ctx context.Context, resp **http.Response) []option.RequestOption {
+	opts := []option.RequestOption{option.WithResponseInto(resp)}
+	if assertion, ok := llm.RunAttributionAssertion(ctx); ok {
+		opts = append(opts, option.WithHeader(auth.RunAttributionHeader, assertion))
+	}
+	return opts
 }
 
 // gatewayCallIDHeader is the gateway's (LiteLLM's) id for one call, sent on

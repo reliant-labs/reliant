@@ -6,16 +6,118 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"sync"
 	"testing"
-	"time"
 
-	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/reliant-labs/reliant/internal/accesstokenclient"
 	"github.com/reliant-labs/reliant/internal/featuregate"
+	"github.com/stretchr/testify/assert"
+	"sync"
+	"time"
 )
+
+// *accesstokenclient.Client is the source internal/app hands NewEntitled.
+var _ featuregate.EntitledOrgs = (*accesstokenclient.Client)(nil)
+
+func entitledSource(err error, orgs ...string) *featuregate.MockEntitledOrgs {
+	return &featuregate.MockEntitledOrgs{ResolveEntitledOrgsFunc: func(_ context.Context, feature string) ([]string, error) {
+		if err != nil {
+			return nil, err
+		}
+		if feature != string(featuregate.Engine) {
+			return nil, nil
+		}
+		return orgs, nil
+	}}
+}
+
+func TestEntitledGateAllowed(t *testing.T) {
+	ctx := context.Background()
+	members := &fakeMembership{members: map[string]bool{member + "/" + tenantZero: true, member + "/" + otherOrg: true}}
+	for _, tc := range []struct {
+		name       string
+		source     featuregate.EntitledOrgs
+		membership featuregate.Membership
+		user, org  string
+		want       bool
+		wantErr    bool
+	}{
+		{name: "granted org, member", source: entitledSource(nil, tenantZero), membership: members, user: member, org: tenantZero, want: true},
+		{name: "granted org, non-member", source: entitledSource(nil, tenantZero), membership: members, user: outsider, org: tenantZero},
+		{name: "member of an org not granted", source: entitledSource(nil, tenantZero), membership: members, user: member, org: otherOrg},
+		{name: "no org granted", source: entitledSource(nil), membership: members, user: member, org: tenantZero},
+		{name: "control plane predates the rpc", source: entitledSource(fmt.Errorf("%w: x", accesstokenclient.ErrUnsupported)), membership: members, user: member, org: tenantZero},
+		{name: "control plane does not know the feature", source: entitledSource(fmt.Errorf("%w: x", accesstokenclient.ErrUnknownFeature)), membership: members, user: member, org: tenantZero},
+		{name: "control plane down", source: entitledSource(errors.New("connection refused")), membership: members, user: member, org: tenantZero},
+		{name: "membership outage", source: entitledSource(nil, tenantZero), membership: &fakeMembership{err: errors.New("down")}, user: member, org: tenantZero, wantErr: true},
+		{name: "no source", source: nil, membership: members, user: member, org: tenantZero},
+		{name: "no membership", source: entitledSource(nil, tenantZero), membership: nil, user: member, org: tenantZero},
+		{name: "empty org", source: entitledSource(nil, tenantZero), membership: members, user: member, org: ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			gate := featuregate.NewEntitled(tc.source, tc.membership)
+			got, err := gate.Allowed(ctx, featuregate.Engine, tc.user, tc.org)
+			if tc.wantErr {
+				require.Error(t, err)
+			} else {
+				require.NoError(t, err)
+			}
+			require.Equal(t, tc.want, got)
+		})
+	}
+}
+
+// The grants are read once per TTL, not per call; a grant of another feature
+// is not this one's.
+func TestEntitledGateCachesAndKeepsFeaturesApart(t *testing.T) {
+	ctx := context.Background()
+	src := entitledSource(nil, tenantZero)
+	gate := featuregate.NewEntitled(src, &fakeMembership{members: map[string]bool{member + "/" + tenantZero: true}})
+	for range 3 {
+		ok, err := gate.Allowed(ctx, featuregate.Engine, member, tenantZero)
+		require.NoError(t, err)
+		require.True(t, ok)
+	}
+	require.Len(t, src.ResolveEntitledOrgsCalls(), 1)
+	ok, err := gate.Allowed(ctx, featuregate.GTM, member, tenantZero)
+	require.NoError(t, err)
+	require.False(t, ok, "Engine's grant is not GTM's")
+
+	ok, err = gate.AllowedForUser(ctx, featuregate.Engine, member)
+	require.NoError(t, err)
+	require.True(t, ok)
+	ok, err = gate.AllowedForUser(ctx, featuregate.Engine, outsider)
+	require.NoError(t, err)
+	require.False(t, ok)
+}
+
+// The org-only answer reads the same grants with no person: an org holds a
+// feature or it does not, and every failure is "no".
+func TestOrgEntitlements(t *testing.T) {
+	ctx := context.Background()
+	for _, tc := range []struct {
+		name    string
+		source  featuregate.EntitledOrgs
+		feature featuregate.Feature
+		org     string
+		want    bool
+	}{
+		{name: "granted org", source: entitledSource(nil, tenantZero), feature: featuregate.Engine, org: tenantZero, want: true},
+		{name: "org not granted", source: entitledSource(nil, tenantZero), feature: featuregate.Engine, org: otherOrg},
+		{name: "another feature's grant", source: entitledSource(nil, tenantZero), feature: featuregate.GTM, org: tenantZero},
+		{name: "control plane predates the rpc", source: entitledSource(fmt.Errorf("%w: x", accesstokenclient.ErrUnsupported)), feature: featuregate.Engine, org: tenantZero},
+		{name: "control plane down", source: entitledSource(errors.New("connection refused")), feature: featuregate.Engine, org: tenantZero},
+		{name: "no source", source: nil, feature: featuregate.Engine, org: tenantZero},
+		{name: "empty org", source: entitledSource(nil, tenantZero), feature: featuregate.Engine, org: ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := featuregate.NewOrgEntitlements(tc.source).OrgEntitled(ctx, tc.feature, tc.org)
+			require.NoError(t, err)
+			require.Equal(t, tc.want, got)
+		})
+	}
+}
 
 // accesstokenclient.Service is the entitled-orgs source internal/app hands New.
 var _ featuregate.EntitledOrgs = (accesstokenclient.Service)(nil)
@@ -62,7 +164,7 @@ func grants(orgs ...string) *fakeEntitled {
 // GTM is on in an org that holds the gtm entitlement OR is in the deprecated
 // list, for its live members only; an entitlement outage costs the orgs the
 // list does not name their GTM, and never a listed org.
-func TestGateAllowedEntitlementOrList(t *testing.T) {
+func TestGateAllowedEntitlementOrListMain(t *testing.T) {
 	ctx := context.Background()
 	members := func() *fakeMembership {
 		return &fakeMembership{members: map[string]bool{
@@ -124,7 +226,7 @@ func TestGateAllowedEntitlementOrList(t *testing.T) {
 // Membership is asked before the entitlements, so a refusal reveals nothing
 // about which orgs are entitled: a non-member never causes an entitlement
 // read, and a listed org never needs one.
-func TestGateEntitlementsAskedOnlyForAMemberOfAnUnlistedOrg(t *testing.T) {
+func TestGateEntitlementsAskedOnlyForAMemberOfAnUnlistedOrgMain(t *testing.T) {
 	ctx := context.Background()
 	m := &fakeMembership{members: map[string]bool{member + "/" + tenantZero: true, member + "/" + entitledOrg: true}}
 	e := grants(entitledOrg)
@@ -153,7 +255,7 @@ func TestGateEntitlementsAskedOnlyForAMemberOfAnUnlistedOrg(t *testing.T) {
 // The entitled orgs are read once per EntitledCacheTTL; an outage is never
 // cached (the next check asks again), and a control plane without
 // entitlements is an answer, cached like one.
-func TestGateEntitledCache(t *testing.T) {
+func TestGateEntitledCacheMain(t *testing.T) {
 	ctx := context.Background()
 	m := &fakeMembership{members: map[string]bool{member + "/" + entitledOrg: true}}
 	now := time.Date(2026, 11, 30, 0, 0, 0, 0, time.UTC)
@@ -209,7 +311,7 @@ func TestGateEntitledCache(t *testing.T) {
 // AllowedForUser asks the listed orgs and the entitled ones; an entitlement
 // outage does not hide a yes from a listed org, and with no yes it is the
 // error.
-func TestGateAllowedForUserEntitled(t *testing.T) {
+func TestGateAllowedForUserEntitledMain(t *testing.T) {
 	ctx := context.Background()
 	outage := func() *fakeEntitled { return &fakeEntitled{err: errors.New("down")} }
 	cases := []struct {
@@ -244,7 +346,7 @@ func TestGateAllowedForUserEntitled(t *testing.T) {
 // A read of the entitled orgs that does not answer in time is "no", with the
 // outage as the error (the fake blocks until its context ends, so returning
 // at all proves the bound), and a listed org is still admitted.
-func TestGateEntitlementTimeout(t *testing.T) {
+func TestGateEntitlementTimeoutMain(t *testing.T) {
 	featuregate.SetTimeoutsForTest(t, 20*time.Millisecond, 50*time.Millisecond)
 	m := &fakeMembership{members: map[string]bool{member + "/" + tenantZero: true, member + "/" + entitledOrg: true}}
 	e := &fakeEntitled{block: true}
@@ -262,7 +364,7 @@ func TestGateEntitlementTimeout(t *testing.T) {
 
 // A caller deadline shorter than an entitlement read must not prevent an
 // immediately verifiable legacy-listed member from being admitted.
-func TestGateListedMemberBeforeBlockedEntitlementRead(t *testing.T) {
+func TestGateListedMemberBeforeBlockedEntitlementReadMain(t *testing.T) {
 	featuregate.SetTimeoutsForTest(t, time.Second, 2*time.Second)
 	ctx, cancel := context.WithTimeout(context.Background(), 500*time.Millisecond)
 	defer cancel()
@@ -279,7 +381,7 @@ func TestGateListedMemberBeforeBlockedEntitlementRead(t *testing.T) {
 
 // New allows nothing without a membership, and nothing when it has neither a
 // list nor an entitled source.
-func TestNewFailsClosed(t *testing.T) {
+func TestNewFailsClosedMain(t *testing.T) {
 	ctx := context.Background()
 	m := &fakeMembership{members: map[string]bool{member + "/" + tenantZero: true}}
 	for name, gate := range map[string]featuregate.Gate{

@@ -376,3 +376,32 @@ func TestStartRun_EmptyKeyIsInvalid(t *testing.T) {
 	require.Equal(t, connect.CodeInvalidArgument, svcerr.Code(err))
 	require.Empty(t, f.keys.ClaimRunStartKeyCalls())
 }
+
+func TestStartRun_SeedlessPublishedRecoveryAfterCompletionFailure(t *testing.T) {
+	t.Parallel()
+	f := newStartFixture(t, proceedUnder("g1"), nil, nil)
+	req := keyedStart("seedless")
+	req.Messages = nil
+	req.Workflow = "published://workflow"
+	f.keys.CompleteRunStartKeyFunc = func(context.Context, string, string, string, string) (bool, error) {
+		return false, errors.New("completion write lost")
+	}
+	first, err := f.svc.Start(run.AuthedContext(t), req, runstart.Options{CatalogPin: "published://workflow"})
+	require.NoError(t, err)
+	identity := f.chats.StartChatCalls()[0].Req.Msg.GetClientMessageId()
+	require.NotEmpty(t, identity)
+	f.keys.ClaimRunStartKeyFunc = func(context.Context, store.RunStartKeyClaimArgs) (store.RunStartKeyClaim, error) {
+		return store.RunStartKeyClaim{Outcome: store.RunStartKeyProceed, Generation: "g1", Recovering: true}, nil
+	}
+	f.keys.CompleteRunStartKeyFunc = func(context.Context, string, string, string, string) (bool, error) { return true, nil }
+	f.chats.StartChatFunc = func(_ context.Context, call *connect.Request[pb.StartChatRequest]) (*connect.Response[pb.StartChatResponse], error) {
+		require.Empty(t, call.Msg.Messages)
+		require.Equal(t, identity, call.Msg.GetClientMessageId())
+		return connect.NewResponse(&pb.StartChatResponse{WorkflowId: first.Id}), nil
+	}
+	recovered, err := f.svc.Start(run.AuthedContext(t), req, runstart.Options{CatalogPin: "published://workflow"})
+	require.NoError(t, err)
+	require.Equal(t, first.Id, recovered.Id)
+	require.Empty(t, f.keys.ReleaseRunStartKeyCalls())
+	require.Len(t, f.keys.CompleteRunStartKeyCalls(), 2)
+}

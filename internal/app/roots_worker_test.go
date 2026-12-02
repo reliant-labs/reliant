@@ -21,6 +21,9 @@ func TestWorkerStopsTakingWorkFirst(t *testing.T) {
 	require.Equal(t, []string{
 		"temporal_worker",
 		"workflow_event_relay",
+		// The webhook relay is a loop like the workflow-event relay: an
+		// outbox row it has not fanned out stays for another worker's.
+		"webhook_relay",
 		"trigger_delivery_relay",
 		// The record_due due scan is a loop like the relay; a record it
 		// has not fired stays due for another worker's scan.

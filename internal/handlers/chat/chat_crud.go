@@ -19,6 +19,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/launch"
 	"github.com/reliant-labs/reliant/internal/logging"
+	"github.com/reliant-labs/reliant/internal/runstart"
 )
 
 // startChatIDNamespace derives the id of a chat a client named its first
@@ -126,6 +127,20 @@ func (s *Service) startChat(
 		// Attached projects are written with the chat, against the machine
 		// it was pinned to, before its first turn (chat_projects.go).
 		spec.OnChatCreated = s.attachStartProjects(userID, msg.GetAttachedProjectIds())
+		// A Reliant Engine run for one of the app's end users: the run
+		// service resolved it in the app's org and put it on ctx
+		// (runstart.WithEndUser); no request field can name one.
+		if endUserID, ok := runstart.EndUserFrom(ctx); ok {
+			spec.EndUserID = &endUserID
+		}
+		// The published workflow version it runs, and the Engine app that
+		// started it: put on ctx by the run service, from an Engine start.
+		if pin, ok := runstart.CatalogPinFrom(ctx); ok {
+			spec.CatalogPin = pin
+		}
+		if appID, ok := runstart.EngineAppFrom(ctx); ok {
+			spec.EngineAppID = &appID
+		}
 	}
 
 	// A chat with no machine by design: there is nothing to choose, validate

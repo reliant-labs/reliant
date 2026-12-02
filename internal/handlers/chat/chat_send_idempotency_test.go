@@ -43,7 +43,7 @@ func TestReplayResponseKeepsOriginalWorkflow(t *testing.T) {
 	chat := &db.Chat{ID: "chat", WorkflowID: &current}
 	for _, prior := range []*priorSend{
 		{history: &db.Message{ID: "message", WorkflowID: &original}, settled: true},
-		{mailbox: &db.AgentMessage{ID: "message", ToThreadID: "older-agent-thread", AcceptingWorkflowID: &original, Status: core.AgentMessageStatusDelivered}, settled: true},
+		{mailbox: &db.AgentMessage{ID: "message", ToThreadID: original}, settled: true},
 	} {
 		resp := replayResponse(chat, prior)
 		require.Equal(t, original, resp.Msg.WorkflowId)

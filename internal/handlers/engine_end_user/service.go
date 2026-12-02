@@ -32,7 +32,7 @@ type Lifecycle interface {
 // per-org `engine` entitlement, dev-docs/design/reliant-engine.md D14):
 // nil when it may, else the refusal to answer with. It is stream 1's
 // (reliant.engine.v1 EngineRunService), which owns the entitlement; until it
-// is wired requests fail closed.
+// is wired every org with an app key may manage its end users.
 type EngineGate interface {
 	RequireEngine(ctx context.Context, orgID string) error
 }
@@ -54,7 +54,8 @@ type Deps struct {
 	// TenantEndUser (internal/vault/vault.go; engine design §4.2).
 	// endusers.NoShred today: slice 1 seals nothing per end user.
 	Shredder endusers.Shredder
-	// Gate refuses an org without Reliant Engine. nil refuses all requests.
+	// Gate refuses an org without Reliant Engine. nil admits every org
+	// (EngineGate).
 	//
 	// forge:optional-dep
 	Gate EngineGate

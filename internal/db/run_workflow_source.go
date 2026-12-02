@@ -23,7 +23,22 @@ const (
 	// RunSourceNone is a run with no project: it resolves builtins and its
 	// owner's account workflows only.
 	RunSourceNone RunSourceKind = "none"
+	// RunSourcePublished is one version of a workflow published to the
+	// org's catalog (internal/workflowcatalog): the run's root, children and
+	// presets come from that version's bundle, with no machine involved.
+	RunSourcePublished RunSourceKind = "published"
 )
+
+// RunPublishedVersion is the published workflow version a run is pinned to
+// (RunSourcePublished).
+type RunPublishedVersion struct {
+	OrgID     string `json:"org_id"`
+	Name      string `json:"name"`
+	Version   int    `json:"version"`
+	VersionID string `json:"version_id"`
+	// BundleHash is the version's content hash (workflowcatalog.BundleHash).
+	BundleHash string `json:"bundle_hash"`
+}
 
 // RunWorkflowSource is where a run's definitions come from (#1829 stage 1c),
 // as the run's root load describes it and its "started" status records it:
@@ -48,9 +63,28 @@ type RunWorkflowSource struct {
 	// Repos is the git state DaemonID's files were synced from, as the
 	// machine reported it; nil when it reported none.
 	Repos []config.SyncedRepoState `json:"repos,omitempty"`
+	// Published is the catalog version the run is pinned to
+	// (RunSourcePublished only).
+	Published *RunPublishedVersion `json:"published,omitempty"`
 	// Root is the definition the run's root ref resolved to.
 	Root RunRootDefinition `json:"root"`
+	// ApprovalDecider is the root definition's `approval.decider`
+	// (Workflow.approval, Reliant Engine §4.4): "end_user", "org_member", or
+	// "" when it declares none. It governs every approval of the run, and the
+	// API reads it here when one is decided (store.RunApprovalDeciders).
+	ApprovalDecider string `json:"approval_decider,omitempty"`
 }
+
+// The values of RunWorkflowSource.ApprovalDecider, and of a workflow's
+// `approval.decider`.
+const (
+	// ApprovalDeciderEndUser is today's rules, and the default: the chat's
+	// owner decides in the app, and an Engine run's end user through Engine.
+	ApprovalDeciderEndUser = "end_user"
+	// ApprovalDeciderOrgMember is a live member of the run's org, as a
+	// person in the app; Engine refuses its end users.
+	ApprovalDeciderOrgMember = "org_member"
+)
 
 // RunRootDefinition is the definition a run's root ref resolved to.
 type RunRootDefinition struct {

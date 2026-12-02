@@ -10,7 +10,6 @@ import (
 	fat "github.com/reliant-labs/forge/pkg/accesstoken"
 	"github.com/reliant-labs/forge/pkg/authn"
 	"github.com/reliant-labs/forge/pkg/svcerr"
-	"github.com/reliant-labs/forge/pkg/testkit"
 	"github.com/stretchr/testify/require"
 	"google.golang.org/protobuf/types/known/durationpb"
 
@@ -23,7 +22,6 @@ import (
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/store/storetest"
 	"github.com/reliant-labs/reliant/internal/tokenauthority"
-	"github.com/reliant-labs/reliant/pkg/config"
 )
 
 // fixture is the service over a real database and the in-memory token
@@ -53,9 +51,7 @@ func newFixture(t *testing.T, tokens engine_end_user.Tokens) *fixture {
 		tokens = f.authority
 	}
 	f.svc = engine_end_user.NewTestEngineEndUser(t, engine_end_user.WithEngineEndUserDeps(engine_end_user.Deps{
-		Logger: testkit.Logger(t), Config: config.Defaults(),
 		EndUsers: f.users, Tokens: tokens, Shredder: f.shred,
-		Lifecycle: store.NewEngineEndUserExtStore(f.env.ORM), Gate: gate{},
 	}))
 	var err error
 	f.acmeKey, err = tokenauthority.MintMemoryServiceAccountKey(f.authority, "acme", "svc-acme", fat.ScopeRunsStart, fat.ScopeRunsRead)
@@ -368,10 +364,8 @@ func TestEngineGateRefusesFirst(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t, nil)
 	gated := engine_end_user.NewTestEngineEndUser(t, engine_end_user.WithEngineEndUserDeps(engine_end_user.Deps{
-		Logger: testkit.Logger(t), Config: config.Defaults(),
 		EndUsers: f.users, Tokens: f.authority, Shredder: f.shred,
-		Lifecycle: store.NewEngineEndUserExtStore(f.env.ORM),
-		Gate:      gate{err: svcerr.WithReason(svcerr.PermissionDenied("Reliant Engine is not enabled"), "engine_not_enabled")},
+		Gate: gate{err: svcerr.WithReason(svcerr.PermissionDenied("Reliant Engine is not enabled"), "engine_not_enabled")},
 	}))
 	for rpc, err := range allRPCs(f.as(t, f.acmeKey.Plaintext), gated, "eu") {
 		require.Equal(t, connect.CodePermissionDenied, svcerr.Code(err), "%s: %v", rpc, err)

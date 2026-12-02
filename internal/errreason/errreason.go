@@ -98,6 +98,16 @@ const (
 	// IdempotencyKeyInFlight: a StartRun whose idempotency_key names a start
 	// of the same request that is still in progress. Aborted; retry it.
 	IdempotencyKeyInFlight = "idempotency_key_in_flight"
+
+	// EngineNotEnabled: a reliant.engine.v1 rpc from an org that has not
+	// been granted Reliant Engine (the org entitlement "engine", D14).
+	// PermissionDenied; access is by request.
+	EngineNotEnabled = "engine_not_enabled"
+	// NoMachine: a reliant.engine.v1 StartRun asked for no machine
+	// (Compute.no_machine) for a published workflow version that needs one
+	// (a shell command, a file edit). FailedPrecondition; start it on the
+	// app's machine (Compute.daemon_id) instead.
+	NoMachine = "no_machine"
 	// RateLimited: a service account's key, or its org's keys together, are
 	// at one of their run-start limits (internal/runlimit): runs started per
 	// minute, or runs pending or active at once. ResourceExhausted; nothing

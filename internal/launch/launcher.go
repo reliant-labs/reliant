@@ -235,9 +235,14 @@ func (l *Launcher) launch(ctx context.Context, ev Event, spec Spec) (*Result, er
 	userContent, systemMessages, hasUserContent := splitSeedMessages(spec.Messages)
 	seed := seedContent{userContent: userContent, systemMessages: systemMessages, hasUserContent: hasUserContent}
 
-	// Require at least one user message or attachments
+	// Require at least one user message or attachments. A run of a published
+	// workflow version (Reliant Engine) is seeded by its inputs alone: Engine's
+	// StartRun carries no message, and with none there is nothing to title.
 	if !hasUserContent && len(spec.Attachments) == 0 {
-		return nil, &ValidationError{Reason: "at least one user message or attachment is required"}
+		if !db.IsPublishedPin(spec.CatalogPin) {
+			return nil, &ValidationError{Reason: "at least one user message or attachment is required"}
+		}
+		spec.GenerateTitle = false
 	}
 
 	if spec.NoMachine && spec.DaemonID != "" {
@@ -358,6 +363,7 @@ func (l *Launcher) launchNew(ctx context.Context, ev Event, spec Spec, seed seed
 		// The Engine end user the chat is started for; its runs inherit it
 		// on insert (workflows_inherit_chat_org).
 		EndUserID:    spec.EndUserID,
+		EngineAppID:  spec.EngineAppID,
 		WorkflowName: &workflowName,
 		State:        db.ChatStateIdle,
 		// Who started it decides whether it is a conversation (the chat
@@ -414,7 +420,9 @@ func (l *Launcher) launchNew(ctx context.Context, ev Event, spec Spec, seed seed
 	// Explicit attended runs (CLI and Run now) use the same immutable
 	// snapshot for admission, their recorded provenance, and execution.
 	// An ordinary chat's selection and continuation semantics are unchanged.
-	if ev.Kind == core.TriggerEventKindCLIRun || ev.Kind == core.TriggerEventKindManualRun {
+	// A launch already pinned to a published workflow version
+	// (db.PublishedCatalogPin) keeps that version: it IS the definition.
+	if (ev.Kind == core.TriggerEventKindCLIRun || ev.Kind == core.TriggerEventKindManualRun) && !db.IsPublishedPin(spec.CatalogPin) {
 		pin, definition, err := l.pinAttendedDefinition(ctx, chat, workflowName)
 		if err != nil {
 			return nil, err

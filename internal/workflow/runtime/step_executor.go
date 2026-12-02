@@ -541,6 +541,13 @@ func (e *StepExecutor) HandleCompletion(running *RunningStep) *StepEvent {
 	// Whether the step's failure, if any, is the activity's own: the activity
 	// wrapper has then written the failed attempt already.
 	activityFailed := stepEvent != nil && stepEvent.Error != nil
+	// An Engine run reports the node once its activity has succeeded
+	// (node_metering.go); a failed, cancelled or tolerated execution is not
+	// charged, and a re-dispatch after one is the execution that is. A
+	// compute node runs no activity: it is the interpreter's, like a loop.
+	if stepEvent != nil && !activityFailed && running.ActivityName != computeActivityName {
+		reportNodeExecution(e.ctx, e.execContext, joinNodePath(e.nodePathPrefix, running.StepID), running.Node.GetType())
+	}
 	if machine, _, _ := machineStepTools(running.Node.GetType(), nil); machine {
 		e.pauseCtrl.MachineStepDone(e.ctx, e.daemonSelector(running.Node))
 	}
@@ -1432,6 +1439,8 @@ func (e *StepExecutor) buildRuntimeContext(node *reliantv1.Node) types.RuntimeCo
 	}
 	// The run this node belongs to, for the worker's spans (run_telemetry.go).
 	rtx.Telemetry = e.runtimeTelemetry()
+	// Who the node's charges belong to: the root run's (node_metering.go).
+	rtx.Attribution = runAttributionFrom(e.ctx)
 	// The run's CPU weight, for the cgroups of the commands its tools start
 	// (run_cpu_weight.go).
 	rtx.CPUWeight = runCPUWeightFrom(e.ctx)
