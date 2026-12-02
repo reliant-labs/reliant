@@ -336,6 +336,11 @@ func (s *Service) createProjectForRepo(
 	if err := s.deps.Repo.CreateProject(ctx, project); err != nil {
 		return nil, svcerr.WrapOr(err, svcerr.Internal("failed to create project"))
 	}
+	// Every project has its main worktree from birth (ListWorktrees no
+	// longer creates it as it reads). Best effort, as in CreateProject.
+	if err := s.deps.Repo.EnsureMainWorktree(ctx, project.ID); err != nil {
+		logging.ErrorContext(ctx, "CreateProjectFromRepo: failed to create the main worktree", "error", err, "project_id", project.ID)
+	}
 	return project, nil
 }
 
