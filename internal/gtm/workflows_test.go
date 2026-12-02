@@ -393,6 +393,21 @@ func TestWorkflowTemplates(t *testing.T) {
 		require.ErrorIs(t, err, ErrInvalidArgument)
 	})
 
+	// A reply watcher works for no one campaign (one per mailbox), so its
+	// definition needs no campaign_id; it cannot then become another
+	// purpose's, whose definition must name the campaign.
+	t.Run("a reply watcher's definition needs no campaign_id, and keeps its purpose", func(t *testing.T) {
+		def := "name: watch\nnodes: []\n"
+		res, err := f.svc.UpsertWorkflowTemplate(ctx(), person, UpsertWorkflowTemplateInput{Key: "watch", Name: ptr("Watch"), Purpose: ptr(WorkflowReplyWatcher), Definition: ptr(def)})
+		require.NoError(t, err)
+		_, err = f.svc.UpsertWorkflowTemplate(ctx(), person, UpsertWorkflowTemplateInput{ID: res.Template.ID, ExpectedRevision: res.Template.Revision, Purpose: ptr(WorkflowOther)})
+		require.ErrorIs(t, err, ErrInvalidArgument, "its definition names no campaign")
+		_, err = f.svc.UpsertWorkflowTemplate(ctx(), person, UpsertWorkflowTemplateInput{ID: res.Template.ID, ExpectedRevision: res.Template.Revision, Definition: ptr("name: watch2\nnodes: []\n")})
+		require.NoError(t, err, "a change that gives no purpose is checked for the stored one")
+		_, err = f.svc.UpsertWorkflowTemplate(ctx(), person, UpsertWorkflowTemplateInput{Key: "other", Name: ptr("Other"), Purpose: ptr(WorkflowOther), Definition: ptr(def)})
+		require.ErrorIs(t, err, ErrInvalidArgument, "any other purpose's must name the campaign")
+	})
+
 	t.Run("an unknown key is not found", func(t *testing.T) {
 		_, err := f.svc.GetWorkflowTemplate(ctx(), person, GetWorkflowTemplateInput{Key: "nope"})
 		require.ErrorIs(t, err, ErrNotFound)
@@ -429,21 +444,24 @@ func TestWorkflowTemplateSeedRefresh(t *testing.T) {
 	}
 }
 
-// Every seed: a purpose, YAML that declares inputs.campaign_id and never
-// enables itself, and (but the per-message reply watcher) a prompt that
-// starts from the campaign brief. Nothing org-specific in a public repo.
+// Every seed: a purpose, YAML that declares inputs.campaign_id (but the
+// per-mailbox reply watcher, which has none) and never enables itself, and
+// (but the reply watcher) a prompt that starts from the campaign brief. Nothing org-specific in a public repo.
 func TestDefaultWorkflowTemplatesShape(t *testing.T) {
 	purposes := map[WorkflowPurpose]bool{}
 	for _, d := range DefaultWorkflowTemplates() {
 		t.Run(d.Key, func(t *testing.T) {
-			require.NoError(t, CheckWorkflowTemplateDefinition(d.Definition))
+			require.NoError(t, CheckWorkflowTemplateDefinition(d.Purpose, d.Definition))
 			assert.True(t, workflowTemplateKey.MatchString(d.Key))
 			assert.Positive(t, d.Version)
 			assert.Equal(t, RequiredTools(d.Definition), d.RequiredTools, "RequiredTools lists what the definition names")
 			assert.True(t, !d.NeedsMCP || d.NeedsMachine, "MCP needs a machine")
 			assert.Contains(t, d.DescriptionMD, "Enable it in a GTM project you own. Create one if you don't have one; it needs no repo.")
 			assert.NotContains(t, d.Definition, "enabled:")
-			if d.Purpose != WorkflowReplyWatcher {
+			if d.Purpose == WorkflowReplyWatcher {
+				assert.NotContains(t, d.Definition, "campaign_id", "one per mailbox: no campaign to name")
+				assert.Contains(t, d.DescriptionMD, "stored where every member of the org can read them")
+			} else {
 				assert.Contains(t, d.Definition, "{{ inputs.campaign_id }}")
 				assert.Contains(t, d.Definition, "get_gtm_campaign_brief", "a run reads the brief first")
 			}
@@ -470,6 +488,8 @@ func TestRequiredTools(t *testing.T) {
 	def := "name: x\nnodes:\n  - id: a\n    args:\n      tools: [b_tool, \"tag:web\", \"mcp__apollo__*\", \"mcp__crm__x\", \"!shell\", \"gtm_*\", \"{{ inputs.tools }}\", a_tool]\n  - id: b\n    args:\n      tools: [a_tool, c_tool]\n"
 	assert.Equal(t, []string{"a_tool", "b_tool", "c_tool"}, RequiredTools(def))
 	assert.Empty(t, RequiredTools("- not: [a mapping"))
+	invoke := "name: x\nnodes:\n  - id: a\n    type: invoke_tool\n    tool: d_tool\n  - id: b\n    type: compute\n    tool: not_a_tool\n"
+	assert.Equal(t, []string{"d_tool"}, RequiredTools(invoke), "an invoke_tool node's tool, and only its")
 }
 
 // An org-less workflow that took another org between the read and the stamp:

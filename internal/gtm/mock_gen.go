@@ -19,7 +19,7 @@ import (
 )
 
 // forge:section MockService
-// forge:hash=ab2dc681536c12a0a9916b7f9a72290d5584d00bf6683910421a046e78f4f66b
+// forge:hash=9d1900b620cdb1067de6fcb84c4819c25cb456e549967629b1a23f98363ef25c
 
 // MockService is a test mock for the Service interface.
 //
@@ -47,6 +47,7 @@ type MockService struct {
 	ListGmailSendAsFunc            func(context.Context, Actor, ListGmailSendAsInput) (SendAsList, error)
 	GetItemThreadFunc              func(context.Context, Actor, GetItemThreadInput) (ItemThread, error)
 	DismissItemResponseFunc        func(context.Context, Actor, DismissItemResponseInput) (ThreadState, error)
+	RecordReplyFunc                func(context.Context, Actor, RecordReplyInput) (RecordReplyResult, error)
 	GetApprovalSettingsFunc        func(context.Context, Actor) (ApprovalSettings, error)
 	SetAutoRulesPausedFunc         func(context.Context, Actor, bool) (ApprovalSettings, error)
 	SetAutoSendCapsFunc            func(context.Context, Actor, int32, int32) (ApprovalSettings, error)
@@ -272,6 +273,15 @@ func (m *MockService) DismissItemResponse(ctx context.Context, actor Actor, in D
 		return m.DismissItemResponseFunc(ctx, actor, in)
 	}
 	return ThreadState{}, contractkit.MockNotSet("MockService", "DismissItemResponse")
+}
+
+// RecordReply records the call and delegates to RecordReplyFunc when set.
+func (m *MockService) RecordReply(ctx context.Context, actor Actor, in RecordReplyInput) (RecordReplyResult, error) {
+	m.Recorder.Record("RecordReply", ctx, actor, in)
+	if m.RecordReplyFunc != nil {
+		return m.RecordReplyFunc(ctx, actor, in)
+	}
+	return RecordReplyResult{}, contractkit.MockNotSet("MockService", "RecordReply")
 }
 
 // GetApprovalSettings records the call and delegates to GetApprovalSettingsFunc when set.
@@ -1289,6 +1299,28 @@ func (m *MockService) DismissItemResponseCalls() []MockServiceDismissItemRespons
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.Actor, _ = c.Args[1].(Actor)
 		r.In, _ = c.Args[2].(DismissItemResponseInput)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServiceRecordReplyCall is one recorded call of MockService.RecordReply, one
+// field per parameter.
+type MockServiceRecordReplyCall struct {
+	Ctx   context.Context
+	Actor Actor
+	In    RecordReplyInput
+}
+
+// RecordReplyCalls returns every recorded RecordReply call, oldest first, with
+// its arguments typed. It reads the same log as Calls("RecordReply").
+func (m *MockService) RecordReplyCalls() []MockServiceRecordReplyCall {
+	var out []MockServiceRecordReplyCall
+	for _, c := range m.Recorder.Calls("RecordReply") {
+		var r MockServiceRecordReplyCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Actor, _ = c.Args[1].(Actor)
+		r.In, _ = c.Args[2].(RecordReplyInput)
 		out = append(out, r)
 	}
 	return out
@@ -3637,7 +3669,7 @@ func (m *MockSentFromReader) SentFromCalls() []MockSentFromReaderSentFromCall {
 var _ SentFromReader = (*MockSentFromReader)(nil)
 
 // forge:section MockStore
-// forge:hash=0d7cf9b95a78e16c58b92e55e7b52ccc140887598ebd23ccf23bc5c18fd115f2
+// forge:hash=a5b658c29ee36fec2c06b5119c2ea646e4855cc69ea756f6479d4eaf15a5c3fa
 
 // MockStore is a test mock for the Store interface.
 //
@@ -3685,6 +3717,7 @@ type MockStore struct {
 	PutEmailMessagesFunc              func(context.Context, []*store.GtmEmailMessage) (int, error)
 	ListEmailMessagesFunc             func(context.Context, string, string, int) ([]*store.GtmEmailMessage, error)
 	RecordThreadIDFunc                func(context.Context, string, string, string) error
+	ListSentItemsInThreadFunc         func(context.Context, string, string, string) ([]*store.GtmItem, error)
 	SetItemReplyStateFunc             func(context.Context, string, string, bool, *time.Time) error
 	DismissItemResponseFunc           func(context.Context, string, string, string, time.Time) error
 	GetPositioningFunc                func(context.Context, string) (*store.GtmPositioning, error)
@@ -4113,6 +4146,15 @@ func (m *MockStore) RecordThreadID(ctx context.Context, orgID string, itemID str
 		return m.RecordThreadIDFunc(ctx, orgID, itemID, threadID)
 	}
 	return contractkit.MockNotSet("MockStore", "RecordThreadID")
+}
+
+// ListSentItemsInThread records the call and delegates to ListSentItemsInThreadFunc when set.
+func (m *MockStore) ListSentItemsInThread(ctx context.Context, orgID string, threadID string, sentBy string) ([]*store.GtmItem, error) {
+	m.Recorder.Record("ListSentItemsInThread", ctx, orgID, threadID, sentBy)
+	if m.ListSentItemsInThreadFunc != nil {
+		return m.ListSentItemsInThreadFunc(ctx, orgID, threadID, sentBy)
+	}
+	return nil, contractkit.MockNotSet("MockStore", "ListSentItemsInThread")
 }
 
 // SetItemReplyState records the call and delegates to SetItemReplyStateFunc when set.
@@ -5809,6 +5851,30 @@ func (m *MockStore) RecordThreadIDCalls() []MockStoreRecordThreadIDCall {
 		r.OrgID, _ = c.Args[1].(string)
 		r.ItemID, _ = c.Args[2].(string)
 		r.ThreadID, _ = c.Args[3].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockStoreListSentItemsInThreadCall is one recorded call of MockStore.ListSentItemsInThread, one
+// field per parameter.
+type MockStoreListSentItemsInThreadCall struct {
+	Ctx      context.Context
+	OrgID    string
+	ThreadID string
+	SentBy   string
+}
+
+// ListSentItemsInThreadCalls returns every recorded ListSentItemsInThread call, oldest first, with
+// its arguments typed. It reads the same log as Calls("ListSentItemsInThread").
+func (m *MockStore) ListSentItemsInThreadCalls() []MockStoreListSentItemsInThreadCall {
+	var out []MockStoreListSentItemsInThreadCall
+	for _, c := range m.Recorder.Calls("ListSentItemsInThread") {
+		var r MockStoreListSentItemsInThreadCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.OrgID, _ = c.Args[1].(string)
+		r.ThreadID, _ = c.Args[2].(string)
+		r.SentBy, _ = c.Args[3].(string)
 		out = append(out, r)
 	}
 	return out
