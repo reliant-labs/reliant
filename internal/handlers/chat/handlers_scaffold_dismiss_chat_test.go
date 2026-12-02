@@ -10,12 +10,13 @@ import (
 	pb "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/chataccess/chataccesstest"
 	chat "github.com/reliant-labs/reliant/internal/handlers/chat"
+	"github.com/reliant-labs/reliant/internal/projectaccess"
 )
 
 func TestDismissChat_Generated(t *testing.T) {
 	t.Parallel()
 
-	svc := chat.NewTestChat(t, chat.WithChatDeps(chat.Deps{ChatLists: &chat.MockChatLists{}, StepExecutions: &chat.MockStepExecutions{}, TriggerReads: &chat.MockTriggerReads{}, MessageReads: &chat.MockMessageReads{}, ContentBlockReads: &chat.MockContentBlockReads{}, Repo: newChatRepo(), Chats: chataccesstest.For(newChatRepo())}))
+	svc := chat.NewTestChat(t, chat.WithChatDeps(chat.Deps{ChatLists: &chat.MockChatLists{}, StepExecutions: &chat.MockStepExecutions{}, TriggerReads: &chat.MockTriggerReads{}, MessageReads: &chat.MockMessageReads{}, ContentBlockReads: &chat.MockContentBlockReads{}, Repo: newChatRepo(), Projects: &projectaccess.MockService{}, Chats: chataccesstest.For(newChatRepo())}))
 
 	tdd.RunRPCCases(t, []tdd.RPCCase[pb.DismissChatRequest, pb.DismissChatResponse]{
 		{
