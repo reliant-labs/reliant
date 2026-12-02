@@ -380,6 +380,8 @@ tools daemon, authenticating, and working with workflows.
 | [`reliant forge ml eval check`](#reliant-forge-ml-eval-check) | Compare a candidate's eval results with a baseline's: exit 0 pass, 1 regressed, 2 not proven |
 | [`reliant forge ml eval record`](#reliant-forge-ml-eval-record) | Send an eval verdict (and its per-segment results) to the env's control plane |
 | [`reliant forge ml eval run`](#reliant-forge-ml-eval-run) | Run an eval suite's harness as a Job in the env's cluster against an endpoint, and save its results |
+| [`reliant forge ml model`](#reliant-forge-ml-model) | Models as release artifacts: push a model directory as a ModelPack OCI artifact |
+| [`reliant forge ml model push`](#reliant-forge-ml-model-push) | Pack a model directory as a ModelPack OCI artifact, push it, and print its digest-pinned ref |
 | [`reliant forge obs`](#reliant-forge-obs) | Ask what happened: logs, traces, endpoints, metrics, SQL, profiles and alerts |
 | [`reliant forge obs alerts`](#reliant-forge-obs-alerts) | Alert rules declared for an environment |
 | [`reliant forge obs alerts check`](#reliant-forge-obs-alerts-check) | Evaluate the env's alert rules against the local ClickStack and print what would fire |
@@ -9830,6 +9832,12 @@ JSON schema forge.env.releases.show/v1. --fields takes dotted paths of:
   migrations
   migrations.path
   migrations.status
+  models
+  models.digest
+  models.modelcar_digest
+  models.modelcar_repository
+  models.name
+  models.repository
   pull_requests
   suggested
   warnings
@@ -15167,6 +15175,7 @@ reliant forge ml [flags]
 |---------|-------------|
 | [`discover`](#reliant-forge-ml-discover) | Read a cluster read-only and propose its ml.k: accelerators, what to adopt, what is optional, findings |
 | [`eval`](#reliant-forge-ml-eval) | Judge a model release on an eval suite: run the harness, check candidate against baseline, record the verdict |
+| [`model`](#reliant-forge-ml-model) | Models as release artifacts: push a model directory as a ModelPack OCI artifact |
 
 **Flags:**
 
@@ -15446,6 +15455,67 @@ reliant forge ml eval run <env> --suite <suite> --endpoint <url> [flags]
 | `--model-digest` | `string` | - | the model's digest (sha256:…), recorded in the results |
 | `--out` | `string` | - | write the results here instead of .forge/evals/<env>/<suite>/ |
 | `--suite` | `string` | - | the eval suite (Bundle.evals[].name) |
+
+---
+
+#### reliant forge ml model
+
+Models as release artifacts: push a model directory as a ModelPack OCI artifact
+
+```
+reliant forge ml model [flags]
+```
+
+**Subcommands:**
+
+| Command | Description |
+|---------|-------------|
+| [`push`](#reliant-forge-ml-model-push) | Pack a model directory as a ModelPack OCI artifact, push it, and print its digest-pinned ref |
+
+**Flags:**
+
+| Flag | Type | Default | Description |
+|------|------|---------|-------------|
+| `--allow-version-skew` | `bool` | - | Run even though this forge is not the forge_version forge.yaml pins (also FORGE_ALLOW_VERSION_SKEW=1) |
+
+---
+
+#### reliant forge ml model push
+
+Pack a model directory as a ModelPack OCI artifact, push it, and print its digest-pinned ref
+
+Pack a directory of model files (weights, tokenizer, config, chat template) as
+a ModelPack-style OCI artifact, one layer per file, push it to --repository, and
+print the digest-pinned reference. The digest is the model's identity: put the
+reference in the env's forge.Model {name = "<name>", ref = "<ref>"}, and every
+release cut records it in the release ledger, promoted by digest like an image.
+
+The manifest is a pure function of the files (no timestamp), so pushing an
+unchanged directory prints the same digest, and an unchanged weight shard is
+the same blob across versions. Dot-files and dot-directories are skipped; a
+symlink is refused. Pickle formats (.bin, .pt, .pth, .pkl, .ckpt) run code when
+loaded: they are pushed with a warning, and safetensors is preferred.
+
+Credentials are docker's (docker login, or a credential helper).
+
+  --name        the forge.Model name this push is for (required)
+  --repository  the OCI repository to push to, with no tag or digest (required)
+  --json        print the result document on stdout and nothing else
+
+Exit codes: 0 pushed; 1 bad input or a failed push.
+
+```
+reliant forge ml model push <dir> [flags]
+```
+
+**Flags:**
+
+| Flag | Type | Default | Description |
+|------|------|---------|-------------|
+| `--allow-version-skew` | `bool` | - | Run even though this forge is not the forge_version forge.yaml pins (also FORGE_ALLOW_VERSION_SKEW=1) |
+| `--json` | `bool` | - | Print the result document on stdout and nothing else |
+| `--name` | `string` | - | The forge.Model name this push is for |
+| `--repository` | `string` | - | OCI repository to push to (no tag or digest) |
 
 ---
 
@@ -19350,6 +19420,12 @@ JSON schema forge.obs.status/v1. --fields takes dotted paths of:
   current_release
   current_release.actor
   current_release.direction
+  current_release.models
+  current_release.models.digest
+  current_release.models.modelcar_digest
+  current_release.models.modelcar_repository
+  current_release.models.name
+  current_release.models.repository
   current_release.promoted_at
   current_release.promotion_id
   current_release.unsettled
@@ -23069,6 +23145,12 @@ JSON schema forge.env.releases.show/v1. --fields takes dotted paths of:
   migrations
   migrations.path
   migrations.status
+  models
+  models.digest
+  models.modelcar_digest
+  models.modelcar_repository
+  models.name
+  models.repository
   pull_requests
   suggested
   warnings
