@@ -32,6 +32,7 @@ func TestGtmCrmTools(t *testing.T) {
 		assert.Equal(t, gtmAgent, a)
 		assert.Equal(t, gtm.CRMPending, in.Status)
 		assert.Equal(t, 10, in.PageSize)
+		assert.True(t, in.ReadyOnly, "rows waiting on a record never fill the page")
 		return gtm.ListCrmOutboxResult{Rows: rows, Connector: conn}, nil
 	}
 	tool := newGTMTestTool(ToolListGtmCrmOutbox, m, nil)
@@ -71,6 +72,15 @@ func TestGtmCrmTools(t *testing.T) {
 		resp := runGTM(t, tool, gtmTestChat, `{"limit":100}`)
 		assert.LessOrEqual(t, len(resp.Content), MaxOutputSize)
 		assert.Equal(t, true, decodeGTM(t, resp)["more"])
+	})
+	t.Run("only waiting rows: stop, saying so", func(t *testing.T) {
+		m.ListCrmOutboxFunc = func(context.Context, gtm.Actor, gtm.ListCrmOutboxInput) (gtm.ListCrmOutboxResult, error) {
+			return gtm.ListCrmOutboxResult{Connector: conn, Waiting: 60}, nil
+		}
+		out := decodeGTM(t, runGTM(t, tool, gtmTestChat, `{}`))
+		assert.Empty(t, out["rows"])
+		assert.EqualValues(t, 60, out["waiting"])
+		assert.Contains(t, out["note"], "wait on a contact or account")
 	})
 	t.Run("a bad limit is refused", func(t *testing.T) {
 		assert.True(t, runGTM(t, tool, gtmTestChat, `{"limit":101}`).IsError)

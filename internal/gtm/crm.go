@@ -281,7 +281,9 @@ func prospectWordUpper(st ProspectStatus) string {
 // --- reading the outbox ---
 
 // ListCrmOutbox lists rows of a status (PENDING by default), oldest first,
-// each PENDING one rendered with the org's enabled connector.
+// each PENDING one rendered with the org's enabled connector. ReadyOnly
+// lists only the PENDING rows the sync can act on now (see
+// ListCrmOutboxInput).
 func (s *service) ListCrmOutbox(ctx context.Context, actor Actor, in ListCrmOutboxInput) (ListCrmOutboxResult, error) {
 	if err := s.admit(ctx, actor); err != nil {
 		return ListCrmOutboxResult{}, err
@@ -293,86 +295,198 @@ func (s *service) ListCrmOutbox(ctx context.Context, actor Actor, in ListCrmOutb
 	if !slices.Contains([]CRMOutboxStatus{CRMPending, CRMDone, CRMFailed, CRMSkipped}, status) {
 		return ListCrmOutboxResult{}, invalid("status", "unknown status")
 	}
+	if in.ReadyOnly && (status != CRMPending || in.PageToken != "") {
+		return ListCrmOutboxResult{}, invalid("ready_only", "lists the first PENDING rows only")
+	}
 	limit, offset, err := page(in.PageSize, in.PageToken, DefaultCRMOutboxPage, MaxCRMOutboxPage)
 	if err != nil {
 		return ListCrmOutboxResult{}, err
+	}
+	rc, err := s.crmRenderContextOf(ctx, actor.OrgID)
+	if err != nil {
+		return ListCrmOutboxResult{}, err
+	}
+	out := ListCrmOutboxResult{}
+	if rc != nil {
+		c := crmConnectorFromRow(rc.conn)
+		out.Connector = &c
+	}
+	if in.ReadyOnly && rc != nil {
+		// page asked for one row more than the page, to tell a next one.
+		return s.listReadyCRMOutbox(ctx, actor.OrgID, rc, limit-1, out)
 	}
 	rows, err := s.store.ListCRMOutbox(ctx, actor.OrgID, status, limit, offset)
 	if err != nil {
 		return ListCrmOutboxResult{}, err
 	}
-	rows, next := nextToken(rows, limit, offset)
-	out := ListCrmOutboxResult{Rows: make([]CRMOutboxRow, 0, len(rows)), NextPageToken: next}
-	conn, err := s.store.GetEnabledCRMConnector(ctx, actor.OrgID)
-	switch {
-	case errors.Is(err, ErrNotFound):
-		conn = nil
-	case err != nil:
-		return ListCrmOutboxResult{}, err
+	rows, out.NextPageToken = nextToken(rows, limit, offset)
+	out.Rows = make([]CRMOutboxRow, 0, len(rows))
+	var rendered []CRMRendered
+	if rc != nil && status == CRMPending {
+		if rendered, err = s.renderCRMRows(ctx, actor.OrgID, rc, rows); err != nil {
+			return ListCrmOutboxResult{}, err
+		}
 	}
-	var mapping CRMMapping
-	var mappingErr error
-	var setup CRMSetupState
-	if conn != nil {
-		c := crmConnectorFromRow(conn)
-		out.Connector = &c
-		mapping, mappingErr = ParseCRMMapping(c.MappingJSON)
-		setup = crmSetupStateOf(conn.SetupState)
-	}
-	for _, r := range rows {
+	for i, r := range rows {
 		row := crmOutboxFromRow(r)
-		if conn != nil && status == CRMPending {
-			rendered, err := s.renderCRMRow(ctx, mapping, mappingErr, conn.InstructionsMd, setup, r)
-			if err != nil {
-				return ListCrmOutboxResult{}, err
-			}
-			row.Rendered = &rendered
+		if rendered != nil {
+			row.Rendered = &rendered[i]
 		}
 		out.Rows = append(out.Rows, row)
 	}
 	return out, nil
 }
 
-// renderCRMRow renders r with the connector's mapping, reading the CRM ids
-// GTM holds now for its contact and account, and what its setup found.
-func (s *service) renderCRMRow(ctx context.Context, m CRMMapping, mappingErr error, instructions string, setup CRMSetupState, r *store.GtmCrmOutbox) (CRMRendered, error) {
-	if mappingErr != nil {
+// listReadyCRMOutbox is ListCrmOutbox's ReadyOnly: the oldest PENDING rows
+// that do not wait on a CRM record id, scanning past those that do (at
+// most maxCRMOutboxScan rows), so a page full of waiting rows can never
+// hide the upsert they wait on.
+func (s *service) listReadyCRMOutbox(ctx context.Context, orgID string, rc *crmRenderContext, limit int, out ListCrmOutboxResult) (ListCrmOutboxResult, error) {
+	out.Rows = make([]CRMOutboxRow, 0, limit)
+	for offset := 0; offset < maxCRMOutboxScan; {
+		batch, err := s.store.ListCRMOutbox(ctx, orgID, CRMPending, MaxCRMOutboxPage, offset)
+		if err != nil {
+			return ListCrmOutboxResult{}, err
+		}
+		rendered, err := s.renderCRMRows(ctx, orgID, rc, batch)
+		if err != nil {
+			return ListCrmOutboxResult{}, err
+		}
+		for i, r := range batch {
+			if rendered[i].WaitingOn != "" {
+				out.Waiting++
+				continue
+			}
+			if len(out.Rows) == limit {
+				out.More = true
+				return out, nil
+			}
+			row := crmOutboxFromRow(r)
+			row.Rendered = &rendered[i]
+			out.Rows = append(out.Rows, row)
+		}
+		if len(batch) < MaxCRMOutboxPage {
+			return out, nil
+		}
+		offset += len(batch)
+	}
+	// Scanned as far as one call does: a later call, after the rows
+	// listed are settled, reaches the rest.
+	out.More = len(out.Rows) > 0
+	return out, nil
+}
+
+// crmRenderContext is what a row renders with: the enabled connector, its
+// parsed mapping and what its setup found.
+type crmRenderContext struct {
+	conn       *store.GtmCrmConnector
+	mapping    CRMMapping
+	mappingErr error
+	setup      CRMSetupState
+}
+
+// crmRenderContextOf is orgID's render context; nil when no connector is
+// enabled (nothing renders).
+func (s *service) crmRenderContextOf(ctx context.Context, orgID string) (*crmRenderContext, error) {
+	conn, err := s.store.GetEnabledCRMConnector(ctx, orgID)
+	switch {
+	case errors.Is(err, ErrNotFound):
+		return nil, nil
+	case err != nil:
+		return nil, err
+	}
+	rc := &crmRenderContext{conn: conn, setup: crmSetupStateOf(conn.SetupState)}
+	rc.mapping, rc.mappingErr = ParseCRMMapping(string(conn.Mapping))
+	if rc.mappingErr != nil {
 		// A stored mapping that no longer parses (it is checked on save):
 		// the instructions stand in for every verb.
-		m = CRMMapping{}
+		rc.mapping = CRMMapping{}
 	}
-	var p CRMPayload
-	if err := json.Unmarshal(r.Payload, &p); err != nil {
-		return CRMRendered{Verb: crmVerbOf(CRMOutboxKind(r.Kind)), SkipReason: "the row's payload does not read"}, nil
+	return rc, nil
+}
+
+// renderCRMRows renders rows with rc, reading the CRM ids GTM holds now for
+// their contacts and accounts in one read of each per call.
+func (s *service) renderCRMRows(ctx context.Context, orgID string, rc *crmRenderContext, rows []*store.GtmCrmOutbox) ([]CRMRendered, error) {
+	payloads := make([]*CRMPayload, len(rows))
+	var contactIDs []string
+	for i, r := range rows {
+		var p CRMPayload
+		if json.Unmarshal(r.Payload, &p) != nil {
+			continue
+		}
+		payloads[i] = &p
+		if p.Contact != nil {
+			contactIDs = append(contactIDs, p.Contact.ID)
+		}
 	}
-	var contactCRM, accountCRM string
-	if p.Contact != nil {
-		c, err := s.store.GetContact(ctx, r.OrgID, p.Contact.ID)
-		switch {
-		case err == nil:
-			contactCRM = c.CrmID
-			if p.Account == nil && c.AccountID != nil {
+	contacts := map[string]*store.GtmContact{}
+	if len(contactIDs) > 0 {
+		found, err := s.store.GetContactsByID(ctx, orgID, uniqueStrings(contactIDs))
+		if err != nil {
+			return nil, err
+		}
+		for _, c := range found {
+			contacts[c.ID] = c
+		}
+	}
+	var accountIDs []string
+	for _, p := range payloads {
+		if p == nil {
+			continue
+		}
+		if p.Contact != nil && p.Account == nil {
+			if c := contacts[p.Contact.ID]; c != nil && c.AccountID != nil {
 				p.Account = &CRMAccountPayload{ID: *c.AccountID}
 			}
-		case !errors.Is(err, ErrNotFound):
-			return CRMRendered{}, err
+		}
+		if p.Account != nil {
+			accountIDs = append(accountIDs, p.Account.ID)
 		}
 	}
-	if p.Account != nil {
-		a, err := s.store.GetAccount(ctx, r.OrgID, p.Account.ID)
-		switch {
-		case err == nil:
-			accountCRM = a.CrmID
-			if p.Account.Name == "" && p.Account.Domain == "" {
-				p.Account = crmAccount(a)
+	accounts := map[string]*store.GtmAccount{}
+	if len(accountIDs) > 0 {
+		found, err := s.store.GetAccountsByID(ctx, orgID, uniqueStrings(accountIDs))
+		if err != nil {
+			return nil, err
+		}
+		for _, a := range found {
+			accounts[a.ID] = a
+		}
+	}
+	out := make([]CRMRendered, len(rows))
+	for i, r := range rows {
+		kind := CRMOutboxKind(r.Kind)
+		p := payloads[i]
+		if p == nil {
+			out[i] = CRMRendered{Verb: crmVerbOf(kind), SkipReason: "the row's payload does not read"}
+			continue
+		}
+		var contactCRM, accountCRM string
+		if p.Contact != nil {
+			if c := contacts[p.Contact.ID]; c != nil {
+				contactCRM = c.CrmID
 			}
-		case !errors.Is(err, ErrNotFound):
-			return CRMRendered{}, err
 		}
+		if p.Account != nil {
+			if a := accounts[p.Account.ID]; a != nil {
+				accountCRM = a.CrmID
+				if p.Account.Name == "" && p.Account.Domain == "" {
+					p.Account = crmAccount(a)
+				}
+			}
+		}
+		vars := crmVarsOf(r.ID, kind, r.CreatedAt, *p, contactCRM, accountCRM)
+		vars["crm.owner_member_id"] = crmClean(rc.setup.OwnerMemberID, maxCRMValueLen, false)
+		out[i] = renderCRM(rc.mapping, rc.conn.InstructionsMd, kind, vars)
 	}
-	vars := crmVarsOf(r.ID, CRMOutboxKind(r.Kind), r.CreatedAt, p, contactCRM, accountCRM)
-	vars["crm.owner_member_id"] = crmClean(setup.OwnerMemberID, maxCRMValueLen, false)
-	return renderCRM(m, instructions, CRMOutboxKind(r.Kind), vars), nil
+	return out, nil
+}
+
+func uniqueStrings(v []string) []string {
+	out := slices.Clone(v)
+	slices.Sort(out)
+	return slices.Compact(out)
 }
 
 // crmVarsOf are a row's template values: its payload, cleaned of control
@@ -478,6 +592,12 @@ func (s *service) AckCrmSync(ctx context.Context, actor Actor, in AckCrmSyncInpu
 			}
 			return ErrCRMAlreadySettled
 		}
+		upsert := crmUpsertKind(CRMOutboxKind(row.Kind))
+		if upsert && in.Status == CRMDone && strings.TrimSpace(in.CRMRef) == "" {
+			// Every later row names the record by this id: without it they
+			// would wait on it forever.
+			return invalid("crm_ref", "a contact's or account's upsert is DONE with the id of the record the CRM returned; without one, acknowledge FAILED or SKIPPED")
+		}
 		system := strings.TrimSpace(in.CRMSystem)
 		if system == "" {
 			conn, err := s.store.GetEnabledCRMConnector(ctx, actor.OrgID)
@@ -508,6 +628,11 @@ func (s *service) AckCrmSync(ctx context.Context, actor Actor, in AckCrmSyncInpu
 		}
 		if in.Status == CRMDone && row.CrmRef != "" {
 			if err := s.crmWriteBack(ctx, row, system); err != nil {
+				return err
+			}
+		}
+		if upsert && (CRMOutboxStatus(row.Status) == CRMFailed || CRMOutboxStatus(row.Status) == CRMSkipped) {
+			if err := s.crmSkipDependents(ctx, row); err != nil {
 				return err
 			}
 		}
@@ -570,10 +695,104 @@ func (s *service) RetryCrmSync(ctx context.Context, actor Actor, in RetryCrmSync
 		if err := s.store.SettleCRMOutbox(ctx, row, from, prev); err != nil {
 			return err
 		}
+		if crmUpsertKind(CRMOutboxKind(row.Kind)) {
+			if err := s.crmRequeueDependents(ctx, row); err != nil {
+				return err
+			}
+		}
 		out = crmOutboxFromRow(row)
 		return nil
 	})
 	return out, err
+}
+
+// --- rows that wait on an upsert ---
+
+// crmUpsertKind reports whether kind writes a CRM record whose id later
+// rows name.
+func crmUpsertKind(kind CRMOutboxKind) bool {
+	return kind == CRMContactUpsert || kind == CRMAccountUpsert
+}
+
+// crmDependents are, per upsert kind, the id its dependents wait on and
+// the reason they are settled SKIPPED with when it settles with none. The
+// reason is also how RetryCrmSync finds them to put back: fixed text.
+var crmDependents = map[CRMOutboxKind]struct{ path, reason string }{
+	CRMContactUpsert: {"contact.crm_id", "skipped with the contact's CRM upsert, which settled without a CRM record id; retrying that upsert puts this row back"},
+	CRMAccountUpsert: {"account.crm_id", "skipped with the account's CRM upsert, which settled without a CRM record id; retrying that upsert puts this row back"},
+}
+
+// crmDependentsOf lists the record's rows in status (the upsert's contact,
+// or its account and the account's contacts), and whether another PENDING
+// upsert of the record is among them.
+func (s *service) crmDependentsOf(ctx context.Context, upsert *store.GtmCrmOutbox, status CRMOutboxStatus) ([]*store.GtmCrmOutbox, error) {
+	contactID, accountID := "", deref(upsert.AccountID)
+	if CRMOutboxKind(upsert.Kind) == CRMContactUpsert {
+		contactID, accountID = deref(upsert.ContactID), ""
+	}
+	if contactID == "" && accountID == "" {
+		return nil, nil
+	}
+	return s.store.ListCRMOutboxFor(ctx, upsert.OrgID, status, contactID, accountID, maxCRMDependents)
+}
+
+// crmSkipDependents settles SKIPPED the PENDING rows that, rendered now,
+// wait on the record of upsert, which settled FAILED or SKIPPED with no
+// record id: nothing would ever give them one. None is when another upsert
+// of the record is still pending (it may yet), or no connector is enabled
+// (nothing renders, so nothing waits). In upsert's transaction.
+func (s *service) crmSkipDependents(ctx context.Context, upsert *store.GtmCrmOutbox) error {
+	dep := crmDependents[CRMOutboxKind(upsert.Kind)]
+	rows, err := s.crmDependentsOf(ctx, upsert, CRMPending)
+	if err != nil {
+		return err
+	}
+	for _, r := range rows {
+		if r.Kind == upsert.Kind && r.ID != upsert.ID {
+			return nil
+		}
+	}
+	rc, err := s.crmRenderContextOf(ctx, upsert.OrgID)
+	if err != nil || rc == nil {
+		return err
+	}
+	rendered, err := s.renderCRMRows(ctx, upsert.OrgID, rc, rows)
+	if err != nil {
+		return err
+	}
+	now := s.now()
+	for i, r := range rows {
+		if r.ID == upsert.ID || rendered[i].WaitingOn != dep.path {
+			continue
+		}
+		r.Status, r.LastError, r.DoneAt, r.UpdatedAt = string(CRMSkipped), dep.reason, &now, now
+		if err := s.store.SettleCRMOutbox(ctx, r, CRMPending, r.Attempts); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// crmRequeueDependents puts back to PENDING the rows crmSkipDependents
+// settled with upsert, now that a person retries it.
+func (s *service) crmRequeueDependents(ctx context.Context, upsert *store.GtmCrmOutbox) error {
+	dep := crmDependents[CRMOutboxKind(upsert.Kind)]
+	rows, err := s.crmDependentsOf(ctx, upsert, CRMSkipped)
+	if err != nil {
+		return err
+	}
+	now := s.now()
+	for _, r := range rows {
+		if r.LastError != dep.reason {
+			continue
+		}
+		prev := r.Attempts
+		r.Status, r.Attempts, r.LastError, r.DoneAt, r.UpdatedAt = string(CRMPending), 0, "", nil, now
+		if err := s.store.SettleCRMOutbox(ctx, r, CRMSkipped, prev); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // --- connectors ---

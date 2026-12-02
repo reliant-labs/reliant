@@ -4,10 +4,14 @@ package gtm
 
 import (
 	"encoding/json"
+	"fmt"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/reliant-labs/reliant/internal/store"
 )
 
 // outbox is orgA's rows in status, oldest first.
@@ -287,5 +291,85 @@ func TestCRMConnectorsAndSettings(t *testing.T) {
 		set, err = f.svc.UpdateGtmSettings(ctx(), person, UpdateGtmSettingsInput{ExpectedRevision: 1})
 		require.NoError(t, err)
 		assert.False(t, set.CRMIncludeBodies)
+	})
+}
+
+// Rows waiting on a contact's CRM id never hide the upsert that gives it
+// one: the sync's read passes over them. An upsert settled without an id
+// settles them too, and retrying it puts them back.
+func TestCRMOutbox_WaitingRowsNeverBlock(t *testing.T) {
+	f := newFixture(t)
+	f.enableCRM(t, testCRMMapping)
+	svc := f.svc.(*service)
+	contact := &store.GtmContact{ID: "contact-w", OrgID: orgA, Name: "Wai Ting", Email: "wai@acme.example", Source: string(SourceWeb),
+		Revision: 1, CreatedBy: "u", UpdatedBy: "u", CreatedAt: t0, UpdatedAt: t0}
+	require.NoError(t, f.store.CreateContact(ctx(), contact))
+	// 60 activities queued before the contact's upsert: a page of 50,
+	// oldest first, holds only rows that wait on it.
+	const waiting = 60
+	for i := range waiting {
+		f.advance(time.Second)
+		require.NoError(t, svc.crmEnqueue(ctx(), orgA, CRMEmailSent, CRMPayload{
+			Contact: crmContact(contact), Item: &CRMItemPayload{ID: fmt.Sprintf("item-%02d", i), Subject: "Hi", At: f.now, Direction: "OUTBOUND"},
+		}, crmLinks{contact: contact.ID}))
+	}
+	f.advance(time.Second)
+	require.NoError(t, svc.crmContactChanged(ctx(), contact))
+
+	plain, err := f.svc.ListCrmOutbox(ctx(), agent, ListCrmOutboxInput{PageSize: 50})
+	require.NoError(t, err)
+	for _, r := range plain.Rows {
+		require.Equal(t, "contact.crm_id", r.Rendered.WaitingOn, "the plain first page is all waiting rows")
+	}
+	ready := func(t *testing.T) ListCrmOutboxResult {
+		t.Helper()
+		res, err := f.svc.ListCrmOutbox(ctx(), agent, ListCrmOutboxInput{PageSize: 50, ReadyOnly: true})
+		require.NoError(t, err)
+		return res
+	}
+	res := ready(t)
+	require.Len(t, res.Rows, 1)
+	upsert := res.Rows[0]
+	assert.Equal(t, CRMContactUpsert, upsert.Kind, "the upsert is reached")
+	assert.Equal(t, waiting, res.Waiting)
+	assert.False(t, res.More)
+
+	ack := func(in AckCrmSyncInput) (AckCrmSyncResult, error) { return f.svc.AckCrmSync(ctx(), agent, in) }
+	_, err = ack(AckCrmSyncInput{ID: upsert.ID, Status: CRMDone})
+	require.ErrorIs(t, err, ErrInvalidArgument, "an upsert is DONE with the record's id")
+
+	t.Run("skipped without an id, its waiting rows are settled with it", func(t *testing.T) {
+		_, err := ack(AckCrmSyncInput{ID: upsert.ID, Status: CRMSkipped, Error: "no such person"})
+		require.NoError(t, err)
+		res := ready(t)
+		assert.Empty(t, res.Rows)
+		assert.Zero(t, res.Waiting, "nothing waits forever")
+		skipped := f.outbox(t, CRMSkipped)
+		require.Len(t, skipped, waiting+1)
+		assert.Equal(t, crmDependents[CRMContactUpsert].reason, skipped[0].LastError)
+	})
+	t.Run("retrying the upsert puts them back", func(t *testing.T) {
+		_, err := f.svc.RetryCrmSync(ctx(), person, RetryCrmSyncInput{ID: upsert.ID})
+		require.NoError(t, err)
+		assert.Len(t, f.outbox(t, CRMPending), waiting+1)
+		assert.Equal(t, waiting, ready(t).Waiting)
+	})
+	t.Run("failed out, the same", func(t *testing.T) {
+		for range MaxCRMAttempts {
+			_, err := ack(AckCrmSyncInput{ID: upsert.ID, Status: CRMFailed, Error: "timeout"})
+			require.NoError(t, err)
+		}
+		assert.Empty(t, f.outbox(t, CRMPending))
+		_, err := f.svc.RetryCrmSync(ctx(), person, RetryCrmSyncInput{ID: upsert.ID})
+		require.NoError(t, err)
+	})
+	t.Run("done with an id, every waiting row is ready", func(t *testing.T) {
+		_, err := ack(AckCrmSyncInput{ID: upsert.ID, Status: CRMDone, CRMRef: "rec-wai"})
+		require.NoError(t, err)
+		res := ready(t)
+		assert.Len(t, res.Rows, 50)
+		assert.True(t, res.More)
+		assert.Zero(t, res.Waiting)
+		require.NotNil(t, res.Rows[0].Rendered.Call)
 	})
 }

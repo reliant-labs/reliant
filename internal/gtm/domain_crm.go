@@ -60,6 +60,11 @@ const (
 	// MaxCRMAttempts is how many failed attempts leave a row PENDING; the
 	// last one settles it FAILED.
 	MaxCRMAttempts = 5
+	// maxCRMOutboxScan bounds how many PENDING rows one ReadyOnly read
+	// passes over; maxCRMDependents how many rows an upsert's settlement
+	// settles or puts back with it.
+	maxCRMOutboxScan = 2000
+	maxCRMDependents = 1000
 	// MaxCRMConnectors bounds an org's connectors.
 	MaxCRMConnectors = 20
 	// MaxCRMInstructionsLen bounds a connector's instructions.
@@ -207,14 +212,22 @@ type ListCrmOutboxInput struct {
 	Status    CRMOutboxStatus
 	PageSize  int
 	PageToken string
+	// ReadyOnly (PENDING, no page token; what the sync reads) lists only
+	// rows the sync can act on now: the oldest PageSize rows that do not
+	// wait on a CRM record id, passing over (and counting, Waiting) those
+	// that do. More is set when more ready rows follow; no page token.
+	ReadyOnly bool
 }
 
 // ListCrmOutboxResult is a page of rows, oldest first, and the connector
-// they were rendered with (nil: none enabled).
+// they were rendered with (nil: none enabled). Waiting and More are
+// ReadyOnly's.
 type ListCrmOutboxResult struct {
 	Rows          []CRMOutboxRow
 	NextPageToken string
 	Connector     *CRMConnector
+	Waiting       int
+	More          bool
 }
 
 // AckCrmSyncInput is the input to Service.AckCrmSync.

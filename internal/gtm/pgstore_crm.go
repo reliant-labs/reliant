@@ -61,6 +61,23 @@ func (p pgStore) HasPendingCRMOutbox(ctx context.Context, orgID string, kind CRM
 	return n > 0, nil
 }
 
+func (p pgStore) ListCRMOutboxFor(ctx context.Context, orgID string, status CRMOutboxStatus, contactID, accountID string, limit int) ([]*store.GtmCrmOutbox, error) {
+	var rows []*store.GtmCrmOutbox
+	q := p.db.Bun().NewSelect().Model(&rows).Where("org_id = ?", orgID).Where("status = ?", string(status))
+	switch {
+	case contactID != "":
+		q = q.Where("contact_id = ?", contactID)
+	case accountID != "":
+		q = q.Where("(account_id = ? OR contact_id IN (SELECT id FROM gtm_contacts WHERE org_id = ? AND account_id = ?))", accountID, orgID, accountID)
+	default:
+		return nil, nil
+	}
+	if err := q.OrderExpr("created_at ASC, id ASC").Limit(int64(limit)).Scan(ctx); err != nil {
+		return nil, fmt.Errorf("list gtm crm outbox for a record: %w", err)
+	}
+	return rows, nil
+}
+
 // SetContactCRMID records a contact's CRM record id; no revision, no
 // updated_at (it is the CRM's id, not an edit).
 func (p pgStore) SetContactCRMID(ctx context.Context, orgID, id, system, crmID string) error {

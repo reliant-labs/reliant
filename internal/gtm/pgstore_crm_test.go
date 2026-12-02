@@ -121,6 +121,45 @@ func TestPGStoreCRM(t *testing.T) {
 		assert.Len(t, list, 2, "seeded once")
 	})
 
+	t.Run("a record's rows: the contact's, or the account's and its contacts'", func(t *testing.T) {
+		c, err := st.GetContact(ctx, orgA, contactID)
+		require.NoError(t, err)
+		require.NotNil(t, c.AccountID)
+		now := time.Now().UTC()
+		for i, id := range []string{"for-contact-1", "for-contact-2"} {
+			require.NoError(t, st.CreateCRMOutbox(ctx, &store.GtmCrmOutbox{ID: id, OrgID: orgA, Kind: string(CRMEmailSent), ContactID: &contactID,
+				Payload: []byte(`{}`), Status: string(CRMPending), CreatedAt: now.Add(time.Duration(i) * time.Second), UpdatedAt: now}))
+		}
+		ids := func(rows []*store.GtmCrmOutbox) []string {
+			out := []string{}
+			for _, r := range rows {
+				if r.Kind == string(CRMEmailSent) || r.Kind == string(CRMAccountUpsert) {
+					out = append(out, r.Kind+"/"+r.ID)
+				}
+			}
+			return out
+		}
+		byContact, err := st.ListCRMOutboxFor(ctx, orgA, CRMPending, contactID, "", 10)
+		require.NoError(t, err)
+		assert.Equal(t, []string{string(CRMEmailSent) + "/for-contact-1", string(CRMEmailSent) + "/for-contact-2"}, ids(byContact))
+		byAccount, err := st.ListCRMOutboxFor(ctx, orgA, CRMPending, "", *c.AccountID, 10)
+		require.NoError(t, err)
+		assert.Len(t, ids(byAccount), 3, "the account's own upsert and its contact's rows")
+		limited, err := st.ListCRMOutboxFor(ctx, orgA, CRMPending, contactID, "", 1)
+		require.NoError(t, err)
+		assert.Len(t, limited, 1)
+		other, err := st.ListCRMOutboxFor(ctx, orgB, CRMPending, contactID, "", 10)
+		require.NoError(t, err)
+		assert.Empty(t, other, "another org's read finds none")
+
+		got, err := st.GetContactsByID(ctx, orgA, []string{contactID, "nope"})
+		require.NoError(t, err)
+		require.Len(t, got, 1)
+		got, err = st.GetContactsByID(ctx, orgB, []string{contactID})
+		require.NoError(t, err)
+		assert.Empty(t, got)
+	})
+
 	t.Run("deleting a contact deletes its outbox rows", func(t *testing.T) {
 		before := count(t, orgA)
 		_, err := svc.DeleteContact(ctx, person, DeleteContactInput{ID: contactID})

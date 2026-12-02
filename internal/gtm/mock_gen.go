@@ -3924,7 +3924,7 @@ func (m *MockSentFromReader) SentFromCalls() []MockSentFromReaderSentFromCall {
 var _ SentFromReader = (*MockSentFromReader)(nil)
 
 // forge:section MockStore
-// forge:hash=09368057e61ce210a4e500052380457aad70455bb236dee65bd6cdb49bd11ac2
+// forge:hash=8619415445820041b75430b5bf66e7073c6fc7b3c553bfe0379fb17e4ab5f8d2
 
 // MockStore is a test mock for the Store interface.
 //
@@ -4033,6 +4033,7 @@ type MockStore struct {
 	ListAccountsFunc                  func(context.Context, AccountFilter) ([]*store.GtmAccount, error)
 	GetAccountFunc                    func(context.Context, string, string) (*store.GtmAccount, error)
 	GetAccountsByIDFunc               func(context.Context, string, []string) ([]*store.GtmAccount, error)
+	GetContactsByIDFunc               func(context.Context, string, []string) ([]*store.GtmContact, error)
 	GetAccountByDomainFunc            func(context.Context, string, string) (*store.GtmAccount, error)
 	FindAccountByNameFunc             func(context.Context, string, string) (*store.GtmAccount, error)
 	CreateAccountFunc                 func(context.Context, *store.GtmAccount) error
@@ -4072,6 +4073,7 @@ type MockStore struct {
 	GetCRMOutboxFunc                  func(context.Context, string, string) (*store.GtmCrmOutbox, error)
 	SettleCRMOutboxFunc               func(context.Context, *store.GtmCrmOutbox, CRMOutboxStatus, int32) error
 	HasPendingCRMOutboxFunc           func(context.Context, string, CRMOutboxKind, string) (bool, error)
+	ListCRMOutboxForFunc              func(context.Context, string, CRMOutboxStatus, string, string, int) ([]*store.GtmCrmOutbox, error)
 	SetContactCRMIDFunc               func(context.Context, string, string, string, string) error
 	SetAccountCRMIDFunc               func(context.Context, string, string, string, string) error
 	ListCRMConnectorsFunc             func(context.Context, string) ([]*store.GtmCrmConnector, error)
@@ -4969,6 +4971,15 @@ func (m *MockStore) GetAccountsByID(ctx context.Context, orgID string, ids []str
 	return nil, contractkit.MockNotSet("MockStore", "GetAccountsByID")
 }
 
+// GetContactsByID records the call and delegates to GetContactsByIDFunc when set.
+func (m *MockStore) GetContactsByID(ctx context.Context, orgID string, ids []string) ([]*store.GtmContact, error) {
+	m.Recorder.Record("GetContactsByID", ctx, orgID, ids)
+	if m.GetContactsByIDFunc != nil {
+		return m.GetContactsByIDFunc(ctx, orgID, ids)
+	}
+	return nil, contractkit.MockNotSet("MockStore", "GetContactsByID")
+}
+
 // GetAccountByDomain records the call and delegates to GetAccountByDomainFunc when set.
 func (m *MockStore) GetAccountByDomain(ctx context.Context, orgID string, domain string) (*store.GtmAccount, error) {
 	m.Recorder.Record("GetAccountByDomain", ctx, orgID, domain)
@@ -5318,6 +5329,15 @@ func (m *MockStore) HasPendingCRMOutbox(ctx context.Context, orgID string, kind 
 		return m.HasPendingCRMOutboxFunc(ctx, orgID, kind, contactID)
 	}
 	return false, contractkit.MockNotSet("MockStore", "HasPendingCRMOutbox")
+}
+
+// ListCRMOutboxFor records the call and delegates to ListCRMOutboxForFunc when set.
+func (m *MockStore) ListCRMOutboxFor(ctx context.Context, orgID string, status CRMOutboxStatus, contactID string, accountID string, limit int) ([]*store.GtmCrmOutbox, error) {
+	m.Recorder.Record("ListCRMOutboxFor", ctx, orgID, status, contactID, accountID, limit)
+	if m.ListCRMOutboxForFunc != nil {
+		return m.ListCRMOutboxForFunc(ctx, orgID, status, contactID, accountID, limit)
+	}
+	return nil, contractkit.MockNotSet("MockStore", "ListCRMOutboxFor")
 }
 
 // SetContactCRMID records the call and delegates to SetContactCRMIDFunc when set.
@@ -7599,6 +7619,28 @@ func (m *MockStore) GetAccountsByIDCalls() []MockStoreGetAccountsByIDCall {
 	return out
 }
 
+// MockStoreGetContactsByIDCall is one recorded call of MockStore.GetContactsByID, one
+// field per parameter.
+type MockStoreGetContactsByIDCall struct {
+	Ctx   context.Context
+	OrgID string
+	Ids   []string
+}
+
+// GetContactsByIDCalls returns every recorded GetContactsByID call, oldest first, with
+// its arguments typed. It reads the same log as Calls("GetContactsByID").
+func (m *MockStore) GetContactsByIDCalls() []MockStoreGetContactsByIDCall {
+	var out []MockStoreGetContactsByIDCall
+	for _, c := range m.Recorder.Calls("GetContactsByID") {
+		var r MockStoreGetContactsByIDCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.OrgID, _ = c.Args[1].(string)
+		r.Ids, _ = c.Args[2].([]string)
+		out = append(out, r)
+	}
+	return out
+}
+
 // MockStoreGetAccountByDomainCall is one recorded call of MockStore.GetAccountByDomain, one
 // field per parameter.
 type MockStoreGetAccountByDomainCall struct {
@@ -8462,6 +8504,34 @@ func (m *MockStore) HasPendingCRMOutboxCalls() []MockStoreHasPendingCRMOutboxCal
 		r.OrgID, _ = c.Args[1].(string)
 		r.Kind, _ = c.Args[2].(CRMOutboxKind)
 		r.ContactID, _ = c.Args[3].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockStoreListCRMOutboxForCall is one recorded call of MockStore.ListCRMOutboxFor, one
+// field per parameter.
+type MockStoreListCRMOutboxForCall struct {
+	Ctx       context.Context
+	OrgID     string
+	Status    CRMOutboxStatus
+	ContactID string
+	AccountID string
+	Limit     int
+}
+
+// ListCRMOutboxForCalls returns every recorded ListCRMOutboxFor call, oldest first, with
+// its arguments typed. It reads the same log as Calls("ListCRMOutboxFor").
+func (m *MockStore) ListCRMOutboxForCalls() []MockStoreListCRMOutboxForCall {
+	var out []MockStoreListCRMOutboxForCall
+	for _, c := range m.Recorder.Calls("ListCRMOutboxFor") {
+		var r MockStoreListCRMOutboxForCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.OrgID, _ = c.Args[1].(string)
+		r.Status, _ = c.Args[2].(CRMOutboxStatus)
+		r.ContactID, _ = c.Args[3].(string)
+		r.AccountID, _ = c.Args[4].(string)
+		r.Limit, _ = c.Args[5].(int)
 		out = append(out, r)
 	}
 	return out

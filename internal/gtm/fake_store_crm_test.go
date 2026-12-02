@@ -85,6 +85,30 @@ func (f *fakeStore) HasPendingCRMOutbox(_ context.Context, orgID string, kind CR
 	return false, nil
 }
 
+func (f *fakeStore) ListCRMOutboxFor(_ context.Context, orgID string, status CRMOutboxStatus, contactID, accountID string, limit int) ([]*store.GtmCrmOutbox, error) {
+	var out []*store.GtmCrmOutbox
+	for _, r := range f.crm().outbox {
+		if r.OrgID != orgID || r.Status != string(status) {
+			continue
+		}
+		match := false
+		switch {
+		case contactID != "":
+			match = deref(r.ContactID) == contactID
+		case accountID != "":
+			match = deref(r.AccountID) == accountID
+			if c, ok := f.pr().contacts[deref(r.ContactID)]; ok && c.OrgID == orgID && deref(c.AccountID) == accountID {
+				match = true
+			}
+		}
+		if match && len(out) < limit {
+			c := *r
+			out = append(out, &c)
+		}
+	}
+	return out, nil
+}
+
 func (f *fakeStore) SetContactCRMID(_ context.Context, orgID, id, system, crmID string) error {
 	r, ok := f.pr().contacts[id]
 	if !ok || r.OrgID != orgID {

@@ -898,6 +898,8 @@ type Store interface {
 	GetAccount(ctx context.Context, orgID, id string) (*store.GtmAccount, error)
 	// GetAccountsByID returns those of ids that are orgID's accounts.
 	GetAccountsByID(ctx context.Context, orgID string, ids []string) ([]*store.GtmAccount, error)
+	// GetContactsByID returns those of ids that are orgID's contacts.
+	GetContactsByID(ctx context.Context, orgID string, ids []string) ([]*store.GtmContact, error)
 	// GetAccountByDomain returns orgID's account with domain.
 	GetAccountByDomain(ctx context.Context, orgID, domain string) (*store.GtmAccount, error)
 	// FindAccountByName returns orgID's oldest account with no domain whose
@@ -1000,6 +1002,10 @@ type Store interface {
 	// HasPendingCRMOutbox reports whether orgID holds a PENDING row of kind
 	// for contactID.
 	HasPendingCRMOutbox(ctx context.Context, orgID string, kind CRMOutboxKind, contactID string) (bool, error)
+	// ListCRMOutboxFor returns orgID's rows in status linked to contactID,
+	// or (contactID "") to accountID or one of its contacts, oldest first,
+	// at most limit.
+	ListCRMOutboxFor(ctx context.Context, orgID string, status CRMOutboxStatus, contactID, accountID string, limit int) ([]*store.GtmCrmOutbox, error)
 	// SetContactCRMID and SetAccountCRMID record a CRM record id, writing
 	// no revision.
 	SetContactCRMID(ctx context.Context, orgID, id, system, crmID string) error
