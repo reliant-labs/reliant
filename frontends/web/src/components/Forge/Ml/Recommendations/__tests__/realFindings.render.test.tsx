@@ -17,7 +17,8 @@ import { cleanup, fireEvent, render, screen, within } from "@testing-library/rea
 import { createMemoryHistory, createRootRoute, createRoute, createRouter, RouterProvider } from "@tanstack/react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { ListMlFindingsResponseSchema, MlEarlyAccessService } from "@/gen/controlplane/services/ml_early_access/v1/ml_early_access_pb";
+import { timestampFromMs } from "@bufbuild/protobuf/wkt";
+import { ListMlFindingsResponseSchema, MlEarlyAccessService, MlFindingEventKind, MlFindingState } from "@/gen/controlplane/services/ml_early_access/v1/ml_early_access_pb";
 import { OrganizationService } from "@/gen/controlplane/services/organization/v1/organization_pb";
 import { createAppQueryClient } from "@/lib/query-client";
 import { createTransportScope, TransportScopeProvider } from "@/lib/transportScope";
@@ -29,12 +30,27 @@ vi.mock("@/services/controlPlane/orgs", () => ({ currentOrgId: async () => "org-
 vi.mock("@/components/Forge/Observability/charts/UPlotChart", () => ({ UPlotChart: () => <figure data-testid="chart" /> }));
 
 import { MlGatedView } from "@/components/Forge/Ml/MlRoute";
+import { NOT_STORED } from "../FindingTriage";
 
-type Answer = "recorded" | "empty" | "unimplemented";
+type Answer = "recorded" | "empty" | "unimplemented" | "stored";
 type Finding = { id: string; ruleId: string; category: string; fix: { command?: string }; subjects: { kind: string; id: string }[] };
 const findings = (findingsJson as { findings: Finding[] }).findings;
 const bad = findings.find((f) => f.ruleId === "bad-accelerator")!;
 const coverage = findings.find((f) => f.category === "ML_FINDING_CATEGORY_COVERAGE")!;
+
+/** The writes the "stored" transport received. */
+const resolves: { findingId: string; reason: string }[] = [];
+
+/** The recorded findings as the evaluator would store them: stored, evaluated, the bad-accelerator one assigned. */
+function storedAnswer() {
+  const res = fromJson(ListMlFindingsResponseSchema, findingsJson as unknown as JsonValue);
+  res.stored = true;
+  res.evaluatedAt = timestampFromMs(Date.now() - 5 * 60_000);
+  const f = res.findings.find((x) => x.id === bad.id)!;
+  f.state = MlFindingState.ASSIGNED;
+  f.assignee = "user-maya";
+  return res;
+}
 
 function transport(answer: Answer): Transport {
   return createRouterTransport(({ service }) => {
@@ -42,7 +58,21 @@ function transport(answer: Answer): Transport {
     service(MlEarlyAccessService, {
       listMlFindings: () => {
         if (answer === "unimplemented") throw new ConnectError("not yet", Code.Unimplemented);
+        if (answer === "stored") return storedAnswer();
         return answer === "empty" ? { findings: [], coverageRatio: 1 } : fromJson(ListMlFindingsResponseSchema, findingsJson as unknown as JsonValue);
+      },
+      listMlFindingHistory: () => ({
+        events: [
+          { id: "e2", occurredAt: timestampFromMs(Date.now() - 3_600_000), kind: MlFindingEventKind.ASSIGNED, actorId: "user-jon", actorName: "jon@example.com", reason: "owns the node pool", assignee: "user-maya", fromState: MlFindingState.OPEN, toState: MlFindingState.ASSIGNED },
+          { id: "e1", occurredAt: timestampFromMs(Date.now() - 86_400_000), kind: MlFindingEventKind.OPENED, actorId: "system", actorName: "system", toState: MlFindingState.OPEN },
+        ],
+      }),
+      resolveMlFinding: (req) => {
+        resolves.push({ findingId: req.findingId, reason: req.reason });
+        const f = storedAnswer().findings.find((x) => x.id === req.findingId)!;
+        f.state = MlFindingState.RESOLVED;
+        f.resolveReason = req.reason;
+        return { finding: f };
       },
     });
   });
@@ -82,7 +112,7 @@ describe("ML Recommendations on real findings", () => {
     noMoneyInvented(screen.getByTestId("ml-page-recommendations"));
   });
 
-  it("a hardware finding: the cordon command with copy, no KCL diff, evidence linked to the GPU page, triage demo-only", async () => {
+  it("a hardware finding: the cordon command with copy, no KCL diff, evidence linked to the GPU page, triage off until the evaluator stores the org", async () => {
     mount("recorded", `?sel=${encodeURIComponent(bad.id)}`);
     const panel = await screen.findByTestId("ml-finding-panel");
     expect(bad.fix.command).toMatch(/^kubectl cordon k3d-ml-fleet-e2e-agent-0$/);
@@ -100,8 +130,44 @@ describe("ML Recommendations on real findings", () => {
     const subjects = within(panel).getByTestId("ml-finding-subjects");
     expect(within(subjects).getAllByRole("link").some((a) => a.getAttribute("href")?.endsWith(`/${node.id}`))).toBe(true);
     expect(within(panel).getByText("unpriced: no price sheet")).toBeInTheDocument();
-    for (const action of ["Assign", "Snooze", "Dismiss with reason"]) expect(within(panel).getByRole("button", { name: action })).toBeDisabled();
+    // stored=false: the evaluator has not recorded this org, so triage is off and says why; there is no history.
+    for (const action of ["Assign", "Snooze", "Resolve"]) {
+      const button = within(panel).getByRole("button", { name: action });
+      expect(button).toBeDisabled();
+      expect(button).toHaveAttribute("title", NOT_STORED);
+    }
+    expect(within(panel).queryByTestId("ml-finding-history")).toBeNull();
+    expect(screen.getByTestId("ml-recs-evaluated")).toHaveTextContent("Computed on read");
     noMoneyInvented(panel);
+  });
+
+  it("stored: evaluated_at in the header, first seen and age per row, assignee filter, history, and Resolve sends the reason", async () => {
+    mount("stored", `?sel=${encodeURIComponent(bad.id)}`);
+    const panel = await screen.findByTestId("ml-finding-panel");
+    expect(screen.getByTestId("ml-recs-evaluated")).toHaveTextContent("Evaluated 5m ago");
+    const row = screen.getByTestId(`ml-recs-row-${bad.id}`);
+    expect(within(row).getByTestId("ml-recs-age").textContent).toMatch(/^\d+[mhd]$|^just now$/);
+    expect(within(row).getByTestId("ml-recs-first-seen").textContent).not.toBe("—");
+    expect(row).toHaveTextContent("Assigned · user-maya");
+    const history = await within(panel).findByTestId("ml-finding-history");
+    expect(history).toHaveTextContent("Assigned → user-maya");
+    expect(history).toHaveTextContent("owns the node pool");
+    expect(history).toHaveTextContent("Opened");
+    const resolve = within(panel).getByTestId("ml-triage-resolve");
+    expect(resolve).toBeEnabled();
+    fireEvent.click(resolve);
+    const submit = within(panel).getByTestId("ml-triage-submit");
+    expect(submit).toBeDisabled();
+    fireEvent.change(within(panel).getByTestId("ml-triage-reason"), { target: { value: "replaced the card" } });
+    fireEvent.click(submit);
+    await vi.waitFor(() => expect(resolves).toEqual([{ findingId: bad.id, reason: "replaced the card" }]));
+    await vi.waitFor(() => expect(within(panel).queryByTestId("ml-triage-form-resolve")).toBeNull());
+  });
+
+  it("stored: the assignee filter narrows to unassigned", async () => {
+    mount("stored", "?filter=who%3Dnone");
+    await screen.findByTestId("ml-recs-table");
+    expect(screen.queryByTestId(`ml-recs-row-${bad.id}`)).toBeNull();
   });
 
   it("a coverage finding's fix is forge ml discover, adopting what runs", async () => {

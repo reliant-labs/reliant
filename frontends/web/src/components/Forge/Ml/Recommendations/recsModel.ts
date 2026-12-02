@@ -11,6 +11,7 @@
 
 import {
   MlFindingCategory,
+  MlFindingEventKind,
   MlFindingState,
   MlFixKind,
   MlFindingSeverity,
@@ -26,12 +27,15 @@ import { findingCategoryOf, fmtGpuHours, fmtUsd, has, severityOf, severityRank, 
 export type GroupBy = "category" | "severity" | "none";
 export type SortBy = "impact" | "severity" | "age";
 /** active: open, assigned, fix proposed. */
-export type StateFilter = "active" | "snoozed" | "fixed" | "dismissed" | "all";
+export type StateFilter = "active" | "snoozed" | "resolved" | "fixed" | "dismissed" | "all";
+const STATE_FILTERS: readonly StateFilter[] = ["active", "snoozed", "resolved", "fixed", "dismissed", "all"];
 
 export interface RecFilters {
   severity?: string;
   category?: string;
   cluster?: string;
+  /** "me", "none" (unassigned) or a user id. */
+  assignee?: string;
   state: StateFilter;
   sort: SortBy;
 }
@@ -58,24 +62,25 @@ export function parseFilter(raw: string | undefined): RecFilters {
     if (k === "sev" && SEVERITY_SLUGS[v] !== undefined) out.severity = v;
     if (k === "cat" && CATEGORY_SLUGS[v] !== undefined) out.category = v;
     if (k === "cluster") out.cluster = v;
-    if (k === "state" && ["active", "snoozed", "fixed", "dismissed", "all"].includes(v)) out.state = v as StateFilter;
+    if (k === "who") out.assignee = v;
+    if (k === "state" && STATE_FILTERS.includes(v as StateFilter)) out.state = v as StateFilter;
     if (k === "sort" && ["impact", "severity", "age"].includes(v)) out.sort = v as SortBy;
   }
   return out;
 }
 
 export function serializeFilter(f: RecFilters): string | undefined {
-  const parts = [f.severity && `sev=${f.severity}`, f.category && `cat=${f.category}`, f.cluster && `cluster=${f.cluster}`, f.state !== "active" && `state=${f.state}`, f.sort !== "impact" && `sort=${f.sort}`].filter(Boolean);
+  const parts = [f.severity && `sev=${f.severity}`, f.category && `cat=${f.category}`, f.cluster && `cluster=${f.cluster}`, f.assignee && `who=${f.assignee}`, f.state !== "active" && `state=${f.state}`, f.sort !== "impact" && `sort=${f.sort}`].filter(Boolean);
   return parts.length ? parts.join(";") : undefined;
 }
 
 export const parseGroup = (raw: string | undefined): GroupBy => (raw === "severity" || raw === "none" ? raw : "category");
 
 /** Whether the read must ask for closed findings. */
-export const needsClosed = (f: RecFilters) => f.state === "fixed" || f.state === "dismissed" || f.state === "all";
+export const needsClosed = (f: RecFilters) => f.state === "resolved" || f.state === "fixed" || f.state === "dismissed" || f.state === "all";
 
 /** How many filters are set (for "Clear filters · n"). */
-export const activeFilterCount = (f: RecFilters, q: string | undefined) => [f.severity, f.category, f.cluster, f.state !== "active" ? f.state : undefined, q].filter(Boolean).length;
+export const activeFilterCount = (f: RecFilters, q: string | undefined) => [f.severity, f.category, f.cluster, f.assignee, f.state !== "active" ? f.state : undefined, q].filter(Boolean).length;
 
 // ── Filtering and sorting ─────────────────────────────────────────────────────
 
@@ -87,6 +92,8 @@ export function stateMatches(state: MlFindingState, filter: StateFilter): boolea
       return ACTIVE.has(state);
     case "snoozed":
       return state === MlFindingState.SNOOZED;
+    case "resolved":
+      return state === MlFindingState.RESOLVED;
     case "fixed":
       return state === MlFindingState.FIXED;
     case "dismissed":
@@ -96,11 +103,20 @@ export function stateMatches(state: MlFindingState, filter: StateFilter): boolea
   }
 }
 
-export function filterFindings(findings: readonly MlFinding[], f: RecFilters, q?: string): MlFinding[] {
+/** Whether `x`'s assignee is what the filter asks: "me" (the caller's user id), "none" (unassigned) or one user id. */
+export function assigneeMatches(x: MlFinding, filter: string | undefined, meId: string | undefined): boolean {
+  if (!filter) return true;
+  if (filter === "none") return !x.assignee;
+  if (filter === "me") return !!meId && x.assignee === meId;
+  return x.assignee === filter;
+}
+
+export function filterFindings(findings: readonly MlFinding[], f: RecFilters, q?: string, meId?: string): MlFinding[] {
   const needle = q?.trim().toLowerCase();
   return findings.filter(
     (x) =>
       stateMatches(x.state, f.state) &&
+      assigneeMatches(x, f.assignee, meId) &&
       (!f.severity || x.severity === SEVERITY_SLUGS[f.severity]) &&
       (!f.category || x.category === CATEGORY_SLUGS[f.category]) &&
       (!f.cluster || x.clusterIds.includes(f.cluster)) &&
@@ -147,6 +163,52 @@ export function sortFindings(findings: readonly MlFinding[], sort: SortBy): MlFi
   if (sort === "age") return out.sort((a, b) => (tsMs(b.firstSeenAt) ?? 0) - (tsMs(a.firstSeenAt) ?? 0));
   return out.sort(compareImpact);
 }
+
+/** How long a finding has been firing: now − first_seen, null when first_seen is unknown. */
+export function ageMs(f: MlFinding, nowMs: number): number | null {
+  const first = tsMs(f.firstSeenAt);
+  return first === null ? null : Math.max(0, nowMs - first);
+}
+
+// ── Triage ────────────────────────────────────────────────────────────────────
+
+const CLOSED = new Set([MlFindingState.RESOLVED, MlFindingState.FIXED, MlFindingState.DISMISSED]);
+
+export const isClosed = (f: MlFinding) => CLOSED.has(f.state);
+
+export type TriageAction = "assign" | "snooze" | "resolve" | "reopen";
+
+/**
+ * The triage actions a finding's state allows (the rpcs' own rules: assign,
+ * snooze and resolve on a finding that is not closed; reopen on a closed or
+ * snoozed one). The server still decides.
+ */
+export function triageActions(f: MlFinding): TriageAction[] {
+  if (isClosed(f)) return ["reopen"];
+  if (f.state === MlFindingState.SNOOZED) return ["assign", "resolve", "reopen"];
+  return ["assign", "snooze", "resolve"];
+}
+
+export const SNOOZE_CHOICES = [
+  { days: 1, label: "1 day" },
+  { days: 7, label: "7 days" },
+  { days: 30, label: "30 days" },
+] as const;
+
+const EVENT_KIND_LABELS: Record<MlFindingEventKind, string> = {
+  [MlFindingEventKind.UNSPECIFIED]: "Changed",
+  [MlFindingEventKind.OPENED]: "Opened",
+  [MlFindingEventKind.CLEARED]: "Cleared",
+  [MlFindingEventKind.RECURRED]: "Recurred",
+  [MlFindingEventKind.ASSIGNED]: "Assigned",
+  [MlFindingEventKind.UNASSIGNED]: "Unassigned",
+  [MlFindingEventKind.SNOOZED]: "Snoozed",
+  [MlFindingEventKind.RESOLVED]: "Resolved",
+  [MlFindingEventKind.REOPENED]: "Reopened",
+  [MlFindingEventKind.SNOOZE_ENDED]: "Snooze ended",
+};
+
+export const eventKindLabel = (k: MlFindingEventKind) => EVENT_KIND_LABELS[k] ?? "Changed";
 
 // ── Grouping ──────────────────────────────────────────────────────────────────
 

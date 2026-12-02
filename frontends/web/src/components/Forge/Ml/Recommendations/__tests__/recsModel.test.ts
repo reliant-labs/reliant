@@ -4,11 +4,12 @@ import "@/components/Forge/Ml/__tests__/jsdomShims";
 import { create } from "@bufbuild/protobuf";
 import { describe, expect, it } from "vitest";
 
-import { ListMlFindingsResponseSchema, MlFindingCategory, MlFindingSchema, MlFindingSeverity } from "@/gen/controlplane/services/ml_early_access/v1/ml_early_access_pb";
+import { timestampFromMs } from "@bufbuild/protobuf/wkt";
+import { ListMlFindingsResponseSchema, MlFindingCategory, MlFindingSchema, MlFindingSeverity, MlFindingState } from "@/gen/controlplane/services/ml_early_access/v1/ml_early_access_pb";
 import { findingsAnswers } from "@/fixtures/shop/model/ml/findings";
 import { FINDINGS } from "@/fixtures/shop/model/ml/world";
 
-import { filterFindings, groupFindings, inboxKpis, parseDiff, parseFilter, prNumber, serializeFilter, sortFindings } from "../recsModel";
+import { ageMs, assigneeMatches, filterFindings, groupFindings, needsClosed, stateMatches, triageActions, inboxKpis, parseDiff, parseFilter, prNumber, serializeFilter, sortFindings } from "../recsModel";
 
 const finding = (id: string, category: MlFindingCategory, severity: MlFindingSeverity, usd: number, gpuH = 0) => create(MlFindingSchema, { id, category, severity, title: id, state: 1, impact: { usdPerDay: usd, gpuHoursPerDay: gpuH } });
 
@@ -58,5 +59,36 @@ describe("recsModel", () => {
     const lines = parseDiff("--- a/x.k\n+++ b/x.k\n@@ -1,2 +1,2 @@\n a\n-b\n+c\n");
     expect(lines.map((l) => l.kind)).toEqual(["file", "file", "hunk", "ctx", "del", "add"]);
     expect(prNumber("https://github.com/acme/shop/pull/412")).toBe("#412");
+  });
+
+  it("age is now minus first seen; unknown first seen is null", () => {
+    const f = create(MlFindingSchema, { id: "a", firstSeenAt: timestampFromMs(1_000_000) });
+    expect(ageMs(f, 4_600_000)).toBe(3_600_000);
+    expect(ageMs(create(MlFindingSchema, { id: "b" }), 4_600_000)).toBeNull();
+  });
+
+  it("filters by assignee: me, unassigned, one person; and by the resolved state", () => {
+    const mine = create(MlFindingSchema, { id: "m", state: MlFindingState.ASSIGNED, assignee: "u1" });
+    const theirs = create(MlFindingSchema, { id: "t", state: MlFindingState.ASSIGNED, assignee: "u2" });
+    const nobody = create(MlFindingSchema, { id: "n", state: MlFindingState.OPEN });
+    const resolved = create(MlFindingSchema, { id: "r", state: MlFindingState.RESOLVED });
+    expect(assigneeMatches(mine, "me", "u1")).toBe(true);
+    expect(assigneeMatches(mine, "me", undefined)).toBe(false);
+    expect(assigneeMatches(nobody, "none", "u1")).toBe(true);
+    expect(assigneeMatches(theirs, "u2", "u1")).toBe(true);
+    const xs = [mine, theirs, nobody, resolved];
+    expect(filterFindings(xs, parseFilter("who=me"), undefined, "u1").map((f) => f.id)).toEqual(["m"]);
+    expect(filterFindings(xs, parseFilter("who=none")).map((f) => f.id)).toEqual(["n"]);
+    expect(filterFindings(xs, parseFilter("state=resolved")).map((f) => f.id)).toEqual(["r"]);
+    expect(stateMatches(MlFindingState.RESOLVED, "active")).toBe(false);
+    expect(needsClosed(parseFilter("state=resolved"))).toBe(true);
+    expect(parseFilter(serializeFilter(parseFilter("who=me;state=resolved")))).toEqual({ assignee: "me", state: "resolved", sort: "impact" });
+  });
+
+  it("triage actions follow the state", () => {
+    const of = (state: MlFindingState, snoozedUntil?: number) => triageActions(create(MlFindingSchema, { state, snoozedUntil: snoozedUntil ? timestampFromMs(snoozedUntil) : undefined }));
+    expect(of(MlFindingState.OPEN)).toEqual(["assign", "snooze", "resolve"]);
+    expect(of(MlFindingState.SNOOZED)).toEqual(["assign", "resolve", "reopen"]);
+    for (const s of [MlFindingState.RESOLVED, MlFindingState.FIXED, MlFindingState.DISMISSED]) expect(of(s)).toEqual(["reopen"]);
   });
 });
