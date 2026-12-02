@@ -2502,6 +2502,21 @@ func (g *Graph) newWorkflowcatalog() (workflowcatalog.Service, error) {
 		// A deployment with no orgs leaves Orgs a nil interface (every
 		// method is then refused), never a nil *orgs.Resolver.
 		Orgs: catalogOrgs(g.OrgResolver()),
+		// The connections a bundle names for its agents are checked at
+		// publish by the rule a run's call applies.
+		OrgConnections: connections.NewResolver(connections.ResolverDeps{
+			Owners: connections.NewOwners(orm), Runs: store.NewWorkflowExtStore(orm),
+			Store: g.CredentialsConnectionvault(), Tokens: g.APIConnections().Tokens,
+		}),
+	}
+	// An org's linked GitHub App installations, from control-plane: nil when
+	// self-hosted. A nil gitcredentialclient.Service stays a nil interface.
+	apps, err := gitTokens(g.ServerProcessConfig.GetControlPlane())
+	if err != nil {
+		return nil, err
+	}
+	if apps != nil {
+		deps.OrgGitHubApps = apps
 	}
 	svc, err := workflowcatalog.New(deps)
 	if err != nil {

@@ -7,7 +7,9 @@ import (
 
 	"github.com/reliant-labs/forge/pkg/orm"
 
+	"github.com/reliant-labs/reliant/internal/connections"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/gitcredentialclient"
 )
 
 // Workflows reads and locks the catalog's workflow rows.
@@ -52,4 +54,18 @@ type Transactor interface {
 // *orgs.Resolver satisfies it (ActingOrg).
 type Orgs interface {
 	ActingOrg(ctx context.Context, userID, requested string) (string, error)
+}
+
+// OrgConnections checks a connection a published workflow names for an
+// agent's integration tools (named_connections.go): nil when it is an active
+// connection of orgID that userID may use as a live member, never a person's
+// own. *connections.Resolver satisfies it.
+type OrgConnections interface {
+	OrgConnectionUsable(ctx context.Context, userID, orgID string, ref connections.Ref) error
+}
+
+// OrgGitHubApps names an org's linked GitHub App installations, for a
+// published workflow that names one as an agent's GitHub connection.
+type OrgGitHubApps interface {
+	ListOrgGitHubInstallations(ctx context.Context, orgID string) ([]gitcredentialclient.OrgInstallation, error)
 }

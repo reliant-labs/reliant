@@ -92,6 +92,15 @@ type Deps struct {
 	Tx        Transactor
 	// forge:optional-dep
 	Orgs Orgs
+	// OrgConnections checks, at publish, the connections a bundle names for
+	// its agents' integration tools. Nil leaves them to the run, which never
+	// falls back from an unusable one.
+	// forge:optional-dep
+	OrgConnections OrgConnections
+	// OrgGitHubApps lists an org's linked GitHub App installations, for a
+	// bundle that names one. Nil (self-hosted) refuses such a name.
+	// forge:optional-dep
+	OrgGitHubApps OrgGitHubApps
 }
 
 //forge:contract
@@ -248,6 +257,13 @@ func (s *service) Publish(ctx context.Context, userID string, req PublishRequest
 	if err != nil {
 		return nil, gateError(err)
 	}
+	named, err := s.checkNamedConnections(ctx, userID, org, prepared)
+	if err != nil {
+		return nil, err
+	}
+	if len(named) > 0 {
+		return nil, gateError(&Problems{List: named})
+	}
 
 	var out *PublishResult
 	now := time.Now().UTC()
@@ -381,7 +397,8 @@ func (s *service) existingVersion(ctx context.Context, org string, p *Prepared, 
 
 // Validate runs the publish gate over a bundle without publishing it.
 func (s *service) Validate(ctx context.Context, userID, orgID, name string, bundle Bundle) (*Validation, error) {
-	if _, err := s.actingOrg(ctx, userID, orgID); err != nil {
+	org, err := s.actingOrg(ctx, userID, orgID)
+	if err != nil {
 		return nil, err
 	}
 	prepared, err := Prepare(ctx, name, bundle, s.limits)
@@ -391,6 +408,13 @@ func (s *service) Validate(ctx context.Context, userID, orgID, name string, bund
 			return &Validation{Problems: problems.List}, nil
 		}
 		return nil, gateError(err)
+	}
+	named, err := s.checkNamedConnections(ctx, userID, org, prepared)
+	if err != nil {
+		return nil, err
+	}
+	if len(named) > 0 {
+		return &Validation{Problems: named}, nil
 	}
 	return &Validation{
 		Name: prepared.Name, BundleHash: prepared.Hash, SizeBytes: prepared.Size,
