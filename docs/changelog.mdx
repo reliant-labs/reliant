@@ -13,6 +13,36 @@ Regenerate with: task generate:docs:changelog
 
 Track what's new in each Reliant release.
 
+<Update label="v1.50.0" description="December 2, 2026">
+### 6 new features, 4 fixes and 4 other changes
+
+Every pull request merged since v1.49.0, grouped by its conventional-commit type.
+
+#### Added
+
+- **web: a hosted database's backups on the Data page** [#4124](https://github.com/reliant-labs/reliant/pull/4124)
+- **gtm: prospects — accounts, contacts and per-campaign contact status (N4)** [#4181](https://github.com/reliant-labs/reliant/pull/4181)
+- **engine: idempotency_key on RunService.StartRun** [#4107](https://github.com/reliant-labs/reliant/pull/4107)
+- **machines: place waiting pool runs by priority, with reserved slots, so red-main fixers never wait behind reviews (#4091, 2/2)** [#4111](https://github.com/reliant-labs/reliant/pull/4111)
+- **engine: per-key and per-org run-start rate limits for service-account keys** [#4127](https://github.com/reliant-labs/reliant/pull/4127)
+- **gtm: strategies absorb ideas — backend, Strategies UI, Overview and Ask-the-agent** [#4174](https://github.com/reliant-labs/reliant/pull/4174)
+
+#### Changed
+
+- **db: ListReposByProject leaves the facade; its consumers read repos through rowreads** [#4204](https://github.com/reliant-labs/reliant/pull/4204)
+- **fix(test): internal/db and internal/handlers/chat finish well inside the -short timeout at the gate's GOMAXPROCS (#4169)** [#4176](https://github.com/reliant-labs/reliant/pull/4176)
+- **SBOMs and the vulnerability scan are live; env build's SBOM is made at the release cut** [#4209](https://github.com/reliant-labs/reliant/pull/4209)
+- **db: GetThread leaves the facade; thread reads come from the generated thread store through rowreads** [#4211](https://github.com/reliant-labs/reliant/pull/4211)
+
+#### Fixed
+
+- **provetest: a compiler diagnostic counts only at the start of an output line** [#4163](https://github.com/reliant-labs/reliant/pull/4163)
+- **projects: the machine reports a checkout's git flag in its config sync, so GetProject declares NO_SIDE_EFFECTS** [#4200](https://github.com/reliant-labs/reliant/pull/4200)
+- **questions: a machine-bound credential never answers a question** [#4125](https://github.com/reliant-labs/reliant/pull/4125)
+- **sandbox: make pnpm's shared store private to credentials-none commands** [#4205](https://github.com/reliant-labs/reliant/pull/4205)
+
+</Update>
+
 <Update label="v1.49.0" description="December 1, 2026">
 ### 4 new features, 1 fix and 2 other changes
 
