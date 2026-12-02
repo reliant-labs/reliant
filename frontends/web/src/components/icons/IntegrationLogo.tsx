@@ -2,27 +2,32 @@
 
 /**
  * An integration's logo, keyed off its manifest's `icon:` field
- * (IntegrationManifest.icon: "github", "slack", "gmail", "google_calendar", "google_sheets", "twilio", "globe").
+ * (IntegrationManifest.icon: "github", "slack", "gmail", "google", "google_calendar", "google_docs",
+ * "google_drive", "google_sheets", "attio", "twilio", "globe").
  * One component everywhere an integration appears — the step palette, catalog
  * results, the action node and its config header, connections — so a new
  * integration gets its mark in one place.
  *
  * The marks are embedded path data, not a dependency or a CDN fetch:
  *
- *  - GitHub, Gmail, Google Calendar, Google Sheets: Simple Icons v16.34.0
- *    (https://simpleicons.org), CC0 1.0.
+ *  - GitHub, Gmail, Google, Google Calendar, Google Docs, Google Drive, Google
+ *    Sheets: Simple Icons v16.34.0 (https://simpleicons.org), CC0 1.0.
  *  - Slack, Twilio: Simple Icons v11.15.0, CC0 1.0. Later Simple Icons releases
  *    no longer ship these two, so the path data is pinned to the last one that
  *    did.
+ *  - Attio: theSVG (https://github.com/glincker/thesvg), MIT, Copyright (c)
+ *    2025 thesvg.org. Simple Icons has no Attio mark.
  *
- * CC0 covers the path data. The marks themselves are their owners'
+ * Those licences cover the path data. The marks themselves are their owners'
  * trademarks, used here only to name the integration they belong to (GitHub:
  * https://github.com/logos, Slack: https://slack.com/brand-guidelines,
- * Twilio: https://www.twilio.com/company/brand, Gmail, Google Calendar, Google Sheets: Google's product logos).
+ * Twilio: https://www.twilio.com/company/brand, Attio: Attio's logo, Gmail,
+ * Google and the Google Calendar, Docs, Drive and Sheets marks: Google's
+ * product logos).
  *
  * Colour: each mark renders in its brand colour where that colour reads on
- * both the light and the dark card; GitHub's near-black (#181717) does not on
- * dark, so it uses `currentColor` like GitHub's own monochrome mark. Brand
+ * both the light and the dark card; GitHub's near-black (#181717) and Attio's
+ * (#2E3238) do not on dark, so they use `currentColor` like a monochrome mark. Brand
  * colours are fixed, not theme tokens, which is why they are literal fills.
  * An unknown icon name falls back to a neutral plug, never an empty square.
  */
@@ -43,6 +48,8 @@ export interface IntegrationLogoProps {
 interface BrandMark {
   kind: "brand";
   paths: ReadonlyArray<{ d: string; fill: string }>;
+  /** Defaults to Simple Icons' 0 0 24 24; a mark drawn on another grid sets its own, square and centred. */
+  viewBox?: string;
 }
 
 interface GlyphMark {
@@ -73,6 +80,44 @@ const MARKS: Record<string, Mark> = {
       {
         fill: "#EA4335",
         d: "M24 5.457v13.909c0 .904-.732 1.636-1.636 1.636h-3.819V11.73L12 16.64l-6.545-4.91v9.273H1.636A1.636 1.636 0 0 1 0 19.366V5.457c0-2.023 2.309-3.178 3.927-1.964L5.455 4.64 12 9.548l6.545-4.91 1.528-1.145C21.69 2.28 24 3.434 24 5.457z",
+      },
+    ],
+  },
+  google: {
+    kind: "brand",
+    paths: [
+      {
+        fill: "#4285F4",
+        d: "M12.48 10.92v3.28h7.84c-.24 1.84-.853 3.187-1.787 4.133-1.147 1.147-2.933 2.4-6.053 2.4-4.827 0-8.6-3.893-8.6-8.72s3.773-8.72 8.6-8.72c2.6 0 4.507 1.027 5.907 2.347l2.307-2.307C18.747 1.44 16.133 0 12.48 0 5.867 0 .307 5.387.307 12s5.56 12 12.173 12c3.573 0 6.267-1.173 8.373-3.36 2.16-2.16 2.84-5.213 2.84-7.667 0-.76-.053-1.467-.173-2.053H12.48z",
+      },
+    ],
+  },
+  google_drive: {
+    kind: "brand",
+    paths: [
+      {
+        fill: "#4285F4",
+        d: "M12.01 1.485c-2.082 0-3.754.02-3.743.047.01.02 1.708 3.001 3.774 6.62l3.76 6.574h3.76c2.081 0 3.753-.02 3.742-.047-.005-.02-1.708-3.001-3.775-6.62l-3.76-6.574zm-4.76 1.73a789.828 789.861 0 0 0-3.63 6.319L0 15.868l1.89 3.298 1.885 3.297 3.62-6.335 3.618-6.33-1.88-3.287C8.1 4.704 7.255 3.22 7.25 3.214zm2.259 12.653-.203.348c-.114.198-.96 1.672-1.88 3.287a423.93 423.948 0 0 1-1.698 2.97c-.01.026 3.24.042 7.222.042h7.244l1.796-3.157c.992-1.734 1.85-3.23 1.906-3.323l.104-.167h-7.249z",
+      },
+    ],
+  },
+  google_docs: {
+    kind: "brand",
+    paths: [
+      {
+        fill: "#4285F4",
+        d: "M14.727 6.727H14V0H4.91c-.905 0-1.637.732-1.637 1.636v20.728c0 .904.732 1.636 1.636 1.636h14.182c.904 0 1.636-.732 1.636-1.636V6.727h-6zm-.545 10.455H7.09v-1.364h7.09v1.364zm2.727-3.273H7.091v-1.364h9.818v1.364zm0-3.273H7.091V9.273h9.818v1.363zM14.727 6h6l-6-6v6z",
+      },
+    ],
+  },
+  // theSVG draws Attio on a 32x28 grid; the viewBox pads it square.
+  attio: {
+    kind: "brand",
+    viewBox: "0 -2 32 32",
+    paths: [
+      {
+        fill: "currentColor",
+        d: "m31.669 19.175l-2.673-4.279l-.016-.026l-.211-.336a2.16 2.16 0 0 0-1.838-1.022l-4.306-.014l-.3.481l-5.146 8.235l-.284.456l2.156 3.444a2.15 2.15 0 0 0 1.843 1.023h6.035a2.19 2.19 0 0 0 1.842-1.02l.213-.34s.008-.01.01-.015l2.677-4.284c.44-.7.44-1.605 0-2.303zm-.816 1.792l-2.677 4.284l-.037.052a.363.363 0 0 1-.579-.054l-2.678-4.284a1.2 1.2 0 0 1-.137-.969c.03-.105.076-.21.135-.306l2.674-4.28l.006-.01a.34.34 0 0 1 .213-.154q.04-.01.071-.014h.03c.062 0 .215.02.31.176l2.674 4.278c.244.39.244.891 0 1.28zM23.758 8.823a2.19 2.19 0 0 0 0-2.303l-2.673-4.278l-.223-.36a2.16 2.16 0 0 0-1.844-1.02h-6.034c-.754 0-1.442.381-1.844 1.022L.333 19.178a2.16 2.16 0 0 0-.002 2.301L3.23 26.12c.4.64 1.088 1.02 1.842 1.02h6.035c.758 0 1.446-.381 1.844-1.022l.22-.35v-.004s.005-.006.005-.008l2.154-3.445l6.384-10.218l2.041-3.268zm-.63-1.151c0 .22-.062.443-.187.64L12.355 25.255a.36.36 0 0 1-.31.17a.36.36 0 0 1-.31-.17l-2.676-4.286a1.22 1.22 0 0 1 0-1.28L19.645 2.752a.36.36 0 0 1 .31-.173c.062 0 .215.018.313.175L22.94 7.03c.125.197.187.42.187.64",
       },
     ],
   },
@@ -132,6 +177,8 @@ const ALIASES: Record<string, string> = {
   googlemail: "gmail",
   "google-calendar": "google_calendar",
   "google-sheets": "google_sheets",
+  "google-drive": "google_drive",
+  "google-docs": "google_docs",
 };
 
 const FALLBACK: GlyphMark = { kind: "glyph", icon: Plug };
@@ -184,7 +231,7 @@ export function IntegrationLogo({ icon, size = "md", className }: IntegrationLog
     <svg
       aria-hidden
       focusable="false"
-      viewBox="0 0 24 24"
+      viewBox={mark.viewBox ?? "0 0 24 24"}
       data-integration-logo={markName}
       className={cn(sizeClass, "flex-shrink-0 text-foreground", className)}
     >

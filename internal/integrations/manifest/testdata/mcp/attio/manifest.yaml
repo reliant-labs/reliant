@@ -1,0 +1,39 @@
+# An Attio-style manifest: mcp_oauth, a tool probe, confirm: mutating,
+# hyphenated tool names, exclusions, overrides, and a hand-written go:mcp
+# action beside the derived ones.
+id: attio
+version: 1
+display_name: Attio
+connection:
+  base_url: https://mcp.attio.com
+  auth:
+    - mcp_oauth:
+        authorization_server: https://app.attio.com
+        scopes: [openid, offline_access, mcp]
+  probe: { mcp_tool: whoami, external_id: "response.workspace_id + ':' + response.member_id", label: response.workspace_name }
+actions:
+  - id: note.add
+    display_name: Add a note
+    summary: Add a note to a record (a curated wrapper of create-note).
+    placement: server
+    mutates: true
+    confirm: always
+    executor: go:mcp
+    mcp_tool: create-note
+    tool: { expose: true }
+    params:
+      type: object
+      required: [record_id, body]
+      properties:
+        record_id: { type: string }
+        body: { type: string }
+mcp:
+  url: https://mcp.attio.com/mcp
+  confirm: mutating
+  include: ["*"]
+  exclude: [delete-task, query-particle-sql]
+  tools:
+    list-records: { id: records.list, tool_name: attio_records }
+    upsert-record: { confirm: never }
+    whoami: { summary: Who the connection acts as. }
+  snapshot: { $ref: mcp_tools.yaml }

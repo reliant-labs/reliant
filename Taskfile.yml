@@ -1090,6 +1090,18 @@ tasks:
     cmds:
       - python3 scripts/generate-mintlify-reference.py
 
+  integrations:mcp-snapshot:
+    # Writes an integration's mcp_tools.yaml from its hosted MCP server's
+    # tools/list (tools/mcpsnapshot). Not part of `task generate`: it reads a
+    # live vendor server, so it runs on a developer's machine, never in CI, and
+    # a refresh is a reviewed PR.
+    #   task integrations:mcp-snapshot ID=google_drive        mcp.url from the manifest
+    #   task integrations:mcp-snapshot URL=<endpoint> OUT=<file>
+    # A server that refuses an anonymous tools/list takes MCP_SNAPSHOT_BEARER.
+    desc: "Snapshot a hosted MCP server's tools into catalog/<ID>/mcp_tools.yaml (ID=<id>, or URL=<endpoint> OUT=<file>)"
+    cmds:
+      - "{{.GEN_GO}} run ./tools/mcpsnapshot{{if .ID}} -id '{{.ID}}'{{end}}{{if .URL}} -url '{{.URL}}'{{end}}{{if .OUT}} -out '{{.OUT}}'{{end}} {{.CLI_ARGS}}"
+
   # ── Database ──────────────────────────────────────────────────────────
 
   db:migration:

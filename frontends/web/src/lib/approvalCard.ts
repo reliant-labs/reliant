@@ -128,14 +128,79 @@ export const DECIDES_APPROVALS_REASON =
 export const CONNECTION_PROPOSAL_REASON =
   "Not in Approve all: the agent asks you to connect an integration. Connect it from its card, or decline it.";
 
+/** Why an approval whose choices differ from the batch's is left out of "Approve all", shown beside it. */
+export const OPTIONS_REASON =
+  "Not in Approve all: its choices are not the same as the other requests', so pick one for it on its own.";
+
+/**
+ * One choice an approval offers in place of plain approve/deny
+ * (approval.proto ApprovalOption): an MCP tool's elicitation (Google's
+ * ALLOW_ONCE, ALLOW_TOOL_ALWAYS, DENY_ONCE, …) or a Reliant confirmation's
+ * Allow once / Don't allow. The chosen value goes back as `action_taken`, on
+ * Approve when `denies` is false and on Deny when it is true.
+ */
+export interface ApprovalChoice {
+  value: string;
+  label: string;
+  description?: string;
+  denies: boolean;
+}
+
+/** An approval's options split for its card: the allow group and the deny group, each in the server's order. */
+export interface ApprovalChoiceGroups<O extends ApprovalChoice = ApprovalChoice> {
+  /** Approve's choices; the first is the card's primary button, the rest its menu. */
+  allow: O[];
+  /** Deny's choices, the card's secondary buttons. */
+  deny: O[];
+}
+
+/**
+ * Splits an approval's options into its allow and deny groups, or null for an
+ * approval without options: that one keeps plain Approve / Deny, exactly as
+ * before options existed.
+ */
+export function groupApprovalChoices<O extends ApprovalChoice>(options: readonly O[] | undefined): ApprovalChoiceGroups<O> | null {
+  if (!options || options.length === 0) return null;
+  return { allow: options.filter((o) => !o.denies), deny: options.filter((o) => o.denies) };
+}
+
+/**
+ * The value an "Approve all" sends for the approvals with options, or
+ * undefined when they have none in common. It is each one's FIRST allow
+ * option, and must be the same for all of them: that is also what the server
+ * picks for an Approve that names no value (§5.4 of the integration MCP
+ * design), so the Approve all button, the ⌘↵ shortcut and the Inbox, which
+ * send none, decide them alike. A standing ("always") choice is never first,
+ * so it is only ever made on its own card.
+ */
+export function commonAllowValue(optionSets: readonly (readonly ApprovalChoice[])[]): string | undefined {
+  let common: string | undefined;
+  for (const options of optionSets) {
+    const first = options.find((o) => !o.denies)?.value;
+    if (!first || (common !== undefined && first !== common)) return undefined;
+    common = first;
+  }
+  return common;
+}
+
 /** How "Approve all" treats a set of pending approvals. */
 export interface ApprovalBatchPlan<T> {
   /** Decided by one Approve all / Deny all: routine approvals and activation cards that say what they grant. */
   together: T[];
   /** The activation cards in `together`: the confirmation shows each one's grant summary before anything is approved. */
   grants: T[];
-  /** Decided one by one, each with why: they cannot show a grant summary. */
+  /** Decided one by one, each with why: they cannot show a grant summary, or their choices differ. */
   apart: { approval: T; reason: string }[];
+  /**
+   * The option value Approve all sends for the approvals in `together` that
+   * carry options (commonAllowValue); undefined when none of them does.
+   */
+  allowValue?: string;
+}
+
+/** The approval offers options in place of plain approve/deny. Tolerates a missing list (a stream-built approval). */
+export function hasOptions(approval: { options?: readonly ApprovalChoice[] }): boolean {
+  return (approval.options?.length ?? 0) > 0;
 }
 
 /**
@@ -145,9 +210,18 @@ export interface ApprovalBatchPlan<T> {
  * the old plain-text form has nothing to show there, so it stays out, with
  * the reason beside it: approving it in bulk would grant standing power
  * nobody was shown in plain words.
+ *
+ * An approval with options (an integration tool's elicitation or
+ * confirmation) joins Approve all only when every such approval in it shares
+ * one allow choice (commonAllowValue), which the plan names as `allowValue`.
+ * Otherwise each of them stays out and is decided on its own card, since one
+ * Approve all can answer only one value.
  */
-export function planApprovalBatch<T extends { title: string; connectionProposal?: unknown }>(approvals: readonly T[]): ApprovalBatchPlan<T> {
+export function planApprovalBatch<T extends { title: string; connectionProposal?: unknown; options?: readonly ApprovalChoice[] }>(
+  approvals: readonly T[],
+): ApprovalBatchPlan<T> {
   const plan: ApprovalBatchPlan<T> = { together: [], grants: [], apart: [] };
+  const candidates: { approval: T; card: ApprovalCard }[] = [];
   for (const approval of approvals) {
     const card = parseApprovalCard(approval.title);
     if (card.connectionProposal || approval.connectionProposal) {
@@ -162,8 +236,18 @@ export function planApprovalBatch<T extends { title: string; connectionProposal?
       plan.apart.push({ approval, reason: DECIDES_APPROVALS_REASON });
       continue;
     }
+    candidates.push({ approval, card });
+  }
+  const optionSets = candidates.filter(({ approval }) => hasOptions(approval)).map(({ approval }) => approval.options ?? []);
+  const allowValue = optionSets.length > 0 ? commonAllowValue(optionSets) : undefined;
+  for (const { approval, card } of candidates) {
+    if (hasOptions(approval) && allowValue === undefined) {
+      plan.apart.push({ approval, reason: OPTIONS_REASON });
+      continue;
+    }
     plan.together.push(approval);
     if (card.grantsPower) plan.grants.push(approval);
   }
+  if (allowValue !== undefined) plan.allowValue = allowValue;
   return plan;
 }

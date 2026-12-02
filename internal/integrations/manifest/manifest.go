@@ -111,6 +111,11 @@ func parseNode(root *yaml.Node, trust Trust) (*reliantv1.IntegrationManifest, er
 	if err := fillParamOrder(root, m); err != nil {
 		return nil, fmt.Errorf("manifest %q: %w", m.GetId(), err)
 	}
+	// After fillParamOrder, which refuses an authored param_order: a derived
+	// action's order comes from its snapshot schema.
+	if err := expandMcp(root, m, trust); err != nil {
+		return nil, fmt.Errorf("manifest %q: %w", m.GetId(), err)
+	}
 	if err := Validate(m, trust); err != nil {
 		return nil, fmt.Errorf("manifest %q: %w", m.GetId(), err)
 	}
@@ -235,7 +240,48 @@ func LoadFS(fsys fs.FS, trust Trust) ([]*reliantv1.IntegrationManifest, error) {
 	if err := CheckTypeRefs(out); err != nil {
 		return nil, err
 	}
+	if err := CheckConnectionUses(out); err != nil {
+		return nil, err
+	}
 	return out, nil
+}
+
+// CheckConnectionUses checks what connection.use links across manifests:
+// each use names a loaded manifest that connects with oauth2, and each
+// connection-only manifest (auth, no actions or triggers) is used by another.
+func CheckConnectionUses(ms []*reliantv1.IntegrationManifest) error {
+	byID := map[string][]*reliantv1.IntegrationManifest{}
+	for _, m := range ms {
+		byID[m.GetId()] = append(byID[m.GetId()], m)
+	}
+	used := map[string]bool{}
+	for _, m := range ms {
+		u := m.GetConnection().GetUse()
+		if u == nil {
+			continue
+		}
+		owners := byID[u.GetIntegration()]
+		if len(owners) == 0 {
+			return fmt.Errorf("manifest %q: connection.use.integration %q is not a loaded integration", m.GetId(), u.GetIntegration())
+		}
+		for _, o := range owners {
+			if _, ok := Method(o.GetConnection(), AuthOAuth2); !ok {
+				return fmt.Errorf("manifest %q: connection.use.integration %q must connect with oauth2", m.GetId(), u.GetIntegration())
+			}
+		}
+		used[u.GetIntegration()] = true
+	}
+	for _, m := range ms {
+		if connectionOnly(m) && !used[m.GetId()] {
+			return fmt.Errorf("manifest %q: it has no actions or triggers, so another integration must connect through it with connection.use", m.GetId())
+		}
+	}
+	return nil
+}
+
+// connectionOnly says m only holds a grant other manifests use.
+func connectionOnly(m *reliantv1.IntegrationManifest) bool {
+	return len(m.GetActions()) == 0 && len(m.GetTriggers()) == 0
 }
 
 // ToolName is the agent tool name for an action.
@@ -262,8 +308,16 @@ func Validate(m *reliantv1.IntegrationManifest, trust Trust) error {
 	if err != nil {
 		return err
 	}
-	if len(m.GetActions()) == 0 && len(m.GetTriggers()) == 0 {
+	if connectionOnly(m) && len(conn.GetAuth()) == 0 {
+		// A manifest that declares auth may hold only the grant (google, for
+		// google_drive and google_docs); LoadFS checks that one uses it.
 		return fmt.Errorf("at least one action or trigger is required")
+	}
+	if err := validateMcp(m, conn, allowed, trust); err != nil {
+		return err
+	}
+	if err := validateMcpOAuth(m, trust); err != nil {
+		return err
 	}
 	if err := validateTriggers(m); err != nil {
 		return err
@@ -333,6 +387,9 @@ func validateAction(m *reliantv1.IntegrationManifest, a *reliantv1.ActionSpec, c
 		return fmt.Errorf("summary must be one line of at most 200 characters")
 	}
 	if err := validateKeywords("", a.GetKeywords()); err != nil {
+		return err
+	}
+	if err := validateActionMcp(m, a); err != nil {
 		return err
 	}
 	if a.GetParams() != nil {

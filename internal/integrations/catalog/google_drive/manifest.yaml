@@ -1,0 +1,43 @@
+# yaml-language-server: $schema=../../manifest/schema/manifest.schema.json
+# Google Drive, backed by Google's hosted Drive MCP server
+# (https://drivemcp.googleapis.com/mcp/v1). Every tool in mcp_tools.yaml, the
+# checked-in snapshot of its tools/list, becomes an agent tool
+# (google_drive__search_files, …), run on the server by the go:mcp executor.
+# They are agent tools only: a workflow action node may not use them
+# (dev-docs/design/integration-mcp-backend.md §4.3).
+#
+# Connection: the user's Google connection (catalog/google), with the drive
+# scope added to it the first time Drive is used. Until it is granted the
+# Drive tools are hidden (missing_scopes). The credential is sent only to
+# drivemcp.googleapis.com.
+#
+# Scope: full `drive`, by owner decision: search and read across every file
+# the account can open. It is RESTRICTED, so a public launch needs CASA. The
+# fallback is the one-line change to https://www.googleapis.com/auth/drive.file
+# (only files Reliant created or the user picked).
+#
+# Writes: Google asks the user to confirm them through MCP form elicitation,
+# shown as an approval card (elicitation: form), so Reliant adds no
+# confirmation of its own (confirm defaults to never).
+#
+# Refresh the snapshot with `task integrations:mcp-snapshot ID=google_drive`;
+# a refresh is a reviewed PR.
+id: google_drive
+version: 1
+display_name: Google Drive
+description: Search, read, create, copy, update, share and trash files in Google Drive, as the connected Google account.
+icon: google_drive
+category: productivity
+keywords: [drive, google drive, files, folders, documents, share, upload, download, google]
+
+connection:
+  base_url: https://drivemcp.googleapis.com
+  use:
+    integration: google
+    scopes: [https://www.googleapis.com/auth/drive]
+
+mcp:
+  url: https://drivemcp.googleapis.com/mcp/v1
+  elicitation: form
+  include: ["*"]
+  snapshot: { $ref: mcp_tools.yaml }

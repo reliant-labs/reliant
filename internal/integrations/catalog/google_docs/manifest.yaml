@@ -1,0 +1,69 @@
+# yaml-language-server: $schema=../../manifest/schema/manifest.schema.json
+# Google Docs, backed by Google's hosted Docs MCP server
+# (https://docsmcp.googleapis.com/mcp/v1): read_doc and update_doc, from the
+# checked-in snapshot mcp_tools.yaml, as agent tools only
+# (dev-docs/design/integration-mcp-backend.md §4.3).
+#
+# Connection: the user's Google connection (catalog/google), with the
+# documents scope (sensitive) added the first time Docs is used. Until it is
+# granted the Docs tools are hidden (missing_scopes). The credential is sent
+# only to docsmcp.googleapis.com.
+#
+# update_doc's vendor description is ~36,000 characters, a full reference of
+# every batchUpdate request, over the 4,096 a tool description may hold, so it
+# is curated below: the common requests in full, the rest by name, and the
+# pitfalls Google's own description warns about. Like every curated
+# description of a write tool it ends with Google's guidance for a declined
+# confirmation (design §4.2).
+#
+# Refresh the snapshot with `task integrations:mcp-snapshot ID=google_docs`;
+# a refresh is a reviewed PR. Re-read the vendor description of update_doc
+# then, and carry over what changed.
+id: google_docs
+version: 1
+display_name: Google Docs
+description: Read Google Docs and edit their text, formatting, tables, comments and suggestions, as the connected Google account.
+icon: google_docs
+category: productivity
+keywords: [docs, google docs, document, write, edit, text, google]
+
+connection:
+  base_url: https://docsmcp.googleapis.com
+  use:
+    integration: google
+    scopes: [https://www.googleapis.com/auth/documents]
+
+mcp:
+  url: https://docsmcp.googleapis.com/mcp/v1
+  elicitation: form
+  include: ["*"]
+  tools:
+    read_doc:
+      display_name: Read document
+    update_doc:
+      display_name: Update document
+      summary: Edit a Google Doc by applying a batch of Docs API update requests.
+      keywords: [edit, write, insert, replace, format, update]
+      description: |-
+        Edits a Google Doc by applying a documents.batchUpdate request. `documentId` is the document's ID (the same as a Drive file ID). `requests` is a list of Docs API Request objects (https://developers.google.com/workspace/docs/api/reference/rest/v1/documents/request), applied in order and atomically: if any request is invalid, none is applied.
+
+        Read the document with read_doc first to find the indexes you need, and read it again afterwards to check the result, formatting included.
+
+        Indexes are zero-based, in UTF-16 code units. The body starts with a section break at index 0, so the first index you can insert at is 1. A location is `{"index": n}`, optionally with `segmentId` (a header, footer or footnote; empty for the body) and `tabId`; `"endOfSegmentLocation": {}` in its place appends to the end of the body. A range is `{"startIndex": a, "endIndex": b}` with the same optional fields.
+
+        Common requests (each is an object with one key):
+        - `{"insertText": {"text": "...", "location": {"index": 1}}}`
+        - `{"replaceAllText": {"containsText": {"text": "...", "matchCase": true}, "replaceText": "..."}}`
+        - `{"deleteContentRange": {"range": {"startIndex": a, "endIndex": b}}}`
+        - `{"updateTextStyle": {"range": {...}, "textStyle": {"bold": true}, "fields": "bold"}}`. `fields` names what to change (`"*"` for everything). textStyle takes bold, italic, underline, strikethrough, smallCaps, baselineOffset, fontSize `{"magnitude": 12, "unit": "PT"}`, weightedFontFamily `{"fontFamily": "Arial"}`, foregroundColor and backgroundColor `{"color": {"rgbColor": {"red": 1, "green": 0, "blue": 0}}}`, and link `{"url": "..."}`.
+        - `{"updateParagraphStyle": {"range": {...}, "paragraphStyle": {"namedStyleType": "HEADING_1"}, "fields": "namedStyleType"}}`. paragraphStyle also takes alignment (START, CENTER, END, JUSTIFIED), lineSpacing, spaceAbove, spaceBelow, indentStart, indentEnd and indentFirstLine.
+        - `{"createParagraphBullets": {"range": {...}, "bulletPreset": "BULLET_DISC_CIRCLE_SQUARE"}}` (or NUMBERED_DECIMAL_ALPHA_ROMAN, BULLET_CHECKBOX, ...); deleteParagraphBullets takes a range.
+        - `{"insertTable": {"rows": 2, "columns": 3, "location": {"index": n}}}`, then insertTableRow, insertTableColumn, deleteTableRow, deleteTableColumn, mergeTableCells, unmergeTableCells, updateTableCellStyle, updateTableRowStyle, updateTableColumnProperties and pinTableHeaderRows.
+        - `{"insertPageBreak": {"location": {"index": n}}}`, insertSectionBreak, and `{"insertInlineImage": {"uri": "https://...", "location": {"index": n}}}` (a publicly reachable image URL of at most 2 kB).
+
+        Also supported, with the fields the Request reference gives: replaceImage, createNamedRange, deleteNamedRange, replaceNamedRangeContent, createHeader, createFooter, createFootnote, deleteHeader, deleteFooter, deletePositionedObject, updateDocumentStyle, updateSectionStyle, updateNamedStyle, addDocumentTab, deleteTab, updateDocumentTabProperties, insertPerson, insertRichLink, insertDate, insertComment, addCommentReply, updateCommentPost, deleteComment, deleteCommentReply, acceptSuggestion, rejectSuggestion and deleteSuggestion.
+
+        Pitfalls: put real newline characters in text, never an escaped "\n" (a backslash and an n), or the document shows those two characters. When one batch inserts or deletes in several places, order its requests from the highest index to the lowest, because each edit shifts every index after it. `writeControl.requiredRevisionId` makes the update fail if the document changed since you read it.
+
+        If the user declines the confirmation, stop and acknowledge; do not retry or use another write tool unless asked.
+  snapshot: { $ref: mcp_tools.yaml }

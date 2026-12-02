@@ -12,6 +12,7 @@ import { Code, ConnectError } from "@connectrpc/connect";
 import type { QueryClient } from "@tanstack/react-query";
 import {
   ApprovalSchema,
+  ApprovalOptionSchema,
   ApprovalService,
   ApprovalStatus,
   ApprovalType,
@@ -112,6 +113,8 @@ function approvalFieldsOf(update: ToolApprovalUpdate): ApprovalFields {
   if (kind === "workflow_step" || kind === ApprovalType.WORKFLOW_STEP) fields.approvalType = ApprovalType.WORKFLOW_STEP;
   if (kind === "tool_call" || kind === ApprovalType.TOOL_CALL) fields.approvalType = ApprovalType.TOOL_CALL;
   if (update.batch_id) fields.batchId = update.batch_id;
+  if (update.body_markdown !== undefined) fields.bodyMarkdown = update.body_markdown;
+  if (update.options !== undefined) fields.options = update.options.map((option) => create(ApprovalOptionSchema, option));
   return fields;
 }
 

@@ -128,7 +128,9 @@ func denialReasonOr(reason *string, fallback string) string {
 // waiver, a promotion — would gate nothing (reliant #2123).
 //
 // Every id is checked before anything is written: it must exist, and all of
-// them must be one chat the caller owns. An approval already decided — on
+// them must be one chat the caller owns, and a pending one that offers options
+// takes an action_taken only if it is one of them and its direction matches
+// (InvalidArgument, ReasonInvalidActionTaken). An approval already decided — on
 // another surface, or by its run timing out — is skipped, read again inside
 // the transaction so a decision that lands concurrently is never overwritten.
 // Only when none of them was still pending is that an error
@@ -171,6 +173,14 @@ func (s *Service) resolve(ctx context.Context, userID string, ids []string, d de
 			chatID = approval.ChatID
 		} else if chatID != approval.ChatID {
 			return "", 0, 0, svcerr.InvalidArgument("all approvals must belong to the same chat")
+		}
+		// An approval that offers options takes only one of them, sent
+		// with the RPC its direction names. One already decided is
+		// skipped below whatever was sent.
+		if approval.Status == int32(reliantv1.ApprovalStatus_APPROVAL_STATUS_PENDING) && d.actionTaken != nil {
+			if err := checkActionTaken(approval, d.approved, *d.actionTaken); err != nil {
+				return "", 0, 0, err
+			}
 		}
 	}
 	// A connection proposal is approved only by making its connection, one

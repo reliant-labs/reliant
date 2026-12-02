@@ -213,6 +213,14 @@ message Integration {
   // Unset when the request names no org, or the org's policy does not govern
   // integrations: every integration may be used, as before this field.
   IntegrationOrgPolicy org_policy = 8;
+  // ConnectsThrough is the integration whose connection this one uses
+  // ("google" for google_drive), set when its manifest declares
+  // connection.use. Such an integration has no methods of its own: connect
+  // (or add scopes to) the named integration instead.
+  string connects_through = 9;
+  // RequiredScopes are the scopes this integration needs on the
+  // connects_through integration's grant.
+  repeated string required_scopes = 10;
 }
 
 // IntegrationOrgPolicy is an org's policy on one integration. It governs USE

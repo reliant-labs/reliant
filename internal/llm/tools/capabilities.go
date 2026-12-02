@@ -12,6 +12,7 @@ import (
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/config"
+	"github.com/reliant-labs/reliant/internal/integrations/catalog"
 	"github.com/reliant-labs/reliant/internal/nomachine"
 )
 
@@ -157,6 +158,13 @@ type CapabilityInputs struct {
 	// named here is withheld, so a caller that could not ask — or never asked
 	// — offers no tool that would answer with a 401.
 	UsableIntegrations map[string]bool
+	// MissingScopes names the unusable integrations that connect through
+	// another's connection (connection.use) where the owner's connection
+	// exists but has not granted the integration's scopes
+	// (connections.ReasonMissingScopes). Optional, and it never makes an
+	// integration usable: it only lets the withheld reason say which of the
+	// two is missing. Left nil, the reason covers both.
+	MissingScopes map[string]bool
 	// Unattended is the run's runtime.IsUnattended, carried on the
 	// RuntimeContext: a trigger-fired run, every sub-workflow and spawned
 	// sub-agent of one, and never a person's turn.
@@ -219,9 +227,7 @@ func ResolveCapabilities(in CapabilityInputs) *Capabilities {
 		if caps.WithheldIntegrations == nil {
 			caps.WithheldIntegrations = map[string]string{}
 		}
-		caps.WithheldIntegrations[id] = fmt.Sprintf(
-			"it needs a %s connection, and the run's owner has none it can use (connect one in Settings → Integrations)",
-			integrationDisplayName(id))
+		caps.WithheldIntegrations[id] = withheldIntegrationReason(id, in.MissingScopes[id])
 	}
 
 	registry := registryIndex()
@@ -843,4 +849,54 @@ func integrationDisplayName(id string) string {
 		}
 	}
 	return id
+}
+
+// withheldIntegrationReason is why a connection-gated integration the owner
+// cannot use is withheld. An integration that connects through another's
+// connection (connection.use: google_docs through google) points at that
+// owner connection, which is what the user connects, and at the access the
+// integration needs on it. missingScopes says the owner connection exists
+// and lacks that access.
+func withheldIntegrationReason(id string, missingScopes bool) string {
+	name := integrationDisplayName(id)
+	owner, ok := connectionOwnerDisplayName(id)
+	switch {
+	case !ok:
+		return fmt.Sprintf(
+			"it needs a %s connection, and the run's owner has none it can use (connect one in Settings → Integrations)", name)
+	case missingScopes:
+		return fmt.Sprintf(
+			"it needs your %s connection with access to %s, and the run's owner has not allowed that access yet (allow %s access on the %s connection in Settings → Integrations)",
+			owner, name, name, owner)
+	default:
+		return fmt.Sprintf(
+			"it needs your %s connection with access to %s, and the run's owner has none it can use (connect %s, or allow it access to %s, in Settings → Integrations)",
+			owner, name, owner, name)
+	}
+}
+
+// connectionOwnerDisplayName is the display name of the integration whose
+// connection id connects through (its connection.use), and false for one
+// that holds its own connection.
+func connectionOwnerDisplayName(id string) (string, bool) {
+	var ownerID string
+	for _, m := range connectionGated() {
+		if m.GetId() == id {
+			ownerID = m.GetConnection().GetUse().GetIntegration()
+			break
+		}
+	}
+	if ownerID == "" {
+		return "", false
+	}
+	// The owner usually exposes no tools of its own (google holds only the
+	// connection), so it is looked up in the catalog, not connectionGated.
+	if cat, err := catalog.Builtin(); err == nil {
+		for _, m := range cat.Manifests() {
+			if m.GetId() == ownerID && m.GetDisplayName() != "" {
+				return m.GetDisplayName(), true
+			}
+		}
+	}
+	return ownerID, true
 }

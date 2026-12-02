@@ -15,7 +15,7 @@ import type { JsonObject, Message } from "@bufbuild/protobuf";
  * Describes the file reliant/v1/integration.proto.
  */
 export const file_reliant_v1_integration: GenFile = /*@__PURE__*/
-  fileDesc("ChxyZWxpYW50L3YxL2ludGVncmF0aW9uLnByb3RvEgpyZWxpYW50LnYxIrgCChNJbnRlZ3JhdGlvbk1hbmlmZXN0EgoKAmlkGAEgASgJEg8KB3ZlcnNpb24YAiABKAUSFAoMZGlzcGxheV9uYW1lGAMgASgJEhMKC2Rlc2NyaXB0aW9uGAQgASgJEgwKBGljb24YBSABKAkSEAoIY2F0ZWdvcnkYBiABKAkSLgoKY29ubmVjdGlvbhgHIAEoCzIaLnJlbGlhbnQudjEuQ29ubmVjdGlvblNwZWMSJwoHYWN0aW9ucxgIIAMoCzIWLnJlbGlhbnQudjEuQWN0aW9uU3BlYxIpCgh0cmlnZ2VycxgJIAMoCzIXLnJlbGlhbnQudjEuVHJpZ2dlclNwZWMSEAoIa2V5d29yZHMYCiADKAkSIwoFdHlwZXMYCyADKAsyFC5yZWxpYW50LnYxLlR5cGVTcGVjIs0BCghUeXBlU3BlYxIKCgJpZBgBIAEoCRIUCgxkaXNwbGF5X25hbWUYAiABKAkSEwoLZGVzY3JpcHRpb24YAyABKAkSJgoFdmFsdWUYBCABKAsyFy5nb29nbGUucHJvdG9idWYuU3RydWN0EiwKB29wdGlvbnMYBSABKAsyGy5yZWxpYW50LnYxLlR5cGVPcHRpb25zU3BlYxIRCglmcmVlX3RleHQYBiABKAgSEAoIa2V5d29yZHMYByADKAkSDwoHc3VtbWFyeRgIIAEoCSLtBAoPVHlwZU9wdGlvbnNTcGVjEg4KBmFjdGlvbhgBIAEoCRI3CgZwYXJhbXMYAiADKAsyJy5yZWxpYW50LnYxLlR5cGVPcHRpb25zU3BlYy5QYXJhbXNFbnRyeRINCgVpdGVtcxgDIAEoCRINCgV2YWx1ZRgEIAEoCRINCgVsYWJlbBgFIAEoCRITCgtkZXNjcmlwdGlvbhgGIAEoCRINCgVncm91cBgHIAEoCRJBCgthbm5vdGF0aW9ucxgIIAMoCzIsLnJlbGlhbnQudjEuVHlwZU9wdGlvbnNTcGVjLkFubm90YXRpb25zRW50cnkSLQoId2FybmluZ3MYCSADKAsyGy5yZWxpYW50LnYxLlR5cGVXYXJuaW5nU3BlYxIOCgZzZWFyY2gYCiABKAkSLQoGcGFnaW5nGAsgASgLMh0ucmVsaWFudC52MS5UeXBlT3B0aW9uc1BhZ2luZxI1CgVzY29wZRgMIAMoCzImLnJlbGlhbnQudjEuVHlwZU9wdGlvbnNTcGVjLlNjb3BlRW50cnkSLAoHcmVzb2x2ZRgNIAEoCzIbLnJlbGlhbnQudjEuVHlwZVJlc29sdmVTcGVjGi0KC1BhcmFtc0VudHJ5EgsKA2tleRgBIAEoCRINCgV2YWx1ZRgCIAEoCToCOAEaMgoQQW5ub3RhdGlvbnNFbnRyeRILCgNrZXkYASABKAkSDQoFdmFsdWUYAiABKAk6AjgBGkcKClNjb3BlRW50cnkSCwoDa2V5GAEgASgJEigKBXZhbHVlGAIgASgLMhkucmVsaWFudC52MS5UeXBlU2NvcGVTcGVjOgI4ASIwCg9UeXBlV2FybmluZ1NwZWMSDAoEd2hlbhgBIAEoCRIPCgdtZXNzYWdlGAIgASgJIkEKEVR5cGVPcHRpb25zUGFnaW5nEhcKD25leHRfdG9rZW5fcGF0aBgBIAEoCRITCgt0b2tlbl9wYXJhbRgCIAEoCSIvCg1UeXBlU2NvcGVTcGVjEgwKBHR5cGUYASABKAkSEAoIcmVxdWlyZWQYAiABKAgirQEKD1R5cGVSZXNvbHZlU3BlYxIOCgZhY3Rpb24YASABKAkSNwoGcGFyYW1zGAIgAygLMicucmVsaWFudC52MS5UeXBlUmVzb2x2ZVNwZWMuUGFyYW1zRW50cnkSDQoFbGFiZWwYAyABKAkSEwoLZGVzY3JpcHRpb24YBCABKAkaLQoLUGFyYW1zRW50cnkSCwoDa2V5GAEgASgJEg0KBXZhbHVlGAIgASgJOgI4ASL3AgoOQ29ubmVjdGlvblNwZWMSEAoIYmFzZV91cmwYAiABKAkSFQoNYWxsb3dlZF9ob3N0cxgDIAMoCRJHCg9kZWZhdWx0X2hlYWRlcnMYBCADKAsyLi5yZWxpYW50LnYxLkNvbm5lY3Rpb25TcGVjLkRlZmF1bHRIZWFkZXJzRW50cnkSHQoVYWxsb3dfYW55X3B1YmxpY19ob3N0GAUgASgIEiQKBGF1dGgYByADKAsyFi5yZWxpYW50LnYxLkF1dGhNZXRob2QSFQoNYXV0aF9vcHRpb25hbBgIIAEoCBI2ChFjb25uZWN0aW9uX3BhcmFtcxgJIAMoCzIbLnJlbGlhbnQudjEuQ29ubmVjdGlvblBhcmFtEigKBXByb2JlGAogASgLMhkucmVsaWFudC52MS5JZGVudGl0eVByb2JlGjUKE0RlZmF1bHRIZWFkZXJzRW50cnkSCwoDa2V5GAEgASgJEg0KBXZhbHVlGAIgASgJOgI4ASLDAQoKQXV0aE1ldGhvZBIoCgZvYXV0aDIYASABKAsyFi5yZWxpYW50LnYxLk9BdXRoMkF1dGhIABIpCgdhcGlfa2V5GAIgASgLMhYucmVsaWFudC52MS5BcGlLZXlBdXRoSAASJgoFYmFzaWMYAyABKAsyFS5yZWxpYW50LnYxLkJhc2ljQXV0aEgAEi4KCWRlbGVnYXRlZBgEIAEoCzIZLnJlbGlhbnQudjEuRGVsZWdhdGVkQXV0aEgAQggKBm1ldGhvZCKnAgoKT0F1dGgyQXV0aBIVCg1hdXRob3JpemVfdXJsGAEgASgJEhEKCXRva2VuX3VybBgCIAEoCRIOCgZzY29wZXMYAyADKAkSFwoPc2NvcGVfc2VwYXJhdG9yGAQgASgJEgwKBHBrY2UYBSABKAkSRQoQYXV0aG9yaXplX3BhcmFtcxgGIAMoCzIrLnJlbGlhbnQudjEuT0F1dGgyQXV0aC5BdXRob3JpemVQYXJhbXNFbnRyeRImCgZyZXZva2UYByABKAsyFi5yZWxpYW50LnYxLlJldm9rZVNwZWMSEQoJc2VuZGVyX2lkGAggASgJGjYKFEF1dGhvcml6ZVBhcmFtc0VudHJ5EgsKA2tleRgBIAEoCRINCgV2YWx1ZRgCIAEoCToCOAEiZQoKUmV2b2tlU3BlYxIOCgZtZXRob2QYASABKAkSCwoDdXJsGAIgASgJEhMKC2NsaWVudF9hdXRoGAMgASgJEhAKCHRva2VuX2luGAQgASgJEhMKC3Rva2VuX3BhcmFtGAUgASgJIkUKCkFwaUtleUF1dGgSCgoCaW4YASABKAkSDAoEbmFtZRgCIAEoCRIOCgZwcmVmaXgYAyABKAkSDQoFbGFiZWwYBCABKAkiUwoJQmFzaWNBdXRoEhYKDnVzZXJuYW1lX2xhYmVsGAEgASgJEhYKDnBhc3N3b3JkX2xhYmVsGAIgASgJEhYKDnVzZXJuYW1lX3BhcmFtGAMgASgJIh8KDURlbGVnYXRlZEF1dGgSDgoGYnJva2VyGAEgASgJInIKD0Nvbm5lY3Rpb25QYXJhbRIMCgRuYW1lGAEgASgJEhQKDGRpc3BsYXlfbmFtZRgCIAEoCRITCgtkZXNjcmlwdGlvbhgDIAEoCRIPCgdwYXR0ZXJuGAQgASgJEhUKDWRlZmF1bHRfdmFsdWUYBSABKAki/QEKDUlkZW50aXR5UHJvYmUSDgoGbWV0aG9kGAEgASgJEgsKA3VybBgCIAEoCRIMCgRwYXRoGAMgASgJEjcKB2hlYWRlcnMYBCADKAsyJi5yZWxpYW50LnYxLklkZW50aXR5UHJvYmUuSGVhZGVyc0VudHJ5EgoKAm9rGAUgASgJEhMKC2V4dGVybmFsX2lkGAYgASgJEg0KBWxhYmVsGAcgASgJEhUKDXJvdXRlc19ldmVudHMYCCABKAgSEQoJc2VuZGVyX2lkGAkgASgJGi4KDEhlYWRlcnNFbnRyeRILCgNrZXkYASABKAkSDQoFdmFsdWUYAiABKAk6AjgBIuICCgpBY3Rpb25TcGVjEgoKAmlkGAEgASgJEhQKDGRpc3BsYXlfbmFtZRgCIAEoCRITCgtkZXNjcmlwdGlvbhgDIAEoCRIMCgRraW5kGAQgASgJEhEKCXBsYWNlbWVudBgFIAEoCRIPCgdtdXRhdGVzGAYgASgIEiIKBHRvb2wYByABKAsyFC5yZWxpYW50LnYxLlRvb2xTcGVjEicKBnBhcmFtcxgIIAEoCzIXLmdvb2dsZS5wcm90b2J1Zi5TdHJ1Y3QSLAoHcmVxdWVzdBgJIAEoCzIbLnJlbGlhbnQudjEuSHR0cFJlcXVlc3RTcGVjEiYKBm91dHB1dBgKIAEoCzIWLnJlbGlhbnQudjEuT3V0cHV0U3BlYxIQCghleGVjdXRvchgLIAEoCRIPCgdzdW1tYXJ5GAwgASgJEhAKCGtleXdvcmRzGA0gAygJEhMKC3BhcmFtX29yZGVyGA4gAygJIjYKCFRvb2xTcGVjEg4KBmV4cG9zZRgBIAEoCBIMCgRuYW1lGAIgASgJEgwKBHRhZ3MYAyADKAki+wQKD0h0dHBSZXF1ZXN0U3BlYxIOCgZtZXRob2QYASABKAkSCwoDdXJsGAIgASgJEgwKBHBhdGgYAyABKAkSNQoFcXVlcnkYBCADKAsyJi5yZWxpYW50LnYxLkh0dHBSZXF1ZXN0U3BlYy5RdWVyeUVudHJ5EjkKB2hlYWRlcnMYBSADKAsyKC5yZWxpYW50LnYxLkh0dHBSZXF1ZXN0U3BlYy5IZWFkZXJzRW50cnkSJAoEYm9keRgGIAEoCzIWLmdvb2dsZS5wcm90b2J1Zi5WYWx1ZRIuCgpwYWdpbmF0aW9uGAcgASgLMhoucmVsaWFudC52MS5QYWdpbmF0aW9uU3BlYxIlCgZlcnJvcnMYCCADKAsyFS5yZWxpYW50LnYxLkVycm9yUnVsZRIXCg90aW1lb3V0X3NlY29uZHMYCSABKAUSGgoSbWF4X3Jlc3BvbnNlX2J5dGVzGAogASgDEhQKDGhlYWRlcnNfZXhwchgLIAEoCRISCgpxdWVyeV9leHByGAwgASgJEhEKCWJvZHlfZXhwchgNIAEoCRITCgtib2R5X2Zvcm1hdBgOIAEoCRIUCgx0aW1lb3V0X2V4cHIYDyABKAkSFwoPcmVzcG9uc2VfZm9ybWF0GBAgASgJEhEKCXJlZGlyZWN0cxgRIAEoCRInCgdmYW5fb3V0GBIgASgLMhYucmVsaWFudC52MS5GYW5PdXRTcGVjGiwKClF1ZXJ5RW50cnkSCwoDa2V5GAEgASgJEg0KBXZhbHVlGAIgASgJOgI4ARouCgxIZWFkZXJzRW50cnkSCwoDa2V5GAEgASgJEg0KBXZhbHVlGAIgASgJOgI4ASJxCgpGYW5PdXRTcGVjEg0KBWl0ZW1zGAEgASgJEhEKCW1heF9pdGVtcxgCIAEoBRIsCgdyZXF1ZXN0GAMgASgLMhsucmVsaWFudC52MS5IdHRwUmVxdWVzdFNwZWMSEwoLc2tpcF9zdGF0dXMYBCADKAUilwEKDlBhZ2luYXRpb25TcGVjEg0KBXN0eWxlGAEgASgJEhEKCW1heF9wYWdlcxgCIAEoBRIUCgxjdXJzb3JfcGFyYW0YAyABKAkSEwoLbmV4dF9jdXJzb3IYBCABKAkSEgoKcGFnZV9wYXJhbRgFIAEoCRISCgpzdGFydF9wYWdlGAYgASgFEhAKCG5leHRfdXJsGAcgASgJIoUBCglFcnJvclJ1bGUSDgoGc3RhdHVzGAEgASgFEhIKCnN0YXR1c19taW4YAiABKAUSEgoKc3RhdHVzX21heBgDIAEoBRIRCglyZXRyeWFibGUYBCABKAgSDwoHbWVzc2FnZRgFIAEoCRIMCgR3aGVuGAYgASgJEg4KBmFjY2VwdBgHIAEoCCJFCgpPdXRwdXRTcGVjEg4KBnNlbGVjdBgBIAEoCRInCgZzY2hlbWEYAiABKAsyFy5nb29nbGUucHJvdG9idWYuU3RydWN0ItABCgtUcmlnZ2VyU3BlYxIKCgJpZBgBIAEoCRIUCgxkaXNwbGF5X25hbWUYAiABKAkSDwoHc3VtbWFyeRgDIAEoCRITCgtkZXNjcmlwdGlvbhgEIAEoCRIQCghrZXl3b3JkcxgFIAMoCRIOCgZldmVudHMYBiADKAkSMAoKYXR0cmlidXRlcxgHIAMoCzIcLnJlbGlhbnQudjEuVHJpZ2dlckF0dHJpYnV0ZRIlCgRkYXRhGAggASgLMhcuZ29vZ2xlLnByb3RvYnVmLlN0cnVjdCJUChBUcmlnZ2VyQXR0cmlidXRlEgwKBG5hbWUYASABKAkSEwoLZGVzY3JpcHRpb24YAiABKAkSDwoHZXhhbXBsZRgDIAEoCRIMCgR0eXBlGAQgASgJQjpaOGdpdGh1Yi5jb20vcmVsaWFudC1sYWJzL3JlbGlhbnQvZ2VuL3JlbGlhbnQvdjE7cmVsaWFudHYxYgZwcm90bzM", [file_google_protobuf_struct]);
+  fileDesc("ChxyZWxpYW50L3YxL2ludGVncmF0aW9uLnByb3RvEgpyZWxpYW50LnYxIt0CChNJbnRlZ3JhdGlvbk1hbmlmZXN0EgoKAmlkGAEgASgJEg8KB3ZlcnNpb24YAiABKAUSFAoMZGlzcGxheV9uYW1lGAMgASgJEhMKC2Rlc2NyaXB0aW9uGAQgASgJEgwKBGljb24YBSABKAkSEAoIY2F0ZWdvcnkYBiABKAkSLgoKY29ubmVjdGlvbhgHIAEoCzIaLnJlbGlhbnQudjEuQ29ubmVjdGlvblNwZWMSJwoHYWN0aW9ucxgIIAMoCzIWLnJlbGlhbnQudjEuQWN0aW9uU3BlYxIpCgh0cmlnZ2VycxgJIAMoCzIXLnJlbGlhbnQudjEuVHJpZ2dlclNwZWMSEAoIa2V5d29yZHMYCiADKAkSIwoFdHlwZXMYCyADKAsyFC5yZWxpYW50LnYxLlR5cGVTcGVjEiMKA21jcBgMIAEoCzIWLnJlbGlhbnQudjEuTWNwQmFja2VuZCLVAgoKTWNwQmFja2VuZBILCgN1cmwYASABKAkSEQoJdHJhbnNwb3J0GAIgASgJEg8KB2luY2x1ZGUYAyADKAkSDwoHZXhjbHVkZRgEIAMoCRIwCgV0b29scxgFIAMoCzIhLnJlbGlhbnQudjEuTWNwQmFja2VuZC5Ub29sc0VudHJ5EhMKC2VsaWNpdGF0aW9uGAYgASgJEhcKD3RpbWVvdXRfc2Vjb25kcxgHIAEoBRIaChJtYXhfcmVzcG9uc2VfYnl0ZXMYCCABKAMSLQoIc25hcHNob3QYCSADKAsyGy5yZWxpYW50LnYxLk1jcFRvb2xTbmFwc2hvdBIPCgdjb25maXJtGAogASgJGkkKClRvb2xzRW50cnkSCwoDa2V5GAEgASgJEioKBXZhbHVlGAIgASgLMhsucmVsaWFudC52MS5NY3BUb29sT3ZlcnJpZGU6AjgBIr8BCg9NY3BUb29sT3ZlcnJpZGUSCgoCaWQYASABKAkSEQoJdG9vbF9uYW1lGAIgASgJEhQKB211dGF0ZXMYAyABKAhIAIgBARIUCgxkaXNwbGF5X25hbWUYBCABKAkSDwoHc3VtbWFyeRgFIAEoCRITCgtkZXNjcmlwdGlvbhgGIAEoCRIQCghrZXl3b3JkcxgHIAMoCRIMCgR0YWdzGAggAygJEg8KB2NvbmZpcm0YCSABKAlCCgoIX211dGF0ZXMi1wEKD01jcFRvb2xTbmFwc2hvdBIMCgRuYW1lGAEgASgJEg0KBXRpdGxlGAIgASgJEhMKC2Rlc2NyaXB0aW9uGAMgASgJEi0KDGlucHV0X3NjaGVtYRgEIAEoCzIXLmdvb2dsZS5wcm90b2J1Zi5TdHJ1Y3QSLgoNb3V0cHV0X3NjaGVtYRgFIAEoCzIXLmdvb2dsZS5wcm90b2J1Zi5TdHJ1Y3QSMwoLYW5ub3RhdGlvbnMYBiABKAsyHi5yZWxpYW50LnYxLk1jcFRvb2xBbm5vdGF0aW9ucyLcAQoSTWNwVG9vbEFubm90YXRpb25zEhsKDnJlYWRfb25seV9oaW50GAEgASgISACIAQESHQoQZGVzdHJ1Y3RpdmVfaGludBgCIAEoCEgBiAEBEhwKD2lkZW1wb3RlbnRfaGludBgDIAEoCEgCiAEBEhwKD29wZW5fd29ybGRfaGludBgEIAEoCEgDiAEBQhEKD19yZWFkX29ubHlfaGludEITChFfZGVzdHJ1Y3RpdmVfaGludEISChBfaWRlbXBvdGVudF9oaW50QhIKEF9vcGVuX3dvcmxkX2hpbnQizQEKCFR5cGVTcGVjEgoKAmlkGAEgASgJEhQKDGRpc3BsYXlfbmFtZRgCIAEoCRITCgtkZXNjcmlwdGlvbhgDIAEoCRImCgV2YWx1ZRgEIAEoCzIXLmdvb2dsZS5wcm90b2J1Zi5TdHJ1Y3QSLAoHb3B0aW9ucxgFIAEoCzIbLnJlbGlhbnQudjEuVHlwZU9wdGlvbnNTcGVjEhEKCWZyZWVfdGV4dBgGIAEoCBIQCghrZXl3b3JkcxgHIAMoCRIPCgdzdW1tYXJ5GAggASgJIu0ECg9UeXBlT3B0aW9uc1NwZWMSDgoGYWN0aW9uGAEgASgJEjcKBnBhcmFtcxgCIAMoCzInLnJlbGlhbnQudjEuVHlwZU9wdGlvbnNTcGVjLlBhcmFtc0VudHJ5Eg0KBWl0ZW1zGAMgASgJEg0KBXZhbHVlGAQgASgJEg0KBWxhYmVsGAUgASgJEhMKC2Rlc2NyaXB0aW9uGAYgASgJEg0KBWdyb3VwGAcgASgJEkEKC2Fubm90YXRpb25zGAggAygLMiwucmVsaWFudC52MS5UeXBlT3B0aW9uc1NwZWMuQW5ub3RhdGlvbnNFbnRyeRItCgh3YXJuaW5ncxgJIAMoCzIbLnJlbGlhbnQudjEuVHlwZVdhcm5pbmdTcGVjEg4KBnNlYXJjaBgKIAEoCRItCgZwYWdpbmcYCyABKAsyHS5yZWxpYW50LnYxLlR5cGVPcHRpb25zUGFnaW5nEjUKBXNjb3BlGAwgAygLMiYucmVsaWFudC52MS5UeXBlT3B0aW9uc1NwZWMuU2NvcGVFbnRyeRIsCgdyZXNvbHZlGA0gASgLMhsucmVsaWFudC52MS5UeXBlUmVzb2x2ZVNwZWMaLQoLUGFyYW1zRW50cnkSCwoDa2V5GAEgASgJEg0KBXZhbHVlGAIgASgJOgI4ARoyChBBbm5vdGF0aW9uc0VudHJ5EgsKA2tleRgBIAEoCRINCgV2YWx1ZRgCIAEoCToCOAEaRwoKU2NvcGVFbnRyeRILCgNrZXkYASABKAkSKAoFdmFsdWUYAiABKAsyGS5yZWxpYW50LnYxLlR5cGVTY29wZVNwZWM6AjgBIjAKD1R5cGVXYXJuaW5nU3BlYxIMCgR3aGVuGAEgASgJEg8KB21lc3NhZ2UYAiABKAkiQQoRVHlwZU9wdGlvbnNQYWdpbmcSFwoPbmV4dF90b2tlbl9wYXRoGAEgASgJEhMKC3Rva2VuX3BhcmFtGAIgASgJIi8KDVR5cGVTY29wZVNwZWMSDAoEdHlwZRgBIAEoCRIQCghyZXF1aXJlZBgCIAEoCCKtAQoPVHlwZVJlc29sdmVTcGVjEg4KBmFjdGlvbhgBIAEoCRI3CgZwYXJhbXMYAiADKAsyJy5yZWxpYW50LnYxLlR5cGVSZXNvbHZlU3BlYy5QYXJhbXNFbnRyeRINCgVsYWJlbBgDIAEoCRITCgtkZXNjcmlwdGlvbhgEIAEoCRotCgtQYXJhbXNFbnRyeRILCgNrZXkYASABKAkSDQoFdmFsdWUYAiABKAk6AjgBIp8DCg5Db25uZWN0aW9uU3BlYxIQCghiYXNlX3VybBgCIAEoCRIVCg1hbGxvd2VkX2hvc3RzGAMgAygJEkcKD2RlZmF1bHRfaGVhZGVycxgEIAMoCzIuLnJlbGlhbnQudjEuQ29ubmVjdGlvblNwZWMuRGVmYXVsdEhlYWRlcnNFbnRyeRIdChVhbGxvd19hbnlfcHVibGljX2hvc3QYBSABKAgSJAoEYXV0aBgHIAMoCzIWLnJlbGlhbnQudjEuQXV0aE1ldGhvZBIVCg1hdXRoX29wdGlvbmFsGAggASgIEjYKEWNvbm5lY3Rpb25fcGFyYW1zGAkgAygLMhsucmVsaWFudC52MS5Db25uZWN0aW9uUGFyYW0SKAoFcHJvYmUYCiABKAsyGS5yZWxpYW50LnYxLklkZW50aXR5UHJvYmUSJgoDdXNlGAsgASgLMhkucmVsaWFudC52MS5Db25uZWN0aW9uVXNlGjUKE0RlZmF1bHRIZWFkZXJzRW50cnkSCwoDa2V5GAEgASgJEg0KBXZhbHVlGAIgASgJOgI4ASI0Cg1Db25uZWN0aW9uVXNlEhMKC2ludGVncmF0aW9uGAEgASgJEg4KBnNjb3BlcxgCIAMoCSLyAQoKQXV0aE1ldGhvZBIoCgZvYXV0aDIYASABKAsyFi5yZWxpYW50LnYxLk9BdXRoMkF1dGhIABIpCgdhcGlfa2V5GAIgASgLMhYucmVsaWFudC52MS5BcGlLZXlBdXRoSAASJgoFYmFzaWMYAyABKAsyFS5yZWxpYW50LnYxLkJhc2ljQXV0aEgAEi4KCWRlbGVnYXRlZBgEIAEoCzIZLnJlbGlhbnQudjEuRGVsZWdhdGVkQXV0aEgAEi0KCW1jcF9vYXV0aBgFIAEoCzIYLnJlbGlhbnQudjEuTWNwT0F1dGhBdXRoSABCCAoGbWV0aG9kIowCCgxNY3BPQXV0aEF1dGgSDgoGc2NvcGVzGAEgAygJEhwKFGF1dGhvcml6YXRpb25fc2VydmVyGAIgASgJEhAKCHJlc291cmNlGAMgASgJEhsKE2NsaWVudF9yZWdpc3RyYXRpb24YBCADKAkSRwoQYXV0aG9yaXplX3BhcmFtcxgFIAMoCzItLnJlbGlhbnQudjEuTWNwT0F1dGhBdXRoLkF1dGhvcml6ZVBhcmFtc0VudHJ5EhMKBnJldm9rZRgGIAEoCEgAiAEBGjYKFEF1dGhvcml6ZVBhcmFtc0VudHJ5EgsKA2tleRgBIAEoCRINCgV2YWx1ZRgCIAEoCToCOAFCCQoHX3Jldm9rZSKnAgoKT0F1dGgyQXV0aBIVCg1hdXRob3JpemVfdXJsGAEgASgJEhEKCXRva2VuX3VybBgCIAEoCRIOCgZzY29wZXMYAyADKAkSFwoPc2NvcGVfc2VwYXJhdG9yGAQgASgJEgwKBHBrY2UYBSABKAkSRQoQYXV0aG9yaXplX3BhcmFtcxgGIAMoCzIrLnJlbGlhbnQudjEuT0F1dGgyQXV0aC5BdXRob3JpemVQYXJhbXNFbnRyeRImCgZyZXZva2UYByABKAsyFi5yZWxpYW50LnYxLlJldm9rZVNwZWMSEQoJc2VuZGVyX2lkGAggASgJGjYKFEF1dGhvcml6ZVBhcmFtc0VudHJ5EgsKA2tleRgBIAEoCRINCgV2YWx1ZRgCIAEoCToCOAEiZQoKUmV2b2tlU3BlYxIOCgZtZXRob2QYASABKAkSCwoDdXJsGAIgASgJEhMKC2NsaWVudF9hdXRoGAMgASgJEhAKCHRva2VuX2luGAQgASgJEhMKC3Rva2VuX3BhcmFtGAUgASgJIkUKCkFwaUtleUF1dGgSCgoCaW4YASABKAkSDAoEbmFtZRgCIAEoCRIOCgZwcmVmaXgYAyABKAkSDQoFbGFiZWwYBCABKAkiUwoJQmFzaWNBdXRoEhYKDnVzZXJuYW1lX2xhYmVsGAEgASgJEhYKDnBhc3N3b3JkX2xhYmVsGAIgASgJEhYKDnVzZXJuYW1lX3BhcmFtGAMgASgJIh8KDURlbGVnYXRlZEF1dGgSDgoGYnJva2VyGAEgASgJInIKD0Nvbm5lY3Rpb25QYXJhbRIMCgRuYW1lGAEgASgJEhQKDGRpc3BsYXlfbmFtZRgCIAEoCRITCgtkZXNjcmlwdGlvbhgDIAEoCRIPCgdwYXR0ZXJuGAQgASgJEhUKDWRlZmF1bHRfdmFsdWUYBSABKAkijwIKDUlkZW50aXR5UHJvYmUSDgoGbWV0aG9kGAEgASgJEgsKA3VybBgCIAEoCRIMCgRwYXRoGAMgASgJEjcKB2hlYWRlcnMYBCADKAsyJi5yZWxpYW50LnYxLklkZW50aXR5UHJvYmUuSGVhZGVyc0VudHJ5EgoKAm9rGAUgASgJEhMKC2V4dGVybmFsX2lkGAYgASgJEg0KBWxhYmVsGAcgASgJEhUKDXJvdXRlc19ldmVudHMYCCABKAgSEQoJc2VuZGVyX2lkGAkgASgJEhAKCG1jcF90b29sGAogASgJGi4KDEhlYWRlcnNFbnRyeRILCgNrZXkYASABKAkSDQoFdmFsdWUYAiABKAk6AjgBIoUDCgpBY3Rpb25TcGVjEgoKAmlkGAEgASgJEhQKDGRpc3BsYXlfbmFtZRgCIAEoCRITCgtkZXNjcmlwdGlvbhgDIAEoCRIMCgRraW5kGAQgASgJEhEKCXBsYWNlbWVudBgFIAEoCRIPCgdtdXRhdGVzGAYgASgIEiIKBHRvb2wYByABKAsyFC5yZWxpYW50LnYxLlRvb2xTcGVjEicKBnBhcmFtcxgIIAEoCzIXLmdvb2dsZS5wcm90b2J1Zi5TdHJ1Y3QSLAoHcmVxdWVzdBgJIAEoCzIbLnJlbGlhbnQudjEuSHR0cFJlcXVlc3RTcGVjEiYKBm91dHB1dBgKIAEoCzIWLnJlbGlhbnQudjEuT3V0cHV0U3BlYxIQCghleGVjdXRvchgLIAEoCRIPCgdzdW1tYXJ5GAwgASgJEhAKCGtleXdvcmRzGA0gAygJEhMKC3BhcmFtX29yZGVyGA4gAygJEhAKCG1jcF90b29sGA8gASgJEg8KB2NvbmZpcm0YECABKAkiNgoIVG9vbFNwZWMSDgoGZXhwb3NlGAEgASgIEgwKBG5hbWUYAiABKAkSDAoEdGFncxgDIAMoCSL7BAoPSHR0cFJlcXVlc3RTcGVjEg4KBm1ldGhvZBgBIAEoCRILCgN1cmwYAiABKAkSDAoEcGF0aBgDIAEoCRI1CgVxdWVyeRgEIAMoCzImLnJlbGlhbnQudjEuSHR0cFJlcXVlc3RTcGVjLlF1ZXJ5RW50cnkSOQoHaGVhZGVycxgFIAMoCzIoLnJlbGlhbnQudjEuSHR0cFJlcXVlc3RTcGVjLkhlYWRlcnNFbnRyeRIkCgRib2R5GAYgASgLMhYuZ29vZ2xlLnByb3RvYnVmLlZhbHVlEi4KCnBhZ2luYXRpb24YByABKAsyGi5yZWxpYW50LnYxLlBhZ2luYXRpb25TcGVjEiUKBmVycm9ycxgIIAMoCzIVLnJlbGlhbnQudjEuRXJyb3JSdWxlEhcKD3RpbWVvdXRfc2Vjb25kcxgJIAEoBRIaChJtYXhfcmVzcG9uc2VfYnl0ZXMYCiABKAMSFAoMaGVhZGVyc19leHByGAsgASgJEhIKCnF1ZXJ5X2V4cHIYDCABKAkSEQoJYm9keV9leHByGA0gASgJEhMKC2JvZHlfZm9ybWF0GA4gASgJEhQKDHRpbWVvdXRfZXhwchgPIAEoCRIXCg9yZXNwb25zZV9mb3JtYXQYECABKAkSEQoJcmVkaXJlY3RzGBEgASgJEicKB2Zhbl9vdXQYEiABKAsyFi5yZWxpYW50LnYxLkZhbk91dFNwZWMaLAoKUXVlcnlFbnRyeRILCgNrZXkYASABKAkSDQoFdmFsdWUYAiABKAk6AjgBGi4KDEhlYWRlcnNFbnRyeRILCgNrZXkYASABKAkSDQoFdmFsdWUYAiABKAk6AjgBInEKCkZhbk91dFNwZWMSDQoFaXRlbXMYASABKAkSEQoJbWF4X2l0ZW1zGAIgASgFEiwKB3JlcXVlc3QYAyABKAsyGy5yZWxpYW50LnYxLkh0dHBSZXF1ZXN0U3BlYxITCgtza2lwX3N0YXR1cxgEIAMoBSKXAQoOUGFnaW5hdGlvblNwZWMSDQoFc3R5bGUYASABKAkSEQoJbWF4X3BhZ2VzGAIgASgFEhQKDGN1cnNvcl9wYXJhbRgDIAEoCRITCgtuZXh0X2N1cnNvchgEIAEoCRISCgpwYWdlX3BhcmFtGAUgASgJEhIKCnN0YXJ0X3BhZ2UYBiABKAUSEAoIbmV4dF91cmwYByABKAkihQEKCUVycm9yUnVsZRIOCgZzdGF0dXMYASABKAUSEgoKc3RhdHVzX21pbhgCIAEoBRISCgpzdGF0dXNfbWF4GAMgASgFEhEKCXJldHJ5YWJsZRgEIAEoCBIPCgdtZXNzYWdlGAUgASgJEgwKBHdoZW4YBiABKAkSDgoGYWNjZXB0GAcgASgIIkUKCk91dHB1dFNwZWMSDgoGc2VsZWN0GAEgASgJEicKBnNjaGVtYRgCIAEoCzIXLmdvb2dsZS5wcm90b2J1Zi5TdHJ1Y3Qi0AEKC1RyaWdnZXJTcGVjEgoKAmlkGAEgASgJEhQKDGRpc3BsYXlfbmFtZRgCIAEoCRIPCgdzdW1tYXJ5GAMgASgJEhMKC2Rlc2NyaXB0aW9uGAQgASgJEhAKCGtleXdvcmRzGAUgAygJEg4KBmV2ZW50cxgGIAMoCRIwCgphdHRyaWJ1dGVzGAcgAygLMhwucmVsaWFudC52MS5UcmlnZ2VyQXR0cmlidXRlEiUKBGRhdGEYCCABKAsyFy5nb29nbGUucHJvdG9idWYuU3RydWN0IlQKEFRyaWdnZXJBdHRyaWJ1dGUSDAoEbmFtZRgBIAEoCRITCgtkZXNjcmlwdGlvbhgCIAEoCRIPCgdleGFtcGxlGAMgASgJEgwKBHR5cGUYBCABKAlCOlo4Z2l0aHViLmNvbS9yZWxpYW50LWxhYnMvcmVsaWFudC9nZW4vcmVsaWFudC92MTtyZWxpYW50djFiBnByb3RvMw", [file_google_protobuf_struct]);
 
 /**
  * IntegrationManifest is the declarative description of one integration: how a
@@ -100,6 +100,15 @@ export type IntegrationManifest = Message<"reliant.v1.IntegrationManifest"> & {
    * @generated from field: repeated reliant.v1.TypeSpec types = 11;
    */
   types: TypeSpec[];
+
+  /**
+   * Mcp backs the integration with the vendor's hosted MCP server: each
+   * selected tool of its snapshot expands into an agent-only action run by
+   * the server MCP client. Curated manifests only.
+   *
+   * @generated from field: reliant.v1.McpBackend mcp = 12;
+   */
+  mcp?: McpBackend | undefined;
 };
 
 /**
@@ -108,6 +117,249 @@ export type IntegrationManifest = Message<"reliant.v1.IntegrationManifest"> & {
  */
 export const IntegrationManifestSchema: GenMessage<IntegrationManifest> = /*@__PURE__*/
   messageDesc(file_reliant_v1_integration, 0);
+
+/**
+ * McpBackend is a vendor's hosted MCP server and the tools taken from it. The
+ * tools are pinned at load time from a reviewed snapshot, never discovered at
+ * runtime.
+ *
+ * @generated from message reliant.v1.McpBackend
+ */
+export type McpBackend = Message<"reliant.v1.McpBackend"> & {
+  /**
+   * Url is the https streamable-HTTP endpoint. Its host must be covered by
+   * connection.base_url or allowed_hosts. For mcp_oauth it is also the RFC
+   * 8707 resource.
+   *
+   * @generated from field: string url = 1;
+   */
+  url: string;
+
+  /**
+   * Transport is "streamable_http" (the default and only value).
+   *
+   * @generated from field: string transport = 2;
+   */
+  transport: string;
+
+  /**
+   * Include names the snapshot tools to expose, or ["*"] for every one.
+   *
+   * @generated from field: repeated string include = 3;
+   */
+  include: string[];
+
+  /**
+   * Exclude names snapshot tools to leave out, applied after include.
+   *
+   * @generated from field: repeated string exclude = 4;
+   */
+  exclude: string[];
+
+  /**
+   * Tools overrides how a tool, keyed by its vendor name, becomes an action.
+   *
+   * @generated from field: map<string, reliant.v1.McpToolOverride> tools = 5;
+   */
+  tools: { [key: string]: McpToolOverride };
+
+  /**
+   * Elicitation is "form" (the default: vendor elicitation requests become
+   * approval cards) or "none".
+   *
+   * @generated from field: string elicitation = 6;
+   */
+  elicitation: string;
+
+  /**
+   * TimeoutSeconds bounds one tool call: 1..120, default 60.
+   *
+   * @generated from field: int32 timeout_seconds = 7;
+   */
+  timeoutSeconds: number;
+
+  /**
+   * MaxResponseBytes caps one tool result: default 4 MiB, at most 10 MiB.
+   *
+   * @generated from field: int64 max_response_bytes = 8;
+   */
+  maxResponseBytes: bigint;
+
+  /**
+   * Snapshot is the vendor's tools/list answer, generated by
+   * tools/mcpsnapshot and authored as `snapshot: {$ref: mcp_tools.yaml}`.
+   *
+   * @generated from field: repeated reliant.v1.McpToolSnapshot snapshot = 9;
+   */
+  snapshot: McpToolSnapshot[];
+
+  /**
+   * Confirm is the Reliant-side confirmation default for the derived
+   * actions: "never" (the default), "mutating" (confirm every action that
+   * mutates) or "always".
+   *
+   * @generated from field: string confirm = 10;
+   */
+  confirm: string;
+};
+
+/**
+ * Describes the message reliant.v1.McpBackend.
+ * Use `create(McpBackendSchema)` to create a new message.
+ */
+export const McpBackendSchema: GenMessage<McpBackend> = /*@__PURE__*/
+  messageDesc(file_reliant_v1_integration, 1);
+
+/**
+ * McpToolOverride adjusts how one MCP tool becomes an action. Every field is
+ * optional; an unset one takes the value derived from the snapshot.
+ *
+ * @generated from message reliant.v1.McpToolOverride
+ */
+export type McpToolOverride = Message<"reliant.v1.McpToolOverride"> & {
+  /**
+   * Id is the action id; default the tool name lower-cased with every
+   * character outside [a-z0-9_] turned into "_".
+   *
+   * @generated from field: string id = 1;
+   */
+  id: string;
+
+  /**
+   * ToolName overrides the agent tool name.
+   *
+   * @generated from field: string tool_name = 2;
+   */
+  toolName: string;
+
+  /**
+   * Mutates defaults to !annotations.read_only_hint.
+   *
+   * @generated from field: optional bool mutates = 3;
+   */
+  mutates?: boolean | undefined;
+
+  /**
+   * @generated from field: string display_name = 4;
+   */
+  displayName: string;
+
+  /**
+   * @generated from field: string summary = 5;
+   */
+  summary: string;
+
+  /**
+   * Description is required when the vendor's is longer than
+   * MaxMcpToolDescription.
+   *
+   * @generated from field: string description = 6;
+   */
+  description: string;
+
+  /**
+   * @generated from field: repeated string keywords = 7;
+   */
+  keywords: string[];
+
+  /**
+   * @generated from field: repeated string tags = 8;
+   */
+  tags: string[];
+
+  /**
+   * Confirm is "" (inherit mcp.confirm), "never" or "always".
+   *
+   * @generated from field: string confirm = 9;
+   */
+  confirm: string;
+};
+
+/**
+ * Describes the message reliant.v1.McpToolOverride.
+ * Use `create(McpToolOverrideSchema)` to create a new message.
+ */
+export const McpToolOverrideSchema: GenMessage<McpToolOverride> = /*@__PURE__*/
+  messageDesc(file_reliant_v1_integration, 2);
+
+/**
+ * McpToolSnapshot is one tool as the vendor's tools/list described it.
+ *
+ * @generated from message reliant.v1.McpToolSnapshot
+ */
+export type McpToolSnapshot = Message<"reliant.v1.McpToolSnapshot"> & {
+  /**
+   * @generated from field: string name = 1;
+   */
+  name: string;
+
+  /**
+   * @generated from field: string title = 2;
+   */
+  title: string;
+
+  /**
+   * @generated from field: string description = 3;
+   */
+  description: string;
+
+  /**
+   * @generated from field: google.protobuf.Struct input_schema = 4;
+   */
+  inputSchema?: JsonObject | undefined;
+
+  /**
+   * @generated from field: google.protobuf.Struct output_schema = 5;
+   */
+  outputSchema?: JsonObject | undefined;
+
+  /**
+   * @generated from field: reliant.v1.McpToolAnnotations annotations = 6;
+   */
+  annotations?: McpToolAnnotations | undefined;
+};
+
+/**
+ * Describes the message reliant.v1.McpToolSnapshot.
+ * Use `create(McpToolSnapshotSchema)` to create a new message.
+ */
+export const McpToolSnapshotSchema: GenMessage<McpToolSnapshot> = /*@__PURE__*/
+  messageDesc(file_reliant_v1_integration, 3);
+
+/**
+ * McpToolAnnotations are the MCP tool annotation hints. They are the vendor's
+ * claims, never a security boundary.
+ *
+ * @generated from message reliant.v1.McpToolAnnotations
+ */
+export type McpToolAnnotations = Message<"reliant.v1.McpToolAnnotations"> & {
+  /**
+   * @generated from field: optional bool read_only_hint = 1;
+   */
+  readOnlyHint?: boolean | undefined;
+
+  /**
+   * @generated from field: optional bool destructive_hint = 2;
+   */
+  destructiveHint?: boolean | undefined;
+
+  /**
+   * @generated from field: optional bool idempotent_hint = 3;
+   */
+  idempotentHint?: boolean | undefined;
+
+  /**
+   * @generated from field: optional bool open_world_hint = 4;
+   */
+  openWorldHint?: boolean | undefined;
+};
+
+/**
+ * Describes the message reliant.v1.McpToolAnnotations.
+ * Use `create(McpToolAnnotationsSchema)` to create a new message.
+ */
+export const McpToolAnnotationsSchema: GenMessage<McpToolAnnotations> = /*@__PURE__*/
+  messageDesc(file_reliant_v1_integration, 4);
 
 /**
  * TypeSpec is a value type an integration defines. A workflow input of this
@@ -180,7 +432,7 @@ export type TypeSpec = Message<"reliant.v1.TypeSpec"> & {
  * Use `create(TypeSpecSchema)` to create a new message.
  */
 export const TypeSpecSchema: GenMessage<TypeSpec> = /*@__PURE__*/
-  messageDesc(file_reliant_v1_integration, 1);
+  messageDesc(file_reliant_v1_integration, 5);
 
 /**
  * TypeOptionsSpec is how a type's candidate values are listed: a read-only
@@ -295,7 +547,7 @@ export type TypeOptionsSpec = Message<"reliant.v1.TypeOptionsSpec"> & {
  * Use `create(TypeOptionsSpecSchema)` to create a new message.
  */
 export const TypeOptionsSpecSchema: GenMessage<TypeOptionsSpec> = /*@__PURE__*/
-  messageDesc(file_reliant_v1_integration, 2);
+  messageDesc(file_reliant_v1_integration, 6);
 
 /**
  * TypeWarningSpec is a condition on an option, with the message shown when it
@@ -323,7 +575,7 @@ export type TypeWarningSpec = Message<"reliant.v1.TypeWarningSpec"> & {
  * Use `create(TypeWarningSpecSchema)` to create a new message.
  */
 export const TypeWarningSpecSchema: GenMessage<TypeWarningSpec> = /*@__PURE__*/
-  messageDesc(file_reliant_v1_integration, 3);
+  messageDesc(file_reliant_v1_integration, 7);
 
 /**
  * TypeOptionsPaging is the upstream paging contract of an options action.
@@ -352,7 +604,7 @@ export type TypeOptionsPaging = Message<"reliant.v1.TypeOptionsPaging"> & {
  * Use `create(TypeOptionsPagingSchema)` to create a new message.
  */
 export const TypeOptionsPagingSchema: GenMessage<TypeOptionsPaging> = /*@__PURE__*/
-  messageDesc(file_reliant_v1_integration, 4);
+  messageDesc(file_reliant_v1_integration, 8);
 
 /**
  * TypeScopeSpec is one dependency of a type's options on another typed value.
@@ -381,7 +633,7 @@ export type TypeScopeSpec = Message<"reliant.v1.TypeScopeSpec"> & {
  * Use `create(TypeScopeSpecSchema)` to create a new message.
  */
 export const TypeScopeSpecSchema: GenMessage<TypeScopeSpec> = /*@__PURE__*/
-  messageDesc(file_reliant_v1_integration, 5);
+  messageDesc(file_reliant_v1_integration, 9);
 
 /**
  * TypeResolveSpec labels stored values.
@@ -421,7 +673,7 @@ export type TypeResolveSpec = Message<"reliant.v1.TypeResolveSpec"> & {
  * Use `create(TypeResolveSpecSchema)` to create a new message.
  */
 export const TypeResolveSpecSchema: GenMessage<TypeResolveSpec> = /*@__PURE__*/
-  messageDesc(file_reliant_v1_integration, 6);
+  messageDesc(file_reliant_v1_integration, 10);
 
 /**
  * ConnectionSpec says how requests are authenticated and where they may go.
@@ -502,6 +754,15 @@ export type ConnectionSpec = Message<"reliant.v1.ConnectionSpec"> & {
    * @generated from field: reliant.v1.IdentityProbe probe = 10;
    */
   probe?: IdentityProbe | undefined;
+
+  /**
+   * Use connects through another integration's grant (google_drive through
+   * google) instead of declaring auth of its own; the two are mutually
+   * exclusive. Field numbers 1 and 6 are unused; do not reuse them.
+   *
+   * @generated from field: reliant.v1.ConnectionUse use = 11;
+   */
+  use?: ConnectionUse | undefined;
 };
 
 /**
@@ -509,7 +770,38 @@ export type ConnectionSpec = Message<"reliant.v1.ConnectionSpec"> & {
  * Use `create(ConnectionSpecSchema)` to create a new message.
  */
 export const ConnectionSpecSchema: GenMessage<ConnectionSpec> = /*@__PURE__*/
-  messageDesc(file_reliant_v1_integration, 7);
+  messageDesc(file_reliant_v1_integration, 11);
+
+/**
+ * ConnectionUse names the integration whose connection holds the grant, and
+ * the scopes this integration needs on it.
+ *
+ * @generated from message reliant.v1.ConnectionUse
+ */
+export type ConnectionUse = Message<"reliant.v1.ConnectionUse"> & {
+  /**
+   * Integration is the id of the manifest that owns the grant; it uses
+   * oauth2.
+   *
+   * @generated from field: string integration = 1;
+   */
+  integration: string;
+
+  /**
+   * Scopes are what this integration needs on that grant, requested by
+   * incremental consent.
+   *
+   * @generated from field: repeated string scopes = 2;
+   */
+  scopes: string[];
+};
+
+/**
+ * Describes the message reliant.v1.ConnectionUse.
+ * Use `create(ConnectionUseSchema)` to create a new message.
+ */
+export const ConnectionUseSchema: GenMessage<ConnectionUse> = /*@__PURE__*/
+  messageDesc(file_reliant_v1_integration, 12);
 
 /**
  * AuthMethod is one way to connect. Exactly one arm is set.
@@ -544,6 +836,14 @@ export type AuthMethod = Message<"reliant.v1.AuthMethod"> & {
      */
     value: DelegatedAuth;
     case: "delegated";
+  } | {
+    /**
+     * McpOauth is OAuth 2.1 per the MCP authorization spec.
+     *
+     * @generated from field: reliant.v1.McpOAuthAuth mcp_oauth = 5;
+     */
+    value: McpOAuthAuth;
+    case: "mcpOauth";
   } | { case: undefined; value?: undefined };
 };
 
@@ -552,7 +852,70 @@ export type AuthMethod = Message<"reliant.v1.AuthMethod"> & {
  * Use `create(AuthMethodSchema)` to create a new message.
  */
 export const AuthMethodSchema: GenMessage<AuthMethod> = /*@__PURE__*/
-  messageDesc(file_reliant_v1_integration, 8);
+  messageDesc(file_reliant_v1_integration, 13);
+
+/**
+ * McpOAuthAuth is OAuth 2.1 as the MCP authorization spec defines it, for a
+ * hosted MCP server: the endpoints come from protected-resource and
+ * authorization-server discovery, and the client from pre-registration, a
+ * client ID metadata document or dynamic client registration. A connection
+ * made with it is listed and stored as an oauth2 connection.
+ *
+ * @generated from message reliant.v1.McpOAuthAuth
+ */
+export type McpOAuthAuth = Message<"reliant.v1.McpOAuthAuth"> & {
+  /**
+   * @generated from field: repeated string scopes = 1;
+   */
+  scopes: string[];
+
+  /**
+   * AuthorizationServer pins the issuer (exact match), so the MCP host
+   * cannot send users to another authorization server.
+   *
+   * @generated from field: string authorization_server = 2;
+   */
+  authorizationServer: string;
+
+  /**
+   * Resource is "send" (the default: RFC 8707 resource=<mcp.url> on
+   * authorize, exchange and refresh) or "omit".
+   *
+   * @generated from field: string resource = 3;
+   */
+  resource: string;
+
+  /**
+   * ClientRegistration orders the client identity sources tried:
+   * "preregistered", "cimd", "dcr". Default all three in that order.
+   *
+   * @generated from field: repeated string client_registration = 4;
+   */
+  clientRegistration: string[];
+
+  /**
+   * AuthorizeParams are extra authorization request parameters, with the
+   * same refusals as OAuth2Auth's.
+   *
+   * @generated from field: map<string, string> authorize_params = 5;
+   */
+  authorizeParams: { [key: string]: string };
+
+  /**
+   * Revoke calls the registration's revocation endpoint best-effort when a
+   * connection is deleted; default true.
+   *
+   * @generated from field: optional bool revoke = 6;
+   */
+  revoke?: boolean | undefined;
+};
+
+/**
+ * Describes the message reliant.v1.McpOAuthAuth.
+ * Use `create(McpOAuthAuthSchema)` to create a new message.
+ */
+export const McpOAuthAuthSchema: GenMessage<McpOAuthAuth> = /*@__PURE__*/
+  messageDesc(file_reliant_v1_integration, 14);
 
 /**
  * OAuth2Auth is the authorization-code grant with PKCE.
@@ -631,7 +994,7 @@ export type OAuth2Auth = Message<"reliant.v1.OAuth2Auth"> & {
  * Use `create(OAuth2AuthSchema)` to create a new message.
  */
 export const OAuth2AuthSchema: GenMessage<OAuth2Auth> = /*@__PURE__*/
-  messageDesc(file_reliant_v1_integration, 9);
+  messageDesc(file_reliant_v1_integration, 15);
 
 /**
  * RevokeSpec describes the provider's token revocation call.
@@ -684,7 +1047,7 @@ export type RevokeSpec = Message<"reliant.v1.RevokeSpec"> & {
  * Use `create(RevokeSpecSchema)` to create a new message.
  */
 export const RevokeSpecSchema: GenMessage<RevokeSpec> = /*@__PURE__*/
-  messageDesc(file_reliant_v1_integration, 10);
+  messageDesc(file_reliant_v1_integration, 16);
 
 /**
  * ApiKeyAuth is a pasted key, placed in a header or a query parameter.
@@ -728,7 +1091,7 @@ export type ApiKeyAuth = Message<"reliant.v1.ApiKeyAuth"> & {
  * Use `create(ApiKeyAuthSchema)` to create a new message.
  */
 export const ApiKeyAuthSchema: GenMessage<ApiKeyAuth> = /*@__PURE__*/
-  messageDesc(file_reliant_v1_integration, 11);
+  messageDesc(file_reliant_v1_integration, 17);
 
 /**
  * BasicAuth is HTTP Basic: a username (often an account id) and a secret.
@@ -761,7 +1124,7 @@ export type BasicAuth = Message<"reliant.v1.BasicAuth"> & {
  * Use `create(BasicAuthSchema)` to create a new message.
  */
 export const BasicAuthSchema: GenMessage<BasicAuth> = /*@__PURE__*/
-  messageDesc(file_reliant_v1_integration, 12);
+  messageDesc(file_reliant_v1_integration, 18);
 
 /**
  * DelegatedAuth takes the token from an external authority at call time, such
@@ -783,7 +1146,7 @@ export type DelegatedAuth = Message<"reliant.v1.DelegatedAuth"> & {
  * Use `create(DelegatedAuthSchema)` to create a new message.
  */
 export const DelegatedAuthSchema: GenMessage<DelegatedAuth> = /*@__PURE__*/
-  messageDesc(file_reliant_v1_integration, 13);
+  messageDesc(file_reliant_v1_integration, 19);
 
 /**
  * ConnectionParam is one non-secret per-connection setting.
@@ -829,7 +1192,7 @@ export type ConnectionParam = Message<"reliant.v1.ConnectionParam"> & {
  * Use `create(ConnectionParamSchema)` to create a new message.
  */
 export const ConnectionParamSchema: GenMessage<ConnectionParam> = /*@__PURE__*/
-  messageDesc(file_reliant_v1_integration, 14);
+  messageDesc(file_reliant_v1_integration, 20);
 
 /**
  * IdentityProbe is one request that names the account a credential acts as.
@@ -910,6 +1273,15 @@ export type IdentityProbe = Message<"reliant.v1.IdentityProbe"> & {
    * @generated from field: string sender_id = 9;
    */
   senderId: string;
+
+  /**
+   * McpTool, for mcp_oauth only, names a no-argument tool of the MCP server
+   * whose result identifies the account; ok, external_id and label are then
+   * CEL over that result instead of an HTTP response.
+   *
+   * @generated from field: string mcp_tool = 10;
+   */
+  mcpTool: string;
 };
 
 /**
@@ -917,7 +1289,7 @@ export type IdentityProbe = Message<"reliant.v1.IdentityProbe"> & {
  * Use `create(IdentityProbeSchema)` to create a new message.
  */
 export const IdentityProbeSchema: GenMessage<IdentityProbe> = /*@__PURE__*/
-  messageDesc(file_reliant_v1_integration, 15);
+  messageDesc(file_reliant_v1_integration, 21);
 
 /**
  * ActionSpec is one operation: usable as a workflow node and, optionally, as
@@ -1026,6 +1398,24 @@ export type ActionSpec = Message<"reliant.v1.ActionSpec"> & {
    * @generated from field: repeated string param_order = 14;
    */
   paramOrder: string[];
+
+  /**
+   * McpTool is the vendor's tool name a go:mcp action calls, verbatim.
+   *
+   * @generated from field: string mcp_tool = 15;
+   */
+  mcpTool: string;
+
+  /**
+   * Confirm is the Reliant-side confirmation policy for this action as an
+   * agent tool: "never" (the default) or "always" (ask the run's owner
+   * through an approval card before every call). Hand-written actions may
+   * set it; the loader sets it on derived actions from mcp.confirm and
+   * tools[name].confirm.
+   *
+   * @generated from field: string confirm = 16;
+   */
+  confirm: string;
 };
 
 /**
@@ -1033,7 +1423,7 @@ export type ActionSpec = Message<"reliant.v1.ActionSpec"> & {
  * Use `create(ActionSpecSchema)` to create a new message.
  */
 export const ActionSpecSchema: GenMessage<ActionSpec> = /*@__PURE__*/
-  messageDesc(file_reliant_v1_integration, 16);
+  messageDesc(file_reliant_v1_integration, 22);
 
 /**
  * ToolSpec controls exposing an action to agents as a tool.
@@ -1065,7 +1455,7 @@ export type ToolSpec = Message<"reliant.v1.ToolSpec"> & {
  * Use `create(ToolSpecSchema)` to create a new message.
  */
 export const ToolSpecSchema: GenMessage<ToolSpec> = /*@__PURE__*/
-  messageDesc(file_reliant_v1_integration, 17);
+  messageDesc(file_reliant_v1_integration, 23);
 
 /**
  * HttpRequestSpec is the declarative request template. String values may embed
@@ -1219,7 +1609,7 @@ export type HttpRequestSpec = Message<"reliant.v1.HttpRequestSpec"> & {
  * Use `create(HttpRequestSpecSchema)` to create a new message.
  */
 export const HttpRequestSpecSchema: GenMessage<HttpRequestSpec> = /*@__PURE__*/
-  messageDesc(file_reliant_v1_integration, 18);
+  messageDesc(file_reliant_v1_integration, 24);
 
 /**
  * FanOutSpec turns one request into a walk over a list and what hangs off each
@@ -1275,7 +1665,7 @@ export type FanOutSpec = Message<"reliant.v1.FanOutSpec"> & {
  * Use `create(FanOutSpecSchema)` to create a new message.
  */
 export const FanOutSpecSchema: GenMessage<FanOutSpec> = /*@__PURE__*/
-  messageDesc(file_reliant_v1_integration, 19);
+  messageDesc(file_reliant_v1_integration, 25);
 
 /**
  * PaginationSpec follows pages and concatenates each page's selected list.
@@ -1344,7 +1734,7 @@ export type PaginationSpec = Message<"reliant.v1.PaginationSpec"> & {
  * Use `create(PaginationSpecSchema)` to create a new message.
  */
 export const PaginationSpecSchema: GenMessage<PaginationSpec> = /*@__PURE__*/
-  messageDesc(file_reliant_v1_integration, 20);
+  messageDesc(file_reliant_v1_integration, 26);
 
 /**
  * ErrorRule maps one status (or an inclusive range) to an error outcome.
@@ -1413,7 +1803,7 @@ export type ErrorRule = Message<"reliant.v1.ErrorRule"> & {
  * Use `create(ErrorRuleSchema)` to create a new message.
  */
 export const ErrorRuleSchema: GenMessage<ErrorRule> = /*@__PURE__*/
-  messageDesc(file_reliant_v1_integration, 21);
+  messageDesc(file_reliant_v1_integration, 27);
 
 /**
  * OutputSpec selects what part of the response becomes the node's data.
@@ -1445,7 +1835,7 @@ export type OutputSpec = Message<"reliant.v1.OutputSpec"> & {
  * Use `create(OutputSpecSchema)` to create a new message.
  */
 export const OutputSpecSchema: GenMessage<OutputSpec> = /*@__PURE__*/
-  messageDesc(file_reliant_v1_integration, 22);
+  messageDesc(file_reliant_v1_integration, 28);
 
 /**
  * TriggerSpec declares one trigger type the integration delivers: what can
@@ -1530,7 +1920,7 @@ export type TriggerSpec = Message<"reliant.v1.TriggerSpec"> & {
  * Use `create(TriggerSpecSchema)` to create a new message.
  */
 export const TriggerSpecSchema: GenMessage<TriggerSpec> = /*@__PURE__*/
-  messageDesc(file_reliant_v1_integration, 23);
+  messageDesc(file_reliant_v1_integration, 29);
 
 /**
  * TriggerAttribute is one routing fact a trigger's events carry.
@@ -1573,5 +1963,5 @@ export type TriggerAttribute = Message<"reliant.v1.TriggerAttribute"> & {
  * Use `create(TriggerAttributeSchema)` to create a new message.
  */
 export const TriggerAttributeSchema: GenMessage<TriggerAttribute> = /*@__PURE__*/
-  messageDesc(file_reliant_v1_integration, 24);
+  messageDesc(file_reliant_v1_integration, 30);
 

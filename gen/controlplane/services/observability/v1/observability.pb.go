@@ -365,6 +365,60 @@ func (TraceOrder) EnumDescriptor() ([]byte, []int) {
 	return file_services_observability_v1_observability_proto_rawDescGZIP(), []int{5}
 }
 
+// AISessionGrouping is what a ListAISessions row is.
+type AISessionGrouping int32
+
+const (
+	// CONVERSATION.
+	AISessionGrouping_AI_SESSION_GROUPING_UNSPECIFIED AISessionGrouping = 0
+	// One row per gen_ai.conversation.id (in Reliant, the root chat): the
+	// Sessions list.
+	AISessionGrouping_AI_SESSION_GROUPING_CONVERSATION AISessionGrouping = 1
+	// One row per user.id: the Users list.
+	AISessionGrouping_AI_SESSION_GROUPING_USER AISessionGrouping = 2
+)
+
+// Enum value maps for AISessionGrouping.
+var (
+	AISessionGrouping_name = map[int32]string{
+		0: "AI_SESSION_GROUPING_UNSPECIFIED",
+		1: "AI_SESSION_GROUPING_CONVERSATION",
+		2: "AI_SESSION_GROUPING_USER",
+	}
+	AISessionGrouping_value = map[string]int32{
+		"AI_SESSION_GROUPING_UNSPECIFIED":  0,
+		"AI_SESSION_GROUPING_CONVERSATION": 1,
+		"AI_SESSION_GROUPING_USER":         2,
+	}
+)
+
+func (x AISessionGrouping) Enum() *AISessionGrouping {
+	p := new(AISessionGrouping)
+	*p = x
+	return p
+}
+
+func (x AISessionGrouping) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (AISessionGrouping) Descriptor() protoreflect.EnumDescriptor {
+	return file_services_observability_v1_observability_proto_enumTypes[6].Descriptor()
+}
+
+func (AISessionGrouping) Type() protoreflect.EnumType {
+	return &file_services_observability_v1_observability_proto_enumTypes[6]
+}
+
+func (x AISessionGrouping) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use AISessionGrouping.Descriptor instead.
+func (AISessionGrouping) EnumDescriptor() ([]byte, []int) {
+	return file_services_observability_v1_observability_proto_rawDescGZIP(), []int{6}
+}
+
 type MetricType int32
 
 const (
@@ -407,11 +461,11 @@ func (x MetricType) String() string {
 }
 
 func (MetricType) Descriptor() protoreflect.EnumDescriptor {
-	return file_services_observability_v1_observability_proto_enumTypes[6].Descriptor()
+	return file_services_observability_v1_observability_proto_enumTypes[7].Descriptor()
 }
 
 func (MetricType) Type() protoreflect.EnumType {
-	return &file_services_observability_v1_observability_proto_enumTypes[6]
+	return &file_services_observability_v1_observability_proto_enumTypes[7]
 }
 
 func (x MetricType) Number() protoreflect.EnumNumber {
@@ -420,7 +474,7 @@ func (x MetricType) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use MetricType.Descriptor instead.
 func (MetricType) EnumDescriptor() ([]byte, []int) {
-	return file_services_observability_v1_observability_proto_rawDescGZIP(), []int{6}
+	return file_services_observability_v1_observability_proto_rawDescGZIP(), []int{7}
 }
 
 type MetricTemporality int32
@@ -456,11 +510,11 @@ func (x MetricTemporality) String() string {
 }
 
 func (MetricTemporality) Descriptor() protoreflect.EnumDescriptor {
-	return file_services_observability_v1_observability_proto_enumTypes[7].Descriptor()
+	return file_services_observability_v1_observability_proto_enumTypes[8].Descriptor()
 }
 
 func (MetricTemporality) Type() protoreflect.EnumType {
-	return &file_services_observability_v1_observability_proto_enumTypes[7]
+	return &file_services_observability_v1_observability_proto_enumTypes[8]
 }
 
 func (x MetricTemporality) Number() protoreflect.EnumNumber {
@@ -469,7 +523,7 @@ func (x MetricTemporality) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use MetricTemporality.Descriptor instead.
 func (MetricTemporality) EnumDescriptor() ([]byte, []int) {
-	return file_services_observability_v1_observability_proto_rawDescGZIP(), []int{7}
+	return file_services_observability_v1_observability_proto_rawDescGZIP(), []int{8}
 }
 
 type Signal int32
@@ -508,11 +562,11 @@ func (x Signal) String() string {
 }
 
 func (Signal) Descriptor() protoreflect.EnumDescriptor {
-	return file_services_observability_v1_observability_proto_enumTypes[8].Descriptor()
+	return file_services_observability_v1_observability_proto_enumTypes[9].Descriptor()
 }
 
 func (Signal) Type() protoreflect.EnumType {
-	return &file_services_observability_v1_observability_proto_enumTypes[8]
+	return &file_services_observability_v1_observability_proto_enumTypes[9]
 }
 
 func (x Signal) Number() protoreflect.EnumNumber {
@@ -521,7 +575,7 @@ func (x Signal) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use Signal.Descriptor instead.
 func (Signal) EnumDescriptor() ([]byte, []int) {
-	return file_services_observability_v1_observability_proto_rawDescGZIP(), []int{8}
+	return file_services_observability_v1_observability_proto_rawDescGZIP(), []int{9}
 }
 
 // WorkloadCause says whose side a workload's fault is on.
@@ -571,11 +625,11 @@ func (x WorkloadCause) String() string {
 }
 
 func (WorkloadCause) Descriptor() protoreflect.EnumDescriptor {
-	return file_services_observability_v1_observability_proto_enumTypes[9].Descriptor()
+	return file_services_observability_v1_observability_proto_enumTypes[10].Descriptor()
 }
 
 func (WorkloadCause) Type() protoreflect.EnumType {
-	return &file_services_observability_v1_observability_proto_enumTypes[9]
+	return &file_services_observability_v1_observability_proto_enumTypes[10]
 }
 
 func (x WorkloadCause) Number() protoreflect.EnumNumber {
@@ -584,7 +638,7 @@ func (x WorkloadCause) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use WorkloadCause.Descriptor instead.
 func (WorkloadCause) EnumDescriptor() ([]byte, []int) {
-	return file_services_observability_v1_observability_proto_rawDescGZIP(), []int{9}
+	return file_services_observability_v1_observability_proto_rawDescGZIP(), []int{10}
 }
 
 // WorkloadHealth is computed once, on the server (internal/workloadhealth), and
@@ -652,11 +706,11 @@ func (x WorkloadHealth) String() string {
 }
 
 func (WorkloadHealth) Descriptor() protoreflect.EnumDescriptor {
-	return file_services_observability_v1_observability_proto_enumTypes[10].Descriptor()
+	return file_services_observability_v1_observability_proto_enumTypes[11].Descriptor()
 }
 
 func (WorkloadHealth) Type() protoreflect.EnumType {
-	return &file_services_observability_v1_observability_proto_enumTypes[10]
+	return &file_services_observability_v1_observability_proto_enumTypes[11]
 }
 
 func (x WorkloadHealth) Number() protoreflect.EnumNumber {
@@ -665,7 +719,7 @@ func (x WorkloadHealth) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use WorkloadHealth.Descriptor instead.
 func (WorkloadHealth) EnumDescriptor() ([]byte, []int) {
-	return file_services_observability_v1_observability_proto_rawDescGZIP(), []int{10}
+	return file_services_observability_v1_observability_proto_rawDescGZIP(), []int{11}
 }
 
 // How release_version was established.
@@ -706,11 +760,11 @@ func (x WorkloadReleaseBasis) String() string {
 }
 
 func (WorkloadReleaseBasis) Descriptor() protoreflect.EnumDescriptor {
-	return file_services_observability_v1_observability_proto_enumTypes[11].Descriptor()
+	return file_services_observability_v1_observability_proto_enumTypes[12].Descriptor()
 }
 
 func (WorkloadReleaseBasis) Type() protoreflect.EnumType {
-	return &file_services_observability_v1_observability_proto_enumTypes[11]
+	return &file_services_observability_v1_observability_proto_enumTypes[12]
 }
 
 func (x WorkloadReleaseBasis) Number() protoreflect.EnumNumber {
@@ -719,7 +773,7 @@ func (x WorkloadReleaseBasis) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use WorkloadReleaseBasis.Descriptor instead.
 func (WorkloadReleaseBasis) EnumDescriptor() ([]byte, []int) {
-	return file_services_observability_v1_observability_proto_rawDescGZIP(), []int{11}
+	return file_services_observability_v1_observability_proto_rawDescGZIP(), []int{12}
 }
 
 type WorkloadPodState int32
@@ -758,11 +812,11 @@ func (x WorkloadPodState) String() string {
 }
 
 func (WorkloadPodState) Descriptor() protoreflect.EnumDescriptor {
-	return file_services_observability_v1_observability_proto_enumTypes[12].Descriptor()
+	return file_services_observability_v1_observability_proto_enumTypes[13].Descriptor()
 }
 
 func (WorkloadPodState) Type() protoreflect.EnumType {
-	return &file_services_observability_v1_observability_proto_enumTypes[12]
+	return &file_services_observability_v1_observability_proto_enumTypes[13]
 }
 
 func (x WorkloadPodState) Number() protoreflect.EnumNumber {
@@ -771,7 +825,7 @@ func (x WorkloadPodState) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use WorkloadPodState.Descriptor instead.
 func (WorkloadPodState) EnumDescriptor() ([]byte, []int) {
-	return file_services_observability_v1_observability_proto_rawDescGZIP(), []int{12}
+	return file_services_observability_v1_observability_proto_rawDescGZIP(), []int{13}
 }
 
 type WorkloadJobResult int32
@@ -810,11 +864,11 @@ func (x WorkloadJobResult) String() string {
 }
 
 func (WorkloadJobResult) Descriptor() protoreflect.EnumDescriptor {
-	return file_services_observability_v1_observability_proto_enumTypes[13].Descriptor()
+	return file_services_observability_v1_observability_proto_enumTypes[14].Descriptor()
 }
 
 func (WorkloadJobResult) Type() protoreflect.EnumType {
-	return &file_services_observability_v1_observability_proto_enumTypes[13]
+	return &file_services_observability_v1_observability_proto_enumTypes[14]
 }
 
 func (x WorkloadJobResult) Number() protoreflect.EnumNumber {
@@ -823,7 +877,7 @@ func (x WorkloadJobResult) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use WorkloadJobResult.Descriptor instead.
 func (WorkloadJobResult) EnumDescriptor() ([]byte, []int) {
-	return file_services_observability_v1_observability_proto_rawDescGZIP(), []int{13}
+	return file_services_observability_v1_observability_proto_rawDescGZIP(), []int{14}
 }
 
 type WorkloadMetric int32
@@ -874,11 +928,11 @@ func (x WorkloadMetric) String() string {
 }
 
 func (WorkloadMetric) Descriptor() protoreflect.EnumDescriptor {
-	return file_services_observability_v1_observability_proto_enumTypes[14].Descriptor()
+	return file_services_observability_v1_observability_proto_enumTypes[15].Descriptor()
 }
 
 func (WorkloadMetric) Type() protoreflect.EnumType {
-	return &file_services_observability_v1_observability_proto_enumTypes[14]
+	return &file_services_observability_v1_observability_proto_enumTypes[15]
 }
 
 func (x WorkloadMetric) Number() protoreflect.EnumNumber {
@@ -887,7 +941,7 @@ func (x WorkloadMetric) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use WorkloadMetric.Descriptor instead.
 func (WorkloadMetric) EnumDescriptor() ([]byte, []int) {
-	return file_services_observability_v1_observability_proto_rawDescGZIP(), []int{14}
+	return file_services_observability_v1_observability_proto_rawDescGZIP(), []int{15}
 }
 
 type ManagedDatabaseMetric int32
@@ -956,11 +1010,11 @@ func (x ManagedDatabaseMetric) String() string {
 }
 
 func (ManagedDatabaseMetric) Descriptor() protoreflect.EnumDescriptor {
-	return file_services_observability_v1_observability_proto_enumTypes[15].Descriptor()
+	return file_services_observability_v1_observability_proto_enumTypes[16].Descriptor()
 }
 
 func (ManagedDatabaseMetric) Type() protoreflect.EnumType {
-	return &file_services_observability_v1_observability_proto_enumTypes[15]
+	return &file_services_observability_v1_observability_proto_enumTypes[16]
 }
 
 func (x ManagedDatabaseMetric) Number() protoreflect.EnumNumber {
@@ -969,7 +1023,7 @@ func (x ManagedDatabaseMetric) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use ManagedDatabaseMetric.Descriptor instead.
 func (ManagedDatabaseMetric) EnumDescriptor() ([]byte, []int) {
-	return file_services_observability_v1_observability_proto_rawDescGZIP(), []int{15}
+	return file_services_observability_v1_observability_proto_rawDescGZIP(), []int{16}
 }
 
 // QueryQuotaLimit names which of the org's hourly ClickHouse read limits ran
@@ -1014,11 +1068,11 @@ func (x QueryQuotaLimit) String() string {
 }
 
 func (QueryQuotaLimit) Descriptor() protoreflect.EnumDescriptor {
-	return file_services_observability_v1_observability_proto_enumTypes[16].Descriptor()
+	return file_services_observability_v1_observability_proto_enumTypes[17].Descriptor()
 }
 
 func (QueryQuotaLimit) Type() protoreflect.EnumType {
-	return &file_services_observability_v1_observability_proto_enumTypes[16]
+	return &file_services_observability_v1_observability_proto_enumTypes[17]
 }
 
 func (x QueryQuotaLimit) Number() protoreflect.EnumNumber {
@@ -1027,7 +1081,7 @@ func (x QueryQuotaLimit) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use QueryQuotaLimit.Descriptor instead.
 func (QueryQuotaLimit) EnumDescriptor() ([]byte, []int) {
-	return file_services_observability_v1_observability_proto_rawDescGZIP(), []int{16}
+	return file_services_observability_v1_observability_proto_rawDescGZIP(), []int{17}
 }
 
 type ReleaseVerdict int32
@@ -1069,11 +1123,11 @@ func (x ReleaseVerdict) String() string {
 }
 
 func (ReleaseVerdict) Descriptor() protoreflect.EnumDescriptor {
-	return file_services_observability_v1_observability_proto_enumTypes[17].Descriptor()
+	return file_services_observability_v1_observability_proto_enumTypes[18].Descriptor()
 }
 
 func (ReleaseVerdict) Type() protoreflect.EnumType {
-	return &file_services_observability_v1_observability_proto_enumTypes[17]
+	return &file_services_observability_v1_observability_proto_enumTypes[18]
 }
 
 func (x ReleaseVerdict) Number() protoreflect.EnumNumber {
@@ -1082,7 +1136,7 @@ func (x ReleaseVerdict) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use ReleaseVerdict.Descriptor instead.
 func (ReleaseVerdict) EnumDescriptor() ([]byte, []int) {
-	return file_services_observability_v1_observability_proto_rawDescGZIP(), []int{17}
+	return file_services_observability_v1_observability_proto_rawDescGZIP(), []int{18}
 }
 
 type ReleaseFindingCode int32
@@ -1158,11 +1212,11 @@ func (x ReleaseFindingCode) String() string {
 }
 
 func (ReleaseFindingCode) Descriptor() protoreflect.EnumDescriptor {
-	return file_services_observability_v1_observability_proto_enumTypes[18].Descriptor()
+	return file_services_observability_v1_observability_proto_enumTypes[19].Descriptor()
 }
 
 func (ReleaseFindingCode) Type() protoreflect.EnumType {
-	return &file_services_observability_v1_observability_proto_enumTypes[18]
+	return &file_services_observability_v1_observability_proto_enumTypes[19]
 }
 
 func (x ReleaseFindingCode) Number() protoreflect.EnumNumber {
@@ -1171,7 +1225,7 @@ func (x ReleaseFindingCode) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use ReleaseFindingCode.Descriptor instead.
 func (ReleaseFindingCode) EnumDescriptor() ([]byte, []int) {
-	return file_services_observability_v1_observability_proto_rawDescGZIP(), []int{18}
+	return file_services_observability_v1_observability_proto_rawDescGZIP(), []int{19}
 }
 
 // FrontendReplayState is what a frontend's runtime config and its environment's
@@ -1229,11 +1283,11 @@ func (x FrontendReplayState) String() string {
 }
 
 func (FrontendReplayState) Descriptor() protoreflect.EnumDescriptor {
-	return file_services_observability_v1_observability_proto_enumTypes[19].Descriptor()
+	return file_services_observability_v1_observability_proto_enumTypes[20].Descriptor()
 }
 
 func (FrontendReplayState) Type() protoreflect.EnumType {
-	return &file_services_observability_v1_observability_proto_enumTypes[19]
+	return &file_services_observability_v1_observability_proto_enumTypes[20]
 }
 
 func (x FrontendReplayState) Number() protoreflect.EnumNumber {
@@ -1242,7 +1296,7 @@ func (x FrontendReplayState) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use FrontendReplayState.Descriptor instead.
 func (FrontendReplayState) EnumDescriptor() ([]byte, []int) {
-	return file_services_observability_v1_observability_proto_rawDescGZIP(), []int{19}
+	return file_services_observability_v1_observability_proto_rawDescGZIP(), []int{20}
 }
 
 // FrontendReplaySource is where a frontend's runtime config was read from.
@@ -1286,11 +1340,11 @@ func (x FrontendReplaySource) String() string {
 }
 
 func (FrontendReplaySource) Descriptor() protoreflect.EnumDescriptor {
-	return file_services_observability_v1_observability_proto_enumTypes[20].Descriptor()
+	return file_services_observability_v1_observability_proto_enumTypes[21].Descriptor()
 }
 
 func (FrontendReplaySource) Type() protoreflect.EnumType {
-	return &file_services_observability_v1_observability_proto_enumTypes[20]
+	return &file_services_observability_v1_observability_proto_enumTypes[21]
 }
 
 func (x FrontendReplaySource) Number() protoreflect.EnumNumber {
@@ -1299,7 +1353,7 @@ func (x FrontendReplaySource) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use FrontendReplaySource.Descriptor instead.
 func (FrontendReplaySource) EnumDescriptor() ([]byte, []int) {
-	return file_services_observability_v1_observability_proto_rawDescGZIP(), []int{20}
+	return file_services_observability_v1_observability_proto_rawDescGZIP(), []int{21}
 }
 
 // TimeRange is a half-open range [start, end): either both absolute ends, with
@@ -1398,7 +1452,9 @@ func (x *TimeRange) GetRelative() *v1.RelativeWindow {
 //	           http.request.method, http.method, http.route,
 //	           http.response.status_code, http.status_code, server.address,
 //	           db.system, db.operation.name, db.operation, messaging.system,
-//	           messaging.destination.name, error.type, peer.service
+//	           messaging.destination.name, error.type, peer.service,
+//	           gen_ai.operation.name, gen_ai.request.model, gen_ai.agent.name,
+//	           gen_ai.conversation.id
 //	logs       k8s.event.reason, k8s.event.type, k8s.event.count,
 //	           k8s.object.kind, k8s.object.name
 //	metrics    k8s.container.last_terminated_reason, plus the DECLARED
@@ -1573,9 +1629,11 @@ func (x *QueryScope) GetProjectIds() []string {
 // === Service graph: identities never contain URLs, SQL or arbitrary attributes. ===
 type GetServiceGraphRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	Scope *QueryScope            `protobuf:"bytes,1,opt,name=scope,proto3" json:"scope,omitempty"`
+	// Required query scope: organization, time range and optional environment/service filters.
+	Scope *QueryScope `protobuf:"bytes,1,opt,name=scope,proto3" json:"scope,omitempty"`
 	// Full case-sensitive proto service/method, e.g. acme.v1.OrdersService/GetOrder.
-	RpcIds    []string        `protobuf:"bytes,2,rep,name=rpc_ids,json=rpcIds,proto3" json:"rpc_ids,omitempty"`
+	RpcIds []string `protobuf:"bytes,2,rep,name=rpc_ids,json=rpcIds,proto3" json:"rpc_ids,omitempty"`
+	// Restrict to these graph edge kinds; empty includes all kinds.
 	EdgeKinds []GraphEdgeKind `protobuf:"varint,3,rep,packed,name=edge_kinds,json=edgeKinds,proto3,enum=controlplane.v1.GraphEdgeKind" json:"edge_kinds,omitempty"`
 	// Optional process node identity; narrows to incident edges.
 	FocusNodeId string `protobuf:"bytes,4,opt,name=focus_node_id,json=focusNodeId,proto3" json:"focus_node_id,omitempty"`
@@ -2920,7 +2978,8 @@ func (x *TimePoint) GetNull() bool {
 
 type SearchLogsRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	Scope *QueryScope            `protobuf:"bytes,1,opt,name=scope,proto3" json:"scope,omitempty"`
+	// Required query scope: organization, time range and optional environment/service filters.
+	Scope *QueryScope `protobuf:"bytes,1,opt,name=scope,proto3" json:"scope,omitempty"`
 	// Query string. Whitespace-separated terms are ANDed; "OR" and "NOT"/"-",
 	// parentheses and quoting are supported:
 	//
@@ -2939,8 +2998,9 @@ type SearchLogsRequest struct {
 	// Bad syntax is InvalidArgument naming the position. Max 1024 characters.
 	Query string `protobuf:"bytes,2,opt,name=query,proto3" json:"query,omitempty"`
 	// Quick severity filter ANDed with `query` (e.g. ["ERROR","WARN"]).
-	Severities []string  `protobuf:"bytes,3,rep,name=severities,proto3" json:"severities,omitempty"`
-	Order      SortOrder `protobuf:"varint,4,opt,name=order,proto3,enum=controlplane.v1.SortOrder" json:"order,omitempty"`
+	Severities []string `protobuf:"bytes,3,rep,name=severities,proto3" json:"severities,omitempty"`
+	// Log timestamp order; unspecified defaults to newest first.
+	Order SortOrder `protobuf:"varint,4,opt,name=order,proto3,enum=controlplane.v1.SortOrder" json:"order,omitempty"`
 	// Rows per page. Default 100, max 1000.
 	PageSize int32 `protobuf:"varint,5,opt,name=page_size,json=pageSize,proto3" json:"page_size,omitempty"`
 	// Opaque cursor from a previous response's next_page_token. Valid only with
@@ -3234,7 +3294,8 @@ func (x *LogRecord) GetOperatorData() bool {
 
 type ListTracesRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	Scope *QueryScope            `protobuf:"bytes,1,opt,name=scope,proto3" json:"scope,omitempty"`
+	// Required query scope: organization, time range and optional environment/service filters.
+	Scope *QueryScope `protobuf:"bytes,1,opt,name=scope,proto3" json:"scope,omitempty"`
 	// Only traces with at least one error span.
 	ErrorsOnly *bool `protobuf:"varint,2,opt,name=errors_only,json=errorsOnly,proto3,oneof" json:"errors_only,omitempty"`
 	// Only traces at least this long (ms).
@@ -3242,7 +3303,8 @@ type ListTracesRequest struct {
 	// Substring of the root span name.
 	RootSpanName *string `protobuf:"bytes,4,opt,name=root_span_name,json=rootSpanName,proto3,oneof" json:"root_span_name,omitempty"`
 	// Rows per page. Default 50, max 500.
-	PageSize  int32  `protobuf:"varint,6,opt,name=page_size,json=pageSize,proto3" json:"page_size,omitempty"`
+	PageSize int32 `protobuf:"varint,6,opt,name=page_size,json=pageSize,proto3" json:"page_size,omitempty"`
+	// Opaque next_page_token from the previous response; empty starts the first page.
 	PageToken string `protobuf:"bytes,7,opt,name=page_token,json=pageToken,proto3" json:"page_token,omitempty"`
 	// Also return the RED summary split by these allowlisted keys (max 3), valued
 	// at each trace's root span, e.g. ["reliant.env.id"] for one summary per
@@ -3846,7 +3908,8 @@ func (x *TraceRedSummary) GetP99Ms() float64 {
 
 type GetTraceRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	Scope *QueryScope            `protobuf:"bytes,1,opt,name=scope,proto3" json:"scope,omitempty"`
+	// Required query scope: organization, time range and optional environment/service filters.
+	Scope *QueryScope `protobuf:"bytes,1,opt,name=scope,proto3" json:"scope,omitempty"`
 	// 32 lowercase hex characters.
 	TraceId       string `protobuf:"bytes,2,opt,name=trace_id,json=traceId,proto3" json:"trace_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
@@ -4347,9 +4410,406 @@ func (x *SpanLink) GetSpanId() string {
 	return ""
 }
 
+type ListAISessionsRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// scope.filters apply as they do to ListTraces: a resource-level filter
+	// selects the spans counted, and a span-level one keeps a group when ANY of
+	// its AI spans matches, with the group's totals over all of its AI spans. A
+	// filter on an attribute only non-AI spans carry (http.route) matches no
+	// group.
+	Scope *QueryScope `protobuf:"bytes,1,opt,name=scope,proto3" json:"scope,omitempty"`
+	// What a row is. Default CONVERSATION.
+	GroupBy AISessionGrouping `protobuf:"varint,2,opt,name=group_by,json=groupBy,proto3,enum=controlplane.v1.AISessionGrouping" json:"group_by,omitempty"`
+	// Only the one row with this key (the header of a session's or a user's
+	// page): a gen_ai.conversation.id under CONVERSATION, a user.id under USER.
+	// UTF-8 text without control characters. Part of the page token's filters.
+	Key *string `protobuf:"bytes,3,opt,name=key,proto3,oneof" json:"key,omitempty"`
+	// Only groups with at least one failed AI span (a cancellation is not a
+	// failure). Part of the page token's filters.
+	FailedOnly *bool `protobuf:"varint,4,opt,name=failed_only,json=failedOnly,proto3,oneof" json:"failed_only,omitempty"`
+	// Rows per page. Default 25, max 100.
+	PageSize int32 `protobuf:"varint,5,opt,name=page_size,json=pageSize,proto3" json:"page_size,omitempty"`
+	// From a previous response's next_page_token, sent with the same group_by,
+	// key, failed_only and scope (but for its time_range); a token from another
+	// query is InvalidArgument. Pages are keyset pages: over a range ending now,
+	// a group that gains spans while it is paged moves to the top and may be
+	// seen twice or skipped, as on any list ordered by recency.
+	PageToken     string `protobuf:"bytes,6,opt,name=page_token,json=pageToken,proto3" json:"page_token,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListAISessionsRequest) Reset() {
+	*x = ListAISessionsRequest{}
+	mi := &file_services_observability_v1_observability_proto_msgTypes[29]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListAISessionsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListAISessionsRequest) ProtoMessage() {}
+
+func (x *ListAISessionsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_services_observability_v1_observability_proto_msgTypes[29]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListAISessionsRequest.ProtoReflect.Descriptor instead.
+func (*ListAISessionsRequest) Descriptor() ([]byte, []int) {
+	return file_services_observability_v1_observability_proto_rawDescGZIP(), []int{29}
+}
+
+func (x *ListAISessionsRequest) GetScope() *QueryScope {
+	if x != nil {
+		return x.Scope
+	}
+	return nil
+}
+
+func (x *ListAISessionsRequest) GetGroupBy() AISessionGrouping {
+	if x != nil {
+		return x.GroupBy
+	}
+	return AISessionGrouping_AI_SESSION_GROUPING_UNSPECIFIED
+}
+
+func (x *ListAISessionsRequest) GetKey() string {
+	if x != nil && x.Key != nil {
+		return *x.Key
+	}
+	return ""
+}
+
+func (x *ListAISessionsRequest) GetFailedOnly() bool {
+	if x != nil && x.FailedOnly != nil {
+		return *x.FailedOnly
+	}
+	return false
+}
+
+func (x *ListAISessionsRequest) GetPageSize() int32 {
+	if x != nil {
+		return x.PageSize
+	}
+	return 0
+}
+
+func (x *ListAISessionsRequest) GetPageToken() string {
+	if x != nil {
+		return x.PageToken
+	}
+	return ""
+}
+
+type ListAISessionsResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The group seen last first (last_seen descending, then key descending).
+	Sessions []*AISessionSummary `protobuf:"bytes,1,rep,name=sessions,proto3" json:"sessions,omitempty"`
+	// Empty on the last page.
+	NextPageToken string `protobuf:"bytes,2,opt,name=next_page_token,json=nextPageToken,proto3" json:"next_page_token,omitempty"`
+	// The instance narrowing this answer applied: scope.instance_ids and
+	// instance_users, echoed exactly. Unset when the request named none
+	// (controlplane.v1.InstanceScope).
+	InstanceScope *v1.InstanceScope `protobuf:"bytes,3,opt,name=instance_scope,json=instanceScope,proto3" json:"instance_scope,omitempty"`
+	// The absolute range this page read (SearchLogsResponse.effective_time_range).
+	EffectiveTimeRange *TimeRange `protobuf:"bytes,4,opt,name=effective_time_range,json=effectiveTimeRange,proto3" json:"effective_time_range,omitempty"`
+	unknownFields      protoimpl.UnknownFields
+	sizeCache          protoimpl.SizeCache
+}
+
+func (x *ListAISessionsResponse) Reset() {
+	*x = ListAISessionsResponse{}
+	mi := &file_services_observability_v1_observability_proto_msgTypes[30]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListAISessionsResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListAISessionsResponse) ProtoMessage() {}
+
+func (x *ListAISessionsResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_services_observability_v1_observability_proto_msgTypes[30]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListAISessionsResponse.ProtoReflect.Descriptor instead.
+func (*ListAISessionsResponse) Descriptor() ([]byte, []int) {
+	return file_services_observability_v1_observability_proto_rawDescGZIP(), []int{30}
+}
+
+func (x *ListAISessionsResponse) GetSessions() []*AISessionSummary {
+	if x != nil {
+		return x.Sessions
+	}
+	return nil
+}
+
+func (x *ListAISessionsResponse) GetNextPageToken() string {
+	if x != nil {
+		return x.NextPageToken
+	}
+	return ""
+}
+
+func (x *ListAISessionsResponse) GetInstanceScope() *v1.InstanceScope {
+	if x != nil {
+		return x.InstanceScope
+	}
+	return nil
+}
+
+func (x *ListAISessionsResponse) GetEffectiveTimeRange() *TimeRange {
+	if x != nil {
+		return x.EffectiveTimeRange
+	}
+	return nil
+}
+
+// AISessionSummary is one conversation or user and its totals over the range.
+//
+// DRILL-DOWN: its traces are ListTraces with the same scope plus two
+// scope.filters: {key: "span.attr.gen_ai.conversation.id" (CONVERSATION) or
+// "span.attr.user.id" (USER), op: EQ, value: key} and {key:
+// "span.attr.gen_ai.operation.name", op: EXISTS}. Both read the span's own
+// attributes, as the grouping does (forge obsquery.AISessionBy.TraceFilters).
+type AISessionSummary struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The group's gen_ai.conversation.id, or its user.id.
+	Key string `protobuf:"bytes,1,opt,name=key,proto3" json:"key,omitempty"`
+	// A user.id the group's spans carry, empty when none does; under USER it is
+	// key. users counts the distinct ones, so a conversation more than one user
+	// took part in says so.
+	UserId string `protobuf:"bytes,2,opt,name=user_id,json=userId,proto3" json:"user_id,omitempty"`
+	Users  int64  `protobuf:"varint,3,opt,name=users,proto3" json:"users,omitempty"`
+	// The distinct gen_ai.conversation.id values the group's spans carry: a
+	// user's conversations, or 1 for a conversation.
+	Conversations int64 `protobuf:"varint,4,opt,name=conversations,proto3" json:"conversations,omitempty"`
+	// The start of the group's first AI span in the range, and the end of its
+	// last one.
+	FirstSeen *timestamppb.Timestamp `protobuf:"bytes,5,opt,name=first_seen,json=firstSeen,proto3" json:"first_seen,omitempty"`
+	LastSeen  *timestamppb.Timestamp `protobuf:"bytes,6,opt,name=last_seen,json=lastSeen,proto3" json:"last_seen,omitempty"`
+	// The distinct traces the group's AI spans are in.
+	Traces int64 `protobuf:"varint,7,opt,name=traces,proto3" json:"traces,omitempty"`
+	// The group's spans of each kind, and its failed AI spans of any kind.
+	ModelCalls int64 `protobuf:"varint,8,opt,name=model_calls,json=modelCalls,proto3" json:"model_calls,omitempty"`
+	ToolCalls  int64 `protobuf:"varint,9,opt,name=tool_calls,json=toolCalls,proto3" json:"tool_calls,omitempty"`
+	AgentTurns int64 `protobuf:"varint,10,opt,name=agent_turns,json=agentTurns,proto3" json:"agent_turns,omitempty"`
+	Failed     int64 `protobuf:"varint,11,opt,name=failed,proto3" json:"failed,omitempty"`
+	// The tokens of the group's model calls, as the provider counted them.
+	InputTokens      int64 `protobuf:"varint,12,opt,name=input_tokens,json=inputTokens,proto3" json:"input_tokens,omitempty"`
+	OutputTokens     int64 `protobuf:"varint,13,opt,name=output_tokens,json=outputTokens,proto3" json:"output_tokens,omitempty"`
+	CacheReadTokens  int64 `protobuf:"varint,14,opt,name=cache_read_tokens,json=cacheReadTokens,proto3" json:"cache_read_tokens,omitempty"`
+	CacheWriteTokens int64 `protobuf:"varint,15,opt,name=cache_write_tokens,json=cacheWriteTokens,proto3" json:"cache_write_tokens,omitempty"`
+	ReasoningTokens  int64 `protobuf:"varint,16,opt,name=reasoning_tokens,json=reasoningTokens,proto3" json:"reasoning_tokens,omitempty"`
+	// The sum of the costs the group's model calls REPORTED, in USD. Unset when
+	// none reported one: never zero for an unreported cost. cost_calls is how
+	// many calls carried one; below model_calls, the figure covers part of the
+	// spend.
+	CostUsd   *float64 `protobuf:"fixed64,17,opt,name=cost_usd,json=costUsd,proto3,oneof" json:"cost_usd,omitempty"`
+	CostCalls int64    `protobuf:"varint,18,opt,name=cost_calls,json=costCalls,proto3" json:"cost_calls,omitempty"`
+	// Up to 5 of the models its calls used (gen_ai.response.model, else
+	// gen_ai.request.model), sorted; model_count is how many distinct ones
+	// there were.
+	Models        []string `protobuf:"bytes,19,rep,name=models,proto3" json:"models,omitempty"`
+	ModelCount    int64    `protobuf:"varint,20,opt,name=model_count,json=modelCount,proto3" json:"model_count,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AISessionSummary) Reset() {
+	*x = AISessionSummary{}
+	mi := &file_services_observability_v1_observability_proto_msgTypes[31]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AISessionSummary) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AISessionSummary) ProtoMessage() {}
+
+func (x *AISessionSummary) ProtoReflect() protoreflect.Message {
+	mi := &file_services_observability_v1_observability_proto_msgTypes[31]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AISessionSummary.ProtoReflect.Descriptor instead.
+func (*AISessionSummary) Descriptor() ([]byte, []int) {
+	return file_services_observability_v1_observability_proto_rawDescGZIP(), []int{31}
+}
+
+func (x *AISessionSummary) GetKey() string {
+	if x != nil {
+		return x.Key
+	}
+	return ""
+}
+
+func (x *AISessionSummary) GetUserId() string {
+	if x != nil {
+		return x.UserId
+	}
+	return ""
+}
+
+func (x *AISessionSummary) GetUsers() int64 {
+	if x != nil {
+		return x.Users
+	}
+	return 0
+}
+
+func (x *AISessionSummary) GetConversations() int64 {
+	if x != nil {
+		return x.Conversations
+	}
+	return 0
+}
+
+func (x *AISessionSummary) GetFirstSeen() *timestamppb.Timestamp {
+	if x != nil {
+		return x.FirstSeen
+	}
+	return nil
+}
+
+func (x *AISessionSummary) GetLastSeen() *timestamppb.Timestamp {
+	if x != nil {
+		return x.LastSeen
+	}
+	return nil
+}
+
+func (x *AISessionSummary) GetTraces() int64 {
+	if x != nil {
+		return x.Traces
+	}
+	return 0
+}
+
+func (x *AISessionSummary) GetModelCalls() int64 {
+	if x != nil {
+		return x.ModelCalls
+	}
+	return 0
+}
+
+func (x *AISessionSummary) GetToolCalls() int64 {
+	if x != nil {
+		return x.ToolCalls
+	}
+	return 0
+}
+
+func (x *AISessionSummary) GetAgentTurns() int64 {
+	if x != nil {
+		return x.AgentTurns
+	}
+	return 0
+}
+
+func (x *AISessionSummary) GetFailed() int64 {
+	if x != nil {
+		return x.Failed
+	}
+	return 0
+}
+
+func (x *AISessionSummary) GetInputTokens() int64 {
+	if x != nil {
+		return x.InputTokens
+	}
+	return 0
+}
+
+func (x *AISessionSummary) GetOutputTokens() int64 {
+	if x != nil {
+		return x.OutputTokens
+	}
+	return 0
+}
+
+func (x *AISessionSummary) GetCacheReadTokens() int64 {
+	if x != nil {
+		return x.CacheReadTokens
+	}
+	return 0
+}
+
+func (x *AISessionSummary) GetCacheWriteTokens() int64 {
+	if x != nil {
+		return x.CacheWriteTokens
+	}
+	return 0
+}
+
+func (x *AISessionSummary) GetReasoningTokens() int64 {
+	if x != nil {
+		return x.ReasoningTokens
+	}
+	return 0
+}
+
+func (x *AISessionSummary) GetCostUsd() float64 {
+	if x != nil && x.CostUsd != nil {
+		return *x.CostUsd
+	}
+	return 0
+}
+
+func (x *AISessionSummary) GetCostCalls() int64 {
+	if x != nil {
+		return x.CostCalls
+	}
+	return 0
+}
+
+func (x *AISessionSummary) GetModels() []string {
+	if x != nil {
+		return x.Models
+	}
+	return nil
+}
+
+func (x *AISessionSummary) GetModelCount() int64 {
+	if x != nil {
+		return x.ModelCount
+	}
+	return 0
+}
+
 type ListMetricsRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	Scope *QueryScope            `protobuf:"bytes,1,opt,name=scope,proto3" json:"scope,omitempty"`
+	// Required query scope: organization, time range and optional environment/service filters.
+	Scope *QueryScope `protobuf:"bytes,1,opt,name=scope,proto3" json:"scope,omitempty"`
 	// Substring of the metric name.
 	NameContains *string `protobuf:"bytes,2,opt,name=name_contains,json=nameContains,proto3,oneof" json:"name_contains,omitempty"`
 	// Max 500 (default 200).
@@ -4360,7 +4820,7 @@ type ListMetricsRequest struct {
 
 func (x *ListMetricsRequest) Reset() {
 	*x = ListMetricsRequest{}
-	mi := &file_services_observability_v1_observability_proto_msgTypes[29]
+	mi := &file_services_observability_v1_observability_proto_msgTypes[32]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4372,7 +4832,7 @@ func (x *ListMetricsRequest) String() string {
 func (*ListMetricsRequest) ProtoMessage() {}
 
 func (x *ListMetricsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_services_observability_v1_observability_proto_msgTypes[29]
+	mi := &file_services_observability_v1_observability_proto_msgTypes[32]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4385,7 +4845,7 @@ func (x *ListMetricsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListMetricsRequest.ProtoReflect.Descriptor instead.
 func (*ListMetricsRequest) Descriptor() ([]byte, []int) {
-	return file_services_observability_v1_observability_proto_rawDescGZIP(), []int{29}
+	return file_services_observability_v1_observability_proto_rawDescGZIP(), []int{32}
 }
 
 func (x *ListMetricsRequest) GetScope() *QueryScope {
@@ -4423,7 +4883,7 @@ type ListMetricsResponse struct {
 
 func (x *ListMetricsResponse) Reset() {
 	*x = ListMetricsResponse{}
-	mi := &file_services_observability_v1_observability_proto_msgTypes[30]
+	mi := &file_services_observability_v1_observability_proto_msgTypes[33]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4435,7 +4895,7 @@ func (x *ListMetricsResponse) String() string {
 func (*ListMetricsResponse) ProtoMessage() {}
 
 func (x *ListMetricsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_services_observability_v1_observability_proto_msgTypes[30]
+	mi := &file_services_observability_v1_observability_proto_msgTypes[33]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4448,7 +4908,7 @@ func (x *ListMetricsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListMetricsResponse.ProtoReflect.Descriptor instead.
 func (*ListMetricsResponse) Descriptor() ([]byte, []int) {
-	return file_services_observability_v1_observability_proto_rawDescGZIP(), []int{30}
+	return file_services_observability_v1_observability_proto_rawDescGZIP(), []int{33}
 }
 
 func (x *ListMetricsResponse) GetMetrics() []*MetricInfo {
@@ -4516,7 +4976,7 @@ type MetricInfo struct {
 
 func (x *MetricInfo) Reset() {
 	*x = MetricInfo{}
-	mi := &file_services_observability_v1_observability_proto_msgTypes[31]
+	mi := &file_services_observability_v1_observability_proto_msgTypes[34]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4528,7 +4988,7 @@ func (x *MetricInfo) String() string {
 func (*MetricInfo) ProtoMessage() {}
 
 func (x *MetricInfo) ProtoReflect() protoreflect.Message {
-	mi := &file_services_observability_v1_observability_proto_msgTypes[31]
+	mi := &file_services_observability_v1_observability_proto_msgTypes[34]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4541,7 +5001,7 @@ func (x *MetricInfo) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MetricInfo.ProtoReflect.Descriptor instead.
 func (*MetricInfo) Descriptor() ([]byte, []int) {
-	return file_services_observability_v1_observability_proto_rawDescGZIP(), []int{31}
+	return file_services_observability_v1_observability_proto_rawDescGZIP(), []int{34}
 }
 
 func (x *MetricInfo) GetName() string {
@@ -4667,7 +5127,7 @@ type MetricAttributeSpec struct {
 
 func (x *MetricAttributeSpec) Reset() {
 	*x = MetricAttributeSpec{}
-	mi := &file_services_observability_v1_observability_proto_msgTypes[32]
+	mi := &file_services_observability_v1_observability_proto_msgTypes[35]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4679,7 +5139,7 @@ func (x *MetricAttributeSpec) String() string {
 func (*MetricAttributeSpec) ProtoMessage() {}
 
 func (x *MetricAttributeSpec) ProtoReflect() protoreflect.Message {
-	mi := &file_services_observability_v1_observability_proto_msgTypes[32]
+	mi := &file_services_observability_v1_observability_proto_msgTypes[35]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4692,7 +5152,7 @@ func (x *MetricAttributeSpec) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MetricAttributeSpec.ProtoReflect.Descriptor instead.
 func (*MetricAttributeSpec) Descriptor() ([]byte, []int) {
-	return file_services_observability_v1_observability_proto_rawDescGZIP(), []int{32}
+	return file_services_observability_v1_observability_proto_rawDescGZIP(), []int{35}
 }
 
 func (x *MetricAttributeSpec) GetKey() string {
@@ -4712,8 +5172,9 @@ func (x *MetricAttributeSpec) GetValues() []string {
 type GetMetricRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The range is capped at the last 24 hours for the attribute scan.
-	Scope      *QueryScope `protobuf:"bytes,1,opt,name=scope,proto3" json:"scope,omitempty"`
-	MetricName string      `protobuf:"bytes,2,opt,name=metric_name,json=metricName,proto3" json:"metric_name,omitempty"`
+	Scope *QueryScope `protobuf:"bytes,1,opt,name=scope,proto3" json:"scope,omitempty"`
+	// Required exact OpenTelemetry metric name, as returned by ListMetrics.
+	MetricName string `protobuf:"bytes,2,opt,name=metric_name,json=metricName,proto3" json:"metric_name,omitempty"`
 	// Unset: looked up from the org's data.
 	MetricType    *MetricType `protobuf:"varint,3,opt,name=metric_type,json=metricType,proto3,enum=controlplane.v1.MetricType,oneof" json:"metric_type,omitempty"`
 	unknownFields protoimpl.UnknownFields
@@ -4722,7 +5183,7 @@ type GetMetricRequest struct {
 
 func (x *GetMetricRequest) Reset() {
 	*x = GetMetricRequest{}
-	mi := &file_services_observability_v1_observability_proto_msgTypes[33]
+	mi := &file_services_observability_v1_observability_proto_msgTypes[36]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4734,7 +5195,7 @@ func (x *GetMetricRequest) String() string {
 func (*GetMetricRequest) ProtoMessage() {}
 
 func (x *GetMetricRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_services_observability_v1_observability_proto_msgTypes[33]
+	mi := &file_services_observability_v1_observability_proto_msgTypes[36]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4747,7 +5208,7 @@ func (x *GetMetricRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetMetricRequest.ProtoReflect.Descriptor instead.
 func (*GetMetricRequest) Descriptor() ([]byte, []int) {
-	return file_services_observability_v1_observability_proto_rawDescGZIP(), []int{33}
+	return file_services_observability_v1_observability_proto_rawDescGZIP(), []int{36}
 }
 
 func (x *GetMetricRequest) GetScope() *QueryScope {
@@ -4795,7 +5256,7 @@ type GetMetricResponse struct {
 
 func (x *GetMetricResponse) Reset() {
 	*x = GetMetricResponse{}
-	mi := &file_services_observability_v1_observability_proto_msgTypes[34]
+	mi := &file_services_observability_v1_observability_proto_msgTypes[37]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4807,7 +5268,7 @@ func (x *GetMetricResponse) String() string {
 func (*GetMetricResponse) ProtoMessage() {}
 
 func (x *GetMetricResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_services_observability_v1_observability_proto_msgTypes[34]
+	mi := &file_services_observability_v1_observability_proto_msgTypes[37]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4820,7 +5281,7 @@ func (x *GetMetricResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetMetricResponse.ProtoReflect.Descriptor instead.
 func (*GetMetricResponse) Descriptor() ([]byte, []int) {
-	return file_services_observability_v1_observability_proto_rawDescGZIP(), []int{34}
+	return file_services_observability_v1_observability_proto_rawDescGZIP(), []int{37}
 }
 
 func (x *GetMetricResponse) GetInfo() *MetricInfo {
@@ -4883,7 +5344,7 @@ type MetricAttribute struct {
 
 func (x *MetricAttribute) Reset() {
 	*x = MetricAttribute{}
-	mi := &file_services_observability_v1_observability_proto_msgTypes[35]
+	mi := &file_services_observability_v1_observability_proto_msgTypes[38]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4895,7 +5356,7 @@ func (x *MetricAttribute) String() string {
 func (*MetricAttribute) ProtoMessage() {}
 
 func (x *MetricAttribute) ProtoReflect() protoreflect.Message {
-	mi := &file_services_observability_v1_observability_proto_msgTypes[35]
+	mi := &file_services_observability_v1_observability_proto_msgTypes[38]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4908,7 +5369,7 @@ func (x *MetricAttribute) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MetricAttribute.ProtoReflect.Descriptor instead.
 func (*MetricAttribute) Descriptor() ([]byte, []int) {
-	return file_services_observability_v1_observability_proto_rawDescGZIP(), []int{35}
+	return file_services_observability_v1_observability_proto_rawDescGZIP(), []int{38}
 }
 
 func (x *MetricAttribute) GetKey() string {
@@ -4949,8 +5410,9 @@ func (x *MetricAttribute) GetHighCardinality() bool {
 type ListMetricExemplarsRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Max range 7 days.
-	Scope      *QueryScope `protobuf:"bytes,1,opt,name=scope,proto3" json:"scope,omitempty"`
-	MetricName string      `protobuf:"bytes,2,opt,name=metric_name,json=metricName,proto3" json:"metric_name,omitempty"`
+	Scope *QueryScope `protobuf:"bytes,1,opt,name=scope,proto3" json:"scope,omitempty"`
+	// Required exact OpenTelemetry metric name, as returned by ListMetrics.
+	MetricName string `protobuf:"bytes,2,opt,name=metric_name,json=metricName,proto3" json:"metric_name,omitempty"`
 	// Unset: looked up from the org's data.
 	MetricType *MetricType `protobuf:"varint,3,opt,name=metric_type,json=metricType,proto3,enum=controlplane.v1.MetricType,oneof" json:"metric_type,omitempty"`
 	// Narrow to series matching these predicates (same vocabulary as
@@ -4972,7 +5434,7 @@ type ListMetricExemplarsRequest struct {
 
 func (x *ListMetricExemplarsRequest) Reset() {
 	*x = ListMetricExemplarsRequest{}
-	mi := &file_services_observability_v1_observability_proto_msgTypes[36]
+	mi := &file_services_observability_v1_observability_proto_msgTypes[39]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4984,7 +5446,7 @@ func (x *ListMetricExemplarsRequest) String() string {
 func (*ListMetricExemplarsRequest) ProtoMessage() {}
 
 func (x *ListMetricExemplarsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_services_observability_v1_observability_proto_msgTypes[36]
+	mi := &file_services_observability_v1_observability_proto_msgTypes[39]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4997,7 +5459,7 @@ func (x *ListMetricExemplarsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListMetricExemplarsRequest.ProtoReflect.Descriptor instead.
 func (*ListMetricExemplarsRequest) Descriptor() ([]byte, []int) {
-	return file_services_observability_v1_observability_proto_rawDescGZIP(), []int{36}
+	return file_services_observability_v1_observability_proto_rawDescGZIP(), []int{39}
 }
 
 func (x *ListMetricExemplarsRequest) GetScope() *QueryScope {
@@ -5070,7 +5532,7 @@ type ListMetricExemplarsResponse struct {
 
 func (x *ListMetricExemplarsResponse) Reset() {
 	*x = ListMetricExemplarsResponse{}
-	mi := &file_services_observability_v1_observability_proto_msgTypes[37]
+	mi := &file_services_observability_v1_observability_proto_msgTypes[40]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5082,7 +5544,7 @@ func (x *ListMetricExemplarsResponse) String() string {
 func (*ListMetricExemplarsResponse) ProtoMessage() {}
 
 func (x *ListMetricExemplarsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_services_observability_v1_observability_proto_msgTypes[37]
+	mi := &file_services_observability_v1_observability_proto_msgTypes[40]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5095,7 +5557,7 @@ func (x *ListMetricExemplarsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListMetricExemplarsResponse.ProtoReflect.Descriptor instead.
 func (*ListMetricExemplarsResponse) Descriptor() ([]byte, []int) {
-	return file_services_observability_v1_observability_proto_rawDescGZIP(), []int{37}
+	return file_services_observability_v1_observability_proto_rawDescGZIP(), []int{40}
 }
 
 func (x *ListMetricExemplarsResponse) GetExemplars() []*MetricExemplar {
@@ -5129,7 +5591,7 @@ type MetricExemplar struct {
 
 func (x *MetricExemplar) Reset() {
 	*x = MetricExemplar{}
-	mi := &file_services_observability_v1_observability_proto_msgTypes[38]
+	mi := &file_services_observability_v1_observability_proto_msgTypes[41]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5141,7 +5603,7 @@ func (x *MetricExemplar) String() string {
 func (*MetricExemplar) ProtoMessage() {}
 
 func (x *MetricExemplar) ProtoReflect() protoreflect.Message {
-	mi := &file_services_observability_v1_observability_proto_msgTypes[38]
+	mi := &file_services_observability_v1_observability_proto_msgTypes[41]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5154,7 +5616,7 @@ func (x *MetricExemplar) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MetricExemplar.ProtoReflect.Descriptor instead.
 func (*MetricExemplar) Descriptor() ([]byte, []int) {
-	return file_services_observability_v1_observability_proto_rawDescGZIP(), []int{38}
+	return file_services_observability_v1_observability_proto_rawDescGZIP(), []int{41}
 }
 
 func (x *MetricExemplar) GetTime() *timestamppb.Timestamp {
@@ -5201,7 +5663,8 @@ func (x *MetricExemplar) GetTraceStored() bool {
 
 type GetServiceOverviewRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	Scope *QueryScope            `protobuf:"bytes,1,opt,name=scope,proto3" json:"scope,omitempty"`
+	// Required query scope: organization, time range and optional environment/service filters.
+	Scope *QueryScope `protobuf:"bytes,1,opt,name=scope,proto3" json:"scope,omitempty"`
 	// Split each service by these allowlisted keys (max 3): one ServiceOverview
 	// per (service, group). error_log_count is only filled when every key also
 	// applies to logs (resource keys do; span-level keys such as rpc.method do
@@ -5213,7 +5676,7 @@ type GetServiceOverviewRequest struct {
 
 func (x *GetServiceOverviewRequest) Reset() {
 	*x = GetServiceOverviewRequest{}
-	mi := &file_services_observability_v1_observability_proto_msgTypes[39]
+	mi := &file_services_observability_v1_observability_proto_msgTypes[42]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5225,7 +5688,7 @@ func (x *GetServiceOverviewRequest) String() string {
 func (*GetServiceOverviewRequest) ProtoMessage() {}
 
 func (x *GetServiceOverviewRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_services_observability_v1_observability_proto_msgTypes[39]
+	mi := &file_services_observability_v1_observability_proto_msgTypes[42]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5238,7 +5701,7 @@ func (x *GetServiceOverviewRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetServiceOverviewRequest.ProtoReflect.Descriptor instead.
 func (*GetServiceOverviewRequest) Descriptor() ([]byte, []int) {
-	return file_services_observability_v1_observability_proto_rawDescGZIP(), []int{39}
+	return file_services_observability_v1_observability_proto_rawDescGZIP(), []int{42}
 }
 
 func (x *GetServiceOverviewRequest) GetScope() *QueryScope {
@@ -5279,7 +5742,7 @@ type GetServiceOverviewResponse struct {
 
 func (x *GetServiceOverviewResponse) Reset() {
 	*x = GetServiceOverviewResponse{}
-	mi := &file_services_observability_v1_observability_proto_msgTypes[40]
+	mi := &file_services_observability_v1_observability_proto_msgTypes[43]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5291,7 +5754,7 @@ func (x *GetServiceOverviewResponse) String() string {
 func (*GetServiceOverviewResponse) ProtoMessage() {}
 
 func (x *GetServiceOverviewResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_services_observability_v1_observability_proto_msgTypes[40]
+	mi := &file_services_observability_v1_observability_proto_msgTypes[43]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5304,7 +5767,7 @@ func (x *GetServiceOverviewResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetServiceOverviewResponse.ProtoReflect.Descriptor instead.
 func (*GetServiceOverviewResponse) Descriptor() ([]byte, []int) {
-	return file_services_observability_v1_observability_proto_rawDescGZIP(), []int{40}
+	return file_services_observability_v1_observability_proto_rawDescGZIP(), []int{43}
 }
 
 func (x *GetServiceOverviewResponse) GetServices() []*ServiceOverview {
@@ -5360,7 +5823,7 @@ type ServiceOverview struct {
 
 func (x *ServiceOverview) Reset() {
 	*x = ServiceOverview{}
-	mi := &file_services_observability_v1_observability_proto_msgTypes[41]
+	mi := &file_services_observability_v1_observability_proto_msgTypes[44]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5372,7 +5835,7 @@ func (x *ServiceOverview) String() string {
 func (*ServiceOverview) ProtoMessage() {}
 
 func (x *ServiceOverview) ProtoReflect() protoreflect.Message {
-	mi := &file_services_observability_v1_observability_proto_msgTypes[41]
+	mi := &file_services_observability_v1_observability_proto_msgTypes[44]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5385,7 +5848,7 @@ func (x *ServiceOverview) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ServiceOverview.ProtoReflect.Descriptor instead.
 func (*ServiceOverview) Descriptor() ([]byte, []int) {
-	return file_services_observability_v1_observability_proto_rawDescGZIP(), []int{41}
+	return file_services_observability_v1_observability_proto_rawDescGZIP(), []int{44}
 }
 
 func (x *ServiceOverview) GetService() string {
@@ -5504,7 +5967,7 @@ type GetFlamegraphRequest struct {
 
 func (x *GetFlamegraphRequest) Reset() {
 	*x = GetFlamegraphRequest{}
-	mi := &file_services_observability_v1_observability_proto_msgTypes[42]
+	mi := &file_services_observability_v1_observability_proto_msgTypes[45]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5516,7 +5979,7 @@ func (x *GetFlamegraphRequest) String() string {
 func (*GetFlamegraphRequest) ProtoMessage() {}
 
 func (x *GetFlamegraphRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_services_observability_v1_observability_proto_msgTypes[42]
+	mi := &file_services_observability_v1_observability_proto_msgTypes[45]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5529,7 +5992,7 @@ func (x *GetFlamegraphRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetFlamegraphRequest.ProtoReflect.Descriptor instead.
 func (*GetFlamegraphRequest) Descriptor() ([]byte, []int) {
-	return file_services_observability_v1_observability_proto_rawDescGZIP(), []int{42}
+	return file_services_observability_v1_observability_proto_rawDescGZIP(), []int{45}
 }
 
 func (x *GetFlamegraphRequest) GetScope() *QueryScope {
@@ -5582,7 +6045,7 @@ type GetFlamegraphResponse struct {
 
 func (x *GetFlamegraphResponse) Reset() {
 	*x = GetFlamegraphResponse{}
-	mi := &file_services_observability_v1_observability_proto_msgTypes[43]
+	mi := &file_services_observability_v1_observability_proto_msgTypes[46]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5594,7 +6057,7 @@ func (x *GetFlamegraphResponse) String() string {
 func (*GetFlamegraphResponse) ProtoMessage() {}
 
 func (x *GetFlamegraphResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_services_observability_v1_observability_proto_msgTypes[43]
+	mi := &file_services_observability_v1_observability_proto_msgTypes[46]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5607,7 +6070,7 @@ func (x *GetFlamegraphResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetFlamegraphResponse.ProtoReflect.Descriptor instead.
 func (*GetFlamegraphResponse) Descriptor() ([]byte, []int) {
-	return file_services_observability_v1_observability_proto_rawDescGZIP(), []int{43}
+	return file_services_observability_v1_observability_proto_rawDescGZIP(), []int{46}
 }
 
 func (x *GetFlamegraphResponse) GetSpeedscopeJson() string {
@@ -5681,7 +6144,7 @@ type ExportPGOProfileRequest struct {
 
 func (x *ExportPGOProfileRequest) Reset() {
 	*x = ExportPGOProfileRequest{}
-	mi := &file_services_observability_v1_observability_proto_msgTypes[44]
+	mi := &file_services_observability_v1_observability_proto_msgTypes[47]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5693,7 +6156,7 @@ func (x *ExportPGOProfileRequest) String() string {
 func (*ExportPGOProfileRequest) ProtoMessage() {}
 
 func (x *ExportPGOProfileRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_services_observability_v1_observability_proto_msgTypes[44]
+	mi := &file_services_observability_v1_observability_proto_msgTypes[47]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5706,7 +6169,7 @@ func (x *ExportPGOProfileRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ExportPGOProfileRequest.ProtoReflect.Descriptor instead.
 func (*ExportPGOProfileRequest) Descriptor() ([]byte, []int) {
-	return file_services_observability_v1_observability_proto_rawDescGZIP(), []int{44}
+	return file_services_observability_v1_observability_proto_rawDescGZIP(), []int{47}
 }
 
 func (x *ExportPGOProfileRequest) GetScope() *QueryScope {
@@ -5755,7 +6218,7 @@ type ExportPGOProfileResponse struct {
 
 func (x *ExportPGOProfileResponse) Reset() {
 	*x = ExportPGOProfileResponse{}
-	mi := &file_services_observability_v1_observability_proto_msgTypes[45]
+	mi := &file_services_observability_v1_observability_proto_msgTypes[48]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5767,7 +6230,7 @@ func (x *ExportPGOProfileResponse) String() string {
 func (*ExportPGOProfileResponse) ProtoMessage() {}
 
 func (x *ExportPGOProfileResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_services_observability_v1_observability_proto_msgTypes[45]
+	mi := &file_services_observability_v1_observability_proto_msgTypes[48]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5780,7 +6243,7 @@ func (x *ExportPGOProfileResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ExportPGOProfileResponse.ProtoReflect.Descriptor instead.
 func (*ExportPGOProfileResponse) Descriptor() ([]byte, []int) {
-	return file_services_observability_v1_observability_proto_rawDescGZIP(), []int{45}
+	return file_services_observability_v1_observability_proto_rawDescGZIP(), []int{48}
 }
 
 func (x *ExportPGOProfileResponse) GetPprof() []byte {
@@ -5840,7 +6303,7 @@ type ListAttributeValuesRequest struct {
 
 func (x *ListAttributeValuesRequest) Reset() {
 	*x = ListAttributeValuesRequest{}
-	mi := &file_services_observability_v1_observability_proto_msgTypes[46]
+	mi := &file_services_observability_v1_observability_proto_msgTypes[49]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5852,7 +6315,7 @@ func (x *ListAttributeValuesRequest) String() string {
 func (*ListAttributeValuesRequest) ProtoMessage() {}
 
 func (x *ListAttributeValuesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_services_observability_v1_observability_proto_msgTypes[46]
+	mi := &file_services_observability_v1_observability_proto_msgTypes[49]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5865,7 +6328,7 @@ func (x *ListAttributeValuesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListAttributeValuesRequest.ProtoReflect.Descriptor instead.
 func (*ListAttributeValuesRequest) Descriptor() ([]byte, []int) {
-	return file_services_observability_v1_observability_proto_rawDescGZIP(), []int{46}
+	return file_services_observability_v1_observability_proto_rawDescGZIP(), []int{49}
 }
 
 func (x *ListAttributeValuesRequest) GetScope() *QueryScope {
@@ -5926,7 +6389,7 @@ type ListAttributeValuesResponse struct {
 
 func (x *ListAttributeValuesResponse) Reset() {
 	*x = ListAttributeValuesResponse{}
-	mi := &file_services_observability_v1_observability_proto_msgTypes[47]
+	mi := &file_services_observability_v1_observability_proto_msgTypes[50]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5938,7 +6401,7 @@ func (x *ListAttributeValuesResponse) String() string {
 func (*ListAttributeValuesResponse) ProtoMessage() {}
 
 func (x *ListAttributeValuesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_services_observability_v1_observability_proto_msgTypes[47]
+	mi := &file_services_observability_v1_observability_proto_msgTypes[50]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5951,7 +6414,7 @@ func (x *ListAttributeValuesResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListAttributeValuesResponse.ProtoReflect.Descriptor instead.
 func (*ListAttributeValuesResponse) Descriptor() ([]byte, []int) {
-	return file_services_observability_v1_observability_proto_rawDescGZIP(), []int{47}
+	return file_services_observability_v1_observability_proto_rawDescGZIP(), []int{50}
 }
 
 func (x *ListAttributeValuesResponse) GetValues() []*AttributeValue {
@@ -5985,7 +6448,7 @@ type AttributeValue struct {
 
 func (x *AttributeValue) Reset() {
 	*x = AttributeValue{}
-	mi := &file_services_observability_v1_observability_proto_msgTypes[48]
+	mi := &file_services_observability_v1_observability_proto_msgTypes[51]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5997,7 +6460,7 @@ func (x *AttributeValue) String() string {
 func (*AttributeValue) ProtoMessage() {}
 
 func (x *AttributeValue) ProtoReflect() protoreflect.Message {
-	mi := &file_services_observability_v1_observability_proto_msgTypes[48]
+	mi := &file_services_observability_v1_observability_proto_msgTypes[51]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6010,7 +6473,7 @@ func (x *AttributeValue) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AttributeValue.ProtoReflect.Descriptor instead.
 func (*AttributeValue) Descriptor() ([]byte, []int) {
-	return file_services_observability_v1_observability_proto_rawDescGZIP(), []int{48}
+	return file_services_observability_v1_observability_proto_rawDescGZIP(), []int{51}
 }
 
 func (x *AttributeValue) GetValue() string {
@@ -6039,7 +6502,7 @@ type GetServiceSignalsRequest struct {
 
 func (x *GetServiceSignalsRequest) Reset() {
 	*x = GetServiceSignalsRequest{}
-	mi := &file_services_observability_v1_observability_proto_msgTypes[49]
+	mi := &file_services_observability_v1_observability_proto_msgTypes[52]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6051,7 +6514,7 @@ func (x *GetServiceSignalsRequest) String() string {
 func (*GetServiceSignalsRequest) ProtoMessage() {}
 
 func (x *GetServiceSignalsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_services_observability_v1_observability_proto_msgTypes[49]
+	mi := &file_services_observability_v1_observability_proto_msgTypes[52]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6064,7 +6527,7 @@ func (x *GetServiceSignalsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetServiceSignalsRequest.ProtoReflect.Descriptor instead.
 func (*GetServiceSignalsRequest) Descriptor() ([]byte, []int) {
-	return file_services_observability_v1_observability_proto_rawDescGZIP(), []int{49}
+	return file_services_observability_v1_observability_proto_rawDescGZIP(), []int{52}
 }
 
 func (x *GetServiceSignalsRequest) GetScope() *QueryScope {
@@ -6090,7 +6553,7 @@ type GetServiceSignalsResponse struct {
 
 func (x *GetServiceSignalsResponse) Reset() {
 	*x = GetServiceSignalsResponse{}
-	mi := &file_services_observability_v1_observability_proto_msgTypes[50]
+	mi := &file_services_observability_v1_observability_proto_msgTypes[53]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6102,7 +6565,7 @@ func (x *GetServiceSignalsResponse) String() string {
 func (*GetServiceSignalsResponse) ProtoMessage() {}
 
 func (x *GetServiceSignalsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_services_observability_v1_observability_proto_msgTypes[50]
+	mi := &file_services_observability_v1_observability_proto_msgTypes[53]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6115,7 +6578,7 @@ func (x *GetServiceSignalsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetServiceSignalsResponse.ProtoReflect.Descriptor instead.
 func (*GetServiceSignalsResponse) Descriptor() ([]byte, []int) {
-	return file_services_observability_v1_observability_proto_rawDescGZIP(), []int{50}
+	return file_services_observability_v1_observability_proto_rawDescGZIP(), []int{53}
 }
 
 func (x *GetServiceSignalsResponse) GetServices() []*ServiceSignals {
@@ -6160,7 +6623,7 @@ type ServiceSignals struct {
 
 func (x *ServiceSignals) Reset() {
 	*x = ServiceSignals{}
-	mi := &file_services_observability_v1_observability_proto_msgTypes[51]
+	mi := &file_services_observability_v1_observability_proto_msgTypes[54]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6172,7 +6635,7 @@ func (x *ServiceSignals) String() string {
 func (*ServiceSignals) ProtoMessage() {}
 
 func (x *ServiceSignals) ProtoReflect() protoreflect.Message {
-	mi := &file_services_observability_v1_observability_proto_msgTypes[51]
+	mi := &file_services_observability_v1_observability_proto_msgTypes[54]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6185,7 +6648,7 @@ func (x *ServiceSignals) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ServiceSignals.ProtoReflect.Descriptor instead.
 func (*ServiceSignals) Descriptor() ([]byte, []int) {
-	return file_services_observability_v1_observability_proto_rawDescGZIP(), []int{51}
+	return file_services_observability_v1_observability_proto_rawDescGZIP(), []int{54}
 }
 
 func (x *ServiceSignals) GetService() string {
@@ -6227,7 +6690,7 @@ type ListWorkloadsRequest struct {
 
 func (x *ListWorkloadsRequest) Reset() {
 	*x = ListWorkloadsRequest{}
-	mi := &file_services_observability_v1_observability_proto_msgTypes[52]
+	mi := &file_services_observability_v1_observability_proto_msgTypes[55]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6239,7 +6702,7 @@ func (x *ListWorkloadsRequest) String() string {
 func (*ListWorkloadsRequest) ProtoMessage() {}
 
 func (x *ListWorkloadsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_services_observability_v1_observability_proto_msgTypes[52]
+	mi := &file_services_observability_v1_observability_proto_msgTypes[55]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6252,7 +6715,7 @@ func (x *ListWorkloadsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListWorkloadsRequest.ProtoReflect.Descriptor instead.
 func (*ListWorkloadsRequest) Descriptor() ([]byte, []int) {
-	return file_services_observability_v1_observability_proto_rawDescGZIP(), []int{52}
+	return file_services_observability_v1_observability_proto_rawDescGZIP(), []int{55}
 }
 
 func (x *ListWorkloadsRequest) GetScope() *QueryScope {
@@ -6292,7 +6755,7 @@ type ListWorkloadsResponse struct {
 
 func (x *ListWorkloadsResponse) Reset() {
 	*x = ListWorkloadsResponse{}
-	mi := &file_services_observability_v1_observability_proto_msgTypes[53]
+	mi := &file_services_observability_v1_observability_proto_msgTypes[56]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6304,7 +6767,7 @@ func (x *ListWorkloadsResponse) String() string {
 func (*ListWorkloadsResponse) ProtoMessage() {}
 
 func (x *ListWorkloadsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_services_observability_v1_observability_proto_msgTypes[53]
+	mi := &file_services_observability_v1_observability_proto_msgTypes[56]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6317,7 +6780,7 @@ func (x *ListWorkloadsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListWorkloadsResponse.ProtoReflect.Descriptor instead.
 func (*ListWorkloadsResponse) Descriptor() ([]byte, []int) {
-	return file_services_observability_v1_observability_proto_rawDescGZIP(), []int{53}
+	return file_services_observability_v1_observability_proto_rawDescGZIP(), []int{56}
 }
 
 func (x *ListWorkloadsResponse) GetWorkloads() []*Workload {
@@ -6467,7 +6930,7 @@ type Workload struct {
 
 func (x *Workload) Reset() {
 	*x = Workload{}
-	mi := &file_services_observability_v1_observability_proto_msgTypes[54]
+	mi := &file_services_observability_v1_observability_proto_msgTypes[57]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6479,7 +6942,7 @@ func (x *Workload) String() string {
 func (*Workload) ProtoMessage() {}
 
 func (x *Workload) ProtoReflect() protoreflect.Message {
-	mi := &file_services_observability_v1_observability_proto_msgTypes[54]
+	mi := &file_services_observability_v1_observability_proto_msgTypes[57]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6492,7 +6955,7 @@ func (x *Workload) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Workload.ProtoReflect.Descriptor instead.
 func (*Workload) Descriptor() ([]byte, []int) {
-	return file_services_observability_v1_observability_proto_rawDescGZIP(), []int{54}
+	return file_services_observability_v1_observability_proto_rawDescGZIP(), []int{57}
 }
 
 func (x *Workload) GetEnvId() string {
@@ -6689,7 +7152,7 @@ type WorkloadHealthChange struct {
 
 func (x *WorkloadHealthChange) Reset() {
 	*x = WorkloadHealthChange{}
-	mi := &file_services_observability_v1_observability_proto_msgTypes[55]
+	mi := &file_services_observability_v1_observability_proto_msgTypes[58]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6701,7 +7164,7 @@ func (x *WorkloadHealthChange) String() string {
 func (*WorkloadHealthChange) ProtoMessage() {}
 
 func (x *WorkloadHealthChange) ProtoReflect() protoreflect.Message {
-	mi := &file_services_observability_v1_observability_proto_msgTypes[55]
+	mi := &file_services_observability_v1_observability_proto_msgTypes[58]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6714,7 +7177,7 @@ func (x *WorkloadHealthChange) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WorkloadHealthChange.ProtoReflect.Descriptor instead.
 func (*WorkloadHealthChange) Descriptor() ([]byte, []int) {
-	return file_services_observability_v1_observability_proto_rawDescGZIP(), []int{55}
+	return file_services_observability_v1_observability_proto_rawDescGZIP(), []int{58}
 }
 
 func (x *WorkloadHealthChange) GetEnvId() string {
@@ -6805,7 +7268,7 @@ type WorkloadPod struct {
 
 func (x *WorkloadPod) Reset() {
 	*x = WorkloadPod{}
-	mi := &file_services_observability_v1_observability_proto_msgTypes[56]
+	mi := &file_services_observability_v1_observability_proto_msgTypes[59]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6817,7 +7280,7 @@ func (x *WorkloadPod) String() string {
 func (*WorkloadPod) ProtoMessage() {}
 
 func (x *WorkloadPod) ProtoReflect() protoreflect.Message {
-	mi := &file_services_observability_v1_observability_proto_msgTypes[56]
+	mi := &file_services_observability_v1_observability_proto_msgTypes[59]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6830,7 +7293,7 @@ func (x *WorkloadPod) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WorkloadPod.ProtoReflect.Descriptor instead.
 func (*WorkloadPod) Descriptor() ([]byte, []int) {
-	return file_services_observability_v1_observability_proto_rawDescGZIP(), []int{56}
+	return file_services_observability_v1_observability_proto_rawDescGZIP(), []int{59}
 }
 
 func (x *WorkloadPod) GetName() string {
@@ -6962,7 +7425,7 @@ type WorkloadJob struct {
 
 func (x *WorkloadJob) Reset() {
 	*x = WorkloadJob{}
-	mi := &file_services_observability_v1_observability_proto_msgTypes[57]
+	mi := &file_services_observability_v1_observability_proto_msgTypes[60]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6974,7 +7437,7 @@ func (x *WorkloadJob) String() string {
 func (*WorkloadJob) ProtoMessage() {}
 
 func (x *WorkloadJob) ProtoReflect() protoreflect.Message {
-	mi := &file_services_observability_v1_observability_proto_msgTypes[57]
+	mi := &file_services_observability_v1_observability_proto_msgTypes[60]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6987,7 +7450,7 @@ func (x *WorkloadJob) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WorkloadJob.ProtoReflect.Descriptor instead.
 func (*WorkloadJob) Descriptor() ([]byte, []int) {
-	return file_services_observability_v1_observability_proto_rawDescGZIP(), []int{57}
+	return file_services_observability_v1_observability_proto_rawDescGZIP(), []int{60}
 }
 
 func (x *WorkloadJob) GetEnvId() string {
@@ -7080,7 +7543,7 @@ type WorkloadContainer struct {
 
 func (x *WorkloadContainer) Reset() {
 	*x = WorkloadContainer{}
-	mi := &file_services_observability_v1_observability_proto_msgTypes[58]
+	mi := &file_services_observability_v1_observability_proto_msgTypes[61]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7092,7 +7555,7 @@ func (x *WorkloadContainer) String() string {
 func (*WorkloadContainer) ProtoMessage() {}
 
 func (x *WorkloadContainer) ProtoReflect() protoreflect.Message {
-	mi := &file_services_observability_v1_observability_proto_msgTypes[58]
+	mi := &file_services_observability_v1_observability_proto_msgTypes[61]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7105,7 +7568,7 @@ func (x *WorkloadContainer) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WorkloadContainer.ProtoReflect.Descriptor instead.
 func (*WorkloadContainer) Descriptor() ([]byte, []int) {
-	return file_services_observability_v1_observability_proto_rawDescGZIP(), []int{58}
+	return file_services_observability_v1_observability_proto_rawDescGZIP(), []int{61}
 }
 
 func (x *WorkloadContainer) GetContainer() string {
@@ -7187,7 +7650,7 @@ type ResourceUsage struct {
 
 func (x *ResourceUsage) Reset() {
 	*x = ResourceUsage{}
-	mi := &file_services_observability_v1_observability_proto_msgTypes[59]
+	mi := &file_services_observability_v1_observability_proto_msgTypes[62]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7199,7 +7662,7 @@ func (x *ResourceUsage) String() string {
 func (*ResourceUsage) ProtoMessage() {}
 
 func (x *ResourceUsage) ProtoReflect() protoreflect.Message {
-	mi := &file_services_observability_v1_observability_proto_msgTypes[59]
+	mi := &file_services_observability_v1_observability_proto_msgTypes[62]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7212,7 +7675,7 @@ func (x *ResourceUsage) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ResourceUsage.ProtoReflect.Descriptor instead.
 func (*ResourceUsage) Descriptor() ([]byte, []int) {
-	return file_services_observability_v1_observability_proto_rawDescGZIP(), []int{59}
+	return file_services_observability_v1_observability_proto_rawDescGZIP(), []int{62}
 }
 
 func (x *ResourceUsage) GetLatest() float64 {
@@ -7297,7 +7760,7 @@ type WorkloadEvent struct {
 
 func (x *WorkloadEvent) Reset() {
 	*x = WorkloadEvent{}
-	mi := &file_services_observability_v1_observability_proto_msgTypes[60]
+	mi := &file_services_observability_v1_observability_proto_msgTypes[63]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7309,7 +7772,7 @@ func (x *WorkloadEvent) String() string {
 func (*WorkloadEvent) ProtoMessage() {}
 
 func (x *WorkloadEvent) ProtoReflect() protoreflect.Message {
-	mi := &file_services_observability_v1_observability_proto_msgTypes[60]
+	mi := &file_services_observability_v1_observability_proto_msgTypes[63]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7322,7 +7785,7 @@ func (x *WorkloadEvent) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WorkloadEvent.ProtoReflect.Descriptor instead.
 func (*WorkloadEvent) Descriptor() ([]byte, []int) {
-	return file_services_observability_v1_observability_proto_rawDescGZIP(), []int{60}
+	return file_services_observability_v1_observability_proto_rawDescGZIP(), []int{63}
 }
 
 func (x *WorkloadEvent) GetTime() *timestamppb.Timestamp {
@@ -7411,7 +7874,7 @@ type GetWorkloadRequest struct {
 
 func (x *GetWorkloadRequest) Reset() {
 	*x = GetWorkloadRequest{}
-	mi := &file_services_observability_v1_observability_proto_msgTypes[61]
+	mi := &file_services_observability_v1_observability_proto_msgTypes[64]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7423,7 +7886,7 @@ func (x *GetWorkloadRequest) String() string {
 func (*GetWorkloadRequest) ProtoMessage() {}
 
 func (x *GetWorkloadRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_services_observability_v1_observability_proto_msgTypes[61]
+	mi := &file_services_observability_v1_observability_proto_msgTypes[64]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7436,7 +7899,7 @@ func (x *GetWorkloadRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetWorkloadRequest.ProtoReflect.Descriptor instead.
 func (*GetWorkloadRequest) Descriptor() ([]byte, []int) {
-	return file_services_observability_v1_observability_proto_rawDescGZIP(), []int{61}
+	return file_services_observability_v1_observability_proto_rawDescGZIP(), []int{64}
 }
 
 func (x *GetWorkloadRequest) GetScope() *QueryScope {
@@ -7496,7 +7959,7 @@ type GetWorkloadResponse struct {
 
 func (x *GetWorkloadResponse) Reset() {
 	*x = GetWorkloadResponse{}
-	mi := &file_services_observability_v1_observability_proto_msgTypes[62]
+	mi := &file_services_observability_v1_observability_proto_msgTypes[65]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7508,7 +7971,7 @@ func (x *GetWorkloadResponse) String() string {
 func (*GetWorkloadResponse) ProtoMessage() {}
 
 func (x *GetWorkloadResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_services_observability_v1_observability_proto_msgTypes[62]
+	mi := &file_services_observability_v1_observability_proto_msgTypes[65]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7521,7 +7984,7 @@ func (x *GetWorkloadResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetWorkloadResponse.ProtoReflect.Descriptor instead.
 func (*GetWorkloadResponse) Descriptor() ([]byte, []int) {
-	return file_services_observability_v1_observability_proto_rawDescGZIP(), []int{62}
+	return file_services_observability_v1_observability_proto_rawDescGZIP(), []int{65}
 }
 
 func (x *GetWorkloadResponse) GetSeries() []*WorkloadSeries {
@@ -7602,7 +8065,7 @@ type WorkloadSeries struct {
 
 func (x *WorkloadSeries) Reset() {
 	*x = WorkloadSeries{}
-	mi := &file_services_observability_v1_observability_proto_msgTypes[63]
+	mi := &file_services_observability_v1_observability_proto_msgTypes[66]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7614,7 +8077,7 @@ func (x *WorkloadSeries) String() string {
 func (*WorkloadSeries) ProtoMessage() {}
 
 func (x *WorkloadSeries) ProtoReflect() protoreflect.Message {
-	mi := &file_services_observability_v1_observability_proto_msgTypes[63]
+	mi := &file_services_observability_v1_observability_proto_msgTypes[66]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7627,7 +8090,7 @@ func (x *WorkloadSeries) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WorkloadSeries.ProtoReflect.Descriptor instead.
 func (*WorkloadSeries) Descriptor() ([]byte, []int) {
-	return file_services_observability_v1_observability_proto_rawDescGZIP(), []int{63}
+	return file_services_observability_v1_observability_proto_rawDescGZIP(), []int{66}
 }
 
 func (x *WorkloadSeries) GetEnvId() string {
@@ -7680,7 +8143,7 @@ type GetManagedDatabaseMetricsRequest struct {
 
 func (x *GetManagedDatabaseMetricsRequest) Reset() {
 	*x = GetManagedDatabaseMetricsRequest{}
-	mi := &file_services_observability_v1_observability_proto_msgTypes[64]
+	mi := &file_services_observability_v1_observability_proto_msgTypes[67]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7692,7 +8155,7 @@ func (x *GetManagedDatabaseMetricsRequest) String() string {
 func (*GetManagedDatabaseMetricsRequest) ProtoMessage() {}
 
 func (x *GetManagedDatabaseMetricsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_services_observability_v1_observability_proto_msgTypes[64]
+	mi := &file_services_observability_v1_observability_proto_msgTypes[67]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7705,7 +8168,7 @@ func (x *GetManagedDatabaseMetricsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetManagedDatabaseMetricsRequest.ProtoReflect.Descriptor instead.
 func (*GetManagedDatabaseMetricsRequest) Descriptor() ([]byte, []int) {
-	return file_services_observability_v1_observability_proto_rawDescGZIP(), []int{64}
+	return file_services_observability_v1_observability_proto_rawDescGZIP(), []int{67}
 }
 
 func (x *GetManagedDatabaseMetricsRequest) GetScope() *QueryScope {
@@ -7743,7 +8206,7 @@ type GetManagedDatabaseMetricsResponse struct {
 
 func (x *GetManagedDatabaseMetricsResponse) Reset() {
 	*x = GetManagedDatabaseMetricsResponse{}
-	mi := &file_services_observability_v1_observability_proto_msgTypes[65]
+	mi := &file_services_observability_v1_observability_proto_msgTypes[68]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7755,7 +8218,7 @@ func (x *GetManagedDatabaseMetricsResponse) String() string {
 func (*GetManagedDatabaseMetricsResponse) ProtoMessage() {}
 
 func (x *GetManagedDatabaseMetricsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_services_observability_v1_observability_proto_msgTypes[65]
+	mi := &file_services_observability_v1_observability_proto_msgTypes[68]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7768,7 +8231,7 @@ func (x *GetManagedDatabaseMetricsResponse) ProtoReflect() protoreflect.Message 
 
 // Deprecated: Use GetManagedDatabaseMetricsResponse.ProtoReflect.Descriptor instead.
 func (*GetManagedDatabaseMetricsResponse) Descriptor() ([]byte, []int) {
-	return file_services_observability_v1_observability_proto_rawDescGZIP(), []int{65}
+	return file_services_observability_v1_observability_proto_rawDescGZIP(), []int{68}
 }
 
 func (x *GetManagedDatabaseMetricsResponse) GetSeries() []*ManagedDatabaseSeries {
@@ -7807,7 +8270,7 @@ type ManagedDatabaseSeries struct {
 
 func (x *ManagedDatabaseSeries) Reset() {
 	*x = ManagedDatabaseSeries{}
-	mi := &file_services_observability_v1_observability_proto_msgTypes[66]
+	mi := &file_services_observability_v1_observability_proto_msgTypes[69]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7819,7 +8282,7 @@ func (x *ManagedDatabaseSeries) String() string {
 func (*ManagedDatabaseSeries) ProtoMessage() {}
 
 func (x *ManagedDatabaseSeries) ProtoReflect() protoreflect.Message {
-	mi := &file_services_observability_v1_observability_proto_msgTypes[66]
+	mi := &file_services_observability_v1_observability_proto_msgTypes[69]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7832,7 +8295,7 @@ func (x *ManagedDatabaseSeries) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ManagedDatabaseSeries.ProtoReflect.Descriptor instead.
 func (*ManagedDatabaseSeries) Descriptor() ([]byte, []int) {
-	return file_services_observability_v1_observability_proto_rawDescGZIP(), []int{66}
+	return file_services_observability_v1_observability_proto_rawDescGZIP(), []int{69}
 }
 
 func (x *ManagedDatabaseSeries) GetEnvId() string {
@@ -7884,7 +8347,7 @@ type ImageChange struct {
 
 func (x *ImageChange) Reset() {
 	*x = ImageChange{}
-	mi := &file_services_observability_v1_observability_proto_msgTypes[67]
+	mi := &file_services_observability_v1_observability_proto_msgTypes[70]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7896,7 +8359,7 @@ func (x *ImageChange) String() string {
 func (*ImageChange) ProtoMessage() {}
 
 func (x *ImageChange) ProtoReflect() protoreflect.Message {
-	mi := &file_services_observability_v1_observability_proto_msgTypes[67]
+	mi := &file_services_observability_v1_observability_proto_msgTypes[70]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7909,7 +8372,7 @@ func (x *ImageChange) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ImageChange.ProtoReflect.Descriptor instead.
 func (*ImageChange) Descriptor() ([]byte, []int) {
-	return file_services_observability_v1_observability_proto_rawDescGZIP(), []int{67}
+	return file_services_observability_v1_observability_proto_rawDescGZIP(), []int{70}
 }
 
 func (x *ImageChange) GetEnvId() string {
@@ -7966,7 +8429,7 @@ type VersionChange struct {
 
 func (x *VersionChange) Reset() {
 	*x = VersionChange{}
-	mi := &file_services_observability_v1_observability_proto_msgTypes[68]
+	mi := &file_services_observability_v1_observability_proto_msgTypes[71]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7978,7 +8441,7 @@ func (x *VersionChange) String() string {
 func (*VersionChange) ProtoMessage() {}
 
 func (x *VersionChange) ProtoReflect() protoreflect.Message {
-	mi := &file_services_observability_v1_observability_proto_msgTypes[68]
+	mi := &file_services_observability_v1_observability_proto_msgTypes[71]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7991,7 +8454,7 @@ func (x *VersionChange) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use VersionChange.ProtoReflect.Descriptor instead.
 func (*VersionChange) Descriptor() ([]byte, []int) {
-	return file_services_observability_v1_observability_proto_rawDescGZIP(), []int{68}
+	return file_services_observability_v1_observability_proto_rawDescGZIP(), []int{71}
 }
 
 func (x *VersionChange) GetEnvId() string {
@@ -8062,7 +8525,7 @@ type QueryPanelRequest struct {
 
 func (x *QueryPanelRequest) Reset() {
 	*x = QueryPanelRequest{}
-	mi := &file_services_observability_v1_observability_proto_msgTypes[69]
+	mi := &file_services_observability_v1_observability_proto_msgTypes[72]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8074,7 +8537,7 @@ func (x *QueryPanelRequest) String() string {
 func (*QueryPanelRequest) ProtoMessage() {}
 
 func (x *QueryPanelRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_services_observability_v1_observability_proto_msgTypes[69]
+	mi := &file_services_observability_v1_observability_proto_msgTypes[72]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8087,7 +8550,7 @@ func (x *QueryPanelRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use QueryPanelRequest.ProtoReflect.Descriptor instead.
 func (*QueryPanelRequest) Descriptor() ([]byte, []int) {
-	return file_services_observability_v1_observability_proto_rawDescGZIP(), []int{69}
+	return file_services_observability_v1_observability_proto_rawDescGZIP(), []int{72}
 }
 
 func (x *QueryPanelRequest) GetScope() *QueryScope {
@@ -8152,7 +8615,7 @@ type PanelRef struct {
 
 func (x *PanelRef) Reset() {
 	*x = PanelRef{}
-	mi := &file_services_observability_v1_observability_proto_msgTypes[70]
+	mi := &file_services_observability_v1_observability_proto_msgTypes[73]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8164,7 +8627,7 @@ func (x *PanelRef) String() string {
 func (*PanelRef) ProtoMessage() {}
 
 func (x *PanelRef) ProtoReflect() protoreflect.Message {
-	mi := &file_services_observability_v1_observability_proto_msgTypes[70]
+	mi := &file_services_observability_v1_observability_proto_msgTypes[73]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8177,7 +8640,7 @@ func (x *PanelRef) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PanelRef.ProtoReflect.Descriptor instead.
 func (*PanelRef) Descriptor() ([]byte, []int) {
-	return file_services_observability_v1_observability_proto_rawDescGZIP(), []int{70}
+	return file_services_observability_v1_observability_proto_rawDescGZIP(), []int{73}
 }
 
 func (x *PanelRef) GetDashboardId() string {
@@ -8207,7 +8670,7 @@ type CompiledStatement struct {
 
 func (x *CompiledStatement) Reset() {
 	*x = CompiledStatement{}
-	mi := &file_services_observability_v1_observability_proto_msgTypes[71]
+	mi := &file_services_observability_v1_observability_proto_msgTypes[74]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8219,7 +8682,7 @@ func (x *CompiledStatement) String() string {
 func (*CompiledStatement) ProtoMessage() {}
 
 func (x *CompiledStatement) ProtoReflect() protoreflect.Message {
-	mi := &file_services_observability_v1_observability_proto_msgTypes[71]
+	mi := &file_services_observability_v1_observability_proto_msgTypes[74]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8232,7 +8695,7 @@ func (x *CompiledStatement) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CompiledStatement.ProtoReflect.Descriptor instead.
 func (*CompiledStatement) Descriptor() ([]byte, []int) {
-	return file_services_observability_v1_observability_proto_rawDescGZIP(), []int{71}
+	return file_services_observability_v1_observability_proto_rawDescGZIP(), []int{74}
 }
 
 func (x *CompiledStatement) GetSql() string {
@@ -8263,7 +8726,7 @@ type HeatmapCell struct {
 
 func (x *HeatmapCell) Reset() {
 	*x = HeatmapCell{}
-	mi := &file_services_observability_v1_observability_proto_msgTypes[72]
+	mi := &file_services_observability_v1_observability_proto_msgTypes[75]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8275,7 +8738,7 @@ func (x *HeatmapCell) String() string {
 func (*HeatmapCell) ProtoMessage() {}
 
 func (x *HeatmapCell) ProtoReflect() protoreflect.Message {
-	mi := &file_services_observability_v1_observability_proto_msgTypes[72]
+	mi := &file_services_observability_v1_observability_proto_msgTypes[75]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8288,7 +8751,7 @@ func (x *HeatmapCell) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HeatmapCell.ProtoReflect.Descriptor instead.
 func (*HeatmapCell) Descriptor() ([]byte, []int) {
-	return file_services_observability_v1_observability_proto_rawDescGZIP(), []int{72}
+	return file_services_observability_v1_observability_proto_rawDescGZIP(), []int{75}
 }
 
 func (x *HeatmapCell) GetTime() *timestamppb.Timestamp {
@@ -8335,7 +8798,7 @@ type SqlColumn struct {
 
 func (x *SqlColumn) Reset() {
 	*x = SqlColumn{}
-	mi := &file_services_observability_v1_observability_proto_msgTypes[73]
+	mi := &file_services_observability_v1_observability_proto_msgTypes[76]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8347,7 +8810,7 @@ func (x *SqlColumn) String() string {
 func (*SqlColumn) ProtoMessage() {}
 
 func (x *SqlColumn) ProtoReflect() protoreflect.Message {
-	mi := &file_services_observability_v1_observability_proto_msgTypes[73]
+	mi := &file_services_observability_v1_observability_proto_msgTypes[76]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8360,7 +8823,7 @@ func (x *SqlColumn) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SqlColumn.ProtoReflect.Descriptor instead.
 func (*SqlColumn) Descriptor() ([]byte, []int) {
-	return file_services_observability_v1_observability_proto_rawDescGZIP(), []int{73}
+	return file_services_observability_v1_observability_proto_rawDescGZIP(), []int{76}
 }
 
 func (x *SqlColumn) GetName() string {
@@ -8484,7 +8947,7 @@ type QueryPanelResponse struct {
 
 func (x *QueryPanelResponse) Reset() {
 	*x = QueryPanelResponse{}
-	mi := &file_services_observability_v1_observability_proto_msgTypes[74]
+	mi := &file_services_observability_v1_observability_proto_msgTypes[77]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8496,7 +8959,7 @@ func (x *QueryPanelResponse) String() string {
 func (*QueryPanelResponse) ProtoMessage() {}
 
 func (x *QueryPanelResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_services_observability_v1_observability_proto_msgTypes[74]
+	mi := &file_services_observability_v1_observability_proto_msgTypes[77]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8509,7 +8972,7 @@ func (x *QueryPanelResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use QueryPanelResponse.ProtoReflect.Descriptor instead.
 func (*QueryPanelResponse) Descriptor() ([]byte, []int) {
-	return file_services_observability_v1_observability_proto_rawDescGZIP(), []int{74}
+	return file_services_observability_v1_observability_proto_rawDescGZIP(), []int{77}
 }
 
 func (x *QueryPanelResponse) GetPanelId() string {
@@ -8691,7 +9154,7 @@ type PanelSeriesMeta struct {
 
 func (x *PanelSeriesMeta) Reset() {
 	*x = PanelSeriesMeta{}
-	mi := &file_services_observability_v1_observability_proto_msgTypes[75]
+	mi := &file_services_observability_v1_observability_proto_msgTypes[78]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8703,7 +9166,7 @@ func (x *PanelSeriesMeta) String() string {
 func (*PanelSeriesMeta) ProtoMessage() {}
 
 func (x *PanelSeriesMeta) ProtoReflect() protoreflect.Message {
-	mi := &file_services_observability_v1_observability_proto_msgTypes[75]
+	mi := &file_services_observability_v1_observability_proto_msgTypes[78]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8716,7 +9179,7 @@ func (x *PanelSeriesMeta) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PanelSeriesMeta.ProtoReflect.Descriptor instead.
 func (*PanelSeriesMeta) Descriptor() ([]byte, []int) {
-	return file_services_observability_v1_observability_proto_rawDescGZIP(), []int{75}
+	return file_services_observability_v1_observability_proto_rawDescGZIP(), []int{78}
 }
 
 func (x *PanelSeriesMeta) GetLabel() string {
@@ -8791,7 +9254,7 @@ type FunnelStepResult struct {
 
 func (x *FunnelStepResult) Reset() {
 	*x = FunnelStepResult{}
-	mi := &file_services_observability_v1_observability_proto_msgTypes[76]
+	mi := &file_services_observability_v1_observability_proto_msgTypes[79]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8803,7 +9266,7 @@ func (x *FunnelStepResult) String() string {
 func (*FunnelStepResult) ProtoMessage() {}
 
 func (x *FunnelStepResult) ProtoReflect() protoreflect.Message {
-	mi := &file_services_observability_v1_observability_proto_msgTypes[76]
+	mi := &file_services_observability_v1_observability_proto_msgTypes[79]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8816,7 +9279,7 @@ func (x *FunnelStepResult) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FunnelStepResult.ProtoReflect.Descriptor instead.
 func (*FunnelStepResult) Descriptor() ([]byte, []int) {
-	return file_services_observability_v1_observability_proto_rawDescGZIP(), []int{76}
+	return file_services_observability_v1_observability_proto_rawDescGZIP(), []int{79}
 }
 
 func (x *FunnelStepResult) GetEvent() string {
@@ -8882,7 +9345,7 @@ type PanelIssue struct {
 
 func (x *PanelIssue) Reset() {
 	*x = PanelIssue{}
-	mi := &file_services_observability_v1_observability_proto_msgTypes[77]
+	mi := &file_services_observability_v1_observability_proto_msgTypes[80]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8894,7 +9357,7 @@ func (x *PanelIssue) String() string {
 func (*PanelIssue) ProtoMessage() {}
 
 func (x *PanelIssue) ProtoReflect() protoreflect.Message {
-	mi := &file_services_observability_v1_observability_proto_msgTypes[77]
+	mi := &file_services_observability_v1_observability_proto_msgTypes[80]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8907,7 +9370,7 @@ func (x *PanelIssue) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PanelIssue.ProtoReflect.Descriptor instead.
 func (*PanelIssue) Descriptor() ([]byte, []int) {
-	return file_services_observability_v1_observability_proto_rawDescGZIP(), []int{77}
+	return file_services_observability_v1_observability_proto_rawDescGZIP(), []int{80}
 }
 
 func (x *PanelIssue) GetServiceName() string {
@@ -9018,7 +9481,7 @@ type PanelSession struct {
 
 func (x *PanelSession) Reset() {
 	*x = PanelSession{}
-	mi := &file_services_observability_v1_observability_proto_msgTypes[78]
+	mi := &file_services_observability_v1_observability_proto_msgTypes[81]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9030,7 +9493,7 @@ func (x *PanelSession) String() string {
 func (*PanelSession) ProtoMessage() {}
 
 func (x *PanelSession) ProtoReflect() protoreflect.Message {
-	mi := &file_services_observability_v1_observability_proto_msgTypes[78]
+	mi := &file_services_observability_v1_observability_proto_msgTypes[81]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9043,7 +9506,7 @@ func (x *PanelSession) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PanelSession.ProtoReflect.Descriptor instead.
 func (*PanelSession) Descriptor() ([]byte, []int) {
-	return file_services_observability_v1_observability_proto_rawDescGZIP(), []int{78}
+	return file_services_observability_v1_observability_proto_rawDescGZIP(), []int{81}
 }
 
 func (x *PanelSession) GetSessionId() string {
@@ -9143,7 +9606,7 @@ type PanelSeriesResult struct {
 
 func (x *PanelSeriesResult) Reset() {
 	*x = PanelSeriesResult{}
-	mi := &file_services_observability_v1_observability_proto_msgTypes[79]
+	mi := &file_services_observability_v1_observability_proto_msgTypes[82]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9155,7 +9618,7 @@ func (x *PanelSeriesResult) String() string {
 func (*PanelSeriesResult) ProtoMessage() {}
 
 func (x *PanelSeriesResult) ProtoReflect() protoreflect.Message {
-	mi := &file_services_observability_v1_observability_proto_msgTypes[79]
+	mi := &file_services_observability_v1_observability_proto_msgTypes[82]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9168,7 +9631,7 @@ func (x *PanelSeriesResult) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PanelSeriesResult.ProtoReflect.Descriptor instead.
 func (*PanelSeriesResult) Descriptor() ([]byte, []int) {
-	return file_services_observability_v1_observability_proto_rawDescGZIP(), []int{79}
+	return file_services_observability_v1_observability_proto_rawDescGZIP(), []int{82}
 }
 
 func (x *PanelSeriesResult) GetLabel() string {
@@ -9212,7 +9675,7 @@ type PanelTableRow struct {
 
 func (x *PanelTableRow) Reset() {
 	*x = PanelTableRow{}
-	mi := &file_services_observability_v1_observability_proto_msgTypes[80]
+	mi := &file_services_observability_v1_observability_proto_msgTypes[83]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9224,7 +9687,7 @@ func (x *PanelTableRow) String() string {
 func (*PanelTableRow) ProtoMessage() {}
 
 func (x *PanelTableRow) ProtoReflect() protoreflect.Message {
-	mi := &file_services_observability_v1_observability_proto_msgTypes[80]
+	mi := &file_services_observability_v1_observability_proto_msgTypes[83]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9237,7 +9700,7 @@ func (x *PanelTableRow) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PanelTableRow.ProtoReflect.Descriptor instead.
 func (*PanelTableRow) Descriptor() ([]byte, []int) {
-	return file_services_observability_v1_observability_proto_rawDescGZIP(), []int{80}
+	return file_services_observability_v1_observability_proto_rawDescGZIP(), []int{83}
 }
 
 func (x *PanelTableRow) GetGroup() map[string]string {
@@ -9262,15 +9725,16 @@ func (x *PanelTableRow) GetMissingValueIndexes() []uint32 {
 }
 
 type GetDashboardsRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Scope         *QueryScope            `protobuf:"bytes,1,opt,name=scope,proto3" json:"scope,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Required query scope: organization, time range and optional environment/service filters.
+	Scope         *QueryScope `protobuf:"bytes,1,opt,name=scope,proto3" json:"scope,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *GetDashboardsRequest) Reset() {
 	*x = GetDashboardsRequest{}
-	mi := &file_services_observability_v1_observability_proto_msgTypes[81]
+	mi := &file_services_observability_v1_observability_proto_msgTypes[84]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9282,7 +9746,7 @@ func (x *GetDashboardsRequest) String() string {
 func (*GetDashboardsRequest) ProtoMessage() {}
 
 func (x *GetDashboardsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_services_observability_v1_observability_proto_msgTypes[81]
+	mi := &file_services_observability_v1_observability_proto_msgTypes[84]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9295,7 +9759,7 @@ func (x *GetDashboardsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetDashboardsRequest.ProtoReflect.Descriptor instead.
 func (*GetDashboardsRequest) Descriptor() ([]byte, []int) {
-	return file_services_observability_v1_observability_proto_rawDescGZIP(), []int{81}
+	return file_services_observability_v1_observability_proto_rawDescGZIP(), []int{84}
 }
 
 func (x *GetDashboardsRequest) GetScope() *QueryScope {
@@ -9327,7 +9791,7 @@ type GetDashboardsResponse struct {
 
 func (x *GetDashboardsResponse) Reset() {
 	*x = GetDashboardsResponse{}
-	mi := &file_services_observability_v1_observability_proto_msgTypes[82]
+	mi := &file_services_observability_v1_observability_proto_msgTypes[85]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9339,7 +9803,7 @@ func (x *GetDashboardsResponse) String() string {
 func (*GetDashboardsResponse) ProtoMessage() {}
 
 func (x *GetDashboardsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_services_observability_v1_observability_proto_msgTypes[82]
+	mi := &file_services_observability_v1_observability_proto_msgTypes[85]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9352,7 +9816,7 @@ func (x *GetDashboardsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetDashboardsResponse.ProtoReflect.Descriptor instead.
 func (*GetDashboardsResponse) Descriptor() ([]byte, []int) {
-	return file_services_observability_v1_observability_proto_rawDescGZIP(), []int{82}
+	return file_services_observability_v1_observability_proto_rawDescGZIP(), []int{85}
 }
 
 func (x *GetDashboardsResponse) GetSpec() *DashboardSpec {
@@ -9391,7 +9855,7 @@ type DashboardSpec struct {
 
 func (x *DashboardSpec) Reset() {
 	*x = DashboardSpec{}
-	mi := &file_services_observability_v1_observability_proto_msgTypes[83]
+	mi := &file_services_observability_v1_observability_proto_msgTypes[86]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9403,7 +9867,7 @@ func (x *DashboardSpec) String() string {
 func (*DashboardSpec) ProtoMessage() {}
 
 func (x *DashboardSpec) ProtoReflect() protoreflect.Message {
-	mi := &file_services_observability_v1_observability_proto_msgTypes[83]
+	mi := &file_services_observability_v1_observability_proto_msgTypes[86]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9416,7 +9880,7 @@ func (x *DashboardSpec) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DashboardSpec.ProtoReflect.Descriptor instead.
 func (*DashboardSpec) Descriptor() ([]byte, []int) {
-	return file_services_observability_v1_observability_proto_rawDescGZIP(), []int{83}
+	return file_services_observability_v1_observability_proto_rawDescGZIP(), []int{86}
 }
 
 func (x *DashboardSpec) GetVersion() string {
@@ -9484,7 +9948,7 @@ type Dashboard struct {
 
 func (x *Dashboard) Reset() {
 	*x = Dashboard{}
-	mi := &file_services_observability_v1_observability_proto_msgTypes[84]
+	mi := &file_services_observability_v1_observability_proto_msgTypes[87]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9496,7 +9960,7 @@ func (x *Dashboard) String() string {
 func (*Dashboard) ProtoMessage() {}
 
 func (x *Dashboard) ProtoReflect() protoreflect.Message {
-	mi := &file_services_observability_v1_observability_proto_msgTypes[84]
+	mi := &file_services_observability_v1_observability_proto_msgTypes[87]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9509,7 +9973,7 @@ func (x *Dashboard) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Dashboard.ProtoReflect.Descriptor instead.
 func (*Dashboard) Descriptor() ([]byte, []int) {
-	return file_services_observability_v1_observability_proto_rawDescGZIP(), []int{84}
+	return file_services_observability_v1_observability_proto_rawDescGZIP(), []int{87}
 }
 
 func (x *Dashboard) GetId() string {
@@ -9585,7 +10049,7 @@ type DashboardSection struct {
 
 func (x *DashboardSection) Reset() {
 	*x = DashboardSection{}
-	mi := &file_services_observability_v1_observability_proto_msgTypes[85]
+	mi := &file_services_observability_v1_observability_proto_msgTypes[88]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9597,7 +10061,7 @@ func (x *DashboardSection) String() string {
 func (*DashboardSection) ProtoMessage() {}
 
 func (x *DashboardSection) ProtoReflect() protoreflect.Message {
-	mi := &file_services_observability_v1_observability_proto_msgTypes[85]
+	mi := &file_services_observability_v1_observability_proto_msgTypes[88]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9610,7 +10074,7 @@ func (x *DashboardSection) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DashboardSection.ProtoReflect.Descriptor instead.
 func (*DashboardSection) Descriptor() ([]byte, []int) {
-	return file_services_observability_v1_observability_proto_rawDescGZIP(), []int{85}
+	return file_services_observability_v1_observability_proto_rawDescGZIP(), []int{88}
 }
 
 func (x *DashboardSection) GetId() string {
@@ -9643,7 +10107,7 @@ type DashboardFilter struct {
 
 func (x *DashboardFilter) Reset() {
 	*x = DashboardFilter{}
-	mi := &file_services_observability_v1_observability_proto_msgTypes[86]
+	mi := &file_services_observability_v1_observability_proto_msgTypes[89]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9655,7 +10119,7 @@ func (x *DashboardFilter) String() string {
 func (*DashboardFilter) ProtoMessage() {}
 
 func (x *DashboardFilter) ProtoReflect() protoreflect.Message {
-	mi := &file_services_observability_v1_observability_proto_msgTypes[86]
+	mi := &file_services_observability_v1_observability_proto_msgTypes[89]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9668,7 +10132,7 @@ func (x *DashboardFilter) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DashboardFilter.ProtoReflect.Descriptor instead.
 func (*DashboardFilter) Descriptor() ([]byte, []int) {
-	return file_services_observability_v1_observability_proto_rawDescGZIP(), []int{86}
+	return file_services_observability_v1_observability_proto_rawDescGZIP(), []int{89}
 }
 
 func (x *DashboardFilter) GetId() string {
@@ -9720,7 +10184,7 @@ type DashboardAnnotation struct {
 
 func (x *DashboardAnnotation) Reset() {
 	*x = DashboardAnnotation{}
-	mi := &file_services_observability_v1_observability_proto_msgTypes[87]
+	mi := &file_services_observability_v1_observability_proto_msgTypes[90]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9732,7 +10196,7 @@ func (x *DashboardAnnotation) String() string {
 func (*DashboardAnnotation) ProtoMessage() {}
 
 func (x *DashboardAnnotation) ProtoReflect() protoreflect.Message {
-	mi := &file_services_observability_v1_observability_proto_msgTypes[87]
+	mi := &file_services_observability_v1_observability_proto_msgTypes[90]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9745,7 +10209,7 @@ func (x *DashboardAnnotation) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DashboardAnnotation.ProtoReflect.Descriptor instead.
 func (*DashboardAnnotation) Descriptor() ([]byte, []int) {
-	return file_services_observability_v1_observability_proto_rawDescGZIP(), []int{87}
+	return file_services_observability_v1_observability_proto_rawDescGZIP(), []int{90}
 }
 
 func (x *DashboardAnnotation) GetSource() string {
@@ -9833,7 +10297,7 @@ type Panel struct {
 
 func (x *Panel) Reset() {
 	*x = Panel{}
-	mi := &file_services_observability_v1_observability_proto_msgTypes[88]
+	mi := &file_services_observability_v1_observability_proto_msgTypes[91]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9845,7 +10309,7 @@ func (x *Panel) String() string {
 func (*Panel) ProtoMessage() {}
 
 func (x *Panel) ProtoReflect() protoreflect.Message {
-	mi := &file_services_observability_v1_observability_proto_msgTypes[88]
+	mi := &file_services_observability_v1_observability_proto_msgTypes[91]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9858,7 +10322,7 @@ func (x *Panel) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Panel.ProtoReflect.Descriptor instead.
 func (*Panel) Descriptor() ([]byte, []int) {
-	return file_services_observability_v1_observability_proto_rawDescGZIP(), []int{88}
+	return file_services_observability_v1_observability_proto_rawDescGZIP(), []int{91}
 }
 
 func (x *Panel) GetId() string {
@@ -10027,7 +10491,7 @@ type PanelFunnel struct {
 
 func (x *PanelFunnel) Reset() {
 	*x = PanelFunnel{}
-	mi := &file_services_observability_v1_observability_proto_msgTypes[89]
+	mi := &file_services_observability_v1_observability_proto_msgTypes[92]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10039,7 +10503,7 @@ func (x *PanelFunnel) String() string {
 func (*PanelFunnel) ProtoMessage() {}
 
 func (x *PanelFunnel) ProtoReflect() protoreflect.Message {
-	mi := &file_services_observability_v1_observability_proto_msgTypes[89]
+	mi := &file_services_observability_v1_observability_proto_msgTypes[92]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10052,7 +10516,7 @@ func (x *PanelFunnel) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PanelFunnel.ProtoReflect.Descriptor instead.
 func (*PanelFunnel) Descriptor() ([]byte, []int) {
-	return file_services_observability_v1_observability_proto_rawDescGZIP(), []int{89}
+	return file_services_observability_v1_observability_proto_rawDescGZIP(), []int{92}
 }
 
 func (x *PanelFunnel) GetSteps() []string {
@@ -10091,7 +10555,7 @@ type PanelSeries struct {
 
 func (x *PanelSeries) Reset() {
 	*x = PanelSeries{}
-	mi := &file_services_observability_v1_observability_proto_msgTypes[90]
+	mi := &file_services_observability_v1_observability_proto_msgTypes[93]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10103,7 +10567,7 @@ func (x *PanelSeries) String() string {
 func (*PanelSeries) ProtoMessage() {}
 
 func (x *PanelSeries) ProtoReflect() protoreflect.Message {
-	mi := &file_services_observability_v1_observability_proto_msgTypes[90]
+	mi := &file_services_observability_v1_observability_proto_msgTypes[93]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10116,7 +10580,7 @@ func (x *PanelSeries) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PanelSeries.ProtoReflect.Descriptor instead.
 func (*PanelSeries) Descriptor() ([]byte, []int) {
-	return file_services_observability_v1_observability_proto_rawDescGZIP(), []int{90}
+	return file_services_observability_v1_observability_proto_rawDescGZIP(), []int{93}
 }
 
 func (x *PanelSeries) GetLabel() string {
@@ -10174,7 +10638,7 @@ type PanelPredicate struct {
 
 func (x *PanelPredicate) Reset() {
 	*x = PanelPredicate{}
-	mi := &file_services_observability_v1_observability_proto_msgTypes[91]
+	mi := &file_services_observability_v1_observability_proto_msgTypes[94]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10186,7 +10650,7 @@ func (x *PanelPredicate) String() string {
 func (*PanelPredicate) ProtoMessage() {}
 
 func (x *PanelPredicate) ProtoReflect() protoreflect.Message {
-	mi := &file_services_observability_v1_observability_proto_msgTypes[91]
+	mi := &file_services_observability_v1_observability_proto_msgTypes[94]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10199,7 +10663,7 @@ func (x *PanelPredicate) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PanelPredicate.ProtoReflect.Descriptor instead.
 func (*PanelPredicate) Descriptor() ([]byte, []int) {
-	return file_services_observability_v1_observability_proto_rawDescGZIP(), []int{91}
+	return file_services_observability_v1_observability_proto_rawDescGZIP(), []int{94}
 }
 
 func (x *PanelPredicate) GetField() string {
@@ -10245,7 +10709,7 @@ type SavedSearch struct {
 
 func (x *SavedSearch) Reset() {
 	*x = SavedSearch{}
-	mi := &file_services_observability_v1_observability_proto_msgTypes[92]
+	mi := &file_services_observability_v1_observability_proto_msgTypes[95]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10257,7 +10721,7 @@ func (x *SavedSearch) String() string {
 func (*SavedSearch) ProtoMessage() {}
 
 func (x *SavedSearch) ProtoReflect() protoreflect.Message {
-	mi := &file_services_observability_v1_observability_proto_msgTypes[92]
+	mi := &file_services_observability_v1_observability_proto_msgTypes[95]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10270,7 +10734,7 @@ func (x *SavedSearch) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SavedSearch.ProtoReflect.Descriptor instead.
 func (*SavedSearch) Descriptor() ([]byte, []int) {
-	return file_services_observability_v1_observability_proto_rawDescGZIP(), []int{92}
+	return file_services_observability_v1_observability_proto_rawDescGZIP(), []int{95}
 }
 
 func (x *SavedSearch) GetId() string {
@@ -10332,7 +10796,7 @@ type DashboardAlert struct {
 
 func (x *DashboardAlert) Reset() {
 	*x = DashboardAlert{}
-	mi := &file_services_observability_v1_observability_proto_msgTypes[93]
+	mi := &file_services_observability_v1_observability_proto_msgTypes[96]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10344,7 +10808,7 @@ func (x *DashboardAlert) String() string {
 func (*DashboardAlert) ProtoMessage() {}
 
 func (x *DashboardAlert) ProtoReflect() protoreflect.Message {
-	mi := &file_services_observability_v1_observability_proto_msgTypes[93]
+	mi := &file_services_observability_v1_observability_proto_msgTypes[96]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10357,7 +10821,7 @@ func (x *DashboardAlert) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DashboardAlert.ProtoReflect.Descriptor instead.
 func (*DashboardAlert) Descriptor() ([]byte, []int) {
-	return file_services_observability_v1_observability_proto_rawDescGZIP(), []int{93}
+	return file_services_observability_v1_observability_proto_rawDescGZIP(), []int{96}
 }
 
 func (x *DashboardAlert) GetId() string {
@@ -10439,7 +10903,7 @@ type QueryQuotaExhausted struct {
 
 func (x *QueryQuotaExhausted) Reset() {
 	*x = QueryQuotaExhausted{}
-	mi := &file_services_observability_v1_observability_proto_msgTypes[94]
+	mi := &file_services_observability_v1_observability_proto_msgTypes[97]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10451,7 +10915,7 @@ func (x *QueryQuotaExhausted) String() string {
 func (*QueryQuotaExhausted) ProtoMessage() {}
 
 func (x *QueryQuotaExhausted) ProtoReflect() protoreflect.Message {
-	mi := &file_services_observability_v1_observability_proto_msgTypes[94]
+	mi := &file_services_observability_v1_observability_proto_msgTypes[97]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10464,7 +10928,7 @@ func (x *QueryQuotaExhausted) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use QueryQuotaExhausted.ProtoReflect.Descriptor instead.
 func (*QueryQuotaExhausted) Descriptor() ([]byte, []int) {
-	return file_services_observability_v1_observability_proto_rawDescGZIP(), []int{94}
+	return file_services_observability_v1_observability_proto_rawDescGZIP(), []int{97}
 }
 
 func (x *QueryQuotaExhausted) GetLimit() QueryQuotaLimit {
@@ -10512,7 +10976,7 @@ type GetReleaseHealthRequest struct {
 
 func (x *GetReleaseHealthRequest) Reset() {
 	*x = GetReleaseHealthRequest{}
-	mi := &file_services_observability_v1_observability_proto_msgTypes[95]
+	mi := &file_services_observability_v1_observability_proto_msgTypes[98]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10524,7 +10988,7 @@ func (x *GetReleaseHealthRequest) String() string {
 func (*GetReleaseHealthRequest) ProtoMessage() {}
 
 func (x *GetReleaseHealthRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_services_observability_v1_observability_proto_msgTypes[95]
+	mi := &file_services_observability_v1_observability_proto_msgTypes[98]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10537,7 +11001,7 @@ func (x *GetReleaseHealthRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetReleaseHealthRequest.ProtoReflect.Descriptor instead.
 func (*GetReleaseHealthRequest) Descriptor() ([]byte, []int) {
-	return file_services_observability_v1_observability_proto_rawDescGZIP(), []int{95}
+	return file_services_observability_v1_observability_proto_rawDescGZIP(), []int{98}
 }
 
 func (x *GetReleaseHealthRequest) GetScope() *QueryScope {
@@ -10645,7 +11109,7 @@ type GetReleaseHealthResponse struct {
 
 func (x *GetReleaseHealthResponse) Reset() {
 	*x = GetReleaseHealthResponse{}
-	mi := &file_services_observability_v1_observability_proto_msgTypes[96]
+	mi := &file_services_observability_v1_observability_proto_msgTypes[99]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10657,7 +11121,7 @@ func (x *GetReleaseHealthResponse) String() string {
 func (*GetReleaseHealthResponse) ProtoMessage() {}
 
 func (x *GetReleaseHealthResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_services_observability_v1_observability_proto_msgTypes[96]
+	mi := &file_services_observability_v1_observability_proto_msgTypes[99]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10670,7 +11134,7 @@ func (x *GetReleaseHealthResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetReleaseHealthResponse.ProtoReflect.Descriptor instead.
 func (*GetReleaseHealthResponse) Descriptor() ([]byte, []int) {
-	return file_services_observability_v1_observability_proto_rawDescGZIP(), []int{96}
+	return file_services_observability_v1_observability_proto_rawDescGZIP(), []int{99}
 }
 
 func (x *GetReleaseHealthResponse) GetPromotion() *ReleasePromotionRef {
@@ -10809,7 +11273,7 @@ type ReleasePromotionRef struct {
 
 func (x *ReleasePromotionRef) Reset() {
 	*x = ReleasePromotionRef{}
-	mi := &file_services_observability_v1_observability_proto_msgTypes[97]
+	mi := &file_services_observability_v1_observability_proto_msgTypes[100]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10821,7 +11285,7 @@ func (x *ReleasePromotionRef) String() string {
 func (*ReleasePromotionRef) ProtoMessage() {}
 
 func (x *ReleasePromotionRef) ProtoReflect() protoreflect.Message {
-	mi := &file_services_observability_v1_observability_proto_msgTypes[97]
+	mi := &file_services_observability_v1_observability_proto_msgTypes[100]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10834,7 +11298,7 @@ func (x *ReleasePromotionRef) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReleasePromotionRef.ProtoReflect.Descriptor instead.
 func (*ReleasePromotionRef) Descriptor() ([]byte, []int) {
-	return file_services_observability_v1_observability_proto_rawDescGZIP(), []int{97}
+	return file_services_observability_v1_observability_proto_rawDescGZIP(), []int{100}
 }
 
 func (x *ReleasePromotionRef) GetId() string {
@@ -10920,7 +11384,7 @@ type ServiceHealthDelta struct {
 
 func (x *ServiceHealthDelta) Reset() {
 	*x = ServiceHealthDelta{}
-	mi := &file_services_observability_v1_observability_proto_msgTypes[98]
+	mi := &file_services_observability_v1_observability_proto_msgTypes[101]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10932,7 +11396,7 @@ func (x *ServiceHealthDelta) String() string {
 func (*ServiceHealthDelta) ProtoMessage() {}
 
 func (x *ServiceHealthDelta) ProtoReflect() protoreflect.Message {
-	mi := &file_services_observability_v1_observability_proto_msgTypes[98]
+	mi := &file_services_observability_v1_observability_proto_msgTypes[101]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10945,7 +11409,7 @@ func (x *ServiceHealthDelta) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ServiceHealthDelta.ProtoReflect.Descriptor instead.
 func (*ServiceHealthDelta) Descriptor() ([]byte, []int) {
-	return file_services_observability_v1_observability_proto_rawDescGZIP(), []int{98}
+	return file_services_observability_v1_observability_proto_rawDescGZIP(), []int{101}
 }
 
 func (x *ServiceHealthDelta) GetService() string {
@@ -11003,7 +11467,7 @@ type ServiceWindowStats struct {
 
 func (x *ServiceWindowStats) Reset() {
 	*x = ServiceWindowStats{}
-	mi := &file_services_observability_v1_observability_proto_msgTypes[99]
+	mi := &file_services_observability_v1_observability_proto_msgTypes[102]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11015,7 +11479,7 @@ func (x *ServiceWindowStats) String() string {
 func (*ServiceWindowStats) ProtoMessage() {}
 
 func (x *ServiceWindowStats) ProtoReflect() protoreflect.Message {
-	mi := &file_services_observability_v1_observability_proto_msgTypes[99]
+	mi := &file_services_observability_v1_observability_proto_msgTypes[102]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11028,7 +11492,7 @@ func (x *ServiceWindowStats) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ServiceWindowStats.ProtoReflect.Descriptor instead.
 func (*ServiceWindowStats) Descriptor() ([]byte, []int) {
-	return file_services_observability_v1_observability_proto_rawDescGZIP(), []int{99}
+	return file_services_observability_v1_observability_proto_rawDescGZIP(), []int{102}
 }
 
 func (x *ServiceWindowStats) GetRequests() int64 {
@@ -11078,7 +11542,7 @@ type BrowserHealthDelta struct {
 
 func (x *BrowserHealthDelta) Reset() {
 	*x = BrowserHealthDelta{}
-	mi := &file_services_observability_v1_observability_proto_msgTypes[100]
+	mi := &file_services_observability_v1_observability_proto_msgTypes[103]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11090,7 +11554,7 @@ func (x *BrowserHealthDelta) String() string {
 func (*BrowserHealthDelta) ProtoMessage() {}
 
 func (x *BrowserHealthDelta) ProtoReflect() protoreflect.Message {
-	mi := &file_services_observability_v1_observability_proto_msgTypes[100]
+	mi := &file_services_observability_v1_observability_proto_msgTypes[103]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11103,7 +11567,7 @@ func (x *BrowserHealthDelta) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BrowserHealthDelta.ProtoReflect.Descriptor instead.
 func (*BrowserHealthDelta) Descriptor() ([]byte, []int) {
-	return file_services_observability_v1_observability_proto_rawDescGZIP(), []int{100}
+	return file_services_observability_v1_observability_proto_rawDescGZIP(), []int{103}
 }
 
 func (x *BrowserHealthDelta) GetBefore() *BrowserWindowStats {
@@ -11144,7 +11608,7 @@ type BrowserWindowStats struct {
 
 func (x *BrowserWindowStats) Reset() {
 	*x = BrowserWindowStats{}
-	mi := &file_services_observability_v1_observability_proto_msgTypes[101]
+	mi := &file_services_observability_v1_observability_proto_msgTypes[104]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11156,7 +11620,7 @@ func (x *BrowserWindowStats) String() string {
 func (*BrowserWindowStats) ProtoMessage() {}
 
 func (x *BrowserWindowStats) ProtoReflect() protoreflect.Message {
-	mi := &file_services_observability_v1_observability_proto_msgTypes[101]
+	mi := &file_services_observability_v1_observability_proto_msgTypes[104]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11169,7 +11633,7 @@ func (x *BrowserWindowStats) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BrowserWindowStats.ProtoReflect.Descriptor instead.
 func (*BrowserWindowStats) Descriptor() ([]byte, []int) {
-	return file_services_observability_v1_observability_proto_rawDescGZIP(), []int{101}
+	return file_services_observability_v1_observability_proto_rawDescGZIP(), []int{104}
 }
 
 func (x *BrowserWindowStats) GetPageViews() int64 {
@@ -11229,7 +11693,7 @@ type ReleaseAlertRef struct {
 
 func (x *ReleaseAlertRef) Reset() {
 	*x = ReleaseAlertRef{}
-	mi := &file_services_observability_v1_observability_proto_msgTypes[102]
+	mi := &file_services_observability_v1_observability_proto_msgTypes[105]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11241,7 +11705,7 @@ func (x *ReleaseAlertRef) String() string {
 func (*ReleaseAlertRef) ProtoMessage() {}
 
 func (x *ReleaseAlertRef) ProtoReflect() protoreflect.Message {
-	mi := &file_services_observability_v1_observability_proto_msgTypes[102]
+	mi := &file_services_observability_v1_observability_proto_msgTypes[105]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11254,7 +11718,7 @@ func (x *ReleaseAlertRef) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReleaseAlertRef.ProtoReflect.Descriptor instead.
 func (*ReleaseAlertRef) Descriptor() ([]byte, []int) {
-	return file_services_observability_v1_observability_proto_rawDescGZIP(), []int{102}
+	return file_services_observability_v1_observability_proto_rawDescGZIP(), []int{105}
 }
 
 func (x *ReleaseAlertRef) GetRule() string {
@@ -11305,7 +11769,7 @@ type WorkloadFinding struct {
 
 func (x *WorkloadFinding) Reset() {
 	*x = WorkloadFinding{}
-	mi := &file_services_observability_v1_observability_proto_msgTypes[103]
+	mi := &file_services_observability_v1_observability_proto_msgTypes[106]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11317,7 +11781,7 @@ func (x *WorkloadFinding) String() string {
 func (*WorkloadFinding) ProtoMessage() {}
 
 func (x *WorkloadFinding) ProtoReflect() protoreflect.Message {
-	mi := &file_services_observability_v1_observability_proto_msgTypes[103]
+	mi := &file_services_observability_v1_observability_proto_msgTypes[106]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11330,7 +11794,7 @@ func (x *WorkloadFinding) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WorkloadFinding.ProtoReflect.Descriptor instead.
 func (*WorkloadFinding) Descriptor() ([]byte, []int) {
-	return file_services_observability_v1_observability_proto_rawDescGZIP(), []int{103}
+	return file_services_observability_v1_observability_proto_rawDescGZIP(), []int{106}
 }
 
 func (x *WorkloadFinding) GetWorkload() string {
@@ -11378,7 +11842,7 @@ type ReleaseFinding struct {
 
 func (x *ReleaseFinding) Reset() {
 	*x = ReleaseFinding{}
-	mi := &file_services_observability_v1_observability_proto_msgTypes[104]
+	mi := &file_services_observability_v1_observability_proto_msgTypes[107]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11390,7 +11854,7 @@ func (x *ReleaseFinding) String() string {
 func (*ReleaseFinding) ProtoMessage() {}
 
 func (x *ReleaseFinding) ProtoReflect() protoreflect.Message {
-	mi := &file_services_observability_v1_observability_proto_msgTypes[104]
+	mi := &file_services_observability_v1_observability_proto_msgTypes[107]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11403,7 +11867,7 @@ func (x *ReleaseFinding) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReleaseFinding.ProtoReflect.Descriptor instead.
 func (*ReleaseFinding) Descriptor() ([]byte, []int) {
-	return file_services_observability_v1_observability_proto_rawDescGZIP(), []int{104}
+	return file_services_observability_v1_observability_proto_rawDescGZIP(), []int{107}
 }
 
 func (x *ReleaseFinding) GetCode() ReleaseFindingCode {
@@ -11467,7 +11931,7 @@ type EffectiveThreshold struct {
 
 func (x *EffectiveThreshold) Reset() {
 	*x = EffectiveThreshold{}
-	mi := &file_services_observability_v1_observability_proto_msgTypes[105]
+	mi := &file_services_observability_v1_observability_proto_msgTypes[108]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11479,7 +11943,7 @@ func (x *EffectiveThreshold) String() string {
 func (*EffectiveThreshold) ProtoMessage() {}
 
 func (x *EffectiveThreshold) ProtoReflect() protoreflect.Message {
-	mi := &file_services_observability_v1_observability_proto_msgTypes[105]
+	mi := &file_services_observability_v1_observability_proto_msgTypes[108]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11492,7 +11956,7 @@ func (x *EffectiveThreshold) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EffectiveThreshold.ProtoReflect.Descriptor instead.
 func (*EffectiveThreshold) Descriptor() ([]byte, []int) {
-	return file_services_observability_v1_observability_proto_rawDescGZIP(), []int{105}
+	return file_services_observability_v1_observability_proto_rawDescGZIP(), []int{108}
 }
 
 func (x *EffectiveThreshold) GetName() string {
@@ -11533,7 +11997,7 @@ type ListFrontendReplayRequest struct {
 
 func (x *ListFrontendReplayRequest) Reset() {
 	*x = ListFrontendReplayRequest{}
-	mi := &file_services_observability_v1_observability_proto_msgTypes[106]
+	mi := &file_services_observability_v1_observability_proto_msgTypes[109]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11545,7 +12009,7 @@ func (x *ListFrontendReplayRequest) String() string {
 func (*ListFrontendReplayRequest) ProtoMessage() {}
 
 func (x *ListFrontendReplayRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_services_observability_v1_observability_proto_msgTypes[106]
+	mi := &file_services_observability_v1_observability_proto_msgTypes[109]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11558,7 +12022,7 @@ func (x *ListFrontendReplayRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListFrontendReplayRequest.ProtoReflect.Descriptor instead.
 func (*ListFrontendReplayRequest) Descriptor() ([]byte, []int) {
-	return file_services_observability_v1_observability_proto_rawDescGZIP(), []int{106}
+	return file_services_observability_v1_observability_proto_rawDescGZIP(), []int{109}
 }
 
 func (x *ListFrontendReplayRequest) GetOrgId() string {
@@ -11597,7 +12061,7 @@ type ListFrontendReplayResponse struct {
 
 func (x *ListFrontendReplayResponse) Reset() {
 	*x = ListFrontendReplayResponse{}
-	mi := &file_services_observability_v1_observability_proto_msgTypes[107]
+	mi := &file_services_observability_v1_observability_proto_msgTypes[110]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11609,7 +12073,7 @@ func (x *ListFrontendReplayResponse) String() string {
 func (*ListFrontendReplayResponse) ProtoMessage() {}
 
 func (x *ListFrontendReplayResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_services_observability_v1_observability_proto_msgTypes[107]
+	mi := &file_services_observability_v1_observability_proto_msgTypes[110]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11622,7 +12086,7 @@ func (x *ListFrontendReplayResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListFrontendReplayResponse.ProtoReflect.Descriptor instead.
 func (*ListFrontendReplayResponse) Descriptor() ([]byte, []int) {
-	return file_services_observability_v1_observability_proto_rawDescGZIP(), []int{107}
+	return file_services_observability_v1_observability_proto_rawDescGZIP(), []int{110}
 }
 
 func (x *ListFrontendReplayResponse) GetFrontends() []*FrontendReplay {
@@ -11659,7 +12123,7 @@ type FrontendReplay struct {
 
 func (x *FrontendReplay) Reset() {
 	*x = FrontendReplay{}
-	mi := &file_services_observability_v1_observability_proto_msgTypes[108]
+	mi := &file_services_observability_v1_observability_proto_msgTypes[111]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11671,7 +12135,7 @@ func (x *FrontendReplay) String() string {
 func (*FrontendReplay) ProtoMessage() {}
 
 func (x *FrontendReplay) ProtoReflect() protoreflect.Message {
-	mi := &file_services_observability_v1_observability_proto_msgTypes[108]
+	mi := &file_services_observability_v1_observability_proto_msgTypes[111]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11684,7 +12148,7 @@ func (x *FrontendReplay) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FrontendReplay.ProtoReflect.Descriptor instead.
 func (*FrontendReplay) Descriptor() ([]byte, []int) {
-	return file_services_observability_v1_observability_proto_rawDescGZIP(), []int{108}
+	return file_services_observability_v1_observability_proto_rawDescGZIP(), []int{111}
 }
 
 func (x *FrontendReplay) GetEnvId() string {
@@ -11745,7 +12209,7 @@ type GetUserActivityRequest struct {
 
 func (x *GetUserActivityRequest) Reset() {
 	*x = GetUserActivityRequest{}
-	mi := &file_services_observability_v1_observability_proto_msgTypes[109]
+	mi := &file_services_observability_v1_observability_proto_msgTypes[112]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11757,7 +12221,7 @@ func (x *GetUserActivityRequest) String() string {
 func (*GetUserActivityRequest) ProtoMessage() {}
 
 func (x *GetUserActivityRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_services_observability_v1_observability_proto_msgTypes[109]
+	mi := &file_services_observability_v1_observability_proto_msgTypes[112]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11770,7 +12234,7 @@ func (x *GetUserActivityRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetUserActivityRequest.ProtoReflect.Descriptor instead.
 func (*GetUserActivityRequest) Descriptor() ([]byte, []int) {
-	return file_services_observability_v1_observability_proto_rawDescGZIP(), []int{109}
+	return file_services_observability_v1_observability_proto_rawDescGZIP(), []int{112}
 }
 
 func (x *GetUserActivityRequest) GetScope() *QueryScope {
@@ -11804,7 +12268,7 @@ type GetUserActivityResponse struct {
 
 func (x *GetUserActivityResponse) Reset() {
 	*x = GetUserActivityResponse{}
-	mi := &file_services_observability_v1_observability_proto_msgTypes[110]
+	mi := &file_services_observability_v1_observability_proto_msgTypes[113]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11816,7 +12280,7 @@ func (x *GetUserActivityResponse) String() string {
 func (*GetUserActivityResponse) ProtoMessage() {}
 
 func (x *GetUserActivityResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_services_observability_v1_observability_proto_msgTypes[110]
+	mi := &file_services_observability_v1_observability_proto_msgTypes[113]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11829,7 +12293,7 @@ func (x *GetUserActivityResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetUserActivityResponse.ProtoReflect.Descriptor instead.
 func (*GetUserActivityResponse) Descriptor() ([]byte, []int) {
-	return file_services_observability_v1_observability_proto_rawDescGZIP(), []int{110}
+	return file_services_observability_v1_observability_proto_rawDescGZIP(), []int{113}
 }
 
 func (x *GetUserActivityResponse) GetEnvs() []*EnvUserActivity {
@@ -11851,7 +12315,7 @@ type UserActivityCounts struct {
 
 func (x *UserActivityCounts) Reset() {
 	*x = UserActivityCounts{}
-	mi := &file_services_observability_v1_observability_proto_msgTypes[111]
+	mi := &file_services_observability_v1_observability_proto_msgTypes[114]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11863,7 +12327,7 @@ func (x *UserActivityCounts) String() string {
 func (*UserActivityCounts) ProtoMessage() {}
 
 func (x *UserActivityCounts) ProtoReflect() protoreflect.Message {
-	mi := &file_services_observability_v1_observability_proto_msgTypes[111]
+	mi := &file_services_observability_v1_observability_proto_msgTypes[114]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11876,7 +12340,7 @@ func (x *UserActivityCounts) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UserActivityCounts.ProtoReflect.Descriptor instead.
 func (*UserActivityCounts) Descriptor() ([]byte, []int) {
-	return file_services_observability_v1_observability_proto_rawDescGZIP(), []int{111}
+	return file_services_observability_v1_observability_proto_rawDescGZIP(), []int{114}
 }
 
 func (x *UserActivityCounts) GetActive() int64 {
@@ -11914,7 +12378,7 @@ type UserActivityDay struct {
 
 func (x *UserActivityDay) Reset() {
 	*x = UserActivityDay{}
-	mi := &file_services_observability_v1_observability_proto_msgTypes[112]
+	mi := &file_services_observability_v1_observability_proto_msgTypes[115]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11926,7 +12390,7 @@ func (x *UserActivityDay) String() string {
 func (*UserActivityDay) ProtoMessage() {}
 
 func (x *UserActivityDay) ProtoReflect() protoreflect.Message {
-	mi := &file_services_observability_v1_observability_proto_msgTypes[112]
+	mi := &file_services_observability_v1_observability_proto_msgTypes[115]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11939,7 +12403,7 @@ func (x *UserActivityDay) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UserActivityDay.ProtoReflect.Descriptor instead.
 func (*UserActivityDay) Descriptor() ([]byte, []int) {
-	return file_services_observability_v1_observability_proto_rawDescGZIP(), []int{112}
+	return file_services_observability_v1_observability_proto_rawDescGZIP(), []int{115}
 }
 
 func (x *UserActivityDay) GetDay() string {
@@ -12007,7 +12471,7 @@ type EnvUserActivity struct {
 
 func (x *EnvUserActivity) Reset() {
 	*x = EnvUserActivity{}
-	mi := &file_services_observability_v1_observability_proto_msgTypes[113]
+	mi := &file_services_observability_v1_observability_proto_msgTypes[116]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -12019,7 +12483,7 @@ func (x *EnvUserActivity) String() string {
 func (*EnvUserActivity) ProtoMessage() {}
 
 func (x *EnvUserActivity) ProtoReflect() protoreflect.Message {
-	mi := &file_services_observability_v1_observability_proto_msgTypes[113]
+	mi := &file_services_observability_v1_observability_proto_msgTypes[116]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -12032,7 +12496,7 @@ func (x *EnvUserActivity) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EnvUserActivity.ProtoReflect.Descriptor instead.
 func (*EnvUserActivity) Descriptor() ([]byte, []int) {
-	return file_services_observability_v1_observability_proto_rawDescGZIP(), []int{113}
+	return file_services_observability_v1_observability_proto_rawDescGZIP(), []int{116}
 }
 
 func (x *EnvUserActivity) GetEnvId() string {
@@ -12453,7 +12917,52 @@ const file_services_observability_v1_observability_proto_rawDesc = "" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\">\n" +
 	"\bSpanLink\x12\x19\n" +
 	"\btrace_id\x18\x01 \x01(\tR\atraceId\x12\x17\n" +
-	"\aspan_id\x18\x02 \x01(\tR\x06spanId\"\x99\x01\n" +
+	"\aspan_id\x18\x02 \x01(\tR\x06spanId\"\x9a\x02\n" +
+	"\x15ListAISessionsRequest\x121\n" +
+	"\x05scope\x18\x01 \x01(\v2\x1b.controlplane.v1.QueryScopeR\x05scope\x12=\n" +
+	"\bgroup_by\x18\x02 \x01(\x0e2\".controlplane.v1.AISessionGroupingR\agroupBy\x12\x15\n" +
+	"\x03key\x18\x03 \x01(\tH\x00R\x03key\x88\x01\x01\x12$\n" +
+	"\vfailed_only\x18\x04 \x01(\bH\x01R\n" +
+	"failedOnly\x88\x01\x01\x12\x1b\n" +
+	"\tpage_size\x18\x05 \x01(\x05R\bpageSize\x12\x1d\n" +
+	"\n" +
+	"page_token\x18\x06 \x01(\tR\tpageTokenB\x06\n" +
+	"\x04_keyB\x0e\n" +
+	"\f_failed_only\"\x94\x02\n" +
+	"\x16ListAISessionsResponse\x12=\n" +
+	"\bsessions\x18\x01 \x03(\v2!.controlplane.v1.AISessionSummaryR\bsessions\x12&\n" +
+	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageToken\x12E\n" +
+	"\x0einstance_scope\x18\x03 \x01(\v2\x1e.controlplane.v1.InstanceScopeR\rinstanceScope\x12L\n" +
+	"\x14effective_time_range\x18\x04 \x01(\v2\x1a.controlplane.v1.TimeRangeR\x12effectiveTimeRange\"\xd0\x05\n" +
+	"\x10AISessionSummary\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x12\x17\n" +
+	"\auser_id\x18\x02 \x01(\tR\x06userId\x12\x14\n" +
+	"\x05users\x18\x03 \x01(\x03R\x05users\x12$\n" +
+	"\rconversations\x18\x04 \x01(\x03R\rconversations\x129\n" +
+	"\n" +
+	"first_seen\x18\x05 \x01(\v2\x1a.google.protobuf.TimestampR\tfirstSeen\x127\n" +
+	"\tlast_seen\x18\x06 \x01(\v2\x1a.google.protobuf.TimestampR\blastSeen\x12\x16\n" +
+	"\x06traces\x18\a \x01(\x03R\x06traces\x12\x1f\n" +
+	"\vmodel_calls\x18\b \x01(\x03R\n" +
+	"modelCalls\x12\x1d\n" +
+	"\n" +
+	"tool_calls\x18\t \x01(\x03R\ttoolCalls\x12\x1f\n" +
+	"\vagent_turns\x18\n" +
+	" \x01(\x03R\n" +
+	"agentTurns\x12\x16\n" +
+	"\x06failed\x18\v \x01(\x03R\x06failed\x12!\n" +
+	"\finput_tokens\x18\f \x01(\x03R\vinputTokens\x12#\n" +
+	"\routput_tokens\x18\r \x01(\x03R\foutputTokens\x12*\n" +
+	"\x11cache_read_tokens\x18\x0e \x01(\x03R\x0fcacheReadTokens\x12,\n" +
+	"\x12cache_write_tokens\x18\x0f \x01(\x03R\x10cacheWriteTokens\x12)\n" +
+	"\x10reasoning_tokens\x18\x10 \x01(\x03R\x0freasoningTokens\x12\x1e\n" +
+	"\bcost_usd\x18\x11 \x01(\x01H\x00R\acostUsd\x88\x01\x01\x12\x1d\n" +
+	"\n" +
+	"cost_calls\x18\x12 \x01(\x03R\tcostCalls\x12\x16\n" +
+	"\x06models\x18\x13 \x03(\tR\x06models\x12\x1f\n" +
+	"\vmodel_count\x18\x14 \x01(\x03R\n" +
+	"modelCountB\v\n" +
+	"\t_cost_usd\"\x99\x01\n" +
 	"\x12ListMetricsRequest\x121\n" +
 	"\x05scope\x18\x01 \x01(\v2\x1b.controlplane.v1.QueryScopeR\x05scope\x12(\n" +
 	"\rname_contains\x18\x02 \x01(\tH\x00R\fnameContains\x88\x01\x01\x12\x14\n" +
@@ -13199,7 +13708,11 @@ const file_services_observability_v1_observability_proto_rawDesc = "" +
 	"TraceOrder\x12\x1b\n" +
 	"\x17TRACE_ORDER_UNSPECIFIED\x10\x00\x12\x16\n" +
 	"\x12TRACE_ORDER_NEWEST\x10\x01\x12\x1d\n" +
-	"\x19TRACE_ORDER_DURATION_DESC\x10\x02*\xb0\x01\n" +
+	"\x19TRACE_ORDER_DURATION_DESC\x10\x02*|\n" +
+	"\x11AISessionGrouping\x12#\n" +
+	"\x1fAI_SESSION_GROUPING_UNSPECIFIED\x10\x00\x12$\n" +
+	" AI_SESSION_GROUPING_CONVERSATION\x10\x01\x12\x1c\n" +
+	"\x18AI_SESSION_GROUPING_USER\x10\x02*\xb0\x01\n" +
 	"\n" +
 	"MetricType\x12\x1b\n" +
 	"\x17METRIC_TYPE_UNSPECIFIED\x10\x00\x12\x15\n" +
@@ -13300,13 +13813,14 @@ const file_services_observability_v1_observability_proto_rawDesc = "" +
 	"\"FRONTEND_REPLAY_SOURCE_UNSPECIFIED\x10\x00\x12\x1f\n" +
 	"\x1bFRONTEND_REPLAY_SOURCE_LIVE\x10\x01\x12\"\n" +
 	"\x1eFRONTEND_REPLAY_SOURCE_RELEASE\x10\x02\x12\x1f\n" +
-	"\x1bFRONTEND_REPLAY_SOURCE_NONE\x10\x032\xc9\x11\n" +
+	"\x1bFRONTEND_REPLAY_SOURCE_NONE\x10\x032\xb1\x12\n" +
 	"\x14ObservabilityService\x12Z\n" +
 	"\n" +
 	"SearchLogs\x12\".controlplane.v1.SearchLogsRequest\x1a#.controlplane.v1.SearchLogsResponse\"\x03\x90\x02\x01\x12Z\n" +
 	"\n" +
 	"ListTraces\x12\".controlplane.v1.ListTracesRequest\x1a#.controlplane.v1.ListTracesResponse\"\x03\x90\x02\x01\x12T\n" +
-	"\bGetTrace\x12 .controlplane.v1.GetTraceRequest\x1a!.controlplane.v1.GetTraceResponse\"\x03\x90\x02\x01\x12]\n" +
+	"\bGetTrace\x12 .controlplane.v1.GetTraceRequest\x1a!.controlplane.v1.GetTraceResponse\"\x03\x90\x02\x01\x12f\n" +
+	"\x0eListAISessions\x12&.controlplane.v1.ListAISessionsRequest\x1a'.controlplane.v1.ListAISessionsResponse\"\x03\x90\x02\x01\x12]\n" +
 	"\vListMetrics\x12#.controlplane.v1.ListMetricsRequest\x1a$.controlplane.v1.ListMetricsResponse\"\x03\x90\x02\x01\x12W\n" +
 	"\tGetMetric\x12!.controlplane.v1.GetMetricRequest\x1a\".controlplane.v1.GetMetricResponse\"\x03\x90\x02\x01\x12u\n" +
 	"\x13ListMetricExemplars\x12+.controlplane.v1.ListMetricExemplarsRequest\x1a,.controlplane.v1.ListMetricExemplarsResponse\"\x03\x90\x02\x01\x12i\n" +
@@ -13340,8 +13854,8 @@ func file_services_observability_v1_observability_proto_rawDescGZIP() []byte {
 	return file_services_observability_v1_observability_proto_rawDescData
 }
 
-var file_services_observability_v1_observability_proto_enumTypes = make([]protoimpl.EnumInfo, 21)
-var file_services_observability_v1_observability_proto_msgTypes = make([]protoimpl.MessageInfo, 128)
+var file_services_observability_v1_observability_proto_enumTypes = make([]protoimpl.EnumInfo, 22)
+var file_services_observability_v1_observability_proto_msgTypes = make([]protoimpl.MessageInfo, 131)
 var file_services_observability_v1_observability_proto_goTypes = []any{
 	(GraphNodeKind)(0),                        // 0: controlplane.v1.GraphNodeKind
 	(GraphEdgeKind)(0),                        // 1: controlplane.v1.GraphEdgeKind
@@ -13349,439 +13863,452 @@ var file_services_observability_v1_observability_proto_goTypes = []any{
 	(SortOrder)(0),                            // 3: controlplane.v1.SortOrder
 	(AttributeOp)(0),                          // 4: controlplane.v1.AttributeOp
 	(TraceOrder)(0),                           // 5: controlplane.v1.TraceOrder
-	(MetricType)(0),                           // 6: controlplane.v1.MetricType
-	(MetricTemporality)(0),                    // 7: controlplane.v1.MetricTemporality
-	(Signal)(0),                               // 8: controlplane.v1.Signal
-	(WorkloadCause)(0),                        // 9: controlplane.v1.WorkloadCause
-	(WorkloadHealth)(0),                       // 10: controlplane.v1.WorkloadHealth
-	(WorkloadReleaseBasis)(0),                 // 11: controlplane.v1.WorkloadReleaseBasis
-	(WorkloadPodState)(0),                     // 12: controlplane.v1.WorkloadPodState
-	(WorkloadJobResult)(0),                    // 13: controlplane.v1.WorkloadJobResult
-	(WorkloadMetric)(0),                       // 14: controlplane.v1.WorkloadMetric
-	(ManagedDatabaseMetric)(0),                // 15: controlplane.v1.ManagedDatabaseMetric
-	(QueryQuotaLimit)(0),                      // 16: controlplane.v1.QueryQuotaLimit
-	(ReleaseVerdict)(0),                       // 17: controlplane.v1.ReleaseVerdict
-	(ReleaseFindingCode)(0),                   // 18: controlplane.v1.ReleaseFindingCode
-	(FrontendReplayState)(0),                  // 19: controlplane.v1.FrontendReplayState
-	(FrontendReplaySource)(0),                 // 20: controlplane.v1.FrontendReplaySource
-	(*TimeRange)(nil),                         // 21: controlplane.v1.TimeRange
-	(*QueryScope)(nil),                        // 22: controlplane.v1.QueryScope
-	(*GetServiceGraphRequest)(nil),            // 23: controlplane.v1.GetServiceGraphRequest
-	(*GetServiceGraphResponse)(nil),           // 24: controlplane.v1.GetServiceGraphResponse
-	(*GraphNode)(nil),                         // 25: controlplane.v1.GraphNode
-	(*GraphHistogram)(nil),                    // 26: controlplane.v1.GraphHistogram
-	(*GraphTraceExemplar)(nil),                // 27: controlplane.v1.GraphTraceExemplar
-	(*GraphEdge)(nil),                         // 28: controlplane.v1.GraphEdge
-	(*GraphCompleteness)(nil),                 // 29: controlplane.v1.GraphCompleteness
-	(*GetServiceGraphCatalogRequest)(nil),     // 30: controlplane.v1.GetServiceGraphCatalogRequest
-	(*GraphRPCMethod)(nil),                    // 31: controlplane.v1.GraphRPCMethod
-	(*GraphDeclaredCatalog)(nil),              // 32: controlplane.v1.GraphDeclaredCatalog
-	(*GetServiceGraphCatalogResponse)(nil),    // 33: controlplane.v1.GetServiceGraphCatalogResponse
-	(*AttributeFilter)(nil),                   // 34: controlplane.v1.AttributeFilter
-	(*TimePoint)(nil),                         // 35: controlplane.v1.TimePoint
-	(*SearchLogsRequest)(nil),                 // 36: controlplane.v1.SearchLogsRequest
-	(*SearchLogsResponse)(nil),                // 37: controlplane.v1.SearchLogsResponse
-	(*LogRecord)(nil),                         // 38: controlplane.v1.LogRecord
-	(*ListTracesRequest)(nil),                 // 39: controlplane.v1.ListTracesRequest
-	(*ListTracesResponse)(nil),                // 40: controlplane.v1.ListTracesResponse
-	(*TraceRedGroup)(nil),                     // 41: controlplane.v1.TraceRedGroup
-	(*TraceSummary)(nil),                      // 42: controlplane.v1.TraceSummary
-	(*TraceRedSummary)(nil),                   // 43: controlplane.v1.TraceRedSummary
-	(*GetTraceRequest)(nil),                   // 44: controlplane.v1.GetTraceRequest
-	(*GetTraceResponse)(nil),                  // 45: controlplane.v1.GetTraceResponse
-	(*RelatedTrace)(nil),                      // 46: controlplane.v1.RelatedTrace
-	(*Span)(nil),                              // 47: controlplane.v1.Span
-	(*SpanEvent)(nil),                         // 48: controlplane.v1.SpanEvent
-	(*SpanLink)(nil),                          // 49: controlplane.v1.SpanLink
-	(*ListMetricsRequest)(nil),                // 50: controlplane.v1.ListMetricsRequest
-	(*ListMetricsResponse)(nil),               // 51: controlplane.v1.ListMetricsResponse
-	(*MetricInfo)(nil),                        // 52: controlplane.v1.MetricInfo
-	(*MetricAttributeSpec)(nil),               // 53: controlplane.v1.MetricAttributeSpec
-	(*GetMetricRequest)(nil),                  // 54: controlplane.v1.GetMetricRequest
-	(*GetMetricResponse)(nil),                 // 55: controlplane.v1.GetMetricResponse
-	(*MetricAttribute)(nil),                   // 56: controlplane.v1.MetricAttribute
-	(*ListMetricExemplarsRequest)(nil),        // 57: controlplane.v1.ListMetricExemplarsRequest
-	(*ListMetricExemplarsResponse)(nil),       // 58: controlplane.v1.ListMetricExemplarsResponse
-	(*MetricExemplar)(nil),                    // 59: controlplane.v1.MetricExemplar
-	(*GetServiceOverviewRequest)(nil),         // 60: controlplane.v1.GetServiceOverviewRequest
-	(*GetServiceOverviewResponse)(nil),        // 61: controlplane.v1.GetServiceOverviewResponse
-	(*ServiceOverview)(nil),                   // 62: controlplane.v1.ServiceOverview
-	(*GetFlamegraphRequest)(nil),              // 63: controlplane.v1.GetFlamegraphRequest
-	(*GetFlamegraphResponse)(nil),             // 64: controlplane.v1.GetFlamegraphResponse
-	(*ExportPGOProfileRequest)(nil),           // 65: controlplane.v1.ExportPGOProfileRequest
-	(*ExportPGOProfileResponse)(nil),          // 66: controlplane.v1.ExportPGOProfileResponse
-	(*ListAttributeValuesRequest)(nil),        // 67: controlplane.v1.ListAttributeValuesRequest
-	(*ListAttributeValuesResponse)(nil),       // 68: controlplane.v1.ListAttributeValuesResponse
-	(*AttributeValue)(nil),                    // 69: controlplane.v1.AttributeValue
-	(*GetServiceSignalsRequest)(nil),          // 70: controlplane.v1.GetServiceSignalsRequest
-	(*GetServiceSignalsResponse)(nil),         // 71: controlplane.v1.GetServiceSignalsResponse
-	(*ServiceSignals)(nil),                    // 72: controlplane.v1.ServiceSignals
-	(*ListWorkloadsRequest)(nil),              // 73: controlplane.v1.ListWorkloadsRequest
-	(*ListWorkloadsResponse)(nil),             // 74: controlplane.v1.ListWorkloadsResponse
-	(*Workload)(nil),                          // 75: controlplane.v1.Workload
-	(*WorkloadHealthChange)(nil),              // 76: controlplane.v1.WorkloadHealthChange
-	(*WorkloadPod)(nil),                       // 77: controlplane.v1.WorkloadPod
-	(*WorkloadJob)(nil),                       // 78: controlplane.v1.WorkloadJob
-	(*WorkloadContainer)(nil),                 // 79: controlplane.v1.WorkloadContainer
-	(*ResourceUsage)(nil),                     // 80: controlplane.v1.ResourceUsage
-	(*WorkloadEvent)(nil),                     // 81: controlplane.v1.WorkloadEvent
-	(*GetWorkloadRequest)(nil),                // 82: controlplane.v1.GetWorkloadRequest
-	(*GetWorkloadResponse)(nil),               // 83: controlplane.v1.GetWorkloadResponse
-	(*WorkloadSeries)(nil),                    // 84: controlplane.v1.WorkloadSeries
-	(*GetManagedDatabaseMetricsRequest)(nil),  // 85: controlplane.v1.GetManagedDatabaseMetricsRequest
-	(*GetManagedDatabaseMetricsResponse)(nil), // 86: controlplane.v1.GetManagedDatabaseMetricsResponse
-	(*ManagedDatabaseSeries)(nil),             // 87: controlplane.v1.ManagedDatabaseSeries
-	(*ImageChange)(nil),                       // 88: controlplane.v1.ImageChange
-	(*VersionChange)(nil),                     // 89: controlplane.v1.VersionChange
-	(*QueryPanelRequest)(nil),                 // 90: controlplane.v1.QueryPanelRequest
-	(*PanelRef)(nil),                          // 91: controlplane.v1.PanelRef
-	(*CompiledStatement)(nil),                 // 92: controlplane.v1.CompiledStatement
-	(*HeatmapCell)(nil),                       // 93: controlplane.v1.HeatmapCell
-	(*SqlColumn)(nil),                         // 94: controlplane.v1.SqlColumn
-	(*QueryPanelResponse)(nil),                // 95: controlplane.v1.QueryPanelResponse
-	(*PanelSeriesMeta)(nil),                   // 96: controlplane.v1.PanelSeriesMeta
-	(*FunnelStepResult)(nil),                  // 97: controlplane.v1.FunnelStepResult
-	(*PanelIssue)(nil),                        // 98: controlplane.v1.PanelIssue
-	(*PanelSession)(nil),                      // 99: controlplane.v1.PanelSession
-	(*PanelSeriesResult)(nil),                 // 100: controlplane.v1.PanelSeriesResult
-	(*PanelTableRow)(nil),                     // 101: controlplane.v1.PanelTableRow
-	(*GetDashboardsRequest)(nil),              // 102: controlplane.v1.GetDashboardsRequest
-	(*GetDashboardsResponse)(nil),             // 103: controlplane.v1.GetDashboardsResponse
-	(*DashboardSpec)(nil),                     // 104: controlplane.v1.DashboardSpec
-	(*Dashboard)(nil),                         // 105: controlplane.v1.Dashboard
-	(*DashboardSection)(nil),                  // 106: controlplane.v1.DashboardSection
-	(*DashboardFilter)(nil),                   // 107: controlplane.v1.DashboardFilter
-	(*DashboardAnnotation)(nil),               // 108: controlplane.v1.DashboardAnnotation
-	(*Panel)(nil),                             // 109: controlplane.v1.Panel
-	(*PanelFunnel)(nil),                       // 110: controlplane.v1.PanelFunnel
-	(*PanelSeries)(nil),                       // 111: controlplane.v1.PanelSeries
-	(*PanelPredicate)(nil),                    // 112: controlplane.v1.PanelPredicate
-	(*SavedSearch)(nil),                       // 113: controlplane.v1.SavedSearch
-	(*DashboardAlert)(nil),                    // 114: controlplane.v1.DashboardAlert
-	(*QueryQuotaExhausted)(nil),               // 115: controlplane.v1.QueryQuotaExhausted
-	(*GetReleaseHealthRequest)(nil),           // 116: controlplane.v1.GetReleaseHealthRequest
-	(*GetReleaseHealthResponse)(nil),          // 117: controlplane.v1.GetReleaseHealthResponse
-	(*ReleasePromotionRef)(nil),               // 118: controlplane.v1.ReleasePromotionRef
-	(*ServiceHealthDelta)(nil),                // 119: controlplane.v1.ServiceHealthDelta
-	(*ServiceWindowStats)(nil),                // 120: controlplane.v1.ServiceWindowStats
-	(*BrowserHealthDelta)(nil),                // 121: controlplane.v1.BrowserHealthDelta
-	(*BrowserWindowStats)(nil),                // 122: controlplane.v1.BrowserWindowStats
-	(*ReleaseAlertRef)(nil),                   // 123: controlplane.v1.ReleaseAlertRef
-	(*WorkloadFinding)(nil),                   // 124: controlplane.v1.WorkloadFinding
-	(*ReleaseFinding)(nil),                    // 125: controlplane.v1.ReleaseFinding
-	(*EffectiveThreshold)(nil),                // 126: controlplane.v1.EffectiveThreshold
-	(*ListFrontendReplayRequest)(nil),         // 127: controlplane.v1.ListFrontendReplayRequest
-	(*ListFrontendReplayResponse)(nil),        // 128: controlplane.v1.ListFrontendReplayResponse
-	(*FrontendReplay)(nil),                    // 129: controlplane.v1.FrontendReplay
-	(*GetUserActivityRequest)(nil),            // 130: controlplane.v1.GetUserActivityRequest
-	(*GetUserActivityResponse)(nil),           // 131: controlplane.v1.GetUserActivityResponse
-	(*UserActivityCounts)(nil),                // 132: controlplane.v1.UserActivityCounts
-	(*UserActivityDay)(nil),                   // 133: controlplane.v1.UserActivityDay
-	(*EnvUserActivity)(nil),                   // 134: controlplane.v1.EnvUserActivity
-	nil,                                       // 135: controlplane.v1.LogRecord.AttributesEntry
-	nil,                                       // 136: controlplane.v1.LogRecord.ResourceAttributesEntry
-	nil,                                       // 137: controlplane.v1.TraceRedGroup.GroupEntry
-	nil,                                       // 138: controlplane.v1.Span.AttributesEntry
-	nil,                                       // 139: controlplane.v1.Span.ResourceAttributesEntry
-	nil,                                       // 140: controlplane.v1.SpanEvent.AttributesEntry
-	nil,                                       // 141: controlplane.v1.ListMetricExemplarsRequest.GroupEntry
-	nil,                                       // 142: controlplane.v1.MetricExemplar.AttributesEntry
-	nil,                                       // 143: controlplane.v1.ServiceOverview.GroupEntry
-	nil,                                       // 144: controlplane.v1.CompiledStatement.ParamsEntry
-	nil,                                       // 145: controlplane.v1.PanelSeriesResult.GroupEntry
-	nil,                                       // 146: controlplane.v1.PanelTableRow.GroupEntry
-	nil,                                       // 147: controlplane.v1.GetReleaseHealthRequest.ThresholdOverridesEntry
-	nil,                                       // 148: controlplane.v1.ReleaseAlertRef.LabelsEntry
-	(*timestamppb.Timestamp)(nil),             // 149: google.protobuf.Timestamp
-	(*v1.RelativeWindow)(nil),                 // 150: controlplane.v1.RelativeWindow
-	(*v1.InstanceScope)(nil),                  // 151: controlplane.v1.InstanceScope
-	(*v1.ClientContext)(nil),                  // 152: controlplane.v1.ClientContext
-	(*v1.ServiceBuild)(nil),                   // 153: controlplane.v1.ServiceBuild
-	(v1.WorkloadKind)(0),                      // 154: controlplane.v1.WorkloadKind
-	(*v1.DeclaredWorkload)(nil),               // 155: controlplane.v1.DeclaredWorkload
-	(v1.DeploySuspendReason)(0),               // 156: controlplane.v1.DeploySuspendReason
-	(*durationpb.Duration)(nil),               // 157: google.protobuf.Duration
-	(*v1.Issue)(nil),                          // 158: controlplane.v1.Issue
+	(AISessionGrouping)(0),                    // 6: controlplane.v1.AISessionGrouping
+	(MetricType)(0),                           // 7: controlplane.v1.MetricType
+	(MetricTemporality)(0),                    // 8: controlplane.v1.MetricTemporality
+	(Signal)(0),                               // 9: controlplane.v1.Signal
+	(WorkloadCause)(0),                        // 10: controlplane.v1.WorkloadCause
+	(WorkloadHealth)(0),                       // 11: controlplane.v1.WorkloadHealth
+	(WorkloadReleaseBasis)(0),                 // 12: controlplane.v1.WorkloadReleaseBasis
+	(WorkloadPodState)(0),                     // 13: controlplane.v1.WorkloadPodState
+	(WorkloadJobResult)(0),                    // 14: controlplane.v1.WorkloadJobResult
+	(WorkloadMetric)(0),                       // 15: controlplane.v1.WorkloadMetric
+	(ManagedDatabaseMetric)(0),                // 16: controlplane.v1.ManagedDatabaseMetric
+	(QueryQuotaLimit)(0),                      // 17: controlplane.v1.QueryQuotaLimit
+	(ReleaseVerdict)(0),                       // 18: controlplane.v1.ReleaseVerdict
+	(ReleaseFindingCode)(0),                   // 19: controlplane.v1.ReleaseFindingCode
+	(FrontendReplayState)(0),                  // 20: controlplane.v1.FrontendReplayState
+	(FrontendReplaySource)(0),                 // 21: controlplane.v1.FrontendReplaySource
+	(*TimeRange)(nil),                         // 22: controlplane.v1.TimeRange
+	(*QueryScope)(nil),                        // 23: controlplane.v1.QueryScope
+	(*GetServiceGraphRequest)(nil),            // 24: controlplane.v1.GetServiceGraphRequest
+	(*GetServiceGraphResponse)(nil),           // 25: controlplane.v1.GetServiceGraphResponse
+	(*GraphNode)(nil),                         // 26: controlplane.v1.GraphNode
+	(*GraphHistogram)(nil),                    // 27: controlplane.v1.GraphHistogram
+	(*GraphTraceExemplar)(nil),                // 28: controlplane.v1.GraphTraceExemplar
+	(*GraphEdge)(nil),                         // 29: controlplane.v1.GraphEdge
+	(*GraphCompleteness)(nil),                 // 30: controlplane.v1.GraphCompleteness
+	(*GetServiceGraphCatalogRequest)(nil),     // 31: controlplane.v1.GetServiceGraphCatalogRequest
+	(*GraphRPCMethod)(nil),                    // 32: controlplane.v1.GraphRPCMethod
+	(*GraphDeclaredCatalog)(nil),              // 33: controlplane.v1.GraphDeclaredCatalog
+	(*GetServiceGraphCatalogResponse)(nil),    // 34: controlplane.v1.GetServiceGraphCatalogResponse
+	(*AttributeFilter)(nil),                   // 35: controlplane.v1.AttributeFilter
+	(*TimePoint)(nil),                         // 36: controlplane.v1.TimePoint
+	(*SearchLogsRequest)(nil),                 // 37: controlplane.v1.SearchLogsRequest
+	(*SearchLogsResponse)(nil),                // 38: controlplane.v1.SearchLogsResponse
+	(*LogRecord)(nil),                         // 39: controlplane.v1.LogRecord
+	(*ListTracesRequest)(nil),                 // 40: controlplane.v1.ListTracesRequest
+	(*ListTracesResponse)(nil),                // 41: controlplane.v1.ListTracesResponse
+	(*TraceRedGroup)(nil),                     // 42: controlplane.v1.TraceRedGroup
+	(*TraceSummary)(nil),                      // 43: controlplane.v1.TraceSummary
+	(*TraceRedSummary)(nil),                   // 44: controlplane.v1.TraceRedSummary
+	(*GetTraceRequest)(nil),                   // 45: controlplane.v1.GetTraceRequest
+	(*GetTraceResponse)(nil),                  // 46: controlplane.v1.GetTraceResponse
+	(*RelatedTrace)(nil),                      // 47: controlplane.v1.RelatedTrace
+	(*Span)(nil),                              // 48: controlplane.v1.Span
+	(*SpanEvent)(nil),                         // 49: controlplane.v1.SpanEvent
+	(*SpanLink)(nil),                          // 50: controlplane.v1.SpanLink
+	(*ListAISessionsRequest)(nil),             // 51: controlplane.v1.ListAISessionsRequest
+	(*ListAISessionsResponse)(nil),            // 52: controlplane.v1.ListAISessionsResponse
+	(*AISessionSummary)(nil),                  // 53: controlplane.v1.AISessionSummary
+	(*ListMetricsRequest)(nil),                // 54: controlplane.v1.ListMetricsRequest
+	(*ListMetricsResponse)(nil),               // 55: controlplane.v1.ListMetricsResponse
+	(*MetricInfo)(nil),                        // 56: controlplane.v1.MetricInfo
+	(*MetricAttributeSpec)(nil),               // 57: controlplane.v1.MetricAttributeSpec
+	(*GetMetricRequest)(nil),                  // 58: controlplane.v1.GetMetricRequest
+	(*GetMetricResponse)(nil),                 // 59: controlplane.v1.GetMetricResponse
+	(*MetricAttribute)(nil),                   // 60: controlplane.v1.MetricAttribute
+	(*ListMetricExemplarsRequest)(nil),        // 61: controlplane.v1.ListMetricExemplarsRequest
+	(*ListMetricExemplarsResponse)(nil),       // 62: controlplane.v1.ListMetricExemplarsResponse
+	(*MetricExemplar)(nil),                    // 63: controlplane.v1.MetricExemplar
+	(*GetServiceOverviewRequest)(nil),         // 64: controlplane.v1.GetServiceOverviewRequest
+	(*GetServiceOverviewResponse)(nil),        // 65: controlplane.v1.GetServiceOverviewResponse
+	(*ServiceOverview)(nil),                   // 66: controlplane.v1.ServiceOverview
+	(*GetFlamegraphRequest)(nil),              // 67: controlplane.v1.GetFlamegraphRequest
+	(*GetFlamegraphResponse)(nil),             // 68: controlplane.v1.GetFlamegraphResponse
+	(*ExportPGOProfileRequest)(nil),           // 69: controlplane.v1.ExportPGOProfileRequest
+	(*ExportPGOProfileResponse)(nil),          // 70: controlplane.v1.ExportPGOProfileResponse
+	(*ListAttributeValuesRequest)(nil),        // 71: controlplane.v1.ListAttributeValuesRequest
+	(*ListAttributeValuesResponse)(nil),       // 72: controlplane.v1.ListAttributeValuesResponse
+	(*AttributeValue)(nil),                    // 73: controlplane.v1.AttributeValue
+	(*GetServiceSignalsRequest)(nil),          // 74: controlplane.v1.GetServiceSignalsRequest
+	(*GetServiceSignalsResponse)(nil),         // 75: controlplane.v1.GetServiceSignalsResponse
+	(*ServiceSignals)(nil),                    // 76: controlplane.v1.ServiceSignals
+	(*ListWorkloadsRequest)(nil),              // 77: controlplane.v1.ListWorkloadsRequest
+	(*ListWorkloadsResponse)(nil),             // 78: controlplane.v1.ListWorkloadsResponse
+	(*Workload)(nil),                          // 79: controlplane.v1.Workload
+	(*WorkloadHealthChange)(nil),              // 80: controlplane.v1.WorkloadHealthChange
+	(*WorkloadPod)(nil),                       // 81: controlplane.v1.WorkloadPod
+	(*WorkloadJob)(nil),                       // 82: controlplane.v1.WorkloadJob
+	(*WorkloadContainer)(nil),                 // 83: controlplane.v1.WorkloadContainer
+	(*ResourceUsage)(nil),                     // 84: controlplane.v1.ResourceUsage
+	(*WorkloadEvent)(nil),                     // 85: controlplane.v1.WorkloadEvent
+	(*GetWorkloadRequest)(nil),                // 86: controlplane.v1.GetWorkloadRequest
+	(*GetWorkloadResponse)(nil),               // 87: controlplane.v1.GetWorkloadResponse
+	(*WorkloadSeries)(nil),                    // 88: controlplane.v1.WorkloadSeries
+	(*GetManagedDatabaseMetricsRequest)(nil),  // 89: controlplane.v1.GetManagedDatabaseMetricsRequest
+	(*GetManagedDatabaseMetricsResponse)(nil), // 90: controlplane.v1.GetManagedDatabaseMetricsResponse
+	(*ManagedDatabaseSeries)(nil),             // 91: controlplane.v1.ManagedDatabaseSeries
+	(*ImageChange)(nil),                       // 92: controlplane.v1.ImageChange
+	(*VersionChange)(nil),                     // 93: controlplane.v1.VersionChange
+	(*QueryPanelRequest)(nil),                 // 94: controlplane.v1.QueryPanelRequest
+	(*PanelRef)(nil),                          // 95: controlplane.v1.PanelRef
+	(*CompiledStatement)(nil),                 // 96: controlplane.v1.CompiledStatement
+	(*HeatmapCell)(nil),                       // 97: controlplane.v1.HeatmapCell
+	(*SqlColumn)(nil),                         // 98: controlplane.v1.SqlColumn
+	(*QueryPanelResponse)(nil),                // 99: controlplane.v1.QueryPanelResponse
+	(*PanelSeriesMeta)(nil),                   // 100: controlplane.v1.PanelSeriesMeta
+	(*FunnelStepResult)(nil),                  // 101: controlplane.v1.FunnelStepResult
+	(*PanelIssue)(nil),                        // 102: controlplane.v1.PanelIssue
+	(*PanelSession)(nil),                      // 103: controlplane.v1.PanelSession
+	(*PanelSeriesResult)(nil),                 // 104: controlplane.v1.PanelSeriesResult
+	(*PanelTableRow)(nil),                     // 105: controlplane.v1.PanelTableRow
+	(*GetDashboardsRequest)(nil),              // 106: controlplane.v1.GetDashboardsRequest
+	(*GetDashboardsResponse)(nil),             // 107: controlplane.v1.GetDashboardsResponse
+	(*DashboardSpec)(nil),                     // 108: controlplane.v1.DashboardSpec
+	(*Dashboard)(nil),                         // 109: controlplane.v1.Dashboard
+	(*DashboardSection)(nil),                  // 110: controlplane.v1.DashboardSection
+	(*DashboardFilter)(nil),                   // 111: controlplane.v1.DashboardFilter
+	(*DashboardAnnotation)(nil),               // 112: controlplane.v1.DashboardAnnotation
+	(*Panel)(nil),                             // 113: controlplane.v1.Panel
+	(*PanelFunnel)(nil),                       // 114: controlplane.v1.PanelFunnel
+	(*PanelSeries)(nil),                       // 115: controlplane.v1.PanelSeries
+	(*PanelPredicate)(nil),                    // 116: controlplane.v1.PanelPredicate
+	(*SavedSearch)(nil),                       // 117: controlplane.v1.SavedSearch
+	(*DashboardAlert)(nil),                    // 118: controlplane.v1.DashboardAlert
+	(*QueryQuotaExhausted)(nil),               // 119: controlplane.v1.QueryQuotaExhausted
+	(*GetReleaseHealthRequest)(nil),           // 120: controlplane.v1.GetReleaseHealthRequest
+	(*GetReleaseHealthResponse)(nil),          // 121: controlplane.v1.GetReleaseHealthResponse
+	(*ReleasePromotionRef)(nil),               // 122: controlplane.v1.ReleasePromotionRef
+	(*ServiceHealthDelta)(nil),                // 123: controlplane.v1.ServiceHealthDelta
+	(*ServiceWindowStats)(nil),                // 124: controlplane.v1.ServiceWindowStats
+	(*BrowserHealthDelta)(nil),                // 125: controlplane.v1.BrowserHealthDelta
+	(*BrowserWindowStats)(nil),                // 126: controlplane.v1.BrowserWindowStats
+	(*ReleaseAlertRef)(nil),                   // 127: controlplane.v1.ReleaseAlertRef
+	(*WorkloadFinding)(nil),                   // 128: controlplane.v1.WorkloadFinding
+	(*ReleaseFinding)(nil),                    // 129: controlplane.v1.ReleaseFinding
+	(*EffectiveThreshold)(nil),                // 130: controlplane.v1.EffectiveThreshold
+	(*ListFrontendReplayRequest)(nil),         // 131: controlplane.v1.ListFrontendReplayRequest
+	(*ListFrontendReplayResponse)(nil),        // 132: controlplane.v1.ListFrontendReplayResponse
+	(*FrontendReplay)(nil),                    // 133: controlplane.v1.FrontendReplay
+	(*GetUserActivityRequest)(nil),            // 134: controlplane.v1.GetUserActivityRequest
+	(*GetUserActivityResponse)(nil),           // 135: controlplane.v1.GetUserActivityResponse
+	(*UserActivityCounts)(nil),                // 136: controlplane.v1.UserActivityCounts
+	(*UserActivityDay)(nil),                   // 137: controlplane.v1.UserActivityDay
+	(*EnvUserActivity)(nil),                   // 138: controlplane.v1.EnvUserActivity
+	nil,                                       // 139: controlplane.v1.LogRecord.AttributesEntry
+	nil,                                       // 140: controlplane.v1.LogRecord.ResourceAttributesEntry
+	nil,                                       // 141: controlplane.v1.TraceRedGroup.GroupEntry
+	nil,                                       // 142: controlplane.v1.Span.AttributesEntry
+	nil,                                       // 143: controlplane.v1.Span.ResourceAttributesEntry
+	nil,                                       // 144: controlplane.v1.SpanEvent.AttributesEntry
+	nil,                                       // 145: controlplane.v1.ListMetricExemplarsRequest.GroupEntry
+	nil,                                       // 146: controlplane.v1.MetricExemplar.AttributesEntry
+	nil,                                       // 147: controlplane.v1.ServiceOverview.GroupEntry
+	nil,                                       // 148: controlplane.v1.CompiledStatement.ParamsEntry
+	nil,                                       // 149: controlplane.v1.PanelSeriesResult.GroupEntry
+	nil,                                       // 150: controlplane.v1.PanelTableRow.GroupEntry
+	nil,                                       // 151: controlplane.v1.GetReleaseHealthRequest.ThresholdOverridesEntry
+	nil,                                       // 152: controlplane.v1.ReleaseAlertRef.LabelsEntry
+	(*timestamppb.Timestamp)(nil),             // 153: google.protobuf.Timestamp
+	(*v1.RelativeWindow)(nil),                 // 154: controlplane.v1.RelativeWindow
+	(*v1.InstanceScope)(nil),                  // 155: controlplane.v1.InstanceScope
+	(*v1.ClientContext)(nil),                  // 156: controlplane.v1.ClientContext
+	(*v1.ServiceBuild)(nil),                   // 157: controlplane.v1.ServiceBuild
+	(v1.WorkloadKind)(0),                      // 158: controlplane.v1.WorkloadKind
+	(*v1.DeclaredWorkload)(nil),               // 159: controlplane.v1.DeclaredWorkload
+	(v1.DeploySuspendReason)(0),               // 160: controlplane.v1.DeploySuspendReason
+	(*durationpb.Duration)(nil),               // 161: google.protobuf.Duration
+	(*v1.Issue)(nil),                          // 162: controlplane.v1.Issue
 }
 var file_services_observability_v1_observability_proto_depIdxs = []int32{
-	149, // 0: controlplane.v1.TimeRange.start:type_name -> google.protobuf.Timestamp
-	149, // 1: controlplane.v1.TimeRange.end:type_name -> google.protobuf.Timestamp
-	150, // 2: controlplane.v1.TimeRange.relative:type_name -> controlplane.v1.RelativeWindow
-	21,  // 3: controlplane.v1.QueryScope.time_range:type_name -> controlplane.v1.TimeRange
-	34,  // 4: controlplane.v1.QueryScope.filters:type_name -> controlplane.v1.AttributeFilter
-	22,  // 5: controlplane.v1.GetServiceGraphRequest.scope:type_name -> controlplane.v1.QueryScope
+	153, // 0: controlplane.v1.TimeRange.start:type_name -> google.protobuf.Timestamp
+	153, // 1: controlplane.v1.TimeRange.end:type_name -> google.protobuf.Timestamp
+	154, // 2: controlplane.v1.TimeRange.relative:type_name -> controlplane.v1.RelativeWindow
+	22,  // 3: controlplane.v1.QueryScope.time_range:type_name -> controlplane.v1.TimeRange
+	35,  // 4: controlplane.v1.QueryScope.filters:type_name -> controlplane.v1.AttributeFilter
+	23,  // 5: controlplane.v1.GetServiceGraphRequest.scope:type_name -> controlplane.v1.QueryScope
 	1,   // 6: controlplane.v1.GetServiceGraphRequest.edge_kinds:type_name -> controlplane.v1.GraphEdgeKind
-	25,  // 7: controlplane.v1.GetServiceGraphResponse.nodes:type_name -> controlplane.v1.GraphNode
-	28,  // 8: controlplane.v1.GetServiceGraphResponse.edges:type_name -> controlplane.v1.GraphEdge
-	29,  // 9: controlplane.v1.GetServiceGraphResponse.completeness:type_name -> controlplane.v1.GraphCompleteness
-	21,  // 10: controlplane.v1.GetServiceGraphResponse.effective_time_range:type_name -> controlplane.v1.TimeRange
-	151, // 11: controlplane.v1.GetServiceGraphResponse.instance_scope:type_name -> controlplane.v1.InstanceScope
+	26,  // 7: controlplane.v1.GetServiceGraphResponse.nodes:type_name -> controlplane.v1.GraphNode
+	29,  // 8: controlplane.v1.GetServiceGraphResponse.edges:type_name -> controlplane.v1.GraphEdge
+	30,  // 9: controlplane.v1.GetServiceGraphResponse.completeness:type_name -> controlplane.v1.GraphCompleteness
+	22,  // 10: controlplane.v1.GetServiceGraphResponse.effective_time_range:type_name -> controlplane.v1.TimeRange
+	155, // 11: controlplane.v1.GetServiceGraphResponse.instance_scope:type_name -> controlplane.v1.InstanceScope
 	0,   // 12: controlplane.v1.GraphNode.kind:type_name -> controlplane.v1.GraphNodeKind
 	1,   // 13: controlplane.v1.GraphEdge.kind:type_name -> controlplane.v1.GraphEdgeKind
 	2,   // 14: controlplane.v1.GraphEdge.evidence:type_name -> controlplane.v1.GraphEvidenceKind
-	26,  // 15: controlplane.v1.GraphEdge.duration:type_name -> controlplane.v1.GraphHistogram
-	27,  // 16: controlplane.v1.GraphEdge.exemplars:type_name -> controlplane.v1.GraphTraceExemplar
-	149, // 17: controlplane.v1.GraphEdge.first_seen:type_name -> google.protobuf.Timestamp
-	149, // 18: controlplane.v1.GraphEdge.last_seen:type_name -> google.protobuf.Timestamp
-	149, // 19: controlplane.v1.GraphCompleteness.aggregated_through:type_name -> google.protobuf.Timestamp
-	22,  // 20: controlplane.v1.GetServiceGraphCatalogRequest.scope:type_name -> controlplane.v1.QueryScope
+	27,  // 15: controlplane.v1.GraphEdge.duration:type_name -> controlplane.v1.GraphHistogram
+	28,  // 16: controlplane.v1.GraphEdge.exemplars:type_name -> controlplane.v1.GraphTraceExemplar
+	153, // 17: controlplane.v1.GraphEdge.first_seen:type_name -> google.protobuf.Timestamp
+	153, // 18: controlplane.v1.GraphEdge.last_seen:type_name -> google.protobuf.Timestamp
+	153, // 19: controlplane.v1.GraphCompleteness.aggregated_through:type_name -> google.protobuf.Timestamp
+	23,  // 20: controlplane.v1.GetServiceGraphCatalogRequest.scope:type_name -> controlplane.v1.QueryScope
 	2,   // 21: controlplane.v1.GraphRPCMethod.evidence:type_name -> controlplane.v1.GraphEvidenceKind
-	26,  // 22: controlplane.v1.GraphRPCMethod.duration:type_name -> controlplane.v1.GraphHistogram
-	31,  // 23: controlplane.v1.GetServiceGraphCatalogResponse.methods:type_name -> controlplane.v1.GraphRPCMethod
-	29,  // 24: controlplane.v1.GetServiceGraphCatalogResponse.completeness:type_name -> controlplane.v1.GraphCompleteness
-	32,  // 25: controlplane.v1.GetServiceGraphCatalogResponse.declared_catalogs:type_name -> controlplane.v1.GraphDeclaredCatalog
-	151, // 26: controlplane.v1.GetServiceGraphCatalogResponse.instance_scope:type_name -> controlplane.v1.InstanceScope
+	27,  // 22: controlplane.v1.GraphRPCMethod.duration:type_name -> controlplane.v1.GraphHistogram
+	32,  // 23: controlplane.v1.GetServiceGraphCatalogResponse.methods:type_name -> controlplane.v1.GraphRPCMethod
+	30,  // 24: controlplane.v1.GetServiceGraphCatalogResponse.completeness:type_name -> controlplane.v1.GraphCompleteness
+	33,  // 25: controlplane.v1.GetServiceGraphCatalogResponse.declared_catalogs:type_name -> controlplane.v1.GraphDeclaredCatalog
+	155, // 26: controlplane.v1.GetServiceGraphCatalogResponse.instance_scope:type_name -> controlplane.v1.InstanceScope
 	4,   // 27: controlplane.v1.AttributeFilter.op:type_name -> controlplane.v1.AttributeOp
-	149, // 28: controlplane.v1.TimePoint.time:type_name -> google.protobuf.Timestamp
-	22,  // 29: controlplane.v1.SearchLogsRequest.scope:type_name -> controlplane.v1.QueryScope
+	153, // 28: controlplane.v1.TimePoint.time:type_name -> google.protobuf.Timestamp
+	23,  // 29: controlplane.v1.SearchLogsRequest.scope:type_name -> controlplane.v1.QueryScope
 	3,   // 30: controlplane.v1.SearchLogsRequest.order:type_name -> controlplane.v1.SortOrder
-	38,  // 31: controlplane.v1.SearchLogsResponse.logs:type_name -> controlplane.v1.LogRecord
-	151, // 32: controlplane.v1.SearchLogsResponse.instance_scope:type_name -> controlplane.v1.InstanceScope
-	21,  // 33: controlplane.v1.SearchLogsResponse.effective_time_range:type_name -> controlplane.v1.TimeRange
-	149, // 34: controlplane.v1.LogRecord.timestamp:type_name -> google.protobuf.Timestamp
-	135, // 35: controlplane.v1.LogRecord.attributes:type_name -> controlplane.v1.LogRecord.AttributesEntry
-	136, // 36: controlplane.v1.LogRecord.resource_attributes:type_name -> controlplane.v1.LogRecord.ResourceAttributesEntry
-	22,  // 37: controlplane.v1.ListTracesRequest.scope:type_name -> controlplane.v1.QueryScope
+	39,  // 31: controlplane.v1.SearchLogsResponse.logs:type_name -> controlplane.v1.LogRecord
+	155, // 32: controlplane.v1.SearchLogsResponse.instance_scope:type_name -> controlplane.v1.InstanceScope
+	22,  // 33: controlplane.v1.SearchLogsResponse.effective_time_range:type_name -> controlplane.v1.TimeRange
+	153, // 34: controlplane.v1.LogRecord.timestamp:type_name -> google.protobuf.Timestamp
+	139, // 35: controlplane.v1.LogRecord.attributes:type_name -> controlplane.v1.LogRecord.AttributesEntry
+	140, // 36: controlplane.v1.LogRecord.resource_attributes:type_name -> controlplane.v1.LogRecord.ResourceAttributesEntry
+	23,  // 37: controlplane.v1.ListTracesRequest.scope:type_name -> controlplane.v1.QueryScope
 	5,   // 38: controlplane.v1.ListTracesRequest.order:type_name -> controlplane.v1.TraceOrder
-	42,  // 39: controlplane.v1.ListTracesResponse.traces:type_name -> controlplane.v1.TraceSummary
-	43,  // 40: controlplane.v1.ListTracesResponse.red:type_name -> controlplane.v1.TraceRedSummary
-	41,  // 41: controlplane.v1.ListTracesResponse.red_groups:type_name -> controlplane.v1.TraceRedGroup
-	151, // 42: controlplane.v1.ListTracesResponse.instance_scope:type_name -> controlplane.v1.InstanceScope
-	21,  // 43: controlplane.v1.ListTracesResponse.effective_time_range:type_name -> controlplane.v1.TimeRange
-	137, // 44: controlplane.v1.TraceRedGroup.group:type_name -> controlplane.v1.TraceRedGroup.GroupEntry
-	43,  // 45: controlplane.v1.TraceRedGroup.red:type_name -> controlplane.v1.TraceRedSummary
-	149, // 46: controlplane.v1.TraceSummary.start_time:type_name -> google.protobuf.Timestamp
-	152, // 47: controlplane.v1.TraceSummary.client:type_name -> controlplane.v1.ClientContext
-	153, // 48: controlplane.v1.TraceSummary.backend_builds:type_name -> controlplane.v1.ServiceBuild
-	22,  // 49: controlplane.v1.GetTraceRequest.scope:type_name -> controlplane.v1.QueryScope
-	47,  // 50: controlplane.v1.GetTraceResponse.spans:type_name -> controlplane.v1.Span
-	46,  // 51: controlplane.v1.GetTraceResponse.related_traces:type_name -> controlplane.v1.RelatedTrace
-	151, // 52: controlplane.v1.GetTraceResponse.instance_scope:type_name -> controlplane.v1.InstanceScope
-	149, // 53: controlplane.v1.Span.start_time:type_name -> google.protobuf.Timestamp
-	138, // 54: controlplane.v1.Span.attributes:type_name -> controlplane.v1.Span.AttributesEntry
-	139, // 55: controlplane.v1.Span.resource_attributes:type_name -> controlplane.v1.Span.ResourceAttributesEntry
-	48,  // 56: controlplane.v1.Span.events:type_name -> controlplane.v1.SpanEvent
-	49,  // 57: controlplane.v1.Span.links:type_name -> controlplane.v1.SpanLink
-	149, // 58: controlplane.v1.SpanEvent.time:type_name -> google.protobuf.Timestamp
-	140, // 59: controlplane.v1.SpanEvent.attributes:type_name -> controlplane.v1.SpanEvent.AttributesEntry
-	22,  // 60: controlplane.v1.ListMetricsRequest.scope:type_name -> controlplane.v1.QueryScope
-	52,  // 61: controlplane.v1.ListMetricsResponse.metrics:type_name -> controlplane.v1.MetricInfo
-	151, // 62: controlplane.v1.ListMetricsResponse.instance_scope:type_name -> controlplane.v1.InstanceScope
-	6,   // 63: controlplane.v1.MetricInfo.type:type_name -> controlplane.v1.MetricType
-	7,   // 64: controlplane.v1.MetricInfo.temporality:type_name -> controlplane.v1.MetricTemporality
-	149, // 65: controlplane.v1.MetricInfo.last_seen:type_name -> google.protobuf.Timestamp
-	53,  // 66: controlplane.v1.MetricInfo.declared_attributes:type_name -> controlplane.v1.MetricAttributeSpec
-	22,  // 67: controlplane.v1.GetMetricRequest.scope:type_name -> controlplane.v1.QueryScope
-	6,   // 68: controlplane.v1.GetMetricRequest.metric_type:type_name -> controlplane.v1.MetricType
-	52,  // 69: controlplane.v1.GetMetricResponse.info:type_name -> controlplane.v1.MetricInfo
-	56,  // 70: controlplane.v1.GetMetricResponse.attributes:type_name -> controlplane.v1.MetricAttribute
-	151, // 71: controlplane.v1.GetMetricResponse.instance_scope:type_name -> controlplane.v1.InstanceScope
-	22,  // 72: controlplane.v1.ListMetricExemplarsRequest.scope:type_name -> controlplane.v1.QueryScope
-	6,   // 73: controlplane.v1.ListMetricExemplarsRequest.metric_type:type_name -> controlplane.v1.MetricType
-	112, // 74: controlplane.v1.ListMetricExemplarsRequest.where:type_name -> controlplane.v1.PanelPredicate
-	141, // 75: controlplane.v1.ListMetricExemplarsRequest.group:type_name -> controlplane.v1.ListMetricExemplarsRequest.GroupEntry
-	21,  // 76: controlplane.v1.ListMetricExemplarsRequest.time_range:type_name -> controlplane.v1.TimeRange
-	59,  // 77: controlplane.v1.ListMetricExemplarsResponse.exemplars:type_name -> controlplane.v1.MetricExemplar
-	151, // 78: controlplane.v1.ListMetricExemplarsResponse.instance_scope:type_name -> controlplane.v1.InstanceScope
-	149, // 79: controlplane.v1.MetricExemplar.time:type_name -> google.protobuf.Timestamp
-	142, // 80: controlplane.v1.MetricExemplar.attributes:type_name -> controlplane.v1.MetricExemplar.AttributesEntry
-	22,  // 81: controlplane.v1.GetServiceOverviewRequest.scope:type_name -> controlplane.v1.QueryScope
-	62,  // 82: controlplane.v1.GetServiceOverviewResponse.services:type_name -> controlplane.v1.ServiceOverview
-	151, // 83: controlplane.v1.GetServiceOverviewResponse.instance_scope:type_name -> controlplane.v1.InstanceScope
-	35,  // 84: controlplane.v1.ServiceOverview.request_trend:type_name -> controlplane.v1.TimePoint
-	35,  // 85: controlplane.v1.ServiceOverview.error_trend:type_name -> controlplane.v1.TimePoint
-	143, // 86: controlplane.v1.ServiceOverview.group:type_name -> controlplane.v1.ServiceOverview.GroupEntry
-	22,  // 87: controlplane.v1.GetFlamegraphRequest.scope:type_name -> controlplane.v1.QueryScope
-	151, // 88: controlplane.v1.GetFlamegraphResponse.instance_scope:type_name -> controlplane.v1.InstanceScope
-	22,  // 89: controlplane.v1.ExportPGOProfileRequest.scope:type_name -> controlplane.v1.QueryScope
-	149, // 90: controlplane.v1.ExportPGOProfileResponse.oldest:type_name -> google.protobuf.Timestamp
-	149, // 91: controlplane.v1.ExportPGOProfileResponse.newest:type_name -> google.protobuf.Timestamp
-	22,  // 92: controlplane.v1.ListAttributeValuesRequest.scope:type_name -> controlplane.v1.QueryScope
-	8,   // 93: controlplane.v1.ListAttributeValuesRequest.signal:type_name -> controlplane.v1.Signal
-	69,  // 94: controlplane.v1.ListAttributeValuesResponse.values:type_name -> controlplane.v1.AttributeValue
-	151, // 95: controlplane.v1.ListAttributeValuesResponse.instance_scope:type_name -> controlplane.v1.InstanceScope
-	22,  // 96: controlplane.v1.GetServiceSignalsRequest.scope:type_name -> controlplane.v1.QueryScope
-	72,  // 97: controlplane.v1.GetServiceSignalsResponse.services:type_name -> controlplane.v1.ServiceSignals
-	151, // 98: controlplane.v1.GetServiceSignalsResponse.instance_scope:type_name -> controlplane.v1.InstanceScope
-	22,  // 99: controlplane.v1.ListWorkloadsRequest.scope:type_name -> controlplane.v1.QueryScope
-	75,  // 100: controlplane.v1.ListWorkloadsResponse.workloads:type_name -> controlplane.v1.Workload
-	78,  // 101: controlplane.v1.ListWorkloadsResponse.jobs:type_name -> controlplane.v1.WorkloadJob
-	151, // 102: controlplane.v1.ListWorkloadsResponse.instance_scope:type_name -> controlplane.v1.InstanceScope
-	79,  // 103: controlplane.v1.Workload.containers:type_name -> controlplane.v1.WorkloadContainer
-	81,  // 104: controlplane.v1.Workload.latest_warning:type_name -> controlplane.v1.WorkloadEvent
-	154, // 105: controlplane.v1.Workload.kind:type_name -> controlplane.v1.WorkloadKind
-	10,  // 106: controlplane.v1.Workload.health:type_name -> controlplane.v1.WorkloadHealth
-	11,  // 107: controlplane.v1.Workload.release_basis:type_name -> controlplane.v1.WorkloadReleaseBasis
-	77,  // 108: controlplane.v1.Workload.pods:type_name -> controlplane.v1.WorkloadPod
-	155, // 109: controlplane.v1.Workload.declared:type_name -> controlplane.v1.DeclaredWorkload
-	9,   // 110: controlplane.v1.Workload.health_cause:type_name -> controlplane.v1.WorkloadCause
-	149, // 111: controlplane.v1.Workload.health_since:type_name -> google.protobuf.Timestamp
-	149, // 112: controlplane.v1.Workload.next_run_at:type_name -> google.protobuf.Timestamp
-	156, // 113: controlplane.v1.Workload.suspend_reason:type_name -> controlplane.v1.DeploySuspendReason
-	149, // 114: controlplane.v1.WorkloadHealthChange.at:type_name -> google.protobuf.Timestamp
-	10,  // 115: controlplane.v1.WorkloadHealthChange.from:type_name -> controlplane.v1.WorkloadHealth
-	10,  // 116: controlplane.v1.WorkloadHealthChange.to:type_name -> controlplane.v1.WorkloadHealth
-	9,   // 117: controlplane.v1.WorkloadHealthChange.cause:type_name -> controlplane.v1.WorkloadCause
-	12,  // 118: controlplane.v1.WorkloadPod.state:type_name -> controlplane.v1.WorkloadPodState
-	149, // 119: controlplane.v1.WorkloadPod.last_exit_at:type_name -> google.protobuf.Timestamp
-	149, // 120: controlplane.v1.WorkloadPod.first_seen:type_name -> google.protobuf.Timestamp
-	149, // 121: controlplane.v1.WorkloadPod.last_seen:type_name -> google.protobuf.Timestamp
-	81,  // 122: controlplane.v1.WorkloadPod.latest_warning:type_name -> controlplane.v1.WorkloadEvent
-	80,  // 123: controlplane.v1.WorkloadPod.cpu:type_name -> controlplane.v1.ResourceUsage
-	80,  // 124: controlplane.v1.WorkloadPod.memory:type_name -> controlplane.v1.ResourceUsage
-	79,  // 125: controlplane.v1.WorkloadPod.containers:type_name -> controlplane.v1.WorkloadContainer
-	13,  // 126: controlplane.v1.WorkloadJob.result:type_name -> controlplane.v1.WorkloadJobResult
-	149, // 127: controlplane.v1.WorkloadJob.started_at:type_name -> google.protobuf.Timestamp
-	149, // 128: controlplane.v1.WorkloadJob.finished_at:type_name -> google.protobuf.Timestamp
-	149, // 129: controlplane.v1.WorkloadContainer.last_terminated_at:type_name -> google.protobuf.Timestamp
-	80,  // 130: controlplane.v1.WorkloadContainer.cpu:type_name -> controlplane.v1.ResourceUsage
-	80,  // 131: controlplane.v1.WorkloadContainer.memory:type_name -> controlplane.v1.ResourceUsage
-	149, // 132: controlplane.v1.WorkloadEvent.time:type_name -> google.protobuf.Timestamp
-	22,  // 133: controlplane.v1.GetWorkloadRequest.scope:type_name -> controlplane.v1.QueryScope
-	84,  // 134: controlplane.v1.GetWorkloadResponse.series:type_name -> controlplane.v1.WorkloadSeries
-	81,  // 135: controlplane.v1.GetWorkloadResponse.events:type_name -> controlplane.v1.WorkloadEvent
-	88,  // 136: controlplane.v1.GetWorkloadResponse.image_changes:type_name -> controlplane.v1.ImageChange
-	89,  // 137: controlplane.v1.GetWorkloadResponse.version_changes:type_name -> controlplane.v1.VersionChange
-	75,  // 138: controlplane.v1.GetWorkloadResponse.workloads:type_name -> controlplane.v1.Workload
-	76,  // 139: controlplane.v1.GetWorkloadResponse.health_changes:type_name -> controlplane.v1.WorkloadHealthChange
-	151, // 140: controlplane.v1.GetWorkloadResponse.instance_scope:type_name -> controlplane.v1.InstanceScope
-	14,  // 141: controlplane.v1.WorkloadSeries.metric:type_name -> controlplane.v1.WorkloadMetric
-	35,  // 142: controlplane.v1.WorkloadSeries.points:type_name -> controlplane.v1.TimePoint
-	22,  // 143: controlplane.v1.GetManagedDatabaseMetricsRequest.scope:type_name -> controlplane.v1.QueryScope
-	87,  // 144: controlplane.v1.GetManagedDatabaseMetricsResponse.series:type_name -> controlplane.v1.ManagedDatabaseSeries
-	15,  // 145: controlplane.v1.ManagedDatabaseSeries.metric:type_name -> controlplane.v1.ManagedDatabaseMetric
-	35,  // 146: controlplane.v1.ManagedDatabaseSeries.points:type_name -> controlplane.v1.TimePoint
-	149, // 147: controlplane.v1.ImageChange.first_seen:type_name -> google.protobuf.Timestamp
-	149, // 148: controlplane.v1.ImageChange.last_seen:type_name -> google.protobuf.Timestamp
-	149, // 149: controlplane.v1.VersionChange.first_seen:type_name -> google.protobuf.Timestamp
-	149, // 150: controlplane.v1.VersionChange.last_seen:type_name -> google.protobuf.Timestamp
-	22,  // 151: controlplane.v1.QueryPanelRequest.scope:type_name -> controlplane.v1.QueryScope
-	109, // 152: controlplane.v1.QueryPanelRequest.panel:type_name -> controlplane.v1.Panel
-	112, // 153: controlplane.v1.QueryPanelRequest.filters:type_name -> controlplane.v1.PanelPredicate
-	91,  // 154: controlplane.v1.QueryPanelRequest.panel_ref:type_name -> controlplane.v1.PanelRef
-	144, // 155: controlplane.v1.CompiledStatement.params:type_name -> controlplane.v1.CompiledStatement.ParamsEntry
-	149, // 156: controlplane.v1.HeatmapCell.time:type_name -> google.protobuf.Timestamp
-	100, // 157: controlplane.v1.QueryPanelResponse.series:type_name -> controlplane.v1.PanelSeriesResult
-	101, // 158: controlplane.v1.QueryPanelResponse.rows:type_name -> controlplane.v1.PanelTableRow
-	97,  // 159: controlplane.v1.QueryPanelResponse.funnel_steps:type_name -> controlplane.v1.FunnelStepResult
-	98,  // 160: controlplane.v1.QueryPanelResponse.issues:type_name -> controlplane.v1.PanelIssue
-	99,  // 161: controlplane.v1.QueryPanelResponse.sessions:type_name -> controlplane.v1.PanelSession
-	92,  // 162: controlplane.v1.QueryPanelResponse.compiled_sql:type_name -> controlplane.v1.CompiledStatement
-	93,  // 163: controlplane.v1.QueryPanelResponse.heatmap:type_name -> controlplane.v1.HeatmapCell
-	94,  // 164: controlplane.v1.QueryPanelResponse.sql_columns:type_name -> controlplane.v1.SqlColumn
-	96,  // 165: controlplane.v1.QueryPanelResponse.series_meta:type_name -> controlplane.v1.PanelSeriesMeta
-	109, // 166: controlplane.v1.QueryPanelResponse.panel:type_name -> controlplane.v1.Panel
-	151, // 167: controlplane.v1.QueryPanelResponse.instance_scope:type_name -> controlplane.v1.InstanceScope
-	6,   // 168: controlplane.v1.PanelSeriesMeta.metric_type:type_name -> controlplane.v1.MetricType
-	7,   // 169: controlplane.v1.PanelSeriesMeta.temporality:type_name -> controlplane.v1.MetricTemporality
-	149, // 170: controlplane.v1.PanelIssue.first_seen:type_name -> google.protobuf.Timestamp
-	149, // 171: controlplane.v1.PanelIssue.last_seen:type_name -> google.protobuf.Timestamp
-	149, // 172: controlplane.v1.PanelSession.start:type_name -> google.protobuf.Timestamp
-	149, // 173: controlplane.v1.PanelSession.end:type_name -> google.protobuf.Timestamp
-	145, // 174: controlplane.v1.PanelSeriesResult.group:type_name -> controlplane.v1.PanelSeriesResult.GroupEntry
-	35,  // 175: controlplane.v1.PanelSeriesResult.points:type_name -> controlplane.v1.TimePoint
-	146, // 176: controlplane.v1.PanelTableRow.group:type_name -> controlplane.v1.PanelTableRow.GroupEntry
-	22,  // 177: controlplane.v1.GetDashboardsRequest.scope:type_name -> controlplane.v1.QueryScope
-	104, // 178: controlplane.v1.GetDashboardsResponse.spec:type_name -> controlplane.v1.DashboardSpec
-	151, // 179: controlplane.v1.GetDashboardsResponse.instance_scope:type_name -> controlplane.v1.InstanceScope
-	105, // 180: controlplane.v1.DashboardSpec.dashboards:type_name -> controlplane.v1.Dashboard
-	113, // 181: controlplane.v1.DashboardSpec.saved_searches:type_name -> controlplane.v1.SavedSearch
-	114, // 182: controlplane.v1.DashboardSpec.alerts:type_name -> controlplane.v1.DashboardAlert
-	107, // 183: controlplane.v1.Dashboard.filters:type_name -> controlplane.v1.DashboardFilter
-	109, // 184: controlplane.v1.Dashboard.panels:type_name -> controlplane.v1.Panel
-	108, // 185: controlplane.v1.Dashboard.annotations:type_name -> controlplane.v1.DashboardAnnotation
-	106, // 186: controlplane.v1.Dashboard.sections:type_name -> controlplane.v1.DashboardSection
-	111, // 187: controlplane.v1.Panel.series:type_name -> controlplane.v1.PanelSeries
-	112, // 188: controlplane.v1.Panel.where:type_name -> controlplane.v1.PanelPredicate
-	110, // 189: controlplane.v1.Panel.funnel:type_name -> controlplane.v1.PanelFunnel
-	112, // 190: controlplane.v1.PanelSeries.where:type_name -> controlplane.v1.PanelPredicate
-	112, // 191: controlplane.v1.SavedSearch.where:type_name -> controlplane.v1.PanelPredicate
-	16,  // 192: controlplane.v1.QueryQuotaExhausted.limit:type_name -> controlplane.v1.QueryQuotaLimit
-	149, // 193: controlplane.v1.QueryQuotaExhausted.resets_at:type_name -> google.protobuf.Timestamp
-	22,  // 194: controlplane.v1.GetReleaseHealthRequest.scope:type_name -> controlplane.v1.QueryScope
-	157, // 195: controlplane.v1.GetReleaseHealthRequest.window:type_name -> google.protobuf.Duration
-	147, // 196: controlplane.v1.GetReleaseHealthRequest.threshold_overrides:type_name -> controlplane.v1.GetReleaseHealthRequest.ThresholdOverridesEntry
-	118, // 197: controlplane.v1.GetReleaseHealthResponse.promotion:type_name -> controlplane.v1.ReleasePromotionRef
-	21,  // 198: controlplane.v1.GetReleaseHealthResponse.before:type_name -> controlplane.v1.TimeRange
-	21,  // 199: controlplane.v1.GetReleaseHealthResponse.after:type_name -> controlplane.v1.TimeRange
-	119, // 200: controlplane.v1.GetReleaseHealthResponse.services:type_name -> controlplane.v1.ServiceHealthDelta
-	158, // 201: controlplane.v1.GetReleaseHealthResponse.new_issues:type_name -> controlplane.v1.Issue
-	158, // 202: controlplane.v1.GetReleaseHealthResponse.regressed_issues:type_name -> controlplane.v1.Issue
-	123, // 203: controlplane.v1.GetReleaseHealthResponse.firing_alerts:type_name -> controlplane.v1.ReleaseAlertRef
-	124, // 204: controlplane.v1.GetReleaseHealthResponse.workload_findings:type_name -> controlplane.v1.WorkloadFinding
-	17,  // 205: controlplane.v1.GetReleaseHealthResponse.verdict:type_name -> controlplane.v1.ReleaseVerdict
-	125, // 206: controlplane.v1.GetReleaseHealthResponse.findings:type_name -> controlplane.v1.ReleaseFinding
-	126, // 207: controlplane.v1.GetReleaseHealthResponse.thresholds:type_name -> controlplane.v1.EffectiveThreshold
-	151, // 208: controlplane.v1.GetReleaseHealthResponse.instance_scope:type_name -> controlplane.v1.InstanceScope
-	123, // 209: controlplane.v1.GetReleaseHealthResponse.baseline_alerts:type_name -> controlplane.v1.ReleaseAlertRef
-	149, // 210: controlplane.v1.ReleasePromotionRef.promoted_at:type_name -> google.protobuf.Timestamp
-	149, // 211: controlplane.v1.ReleasePromotionRef.live_at:type_name -> google.protobuf.Timestamp
-	120, // 212: controlplane.v1.ServiceHealthDelta.before:type_name -> controlplane.v1.ServiceWindowStats
-	120, // 213: controlplane.v1.ServiceHealthDelta.after:type_name -> controlplane.v1.ServiceWindowStats
-	121, // 214: controlplane.v1.ServiceHealthDelta.browser:type_name -> controlplane.v1.BrowserHealthDelta
-	122, // 215: controlplane.v1.BrowserHealthDelta.before:type_name -> controlplane.v1.BrowserWindowStats
-	122, // 216: controlplane.v1.BrowserHealthDelta.after:type_name -> controlplane.v1.BrowserWindowStats
-	149, // 217: controlplane.v1.ReleaseAlertRef.firing_at:type_name -> google.protobuf.Timestamp
-	148, // 218: controlplane.v1.ReleaseAlertRef.labels:type_name -> controlplane.v1.ReleaseAlertRef.LabelsEntry
-	18,  // 219: controlplane.v1.ReleaseFinding.code:type_name -> controlplane.v1.ReleaseFindingCode
-	129, // 220: controlplane.v1.ListFrontendReplayResponse.frontends:type_name -> controlplane.v1.FrontendReplay
-	19,  // 221: controlplane.v1.FrontendReplay.state:type_name -> controlplane.v1.FrontendReplayState
-	20,  // 222: controlplane.v1.FrontendReplay.source:type_name -> controlplane.v1.FrontendReplaySource
-	22,  // 223: controlplane.v1.GetUserActivityRequest.scope:type_name -> controlplane.v1.QueryScope
-	134, // 224: controlplane.v1.GetUserActivityResponse.envs:type_name -> controlplane.v1.EnvUserActivity
-	132, // 225: controlplane.v1.EnvUserActivity.current:type_name -> controlplane.v1.UserActivityCounts
-	132, // 226: controlplane.v1.EnvUserActivity.previous:type_name -> controlplane.v1.UserActivityCounts
-	133, // 227: controlplane.v1.EnvUserActivity.days:type_name -> controlplane.v1.UserActivityDay
-	149, // 228: controlplane.v1.EnvUserActivity.first_event_at:type_name -> google.protobuf.Timestamp
-	149, // 229: controlplane.v1.EnvUserActivity.new_decided_from:type_name -> google.protobuf.Timestamp
-	149, // 230: controlplane.v1.EnvUserActivity.previous_new_decided_from:type_name -> google.protobuf.Timestamp
-	36,  // 231: controlplane.v1.ObservabilityService.SearchLogs:input_type -> controlplane.v1.SearchLogsRequest
-	39,  // 232: controlplane.v1.ObservabilityService.ListTraces:input_type -> controlplane.v1.ListTracesRequest
-	44,  // 233: controlplane.v1.ObservabilityService.GetTrace:input_type -> controlplane.v1.GetTraceRequest
-	50,  // 234: controlplane.v1.ObservabilityService.ListMetrics:input_type -> controlplane.v1.ListMetricsRequest
-	54,  // 235: controlplane.v1.ObservabilityService.GetMetric:input_type -> controlplane.v1.GetMetricRequest
-	57,  // 236: controlplane.v1.ObservabilityService.ListMetricExemplars:input_type -> controlplane.v1.ListMetricExemplarsRequest
-	23,  // 237: controlplane.v1.ObservabilityService.GetServiceGraph:input_type -> controlplane.v1.GetServiceGraphRequest
-	30,  // 238: controlplane.v1.ObservabilityService.GetServiceGraphCatalog:input_type -> controlplane.v1.GetServiceGraphCatalogRequest
-	60,  // 239: controlplane.v1.ObservabilityService.GetServiceOverview:input_type -> controlplane.v1.GetServiceOverviewRequest
-	63,  // 240: controlplane.v1.ObservabilityService.GetFlamegraph:input_type -> controlplane.v1.GetFlamegraphRequest
-	65,  // 241: controlplane.v1.ObservabilityService.ExportPGOProfile:input_type -> controlplane.v1.ExportPGOProfileRequest
-	90,  // 242: controlplane.v1.ObservabilityService.QueryPanel:input_type -> controlplane.v1.QueryPanelRequest
-	67,  // 243: controlplane.v1.ObservabilityService.ListAttributeValues:input_type -> controlplane.v1.ListAttributeValuesRequest
-	70,  // 244: controlplane.v1.ObservabilityService.GetServiceSignals:input_type -> controlplane.v1.GetServiceSignalsRequest
-	73,  // 245: controlplane.v1.ObservabilityService.ListWorkloads:input_type -> controlplane.v1.ListWorkloadsRequest
-	82,  // 246: controlplane.v1.ObservabilityService.GetWorkload:input_type -> controlplane.v1.GetWorkloadRequest
-	85,  // 247: controlplane.v1.ObservabilityService.GetManagedDatabaseMetrics:input_type -> controlplane.v1.GetManagedDatabaseMetricsRequest
-	102, // 248: controlplane.v1.ObservabilityService.GetDashboards:input_type -> controlplane.v1.GetDashboardsRequest
-	116, // 249: controlplane.v1.ObservabilityService.GetReleaseHealth:input_type -> controlplane.v1.GetReleaseHealthRequest
-	130, // 250: controlplane.v1.ObservabilityService.GetUserActivity:input_type -> controlplane.v1.GetUserActivityRequest
-	127, // 251: controlplane.v1.ObservabilityService.ListFrontendReplay:input_type -> controlplane.v1.ListFrontendReplayRequest
-	37,  // 252: controlplane.v1.ObservabilityService.SearchLogs:output_type -> controlplane.v1.SearchLogsResponse
-	40,  // 253: controlplane.v1.ObservabilityService.ListTraces:output_type -> controlplane.v1.ListTracesResponse
-	45,  // 254: controlplane.v1.ObservabilityService.GetTrace:output_type -> controlplane.v1.GetTraceResponse
-	51,  // 255: controlplane.v1.ObservabilityService.ListMetrics:output_type -> controlplane.v1.ListMetricsResponse
-	55,  // 256: controlplane.v1.ObservabilityService.GetMetric:output_type -> controlplane.v1.GetMetricResponse
-	58,  // 257: controlplane.v1.ObservabilityService.ListMetricExemplars:output_type -> controlplane.v1.ListMetricExemplarsResponse
-	24,  // 258: controlplane.v1.ObservabilityService.GetServiceGraph:output_type -> controlplane.v1.GetServiceGraphResponse
-	33,  // 259: controlplane.v1.ObservabilityService.GetServiceGraphCatalog:output_type -> controlplane.v1.GetServiceGraphCatalogResponse
-	61,  // 260: controlplane.v1.ObservabilityService.GetServiceOverview:output_type -> controlplane.v1.GetServiceOverviewResponse
-	64,  // 261: controlplane.v1.ObservabilityService.GetFlamegraph:output_type -> controlplane.v1.GetFlamegraphResponse
-	66,  // 262: controlplane.v1.ObservabilityService.ExportPGOProfile:output_type -> controlplane.v1.ExportPGOProfileResponse
-	95,  // 263: controlplane.v1.ObservabilityService.QueryPanel:output_type -> controlplane.v1.QueryPanelResponse
-	68,  // 264: controlplane.v1.ObservabilityService.ListAttributeValues:output_type -> controlplane.v1.ListAttributeValuesResponse
-	71,  // 265: controlplane.v1.ObservabilityService.GetServiceSignals:output_type -> controlplane.v1.GetServiceSignalsResponse
-	74,  // 266: controlplane.v1.ObservabilityService.ListWorkloads:output_type -> controlplane.v1.ListWorkloadsResponse
-	83,  // 267: controlplane.v1.ObservabilityService.GetWorkload:output_type -> controlplane.v1.GetWorkloadResponse
-	86,  // 268: controlplane.v1.ObservabilityService.GetManagedDatabaseMetrics:output_type -> controlplane.v1.GetManagedDatabaseMetricsResponse
-	103, // 269: controlplane.v1.ObservabilityService.GetDashboards:output_type -> controlplane.v1.GetDashboardsResponse
-	117, // 270: controlplane.v1.ObservabilityService.GetReleaseHealth:output_type -> controlplane.v1.GetReleaseHealthResponse
-	131, // 271: controlplane.v1.ObservabilityService.GetUserActivity:output_type -> controlplane.v1.GetUserActivityResponse
-	128, // 272: controlplane.v1.ObservabilityService.ListFrontendReplay:output_type -> controlplane.v1.ListFrontendReplayResponse
-	252, // [252:273] is the sub-list for method output_type
-	231, // [231:252] is the sub-list for method input_type
-	231, // [231:231] is the sub-list for extension type_name
-	231, // [231:231] is the sub-list for extension extendee
-	0,   // [0:231] is the sub-list for field type_name
+	43,  // 39: controlplane.v1.ListTracesResponse.traces:type_name -> controlplane.v1.TraceSummary
+	44,  // 40: controlplane.v1.ListTracesResponse.red:type_name -> controlplane.v1.TraceRedSummary
+	42,  // 41: controlplane.v1.ListTracesResponse.red_groups:type_name -> controlplane.v1.TraceRedGroup
+	155, // 42: controlplane.v1.ListTracesResponse.instance_scope:type_name -> controlplane.v1.InstanceScope
+	22,  // 43: controlplane.v1.ListTracesResponse.effective_time_range:type_name -> controlplane.v1.TimeRange
+	141, // 44: controlplane.v1.TraceRedGroup.group:type_name -> controlplane.v1.TraceRedGroup.GroupEntry
+	44,  // 45: controlplane.v1.TraceRedGroup.red:type_name -> controlplane.v1.TraceRedSummary
+	153, // 46: controlplane.v1.TraceSummary.start_time:type_name -> google.protobuf.Timestamp
+	156, // 47: controlplane.v1.TraceSummary.client:type_name -> controlplane.v1.ClientContext
+	157, // 48: controlplane.v1.TraceSummary.backend_builds:type_name -> controlplane.v1.ServiceBuild
+	23,  // 49: controlplane.v1.GetTraceRequest.scope:type_name -> controlplane.v1.QueryScope
+	48,  // 50: controlplane.v1.GetTraceResponse.spans:type_name -> controlplane.v1.Span
+	47,  // 51: controlplane.v1.GetTraceResponse.related_traces:type_name -> controlplane.v1.RelatedTrace
+	155, // 52: controlplane.v1.GetTraceResponse.instance_scope:type_name -> controlplane.v1.InstanceScope
+	153, // 53: controlplane.v1.Span.start_time:type_name -> google.protobuf.Timestamp
+	142, // 54: controlplane.v1.Span.attributes:type_name -> controlplane.v1.Span.AttributesEntry
+	143, // 55: controlplane.v1.Span.resource_attributes:type_name -> controlplane.v1.Span.ResourceAttributesEntry
+	49,  // 56: controlplane.v1.Span.events:type_name -> controlplane.v1.SpanEvent
+	50,  // 57: controlplane.v1.Span.links:type_name -> controlplane.v1.SpanLink
+	153, // 58: controlplane.v1.SpanEvent.time:type_name -> google.protobuf.Timestamp
+	144, // 59: controlplane.v1.SpanEvent.attributes:type_name -> controlplane.v1.SpanEvent.AttributesEntry
+	23,  // 60: controlplane.v1.ListAISessionsRequest.scope:type_name -> controlplane.v1.QueryScope
+	6,   // 61: controlplane.v1.ListAISessionsRequest.group_by:type_name -> controlplane.v1.AISessionGrouping
+	53,  // 62: controlplane.v1.ListAISessionsResponse.sessions:type_name -> controlplane.v1.AISessionSummary
+	155, // 63: controlplane.v1.ListAISessionsResponse.instance_scope:type_name -> controlplane.v1.InstanceScope
+	22,  // 64: controlplane.v1.ListAISessionsResponse.effective_time_range:type_name -> controlplane.v1.TimeRange
+	153, // 65: controlplane.v1.AISessionSummary.first_seen:type_name -> google.protobuf.Timestamp
+	153, // 66: controlplane.v1.AISessionSummary.last_seen:type_name -> google.protobuf.Timestamp
+	23,  // 67: controlplane.v1.ListMetricsRequest.scope:type_name -> controlplane.v1.QueryScope
+	56,  // 68: controlplane.v1.ListMetricsResponse.metrics:type_name -> controlplane.v1.MetricInfo
+	155, // 69: controlplane.v1.ListMetricsResponse.instance_scope:type_name -> controlplane.v1.InstanceScope
+	7,   // 70: controlplane.v1.MetricInfo.type:type_name -> controlplane.v1.MetricType
+	8,   // 71: controlplane.v1.MetricInfo.temporality:type_name -> controlplane.v1.MetricTemporality
+	153, // 72: controlplane.v1.MetricInfo.last_seen:type_name -> google.protobuf.Timestamp
+	57,  // 73: controlplane.v1.MetricInfo.declared_attributes:type_name -> controlplane.v1.MetricAttributeSpec
+	23,  // 74: controlplane.v1.GetMetricRequest.scope:type_name -> controlplane.v1.QueryScope
+	7,   // 75: controlplane.v1.GetMetricRequest.metric_type:type_name -> controlplane.v1.MetricType
+	56,  // 76: controlplane.v1.GetMetricResponse.info:type_name -> controlplane.v1.MetricInfo
+	60,  // 77: controlplane.v1.GetMetricResponse.attributes:type_name -> controlplane.v1.MetricAttribute
+	155, // 78: controlplane.v1.GetMetricResponse.instance_scope:type_name -> controlplane.v1.InstanceScope
+	23,  // 79: controlplane.v1.ListMetricExemplarsRequest.scope:type_name -> controlplane.v1.QueryScope
+	7,   // 80: controlplane.v1.ListMetricExemplarsRequest.metric_type:type_name -> controlplane.v1.MetricType
+	116, // 81: controlplane.v1.ListMetricExemplarsRequest.where:type_name -> controlplane.v1.PanelPredicate
+	145, // 82: controlplane.v1.ListMetricExemplarsRequest.group:type_name -> controlplane.v1.ListMetricExemplarsRequest.GroupEntry
+	22,  // 83: controlplane.v1.ListMetricExemplarsRequest.time_range:type_name -> controlplane.v1.TimeRange
+	63,  // 84: controlplane.v1.ListMetricExemplarsResponse.exemplars:type_name -> controlplane.v1.MetricExemplar
+	155, // 85: controlplane.v1.ListMetricExemplarsResponse.instance_scope:type_name -> controlplane.v1.InstanceScope
+	153, // 86: controlplane.v1.MetricExemplar.time:type_name -> google.protobuf.Timestamp
+	146, // 87: controlplane.v1.MetricExemplar.attributes:type_name -> controlplane.v1.MetricExemplar.AttributesEntry
+	23,  // 88: controlplane.v1.GetServiceOverviewRequest.scope:type_name -> controlplane.v1.QueryScope
+	66,  // 89: controlplane.v1.GetServiceOverviewResponse.services:type_name -> controlplane.v1.ServiceOverview
+	155, // 90: controlplane.v1.GetServiceOverviewResponse.instance_scope:type_name -> controlplane.v1.InstanceScope
+	36,  // 91: controlplane.v1.ServiceOverview.request_trend:type_name -> controlplane.v1.TimePoint
+	36,  // 92: controlplane.v1.ServiceOverview.error_trend:type_name -> controlplane.v1.TimePoint
+	147, // 93: controlplane.v1.ServiceOverview.group:type_name -> controlplane.v1.ServiceOverview.GroupEntry
+	23,  // 94: controlplane.v1.GetFlamegraphRequest.scope:type_name -> controlplane.v1.QueryScope
+	155, // 95: controlplane.v1.GetFlamegraphResponse.instance_scope:type_name -> controlplane.v1.InstanceScope
+	23,  // 96: controlplane.v1.ExportPGOProfileRequest.scope:type_name -> controlplane.v1.QueryScope
+	153, // 97: controlplane.v1.ExportPGOProfileResponse.oldest:type_name -> google.protobuf.Timestamp
+	153, // 98: controlplane.v1.ExportPGOProfileResponse.newest:type_name -> google.protobuf.Timestamp
+	23,  // 99: controlplane.v1.ListAttributeValuesRequest.scope:type_name -> controlplane.v1.QueryScope
+	9,   // 100: controlplane.v1.ListAttributeValuesRequest.signal:type_name -> controlplane.v1.Signal
+	73,  // 101: controlplane.v1.ListAttributeValuesResponse.values:type_name -> controlplane.v1.AttributeValue
+	155, // 102: controlplane.v1.ListAttributeValuesResponse.instance_scope:type_name -> controlplane.v1.InstanceScope
+	23,  // 103: controlplane.v1.GetServiceSignalsRequest.scope:type_name -> controlplane.v1.QueryScope
+	76,  // 104: controlplane.v1.GetServiceSignalsResponse.services:type_name -> controlplane.v1.ServiceSignals
+	155, // 105: controlplane.v1.GetServiceSignalsResponse.instance_scope:type_name -> controlplane.v1.InstanceScope
+	23,  // 106: controlplane.v1.ListWorkloadsRequest.scope:type_name -> controlplane.v1.QueryScope
+	79,  // 107: controlplane.v1.ListWorkloadsResponse.workloads:type_name -> controlplane.v1.Workload
+	82,  // 108: controlplane.v1.ListWorkloadsResponse.jobs:type_name -> controlplane.v1.WorkloadJob
+	155, // 109: controlplane.v1.ListWorkloadsResponse.instance_scope:type_name -> controlplane.v1.InstanceScope
+	83,  // 110: controlplane.v1.Workload.containers:type_name -> controlplane.v1.WorkloadContainer
+	85,  // 111: controlplane.v1.Workload.latest_warning:type_name -> controlplane.v1.WorkloadEvent
+	158, // 112: controlplane.v1.Workload.kind:type_name -> controlplane.v1.WorkloadKind
+	11,  // 113: controlplane.v1.Workload.health:type_name -> controlplane.v1.WorkloadHealth
+	12,  // 114: controlplane.v1.Workload.release_basis:type_name -> controlplane.v1.WorkloadReleaseBasis
+	81,  // 115: controlplane.v1.Workload.pods:type_name -> controlplane.v1.WorkloadPod
+	159, // 116: controlplane.v1.Workload.declared:type_name -> controlplane.v1.DeclaredWorkload
+	10,  // 117: controlplane.v1.Workload.health_cause:type_name -> controlplane.v1.WorkloadCause
+	153, // 118: controlplane.v1.Workload.health_since:type_name -> google.protobuf.Timestamp
+	153, // 119: controlplane.v1.Workload.next_run_at:type_name -> google.protobuf.Timestamp
+	160, // 120: controlplane.v1.Workload.suspend_reason:type_name -> controlplane.v1.DeploySuspendReason
+	153, // 121: controlplane.v1.WorkloadHealthChange.at:type_name -> google.protobuf.Timestamp
+	11,  // 122: controlplane.v1.WorkloadHealthChange.from:type_name -> controlplane.v1.WorkloadHealth
+	11,  // 123: controlplane.v1.WorkloadHealthChange.to:type_name -> controlplane.v1.WorkloadHealth
+	10,  // 124: controlplane.v1.WorkloadHealthChange.cause:type_name -> controlplane.v1.WorkloadCause
+	13,  // 125: controlplane.v1.WorkloadPod.state:type_name -> controlplane.v1.WorkloadPodState
+	153, // 126: controlplane.v1.WorkloadPod.last_exit_at:type_name -> google.protobuf.Timestamp
+	153, // 127: controlplane.v1.WorkloadPod.first_seen:type_name -> google.protobuf.Timestamp
+	153, // 128: controlplane.v1.WorkloadPod.last_seen:type_name -> google.protobuf.Timestamp
+	85,  // 129: controlplane.v1.WorkloadPod.latest_warning:type_name -> controlplane.v1.WorkloadEvent
+	84,  // 130: controlplane.v1.WorkloadPod.cpu:type_name -> controlplane.v1.ResourceUsage
+	84,  // 131: controlplane.v1.WorkloadPod.memory:type_name -> controlplane.v1.ResourceUsage
+	83,  // 132: controlplane.v1.WorkloadPod.containers:type_name -> controlplane.v1.WorkloadContainer
+	14,  // 133: controlplane.v1.WorkloadJob.result:type_name -> controlplane.v1.WorkloadJobResult
+	153, // 134: controlplane.v1.WorkloadJob.started_at:type_name -> google.protobuf.Timestamp
+	153, // 135: controlplane.v1.WorkloadJob.finished_at:type_name -> google.protobuf.Timestamp
+	153, // 136: controlplane.v1.WorkloadContainer.last_terminated_at:type_name -> google.protobuf.Timestamp
+	84,  // 137: controlplane.v1.WorkloadContainer.cpu:type_name -> controlplane.v1.ResourceUsage
+	84,  // 138: controlplane.v1.WorkloadContainer.memory:type_name -> controlplane.v1.ResourceUsage
+	153, // 139: controlplane.v1.WorkloadEvent.time:type_name -> google.protobuf.Timestamp
+	23,  // 140: controlplane.v1.GetWorkloadRequest.scope:type_name -> controlplane.v1.QueryScope
+	88,  // 141: controlplane.v1.GetWorkloadResponse.series:type_name -> controlplane.v1.WorkloadSeries
+	85,  // 142: controlplane.v1.GetWorkloadResponse.events:type_name -> controlplane.v1.WorkloadEvent
+	92,  // 143: controlplane.v1.GetWorkloadResponse.image_changes:type_name -> controlplane.v1.ImageChange
+	93,  // 144: controlplane.v1.GetWorkloadResponse.version_changes:type_name -> controlplane.v1.VersionChange
+	79,  // 145: controlplane.v1.GetWorkloadResponse.workloads:type_name -> controlplane.v1.Workload
+	80,  // 146: controlplane.v1.GetWorkloadResponse.health_changes:type_name -> controlplane.v1.WorkloadHealthChange
+	155, // 147: controlplane.v1.GetWorkloadResponse.instance_scope:type_name -> controlplane.v1.InstanceScope
+	15,  // 148: controlplane.v1.WorkloadSeries.metric:type_name -> controlplane.v1.WorkloadMetric
+	36,  // 149: controlplane.v1.WorkloadSeries.points:type_name -> controlplane.v1.TimePoint
+	23,  // 150: controlplane.v1.GetManagedDatabaseMetricsRequest.scope:type_name -> controlplane.v1.QueryScope
+	91,  // 151: controlplane.v1.GetManagedDatabaseMetricsResponse.series:type_name -> controlplane.v1.ManagedDatabaseSeries
+	16,  // 152: controlplane.v1.ManagedDatabaseSeries.metric:type_name -> controlplane.v1.ManagedDatabaseMetric
+	36,  // 153: controlplane.v1.ManagedDatabaseSeries.points:type_name -> controlplane.v1.TimePoint
+	153, // 154: controlplane.v1.ImageChange.first_seen:type_name -> google.protobuf.Timestamp
+	153, // 155: controlplane.v1.ImageChange.last_seen:type_name -> google.protobuf.Timestamp
+	153, // 156: controlplane.v1.VersionChange.first_seen:type_name -> google.protobuf.Timestamp
+	153, // 157: controlplane.v1.VersionChange.last_seen:type_name -> google.protobuf.Timestamp
+	23,  // 158: controlplane.v1.QueryPanelRequest.scope:type_name -> controlplane.v1.QueryScope
+	113, // 159: controlplane.v1.QueryPanelRequest.panel:type_name -> controlplane.v1.Panel
+	116, // 160: controlplane.v1.QueryPanelRequest.filters:type_name -> controlplane.v1.PanelPredicate
+	95,  // 161: controlplane.v1.QueryPanelRequest.panel_ref:type_name -> controlplane.v1.PanelRef
+	148, // 162: controlplane.v1.CompiledStatement.params:type_name -> controlplane.v1.CompiledStatement.ParamsEntry
+	153, // 163: controlplane.v1.HeatmapCell.time:type_name -> google.protobuf.Timestamp
+	104, // 164: controlplane.v1.QueryPanelResponse.series:type_name -> controlplane.v1.PanelSeriesResult
+	105, // 165: controlplane.v1.QueryPanelResponse.rows:type_name -> controlplane.v1.PanelTableRow
+	101, // 166: controlplane.v1.QueryPanelResponse.funnel_steps:type_name -> controlplane.v1.FunnelStepResult
+	102, // 167: controlplane.v1.QueryPanelResponse.issues:type_name -> controlplane.v1.PanelIssue
+	103, // 168: controlplane.v1.QueryPanelResponse.sessions:type_name -> controlplane.v1.PanelSession
+	96,  // 169: controlplane.v1.QueryPanelResponse.compiled_sql:type_name -> controlplane.v1.CompiledStatement
+	97,  // 170: controlplane.v1.QueryPanelResponse.heatmap:type_name -> controlplane.v1.HeatmapCell
+	98,  // 171: controlplane.v1.QueryPanelResponse.sql_columns:type_name -> controlplane.v1.SqlColumn
+	100, // 172: controlplane.v1.QueryPanelResponse.series_meta:type_name -> controlplane.v1.PanelSeriesMeta
+	113, // 173: controlplane.v1.QueryPanelResponse.panel:type_name -> controlplane.v1.Panel
+	155, // 174: controlplane.v1.QueryPanelResponse.instance_scope:type_name -> controlplane.v1.InstanceScope
+	7,   // 175: controlplane.v1.PanelSeriesMeta.metric_type:type_name -> controlplane.v1.MetricType
+	8,   // 176: controlplane.v1.PanelSeriesMeta.temporality:type_name -> controlplane.v1.MetricTemporality
+	153, // 177: controlplane.v1.PanelIssue.first_seen:type_name -> google.protobuf.Timestamp
+	153, // 178: controlplane.v1.PanelIssue.last_seen:type_name -> google.protobuf.Timestamp
+	153, // 179: controlplane.v1.PanelSession.start:type_name -> google.protobuf.Timestamp
+	153, // 180: controlplane.v1.PanelSession.end:type_name -> google.protobuf.Timestamp
+	149, // 181: controlplane.v1.PanelSeriesResult.group:type_name -> controlplane.v1.PanelSeriesResult.GroupEntry
+	36,  // 182: controlplane.v1.PanelSeriesResult.points:type_name -> controlplane.v1.TimePoint
+	150, // 183: controlplane.v1.PanelTableRow.group:type_name -> controlplane.v1.PanelTableRow.GroupEntry
+	23,  // 184: controlplane.v1.GetDashboardsRequest.scope:type_name -> controlplane.v1.QueryScope
+	108, // 185: controlplane.v1.GetDashboardsResponse.spec:type_name -> controlplane.v1.DashboardSpec
+	155, // 186: controlplane.v1.GetDashboardsResponse.instance_scope:type_name -> controlplane.v1.InstanceScope
+	109, // 187: controlplane.v1.DashboardSpec.dashboards:type_name -> controlplane.v1.Dashboard
+	117, // 188: controlplane.v1.DashboardSpec.saved_searches:type_name -> controlplane.v1.SavedSearch
+	118, // 189: controlplane.v1.DashboardSpec.alerts:type_name -> controlplane.v1.DashboardAlert
+	111, // 190: controlplane.v1.Dashboard.filters:type_name -> controlplane.v1.DashboardFilter
+	113, // 191: controlplane.v1.Dashboard.panels:type_name -> controlplane.v1.Panel
+	112, // 192: controlplane.v1.Dashboard.annotations:type_name -> controlplane.v1.DashboardAnnotation
+	110, // 193: controlplane.v1.Dashboard.sections:type_name -> controlplane.v1.DashboardSection
+	115, // 194: controlplane.v1.Panel.series:type_name -> controlplane.v1.PanelSeries
+	116, // 195: controlplane.v1.Panel.where:type_name -> controlplane.v1.PanelPredicate
+	114, // 196: controlplane.v1.Panel.funnel:type_name -> controlplane.v1.PanelFunnel
+	116, // 197: controlplane.v1.PanelSeries.where:type_name -> controlplane.v1.PanelPredicate
+	116, // 198: controlplane.v1.SavedSearch.where:type_name -> controlplane.v1.PanelPredicate
+	17,  // 199: controlplane.v1.QueryQuotaExhausted.limit:type_name -> controlplane.v1.QueryQuotaLimit
+	153, // 200: controlplane.v1.QueryQuotaExhausted.resets_at:type_name -> google.protobuf.Timestamp
+	23,  // 201: controlplane.v1.GetReleaseHealthRequest.scope:type_name -> controlplane.v1.QueryScope
+	161, // 202: controlplane.v1.GetReleaseHealthRequest.window:type_name -> google.protobuf.Duration
+	151, // 203: controlplane.v1.GetReleaseHealthRequest.threshold_overrides:type_name -> controlplane.v1.GetReleaseHealthRequest.ThresholdOverridesEntry
+	122, // 204: controlplane.v1.GetReleaseHealthResponse.promotion:type_name -> controlplane.v1.ReleasePromotionRef
+	22,  // 205: controlplane.v1.GetReleaseHealthResponse.before:type_name -> controlplane.v1.TimeRange
+	22,  // 206: controlplane.v1.GetReleaseHealthResponse.after:type_name -> controlplane.v1.TimeRange
+	123, // 207: controlplane.v1.GetReleaseHealthResponse.services:type_name -> controlplane.v1.ServiceHealthDelta
+	162, // 208: controlplane.v1.GetReleaseHealthResponse.new_issues:type_name -> controlplane.v1.Issue
+	162, // 209: controlplane.v1.GetReleaseHealthResponse.regressed_issues:type_name -> controlplane.v1.Issue
+	127, // 210: controlplane.v1.GetReleaseHealthResponse.firing_alerts:type_name -> controlplane.v1.ReleaseAlertRef
+	128, // 211: controlplane.v1.GetReleaseHealthResponse.workload_findings:type_name -> controlplane.v1.WorkloadFinding
+	18,  // 212: controlplane.v1.GetReleaseHealthResponse.verdict:type_name -> controlplane.v1.ReleaseVerdict
+	129, // 213: controlplane.v1.GetReleaseHealthResponse.findings:type_name -> controlplane.v1.ReleaseFinding
+	130, // 214: controlplane.v1.GetReleaseHealthResponse.thresholds:type_name -> controlplane.v1.EffectiveThreshold
+	155, // 215: controlplane.v1.GetReleaseHealthResponse.instance_scope:type_name -> controlplane.v1.InstanceScope
+	127, // 216: controlplane.v1.GetReleaseHealthResponse.baseline_alerts:type_name -> controlplane.v1.ReleaseAlertRef
+	153, // 217: controlplane.v1.ReleasePromotionRef.promoted_at:type_name -> google.protobuf.Timestamp
+	153, // 218: controlplane.v1.ReleasePromotionRef.live_at:type_name -> google.protobuf.Timestamp
+	124, // 219: controlplane.v1.ServiceHealthDelta.before:type_name -> controlplane.v1.ServiceWindowStats
+	124, // 220: controlplane.v1.ServiceHealthDelta.after:type_name -> controlplane.v1.ServiceWindowStats
+	125, // 221: controlplane.v1.ServiceHealthDelta.browser:type_name -> controlplane.v1.BrowserHealthDelta
+	126, // 222: controlplane.v1.BrowserHealthDelta.before:type_name -> controlplane.v1.BrowserWindowStats
+	126, // 223: controlplane.v1.BrowserHealthDelta.after:type_name -> controlplane.v1.BrowserWindowStats
+	153, // 224: controlplane.v1.ReleaseAlertRef.firing_at:type_name -> google.protobuf.Timestamp
+	152, // 225: controlplane.v1.ReleaseAlertRef.labels:type_name -> controlplane.v1.ReleaseAlertRef.LabelsEntry
+	19,  // 226: controlplane.v1.ReleaseFinding.code:type_name -> controlplane.v1.ReleaseFindingCode
+	133, // 227: controlplane.v1.ListFrontendReplayResponse.frontends:type_name -> controlplane.v1.FrontendReplay
+	20,  // 228: controlplane.v1.FrontendReplay.state:type_name -> controlplane.v1.FrontendReplayState
+	21,  // 229: controlplane.v1.FrontendReplay.source:type_name -> controlplane.v1.FrontendReplaySource
+	23,  // 230: controlplane.v1.GetUserActivityRequest.scope:type_name -> controlplane.v1.QueryScope
+	138, // 231: controlplane.v1.GetUserActivityResponse.envs:type_name -> controlplane.v1.EnvUserActivity
+	136, // 232: controlplane.v1.EnvUserActivity.current:type_name -> controlplane.v1.UserActivityCounts
+	136, // 233: controlplane.v1.EnvUserActivity.previous:type_name -> controlplane.v1.UserActivityCounts
+	137, // 234: controlplane.v1.EnvUserActivity.days:type_name -> controlplane.v1.UserActivityDay
+	153, // 235: controlplane.v1.EnvUserActivity.first_event_at:type_name -> google.protobuf.Timestamp
+	153, // 236: controlplane.v1.EnvUserActivity.new_decided_from:type_name -> google.protobuf.Timestamp
+	153, // 237: controlplane.v1.EnvUserActivity.previous_new_decided_from:type_name -> google.protobuf.Timestamp
+	37,  // 238: controlplane.v1.ObservabilityService.SearchLogs:input_type -> controlplane.v1.SearchLogsRequest
+	40,  // 239: controlplane.v1.ObservabilityService.ListTraces:input_type -> controlplane.v1.ListTracesRequest
+	45,  // 240: controlplane.v1.ObservabilityService.GetTrace:input_type -> controlplane.v1.GetTraceRequest
+	51,  // 241: controlplane.v1.ObservabilityService.ListAISessions:input_type -> controlplane.v1.ListAISessionsRequest
+	54,  // 242: controlplane.v1.ObservabilityService.ListMetrics:input_type -> controlplane.v1.ListMetricsRequest
+	58,  // 243: controlplane.v1.ObservabilityService.GetMetric:input_type -> controlplane.v1.GetMetricRequest
+	61,  // 244: controlplane.v1.ObservabilityService.ListMetricExemplars:input_type -> controlplane.v1.ListMetricExemplarsRequest
+	24,  // 245: controlplane.v1.ObservabilityService.GetServiceGraph:input_type -> controlplane.v1.GetServiceGraphRequest
+	31,  // 246: controlplane.v1.ObservabilityService.GetServiceGraphCatalog:input_type -> controlplane.v1.GetServiceGraphCatalogRequest
+	64,  // 247: controlplane.v1.ObservabilityService.GetServiceOverview:input_type -> controlplane.v1.GetServiceOverviewRequest
+	67,  // 248: controlplane.v1.ObservabilityService.GetFlamegraph:input_type -> controlplane.v1.GetFlamegraphRequest
+	69,  // 249: controlplane.v1.ObservabilityService.ExportPGOProfile:input_type -> controlplane.v1.ExportPGOProfileRequest
+	94,  // 250: controlplane.v1.ObservabilityService.QueryPanel:input_type -> controlplane.v1.QueryPanelRequest
+	71,  // 251: controlplane.v1.ObservabilityService.ListAttributeValues:input_type -> controlplane.v1.ListAttributeValuesRequest
+	74,  // 252: controlplane.v1.ObservabilityService.GetServiceSignals:input_type -> controlplane.v1.GetServiceSignalsRequest
+	77,  // 253: controlplane.v1.ObservabilityService.ListWorkloads:input_type -> controlplane.v1.ListWorkloadsRequest
+	86,  // 254: controlplane.v1.ObservabilityService.GetWorkload:input_type -> controlplane.v1.GetWorkloadRequest
+	89,  // 255: controlplane.v1.ObservabilityService.GetManagedDatabaseMetrics:input_type -> controlplane.v1.GetManagedDatabaseMetricsRequest
+	106, // 256: controlplane.v1.ObservabilityService.GetDashboards:input_type -> controlplane.v1.GetDashboardsRequest
+	120, // 257: controlplane.v1.ObservabilityService.GetReleaseHealth:input_type -> controlplane.v1.GetReleaseHealthRequest
+	134, // 258: controlplane.v1.ObservabilityService.GetUserActivity:input_type -> controlplane.v1.GetUserActivityRequest
+	131, // 259: controlplane.v1.ObservabilityService.ListFrontendReplay:input_type -> controlplane.v1.ListFrontendReplayRequest
+	38,  // 260: controlplane.v1.ObservabilityService.SearchLogs:output_type -> controlplane.v1.SearchLogsResponse
+	41,  // 261: controlplane.v1.ObservabilityService.ListTraces:output_type -> controlplane.v1.ListTracesResponse
+	46,  // 262: controlplane.v1.ObservabilityService.GetTrace:output_type -> controlplane.v1.GetTraceResponse
+	52,  // 263: controlplane.v1.ObservabilityService.ListAISessions:output_type -> controlplane.v1.ListAISessionsResponse
+	55,  // 264: controlplane.v1.ObservabilityService.ListMetrics:output_type -> controlplane.v1.ListMetricsResponse
+	59,  // 265: controlplane.v1.ObservabilityService.GetMetric:output_type -> controlplane.v1.GetMetricResponse
+	62,  // 266: controlplane.v1.ObservabilityService.ListMetricExemplars:output_type -> controlplane.v1.ListMetricExemplarsResponse
+	25,  // 267: controlplane.v1.ObservabilityService.GetServiceGraph:output_type -> controlplane.v1.GetServiceGraphResponse
+	34,  // 268: controlplane.v1.ObservabilityService.GetServiceGraphCatalog:output_type -> controlplane.v1.GetServiceGraphCatalogResponse
+	65,  // 269: controlplane.v1.ObservabilityService.GetServiceOverview:output_type -> controlplane.v1.GetServiceOverviewResponse
+	68,  // 270: controlplane.v1.ObservabilityService.GetFlamegraph:output_type -> controlplane.v1.GetFlamegraphResponse
+	70,  // 271: controlplane.v1.ObservabilityService.ExportPGOProfile:output_type -> controlplane.v1.ExportPGOProfileResponse
+	99,  // 272: controlplane.v1.ObservabilityService.QueryPanel:output_type -> controlplane.v1.QueryPanelResponse
+	72,  // 273: controlplane.v1.ObservabilityService.ListAttributeValues:output_type -> controlplane.v1.ListAttributeValuesResponse
+	75,  // 274: controlplane.v1.ObservabilityService.GetServiceSignals:output_type -> controlplane.v1.GetServiceSignalsResponse
+	78,  // 275: controlplane.v1.ObservabilityService.ListWorkloads:output_type -> controlplane.v1.ListWorkloadsResponse
+	87,  // 276: controlplane.v1.ObservabilityService.GetWorkload:output_type -> controlplane.v1.GetWorkloadResponse
+	90,  // 277: controlplane.v1.ObservabilityService.GetManagedDatabaseMetrics:output_type -> controlplane.v1.GetManagedDatabaseMetricsResponse
+	107, // 278: controlplane.v1.ObservabilityService.GetDashboards:output_type -> controlplane.v1.GetDashboardsResponse
+	121, // 279: controlplane.v1.ObservabilityService.GetReleaseHealth:output_type -> controlplane.v1.GetReleaseHealthResponse
+	135, // 280: controlplane.v1.ObservabilityService.GetUserActivity:output_type -> controlplane.v1.GetUserActivityResponse
+	132, // 281: controlplane.v1.ObservabilityService.ListFrontendReplay:output_type -> controlplane.v1.ListFrontendReplayResponse
+	260, // [260:282] is the sub-list for method output_type
+	238, // [238:260] is the sub-list for method input_type
+	238, // [238:238] is the sub-list for extension type_name
+	238, // [238:238] is the sub-list for extension extendee
+	0,   // [0:238] is the sub-list for field type_name
 }
 
 func init() { file_services_observability_v1_observability_proto_init() }
@@ -13793,24 +14320,26 @@ func file_services_observability_v1_observability_proto_init() {
 	file_services_observability_v1_observability_proto_msgTypes[10].OneofWrappers = []any{}
 	file_services_observability_v1_observability_proto_msgTypes[18].OneofWrappers = []any{}
 	file_services_observability_v1_observability_proto_msgTypes[29].OneofWrappers = []any{}
-	file_services_observability_v1_observability_proto_msgTypes[33].OneofWrappers = []any{}
+	file_services_observability_v1_observability_proto_msgTypes[31].OneofWrappers = []any{}
+	file_services_observability_v1_observability_proto_msgTypes[32].OneofWrappers = []any{}
 	file_services_observability_v1_observability_proto_msgTypes[36].OneofWrappers = []any{}
-	file_services_observability_v1_observability_proto_msgTypes[46].OneofWrappers = []any{}
-	file_services_observability_v1_observability_proto_msgTypes[54].OneofWrappers = []any{}
-	file_services_observability_v1_observability_proto_msgTypes[59].OneofWrappers = []any{}
-	file_services_observability_v1_observability_proto_msgTypes[95].OneofWrappers = []any{
+	file_services_observability_v1_observability_proto_msgTypes[39].OneofWrappers = []any{}
+	file_services_observability_v1_observability_proto_msgTypes[49].OneofWrappers = []any{}
+	file_services_observability_v1_observability_proto_msgTypes[57].OneofWrappers = []any{}
+	file_services_observability_v1_observability_proto_msgTypes[62].OneofWrappers = []any{}
+	file_services_observability_v1_observability_proto_msgTypes[98].OneofWrappers = []any{
 		(*GetReleaseHealthRequest_PromotionId)(nil),
 		(*GetReleaseHealthRequest_ReleaseVersion)(nil),
 	}
-	file_services_observability_v1_observability_proto_msgTypes[106].OneofWrappers = []any{}
-	file_services_observability_v1_observability_proto_msgTypes[113].OneofWrappers = []any{}
+	file_services_observability_v1_observability_proto_msgTypes[109].OneofWrappers = []any{}
+	file_services_observability_v1_observability_proto_msgTypes[116].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_services_observability_v1_observability_proto_rawDesc), len(file_services_observability_v1_observability_proto_rawDesc)),
-			NumEnums:      21,
-			NumMessages:   128,
+			NumEnums:      22,
+			NumMessages:   131,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

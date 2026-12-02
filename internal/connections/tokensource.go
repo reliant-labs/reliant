@@ -7,10 +7,12 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net/url"
 	"sync"
 	"time"
 
 	"github.com/reliant-labs/forge/pkg/oauth2"
+	"github.com/reliant-labs/reliant/internal/connections/mcpauth"
 	"github.com/reliant-labs/reliant/internal/credentials/connectionvault"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/vault"
@@ -333,10 +335,10 @@ func (s *TokenSource) alreadyReplaced(ctx context.Context, conn *core.Connection
 
 func (s *TokenSource) refreshLocked(ctx context.Context, conn *core.Connection, seenGeneration int64) (refreshed, error) {
 	provider, ok := s.providers.Get(conn.IntegrationID)
-	if !ok || !provider.OAuthAvailable() {
+	if !ok || !provider.signInAvailable() {
 		return refreshed{}, newError(CodeFailedPrecondition, "integration %q is not configured on this deployment", conn.IntegrationID)
 	}
-	tokenURL, err := provider.endpoint(oauthSpec(provider).GetTokenUrl(), conn.Params)
+	rc, err := s.refreshClient(ctx, provider, conn)
 	if err != nil {
 		return refreshed{}, err
 	}
@@ -368,6 +370,12 @@ func (s *TokenSource) refreshLocked(ctx context.Context, conn *core.Connection, 
 				return nil
 			}
 		}
+		if rc.retired {
+			// The client the refresh token is bound to is gone: only a new
+			// sign-in, which moves the connection to a live client, helps.
+			permanent = s.markNeedsReauth(ctx, tx, conn, oauth2.ErrCodeInvalidClient)
+			return nil
+		}
 		refreshSecret, ok := secrets[core.SecretFieldRefreshToken]
 		if !ok {
 			// No refresh token: nothing can renew this. Treat as reauth.
@@ -384,15 +392,14 @@ func (s *TokenSource) refreshLocked(ctx context.Context, conn *core.Connection, 
 			permanent = s.markNeedsReauth(ctx, tx, conn, "no_refresh_token")
 			return nil
 		}
-		var clientSecret string
-		_ = provider.ClientSecret.Use(func(b []byte) error { clientSecret = string(b); return nil })
-		ex := &oauth2.Exchanger{Client: s.doer, UserAgent: "reliant-connections"}
+		ex := &oauth2.Exchanger{Client: rc.doer, UserAgent: "reliant-connections"}
 		spec := oauthSpec(provider)
 		req := oauth2.RefreshRequest{
-			Endpoint:     tokenURL,
-			ClientID:     provider.ClientID,
-			ClientSecret: clientSecret,
+			Endpoint:     rc.endpoint,
+			ClientID:     rc.clientID,
+			ClientSecret: rc.clientSecret,
 			RefreshToken: token,
+			Extra:        rc.extra,
 		}
 		// A comma-scoped provider (Slack) is sent the scopes it granted,
 		// joined its way, so a refresh can never be read as a request to
@@ -406,6 +413,16 @@ func (s *TokenSource) refreshLocked(ctx context.Context, conn *core.Connection, 
 			var oerr *oauth2.Error
 			if errors.As(err, &oerr) && isPermanentRefreshFailure(oerr) {
 				permanent = s.markNeedsReauth(ctx, tx, conn, "invalid_grant")
+				return nil
+			}
+			// An mcp_oauth client the server no longer knows is retired, and
+			// the connection, whose refresh token is bound to it, must be
+			// reconnected (which moves it to the next registered client).
+			// For oauth2 invalid_client stays transient: it is the
+			// deployment's client, not the user's grant.
+			if errors.As(err, &oerr) && oerr.Code == oauth2.ErrCodeInvalidClient && rc.reg != nil {
+				provider.invalidateRegistration(ctx, rc.reg)
+				permanent = s.markNeedsReauth(ctx, tx, conn, oauth2.ErrCodeInvalidClient)
 				return nil
 			}
 			// Transient (5xx, timeout, network): leave the status alone and let
@@ -471,6 +488,53 @@ func (s *TokenSource) markNeedsReauth(ctx context.Context, tx *connectionvault.S
 		return err
 	}
 	return newError(CodeNeedsReauth, "connection %q needs to be reconnected", conn.Name)
+}
+
+// refreshTarget is where a connection's refresh token is redeemed, and as
+// which client.
+type refreshTarget struct {
+	endpoint, clientID, clientSecret string
+	doer                             HTTPDoer
+	extra                            url.Values
+	// reg is the mcp_oauth client (nil for oauth2), invalidated when the
+	// server answers invalid_client.
+	reg *mcpauth.Registration
+	// retired: the client the refresh token is bound to can no longer be
+	// used (its registration was invalidated, or it is unknown).
+	retired bool
+}
+
+// refreshClient resolves the refresh target: the oauth2 method's token_url
+// with the deployment's client; for mcp_oauth (design §7.2 step 3) the token
+// endpoint and client auth of the registration matching the connection's
+// oauth_client, with the RFC 8707 resource.
+func (s *TokenSource) refreshClient(ctx context.Context, provider *Provider, conn *core.Connection) (refreshTarget, error) {
+	if provider.mcpOAuth() == nil {
+		tokenURL, err := provider.endpoint(oauthSpec(provider).GetTokenUrl(), conn.Params)
+		if err != nil {
+			return refreshTarget{}, err
+		}
+		var clientSecret string
+		_ = provider.ClientSecret.Use(func(b []byte) error { clientSecret = string(b); return nil })
+		return refreshTarget{endpoint: tokenURL, clientID: provider.ClientID, clientSecret: clientSecret, doer: s.doer}, nil
+	}
+	var clientID string
+	if conn.OAuthClient != nil {
+		clientID = *conn.OAuthClient
+	}
+	reg, retired, err := provider.mcpClientFor(ctx, clientID)
+	if err != nil {
+		slog.WarnContext(ctx, "resolving the connection's oauth client failed", "connection_id", conn.ID, "err", err)
+		return refreshTarget{}, newError(CodeUnavailable, "token refresh for connection %q is temporarily unavailable", conn.Name)
+	}
+	if retired {
+		return refreshTarget{retired: true}, nil
+	}
+	secret, doer := clientAuth(reg, provider.mcp.client)
+	return refreshTarget{
+		endpoint: reg.TokenEndpoint, clientID: reg.ClientID, clientSecret: secret, doer: doer,
+		extra: provider.mcpResource(), reg: reg,
+	}, nil
 }
 
 // isPermanentRefreshFailure: RFC 6749 §5.2 invalid_grant, GitHub's

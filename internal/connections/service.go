@@ -87,11 +87,20 @@ type Integration struct {
 	Methods []MethodStatus
 	// Params are the non-secret settings a new connection asks for.
 	Params []*reliantv1.ConnectionParam
+	// ConnectsThrough is the integration whose connection this one uses
+	// (connection.use: "google" for google_drive); "" for one with
+	// connections of its own. Such an integration has no Methods: it is
+	// connected by connecting, or adding scopes to, ConnectsThrough.
+	ConnectsThrough string
+	// RequiredScopes are the scopes it needs on ConnectsThrough's grant.
+	RequiredScopes []string
 }
 
 // ListIntegrations returns every integration that declares auth, with each
-// method's availability. An unconfigured method is listed, with an operator
-// reason, rather than hidden.
+// method's availability, then every integration that connects through
+// another's grant (connection.use), with the integration it uses and the
+// scopes it needs. An unconfigured method is listed, with an operator reason,
+// rather than hidden.
 func (s *Service) ListIntegrations() []Integration {
 	var out []Integration
 	for _, p := range s.providers.List() {
@@ -100,6 +109,17 @@ func (s *Service) ListIntegrations() []Integration {
 			in.Methods = append(in.Methods, p.methodStatus(manifest.AuthKind(a), s.delegated))
 		}
 		out = append(out, in)
+	}
+	for _, c := range s.providers.Consumers() {
+		if _, ok := s.providers.Get(c.Owner); !ok {
+			// Nothing to connect through: listing it would offer a
+			// connection that cannot be made.
+			continue
+		}
+		out = append(out, Integration{
+			ID: c.ID, DisplayName: c.DisplayName, ConnectsThrough: c.Owner,
+			RequiredScopes: append([]string(nil), c.Scopes...),
+		})
 	}
 	return out
 }
@@ -342,7 +362,7 @@ func (s *Service) Delete(ctx context.Context, userID, id string) error {
 	}
 	if prov, ok := s.providers.Get(conn.IntegrationID); ok && conn.AuthKind == core.ConnectionAuthOAuth2 {
 		if tok, err := s.tokens.Token(ctx, conn.UserID, conn.ID); err == nil {
-			prov.revoke(ctx, s.doer, conn.Params, tok)
+			prov.revokeConnection(ctx, s.doer, conn, tok)
 		}
 	}
 	if err := s.store.DeleteConnection(ctx, userID, id, userEvent(core.ConnectionEventDeleted, userID)); err != nil {

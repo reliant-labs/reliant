@@ -142,10 +142,31 @@ message Approval {
   // by Approve alone or with others in a batch.
   optional ConnectionProposal connection_proposal = 24;
 
+  // Options, when set, replace plain approve/deny. The chosen value is sent as
+  // action_taken on Approve (denies=false) or Deny (denies=true). A client
+  // that does not know options still offers plain approve/deny.
+  repeated ApprovalOption options = 25;
+
+  // BodyMarkdown is the approval's body, rendered as markdown by the card
+  // (an MCP tool's elicitation message, a confirmation's call summary).
+  optional string body_markdown = 26;
+
   // Tool approvals (the removed APPROVAL_TYPE_TOOL) asked about one call to an
   // integration action, and described it with these.
   reserved 13, 14, 20, 21, 22;
   reserved "tool_name", "tool_call_id", "tool_input", "integration_name", "integration_icon";
+}
+
+// ApprovalOption is one choice an approval card offers in place of plain
+// approve/deny.
+message ApprovalOption {
+  // Value is sent back as action_taken, e.g. ALLOW_ONCE, ALLOW_TOOL_ALWAYS,
+  // DENY_ONCE.
+  string value = 1;
+  string label = 2;
+  optional string description = 3;
+  // Denies says the option is decided with Deny rather than Approve.
+  bool denies = 4;
 }
 
 // ConnectionProposalScope is whose connection an agent proposed.

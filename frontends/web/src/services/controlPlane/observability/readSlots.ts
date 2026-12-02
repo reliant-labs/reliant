@@ -46,6 +46,9 @@ export const READ_SLOT_RPCS: ReadonlySet<string> = new Set([
   // rpc_get_managed_database_metrics.go); the web does not call them yet.
   "exportPGOProfile",
   "getManagedDatabaseMetrics",
+  // A ClickHouse read over the trace store's GenAI spans (control-plane
+  // rpc_list_ai_sessions.go opens a read slot); the web does not call it yet.
+  "listAISessions",
   // IssuesService
   "listIssues",
   "getIssue",

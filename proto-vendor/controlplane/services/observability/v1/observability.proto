@@ -43,6 +43,10 @@ service ObservabilityService {
     name: "ObservabilityService"
     version: "1.0.0"
     description: "Tenant observability queries over the org's ClickHouse"
+    // Served as read-only MCP tools on /mcp (every rpc here is
+    // NO_SIDE_EFFECTS). The rpcs that set mcp: false are left out: binary or
+    // oversized payloads, or per-user activity data.
+    mcp: true
   };
 
   // SearchLogs returns log records matching a severity filter, a service filter
@@ -71,6 +75,24 @@ service ObservabilityService {
   // spans and a reply size budget (GetTraceResponse.spans_omitted says what
   // the budget left out). Max range 7 days (the traces TTL).
   rpc GetTrace(GetTraceRequest) returns (GetTraceResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+    option (forge.v1.method) = {
+      auth_required: true
+      idempotent: true
+    };
+  }
+
+  // ListAISessions returns the GenAI trace view's Sessions and Users lists:
+  // one row per conversation (gen_ai.conversation.id) or per user (user.id)
+  // over the AI spans in the range, with each group's totals (traces, model
+  // calls, tool calls, agent turns, failures, tokens, reported cost, models).
+  // The statement is forge's (obsquery.ListAISessions), so the local and
+  // hosted answers agree. Metadata only: no prompt, completion or tool
+  // argument is read. Max range 7 days (the traces TTL).
+  //
+  // forge:custom — an aggregate over spans; an AISessionSummary row is not a
+  // stored entity.
+  rpc ListAISessions(ListAISessionsRequest) returns (ListAISessionsResponse) {
     option idempotency_level = NO_SIDE_EFFECTS;
     option (forge.v1.method) = {
       auth_required: true
@@ -152,6 +174,7 @@ service ObservabilityService {
     option idempotency_level = NO_SIDE_EFFECTS;
     option (forge.v1.method) = {
       auth_required: true
+      mcp: false
       idempotent: true
     };
   }
@@ -172,6 +195,7 @@ service ObservabilityService {
     option idempotency_level = NO_SIDE_EFFECTS;
     option (forge.v1.method) = {
       auth_required: true
+      mcp: false
       idempotent: true
     };
   }
@@ -256,7 +280,7 @@ service ObservabilityService {
   }
 
   // GetManagedDatabaseMetrics returns the health series of the org's managed
-  // Postgres databases (Reliant hosting's ManagedDatabase, a CloudNativePG
+  // Postgres databases (Reliant Cloud's ManagedDatabase, a CloudNativePG
   // cluster per database): connections (active, idle, max), transactions per
   // second, cache hit ratio, the database instances' CPU and memory, and
   // storage. The platform's node agent collects them from the database's own
@@ -316,6 +340,7 @@ service ObservabilityService {
     option idempotency_level = NO_SIDE_EFFECTS;
     option (forge.v1.method) = {
       auth_required: true
+      mcp: false
       idempotent: true
     };
   }
@@ -344,6 +369,7 @@ service ObservabilityService {
     option idempotency_level = NO_SIDE_EFFECTS;
     option (forge.v1.method) = {
       auth_required: true
+      mcp: false
       idempotent: true
     };
   }
@@ -398,7 +424,9 @@ message TimeRange {
 //	           http.request.method, http.method, http.route,
 //	           http.response.status_code, http.status_code, server.address,
 //	           db.system, db.operation.name, db.operation, messaging.system,
-//	           messaging.destination.name, error.type, peer.service
+//	           messaging.destination.name, error.type, peer.service,
+//	           gen_ai.operation.name, gen_ai.request.model, gen_ai.agent.name,
+//	           gen_ai.conversation.id
 //	logs       k8s.event.reason, k8s.event.type, k8s.event.count,
 //	           k8s.object.kind, k8s.object.name
 //	metrics    k8s.container.last_terminated_reason, plus the DECLARED
@@ -488,9 +516,11 @@ message QueryScope {
 
 // === Service graph: identities never contain URLs, SQL or arbitrary attributes. ===
 message GetServiceGraphRequest {
+  // Required query scope: organization, time range and optional environment/service filters.
   QueryScope scope = 1 [(buf.validate.field).required = true];
   // Full case-sensitive proto service/method, e.g. acme.v1.OrdersService/GetOrder.
   repeated string rpc_ids = 2 [(buf.validate.field).repeated.max_items = 50];
+  // Restrict to these graph edge kinds; empty includes all kinds.
   repeated GraphEdgeKind edge_kinds = 3;
   // Optional process node identity; narrows to incident edges.
   string focus_node_id = 4;
@@ -716,6 +746,7 @@ message TimePoint {
 // === Logs ===
 
 message SearchLogsRequest {
+  // Required query scope: organization, time range and optional environment/service filters.
   QueryScope scope = 1 [(buf.validate.field).required = true];
   // Query string. Whitespace-separated terms are ANDed; "OR" and "NOT"/"-",
   // parentheses and quoting are supported:
@@ -736,6 +767,7 @@ message SearchLogsRequest {
   string query = 2 [(buf.validate.field).string.max_len = 1024];
   // Quick severity filter ANDed with `query` (e.g. ["ERROR","WARN"]).
   repeated string severities = 3 [(buf.validate.field).repeated.max_items = 10];
+  // Log timestamp order; unspecified defaults to newest first.
   SortOrder order = 4;
   // Rows per page. Default 100, max 1000.
   int32 page_size = 5 [
@@ -782,6 +814,7 @@ message LogRecord {
 // === Traces ===
 
 message ListTracesRequest {
+  // Required query scope: organization, time range and optional environment/service filters.
   QueryScope scope = 1 [(buf.validate.field).required = true];
   // Only traces with at least one error span.
   optional bool errors_only = 2;
@@ -796,6 +829,7 @@ message ListTracesRequest {
     (buf.validate.field).int32.gte = 0,
     (buf.validate.field).int32.lte = 500
   ];
+  // Opaque next_page_token from the previous response; empty starts the first page.
   string page_token = 7;
   // Also return the RED summary split by these allowlisted keys (max 3), valued
   // at each trace's root span, e.g. ["reliant.env.id"] for one summary per
@@ -906,6 +940,7 @@ message TraceRedSummary {
 }
 
 message GetTraceRequest {
+  // Required query scope: organization, time range and optional environment/service filters.
   QueryScope scope = 1 [(buf.validate.field).required = true];
   // 32 lowercase hex characters.
   string trace_id = 2 [
@@ -982,6 +1017,134 @@ message SpanLink {
   string span_id = 2;
 }
 
+// === GenAI sessions and users ===
+//
+// What ListAISessions counts, and how, is the AI hub's (forge's AI
+// dashboards), so a row's figures add up to what the hub shows over the same
+// range:
+//
+//   - an AI span is one with gen_ai.operation.name, or a workflow node's span
+//     (forge.ai.node.id or forge.ai.run.id without an operation);
+//   - a model call is a chat, text_completion, generate_content or embeddings
+//     operation; a tool call execute_tool; an agent turn invoke_agent;
+//   - a failure is an AI span with an error status whose error.type is not
+//     canceled: a cancellation is never a failure;
+//   - tokens are summed over model calls only, so an agent span that repeats
+//     its calls' totals is not counted twice;
+//   - cost is the one REPORTED on a model call (forge.ai.cost.usd, else
+//     reliant.cost_usd), never an estimate.
+//
+// The group key is read from the span's own attributes, never the
+// resource's. An AI span without it (a call made outside any conversation, or
+// for no user) belongs to no group and is in NO row: the lists are of the
+// groups the spans name, not a partition of every AI span. Figures are those
+// of the spans inside scope.time_range: a conversation that began before the
+// range shows only the part in it.
+
+// AISessionGrouping is what a ListAISessions row is.
+enum AISessionGrouping {
+  // CONVERSATION.
+  AI_SESSION_GROUPING_UNSPECIFIED = 0;
+  // One row per gen_ai.conversation.id (in Reliant, the root chat): the
+  // Sessions list.
+  AI_SESSION_GROUPING_CONVERSATION = 1;
+  // One row per user.id: the Users list.
+  AI_SESSION_GROUPING_USER = 2;
+}
+
+message ListAISessionsRequest {
+  // scope.filters apply as they do to ListTraces: a resource-level filter
+  // selects the spans counted, and a span-level one keeps a group when ANY of
+  // its AI spans matches, with the group's totals over all of its AI spans. A
+  // filter on an attribute only non-AI spans carry (http.route) matches no
+  // group.
+  QueryScope scope = 1 [(buf.validate.field).required = true];
+  // What a row is. Default CONVERSATION.
+  AISessionGrouping group_by = 2 [(buf.validate.field).enum.defined_only = true];
+  // Only the one row with this key (the header of a session's or a user's
+  // page): a gen_ai.conversation.id under CONVERSATION, a user.id under USER.
+  // UTF-8 text without control characters. Part of the page token's filters.
+  optional string key = 3 [
+    (buf.validate.field).string.min_len = 1,
+    (buf.validate.field).string.max_bytes = 1024
+  ];
+  // Only groups with at least one failed AI span (a cancellation is not a
+  // failure). Part of the page token's filters.
+  optional bool failed_only = 4;
+  // Rows per page. Default 25, max 100.
+  int32 page_size = 5 [
+    (buf.validate.field).int32.gte = 0,
+    (buf.validate.field).int32.lte = 100
+  ];
+  // From a previous response's next_page_token, sent with the same group_by,
+  // key, failed_only and scope (but for its time_range); a token from another
+  // query is InvalidArgument. Pages are keyset pages: over a range ending now,
+  // a group that gains spans while it is paged moves to the top and may be
+  // seen twice or skipped, as on any list ordered by recency.
+  string page_token = 6;
+}
+
+message ListAISessionsResponse {
+  // The group seen last first (last_seen descending, then key descending).
+  repeated AISessionSummary sessions = 1;
+  // Empty on the last page.
+  string next_page_token = 2;
+  // The instance narrowing this answer applied: scope.instance_ids and
+  // instance_users, echoed exactly. Unset when the request named none
+  // (controlplane.v1.InstanceScope).
+  controlplane.v1.InstanceScope instance_scope = 3;
+  // The absolute range this page read (SearchLogsResponse.effective_time_range).
+  TimeRange effective_time_range = 4;
+}
+
+// AISessionSummary is one conversation or user and its totals over the range.
+//
+// DRILL-DOWN: its traces are ListTraces with the same scope plus two
+// scope.filters: {key: "span.attr.gen_ai.conversation.id" (CONVERSATION) or
+// "span.attr.user.id" (USER), op: EQ, value: key} and {key:
+// "span.attr.gen_ai.operation.name", op: EXISTS}. Both read the span's own
+// attributes, as the grouping does (forge obsquery.AISessionBy.TraceFilters).
+message AISessionSummary {
+  // The group's gen_ai.conversation.id, or its user.id.
+  string key = 1;
+  // A user.id the group's spans carry, empty when none does; under USER it is
+  // key. users counts the distinct ones, so a conversation more than one user
+  // took part in says so.
+  string user_id = 2;
+  int64 users = 3;
+  // The distinct gen_ai.conversation.id values the group's spans carry: a
+  // user's conversations, or 1 for a conversation.
+  int64 conversations = 4;
+  // The start of the group's first AI span in the range, and the end of its
+  // last one.
+  google.protobuf.Timestamp first_seen = 5;
+  google.protobuf.Timestamp last_seen = 6;
+  // The distinct traces the group's AI spans are in.
+  int64 traces = 7;
+  // The group's spans of each kind, and its failed AI spans of any kind.
+  int64 model_calls = 8;
+  int64 tool_calls = 9;
+  int64 agent_turns = 10;
+  int64 failed = 11;
+  // The tokens of the group's model calls, as the provider counted them.
+  int64 input_tokens = 12;
+  int64 output_tokens = 13;
+  int64 cache_read_tokens = 14;
+  int64 cache_write_tokens = 15;
+  int64 reasoning_tokens = 16;
+  // The sum of the costs the group's model calls REPORTED, in USD. Unset when
+  // none reported one: never zero for an unreported cost. cost_calls is how
+  // many calls carried one; below model_calls, the figure covers part of the
+  // spend.
+  optional double cost_usd = 17;
+  int64 cost_calls = 18;
+  // Up to 5 of the models its calls used (gen_ai.response.model, else
+  // gen_ai.request.model), sorted; model_count is how many distinct ones
+  // there were.
+  repeated string models = 19;
+  int64 model_count = 20;
+}
+
 // === Metrics ===
 
 enum MetricType {
@@ -1000,6 +1163,7 @@ enum MetricTemporality {
 }
 
 message ListMetricsRequest {
+  // Required query scope: organization, time range and optional environment/service filters.
   QueryScope scope = 1 [(buf.validate.field).required = true];
   // Substring of the metric name.
   optional string name_contains = 2 [(buf.validate.field).string.max_len = 128];
@@ -1067,6 +1231,7 @@ message MetricAttributeSpec {
 message GetMetricRequest {
   // The range is capped at the last 24 hours for the attribute scan.
   QueryScope scope = 1 [(buf.validate.field).required = true];
+  // Required exact OpenTelemetry metric name, as returned by ListMetrics.
   string metric_name = 2 [
     (buf.validate.field).required = true,
     (buf.validate.field).string.min_len = 1,
@@ -1111,6 +1276,7 @@ message MetricAttribute {
 message ListMetricExemplarsRequest {
   // Max range 7 days.
   QueryScope scope = 1 [(buf.validate.field).required = true];
+  // Required exact OpenTelemetry metric name, as returned by ListMetrics.
   string metric_name = 2 [
     (buf.validate.field).required = true,
     (buf.validate.field).string.min_len = 1,
@@ -1160,6 +1326,7 @@ message MetricExemplar {
 // === Service overview ===
 
 message GetServiceOverviewRequest {
+  // Required query scope: organization, time range and optional environment/service filters.
   QueryScope scope = 1 [(buf.validate.field).required = true];
   // Split each service by these allowlisted keys (max 3): one ServiceOverview
   // per (service, group). error_log_count is only filled when every key also
@@ -2123,6 +2290,7 @@ message PanelTableRow {
 }
 
 message GetDashboardsRequest {
+  // Required query scope: organization, time range and optional environment/service filters.
   QueryScope scope = 1 [(buf.validate.field).required = true];
 }
 

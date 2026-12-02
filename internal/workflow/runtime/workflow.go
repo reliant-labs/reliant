@@ -5124,7 +5124,10 @@ func executeToolsWithSpawnSupport(
 			"loop_iteration", rtx.LoopIteration,
 		)
 
-		regularToolsFuture = executeWithActivationApprovals(ctx, activityCtx, rtx, regularNode, IsUnattended(workflowInputs))
+		// Activation cards first, then the cards of calls that paused for a
+		// person's input, each paused call replayed with its decision
+		// (mcp_input_flow.go).
+		regularToolsFuture = executeWithInputRequired(ctx, activityCtx, rtx, regularNode, IsUnattended(workflowInputs))
 	}
 
 	// OPTIMIZATION: If only regular tools, return directly to avoid goroutine wrapper

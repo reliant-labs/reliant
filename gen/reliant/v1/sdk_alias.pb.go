@@ -13,6 +13,7 @@ type (
 	AdoptChatResponse                        = sdk.AdoptChatResponse
 	AgentMessageKind                         = sdk.AgentMessageKind
 	Approval                                 = sdk.Approval
+	ApprovalOption                           = sdk.ApprovalOption
 	ApprovalStatus                           = sdk.ApprovalStatus
 	ApprovalType                             = sdk.ApprovalType
 	ApproveRequest                           = sdk.ApproveRequest

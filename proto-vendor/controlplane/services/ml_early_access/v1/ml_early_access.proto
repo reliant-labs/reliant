@@ -275,6 +275,31 @@ service MlEarlyAccessService {
     };
   }
 
+  // RecordMlEvalRun records one eval verdict: the forge.eval-verdict/v1
+  // document `forge ml eval check --json` wrote, sent by `forge ml eval
+  // record` against the candidate's model digest. The document travels as
+  // its own text and is decoded here with this control plane's types, so a
+  // newer forge's extra keys never refuse it. Samples stay in the
+  // customer's bucket: only samples_uri is stored.
+  //
+  // Unlike the reads, a machine credential may record (a CI step does): its
+  // org is the credential's and it needs deploy:read, as RecordTestRun. A
+  // person records into the org the request names (org_id, or the hosted
+  // project's org) as a member. Either way the org needs the "ml"
+  // entitlement.
+  //
+  // A control plane without this rpc answers Unimplemented; forge then says
+  // this control plane cannot record eval runs yet.
+  //
+  // forge:custom — evidence about a model, recorded from a document; not an
+  // entity of the generic CRUD kit.
+  rpc RecordMlEvalRun(RecordMlEvalRunRequest) returns (RecordMlEvalRunResponse) {
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {none: "records evidence about a model release; one per eval check"}
+    };
+  }
+
   // --- Models --------------------------------------------------------------
 
   // ListMlModels lists models with their aliases and serving summary.
@@ -777,7 +802,9 @@ message MlNodeCondition {
   string reason = 4;
   string message = 5;
   google.protobuf.Timestamp since = 6;
-  // "kubelet", "npd".
+  // "kubelet", "npd", or "other": a condition another agent sets, such as a
+  // device plugin's or the cloud's readiness (bad only when False), or one
+  // whose polarity is unknown (never bad).
   string source = 7;
 }
 
@@ -1868,6 +1895,29 @@ message GetMlLineageResponse {
 // ============================================================================
 // Evals
 // ============================================================================
+
+message RecordMlEvalRunRequest {
+  // The org to record into. Optional: a machine credential's org is its own,
+  // and a CLI request naming a hosted project (Forge-Project-ID) records into
+  // that project's org.
+  optional string org_id = 1;
+  // The env the suite is declared on.
+  string env = 2 [
+    (buf.validate.field).string.min_len = 1,
+    (buf.validate.field).string.max_len = 128
+  ];
+  // The forge.eval-verdict/v1 document, as written.
+  string verdict_json = 3 [
+    (buf.validate.field).string.min_len = 2,
+    (buf.validate.field).string.max_len = 1048576
+  ];
+  // Where the run's per-item samples live (the customer's bucket).
+  string samples_uri = 4 [(buf.validate.field).string.max_len = 2048];
+}
+
+message RecordMlEvalRunResponse {
+  string eval_run_id = 1;
+}
 
 message ListMlEvalSuitesRequest {
   string org_id = 1 [(buf.validate.field).required = true];

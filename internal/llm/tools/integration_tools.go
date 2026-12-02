@@ -17,6 +17,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/integrations/writeledger"
 	"github.com/reliant-labs/reliant/internal/netguard"
 	"github.com/reliant-labs/reliant/internal/rctx"
+	"github.com/reliant-labs/reliant/internal/toolinput"
 )
 
 // TagIntegration marks every tool that comes from an integration manifest, so
@@ -24,10 +25,12 @@ import (
 const TagIntegration ToolTag = "integration"
 
 // needsConnection reports whether an integration's calls require a
-// credential: it declares auth and does not make it optional.
+// credential: it declares auth and does not make it optional, or it
+// authenticates through another integration's grant (`use`, e.g. google_docs
+// through google's), having no auth of its own.
 func needsConnection(m *reliantv1.IntegrationManifest) bool {
 	conn := m.GetConnection()
-	return len(conn.GetAuth()) > 0 && !conn.GetAuthOptional()
+	return (len(conn.GetAuth()) > 0 && !conn.GetAuthOptional()) || conn.GetUse() != nil
 }
 
 var (
@@ -331,9 +334,11 @@ func (t *integrationTool) ParamSchema() *jsonschema.Schema {
 }
 
 // RequiresPermission asks for approval exactly when the manifest says the
-// action changes external state.
+// action changes external state, unless the confirm policy applies: its
+// approval card is that action's permission prompt, so the user is not asked
+// twice (integration_confirm.go).
 func (t *integrationTool) RequiresPermission(_ *rctx.ToolContext, _ ToolCall) (bool, error) {
-	return t.action.GetMutates(), nil
+	return t.action.GetMutates() && !confirmsEveryCall(t.action), nil
 }
 
 // repairModelInput gives integration tools the same input repair every
@@ -388,6 +393,12 @@ func (t *integrationTool) Run(rc *rctx.ToolContext, call ToolCall) (ToolResponse
 		return NewTextErrorResponse("no execution context"), nil
 	}
 	params = stampOwningChat(t.manifest.GetId(), t.action.GetId(), params, rc.ChatID)
+	// The confirm policy runs before the ledger: a call that pauses or is
+	// declined was never made, so there is nothing to record.
+	ctx, stop := t.confirmGate(ctx, call.ID, params)
+	if stop != nil {
+		return *stop, nil
+	}
 	who := actingidentity.From(ctx)
 	site := httpaction.CallSite{
 		RunID: integrationRunID(rc.ChatID, rc.Thread), ToolCallID: call.ID,
@@ -403,7 +414,7 @@ func (t *integrationTool) Run(rc *rctx.ToolContext, call ToolCall) (ToolResponse
 	}
 	resp := NewTextResponse(result.Content)
 	resp.IsError = result.IsError
-	if result.Data != nil || result.ConnectionID != "" {
+	if result.Data != nil || result.ConnectionID != "" || result.InputRequired != nil {
 		meta := map[string]any{}
 		for k, v := range result.Data {
 			meta[k] = v
@@ -411,7 +422,34 @@ func (t *integrationTool) Run(rc *rctx.ToolContext, call ToolCall) (ToolResponse
 		if result.ConnectionID != "" {
 			meta["connection_id"] = result.ConnectionID
 		}
+		// A vendor's pause (Google's input_required) travels to the workflow
+		// in the metadata, which replays the call with the person's answer.
+		// Its request_state is the vendor's: never log this metadata unredacted
+		// (RedactInputRequired).
+		for k, v := range toolinput.Encode(t.vendorInputRequired(result.InputRequired)) {
+			meta[k] = v
+		}
 		resp = WithResponseMetadata(resp, meta)
 	}
 	return resp, nil
+}
+
+// vendorInputRequired completes the executor's pause with the tool it paused,
+// so the workflow can name it on the card and replay it. It returns nil for
+// nil.
+func (t *integrationTool) vendorInputRequired(ir *toolinput.InputRequired) *toolinput.InputRequired {
+	if ir == nil {
+		return nil
+	}
+	out := *ir
+	if out.Source == "" {
+		out.Source = toolinput.SourceVendor
+	}
+	if out.Integration == "" {
+		out.Integration = t.manifest.GetId()
+	}
+	if out.Tool == "" {
+		out.Tool = t.Name()
+	}
+	return &out
 }

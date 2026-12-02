@@ -1,0 +1,122 @@
+[
+  {
+    "id": "note.add",
+    "tool_name": "attio__note_add",
+    "mcp_tool": "create-note",
+    "placement": "server",
+    "executor": "go:mcp",
+    "mutates": true,
+    "confirm": "always",
+    "display_name": "Add a note",
+    "summary": "Add a note to a record (a curated wrapper of create-note).",
+    "param_order": [
+      "record_id",
+      "body"
+    ],
+    "agent_only": false
+  },
+  {
+    "id": "create_note",
+    "tool_name": "attio__create_note",
+    "mcp_tool": "create-note",
+    "placement": "server",
+    "executor": "go:mcp",
+    "mutates": true,
+    "confirm": "always",
+    "display_name": "Create note",
+    "summary": "Create a note on a record.",
+    "param_order": [
+      "parent_object",
+      "parent_record_id",
+      "title",
+      "content",
+      "connection"
+    ],
+    "agent_only": true
+  },
+  {
+    "id": "create_record",
+    "tool_name": "attio__create_record",
+    "mcp_tool": "create-record",
+    "placement": "server",
+    "executor": "go:mcp",
+    "mutates": true,
+    "confirm": "always",
+    "display_name": "Create record",
+    "summary": "Create a record in an object.",
+    "param_order": [
+      "object",
+      "values",
+      "connection"
+    ],
+    "agent_only": true
+  },
+  {
+    "id": "records.list",
+    "tool_name": "attio_records",
+    "mcp_tool": "list-records",
+    "placement": "server",
+    "executor": "go:mcp",
+    "mutates": false,
+    "confirm": "never",
+    "display_name": "List records",
+    "summary": "List the records of an object, newest first.",
+    "param_order": [
+      "object",
+      "limit",
+      "cursor",
+      "connection"
+    ],
+    "agent_only": true
+  },
+  {
+    "id": "search_records",
+    "tool_name": "attio__search_records",
+    "mcp_tool": "search-records",
+    "placement": "server",
+    "executor": "go:mcp",
+    "mutates": false,
+    "confirm": "never",
+    "display_name": "Search records",
+    "summary": "Search records by name, email or domain across every object the member can see, ranked by relevance, and return the best matches together with their object, their record id and a short preview of…",
+    "param_order": [
+      "query",
+      "objects",
+      "connection"
+    ],
+    "agent_only": true
+  },
+  {
+    "id": "upsert_record",
+    "tool_name": "attio__upsert_record",
+    "mcp_tool": "upsert-record",
+    "placement": "server",
+    "executor": "go:mcp",
+    "mutates": true,
+    "confirm": "never",
+    "display_name": "Upsert record",
+    "summary": "Create a record, or update the one matching a unique attribute.",
+    "param_order": [
+      "object",
+      "matching_attribute",
+      "values",
+      "connection"
+    ],
+    "agent_only": true
+  },
+  {
+    "id": "whoami",
+    "tool_name": "attio__whoami",
+    "mcp_tool": "whoami",
+    "placement": "server",
+    "executor": "go:mcp",
+    "mutates": false,
+    "confirm": "never",
+    "display_name": "Who am I",
+    "summary": "Who the connection acts as.",
+    "param_order": [
+      "connection"
+    ],
+    "agent_only": true
+  }
+]

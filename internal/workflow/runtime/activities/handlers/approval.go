@@ -67,6 +67,22 @@ type ApprovalCreateInput struct {
 	// where ApprovalService reads it to require, and check, the connection
 	// the person made.
 	ConnectionProposal *core.ConnectionProposal `json:"connection_proposal,omitempty" reliant:"-"`
+	// Options and BodyMarkdown are set for the card of a tool call that
+	// paused for a person's input (toolinput.ApprovalMetadata): the choices
+	// it offers and the markdown it shows. They are recorded in the
+	// approval's metadata under the same keys, where ApprovalService reads
+	// them back and checks a decision's action_taken against Options.
+	Options      []ApprovalOptionInput `json:"options,omitempty" reliant:"-"`
+	BodyMarkdown string                `json:"body_markdown,omitempty" reliant:"-"`
+}
+
+// ApprovalOptionInput is one choice on an input card, in
+// toolinput.ApprovalMetadata's shape.
+type ApprovalOptionInput struct {
+	Value       string `json:"value"`
+	Label       string `json:"label"`
+	Description string `json:"description"`
+	Denies      bool   `json:"denies"`
 }
 
 // ApprovalCreateOutput is the output from the ApprovalCreate activity.
@@ -198,6 +214,14 @@ func (a *ApprovalCreateActivity) Execute(ctx context.Context, input ApprovalCrea
 	if input.ConnectionProposal != nil {
 		metadata[core.ApprovalMetadataConnectionProposal] = input.ConnectionProposal
 	}
+	// An input card's choices and body (design §5.4): no column of their
+	// own, the approval's JSON metadata holds them.
+	if len(input.Options) > 0 {
+		metadata[approvalMetadataOptions] = input.Options
+	}
+	if input.BodyMarkdown != "" {
+		metadata[approvalMetadataBodyMarkdown] = input.BodyMarkdown
+	}
 	var batchID *string
 	if input.BatchID != "" {
 		batchID = &input.BatchID
@@ -303,6 +327,14 @@ func (a *ApprovalCreateActivity) Execute(ctx context.Context, input ApprovalCrea
 			"created_at":    approval.CreatedAt.Format(time.RFC3339),
 		}
 		db.AttributeApprovalUpdate(updateData, approval)
+		// The live card renders an input card's choices and body without a
+		// refetch.
+		if len(input.Options) > 0 {
+			updateData[approvalMetadataOptions] = input.Options
+		}
+		if input.BodyMarkdown != "" {
+			updateData[approvalMetadataBodyMarkdown] = input.BodyMarkdown
+		}
 
 		updateDataJSON, err := json.Marshal(updateData)
 		if err != nil {
@@ -409,6 +441,12 @@ func approvalCloseFor(why string) (int32, string) {
 // ============================================================================
 // HELPERS
 // ============================================================================
+
+// The approval metadata keys of an input card, toolinput.ApprovalMetadata's.
+const (
+	approvalMetadataOptions      = "options"
+	approvalMetadataBodyMarkdown = "body_markdown"
+)
 
 // approvalTypeName is an approval type as its chat_update names it.
 func approvalTypeName(t reliantv1.ApprovalType) string {

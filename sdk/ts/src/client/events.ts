@@ -31,6 +31,8 @@ export interface ToolApprovalUpdate {
   batch_id?: string;
   title: string;
   description?: string;
+  body_markdown?: string;
+  options?: { value: string; label: string; denies?: boolean }[];
   content_block_id?: string;
   /** Anything but "pending" is resolved; see approvalStatusFromFeed. */
   status: "pending" | "approved" | "denied" | "expired" | "cancelled" | (string & {});
