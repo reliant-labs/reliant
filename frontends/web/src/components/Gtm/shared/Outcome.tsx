@@ -80,7 +80,7 @@ export function ItemOutcome({ item }: { item: GtmItem }) {
   const messages = threadOrder(thread.data?.messages ?? []);
 
   return (
-    <section aria-labelledby="gtm-item-outcome" className="space-y-3" data-testid="gtm-item-outcome">
+    <section aria-labelledby="gtm-item-outcome" className="space-y-3 border-t border-border pt-5" data-testid="gtm-item-outcome">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-2">
           <h3 id="gtm-item-outcome" className="text-sm font-medium text-ink">
@@ -214,8 +214,8 @@ function ThreadMessage({ message }: { message: GtmEmailMessage }) {
       aria-label={`${ours ? "Sent" : "Reply"} from ${message.fromAddr || (ours ? "you" : "an unknown sender")}`}
       className={
         ours
-          ? "rounded-lg border border-border bg-surface-muted p-3 sm:ml-8"
-          : "rounded-lg border border-border-strong border-l-4 bg-surface p-3 sm:mr-8"
+          ? "rounded-lg border border-border bg-surface-muted p-3"
+          : "rounded-lg border border-border-strong border-l-4 bg-surface p-3"
       }
       data-direction={ours ? "outbound" : "inbound"}
       data-testid="gtm-outcome-message"
@@ -242,7 +242,7 @@ function AutoReply({ message }: { message: GtmEmailMessage }) {
   return (
     <article
       aria-label={`Auto-reply from ${message.fromAddr || "an unknown sender"}`}
-      className="rounded-lg border border-dashed border-border bg-surface p-2 sm:mr-8"
+      className="rounded-lg border border-dashed border-border bg-surface p-2"
       data-direction={outbound(message) ? "outbound" : "inbound"}
       data-testid="gtm-outcome-auto-reply"
     >

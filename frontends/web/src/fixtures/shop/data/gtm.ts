@@ -493,7 +493,10 @@ export function gtmSampleData(nowMs: number): GtmSampleData {
     email?: { to: string[]; subject: string };
     /** An email whose send started and whose outcome is unknown: APPROVED with its approval hash set, whatever the date. */
     held?: boolean;
-    /** Who sent it, once SENT (default: the shop user, so their "Check for replies" is enabled). */
+    /**
+     * Who sent it, once SENT (default: the shop user, so their "Check for replies" is enabled). A spec that can
+     * be SENT has a body with no {placeholder}: GTM does not mail-merge, so the stored body is what went out.
+     */
     sentBy?: string;
   }
   const specs: ItemSpec[] = [
@@ -543,7 +546,7 @@ export function gtmSampleData(nowMs: number): GtmSampleData {
     },
     {
       id: "gtm-item-club-email", day: 5, hours: 14, format: F.EMAIL, channelId: CH.email, title: "Meet the Tasting Club",
-      bodyMd: "Hi {first_name},\n\nThis month's origin is a washed lot with notes of stone fruit. Members get a small bag and tasting notes on the 18th.",
+      bodyMd: "Hi there,\n\nThis month's origin is a washed lot with notes of stone fruit. Members get a small bag and tasting notes on the 18th.",
       campaignId: GTM_CAMPAIGN_IDS.tastingClub, past: S.SENT, future: S.DRAFT,
       email: { to: ["weekly-box-subscribers@lists.example.com"], subject: "Meet the Tasting Club" },
     },

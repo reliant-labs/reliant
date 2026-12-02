@@ -917,6 +917,17 @@ describe("the writes", () => {
     expect((await client.getItemThread({ ...org, itemId: draft.id })).messages).toHaveLength(0);
   });
 
+  it("stores every sent email as it went out: no SENT item, and no outbound message, holds a {placeholder}", async () => {
+    const client = gtmClient();
+    const sent = (await client.listItems({ ...org, status: GtmItemStatus.SENT })).items;
+    expect(sent.length).toBeGreaterThan(0);
+    for (const i of sent) {
+      expect(i.bodyMd, i.id).not.toMatch(/\{\w+\}/);
+      const { messages } = await client.getItemThread({ ...org, itemId: i.id });
+      for (const m of messages.filter((m) => m.direction === GtmEmailDirection.OUTBOUND)) expect(m.bodyText, `${i.id}/${m.id}`).not.toMatch(/\{\w+\}/);
+    }
+  });
+
   it("lists the preview mailbox's send-as addresses and keeps a gmail channel's alias", async () => {
     const client = gtmClient();
     const { addresses } = await client.listGmailSendAs(org);
