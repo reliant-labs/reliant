@@ -8,7 +8,9 @@
  *   Counts                 strategies by status, active campaigns, posts and
  *                          emails in review, what is scheduled this week
  *                          (Monday to Sunday, local time), and sent emails
- *                          that need a response (to Needs response).
+ *                          that need a response (to Needs response; from
+ *                          the first page of sent items only, "N+" past it,
+ *                          and only that card degrades when its read fails).
  *   Awaiting your decision proposed strategies (to Strategies), sent emails
  *                          that need a response and items in review (both
  *                          opened here, in the item's drawer).
@@ -28,7 +30,7 @@ import { GtmCampaignStatus, GtmItemStatus, GtmStrategyStatus, type GtmCampaign, 
 import { useListCampaigns, useListItems, useListStrategies } from "@/hooks/gtm-service-hooks_gen";
 import { gtmPath, withSearch } from "@/lib/paths";
 
-import { useNeedsResponse } from "../Inbox/needsResponse";
+import { useNeedsResponseFirstPage } from "../Inbox/needsResponse";
 import { GtmShell, useGtmOrgId } from "../shared/GtmShell";
 import { ItemDialog, useGtmChannels } from "../shared/ItemDialog";
 import { startOfWeek, weekOf } from "./week";
@@ -96,7 +98,8 @@ export function OverviewView() {
   const campaignsQ = useListCampaigns({ orgId, pageSize: 200 }, { enabled: !!orgId });
   const reviewQ = useListItems({ orgId, status: GtmItemStatus.REVIEW, pageSize: 200 }, { enabled: !!orgId });
   const datedQ = useListItems({ orgId, scheduledFrom: weekStart, pageSize: 200 }, { enabled: !!orgId });
-  const needsResponse = useNeedsResponse();
+  // Its own read, on one page of sent items (needsResponse.ts): the Overview stays up when it fails; only its card says so.
+  const needsResponse = useNeedsResponseFirstPage();
   const channels = useGtmChannels();
   // The open item's id: the dialog reads the item itself, so it stays current after an edit and once it leaves these lists.
   const [openItemId, setOpenItemId] = useState<string | null>(null);
@@ -108,9 +111,10 @@ export function OverviewView() {
   const proposed = strategies.filter((s) => s.status === GtmStrategyStatus.PROPOSED).sort((a, b) => tsMs(b.createdAt) - tsMs(a.createdAt));
   const upcoming = nextItems(dated, now);
   const queries = [strategiesQ, campaignsQ, reviewQ, datedQ];
-  const loading = queries.some((q) => q.isPending) || needsResponse.loading;
-  const failed = queries.some((q) => q.isError) || needsResponse.failed;
+  const loading = queries.some((q) => q.isPending);
+  const failed = queries.some((q) => q.isError);
   const replies = needsResponse.items;
+  const repliesLabel = countLabel(replies.length, needsResponse.incomplete);
   const channelOf = (i: GtmItem) => channels.find((c) => c.id === i.channelId);
   const more = (q: { data?: { nextPageToken: string } }) => !!q.data?.nextPageToken;
   const strategiesMore = more(strategiesQ);
@@ -121,7 +125,7 @@ export function OverviewView() {
       {loading ? (
         <SkeletonLoader variant="card" count={2} />
       ) : failed ? (
-        <EmptyState title="Couldn't load the overview" description="Something went wrong reading this org's strategies, campaigns or posts." actionLabel="Try again" onAction={() => (queries.forEach((q) => void q.refetch()), needsResponse.refetch())} />
+        <EmptyState title="Couldn't load the overview" description="Something went wrong reading this org's strategies, campaigns or posts." actionLabel="Try again" onAction={() => queries.forEach((q) => void q.refetch())} />
       ) : (
         <>
           <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5 [&>li:last-child]:col-span-2 sm:[&>li:last-child]:col-span-1" aria-label="Counts" data-testid="gtm-overview-counts">
@@ -135,7 +139,14 @@ export function OverviewView() {
             <Stat icon={<SquareKanban />} label="Active campaigns" value={countLabel(counts.campaignsActive, more(campaignsQ))} href={gtmPath("campaigns")} />
             <Stat icon={<Inbox />} label="In review" value={countLabel(counts.inReview, more(reviewQ))} href={gtmPath("campaigns")} detail="posts and emails" />
             <Stat icon={<CalendarDays />} label="Scheduled this week" value={countLabel(counts.scheduledThisWeek, more(datedQ))} href={gtmPath("calendar")} />
-            <Stat icon={<MailWarning />} label="Needs response" value={countLabel(replies.length, needsResponse.incomplete)} href={gtmPath("inbox")} detail="sent emails with a reply" />
+            <Stat
+              icon={<MailWarning />}
+              label="Needs response"
+              value={needsResponse.failed ? "—" : needsResponse.loading ? "…" : repliesLabel}
+              href={gtmPath("inbox")}
+              detail={needsResponse.failed ? "Couldn't load. Open the list to try again." : "sent emails with a reply"}
+              ariaValue={needsResponse.failed ? "couldn't load" : needsResponse.loading ? "loading" : undefined}
+            />
           </ul>
           {strategies.length === 0 && (
             <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-surface p-5" data-testid="gtm-overview-start">
@@ -188,7 +199,7 @@ export function OverviewView() {
                   {replies.length > LIST_LIMIT && (
                     <li className="px-4 py-2 text-xs">
                       <Link href={gtmPath("inbox")} className="text-ink-muted underline underline-offset-2 hover:text-ink">
-                        All {replies.length} emails that need a response
+                        All {repliesLabel} emails that need a response
                       </Link>
                     </li>
                   )}
@@ -234,10 +245,11 @@ export function OverviewView() {
   );
 }
 
-function Stat({ icon, label, value, href, detail }: { icon: ReactNode; label: string; value: string; href: string; detail?: string }) {
+/** One count. `ariaValue` is what a screen reader hears for a value that is not a number (loading, failed). */
+function Stat({ icon, label, value, href, detail, ariaValue }: { icon: ReactNode; label: string; value: string; href: string; detail?: string; ariaValue?: string }) {
   return (
     <li className="rounded-lg border border-border bg-surface transition-colors hover:border-border-strong">
-      <Link href={href} aria-label={`${label}: ${value}`} className="block h-full rounded-lg p-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+      <Link href={href} aria-label={`${label}: ${ariaValue ?? value}`} className="block h-full rounded-lg p-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
         <span className="flex items-center gap-2 text-xs font-medium text-ink-muted [&_svg]:size-3.5" aria-hidden="true">
           {icon}
           {label}

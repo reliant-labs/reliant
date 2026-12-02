@@ -894,6 +894,9 @@ describe("the writes", () => {
     expect(thread.refreshNote).not.toBe("");
     expect(thread.messages.map((m) => [m.direction, m.autoReply])).toEqual([[GtmEmailDirection.OUTBOUND, false], [GtmEmailDirection.INBOUND, true], [GtmEmailDirection.INBOUND, false]]);
     expect(thread.messages[0]!.subject).toBe(launch.emailSubject);
+    // GTM does not mail-merge: what went out has no {placeholder} left in it.
+    expect(launch.bodyMd).not.toMatch(/\{\w+\}/);
+    expect(thread.messages[0]!.bodyText).toBe(launch.bodyMd);
     expect(timestampMs(launch.lastInboundAt!)).toBe(timestampMs(thread.messages[2]!.sentAt!));
     // A teammate's send: the shop user reads the stored copy only.
     const theirs = items.find((i) => i.id === "gtm-item-office-intro-northside")!;

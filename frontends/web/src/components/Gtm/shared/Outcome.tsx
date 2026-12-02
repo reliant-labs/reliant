@@ -100,17 +100,20 @@ export function ItemOutcome({ item }: { item: GtmItem }) {
               No response needed
             </Button>
           )}
-          <Button
-            variant="outline"
-            size="xs"
-            leftIcon={<RefreshCw />}
-            onClick={() => refresh.mutate()}
-            loading={refresh.isPending}
-            disabled={!canRefresh}
-            aria-describedby={thread.data && !canRefresh ? hintId : undefined}
-          >
-            Check for replies
-          </Button>
+          {/* Only once the server has said who may refresh: before that, or when the read failed, there is nothing to decide it on. */}
+          {thread.data && (
+            <Button
+              variant="outline"
+              size="xs"
+              leftIcon={<RefreshCw />}
+              onClick={() => refresh.mutate()}
+              loading={refresh.isPending}
+              disabled={!canRefresh}
+              aria-describedby={!canRefresh ? hintId : undefined}
+            >
+              Check for replies
+            </Button>
+          )}
         </div>
       </div>
 
@@ -165,7 +168,10 @@ const outbound = (m: GtmEmailMessage) => m.direction === GtmEmailDirection.OUTBO
 function MessageMeta({ message }: { message: GtmEmailMessage }) {
   return (
     <span className="flex min-w-0 basis-full flex-wrap items-baseline gap-x-1 text-xs text-ink-muted sm:basis-0 sm:flex-1">
-      <span className="max-w-full truncate font-medium text-ink">{message.fromAddr || (outbound(message) ? "You" : "Unknown sender")}</span>
+      {/* <bdi>: a sender's name in another script, or with bidi controls in it, cannot reorder what follows. */}
+      <bdi className="max-w-full truncate font-medium text-ink" data-testid="gtm-outcome-from">
+        {message.fromAddr || (outbound(message) ? "You" : "Unknown sender")}
+      </bdi>
       {message.sentAt ? <span className="whitespace-nowrap">· {formatWhen(message.sentAt)}</span> : null}
     </span>
   );
@@ -177,9 +183,17 @@ function MessageBody({ message }: { message: GtmEmailMessage }) {
   return (
     <>
       {message.bodyPurged ? (
-        <p className="text-xs italic text-ink-muted">The body was removed by the org&apos;s retention setting.{message.snippet ? ` Preview: ${message.snippet}` : ""}</p>
+        <p className="text-xs italic text-ink-muted">
+          The body was removed by the org&apos;s retention setting.
+          {message.snippet ? (
+            <>
+              {" "}
+              Preview: <bdi>{message.snippet}</bdi>
+            </>
+          ) : null}
+        </p>
       ) : (
-        <div className="whitespace-pre-wrap break-words text-sm text-ink" data-testid="gtm-outcome-body">
+        <div dir="auto" className="whitespace-pre-wrap break-words text-sm text-ink" data-testid="gtm-outcome-body">
           {text || "No text."}
         </div>
       )}
@@ -211,7 +225,11 @@ function ThreadMessage({ message }: { message: GtmEmailMessage }) {
         {message.bodyTruncated && <Tag>Truncated</Tag>}
         <MessageMeta message={message} />
       </header>
-      {message.subject && <p className="mb-1 truncate text-xs text-ink-muted">Subject: {message.subject}</p>}
+      {message.subject && (
+        <p className="mb-1 truncate text-xs text-ink-muted">
+          Subject: <bdi data-testid="gtm-outcome-subject">{message.subject}</bdi>
+        </p>
+      )}
       <MessageBody message={message} />
     </article>
   );

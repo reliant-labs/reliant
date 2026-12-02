@@ -103,6 +103,23 @@ describe("ItemDialog's Outcome", () => {
     expect((window as { __pwned?: boolean }).__pwned).toBeUndefined();
   });
 
+  it("isolates a sender, subject and body that carry bidi controls (U+202E), so they cannot reorder the text around them", async () => {
+    const RLO = "\u202E";
+    const spoof = msg("mx", GtmEmailDirection.INBOUND, "2026-11-22T09:00:00Z", `Invoice ${RLO}fdp.exe`, { fromAddr: `Eve ${RLO}moc.elpmaxe@eve` });
+    const withSubject = create(GtmEmailMessageSchema, { ...spoof, subject: `Re: ${RLO}gnp.exe` });
+    renderGtm(<ItemDialog item={sent} onClose={() => {}} />, { ...reads(), "GtmService.GetItemThread": threadHandler(true, [withSubject]) });
+    const reply = await screen.findByRole("article", { name: `Reply from Eve ${RLO}moc.elpmaxe@eve` });
+    const from = within(reply).getByTestId("gtm-outcome-from");
+    expect(from.tagName).toBe("BDI");
+    expect(from.textContent).toBe(`Eve ${RLO}moc.elpmaxe@eve`);
+    const subject = within(reply).getByTestId("gtm-outcome-subject");
+    expect(subject.tagName).toBe("BDI");
+    expect(subject.textContent).toBe(`Re: ${RLO}gnp.exe`);
+    const body = within(reply).getByTestId("gtm-outcome-body");
+    expect(body).toHaveAttribute("dir", "auto");
+    expect(body.textContent).toBe(`Invoice ${RLO}fdp.exe`);
+  });
+
   it("marks a truncated body", async () => {
     renderGtm(<ItemDialog item={sent} onClose={() => {}} />, { ...reads(), "GtmService.GetItemThread": threadHandler(true) });
     const reply = await screen.findByRole("article", { name: "Reply from Morgan <morgan@example.com>" });
@@ -186,6 +203,8 @@ describe("ItemDialog's Outcome", () => {
     const error = await screen.findByTestId("gtm-outcome-error");
     expect(error).toHaveTextContent("Couldn't load this email's thread.");
     expect(within(error).getByRole("button", { name: "Try again" })).toBeInTheDocument();
+    // With no answer there is nothing to decide who may refresh on: no button, rather than a disabled one with no reason.
+    expect(screen.queryByRole("button", { name: "Check for replies" })).not.toBeInTheDocument();
   });
 
   it("is not shown for an email that has not been sent", async () => {

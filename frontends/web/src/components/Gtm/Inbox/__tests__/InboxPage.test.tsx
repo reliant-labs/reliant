@@ -17,7 +17,7 @@ import { GtmCampaignSchema, GtmItemFormat, GtmItemSchema, GtmItemStatus, type Gt
 
 import { renderGtm, TEST_ORG } from "../../shared/__tests__/gtmHarness";
 import { NeedsResponseView } from "../InboxPage";
-import { needsResponseItems } from "../needsResponse";
+import { INBOX_MAX_PAGES, NEEDS_RESPONSE_PAGE_SIZE, needsResponseItems } from "../needsResponse";
 
 vi.mock("@/lib/toast-manager", () => ({ toast: { success: vi.fn(), warning: vi.fn(), error: vi.fn() } }));
 
@@ -81,6 +81,31 @@ describe("NeedsResponseView", () => {
     expect(list.mock.calls.every(([req]) => (req as ListItemsRequest).status === GtmItemStatus.SENT)).toBe(true);
   });
 
+  it("reads at most INBOX_MAX_PAGES pages of 200 sent items, and says when it stopped short", async () => {
+    let n = 0;
+    const list = vi.fn((req: unknown) => {
+      void req;
+      n++;
+      return { items: n === 2 ? [newer] : [quiet], nextPageToken: `p${n + 1}` };
+    });
+    renderGtm(<NeedsResponseView />, { ...reads, "GtmService.ListItems": list }, { path: "/gtm/inbox" });
+    expect(await screen.findByTestId("gtm-inbox-incomplete")).toHaveTextContent("Only the newest 1000 sent emails were read");
+    expect(within(screen.getByRole("list", { name: "Emails that need a response" })).getAllByRole("listitem")).toHaveLength(1);
+    // Give a runaway walk the chance to show itself.
+    await new Promise((r) => setTimeout(r, 50));
+    expect(list).toHaveBeenCalledTimes(INBOX_MAX_PAGES);
+    expect(list.mock.calls.every(([req]) => (req as ListItemsRequest).pageSize === NEEDS_RESPONSE_PAGE_SIZE)).toBe(true);
+  });
+
+  it("says the list may be incomplete in the empty state too, when the cap is hit and nothing matched", async () => {
+    let n = 0;
+    const list = vi.fn(() => ({ items: [quiet], nextPageToken: `p${++n + 1}` }));
+    renderGtm(<NeedsResponseView />, { ...reads, "GtmService.ListItems": list }, { path: "/gtm/inbox" });
+    const empty = await screen.findByTestId("gtm-inbox-empty");
+    expect(empty).toHaveTextContent("No replies waiting");
+    expect(within(empty).getByTestId("gtm-inbox-incomplete")).toBeInTheDocument();
+  });
+
   it("opens a row's item in its dialog", async () => {
     renderGtm(
       <NeedsResponseView />,
@@ -101,6 +126,7 @@ describe("NeedsResponseView", () => {
     renderGtm(<NeedsResponseView />, { ...reads, "GtmService.ListItems": { response: { items: [quiet] } } }, { path: "/gtm/inbox" });
     const empty = await screen.findByTestId("gtm-inbox-empty");
     expect(empty).toHaveTextContent("No replies waiting");
+    expect(screen.queryByTestId("gtm-inbox-incomplete")).not.toBeInTheDocument();
     expect(screen.queryByRole("list", { name: "Emails that need a response" })).not.toBeInTheDocument();
   });
 

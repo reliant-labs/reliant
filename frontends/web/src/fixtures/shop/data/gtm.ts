@@ -509,7 +509,7 @@ export function gtmSampleData(nowMs: number): GtmSampleData {
     },
     {
       id: "gtm-item-launch-email", day: -7, hours: 14, format: F.EMAIL, channelId: CH.email, title: "Your first box can ship this week",
-      bodyMd: "Hi {first_name},\n\nThe Weekly Box is open. Pick a size and a day, and your first bag is roasted to order.",
+      bodyMd: "Hi there,\n\nThe Weekly Box is open. Pick a size and a day, and your first bag is roasted to order.",
       campaignId: GTM_CAMPAIGN_IDS.weeklyBox, past: S.SENT, future: S.APPROVED,
       email: { to: ["pre-launch-list@lists.example.com"], subject: "Your first box can ship this week" },
     },

@@ -20,7 +20,7 @@ import { useListCampaigns } from "@/hooks/gtm-service-hooks_gen";
 import { GtmShell, useGtmOrgId } from "../shared/GtmShell";
 import { ItemDialog, useGtmChannels } from "../shared/ItemDialog";
 import { formatAndChannel, formatWhen } from "../shared/ui";
-import { useNeedsResponse } from "./needsResponse";
+import { INBOX_MAX_PAGES, NEEDS_RESPONSE_PAGE_SIZE, useNeedsResponse } from "./needsResponse";
 
 export function InboxPage() {
   return (
@@ -52,6 +52,7 @@ export function NeedsResponseView() {
             title="No replies waiting"
             description="When someone replies to a sent email, it shows up here until someone responds or marks it no response needed."
           />
+          {list.incomplete && <IncompleteNote className="px-6 pb-6 text-center" />}
         </div>
       ) : (
         <>
@@ -84,14 +85,19 @@ export function NeedsResponseView() {
               );
             })}
           </ul>
-          {list.incomplete && (
-            <p className="text-xs text-ink-muted" role="status">
-              This org has more sent emails than were read here, so some that need a response may be missing.
-            </p>
-          )}
+          {list.incomplete && <IncompleteNote />}
         </>
       )}
       <ItemDialog itemId={openItemId} item={list.items.find((i) => i.id === openItemId)} onClose={() => setOpenItemId(null)} />
     </div>
+  );
+}
+
+/** The list stopped at its cap (needsResponse.ts): some that need a response may be past it. */
+function IncompleteNote({ className = "" }: { className?: string }) {
+  return (
+    <p className={`text-xs text-ink-muted ${className}`} role="status" data-testid="gtm-inbox-incomplete">
+      Only the newest {INBOX_MAX_PAGES * NEEDS_RESPONSE_PAGE_SIZE} sent emails were read, so some that need a response may be missing.
+    </p>
   );
 }

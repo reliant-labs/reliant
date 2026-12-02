@@ -140,6 +140,51 @@ describe("OverviewView", () => {
     expect(within(decisions).queryByRole("button", { name: "Old invite" })).not.toBeInTheDocument();
   });
 
+  it("reads only the first page of sent items for the count, and says N+ when there are more", async () => {
+    const replied = create(GtmItemSchema, { ...item("e1", GtmItemStatus.SENT), format: GtmItemFormat.EMAIL, title: "Beta invite", needsResponse: true, lastInboundAt: at(-1) });
+    const base = reads();
+    const sentReads: { pageSize: number; pageToken: string }[] = [];
+    renderGtm(
+      <OverviewView />,
+      {
+        ...base,
+        "GtmService.ListItems": (req: unknown) => {
+          const r = req as { status?: GtmItemStatus; pageSize: number; pageToken: string };
+          if (r.status !== GtmItemStatus.SENT) return base["GtmService.ListItems"](req);
+          sentReads.push({ pageSize: r.pageSize, pageToken: r.pageToken });
+          return { items: [replied], nextPageToken: "more" };
+        },
+      },
+      { path: "/gtm" },
+    );
+    const counts = await screen.findByTestId("gtm-overview-counts");
+    expect(await within(counts).findByRole("link", { name: "Needs response: 1+" })).toBeInTheDocument();
+    await new Promise((r) => setTimeout(r, 50));
+    expect(sentReads).toEqual([{ pageSize: 200, pageToken: "" }]);
+    expect(within(screen.getByTestId("gtm-overview-decisions")).getByRole("button", { name: "Beta invite" })).toBeInTheDocument();
+  });
+
+  it("stays up when the needs-response read fails: only its card says so", async () => {
+    const base = reads();
+    renderGtm(
+      <OverviewView />,
+      {
+        ...base,
+        "GtmService.ListItems": (req: unknown) => {
+          if ((req as { status?: GtmItemStatus }).status === GtmItemStatus.SENT) throw new ConnectError("boom", Code.Internal);
+          return base["GtmService.ListItems"](req);
+        },
+      },
+      { path: "/gtm" },
+    );
+    const counts = await screen.findByTestId("gtm-overview-counts");
+    expect(await within(counts).findByRole("link", { name: "Needs response: couldn't load" })).toHaveAttribute("href", "/gtm/inbox");
+    expect(within(counts).getByText("Couldn't load. Open the list to try again.")).toBeInTheDocument();
+    expect(within(counts).getByRole("link", { name: "In review: 1" })).toBeInTheDocument();
+    expect(within(screen.getByTestId("gtm-overview-decisions")).getByRole("button", { name: "Launch thread" })).toBeInTheDocument();
+    expect(screen.queryByText("Couldn't load the overview")).not.toBeInTheDocument();
+  });
+
   it("marks a count whose list stopped at its first page", async () => {
     renderGtm(
       <OverviewView />,
