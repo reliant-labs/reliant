@@ -43,7 +43,7 @@ func (s *Service) ListTriggerOffers(
 		if err != nil {
 			return nil, dbError("get trigger", err)
 		}
-		live, err := s.offerIsLive(ctx, o, t)
+		live, err := s.liveOffer(ctx, o, t)
 		if err != nil {
 			return nil, err
 		}

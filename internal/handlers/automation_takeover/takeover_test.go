@@ -527,10 +527,9 @@ func TestOfferExpiresAfterSevenDays(t *testing.T) {
 	assert.Empty(t, e.triggers.calls())
 }
 
-// The list rpcs are reads (NO_SIDE_EFFECTS): an expired offer is left out of
-// both and its row is left pending, and declining it afterwards settles it as
-// expired rather than recording a decline.
-func TestListsRecordNothingAndDecliningAnExpiredOfferSaysSo(t *testing.T) {
+// Lists settle expired offers, and declining one afterwards reports expiry
+// rather than recording a decline.
+func TestListsSettleAndDecliningAnExpiredOfferSaysSo(t *testing.T) {
 	t.Parallel()
 	e := setupTakeover(t)
 	offer := e.offer(t, "orphan", bob)
@@ -544,7 +543,7 @@ func TestListsRecordNothingAndDecliningAnExpiredOfferSaysSo(t *testing.T) {
 	for _, o := range orphans.GetTriggers() {
 		assert.Nil(t, o.GetPendingOffer(), "an expired offer is not pending")
 	}
-	assert.Equal(t, core.TriggerOfferPending, e.repo.offer(offer.GetId()).Status, "a read records nothing")
+	assert.Equal(t, core.TriggerOfferExpired, e.repo.offer(offer.GetId()).Status, "the list settles an expired offer")
 
 	_, err = e.svc.RevokeTriggerOffer(e.as(bob), connect.NewRequest(&pb.RevokeTriggerOfferRequest{OfferId: offer.GetId()}))
 	assert.Equal(t, ReasonOfferNotLive, reason(err))
@@ -575,20 +574,18 @@ func TestOfferIsRevokedOnDeparture(t *testing.T) {
 			listed, err := e.svc.ListTriggerOffers(e.as(bob), connect.NewRequest(&pb.ListTriggerOffersRequest{}))
 			require.NoError(t, err)
 			assert.Empty(t, listed.Msg.GetOffers())
-			assert.Equal(t, core.TriggerOfferPending, e.repo.offer(offer.GetId()).Status, "a read records nothing")
+			assert.Equal(t, core.TriggerOfferRevoked, e.repo.offer(offer.GetId()).Status, "the list settles a dead offer")
 			assert.Equal(t, ReasonOfferNotLive, reason(e.accept(e.as(bob), offer.GetId())))
 			got := e.repo.offer(offer.GetId())
-			assert.Equal(t, core.TriggerOfferRevoked, got.Status, "the write that acts on a dead offer settles it")
+			assert.Equal(t, core.TriggerOfferRevoked, got.Status, "acceptance preserves the list's settlement")
 			assert.Equal(t, tc.reason, got.StatusReason)
 			assert.Empty(t, e.triggers.calls())
 		})
 	}
 }
 
-// Leaving revokes an offer for good: a party who leaves and rejoins before
-// it expires does not revive it, though the lists that saw it dead recorded
-// nothing. The offer is bound to the membership each party held when it was
-// made, so it stays out of both lists and accepting it is refused.
+// Leaving revokes an offer for good: the lists settle it when they observe
+// a departure, so a rejoin before expiry cannot revive it.
 func TestARejoinDoesNotReviveARevokedOffer(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -634,7 +631,7 @@ func TestARejoinDoesNotReviveARevokedOffer(t *testing.T) {
 					assert.Nil(t, o.GetPendingOffer())
 				}
 			}
-			assert.Equal(t, core.TriggerOfferPending, e.repo.offer(offer.GetId()).Status, "a read records nothing")
+			assert.Equal(t, core.TriggerOfferRevoked, e.repo.offer(offer.GetId()).Status, "the list settles a dead offer")
 
 			// They rejoin before the offer expires: a new membership.
 			e.now = e.now.Add(time.Hour)
@@ -653,10 +650,8 @@ func TestARejoinDoesNotReviveARevokedOffer(t *testing.T) {
 	}
 }
 
-// A creator who rejoins and then leaves again before the offer expires does
-// not revive it either, though the lists that saw it dead while they were back
-// recorded nothing: their latest departure began after the offer, so it was
-// made for an absence that ended (control-plane's departed_at).
+// With departure history, even an unobserved rejoin followed by a departure
+// cannot revive an offer made for an absence that ended.
 func TestACreatorWhoRejoinsAndLeavesAgainDoesNotReviveTheOffer(t *testing.T) {
 	t.Parallel()
 	e := setupTakeover(t)
@@ -678,12 +673,11 @@ func TestACreatorWhoRejoinsAndLeavesAgainDoesNotReviveTheOffer(t *testing.T) {
 	require.Equal(t, 1, mine)
 	require.Equal(t, 1, pending)
 
-	// The creator rejoins: the offer is dead, and the lists record nothing.
+	// Nobody reads the offer while the creator is back. The departure epoch
+	// must detect the ended absence without relying on a prior settlement.
 	e.now = e.now.Add(time.Hour)
 	e.members.rejoin(cora, e.now)
-	mine, _ = offered()
-	assert.Zero(t, mine)
-	assert.Equal(t, core.TriggerOfferPending, e.repo.offer(offer.GetId()).Status, "a read records nothing")
+	assert.Equal(t, core.TriggerOfferPending, e.repo.offer(offer.GetId()).Status)
 
 	// They leave again before the offer expires.
 	e.now = e.now.Add(time.Hour)
@@ -701,6 +695,35 @@ func TestACreatorWhoRejoinsAndLeavesAgainDoesNotReviveTheOffer(t *testing.T) {
 	// A fresh offer, made during this absence, is live and can be accepted.
 	again := e.offer(t, "orphan", bob)
 	require.NoError(t, e.accept(e.as(bob), again.GetId()))
+}
+
+// An older provider supplies membership epochs but no departure history.
+// Lists must durably record an observed creator return before another leave.
+func TestCreatorReturnStaysRevokedWithoutDepartureHistory(t *testing.T) {
+	t.Parallel()
+	e := setupTakeover(t)
+	e.members.mu.Lock()
+	e.members.departed = map[string]time.Time{}
+	e.members.mu.Unlock()
+	offer := e.offer(t, "orphan", bob)
+
+	e.now = e.now.Add(time.Hour)
+	e.members.rejoin(cora, e.now)
+	listed, err := e.svc.ListTriggerOffers(e.as(bob), connect.NewRequest(&pb.ListTriggerOffersRequest{}))
+	require.NoError(t, err)
+	assert.Empty(t, listed.Msg.GetOffers())
+	require.Equal(t, core.TriggerOfferRevoked, e.repo.offer(offer.GetId()).Status)
+
+	e.now = e.now.Add(time.Hour)
+	e.members.set(cora, false) // old provider: no departed_at on this leave either
+	listed, err = e.svc.ListTriggerOffers(e.as(bob), connect.NewRequest(&pb.ListTriggerOffersRequest{}))
+	require.NoError(t, err)
+	assert.Empty(t, listed.Msg.GetOffers())
+	assert.Equal(t, ReasonOfferNotLive, reason(e.accept(e.as(bob), offer.GetId())))
+	got := e.repo.offer(offer.GetId())
+	assert.Equal(t, core.TriggerOfferRevoked, got.Status)
+	assert.Equal(t, core.TriggerOfferRevokedOwnerChanged, got.StatusReason)
+	assert.Empty(t, e.triggers.calls())
 }
 
 // A control plane that gives no membership start (older than
