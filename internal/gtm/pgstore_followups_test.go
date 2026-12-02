@@ -68,8 +68,10 @@ func TestPGStoreFollowUps(t *testing.T) {
 			"cross-org": func(r *store.GtmItem) { r.OrgID = orgA; r.ID = "" },
 			"no days":   func(r *store.GtmItem) { r.ID, r.FollowUpAfterDays = "", nil },
 			"61 days":   func(r *store.GtmItem) { d := int16(61); r.ID, r.FollowUpAfterDays = "", &d },
-			"a post":    func(r *store.GtmItem) { r.ID, r.Format, r.EmailTo, r.EmailSubject = "", string(FormatShortPost), []string{}, "" },
-			"bad pr":    func(r *store.GtmItem) { u := "ftp://x"; r.ID, r.PublishPrURL = "", &u },
+			"a post": func(r *store.GtmItem) {
+				r.ID, r.Format, r.EmailTo, r.EmailSubject = "", string(FormatShortPost), []string{}, ""
+			},
+			"bad pr": func(r *store.GtmItem) { u := "ftp://x"; r.ID, r.PublishPrURL = "", &u },
 		} {
 			c := *row
 			mut(&c)
