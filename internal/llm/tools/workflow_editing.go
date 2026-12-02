@@ -73,7 +73,11 @@ JSON with id, name, slug, and status.
 
 func NewCreateWorkflowTool(repo createWorkflowStore, drafts createWorkflowDrafts, slugs WorkflowSlugChecker) Tool {
 	tool := &createWorkflowTool{repo: repo, drafts: drafts, slugs: slugs}
-	return NewToolWrapper[CreateWorkflowParams, ToolResponse](tool)
+	var callers runCallerStore
+	if repo != nil {
+		callers = repo
+	}
+	return &workflowApprovalTool[CreateWorkflowParams]{Tool: NewToolWrapper[CreateWorkflowParams, ToolResponse](tool), repo: callers, plan: tool.plan}
 }
 
 func (t *createWorkflowTool) Name() string {
@@ -81,7 +85,7 @@ func (t *createWorkflowTool) Name() string {
 }
 
 func (t *createWorkflowTool) Description() string {
-	return createWorkflowToolDescription
+	return createWorkflowToolDescription + workflowSecretsNote
 }
 
 func (t *createWorkflowTool) RequiresPermission(args CreateWorkflowParams) (bool, error) {
@@ -89,17 +93,67 @@ func (t *createWorkflowTool) RequiresPermission(args CreateWorkflowParams) (bool
 }
 
 func (t *createWorkflowTool) Execute(ctx *rctx.ToolContext, args CreateWorkflowParams) (ToolResponse, error) {
+	change, failure := t.plan(ctx, args)
+	if failure != nil {
+		return *failure, nil
+	}
+	if refusal := workflowSecretsRefusal(ctx, change); refusal != "" {
+		return NewTextErrorResponse(refusal), nil
+	}
+	userID, _ := auth.GetUserIDFromContext(ctx)
+	now := time.Now().UTC()
+	draftID := uuid.New().String()
+	workflowName, slug, status, check := change.NewName, change.NewSlug, change.status, change.check
+
+	draft := &db.WorkflowDraft{
+		ID:         draftID,
+		UserID:     userID,
+		OrgID:      workflowChatOrg(ctx, t.repo, userID),
+		Name:       workflowName,
+		Slug:       slug,
+		Definition: change.NewDef,
+		Status:     status,
+		CreatedAt:  now,
+		UpdatedAt:  now,
+	}
+
+	if err := t.drafts.CreateWorkflowDraft(ctx, draft); err != nil {
+		if errors.Is(err, db.ErrWorkflowSlugTaken) {
+			return NewTextErrorResponse(workflowSlugTakenMessage(slug)), nil
+		}
+		return NewTextErrorResponse(fmt.Sprintf("Failed to create workflow draft: %v", err)), nil
+	}
+
+	result := CreateWorkflowResult{
+		ID:     draftID,
+		Name:   workflowName,
+		Slug:   slug,
+		Status: string(status),
+	}
+
+	responseText := check.outcome(fmt.Sprintf(
+		"Workflow '%s' created successfully.\n\nID: %s\nSlug: %s\n\nPass this `id` (%[2]s) to every subsequent call: `get_workflow` to view the definition, `edit_workflow`/`write_workflow` to modify it, and the scenario tools. Nothing remembers which workflow this chat is working on.",
+		workflowName, draftID, slug,
+	), status)
+
+	return WithResponseMetadata(NewTextResponse(responseText), result), nil
+}
+
+// plan is what a create_workflow call would save, or the error it answers
+// with: name, definition and status resolved and validated, the slug free.
+func (t *createWorkflowTool) plan(ctx *rctx.ToolContext, args CreateWorkflowParams) (workflowChange, *ToolResponse) {
+	fail := func(msg string) (workflowChange, *ToolResponse) {
+		resp := NewTextErrorResponse(msg)
+		return workflowChange{}, &resp
+	}
 	if t.repo == nil || t.slugs == nil || t.drafts == nil {
-		return NewTextErrorResponse("This tool requires a database connection and is not available in daemon-only mode"), nil
+		return fail("This tool requires a database connection and is not available in daemon-only mode")
 	}
 
 	userID, ok := auth.GetUserIDFromContext(ctx)
 	if !ok {
-		return NewTextErrorResponse("Unable to determine user identity"), nil
+		return fail("Unable to determine user identity")
 	}
-
-	now := time.Now().UTC()
-	draftID := uuid.New().String()
 
 	// Determine name: param > YAML > random
 	var workflowName string
@@ -131,9 +185,13 @@ func (t *createWorkflowTool) Execute(ctx *rctx.ToolContext, args CreateWorkflowP
 		}
 	}
 
-	// Fall back to random name if still empty
+	// Fall back to a generated name if still empty. It derives from the tool
+	// call, so the approval preview and the execution name it alike.
 	if workflowName == "" {
 		workflowName = "workflow-" + uuid.New().String()[:8]
+		if callID := currentToolCallID(ctx); callID != "" {
+			workflowName = "workflow-" + uuid.NewSHA1(uuid.NameSpaceOID, []byte(callID)).String()[:8]
+		}
 	}
 
 	// Replace name in template if using default template and name was provided
@@ -148,45 +206,19 @@ func (t *createWorkflowTool) Execute(ctx *rctx.ToolContext, args CreateWorkflowP
 	status := resolveToolStatus(args.Complete, nil)
 	check := validateWorkflowForTool(ctx, t.repo, t.drafts, definition)
 	if rejection := check.gate("created", status); rejection != "" {
-		return NewTextErrorResponse(rejection), nil
+		return fail(rejection)
 	}
 
 	if taken, err := t.slugs.WorkflowSlugExists(ctx, userID, slug); err == nil && taken {
-		return NewTextErrorResponse(workflowSlugTakenMessage(slug)), nil
+		return fail(workflowSlugTakenMessage(slug))
 	}
 
-	draft := &db.WorkflowDraft{
-		ID:         draftID,
-		UserID:     userID,
-		OrgID:      workflowChatOrg(ctx, t.repo, userID),
-		Name:       workflowName,
-		Slug:       slug,
-		Definition: definition,
-		Status:     status,
-		CreatedAt:  now,
-		UpdatedAt:  now,
+	change := workflowChange{
+		Tool: CreateWorkflowToolName, NewName: workflowName, NewSlug: slug, NewDef: definition, Status: workflowStatusOf(status),
+		status: status, check: check,
 	}
-
-	if err := t.drafts.CreateWorkflowDraft(ctx, draft); err != nil {
-		if errors.Is(err, db.ErrWorkflowSlugTaken) {
-			return NewTextErrorResponse(workflowSlugTakenMessage(slug)), nil
-		}
-		return NewTextErrorResponse(fmt.Sprintf("Failed to create workflow draft: %v", err)), nil
-	}
-
-	result := CreateWorkflowResult{
-		ID:     draftID,
-		Name:   workflowName,
-		Slug:   slug,
-		Status: string(status),
-	}
-
-	responseText := check.outcome(fmt.Sprintf(
-		"Workflow '%s' created successfully.\n\nID: %s\nSlug: %s\n\nPass this `id` (%[2]s) to every subsequent call: `get_workflow` to view the definition, `edit_workflow`/`write_workflow` to modify it, and the scenario tools. Nothing remembers which workflow this chat is working on.",
-		workflowName, draftID, slug,
-	), status)
-
-	return WithResponseMetadata(NewTextResponse(responseText), result), nil
+	change.analyze(ctx, t.repo, t.drafts)
+	return change, nil
 }
 
 // workflowChatOrg is the org a workflow the agent creates belongs to: the
@@ -264,7 +296,10 @@ every current error and warning.
 
 func NewEditWorkflowTool(repo workflowWriteStore, drafts writeWorkflowDrafts) Tool {
 	tool := &editWorkflowTool{repo: repo, drafts: drafts}
-	return NewToolWrapper[EditWorkflowParams, ToolResponse](tool)
+	// The store also reads chats (toolStore); the approval preview resolves
+	// the calling chat's user with it.
+	callers, _ := repo.(runCallerStore)
+	return &workflowApprovalTool[EditWorkflowParams]{Tool: NewToolWrapper[EditWorkflowParams, ToolResponse](tool), repo: callers, plan: tool.plan}
 }
 
 func (t *editWorkflowTool) Name() string {
@@ -272,7 +307,7 @@ func (t *editWorkflowTool) Name() string {
 }
 
 func (t *editWorkflowTool) Description() string {
-	return editWorkflowToolDescription
+	return editWorkflowToolDescription + workflowSecretsNote
 }
 
 func (t *editWorkflowTool) RequiresPermission(args EditWorkflowParams) (bool, error) {
@@ -280,23 +315,14 @@ func (t *editWorkflowTool) RequiresPermission(args EditWorkflowParams) (bool, er
 }
 
 func (t *editWorkflowTool) Execute(ctx *rctx.ToolContext, args EditWorkflowParams) (ToolResponse, error) {
-	if t.repo == nil || t.drafts == nil {
-		return NewTextErrorResponse("This tool requires a database connection and is not available in daemon-only mode"), nil
-	}
-
-	if args.OldString == "" {
-		return NewTextErrorResponse("old_string is required"), nil
-	}
-	if args.NewString == "" {
-		return NewTextErrorResponse("new_string is required (use delete operations explicitly if removing content)"), nil
-	}
-
 	// The replacement is computed from the draft as read, and saved only if
 	// the draft is still at that version. Two edits issued in the same turn
 	// both read one version; the one saved second finds the draft moved on
 	// and is applied again to the new content, exactly as if the two had run
 	// one after the other — or fails if its old_string is no longer there. A
-	// caller that pinned expected_version gets the conflict instead.
+	// caller that pinned expected_version gets the conflict instead. An edit
+	// re-applied to a workflow with secrets is a different change from the
+	// one its card showed, so it is refused (workflowSecretsRefusal).
 	for attempt := 1; ; attempt++ {
 		resp, conflict := t.editOnce(ctx, args)
 		if !conflict {
@@ -318,41 +344,81 @@ const editWorkflowMaxAttempts = 5
 // editOnce applies args to the draft as it is now. conflict reports that the
 // draft was written between the read and the save, and nothing was saved.
 func (t *editWorkflowTool) editOnce(ctx *rctx.ToolContext, args EditWorkflowParams) (resp ToolResponse, conflict bool) {
+	change, failure := t.plan(ctx, args)
+	if failure != nil {
+		return *failure, false
+	}
+	if refusal := workflowSecretsRefusal(ctx, change); refusal != "" {
+		return NewTextErrorResponse(refusal), false
+	}
+	draft, workflowName, slug, status := change.draft, change.NewName, change.NewSlug, change.status
+
+	// Save the updated draft with synced name, only over the version read.
+	if err := t.drafts.UpdateWorkflowDraftDefinitionAtVersion(ctx, draft.ID, draft.Version, workflowName, slug, change.NewDef, status); err != nil {
+		if errors.Is(err, db.ErrWorkflowDraftVersionConflict) {
+			return ToolResponse{}, true
+		}
+		if errors.Is(err, db.ErrWorkflowSlugTaken) {
+			return NewTextErrorResponse(workflowSlugTakenMessage(slug)), false
+		}
+		return NewTextErrorResponse(fmt.Sprintf("Failed to save workflow: %v", err)), false
+	}
+
+	return NewTextResponse(change.check.outcome("Workflow updated successfully.\n\nUse `get_workflow` to see the full result.", status)), false
+}
+
+// plan is what an edit_workflow call would save over the draft as it is
+// now, or the error it answers with.
+func (t *editWorkflowTool) plan(ctx *rctx.ToolContext, args EditWorkflowParams) (workflowChange, *ToolResponse) {
+	fail := func(msg string) (workflowChange, *ToolResponse) {
+		resp := NewTextErrorResponse(msg)
+		return workflowChange{}, &resp
+	}
+	if t.repo == nil || t.drafts == nil {
+		return fail("This tool requires a database connection and is not available in daemon-only mode")
+	}
+	if args.OldString == "" {
+		return fail("old_string is required")
+	}
+	if args.NewString == "" {
+		return fail("new_string is required (use delete operations explicitly if removing content)")
+	}
+
 	draft, err := resolveWorkflowDraft(ctx, t.drafts, args.ID)
 	if err != nil {
-		return NewTextErrorResponse(err.Error()), false
+		return fail(err.Error())
 	}
 
 	// Check for conflicts if expected_version is provided
 	if args.ExpectedVersion != nil {
 		if draft.Version != *args.ExpectedVersion {
-			return NewTextErrorResponse(fmt.Sprintf(
+			return fail(fmt.Sprintf(
 				"Workflow was modified since you last viewed it.\n\n"+
 					"Your version: %d\n"+
 					"Current version: %d\n\n"+
 					"Please call get_workflow again to see the latest changes.",
 				*args.ExpectedVersion,
 				draft.Version,
-			)), false
+			))
 		}
 	}
 
 	// Apply the text replacement
 	oldContent := draft.Definition
 	if !strings.Contains(oldContent, args.OldString) {
-		return NewTextErrorResponse(
+		return fail(
 			"old_string not found in workflow. Make sure it matches exactly, including whitespace and indentation.\n\n" +
 				"Tip: Use get_workflow to see the current content.",
-		), false
+		)
 	}
 
 	// Check for multiple matches
 	count := strings.Count(oldContent, args.OldString)
 	if count > 1 {
-		return NewTextErrorResponse(fmt.Sprintf(
+		return fail(fmt.Sprintf(
 			"old_string appears %d times in the workflow. Please provide more context to ensure a unique match.",
 			count,
-		)), false
+		))
 	}
 
 	newContent := strings.Replace(oldContent, args.OldString, args.NewString, 1)
@@ -363,7 +429,7 @@ func (t *editWorkflowTool) editOnce(ctx *rctx.ToolContext, args EditWorkflowPara
 	status := resolveToolStatus(args.Complete, draft)
 	check := validateWorkflowForTool(ctx, t.repo, t.drafts, newContent)
 	if rejection := check.gate("updated", status); rejection != "" {
-		return NewTextErrorResponse(rejection), false
+		return fail(rejection)
 	}
 
 	// Extract name from the updated YAML to keep draft name in sync. The
@@ -378,18 +444,13 @@ func (t *editWorkflowTool) editOnce(ctx *rctx.ToolContext, args EditWorkflowPara
 	}
 	slug := generateSlugFromName(workflowName)
 
-	// Save the updated draft with synced name, only over the version read.
-	if err := t.drafts.UpdateWorkflowDraftDefinitionAtVersion(ctx, draft.ID, draft.Version, workflowName, slug, newContent, status); err != nil {
-		if errors.Is(err, db.ErrWorkflowDraftVersionConflict) {
-			return ToolResponse{}, true
-		}
-		if errors.Is(err, db.ErrWorkflowSlugTaken) {
-			return NewTextErrorResponse(workflowSlugTakenMessage(slug)), false
-		}
-		return NewTextErrorResponse(fmt.Sprintf("Failed to save workflow: %v", err)), false
+	change := workflowChange{
+		Tool: EditWorkflowToolName, DraftID: draft.ID, Version: draft.Version,
+		OldName: draft.Name, OldDef: oldContent, NewName: workflowName, NewSlug: slug, NewDef: newContent, Status: workflowStatusOf(status),
+		status: status, check: check, draft: draft,
 	}
-
-	return NewTextResponse(check.outcome("Workflow updated successfully.\n\nUse `get_workflow` to see the full result.", status)), false
+	change.analyze(ctx, t.repo, t.drafts)
+	return change, nil
 }
 
 // =============================================================================
@@ -461,7 +522,10 @@ The slug can be used in ref: fields to reference this workflow.`
 
 func NewWriteWorkflowTool(repo workflowWriteStore, drafts writeWorkflowDrafts) Tool {
 	tool := &writeWorkflowTool{repo: repo, drafts: drafts}
-	return NewToolWrapper[WriteWorkflowParams, ToolResponse](tool)
+	// The store also reads chats (toolStore); the approval preview resolves
+	// the calling chat's user with it.
+	callers, _ := repo.(runCallerStore)
+	return &workflowApprovalTool[WriteWorkflowParams]{Tool: NewToolWrapper[WriteWorkflowParams, ToolResponse](tool), repo: callers, plan: tool.plan}
 }
 
 func (t *writeWorkflowTool) Name() string {
@@ -469,7 +533,7 @@ func (t *writeWorkflowTool) Name() string {
 }
 
 func (t *writeWorkflowTool) Description() string {
-	return writeWorkflowToolDescription
+	return writeWorkflowToolDescription + workflowSecretsNote
 }
 
 func (t *writeWorkflowTool) RequiresPermission(args WriteWorkflowParams) (bool, error) {
@@ -477,76 +541,33 @@ func (t *writeWorkflowTool) RequiresPermission(args WriteWorkflowParams) (bool, 
 }
 
 func (t *writeWorkflowTool) Execute(ctx *rctx.ToolContext, args WriteWorkflowParams) (ToolResponse, error) {
-	if t.repo == nil || t.drafts == nil {
-		return NewTextErrorResponse("This tool requires a database connection and is not available in daemon-only mode"), nil
+	change, failure := t.plan(ctx, args)
+	if failure != nil {
+		return *failure, nil
 	}
-
-	if args.Content == "" {
-		return NewTextErrorResponse("content is required"), nil
+	if refusal := workflowSecretsRefusal(ctx, change); refusal != "" {
+		return NewTextErrorResponse(refusal), nil
 	}
-
-	// Extract name and description from the YAML
-	var wfMeta struct {
-		Name        string `yaml:"name"`
-		Description string `yaml:"description"`
-	}
-	if err := yaml.Unmarshal([]byte(args.Content), &wfMeta); err != nil {
-		return NewTextErrorResponse(fmt.Sprintf("Failed to parse workflow YAML: %v", err)), nil
-	}
-
-	// Determine the workflow name: param > YAML
-	workflowName := wfMeta.Name
-	if args.Name != nil && *args.Name != "" {
-		workflowName = *args.Name
-	}
-	if workflowName == "" {
-		return NewTextErrorResponse("Workflow name is required. Provide it via the 'name' parameter or in the YAML content."), nil
-	}
-
-	draft, err := resolveWorkflowDraft(ctx, t.drafts, args.ID)
-	if err != nil {
-		return NewTextErrorResponse(err.Error()), nil
-	}
-
-	// Validate exactly as run start will. A draft stores despite errors; a
-	// workflow that is (or is being made) complete must pass.
-	status := resolveToolStatus(args.Complete, draft)
-	check := validateWorkflowForTool(ctx, t.repo, t.drafts, args.Content)
-	if rejection := check.gate("saved", status); rejection != "" {
-		return NewTextErrorResponse(rejection), nil
-	}
-
-	// Check for conflicts if expected_version is provided
-	if args.ExpectedVersion != nil {
-		if draft.Version != *args.ExpectedVersion {
-			return NewTextErrorResponse(fmt.Sprintf(
-				"Workflow was modified since you last viewed it.\n\n"+
-					"Your version: %d\n"+
-					"Current version: %d\n\n"+
-					"Please call get_workflow again to see the latest changes.",
-				*args.ExpectedVersion,
-				draft.Version,
-			)), nil
-		}
-	}
-
-	// Update the draft name and slug to match
-	draft.Name = workflowName
-	draft.Slug = generateSlugFromName(workflowName)
-	if wfMeta.Description != "" {
-		draft.Description = &wfMeta.Description
-	}
+	draft, status, check := change.draft, change.status, change.check
+	draft.Name = change.NewName
+	draft.Slug = change.NewSlug
 
 	// Save the updated draft with synced name/slug. A pinned expected_version
 	// is enforced at the write, under the draft's lock, not only at the read
 	// above: a write between the two is a conflict too. Without one, a full
-	// replacement is the caller's intent whatever was there.
+	// replacement is the caller's intent whatever was there — except over a
+	// workflow with secrets, whose card approved replacing exactly the
+	// version read.
 	save := func() error {
 		return t.drafts.UpdateWorkflowDraftDefinition(ctx, draft.ID, draft.Name, draft.Slug, args.Content, status)
 	}
-	if args.ExpectedVersion != nil {
+	version := args.ExpectedVersion
+	if version == nil && change.holdsSecrets() {
+		version = &change.Version
+	}
+	if version != nil {
 		save = func() error {
-			return t.drafts.UpdateWorkflowDraftDefinitionAtVersion(ctx, draft.ID, *args.ExpectedVersion, draft.Name, draft.Slug, args.Content, status)
+			return t.drafts.UpdateWorkflowDraftDefinitionAtVersion(ctx, draft.ID, *version, draft.Name, draft.Slug, args.Content, status)
 		}
 	}
 	if err := save(); err != nil {
@@ -554,7 +575,7 @@ func (t *writeWorkflowTool) Execute(ctx *rctx.ToolContext, args WriteWorkflowPar
 			return NewTextErrorResponse(fmt.Sprintf(
 				"Workflow was modified since you last viewed it (your version: %d).\n\n"+
 					"Please call get_workflow again to see the latest changes.",
-				*args.ExpectedVersion,
+				*version,
 			)), nil
 		}
 		if errors.Is(err, db.ErrWorkflowSlugTaken) {
@@ -585,6 +606,74 @@ func (t *writeWorkflowTool) Execute(ctx *rctx.ToolContext, args WriteWorkflowPar
 	), status)
 
 	return WithResponseMetadata(NewTextResponse(responseText), result), nil
+}
+
+// plan is what a write_workflow call would save over the draft as it is
+// now, or the error it answers with.
+func (t *writeWorkflowTool) plan(ctx *rctx.ToolContext, args WriteWorkflowParams) (workflowChange, *ToolResponse) {
+	fail := func(msg string) (workflowChange, *ToolResponse) {
+		resp := NewTextErrorResponse(msg)
+		return workflowChange{}, &resp
+	}
+	if t.repo == nil || t.drafts == nil {
+		return fail("This tool requires a database connection and is not available in daemon-only mode")
+	}
+
+	if args.Content == "" {
+		return fail("content is required")
+	}
+
+	// Extract the name from the YAML
+	var wfMeta struct {
+		Name string `yaml:"name"`
+	}
+	if err := yaml.Unmarshal([]byte(args.Content), &wfMeta); err != nil {
+		return fail(fmt.Sprintf("Failed to parse workflow YAML: %v", err))
+	}
+
+	// Determine the workflow name: param > YAML
+	workflowName := wfMeta.Name
+	if args.Name != nil && *args.Name != "" {
+		workflowName = *args.Name
+	}
+	if workflowName == "" {
+		return fail("Workflow name is required. Provide it via the 'name' parameter or in the YAML content.")
+	}
+
+	draft, err := resolveWorkflowDraft(ctx, t.drafts, args.ID)
+	if err != nil {
+		return fail(err.Error())
+	}
+
+	// Validate exactly as run start will. A draft stores despite errors; a
+	// workflow that is (or is being made) complete must pass.
+	status := resolveToolStatus(args.Complete, draft)
+	check := validateWorkflowForTool(ctx, t.repo, t.drafts, args.Content)
+	if rejection := check.gate("saved", status); rejection != "" {
+		return fail(rejection)
+	}
+
+	// Check for conflicts if expected_version is provided
+	if args.ExpectedVersion != nil {
+		if draft.Version != *args.ExpectedVersion {
+			return fail(fmt.Sprintf(
+				"Workflow was modified since you last viewed it.\n\n"+
+					"Your version: %d\n"+
+					"Current version: %d\n\n"+
+					"Please call get_workflow again to see the latest changes.",
+				*args.ExpectedVersion,
+				draft.Version,
+			))
+		}
+	}
+
+	change := workflowChange{
+		Tool: WriteWorkflowToolName, DraftID: draft.ID, Version: draft.Version,
+		OldName: draft.Name, OldDef: draft.Definition, NewName: workflowName, NewSlug: generateSlugFromName(workflowName), NewDef: args.Content,
+		Status: workflowStatusOf(status), status: status, check: check, draft: draft,
+	}
+	change.analyze(ctx, t.repo, t.drafts)
+	return change, nil
 }
 
 // =============================================================================
