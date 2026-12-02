@@ -2390,34 +2390,7 @@ type ToolsConfig struct {
 	// deliberately unbindable — binding generate_image's `save_to` to a constant
 	// in an agentic loop would make every image overwrite the last — and naming
 	// one is an error, not a silent no-op.
-	Tools map[string]*structpb.Struct `protobuf:"bytes,4,rep,name=tools,proto3" json:"tools,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	// Connections names, per integration, the saved connection this node's
-	// integration tools authenticate with, keyed by integration id:
-	//
-	//   tools_config:
-	//     connections:
-	//       github: "{{ inputs.github_connection }}"
-	//
-	// It is how an agent uses an ORGANIZATION's connection (an org connection
-	// is never anyone's default, so a tool call that names none never reaches
-	// it), and the only way an agent of a run whose owner has no connection of
-	// its own (a Reliant Engine app's service account) gets integration tools.
-	//
-	// Each value is a connection id: the run owner's own, one of the run's
-	// org's, or the org's GitHub App installation. The model never sees it, and
-	// never sees the credential. The server binds every tool of that
-	// integration to it (as a `connection` binding in `tools`), so:
-	//
-	//   - a tool of that integration is offered only while the named
-	//     connection is usable by the run's owner in the run's org;
-	//   - a call never falls back to the owner's default connection or a
-	//     delegated authority when the named one is unusable: it fails;
-	//   - naming nothing (the field unset, or a value that resolves to "")
-	//     keeps the integration's usual resolution.
-	//
-	// A value may be a {{ }} expression, and the whole map may be one
-	// ("{{ inputs.connections }}"), resolved when the node runs.
-	Connections   map[string]*structpb.Value `protobuf:"bytes,7,rep,name=connections,proto3" json:"connections,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Tools         map[string]*structpb.Struct `protobuf:"bytes,4,rep,name=tools,proto3" json:"tools,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2483,13 +2456,6 @@ func (x *ToolsConfig) GetPermission() *CelString {
 func (x *ToolsConfig) GetTools() map[string]*structpb.Struct {
 	if x != nil {
 		return x.Tools
-	}
-	return nil
-}
-
-func (x *ToolsConfig) GetConnections() map[string]*structpb.Value {
-	if x != nil {
-		return x.Connections
 	}
 	return nil
 }
@@ -2564,7 +2530,42 @@ type CallLLMArgs struct {
 	// Unset or empty is the old behavior. A value this runtime does not know
 	// is ignored. No nudge is added when the mailbox delivered new input this
 	// turn: that input is what the model answers.
-	Continuation  *CelString `protobuf:"bytes,18,opt,name=continuation,proto3" json:"continuation,omitempty"`
+	Continuation *CelString `protobuf:"bytes,18,opt,name=continuation,proto3" json:"continuation,omitempty"`
+	// Connections names, per integration, the saved connection this agent's
+	// integration tools authenticate with, keyed by integration id:
+	//
+	//   - id: agent
+	//     type: call_llm
+	//     args:
+	//       tools_config: {preloaded_tools: [github__pr_get]}
+	//       connections:
+	//         github: "{{ inputs.github_connection }}"
+	//
+	// It is how an agent uses an ORGANIZATION's connection (an org connection
+	// is never anyone's default, so a tool call that names none never reaches
+	// it), and the only way an agent of a run whose owner has no connection of
+	// its own (a Reliant Engine app's service account) gets integration tools.
+	//
+	// Each value is a connection id: the run owner's own, one of the run's
+	// org's, or the org's GitHub App installation. The model never sees it, and
+	// never sees the credential. The server binds every tool of that
+	// integration to it (as a `connection` binding in tools_config.tools), so:
+	//
+	//   - a tool of that integration is offered only while the named
+	//     connection is usable by the run's owner in the run's org;
+	//   - a call never falls back to the owner's default connection or a
+	//     delegated authority when the named one is unusable: it fails;
+	//   - naming nothing (the field unset, or a value that resolves to "")
+	//     keeps the integration's usual resolution.
+	//
+	// A value may be a {{ }} expression, and the whole map may be one
+	// ("{{ inputs.connections }}"), resolved when the node runs.
+	//
+	// It is a call_llm argument, not a tools_config key, on purpose: a
+	// release that predates it refuses an unknown argument when it parses the
+	// workflow, where an unknown tools_config key would be dropped and the
+	// agent would run on the owner's own resolution instead.
+	Connections   map[string]*structpb.Value `protobuf:"bytes,19,rep,name=connections,proto3" json:"connections,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2693,6 +2694,13 @@ func (x *CallLLMArgs) GetExcludeSkillCatalog() bool {
 func (x *CallLLMArgs) GetContinuation() *CelString {
 	if x != nil {
 		return x.Continuation
+	}
+	return nil
+}
+
+func (x *CallLLMArgs) GetConnections() map[string]*structpb.Value {
+	if x != nil {
+		return x.Connections
 	}
 	return nil
 }
@@ -10368,7 +10376,7 @@ const file_reliant_v1_workflow_v2_proto_rawDesc = "" +
 	"\vgit_publish\x18\x1c \x01(\v2\x1a.reliant.v1.GitPublishArgsH\x00R\n" +
 	"gitPublish\x120\n" +
 	"\x06review\x18\x1d \x01(\v2\x16.reliant.v1.ReviewArgsH\x00R\x06reviewB\x06\n" +
-	"\x04args\"\xac\x04\n" +
+	"\x04args\"\x88\x03\n" +
 	"\vToolsConfig\x12B\n" +
 	"\x0fpreloaded_tools\x18\x05 \x01(\v2\x19.reliant.v1.CelStringListR\x0epreloadedTools\x12@\n" +
 	"\x0eloadable_tools\x18\x06 \x01(\v2\x19.reliant.v1.CelStringListR\rloadableTools\x12/\n" +
@@ -10376,15 +10384,11 @@ const file_reliant_v1_workflow_v2_proto_rawDesc = "" +
 	"\n" +
 	"permission\x18\x03 \x01(\v2\x15.reliant.v1.CelStringR\n" +
 	"permission\x128\n" +
-	"\x05tools\x18\x04 \x03(\v2\".reliant.v1.ToolsConfig.ToolsEntryR\x05tools\x12J\n" +
-	"\vconnections\x18\a \x03(\v2(.reliant.v1.ToolsConfig.ConnectionsEntryR\vconnections\x1aQ\n" +
+	"\x05tools\x18\x04 \x03(\v2\".reliant.v1.ToolsConfig.ToolsEntryR\x05tools\x1aQ\n" +
 	"\n" +
 	"ToolsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12-\n" +
-	"\x05value\x18\x02 \x01(\v2\x17.google.protobuf.StructR\x05value:\x028\x01\x1aV\n" +
-	"\x10ConnectionsEntry\x12\x10\n" +
-	"\x03key\x18\x01 \x01(\tR\x03key\x12,\n" +
-	"\x05value\x18\x02 \x01(\v2\x16.google.protobuf.ValueR\x05value:\x028\x01\"\x84\x14\n" +
+	"\x05value\x18\x02 \x01(\v2\x17.google.protobuf.StructR\x05value:\x028\x01\"\x80\x17\n" +
 	"\vCallLLMArgs\x12\x97\x01\n" +
 	"\x05model\x18\x01 \x01(\v2\x1c.reliant.v1.CelModelSelectorBc\x82\xb5\x18_\n" +
 	";A model tag (flagship, fast, cheap) or an explicit model ID*\x05ModelJ\x05ModelZ\x05basicp\x01\x82\x01\bflagshipR\x05model\x12\xd4\x01\n" +
@@ -10414,7 +10418,12 @@ const file_reliant_v1_workflow_v2_proto_rawDesc = "" +
 	"\x15exclude_skill_catalog\x18\x11 \x01(\bB\xb1\x01\x82\xb5\x18\xac\x01\n" +
 	"\x80\x01Exclude configured skills for this call (default false); rejects skill preloads, does not redact history or restrict other tools*\x06PromptJ\x15Exclude skill catalogZ\badvancedR\x13excludeSkillCatalog\x12\xf0\x01\n" +
 	"\fcontinuation\x18\x12 \x01(\v2\x15.reliant.v1.CelStringB\xb4\x01\x82\xb5\x18\xaf\x01\n" +
-	"\x8a\x01Continue the previous turn with a hidden nudge (truncated | commentary | reasoning_only); set from the previous call's continuation output \x01*\x06PromptJ\fContinuationZ\badvancedR\fcontinuation:\\\x8a\xb5\x18X\n" +
+	"\x8a\x01Continue the previous turn with a hidden nudge (truncated | commentary | reasoning_only); set from the previous call's continuation output \x01*\x06PromptJ\fContinuationZ\badvancedR\fcontinuation\x12\xa1\x02\n" +
+	"\vconnections\x18\x13 \x03(\v2(.reliant.v1.CallLLMArgs.ConnectionsEntryB\xd4\x01\x82\xb5\x18\xcf\x01\n" +
+	"\xae\x01Per-integration connection ids this agent's integration tools authenticate with (for example an organization's GitHub connection). Never shown to the model; never falls back.*\x05ToolsJ\vConnectionsZ\badvancedR\vconnections\x1aV\n" +
+	"\x10ConnectionsEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x12,\n" +
+	"\x05value\x18\x02 \x01(\v2\x16.google.protobuf.ValueR\x05value:\x028\x01:\\\x8a\xb5\x18X\n" +
 	"\bcall_llm\x12\bCall LLM\x1a4Send a prompt to a language model and get a response*\aagentic2\x03Bot\"\xa3\x01\n" +
 	"\fResponseTool\x12)\n" +
 	"\x04name\x18\x01 \x01(\v2\x15.reliant.v1.CelStringR\x04name\x127\n" +
@@ -11376,7 +11385,7 @@ var file_reliant_v1_workflow_v2_proto_goTypes = []any{
 	nil,                                   // 109: reliant.v1.ObserveEvent.AttributesEntry
 	nil,                                   // 110: reliant.v1.ObserveMetric.AttributesEntry
 	nil,                                   // 111: reliant.v1.ToolsConfig.ToolsEntry
-	nil,                                   // 112: reliant.v1.ToolsConfig.ConnectionsEntry
+	nil,                                   // 112: reliant.v1.CallLLMArgs.ConnectionsEntry
 	nil,                                   // 113: reliant.v1.ExecuteToolsArgs.ResponseToolSchemasEntry
 	nil,                                   // 114: reliant.v1.InvokeToolArgs.ParamsEntry
 	nil,                                   // 115: reliant.v1.ActionArgs.WithEntry
@@ -11459,19 +11468,19 @@ var file_reliant_v1_workflow_v2_proto_depIdxs = []int32{
 	6,   // 49: reliant.v1.ToolsConfig.spawn:type_name -> reliant.v1.CelStringList
 	2,   // 50: reliant.v1.ToolsConfig.permission:type_name -> reliant.v1.CelString
 	111, // 51: reliant.v1.ToolsConfig.tools:type_name -> reliant.v1.ToolsConfig.ToolsEntry
-	112, // 52: reliant.v1.ToolsConfig.connections:type_name -> reliant.v1.ToolsConfig.ConnectionsEntry
-	7,   // 53: reliant.v1.CallLLMArgs.model:type_name -> reliant.v1.CelModelSelector
-	4,   // 54: reliant.v1.CallLLMArgs.temperature:type_name -> reliant.v1.CelDouble
-	5,   // 55: reliant.v1.CallLLMArgs.max_tokens:type_name -> reliant.v1.CelInt
-	2,   // 56: reliant.v1.CallLLMArgs.thinking_level:type_name -> reliant.v1.CelString
-	2,   // 57: reliant.v1.CallLLMArgs.system_prompt:type_name -> reliant.v1.CelString
-	24,  // 58: reliant.v1.CallLLMArgs.tools_config:type_name -> reliant.v1.ToolsConfig
-	26,  // 59: reliant.v1.CallLLMArgs.response_tool:type_name -> reliant.v1.ResponseTool
-	27,  // 60: reliant.v1.CallLLMArgs.messages:type_name -> reliant.v1.CallLLMMessageInput
-	5,   // 61: reliant.v1.CallLLMArgs.compaction_threshold:type_name -> reliant.v1.CelInt
-	6,   // 62: reliant.v1.CallLLMArgs.skills:type_name -> reliant.v1.CelStringList
-	3,   // 63: reliant.v1.CallLLMArgs.continue_turn:type_name -> reliant.v1.CelBool
-	2,   // 64: reliant.v1.CallLLMArgs.continuation:type_name -> reliant.v1.CelString
+	7,   // 52: reliant.v1.CallLLMArgs.model:type_name -> reliant.v1.CelModelSelector
+	4,   // 53: reliant.v1.CallLLMArgs.temperature:type_name -> reliant.v1.CelDouble
+	5,   // 54: reliant.v1.CallLLMArgs.max_tokens:type_name -> reliant.v1.CelInt
+	2,   // 55: reliant.v1.CallLLMArgs.thinking_level:type_name -> reliant.v1.CelString
+	2,   // 56: reliant.v1.CallLLMArgs.system_prompt:type_name -> reliant.v1.CelString
+	24,  // 57: reliant.v1.CallLLMArgs.tools_config:type_name -> reliant.v1.ToolsConfig
+	26,  // 58: reliant.v1.CallLLMArgs.response_tool:type_name -> reliant.v1.ResponseTool
+	27,  // 59: reliant.v1.CallLLMArgs.messages:type_name -> reliant.v1.CallLLMMessageInput
+	5,   // 60: reliant.v1.CallLLMArgs.compaction_threshold:type_name -> reliant.v1.CelInt
+	6,   // 61: reliant.v1.CallLLMArgs.skills:type_name -> reliant.v1.CelStringList
+	3,   // 62: reliant.v1.CallLLMArgs.continue_turn:type_name -> reliant.v1.CelBool
+	2,   // 63: reliant.v1.CallLLMArgs.continuation:type_name -> reliant.v1.CelString
+	112, // 64: reliant.v1.CallLLMArgs.connections:type_name -> reliant.v1.CallLLMArgs.ConnectionsEntry
 	2,   // 65: reliant.v1.ResponseTool.name:type_name -> reliant.v1.CelString
 	2,   // 66: reliant.v1.ResponseTool.description:type_name -> reliant.v1.CelString
 	138, // 67: reliant.v1.ResponseTool.schema:type_name -> google.protobuf.Struct
@@ -11657,7 +11666,7 @@ var file_reliant_v1_workflow_v2_proto_depIdxs = []int32{
 	0,   // 247: reliant.v1.WorkflowConcurrency.waiting:type_name -> reliant.v1.WorkflowConcurrencyWaiting
 	1,   // 248: reliant.v1.WorkflowConcurrency.cancel_running:type_name -> reliant.v1.WorkflowConcurrencyCancelRunning
 	138, // 249: reliant.v1.ToolsConfig.ToolsEntry.value:type_name -> google.protobuf.Struct
-	139, // 250: reliant.v1.ToolsConfig.ConnectionsEntry.value:type_name -> google.protobuf.Value
+	139, // 250: reliant.v1.CallLLMArgs.ConnectionsEntry.value:type_name -> google.protobuf.Value
 	138, // 251: reliant.v1.ExecuteToolsArgs.ResponseToolSchemasEntry.value:type_name -> google.protobuf.Struct
 	139, // 252: reliant.v1.InvokeToolArgs.ParamsEntry.value:type_name -> google.protobuf.Value
 	139, // 253: reliant.v1.ActionArgs.WithEntry.value:type_name -> google.protobuf.Value

@@ -551,15 +551,22 @@ func NewWorkerTrigger(d WorkerTriggerDeps) (*WorkerTrigger, error) {
 	if err != nil {
 		return nil, fmt.Errorf("trigger service: %w", err)
 	}
+	// The connections a workflow names for its agents are checked on enable
+	// by the rule a run's call applies, as the api-server's service does.
+	named, err := newWorkerConnectionResolver(repo, d.ConnectionVault, d.Vault, d.Integrations.Webhooks.OAuthClients)
+	if err != nil {
+		return nil, fmt.Errorf("trigger service: %w", err)
+	}
 	svc, err := trigger.New(trigger.Deps{
-		OrgGitHubApps:  apps,
-		Gate:           d.Gate,
-		Logger:         d.Logger,
-		Config:         d.Config,
-		Repo:           rowreads.WithRepo(repo),
-		Chats:          store.NewChatExtStore(repo.ORM()),
-		Firings:        store.NewTriggerEventExtStore(repo.ORM()),
-		WebhookSecrets: store.NewTriggerExtStore(repo.ORM()), TriggerWrites: store.NewTriggerWritesExtStore(repo.ORM()), Triggers: store.NewTriggerExtStore(repo.ORM()), FiringReads: store.NewTriggerEventExtStore(repo.ORM()), Registrations: store.NewTriggerRegistrationExtStore(repo.ORM()),
+		NamedConnections: named,
+		OrgGitHubApps:    apps,
+		Gate:             d.Gate,
+		Logger:           d.Logger,
+		Config:           d.Config,
+		Repo:             rowreads.WithRepo(repo),
+		Chats:            store.NewChatExtStore(repo.ORM()),
+		Firings:          store.NewTriggerEventExtStore(repo.ORM()),
+		WebhookSecrets:   store.NewTriggerExtStore(repo.ORM()), TriggerWrites: store.NewTriggerWritesExtStore(repo.ORM()), Triggers: store.NewTriggerExtStore(repo.ORM()), FiringReads: store.NewTriggerEventExtStore(repo.ORM()), Registrations: store.NewTriggerRegistrationExtStore(repo.ORM()),
 		Owners:         d.Owners,
 		Projects:       projectaccess.NewFromORM(repo.ORM()),
 		OrgMoves:       store.NewProjectOrgMoveExtStore(repo.ORM()),

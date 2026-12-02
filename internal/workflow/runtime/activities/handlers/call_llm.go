@@ -1705,6 +1705,7 @@ func (a *CallLLMActivity) streamLLMResponse(ctx context.Context, chat *db.Chat, 
 			SpawnPresets:     spawnPresets,
 			ResponseTool:     responseToolName,
 			Unattended:       rtx.Unattended,
+			NamedConnections: namedConnections(args),
 		})
 		availableTools = toolsResult.Tools
 		caps = toolsResult.Capabilities
@@ -2711,6 +2712,11 @@ type toolRequest struct {
 	SpawnPresets     []string
 	ResponseTool     string
 	Unattended       bool // rtx.Unattended: nobody is attending the run
+	// NamedConnections are the connections the node names for its
+	// integration tools (its `connections` argument): integration id to
+	// connection id. A named integration is offered only while that
+	// connection is usable (usableIntegrations).
+	NamedConnections map[string]string
 }
 
 // availableToolsResult is a turn's resolved capability set and the tools
@@ -2882,7 +2888,7 @@ func (a *CallLLMActivity) getAvailableTools(ctx context.Context, chat *db.Chat, 
 	// owner can use. The resolver withholds the rest.
 	var usable map[string]bool
 	if chat != nil {
-		usable = usableIntegrations(ctx, projectScopedToolsFactory, chat, req.Thread, access)
+		usable = usableIntegrations(ctx, projectScopedToolsFactory, chat, req.Thread, access, req.NamedConnections)
 	}
 	// A feature-gated tool exists only for an owner entitled to its feature
 	// in the run's org: ask which of the features this declaration reaches.
