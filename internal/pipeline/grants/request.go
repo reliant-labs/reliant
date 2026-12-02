@@ -82,7 +82,7 @@ func (s *Service) RequestGrant(ctx context.Context, req *serveraction.Request) (
 	if err != nil {
 		return nil, err
 	}
-	if !facts.PoolFound || !authz.CanAccessPersonal(pr.UserID, facts.TriggerUserID) || !authz.CanAccessPersonal(pr.UserID, facts.PoolUserID) {
+	if !facts.PoolFound || !authz.CanAccessPersonal(ctx, pr.UserID, facts.TriggerUserID) || !authz.CanAccessPersonal(ctx, pr.UserID, facts.PoolUserID) {
 		return nil, serveraction.Errorf(serveraction.CodePermissionDenied,
 			"the run, its activation and its machine pool must have one owner to ask for a pipeline capability")
 	}

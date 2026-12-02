@@ -222,7 +222,7 @@ func acceptBoundDelivery(ctx context.Context, intake Intake, t *core.Trigger, d 
 	if err := json.Unmarshal(d.Payload, &body); err != nil {
 		return nil, err
 	}
-	if !authz.CanAccessPersonal(body.OwnerID, t.UserID) {
+	if !authz.CanAccessPersonal(ctx, body.OwnerID, t.UserID) {
 		return nil, errors.New("targeted delivery owner changed")
 	}
 	opts := triggers.AcceptOptions{}

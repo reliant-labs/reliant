@@ -13,6 +13,10 @@ modules:
 lint:
   use:
     - STANDARD
+  # Vendored annotation vocabularies (buf.gen.yaml): googleapis' own files,
+  # kept byte-identical to upstream, never linted as ours.
+  ignore:
+    - proto/google/api
   except:
     - PACKAGE_VERSION_SUFFIX # We use v1, not v1beta1
     - RPC_REQUEST_STANDARD_NAME # Allow flexible request naming
