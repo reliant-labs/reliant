@@ -26,6 +26,8 @@ import { createTransportScope, TransportScopeProvider } from "@/lib/transportSco
 
 import listJson from "./recorded/list_ml_runs.json";
 import runJson from "./recorded/get_ml_run.json";
+import e2eListJson from "./recorded/e2e/list_ml_runs.json";
+import e2eRunJson from "./recorded/e2e/get_ml_run.json";
 
 vi.mock("@/lib/analytics", () => ({ trackEvent: () => {} }));
 vi.mock("@/services/controlPlane/orgs", () => ({ currentOrgId: async () => "org-ml" }));
@@ -36,7 +38,7 @@ import { MlGatedView } from "@/components/Forge/Ml/MlRoute";
 type RunJson = { run: { name: string; badges?: string[]; phases: { attempts: { recovery?: { stages: unknown[] } }[] }[] } };
 const RUN = (runJson as unknown as RunJson).run.name;
 
-type Answer = "recorded" | "empty" | "unimplemented" | "untracked";
+type Answer = "e2e" | "recorded" | "empty" | "unimplemented" | "untracked";
 
 /** Synthetic variant of the recording: no SDK telemetry, so recovery collapses to one "first step" stage and the run is badged UNTRACKED. */
 function untrackedRun(): JsonValue {
@@ -62,8 +64,8 @@ function transportFor(answer: Answer): Transport {
       getMyOrgEntitlements: () => ({ features: [{ feature: "ml", enabled: true }] }),
     });
     service(MlEarlyAccessService, {
-      listMlRuns: () => (answer === "unimplemented" ? unimplemented() : answer === "empty" ? {} : fromJson(ListMlRunsResponseSchema, listJson as unknown as JsonValue)),
-      getMlRun: () => (answer === "unimplemented" ? unimplemented() : fromJson(GetMlRunResponseSchema, answer === "untracked" ? untrackedRun() : (runJson as unknown as JsonValue))),
+      listMlRuns: () => (answer === "unimplemented" ? unimplemented() : answer === "empty" ? {} : fromJson(ListMlRunsResponseSchema, (answer === "e2e" ? e2eListJson : listJson) as unknown as JsonValue)),
+      getMlRun: () => (answer === "unimplemented" ? unimplemented() : fromJson(GetMlRunResponseSchema, answer === "untracked" ? untrackedRun() : ((answer === "e2e" ? e2eRunJson : runJson) as unknown as JsonValue))),
     });
   });
 }
@@ -127,8 +129,8 @@ describe("ML Training on real cluster data", () => {
     expect(failure).toHaveTextContent("train attempt 1Unknown");
     expect(failure).toHaveTextContent("pod llama-ft-node-0-1-a0 deleted (exit 137)");
     expect(failure).toHaveTextContent("at step 1,200 · 200 steps redone");
-    expect(failure).toHaveTextContent("Back to training in 1m 35s");
-    for (const stage of ["detect 5.0s", "drain 15s", "reschedule 15s", "image pull 30s", "NCCL init 10s", "checkpoint load 10s", "first step 10s"]) expect(failure).toHaveTextContent(stage);
+    expect(failure).toHaveTextContent("Back to training in 1m 40s");
+    for (const stage of ["detect 10s", "drain 15s", "reschedule 15s", "image pull 30s", "NCCL init 10s", "checkpoint load 10s", "first step 10s"]) expect(failure).toHaveTextContent(stage);
     expect(failure).toHaveTextContent("recommendation");
     expect(failure).not.toHaveTextContent("automatic");
     expect(failure).not.toHaveTextContent("queue requeue");
@@ -217,5 +219,28 @@ describe("ML Training on real cluster data", () => {
     cleanup();
     mount([RUN], "unimplemented");
     expect(await screen.findByTestId("ml-no-data")).toBeInTheDocument();
+  });
+
+  it("the k3d e2e recording (control-plane#4657): a gloo TrainJob killed mid-run, resumed and completed", async () => {
+    mount(["gloo-resume"], "e2e");
+    const failure = await screen.findByTestId("ml-failure-train-1");
+    expect(screen.getByTestId("ml-run-gantt")).toHaveTextContent("2 attempts");
+    expect(screen.getByTestId("ml-page-run")).toHaveTextContent("observed from the cluster (TrainJob)");
+    expect(failure).toHaveTextContent("train attempt 1Unknown");
+    expect(failure).toHaveTextContent(/pod gloo-resume-node-0-1-\w+ deleted \(exit 1\)/);
+    expect(failure).toHaveTextContent("at step 72 · 13 steps redone");
+    expect(failure).toHaveTextContent("Back to training in 11s");
+    for (const stage of ["detect 5.0s", "drain 0.1s", "reschedule 0s", "image pull 0.9s", "NCCL init 3.2s", "checkpoint load 1.3s", "first step 0.3s"]) expect(failure).toHaveTextContent(stage);
+    expect(failure).toHaveTextContent("Resumed fromstep 59");
+    expect(failure).toHaveTextContent("recommendation");
+    const wl = screen.getByTestId("ml-run-workload");
+    expect(wl).toHaveTextContent("Local queuetrain-queue");
+    expect(wl).toHaveTextContent("Cluster queuetrain-cluster-queue");
+    noNumbersInvented(screen.getByTestId("ml-page-run"));
+    cleanup();
+    mount([], "e2e");
+    const row = (await screen.findByText("gloo-resume")).closest("tr")!;
+    expect(row).toHaveTextContent("1 restart");
+    expect(within(screen.getByTestId("ml-mini-gantt-gloo-resume")).getAllByRole("link")).toHaveLength(2);
   });
 });

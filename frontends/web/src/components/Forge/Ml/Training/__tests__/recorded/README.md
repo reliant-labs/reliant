@@ -8,6 +8,6 @@ attempt, llama-ft RUNNING with two attempts (attempt 1 UNKNOWN "pod … deleted
 `automatic = false`), gpt QUEUED behind Kueue. Unset in phase 1: ranks, cost,
 health, config, key numbers, experiment, cohort, ETA.
 
-Replace with the k3d e2e recording
-(`control-plane/e2e/ml_training/testdata/recorded/`) when it exists. The
+The real k3d e2e recording is in `e2e/`; this pair stays for
+QUEUED, UNTRACKED and PARTIAL. The
 UNTRACKED-detail case is a synthetic variant built in the test.

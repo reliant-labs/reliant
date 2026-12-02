@@ -20,6 +20,9 @@ const STAGE_COLOR: Record<string, number> = { detect: 3, drain: 4, reschedule: 5
 /** Whether the failed attempt's steps were reported at all: a job without the SDK reports no step, and "step 0 · 0 redone" would be invented. */
 const stepsReported = (c: FailureCard) => num(c.failed.endStep) > 0 || c.stepsLost > 0 || Boolean(c.next.resumedFromCheckpointId || c.next.recovery?.resumedFromCheckpointId);
 
+/** A recovery stage's seconds: real stages run from 0 (a pod already placed) to minutes, so sub-second ones keep one decimal: "0s", "<0.1s", "0.9s". */
+export const fmtStageSeconds = (seconds: number): string => (!has(seconds) || seconds <= 0 ? "0s" : seconds < 0.1 ? "<0.1s" : seconds < 1 ? `${seconds.toFixed(1)}s` : fmtDuration(seconds));
+
 export function FailuresStrip({ run }: { run: MlRun }) {
   const cards = failureCards(run);
   const lost = lostToFailures(run);
@@ -67,13 +70,13 @@ export function FailuresStrip({ run }: { run: MlRun }) {
                 <div className="min-w-0 space-y-1.5">
                   <div className="flex items-baseline justify-between gap-2 text-meta text-ink-muted">
                     <span>
-                      Back to training in <span className="tabular-nums text-ink">{fmtDuration(c.totalSeconds)}</span> · longest: {longest.stage} {fmtDuration(longest.seconds)}
+                      Back to training in <span className="tabular-nums text-ink">{fmtDuration(c.totalSeconds)}</span> · longest: {longest.stage} {fmtStageSeconds(longest.seconds)}
                     </span>
                     <MlLink href={mlHref("runs", [base, "phases", c.phaseKey], { attempt: c.next.n })}>attempt {c.next.n} →</MlLink>
                   </div>
                   <StackedBar
-                    segments={c.stages.map((s) => ({ label: s.stage, value: s.seconds, color: STAGE_COLOR[s.stage] ?? 5, title: `${s.stage}: ${fmtDuration(s.seconds)}${s.detail ? ` — ${s.detail}` : ""}` }))}
-                    format={(v) => fmtDuration(v)}
+                    segments={c.stages.map((s) => ({ label: s.stage, value: s.seconds, color: STAGE_COLOR[s.stage] ?? 5, title: `${s.stage}: ${fmtStageSeconds(s.seconds)}${s.detail ? ` — ${s.detail}` : ""}` }))}
+                    format={fmtStageSeconds}
                     height={8}
                   />
                   <p className="text-meta text-ink">

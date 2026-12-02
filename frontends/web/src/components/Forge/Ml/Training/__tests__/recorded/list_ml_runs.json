@@ -64,7 +64,8 @@
       "clusterIds": [
         "c1"
       ],
-      "launchedVia": "observed"
+      "launchedVia": "observed",
+      "orchestrator": "JobSet"
     },
     {
       "id": "js-1",
@@ -203,7 +204,7 @@
                 "stages": [
                   {
                     "stage": "detect",
-                    "seconds": 5,
+                    "seconds": 10,
                     "detail": "pod llama-ft-node-0-1-a0 deleted (exit 137)"
                   },
                   {
@@ -237,11 +238,11 @@
                     "detail": "step 1001"
                   }
                 ],
-                "totalSeconds": 95,
+                "totalSeconds": 100,
                 "remediation": "Checkpoint more often to shorten the work redone after a restart; JobSet restarted the run and it resumed from step 1000",
                 "resumedFromCheckpointId": "js-1/train/1000",
                 "resumedStep": "1000",
-                "gpuHoursLost": 0.4280465202483551
+                "gpuHoursLost": 0.43360207580391064
               }
             }
           ],
@@ -259,7 +260,8 @@
       "clusterIds": [
         "c1"
       ],
-      "launchedVia": "observed"
+      "launchedVia": "observed",
+      "orchestrator": "TrainJob"
     },
     {
       "id": "js-4",
@@ -307,7 +309,8 @@
       "clusterIds": [
         "c1"
       ],
-      "launchedVia": "observed"
+      "launchedVia": "observed",
+      "orchestrator": "TrainJob"
     }
   ]
 }
