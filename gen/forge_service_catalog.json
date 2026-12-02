@@ -2536,6 +2536,36 @@
               "kind": "message",
               "type_name": "reliant.v1.ConnectionProposal",
               "optional": true
+            },
+            {
+              "name": "options",
+              "kind": "message",
+              "type_name": "reliant.v1.ApprovalOption",
+              "repeated": true
+            },
+            {
+              "name": "body_markdown",
+              "kind": "string",
+              "optional": true
+            }
+          ],
+          "reliant.v1.ApprovalOption": [
+            {
+              "name": "value",
+              "kind": "string"
+            },
+            {
+              "name": "label",
+              "kind": "string"
+            },
+            {
+              "name": "description",
+              "kind": "string",
+              "optional": true
+            },
+            {
+              "name": "denies",
+              "kind": "bool"
             }
           ],
           "reliant.v1.ApproveRequest": [
@@ -2703,6 +2733,7 @@
         },
         "SchemaFiles": {
           "reliant.v1.Approval": "reliant/v1/approval.proto",
+          "reliant.v1.ApprovalOption": "reliant/v1/approval.proto",
           "reliant.v1.ApproveRequest": "reliant/v1/approval.proto",
           "reliant.v1.ApproveResponse": "reliant/v1/approval.proto",
           "reliant.v1.BatchApproveRequest": "reliant/v1/approval.proto",
@@ -13481,6 +13512,15 @@
               "name": "org_policy",
               "kind": "message",
               "type_name": "reliant.v1.IntegrationOrgPolicy"
+            },
+            {
+              "name": "connects_through",
+              "kind": "string"
+            },
+            {
+              "name": "required_scopes",
+              "kind": "string",
+              "repeated": true
             }
           ],
           "reliant.v1.IntegrationAuthMethod": [

@@ -4,6 +4,17 @@
       "additionalProperties": false,
       "description": "ActionSpec is one operation: usable as a workflow node and, optionally, as an agent tool, with one parameter schema and one output schema.",
       "properties": {
+        "confirm": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "$ref": "#/$defs/FragmentRef"
+            }
+          ],
+          "description": "Confirm is the Reliant-side confirmation policy for this action as an agent tool: \"never\" (the default) or \"always\" (ask the run's owner through an approval card before every call). Hand-written actions may set it; the loader sets it on derived actions from mcp.confirm and tools[name].confirm."
+        },
         "description": {
           "anyOf": [
             {
@@ -84,6 +95,17 @@
             }
           ],
           "description": "Kind is \"call\" (default). \"await_external\" is reserved."
+        },
+        "mcp_tool": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "$ref": "#/$defs/FragmentRef"
+            }
+          ],
+          "description": "McpTool is the vendor's tool name a go:mcp action calls, verbatim."
         },
         "mutates": {
           "anyOf": [
@@ -315,12 +337,32 @@
             "delegated"
           ],
           "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "mcp_oauth": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/McpOAuthAuth"
+                },
+                {
+                  "$ref": "#/$defs/FragmentRef"
+                }
+              ]
+            }
+          },
+          "required": [
+            "mcp_oauth"
+          ],
+          "type": "object"
         }
       ],
       "properties": {
         "api_key": true,
         "basic": true,
         "delegated": true,
+        "mcp_oauth": true,
         "oauth2": true
       },
       "type": "object"
@@ -556,6 +598,56 @@
             }
           ],
           "description": "Probe asks the provider who a credential acts as. It labels a new OAuth connection (and is required for oauth2, whose dedupe key is the external id) and backs TestConnection for every kind."
+        },
+        "use": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ConnectionUse"
+            },
+            {
+              "$ref": "#/$defs/FragmentRef"
+            }
+          ],
+          "description": "Use connects through another integration's grant (google_drive through google) instead of declaring auth of its own; the two are mutually exclusive. Field numbers 1 and 6 are unused; do not reuse them."
+        }
+      },
+      "type": "object"
+    },
+    "ConnectionUse": {
+      "additionalProperties": false,
+      "description": "ConnectionUse names the integration whose connection holds the grant, and the scopes this integration needs on it.",
+      "properties": {
+        "integration": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "$ref": "#/$defs/FragmentRef"
+            }
+          ],
+          "description": "Integration is the id of the manifest that owns the grant; it uses oauth2."
+        },
+        "scopes": {
+          "anyOf": [
+            {
+              "items": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "$ref": "#/$defs/FragmentRef"
+                  }
+                ]
+              },
+              "type": "array"
+            },
+            {
+              "$ref": "#/$defs/FragmentRef"
+            }
+          ],
+          "description": "Scopes are what this integration needs on that grant, requested by incremental consent."
         }
       },
       "type": "object"
@@ -1070,6 +1162,17 @@
           ],
           "description": "Label is CEL over `response` yielding a human label (a login, an email)."
         },
+        "mcp_tool": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "$ref": "#/$defs/FragmentRef"
+            }
+          ],
+          "description": "McpTool, for mcp_oauth only, names a no-argument tool of the MCP server whose result identifies the account; ok, external_id and label are then CEL over that result instead of an HTTP response."
+        },
         "method": {
           "anyOf": [
             {
@@ -1251,6 +1354,17 @@
           ],
           "description": "Keywords are extra search terms for the catalog index: product names and synonyms (\"email\" for gmail). Lower-case words, [a-z0-9][a-z0-9_.-]*."
         },
+        "mcp": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/McpBackend"
+            },
+            {
+              "$ref": "#/$defs/FragmentRef"
+            }
+          ],
+          "description": "Mcp backs the integration with the vendor's hosted MCP server: each selected tool of its snapshot expands into an agent-only action run by the server MCP client. Curated manifests only."
+        },
         "triggers": {
           "anyOf": [
             {
@@ -1312,6 +1426,501 @@
         "id",
         "version"
       ],
+      "type": "object"
+    },
+    "McpBackend": {
+      "additionalProperties": false,
+      "description": "McpBackend is a vendor's hosted MCP server and the tools taken from it. The tools are pinned at load time from a reviewed snapshot, never discovered at runtime.",
+      "properties": {
+        "confirm": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "$ref": "#/$defs/FragmentRef"
+            }
+          ],
+          "description": "Confirm is the Reliant-side confirmation default for the derived actions: \"never\" (the default), \"mutating\" (confirm every action that mutates) or \"always\"."
+        },
+        "elicitation": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "$ref": "#/$defs/FragmentRef"
+            }
+          ],
+          "description": "Elicitation is \"form\" (the default: vendor elicitation requests become approval cards) or \"none\"."
+        },
+        "exclude": {
+          "anyOf": [
+            {
+              "items": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "$ref": "#/$defs/FragmentRef"
+                  }
+                ]
+              },
+              "type": "array"
+            },
+            {
+              "$ref": "#/$defs/FragmentRef"
+            }
+          ],
+          "description": "Exclude names snapshot tools to leave out, applied after include."
+        },
+        "include": {
+          "anyOf": [
+            {
+              "items": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "$ref": "#/$defs/FragmentRef"
+                  }
+                ]
+              },
+              "type": "array"
+            },
+            {
+              "$ref": "#/$defs/FragmentRef"
+            }
+          ],
+          "description": "Include names the snapshot tools to expose, or [\"*\"] for every one."
+        },
+        "max_response_bytes": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "$ref": "#/$defs/FragmentRef"
+            }
+          ],
+          "description": "MaxResponseBytes caps one tool result: default 4 MiB, at most 10 MiB."
+        },
+        "snapshot": {
+          "anyOf": [
+            {
+              "items": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/McpToolSnapshot"
+                  },
+                  {
+                    "$ref": "#/$defs/FragmentRef"
+                  }
+                ]
+              },
+              "type": "array"
+            },
+            {
+              "$ref": "#/$defs/FragmentRef"
+            }
+          ],
+          "description": "Snapshot is the vendor's tools/list answer, generated by tools/mcpsnapshot and authored as `snapshot: {$ref: mcp_tools.yaml}`."
+        },
+        "timeout_seconds": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "$ref": "#/$defs/FragmentRef"
+            }
+          ],
+          "description": "TimeoutSeconds bounds one tool call: 1..120, default 60."
+        },
+        "tools": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/McpToolOverride"
+                  },
+                  {
+                    "$ref": "#/$defs/FragmentRef"
+                  }
+                ]
+              },
+              "type": "object"
+            },
+            {
+              "$ref": "#/$defs/FragmentRef"
+            }
+          ],
+          "description": "Tools overrides how a tool, keyed by its vendor name, becomes an action."
+        },
+        "transport": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "$ref": "#/$defs/FragmentRef"
+            }
+          ],
+          "description": "Transport is \"streamable_http\" (the default and only value)."
+        },
+        "url": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "$ref": "#/$defs/FragmentRef"
+            }
+          ],
+          "description": "Url is the https streamable-HTTP endpoint. Its host must be covered by connection.base_url or allowed_hosts. For mcp_oauth it is also the RFC 8707 resource."
+        }
+      },
+      "type": "object"
+    },
+    "McpOAuthAuth": {
+      "additionalProperties": false,
+      "description": "McpOAuthAuth is OAuth 2.1 as the MCP authorization spec defines it, for a hosted MCP server: the endpoints come from protected-resource and authorization-server discovery, and the client from pre-registration, a client ID metadata document or dynamic client registration. A connection made with it is listed and stored as an oauth2 connection.",
+      "properties": {
+        "authorization_server": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "$ref": "#/$defs/FragmentRef"
+            }
+          ],
+          "description": "AuthorizationServer pins the issuer (exact match), so the MCP host cannot send users to another authorization server."
+        },
+        "authorize_params": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "$ref": "#/$defs/FragmentRef"
+                  }
+                ]
+              },
+              "type": "object"
+            },
+            {
+              "$ref": "#/$defs/FragmentRef"
+            }
+          ],
+          "description": "AuthorizeParams are extra authorization request parameters, with the same refusals as OAuth2Auth's."
+        },
+        "client_registration": {
+          "anyOf": [
+            {
+              "items": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "$ref": "#/$defs/FragmentRef"
+                  }
+                ]
+              },
+              "type": "array"
+            },
+            {
+              "$ref": "#/$defs/FragmentRef"
+            }
+          ],
+          "description": "ClientRegistration orders the client identity sources tried: \"preregistered\", \"cimd\", \"dcr\". Default all three in that order."
+        },
+        "resource": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "$ref": "#/$defs/FragmentRef"
+            }
+          ],
+          "description": "Resource is \"send\" (the default: RFC 8707 resource=<mcp.url> on authorize, exchange and refresh) or \"omit\"."
+        },
+        "revoke": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "$ref": "#/$defs/FragmentRef"
+            }
+          ],
+          "description": "Revoke calls the registration's revocation endpoint best-effort when a connection is deleted; default true."
+        },
+        "scopes": {
+          "anyOf": [
+            {
+              "items": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "$ref": "#/$defs/FragmentRef"
+                  }
+                ]
+              },
+              "type": "array"
+            },
+            {
+              "$ref": "#/$defs/FragmentRef"
+            }
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "McpToolAnnotations": {
+      "additionalProperties": false,
+      "description": "McpToolAnnotations are the MCP tool annotation hints. They are the vendor's claims, never a security boundary.",
+      "properties": {
+        "destructive_hint": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "$ref": "#/$defs/FragmentRef"
+            }
+          ]
+        },
+        "idempotent_hint": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "$ref": "#/$defs/FragmentRef"
+            }
+          ]
+        },
+        "open_world_hint": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "$ref": "#/$defs/FragmentRef"
+            }
+          ]
+        },
+        "read_only_hint": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "$ref": "#/$defs/FragmentRef"
+            }
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "McpToolOverride": {
+      "additionalProperties": false,
+      "description": "McpToolOverride adjusts how one MCP tool becomes an action. Every field is optional; an unset one takes the value derived from the snapshot.",
+      "properties": {
+        "confirm": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "$ref": "#/$defs/FragmentRef"
+            }
+          ],
+          "description": "Confirm is \"\" (inherit mcp.confirm), \"never\" or \"always\"."
+        },
+        "description": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "$ref": "#/$defs/FragmentRef"
+            }
+          ],
+          "description": "Description is required when the vendor's is longer than MaxMcpToolDescription."
+        },
+        "display_name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "$ref": "#/$defs/FragmentRef"
+            }
+          ]
+        },
+        "id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "$ref": "#/$defs/FragmentRef"
+            }
+          ],
+          "description": "Id is the action id; default the tool name lower-cased with every character outside [a-z0-9_] turned into \"_\"."
+        },
+        "keywords": {
+          "anyOf": [
+            {
+              "items": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "$ref": "#/$defs/FragmentRef"
+                  }
+                ]
+              },
+              "type": "array"
+            },
+            {
+              "$ref": "#/$defs/FragmentRef"
+            }
+          ]
+        },
+        "mutates": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "$ref": "#/$defs/FragmentRef"
+            }
+          ],
+          "description": "Mutates defaults to !annotations.read_only_hint."
+        },
+        "summary": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "$ref": "#/$defs/FragmentRef"
+            }
+          ]
+        },
+        "tags": {
+          "anyOf": [
+            {
+              "items": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "$ref": "#/$defs/FragmentRef"
+                  }
+                ]
+              },
+              "type": "array"
+            },
+            {
+              "$ref": "#/$defs/FragmentRef"
+            }
+          ]
+        },
+        "tool_name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "$ref": "#/$defs/FragmentRef"
+            }
+          ],
+          "description": "ToolName overrides the agent tool name."
+        }
+      },
+      "type": "object"
+    },
+    "McpToolSnapshot": {
+      "additionalProperties": false,
+      "description": "McpToolSnapshot is one tool as the vendor's tools/list described it.",
+      "properties": {
+        "annotations": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/McpToolAnnotations"
+            },
+            {
+              "$ref": "#/$defs/FragmentRef"
+            }
+          ]
+        },
+        "description": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "$ref": "#/$defs/FragmentRef"
+            }
+          ]
+        },
+        "input_schema": {
+          "anyOf": [
+            {
+              "type": "object"
+            },
+            {
+              "$ref": "#/$defs/FragmentRef"
+            }
+          ]
+        },
+        "name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "$ref": "#/$defs/FragmentRef"
+            }
+          ]
+        },
+        "output_schema": {
+          "anyOf": [
+            {
+              "type": "object"
+            },
+            {
+              "$ref": "#/$defs/FragmentRef"
+            }
+          ]
+        },
+        "title": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "$ref": "#/$defs/FragmentRef"
+            }
+          ]
+        }
+      },
       "type": "object"
     },
     "OAuth2Auth": {
