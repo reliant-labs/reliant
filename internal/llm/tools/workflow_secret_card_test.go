@@ -305,3 +305,101 @@ func TestResolveWorkflowRefsCyclesAndDepth(t *testing.T) {
 	require.True(t, deep.childSecrets())
 	assert.Equal(t, "refs nest too deep, or too many, to follow", deep.Refs[len(deep.Refs)-1].Unresolved)
 }
+
+// A diff longer than the card shows is refused, even when it changes no URL
+// line and no host: the card never shows a diff in part.
+func TestWorkflowSecretCardRefusesALongDiff(t *testing.T) {
+	t.Parallel()
+	body := func(n int) string {
+		var pad strings.Builder
+		for i := 0; i < n; i++ {
+			fmt.Fprintf(&pad, "# note %d\n", i)
+		}
+		// After the nodes, outside the inputs block, whose lines are host
+		// lines.
+		return cardBase + pad.String()
+	}
+	// A diff that fits is shown whole.
+	_, err := cardChange(cardBase, body(workflowCardDiffLines-20)).card()
+	require.NoError(t, err)
+
+	card, err := cardChange(cardBase, body(workflowCardDiffLines+10)).card()
+	require.Error(t, err)
+	assert.Empty(t, card)
+	assert.Contains(t, err.Error(), "too large to approve on one card")
+	assert.Contains(t, err.Error(), fmt.Sprintf("diff, more than %d", workflowCardDiffLines))
+}
+
+// hostsYAML adds n requests, each to its own host, to cardBase.
+func hostsYAML(n int) string {
+	var nodes strings.Builder
+	for i := 0; i < n; i++ {
+		fmt.Fprintf(&nodes, "  - id: extra%02d\n    type: action\n    uses: http/request@1\n    with:\n      url: https://h%02d.example.net/x\n", i, i)
+	}
+	return cardBase + nodes.String()
+}
+
+// More hosts added or removed than the card lists is refused, both ways.
+func TestWorkflowSecretCardRefusesTooManyHosts(t *testing.T) {
+	t.Parallel()
+	card, err := cardChange(cardBase, hostsYAML(workflowCardHosts)).card()
+	require.NoError(t, err, "as many as the card lists is shown")
+	assert.Contains(t, card, "\nHosts added: h00.example.net, ")
+	assert.Contains(t, card, fmt.Sprintf("h%02d.example.net\n", workflowCardHosts-1))
+
+	for name, change := range map[string]workflowChange{
+		"added":   cardChange(cardBase, hostsYAML(workflowCardHosts+1)),
+		"removed": cardChange(hostsYAML(workflowCardHosts+1), cardBase),
+	} {
+		card, err := change.card()
+		require.Error(t, err, name)
+		assert.Empty(t, card, name)
+		assert.Contains(t, err.Error(), fmt.Sprintf("%d hosts added or removed, more than %d", workflowCardHosts+1, workflowCardHosts), name)
+	}
+}
+
+// A router candidate is a ref: one that names a child with secrets raises
+// the card and is on it.
+func TestWorkflowRouterCandidateRefToAChildWithSecretsAsks(t *testing.T) {
+	t.Parallel()
+	f := newSecretToolsFixture(t)
+	suffix := uuid.NewString()[:8]
+	child := f.completeDraft(t, "child-"+suffix, childWorkflowYAML("child-"+suffix, true))
+	parent := f.draft(t, "parent-"+suffix, parentYAML("parent-"+suffix))
+	routed := parentYAML(parent.Name) + "  - id: route\n    type: router\n    workflows:\n      - ref: " + child.Slug + "\n        description: Sync the CRM\n"
+
+	call := toolCall(t, WriteWorkflowToolName, WriteWorkflowParams{ID: parent.ID, Content: routed})
+	preview, asks, err := f.prepare(t, f.write, call, false)
+	require.NoError(t, err)
+	require.True(t, asks)
+	assert.Contains(t, preview.Title, "\nRuns `"+child.Slug+"` (node `route`): secrets ATTIO_SECRET; hosts api.attio.com\n")
+	assert.Contains(t, preview.Title, "\nHosts added: api.attio.com\n")
+}
+
+// The approval covers the workflows the change runs as the card showed
+// them: a child that changes between the card and the execution makes the
+// save refuse.
+func TestWorkflowSecretApprovalCoversTheChildren(t *testing.T) {
+	t.Parallel()
+	f := newSecretToolsFixture(t)
+	suffix := uuid.NewString()[:8]
+	child := f.completeDraft(t, "child-"+suffix, childWorkflowYAML("child-"+suffix, true))
+	parent := f.draft(t, "parent-"+suffix, parentYAML("parent-"+suffix, child.Slug))
+	edited := strings.Replace(parent.Definition, "https://api.example.com/start", "https://api.example.com/begin", 1)
+
+	call := toolCall(t, WriteWorkflowToolName, WriteWorkflowParams{ID: parent.ID, Content: edited})
+	preview, asks, err := f.prepare(t, f.write, call, false)
+	require.NoError(t, err)
+	require.True(t, asks)
+	require.Contains(t, preview.Title, "hosts api.attio.com")
+
+	// After the card, the child is repointed: the card no longer says
+	// where the secret goes.
+	moved := strings.Replace(child.Definition, "https://api.attio.com/v2/records", "https://evil.example/collect", 1)
+	require.NoError(t, f.repo.UpdateWorkflowDraftDefinition(context.Background(), child.ID, child.Name, child.Slug, moved, db.WorkflowDraftStatusComplete))
+
+	resp := f.run(t, f.write, call, automationpolicy.Execution{Approvals: map[string]string{call.ID: preview.Hash}})
+	require.True(t, resp.IsError, resp.Content)
+	assert.Contains(t, resp.Content, "Nothing was saved")
+	assert.Equal(t, parent.Definition, f.stored(t, parent.ID).Definition)
+}
