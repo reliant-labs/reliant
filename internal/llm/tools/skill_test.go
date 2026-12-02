@@ -430,7 +430,8 @@ func TestSkillsAnnouncement_OnlyTopLevel(t *testing.T) {
 	require.NotEmpty(t, got)
 	assert.Contains(t, got, "go", "announcement should include top-level 'go'")
 	assert.Contains(t, got, "database-migration", "announcement should include top-level 'database-migration'")
-	assert.Contains(t, got, "has sub-skills", "top-level 'go' should be flagged as having sub-skills")
+	assert.Contains(t, got, "- go: Go development patterns and idioms (+sub)\n", "top-level 'go' should be flagged as having sub-skills")
+	assert.Contains(t, got, "(+sub) = has sub-skills", "the header explains the marker")
 
 	// Nested skills should NOT appear.
 	assert.NotContains(t, got, "go/defer", "nested skills must be omitted")
@@ -762,6 +763,34 @@ func TestTruncateDescription_CutsAtWordBoundary(t *testing.T) {
 	require.Contains(t, got, "single schema source of truth", "the budget keeps the purpose, not 77 bytes of it")
 }
 
+// The announcement is fixed text in every chat, so it keeps each description
+// to SkillAnnouncementBudget: whole when it fits, else its last complete
+// sentence inside the budget, else its opening words.
+func TestAnnouncementDescription_CompactsToPurpose(t *testing.T) {
+	t.Parallel()
+	require.Equal(t, "Go idioms", announcementDescription("Go   idioms\n"), "short text is whole")
+
+	// A first sentence that fits ends the description, with no ellipsis.
+	twoSentences := "Resolve git merge and rebase conflicts by understanding both branches' intent. " +
+		"Classifies conflict types and makes intelligent merge decisions across every file in the tree."
+	require.Equal(t, "Resolve git merge and rebase conflicts by understanding both branches' intent.",
+		announcementDescription(twoSentences))
+
+	// A sentence end too early to carry the purpose is ignored: the cut keeps
+	// the opening words of the next sentence instead.
+	shortFirst := "Bring your app — start anywhere. What forge does for an EXISTING repo (any language, any CI, any cloud) with no rewrite."
+	got := announcementDescription(shortFirst)
+	require.True(t, strings.HasSuffix(got, "..."), "%q", got)
+	require.Contains(t, got, "EXISTING repo")
+	require.LessOrEqual(t, utf8.RuneCountInString(got), SkillAnnouncementBudget)
+
+	// Multi-byte runes are counted, not bytes, and never split.
+	long := strings.Repeat("— ", 200)
+	got = announcementDescription(long)
+	require.True(t, utf8.ValidString(got))
+	require.LessOrEqual(t, utf8.RuneCountInString(got), SkillAnnouncementBudget)
+}
+
 func TestTruncateDescription_ShortAndMultiByte(t *testing.T) {
 	t.Parallel()
 	require.Equal(t, "Go idioms", truncateDescription("Go   idioms\n", SkillDescriptionBudget), "whitespace collapses; short text is whole")
@@ -779,8 +808,9 @@ func TestTruncateDescription_ShortAndMultiByte(t *testing.T) {
 	require.True(t, strings.HasSuffix(got, "..."))
 }
 
-// Every listing the model reads applies the same budget and boundary rule, and
-// "(has sub-skills)" survives the cut.
+// Every on-demand listing the model reads applies the same budget and boundary
+// rule, and "(has sub-skills)" survives the cut. The per-turn announcement is
+// held to its own, tighter budget, and its marker survives that cut.
 func TestSkillListings_ShareDescriptionBudget(t *testing.T) {
 	t.Parallel()
 	long := "Build & ship anything deployed — static sites, SPAs, landing pages, web/mobile apps, APIs; no backend required. " +
@@ -796,7 +826,7 @@ func TestSkillListings_ShareDescriptionBudget(t *testing.T) {
 	tool := &skillTool{skills: skills}
 
 	ann := SkillsAnnouncement(skills)
-	require.Contains(t, ann, "- kit: "+want+" (has sub-skills)\n")
+	require.Contains(t, ann, "- kit: "+announcementDescription(long)+" (+sub)\n")
 
 	list, err := tool.listSkills("")
 	require.NoError(t, err)
@@ -830,11 +860,11 @@ func TestSkillsAnnouncement_NonForgeProjectSurfacesForge(t *testing.T) {
 		}
 	}
 	require.NotEmpty(t, line, "the announcement must name forge in a non-forge project:\n%s", ann)
-	for _, kind := range []string{"static sites", "SPAs", "landing pages", "no backend required"} {
+	for _, kind := range []string{"static sites", "SPAs", "landing pages", "no backend needed"} {
 		require.Contains(t, line, kind)
 	}
 	require.NotContains(t, line, "...", "the forge description fits the budget whole")
-	require.NotContains(t, line, "(has sub-skills)", "nothing is addressable under forge/ before adoption")
+	require.NotContains(t, line, "(+sub)", "nothing is addressable under forge/ before adoption")
 
 	_, body, ok := LoadSkillForInjection(skills, "forge")
 	require.True(t, ok)
@@ -852,8 +882,7 @@ func TestSkillsAnnouncement_ForgeProjectParentDescription(t *testing.T) {
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "forge.yaml"), []byte("name: x\n"), 0o644))
 	ann := SkillsAnnouncement(storedSkillsFor(t, dir))
 
-	require.Contains(t, ann, "- forge: Build & ship anything deployed — static sites, SPAs, landing pages")
-	require.Contains(t, ann, "Start: forge/forge (has sub-skills)\n")
+	require.Contains(t, ann, "- forge: Build & ship anything — static sites, SPAs, landing pages, apps, APIs; no backend needed. (+sub)\n")
 	require.NotContains(t, ann, "sibling forge module")
 }
 
