@@ -336,11 +336,16 @@ func invokeToolCallID(workflowID, stepID, loopNodeID string, loopIteration int) 
 }
 
 // nodeExposedToolNames lists the opted-in tools, for error messages that tell
-// an author what they could have written instead.
+// an author what they could have written instead. The message reaches its
+// reader with no entitlement check, so it leaves out every feature-gated
+// tool (a nil capability set hides each one).
 func nodeExposedToolNames() []string {
 	exposures := tools.NodeExposedTools()
 	names := make([]string, 0, len(exposures))
 	for _, exposure := range exposures {
+		if (*tools.Capabilities)(nil).HidesTool(exposure.Tool) {
+			continue
+		}
 		names = append(names, exposure.Tool)
 	}
 	sort.Strings(names)
