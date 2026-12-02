@@ -332,6 +332,32 @@ describe("ProspectsPanel", () => {
     expect(screen.getByText("2 selected")).toBeInTheDocument();
   });
 
+  it("holds a retry until the prospects are read again after a partial failure", async () => {
+    let reads = 0;
+    let release = () => {};
+    const reread = new Promise<void>((resolve) => (release = resolve));
+    render({
+      // The first read answers at once; the re-read after the failure waits for release().
+      "GtmService.ListContacts": async () => {
+        if (reads++ > 0) await reread;
+        return { contacts: [ana, ben] };
+      },
+      "GtmService.SetCampaignContactStatus": () => {
+        throw new ConnectError("revision moved", Code.Aborted);
+      },
+    });
+    fireEvent.click(await screen.findByRole("checkbox", { name: "Select Ben Ito" }));
+    fireEvent.click(screen.getByRole("button", { name: "Set status" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Meeting" }));
+    const dialog = await screen.findByRole("dialog");
+    const retry = within(dialog).getByRole("button", { name: "Set status" });
+    fireEvent.click(retry);
+    await within(dialog).findByTestId("gtm-status-failed");
+    expect(retry).toBeDisabled();
+    release();
+    await waitFor(() => expect(retry).toBeEnabled());
+  });
+
   it("closes and clears the picks when every prospect is set", async () => {
     render({ "GtmService.SetCampaignContactStatus": (req: unknown) => ({ campaignContact: create(GtmCampaignContactSchema, { contactId: (req as SetCampaignContactStatusRequest).contactId, revision: 3 }) }) });
     fireEvent.click(await screen.findByRole("checkbox", { name: "Select Ben Ito" }));
@@ -363,7 +389,8 @@ describe("ProspectsPanel", () => {
     fireEvent.click(screen.getByRole("checkbox", { name: "Select Ana Reyes" }));
     expect(screen.getByRole("checkbox", { name: "Select all shown prospects" })).toBe(all);
     expect(all).toBePartiallyChecked();
-    expect(all).toHaveAttribute("aria-checked", "mixed");
+    // The native box says mixed by its indeterminate state alone, never an aria-checked that could disagree.
+    expect(all).not.toHaveAttribute("aria-checked");
     expect((all as HTMLInputElement).indeterminate).toBe(true);
     expect(screen.getByText("1 selected")).toBeInTheDocument();
     fireEvent.click(all);

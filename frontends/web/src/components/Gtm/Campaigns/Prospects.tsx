@@ -253,7 +253,6 @@ export function ProspectsPanel({ campaign }: { campaign: GtmCampaign }) {
             type="checkbox"
             className="size-4 accent-ink"
             checked={allShownPicked}
-            aria-checked={someShownPicked ? "mixed" : allShownPicked}
             onChange={() => setPicked(allShownPicked ? new Set() : new Set(shown.map((c) => c.id)))}
             disabled={shown.length === 0}
             aria-label="Select all shown prospects"
@@ -351,6 +350,7 @@ function StatusDialog({ campaignId, status, contacts, onClose, onDone }: { campa
   const client = useQueryClient();
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
+  const [rereading, setRereading] = useState(false);
   const [failures, setFailures] = useState<{ id: string; name: string; why: string }[]>([]);
   const set = useSetCampaignContactStatus();
   const movable = contacts.filter((c) => c.campaign && c.campaign.status !== status);
@@ -375,9 +375,11 @@ function StatusDialog({ campaignId, status, contacts, onClose, onDone }: { campa
       onClose();
       return;
     }
-    // Read the contacts again, so a retry sends each one's current revision.
-    void client.invalidateQueries({ queryKey: gtmServiceKeys.all });
+    // Read the contacts again, so a retry sends each one's current revision;
+    // until they are back, a retry would send the stale one.
     setFailures(failed);
+    setRereading(true);
+    void client.invalidateQueries({ queryKey: gtmServiceKeys.all }).finally(() => setRereading(false));
   };
   return (
     <Modal
@@ -391,7 +393,7 @@ function StatusDialog({ campaignId, status, contacts, onClose, onDone }: { campa
           <Button variant="secondary" size="sm" onClick={onClose} disabled={busy}>
             Cancel
           </Button>
-          <Button variant="primary" size="sm" loading={busy} disabled={movable.length === 0} onClick={() => void run()}>
+          <Button variant="primary" size="sm" loading={busy} disabled={movable.length === 0 || rereading} onClick={() => void run()}>
             Set status
           </Button>
         </div>
