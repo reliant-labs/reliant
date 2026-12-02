@@ -97,7 +97,7 @@ export function UsageBillingCard(props: UsageBillingCardProps) {
         <ul className="list-inside list-disc text-ui" data-testid="hosting-rates">{props.rates.map(rate => <li key={rate}>{rate}</li>)}</ul>
         {props.minimumLine && <p className="text-ui" data-testid="hosting-minimum">{props.minimumLine}</p>}
         <div className="forge-ui">
-          <label htmlFor={`${fieldId}-budget`}>Monthly app hosting admission budget (USD)</label>
+          <label htmlFor={`${fieldId}-budget`}>Monthly Reliant Cloud admission budget (USD)</label>
           {pendingBudget !== undefined ? (
             <Input key="pending" id={`${fieldId}-budget`} readOnly value={hostingBudgetInputValue(pendingBudget)} aria-describedby={`${fieldId}-budget-help ${fieldId}-policy`} />
           ) : (
@@ -109,12 +109,12 @@ export function UsageBillingCard(props: UsageBillingCardProps) {
           {errors.budget && <p role="alert">{errors.budget.message}</p>}
         </div>
         <p id={`${fieldId}-policy`} className="text-meta text-muted-foreground">When usage reaches this budget, new deployments are paused. It isn’t a hard limit on your bill: usage already running can keep adding charges for a short while. Stored data is never deleted when the budget is reached.</p>
-        <ConsentCheckbox {...register("accepted")}>I agree to pay for this organization’s app hosting at the rates above{props.minimumLine ? ", including the monthly minimum," : ","} billed monthly as it is used, with the monthly budget I set.</ConsentCheckbox>
+        <ConsentCheckbox {...register("accepted")}>I agree to pay for this organization’s Reliant Cloud usage at the rates above{props.minimumLine ? ", including the monthly minimum," : ","} billed monthly as it is used, with the monthly budget I set.</ConsentCheckbox>
         {errors.accepted && <p role="alert">{errors.accepted.message}</p>}
         <Button type="submit" loading={props.isSubmitting} disabled={props.isSubmitting}>{pending ? "Continue checkout" : "Authorize and continue to checkout"}</Button>
       </form> : <p>Contact your organization’s billing administrator to resolve this agreement.</p>}
       {pending && <Button variant="outline" onClick={props.onRetry}>Check activation status</Button>}
     </>}
-    <p className="text-meta text-muted-foreground">App hosting authorization does not grant a new observability allowance or longer analytics retention.</p>
+    <p className="text-meta text-muted-foreground">Reliant Cloud authorization does not grant a new observability allowance or longer analytics retention.</p>
   </CardContent></Card>;
 }

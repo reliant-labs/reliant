@@ -238,7 +238,7 @@ describe("DeployUsageSection — PAYG independent of machines", () => {
   });
   it("renders zero included usage without a grant progress bar", () => {
     renderSection({ overage: infraOverageResponse({ dimensions: [dimension({ includedAllowance: 0 })] }) });
-    expect(screen.getByText(/Pay as you go · no included app hosting allowance/)).toBeDefined();
+    expect(screen.getByText(/Pay as you go · no included Reliant Cloud allowance/)).toBeDefined();
     expect(screen.queryByRole("progressbar")).toBeNull();
     expect(screen.queryByRole("button", { name: /save spending cap/i })).toBeNull();
   });

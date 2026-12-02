@@ -96,7 +96,7 @@ export function CreateOrganizationDialog({ open, onClose }: { open: boolean; onC
         }
       >
         <p className="text-sm text-muted-foreground" data-testid="create-org-next-step">
-          It isn't required to use the organization: you can set it up any time from Settings › Billing › App hosting.
+          It isn't required to use the organization: you can set it up any time from Settings › Billing › Reliant Cloud.
         </p>
       </Modal>
     );

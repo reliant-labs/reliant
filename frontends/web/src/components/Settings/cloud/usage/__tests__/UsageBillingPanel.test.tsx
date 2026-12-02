@@ -27,7 +27,7 @@ function mount() {
   return { ...render(view()), view };
 }
 async function consent() {
-  fireEvent.change(await screen.findByLabelText(/Monthly app hosting admission budget/), { target: { value: "25.00" } });
+  fireEvent.change(await screen.findByLabelText(/Monthly Reliant Cloud admission budget/), { target: { value: "25.00" } });
   fireEvent.click(screen.getByRole("checkbox"));
   fireEvent.click(screen.getByRole("button", { name: /Authorize and continue/ }));
 }

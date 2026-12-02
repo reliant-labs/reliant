@@ -153,7 +153,7 @@ export function HostingBudgetEditor({ orgId, budgetCents, policyVersion, canMana
             </p>
           )}
           <ConsentCheckbox checked={accepted} onChange={(e) => setAccepted(e.target.checked)}>
-            I agree to pay for this organization&apos;s app hosting under the usage billing policy, with this monthly budget. It applies immediately.
+            I agree to pay for this organization&apos;s Reliant Cloud usage under the usage billing policy, with this monthly budget. It applies immediately.
           </ConsentCheckbox>
           {problem && (
             <p role="alert" className="text-meta text-destructive-ink">

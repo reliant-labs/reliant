@@ -57,7 +57,7 @@ describe("state vocabulary", () => {
     const billing = runStateOf(w("running", "suspended", "no active compute plan"));
     expect(billing.label).toBe("Suspended — billing");
     expect(billing.detail).toContain("Resolve Reliant Cloud billing in Settings → Billing");
-    expect(billing.detail).toContain("A machine subscription does not enable app hosting");
+    expect(billing.detail).toContain("A machine subscription does not enable Reliant Cloud billing");
     expect(billing.detail).not.toContain("Subscribe to a compute plan");
     expect(billing.detail).toContain("no active compute plan");
   });

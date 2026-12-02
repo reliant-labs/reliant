@@ -20,7 +20,7 @@ export function UsageBillingPanel() {
   const org = useActiveOrg();
   // Remount consent on organization change: authorization never follows a switch.
   return org.active ? <OrgUsageBillingPanel key={org.active.id} orgId={org.active.id} canManage={org.active.role === "owner" || org.active.role === "admin"} />
-    : <p role="status">{org.error ? "Could not verify your organization. App hosting checkout is unavailable." : "Resolving organization for Reliant Cloud billing…"}</p>;
+    : <p role="status">{org.error ? "Could not verify your organization. Reliant Cloud checkout is unavailable." : "Resolving organization for Reliant Cloud billing…"}</p>;
 }
 
 function OrgUsageBillingPanel({ orgId, canManage }: { orgId: string; canManage: boolean }) {

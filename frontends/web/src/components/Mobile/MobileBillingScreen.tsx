@@ -474,7 +474,7 @@ export function MobileBillingScreen({ onBack, backLabel, focusHosting = false, h
 
             {/* App hosting: the organization's agreement. Its own card (the
                 desktop one), so no Band around it. */}
-            <section ref={hostingRef} aria-label="App hosting" data-testid="mobile-hosting-billing" className="scroll-mt-4">
+            <section ref={hostingRef} aria-label="Reliant Cloud" data-testid="mobile-hosting-billing" className="scroll-mt-4">
               <OrgSwitchGate
                 requestedOrgId={hostingOrgId}
                 onDismiss={onDismissHostingOrg ?? (() => undefined)}
