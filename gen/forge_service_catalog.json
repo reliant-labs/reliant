@@ -45,6 +45,9 @@
         "DaemonStatePublisher",
         "Daemonmirror",
         "Database",
+        "Endusers",
+        "EngineEndUser",
+        "EngineRun",
         "FeatureGate",
         "FileSystem",
         "Forge",
@@ -140,6 +143,20 @@
         "WorktreeSweeper"
       ],
       "serves": [
+        {
+          "component": "EngineEndUser",
+          "service": "reliant.engine.v1.EngineEndUserService",
+          "route_set": "UserRoutes",
+          "audience": "user",
+          "resolution": "declared_route_set"
+        },
+        {
+          "component": "EngineRun",
+          "service": "reliant.engine.v1.EngineRunService",
+          "route_set": "UserRoutes",
+          "audience": "user",
+          "resolution": "declared_route_set"
+        },
         {
           "component": "Account",
           "service": "reliant.v1.AccountService",
@@ -621,6 +638,1197 @@
     }
   ],
   "services": [
+    {
+      "name": "reliant.engine.v1.EngineEndUserService",
+      "proto_file": "reliant/engine/v1/end_user.proto",
+      "methods": [
+        {
+          "id": "reliant.engine.v1.EngineEndUserService/CreateSessionToken",
+          "name": "CreateSessionToken",
+          "input": "reliant.engine.v1.CreateSessionTokenRequest",
+          "output": "reliant.engine.v1.CreateSessionTokenResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "UNKNOWN",
+          "auth_required": true
+        },
+        {
+          "id": "reliant.engine.v1.EngineEndUserService/DeleteEndUser",
+          "name": "DeleteEndUser",
+          "input": "reliant.engine.v1.DeleteEndUserRequest",
+          "output": "reliant.engine.v1.DeleteEndUserResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "IDEMPOTENT",
+          "auth_required": true
+        },
+        {
+          "id": "reliant.engine.v1.EngineEndUserService/GetEndUser",
+          "name": "GetEndUser",
+          "input": "reliant.engine.v1.GetEndUserRequest",
+          "output": "reliant.engine.v1.GetEndUserResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "NO_SIDE_EFFECTS",
+          "auth_required": true
+        },
+        {
+          "id": "reliant.engine.v1.EngineEndUserService/ListEndUsers",
+          "name": "ListEndUsers",
+          "input": "reliant.engine.v1.ListEndUsersRequest",
+          "output": "reliant.engine.v1.ListEndUsersResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "NO_SIDE_EFFECTS",
+          "auth_required": true
+        },
+        {
+          "id": "reliant.engine.v1.EngineEndUserService/UpsertEndUser",
+          "name": "UpsertEndUser",
+          "input": "reliant.engine.v1.UpsertEndUserRequest",
+          "output": "reliant.engine.v1.UpsertEndUserResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "IDEMPOTENT",
+          "auth_required": true
+        }
+      ],
+      "descriptor": {
+        "Name": "EngineEndUserService",
+        "Package": "reliant.engine.v1",
+        "GoPackage": "github.com/reliant-labs/reliant/gen/reliant/engine/v1",
+        "PkgName": "enginev1",
+        "Methods": [
+          {
+            "Name": "UpsertEndUser",
+            "InputType": "UpsertEndUserRequest",
+            "OutputType": "UpsertEndUserResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "Custom": true,
+            "Idempotency": "IDEMPOTENT",
+            "InputTypeFQ": "reliant.engine.v1.UpsertEndUserRequest",
+            "OutputTypeFQ": "reliant.engine.v1.UpsertEndUserResponse",
+            "InputProtoFile": "reliant/engine/v1/end_user.proto",
+            "OutputProtoFile": "reliant/engine/v1/end_user.proto",
+            "InputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/engine/v1",
+            "OutputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/engine/v1",
+            "Activity": {
+              "Mutating": true,
+              "Declared": true,
+              "Verb": "upsert",
+              "TargetKind": "end_user",
+              "Writer": "INTERCEPTOR"
+            },
+            "Description": "UpsertEndUser creates the end user with this external_id in the key's\norganization, or replaces its display_name and metadata with the\nrequest's (unset clears them). Calling it again with the same request\nchanges nothing. A run naming an end user that does not exist yet creates\nit too, with no display name or metadata."
+          },
+          {
+            "Name": "GetEndUser",
+            "InputType": "GetEndUserRequest",
+            "OutputType": "GetEndUserResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "Custom": true,
+            "NoSideEffects": true,
+            "Idempotency": "NO_SIDE_EFFECTS",
+            "InputTypeFQ": "reliant.engine.v1.GetEndUserRequest",
+            "OutputTypeFQ": "reliant.engine.v1.GetEndUserResponse",
+            "InputProtoFile": "reliant/engine/v1/end_user.proto",
+            "OutputProtoFile": "reliant/engine/v1/end_user.proto",
+            "InputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/engine/v1",
+            "OutputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/engine/v1",
+            "Activity": {
+              "Mutating": false,
+              "Declared": true,
+              "None": "read-only: one end user"
+            },
+            "Description": "GetEndUser returns one end user of the key's organization, by id or by\nexternal_id. Any other is NOT_FOUND."
+          },
+          {
+            "Name": "ListEndUsers",
+            "InputType": "ListEndUsersRequest",
+            "OutputType": "ListEndUsersResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "Custom": true,
+            "NoSideEffects": true,
+            "Idempotency": "NO_SIDE_EFFECTS",
+            "InputTypeFQ": "reliant.engine.v1.ListEndUsersRequest",
+            "OutputTypeFQ": "reliant.engine.v1.ListEndUsersResponse",
+            "InputProtoFile": "reliant/engine/v1/end_user.proto",
+            "OutputProtoFile": "reliant/engine/v1/end_user.proto",
+            "InputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/engine/v1",
+            "OutputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/engine/v1",
+            "Activity": {
+              "Mutating": false,
+              "Declared": true,
+              "None": "read-only: a page of end users"
+            },
+            "Description": "ListEndUsers lists the key's organization's end users, by external_id."
+          },
+          {
+            "Name": "DeleteEndUser",
+            "InputType": "DeleteEndUserRequest",
+            "OutputType": "DeleteEndUserResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "Custom": true,
+            "Idempotency": "IDEMPOTENT",
+            "InputTypeFQ": "reliant.engine.v1.DeleteEndUserRequest",
+            "OutputTypeFQ": "reliant.engine.v1.DeleteEndUserResponse",
+            "InputProtoFile": "reliant/engine/v1/end_user.proto",
+            "OutputProtoFile": "reliant/engine/v1/end_user.proto",
+            "InputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/engine/v1",
+            "OutputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/engine/v1",
+            "Activity": {
+              "Mutating": true,
+              "Declared": true,
+              "Verb": "delete",
+              "TargetKind": "end_user",
+              "Writer": "INTERCEPTOR"
+            },
+            "Description": "DeleteEndUser deletes an end user: its session tokens stop working at\nonce, its chats and runs keep running as the app's but no longer name it,\nand its stored data is destroyed. A missing end user is NOT_FOUND."
+          },
+          {
+            "Name": "CreateSessionToken",
+            "InputType": "CreateSessionTokenRequest",
+            "OutputType": "CreateSessionTokenResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "Custom": true,
+            "Idempotency": "IDEMPOTENCY_UNKNOWN",
+            "InputTypeFQ": "reliant.engine.v1.CreateSessionTokenRequest",
+            "OutputTypeFQ": "reliant.engine.v1.CreateSessionTokenResponse",
+            "InputProtoFile": "reliant/engine/v1/end_user.proto",
+            "OutputProtoFile": "reliant/engine/v1/end_user.proto",
+            "InputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/engine/v1",
+            "OutputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/engine/v1",
+            "Activity": {
+              "Mutating": true,
+              "Declared": true,
+              "Verb": "create",
+              "TargetKind": "end_user_session_token",
+              "Writer": "INTERCEPTOR"
+            },
+            "Description": "CreateSessionToken mints an END-USER SESSION TOKEN: an `rlat_` access\ntoken bound to one end user of the key's organization, for at most an\nhour, carrying a subset of the end-user session scopes (`runs:read`,\n`approvals:decide`, `questions:answer`). It reaches only that end user's\nruns, and it can never mint, exchange or widen a token itself. Revoking\nthe app key, or deleting the end user, ends it. `runs:read` needs the app\nkey to hold `runs:read`. The secret is returned exactly once."
+          }
+        ],
+        "ProtoFile": "reliant/engine/v1/end_user.proto",
+        "ModulePath": "github.com/reliant-labs/reliant",
+        "Messages": {
+          "CreateSessionTokenRequest": [
+            {
+              "Name": "end_user_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "external_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "scopes",
+              "ProtoType": "[]string",
+              "IsOptional": false
+            },
+            {
+              "Name": "ttl",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "google.protobuf.Duration"
+            }
+          ],
+          "CreateSessionTokenResponse": [
+            {
+              "Name": "token",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "expires_at",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "google.protobuf.Timestamp"
+            },
+            {
+              "Name": "scopes",
+              "ProtoType": "[]string",
+              "IsOptional": false
+            },
+            {
+              "Name": "end_user_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "token_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            }
+          ],
+          "DeleteEndUserRequest": [
+            {
+              "Name": "end_user_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "external_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            }
+          ],
+          "DeleteEndUserResponse": [
+            {
+              "Name": "end_user_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "revoked_tokens",
+              "ProtoType": "int64",
+              "IsOptional": false
+            }
+          ],
+          "GetEndUserRequest": [
+            {
+              "Name": "end_user_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "external_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            }
+          ],
+          "GetEndUserResponse": [
+            {
+              "Name": "end_user",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "reliant.engine.v1.EndUser"
+            }
+          ],
+          "ListEndUsersRequest": [
+            {
+              "Name": "page_size",
+              "ProtoType": "int32",
+              "IsOptional": false
+            },
+            {
+              "Name": "page_token",
+              "ProtoType": "string",
+              "IsOptional": false
+            }
+          ],
+          "ListEndUsersResponse": [
+            {
+              "Name": "end_users",
+              "ProtoType": "[]message",
+              "IsOptional": false,
+              "MessageType": "reliant.engine.v1.EndUser"
+            },
+            {
+              "Name": "next_page_token",
+              "ProtoType": "string",
+              "IsOptional": false
+            }
+          ],
+          "UpsertEndUserRequest": [
+            {
+              "Name": "external_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "display_name",
+              "ProtoType": "string",
+              "IsOptional": true
+            },
+            {
+              "Name": "metadata",
+              "ProtoType": "message",
+              "IsOptional": false
+            }
+          ],
+          "UpsertEndUserResponse": [
+            {
+              "Name": "end_user",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "reliant.engine.v1.EndUser"
+            },
+            {
+              "Name": "created",
+              "ProtoType": "bool",
+              "IsOptional": false
+            }
+          ]
+        },
+        "Audience": "user",
+        "Schemas": {
+          "reliant.engine.v1.CreateSessionTokenRequest": [
+            {
+              "name": "end_user_id",
+              "kind": "string",
+              "oneof": "end_user",
+              "validate": {
+                "min_len": 1,
+                "max_len": 128
+              }
+            },
+            {
+              "name": "external_id",
+              "kind": "string",
+              "oneof": "end_user",
+              "validate": {
+                "min_len": 1,
+                "max_len": 256
+              }
+            },
+            {
+              "name": "scopes",
+              "kind": "string",
+              "repeated": true
+            },
+            {
+              "name": "ttl",
+              "kind": "message",
+              "type_name": "google.protobuf.Duration"
+            }
+          ],
+          "reliant.engine.v1.CreateSessionTokenResponse": [
+            {
+              "name": "token",
+              "kind": "string",
+              "redacted": true
+            },
+            {
+              "name": "expires_at",
+              "kind": "message",
+              "type_name": "google.protobuf.Timestamp"
+            },
+            {
+              "name": "scopes",
+              "kind": "string",
+              "repeated": true
+            },
+            {
+              "name": "end_user_id",
+              "kind": "string"
+            },
+            {
+              "name": "token_id",
+              "kind": "string"
+            }
+          ],
+          "reliant.engine.v1.DeleteEndUserRequest": [
+            {
+              "name": "end_user_id",
+              "kind": "string",
+              "oneof": "end_user",
+              "validate": {
+                "min_len": 1,
+                "max_len": 128
+              }
+            },
+            {
+              "name": "external_id",
+              "kind": "string",
+              "oneof": "end_user",
+              "validate": {
+                "min_len": 1,
+                "max_len": 256
+              }
+            }
+          ],
+          "reliant.engine.v1.DeleteEndUserResponse": [
+            {
+              "name": "end_user_id",
+              "kind": "string"
+            },
+            {
+              "name": "revoked_tokens",
+              "kind": "int64"
+            }
+          ],
+          "reliant.engine.v1.EndUser": [
+            {
+              "name": "id",
+              "kind": "string"
+            },
+            {
+              "name": "external_id",
+              "kind": "string"
+            },
+            {
+              "name": "display_name",
+              "kind": "string",
+              "optional": true
+            },
+            {
+              "name": "metadata",
+              "kind": "map",
+              "map_key_kind": "string",
+              "map_value_kind": "string"
+            },
+            {
+              "name": "created_at",
+              "kind": "message",
+              "type_name": "google.protobuf.Timestamp"
+            },
+            {
+              "name": "updated_at",
+              "kind": "message",
+              "type_name": "google.protobuf.Timestamp"
+            }
+          ],
+          "reliant.engine.v1.GetEndUserRequest": [
+            {
+              "name": "end_user_id",
+              "kind": "string",
+              "oneof": "end_user",
+              "validate": {
+                "min_len": 1,
+                "max_len": 128
+              }
+            },
+            {
+              "name": "external_id",
+              "kind": "string",
+              "oneof": "end_user",
+              "validate": {
+                "min_len": 1,
+                "max_len": 256
+              }
+            }
+          ],
+          "reliant.engine.v1.GetEndUserResponse": [
+            {
+              "name": "end_user",
+              "kind": "message",
+              "type_name": "reliant.engine.v1.EndUser"
+            }
+          ],
+          "reliant.engine.v1.ListEndUsersRequest": [
+            {
+              "name": "page_size",
+              "kind": "int32",
+              "validate": {
+                "gte": "0",
+                "lte": "200"
+              }
+            },
+            {
+              "name": "page_token",
+              "kind": "string"
+            }
+          ],
+          "reliant.engine.v1.ListEndUsersResponse": [
+            {
+              "name": "end_users",
+              "kind": "message",
+              "type_name": "reliant.engine.v1.EndUser",
+              "repeated": true
+            },
+            {
+              "name": "next_page_token",
+              "kind": "string"
+            }
+          ],
+          "reliant.engine.v1.UpsertEndUserRequest": [
+            {
+              "name": "external_id",
+              "kind": "string",
+              "validate": {
+                "min_len": 1,
+                "max_len": 256
+              }
+            },
+            {
+              "name": "display_name",
+              "kind": "string",
+              "optional": true,
+              "validate": {
+                "max_len": 256
+              }
+            },
+            {
+              "name": "metadata",
+              "kind": "map",
+              "map_key_kind": "string",
+              "map_value_kind": "string"
+            }
+          ],
+          "reliant.engine.v1.UpsertEndUserResponse": [
+            {
+              "name": "end_user",
+              "kind": "message",
+              "type_name": "reliant.engine.v1.EndUser"
+            },
+            {
+              "name": "created",
+              "kind": "bool"
+            }
+          ]
+        },
+        "SchemaFiles": {
+          "reliant.engine.v1.CreateSessionTokenRequest": "reliant/engine/v1/end_user.proto",
+          "reliant.engine.v1.CreateSessionTokenResponse": "reliant/engine/v1/end_user.proto",
+          "reliant.engine.v1.DeleteEndUserRequest": "reliant/engine/v1/end_user.proto",
+          "reliant.engine.v1.DeleteEndUserResponse": "reliant/engine/v1/end_user.proto",
+          "reliant.engine.v1.EndUser": "reliant/engine/v1/end_user.proto",
+          "reliant.engine.v1.GetEndUserRequest": "reliant/engine/v1/end_user.proto",
+          "reliant.engine.v1.GetEndUserResponse": "reliant/engine/v1/end_user.proto",
+          "reliant.engine.v1.ListEndUsersRequest": "reliant/engine/v1/end_user.proto",
+          "reliant.engine.v1.ListEndUsersResponse": "reliant/engine/v1/end_user.proto",
+          "reliant.engine.v1.UpsertEndUserRequest": "reliant/engine/v1/end_user.proto",
+          "reliant.engine.v1.UpsertEndUserResponse": "reliant/engine/v1/end_user.proto"
+        }
+      }
+    },
+    {
+      "name": "reliant.engine.v1.EngineRunService",
+      "proto_file": "reliant/engine/v1/run.proto",
+      "methods": [
+        {
+          "id": "reliant.engine.v1.EngineRunService/CancelRun",
+          "name": "CancelRun",
+          "input": "reliant.engine.v1.CancelRunRequest",
+          "output": "reliant.engine.v1.CancelRunResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "UNKNOWN",
+          "auth_required": true
+        },
+        {
+          "id": "reliant.engine.v1.EngineRunService/GetRun",
+          "name": "GetRun",
+          "input": "reliant.engine.v1.GetRunRequest",
+          "output": "reliant.engine.v1.GetRunResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "NO_SIDE_EFFECTS",
+          "auth_required": true
+        },
+        {
+          "id": "reliant.engine.v1.EngineRunService/ListRuns",
+          "name": "ListRuns",
+          "input": "reliant.engine.v1.ListRunsRequest",
+          "output": "reliant.engine.v1.ListRunsResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "NO_SIDE_EFFECTS",
+          "auth_required": true
+        },
+        {
+          "id": "reliant.engine.v1.EngineRunService/StartRun",
+          "name": "StartRun",
+          "input": "reliant.engine.v1.StartRunRequest",
+          "output": "reliant.engine.v1.StartRunResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "UNKNOWN",
+          "auth_required": true
+        },
+        {
+          "id": "reliant.engine.v1.EngineRunService/StreamRunEvents",
+          "name": "StreamRunEvents",
+          "input": "reliant.engine.v1.StreamRunEventsRequest",
+          "output": "reliant.engine.v1.StreamRunEventsResponse",
+          "client_streaming": false,
+          "server_streaming": true,
+          "idempotency": "NO_SIDE_EFFECTS",
+          "auth_required": true
+        }
+      ],
+      "descriptor": {
+        "Name": "EngineRunService",
+        "Package": "reliant.engine.v1",
+        "GoPackage": "github.com/reliant-labs/reliant/gen/reliant/engine/v1",
+        "PkgName": "enginev1",
+        "Methods": [
+          {
+            "Name": "StartRun",
+            "InputType": "StartRunRequest",
+            "OutputType": "StartRunResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "Idempotency": "IDEMPOTENCY_UNKNOWN",
+            "InputTypeFQ": "reliant.engine.v1.StartRunRequest",
+            "OutputTypeFQ": "reliant.engine.v1.StartRunResponse",
+            "InputProtoFile": "reliant/engine/v1/run.proto",
+            "OutputProtoFile": "reliant/engine/v1/run.proto",
+            "InputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/engine/v1",
+            "OutputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/engine/v1",
+            "Activity": {
+              "Mutating": true,
+              "Declared": true,
+              "Verb": "start",
+              "TargetKind": "run",
+              "Writer": "INTERCEPTOR"
+            },
+            "Description": "StartRun starts a workflow and returns at once with the run, PENDING or\nRUNNING. It does not wait for the run to finish: follow it with\nStreamRunEvents, or a webhook.\n\nWith idempotency_key, a retry returns the run the first call started\n(§3.5): see StartRunRequest.idempotency_key."
+          },
+          {
+            "Name": "GetRun",
+            "InputType": "GetRunRequest",
+            "OutputType": "GetRunResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "Custom": true,
+            "NoSideEffects": true,
+            "Idempotency": "NO_SIDE_EFFECTS",
+            "InputTypeFQ": "reliant.engine.v1.GetRunRequest",
+            "OutputTypeFQ": "reliant.engine.v1.GetRunResponse",
+            "InputProtoFile": "reliant/engine/v1/run.proto",
+            "OutputProtoFile": "reliant/engine/v1/run.proto",
+            "InputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/engine/v1",
+            "OutputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/engine/v1",
+            "Activity": {
+              "Mutating": false
+            },
+            "Description": "GetRun returns one run as it is now. A run that is not the caller's is\nNOT_FOUND, never PERMISSION_DENIED, so its existence is not disclosed."
+          },
+          {
+            "Name": "ListRuns",
+            "InputType": "ListRunsRequest",
+            "OutputType": "ListRunsResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "Custom": true,
+            "NoSideEffects": true,
+            "Idempotency": "NO_SIDE_EFFECTS",
+            "InputTypeFQ": "reliant.engine.v1.ListRunsRequest",
+            "OutputTypeFQ": "reliant.engine.v1.ListRunsResponse",
+            "InputProtoFile": "reliant/engine/v1/run.proto",
+            "OutputProtoFile": "reliant/engine/v1/run.proto",
+            "InputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/engine/v1",
+            "OutputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/engine/v1",
+            "Activity": {
+              "Mutating": false
+            },
+            "Description": "ListRuns lists the runs the caller started, newest first, narrowed by the\nrequest's filters and paged by page_token."
+          },
+          {
+            "Name": "CancelRun",
+            "InputType": "CancelRunRequest",
+            "OutputType": "CancelRunResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "Idempotency": "IDEMPOTENCY_UNKNOWN",
+            "InputTypeFQ": "reliant.engine.v1.CancelRunRequest",
+            "OutputTypeFQ": "reliant.engine.v1.CancelRunResponse",
+            "InputProtoFile": "reliant/engine/v1/run.proto",
+            "OutputProtoFile": "reliant/engine/v1/run.proto",
+            "InputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/engine/v1",
+            "OutputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/engine/v1",
+            "Activity": {
+              "Mutating": true,
+              "Declared": true,
+              "Verb": "cancel",
+              "TargetKind": "run",
+              "Writer": "INTERCEPTOR"
+            },
+            "Description": "CancelRun hard-stops a run. Terminal by intent: a canceled run cannot be\nresumed. Canceling a run that has already ended changes nothing and\nanswers with the run as it is."
+          },
+          {
+            "Name": "StreamRunEvents",
+            "InputType": "StreamRunEventsRequest",
+            "OutputType": "StreamRunEventsResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": true,
+            "AuthRequired": true,
+            "Errors": null,
+            "NoSideEffects": true,
+            "Idempotency": "NO_SIDE_EFFECTS",
+            "InputTypeFQ": "reliant.engine.v1.StreamRunEventsRequest",
+            "OutputTypeFQ": "reliant.engine.v1.StreamRunEventsResponse",
+            "InputProtoFile": "reliant/engine/v1/run.proto",
+            "OutputProtoFile": "reliant/engine/v1/run.proto",
+            "InputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/engine/v1",
+            "OutputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/engine/v1",
+            "Activity": {
+              "Mutating": false
+            },
+            "Description": "StreamRunEvents streams a run's event log (§3.4) from after_seq on, in\nseq order, then each new event as it is written. A reader that\nreconnects passes the last seq it saw and misses nothing.\n\nThe stream ends after the run's terminal event (run.completed,\nrun.failed or run.canceled), and may end earlier (a deploy, a long-lived\nconnection's time limit): reconnect from the last seq. While no event\narrives the server sends a heartbeat every so often.\n\nREST callers read the same stream as server-sent events\n(text/event-stream) from GET /engine/v1/runs/{run_id}/events: each event\nis one SSE message whose id is its seq, whose event is its type and whose\ndata is the RunEvent as JSON, and a heartbeat is an SSE comment. Resume\nwith ?after_seq=\u003cthe last id seen\u003e, or the Last-Event-ID header. That\nroute relays to this rpc in process, through the same interceptors."
+          }
+        ],
+        "ProtoFile": "reliant/engine/v1/run.proto",
+        "ModulePath": "github.com/reliant-labs/reliant",
+        "Messages": {
+          "CancelRunRequest": [
+            {
+              "Name": "run_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            }
+          ],
+          "CancelRunResponse": [
+            {
+              "Name": "run",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "reliant.engine.v1.Run"
+            }
+          ],
+          "GetRunRequest": [
+            {
+              "Name": "run_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            }
+          ],
+          "GetRunResponse": [
+            {
+              "Name": "run",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "reliant.engine.v1.Run"
+            }
+          ],
+          "ListRunsRequest": [
+            {
+              "Name": "page_size",
+              "ProtoType": "int32",
+              "IsOptional": false
+            },
+            {
+              "Name": "page_token",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "end_user",
+              "ProtoType": "string",
+              "IsOptional": true
+            },
+            {
+              "Name": "workflow",
+              "ProtoType": "[]string",
+              "IsOptional": false
+            },
+            {
+              "Name": "status",
+              "ProtoType": "[]enum",
+              "IsOptional": false
+            },
+            {
+              "Name": "metadata",
+              "ProtoType": "message",
+              "IsOptional": false
+            }
+          ],
+          "ListRunsResponse": [
+            {
+              "Name": "runs",
+              "ProtoType": "[]message",
+              "IsOptional": false,
+              "MessageType": "reliant.engine.v1.Run"
+            },
+            {
+              "Name": "next_page_token",
+              "ProtoType": "string",
+              "IsOptional": false
+            }
+          ],
+          "StartRunRequest": [
+            {
+              "Name": "workflow",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "inputs",
+              "ProtoType": "message",
+              "IsOptional": false
+            },
+            {
+              "Name": "end_user",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "metadata",
+              "ProtoType": "message",
+              "IsOptional": false
+            },
+            {
+              "Name": "idempotency_key",
+              "ProtoType": "string",
+              "IsOptional": true
+            },
+            {
+              "Name": "compute",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "reliant.engine.v1.Compute"
+            }
+          ],
+          "StartRunResponse": [
+            {
+              "Name": "run",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "reliant.engine.v1.Run"
+            }
+          ],
+          "StreamRunEventsRequest": [
+            {
+              "Name": "run_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "after_seq",
+              "ProtoType": "int64",
+              "IsOptional": false
+            }
+          ],
+          "StreamRunEventsResponse": [
+            {
+              "Name": "event",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "reliant.engine.v1.RunEvent"
+            },
+            {
+              "Name": "heartbeat",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "reliant.engine.v1.Heartbeat"
+            }
+          ]
+        },
+        "Audience": "user",
+        "Schemas": {
+          "reliant.engine.v1.CancelRunRequest": [
+            {
+              "name": "run_id",
+              "kind": "string",
+              "validate": {
+                "min_len": 1
+              }
+            }
+          ],
+          "reliant.engine.v1.CancelRunResponse": [
+            {
+              "name": "run",
+              "kind": "message",
+              "type_name": "reliant.engine.v1.Run"
+            }
+          ],
+          "reliant.engine.v1.Compute": [
+            {
+              "name": "no_machine",
+              "kind": "bool",
+              "oneof": "target"
+            },
+            {
+              "name": "daemon_id",
+              "kind": "string",
+              "oneof": "target",
+              "validate": {
+                "min_len": 1,
+                "max_len": 255
+              }
+            }
+          ],
+          "reliant.engine.v1.GetRunRequest": [
+            {
+              "name": "run_id",
+              "kind": "string",
+              "validate": {
+                "min_len": 1
+              }
+            }
+          ],
+          "reliant.engine.v1.GetRunResponse": [
+            {
+              "name": "run",
+              "kind": "message",
+              "type_name": "reliant.engine.v1.Run"
+            }
+          ],
+          "reliant.engine.v1.Heartbeat": [
+            {
+              "name": "last_seq",
+              "kind": "int64"
+            }
+          ],
+          "reliant.engine.v1.ListRunsRequest": [
+            {
+              "name": "page_size",
+              "kind": "int32",
+              "validate": {
+                "gte": "0",
+                "lte": "200"
+              }
+            },
+            {
+              "name": "page_token",
+              "kind": "string",
+              "validate": {
+                "max_len": 1024
+              }
+            },
+            {
+              "name": "end_user",
+              "kind": "string",
+              "optional": true,
+              "validate": {
+                "max_len": 255
+              }
+            },
+            {
+              "name": "workflow",
+              "kind": "string",
+              "repeated": true
+            },
+            {
+              "name": "status",
+              "kind": "enum",
+              "type_name": "reliant.engine.v1.RunStatus",
+              "repeated": true
+            },
+            {
+              "name": "metadata",
+              "kind": "map",
+              "map_key_kind": "string",
+              "map_value_kind": "string"
+            }
+          ],
+          "reliant.engine.v1.ListRunsResponse": [
+            {
+              "name": "runs",
+              "kind": "message",
+              "type_name": "reliant.engine.v1.Run",
+              "repeated": true
+            },
+            {
+              "name": "next_page_token",
+              "kind": "string"
+            }
+          ],
+          "reliant.engine.v1.Run": [
+            {
+              "name": "id",
+              "kind": "string"
+            },
+            {
+              "name": "workflow",
+              "kind": "string"
+            },
+            {
+              "name": "status",
+              "kind": "enum",
+              "type_name": "reliant.engine.v1.RunStatus"
+            },
+            {
+              "name": "outcome",
+              "kind": "string"
+            },
+            {
+              "name": "end_user",
+              "kind": "string"
+            },
+            {
+              "name": "metadata",
+              "kind": "map",
+              "map_key_kind": "string",
+              "map_value_kind": "string"
+            },
+            {
+              "name": "create_time",
+              "kind": "message",
+              "type_name": "google.protobuf.Timestamp"
+            },
+            {
+              "name": "complete_time",
+              "kind": "message",
+              "type_name": "google.protobuf.Timestamp"
+            }
+          ],
+          "reliant.engine.v1.RunEvent": [
+            {
+              "name": "run_id",
+              "kind": "string"
+            },
+            {
+              "name": "seq",
+              "kind": "int64"
+            },
+            {
+              "name": "type",
+              "kind": "string"
+            },
+            {
+              "name": "version",
+              "kind": "int32"
+            },
+            {
+              "name": "workflow_id",
+              "kind": "string"
+            },
+            {
+              "name": "payload",
+              "kind": "message",
+              "type_name": "google.protobuf.Struct"
+            },
+            {
+              "name": "occur_time",
+              "kind": "message",
+              "type_name": "google.protobuf.Timestamp"
+            }
+          ],
+          "reliant.engine.v1.StartRunRequest": [
+            {
+              "name": "workflow",
+              "kind": "string",
+              "validate": {
+                "min_len": 1,
+                "max_len": 512
+              }
+            },
+            {
+              "name": "inputs",
+              "kind": "map",
+              "map_key_kind": "string",
+              "map_value_kind": "message",
+              "map_value_type_name": "google.protobuf.Value"
+            },
+            {
+              "name": "end_user",
+              "kind": "string",
+              "validate": {
+                "max_len": 255
+              }
+            },
+            {
+              "name": "metadata",
+              "kind": "map",
+              "map_key_kind": "string",
+              "map_value_kind": "string"
+            },
+            {
+              "name": "idempotency_key",
+              "kind": "string",
+              "optional": true,
+              "validate": {
+                "min_len": 1,
+                "max_len": 255
+              }
+            },
+            {
+              "name": "compute",
+              "kind": "message",
+              "type_name": "reliant.engine.v1.Compute"
+            }
+          ],
+          "reliant.engine.v1.StartRunResponse": [
+            {
+              "name": "run",
+              "kind": "message",
+              "type_name": "reliant.engine.v1.Run"
+            }
+          ],
+          "reliant.engine.v1.StreamRunEventsRequest": [
+            {
+              "name": "run_id",
+              "kind": "string",
+              "validate": {
+                "min_len": 1
+              }
+            },
+            {
+              "name": "after_seq",
+              "kind": "int64",
+              "validate": {
+                "gte": "0"
+              }
+            }
+          ],
+          "reliant.engine.v1.StreamRunEventsResponse": [
+            {
+              "name": "event",
+              "kind": "message",
+              "type_name": "reliant.engine.v1.RunEvent",
+              "oneof": "kind"
+            },
+            {
+              "name": "heartbeat",
+              "kind": "message",
+              "type_name": "reliant.engine.v1.Heartbeat",
+              "oneof": "kind"
+            }
+          ]
+        },
+        "SchemaFiles": {
+          "reliant.engine.v1.CancelRunRequest": "reliant/engine/v1/run.proto",
+          "reliant.engine.v1.CancelRunResponse": "reliant/engine/v1/run.proto",
+          "reliant.engine.v1.Compute": "reliant/engine/v1/run.proto",
+          "reliant.engine.v1.GetRunRequest": "reliant/engine/v1/run.proto",
+          "reliant.engine.v1.GetRunResponse": "reliant/engine/v1/run.proto",
+          "reliant.engine.v1.Heartbeat": "reliant/engine/v1/run.proto",
+          "reliant.engine.v1.ListRunsRequest": "reliant/engine/v1/run.proto",
+          "reliant.engine.v1.ListRunsResponse": "reliant/engine/v1/run.proto",
+          "reliant.engine.v1.Run": "reliant/engine/v1/run.proto",
+          "reliant.engine.v1.RunEvent": "reliant/engine/v1/run.proto",
+          "reliant.engine.v1.StartRunRequest": "reliant/engine/v1/run.proto",
+          "reliant.engine.v1.StartRunResponse": "reliant/engine/v1/run.proto",
+          "reliant.engine.v1.StreamRunEventsRequest": "reliant/engine/v1/run.proto",
+          "reliant.engine.v1.StreamRunEventsResponse": "reliant/engine/v1/run.proto"
+        },
+        "Enums": {
+          "reliant.engine.v1.RunStatus": [
+            "RUN_STATUS_UNSPECIFIED",
+            "RUN_STATUS_PENDING",
+            "RUN_STATUS_RUNNING",
+            "RUN_STATUS_PAUSED",
+            "RUN_STATUS_COMPLETED",
+            "RUN_STATUS_FAILED",
+            "RUN_STATUS_CANCELED"
+          ]
+        },
+        "EnumNumbers": {
+          "reliant.engine.v1.RunStatus": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6
+          ]
+        },
+        "EnumGoRefs": {
+          "reliant.engine.v1.RunStatus": {
+            "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/engine/v1",
+            "GoName": "RunStatus"
+          }
+        }
+      }
+    },
     {
       "name": "reliant.v1.AccountService",
       "proto_file": "reliant/v1/account.proto",
@@ -74622,6 +75830,67 @@
       "implementation_candidates": []
     },
     {
+      "id": "Endusers",
+      "name": "Endusers",
+      "kind": "component",
+      "type": "github.com/reliant-labs/reliant/internal/endusers.Service",
+      "source": {
+        "path": "internal/endusers/endusers.go",
+        "symbol": "New"
+      },
+      "methods": [],
+      "implementation_candidates": [
+        {
+          "type": "*github.com/reliant-labs/reliant/internal/endusers.MockService",
+          "source": {
+            "path": "internal/endusers/mock_gen.go",
+            "symbol": "MockService"
+          },
+          "methods": []
+        },
+        {
+          "type": "*github.com/reliant-labs/reliant/internal/endusers.forgeMiddlewareService",
+          "source": {
+            "path": "internal/endusers/middleware_gen.go",
+            "symbol": "forgeMiddlewareService"
+          },
+          "methods": []
+        },
+        {
+          "type": "*github.com/reliant-labs/reliant/internal/endusers.service",
+          "source": {
+            "path": "internal/endusers/endusers.go",
+            "symbol": "service"
+          },
+          "methods": []
+        }
+      ]
+    },
+    {
+      "id": "EngineEndUser",
+      "name": "EngineEndUser",
+      "kind": "component",
+      "type": "*github.com/reliant-labs/reliant/internal/handlers/engine_end_user.Service",
+      "source": {
+        "path": "internal/handlers/engine_end_user/service.go",
+        "symbol": "New"
+      },
+      "methods": [],
+      "implementation_candidates": []
+    },
+    {
+      "id": "EngineRun",
+      "name": "EngineRun",
+      "kind": "component",
+      "type": "*github.com/reliant-labs/reliant/internal/handlers/engine_run.Service",
+      "source": {
+        "path": "internal/handlers/engine_run/service.go",
+        "symbol": "New"
+      },
+      "methods": [],
+      "implementation_candidates": []
+    },
+    {
       "id": "FeatureGate",
       "name": "FeatureGate",
       "kind": "provider",
@@ -77608,6 +78877,72 @@
       ],
       "providers": [
         "Database"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "Endusers",
+      "field": "Store",
+      "interface": "github.com/reliant-labs/reliant/internal/endusers.Store",
+      "methods": [],
+      "candidates": [],
+      "providers": [
+        "Database"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "EngineEndUser",
+      "field": "EndUsers",
+      "interface": "github.com/reliant-labs/reliant/internal/endusers.Service",
+      "methods": [],
+      "candidates": [
+        "Endusers"
+      ],
+      "providers": [
+        "Endusers"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "EngineEndUser",
+      "field": "Gate",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/engine_end_user.EngineGate",
+      "methods": [],
+      "candidates": [],
+      "providers": [],
+      "resolution": "unresolved"
+    },
+    {
+      "consumer": "EngineEndUser",
+      "field": "Lifecycle",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/engine_end_user.Lifecycle",
+      "methods": [],
+      "candidates": [],
+      "providers": [
+        "Database"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "EngineEndUser",
+      "field": "Shredder",
+      "interface": "github.com/reliant-labs/reliant/internal/endusers.Shredder",
+      "methods": [],
+      "candidates": [],
+      "providers": [],
+      "resolution": "unresolved"
+    },
+    {
+      "consumer": "EngineEndUser",
+      "field": "Tokens",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/engine_end_user.Tokens",
+      "methods": [],
+      "candidates": [
+        "TokenAuthority"
+      ],
+      "providers": [
+        "TokenAuthority"
       ],
       "resolution": "composition_expression"
     },
@@ -81711,6 +83046,22 @@
       "component": "Daemonmirror.Daemons",
       "source": {
         "path": "internal/daemonmirror/service.go",
+        "symbol": "New"
+      }
+    },
+    {
+      "code": "binding_unresolved",
+      "component": "EngineEndUser.Gate",
+      "source": {
+        "path": "internal/handlers/engine_end_user/service.go",
+        "symbol": "New"
+      }
+    },
+    {
+      "code": "binding_unresolved",
+      "component": "EngineEndUser.Shredder",
+      "source": {
+        "path": "internal/handlers/engine_end_user/service.go",
         "symbol": "New"
       }
     },

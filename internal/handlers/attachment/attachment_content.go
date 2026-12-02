@@ -44,7 +44,7 @@ func AttachmentContentHandler(repo ContentReader, authenticate func(*http.Reques
 			return
 		}
 		att, err := repo.GetAttachment(r.Context(), id)
-		if err != nil || att == nil || !authz.CanAccessPersonal(userID, att.UserID) || att.Content == nil {
+		if err != nil || att == nil || !authz.CanAccessPersonal(r.Context(), userID, att.UserID) || att.Content == nil {
 			http.NotFound(w, r)
 			return
 		}

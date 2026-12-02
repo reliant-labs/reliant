@@ -63,9 +63,9 @@ func WithRunScope(ctx context.Context, actor string, resolve func() (Scope, RunF
 // own accounts (a call that belongs to no run, or one made as anyone else). A
 // run's org and attendance never reach a call made as another person.
 func runScopeFor(ctx context.Context, userID string) (Scope, RunFunding) {
-	if rs, ok := ctx.Value(runScopeKey{}).(*runScope); ok && rs != nil && rs.resolve != nil && authz.CanAccessPersonal(userID, rs.actor) {
+	if rs, ok := ctx.Value(runScopeKey{}).(*runScope); ok && rs != nil && rs.resolve != nil && authz.CanAccessPersonal(ctx, userID, rs.actor) {
 		rs.once.Do(func() { rs.scope, rs.funding = rs.resolve() })
-		if authz.CanAccessPersonal(userID, rs.scope.UserID) {
+		if authz.CanAccessPersonal(ctx, userID, rs.scope.UserID) {
 			return rs.scope, rs.funding
 		}
 	}

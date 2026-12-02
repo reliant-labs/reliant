@@ -397,7 +397,7 @@ func (a *connectorAuth) grantForPrincipal(ctx context.Context, p *fat.Principal)
 	if err != nil {
 		return nil, err
 	}
-	if grant.KindOrDefault() != connectorgrant.KindWorkspace || !authz.CanAccessPersonal(p.ActingUserID, grant.UserID) {
+	if grant.KindOrDefault() != connectorgrant.KindWorkspace || !authz.CanAccessPersonal(ctx, p.ActingUserID, grant.UserID) {
 		return nil, connectorgrant.ErrNotFound
 	}
 	return grant, nil

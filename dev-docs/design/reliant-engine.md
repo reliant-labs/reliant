@@ -569,6 +569,20 @@ The isolation rules for B:
   `end_user_id` matches, and otherwise gets NotFound, as today. This is what a
   browser, an embedded component or a mobile app holds. The pattern is the same
   as Stripe ephemeral keys [prior].
+
+  *As built (slice 1).* Owner decision, 2026-11-30: a session token is an
+  `rlat_` token too (forge's one prefix), not `rle_eu_`. It is a
+  `controlplane.access_tokens` row acting as the app's service account and
+  carrying an end-user binding, so `Introspect` reports `service_account` and
+  `end_user_id`, and every service-account refusal applies to it.
+  `engine_end_users` lives in reliant (beside the chats and runs authz decides
+  on); control-plane stores the binding as an opaque id, and reliant checks the
+  end user exists in the key's org before asking it to mint
+  (`reliant.engine.v1.EngineEndUserService.CreateSessionToken`, app key only).
+  The binding reaches `authz` as `WithEndUser` (package doc, END USERS), and
+  the API refuses a session token every procedure outside a deny-by-default
+  allowlist (`interceptors.endUserProcedures`), which starts empty.
+  `connections:manage` joins the session scopes at the forge pin that adds it.
 - **Connections.** A new `CONNECTION_OWNER_KIND_END_USER` and a vault tenant
   `TenantEndUser`. A run for U resolves U's connections first, then org
   connections only where the workflow names them explicitly (the existing

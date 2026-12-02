@@ -138,9 +138,15 @@ func scaffoldStubRPCs(t *testing.T, root string) map[string]bool {
 			continue
 		}
 		for _, m := range unwiredStubRE.FindAllStringSubmatch(string(src), -1) {
-			// gtm.CheckClaims is GtmService/CheckClaims.
-			svc := strings.ToUpper(m[1][:1]) + m[1][1:] + "Service"
-			out[svc+"/"+m[2]] = true
+			// gtm.CheckClaims is GtmService/CheckClaims, and
+			// engine_run.StartRun is EngineRunService/StartRun.
+			var svc strings.Builder
+			for _, part := range strings.Split(m[1], "_") {
+				if part != "" {
+					svc.WriteString(strings.ToUpper(part[:1]) + part[1:])
+				}
+			}
+			out[svc.String()+"Service/"+m[2]] = true
 		}
 	}
 	return out

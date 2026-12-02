@@ -76,6 +76,10 @@ type JWTClaims struct {
 	// (AccessTokenAccount.ServiceAccount), set by ClaimsForAccessToken from
 	// the token authority's answer — never read from a token.
 	ServiceAccount bool `json:"-"`
+	// EndUserID is the end user an end-user session token is bound to
+	// (AccessTokenAccount.EndUserID), set by ClaimsForAccessToken from the
+	// token authority's answer — never read from a token.
+	EndUserID string `json:"-"`
 }
 
 // audience is a JWT aud claim, which RFC 7519 §4.1.3 allows as one string or

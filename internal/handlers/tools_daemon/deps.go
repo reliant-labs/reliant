@@ -35,6 +35,8 @@ type Repository interface {
 	// the staleness check needs, never the whole (large) record.
 	GetProjectWithUserCheck(ctx context.Context, id string, userID string) (*db.Project, error)
 	CreateProject(ctx context.Context, project *db.Project) error
+	// EnsureMainWorktree gives a new project its main worktree (idempotent).
+	EnsureMainWorktree(ctx context.Context, projectID string) error
 	SyncProjectConfigSnapshot(ctx context.Context, record *db.ProjectConfigRecord, force bool, scope *core.OrgScope) (bool, error)
 	GetProjectMachineCatalogPushedAt(ctx context.Context, projectID, daemonID string) (time.Time, error)
 
