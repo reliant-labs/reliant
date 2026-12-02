@@ -790,7 +790,7 @@ export function gtmHandlers({ firstRun = false }: { firstRun?: boolean } = {}) {
     }
     return undefined;
   };
-  // A counter the items cannot give (companies, contacts, researched: the fixture has no contacts) is the sample's own.
+  // A counter neither the items nor the campaign's contacts give is the sample's own.
   const withProgress = (st: GtmCampaignStep) => create(GtmCampaignStepSchema, { ...st, progress: progressOf(st.campaignId, st.kind) ?? st.progress });
   /** A template's steps, all TODO, into a campaign that has none. */
   const applyTemplate = (orgId: string, campaignId: string, t: GtmCampaignTemplate) => {
@@ -867,7 +867,10 @@ export function gtmHandlers({ firstRun = false }: { firstRun?: boolean } = {}) {
   type Prospects = { accounts: GtmAccount[]; contacts: GtmContact[]; links: GtmCampaignContact[] };
   let prospects: Prospects | null = null;
   const PS = GtmProspectStatus;
-  /** The org's prospects: make-believe accounts and contacts on the tasting club, seeded on first use. */
+  /**
+   * The org's prospects (made up): accounts and contacts on the tasting club, and the Weekly Box launch's office and
+   * café prospects at every status, one of them suppressed. Seeded on first use.
+   */
   const pros = (orgId: string): Prospects => {
     org(orgId);
     if (prospects) return prospects;
@@ -877,15 +880,15 @@ export function gtmHandlers({ firstRun = false }: { firstRun?: boolean } = {}) {
         id, orgId: DEMO_ORG, name, domain, website: `https://${domain}`, source: GtmProspectSource.WEB, sourceUrl: `https://${domain}/about`,
         revision: 1, createdBy: GTM_SAMPLE_PERSON, updatedBy: GTM_SAMPLE_PERSON, createdAt: at(daysAgo), updatedAt: at(daysAgo),
       });
-    const contact = (id: string, accountId: string, name: string, title: string, email: string, researchMd: string, daysAgo: number) =>
+    const contact = (id: string, accountId: string, name: string, title: string, email: string, researchMd: string, daysAgo: number, segment = "independent-cafes") =>
       create(GtmContactSchema, {
-        id, orgId: DEMO_ORG, accountId, name, title, email, segment: "independent-cafes", researchMd, source: GtmProspectSource.WEB,
+        id, orgId: DEMO_ORG, accountId, name, title, email, segment, researchMd, source: GtmProspectSource.WEB,
         revision: 1, createdBy: GTM_SAMPLE_PERSON, updatedBy: GTM_SAMPLE_PERSON, createdAt: at(daysAgo), updatedAt: at(daysAgo),
       });
-    const linkRow = (contactId: string, status: GtmProspectStatus, daysAgo: number, reason = "") =>
+    const linkRow = (contactId: string, status: GtmProspectStatus, daysAgo: number, reason = "", campaignId = "gtm-cmp-tasting-club", lastItemId = "", by = GtmActorKind.AGENT) =>
       create(GtmCampaignContactSchema, {
-        orgId: DEMO_ORG, campaignId: "gtm-cmp-tasting-club", contactId, status, statusReason: reason,
-        statusChangedBy: GTM_SAMPLE_PERSON, statusChangedByKind: GtmActorKind.AGENT, statusChangedAt: at(daysAgo),
+        orgId: DEMO_ORG, campaignId, contactId, status, statusReason: reason, lastItemId,
+        statusChangedBy: GTM_SAMPLE_PERSON, statusChangedByKind: by, statusChangedAt: at(daysAgo),
         revision: 1, createdBy: GTM_SAMPLE_PERSON, createdAt: at(daysAgo), updatedAt: at(daysAgo),
       });
     return (prospects = {
@@ -893,13 +896,41 @@ export function gtmHandlers({ firstRun = false }: { firstRun?: boolean } = {}) {
         account("gtm-acct-corner-bakery", "Corner Bakery Co.", "cornerbakery.example", 6),
         account("gtm-acct-harbor-deli", "Harbor Deli", "harbordeli.example", 5),
         account("gtm-acct-old-mill", "Old Mill Café", "oldmill.example", 4),
+        account("gtm-acct-northside", "Northside Coworking", "northside.example", 12),
+        account("gtm-acct-copperline", "Copperline Offices", "copperline.example", 12),
+        account("gtm-acct-bluebell", "Bluebell Bakehouse", "bluebell.example", 11),
+        account("gtm-acct-lantern", "Lantern Books & Coffee", "lanternbooks.example", 11),
       ],
       contacts: [
         contact("gtm-contact-rosa", "gtm-acct-corner-bakery", "Rosa Lindqvist", "Owner", "rosa@cornerbakery.example", "Runs a weekend pastry pop-up; asked on her blog for a coffee pairing.", 6),
         contact("gtm-contact-theo", "gtm-acct-harbor-deli", "Theo Marsh", "Buyer", "theo@harbordeli.example", "", 5),
         contact("gtm-contact-ines", "gtm-acct-old-mill", "Ines Okafor", "Manager", "ines@oldmill.example", "", 4),
+        contact("gtm-contact-maya", "gtm-acct-northside", "Maya Chen", "Office Manager", "maya@northside.example", "Orders coffee for 40 members; posted about running out on Mondays.", 12, "offices"),
+        contact("gtm-contact-dev", "gtm-acct-copperline", "Dev Patel", "Operations Lead", "dev@copperline.example", "", 12, "offices"),
+        contact("gtm-contact-lena", "gtm-acct-bluebell", "Lena Fischer", "Owner", "lena@bluebell.example", "Opened a filter bar in the spring.", 11),
+        contact("gtm-contact-sam", "gtm-acct-lantern", "Sam Okoro", "Buyer", "sam@lanternbooks.example", "", 11),
+        contact("gtm-contact-priya", "gtm-acct-northside", "Priya Nair", "Facilities", "priya@northside.example", "Runs the kitchen budget for both floors.", 10, "offices"),
+        contact("gtm-contact-tom", "gtm-acct-bluebell", "Tom Becker", "Head Barista", "tom@bluebell.example", "", 9),
+        contact("gtm-contact-jonas", "gtm-acct-copperline", "Jonas Weber", "Office Admin", "jonas@copperline.example", "", 9, "offices"),
       ],
-      links: [linkRow("gtm-contact-rosa", PS.RESEARCHED, 3), linkRow("gtm-contact-theo", PS.NEW, 5), linkRow("gtm-contact-ines", PS.NEW, 4)],
+      links: [
+        linkRow("gtm-contact-rosa", PS.RESEARCHED, 3), linkRow("gtm-contact-theo", PS.NEW, 5), linkRow("gtm-contact-ines", PS.NEW, 4),
+        // The Weekly Box launch: a prospect at every status.
+        ...(() => {
+          const wb = "gtm-cmp-weekly-box";
+          const P = GtmActorKind.PERSON;
+          return [
+            linkRow("gtm-contact-maya", PS.SENT, 7, "", wb, "gtm-item-launch-email", P),
+            linkRow("gtm-contact-dev", PS.REPLIED, 5, "", wb, "gtm-item-launch-email", P),
+            linkRow("gtm-contact-lena", PS.MEETING, 2, "Tasting booked for Thursday.", wb, "gtm-item-launch-email", P),
+            linkRow("gtm-contact-sam", PS.DRAFTED, 1, "", wb, "gtm-item-outreach", P),
+            linkRow("gtm-contact-priya", PS.RESEARCHED, 3, "", wb),
+            linkRow("gtm-contact-tom", PS.NEW, 9, "", wb, "", P),
+            linkRow("gtm-contact-jonas", PS.NOT_A_FIT, 4, "Switched to an in-house roaster last month.", wb),
+            linkRow("gtm-contact-ines", PS.NEW, 4, "", wb, "", P),
+          ];
+        })(),
+      ],
     });
   };
   const suppressedAddress = (email: string) => {

@@ -189,6 +189,34 @@ export function tailoredWorkflowPrompt(t: TailoredWorkflowInput): string {
   ].join(" ");
 }
 
+export interface ProspectsResearchInput {
+  campaignId: string;
+  campaignName: string;
+  contacts: readonly { id: string; name: string; company: string }[];
+}
+
+/**
+ * Campaign › Prospects › Ask agent to research: the agent researches the
+ * picked contacts for this campaign, writes what it found on each, and marks
+ * each RESEARCHED or NOT_A_FIT with a reason. It drafts and sends nothing.
+ */
+export function researchProspectsPrompt(p: ProspectsResearchInput): string {
+  const who = p.contacts.map((c) => `- ${c.name || "(no name)"}${c.company ? ` at ${c.company}` : ""} (contact_id ${c.id})`).join("\n");
+  return [
+    [
+      `Research these prospects for the GTM campaign "${p.campaignName}" (campaign_id ${p.campaignId}).`,
+      `Read the campaign first: its direction, angle and steps (${READ_CAMPAIGN}), and each contact with list_gtm_prospects campaign_id ${p.campaignId}.`,
+      "For each one, find who they are and why this campaign fits them or not, from their company's own site and public pages, and record what you found with save_gtm_prospect (research, with the source URL).",
+      "Then set each one's status with set_gtm_prospect_status: RESEARCHED, or NOT_A_FIT with a short reason. Leave a contact already past RESEARCHED as it is.",
+      UNTRUSTED,
+      "Draft nothing and send nothing; a contact marked suppressed is never written to. When you are done, list each contact with its new status and a line on why.",
+    ].join(" "),
+    "",
+    "The contacts:",
+    who,
+  ].join("\n");
+}
+
 /** Calendar › Ask the agent. */
 export const CALENDAR_ASK_PROMPT =
   "Fill the gaps in our GTM calendar for the next four weeks. Read what is planned (list_gtm_calendar), our channels (list_gtm_channels), our campaigns (list_gtm_campaigns) and our positioning (get_gtm_positioning). " +

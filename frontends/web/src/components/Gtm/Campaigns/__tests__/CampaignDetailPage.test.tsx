@@ -109,6 +109,7 @@ const at = (tab?: string) => ({ path: `/gtm/campaigns/cmp-1${tab ? `?tab=${tab}`
 describe("the campaign page's model", () => {
   it("reads the tab, who last changed the direction, and a step's counter", () => {
     expect(campaignTabOf("workflows")).toBe("workflows");
+    expect(campaignTabOf("prospects")).toBe("prospects");
     expect(campaignTabOf("nope")).toBe("overview");
     expect(directionChangedLabel(live)).toMatch(/^Last changed by Ada, /);
     expect(directionChangedLabel(draft)).toMatch(/^Last changed by an agent \(Chat: planning\), /);

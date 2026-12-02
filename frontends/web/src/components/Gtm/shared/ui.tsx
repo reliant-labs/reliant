@@ -47,6 +47,7 @@ import {
   type GtmChannel,
 } from "@/gen/reliant/v1/gtm_pb";
 import { GtmCampaignStepKind, GtmCampaignStepStatus } from "@/gen/reliant/v1/gtm_steps_pb";
+import { GtmProspectStatus } from "@/gen/reliant/v1/gtm_prospects_pb";
 import { GtmWorkflowPurpose, GtmWorkflowRunState } from "@/gen/reliant/v1/gtm_workflows_pb";
 
 // No "info": the forge-ui info variant is accent-on-accent-surface, and
@@ -470,4 +471,23 @@ export const RUN_STATE: Partial<Record<GtmWorkflowRunState, Label>> = {
 export function RunStateBadge({ state }: { state: GtmWorkflowRunState }) {
   const s = RUN_STATE[state];
   return s ? <Badge label={s.label} variant={s.variant} size="sm" dot /> : null;
+}
+
+// ── Prospects (gtm_prospects.proto) ──
+
+export const PROSPECT_STATUS: Partial<Record<GtmProspectStatus, Label>> = {
+  [GtmProspectStatus.NEW]: { label: "New", variant: "neutral" },
+  [GtmProspectStatus.RESEARCHED]: { label: "Researched", variant: "neutral" },
+  [GtmProspectStatus.DRAFTED]: { label: "Drafted", variant: "warning" },
+  [GtmProspectStatus.SENT]: { label: "Sent", variant: "success" },
+  [GtmProspectStatus.REPLIED]: { label: "Replied", variant: "success" },
+  [GtmProspectStatus.MEETING]: { label: "Meeting", variant: "success" },
+  [GtmProspectStatus.NOT_A_FIT]: { label: "Not a fit", variant: "error" },
+};
+
+export const prospectStatusLabel = (s: GtmProspectStatus) => (PROSPECT_STATUS[s] ?? UNKNOWN).label;
+
+export function ProspectStatusBadge({ status }: { status: GtmProspectStatus }) {
+  const s = PROSPECT_STATUS[status] ?? UNKNOWN;
+  return <Badge label={s.label} variant={s.variant} size="sm" />;
 }

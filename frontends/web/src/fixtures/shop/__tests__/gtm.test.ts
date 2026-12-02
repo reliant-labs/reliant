@@ -1029,7 +1029,9 @@ describe("the writes", () => {
     const client = gtmClient();
     const campaignId = "gtm-cmp-tasting-club";
     const { accounts } = await client.listAccounts(org);
-    expect(accounts.map((a) => a.domain).sort()).toEqual(["cornerbakery.example", "harbordeli.example", "oldmill.example"]);
+    expect(accounts.map((a) => a.domain).sort()).toEqual([
+      "bluebell.example", "copperline.example", "cornerbakery.example", "harbordeli.example", "lanternbooks.example", "northside.example", "oldmill.example",
+    ]);
     expect(accounts.every((a) => !a.suppressed)).toBe(true);
 
     // The campaign's contacts, each with its status there; one is on the suppression list.
@@ -1038,6 +1040,11 @@ describe("the writes", () => {
     expect(contacts.filter((c) => c.suppressed).map((c) => c.email)).toEqual(["ines@oldmill.example"]);
     expect(contacts.find((c) => c.id === "gtm-contact-rosa")?.campaign?.status).toBe(GtmProspectStatus.RESEARCHED);
     expect((await client.listContacts({ ...org, campaignId, status: GtmProspectStatus.NEW })).contacts).toHaveLength(2);
+    // The launch has a prospect at every status, each moved by its last item where one moved it; one is suppressed.
+    const launch = (await client.listContacts({ ...org, campaignId: "gtm-cmp-weekly-box" })).contacts;
+    expect(new Set(launch.map((c) => c.campaign?.status))).toEqual(new Set(Object.values(GtmProspectStatus).filter((v) => typeof v === "number" && v !== 0)));
+    expect(launch.find((c) => c.id === "gtm-contact-sam")?.campaign?.lastItemId).toBe("gtm-item-outreach");
+    expect(launch.filter((c) => c.suppressed).map((c) => c.id)).toEqual(["gtm-contact-ines"]);
     expect((await rejection(client.listContacts({ ...org, status: GtmProspectStatus.NEW }))).code).toBe(Code.InvalidArgument);
 
     // A domain and an address are the org's once.
