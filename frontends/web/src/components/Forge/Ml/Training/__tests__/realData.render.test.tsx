@@ -91,7 +91,7 @@ afterEach(() => {
 });
 
 const noNumbersInvented = (el: HTMLElement) => {
-  expect(el.textContent).not.toMatch(/NaN|\$0\b|\$—|0 tok|undefined/);
+  expect(el.textContent).not.toMatch(/NaN|\$0\b|\$—|0 tok|undefined|@ \(\)/);
 };
 
 describe("ML Training on real cluster data", () => {
@@ -106,9 +106,15 @@ describe("ML Training on real cluster data", () => {
     expect(row).toHaveTextContent("Running");
     expect(row).toHaveTextContent("1 restart");
     expect(row).toHaveTextContent("observed");
-    expect(row).toHaveTextContent("840/1,000");
-    expect(row).toHaveTextContent("2×GPU");
-    expect(within(row).getAllByText("not collected")).toHaveLength(2); // goodput, cost
+    expect(row).toHaveTextContent("1,500/5,000");
+    expect(row).toHaveTextContent("81%");
+    expect(within(row).getAllByText("not collected")).toHaveLength(1); // cost
+    const resnet = within(screen.getByTestId("ml-runs")).getByText("resnet").closest("tr")!;
+    expect(resnet).toHaveTextContent("Succeeded");
+    expect(resnet).toHaveTextContent("untracked");
+    expect(within(resnet).getAllByText("not collected")).toHaveLength(2); // goodput unset on an observed run, cost
+    const gpt = within(screen.getByTestId("ml-runs")).getByText("gpt").closest("tr")!;
+    expect(gpt).toHaveTextContent("Queued");
     const gantt = screen.getByTestId(`ml-mini-gantt-${RUN}`);
     expect(within(gantt).getAllByRole("link")).toHaveLength(2);
     expect(within(gantt).getAllByRole("link")[0]).toHaveAttribute("title", "train attempt 1: Unknown");
@@ -119,22 +125,22 @@ describe("ML Training on real cluster data", () => {
     mount([RUN]);
     const failure = await screen.findByTestId("ml-failure-train-1");
     expect(failure).toHaveTextContent("train attempt 1Unknown");
-    expect(failure).toHaveTextContent("pod mnist-ddp-node-0-1-x7k2p deleted (exit 137)");
-    expect(failure).toHaveTextContent("at step 520 · 20 steps redone");
-    expect(failure).toHaveTextContent("Back to training in 40s");
-    for (const stage of ["detect 4.0s", "drain 6.0s", "reschedule 3.0s", "image pull 2.0s", "NCCL init 5.0s", "checkpoint load 8.0s", "first step 12s"]) expect(failure).toHaveTextContent(stage);
+    expect(failure).toHaveTextContent("pod llama-ft-node-0-1-a0 deleted (exit 137)");
+    expect(failure).toHaveTextContent("at step 1,200 · 200 steps redone");
+    expect(failure).toHaveTextContent("Back to training in 1m 35s");
+    for (const stage of ["detect 5.0s", "drain 15s", "reschedule 15s", "image pull 30s", "NCCL init 10s", "checkpoint load 10s", "first step 10s"]) expect(failure).toHaveTextContent(stage);
     expect(failure).toHaveTextContent("recommendation");
     expect(failure).not.toHaveTextContent("automatic");
     expect(failure).not.toHaveTextContent("queue requeue");
-    expect(failure).toHaveTextContent("Recommended: pod mnist-ddp-node-0-1-x7k2p");
-    expect(failure).toHaveTextContent("Resumed fromstep 500");
+    expect(failure).toHaveTextContent("Checkpoint more often");
+    expect(failure).toHaveTextContent("Resumed fromstep 1,000");
     expect(failure).toHaveTextContent("$ not collected");
     expect(screen.getByTestId("ml-run-gantt")).toHaveTextContent("2 attempts");
-    expect(screen.getByTestId("ml-page-run")).toHaveTextContent("observed from the cluster (TrainJob)");
+    expect(screen.getByTestId("ml-page-run")).toHaveTextContent("torch-distributed·started");
+    expect(screen.getByTestId("ml-page-run")).toHaveTextContent("observed from the cluster");
     const kpis = screen.getByTestId("ml-run-kpis");
-    expect(kpis).toHaveTextContent("840/1,000");
-    expect(kpis).toHaveTextContent("2×GPU");
-    expect(kpis).toHaveTextContent("Goodputnot collected");
+    expect(kpis).toHaveTextContent("1,500/5,000");
+    expect(kpis).toHaveTextContent("Goodput81%");
     expect(kpis).toHaveTextContent("GPU-h · $not collectedno price sheet");
     expect(kpis).toHaveTextContent("Duration19m");
     noNumbersInvented(screen.getByTestId("ml-page-run"));
@@ -143,11 +149,11 @@ describe("ML Training on real cluster data", () => {
   it("detail overview: the Kueue workload's queue, cluster queue, priority, flavor and admission; no cost breakdown", async () => {
     mount([RUN]);
     const wl = await screen.findByTestId("ml-run-workload");
-    expect(wl).toHaveTextContent("trainjob-mnist-ddp-3c1a2");
-    expect(wl).toHaveTextContent("Local queueteam-a");
-    expect(wl).toHaveTextContent("Cluster queuecluster-gpu");
-    expect(wl).toHaveTextContent("Priority100 · training-normal");
-    expect(wl).toHaveTextContent("Flavordefault-flavor × 2");
+    expect(wl).toHaveTextContent("trainjob-llama-ft-7c1");
+    expect(wl).toHaveTextContent("Local queueteam-a-queue");
+    expect(wl).toHaveTextContent("Cluster queuecq-gpu");
+    expect(wl).toHaveTextContent("Priority100 · high");
+    expect(wl).toHaveTextContent("Flavora100-80gb × 4");
     expect(wl).toHaveTextContent("AdmittedNov 26");
     expect(wl).toHaveTextContent("Waited5.0s");
     expect(screen.getByTestId("ml-run-goodput")).toHaveTextContent("Not collected");
@@ -160,10 +166,10 @@ describe("ML Training on real cluster data", () => {
     const table = await screen.findByTestId("ml-ckpt-table");
     const rows = within(table).getAllByRole("row");
     expect(rows).toHaveLength(4);
-    expect(rows[1]).toHaveTextContent("800");
+    expect(rows[1]).toHaveTextContent("1,500");
     expect(rows[1]).toHaveTextContent("a2");
-    expect(rows[1]).toHaveTextContent("durable");
-    expect(rows[2]).toHaveTextContent("partial");
+    expect(rows[1]).toHaveTextContent("partial");
+    expect(rows[2]).toHaveTextContent("durable");
     expect(rows[3]).toHaveTextContent("durable");
     expect(within(table).getAllByText("not collected")).toHaveLength(3);
     expect(screen.getByTestId("ml-ckpt-kpis")).toHaveTextContent("2 durable · 1 partial");

@@ -95,7 +95,9 @@ function RunDetailBody({ detail, phaseKey }: { detail: GetMlRunResponse; phaseKe
             <>
               {exp && <span>·</span>}
               <span>
-                {run.template}@{run.templateRelease} <span className="font-mono text-code">({run.commit.slice(0, 7)})</span>
+                {run.template}
+                {run.templateRelease && `@${run.templateRelease}`}
+                {run.commit && <span className="font-mono text-code"> ({run.commit.slice(0, 7)})</span>}
               </span>
             </>
           )}
@@ -234,7 +236,7 @@ function RunTab({ tab, scope, now }: { tab: string; scope: RunScope; now: number
 }
 
 function productShort(product: string): string {
-  return product.includes("H100") ? "H100" : product.includes("A100") ? "A100" : product.includes("L4") ? "L4" : product === "nvidia.com/gpu" ? "GPU" : product;
+  return product.includes("H100") ? "H100" : product.includes("A100") ? "A100" : product.includes("L4") ? "L4" : product === "nvidia.com/gpu" || !product ? "GPU" : product;
 }
 
 /** Adds the run to the compare tray, or takes it out. */

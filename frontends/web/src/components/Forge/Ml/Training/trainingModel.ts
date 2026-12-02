@@ -452,6 +452,13 @@ export interface ScopedNumbers {
  * phase's (its attempts summed, its failures), or an attempt's (its steps, its
  * world size, its cost, and the failure that ended it).
  */
+/**
+ * The run's goodput, NaN when not collected. proto3 cannot tell an unset double
+ * from 0, and an observed run's control plane leaves it unset when it cannot
+ * compute it, so an observed 0 is "not collected", never 0%.
+ */
+export const runGoodput = (run: MlRun): number => (run.launchedVia === "observed" && run.goodput === 0 ? Number.NaN : run.goodput);
+
 const runStart = (run: MlRun) => tsMs(run.startedAt) ?? tsMs(run.createdAt);
 
 export function scopedNumbers(run: MlRun, phase: MlPhase | null, attempt: MlAttempt | null, phaseScoped: boolean, now: number): ScopedNumbers {
@@ -498,7 +505,7 @@ export function scopedNumbers(run: MlRun, phase: MlPhase | null, attempt: MlAtte
     ranSeconds: runStart(run) !== null ? ((tsMs(run.endedAt) ?? now) - runStart(run)!) / 1000 : null,
     etaSeconds: run.etaSeconds ?? null,
     accelerators: run.accelerators,
-    goodput: run.goodput,
+    goodput: runGoodput(run),
     gpuHours: run.cost?.gpuHours ?? Number.NaN,
     usd: run.cost?.usd ?? Number.NaN,
     lost: sum(cards),

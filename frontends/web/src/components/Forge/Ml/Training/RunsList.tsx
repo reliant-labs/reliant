@@ -40,7 +40,7 @@ import {
   type MlColumn,
 } from "../kit";
 import { CostPair, RunState } from "./parts";
-import { filterRuns, groupRuns, leaderboard, listKpis, miniGantt } from "./trainingModel";
+import { filterRuns, runGoodput, groupRuns, leaderboard, listKpis, miniGantt } from "./trainingModel";
 
 /** A run's URL segment: its name. */
 export const runHref = (run: Pick<MlRun, "name" | "id">, search?: Parameters<typeof mlHref>[2]) => mlHref("runs", [run.name || run.id], search);
@@ -230,7 +230,7 @@ function useRunColumns(picked: readonly string[], toggle: (id: string) => void, 
     },
     { key: "eta", header: "ETA", numeric: true, sort: (r) => r.etaSeconds ?? Infinity, render: (r) => (r.etaSeconds !== undefined ? fmtDuration(r.etaSeconds) : <span className="text-ink-muted">—</span>) },
     { key: "gpus", header: "GPUs", numeric: true, sort: (r) => r.accelerators, render: (r) => <span title={r.acceleratorProduct}>{r.accelerators}×{shortProduct(r.acceleratorProduct)}</span> },
-    { key: "goodput", header: "Goodput", numeric: true, sort: (r) => (has(r.goodput) ? r.goodput : -1), render: (r) => (has(r.goodput) ? fmtPct(r.goodput) : <NotCollected />) },
+    { key: "goodput", header: "Goodput", numeric: true, sort: (r) => (has(runGoodput(r)) ? r.goodput : -1), render: (r) => (has(runGoodput(r)) ? fmtPct(r.goodput) : <NotCollected />) },
     {
       key: "cost",
       header: "Cost",
@@ -264,7 +264,7 @@ function useRunColumns(picked: readonly string[], toggle: (id: string) => void, 
   ];
 }
 
-const shortProduct = (p: string) => (p.includes("H100") ? "H100" : p.includes("A100") ? "A100" : p.includes("L4") ? "L4" : p === "nvidia.com/gpu" ? "GPU" : p);
+const shortProduct = (p: string) => (p.includes("H100") ? "H100" : p.includes("A100") ? "A100" : p.includes("L4") ? "L4" : p === "nvidia.com/gpu" || !p ? "GPU" : p);
 
 /** A figure the cluster does not report (an observed run has no cost or goodput). */
 const NotCollected = () => <span className="text-ink-muted">not collected</span>;
