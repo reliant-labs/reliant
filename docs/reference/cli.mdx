@@ -376,6 +376,10 @@ tools daemon, authenticating, and working with workflows.
 | [`reliant forge merge-driver install`](#reliant-forge-merge-driver-install) | Wire this forge in as the checkout's merge driver, then check it |
 | [`reliant forge ml`](#reliant-forge-ml) | ML training and inference in your own clusters: discover what a GPU cluster runs and propose its ml.k |
 | [`reliant forge ml discover`](#reliant-forge-ml-discover) | Read a cluster read-only and propose its ml.k: accelerators, what to adopt, what is optional, findings |
+| [`reliant forge ml eval`](#reliant-forge-ml-eval) | Judge a model release on an eval suite: run the harness, check candidate against baseline, record the verdict |
+| [`reliant forge ml eval check`](#reliant-forge-ml-eval-check) | Compare a candidate's eval results with a baseline's: exit 0 pass, 1 regressed, 2 not proven |
+| [`reliant forge ml eval record`](#reliant-forge-ml-eval-record) | Send an eval verdict (and its per-segment results) to the env's control plane |
+| [`reliant forge ml eval run`](#reliant-forge-ml-eval-run) | Run an eval suite's harness as a Job in the env's cluster against an endpoint, and save its results |
 | [`reliant forge obs`](#reliant-forge-obs) | Ask what happened: logs, traces, endpoints, metrics, SQL, profiles and alerts |
 | [`reliant forge obs alerts`](#reliant-forge-obs-alerts) | Alert rules declared for an environment |
 | [`reliant forge obs alerts check`](#reliant-forge-obs-alerts-check) | Evaluate the env's alert rules against the local ClickStack and print what would fire |
@@ -11800,6 +11804,9 @@ and rewrites what points at them:
   path mentions    pkg/config and pkg/middleware as project paths (and
                    `<module>`/pkg/... in ldflags) in YAML, Taskfile, Makefile,
                    Dockerfile, shell, KCL, TOML and ignore files
+  proto comments   the comment lines forge's config proto templates wrote
+                   naming pkg/config ("a typed Go config loader in
+                   pkg/config/config_gen.go", …), as they read since v1.19.0
   forge.yaml       a layout.config_package / layout.middleware_package pin that
                    holds the package at pkg/ is removed (running this is the
                    request to move), and an emptied layout: block with it; the
@@ -11826,8 +11833,8 @@ module path, and any other repository that imports the old paths, cannot
 import internal/. Give them a package of your own under pkg/ that re-exports
 what they use (type Config = cfg.Config, var Load = cfg.Load); forge reads a
 pkg/ package that imports internal/`<name>` as that re-export, not as the old
-layout. Prose that still says pkg/config (a README, a doc comment) is listed
-with file:line. Then run forge generate, go build ./... and forge lint.
+layout. Prose that still says pkg/config (a README, a doc comment, a proto
+comment you wrote, a TypeScript or JavaScript file) is listed with file:line. Then run forge generate, go build ./... and forge lint.
 
 ```
 reliant forge fix internal-packages [flags]
@@ -13884,6 +13891,9 @@ and rewrites what points at them:
   path mentions    pkg/config and pkg/middleware as project paths (and
                    `<module>`/pkg/... in ldflags) in YAML, Taskfile, Makefile,
                    Dockerfile, shell, KCL, TOML and ignore files
+  proto comments   the comment lines forge's config proto templates wrote
+                   naming pkg/config ("a typed Go config loader in
+                   pkg/config/config_gen.go", …), as they read since v1.19.0
   forge.yaml       a layout.config_package / layout.middleware_package pin that
                    holds the package at pkg/ is removed (running this is the
                    request to move), and an emptied layout: block with it; the
@@ -13910,8 +13920,8 @@ module path, and any other repository that imports the old paths, cannot
 import internal/. Give them a package of your own under pkg/ that re-exports
 what they use (type Config = cfg.Config, var Load = cfg.Load); forge reads a
 pkg/ package that imports internal/`<name>` as that re-export, not as the old
-layout. Prose that still says pkg/config (a README, a doc comment) is listed
-with file:line. Then run forge generate, go build ./... and forge lint.
+layout. Prose that still says pkg/config (a README, a doc comment, a proto
+comment you wrote, a TypeScript or JavaScript file) is listed with file:line. Then run forge generate, go build ./... and forge lint.
 
 ```
 reliant forge lint fix internal-packages [flags]
@@ -15153,6 +15163,7 @@ reliant forge ml [flags]
 | Command | Description |
 |---------|-------------|
 | [`discover`](#reliant-forge-ml-discover) | Read a cluster read-only and propose its ml.k: accelerators, what to adopt, what is optional, findings |
+| [`eval`](#reliant-forge-ml-eval) | Judge a model release on an eval suite: run the harness, check candidate against baseline, record the verdict |
 
 **Flags:**
 
@@ -15284,6 +15295,154 @@ reliant forge ml discover [flags]
 | `--rules` | `bool` | - | list every recommendation rule (id, severity, what it detects, the fix) and exit |
 | `--save-snapshot` | `string` | - | also write the snapshot read to this file |
 | `--write` | `bool` | - | write the proposed ml.k (to --out, else deploy/kcl/`<env>`/ml.k); prints the diff over an existing file |
+
+---
+
+#### reliant forge ml eval
+
+Judge a model release on an eval suite: run the harness, check candidate against baseline, record the verdict
+
+Judge a model release on an eval suite declared on the env's Bundle (`evals`).
+
+  run     runs the suite's harness as a Kubernetes Job in the env's cluster against
+          an endpoint, and saves its per-item results (forge.eval-results/v1 JSONL)
+  check   compares a candidate's results with a baseline's, per item, for the
+          aggregate and every segment: exit 0 pass, 1 regressed, 2 not proven
+  record  sends a verdict to the env's control plane
+
+A metric regresses only when the drop exceeds both its confidence interval and
+its max_regression; one failing segment fails the verdict; a segment under its
+min_samples is not proven. The verdict gates a promotion only when the env names
+`eval:<suite>` in delivery_policy.required_gates:
+
+  cli forge ml eval check staging --suite support --candidate cand.jsonl --baseline prod --json > verdict.json
+  cli forge env deploy prod v14 --gate verdict.json
+
+```
+reliant forge ml eval [flags]
+```
+
+**Subcommands:**
+
+| Command | Description |
+|---------|-------------|
+| [`check`](#reliant-forge-ml-eval-check) | Compare a candidate's eval results with a baseline's: exit 0 pass, 1 regressed, 2 not proven |
+| [`record`](#reliant-forge-ml-eval-record) | Send an eval verdict (and its per-segment results) to the env's control plane |
+| [`run`](#reliant-forge-ml-eval-run) | Run an eval suite's harness as a Job in the env's cluster against an endpoint, and save its results |
+
+**Flags:**
+
+| Flag | Type | Default | Description |
+|------|------|---------|-------------|
+| `--allow-version-skew` | `bool` | - | Run even though this forge is not the forge_version forge.yaml pins (also FORGE_ALLOW_VERSION_SKEW=1) |
+
+---
+
+#### reliant forge ml eval check
+
+Compare a candidate's eval results with a baseline's: exit 0 pass, 1 regressed, 2 not proven
+
+Compare a candidate's per-item eval results with a baseline's on the same eval
+set, under the suite env declares (Bundle.evals).
+
+Per item, Δ = candidate − baseline; for the aggregate and every segment the
+verdict is a paired t interval of mean(Δ) at the suite's confidence. A metric
+regresses only when the interval excludes zero on the wrong side AND the drop
+exceeds max_regression. Any regressed scope fails the verdict. A segment with
+fewer than min_samples paired items, results on different eval-set digests, or
+items present on one side only are not proven.
+
+--baseline is a results file, or an env name: the newest results `ml eval run`
+saved for that env (.forge/evals/`<env>`/`<suite>`/latest.jsonl).
+
+Exit codes (the same as `obs check`):
+  0  pass
+  1  regressed
+  2  not proven, or the inputs could not be read
+
+The --json document (forge.eval-verdict/v1) is a gate: `cli forge env deploy <env> <v> --gate verdict.json`
+carries it as eval:`<suite>`, which gates only an env that names it in
+delivery_policy.required_gates.
+
+```
+reliant forge ml eval check <env> --suite <suite> --candidate <results.jsonl> --baseline <results.jsonl|env> [flags]
+```
+
+**Flags:**
+
+| Flag | Type | Default | Description |
+|------|------|---------|-------------|
+| `--allow-version-skew` | `bool` | - | Run even though this forge is not the forge_version forge.yaml pins (also FORGE_ALLOW_VERSION_SKEW=1) |
+| `--baseline` | `string` | - | the baseline's results file, or an env whose saved results to use |
+| `--candidate` | `string` | - | the candidate's results (forge.eval-results/v1 JSONL) |
+| `--gate-json` | `string` | - | also write the verdict to `FILE` as a gate document |
+| `--json` | `bool` | - | print the forge.eval-verdict/v1 document |
+| `--suite` | `string` | - | the eval suite (Bundle.evals[].name) |
+
+---
+
+#### reliant forge ml eval record
+
+Send an eval verdict (and its per-segment results) to the env's control plane
+
+Send a forge.eval-verdict/v1 document to the env's control plane, against the
+candidate's model digest, so the console shows it beside the release.
+
+Samples stay in your bucket: --samples-uri records only where they are.
+A control plane without eval recording answers exit 2; `ml eval check` and
+the gate work without it.
+
+```
+reliant forge ml eval record <env> --verdict <verdict.json> [flags]
+```
+
+**Flags:**
+
+| Flag | Type | Default | Description |
+|------|------|---------|-------------|
+| `--allow-version-skew` | `bool` | - | Run even though this forge is not the forge_version forge.yaml pins (also FORGE_ALLOW_VERSION_SKEW=1) |
+| `--json` | `bool` | - | print the control plane's answer as JSON |
+| `--samples-uri` | `string` | - | where the run's per-item samples live (your bucket); only the URI is recorded |
+| `--verdict` | `string` | - | the forge.eval-verdict/v1 document that ml eval check --json wrote |
+
+---
+
+#### reliant forge ml eval run
+
+Run an eval suite's harness as a Job in the env's cluster against an endpoint, and save its results
+
+Run the suite's harness (Bundle.evals[].harness) as a Kubernetes Job in the
+env's cluster, against an OpenAI-compatible endpoint, and save the per-item
+results it prints.
+
+The Job gets FORGE_EVAL_ENDPOINT, FORGE_EVAL_SET, FORGE_EVAL_SET_DIGEST,
+FORGE_EVAL_SUITE, FORGE_EVAL_MODEL and FORGE_EVAL_MODEL_DIGEST, and prints
+forge.eval-results/v1 JSONL between the lines
+  === FORGE-EVAL-RESULTS BEGIN ===
+  === FORGE-EVAL-RESULTS END ===
+on stdout. Results are saved to .forge/evals/`<env>`/`<suite>`/`<run>`.jsonl and
+latest.jsonl (or --out), which `ml eval check --baseline <env>` reads.
+
+The kube context is the harness's `cluster`, else --context, else the
+kubeconfig's current context.
+
+```
+reliant forge ml eval run <env> --suite <suite> --endpoint <url> [flags]
+```
+
+**Flags:**
+
+| Flag | Type | Default | Description |
+|------|------|---------|-------------|
+| `--allow-version-skew` | `bool` | - | Run even though this forge is not the forge_version forge.yaml pins (also FORGE_ALLOW_VERSION_SKEW=1) |
+| `--context` | `string` | - | kube context to run the Job in (default: the harness's cluster, else the current context) |
+| `--endpoint` | `string` | - | the OpenAI-compatible endpoint to evaluate (reachable from the cluster) |
+| `--json` | `bool` | - | print a forge.eval-run/v1 document |
+| `--keep` | `bool` | - | keep the finished Job (default: delete it once its log is read) |
+| `--model` | `string` | - | the model name to request from the endpoint |
+| `--model-digest` | `string` | - | the model's digest (sha256:…), recorded in the results |
+| `--out` | `string` | - | write the results here instead of .forge/evals/`<env>`/`<suite>`/ |
+| `--suite` | `string` | - | the eval suite (Bundle.evals[].name) |
 
 ---
 
@@ -15758,7 +15917,7 @@ Exit status:
      with a backoff; one that stays down for all of --timeout is exit 2.
 
 Thresholds come from the env's release_health declaration (KCL); --threshold
-name=value overrides one for this call (max_error_rate_increase, max_p95_ratio, min_requests, new_issue_min_events, regressed_issue_min_events, require_baseline, error_rate_min_errors, baseline_window, alert_baseline_min_firings, changed_op_min_calls, changed_op_max_error_rate_increase, changed_op_min_errors, changed_op_max_p95_ratio, ai_min_calls, ai_max_error_rate_increase, ai_min_errors, ai_max_p95_ratio, ai_tool_max_error_rate_increase).
+name=value overrides one for this call (max_error_rate_increase, max_p95_ratio, min_requests, new_issue_min_events, regressed_issue_min_events, require_baseline, error_rate_min_errors, baseline_window, alert_baseline_min_firings, changed_op_min_calls, changed_op_max_error_rate_increase, changed_op_min_errors, changed_op_max_p95_ratio, ai_min_calls, ai_max_error_rate_increase, ai_min_errors, ai_max_p95_ratio, ai_tool_max_error_rate_increase, inference_min_requests, inference_max_ttft_p95_ratio, inference_max_itl_p95_ratio, inference_max_e2e_p95_ratio, inference_max_error_rate_increase, inference_min_errors, inference_max_throughput_drop, inference_max_kv_cache_usage).
 The document says where each effective threshold came from: release_shape,
 default or request.
 
@@ -15927,7 +16086,7 @@ reliant forge obs check [env] [flags]
 | `--backend` | `string` | - | local | cloud (default: from the env's declaration) |
 | `--early-pass` | `duration` | `0s` | with --wait: PASS before the after window finishes, once at least this much of it is observed with the new version serving all traffic, enough requests, and nothing found (no finding of any policy, issue, alert or restart); 0 waits for the whole window |
 | `--explain` | `bool` | - | local env only: print the compiled statements instead of running them |
-| `--fail-on` | `string` | - | comma-separated finding codes that fail the release (default: the env's release_health.fail_on): error_rate, latency, new_issue, regressed_issue, alert_firing, workload_restarts, browser_errors, browser_failed_requests, browser_page_load, probe_failed, probe_latency, changed_op_errors, changed_op_latency, seo_regressed, a11y_regressed, ai_error_rate, ai_latency, ai_tool_errors |
+| `--fail-on` | `string` | - | comma-separated finding codes that fail the release (default: the env's release_health.fail_on): error_rate, latency, new_issue, regressed_issue, alert_firing, workload_restarts, browser_errors, browser_failed_requests, browser_page_load, probe_failed, probe_latency, changed_op_errors, changed_op_latency, seo_regressed, a11y_regressed, ai_error_rate, ai_latency, ai_tool_errors, inference_ttft, inference_itl, inference_e2e_latency, inference_error_rate, inference_throughput, inference_kv_cache |
 | `--fields` | `string` | - | with --json: keep only these comma-separated dotted fields (the head is always kept) |
 | `--gate-json` | `string` | - | also write the verdict to `FILE` as a gate document, for `cli forge gate record --from FILE` |
 | `--json` | `bool` | - | print one JSON document on stdout (see the schema below; progress goes to stderr) |
