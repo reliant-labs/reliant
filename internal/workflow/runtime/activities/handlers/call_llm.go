@@ -3055,14 +3055,14 @@ func (a *CallLLMActivity) getSpawnToolFromFilterConfig(ctx context.Context, sour
 // levels deep: a root agent's sub-agents may fan out once more, and theirs may
 // not, so the advice differs by depth (reliant#2757).
 func spawnNestingNote(spawnerDepth int) string {
-	limits := fmt.Sprintf("HARD LIMITS: by default at most %d of your sub-agents run at once, and at most %d across the whole run (the run's max_concurrent_sub_agents and max_concurrent_sub_agents_total inputs). A spawn past either limit is refused with nothing started: wait for one to finish (you are notified, or spawn_status(wait: true)), then spawn it again.",
+	limits := fmt.Sprintf("HARD LIMITS: by default at most %d of your sub-agents run at once, and at most %d across the whole run (inputs max_concurrent_sub_agents, max_concurrent_sub_agents_total). A spawn past either is refused, nothing started: wait for one to finish, then spawn again.",
 		activitytypes.DefaultMaxConcurrentSubAgents, activitytypes.DefaultMaxConcurrentSubAgentsTotal)
 	if spawnerDepth+1 >= tools.MaxSpawnDepth {
-		return fmt.Sprintf(`A sub-agent you spawn CANNOT spawn sub-agents of its own (spawning nests %d levels deep, and you are already a sub-agent). Do the fanning out yourself: give each sub-agent one unit of work, and never tell one to "use sub-agents" or "fan out" — it will have no spawn tool and will do the work serially.
+		return fmt.Sprintf(`A sub-agent you spawn CANNOT spawn sub-agents of its own (spawning nests %d levels deep, and you are already a sub-agent). Fan out yourself, one unit of work per sub-agent; never tell one to "use sub-agents" or "fan out": it has no spawn tool and would work serially.
 
 %s`, tools.MaxSpawnDepth, limits)
 	}
-	return fmt.Sprintf(`A sub-agent you spawn may spawn sub-agents of its own, if its preset declares spawn presets, but THEIRS cannot (spawning nests %d levels deep). So a sub-agent you hand a large slice may fan it out once more; tell it so when it should, and give the leaf work to its sub-agents, not yours.
+	return fmt.Sprintf(`A sub-agent you spawn may spawn sub-agents of its own if its preset declares spawn presets, but THEIRS cannot (spawning nests %d levels deep): tell one you hand a large slice to fan it out once more, leaving the leaf work to its sub-agents.
 
 %s`, tools.MaxSpawnDepth, limits)
 }
@@ -3120,22 +3120,22 @@ func (a *CallLLMActivity) getSpawnTool(ctx context.Context, source spawnPresetSo
 
 	presetList := strings.Join(presetDescriptions, "\n")
 
-	description := fmt.Sprintf(`Spawn a sub-agent to delegate a task. The call returns a handle IMMEDIATELY — it does not block. The spawned agent's result is NOT in this tool call's result; you are notified in a later turn when it finishes. You stay free to read files, edit, plan, and spawn more agents while it runs, and because work discovered mid-run can join an in-flight fan-out, you do not have to plan all your parallelism up front.
+	description := fmt.Sprintf(`Spawn a sub-agent to delegate a task. It returns a handle IMMEDIATELY, not the result: you are notified in a later turn when the agent finishes. Keep working meanwhile; work found mid-run can join an in-flight fan-out.
 
-KEEP ABOUT 6 SUB-AGENTS OUTSTANDING AT ONCE. Past that the provider starts throttling, and a throttled agent's requests queue behind rate limits — so the 7th does not run alongside the first six, it makes all seven slower. Observed: an 11-agent fan-out hit throttling and was slower than the same work would have been six at a time. More than six units of work is fine and often right; hold the extras as a QUEUE instead of a wider wave — spawn six, then spawn the next one each time one finishes. Do not merge units to get under six: an oversized unit sets the floor for the whole wave, which is worse than a queued one.
+KEEP ABOUT 6 SUB-AGENTS OUTSTANDING: past that the provider throttles and a 7th makes all seven slower. More units is fine: queue the extras, spawning the next as each finishes. Never merge units to get under six: an oversized unit sets the floor for the whole wave.
 
-While a spawned agent runs you can steer, observe and stop it: spawn_status(agent_id, wait: true) to block until it finishes when you genuinely cannot proceed without the answer, or without wait to just check progress; spawn_send to give it new instructions mid-flight; spawn_stop(agent_id) to abandon work you no longer need — note that the stop takes effect at that agent's next step boundary, so confirm it with spawn_status(agent_id, wait: true) rather than assuming. Prefer spawn_send to REDIRECT an agent whose work is still useful; stopping discards whatever it has not reported. spawn_status with no agent_id lists your children and their states, which is how you count what is outstanding before spawning more.
+spawn_status(agent_id) checks progress; wait: true blocks until it finishes (only when you cannot proceed without it); no agent_id lists your children. spawn_send redirects an agent mid-flight; prefer it to spawn_stop, which discards unreported work and lands at the agent's next step boundary (confirm with spawn_status wait: true).
 
-If an agent fails for good (its provider keeps erroring, say), only that agent stops — you keep running — and you are notified with status="failed", the error and its agent_id. Deciding what happens next is yours: resume it where it stopped with spawn(agent_id, prompt), retry the work with a fresh agent, or continue without it.
+An agent that fails for good stops alone; you are notified (status="failed", the error, its agent_id). Resume it with spawn(agent_id, prompt), retry fresh, or continue without it.
 
-A sub-agent sees ONLY its prompt — not this conversation, and not the images or files the user attached to it. When the task involves one (an image to put in an app, a PDF to read), either save it into the workspace yourself first (save_attachment) and give the sub-agent the path, or put its attachment_id in the prompt and tell the sub-agent to save it with save_attachment (or read it with read_attachment). "The image the user sent" is not something a sub-agent can find.
+A sub-agent sees ONLY its prompt — not this conversation, and not the images or files the user attached to it. Save such a file to the workspace (save_attachment) and pass the path, or pass its attachment_id for it to save_attachment or read_attachment.
 
 %s
 
 Available presets:
 %s
 
-Omit providers and the sub-agent follows the chat's own provider policy (a chat pinned to one provider keeps its sub-agents on it, and waits out a limit unless the user chose to fall back); set it only when this one task should run elsewhere.`, spawnNestingNote(config.SpawnerDepth), presetList)
+Omit providers to follow the chat's provider policy (a pinned chat keeps sub-agents on its provider, waiting out limits unless the user chose fallback); set it only to run this task elsewhere.`, spawnNestingNote(config.SpawnerDepth), presetList)
 
 	return tools.NewSchemaOnlyTool(
 		"spawn",
