@@ -88,7 +88,10 @@ type Store interface {
 	// ByClientID returns the integration's registration of a client_id,
 	// invalidated or not, or ErrNotFound.
 	ByClientID(ctx context.Context, integrationID, clientID string) (*Registration, error)
-	// Create inserts a registration whose ID is already set.
+	// Create stores a registration whose ID is already set. A CIMD client
+	// replaces its previous generation atomically (including its row ID),
+	// retiring old flows and requiring existing connections to reconnect.
+	// It is called inside Locked's transaction.
 	Create(ctx context.Context, r *Registration) error
 	// Invalidate marks a registration invalidated, so the next Active
 	// misses it.
@@ -208,7 +211,9 @@ func (r *Registrar) Client(ctx context.Context, req ClientRequest) (*Registratio
 	}
 
 	var out *Registration
-	key := req.IntegrationID + "\x00" + req.Meta.Issuer + "\x00" + req.RedirectURI
+	// CIMD identities are shared across issuer/redirect changes, so serialize
+	// replacement across those keys too.
+	key := req.IntegrationID
 	err := r.store.Locked(ctx, key, func(ctx context.Context) error {
 		a, err := r.active(ctx, req)
 		if err != nil {

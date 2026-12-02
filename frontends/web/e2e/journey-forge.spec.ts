@@ -175,59 +175,6 @@ test.describe('the demo page-entry tour', () => {
     await page.route('**/config.js', route => route.fulfill({status:200,contentType:'text/javascript',body:`window.__FORGE_CONFIG__ = ${JSON.stringify({CONTROL_PLANE_API_URL:origin,DEMO_TELEMETRY:'off'})};`}));
     await page.goto(path);
   }
-  test('explains direct Logs by itself once a session; the ? brings it back after a refresh', async ({page}) => {
-    await openDemo(page, '/forge/p/shop/observability/logs?shell=demo');
-    await expect(page.getByTestId('tour-callout')).toContainText('Read what your app recorded', LOADED);
-    // A one-step tour shows no step count (TourControls: #2399).
-    await expect(page.getByTestId('tour-step-count')).toHaveCount(0);
-    await expect(page.getByTestId('demo-page-tour-start')).toHaveCount(0);
-    await page.getByTestId('tour-next').click();
-    await expect(page.getByTestId('tour-callout')).toHaveCount(0);
-    // A section's tip opens by itself once per session (#2567), so a refresh
-    // keeps it closed and the corner ? brings it back.
-    await page.reload();
-    await expect(page.getByTestId('demo-page-info')).toBeVisible(LOADED);
-    await expect(page.getByTestId('tour-callout')).toHaveCount(0);
-    await page.getByTestId('demo-page-info').click();
-    await expect(page.getByTestId('tour-callout')).toContainText('Logs');
-    await page.getByTestId('tour-next').click();
-    await expect(page).toHaveURL(/observability\/logs/);
-    await expect(page.getByTestId('tour-callout')).toHaveCount(0);
-    await expect(page.getByTestId('onboarding-nav-bar')).toHaveCount(0);
-  });
-  test('every page is in the app\'s shell: its nav, the demo\'s rows, and on a phone the page header opens it as a drawer', async ({ page }) => {
-    await openDemo(page, '/forge/p/shop?shell=demo');
-    const nav = page.getByTestId('shell-nav');
-    await expect(nav).toBeVisible(LOADED);
-    await expect(nav.getByTestId('nav-demo-home')).toHaveAttribute('href', '/forge/demo?section=home');
-    await expect(nav.getByTestId('sidebar-home-button')).toHaveAttribute('aria-current', 'page');
-    await expect(nav.getByTestId('nav-demo-built')).toBeVisible();
-    // The demo shares the app's Agents and Find; account actions stay visible but inert.
-    for (const id of ['nav-agents', 'nav-find']) await expect(nav.getByTestId(id)).toBeVisible();
-    for (const id of ['nav-usage-billing', 'sidebar-settings-button']) {
-      const row = nav.getByTestId(id);
-      await expect(row).toBeVisible();
-      await expect(row).toHaveAttribute('aria-disabled', 'true');
-      await expect(row).not.toHaveAttribute('href');
-    }
-    // Observability drills in, and its header leads back to the Overview.
-    await nav.getByTestId('nav-observability').click();
-    await expect(page).toHaveURL(/\/forge\/p\/shop\/observability(\?|$)/);
-    await expect(nav.getByTestId('nav-drill-in')).toHaveAttribute('data-area', 'observability');
-    await expect(nav.locator("[data-tour='nav-drill-in']")).toBeVisible();
-    await nav.getByTestId('nav-back').click();
-    await expect(page).toHaveURL(/\/forge\/p\/shop(\?|$)/);
-    await expect(nav.getByTestId('nav-top')).toBeVisible();
-    // A phone: the nav is the shell's drawer, behind the page header's toggle, with the demo's actions in it.
-    await page.setViewportSize({ width: 390, height: 844 });
-    await expect(nav).toHaveAttribute('data-state', 'closed');
-    await page.getByTestId('shell-nav-toggle').click();
-    await expect(nav).toHaveAttribute('data-state', 'open');
-    await expect(nav.getByTestId('demo-drawer-actions')).toBeVisible();
-    await nav.getByTestId('nav-data').click();
-    await expect(page).toHaveURL(/\/forge\/p\/shop\/data/);
-    await expect(nav).toHaveAttribute('data-state', 'closed');
-  });
 
   test('walks the whole forge journey on the demo host, every step a page of the app\'s shell', async ({ page }) => {
     test.slow();

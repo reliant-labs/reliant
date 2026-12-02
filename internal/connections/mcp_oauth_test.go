@@ -362,6 +362,59 @@ func TestMCPOAuthServesTheClientIDMetadataDocument(t *testing.T) {
 	assert.False(t, strings.Contains(rec.Body.String(), "github"), "only mcp_oauth integrations' callbacks are listed")
 }
 
+func TestMCPOAuthCIMDInvalidClientReconnects(t *testing.T) {
+	e := newMCPEnv(t, mcpEnvOptions{auth: mcpauthtest.Options{CIMD: true}})
+	conn := e.connect("u1", "")
+	other := e.connect("u3", "")
+	var oldID string
+	require.NoError(t, e.raw.QueryRow(`SELECT id FROM oauth_client_registrations`).Scan(&oldID))
+	// An in-flight flow must not silently adopt the replacement generation.
+	state, code := e.consent(e.start("u2", ""))
+	e.expire(conn.ID)
+	e.fake.FailToken("invalid_client")
+	_, err := e.tokens.Token(context.Background(), "u1", conn.ID)
+	require.Error(t, err)
+	require.Equal(t, connections.CodeNeedsReauth, connections.CodeOf(err))
+	require.Equal(t, 1, e.count(`SELECT count(*) FROM oauth_client_registrations WHERE invalidated_at IS NOT NULL`))
+	e.fake.FailToken("")
+
+	again := e.connect("u1", conn.ID)
+	assert.Equal(t, conn.ID, again.ID)
+	assert.Equal(t, *conn.OAuthClient, *again.OAuthClient, "CIMD's client identity stays fixed")
+	assert.Equal(t, core.ConnectionStatusActive, again.Status)
+	assert.Equal(t, 1, e.count(`SELECT count(*) FROM connections WHERE id=$1 AND status='needs_reauth'`, other.ID), "other connections cannot refresh against a replacement generation")
+	assert.Equal(t, 1, e.count(`SELECT count(*) FROM oauth_client_registrations`))
+	assert.Equal(t, 0, e.count(`SELECT count(*) FROM oauth_client_registrations WHERE id=$1`, oldID))
+	_, err = e.broker.Complete(context.Background(), connections.CompleteParams{State: state, Code: code, UserID: "u2"})
+	require.Error(t, err)
+	assert.Equal(t, connections.CodeFailedPrecondition, connections.CodeOf(err))
+	e.expire(conn.ID)
+	assert.True(t, e.fake.ValidAccessToken(e.token("u1", conn.ID)))
+	assert.Equal(t, 0, e.fake.RegisterCalls())
+}
+
+func TestMCPOAuthCIMDReplacesChangedIssuerOrCallback(t *testing.T) {
+	for _, column := range []string{"issuer", "redirect_uri"} {
+		t.Run(column, func(t *testing.T) {
+			e := newMCPEnv(t, mcpEnvOptions{auth: mcpauthtest.Options{CIMD: true}})
+			conn := e.connect("u1", "")
+			// Simulate a registration made before the issuer/callback changed.
+			query := `UPDATE oauth_client_registrations SET issuer = 'https://old.example'`
+			if column == "redirect_uri" {
+				query = `UPDATE oauth_client_registrations SET redirect_uri = 'https://old.example/callback'`
+			}
+			_, err := e.raw.Exec(query)
+			require.NoError(t, err)
+			again := e.connect("u1", conn.ID)
+			assert.Equal(t, *conn.OAuthClient, *again.OAuthClient)
+			assert.Equal(t, core.ConnectionStatusActive, again.Status)
+			assert.Equal(t, 1, e.count(`SELECT count(*) FROM oauth_client_registrations`))
+			e.expire(conn.ID)
+			assert.True(t, e.fake.ValidAccessToken(e.token("u1", conn.ID)))
+		})
+	}
+}
+
 func TestMCPOAuthPrefersCIMDWhenAdvertised(t *testing.T) {
 	e := newMCPEnv(t, mcpEnvOptions{auth: mcpauthtest.Options{CIMD: true}})
 	authURL := e.start("u1", "")

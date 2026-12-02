@@ -39,6 +39,13 @@ type Deps struct {
 	//
 	// forge:optional-dep
 	Grants CapabilityGrants
+	// Deciders reads who may decide a run's approvals: the `approval.decider`
+	// its root recorded (store.WorkflowExtStore). Optional: without it no run
+	// lets an org member decide, and no Engine end user decides anything
+	// (who may cannot be read, so it fails closed).
+	//
+	// forge:optional-dep
+	Deciders RunDeciders
 }
 
 // validateDeps returns an error if any required Deps field is nil. The

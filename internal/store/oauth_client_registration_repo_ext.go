@@ -26,8 +26,9 @@ import (
 
 // InsertOAuthClientRegistration stores r. r.ID is the caller's; a zero
 // r.CreatedAt is filled from the database clock. A second active
-// registration for the same key, or a second row with the same client id, is
-// core.ErrOAuthClientRegistrationExists.
+// registration for the same key, or a second DCR row with the same client id,
+// is core.ErrOAuthClientRegistrationExists. A CIMD identity replaces its old
+// generation; the caller must hold LockOAuthClientRegistration in a transaction.
 func InsertOAuthClientRegistration(ctx context.Context, db orm.Context, r *core.OAuthClientRegistration) error {
 	row := &OauthClientRegistration{
 		ID: r.ID, IntegrationID: r.IntegrationID, Issuer: r.Issuer, RedirectURI: r.RedirectURI,
@@ -39,13 +40,42 @@ func InsertOAuthClientRegistration(ctx context.Context, db orm.Context, r *core.
 		RevocationEndpoint:    emptyToNil(r.RevocationEndpoint),
 		ClientSecretExpiresAt: r.ClientSecretExpiresAt, CreatedAt: r.CreatedAt, InvalidatedAt: r.InvalidatedAt,
 	}
-	_, err := db.Bun().NewInsert().Model(row).Returning("?", bun.Ident(OauthClientRegistrationFieldCreatedAt)).Exec(ctx)
+	insert := db.Bun().NewInsert().Model(row)
+	if r.Method == "cimd" {
+		// A CIMD URL is a fixed client identity, not a freshly issued DCR
+		// client. Replace its generation atomically. Old flows retain the old
+		// row ID and fail closed; old connections must reconnect before any
+		// refresh can use the replacement's (possibly changed) issuer.
+		if _, err := db.Exec(ctx, `UPDATE connections SET status = 'needs_reauth'
+			WHERE integration_id = $1 AND oauth_client = $2 AND status = 'active'
+			AND EXISTS (SELECT 1 FROM oauth_client_registrations WHERE integration_id = $1 AND client_id = $2)`, r.IntegrationID, r.ClientID); err != nil {
+			return err
+		}
+		insert = insert.On("CONFLICT (integration_id, client_id) DO UPDATE").
+			Set("id = EXCLUDED.id").
+			Set("issuer = EXCLUDED.issuer").
+			Set("redirect_uri = EXCLUDED.redirect_uri").
+			Set("authorization_endpoint = EXCLUDED.authorization_endpoint").
+			Set("token_endpoint = EXCLUDED.token_endpoint").
+			Set("revocation_endpoint = EXCLUDED.revocation_endpoint").
+			Set("invalidated_at = NULL").
+			Set("created_at = EXCLUDED.created_at").
+			Where("oauth_client_registrations.method = 'cimd'")
+	}
+	res, err := insert.Returning("?", bun.Ident(OauthClientRegistrationFieldCreatedAt)).Exec(ctx)
 	if err != nil {
 		switch orm.ConstraintName(err) {
 		case OauthClientRegistrationConstraintActive, OauthClientRegistrationConstraintClient:
 			return fmt.Errorf("%w: %s", core.ErrOAuthClientRegistrationExists, err)
 		}
 		return err
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if n == 0 {
+		return core.ErrOAuthClientRegistrationExists
 	}
 	r.CreatedAt = row.CreatedAt
 	return nil

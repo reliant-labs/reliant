@@ -206,6 +206,10 @@ func (a *LoadWorkflowActivity) describeWorkflowSource(ctx context.Context, input
 	if loaded.ProjectDefinition != nil {
 		src.Root.Path = loaded.ProjectDefinition.Path
 	}
+	// Who may decide the run's approvals is the root's to declare
+	// (Workflow.approval): recorded here, read by the API when one is
+	// decided (Reliant Engine §4.4).
+	src.ApprovalDecider = loaded.Workflow.GetApproval().GetDecider()
 	if wfCtx.catalogPin == "" {
 		return src, nil
 	}

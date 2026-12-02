@@ -21,6 +21,14 @@ import type { MessageInitShape } from "@bufbuild/protobuf";
 type UnaryReturn<T> = T | Promise<T>;
 
 export type ScenarioRpcHandlers =
+  // forge:section reliant.engine.v1.EngineApprovalService
+  // forge:hash=581db109d35a454c06c9cb961defecd6eab2c9e7d82bfe7ce74f31e9cee3ecef
+  & {
+    "reliant.engine.v1.EngineApprovalService/ListPending"?: (req: import("@/gen/reliant/engine/v1/approval_pb").ListPendingRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/engine/v1/approval_pb").ListPendingResponseSchema>>;
+    "reliant.engine.v1.EngineApprovalService/Decide"?: (req: import("@/gen/reliant/engine/v1/approval_pb").DecideRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/engine/v1/approval_pb").DecideResponseSchema>>;
+    "reliant.engine.v1.EngineApprovalService/Answer"?: (req: import("@/gen/reliant/engine/v1/approval_pb").AnswerRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/engine/v1/approval_pb").AnswerResponseSchema>>;
+  }
+
   // forge:section reliant.engine.v1.EngineEndUserService
   // forge:hash=3da17c27ed6f36d085d6ecb6e12b61d9508fd3b4fcceea630cbc14033e252273
   & {

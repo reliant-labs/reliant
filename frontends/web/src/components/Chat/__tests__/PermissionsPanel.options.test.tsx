@@ -1,5 +1,7 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { QueryClient } from "@tanstack/react-query";
+import { applyApprovalUpdate, approvalsFromCache } from "@reliantlabs/sdk/react";
 import { SurfaceProvider } from "../../../lib/surfaceContext";
 import { ApprovalStatus, ApprovalType } from "../../../gen/reliant/v1/approval_pb";
 import type { Approval, ApprovalOption } from "../../../gen/reliant/v1/approval_pb";
@@ -78,6 +80,35 @@ function renderPanel() {
 describe("PermissionsPanel: approvals with options", () => {
   beforeEach(() => {
     for (const fn of [mocks.approve, mocks.deny, mocks.batchApprove, mocks.batchDeny]) fn.mockReset();
+  });
+
+  it("renders a creation event's question and choices from the SDK cache", () => {
+    const cache = new QueryClient();
+    applyApprovalUpdate(cache, "chat-1", {
+      update_type: "approval",
+      id: "appr-live",
+      chat_id: "chat-1",
+      entity_id: "wf:live",
+      approval_type: "tool_call",
+      title: "Share a file?",
+      status: "pending",
+      created_at: "2026-12-03T12:00:00Z",
+      sequence_number: 1,
+      body_markdown: "Share **Q3 plan**?",
+      options: [
+        { value: "ALLOW_ONCE", label: "Share once" },
+        { value: "DENY_ONCE", label: "Keep private", denies: true },
+      ],
+    });
+    mocks.pending = approvalsFromCache(cache, "chat-1");
+    renderPanel();
+    const card = within(screen.getByTestId("approval-appr-live"));
+    expect(card.getByText("Q3 plan").tagName).toBe("STRONG");
+    fireEvent.click(card.getByRole("button", { name: "Share once: Share a file?" }));
+    expect(mocks.approve).toHaveBeenCalledWith("chat-1", { requestId: "appr-live", actionTaken: "ALLOW_ONCE" });
+    fireEvent.click(card.getByRole("button", { name: "Keep private: Share a file?" }));
+    expect(mocks.deny).toHaveBeenCalledWith("chat-1", { requestId: "appr-live", actionTaken: "DENY_ONCE" });
+    cache.clear();
   });
 
   it("offers a two-option approval's choices and answers with the chosen value", () => {

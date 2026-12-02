@@ -42,6 +42,8 @@ type fixture struct {
 	events  *engine_run.MockEvents
 	orgs    *engine_run.MockOrgResolver
 	gate    *featuregate.MockGate
+	// endUsers resolves an app's end user id to "eu-<id>".
+	endUsers *engine_run.MockEndUsers
 
 	mu sync.Mutex
 	// v1 is the runs the seam answers for (the caller owns them); recs the
@@ -49,15 +51,22 @@ type fixture struct {
 	v1   map[string]*reliantv1.Run
 	recs map[string]store.EngineRunView
 	log  map[string][]core.RunLogEvent
+	// startedFor is the end-user principal each started run's chat was
+	// attributed to (runstart.Options.EndUserID).
+	startedFor map[string]string
 }
 
 func newFixture(t *testing.T, actingOrg string, entitled ...string) *fixture {
 	t.Helper()
 	f := &fixture{
-		v1:   map[string]*reliantv1.Run{},
-		recs: map[string]store.EngineRunView{},
-		log:  map[string][]core.RunLogEvent{},
+		v1:         map[string]*reliantv1.Run{},
+		recs:       map[string]store.EngineRunView{},
+		log:        map[string][]core.RunLogEvent{},
+		startedFor: map[string]string{},
 	}
+	f.endUsers = &engine_run.MockEndUsers{ResolveFunc: func(_ context.Context, org, ext string) (*core.EndUser, error) {
+		return &core.EndUser{ID: "eu-" + ext, OrgID: org, ExternalID: ext}, nil
+	}}
 	f.orgs = &engine_run.MockOrgResolver{ActingOrgFunc: func(context.Context, string, string) (string, error) {
 		return actingOrg, nil
 	}}
@@ -66,7 +75,7 @@ func newFixture(t *testing.T, actingOrg string, entitled ...string) *fixture {
 	}}
 	n := 0
 	f.runs = &engine_run.MockRuns{
-		StartFunc: func(_ context.Context, msg *reliantv1.StartRunRequest, _ runstart.Options) (*reliantv1.Run, error) {
+		StartFunc: func(_ context.Context, msg *reliantv1.StartRunRequest, opts runstart.Options) (*reliantv1.Run, error) {
 			f.mu.Lock()
 			defer f.mu.Unlock()
 			n++
@@ -75,6 +84,7 @@ func newFixture(t *testing.T, actingOrg string, entitled ...string) *fixture {
 				State: reliantv1.WorkflowState_WORKFLOW_STATE_ACTIVE, CreatedAtMs: time.Date(2026, 12, 1, 0, 0, n, 0, time.UTC).UnixMilli(),
 			}
 			f.v1[r.Id] = r
+			f.startedFor[r.Id] = opts.EndUserID
 			return r, nil
 		},
 		GetRunFunc: func(_ context.Context, req *connect.Request[reliantv1.GetRunRequest]) (*connect.Response[reliantv1.GetRunResponse], error) {
@@ -114,7 +124,8 @@ func newFixture(t *testing.T, actingOrg string, entitled ...string) *fixture {
 			defer f.mu.Unlock()
 			var out []store.EngineRunView
 			for _, v := range f.recs {
-				if v.UserID == flt.UserID && v.OrgID == flt.OrgID {
+				if v.UserID == flt.UserID && v.OrgID == flt.OrgID &&
+					(flt.EndUser == nil || v.EndUser == *flt.EndUser) && (flt.EndUserID == nil || v.EndUserID == *flt.EndUserID) {
 					out = append(out, v)
 				}
 			}
@@ -136,7 +147,7 @@ func newFixture(t *testing.T, actingOrg string, entitled ...string) *fixture {
 }
 
 func (f *fixture) deps() engine_run.Deps {
-	return engine_run.Deps{Logger: slog.Default(), Config: &config.Config{}, Runs: f.runs, Records: f.records, Events: f.events, Gate: f.gate, Orgs: f.orgs}
+	return engine_run.Deps{Logger: slog.Default(), Config: &config.Config{}, Runs: f.runs, Records: f.records, Events: f.events, Gate: f.gate, Orgs: f.orgs, EndUsers: f.endUsers}
 }
 
 func (f *fixture) client(t *testing.T) enginev1connect.EngineRunServiceClient {
