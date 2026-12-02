@@ -18,3 +18,6 @@
 
 # --- Runs: start a workflow for an end user, read, cancel, stream events. ---
 export   EngineRunService
+
+# --- End users: manage an app's users and mint their session tokens. ---
+export   EngineEndUserService

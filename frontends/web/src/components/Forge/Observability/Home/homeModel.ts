@@ -10,7 +10,7 @@
 import type { AlertInstance } from "@/services/controlPlane/observability/alertingTypes";
 import type { Panel, ServiceHealth, Workload } from "@/services/controlPlane/observability/types";
 
-import { HEALTH_STATUS } from "../../Workloads/health";
+import { healthStatusOf } from "../../Workloads/health";
 import { ENV_KEY } from "../attributes";
 import type { ChartBand } from "../charts/UPlotChart";
 
@@ -80,7 +80,7 @@ export function serviceRows(
       // disagree. Alerts and the error rate are the request side of it: they
       // rank the row (byAttention) and say why, without inventing a verdict.
       if (workload) {
-        const verdict = HEALTH_STATUS[workload.health];
+        const verdict = healthStatusOf(workload);
         return {
           name: health.name,
           env,
