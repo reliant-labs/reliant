@@ -20,7 +20,7 @@ import (
 )
 
 // forge:section MockService
-// forge:hash=8d279a028ba8928d90885fca1f9cb530092066d71e42ac27d5c3b86a2fffae2c
+// forge:hash=ff5a37313429479aef3bf6aa6d036f8d0d4b2f51a9fb751e672dc5bbb0cdb142
 
 // MockService is a test mock for the Service interface.
 //
@@ -127,7 +127,8 @@ type MockService struct {
 	ListCrmConnectorsFunc          func(context.Context, Actor) ([]CRMConnector, error)
 	UpsertCrmConnectorFunc         func(context.Context, Actor, UpsertCrmConnectorInput) (CRMConnector, error)
 	TestCrmConnectorFunc           func(context.Context, Actor, TestCrmConnectorInput) (TestCrmConnectorResult, error)
-	SetupCrmConnectorFunc          func(context.Context, Actor, EmailRun, SetupCrmConnectorInput) (CRMSetupResult, error)
+	PlanCrmSetupFunc               func(context.Context, Actor, PlanCrmSetupInput) (CRMSetupPlan, error)
+	ResolveCrmStageFunc            func(context.Context, Actor, ResolveCrmStageInput) (CRMStageResolution, error)
 	GetGtmSettingsFunc             func(context.Context, Actor) (Settings, error)
 	UpdateGtmSettingsFunc          func(context.Context, Actor, UpdateGtmSettingsInput) (Settings, error)
 }
@@ -996,13 +997,22 @@ func (m *MockService) TestCrmConnector(ctx context.Context, actor Actor, in Test
 	return TestCrmConnectorResult{}, contractkit.MockNotSet("MockService", "TestCrmConnector")
 }
 
-// SetupCrmConnector records the call and delegates to SetupCrmConnectorFunc when set.
-func (m *MockService) SetupCrmConnector(ctx context.Context, actor Actor, run EmailRun, in SetupCrmConnectorInput) (CRMSetupResult, error) {
-	m.Recorder.Record("SetupCrmConnector", ctx, actor, run, in)
-	if m.SetupCrmConnectorFunc != nil {
-		return m.SetupCrmConnectorFunc(ctx, actor, run, in)
+// PlanCrmSetup records the call and delegates to PlanCrmSetupFunc when set.
+func (m *MockService) PlanCrmSetup(ctx context.Context, actor Actor, in PlanCrmSetupInput) (CRMSetupPlan, error) {
+	m.Recorder.Record("PlanCrmSetup", ctx, actor, in)
+	if m.PlanCrmSetupFunc != nil {
+		return m.PlanCrmSetupFunc(ctx, actor, in)
 	}
-	return CRMSetupResult{}, contractkit.MockNotSet("MockService", "SetupCrmConnector")
+	return CRMSetupPlan{}, contractkit.MockNotSet("MockService", "PlanCrmSetup")
+}
+
+// ResolveCrmStage records the call and delegates to ResolveCrmStageFunc when set.
+func (m *MockService) ResolveCrmStage(ctx context.Context, actor Actor, in ResolveCrmStageInput) (CRMStageResolution, error) {
+	m.Recorder.Record("ResolveCrmStage", ctx, actor, in)
+	if m.ResolveCrmStageFunc != nil {
+		return m.ResolveCrmStageFunc(ctx, actor, in)
+	}
+	return CRMStageResolution{}, contractkit.MockNotSet("MockService", "ResolveCrmStage")
 }
 
 // GetGtmSettings records the call and delegates to GetGtmSettingsFunc when set.
@@ -3123,25 +3133,45 @@ func (m *MockService) TestCrmConnectorCalls() []MockServiceTestCrmConnectorCall 
 	return out
 }
 
-// MockServiceSetupCrmConnectorCall is one recorded call of MockService.SetupCrmConnector, one
+// MockServicePlanCrmSetupCall is one recorded call of MockService.PlanCrmSetup, one
 // field per parameter.
-type MockServiceSetupCrmConnectorCall struct {
+type MockServicePlanCrmSetupCall struct {
 	Ctx   context.Context
 	Actor Actor
-	Run   EmailRun
-	In    SetupCrmConnectorInput
+	In    PlanCrmSetupInput
 }
 
-// SetupCrmConnectorCalls returns every recorded SetupCrmConnector call, oldest first, with
-// its arguments typed. It reads the same log as Calls("SetupCrmConnector").
-func (m *MockService) SetupCrmConnectorCalls() []MockServiceSetupCrmConnectorCall {
-	var out []MockServiceSetupCrmConnectorCall
-	for _, c := range m.Recorder.Calls("SetupCrmConnector") {
-		var r MockServiceSetupCrmConnectorCall
+// PlanCrmSetupCalls returns every recorded PlanCrmSetup call, oldest first, with
+// its arguments typed. It reads the same log as Calls("PlanCrmSetup").
+func (m *MockService) PlanCrmSetupCalls() []MockServicePlanCrmSetupCall {
+	var out []MockServicePlanCrmSetupCall
+	for _, c := range m.Recorder.Calls("PlanCrmSetup") {
+		var r MockServicePlanCrmSetupCall
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.Actor, _ = c.Args[1].(Actor)
-		r.Run, _ = c.Args[2].(EmailRun)
-		r.In, _ = c.Args[3].(SetupCrmConnectorInput)
+		r.In, _ = c.Args[2].(PlanCrmSetupInput)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServiceResolveCrmStageCall is one recorded call of MockService.ResolveCrmStage, one
+// field per parameter.
+type MockServiceResolveCrmStageCall struct {
+	Ctx   context.Context
+	Actor Actor
+	In    ResolveCrmStageInput
+}
+
+// ResolveCrmStageCalls returns every recorded ResolveCrmStage call, oldest first, with
+// its arguments typed. It reads the same log as Calls("ResolveCrmStage").
+func (m *MockService) ResolveCrmStageCalls() []MockServiceResolveCrmStageCall {
+	var out []MockServiceResolveCrmStageCall
+	for _, c := range m.Recorder.Calls("ResolveCrmStage") {
+		var r MockServiceResolveCrmStageCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Actor, _ = c.Args[1].(Actor)
+		r.In, _ = c.Args[2].(ResolveCrmStageInput)
 		out = append(out, r)
 	}
 	return out
@@ -3956,7 +3986,7 @@ func (m *MockSentFromReader) SentFromCalls() []MockSentFromReaderSentFromCall {
 var _ SentFromReader = (*MockSentFromReader)(nil)
 
 // forge:section MockStore
-// forge:hash=f32bf4926431f36f09473b17a6e75ddc9ec21c9d1fcd44f74afe019e25f078c0
+// forge:hash=df02aefb074a574aaf21837d4d3ae115acf62275dce55a9f26ca2d6bf02bd477
 
 // MockStore is a test mock for the Store interface.
 //
@@ -4002,6 +4032,7 @@ type MockStore struct {
 	CreateItemFunc                    func(context.Context, *store.GtmItem) error
 	UpdateItemFunc                    func(context.Context, *store.GtmItem, int32) error
 	PutEmailMessagesFunc              func(context.Context, []*store.GtmEmailMessage) (int, error)
+	HeldEmailMessageIDsFunc           func(context.Context, string, []string) ([]string, error)
 	ListEmailMessagesFunc             func(context.Context, string, string, int) ([]*store.GtmEmailMessage, error)
 	RecordThreadIDFunc                func(context.Context, string, string, string) error
 	ListSentItemsInThreadFunc         func(context.Context, string, string, string) ([]*store.GtmItem, error)
@@ -4435,6 +4466,15 @@ func (m *MockStore) PutEmailMessages(ctx context.Context, rows []*store.GtmEmail
 		return m.PutEmailMessagesFunc(ctx, rows)
 	}
 	return 0, contractkit.MockNotSet("MockStore", "PutEmailMessages")
+}
+
+// HeldEmailMessageIDs records the call and delegates to HeldEmailMessageIDsFunc when set.
+func (m *MockStore) HeldEmailMessageIDs(ctx context.Context, orgID string, gmailIDs []string) ([]string, error) {
+	m.Recorder.Record("HeldEmailMessageIDs", ctx, orgID, gmailIDs)
+	if m.HeldEmailMessageIDsFunc != nil {
+		return m.HeldEmailMessageIDsFunc(ctx, orgID, gmailIDs)
+	}
+	return nil, contractkit.MockNotSet("MockStore", "HeldEmailMessageIDs")
 }
 
 // ListEmailMessages records the call and delegates to ListEmailMessagesFunc when set.
@@ -6290,6 +6330,28 @@ func (m *MockStore) PutEmailMessagesCalls() []MockStorePutEmailMessagesCall {
 		var r MockStorePutEmailMessagesCall
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.Rows, _ = c.Args[1].([]*store.GtmEmailMessage)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockStoreHeldEmailMessageIDsCall is one recorded call of MockStore.HeldEmailMessageIDs, one
+// field per parameter.
+type MockStoreHeldEmailMessageIDsCall struct {
+	Ctx      context.Context
+	OrgID    string
+	GmailIDs []string
+}
+
+// HeldEmailMessageIDsCalls returns every recorded HeldEmailMessageIDs call, oldest first, with
+// its arguments typed. It reads the same log as Calls("HeldEmailMessageIDs").
+func (m *MockStore) HeldEmailMessageIDsCalls() []MockStoreHeldEmailMessageIDsCall {
+	var out []MockStoreHeldEmailMessageIDsCall
+	for _, c := range m.Recorder.Calls("HeldEmailMessageIDs") {
+		var r MockStoreHeldEmailMessageIDsCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.OrgID, _ = c.Args[1].(string)
+		r.GmailIDs, _ = c.Args[2].([]string)
 		out = append(out, r)
 	}
 	return out
@@ -8889,56 +8951,3 @@ func (m *MockStore) PutOrgSettingsCalls() []MockStorePutOrgSettingsCall {
 
 // Compile-time check.
 var _ Store = (*MockStore)(nil)
-
-// forge:section MockCRMActions
-// forge:hash=446ccf72326a347dec52036938d3470c297b8bfaa9a86e6ac19a790227c21ef2
-
-// MockCRMActions is a test mock for the CRMActions interface.
-//
-// The embedded contractkit.Recorder records every call so tests can
-// assert call counts and captured arguments; each method's <Method>Calls
-// returns its calls with every argument as a named, typed field. Set
-// XxxFunc fields to override per-method behaviour; unset methods return the
-// canonical "MockCRMActions.<Method>Func not set" error.
-type MockCRMActions struct {
-	contractkit.Recorder
-	RunActionFunc func(context.Context, Actor, EmailRun, string, map[string]any) (map[string]any, error)
-}
-
-// RunAction records the call and delegates to RunActionFunc when set.
-func (m *MockCRMActions) RunAction(ctx context.Context, actor Actor, run EmailRun, uses string, params map[string]any) (map[string]any, error) {
-	m.Recorder.Record("RunAction", ctx, actor, run, uses, params)
-	if m.RunActionFunc != nil {
-		return m.RunActionFunc(ctx, actor, run, uses, params)
-	}
-	return nil, contractkit.MockNotSet("MockCRMActions", "RunAction")
-}
-
-// MockCRMActionsRunActionCall is one recorded call of MockCRMActions.RunAction, one
-// field per parameter.
-type MockCRMActionsRunActionCall struct {
-	Ctx    context.Context
-	Actor  Actor
-	Run    EmailRun
-	Uses   string
-	Params map[string]any
-}
-
-// RunActionCalls returns every recorded RunAction call, oldest first, with
-// its arguments typed. It reads the same log as Calls("RunAction").
-func (m *MockCRMActions) RunActionCalls() []MockCRMActionsRunActionCall {
-	var out []MockCRMActionsRunActionCall
-	for _, c := range m.Recorder.Calls("RunAction") {
-		var r MockCRMActionsRunActionCall
-		r.Ctx, _ = c.Args[0].(context.Context)
-		r.Actor, _ = c.Args[1].(Actor)
-		r.Run, _ = c.Args[2].(EmailRun)
-		r.Uses, _ = c.Args[3].(string)
-		r.Params, _ = c.Args[4].(map[string]any)
-		out = append(out, r)
-	}
-	return out
-}
-
-// Compile-time check.
-var _ CRMActions = (*MockCRMActions)(nil)

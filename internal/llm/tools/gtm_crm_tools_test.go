@@ -106,40 +106,66 @@ func TestGtmCrmTools(t *testing.T) {
 	})
 }
 
-// setup_gtm_crm_connector runs the connector's setup in the call's own run,
-// asks the person's permission, and words a refusal for the agent.
-func TestGtmCrmSetupTool(t *testing.T) {
+// The CRM sync workflow's steps: list routes each row and hands its request
+// over as data; plan and resolve pass the CRM's answers to the service and
+// hand back requests (relative paths only); ack reads the record's id from
+// an answer and cuts a long error.
+func TestGtmCrmWorkflowSteps(t *testing.T) {
+	created := time.Date(2026, 12, 3, 12, 0, 0, 0, time.UTC)
+	conn := &gtm.CRMConnector{Name: "Attio", CRMSystem: "attio", ServerOrIntegration: "http"}
 	m := gtmMock(t)
-	m.SetupCrmConnectorFunc = func(_ context.Context, a gtm.Actor, run gtm.EmailRun, in gtm.SetupCrmConnectorInput) (gtm.CRMSetupResult, error) {
-		assert.Equal(t, gtmAgent, a)
-		assert.Equal(t, gtm.EmailRun{RunID: "thread-1", ToolCallID: "call-1"}, run, "the call's run and the runtime's call id, never the model's")
-		assert.Equal(t, gtm.SetupCrmConnectorInput{}, in)
-		return gtm.CRMSetupResult{
-			Connector: gtm.CRMConnector{ID: "conn-1", Name: "Attio"},
-			Created:   []string{"Replied"}, Present: []string{"Contacted"}, Archived: []string{"Meeting booked"},
-			OwnerEmail: "jared@reliantlabs.io", OwnerMemberID: "wm-1",
-		}, nil
+	m.ListCrmOutboxFunc = func(context.Context, gtm.Actor, gtm.ListCrmOutboxInput) (gtm.ListCrmOutboxResult, error) {
+		return gtm.ListCrmOutboxResult{Connector: conn, Rows: []gtm.CRMOutboxRow{
+			{ID: "r1", Kind: gtm.CRMContactUpsert, CreatedAt: created, Rendered: &gtm.CRMRendered{Call: &gtm.CRMCall{
+				Method: "PUT", Path: "/objects/people/records?matching_attribute=email_addresses", Body: json.RawMessage(`{"data":{}}`), IDPath: "data.id.record_id"}}},
+			{ID: "r2", Kind: gtm.CRMStageChange, CreatedAt: created, Rendered: &gtm.CRMRendered{ReadCall: &gtm.CRMCall{Method: "POST", Path: "/objects/deals/records/query", Body: json.RawMessage(`{}`)}}},
+			{ID: "r3", Kind: gtm.CRMStageChange, CreatedAt: created, Rendered: &gtm.CRMRendered{SkipReason: "no stage"}},
+		}}, nil
 	}
-	tool := newGTMTestTool(ToolSetupGtmCrmConnector, m, nil)
-	need, err := tool.RequiresPermission(nil, ToolCall{Name: tool.Name(), Input: `{}`})
-	require.NoError(t, err)
-	assert.True(t, need, "it changes the CRM: the person approves it")
-	out := decodeGTM(t, runGTM(t, tool, gtmTestChat, `{}`))
-	assert.Equal(t, []any{"Replied"}, out["created_stages"])
-	assert.Equal(t, []any{"Contacted"}, out["existing_stages"])
-	assert.Equal(t, "wm-1", out["owner_member_id"])
-	assert.Contains(t, out["note"], "archived")
+	resp := runGTM(t, newGTMTestTool(ToolListGtmCrmOutbox, m, nil), gtmTestChat, `{}`)
+	require.False(t, resp.IsError, resp.Content)
+	var out ListGtmCrmOutboxOutput
+	require.NoError(t, json.Unmarshal([]byte(resp.Metadata), &out), "the node's data is the structured result")
+	require.Len(t, out.Rows, 3)
+	assert.Equal(t, []string{"call", "read", "skip"}, []string{out.Rows[0].Route, out.Rows[1].Route, out.Rows[2].Route})
+	assert.Equal(t, "PUT", out.Rows[0].Call.Method)
+	assert.Equal(t, "/objects/deals/records/query", out.Rows[1].ReadCall.Path)
 
-	m.SetupCrmConnectorFunc = func(context.Context, gtm.Actor, gtm.EmailRun, gtm.SetupCrmConnectorInput) (gtm.CRMSetupResult, error) {
-		return gtm.CRMSetupResult{}, &gtm.CRMRefusalError{Detail: "attio/status.create@1: the token needs the object_configuration scope"}
+	m.AckCrmSyncFunc = func(_ context.Context, _ gtm.Actor, in gtm.AckCrmSyncInput) (gtm.AckCrmSyncResult, error) {
+		assert.JSONEq(t, `{"data":{"id":{"record_id":"rec-1"}}}`, string(in.Response))
+		assert.Len(t, []rune(in.Error), 2000, "a long error is cut, never refused")
+		return gtm.AckCrmSyncResult{Row: gtm.CRMOutboxRow{ID: "r1", Status: gtm.CRMDone, CRMRef: "rec-1"}}, nil
 	}
-	resp := runGTM(t, tool, gtmTestChat, `{"connector_id":"conn-1"}`)
-	require.True(t, resp.IsError)
-	assert.Contains(t, resp.Content, "object_configuration scope", "the CRM's refusal, as the manifest words it")
-	m.SetupCrmConnectorFunc = func(context.Context, gtm.Actor, gtm.EmailRun, gtm.SetupCrmConnectorInput) (gtm.CRMSetupResult, error) {
-		return gtm.CRMSetupResult{}, gtm.ErrCRMNotConnected
+	ack := runGTM(t, newGTMTestTool(ToolAckGtmCrmSync, m, nil), gtmTestChat,
+		`{"id":"r1","status":"DONE","response":{"data":{"id":{"record_id":"rec-1"}}},"error":"`+strings.Repeat("e", 5000)+`"}`)
+	require.False(t, ack.IsError, ack.Content)
+
+	m.PlanCrmSetupFunc = func(_ context.Context, a gtm.Actor, in gtm.PlanCrmSetupInput) (gtm.CRMSetupPlan, error) {
+		assert.Equal(t, gtmAgent, a)
+		assert.Equal(t, "owner@example.com", in.OwnerEmail)
+		assert.JSONEq(t, `{"data":[]}`, string(in.Statuses))
+		return gtm.CRMSetupPlan{Needed: true, Create: []gtm.CRMCall{{Method: "POST", Path: "/objects/deals/attributes/stage/statuses", Body: json.RawMessage(`{"data":{"title":"Replied"}}`)}}}, nil
 	}
-	resp = runGTM(t, tool, gtmTestChat, `{}`)
-	require.True(t, resp.IsError)
-	assert.Contains(t, resp.Content, "Settings > Connections")
+	plan := runGTM(t, newGTMTestTool(ToolPlanGtmCrmSetup, m, nil), gtmTestChat, `{"owner_email":"owner@example.com","statuses":{"data":[]},"members":{"data":[]}}`)
+	require.False(t, plan.IsError, plan.Content)
+	var p PlanGtmCrmSetupOutput
+	require.NoError(t, json.Unmarshal([]byte(plan.Metadata), &p))
+	require.Len(t, p.Create, 1)
+	assert.Equal(t, "/objects/deals/attributes/stage/statuses", p.Create[0].Path)
+	assert.Equal(t, []string{}, p.Archived, "lists are never null for a loop")
+
+	m.ResolveCrmStageFunc = func(_ context.Context, _ gtm.Actor, in gtm.ResolveCrmStageInput) (gtm.CRMStageResolution, error) {
+		assert.Equal(t, "r2", in.ID)
+		return gtm.CRMStageResolution{Row: gtm.CRMOutboxRow{ID: "r2", Status: gtm.CRMSkipped}, Settled: true, Reason: "a person set it"}, nil
+	}
+	res := runGTM(t, newGTMTestTool(ToolResolveGtmCrmStage, m, nil), gtmTestChat, `{"id":"r2","response":{"data":[]}}`)
+	require.False(t, res.IsError, res.Content)
+	var r map[string]any
+	require.NoError(t, json.Unmarshal([]byte(res.Metadata), &r))
+	assert.Nil(t, r["call"], "settled: no write, as null")
+	assert.Equal(t, "SKIPPED", r["status"])
+
+	for _, name := range []string{ToolListGtmCrmOutbox, ToolAckGtmCrmSync, ToolPlanGtmCrmSetup, ToolResolveGtmCrmStage} {
+		assert.True(t, IsNodeExposedTool(name), "%s is a workflow step", name)
+	}
 }

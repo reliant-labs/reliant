@@ -378,8 +378,20 @@ func (s *service) ListCrmOutbox(ctx context.Context, actor Actor, in ListCrmOutb
 // that do not wait on a CRM record id, scanning past those that do (at
 // most maxCRMOutboxScan rows), so a page full of waiting rows can never
 // hide the upsert they wait on.
+//
+// The scan cap's edge: with more than maxCRMOutboxScan waiting rows ahead
+// of every ready one, a read lists none (More false, Waiting the count it
+// passed). It cannot last: a row waits only on an upsert that is PENDING
+// (an upsert settled without an id settles its waiting rows,
+// crmSkipDependents), and an upsert is queued before the rows that name
+// its id, so it is older than them and among the first rows scanned.
 func (s *service) listReadyCRMOutbox(ctx context.Context, orgID string, rc *crmRenderContext, limit int, out ListCrmOutboxResult) (ListCrmOutboxResult, error) {
 	out.Rows = make([]CRMOutboxRow, 0, limit)
+	// One deal stage row per contact per read: the sync makes a read's rows
+	// side by side, and two moves of one contact (SENT, then REPLIED) must
+	// not both find no deal and each create one. The later waits for the
+	// next read.
+	staged := map[string]bool{}
 	for offset := 0; offset < maxCRMOutboxScan; {
 		batch, err := s.store.ListCRMOutbox(ctx, orgID, CRMPending, MaxCRMOutboxPage, offset)
 		if err != nil {
@@ -393,6 +405,13 @@ func (s *service) listReadyCRMOutbox(ctx context.Context, orgID string, rc *crmR
 			if rendered[i].WaitingOn != "" {
 				out.Waiting++
 				continue
+			}
+			if CRMOutboxKind(r.Kind) == CRMStageChange && r.ContactID != nil {
+				if staged[*r.ContactID] {
+					out.More = true
+					continue
+				}
+				staged[*r.ContactID] = true
 			}
 			if len(out.Rows) == limit {
 				out.More = true
@@ -445,6 +464,26 @@ func (s *service) crmRenderContextOf(ctx context.Context, orgID string) (*crmRen
 // renderCRMRows renders rows with rc, reading the CRM ids GTM holds now for
 // their contacts and accounts in one read of each per call.
 func (s *service) renderCRMRows(ctx context.Context, orgID string, rc *crmRenderContext, rows []*store.GtmCrmOutbox) ([]CRMRendered, error) {
+	vars, err := s.crmRowsVars(ctx, orgID, rc, rows)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]CRMRendered, len(rows))
+	for i, r := range rows {
+		kind := CRMOutboxKind(r.Kind)
+		if vars[i] == nil {
+			out[i] = CRMRendered{Verb: crmVerbOf(kind), SkipReason: "the row's payload does not read"}
+			continue
+		}
+		out[i] = renderCRM(rc.mapping, rc.conn.InstructionsMd, kind, vars[i])
+	}
+	return out, nil
+}
+
+// crmRowsVars are rows' template values (nil for a payload that does not
+// read), with the CRM ids GTM holds now for their contacts and accounts,
+// read once each per call, and the setup's owner.
+func (s *service) crmRowsVars(ctx context.Context, orgID string, rc *crmRenderContext, rows []*store.GtmCrmOutbox) ([]crmVars, error) {
 	payloads := make([]*CRMPayload, len(rows))
 	var contactIDs []string
 	for i, r := range rows {
@@ -491,12 +530,11 @@ func (s *service) renderCRMRows(ctx context.Context, orgID string, rc *crmRender
 			accounts[a.ID] = a
 		}
 	}
-	out := make([]CRMRendered, len(rows))
+	out := make([]crmVars, len(rows))
 	for i, r := range rows {
 		kind := CRMOutboxKind(r.Kind)
 		p := payloads[i]
 		if p == nil {
-			out[i] = CRMRendered{Verb: crmVerbOf(kind), SkipReason: "the row's payload does not read"}
 			continue
 		}
 		var contactCRM, accountCRM string
@@ -515,7 +553,7 @@ func (s *service) renderCRMRows(ctx context.Context, orgID string, rc *crmRender
 		}
 		vars := crmVarsOf(r.ID, kind, r.CreatedAt, *p, contactCRM, accountCRM)
 		vars["crm.owner_member_id"] = crmClean(rc.setup.OwnerMemberID, maxCRMValueLen, false)
-		out[i] = renderCRM(rc.mapping, rc.conn.InstructionsMd, kind, vars)
+		out[i] = vars
 	}
 	return out, nil
 }
@@ -581,6 +619,13 @@ func crmVarsOf(id string, kind CRMOutboxKind, created time.Time, p CRMPayload, c
 	}
 	if st := p.Stage; st != nil {
 		v["stage.status"], v["stage.from"] = st.Status, st.From
+		// A new deal is named after the company, else the person (by
+		// name, else address).
+		for _, k := range []string{"contact.email", "contact.name", "account.name"} {
+			if name, _ := v[k].(string); name != "" {
+				v["deal.name"] = name
+			}
+		}
 	}
 	return v
 }
@@ -628,6 +673,15 @@ func (s *service) AckCrmSync(ctx context.Context, actor Actor, in AckCrmSyncInpu
 				return nil
 			}
 			return ErrCRMAlreadySettled
+		}
+		if in.Status == CRMDone && strings.TrimSpace(in.CRMRef) == "" && len(in.Response) > 0 {
+			// An HTTP connector's call: the record's id is in the CRM's
+			// answer, at the verb's id_path.
+			ref, err := s.crmRefFromResponse(ctx, actor.OrgID, row, in.Response)
+			if err != nil {
+				return err
+			}
+			in.CRMRef = ref
 		}
 		upsert := crmUpsertKind(CRMOutboxKind(row.Kind))
 		if upsert && in.Status == CRMDone && strings.TrimSpace(in.CRMRef) == "" {
@@ -759,6 +813,7 @@ func (s *service) RetryCrmSync(ctx context.Context, actor Actor, in RetryCrmSync
 		}
 		prev := row.Attempts
 		row.Status, row.Attempts, row.LastError, row.DoneAt, row.UpdatedAt = string(CRMPending), 0, "", nil, s.now()
+		row.SkippedBy = ""
 		if err := s.store.SettleCRMOutbox(ctx, row, from, prev); err != nil {
 			return err
 		}
@@ -782,8 +837,9 @@ func crmUpsertKind(kind CRMOutboxKind) bool {
 }
 
 // crmDependents are, per upsert kind, the id its dependents wait on and
-// the reason they are settled SKIPPED with when it settles with none. The
-// reason is also how RetryCrmSync finds them to put back: fixed text.
+// the reason they are settled SKIPPED with when it settles with none.
+// RetryCrmSync finds them to put back by skipped_by (the upsert's row id),
+// never by the text.
 var crmDependents = map[CRMOutboxKind]struct{ path, reason string }{
 	CRMContactUpsert: {"contact.crm_id", "skipped with the contact's CRM upsert, which settled without a CRM record id; retrying that upsert puts this row back"},
 	CRMAccountUpsert: {"account.crm_id", "skipped with the account's CRM upsert, which settled without a CRM record id; retrying that upsert puts this row back"},
@@ -833,6 +889,7 @@ func (s *service) crmSkipDependents(ctx context.Context, upsert *store.GtmCrmOut
 			continue
 		}
 		r.Status, r.LastError, r.DoneAt, r.UpdatedAt = string(CRMSkipped), dep.reason, &now, now
+		r.SkippedBy = upsert.ID
 		if err := s.store.SettleCRMOutbox(ctx, r, CRMPending, r.Attempts); err != nil {
 			return err
 		}
@@ -843,18 +900,18 @@ func (s *service) crmSkipDependents(ctx context.Context, upsert *store.GtmCrmOut
 // crmRequeueDependents puts back to PENDING the rows crmSkipDependents
 // settled with upsert, now that a person retries it.
 func (s *service) crmRequeueDependents(ctx context.Context, upsert *store.GtmCrmOutbox) error {
-	dep := crmDependents[CRMOutboxKind(upsert.Kind)]
 	rows, err := s.crmDependentsOf(ctx, upsert, CRMSkipped)
 	if err != nil {
 		return err
 	}
 	now := s.now()
 	for _, r := range rows {
-		if r.LastError != dep.reason {
+		if r.SkippedBy != upsert.ID {
 			continue
 		}
 		prev := r.Attempts
 		r.Status, r.Attempts, r.LastError, r.DoneAt, r.UpdatedAt = string(CRMPending), 0, "", nil, now
+		r.SkippedBy = ""
 		if err := s.store.SettleCRMOutbox(ctx, r, CRMSkipped, prev); err != nil {
 			return err
 		}

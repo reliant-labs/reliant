@@ -8,157 +8,100 @@ import (
 	"errors"
 	"fmt"
 	"strings"
-
-	"github.com/reliant-labs/forge/pkg/svcerr"
 )
 
-// A CRM connector's setup (CRMSetup, the mapping's setup block): what the
-// sync's deal stage rows need the CRM to have before they can be synced.
-// The stage map's stages exist on the deals' status attribute, and the
-// deals' owner is a member GTM knows the CRM's id of.
+// An HTTP connector's setup (CRMSetup, the mapping's setup block): what the
+// sync's deal stage rows need the CRM to have. The stage map's stages exist
+// on the deals' pipeline, and the deals' owner is a member GTM knows the
+// CRM's id of.
 //
-// It runs in an agent's run, attended (setup_gtm_crm_connector), through
-// CRMActions: catalog actions of the setup's integration, authenticated by
-// the run owner's own saved connection for it (connauth's run path). The
-// key never passes through GTM. It only ever adds: a stage the CRM has,
-// archived or not, is never recreated, renamed or reordered, and nothing
-// is deleted, so running it again creates nothing.
+// GTM never calls the CRM. The CRM sync workflow (gtm-crm-sync) does, with
+// the key in a workflow secret, and asks GTM (plan_gtm_crm_setup) what to
+// do: first whether a setup is needed and which reads to make; then, with
+// the CRM's answers, which stages to create and who the owner is; then,
+// with fresh answers after the creates, it records the setup's state when
+// nothing is left to create. It only ever adds: a stage the CRM has,
+// archived or not, is never recreated, renamed or reordered, and nothing is
+// deleted, so running it again creates nothing.
 
-// ErrCRMOwnerNotFound is a setup whose owner_email is no active member of
-// the CRM workspace (FailedPrecondition).
-var ErrCRMOwnerNotFound = svcerr.FailedPrecondition("the CRM workspace has no active member with the setup's owner_email; a person invites them in the CRM, or changes owner_email in the connector's setup")
-
-// SetupCrmConnector implements Service.SetupCrmConnector.
-func (s *service) SetupCrmConnector(ctx context.Context, actor Actor, run EmailRun, in SetupCrmConnectorInput) (CRMSetupResult, error) {
+// PlanCrmSetup implements Service.PlanCrmSetup.
+func (s *service) PlanCrmSetup(ctx context.Context, actor Actor, in PlanCrmSetupInput) (CRMSetupPlan, error) {
 	if err := s.admit(ctx, actor); err != nil {
-		return CRMSetupResult{}, err
+		return CRMSetupPlan{}, err
 	}
-	if in.ConnectorID != "" {
-		if err := checkID("connector_id", in.ConnectorID); err != nil {
-			return CRMSetupResult{}, err
-		}
+	email := strings.ToLower(strings.TrimSpace(in.OwnerEmail))
+	if email == "" {
+		return CRMSetupPlan{}, ErrCRMOwnerUnset
 	}
-	if s.crmActions == nil {
-		return CRMSetupResult{}, ErrCRMSetupUnavailable
+	if !crmEmailShaped(email) {
+		return CRMSetupPlan{}, invalid("owner_email", "the deals' owner's email address")
 	}
-	if err := s.ensureCRMConnectors(ctx, actor.OrgID); err != nil {
-		return CRMSetupResult{}, err
+	if (len(in.Statuses) == 0) != (len(in.Members) == 0) {
+		return CRMSetupPlan{}, invalid("statuses", "both reads (statuses and members) or neither")
 	}
-	conn, setup, stageMap, err := s.crmSetupConnector(ctx, actor.OrgID, in.ConnectorID)
-	if err != nil {
-		return CRMSetupResult{}, err
+	conn, err := s.store.GetEnabledCRMConnector(ctx, actor.OrgID)
+	switch {
+	case errors.Is(err, ErrNotFound):
+		return CRMSetupPlan{}, ErrCRMNoSetup
+	case err != nil:
+		return CRMSetupPlan{}, err
 	}
-	call := func(action string, params map[string]any) (map[string]any, error) {
-		return s.crmActions.RunAction(ctx, actor, run, setup.uses(action), params)
+	m, err := ParseCRMMapping(string(conn.Mapping))
+	if err != nil || m.Setup == nil {
+		return CRMSetupPlan{}, ErrCRMNoSetup
 	}
-	attr := map[string]any{"target": setup.Target, "identifier": setup.Identifier, "attribute": setup.Attribute}
-
-	// Read everything first: an owner the CRM lacks fails before any write.
-	statuses, err := call(crmSetupListStatuses, attr)
-	if err != nil {
-		return CRMSetupResult{}, err
-	}
-	have, err := crmSetupStatuses(statuses)
-	if err != nil {
-		return CRMSetupResult{}, err
-	}
-	members, err := call(crmSetupListMembers, map[string]any{})
-	if err != nil {
-		return CRMSetupResult{}, err
-	}
-	owner, err := crmSetupOwner(members, setup.OwnerEmail)
-	if err != nil {
-		return CRMSetupResult{}, err
-	}
-
-	out := CRMSetupResult{OwnerEmail: setup.OwnerEmail, OwnerMemberID: owner}
-	now := s.now()
-	state := CRMSetupState{OwnerEmail: setup.OwnerEmail, OwnerMemberID: owner, Stages: map[string]string{}, SetupAt: &now}
-	for _, title := range crmSetupTitles(stageMap) {
-		if st, ok := have[crmStageFold(title)]; ok {
-			if st.archived {
-				out.Archived = append(out.Archived, st.title)
-				continue
+	setup := *m.Setup
+	titles := crmSetupTitles(crmStageMapOf(m))
+	plan := CRMSetupPlan{ConnectorID: conn.ID, Needed: true, StatusesPath: setup.Statuses.Path, MembersPath: setup.Members.Path}
+	if len(in.Statuses) == 0 {
+		st := crmSetupStateOf(conn.SetupState)
+		plan.Needed = st.OwnerMemberID == "" || st.OwnerEmail != email
+		for _, t := range titles {
+			if st.Stages[t] == "" {
+				plan.Needed = true
 			}
-			out.Present = append(out.Present, st.title)
+		}
+		return plan, nil
+	}
+	have, err := crmSetupStatuses(setup.Statuses, in.Statuses)
+	if err != nil {
+		return CRMSetupPlan{}, err
+	}
+	owner, err := crmSetupOwner(setup.Members, in.Members, email)
+	if err != nil {
+		return CRMSetupPlan{}, err
+	}
+	plan.OwnerMemberID = owner
+	now := s.now()
+	state := CRMSetupState{OwnerEmail: email, OwnerMemberID: owner, Stages: map[string]string{}, SetupAt: &now}
+	for _, title := range titles {
+		st, ok := have[crmStageFold(title)]
+		switch {
+		case ok && st.archived:
+			plan.Archived = append(plan.Archived, st.title)
+		case ok:
+			plan.Present = append(plan.Present, st.title)
 			state.Stages[title] = st.id
-			continue
+		default:
+			call, err := renderCRMHTTP(*setup.CreateStatus, crmVars{"stage.title": crmClean(title, maxCRMStageLen, false)})
+			if err != nil {
+				return CRMSetupPlan{}, invalid("mapping_json", "setup.create_status does not render: "+err.Error())
+			}
+			plan.Create = append(plan.Create, *call)
 		}
-		params := map[string]any{"title": title}
-		for k, v := range attr {
-			params[k] = v
-		}
-		created, err := call(crmSetupCreateStatus, params)
-		if err != nil {
-			// What was created so far stays, and a rerun finds it.
-			return CRMSetupResult{}, err
-		}
-		id, _ := created["id"].(string)
-		out.Created = append(out.Created, title)
-		state.Stages[title] = id
+	}
+	if len(plan.Create) > 0 || len(plan.Archived) > 0 {
+		return plan, nil
 	}
 	body, err := json.Marshal(state)
 	if err != nil {
-		return CRMSetupResult{}, fmt.Errorf("crm setup state: %w", err)
+		return CRMSetupPlan{}, fmt.Errorf("crm setup state: %w", err)
 	}
-	if err := s.store.SetCRMConnectorSetupState(ctx, actor.OrgID, conn, body); err != nil {
-		return CRMSetupResult{}, s.notFound(ctx, err, "crm connector", conn)
+	if err := s.store.SetCRMConnectorSetupState(ctx, actor.OrgID, conn.ID, body); err != nil {
+		return CRMSetupPlan{}, s.notFound(ctx, err, "crm connector", conn.ID)
 	}
-	stored, err := s.store.GetCRMConnector(ctx, actor.OrgID, conn)
-	if err != nil {
-		return CRMSetupResult{}, s.notFound(ctx, err, "crm connector", conn)
-	}
-	out.Connector = crmConnectorFromRow(stored)
-	return out, nil
-}
-
-// crmSetupConnector is the connector a setup runs for (id, or "" for the
-// enabled connector when it has a setup, else the org's one connector with
-// one), its setup and its stage map.
-func (s *service) crmSetupConnector(ctx context.Context, orgID, id string) (string, CRMSetup, map[string]string, error) {
-	parse := func(raw []byte) (CRMMapping, error) {
-		m, err := ParseCRMMapping(string(raw))
-		if err != nil {
-			return m, svcerr.WithCause(svcerr.FailedPrecondition("the CRM connector's mapping does not parse; a person fixes it in GTM settings"), err)
-		}
-		return m, nil
-	}
-	if id != "" {
-		row, err := s.store.GetCRMConnector(ctx, orgID, id)
-		if err != nil {
-			return "", CRMSetup{}, nil, s.notFound(ctx, err, "crm connector", id)
-		}
-		m, err := parse(row.Mapping)
-		if err != nil {
-			return "", CRMSetup{}, nil, err
-		}
-		if m.Setup == nil {
-			return "", CRMSetup{}, nil, ErrCRMNoSetup
-		}
-		return row.ID, *m.Setup, crmStageMapOf(m), nil
-	}
-	rows, err := s.store.ListCRMConnectors(ctx, orgID)
-	if err != nil {
-		return "", CRMSetup{}, nil, err
-	}
-	var withSetup []string
-	found := map[string]CRMMapping{}
-	for _, r := range rows {
-		m, err := ParseCRMMapping(string(r.Mapping))
-		if err != nil || m.Setup == nil {
-			continue
-		}
-		if r.Enabled {
-			return r.ID, *m.Setup, crmStageMapOf(m), nil
-		}
-		withSetup = append(withSetup, r.ID)
-		found[r.ID] = m
-	}
-	if len(withSetup) != 1 {
-		return "", CRMSetup{}, nil, invalid("connector_id", "name the CRM connector to set up: the org has no enabled connector with a setup block, and not exactly one with one")
-	}
-	m := found[withSetup[0]]
-	return withSetup[0], *m.Setup, crmStageMapOf(m), nil
+	plan.Recorded = true
+	return plan, nil
 }
 
 func crmStageMapOf(m CRMMapping) map[string]string {
@@ -193,55 +136,71 @@ type crmSetupStatus struct {
 	archived  bool
 }
 
-// crmSetupStatuses reads status.list's output: the statuses by folded title.
-func crmSetupStatuses(out map[string]any) (map[string]crmSetupStatus, error) {
-	list, ok := out["statuses"].([]any)
-	if !ok {
-		return nil, errors.New("crm setup: status.list returned no statuses list")
+// crmSetupStatuses reads the statuses read's answer: the statuses by
+// folded title; a live one of a title wins over an archived one.
+func crmSetupStatuses(l *CRMSetupList, raw json.RawMessage) (map[string]crmSetupStatus, error) {
+	v, err := decodeCRMResponse(raw)
+	if err != nil {
+		return nil, err
+	}
+	list := crmJSONList(v, l.ListPath)
+	if list == nil {
+		return nil, invalid("statuses", "the CRM's answer has no list at "+l.ListPath)
 	}
 	have := make(map[string]crmSetupStatus, len(list))
-	for _, e := range list {
-		m, ok := e.(map[string]any)
-		if !ok {
-			continue
-		}
-		title, _ := m["title"].(string)
+	for _, item := range list {
+		title := crmJSONString(item, l.NamePath)
 		if strings.TrimSpace(title) == "" {
 			continue
 		}
-		id, _ := m["id"].(string)
-		archived, _ := m["archived"].(bool)
+		archived := false
+		if l.ArchivedPath != "" {
+			at, _ := crmJSONAt(item, l.ArchivedPath)
+			archived, _ = at.(bool)
+		}
 		k := crmStageFold(title)
 		if prev, dup := have[k]; dup && !prev.archived {
-			// A live one of the title wins over an archived one.
 			continue
 		}
-		have[k] = crmSetupStatus{id: id, title: title, archived: archived}
+		have[k] = crmSetupStatus{id: crmJSONString(item, l.IDPath), title: crmClean(title, maxCRMStageLen, false), archived: archived}
 	}
 	return have, nil
 }
 
-// crmSetupOwner is the member id of the active member whose email is
-// email (case-insensitively). A suspended member owns nothing.
-func crmSetupOwner(out map[string]any, email string) (string, error) {
-	list, ok := out["members"].([]any)
-	if !ok {
-		return "", errors.New("crm setup: workspace_member.list returned no members list")
+// crmSetupOwner is the id of the active member whose email is email
+// (case-insensitively). A member whose access level is one of the list's
+// InactiveValues (suspended) owns nothing.
+func crmSetupOwner(l *CRMSetupList, raw json.RawMessage, email string) (string, error) {
+	v, err := decodeCRMResponse(raw)
+	if err != nil {
+		return "", err
 	}
-	want := strings.ToLower(strings.TrimSpace(email))
-	for _, e := range list {
-		m, ok := e.(map[string]any)
-		if !ok {
+	list := crmJSONList(v, l.ListPath)
+	if list == nil {
+		return "", invalid("members", "the CRM's answer has no list at "+l.ListPath)
+	}
+	for _, item := range list {
+		if !strings.EqualFold(strings.TrimSpace(crmJSONString(item, l.NamePath)), email) {
 			continue
 		}
-		addr, _ := m["email"].(string)
-		level, _ := m["access_level"].(string)
-		id, _ := m["id"].(string)
-		if strings.ToLower(strings.TrimSpace(addr)) == want && !strings.EqualFold(level, "suspended") && id != "" {
-			return id, nil
+		inactive := false
+		if l.InactivePath != "" {
+			level := crmJSONString(item, l.InactivePath)
+			for _, iv := range l.InactiveValues {
+				inactive = inactive || strings.EqualFold(level, iv)
+			}
+		}
+		if id := crmJSONString(item, l.IDPath); id != "" && !inactive {
+			return crmClean(id, maxCRMRefLen, false), nil
 		}
 	}
 	return "", ErrCRMOwnerNotFound
+}
+
+// crmEmailShaped reports whether s reads as one email address.
+func crmEmailShaped(s string) bool {
+	return len(s) >= 3 && len(s) <= 320 && strings.Count(s, "@") == 1 &&
+		!strings.HasPrefix(s, "@") && !strings.HasSuffix(s, "@") && !strings.ContainsAny(s, " \t\r\n<>,;\"()[]\\")
 }
 
 // crmSetupStateOf reads a connector's setup_state; anything unreadable is

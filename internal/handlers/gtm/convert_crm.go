@@ -14,7 +14,7 @@ func crmCallOut(c *gtmsvc.CRMCall) *pb.GtmCrmCall {
 	if c == nil {
 		return nil
 	}
-	return &pb.GtmCrmCall{Tool: c.Tool, ArgumentsJson: string(c.Arguments)}
+	return &pb.GtmCrmCall{Tool: c.Tool, ArgumentsJson: string(c.Arguments), Method: c.Method, Path: c.Path, BodyJson: string(c.Body), IdPath: c.IDPath}
 }
 
 func crmRenderedOut(r *gtmsvc.CRMRendered) *pb.GtmCrmRendered {

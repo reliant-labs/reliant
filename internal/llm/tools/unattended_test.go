@@ -60,17 +60,16 @@ func TestUnattendedWithholding_Categories(t *testing.T) {
 	t.Parallel()
 
 	withheld := map[string]string{
-		ToolCreateWorkflow:       "workflows",
-		ToolEditWorkflow:         "workflows",
-		ToolWriteWorkflow:        "workflows",
-		ToolWriteScenario:        "workflows",
-		ToolEditScenario:         "workflows",
-		ToolDeleteScenario:       "workflows",
-		ToolStartRun:             "other runs",
-		ToolSendToRun:            "other runs",
-		ToolControlRun:           "other runs",
-		ToolSendGtmEmail:         "GTM emails",
-		ToolSetupGtmCrmConnector: "CRM connector",
+		ToolCreateWorkflow: "workflows",
+		ToolEditWorkflow:   "workflows",
+		ToolWriteWorkflow:  "workflows",
+		ToolWriteScenario:  "workflows",
+		ToolEditScenario:   "workflows",
+		ToolDeleteScenario: "workflows",
+		ToolStartRun:       "other runs",
+		ToolSendToRun:      "other runs",
+		ToolControlRun:     "other runs",
+		ToolSendGtmEmail:   "GTM emails",
 	}
 	for name, reason := range withheld {
 		assert.Contains(t, UnattendedWithholding(name), reason, name)

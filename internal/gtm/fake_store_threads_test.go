@@ -55,6 +55,16 @@ func (f *fakeStore) PutEmailMessages(_ context.Context, rows []*store.GtmEmailMe
 	return n, nil
 }
 
+func (f *fakeStore) HeldEmailMessageIDs(_ context.Context, orgID string, gmailIDs []string) ([]string, error) {
+	var out []string
+	for _, id := range gmailIDs {
+		if _, ok := f.threads().messages[orgID][id]; ok {
+			out = append(out, id)
+		}
+	}
+	return out, nil
+}
+
 func (f *fakeStore) ListEmailMessages(_ context.Context, orgID, itemID string, limit int) ([]*store.GtmEmailMessage, error) {
 	var out []*store.GtmEmailMessage
 	for _, m := range f.threads().messages[orgID] {

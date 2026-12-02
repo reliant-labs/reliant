@@ -61,49 +61,18 @@ type CRMMapping struct {
 	AccountUpsert *CRMVerbMapping `json:"account_upsert,omitempty"`
 	ActivityLog   *CRMVerbMapping `json:"activity_log,omitempty"`
 	DealStage     *CRMDealMapping `json:"deal_stage,omitempty"`
-	// Setup is what the connector's setup (SetupCrmConnector) ensures in
-	// the CRM; nil: the connector has no setup.
+	// Setup is what the CRM sync workflow ensures in the CRM before it
+	// syncs (an HTTP connector's; crm_http.go); nil: no setup.
 	Setup *CRMSetup `json:"setup,omitempty"`
 }
 
-// CRMSetup is a connector's setup: the deal pipeline's stages (every
-// stage_map value, created on a status attribute where missing) and the
-// deals' owner (a CRM workspace member, found by email). The setup runs
-// the integration's catalog actions, which a CRM integration provides
-// with these ids and shapes (internal/integrations/catalog/attio):
-//
-//	status.list           {target, identifier, attribute} -> {statuses: [{id, title, archived}]}
-//	status.create         {target, identifier, attribute, title} -> {id, title, archived}
-//	workspace_member.list {} -> {members: [{id, email, access_level}]}
-type CRMSetup struct {
-	// Integration is the catalog integration's id, e.g. attio.
-	Integration string `json:"integration"`
-	// OwnerEmail is the CRM member who owns the deals GTM creates.
-	OwnerEmail string `json:"owner_email"`
-	// Target, Identifier and Attribute name the status attribute holding
-	// the stages: e.g. objects, deals, stage.
-	Target     string `json:"target"`
-	Identifier string `json:"identifier"`
-	Attribute  string `json:"attribute"`
-}
-
-// The setup's action ids (see CRMSetup) and their catalog version.
-const (
-	crmSetupListStatuses  = "status.list"
-	crmSetupCreateStatus  = "status.create"
-	crmSetupListMembers   = "workspace_member.list"
-	crmSetupActionVersion = 1
-)
-
-// uses is the catalog reference of the setup's action id.
-func (c CRMSetup) uses(action string) string {
-	return fmt.Sprintf("%s/%s@%d", c.Integration, action, crmSetupActionVersion)
-}
-
-// CRMVerbMapping is one verb: the tool to call and its argument template.
+// CRMVerbMapping is one verb: the tool to call and its argument template
+// (an MCP connector's), or the request to make (HTTP, an HTTP connector's;
+// crm_http.go).
 type CRMVerbMapping struct {
 	Tool string          `json:"tool,omitempty"`
 	Args json.RawMessage `json:"args,omitempty"`
+	HTTP *CRMHTTPMapping `json:"http,omitempty"`
 }
 
 // CRMDealMapping is the deal stage verb: a contact's campaign status
@@ -111,11 +80,13 @@ type CRMVerbMapping struct {
 // Tool and Args (where "{{stage.crm}}" is the mapped stage and
 // "{{stage.crm_from}}" the from-status's, the stage GTM set last), after
 // Read reads the stage the CRM has now. Tool may be empty: the
-// instructions then say how, with the stages resolved.
+// instructions then say how, with the stages resolved. An HTTP connector
+// maps it as HTTP instead (CRMDealHTTP: read, decide, write).
 type CRMDealMapping struct {
 	CRMVerbMapping
 	Read     *CRMVerbMapping   `json:"read,omitempty"`
 	StageMap map[string]string `json:"stage_map,omitempty"`
+	HTTP     *CRMDealHTTP      `json:"http,omitempty"`
 }
 
 // verb returns the mapping of verb, or nil.
@@ -159,10 +130,6 @@ var (
 	reCRMTool        = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.:-]*$`)
 	reCRMPlaceholder = regexp.MustCompile(`\{\{\s*([a-z_]+(?:\.[a-z_]+)*)(\?)?\s*\}\}`)
 	reCRMWhole       = regexp.MustCompile(`^\{\{\s*([a-z_]+(?:\.[a-z_]+)*)(\?)?\s*\}\}$`)
-	// reCRMSetupSlug is a setup's object, list or attribute: a slug or an
-	// id, never a path.
-	reCRMSetupSlug        = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_-]{0,99}$`)
-	reCRMSetupIntegration = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,63}$`)
 )
 
 // crmPaths are the values a template may name: the row's payload, the CRM
@@ -182,6 +149,10 @@ var crmPaths = map[string]bool{
 	"activity.title": true, "activity.text": true,
 	"stage.status": true, "stage.from": true, "stage.crm": true, "stage.crm_from": true,
 	"crm.owner_member_id": true,
+	// deal.id is the open deal ResolveCrmStage found (an HTTP update's
+	// path), deal.name the name a new deal gets (the company's, or the
+	// person's); stage.title a setup's stage to create.
+	"deal.id": true, "deal.name": true, "stage.title": true,
 }
 
 // CRMPaths returns the paths a template may name, sorted.
@@ -229,6 +200,14 @@ func ParseCRMMapping(raw string) (CRMMapping, error) {
 		if err := checkCRMVerb(CRMVerbDealStage, d.CRMVerbMapping, true); err != nil {
 			return m, err
 		}
+		if d.HTTP != nil {
+			if d.Tool != "" || d.CRMVerbMapping.HTTP != nil || d.Read != nil {
+				return m, invalid("mapping_json", "deal_stage: http (read, decide, write) or a tool, not both")
+			}
+			if err := checkCRMDealHTTP(*d.HTTP); err != nil {
+				return m, err
+			}
+		}
 		if d.Read != nil {
 			if err := checkCRMVerb(CRMVerbDealStage+".read", *d.Read, false); err != nil {
 				return m, err
@@ -244,54 +223,35 @@ func ParseCRMMapping(raw string) (CRMMapping, error) {
 		}
 	}
 	if m.Setup != nil {
-		if err := checkCRMSetup(*m.Setup); err != nil {
+		if err := checkCRMSetupBlock(*m.Setup); err != nil {
 			return m, err
 		}
 	}
 	return m, nil
 }
 
-// checkCRMSetup checks a setup block: every field, each of its shape.
-func checkCRMSetup(c CRMSetup) error {
-	field := func(reason string) error { return invalid("mapping_json", "setup: "+reason) }
-	email := strings.TrimSpace(c.OwnerEmail)
-	switch {
-	case !reCRMSetupIntegration.MatchString(c.Integration):
-		return field("integration is a catalog integration's id, like attio")
-	case email != c.OwnerEmail || len(email) < minCRMEmailLen || len(email) > maxCRMEmailLen ||
-		strings.Count(email, "@") != 1 || strings.HasPrefix(email, "@") || strings.HasSuffix(email, "@") ||
-		strings.ContainsAny(email, " \t\r\n<>,;\"()[]\\"):
-		return field("owner_email is the deals' owner's email address")
-	case c.Target != "objects" && c.Target != "lists":
-		return field("target is objects or lists")
-	case !reCRMSetupSlug.MatchString(c.Identifier):
-		return field("identifier is the object's or list's slug, like deals")
-	case !reCRMSetupSlug.MatchString(c.Attribute):
-		return field("attribute is the status attribute's slug, like stage")
-	}
-	return nil
-}
-
-// checkCRMTools holds a connector's tools to its CRM: an MCP connector's
-// to its own server's (mcp__<server_or_integration>__<tool>), and no
-// connector's to one of Reliant's own tools (a GTM tool, say), so a
+// checkCRMTools holds a connector's calls to its CRM: an MCP connector's
+// tools to its own server's (mcp__<server_or_integration>__<tool>) and no
+// HTTP; an HTTP connector (INTEGRATION on http) to HTTP requests only; and
+// no connector's to one of Reliant's own tools (a GTM tool, say), so a
 // mapping can never make the sync call anything but the CRM.
 func checkCRMTools(kind CRMConnectorKind, server string, m CRMMapping) error {
-	var tools []string
-	for _, v := range []*CRMVerbMapping{m.ContactUpsert, m.AccountUpsert, m.ActivityLog} {
-		if v != nil {
-			tools = append(tools, v.Tool)
-		}
-	}
+	verbs := []*CRMVerbMapping{m.ContactUpsert, m.AccountUpsert, m.ActivityLog}
 	if d := m.DealStage; d != nil {
-		tools = append(tools, d.Tool)
-		if d.Read != nil {
-			tools = append(tools, d.Read.Tool)
-		}
+		verbs = append(verbs, &d.CRMVerbMapping, d.Read)
 	}
+	httpConnector := kind == CRMConnectorIntegration && server == crmConnectorHTTP
 	prefix := "mcp__" + server + "__"
-	for _, t := range tools {
+	for _, v := range verbs {
+		if v == nil {
+			continue
+		}
+		t := v.Tool
 		switch {
+		case httpConnector && t != "":
+			return invalid("mapping_json", "an HTTP connector maps every verb as http, not a tool ("+strconvQuote(t)+")")
+		case !httpConnector && v.HTTP != nil:
+			return invalid("mapping_json", "only an HTTP connector (kind INTEGRATION, server_or_integration http) maps a verb as http")
 		case t == "":
 		case slicesContains(names.AllToolNames, t):
 			return invalid("mapping_json", strconvQuote(t)+" is one of Reliant's own tools, not the CRM's")
@@ -299,32 +259,49 @@ func checkCRMTools(kind CRMConnectorKind, server string, m CRMMapping) error {
 			return invalid("mapping_json", "an MCP connector calls its own server's tools, "+prefix+"<tool>, not "+strconvQuote(t))
 		}
 	}
+	if !httpConnector && ((m.DealStage != nil && m.DealStage.HTTP != nil) || m.Setup != nil) {
+		return invalid("mapping_json", "deal_stage.http and setup are an HTTP connector's (kind INTEGRATION, server_or_integration http)")
+	}
 	return nil
 }
 
-// checkCRMVerb checks one verb's tool and template. A deal stage may name
-// no tool (the instructions say how).
+// checkCRMVerb checks one verb's tool and template, or its request. A deal
+// stage may name neither (the instructions say how, or deal_stage.http).
 func checkCRMVerb(name string, v CRMVerbMapping, toolOptional bool) error {
 	field := func(reason string) error { return invalid("mapping_json", name+": "+reason) }
+	if v.HTTP != nil {
+		if v.Tool != "" || len(v.Args) > 0 {
+			return field("http or a tool and its args, not both")
+		}
+		return checkCRMHTTP(name, *v.HTTP, true)
+	}
 	switch {
 	case v.Tool == "" && len(v.Args) > 0:
 		return field("args need a tool")
 	case v.Tool == "" && !toolOptional:
-		return field("name the tool to call, or leave the verb out (the instructions are used)")
+		return field("name the tool to call (or the request, http), or leave the verb out (the instructions are used)")
 	case len(v.Tool) > maxCRMToolLen || (v.Tool != "" && !reCRMTool.MatchString(v.Tool)):
 		return field("the tool is a tool name, like mcp__<server>__<tool>")
-	case len(v.Args) > maxCRMTemplate:
-		return field(fmt.Sprintf("args are at most %d bytes", maxCRMTemplate))
 	}
 	if len(v.Args) == 0 {
 		return nil
 	}
+	return checkCRMTemplate(name+".args", v.Args)
+}
+
+// checkCRMTemplate checks a JSON template (a tool's args, a request's
+// body): an object, at most maxCRMTemplate bytes, naming known values.
+func checkCRMTemplate(name string, raw json.RawMessage) error {
+	field := func(reason string) error { return invalid("mapping_json", name+": "+reason) }
+	if len(raw) > maxCRMTemplate {
+		return field(fmt.Sprintf("at most %d bytes", maxCRMTemplate))
+	}
 	var tmpl any
-	if err := json.Unmarshal(v.Args, &tmpl); err != nil {
-		return field("args are not JSON: " + crmJSONError(err))
+	if err := json.Unmarshal(raw, &tmpl); err != nil {
+		return field("not JSON: " + crmJSONError(err))
 	}
 	if _, ok := tmpl.(map[string]any); !ok {
-		return field("args are a JSON object")
+		return field("a JSON object")
 	}
 	var bad string
 	if !walkCRMStrings(tmpl, 0, func(s string) bool {
@@ -337,7 +314,7 @@ func checkCRMVerb(name string, v CRMVerbMapping, toolOptional bool) error {
 		return true
 	}) {
 		if bad == "" {
-			return field("args nest too deep")
+			return field("nests too deep")
 		}
 		return field("unknown value {{" + bad + "}}; the values are " + strings.Join(CRMPaths(), ", "))
 	}
@@ -531,29 +508,31 @@ func renderCRM(m CRMMapping, instructions string, kind CRMOutboxKind, vars crmVa
 	verb := crmVerbOf(kind)
 	out := CRMRendered{Verb: verb}
 	if verb == CRMVerbDealStage {
-		status, _ := vars["stage.status"].(string)
-		var stage string
-		if m.DealStage != nil {
-			stage = m.DealStage.StageMap[status]
-		}
-		if crmStageUnsetValue(stage) {
+		var ok bool
+		vars, out.CRMStage, out.CRMStageFrom, ok = crmDealVars(m, vars)
+		if !ok {
+			status, _ := vars["stage.status"].(string)
 			out.SkipReason = "the CRM connector maps no CRM stage for " + status +
 				" (deal_stage.stage_map): a person sets it in GTM settings; until then a stage change is not synced"
 			return out
 		}
-		out.CRMStage = stage
-		vars = cloneVars(vars)
-		vars["stage.crm"] = stage
-		// The stage GTM set last: the from-status's, when it maps to one.
-		from, _ := vars["stage.from"].(string)
-		if fromStage := m.DealStage.StageMap[from]; from != "" && !crmStageUnsetValue(fromStage) {
-			out.CRMStageFrom = fromStage
-			vars["stage.crm_from"] = fromStage
-		}
 		out.CRMOwner, _ = vars["crm.owner_member_id"].(string)
+		if d := m.DealStage.HTTP; d != nil {
+			// Read the person's deals; ResolveCrmStage decides the write.
+			if out.CRMOwner == "" {
+				out.WaitingOn = "crm.owner_member_id"
+				return out
+			}
+			read, err := renderCRMHTTP(*d.Read, vars)
+			if err != nil {
+				return crmRenderFailed(out, err)
+			}
+			out.ReadCall = read
+			return out
+		}
 	}
 	v := m.verb(verb)
-	if v == nil || v.Tool == "" {
+	if v == nil || (v.Tool == "" && v.HTTP == nil) {
 		if strings.TrimSpace(instructions) == "" {
 			out.SkipReason = "the CRM connector maps no " + verb + " and has no instructions"
 			return out
@@ -576,7 +555,32 @@ func renderCRM(m CRMMapping, instructions string, kind CRMOutboxKind, vars crmVa
 	return out
 }
 
+// crmDealVars are a deal stage row's values with its stages resolved:
+// stage.crm (the stage its status maps to) and stage.crm_from (the stage
+// its from-status maps to: the stage GTM set last, when there is one).
+// ok is false when the status maps to no stage.
+func crmDealVars(m CRMMapping, vars crmVars) (out crmVars, stage, from string, ok bool) {
+	status, _ := vars["stage.status"].(string)
+	if m.DealStage != nil {
+		stage = m.DealStage.StageMap[status]
+	}
+	if crmStageUnsetValue(stage) {
+		return vars, "", "", false
+	}
+	out = cloneVars(vars)
+	out["stage.crm"] = stage
+	fromStatus, _ := vars["stage.from"].(string)
+	if f := m.DealStage.StageMap[fromStatus]; fromStatus != "" && !crmStageUnsetValue(f) {
+		from = f
+		out["stage.crm_from"] = f
+	}
+	return out, stage, from, true
+}
+
 func renderCRMCall(v CRMVerbMapping, vars crmVars) (*CRMCall, error) {
+	if v.HTTP != nil {
+		return renderCRMHTTP(*v.HTTP, vars)
+	}
 	args, err := renderCRMArgs(v.Args, vars)
 	if err != nil {
 		return nil, err

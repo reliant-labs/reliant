@@ -38,10 +38,10 @@ func (p pgStore) GetCRMOutbox(ctx context.Context, orgID, id string) (*store.Gtm
 // status from at attempts (ErrRevisionConflict otherwise).
 func (p pgStore) SettleCRMOutbox(ctx context.Context, row *store.GtmCrmOutbox, from CRMOutboxStatus, attempts int32) error {
 	res, err := p.db.Exec(ctx, `UPDATE gtm_crm_outbox
-		SET status = $1, attempts = $2, last_error = $3, crm_system = $4, crm_ref = $5, done_at = $6, updated_at = $7
+		SET status = $1, attempts = $2, last_error = $3, crm_system = $4, crm_ref = $5, done_at = $6, updated_at = $7, skipped_by = $12
 		WHERE org_id = $8 AND id = $9 AND status = $10 AND attempts = $11`,
 		row.Status, row.Attempts, row.LastError, row.CrmSystem, row.CrmRef, row.DoneAt, row.UpdatedAt,
-		row.OrgID, row.ID, string(from), attempts)
+		row.OrgID, row.ID, string(from), attempts, row.SkippedBy)
 	if err != nil {
 		return classifyCRM(err, "settle gtm crm outbox row")
 	}

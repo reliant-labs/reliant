@@ -119,7 +119,8 @@ type GTMService interface {
 	GetItemThread(ctx context.Context, actor gtm.Actor, in gtm.GetItemThreadInput) (gtm.ItemThread, error)
 	ListCrmOutbox(ctx context.Context, actor gtm.Actor, in gtm.ListCrmOutboxInput) (gtm.ListCrmOutboxResult, error)
 	AckCrmSync(ctx context.Context, actor gtm.Actor, in gtm.AckCrmSyncInput) (gtm.AckCrmSyncResult, error)
-	SetupCrmConnector(ctx context.Context, actor gtm.Actor, run gtm.EmailRun, in gtm.SetupCrmConnectorInput) (gtm.CRMSetupResult, error)
+	PlanCrmSetup(ctx context.Context, actor gtm.Actor, in gtm.PlanCrmSetupInput) (gtm.CRMSetupPlan, error)
+	ResolveCrmStage(ctx context.Context, actor gtm.Actor, in gtm.ResolveCrmStageInput) (gtm.CRMStageResolution, error)
 	// The reply watcher's step (gtm_reply_tools.go).
 	RecordReply(ctx context.Context, actor gtm.Actor, in gtm.RecordReplyInput) (gtm.RecordReplyResult, error)
 }
@@ -309,8 +310,7 @@ var gtmSafeSentinels = []error{
 	gtm.ErrAssetQuota, gtm.ErrAssetRejected, gtm.ErrAssetNotPending, gtm.ErrAssetNotUploaded,
 	gtm.ErrAssetUploadExpired, gtm.ErrAssetNotReady, gtm.ErrAssetStorageFailed, gtm.ErrObjectNotFound,
 	gtm.ErrCRMAlreadySettled, gtm.ErrCRMNotRetryable,
-	gtm.ErrCRMSetupUnavailable, gtm.ErrCRMNoSetup, gtm.ErrCRMOwnerNotFound, gtm.ErrCRMNotConnected,
-	gtm.ErrCRMNotRunOwner, gtm.ErrCRMRefused,
+	gtm.ErrCRMNoSetup, gtm.ErrCRMOwnerUnset, gtm.ErrCRMOwnerNotFound, gtm.ErrCRMSetupIncomplete, gtm.ErrCRMNotHTTPStage,
 	gtm.ErrAutoNotApplied, gtm.ErrRecipientSuppressed, gtm.ErrContactSuppressed, gtm.ErrFromNotSendable,
 }
 

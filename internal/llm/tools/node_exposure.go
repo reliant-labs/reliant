@@ -76,6 +76,17 @@ var nodeExposedTools = []NodeExposure{
 	// the reply state, never the text. A message that matches nothing is
 	// matched=false and stores nothing.
 	{Tool: ToolRecordGtmReply, OutputType: reflect.TypeOf(RecordGtmReplyOutput{})},
+	// The CRM sync's steps (gtm_crm_tools.go): "set the CRM up, then push
+	// each pending row to it" is the gtm-crm-sync workflow, a graph of
+	// invoke_tool nodes and http/request actions with no model. The tools
+	// call nothing: they decide what the workflow's requests are (each a
+	// path relative to the origin the workflow's own definition holds) and
+	// record what the CRM answered. The key is a workflow secret, which no
+	// tool and no step's data ever holds.
+	{Tool: ToolPlanGtmCrmSetup, OutputType: reflect.TypeOf(PlanGtmCrmSetupOutput{})},
+	{Tool: ToolListGtmCrmOutbox, OutputType: reflect.TypeOf(ListGtmCrmOutboxOutput{})},
+	{Tool: ToolResolveGtmCrmStage, OutputType: reflect.TypeOf(ResolveGtmCrmStageOutput{})},
+	{Tool: ToolAckGtmCrmSync, OutputType: reflect.TypeOf(AckGtmCrmSyncOutput{})},
 }
 
 // NodeExposedTools returns every tool that opted in to node exposure, ordered

@@ -30655,6 +30655,22 @@
             {
               "name": "arguments_json",
               "kind": "string"
+            },
+            {
+              "name": "method",
+              "kind": "string"
+            },
+            {
+              "name": "path",
+              "kind": "string"
+            },
+            {
+              "name": "body_json",
+              "kind": "string"
+            },
+            {
+              "name": "id_path",
+              "kind": "string"
             }
           ],
           "reliant.v1.GtmCrmConnector": [

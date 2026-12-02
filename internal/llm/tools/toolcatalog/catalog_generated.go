@@ -11,6 +11,7 @@ var generatedToolParams = map[string]ToolParams{
 			"crm_system": {},
 			"error":      {},
 			"id":         {},
+			"response":   {},
 			"status":     {},
 		},
 		Unbindable: map[string]string{},
@@ -1258,6 +1259,14 @@ var generatedToolParams = map[string]ToolParams{
 		},
 		Unbindable: map[string]string{},
 	},
+	"plan_gtm_crm_setup": {
+		Bindable: map[string]struct{}{
+			"members":     {},
+			"owner_email": {},
+			"statuses":    {},
+		},
+		Unbindable: map[string]string{},
+	},
 	"present_image": {
 		Bindable: map[string]struct{}{
 			"caption": {},
@@ -1344,6 +1353,14 @@ var generatedToolParams = map[string]ToolParams{
 	"request_machine": {
 		Bindable: map[string]struct{}{
 			"reason": {},
+		},
+		Unbindable: map[string]string{},
+	},
+	"resolve_gtm_crm_stage": {
+		Bindable: map[string]struct{}{
+			"error":    {},
+			"id":       {},
+			"response": {},
 		},
 		Unbindable: map[string]string{},
 	},
@@ -1556,12 +1573,6 @@ var generatedToolParams = map[string]ToolParams{
 			"expected_revision": {},
 			"reason":            {},
 			"status":            {},
-		},
-		Unbindable: map[string]string{},
-	},
-	"setup_gtm_crm_connector": {
-		Bindable: map[string]struct{}{
-			"connector_id": {},
 		},
 		Unbindable: map[string]string{},
 	},
@@ -1980,8 +1991,10 @@ var generatedFeatureGated = map[string]string{
 	"list_gtm_prospects":        "gtm",
 	"list_gtm_strategies":       "gtm",
 	"list_gtm_strategy_library": "gtm",
+	"plan_gtm_crm_setup":        "gtm",
 	"read_product_analytics":    "gtm",
 	"record_gtm_reply":          "gtm",
+	"resolve_gtm_crm_stage":     "gtm",
 	"save_gtm_angle":            "gtm",
 	"save_gtm_campaign":         "gtm",
 	"save_gtm_channel":          "gtm",
@@ -1992,7 +2005,6 @@ var generatedFeatureGated = map[string]string{
 	"save_gtm_strategy":         "gtm",
 	"send_gtm_email":            "gtm",
 	"set_gtm_prospect_status":   "gtm",
-	"setup_gtm_crm_connector":   "gtm",
 	"update_gtm_campaign_step":  "gtm",
 }
 

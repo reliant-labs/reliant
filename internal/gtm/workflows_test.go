@@ -319,11 +319,11 @@ func TestWorkflowTemplates(t *testing.T) {
 			assert.Empty(t, tpl.DefaultMachinePoolID)
 		}
 		assert.Equal(t, map[string]bool{
-			"prospect-finder": true, "crm-sync": true,
+			"prospect-finder": true, "crm-sync": false,
 			"drafter": false, "reply-watcher": false, "follow-up-sender": false, "blog-publisher": false,
 		}, mcp)
 		assert.Equal(t, map[string]bool{
-			"prospect-finder": true, "crm-sync": true, "blog-publisher": true,
+			"prospect-finder": true, "crm-sync": false, "blog-publisher": true,
 			"drafter": false, "reply-watcher": false, "follow-up-sender": false,
 		}, machine)
 		assert.Equal(t, map[string][]string{"reply-watcher": {"record_gtm_reply"}, "crm-sync": {"list_gtm_crm_outbox"}}, missing)
@@ -462,14 +462,29 @@ func TestDefaultWorkflowTemplatesShape(t *testing.T) {
 			if d.Purpose == WorkflowReplyWatcher {
 				assert.NotContains(t, d.Definition, "campaign_id", "one per mailbox: no campaign to name")
 				assert.Contains(t, d.DescriptionMD, "stored where every member of the org can read them")
-			} else {
+			} else if d.Purpose != WorkflowCRMSync {
+				// The CRM sync drains the org's outbox: it names no campaign.
 				assert.Contains(t, d.Definition, "{{ inputs.campaign_id }}")
 			}
 			// The CRM sync drains the org's outbox: no campaign's brief.
 			if d.Purpose != WorkflowReplyWatcher && d.Purpose != WorkflowCRMSync {
 				assert.Contains(t, d.Definition, "get_gtm_campaign_brief", "a run reads the brief first")
 			}
-			lower := strings.ToLower(d.Definition + d.DescriptionMD)
+			text := d.Definition + d.DescriptionMD
+			if d.Purpose == WorkflowCRMSync {
+				// The one exception, by decision: the CRM sync calls one CRM's
+				// REST API with one hosted secret, and both are literals of
+				// its definition (the origin must be, so no step can choose
+				// the host the key goes to; a secret reference must be, the
+				// validator refuses an expression). Nothing else vendor- or
+				// org-specific is allowed in it. (http/request@1 is the action it
+				// runs, whose version the "@" check would otherwise refuse.)
+				for _, literal := range []string{"https://api.attio.com/v2", "ATTIO_SECRET", "http/request@1"} {
+					require.Contains(t, text, literal)
+					text = strings.ReplaceAll(text, literal, "")
+				}
+			}
+			lower := strings.ToLower(text)
 			for _, specific := range []string{"attio", "hubspot", "reliantlabs", "reliant-labs", "@"} {
 				assert.NotContains(t, lower, specific)
 			}

@@ -257,11 +257,21 @@ func (GtmCrmConnectorSource) EnumDescriptor() ([]byte, []int) {
 // GtmCrmCall is one tool call rendered from a connector's mapping.
 type GtmCrmCall struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// The tool to call, e.g. mcp__attio__upsert-record.
+	// An MCP connector's call: the tool to call, e.g. mcp__crm__upsert.
 	Tool string `protobuf:"bytes,1,opt,name=tool,proto3" json:"tool,omitempty"`
 	// Its arguments, a JSON object. Every value is data copied from the row
 	// (never instructions).
 	ArgumentsJson string `protobuf:"bytes,2,opt,name=arguments_json,json=argumentsJson,proto3" json:"arguments_json,omitempty"`
+	// An HTTP connector's call: the request to the CRM's API. path is
+	// relative to the API's origin, which only the CRM sync workflow's own
+	// definition holds (values in it are path-escaped; it can name no host).
+	Method string `protobuf:"bytes,3,opt,name=method,proto3" json:"method,omitempty"`
+	Path   string `protobuf:"bytes,4,opt,name=path,proto3" json:"path,omitempty"`
+	// The JSON body (data copied from the row).
+	BodyJson string `protobuf:"bytes,5,opt,name=body_json,json=bodyJson,proto3" json:"body_json,omitempty"`
+	// Where the CRM's answer holds the record's id (a dot path), which the
+	// acknowledgement reads.
+	IdPath        string `protobuf:"bytes,6,opt,name=id_path,json=idPath,proto3" json:"id_path,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -306,6 +316,34 @@ func (x *GtmCrmCall) GetTool() string {
 func (x *GtmCrmCall) GetArgumentsJson() string {
 	if x != nil {
 		return x.ArgumentsJson
+	}
+	return ""
+}
+
+func (x *GtmCrmCall) GetMethod() string {
+	if x != nil {
+		return x.Method
+	}
+	return ""
+}
+
+func (x *GtmCrmCall) GetPath() string {
+	if x != nil {
+		return x.Path
+	}
+	return ""
+}
+
+func (x *GtmCrmCall) GetBodyJson() string {
+	if x != nil {
+		return x.BodyJson
+	}
+	return ""
+}
+
+func (x *GtmCrmCall) GetIdPath() string {
+	if x != nil {
+		return x.IdPath
 	}
 	return ""
 }
@@ -624,10 +662,14 @@ type GtmCrmConnector struct {
 	// The CRM's name, recorded as crm_system on what it syncs, e.g. "attio".
 	CrmSystem string `protobuf:"bytes,6,opt,name=crm_system,json=crmSystem,proto3" json:"crm_system,omitempty"`
 	// The field templates, a JSON object with optional verbs contact_upsert,
-	// account_upsert, activity_log (each {tool, args}) and deal_stage
-	// ({tool, args, read: {tool, args}, stage_map: {SENT, REPLIED, MEETING,
-	// NOT_A_FIT}}), and setup ({integration, owner_email, target, identifier,
-	// attribute}: what the connector's setup ensures in the CRM).
+	// account_upsert, activity_log (each {tool, args} for an MCP connector,
+	// or {http: {method, path, body, id_path}} for an HTTP one: kind
+	// INTEGRATION, server_or_integration http) and deal_stage ({tool, args,
+	// read: {tool, args}} or {http: {read, update, create, list_path,
+	// id_path, stage_path, closed_stages}}, and stage_map: {SENT, REPLIED,
+	// MEETING, NOT_A_FIT}), and an HTTP connector's setup ({statuses,
+	// create_status, members}: the deal stages and owner the CRM sync
+	// workflow ensures). A path is relative to the CRM's API origin.
 	// In args a string "{{path}}" is replaced by that value of the row (a
 	// list stays a list); "{{path}}" inside a longer string by its text;
 	// "{{path?}}" may be empty. Values are inserted as data and never read as
@@ -643,7 +685,7 @@ type GtmCrmConnector struct {
 	UpdatedBy string                 `protobuf:"bytes,12,opt,name=updated_by,json=updatedBy,proto3" json:"updated_by,omitempty"`
 	CreatedAt *timestamppb.Timestamp `protobuf:"bytes,13,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
 	UpdatedAt *timestamppb.Timestamp `protobuf:"bytes,14,opt,name=updated_at,json=updatedAt,proto3" json:"updated_at,omitempty"`
-	// What the connector's setup (the setup_gtm_crm_connector tool) found and
+	// What the connector's setup (the CRM sync workflow's plan_gtm_crm_setup) found and
 	// made in the CRM, a JSON object: owner_email, owner_member_id, stages
 	// (title to the CRM's id), setup_at. "{}" before it ran. Written only by
 	// the setup; an edit of the connector keeps it.
@@ -1865,11 +1907,15 @@ var File_reliant_v1_gtm_crm_proto protoreflect.FileDescriptor
 const file_reliant_v1_gtm_crm_proto_rawDesc = "" +
 	"\n" +
 	"\x18reliant/v1/gtm_crm.proto\x12\n" +
-	"reliant.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"G\n" +
+	"reliant.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\xa9\x01\n" +
 	"\n" +
 	"GtmCrmCall\x12\x12\n" +
 	"\x04tool\x18\x01 \x01(\tR\x04tool\x12%\n" +
-	"\x0earguments_json\x18\x02 \x01(\tR\rargumentsJson\"\xce\x02\n" +
+	"\x0earguments_json\x18\x02 \x01(\tR\rargumentsJson\x12\x16\n" +
+	"\x06method\x18\x03 \x01(\tR\x06method\x12\x12\n" +
+	"\x04path\x18\x04 \x01(\tR\x04path\x12\x1b\n" +
+	"\tbody_json\x18\x05 \x01(\tR\bbodyJson\x12\x17\n" +
+	"\aid_path\x18\x06 \x01(\tR\x06idPath\"\xce\x02\n" +
 	"\x0eGtmCrmRendered\x12\x12\n" +
 	"\x04verb\x18\x01 \x01(\tR\x04verb\x12*\n" +
 	"\x04call\x18\x02 \x01(\v2\x16.reliant.v1.GtmCrmCallR\x04call\x123\n" +

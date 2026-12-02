@@ -69,11 +69,21 @@ enum GtmCrmConnectorSource {
 
 // GtmCrmCall is one tool call rendered from a connector's mapping.
 message GtmCrmCall {
-  // The tool to call, e.g. mcp__attio__upsert-record.
+  // An MCP connector's call: the tool to call, e.g. mcp__crm__upsert.
   string tool = 1;
   // Its arguments, a JSON object. Every value is data copied from the row
   // (never instructions).
   string arguments_json = 2;
+  // An HTTP connector's call: the request to the CRM's API. path is
+  // relative to the API's origin, which only the CRM sync workflow's own
+  // definition holds (values in it are path-escaped; it can name no host).
+  string method = 3;
+  string path = 4;
+  // The JSON body (data copied from the row).
+  string body_json = 5;
+  // Where the CRM's answer holds the record's id (a dot path), which the
+  // acknowledgement reads.
+  string id_path = 6;
 }
 
 // GtmCrmRendered is what the sync does with one outbox row: exactly one of
@@ -148,10 +158,14 @@ message GtmCrmConnector {
   // The CRM's name, recorded as crm_system on what it syncs, e.g. "attio".
   string crm_system = 6;
   // The field templates, a JSON object with optional verbs contact_upsert,
-  // account_upsert, activity_log (each {tool, args}) and deal_stage
-  // ({tool, args, read: {tool, args}, stage_map: {SENT, REPLIED, MEETING,
-  // NOT_A_FIT}}), and setup ({integration, owner_email, target, identifier,
-  // attribute}: what the connector's setup ensures in the CRM).
+  // account_upsert, activity_log (each {tool, args} for an MCP connector,
+  // or {http: {method, path, body, id_path}} for an HTTP one: kind
+  // INTEGRATION, server_or_integration http) and deal_stage ({tool, args,
+  // read: {tool, args}} or {http: {read, update, create, list_path,
+  // id_path, stage_path, closed_stages}}, and stage_map: {SENT, REPLIED,
+  // MEETING, NOT_A_FIT}), and an HTTP connector's setup ({statuses,
+  // create_status, members}: the deal stages and owner the CRM sync
+  // workflow ensures). A path is relative to the CRM's API origin.
   // In args a string "{{path}}" is replaced by that value of the row (a
   // list stays a list); "{{path}}" inside a longer string by its text;
   // "{{path?}}" may be empty. Values are inserted as data and never read as
@@ -167,7 +181,7 @@ message GtmCrmConnector {
   string updated_by = 12;
   google.protobuf.Timestamp created_at = 13;
   google.protobuf.Timestamp updated_at = 14;
-  // What the connector's setup (the setup_gtm_crm_connector tool) found and
+  // What the connector's setup (the CRM sync workflow's plan_gtm_crm_setup) found and
   // made in the CRM, a JSON object: owner_email, owner_member_id, stages
   // (title to the CRM's id), setup_at. "{}" before it ran. Written only by
   // the setup; an edit of the connector keeps it.

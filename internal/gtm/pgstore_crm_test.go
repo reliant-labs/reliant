@@ -120,6 +120,24 @@ func TestPGStoreCRM(t *testing.T) {
 		require.ErrorIs(t, st.SetCRMConnectorSetupState(ctx, orgB, "nope", []byte(`{}`)), ErrNotFound)
 	})
 
+	t.Run("a settlement records which upsert skipped a row", func(t *testing.T) {
+		rows, err := st.ListCRMOutbox(ctx, orgA, CRMPending, 10, 0)
+		require.NoError(t, err)
+		require.NotEmpty(t, rows)
+		r := rows[0]
+		now := time.Now().UTC()
+		r.Status, r.DoneAt, r.UpdatedAt, r.SkippedBy, r.LastError = string(CRMSkipped), &now, now, "upsert-1", "skipped with its upsert"
+		require.NoError(t, st.SettleCRMOutbox(ctx, r, CRMPending, r.Attempts))
+		got, err := st.GetCRMOutbox(ctx, orgA, r.ID)
+		require.NoError(t, err)
+		assert.Equal(t, "upsert-1", got.SkippedBy)
+		got.Status, got.DoneAt, got.SkippedBy, got.LastError = string(CRMPending), nil, "", ""
+		require.NoError(t, st.SettleCRMOutbox(ctx, got, CRMSkipped, got.Attempts))
+		back, err := st.GetCRMOutbox(ctx, orgA, r.ID)
+		require.NoError(t, err)
+		assert.Equal(t, []string{string(CRMPending), ""}, []string{back.Status, back.SkippedBy})
+	})
+
 	t.Run("the setup's state survives a person's edit and a seed refresh", func(t *testing.T) {
 		list, err := svc.ListCrmConnectors(ctx, person)
 		require.NoError(t, err)

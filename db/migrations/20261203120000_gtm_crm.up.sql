@@ -69,7 +69,7 @@ CREATE TABLE gtm_crm_connectors (
     mapping JSONB NOT NULL DEFAULT '{}'
         CONSTRAINT gtm_crm_connectors_mapping_object CHECK (jsonb_typeof(mapping) = 'object' AND octet_length(mapping::text) <= 65536),
     instructions_md TEXT NOT NULL DEFAULT '' CONSTRAINT gtm_crm_connectors_instructions_len CHECK (char_length(instructions_md) <= 20000),
-    -- What the connector's setup (setup_gtm_crm_connector) found and made in
+    -- What the connector's setup (the CRM sync workflow, plan_gtm_crm_setup) found and made in
     -- the CRM (gtm.CRMSetupState): the deals' owner's CRM member id, the
     -- pipeline stages' ids. Written by the setup, never by a person's edit,
     -- and no revision: it is the CRM's state, not the connector's config.
@@ -116,6 +116,10 @@ CREATE TABLE gtm_crm_outbox (
     -- The CRM and its record or activity id the sync acknowledged.
     crm_system TEXT NOT NULL DEFAULT '' CHECK (char_length(crm_system) <= 64),
     crm_ref TEXT NOT NULL DEFAULT '' CHECK (char_length(crm_ref) <= 200),
+    -- The upsert row whose settling without a CRM id skipped this one
+    -- (it waited on that record's id); retrying the upsert puts back the
+    -- rows that name it. '' for none.
+    skipped_by TEXT NOT NULL DEFAULT '' CHECK (char_length(skipped_by) <= 64),
     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     -- When it was settled (DONE, FAILED or SKIPPED); NULL while PENDING.

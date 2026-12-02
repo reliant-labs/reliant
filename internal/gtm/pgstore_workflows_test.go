@@ -88,7 +88,7 @@ func TestPGStoreWorkflows(t *testing.T) {
 		require.NoError(t, err)
 		require.Len(t, res.Templates, len(DefaultWorkflowTemplates()))
 		for _, tpl := range res.Templates {
-			assert.Equal(t, tpl.Key == "prospect-finder" || tpl.Key == "crm-sync", tpl.NeedsMCP, tpl.Key)
+			assert.Equal(t, tpl.Key == "prospect-finder", tpl.NeedsMCP, tpl.Key)
 			assert.Equal(t, tpl.NeedsMCP || tpl.Key == "blog-publisher", tpl.NeedsMachine, tpl.Key)
 			assert.Empty(t, tpl.DefaultMachinePoolID, tpl.Key)
 		}

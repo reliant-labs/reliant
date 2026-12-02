@@ -59,9 +59,10 @@ var featureGatedTools = map[string]featuregate.Feature{
 	// A sent email's stored thread (gtm_thread_tools.go).
 	ToolGetGtmThread: featuregate.GTM,
 	// The CRM sync (gtm_crm_tools.go).
-	ToolListGtmCrmOutbox:     featuregate.GTM,
-	ToolAckGtmCrmSync:        featuregate.GTM,
-	ToolSetupGtmCrmConnector: featuregate.GTM,
+	ToolListGtmCrmOutbox:   featuregate.GTM,
+	ToolAckGtmCrmSync:      featuregate.GTM,
+	ToolPlanGtmCrmSetup:    featuregate.GTM,
+	ToolResolveGtmCrmStage: featuregate.GTM,
 	// The reply watcher's step (gtm_reply_tools.go).
 	ToolRecordGtmReply: featuregate.GTM,
 }

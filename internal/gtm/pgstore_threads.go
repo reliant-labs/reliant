@@ -48,6 +48,23 @@ func (p pgStore) PutEmailMessages(ctx context.Context, rows []*store.GtmEmailMes
 	return int(n), nil
 }
 
+func (p pgStore) HeldEmailMessageIDs(ctx context.Context, orgID string, gmailIDs []string) ([]string, error) {
+	if len(gmailIDs) == 0 {
+		return nil, nil
+	}
+	rows, err := store.ListGtmEmailMessage(ctx, p.db,
+		orm.WhereEq(store.GtmEmailMessageFieldOrgID, orgID),
+		orm.WhereIn(store.GtmEmailMessageFieldGmailMessageID, gmailIDs))
+	if err != nil {
+		return nil, fmt.Errorf("list held gtm email messages: %w", err)
+	}
+	out := make([]string, 0, len(rows))
+	for _, r := range rows {
+		out = append(out, r.GmailMessageID)
+	}
+	return out, nil
+}
+
 func (p pgStore) ListEmailMessages(ctx context.Context, orgID, itemID string, limit int) ([]*store.GtmEmailMessage, error) {
 	// The newest limit, read newest first and returned oldest first.
 	rows, err := store.ListGtmEmailMessage(ctx, p.db,

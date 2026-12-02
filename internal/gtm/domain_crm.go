@@ -87,37 +87,35 @@ var (
 	// ErrTooManyCRMConnectors is a connector past MaxCRMConnectors
 	// (ResourceExhausted).
 	ErrTooManyCRMConnectors = svcerr.ResourceExhausted("the org has as many CRM connectors as it may")
-	// ErrCRMSetupUnavailable is a connector setup on a server that cannot
-	// call a CRM (no CRMActions: only the agent's worker can) (Unavailable).
-	ErrCRMSetupUnavailable = svcerr.Unavailable("setting up a CRM connector is unavailable here")
 	// ErrCRMNoSetup is a setup of a connector whose mapping has no setup
-	// block (FailedPrecondition).
-	ErrCRMNoSetup = svcerr.FailedPrecondition("this CRM connector has no setup block (mapping_json.setup); a person adds one in GTM settings")
-	// ErrCRMNotConnected is a setup whose run's owner has no usable saved
-	// connection for the setup's integration (FailedPrecondition).
-	ErrCRMNotConnected = svcerr.FailedPrecondition("you have no usable connection for the CRM's integration: save its API key in Settings > Connections first")
-	// ErrCRMNotRunOwner is a setup whose run is not the acting user's, in
-	// the acting org (PermissionDenied). Nothing was called.
-	ErrCRMNotRunOwner = svcerr.PermissionDenied("the run this CRM setup would run in is not yours in this organization; nothing was called")
-	// ErrCRMRefused is a setup call the CRM refused (FailedPrecondition);
-	// a *CRMRefusalError says how.
-	ErrCRMRefused = svcerr.FailedPrecondition("the CRM refused the connector's setup")
+	// block, or no enabled connector to set up (FailedPrecondition).
+	ErrCRMNoSetup = svcerr.FailedPrecondition("the enabled CRM connector has no setup block (mapping_json.setup), or no connector is enabled; a person enables an HTTP connector with one in GTM settings")
+	// ErrCRMOwnerUnset is a setup with no owner_email: the CRM sync
+	// workflow's input (InvalidArgument).
+	ErrCRMOwnerUnset = svcerr.InvalidArgument("the deals' owner is not set: a person sets the gtm-crm-sync workflow's owner_email input to the CRM member who owns the deals GTM creates")
+	// ErrCRMOwnerNotFound is a setup whose owner_email is no active member
+	// of the CRM workspace (FailedPrecondition).
+	ErrCRMOwnerNotFound = svcerr.FailedPrecondition("the CRM workspace has no active member with the workflow's owner_email; a person invites them in the CRM, or changes the gtm-crm-sync workflow's owner_email input")
+	// ErrCRMSetupIncomplete is a setup recorded while a stage it needs is
+	// still missing or archived in the CRM (FailedPrecondition).
+	ErrCRMSetupIncomplete = svcerr.FailedPrecondition("the CRM still lacks a deal stage the connector's stage map names (missing, or archived: a person restores an archived one in the CRM)")
+	// ErrCRMNotHTTPStage is a stage resolution of a row that is no deal
+	// stage, or with a connector that maps none over HTTP
+	// (FailedPrecondition).
+	ErrCRMNotHTTPStage = svcerr.FailedPrecondition("only a PENDING deal stage row of an HTTP connector (deal_stage.http) is resolved")
 )
 
-// CRMRefusalError is a setup call the CRM refused, worded by the
-// integration manifest's error rules (internal/integrations/catalog: the
-// wording an agent sees for any integration action's refusal, the
-// credential scrubbed out). It wraps ErrCRMRefused.
-type CRMRefusalError struct{ Detail string }
-
-func (e *CRMRefusalError) Error() string        { return ErrCRMRefused.Error() + ": " + e.Detail }
-func (e *CRMRefusalError) Unwrap() error        { return ErrCRMRefused }
-func (e *CRMRefusalError) CallerDetail() string { return e.Detail }
-
-// CRMCall is one tool call rendered from a connector's mapping.
+// CRMCall is one call rendered from a connector's mapping: a tool call
+// (Tool, Arguments: an MCP connector's), or a request to the CRM's API
+// (Method, a Path relative to its origin, Body, and IDPath, where the
+// response holds the record's id: an HTTP connector's).
 type CRMCall struct {
 	Tool      string
 	Arguments json.RawMessage
+	Method    string
+	Path      string
+	Body      json.RawMessage
+	IDPath    string
 }
 
 // CRMRendered is what the sync does with a row: exactly one of Call (after
@@ -181,20 +179,46 @@ type CRMSetupState struct {
 	SetupAt *time.Time        `json:"setup_at,omitempty"`
 }
 
-// SetupCrmConnectorInput is the input to Service.SetupCrmConnector:
-// ConnectorID "" is the enabled connector when it has a setup block, else
-// the org's one connector with one.
-type SetupCrmConnectorInput struct {
-	ConnectorID string
+// PlanCrmSetupInput is the input to Service.PlanCrmSetup: the deals'
+// owner's email (the workflow's owner_email input), and the CRM's answers
+// to the setup's reads (none: only say whether a setup is needed).
+type PlanCrmSetupInput struct {
+	OwnerEmail        string
+	Statuses, Members json.RawMessage
 }
 
-// CRMSetupResult is what a setup did: the stages it created, those the CRM
-// had, those it has archived (never recreated: a person restores one in
-// the CRM), and the owner it found.
-type CRMSetupResult struct {
-	Connector                  CRMConnector
-	Created, Present, Archived []string
-	OwnerEmail, OwnerMemberID  string
+// CRMSetupPlan is PlanCrmSetup's answer. Without the reads: Needed, and
+// the reads to make (StatusesPath, MembersPath, relative to the CRM's API
+// origin). With them: the stages to create (Create), the owner found, the
+// stages the CRM has archived (never recreated), and Recorded when nothing
+// was left to create, so the setup's state was written.
+type CRMSetupPlan struct {
+	ConnectorID               string
+	Needed                    bool
+	StatusesPath, MembersPath string
+	Create                    []CRMCall
+	Present, Archived         []string
+	OwnerMemberID             string
+	Recorded                  bool
+}
+
+// ResolveCrmStageInput is the input to Service.ResolveCrmStage: a deal
+// stage row and the CRM's answer to its read (or the read's error).
+type ResolveCrmStageInput struct {
+	ID       string
+	Response json.RawMessage
+	Error    string
+}
+
+// CRMStageResolution is what GTM decided for a deal stage row: Call, the
+// write to make, then acknowledge with its response; or the row settled
+// (Settled: DONE when the deal is at the stage already, SKIPPED when a
+// person set its stage or there is nothing to close, with Reason).
+type CRMStageResolution struct {
+	Row     CRMOutboxRow
+	Call    *CRMCall
+	Settled bool
+	Reason  string
 }
 
 // Settings are the org's GTM settings. Revision 0 is the defaults.
@@ -238,6 +262,9 @@ type AckCrmSyncInput struct {
 	Status CRMOutboxStatus
 	// CRMSystem "" is the enabled connector's.
 	CRMSystem, CRMRef, Error string
+	// Response is the CRM's answer to an HTTP connector's call (DONE with
+	// no CRMRef): the record's id is read at the call's id_path.
+	Response json.RawMessage
 }
 
 // AckCrmSyncResult is the row as settled; AlreadySettled when the

@@ -10,8 +10,6 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-
-	"github.com/reliant-labs/reliant/internal/integrations/catalog"
 )
 
 func mustMapping(t *testing.T, raw string) CRMMapping {
@@ -168,9 +166,9 @@ func TestRenderCRM_DealStage(t *testing.T) {
 	})
 }
 
-// Every seed is a valid connector, and the Attio one renders every kind of
-// the sample row to a call (but the deal stage, which its instructions do,
-// with the stages resolved).
+// Every seed is a valid connector, and the Attio one (an HTTP connector)
+// renders every kind of the sample row to a request (the deal stage to its
+// read), each path relative to the API's origin.
 func TestCRMSeeds(t *testing.T) {
 	require.NotEmpty(t, defaultCRMConnectors)
 	var attio *crmSeed
@@ -181,30 +179,44 @@ func TestCRMSeeds(t *testing.T) {
 		}
 	}
 	require.NotNil(t, attio)
+	assert.Equal(t, []string{string(CRMConnectorIntegration), crmConnectorHTTP}, []string{attio.Kind, attio.ServerOrIntegration})
 	m := mustMapping(t, string(attio.Mapping))
 	for _, kind := range CRMOutboxKinds {
 		id, p := crmSample(kind)
-		r := renderCRM(m, attio.InstructionsMD, kind, crmVarsOf(id, kind, p.At, p, "rec-person", "rec-company"))
+		vars := crmVarsOf(id, kind, p.At, p, "rec-person", "rec-company")
+		vars["crm.owner_member_id"] = "wm-1"
+		r := renderCRM(m, attio.InstructionsMD, kind, vars)
 		if kind == CRMStageChange {
-			assert.Equal(t, attio.InstructionsMD, r.InstructionsMD)
+			require.NotNil(t, r.ReadCall, "%+v", r)
+			assert.Nil(t, r.Call, "GTM decides the write after the read")
+			assert.Equal(t, []string{"POST", "/objects/deals/records/query"}, []string{r.ReadCall.Method, r.ReadCall.Path})
+			assert.Contains(t, string(r.ReadCall.Body), `"target_record_id":"rec-person"`)
 			assert.Equal(t, []string{"Meeting booked", "Replied"}, []string{r.CRMStage, r.CRMStageFrom}, "the sample moves REPLIED to MEETING")
 			continue
 		}
 		require.NotNil(t, r.Call, "%s: %+v", kind, r)
-		assert.True(t, strings.HasPrefix(r.Call.Tool, "mcp__attio__"), r.Call.Tool)
+		assert.Empty(t, r.Call.Tool)
+		assert.True(t, strings.HasPrefix(r.Call.Path, "/"), r.Call.Path)
+		assert.NotEmpty(t, r.Call.IDPath)
 	}
 	id, p := crmSample(CRMContactUpsert)
-	args := decodeArgs(t, renderCRM(m, "", CRMContactUpsert, crmVarsOf(id, CRMContactUpsert, p.At, p, "", "")).Call)
-	assert.Equal(t, "people", args["object"])
-	assert.Equal(t, "Example, Ada", args["values"].(map[string]any)["name"])
+	r := renderCRM(m, "", CRMContactUpsert, crmVarsOf(id, CRMContactUpsert, p.At, p, "", ""))
+	require.NotNil(t, r.Call)
+	assert.Equal(t, []string{"PUT", "/objects/people/records?matching_attribute=email_addresses", "data.id.record_id"}, []string{r.Call.Method, r.Call.Path, r.Call.IDPath})
+	var body map[string]any
+	require.NoError(t, json.Unmarshal(r.Call.Body, &body))
+	values := body["data"].(map[string]any)["values"].(map[string]any)
+	assert.Equal(t, "Example, Ada", values["name"])
+	assert.Equal(t, []any{"ada@example.com"}, values["email_addresses"])
+	assert.Equal(t, []any{"example.com"}, values["company"], "the company by its domain")
 
-	// The owner's decisions, as data: the stage map, Won left to a person,
-	// the deals' owner.
+	// The owner's decisions, as data: the stage map, Won left to a person;
+	// the deals' owner is the workflow's input, never in this public seed.
 	assert.Equal(t, map[string]string{"SENT": "Contacted", "REPLIED": "Replied", "MEETING": "Meeting booked", "NOT_A_FIT": "Lost: not a fit"}, m.DealStage.StageMap)
 	require.NotNil(t, m.Setup)
-	assert.Equal(t, CRMSetup{Integration: "attio", OwnerEmail: "jared@reliantlabs.io", Target: "objects", Identifier: "deals", Attribute: "stage"}, *m.Setup)
-	for _, a := range []string{crmSetupListStatuses, crmSetupCreateStatus, crmSetupListMembers} {
-		_, err := catalog.MustBuiltin().Resolve(m.Setup.uses(a))
-		require.NoError(t, err, "the setup's integration provides %s", a)
+	assert.NotContains(t, string(attio.Mapping)+attio.InstructionsMD, "@reliantlabs", "no person's address in a public seed")
+	for _, scope := range []string{"record_permission:read-write", "object_configuration:read-write", "note:read-write", "user_management:read"} {
+		assert.Contains(t, attio.InstructionsMD, scope)
 	}
+	assert.Contains(t, attio.InstructionsMD, "reliant forge env secret allow --env prod --workflow gtm-crm-sync --project <Reliant project id> ATTIO_SECRET")
 }

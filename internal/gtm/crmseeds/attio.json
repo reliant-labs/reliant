@@ -1,50 +1,63 @@
 {
   "key": "attio",
-  "version": 2,
+  "version": 3,
   "name": "Attio",
-  "kind": "GTM_CRM_CONNECTOR_KIND_MCP",
-  "server_or_integration": "attio",
+  "kind": "GTM_CRM_CONNECTOR_KIND_INTEGRATION",
+  "server_or_integration": "http",
   "crm_system": "attio",
   "sources": [
-    "Tool names: Attio MCP's supported tools, https://docs.attio.com/mcp/overview (upsert-record, create-note, search-records, list-records, update-record, create-record), checked 2026-12-02.",
-    "Objects and attribute slugs: https://docs.attio.com/docs/standard-objects/standard-objects-people (email_addresses, name, job_title, linkedin), .../standard-objects-companies (domains, name), .../standard-objects-deals (name, stage, owner, associated_people, associated_company).",
-    "Argument names (object, matching_attribute, values; parent_object, parent_record_id, title, format, content) follow Attio's REST API (assert record, create note); the MCP tools' own input schemas are not published, so TestCrmConnector and a first real call confirm them.",
-    "Value formats: a personal name as \"Last, First\" (attribute-types-personal-name), email addresses and domains as lists of strings (attribute-types-email-address, attribute-types-domain), a status by its title (attribute-types-status).",
-    "Setup (mapping.setup, run by setup_gtm_crm_connector through the attio catalog integration): list and create a status attribute's statuses, https://docs.attio.com/rest-api/endpoint-reference/attributes/list-statuses and .../create-a-status; list workspace members, https://docs.attio.com/rest-api/endpoint-reference/workspace-members/list-workspace-members; a deal's owner is an actor reference written as {referenced_actor_type: workspace-member, referenced_actor_id}, https://docs.attio.com/docs/attribute-types/attribute-types-actor-reference, checked 2026-12-03."
+    "Endpoints and scopes, Attio's REST API reference (https://docs.attio.com/rest-api/endpoint-reference/...), checked 2026-12-02: upsert a record, PUT /v2/objects/{object}/records?matching_attribute=... (record_permission:read-write, object_configuration:read); create a record, POST /v2/objects/{object}/records; update a record, PATCH /v2/objects/{object}/records/{record_id} (both record_permission:read-write, object_configuration:read); list records, POST /v2/objects/{object}/records/query (record_permission:read, object_configuration:read); create a note, POST /v2/notes (note:read-write, object_configuration:read, record_permission:read); list and create statuses, GET and POST /v2/objects/deals/attributes/stage/statuses (object_configuration:read, object_configuration:read-write); list workspace members, GET /v2/workspace_members (user_management:read).",
+    "Objects and attribute slugs: https://docs.attio.com/docs/standard-objects/standard-objects-people (email_addresses, name, job_title, linkedin, company), .../standard-objects-companies (domains, name), .../standard-objects-deals (name, stage, owner, associated_people, associated_company).",
+    "Value formats: a personal name as \"Last, First\" (attribute-types-personal-name); email addresses and domains as lists of strings; a record reference to a person or company as their email address or domain (attribute-types-record-reference); a status by its title, read at values.stage[0].status.title (attribute-types-status); an owner as {referenced_actor_type: workspace-member, referenced_actor_id} (attribute-types-actor-reference); filtering by a record reference with target_object and target_record_id (attribute-types-record-reference, filtering)."
   ],
   "mapping": {
     "contact_upsert": {
-      "tool": "mcp__attio__upsert-record",
-      "args": {
-        "object": "people",
-        "matching_attribute": "email_addresses",
-        "values": {
-          "email_addresses": ["{{contact.email}}"],
-          "name": "{{contact.name_last_first?}}",
-          "job_title": "{{contact.title?}}",
-          "linkedin": "{{contact.linkedin_url?}}"
-        }
+      "http": {
+        "method": "PUT",
+        "path": "/objects/people/records?matching_attribute=email_addresses",
+        "body": {
+          "data": {
+            "values": {
+              "email_addresses": ["{{contact.email}}"],
+              "name": "{{contact.name_last_first?}}",
+              "job_title": "{{contact.title?}}",
+              "linkedin": "{{contact.linkedin_url?}}",
+              "company": ["{{account.domain?}}"]
+            }
+          }
+        },
+        "id_path": "data.id.record_id"
       }
     },
     "account_upsert": {
-      "tool": "mcp__attio__upsert-record",
-      "args": {
-        "object": "companies",
-        "matching_attribute": "domains",
-        "values": {
-          "domains": ["{{account.domain}}"],
-          "name": "{{account.name?}}"
-        }
+      "http": {
+        "method": "PUT",
+        "path": "/objects/companies/records?matching_attribute=domains",
+        "body": {
+          "data": {
+            "values": {
+              "domains": ["{{account.domain}}"],
+              "name": "{{account.name?}}"
+            }
+          }
+        },
+        "id_path": "data.id.record_id"
       }
     },
     "activity_log": {
-      "tool": "mcp__attio__create-note",
-      "args": {
-        "parent_object": "people",
-        "parent_record_id": "{{contact.crm_id}}",
-        "title": "{{activity.title}}",
-        "format": "plaintext",
-        "content": "{{activity.text}}"
+      "http": {
+        "method": "POST",
+        "path": "/notes",
+        "body": {
+          "data": {
+            "parent_object": "people",
+            "parent_record_id": "{{contact.crm_id}}",
+            "title": "{{activity.title}}",
+            "format": "plaintext",
+            "content": "{{activity.text}}"
+          }
+        },
+        "id_path": "data.id.note_id"
       }
     },
     "deal_stage": {
@@ -53,15 +66,98 @@
         "REPLIED": "Replied",
         "MEETING": "Meeting booked",
         "NOT_A_FIT": "Lost: not a fit"
+      },
+      "http": {
+        "read": {
+          "method": "POST",
+          "path": "/objects/deals/records/query",
+          "body": {
+            "filter": {
+              "associated_people": {
+                "target_object": "people",
+                "target_record_id": "{{contact.crm_id}}"
+              }
+            },
+            "sorts": [
+              {
+                "attribute": "created_at",
+                "direction": "desc"
+              }
+            ],
+            "limit": 50
+          }
+        },
+        "update": {
+          "method": "PATCH",
+          "path": "/objects/deals/records/{{deal.id}}",
+          "body": {
+            "data": {
+              "values": {
+                "stage": "{{stage.crm}}"
+              }
+            }
+          },
+          "id_path": "data.id.record_id"
+        },
+        "create": {
+          "method": "POST",
+          "path": "/objects/deals/records",
+          "body": {
+            "data": {
+              "values": {
+                "name": "{{deal.name}}",
+                "stage": "{{stage.crm}}",
+                "owner": [
+                  {
+                    "referenced_actor_type": "workspace-member",
+                    "referenced_actor_id": "{{crm.owner_member_id}}"
+                  }
+                ],
+                "associated_people": ["{{contact.email}}"],
+                "associated_company": ["{{account.domain?}}"]
+              }
+            }
+          },
+          "id_path": "data.id.record_id"
+        },
+        "list_path": "data",
+        "id_path": "id.record_id",
+        "stage_path": "values.stage.0.status.title",
+        "closed_stages": [
+          "Won",
+          "Won 🎉",
+          "Lost",
+          "Lost: not a fit"
+        ]
       }
     },
     "setup": {
-      "integration": "attio",
-      "owner_email": "jared@reliantlabs.io",
-      "target": "objects",
-      "identifier": "deals",
-      "attribute": "stage"
+      "statuses": {
+        "path": "/objects/deals/attributes/stage/statuses?show_archived=true",
+        "list_path": "data",
+        "id_path": "id.status_id",
+        "name_path": "title",
+        "archived_path": "is_archived"
+      },
+      "create_status": {
+        "method": "POST",
+        "path": "/objects/deals/attributes/stage/statuses",
+        "body": {
+          "data": {
+            "title": "{{stage.title}}"
+          }
+        },
+        "id_path": "data.id.status_id"
+      },
+      "members": {
+        "path": "/workspace_members",
+        "list_path": "data",
+        "id_path": "id.workspace_member_id",
+        "name_path": "email_address",
+        "inactive_path": "access_level",
+        "inactive_values": ["suspended"]
+      }
     }
   },
-  "instructions_md": "Attio is reached through its MCP server (tools mcp__attio__*). Rows with a rendered call: make the call exactly as given, then acknowledge with ack_gtm_crm_sync: DONE with the id of the record or note Attio returned, FAILED with Attio's error, or SKIPPED with why.\n\nIf Attio rejects a call's arguments (its tool schema names them differently), read the tool's input schema, make the equivalent call with the same values, acknowledge DONE, and tell the person the connector's mapping needs that change.\n\nDeal stage rows (no call is rendered): crm_stage is the stage to set, crm_stage_from the stage GTM set last (empty: none), and crm_owner the Attio workspace member who owns the deals GTM creates.\n1. Find the person's record (search-records on people by the contact's email) and their open deal: list-records on deals filtered by associated_people, a deal whose stage is not Won 🎉 or a Lost stage; if several are open, the most recently created.\n2. If they have an open deal: when its stage is crm_stage already, change nothing; when its stage is crm_stage_from (and that is not empty), set its stage to crm_stage (update-record on the deal); otherwise a person set its stage in Attio, so do not change it: acknowledge SKIPPED, saying which stage it has. Never change an existing deal's owner.\n3. If they have no open deal and crm_stage is a Lost stage, create nothing: acknowledge SKIPPED (no open deal to close). Otherwise create one (create-record on deals) named after their company (the person's name when GTM knows no company), with the stage crm_stage, the owner crm_owner (as an actor reference: referenced_actor_type workspace-member, referenced_actor_id crm_owner), the person in associated_people and their company in associated_company. If crm_owner is empty, the connector's setup has not run: acknowledge FAILED, saying a person runs setup_gtm_crm_connector.\n4. Acknowledge DONE with the deal's record id.\n\nNever write a deal's value, never set a deal to Won (only a person does), and never overwrite a field a person set in Attio."
+  "instructions_md": "Attio over its REST API, synced by the CRM sync workflow (gtm-crm-sync) with no model and no machine: every verb is an HTTP request this mapping renders (a path relative to https://api.attio.com/v2, which only the workflow's definition holds), sent with the Attio access token in the workflow secret ATTIO_SECRET, which no step or model sees.\n\nBefore it syncs, the workflow sets Attio up once: it creates the deal stages the stage map names that the pipeline lacks (Contacted, Replied, Meeting booked, Lost: not a fit; compared case-insensitively, and an archived one is never recreated) and finds the deals' owner among the workspace members by the workflow's owner_email input (it refuses while that is empty).\n\nDeal stages: the person's open deal is moved only from the stage GTM set last; a stage a person set in Attio is left alone (the row is SKIPPED, saying which). With no open deal, one is created at the stage, owned by the setup's owner, with the person and their company. GTM never sets Won and never writes a deal's value.\n\nThe token needs these Attio scopes: record_permission:read-write, object_configuration:read-write, note:read-write, user_management:read.\n\nThe one owner step: an org owner or admin allows the workflow to use the secret, once: reliant forge env secret allow --env prod --workflow gtm-crm-sync --project <Reliant project id> ATTIO_SECRET"
 }

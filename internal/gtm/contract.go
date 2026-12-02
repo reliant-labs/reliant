@@ -435,13 +435,16 @@ type Service interface {
 	// TestCrmConnector renders a made-up sample row of every kind with a
 	// mapping. A person's.
 	TestCrmConnector(ctx context.Context, actor Actor, in TestCrmConnectorInput) (TestCrmConnectorResult, error)
-	// SetupCrmConnector runs a connector's setup block in the CRM, in run
-	// (actor's own, with the run owner's saved connection for the setup's
-	// integration): it creates the stage map's stages the CRM lacks, keeps
-	// those it has, finds the deals' owner by email, and records both on
-	// the connector (setup_state, no revision). Running it again creates
-	// nothing. ErrCRMSetupUnavailable without CRMActions.
-	SetupCrmConnector(ctx context.Context, actor Actor, run EmailRun, in SetupCrmConnectorInput) (CRMSetupResult, error)
+	// PlanCrmSetup is an HTTP connector's setup, for the CRM sync
+	// workflow (which calls the CRM): without the CRM's answers, whether a
+	// setup is needed and which reads to make; with them, which stages to
+	// create and who owns the deals, recording the setup's state (no
+	// revision) when nothing is left to create.
+	PlanCrmSetup(ctx context.Context, actor Actor, in PlanCrmSetupInput) (CRMSetupPlan, error)
+	// ResolveCrmStage decides a deal stage row from the CRM's answer to its
+	// read: the write to make, or the row settled (a stage a person set is
+	// never overwritten).
+	ResolveCrmStage(ctx context.Context, actor Actor, in ResolveCrmStageInput) (CRMStageResolution, error)
 	// GetGtmSettings returns the org's settings (revision 0: the defaults).
 	GetGtmSettings(ctx context.Context, actor Actor) (Settings, error)
 	// UpdateGtmSettings writes them at the revision read. A person's.
@@ -740,6 +743,9 @@ type Store interface {
 	// rfc822_message_id takes the new row's. It returns how many rows it
 	// wrote. A row for an item the org does not have is a *LinkError.
 	PutEmailMessages(ctx context.Context, rows []*store.GtmEmailMessage) (int, error)
+	// HeldEmailMessageIDs returns those of gmailIDs orgID holds a message
+	// of, on any item.
+	HeldEmailMessageIDs(ctx context.Context, orgID string, gmailIDs []string) ([]string, error)
 	// ListEmailMessages returns orgID's item's stored messages, oldest
 	// first: the newest limit of them (every one for limit 0).
 	ListEmailMessages(ctx context.Context, orgID, itemID string, limit int) ([]*store.GtmEmailMessage, error)
@@ -1009,8 +1015,8 @@ type Store interface {
 	ListCRMOutbox(ctx context.Context, orgID string, status CRMOutboxStatus, limit, offset int) ([]*store.GtmCrmOutbox, error)
 	// GetCRMOutbox returns orgID's row id.
 	GetCRMOutbox(ctx context.Context, orgID, id string) (*store.GtmCrmOutbox, error)
-	// SettleCRMOutbox writes row's status, attempts, error, CRM ref and
-	// done_at while the stored row is still in status from at attempts
+	// SettleCRMOutbox writes row's status, attempts, error, CRM ref,
+	// skipped_by and done_at while the stored row is still in status from at attempts
 	// (ErrRevisionConflict otherwise).
 	SettleCRMOutbox(ctx context.Context, row *store.GtmCrmOutbox, from CRMOutboxStatus, attempts int32) error
 	// HasPendingCRMOutbox reports whether orgID holds a PENDING row of kind
@@ -1053,17 +1059,6 @@ type Store interface {
 	PutOrgSettings(ctx context.Context, row *store.GtmOrgSetting, expected int32) error
 }
 
-// CRMActions runs a catalog integration action (uses, as in a workflow:
-// "attio/status.list@1") for a run that is actor's own, in actor's org,
-// authenticated by the run owner's saved connection for that integration
-// (connauth's run path: the owner read from the run record, the use
-// audited), and returns the action's output. A run that is not actor's is
-// PermissionDenied; a refusal by the provider is an error carrying its
-// message. Only run.RunID, NodeID and ToolCallID are read.
-type CRMActions interface {
-	RunAction(ctx context.Context, actor Actor, run EmailRun, uses string, params map[string]any) (map[string]any, error)
-}
-
 // Deps are the service's collaborators.
 type Deps struct {
 	// Store is the persistence (NewStore over the ORM).
@@ -1081,12 +1076,6 @@ type Deps struct {
 	// SendItemEmail is ErrUnavailable.
 	// forge:optional-dep
 	Email Email
-	// CRMActions runs a CRM connector's setup actions (catalog integration
-	// actions) for a run, with the run owner's saved connection; nil makes
-	// SetupCrmConnector ErrCRMSetupUnavailable. Only the worker's domain
-	// (the agent's tools) has it.
-	// forge:optional-dep
-	CRMActions CRMActions
 	// Connections computes channels' connection_state; nil is UNKNOWN.
 	// forge:optional-dep
 	Connections Connections
