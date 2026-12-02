@@ -6,17 +6,20 @@
  * (ListStrategies, ListCampaigns, ListItems; no backend of its own).
  *
  *   Counts                 strategies by status, active campaigns, posts and
- *                          emails in review, and what is scheduled this week
- *                          (Monday to Sunday, local time).
- *   Awaiting your decision proposed strategies (to Strategies) and items in
- *                          review (opened here, in the item's drawer).
+ *                          emails in review, what is scheduled this week
+ *                          (Monday to Sunday, local time), and sent emails
+ *                          that need a response (to Needs response).
+ *   Awaiting your decision proposed strategies (to Strategies), sent emails
+ *                          that need a response and items in review (both
+ *                          opened here, in the item's drawer).
  *   What's next            the next five dated posts and emails not yet out.
  */
 
 import { timestampFromDate } from "@bufbuild/protobuf/wkt";
-import { ArrowRight, CalendarDays, Compass, Inbox, SquareKanban } from "lucide-react";
+import { ArrowRight, CalendarDays, Compass, Inbox, MailWarning, SquareKanban } from "lucide-react";
 import { useMemo, useState, type ReactNode } from "react";
 
+import Badge from "@/components/forge-ui/badge";
 import EmptyState from "@/components/forge-ui/empty_state";
 import Link from "@/components/forge-ui/link";
 import PageHeader from "@/components/forge-ui/page_header";
@@ -25,6 +28,7 @@ import { GtmCampaignStatus, GtmItemStatus, GtmStrategyStatus, type GtmCampaign, 
 import { useListCampaigns, useListItems, useListStrategies } from "@/hooks/gtm-service-hooks_gen";
 import { gtmPath, withSearch } from "@/lib/paths";
 
+import { useNeedsResponse } from "../Inbox/needsResponse";
 import { GtmShell, useGtmOrgId } from "../shared/GtmShell";
 import { ItemDialog, useGtmChannels } from "../shared/ItemDialog";
 import { startOfWeek, weekOf } from "./week";
@@ -92,6 +96,7 @@ export function OverviewView() {
   const campaignsQ = useListCampaigns({ orgId, pageSize: 200 }, { enabled: !!orgId });
   const reviewQ = useListItems({ orgId, status: GtmItemStatus.REVIEW, pageSize: 200 }, { enabled: !!orgId });
   const datedQ = useListItems({ orgId, scheduledFrom: weekStart, pageSize: 200 }, { enabled: !!orgId });
+  const needsResponse = useNeedsResponse();
   const channels = useGtmChannels();
   // The open item's id: the dialog reads the item itself, so it stays current after an edit and once it leaves these lists.
   const [openItemId, setOpenItemId] = useState<string | null>(null);
@@ -103,8 +108,9 @@ export function OverviewView() {
   const proposed = strategies.filter((s) => s.status === GtmStrategyStatus.PROPOSED).sort((a, b) => tsMs(b.createdAt) - tsMs(a.createdAt));
   const upcoming = nextItems(dated, now);
   const queries = [strategiesQ, campaignsQ, reviewQ, datedQ];
-  const loading = queries.some((q) => q.isPending);
-  const failed = queries.find((q) => q.isError);
+  const loading = queries.some((q) => q.isPending) || needsResponse.loading;
+  const failed = queries.some((q) => q.isError) || needsResponse.failed;
+  const replies = needsResponse.items;
   const channelOf = (i: GtmItem) => channels.find((c) => c.id === i.channelId);
   const more = (q: { data?: { nextPageToken: string } }) => !!q.data?.nextPageToken;
   const strategiesMore = more(strategiesQ);
@@ -115,10 +121,10 @@ export function OverviewView() {
       {loading ? (
         <SkeletonLoader variant="card" count={2} />
       ) : failed ? (
-        <EmptyState title="Couldn't load the overview" description="Something went wrong reading this org's strategies, campaigns or posts." actionLabel="Try again" onAction={() => queries.forEach((q) => void q.refetch())} />
+        <EmptyState title="Couldn't load the overview" description="Something went wrong reading this org's strategies, campaigns or posts." actionLabel="Try again" onAction={() => (queries.forEach((q) => void q.refetch()), needsResponse.refetch())} />
       ) : (
         <>
-          <ul className="grid grid-cols-2 gap-3 lg:grid-cols-4" aria-label="Counts" data-testid="gtm-overview-counts">
+          <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5 [&>li:last-child]:col-span-2 sm:[&>li:last-child]:col-span-1" aria-label="Counts" data-testid="gtm-overview-counts">
             <Stat
               icon={<Compass />}
               label="Active strategies"
@@ -129,6 +135,7 @@ export function OverviewView() {
             <Stat icon={<SquareKanban />} label="Active campaigns" value={countLabel(counts.campaignsActive, more(campaignsQ))} href={gtmPath("campaigns")} />
             <Stat icon={<Inbox />} label="In review" value={countLabel(counts.inReview, more(reviewQ))} href={gtmPath("campaigns")} detail="posts and emails" />
             <Stat icon={<CalendarDays />} label="Scheduled this week" value={countLabel(counts.scheduledThisWeek, more(datedQ))} href={gtmPath("calendar")} />
+            <Stat icon={<MailWarning />} label="Needs response" value={countLabel(replies.length, needsResponse.incomplete)} href={gtmPath("inbox")} detail="sent emails with a reply" />
           </ul>
           {strategies.length === 0 && (
             <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-surface p-5" data-testid="gtm-overview-start">
@@ -144,8 +151,8 @@ export function OverviewView() {
           )}
           <div className="grid gap-6 lg:grid-cols-2">
             <Panel title="Awaiting your decision" testId="gtm-overview-decisions">
-              {proposed.length === 0 && review.length === 0 ? (
-                <p className="px-4 py-6 text-center text-sm text-ink-muted">Nothing waits for you. Proposals and posts in review show up here.</p>
+              {proposed.length === 0 && review.length === 0 && replies.length === 0 ? (
+                <p className="px-4 py-6 text-center text-sm text-ink-muted">Nothing waits for you. Proposals, replies and posts in review show up here.</p>
               ) : (
                 <ul className="divide-y divide-border">
                   {proposed.slice(0, LIST_LIMIT).map((s) => (
@@ -164,6 +171,24 @@ export function OverviewView() {
                     <li className="px-4 py-2 text-xs">
                       <Link href={withSearch(gtmPath("strategy"), { tab: "proposed" })} className="text-ink-muted underline underline-offset-2 hover:text-ink">
                         All {proposed.length} proposals
+                      </Link>
+                    </li>
+                  )}
+                  {replies.slice(0, LIST_LIMIT).map((i) => (
+                    <li key={i.id} className="flex items-center gap-3 px-4 py-3">
+                      <div className="min-w-0 flex-1">
+                        <button type="button" onClick={() => setOpenItemId(i.id)} className="block max-w-full truncate rounded-sm text-left text-sm font-medium text-ink hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                          {i.title}
+                        </button>
+                        <span className="text-xs text-ink-muted">{i.lastInboundAt ? `Reply ${formatWhen(i.lastInboundAt)}` : "Reply received"}</span>
+                      </div>
+                      <Badge label="Needs response" variant="warning" size="sm" dot />
+                    </li>
+                  ))}
+                  {replies.length > LIST_LIMIT && (
+                    <li className="px-4 py-2 text-xs">
+                      <Link href={gtmPath("inbox")} className="text-ink-muted underline underline-offset-2 hover:text-ink">
+                        All {replies.length} emails that need a response
                       </Link>
                     </li>
                   )}
@@ -204,7 +229,7 @@ export function OverviewView() {
           </div>
         </>
       )}
-      <ItemDialog itemId={openItemId} item={[...review, ...dated].find((i) => i.id === openItemId)} onClose={() => setOpenItemId(null)} />
+      <ItemDialog itemId={openItemId} item={[...replies, ...review, ...dated].find((i) => i.id === openItemId)} onClose={() => setOpenItemId(null)} />
     </div>
   );
 }

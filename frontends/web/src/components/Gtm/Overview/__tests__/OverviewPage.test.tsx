@@ -121,6 +121,25 @@ describe("OverviewView", () => {
     expect(screen.queryByTestId("gtm-overview-start")).not.toBeInTheDocument();
   });
 
+  it("counts the sent emails that need a response and lists them among the decisions", async () => {
+    const replied = create(GtmItemSchema, { ...item("e1", GtmItemStatus.SENT), format: GtmItemFormat.EMAIL, title: "Beta invite", needsResponse: true, lastInboundAt: at(-1) });
+    const answered = create(GtmItemSchema, { ...item("e2", GtmItemStatus.SENT), format: GtmItemFormat.EMAIL, title: "Old invite", needsResponse: false });
+    const base = reads();
+    renderGtm(
+      <OverviewView />,
+      {
+        ...base,
+        "GtmService.ListItems": (req: unknown) => ((req as { status?: GtmItemStatus }).status === GtmItemStatus.SENT ? { items: [replied, answered] } : base["GtmService.ListItems"](req)),
+      },
+      { path: "/gtm" },
+    );
+    const counts = await screen.findByTestId("gtm-overview-counts");
+    expect(within(counts).getByRole("link", { name: "Needs response: 1" })).toHaveAttribute("href", "/gtm/inbox");
+    const decisions = screen.getByTestId("gtm-overview-decisions");
+    expect(within(decisions).getByRole("button", { name: "Beta invite" })).toBeInTheDocument();
+    expect(within(decisions).queryByRole("button", { name: "Old invite" })).not.toBeInTheDocument();
+  });
+
   it("marks a count whose list stopped at its first page", async () => {
     renderGtm(
       <OverviewView />,

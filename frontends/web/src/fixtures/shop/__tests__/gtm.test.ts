@@ -97,7 +97,7 @@ describe("the GTM sample pack", () => {
     expect((await rejection(client.listStrategies({ orgId: "org-someone-else" }))).code).toBe(Code.NotFound);
   });
 
-  it("holds the sample volumes: 15 strategies, 2 campaigns, 9 channels, about 15 items around today, 2 assets, 25 bank entries, 8 claims", async () => {
+  it("holds the sample volumes: 15 strategies, 2 campaigns, 9 channels, about 15-18 items around today, 2 assets, 25 bank entries, 8 claims", async () => {
     const client = gtmClient();
     const { strategies } = await client.listStrategies(org);
     expect(strategies.length).toBeGreaterThanOrEqual(15);
@@ -112,7 +112,7 @@ describe("the GTM sample pack", () => {
 
     const { items } = await client.listItems(org);
     expect(items.length).toBeGreaterThanOrEqual(15);
-    expect(items.length).toBeLessThanOrEqual(16);
+    expect(items.length).toBeLessThanOrEqual(18);
     const scheduled = items.filter((i) => i.scheduledAt);
     expect(scheduled.length).toBeGreaterThanOrEqual(13);
     // From 10 days before today to 20 days after it.
@@ -881,18 +881,34 @@ describe("the writes", () => {
     expect(GtmService.methods.length).toBe(84);
   });
 
-  it("shows a sent email's thread as its own message, never reads Gmail, and dismisses its reply state", async () => {
+  it("shows a sent email's stored thread, never reads Gmail, lets only its sender refresh, and dismisses its reply state", async () => {
     const client = gtmClient();
     const { items } = await client.listItems(org);
-    const sent = items.find((i) => i.status === GtmItemStatus.SENT);
-    expect(sent).toBeDefined();
-    const thread = await client.getItemThread({ ...org, itemId: sent!.id, refresh: true });
+    // The launch email: the send, an auto-reply and a real reply, so it needs a response.
+    const launch = items.find((i) => i.id === "gtm-item-launch-email")!;
+    expect(launch.status).toBe(GtmItemStatus.SENT);
+    expect(launch.needsResponse).toBe(true);
+    const thread = await client.getItemThread({ ...org, itemId: launch.id, refresh: true });
     expect(thread.refreshed).toBe(false);
+    expect(thread.canRefresh).toBe(true);
     expect(thread.refreshNote).not.toBe("");
-    expect(thread.messages.map((m) => [m.direction, m.subject])).toEqual([[GtmEmailDirection.OUTBOUND, sent!.emailSubject]]);
-    const { state } = await client.dismissItemResponse({ ...org, itemId: sent!.id });
+    expect(thread.messages.map((m) => [m.direction, m.autoReply])).toEqual([[GtmEmailDirection.OUTBOUND, false], [GtmEmailDirection.INBOUND, true], [GtmEmailDirection.INBOUND, false]]);
+    expect(thread.messages[0]!.subject).toBe(launch.emailSubject);
+    expect(timestampMs(launch.lastInboundAt!)).toBe(timestampMs(thread.messages[2]!.sentAt!));
+    // A teammate's send: the shop user reads the stored copy only.
+    const theirs = items.find((i) => i.id === "gtm-item-office-intro-northside")!;
+    expect(theirs.needsResponse).toBe(true);
+    const stored = await client.getItemThread({ ...org, itemId: theirs.id, refresh: true });
+    expect(stored.canRefresh).toBe(false);
+    expect(stored.refreshNote).toMatch(/only the person who sent/i);
+    // Answered with a no and already dismissed.
+    const dismissed = items.find((i) => i.id === "gtm-item-office-intro-harbor")!;
+    expect(dismissed.needsResponse).toBe(false);
+    expect(dismissed.responseDismissedBy).not.toBe("");
+    const { state } = await client.dismissItemResponse({ ...org, itemId: launch.id });
     expect(state?.needsResponse).toBe(false);
     expect(state?.responseDismissedBy).not.toBe("");
+    expect((await client.getItem({ ...org, id: launch.id })).item?.needsResponse).toBe(false);
     const draft = items.find((i) => i.status !== GtmItemStatus.SENT)!;
     expect((await rejection(client.dismissItemResponse({ ...org, itemId: draft.id }))).code).toBe(Code.FailedPrecondition);
     expect((await client.getItemThread({ ...org, itemId: draft.id })).messages).toHaveLength(0);
