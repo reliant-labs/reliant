@@ -1,11 +1,11 @@
 // Copyright (c) 2025 Reliant Labs
 
 /**
- * The app's `/forge/demo` and `/demo` (routes.tsx, both brands): the forge
- * demo has one home, the demo bundle on the demo host (demoAppOrigin), so
- * both leave for its `/forge/demo`, query kept. A `?tour=` link (the forge
- * journey's steps, the landing page's handoff) carries the journey there,
- * where the demo shell opens the console page the step names.
+ * The app's `/forge/demo` and `/demo` (routes.tsx, both brands): the demo has
+ * one home, the demo host (demoAppOrigin), so both leave for its
+ * `/forge/demo`, query kept. There the demo layer resolves the old link in
+ * place (src/demoLayer/legacyLinks.ts): a `?tour=` link (the forge journey's
+ * steps, the landing page's handoff) opens the page and the tour stop it names.
  *
  * The desktop app opens the demo in the browser and stays on its home.
  *
@@ -22,12 +22,12 @@ import { demoAppOrigin } from "@/lib/shell";
 
 import { FORGE_DEMO_PATH } from "./demoPath";
 
-/** The demo bundle's `/forge/demo` with this query (`?…`, or empty). */
+/** The demo host's `/forge/demo` with this query (`?…`, or empty). */
 export function forgeDemoHref(searchStr: string): string {
   return `${demoAppOrigin()}${FORGE_DEMO_PATH}${searchStr}`;
 }
 
-/** Leaves for the demo bundle; always throws the router's redirect. */
+/** Leaves for the demo host; always throws the router's redirect. */
 export function leaveForDemo({ location }: { location: { searchStr: string } }): never {
   const href = forgeDemoHref(location.searchStr);
   if (isElectron()) {
@@ -42,7 +42,7 @@ type Entry = (ctx: { location: { search: unknown; searchStr: string } }) => unkn
 
 /**
  * `/forge/demo` and `/demo` on `getParentRoute`, each running `enter`: by
- * default it leaves for the demo bundle; the app's tree passes
+ * default it leaves for the demo host; the app's tree passes
  * Forge/Sample/ForgeDemoEntry.ts, which first sends a signed-in person to the
  * sample app in the shell.
  */

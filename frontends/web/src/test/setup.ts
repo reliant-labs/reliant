@@ -267,8 +267,8 @@ globalThis.fetch = ((input: RequestInfo | URL, init?: RequestInit) => {
 //   EnvironmentTeardownError: Cannot load '…' imported from … after the
 //   environment was torn down.
 //
-// blaming whichever file was tearing down, with every test green: the demo
-// shell's demoTransport (#2314) and the session replay player's
+// blaming whichever file was tearing down, with every test green: the old
+// demo shell's transport (#2314) and the session replay player's
 // @rrweb/replay, which TracesView's "open the session" test reaches. So
 // every test, and every file, waits for the modules it started loading.
 //

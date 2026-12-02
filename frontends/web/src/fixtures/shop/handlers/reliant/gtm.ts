@@ -68,9 +68,7 @@
  *     else the campaign's default, a DRAFT angle only for a DRAFT campaign),
  *     without its size budget.
  *
- * App layer only (../../app.ts): the demo pack never imports this, and the
- * public demo's build replaces it with ./gtm.demo.ts (GTM never ships in the
- * demo; vite-plugin-demo-bundle.ts DEMO_FORBIDDEN).
+ * App layer only (../../app.ts): the demo pack never imports this.
  */
 import { create, type DescService } from "@bufbuild/protobuf";
 import { timestampFromMs, timestampMs, type Timestamp } from "@bufbuild/protobuf/wkt";

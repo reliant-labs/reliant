@@ -14,9 +14,9 @@
  *     URL changes (packaged Electron learns its backend URL asynchronously,
  *     from preload, after the bundle has already loaded);
  *   - the test seam (`setTransport`);
- *   - a shell's own transport (`installShellTransport`): the public demo
- *     host answers every RPC from forge's mock transport and reaches no
- *     real backend at all (Forge/Demo/demoTransport.ts);
+ *   - a shell's own transport (`installShellTransport`): one transport for
+ *     every route, so nothing reaches a real backend (tests install it; the
+ *     separate demo bundle, since deleted, did at boot);
  *   - fixture mode's transports (`installFixtureTransport`): one fixture
  *     transport per route, each behind that route's REAL interceptor chain,
  *     so a fixture pack answers exactly what the live path would have sent
@@ -336,8 +336,8 @@ let _shell: Transport | Promise<Transport> | null = null;
 
 /**
  * A shell's own transport for EVERY route, installed once at boot, before any
- * client is used, by a shell that must reach no real backend: the public demo
- * (demoShellRoutes.tsx). Below the test seam, above mock mode. A promise is
+ * client is used, by a shell that must reach no real backend (the separate
+ * demo bundle's did; tests do). Below the test seam, above mock mode. A promise is
  * accepted so the transport's module can load lazily.
  */
 export function installShellTransport(t: Transport | Promise<Transport> | null): void {

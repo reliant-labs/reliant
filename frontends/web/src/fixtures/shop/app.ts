@@ -18,13 +18,10 @@
  *
  * A separate entry on purpose: ./index.ts (the console's pack, which the
  * forge tour's sample serves in the signed-in app) never imports this file,
- * so reliant's generated services stay out of it. The public demo serves
- * this layer (createShopAppTransport, Forge/Demo/demoTransport.ts) for its
- * Agents pages; what it must never reach is fixture mode's install, the fake
+ * so reliant's generated services stay out of it. createShopAppTransport
+ * serves this layer alone; what it must never reach is fixture mode's install, the fake
  * Supabase and the session it issues (../install.ts, ../outside.ts):
- * __tests__/appLayer.test.ts pins both boundaries. Nor GTM: the demo build
- * replaces handlers/reliant/gtm.ts with its twin (gtm.demo.ts), so the demo
- * answers GtmService as for an org without GTM, and carries none of it.
+ * __tests__/appLayer.test.ts pins both boundaries.
  */
 import type { DescMethod } from "@bufbuild/protobuf";
 import type { Transport } from "@connectrpc/connect";
@@ -152,7 +149,6 @@ export function appLayerMethods(): ReadonlySet<string> {
  * A transport serving the app pack, read-only (SHOP_SERVE): only an rpc whose
  * proto declares NO_SIDE_EFFECTS answers, plus the packs' named read exceptions
  * (APP_LAYER_READ_ANSWERS, DEMO_PACK_ANSWERS), never fixture mode's GTM writes.
- * The public demo's (demoTransport.ts).
  *
  * With `passthrough` (the demo's DEMO_DATA_SOURCE=remote gateway) the calls
  * split by method, and the gateway's rule is unchanged: an rpc the app layer

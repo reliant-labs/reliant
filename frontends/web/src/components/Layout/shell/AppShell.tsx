@@ -16,8 +16,8 @@
  *
  * WHAT IT IS ON. Signed in, on the desktop surface, under one of the two app
  * layouts — never /auth, /onboarding, the phone's /m/* or the workflow builder
- * (its own full-screen chrome). The public forge demo wears the same frame
- * with its own nav and a fixed session (Forge/Demo/DemoShellFrame). The same
+ * (its own full-screen chrome). The dev previews wear the same frame with
+ * their own nav and a fixed session (Forge/__preview__/PreviewShellFrame). The same
  * rule as the keyboard host's (Shortcuts/ShortcutHost.tsx),
  * read from the same rendered matches. Off it, the frame renders nothing of its own and
  * its children sit where they always did (`display: contents`), so turning it
