@@ -1,0 +1,415 @@
+[
+  {
+    "body": {
+      "object": {
+        "apiVersion": "kueue.x-k8s.io/v1beta1",
+        "kind": "Workload",
+        "metadata": {
+          "creationTimestamp": "2026-11-20T10:00:00Z",
+          "generation": 2,
+          "labels": {
+            "kueue.x-k8s.io/queue-name": "team-a"
+          },
+          "name": "trainjob-llama-ft-1a2b3",
+          "namespace": "ml",
+          "ownerReferences": [
+            {
+              "apiVersion": "trainer.kubeflow.org/v1alpha1",
+              "kind": "TrainJob",
+              "name": "llama-ft",
+              "uid": "uid-trainjob"
+            }
+          ],
+          "uid": "uid-workload"
+        },
+        "spec": {
+          "active": true,
+          "podSets": [
+            {
+              "count": 2,
+              "name": "node"
+            }
+          ],
+          "priority": 100,
+          "priorityClassName": "high",
+          "queueName": "team-a"
+        },
+        "status": {
+          "admission": {
+            "clusterQueue": "cluster-gpu",
+            "podSetAssignments": [
+              {
+                "count": 2,
+                "flavors": {
+                  "cpu": "default",
+                  "nvidia.com/gpu": "fake-gpu"
+                },
+                "name": "node",
+                "resourceUsage": {
+                  "cpu": "4",
+                  "nvidia.com/gpu": "2"
+                }
+              }
+            ]
+          },
+          "conditions": [
+            {
+              "lastTransitionTime": "2026-11-20T10:00:05Z",
+              "reason": "QuotaReserved",
+              "status": "True",
+              "type": "QuotaReserved"
+            },
+            {
+              "lastTransitionTime": "2026-11-20T10:00:05Z",
+              "reason": "Admitted",
+              "status": "True",
+              "type": "Admitted"
+            },
+            {
+              "lastTransitionTime": "2026-11-20T10:00:05Z",
+              "reason": "Preempted",
+              "status": "False",
+              "type": "Evicted"
+            }
+          ],
+          "requeueState": {
+            "count": 1
+          },
+          "schedulingStats": {
+            "evictions": [
+              {
+                "count": 1,
+                "reason": "Preempted",
+                "underlyingCause": ""
+              }
+            ]
+          }
+        }
+      },
+      "type": "MODIFIED"
+    },
+    "resource": "workloads"
+  },
+  {
+    "body": {
+      "object": {
+        "apiVersion": "jobset.x-k8s.io/v1alpha2",
+        "kind": "JobSet",
+        "metadata": {
+          "creationTimestamp": "2026-11-20T10:00:00Z",
+          "generation": 2,
+          "name": "llama-ft",
+          "namespace": "ml",
+          "ownerReferences": [
+            {
+              "apiVersion": "trainer.kubeflow.org/v1alpha1",
+              "kind": "TrainJob",
+              "name": "llama-ft",
+              "uid": "uid-trainjob"
+            }
+          ],
+          "uid": "uid-jobset"
+        },
+        "spec": {
+          "failurePolicy": {
+            "maxRestarts": 3
+          },
+          "suspend": false
+        },
+        "status": {
+          "conditions": [
+            {
+              "lastTransitionTime": "2026-11-20T10:00:05Z",
+              "reason": "AllJobsReady",
+              "status": "True",
+              "type": "StartupPolicyCompleted"
+            }
+          ],
+          "replicatedJobsStatus": [
+            {
+              "active": 1,
+              "failed": 0,
+              "name": "node",
+              "ready": 1,
+              "succeeded": 0,
+              "suspended": 0
+            }
+          ],
+          "restarts": 1,
+          "restartsCountTowardsMax": 1,
+          "terminalState": ""
+        }
+      },
+      "type": "MODIFIED"
+    },
+    "resource": "jobsets"
+  },
+  {
+    "body": {
+      "object": {
+        "apiVersion": "trainer.kubeflow.org/v1alpha1",
+        "kind": "TrainJob",
+        "metadata": {
+          "creationTimestamp": "2026-11-20T10:00:00Z",
+          "generation": 2,
+          "name": "llama-ft",
+          "namespace": "ml",
+          "uid": "uid-trainjob"
+        },
+        "spec": {
+          "runtimeRef": {
+            "kind": "ClusterTrainingRuntime",
+            "name": "torch-distributed"
+          },
+          "suspend": false,
+          "trainer": {
+            "image": "ghcr.io/acme/train:1.0",
+            "numNodes": 2,
+            "numProcPerNode": 1
+          }
+        },
+        "status": {
+          "conditions": [
+            {
+              "lastTransitionTime": "2026-11-20T10:00:05Z",
+              "reason": "JobsCreated",
+              "status": "True",
+              "type": "Created"
+            }
+          ],
+          "jobsStatus": [
+            {
+              "active": 1,
+              "failed": 0,
+              "name": "node",
+              "ready": 1,
+              "succeeded": 0,
+              "suspended": 0
+            }
+          ]
+        }
+      },
+      "type": "ADDED"
+    },
+    "resource": "trainjobs"
+  },
+  {
+    "body": {
+      "object": {
+        "apiVersion": "batch/v1",
+        "kind": "Job",
+        "metadata": {
+          "creationTimestamp": "2026-11-20T10:00:00Z",
+          "generation": 2,
+          "labels": {
+            "jobset.sigs.k8s.io/job-index": "0",
+            "jobset.sigs.k8s.io/jobset-name": "llama-ft",
+            "jobset.sigs.k8s.io/jobset-uid": "uid-jobset",
+            "jobset.sigs.k8s.io/replicatedjob-name": "node",
+            "jobset.sigs.k8s.io/restart-attempt": "1"
+          },
+          "name": "llama-ft-node-0",
+          "namespace": "ml",
+          "ownerReferences": [
+            {
+              "apiVersion": "jobset.x-k8s.io/v1alpha2",
+              "kind": "JobSet",
+              "name": "llama-ft",
+              "uid": "uid-jobset"
+            }
+          ],
+          "uid": "uid-job"
+        },
+        "spec": {
+          "template": {
+            "spec": {
+              "containers": [
+                {
+                  "name": "node"
+                }
+              ]
+            }
+          }
+        },
+        "status": {
+          "active": 1,
+          "conditions": [
+            {
+              "lastTransitionTime": "2026-11-20T10:00:05Z",
+              "reason": "PodFailurePolicy",
+              "status": "False",
+              "type": "FailureTarget"
+            }
+          ],
+          "failed": 0,
+          "ready": 1,
+          "startTime": "2026-11-20T10:00:10Z",
+          "succeeded": 0
+        }
+      },
+      "type": "MODIFIED"
+    },
+    "resource": "jobs"
+  },
+  {
+    "body": {
+      "object": {
+        "apiVersion": "v1",
+        "kind": "Pod",
+        "metadata": {
+          "creationTimestamp": "2026-11-20T10:00:00Z",
+          "deletionTimestamp": "2026-11-20T10:05:00Z",
+          "generation": 2,
+          "labels": {
+            "batch.kubernetes.io/job-completion-index": "0",
+            "jobset.sigs.k8s.io/job-index": "0",
+            "jobset.sigs.k8s.io/jobset-name": "llama-ft",
+            "jobset.sigs.k8s.io/jobset-uid": "uid-jobset",
+            "jobset.sigs.k8s.io/replicatedjob-name": "node",
+            "jobset.sigs.k8s.io/restart-attempt": "1"
+          },
+          "name": "trainer-node-0-0-x7k2p",
+          "namespace": "ml",
+          "uid": "uid-pod"
+        },
+        "spec": {
+          "containers": [
+            {
+              "image": "ghcr.io/acme/train:1.0",
+              "name": "node",
+              "resources": {
+                "limits": {
+                  "nvidia.com/gpu": "1"
+                },
+                "requests": {
+                  "cpu": "2",
+                  "nvidia.com/gpu": "1"
+                }
+              }
+            }
+          ],
+          "nodeName": "gpu-1"
+        },
+        "status": {
+          "conditions": [
+            {
+              "lastTransitionTime": "2026-11-20T10:00:05Z",
+              "reason": "",
+              "status": "True",
+              "type": "PodScheduled"
+            },
+            {
+              "lastTransitionTime": "2026-11-20T10:00:05Z",
+              "reason": "PreemptionByScheduler",
+              "status": "True",
+              "type": "DisruptionTarget"
+            }
+          ],
+          "containerStatuses": [
+            {
+              "imageID": "ghcr.io/acme/train@sha256:abc",
+              "lastState": {
+                "terminated": {
+                  "exitCode": 1,
+                  "finishedAt": "2026-11-20T09:59:00Z",
+                  "reason": "Error"
+                }
+              },
+              "name": "node",
+              "ready": false,
+              "restartCount": 0,
+              "state": {
+                "terminated": {
+                  "exitCode": 137,
+                  "finishedAt": "2026-11-20T10:04:59Z",
+                  "reason": "OOMKilled",
+                  "startedAt": "2026-11-20T10:00:20Z"
+                }
+              }
+            }
+          ],
+          "phase": "Failed",
+          "reason": "",
+          "startTime": "2026-11-20T10:00:12Z"
+        }
+      },
+      "type": "DELETED"
+    },
+    "resource": "pods"
+  },
+  {
+    "body": {
+      "object": {
+        "apiVersion": "v1",
+        "kind": "Pod",
+        "metadata": {
+          "creationTimestamp": "2026-11-20T10:00:00Z",
+          "generation": 2,
+          "labels": {
+            "batch.kubernetes.io/job-completion-index": "0",
+            "jobset.sigs.k8s.io/job-index": "0",
+            "jobset.sigs.k8s.io/jobset-name": "llama-ft",
+            "jobset.sigs.k8s.io/jobset-uid": "uid-jobset",
+            "jobset.sigs.k8s.io/replicatedjob-name": "node",
+            "jobset.sigs.k8s.io/restart-attempt": "1"
+          },
+          "name": "trainer-node-0-0",
+          "namespace": "ml",
+          "uid": "uid-pod"
+        },
+        "spec": {
+          "containers": [
+            {
+              "image": "ghcr.io/acme/train:1.0",
+              "name": "node",
+              "resources": {
+                "limits": {
+                  "nvidia.com/gpu": "1"
+                },
+                "requests": {
+                  "cpu": "2",
+                  "nvidia.com/gpu": "1"
+                }
+              }
+            }
+          ],
+          "nodeName": "gpu-1"
+        },
+        "status": {
+          "conditions": [
+            {
+              "lastTransitionTime": "2026-11-20T10:00:05Z",
+              "reason": "",
+              "status": "True",
+              "type": "PodScheduled"
+            },
+            {
+              "lastTransitionTime": "2026-11-20T10:00:05Z",
+              "reason": "PreemptionByScheduler",
+              "status": "True",
+              "type": "DisruptionTarget"
+            }
+          ],
+          "containerStatuses": [
+            {
+              "imageID": "ghcr.io/acme/train@sha256:abc",
+              "name": "node",
+              "ready": true,
+              "restartCount": 0,
+              "state": {
+                "running": {
+                  "startedAt": "2026-11-20T10:00:20Z"
+                }
+              }
+            }
+          ],
+          "phase": "Running",
+          "reason": "",
+          "startTime": "2026-11-20T10:00:12Z"
+        }
+      },
+      "type": "ADDED"
+    },
+    "resource": "pods"
+  }
+]
