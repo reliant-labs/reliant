@@ -4,6 +4,7 @@ package gtm
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 
 	"github.com/reliant-labs/forge/pkg/orm"
@@ -147,6 +148,24 @@ func (p pgStore) DisableOtherCRMConnectors(ctx context.Context, orgID, keepID st
 	_, err := p.db.Exec(ctx, `UPDATE gtm_crm_connectors SET enabled = false, revision = revision + 1
 		WHERE org_id = $1 AND enabled AND id <> $2`, orgID, keepID)
 	return classifyCRM(err, "disable gtm crm connectors")
+}
+
+// SetCRMConnectorSetupState writes a connector's setup_state alone: no
+// revision, since it is the CRM's state, not a person's edit.
+func (p pgStore) SetCRMConnectorSetupState(ctx context.Context, orgID, id string, state json.RawMessage) error {
+	res, err := p.db.Exec(ctx, `UPDATE gtm_crm_connectors SET setup_state = $1 WHERE org_id = $2 AND id = $3`,
+		string(state), orgID, id)
+	if err != nil {
+		return classifyCRM(err, "set gtm crm connector setup state")
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return classifyCRM(err, "set gtm crm connector setup state")
+	}
+	if n == 0 {
+		return ErrNotFound
+	}
+	return nil
 }
 
 // --- org settings ---

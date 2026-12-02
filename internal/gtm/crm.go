@@ -29,11 +29,14 @@ import (
 //     changed (UpsertContact, UpsertAccount, SaveProspects / the CSV import).
 //   - crmEmailSent: an email-type item recorded SENT (markSent) to the
 //     contact it is linked to. An email to no contact is not a CRM activity.
-//   - crmStageChanged: a contact moved to MEETING or NOT_A_FIT in a campaign
-//     (SetCampaignContactStatus).
-//   - crmReplyRecorded: a reply recorded on a sent email. HOOK for the reply
-//     ingest (N7, record_gtm_reply): call it in the transaction that stores
-//     the reply.
+//   - crmStageChanged: a contact moved to SENT, REPLIED, MEETING or
+//     NOT_A_FIT in a campaign (crmStageKeys): by a person or agent
+//     (SetCampaignContactStatus), or by the campaign's own items
+//     (advanceProspect: SENT on a send, markSent; REPLIED on a reply,
+//     crmReplyRecorded). Only an actual move queues one.
+//   - crmReplyRecorded: a reply recorded on a sent email, and the contact's
+//     move to REPLIED. HOOK for the reply ingest (N7, record_gtm_reply):
+//     call it in the transaction that stores the reply.
 //
 // An activity or stage row for a contact the CRM does not know yet (no
 // crm_id, and no upsert of it pending) first queues the contact's upsert,
@@ -195,14 +198,23 @@ type CRMReplyEvent struct {
 }
 
 // crmReplyRecorded queues the activity of a reply to item (an email sent
-// to a contact).
+// to a contact), and moves the contact to REPLIED in item's campaign
+// (advanceProspect), which queues the deal's REPLIED stage row when it
+// moves them. advanceProspect never moves a contact back, so a reply from
+// a contact at MEETING queues no stage row, and N7 calling advanceProspect
+// with ProspectReplied itself as well queues none twice.
 //
 // N7 HOOK: the reply ingest (record_gtm_reply, feat/gtm-n7-replies) calls
 // this in the transaction that stores the reply, with the replied-to item's
 // row. Whichever of N7 and N12 lands second wires the call.
-func (s *service) crmReplyRecorded(ctx context.Context, item *store.GtmItem, ev CRMReplyEvent) error {
+func (s *service) crmReplyRecorded(ctx context.Context, actor Actor, item *store.GtmItem, ev CRMReplyEvent) error {
 	if item.ContactID == nil {
 		return nil
+	}
+	if item.CampaignID != nil {
+		if err := s.advanceProspect(ctx, actor, *item.CampaignID, *item.ContactID, item.ID, ProspectReplied); err != nil {
+			return err
+		}
 	}
 	c, err := s.store.GetContact(ctx, item.OrgID, *item.ContactID)
 	switch {
@@ -234,11 +246,13 @@ func (s *service) crmReplyRecorded(ctx context.Context, item *store.GtmItem, ev 
 	return s.crmEnqueue(ctx, item.OrgID, CRMReply, p, crmLinks{contact: c.ID, item: item.ID, campaign: deref(item.CampaignID)})
 }
 
-// crmStageChanged queues a contact's move to MEETING or NOT_A_FIT in a
-// campaign; any other move is not a CRM stage.
+// crmStageChanged queues a contact's move to a CRM stage's status in a
+// campaign (crmStageKeys: SENT, REPLIED, MEETING, NOT_A_FIT); any other
+// move is not a CRM stage. from "" is a contact added to the campaign at
+// cc's status.
 func (s *service) crmStageChanged(ctx context.Context, cc *store.GtmCampaignContact, from ProspectStatus) error {
 	to := ProspectStatus(cc.Status)
-	if to == from || (to != ProspectMeeting && to != ProspectNotAFit) {
+	if to == from || !slices.Contains(crmStageKeys, prospectWordUpper(to)) {
 		return nil
 	}
 	c, err := s.store.GetContact(ctx, cc.OrgID, cc.ContactID)
@@ -298,15 +312,17 @@ func (s *service) ListCrmOutbox(ctx context.Context, actor Actor, in ListCrmOutb
 	}
 	var mapping CRMMapping
 	var mappingErr error
+	var setup CRMSetupState
 	if conn != nil {
 		c := crmConnectorFromRow(conn)
 		out.Connector = &c
 		mapping, mappingErr = ParseCRMMapping(c.MappingJSON)
+		setup = crmSetupStateOf(conn.SetupState)
 	}
 	for _, r := range rows {
 		row := crmOutboxFromRow(r)
 		if conn != nil && status == CRMPending {
-			rendered, err := s.renderCRMRow(ctx, mapping, mappingErr, conn.InstructionsMd, r)
+			rendered, err := s.renderCRMRow(ctx, mapping, mappingErr, conn.InstructionsMd, setup, r)
 			if err != nil {
 				return ListCrmOutboxResult{}, err
 			}
@@ -318,8 +334,8 @@ func (s *service) ListCrmOutbox(ctx context.Context, actor Actor, in ListCrmOutb
 }
 
 // renderCRMRow renders r with the connector's mapping, reading the CRM ids
-// GTM holds now for its contact and account.
-func (s *service) renderCRMRow(ctx context.Context, m CRMMapping, mappingErr error, instructions string, r *store.GtmCrmOutbox) (CRMRendered, error) {
+// GTM holds now for its contact and account, and what its setup found.
+func (s *service) renderCRMRow(ctx context.Context, m CRMMapping, mappingErr error, instructions string, setup CRMSetupState, r *store.GtmCrmOutbox) (CRMRendered, error) {
 	if mappingErr != nil {
 		// A stored mapping that no longer parses (it is checked on save):
 		// the instructions stand in for every verb.
@@ -355,6 +371,7 @@ func (s *service) renderCRMRow(ctx context.Context, m CRMMapping, mappingErr err
 		}
 	}
 	vars := crmVarsOf(r.ID, CRMOutboxKind(r.Kind), r.CreatedAt, p, contactCRM, accountCRM)
+	vars["crm.owner_member_id"] = crmClean(setup.OwnerMemberID, maxCRMValueLen, false)
 	return renderCRM(m, instructions, CRMOutboxKind(r.Kind), vars), nil
 }
 
@@ -736,6 +753,7 @@ func (s *service) TestCrmConnector(ctx context.Context, actor Actor, in TestCrmC
 			return TestCrmConnectorResult{}, fmt.Errorf("crm sample: %w", err)
 		}
 		vars := crmVarsOf(id, kind, p.At, p, "sample-person-record-id", "sample-company-record-id")
+		vars["crm.owner_member_id"] = "sample-owner-member-id"
 		out.Results = append(out.Results, CRMTestResult{Kind: kind, Payload: body, Rendered: renderCRM(m, in.InstructionsMD, kind, vars)})
 	}
 	return out, nil
@@ -837,6 +855,7 @@ func crmConnectorFromRow(r *store.GtmCrmConnector) CRMConnector {
 		ID: r.ID, OrgID: r.OrgID, Name: r.Name, Kind: CRMConnectorKind(r.Kind), ServerOrIntegration: r.ServerOrIntegration,
 		CRMSystem: r.CrmSystem, MappingJSON: string(r.Mapping), InstructionsMD: r.InstructionsMd, Enabled: r.Enabled,
 		Source: CRMConnectorSource(r.Source), Revision: r.Revision, UpdatedBy: r.UpdatedBy, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt,
+		SetupStateJSON: crmSetupStateJSON(r.SetupState),
 	}
 }
 

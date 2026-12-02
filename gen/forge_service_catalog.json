@@ -30713,6 +30713,10 @@
               "name": "updated_at",
               "kind": "message",
               "type_name": "google.protobuf.Timestamp"
+            },
+            {
+              "name": "setup_state_json",
+              "kind": "string"
             }
           ],
           "reliant.v1.GtmCrmOutboxRow": [
@@ -30815,6 +30819,14 @@
             },
             {
               "name": "waiting_on",
+              "kind": "string"
+            },
+            {
+              "name": "crm_stage_from",
+              "kind": "string"
+            },
+            {
+              "name": "crm_owner",
               "kind": "string"
             }
           ],

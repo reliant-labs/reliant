@@ -1552,6 +1552,12 @@ var generatedToolParams = map[string]ToolParams{
 		},
 		Unbindable: map[string]string{},
 	},
+	"setup_gtm_crm_connector": {
+		Bindable: map[string]struct{}{
+			"connector_id": {},
+		},
+		Unbindable: map[string]string{},
+	},
 	"shell": {
 		Bindable: map[string]struct{}{
 			"command":            {},
@@ -1978,6 +1984,7 @@ var generatedFeatureGated = map[string]string{
 	"save_gtm_strategy":         "gtm",
 	"send_gtm_email":            "gtm",
 	"set_gtm_prospect_status":   "gtm",
+	"setup_gtm_crm_connector":   "gtm",
 	"update_gtm_campaign_step":  "gtm",
 }
 

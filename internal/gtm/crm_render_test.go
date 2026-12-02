@@ -10,6 +10,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/reliant-labs/reliant/internal/integrations/catalog"
 )
 
 func mustMapping(t *testing.T, raw string) CRMMapping {
@@ -143,11 +145,32 @@ func TestRenderCRM_DealStage(t *testing.T) {
 	r = renderCRM(byHand, "Do it by hand.", CRMStageChange, stage("MEETING"))
 	assert.Equal(t, "Do it by hand.", r.InstructionsMD)
 	assert.Equal(t, "Qualified", r.CRMStage, "the instructions get the stage resolved")
+
+	t.Run("the from-status's stage and the owner", func(t *testing.T) {
+		m := mustMapping(t, `{"deal_stage":{"tool":"mcp__crm__set","args":{"stage":"{{stage.crm}}","unless":"{{stage.crm_from?}}","owner":"{{crm.owner_member_id}}"},
+			"stage_map":{"SENT":"Contacted","REPLIED":"Replied","MEETING":"Meeting booked","NOT_A_FIT":"<set>"}}}`)
+		vars := func(status, from string) crmVars {
+			v := crmVarsOf("row-1", CRMStageChange, time.Now(), CRMPayload{Contact: &CRMContactPayload{ID: "c1"}, Stage: &CRMStagePayload{Status: status, From: from}}, "rec-1", "")
+			v["crm.owner_member_id"] = "wm-1"
+			return v
+		}
+		r := renderCRM(m, "", CRMStageChange, vars("MEETING", "REPLIED"))
+		assert.Equal(t, []string{"Meeting booked", "Replied", "wm-1"}, []string{r.CRMStage, r.CRMStageFrom, r.CRMOwner})
+		assert.Equal(t, map[string]any{"stage": "Meeting booked", "unless": "Replied", "owner": "wm-1"}, decodeArgs(t, r.Call))
+		r = renderCRM(m, "", CRMStageChange, vars("SENT", "DRAFTED"))
+		assert.Equal(t, "", r.CRMStageFrom, "DRAFTED maps to no stage: GTM set none")
+		assert.Equal(t, map[string]any{"stage": "Contacted", "owner": "wm-1"}, decodeArgs(t, r.Call))
+		r = renderCRM(m, "", CRMStageChange, vars("REPLIED", "NOT_A_FIT"))
+		assert.Equal(t, "", r.CRMStageFrom, "an unset stage is no stage GTM set")
+		noOwner := vars("MEETING", "REPLIED")
+		delete(noOwner, "crm.owner_member_id")
+		assert.Contains(t, renderCRM(m, "", CRMStageChange, noOwner).SkipReason, "crm.owner_member_id", "the setup has not run")
+	})
 }
 
 // Every seed is a valid connector, and the Attio one renders every kind of
-// the sample row to a call (but the deal stage, which waits for a person's
-// stage map).
+// the sample row to a call (but the deal stage, which its instructions do,
+// with the stages resolved).
 func TestCRMSeeds(t *testing.T) {
 	require.NotEmpty(t, defaultCRMConnectors)
 	var attio *crmSeed
@@ -163,7 +186,8 @@ func TestCRMSeeds(t *testing.T) {
 		id, p := crmSample(kind)
 		r := renderCRM(m, attio.InstructionsMD, kind, crmVarsOf(id, kind, p.At, p, "rec-person", "rec-company"))
 		if kind == CRMStageChange {
-			assert.Contains(t, r.SkipReason, "no CRM stage for MEETING", "the seed's stage map is a placeholder")
+			assert.Equal(t, attio.InstructionsMD, r.InstructionsMD)
+			assert.Equal(t, []string{"Meeting booked", "Replied"}, []string{r.CRMStage, r.CRMStageFrom}, "the sample moves REPLIED to MEETING")
 			continue
 		}
 		require.NotNil(t, r.Call, "%s: %+v", kind, r)
@@ -173,4 +197,14 @@ func TestCRMSeeds(t *testing.T) {
 	args := decodeArgs(t, renderCRM(m, "", CRMContactUpsert, crmVarsOf(id, CRMContactUpsert, p.At, p, "", "")).Call)
 	assert.Equal(t, "people", args["object"])
 	assert.Equal(t, "Example, Ada", args["values"].(map[string]any)["name"])
+
+	// The owner's decisions, as data: the stage map, Won left to a person,
+	// the deals' owner.
+	assert.Equal(t, map[string]string{"SENT": "Contacted", "REPLIED": "Replied", "MEETING": "Meeting booked", "NOT_A_FIT": "Lost: not a fit"}, m.DealStage.StageMap)
+	require.NotNil(t, m.Setup)
+	assert.Equal(t, CRMSetup{Integration: "attio", OwnerEmail: "jared@reliantlabs.io", Target: "objects", Identifier: "deals", Attribute: "stage"}, *m.Setup)
+	for _, a := range []string{crmSetupListStatuses, crmSetupCreateStatus, crmSetupListMembers} {
+		_, err := catalog.MustBuiltin().Resolve(m.Setup.uses(a))
+		require.NoError(t, err, "the setup's integration provides %s", a)
+	}
 }

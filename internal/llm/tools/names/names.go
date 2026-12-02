@@ -200,6 +200,9 @@ const (
 	// to make, and acknowledge a row.
 	ToolListGtmCrmOutbox = "list_gtm_crm_outbox"
 	ToolAckGtmCrmSync    = "ack_gtm_crm_sync"
+	// The CRM connector's setup: the CRM's deal stages and the deals'
+	// owner, with the run owner's saved connection (attended only).
+	ToolSetupGtmCrmConnector = "setup_gtm_crm_connector"
 )
 
 // AllToolNames returns all known tool names for validation.
@@ -220,7 +223,7 @@ var AllToolNames = []string{
 	ToolSaveGtmProspect, ToolListGtmProspects, ToolSetGtmProspectStatus,
 	ToolGetGtmDraftingBrief, ToolGetGtmCampaignBrief, ToolListGtmAngles, ToolSaveGtmAngle,
 	ToolGetGtmThread,
-	ToolListGtmCrmOutbox, ToolAckGtmCrmSync,
+	ToolListGtmCrmOutbox, ToolAckGtmCrmSync, ToolSetupGtmCrmConnector,
 	ToolProveTest,
 	ToolFetch, ToolWebSearch,
 	ToolCreatePlan, ToolUpdatePlan, ToolGetPlan,

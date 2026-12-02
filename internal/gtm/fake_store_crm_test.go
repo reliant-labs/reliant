@@ -4,6 +4,7 @@ package gtm
 
 import (
 	"context"
+	"encoding/json"
 	"slices"
 	"sort"
 
@@ -191,6 +192,15 @@ func (f *fakeStore) UpdateCRMConnector(_ context.Context, row *store.GtmCrmConne
 	c := *row
 	c.Revision = expected + 1
 	f.crm().connectors[row.ID] = &c
+	return nil
+}
+
+func (f *fakeStore) SetCRMConnectorSetupState(_ context.Context, orgID, id string, state json.RawMessage) error {
+	r, ok := f.crm().connectors[id]
+	if !ok || r.OrgID != orgID {
+		return ErrNotFound
+	}
+	r.SetupState = slices.Clone(state)
 	return nil
 }
 

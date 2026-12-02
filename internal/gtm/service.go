@@ -25,6 +25,8 @@ type service struct {
 	clock     Clock
 	analytics Analytics
 	email     Email
+	// crmActions runs a CRM connector's setup actions (nil: unavailable).
+	crmActions CRMActions
 	// connections, assets and attachments are the r2 collaborators.
 	connections Connections
 	assets      AssetStore
@@ -63,6 +65,7 @@ func New(deps Deps) Service {
 		clock:       clock,
 		analytics:   deps.Analytics,
 		email:       deps.Email,
+		crmActions:  deps.CRMActions,
 		connections: deps.Connections,
 		assets:      deps.Assets,
 		attachments: deps.Attachments,

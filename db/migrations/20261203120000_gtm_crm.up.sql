@@ -24,7 +24,10 @@
 --                       account_upsert, activity_log, deal_stage) over the
 --                       payload, rendered to a tool call when the outbox is
 --                       read; a verb it does not map falls back to
---                       instructions_md for the agent. A person's to edit.
+--                       instructions_md for the agent. A person's to edit;
+--                       setup_state is what the connector's setup step found
+--                       and made in the CRM (its deal stages, the deals'
+--                       owner), written by that step.
 --                       At most one is enabled per org. Seeded lazily per org
 --                       (disabled) from Go constants, as workflow templates
 --                       are.
@@ -66,6 +69,12 @@ CREATE TABLE gtm_crm_connectors (
     mapping JSONB NOT NULL DEFAULT '{}'
         CONSTRAINT gtm_crm_connectors_mapping_object CHECK (jsonb_typeof(mapping) = 'object' AND octet_length(mapping::text) <= 65536),
     instructions_md TEXT NOT NULL DEFAULT '' CONSTRAINT gtm_crm_connectors_instructions_len CHECK (char_length(instructions_md) <= 20000),
+    -- What the connector's setup (setup_gtm_crm_connector) found and made in
+    -- the CRM (gtm.CRMSetupState): the deals' owner's CRM member id, the
+    -- pipeline stages' ids. Written by the setup, never by a person's edit,
+    -- and no revision: it is the CRM's state, not the connector's config.
+    setup_state JSONB NOT NULL DEFAULT '{}'
+        CONSTRAINT gtm_crm_connectors_setup_state_object CHECK (jsonb_typeof(setup_state) = 'object' AND octet_length(setup_state::text) <= 65536),
     enabled BOOLEAN NOT NULL DEFAULT false,
     source TEXT NOT NULL DEFAULT 'GTM_CRM_CONNECTOR_SOURCE_PERSON'
         CONSTRAINT gtm_crm_connectors_source_known CHECK (source IN ('GTM_CRM_CONNECTOR_SOURCE_SEED', 'GTM_CRM_CONNECTOR_SOURCE_PERSON')),

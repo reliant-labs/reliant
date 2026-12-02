@@ -95,3 +95,41 @@ func TestGtmCrmTools(t *testing.T) {
 		assert.Contains(t, resp.Content, "already settled")
 	})
 }
+
+// setup_gtm_crm_connector runs the connector's setup in the call's own run,
+// asks the person's permission, and words a refusal for the agent.
+func TestGtmCrmSetupTool(t *testing.T) {
+	m := gtmMock(t)
+	m.SetupCrmConnectorFunc = func(_ context.Context, a gtm.Actor, run gtm.EmailRun, in gtm.SetupCrmConnectorInput) (gtm.CRMSetupResult, error) {
+		assert.Equal(t, gtmAgent, a)
+		assert.Equal(t, gtm.EmailRun{RunID: "thread-1", ToolCallID: "call-1"}, run, "the call's run and the runtime's call id, never the model's")
+		assert.Equal(t, gtm.SetupCrmConnectorInput{}, in)
+		return gtm.CRMSetupResult{
+			Connector: gtm.CRMConnector{ID: "conn-1", Name: "Attio"},
+			Created:   []string{"Replied"}, Present: []string{"Contacted"}, Archived: []string{"Meeting booked"},
+			OwnerEmail: "jared@reliantlabs.io", OwnerMemberID: "wm-1",
+		}, nil
+	}
+	tool := newGTMTestTool(ToolSetupGtmCrmConnector, m, nil)
+	need, err := tool.RequiresPermission(nil, ToolCall{Name: tool.Name(), Input: `{}`})
+	require.NoError(t, err)
+	assert.True(t, need, "it changes the CRM: the person approves it")
+	out := decodeGTM(t, runGTM(t, tool, gtmTestChat, `{}`))
+	assert.Equal(t, []any{"Replied"}, out["created_stages"])
+	assert.Equal(t, []any{"Contacted"}, out["existing_stages"])
+	assert.Equal(t, "wm-1", out["owner_member_id"])
+	assert.Contains(t, out["note"], "archived")
+
+	m.SetupCrmConnectorFunc = func(context.Context, gtm.Actor, gtm.EmailRun, gtm.SetupCrmConnectorInput) (gtm.CRMSetupResult, error) {
+		return gtm.CRMSetupResult{}, &gtm.CRMRefusalError{Detail: "attio/status.create@1: the token needs the object_configuration scope"}
+	}
+	resp := runGTM(t, tool, gtmTestChat, `{"connector_id":"conn-1"}`)
+	require.True(t, resp.IsError)
+	assert.Contains(t, resp.Content, "object_configuration scope", "the CRM's refusal, as the manifest words it")
+	m.SetupCrmConnectorFunc = func(context.Context, gtm.Actor, gtm.EmailRun, gtm.SetupCrmConnectorInput) (gtm.CRMSetupResult, error) {
+		return gtm.CRMSetupResult{}, gtm.ErrCRMNotConnected
+	}
+	resp = runGTM(t, tool, gtmTestChat, `{}`)
+	require.True(t, resp.IsError)
+	assert.Contains(t, resp.Content, "Settings > Connections")
+}

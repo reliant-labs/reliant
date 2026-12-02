@@ -24,6 +24,7 @@ func crmRenderedOut(r *gtmsvc.CRMRendered) *pb.GtmCrmRendered {
 	return &pb.GtmCrmRendered{
 		Verb: r.Verb, Call: crmCallOut(r.Call), ReadCall: crmCallOut(r.ReadCall), CrmStage: r.CRMStage,
 		InstructionsMd: r.InstructionsMD, SkipReason: r.SkipReason, WaitingOn: r.WaitingOn,
+		CrmStageFrom: r.CRMStageFrom, CrmOwner: r.CRMOwner,
 	}
 }
 
@@ -44,6 +45,7 @@ func crmConnectorOut(c gtmsvc.CRMConnector) *pb.GtmCrmConnector {
 		InstructionsMd: c.InstructionsMD, Enabled: c.Enabled,
 		Source:   enumOut[pb.GtmCrmConnectorSource](c.Source, pb.GtmCrmConnectorSource_value),
 		Revision: c.Revision, UpdatedBy: c.UpdatedBy, CreatedAt: timeOut(c.CreatedAt), UpdatedAt: timeOut(c.UpdatedAt),
+		SetupStateJson: c.SetupStateJSON,
 	}
 }
 

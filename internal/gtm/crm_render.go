@@ -59,6 +59,43 @@ type CRMMapping struct {
 	AccountUpsert *CRMVerbMapping `json:"account_upsert,omitempty"`
 	ActivityLog   *CRMVerbMapping `json:"activity_log,omitempty"`
 	DealStage     *CRMDealMapping `json:"deal_stage,omitempty"`
+	// Setup is what the connector's setup (SetupCrmConnector) ensures in
+	// the CRM; nil: the connector has no setup.
+	Setup *CRMSetup `json:"setup,omitempty"`
+}
+
+// CRMSetup is a connector's setup: the deal pipeline's stages (every
+// stage_map value, created on a status attribute where missing) and the
+// deals' owner (a CRM workspace member, found by email). The setup runs
+// the integration's catalog actions, which a CRM integration provides
+// with these ids and shapes (internal/integrations/catalog/attio):
+//
+//	status.list           {target, identifier, attribute} -> {statuses: [{id, title, archived}]}
+//	status.create         {target, identifier, attribute, title} -> {id, title, archived}
+//	workspace_member.list {} -> {members: [{id, email, access_level}]}
+type CRMSetup struct {
+	// Integration is the catalog integration's id, e.g. attio.
+	Integration string `json:"integration"`
+	// OwnerEmail is the CRM member who owns the deals GTM creates.
+	OwnerEmail string `json:"owner_email"`
+	// Target, Identifier and Attribute name the status attribute holding
+	// the stages: e.g. objects, deals, stage.
+	Target     string `json:"target"`
+	Identifier string `json:"identifier"`
+	Attribute  string `json:"attribute"`
+}
+
+// The setup's action ids (see CRMSetup) and their catalog version.
+const (
+	crmSetupListStatuses  = "status.list"
+	crmSetupCreateStatus  = "status.create"
+	crmSetupListMembers   = "workspace_member.list"
+	crmSetupActionVersion = 1
+)
+
+// uses is the catalog reference of the setup's action id.
+func (c CRMSetup) uses(action string) string {
+	return fmt.Sprintf("%s/%s@%d", c.Integration, action, crmSetupActionVersion)
 }
 
 // CRMVerbMapping is one verb: the tool to call and its argument template.
@@ -68,10 +105,11 @@ type CRMVerbMapping struct {
 }
 
 // CRMDealMapping is the deal stage verb: a contact's campaign status
-// (MEETING, NOT_A_FIT) to the CRM's stage (StageMap), set by Tool and Args
-// (where "{{stage.crm}}" is the mapped stage), after Read reads the stage the
-// CRM has now. Tool may be empty: the instructions then say how, with the
-// stage resolved.
+// (SENT, REPLIED, MEETING, NOT_A_FIT) to the CRM's stage (StageMap), set by
+// Tool and Args (where "{{stage.crm}}" is the mapped stage and
+// "{{stage.crm_from}}" the from-status's, the stage GTM set last), after
+// Read reads the stage the CRM has now. Tool may be empty: the
+// instructions then say how, with the stages resolved.
 type CRMDealMapping struct {
 	CRMVerbMapping
 	Read     *CRMVerbMapping   `json:"read,omitempty"`
@@ -106,20 +144,29 @@ const (
 	crmRefPrefix    = "gtm-outbox:"
 	crmStageUnset   = "<"
 	crmMappingLimit = 64 << 10
+	minCRMEmailLen  = 3
+	maxCRMEmailLen  = 320
 )
 
 // crmStageKeys are a stage map's keys: the statuses a stage change is for.
-var crmStageKeys = []string{"MEETING", "NOT_A_FIT"}
+// WON is not one: GTM has no such status, and a deal is won only by a
+// person, in the CRM.
+var crmStageKeys = []string{"SENT", "REPLIED", "MEETING", "NOT_A_FIT"}
 
 var (
 	reCRMTool        = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.:-]*$`)
 	reCRMPlaceholder = regexp.MustCompile(`\{\{\s*([a-z_]+(?:\.[a-z_]+)*)(\?)?\s*\}\}`)
 	reCRMWhole       = regexp.MustCompile(`^\{\{\s*([a-z_]+(?:\.[a-z_]+)*)(\?)?\s*\}\}$`)
+	// reCRMSetupSlug is a setup's object, list or attribute: a slug or an
+	// id, never a path.
+	reCRMSetupSlug        = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_-]{0,99}$`)
+	reCRMSetupIntegration = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,63}$`)
 )
 
 // crmPaths are the values a template may name: the row's payload, the CRM
-// record ids GTM holds for its contact and account as they are now, and
-// the text GTM composes for an activity.
+// record ids GTM holds for its contact and account as they are now, the
+// text GTM composes for an activity, and what the connector's setup found
+// (crm.owner_member_id).
 var crmPaths = map[string]bool{
 	"outbox.id": true, "outbox.ref": true, "outbox.kind": true, "outbox.at": true,
 	"contact.id": true, "contact.name": true, "contact.first_name": true, "contact.last_name": true,
@@ -131,7 +178,8 @@ var crmPaths = map[string]bool{
 	"item.id": true, "item.subject": true, "item.to": true, "item.from": true, "item.at": true,
 	"item.direction": true, "item.body": true,
 	"activity.title": true, "activity.text": true,
-	"stage.status": true, "stage.from": true, "stage.crm": true,
+	"stage.status": true, "stage.from": true, "stage.crm": true, "stage.crm_from": true,
+	"crm.owner_member_id": true,
 }
 
 // CRMPaths returns the paths a template may name, sorted.
@@ -145,8 +193,9 @@ func CRMPaths() []string {
 }
 
 // ParseCRMMapping parses and checks a mapping: known verbs and fields only,
-// a tool name for every template, known paths, a stage map over MEETING and
-// NOT_A_FIT. "" is the empty mapping (every verb falls back).
+// a tool name for every template, known paths, a stage map over
+// crmStageKeys, a well-formed setup. "" is the empty mapping (every verb
+// falls back).
 func ParseCRMMapping(raw string) (CRMMapping, error) {
 	var m CRMMapping
 	if strings.TrimSpace(raw) == "" {
@@ -185,14 +234,40 @@ func ParseCRMMapping(raw string) (CRMMapping, error) {
 		}
 		for k, v := range d.StageMap {
 			if !slicesContains(crmStageKeys, k) {
-				return m, invalid("mapping_json", "deal_stage.stage_map keys are MEETING and NOT_A_FIT, not "+strconvQuote(k))
+				return m, invalid("mapping_json", "deal_stage.stage_map keys are "+strings.Join(crmStageKeys, ", ")+", not "+strconvQuote(k))
 			}
 			if len(v) > maxCRMStageLen {
 				return m, invalid("mapping_json", "a deal_stage.stage_map value is at most 200 characters")
 			}
 		}
 	}
+	if m.Setup != nil {
+		if err := checkCRMSetup(*m.Setup); err != nil {
+			return m, err
+		}
+	}
 	return m, nil
+}
+
+// checkCRMSetup checks a setup block: every field, each of its shape.
+func checkCRMSetup(c CRMSetup) error {
+	field := func(reason string) error { return invalid("mapping_json", "setup: "+reason) }
+	email := strings.TrimSpace(c.OwnerEmail)
+	switch {
+	case !reCRMSetupIntegration.MatchString(c.Integration):
+		return field("integration is a catalog integration's id, like attio")
+	case email != c.OwnerEmail || len(email) < minCRMEmailLen || len(email) > maxCRMEmailLen ||
+		strings.Count(email, "@") != 1 || strings.HasPrefix(email, "@") || strings.HasSuffix(email, "@") ||
+		strings.ContainsAny(email, " \t\r\n<>,;\"()[]\\"):
+		return field("owner_email is the deals' owner's email address")
+	case c.Target != "objects" && c.Target != "lists":
+		return field("target is objects or lists")
+	case !reCRMSetupSlug.MatchString(c.Identifier):
+		return field("identifier is the object's or list's slug, like deals")
+	case !reCRMSetupSlug.MatchString(c.Attribute):
+		return field("attribute is the status attribute's slug, like stage")
+	}
+	return nil
 }
 
 // checkCRMVerb checks one verb's tool and template. A deal stage may name
@@ -437,6 +512,13 @@ func renderCRM(m CRMMapping, instructions string, kind CRMOutboxKind, vars crmVa
 		out.CRMStage = stage
 		vars = cloneVars(vars)
 		vars["stage.crm"] = stage
+		// The stage GTM set last: the from-status's, when it maps to one.
+		from, _ := vars["stage.from"].(string)
+		if fromStage := m.DealStage.StageMap[from]; from != "" && !crmStageUnsetValue(fromStage) {
+			out.CRMStageFrom = fromStage
+			vars["stage.crm_from"] = fromStage
+		}
+		out.CRMOwner, _ = vars["crm.owner_member_id"].(string)
 	}
 	v := m.verb(verb)
 	if v == nil || v.Tool == "" {
@@ -455,7 +537,7 @@ func renderCRM(m CRMMapping, instructions string, kind CRMOutboxKind, vars crmVa
 	if verb == CRMVerbDealStage && m.DealStage.Read != nil && m.DealStage.Read.Tool != "" {
 		read, err := renderCRMCall(*m.DealStage.Read, vars)
 		if err != nil {
-			return crmRenderFailed(CRMRendered{Verb: verb, CRMStage: out.CRMStage}, err)
+			return crmRenderFailed(CRMRendered{Verb: verb, CRMStage: out.CRMStage, CRMStageFrom: out.CRMStageFrom, CRMOwner: out.CRMOwner}, err)
 		}
 		out.ReadCall = read
 	}

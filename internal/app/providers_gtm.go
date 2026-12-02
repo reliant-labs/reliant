@@ -23,6 +23,7 @@ import (
 	gtmsvc "github.com/reliant-labs/reliant/internal/gtm"
 	"github.com/reliant-labs/reliant/internal/gtm/analytics"
 	"github.com/reliant-labs/reliant/internal/gtm/assetstore"
+	"github.com/reliant-labs/reliant/internal/gtm/crmactions"
 	"github.com/reliant-labs/reliant/internal/gtm/email"
 	"github.com/reliant-labs/reliant/internal/integrations/credwire"
 	"github.com/reliant-labs/reliant/internal/integrations/httpaction"
@@ -214,6 +215,7 @@ func NewWorkerGtmDomain(d WorkerGtmDomainDeps) (*WorkerGtmDomain, error) {
 		Gate:        d.Gate,
 		Analytics:   gtmAnalytics(d.ControlPlane, d.Gtm, log),
 		Email:       gtmEmail(d.Credentials, d.WriteLedger, log),
+		CRMActions:  gtmCRMActions(d.Credentials, d.WriteLedger, log),
 		Connections: gtmConnections{store: d.ConnectionVault},
 		Assets:      d.Assets.store(),
 		Attachments: gtmChatAttachments(d.Gtm, d.DB, log),
@@ -401,6 +403,30 @@ func gtmEmail(creds *WorkerIntegrationCredentials, ledger writeledger.Service, l
 		return nil
 	}
 	return sender
+}
+
+// gtmCRMActions runs a CRM connector's setup actions (internal/gtm/
+// crmactions): catalog actions through the integration runner, recorded in
+// the write ledger as the run's writes, with the run owner's own saved
+// connection for the setup's integration. nil (setup_gtm_crm_connector
+// unavailable) when it cannot be built, and without a write ledger, as the
+// email sender.
+func gtmCRMActions(creds *WorkerIntegrationCredentials, ledger writeledger.Service, log *slog.Logger) gtmsvc.CRMActions {
+	if creds == nil || creds.Runs == nil {
+		log.Warn("gtm: CRM connector setup unavailable: no run records")
+		return nil
+	}
+	if ledger == nil {
+		log.Warn("gtm: CRM connector setup unavailable: no write ledger to record its writes in")
+		return nil
+	}
+	runner := ledger.Wrap(httpaction.NewRunner(netguard.New()))
+	actions, err := crmactions.New(crmactions.Deps{Runner: runner, Credentials: creds.Source, Runs: creds.Runs})
+	if err != nil {
+		log.Error("gtm: CRM connector setup unavailable", "error", err)
+		return nil
+	}
+	return actions
 }
 
 // gtmChatAttachments is gtm.Attachments over the attachments table, or nil

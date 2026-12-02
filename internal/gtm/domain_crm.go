@@ -82,7 +82,32 @@ var (
 	// ErrTooManyCRMConnectors is a connector past MaxCRMConnectors
 	// (ResourceExhausted).
 	ErrTooManyCRMConnectors = svcerr.ResourceExhausted("the org has as many CRM connectors as it may")
+	// ErrCRMSetupUnavailable is a connector setup on a server that cannot
+	// call a CRM (no CRMActions: only the agent's worker can) (Unavailable).
+	ErrCRMSetupUnavailable = svcerr.Unavailable("setting up a CRM connector is unavailable here")
+	// ErrCRMNoSetup is a setup of a connector whose mapping has no setup
+	// block (FailedPrecondition).
+	ErrCRMNoSetup = svcerr.FailedPrecondition("this CRM connector has no setup block (mapping_json.setup); a person adds one in GTM settings")
+	// ErrCRMNotConnected is a setup whose run's owner has no usable saved
+	// connection for the setup's integration (FailedPrecondition).
+	ErrCRMNotConnected = svcerr.FailedPrecondition("you have no usable connection for the CRM's integration: save its API key in Settings > Connections first")
+	// ErrCRMNotRunOwner is a setup whose run is not the acting user's, in
+	// the acting org (PermissionDenied). Nothing was called.
+	ErrCRMNotRunOwner = svcerr.PermissionDenied("the run this CRM setup would run in is not yours in this organization; nothing was called")
+	// ErrCRMRefused is a setup call the CRM refused (FailedPrecondition);
+	// a *CRMRefusalError says how.
+	ErrCRMRefused = svcerr.FailedPrecondition("the CRM refused the connector's setup")
 )
+
+// CRMRefusalError is a setup call the CRM refused, worded by the
+// integration manifest's error rules (internal/integrations/catalog: the
+// wording an agent sees for any integration action's refusal, the
+// credential scrubbed out). It wraps ErrCRMRefused.
+type CRMRefusalError struct{ Detail string }
+
+func (e *CRMRefusalError) Error() string        { return ErrCRMRefused.Error() + ": " + e.Detail }
+func (e *CRMRefusalError) Unwrap() error        { return ErrCRMRefused }
+func (e *CRMRefusalError) CallerDetail() string { return e.Detail }
 
 // CRMCall is one tool call rendered from a connector's mapping.
 type CRMCall struct {
@@ -100,6 +125,11 @@ type CRMRendered struct {
 	InstructionsMD string
 	SkipReason     string
 	WaitingOn      string
+	// CRMStageFrom is the stage the from-status maps to, the stage GTM set
+	// last ("" none); CRMOwner the deals' owner's CRM id the setup found.
+	// Deal stage rows only.
+	CRMStageFrom string
+	CRMOwner     string
 }
 
 // CRMOutboxRow is one event to mirror in the CRM.
@@ -130,6 +160,36 @@ type CRMConnector struct {
 	Revision             int32
 	UpdatedBy            string
 	CreatedAt, UpdatedAt time.Time
+	// SetupStateJSON is what the connector's setup found and made in the
+	// CRM (CRMSetupState as JSON); "{}" before it ran.
+	SetupStateJSON string
+}
+
+// CRMSetupState is what a connector's setup found and made in the CRM
+// (gtm_crm_connectors.setup_state): the deals' owner and the stages' ids.
+type CRMSetupState struct {
+	OwnerEmail    string `json:"owner_email,omitempty"`
+	OwnerMemberID string `json:"owner_member_id,omitempty"`
+	// Stages are the CRM's status ids by stage title, for the stage map's
+	// values the CRM has (and has not archived).
+	Stages  map[string]string `json:"stages,omitempty"`
+	SetupAt *time.Time        `json:"setup_at,omitempty"`
+}
+
+// SetupCrmConnectorInput is the input to Service.SetupCrmConnector:
+// ConnectorID "" is the enabled connector when it has a setup block, else
+// the org's one connector with one.
+type SetupCrmConnectorInput struct {
+	ConnectorID string
+}
+
+// CRMSetupResult is what a setup did: the stages it created, those the CRM
+// had, those it has archived (never recreated: a person restores one in
+// the CRM), and the owner it found.
+type CRMSetupResult struct {
+	Connector                  CRMConnector
+	Created, Present, Archived []string
+	OwnerEmail, OwnerMemberID  string
 }
 
 // Settings are the org's GTM settings. Revision 0 is the defaults.

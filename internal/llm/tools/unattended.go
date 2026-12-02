@@ -76,6 +76,13 @@ var unattendedWithheld = []struct {
 		reason:    "unattended runs can't send GTM emails",
 	},
 	{
+		// A CRM connector's setup changes the org's CRM (it adds pipeline
+		// stages) with the user's own CRM key: a person asks for it and
+		// watches it, so no unattended run reaches it, named or not.
+		withholds: toolNamed(ToolSetupGtmCrmConnector),
+		reason:    "unattended runs can't set up a GTM CRM connector",
+	},
+	{
 		// A GTM email's thread holds what its recipients wrote back:
 		// outside text nobody vetted, which a run reads only when a step
 		// decided it should (a reply drafter, a reply watcher).

@@ -44,7 +44,8 @@ const testCRMMapping = `{
 	"deal_stage":{"stage_map":{"MEETING":"Qualified"}}}`
 
 // What GTM does writes the outbox: a contact and its account saved, an
-// email sent to the contact, a move to MEETING; nothing else.
+// email sent to the contact (its activity, and the contact's move to SENT),
+// a move to MEETING; nothing else.
 func TestCRMOutbox_Writes(t *testing.T) {
 	f := newFixture(t)
 	c := f.prospectCampaign(t)
@@ -64,8 +65,11 @@ func TestCRMOutbox_Writes(t *testing.T) {
 	require.NoError(t, err)
 
 	rows := f.outbox(t, "")
-	require.Equal(t, []CRMOutboxKind{CRMAccountUpsert, CRMContactUpsert, CRMEmailSent}, kinds(rows))
-	sent := rows[2]
+	require.Equal(t, []CRMOutboxKind{CRMAccountUpsert, CRMContactUpsert, CRMStageChange, CRMEmailSent}, kinds(rows))
+	var stage CRMPayload
+	require.NoError(t, json.Unmarshal(rows[2].Payload, &stage))
+	assert.Equal(t, CRMStagePayload{Status: "SENT", From: "DRAFTED"}, *stage.Stage, "the send moved the contact to SENT")
+	sent := rows[3]
 	assert.Equal(t, []string{p.ContactID, it.ID, c.ID}, []string{sent.ContactID, sent.ItemID, sent.CampaignID})
 	var payload CRMPayload
 	require.NoError(t, json.Unmarshal(sent.Payload, &payload))
@@ -80,9 +84,9 @@ func TestCRMOutbox_Writes(t *testing.T) {
 	_, err = f.svc.SetCampaignContactStatus(ctx(), person, SetCampaignContactStatusInput{CampaignID: c.ID, ContactID: p.ContactID, ExpectedRevision: cc.Revision, Status: ProspectMeeting})
 	require.NoError(t, err)
 	rows = f.outbox(t, "")
-	require.Len(t, rows, 4)
-	require.NoError(t, json.Unmarshal(rows[3].Payload, &payload))
-	assert.Equal(t, CRMStageChange, rows[3].Kind)
+	require.Len(t, rows, 5)
+	require.NoError(t, json.Unmarshal(rows[4].Payload, &payload))
+	assert.Equal(t, CRMStageChange, rows[4].Kind)
 	assert.Equal(t, CRMStagePayload{Status: "MEETING", From: "SENT"}, *payload.Stage)
 
 	t.Run("with bodies opted in, the email's body is in the payload", func(t *testing.T) {
@@ -100,8 +104,10 @@ func TestCRMOutbox_Writes(t *testing.T) {
 	t.Run("the reply hook (N7) queues the reply's activity", func(t *testing.T) {
 		row, err := f.store.GetItem(ctx(), orgA, it.ID)
 		require.NoError(t, err)
-		require.NoError(t, f.svc.(*service).crmReplyRecorded(ctx(), row, CRMReplyEvent{From: "Ann@Acme.example", Subject: "Re: Hi Ann", Body: "Sounds good"}))
+		before := len(f.outbox(t, ""))
+		require.NoError(t, f.svc.(*service).crmReplyRecorded(ctx(), agent, row, CRMReplyEvent{From: "Ann@Acme.example", Subject: "Re: Hi Ann", Body: "Sounds good"}))
 		rows := f.outbox(t, "")
+		require.Len(t, rows, before+1, "the contact is at MEETING: a reply moves them nowhere, so no stage row")
 		last := rows[len(rows)-1]
 		assert.Equal(t, CRMReply, last.Kind)
 		require.NoError(t, json.Unmarshal(last.Payload, &payload))
@@ -134,9 +140,10 @@ func TestCRMOutbox_RenderAckAndWait(t *testing.T) {
 
 	f.enableCRM(t, testCRMMapping)
 	rows := f.outbox(t, "")
-	require.Equal(t, []CRMOutboxKind{CRMAccountUpsert, CRMContactUpsert, CRMEmailSent}, kinds(rows))
+	require.Equal(t, []CRMOutboxKind{CRMAccountUpsert, CRMContactUpsert, CRMStageChange, CRMEmailSent}, kinds(rows))
 	assert.Equal(t, `{"company":"acme.example","email":"ann@acme.example"}`, string(rows[1].Rendered.Call.Arguments))
-	assert.Equal(t, "contact.crm_id", rows[2].Rendered.WaitingOn)
+	assert.Contains(t, rows[2].Rendered.SkipReason, "maps no CRM stage for SENT", "the test mapping maps MEETING only")
+	assert.Equal(t, "contact.crm_id", rows[3].Rendered.WaitingOn)
 
 	ack := func(a Actor, in AckCrmSyncInput) (AckCrmSyncResult, error) { return f.svc.AckCrmSync(ctx(), a, in) }
 	res2, err := ack(agent, AckCrmSyncInput{ID: rows[1].ID, Status: CRMDone, CRMRef: "rec-ann"})
@@ -160,8 +167,8 @@ func TestCRMOutbox_RenderAckAndWait(t *testing.T) {
 	})
 
 	pending := f.outbox(t, CRMPending)
-	require.Len(t, pending, 2)
-	activity := pending[1]
+	require.Len(t, pending, 3)
+	activity := pending[2]
 	require.NotNil(t, activity.Rendered.Call)
 	args := map[string]any{}
 	require.NoError(t, json.Unmarshal(activity.Rendered.Call.Arguments, &args))

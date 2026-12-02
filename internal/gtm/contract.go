@@ -39,6 +39,7 @@ package gtm
 
 import (
 	"context"
+	"encoding/json"
 	"io"
 	"time"
 
@@ -423,6 +424,13 @@ type Service interface {
 	// TestCrmConnector renders a made-up sample row of every kind with a
 	// mapping. A person's.
 	TestCrmConnector(ctx context.Context, actor Actor, in TestCrmConnectorInput) (TestCrmConnectorResult, error)
+	// SetupCrmConnector runs a connector's setup block in the CRM, in run
+	// (actor's own, with the run owner's saved connection for the setup's
+	// integration): it creates the stage map's stages the CRM lacks, keeps
+	// those it has, finds the deals' owner by email, and records both on
+	// the connector (setup_state, no revision). Running it again creates
+	// nothing. ErrCRMSetupUnavailable without CRMActions.
+	SetupCrmConnector(ctx context.Context, actor Actor, run EmailRun, in SetupCrmConnectorInput) (CRMSetupResult, error)
 	// GetGtmSettings returns the org's settings (revision 0: the defaults).
 	GetGtmSettings(ctx context.Context, actor Actor) (Settings, error)
 	// UpdateGtmSettings writes them at the revision read. A person's.
@@ -1015,11 +1023,25 @@ type Store interface {
 	UpdateCRMConnector(ctx context.Context, row *store.GtmCrmConnector, expected int32) error
 	// DisableOtherCRMConnectors disables orgID's connectors but keepID.
 	DisableOtherCRMConnectors(ctx context.Context, orgID, keepID string) error
+	// SetCRMConnectorSetupState writes orgID's connector id's setup_state,
+	// with no revision (ErrNotFound: no such connector).
+	SetCRMConnectorSetupState(ctx context.Context, orgID, id string, state json.RawMessage) error
 	// GetOrgSettings returns orgID's settings (ErrNotFound: none saved).
 	GetOrgSettings(ctx context.Context, orgID string) (*store.GtmOrgSetting, error)
 	// PutOrgSettings inserts (expected 0) or rewrites at revision expected;
 	// ErrRevisionConflict otherwise.
 	PutOrgSettings(ctx context.Context, row *store.GtmOrgSetting, expected int32) error
+}
+
+// CRMActions runs a catalog integration action (uses, as in a workflow:
+// "attio/status.list@1") for a run that is actor's own, in actor's org,
+// authenticated by the run owner's saved connection for that integration
+// (connauth's run path: the owner read from the run record, the use
+// audited), and returns the action's output. A run that is not actor's is
+// PermissionDenied; a refusal by the provider is an error carrying its
+// message. Only run.RunID, NodeID and ToolCallID are read.
+type CRMActions interface {
+	RunAction(ctx context.Context, actor Actor, run EmailRun, uses string, params map[string]any) (map[string]any, error)
 }
 
 // Deps are the service's collaborators.
@@ -1039,6 +1061,12 @@ type Deps struct {
 	// SendItemEmail is ErrUnavailable.
 	// forge:optional-dep
 	Email Email
+	// CRMActions runs a CRM connector's setup actions (catalog integration
+	// actions) for a run, with the run owner's saved connection; nil makes
+	// SetupCrmConnector ErrCRMSetupUnavailable. Only the worker's domain
+	// (the agent's tools) has it.
+	// forge:optional-dep
+	CRMActions CRMActions
 	// Connections computes channels' connection_state; nil is UNKNOWN.
 	// forge:optional-dep
 	Connections Connections

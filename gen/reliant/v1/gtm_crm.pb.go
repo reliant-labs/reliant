@@ -334,7 +334,15 @@ type GtmCrmRendered struct {
 	// The call needs a value the CRM has not given yet (e.g. contact.crm_id,
 	// set when the contact's own upsert is acknowledged): leave the row
 	// pending this pass.
-	WaitingOn     string `protobuf:"bytes,7,opt,name=waiting_on,json=waitingOn,proto3" json:"waiting_on,omitempty"`
+	WaitingOn string `protobuf:"bytes,7,opt,name=waiting_on,json=waitingOn,proto3" json:"waiting_on,omitempty"`
+	// The CRM stage the row's from-status maps to (deal_stage only): the
+	// stage GTM set last. A deal whose stage is neither this nor crm_stage
+	// was moved by a person, and is left as it is (acknowledge SKIPPED).
+	// Empty: GTM set no stage for the from-status.
+	CrmStageFrom string `protobuf:"bytes,8,opt,name=crm_stage_from,json=crmStageFrom,proto3" json:"crm_stage_from,omitempty"`
+	// The CRM's id of the person who owns the deals GTM creates (deal_stage
+	// only), found by the connector's setup; empty before it ran.
+	CrmOwner      string `protobuf:"bytes,9,opt,name=crm_owner,json=crmOwner,proto3" json:"crm_owner,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -414,6 +422,20 @@ func (x *GtmCrmRendered) GetSkipReason() string {
 func (x *GtmCrmRendered) GetWaitingOn() string {
 	if x != nil {
 		return x.WaitingOn
+	}
+	return ""
+}
+
+func (x *GtmCrmRendered) GetCrmStageFrom() string {
+	if x != nil {
+		return x.CrmStageFrom
+	}
+	return ""
+}
+
+func (x *GtmCrmRendered) GetCrmOwner() string {
+	if x != nil {
+		return x.CrmOwner
 	}
 	return ""
 }
@@ -603,7 +625,9 @@ type GtmCrmConnector struct {
 	CrmSystem string `protobuf:"bytes,6,opt,name=crm_system,json=crmSystem,proto3" json:"crm_system,omitempty"`
 	// The field templates, a JSON object with optional verbs contact_upsert,
 	// account_upsert, activity_log (each {tool, args}) and deal_stage
-	// ({tool, args, read: {tool, args}, stage_map: {MEETING, NOT_A_FIT}}).
+	// ({tool, args, read: {tool, args}, stage_map: {SENT, REPLIED, MEETING,
+	// NOT_A_FIT}}), and setup ({integration, owner_email, target, identifier,
+	// attribute}: what the connector's setup ensures in the CRM).
 	// In args a string "{{path}}" is replaced by that value of the row (a
 	// list stays a list); "{{path}}" inside a longer string by its text;
 	// "{{path?}}" may be empty. Values are inserted as data and never read as
@@ -613,14 +637,19 @@ type GtmCrmConnector struct {
 	// What the agent does for a verb mapping_json does not map.
 	InstructionsMd string `protobuf:"bytes,8,opt,name=instructions_md,json=instructionsMd,proto3" json:"instructions_md,omitempty"`
 	// The outbox is rendered with the org's one enabled connector.
-	Enabled       bool                   `protobuf:"varint,9,opt,name=enabled,proto3" json:"enabled,omitempty"`
-	Source        GtmCrmConnectorSource  `protobuf:"varint,10,opt,name=source,proto3,enum=reliant.v1.GtmCrmConnectorSource" json:"source,omitempty"`
-	Revision      int32                  `protobuf:"varint,11,opt,name=revision,proto3" json:"revision,omitempty"`
-	UpdatedBy     string                 `protobuf:"bytes,12,opt,name=updated_by,json=updatedBy,proto3" json:"updated_by,omitempty"`
-	CreatedAt     *timestamppb.Timestamp `protobuf:"bytes,13,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
-	UpdatedAt     *timestamppb.Timestamp `protobuf:"bytes,14,opt,name=updated_at,json=updatedAt,proto3" json:"updated_at,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	Enabled   bool                   `protobuf:"varint,9,opt,name=enabled,proto3" json:"enabled,omitempty"`
+	Source    GtmCrmConnectorSource  `protobuf:"varint,10,opt,name=source,proto3,enum=reliant.v1.GtmCrmConnectorSource" json:"source,omitempty"`
+	Revision  int32                  `protobuf:"varint,11,opt,name=revision,proto3" json:"revision,omitempty"`
+	UpdatedBy string                 `protobuf:"bytes,12,opt,name=updated_by,json=updatedBy,proto3" json:"updated_by,omitempty"`
+	CreatedAt *timestamppb.Timestamp `protobuf:"bytes,13,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
+	UpdatedAt *timestamppb.Timestamp `protobuf:"bytes,14,opt,name=updated_at,json=updatedAt,proto3" json:"updated_at,omitempty"`
+	// What the connector's setup (the setup_gtm_crm_connector tool) found and
+	// made in the CRM, a JSON object: owner_email, owner_member_id, stages
+	// (title to the CRM's id), setup_at. "{}" before it ran. Written only by
+	// the setup; an edit of the connector keeps it.
+	SetupStateJson string `protobuf:"bytes,15,opt,name=setup_state_json,json=setupStateJson,proto3" json:"setup_state_json,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *GtmCrmConnector) Reset() {
@@ -749,6 +778,13 @@ func (x *GtmCrmConnector) GetUpdatedAt() *timestamppb.Timestamp {
 		return x.UpdatedAt
 	}
 	return nil
+}
+
+func (x *GtmCrmConnector) GetSetupStateJson() string {
+	if x != nil {
+		return x.SetupStateJson
+	}
+	return ""
 }
 
 // GtmSettings are the org's GTM settings.
@@ -1831,7 +1867,7 @@ const file_reliant_v1_gtm_crm_proto_rawDesc = "" +
 	"\n" +
 	"GtmCrmCall\x12\x12\n" +
 	"\x04tool\x18\x01 \x01(\tR\x04tool\x12%\n" +
-	"\x0earguments_json\x18\x02 \x01(\tR\rargumentsJson\"\x8b\x02\n" +
+	"\x0earguments_json\x18\x02 \x01(\tR\rargumentsJson\"\xce\x02\n" +
 	"\x0eGtmCrmRendered\x12\x12\n" +
 	"\x04verb\x18\x01 \x01(\tR\x04verb\x12*\n" +
 	"\x04call\x18\x02 \x01(\v2\x16.reliant.v1.GtmCrmCallR\x04call\x123\n" +
@@ -1841,7 +1877,9 @@ const file_reliant_v1_gtm_crm_proto_rawDesc = "" +
 	"\vskip_reason\x18\x06 \x01(\tR\n" +
 	"skipReason\x12\x1d\n" +
 	"\n" +
-	"waiting_on\x18\a \x01(\tR\twaitingOn\"\xd8\x04\n" +
+	"waiting_on\x18\a \x01(\tR\twaitingOn\x12$\n" +
+	"\x0ecrm_stage_from\x18\b \x01(\tR\fcrmStageFrom\x12\x1b\n" +
+	"\tcrm_owner\x18\t \x01(\tR\bcrmOwner\"\xd8\x04\n" +
 	"\x0fGtmCrmOutboxRow\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x15\n" +
 	"\x06org_id\x18\x02 \x01(\tR\x05orgId\x120\n" +
@@ -1865,7 +1903,7 @@ const file_reliant_v1_gtm_crm_proto_rawDesc = "" +
 	"\n" +
 	"created_at\x18\x0e \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\x123\n" +
 	"\adone_at\x18\x0f \x01(\v2\x1a.google.protobuf.TimestampR\x06doneAt\x126\n" +
-	"\brendered\x18\x10 \x01(\v2\x1a.reliant.v1.GtmCrmRenderedR\brendered\"\xa6\x04\n" +
+	"\brendered\x18\x10 \x01(\v2\x1a.reliant.v1.GtmCrmRenderedR\brendered\"\xd0\x04\n" +
 	"\x0fGtmCrmConnector\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x15\n" +
 	"\x06org_id\x18\x02 \x01(\tR\x05orgId\x12\x12\n" +
@@ -1885,7 +1923,8 @@ const file_reliant_v1_gtm_crm_proto_rawDesc = "" +
 	"\n" +
 	"created_at\x18\r \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\x129\n" +
 	"\n" +
-	"updated_at\x18\x0e \x01(\v2\x1a.google.protobuf.TimestampR\tupdatedAt\"\xc8\x01\n" +
+	"updated_at\x18\x0e \x01(\v2\x1a.google.protobuf.TimestampR\tupdatedAt\x12(\n" +
+	"\x10setup_state_json\x18\x0f \x01(\tR\x0esetupStateJson\"\xc8\x01\n" +
 	"\vGtmSettings\x12\x15\n" +
 	"\x06org_id\x18\x01 \x01(\tR\x05orgId\x12,\n" +
 	"\x12crm_include_bodies\x18\x02 \x01(\bR\x10crmIncludeBodies\x12\x1a\n" +

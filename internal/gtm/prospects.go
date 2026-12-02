@@ -988,10 +988,13 @@ func prospectWord(st ProspectStatus) string { return statusName(string(st), "GTM
 // send, REPLIED on a recorded reply), recording itemID, in the caller's
 // transaction. A contact not yet in the campaign is added at to. It never
 // moves a contact back (prospectRank), and a draft leaves a NOT_A_FIT
-// contact where a person or agent put it; a send or a reply does not.
+// contact where a person or agent put it; a send or a reply does not. A
+// move to a CRM stage's status (SENT, REPLIED) queues the deal's stage row
+// (crmStageChanged), in the same transaction; no move queues nothing.
 //
 // Hook for the reply ingest PR (N7): record_gtm_reply calls it with
-// ProspectReplied for the replied-to item's contact and campaign.
+// ProspectReplied for the replied-to item's contact and campaign (or
+// crmReplyRecorded, which calls it).
 func (s *service) advanceProspect(ctx context.Context, actor Actor, campaignID, contactID, itemID string, to ProspectStatus) error {
 	if campaignID == "" || contactID == "" {
 		return nil
@@ -1002,7 +1005,10 @@ func (s *service) advanceProspect(ctx context.Context, actor Actor, campaignID, 
 	case errors.Is(err, ErrNotFound):
 		row = newCampaignContact(actor, campaignID, contactID, to, now)
 		row.LastItemID = strPtrOrNil(itemID)
-		return s.store.CreateCampaignContact(ctx, row)
+		if err := s.store.CreateCampaignContact(ctx, row); err != nil {
+			return err
+		}
+		return s.crmStageChanged(ctx, row, "")
 	case err != nil:
 		return err
 	}
@@ -1017,7 +1023,10 @@ func (s *service) advanceProspect(ctx context.Context, actor Actor, campaignID, 
 	row.Status, row.StatusReason, row.LastItemID = string(to), "", strPtrOrNil(itemID)
 	row.StatusChangedBy, row.StatusChangedByKind, row.StatusChangedAt = actor.UserID, string(actor.kindName()), now
 	row.UpdatedAt = now
-	return s.store.UpdateCampaignContact(ctx, row, expected)
+	if err := s.store.UpdateCampaignContact(ctx, row, expected); err != nil {
+		return err
+	}
+	return s.crmStageChanged(ctx, row, from)
 }
 
 func newCampaignContact(actor Actor, campaignID, contactID string, status ProspectStatus, now time.Time) *store.GtmCampaignContact {

@@ -100,6 +100,14 @@ message GtmCrmRendered {
   // set when the contact's own upsert is acknowledged): leave the row
   // pending this pass.
   string waiting_on = 7;
+  // The CRM stage the row's from-status maps to (deal_stage only): the
+  // stage GTM set last. A deal whose stage is neither this nor crm_stage
+  // was moved by a person, and is left as it is (acknowledge SKIPPED).
+  // Empty: GTM set no stage for the from-status.
+  string crm_stage_from = 8;
+  // The CRM's id of the person who owns the deals GTM creates (deal_stage
+  // only), found by the connector's setup; empty before it ran.
+  string crm_owner = 9;
 }
 
 // GtmCrmOutboxRow is one event to mirror in the CRM.
@@ -141,7 +149,9 @@ message GtmCrmConnector {
   string crm_system = 6;
   // The field templates, a JSON object with optional verbs contact_upsert,
   // account_upsert, activity_log (each {tool, args}) and deal_stage
-  // ({tool, args, read: {tool, args}, stage_map: {MEETING, NOT_A_FIT}}).
+  // ({tool, args, read: {tool, args}, stage_map: {SENT, REPLIED, MEETING,
+  // NOT_A_FIT}}), and setup ({integration, owner_email, target, identifier,
+  // attribute}: what the connector's setup ensures in the CRM).
   // In args a string "{{path}}" is replaced by that value of the row (a
   // list stays a list); "{{path}}" inside a longer string by its text;
   // "{{path?}}" may be empty. Values are inserted as data and never read as
@@ -157,6 +167,11 @@ message GtmCrmConnector {
   string updated_by = 12;
   google.protobuf.Timestamp created_at = 13;
   google.protobuf.Timestamp updated_at = 14;
+  // What the connector's setup (the setup_gtm_crm_connector tool) found and
+  // made in the CRM, a JSON object: owner_email, owner_member_id, stages
+  // (title to the CRM's id), setup_at. "{}" before it ran. Written only by
+  // the setup; an edit of the connector keeps it.
+  string setup_state_json = 15;
 }
 
 // GtmSettings are the org's GTM settings.
