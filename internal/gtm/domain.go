@@ -8,37 +8,6 @@ import "time"
 // the gtm_* tables store ('GTM_IDEA_STATUS_PROPOSED'). The empty string is
 // "unset": a filter that matches anything, or a field left alone.
 
-// IdeaKind is what an idea is about.
-type IdeaKind string
-
-// IdeaKind values.
-const (
-	IdeaKindProduct IdeaKind = "GTM_IDEA_KIND_PRODUCT"
-	IdeaKindGTM     IdeaKind = "GTM_IDEA_KIND_GTM"
-	IdeaKindContent IdeaKind = "GTM_IDEA_KIND_CONTENT"
-)
-
-// IdeaStatus is where an idea is: PROPOSED, then ACCEPTED then DONE, or
-// REJECTED.
-type IdeaStatus string
-
-// IdeaStatus values.
-const (
-	IdeaProposed IdeaStatus = "GTM_IDEA_STATUS_PROPOSED"
-	IdeaAccepted IdeaStatus = "GTM_IDEA_STATUS_ACCEPTED"
-	IdeaDone     IdeaStatus = "GTM_IDEA_STATUS_DONE"
-	IdeaRejected IdeaStatus = "GTM_IDEA_STATUS_REJECTED"
-)
-
-// IdeaSource is who proposed an idea.
-type IdeaSource string
-
-// IdeaSource values.
-const (
-	IdeaSourceAgent IdeaSource = "GTM_IDEA_SOURCE_AGENT"
-	IdeaSourceHuman IdeaSource = "GTM_IDEA_SOURCE_HUMAN"
-)
-
 // CampaignStatus is a campaign's lifecycle state.
 type CampaignStatus string
 
@@ -132,7 +101,8 @@ type Access struct {
 	Enabled bool
 }
 
-// Evidence is one thing behind an idea: an analytics readout, a link, a note.
+// Evidence is one thing behind a strategy: an analytics readout, a link, a
+// note.
 type Evidence struct {
 	Kind       string     `json:"kind,omitempty"`
 	Title      string     `json:"title,omitempty"`
@@ -141,42 +111,14 @@ type Evidence struct {
 	ObservedAt *time.Time `json:"observedAt,omitempty"`
 }
 
-// Idea is something to build, a go-to-market move or content to write, with
-// the evidence behind it.
-type Idea struct {
-	ID           string
-	OrgID        string
-	Kind         IdeaKind
-	Title        string
-	BodyMD       string
-	Evidence     []Evidence
-	Status       IdeaStatus
-	Source       IdeaSource
-	SourceChatID string
-	CreatedBy    string
-	// CampaignID is "" for none.
-	CampaignID string
-	Revision   int32
-	CreatedAt  time.Time
-	UpdatedAt  time.Time
-	// LibraryKey is the idea bank entry it came from; "" for none.
-	LibraryKey string
-	// TailorAnswers are that entry's tailor questions, answered for this
-	// business.
-	TailorAnswers []TailorAnswer
-	// SuggestedWorkflowMD is a tool-agnostic description of an automation
-	// that carries the idea out (the entry's, tailored); "" for none.
-	SuggestedWorkflowMD string
-}
-
-// TailorAnswer is one of an idea bank entry's tailor questions and its
+// TailorAnswer is one of a library entry's tailor questions and its
 // answer for this business.
 type TailorAnswer struct {
 	Question string `json:"question"`
 	Answer   string `json:"answer"`
 }
 
-// Campaign groups ideas and items toward one goal over a period.
+// Campaign groups items toward one goal over a period.
 type Campaign struct {
 	ID          string
 	OrgID       string
@@ -185,7 +127,7 @@ type Campaign struct {
 	PeriodStart *time.Time
 	PeriodEnd   *time.Time
 	Status      CampaignStatus
-	// StrategyID is the strategy it belongs to (every campaign has one).
+	// StrategyID is the strategy it belongs to; "" for none.
 	StrategyID string
 	// PlannedChannelIDs and PlannedFormats are what it plans to use.
 	PlannedChannelIDs []string
@@ -202,16 +144,14 @@ type Campaign struct {
 	DirectionUpdatedAt     *time.Time
 }
 
-// CampaignDetail is a campaign with the ideas and items linked to it, each
-// list capped at MaxCampaignIdeas / MaxCampaignItems.
+// CampaignDetail is a campaign with the items linked to it, capped at
+// MaxCampaignItems.
 type CampaignDetail struct {
 	Campaign Campaign
-	// Ideas are newest first.
-	Ideas []Idea
 	// Items are scheduled ones soonest first, then the rest newest first.
 	Items []Item
-	// Truncated is true when either list held more than its cap; ListIdeas
-	// and ListItems with the campaign page through all of them.
+	// Truncated is true when the items held more than the cap; ListItems
+	// with the campaign pages through all of them.
 	Truncated bool
 	// Coverage is planned against actual over ALL its items: the planned
 	// pairs first (PlannedChannelIDs order, then PlannedFormats order), then
@@ -224,9 +164,8 @@ type CampaignDetail struct {
 type Item struct {
 	ID    string
 	OrgID string
-	// CampaignID and IdeaID are "" for none.
+	// CampaignID is "" for none.
 	CampaignID string
-	IdeaID     string
 	Format     ItemFormat
 	// ChannelID is the channel it goes out on; "" for none yet.
 	ChannelID   string
@@ -244,6 +183,12 @@ type Item struct {
 	ApprovalHash   string
 	// PublishedURL is where it went out, recorded by a person; "" for none.
 	PublishedURL string
+	// ContactID is the contact it is for; "" for none.
+	ContactID string
+	// ContactNote, on a save's result only (never stored), says why the
+	// save did not move the contact's campaign status (the contact is not
+	// one of the recipients); "" otherwise.
+	ContactNote string
 	// SentFrom is the address an email went out from, as Gmail recorded it;
 	// SentNote a warning about that send (Gmail sent it from the primary
 	// address, not the channel's alias). Both "" until SENT.
@@ -459,8 +404,6 @@ type ClaimFinding struct {
 // A page token is the previous result's NextPageToken; "" is the first page,
 // and an empty NextPageToken means the last.
 const (
-	DefaultIdeaPageSize     = 50
-	MaxIdeaPageSize         = 200
 	DefaultCampaignPageSize = 50
 	MaxCampaignPageSize     = 200
 	DefaultItemPageSize     = 100
@@ -468,8 +411,7 @@ const (
 	DefaultClaimPageSize    = 200
 	MaxClaimPageSize        = 500
 
-	// MaxCampaignIdeas and MaxCampaignItems cap GetCampaign's lists.
-	MaxCampaignIdeas = 200
+	// MaxCampaignItems caps GetCampaign's items.
 	MaxCampaignItems = 200
 	// MaxCheckedClaims caps the registry CheckClaims matches against.
 	MaxCheckedClaims = 5000
@@ -488,81 +430,13 @@ const (
 	MaxEmailRecipients = 50
 	MaxAudiences       = 50
 	MaxURLLen          = 2048
-	// MaxTailorAnswers caps an idea's tailor answers; MaxTailorAnswerLen
+	// MaxTailorAnswers caps a strategy's tailor answers; MaxTailorAnswerLen
 	// each question and each answer.
 	MaxTailorAnswers   = 20
 	MaxTailorAnswerLen = 2000
-	// MaxSuggestedWorkflowLen caps an idea's suggested_workflow_md.
+	// MaxSuggestedWorkflowLen caps a strategy's suggested_workflow_md.
 	MaxSuggestedWorkflowLen = 20000
 )
-
-// ListIdeasInput is the input to Service.ListIdeas.
-type ListIdeasInput struct {
-	// Kind and Status filter when set.
-	Kind   IdeaKind
-	Status IdeaStatus
-	// CampaignID filters when non-nil; a pointer to "" lists unlinked ideas.
-	CampaignID *string
-	PageSize   int
-	PageToken  string
-}
-
-// ListIdeasResult is the result of Service.ListIdeas.
-type ListIdeasResult struct {
-	Ideas         []Idea
-	NextPageToken string
-}
-
-// GetIdeaInput is the input to Service.GetIdea.
-type GetIdeaInput struct {
-	ID string
-}
-
-// CreateIdeaInput is the input to Service.CreateIdea. The source and source
-// chat come from the Actor, never from here.
-type CreateIdeaInput struct {
-	Kind     IdeaKind
-	Title    string
-	BodyMD   string
-	Evidence []Evidence
-	// CampaignID links a campaign of the org; "" for none.
-	CampaignID string
-	// LibraryKey names the idea bank entry it comes from; "" for none. A
-	// key the bank does not hold is InvalidArgument.
-	LibraryKey string
-	// TailorAnswers: at most MaxTailorAnswers, each question 1 to and each
-	// answer at most MaxTailorAnswerLen characters.
-	TailorAnswers []TailorAnswer
-	// SuggestedWorkflowMD: at most MaxSuggestedWorkflowLen characters.
-	SuggestedWorkflowMD string
-}
-
-// UpdateIdeaInput is the input to Service.UpdateIdea. A nil field is left
-// alone.
-type UpdateIdeaInput struct {
-	ID               string
-	ExpectedRevision int32
-	Kind             *IdeaKind
-	Title            *string
-	BodyMD           *string
-	// Evidence, when non-nil, replaces the whole list (empty clears it).
-	Evidence *[]Evidence
-	// CampaignID, when non-nil, links that campaign; "" unlinks.
-	CampaignID *string
-	// LibraryKey, when non-nil, names the bank entry; "" clears it.
-	LibraryKey *string
-	// TailorAnswers, when non-nil, replaces the whole list (empty clears it).
-	TailorAnswers *[]TailorAnswer
-	// SuggestedWorkflowMD, when non-nil, replaces it.
-	SuggestedWorkflowMD *string
-}
-
-// SetIdeaStatusInput is the input to Service.SetIdeaStatus.
-type SetIdeaStatusInput struct {
-	ID               string
-	ExpectedRevision int32
-	Status           IdeaStatus
-}
 
 // ListCampaignsInput is the input to Service.ListCampaigns.
 type ListCampaignsInput struct {
@@ -592,7 +466,7 @@ type CreateCampaignInput struct {
 	PeriodEnd   *time.Time
 	// Status "" is DRAFT.
 	Status CampaignStatus
-	// StrategyID is required: a strategy of the org.
+	// StrategyID is a strategy of the org; "" for none.
 	StrategyID string
 	// PlannedChannelIDs are channels of the org; PlannedFormats formats.
 	PlannedChannelIDs []string
@@ -616,7 +490,8 @@ type UpdateCampaignInput struct {
 	ClearPeriodStart bool
 	ClearPeriodEnd   bool
 	Status           *CampaignStatus
-	// StrategyID, when set, moves it to that strategy of the org.
+	// StrategyID, when set, moves it to that strategy of the org; "" takes
+	// it off any strategy.
 	StrategyID *string
 	// PlannedChannelIDs and PlannedFormats, when non-nil, replace the lists
 	// (empty clears them).
@@ -663,13 +538,16 @@ type CreateItemInput struct {
 	BodyMD string
 	// ChannelID is a channel of the org; "" for none yet.
 	ChannelID string
-	// CampaignID and IdeaID link rows of the org; "" for none.
+	// CampaignID links a campaign of the org; "" for none.
 	CampaignID  string
-	IdeaID      string
 	ScheduledAt *time.Time
 	// EmailTo and EmailSubject are for an email-type item only.
 	EmailTo      []string
 	EmailSubject string
+	// ContactID is a contact of the org the item is for; "" for none. An
+	// email-type item with no EmailTo gets the contact's address, and one
+	// for a suppressed contact is ErrContactSuppressed.
+	ContactID string
 }
 
 // UpdateItemInput is the input to Service.UpdateItem. A nil field is left
@@ -682,9 +560,8 @@ type UpdateItemInput struct {
 	BodyMD           *string
 	// ChannelID, when non-nil, moves it to that channel; "" takes it off.
 	ChannelID *string
-	// CampaignID and IdeaID, when non-nil, link that row; "" unlinks.
+	// CampaignID, when non-nil, links that campaign; "" unlinks.
 	CampaignID       *string
-	IdeaID           *string
 	ScheduledAt      *time.Time
 	ClearScheduledAt bool
 	// EmailTo, when non-nil, replaces the recipients.
@@ -696,6 +573,9 @@ type UpdateItemInput struct {
 	// PublishedURL, when non-nil, records where it went out (http or
 	// https; "" clears it). A person's act; not a content edit.
 	PublishedURL *string
+	// ContactID, when non-nil, links that contact; "" unlinks it. As on
+	// CreateItemInput.
+	ContactID *string
 	// FeedbackReason is a person's reason for this change, kept with the
 	// draft feedback it makes (feedback.go); an agent's is refused.
 	FeedbackReason *string
@@ -834,16 +714,6 @@ type CheckClaimsResult struct {
 // Store filters. OrgID is required; every other zero field matches anything.
 // Limit and Offset page the result.
 
-// IdeaFilter selects ideas for Store.ListIdeas.
-type IdeaFilter struct {
-	OrgID      string
-	Kind       IdeaKind
-	Status     IdeaStatus
-	CampaignID *string
-	Limit      int
-	Offset     int
-}
-
 // CampaignFilter selects campaigns for Store.ListCampaigns.
 type CampaignFilter struct {
 	OrgID      string
@@ -862,8 +732,10 @@ type ItemFilter struct {
 	Status        ItemStatus
 	ScheduledFrom *time.Time
 	ScheduledTo   *time.Time
-	Limit         int
-	Offset        int
+	// ContactID, when set, keeps the contact's items.
+	ContactID *string
+	Limit     int
+	Offset    int
 }
 
 // ClaimFilter selects claims for Store.ListClaims.

@@ -147,7 +147,25 @@ func (s *service) markSent(ctx context.Context, actor Actor, row *store.GtmItem,
 	row.SentBy = actor.UserID
 	row.ApprovalHash = rec.ApprovalHash
 	row.SentFrom = rec.SentFrom
-	return s.writeItem(ctx, actor.OrgID, row, expected)
+	out, err := s.writeItem(ctx, actor.OrgID, row, expected)
+	if err != nil {
+		return Item{}, err
+	}
+	// The contact it went to is SENT in its campaign, in the record's
+	// transaction (after the hold; the send itself is outside any), when
+	// the contact's address is one of the recipients: never another person.
+	if row.ContactID != nil && row.CampaignID != nil {
+		to, err := s.contactIsRecipient(ctx, actor.OrgID, row)
+		if err != nil {
+			return Item{}, err
+		}
+		if to {
+			if err := s.advanceProspect(ctx, actor, *row.CampaignID, *row.ContactID, row.ID, ProspectSent); err != nil {
+				return Item{}, err
+			}
+		}
+	}
+	return out, nil
 }
 
 // holdMayBeInFlight reports whether row's hold is young enough that the send
@@ -310,9 +328,11 @@ func (s *service) SendItemEmail(ctx context.Context, actor Actor, in SendItemEma
 		if err := checkEmailNormalized(row.EmailSubject, row.BodyMd); err != nil {
 			return err
 		}
-		// Every send, card or auto: no suppressed recipient, as the list
-		// stands now (an entry added after the card was approved counts).
-		if err := s.checkSuppressed(ctx, org, row.EmailTo); err != nil {
+		// Every send, card or auto: no suppressed recipient and no
+		// suppressed linked contact (its account's domain included), as the
+		// list stands now (an entry added after the card was approved
+		// counts).
+		if err := s.checkSuppressed(ctx, org, row); err != nil {
 			return err
 		}
 		msg = EmailMessage{To: slices.Clone(row.EmailTo), Subject: row.EmailSubject, BodyMD: row.BodyMd, From: run.From}

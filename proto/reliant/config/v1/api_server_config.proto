@@ -524,6 +524,48 @@ message ApiServerConfig {
 
   // Chat collaboration (per-person grants on a chat) while it rolls out.
   ChatCollaborationConfig chat_collaboration = 98;
+
+  // Run-start limits of service-account keys (internal/runlimit,
+  // dev-docs/design/reliant-engine.md §8.3): how many runs one key, and one
+  // org's keys together, may start per minute and have pending or active at
+  // once. A person's credential (a session, a personal access token, a
+  // daemon) is never limited by them. These are the defaults; an org's row
+  // in org_run_limits overrides any of them for that org. The counts are in
+  // Postgres, so they hold across API replicas and are not divided by them.
+  // A refused start is RESOURCE_EXHAUSTED, reason rate_limited, with a
+  // Retry-After.
+  int32 service_account_key_starts_per_minute = 112 [
+    (forge.v1.config) = {
+      env_var: "RELIANT_SERVICE_ACCOUNT_KEY_STARTS_PER_MINUTE"
+      default_value: "20"
+      description: "Runs one service-account key may start per minute (an org's override wins)"
+    },
+    (buf.validate.field).int32 = {gte: 0}
+  ];
+  int32 service_account_key_max_active_runs = 113 [
+    (forge.v1.config) = {
+      env_var: "RELIANT_SERVICE_ACCOUNT_KEY_MAX_ACTIVE_RUNS"
+      default_value: "10"
+      description: "Runs one service-account key may have pending or active at once (an org's override wins)"
+    },
+    (buf.validate.field).int32 = {gte: 0}
+  ];
+  int32 service_account_org_starts_per_minute = 114 [
+    (forge.v1.config) = {
+      env_var: "RELIANT_SERVICE_ACCOUNT_ORG_STARTS_PER_MINUTE"
+      default_value: "60"
+      description: "Runs one org's service-account keys together may start per minute (an org's override wins)"
+    },
+    (buf.validate.field).int32 = {gte: 0}
+  ];
+  int32 service_account_org_max_active_runs = 116 [
+    (forge.v1.config) = {
+      env_var: "RELIANT_SERVICE_ACCOUNT_ORG_MAX_ACTIVE_RUNS"
+      default_value: "25"
+      description: "Runs one org's service-account keys together may have pending or active at once (an org's override wins)"
+    },
+    (buf.validate.field).int32 = {gte: 0}
+  ];
 }
 
 // ChatCollaborationConfig gates chat collaboration (control-plane

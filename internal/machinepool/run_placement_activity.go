@@ -41,12 +41,17 @@ func (a PlaceRunActivity) Execute(ctx context.Context, in PlaceRunInput) (PlaceR
 	if err != nil {
 		return PlaceRunOutput{}, err
 	}
+	priority, err := a.Placer.runPriority(ctx, in)
+	if err != nil {
+		return PlaceRunOutput{}, err
+	}
 	out, err := a.Placer.PlaceRun(ctx, RunRequest{
 		PlaceRunInput: in,
 		UserID:        chat.UserID,
 		ProjectID:     chat.ProjectID,
 		ChatPoolID:    chat.MachinePoolID,
 		ChatDaemonID:  chat.ActiveDaemonID,
+		Priority:      priority,
 	})
 	switch {
 	case errors.Is(err, core.ErrMachinePoolNotFound):
@@ -55,6 +60,26 @@ func (a PlaceRunActivity) Execute(ctx context.Context, in PlaceRunInput) (PlaceR
 		return PlaceRunOutput{}, temporal.NewNonRetryableApplicationError(err.Error(), invalidPlaceRunErrorType, err)
 	}
 	return out, err
+}
+
+// runPriority is a run's placement priority: the one recorded on the firing
+// that launched its chat (the trigger's precedence, resolved once), else the
+// one the runtime sent (the workflow's placement.priority when it is a
+// literal), else 0.
+func (p *RunPlacer) runPriority(ctx context.Context, in PlaceRunInput) (int, error) {
+	if p.queue != nil {
+		recorded, err := p.queue.GetChatPlacementPriority(ctx, in.ChatID)
+		if err != nil {
+			return 0, err
+		}
+		if recorded != nil {
+			return int(*recorded), nil
+		}
+	}
+	if in.Priority != nil {
+		return int(*in.Priority), nil
+	}
+	return 0, nil
 }
 
 // PoolNotFoundMessage is what a run, or a workflow's validation, says about

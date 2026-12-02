@@ -33,12 +33,12 @@ func (s *Service) UpdateItem(
 		BodyMD:           m.BodyMd,
 		ChannelID:        m.ChannelId,
 		CampaignID:       m.CampaignId,
-		IdeaID:           m.IdeaId,
 		ScheduledAt:      scheduled,
 		ClearScheduledAt: m.GetClearScheduledAt(),
 		EmailSubject:     m.EmailSubject,
 		Status:           optEnumIn[gtmsvc.ItemStatus](m.Status),
 		PublishedURL:     m.PublishedUrl,
+		ContactID:        m.ContactId,
 		FeedbackReason:   m.FeedbackReason,
 	}
 	if m.GetEmailTo() != nil {

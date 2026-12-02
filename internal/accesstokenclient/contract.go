@@ -82,12 +82,29 @@ type Service interface {
 	// is never "no policy". A control plane that predates the rpc answers
 	// ErrUnsupported.
 	ResolveOrgPolicy(ctx context.Context, orgID string) (OrgPolicy, error)
+	// ExchangeEndUserSessionToken mints an end-user session token from a
+	// live service-account key (end_user.go). A control plane that predates
+	// the rpc answers ErrEndUserTokensUnsupported (FailedPrecondition).
+	ExchangeEndUserSessionToken(ctx context.Context, req EndUserSessionRequest) (EndUserSession, error)
+	// RevokeEndUserTokens revokes every live session token bound to
+	// endUserID in orgID. Idempotent. A control plane that predates the rpc
+	// answers ErrEndUserTokensUnsupported.
+	RevokeEndUserTokens(ctx context.Context, orgID, endUserID string) (int64, error)
+	// ResolveEntitledOrgs lists the orgs control-plane has granted feature
+	// (an org entitlement, e.g. "gtm"), ordered by id; none is an empty
+	// list. An error is never "none". A control plane that predates the rpc
+	// answers ErrUnsupported.
+	ResolveEntitledOrgs(ctx context.Context, feature string) ([]string, error)
 }
 
 // Introspector is what a validator needs. *Client and *CachedIntrospector
-// both satisfy it.
+// both satisfy it, as do the tokenauthority stores.
 type Introspector interface {
 	Introspect(ctx context.Context, token string) (*fat.Principal, error)
+	// IntrospectAccount is Introspect plus the rest of the account, in
+	// particular whether the token acts as a service account: a validator
+	// must be able to tell, so an introspector cannot drop it.
+	IntrospectAccount(ctx context.Context, token string) (auth.AccessTokenAccount, error)
 }
 
 // Signer mints the internal-service bearer for each call.
@@ -100,6 +117,7 @@ type Deps struct {
 	// Sign supplies a fresh internal-service token per call.
 	Sign Signer
 	// HTTPClient performs the calls. nil uses a client with a 10s timeout.
+	// forge:optional-dep
 	HTTPClient *http.Client
 }
 

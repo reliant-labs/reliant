@@ -30,7 +30,7 @@ func (s *Service) DeleteScenario(
 	if scenario == nil {
 		return nil, svcerr.NotFound("scenario")
 	}
-	if !authz.CanAccessPersonal(userID, scenario.UserID) {
+	if !authz.CanAccessPersonal(ctx, userID, scenario.UserID) {
 		return nil, svcerr.PermissionDenied("not authorized to delete this scenario")
 	}
 

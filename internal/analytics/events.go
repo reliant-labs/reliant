@@ -31,7 +31,6 @@ const (
 	EventLLMCallCompleted EventType = "llm_call_completed"
 
 	// Project and settings usage events
-	EventProjectOpened          EventType = "project_opened"
 	EventPreferencesUpdated     EventType = "preferences_updated"
 	EventProviderSettingsUpdate EventType = "provider_settings_updated"
 
@@ -177,12 +176,6 @@ type MessageSentMetrics struct {
 	// person's chat, automation/agent/manual_run/cli/... for a run. Empty is
 	// sent as OriginUnknown.
 	Origin string `json:"origin"`
-}
-
-// ProjectOpenedMetrics tracks when a user opens/views a project.
-type ProjectOpenedMetrics struct {
-	ProjectID string `json:"projectId"`
-	IsGitRepo bool   `json:"isGitRepo"`
 }
 
 // PreferencesUpdatedMetrics tracks preference changes.

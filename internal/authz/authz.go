@@ -90,6 +90,36 @@
 // run (the workflows table) is authorized through its chat, which every run
 // has, and inherits the chat's org.
 //
+// ── END USERS ─────────────────────────────────────────────────────────
+//
+// A Reliant Engine end user (engine_end_users; dev-docs/design/reliant-engine.md
+// §4.2, D3) is a customer's own user under the customer's org. A chat started
+// for one carries its id (chats.end_user_id), and so does every run in it; the
+// chat and its runs still belong to the app's service account (their owner).
+// An END-USER SESSION TOKEN is that service account's access token bound to
+// one end user (auth.EndUserID); the edge installs the binding with
+// WithEndUser, next to WithCredentialOrg. On such a context every decision
+// refuses every row but that end user's:
+//
+//   - deny and readDecision refuse a row whose end user is not the binding
+//     (endUserRefuses): another end user's chat, the app's own chats (no end
+//     user), and every kind that never has one: projects, machines, triggers
+//     and their events, saved workflows, project groups, run log rows read
+//     through CanReadOwn. Runs are decided through their chat, so a run of
+//     another end user's chat is refused with it.
+//   - It is never a viewer and never holds a grant (readDecision, memberDeny),
+//     whatever a chat's visibility or chat_members say.
+//   - Every decision that is not about a row is refused outright
+//     (endUserBound): OrgMemberDenial, RequireOrgAdmin(Role), RequireOrgScope,
+//     CanAccessPersonal, OrgScopeFor, MachineScopeFor, ProjectGroupCreateDenial,
+//     every visibility change and every chat membership change.
+//
+// The refusal is the call site's usual NotFound. The app key (the same
+// service account, with no binding) reads all of its org's end users' rows as
+// their owner. The API also refuses an end-user session every procedure but
+// a short allowlist (interceptors.endUserProcedures); this rule is what holds
+// when one of those reads a row.
+//
 // Personal resources (attachments, scenarios, integration connections,
 // connector grants, video jobs) are their owner's alone by design and never
 // become org-visible through this package: CanAccessPersonal is the one
@@ -199,6 +229,53 @@ func WithCredentialOrg(ctx context.Context, orgID string) context.Context {
 	return context.WithValue(ctx, credentialOrgKey{}, &credentialBinding{org: orgID})
 }
 
+type endUserKey struct{}
+
+// WithEndUser returns ctx acting through a credential bound to the Reliant
+// Engine end user endUserID (an end-user session token; see END USERS in the
+// package doc): every decision on it refuses every row but that end user's
+// chats and runs. auth's Verified.Bind installs it with the token's binding,
+// next to WithCredentialOrg; "" binds nothing.
+func WithEndUser(ctx context.Context, endUserID string) context.Context {
+	if endUserID == "" {
+		return ctx
+	}
+	return context.WithValue(ctx, endUserKey{}, endUserID)
+}
+
+// boundEndUser is the end user ctx's credential is bound to, if any.
+func boundEndUser(ctx context.Context) (string, bool) {
+	id, ok := ctx.Value(endUserKey{}).(string)
+	return id, ok && id != ""
+}
+
+// endUserRefuses reports whether ctx's credential is bound to an end user
+// and r is not one of that end user's rows: another end user's, a row of no
+// end user (the app's own), and every kind that never has one (projects,
+// machines, triggers, saved workflows, personal resources). It is asked
+// before anything else, so a bound credential is never an owner of anything
+// else, never a viewer and never a grant holder.
+func endUserRefuses(ctx context.Context, r resource) bool {
+	bound, ok := boundEndUser(ctx)
+	if !ok || r.endUserID == bound {
+		return false
+	}
+	logging.InfoContext(ctx, "[authz] an end-user session; denying a row of another end user or of none",
+		"end_user_id", bound, "row_end_user_id", r.endUserID)
+	return true
+}
+
+// endUserBound reports whether ctx's credential is bound to an end user: the
+// refusal of every decision about something that is no chat or run of one
+// (org membership, an org's admin actions and grants, personal resources).
+func endUserBound(ctx context.Context) bool {
+	if bound, ok := boundEndUser(ctx); ok {
+		logging.InfoContext(ctx, "[authz] an end-user session; denying a decision no end user may take", "end_user_id", bound)
+		return true
+	}
+	return false
+}
+
 // boundOrg is the org ctx's credential is bound to, if any.
 func boundOrg(ctx context.Context) (string, bool) {
 	b, ok := ctx.Value(credentialOrgKey{}).(*credentialBinding)
@@ -287,6 +364,11 @@ type resource struct {
 	// orgless marks a kind that does not belong to an org yet (machines,
 	// trigger events): no org to bind a credential to, so owner only.
 	orgless bool
+	// endUserID is the Reliant Engine end user the row was started for
+	// (chats.end_user_id), set only for a chat: runs are decided through
+	// their chat. "" for every other row and kind. Only endUserRefuses reads
+	// it.
+	endUserID string
 }
 
 func orgOf(org *string) string {
@@ -321,7 +403,7 @@ func decide(ctx context.Context, userID string, r resource) bool {
 // an empty caller and an unowned row are not a match. nil allows; otherwise
 // the denial is ErrDenied, ErrNotOrgMember or ErrMembershipUnavailable.
 func deny(ctx context.Context, userID string, r resource) error {
-	if !r.present || userID == "" || r.ownerUserID != userID {
+	if !r.present || userID == "" || r.ownerUserID != userID || endUserRefuses(ctx, r) {
 		return ErrDenied
 	}
 	if bound, ok := boundOrg(ctx); ok && !r.orgless && !credentialReaches(ctx, userID, bound, r.orgID) {
@@ -405,7 +487,9 @@ func readDecision(ctx context.Context, userID string, r resource, level bool) (A
 		}
 		return AccessOwner, nil
 	}
-	if r.orgID == "" || r.orgless {
+	// An end-user session is never a viewer and never holds a grant: it
+	// reads its own end user's rows as their owner's credential, or nothing.
+	if r.orgID == "" || r.orgless || endUserBound(ctx) {
 		return AccessNone, ErrDenied
 	}
 	shared := r.visibility == core.VisibilityOrg
@@ -575,11 +659,13 @@ func chatResource[C chatRecord](chat C) resource {
 	switch c := any(chat).(type) {
 	case *core.Chat:
 		if c != nil && !c.ProjectDeleted {
-			return resource{present: true, ownerUserID: c.UserID, orgID: orgOf(c.OrgID), chatID: c.ID, visibility: c.Visibility}
+			return resource{present: true, ownerUserID: c.UserID, orgID: orgOf(c.OrgID), chatID: c.ID, visibility: c.Visibility,
+				endUserID: orgOf(c.EndUserID)}
 		}
 	case *core.ChatRow:
 		if c != nil && !c.ProjectDeleted {
-			return resource{present: true, ownerUserID: c.UserID, orgID: orgOf(c.OrgID), chatID: c.ID, visibility: c.Visibility}
+			return resource{present: true, ownerUserID: c.UserID, orgID: orgOf(c.OrgID), chatID: c.ID, visibility: c.Visibility,
+				endUserID: orgOf(c.EndUserID)}
 		}
 	}
 	return resource{}
@@ -807,7 +893,7 @@ func CanReadOwn(ctx context.Context, userID string, org *string) bool {
 // ErrNotOrgMember for a non-member, ErrMembershipUnavailable for an outage or
 // a context with no Membership (logged at ERROR: a path never wired).
 func OrgMemberDenial(ctx context.Context, userID, orgID string) error {
-	if userID == "" || orgID == "" {
+	if userID == "" || orgID == "" || endUserBound(ctx) {
 		return ErrDenied
 	}
 	if bound, ok := boundOrg(ctx); ok && bound != orgID {
@@ -834,12 +920,14 @@ func OrgMemberDenial(ctx context.Context, userID, orgID string) error {
 
 // CanAccessPersonal reports whether userID owns a personal resource whose
 // owner is ownerUserID. Personal resources are never shared, so there is no
-// read/write split and no org: only the owner. An empty caller owns nothing.
+// read/write split and no org: only the owner. An empty caller owns nothing,
+// and an end-user session (WithEndUser) owns no personal resource: they are
+// the app's, never one end user's.
 //
 // The caller checks presence (a nil row) itself, since these rows have no
 // common type.
-func CanAccessPersonal(userID, ownerUserID string) bool {
-	return userID != "" && ownerUserID == userID
+func CanAccessPersonal(ctx context.Context, userID, ownerUserID string) bool {
+	return userID != "" && ownerUserID == userID && !endUserBound(ctx)
 }
 
 // orgRoles is a Membership that also names a member's role in an org, asked
@@ -869,7 +957,7 @@ var ErrNotOrgAdmin = errors.New("authz: not an owner or admin of the organizatio
 // or one that cannot name roles and an outage are ErrMembershipUnavailable,
 // and anything but owner or admin (unknown included) is ErrNotOrgAdmin.
 func RequireOrgAdmin(ctx context.Context, userID, orgID string) error {
-	if userID == "" || orgID == "" {
+	if userID == "" || orgID == "" || endUserBound(ctx) {
 		return ErrDenied
 	}
 	// Administering an org is a person's act (org-sharing.md §3.4): an
@@ -888,7 +976,7 @@ func RequireOrgAdmin(ctx context.Context, userID, orgID string) error {
 // every other admin action is RequireOrgAdmin's. It fails closed as
 // RequireOrgAdmin does.
 func RequireOrgAdminRole(ctx context.Context, userID, orgID string) error {
-	if userID == "" || orgID == "" {
+	if userID == "" || orgID == "" || endUserBound(ctx) {
 		return ErrDenied
 	}
 	if bound, ok := boundOrg(ctx); ok && bound != orgID {
@@ -951,7 +1039,7 @@ var ErrMissingOrgScope = errors.New("authz: the member does not hold the organiz
 // outage are ErrMembershipUnavailable. Which credentials may ask at all is the
 // caller's to decide (this package cannot see a machine token's own scopes).
 func RequireOrgScope(ctx context.Context, userID, orgID, scope string) error {
-	if userID == "" || orgID == "" || scope == "" {
+	if userID == "" || orgID == "" || scope == "" || endUserBound(ctx) {
 		return ErrDenied
 	}
 	if bound, ok := boundOrg(ctx); ok && bound != orgID {
@@ -1046,6 +1134,10 @@ func WorkflowShareChange(ctx context.Context, userID string, workflow *core.Work
 func shareChange(ctx context.Context, userID string, r resource, kind core.ShareKind, id string, to core.Visibility) (core.ShareChange, error) {
 	if !to.Valid() {
 		return core.ShareChange{}, ErrInvalidVisibility
+	}
+	if endUserBound(ctx) {
+		// Who reads a row is never an end user's to change.
+		return core.ShareChange{}, ErrPersonRequired
 	}
 	c := core.ShareChange{Kind: kind, ResourceID: id, OrgID: r.orgID, OwnerUserID: r.ownerUserID, ActorUserID: userID}
 	if err := deny(ctx, userID, r); err == nil {

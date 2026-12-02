@@ -27,17 +27,17 @@ import {
   GtmClaimSourceKind,
   GtmClaimStatus,
   GtmConnectionState,
-  GtmIdeaKind,
-  GtmIdeaStatus,
   GtmItemFormat,
   GtmItemStatus,
   GtmRevisionConflictSchema,
   GtmService,
   GtmStrategyCategory,
+  GtmStrategySource,
   GtmStrategyStatus,
 } from "@/gen/reliant/v1/gtm_pb";
 import { GtmWorkflowPurpose } from "@/gen/reliant/v1/gtm_workflows_pb";
 import { GtmCampaignStepKind, GtmCampaignStepStatus, GtmCampaignTemplateSource } from "@/gen/reliant/v1/gtm_steps_pb";
+import { GtmProspectOutcome, GtmProspectStatus } from "@/gen/reliant/v1/gtm_prospects_pb";
 
 import { createFixtureTransport, defineFixturePack } from "../../transport";
 import { shopAppPack } from "../app";
@@ -93,21 +93,19 @@ describe("the GTM sample pack", () => {
     expect((await granted.getGtmAccess(org)).enabled).toBe(true);
     expect((await granted.getGtmAccess({ orgId: "org-someone-else" })).enabled).toBe(false);
     // The rows are there either way: the gate is GetGtmAccess's alone.
-    expect((await client.listIdeas(org)).ideas.length).toBeGreaterThan(0);
-    expect((await rejection(client.listIdeas({ orgId: "org-someone-else" }))).code).toBe(Code.NotFound);
+    expect((await client.listStrategies(org)).strategies.length).toBeGreaterThan(0);
+    expect((await rejection(client.listStrategies({ orgId: "org-someone-else" }))).code).toBe(Code.NotFound);
   });
 
-  it("holds the sample volumes: 12 ideas, 2 strategies, 2 campaigns, 9 channels, about 15 items around today, 2 assets, 25 bank entries, 8 claims", async () => {
+  it("holds the sample volumes: 15 strategies, 2 campaigns, 9 channels, about 15 items around today, 2 assets, 25 bank entries, 8 claims", async () => {
     const client = gtmClient();
-    const { ideas } = await client.listIdeas(org);
-    expect(ideas.length).toBeGreaterThanOrEqual(12);
-    expect(new Set(ideas.map((i) => i.status))).toEqual(new Set([GtmIdeaStatus.PROPOSED, GtmIdeaStatus.ACCEPTED, GtmIdeaStatus.DONE, GtmIdeaStatus.REJECTED]));
-    expect(new Set(ideas.map((i) => i.kind))).toEqual(new Set([GtmIdeaKind.PRODUCT, GtmIdeaKind.GTM, GtmIdeaKind.CONTENT]));
-    // Newest first.
-    expect(ideas.map((i) => timestampMs(i.createdAt!))).toEqual(ideas.map((i) => timestampMs(i.createdAt!)).sort((a, b) => b - a));
-
     const { strategies } = await client.listStrategies(org);
-    expect(strategies.map((s) => s.status).sort()).toEqual([GtmStrategyStatus.DRAFT, GtmStrategyStatus.ACTIVE]);
+    expect(strategies.length).toBeGreaterThanOrEqual(15);
+    // Every status a strategy can be in but ARCHIVED, and never the deprecated DRAFT; both sources.
+    expect(new Set(strategies.map((s) => s.status))).toEqual(new Set([GtmStrategyStatus.PROPOSED, GtmStrategyStatus.ACTIVE, GtmStrategyStatus.DONE, GtmStrategyStatus.REJECTED]));
+    expect(new Set(strategies.map((s) => s.source))).toEqual(new Set([GtmStrategySource.AGENT, GtmStrategySource.HUMAN]));
+    // Newest first.
+    expect(strategies.map((s) => timestampMs(s.createdAt!))).toEqual(strategies.map((s) => timestampMs(s.createdAt!)).sort((a, b) => b - a));
     const { campaigns } = await client.listCampaigns(org);
     expect(campaigns).toHaveLength(2);
     expect(campaigns.every((c) => strategies.some((s) => s.id === c.strategyId))).toBe(true);
@@ -164,9 +162,9 @@ describe("the GTM sample pack", () => {
     expect(sent.every((i) => i.gmailMessageId !== "" && i.sentAt)).toBe(true);
   });
 
-  it("has sample ideas that cite real bank entries and answer each of that entry's tailor questions", async () => {
+  it("has sample strategies that cite real bank entries and answer each of that entry's tailor questions", async () => {
     const client = gtmClient();
-    const cited = (await client.listIdeas(org)).ideas.filter((i) => i.libraryKey);
+    const cited = (await client.listStrategies(org)).strategies.filter((s) => s.tailorAnswers.length > 0);
     expect(cited.map((i) => i.libraryKey).sort()).toEqual([
       "double-sided-referral-rewards", "founder-led-sales-first-customers", "founder-long-form-blog", "host-local-meetup-series", "own-newsletter", "win-back-campaign",
     ]);
@@ -175,7 +173,7 @@ describe("the GTM sample pack", () => {
       expect(idea.tailorAnswers.map((a) => a.question), idea.id).toEqual(entry.tailorQuestions);
       expect(idea.tailorAnswers.every((a) => a.answer.trim().length > 0), idea.id).toBe(true);
     }
-    // Some carry a suggested workflow, tailored to the business; an in-person and a founder-led idea are among them.
+    // Some carry a suggested workflow, tailored to the business; an in-person and a founder-led strategy are among them.
     expect(cited.filter((i) => i.suggestedWorkflowMd).length).toBeGreaterThanOrEqual(4);
     expect(cited.some((i) => i.libraryKey === "host-local-meetup-series" && i.suggestedWorkflowMd)).toBe(true);
     expect(cited.some((i) => i.libraryKey === "founder-led-sales-first-customers")).toBe(true);
@@ -215,7 +213,7 @@ describe("the GTM sample pack", () => {
     const client = gtmClient();
     const downloads = await Promise.all(["gtm-asset-hn-hero", "gtm-asset-brand-sheet"].map(async (assetId) => decodeURIComponent((await client.getAssetDownload({ ...org, assetId })).downloadUrl)));
     const text = JSON.stringify([
-      (await client.listIdeas(org)).ideas, (await client.listItems(org)).items, (await client.listClaims(org)).claims, (await client.getPositioning(org)).positioning,
+      (await client.listItems(org)).items, (await client.listClaims(org)).claims, (await client.getPositioning(org)).positioning,
       (await client.listStrategies(org)).strategies, (await client.listChannels(org)).channels, (await client.listCampaigns(org)).campaigns, (await client.listStrategyLibrary(org)).entries,
       (await client.listAssets({ ...org, itemId: "gtm-item-show-hn" })).assets,
       (await client.listAssets({ ...org, campaignId: "gtm-cmp-weekly-box" })).assets, downloads,
@@ -242,42 +240,37 @@ function createFixtureClient(now: number) {
 }
 
 describe("the reads' filters", () => {
-  it("filters ideas by kind, status and campaign", async () => {
+  it("filters strategies by status, reading the deprecated DRAFT as PROPOSED", async () => {
     const client = gtmClient();
-    const proposed = (await client.listIdeas({ ...org, status: GtmIdeaStatus.PROPOSED })).ideas;
+    const proposed = (await client.listStrategies({ ...org, status: GtmStrategyStatus.PROPOSED })).strategies;
     expect(proposed.length).toBeGreaterThan(0);
-    expect(proposed.every((i) => i.status === GtmIdeaStatus.PROPOSED)).toBe(true);
-    const product = (await client.listIdeas({ ...org, kind: GtmIdeaKind.PRODUCT })).ideas;
-    expect(product.every((i) => i.kind === GtmIdeaKind.PRODUCT)).toBe(true);
-    const all = (await client.listIdeas(org)).ideas;
-    const campaignId = all.find((i) => i.campaignId)!.campaignId;
-    const inCampaign = (await client.listIdeas({ ...org, campaignId })).ideas;
-    expect(inCampaign.length).toBeGreaterThan(0);
-    expect(inCampaign.every((i) => i.campaignId === campaignId)).toBe(true);
-    // Both filters together.
-    const both = (await client.listIdeas({ ...org, kind: GtmIdeaKind.CONTENT, status: GtmIdeaStatus.DONE })).ideas;
-    expect(both.every((i) => i.kind === GtmIdeaKind.CONTENT && i.status === GtmIdeaStatus.DONE)).toBe(true);
+    expect(proposed.every((s) => s.status === GtmStrategyStatus.PROPOSED)).toBe(true);
+    expect((await client.listStrategies({ ...org, status: GtmStrategyStatus.DRAFT })).strategies.map((s) => s.id)).toEqual(proposed.map((s) => s.id));
+    const rejected = (await client.listStrategies({ ...org, status: GtmStrategyStatus.REJECTED })).strategies;
+    expect(rejected.length).toBeGreaterThan(0);
+    expect(rejected.every((s) => s.status === GtmStrategyStatus.REJECTED)).toBe(true);
   });
 
-  it("pages ideas by token", async () => {
+  it("pages strategies by token", async () => {
     const client = gtmClient();
-    const first = await client.listIdeas({ ...org, pageSize: 5 });
-    expect(first.ideas).toHaveLength(5);
+    const first = await client.listStrategies({ ...org, pageSize: 5 });
+    expect(first.strategies).toHaveLength(5);
     expect(first.nextPageToken).not.toBe("");
-    const second = await client.listIdeas({ ...org, pageSize: 100, pageToken: first.nextPageToken });
+    const second = await client.listStrategies({ ...org, pageSize: 100, pageToken: first.nextPageToken });
     expect(second.nextPageToken).toBe("");
-    expect(new Set([...first.ideas, ...second.ideas].map((i) => i.id)).size).toBe((await client.listIdeas(org)).ideas.length);
+    expect(new Set([...first.strategies, ...second.strategies].map((s) => s.id)).size).toBe((await client.listStrategies(org)).strategies.length);
   });
 
   it("filters campaigns by status and strategy, and strategies by status", async () => {
     const client = gtmClient();
     expect((await client.listCampaigns({ ...org, status: GtmCampaignStatus.ACTIVE })).campaigns.map((c) => c.status)).toEqual([GtmCampaignStatus.ACTIVE]);
     const active = (await client.listStrategies({ ...org, status: GtmStrategyStatus.ACTIVE })).strategies;
-    expect(active).toHaveLength(1);
-    expect((await client.listCampaigns({ ...org, strategyId: active[0]!.id })).campaigns).toHaveLength(2);
-    const draft = (await client.listStrategies({ ...org, status: GtmStrategyStatus.DRAFT })).strategies[0]!;
-    expect((await client.listCampaigns({ ...org, strategyId: draft.id })).campaigns).toHaveLength(0);
-    const detail = await client.getStrategy({ ...org, id: active[0]!.id });
+    expect(active.every((s) => s.status === GtmStrategyStatus.ACTIVE)).toBe(true);
+    const lead = active.find((s) => s.id === "gtm-str-subscriber-led")!;
+    expect((await client.listCampaigns({ ...org, strategyId: lead.id })).campaigns).toHaveLength(2);
+    const proposal = (await client.listStrategies({ ...org, status: GtmStrategyStatus.PROPOSED })).strategies[0]!;
+    expect((await client.listCampaigns({ ...org, strategyId: proposal.id })).campaigns).toHaveLength(0);
+    const detail = await client.getStrategy({ ...org, id: lead.id });
     expect([detail.campaigns.length, detail.truncated]).toEqual([2, false]);
   });
 
@@ -440,20 +433,18 @@ describe("the reads' filters", () => {
     expect((await client.listClaims({ ...org, search: "FREE" })).claims.map((c) => c.text)).toEqual(["Shipping on every Weekly Box is free."]);
   });
 
-  it("returns a campaign with its linked ideas and items", async () => {
+  it("returns a campaign with its linked items", async () => {
     const client = gtmClient();
     const { campaigns } = await client.listCampaigns(org);
     for (const c of campaigns) {
       const res = await client.getCampaign({ ...org, id: c.id });
       expect(res.campaign?.id).toBe(c.id);
-      expect(res.ideas.every((i) => i.campaignId === c.id)).toBe(true);
+      expect(res.ideas).toHaveLength(0);
       expect(res.items.every((i) => i.campaignId === c.id)).toBe(true);
-      expect(res.ideas.length).toBe((await client.listIdeas({ ...org, campaignId: c.id })).ideas.length);
       expect(res.items.length).toBe((await client.listItems({ ...org, campaignId: c.id })).items.length);
     }
     const sites = campaigns.find((c) => c.status === GtmCampaignStatus.ACTIVE)!;
     const detail = await client.getCampaign({ ...org, id: sites.id });
-    expect(detail.ideas.length).toBeGreaterThan(0);
     expect(detail.items.length).toBeGreaterThan(0);
     // Coverage: Reddit is planned and nothing is drafted for it; a pair with items counts them by status.
     const reddit = detail.coverage.filter((r) => r.channelId === "gtm-ch-reddit");
@@ -472,39 +463,37 @@ describe("the reads' filters", () => {
 });
 
 describe("the writes", () => {
-  it("accepts an idea and bumps its revision, in memory", async () => {
+  it("activates a proposed strategy and bumps its revision, in memory", async () => {
     const client = gtmClient();
-    const idea = (await client.listIdeas({ ...org, status: GtmIdeaStatus.PROPOSED })).ideas[0];
-    const res = await client.setIdeaStatus({ ...org, id: idea.id, expectedRevision: idea.revision, status: GtmIdeaStatus.ACCEPTED });
-    expect(res.idea?.status).toBe(GtmIdeaStatus.ACCEPTED);
-    expect(res.idea?.revision).toBe(idea.revision + 1);
-    expect((await client.getIdea({ ...org, id: idea.id })).idea?.status).toBe(GtmIdeaStatus.ACCEPTED);
+    const proposal = (await client.listStrategies({ ...org, status: GtmStrategyStatus.PROPOSED })).strategies[0]!;
+    const res = await client.updateStrategy({ ...org, id: proposal.id, expectedRevision: proposal.revision, status: GtmStrategyStatus.ACTIVE });
+    expect(res.strategy?.status).toBe(GtmStrategyStatus.ACTIVE);
+    expect(res.strategy?.revision).toBe(proposal.revision + 1);
+    expect((await client.getStrategy({ ...org, id: proposal.id })).strategy?.status).toBe(GtmStrategyStatus.ACTIVE);
     // A reload (a new pack) forgets it.
-    expect((await gtmClient().getIdea({ ...org, id: idea.id })).idea?.status).toBe(GtmIdeaStatus.PROPOSED);
+    expect((await gtmClient().getStrategy({ ...org, id: proposal.id })).strategy?.status).toBe(GtmStrategyStatus.PROPOSED);
   });
 
-  it("edits an idea, leaving unset fields alone and replacing evidence only when set", async () => {
+  it("edits a strategy, leaving unset fields alone and replacing evidence only when set", async () => {
     const client = gtmClient();
-    const idea = (await client.listIdeas(org)).ideas.find((i) => i.evidence.length > 0)!;
-    const edited = (await client.updateIdea({ ...org, id: idea.id, expectedRevision: idea.revision, title: "A better title" })).idea!;
-    expect([edited.title, edited.bodyMd, edited.evidence.length]).toEqual(["A better title", idea.bodyMd, idea.evidence.length]);
-    const cleared = (await client.updateIdea({ ...org, id: idea.id, expectedRevision: edited.revision, evidence: { evidence: [] } })).idea!;
+    const s = (await client.listStrategies(org)).strategies.find((x) => x.evidence.length > 0)!;
+    const edited = (await client.updateStrategy({ ...org, id: s.id, expectedRevision: s.revision, name: "A better name" })).strategy!;
+    expect([edited.name, edited.bodyMd, edited.evidence.length]).toEqual(["A better name", s.bodyMd, s.evidence.length]);
+    const cleared = (await client.updateStrategy({ ...org, id: s.id, expectedRevision: edited.revision, evidence: { evidence: [] } })).strategy!;
     expect(cleared.evidence).toHaveLength(0);
-    const unlinked = (await client.updateIdea({ ...org, id: idea.id, expectedRevision: cleared.revision, campaignId: "" })).idea!;
-    expect(unlinked.campaignId).toBe("");
   });
 
   it("rejects a stale expected_revision with Aborted and a revision-conflict detail", async () => {
     const client = gtmClient();
-    const idea = (await client.listIdeas(org)).ideas[0];
-    await client.updateIdea({ ...org, id: idea.id, expectedRevision: idea.revision, title: "First edit" });
-    const err = await rejection(client.updateIdea({ ...org, id: idea.id, expectedRevision: idea.revision, title: "Second edit, from the old copy" }));
+    const s = (await client.listStrategies(org)).strategies[0]!;
+    await client.updateStrategy({ ...org, id: s.id, expectedRevision: s.revision, name: "First edit" });
+    const err = await rejection(client.updateStrategy({ ...org, id: s.id, expectedRevision: s.revision, name: "Second edit, from the old copy" }));
     expect(err.code).toBe(Code.Aborted);
     const detail = err.findDetails(GtmRevisionConflictSchema);
     expect(detail).toHaveLength(1);
-    expect(detail[0]).toMatchObject({ id: idea.id, expectedRevision: idea.revision, currentRevision: idea.revision + 1 });
+    expect(detail[0]).toMatchObject({ id: s.id, expectedRevision: s.revision, currentRevision: s.revision + 1 });
     // The row did not change.
-    expect((await client.getIdea({ ...org, id: idea.id })).idea?.title).toBe("First edit");
+    expect((await client.getStrategy({ ...org, id: s.id })).strategy?.name).toBe("First edit");
   });
 
   it("reschedules an item (drag on the calendar) and can take it off the calendar", async () => {
@@ -531,28 +520,28 @@ describe("the writes", () => {
     expect((await rejection(client.updateItem({ ...org, id: sent.id, expectedRevision: sent.revision, title: "Edited after sending" }))).code).toBe(Code.FailedPrecondition);
   });
 
-  it("creates ideas, campaigns and items, linking only the org's own records", async () => {
+  it("creates campaigns and items, linking only the org's own records", async () => {
     const client = gtmClient();
-    const strategyId = (await client.listStrategies({ ...org, status: GtmStrategyStatus.ACTIVE })).strategies[0]!.id;
-    expect((await rejection(client.createCampaign({ ...org, name: "No strategy" }))).code).toBe(Code.InvalidArgument);
+    const strategyId = "gtm-str-subscriber-led";
+    // A campaign may stand alone.
+    expect((await client.createCampaign({ ...org, name: "No strategy" })).campaign?.strategyId).toBe("");
     expect((await rejection(client.createCampaign({ ...org, name: "Other org's strategy", strategyId: "nope" }))).code).toBe(Code.NotFound);
     const campaign = (await client.createCampaign({ ...org, name: "Autumn push", goal: "sample", strategyId, plannedChannelIds: [GTM_CHANNEL_IDS.blog], plannedFormats: [GtmItemFormat.LONG_POST] })).campaign!;
     expect([campaign.status, campaign.strategyId, campaign.plannedChannelIds]).toEqual([GtmCampaignStatus.DRAFT, strategyId, [GTM_CHANNEL_IDS.blog]]);
     expect((await rejection(client.createCampaign({ ...org, name: "Bad plan", strategyId, plannedChannelIds: ["nope"] }))).code).toBe(Code.NotFound);
-    const idea = (await client.createIdea({ ...org, kind: GtmIdeaKind.CONTENT, title: "New idea", campaignId: campaign.id })).idea!;
-    expect([idea.status, idea.revision]).toEqual([GtmIdeaStatus.PROPOSED, 1]);
-    const item = (await client.createItem({ ...org, format: GtmItemFormat.LONG_POST, channelId: GTM_CHANNEL_IDS.blog, title: "New post", campaignId: campaign.id, ideaId: idea.id, scheduledAt: timestampFromMs(NOW) })).item!;
+    const item = (await client.createItem({ ...org, format: GtmItemFormat.LONG_POST, channelId: GTM_CHANNEL_IDS.blog, title: "New post", campaignId: campaign.id, scheduledAt: timestampFromMs(NOW) })).item!;
     expect(item.status).toBe(GtmItemStatus.DRAFT);
     const linked = await client.getCampaign({ ...org, id: campaign.id });
-    expect([linked.ideas.map((i) => i.id), linked.items.map((i) => i.id)]).toEqual([[idea.id], [item.id]]);
+    expect(linked.items.map((i) => i.id)).toEqual([item.id]);
     expect((await rejection(client.createItem({ ...org, format: GtmItemFormat.LONG_POST, title: "Orphan", campaignId: "not-a-campaign" }))).code).toBe(Code.NotFound);
     const renamed = (await client.updateCampaign({ ...org, id: campaign.id, expectedRevision: campaign.revision, name: "Autumn launch", status: GtmCampaignStatus.ACTIVE })).campaign!;
     expect([renamed.name, renamed.status, renamed.revision]).toEqual(["Autumn launch", GtmCampaignStatus.ACTIVE, 2]);
     // Move it to the other strategy, and replace its plan only when the list is set.
-    const other = (await client.listStrategies({ ...org, status: GtmStrategyStatus.DRAFT })).strategies[0]!.id;
+    const other = (await client.listStrategies({ ...org, status: GtmStrategyStatus.PROPOSED })).strategies[0]!.id;
     const moved = (await client.updateCampaign({ ...org, id: campaign.id, expectedRevision: renamed.revision, strategyId: other, plannedFormats: { formats: [GtmItemFormat.EMAIL] } })).campaign!;
     expect([moved.strategyId, moved.plannedChannelIds, moved.plannedFormats]).toEqual([other, [GTM_CHANNEL_IDS.blog], [GtmItemFormat.EMAIL]]);
-    expect((await rejection(client.updateCampaign({ ...org, id: campaign.id, expectedRevision: moved.revision, strategyId: "" }))).code).toBe(Code.InvalidArgument);
+    // An empty strategy takes it off any strategy.
+    expect((await client.updateCampaign({ ...org, id: campaign.id, expectedRevision: moved.revision, strategyId: "" })).campaign?.strategyId).toBe("");
   });
 
   it("updates positioning by revision", async () => {
@@ -653,7 +642,7 @@ describe("the writes", () => {
   it("creates and edits strategies, validates their dates, and conflicts on a stale revision", async () => {
     const client = gtmClient();
     const made = (await client.createStrategy({ ...org, name: "New plan", goalMd: "g", periodStart: "2026-08-01", periodEnd: "2026-09-30", category: GtmStrategyCategory.PAID_ACQUISITION })).strategy!;
-    expect([made.status, made.revision, made.category]).toEqual([GtmStrategyStatus.DRAFT, 1, GtmStrategyCategory.PAID_ACQUISITION]);
+    expect([made.status, made.revision, made.category, made.source]).toEqual([GtmStrategyStatus.PROPOSED, 1, GtmStrategyCategory.PAID_ACQUISITION, GtmStrategySource.HUMAN]);
     expect((await rejection(client.createStrategy({ ...org, name: "Backwards", periodStart: "2026-09-30", periodEnd: "2026-08-01" }))).code).toBe(Code.InvalidArgument);
     expect((await rejection(client.createStrategy({ ...org, name: "Impossible", periodStart: "2026-02-30" }))).code).toBe(Code.InvalidArgument);
     const active = (await client.updateStrategy({ ...org, id: made.id, expectedRevision: 1, status: GtmStrategyStatus.ACTIVE, targetMetric: "100 sample teams" })).strategy!;
@@ -757,12 +746,12 @@ describe("the writes", () => {
     expect(archived.status).toBe(3);
   });
 
-  it("uses a library strategy: a draft strategy, and optionally a first campaign planning the channels that fit", async () => {
+  it("uses a library strategy: a proposed strategy, and optionally a first campaign planning the channels that fit", async () => {
     const client = gtmClient();
     const plain = await client.useLibraryStrategy({ ...org, libraryKey: "host-local-meetup-series" });
     expect(plain.campaign).toBeUndefined();
     expect([plain.strategy?.status, plain.strategy?.libraryKey, plain.strategy?.category, plain.strategy?.name]).toEqual([
-      GtmStrategyStatus.DRAFT, "host-local-meetup-series", GtmStrategyCategory.COMMUNITY_EVENTS, "Host a recurring local meetup",
+      GtmStrategyStatus.PROPOSED, "host-local-meetup-series", GtmStrategyCategory.COMMUNITY_EVENTS, "Host a recurring local meetup",
     ]);
     // The goal is the entry's summary and its objective; the target metric its kpis.
     expect(plain.strategy?.goalMd).toMatch(/^Run a monthly or bimonthly in-person meetup[\s\S]*\n\nObjective: awareness$/);
@@ -780,24 +769,34 @@ describe("the writes", () => {
     expect((await rejection(client.useLibraryStrategy({ ...org, libraryKey: "host-local-meetup-series", campaignName: "x" }))).code).toBe(Code.InvalidArgument);
   });
 
-  it("cites a bank entry on an idea: a key the bank holds, its tailor answers and a suggested workflow", async () => {
+  it("cites a bank entry on a strategy: a key the bank holds, its tailor answers and a suggested workflow", async () => {
     const client = gtmClient();
     const entry = (await client.getStrategyLibraryEntry({ ...org, key: "founder-hosted-dinners" })).entry!;
     const tailorAnswers = entry.tailorQuestions.map((question) => ({ question, answer: "Sample answer." }));
-    const made = (await client.createIdea({ ...org, kind: GtmIdeaKind.GTM, title: "Dinner for café owners", libraryKey: entry.key, tailorAnswers, suggestedWorkflowMd: "Draft the invitations." })).idea!;
-    expect([made.libraryKey, made.tailorAnswers.map((a) => a.question), made.suggestedWorkflowMd]).toEqual([entry.key, entry.tailorQuestions, "Draft the invitations."]);
-    expect((await rejection(client.createIdea({ ...org, kind: GtmIdeaKind.GTM, title: "x", libraryKey: "not-in-the-bank" }))).code).toBe(Code.InvalidArgument);
+    const made = (await client.createStrategy({ ...org, name: "Dinner for café owners", libraryKey: entry.key, tailorAnswers, suggestedWorkflowMd: "Draft the invitations." })).strategy!;
+    expect([made.status, made.libraryKey, made.tailorAnswers.map((a) => a.question), made.suggestedWorkflowMd]).toEqual([GtmStrategyStatus.PROPOSED, entry.key, entry.tailorQuestions, "Draft the invitations."]);
+    expect((await rejection(client.createStrategy({ ...org, name: "x", libraryKey: "not-in-the-bank" }))).code).toBe(Code.InvalidArgument);
     const tooMany = [...Array(21)].map(() => ({ question: "q", answer: "a" }));
-    expect((await rejection(client.createIdea({ ...org, kind: GtmIdeaKind.GTM, title: "x", tailorAnswers: tooMany }))).code).toBe(Code.InvalidArgument);
-    expect((await rejection(client.createIdea({ ...org, kind: GtmIdeaKind.GTM, title: "x", tailorAnswers: [{ question: "", answer: "a" }] }))).code).toBe(Code.InvalidArgument);
-    expect((await rejection(client.createIdea({ ...org, kind: GtmIdeaKind.GTM, title: "x", suggestedWorkflowMd: "w".repeat(20001) }))).code).toBe(Code.InvalidArgument);
+    expect((await rejection(client.createStrategy({ ...org, name: "x", tailorAnswers: tooMany }))).code).toBe(Code.InvalidArgument);
+    expect((await rejection(client.createStrategy({ ...org, name: "x", tailorAnswers: [{ question: "", answer: "a" }] }))).code).toBe(Code.InvalidArgument);
+    expect((await rejection(client.createStrategy({ ...org, name: "x", suggestedWorkflowMd: "w".repeat(20001) }))).code).toBe(Code.InvalidArgument);
 
     // Update: unset leaves the citation alone, set replaces it, empty clears it.
-    const renamed = (await client.updateIdea({ ...org, id: made.id, expectedRevision: made.revision, title: "Dinner for café owners, monthly" })).idea!;
+    const renamed = (await client.updateStrategy({ ...org, id: made.id, expectedRevision: made.revision, name: "Dinner for café owners, monthly" })).strategy!;
     expect([renamed.libraryKey, renamed.tailorAnswers.length, renamed.suggestedWorkflowMd]).toEqual([entry.key, entry.tailorQuestions.length, "Draft the invitations."]);
-    const cleared = (await client.updateIdea({ ...org, id: made.id, expectedRevision: renamed.revision, libraryKey: "", tailorAnswers: { answers: [] }, suggestedWorkflowMd: "" })).idea!;
+    const cleared = (await client.updateStrategy({ ...org, id: made.id, expectedRevision: renamed.revision, libraryKey: "", tailorAnswers: { answers: [] }, suggestedWorkflowMd: "" })).strategy!;
     expect([cleared.libraryKey, cleared.tailorAnswers, cleared.suggestedWorkflowMd]).toEqual(["", [], ""]);
-    expect((await rejection(client.updateIdea({ ...org, id: made.id, expectedRevision: cleared.revision, libraryKey: "not-in-the-bank" }))).code).toBe(Code.InvalidArgument);
+    expect((await rejection(client.updateStrategy({ ...org, id: made.id, expectedRevision: cleared.revision, libraryKey: "not-in-the-bank" }))).code).toBe(Code.InvalidArgument);
+  });
+
+  it("answers the deprecated idea rpcs Unimplemented, as the server does", async () => {
+    const client = gtmClient();
+    for (const call of [
+      () => client.listIdeas(org), () => client.getIdea({ ...org, id: "x" }), () => client.createIdea({ ...org, title: "x" }),
+      () => client.updateIdea({ ...org, id: "x", expectedRevision: 1 }), () => client.setIdeaStatus({ ...org, id: "x", expectedRevision: 1 }),
+    ]) {
+      expect((await rejection(call())).code).toBe(Code.Unimplemented);
+    }
   });
 
   it("has no bucket: an upload is Unavailable, and a READY asset downloads as an inline image", async () => {
@@ -858,6 +857,13 @@ describe("the writes", () => {
       updateCampaignStep: () => client.updateCampaignStep({ ...other, id: "x", expectedRevision: 1, status: GtmCampaignStepStatus.DONE }),
       reorderCampaignSteps: () => client.reorderCampaignSteps({ ...other, campaignId: "gtm-cmp-tasting-club", steps: [{ id: "x", expectedRevision: 1 }] }),
       addCampaignStep: () => client.addCampaignStep({ ...other, campaignId: "gtm-cmp-tasting-club", title: "x" }),
+      // Prospects (N4).
+      listAccounts: () => client.listAccounts(other), upsertAccount: () => client.upsertAccount({ ...other, name: "x" }),
+      listContacts: () => client.listContacts(other), upsertContact: () => client.upsertContact({ ...other, name: "x" }),
+      deleteContact: () => client.deleteContact({ ...other, id: "gtm-contact-rosa" }),
+      addContactsToCampaign: () => client.addContactsToCampaign({ ...other, campaignId: "gtm-cmp-tasting-club", contactIds: ["gtm-contact-rosa"] }),
+      setCampaignContactStatus: () => client.setCampaignContactStatus({ ...other, campaignId: "gtm-cmp-tasting-club", contactId: "gtm-contact-rosa", expectedRevision: 1, status: GtmProspectStatus.MEETING }),
+      importContactsCSV: () => client.importContactsCSV({ ...other, csv: "email\nann@example.com" }),
       // Voice and messaging (N3).
       getStyleGuides: () => client.getStyleGuides(other), updateStyleGuide: () => client.updateStyleGuide({ ...other, scope: GtmStyleScope.ORG, guideMd: "x" }),
       listAngles: () => client.listAngles(other), getAngle: () => client.getAngle({ ...other, id: "x" }), createAngle: () => client.createAngle({ ...other, key: "x", name: "x" }),
@@ -870,8 +876,9 @@ describe("the writes", () => {
     // r4 dropped the five import, prune and audit rpcs; N5 added seven
     // campaign steps and templates rpcs, N3 nine voice rpcs, N6 six linked-workflow rpcs,
     // wave 5 the positioning's revisions and restore, and the first-party sources;
-    // approvals added ten, send-as aliases one, and threads two.
-    expect(GtmService.methods.length).toBe(76);
+    // approvals added ten, send-as aliases one, threads two, and N4 the
+    // eight prospects rpcs (gtm_prospects.proto).
+    expect(GtmService.methods.length).toBe(84);
   });
 
   it("shows a sent email's thread as its own message, never reads Gmail, and dismisses its reply state", async () => {
@@ -929,7 +936,8 @@ describe("the writes", () => {
     expect((await client.getApprovalSettings(org)).rules).toHaveLength(0);
 
     await client.addSuppression({ ...org, entry: "Ann@Example.com" });
-    expect((await client.listSuppressions(org)).suppressions.map((s) => s.entry)).toEqual(["ann@example.com"]);
+    // The list starts with the sample prospect's address (the prospects below).
+    expect((await client.listSuppressions(org)).suppressions.map((s) => s.entry)).toEqual(["ann@example.com", "ines@oldmill.example"]);
     await client.removeSuppression({ ...org, entry: "ann@example.com" });
     expect((await rejection(client.removeSuppression({ ...org, entry: "ann@example.com" }))).code).toBe(Code.NotFound);
     expect((await client.listAutoActions(org)).actions).toHaveLength(0);
@@ -947,7 +955,9 @@ describe("the writes", () => {
     expect(sample.map((st) => st.position)).toEqual([...Array(11).keys()].map((i) => i + 1));
     expect(sample.filter((st) => st.status === GtmCampaignStepStatus.DONE)).toHaveLength(3);
     expect(sample.find((st) => st.kind === GtmCampaignStepKind.DRAFT)?.progress?.unit).toBe("drafted");
-    expect(sample.find((st) => st.kind === GtmCampaignStepKind.RESEARCH)?.progress).toBeUndefined();
+    // FIND and RESEARCH count the campaign's sample prospects: three found, one researched.
+    expect(sample.find((st) => st.kind === GtmCampaignStepKind.RESEARCH)?.progress).toMatchObject({ done: 1, total: 3, unit: "researched" });
+    expect(sample.find((st) => st.kind === GtmCampaignStepKind.FIND)?.progress).toMatchObject({ done: 3, total: 0, unit: "found" });
 
     // A campaign made from a template starts with its steps and default formats, and its direction is stamped.
     const strategyId = (await client.listStrategies(org)).strategies[0]!.id;
@@ -981,32 +991,66 @@ describe("the writes", () => {
     expect((await client.listCampaignTemplates(org)).templates).toHaveLength(3);
   });
 
-  it("does not bump the revision when SetIdeaStatus names the status the idea already has", async () => {
+  it("answers prospects: the sample accounts and contacts, the computed suppression, the campaign statuses, drafting to a contact and the CSV import", async () => {
     const client = gtmClient();
-    const idea = (await client.listIdeas({ ...org, status: GtmIdeaStatus.PROPOSED })).ideas[0]!;
-    const same = (await client.setIdeaStatus({ ...org, id: idea.id, expectedRevision: idea.revision, status: GtmIdeaStatus.PROPOSED })).idea!;
-    expect([same.revision, same.status, timestampMs(same.updatedAt!)]).toEqual([idea.revision, GtmIdeaStatus.PROPOSED, timestampMs(idea.updatedAt!)]);
-    expect((await client.getIdea({ ...org, id: idea.id })).idea?.revision).toBe(idea.revision);
-    // A stale revision is still a conflict, even for the same status.
-    expect((await rejection(client.setIdeaStatus({ ...org, id: idea.id, expectedRevision: idea.revision + 7, status: GtmIdeaStatus.PROPOSED }))).code).toBe(Code.Aborted);
-    // A real change still bumps it, exactly once.
-    const moved = (await client.setIdeaStatus({ ...org, id: idea.id, expectedRevision: idea.revision, status: GtmIdeaStatus.ACCEPTED })).idea!;
-    expect(moved.revision).toBe(idea.revision + 1);
+    const campaignId = "gtm-cmp-tasting-club";
+    const { accounts } = await client.listAccounts(org);
+    expect(accounts.map((a) => a.domain).sort()).toEqual(["cornerbakery.example", "harbordeli.example", "oldmill.example"]);
+    expect(accounts.every((a) => !a.suppressed)).toBe(true);
+
+    // The campaign's contacts, each with its status there; one is on the suppression list.
+    const { contacts } = await client.listContacts({ ...org, campaignId });
+    expect(contacts).toHaveLength(3);
+    expect(contacts.filter((c) => c.suppressed).map((c) => c.email)).toEqual(["ines@oldmill.example"]);
+    expect(contacts.find((c) => c.id === "gtm-contact-rosa")?.campaign?.status).toBe(GtmProspectStatus.RESEARCHED);
+    expect((await client.listContacts({ ...org, campaignId, status: GtmProspectStatus.NEW })).contacts).toHaveLength(2);
+    expect((await rejection(client.listContacts({ ...org, status: GtmProspectStatus.NEW }))).code).toBe(Code.InvalidArgument);
+
+    // A domain and an address are the org's once.
+    expect((await rejection(client.upsertAccount({ ...org, name: "Copy", domain: "harbordeli.example" }))).code).toBe(Code.AlreadyExists);
+    expect((await rejection(client.upsertContact({ ...org, name: "Copy", email: "Theo@HarborDeli.example" }))).code).toBe(Code.AlreadyExists);
+    const made = await client.upsertContact({ ...org, name: "Pia Brandt", email: "Pia@Cornerbakery.example", accountId: "gtm-acct-corner-bakery" });
+    expect([made.created, made.contact?.email, made.contact?.accountName]).toEqual([true, "pia@cornerbakery.example", "Corner Bakery Co."]);
+
+    // An email for a contact goes to their address and moves them to DRAFTED; a suppressed one is refused.
+    const drafted = (await client.createItem({ ...org, format: GtmItemFormat.COLD_OUTREACH, title: "Hello Theo", campaignId, contactId: "gtm-contact-theo" })).item!;
+    expect([drafted.emailTo, drafted.contactId]).toEqual([["theo@harbordeli.example"], "gtm-contact-theo"]);
+    const theo = (await client.listContacts({ ...org, campaignId, q: "theo" })).contacts[0]!;
+    expect(theo.campaign?.status).toBe(GtmProspectStatus.DRAFTED);
+    expect((await rejection(client.createItem({ ...org, format: GtmItemFormat.EMAIL, title: "Hello Ines", campaignId, contactId: "gtm-contact-ines" }))).code).toBe(Code.FailedPrecondition);
+
+    // A person sets any status; a stale revision is Aborted.
+    const met = await client.setCampaignContactStatus({ ...org, campaignId, contactId: "gtm-contact-theo", expectedRevision: theo.campaign!.revision, status: GtmProspectStatus.MEETING });
+    expect(met.campaignContact?.status).toBe(GtmProspectStatus.MEETING);
+    expect((await rejection(client.setCampaignContactStatus({ ...org, campaignId, contactId: "gtm-contact-theo", expectedRevision: theo.campaign!.revision, status: GtmProspectStatus.SENT }))).code).toBe(Code.Aborted);
+
+    // Adding is idempotent; deleting removes the contact's campaign rows and can suppress the address.
+    const added = await client.addContactsToCampaign({ ...org, campaignId, contactIds: [made.contact!.id, "gtm-contact-rosa"] });
+    expect([added.added.map((a) => a.contactId), added.alreadyInCampaign]).toEqual([[made.contact!.id], 1]);
+    expect((await client.deleteContact({ ...org, id: made.contact!.id, suppress: true })).suppressedEntry).toBe("pia@cornerbakery.example");
+    expect((await client.listContacts({ ...org, campaignId })).contacts).toHaveLength(3);
+    expect((await client.listSuppressions(org)).suppressions.map((s) => s.entry)).toContain("pia@cornerbakery.example");
+
+    // The import: per-row outcomes, a re-run unchanged, a malformed file refused whole.
+    const csv = "email,name,company,domain\nzoe@newroast.example,Zoe Park,New Roast,newroast.example\nnot-an-address,Bad Row,,\nrosa@cornerbakery.example,Rosa Lindqvist,,";
+    const first = await client.importContactsCSV({ ...org, csv, campaignId });
+    expect(first.rows.map((r) => r.outcome)).toEqual([GtmProspectOutcome.CREATED, GtmProspectOutcome.FAILED, GtmProspectOutcome.UNCHANGED]);
+    expect([first.created, first.failed, first.unchanged, first.rows[1]!.line]).toEqual([1, 1, 1, 3]);
+    const again = await client.importContactsCSV({ ...org, csv, campaignId });
+    expect(again.rows.map((r) => r.outcome)).toEqual([GtmProspectOutcome.UNCHANGED, GtmProspectOutcome.FAILED, GtmProspectOutcome.UNCHANGED]);
+    expect((await rejection(client.importContactsCSV({ ...org, csv: "email,phone\na@b.example,1" }))).code).toBe(Code.InvalidArgument);
+    expect((await rejection(client.importContactsCSV({ ...org, csv: "email,name\na@b.example" }))).code).toBe(Code.InvalidArgument);
   });
 
-  it("caps each of GetCampaign's lists at 200 and says when it cut one", async () => {
+  it("caps GetCampaign's items at 200 and says when it cut them", async () => {
     const client = gtmClient();
     const campaignId = "gtm-cmp-tasting-club";
     const before = await client.getCampaign({ ...org, id: campaignId });
     expect(before.truncated).toBe(false);
-    for (let i = before.ideas.length; i < 201; i++) await client.createIdea({ ...org, kind: GtmIdeaKind.CONTENT, title: `Idea ${i}`, campaignId });
-    const ideasOnly = await client.getCampaign({ ...org, id: campaignId });
-    expect([ideasOnly.ideas.length, ideasOnly.truncated]).toEqual([200, true]);
-    expect(ideasOnly.items.length).toBe(before.items.length);
     // Coverage counts every item, whatever the cap.
     for (let i = before.items.length; i < 201; i++) await client.createItem({ ...org, format: GtmItemFormat.SHORT_POST, channelId: GTM_CHANNEL_IDS.x, title: `Post ${i}`, campaignId });
     const both = await client.getCampaign({ ...org, id: campaignId });
-    expect([both.ideas.length, both.items.length, both.truncated]).toEqual([200, 200, true]);
+    expect([both.ideas.length, both.items.length, both.truncated]).toEqual([0, 200, true]);
     expect(both.coverage.reduce((n, r) => n + r.total, 0)).toBe(201);
     // Exactly 200 is not a cut.
     const fresh = gtmClient();
@@ -1017,7 +1061,7 @@ describe("the writes", () => {
 
   it("lets the listed GTM writes through a read-only transport, and still refuses any other write", async () => {
     const transport = createFixtureTransport({ pack: shopAppPack({ now: NOW }), now: demoNow, readOnly: true, readOnlyMessage: SHOP_READ_ONLY_MESSAGE });
-    expect((await createClient(GtmService, transport).createIdea({ ...org, kind: GtmIdeaKind.GTM, title: "ok" })).idea?.title).toBe("ok");
+    expect((await createClient(GtmService, transport).createStrategy({ ...org, name: "ok" })).strategy?.name).toBe("ok");
     await expect(createClient(ChatService, transport).deleteChat({ chatId: "shop-chat-cart-totals" })).rejects.toThrow(SHOP_READ_ONLY_MESSAGE);
   });
 });

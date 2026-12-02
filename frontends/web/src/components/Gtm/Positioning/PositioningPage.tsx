@@ -16,7 +16,7 @@
  */
 
 import { Code } from "@connectrpc/connect";
-import { Bot, Pencil } from "lucide-react";
+import { Bot, Code2, Pencil } from "lucide-react";
 import { useMemo, useState } from "react";
 
 import Button from "@/components/forge-ui/button";
@@ -48,6 +48,8 @@ import {
   useUpsertClaim,
 } from "@/hooks/gtm-service-hooks_gen";
 
+import { draftPositioningPrompt, POSITIONING_ASK_PROMPT } from "../shared/askAgent";
+import { AskAgentButton } from "../shared/AskAgentButton";
 import { GtmShell, useGtmOrgId } from "../shared/GtmShell";
 import { DraftedByAgentTag, PositioningHistory } from "./PositioningHistory";
 import { PersonActionButton, PersonActionDialog } from "../shared/PersonAction";
@@ -177,7 +179,14 @@ export function PositioningView() {
 
   return (
     <>
-      <PageHeader title="Positioning & facts" meta={<span>What every draft starts from, and what copy may claim.</span>} className="" />
+      {/* The actions wrap under the title on a phone, as on Campaigns. */}
+      <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
+        <PageHeader title="Positioning & facts" meta={<span>What every draft starts from, and what copy may claim.</span>} className="" />
+        <div className="flex flex-wrap gap-2">
+          <AskAgentButton slug="facts" label="Research facts" prompt={POSITIONING_ASK_PROMPT} />
+          <AskAgentButton slug="positioning" label="Draft from our code and site" icon={<Code2 />} prompt={draftPositioningPrompt} />
+        </div>
+      </div>
       {positioningQ.isPending ? (
         <SkeletonLoader variant="card" />
       ) : positioningQ.isError && positioningQ.error.code !== Code.NotFound ? (

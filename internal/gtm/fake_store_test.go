@@ -16,7 +16,6 @@ import (
 // revision checks, so the service's rules can be exercised end to end
 // without a database. InTx runs fn once and never rolls back.
 type fakeStore struct {
-	ideas       map[string]*store.GtmIdea
 	campaigns   map[string]*store.GtmCampaign
 	items       map[string]*store.GtmItem
 	positioning map[string]*store.GtmPositioning
@@ -34,6 +33,8 @@ type fakeStore struct {
 	wfs *fakeWorkflows
 	// stepsS holds the campaign steps tables (fake_store_steps_test.go).
 	stepsS *fakeSteps
+	// pros holds the prospects tables (fake_store_prospects_test.go).
+	pros *fakeProspects
 	// voiceS holds the voice tables (fake_store_voice_test.go).
 	voiceS *fakeVoice
 	// threadsS holds gtm_email_messages (fake_store_threads_test.go).
@@ -50,7 +51,6 @@ type fakeStore struct {
 
 func newFakeStore() *fakeStore {
 	return &fakeStore{
-		ideas:       map[string]*store.GtmIdea{},
 		campaigns:   map[string]*store.GtmCampaign{},
 		items:       map[string]*store.GtmItem{},
 		positioning: map[string]*store.GtmPositioning{},
@@ -105,46 +105,10 @@ func linkMatches(want *string, got *string) bool {
 	return got != nil && *got == *want
 }
 
-func (f *fakeStore) ListIdeas(_ context.Context, flt IdeaFilter) ([]*store.GtmIdea, error) {
-	return sortedPage(f.ideas, func(r *store.GtmIdea) bool {
-		return r.OrgID == flt.OrgID && (flt.Kind == "" || r.Kind == string(flt.Kind)) &&
-			(flt.Status == "" || r.Status == string(flt.Status)) && linkMatches(flt.CampaignID, r.CampaignID)
-	}, func(r *store.GtmIdea) string { return r.ID }, flt.Limit, flt.Offset), nil
-}
-
-func (f *fakeStore) GetIdea(_ context.Context, orgID, id string) (*store.GtmIdea, error) {
-	r, ok := f.ideas[id]
-	if !ok || r.OrgID != orgID {
-		return nil, ErrNotFound
-	}
-	c := *r
-	return &c, nil
-}
-
-func (f *fakeStore) CreateIdea(_ context.Context, row *store.GtmIdea) error {
-	if row.ID == "" {
-		row.ID = f.nextID()
-	}
-	c := *row
-	f.ideas[row.ID] = &c
-	return nil
-}
-
-func (f *fakeStore) UpdateIdea(_ context.Context, row *store.GtmIdea, expected int32) error {
-	cur, ok := f.ideas[row.ID]
-	if !ok || cur.OrgID != row.OrgID || cur.Revision != expected {
-		return ErrRevisionConflict
-	}
-	c := *row
-	c.Revision = expected + 1
-	f.ideas[row.ID] = &c
-	return nil
-}
-
 func (f *fakeStore) ListCampaigns(_ context.Context, flt CampaignFilter) ([]*store.GtmCampaign, error) {
 	return sortedPage(f.campaigns, func(r *store.GtmCampaign) bool {
 		return r.OrgID == flt.OrgID && (flt.Status == "" || r.Status == string(flt.Status)) &&
-			(flt.StrategyID == "" || r.StrategyID == flt.StrategyID)
+			(flt.StrategyID == "" || (r.StrategyID != nil && *r.StrategyID == flt.StrategyID))
 	}, func(r *store.GtmCampaign) string { return r.ID }, flt.Limit, flt.Offset), nil
 }
 
@@ -182,7 +146,7 @@ func (f *fakeStore) ListItems(_ context.Context, flt ItemFilter) ([]*store.GtmIt
 		if r.OrgID != flt.OrgID || !linkMatches(flt.CampaignID, r.CampaignID) {
 			return false
 		}
-		if !linkMatches(flt.ChannelID, r.ChannelID) {
+		if !linkMatches(flt.ChannelID, r.ChannelID) || !linkMatches(flt.ContactID, r.ContactID) {
 			return false
 		}
 		if (flt.Format != "" && r.Format != string(flt.Format)) || (flt.Status != "" && r.Status != string(flt.Status)) {

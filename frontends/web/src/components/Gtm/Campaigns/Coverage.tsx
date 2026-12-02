@@ -120,7 +120,7 @@ export function CoveragePanel({ name, rows, channels }: { name: string; rows: Gt
                 <h3 className="text-sm font-medium text-warning-ink">Planned, nothing drafted</h3>
                 <button
                   type="button"
-                  className="text-xs text-ink-muted underline underline-offset-2 hover:text-ink"
+                  className="rounded-sm text-xs text-ink-muted underline underline-offset-2 hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   aria-expanded={showPairs}
                   aria-controls="gtm-coverage-gap-list"
                   onClick={() => setShowPairs((v) => !v)}

@@ -2866,8 +2866,10 @@ func buildProjectSnapshotContext(ctx context.Context, projectPath string) (*reli
 	scenarios, scenarioBytes := indexScenarios(definitions)
 	skills, skillBytes := indexSkills(projectPath)
 	repoMemories, repoMemoriesBytes := collectRepoMemories(projectPath)
-	heads := readRepoHeads(projectPath, discoverRepoSources(ctx, projectPath))
+	nestedRepos, nestedComplete := discoverRepoSourcesScan(ctx, projectPath)
+	heads := readRepoHeads(projectPath, nestedRepos)
 	states := repoStates(ctx, projectPath, heads)
+	isGitRepo := checkoutIsGitRepo(projectPath, nestedRepos, nestedComplete)
 
 	version := hashBytes(
 		userConfigYAML,
@@ -2885,6 +2887,7 @@ func buildProjectSnapshotContext(ctx context.Context, projectPath string) (*reli
 		repoMemoriesBytes,
 		headsVersion(heads),
 		statesVersion(states),
+		gitRepoVersion(isGitRepo),
 	)
 
 	return &reliantv1.ProjectConfigSnapshot{
@@ -2907,6 +2910,7 @@ func buildProjectSnapshotContext(ctx context.Context, projectPath string) (*reli
 		ProjectMemoryMd: projectMemory,
 		RepoMemoriesMd:  repoMemories,
 		RepoStates:      states,
+		IsGitRepo:       isGitRepo,
 	}, nil
 }
 

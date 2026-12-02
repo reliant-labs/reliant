@@ -43,8 +43,8 @@ func TestPGStoreAuto(t *testing.T) {
 		require.Len(t, rows, 10001)
 		require.Equal(t, "z@example.com", rows[10000].Entry)
 		svc := &service{store: st}
-		require.ErrorIs(t, svc.checkSuppressed(ctx, org, []string{"Z+news@example.com"}), ErrRecipientSuppressed)
-		require.NoError(t, svc.checkSuppressed(ctx, "another-org", []string{"z@example.com"}))
+		require.ErrorIs(t, svc.checkSuppressed(ctx, org, &store.GtmItem{EmailTo: []string{"Z+news@example.com"}}), ErrRecipientSuppressed)
+		require.NoError(t, svc.checkSuppressed(ctx, "another-org", &store.GtmItem{EmailTo: []string{"z@example.com"}}))
 	})
 
 	t.Run("the CHECKs admit only the two item rule kinds", func(t *testing.T) {

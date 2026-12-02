@@ -9,18 +9,20 @@
 //
 // See proto/controlplane/v1/README.md for stability/versioning policy.
 
-import type { GenFile, GenMessage, GenService } from "@bufbuild/protobuf/codegenv2";
-import { fileDesc, messageDesc, serviceDesc } from "@bufbuild/protobuf/codegenv2";
-import type { Domain, DomainBinding } from "../../../controlplane/v1/deploy_pb";
+import type { GenEnum, GenFile, GenMessage, GenService } from "@bufbuild/protobuf/codegenv2";
+import { enumDesc, fileDesc, messageDesc, serviceDesc } from "@bufbuild/protobuf/codegenv2";
+import type { DeployDnsRecord, Domain, DomainBinding } from "../../../controlplane/v1/deploy_pb";
 import { file_controlplane_v1_deploy } from "../../../controlplane/v1/deploy_pb";
 import { file_forge_v1_forge } from "../../../forge/v1/forge_pb";
+import type { Timestamp } from "@bufbuild/protobuf/wkt";
+import { file_google_protobuf_timestamp } from "@bufbuild/protobuf/wkt";
 import type { Message } from "@bufbuild/protobuf";
 
 /**
  * Describes the file services/domain/v1/domain.proto.
  */
 export const file_services_domain_v1_domain: GenFile = /*@__PURE__*/
-  fileDesc("Ch9zZXJ2aWNlcy9kb21haW4vdjEvZG9tYWluLnByb3RvEg9jb250cm9scGxhbmUudjEiRwoTQ3JlYXRlRG9tYWluUmVxdWVzdBIQCghob3N0bmFtZRgBIAEoCRITCgZvcmdfaWQYAiABKAlIAIgBAUIJCgdfb3JnX2lkIj8KFENyZWF0ZURvbWFpblJlc3BvbnNlEicKBmRvbWFpbhgBIAEoCzIXLmNvbnRyb2xwbGFuZS52MS5Eb21haW4iVwoQR2V0RG9tYWluUmVxdWVzdBIRCglkb21haW5faWQYASABKAkSEAoIaG9zdG5hbWUYAiABKAkSEwoGb3JnX2lkGAMgASgJSACIAQFCCQoHX29yZ19pZCI8ChFHZXREb21haW5SZXNwb25zZRInCgZkb21haW4YASABKAsyFy5jb250cm9scGxhbmUudjEuRG9tYWluIjQKEkxpc3REb21haW5zUmVxdWVzdBITCgZvcmdfaWQYASABKAlIAIgBAUIJCgdfb3JnX2lkIj8KE0xpc3REb21haW5zUmVzcG9uc2USKAoHZG9tYWlucxgBIAMoCzIXLmNvbnRyb2xwbGFuZS52MS5Eb21haW4iSAoTRGVsZXRlRG9tYWluUmVxdWVzdBIRCglkb21haW5faWQYASABKAkSEwoGb3JnX2lkGAIgASgJSACIAQFCCQoHX29yZ19pZCIWChREZWxldGVEb21haW5SZXNwb25zZSJIChNWZXJpZnlEb21haW5SZXF1ZXN0EhEKCWRvbWFpbl9pZBgBIAEoCRITCgZvcmdfaWQYAiABKAlIAIgBAUIJCgdfb3JnX2lkIj8KFFZlcmlmeURvbWFpblJlc3BvbnNlEicKBmRvbWFpbhgBIAEoCzIXLmNvbnRyb2xwbGFuZS52MS5Eb21haW4irQEKGkNyZWF0ZURvbWFpbkJpbmRpbmdSZXF1ZXN0EhEKCWRvbWFpbl9pZBgBIAEoCRIWCg5lbnZpcm9ubWVudF9pZBgCIAEoCRIOCgZ0YXJnZXQYAyABKAkSEwoLcmVkaXJlY3RfdG8YBCABKAkSEwoGb3JnX2lkGAUgASgJSACIAQESHwoXaHN0c19pbmNsdWRlX3N1YmRvbWFpbnMYBiABKAhCCQoHX29yZ19pZCJOChtDcmVhdGVEb21haW5CaW5kaW5nUmVzcG9uc2USLwoHYmluZGluZxgBIAEoCzIeLmNvbnRyb2xwbGFuZS52MS5Eb21haW5CaW5kaW5nIqUBChpEZWxldGVEb21haW5CaW5kaW5nUmVxdWVzdBISCgpiaW5kaW5nX2lkGAEgASgJEhEKCWRvbWFpbl9pZBgCIAEoCRITCgZvcmdfaWQYAyABKAlIAIgBARIkChdleHBlY3RlZF9lbnZpcm9ubWVudF9pZBgEIAEoCUgBiAEBQgkKB19vcmdfaWRCGgoYX2V4cGVjdGVkX2Vudmlyb25tZW50X2lkIh0KG0RlbGV0ZURvbWFpbkJpbmRpbmdSZXNwb25zZSJrChlMaXN0RG9tYWluQmluZGluZ3NSZXF1ZXN0EhsKDmVudmlyb25tZW50X2lkGAEgASgJSACIAQESEwoGb3JnX2lkGAIgASgJSAGIAQFCEQoPX2Vudmlyb25tZW50X2lkQgkKB19vcmdfaWQiTgoaTGlzdERvbWFpbkJpbmRpbmdzUmVzcG9uc2USMAoIYmluZGluZ3MYASADKAsyHi5jb250cm9scGxhbmUudjEuRG9tYWluQmluZGluZzL+BwoNRG9tYWluU2VydmljZRJjCgxDcmVhdGVEb21haW4SJC5jb250cm9scGxhbmUudjEuQ3JlYXRlRG9tYWluUmVxdWVzdBolLmNvbnRyb2xwbGFuZS52MS5DcmVhdGVEb21haW5SZXNwb25zZSIGorsYAggBEl0KCUdldERvbWFpbhIhLmNvbnRyb2xwbGFuZS52MS5HZXREb21haW5SZXF1ZXN0GiIuY29udHJvbHBsYW5lLnYxLkdldERvbWFpblJlc3BvbnNlIgmQAgGiuxgCCAESYwoLTGlzdERvbWFpbnMSIy5jb250cm9scGxhbmUudjEuTGlzdERvbWFpbnNSZXF1ZXN0GiQuY29udHJvbHBsYW5lLnYxLkxpc3REb21haW5zUmVzcG9uc2UiCZACAaK7GAIIARKCAQoMRGVsZXRlRG9tYWluEiQuY29udHJvbHBsYW5lLnYxLkRlbGV0ZURvbWFpblJlcXVlc3QaJS5jb250cm9scGxhbmUudjEuRGVsZXRlRG9tYWluUmVzcG9uc2UiJaK7GCEIATodCgZkZWxldGUSEwoGZG9tYWluEglkb21haW5faWQSnAEKDFZlcmlmeURvbWFpbhIkLmNvbnRyb2xwbGFuZS52MS5WZXJpZnlEb21haW5SZXF1ZXN0GiUuY29udHJvbHBsYW5lLnYxLlZlcmlmeURvbWFpblJlc3BvbnNlIj+iuxg7CAE6NwoGdmVyaWZ5Ei0KBmRvbWFpbhIJZG9tYWluX2lkGhhyZXNwb25zZS5kb21haW4uaG9zdG5hbWUSeAoTQ3JlYXRlRG9tYWluQmluZGluZxIrLmNvbnRyb2xwbGFuZS52MS5DcmVhdGVEb21haW5CaW5kaW5nUmVxdWVzdBosLmNvbnRyb2xwbGFuZS52MS5DcmVhdGVEb21haW5CaW5kaW5nUmVzcG9uc2UiBqK7GAIIARKrAQoTRGVsZXRlRG9tYWluQmluZGluZxIrLmNvbnRyb2xwbGFuZS52MS5EZWxldGVEb21haW5CaW5kaW5nUmVxdWVzdBosLmNvbnRyb2xwbGFuZS52MS5EZWxldGVEb21haW5CaW5kaW5nUmVzcG9uc2UiOaK7GDUIAToxCgZkZWxldGUSHAoOZG9tYWluX2JpbmRpbmcSCmJpbmRpbmdfaWQqCWRvbWFpbl9pZBJ4ChJMaXN0RG9tYWluQmluZGluZ3MSKi5jb250cm9scGxhbmUudjEuTGlzdERvbWFpbkJpbmRpbmdzUmVxdWVzdBorLmNvbnRyb2xwbGFuZS52MS5MaXN0RG9tYWluQmluZGluZ3NSZXNwb25zZSIJkAIBorsYAggBQtMBChNjb20uY29udHJvbHBsYW5lLnYxQgtEb21haW5Qcm90b1ABWlJnaXRodWIuY29tL3JlbGlhbnQtbGFicy9yZWxpYW50L2dlbi9jb250cm9scGxhbmUvc2VydmljZXMvZG9tYWluL3YxO2NvbnRyb2xwbGFuZXYxogIDQ1hYqgIPQ29udHJvbHBsYW5lLlYxygIPQ29udHJvbHBsYW5lXFYx4gIbQ29udHJvbHBsYW5lXFYxXEdQQk1ldGFkYXRh6gIQQ29udHJvbHBsYW5lOjpWMWIGcHJvdG8z", [file_controlplane_v1_deploy, file_forge_v1_forge]);
+  fileDesc("Ch9zZXJ2aWNlcy9kb21haW4vdjEvZG9tYWluLnByb3RvEg9jb250cm9scGxhbmUudjEiRwoTQ3JlYXRlRG9tYWluUmVxdWVzdBIQCghob3N0bmFtZRgBIAEoCRITCgZvcmdfaWQYAiABKAlIAIgBAUIJCgdfb3JnX2lkIj8KFENyZWF0ZURvbWFpblJlc3BvbnNlEicKBmRvbWFpbhgBIAEoCzIXLmNvbnRyb2xwbGFuZS52MS5Eb21haW4iVwoQR2V0RG9tYWluUmVxdWVzdBIRCglkb21haW5faWQYASABKAkSEAoIaG9zdG5hbWUYAiABKAkSEwoGb3JnX2lkGAMgASgJSACIAQFCCQoHX29yZ19pZCI8ChFHZXREb21haW5SZXNwb25zZRInCgZkb21haW4YASABKAsyFy5jb250cm9scGxhbmUudjEuRG9tYWluIjQKEkxpc3REb21haW5zUmVxdWVzdBITCgZvcmdfaWQYASABKAlIAIgBAUIJCgdfb3JnX2lkIj8KE0xpc3REb21haW5zUmVzcG9uc2USKAoHZG9tYWlucxgBIAMoCzIXLmNvbnRyb2xwbGFuZS52MS5Eb21haW4iSAoTRGVsZXRlRG9tYWluUmVxdWVzdBIRCglkb21haW5faWQYASABKAkSEwoGb3JnX2lkGAIgASgJSACIAQFCCQoHX29yZ19pZCIWChREZWxldGVEb21haW5SZXNwb25zZSJIChNWZXJpZnlEb21haW5SZXF1ZXN0EhEKCWRvbWFpbl9pZBgBIAEoCRITCgZvcmdfaWQYAiABKAlIAIgBAUIJCgdfb3JnX2lkIj8KFFZlcmlmeURvbWFpblJlc3BvbnNlEicKBmRvbWFpbhgBIAEoCzIXLmNvbnRyb2xwbGFuZS52MS5Eb21haW4irQEKGkNyZWF0ZURvbWFpbkJpbmRpbmdSZXF1ZXN0EhEKCWRvbWFpbl9pZBgBIAEoCRIWCg5lbnZpcm9ubWVudF9pZBgCIAEoCRIOCgZ0YXJnZXQYAyABKAkSEwoLcmVkaXJlY3RfdG8YBCABKAkSEwoGb3JnX2lkGAUgASgJSACIAQESHwoXaHN0c19pbmNsdWRlX3N1YmRvbWFpbnMYBiABKAhCCQoHX29yZ19pZCJOChtDcmVhdGVEb21haW5CaW5kaW5nUmVzcG9uc2USLwoHYmluZGluZxgBIAEoCzIeLmNvbnRyb2xwbGFuZS52MS5Eb21haW5CaW5kaW5nIqUBChpEZWxldGVEb21haW5CaW5kaW5nUmVxdWVzdBISCgpiaW5kaW5nX2lkGAEgASgJEhEKCWRvbWFpbl9pZBgCIAEoCRITCgZvcmdfaWQYAyABKAlIAIgBARIkChdleHBlY3RlZF9lbnZpcm9ubWVudF9pZBgEIAEoCUgBiAEBQgkKB19vcmdfaWRCGgoYX2V4cGVjdGVkX2Vudmlyb25tZW50X2lkIh0KG0RlbGV0ZURvbWFpbkJpbmRpbmdSZXNwb25zZSJrChlMaXN0RG9tYWluQmluZGluZ3NSZXF1ZXN0EhsKDmVudmlyb25tZW50X2lkGAEgASgJSACIAQESEwoGb3JnX2lkGAIgASgJSAGIAQFCEQoPX2Vudmlyb25tZW50X2lkQgkKB19vcmdfaWQiTgoaTGlzdERvbWFpbkJpbmRpbmdzUmVzcG9uc2USMAoIYmluZGluZ3MYASADKAsyHi5jb250cm9scGxhbmUudjEuRG9tYWluQmluZGluZyKpAwoNU2VuZGluZ0RvbWFpbhIKCgJpZBgBIAEoCRIQCghob3N0bmFtZRgCIAEoCRIyCgVzdGF0ZRgDIAEoDjIjLmNvbnRyb2xwbGFuZS52MS5TZW5kaW5nRG9tYWluU3RhdGUSOgoQcmVxdWlyZWRfcmVjb3JkcxgEIAMoCzIgLmNvbnRyb2xwbGFuZS52MS5EZXBsb3lEbnNSZWNvcmQSEgoKbGFzdF9lcnJvchgFIAEoCRIvCgt2ZXJpZmllZF9hdBgGIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASMAoMYWN0aXZlX3NpbmNlGAcgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIzCg9sYXN0X2NoZWNrZWRfYXQYCCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEi4KCmNyZWF0ZWRfYXQYCSABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEi4KCnVwZGF0ZWRfYXQYCiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wIk4KGkNyZWF0ZVNlbmRpbmdEb21haW5SZXF1ZXN0EhAKCGhvc3RuYW1lGAEgASgJEhMKBm9yZ19pZBgCIAEoCUgAiAEBQgkKB19vcmdfaWQiVQobQ3JlYXRlU2VuZGluZ0RvbWFpblJlc3BvbnNlEjYKDnNlbmRpbmdfZG9tYWluGAEgASgLMh4uY29udHJvbHBsYW5lLnYxLlNlbmRpbmdEb21haW4iZgoXR2V0U2VuZGluZ0RvbWFpblJlcXVlc3QSGQoRc2VuZGluZ19kb21haW5faWQYASABKAkSEAoIaG9zdG5hbWUYAiABKAkSEwoGb3JnX2lkGAMgASgJSACIAQFCCQoHX29yZ19pZCJSChhHZXRTZW5kaW5nRG9tYWluUmVzcG9uc2USNgoOc2VuZGluZ19kb21haW4YASABKAsyHi5jb250cm9scGxhbmUudjEuU2VuZGluZ0RvbWFpbiI7ChlMaXN0U2VuZGluZ0RvbWFpbnNSZXF1ZXN0EhMKBm9yZ19pZBgBIAEoCUgAiAEBQgkKB19vcmdfaWQiVQoaTGlzdFNlbmRpbmdEb21haW5zUmVzcG9uc2USNwoPc2VuZGluZ19kb21haW5zGAEgAygLMh4uY29udHJvbHBsYW5lLnYxLlNlbmRpbmdEb21haW4iVwoaVmVyaWZ5U2VuZGluZ0RvbWFpblJlcXVlc3QSGQoRc2VuZGluZ19kb21haW5faWQYASABKAkSEwoGb3JnX2lkGAIgASgJSACIAQFCCQoHX29yZ19pZCJVChtWZXJpZnlTZW5kaW5nRG9tYWluUmVzcG9uc2USNgoOc2VuZGluZ19kb21haW4YASABKAsyHi5jb250cm9scGxhbmUudjEuU2VuZGluZ0RvbWFpbiJXChpEZWxldGVTZW5kaW5nRG9tYWluUmVxdWVzdBIZChFzZW5kaW5nX2RvbWFpbl9pZBgBIAEoCRITCgZvcmdfaWQYAiABKAlIAIgBAUIJCgdfb3JnX2lkIh0KG0RlbGV0ZVNlbmRpbmdEb21haW5SZXNwb25zZSrrAQoSU2VuZGluZ0RvbWFpblN0YXRlEiQKIFNFTkRJTkdfRE9NQUlOX1NUQVRFX1VOU1BFQ0lGSUVEEAASJAogU0VORElOR19ET01BSU5fU1RBVEVfUEVORElOR19ETlMQARIiCh5TRU5ESU5HX0RPTUFJTl9TVEFURV9WRVJJRllJTkcQAhIfChtTRU5ESU5HX0RPTUFJTl9TVEFURV9BQ1RJVkUQAxIhCh1TRU5ESU5HX0RPTUFJTl9TVEFURV9ERUdSQURFRBAEEiEKHVNFTkRJTkdfRE9NQUlOX1NUQVRFX0NPTkZMSUNUEAUytw4KDURvbWFpblNlcnZpY2USYwoMQ3JlYXRlRG9tYWluEiQuY29udHJvbHBsYW5lLnYxLkNyZWF0ZURvbWFpblJlcXVlc3QaJS5jb250cm9scGxhbmUudjEuQ3JlYXRlRG9tYWluUmVzcG9uc2UiBqK7GAIIARJdCglHZXREb21haW4SIS5jb250cm9scGxhbmUudjEuR2V0RG9tYWluUmVxdWVzdBoiLmNvbnRyb2xwbGFuZS52MS5HZXREb21haW5SZXNwb25zZSIJkAIBorsYAggBEmMKC0xpc3REb21haW5zEiMuY29udHJvbHBsYW5lLnYxLkxpc3REb21haW5zUmVxdWVzdBokLmNvbnRyb2xwbGFuZS52MS5MaXN0RG9tYWluc1Jlc3BvbnNlIgmQAgGiuxgCCAESggEKDERlbGV0ZURvbWFpbhIkLmNvbnRyb2xwbGFuZS52MS5EZWxldGVEb21haW5SZXF1ZXN0GiUuY29udHJvbHBsYW5lLnYxLkRlbGV0ZURvbWFpblJlc3BvbnNlIiWiuxghCAE6HQoGZGVsZXRlEhMKBmRvbWFpbhIJZG9tYWluX2lkEpwBCgxWZXJpZnlEb21haW4SJC5jb250cm9scGxhbmUudjEuVmVyaWZ5RG9tYWluUmVxdWVzdBolLmNvbnRyb2xwbGFuZS52MS5WZXJpZnlEb21haW5SZXNwb25zZSI/orsYOwgBOjcKBnZlcmlmeRItCgZkb21haW4SCWRvbWFpbl9pZBoYcmVzcG9uc2UuZG9tYWluLmhvc3RuYW1lEngKE0NyZWF0ZURvbWFpbkJpbmRpbmcSKy5jb250cm9scGxhbmUudjEuQ3JlYXRlRG9tYWluQmluZGluZ1JlcXVlc3QaLC5jb250cm9scGxhbmUudjEuQ3JlYXRlRG9tYWluQmluZGluZ1Jlc3BvbnNlIgaiuxgCCAESqwEKE0RlbGV0ZURvbWFpbkJpbmRpbmcSKy5jb250cm9scGxhbmUudjEuRGVsZXRlRG9tYWluQmluZGluZ1JlcXVlc3QaLC5jb250cm9scGxhbmUudjEuRGVsZXRlRG9tYWluQmluZGluZ1Jlc3BvbnNlIjmiuxg1CAE6MQoGZGVsZXRlEhwKDmRvbWFpbl9iaW5kaW5nEgpiaW5kaW5nX2lkKglkb21haW5faWQSeAoSTGlzdERvbWFpbkJpbmRpbmdzEiouY29udHJvbHBsYW5lLnYxLkxpc3REb21haW5CaW5kaW5nc1JlcXVlc3QaKy5jb250cm9scGxhbmUudjEuTGlzdERvbWFpbkJpbmRpbmdzUmVzcG9uc2UiCZACAaK7GAIIARLSAQoTQ3JlYXRlU2VuZGluZ0RvbWFpbhIrLmNvbnRyb2xwbGFuZS52MS5DcmVhdGVTZW5kaW5nRG9tYWluUmVxdWVzdBosLmNvbnRyb2xwbGFuZS52MS5DcmVhdGVTZW5kaW5nRG9tYWluUmVzcG9uc2UiYKK7GFwIATpYCgZjcmVhdGUSTgoOc2VuZGluZ19kb21haW4SGnJlc3BvbnNlLnNlbmRpbmdfZG9tYWluLmlkGiByZXNwb25zZS5zZW5kaW5nX2RvbWFpbi5ob3N0bmFtZRJyChBHZXRTZW5kaW5nRG9tYWluEiguY29udHJvbHBsYW5lLnYxLkdldFNlbmRpbmdEb21haW5SZXF1ZXN0GikuY29udHJvbHBsYW5lLnYxLkdldFNlbmRpbmdEb21haW5SZXNwb25zZSIJkAIBorsYAggBEngKEkxpc3RTZW5kaW5nRG9tYWlucxIqLmNvbnRyb2xwbGFuZS52MS5MaXN0U2VuZGluZ0RvbWFpbnNSZXF1ZXN0GisuY29udHJvbHBsYW5lLnYxLkxpc3RTZW5kaW5nRG9tYWluc1Jlc3BvbnNlIgmQAgGiuxgCCAESyQEKE1ZlcmlmeVNlbmRpbmdEb21haW4SKy5jb250cm9scGxhbmUudjEuVmVyaWZ5U2VuZGluZ0RvbWFpblJlcXVlc3QaLC5jb250cm9scGxhbmUudjEuVmVyaWZ5U2VuZGluZ0RvbWFpblJlc3BvbnNlIleiuxhTCAE6TwoGdmVyaWZ5EkUKDnNlbmRpbmdfZG9tYWluEhFzZW5kaW5nX2RvbWFpbl9pZBogcmVzcG9uc2Uuc2VuZGluZ19kb21haW4uaG9zdG5hbWUSpwEKE0RlbGV0ZVNlbmRpbmdEb21haW4SKy5jb250cm9scGxhbmUudjEuRGVsZXRlU2VuZGluZ0RvbWFpblJlcXVlc3QaLC5jb250cm9scGxhbmUudjEuRGVsZXRlU2VuZGluZ0RvbWFpblJlc3BvbnNlIjWiuxgxCAE6LQoGZGVsZXRlEiMKDnNlbmRpbmdfZG9tYWluEhFzZW5kaW5nX2RvbWFpbl9pZELTAQoTY29tLmNvbnRyb2xwbGFuZS52MUILRG9tYWluUHJvdG9QAVpSZ2l0aHViLmNvbS9yZWxpYW50LWxhYnMvcmVsaWFudC9nZW4vY29udHJvbHBsYW5lL3NlcnZpY2VzL2RvbWFpbi92MTtjb250cm9scGxhbmV2MaICA0NYWKoCD0NvbnRyb2xwbGFuZS5WMcoCD0NvbnRyb2xwbGFuZVxWMeICG0NvbnRyb2xwbGFuZVxWMVxHUEJNZXRhZGF0YeoCEENvbnRyb2xwbGFuZTo6VjFiBnByb3RvMw", [file_controlplane_v1_deploy, file_forge_v1_forge, file_google_protobuf_timestamp]);
 
 /**
  * @generated from message controlplane.v1.CreateDomainRequest
@@ -429,6 +431,360 @@ export const ListDomainBindingsResponseSchema: GenMessage<ListDomainBindingsResp
   messageDesc(file_services_domain_v1_domain, 15);
 
 /**
+ * SendingDomain is a hostname managed email may send From.
+ *
+ * @generated from message controlplane.v1.SendingDomain
+ */
+export type SendingDomain = Message<"controlplane.v1.SendingDomain"> & {
+  /**
+   * @generated from field: string id = 1;
+   */
+  id: string;
+
+  /**
+   * The hostname, lowercased. Immutable.
+   *
+   * @generated from field: string hostname = 2;
+   */
+  hostname: string;
+
+  /**
+   * @generated from field: controlplane.v1.SendingDomainState state = 3;
+   */
+  state: SendingDomainState;
+
+  /**
+   * Every record the tenant must publish, each with its purpose and what
+   * the last check concluded about it: the ownership TXT, then (once
+   * ownership is proven) the mail provider's records (Amazon SES: three DKIM
+   * CNAMEs, and the MAIL FROM domain's MX and SPF TXT), and a DMARC TXT. The DMARC value shown is a recommendation; any DMARC record for the
+   * domain satisfies it.
+   *
+   * @generated from field: repeated controlplane.v1.DeployDnsRecord required_records = 4;
+   */
+  requiredRecords: DeployDnsRecord[];
+
+  /**
+   * Why the domain is not active, in terms a tenant can act on.
+   *
+   * @generated from field: string last_error = 5;
+   */
+  lastError: string;
+
+  /**
+   * When ownership was proven.
+   *
+   * @generated from field: google.protobuf.Timestamp verified_at = 6;
+   */
+  verifiedAt?: Timestamp | undefined;
+
+  /**
+   * When the domain FIRST became active. Never cleared by a degradation.
+   *
+   * @generated from field: google.protobuf.Timestamp active_since = 7;
+   */
+  activeSince?: Timestamp | undefined;
+
+  /**
+   * When the records were last checked.
+   *
+   * @generated from field: google.protobuf.Timestamp last_checked_at = 8;
+   */
+  lastCheckedAt?: Timestamp | undefined;
+
+  /**
+   * @generated from field: google.protobuf.Timestamp created_at = 9;
+   */
+  createdAt?: Timestamp | undefined;
+
+  /**
+   * @generated from field: google.protobuf.Timestamp updated_at = 10;
+   */
+  updatedAt?: Timestamp | undefined;
+};
+
+/**
+ * Describes the message controlplane.v1.SendingDomain.
+ * Use `create(SendingDomainSchema)` to create a new message.
+ */
+export const SendingDomainSchema: GenMessage<SendingDomain> = /*@__PURE__*/
+  messageDesc(file_services_domain_v1_domain, 16);
+
+/**
+ * @generated from message controlplane.v1.CreateSendingDomainRequest
+ */
+export type CreateSendingDomainRequest = Message<"controlplane.v1.CreateSendingDomainRequest"> & {
+  /**
+   * The From domain: 'mail.acme.com'. Lowercased and trimmed of a trailing
+   * dot server-side.
+   *
+   * @generated from field: string hostname = 1;
+   */
+  hostname: string;
+
+  /**
+   * The org this request acts in (docs/orgs.md). Unset: the caller's default
+   * org. A person must be a member of it; a machine credential may name only
+   * its own org.
+   *
+   * @generated from field: optional string org_id = 2;
+   */
+  orgId?: string | undefined;
+};
+
+/**
+ * Describes the message controlplane.v1.CreateSendingDomainRequest.
+ * Use `create(CreateSendingDomainRequestSchema)` to create a new message.
+ */
+export const CreateSendingDomainRequestSchema: GenMessage<CreateSendingDomainRequest> = /*@__PURE__*/
+  messageDesc(file_services_domain_v1_domain, 17);
+
+/**
+ * @generated from message controlplane.v1.CreateSendingDomainResponse
+ */
+export type CreateSendingDomainResponse = Message<"controlplane.v1.CreateSendingDomainResponse"> & {
+  /**
+   * @generated from field: controlplane.v1.SendingDomain sending_domain = 1;
+   */
+  sendingDomain?: SendingDomain | undefined;
+};
+
+/**
+ * Describes the message controlplane.v1.CreateSendingDomainResponse.
+ * Use `create(CreateSendingDomainResponseSchema)` to create a new message.
+ */
+export const CreateSendingDomainResponseSchema: GenMessage<CreateSendingDomainResponse> = /*@__PURE__*/
+  messageDesc(file_services_domain_v1_domain, 18);
+
+/**
+ * @generated from message controlplane.v1.GetSendingDomainRequest
+ */
+export type GetSendingDomainRequest = Message<"controlplane.v1.GetSendingDomainRequest"> & {
+  /**
+   * Exactly one of the two.
+   *
+   * @generated from field: string sending_domain_id = 1;
+   */
+  sendingDomainId: string;
+
+  /**
+   * @generated from field: string hostname = 2;
+   */
+  hostname: string;
+
+  /**
+   * The org this request acts in (docs/orgs.md). Unset: the caller's default
+   * org. A person must be a member of it; a machine credential may name only
+   * its own org.
+   *
+   * @generated from field: optional string org_id = 3;
+   */
+  orgId?: string | undefined;
+};
+
+/**
+ * Describes the message controlplane.v1.GetSendingDomainRequest.
+ * Use `create(GetSendingDomainRequestSchema)` to create a new message.
+ */
+export const GetSendingDomainRequestSchema: GenMessage<GetSendingDomainRequest> = /*@__PURE__*/
+  messageDesc(file_services_domain_v1_domain, 19);
+
+/**
+ * @generated from message controlplane.v1.GetSendingDomainResponse
+ */
+export type GetSendingDomainResponse = Message<"controlplane.v1.GetSendingDomainResponse"> & {
+  /**
+   * @generated from field: controlplane.v1.SendingDomain sending_domain = 1;
+   */
+  sendingDomain?: SendingDomain | undefined;
+};
+
+/**
+ * Describes the message controlplane.v1.GetSendingDomainResponse.
+ * Use `create(GetSendingDomainResponseSchema)` to create a new message.
+ */
+export const GetSendingDomainResponseSchema: GenMessage<GetSendingDomainResponse> = /*@__PURE__*/
+  messageDesc(file_services_domain_v1_domain, 20);
+
+/**
+ * @generated from message controlplane.v1.ListSendingDomainsRequest
+ */
+export type ListSendingDomainsRequest = Message<"controlplane.v1.ListSendingDomainsRequest"> & {
+  /**
+   * The org this request acts in (docs/orgs.md). Unset: the caller's default
+   * org. A person must be a member of it; a machine credential may name only
+   * its own org.
+   *
+   * @generated from field: optional string org_id = 1;
+   */
+  orgId?: string | undefined;
+};
+
+/**
+ * Describes the message controlplane.v1.ListSendingDomainsRequest.
+ * Use `create(ListSendingDomainsRequestSchema)` to create a new message.
+ */
+export const ListSendingDomainsRequestSchema: GenMessage<ListSendingDomainsRequest> = /*@__PURE__*/
+  messageDesc(file_services_domain_v1_domain, 21);
+
+/**
+ * @generated from message controlplane.v1.ListSendingDomainsResponse
+ */
+export type ListSendingDomainsResponse = Message<"controlplane.v1.ListSendingDomainsResponse"> & {
+  /**
+   * @generated from field: repeated controlplane.v1.SendingDomain sending_domains = 1;
+   */
+  sendingDomains: SendingDomain[];
+};
+
+/**
+ * Describes the message controlplane.v1.ListSendingDomainsResponse.
+ * Use `create(ListSendingDomainsResponseSchema)` to create a new message.
+ */
+export const ListSendingDomainsResponseSchema: GenMessage<ListSendingDomainsResponse> = /*@__PURE__*/
+  messageDesc(file_services_domain_v1_domain, 22);
+
+/**
+ * @generated from message controlplane.v1.VerifySendingDomainRequest
+ */
+export type VerifySendingDomainRequest = Message<"controlplane.v1.VerifySendingDomainRequest"> & {
+  /**
+   * @generated from field: string sending_domain_id = 1;
+   */
+  sendingDomainId: string;
+
+  /**
+   * The org this request acts in (docs/orgs.md). Unset: the caller's default
+   * org. A person must be a member of it; a machine credential may name only
+   * its own org.
+   *
+   * @generated from field: optional string org_id = 2;
+   */
+  orgId?: string | undefined;
+};
+
+/**
+ * Describes the message controlplane.v1.VerifySendingDomainRequest.
+ * Use `create(VerifySendingDomainRequestSchema)` to create a new message.
+ */
+export const VerifySendingDomainRequestSchema: GenMessage<VerifySendingDomainRequest> = /*@__PURE__*/
+  messageDesc(file_services_domain_v1_domain, 23);
+
+/**
+ * @generated from message controlplane.v1.VerifySendingDomainResponse
+ */
+export type VerifySendingDomainResponse = Message<"controlplane.v1.VerifySendingDomainResponse"> & {
+  /**
+   * The domain as the check left it.
+   *
+   * @generated from field: controlplane.v1.SendingDomain sending_domain = 1;
+   */
+  sendingDomain?: SendingDomain | undefined;
+};
+
+/**
+ * Describes the message controlplane.v1.VerifySendingDomainResponse.
+ * Use `create(VerifySendingDomainResponseSchema)` to create a new message.
+ */
+export const VerifySendingDomainResponseSchema: GenMessage<VerifySendingDomainResponse> = /*@__PURE__*/
+  messageDesc(file_services_domain_v1_domain, 24);
+
+/**
+ * @generated from message controlplane.v1.DeleteSendingDomainRequest
+ */
+export type DeleteSendingDomainRequest = Message<"controlplane.v1.DeleteSendingDomainRequest"> & {
+  /**
+   * @generated from field: string sending_domain_id = 1;
+   */
+  sendingDomainId: string;
+
+  /**
+   * The org this request acts in (docs/orgs.md). Unset: the caller's default
+   * org. A person must be a member of it; a machine credential may name only
+   * its own org.
+   *
+   * @generated from field: optional string org_id = 2;
+   */
+  orgId?: string | undefined;
+};
+
+/**
+ * Describes the message controlplane.v1.DeleteSendingDomainRequest.
+ * Use `create(DeleteSendingDomainRequestSchema)` to create a new message.
+ */
+export const DeleteSendingDomainRequestSchema: GenMessage<DeleteSendingDomainRequest> = /*@__PURE__*/
+  messageDesc(file_services_domain_v1_domain, 25);
+
+/**
+ * @generated from message controlplane.v1.DeleteSendingDomainResponse
+ */
+export type DeleteSendingDomainResponse = Message<"controlplane.v1.DeleteSendingDomainResponse"> & {
+};
+
+/**
+ * Describes the message controlplane.v1.DeleteSendingDomainResponse.
+ * Use `create(DeleteSendingDomainResponseSchema)` to create a new message.
+ */
+export const DeleteSendingDomainResponseSchema: GenMessage<DeleteSendingDomainResponse> = /*@__PURE__*/
+  messageDesc(file_services_domain_v1_domain, 26);
+
+/**
+ * SendingDomainState is where a sending domain is in acquisition.
+ *
+ * @generated from enum controlplane.v1.SendingDomainState
+ */
+export enum SendingDomainState {
+  /**
+   * @generated from enum value: SENDING_DOMAIN_STATE_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * Recorded; the ownership TXT token is not published yet.
+   *
+   * @generated from enum value: SENDING_DOMAIN_STATE_PENDING_DNS = 1;
+   */
+  PENDING_DNS = 1,
+
+  /**
+   * Ownership proven and the hostname claimed for this org. Waiting on the
+   * DKIM, return-path and DMARC records.
+   *
+   * @generated from enum value: SENDING_DOMAIN_STATE_VERIFYING = 2;
+   */
+  VERIFYING = 2,
+
+  /**
+   * Every required record is published: mail may be sent From this domain.
+   *
+   * @generated from enum value: SENDING_DOMAIN_STATE_ACTIVE = 3;
+   */
+  ACTIVE = 3,
+
+  /**
+   * Was active, and a daily re-check found the DKIM or return-path record
+   * missing. App mail From it is refused and identity mail falls back to the
+   * platform domain until the record is back, when it returns to ACTIVE.
+   *
+   * @generated from enum value: SENDING_DOMAIN_STATE_DEGRADED = 4;
+   */
+  DEGRADED = 4,
+
+  /**
+   * Another org verified this hostname first. Waiting does not fix it.
+   *
+   * @generated from enum value: SENDING_DOMAIN_STATE_CONFLICT = 5;
+   */
+  CONFLICT = 5,
+}
+
+/**
+ * Describes the enum controlplane.v1.SendingDomainState.
+ */
+export const SendingDomainStateSchema: GenEnum<SendingDomainState> = /*@__PURE__*/
+  enumDesc(file_services_domain_v1_domain, 0);
+
+/**
  * === DomainService ===
  *
  * A DOMAIN is an org-level resource: a hostname the org has claimed, which
@@ -569,6 +925,62 @@ export const DomainService: GenService<{
     methodKind: "unary";
     input: typeof ListDomainBindingsRequestSchema;
     output: typeof ListDomainBindingsResponseSchema;
+  },
+  /**
+   * CreateSendingDomain records a hostname for the caller's org and mints
+   * its ownership token. It starts in PENDING_DNS; once the token is
+   * published the domain is claimed (VERIFYING) and required_records gains
+   * the DKIM and return-path records.
+   *
+   * @generated from rpc controlplane.v1.DomainService.CreateSendingDomain
+   */
+  createSendingDomain: {
+    methodKind: "unary";
+    input: typeof CreateSendingDomainRequestSchema;
+    output: typeof CreateSendingDomainResponseSchema;
+  },
+  /**
+   * GetSendingDomain returns one sending domain of the caller's org.
+   *
+   * @generated from rpc controlplane.v1.DomainService.GetSendingDomain
+   */
+  getSendingDomain: {
+    methodKind: "unary";
+    input: typeof GetSendingDomainRequestSchema;
+    output: typeof GetSendingDomainResponseSchema;
+  },
+  /**
+   * ListSendingDomains returns every sending domain of the caller's org, by
+   * hostname.
+   *
+   * @generated from rpc controlplane.v1.DomainService.ListSendingDomains
+   */
+  listSendingDomains: {
+    methodKind: "unary";
+    input: typeof ListSendingDomainsRequestSchema;
+    output: typeof ListSendingDomainsResponseSchema;
+  },
+  /**
+   * VerifySendingDomain checks the domain's records right now rather than
+   * waiting for the poller. A nudge: the reconciler checks regardless.
+   *
+   * @generated from rpc controlplane.v1.DomainService.VerifySendingDomain
+   */
+  verifySendingDomain: {
+    methodKind: "unary";
+    input: typeof VerifySendingDomainRequestSchema;
+    output: typeof VerifySendingDomainResponseSchema;
+  },
+  /**
+   * DeleteSendingDomain removes a sending domain, releases it at the mail
+   * provider, and frees the hostname for another org to claim.
+   *
+   * @generated from rpc controlplane.v1.DomainService.DeleteSendingDomain
+   */
+  deleteSendingDomain: {
+    methodKind: "unary";
+    input: typeof DeleteSendingDomainRequestSchema;
+    output: typeof DeleteSendingDomainResponseSchema;
   },
 }> = /*@__PURE__*/
   serviceDesc(file_services_domain_v1_domain, 0);

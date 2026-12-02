@@ -29,6 +29,10 @@ var projectPathSQLAllowed = map[string]struct {
 	// key the default org already holds (projects_org_user_path_key): the
 	// path compared as a key, never handed to a machine.
 	"internal/store/org_scope.go:orgBackfillSteps": {1, reasonProjectRow},
+	// Initializes the main worktree row, just like ListWorktrees' legacy
+	// repair. This is stored project data, not a path sent to a machine;
+	// daemon operations resolve the installed checkout via ownerCheckoutPath.
+	"internal/store/worktree_repo_ext.go:EnsureMainWorktree": {1, reasonProjectRow},
 }
 
 // projectPathSQL matches projects.path named in SQL text.
