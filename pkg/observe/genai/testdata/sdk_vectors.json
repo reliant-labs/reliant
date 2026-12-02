@@ -1,0 +1,450 @@
+{
+  "//": [
+    "The span contract every forge GenAI helper emits, as golden vectors. Go (pkg/observe/genai, sdk_vectors_test.go), Python (sdk/python, reliant_forge.genai, tests/test_vectors.py) and TypeScript (web-runtime, @reliantlabs/forge-web-runtime/genai, src/genai.test.ts) each replay every case through their own helpers and must produce exactly these spans: the same names, kinds, parents, attributes (the whole set, with types), events and status. Change a helper's output and all three tests fail until the vectors, and every SDK, agree.",
+    "A case's steps run in order. start_* opens a span from the context named by `in` (the root context when absent) and names the span and the context it returns `as`. scope adds attributes to the context named by `in` and names the result `as` (Go WithScope). set_usage, set_response, first_token and retry_wait act on the span named by `span`; end closes it, with `error` when the call failed. start_plain opens a span with no AI attributes. A step's args are the helper's fields in snake_case; delay_ms is the backoff in milliseconds.",
+    "error.kind is canceled (Go context.Canceled, Python asyncio.CancelledError, a JS AbortError), timeout (Go context.DeadlineExceeded, Python TimeoutError, a JS TimeoutError) or error (an error of the language's own type with `message`, closed with the explicit `error_type` when given: Go EndWithErrorType).",
+    "A value is typed: {string}, {int}, {double}, {bool} or {string_array}. JavaScript has one number type, so a double here is never integral. want.spans lists every exported span by its step name: `parent` is the step name of its parent span (null for a root span); `attributes` is the whole set; an event's `attributes`, when present, is its whole set, else only its name is compared; a status `description`, when present, must match. `dropped` names spans the sampler must not export. `sampler` is keep_never for genai.KeepSampler over a sampler that keeps nothing; absent, every span is sampled.",
+    "attrs.json, beside this file, is the contract's names and values, generated from attrs.go (go test ./pkg/observe/genai -run TestContractFile -update)."
+  ],
+  "cases": [
+    {
+      "name": "a workflow run's tree: every span carries the scope, the workflow, the run, the node and the agent; the chat span records its request, response, usage, cost, retries and events",
+      "steps": [
+        { "do": "scope", "as": "s", "attributes": { "user.id": { "string": "u1" }, "org.id": { "string": "o1" } } },
+        { "do": "start_workflow", "as": "wf", "in": "s", "args": { "name": "triage", "ref": "workflows/triage.yaml", "trigger": "schedule", "run_id": "run-1" } },
+        { "do": "start_node", "as": "node", "in": "wf", "args": { "id": "classify", "type": "agent", "iteration": 2 } },
+        { "do": "start_agent", "as": "agent", "in": "node", "args": { "name": "triager", "id": "thread-1", "conversation_id": "chat-1" } },
+        { "do": "start_chat", "as": "chat", "in": "agent", "args": { "provider": "anthropic", "model": "claude-sonnet-5", "stream": true, "max_tokens": 1024, "temperature": 0.7 } },
+        { "do": "retry_wait", "span": "chat", "args": { "attempt": 1, "status_code": 429, "reason": "rate_limit", "delay_ms": 500 } },
+        { "do": "first_token", "span": "chat" },
+        {
+          "do": "set_response",
+          "span": "chat",
+          "args": {
+            "model": "claude-sonnet-5-20261001",
+            "id": "msg_1",
+            "finish_reasons": ["end_turn"],
+            "usage": { "input_tokens": 1200, "output_tokens": 300, "cache_read_input_tokens": 1000, "cache_creation_input_tokens": 100, "reasoning_output_tokens": 50 },
+            "cost_usd": 0.0123,
+            "retries": 1
+          }
+        },
+        { "do": "end", "span": "chat" },
+        { "do": "start_tool", "as": "tool", "in": "agent", "args": { "name": "grep", "call_id": "call_1", "type": "function", "location": "daemon" } },
+        { "do": "end", "span": "tool", "error": { "kind": "error", "message": "boom", "error_type": "exit_status" } },
+        { "do": "end", "span": "agent" },
+        { "do": "end", "span": "node" },
+        { "do": "end", "span": "wf" }
+      ],
+      "want": {
+        "spans": {
+          "wf": {
+            "name": "invoke_workflow triage",
+            "kind": "internal",
+            "parent": null,
+            "attributes": {
+              "user.id": { "string": "u1" },
+              "org.id": { "string": "o1" },
+              "gen_ai.operation.name": { "string": "invoke_workflow" },
+              "forge.ai.workflow.name": { "string": "triage" },
+              "forge.ai.workflow.ref": { "string": "workflows/triage.yaml" },
+              "forge.ai.workflow.trigger": { "string": "schedule" },
+              "forge.ai.run.id": { "string": "run-1" },
+              "forge.ai.root_run_id": { "string": "run-1" }
+            },
+            "events": [],
+            "status": { "code": "unset" }
+          },
+          "node": {
+            "name": "workflow.node classify",
+            "kind": "internal",
+            "parent": "wf",
+            "attributes": {
+              "user.id": { "string": "u1" },
+              "org.id": { "string": "o1" },
+              "forge.ai.workflow.name": { "string": "triage" },
+              "forge.ai.run.id": { "string": "run-1" },
+              "forge.ai.root_run_id": { "string": "run-1" },
+              "forge.ai.node.id": { "string": "classify" },
+              "forge.ai.node.type": { "string": "agent" },
+              "forge.ai.node.iteration": { "int": 2 }
+            },
+            "events": [],
+            "status": { "code": "unset" }
+          },
+          "agent": {
+            "name": "invoke_agent triager",
+            "kind": "internal",
+            "parent": "node",
+            "attributes": {
+              "user.id": { "string": "u1" },
+              "org.id": { "string": "o1" },
+              "forge.ai.workflow.name": { "string": "triage" },
+              "forge.ai.run.id": { "string": "run-1" },
+              "forge.ai.root_run_id": { "string": "run-1" },
+              "forge.ai.node.id": { "string": "classify" },
+              "gen_ai.operation.name": { "string": "invoke_agent" },
+              "gen_ai.agent.name": { "string": "triager" },
+              "gen_ai.agent.id": { "string": "thread-1" },
+              "gen_ai.conversation.id": { "string": "chat-1" }
+            },
+            "events": [],
+            "status": { "code": "unset" }
+          },
+          "chat": {
+            "name": "chat claude-sonnet-5",
+            "kind": "client",
+            "parent": "agent",
+            "attributes": {
+              "user.id": { "string": "u1" },
+              "org.id": { "string": "o1" },
+              "forge.ai.workflow.name": { "string": "triage" },
+              "forge.ai.run.id": { "string": "run-1" },
+              "forge.ai.root_run_id": { "string": "run-1" },
+              "forge.ai.node.id": { "string": "classify" },
+              "gen_ai.agent.name": { "string": "triager" },
+              "gen_ai.conversation.id": { "string": "chat-1" },
+              "gen_ai.operation.name": { "string": "chat" },
+              "gen_ai.provider.name": { "string": "anthropic" },
+              "gen_ai.request.model": { "string": "claude-sonnet-5" },
+              "gen_ai.request.stream": { "bool": true },
+              "gen_ai.request.max_tokens": { "int": 1024 },
+              "gen_ai.request.temperature": { "double": 0.7 },
+              "gen_ai.response.model": { "string": "claude-sonnet-5-20261001" },
+              "gen_ai.response.id": { "string": "msg_1" },
+              "gen_ai.response.finish_reasons": { "string_array": ["end_turn"] },
+              "gen_ai.usage.input_tokens": { "int": 1200 },
+              "gen_ai.usage.output_tokens": { "int": 300 },
+              "gen_ai.usage.cache_read.input_tokens": { "int": 1000 },
+              "gen_ai.usage.cache_creation.input_tokens": { "int": 100 },
+              "gen_ai.usage.reasoning.output_tokens": { "int": 50 },
+              "forge.ai.cost.usd": { "double": 0.0123 },
+              "gen_ai.retries": { "int": 1 }
+            },
+            "events": [
+              {
+                "name": "gen_ai.retry_wait",
+                "attributes": {
+                  "attempt": { "int": 1 },
+                  "delay_ms": { "int": 500 },
+                  "http.response.status_code": { "int": 429 },
+                  "reason": { "string": "rate_limit" }
+                }
+              },
+              { "name": "gen_ai.first_token", "attributes": {} }
+            ],
+            "status": { "code": "unset" }
+          },
+          "tool": {
+            "name": "execute_tool grep",
+            "kind": "internal",
+            "parent": "agent",
+            "attributes": {
+              "user.id": { "string": "u1" },
+              "org.id": { "string": "o1" },
+              "forge.ai.workflow.name": { "string": "triage" },
+              "forge.ai.run.id": { "string": "run-1" },
+              "forge.ai.root_run_id": { "string": "run-1" },
+              "forge.ai.node.id": { "string": "classify" },
+              "gen_ai.agent.name": { "string": "triager" },
+              "gen_ai.conversation.id": { "string": "chat-1" },
+              "gen_ai.operation.name": { "string": "execute_tool" },
+              "gen_ai.tool.name": { "string": "grep" },
+              "gen_ai.tool.call.id": { "string": "call_1" },
+              "gen_ai.tool.type": { "string": "function" },
+              "forge.ai.tool.location": { "string": "daemon" },
+              "error.type": { "string": "exit_status" }
+            },
+            "events": [{ "name": "exception" }],
+            "status": { "code": "error", "description": "boom" }
+          }
+        }
+      }
+    },
+    {
+      "name": "a bare chat call: input and output counts are recorded even when zero, the optional counts only when set",
+      "steps": [
+        { "do": "start_chat", "as": "chat", "args": { "provider": "openai", "model": "gpt-5" } },
+        { "do": "set_usage", "span": "chat", "args": { "input_tokens": 10, "output_tokens": 0 } },
+        { "do": "end", "span": "chat" }
+      ],
+      "want": {
+        "spans": {
+          "chat": {
+            "name": "chat gpt-5",
+            "kind": "client",
+            "parent": null,
+            "attributes": {
+              "gen_ai.operation.name": { "string": "chat" },
+              "gen_ai.provider.name": { "string": "openai" },
+              "gen_ai.request.model": { "string": "gpt-5" },
+              "gen_ai.usage.input_tokens": { "int": 10 },
+              "gen_ai.usage.output_tokens": { "int": 0 }
+            },
+            "events": [],
+            "status": { "code": "unset" }
+          }
+        }
+      }
+    },
+    {
+      "name": "an embeddings call names its operation in the span name and attribute; a response with no model, id, cost or retries records only its usage",
+      "steps": [
+        { "do": "start_chat", "as": "emb", "args": { "provider": "openai", "model": "text-embedding-3-small", "operation": "embeddings" } },
+        { "do": "set_response", "span": "emb", "args": { "usage": { "input_tokens": 8, "output_tokens": 0 } } },
+        { "do": "end", "span": "emb" },
+        { "do": "start_chat", "as": "nomodel", "args": {} },
+        { "do": "end", "span": "nomodel" }
+      ],
+      "want": {
+        "spans": {
+          "emb": {
+            "name": "embeddings text-embedding-3-small",
+            "kind": "client",
+            "parent": null,
+            "attributes": {
+              "gen_ai.operation.name": { "string": "embeddings" },
+              "gen_ai.provider.name": { "string": "openai" },
+              "gen_ai.request.model": { "string": "text-embedding-3-small" },
+              "gen_ai.usage.input_tokens": { "int": 8 },
+              "gen_ai.usage.output_tokens": { "int": 0 }
+            },
+            "events": [],
+            "status": { "code": "unset" }
+          },
+          "nomodel": {
+            "name": "chat",
+            "kind": "client",
+            "parent": null,
+            "attributes": {
+              "gen_ai.operation.name": { "string": "chat" }
+            },
+            "events": [],
+            "status": { "code": "unset" }
+          }
+        }
+      }
+    },
+    {
+      "name": "a cancelled call records error.type=canceled and is not an error span; a timed-out one is error.type=timeout and is",
+      "steps": [
+        { "do": "start_chat", "as": "cancelled", "args": { "provider": "openai", "model": "gpt-5" } },
+        { "do": "end", "span": "cancelled", "error": { "kind": "canceled" } },
+        { "do": "start_chat", "as": "timedout", "args": { "provider": "openai", "model": "gpt-5" } },
+        { "do": "end", "span": "timedout", "error": { "kind": "timeout" } },
+        { "do": "start_tool", "as": "classified", "args": { "name": "fetch" } },
+        { "do": "end", "span": "classified", "error": { "kind": "error", "message": "slow down", "error_type": "rate_limit" } }
+      ],
+      "want": {
+        "spans": {
+          "cancelled": {
+            "name": "chat gpt-5",
+            "kind": "client",
+            "parent": null,
+            "attributes": {
+              "gen_ai.operation.name": { "string": "chat" },
+              "gen_ai.provider.name": { "string": "openai" },
+              "gen_ai.request.model": { "string": "gpt-5" },
+              "error.type": { "string": "canceled" }
+            },
+            "events": [],
+            "status": { "code": "unset" }
+          },
+          "timedout": {
+            "name": "chat gpt-5",
+            "kind": "client",
+            "parent": null,
+            "attributes": {
+              "gen_ai.operation.name": { "string": "chat" },
+              "gen_ai.provider.name": { "string": "openai" },
+              "gen_ai.request.model": { "string": "gpt-5" },
+              "error.type": { "string": "timeout" }
+            },
+            "events": [{ "name": "exception" }],
+            "status": { "code": "error" }
+          },
+          "classified": {
+            "name": "execute_tool fetch",
+            "kind": "internal",
+            "parent": null,
+            "attributes": {
+              "gen_ai.operation.name": { "string": "execute_tool" },
+              "gen_ai.tool.name": { "string": "fetch" },
+              "error.type": { "string": "rate_limit" }
+            },
+            "events": [{ "name": "exception" }],
+            "status": { "code": "error", "description": "slow down" }
+          }
+        }
+      }
+    },
+    {
+      "name": "a spawned run names its root and its parent; a workflow with no name or run id is the operation alone; a node with no type and no workflow records iteration 0",
+      "steps": [
+        { "do": "start_workflow", "as": "child", "args": { "name": "fix", "run_id": "run-2", "root_run_id": "run-1", "parent_run_id": "run-1" } },
+        { "do": "end", "span": "child" },
+        { "do": "start_workflow", "as": "anon", "args": {} },
+        { "do": "end", "span": "anon" },
+        { "do": "start_node", "as": "node", "args": { "id": "fetch" } },
+        { "do": "end", "span": "node" },
+        { "do": "start_node", "as": "anonnode", "args": {} },
+        { "do": "end", "span": "anonnode" }
+      ],
+      "want": {
+        "spans": {
+          "child": {
+            "name": "invoke_workflow fix",
+            "kind": "internal",
+            "parent": null,
+            "attributes": {
+              "gen_ai.operation.name": { "string": "invoke_workflow" },
+              "forge.ai.workflow.name": { "string": "fix" },
+              "forge.ai.run.id": { "string": "run-2" },
+              "forge.ai.root_run_id": { "string": "run-1" },
+              "forge.ai.parent_run_id": { "string": "run-1" }
+            },
+            "events": [],
+            "status": { "code": "unset" }
+          },
+          "anon": {
+            "name": "invoke_workflow",
+            "kind": "internal",
+            "parent": null,
+            "attributes": {
+              "gen_ai.operation.name": { "string": "invoke_workflow" }
+            },
+            "events": [],
+            "status": { "code": "unset" }
+          },
+          "node": {
+            "name": "workflow.node fetch",
+            "kind": "internal",
+            "parent": null,
+            "attributes": {
+              "forge.ai.node.id": { "string": "fetch" },
+              "forge.ai.node.iteration": { "int": 0 }
+            },
+            "events": [],
+            "status": { "code": "unset" }
+          },
+          "anonnode": {
+            "name": "workflow.node",
+            "kind": "internal",
+            "parent": null,
+            "attributes": {
+              "forge.ai.node.iteration": { "int": 0 }
+            },
+            "events": [],
+            "status": { "code": "unset" }
+          }
+        }
+      }
+    },
+    {
+      "name": "a later scope value replaces an earlier one; a span's own extra attributes are its alone and win over the scope",
+      "steps": [
+        { "do": "scope", "as": "s", "attributes": { "user.id": { "string": "u1" }, "org.id": { "string": "o1" } } },
+        { "do": "scope", "as": "s2", "in": "s", "attributes": { "user.id": { "string": "u2" } } },
+        { "do": "start_agent", "as": "agent", "in": "s2", "args": { "name": "helper", "attributes": { "app.tier": { "string": "free" } } } },
+        { "do": "start_tool", "as": "tool", "in": "agent", "args": { "name": "search", "attributes": { "user.id": { "string": "override" }, "app.hits": { "int": 3 } } } },
+        { "do": "end", "span": "tool" },
+        { "do": "end", "span": "agent" }
+      ],
+      "want": {
+        "spans": {
+          "agent": {
+            "name": "invoke_agent helper",
+            "kind": "internal",
+            "parent": null,
+            "attributes": {
+              "user.id": { "string": "u2" },
+              "org.id": { "string": "o1" },
+              "gen_ai.operation.name": { "string": "invoke_agent" },
+              "gen_ai.agent.name": { "string": "helper" },
+              "app.tier": { "string": "free" }
+            },
+            "events": [],
+            "status": { "code": "unset" }
+          },
+          "tool": {
+            "name": "execute_tool search",
+            "kind": "internal",
+            "parent": "agent",
+            "attributes": {
+              "user.id": { "string": "override" },
+              "org.id": { "string": "o1" },
+              "gen_ai.agent.name": { "string": "helper" },
+              "gen_ai.operation.name": { "string": "execute_tool" },
+              "gen_ai.tool.name": { "string": "search" },
+              "app.hits": { "int": 3 }
+            },
+            "events": [],
+            "status": { "code": "unset" }
+          }
+        }
+      }
+    },
+    {
+      "name": "KeepSampler keeps every AI span (a workflow node included) under a sampler that keeps nothing, and leaves a plain span to it",
+      "sampler": "keep_never",
+      "steps": [
+        { "do": "start_plain", "as": "plain", "args": { "name": "GET /x" } },
+        { "do": "end", "span": "plain" },
+        { "do": "start_workflow", "as": "wf", "args": { "name": "w", "run_id": "r" } },
+        { "do": "start_node", "as": "node", "in": "wf", "args": { "id": "n" } },
+        { "do": "start_chat", "as": "chat", "in": "node", "args": { "provider": "openai", "model": "gpt-5" } },
+        { "do": "end", "span": "chat" },
+        { "do": "end", "span": "node" },
+        { "do": "end", "span": "wf" }
+      ],
+      "want": {
+        "dropped": ["plain"],
+        "spans": {
+          "wf": {
+            "name": "invoke_workflow w",
+            "kind": "internal",
+            "parent": null,
+            "attributes": {
+              "gen_ai.operation.name": { "string": "invoke_workflow" },
+              "forge.ai.workflow.name": { "string": "w" },
+              "forge.ai.run.id": { "string": "r" },
+              "forge.ai.root_run_id": { "string": "r" }
+            },
+            "events": [],
+            "status": { "code": "unset" }
+          },
+          "node": {
+            "name": "workflow.node n",
+            "kind": "internal",
+            "parent": "wf",
+            "attributes": {
+              "forge.ai.workflow.name": { "string": "w" },
+              "forge.ai.run.id": { "string": "r" },
+              "forge.ai.root_run_id": { "string": "r" },
+              "forge.ai.node.id": { "string": "n" },
+              "forge.ai.node.iteration": { "int": 0 }
+            },
+            "events": [],
+            "status": { "code": "unset" }
+          },
+          "chat": {
+            "name": "chat gpt-5",
+            "kind": "client",
+            "parent": "node",
+            "attributes": {
+              "forge.ai.workflow.name": { "string": "w" },
+              "forge.ai.run.id": { "string": "r" },
+              "forge.ai.root_run_id": { "string": "r" },
+              "forge.ai.node.id": { "string": "n" },
+              "gen_ai.operation.name": { "string": "chat" },
+              "gen_ai.provider.name": { "string": "openai" },
+              "gen_ai.request.model": { "string": "gpt-5" }
+            },
+            "events": [],
+            "status": { "code": "unset" }
+          }
+        }
+      }
+    }
+  ]
+}
