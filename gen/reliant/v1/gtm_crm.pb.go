@@ -835,7 +835,7 @@ type ListCrmOutboxRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	OrgId string                 `protobuf:"bytes,1,opt,name=org_id,json=orgId,proto3" json:"org_id,omitempty"`
 	// Unset: PENDING.
-	Status GtmCrmOutboxStatus `protobuf:"varint,2,opt,name=status,proto3,enum=reliant.v1.GtmCrmOutboxStatus" json:"status,omitempty"`
+	Status *GtmCrmOutboxStatus `protobuf:"varint,2,opt,name=status,proto3,enum=reliant.v1.GtmCrmOutboxStatus,oneof" json:"status,omitempty"`
 	// page_size is at most 100; 0 is 50.
 	PageSize      int32  `protobuf:"varint,3,opt,name=page_size,json=pageSize,proto3" json:"page_size,omitempty"`
 	PageToken     string `protobuf:"bytes,4,opt,name=page_token,json=pageToken,proto3" json:"page_token,omitempty"`
@@ -881,8 +881,8 @@ func (x *ListCrmOutboxRequest) GetOrgId() string {
 }
 
 func (x *ListCrmOutboxRequest) GetStatus() GtmCrmOutboxStatus {
-	if x != nil {
-		return x.Status
+	if x != nil && x.Status != nil {
+		return *x.Status
 	}
 	return GtmCrmOutboxStatus_GTM_CRM_OUTBOX_STATUS_UNSPECIFIED
 }
@@ -1893,13 +1893,14 @@ const file_reliant_v1_gtm_crm_proto_rawDesc = "" +
 	"\n" +
 	"updated_by\x18\x04 \x01(\tR\tupdatedBy\x129\n" +
 	"\n" +
-	"updated_at\x18\x05 \x01(\v2\x1a.google.protobuf.TimestampR\tupdatedAt\"\xbe\x01\n" +
+	"updated_at\x18\x05 \x01(\v2\x1a.google.protobuf.TimestampR\tupdatedAt\"\xce\x01\n" +
 	"\x14ListCrmOutboxRequest\x12\x1d\n" +
-	"\x06org_id\x18\x01 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\x05orgId\x12@\n" +
-	"\x06status\x18\x02 \x01(\x0e2\x1e.reliant.v1.GtmCrmOutboxStatusB\b\xbaH\x05\x82\x01\x02\x10\x01R\x06status\x12&\n" +
+	"\x06org_id\x18\x01 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\x05orgId\x12E\n" +
+	"\x06status\x18\x02 \x01(\x0e2\x1e.reliant.v1.GtmCrmOutboxStatusB\b\xbaH\x05\x82\x01\x02\x10\x01H\x00R\x06status\x88\x01\x01\x12&\n" +
 	"\tpage_size\x18\x03 \x01(\x05B\t\xbaH\x06\x1a\x04\x18d(\x00R\bpageSize\x12\x1d\n" +
 	"\n" +
-	"page_token\x18\x04 \x01(\tR\tpageToken\"\xab\x01\n" +
+	"page_token\x18\x04 \x01(\tR\tpageTokenB\t\n" +
+	"\a_status\"\xab\x01\n" +
 	"\x15ListCrmOutboxResponse\x12/\n" +
 	"\x04rows\x18\x01 \x03(\v2\x1b.reliant.v1.GtmCrmOutboxRowR\x04rows\x12&\n" +
 	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageToken\x129\n" +
@@ -2067,6 +2068,7 @@ func file_reliant_v1_gtm_crm_proto_init() {
 	if File_reliant_v1_gtm_crm_proto != nil {
 		return
 	}
+	file_reliant_v1_gtm_crm_proto_msgTypes[5].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{

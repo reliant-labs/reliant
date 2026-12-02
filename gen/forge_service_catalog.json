@@ -26174,7 +26174,7 @@
             {
               "Name": "status",
               "ProtoType": "enum",
-              "IsOptional": false
+              "IsOptional": true
             },
             {
               "Name": "page_size",
@@ -32333,7 +32333,8 @@
             {
               "name": "status",
               "kind": "enum",
-              "type_name": "reliant.v1.GtmCrmOutboxStatus"
+              "type_name": "reliant.v1.GtmCrmOutboxStatus",
+              "optional": true
             },
             {
               "name": "page_size",

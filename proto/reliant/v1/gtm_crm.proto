@@ -174,7 +174,7 @@ message GtmSettings {
 message ListCrmOutboxRequest {
   string org_id = 1 [(buf.validate.field).required = true];
   // Unset: PENDING.
-  GtmCrmOutboxStatus status = 2 [(buf.validate.field).enum.defined_only = true];
+  optional GtmCrmOutboxStatus status = 2 [(buf.validate.field).enum.defined_only = true];
   // page_size is at most 100; 0 is 50.
   int32 page_size = 3 [(buf.validate.field).int32 = {
     gte: 0
