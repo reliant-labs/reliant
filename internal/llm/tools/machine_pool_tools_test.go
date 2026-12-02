@@ -270,3 +270,48 @@ func TestListMachinesShowsLabelsAndPools(t *testing.T) {
 	require.Contains(t, resp.Content, "- pipeline (id pool-pipeline): selector pool=pipeline; max_runs_per_member 8")
 	require.Contains(t, resp.Content, "members: default (id default-id, connected, 0 live run(s))")
 }
+
+// reserved_slots and reserved_min_priority are part of the definition the
+// card shows and the hash binds; an omitted one keeps the pool's value, and
+// a reservation the registry would refuse is refused before any card.
+func TestManageMachinePoolReservedSlots(t *testing.T) {
+	f := &fakeMachines{labels: map[string]map[string]string{"cicd-id": {"pool": "pipeline"}}, pools: []MachinePoolSummary{pipelinePool()}}
+	tool := newTestPoolTool(f)
+	prepare := func(input string) (ActivationPreview, bool, error) {
+		return tool.(AutomationApprovalTool).PrepareAutomation(machineToolCtx(automationpolicy.Execution{}),
+			ToolCall{ID: "call", Name: ToolManageMachinePool, Input: input}, false)
+	}
+
+	card, ask, err := prepare(`{"action":"put","name":"pipeline","reserved_slots":2,"reserved_min_priority":10}`)
+	require.NoError(t, err)
+	require.True(t, ask)
+	require.Contains(t, card.Title, "reserved_slots 0 -> 2; reserved_min_priority 0 -> 10")
+	require.Contains(t, card.Title, "reserved_slots 2 of each member's slots for runs of placement priority >= 10")
+
+	resp, err := tool.Run(machineToolCtx(automationpolicy.Execution{Approvals: map[string]string{"call": card.Hash}}),
+		ToolCall{ID: "call", Name: ToolManageMachinePool, Input: `{"action":"put","name":"pipeline","reserved_slots":2,"reserved_min_priority":10}`})
+	require.NoError(t, err)
+	require.False(t, resp.IsError, resp.Content)
+	require.Len(t, f.calls, 1)
+	require.Contains(t, f.calls[0].op, "reserved_slots 2 of each member's slots for runs of placement priority >= 10")
+
+	// An omitted field keeps the pool's value.
+	reserved := pipelinePool()
+	reserved.Spec.ReservedSlots, reserved.Spec.ReservedMinPriority = 2, 10
+	f.pools = []MachinePoolSummary{reserved}
+	card, ask, err = prepare(`{"action":"put","name":"pipeline","max_runs_per_member":12}`)
+	require.NoError(t, err)
+	require.True(t, ask)
+	require.Contains(t, card.Title, "Result: selector pool=pipeline; max_runs_per_member 12 (0 is no limit); reserved_slots 2 of each member's slots for runs of placement priority >= 10")
+
+	for input, want := range map[string]string{
+		`{"action":"put","name":"pipeline","reserved_slots":8}`:                                     "must be below max_runs_per_member (8)",
+		`{"action":"put","name":"pipeline","max_runs_per_member":0}`:                                "needs max_runs_per_member",
+		`{"action":"put","name":"pipeline","reserved_min_priority":0}`:                              "reserved_min_priority of at least 1",
+		`{"action":"delete","name":"pipeline","reserved_slots":1}`:                                  "delete accepts only name",
+		`{"action":"put","name":"pipeline","reserved_slots":1,"reserved_min_priority":10000000000}`: "reserved_min_priority must be between",
+	} {
+		_, _, err := prepare(input)
+		require.ErrorContains(t, err, want, input)
+	}
+}

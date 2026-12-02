@@ -740,6 +740,16 @@ message Trigger {
   // Read-only: that pool's name.
   string machine_pool_name = 34;
 
+  // The placement priority of the runs this activation launches on a
+  // machine pool; see TriggerDefinition.placement_priority. Unset: the
+  // workflow's `placement.priority` (0 when it declares none).
+  optional int32 placement_priority = 39;
+
+  // This activation's own caps over its workflow's `concurrency:` block; see
+  // TriggerDefinition.concurrency. Unset when it sets none (it shares the
+  // workflow's pool and caps).
+  TriggerConcurrency concurrency = 40;
+
   // Read-only: how this trigger's recent firings went.
   TriggerHealth health = 15;
 
@@ -845,6 +855,40 @@ message Trigger {
   // stamp). UNSPECIFIED only from a server that predates the field: show it
   // as ANY.
   UnattendedFunding unattended_funding = 37;
+}
+
+// TriggerConcurrency overrides, for one activation, the caps of its
+// workflow's `concurrency:` block (WorkflowConcurrency). The workflow's block
+// stays the default: a field left unset uses the workflow's value, and
+// key, waiting, priority and cancel_running always come from the workflow.
+//
+// Setting any of them gives the activation its own capacity pool: its runs
+// count only against its own caps, never against the workflow's shared pool
+// or another activation's, and theirs never against its. An activation that
+// sets none shares the workflow's pool. A workflow with no `concurrency:`
+// block is capped for an activation that sets max_running or per_member.
+// per_member scales with the activation's machine pool and max_running then
+// caps it, exactly as in the workflow block.
+//
+// max_running_per_key needs the workflow's `key`: without one it is ignored.
+// With the workflow's cancel_running set, only 1 is honoured (cancel_running
+// needs exactly one run per key to stop); another value is ignored.
+//
+// Toggling the overrides moves the activation's waiting firings into the new
+// pool, in their order; runs already going finish counted in the pool they
+// launched in, so for a while both pools may run up to their caps.
+//
+// On a write, each field unset keeps the stored value, 0 clears it (back to
+// the workflow's) and a value above 0 sets it. On a read, a field is set
+// exactly when the activation overrides it.
+message TriggerConcurrency {
+  // Caps this activation's running runs (WorkflowConcurrency.max_running).
+  optional uint32 max_running = 1;
+  // Caps the running runs of one key (WorkflowConcurrency.max_running_per_key).
+  optional uint32 max_running_per_key = 2;
+  // Runs per member of the activation's machine pool that can take work
+  // (WorkflowConcurrency.per_member).
+  optional uint32 per_member = 3;
 }
 
 // TriggerDefinitionSource is where an activation's workflow definition is
@@ -959,6 +1003,12 @@ message TriggerEvent {
   // recorded without one (an ad hoc start, or one recorded before firings
   // carried it).
   optional TriggerEventDefinition definition = 12;
+
+  // Read-only: the placement priority this firing was resolved to on a
+  // machine pool, once (FireTriggerRequest.placement_priority, else the
+  // trigger's, else the workflow's `placement.priority`). Unset until the
+  // firing needed one, and for a firing that never did.
+  optional int32 placement_priority = 13;
 }
 
 // TriggerEventDefinition is the workflow definition one firing resolved, so
@@ -1084,6 +1134,24 @@ message TriggerDefinition {
   // for the run's life. Exactly one of daemon_id, no_machine and
   // machine_pool_id is set. See dev-docs/design/machine-pools.md.
   string machine_pool_id = 26;
+
+  // Orders this activation's runs against every other run waiting for the
+  // same machine pool: higher places first, equal priorities first come,
+  // first served, and a pool's reserved slots go only to runs at or above
+  // its reserved_min_priority. Overrides the workflow's `placement.priority`
+  // for this activation; unset uses it (0 when it declares none). Means
+  // nothing without machine_pool_id or a workflow `daemon: {pool: …}`.
+  //
+  // Unlike the rest of this message, unset on UpdateTrigger keeps the stored
+  // value (a client that predates the field sends it unset); set replaces it.
+  optional int32 placement_priority = 29;
+
+  // Overrides, for this activation, the caps of its workflow's
+  // `concurrency:` block (TriggerConcurrency). Unlike the rest of this
+  // message, it is a patch on UpdateTrigger: absent, or a field of it unset,
+  // keeps the stored value (a client that predates the field sends it
+  // absent); 0 clears it back to the workflow's; above 0 sets it.
+  TriggerConcurrency concurrency = 30;
 
   // Send an OS notification when a run completes successfully
   // (Trigger.notify_on_complete); never an Inbox item. Replaced on update, like every
@@ -1311,6 +1379,17 @@ message EnableWorkflowRequest {
   bool no_machine = 5;
   string machine_pool_id = 15;
 
+  // The placement priority of every activation's runs, as
+  // TriggerDefinition.placement_priority. Unset keeps an existing
+  // activation's stored value (a new one gets none: the workflow's
+  // `placement.priority`).
+  optional int32 placement_priority = 17;
+
+  // Every activation's concurrency caps, as TriggerDefinition.concurrency:
+  // absent or a field unset keeps an existing activation's stored value (a
+  // new one gets none: the workflow's caps); 0 clears it; above 0 sets it.
+  TriggerConcurrency concurrency = 18;
+
   // The connection each integration trigger listens through, keyed by
   // integration id (e.g. "github"). One entry serves every trigger of that
   // integration. An integration with no entry keeps the connection an
@@ -1374,6 +1453,15 @@ message WorkflowTriggerOverride {
   optional string daemon_id = 3;
   optional bool no_machine = 4;
   optional string machine_pool_id = 8;
+
+  // Replaces the shared placement priority for this trigger
+  // (EnableWorkflowRequest.placement_priority).
+  optional int32 placement_priority = 10;
+
+  // Replaces, field by field, the shared concurrency caps for this trigger
+  // (EnableWorkflowRequest.concurrency): a field set here wins over the
+  // shared one, with the same meaning (0 clears, above 0 sets).
+  TriggerConcurrency concurrency = 11;
 
   // Replaces the shared connection for this integration trigger.
   optional string connection_id = 5;
@@ -1486,6 +1574,12 @@ message TriggerFailure {
 message FireTriggerRequest {
   // Id of the trigger to run now.
   string id = 1;
+  // The placement priority of this one run, over the trigger's and its
+  // workflow's (TriggerDefinition.placement_priority): e.g. to put an urgent
+  // manual run at the head of its machine pool's queue. Recorded on the
+  // event it creates (TriggerEvent.placement_priority). Unset uses the
+  // trigger's.
+  optional int32 placement_priority = 2;
 }
 
 // FireTriggerResponse is the response for FireTrigger.

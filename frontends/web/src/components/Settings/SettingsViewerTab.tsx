@@ -4,8 +4,8 @@ import { useTitleBarChrome } from "../../hooks/useTitleBarChrome";
 import {
   SettingsNavigation,
   activeSettingsNavEntryIndex,
+  getReachableSettingsSectionIds,
   getVisibleSettingsNavEntries,
-  getVisibleSettingsSectionIds,
   settingsNavEntrySelector,
   type SettingsNavEntry,
   type SettingsSection,
@@ -14,6 +14,7 @@ import type { AISettingsTab, SettingsTab } from "../../routeSchemas";
 import { cn } from "../../lib/utils";
 import { ShellPageHeader, useShellFrame } from "../Layout/shell/shellFrame";
 import { PageMain } from "@/components/Layout/shell/shellFrame";
+import { useEngineAppsAccess } from "@/hooks/useEngineAppsAccess";
 
 const SettingsContent = lazy(() =>
   import("./SettingsContent").then((module) => ({
@@ -55,11 +56,17 @@ export function SettingsViewerTab({ section, tab, onSectionChange, onClose }: Se
 
   // Every sidebar entry in order: the arrow keys walk these, so Personal
   // accounts and Models & tools are two stops though they share a section.
-  const navEntries = useMemo(() => getVisibleSettingsNavEntries(), []);
+  // Org-gated sections join the list once the server says the viewer may see them.
+  const engineApps = useEngineAppsAccess().enabled;
+  const access = useMemo(() => ({ engineApps }), [engineApps]);
+  const navEntries = useMemo(() => getVisibleSettingsNavEntries(access), [access]);
 
   // Same order as SettingsNavigation sidebar (single source: settingsSections)
+  // An org-gated section is reachable by its link whatever the answer (its
+  // page says why it is empty), so a deep link is never bounced while the
+  // answer loads.
   const visibleSections = useMemo(
-    () => getVisibleSettingsSectionIds(),
+    () => getReachableSettingsSectionIds(),
     []
   );
 
@@ -183,6 +190,7 @@ export function SettingsViewerTab({ section, tab, onSectionChange, onClose }: Se
             activeTab={tab}
             onSectionChange={onSectionChange}
             isCollapsed={isCollapsed}
+            access={access}
           />
         </div>
       </aside>

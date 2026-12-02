@@ -9,6 +9,10 @@ package store
 
 import (
 	"context"
+<<<<<<< HEAD
+=======
+	"database/sql"
+>>>>>>> origin/main
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -167,6 +171,27 @@ func ListEngineEndUsersPage(ctx context.Context, db orm.Context, orgID, afterExt
 	return out, nil
 }
 
+<<<<<<< HEAD
+=======
+// WithEngineEndUserLifecycle serializes session exchange and deletion across
+// replicas. The row lock and callback share a transaction; never retry the
+// callback, which may have issued a token at an external authority.
+func WithEngineEndUserLifecycle(ctx context.Context, db orm.Context, orgID, id string, fn func(context.Context) error) error {
+	return db.RunTx(ctx, orm.TxOptions{Isolation: orm.ReadCommitted, MaxAttempts: 1}, func(ctx context.Context) error {
+		var row EngineEndUser
+		if err := db.Bun().NewSelect().Model(&row).
+			Where("org_id = ?", orgID).Where("id = ?", id).
+			For("UPDATE").Scan(ctx); err != nil {
+			if errors.Is(err, sql.ErrNoRows) {
+				return errEndUserMissing()
+			}
+			return fmt.Errorf("lock end user: %w", err)
+		}
+		return fn(ctx)
+	})
+}
+
+>>>>>>> origin/main
 // DeleteEngineEndUserInOrg deletes the end user id of orgID and reports
 // whether there was one. The chats and runs attributed to it keep running,
 // unattributed: their end_user_id foreign keys are ON DELETE SET NULL.

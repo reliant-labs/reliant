@@ -58,6 +58,9 @@ const (
 	// GtmServiceUpdateChannelProcedure is the fully-qualified name of the GtmService's UpdateChannel
 	// RPC.
 	GtmServiceUpdateChannelProcedure = "/reliant.v1.GtmService/UpdateChannel"
+	// GtmServiceListGmailSendAsProcedure is the fully-qualified name of the GtmService's
+	// ListGmailSendAs RPC.
+	GtmServiceListGmailSendAsProcedure = "/reliant.v1.GtmService/ListGmailSendAs"
 	// GtmServiceListAssetsProcedure is the fully-qualified name of the GtmService's ListAssets RPC.
 	GtmServiceListAssetsProcedure = "/reliant.v1.GtmService/ListAssets"
 	// GtmServiceGetAssetProcedure is the fully-qualified name of the GtmService's GetAsset RPC.
@@ -121,12 +124,144 @@ const (
 	// GtmServiceUpdatePositioningProcedure is the fully-qualified name of the GtmService's
 	// UpdatePositioning RPC.
 	GtmServiceUpdatePositioningProcedure = "/reliant.v1.GtmService/UpdatePositioning"
+	// GtmServiceListPositioningRevisionsProcedure is the fully-qualified name of the GtmService's
+	// ListPositioningRevisions RPC.
+	GtmServiceListPositioningRevisionsProcedure = "/reliant.v1.GtmService/ListPositioningRevisions"
+	// GtmServiceRestorePositioningRevisionProcedure is the fully-qualified name of the GtmService's
+	// RestorePositioningRevision RPC.
+	GtmServiceRestorePositioningRevisionProcedure = "/reliant.v1.GtmService/RestorePositioningRevision"
+	// GtmServiceGetFirstPartySourcesProcedure is the fully-qualified name of the GtmService's
+	// GetFirstPartySources RPC.
+	GtmServiceGetFirstPartySourcesProcedure = "/reliant.v1.GtmService/GetFirstPartySources"
+	// GtmServiceUpdateFirstPartySourcesProcedure is the fully-qualified name of the GtmService's
+	// UpdateFirstPartySources RPC.
+	GtmServiceUpdateFirstPartySourcesProcedure = "/reliant.v1.GtmService/UpdateFirstPartySources"
 	// GtmServiceListClaimsProcedure is the fully-qualified name of the GtmService's ListClaims RPC.
 	GtmServiceListClaimsProcedure = "/reliant.v1.GtmService/ListClaims"
 	// GtmServiceUpsertClaimProcedure is the fully-qualified name of the GtmService's UpsertClaim RPC.
 	GtmServiceUpsertClaimProcedure = "/reliant.v1.GtmService/UpsertClaim"
 	// GtmServiceCheckClaimsProcedure is the fully-qualified name of the GtmService's CheckClaims RPC.
 	GtmServiceCheckClaimsProcedure = "/reliant.v1.GtmService/CheckClaims"
+	// GtmServiceListCampaignWorkflowsProcedure is the fully-qualified name of the GtmService's
+	// ListCampaignWorkflows RPC.
+	GtmServiceListCampaignWorkflowsProcedure = "/reliant.v1.GtmService/ListCampaignWorkflows"
+	// GtmServiceListCampaignTemplatesProcedure is the fully-qualified name of the GtmService's
+	// ListCampaignTemplates RPC.
+	GtmServiceListCampaignTemplatesProcedure = "/reliant.v1.GtmService/ListCampaignTemplates"
+	// GtmServiceUpsertCampaignTemplateProcedure is the fully-qualified name of the GtmService's
+	// UpsertCampaignTemplate RPC.
+	GtmServiceUpsertCampaignTemplateProcedure = "/reliant.v1.GtmService/UpsertCampaignTemplate"
+	// GtmServiceApplyCampaignTemplateProcedure is the fully-qualified name of the GtmService's
+	// ApplyCampaignTemplate RPC.
+	GtmServiceApplyCampaignTemplateProcedure = "/reliant.v1.GtmService/ApplyCampaignTemplate"
+	// GtmServiceListCampaignStepsProcedure is the fully-qualified name of the GtmService's
+	// ListCampaignSteps RPC.
+	GtmServiceListCampaignStepsProcedure = "/reliant.v1.GtmService/ListCampaignSteps"
+	// GtmServiceLinkCampaignWorkflowProcedure is the fully-qualified name of the GtmService's
+	// LinkCampaignWorkflow RPC.
+	GtmServiceLinkCampaignWorkflowProcedure = "/reliant.v1.GtmService/LinkCampaignWorkflow"
+	// GtmServiceUpdateCampaignStepProcedure is the fully-qualified name of the GtmService's
+	// UpdateCampaignStep RPC.
+	GtmServiceUpdateCampaignStepProcedure = "/reliant.v1.GtmService/UpdateCampaignStep"
+	// GtmServiceUnlinkCampaignWorkflowProcedure is the fully-qualified name of the GtmService's
+	// UnlinkCampaignWorkflow RPC.
+	GtmServiceUnlinkCampaignWorkflowProcedure = "/reliant.v1.GtmService/UnlinkCampaignWorkflow"
+	// GtmServiceListWorkflowTemplatesProcedure is the fully-qualified name of the GtmService's
+	// ListWorkflowTemplates RPC.
+	GtmServiceListWorkflowTemplatesProcedure = "/reliant.v1.GtmService/ListWorkflowTemplates"
+	// GtmServiceGetWorkflowTemplateProcedure is the fully-qualified name of the GtmService's
+	// GetWorkflowTemplate RPC.
+	GtmServiceGetWorkflowTemplateProcedure = "/reliant.v1.GtmService/GetWorkflowTemplate"
+	// GtmServiceUpsertWorkflowTemplateProcedure is the fully-qualified name of the GtmService's
+	// UpsertWorkflowTemplate RPC.
+	GtmServiceUpsertWorkflowTemplateProcedure = "/reliant.v1.GtmService/UpsertWorkflowTemplate"
+	// GtmServiceReorderCampaignStepsProcedure is the fully-qualified name of the GtmService's
+	// ReorderCampaignSteps RPC.
+	GtmServiceReorderCampaignStepsProcedure = "/reliant.v1.GtmService/ReorderCampaignSteps"
+	// GtmServiceAddCampaignStepProcedure is the fully-qualified name of the GtmService's
+	// AddCampaignStep RPC.
+	GtmServiceAddCampaignStepProcedure = "/reliant.v1.GtmService/AddCampaignStep"
+	// GtmServiceGetStyleGuidesProcedure is the fully-qualified name of the GtmService's GetStyleGuides
+	// RPC.
+	GtmServiceGetStyleGuidesProcedure = "/reliant.v1.GtmService/GetStyleGuides"
+	// GtmServiceUpdateStyleGuideProcedure is the fully-qualified name of the GtmService's
+	// UpdateStyleGuide RPC.
+	GtmServiceUpdateStyleGuideProcedure = "/reliant.v1.GtmService/UpdateStyleGuide"
+	// GtmServiceListAnglesProcedure is the fully-qualified name of the GtmService's ListAngles RPC.
+	GtmServiceListAnglesProcedure = "/reliant.v1.GtmService/ListAngles"
+	// GtmServiceGetAngleProcedure is the fully-qualified name of the GtmService's GetAngle RPC.
+	GtmServiceGetAngleProcedure = "/reliant.v1.GtmService/GetAngle"
+	// GtmServiceCreateAngleProcedure is the fully-qualified name of the GtmService's CreateAngle RPC.
+	GtmServiceCreateAngleProcedure = "/reliant.v1.GtmService/CreateAngle"
+	// GtmServiceUpdateAngleProcedure is the fully-qualified name of the GtmService's UpdateAngle RPC.
+	GtmServiceUpdateAngleProcedure = "/reliant.v1.GtmService/UpdateAngle"
+	// GtmServiceSetCampaignDefaultAngleProcedure is the fully-qualified name of the GtmService's
+	// SetCampaignDefaultAngle RPC.
+	GtmServiceSetCampaignDefaultAngleProcedure = "/reliant.v1.GtmService/SetCampaignDefaultAngle"
+	// GtmServiceGetDraftingBriefProcedure is the fully-qualified name of the GtmService's
+	// GetDraftingBrief RPC.
+	GtmServiceGetDraftingBriefProcedure = "/reliant.v1.GtmService/GetDraftingBrief"
+	// GtmServiceGetCampaignDefaultAngleProcedure is the fully-qualified name of the GtmService's
+	// GetCampaignDefaultAngle RPC.
+	GtmServiceGetCampaignDefaultAngleProcedure = "/reliant.v1.GtmService/GetCampaignDefaultAngle"
+	// GtmServiceGetApprovalSettingsProcedure is the fully-qualified name of the GtmService's
+	// GetApprovalSettings RPC.
+	GtmServiceGetApprovalSettingsProcedure = "/reliant.v1.GtmService/GetApprovalSettings"
+	// GtmServiceSetAutoRulesPausedProcedure is the fully-qualified name of the GtmService's
+	// SetAutoRulesPaused RPC.
+	GtmServiceSetAutoRulesPausedProcedure = "/reliant.v1.GtmService/SetAutoRulesPaused"
+	// GtmServiceSetAutoSendCapsProcedure is the fully-qualified name of the GtmService's
+	// SetAutoSendCaps RPC.
+	GtmServiceSetAutoSendCapsProcedure = "/reliant.v1.GtmService/SetAutoSendCaps"
+	// GtmServiceCreateAutoRuleProcedure is the fully-qualified name of the GtmService's CreateAutoRule
+	// RPC.
+	GtmServiceCreateAutoRuleProcedure = "/reliant.v1.GtmService/CreateAutoRule"
+	// GtmServiceUpdateAutoRuleProcedure is the fully-qualified name of the GtmService's UpdateAutoRule
+	// RPC.
+	GtmServiceUpdateAutoRuleProcedure = "/reliant.v1.GtmService/UpdateAutoRule"
+	// GtmServiceDeleteAutoRuleProcedure is the fully-qualified name of the GtmService's DeleteAutoRule
+	// RPC.
+	GtmServiceDeleteAutoRuleProcedure = "/reliant.v1.GtmService/DeleteAutoRule"
+	// GtmServiceListSuppressionsProcedure is the fully-qualified name of the GtmService's
+	// ListSuppressions RPC.
+	GtmServiceListSuppressionsProcedure = "/reliant.v1.GtmService/ListSuppressions"
+	// GtmServiceAddSuppressionProcedure is the fully-qualified name of the GtmService's AddSuppression
+	// RPC.
+	GtmServiceAddSuppressionProcedure = "/reliant.v1.GtmService/AddSuppression"
+	// GtmServiceRemoveSuppressionProcedure is the fully-qualified name of the GtmService's
+	// RemoveSuppression RPC.
+	GtmServiceRemoveSuppressionProcedure = "/reliant.v1.GtmService/RemoveSuppression"
+	// GtmServiceListAutoActionsProcedure is the fully-qualified name of the GtmService's
+	// ListAutoActions RPC.
+	GtmServiceListAutoActionsProcedure = "/reliant.v1.GtmService/ListAutoActions"
+	// GtmServiceGetItemThreadProcedure is the fully-qualified name of the GtmService's GetItemThread
+	// RPC.
+	GtmServiceGetItemThreadProcedure = "/reliant.v1.GtmService/GetItemThread"
+	// GtmServiceDismissItemResponseProcedure is the fully-qualified name of the GtmService's
+	// DismissItemResponse RPC.
+	GtmServiceDismissItemResponseProcedure = "/reliant.v1.GtmService/DismissItemResponse"
+	// GtmServiceListAccountsProcedure is the fully-qualified name of the GtmService's ListAccounts RPC.
+	GtmServiceListAccountsProcedure = "/reliant.v1.GtmService/ListAccounts"
+	// GtmServiceUpsertAccountProcedure is the fully-qualified name of the GtmService's UpsertAccount
+	// RPC.
+	GtmServiceUpsertAccountProcedure = "/reliant.v1.GtmService/UpsertAccount"
+	// GtmServiceListContactsProcedure is the fully-qualified name of the GtmService's ListContacts RPC.
+	GtmServiceListContactsProcedure = "/reliant.v1.GtmService/ListContacts"
+	// GtmServiceUpsertContactProcedure is the fully-qualified name of the GtmService's UpsertContact
+	// RPC.
+	GtmServiceUpsertContactProcedure = "/reliant.v1.GtmService/UpsertContact"
+	// GtmServiceDeleteContactProcedure is the fully-qualified name of the GtmService's DeleteContact
+	// RPC.
+	GtmServiceDeleteContactProcedure = "/reliant.v1.GtmService/DeleteContact"
+	// GtmServiceAddContactsToCampaignProcedure is the fully-qualified name of the GtmService's
+	// AddContactsToCampaign RPC.
+	GtmServiceAddContactsToCampaignProcedure = "/reliant.v1.GtmService/AddContactsToCampaign"
+	// GtmServiceSetCampaignContactStatusProcedure is the fully-qualified name of the GtmService's
+	// SetCampaignContactStatus RPC.
+	GtmServiceSetCampaignContactStatusProcedure = "/reliant.v1.GtmService/SetCampaignContactStatus"
+	// GtmServiceImportContactsCSVProcedure is the fully-qualified name of the GtmService's
+	// ImportContactsCSV RPC.
+	GtmServiceImportContactsCSVProcedure = "/reliant.v1.GtmService/ImportContactsCSV"
 )
 
 // GtmServiceClient is a client for the reliant.v1.GtmService service.
@@ -143,14 +278,17 @@ type GtmServiceClient interface {
 	// (truncated says when the list was cut; ListCampaigns with strategy_id
 	// pages through all of them).
 	GetStrategy(context.Context, *connect.Request[v1.GetStrategyRequest]) (*connect.Response[v1.GetStrategyResponse], error)
-	// CreateStrategy adds a strategy. An agent creates DRAFT strategies only;
-	// a person may create one in any status (unset: DRAFT).
+	// CreateStrategy adds a strategy. Its source (AGENT or HUMAN) and creator
+	// are the caller's. An agent creates PROPOSED strategies only; a person
+	// may create one in any status (unset: PROPOSED). A strategy drawn from the
+	// strategy library names its entry (library_key) and answers that entry's
+	// tailor_questions (tailor_answers).
 	CreateStrategy(context.Context, *connect.Request[v1.CreateStrategyRequest]) (*connect.Response[v1.CreateStrategyResponse], error)
 	// UpdateStrategy edits a strategy or moves its status. Unset fields are
-	// left alone. An agent edits DRAFT strategies only and never changes a
-	// status; only a person moves a strategy to ACTIVE, DONE or ARCHIVED, or
-	// edits one that is not DRAFT (PermissionDenied for an agent). Several
-	// strategies may be ACTIVE at once.
+	// left alone. An agent edits PROPOSED strategies only, and may withdraw
+	// an agent's proposal (ARCHIVED), never a person's; only a person moves a strategy to ACTIVE, REJECTED or
+	// DONE, or edits one that is not PROPOSED (PermissionDenied for an agent).
+	// Several strategies may be ACTIVE at once.
 	UpdateStrategy(context.Context, *connect.Request[v1.UpdateStrategyRequest]) (*connect.Response[v1.UpdateStrategyResponse], error)
 	// ListChannels lists the org's channels by key. An allowlisted org with no
 	// channel yet is given the default set on its first List or Get (blog,
@@ -179,6 +317,14 @@ type GtmServiceClient interface {
 	// of an INTEGRATED channel's integration (PermissionDenied for an agent). A
 	// new key the org already holds is AlreadyExists.
 	UpdateChannel(context.Context, *connect.Request[v1.UpdateChannelRequest]) (*connect.Response[v1.UpdateChannelResponse], error)
+	// ListGmailSendAs lists the addresses a Gmail connection can send as (its
+	// primary address and its "Send mail as" aliases, with each one's
+	// verification), for a person choosing a channel's from_address. It reads
+	// the caller's OWN connection (the channel's connection_id, else
+	// connection_id, else the caller's default Gmail connection) through the
+	// caller's own credential, read-only. A person's (PermissionDenied for an
+	// agent).
+	ListGmailSendAs(context.Context, *connect.Request[v1.ListGmailSendAsRequest]) (*connect.Response[v1.ListGmailSendAsResponse], error)
 	// ListAssets lists the files attached to an item or a campaign (exactly
 	// one of the two), newest first. Metadata only.
 	ListAssets(context.Context, *connect.Request[v1.ListAssetsRequest]) (*connect.Response[v1.ListAssetsResponse], error)
@@ -217,49 +363,78 @@ type GtmServiceClient interface {
 	GetAssetDownload(context.Context, *connect.Request[v1.GetAssetDownloadRequest]) (*connect.Response[v1.GetAssetDownloadResponse], error)
 	// ListStrategyLibrary lists the strategy library: the generic idea bank
 	// embedded in Reliant, read-only and the same for every allowlisted org (an
-	// org's own strategies and ideas are its rows). By category then name, paged;
+	// org's own strategies are its rows). By category then name, paged;
 	// with diverse, a spread across categories instead (see the request).
 	ListStrategyLibrary(context.Context, *connect.Request[v1.ListStrategyLibraryRequest]) (*connect.Response[v1.ListStrategyLibraryResponse], error)
 	// GetStrategyLibraryEntry returns one entry of the embedded idea bank by key
 	// (NotFound for a key the bank does not hold).
 	GetStrategyLibraryEntry(context.Context, *connect.Request[v1.GetStrategyLibraryEntryRequest]) (*connect.Response[v1.GetStrategyLibraryEntryResponse], error)
-	// UseLibraryStrategy makes a DRAFT strategy from an entry of the embedded
-	// idea bank: name, goal (from its summary_md and objective), target metric
-	// (from its kpis), category and library_key. With create_first_campaign it also makes a
+	// UseLibraryStrategy makes a PROPOSED strategy from an entry of the embedded
+	// strategy library: name, goal (from its summary_md and objective), target
+	// metric (from its kpis), category, library_key, suggested_workflow_md and
+	// the request's tailor_answers. With create_first_campaign it also makes a
 	// first DRAFT campaign under it (campaign_name, or the entry's name), whose
 	// planned_channel_ids are the org's ACTIVE channels that fit the entry: a
 	// channel whose channel_types share a type with the entry's channel_types,
 	// or whose key equals one of them. A person or an agent may call it.
 	UseLibraryStrategy(context.Context, *connect.Request[v1.UseLibraryStrategyRequest]) (*connect.Response[v1.UseLibraryStrategyResponse], error)
 	// ListIdeas lists the org's ideas, newest first.
+	// Deprecated: ideas are folded into strategies; answers Unimplemented.
+	// The gtm_ideas cleanup PR removes it (a breaking change that needs
+	// approval) or keeps it as a reserved stub.
+	//
+	// Deprecated: do not use.
 	ListIdeas(context.Context, *connect.Request[v1.ListIdeasRequest]) (*connect.Response[v1.ListIdeasResponse], error)
 	// GetIdea returns one idea.
+	// Deprecated: ideas are folded into strategies; answers Unimplemented.
+	// The gtm_ideas cleanup PR removes it (a breaking change that needs
+	// approval) or keeps it as a reserved stub.
+	//
+	// Deprecated: do not use.
 	GetIdea(context.Context, *connect.Request[v1.GetIdeaRequest]) (*connect.Response[v1.GetIdeaResponse], error)
 	// CreateIdea adds a PROPOSED idea. Its source (AGENT or HUMAN) and creator
 	// are the caller's. An idea drawn from the idea bank names its entry
 	// (library_key) and answers that entry's tailor_questions
 	// (tailor_answers).
+	// Deprecated: ideas are folded into strategies; answers Unimplemented.
+	// The gtm_ideas cleanup PR removes it (a breaking change that needs
+	// approval) or keeps it as a reserved stub.
+	//
+	// Deprecated: do not use.
 	CreateIdea(context.Context, *connect.Request[v1.CreateIdeaRequest]) (*connect.Response[v1.CreateIdeaResponse], error)
 	// UpdateIdea edits an idea's content and campaign link. Unset fields are
 	// left alone. Its status moves only through SetIdeaStatus.
+	// Deprecated: ideas are folded into strategies; answers Unimplemented.
+	// The gtm_ideas cleanup PR removes it (a breaking change that needs
+	// approval) or keeps it as a reserved stub.
+	//
+	// Deprecated: do not use.
 	UpdateIdea(context.Context, *connect.Request[v1.UpdateIdeaRequest]) (*connect.Response[v1.UpdateIdeaResponse], error)
 	// SetIdeaStatus moves an idea: PROPOSED -> ACCEPTED -> DONE, or to
 	// REJECTED. ACCEPTED and REJECTED are a person's decision.
+	// Deprecated: ideas are folded into strategies; answers Unimplemented.
+	// The gtm_ideas cleanup PR removes it (a breaking change that needs
+	// approval) or keeps it as a reserved stub.
+	//
+	// Deprecated: do not use.
 	SetIdeaStatus(context.Context, *connect.Request[v1.SetIdeaStatusRequest]) (*connect.Response[v1.SetIdeaStatusResponse], error)
 	// ListCampaigns lists the org's campaigns, newest first.
 	ListCampaigns(context.Context, *connect.Request[v1.ListCampaignsRequest]) (*connect.Response[v1.ListCampaignsResponse], error)
-	// GetCampaign returns one campaign with the ideas and items linked to it,
-	// at most 200 of each (truncated says when either list was cut; ListIdeas
-	// and ListItems with campaign_id page through all of them), and its
+	// GetCampaign returns one campaign with the items linked to it, at most 200
+	// (truncated says when the list was cut; ListItems with campaign_id pages
+	// through all of them), and its
 	// coverage: what it planned (planned_channel_ids x planned_formats) against
 	// what its items are, counted by status, over ALL its items.
 	GetCampaign(context.Context, *connect.Request[v1.GetCampaignRequest]) (*connect.Response[v1.GetCampaignResponse], error)
-	// CreateCampaign adds a campaign under a strategy of the org, DRAFT unless
-	// the request says otherwise. Every planned channel id must be a channel of
-	// the org (NotFound otherwise).
+	// CreateCampaign adds a campaign, under a strategy of the org or none, DRAFT
+	// unless the request says otherwise. Every planned channel id must be a channel of
+	// the org (NotFound otherwise). An agent creates DRAFT campaigns only
+	// (PermissionDenied otherwise): a person activates.
 	CreateCampaign(context.Context, *connect.Request[v1.CreateCampaignRequest]) (*connect.Response[v1.CreateCampaignResponse], error)
 	// UpdateCampaign edits a campaign. Unset fields are left alone. It may move
-	// the campaign to another strategy of the same org.
+	// the campaign to another strategy of the same org, or take it off one. A
+	// campaign's status is a person's: an agent that sets status to anything but
+	// the stored one is PermissionDenied.
 	UpdateCampaign(context.Context, *connect.Request[v1.UpdateCampaignRequest]) (*connect.Response[v1.UpdateCampaignResponse], error)
 	// ListItems lists the org's items. With a scheduled range it is the
 	// calendar: the items scheduled inside [scheduled_from, scheduled_to),
@@ -302,8 +477,25 @@ type GtmServiceClient interface {
 	// gets an empty one at revision 0.
 	GetPositioning(context.Context, *connect.Request[v1.GetPositioningRequest]) (*connect.Response[v1.GetPositioningResponse], error)
 	// UpdatePositioning replaces the org's positioning. expected_revision 0
-	// creates it.
+	// creates it. An agent changes a non-empty field a person last wrote only
+	// with confirmed_by_person.
 	UpdatePositioning(context.Context, *connect.Request[v1.UpdatePositioningRequest]) (*connect.Response[v1.UpdatePositioningResponse], error)
+	// ListPositioningRevisions lists the positioning's recorded revisions,
+	// newest first: each whole, with who wrote it.
+	ListPositioningRevisions(context.Context, *connect.Request[v1.ListPositioningRevisionsRequest]) (*connect.Response[v1.ListPositioningRevisionsResponse], error)
+	// RestorePositioningRevision writes a recorded revision back as a NEW
+	// revision, as the caller: a person's act. expected_revision is the
+	// current revision the caller read; a stale one is Aborted, so nobody's
+	// later edit is overwritten.
+	RestorePositioningRevision(context.Context, *connect.Request[v1.RestorePositioningRevisionRequest]) (*connect.Response[v1.RestorePositioningRevisionResponse], error)
+	// GetFirstPartySources returns the org's own domains and repos: where a
+	// SOURCED claim's evidence must be. An org that has none gets empty lists
+	// at revision 0, and nothing can be SOURCED until a person sets them.
+	GetFirstPartySources(context.Context, *connect.Request[v1.GetFirstPartySourcesRequest]) (*connect.Response[v1.GetFirstPartySourcesResponse], error)
+	// UpdateFirstPartySources replaces the org's own domains and repos: a
+	// person's act (an agent or access token is PermissionDenied).
+	// expected_revision 0 creates them; a stale one is Aborted.
+	UpdateFirstPartySources(context.Context, *connect.Request[v1.UpdateFirstPartySourcesRequest]) (*connect.Response[v1.UpdateFirstPartySourcesResponse], error)
 	// ListClaims lists the org's claims registry.
 	ListClaims(context.Context, *connect.Request[v1.ListClaimsRequest]) (*connect.Response[v1.ListClaimsResponse], error)
 	// UpsertClaim adds an UNVERIFIED claim (id empty) or changes one (id set,
@@ -315,14 +507,176 @@ type GtmServiceClient interface {
 	//   - Setting status VERIFIED is a person's act and needs the evidence
 	//     (source_url and source_kind; a COMPARISON needs a PRIMARY_THIRD_PARTY
 	//     source); the verifier and time are the caller's and now.
-	//   - An agent creates UNVERIFIED claims and edits UNVERIFIED claims only.
-	//     It never changes a VERIFIED or RETIRED claim in any field (status,
-	//     source_url, source_kind, expires_or_recheck_at, notes):
-	//     PermissionDenied.
+	//   - Setting status SOURCED needs concrete first-party evidence: a
+	//     source_url that is https and, for a repo link, a commit-pinned
+	//     permalink (a full 40-hex SHA, a file and a line range), a source_kind
+	//     (CODE, DOCS, PRICING_CATALOG or PRODUCT_PAGE) and an excerpt.
+	//   - An agent creates and edits UNVERIFIED and SOURCED claims only, and
+	//     every claim it writes carries a source (source_url, or a citation in
+	//     notes). It never sets VERIFIED or RETIRED, and never changes a
+	//     VERIFIED or RETIRED claim in any field: PermissionDenied.
 	UpsertClaim(context.Context, *connect.Request[v1.UpsertClaimRequest]) (*connect.Response[v1.UpsertClaimResponse], error)
 	// CheckClaims finds the candidate claims in a text (markdown) and matches
 	// each against the org's registry. Nothing is stored.
 	CheckClaims(context.Context, *connect.Request[v1.CheckClaimsRequest]) (*connect.Response[v1.CheckClaimsResponse], error)
+	// ListCampaignWorkflows lists the workflows linked to a campaign
+	// (gtm_workflows.proto), each with whether an activation is enabled and
+	// how its latest firing went. The run itself is linked for the
+	// workflow's owner only.
+	ListCampaignWorkflows(context.Context, *connect.Request[v1.ListCampaignWorkflowsRequest]) (*connect.Response[v1.ListCampaignWorkflowsResponse], error)
+	// ListCampaignTemplates lists the org's campaign templates by key. An org
+	// with none of the seeded ones (outreach, blog-post) is given them on its
+	// first template read or use. Declared NO_SIDE_EFFECTS though that read
+	// seeds: the seed is idempotent (ON CONFLICT DO NOTHING), as ListChannels'.
+	ListCampaignTemplates(context.Context, *connect.Request[v1.ListCampaignTemplatesRequest]) (*connect.Response[v1.ListCampaignTemplatesResponse], error)
+	// UpsertCampaignTemplate creates a template (expected_revision 0) or
+	// replaces the org's template with that key whole. A person's act: an
+	// agent is PermissionDenied.
+	UpsertCampaignTemplate(context.Context, *connect.Request[v1.UpsertCampaignTemplateRequest]) (*connect.Response[v1.UpsertCampaignTemplateResponse], error)
+	// ApplyCampaignTemplate gives a campaign with no steps the template's
+	// steps, all TODO (an agent may, as CreateCampaign's template_key does). A
+	// campaign that already has steps is FailedPrecondition; a template key
+	// the org does not hold is NotFound.
+	ApplyCampaignTemplate(context.Context, *connect.Request[v1.ApplyCampaignTemplateRequest]) (*connect.Response[v1.ApplyCampaignTemplateResponse], error)
+	// ListCampaignSteps lists a campaign's steps in order, each with its
+	// derived progress counter.
+	ListCampaignSteps(context.Context, *connect.Request[v1.ListCampaignStepsRequest]) (*connect.Response[v1.ListCampaignStepsResponse], error)
+	// LinkCampaignWorkflow links one of the caller's readable saved workflows
+	// to a campaign. A workflow with no org is given the campaign's; one of
+	// another org is FailedPrecondition. Linking never enables it. A workflow
+	// already linked to the campaign returns that link (created false).
+	LinkCampaignWorkflow(context.Context, *connect.Request[v1.LinkCampaignWorkflowRequest]) (*connect.Response[v1.LinkCampaignWorkflowResponse], error)
+	// UpdateCampaignStep edits a step. Unset fields are left alone. An agent
+	// only moves a TODO or DOING step forward (TODO -> DOING, TODO -> DONE,
+	// DOING -> DONE) and sets its note. A step's title, description and kind,
+	// a TODO or SKIPPED status, and any change to a DONE or SKIPPED step
+	// (reopening it, or its note) are a person's (PermissionDenied).
+	UpdateCampaignStep(context.Context, *connect.Request[v1.UpdateCampaignStepRequest]) (*connect.Response[v1.UpdateCampaignStepResponse], error)
+	// UnlinkCampaignWorkflow removes a workflow's link to a campaign. The
+	// workflow and its activations are untouched.
+	UnlinkCampaignWorkflow(context.Context, *connect.Request[v1.UnlinkCampaignWorkflowRequest]) (*connect.Response[v1.UnlinkCampaignWorkflowResponse], error)
+	// ListWorkflowTemplates lists the org's workflow templates by key,
+	// seeding the defaults first.
+	ListWorkflowTemplates(context.Context, *connect.Request[v1.ListWorkflowTemplatesRequest]) (*connect.Response[v1.ListWorkflowTemplatesResponse], error)
+	// GetWorkflowTemplate returns one template by key, seeding as
+	// ListWorkflowTemplates does.
+	GetWorkflowTemplate(context.Context, *connect.Request[v1.GetWorkflowTemplateRequest]) (*connect.Response[v1.GetWorkflowTemplateResponse], error)
+	// UpsertWorkflowTemplate creates a template (id empty) or changes one.
+	// A person's act: an agent is PermissionDenied. The definition must be
+	// workflow YAML that declares inputs.campaign_id.
+	UpsertWorkflowTemplate(context.Context, *connect.Request[v1.UpsertWorkflowTemplateRequest]) (*connect.Response[v1.UpsertWorkflowTemplateResponse], error)
+	// ReorderCampaignSteps puts a campaign's steps in a new order: every step,
+	// each once, at the revision read. A person's act: an agent is
+	// PermissionDenied.
+	ReorderCampaignSteps(context.Context, *connect.Request[v1.ReorderCampaignStepsRequest]) (*connect.Response[v1.ReorderCampaignStepsResponse], error)
+	// AddCampaignStep adds a TODO step at the end of a campaign's order (at
+	// most 50 per campaign: ResourceExhausted). A person's act: an agent is
+	// PermissionDenied.
+	AddCampaignStep(context.Context, *connect.Request[v1.AddCampaignStepRequest]) (*connect.Response[v1.AddCampaignStepResponse], error)
+	// GetStyleGuides lists the org's style guides: its voice, each channel's
+	// tone, each format's style and each angle's.
+	GetStyleGuides(context.Context, *connect.Request[v1.GetStyleGuidesRequest]) (*connect.Response[v1.GetStyleGuidesResponse], error)
+	// UpdateStyleGuide creates (expected_revision 0) or replaces the org's
+	// guide for one scope. A person's act: an agent is PermissionDenied (it
+	// proposes style rules instead).
+	UpdateStyleGuide(context.Context, *connect.Request[v1.UpdateStyleGuideRequest]) (*connect.Response[v1.UpdateStyleGuideResponse], error)
+	// ListAngles lists the org's messaging angles by key.
+	ListAngles(context.Context, *connect.Request[v1.ListAnglesRequest]) (*connect.Response[v1.ListAnglesResponse], error)
+	// GetAngle returns one angle with its proof facts.
+	GetAngle(context.Context, *connect.Request[v1.GetAngleRequest]) (*connect.Response[v1.GetAngleResponse], error)
+	// CreateAngle adds an angle. An agent adds DRAFT angles only; a key the org
+	// holds is AlreadyExists, a claim it does not hold NotFound.
+	CreateAngle(context.Context, *connect.Request[v1.CreateAngleRequest]) (*connect.Response[v1.CreateAngleResponse], error)
+	// UpdateAngle edits an angle. Unset fields are left alone. An agent edits
+	// DRAFT angles only and never changes an angle's status; ACTIVE and
+	// ARCHIVED are a person's (PermissionDenied).
+	UpdateAngle(context.Context, *connect.Request[v1.UpdateAngleRequest]) (*connect.Response[v1.UpdateAngleResponse], error)
+	// SetCampaignDefaultAngle sets (or, with an empty angle_id, clears) the
+	// angle a campaign's items are drafted under when they name none, at the
+	// pick's revision read. An agent may only while the campaign is DRAFT; on
+	// any other campaign it is PermissionDenied, and a person applies the
+	// change.
+	SetCampaignDefaultAngle(context.Context, *connect.Request[v1.SetCampaignDefaultAngleRequest]) (*connect.Response[v1.SetCampaignDefaultAngleResponse], error)
+	// GetDraftingBrief assembles what a draft is written from: the org's
+	// guides (ORG, then CHANNEL, FORMAT and ANGLE), the angle with its proof
+	// facts, the positioning, the channel, and what limits apply. Agents read
+	// it before drafting; the web shows it as "What the agent sees".
+	GetDraftingBrief(context.Context, *connect.Request[v1.GetDraftingBriefRequest]) (*connect.Response[v1.GetDraftingBriefResponse], error)
+	// GetCampaignDefaultAngle returns a campaign's default angle and the
+	// pick's revision (what SetCampaignDefaultAngle names).
+	GetCampaignDefaultAngle(context.Context, *connect.Request[v1.GetCampaignDefaultAngleRequest]) (*connect.Response[v1.GetCampaignDefaultAngleResponse], error)
+	// GetApprovalSettings returns the kill switch and every rule.
+	GetApprovalSettings(context.Context, *connect.Request[v1.GetApprovalSettingsRequest]) (*connect.Response[v1.GetApprovalSettingsResponse], error)
+	// SetAutoRulesPaused flips the org's kill switch: paused stops every
+	// auto rule at once, checked at the moment each would act.
+	SetAutoRulesPaused(context.Context, *connect.Request[v1.SetAutoRulesPausedRequest]) (*connect.Response[v1.SetAutoRulesPausedResponse], error)
+	// SetAutoSendCaps sets the org's auto-send caps: at most hourly_cap per
+	// rolling hour and daily_cap per rolling day, across every rule.
+	SetAutoSendCaps(context.Context, *connect.Request[v1.SetAutoSendCapsRequest]) (*connect.Response[v1.SetAutoSendCapsResponse], error)
+	// CreateAutoRule adds a rule, off unless enabled is set. Whoever sets a
+	// rule's current revision is the approver of record of what it does.
+	CreateAutoRule(context.Context, *connect.Request[v1.CreateAutoRuleRequest]) (*connect.Response[v1.CreateAutoRuleResponse], error)
+	// UpdateAutoRule replaces a rule's settings (its kind is fixed). The
+	// revision moves, so a send evaluated under the old one is refused.
+	UpdateAutoRule(context.Context, *connect.Request[v1.UpdateAutoRuleRequest]) (*connect.Response[v1.UpdateAutoRuleResponse], error)
+	// DeleteAutoRule removes a rule. Its audit rows stay.
+	DeleteAutoRule(context.Context, *connect.Request[v1.DeleteAutoRuleRequest]) (*connect.Response[v1.DeleteAutoRuleResponse], error)
+	// ListSuppressions lists the org's suppression (opt-out) list.
+	ListSuppressions(context.Context, *connect.Request[v1.ListSuppressionsRequest]) (*connect.Response[v1.ListSuppressionsResponse], error)
+	// AddSuppression adds an address, or a bare domain, to the list. An
+	// auto-send to it is refused. Adding one already there is a no-op.
+	AddSuppression(context.Context, *connect.Request[v1.AddSuppressionRequest]) (*connect.Response[v1.AddSuppressionResponse], error)
+	// RemoveSuppression takes an entry off the list.
+	RemoveSuppression(context.Context, *connect.Request[v1.RemoveSuppressionRequest]) (*connect.Response[v1.RemoveSuppressionResponse], error)
+	// ListAutoActions lists what the org's rules approved or sent in the
+	// last days (newest first): the audit.
+	ListAutoActions(context.Context, *connect.Request[v1.ListAutoActionsRequest]) (*connect.Response[v1.ListAutoActionsResponse], error)
+	// GetItemThread returns a sent email's stored thread, oldest message
+	// first, and its reply state. With refresh, and only for the person who
+	// sent it, it first reads the thread from their own Gmail connection
+	// (read-only), stores the messages it has not seen and recomputes
+	// needs_response; anyone else gets the stored copy and refresh_note. A
+	// view by the sender also fills in the thread id of an email sent before
+	// threads were recorded. Not idempotent: a refresh stores what it reads.
+	GetItemThread(context.Context, *connect.Request[v1.GetItemThreadRequest]) (*connect.Response[v1.GetItemThreadResponse], error)
+	// DismissItemResponse is a person's "no response needed" on a sent
+	// email: needs_response clears until a newer reply arrives. A person's
+	// (PermissionDenied for an agent).
+	DismissItemResponse(context.Context, *connect.Request[v1.DismissItemResponseRequest]) (*connect.Response[v1.DismissItemResponseResponse], error)
+	// ListAccounts lists the org's accounts (companies), newest first, each
+	// flagged suppressed when its domain is on the suppression list.
+	ListAccounts(context.Context, *connect.Request[v1.ListAccountsRequest]) (*connect.Response[v1.ListAccountsResponse], error)
+	// UpsertAccount creates an account (no id, expected_revision 0) or
+	// replaces one at the revision read. A domain another account of the org
+	// holds is AlreadyExists.
+	UpsertAccount(context.Context, *connect.Request[v1.UpsertAccountRequest]) (*connect.Response[v1.UpsertAccountResponse], error)
+	// ListContacts lists the org's contacts, newest first, each flagged
+	// suppressed when computed so. Naming a campaign lists its contacts, each
+	// with its status there; status filters within that campaign (and needs
+	// it).
+	ListContacts(context.Context, *connect.Request[v1.ListContactsRequest]) (*connect.Response[v1.ListContactsResponse], error)
+	// UpsertContact creates a contact (no id, expected_revision 0) or replaces
+	// one at the revision read. An address another contact of the org holds
+	// is AlreadyExists.
+	UpsertContact(context.Context, *connect.Request[v1.UpsertContactRequest]) (*connect.Response[v1.UpsertContactResponse], error)
+	// DeleteContact hard-deletes a contact and its campaign rows, unlinks its
+	// items, removes its address from the unsent ones' recipients, and with
+	// suppress, or when an item held by a send in doubt still names the
+	// address (held_item_ids), puts it on the suppression list. A person's
+	// act: an agent is PermissionDenied.
+	DeleteContact(context.Context, *connect.Request[v1.DeleteContactRequest]) (*connect.Response[v1.DeleteContactResponse], error)
+	// AddContactsToCampaign adds contacts of the org to a campaign, NEW; one
+	// already in it is left as it is.
+	AddContactsToCampaign(context.Context, *connect.Request[v1.AddContactsToCampaignRequest]) (*connect.Response[v1.AddContactsToCampaignResponse], error)
+	// SetCampaignContactStatus sets a contact's status in a campaign. An agent
+	// sets RESEARCHED (from NEW) or NOT_A_FIT with a reason (before SENT), and
+	// nothing else; MEETING, and any move out of SENT, REPLIED or MEETING, are
+	// a person's (PermissionDenied).
+	SetCampaignContactStatus(context.Context, *connect.Request[v1.SetCampaignContactStatusRequest]) (*connect.Response[v1.SetCampaignContactStatusResponse], error)
+	// ImportContactsCSV upserts contacts (and their accounts) from a CSV of at
+	// most 1000 rows, by email, then by company and name, and reports each
+	// row. A person's act: an agent is PermissionDenied.
+	ImportContactsCSV(context.Context, *connect.Request[v1.ImportContactsCSVRequest]) (*connect.Response[v1.ImportContactsCSVResponse], error)
 }
 
 // NewGtmServiceClient constructs a client for the reliant.v1.GtmService service. By default, it
@@ -393,6 +747,13 @@ func NewGtmServiceClient(httpClient connect.HTTPClient, baseURL string, opts ...
 			httpClient,
 			baseURL+GtmServiceUpdateChannelProcedure,
 			connect.WithSchema(gtmServiceMethods.ByName("UpdateChannel")),
+			connect.WithClientOptions(opts...),
+		),
+		listGmailSendAs: connect.NewClient[v1.ListGmailSendAsRequest, v1.ListGmailSendAsResponse](
+			httpClient,
+			baseURL+GtmServiceListGmailSendAsProcedure,
+			connect.WithSchema(gtmServiceMethods.ByName("ListGmailSendAs")),
+			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
 			connect.WithClientOptions(opts...),
 		),
 		listAssets: connect.NewClient[v1.ListAssetsRequest, v1.ListAssetsResponse](
@@ -556,6 +917,32 @@ func NewGtmServiceClient(httpClient connect.HTTPClient, baseURL string, opts ...
 			connect.WithSchema(gtmServiceMethods.ByName("UpdatePositioning")),
 			connect.WithClientOptions(opts...),
 		),
+		listPositioningRevisions: connect.NewClient[v1.ListPositioningRevisionsRequest, v1.ListPositioningRevisionsResponse](
+			httpClient,
+			baseURL+GtmServiceListPositioningRevisionsProcedure,
+			connect.WithSchema(gtmServiceMethods.ByName("ListPositioningRevisions")),
+			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+			connect.WithClientOptions(opts...),
+		),
+		restorePositioningRevision: connect.NewClient[v1.RestorePositioningRevisionRequest, v1.RestorePositioningRevisionResponse](
+			httpClient,
+			baseURL+GtmServiceRestorePositioningRevisionProcedure,
+			connect.WithSchema(gtmServiceMethods.ByName("RestorePositioningRevision")),
+			connect.WithClientOptions(opts...),
+		),
+		getFirstPartySources: connect.NewClient[v1.GetFirstPartySourcesRequest, v1.GetFirstPartySourcesResponse](
+			httpClient,
+			baseURL+GtmServiceGetFirstPartySourcesProcedure,
+			connect.WithSchema(gtmServiceMethods.ByName("GetFirstPartySources")),
+			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+			connect.WithClientOptions(opts...),
+		),
+		updateFirstPartySources: connect.NewClient[v1.UpdateFirstPartySourcesRequest, v1.UpdateFirstPartySourcesResponse](
+			httpClient,
+			baseURL+GtmServiceUpdateFirstPartySourcesProcedure,
+			connect.WithSchema(gtmServiceMethods.ByName("UpdateFirstPartySources")),
+			connect.WithClientOptions(opts...),
+		),
 		listClaims: connect.NewClient[v1.ListClaimsRequest, v1.ListClaimsResponse](
 			httpClient,
 			baseURL+GtmServiceListClaimsProcedure,
@@ -576,48 +963,360 @@ func NewGtmServiceClient(httpClient connect.HTTPClient, baseURL string, opts ...
 			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
 			connect.WithClientOptions(opts...),
 		),
+		listCampaignWorkflows: connect.NewClient[v1.ListCampaignWorkflowsRequest, v1.ListCampaignWorkflowsResponse](
+			httpClient,
+			baseURL+GtmServiceListCampaignWorkflowsProcedure,
+			connect.WithSchema(gtmServiceMethods.ByName("ListCampaignWorkflows")),
+			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+			connect.WithClientOptions(opts...),
+		),
+		listCampaignTemplates: connect.NewClient[v1.ListCampaignTemplatesRequest, v1.ListCampaignTemplatesResponse](
+			httpClient,
+			baseURL+GtmServiceListCampaignTemplatesProcedure,
+			connect.WithSchema(gtmServiceMethods.ByName("ListCampaignTemplates")),
+			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+			connect.WithClientOptions(opts...),
+		),
+		upsertCampaignTemplate: connect.NewClient[v1.UpsertCampaignTemplateRequest, v1.UpsertCampaignTemplateResponse](
+			httpClient,
+			baseURL+GtmServiceUpsertCampaignTemplateProcedure,
+			connect.WithSchema(gtmServiceMethods.ByName("UpsertCampaignTemplate")),
+			connect.WithClientOptions(opts...),
+		),
+		applyCampaignTemplate: connect.NewClient[v1.ApplyCampaignTemplateRequest, v1.ApplyCampaignTemplateResponse](
+			httpClient,
+			baseURL+GtmServiceApplyCampaignTemplateProcedure,
+			connect.WithSchema(gtmServiceMethods.ByName("ApplyCampaignTemplate")),
+			connect.WithClientOptions(opts...),
+		),
+		listCampaignSteps: connect.NewClient[v1.ListCampaignStepsRequest, v1.ListCampaignStepsResponse](
+			httpClient,
+			baseURL+GtmServiceListCampaignStepsProcedure,
+			connect.WithSchema(gtmServiceMethods.ByName("ListCampaignSteps")),
+			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+			connect.WithClientOptions(opts...),
+		),
+		linkCampaignWorkflow: connect.NewClient[v1.LinkCampaignWorkflowRequest, v1.LinkCampaignWorkflowResponse](
+			httpClient,
+			baseURL+GtmServiceLinkCampaignWorkflowProcedure,
+			connect.WithSchema(gtmServiceMethods.ByName("LinkCampaignWorkflow")),
+			connect.WithClientOptions(opts...),
+		),
+		updateCampaignStep: connect.NewClient[v1.UpdateCampaignStepRequest, v1.UpdateCampaignStepResponse](
+			httpClient,
+			baseURL+GtmServiceUpdateCampaignStepProcedure,
+			connect.WithSchema(gtmServiceMethods.ByName("UpdateCampaignStep")),
+			connect.WithClientOptions(opts...),
+		),
+		unlinkCampaignWorkflow: connect.NewClient[v1.UnlinkCampaignWorkflowRequest, v1.UnlinkCampaignWorkflowResponse](
+			httpClient,
+			baseURL+GtmServiceUnlinkCampaignWorkflowProcedure,
+			connect.WithSchema(gtmServiceMethods.ByName("UnlinkCampaignWorkflow")),
+			connect.WithClientOptions(opts...),
+		),
+		listWorkflowTemplates: connect.NewClient[v1.ListWorkflowTemplatesRequest, v1.ListWorkflowTemplatesResponse](
+			httpClient,
+			baseURL+GtmServiceListWorkflowTemplatesProcedure,
+			connect.WithSchema(gtmServiceMethods.ByName("ListWorkflowTemplates")),
+			connect.WithClientOptions(opts...),
+		),
+		getWorkflowTemplate: connect.NewClient[v1.GetWorkflowTemplateRequest, v1.GetWorkflowTemplateResponse](
+			httpClient,
+			baseURL+GtmServiceGetWorkflowTemplateProcedure,
+			connect.WithSchema(gtmServiceMethods.ByName("GetWorkflowTemplate")),
+			connect.WithClientOptions(opts...),
+		),
+		upsertWorkflowTemplate: connect.NewClient[v1.UpsertWorkflowTemplateRequest, v1.UpsertWorkflowTemplateResponse](
+			httpClient,
+			baseURL+GtmServiceUpsertWorkflowTemplateProcedure,
+			connect.WithSchema(gtmServiceMethods.ByName("UpsertWorkflowTemplate")),
+			connect.WithClientOptions(opts...),
+		),
+		reorderCampaignSteps: connect.NewClient[v1.ReorderCampaignStepsRequest, v1.ReorderCampaignStepsResponse](
+			httpClient,
+			baseURL+GtmServiceReorderCampaignStepsProcedure,
+			connect.WithSchema(gtmServiceMethods.ByName("ReorderCampaignSteps")),
+			connect.WithClientOptions(opts...),
+		),
+		addCampaignStep: connect.NewClient[v1.AddCampaignStepRequest, v1.AddCampaignStepResponse](
+			httpClient,
+			baseURL+GtmServiceAddCampaignStepProcedure,
+			connect.WithSchema(gtmServiceMethods.ByName("AddCampaignStep")),
+			connect.WithClientOptions(opts...),
+		),
+		getStyleGuides: connect.NewClient[v1.GetStyleGuidesRequest, v1.GetStyleGuidesResponse](
+			httpClient,
+			baseURL+GtmServiceGetStyleGuidesProcedure,
+			connect.WithSchema(gtmServiceMethods.ByName("GetStyleGuides")),
+			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+			connect.WithClientOptions(opts...),
+		),
+		updateStyleGuide: connect.NewClient[v1.UpdateStyleGuideRequest, v1.UpdateStyleGuideResponse](
+			httpClient,
+			baseURL+GtmServiceUpdateStyleGuideProcedure,
+			connect.WithSchema(gtmServiceMethods.ByName("UpdateStyleGuide")),
+			connect.WithClientOptions(opts...),
+		),
+		listAngles: connect.NewClient[v1.ListAnglesRequest, v1.ListAnglesResponse](
+			httpClient,
+			baseURL+GtmServiceListAnglesProcedure,
+			connect.WithSchema(gtmServiceMethods.ByName("ListAngles")),
+			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+			connect.WithClientOptions(opts...),
+		),
+		getAngle: connect.NewClient[v1.GetAngleRequest, v1.GetAngleResponse](
+			httpClient,
+			baseURL+GtmServiceGetAngleProcedure,
+			connect.WithSchema(gtmServiceMethods.ByName("GetAngle")),
+			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+			connect.WithClientOptions(opts...),
+		),
+		createAngle: connect.NewClient[v1.CreateAngleRequest, v1.CreateAngleResponse](
+			httpClient,
+			baseURL+GtmServiceCreateAngleProcedure,
+			connect.WithSchema(gtmServiceMethods.ByName("CreateAngle")),
+			connect.WithClientOptions(opts...),
+		),
+		updateAngle: connect.NewClient[v1.UpdateAngleRequest, v1.UpdateAngleResponse](
+			httpClient,
+			baseURL+GtmServiceUpdateAngleProcedure,
+			connect.WithSchema(gtmServiceMethods.ByName("UpdateAngle")),
+			connect.WithClientOptions(opts...),
+		),
+		setCampaignDefaultAngle: connect.NewClient[v1.SetCampaignDefaultAngleRequest, v1.SetCampaignDefaultAngleResponse](
+			httpClient,
+			baseURL+GtmServiceSetCampaignDefaultAngleProcedure,
+			connect.WithSchema(gtmServiceMethods.ByName("SetCampaignDefaultAngle")),
+			connect.WithClientOptions(opts...),
+		),
+		getDraftingBrief: connect.NewClient[v1.GetDraftingBriefRequest, v1.GetDraftingBriefResponse](
+			httpClient,
+			baseURL+GtmServiceGetDraftingBriefProcedure,
+			connect.WithSchema(gtmServiceMethods.ByName("GetDraftingBrief")),
+			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+			connect.WithClientOptions(opts...),
+		),
+		getCampaignDefaultAngle: connect.NewClient[v1.GetCampaignDefaultAngleRequest, v1.GetCampaignDefaultAngleResponse](
+			httpClient,
+			baseURL+GtmServiceGetCampaignDefaultAngleProcedure,
+			connect.WithSchema(gtmServiceMethods.ByName("GetCampaignDefaultAngle")),
+			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+			connect.WithClientOptions(opts...),
+		),
+		getApprovalSettings: connect.NewClient[v1.GetApprovalSettingsRequest, v1.GetApprovalSettingsResponse](
+			httpClient,
+			baseURL+GtmServiceGetApprovalSettingsProcedure,
+			connect.WithSchema(gtmServiceMethods.ByName("GetApprovalSettings")),
+			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+			connect.WithClientOptions(opts...),
+		),
+		setAutoRulesPaused: connect.NewClient[v1.SetAutoRulesPausedRequest, v1.SetAutoRulesPausedResponse](
+			httpClient,
+			baseURL+GtmServiceSetAutoRulesPausedProcedure,
+			connect.WithSchema(gtmServiceMethods.ByName("SetAutoRulesPaused")),
+			connect.WithClientOptions(opts...),
+		),
+		setAutoSendCaps: connect.NewClient[v1.SetAutoSendCapsRequest, v1.SetAutoSendCapsResponse](
+			httpClient,
+			baseURL+GtmServiceSetAutoSendCapsProcedure,
+			connect.WithSchema(gtmServiceMethods.ByName("SetAutoSendCaps")),
+			connect.WithClientOptions(opts...),
+		),
+		createAutoRule: connect.NewClient[v1.CreateAutoRuleRequest, v1.CreateAutoRuleResponse](
+			httpClient,
+			baseURL+GtmServiceCreateAutoRuleProcedure,
+			connect.WithSchema(gtmServiceMethods.ByName("CreateAutoRule")),
+			connect.WithClientOptions(opts...),
+		),
+		updateAutoRule: connect.NewClient[v1.UpdateAutoRuleRequest, v1.UpdateAutoRuleResponse](
+			httpClient,
+			baseURL+GtmServiceUpdateAutoRuleProcedure,
+			connect.WithSchema(gtmServiceMethods.ByName("UpdateAutoRule")),
+			connect.WithClientOptions(opts...),
+		),
+		deleteAutoRule: connect.NewClient[v1.DeleteAutoRuleRequest, v1.DeleteAutoRuleResponse](
+			httpClient,
+			baseURL+GtmServiceDeleteAutoRuleProcedure,
+			connect.WithSchema(gtmServiceMethods.ByName("DeleteAutoRule")),
+			connect.WithClientOptions(opts...),
+		),
+		listSuppressions: connect.NewClient[v1.ListSuppressionsRequest, v1.ListSuppressionsResponse](
+			httpClient,
+			baseURL+GtmServiceListSuppressionsProcedure,
+			connect.WithSchema(gtmServiceMethods.ByName("ListSuppressions")),
+			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+			connect.WithClientOptions(opts...),
+		),
+		addSuppression: connect.NewClient[v1.AddSuppressionRequest, v1.AddSuppressionResponse](
+			httpClient,
+			baseURL+GtmServiceAddSuppressionProcedure,
+			connect.WithSchema(gtmServiceMethods.ByName("AddSuppression")),
+			connect.WithClientOptions(opts...),
+		),
+		removeSuppression: connect.NewClient[v1.RemoveSuppressionRequest, v1.RemoveSuppressionResponse](
+			httpClient,
+			baseURL+GtmServiceRemoveSuppressionProcedure,
+			connect.WithSchema(gtmServiceMethods.ByName("RemoveSuppression")),
+			connect.WithClientOptions(opts...),
+		),
+		listAutoActions: connect.NewClient[v1.ListAutoActionsRequest, v1.ListAutoActionsResponse](
+			httpClient,
+			baseURL+GtmServiceListAutoActionsProcedure,
+			connect.WithSchema(gtmServiceMethods.ByName("ListAutoActions")),
+			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+			connect.WithClientOptions(opts...),
+		),
+		getItemThread: connect.NewClient[v1.GetItemThreadRequest, v1.GetItemThreadResponse](
+			httpClient,
+			baseURL+GtmServiceGetItemThreadProcedure,
+			connect.WithSchema(gtmServiceMethods.ByName("GetItemThread")),
+			connect.WithClientOptions(opts...),
+		),
+		dismissItemResponse: connect.NewClient[v1.DismissItemResponseRequest, v1.DismissItemResponseResponse](
+			httpClient,
+			baseURL+GtmServiceDismissItemResponseProcedure,
+			connect.WithSchema(gtmServiceMethods.ByName("DismissItemResponse")),
+			connect.WithClientOptions(opts...),
+		),
+		listAccounts: connect.NewClient[v1.ListAccountsRequest, v1.ListAccountsResponse](
+			httpClient,
+			baseURL+GtmServiceListAccountsProcedure,
+			connect.WithSchema(gtmServiceMethods.ByName("ListAccounts")),
+			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+			connect.WithClientOptions(opts...),
+		),
+		upsertAccount: connect.NewClient[v1.UpsertAccountRequest, v1.UpsertAccountResponse](
+			httpClient,
+			baseURL+GtmServiceUpsertAccountProcedure,
+			connect.WithSchema(gtmServiceMethods.ByName("UpsertAccount")),
+			connect.WithClientOptions(opts...),
+		),
+		listContacts: connect.NewClient[v1.ListContactsRequest, v1.ListContactsResponse](
+			httpClient,
+			baseURL+GtmServiceListContactsProcedure,
+			connect.WithSchema(gtmServiceMethods.ByName("ListContacts")),
+			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+			connect.WithClientOptions(opts...),
+		),
+		upsertContact: connect.NewClient[v1.UpsertContactRequest, v1.UpsertContactResponse](
+			httpClient,
+			baseURL+GtmServiceUpsertContactProcedure,
+			connect.WithSchema(gtmServiceMethods.ByName("UpsertContact")),
+			connect.WithClientOptions(opts...),
+		),
+		deleteContact: connect.NewClient[v1.DeleteContactRequest, v1.DeleteContactResponse](
+			httpClient,
+			baseURL+GtmServiceDeleteContactProcedure,
+			connect.WithSchema(gtmServiceMethods.ByName("DeleteContact")),
+			connect.WithClientOptions(opts...),
+		),
+		addContactsToCampaign: connect.NewClient[v1.AddContactsToCampaignRequest, v1.AddContactsToCampaignResponse](
+			httpClient,
+			baseURL+GtmServiceAddContactsToCampaignProcedure,
+			connect.WithSchema(gtmServiceMethods.ByName("AddContactsToCampaign")),
+			connect.WithClientOptions(opts...),
+		),
+		setCampaignContactStatus: connect.NewClient[v1.SetCampaignContactStatusRequest, v1.SetCampaignContactStatusResponse](
+			httpClient,
+			baseURL+GtmServiceSetCampaignContactStatusProcedure,
+			connect.WithSchema(gtmServiceMethods.ByName("SetCampaignContactStatus")),
+			connect.WithClientOptions(opts...),
+		),
+		importContactsCSV: connect.NewClient[v1.ImportContactsCSVRequest, v1.ImportContactsCSVResponse](
+			httpClient,
+			baseURL+GtmServiceImportContactsCSVProcedure,
+			connect.WithSchema(gtmServiceMethods.ByName("ImportContactsCSV")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
 // gtmServiceClient implements GtmServiceClient.
 type gtmServiceClient struct {
-	getGtmAccess            *connect.Client[v1.GetGtmAccessRequest, v1.GetGtmAccessResponse]
-	listStrategies          *connect.Client[v1.ListStrategiesRequest, v1.ListStrategiesResponse]
-	getStrategy             *connect.Client[v1.GetStrategyRequest, v1.GetStrategyResponse]
-	createStrategy          *connect.Client[v1.CreateStrategyRequest, v1.CreateStrategyResponse]
-	updateStrategy          *connect.Client[v1.UpdateStrategyRequest, v1.UpdateStrategyResponse]
-	listChannels            *connect.Client[v1.ListChannelsRequest, v1.ListChannelsResponse]
-	getChannel              *connect.Client[v1.GetChannelRequest, v1.GetChannelResponse]
-	createChannel           *connect.Client[v1.CreateChannelRequest, v1.CreateChannelResponse]
-	updateChannel           *connect.Client[v1.UpdateChannelRequest, v1.UpdateChannelResponse]
-	listAssets              *connect.Client[v1.ListAssetsRequest, v1.ListAssetsResponse]
-	getAsset                *connect.Client[v1.GetAssetRequest, v1.GetAssetResponse]
-	createAssetUpload       *connect.Client[v1.CreateAssetUploadRequest, v1.CreateAssetUploadResponse]
-	confirmAssetUpload      *connect.Client[v1.ConfirmAssetUploadRequest, v1.ConfirmAssetUploadResponse]
-	deleteAsset             *connect.Client[v1.DeleteAssetRequest, v1.DeleteAssetResponse]
-	getAssetDownload        *connect.Client[v1.GetAssetDownloadRequest, v1.GetAssetDownloadResponse]
-	listStrategyLibrary     *connect.Client[v1.ListStrategyLibraryRequest, v1.ListStrategyLibraryResponse]
-	getStrategyLibraryEntry *connect.Client[v1.GetStrategyLibraryEntryRequest, v1.GetStrategyLibraryEntryResponse]
-	useLibraryStrategy      *connect.Client[v1.UseLibraryStrategyRequest, v1.UseLibraryStrategyResponse]
-	listIdeas               *connect.Client[v1.ListIdeasRequest, v1.ListIdeasResponse]
-	getIdea                 *connect.Client[v1.GetIdeaRequest, v1.GetIdeaResponse]
-	createIdea              *connect.Client[v1.CreateIdeaRequest, v1.CreateIdeaResponse]
-	updateIdea              *connect.Client[v1.UpdateIdeaRequest, v1.UpdateIdeaResponse]
-	setIdeaStatus           *connect.Client[v1.SetIdeaStatusRequest, v1.SetIdeaStatusResponse]
-	listCampaigns           *connect.Client[v1.ListCampaignsRequest, v1.ListCampaignsResponse]
-	getCampaign             *connect.Client[v1.GetCampaignRequest, v1.GetCampaignResponse]
-	createCampaign          *connect.Client[v1.CreateCampaignRequest, v1.CreateCampaignResponse]
-	updateCampaign          *connect.Client[v1.UpdateCampaignRequest, v1.UpdateCampaignResponse]
-	listItems               *connect.Client[v1.ListItemsRequest, v1.ListItemsResponse]
-	getItem                 *connect.Client[v1.GetItemRequest, v1.GetItemResponse]
-	createItem              *connect.Client[v1.CreateItemRequest, v1.CreateItemResponse]
-	updateItem              *connect.Client[v1.UpdateItemRequest, v1.UpdateItemResponse]
-	resolveItemSend         *connect.Client[v1.ResolveItemSendRequest, v1.ResolveItemSendResponse]
-	getPositioning          *connect.Client[v1.GetPositioningRequest, v1.GetPositioningResponse]
-	updatePositioning       *connect.Client[v1.UpdatePositioningRequest, v1.UpdatePositioningResponse]
-	listClaims              *connect.Client[v1.ListClaimsRequest, v1.ListClaimsResponse]
-	upsertClaim             *connect.Client[v1.UpsertClaimRequest, v1.UpsertClaimResponse]
-	checkClaims             *connect.Client[v1.CheckClaimsRequest, v1.CheckClaimsResponse]
+	getGtmAccess               *connect.Client[v1.GetGtmAccessRequest, v1.GetGtmAccessResponse]
+	listStrategies             *connect.Client[v1.ListStrategiesRequest, v1.ListStrategiesResponse]
+	getStrategy                *connect.Client[v1.GetStrategyRequest, v1.GetStrategyResponse]
+	createStrategy             *connect.Client[v1.CreateStrategyRequest, v1.CreateStrategyResponse]
+	updateStrategy             *connect.Client[v1.UpdateStrategyRequest, v1.UpdateStrategyResponse]
+	listChannels               *connect.Client[v1.ListChannelsRequest, v1.ListChannelsResponse]
+	getChannel                 *connect.Client[v1.GetChannelRequest, v1.GetChannelResponse]
+	createChannel              *connect.Client[v1.CreateChannelRequest, v1.CreateChannelResponse]
+	updateChannel              *connect.Client[v1.UpdateChannelRequest, v1.UpdateChannelResponse]
+	listGmailSendAs            *connect.Client[v1.ListGmailSendAsRequest, v1.ListGmailSendAsResponse]
+	listAssets                 *connect.Client[v1.ListAssetsRequest, v1.ListAssetsResponse]
+	getAsset                   *connect.Client[v1.GetAssetRequest, v1.GetAssetResponse]
+	createAssetUpload          *connect.Client[v1.CreateAssetUploadRequest, v1.CreateAssetUploadResponse]
+	confirmAssetUpload         *connect.Client[v1.ConfirmAssetUploadRequest, v1.ConfirmAssetUploadResponse]
+	deleteAsset                *connect.Client[v1.DeleteAssetRequest, v1.DeleteAssetResponse]
+	getAssetDownload           *connect.Client[v1.GetAssetDownloadRequest, v1.GetAssetDownloadResponse]
+	listStrategyLibrary        *connect.Client[v1.ListStrategyLibraryRequest, v1.ListStrategyLibraryResponse]
+	getStrategyLibraryEntry    *connect.Client[v1.GetStrategyLibraryEntryRequest, v1.GetStrategyLibraryEntryResponse]
+	useLibraryStrategy         *connect.Client[v1.UseLibraryStrategyRequest, v1.UseLibraryStrategyResponse]
+	listIdeas                  *connect.Client[v1.ListIdeasRequest, v1.ListIdeasResponse]
+	getIdea                    *connect.Client[v1.GetIdeaRequest, v1.GetIdeaResponse]
+	createIdea                 *connect.Client[v1.CreateIdeaRequest, v1.CreateIdeaResponse]
+	updateIdea                 *connect.Client[v1.UpdateIdeaRequest, v1.UpdateIdeaResponse]
+	setIdeaStatus              *connect.Client[v1.SetIdeaStatusRequest, v1.SetIdeaStatusResponse]
+	listCampaigns              *connect.Client[v1.ListCampaignsRequest, v1.ListCampaignsResponse]
+	getCampaign                *connect.Client[v1.GetCampaignRequest, v1.GetCampaignResponse]
+	createCampaign             *connect.Client[v1.CreateCampaignRequest, v1.CreateCampaignResponse]
+	updateCampaign             *connect.Client[v1.UpdateCampaignRequest, v1.UpdateCampaignResponse]
+	listItems                  *connect.Client[v1.ListItemsRequest, v1.ListItemsResponse]
+	getItem                    *connect.Client[v1.GetItemRequest, v1.GetItemResponse]
+	createItem                 *connect.Client[v1.CreateItemRequest, v1.CreateItemResponse]
+	updateItem                 *connect.Client[v1.UpdateItemRequest, v1.UpdateItemResponse]
+	resolveItemSend            *connect.Client[v1.ResolveItemSendRequest, v1.ResolveItemSendResponse]
+	getPositioning             *connect.Client[v1.GetPositioningRequest, v1.GetPositioningResponse]
+	updatePositioning          *connect.Client[v1.UpdatePositioningRequest, v1.UpdatePositioningResponse]
+	listPositioningRevisions   *connect.Client[v1.ListPositioningRevisionsRequest, v1.ListPositioningRevisionsResponse]
+	restorePositioningRevision *connect.Client[v1.RestorePositioningRevisionRequest, v1.RestorePositioningRevisionResponse]
+	getFirstPartySources       *connect.Client[v1.GetFirstPartySourcesRequest, v1.GetFirstPartySourcesResponse]
+	updateFirstPartySources    *connect.Client[v1.UpdateFirstPartySourcesRequest, v1.UpdateFirstPartySourcesResponse]
+	listClaims                 *connect.Client[v1.ListClaimsRequest, v1.ListClaimsResponse]
+	upsertClaim                *connect.Client[v1.UpsertClaimRequest, v1.UpsertClaimResponse]
+	checkClaims                *connect.Client[v1.CheckClaimsRequest, v1.CheckClaimsResponse]
+	listCampaignWorkflows      *connect.Client[v1.ListCampaignWorkflowsRequest, v1.ListCampaignWorkflowsResponse]
+	listCampaignTemplates      *connect.Client[v1.ListCampaignTemplatesRequest, v1.ListCampaignTemplatesResponse]
+	upsertCampaignTemplate     *connect.Client[v1.UpsertCampaignTemplateRequest, v1.UpsertCampaignTemplateResponse]
+	applyCampaignTemplate      *connect.Client[v1.ApplyCampaignTemplateRequest, v1.ApplyCampaignTemplateResponse]
+	listCampaignSteps          *connect.Client[v1.ListCampaignStepsRequest, v1.ListCampaignStepsResponse]
+	linkCampaignWorkflow       *connect.Client[v1.LinkCampaignWorkflowRequest, v1.LinkCampaignWorkflowResponse]
+	updateCampaignStep         *connect.Client[v1.UpdateCampaignStepRequest, v1.UpdateCampaignStepResponse]
+	unlinkCampaignWorkflow     *connect.Client[v1.UnlinkCampaignWorkflowRequest, v1.UnlinkCampaignWorkflowResponse]
+	listWorkflowTemplates      *connect.Client[v1.ListWorkflowTemplatesRequest, v1.ListWorkflowTemplatesResponse]
+	getWorkflowTemplate        *connect.Client[v1.GetWorkflowTemplateRequest, v1.GetWorkflowTemplateResponse]
+	upsertWorkflowTemplate     *connect.Client[v1.UpsertWorkflowTemplateRequest, v1.UpsertWorkflowTemplateResponse]
+	reorderCampaignSteps       *connect.Client[v1.ReorderCampaignStepsRequest, v1.ReorderCampaignStepsResponse]
+	addCampaignStep            *connect.Client[v1.AddCampaignStepRequest, v1.AddCampaignStepResponse]
+	getStyleGuides             *connect.Client[v1.GetStyleGuidesRequest, v1.GetStyleGuidesResponse]
+	updateStyleGuide           *connect.Client[v1.UpdateStyleGuideRequest, v1.UpdateStyleGuideResponse]
+	listAngles                 *connect.Client[v1.ListAnglesRequest, v1.ListAnglesResponse]
+	getAngle                   *connect.Client[v1.GetAngleRequest, v1.GetAngleResponse]
+	createAngle                *connect.Client[v1.CreateAngleRequest, v1.CreateAngleResponse]
+	updateAngle                *connect.Client[v1.UpdateAngleRequest, v1.UpdateAngleResponse]
+	setCampaignDefaultAngle    *connect.Client[v1.SetCampaignDefaultAngleRequest, v1.SetCampaignDefaultAngleResponse]
+	getDraftingBrief           *connect.Client[v1.GetDraftingBriefRequest, v1.GetDraftingBriefResponse]
+	getCampaignDefaultAngle    *connect.Client[v1.GetCampaignDefaultAngleRequest, v1.GetCampaignDefaultAngleResponse]
+	getApprovalSettings        *connect.Client[v1.GetApprovalSettingsRequest, v1.GetApprovalSettingsResponse]
+	setAutoRulesPaused         *connect.Client[v1.SetAutoRulesPausedRequest, v1.SetAutoRulesPausedResponse]
+	setAutoSendCaps            *connect.Client[v1.SetAutoSendCapsRequest, v1.SetAutoSendCapsResponse]
+	createAutoRule             *connect.Client[v1.CreateAutoRuleRequest, v1.CreateAutoRuleResponse]
+	updateAutoRule             *connect.Client[v1.UpdateAutoRuleRequest, v1.UpdateAutoRuleResponse]
+	deleteAutoRule             *connect.Client[v1.DeleteAutoRuleRequest, v1.DeleteAutoRuleResponse]
+	listSuppressions           *connect.Client[v1.ListSuppressionsRequest, v1.ListSuppressionsResponse]
+	addSuppression             *connect.Client[v1.AddSuppressionRequest, v1.AddSuppressionResponse]
+	removeSuppression          *connect.Client[v1.RemoveSuppressionRequest, v1.RemoveSuppressionResponse]
+	listAutoActions            *connect.Client[v1.ListAutoActionsRequest, v1.ListAutoActionsResponse]
+	getItemThread              *connect.Client[v1.GetItemThreadRequest, v1.GetItemThreadResponse]
+	dismissItemResponse        *connect.Client[v1.DismissItemResponseRequest, v1.DismissItemResponseResponse]
+	listAccounts               *connect.Client[v1.ListAccountsRequest, v1.ListAccountsResponse]
+	upsertAccount              *connect.Client[v1.UpsertAccountRequest, v1.UpsertAccountResponse]
+	listContacts               *connect.Client[v1.ListContactsRequest, v1.ListContactsResponse]
+	upsertContact              *connect.Client[v1.UpsertContactRequest, v1.UpsertContactResponse]
+	deleteContact              *connect.Client[v1.DeleteContactRequest, v1.DeleteContactResponse]
+	addContactsToCampaign      *connect.Client[v1.AddContactsToCampaignRequest, v1.AddContactsToCampaignResponse]
+	setCampaignContactStatus   *connect.Client[v1.SetCampaignContactStatusRequest, v1.SetCampaignContactStatusResponse]
+	importContactsCSV          *connect.Client[v1.ImportContactsCSVRequest, v1.ImportContactsCSVResponse]
 }
 
 // GetGtmAccess calls reliant.v1.GtmService.GetGtmAccess.
@@ -663,6 +1362,11 @@ func (c *gtmServiceClient) CreateChannel(ctx context.Context, req *connect.Reque
 // UpdateChannel calls reliant.v1.GtmService.UpdateChannel.
 func (c *gtmServiceClient) UpdateChannel(ctx context.Context, req *connect.Request[v1.UpdateChannelRequest]) (*connect.Response[v1.UpdateChannelResponse], error) {
 	return c.updateChannel.CallUnary(ctx, req)
+}
+
+// ListGmailSendAs calls reliant.v1.GtmService.ListGmailSendAs.
+func (c *gtmServiceClient) ListGmailSendAs(ctx context.Context, req *connect.Request[v1.ListGmailSendAsRequest]) (*connect.Response[v1.ListGmailSendAsResponse], error) {
+	return c.listGmailSendAs.CallUnary(ctx, req)
 }
 
 // ListAssets calls reliant.v1.GtmService.ListAssets.
@@ -711,26 +1415,36 @@ func (c *gtmServiceClient) UseLibraryStrategy(ctx context.Context, req *connect.
 }
 
 // ListIdeas calls reliant.v1.GtmService.ListIdeas.
+//
+// Deprecated: do not use.
 func (c *gtmServiceClient) ListIdeas(ctx context.Context, req *connect.Request[v1.ListIdeasRequest]) (*connect.Response[v1.ListIdeasResponse], error) {
 	return c.listIdeas.CallUnary(ctx, req)
 }
 
 // GetIdea calls reliant.v1.GtmService.GetIdea.
+//
+// Deprecated: do not use.
 func (c *gtmServiceClient) GetIdea(ctx context.Context, req *connect.Request[v1.GetIdeaRequest]) (*connect.Response[v1.GetIdeaResponse], error) {
 	return c.getIdea.CallUnary(ctx, req)
 }
 
 // CreateIdea calls reliant.v1.GtmService.CreateIdea.
+//
+// Deprecated: do not use.
 func (c *gtmServiceClient) CreateIdea(ctx context.Context, req *connect.Request[v1.CreateIdeaRequest]) (*connect.Response[v1.CreateIdeaResponse], error) {
 	return c.createIdea.CallUnary(ctx, req)
 }
 
 // UpdateIdea calls reliant.v1.GtmService.UpdateIdea.
+//
+// Deprecated: do not use.
 func (c *gtmServiceClient) UpdateIdea(ctx context.Context, req *connect.Request[v1.UpdateIdeaRequest]) (*connect.Response[v1.UpdateIdeaResponse], error) {
 	return c.updateIdea.CallUnary(ctx, req)
 }
 
 // SetIdeaStatus calls reliant.v1.GtmService.SetIdeaStatus.
+//
+// Deprecated: do not use.
 func (c *gtmServiceClient) SetIdeaStatus(ctx context.Context, req *connect.Request[v1.SetIdeaStatusRequest]) (*connect.Response[v1.SetIdeaStatusResponse], error) {
 	return c.setIdeaStatus.CallUnary(ctx, req)
 }
@@ -790,6 +1504,26 @@ func (c *gtmServiceClient) UpdatePositioning(ctx context.Context, req *connect.R
 	return c.updatePositioning.CallUnary(ctx, req)
 }
 
+// ListPositioningRevisions calls reliant.v1.GtmService.ListPositioningRevisions.
+func (c *gtmServiceClient) ListPositioningRevisions(ctx context.Context, req *connect.Request[v1.ListPositioningRevisionsRequest]) (*connect.Response[v1.ListPositioningRevisionsResponse], error) {
+	return c.listPositioningRevisions.CallUnary(ctx, req)
+}
+
+// RestorePositioningRevision calls reliant.v1.GtmService.RestorePositioningRevision.
+func (c *gtmServiceClient) RestorePositioningRevision(ctx context.Context, req *connect.Request[v1.RestorePositioningRevisionRequest]) (*connect.Response[v1.RestorePositioningRevisionResponse], error) {
+	return c.restorePositioningRevision.CallUnary(ctx, req)
+}
+
+// GetFirstPartySources calls reliant.v1.GtmService.GetFirstPartySources.
+func (c *gtmServiceClient) GetFirstPartySources(ctx context.Context, req *connect.Request[v1.GetFirstPartySourcesRequest]) (*connect.Response[v1.GetFirstPartySourcesResponse], error) {
+	return c.getFirstPartySources.CallUnary(ctx, req)
+}
+
+// UpdateFirstPartySources calls reliant.v1.GtmService.UpdateFirstPartySources.
+func (c *gtmServiceClient) UpdateFirstPartySources(ctx context.Context, req *connect.Request[v1.UpdateFirstPartySourcesRequest]) (*connect.Response[v1.UpdateFirstPartySourcesResponse], error) {
+	return c.updateFirstPartySources.CallUnary(ctx, req)
+}
+
 // ListClaims calls reliant.v1.GtmService.ListClaims.
 func (c *gtmServiceClient) ListClaims(ctx context.Context, req *connect.Request[v1.ListClaimsRequest]) (*connect.Response[v1.ListClaimsResponse], error) {
 	return c.listClaims.CallUnary(ctx, req)
@@ -803,6 +1537,216 @@ func (c *gtmServiceClient) UpsertClaim(ctx context.Context, req *connect.Request
 // CheckClaims calls reliant.v1.GtmService.CheckClaims.
 func (c *gtmServiceClient) CheckClaims(ctx context.Context, req *connect.Request[v1.CheckClaimsRequest]) (*connect.Response[v1.CheckClaimsResponse], error) {
 	return c.checkClaims.CallUnary(ctx, req)
+}
+
+// ListCampaignWorkflows calls reliant.v1.GtmService.ListCampaignWorkflows.
+func (c *gtmServiceClient) ListCampaignWorkflows(ctx context.Context, req *connect.Request[v1.ListCampaignWorkflowsRequest]) (*connect.Response[v1.ListCampaignWorkflowsResponse], error) {
+	return c.listCampaignWorkflows.CallUnary(ctx, req)
+}
+
+// ListCampaignTemplates calls reliant.v1.GtmService.ListCampaignTemplates.
+func (c *gtmServiceClient) ListCampaignTemplates(ctx context.Context, req *connect.Request[v1.ListCampaignTemplatesRequest]) (*connect.Response[v1.ListCampaignTemplatesResponse], error) {
+	return c.listCampaignTemplates.CallUnary(ctx, req)
+}
+
+// UpsertCampaignTemplate calls reliant.v1.GtmService.UpsertCampaignTemplate.
+func (c *gtmServiceClient) UpsertCampaignTemplate(ctx context.Context, req *connect.Request[v1.UpsertCampaignTemplateRequest]) (*connect.Response[v1.UpsertCampaignTemplateResponse], error) {
+	return c.upsertCampaignTemplate.CallUnary(ctx, req)
+}
+
+// ApplyCampaignTemplate calls reliant.v1.GtmService.ApplyCampaignTemplate.
+func (c *gtmServiceClient) ApplyCampaignTemplate(ctx context.Context, req *connect.Request[v1.ApplyCampaignTemplateRequest]) (*connect.Response[v1.ApplyCampaignTemplateResponse], error) {
+	return c.applyCampaignTemplate.CallUnary(ctx, req)
+}
+
+// ListCampaignSteps calls reliant.v1.GtmService.ListCampaignSteps.
+func (c *gtmServiceClient) ListCampaignSteps(ctx context.Context, req *connect.Request[v1.ListCampaignStepsRequest]) (*connect.Response[v1.ListCampaignStepsResponse], error) {
+	return c.listCampaignSteps.CallUnary(ctx, req)
+}
+
+// LinkCampaignWorkflow calls reliant.v1.GtmService.LinkCampaignWorkflow.
+func (c *gtmServiceClient) LinkCampaignWorkflow(ctx context.Context, req *connect.Request[v1.LinkCampaignWorkflowRequest]) (*connect.Response[v1.LinkCampaignWorkflowResponse], error) {
+	return c.linkCampaignWorkflow.CallUnary(ctx, req)
+}
+
+// UpdateCampaignStep calls reliant.v1.GtmService.UpdateCampaignStep.
+func (c *gtmServiceClient) UpdateCampaignStep(ctx context.Context, req *connect.Request[v1.UpdateCampaignStepRequest]) (*connect.Response[v1.UpdateCampaignStepResponse], error) {
+	return c.updateCampaignStep.CallUnary(ctx, req)
+}
+
+// UnlinkCampaignWorkflow calls reliant.v1.GtmService.UnlinkCampaignWorkflow.
+func (c *gtmServiceClient) UnlinkCampaignWorkflow(ctx context.Context, req *connect.Request[v1.UnlinkCampaignWorkflowRequest]) (*connect.Response[v1.UnlinkCampaignWorkflowResponse], error) {
+	return c.unlinkCampaignWorkflow.CallUnary(ctx, req)
+}
+
+// ListWorkflowTemplates calls reliant.v1.GtmService.ListWorkflowTemplates.
+func (c *gtmServiceClient) ListWorkflowTemplates(ctx context.Context, req *connect.Request[v1.ListWorkflowTemplatesRequest]) (*connect.Response[v1.ListWorkflowTemplatesResponse], error) {
+	return c.listWorkflowTemplates.CallUnary(ctx, req)
+}
+
+// GetWorkflowTemplate calls reliant.v1.GtmService.GetWorkflowTemplate.
+func (c *gtmServiceClient) GetWorkflowTemplate(ctx context.Context, req *connect.Request[v1.GetWorkflowTemplateRequest]) (*connect.Response[v1.GetWorkflowTemplateResponse], error) {
+	return c.getWorkflowTemplate.CallUnary(ctx, req)
+}
+
+// UpsertWorkflowTemplate calls reliant.v1.GtmService.UpsertWorkflowTemplate.
+func (c *gtmServiceClient) UpsertWorkflowTemplate(ctx context.Context, req *connect.Request[v1.UpsertWorkflowTemplateRequest]) (*connect.Response[v1.UpsertWorkflowTemplateResponse], error) {
+	return c.upsertWorkflowTemplate.CallUnary(ctx, req)
+}
+
+// ReorderCampaignSteps calls reliant.v1.GtmService.ReorderCampaignSteps.
+func (c *gtmServiceClient) ReorderCampaignSteps(ctx context.Context, req *connect.Request[v1.ReorderCampaignStepsRequest]) (*connect.Response[v1.ReorderCampaignStepsResponse], error) {
+	return c.reorderCampaignSteps.CallUnary(ctx, req)
+}
+
+// AddCampaignStep calls reliant.v1.GtmService.AddCampaignStep.
+func (c *gtmServiceClient) AddCampaignStep(ctx context.Context, req *connect.Request[v1.AddCampaignStepRequest]) (*connect.Response[v1.AddCampaignStepResponse], error) {
+	return c.addCampaignStep.CallUnary(ctx, req)
+}
+
+// GetStyleGuides calls reliant.v1.GtmService.GetStyleGuides.
+func (c *gtmServiceClient) GetStyleGuides(ctx context.Context, req *connect.Request[v1.GetStyleGuidesRequest]) (*connect.Response[v1.GetStyleGuidesResponse], error) {
+	return c.getStyleGuides.CallUnary(ctx, req)
+}
+
+// UpdateStyleGuide calls reliant.v1.GtmService.UpdateStyleGuide.
+func (c *gtmServiceClient) UpdateStyleGuide(ctx context.Context, req *connect.Request[v1.UpdateStyleGuideRequest]) (*connect.Response[v1.UpdateStyleGuideResponse], error) {
+	return c.updateStyleGuide.CallUnary(ctx, req)
+}
+
+// ListAngles calls reliant.v1.GtmService.ListAngles.
+func (c *gtmServiceClient) ListAngles(ctx context.Context, req *connect.Request[v1.ListAnglesRequest]) (*connect.Response[v1.ListAnglesResponse], error) {
+	return c.listAngles.CallUnary(ctx, req)
+}
+
+// GetAngle calls reliant.v1.GtmService.GetAngle.
+func (c *gtmServiceClient) GetAngle(ctx context.Context, req *connect.Request[v1.GetAngleRequest]) (*connect.Response[v1.GetAngleResponse], error) {
+	return c.getAngle.CallUnary(ctx, req)
+}
+
+// CreateAngle calls reliant.v1.GtmService.CreateAngle.
+func (c *gtmServiceClient) CreateAngle(ctx context.Context, req *connect.Request[v1.CreateAngleRequest]) (*connect.Response[v1.CreateAngleResponse], error) {
+	return c.createAngle.CallUnary(ctx, req)
+}
+
+// UpdateAngle calls reliant.v1.GtmService.UpdateAngle.
+func (c *gtmServiceClient) UpdateAngle(ctx context.Context, req *connect.Request[v1.UpdateAngleRequest]) (*connect.Response[v1.UpdateAngleResponse], error) {
+	return c.updateAngle.CallUnary(ctx, req)
+}
+
+// SetCampaignDefaultAngle calls reliant.v1.GtmService.SetCampaignDefaultAngle.
+func (c *gtmServiceClient) SetCampaignDefaultAngle(ctx context.Context, req *connect.Request[v1.SetCampaignDefaultAngleRequest]) (*connect.Response[v1.SetCampaignDefaultAngleResponse], error) {
+	return c.setCampaignDefaultAngle.CallUnary(ctx, req)
+}
+
+// GetDraftingBrief calls reliant.v1.GtmService.GetDraftingBrief.
+func (c *gtmServiceClient) GetDraftingBrief(ctx context.Context, req *connect.Request[v1.GetDraftingBriefRequest]) (*connect.Response[v1.GetDraftingBriefResponse], error) {
+	return c.getDraftingBrief.CallUnary(ctx, req)
+}
+
+// GetCampaignDefaultAngle calls reliant.v1.GtmService.GetCampaignDefaultAngle.
+func (c *gtmServiceClient) GetCampaignDefaultAngle(ctx context.Context, req *connect.Request[v1.GetCampaignDefaultAngleRequest]) (*connect.Response[v1.GetCampaignDefaultAngleResponse], error) {
+	return c.getCampaignDefaultAngle.CallUnary(ctx, req)
+}
+
+// GetApprovalSettings calls reliant.v1.GtmService.GetApprovalSettings.
+func (c *gtmServiceClient) GetApprovalSettings(ctx context.Context, req *connect.Request[v1.GetApprovalSettingsRequest]) (*connect.Response[v1.GetApprovalSettingsResponse], error) {
+	return c.getApprovalSettings.CallUnary(ctx, req)
+}
+
+// SetAutoRulesPaused calls reliant.v1.GtmService.SetAutoRulesPaused.
+func (c *gtmServiceClient) SetAutoRulesPaused(ctx context.Context, req *connect.Request[v1.SetAutoRulesPausedRequest]) (*connect.Response[v1.SetAutoRulesPausedResponse], error) {
+	return c.setAutoRulesPaused.CallUnary(ctx, req)
+}
+
+// SetAutoSendCaps calls reliant.v1.GtmService.SetAutoSendCaps.
+func (c *gtmServiceClient) SetAutoSendCaps(ctx context.Context, req *connect.Request[v1.SetAutoSendCapsRequest]) (*connect.Response[v1.SetAutoSendCapsResponse], error) {
+	return c.setAutoSendCaps.CallUnary(ctx, req)
+}
+
+// CreateAutoRule calls reliant.v1.GtmService.CreateAutoRule.
+func (c *gtmServiceClient) CreateAutoRule(ctx context.Context, req *connect.Request[v1.CreateAutoRuleRequest]) (*connect.Response[v1.CreateAutoRuleResponse], error) {
+	return c.createAutoRule.CallUnary(ctx, req)
+}
+
+// UpdateAutoRule calls reliant.v1.GtmService.UpdateAutoRule.
+func (c *gtmServiceClient) UpdateAutoRule(ctx context.Context, req *connect.Request[v1.UpdateAutoRuleRequest]) (*connect.Response[v1.UpdateAutoRuleResponse], error) {
+	return c.updateAutoRule.CallUnary(ctx, req)
+}
+
+// DeleteAutoRule calls reliant.v1.GtmService.DeleteAutoRule.
+func (c *gtmServiceClient) DeleteAutoRule(ctx context.Context, req *connect.Request[v1.DeleteAutoRuleRequest]) (*connect.Response[v1.DeleteAutoRuleResponse], error) {
+	return c.deleteAutoRule.CallUnary(ctx, req)
+}
+
+// ListSuppressions calls reliant.v1.GtmService.ListSuppressions.
+func (c *gtmServiceClient) ListSuppressions(ctx context.Context, req *connect.Request[v1.ListSuppressionsRequest]) (*connect.Response[v1.ListSuppressionsResponse], error) {
+	return c.listSuppressions.CallUnary(ctx, req)
+}
+
+// AddSuppression calls reliant.v1.GtmService.AddSuppression.
+func (c *gtmServiceClient) AddSuppression(ctx context.Context, req *connect.Request[v1.AddSuppressionRequest]) (*connect.Response[v1.AddSuppressionResponse], error) {
+	return c.addSuppression.CallUnary(ctx, req)
+}
+
+// RemoveSuppression calls reliant.v1.GtmService.RemoveSuppression.
+func (c *gtmServiceClient) RemoveSuppression(ctx context.Context, req *connect.Request[v1.RemoveSuppressionRequest]) (*connect.Response[v1.RemoveSuppressionResponse], error) {
+	return c.removeSuppression.CallUnary(ctx, req)
+}
+
+// ListAutoActions calls reliant.v1.GtmService.ListAutoActions.
+func (c *gtmServiceClient) ListAutoActions(ctx context.Context, req *connect.Request[v1.ListAutoActionsRequest]) (*connect.Response[v1.ListAutoActionsResponse], error) {
+	return c.listAutoActions.CallUnary(ctx, req)
+}
+
+// GetItemThread calls reliant.v1.GtmService.GetItemThread.
+func (c *gtmServiceClient) GetItemThread(ctx context.Context, req *connect.Request[v1.GetItemThreadRequest]) (*connect.Response[v1.GetItemThreadResponse], error) {
+	return c.getItemThread.CallUnary(ctx, req)
+}
+
+// DismissItemResponse calls reliant.v1.GtmService.DismissItemResponse.
+func (c *gtmServiceClient) DismissItemResponse(ctx context.Context, req *connect.Request[v1.DismissItemResponseRequest]) (*connect.Response[v1.DismissItemResponseResponse], error) {
+	return c.dismissItemResponse.CallUnary(ctx, req)
+}
+
+// ListAccounts calls reliant.v1.GtmService.ListAccounts.
+func (c *gtmServiceClient) ListAccounts(ctx context.Context, req *connect.Request[v1.ListAccountsRequest]) (*connect.Response[v1.ListAccountsResponse], error) {
+	return c.listAccounts.CallUnary(ctx, req)
+}
+
+// UpsertAccount calls reliant.v1.GtmService.UpsertAccount.
+func (c *gtmServiceClient) UpsertAccount(ctx context.Context, req *connect.Request[v1.UpsertAccountRequest]) (*connect.Response[v1.UpsertAccountResponse], error) {
+	return c.upsertAccount.CallUnary(ctx, req)
+}
+
+// ListContacts calls reliant.v1.GtmService.ListContacts.
+func (c *gtmServiceClient) ListContacts(ctx context.Context, req *connect.Request[v1.ListContactsRequest]) (*connect.Response[v1.ListContactsResponse], error) {
+	return c.listContacts.CallUnary(ctx, req)
+}
+
+// UpsertContact calls reliant.v1.GtmService.UpsertContact.
+func (c *gtmServiceClient) UpsertContact(ctx context.Context, req *connect.Request[v1.UpsertContactRequest]) (*connect.Response[v1.UpsertContactResponse], error) {
+	return c.upsertContact.CallUnary(ctx, req)
+}
+
+// DeleteContact calls reliant.v1.GtmService.DeleteContact.
+func (c *gtmServiceClient) DeleteContact(ctx context.Context, req *connect.Request[v1.DeleteContactRequest]) (*connect.Response[v1.DeleteContactResponse], error) {
+	return c.deleteContact.CallUnary(ctx, req)
+}
+
+// AddContactsToCampaign calls reliant.v1.GtmService.AddContactsToCampaign.
+func (c *gtmServiceClient) AddContactsToCampaign(ctx context.Context, req *connect.Request[v1.AddContactsToCampaignRequest]) (*connect.Response[v1.AddContactsToCampaignResponse], error) {
+	return c.addContactsToCampaign.CallUnary(ctx, req)
+}
+
+// SetCampaignContactStatus calls reliant.v1.GtmService.SetCampaignContactStatus.
+func (c *gtmServiceClient) SetCampaignContactStatus(ctx context.Context, req *connect.Request[v1.SetCampaignContactStatusRequest]) (*connect.Response[v1.SetCampaignContactStatusResponse], error) {
+	return c.setCampaignContactStatus.CallUnary(ctx, req)
+}
+
+// ImportContactsCSV calls reliant.v1.GtmService.ImportContactsCSV.
+func (c *gtmServiceClient) ImportContactsCSV(ctx context.Context, req *connect.Request[v1.ImportContactsCSVRequest]) (*connect.Response[v1.ImportContactsCSVResponse], error) {
+	return c.importContactsCSV.CallUnary(ctx, req)
 }
 
 // GtmServiceHandler is an implementation of the reliant.v1.GtmService service.
@@ -819,14 +1763,17 @@ type GtmServiceHandler interface {
 	// (truncated says when the list was cut; ListCampaigns with strategy_id
 	// pages through all of them).
 	GetStrategy(context.Context, *connect.Request[v1.GetStrategyRequest]) (*connect.Response[v1.GetStrategyResponse], error)
-	// CreateStrategy adds a strategy. An agent creates DRAFT strategies only;
-	// a person may create one in any status (unset: DRAFT).
+	// CreateStrategy adds a strategy. Its source (AGENT or HUMAN) and creator
+	// are the caller's. An agent creates PROPOSED strategies only; a person
+	// may create one in any status (unset: PROPOSED). A strategy drawn from the
+	// strategy library names its entry (library_key) and answers that entry's
+	// tailor_questions (tailor_answers).
 	CreateStrategy(context.Context, *connect.Request[v1.CreateStrategyRequest]) (*connect.Response[v1.CreateStrategyResponse], error)
 	// UpdateStrategy edits a strategy or moves its status. Unset fields are
-	// left alone. An agent edits DRAFT strategies only and never changes a
-	// status; only a person moves a strategy to ACTIVE, DONE or ARCHIVED, or
-	// edits one that is not DRAFT (PermissionDenied for an agent). Several
-	// strategies may be ACTIVE at once.
+	// left alone. An agent edits PROPOSED strategies only, and may withdraw
+	// an agent's proposal (ARCHIVED), never a person's; only a person moves a strategy to ACTIVE, REJECTED or
+	// DONE, or edits one that is not PROPOSED (PermissionDenied for an agent).
+	// Several strategies may be ACTIVE at once.
 	UpdateStrategy(context.Context, *connect.Request[v1.UpdateStrategyRequest]) (*connect.Response[v1.UpdateStrategyResponse], error)
 	// ListChannels lists the org's channels by key. An allowlisted org with no
 	// channel yet is given the default set on its first List or Get (blog,
@@ -855,6 +1802,14 @@ type GtmServiceHandler interface {
 	// of an INTEGRATED channel's integration (PermissionDenied for an agent). A
 	// new key the org already holds is AlreadyExists.
 	UpdateChannel(context.Context, *connect.Request[v1.UpdateChannelRequest]) (*connect.Response[v1.UpdateChannelResponse], error)
+	// ListGmailSendAs lists the addresses a Gmail connection can send as (its
+	// primary address and its "Send mail as" aliases, with each one's
+	// verification), for a person choosing a channel's from_address. It reads
+	// the caller's OWN connection (the channel's connection_id, else
+	// connection_id, else the caller's default Gmail connection) through the
+	// caller's own credential, read-only. A person's (PermissionDenied for an
+	// agent).
+	ListGmailSendAs(context.Context, *connect.Request[v1.ListGmailSendAsRequest]) (*connect.Response[v1.ListGmailSendAsResponse], error)
 	// ListAssets lists the files attached to an item or a campaign (exactly
 	// one of the two), newest first. Metadata only.
 	ListAssets(context.Context, *connect.Request[v1.ListAssetsRequest]) (*connect.Response[v1.ListAssetsResponse], error)
@@ -893,49 +1848,78 @@ type GtmServiceHandler interface {
 	GetAssetDownload(context.Context, *connect.Request[v1.GetAssetDownloadRequest]) (*connect.Response[v1.GetAssetDownloadResponse], error)
 	// ListStrategyLibrary lists the strategy library: the generic idea bank
 	// embedded in Reliant, read-only and the same for every allowlisted org (an
-	// org's own strategies and ideas are its rows). By category then name, paged;
+	// org's own strategies are its rows). By category then name, paged;
 	// with diverse, a spread across categories instead (see the request).
 	ListStrategyLibrary(context.Context, *connect.Request[v1.ListStrategyLibraryRequest]) (*connect.Response[v1.ListStrategyLibraryResponse], error)
 	// GetStrategyLibraryEntry returns one entry of the embedded idea bank by key
 	// (NotFound for a key the bank does not hold).
 	GetStrategyLibraryEntry(context.Context, *connect.Request[v1.GetStrategyLibraryEntryRequest]) (*connect.Response[v1.GetStrategyLibraryEntryResponse], error)
-	// UseLibraryStrategy makes a DRAFT strategy from an entry of the embedded
-	// idea bank: name, goal (from its summary_md and objective), target metric
-	// (from its kpis), category and library_key. With create_first_campaign it also makes a
+	// UseLibraryStrategy makes a PROPOSED strategy from an entry of the embedded
+	// strategy library: name, goal (from its summary_md and objective), target
+	// metric (from its kpis), category, library_key, suggested_workflow_md and
+	// the request's tailor_answers. With create_first_campaign it also makes a
 	// first DRAFT campaign under it (campaign_name, or the entry's name), whose
 	// planned_channel_ids are the org's ACTIVE channels that fit the entry: a
 	// channel whose channel_types share a type with the entry's channel_types,
 	// or whose key equals one of them. A person or an agent may call it.
 	UseLibraryStrategy(context.Context, *connect.Request[v1.UseLibraryStrategyRequest]) (*connect.Response[v1.UseLibraryStrategyResponse], error)
 	// ListIdeas lists the org's ideas, newest first.
+	// Deprecated: ideas are folded into strategies; answers Unimplemented.
+	// The gtm_ideas cleanup PR removes it (a breaking change that needs
+	// approval) or keeps it as a reserved stub.
+	//
+	// Deprecated: do not use.
 	ListIdeas(context.Context, *connect.Request[v1.ListIdeasRequest]) (*connect.Response[v1.ListIdeasResponse], error)
 	// GetIdea returns one idea.
+	// Deprecated: ideas are folded into strategies; answers Unimplemented.
+	// The gtm_ideas cleanup PR removes it (a breaking change that needs
+	// approval) or keeps it as a reserved stub.
+	//
+	// Deprecated: do not use.
 	GetIdea(context.Context, *connect.Request[v1.GetIdeaRequest]) (*connect.Response[v1.GetIdeaResponse], error)
 	// CreateIdea adds a PROPOSED idea. Its source (AGENT or HUMAN) and creator
 	// are the caller's. An idea drawn from the idea bank names its entry
 	// (library_key) and answers that entry's tailor_questions
 	// (tailor_answers).
+	// Deprecated: ideas are folded into strategies; answers Unimplemented.
+	// The gtm_ideas cleanup PR removes it (a breaking change that needs
+	// approval) or keeps it as a reserved stub.
+	//
+	// Deprecated: do not use.
 	CreateIdea(context.Context, *connect.Request[v1.CreateIdeaRequest]) (*connect.Response[v1.CreateIdeaResponse], error)
 	// UpdateIdea edits an idea's content and campaign link. Unset fields are
 	// left alone. Its status moves only through SetIdeaStatus.
+	// Deprecated: ideas are folded into strategies; answers Unimplemented.
+	// The gtm_ideas cleanup PR removes it (a breaking change that needs
+	// approval) or keeps it as a reserved stub.
+	//
+	// Deprecated: do not use.
 	UpdateIdea(context.Context, *connect.Request[v1.UpdateIdeaRequest]) (*connect.Response[v1.UpdateIdeaResponse], error)
 	// SetIdeaStatus moves an idea: PROPOSED -> ACCEPTED -> DONE, or to
 	// REJECTED. ACCEPTED and REJECTED are a person's decision.
+	// Deprecated: ideas are folded into strategies; answers Unimplemented.
+	// The gtm_ideas cleanup PR removes it (a breaking change that needs
+	// approval) or keeps it as a reserved stub.
+	//
+	// Deprecated: do not use.
 	SetIdeaStatus(context.Context, *connect.Request[v1.SetIdeaStatusRequest]) (*connect.Response[v1.SetIdeaStatusResponse], error)
 	// ListCampaigns lists the org's campaigns, newest first.
 	ListCampaigns(context.Context, *connect.Request[v1.ListCampaignsRequest]) (*connect.Response[v1.ListCampaignsResponse], error)
-	// GetCampaign returns one campaign with the ideas and items linked to it,
-	// at most 200 of each (truncated says when either list was cut; ListIdeas
-	// and ListItems with campaign_id page through all of them), and its
+	// GetCampaign returns one campaign with the items linked to it, at most 200
+	// (truncated says when the list was cut; ListItems with campaign_id pages
+	// through all of them), and its
 	// coverage: what it planned (planned_channel_ids x planned_formats) against
 	// what its items are, counted by status, over ALL its items.
 	GetCampaign(context.Context, *connect.Request[v1.GetCampaignRequest]) (*connect.Response[v1.GetCampaignResponse], error)
-	// CreateCampaign adds a campaign under a strategy of the org, DRAFT unless
-	// the request says otherwise. Every planned channel id must be a channel of
-	// the org (NotFound otherwise).
+	// CreateCampaign adds a campaign, under a strategy of the org or none, DRAFT
+	// unless the request says otherwise. Every planned channel id must be a channel of
+	// the org (NotFound otherwise). An agent creates DRAFT campaigns only
+	// (PermissionDenied otherwise): a person activates.
 	CreateCampaign(context.Context, *connect.Request[v1.CreateCampaignRequest]) (*connect.Response[v1.CreateCampaignResponse], error)
 	// UpdateCampaign edits a campaign. Unset fields are left alone. It may move
-	// the campaign to another strategy of the same org.
+	// the campaign to another strategy of the same org, or take it off one. A
+	// campaign's status is a person's: an agent that sets status to anything but
+	// the stored one is PermissionDenied.
 	UpdateCampaign(context.Context, *connect.Request[v1.UpdateCampaignRequest]) (*connect.Response[v1.UpdateCampaignResponse], error)
 	// ListItems lists the org's items. With a scheduled range it is the
 	// calendar: the items scheduled inside [scheduled_from, scheduled_to),
@@ -978,8 +1962,25 @@ type GtmServiceHandler interface {
 	// gets an empty one at revision 0.
 	GetPositioning(context.Context, *connect.Request[v1.GetPositioningRequest]) (*connect.Response[v1.GetPositioningResponse], error)
 	// UpdatePositioning replaces the org's positioning. expected_revision 0
-	// creates it.
+	// creates it. An agent changes a non-empty field a person last wrote only
+	// with confirmed_by_person.
 	UpdatePositioning(context.Context, *connect.Request[v1.UpdatePositioningRequest]) (*connect.Response[v1.UpdatePositioningResponse], error)
+	// ListPositioningRevisions lists the positioning's recorded revisions,
+	// newest first: each whole, with who wrote it.
+	ListPositioningRevisions(context.Context, *connect.Request[v1.ListPositioningRevisionsRequest]) (*connect.Response[v1.ListPositioningRevisionsResponse], error)
+	// RestorePositioningRevision writes a recorded revision back as a NEW
+	// revision, as the caller: a person's act. expected_revision is the
+	// current revision the caller read; a stale one is Aborted, so nobody's
+	// later edit is overwritten.
+	RestorePositioningRevision(context.Context, *connect.Request[v1.RestorePositioningRevisionRequest]) (*connect.Response[v1.RestorePositioningRevisionResponse], error)
+	// GetFirstPartySources returns the org's own domains and repos: where a
+	// SOURCED claim's evidence must be. An org that has none gets empty lists
+	// at revision 0, and nothing can be SOURCED until a person sets them.
+	GetFirstPartySources(context.Context, *connect.Request[v1.GetFirstPartySourcesRequest]) (*connect.Response[v1.GetFirstPartySourcesResponse], error)
+	// UpdateFirstPartySources replaces the org's own domains and repos: a
+	// person's act (an agent or access token is PermissionDenied).
+	// expected_revision 0 creates them; a stale one is Aborted.
+	UpdateFirstPartySources(context.Context, *connect.Request[v1.UpdateFirstPartySourcesRequest]) (*connect.Response[v1.UpdateFirstPartySourcesResponse], error)
 	// ListClaims lists the org's claims registry.
 	ListClaims(context.Context, *connect.Request[v1.ListClaimsRequest]) (*connect.Response[v1.ListClaimsResponse], error)
 	// UpsertClaim adds an UNVERIFIED claim (id empty) or changes one (id set,
@@ -991,14 +1992,176 @@ type GtmServiceHandler interface {
 	//   - Setting status VERIFIED is a person's act and needs the evidence
 	//     (source_url and source_kind; a COMPARISON needs a PRIMARY_THIRD_PARTY
 	//     source); the verifier and time are the caller's and now.
-	//   - An agent creates UNVERIFIED claims and edits UNVERIFIED claims only.
-	//     It never changes a VERIFIED or RETIRED claim in any field (status,
-	//     source_url, source_kind, expires_or_recheck_at, notes):
-	//     PermissionDenied.
+	//   - Setting status SOURCED needs concrete first-party evidence: a
+	//     source_url that is https and, for a repo link, a commit-pinned
+	//     permalink (a full 40-hex SHA, a file and a line range), a source_kind
+	//     (CODE, DOCS, PRICING_CATALOG or PRODUCT_PAGE) and an excerpt.
+	//   - An agent creates and edits UNVERIFIED and SOURCED claims only, and
+	//     every claim it writes carries a source (source_url, or a citation in
+	//     notes). It never sets VERIFIED or RETIRED, and never changes a
+	//     VERIFIED or RETIRED claim in any field: PermissionDenied.
 	UpsertClaim(context.Context, *connect.Request[v1.UpsertClaimRequest]) (*connect.Response[v1.UpsertClaimResponse], error)
 	// CheckClaims finds the candidate claims in a text (markdown) and matches
 	// each against the org's registry. Nothing is stored.
 	CheckClaims(context.Context, *connect.Request[v1.CheckClaimsRequest]) (*connect.Response[v1.CheckClaimsResponse], error)
+	// ListCampaignWorkflows lists the workflows linked to a campaign
+	// (gtm_workflows.proto), each with whether an activation is enabled and
+	// how its latest firing went. The run itself is linked for the
+	// workflow's owner only.
+	ListCampaignWorkflows(context.Context, *connect.Request[v1.ListCampaignWorkflowsRequest]) (*connect.Response[v1.ListCampaignWorkflowsResponse], error)
+	// ListCampaignTemplates lists the org's campaign templates by key. An org
+	// with none of the seeded ones (outreach, blog-post) is given them on its
+	// first template read or use. Declared NO_SIDE_EFFECTS though that read
+	// seeds: the seed is idempotent (ON CONFLICT DO NOTHING), as ListChannels'.
+	ListCampaignTemplates(context.Context, *connect.Request[v1.ListCampaignTemplatesRequest]) (*connect.Response[v1.ListCampaignTemplatesResponse], error)
+	// UpsertCampaignTemplate creates a template (expected_revision 0) or
+	// replaces the org's template with that key whole. A person's act: an
+	// agent is PermissionDenied.
+	UpsertCampaignTemplate(context.Context, *connect.Request[v1.UpsertCampaignTemplateRequest]) (*connect.Response[v1.UpsertCampaignTemplateResponse], error)
+	// ApplyCampaignTemplate gives a campaign with no steps the template's
+	// steps, all TODO (an agent may, as CreateCampaign's template_key does). A
+	// campaign that already has steps is FailedPrecondition; a template key
+	// the org does not hold is NotFound.
+	ApplyCampaignTemplate(context.Context, *connect.Request[v1.ApplyCampaignTemplateRequest]) (*connect.Response[v1.ApplyCampaignTemplateResponse], error)
+	// ListCampaignSteps lists a campaign's steps in order, each with its
+	// derived progress counter.
+	ListCampaignSteps(context.Context, *connect.Request[v1.ListCampaignStepsRequest]) (*connect.Response[v1.ListCampaignStepsResponse], error)
+	// LinkCampaignWorkflow links one of the caller's readable saved workflows
+	// to a campaign. A workflow with no org is given the campaign's; one of
+	// another org is FailedPrecondition. Linking never enables it. A workflow
+	// already linked to the campaign returns that link (created false).
+	LinkCampaignWorkflow(context.Context, *connect.Request[v1.LinkCampaignWorkflowRequest]) (*connect.Response[v1.LinkCampaignWorkflowResponse], error)
+	// UpdateCampaignStep edits a step. Unset fields are left alone. An agent
+	// only moves a TODO or DOING step forward (TODO -> DOING, TODO -> DONE,
+	// DOING -> DONE) and sets its note. A step's title, description and kind,
+	// a TODO or SKIPPED status, and any change to a DONE or SKIPPED step
+	// (reopening it, or its note) are a person's (PermissionDenied).
+	UpdateCampaignStep(context.Context, *connect.Request[v1.UpdateCampaignStepRequest]) (*connect.Response[v1.UpdateCampaignStepResponse], error)
+	// UnlinkCampaignWorkflow removes a workflow's link to a campaign. The
+	// workflow and its activations are untouched.
+	UnlinkCampaignWorkflow(context.Context, *connect.Request[v1.UnlinkCampaignWorkflowRequest]) (*connect.Response[v1.UnlinkCampaignWorkflowResponse], error)
+	// ListWorkflowTemplates lists the org's workflow templates by key,
+	// seeding the defaults first.
+	ListWorkflowTemplates(context.Context, *connect.Request[v1.ListWorkflowTemplatesRequest]) (*connect.Response[v1.ListWorkflowTemplatesResponse], error)
+	// GetWorkflowTemplate returns one template by key, seeding as
+	// ListWorkflowTemplates does.
+	GetWorkflowTemplate(context.Context, *connect.Request[v1.GetWorkflowTemplateRequest]) (*connect.Response[v1.GetWorkflowTemplateResponse], error)
+	// UpsertWorkflowTemplate creates a template (id empty) or changes one.
+	// A person's act: an agent is PermissionDenied. The definition must be
+	// workflow YAML that declares inputs.campaign_id.
+	UpsertWorkflowTemplate(context.Context, *connect.Request[v1.UpsertWorkflowTemplateRequest]) (*connect.Response[v1.UpsertWorkflowTemplateResponse], error)
+	// ReorderCampaignSteps puts a campaign's steps in a new order: every step,
+	// each once, at the revision read. A person's act: an agent is
+	// PermissionDenied.
+	ReorderCampaignSteps(context.Context, *connect.Request[v1.ReorderCampaignStepsRequest]) (*connect.Response[v1.ReorderCampaignStepsResponse], error)
+	// AddCampaignStep adds a TODO step at the end of a campaign's order (at
+	// most 50 per campaign: ResourceExhausted). A person's act: an agent is
+	// PermissionDenied.
+	AddCampaignStep(context.Context, *connect.Request[v1.AddCampaignStepRequest]) (*connect.Response[v1.AddCampaignStepResponse], error)
+	// GetStyleGuides lists the org's style guides: its voice, each channel's
+	// tone, each format's style and each angle's.
+	GetStyleGuides(context.Context, *connect.Request[v1.GetStyleGuidesRequest]) (*connect.Response[v1.GetStyleGuidesResponse], error)
+	// UpdateStyleGuide creates (expected_revision 0) or replaces the org's
+	// guide for one scope. A person's act: an agent is PermissionDenied (it
+	// proposes style rules instead).
+	UpdateStyleGuide(context.Context, *connect.Request[v1.UpdateStyleGuideRequest]) (*connect.Response[v1.UpdateStyleGuideResponse], error)
+	// ListAngles lists the org's messaging angles by key.
+	ListAngles(context.Context, *connect.Request[v1.ListAnglesRequest]) (*connect.Response[v1.ListAnglesResponse], error)
+	// GetAngle returns one angle with its proof facts.
+	GetAngle(context.Context, *connect.Request[v1.GetAngleRequest]) (*connect.Response[v1.GetAngleResponse], error)
+	// CreateAngle adds an angle. An agent adds DRAFT angles only; a key the org
+	// holds is AlreadyExists, a claim it does not hold NotFound.
+	CreateAngle(context.Context, *connect.Request[v1.CreateAngleRequest]) (*connect.Response[v1.CreateAngleResponse], error)
+	// UpdateAngle edits an angle. Unset fields are left alone. An agent edits
+	// DRAFT angles only and never changes an angle's status; ACTIVE and
+	// ARCHIVED are a person's (PermissionDenied).
+	UpdateAngle(context.Context, *connect.Request[v1.UpdateAngleRequest]) (*connect.Response[v1.UpdateAngleResponse], error)
+	// SetCampaignDefaultAngle sets (or, with an empty angle_id, clears) the
+	// angle a campaign's items are drafted under when they name none, at the
+	// pick's revision read. An agent may only while the campaign is DRAFT; on
+	// any other campaign it is PermissionDenied, and a person applies the
+	// change.
+	SetCampaignDefaultAngle(context.Context, *connect.Request[v1.SetCampaignDefaultAngleRequest]) (*connect.Response[v1.SetCampaignDefaultAngleResponse], error)
+	// GetDraftingBrief assembles what a draft is written from: the org's
+	// guides (ORG, then CHANNEL, FORMAT and ANGLE), the angle with its proof
+	// facts, the positioning, the channel, and what limits apply. Agents read
+	// it before drafting; the web shows it as "What the agent sees".
+	GetDraftingBrief(context.Context, *connect.Request[v1.GetDraftingBriefRequest]) (*connect.Response[v1.GetDraftingBriefResponse], error)
+	// GetCampaignDefaultAngle returns a campaign's default angle and the
+	// pick's revision (what SetCampaignDefaultAngle names).
+	GetCampaignDefaultAngle(context.Context, *connect.Request[v1.GetCampaignDefaultAngleRequest]) (*connect.Response[v1.GetCampaignDefaultAngleResponse], error)
+	// GetApprovalSettings returns the kill switch and every rule.
+	GetApprovalSettings(context.Context, *connect.Request[v1.GetApprovalSettingsRequest]) (*connect.Response[v1.GetApprovalSettingsResponse], error)
+	// SetAutoRulesPaused flips the org's kill switch: paused stops every
+	// auto rule at once, checked at the moment each would act.
+	SetAutoRulesPaused(context.Context, *connect.Request[v1.SetAutoRulesPausedRequest]) (*connect.Response[v1.SetAutoRulesPausedResponse], error)
+	// SetAutoSendCaps sets the org's auto-send caps: at most hourly_cap per
+	// rolling hour and daily_cap per rolling day, across every rule.
+	SetAutoSendCaps(context.Context, *connect.Request[v1.SetAutoSendCapsRequest]) (*connect.Response[v1.SetAutoSendCapsResponse], error)
+	// CreateAutoRule adds a rule, off unless enabled is set. Whoever sets a
+	// rule's current revision is the approver of record of what it does.
+	CreateAutoRule(context.Context, *connect.Request[v1.CreateAutoRuleRequest]) (*connect.Response[v1.CreateAutoRuleResponse], error)
+	// UpdateAutoRule replaces a rule's settings (its kind is fixed). The
+	// revision moves, so a send evaluated under the old one is refused.
+	UpdateAutoRule(context.Context, *connect.Request[v1.UpdateAutoRuleRequest]) (*connect.Response[v1.UpdateAutoRuleResponse], error)
+	// DeleteAutoRule removes a rule. Its audit rows stay.
+	DeleteAutoRule(context.Context, *connect.Request[v1.DeleteAutoRuleRequest]) (*connect.Response[v1.DeleteAutoRuleResponse], error)
+	// ListSuppressions lists the org's suppression (opt-out) list.
+	ListSuppressions(context.Context, *connect.Request[v1.ListSuppressionsRequest]) (*connect.Response[v1.ListSuppressionsResponse], error)
+	// AddSuppression adds an address, or a bare domain, to the list. An
+	// auto-send to it is refused. Adding one already there is a no-op.
+	AddSuppression(context.Context, *connect.Request[v1.AddSuppressionRequest]) (*connect.Response[v1.AddSuppressionResponse], error)
+	// RemoveSuppression takes an entry off the list.
+	RemoveSuppression(context.Context, *connect.Request[v1.RemoveSuppressionRequest]) (*connect.Response[v1.RemoveSuppressionResponse], error)
+	// ListAutoActions lists what the org's rules approved or sent in the
+	// last days (newest first): the audit.
+	ListAutoActions(context.Context, *connect.Request[v1.ListAutoActionsRequest]) (*connect.Response[v1.ListAutoActionsResponse], error)
+	// GetItemThread returns a sent email's stored thread, oldest message
+	// first, and its reply state. With refresh, and only for the person who
+	// sent it, it first reads the thread from their own Gmail connection
+	// (read-only), stores the messages it has not seen and recomputes
+	// needs_response; anyone else gets the stored copy and refresh_note. A
+	// view by the sender also fills in the thread id of an email sent before
+	// threads were recorded. Not idempotent: a refresh stores what it reads.
+	GetItemThread(context.Context, *connect.Request[v1.GetItemThreadRequest]) (*connect.Response[v1.GetItemThreadResponse], error)
+	// DismissItemResponse is a person's "no response needed" on a sent
+	// email: needs_response clears until a newer reply arrives. A person's
+	// (PermissionDenied for an agent).
+	DismissItemResponse(context.Context, *connect.Request[v1.DismissItemResponseRequest]) (*connect.Response[v1.DismissItemResponseResponse], error)
+	// ListAccounts lists the org's accounts (companies), newest first, each
+	// flagged suppressed when its domain is on the suppression list.
+	ListAccounts(context.Context, *connect.Request[v1.ListAccountsRequest]) (*connect.Response[v1.ListAccountsResponse], error)
+	// UpsertAccount creates an account (no id, expected_revision 0) or
+	// replaces one at the revision read. A domain another account of the org
+	// holds is AlreadyExists.
+	UpsertAccount(context.Context, *connect.Request[v1.UpsertAccountRequest]) (*connect.Response[v1.UpsertAccountResponse], error)
+	// ListContacts lists the org's contacts, newest first, each flagged
+	// suppressed when computed so. Naming a campaign lists its contacts, each
+	// with its status there; status filters within that campaign (and needs
+	// it).
+	ListContacts(context.Context, *connect.Request[v1.ListContactsRequest]) (*connect.Response[v1.ListContactsResponse], error)
+	// UpsertContact creates a contact (no id, expected_revision 0) or replaces
+	// one at the revision read. An address another contact of the org holds
+	// is AlreadyExists.
+	UpsertContact(context.Context, *connect.Request[v1.UpsertContactRequest]) (*connect.Response[v1.UpsertContactResponse], error)
+	// DeleteContact hard-deletes a contact and its campaign rows, unlinks its
+	// items, removes its address from the unsent ones' recipients, and with
+	// suppress, or when an item held by a send in doubt still names the
+	// address (held_item_ids), puts it on the suppression list. A person's
+	// act: an agent is PermissionDenied.
+	DeleteContact(context.Context, *connect.Request[v1.DeleteContactRequest]) (*connect.Response[v1.DeleteContactResponse], error)
+	// AddContactsToCampaign adds contacts of the org to a campaign, NEW; one
+	// already in it is left as it is.
+	AddContactsToCampaign(context.Context, *connect.Request[v1.AddContactsToCampaignRequest]) (*connect.Response[v1.AddContactsToCampaignResponse], error)
+	// SetCampaignContactStatus sets a contact's status in a campaign. An agent
+	// sets RESEARCHED (from NEW) or NOT_A_FIT with a reason (before SENT), and
+	// nothing else; MEETING, and any move out of SENT, REPLIED or MEETING, are
+	// a person's (PermissionDenied).
+	SetCampaignContactStatus(context.Context, *connect.Request[v1.SetCampaignContactStatusRequest]) (*connect.Response[v1.SetCampaignContactStatusResponse], error)
+	// ImportContactsCSV upserts contacts (and their accounts) from a CSV of at
+	// most 1000 rows, by email, then by company and name, and reports each
+	// row. A person's act: an agent is PermissionDenied.
+	ImportContactsCSV(context.Context, *connect.Request[v1.ImportContactsCSVRequest]) (*connect.Response[v1.ImportContactsCSVResponse], error)
 }
 
 // NewGtmServiceHandler builds an HTTP handler from the service implementation. It returns the path
@@ -1065,6 +2228,13 @@ func NewGtmServiceHandler(svc GtmServiceHandler, opts ...connect.HandlerOption) 
 		GtmServiceUpdateChannelProcedure,
 		svc.UpdateChannel,
 		connect.WithSchema(gtmServiceMethods.ByName("UpdateChannel")),
+		connect.WithHandlerOptions(opts...),
+	)
+	gtmServiceListGmailSendAsHandler := connect.NewUnaryHandler(
+		GtmServiceListGmailSendAsProcedure,
+		svc.ListGmailSendAs,
+		connect.WithSchema(gtmServiceMethods.ByName("ListGmailSendAs")),
+		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
 		connect.WithHandlerOptions(opts...),
 	)
 	gtmServiceListAssetsHandler := connect.NewUnaryHandler(
@@ -1228,6 +2398,32 @@ func NewGtmServiceHandler(svc GtmServiceHandler, opts ...connect.HandlerOption) 
 		connect.WithSchema(gtmServiceMethods.ByName("UpdatePositioning")),
 		connect.WithHandlerOptions(opts...),
 	)
+	gtmServiceListPositioningRevisionsHandler := connect.NewUnaryHandler(
+		GtmServiceListPositioningRevisionsProcedure,
+		svc.ListPositioningRevisions,
+		connect.WithSchema(gtmServiceMethods.ByName("ListPositioningRevisions")),
+		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+		connect.WithHandlerOptions(opts...),
+	)
+	gtmServiceRestorePositioningRevisionHandler := connect.NewUnaryHandler(
+		GtmServiceRestorePositioningRevisionProcedure,
+		svc.RestorePositioningRevision,
+		connect.WithSchema(gtmServiceMethods.ByName("RestorePositioningRevision")),
+		connect.WithHandlerOptions(opts...),
+	)
+	gtmServiceGetFirstPartySourcesHandler := connect.NewUnaryHandler(
+		GtmServiceGetFirstPartySourcesProcedure,
+		svc.GetFirstPartySources,
+		connect.WithSchema(gtmServiceMethods.ByName("GetFirstPartySources")),
+		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+		connect.WithHandlerOptions(opts...),
+	)
+	gtmServiceUpdateFirstPartySourcesHandler := connect.NewUnaryHandler(
+		GtmServiceUpdateFirstPartySourcesProcedure,
+		svc.UpdateFirstPartySources,
+		connect.WithSchema(gtmServiceMethods.ByName("UpdateFirstPartySources")),
+		connect.WithHandlerOptions(opts...),
+	)
 	gtmServiceListClaimsHandler := connect.NewUnaryHandler(
 		GtmServiceListClaimsProcedure,
 		svc.ListClaims,
@@ -1246,6 +2442,271 @@ func NewGtmServiceHandler(svc GtmServiceHandler, opts ...connect.HandlerOption) 
 		svc.CheckClaims,
 		connect.WithSchema(gtmServiceMethods.ByName("CheckClaims")),
 		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+		connect.WithHandlerOptions(opts...),
+	)
+	gtmServiceListCampaignWorkflowsHandler := connect.NewUnaryHandler(
+		GtmServiceListCampaignWorkflowsProcedure,
+		svc.ListCampaignWorkflows,
+		connect.WithSchema(gtmServiceMethods.ByName("ListCampaignWorkflows")),
+		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+		connect.WithHandlerOptions(opts...),
+	)
+	gtmServiceListCampaignTemplatesHandler := connect.NewUnaryHandler(
+		GtmServiceListCampaignTemplatesProcedure,
+		svc.ListCampaignTemplates,
+		connect.WithSchema(gtmServiceMethods.ByName("ListCampaignTemplates")),
+		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+		connect.WithHandlerOptions(opts...),
+	)
+	gtmServiceUpsertCampaignTemplateHandler := connect.NewUnaryHandler(
+		GtmServiceUpsertCampaignTemplateProcedure,
+		svc.UpsertCampaignTemplate,
+		connect.WithSchema(gtmServiceMethods.ByName("UpsertCampaignTemplate")),
+		connect.WithHandlerOptions(opts...),
+	)
+	gtmServiceApplyCampaignTemplateHandler := connect.NewUnaryHandler(
+		GtmServiceApplyCampaignTemplateProcedure,
+		svc.ApplyCampaignTemplate,
+		connect.WithSchema(gtmServiceMethods.ByName("ApplyCampaignTemplate")),
+		connect.WithHandlerOptions(opts...),
+	)
+	gtmServiceListCampaignStepsHandler := connect.NewUnaryHandler(
+		GtmServiceListCampaignStepsProcedure,
+		svc.ListCampaignSteps,
+		connect.WithSchema(gtmServiceMethods.ByName("ListCampaignSteps")),
+		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+		connect.WithHandlerOptions(opts...),
+	)
+	gtmServiceLinkCampaignWorkflowHandler := connect.NewUnaryHandler(
+		GtmServiceLinkCampaignWorkflowProcedure,
+		svc.LinkCampaignWorkflow,
+		connect.WithSchema(gtmServiceMethods.ByName("LinkCampaignWorkflow")),
+		connect.WithHandlerOptions(opts...),
+	)
+	gtmServiceUpdateCampaignStepHandler := connect.NewUnaryHandler(
+		GtmServiceUpdateCampaignStepProcedure,
+		svc.UpdateCampaignStep,
+		connect.WithSchema(gtmServiceMethods.ByName("UpdateCampaignStep")),
+		connect.WithHandlerOptions(opts...),
+	)
+	gtmServiceUnlinkCampaignWorkflowHandler := connect.NewUnaryHandler(
+		GtmServiceUnlinkCampaignWorkflowProcedure,
+		svc.UnlinkCampaignWorkflow,
+		connect.WithSchema(gtmServiceMethods.ByName("UnlinkCampaignWorkflow")),
+		connect.WithHandlerOptions(opts...),
+	)
+	gtmServiceListWorkflowTemplatesHandler := connect.NewUnaryHandler(
+		GtmServiceListWorkflowTemplatesProcedure,
+		svc.ListWorkflowTemplates,
+		connect.WithSchema(gtmServiceMethods.ByName("ListWorkflowTemplates")),
+		connect.WithHandlerOptions(opts...),
+	)
+	gtmServiceGetWorkflowTemplateHandler := connect.NewUnaryHandler(
+		GtmServiceGetWorkflowTemplateProcedure,
+		svc.GetWorkflowTemplate,
+		connect.WithSchema(gtmServiceMethods.ByName("GetWorkflowTemplate")),
+		connect.WithHandlerOptions(opts...),
+	)
+	gtmServiceUpsertWorkflowTemplateHandler := connect.NewUnaryHandler(
+		GtmServiceUpsertWorkflowTemplateProcedure,
+		svc.UpsertWorkflowTemplate,
+		connect.WithSchema(gtmServiceMethods.ByName("UpsertWorkflowTemplate")),
+		connect.WithHandlerOptions(opts...),
+	)
+	gtmServiceReorderCampaignStepsHandler := connect.NewUnaryHandler(
+		GtmServiceReorderCampaignStepsProcedure,
+		svc.ReorderCampaignSteps,
+		connect.WithSchema(gtmServiceMethods.ByName("ReorderCampaignSteps")),
+		connect.WithHandlerOptions(opts...),
+	)
+	gtmServiceAddCampaignStepHandler := connect.NewUnaryHandler(
+		GtmServiceAddCampaignStepProcedure,
+		svc.AddCampaignStep,
+		connect.WithSchema(gtmServiceMethods.ByName("AddCampaignStep")),
+		connect.WithHandlerOptions(opts...),
+	)
+	gtmServiceGetStyleGuidesHandler := connect.NewUnaryHandler(
+		GtmServiceGetStyleGuidesProcedure,
+		svc.GetStyleGuides,
+		connect.WithSchema(gtmServiceMethods.ByName("GetStyleGuides")),
+		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+		connect.WithHandlerOptions(opts...),
+	)
+	gtmServiceUpdateStyleGuideHandler := connect.NewUnaryHandler(
+		GtmServiceUpdateStyleGuideProcedure,
+		svc.UpdateStyleGuide,
+		connect.WithSchema(gtmServiceMethods.ByName("UpdateStyleGuide")),
+		connect.WithHandlerOptions(opts...),
+	)
+	gtmServiceListAnglesHandler := connect.NewUnaryHandler(
+		GtmServiceListAnglesProcedure,
+		svc.ListAngles,
+		connect.WithSchema(gtmServiceMethods.ByName("ListAngles")),
+		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+		connect.WithHandlerOptions(opts...),
+	)
+	gtmServiceGetAngleHandler := connect.NewUnaryHandler(
+		GtmServiceGetAngleProcedure,
+		svc.GetAngle,
+		connect.WithSchema(gtmServiceMethods.ByName("GetAngle")),
+		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+		connect.WithHandlerOptions(opts...),
+	)
+	gtmServiceCreateAngleHandler := connect.NewUnaryHandler(
+		GtmServiceCreateAngleProcedure,
+		svc.CreateAngle,
+		connect.WithSchema(gtmServiceMethods.ByName("CreateAngle")),
+		connect.WithHandlerOptions(opts...),
+	)
+	gtmServiceUpdateAngleHandler := connect.NewUnaryHandler(
+		GtmServiceUpdateAngleProcedure,
+		svc.UpdateAngle,
+		connect.WithSchema(gtmServiceMethods.ByName("UpdateAngle")),
+		connect.WithHandlerOptions(opts...),
+	)
+	gtmServiceSetCampaignDefaultAngleHandler := connect.NewUnaryHandler(
+		GtmServiceSetCampaignDefaultAngleProcedure,
+		svc.SetCampaignDefaultAngle,
+		connect.WithSchema(gtmServiceMethods.ByName("SetCampaignDefaultAngle")),
+		connect.WithHandlerOptions(opts...),
+	)
+	gtmServiceGetDraftingBriefHandler := connect.NewUnaryHandler(
+		GtmServiceGetDraftingBriefProcedure,
+		svc.GetDraftingBrief,
+		connect.WithSchema(gtmServiceMethods.ByName("GetDraftingBrief")),
+		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+		connect.WithHandlerOptions(opts...),
+	)
+	gtmServiceGetCampaignDefaultAngleHandler := connect.NewUnaryHandler(
+		GtmServiceGetCampaignDefaultAngleProcedure,
+		svc.GetCampaignDefaultAngle,
+		connect.WithSchema(gtmServiceMethods.ByName("GetCampaignDefaultAngle")),
+		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+		connect.WithHandlerOptions(opts...),
+	)
+	gtmServiceGetApprovalSettingsHandler := connect.NewUnaryHandler(
+		GtmServiceGetApprovalSettingsProcedure,
+		svc.GetApprovalSettings,
+		connect.WithSchema(gtmServiceMethods.ByName("GetApprovalSettings")),
+		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+		connect.WithHandlerOptions(opts...),
+	)
+	gtmServiceSetAutoRulesPausedHandler := connect.NewUnaryHandler(
+		GtmServiceSetAutoRulesPausedProcedure,
+		svc.SetAutoRulesPaused,
+		connect.WithSchema(gtmServiceMethods.ByName("SetAutoRulesPaused")),
+		connect.WithHandlerOptions(opts...),
+	)
+	gtmServiceSetAutoSendCapsHandler := connect.NewUnaryHandler(
+		GtmServiceSetAutoSendCapsProcedure,
+		svc.SetAutoSendCaps,
+		connect.WithSchema(gtmServiceMethods.ByName("SetAutoSendCaps")),
+		connect.WithHandlerOptions(opts...),
+	)
+	gtmServiceCreateAutoRuleHandler := connect.NewUnaryHandler(
+		GtmServiceCreateAutoRuleProcedure,
+		svc.CreateAutoRule,
+		connect.WithSchema(gtmServiceMethods.ByName("CreateAutoRule")),
+		connect.WithHandlerOptions(opts...),
+	)
+	gtmServiceUpdateAutoRuleHandler := connect.NewUnaryHandler(
+		GtmServiceUpdateAutoRuleProcedure,
+		svc.UpdateAutoRule,
+		connect.WithSchema(gtmServiceMethods.ByName("UpdateAutoRule")),
+		connect.WithHandlerOptions(opts...),
+	)
+	gtmServiceDeleteAutoRuleHandler := connect.NewUnaryHandler(
+		GtmServiceDeleteAutoRuleProcedure,
+		svc.DeleteAutoRule,
+		connect.WithSchema(gtmServiceMethods.ByName("DeleteAutoRule")),
+		connect.WithHandlerOptions(opts...),
+	)
+	gtmServiceListSuppressionsHandler := connect.NewUnaryHandler(
+		GtmServiceListSuppressionsProcedure,
+		svc.ListSuppressions,
+		connect.WithSchema(gtmServiceMethods.ByName("ListSuppressions")),
+		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+		connect.WithHandlerOptions(opts...),
+	)
+	gtmServiceAddSuppressionHandler := connect.NewUnaryHandler(
+		GtmServiceAddSuppressionProcedure,
+		svc.AddSuppression,
+		connect.WithSchema(gtmServiceMethods.ByName("AddSuppression")),
+		connect.WithHandlerOptions(opts...),
+	)
+	gtmServiceRemoveSuppressionHandler := connect.NewUnaryHandler(
+		GtmServiceRemoveSuppressionProcedure,
+		svc.RemoveSuppression,
+		connect.WithSchema(gtmServiceMethods.ByName("RemoveSuppression")),
+		connect.WithHandlerOptions(opts...),
+	)
+	gtmServiceListAutoActionsHandler := connect.NewUnaryHandler(
+		GtmServiceListAutoActionsProcedure,
+		svc.ListAutoActions,
+		connect.WithSchema(gtmServiceMethods.ByName("ListAutoActions")),
+		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+		connect.WithHandlerOptions(opts...),
+	)
+	gtmServiceGetItemThreadHandler := connect.NewUnaryHandler(
+		GtmServiceGetItemThreadProcedure,
+		svc.GetItemThread,
+		connect.WithSchema(gtmServiceMethods.ByName("GetItemThread")),
+		connect.WithHandlerOptions(opts...),
+	)
+	gtmServiceDismissItemResponseHandler := connect.NewUnaryHandler(
+		GtmServiceDismissItemResponseProcedure,
+		svc.DismissItemResponse,
+		connect.WithSchema(gtmServiceMethods.ByName("DismissItemResponse")),
+		connect.WithHandlerOptions(opts...),
+	)
+	gtmServiceListAccountsHandler := connect.NewUnaryHandler(
+		GtmServiceListAccountsProcedure,
+		svc.ListAccounts,
+		connect.WithSchema(gtmServiceMethods.ByName("ListAccounts")),
+		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+		connect.WithHandlerOptions(opts...),
+	)
+	gtmServiceUpsertAccountHandler := connect.NewUnaryHandler(
+		GtmServiceUpsertAccountProcedure,
+		svc.UpsertAccount,
+		connect.WithSchema(gtmServiceMethods.ByName("UpsertAccount")),
+		connect.WithHandlerOptions(opts...),
+	)
+	gtmServiceListContactsHandler := connect.NewUnaryHandler(
+		GtmServiceListContactsProcedure,
+		svc.ListContacts,
+		connect.WithSchema(gtmServiceMethods.ByName("ListContacts")),
+		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+		connect.WithHandlerOptions(opts...),
+	)
+	gtmServiceUpsertContactHandler := connect.NewUnaryHandler(
+		GtmServiceUpsertContactProcedure,
+		svc.UpsertContact,
+		connect.WithSchema(gtmServiceMethods.ByName("UpsertContact")),
+		connect.WithHandlerOptions(opts...),
+	)
+	gtmServiceDeleteContactHandler := connect.NewUnaryHandler(
+		GtmServiceDeleteContactProcedure,
+		svc.DeleteContact,
+		connect.WithSchema(gtmServiceMethods.ByName("DeleteContact")),
+		connect.WithHandlerOptions(opts...),
+	)
+	gtmServiceAddContactsToCampaignHandler := connect.NewUnaryHandler(
+		GtmServiceAddContactsToCampaignProcedure,
+		svc.AddContactsToCampaign,
+		connect.WithSchema(gtmServiceMethods.ByName("AddContactsToCampaign")),
+		connect.WithHandlerOptions(opts...),
+	)
+	gtmServiceSetCampaignContactStatusHandler := connect.NewUnaryHandler(
+		GtmServiceSetCampaignContactStatusProcedure,
+		svc.SetCampaignContactStatus,
+		connect.WithSchema(gtmServiceMethods.ByName("SetCampaignContactStatus")),
+		connect.WithHandlerOptions(opts...),
+	)
+	gtmServiceImportContactsCSVHandler := connect.NewUnaryHandler(
+		GtmServiceImportContactsCSVProcedure,
+		svc.ImportContactsCSV,
+		connect.WithSchema(gtmServiceMethods.ByName("ImportContactsCSV")),
 		connect.WithHandlerOptions(opts...),
 	)
 	return "/reliant.v1.GtmService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -1268,6 +2729,8 @@ func NewGtmServiceHandler(svc GtmServiceHandler, opts ...connect.HandlerOption) 
 			gtmServiceCreateChannelHandler.ServeHTTP(w, r)
 		case GtmServiceUpdateChannelProcedure:
 			gtmServiceUpdateChannelHandler.ServeHTTP(w, r)
+		case GtmServiceListGmailSendAsProcedure:
+			gtmServiceListGmailSendAsHandler.ServeHTTP(w, r)
 		case GtmServiceListAssetsProcedure:
 			gtmServiceListAssetsHandler.ServeHTTP(w, r)
 		case GtmServiceGetAssetProcedure:
@@ -1318,12 +2781,104 @@ func NewGtmServiceHandler(svc GtmServiceHandler, opts ...connect.HandlerOption) 
 			gtmServiceGetPositioningHandler.ServeHTTP(w, r)
 		case GtmServiceUpdatePositioningProcedure:
 			gtmServiceUpdatePositioningHandler.ServeHTTP(w, r)
+		case GtmServiceListPositioningRevisionsProcedure:
+			gtmServiceListPositioningRevisionsHandler.ServeHTTP(w, r)
+		case GtmServiceRestorePositioningRevisionProcedure:
+			gtmServiceRestorePositioningRevisionHandler.ServeHTTP(w, r)
+		case GtmServiceGetFirstPartySourcesProcedure:
+			gtmServiceGetFirstPartySourcesHandler.ServeHTTP(w, r)
+		case GtmServiceUpdateFirstPartySourcesProcedure:
+			gtmServiceUpdateFirstPartySourcesHandler.ServeHTTP(w, r)
 		case GtmServiceListClaimsProcedure:
 			gtmServiceListClaimsHandler.ServeHTTP(w, r)
 		case GtmServiceUpsertClaimProcedure:
 			gtmServiceUpsertClaimHandler.ServeHTTP(w, r)
 		case GtmServiceCheckClaimsProcedure:
 			gtmServiceCheckClaimsHandler.ServeHTTP(w, r)
+		case GtmServiceListCampaignWorkflowsProcedure:
+			gtmServiceListCampaignWorkflowsHandler.ServeHTTP(w, r)
+		case GtmServiceListCampaignTemplatesProcedure:
+			gtmServiceListCampaignTemplatesHandler.ServeHTTP(w, r)
+		case GtmServiceUpsertCampaignTemplateProcedure:
+			gtmServiceUpsertCampaignTemplateHandler.ServeHTTP(w, r)
+		case GtmServiceApplyCampaignTemplateProcedure:
+			gtmServiceApplyCampaignTemplateHandler.ServeHTTP(w, r)
+		case GtmServiceListCampaignStepsProcedure:
+			gtmServiceListCampaignStepsHandler.ServeHTTP(w, r)
+		case GtmServiceLinkCampaignWorkflowProcedure:
+			gtmServiceLinkCampaignWorkflowHandler.ServeHTTP(w, r)
+		case GtmServiceUpdateCampaignStepProcedure:
+			gtmServiceUpdateCampaignStepHandler.ServeHTTP(w, r)
+		case GtmServiceUnlinkCampaignWorkflowProcedure:
+			gtmServiceUnlinkCampaignWorkflowHandler.ServeHTTP(w, r)
+		case GtmServiceListWorkflowTemplatesProcedure:
+			gtmServiceListWorkflowTemplatesHandler.ServeHTTP(w, r)
+		case GtmServiceGetWorkflowTemplateProcedure:
+			gtmServiceGetWorkflowTemplateHandler.ServeHTTP(w, r)
+		case GtmServiceUpsertWorkflowTemplateProcedure:
+			gtmServiceUpsertWorkflowTemplateHandler.ServeHTTP(w, r)
+		case GtmServiceReorderCampaignStepsProcedure:
+			gtmServiceReorderCampaignStepsHandler.ServeHTTP(w, r)
+		case GtmServiceAddCampaignStepProcedure:
+			gtmServiceAddCampaignStepHandler.ServeHTTP(w, r)
+		case GtmServiceGetStyleGuidesProcedure:
+			gtmServiceGetStyleGuidesHandler.ServeHTTP(w, r)
+		case GtmServiceUpdateStyleGuideProcedure:
+			gtmServiceUpdateStyleGuideHandler.ServeHTTP(w, r)
+		case GtmServiceListAnglesProcedure:
+			gtmServiceListAnglesHandler.ServeHTTP(w, r)
+		case GtmServiceGetAngleProcedure:
+			gtmServiceGetAngleHandler.ServeHTTP(w, r)
+		case GtmServiceCreateAngleProcedure:
+			gtmServiceCreateAngleHandler.ServeHTTP(w, r)
+		case GtmServiceUpdateAngleProcedure:
+			gtmServiceUpdateAngleHandler.ServeHTTP(w, r)
+		case GtmServiceSetCampaignDefaultAngleProcedure:
+			gtmServiceSetCampaignDefaultAngleHandler.ServeHTTP(w, r)
+		case GtmServiceGetDraftingBriefProcedure:
+			gtmServiceGetDraftingBriefHandler.ServeHTTP(w, r)
+		case GtmServiceGetCampaignDefaultAngleProcedure:
+			gtmServiceGetCampaignDefaultAngleHandler.ServeHTTP(w, r)
+		case GtmServiceGetApprovalSettingsProcedure:
+			gtmServiceGetApprovalSettingsHandler.ServeHTTP(w, r)
+		case GtmServiceSetAutoRulesPausedProcedure:
+			gtmServiceSetAutoRulesPausedHandler.ServeHTTP(w, r)
+		case GtmServiceSetAutoSendCapsProcedure:
+			gtmServiceSetAutoSendCapsHandler.ServeHTTP(w, r)
+		case GtmServiceCreateAutoRuleProcedure:
+			gtmServiceCreateAutoRuleHandler.ServeHTTP(w, r)
+		case GtmServiceUpdateAutoRuleProcedure:
+			gtmServiceUpdateAutoRuleHandler.ServeHTTP(w, r)
+		case GtmServiceDeleteAutoRuleProcedure:
+			gtmServiceDeleteAutoRuleHandler.ServeHTTP(w, r)
+		case GtmServiceListSuppressionsProcedure:
+			gtmServiceListSuppressionsHandler.ServeHTTP(w, r)
+		case GtmServiceAddSuppressionProcedure:
+			gtmServiceAddSuppressionHandler.ServeHTTP(w, r)
+		case GtmServiceRemoveSuppressionProcedure:
+			gtmServiceRemoveSuppressionHandler.ServeHTTP(w, r)
+		case GtmServiceListAutoActionsProcedure:
+			gtmServiceListAutoActionsHandler.ServeHTTP(w, r)
+		case GtmServiceGetItemThreadProcedure:
+			gtmServiceGetItemThreadHandler.ServeHTTP(w, r)
+		case GtmServiceDismissItemResponseProcedure:
+			gtmServiceDismissItemResponseHandler.ServeHTTP(w, r)
+		case GtmServiceListAccountsProcedure:
+			gtmServiceListAccountsHandler.ServeHTTP(w, r)
+		case GtmServiceUpsertAccountProcedure:
+			gtmServiceUpsertAccountHandler.ServeHTTP(w, r)
+		case GtmServiceListContactsProcedure:
+			gtmServiceListContactsHandler.ServeHTTP(w, r)
+		case GtmServiceUpsertContactProcedure:
+			gtmServiceUpsertContactHandler.ServeHTTP(w, r)
+		case GtmServiceDeleteContactProcedure:
+			gtmServiceDeleteContactHandler.ServeHTTP(w, r)
+		case GtmServiceAddContactsToCampaignProcedure:
+			gtmServiceAddContactsToCampaignHandler.ServeHTTP(w, r)
+		case GtmServiceSetCampaignContactStatusProcedure:
+			gtmServiceSetCampaignContactStatusHandler.ServeHTTP(w, r)
+		case GtmServiceImportContactsCSVProcedure:
+			gtmServiceImportContactsCSVHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -1367,6 +2922,10 @@ func (UnimplementedGtmServiceHandler) CreateChannel(context.Context, *connect.Re
 
 func (UnimplementedGtmServiceHandler) UpdateChannel(context.Context, *connect.Request[v1.UpdateChannelRequest]) (*connect.Response[v1.UpdateChannelResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.UpdateChannel is not implemented"))
+}
+
+func (UnimplementedGtmServiceHandler) ListGmailSendAs(context.Context, *connect.Request[v1.ListGmailSendAsRequest]) (*connect.Response[v1.ListGmailSendAsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.ListGmailSendAs is not implemented"))
 }
 
 func (UnimplementedGtmServiceHandler) ListAssets(context.Context, *connect.Request[v1.ListAssetsRequest]) (*connect.Response[v1.ListAssetsResponse], error) {
@@ -1469,6 +3028,22 @@ func (UnimplementedGtmServiceHandler) UpdatePositioning(context.Context, *connec
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.UpdatePositioning is not implemented"))
 }
 
+func (UnimplementedGtmServiceHandler) ListPositioningRevisions(context.Context, *connect.Request[v1.ListPositioningRevisionsRequest]) (*connect.Response[v1.ListPositioningRevisionsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.ListPositioningRevisions is not implemented"))
+}
+
+func (UnimplementedGtmServiceHandler) RestorePositioningRevision(context.Context, *connect.Request[v1.RestorePositioningRevisionRequest]) (*connect.Response[v1.RestorePositioningRevisionResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.RestorePositioningRevision is not implemented"))
+}
+
+func (UnimplementedGtmServiceHandler) GetFirstPartySources(context.Context, *connect.Request[v1.GetFirstPartySourcesRequest]) (*connect.Response[v1.GetFirstPartySourcesResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.GetFirstPartySources is not implemented"))
+}
+
+func (UnimplementedGtmServiceHandler) UpdateFirstPartySources(context.Context, *connect.Request[v1.UpdateFirstPartySourcesRequest]) (*connect.Response[v1.UpdateFirstPartySourcesResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.UpdateFirstPartySources is not implemented"))
+}
+
 func (UnimplementedGtmServiceHandler) ListClaims(context.Context, *connect.Request[v1.ListClaimsRequest]) (*connect.Response[v1.ListClaimsResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.ListClaims is not implemented"))
 }
@@ -1479,4 +3054,172 @@ func (UnimplementedGtmServiceHandler) UpsertClaim(context.Context, *connect.Requ
 
 func (UnimplementedGtmServiceHandler) CheckClaims(context.Context, *connect.Request[v1.CheckClaimsRequest]) (*connect.Response[v1.CheckClaimsResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.CheckClaims is not implemented"))
+}
+
+func (UnimplementedGtmServiceHandler) ListCampaignWorkflows(context.Context, *connect.Request[v1.ListCampaignWorkflowsRequest]) (*connect.Response[v1.ListCampaignWorkflowsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.ListCampaignWorkflows is not implemented"))
+}
+
+func (UnimplementedGtmServiceHandler) ListCampaignTemplates(context.Context, *connect.Request[v1.ListCampaignTemplatesRequest]) (*connect.Response[v1.ListCampaignTemplatesResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.ListCampaignTemplates is not implemented"))
+}
+
+func (UnimplementedGtmServiceHandler) UpsertCampaignTemplate(context.Context, *connect.Request[v1.UpsertCampaignTemplateRequest]) (*connect.Response[v1.UpsertCampaignTemplateResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.UpsertCampaignTemplate is not implemented"))
+}
+
+func (UnimplementedGtmServiceHandler) ApplyCampaignTemplate(context.Context, *connect.Request[v1.ApplyCampaignTemplateRequest]) (*connect.Response[v1.ApplyCampaignTemplateResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.ApplyCampaignTemplate is not implemented"))
+}
+
+func (UnimplementedGtmServiceHandler) ListCampaignSteps(context.Context, *connect.Request[v1.ListCampaignStepsRequest]) (*connect.Response[v1.ListCampaignStepsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.ListCampaignSteps is not implemented"))
+}
+
+func (UnimplementedGtmServiceHandler) LinkCampaignWorkflow(context.Context, *connect.Request[v1.LinkCampaignWorkflowRequest]) (*connect.Response[v1.LinkCampaignWorkflowResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.LinkCampaignWorkflow is not implemented"))
+}
+
+func (UnimplementedGtmServiceHandler) UpdateCampaignStep(context.Context, *connect.Request[v1.UpdateCampaignStepRequest]) (*connect.Response[v1.UpdateCampaignStepResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.UpdateCampaignStep is not implemented"))
+}
+
+func (UnimplementedGtmServiceHandler) UnlinkCampaignWorkflow(context.Context, *connect.Request[v1.UnlinkCampaignWorkflowRequest]) (*connect.Response[v1.UnlinkCampaignWorkflowResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.UnlinkCampaignWorkflow is not implemented"))
+}
+
+func (UnimplementedGtmServiceHandler) ListWorkflowTemplates(context.Context, *connect.Request[v1.ListWorkflowTemplatesRequest]) (*connect.Response[v1.ListWorkflowTemplatesResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.ListWorkflowTemplates is not implemented"))
+}
+
+func (UnimplementedGtmServiceHandler) GetWorkflowTemplate(context.Context, *connect.Request[v1.GetWorkflowTemplateRequest]) (*connect.Response[v1.GetWorkflowTemplateResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.GetWorkflowTemplate is not implemented"))
+}
+
+func (UnimplementedGtmServiceHandler) UpsertWorkflowTemplate(context.Context, *connect.Request[v1.UpsertWorkflowTemplateRequest]) (*connect.Response[v1.UpsertWorkflowTemplateResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.UpsertWorkflowTemplate is not implemented"))
+}
+
+func (UnimplementedGtmServiceHandler) ReorderCampaignSteps(context.Context, *connect.Request[v1.ReorderCampaignStepsRequest]) (*connect.Response[v1.ReorderCampaignStepsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.ReorderCampaignSteps is not implemented"))
+}
+
+func (UnimplementedGtmServiceHandler) AddCampaignStep(context.Context, *connect.Request[v1.AddCampaignStepRequest]) (*connect.Response[v1.AddCampaignStepResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.AddCampaignStep is not implemented"))
+}
+
+func (UnimplementedGtmServiceHandler) GetStyleGuides(context.Context, *connect.Request[v1.GetStyleGuidesRequest]) (*connect.Response[v1.GetStyleGuidesResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.GetStyleGuides is not implemented"))
+}
+
+func (UnimplementedGtmServiceHandler) UpdateStyleGuide(context.Context, *connect.Request[v1.UpdateStyleGuideRequest]) (*connect.Response[v1.UpdateStyleGuideResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.UpdateStyleGuide is not implemented"))
+}
+
+func (UnimplementedGtmServiceHandler) ListAngles(context.Context, *connect.Request[v1.ListAnglesRequest]) (*connect.Response[v1.ListAnglesResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.ListAngles is not implemented"))
+}
+
+func (UnimplementedGtmServiceHandler) GetAngle(context.Context, *connect.Request[v1.GetAngleRequest]) (*connect.Response[v1.GetAngleResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.GetAngle is not implemented"))
+}
+
+func (UnimplementedGtmServiceHandler) CreateAngle(context.Context, *connect.Request[v1.CreateAngleRequest]) (*connect.Response[v1.CreateAngleResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.CreateAngle is not implemented"))
+}
+
+func (UnimplementedGtmServiceHandler) UpdateAngle(context.Context, *connect.Request[v1.UpdateAngleRequest]) (*connect.Response[v1.UpdateAngleResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.UpdateAngle is not implemented"))
+}
+
+func (UnimplementedGtmServiceHandler) SetCampaignDefaultAngle(context.Context, *connect.Request[v1.SetCampaignDefaultAngleRequest]) (*connect.Response[v1.SetCampaignDefaultAngleResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.SetCampaignDefaultAngle is not implemented"))
+}
+
+func (UnimplementedGtmServiceHandler) GetDraftingBrief(context.Context, *connect.Request[v1.GetDraftingBriefRequest]) (*connect.Response[v1.GetDraftingBriefResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.GetDraftingBrief is not implemented"))
+}
+
+func (UnimplementedGtmServiceHandler) GetCampaignDefaultAngle(context.Context, *connect.Request[v1.GetCampaignDefaultAngleRequest]) (*connect.Response[v1.GetCampaignDefaultAngleResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.GetCampaignDefaultAngle is not implemented"))
+}
+
+func (UnimplementedGtmServiceHandler) GetApprovalSettings(context.Context, *connect.Request[v1.GetApprovalSettingsRequest]) (*connect.Response[v1.GetApprovalSettingsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.GetApprovalSettings is not implemented"))
+}
+
+func (UnimplementedGtmServiceHandler) SetAutoRulesPaused(context.Context, *connect.Request[v1.SetAutoRulesPausedRequest]) (*connect.Response[v1.SetAutoRulesPausedResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.SetAutoRulesPaused is not implemented"))
+}
+
+func (UnimplementedGtmServiceHandler) SetAutoSendCaps(context.Context, *connect.Request[v1.SetAutoSendCapsRequest]) (*connect.Response[v1.SetAutoSendCapsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.SetAutoSendCaps is not implemented"))
+}
+
+func (UnimplementedGtmServiceHandler) CreateAutoRule(context.Context, *connect.Request[v1.CreateAutoRuleRequest]) (*connect.Response[v1.CreateAutoRuleResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.CreateAutoRule is not implemented"))
+}
+
+func (UnimplementedGtmServiceHandler) UpdateAutoRule(context.Context, *connect.Request[v1.UpdateAutoRuleRequest]) (*connect.Response[v1.UpdateAutoRuleResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.UpdateAutoRule is not implemented"))
+}
+
+func (UnimplementedGtmServiceHandler) DeleteAutoRule(context.Context, *connect.Request[v1.DeleteAutoRuleRequest]) (*connect.Response[v1.DeleteAutoRuleResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.DeleteAutoRule is not implemented"))
+}
+
+func (UnimplementedGtmServiceHandler) ListSuppressions(context.Context, *connect.Request[v1.ListSuppressionsRequest]) (*connect.Response[v1.ListSuppressionsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.ListSuppressions is not implemented"))
+}
+
+func (UnimplementedGtmServiceHandler) AddSuppression(context.Context, *connect.Request[v1.AddSuppressionRequest]) (*connect.Response[v1.AddSuppressionResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.AddSuppression is not implemented"))
+}
+
+func (UnimplementedGtmServiceHandler) RemoveSuppression(context.Context, *connect.Request[v1.RemoveSuppressionRequest]) (*connect.Response[v1.RemoveSuppressionResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.RemoveSuppression is not implemented"))
+}
+
+func (UnimplementedGtmServiceHandler) ListAutoActions(context.Context, *connect.Request[v1.ListAutoActionsRequest]) (*connect.Response[v1.ListAutoActionsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.ListAutoActions is not implemented"))
+}
+
+func (UnimplementedGtmServiceHandler) GetItemThread(context.Context, *connect.Request[v1.GetItemThreadRequest]) (*connect.Response[v1.GetItemThreadResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.GetItemThread is not implemented"))
+}
+
+func (UnimplementedGtmServiceHandler) DismissItemResponse(context.Context, *connect.Request[v1.DismissItemResponseRequest]) (*connect.Response[v1.DismissItemResponseResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.DismissItemResponse is not implemented"))
+}
+
+func (UnimplementedGtmServiceHandler) ListAccounts(context.Context, *connect.Request[v1.ListAccountsRequest]) (*connect.Response[v1.ListAccountsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.ListAccounts is not implemented"))
+}
+
+func (UnimplementedGtmServiceHandler) UpsertAccount(context.Context, *connect.Request[v1.UpsertAccountRequest]) (*connect.Response[v1.UpsertAccountResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.UpsertAccount is not implemented"))
+}
+
+func (UnimplementedGtmServiceHandler) ListContacts(context.Context, *connect.Request[v1.ListContactsRequest]) (*connect.Response[v1.ListContactsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.ListContacts is not implemented"))
+}
+
+func (UnimplementedGtmServiceHandler) UpsertContact(context.Context, *connect.Request[v1.UpsertContactRequest]) (*connect.Response[v1.UpsertContactResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.UpsertContact is not implemented"))
+}
+
+func (UnimplementedGtmServiceHandler) DeleteContact(context.Context, *connect.Request[v1.DeleteContactRequest]) (*connect.Response[v1.DeleteContactResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.DeleteContact is not implemented"))
+}
+
+func (UnimplementedGtmServiceHandler) AddContactsToCampaign(context.Context, *connect.Request[v1.AddContactsToCampaignRequest]) (*connect.Response[v1.AddContactsToCampaignResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.AddContactsToCampaign is not implemented"))
+}
+
+func (UnimplementedGtmServiceHandler) SetCampaignContactStatus(context.Context, *connect.Request[v1.SetCampaignContactStatusRequest]) (*connect.Response[v1.SetCampaignContactStatusResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.SetCampaignContactStatus is not implemented"))
+}
+
+func (UnimplementedGtmServiceHandler) ImportContactsCSV(context.Context, *connect.Request[v1.ImportContactsCSVRequest]) (*connect.Response[v1.ImportContactsCSVResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.ImportContactsCSV is not implemented"))
 }

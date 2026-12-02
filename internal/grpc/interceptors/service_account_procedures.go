@@ -15,6 +15,7 @@ import (
 // serviceAccountProcedures are the ONLY procedures a service account may
 // call: an org's app principal, a service-account user with no login whose
 // key is an `rlat_` access token (dev-docs/design/reliant-engine.md §4.1, D2;
+<<<<<<< HEAD
 // auth.IsServiceAccount). It is the run, trigger and inbox procedures (and
 // Reliant Engine's, reliant.engine.v1 EngineRunService) whose
 // procedureScopes scope is one a service-account key can hold (runs:start,
@@ -28,6 +29,12 @@ import (
 // per-procedure list is the real gate. Every other rpc billing:read could
 // reach (OrgUsageService, control-plane's billing) stays refused here, and
 // engineusage.Authorize admits a service account on the key scope alone.
+=======
+// auth.IsServiceAccount). It is the run, trigger and inbox procedures whose
+// procedureScopes scope is one a service-account key can hold (runs:start,
+// runs:read, runs:control, triggers:fire, triggers:manage, inbox:read,
+// inbox:manage), and Reliant Engine's end-user management.
+>>>>>>> origin/main
 //
 // It is deny-by-default: a service account calling any other procedure is
 // refused with person_required whatever scopes its key holds, so every new
@@ -70,6 +77,7 @@ var serviceAccountProcedures = map[string]bool{
 	enginev1connect.EngineEndUserServiceListEndUsersProcedure:       true,
 	enginev1connect.EngineEndUserServiceDeleteEndUserProcedure:      true,
 	enginev1connect.EngineEndUserServiceCreateSessionTokenProcedure: true,
+<<<<<<< HEAD
 	// Reliant Engine's runs (reliant.engine.v1): the app principal is who
 	// Engine serves. CancelRun is the app's; deciding an approval never is.
 	enginev1connect.EngineRunServiceStartRunProcedure:        true,
@@ -103,23 +111,31 @@ var serviceAccountProcedures = map[string]bool{
 	// Engine's usage read (billing:read; see above).
 	enginev1connect.EngineUsageServiceGetUsageProcedure:    true,
 	enginev1connect.EngineUsageServiceExportUsageProcedure: true,
+=======
+>>>>>>> origin/main
 }
 
 // requireServiceAccountProcedure refuses a service account a procedure outside
 // serviceAccountProcedures: PermissionDenied with reason person_required.
 // Every other caller passes.
+<<<<<<< HEAD
 //
 // An end-user session token is a service account's credential too. What its
 // own allowlist admitted (endUserProcedures, asked first) it reaches here,
 // which is how it reaches the procedures only an end user may call
 // (endUserOnlyProcedures), never the app key's.
+=======
+>>>>>>> origin/main
 func requireServiceAccountProcedure(procedure string, verified *auth.Verified) error {
 	if !verified.IsServiceAccount() || serviceAccountProcedures[procedure] {
 		return nil
 	}
+<<<<<<< HEAD
 	if _, bound := verified.EndUserID(); bound && endUserProcedures[procedure] {
 		return nil
 	}
+=======
+>>>>>>> origin/main
 	return svcerr.WithReason(svcerr.PermissionDenied(
 		"only a person can call "+strings.TrimPrefix(procedure, "/")+"; service accounts may call only "+
 			allowedServiceAccountProcedures()),
@@ -131,7 +147,11 @@ func requireServiceAccountProcedure(procedure string, verified *auth.Verified) e
 func allowedServiceAccountProcedures() string {
 	names := make([]string, 0, len(serviceAccountProcedures))
 	for p := range serviceAccountProcedures {
+<<<<<<< HEAD
 		names = append(names, strings.TrimPrefix(strings.TrimPrefix(p, "/reliant.v1."), "/reliant."))
+=======
+		names = append(names, strings.TrimPrefix(strings.TrimPrefix(p, "/reliant.v1."), "/"))
+>>>>>>> origin/main
 	}
 	slices.Sort(names)
 	return strings.Join(names, ", ")

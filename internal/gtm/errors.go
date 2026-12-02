@@ -4,6 +4,7 @@ package gtm
 
 import (
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/reliant-labs/forge/pkg/svcerr"
@@ -81,6 +82,35 @@ var (
 	// trims it, which is a content change, so it needs a new approval.
 	ErrEmailNotNormalized = svcerr.FailedPrecondition("the email's subject or body has leading or trailing white space that sending would drop, so it would not go out exactly as approved; save the item again (which trims it) and approve it again")
 
+	// ErrAutoNotApplied is a send or approval no auto rule covers
+	// (FailedPrecondition). *AutoRefusalError names why; the send falls back
+	// to the owner's approval card.
+	ErrAutoNotApplied = svcerr.FailedPrecondition("no auto-approve rule covers this")
+
+	// ErrFromNotSendable is a send whose channel's send-as alias the Gmail
+	// account cannot send as: pending verification, or not one of its
+	// addresses (FailedPrecondition). Gmail's own check refused it before
+	// anything was sent.
+	ErrFromNotSendable = svcerr.FailedPrecondition("the channel's send-as alias is not an address this Gmail account can send as (it is pending verification, or not one of its aliases), so nothing was sent; a person must finish verifying it in Gmail (Settings, Accounts, Send mail as) or change the channel's alias")
+
+	// ErrSendAsAliasesOff is setting a send-as alias on a channel or an
+	// auto-send rule while an operator has turned aliases off on this
+	// server (FailedPrecondition).
+	ErrSendAsAliasesOff = svcerr.FailedPrecondition("sending from a Gmail send-as alias is not turned on for this server, so a channel or rule cannot name one; leave it on the mailbox's own address (an operator turns aliases on with GTM_SEND_AS_ALIAS_ENABLED)")
+
+	// ErrSendAsUnavailable is ListGmailSendAs on a server that cannot read
+	// Gmail settings (Unavailable).
+	ErrSendAsUnavailable = svcerr.Unavailable("listing Gmail send-as addresses is not available on this server")
+
+	// ErrNotSentEmail is a reply-state change (DismissItemResponse) on an
+	// item that is not a SENT email (FailedPrecondition).
+	ErrNotSentEmail = svcerr.FailedPrecondition("the item is not a sent email, so it has no replies")
+
+	// ErrRecipientSuppressed is a send to an email-type item one of whose
+	// recipients is on the org's suppression list (FailedPrecondition):
+	// card or auto, nothing is sent until a person removes the entry.
+	ErrRecipientSuppressed = svcerr.FailedPrecondition("a recipient is on the org's suppression list, so nothing was sent; a person must remove the entry in GTM Settings > Approvals before this email can go to them")
+
 	// ErrAnalyticsFailed is a product-analytics query the client could not
 	// answer (Unavailable). The client's error is logged, never returned.
 	ErrAnalyticsFailed = svcerr.Unavailable("the product analytics query failed")
@@ -92,6 +122,16 @@ var (
 	// ErrSentIsFinal is a change to a SENT item, which is a record
 	// (FailedPrecondition).
 	ErrSentIsFinal = svcerr.FailedPrecondition("a sent item cannot be changed")
+
+	// ErrPersonWritten is an agent's positioning write that would change a
+	// field a person last wrote, without the person's yes
+	// (FailedPrecondition). *PersonWrittenError names the fields.
+	ErrPersonWritten = svcerr.FailedPrecondition("a person wrote this; an agent changes it only once they say yes")
+
+	// ErrNoFirstPartySources is a SOURCED claim in an org whose person has
+	// not set its first-party domains and repos (FailedPrecondition): no
+	// evidence can be first-party yet. An UNVERIFIED claim still can be.
+	ErrNoFirstPartySources = svcerr.FailedPrecondition("a person must set your first-party domains and repos in Positioning & facts first")
 
 	// ErrClaimExists is a claim text the org already holds (AlreadyExists).
 	ErrClaimExists = svcerr.AlreadyExists("a claim with this text already exists")
@@ -257,6 +297,24 @@ func (e *TransitionError) Error() string {
 // Unwrap returns ErrInvalidTransition.
 func (e *TransitionError) Unwrap() error { return ErrInvalidTransition }
 
+// PersonWrittenError is an agent's positioning write refused because it
+// changes fields a person last wrote. It is ErrPersonWritten.
+type PersonWrittenError struct {
+	Fields []PositioningField
+}
+
+// Error implements error.
+func (e *PersonWrittenError) Error() string {
+	names := make([]string, 0, len(e.Fields))
+	for _, f := range e.Fields {
+		names = append(names, string(f))
+	}
+	return fmt.Sprintf("a person last wrote %s; an agent changes it only with confirmed_by_person, once the person has said yes to the change", strings.Join(names, ", "))
+}
+
+// Unwrap returns ErrPersonWritten.
+func (e *PersonWrittenError) Unwrap() error { return ErrPersonWritten }
+
 // AssetRejectedError is uploaded bytes that failed a check. It is
 // ErrAssetRejected.
 type AssetRejectedError struct {
@@ -332,3 +390,37 @@ func personOnly(action string) error { return &PersonOnlyError{Action: action} }
 func conflict(id string, expected, current int32) error {
 	return &RevisionConflictError{ID: id, Expected: expected, Current: current}
 }
+
+// AutoRefusalError is a send an auto rule does not cover. Reason says why,
+// in words fit for the agent and the owner (no recipient, subject or body).
+// InFlight is true when a rule covered it at evaluation and no longer does
+// at the moment of the send (the kill switch, the rule switched off,
+// changed or deleted). It is ErrAutoNotApplied.
+type AutoRefusalError struct {
+	Reason   string
+	InFlight bool
+}
+
+// Error implements error.
+func (e *AutoRefusalError) Error() string {
+	if e.InFlight {
+		return "the auto-send rule no longer applies (" + e.Reason + "); nothing was sent. Sending it now needs the owner's approval card"
+	}
+	return "no auto-send rule covers this email: " + e.Reason
+}
+
+// Unwrap returns ErrAutoNotApplied.
+func (e *AutoRefusalError) Unwrap() error { return ErrAutoNotApplied }
+
+// CallerDetail implements CallerDetailError: the reason, and what happens
+// next. Fixed text: it never names a recipient, subject or body.
+func (e *AutoRefusalError) CallerDetail() string {
+	if e.InFlight {
+		return "the auto-send rule that covered it no longer applies (" + e.Reason + "); nothing was sent. Call send_gtm_email again: it will ask the owner with an approval card"
+	}
+	return e.Reason
+}
+
+func autoRefused(reason string) error { return &AutoRefusalError{Reason: reason} }
+
+func autoInFlight(reason string) error { return &AutoRefusalError{Reason: reason, InFlight: true} }

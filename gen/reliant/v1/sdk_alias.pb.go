@@ -392,6 +392,9 @@ type (
 	StartRunResponse                         = sdk.StartRunResponse
 	StepExecution                            = sdk.StepExecution
 	StreamingState                           = sdk.StreamingState
+	SyncedForgeApp                           = sdk.SyncedForgeApp
+	SyncedForgeApps                          = sdk.SyncedForgeApps
+	SyncedRepoForgeApps                      = sdk.SyncedRepoForgeApps
 	SyncedRepoState                          = sdk.SyncedRepoState
 	TerminalInputMessage                     = sdk.TerminalInputMessage
 	TerminalOutputMessage                    = sdk.TerminalOutputMessage
@@ -412,6 +415,7 @@ type (
 	ToolResultAck                            = sdk.ToolResultAck
 	Trigger                                  = sdk.Trigger
 	TriggerChange                            = sdk.TriggerChange
+	TriggerConcurrency                       = sdk.TriggerConcurrency
 	TriggerDefinition                        = sdk.TriggerDefinition
 	TriggerDefinitionSource                  = sdk.TriggerDefinitionSource
 	TriggerDefinition_Integration            = sdk.TriggerDefinition_Integration

@@ -7,6 +7,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/reliant-labs/reliant/internal/rowreads"
+
 	"connectrpc.com/connect"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
@@ -41,7 +43,11 @@ func TestReplayResponseKeepsOriginalWorkflow(t *testing.T) {
 	chat := &db.Chat{ID: "chat", WorkflowID: &current}
 	for _, prior := range []*priorSend{
 		{history: &db.Message{ID: "message", WorkflowID: &original}, settled: true},
+<<<<<<< HEAD
 		{mailbox: &db.AgentMessage{ID: "message", ToThreadID: original}, settled: true},
+=======
+		{mailbox: &db.AgentMessage{ID: "message", ToThreadID: "older-agent-thread", AcceptingWorkflowID: &original, Status: core.AgentMessageStatusDelivered}, settled: true},
+>>>>>>> origin/main
 	} {
 		resp := replayResponse(chat, prior)
 		require.Equal(t, original, resp.Msg.WorkflowId)
@@ -97,7 +103,7 @@ func idempotentService(t *testing.T, repo *db.Repo, status db.WorkflowStatus, te
 	}}
 	return &Service{
 		deps: Deps{
-			Repo:        repo,
+			Repo:        rowreads.WithRepo(repo),
 			Workflows:   store.NewWorkflowExtStore(repo.ORM()),
 			Worktrees:   store.NewWorktreeExtStore(repo.ORM()),
 			ProjectRows: store.NewProjectExtStore(repo.ORM()), TriggerEvents: store.NewTriggerEventExtStore(repo.ORM()),
@@ -124,7 +130,7 @@ func seedAssistantTurn(t *testing.T, ctx context.Context, repo *db.Repo, fx abso
 
 func newSendAgentMessageService(repo *db.Repo) *Service {
 	tc := &signaltest.Recorder{}
-	return &Service{deps: Deps{Repo: repo, Workflows: store.NewWorkflowExtStore(repo.ORM()), Worktrees: store.NewWorktreeExtStore(repo.ORM()), ProjectRows: store.NewProjectExtStore(repo.ORM()), TriggerEvents: store.NewTriggerEventExtStore(repo.ORM()), Questions: store.NewQuestionExtStore(repo.ORM()), Spawns: store.NewToolCallExtStore(repo.ORM()), Selections: store.NewChatSelectionExtStore(repo.ORM()), Messages: store.NewMessageExtStore(repo.ORM()), ToolBlocks: store.NewMessageContentBlockExtStore(repo.ORM()), Senders: store.NewThreadExtStore(repo.ORM()), Temporal: tc, Mailbox: agentmailbox.New(agentmailbox.Deps{Store: store.NewAgentMessageExtStore(repo.ORM()), Announcer: repo.UpdateWriter()}), AgentMessages: store.NewAgentMessageExtStore(repo.ORM())}, runs: runs.New(runs.Deps{Repo: repo, Resolver: questions.NewFromRepo(repo), Chats: store.NewChatsWithActivityExtStore(repo.ORM()), Workflows: store.NewWorkflowExtStore(repo.ORM()), Questions: store.NewQuestionExtStore(repo.ORM()), Temporal: tc, Pause: nil})}
+	return &Service{deps: Deps{Repo: rowreads.WithRepo(repo), Workflows: store.NewWorkflowExtStore(repo.ORM()), Worktrees: store.NewWorktreeExtStore(repo.ORM()), ProjectRows: store.NewProjectExtStore(repo.ORM()), TriggerEvents: store.NewTriggerEventExtStore(repo.ORM()), Questions: store.NewQuestionExtStore(repo.ORM()), Spawns: store.NewToolCallExtStore(repo.ORM()), Selections: store.NewChatSelectionExtStore(repo.ORM()), Messages: store.NewMessageExtStore(repo.ORM()), ToolBlocks: store.NewMessageContentBlockExtStore(repo.ORM()), Senders: store.NewThreadExtStore(repo.ORM()), Temporal: tc, Mailbox: agentmailbox.New(agentmailbox.Deps{Store: store.NewAgentMessageExtStore(repo.ORM()), Announcer: repo.UpdateWriter()}), AgentMessages: store.NewAgentMessageExtStore(repo.ORM())}, runs: runs.New(runs.Deps{Repo: repo, Resolver: questions.NewFromRepo(repo), Chats: store.NewChatsWithActivityExtStore(repo.ORM()), Workflows: store.NewWorkflowExtStore(repo.ORM()), Questions: store.NewQuestionExtStore(repo.ORM()), Temporal: tc, Pause: nil})}
 }
 
 func sendNamed(t *testing.T, chatID, content, id string) *connect.Request[reliantv1.SendMessageRequest] {
@@ -290,6 +296,30 @@ func TestSendMessage_RepeatOfADrainedQueuedMessageDoesNotRequeueIt(t *testing.T)
 	assert.True(t, second.Msg.Queued, "and says queued, as the first did")
 	assert.Equal(t, 1, countUserMessages(t, ctx, repo, fx.chatID, "steer")+countUserMessages(t, ctx, repo, fx.chatID, "[queued messages]"),
 		"the drained row is in history once")
+}
+
+func TestQueuedReceiptPersistsAcceptingRootAcrossSessionAdvance(t *testing.T) {
+	t.Parallel()
+	repo, cleanup := db.SetupTestDB(t)
+	t.Cleanup(cleanup)
+	ctx, fx := setupAbsorbFixture(t, repo, "test-user", db.Active())
+	service, _ := idempotentService(t, repo, db.Active(), enums.WORKFLOW_EXECUTION_STATUS_RUNNING)
+	id := uuid.NewString()
+	chat := &db.Chat{ID: fx.chatID, WorkflowID: &fx.rootThreadID}
+	const acceptingRoot = "accepting-root-run"
+	_, err := service.queueIncomingMessage(ctx, sendNamed(t, fx.chatID, "steer", id), chat,
+		"test-user", id, fx.rootThreadID, acceptingRoot, nil, "steer")
+	require.NoError(t, err)
+	envelope := seedAssistantTurn(t, ctx, repo, fx)
+	_, err = store.MarkAgentMessagesDelivered(ctx, repo.ORM(), []string{id}, timeNow(), envelope)
+	require.NoError(t, err)
+	current := "later-root-run"
+	chat.WorkflowID = &current
+	prior, receipt, err := service.priorSendOrReplay(ctx, chat, id, "steer", nil)
+	require.NoError(t, err)
+	require.NotNil(t, receipt)
+	require.NotEqual(t, acceptingRoot, prior.mailbox.ToThreadID)
+	require.Equal(t, acceptingRoot, receipt.Msg.WorkflowId)
 }
 
 // Same id, different text: the id names a message, and this is another one.

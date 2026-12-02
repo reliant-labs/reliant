@@ -2,6 +2,9 @@ package run
 
 import (
 	"context"
+	"errors"
+
+	"github.com/reliant-labs/reliant/internal/launch"
 
 	"github.com/reliant-labs/reliant/internal/authz"
 
@@ -11,8 +14,13 @@ import (
 	"github.com/reliant-labs/reliant/internal/auth"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
+<<<<<<< HEAD
 	"github.com/reliant-labs/reliant/internal/runstart"
 	"google.golang.org/protobuf/proto"
+=======
+	"github.com/reliant-labs/reliant/internal/runlimit"
+	"github.com/reliant-labs/reliant/internal/runstart"
+>>>>>>> origin/main
 )
 
 // errRunNotReadBack is a run StartRun started but cannot read back: the start
@@ -45,6 +53,7 @@ func (s *Service) StartRun(
 	}
 
 	if req.Msg.IdempotencyKey != nil {
+<<<<<<< HEAD
 		return s.startIdempotent(ctx, userID, req.Msg, runstart.Options{})
 	}
 	return s.start(ctx, userID, req.Msg, runstart.Options{}, "", func(string) {})
@@ -91,15 +100,34 @@ func (s *Service) Start(ctx context.Context, msg *reliantv1.StartRunRequest, opt
 // admits it. clientMessageID, when set, is
 // the client_message_id the start is delegated with; started is called with
 // the run's id as soon as it is known, before the run is read back.
+=======
+		return s.startIdempotent(ctx, userID, req.Msg)
+	}
+	return s.start(ctx, userID, req.Msg, "", func(string) {})
+}
+
+// start runs whichever path the request takes. clientMessageID, when set, is
+// the client_message_id the start is delegated with; started is called with
+// the run's id as soon as it is known, before the run is read back.
+//
+// A service account's start is admitted by its run-start limits first
+// (internal/runlimit): over one it is refused before anything is delegated.
+// An admitted start binds its admission to the run it made, and gives it back
+// when it failed before it delegated.
+>>>>>>> origin/main
 func (s *Service) start(
 	ctx context.Context,
 	userID string,
 	msg *reliantv1.StartRunRequest,
+<<<<<<< HEAD
 	opts runstart.Options,
+=======
+>>>>>>> origin/main
 	clientMessageID string,
 	started func(runID string),
 	delegating ...func(),
 ) (*connect.Response[reliantv1.StartRunResponse], error) {
+<<<<<<< HEAD
 	// A new start, never a replay (startIdempotent replays before it gets
 	// here): the caller's admission decides it before anything is created.
 	if opts.Admit != nil {
@@ -111,6 +139,48 @@ func (s *Service) start(
 		return s.startInSession(ctx, userID, msg, clientMessageID, started, delegating...)
 	}
 	return s.startWithNewSession(ctx, userID, msg, opts, clientMessageID, started, delegating...)
+=======
+	admission, err := s.admitStart(ctx)
+	if err != nil {
+		return nil, err
+	}
+	bound := func(runID string) {
+		if err := admission.Bind(ctx, runID); err != nil {
+			s.deps.Logger.WarnContext(ctx, "failed to bind a service account's run start to its run", "run_id", runID, "error", err)
+		}
+		started(runID)
+	}
+	delegated := false
+	notify := append(append([]func(){}, delegating...), func() { delegated = true })
+
+	var resp *connect.Response[reliantv1.StartRunResponse]
+	if msg.SessionId != "" {
+		resp, err = s.startInSession(ctx, userID, msg, clientMessageID, bound, notify...)
+	} else {
+		resp, err = s.startWithNewSession(ctx, userID, msg, clientMessageID, bound, notify...)
+	}
+	// As with the idempotency key: only a failure before delegation proves
+	// no run was started.
+	if err != nil && !delegated {
+		if relErr := admission.Release(ctx); relErr != nil {
+			s.deps.Logger.WarnContext(ctx, "failed to release the run-start admission of a failed start", "error", relErr)
+		}
+	}
+	return resp, err
+}
+
+// admitStart admits a start by its caller's run-start limits. Only a service
+// account is limited; a server with no limiter refuses one rather than start
+// it unlimited.
+func (s *Service) admitStart(ctx context.Context) (*runlimit.Admission, error) {
+	if s.deps.StartLimits == nil {
+		if auth.IsServiceAccount(ctx) {
+			return nil, svcerr.Unimplemented("run starts by a service account are not supported by this server")
+		}
+		return nil, nil
+	}
+	return s.deps.StartLimits.Admit(ctx)
+>>>>>>> origin/main
 }
 
 // startIdempotent is a start the caller named with an idempotency_key
@@ -123,7 +193,10 @@ func (s *Service) startIdempotent(
 	ctx context.Context,
 	userID string,
 	msg *reliantv1.StartRunRequest,
+<<<<<<< HEAD
 	opts runstart.Options,
+=======
+>>>>>>> origin/main
 ) (*connect.Response[reliantv1.StartRunResponse], error) {
 	key := msg.GetIdempotencyKey()
 	if key == "" {
@@ -133,11 +206,15 @@ func (s *Service) startIdempotent(
 		// Never start it unkeyed: the caller asked for a promise.
 		return nil, svcerr.Unimplemented("idempotency_key is not supported by this server")
 	}
+<<<<<<< HEAD
 	var keyed proto.Message = msg
 	if opts.Keyed != nil {
 		keyed = opts.Keyed
 	}
 	claim, err := s.deps.StartKeys.Claim(ctx, userID, key, keyed)
+=======
+	claim, err := s.deps.StartKeys.Claim(ctx, userID, key, msg)
+>>>>>>> origin/main
 	if err != nil {
 		return nil, svcerr.WrapOr(err, svcerr.Internal("failed to claim the idempotency key"))
 	}
@@ -160,7 +237,13 @@ func (s *Service) startIdempotent(
 	// The key's writes outlive the caller: a start whose caller went away
 	// still started a run, or failed to, and its retry must see which.
 	keyCtx := context.WithoutCancel(ctx)
+<<<<<<< HEAD
 	started := func(id string) {
+=======
+	accepted := false
+	started := func(id string) {
+		accepted = true
+>>>>>>> origin/main
 		// A failed write leaves the key leased: once the lease runs out, a
 		// retry re-takes it under the same generation and the start's own
 		// dedupe on the derived client_message_id answers with this run.
@@ -169,10 +252,19 @@ func (s *Service) startIdempotent(
 		}
 	}
 	delegated := false
+<<<<<<< HEAD
 	resp, err := s.start(ctx, userID, msg, opts, claim.ClientMessageID, started, func() { delegated = true })
 	// Only local pre-delegation failures prove no start was accepted. Any
 	// delegated error is uncertain and must retain the generation for recovery.
 	if err != nil && !delegated {
+=======
+	resp, err := s.start(ctx, userID, msg, claim.ClientMessageID, started, func() { delegated = true })
+	// Local failures and delegated validation refusals prove only this attempt
+	// did not start. A recovery inherits uncertainty from the earlier attempt.
+	var validation *launch.ValidationError
+	refused := errors.As(err, &validation) || svcerr.Code(err) == connect.CodeInvalidArgument
+	if err != nil && !claim.Recovering && !accepted && (!delegated || refused) {
+>>>>>>> origin/main
 		if relErr := s.deps.StartKeys.Release(keyCtx, userID, key, claim.Generation); relErr != nil {
 			s.deps.Logger.WarnContext(ctx, "failed to release the idempotency key of a failed start", "error", relErr)
 		}
@@ -258,7 +350,10 @@ func (s *Service) startWithNewSession(
 	ctx context.Context,
 	userID string,
 	msg *reliantv1.StartRunRequest,
+<<<<<<< HEAD
 	opts runstart.Options,
+=======
+>>>>>>> origin/main
 	clientMessageID string,
 	started func(runID string),
 	delegating ...func(),
@@ -286,6 +381,7 @@ func (s *Service) startWithNewSession(
 	if clientMessageID != "" && len(msg.Messages) > 0 {
 		create.ClientMessageId = &clientMessageID
 	}
+<<<<<<< HEAD
 	if opts.NoMachine {
 		create.NoMachine = proto.Bool(true)
 	}
@@ -303,6 +399,9 @@ func (s *Service) startWithNewSession(
 	// way, for the same reason.
 	ctx = runstart.WithCatalogPin(ctx, opts.CatalogPin)
 	ctx = runstart.WithEngineApp(ctx, opts.EngineAppID)
+=======
+
+>>>>>>> origin/main
 	for _, notify := range delegating {
 		notify()
 	}

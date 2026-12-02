@@ -29,7 +29,11 @@ func TestIntrospectAccount_DecodesServiceAccount(t *testing.T) {
 			})
 			defer srv.Close()
 
+<<<<<<< HEAD
 			a, err := New(Deps{BaseURL: srv.URL, Sign: sign}).IntrospectAccount(context.Background(), liveToken)
+=======
+			a, err := New(Deps{BaseURL: srv.URL, Sign: sign, HTTPClient: srv.Client()}).IntrospectAccount(context.Background(), liveToken)
+>>>>>>> origin/main
 			if err != nil {
 				t.Fatalf("IntrospectAccount: %v", err)
 			}

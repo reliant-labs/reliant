@@ -6,8 +6,11 @@ import (
 	"context"
 	"testing"
 
+<<<<<<< HEAD
 	"github.com/stretchr/testify/require"
 
+=======
+>>>>>>> origin/main
 	"github.com/reliant-labs/reliant/internal/db/core"
 )
 
@@ -241,6 +244,7 @@ func TestWithEndUserEmptyBindsNothing(t *testing.T) {
 		t.Fatal("an empty end user bound the context")
 	}
 }
+<<<<<<< HEAD
 
 // WithoutEndUser drops the binding for the Engine gate's one question (is the
 // app's service account a member of an org holding Engine) and nothing else:
@@ -260,3 +264,5 @@ func TestWithoutEndUserAnswersOnlyTheAppsMembership(t *testing.T) {
 	}
 	require.Equal(t, context.Background(), WithoutEndUser(context.Background()), "an unbound context is returned as is")
 }
+=======
+>>>>>>> origin/main

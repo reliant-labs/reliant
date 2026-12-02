@@ -63,6 +63,10 @@ type Event struct {
 	// Definition is which workflow definition the firing resolved, recorded
 	// on its event row. nil for a start that records none.
 	Definition *core.TriggerEventDefinition
+	// PlacementPriority is a FireTrigger request's own placement priority,
+	// recorded on the event row (core.TriggerEvent.PlacementPriority). nil
+	// for every other start.
+	PlacementPriority *int32
 }
 
 // SeedMessage is one message written to the root thread before the run starts.
@@ -106,10 +110,13 @@ type Spec struct {
 	// chat and its runs (internal/authz, END USERS). nil attributes nothing.
 	// Ignored for an existing chat, whose end user was fixed at creation.
 	EndUserID *string
+<<<<<<< HEAD
 	// EngineAppID attributes a new chat to the Reliant Engine app (the
 	// service-account user) that started it (core.Chat.EngineAppID), for
 	// metering. Ignored for an existing chat.
 	EngineAppID *string
+=======
+>>>>>>> origin/main
 
 	// ChatID names an existing PENDING chat to start (a branched chat's first
 	// send). Empty creates a new chat.

@@ -2088,6 +2088,9 @@ enum StorageProduct {
   STORAGE_PRODUCT_BUCKETS = 5;
   STORAGE_PRODUCT_TEST_REPORTS = 6;
   STORAGE_PRODUCT_SBOM_COPIES = 7; // never counts toward the pool
+  // Managed-database backups (base backups and WAL), live objects only: GCS
+  // soft-deleted copies are not counted.
+  STORAGE_PRODUCT_DATABASE_BACKUPS = 8;
 }
 
 enum StorageBillingBasis {

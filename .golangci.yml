@@ -1,7 +1,12 @@
 version: "2"
 
 run:
-  timeout: 10m
+  # 20m, forge's scaffolded value: a cold run over the whole module (no analysis
+  # cache: a go.mod change, which every RC pin commit and forge bump is) took
+  # ~780s on a 48-CPU host and more on a GitHub runner, so 10m timed out
+  # loading packages (v1.46.0-rc.1's release gate, 2026-11-30). The release
+  # gate's lint part restores the cache across go.mod changes too (ci.yml).
+  timeout: 20m
   tests: true
 
 formatters:
@@ -64,6 +69,22 @@ linters:
       - linters:
           - staticcheck
         text: "SA1019: .*reliant/v1\\.(WorkflowRequirements\\)\\.(Get)?CliLogin|RunArgs\\)\\.(Get)?LlmGateway|RunOutput\\)\\.(Get)?LlmGateway) is deprecated"
+
+      # GtmService's idea rpcs and messages are deprecated (gtm.proto: ideas
+      # are folded into strategies) until the gtm_ideas cleanup PR removes
+      # them; the handler stubs that answer Unimplemented name them on purpose.
+      - path: internal/handlers/gtm/
+        linters:
+          - staticcheck
+        text: "SA1019: .*reliant/v1\\.(ListIdeas|GetIdea|CreateIdea|UpdateIdea|SetIdeaStatus)(Request|Response)"
+
+      # GTM_ALLOWED_ORG_IDS (GtmConfig.allowed_org_ids) is deprecated in
+      # favour of control-plane's gtm org entitlement (gtm_config.proto), but
+      # keeps working throughout v1: the gate that honours it reads it on
+      # purpose.
+      - linters:
+          - staticcheck
+        text: "SA1019: .*GtmConfig\\)\\.GetAllowedOrgIds is deprecated"
 
       # These tool results are read by the model, not by Go callers: they are
       # deliberately multi-sentence, capitalised and end in the instruction the

@@ -4,8 +4,8 @@
  * GTM › Campaigns: each campaign's strategy, goal and period; for the one
  * selected (`?campaign=`), its coverage (GetCampaign.coverage: the channels
  * and formats it planned against its items, "Reddit · Short post: planned,
- * nothing drafted"), its files, and a board of what it holds (its ideas,
- * posts and emails) by stage. A person creates and edits campaigns here:
+ * nothing drafted"), its files, and a board of what it holds (its posts and
+ * emails) by stage. A person creates and edits campaigns here:
  * strategy, period, status, planned channels and formats.
  *
  * Cards move between Drafting and In review (UpdateItem status, on the
@@ -26,25 +26,25 @@ import EmptyState from "@/components/forge-ui/empty_state";
 import KanbanBoard, { type KanbanColumn } from "@/components/forge-ui/kanban_board";
 import PageHeader from "@/components/forge-ui/page_header";
 import SkeletonLoader from "@/components/forge-ui/skeleton_loader";
-import { GtmIdeaStatus, GtmItemStatus, type GtmCampaign, type GtmChannel, type GtmIdea, type GtmItem, type GtmStrategy } from "@/gen/reliant/v1/gtm_pb";
-import { useGetCampaign, useListCampaigns, useListIdeas, useListItems, useListStrategies, useUpdateItem } from "@/hooks/gtm-service-hooks_gen";
-import { gtmIdeaPath } from "@/lib/paths";
+import { GtmCampaignStatus, GtmItemStatus, type GtmCampaign, type GtmChannel, type GtmItem, type GtmStrategy } from "@/gen/reliant/v1/gtm_pb";
+import { useGetCampaign, useListCampaigns, useListItems, useListStrategies, useUpdateItem } from "@/hooks/gtm-service-hooks_gen";
 import { toast } from "@/lib/toast-manager";
 
+import { CAMPAIGNS_ASK_PROMPT } from "../shared/askAgent";
+import { AskAgentButton } from "../shared/AskAgentButton";
 import { GtmShell, useGtmOrgId } from "../shared/GtmShell";
 import { AssetPanel } from "../shared/Assets";
 import { ClaimCheck, ItemDialog, useGtmChannels } from "../shared/ItemDialog";
 import { canApprove, isEmailItem } from "../shared/lifecycle";
 import { PersonActionDialog, PersonOnlyTag } from "../shared/PersonAction";
-import { CAMPAIGN_STATUS, formatAndChannel, formatDay, formatLabel, formatWhen, IDEA_STATUS, isItemOut, tsMs } from "../shared/ui";
+import { CAMPAIGN_STATUS, CategoryIcon, formatAndChannel, formatDay, formatLabel, formatWhen, isItemOut, tsMs } from "../shared/ui";
 import { useGtmWriteError } from "../shared/writes";
 import { CampaignForm } from "./CampaignForm";
 import { CoveragePanel } from "./Coverage";
 
-type Stage = "ideas" | "drafting" | "review" | "approved" | "out";
+type Stage = "drafting" | "review" | "approved" | "out";
 
 const STAGES: { id: Stage; title: string; tone: KanbanColumn["tone"] }[] = [
-  { id: "ideas", title: "Ideas", tone: "neutral" },
   { id: "drafting", title: "Drafting", tone: "neutral" },
   { id: "review", title: "In review", tone: "warning" },
   { id: "approved", title: "Approved", tone: "success" },
@@ -62,11 +62,10 @@ const STAGE_OF: Partial<Record<GtmItemStatus, Stage>> = {
 };
 
 const NEW = "new";
-const IDEA_CARD = "idea:";
 const ITEM_CARD = "item:";
 
 /** The most of each record the board reads; the lists' own page limits. */
-const PAGE = { campaigns: 200, ideas: 200, items: 500 } as const;
+const PAGE = { campaigns: 200, items: 500 } as const;
 
 export function CampaignsPage() {
   return (
@@ -77,27 +76,21 @@ export function CampaignsPage() {
 }
 
 interface Counts {
-  ideas: number;
   posts: number;
   emails: number;
 }
 
-export function countsOf(ideas: readonly GtmIdea[], items: readonly GtmItem[], campaignId: string): Counts {
+export function countsOf(items: readonly GtmItem[], campaignId: string): Counts {
   const mine = items.filter((i) => i.campaignId === campaignId);
   return {
-    ideas: ideas.filter((i) => i.campaignId === campaignId && i.status !== GtmIdeaStatus.REJECTED).length,
     posts: mine.filter((i) => !isEmailItem(i)).length,
     emails: mine.filter((i) => isEmailItem(i)).length,
   };
 }
 
-export function columnsOf(ideas: readonly GtmIdea[], items: readonly GtmItem[], campaignId: string, channels: readonly GtmChannel[] = []): KanbanColumn[] {
+export function columnsOf(items: readonly GtmItem[], campaignId: string, channels: readonly GtmChannel[] = []): KanbanColumn[] {
   const cols: KanbanColumn[] = STAGES.map((s) => ({ id: s.id, title: s.title, tone: s.tone, cards: [] }));
   const col = (id: Stage) => cols.find((c) => c.id === id)!;
-  for (const idea of ideas) {
-    if (idea.campaignId !== campaignId || idea.status === GtmIdeaStatus.REJECTED) continue;
-    col("ideas").cards.push({ id: IDEA_CARD + idea.id, title: idea.title, description: `Idea · ${IDEA_STATUS[idea.status]?.label ?? ""}`, tags: ["Idea"] });
-  }
   const mine = items
     .filter((i) => i.campaignId === campaignId)
     .sort((a, b) => (a.scheduledAt ? tsMs(a.scheduledAt) : Infinity) - (b.scheduledAt ? tsMs(b.scheduledAt) : Infinity));
@@ -117,7 +110,6 @@ const plural = (n: number, noun: string) => `${n} ${noun}${n === 1 ? "" : "s"}`;
 export function CampaignsView() {
   const orgId = useGtmOrgId();
   const campaignsQ = useListCampaigns({ orgId, pageSize: PAGE.campaigns }, { enabled: !!orgId });
-  const ideasQ = useListIdeas({ orgId, pageSize: PAGE.ideas }, { enabled: !!orgId });
   const itemsQ = useListItems({ orgId, pageSize: PAGE.items }, { enabled: !!orgId });
   const strategiesQ = useListStrategies({ orgId, pageSize: 200 }, { enabled: !!orgId });
   const channels = useGtmChannels();
@@ -133,10 +125,9 @@ export function CampaignsView() {
   const approve = useUpdateItem({ onSuccess: () => setApproving(null), onError: (e) => (setApproving(null), onError(e)) });
 
   const campaigns = useMemo(() => campaignsQ.data?.campaigns ?? [], [campaignsQ.data]);
-  const ideas = useMemo(() => ideasQ.data?.ideas ?? [], [ideasQ.data]);
   const items = useMemo(() => itemsQ.data?.items ?? [], [itemsQ.data]);
   const selected = campaigns.find((c) => c.id === search.campaign) ?? campaigns[0];
-  const columns = useMemo(() => (selected ? columnsOf(ideas, items, selected.id, channels) : []), [ideas, items, selected, channels]);
+  const columns = useMemo(() => (selected ? columnsOf(items, selected.id, channels) : []), [items, selected, channels]);
   const detailQ = useGetCampaign({ orgId, id: selected?.id ?? "" }, { enabled: !!orgId && !!selected });
   const strategyOf = (c: GtmCampaign) => strategiesQ.data?.strategies.find((s) => s.id === c.strategyId);
   const select = (id: string) => void navigate({ to: ".", search: (prev: Record<string, unknown>) => ({ ...prev, campaign: id }) } as never);
@@ -146,7 +137,7 @@ export function CampaignsView() {
   // moves into Out, and an approved item leaves Approved only by an edit (back
   // to review) or a pause, from its drawer.
   function onCardMove(cardId: string, _from: string, to: string) {
-    if (!cardId.startsWith(ITEM_CARD)) return; // ideas stay in Ideas: their posts move, not they
+    if (!cardId.startsWith(ITEM_CARD)) return;
     const item = items.find((i) => ITEM_CARD + i.id === cardId);
     if (!item) return;
     const moveTo = (status: GtmItemStatus) => move.mutate({ orgId, id: item.id, expectedRevision: item.revision, status });
@@ -173,13 +164,29 @@ export function CampaignsView() {
     else if (to === "approved" && canApprove(item)) setApproving(item);
   }
 
-  const truncated = [ideasQ.data, itemsQ.data, campaignsQ.data].some((r) => !!r?.nextPageToken);
+  const truncated = [itemsQ.data, campaignsQ.data].some((r) => !!r?.nextPageToken);
   const header = (
     <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
-      <PageHeader title="Campaigns" meta={<span>Each campaign's plan, what covers it, and its ideas, posts and emails by stage.</span>} className="" />
-      <Button variant="primary" size="sm" leftIcon={<Plus />} onClick={() => setEditing(NEW)} aria-haspopup="dialog">
-        New campaign
-      </Button>
+      <PageHeader
+        title="Campaigns"
+        meta={
+          <>
+            <span>Each campaign's plan, what covers it, and its posts and emails by stage.</span>
+            {campaignsQ.isSuccess && campaigns.length > 0 && (
+              <span className="tabular-nums">
+                {campaigns.filter((c) => c.status === GtmCampaignStatus.ACTIVE).length} active of {campaigns.length}
+              </span>
+            )}
+          </>
+        }
+        className=""
+      />
+      <div className="flex flex-wrap gap-2">
+        <AskAgentButton slug="campaigns" prompt={CAMPAIGNS_ASK_PROMPT} />
+        <Button variant="primary" size="sm" leftIcon={<Plus />} onClick={() => setEditing(NEW)} aria-haspopup="dialog">
+          New campaign
+        </Button>
+      </div>
     </div>
   );
   const editingCampaign = editing && editing !== NEW ? campaigns.find((c) => c.id === editing) : undefined;
@@ -212,7 +219,7 @@ export function CampaignsView() {
     return (
       <>
         {header}
-        <EmptyState title="No campaigns yet" description="Create one, or ask the agent to plan one in a chat; it saves campaigns here." />
+        <EmptyState title="No campaigns yet" description="A campaign is a burst of posts and emails toward a goal, with or without a strategy behind it. Create one, or ask the agent to plan one." actionLabel="New campaign" onAction={() => setEditing(NEW)} />
         {form}
       </>
     );
@@ -223,7 +230,7 @@ export function CampaignsView() {
       {header}
       <div className="grid gap-3 md:grid-cols-2" role="group" aria-label="Campaigns">
         {campaigns.map((c) => (
-          <CampaignCard key={c.id} campaign={c} strategy={strategyOf(c)} counts={countsOf(ideas, items, c.id)} selected={c.id === selected.id} onSelect={() => select(c.id)} />
+          <CampaignCard key={c.id} campaign={c} strategy={strategyOf(c)} counts={countsOf(items, c.id)} selected={c.id === selected.id} onSelect={() => select(c.id)} />
         ))}
       </div>
       <div className="flex justify-end">
@@ -236,7 +243,7 @@ export function CampaignsView() {
       ) : detailQ.data ? (
         <CoveragePanel name={selected.name} rows={detailQ.data.coverage} channels={channels} />
       ) : null}
-      {detailQ.data?.truncated && <p className="text-xs text-ink-muted">This campaign's ideas and items are shown up to the first 200 of each.</p>}
+      {detailQ.data?.truncated && <p className="text-xs text-ink-muted">This campaign's items are shown up to the first 200.</p>}
       <AssetPanel key={selected.id} owner={{ campaignId: selected.id }} label="Campaign files" />
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-ink-muted">
         <span>Drag a card between Drafting and In review, or focus it and press Alt+Arrow.</span>
@@ -246,7 +253,7 @@ export function CampaignsView() {
       </div>
       {truncated && (
         <p className="text-xs text-ink-muted" data-testid="gtm-campaigns-truncated">
-          Showing the first {PAGE.campaigns} campaigns, {PAGE.ideas} ideas and {PAGE.items} posts and emails.
+          Showing the first {PAGE.campaigns} campaigns and {PAGE.items} posts and emails.
         </p>
       )}
       {/* No fixed height: each column grows with its cards, and the page scrolls. */}
@@ -255,16 +262,10 @@ export function CampaignsView() {
           columns={columns}
           columnClassName="w-64 shrink-0 lg:w-auto lg:min-w-48 lg:flex-1 lg:shrink"
           onCardMove={onCardMove}
-          onCardClick={(card) => {
-            if (card.id.startsWith(IDEA_CARD)) {
-              void navigate({ to: gtmIdeaPath(card.id.slice(IDEA_CARD.length)) } as never);
-              return;
-            }
-            setOpenItemId(card.id.slice(ITEM_CARD.length));
-          }}
+          onCardClick={(card) => setOpenItemId(card.id.slice(ITEM_CARD.length))}
         />
       </div>
-      <ItemDialog item={items.find((i) => i.id === openItemId) ?? null} onClose={() => setOpenItemId(null)} />
+      <ItemDialog itemId={openItemId} item={items.find((i) => i.id === openItemId)} onClose={() => setOpenItemId(null)} />
       {form}
       {approving && (
         <PersonActionDialog
@@ -302,7 +303,7 @@ function CampaignCard({
       type="button"
       aria-pressed={selected}
       onClick={onSelect}
-      className={`rounded-lg border bg-surface p-4 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring ${
+      className={`rounded-lg border bg-surface p-4 text-left transition-colors hover:bg-ink/[0.02] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring ${
         selected ? "border-ink/40 ring-1 ring-ink/20" : "border-border hover:border-border-strong"
       }`}
     >
@@ -310,7 +311,14 @@ function CampaignCard({
         <span className="text-sm font-semibold text-ink">{campaign.name}</span>
         {status && <Badge label={status.label} variant={status.variant} size="sm" />}
       </span>
-      {strategy && <span className="mt-0.5 block text-xs text-ink-muted">Strategy: {strategy.name}</span>}
+      {strategy && (
+        <span className="mt-2 flex">
+          <span className="inline-flex max-w-full items-center gap-1.5 rounded-md border border-border bg-surface-sunken px-1.5 py-0.5 text-xs text-ink" data-testid="gtm-campaign-strategy">
+            <CategoryIcon category={strategy.category} size="sm" />
+            <span className="truncate">{strategy.name}</span>
+          </span>
+        </span>
+      )}
       {campaign.goal && <span className="mt-1 block text-sm text-ink-muted">{campaign.goal}</span>}
       <span className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-xs text-ink-muted">
         {(campaign.periodStart || campaign.periodEnd) && (
@@ -318,7 +326,6 @@ function CampaignCard({
             {formatDay(campaign.periodStart)} – {formatDay(campaign.periodEnd)}
           </span>
         )}
-        <span className="tabular-nums">{plural(counts.ideas, "idea")}</span>
         <span className="tabular-nums">{plural(counts.posts, "post")}</span>
         <span className="tabular-nums">{plural(counts.emails, "email")}</span>
       </span>

@@ -297,6 +297,8 @@ func sameActivationSettings(a, b *core.Trigger) bool {
 		a.DaemonID == b.DaemonID &&
 		a.NoMachine == b.NoMachine &&
 		a.MachinePoolID == b.MachinePoolID &&
+		ptrEqual(a.PlacementPriority, b.PlacementPriority) &&
+		a.Concurrency == b.Concurrency &&
 		a.NotifyOnComplete == b.NotifyOnComplete &&
 		a.ActingIdentity.OrOwner() == b.ActingIdentity.OrOwner() &&
 		// Unstamped reads as any (§11.3), so only org_only differs.
@@ -311,6 +313,15 @@ func ptrValue(p *string) string {
 		return ""
 	}
 	return *p
+}
+
+// ptrEqual reports whether two optional values are both unset or both set
+// to the same value.
+func ptrEqual[T comparable](a, b *T) bool {
+	if a == nil || b == nil {
+		return a == b
+	}
+	return *a == *b
 }
 
 // sameJSON compares two maps as they are stored: params decoded from jsonb and
@@ -527,6 +538,8 @@ func (s *Service) workflowActivationDefinition(
 		DaemonId:          msg.DaemonId,
 		NoMachine:         msg.NoMachine,
 		MachinePoolId:     msg.MachinePoolId,
+		PlacementPriority: msg.PlacementPriority,
+		Concurrency:       msg.Concurrency,
 		NotifyOnComplete:  msg.NotifyOnComplete,
 		Source:            &reliantv1.TriggerDefinition_WorkflowTrigger{WorkflowTrigger: wt.GetName()},
 	}
@@ -556,6 +569,10 @@ func (s *Service) workflowActivationDefinition(
 			def.DaemonId = override.GetDaemonId()
 			def.MachinePoolId = override.GetMachinePoolId()
 		}
+		if override.PlacementPriority != nil {
+			def.PlacementPriority = override.PlacementPriority
+		}
+		def.Concurrency = triggers.MergeConcurrency(def.Concurrency, override.Concurrency)
 		if override.ConnectionId != nil {
 			def.ConnectionId = override.ConnectionId
 		}

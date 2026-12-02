@@ -19,25 +19,34 @@
  * (D16). DELETE (DeleteEnvironmentDialog.tsx) needs the environment name
  * typed, says what is deleted and what is kept, and asks whether to keep the
  * databases.
+ *
+ * WAKE NOW shows only while something is ASLEEP (scale-to-zero: the platform
+ * scaled it to zero because nothing used it). It is not confirmed: a wake
+ * changes no declared state and runs only what the environment was already
+ * allowed to run, so a member may wake. It never lifts a higher hold (an
+ * owner's stop, billing, an expired unclaimed preview): the control plane
+ * refuses those, so the button is disabled and says which hold and what does
+ * lift it, and a refusal that still comes back is shown verbatim, inline.
  */
 
 import { useState } from "react";
-import { MoreHorizontal, Play, Square, Trash2 } from "lucide-react";
+import { MoreHorizontal, Play, Square, Sunrise, Trash2 } from "lucide-react";
 
 import DropdownMenu from "@/components/forge-ui/dropdown_menu";
 import Modal from "@/components/forge-ui/modal";
 import Button from "@/components/forge-ui/button";
-import { useSetEnvironmentRunState } from "@/hooks/forge-queries";
+import { useSetEnvironmentRunState, useWakeEnvironment } from "@/hooks/forge-queries";
 import type { CloudEnvStatus } from "@/services/forge/cloudEnvs";
 
 import { useObsReadOnly } from "../Observability/obsReadOnly";
 import { DELETE_ENV_NEEDS_ADMIN, refusalText, useOrgAuthority } from "../orgAuthority";
-import { environmentStopped } from "../runStateVocabulary";
+import { asleepWorkloads, environmentStopped, wakeBlockedReason, wakeOutcomeText } from "../runStateVocabulary";
 import { DeleteEnvironmentDialog } from "./DeleteEnvironmentDialog";
 
 export { DeleteEnvironmentDialog };
 
 const stopNeeds = (envName: string) => `Stopping or starting ${envName} needs deploy:write on it.`;
+const wakeNeeds = (envName: string) => `Waking ${envName} needs access to it.`;
 
 export function EnvLifecycleControls({
   environmentId,
@@ -57,11 +66,14 @@ export function EnvLifecycleControls({
   onDeleted?: () => void;
 }) {
   const setRunState = useSetEnvironmentRunState(environmentId);
+  const wake = useWakeEnvironment(environmentId);
   const [stopOpen, setStopOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
 
   const workloads = status?.workloads ?? [];
   const stopped = environmentStopped(workloads);
+  const asleep = asleepWorkloads(workloads).length > 0;
+  const wakeBlocked = asleep ? wakeBlockedReason(workloads) : null;
   const startError = setRunState.isError && setRunState.variables === "running" ? setRunState.error : null;
   const lock = useObsReadOnly();
   const authority = useOrgAuthority();
@@ -71,6 +83,11 @@ export function EnvLifecycleControls({
   if (lock.readOnly) {
     return (
       <div className="flex items-center gap-2" data-testid="env-lifecycle-controls">
+        {asleep && (
+          <Button variant="outline" size="sm" leftIcon={<Sunrise className="h-3.5 w-3.5" />} disabled title={lock.reason} data-testid="env-action-wake">
+            Wake now
+          </Button>
+        )}
         <Button variant="outline" size="sm" leftIcon={stopped ? <Play className="h-3.5 w-3.5" /> : <Square className="h-3.5 w-3.5" />} disabled title={lock.reason}>
           {stopped ? "Start environment" : "Stop environment"}
         </Button>
@@ -81,6 +98,22 @@ export function EnvLifecycleControls({
   return (
     <div className="flex flex-col items-end gap-2" data-testid="env-lifecycle-controls">
       <div className="flex items-center gap-2">
+        {asleep && (
+          // A disabled button has no hover in some browsers, so the reason is
+          // also the accessible description, and is said in words below it.
+          <Button
+            variant="outline"
+            size="sm"
+            leftIcon={<Sunrise className="h-3.5 w-3.5" />}
+            loading={wake.isPending}
+            disabled={wake.isPending || wakeBlocked !== null}
+            title={wakeBlocked ?? `Wake ${envName} now instead of on its next request`}
+            onClick={() => wake.mutate()}
+            data-testid="env-action-wake"
+          >
+            Wake now
+          </Button>
+        )}
         {stopped ? (
           <Button
             variant="outline"
@@ -147,6 +180,22 @@ export function EnvLifecycleControls({
           data-testid="env-start-refused"
         >
           Couldn&apos;t start {envName}: {refusalText(startError, stopNeeds(envName))}
+        </p>
+      )}
+
+      {wakeBlocked && (
+        <p className="max-w-md text-right text-xs text-ink-muted" data-testid="env-wake-blocked">
+          Wake now is off: {wakeBlocked}
+        </p>
+      )}
+      {wake.isError && (
+        <p role="alert" className="max-w-md text-right text-xs text-ink" data-testid="env-wake-refused">
+          Couldn&apos;t wake {envName}: {refusalText(wake.error, wakeNeeds(envName))}
+        </p>
+      )}
+      {wake.isSuccess && (
+        <p role="status" className="max-w-md text-right text-xs text-ink-muted" data-testid="env-wake-requested">
+          {wakeOutcomeText(envName, wake.data)}
         </p>
       )}
 

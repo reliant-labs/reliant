@@ -31,6 +31,7 @@ type memItems struct {
 	mu       sync.Mutex
 	row      store.GtmItem
 	channels map[string]store.GtmChannel
+	auto     memAuto
 }
 
 func (m *memItems) get(orgID, id string) (*store.GtmItem, error) {
@@ -62,9 +63,13 @@ func (m *memItems) edit(fn func(*store.GtmItem)) {
 
 func (m *memItems) store() *gtm.MockStore {
 	tx := func(ctx context.Context, fn func(context.Context) error) error { return fn(ctx) }
-	return &gtm.MockStore{
-		InTxFunc:    tx,
-		GetItemFunc: func(_ context.Context, orgID, id string) (*store.GtmItem, error) { return m.get(orgID, id) },
+	st := &gtm.MockStore{
+		InTxFunc: tx,
+		// The send's thread row, stored with SENT.
+		PutEmailMessagesFunc: func(_ context.Context, rows []*store.GtmEmailMessage) (int, error) { return len(rows), nil },
+		// The connection the hold pins the send to.
+		RecordSendConnectionFunc: func(context.Context, string, string, string, string) error { return nil },
+		GetItemFunc:              func(_ context.Context, orgID, id string) (*store.GtmItem, error) { return m.get(orgID, id) },
 		UpdateItemFunc: func(_ context.Context, row *store.GtmItem, expected int32) error {
 			m.mu.Lock()
 			defer m.mu.Unlock()
@@ -87,14 +92,14 @@ func (m *memItems) store() *gtm.MockStore {
 			m.row.ApprovalHash, m.row.UpdatedAt = hash, at
 			return nil
 		},
-		ReleaseItemSendFunc: func(_ context.Context, orgID, id string, revision int32, hash string, at time.Time, invalidate bool) error {
+		ReleaseItemSendFunc: func(_ context.Context, orgID, id string, revision int32, hash string, at time.Time, invalidate bool, status gtm.ItemStatus) error {
 			m.mu.Lock()
 			defer m.mu.Unlock()
 			if m.row.OrgID != orgID || m.row.ID != id || m.row.Revision != revision ||
 				m.row.Status != string(gtm.ItemApproved) || m.row.ApprovalHash != hash {
 				return gtm.ErrRevisionConflict
 			}
-			m.row.ApprovalHash, m.row.UpdatedAt = "", at
+			m.row.ApprovalHash, m.row.UpdatedAt, m.row.Status = "", at, string(status)
 			if invalidate {
 				m.row.Revision++
 			}
@@ -111,6 +116,8 @@ func (m *memItems) store() *gtm.MockStore {
 			return &ch, nil
 		},
 	}
+	m.installAuto(st)
+	return st
 }
 
 func rowOf(it gtm.Item) store.GtmItem {
@@ -133,15 +140,15 @@ type recordingEmail struct {
 	err  error
 }
 
-func (e *recordingEmail) Send(_ context.Context, _ gtm.Actor, run gtm.EmailRun, msg gtm.EmailMessage) (string, error) {
+func (e *recordingEmail) Send(_ context.Context, _ gtm.Actor, run gtm.EmailRun, msg gtm.EmailMessage) (gtm.SendResult, error) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	if e.err != nil {
-		return "", e.err
+		return gtm.SendResult{}, e.err
 	}
 	e.sent = append(e.sent, msg)
 	e.runs = append(e.runs, run)
-	return "gmail-msg-1", nil
+	return gtm.SendResult{MessageID: "gmail-msg-1"}, nil
 }
 
 func (e *recordingEmail) count() int {
@@ -205,6 +212,21 @@ func approvedCtx(hash string) context.Context {
 	})
 }
 
+// A card approved under another renderer version is stale: the email it
+// would send is a different rendering from the one the owner read, so
+// nothing is sent and a new card is needed.
+func TestExecute_ACardFromAnotherRendererVersionIsStale(t *testing.T) {
+	sender := &recordingEmail{}
+	f := newFixture(t, approvedEmail(), sender)
+	old := gtm.ApprovalHash(approvedEmail()) + "." + email.DeliveryHashFor("gtm-render-v0", founder)
+	require.NotEqual(t, email.CardHash(approvedEmail(), founder), old)
+
+	_, err := f.approver.Execute(approvedCtx(old), agent, sendReq, sendRun)
+	require.ErrorIs(t, err, email.ErrCardStale)
+	assert.Zero(t, sender.count(), "nothing is sent")
+	assert.Equal(t, string(gtm.ItemApproved), f.items.snapshot().Status)
+}
+
 // Attended, every send needs a card: Prepare always returns one, over the
 // stored content.
 func TestPrepare_AttendedAlwaysNeedsACard(t *testing.T) {
@@ -214,7 +236,7 @@ func TestPrepare_AttendedAlwaysNeedsACard(t *testing.T) {
 	assert.Equal(t, email.CardHash(approvedEmail(), founder), card.Hash)
 	assert.Contains(t, card.Title, "To: ann@example.com, bo@example.com")
 	assert.Contains(t, card.Title, "Subject: Launch week")
-	assert.Contains(t, card.Title, "│ We **shipped** it.")
+	assert.Contains(t, card.Title, "│ We shipped it.", "the card shows the plain-text rendering")
 	assert.Zero(t, f.email.(*recordingEmail).count(), "preparing sends nothing")
 }
 
@@ -284,6 +306,7 @@ func TestExecute_SendsUnderTheApprovedCard(t *testing.T) {
 	assert.Equal(t, gtm.EmailMessage{To: []string{"ann@example.com", "bo@example.com"}, Subject: "Launch week", BodyMD: approvedEmail().BodyMD}, sender.sent[0])
 	pinned := sendRun
 	pinned.ConnectionID = "conn-default"
+	pinned.SenderAddress = "founder@example.com"
 	assert.Equal(t, pinned, sender.runs[0], "sent through the run, pinned to the default resolved for it")
 	assert.Equal(t, string(gtm.ItemSent), f.items.snapshot().Status)
 }

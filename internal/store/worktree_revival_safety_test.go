@@ -6,10 +6,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stretchr/testify/require"
+
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/store/storetest"
-	"github.com/stretchr/testify/require"
 )
 
 // A worktree archived by hand (the worktree tool's delete) while the sub-agent
@@ -43,7 +44,7 @@ func TestBoundThreadRevivesAHandMadeArchiveOnlyWhileItsDirectoryIsInPlace(t *tes
 			if kind == "catalog" {
 				mustExecConv(t, env, `INSERT INTO worktree_recoveries (id,owner_user_id,source_worktree_id,project_id,daemon_id,capture_id,fence,activity_generation,observation_id,manifest_digest,idempotency_key,phase) VALUES ('capture','test-user',$1,'test-project','daemon','capture-id','fence',0,'obs','digest','once','capturing')`, id)
 			}
-			before, err := env.Repo.GetWorktree(ctx, id)
+			before, err := store.GetWorktree(ctx, env.ORM, id)
 			require.NoError(t, err)
 			require.NotNil(t, before.DeletedAt)
 
@@ -51,7 +52,7 @@ func TestBoundThreadRevivesAHandMadeArchiveOnlyWhileItsDirectoryIsInPlace(t *tes
 			require.Error(t, err, "a chat's own revival still takes back only the automatic archives")
 
 			fence, err := store.ReviveArchivedWorktreeForBoundThread(ctx, env.ORM, id)
-			after, gerr := env.Repo.GetWorktree(ctx, id)
+			after, gerr := store.GetWorktree(ctx, env.ORM, id)
 			require.NoError(t, gerr)
 			if kind != "in place" {
 				require.Error(t, err)
@@ -99,14 +100,14 @@ func TestRevivalAtomicallyRefusesSavedCatalogAndNonLandedArchives(t *testing.T) 
 					mustExecConv(t, env, `INSERT INTO worktree_recovery_checkouts (recovery_id,repo_id,rel,remote_url,recovery_ref,commit_oid,manifest_digest,descriptor_json) VALUES ('capture',$1,$1,$2,$3,'oid','digest','{"dirty":true,"untracked":true}')`, rel, "https://example.invalid/"+rel, "refs/recovery/"+rel)
 				}
 			}
-			before, err := env.Repo.GetWorktree(ctx, id)
+			before, err := store.GetWorktree(ctx, env.Repo.ORM(), id)
 			require.NoError(t, err)
 			// Call the store directly: no stale caller-side eligibility check can
 			// authorize revival after the locked row/catalog says otherwise.
 			fence, err := store.ReviveArchivedWorktree(ctx, env.ORM, id)
 			require.Error(t, err)
 			require.Empty(t, fence)
-			after, err := env.Repo.GetWorktree(ctx, id)
+			after, err := store.GetWorktree(ctx, env.Repo.ORM(), id)
 			require.NoError(t, err)
 			require.Equal(t, before.DeletedAt, after.DeletedAt)
 			require.Equal(t, before.CleanupMetadata, after.CleanupMetadata)

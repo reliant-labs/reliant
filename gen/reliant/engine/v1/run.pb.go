@@ -351,6 +351,7 @@ type StartRunRequest struct {
 	// Unset makes no promise: every call starts a run.
 	IdempotencyKey *string `protobuf:"bytes,5,opt,name=idempotency_key,json=idempotencyKey,proto3,oneof" json:"idempotency_key,omitempty"`
 	// Compute says where the run's tools execute. Unset leaves it to the
+<<<<<<< HEAD
 	// workflow and the app's defaults: a published version that needs no
 	// machine runs with none.
 	Compute *Compute `protobuf:"bytes,6,opt,name=compute,proto3" json:"compute,omitempty"`
@@ -359,6 +360,10 @@ type StartRunRequest struct {
 	// Unset hosts it in the app's own project, which has no repository and is
 	// created on the app's first run.
 	ProjectId     *string `protobuf:"bytes,7,opt,name=project_id,json=projectId,proto3,oneof" json:"project_id,omitempty"`
+=======
+	// workflow and the app's defaults.
+	Compute       *Compute `protobuf:"bytes,6,opt,name=compute,proto3" json:"compute,omitempty"`
+>>>>>>> origin/main
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -435,6 +440,7 @@ func (x *StartRunRequest) GetCompute() *Compute {
 	return nil
 }
 
+<<<<<<< HEAD
 func (x *StartRunRequest) GetProjectId() string {
 	if x != nil && x.ProjectId != nil {
 		return *x.ProjectId
@@ -442,6 +448,8 @@ func (x *StartRunRequest) GetProjectId() string {
 	return ""
 }
 
+=======
+>>>>>>> origin/main
 type StartRunResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Run           *Run                   `protobuf:"bytes,1,opt,name=run,proto3" json:"run,omitempty"`
@@ -1120,7 +1128,11 @@ const file_reliant_engine_v1_run_proto_rawDesc = "" +
 	"no_machine\x18\x01 \x01(\bH\x00R\tnoMachine\x12)\n" +
 	"\tdaemon_id\x18\x02 \x01(\tB\n" +
 	"\xbaH\ar\x05\x10\x01\x18\xff\x01H\x00R\bdaemonIdB\b\n" +
+<<<<<<< HEAD
 	"\x06target\"\xff\x04\n" +
+=======
+	"\x06target\"\xc0\x04\n" +
+>>>>>>> origin/main
 	"\x0fStartRunRequest\x12&\n" +
 	"\bworkflow\x18\x01 \x01(\tB\n" +
 	"\xbaH\ar\x05\x10\x01\x18\x80\x04R\bworkflow\x12Q\n" +
@@ -1129,18 +1141,26 @@ const file_reliant_engine_v1_run_proto_rawDesc = "" +
 	"\bmetadata\x18\x04 \x03(\v20.reliant.engine.v1.StartRunRequest.MetadataEntryB+\xbaH(\x9a\x01%\x10 \"\x1ar\x18\x10\x01\x18@2\x12^[A-Za-z0-9_.:-]+$*\x05r\x03\x18\x80\x04R\bmetadata\x128\n" +
 	"\x0fidempotency_key\x18\x05 \x01(\tB\n" +
 	"\xbaH\ar\x05\x10\x01\x18\xff\x01H\x00R\x0eidempotencyKey\x88\x01\x01\x124\n" +
+<<<<<<< HEAD
 	"\acompute\x18\x06 \x01(\v2\x1a.reliant.engine.v1.ComputeR\acompute\x12.\n" +
 	"\n" +
 	"project_id\x18\a \x01(\tB\n" +
 	"\xbaH\ar\x05\x10\x01\x18\xff\x01H\x01R\tprojectId\x88\x01\x01\x1aQ\n" +
+=======
+	"\acompute\x18\x06 \x01(\v2\x1a.reliant.engine.v1.ComputeR\acompute\x1aQ\n" +
+>>>>>>> origin/main
 	"\vInputsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12,\n" +
 	"\x05value\x18\x02 \x01(\v2\x16.google.protobuf.ValueR\x05value:\x028\x01\x1a;\n" +
 	"\rMetadataEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01B\x12\n" +
+<<<<<<< HEAD
 	"\x10_idempotency_keyB\r\n" +
 	"\v_project_id\"<\n" +
+=======
+	"\x10_idempotency_key\"<\n" +
+>>>>>>> origin/main
 	"\x10StartRunResponse\x12(\n" +
 	"\x03run\x18\x01 \x01(\v2\x16.reliant.engine.v1.RunR\x03run\"/\n" +
 	"\rGetRunRequest\x12\x1e\n" +

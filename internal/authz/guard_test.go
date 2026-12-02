@@ -35,6 +35,7 @@ var rawComparisonAllowed = map[string]string{
 	"internal/handlers/org_usage/rpc_get_org_llm_usage.go:GetOrgLLMUsage":              "a request filter (only this member's calls) over the org rollup the caller was already authorized to read whole (billing:read); not an access decision",
 	"internal/handlers/chat_trace/rpc_get_chat_trace.go:modelCalls":                    "spend, not access: a call's cost is shown only when the chat's owner made it, so another person's spend is never disclosed; the read was already authorized (ReadChatAccess)",
 	"internal/handlers/streaming/rpc_stream_org_updates.go:sendOrgUpdates":             "leaves the caller's own rows out of the org feed they may already read in full; not an access decision",
+	"internal/gtm/threads.go:refreshesAsSender":                                        "whose mailbox, not access: a refresh reads the caller's OWN Gmail (connauth ForUser), which holds the thread only for the email's sender; every member GTM admits already reads the stored thread",
 	"internal/tokenauthority/localstore.go:MintForUser":                                "self-hosted orgs: the only org a user has is their own id",
 	"internal/tokenauthority/memory.go:MintForUser":                                    "self-hosted orgs: the only org a user has is their own id",
 	"internal/workflow/workflowlisttest/workflowlisttest.go:GetProjectWithUserCheck":   "test fake of the store's owner-filtered read",
@@ -292,6 +293,8 @@ var shareGuard = struct {
 		"internal/handlers/sharing/rpc_set_workflow_draft_sharing.go":  "decides who may change a shared saved workflow",
 		"internal/handlers/sharing/rpc_list_shared_workflow_drafts.go": "the shared list of saved workflows (pb.SharedWorkflowDraft: no source path, origin or version)",
 		"internal/handlers/streaming/rpc_stream_chat_updates.go":       "StreamChatUpdates (messageproto.ViewerChatUpdate; re-reads the row every tick)",
+		// GTM linking a teammate's workflow shared with the org.
+		"internal/app/providers_gtm_workflows.go": "gtmWorkflowCatalog.Get: decided once (ReadWorkflowAccess); a viewer gets gtm.WorkflowInfo only (name, slug, owner, org; never the definition) with CallerOwns false, so its link never stamps the org; matrix: TestGtmWorkflowAdapters (owner, viewer, outsider)",
 		// control-plane docs/design/chat-collaboration.md §2.2, §3.2.
 		"internal/handlers/sharing/rpc_list_chat_members.go": "ListChatMembers: the member list shaped for the caller's level, ids only",
 		"internal/handlers/sharing/members.go":               "decides who may change a chat's members (authz.ChatMemberChange)",

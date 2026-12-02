@@ -238,6 +238,14 @@ type ApprovalResolveStore interface {
 	ResolvePendingApproval(ctx context.Context, id string, status int32, reason, actionTaken string) (bool, error)
 }
 
+// ThreadMemoryRepos records the nested repos whose memory a thread's turns
+// carry in full (formatScopedRepoMemoryMessages). The set only grows, so it
+// survives compaction, which drops the tool calls that put a repo in it.
+// store.ThreadExtStore satisfies it.
+type ThreadMemoryRepos interface {
+	RecordThreadMemoryRepos(ctx context.Context, chatID, threadID string, repos []string) ([]string, error)
+}
+
 // CallLLMStore is what CallLLMActivity reads and writes. It forwards the store
 // to the local-model directory, threads.Service, the tool bindings, the mailbox
 // drain, history loading and the tool-call status writer.
@@ -610,6 +618,10 @@ type MachinePause interface {
 // WorkflowStatusDeps is what NewWorkflowStatusActivity takes.
 type WorkflowStatusDeps struct {
 	Repo WorkflowStatusStore
+	// Messages writes the best-effort transition note. Nil skips the note.
+	//
+	// forge:optional-dep
+	Messages TransitionMessageWriter
 	// MachinePause records the daemon-offline breaker mark; nil skips the
 	// best-effort mark (for callers that do not manage machines).
 	//
@@ -671,7 +683,6 @@ type WorkflowStatusStore interface {
 	PriorTriggerFailures(ctx context.Context, userID string, triggerIDs []string, before []time.Time, window time.Duration) ([]*time.Time, error)
 	threads.Repository
 	ChatTransitioner
-	TransitionMessageWriter
 }
 
 // MessageSaver writes a message through the threads service: the allocation

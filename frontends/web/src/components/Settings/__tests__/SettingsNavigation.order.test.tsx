@@ -8,8 +8,10 @@ vi.mock("@/services/controlPlane/config", () => ({
   },
 }));
 
-import { getVisibleSettingsNavEntries, getVisibleSettingsSectionIds } from "../SettingsNavigation";
+import { getReachableSettingsSectionIds, getVisibleSettingsNavEntries, getVisibleSettingsSectionIds, settingsNavGroups } from "../SettingsNavigation";
 import { SETTINGS_SECTION_IDS } from "../../../routeSchemas";
+import { settingsSections } from "../../Layout/sidebar/navConfig/settings";
+import type { NavCtx, NavItem } from "../../Layout/sidebar/navConfig/types";
 
 describe("SettingsNavigation order", () => {
   // Vitest runs with import.meta.env.DEV true, so Developer is listed here;
@@ -52,7 +54,29 @@ describe("SettingsNavigation order", () => {
   });
 
   it("keeps every section reachable: the same ids as before, regrouped", () => {
-    expect([...getVisibleSettingsSectionIds()].sort()).toEqual([...SETTINGS_SECTION_IDS].sort());
+    expect([...getReachableSettingsSectionIds()].sort()).toEqual([...SETTINGS_SECTION_IDS].sort());
+  });
+
+  it("lists Engine apps after Members only once the server says the viewer may manage them", () => {
+    expect(getVisibleSettingsSectionIds()).not.toContain("engine-apps");
+    expect(getVisibleSettingsSectionIds({ engineApps: false })).not.toContain("engine-apps");
+    const ids = getVisibleSettingsSectionIds({ engineApps: true });
+    expect(ids.slice(ids.indexOf("member-permissions"), ids.indexOf("member-permissions") + 2)).toEqual(["member-permissions", "engine-apps"]);
+    const account = settingsNavGroups({ engineApps: true }).groups.find((g) => g.label === "Account");
+    expect(account?.items.map((i) => i.id)).toContain("engine-apps");
+    expect(settingsNavGroups().groups.flatMap((g) => g.items.map((i) => i.id))).not.toContain("engine-apps");
+  });
+
+  it("gives the shell nav an Engine apps row only when its context says the server allows it", () => {
+    const rowIds = (features?: NavCtx["features"]) => {
+      const ctx = { pathname: "/settings/engine-apps", search: {}, features } as NavCtx;
+      const children = settingsSections.children;
+      const items: readonly NavItem[] = typeof children === "function" ? children(ctx) : children;
+      return items.map((item) => item.id);
+    };
+    expect(rowIds()).not.toContain("settings-engine-apps");
+    expect(rowIds({ gtm: true })).not.toContain("settings-engine-apps");
+    expect(rowIds({ engineApps: true })).toContain("settings-engine-apps");
   });
 
   it("lists Developer only in a dev build", async () => {
@@ -82,6 +106,7 @@ describe("SettingsNavigation order", () => {
     expect(mod.getVisibleSettingsSectionIds()).not.toContain("org-ai-accounts");
     expect(mod.getVisibleSettingsSectionIds()).not.toContain("org-ai-usage");
     expect(mod.getVisibleSettingsSectionIds()).not.toContain("org-github");
+    expect(mod.getVisibleSettingsSectionIds({ engineApps: true })).not.toContain("engine-apps");
     expect(mod.getVisibleSettingsSectionIds()[0]).toBe("account");
     config.hasControlPlane = true;
   });

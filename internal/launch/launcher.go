@@ -65,6 +65,7 @@ type Launcher struct {
 	events         TriggerEventStore
 	workflows      WorkflowLoader
 	worktrees      WorktreeReader
+	installs       daemonplacement.Installs
 	projectRows    ProjectReader
 	projects       projectaccess.Service
 	selections     chatselection.Store
@@ -126,6 +127,9 @@ func New(deps Deps) *Launcher {
 	if deps.Store != nil && deps.TriggerEvents == nil {
 		panic("launch: New requires Deps.TriggerEvents beside Deps.Store")
 	}
+	if deps.Store != nil && deps.Installs == nil {
+		panic("launch: New requires Deps.Installs beside Deps.Store")
+	}
 	return &Launcher{
 		repo:           deps.Store,
 		chats:          deps.Chats,
@@ -133,6 +137,7 @@ func New(deps Deps) *Launcher {
 		events:         deps.TriggerEvents,
 		workflows:      deps.Workflows,
 		worktrees:      deps.Worktrees,
+		installs:       deps.Installs,
 		projectRows:    deps.ProjectRows,
 		projects:       deps.Projects,
 		selections:     deps.Selections,
@@ -358,7 +363,10 @@ func (l *Launcher) launchNew(ctx context.Context, ev Event, spec Spec, seed seed
 		// The Engine end user the chat is started for; its runs inherit it
 		// on insert (workflows_inherit_chat_org).
 		EndUserID:    spec.EndUserID,
+<<<<<<< HEAD
 		EngineAppID:  spec.EngineAppID,
+=======
+>>>>>>> origin/main
 		WorkflowName: &workflowName,
 		State:        db.ChatStateIdle,
 		// Who started it decides whether it is a conversation (the chat
@@ -1288,6 +1296,8 @@ func newEventRow(ev Event, userID, chatID, workflowName string, worktreeID *stri
 		Definition: ev.Definition,
 		Outcome:    core.TriggerEventLaunched,
 		ChatID:     &chatID,
+		// A manual fire's; the engine records the resolved one otherwise.
+		PlacementPriority: ev.PlacementPriority,
 	}
 	if ev.TriggerID != "" {
 		triggerID := ev.TriggerID

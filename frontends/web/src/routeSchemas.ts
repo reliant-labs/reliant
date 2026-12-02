@@ -404,6 +404,12 @@ export const SETTINGS_SECTION_IDS = [
   // member, account and model, with estimated list costs. billing:read
   // holders read it. Cloud-only, beside AI accounts.
   "org-ai-usage",
+  // The active org's Reliant Engine apps (control-plane ServiceAccountService,
+  // reliant dev-docs/design/reliant-engine.md §4.1) and their app keys: the
+  // Engine quickstart's first step. Cloud-only, beside Members, and listed only
+  // for an admin or owner of an org holding the `service_accounts` entitlement
+  // (hooks/useEngineAppsAccess.ts). Route: /settings/engine-apps.
+  "engine-apps",
   // The GitHub App installations linked to the active org (control-plane
   // OrganizationService's GitHub App rpcs, docs/design/org-sharing.md §7.1):
   // what lets the org's automations act as the App's bot and its
@@ -1111,6 +1117,34 @@ export const forgeOrgObsSearchSchema = z.object({
   project: z.string().optional(),
   forgeProject: forgeProjectParam,
   ...legacyObsShape,
+});
+
+/**
+ * The ML tab's pages (/forge/ml/$view, Forge/Ml). `app` narrows Runs, Models
+ * and Inference to one app (their requests' `project`). Not `project`: on an
+ * org page that key names an app to open (OrgConsoleLayout renders bare and
+ * the legacy forward leaves it to the resolver), and this is a filter.
+ */
+export const forgeOrgMlSearchSchema = z.object({
+  app: z.string().optional().catch(undefined),
+  /** The open tab of a detail page (a run's "metrics", a node's "devices"). */
+  tab: z.string().optional().catch(undefined),
+  /** Scopes a run's tabs to one attempt of the phase in the path. */
+  attempt: z.coerce.number().int().positive().optional().catch(undefined),
+  rank: z.coerce.number().int().nonnegative().optional().catch(undefined),
+  /** Comma-separated ids to compare (runs, revisions, eval rows). */
+  compare: z.string().optional().catch(undefined),
+  /** The selected row whose side panel is open (a finding, a trace, a profile, a sample). */
+  sel: z.string().optional().catch(undefined),
+  /** A training chart's x axis: step, tokens or time. */
+  axis: z.enum(['step', 'tokens', 'time']).optional().catch(undefined),
+  suite: z.string().optional().catch(undefined),
+  baseline: z.string().optional().catch(undefined),
+  task: z.string().optional().catch(undefined),
+  /** List grouping and filters: "category", "experiment", a state, a search. */
+  group: z.string().optional().catch(undefined),
+  filter: z.string().optional().catch(undefined),
+  q: z.string().optional().catch(undefined),
 });
 
 /**

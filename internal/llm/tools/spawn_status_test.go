@@ -9,6 +9,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/reliant-labs/reliant/internal/rowreads"
+
 	"github.com/reliant-labs/reliant/internal/store"
 
 	"github.com/google/uuid"
@@ -48,7 +50,7 @@ func seedMessage(t *testing.T, repo *db.Repo, ctx context.Context, chatID, threa
 		})
 		require.NoError(t, cwErr)
 	}
-	svc := threads.New(threads.Deps{Repo: repo, Messages: store.NewMessageExtStore(repo.ORM()), Senders: store.NewThreadExtStore(repo.ORM())})
+	svc := threads.New(threads.Deps{Repo: rowreads.WithRepo(repo), Messages: store.NewMessageExtStore(repo.ORM()), Senders: store.NewThreadExtStore(repo.ORM())})
 	_, err := svc.SaveMessage(ctx, threads.SaveMessageOpts{
 		ChatID:  chatID,
 		Thread:  threadID,
@@ -301,7 +303,7 @@ func TestSpawnStatus_Wait_TimeoutIsNotAnError(t *testing.T) {
 	require.Less(t, elapsed, 5*time.Second, "must not run past its short timeout budget, took %s", elapsed)
 
 	// The agent itself must be untouched.
-	thread, err := repo.GetThread(ctx, childID)
+	thread, err := store.GetThread(ctx, repo.ORM(), childID)
 	require.NoError(t, err)
 	require.Equal(t, db.ThreadStatusRunning, thread.Status)
 }
@@ -332,7 +334,7 @@ func TestSpawnStatus_Wait_CutShortSaysItStoppedEarly(t *testing.T) {
 	require.Contains(t, resp.Content, "Stopped waiting")
 	require.Contains(t, resp.Content, "has not been stopped")
 
-	thread, err := repo.GetThread(ctx, childID)
+	thread, err := store.GetThread(ctx, repo.ORM(), childID)
 	require.NoError(t, err)
 	require.Equal(t, db.ThreadStatusRunning, thread.Status, "cutting the wait short must not touch the agent")
 }

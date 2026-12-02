@@ -173,6 +173,9 @@ type CallLLMDeps struct {
 	DriverResolver drivers.DriverResolver
 	// MCPBinder binds MCP contexts for the turn's tools.
 	MCPBinder toolexec.MCPContextBinder
+	// MemoryRepos records the repos whose memory a thread carries in full
+	// (fullMemoryRepos); nil reads them from the turn's history alone.
+	MemoryRepos ThreadMemoryRepos
 }
 
 // CallLLMActivity implements the call_llm activity.
@@ -189,6 +192,7 @@ type CallLLMActivity struct {
 	configProvider cfgpkg.ConfigProvider
 	driverResolver drivers.DriverResolver
 	mcpBinder      toolexec.MCPContextBinder
+	memoryRepos    ThreadMemoryRepos
 	// localRelay carries local-model HTTP to the daemon that serves it; nil
 	// where no daemon router exists, in which case local models are unavailable.
 	localRelay toolexec.LocalModelRelay
@@ -324,6 +328,7 @@ func NewCallLLMActivity(deps CallLLMDeps) *CallLLMActivity {
 		configProvider: deps.ConfigProvider,
 		driverResolver: deps.DriverResolver,
 		mcpBinder:      deps.MCPBinder,
+		memoryRepos:    deps.MemoryRepos,
 		trackerFor:     analytics.ForUser,
 	}
 }
@@ -1503,6 +1508,7 @@ func (a *CallLLMActivity) streamLLMResponse(ctx context.Context, chat *db.Chat, 
 	if worktreePath != "" {
 		workingDir = worktreePath
 	}
+	checkoutPath := workingDir // keep the effective root separate from tool-relative paths
 
 	// The project config (skills, memory, MCP servers) is the one the machine
 	// this turn's tools run on synced: routed as ExecuteTools routes them.
@@ -1879,10 +1885,20 @@ func (a *CallLLMActivity) streamLLMResponse(ctx context.Context, chat *db.Chat, 
 	// Per-repo memory: eagerly inject sub-repo reliant.md content from the
 	// config snapshot, within a share of this model's window (see
 	// repoMemoryBudgetFraction). Sorted by repo name for prefix-cache
-	// stability.
+	// stability. When the memories are large, only the repos this thread
+	// works in are sent in full and the rest are indexed
+	// (formatScopedRepoMemoryMessages).
 	if !excludeAmbientMemory && projectCfg != nil && len(projectCfg.RepoMemories) > 0 {
 		budget := repoMemoryBudgetChars(ceiling)
-		memMsgs, omitted := formatRepoMemoryMessages(projectCfg.RepoMemories, budget)
+		var full []string // nil: every repo memory in full
+		if indexesRepoMemories(projectCfg.RepoMemories) {
+			keys := make([]string, 0, len(projectCfg.RepoMemories))
+			for k := range projectCfg.RepoMemories {
+				keys = append(keys, k)
+			}
+			full = a.fullMemoryRepos(ctx, chat.ID, thread, reposWorkedIn(history, keys, repos, projectPath, checkoutPath, workingDir))
+		}
+		memMsgs, omitted := formatScopedRepoMemoryMessages(projectCfg.RepoMemories, full, budget)
 		if len(memMsgs) > 0 {
 			prefix = append(prefix, memMsgs...)
 		}
@@ -1914,11 +1930,12 @@ func (a *CallLLMActivity) streamLLMResponse(ctx context.Context, chat *db.Chat, 
 	// instead of looking like the agent simply chose to load the same skills by
 	// hand.
 	requestedSkills := model.CelStringListValue(args.GetSkills())
-	// In a forge project, an agent that preloads skills also gets forge's own
-	// start-here skill — see withForgeStartHere for the rule and why.
+	// In a forge project, an agent that preloads skills and writes files also
+	// gets forge's own start-here skill — see withForgeStartHere for the rule
+	// and why.
 	var harnessSkills []string
 	if projectCfg != nil {
-		requestedSkills, harnessSkills = withForgeStartHere(requestedSkills, projectCfg.Skills)
+		requestedSkills, harnessSkills = withForgeStartHere(requestedSkills, projectCfg.Skills, offersFileWrites(availableTools))
 	}
 	if len(requestedSkills) > 0 {
 		seededMsgs, injectedSkills, oversizedSkills, missingSkills := buildSeededSkillMessages(projectCfg, requestedSkills)
@@ -3118,13 +3135,7 @@ A sub-agent sees ONLY its prompt — not this conversation, and not the images o
 Available presets:
 %s
 
-Parameters:
-- preset: REQUIRED - Name of the preset to use for the spawned workflow
-- prompt: REQUIRED - Detailed task description for the spawned workflow
-- title: Optional - Human-readable title for the spawned thread (defaults to preset name)
-- agent_id: Optional - Agent ID to resume existing conversation
-- worktree: Optional - name of a worktree created with the worktree tool; the sub-agent works in that workspace (its own branch) instead of yours
-- providers: Optional - which providers the sub-agent runs on and what it does when they are rate-limited: {"prefer": ["codex", "claude:work@acme.com"], "on_limit": "wait" | "fallback", "fallback": "<model>@<driver>"}. Omit it and the sub-agent follows the chat's own provider policy (a chat pinned to one provider keeps its sub-agents on it, and waits out a limit unless the user chose to fall back). Use it only when this one task should run elsewhere`, spawnNestingNote(config.SpawnerDepth), presetList)
+Omit providers and the sub-agent follows the chat's own provider policy (a chat pinned to one provider keeps its sub-agents on it, and waits out a limit unless the user chose to fall back); set it only when this one task should run elsewhere.`, spawnNestingNote(config.SpawnerDepth), presetList)
 
 	return tools.NewSchemaOnlyTool(
 		"spawn",

@@ -237,6 +237,7 @@ message StartRunRequest {
   }];
 
   // Compute says where the run's tools execute. Unset leaves it to the
+<<<<<<< HEAD
   // workflow and the app's defaults: a published version that needs no
   // machine runs with none.
   Compute compute = 6;
@@ -249,6 +250,10 @@ message StartRunRequest {
     min_len: 1
     max_len: 255
   }];
+=======
+  // workflow and the app's defaults.
+  Compute compute = 6;
+>>>>>>> origin/main
 }
 
 message StartRunResponse {

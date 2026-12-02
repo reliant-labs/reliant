@@ -21,7 +21,10 @@ import (
 	"google.golang.org/protobuf/reflect/protoregistry"
 	"google.golang.org/protobuf/types/known/emptypb"
 
+<<<<<<< HEAD
 	_ "github.com/reliant-labs/reliant/gen/reliant/engine/v1"
+=======
+>>>>>>> origin/main
 	_ "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/accesstokenclient"
 	"github.com/reliant-labs/reliant/internal/auth"
@@ -29,13 +32,18 @@ import (
 )
 
 // serviceAccountKeyScopes are the only scopes a service-account key can hold
+<<<<<<< HEAD
 // (control-plane's closed key-scope list, accesstoken.ServiceAccountKeyScopes;
 // engine design §4.1, D2). billing:read joins it with Engine's usage read
 // (owner decision 2026-12-01), in control-plane's engine/1-metering PR.
+=======
+// (control-plane's closed key-scope list; engine design §4.1, D2).
+>>>>>>> origin/main
 var serviceAccountKeyScopes = []fat.Scope{
 	fat.ScopeRunsStart, fat.ScopeRunsRead, fat.ScopeRunsControl,
 	fat.ScopeTriggersFire, fat.ScopeTriggersManage,
 	fat.ScopeInboxRead, fat.ScopeInboxManage,
+<<<<<<< HEAD
 	fat.ScopeBillingRead,
 }
 
@@ -56,6 +64,8 @@ var serviceAccountServices = map[string]bool{
 // serviceOf is the full name of procedure's service.
 func serviceOf(procedure string) string {
 	return strings.Split(strings.TrimPrefix(procedure, "/"), "/")[0]
+=======
+>>>>>>> origin/main
 }
 
 // humanOnlyServices are services no rpc of which a service account may ever
@@ -193,7 +203,11 @@ func (h *saHarness) serve(t *testing.T, rpcs []rpc, tokens map[string]string) {
 	interceptor, err := NewAuthInterceptor(auth.Settings{Mode: auth.ModeAPIKey, APIKey: "sa-harness-shared-key"},
 		middleware.UnauthenticatedProcedures)
 	require.NoError(t, err)
+<<<<<<< HEAD
 	client := accesstokenclient.New(accesstokenclient.Deps{BaseURL: cp.URL, Sign: func() (string, error) { return "signed", nil }})
+=======
+	client := accesstokenclient.New(accesstokenclient.Deps{BaseURL: cp.URL, Sign: func() (string, error) { return "signed", nil }, HTTPClient: cp.Client()})
+>>>>>>> origin/main
 	interceptor.SetAccessTokenIntrospector(accesstokenclient.NewCachedIntrospector(client))
 	h.interceptor = interceptor
 
@@ -319,11 +333,14 @@ func TestServiceAccountReachesOnlyItsAllowlist(t *testing.T) {
 			}
 			for name, bearer := range map[string]string{"key scopes": h.serviceAccount, "key scopes plus reliant:api": h.saWithAPI} {
 				res := h.call(t, r, bearer)
+<<<<<<< HEAD
 				if endUserOnlyProcedures[r.procedure] {
 					require.False(t, res.reached, "%s: the app key reached %s, an end user's alone", name, r.procedure)
 					require.Equal(t, auth.ReasonEndUserSessionRequired, res.reason, "%s: %+v", name, res)
 					continue
 				}
+=======
+>>>>>>> origin/main
 				if serviceAccountProcedures[r.procedure] {
 					require.True(t, res.reached, "%s: an allowlisted rpc reaches its handler: %+v", name, res)
 					require.Equal(t, reached{user: "svc-user-1", serviceAccount: true}, res.saw,
@@ -354,10 +371,13 @@ func TestPersonTokenIsNotRefusedByTheServiceAccountRule(t *testing.T) {
 		}
 		res := h.call(t, r, h.person)
 		require.NotEqual(t, auth.ReasonPersonRequired, res.reason, "%s refused a person's token as a service account", r.procedure)
+<<<<<<< HEAD
 		if endUserOnlyProcedures[r.procedure] {
 			require.Equal(t, auth.ReasonEndUserSessionRequired, res.reason, r.procedure)
 			continue
 		}
+=======
+>>>>>>> origin/main
 		if explicitScopeProcedures[r.procedure] {
 			require.Equal(t, fat.ReasonScopeMissing, res.reason, r.procedure)
 			continue
@@ -367,8 +387,13 @@ func TestPersonTokenIsNotRefusedByTheServiceAccountRule(t *testing.T) {
 	}
 }
 
+<<<<<<< HEAD
 // The allowlist is exactly the run, trigger, inbox, Engine run and Engine
 // usage rpcs whose scope a service-account key can hold: every entry names a real rpc (no stale row),
+=======
+// The allowlist is exactly the run, trigger and inbox rpcs whose scope a
+// service-account key can hold: every entry names a real rpc (no stale row),
+>>>>>>> origin/main
 // needs one of those scopes, and every such rpc is on it.
 func TestServiceAccountAllowlistIsTheKeyScopedRPCs(t *testing.T) {
 	real := map[string]bool{}
@@ -387,6 +412,7 @@ func TestServiceAccountAllowlistIsTheKeyScopedRPCs(t *testing.T) {
 		require.False(t, explicitScopeProcedures[procedure], procedure)
 	}
 	for procedure, scope := range procedureScopes {
+<<<<<<< HEAD
 		if keyScope[scope] && serviceAccountServices[serviceOf(procedure)] {
 			require.True(t, serviceAccountProcedures[procedure], "%s needs key scope %s but is not allowlisted", procedure, scope)
 		}
@@ -429,6 +455,13 @@ func TestServiceAccountBillingReadReachesOnlyEngineUsage(t *testing.T) {
 	}
 	require.Empty(t, usage, "both Engine usage rpcs are billing:read-gated and were driven")
 	require.Positive(t, others, "OrgUsageService's rpcs were driven too")
+=======
+		service := strings.Split(strings.TrimPrefix(procedure, "/reliant.v1."), "/")[0]
+		if keyScope[scope] && (service == "RunService" || service == "TriggerService" || service == "InboxService") {
+			require.True(t, serviceAccountProcedures[procedure], "%s needs key scope %s but is not allowlisted", procedure, scope)
+		}
+	}
+>>>>>>> origin/main
 }
 
 // The human-only list never meets the allowlist, and names only rpcs and

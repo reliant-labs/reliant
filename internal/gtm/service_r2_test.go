@@ -236,11 +236,11 @@ func TestR2MethodsAreNotFoundWhenTheGateRefuses(t *testing.T) {
 }
 
 func TestStrategies(t *testing.T) {
-	t.Run("an agent creates DRAFT strategies only", func(t *testing.T) {
+	t.Run("an agent creates PROPOSED strategies only", func(t *testing.T) {
 		f := newFixture(t)
 		st, err := f.svc.CreateStrategy(ctx(), agent, CreateStrategyInput{Name: "Grow", Category: CategoryLaunchesPR, PeriodStart: "2026-12-01", PeriodEnd: "2027-02-28"})
 		require.NoError(t, err)
-		assert.Equal(t, StrategyDraft, st.Status)
+		assert.Equal(t, StrategyProposed, st.Status)
 		assert.Equal(t, agent.UserID, st.CreatedBy)
 		assert.Equal(t, "2027-02-28", st.PeriodEnd)
 		_, err = f.svc.CreateStrategy(ctx(), agent, CreateStrategyInput{Name: "Now", Status: StrategyActive})
@@ -249,7 +249,7 @@ func TestStrategies(t *testing.T) {
 		require.NoError(t, err)
 		assert.Equal(t, StrategyActive, p.Status)
 	})
-	t.Run("an agent edits DRAFT strategies and never moves a status", func(t *testing.T) {
+	t.Run("an agent edits PROPOSED strategies and never activates one", func(t *testing.T) {
 		f := newFixture(t)
 		st, err := f.svc.CreateStrategy(ctx(), agent, CreateStrategyInput{Name: "Grow"})
 		require.NoError(t, err)
@@ -333,10 +333,11 @@ func TestStrategies(t *testing.T) {
 		assert.Len(t, big.Campaigns, 200)
 		assert.True(t, big.Truncated)
 	})
-	t.Run("a campaign needs a strategy of its own org", func(t *testing.T) {
+	t.Run("a campaign has no strategy or one of its own org", func(t *testing.T) {
 		f := newFixture(t)
-		_, err := f.svc.CreateCampaign(ctx(), person, CreateCampaignInput{Name: "c"})
-		require.ErrorIs(t, err, ErrInvalidArgument)
+		alone, err := f.svc.CreateCampaign(ctx(), agent, CreateCampaignInput{Name: "c"})
+		require.NoError(t, err, "a campaign may stand alone")
+		assert.Empty(t, alone.StrategyID)
 		otherOrg := f.strategy(t, Actor{UserID: "u-b", OrgID: orgB, Kind: ActorPerson})
 		_, err = f.svc.CreateCampaign(ctx(), person, CreateCampaignInput{Name: "c", StrategyID: otherOrg})
 		var link *LinkError
@@ -347,8 +348,9 @@ func TestStrategies(t *testing.T) {
 		require.NoError(t, err)
 		_, err = f.svc.UpdateCampaign(ctx(), person, UpdateCampaignInput{ID: c.ID, ExpectedRevision: c.Revision, StrategyID: &otherOrg})
 		require.ErrorAs(t, err, &link)
-		_, err = f.svc.UpdateCampaign(ctx(), person, UpdateCampaignInput{ID: c.ID, ExpectedRevision: c.Revision, StrategyID: ptr("")})
-		require.ErrorIs(t, err, ErrInvalidArgument)
+		off, err := f.svc.UpdateCampaign(ctx(), person, UpdateCampaignInput{ID: c.ID, ExpectedRevision: c.Revision, StrategyID: ptr("")})
+		require.NoError(t, err, "an empty strategy_id takes it off its strategy")
+		assert.Empty(t, off.StrategyID)
 	})
 }
 
@@ -561,9 +563,9 @@ func TestItemsOnChannels(t *testing.T) {
 func TestSendUsesTheChannelsConnection(t *testing.T) {
 	f := newFixture(t)
 	var runs []EmailRun
-	f.email.SendFunc = func(_ context.Context, _ Actor, run EmailRun, _ EmailMessage) (string, error) {
+	f.email.SendFunc = func(_ context.Context, _ Actor, run EmailRun, _ EmailMessage) (SendResult, error) {
 		runs = append(runs, run)
-		return "gmail-1", nil
+		return SendResult{MessageID: "gmail-1"}, nil
 	}
 	email := f.channel(t, "email")
 	_, err := f.svc.UpdateChannel(ctx(), person, UpdateChannelInput{ID: email.ID, ExpectedRevision: email.Revision, ConnectionID: ptr("conn-7")})

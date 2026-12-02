@@ -9,7 +9,7 @@ import (
 	gtmsvc "github.com/reliant-labs/reliant/internal/gtm"
 )
 
-// CreateCampaign adds a campaign under a strategy of the org.
+// CreateCampaign adds a campaign, under a strategy of the org or none.
 func (s *Service) CreateCampaign(
 	ctx context.Context,
 	req *connect.Request[pb.CreateCampaignRequest],
@@ -36,6 +36,8 @@ func (s *Service) CreateCampaign(
 		StrategyID:        m.GetStrategyId(),
 		PlannedChannelIDs: m.GetPlannedChannelIds(),
 		PlannedFormats:    formatsIn(m.GetPlannedFormats()),
+		TemplateKey:       m.GetTemplateKey(),
+		DirectionMD:       m.GetDirectionMd(),
 	})
 	if err != nil {
 		return nil, wireErr(err)

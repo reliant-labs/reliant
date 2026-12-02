@@ -7,6 +7,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/reliant-labs/reliant/internal/rowreads"
+	"github.com/reliant-labs/reliant/internal/store"
+
 	"connectrpc.com/connect"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
@@ -83,7 +86,7 @@ func TestInitializeGitRepoDoesNotPolluteNestedRepos(t *testing.T) {
 	}
 
 	ctx := context.WithValue(context.Background(), auth.UserIDContextKey, userID)
-	s := newProjectService(t, repo, &initGitDaemonRouter{})
+	s := newProjectService(t, rowreads.WithRepo(repo), &initGitDaemonRouter{})
 
 	_, err := s.InitializeGitRepo(ctx, connect.NewRequest(&reliantv1.InitializeGitRepoRequest{
 		ProjectId:     projectID,
@@ -91,7 +94,7 @@ func TestInitializeGitRepoDoesNotPolluteNestedRepos(t *testing.T) {
 	}))
 	require.NoError(t, err)
 
-	repos, err := repo.ListReposByProject(ctx, projectID)
+	repos, err := store.ListReposByProject(ctx, repo.ORM(), projectID)
 	require.NoError(t, err)
 	require.Len(t, repos, 2, "must not add a root repo row when nested repos already exist")
 	for _, r := range repos {
@@ -111,7 +114,7 @@ func TestInitializeGitRepoRegistersRootRepoWhenNoneExist(t *testing.T) {
 	newInitGitProject(t, repo, userID, projectID)
 
 	ctx := context.WithValue(context.Background(), auth.UserIDContextKey, userID)
-	s := newProjectService(t, repo, &initGitDaemonRouter{})
+	s := newProjectService(t, rowreads.WithRepo(repo), &initGitDaemonRouter{})
 
 	_, err := s.InitializeGitRepo(ctx, connect.NewRequest(&reliantv1.InitializeGitRepoRequest{
 		ProjectId:     projectID,
@@ -119,7 +122,7 @@ func TestInitializeGitRepoRegistersRootRepoWhenNoneExist(t *testing.T) {
 	}))
 	require.NoError(t, err)
 
-	repos, err := repo.ListReposByProject(ctx, projectID)
+	repos, err := store.ListReposByProject(ctx, repo.ORM(), projectID)
 	require.NoError(t, err)
 	require.Len(t, repos, 1, "root repo must be registered (worktrees gate on it)")
 	assert.Equal(t, "", repos[0].RelativePath)

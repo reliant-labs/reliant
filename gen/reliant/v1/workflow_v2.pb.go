@@ -4589,9 +4589,20 @@ type LoopArgs struct {
 	// Passthrough forwards specified input names from the parent workflow to the loop body.
 	// For each name, if inputs.X exists in the parent, it is passed as an arg to the child.
 	// Explicit args override passthrough values.
-	Passthrough   []string `protobuf:"bytes,13,rep,name=passthrough,proto3" json:"passthrough,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	Passthrough []string `protobuf:"bytes,13,rep,name=passthrough,proto3" json:"passthrough,omitempty"`
+	// PropagateOutcome makes an iteration's declared verdict the iteration's
+	// own: when an iteration's body ends after reaching a node that declares
+	// `outcome: failure`, the iteration FAILS, as it would on an error nothing
+	// in the body handled. Both sequential and parallel loops judge the
+	// iteration by on_failure: continue (the default) records a handled failure
+	// and keeps going; fail_fast and fail_all fail the loop node (so
+	// tolerate_failure and the parent's on_failure treat it as one). Unset,
+	// the loop goes on; the declaring node is recorded as a failed attempt of
+	// its iteration, so the run's outcome is failure_handled rather than
+	// succeeded.
+	PropagateOutcome bool `protobuf:"varint,14,opt,name=propagate_outcome,json=propagateOutcome,proto3" json:"propagate_outcome,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
 }
 
 func (x *LoopArgs) Reset() {
@@ -4706,6 +4717,13 @@ func (x *LoopArgs) GetPassthrough() []string {
 		return x.Passthrough
 	}
 	return nil
+}
+
+func (x *LoopArgs) GetPropagateOutcome() bool {
+	if x != nil {
+		return x.PropagateOutcome
+	}
+	return false
 }
 
 // JoinArgs configures a join node — synchronizes parallel branches.
@@ -9305,12 +9323,18 @@ type Workflow struct {
 	// inside another run is bounded by that run's timeout instead. Unset, the
 	// default, means no bound.
 	Timeout *CelString `protobuf:"bytes,28,opt,name=timeout,proto3" json:"timeout,omitempty"`
+<<<<<<< HEAD
 	// Approval says who may decide the run's approvals (Reliant Engine,
 	// dev-docs/design/reliant-engine.md §4.4). Like timeout, it governs the
 	// run whose root this workflow is, every approval of it included (those of
 	// the workflows it runs); a workflow run by ref inside another run is
 	// governed by that run's root instead. Absent keeps today's rules.
 	Approval      *WorkflowApprovalPolicy `protobuf:"bytes,29,opt,name=approval,proto3" json:"approval,omitempty"`
+=======
+	// Placement orders this workflow's runs against every other run waiting
+	// for the same machine pool (dev-docs/design/machine-pools.md).
+	Placement     *WorkflowPlacement `protobuf:"bytes,29,opt,name=placement,proto3" json:"placement,omitempty"`
+>>>>>>> origin/main
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -9534,13 +9558,20 @@ func (x *Workflow) GetTimeout() *CelString {
 	return nil
 }
 
+<<<<<<< HEAD
 func (x *Workflow) GetApproval() *WorkflowApprovalPolicy {
 	if x != nil {
 		return x.Approval
+=======
+func (x *Workflow) GetPlacement() *WorkflowPlacement {
+	if x != nil {
+		return x.Placement
+>>>>>>> origin/main
 	}
 	return nil
 }
 
+<<<<<<< HEAD
 // WorkflowApprovalPolicy is who may decide a run's approvals.
 type WorkflowApprovalPolicy struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -9557,17 +9588,54 @@ type WorkflowApprovalPolicy struct {
 	//
 	// An unknown value is a validation error.
 	Decider       string `protobuf:"bytes,1,opt,name=decider,proto3" json:"decider,omitempty"`
+=======
+// WorkflowPlacement is how a workflow's runs queue for a slot on a machine
+// pool, and how they share its CPU once placed. In YAML:
+// `placement: {priority: <int or CEL>, cpu_weight: <int>}`, at least one.
+//
+// It is not concurrency.priority. concurrency.priority orders the waiting
+// firings of THIS workflow for its own concurrency cap; placement.priority
+// orders runs of EVERY workflow sharing a machine pool for that pool's slots
+// (max_runs_per_member), and decides which runs may use the pool's reserved
+// slots (reserved_slots, reserved_min_priority).
+type WorkflowPlacement struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Priority is an integer literal ("10") or a CEL expression over `trigger`
+	// (no {{ }}) that yields an integer, evaluated once per firing when it
+	// first needs a pool slot, e.g. "'urgent' in trigger.payload.labels ? 10 :
+	// 0". Higher places first; equal priorities place first come, first
+	// served. A trigger activation's placement_priority, and a manual fire's,
+	// override it. Unset, or an expression that fails to evaluate: 0.
+	Priority string `protobuf:"bytes,1,opt,name=priority,proto3" json:"priority,omitempty"`
+	// CpuWeight is the Linux cgroup cpu.weight (1-10000; the kernel's default
+	// is 100) of every command this workflow's runs start on a machine: its
+	// run nodes', its agents' and its sub-agents' shell commands. It divides
+	// only CPU that commands contend for: on an idle machine every command
+	// gets all it asks for; on a saturated one a command at 600 gets six times
+	// the CPU of one at 100. It is the root workflow's: a workflow run by ref
+	// or spawned inside another run takes that run's weight. 0 (unset) leaves
+	// the default. Applied where the daemon gives each command a cgroup of its
+	// own with the cpu controller (Linux, a delegated cgroup); elsewhere it is
+	// ignored.
+	CpuWeight     int32 `protobuf:"varint,2,opt,name=cpu_weight,json=cpuWeight,proto3" json:"cpu_weight,omitempty"`
+>>>>>>> origin/main
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
+<<<<<<< HEAD
 func (x *WorkflowApprovalPolicy) Reset() {
 	*x = WorkflowApprovalPolicy{}
+=======
+func (x *WorkflowPlacement) Reset() {
+	*x = WorkflowPlacement{}
+>>>>>>> origin/main
 	mi := &file_reliant_v1_workflow_v2_proto_msgTypes[98]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
+<<<<<<< HEAD
 func (x *WorkflowApprovalPolicy) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
@@ -9575,6 +9643,15 @@ func (x *WorkflowApprovalPolicy) String() string {
 func (*WorkflowApprovalPolicy) ProtoMessage() {}
 
 func (x *WorkflowApprovalPolicy) ProtoReflect() protoreflect.Message {
+=======
+func (x *WorkflowPlacement) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*WorkflowPlacement) ProtoMessage() {}
+
+func (x *WorkflowPlacement) ProtoReflect() protoreflect.Message {
+>>>>>>> origin/main
 	mi := &file_reliant_v1_workflow_v2_proto_msgTypes[98]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -9586,6 +9663,7 @@ func (x *WorkflowApprovalPolicy) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
+<<<<<<< HEAD
 // Deprecated: Use WorkflowApprovalPolicy.ProtoReflect.Descriptor instead.
 func (*WorkflowApprovalPolicy) Descriptor() ([]byte, []int) {
 	return file_reliant_v1_workflow_v2_proto_rawDescGZIP(), []int{98}
@@ -9594,10 +9672,30 @@ func (*WorkflowApprovalPolicy) Descriptor() ([]byte, []int) {
 func (x *WorkflowApprovalPolicy) GetDecider() string {
 	if x != nil {
 		return x.Decider
+=======
+// Deprecated: Use WorkflowPlacement.ProtoReflect.Descriptor instead.
+func (*WorkflowPlacement) Descriptor() ([]byte, []int) {
+	return file_reliant_v1_workflow_v2_proto_rawDescGZIP(), []int{98}
+}
+
+func (x *WorkflowPlacement) GetPriority() string {
+	if x != nil {
+		return x.Priority
+>>>>>>> origin/main
 	}
 	return ""
 }
 
+<<<<<<< HEAD
+=======
+func (x *WorkflowPlacement) GetCpuWeight() int32 {
+	if x != nil {
+		return x.CpuWeight
+	}
+	return 0
+}
+
+>>>>>>> origin/main
 // WorkflowCheck is a GitHub check run whose lifecycle the engine owns, posted
 // as the activation's GitHub identity (the Reliant App: GitHub lets only an
 // App write a check run).
@@ -10589,7 +10687,7 @@ const file_reliant_v1_workflow_v2_proto_rawDesc = "" +
 	"\tWithEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12,\n" +
 	"\x05value\x18\x02 \x01(\v2\x16.google.protobuf.ValueR\x05value:\x028\x01:w\x8a\xb5\x18s\n" +
-	"\x06review\x12\x06Review\x1aQA read-only reviewer agent, in a fresh session, that returns a structured verdict \x01*\aagentic2\x03eye\"\x85\f\n" +
+	"\x06review\x12\x06Review\x1aQA read-only reviewer agent, in a fresh session, that returns a structured verdict \x01*\aagentic2\x03eye\"\xb8\r\n" +
 	"\bLoopArgs\x12Q\n" +
 	"\x03ref\x18\x01 \x01(\v2\x15.reliant.v1.CelStringB(\x82\xb5\x18$\n" +
 	" Workflow reference for loop body \x01R\x03ref\x12,\n" +
@@ -10615,7 +10713,9 @@ const file_reliant_v1_workflow_v2_proto_rawDesc = "" +
 	"\x06thread\x18\f \x01(\v2\x18.reliant.v1.ThreadConfigB)\x82\xb5\x18%\n" +
 	"#Thread mode for parallel iterationsR\x06thread\x12\x94\x01\n" +
 	"\vpassthrough\x18\r \x03(\tBr\x82\xb5\x18n\n" +
-	"DInputs of this workflow to hand to the loop body under the same name\x82\x01\x0f[prompt, model]\x8a\x01\x13list of input namesR\vpassthrough\x1aO\n" +
+	"DInputs of this workflow to hand to the loop body under the same name\x82\x01\x0f[prompt, model]\x8a\x01\x13list of input namesR\vpassthrough\x12\xb0\x01\n" +
+	"\x11propagate_outcome\x18\x0e \x01(\bB\x82\x01\x82\xb5\x18~\n" +
+	"|Fail the iteration when its body declares outcome: failure. Unset, the loop goes on and the run's outcome is failure_handledR\x10propagateOutcome\x1aO\n" +
 	"\tArgsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12,\n" +
 	"\x05value\x18\x02 \x01(\v2\x16.google.protobuf.ValueR\x05value:\x028\x01\x1a:\n" +
@@ -11082,7 +11182,11 @@ const file_reliant_v1_workflow_v2_proto_rawDesc = "" +
 	"\x05value\x18\x02 \x01(\v2\x14.reliant.v1.PositionR\x05value:\x028\x01\x1aW\n" +
 	"\rSwitchesEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x120\n" +
+<<<<<<< HEAD
 	"\x05value\x18\x02 \x01(\v2\x1a.reliant.v1.SwitchMetadataR\x05value:\x028\x01\"\xe4\v\n" +
+=======
+	"\x05value\x18\x02 \x01(\v2\x1a.reliant.v1.SwitchMetadataR\x05value:\x028\x01\"\xe1\v\n" +
+>>>>>>> origin/main
 	"\bWorkflow\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12&\n" +
 	"\x05nodes\x18\x02 \x03(\v2\x10.reliant.v1.NodeR\x05nodes\x12&\n" +
@@ -11114,8 +11218,13 @@ const file_reliant_v1_workflow_v2_proto_rawDesc = "" +
 	"\tattention\x18\x19 \x01(\v2\x1d.reliant.v1.WorkflowAttentionR\tattention\x12/\n" +
 	"\x05check\x18\x1a \x01(\v2\x19.reliant.v1.WorkflowCheckR\x05check\x121\n" +
 	"\aobserve\x18\x1b \x01(\v2\x17.reliant.v1.NodeObserveR\aobserve\x12/\n" +
+<<<<<<< HEAD
 	"\atimeout\x18\x1c \x01(\v2\x15.reliant.v1.CelStringR\atimeout\x12>\n" +
 	"\bapproval\x18\x1d \x01(\v2\".reliant.v1.WorkflowApprovalPolicyR\bapproval\x1aL\n" +
+=======
+	"\atimeout\x18\x1c \x01(\v2\x15.reliant.v1.CelStringR\atimeout\x12;\n" +
+	"\tplacement\x18\x1d \x01(\v2\x1d.reliant.v1.WorkflowPlacementR\tplacement\x1aL\n" +
+>>>>>>> origin/main
 	"\vInputsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12'\n" +
 	"\x05value\x18\x02 \x01(\v2\x11.reliant.v1.InputR\x05value:\x028\x01\x1a:\n" +
@@ -11124,9 +11233,17 @@ const file_reliant_v1_workflow_v2_proto_rawDesc = "" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\x1aY\n" +
 	"\fSecretsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x123\n" +
+<<<<<<< HEAD
 	"\x05value\x18\x02 \x01(\v2\x1d.reliant.v1.SecretDeclarationR\x05value:\x028\x01\"2\n" +
 	"\x16WorkflowApprovalPolicy\x12\x18\n" +
 	"\adecider\x18\x01 \x01(\tR\adecider\"\x90\x01\n" +
+=======
+	"\x05value\x18\x02 \x01(\v2\x1d.reliant.v1.SecretDeclarationR\x05value:\x028\x01\"N\n" +
+	"\x11WorkflowPlacement\x12\x1a\n" +
+	"\bpriority\x18\x01 \x01(\tR\bpriority\x12\x1d\n" +
+	"\n" +
+	"cpu_weight\x18\x02 \x01(\x05R\tcpuWeight\"\x90\x01\n" +
+>>>>>>> origin/main
 	"\rWorkflowCheck\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x1e\n" +
 	"\n" +
@@ -11287,7 +11404,11 @@ var file_reliant_v1_workflow_v2_proto_goTypes = []any{
 	(*SwitchMetadata)(nil),                // 97: reliant.v1.SwitchMetadata
 	(*WorkflowUI)(nil),                    // 98: reliant.v1.WorkflowUI
 	(*Workflow)(nil),                      // 99: reliant.v1.Workflow
+<<<<<<< HEAD
 	(*WorkflowApprovalPolicy)(nil),        // 100: reliant.v1.WorkflowApprovalPolicy
+=======
+	(*WorkflowPlacement)(nil),             // 100: reliant.v1.WorkflowPlacement
+>>>>>>> origin/main
 	(*WorkflowCheck)(nil),                 // 101: reliant.v1.WorkflowCheck
 	(*WorkflowAttention)(nil),             // 102: reliant.v1.WorkflowAttention
 	(*SecretDeclaration)(nil),             // 103: reliant.v1.SecretDeclaration
@@ -11572,7 +11693,11 @@ var file_reliant_v1_workflow_v2_proto_depIdxs = []int32{
 	101, // 240: reliant.v1.Workflow.check:type_name -> reliant.v1.WorkflowCheck
 	14,  // 241: reliant.v1.Workflow.observe:type_name -> reliant.v1.NodeObserve
 	2,   // 242: reliant.v1.Workflow.timeout:type_name -> reliant.v1.CelString
+<<<<<<< HEAD
 	100, // 243: reliant.v1.Workflow.approval:type_name -> reliant.v1.WorkflowApprovalPolicy
+=======
+	100, // 243: reliant.v1.Workflow.placement:type_name -> reliant.v1.WorkflowPlacement
+>>>>>>> origin/main
 	2,   // 244: reliant.v1.SecretDeclaration.environment:type_name -> reliant.v1.CelString
 	2,   // 245: reliant.v1.NodeSecretRef.environment:type_name -> reliant.v1.CelString
 	0,   // 246: reliant.v1.WorkflowConcurrency.waiting:type_name -> reliant.v1.WorkflowConcurrencyWaiting

@@ -25,7 +25,7 @@ import { formatRelativeTime } from "@/lib/relativeTime";
 import type { CloudEnvStatus } from "@/services/forge/cloudEnvs";
 import { declaredNotBuilt, isQueued, neverBuilt, queuedOnLabel, type LiveEnv } from "@/services/forge/live";
 
-import { environmentStopped, runStateOf } from "../runStateVocabulary";
+import { ASLEEP_DETAIL, ASLEEP_LABEL, environmentAsleep, environmentStopped, runStateOf } from "../runStateVocabulary";
 
 /**
  * ok = confirmed good; progress = moving; problem = needs a look; quiet =
@@ -80,6 +80,11 @@ export function envHeadline(
           detail: "Compute is off. Data and URLs are kept. Start it to bring it back.",
         };
   }
+  // Asleep (scale-to-zero) is the platform's, not a stop and not a failure:
+  // nobody has to act, and the next request brings it back. It outranks the
+  // rollout reading, which still describes the release it ran when awake.
+  if (environmentAsleep(workloads)) return { tone: "quiet", text: ASLEEP_LABEL, detail: ASLEEP_DETAIL };
+
   if (declaredNotBuilt(live)) return { tone: "quiet", text: "Declared, not built yet", detail: "" };
   if (neverBuilt(live)) return { tone: "quiet", text: "Nothing released yet", detail: "" };
 

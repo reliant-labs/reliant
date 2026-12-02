@@ -122,6 +122,12 @@ type ExecutionContext struct {
 	// (reviewSession), before its thread exists or its body is built, and
 	// inherited by every context derived from it; never cleared below it.
 	Reviewer bool `json:",omitempty"`
+
+	// CPUWeight is the run's cpu.weight (placement.cpu_weight of its root
+	// workflow, run_cpu_weight.go), carried into an execution that has a
+	// parent; 0 for none. Activities read the workflow context's
+	// (runCPUWeightFrom), which every context of the run is derived from.
+	CPUWeight int `json:",omitempty"`
 }
 
 // DaemonSelectorValue holds a resolved daemon selector for runtime routing.
@@ -360,6 +366,7 @@ func (ctx *ExecutionContext) ForIteration(iteration int, reuseThread bool) *Exec
 		UserJWT:              ctx.UserJWT, // Reliant provider is JWT-gated; dropping it here would exclude it from availableProviders inside the loop.
 		Telemetry:            ctx.Telemetry,
 		Reviewer:             ctx.Reviewer, // A loop inside a reviewer session is still the reviewer's.
+		CPUWeight:            ctx.CPUWeight,
 		LoopPath:             ctx.LoopPath, // The enclosing loops; WithLoop adds this one.
 	}
 
@@ -401,7 +408,8 @@ func (ctx *ExecutionContext) ForChild(stepID string, mode string, workflowName s
 		UserJWT:              ctx.UserJWT,   // Reliant provider is JWT-gated; child contexts must carry it.
 		Telemetry:            ctx.Telemetry, // An inline child is part of the same run.
 		Reviewer:             ctx.Reviewer,  // Nothing below a reviewer session can widen its tools.
-		LoopPath:             ctx.LoopPath,  // An inline child runs in its parent's iteration.
+		CPUWeight:            ctx.CPUWeight,
+		LoopPath:             ctx.LoopPath, // An inline child runs in its parent's iteration.
 		Parent: &ParentContext{
 			WorkflowID: ctx.WorkflowID,
 			StepPath:   stepID,
@@ -480,7 +488,11 @@ func (ctx *ExecutionContext) Clone() *ExecutionContext {
 		Telemetry:            ctx.Telemetry,
 		Reviewer:             ctx.Reviewer,
 		LoopPath:             ctx.LoopPath,
+<<<<<<< HEAD
 		NodeExecutions:       ctx.NodeExecutions, // Shared: a clone counts into the root's.
+=======
+		CPUWeight:            ctx.CPUWeight,
+>>>>>>> origin/main
 	}
 
 	if ctx.Loop != nil {

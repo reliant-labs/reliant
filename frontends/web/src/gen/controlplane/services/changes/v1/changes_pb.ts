@@ -548,6 +548,9 @@ export type ChangeRun = Message<"controlplane.v1.ChangeRun"> & {
 
   /**
    * "stopped", "ended", "relaunched" or "rolled_out"; empty while open.
+   * "release_undeclared": a promotion made current a release that does not
+   * declare a variant (or the key) the run delivered, so the platform stopped
+   * the change.
    *
    * @generated from field: string ended_reason = 12;
    */
@@ -601,6 +604,8 @@ export type ChangeEvent = Message<"controlplane.v1.ChangeEvent"> & {
 
   /**
    * "person", "agent" (a token acting as a person) or "token" (org automation).
+   * "platform": the control plane acted on its own, with actor_id the
+   * promotion that caused it (stop_undeclared).
    *
    * @generated from field: string actor_kind = 4;
    */
@@ -613,13 +618,19 @@ export type ChangeEvent = Message<"controlplane.v1.ChangeEvent"> & {
 
   /**
    * create, update_draft, set_preview, launch, ramp, roll_out, stop, end_run.
+   * stop_undeclared: the platform stopped a running change because a
+   * promotion made current a release that does not declare a variant it
+   * delivered, or its key (mode off, run ended "release_undeclared").
+   * Clients should show an action they do not know as written.
    *
    * @generated from field: string action = 6;
    */
   action: string;
 
   /**
-   * {"<field>": {"from": ..., "to": ...}} as JSON.
+   * {"<field>": {"from": ..., "to": ...}} as JSON. A stop_undeclared event
+   * also carries "cause": {"reason": "release_undeclared", "promotion_id",
+   * "release_version", "undeclared_variants": [...], "key_undeclared"}.
    *
    * @generated from field: string diff_json = 7;
    */

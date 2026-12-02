@@ -81,6 +81,11 @@ func newFixture(t *testing.T) *fixture {
 		}},
 	}
 	f.blobs.now = func() time.Time { return f.now }
+	// orgA's own domains and repos, so its SOURCED facts can be.
+	f.store.firstParty[orgA] = &store.GtmFirstPartySource{
+		OrgID: orgA, Domains: []string{"acme.dev"}, Repos: []string{"github.com/acme/", "gitlab.com/acme/"},
+		UpdatedBy: person.UserID, Revision: 1, UpdatedAt: t0,
+	}
 	f.svc = New(Deps{
 		Store:       f.store,
 		Gate:        allowGate(orgA, orgB),
@@ -90,19 +95,23 @@ func newFixture(t *testing.T) *fixture {
 		Connections: f.conns,
 		Assets:      f.blobs,
 		Attachments: f.files,
+		// Aliases on: the alias tests configure them; the gate itself is
+		// TestSendAsAliasGate's.
+		Cfg: aliasesOn,
 	})
 	return f
 }
 
-func (f *fixture) idea(t *testing.T, status IdeaStatus) Idea {
+// proposal is a person's strategy, moved to status by a person.
+func (f *fixture) proposal(t *testing.T, status StrategyStatus) Strategy {
 	t.Helper()
-	i, err := f.svc.CreateIdea(context.Background(), person, CreateIdeaInput{Kind: IdeaKindContent, Title: "Write it"})
+	s, err := f.svc.CreateStrategy(context.Background(), person, CreateStrategyInput{Name: "Write it"})
 	require.NoError(t, err)
-	if status != IdeaProposed {
-		i, err = f.svc.SetIdeaStatus(context.Background(), person, SetIdeaStatusInput{ID: i.ID, ExpectedRevision: i.Revision, Status: status})
+	if status != StrategyProposed {
+		s, err = f.svc.UpdateStrategy(context.Background(), person, UpdateStrategyInput{ID: s.ID, ExpectedRevision: s.Revision, Status: &status})
 		require.NoError(t, err)
 	}
-	return i
+	return s
 }
 
 func (f *fixture) emailItem(t *testing.T, status ItemStatus) Item {
@@ -123,18 +132,20 @@ func (f *fixture) emailItem(t *testing.T, status ItemStatus) Item {
 // nothing behind the gate.
 func TestEveryMethodIsNotFoundWhenTheGateRefuses(t *testing.T) {
 	methods := map[string]func(Service, Actor) error{
-		"ListIdeas": func(s Service, a Actor) error { _, err := s.ListIdeas(ctx(), a, ListIdeasInput{}); return err },
-		"GetIdea":   func(s Service, a Actor) error { _, err := s.GetIdea(ctx(), a, GetIdeaInput{ID: "x"}); return err },
-		"CreateIdea": func(s Service, a Actor) error {
-			_, err := s.CreateIdea(ctx(), a, CreateIdeaInput{Kind: IdeaKindGTM, Title: "t"})
+		"ListStrategies": func(s Service, a Actor) error {
+			_, err := s.ListStrategies(ctx(), a, ListStrategiesInput{})
 			return err
 		},
-		"UpdateIdea": func(s Service, a Actor) error {
-			_, err := s.UpdateIdea(ctx(), a, UpdateIdeaInput{ID: "x", ExpectedRevision: 1})
+		"GetStrategy": func(s Service, a Actor) error {
+			_, err := s.GetStrategy(ctx(), a, GetStrategyInput{ID: "x"})
 			return err
 		},
-		"SetIdeaStatus": func(s Service, a Actor) error {
-			_, err := s.SetIdeaStatus(ctx(), a, SetIdeaStatusInput{ID: "x", ExpectedRevision: 1, Status: IdeaAccepted})
+		"CreateStrategy": func(s Service, a Actor) error {
+			_, err := s.CreateStrategy(ctx(), a, CreateStrategyInput{Name: "t"})
+			return err
+		},
+		"UpdateStrategy": func(s Service, a Actor) error {
+			_, err := s.UpdateStrategy(ctx(), a, UpdateStrategyInput{ID: "x", ExpectedRevision: 1})
 			return err
 		},
 		"ListCampaigns": func(s Service, a Actor) error { _, err := s.ListCampaigns(ctx(), a, ListCampaignsInput{}); return err },
@@ -208,7 +219,7 @@ func TestEveryMethodIsNotFoundWhenTheGateRefuses(t *testing.T) {
 				err := call(svc, r.actor)
 				require.ErrorIs(t, err, ErrNotFound)
 				assert.Equal(t, "not found", err.Error(), "a refusal says nothing about GTM")
-				for _, m := range []string{"InTx", "ListIdeas", "GetIdea", "ListCampaigns", "GetCampaign", "ListItems", "GetItem", "GetPositioning", "ListClaims", "GetClaim"} {
+				for _, m := range []string{"InTx", "ListStrategies", "GetStrategy", "ListCampaigns", "GetCampaign", "ListItems", "GetItem", "GetPositioning", "ListClaims", "GetClaim"} {
 					assert.Zero(t, st.CallCount(m), m)
 				}
 				assert.Zero(t, em.CallCount("Send"))
@@ -241,11 +252,32 @@ func TestEveryMethodIsNotFoundWhenTheGateRefuses(t *testing.T) {
 		svc := New(Deps{Store: &MockStore{}, Gate: g})
 		var logged bytes.Buffer
 		svc.(*service).log = slog.New(slog.NewTextHandler(&logged, nil))
-		_, err := svc.ListIdeas(ctx(), person, ListIdeasInput{})
+		_, err := svc.ListStrategies(ctx(), person, ListStrategiesInput{})
 		require.ErrorIs(t, err, ErrNotFound)
 		assert.NotErrorIs(t, err, gateErr)
 		assert.Nil(t, svcerr.Cause(err))
 		assert.Contains(t, logged.String(), "membership outage")
+	})
+	// The real gate over an org entitlement: a control-plane outage on the
+	// entitlement read costs the console its GTM tab (enabled = false), never
+	// the GetAccess request.
+	t.Run("entitlement outage costs the feature, not the request", func(t *testing.T) {
+		g := featuregate.New(nil,
+			&featuregate.MockMembership{IsMemberFunc: func(context.Context, string, string) (bool, bool, error) { return true, true, nil }},
+			&featuregate.MockEntitledOrgs{ResolveEntitledOrgsFunc: func(context.Context, string) ([]string, error) {
+				return nil, errors.New("control plane unreachable")
+			}})
+		got, err := New(Deps{Store: &MockStore{}, Gate: g}).GetAccess(ctx(), person)
+		require.NoError(t, err)
+		assert.False(t, got.Enabled)
+	})
+	t.Run("entitled by org entitlement", func(t *testing.T) {
+		g := featuregate.New(nil,
+			&featuregate.MockMembership{IsMemberFunc: func(context.Context, string, string) (bool, bool, error) { return true, true, nil }},
+			&featuregate.MockEntitledOrgs{ResolveEntitledOrgsFunc: func(context.Context, string) ([]string, error) { return []string{orgA}, nil }})
+		got, err := New(Deps{Store: &MockStore{}, Gate: g}).GetAccess(ctx(), person)
+		require.NoError(t, err)
+		assert.True(t, got.Enabled)
 	})
 	t.Run("entitled", func(t *testing.T) {
 		got, err := newFixture(t).svc.GetAccess(ctx(), person)
@@ -258,16 +290,16 @@ func ctx() context.Context { return context.Background() }
 
 func TestOrgsAreIsolated(t *testing.T) {
 	f := newFixture(t)
-	i := f.idea(t, IdeaProposed)
+	i := f.proposal(t, StrategyProposed)
 	other := Actor{UserID: "u-b", OrgID: orgB, Kind: ActorPerson}
 
-	_, err := f.svc.GetIdea(ctx(), other, GetIdeaInput{ID: i.ID})
+	_, err := f.svc.GetStrategy(ctx(), other, GetStrategyInput{ID: i.ID})
 	require.ErrorIs(t, err, ErrNotFound)
-	_, err = f.svc.UpdateIdea(ctx(), other, UpdateIdeaInput{ID: i.ID, ExpectedRevision: i.Revision, Title: ptr("mine")})
+	_, err = f.svc.UpdateStrategy(ctx(), other, UpdateStrategyInput{ID: i.ID, ExpectedRevision: i.Revision, Name: ptr("mine")})
 	require.ErrorIs(t, err, ErrNotFound)
-	list, err := f.svc.ListIdeas(ctx(), other, ListIdeasInput{})
+	list, err := f.svc.ListStrategies(ctx(), other, ListStrategiesInput{})
 	require.NoError(t, err)
-	assert.Empty(t, list.Ideas)
+	assert.Empty(t, list.Strategies)
 }
 
 func TestCrossOrgLinksAreRefused(t *testing.T) {
@@ -275,18 +307,17 @@ func TestCrossOrgLinksAreRefused(t *testing.T) {
 	other := Actor{UserID: "u-b", OrgID: orgB, Kind: ActorPerson}
 	c, err := f.svc.CreateCampaign(ctx(), other, CreateCampaignInput{Name: "B's", StrategyID: f.strategy(t, other)})
 	require.NoError(t, err)
-	bIdea, err := f.svc.CreateIdea(ctx(), other, CreateIdeaInput{Kind: IdeaKindGTM, Title: "B's idea"})
-	require.NoError(t, err)
+	bStrategy := f.strategy(t, other)
 
 	var link *LinkError
-	_, err = f.svc.CreateIdea(ctx(), person, CreateIdeaInput{Kind: IdeaKindGTM, Title: "t", CampaignID: c.ID})
+	_, err = f.svc.CreateItem(ctx(), person, CreateItemInput{Format: FormatLongPost, Title: "t", CampaignID: c.ID})
 	require.ErrorAs(t, err, &link)
 	assert.Equal(t, "campaign_id", link.Field)
 	assert.ErrorIs(t, err, svcerr.ErrNotFound, "a link to another org's row is NotFound")
 
-	_, err = f.svc.CreateItem(ctx(), person, CreateItemInput{Format: FormatLongPost, Title: "t", IdeaID: bIdea.ID})
+	_, err = f.svc.CreateCampaign(ctx(), person, CreateCampaignInput{Name: "t", StrategyID: bStrategy})
 	require.ErrorAs(t, err, &link)
-	assert.Equal(t, "idea_id", link.Field)
+	assert.Equal(t, "strategy_id", link.Field)
 
 	it, err := f.svc.CreateItem(ctx(), person, CreateItemInput{Format: FormatLongPost, Title: "t"})
 	require.NoError(t, err)
@@ -307,13 +338,13 @@ func TestCrossOrgLinksAreRefused(t *testing.T) {
 
 func TestRevisionConflicts(t *testing.T) {
 	f := newFixture(t)
-	i := f.idea(t, IdeaProposed)
-	i2, err := f.svc.UpdateIdea(ctx(), person, UpdateIdeaInput{ID: i.ID, ExpectedRevision: i.Revision, Title: ptr("v2")})
+	i := f.proposal(t, StrategyProposed)
+	i2, err := f.svc.UpdateStrategy(ctx(), person, UpdateStrategyInput{ID: i.ID, ExpectedRevision: i.Revision, Name: ptr("v2")})
 	require.NoError(t, err)
 	assert.Equal(t, i.Revision+1, i2.Revision)
-	assert.Equal(t, "v2", i2.Title)
+	assert.Equal(t, "v2", i2.Name)
 
-	_, err = f.svc.UpdateIdea(ctx(), person, UpdateIdeaInput{ID: i.ID, ExpectedRevision: i.Revision, Title: ptr("stale")})
+	_, err = f.svc.UpdateStrategy(ctx(), person, UpdateStrategyInput{ID: i.ID, ExpectedRevision: i.Revision, Name: ptr("stale")})
 	var rc *RevisionConflictError
 	require.ErrorAs(t, err, &rc)
 	assert.Equal(t, RevisionConflictError{ID: i.ID, Expected: i.Revision, Current: i2.Revision}, *rc)
@@ -324,17 +355,17 @@ func TestRevisionConflicts(t *testing.T) {
 		reads := 0
 		st := &MockStore{
 			InTxFunc: func(ctx context.Context, fn func(context.Context) error) error { return fn(ctx) },
-			GetIdeaFunc: func(_ context.Context, org, id string) (*store.GtmIdea, error) {
+			GetStrategyFunc: func(_ context.Context, org, id string) (*store.GtmStrategy, error) {
 				reads++
 				rev := int32(3)
 				if reads > 1 {
 					rev = 4
 				}
-				return &store.GtmIdea{ID: id, OrgID: org, Status: string(IdeaProposed), Revision: rev}, nil
+				return &store.GtmStrategy{ID: id, OrgID: org, Status: string(StrategyProposed), Revision: rev}, nil
 			},
-			UpdateIdeaFunc: func(context.Context, *store.GtmIdea, int32) error { return ErrRevisionConflict },
+			UpdateStrategyFunc: func(context.Context, *store.GtmStrategy, int32) error { return ErrRevisionConflict },
 		}
-		_, err := New(Deps{Store: st, Gate: allowGate(orgA)}).UpdateIdea(ctx(), person, UpdateIdeaInput{ID: "i", ExpectedRevision: 3, Title: ptr("x")})
+		_, err := New(Deps{Store: st, Gate: allowGate(orgA)}).UpdateStrategy(ctx(), person, UpdateStrategyInput{ID: "i", ExpectedRevision: 3, Name: ptr("x")})
 		var rc *RevisionConflictError
 		require.ErrorAs(t, err, &rc)
 		assert.Equal(t, int32(4), rc.Current)
@@ -358,39 +389,120 @@ func TestRevisionConflicts(t *testing.T) {
 }
 
 func TestAgentLimits(t *testing.T) {
-	t.Run("an agent's idea is PROPOSED, sourced AGENT, with its chat", func(t *testing.T) {
+	t.Run("an agent's strategy is PROPOSED, sourced AGENT, with its chat", func(t *testing.T) {
 		f := newFixture(t)
-		i, err := f.svc.CreateIdea(ctx(), agent, CreateIdeaInput{Kind: IdeaKindProduct, Title: "Faster onboarding"})
+		i, err := f.svc.CreateStrategy(ctx(), agent, CreateStrategyInput{Name: "Faster onboarding"})
 		require.NoError(t, err)
-		assert.Equal(t, IdeaProposed, i.Status)
-		assert.Equal(t, IdeaSourceAgent, i.Source)
+		assert.Equal(t, StrategyProposed, i.Status)
+		assert.Equal(t, StrategySourceAgent, i.Source)
 		assert.Equal(t, "chat-1", i.SourceChatID)
 		assert.Equal(t, agent.UserID, i.CreatedBy)
 
-		h, err := f.svc.CreateIdea(ctx(), person, CreateIdeaInput{Kind: IdeaKindProduct, Title: "Mine"})
+		h, err := f.svc.CreateStrategy(ctx(), person, CreateStrategyInput{Name: "Mine"})
 		require.NoError(t, err)
-		assert.Equal(t, IdeaSourceHuman, h.Source)
+		assert.Equal(t, StrategySourceHuman, h.Source)
+		assert.Empty(t, h.SourceChatID)
 	})
-	t.Run("an agent neither accepts, rejects nor moves an idea", func(t *testing.T) {
+	t.Run("an agent never activates, rejects or finishes a strategy; a person does", func(t *testing.T) {
 		f := newFixture(t)
-		i := f.idea(t, IdeaProposed)
-		for _, st := range []IdeaStatus{IdeaAccepted, IdeaRejected, IdeaDone} {
-			_, err := f.svc.SetIdeaStatus(ctx(), agent, SetIdeaStatusInput{ID: i.ID, ExpectedRevision: i.Revision, Status: st})
+		i := f.proposal(t, StrategyProposed)
+		for _, st := range []StrategyStatus{StrategyActive, StrategyRejected, StrategyDone} {
+			_, err := f.svc.UpdateStrategy(ctx(), agent, UpdateStrategyInput{ID: i.ID, ExpectedRevision: i.Revision, Status: &st})
 			require.ErrorIs(t, err, ErrPersonOnly, st)
 			assert.ErrorIs(t, err, svcerr.ErrPermissionDenied)
+			_, err = f.svc.CreateStrategy(ctx(), agent, CreateStrategyInput{Name: "n", Status: st})
+			require.ErrorIs(t, err, ErrPersonOnly, st)
 		}
-		got, err := f.svc.SetIdeaStatus(ctx(), person, SetIdeaStatusInput{ID: i.ID, ExpectedRevision: i.Revision, Status: IdeaAccepted})
-		require.NoError(t, err)
-		assert.Equal(t, IdeaAccepted, got.Status)
+		for _, st := range []StrategyStatus{StrategyActive, StrategyDone} {
+			got, err := f.svc.UpdateStrategy(ctx(), person, UpdateStrategyInput{ID: i.ID, ExpectedRevision: i.Revision, Status: &st})
+			require.NoError(t, err)
+			assert.Equal(t, st, got.Status)
+			i = got
+		}
+		r := f.proposal(t, StrategyRejected)
+		assert.Equal(t, StrategyRejected, r.Status)
 	})
-	t.Run("an agent edits proposed ideas only", func(t *testing.T) {
+	t.Run("an agent may withdraw its own proposal (ARCHIVED), and nothing else", func(t *testing.T) {
 		f := newFixture(t)
-		p := f.idea(t, IdeaProposed)
-		_, err := f.svc.UpdateIdea(ctx(), agent, UpdateIdeaInput{ID: p.ID, ExpectedRevision: p.Revision, BodyMD: ptr("more")})
+		i, err := f.svc.CreateStrategy(ctx(), agent, CreateStrategyInput{Name: "Mine to withdraw"})
 		require.NoError(t, err)
-		a := f.idea(t, IdeaAccepted)
-		_, err = f.svc.UpdateIdea(ctx(), agent, UpdateIdeaInput{ID: a.ID, ExpectedRevision: a.Revision, BodyMD: ptr("more")})
+		require.Equal(t, StrategySourceAgent, i.Source)
+		got, err := f.svc.UpdateStrategy(ctx(), agent, UpdateStrategyInput{ID: i.ID, ExpectedRevision: i.Revision, Status: ptr(StrategyArchived)})
+		require.NoError(t, err)
+		assert.Equal(t, StrategyArchived, got.Status)
+		_, err = f.svc.UpdateStrategy(ctx(), agent, UpdateStrategyInput{ID: got.ID, ExpectedRevision: got.Revision, Status: ptr(StrategyProposed)})
+		require.ErrorIs(t, err, ErrPersonOnly, "an archived strategy is no longer the agent's")
+	})
+	t.Run("an agent never withdraws a person's proposal; the person may", func(t *testing.T) {
+		f := newFixture(t)
+		p := f.proposal(t, StrategyProposed)
+		require.Equal(t, StrategySourceHuman, p.Source)
+		_, err := f.svc.UpdateStrategy(ctx(), agent, UpdateStrategyInput{ID: p.ID, ExpectedRevision: p.Revision, Status: ptr(StrategyArchived)})
 		require.ErrorIs(t, err, ErrPersonOnly)
+		assert.Contains(t, err.Error(), "withdraw a proposal a person made")
+		stored, err := f.svc.GetStrategy(ctx(), person, GetStrategyInput{ID: p.ID})
+		require.NoError(t, err)
+		assert.Equal(t, StrategyProposed, stored.Strategy.Status, "nothing was written")
+		assert.Equal(t, p.Revision, stored.Strategy.Revision)
+		got, err := f.svc.UpdateStrategy(ctx(), person, UpdateStrategyInput{ID: p.ID, ExpectedRevision: p.Revision, Status: ptr(StrategyArchived)})
+		require.NoError(t, err)
+		assert.Equal(t, StrategyArchived, got.Status)
+	})
+	t.Run("an agent edits proposed strategies only", func(t *testing.T) {
+		f := newFixture(t)
+		p := f.proposal(t, StrategyProposed)
+		_, err := f.svc.UpdateStrategy(ctx(), agent, UpdateStrategyInput{ID: p.ID, ExpectedRevision: p.Revision, BodyMD: ptr("more")})
+		require.NoError(t, err)
+		for _, st := range []StrategyStatus{StrategyActive, StrategyRejected, StrategyDone, StrategyArchived} {
+			a := f.proposal(t, st)
+			_, err = f.svc.UpdateStrategy(ctx(), agent, UpdateStrategyInput{ID: a.ID, ExpectedRevision: a.Revision, BodyMD: ptr("more")})
+			require.ErrorIs(t, err, ErrPersonOnly, st)
+		}
+	})
+	t.Run("the legacy DRAFT reads, filters and is taken as PROPOSED", func(t *testing.T) {
+		f := newFixture(t)
+		f.store.r2().strategies["legacy"] = &store.GtmStrategy{
+			ID: "legacy", OrgID: orgA, Name: "Old", Status: string(StrategyLegacyDraft), Revision: 1, CreatedBy: "u", UpdatedBy: "u",
+		}
+		got, err := f.svc.GetStrategy(ctx(), agent, GetStrategyInput{ID: "legacy"})
+		require.NoError(t, err)
+		assert.Equal(t, StrategyProposed, got.Strategy.Status)
+		list, err := f.svc.ListStrategies(ctx(), person, ListStrategiesInput{Status: StrategyProposed})
+		require.NoError(t, err)
+		require.Len(t, list.Strategies, 1)
+		edited, err := f.svc.UpdateStrategy(ctx(), agent, UpdateStrategyInput{ID: "legacy", ExpectedRevision: 1, BodyMD: ptr("b")})
+		require.NoError(t, err, "an agent edits a legacy DRAFT as the PROPOSED it is")
+		assert.Equal(t, string(StrategyLegacyDraft), f.store.r2().strategies["legacy"].Status, "still stored as DRAFT")
+		assert.Equal(t, StrategyProposed, edited.Status)
+		made, err := f.svc.CreateStrategy(ctx(), agent, CreateStrategyInput{Name: "n", Status: StrategyLegacyDraft})
+		require.NoError(t, err)
+		assert.Equal(t, StrategyProposed, made.Status)
+	})
+	t.Run("a proposal is stored as DRAFT, which the previous release lets an agent edit", func(t *testing.T) {
+		// The previous release's precondition for an agent's edit: the
+		// stored status is DRAFT (it knows no PROPOSED).
+		previousReleaseAgentMayEdit := func(f *fixture, id string) bool {
+			return f.store.r2().strategies[id].Status == string(StrategyLegacyDraft)
+		}
+		f := newFixture(t)
+		byAgent, err := f.svc.CreateStrategy(ctx(), agent, CreateStrategyInput{Name: "a"})
+		require.NoError(t, err)
+		assert.Equal(t, StrategyProposed, byAgent.Status)
+		assert.True(t, previousReleaseAgentMayEdit(f, byAgent.ID), "an agent's proposal")
+		byPerson, err := f.svc.CreateStrategy(ctx(), person, CreateStrategyInput{Name: "p", Status: StrategyProposed})
+		require.NoError(t, err)
+		assert.True(t, previousReleaseAgentMayEdit(f, byPerson.ID), "a person's proposal")
+		edited, err := f.svc.UpdateStrategy(ctx(), agent, UpdateStrategyInput{ID: byAgent.ID, ExpectedRevision: byAgent.Revision, BodyMD: ptr("more"), Status: ptr(StrategyProposed)})
+		require.NoError(t, err)
+		assert.Equal(t, StrategyProposed, edited.Status)
+		assert.True(t, previousReleaseAgentMayEdit(f, byAgent.ID), "an edited proposal")
+		active, err := f.svc.UpdateStrategy(ctx(), person, UpdateStrategyInput{ID: byPerson.ID, ExpectedRevision: byPerson.Revision, Status: ptr(StrategyActive)})
+		require.NoError(t, err)
+		assert.Equal(t, string(StrategyActive), f.store.r2().strategies[active.ID].Status, "every other status is stored as it is")
+		back, err := f.svc.UpdateStrategy(ctx(), person, UpdateStrategyInput{ID: active.ID, ExpectedRevision: active.Revision, Status: ptr(StrategyProposed)})
+		require.NoError(t, err)
+		assert.Equal(t, StrategyProposed, back.Status)
+		assert.True(t, previousReleaseAgentMayEdit(f, back.ID), "a person's move back to PROPOSED")
 	})
 	t.Run("only a person approves an item", func(t *testing.T) {
 		f := newFixture(t)
@@ -479,7 +591,7 @@ func TestAgentLimits(t *testing.T) {
 		f := newFixture(t)
 		_, err := f.svc.UpsertClaim(ctx(), agent, UpsertClaimInput{Text: ptr("Old fact"), Category: ptr(ClaimLimit), Status: ptr(ClaimRetired)})
 		require.ErrorIs(t, err, ErrPersonOnly)
-		res, err := f.svc.UpsertClaim(ctx(), agent, UpsertClaimInput{Text: ptr("Up to 10 seats"), Category: ptr(ClaimLimit)})
+		res, err := f.svc.UpsertClaim(ctx(), agent, UpsertClaimInput{Text: ptr("Up to 10 seats"), Category: ptr(ClaimLimit), Notes: ptr("the plans page")})
 		require.NoError(t, err)
 		assert.Equal(t, ClaimUnverified, res.Claim.Status)
 		got, err := f.svc.UpsertClaim(ctx(), agent, UpsertClaimInput{
@@ -493,9 +605,9 @@ func TestAgentLimits(t *testing.T) {
 	})
 	t.Run("a duplicate claim text is AlreadyExists", func(t *testing.T) {
 		f := newFixture(t)
-		_, err := f.svc.UpsertClaim(ctx(), agent, UpsertClaimInput{Text: ptr("Up to 10 seats"), Category: ptr(ClaimLimit)})
+		_, err := f.svc.UpsertClaim(ctx(), agent, UpsertClaimInput{Text: ptr("Up to 10 seats"), Category: ptr(ClaimLimit), SourceURL: ptr("https://example.com/plans")})
 		require.NoError(t, err)
-		_, err = f.svc.UpsertClaim(ctx(), agent, UpsertClaimInput{Text: ptr("Up to 10 seats"), Category: ptr(ClaimLimit)})
+		_, err = f.svc.UpsertClaim(ctx(), agent, UpsertClaimInput{Text: ptr("Up to 10 seats"), Category: ptr(ClaimLimit), SourceURL: ptr("https://example.com/plans")})
 		require.ErrorIs(t, err, ErrClaimExists)
 		assert.ErrorIs(t, err, svcerr.ErrAlreadyExists)
 	})
@@ -655,15 +767,15 @@ func TestReadProductAnalytics(t *testing.T) {
 func TestListsPageAndFilter(t *testing.T) {
 	f := newFixture(t)
 	for range 5 {
-		f.idea(t, IdeaProposed)
+		f.proposal(t, StrategyProposed)
 	}
-	f.idea(t, IdeaAccepted)
+	f.proposal(t, StrategyActive)
 	var seen []string
 	token := ""
 	for {
-		res, err := f.svc.ListIdeas(ctx(), person, ListIdeasInput{PageSize: 2, PageToken: token})
+		res, err := f.svc.ListStrategies(ctx(), person, ListStrategiesInput{PageSize: 2, PageToken: token})
 		require.NoError(t, err)
-		for _, i := range res.Ideas {
+		for _, i := range res.Strategies {
 			seen = append(seen, i.ID)
 		}
 		if res.NextPageToken == "" {
@@ -673,13 +785,13 @@ func TestListsPageAndFilter(t *testing.T) {
 	}
 	assert.Len(t, seen, 6)
 
-	acc, err := f.svc.ListIdeas(ctx(), person, ListIdeasInput{Status: IdeaAccepted})
+	acc, err := f.svc.ListStrategies(ctx(), person, ListStrategiesInput{Status: StrategyActive})
 	require.NoError(t, err)
-	assert.Len(t, acc.Ideas, 1)
+	assert.Len(t, acc.Strategies, 1)
 
-	_, err = f.svc.ListIdeas(ctx(), person, ListIdeasInput{PageToken: "garbage"})
+	_, err = f.svc.ListStrategies(ctx(), person, ListStrategiesInput{PageToken: "garbage"})
 	require.ErrorIs(t, err, ErrInvalidArgument)
-	_, err = f.svc.ListIdeas(ctx(), person, ListIdeasInput{PageSize: MaxIdeaPageSize + 1})
+	_, err = f.svc.ListStrategies(ctx(), person, ListStrategiesInput{PageSize: MaxStrategyPageSize + 1})
 	require.ErrorIs(t, err, ErrInvalidArgument)
 
 	t.Run("the calendar is a scheduled range", func(t *testing.T) {
@@ -703,8 +815,6 @@ func TestCampaignDetail(t *testing.T) {
 	c, err := f.svc.CreateCampaign(ctx(), agent, CreateCampaignInput{Name: "Q1 launch", Goal: "100 signups", StrategyID: f.strategy(t, agent)})
 	require.NoError(t, err)
 	assert.Equal(t, CampaignDraft, c.Status)
-	_, err = f.svc.CreateIdea(ctx(), agent, CreateIdeaInput{Kind: IdeaKindGTM, Title: "Launch post", CampaignID: c.ID})
-	require.NoError(t, err)
 	_, err = f.svc.CreateItem(ctx(), agent, CreateItemInput{Format: FormatLongPost, Title: "Post", CampaignID: c.ID})
 	require.NoError(t, err)
 	_, err = f.svc.CreateItem(ctx(), agent, CreateItemInput{Format: FormatLongPost, Title: "Unlinked"})
@@ -713,7 +823,6 @@ func TestCampaignDetail(t *testing.T) {
 	d, err := f.svc.GetCampaign(ctx(), person, GetCampaignInput{ID: c.ID})
 	require.NoError(t, err)
 	assert.Equal(t, c.ID, d.Campaign.ID)
-	assert.Len(t, d.Ideas, 1)
 	assert.Len(t, d.Items, 1)
 
 	start, end := t0, t0.Add(-time.Hour)
@@ -1031,8 +1140,10 @@ func (f *fixture) send(it Item) SendItemEmailInput {
 	return SendItemEmailInput{ItemID: it.ID, ExpectedRevision: it.Revision, ApprovalHash: ApprovalHash(it), Run: EmailRun{RunID: "run-1"}}
 }
 
-func sendsAs(id string) func(context.Context, Actor, EmailRun, EmailMessage) (string, error) {
-	return func(context.Context, Actor, EmailRun, EmailMessage) (string, error) { return id, nil }
+func sendsAs(id string) func(context.Context, Actor, EmailRun, EmailMessage) (SendResult, error) {
+	return func(context.Context, Actor, EmailRun, EmailMessage) (SendResult, error) {
+		return SendResult{MessageID: id}, nil
+	}
 }
 
 func TestApprovalHash(t *testing.T) {
@@ -1131,7 +1242,7 @@ func TestSendItemEmail(t *testing.T) {
 		f := newFixture(t)
 		it := f.emailItem(t, ItemApproved)
 		var during []error
-		f.email.SendFunc = func(context.Context, Actor, EmailRun, EmailMessage) (string, error) {
+		f.email.SendFunc = func(context.Context, Actor, EmailRun, EmailMessage) (SendResult, error) {
 			for _, in := range []UpdateItemInput{
 				{ID: it.ID, ExpectedRevision: it.Revision, BodyMD: ptr("changed mid-send")},
 				{ID: it.ID, ExpectedRevision: it.Revision, Status: ptr(ItemPaused)},
@@ -1143,7 +1254,7 @@ func TestSendItemEmail(t *testing.T) {
 			}
 			_, err := f.svc.SendItemEmail(ctx(), agent, f.send(it))
 			during = append(during, err)
-			return "gmail-1", nil
+			return SendResult{MessageID: "gmail-1"}, nil
 		}
 		got, err := f.svc.SendItemEmail(ctx(), agent, f.send(it))
 		require.NoError(t, err)
@@ -1160,8 +1271,8 @@ func TestSendItemEmail(t *testing.T) {
 	t.Run("a send in doubt holds the item until a person resolves it", func(t *testing.T) {
 		f := newFixture(t)
 		it := f.emailItem(t, ItemApproved)
-		f.email.SendFunc = func(context.Context, Actor, EmailRun, EmailMessage) (string, error) {
-			return "", errors.New("gmail: 502 from 10.0.0.7")
+		f.email.SendFunc = func(context.Context, Actor, EmailRun, EmailMessage) (SendResult, error) {
+			return SendResult{}, errors.New("gmail: 502 from 10.0.0.7")
 		}
 		_, err := f.svc.SendItemEmail(ctx(), agent, f.send(it))
 		var doubt *SendInDoubtError
@@ -1214,7 +1325,7 @@ func TestSendItemEmail(t *testing.T) {
 		it := f.emailItem(t, ItemApproved)
 		hash := ApprovalHash(it)
 		var during []error
-		f.email.SendFunc = func(context.Context, Actor, EmailRun, EmailMessage) (string, error) {
+		f.email.SendFunc = func(context.Context, Actor, EmailRun, EmailMessage) (SendResult, error) {
 			// A duplicate send while the first is in flight.
 			_, err := f.svc.SendItemEmail(ctx(), agent, f.send(it))
 			during = append(during, err)
@@ -1224,7 +1335,7 @@ func TestSendItemEmail(t *testing.T) {
 			// And the duplicate tries again.
 			_, err = f.svc.SendItemEmail(ctx(), agent, f.send(it))
 			during = append(during, err)
-			return "gmail-1", nil
+			return SendResult{MessageID: "gmail-1"}, nil
 		}
 		got, err := f.svc.SendItemEmail(ctx(), agent, f.send(it))
 		require.NoError(t, err)
@@ -1243,13 +1354,13 @@ func TestSendItemEmail(t *testing.T) {
 		it := f.emailItem(t, ItemApproved)
 		hash := ApprovalHash(it)
 		var during []error
-		f.email.SendFunc = func(context.Context, Actor, EmailRun, EmailMessage) (string, error) {
+		f.email.SendFunc = func(context.Context, Actor, EmailRun, EmailMessage) (SendResult, error) {
 			f.pastInFlight() // a send stuck far past its timeout
 			_, err := f.svc.ResolveInDoubtSend(ctx(), person, ResolveInDoubtSendInput{ItemID: it.ID, ApprovalHash: hash})
 			during = append(during, err)
 			_, err = f.svc.SendItemEmail(ctx(), agent, f.send(it))
 			during = append(during, err)
-			return "gmail-1", nil
+			return SendResult{MessageID: "gmail-1"}, nil
 		}
 		_, err := f.svc.SendItemEmail(ctx(), agent, f.send(it))
 		var su *SentUnrecordedError
@@ -1263,8 +1374,8 @@ func TestSendItemEmail(t *testing.T) {
 		f := newFixture(t)
 		it := f.emailItem(t, ItemApproved)
 		original := f.send(it)
-		f.email.SendFunc = func(context.Context, Actor, EmailRun, EmailMessage) (string, error) {
-			return "", context.DeadlineExceeded
+		f.email.SendFunc = func(context.Context, Actor, EmailRun, EmailMessage) (SendResult, error) {
+			return SendResult{}, context.DeadlineExceeded
 		}
 		_, err := f.svc.SendItemEmail(ctx(), agent, original)
 		require.ErrorIs(t, err, ErrSendInDoubt)
@@ -1291,8 +1402,8 @@ func TestSendItemEmail(t *testing.T) {
 	t.Run("a person records an in-doubt send found in Gmail", func(t *testing.T) {
 		f := newFixture(t)
 		it := f.emailItem(t, ItemApproved)
-		f.email.SendFunc = func(context.Context, Actor, EmailRun, EmailMessage) (string, error) {
-			return "", context.DeadlineExceeded
+		f.email.SendFunc = func(context.Context, Actor, EmailRun, EmailMessage) (SendResult, error) {
+			return SendResult{}, context.DeadlineExceeded
 		}
 		_, err := f.svc.SendItemEmail(ctx(), agent, f.send(it))
 		require.ErrorIs(t, err, ErrSendInDoubt)
@@ -1315,8 +1426,8 @@ func TestSendItemEmail(t *testing.T) {
 	t.Run("a send that certainly failed releases the hold", func(t *testing.T) {
 		f := newFixture(t)
 		it := f.emailItem(t, ItemApproved)
-		f.email.SendFunc = func(context.Context, Actor, EmailRun, EmailMessage) (string, error) {
-			return "", fmt.Errorf("%w: connection conn-7 belongs to another user", ErrEmailNotSent)
+		f.email.SendFunc = func(context.Context, Actor, EmailRun, EmailMessage) (SendResult, error) {
+			return SendResult{}, fmt.Errorf("%w: connection conn-7 belongs to another user", ErrEmailNotSent)
 		}
 		_, err := f.svc.SendItemEmail(ctx(), agent, f.send(it))
 		require.ErrorIs(t, err, ErrEmailNotSent)
@@ -1361,9 +1472,9 @@ func TestSendItemEmail(t *testing.T) {
 		f := newFixture(t)
 		it := f.emailItem(t, ItemApproved)
 		var deadline time.Time
-		f.email.SendFunc = func(ctx context.Context, _ Actor, _ EmailRun, _ EmailMessage) (string, error) {
+		f.email.SendFunc = func(ctx context.Context, _ Actor, _ EmailRun, _ EmailMessage) (SendResult, error) {
 			deadline, _ = ctx.Deadline()
-			return "gmail-1", nil
+			return SendResult{MessageID: "gmail-1"}, nil
 		}
 		start := time.Now()
 		_, err := f.svc.SendItemEmail(ctx(), agent, f.send(it))
@@ -1373,9 +1484,9 @@ func TestSendItemEmail(t *testing.T) {
 
 		it2 := f.emailItem(t, ItemApproved)
 		f.svc.(*service).sendTimeout = 20 * time.Millisecond
-		f.email.SendFunc = func(ctx context.Context, _ Actor, _ EmailRun, _ EmailMessage) (string, error) {
+		f.email.SendFunc = func(ctx context.Context, _ Actor, _ EmailRun, _ EmailMessage) (SendResult, error) {
 			<-ctx.Done() // a Gmail that never answers
-			return "", ctx.Err()
+			return SendResult{}, ctx.Err()
 		}
 		start = time.Now()
 		_, err = f.svc.SendItemEmail(ctx(), agent, f.send(it2))
@@ -1387,9 +1498,9 @@ func TestSendItemEmail(t *testing.T) {
 		it := f.emailItem(t, ItemApproved)
 		callCtx, cancel := context.WithCancel(context.Background())
 		defer cancel()
-		f.email.SendFunc = func(context.Context, Actor, EmailRun, EmailMessage) (string, error) {
+		f.email.SendFunc = func(context.Context, Actor, EmailRun, EmailMessage) (SendResult, error) {
 			cancel() // the caller hangs up while Gmail answers
-			return "gmail-1", nil
+			return SendResult{MessageID: "gmail-1"}, nil
 		}
 		got, err := f.svc.SendItemEmail(callCtx, agent, f.send(it))
 		require.NoError(t, err)
@@ -1403,14 +1514,10 @@ func TestSendItemEmail(t *testing.T) {
 func TestGetCampaignCapsItsLists(t *testing.T) {
 	for name, n := range map[string]int{"under": 200, "over": 250} {
 		t.Run(name, func(t *testing.T) {
-			var ideaLimit, itemLimit int
+			var itemLimit int
 			st := &MockStore{
 				GetCampaignFunc: func(_ context.Context, org, id string) (*store.GtmCampaign, error) {
 					return &store.GtmCampaign{ID: id, OrgID: org}, nil
-				},
-				ListIdeasFunc: func(_ context.Context, f IdeaFilter) ([]*store.GtmIdea, error) {
-					ideaLimit = f.Limit
-					return nil, nil
 				},
 				CampaignItemCountsFunc: func(context.Context, string, string) ([]ItemCount, error) { return nil, nil },
 				ListItemsFunc: func(_ context.Context, f ItemFilter) ([]*store.GtmItem, error) {
@@ -1424,7 +1531,6 @@ func TestGetCampaignCapsItsLists(t *testing.T) {
 			}
 			d, err := New(Deps{Store: st, Gate: allowGate(orgA)}).GetCampaign(ctx(), person, GetCampaignInput{ID: "c"})
 			require.NoError(t, err)
-			assert.Equal(t, MaxCampaignIdeas+1, ideaLimit)
 			assert.Equal(t, MaxCampaignItems+1, itemLimit)
 			assert.Equal(t, 200, MaxCampaignItems)
 			assert.Len(t, d.Items, 200)
@@ -1439,13 +1545,12 @@ func TestMissingRowsReadLikeRefusals(t *testing.T) {
 	refused := New(Deps{Store: newFakeStore(), Gate: allowGate("another-org")})
 	f := newFixture(t)
 	calls := map[string]func(Service) error{
-		"idea": func(s Service) error { _, err := s.GetIdea(ctx(), person, GetIdeaInput{ID: "nope"}); return err },
-		"idea update": func(s Service) error {
-			_, err := s.UpdateIdea(ctx(), person, UpdateIdeaInput{ID: "nope", ExpectedRevision: 1, Title: ptr("x")})
+		"strategy": func(s Service) error {
+			_, err := s.GetStrategy(ctx(), person, GetStrategyInput{ID: "nope"})
 			return err
 		},
-		"idea status": func(s Service) error {
-			_, err := s.SetIdeaStatus(ctx(), person, SetIdeaStatusInput{ID: "nope", ExpectedRevision: 1, Status: IdeaAccepted})
+		"strategy update": func(s Service) error {
+			_, err := s.UpdateStrategy(ctx(), person, UpdateStrategyInput{ID: "nope", ExpectedRevision: 1, Name: ptr("x")})
 			return err
 		},
 		"campaign": func(s Service) error {

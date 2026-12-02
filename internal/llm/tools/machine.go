@@ -118,10 +118,16 @@ var serverSafeTools = map[string]struct{}{
 	ToolListChanges: {}, ToolGetChange: {}, ToolManageChange: {}, ToolChangeResults: {},
 	// GTM is database reads and writes through internal/gtm; analytics is a
 	// control-plane query and an email goes out through the Gmail API.
-	ToolListGtmIdeas: {}, ToolSaveGtmIdea: {}, ToolListGtmStrategies: {}, ToolSaveGtmStrategy: {},
+	ToolListGtmStrategies: {}, ToolSaveGtmStrategy: {},
 	ToolListGtmStrategyLibrary: {}, ToolListGtmCampaigns: {}, ToolSaveGtmCampaign: {}, ToolListGtmCalendar: {},
 	ToolSaveGtmItem: {}, ToolListGtmChannels: {}, ToolSaveGtmChannel: {}, ToolGetGtmPositioning: {},
 	ToolCheckGtmClaims: {}, ToolReadProductAnalytics: {}, ToolAttachGtmAsset: {}, ToolSendGtmEmail: {},
+	ToolSaveGtmPositioning: {}, ToolListGtmFacts: {}, ToolSaveGtmFact: {},
+	ToolLinkGtmWorkflow: {}, ToolGetGtmWorkflowTemplate: {},
+	ToolListGtmCampaignSteps: {}, ToolUpdateGtmCampaignStep: {},
+	ToolSaveGtmProspect: {}, ToolListGtmProspects: {}, ToolSetGtmProspectStatus: {},
+	ToolGetGtmDraftingBrief: {}, ToolGetGtmCampaignBrief: {}, ToolListGtmAngles: {}, ToolSaveGtmAngle: {},
+	ToolGetGtmThread: {},
 }
 
 // noMachineOnlyTools are tools that exist only for a run with no machine, and

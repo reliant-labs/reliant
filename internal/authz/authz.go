@@ -243,6 +243,7 @@ func WithEndUser(ctx context.Context, endUserID string) context.Context {
 	return context.WithValue(ctx, endUserKey{}, endUserID)
 }
 
+<<<<<<< HEAD
 // WithoutEndUser returns ctx with its end-user binding removed. It is for the
 // one question a binding must not answer: whether the ACTING PRINCIPAL (the
 // app's service account) is a member of an org that holds a feature, which the
@@ -255,6 +256,8 @@ func WithoutEndUser(ctx context.Context) context.Context {
 	return context.WithValue(ctx, endUserKey{}, "")
 }
 
+=======
+>>>>>>> origin/main
 // boundEndUser is the end user ctx's credential is bound to, if any.
 func boundEndUser(ctx context.Context) (string, bool) {
 	id, ok := ctx.Value(endUserKey{}).(string)

@@ -192,8 +192,13 @@ func replayResponse(chat *db.Chat, prior *priorSend) *connect.Response[reliantv1
 	workflowID := chat.MainThreadID()
 	if prior.history != nil && prior.history.WorkflowID != nil && *prior.history.WorkflowID != "" {
 		workflowID = *prior.history.WorkflowID
+<<<<<<< HEAD
 	} else if prior.mailbox != nil {
 		workflowID = prior.mailbox.ToThreadID
+=======
+	} else if prior.mailbox != nil && prior.mailbox.AcceptingWorkflowID != nil {
+		workflowID = *prior.mailbox.AcceptingWorkflowID
+>>>>>>> origin/main
 	}
 	resp := &reliantv1.SendMessageResponse{
 		ChatId:     chat.ID,
