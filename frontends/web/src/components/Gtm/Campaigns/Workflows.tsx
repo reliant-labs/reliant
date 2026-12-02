@@ -54,12 +54,35 @@ export function workflowState(w: Pick<GtmCampaignWorkflow, "workflowMissing" | "
   return { label: "Not enabled", variant: "neutral" };
 }
 
+/** What a missing agent tool brings, in a person's words (templateHint); a tool not listed reads as plain "Coming soon". */
+const TOOL_FEATURE: Record<string, string> = {
+  get_gtm_thread: "reply tracking",
+  record_gtm_reply: "reply tracking",
+  list_gtm_replies: "reply tracking",
+  list_gtm_follow_ups: "follow-ups",
+  save_gtm_follow_up: "follow-ups",
+  list_gtm_crm_outbox: "CRM sync",
+  ack_gtm_crm_sync: "CRM sync",
+  send_gtm_email: "email sending",
+  list_gtm_prospects: "prospects",
+  save_gtm_prospect: "prospects",
+  set_gtm_prospect_status: "prospects",
+  get_gtm_campaign_brief: "campaign briefs",
+  get_gtm_drafting_brief: "campaign briefs",
+  list_gtm_campaign_steps: "campaign steps",
+  update_gtm_campaign_step: "campaign steps",
+  list_gtm_angles: "messaging angles",
+  save_gtm_angle: "messaging angles",
+  read_product_analytics: "product analytics",
+};
+
 /** The menu's short trailing line for a template: where it runs, or (under "Coming soon") what it waits for. */
 export function templateHint(t: Pick<GtmWorkflowTemplate, "available" | "missingTools" | "needsMcp" | "needsMachine">): string {
-  // The first missing tool and a count, so the template's name keeps room on a phone.
   if (!t.available) {
-    const [first, ...rest] = t.missingTools;
-    return first ? `needs ${first}${rest.length > 0 ? ` +${rest.length}` : ""}` : "needs tools not here yet";
+    // What the missing tools bring, never their names; at most two, so the template's name keeps room on a phone.
+    const features = [...new Set(t.missingTools.map((tool) => TOOL_FEATURE[tool]).filter((f): f is string => !!f))];
+    if (features.length === 0) return "Coming soon";
+    return `Coming soon: needs ${features.slice(0, 2).join(" and ")}${features.length > 2 ? " and more" : ""}`;
   }
   if (t.needsMcp) return "Machine, MCP";
   if (t.needsMachine) return "Machine";
