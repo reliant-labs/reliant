@@ -78,6 +78,10 @@ func TestMapChatUpdateToRunEvent(t *testing.T) {
 			want: core.RunLogApprovalDecided, payloads: map[string]any{"status": "approved", "approval_type": float64(1)}},
 		{name: "approval expired", typ: appr, data: `{"id":"ap","status":"expired"}`, want: core.RunLogApprovalDecided},
 		{name: "approval denied", typ: appr, data: `{"id":"ap","status":"denied"}`, want: core.RunLogApprovalDecided},
+		{name: "approval decided by an Engine end user", typ: appr,
+			data: `{"id":"ap","status":"approved","decided_by":{"kind":"end_user","end_user_id":"eu-1","via_app_user_id":"svc-1"}}`,
+			want: core.RunLogApprovalDecided, payloads: map[string]any{"decided_by": map[string]any{
+				"kind": "end_user", "end_user_id": "eu-1", "via_app_user_id": "svc-1"}}},
 
 		{name: "question pending", typ: q, data: `{"question_id":"q1","workflow_id":"wf","thread_id":"th","step_id":"ask","status":"pending"}`,
 			want: core.RunLogQuestionAsked, wf: "wf", payloads: map[string]any{"question_id": "q1", "node_id": "ask"}},

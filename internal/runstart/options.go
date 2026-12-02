@@ -18,4 +18,9 @@ type Options struct {
 	// DaemonID runs the run's tools on this daemon of the caller's
 	// (StartChatRequest.daemon_id).
 	DaemonID string
+	// EndUserID attributes the run's new chat, and so the run, to a Reliant
+	// Engine end user (engine_end_users.id): the id endusers.Service.Resolve
+	// returned for the caller's org, never one a request named unchecked.
+	// Headless starts only (no session_id). "" attributes nothing.
+	EndUserID string
 }

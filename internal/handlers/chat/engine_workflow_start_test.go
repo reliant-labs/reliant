@@ -54,8 +54,9 @@ nodes:
 	engine, err := engine_run.New(engine_run.Deps{
 		Logger: testkit.Logger(t), Config: &config.Config{}, Runs: runs,
 		Records: store.NewEngineRunExtStore(f.repo.ORM()), Events: &engine_run.MockEvents{},
-		Gate: &featuregate.MockGate{AllowedFunc: func(context.Context, featuregate.Feature, string, string) (bool, error) { return true, nil }},
-		Orgs: &engine_run.MockOrgResolver{ActingOrgFunc: func(context.Context, string, string) (string, error) { return "org-engine", nil }},
+		Gate:     &featuregate.MockGate{AllowedFunc: func(context.Context, featuregate.Feature, string, string) (bool, error) { return true, nil }},
+		Orgs:     &engine_run.MockOrgResolver{ActingOrgFunc: func(context.Context, string, string) (string, error) { return "org-engine", nil }},
+		EndUsers: &engine_run.MockEndUsers{}, // the request names no end user
 	})
 	require.NoError(t, err)
 	request := &enginev1.StartRunRequest{Workflow: "bt-draft", Inputs: map[string]*structpb.Value{"subject": structpb.NewStringValue("ticket-42")}}

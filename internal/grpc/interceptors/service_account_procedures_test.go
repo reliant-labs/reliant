@@ -296,6 +296,11 @@ func TestServiceAccountReachesOnlyItsAllowlist(t *testing.T) {
 			}
 			for name, bearer := range map[string]string{"key scopes": h.serviceAccount, "key scopes plus reliant:api": h.saWithAPI} {
 				res := h.call(t, r, bearer)
+				if endUserOnlyProcedures[r.procedure] {
+					require.False(t, res.reached, "%s: the app key reached %s, an end user's alone", name, r.procedure)
+					require.Equal(t, auth.ReasonEndUserSessionRequired, res.reason, "%s: %+v", name, res)
+					continue
+				}
 				if serviceAccountProcedures[r.procedure] {
 					require.True(t, res.reached, "%s: an allowlisted rpc reaches its handler: %+v", name, res)
 					require.Equal(t, reached{user: "svc-user-1", serviceAccount: true}, res.saw,
@@ -326,6 +331,10 @@ func TestPersonTokenIsNotRefusedByTheServiceAccountRule(t *testing.T) {
 		}
 		res := h.call(t, r, h.person)
 		require.NotEqual(t, auth.ReasonPersonRequired, res.reason, "%s refused a person's token as a service account", r.procedure)
+		if endUserOnlyProcedures[r.procedure] {
+			require.Equal(t, auth.ReasonEndUserSessionRequired, res.reason, r.procedure)
+			continue
+		}
 		if explicitScopeProcedures[r.procedure] {
 			require.Equal(t, fat.ReasonScopeMissing, res.reason, r.procedure)
 			continue

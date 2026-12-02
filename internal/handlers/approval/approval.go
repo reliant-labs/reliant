@@ -101,6 +101,10 @@ type decision struct {
 	// connectionID is the connection the person made to approve a
 	// connection proposal (Approve only).
 	connectionID string
+	// engine is set when a Reliant Engine end user decided, through
+	// EngineApprovalService (DecideAsEndUser): the record kept on the
+	// approval and attributed on its update. nil is a person in the app.
+	engine *EngineDecision
 }
 
 func denialReasonOr(reason *string, fallback string) string {
@@ -141,6 +145,14 @@ func (s *Service) resolveApprovals(ctx context.Context, ids []string, d decision
 			"credential", auth.CredentialFromContext(ctx).String(), "approvalIDs", ids)
 		return "", 0, 0, err
 	}
+	return s.resolve(ctx, userID, ids, d)
+}
+
+// resolve is resolveApprovals once the credential may decide: through the
+// Reliant app (auth.RequireApprovalDecider), or as a Reliant Engine end user
+// (auth.RequireEndUserDecider, DecideAsEndUser). Every id must be of one chat
+// the caller may decide in (mayDecide).
+func (s *Service) resolve(ctx context.Context, userID string, ids []string, d decision) (string, int, int, error) {
 	var chatID string
 	for _, id := range ids {
 		approval, err := s.deps.Approvals.GetApproval(ctx, id)
@@ -150,12 +162,13 @@ func (s *Service) resolveApprovals(ctx context.Context, ids []string, d decision
 		if approval == nil {
 			return "", 0, 0, svcerr.NotFound("approval")
 		}
-		// The same-chat rule makes one ownership check cover every id.
+		// Every id is checked: an org member may decide one run's
+		// approvals and not another's of the same chat (mayDecide).
+		if err := s.mayDecide(ctx, userID, approval, d.engine != nil); err != nil {
+			return "", 0, 0, err
+		}
 		if chatID == "" {
 			chatID = approval.ChatID
-			if err := s.chatBelongsToUser(ctx, chatID); err != nil {
-				return "", 0, 0, err
-			}
 		} else if chatID != approval.ChatID {
 			return "", 0, 0, svcerr.InvalidArgument("all approvals must belong to the same chat")
 		}
@@ -245,6 +258,11 @@ func (s *Service) resolveApprovals(ctx context.Context, ids []string, d decision
 					return fmt.Errorf("failed to record the approving connection: %w", err)
 				}
 			}
+			if d.engine != nil {
+				if metadata, err = withEngineDecision(approval, *d.engine); err != nil {
+					return fmt.Errorf("failed to record the end user's decision: %w", err)
+				}
+			}
 			if err := s.deps.Repo.UpdateApprovalStatus(txCtx, approval.ID, int32(status), denialReason, actionTaken, metadata); err != nil {
 				return fmt.Errorf("failed to update approval status: %w", err)
 			}
@@ -276,6 +294,9 @@ func (s *Service) resolveApprovals(ctx context.Context, ids []string, d decision
 				updateData["action_taken"] = *actionTaken
 			}
 			db.AttributeApprovalUpdate(updateData, approval)
+			if d.engine != nil {
+				updateData["decided_by"] = d.engine.decidedBy()
+			}
 			updateDataJSON, err := json.Marshal(updateData)
 			if err != nil {
 				return fmt.Errorf("failed to marshal chat_update data: %w", err)

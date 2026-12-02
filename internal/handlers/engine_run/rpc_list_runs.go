@@ -7,6 +7,7 @@ import (
 	"github.com/reliant-labs/forge/pkg/svcerr"
 
 	pb "github.com/reliant-labs/reliant/gen/reliant/engine/v1"
+	"github.com/reliant-labs/reliant/internal/auth"
 	"github.com/reliant-labs/reliant/internal/store"
 )
 
@@ -42,6 +43,12 @@ func (s *Service) ListRuns(
 		Workflows: req.Msg.GetWorkflow(),
 		Metadata:  req.Msg.GetMetadata(),
 		Limit:     limit,
+	}
+	// An end-user session token lists only its own end user's runs: the
+	// list is pinned to the principal it is bound to, whatever end_user the
+	// request names.
+	if bound, ok := auth.EndUserID(ctx); ok {
+		f.EndUserID = &bound
 	}
 	for _, st := range req.Msg.GetStatus() {
 		ss, ok := protoStatusToStore[st]
