@@ -188,6 +188,18 @@ func TestPGStoreThreads(t *testing.T) {
 		assert.Error(t, err, "a body over 20000 characters")
 	})
 
+	t.Run("the messages an org holds, on any item, by Gmail id", func(t *testing.T) {
+		held, err := st.HeldEmailMessageIDs(ctx, orgB, []string{"gmail-1", "gmail-2", "gmail-none"})
+		require.NoError(t, err)
+		assert.ElementsMatch(t, []string{"gmail-1", "gmail-2"}, held)
+		other, err := st.HeldEmailMessageIDs(ctx, orgA, []string{"gmail-1", "gmail-2"})
+		require.NoError(t, err)
+		assert.Empty(t, other, "another org holds none of them")
+		none, err := st.HeldEmailMessageIDs(ctx, orgB, nil)
+		require.NoError(t, err)
+		assert.Empty(t, none)
+	})
+
 	t.Run("a send's connection is recorded only on the item held under that hash", func(t *testing.T) {
 		row, err := st.GetItem(ctx, orgB, sent.ID)
 		require.NoError(t, err)

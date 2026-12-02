@@ -3,6 +3,7 @@
 package gtm
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"strings"
@@ -533,4 +534,58 @@ func TestCRMOutbox_AckKeepsAnExistingCRMID(t *testing.T) {
 	assert.Equal(t, CRMDone, res.Row.Status)
 	assert.Contains(t, res.Note, `"rec-first"`)
 	assert.Equal(t, "rec-first", f.mustContact(t, p.ContactID).CrmID, "kept")
+}
+
+// A reply is mirrored once per org: refreshing another item of the same
+// thread (a follow-up) after the reply was stored on the first queues
+// nothing again.
+func TestCRMOutbox_ReplyOnceAcrossItemsOfAThread(t *testing.T) {
+	f := newReplyFixture(t)
+	_, err := f.record(agent, annMsg)
+	require.NoError(t, err)
+	before := len(f.outbox(t, ""))
+
+	follow, err := f.svc.CreateItem(ctx(), person, CreateItemInput{Format: FormatEmail, Title: "Following up", BodyMD: "Again",
+		EmailTo: []string{"ann@example.com"}, EmailSubject: "Re: News", CampaignID: f.campaign, ContactID: f.contact})
+	require.NoError(t, err)
+	follow, err = f.svc.UpdateItem(ctx(), person, UpdateItemInput{ID: follow.ID, ExpectedRevision: follow.Revision, Status: ptr(ItemApproved)})
+	require.NoError(t, err)
+	f.email.SendFunc = func(context.Context, Actor, EmailRun, EmailMessage) (SendResult, error) {
+		return SendResult{MessageID: "18c2f4a1b9e3d7f9", ThreadID: replyThread}, nil
+	}
+	in := f.send(follow)
+	in.Run.ConnectionID = "conn-1"
+	follow, err = f.svc.SendItemEmail(ctx(), agent, in)
+	require.NoError(t, err)
+	afterSend := len(f.outbox(t, ""))
+	require.Greater(t, afterSend, before, "the follow-up's own send is an activity")
+
+	for range 3 {
+		got, err := f.svc.GetItemThread(ctx(), person, GetItemThreadInput{ItemID: follow.ID, Refresh: true})
+		require.NoError(t, err)
+		require.True(t, got.Refreshed)
+	}
+	assert.Len(t, f.outbox(t, ""), afterSend, "Ann's reply, held on the first item, is no news to the second")
+}
+
+// Reading an old reply again never moves a contact a person moved on, and
+// queues nothing: NOT_A_FIT stays NOT_A_FIT (no REPLIED stage row, so no
+// new deal in the CRM).
+func TestCRMOutbox_OldReplyMovesNothing(t *testing.T) {
+	f := newReplyFixture(t)
+	_, err := f.record(agent, annMsg)
+	require.NoError(t, err)
+	require.Equal(t, ProspectReplied, f.campaignContact(t, f.campaign, f.contact).Status)
+	cc := f.campaignContact(t, f.campaign, f.contact)
+	_, err = f.svc.SetCampaignContactStatus(ctx(), person, SetCampaignContactStatusInput{
+		CampaignID: f.campaign, ContactID: f.contact, ExpectedRevision: cc.Revision, Status: ProspectNotAFit, Reason: "Wrong team"})
+	require.NoError(t, err)
+	before := len(f.outbox(t, ""))
+
+	_, err = f.record(agent, annMsg)
+	require.NoError(t, err)
+	_, err = f.svc.GetItemThread(ctx(), person, GetItemThreadInput{ItemID: f.item.ID, Refresh: true})
+	require.NoError(t, err)
+	assert.Equal(t, ProspectNotAFit, f.campaignContact(t, f.campaign, f.contact).Status, "an old reply is no news")
+	assert.Len(t, f.outbox(t, ""), before, "and queues no row")
 }
