@@ -112,7 +112,40 @@ const FIELD_ALIASES: Record<string, readonly string[]> = {
   "gpu.sm_clock": ["gpu.clock.sm"],
   "gpu.mem_clock": ["gpu.clock.memory"],
   "gpu.clock_event_reasons": ["gpu.clock.event_reasons"],
+  "gpu.power_limit": ["gpu.power.limit"],
+  "gpu.fb_total": ["gpu.memory.total"],
 };
+
+// ── Health (01a §2 and "Derived metrics") ─────────────────────────────────────
+
+/** Xid codes that mean the board is bad (ml-workloads §5 `bad-accelerator`, plus 01a's drain range 144–150). */
+const FATAL_XIDS = new Set([48, 64, 74, 79, 94, 95, 119, 120, 140, 144, 145, 146, 147, 148, 149, 150]);
+
+export const isFatalXid = (code: number): boolean => FATAL_XIDS.has(code);
+
+/**
+ * A device's health score: control-plane's when it sends one, else the sum of
+ * its score inputs (capped at 100); null when neither answers, so the page
+ * never draws "NaN".
+ */
+export function deviceScore(d: Pick<MlDevice, "healthScore" | "scoreInputs">): number | null {
+  if (has(d.healthScore)) return Math.round(d.healthScore);
+  if (!d.scoreInputs.length) return null;
+  return Math.min(100, d.scoreInputs.reduce((a, i) => a + (has(i.points) ? i.points : 0), 0));
+}
+
+/** A health score as written: whole, or "not scored" when the wire leaves it NaN. */
+export const fmtScore = (score: number): string => (has(score) ? `${Math.round(score)}` : "not scored");
+
+/** A clock-event reason that means the hardware slowed itself (HW slowdown, HW thermal, HW power brake). */
+export const isHwClockReason = (reason: string): boolean => reason.startsWith("HW");
+
+/** A node condition's source as a person reads it: the kubelet's own, node-problem-detector, or a cloud's. */
+export function conditionSource(source: string): string {
+  if (source === "npd" || source === "node-problem-detector") return "NPD";
+  if (source === "" || source === "kubelet") return "kubelet";
+  return source;
+}
 
 export const fieldOf = (fields: readonly MlFieldValue[], key: string) => {
   const keys = [key, ...(FIELD_ALIASES[key] ?? [])];

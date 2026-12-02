@@ -1,0 +1,182 @@
+{
+  "device": {
+    "uuid": "GPU-00000000-0000-0000-0000-0000000000a0",
+    "nodeId": "ml-fleet-e2e/k3d-ml-fleet-e2e-agent-0",
+    "index": 0,
+    "product": "NVIDIA-A100-SXM4-80GB",
+    "pciBusId": "00000000:30:00.0",
+    "health": "ML_HEALTH_FAULTY",
+    "healthScore": 60,
+    "healthReason": "Xid 79: GPU has fallen off the bus",
+    "busyRatio": 0.71,
+    "smActive": "NaN",
+    "memoryUsedGb": 40,
+    "memoryTotalGb": 80,
+    "powerW": 312.5,
+    "powerLimitW": 400,
+    "temperatureC": 64,
+    "memoryTemperatureC": 70,
+    "clockEventReasons": [],
+    "xidLast": 79,
+    "xids24h": 1,
+    "fields": [
+      {
+        "key": "gpu.util",
+        "label": "GPU utilisation",
+        "group": "ML_FIELD_GROUP_UTILIZATION",
+        "unit": "percent",
+        "sourceField": "DCGM_FI_DEV_GPU_UTIL_RATIO",
+        "collection": "ML_COLLECTION_COLLECTED",
+        "value": 71
+      },
+      {
+        "key": "gpu.sm_active",
+        "label": "SM active",
+        "group": "ML_FIELD_GROUP_PROFILING",
+        "unit": "ratio",
+        "sourceField": "DCGM_FI_PROF_SM_UTIL_RATIO",
+        "collection": "ML_COLLECTION_NOT_COLLECTED",
+        "missingSource": "the DCGM exporter on this node does not report DCGM_FI_PROF_SM_UTIL_RATIO"
+      },
+      {
+        "key": "gpu.memory.used",
+        "label": "Framebuffer used",
+        "group": "ML_FIELD_GROUP_MEMORY",
+        "unit": "MiB",
+        "sourceField": "DCGM_FI_DEV_FB_USED_BYTES",
+        "collection": "ML_COLLECTION_COLLECTED",
+        "value": 40960
+      },
+      {
+        "key": "gpu.memory.free",
+        "label": "Framebuffer free",
+        "group": "ML_FIELD_GROUP_MEMORY",
+        "unit": "MiB",
+        "sourceField": "DCGM_FI_DEV_FB_FREE_BYTES",
+        "collection": "ML_COLLECTION_COLLECTED",
+        "value": 40960
+      },
+      {
+        "key": "gpu.power",
+        "label": "Power draw",
+        "group": "ML_FIELD_GROUP_POWER",
+        "unit": "W",
+        "sourceField": "DCGM_FI_DEV_BOARD_POWER_WATTS",
+        "collection": "ML_COLLECTION_COLLECTED",
+        "value": 312.5
+      },
+      {
+        "key": "gpu.power.limit",
+        "label": "Power limit",
+        "group": "ML_FIELD_GROUP_POWER",
+        "unit": "W",
+        "sourceField": "DCGM_FI_DEV_POWER_MGMT_LIMIT",
+        "collection": "ML_COLLECTION_COLLECTED",
+        "value": 400
+      },
+      {
+        "key": "gpu.temperature",
+        "label": "GPU temperature",
+        "group": "ML_FIELD_GROUP_THERMAL",
+        "unit": "C",
+        "sourceField": "DCGM_FI_DEV_GPU_TEMP_CELSIUS",
+        "collection": "ML_COLLECTION_COLLECTED",
+        "value": 64
+      },
+      {
+        "key": "gpu.memory_temperature",
+        "label": "Memory temperature",
+        "group": "ML_FIELD_GROUP_THERMAL",
+        "unit": "C",
+        "sourceField": "DCGM_FI_DEV_MEMORY_TEMP",
+        "collection": "ML_COLLECTION_COLLECTED",
+        "value": 70
+      },
+      {
+        "key": "gpu.clock.sm",
+        "label": "SM clock",
+        "group": "ML_FIELD_GROUP_CLOCKS",
+        "unit": "MHz",
+        "sourceField": "DCGM_FI_DEV_SM_CLOCK_HERTZ",
+        "collection": "ML_COLLECTION_COLLECTED",
+        "value": 1410
+      },
+      {
+        "key": "gpu.clock.event_reasons",
+        "label": "Clock-event reasons",
+        "group": "ML_FIELD_GROUP_CLOCKS",
+        "unit": "",
+        "sourceField": "DCGM_FI_DEV_CLOCKS_EVENT_REASONS",
+        "collection": "ML_COLLECTION_COLLECTED",
+        "text": "none"
+      },
+      {
+        "key": "gpu.xid.last",
+        "label": "Last Xid",
+        "group": "ML_FIELD_GROUP_XID",
+        "unit": "",
+        "sourceField": "DCGM_FI_DEV_XID_ERRORS",
+        "collection": "ML_COLLECTION_COLLECTED",
+        "value": 79,
+        "alarm": true
+      },
+      {
+        "key": "gpu.ecc.sbe_volatile",
+        "label": "ECC SBE (volatile)",
+        "group": "ML_FIELD_GROUP_ECC",
+        "unit": "count",
+        "sourceField": "DCGM_FI_DEV_ECC_SBE_VOL_TOTAL",
+        "collection": "ML_COLLECTION_COLLECTED",
+        "value": 0
+      },
+      {
+        "key": "gpu.ecc.dbe_volatile",
+        "label": "ECC DBE (volatile)",
+        "group": "ML_FIELD_GROUP_ECC",
+        "unit": "count",
+        "sourceField": "DCGM_FI_DEV_ECC_DBE_VOL_TOTAL",
+        "collection": "ML_COLLECTION_COLLECTED",
+        "value": 0
+      },
+      {
+        "key": "gpu.row_remap.pending",
+        "label": "Row remap pending",
+        "group": "ML_FIELD_GROUP_ROW_REMAP",
+        "unit": "",
+        "sourceField": "DCGM_FI_DEV_ROW_REMAP_PENDING",
+        "collection": "ML_COLLECTION_COLLECTED",
+        "value": 0
+      },
+      {
+        "key": "gpu.pcie.replay",
+        "label": "PCIe replays",
+        "group": "ML_FIELD_GROUP_PCIE",
+        "unit": "count",
+        "sourceField": "DCGM_FI_DEV_PCIE_REPLAY_COUNTER",
+        "collection": "ML_COLLECTION_NOT_COLLECTED",
+        "missingSource": "the DCGM exporter on this node does not report DCGM_FI_DEV_PCIE_REPLAY_COUNTER"
+      },
+      {
+        "key": "gpu.nvlink.errors",
+        "label": "NVLink errors",
+        "group": "ML_FIELD_GROUP_NVLINK",
+        "unit": "count",
+        "sourceField": "DCGM_FI_DEV_NVLINK_CRC_FLIT_ERROR_COUNT_TOTAL",
+        "collection": "ML_COLLECTION_NOT_COLLECTED",
+        "missingSource": "the DCGM exporter on this node does not report DCGM_FI_DEV_NVLINK_CRC_FLIT_ERROR_COUNT_TOTAL"
+      }
+    ],
+    "scoreInputs": [
+      {
+        "input": "fatal Xid 79 (7d)",
+        "value": "1 occurrence",
+        "points": 60
+      }
+    ]
+  },
+  "placements": [
+    {
+      "nodeId": "ml-fleet-e2e/k3d-ml-fleet-e2e-agent-1"
+    }
+  ]
+}

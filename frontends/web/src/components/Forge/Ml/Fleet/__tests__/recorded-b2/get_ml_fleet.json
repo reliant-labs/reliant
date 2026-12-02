@@ -1,0 +1,95 @@
+{
+  "summary": {
+    "gpusTotal": 32,
+    "gpusAllocated": 1,
+    "busyRatio": 0.65,
+    "gpusUnallocated": 31,
+    "usdPerDay": "NaN",
+    "idleUsdPerDay": "NaN",
+    "trainingGoodput": "NaN",
+    "gpusFaulty": 2,
+    "gpusThrottled": 1
+  },
+  "clusters": [
+    {
+      "id": "ml-fleet-e2e",
+      "name": "ml-fleet-e2e",
+      "provider": "other",
+      "kubernetesVersion": "v1.35.5+k3s1",
+      "lastSeenAt": "2026-11-26T12:00:00Z",
+      "nodeCount": 4,
+      "gpuCount": 32,
+      "health": "ML_HEALTH_FAULTY"
+    }
+  ],
+  "pools": [
+    {
+      "id": "ml-fleet-e2e/a100",
+      "clusterId": "ml-fleet-e2e",
+      "name": "a100",
+      "vendor": "nvidia",
+      "product": "NVIDIA-A100-SXM4-80GB",
+      "memoryGb": 80,
+      "nodeCount": 4,
+      "gpusTotal": 32,
+      "gpusAllocated": 1,
+      "smActiveP50": "NaN",
+      "busyRatio": 0.65,
+      "nodesUnhealthy": 1,
+      "usdPerGpuHour": "NaN",
+      "usdPerDay": "NaN",
+      "gpusFaulty": 2
+    }
+  ],
+  "unhealthy": [
+    {
+      "subject": {
+        "kind": "ML_SUBJECT_KIND_DEVICE",
+        "id": "GPU-00000000-0000-0000-0000-0000000000a0",
+        "label": "k3d-ml-fleet-e2e-agent-0 \u00b7 GPU 0"
+      },
+      "score": 60,
+      "health": "ML_HEALTH_FAULTY",
+      "reason": "Xid 79: GPU has fallen off the bus",
+      "events24h": 2,
+      "nodeId": "ml-fleet-e2e/k3d-ml-fleet-e2e-agent-0"
+    },
+    {
+      "subject": {
+        "kind": "ML_SUBJECT_KIND_NODE",
+        "id": "ml-fleet-e2e/k3d-ml-fleet-e2e-agent-0",
+        "label": "k3d-ml-fleet-e2e-agent-0"
+      },
+      "score": 60,
+      "health": "ML_HEALTH_FAULTY",
+      "reason": "GPUProblem: NVRM Xid 79 (node-problem-detector)",
+      "events24h": 2,
+      "nodeId": "ml-fleet-e2e/k3d-ml-fleet-e2e-agent-0"
+    },
+    {
+      "subject": {
+        "kind": "ML_SUBJECT_KIND_DEVICE",
+        "id": "GPU-00000000-0000-0000-0000-0000000000a1",
+        "label": "k3d-ml-fleet-e2e-agent-0 \u00b7 GPU 1"
+      },
+      "score": 25,
+      "health": "ML_HEALTH_FAULTY",
+      "reason": "ECC DBE increased; row remap pending",
+      "events24h": 0,
+      "nodeId": "ml-fleet-e2e/k3d-ml-fleet-e2e-agent-0"
+    },
+    {
+      "subject": {
+        "kind": "ML_SUBJECT_KIND_DEVICE",
+        "id": "GPU-00000000-0000-0000-0000-0000000000a2",
+        "label": "k3d-ml-fleet-e2e-agent-0 \u00b7 GPU 2"
+      },
+      "score": 10,
+      "health": "ML_HEALTH_DEGRADED",
+      "reason": "HW thermal slowdown 4.2% of the window",
+      "events24h": 0,
+      "nodeId": "ml-fleet-e2e/k3d-ml-fleet-e2e-agent-0"
+    }
+  ],
+  "observedAt": "2026-11-26T12:00:00Z"
+}
