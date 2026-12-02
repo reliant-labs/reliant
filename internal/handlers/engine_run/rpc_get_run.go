@@ -8,6 +8,7 @@ import (
 
 	pb "github.com/reliant-labs/reliant/gen/reliant/engine/v1"
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
+	"github.com/reliant-labs/reliant/internal/auth"
 )
 
 // GetRun reads one run through reliant.v1's RunService (Runs.GetRun), which
@@ -48,13 +49,20 @@ func (s *Service) readRun(ctx context.Context, orgID, runID string) (*pb.Run, er
 		return nil, svcerr.WrapOr(err, svcerr.Internal("failed to read run"))
 	}
 	if !found {
+		// A run Engine did not start is no end user's.
+		if _, bound := auth.EndUserID(ctx); bound {
+			return nil, svcerr.NotFound("run")
+		}
 		return runFromV1(v1, nil), nil
 	}
 	if view.OrgID != orgID {
 		return nil, svcerr.NotFound("run")
 	}
-	// TODO(engine slice 1, stream 3: end users): a caller bound to an end
-	// user (its session token) sees only that end user's runs: NotFound when
-	// view.EndUser is another's, and ListRuns pins Filters.EndUser to it.
+	// A caller bound to an end user (its session token) sees only that end
+	// user's runs. Runs.GetRun already refuses another's through authz (END
+	// USERS); this is the same rule over Engine's own record.
+	if bound, ok := auth.EndUserID(ctx); ok && view.EndUserID != bound {
+		return nil, svcerr.NotFound("run")
+	}
 	return runFromV1(v1, &view), nil
 }

@@ -96,6 +96,9 @@ var engineRunStatusSQL = map[EngineRunStatus]string{
 // and GetRun answer it.
 type EngineRunView struct {
 	EngineRun
+	// EndUserID is the end-user principal the run is attributed to
+	// (workflows.end_user_id, engine_end_users.id); "" for none.
+	EndUserID   string
 	Status      EngineRunStatus
 	Outcome     string
 	CompletedAt *time.Time
@@ -112,8 +115,13 @@ type EngineRunCursor struct {
 type EngineRunFilters struct {
 	UserID string
 	OrgID  string
-	// EndUser, when set, keeps only that end user's runs.
+	// EndUser, when set, keeps only that end user's runs (the app's own id
+	// for them, engine_runs.end_user).
 	EndUser *string
+	// EndUserID, when set, keeps only the runs attributed to that end-user
+	// principal (workflows.end_user_id): what an end-user session token's
+	// list is pinned to.
+	EndUserID *string
 	// Workflows, when any, keeps only runs of one of them.
 	Workflows []string
 	// Statuses, when any, keeps only runs in one of them.
@@ -153,7 +161,7 @@ ON CONFLICT (run_id) DO NOTHING`, r.RunID, r.UserID, r.OrgID, r.Workflow, endUse
 }
 
 const engineRunViewColumns = `er.run_id, er.user_id, er.org_id, er.workflow, er.end_user, er.metadata, er.created_at,
-    w.state, w.stop_reason, w.outcome, w.completed_at`
+    w.state, w.stop_reason, w.outcome, w.completed_at, w.end_user_id`
 
 // GetEngineRun reads runID's record and lifecycle. found is false when the
 // run has none (it was not started through Engine, or does not exist).
@@ -188,6 +196,9 @@ func ListEngineRuns(ctx context.Context, db orm.Context, f EngineRunFilters) (ru
 	}
 	if f.EndUser != nil {
 		where = append(where, "er.end_user = "+arg(*f.EndUser))
+	}
+	if f.EndUserID != nil {
+		where = append(where, "w.end_user_id = "+arg(*f.EndUserID))
 	}
 	if len(f.Workflows) > 0 {
 		where = append(where, "er.workflow = ANY("+arg(f.Workflows)+"::text[])")
@@ -249,12 +260,14 @@ func scanEngineRunView(row rowScanner) (EngineRunView, error) {
 		state, stop int
 		outcome     sql.NullString
 		completedAt sql.NullTime
+		endUserID   sql.NullString
 	)
 	if err := row.Scan(&v.RunID, &v.UserID, &v.OrgID, &v.Workflow, &endUser, &meta, &v.CreatedAt,
-		&state, &stop, &outcome, &completedAt); err != nil {
+		&state, &stop, &outcome, &completedAt, &endUserID); err != nil {
 		return EngineRunView{}, err
 	}
 	v.EndUser = endUser.String
+	v.EndUserID = endUserID.String
 	v.Metadata = map[string]string{}
 	if len(meta) > 0 {
 		if err := json.Unmarshal(meta, &v.Metadata); err != nil {
@@ -275,4 +288,149 @@ func nonNilMetadata(m map[string]string) map[string]string {
 		return map[string]string{}
 	}
 	return m
+}
+
+// EnginePendingKind is what an EnginePendingItem is.
+type EnginePendingKind string
+
+const (
+	EnginePendingApproval EnginePendingKind = "approval"
+	EnginePendingQuestion EnginePendingKind = "question"
+)
+
+// EnginePendingItem is one approval or question an Engine run is waiting
+// on, as EngineApprovalService.ListPending answers it.
+type EnginePendingItem struct {
+	Kind EnginePendingKind
+	// ID is the approval's or the question's.
+	ID        string
+	CreatedAt time.Time
+	// RunID is the Engine run (engine_runs) the item's chat belongs to;
+	// EndUser the app's own id for its end user ("" for none).
+	RunID   string
+	EndUser string
+	// ApprovalDecider is the run's root `approval.decider` ("" for the
+	// default).
+	ApprovalDecider string
+	// Approvals only.
+	Title        string
+	ApprovalType int32
+	BatchID      string
+	// Questions only.
+	QuestionMetadata *string
+	StepID           string
+	Async            bool
+}
+
+// EnginePendingCursor is the keyset position after the last item of a page
+// (oldest first).
+type EnginePendingCursor struct {
+	CreatedAt time.Time
+	ID        string
+}
+
+// EnginePendingFilters narrow ListEnginePending. UserID and OrgID are
+// required: a list is always one app's items in one org.
+type EnginePendingFilters struct {
+	UserID string
+	OrgID  string
+	// EndUser keeps the runs of the end user the app names so
+	// (engine_runs.end_user).
+	EndUser *string
+	// EndUserID keeps the chats attributed to that end-user principal
+	// (chats.end_user_id): what an end-user session token is pinned to.
+	EndUserID *string
+	// RunID keeps one run's items.
+	RunID *string
+	After *EnginePendingCursor
+	Limit int
+}
+
+// enginePendingRun is the Engine run of chat c (the first Engine started in
+// it, which is the only one: every StartRun creates its own chat), with its
+// end user and its root's recorded approval decider.
+const enginePendingRun = `JOIN LATERAL (
+    SELECT er.run_id, COALESCE(er.end_user, '') AS end_user,
+        COALESCE(rw.workflow_source_json::jsonb ->> 'approval_decider', '') AS decider
+    FROM engine_runs er JOIN workflows rw ON rw.id = er.run_id
+    WHERE rw.chat_id = c.id AND er.org_id = c.org_id
+    ORDER BY er.created_at, er.run_id
+    LIMIT 1
+) r ON true`
+
+// ListEnginePending lists the pending approvals and questions of f.UserID's
+// Engine runs in f.OrgID, oldest first, narrowed by f; more reports whether
+// another page follows.
+func ListEnginePending(ctx context.Context, db orm.Context, f EnginePendingFilters) (items []EnginePendingItem, more bool, err error) {
+	if f.UserID == "" || f.OrgID == "" {
+		return nil, false, errors.New("list engine pending: user and org are required")
+	}
+	if f.Limit <= 0 {
+		return nil, false, errors.New("list engine pending: limit must be positive")
+	}
+	where := []string{"c.user_id = $1", "c.org_id = $2"}
+	args := []any{f.UserID, f.OrgID}
+	arg := func(v any) string {
+		args = append(args, v)
+		return "$" + strconv.Itoa(len(args))
+	}
+	if f.EndUser != nil {
+		where = append(where, "r.end_user = "+arg(*f.EndUser))
+	}
+	if f.EndUserID != nil {
+		where = append(where, "c.end_user_id = "+arg(*f.EndUserID))
+	}
+	if f.RunID != nil {
+		where = append(where, "r.run_id = "+arg(*f.RunID))
+	}
+	common := strings.Join(where, " AND ")
+	outer := "true"
+	if f.After != nil {
+		outer = "(p.created_at, p.id) > (" + arg(f.After.CreatedAt.UTC()) + ", " + arg(f.After.ID) + ")"
+	}
+	limit := arg(f.Limit + 1)
+	rows, err := db.Query(ctx, `SELECT p.kind, p.id, p.created_at, p.run_id, p.end_user, p.decider,
+    p.title, p.approval_type, p.batch_id, p.metadata, p.step_id, p.async
+FROM (
+    SELECT 'approval' AS kind, a.id, a.created_at, r.run_id, r.end_user, r.decider,
+        a.title, a.approval_type, COALESCE(a.batch_id, '') AS batch_id, NULL::text AS metadata, '' AS step_id, false AS async
+    FROM approvals a JOIN chats c ON c.id = a.chat_id `+enginePendingRun+`
+    WHERE a.status = 1 AND `+common+`
+    UNION ALL
+    SELECT 'question', q.id, q.created_at, r.run_id, r.end_user, r.decider,
+        '', 0, '', q.metadata, q.step_id, q.async
+    FROM questions q JOIN chats c ON c.id = q.chat_id `+enginePendingRun+`
+    WHERE q.status = 1 AND `+common+`
+) p
+WHERE `+outer+`
+ORDER BY p.created_at, p.id
+LIMIT `+limit, args...)
+	if err != nil {
+		return nil, false, fmt.Errorf("list engine pending: %w", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var (
+			it   EnginePendingItem
+			kind string
+			meta sql.NullString
+		)
+		if err := rows.Scan(&kind, &it.ID, &it.CreatedAt, &it.RunID, &it.EndUser, &it.ApprovalDecider,
+			&it.Title, &it.ApprovalType, &it.BatchID, &meta, &it.StepID, &it.Async); err != nil {
+			return nil, false, fmt.Errorf("list engine pending: %w", err)
+		}
+		it.Kind = EnginePendingKind(kind)
+		if meta.Valid {
+			m := meta.String
+			it.QuestionMetadata = &m
+		}
+		items = append(items, it)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, false, fmt.Errorf("list engine pending: %w", err)
+	}
+	if len(items) > f.Limit {
+		return items[:f.Limit], true, nil
+	}
+	return items, false, nil
 }

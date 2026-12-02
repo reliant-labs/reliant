@@ -62,3 +62,11 @@ type ProposalConnections interface {
 type CapabilityGrants interface {
 	GrantApproved(ctx context.Context, approverID string, card *core.Approval) ([]*core.PipelineCapabilityGrant, error)
 }
+
+// RunDeciders reads the `approval.decider` each run of some workflows (or,
+// when none of them is one, of a chat) recorded at its root, and how many of
+// those roots recorded no source to read it from.
+// store.WorkflowExtStore satisfies it.
+type RunDeciders interface {
+	RunApprovalDeciders(ctx context.Context, ids []string, chatID string) ([]string, int, error)
+}

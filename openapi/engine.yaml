@@ -9,6 +9,79 @@ info:
     Authenticate with your app's API key: `Authorization: Bearer rlat_...`.
   version: v1
 paths:
+  /engine/v1/approvals/{approvalId}:decide:
+    post:
+      tags:
+        - reliant.engine.v1.EngineApprovalService
+      summary: |-
+        Decide approves or denies one pending approval, as the end user of the
+         caller's session token.
+      description: |-
+        It is safe to retry: deciding an approval again the same way (the same
+         decision and comment) answers with the recorded decision and `replayed`
+         set. Deciding it differently, or deciding one that was decided
+         otherwise (it expired, its run ended), is FAILED_PRECONDITION with
+         reason `approval_not_pending`. The same idempotency_key with a different
+         request is ALREADY_EXISTS, reason `idempotency_key_reused`.
+
+         forge:custom — decides an approval through the shared approval seam
+      operationId: reliant.engine.v1.EngineApprovalService.Decide
+      parameters:
+        - name: approvalId
+          in: path
+          required: true
+          schema:
+            type: string
+            title: approval_id
+            maxLength: 64
+            minLength: 1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                decision:
+                  not:
+                    enum:
+                      - DECISION_UNSPECIFIED
+                  title: decision
+                  $ref: '#/components/schemas/reliant.engine.v1.Decision'
+                comment:
+                  type:
+                    - string
+                    - "null"
+                  title: comment
+                  maxLength: 2000
+                  description: |-
+                    Comment is the end user's reason, recorded with the decision. A denial's
+                     comment is what the run's agent is told.
+                idempotencyKey:
+                  type:
+                    - string
+                    - "null"
+                  title: idempotency_key
+                  maxLength: 255
+                  minLength: 1
+                  description: |-
+                    IdempotencyKey names this decision for a retry: the same key with a
+                     different request is refused (ALREADY_EXISTS, idempotency_key_reused).
+              title: DecideRequest
+              additionalProperties: false
+        required: true
+      responses:
+        default:
+          description: An unexpected error response.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/google.rpc.Status'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/reliant.engine.v1.DecideResponse'
   /engine/v1/end-users:
     get:
       tags:
@@ -317,6 +390,123 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/reliant.engine.v1.DeleteEndUserResponse'
+  /engine/v1/pending:
+    get:
+      tags:
+        - reliant.engine.v1.EngineApprovalService
+      summary: |-
+        ListPending lists the approvals and questions the caller's runs are
+         waiting on, oldest first, paged by page_token.
+      description: forge:custom — a projection over approvals and questions, not an entity table
+      operationId: reliant.engine.v1.EngineApprovalService.ListPending
+      parameters:
+        - name: endUser
+          in: query
+          description: |-
+            EndUser narrows the list to one end user's runs (the app's own id for
+             them). An end-user session token always lists only its own.
+          schema:
+            type: string
+            title: end_user
+            maxLength: 255
+            minLength: 1
+        - name: runId
+          in: query
+          description: RunId narrows the list to one run.
+          schema:
+            type: string
+            title: run_id
+            maxLength: 64
+            minLength: 1
+        - name: pageSize
+          in: query
+          description: 'PageSize is the most items to return: 50 when unset, at most 200.'
+          schema:
+            type: integer
+            title: page_size
+            maximum: 200
+            minimum: 0
+            format: int32
+        - name: pageToken
+          in: query
+          description: |-
+            PageToken continues a list from the previous response's
+             next_page_token.
+          schema:
+            type: string
+            title: page_token
+            maxLength: 512
+      responses:
+        default:
+          description: An unexpected error response.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/google.rpc.Status'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/reliant.engine.v1.ListPendingResponse'
+  /engine/v1/questions/{questionId}:answer:
+    post:
+      tags:
+        - reliant.engine.v1.EngineApprovalService
+      summary: |-
+        Answer answers one pending question, as the end user of the caller's
+         session token. Answering it again with the same response answers with
+         the recorded answer and `replayed` set; a different response to an
+         answered question is FAILED_PRECONDITION, reason `question_not_pending`.
+      description: forge:custom — answers a question through the shared question seam
+      operationId: reliant.engine.v1.EngineApprovalService.Answer
+      parameters:
+        - name: questionId
+          in: path
+          required: true
+          schema:
+            type: string
+            title: question_id
+            maxLength: 64
+            minLength: 1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                response:
+                  title: response
+                  description: |-
+                    Response is the answer: for an ask_user question,
+                     {"answers": [{"question": ..., "selected": [...], "freetext": ...}]},
+                     or {"reply": "..."} for a free-form reply.
+                  $ref: '#/components/schemas/google.protobuf.Struct'
+                idempotencyKey:
+                  type:
+                    - string
+                    - "null"
+                  title: idempotency_key
+                  maxLength: 255
+                  minLength: 1
+              title: AnswerRequest
+              required:
+                - response
+              additionalProperties: false
+        required: true
+      responses:
+        default:
+          description: An unexpected error response.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/google.rpc.Status'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/reliant.engine.v1.AnswerResponse'
   /engine/v1/runs:
     get:
       tags:
@@ -643,6 +833,75 @@ components:
             $ref: '#/components/schemas/google.protobuf.Any'
           description: A list of messages that carry the error details.
       description: The Status type defines a logical error model suitable for gRPC and REST APIs.
+    reliant.engine.v1.AnswerRequest:
+      type: object
+      properties:
+        questionId:
+          type: string
+          title: question_id
+          maxLength: 64
+          minLength: 1
+        response:
+          title: response
+          description: |-
+            Response is the answer: for an ask_user question,
+             {"answers": [{"question": ..., "selected": [...], "freetext": ...}]},
+             or {"reply": "..."} for a free-form reply.
+          $ref: '#/components/schemas/google.protobuf.Struct'
+        idempotencyKey:
+          type:
+            - string
+            - "null"
+          title: idempotency_key
+          maxLength: 255
+          minLength: 1
+      title: AnswerRequest
+      required:
+        - response
+      additionalProperties: false
+    reliant.engine.v1.AnswerResponse:
+      type: object
+      properties:
+        questionId:
+          type: string
+          title: question_id
+        answerTime:
+          title: answer_time
+          $ref: '#/components/schemas/google.protobuf.Timestamp'
+        replayed:
+          type: boolean
+          title: replayed
+          description: |-
+            Replayed is set when the question was already answered with this
+             response and nothing changed.
+      title: AnswerResponse
+      additionalProperties: false
+    reliant.engine.v1.ApprovalDecision:
+      type: object
+      properties:
+        approvalId:
+          type: string
+          title: approval_id
+        decision:
+          title: decision
+          $ref: '#/components/schemas/reliant.engine.v1.Decision'
+        comment:
+          type: string
+          title: comment
+        decideTime:
+          title: decide_time
+          $ref: '#/components/schemas/google.protobuf.Timestamp'
+      title: ApprovalDecision
+      additionalProperties: false
+      description: ApprovalDecision is a recorded decision.
+    reliant.engine.v1.ApprovalKind:
+      type: string
+      title: ApprovalKind
+      enum:
+        - APPROVAL_KIND_UNSPECIFIED
+        - APPROVAL_KIND_WORKFLOW_STEP
+        - APPROVAL_KIND_TOOL_CALL
+      description: ApprovalKind is what an approval asks about.
     reliant.engine.v1.CancelRunRequest:
       type: object
       properties:
@@ -765,6 +1024,73 @@ components:
           description: token_id identifies the token without its secret.
       title: CreateSessionTokenResponse
       additionalProperties: false
+    reliant.engine.v1.DecideRequest:
+      type: object
+      properties:
+        approvalId:
+          type: string
+          title: approval_id
+          maxLength: 64
+          minLength: 1
+        decision:
+          not:
+            enum:
+              - DECISION_UNSPECIFIED
+          title: decision
+          $ref: '#/components/schemas/reliant.engine.v1.Decision'
+        comment:
+          type:
+            - string
+            - "null"
+          title: comment
+          maxLength: 2000
+          description: |-
+            Comment is the end user's reason, recorded with the decision. A denial's
+             comment is what the run's agent is told.
+        idempotencyKey:
+          type:
+            - string
+            - "null"
+          title: idempotency_key
+          maxLength: 255
+          minLength: 1
+          description: |-
+            IdempotencyKey names this decision for a retry: the same key with a
+             different request is refused (ALREADY_EXISTS, idempotency_key_reused).
+      title: DecideRequest
+      additionalProperties: false
+    reliant.engine.v1.DecideResponse:
+      type: object
+      properties:
+        decision:
+          title: decision
+          $ref: '#/components/schemas/reliant.engine.v1.ApprovalDecision'
+        replayed:
+          type: boolean
+          title: replayed
+          description: |-
+            Replayed is set when the approval was already decided this way and
+             nothing changed.
+      title: DecideResponse
+      additionalProperties: false
+    reliant.engine.v1.Decider:
+      type: string
+      title: Decider
+      enum:
+        - DECIDER_UNSPECIFIED
+        - DECIDER_END_USER
+        - DECIDER_ORG_MEMBER
+      description: |-
+        Decider is who may decide an approval (the run's workflow's
+         `approval.decider`).
+    reliant.engine.v1.Decision:
+      type: string
+      title: Decision
+      enum:
+        - DECISION_UNSPECIFIED
+        - DECISION_APPROVE
+        - DECISION_DENY
+      description: Decision is what an end user decided about an approval.
     reliant.engine.v1.DeleteEndUserRequest:
       type: object
       not:
@@ -940,6 +1266,57 @@ components:
           description: Empty on the last page.
       title: ListEndUsersResponse
       additionalProperties: false
+    reliant.engine.v1.ListPendingRequest:
+      type: object
+      properties:
+        endUser:
+          type:
+            - string
+            - "null"
+          title: end_user
+          maxLength: 255
+          minLength: 1
+          description: |-
+            EndUser narrows the list to one end user's runs (the app's own id for
+             them). An end-user session token always lists only its own.
+        runId:
+          type:
+            - string
+            - "null"
+          title: run_id
+          maxLength: 64
+          minLength: 1
+          description: RunId narrows the list to one run.
+        pageSize:
+          type: integer
+          title: page_size
+          maximum: 200
+          minimum: 0
+          format: int32
+          description: 'PageSize is the most items to return: 50 when unset, at most 200.'
+        pageToken:
+          type: string
+          title: page_token
+          maxLength: 512
+          description: |-
+            PageToken continues a list from the previous response's
+             next_page_token.
+      title: ListPendingRequest
+      additionalProperties: false
+    reliant.engine.v1.ListPendingResponse:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/reliant.engine.v1.PendingItem'
+          title: items
+        nextPageToken:
+          type: string
+          title: next_page_token
+          description: NextPageToken continues the list; "" on the last page.
+      title: ListPendingResponse
+      additionalProperties: false
     reliant.engine.v1.ListRunsRequest:
       type: object
       properties:
@@ -1000,6 +1377,94 @@ components:
           description: NextPageToken fetches the next page. Empty on the last.
       title: ListRunsResponse
       additionalProperties: false
+    reliant.engine.v1.PendingApproval:
+      type: object
+      properties:
+        approvalId:
+          type: string
+          title: approval_id
+        runId:
+          type: string
+          title: run_id
+          description: RunId is the Engine run (EngineRunService) it belongs to.
+        endUser:
+          type: string
+          title: end_user
+          description: EndUser is the app's own id for the run's end user; "" for none.
+        title:
+          type: string
+          title: title
+        kind:
+          title: kind
+          $ref: '#/components/schemas/reliant.engine.v1.ApprovalKind'
+        decider:
+          title: decider
+          $ref: '#/components/schemas/reliant.engine.v1.Decider'
+        batchId:
+          type: string
+          title: batch_id
+          description: |-
+            BatchId is shared by the approvals one step raised together; "" when it
+             was raised on its own. Each is still decided on its own.
+        createTime:
+          title: create_time
+          $ref: '#/components/schemas/google.protobuf.Timestamp'
+      title: PendingApproval
+      additionalProperties: false
+      description: PendingApproval is an approval a run is waiting on.
+    reliant.engine.v1.PendingItem:
+      type: object
+      not:
+        required:
+          - approval
+          - question
+      properties:
+        approval:
+          title: approval
+          $ref: '#/components/schemas/reliant.engine.v1.PendingApproval'
+        question:
+          title: question
+          $ref: '#/components/schemas/reliant.engine.v1.PendingQuestion'
+      title: PendingItem
+      additionalProperties: false
+      description: |-
+        PendingItem is one thing a run is waiting on.
+
+        At most one of `approval`, `question` may be set.
+    reliant.engine.v1.PendingQuestion:
+      type: object
+      properties:
+        questionId:
+          type: string
+          title: question_id
+        runId:
+          type: string
+          title: run_id
+        endUser:
+          type: string
+          title: end_user
+        nodeId:
+          type: string
+          title: node_id
+          description: NodeId is the workflow step that asked it.
+        details:
+          title: details
+          description: |-
+            Details is the question as it was asked (an ask_user call's questions
+             and their options).
+          $ref: '#/components/schemas/google.protobuf.Struct'
+        async:
+          type: boolean
+          title: async
+          description: Async is set when the asker did not wait for the answer.
+        createTime:
+          title: create_time
+          $ref: '#/components/schemas/google.protobuf.Timestamp'
+      title: PendingQuestion
+      additionalProperties: false
+      description: |-
+        PendingQuestion is a question a run's agent asked and is waiting on (or,
+         when async, asked without waiting).
     reliant.engine.v1.Run:
       type: object
       properties:
@@ -1255,6 +1720,38 @@ components:
       additionalProperties: false
 security: []
 tags:
+  - name: reliant.engine.v1.EngineApprovalService
+    description: |-
+      EngineApprovalService is Reliant Engine's human in the loop
+       (dev-docs/design/reliant-engine.md §4.4, D4): what an app's runs are
+       waiting on a person for (approvals and questions), and the end user's
+       answer to each, given inside the app's own product.
+
+       WHO MAY CALL WHAT:
+
+         - ListPending: the app key (a service-account key with no end-user
+           binding) lists its organization's pending items, narrowed to one end
+           user by `end_user`; an END-USER SESSION TOKEN lists only its own end
+           user's (its `end_user` filter, when set, must name that end user).
+         - Decide and Answer: an END-USER SESSION TOKEN only, and only for a run
+           bound to its own end user. The app key is ALWAYS refused (D4: an
+           automated credential never approves its own run), and so is a
+           person's session or access token: a person decides in the Reliant app
+           (reliant.v1 ApprovalService). The refusal is PERMISSION_DENIED with
+           reason `end_user_session_required`.
+
+       An item of another end user, of another organization, or of a run Engine
+       did not start is NOT_FOUND, never PERMISSION_DENIED, so its existence is
+       not disclosed. A run whose workflow declares `approval.decider:
+       org_member` is decided by a member of the organization in the Reliant app:
+       Decide refuses it with FAILED_PRECONDITION, reason
+       `org_member_decider_required`.
+
+       A decision resumes the run exactly as a decision in the Reliant app does,
+       and is audited as "end user U via app A".
+
+       The (buf.validate) rules state the contract; the user API chain does not
+       run them, so the service checks each one and answers INVALID_ARGUMENT.
   - name: reliant.engine.v1.EngineEndUserService
     description: |-
       EngineEndUserService manages an app's END USERS (dev-docs/design/reliant-engine.md

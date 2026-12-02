@@ -893,7 +893,16 @@ func CanReadOwn(ctx context.Context, userID string, org *string) bool {
 // ErrNotOrgMember for a non-member, ErrMembershipUnavailable for an outage or
 // a context with no Membership (logged at ERROR: a path never wired).
 func OrgMemberDenial(ctx context.Context, userID, orgID string) error {
-	if userID == "" || orgID == "" || endUserBound(ctx) {
+	if endUserBound(ctx) {
+		return ErrDenied
+	}
+	return OrgMembershipDenial(ctx, userID, orgID)
+}
+
+// OrgMembershipDenial checks live app membership for entitlement admission,
+// not permission to act on an org resource. It preserves credential confinement.
+func OrgMembershipDenial(ctx context.Context, userID, orgID string) error {
+	if userID == "" || orgID == "" {
 		return ErrDenied
 	}
 	if bound, ok := boundOrg(ctx); ok && bound != orgID {

@@ -137,6 +137,10 @@ var toolHints = map[string]string{
 		"paused or waits for an approval, a question, a machine or capacity. When it passes the run is stopped like a " +
 		"user stop and ends FAILED with \"run timeout <d> exceeded\" (failure.error_code `run_timeout`); on_failure and " +
 		"finally still run, outside it. Only the run's root workflow's applies. Unset: no bound.",
+	"approval": "Who may decide the run's approvals (Reliant Engine): `approval: {decider: end_user}` (the default: " +
+		"today's rules, and a Reliant Engine run's end user decides through Engine with an end-user session token) or " +
+		"`{decider: org_member}` (for high-risk steps: a live member of the run's organization decides, signed in to " +
+		"the Reliant app; Engine refuses its end users). Only the run's root workflow's applies.",
 	"requires": "What a run needs from outside its definition, checked after its machine is up and before its " +
 		"first node: {tools, integrations, repos}. A run missing anything fails at once, naming every " +
 		"missing item with its fix. See WorkflowRequirements below.",

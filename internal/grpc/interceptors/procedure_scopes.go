@@ -82,6 +82,13 @@ var procedureScopes = map[string]fat.Scope{
 	enginev1connect.EngineEndUserServiceCreateSessionTokenProcedure: fat.ScopeRunsStart,
 	enginev1connect.EngineEndUserServiceGetEndUserProcedure:         fat.ScopeRunsRead,
 	enginev1connect.EngineEndUserServiceListEndUsersProcedure:       fat.ScopeRunsRead,
+
+	// Reliant Engine's human in the loop: listing what runs wait on is
+	// reading runs; an end user's session token holds approvals:decide and
+	// questions:answer, granted explicitly (explicitScopeProcedures).
+	enginev1connect.EngineApprovalServiceListPendingProcedure: fat.ScopeRunsRead,
+	enginev1connect.EngineApprovalServiceDecideProcedure:      fat.ScopeApprovalsDecide,
+	enginev1connect.EngineApprovalServiceAnswerProcedure:      fat.ScopeQuestionsAnswer,
 }
 
 // explicitScopeProcedures are the procedures whose scope must be GRANTED on the
@@ -92,6 +99,8 @@ var explicitScopeProcedures = map[string]bool{
 	reliantv1connect.ApprovalServiceDenyProcedure:         true,
 	reliantv1connect.ApprovalServiceBatchApproveProcedure: true,
 	reliantv1connect.ApprovalServiceBatchDenyProcedure:    true,
+	enginev1connect.EngineApprovalServiceDecideProcedure:  true,
+	enginev1connect.EngineApprovalServiceAnswerProcedure:  true,
 }
 
 // ScopeForProcedure is the scope a machine credential needs for procedure:
