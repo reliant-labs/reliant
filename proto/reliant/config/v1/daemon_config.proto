@@ -436,6 +436,24 @@ message DaemonConfig {
     env_var: "RELIANT_GO_TREE_CACHE"
     description: "Per-tree Go build cache overlays for commands in worktrees and scratch trees when GOCACHEPROG is forge's cache prog: on (default) or off"
   }];
+
+  // How long an auto-updating daemon waits for a quiet moment to install a
+  // staged release, counted from when the release may install (staged, and
+  // past its soak). After it, the daemon installs even while busy: it stops
+  // taking new tool calls (they are sent again after the restart), lets the
+  // running ones finish, and restarts in place; background processes survive
+  // the restart. It never cuts work off: if a call is still running at the
+  // drain's end, or a background process the restart would stop is running,
+  // it serves again and tries later. 0 waits for a quiet moment however long
+  // that takes.
+  google.protobuf.Duration auto_update_within = 40 [
+    (forge.v1.config) = {
+      env_var: "RELIANT_DAEMON_AUTO_UPDATE_WITHIN"
+      default_value: "30m"
+      description: "How long an auto-updating daemon waits for a quiet moment before it installs a staged release while busy, letting running tool calls finish (0: wait for a quiet moment)"
+    },
+    (buf.validate.field).duration.gte = {}
+  ];
 }
 
 // DaemonStatusConfig is `reliant daemon status`'s config.

@@ -271,9 +271,19 @@ type DaemonConfig struct {
 	// trusted tier, and writes only the tree's overlay, which the daemon
 	// removes once the tree is gone or idle for a day. Unset or "on" turns it
 	// on; "off" leaves every command on the shared GOCACHE.
-	GoTreeCache   string `protobuf:"bytes,39,opt,name=go_tree_cache,json=goTreeCache,proto3" json:"go_tree_cache,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	GoTreeCache string `protobuf:"bytes,39,opt,name=go_tree_cache,json=goTreeCache,proto3" json:"go_tree_cache,omitempty"`
+	// How long an auto-updating daemon waits for a quiet moment to install a
+	// staged release, counted from when the release may install (staged, and
+	// past its soak). After it, the daemon installs even while busy: it stops
+	// taking new tool calls (they are sent again after the restart), lets the
+	// running ones finish, and restarts in place; background processes survive
+	// the restart. It never cuts work off: if a call is still running at the
+	// drain's end, or a background process the restart would stop is running,
+	// it serves again and tries later. 0 waits for a quiet moment however long
+	// that takes.
+	AutoUpdateWithin *durationpb.Duration `protobuf:"bytes,40,opt,name=auto_update_within,json=autoUpdateWithin,proto3" json:"auto_update_within,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
 }
 
 func (x *DaemonConfig) Reset() {
@@ -565,6 +575,13 @@ func (x *DaemonConfig) GetGoTreeCache() string {
 	return ""
 }
 
+func (x *DaemonConfig) GetAutoUpdateWithin() *durationpb.Duration {
+	if x != nil {
+		return x.AutoUpdateWithin
+	}
+	return nil
+}
+
 // DaemonStatusConfig is `reliant daemon status`'s config.
 type DaemonStatusConfig struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
@@ -757,7 +774,7 @@ const file_reliant_config_v1_daemon_config_proto_rawDesc = "" +
 	"\aaccount\x18\x02 \x01(\tB|\x82\xce\x18x\n" +
 	"\x18RELIANT_INSTANCE_ACCOUNT\x12\aaccount*SAccount (user id) this daemon runs as; selects among several accounts on one serverR\aaccount\x12\xa6\x01\n" +
 	"\tworkspace\x18\x03 \x01(\tB\x87\x01\x82\xce\x18\x82\x01\n" +
-	"\x1aRELIANT_INSTANCE_WORKSPACE\x12\tworkspace*YWorkspace this daemon serves (defaults to the git worktree root of the current directory)R\tworkspace\"\x953\n" +
+	"\x1aRELIANT_INSTANCE_WORKSPACE\x12\tworkspace*YWorkspace this daemon serves (defaults to the git worktree root of the current directory)R\tworkspace\"\xc25\n" +
 	"\fDaemonConfig\x12C\n" +
 	"\binstance\x18\x01 \x01(\v2'.reliant.config.v1.DaemonInstanceConfigR\binstance\x12\x9a\x01\n" +
 	"\vgateway_url\x18\x02 \x01(\tBy\x82\xce\x18u\n" +
@@ -841,7 +858,9 @@ const file_reliant_config_v1_daemon_config_proto_rawDesc = "" +
 	"\x10auto_update_soak\x18& \x01(\v2\x19.google.protobuf.DurationB\xc1\x01\xbaH\x05\xaa\x01\x022\x00\x82\xce\x18\xb4\x01\n" +
 	"\x1fRELIANT_DAEMON_AUTO_UPDATE_SOAK\x1a\x024h*\x8c\x01Window over which an auto-updating daemon spreads its installs of one release, by a per-machine delay (0: install at the first quiet moment)R\x0eautoUpdateSoak\x12\xcc\x01\n" +
 	"\rgo_tree_cache\x18' \x01(\tB\xa7\x01\x82\xce\x18\xa2\x01\n" +
-	"\x15RELIANT_GO_TREE_CACHE*\x88\x01Per-tree Go build cache overlays for commands in worktrees and scratch trees when GOCACHEPROG is forge's cache prog: on (default) or offR\vgoTreeCache:\x1c\xca\xc1\x18\x18\n" +
+	"\x15RELIANT_GO_TREE_CACHE*\x88\x01Per-tree Go build cache overlays for commands in worktrees and scratch trees when GOCACHEPROG is forge's cache prog: on (default) or offR\vgoTreeCache\x12\xaa\x02\n" +
+	"\x12auto_update_within\x18( \x01(\v2\x19.google.protobuf.DurationB\xe0\x01\xbaH\x05\xaa\x01\x022\x00\x82\xce\x18\xd3\x01\n" +
+	"!RELIANT_DAEMON_AUTO_UPDATE_WITHIN\x1a\x0330m*\xa8\x01How long an auto-updating daemon waits for a quiet moment before it installs a staged release while busy, letting running tool calls finish (0: wait for a quiet moment)R\x10autoUpdateWithin:\x1c\xca\xc1\x18\x18\n" +
 	"\areliant\x12\x06daemon\x12\x05start\"x\n" +
 	"\x12DaemonStatusConfig\x12C\n" +
 	"\binstance\x18\x01 \x01(\v2'.reliant.config.v1.DaemonInstanceConfigR\binstance:\x1d\xca\xc1\x18\x19\n" +
@@ -883,14 +902,15 @@ var file_reliant_config_v1_daemon_config_proto_depIdxs = []int32{
 	0, // 0: reliant.config.v1.DaemonConfig.instance:type_name -> reliant.config.v1.DaemonInstanceConfig
 	6, // 1: reliant.config.v1.DaemonConfig.background_idle_reap:type_name -> google.protobuf.Duration
 	6, // 2: reliant.config.v1.DaemonConfig.auto_update_soak:type_name -> google.protobuf.Duration
-	0, // 3: reliant.config.v1.DaemonStatusConfig.instance:type_name -> reliant.config.v1.DaemonInstanceConfig
-	0, // 4: reliant.config.v1.DaemonStopConfig.instance:type_name -> reliant.config.v1.DaemonInstanceConfig
-	0, // 5: reliant.config.v1.DaemonLogsConfig.instance:type_name -> reliant.config.v1.DaemonInstanceConfig
-	6, // [6:6] is the sub-list for method output_type
-	6, // [6:6] is the sub-list for method input_type
-	6, // [6:6] is the sub-list for extension type_name
-	6, // [6:6] is the sub-list for extension extendee
-	0, // [0:6] is the sub-list for field type_name
+	6, // 3: reliant.config.v1.DaemonConfig.auto_update_within:type_name -> google.protobuf.Duration
+	0, // 4: reliant.config.v1.DaemonStatusConfig.instance:type_name -> reliant.config.v1.DaemonInstanceConfig
+	0, // 5: reliant.config.v1.DaemonStopConfig.instance:type_name -> reliant.config.v1.DaemonInstanceConfig
+	0, // 6: reliant.config.v1.DaemonLogsConfig.instance:type_name -> reliant.config.v1.DaemonInstanceConfig
+	7, // [7:7] is the sub-list for method output_type
+	7, // [7:7] is the sub-list for method input_type
+	7, // [7:7] is the sub-list for extension type_name
+	7, // [7:7] is the sub-list for extension extendee
+	0, // [0:7] is the sub-list for field type_name
 }
 
 func init() { file_reliant_config_v1_daemon_config_proto_init() }

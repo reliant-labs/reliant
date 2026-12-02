@@ -68,6 +68,35 @@ func TestDaemonAutoUpdateSoakReachesRuntime(t *testing.T) {
 	assert.Contains(t, err.Error(), "auto_update_soak")
 }
 
+// Startup carries the install bound into the runtime: 30 minutes unset, and an
+// explicit 0 (wait for a quiet moment, as before the bound) stays 0.
+func TestDaemonAutoUpdateWithinReachesRuntime(t *testing.T) {
+	const env = "RELIANT_DAEMON_AUTO_UPDATE_WITHIN"
+	for _, tc := range []struct {
+		name, value string
+		want        time.Duration
+	}{
+		{name: "unset", want: 30 * time.Minute},
+		{name: "custom", value: "2h", want: 2 * time.Hour},
+		{name: "off", value: "0", want: 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv(env, tc.value)
+			if tc.name == "unset" {
+				require.NoError(t, os.Unsetenv(env))
+			}
+			cfg, err := loadDaemonConfig(daemonCommandWithArgs(t, "start"))
+			require.NoError(t, err)
+			assert.Equal(t, tc.want, daemonHost(cfg).AutoUpdateWithin)
+		})
+	}
+
+	t.Setenv(env, "-1s")
+	_, err := loadDaemonConfig(daemonCommandWithArgs(t, "start"))
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "auto_update_within")
+}
+
 // fetch's reach into the user's own network is an explicit opt-in: off unless
 // RELIANT_FETCH_ALLOW_PRIVATE_NETWORK is set, and carried into the daemon's Host.
 func TestDaemonFetchAllowPrivateNetworkIsAnOptIn(t *testing.T) {

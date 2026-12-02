@@ -19,8 +19,9 @@ import (
 // Self-update: a daemon on a person's machine whose owner opted in
 // (`reliant daemon start --auto-update`, owner decision D7) and whose install
 // nothing else owns (internal/cliupdate) installs new releases by itself.
-// Phase E2 of forge docs/proposals/self-upgrade.md. It never blocks the
-// machine (D6): it installs only when nothing is going on.
+// Phase E2 of forge docs/proposals/self-upgrade.md. It prefers a moment when
+// nothing is going on, and it never cuts work off; but a machine that is never
+// quiet (a shared build box) still installs within a bound (step 3).
 //
 // Without the opt-in nothing here runs: a person's daemon reports
 // AWAITING_OWNER on a RestartRequested and keeps serving (upgrade_drain.go),
@@ -44,11 +45,24 @@ import (
 //     processes run (they are stopped, as at any restart) and without
 //     waiting out the idle time. A RestartRequested of any other urgency
 //     changes nothing: the daemon was going to install anyway.
-//  3. Drain (UPDATING), briefly: a request that arrived as the quiet moment
-//     was seen may finish, until selfQuietDrain. If work is still running
-//     then, the update is declined, nothing is swapped, and the daemon goes
-//     back to STAGED for the next quiet moment; a forced one interrupts it.
-//  4. DRAINED, then the runtime stops (an upgrade exit) and `daemon start`
+//  3. Or, when no quiet moment came within Host.AutoUpdateWithin (30 minutes
+//     by default) of the release becoming installable (staged, and past its
+//     soak), install while busy: an overdue install. It needs only that no
+//     background process the swap would stop is running and that the
+//     terminals have been idle for quietIdle (an open terminal session does
+//     not survive the swap); running tool calls do not hold it back. It
+//     drains for up to selfOverdueDrain instead. 0 turns the bound off.
+//  4. Drain (UPDATING): new tool calls and daemon commands are refused with
+//     the code their senders re-send on after the restart, and running ones
+//     may finish: until selfQuietDrain after a quiet moment (only a request
+//     that arrived as it was seen can be running), selfOverdueDrain for an
+//     overdue install. If work is still running then, the update is
+//     declined, nothing is swapped, and the daemon goes back to STAGED and
+//     serves; an overdue install drains again no sooner than
+//     selfOverdueRetry later. Only a forced one interrupts work. Just before
+//     the drain the daemon stages again, so it installs the channel's newest
+//     release, not the one it staged hours ago.
+//  5. DRAINED, then the runtime stops (an upgrade exit) and `daemon start`
 //     performs the swap and execs the new binary in this same process
 //     (cliupdate.Daemon.ExecPending). The new binary confirms itself once the
 //     gateway accepts it, or forge puts the previous one back.
@@ -81,6 +95,14 @@ const (
 	// arrived as the quiet moment was seen can be running, or, when forced,
 	// what is cut off after it.
 	selfQuietDrain = time.Minute
+	// selfOverdueDrain bounds the drain of an overdue install, which starts
+	// with work running: as long as a managed daemon's drain (D5), so the
+	// longest foreground command (the shell tool's 10-minute ceiling) can
+	// finish inside it. It ends as soon as nothing is running.
+	selfOverdueDrain = upgradeMaxDrain
+	// selfOverdueRetry is how long a daemon whose overdue drain was declined
+	// serves before it drains again.
+	selfOverdueRetry = 5 * time.Minute
 	// selfRetryWait is how long a daemon whose release could not be staged
 	// or installed waits before it tries again.
 	selfRetryWait = 30 * time.Minute
@@ -143,9 +165,25 @@ func (u *upgradeDrain) markActivity() {
 	u.lastActivity.Store(u.clock().UnixNano())
 }
 
+// markTerminalActivity records terminal use, which an overdue install still
+// waits out (it is activity for a quiet moment too: markActivity).
+func (u *upgradeDrain) markTerminalActivity() {
+	u.terminalActivity.Store(u.clock().UnixNano())
+}
+
 // idleFor is how long it has been since the last activity.
 func (u *upgradeDrain) idleFor() time.Duration {
-	last := u.lastActivity.Load()
+	return u.since(u.lastActivity.Load())
+}
+
+// terminalIdleFor is how long it has been since the last terminal use.
+func (u *upgradeDrain) terminalIdleFor() time.Duration {
+	return u.since(u.terminalActivity.Load())
+}
+
+// since is how long ago the unix-nanosecond instant last was on the clock;
+// never (0) is forever.
+func (u *upgradeDrain) since(last int64) time.Duration {
 	if last == 0 {
 		return time.Duration(1<<63 - 1)
 	}
@@ -156,12 +194,26 @@ func (u *upgradeDrain) idleFor() time.Duration {
 // person or an agent is doing on the machine right now.
 func isActivity(msg *reliantv1.ServerMessage) bool {
 	switch m := msg.GetMessage().(type) {
-	case *reliantv1.ServerMessage_ToolRequest, *reliantv1.ServerMessage_TerminalInput,
-		*reliantv1.ServerMessage_TerminalResize, *reliantv1.ServerMessage_TerminalOutputSubscribe:
+	case *reliantv1.ServerMessage_ToolRequest:
 		return true
 	case *reliantv1.ServerMessage_DaemonCommand:
 		name := m.DaemonCommand.GetCommandType()
-		return strings.HasPrefix(name, "terminal.") || strings.HasPrefix(name, "exec.") || name == "mcp.call_tool"
+		if strings.HasPrefix(name, "exec.") || name == "mcp.call_tool" {
+			return true
+		}
+	}
+	return isTerminalActivity(msg)
+}
+
+// isTerminalActivity reports whether msg is terminal use: typing, resizing or
+// attaching to a terminal session, or a terminal.* command.
+func isTerminalActivity(msg *reliantv1.ServerMessage) bool {
+	switch m := msg.GetMessage().(type) {
+	case *reliantv1.ServerMessage_TerminalInput, *reliantv1.ServerMessage_TerminalResize,
+		*reliantv1.ServerMessage_TerminalOutputSubscribe:
+		return true
+	case *reliantv1.ServerMessage_DaemonCommand:
+		return strings.HasPrefix(m.DaemonCommand.GetCommandType(), "terminal.")
 	}
 	return false
 }
@@ -290,8 +342,87 @@ func (u *upgradeDrain) selfDurations() (stageEvery, retry, idle, drain time.Dura
 	return stageEvery, retry, idle, drain
 }
 
-// runSelfUpdate stages, waits for a quiet moment and installs, until the
-// runtime stops (see the top of this file).
+func (u *upgradeDrain) overdueDurations() (drain, retry time.Duration) {
+	drain, retry = u.overdueDrain, u.overdueRetry
+	if drain <= 0 {
+		drain = selfOverdueDrain
+	}
+	if retry <= 0 {
+		retry = selfOverdueRetry
+	}
+	return drain, retry
+}
+
+// installKind is why the self-update installs now.
+type installKind int
+
+const (
+	// installQuiet: a quiet moment.
+	installQuiet installKind = iota
+	// installOverdue: no quiet moment came within Host.AutoUpdateWithin; it
+	// drains with work running and never cuts it off.
+	installOverdue
+	// installForced: a security or emergency request past its deadline.
+	installForced
+)
+
+// markPending records that a release is staged and not installed; the bound
+// counts from the first time it is.
+func (u *upgradeDrain) markPending() {
+	u.mu.Lock()
+	if u.pendingSince.IsZero() {
+		u.pendingSince = u.clock()
+	}
+	u.mu.Unlock()
+}
+
+// clearPending forgets the pending release: the channel no longer offers
+// anything newer than the running build.
+func (u *upgradeDrain) clearPending() {
+	u.mu.Lock()
+	u.pendingSince, u.overdueRetryAt = time.Time{}, time.Time{}
+	u.mu.Unlock()
+}
+
+// installDue is when an install no longer waits for a quiet moment: within
+// after the staged release became installable (first staged, or its soak's
+// end if later). ok is false when there is no bound.
+func (d *daemonClient) installDue() (due time.Time, ok bool) {
+	within := d.host.AutoUpdateWithin
+	u := &d.upgrade
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	if within <= 0 || u.pendingSince.IsZero() {
+		return time.Time{}, false
+	}
+	from := u.pendingSince
+	if u.soakEnd.After(from) {
+		from = u.soakEnd
+	}
+	return from.Add(within), true
+}
+
+// overdue reports whether the staged release installs now although the
+// machine is busy: past its bound and its soak, past the wait after a
+// declined overdue drain, with no background process the swap would stop
+// and the terminals idle. Running tool calls do not count: the drain lets
+// them finish.
+func (d *daemonClient) overdue(idle time.Duration) bool {
+	due, ok := d.installDue()
+	if !ok {
+		return false
+	}
+	u := &d.upgrade
+	now := u.clock()
+	u.mu.Lock()
+	retryAt := u.overdueRetryAt
+	u.mu.Unlock()
+	return !now.Before(due) && !now.Before(retryAt) && !u.soaking() &&
+		d.backgroundRunning() == 0 && u.terminalIdleFor() >= idle
+}
+
+// runSelfUpdate stages, waits for a quiet moment (or its bound) and installs,
+// until the runtime stops (see the top of this file).
 func (d *daemonClient) runSelfUpdate(ctx context.Context) {
 	u := &d.upgrade
 	if u.onReturn != nil {
@@ -306,6 +437,7 @@ func (d *daemonClient) runSelfUpdate(ctx context.Context) {
 			}
 			wait := stageEvery
 			if errors.Is(err, cliupdate.ErrNoUpdate) {
+				u.clearPending()
 				logging.DebugContext(ctx, logPrefix+" Auto-update: nothing to install", "reason", err.Error())
 			} else {
 				wait = retry
@@ -318,6 +450,7 @@ func (d *daemonClient) runSelfUpdate(ctx context.Context) {
 			}
 			continue
 		}
+		u.markPending()
 		if done := d.installWhenQuiet(ctx, version); done {
 			return
 		}
@@ -338,36 +471,52 @@ func (d *daemonClient) selfSleep(ctx context.Context, wait time.Duration) bool {
 	return true
 }
 
-// installWhenQuiet waits for each quiet moment and installs version there,
-// until it is installed (true) or fails for a reason another quiet moment
-// will not fix (false: the caller stages again later).
+// installWhenQuiet waits for each quiet moment (or the install's bound) and
+// installs version there, until it is installed (true) or fails for a reason
+// another moment will not fix (false: the caller stages again later).
 func (d *daemonClient) installWhenQuiet(ctx context.Context, version string) bool {
 	u := &d.upgrade
-	stageEvery, retry, idle, drainFor := u.selfDurations()
+	stageEvery, retry, idle, quietDrain := u.selfDurations()
+	overdueDrain, overdueRetry := u.overdueDurations()
 	refresh := time.NewTimer(stageEvery)
 	defer refresh.Stop()
 	for {
-		detail := fmt.Sprintf("%s is downloaded and verified; this daemon keeps serving and installs it at its next quiet moment (no tool call running, no background process the restart would stop, and no activity for %s)", version, idle)
-		if until := d.planSoak(version); u.soaking() {
-			detail += "; not before its soak ends at " + until.Format(time.RFC3339)
-		}
-		d.publishSelf(reliantv1.DaemonUpgradeState_DAEMON_UPGRADE_STATE_STAGED, version, detail, 0)
-		forced, ok := d.waitForQuiet(ctx, idle, refresh.C)
+		d.planSoak(version)
+		d.publishSelf(reliantv1.DaemonUpgradeState_DAEMON_UPGRADE_STATE_STAGED, version, d.stagedDetail(version, idle), 0)
+		kind, ok := d.waitForQuiet(ctx, idle, refresh.C)
 		if !ok {
 			return ctx.Err() != nil // otherwise refresh before considering installation
+		}
+		// Install the channel's newest release, not one staged hours ago.
+		newest, ok := d.restage(ctx, version)
+		if !ok {
+			return ctx.Err() != nil
+		}
+		if newest != version {
+			logging.InfoContext(ctx, logPrefix+" Auto-update staged a newer release in place of the one it was about to install",
+				"staged", version, "newest", newest)
+			version = newest
+			continue
+		}
+		drainFor, detail := quietDrain, "installing "+version+": new tool calls are refused and sent again after the restart"
+		if kind == installOverdue {
+			drainFor = overdueDrain
+			detail = fmt.Sprintf("installing %s: no quiet moment came within %s, so new tool calls are refused and sent again after the restart while the running ones finish (up to %s; none is interrupted)",
+				version, d.host.AutoUpdateWithin, drainFor)
+			logging.InfoContext(ctx, logPrefix+" Auto-update: no quiet moment within the bound; installing while busy, letting running tool calls finish",
+				"version", version, "within", d.host.AutoUpdateWithin.String(), "running", d.runningWork(), "drain", drainFor.String())
 		}
 		deadline := u.clock().Add(drainFor)
 		u.mu.Lock()
 		u.draining, u.deadline = true, deadline
 		u.mu.Unlock()
-		d.publishSelf(reliantv1.DaemonUpgradeState_DAEMON_UPGRADE_STATE_UPDATING, version,
-			"installing "+version+": new tool calls are refused and sent again after the restart", deadline.UnixMilli())
+		d.publishSelf(reliantv1.DaemonUpgradeState_DAEMON_UPGRADE_STATE_UPDATING, version, detail, deadline.UnixMilli())
 
 		err := d.selfUpdate.Apply(ctx, cliupdate.ApplyRequest{
 			Urgency:  selfUrgency(d.selfReq().urgency),
 			Deadline: deadline,
 			Drain: func(ctx context.Context, deadline time.Time) (int, error) {
-				return d.selfDrain(ctx, deadline, forced, version)
+				return d.selfDrain(ctx, deadline, kind == installForced, version)
 			},
 			Shutdown: u.upgradeExit,
 		})
@@ -386,8 +535,50 @@ func (d *daemonClient) installWhenQuiet(ctx context.Context, version string) boo
 			d.publishSelf(reliantv1.DaemonUpgradeState_DAEMON_UPGRADE_STATE_FAILED, version, why, 0)
 			return !d.selfSleep(ctx, retry)
 		}
+		if kind == installOverdue {
+			u.mu.Lock()
+			u.overdueRetryAt = u.clock().Add(overdueRetry)
+			u.mu.Unlock()
+		}
 		logging.InfoContext(ctx, logPrefix+" Auto-update waits for the next quiet moment", "version", version, "reason", err.Error())
 	}
+}
+
+// stagedDetail is the STAGED status's detail: when version installs.
+func (d *daemonClient) stagedDetail(version string, idle time.Duration) string {
+	detail := fmt.Sprintf("%s is downloaded and verified; this daemon keeps serving and installs it at its next quiet moment (no tool call running, no background process the restart would stop, and no activity for %s)", version, idle)
+	if d.upgrade.soaking() {
+		d.upgrade.mu.Lock()
+		until := d.upgrade.soakEnd
+		d.upgrade.mu.Unlock()
+		detail += "; not before its soak ends at " + until.Format(time.RFC3339)
+	}
+	if due, ok := d.installDue(); ok {
+		detail += "; if none comes by " + due.Format(time.RFC3339) + ", it installs while busy, letting running tool calls finish"
+	}
+	return detail
+}
+
+// restage asks the channel again just before a drain. It returns version, or
+// the newer release it staged in its place. ok is false when the runtime
+// stopped, or the channel no longer offers anything newer than the running
+// build (the caller stages again later). A channel it cannot reach keeps
+// version, which is already verified.
+func (d *daemonClient) restage(ctx context.Context, version string) (string, bool) {
+	newest, err := d.selfUpdate.Stage(ctx)
+	switch {
+	case err == nil:
+		return newest, true
+	case ctx.Err() != nil:
+		return "", false
+	case errors.Is(err, cliupdate.ErrNoUpdate):
+		logging.InfoContext(ctx, logPrefix+" Auto-update: the channel no longer offers the staged release; it is not installed",
+			"version", version, "reason", err.Error())
+		return "", false
+	}
+	logging.WarnContext(ctx, logPrefix+" Auto-update could not look for a newer release before installing; it installs the staged one",
+		"version", version, "error", err)
+	return version, true
 }
 
 // quiet reports whether nothing is going on: no tool call, no background
@@ -396,9 +587,10 @@ func (d *daemonClient) quiet(idle time.Duration) bool {
 	return d.runningWork() == 0 && d.backgroundRunning() == 0 && d.upgrade.idleFor() >= idle
 }
 
-// waitForQuiet returns at a quiet moment, or forced when a security request's
-// deadline passed first; ok is false on stop or when staging must refresh.
-func (d *daemonClient) waitForQuiet(ctx context.Context, idle time.Duration, refresh <-chan time.Time) (forced, ok bool) {
+// waitForQuiet returns at a quiet moment, when the install is overdue, or
+// when a security request's deadline passed first; ok is false on stop or
+// when staging must refresh.
+func (d *daemonClient) waitForQuiet(ctx context.Context, idle time.Duration, refresh <-chan time.Time) (kind installKind, ok bool) {
 	_, _, poll, _ := d.upgrade.durations()
 	ticker := time.NewTicker(poll)
 	defer ticker.Stop()
@@ -410,24 +602,27 @@ func (d *daemonClient) waitForQuiet(ctx context.Context, idle time.Duration, ref
 		// staged candidate when a newer security release is available.
 		select {
 		case <-refresh:
-			return false, false
+			return installQuiet, false
 		case <-d.upgrade.wakeCh():
-			return false, false
+			return installQuiet, false
 		default:
 		}
 		if d.quiet(idle) && !d.upgrade.soaking() {
-			return false, true
+			return installQuiet, true
 		}
 		if d.selfReq().forced(d.upgrade.clock()) {
-			return true, true
+			return installForced, true
+		}
+		if d.overdue(idle) {
+			return installOverdue, true
 		}
 		select {
 		case <-ctx.Done():
-			return false, false
+			return installQuiet, false
 		case <-refresh:
-			return false, false
+			return installQuiet, false
 		case <-d.upgrade.wakeCh():
-			return false, false
+			return installQuiet, false
 		case <-ticker.C:
 		}
 	}
@@ -442,6 +637,9 @@ func (d *daemonClient) selfDrain(ctx context.Context, deadline time.Time, forced
 	ticker := time.NewTicker(poll)
 	defer ticker.Stop()
 	for {
+		if d.upgrade.onPoll != nil {
+			d.upgrade.onPoll()
+		}
 		running, bg := d.runningWork(), d.backgroundRunning()
 		done := running == 0 && (bg == 0 || forced)
 		if done || !d.upgrade.clock().Before(deadline) {

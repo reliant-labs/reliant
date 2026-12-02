@@ -112,15 +112,38 @@ Windows), the runtime:
    (R5, below), so they do not hold an install back; the ones that cannot
    (`SurvivesSelfUpdate` false: credentials-none commands, foreground commands
    moved to the background) do, and the wait never kills one.
-3. A **RestartRequested** only makes it sooner: at security or emergency
+3. **Or installs while busy, once overdue.** A machine that is never quiet
+   (a shared build box running dozens of agents and pipeline commands) would
+   otherwise lag releases for good. So when no quiet moment came within
+   `DaemonConfig.auto_update_within` (`RELIANT_DAEMON_AUTO_UPDATE_WITHIN`,
+   default 30 minutes) of the release becoming installable (first staged in
+   this run, or its soak's end if later), the daemon installs without the
+   idle time and with tool calls running. It still needs no background
+   process running that the exec would stop, and the terminals idle for 10
+   minutes (an open terminal session does not survive the exec). Its drain
+   lasts up to `selfOverdueDrain` (10 minutes, the managed drain's cap D5,
+   which covers the shell tool's 10-minute foreground ceiling) and ends as
+   soon as nothing runs. If a call is still running then, the install is
+   declined like any other and the daemon serves `selfOverdueRetry` (5
+   minutes) before it drains again. 0 turns the bound off: the daemon waits
+   for a quiet moment however long that takes.
+4. A **RestartRequested** only makes it sooner: at security or emergency
    urgency, once its deadline has passed, the daemon installs without the idle
    time and despite those background processes. Any other urgency changes
    nothing.
-4. **Drains** (`UPDATING`, refusing new tool requests with the undelivered
-   class) for at most a minute. Work still running then declines the install
-   unless it was forced. Nothing is swapped, and the daemon goes back to
-   `STAGED`.
-5. **`DRAINED`**, then an upgrade exit stops the runtime. `daemon start`
+5. **Stages again just before it drains**, so it installs the channel's
+   newest release, not one it staged hours ago: a newer one is staged in
+   its place and waited for as the old one was (a newer release does not
+   restart the soak this run already planned, or a channel that ships faster
+   than the soak window would hold the machine back for good). A release the
+   channel no longer offers is not installed. A channel it cannot reach
+   keeps the staged release, which is already verified.
+6. **Drains** (`UPDATING`, refusing new tool requests with the undelivered
+   class, so their senders send them again after the restart) for at most a
+   minute after a quiet moment, or `selfOverdueDrain` when overdue. Work
+   still running then declines the install unless it was forced. Nothing is
+   swapped, nothing is stopped, and the daemon goes back to `STAGED`.
+7. **`DRAINED`**, then an upgrade exit stops the runtime. `daemon start`
    (`runSelfUpdating`) hands the background processes off
    (`BackgroundManager.HandOffForExec`) and calls `ExecPending`: swap, then
    exec with the same argv, environment and pid. If the swap fails, the old
