@@ -313,6 +313,51 @@ func TestSendItemEmail_FollowUpInThread(t *testing.T) {
 	assert.Len(t, msgs, 2, "the thread holds both emails")
 }
 
+func TestGetItemThread_AFollowUpSharesTheConversation(t *testing.T) {
+	f := newReplyFixture(t)
+	require.NoError(t, f.store.RecordMessageRFC822ID(ctx(), orgA, ourMsg, oursID))
+	followUp := f.approve(t, f.followUp(t, person, f.item.ID, 1, nil))
+	th, err := f.svc.ResolveEmailThread(ctx(), agent, ResolveEmailThreadInput{ItemID: followUp.ID, ConnectionID: "conn-1"})
+	require.NoError(t, err)
+	const followUpMsg = "18c2f4a1b9e3d7f4"
+	f.email.SendFunc = func(context.Context, Actor, EmailRun, EmailMessage) (SendResult, error) {
+		return SendResult{MessageID: followUpMsg, ThreadID: replyThread}, nil
+	}
+	in := f.send(followUp)
+	in.Run.ConnectionID = "conn-1"
+	in.Run.Thread = th
+	_, err = f.svc.SendItemEmail(ctx(), agent, in)
+	require.NoError(t, err)
+
+	// Gmail returns the two sends and a later reply. RecordReply stores
+	// that reply on A, while B keeps its own outbound message.
+	f.thread.Messages[1].ReceivedAt = t0.Add(3 * time.Hour)
+	f.thread.Messages = append(f.thread.Messages, GmailThreadMessage{
+		ID: followUpMsg, ThreadID: replyThread, LabelIDs: []string{"SENT"},
+		Subject: "Re: News", Body: "Any thoughts?", ReceivedAt: t0.Add(2 * time.Hour),
+	})
+	res, err := f.record(agent, annMsg)
+	require.NoError(t, err)
+	require.Equal(t, f.item.ID, res.ItemID)
+	stored, err := f.store.ListEmailMessages(ctx(), orgA, f.item.ID, 0)
+	require.NoError(t, err)
+	require.Len(t, stored, 2)
+	assert.Equal(t, annMsg, stored[1].GmailMessageID)
+
+	for _, refresh := range []bool{false, true} {
+		for _, id := range []string{f.item.ID, followUp.ID} {
+			got, err := f.svc.GetItemThread(ctx(), person, GetItemThreadInput{ItemID: id, Refresh: refresh})
+			require.NoError(t, err)
+			require.Len(t, got.Messages, 3)
+			assert.Equal(t, ourMsg, got.Messages[0].GmailMessageID)
+			assert.Equal(t, followUpMsg, got.Messages[1].GmailMessageID)
+			assert.Equal(t, annMsg, got.Messages[2].GmailMessageID)
+			assert.Equal(t, "Yes, tell me more.", got.Messages[2].BodyText)
+			assert.True(t, got.State.NeedsResponse)
+		}
+	}
+}
+
 func TestSendItemEmail_AFollowUpAnswersTheThread(t *testing.T) {
 	f := newThreadFixture(t)
 	f.knowOurID(t)

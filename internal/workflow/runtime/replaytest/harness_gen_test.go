@@ -52,6 +52,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/llm/tools"
 	"github.com/reliant-labs/reliant/internal/logging"
 	"github.com/reliant-labs/reliant/internal/mcp"
+	"github.com/reliant-labs/reliant/internal/projectaccess"
 	"github.com/reliant-labs/reliant/internal/providerbackoff/providerbackofftest"
 	"github.com/reliant-labs/reliant/internal/questions"
 	"github.com/reliant-labs/reliant/internal/rowreads"
@@ -366,6 +367,7 @@ func newHarnessWith(t *testing.T, llmScript *ScriptedLLM, executor toolexec.Tool
 		Repo:              rowreads.WithRepo(s.Repo),
 		TriggerReads:      store.NewTriggerEventExtStore(s.Repo.ORM()),
 		Chats:             chataccess.NewFromORM(s.Repo.ORM()),
+		Projects:          projectaccess.NewFromORM(s.Repo.ORM()),
 		ChatRows:          store.NewChatExtStore(s.Repo.ORM()),
 		ChatViews:         store.NewChatsWithActivityExtStore(s.Repo.ORM()),
 		QuestionResolver:  questions.NewFromRepo(s.Repo),

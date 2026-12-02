@@ -95,7 +95,12 @@ func (s *service) GetItemThread(ctx context.Context, actor Actor, in GetItemThre
 			return ItemThread{}, s.notFound(ctx, err, "item", id)
 		}
 	}
-	msgs, err := s.store.ListEmailMessages(ctx, org, id, maxThreadMessages)
+	var msgs []*store.GtmEmailMessage
+	if row.GmailThreadID != "" {
+		msgs, err = s.store.ListThreadMessages(ctx, org, row.GmailThreadID, maxThreadMessages)
+	} else {
+		msgs, err = s.store.ListEmailMessages(ctx, org, id, maxThreadMessages)
+	}
 	if err != nil {
 		return ItemThread{}, err
 	}
