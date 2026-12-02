@@ -33,7 +33,6 @@ func (s *Service) UpdateItem(
 		BodyMD:           m.BodyMd,
 		ChannelID:        m.ChannelId,
 		CampaignID:       m.CampaignId,
-		IdeaID:           m.IdeaId,
 		ScheduledAt:      scheduled,
 		ClearScheduledAt: m.GetClearScheduledAt(),
 		EmailSubject:     m.EmailSubject,

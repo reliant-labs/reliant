@@ -21132,7 +21132,7 @@
               "TargetKind": "gtm_strategy",
               "Writer": "INTERCEPTOR"
             },
-            "Description": "CreateStrategy adds a strategy. An agent creates DRAFT strategies only;\na person may create one in any status (unset: DRAFT)."
+            "Description": "CreateStrategy adds a strategy. Its source (AGENT or HUMAN) and creator\nare the caller's. An agent creates PROPOSED strategies only; a person\nmay create one in any status (unset: PROPOSED). A strategy drawn from the\nstrategy library names its entry (library_key) and answers that entry's\ntailor_questions (tailor_answers)."
           },
           {
             "Name": "UpdateStrategy",
@@ -21156,7 +21156,7 @@
               "TargetKind": "gtm_strategy",
               "Writer": "INTERCEPTOR"
             },
-            "Description": "UpdateStrategy edits a strategy or moves its status. Unset fields are\nleft alone. An agent edits DRAFT strategies only and never changes a\nstatus; only a person moves a strategy to ACTIVE, DONE or ARCHIVED, or\nedits one that is not DRAFT (PermissionDenied for an agent). Several\nstrategies may be ACTIVE at once."
+            "Description": "UpdateStrategy edits a strategy or moves its status. Unset fields are\nleft alone. An agent edits PROPOSED strategies only, and may withdraw\nan agent's proposal (ARCHIVED), never a person's; only a person moves a strategy to ACTIVE, REJECTED or\nDONE, or edits one that is not PROPOSED (PermissionDenied for an agent).\nSeveral strategies may be ACTIVE at once."
           },
           {
             "Name": "ListChannels",
@@ -21436,7 +21436,7 @@
               "Declared": true,
               "None": "read-only"
             },
-            "Description": "ListStrategyLibrary lists the strategy library: the generic idea bank\nembedded in Reliant, read-only and the same for every allowlisted org (an\norg's own strategies and ideas are its rows). By category then name, paged;\nwith diverse, a spread across categories instead (see the request)."
+            "Description": "ListStrategyLibrary lists the strategy library: the generic idea bank\nembedded in Reliant, read-only and the same for every allowlisted org (an\norg's own strategies are its rows). By category then name, paged;\nwith diverse, a spread across categories instead (see the request)."
           },
           {
             "Name": "GetStrategyLibraryEntry",
@@ -21483,7 +21483,7 @@
               "TargetKind": "gtm_strategy",
               "Writer": "INTERCEPTOR"
             },
-            "Description": "UseLibraryStrategy makes a DRAFT strategy from an entry of the embedded\nidea bank: name, goal (from its summary_md and objective), target metric\n(from its kpis), category and library_key. With create_first_campaign it also makes a\nfirst DRAFT campaign under it (campaign_name, or the entry's name), whose\nplanned_channel_ids are the org's ACTIVE channels that fit the entry: a\nchannel whose channel_types share a type with the entry's channel_types,\nor whose key equals one of them. A person or an agent may call it."
+            "Description": "UseLibraryStrategy makes a PROPOSED strategy from an entry of the embedded\nstrategy library: name, goal (from its summary_md and objective), target\nmetric (from its kpis), category, library_key, suggested_workflow_md and\nthe request's tailor_answers. With create_first_campaign it also makes a\nfirst DRAFT campaign under it (campaign_name, or the entry's name), whose\nplanned_channel_ids are the org's ACTIVE channels that fit the entry: a\nchannel whose channel_types share a type with the entry's channel_types,\nor whose key equals one of them. A person or an agent may call it."
           },
           {
             "Name": "ListIdeas",
@@ -21506,7 +21506,7 @@
               "Declared": true,
               "None": "read-only"
             },
-            "Description": "ListIdeas lists the org's ideas, newest first."
+            "Description": "ListIdeas lists the org's ideas, newest first.\nDeprecated: ideas are folded into strategies; answers Unimplemented.\nThe gtm_ideas cleanup PR removes it (a breaking change that needs\napproval) or keeps it as a reserved stub."
           },
           {
             "Name": "GetIdea",
@@ -21529,7 +21529,7 @@
               "Declared": true,
               "None": "read-only"
             },
-            "Description": "GetIdea returns one idea."
+            "Description": "GetIdea returns one idea.\nDeprecated: ideas are folded into strategies; answers Unimplemented.\nThe gtm_ideas cleanup PR removes it (a breaking change that needs\napproval) or keeps it as a reserved stub."
           },
           {
             "Name": "CreateIdea",
@@ -21553,7 +21553,7 @@
               "TargetKind": "gtm_idea",
               "Writer": "INTERCEPTOR"
             },
-            "Description": "CreateIdea adds a PROPOSED idea. Its source (AGENT or HUMAN) and creator\nare the caller's. An idea drawn from the idea bank names its entry\n(library_key) and answers that entry's tailor_questions\n(tailor_answers)."
+            "Description": "CreateIdea adds a PROPOSED idea. Its source (AGENT or HUMAN) and creator\nare the caller's. An idea drawn from the idea bank names its entry\n(library_key) and answers that entry's tailor_questions\n(tailor_answers).\nDeprecated: ideas are folded into strategies; answers Unimplemented.\nThe gtm_ideas cleanup PR removes it (a breaking change that needs\napproval) or keeps it as a reserved stub."
           },
           {
             "Name": "UpdateIdea",
@@ -21577,7 +21577,7 @@
               "TargetKind": "gtm_idea",
               "Writer": "INTERCEPTOR"
             },
-            "Description": "UpdateIdea edits an idea's content and campaign link. Unset fields are\nleft alone. Its status moves only through SetIdeaStatus."
+            "Description": "UpdateIdea edits an idea's content and campaign link. Unset fields are\nleft alone. Its status moves only through SetIdeaStatus.\nDeprecated: ideas are folded into strategies; answers Unimplemented.\nThe gtm_ideas cleanup PR removes it (a breaking change that needs\napproval) or keeps it as a reserved stub."
           },
           {
             "Name": "SetIdeaStatus",
@@ -21601,7 +21601,7 @@
               "TargetKind": "gtm_idea",
               "Writer": "INTERCEPTOR"
             },
-            "Description": "SetIdeaStatus moves an idea: PROPOSED -\u003e ACCEPTED -\u003e DONE, or to\nREJECTED. ACCEPTED and REJECTED are a person's decision."
+            "Description": "SetIdeaStatus moves an idea: PROPOSED -\u003e ACCEPTED -\u003e DONE, or to\nREJECTED. ACCEPTED and REJECTED are a person's decision.\nDeprecated: ideas are folded into strategies; answers Unimplemented.\nThe gtm_ideas cleanup PR removes it (a breaking change that needs\napproval) or keeps it as a reserved stub."
           },
           {
             "Name": "ListCampaigns",
@@ -21647,7 +21647,7 @@
               "Declared": true,
               "None": "read-only"
             },
-            "Description": "GetCampaign returns one campaign with the ideas and items linked to it,\nat most 200 of each (truncated says when either list was cut; ListIdeas\nand ListItems with campaign_id page through all of them), and its\ncoverage: what it planned (planned_channel_ids x planned_formats) against\nwhat its items are, counted by status, over ALL its items."
+            "Description": "GetCampaign returns one campaign with the items linked to it, at most 200\n(truncated says when the list was cut; ListItems with campaign_id pages\nthrough all of them), and its\ncoverage: what it planned (planned_channel_ids x planned_formats) against\nwhat its items are, counted by status, over ALL its items."
           },
           {
             "Name": "CreateCampaign",
@@ -21671,7 +21671,7 @@
               "TargetKind": "gtm_campaign",
               "Writer": "INTERCEPTOR"
             },
-            "Description": "CreateCampaign adds a campaign under a strategy of the org, DRAFT unless\nthe request says otherwise. Every planned channel id must be a channel of\nthe org (NotFound otherwise). An agent creates DRAFT campaigns only\n(PermissionDenied otherwise): a person activates."
+            "Description": "CreateCampaign adds a campaign, under a strategy of the org or none, DRAFT\nunless the request says otherwise. Every planned channel id must be a channel of\nthe org (NotFound otherwise). An agent creates DRAFT campaigns only\n(PermissionDenied otherwise): a person activates."
           },
           {
             "Name": "UpdateCampaign",
@@ -21695,7 +21695,7 @@
               "TargetKind": "gtm_campaign",
               "Writer": "INTERCEPTOR"
             },
-            "Description": "UpdateCampaign edits a campaign. Unset fields are left alone. It may move\nthe campaign to another strategy of the same org. A campaign's status is\na person's: an agent that sets status to anything but the stored one is\nPermissionDenied."
+            "Description": "UpdateCampaign edits a campaign. Unset fields are left alone. It may move\nthe campaign to another strategy of the same org, or take it off one. A\ncampaign's status is a person's: an agent that sets status to anything but\nthe stored one is PermissionDenied."
           },
           {
             "Name": "ListItems",
@@ -23611,6 +23611,33 @@
               "Name": "category",
               "ProtoType": "enum",
               "IsOptional": true
+            },
+            {
+              "Name": "body_md",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "evidence",
+              "ProtoType": "[]message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.GtmEvidence"
+            },
+            {
+              "Name": "library_key",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "tailor_answers",
+              "ProtoType": "[]message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.GtmTailorAnswer"
+            },
+            {
+              "Name": "suggested_workflow_md",
+              "ProtoType": "string",
+              "IsOptional": false
             }
           ],
           "CreateStrategyResponse": [
@@ -25767,6 +25794,33 @@
               "Name": "category",
               "ProtoType": "enum",
               "IsOptional": true
+            },
+            {
+              "Name": "body_md",
+              "ProtoType": "string",
+              "IsOptional": true
+            },
+            {
+              "Name": "evidence",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.GtmEvidenceList"
+            },
+            {
+              "Name": "library_key",
+              "ProtoType": "string",
+              "IsOptional": true
+            },
+            {
+              "Name": "tailor_answers",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.GtmTailorAnswerList"
+            },
+            {
+              "Name": "suggested_workflow_md",
+              "ProtoType": "string",
+              "IsOptional": true
             }
           ],
           "UpdateStrategyResponse": [
@@ -26209,6 +26263,12 @@
               "Name": "campaign_name",
               "ProtoType": "string",
               "IsOptional": true
+            },
+            {
+              "Name": "tailor_answers",
+              "ProtoType": "[]message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.GtmTailorAnswer"
             }
           ],
           "UseLibraryStrategyResponse": [
@@ -26613,10 +26673,7 @@
             },
             {
               "name": "strategy_id",
-              "kind": "string",
-              "validate": {
-                "required": true
-              }
+              "kind": "string"
             },
             {
               "name": "planned_channel_ids",
@@ -26905,6 +26962,39 @@
               "kind": "enum",
               "type_name": "reliant.v1.GtmStrategyCategory",
               "optional": true
+            },
+            {
+              "name": "body_md",
+              "kind": "string",
+              "validate": {
+                "max_len": 200000
+              }
+            },
+            {
+              "name": "evidence",
+              "kind": "message",
+              "type_name": "reliant.v1.GtmEvidence",
+              "repeated": true
+            },
+            {
+              "name": "library_key",
+              "kind": "string",
+              "validate": {
+                "pattern": "^([a-z0-9][a-z0-9_-]{0,127})?$"
+              }
+            },
+            {
+              "name": "tailor_answers",
+              "kind": "message",
+              "type_name": "reliant.v1.GtmTailorAnswer",
+              "repeated": true
+            },
+            {
+              "name": "suggested_workflow_md",
+              "kind": "string",
+              "validate": {
+                "max_len": 20000
+              }
             }
           ],
           "reliant.v1.CreateStrategyResponse": [
@@ -29427,6 +29517,35 @@
             {
               "name": "library_key",
               "kind": "string"
+            },
+            {
+              "name": "body_md",
+              "kind": "string"
+            },
+            {
+              "name": "evidence",
+              "kind": "message",
+              "type_name": "reliant.v1.GtmEvidence",
+              "repeated": true
+            },
+            {
+              "name": "source",
+              "kind": "enum",
+              "type_name": "reliant.v1.GtmStrategySource"
+            },
+            {
+              "name": "source_chat_id",
+              "kind": "string"
+            },
+            {
+              "name": "tailor_answers",
+              "kind": "message",
+              "type_name": "reliant.v1.GtmTailorAnswer",
+              "repeated": true
+            },
+            {
+              "name": "suggested_workflow_md",
+              "kind": "string"
             }
           ],
           "reliant.v1.GtmStrategyLibraryEntry": [
@@ -31013,10 +31132,7 @@
             {
               "name": "strategy_id",
               "kind": "string",
-              "optional": true,
-              "validate": {
-                "min_len": 1
-              }
+              "optional": true
             },
             {
               "name": "planned_channel_ids",
@@ -31547,6 +31663,40 @@
               "kind": "enum",
               "type_name": "reliant.v1.GtmStrategyCategory",
               "optional": true
+            },
+            {
+              "name": "body_md",
+              "kind": "string",
+              "optional": true,
+              "validate": {
+                "max_len": 200000
+              }
+            },
+            {
+              "name": "evidence",
+              "kind": "message",
+              "type_name": "reliant.v1.GtmEvidenceList"
+            },
+            {
+              "name": "library_key",
+              "kind": "string",
+              "optional": true,
+              "validate": {
+                "pattern": "^([a-z0-9][a-z0-9_-]{0,127})?$"
+              }
+            },
+            {
+              "name": "tailor_answers",
+              "kind": "message",
+              "type_name": "reliant.v1.GtmTailorAnswerList"
+            },
+            {
+              "name": "suggested_workflow_md",
+              "kind": "string",
+              "optional": true,
+              "validate": {
+                "max_len": 20000
+              }
             }
           ],
           "reliant.v1.UpdateStrategyResponse": [
@@ -32086,6 +32236,12 @@
                 "min_len": 1,
                 "max_len": 200
               }
+            },
+            {
+              "name": "tailor_answers",
+              "kind": "message",
+              "type_name": "reliant.v1.GtmTailorAnswer",
+              "repeated": true
             }
           ],
           "reliant.v1.UseLibraryStrategyResponse": [
@@ -32567,12 +32723,19 @@
             "GTM_STRATEGY_CATEGORY_TRUST_REPUTATION",
             "GTM_STRATEGY_CATEGORY_MARKET_RESEARCH_POSITIONING"
           ],
+          "reliant.v1.GtmStrategySource": [
+            "GTM_STRATEGY_SOURCE_UNSPECIFIED",
+            "GTM_STRATEGY_SOURCE_AGENT",
+            "GTM_STRATEGY_SOURCE_HUMAN"
+          ],
           "reliant.v1.GtmStrategyStatus": [
             "GTM_STRATEGY_STATUS_UNSPECIFIED",
             "GTM_STRATEGY_STATUS_DRAFT",
             "GTM_STRATEGY_STATUS_ACTIVE",
             "GTM_STRATEGY_STATUS_DONE",
-            "GTM_STRATEGY_STATUS_ARCHIVED"
+            "GTM_STRATEGY_STATUS_ARCHIVED",
+            "GTM_STRATEGY_STATUS_PROPOSED",
+            "GTM_STRATEGY_STATUS_REJECTED"
           ],
           "reliant.v1.GtmStyleScope": [
             "GTM_STYLE_SCOPE_UNSPECIFIED",
@@ -32855,12 +33018,19 @@
             12,
             13
           ],
+          "reliant.v1.GtmStrategySource": [
+            0,
+            1,
+            2
+          ],
           "reliant.v1.GtmStrategyStatus": [
             0,
             1,
             2,
             3,
-            4
+            4,
+            5,
+            6
           ],
           "reliant.v1.GtmStyleScope": [
             0,
@@ -33027,6 +33197,10 @@
           "reliant.v1.GtmStrategyCategory": {
             "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
             "GoName": "GtmStrategyCategory"
+          },
+          "reliant.v1.GtmStrategySource": {
+            "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "GoName": "GtmStrategySource"
           },
           "reliant.v1.GtmStrategyStatus": {
             "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",

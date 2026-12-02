@@ -469,20 +469,25 @@ func withBadTimestamp() map[string]rpcCall {
 			_, err := s.UpsertClaim(ctx, connect.NewRequest(&pb.UpsertClaimRequest{OrgId: org, Id: id, ExpectedRevision: 1, ExpiresOrRecheckAt: badTimestamp}))
 			return err
 		},
-		"CreateIdea": func(ctx context.Context, s *gtm.Service, org, _ string) error {
-			_, err := s.CreateIdea(ctx, connect.NewRequest(&pb.CreateIdeaRequest{
-				OrgId: org, Kind: pb.GtmIdeaKind_GTM_IDEA_KIND_PRODUCT, Title: "I", Evidence: []*pb.GtmEvidence{{ObservedAt: badTimestamp}},
+		"CreateStrategy": func(ctx context.Context, s *gtm.Service, org, _ string) error {
+			_, err := s.CreateStrategy(ctx, connect.NewRequest(&pb.CreateStrategyRequest{
+				OrgId: org, Name: "S", Evidence: []*pb.GtmEvidence{{ObservedAt: badTimestamp}},
 			}))
 			return err
 		},
-		"UpdateIdea": func(ctx context.Context, s *gtm.Service, org, id string) error {
-			_, err := s.UpdateIdea(ctx, connect.NewRequest(&pb.UpdateIdeaRequest{
+		"UpdateStrategy": func(ctx context.Context, s *gtm.Service, org, id string) error {
+			_, err := s.UpdateStrategy(ctx, connect.NewRequest(&pb.UpdateStrategyRequest{
 				OrgId: org, Id: id, ExpectedRevision: 1, Evidence: &pb.GtmEvidenceList{Evidence: []*pb.GtmEvidence{{ObservedAt: badTimestamp}}},
 			}))
 			return err
 		},
 	}
 }
+
+// deprecatedIdeaRPCs are the idea rpcs ideas-into-strategies deprecated: each
+// answers Unimplemented to a caller GTM admits, and the bare NotFound to
+// anyone else (removed in the gtm_ideas cleanup PR).
+var deprecatedIdeaRPCs = []string{"ListIdeas", "GetIdea", "CreateIdea", "UpdateIdea", "SetIdeaStatus"}
 
 // bankKey is a key of the embedded idea bank.
 func bankKey() string { return library.All()[0].Key }
@@ -522,7 +527,7 @@ func TestGtmViewerMatrix(t *testing.T) {
 
 	// A missing row, asked for by an entitled person: what every refusal
 	// must be indistinguishable from.
-	_, missingRow := svc.GetIdea(alice, connect.NewRequest(&pb.GetIdeaRequest{OrgId: orgA, Id: missing}))
+	_, missingRow := svc.GetStrategy(alice, connect.NewRequest(&pb.GetStrategyRequest{OrgId: orgA, Id: missing}))
 	require.Error(t, missingRow)
 	require.Equal(t, connect.CodeNotFound, svcerr.Code(missingRow))
 
@@ -600,48 +605,59 @@ func TestGtmViewerMatrix(t *testing.T) {
 		assert.True(t, resp.Msg.GetEnabled())
 	})
 
+	t.Run("the deprecated idea rpcs are Unimplemented for an admitted caller, NotFound for anyone else", func(t *testing.T) {
+		rpcs := everyRPC()
+		for _, rpc := range deprecatedIdeaRPCs {
+			err := rpcs[rpc](alice, svc, orgA, missing)
+			assert.Equal(t, connect.CodeUnimplemented, svcerr.Code(err), rpc)
+			assert.Contains(t, svcerr.ToConnect(err).Message(), "folded into strategies", rpc)
+			for _, who := range refused {
+				requireRefused(t, rpcs[rpc](who.ctx, svc, who.org, missing), missingRow)
+			}
+		}
+	})
+
 	// Org A's rows, made by alice.
 	strategy, err := svc.CreateStrategy(alice, connect.NewRequest(&pb.CreateStrategyRequest{OrgId: orgA, Name: "Launch"}))
 	require.NoError(t, err)
-	idea, err := svc.CreateIdea(alice, connect.NewRequest(&pb.CreateIdeaRequest{OrgId: orgA, Kind: pb.GtmIdeaKind_GTM_IDEA_KIND_GTM, Title: "Launch week"}))
-	require.NoError(t, err)
-	assert.Equal(t, pb.GtmIdeaSource_GTM_IDEA_SOURCE_HUMAN, idea.Msg.GetIdea().GetSource(), "a session is a Person")
+	assert.Equal(t, pb.GtmStrategySource_GTM_STRATEGY_SOURCE_HUMAN, strategy.Msg.GetStrategy().GetSource(), "a session is a Person")
+	assert.Equal(t, pb.GtmStrategyStatus_GTM_STRATEGY_STATUS_PROPOSED, strategy.Msg.GetStrategy().GetStatus(), "unset is PROPOSED")
 
 	t.Run("org B cannot read org A even when both are allowlisted", func(t *testing.T) {
 		bob := sessionCtx(t, "bob")
-		ideaID, strategyID := idea.Msg.GetIdea().GetId(), strategy.Msg.GetStrategy().GetId()
+		strategyID := strategy.Msg.GetStrategy().GetId()
 		for _, org := range []string{orgB, orgA} {
-			_, err := svc.GetIdea(bob, connect.NewRequest(&pb.GetIdeaRequest{OrgId: org, Id: ideaID}))
+			_, err := svc.GetStrategy(bob, connect.NewRequest(&pb.GetStrategyRequest{OrgId: org, Id: strategyID}))
 			requireRefused(t, err, missingRow)
-			_, err = svc.UpdateIdea(bob, connect.NewRequest(&pb.UpdateIdeaRequest{OrgId: org, Id: ideaID, ExpectedRevision: 1, Title: proto.String("x")}))
-			requireRefused(t, err, missingRow)
-			_, err = svc.GetStrategy(bob, connect.NewRequest(&pb.GetStrategyRequest{OrgId: org, Id: strategyID}))
+			_, err = svc.UpdateStrategy(bob, connect.NewRequest(&pb.UpdateStrategyRequest{OrgId: org, Id: strategyID, ExpectedRevision: 1, Name: proto.String("x")}))
 			requireRefused(t, err, missingRow)
 		}
-		list, err := svc.ListIdeas(bob, connect.NewRequest(&pb.ListIdeasRequest{OrgId: orgB}))
+		list, err := svc.ListStrategies(bob, connect.NewRequest(&pb.ListStrategiesRequest{OrgId: orgB}))
 		require.NoError(t, err)
-		assert.Empty(t, list.Msg.GetIdeas())
+		assert.Empty(t, list.Msg.GetStrategies())
 		// dave, a member of both, sees it in org A only.
 		dave := sessionCtx(t, "dave")
-		_, err = svc.GetIdea(dave, connect.NewRequest(&pb.GetIdeaRequest{OrgId: orgB, Id: ideaID}))
+		_, err = svc.GetStrategy(dave, connect.NewRequest(&pb.GetStrategyRequest{OrgId: orgB, Id: strategyID}))
 		requireRefused(t, err, missingRow)
-		got, err := svc.GetIdea(dave, connect.NewRequest(&pb.GetIdeaRequest{OrgId: orgA, Id: ideaID}))
+		got, err := svc.GetStrategy(dave, connect.NewRequest(&pb.GetStrategyRequest{OrgId: orgA, Id: strategyID}))
 		require.NoError(t, err)
-		assert.Equal(t, "Launch week", got.Msg.GetIdea().GetTitle())
+		assert.Equal(t, "Launch", got.Msg.GetStrategy().GetName())
 	})
 
 	t.Run("a revision conflict carries GtmRevisionConflict", func(t *testing.T) {
-		ideaID := idea.Msg.GetIdea().GetId()
-		_, err := svc.UpdateIdea(alice, connect.NewRequest(&pb.UpdateIdeaRequest{OrgId: orgA, Id: ideaID, ExpectedRevision: 1, Title: proto.String("v2")}))
+		made, err := svc.CreateStrategy(alice, connect.NewRequest(&pb.CreateStrategyRequest{OrgId: orgA, Name: "Conflict"}))
 		require.NoError(t, err)
-		_, err = svc.UpdateIdea(alice, connect.NewRequest(&pb.UpdateIdeaRequest{OrgId: orgA, Id: ideaID, ExpectedRevision: 1, Title: proto.String("v3")}))
+		id := made.Msg.GetStrategy().GetId()
+		_, err = svc.UpdateStrategy(alice, connect.NewRequest(&pb.UpdateStrategyRequest{OrgId: orgA, Id: id, ExpectedRevision: 1, Name: proto.String("v2")}))
+		require.NoError(t, err)
+		_, err = svc.UpdateStrategy(alice, connect.NewRequest(&pb.UpdateStrategyRequest{OrgId: orgA, Id: id, ExpectedRevision: 1, Name: proto.String("v3")}))
 		var ce *connect.Error
 		require.True(t, errors.As(err, &ce))
 		assert.Equal(t, connect.CodeAborted, ce.Code())
 		require.Len(t, ce.Details(), 1)
 		v, derr := ce.Details()[0].Value()
 		require.NoError(t, derr)
-		assert.True(t, proto.Equal(&pb.GtmRevisionConflict{Id: ideaID, ExpectedRevision: 1, CurrentRevision: 2}, v), "%v", v)
+		assert.True(t, proto.Equal(&pb.GtmRevisionConflict{Id: id, ExpectedRevision: 1, CurrentRevision: 2}, v), "%v", v)
 	})
 
 	t.Run("an email's thread: every member of its org reads it, nobody else; only a person dismisses", func(t *testing.T) {
@@ -702,7 +718,7 @@ func TestGtmViewerMatrix(t *testing.T) {
 		assert.Equal(t, connect.CodeFailedPrecondition, svcerr.Code(err), "a person gets past the person check; the item is not held")
 	})
 
-	t.Run("the idea bank, positioning and an idea from it, mapped both ways", func(t *testing.T) {
+	t.Run("the strategy library, positioning and a strategy from it, mapped both ways", func(t *testing.T) {
 		pos, err := svc.UpdatePositioning(alice, connect.NewRequest(&pb.UpdatePositioningRequest{
 			OrgId: orgA, PositioningMd: "We help teams ship.",
 			BusinessType:   pb.GtmBusinessType_GTM_BUSINESS_TYPE_DEVELOPER_TOOLS,
@@ -745,30 +761,55 @@ func TestGtmViewerMatrix(t *testing.T) {
 		require.NotEmpty(t, entry.Msg.GetEntry().GetTailorQuestions())
 		question := entry.Msg.GetEntry().GetTailorQuestions()[0]
 
-		idea, err := svc.CreateIdea(alice, connect.NewRequest(&pb.CreateIdeaRequest{
-			OrgId: orgA, Kind: pb.GtmIdeaKind_GTM_IDEA_KIND_GTM, Title: "From the bank", LibraryKey: key,
+		made, err := svc.CreateStrategy(alice, connect.NewRequest(&pb.CreateStrategyRequest{
+			OrgId: orgA, Name: "From the bank", LibraryKey: key, BodyMd: "Why now.",
+			Evidence:            []*pb.GtmEvidence{{Kind: "note", Title: "asked"}},
 			TailorAnswers:       []*pb.GtmTailorAnswer{{Question: question, Answer: "Developers at small teams."}},
 			SuggestedWorkflowMd: "Weekly digest.",
 		}))
 		require.NoError(t, err)
-		got := idea.Msg.GetIdea()
+		got := made.Msg.GetStrategy()
 		assert.Equal(t, key, got.GetLibraryKey())
+		assert.Equal(t, "Why now.", got.GetBodyMd())
+		assert.Equal(t, "asked", got.GetEvidence()[0].GetTitle())
 		assert.Equal(t, "Developers at small teams.", got.GetTailorAnswers()[0].GetAnswer())
 		assert.Equal(t, "Weekly digest.", got.GetSuggestedWorkflowMd())
 
-		cleared, err := svc.UpdateIdea(alice, connect.NewRequest(&pb.UpdateIdeaRequest{
+		cleared, err := svc.UpdateStrategy(alice, connect.NewRequest(&pb.UpdateStrategyRequest{
 			OrgId: orgA, Id: got.GetId(), ExpectedRevision: got.GetRevision(),
-			TailorAnswers: &pb.GtmTailorAnswerList{}, LibraryKey: proto.String(""),
+			TailorAnswers: &pb.GtmTailorAnswerList{}, LibraryKey: proto.String(""), Evidence: &pb.GtmEvidenceList{},
 		}))
 		require.NoError(t, err)
-		assert.Empty(t, cleared.Msg.GetIdea().GetTailorAnswers())
-		assert.Empty(t, cleared.Msg.GetIdea().GetLibraryKey())
-		assert.Equal(t, "Weekly digest.", cleared.Msg.GetIdea().GetSuggestedWorkflowMd(), "unset is left alone")
+		assert.Empty(t, cleared.Msg.GetStrategy().GetTailorAnswers())
+		assert.Empty(t, cleared.Msg.GetStrategy().GetLibraryKey())
+		assert.Empty(t, cleared.Msg.GetStrategy().GetEvidence())
+		assert.Equal(t, "Weekly digest.", cleared.Msg.GetStrategy().GetSuggestedWorkflowMd(), "unset is left alone")
 
-		_, err = svc.CreateIdea(alice, connect.NewRequest(&pb.CreateIdeaRequest{
-			OrgId: orgA, Kind: pb.GtmIdeaKind_GTM_IDEA_KIND_GTM, Title: "x", LibraryKey: "no-such-entry",
+		used, err := svc.UseLibraryStrategy(alice, connect.NewRequest(&pb.UseLibraryStrategyRequest{
+			OrgId: orgA, LibraryKey: key, TailorAnswers: []*pb.GtmTailorAnswer{{Question: question, Answer: "Founders."}},
 		}))
-		assert.Equal(t, connect.CodeInvalidArgument, svcerr.Code(err), "a library key must be in the bank")
+		require.NoError(t, err)
+		assert.Equal(t, pb.GtmStrategyStatus_GTM_STRATEGY_STATUS_PROPOSED, used.Msg.GetStrategy().GetStatus())
+		assert.Equal(t, "Founders.", used.Msg.GetStrategy().GetTailorAnswers()[0].GetAnswer())
+
+		_, err = svc.CreateStrategy(alice, connect.NewRequest(&pb.CreateStrategyRequest{OrgId: orgA, Name: "x", LibraryKey: "no-such-entry"}))
+		assert.Equal(t, connect.CodeInvalidArgument, svcerr.Code(err), "a library key must be in the library")
+	})
+
+	t.Run("a campaign may stand without a strategy, and leave one", func(t *testing.T) {
+		alone, err := svc.CreateCampaign(alice, connect.NewRequest(&pb.CreateCampaignRequest{OrgId: orgA, Name: "Standalone"}))
+		require.NoError(t, err)
+		assert.Empty(t, alone.Msg.GetCampaign().GetStrategyId())
+		linked, err := svc.UpdateCampaign(alice, connect.NewRequest(&pb.UpdateCampaignRequest{
+			OrgId: orgA, Id: alone.Msg.GetCampaign().GetId(), ExpectedRevision: 1, StrategyId: proto.String(strategy.Msg.GetStrategy().GetId()),
+		}))
+		require.NoError(t, err)
+		assert.Equal(t, strategy.Msg.GetStrategy().GetId(), linked.Msg.GetCampaign().GetStrategyId())
+		unlinked, err := svc.UpdateCampaign(alice, connect.NewRequest(&pb.UpdateCampaignRequest{
+			OrgId: orgA, Id: alone.Msg.GetCampaign().GetId(), ExpectedRevision: 2, StrategyId: proto.String(""),
+		}))
+		require.NoError(t, err)
+		assert.Empty(t, unlinked.Msg.GetCampaign().GetStrategyId())
 	})
 
 	t.Run("an access token is an Agent on every rpc, with no exception left", func(t *testing.T) {
@@ -1030,15 +1071,19 @@ func TestGtmViewerMatrix(t *testing.T) {
 
 	t.Run("over a Connect client: the refusal, and the conflict detail on the wire", func(t *testing.T) {
 		_, carol := gtm.NewTestGtmServer(t, gtm.WithGtmDeps(gtm.Deps{Logger: testkit.Logger(t), Config: config.Defaults(), Service: domain}), gtm.WithPrincipal(testkit.WithUserID("carol")))
-		_, err := carol.ListIdeas(context.Background(), connect.NewRequest(&pb.ListIdeasRequest{OrgId: orgC}))
+		_, err := carol.ListStrategies(context.Background(), connect.NewRequest(&pb.ListStrategiesRequest{OrgId: orgC}))
 		assert.Equal(t, connect.CodeNotFound, connect.CodeOf(err))
 		resp, err := carol.GetGtmAccess(context.Background(), connect.NewRequest(&pb.GetGtmAccessRequest{OrgId: orgC}))
 		require.NoError(t, err)
 		assert.False(t, resp.Msg.GetEnabled())
 
 		_, aliceClient := gtm.NewTestGtmServer(t, gtm.WithGtmDeps(gtm.Deps{Logger: testkit.Logger(t), Config: config.Defaults(), Service: domain}), gtm.WithPrincipal(testkit.WithUserID("alice")))
-		_, err = aliceClient.UpdateIdea(context.Background(), connect.NewRequest(&pb.UpdateIdeaRequest{
-			OrgId: orgA, Id: idea.Msg.GetIdea().GetId(), ExpectedRevision: 1, Title: proto.String("stale"),
+		_, err = aliceClient.UpdateStrategy(context.Background(), connect.NewRequest(&pb.UpdateStrategyRequest{
+			OrgId: orgA, Id: strategy.Msg.GetStrategy().GetId(), ExpectedRevision: 1, Name: proto.String("fresh"),
+		}))
+		require.NoError(t, err)
+		_, err = aliceClient.UpdateStrategy(context.Background(), connect.NewRequest(&pb.UpdateStrategyRequest{
+			OrgId: orgA, Id: strategy.Msg.GetStrategy().GetId(), ExpectedRevision: 1, Name: proto.String("stale"),
 		}))
 		var ce *connect.Error
 		require.True(t, errors.As(err, &ce))

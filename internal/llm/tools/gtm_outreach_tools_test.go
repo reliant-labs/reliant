@@ -11,6 +11,7 @@ import (
 
 	"github.com/reliant-labs/reliant/internal/featuregate"
 	"github.com/reliant-labs/reliant/internal/gtm"
+	"github.com/reliant-labs/reliant/internal/ptr"
 	"github.com/reliant-labs/reliant/internal/store"
 )
 
@@ -149,7 +150,7 @@ func TestGTMOutreachTools_UpdateStepRealService(t *testing.T) {
 // save_gtm_campaign's direction_md on a live campaign is a person's: the
 // service refuses it and the agent is told to propose it in the chat.
 func TestGTMTools_SaveCampaignDirectionOnLiveCampaign(t *testing.T) {
-	row := &store.GtmCampaign{ID: "camp-1", OrgID: gtmTestOrg, Name: "Launch", Status: string(gtm.CampaignActive), StrategyID: "strat-1", Revision: 2}
+	row := &store.GtmCampaign{ID: "camp-1", OrgID: gtmTestOrg, Name: "Launch", Status: string(gtm.CampaignActive), StrategyID: ptr.Of("strat-1"), Revision: 2}
 	st := &gtm.MockStore{
 		InTxFunc: func(ctx context.Context, fn func(context.Context) error) error { return fn(ctx) },
 		GetCampaignFunc: func(_ context.Context, org, id string) (*store.GtmCampaign, error) {

@@ -278,14 +278,17 @@ type GtmServiceClient interface {
 	// (truncated says when the list was cut; ListCampaigns with strategy_id
 	// pages through all of them).
 	GetStrategy(context.Context, *connect.Request[v1.GetStrategyRequest]) (*connect.Response[v1.GetStrategyResponse], error)
-	// CreateStrategy adds a strategy. An agent creates DRAFT strategies only;
-	// a person may create one in any status (unset: DRAFT).
+	// CreateStrategy adds a strategy. Its source (AGENT or HUMAN) and creator
+	// are the caller's. An agent creates PROPOSED strategies only; a person
+	// may create one in any status (unset: PROPOSED). A strategy drawn from the
+	// strategy library names its entry (library_key) and answers that entry's
+	// tailor_questions (tailor_answers).
 	CreateStrategy(context.Context, *connect.Request[v1.CreateStrategyRequest]) (*connect.Response[v1.CreateStrategyResponse], error)
 	// UpdateStrategy edits a strategy or moves its status. Unset fields are
-	// left alone. An agent edits DRAFT strategies only and never changes a
-	// status; only a person moves a strategy to ACTIVE, DONE or ARCHIVED, or
-	// edits one that is not DRAFT (PermissionDenied for an agent). Several
-	// strategies may be ACTIVE at once.
+	// left alone. An agent edits PROPOSED strategies only, and may withdraw
+	// an agent's proposal (ARCHIVED), never a person's; only a person moves a strategy to ACTIVE, REJECTED or
+	// DONE, or edits one that is not PROPOSED (PermissionDenied for an agent).
+	// Several strategies may be ACTIVE at once.
 	UpdateStrategy(context.Context, *connect.Request[v1.UpdateStrategyRequest]) (*connect.Response[v1.UpdateStrategyResponse], error)
 	// ListChannels lists the org's channels by key. An allowlisted org with no
 	// channel yet is given the default set on its first List or Get (blog,
@@ -360,52 +363,78 @@ type GtmServiceClient interface {
 	GetAssetDownload(context.Context, *connect.Request[v1.GetAssetDownloadRequest]) (*connect.Response[v1.GetAssetDownloadResponse], error)
 	// ListStrategyLibrary lists the strategy library: the generic idea bank
 	// embedded in Reliant, read-only and the same for every allowlisted org (an
-	// org's own strategies and ideas are its rows). By category then name, paged;
+	// org's own strategies are its rows). By category then name, paged;
 	// with diverse, a spread across categories instead (see the request).
 	ListStrategyLibrary(context.Context, *connect.Request[v1.ListStrategyLibraryRequest]) (*connect.Response[v1.ListStrategyLibraryResponse], error)
 	// GetStrategyLibraryEntry returns one entry of the embedded idea bank by key
 	// (NotFound for a key the bank does not hold).
 	GetStrategyLibraryEntry(context.Context, *connect.Request[v1.GetStrategyLibraryEntryRequest]) (*connect.Response[v1.GetStrategyLibraryEntryResponse], error)
-	// UseLibraryStrategy makes a DRAFT strategy from an entry of the embedded
-	// idea bank: name, goal (from its summary_md and objective), target metric
-	// (from its kpis), category and library_key. With create_first_campaign it also makes a
+	// UseLibraryStrategy makes a PROPOSED strategy from an entry of the embedded
+	// strategy library: name, goal (from its summary_md and objective), target
+	// metric (from its kpis), category, library_key, suggested_workflow_md and
+	// the request's tailor_answers. With create_first_campaign it also makes a
 	// first DRAFT campaign under it (campaign_name, or the entry's name), whose
 	// planned_channel_ids are the org's ACTIVE channels that fit the entry: a
 	// channel whose channel_types share a type with the entry's channel_types,
 	// or whose key equals one of them. A person or an agent may call it.
 	UseLibraryStrategy(context.Context, *connect.Request[v1.UseLibraryStrategyRequest]) (*connect.Response[v1.UseLibraryStrategyResponse], error)
 	// ListIdeas lists the org's ideas, newest first.
+	// Deprecated: ideas are folded into strategies; answers Unimplemented.
+	// The gtm_ideas cleanup PR removes it (a breaking change that needs
+	// approval) or keeps it as a reserved stub.
+	//
+	// Deprecated: do not use.
 	ListIdeas(context.Context, *connect.Request[v1.ListIdeasRequest]) (*connect.Response[v1.ListIdeasResponse], error)
 	// GetIdea returns one idea.
+	// Deprecated: ideas are folded into strategies; answers Unimplemented.
+	// The gtm_ideas cleanup PR removes it (a breaking change that needs
+	// approval) or keeps it as a reserved stub.
+	//
+	// Deprecated: do not use.
 	GetIdea(context.Context, *connect.Request[v1.GetIdeaRequest]) (*connect.Response[v1.GetIdeaResponse], error)
 	// CreateIdea adds a PROPOSED idea. Its source (AGENT or HUMAN) and creator
 	// are the caller's. An idea drawn from the idea bank names its entry
 	// (library_key) and answers that entry's tailor_questions
 	// (tailor_answers).
+	// Deprecated: ideas are folded into strategies; answers Unimplemented.
+	// The gtm_ideas cleanup PR removes it (a breaking change that needs
+	// approval) or keeps it as a reserved stub.
+	//
+	// Deprecated: do not use.
 	CreateIdea(context.Context, *connect.Request[v1.CreateIdeaRequest]) (*connect.Response[v1.CreateIdeaResponse], error)
 	// UpdateIdea edits an idea's content and campaign link. Unset fields are
 	// left alone. Its status moves only through SetIdeaStatus.
+	// Deprecated: ideas are folded into strategies; answers Unimplemented.
+	// The gtm_ideas cleanup PR removes it (a breaking change that needs
+	// approval) or keeps it as a reserved stub.
+	//
+	// Deprecated: do not use.
 	UpdateIdea(context.Context, *connect.Request[v1.UpdateIdeaRequest]) (*connect.Response[v1.UpdateIdeaResponse], error)
 	// SetIdeaStatus moves an idea: PROPOSED -> ACCEPTED -> DONE, or to
 	// REJECTED. ACCEPTED and REJECTED are a person's decision.
+	// Deprecated: ideas are folded into strategies; answers Unimplemented.
+	// The gtm_ideas cleanup PR removes it (a breaking change that needs
+	// approval) or keeps it as a reserved stub.
+	//
+	// Deprecated: do not use.
 	SetIdeaStatus(context.Context, *connect.Request[v1.SetIdeaStatusRequest]) (*connect.Response[v1.SetIdeaStatusResponse], error)
 	// ListCampaigns lists the org's campaigns, newest first.
 	ListCampaigns(context.Context, *connect.Request[v1.ListCampaignsRequest]) (*connect.Response[v1.ListCampaignsResponse], error)
-	// GetCampaign returns one campaign with the ideas and items linked to it,
-	// at most 200 of each (truncated says when either list was cut; ListIdeas
-	// and ListItems with campaign_id page through all of them), and its
+	// GetCampaign returns one campaign with the items linked to it, at most 200
+	// (truncated says when the list was cut; ListItems with campaign_id pages
+	// through all of them), and its
 	// coverage: what it planned (planned_channel_ids x planned_formats) against
 	// what its items are, counted by status, over ALL its items.
 	GetCampaign(context.Context, *connect.Request[v1.GetCampaignRequest]) (*connect.Response[v1.GetCampaignResponse], error)
-	// CreateCampaign adds a campaign under a strategy of the org, DRAFT unless
-	// the request says otherwise. Every planned channel id must be a channel of
+	// CreateCampaign adds a campaign, under a strategy of the org or none, DRAFT
+	// unless the request says otherwise. Every planned channel id must be a channel of
 	// the org (NotFound otherwise). An agent creates DRAFT campaigns only
 	// (PermissionDenied otherwise): a person activates.
 	CreateCampaign(context.Context, *connect.Request[v1.CreateCampaignRequest]) (*connect.Response[v1.CreateCampaignResponse], error)
 	// UpdateCampaign edits a campaign. Unset fields are left alone. It may move
-	// the campaign to another strategy of the same org. A campaign's status is
-	// a person's: an agent that sets status to anything but the stored one is
-	// PermissionDenied.
+	// the campaign to another strategy of the same org, or take it off one. A
+	// campaign's status is a person's: an agent that sets status to anything but
+	// the stored one is PermissionDenied.
 	UpdateCampaign(context.Context, *connect.Request[v1.UpdateCampaignRequest]) (*connect.Response[v1.UpdateCampaignResponse], error)
 	// ListItems lists the org's items. With a scheduled range it is the
 	// calendar: the items scheduled inside [scheduled_from, scheduled_to),
@@ -1386,26 +1415,36 @@ func (c *gtmServiceClient) UseLibraryStrategy(ctx context.Context, req *connect.
 }
 
 // ListIdeas calls reliant.v1.GtmService.ListIdeas.
+//
+// Deprecated: do not use.
 func (c *gtmServiceClient) ListIdeas(ctx context.Context, req *connect.Request[v1.ListIdeasRequest]) (*connect.Response[v1.ListIdeasResponse], error) {
 	return c.listIdeas.CallUnary(ctx, req)
 }
 
 // GetIdea calls reliant.v1.GtmService.GetIdea.
+//
+// Deprecated: do not use.
 func (c *gtmServiceClient) GetIdea(ctx context.Context, req *connect.Request[v1.GetIdeaRequest]) (*connect.Response[v1.GetIdeaResponse], error) {
 	return c.getIdea.CallUnary(ctx, req)
 }
 
 // CreateIdea calls reliant.v1.GtmService.CreateIdea.
+//
+// Deprecated: do not use.
 func (c *gtmServiceClient) CreateIdea(ctx context.Context, req *connect.Request[v1.CreateIdeaRequest]) (*connect.Response[v1.CreateIdeaResponse], error) {
 	return c.createIdea.CallUnary(ctx, req)
 }
 
 // UpdateIdea calls reliant.v1.GtmService.UpdateIdea.
+//
+// Deprecated: do not use.
 func (c *gtmServiceClient) UpdateIdea(ctx context.Context, req *connect.Request[v1.UpdateIdeaRequest]) (*connect.Response[v1.UpdateIdeaResponse], error) {
 	return c.updateIdea.CallUnary(ctx, req)
 }
 
 // SetIdeaStatus calls reliant.v1.GtmService.SetIdeaStatus.
+//
+// Deprecated: do not use.
 func (c *gtmServiceClient) SetIdeaStatus(ctx context.Context, req *connect.Request[v1.SetIdeaStatusRequest]) (*connect.Response[v1.SetIdeaStatusResponse], error) {
 	return c.setIdeaStatus.CallUnary(ctx, req)
 }
@@ -1724,14 +1763,17 @@ type GtmServiceHandler interface {
 	// (truncated says when the list was cut; ListCampaigns with strategy_id
 	// pages through all of them).
 	GetStrategy(context.Context, *connect.Request[v1.GetStrategyRequest]) (*connect.Response[v1.GetStrategyResponse], error)
-	// CreateStrategy adds a strategy. An agent creates DRAFT strategies only;
-	// a person may create one in any status (unset: DRAFT).
+	// CreateStrategy adds a strategy. Its source (AGENT or HUMAN) and creator
+	// are the caller's. An agent creates PROPOSED strategies only; a person
+	// may create one in any status (unset: PROPOSED). A strategy drawn from the
+	// strategy library names its entry (library_key) and answers that entry's
+	// tailor_questions (tailor_answers).
 	CreateStrategy(context.Context, *connect.Request[v1.CreateStrategyRequest]) (*connect.Response[v1.CreateStrategyResponse], error)
 	// UpdateStrategy edits a strategy or moves its status. Unset fields are
-	// left alone. An agent edits DRAFT strategies only and never changes a
-	// status; only a person moves a strategy to ACTIVE, DONE or ARCHIVED, or
-	// edits one that is not DRAFT (PermissionDenied for an agent). Several
-	// strategies may be ACTIVE at once.
+	// left alone. An agent edits PROPOSED strategies only, and may withdraw
+	// an agent's proposal (ARCHIVED), never a person's; only a person moves a strategy to ACTIVE, REJECTED or
+	// DONE, or edits one that is not PROPOSED (PermissionDenied for an agent).
+	// Several strategies may be ACTIVE at once.
 	UpdateStrategy(context.Context, *connect.Request[v1.UpdateStrategyRequest]) (*connect.Response[v1.UpdateStrategyResponse], error)
 	// ListChannels lists the org's channels by key. An allowlisted org with no
 	// channel yet is given the default set on its first List or Get (blog,
@@ -1806,52 +1848,78 @@ type GtmServiceHandler interface {
 	GetAssetDownload(context.Context, *connect.Request[v1.GetAssetDownloadRequest]) (*connect.Response[v1.GetAssetDownloadResponse], error)
 	// ListStrategyLibrary lists the strategy library: the generic idea bank
 	// embedded in Reliant, read-only and the same for every allowlisted org (an
-	// org's own strategies and ideas are its rows). By category then name, paged;
+	// org's own strategies are its rows). By category then name, paged;
 	// with diverse, a spread across categories instead (see the request).
 	ListStrategyLibrary(context.Context, *connect.Request[v1.ListStrategyLibraryRequest]) (*connect.Response[v1.ListStrategyLibraryResponse], error)
 	// GetStrategyLibraryEntry returns one entry of the embedded idea bank by key
 	// (NotFound for a key the bank does not hold).
 	GetStrategyLibraryEntry(context.Context, *connect.Request[v1.GetStrategyLibraryEntryRequest]) (*connect.Response[v1.GetStrategyLibraryEntryResponse], error)
-	// UseLibraryStrategy makes a DRAFT strategy from an entry of the embedded
-	// idea bank: name, goal (from its summary_md and objective), target metric
-	// (from its kpis), category and library_key. With create_first_campaign it also makes a
+	// UseLibraryStrategy makes a PROPOSED strategy from an entry of the embedded
+	// strategy library: name, goal (from its summary_md and objective), target
+	// metric (from its kpis), category, library_key, suggested_workflow_md and
+	// the request's tailor_answers. With create_first_campaign it also makes a
 	// first DRAFT campaign under it (campaign_name, or the entry's name), whose
 	// planned_channel_ids are the org's ACTIVE channels that fit the entry: a
 	// channel whose channel_types share a type with the entry's channel_types,
 	// or whose key equals one of them. A person or an agent may call it.
 	UseLibraryStrategy(context.Context, *connect.Request[v1.UseLibraryStrategyRequest]) (*connect.Response[v1.UseLibraryStrategyResponse], error)
 	// ListIdeas lists the org's ideas, newest first.
+	// Deprecated: ideas are folded into strategies; answers Unimplemented.
+	// The gtm_ideas cleanup PR removes it (a breaking change that needs
+	// approval) or keeps it as a reserved stub.
+	//
+	// Deprecated: do not use.
 	ListIdeas(context.Context, *connect.Request[v1.ListIdeasRequest]) (*connect.Response[v1.ListIdeasResponse], error)
 	// GetIdea returns one idea.
+	// Deprecated: ideas are folded into strategies; answers Unimplemented.
+	// The gtm_ideas cleanup PR removes it (a breaking change that needs
+	// approval) or keeps it as a reserved stub.
+	//
+	// Deprecated: do not use.
 	GetIdea(context.Context, *connect.Request[v1.GetIdeaRequest]) (*connect.Response[v1.GetIdeaResponse], error)
 	// CreateIdea adds a PROPOSED idea. Its source (AGENT or HUMAN) and creator
 	// are the caller's. An idea drawn from the idea bank names its entry
 	// (library_key) and answers that entry's tailor_questions
 	// (tailor_answers).
+	// Deprecated: ideas are folded into strategies; answers Unimplemented.
+	// The gtm_ideas cleanup PR removes it (a breaking change that needs
+	// approval) or keeps it as a reserved stub.
+	//
+	// Deprecated: do not use.
 	CreateIdea(context.Context, *connect.Request[v1.CreateIdeaRequest]) (*connect.Response[v1.CreateIdeaResponse], error)
 	// UpdateIdea edits an idea's content and campaign link. Unset fields are
 	// left alone. Its status moves only through SetIdeaStatus.
+	// Deprecated: ideas are folded into strategies; answers Unimplemented.
+	// The gtm_ideas cleanup PR removes it (a breaking change that needs
+	// approval) or keeps it as a reserved stub.
+	//
+	// Deprecated: do not use.
 	UpdateIdea(context.Context, *connect.Request[v1.UpdateIdeaRequest]) (*connect.Response[v1.UpdateIdeaResponse], error)
 	// SetIdeaStatus moves an idea: PROPOSED -> ACCEPTED -> DONE, or to
 	// REJECTED. ACCEPTED and REJECTED are a person's decision.
+	// Deprecated: ideas are folded into strategies; answers Unimplemented.
+	// The gtm_ideas cleanup PR removes it (a breaking change that needs
+	// approval) or keeps it as a reserved stub.
+	//
+	// Deprecated: do not use.
 	SetIdeaStatus(context.Context, *connect.Request[v1.SetIdeaStatusRequest]) (*connect.Response[v1.SetIdeaStatusResponse], error)
 	// ListCampaigns lists the org's campaigns, newest first.
 	ListCampaigns(context.Context, *connect.Request[v1.ListCampaignsRequest]) (*connect.Response[v1.ListCampaignsResponse], error)
-	// GetCampaign returns one campaign with the ideas and items linked to it,
-	// at most 200 of each (truncated says when either list was cut; ListIdeas
-	// and ListItems with campaign_id page through all of them), and its
+	// GetCampaign returns one campaign with the items linked to it, at most 200
+	// (truncated says when the list was cut; ListItems with campaign_id pages
+	// through all of them), and its
 	// coverage: what it planned (planned_channel_ids x planned_formats) against
 	// what its items are, counted by status, over ALL its items.
 	GetCampaign(context.Context, *connect.Request[v1.GetCampaignRequest]) (*connect.Response[v1.GetCampaignResponse], error)
-	// CreateCampaign adds a campaign under a strategy of the org, DRAFT unless
-	// the request says otherwise. Every planned channel id must be a channel of
+	// CreateCampaign adds a campaign, under a strategy of the org or none, DRAFT
+	// unless the request says otherwise. Every planned channel id must be a channel of
 	// the org (NotFound otherwise). An agent creates DRAFT campaigns only
 	// (PermissionDenied otherwise): a person activates.
 	CreateCampaign(context.Context, *connect.Request[v1.CreateCampaignRequest]) (*connect.Response[v1.CreateCampaignResponse], error)
 	// UpdateCampaign edits a campaign. Unset fields are left alone. It may move
-	// the campaign to another strategy of the same org. A campaign's status is
-	// a person's: an agent that sets status to anything but the stored one is
-	// PermissionDenied.
+	// the campaign to another strategy of the same org, or take it off one. A
+	// campaign's status is a person's: an agent that sets status to anything but
+	// the stored one is PermissionDenied.
 	UpdateCampaign(context.Context, *connect.Request[v1.UpdateCampaignRequest]) (*connect.Response[v1.UpdateCampaignResponse], error)
 	// ListItems lists the org's items. With a scheduled range it is the
 	// calendar: the items scheduled inside [scheduled_from, scheduled_to),

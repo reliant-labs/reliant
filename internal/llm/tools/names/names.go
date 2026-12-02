@@ -152,12 +152,10 @@ const (
 	// An experiment run's results (a ClickHouse read per call).
 	ToolChangeResults = "change_results"
 
-	// GTM (internal/gtm): an org's ideas, strategies, campaigns, calendar
+	// GTM (internal/gtm): an org's strategies, campaigns, calendar
 	// items, channels, positioning and claims, as an agent. Feature-gated:
 	// to a caller not entitled to GTM they do not exist, but a workflow
 	// still validates by their exact names.
-	ToolListGtmIdeas           = "list_gtm_ideas"
-	ToolSaveGtmIdea            = "save_gtm_idea"
 	ToolListGtmStrategies      = "list_gtm_strategies"
 	ToolSaveGtmStrategy        = "save_gtm_strategy"
 	ToolListGtmStrategyLibrary = "list_gtm_strategy_library"
@@ -208,7 +206,7 @@ var AllToolNames = []string{
 	ToolProposeConnection,
 	ToolListChanges, ToolGetChange, ToolManageChange, ToolChangeResults,
 	// GTM (feature-gated)
-	ToolListGtmIdeas, ToolSaveGtmIdea, ToolListGtmStrategies, ToolSaveGtmStrategy, ToolListGtmStrategyLibrary,
+	ToolListGtmStrategies, ToolSaveGtmStrategy, ToolListGtmStrategyLibrary,
 	ToolListGtmCampaigns, ToolSaveGtmCampaign, ToolListGtmCalendar, ToolSaveGtmItem,
 	ToolListGtmChannels, ToolSaveGtmChannel, ToolGetGtmPositioning, ToolCheckGtmClaims,
 	ToolReadProductAnalytics, ToolAttachGtmAsset, ToolSendGtmEmail,

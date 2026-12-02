@@ -713,8 +713,6 @@ func GetToolRegistry() []ToolDefinition {
 		// only); the reads also carry TagReadOnly. send_gtm_email needs the
 		// owner's card for every send and is withheld unattended
 		// (unattended.go).
-		{ToolListGtmIdeas, (*ToolsFactory).ListGtmIdeas, []ToolTag{TagGTM, TagReadOnly}, PlacementServer, false},
-		{ToolSaveGtmIdea, (*ToolsFactory).SaveGtmIdea, []ToolTag{TagGTM}, PlacementServer, false},
 		{ToolListGtmStrategies, (*ToolsFactory).ListGtmStrategies, []ToolTag{TagGTM, TagReadOnly}, PlacementServer, false},
 		{ToolSaveGtmStrategy, (*ToolsFactory).SaveGtmStrategy, []ToolTag{TagGTM}, PlacementServer, false},
 		{ToolListGtmStrategyLibrary, (*ToolsFactory).ListGtmStrategyLibrary, []ToolTag{TagGTM, TagReadOnly}, PlacementServer, false},
