@@ -23,6 +23,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/daemonoffline"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/integrations/namedconn"
 	"github.com/reliant-labs/reliant/internal/llm/drivers"
 	"github.com/reliant-labs/reliant/internal/llm/tools"
 	"github.com/reliant-labs/reliant/internal/logging"
@@ -1190,8 +1191,10 @@ func (a *ExecuteToolsActivity) executeToolWithStatus(ctx context.Context, tec *t
 	toolCallID := tec.toolCallID
 	toolName := tec.toolName
 
-	// Emit "executing" status before starting
-	a.emitToolStatus(ctx, tec.getChatID(), toolCallID, toolName, "executing")
+	// Emit "executing" status before starting. It names the connection an
+	// integration tool call says it uses (the run event log's tool.called
+	// records it); never a credential.
+	a.emitToolStatusWith(ctx, tec.getChatID(), toolCallID, toolName, "executing", namedCallConnection(toolName, tec.dispatchInput))
 	startedAt := time.Now()
 	a.upsertToolCall(ctx, tec, core.ToolCallStatusExecuting, toolCallUpsertOpts{startedAt: &startedAt})
 
@@ -1568,11 +1571,34 @@ func (a *ExecuteToolsActivity) buildToolResult(
 // — the only identifier that exists both while the call is still streaming and
 // after its message has been persisted under fresh block UUIDs.
 func (a *ExecuteToolsActivity) emitToolStatus(ctx context.Context, chatID, toolCallID, toolName, status string) {
+	a.emitToolStatusWith(ctx, chatID, toolCallID, toolName, status, "")
+}
+
+// namedCallConnection is the connection id an integration tool call names in
+// the input it is dispatched with: a `connection` the node bound
+// (its `connections` argument) or the model passed. "" for any other tool, and
+// for a call that names none (it resolves the owner's default, recorded in
+// the connection's use events).
+func namedCallConnection(toolName, input string) string {
+	if _, ok := namedconn.IntegrationOf(toolName); !ok || input == "" {
+		return ""
+	}
+	var params map[string]any
+	if json.Unmarshal([]byte(input), &params) != nil {
+		return ""
+	}
+	id, _ := params[namedconn.Param].(string)
+	return strings.TrimSpace(id)
+}
+
+// emitToolStatusWith is emitToolStatus naming the connection the call uses.
+func (a *ExecuteToolsActivity) emitToolStatusWith(ctx context.Context, chatID, toolCallID, toolName, status, connectionID string) {
 	update := db.ToolCallUpdate{
-		ToolCallID: toolCallID,
-		ToolName:   toolName,
-		Status:     db.ToolCallStatus(status),
-		Timestamp:  time.Now().Format(time.RFC3339),
+		ToolCallID:   toolCallID,
+		ToolName:     toolName,
+		Status:       db.ToolCallStatus(status),
+		Timestamp:    time.Now().Format(time.RFC3339),
+		ConnectionID: connectionID,
 	}
 
 	// A final status is emitted on exactly the paths where the context is most

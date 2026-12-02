@@ -85,6 +85,12 @@ func (r *Runner) WithRootCAs(pool *x509.CertPool) *Runner {
 // whose go: actions dispatch through the process registry (Executors).
 func NewRunner(guard *netguard.Guard) *Runner { return buildRunner(guard) }
 
+// NewRunnerWith builds a Runner over any DialGuard's transport. Production
+// code uses NewRunner; a test uses this to route a catalog host (an
+// integration's real base_url, which a credential is pinned to) to a local
+// server, so a call exercises the real host pins end to end.
+func NewRunnerWith(guard DialGuard) *Runner { return buildRunner(guard) }
+
 func buildRunner(guard DialGuard) *Runner {
 	return &Runner{client: &http.Client{Transport: guard.Transport()}, executors: defaultExecutors}
 }

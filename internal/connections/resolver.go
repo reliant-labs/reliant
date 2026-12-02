@@ -382,6 +382,43 @@ func (r *Resolver) Usable(ctx context.Context, call CallSite, refs []Ref) (map[R
 	return out, nil
 }
 
+// UsableBy answers, before any run exists, what Usable would for a call that
+// names ref from a run userID owns in orgID ("" for none): nil when it could
+// authenticate with it, else the typed error (no connection, needs re-auth,
+// the org's policy refuses the integration, ...). It is how a workflow that
+// names a connection for an agent (a call_llm node's `connections`) is checked when
+// it is enabled: the connection must be the owner's own or one of orgID's,
+// which only a live member of orgID may use, and never another org's. It
+// records no use and decrypts nothing.
+func (r *Resolver) UsableBy(ctx context.Context, userID, orgID string, ref Ref) error {
+	if userID == "" {
+		return newError(CodeFailedPrecondition, "no user to resolve a connection for")
+	}
+	_, err := r.lookup(ctx, actor{userID: userID, orgID: orgID}, ref, true)
+	return err
+}
+
+// OrgConnectionUsable is UsableBy for a connection that must be orgID's own:
+// a run of a Reliant Engine app belongs to the app's service account, which
+// has no connections of its own, so a published workflow may name only one
+// of its org's (a person publishing it must not bake in their own). userID is
+// the publisher, held to the org-membership rule a call applies. nil when a
+// run of orgID could authenticate with ref; else the typed error, a personal
+// connection reading like none.
+func (r *Resolver) OrgConnectionUsable(ctx context.Context, userID, orgID string, ref Ref) error {
+	if userID == "" || orgID == "" {
+		return noConnection(ref)
+	}
+	found, err := r.lookup(ctx, actor{userID: userID, orgID: orgID}, ref, true)
+	if err != nil {
+		return err
+	}
+	if found.conn.Owner().Kind != core.ConnectionOwnerOrg {
+		return noConnection(ref)
+	}
+	return nil
+}
+
 // AdmitIntegration answers whether the org runID belongs to allows
 // integrationID in its runs (control-plane docs/design/org-policies.md
 // §4.3): nil when it does, or when nothing refuses it (no org, no policy on

@@ -339,6 +339,19 @@ func (s *Service) resolveActivation(ctx context.Context, userID string, def *rel
 		return nil, tools.RefuseActivation("params invalid: "+strings.Join(names, ", "), svcerr.InvalidArgument(fmt.Sprintf(
 			"params: %s", joinIssues(issues))))
 	}
+	// A connection the workflow names for an agent must be one its runs can
+	// use: the owner's own, or one of the project's org's.
+	project, err := s.deps.Projects.GetProjectWithUserCheck(ctx, def.ProjectId, userID)
+	if err != nil {
+		return nil, triggerDBError("get project", err)
+	}
+	orgID := ""
+	if project != nil && project.OrgID != nil {
+		orgID = *project.OrgID
+	}
+	if err := s.checkNamedConnections(ctx, userID, orgID, wf, triggers.ParamsFromProto(def.Params)); err != nil {
+		return nil, err
+	}
 	return decl, nil
 }
 

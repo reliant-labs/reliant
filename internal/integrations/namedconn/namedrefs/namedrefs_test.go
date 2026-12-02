@@ -1,0 +1,65 @@
+// Copyright (c) 2025 Reliant Labs
+
+package namedrefs_test
+
+import (
+	"strings"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/reliant-labs/reliant/internal/integrations/namedconn/namedrefs"
+	wfyaml "github.com/reliant-labs/reliant/internal/workflow/yaml"
+)
+
+const named = `
+name: pr-review
+inputs:
+  github_connection: {type: string, default: ""}
+  event_conn: {type: string, default: ""}
+entry: [agent]
+nodes:
+  - id: agent
+    type: call_llm
+    args:
+      model: {tags: [fast]}
+      tools_config: {preloaded_tools: [github__pr_get]}
+      connections:
+        github: "{{ inputs.github_connection }}"
+  - id: review
+    type: workflow
+    ref: builtin://autopilot-agent
+    args:
+      connections: {github: conn_literal}
+  - id: from_output
+    type: call_llm
+    args:
+      model: {tags: [fast]}
+      connections:
+        github: "{{ nodes.agent.response_text }}"
+  - id: from_event
+    type: call_llm
+    args:
+      model: {tags: [fast]}
+      connections: "{{ {'github': inputs.event_conn} }}"
+`
+
+func TestCollect(t *testing.T) {
+	t.Parallel()
+	wf, err := wfyaml.ParseWorkflow([]byte(named))
+	require.NoError(t, err)
+	values := map[string]any{"github_connection": "conn_org_a", "event_conn": "conn_evt"}
+
+	refs := namedrefs.Collect(wf, values, nil)
+	assert.Equal(t, []namedrefs.Ref{
+		{Node: "agent", IntegrationID: "github", ConnectionID: "conn_org_a"},
+		{Node: "from_event", IntegrationID: "github", ConnectionID: "conn_evt"},
+		{Node: "review", IntegrationID: "github", ConnectionID: "conn_literal"},
+	}, refs, "a name read from a node's output is left to the run")
+
+	skipEvent := func(expr string) bool { return strings.Contains(expr, "event_conn") }
+	refs = namedrefs.Collect(wf, map[string]any{"github_connection": "", "event_conn": "x"}, skipEvent)
+	assert.Equal(t, []namedrefs.Ref{{Node: "review", IntegrationID: "github", ConnectionID: "conn_literal"}}, refs,
+		"empty names nothing, and what skip says only a run supplies is left out")
+}

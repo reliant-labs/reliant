@@ -14,10 +14,12 @@ import (
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"google.golang.org/protobuf/types/known/structpb"
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/integrations/httpaction"
+	"github.com/reliant-labs/reliant/internal/integrations/namedconn"
 	"github.com/reliant-labs/reliant/internal/llm"
 	"github.com/reliant-labs/reliant/internal/llm/models"
 	"github.com/reliant-labs/reliant/internal/llm/tools"
@@ -58,10 +60,13 @@ func (c *ownerConnections) UsableIntegrations(_ context.Context, runID string, i
 type promptCaptureDriver struct {
 	toolCaptureMockDriver
 	prompts []string
+	// defs are the tool instances the model was handed, bound as sent.
+	defs []tools.Tool
 }
 
 func (d *promptCaptureDriver) StreamResponse(ctx context.Context, prompts []string, messages []message.Message, available []tools.Tool) <-chan llm.DriverEvent {
 	d.prompts = append([]string(nil), prompts...)
+	d.defs = append([]tools.Tool(nil), available...)
 	return d.toolCaptureMockDriver.StreamResponse(ctx, prompts, messages, available)
 }
 
@@ -77,6 +82,19 @@ type integrationFixture struct {
 }
 
 func setupIntegrationFixture(t *testing.T, noMachine bool, conns *ownerConnections) *integrationFixture {
+	t.Helper()
+	var source httpaction.CredentialSource
+	if conns != nil {
+		source = conns
+	}
+	f := setupIntegrationFixtureWith(t, noMachine, source)
+	f.conns = conns
+	return f
+}
+
+// setupIntegrationFixtureWith is setupIntegrationFixture over any credential
+// source.
+func setupIntegrationFixtureWith(t *testing.T, noMachine bool, source httpaction.CredentialSource) *integrationFixture {
 	t.Helper()
 	h := NewIdempotencyTestHelper(t)
 	t.Cleanup(h.Cleanup)
@@ -94,13 +112,9 @@ func setupIntegrationFixture(t *testing.T, noMachine bool, conns *ownerConnectio
 	resolver := func(context.Context, string, models.Preferences, ...llm.DriverOption) (llm.Driver, error) {
 		return driver, nil
 	}
-	var source httpaction.CredentialSource
-	if conns != nil {
-		source = conns
-	}
 	factory := tools.NewToolsFactory(&tools.ToolsOptions{Repo: h.Repo(), IntegrationCredentials: source})
 	return &integrationFixture{
-		h: h, project: project, chat: chat, driver: driver, conns: conns,
+		h: h, project: project, chat: chat, driver: driver,
 		callLLM: NewCallLLMActivity(CallLLMDeps{Store: tools.WithChats(h.Repo()), Mailbox: store.NewAgentMessageExtStore(h.Repo().ORM()), Threads: threads.New(threads.Deps{Repo: h.Repo(), Messages: store.NewMessageExtStore(h.Repo().ORM()), Senders: store.NewThreadExtStore(h.Repo().ORM())}), Spawns: store.NewToolCallExtStore(h.Repo().ORM()), Hub: nil, ToolsFactory: factory, ConfigProvider: &staticConfigProvider{}, DriverResolver: resolver, MCPBinder: nil}),
 	}
 }
@@ -278,4 +292,88 @@ func TestCallLLM_NoMachineRunIsOfferedTheOwnersGitHubTools(t *testing.T) {
 	assert.Contains(t, offered, "github__issue_get")
 	assert.True(t, f.canLoad("github__pr_list_files"))
 	assert.False(t, f.canLoad(tools.ShellToolName), "the no-machine narrowing still applies")
+}
+
+// namedSource is ownerConnections that can also answer for a connection a
+// node names (connauth.Service.UsableConnections).
+type namedSource struct {
+	ownerConnections
+	named map[string]bool // connection id -> usable
+	seen  []map[string]string
+}
+
+func (c *namedSource) UsableConnections(_ context.Context, _ string, named map[string]string) (map[string]bool, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.seen = append(c.seen, named)
+	out := map[string]bool{}
+	for id, conn := range named {
+		if c.named[conn] {
+			out[id] = true
+		}
+	}
+	return out, nil
+}
+
+// offeredNamed is offeredTools for a node that names connection for github,
+// resolved as EvaluateNodeConfig hands it to the activity: the name in
+// `connections`, and each github tool's `connection` bound to it.
+func (f *integrationFixture) offeredNamed(t *testing.T, preloaded []string, connection string) []tools.Tool {
+	t.Helper()
+	cfg := &reliantv1.ToolsConfig{PreloadedTools: celStringListLiteral(preloaded), Tools: map[string]*structpb.Struct{}}
+	for tool, conn := range namedconn.Bindings(map[string]string{"github": connection}) {
+		cfg.Tools[tool] = &structpb.Struct{Fields: map[string]*structpb.Value{namedconn.Param: structpb.NewStringValue(conn)}}
+	}
+	var output CallLLMOutput
+	require.NoError(t, f.h.ExecuteActivity(f.callLLM.Execute, ActivityInput{
+		Runtime: RuntimeContext{ChatID: f.chat.ID, Thread: f.chat.ID},
+		Node: &reliantv1.Node{Type: "call_llm", Args: &reliantv1.Node_CallLlm{CallLlm: &reliantv1.CallLLMArgs{
+			Model:       &reliantv1.CelModelSelector{Value: &reliantv1.CelModelSelector_Literal{Literal: &reliantv1.ModelSelector{Id: "mock-model"}}},
+			ToolsConfig: cfg,
+			Connections: map[string]*structpb.Value{"github": structpb.NewStringValue(connection)},
+		}}},
+	}, &output))
+	f.caps = tools.CapabilitiesFromProto(output.GetCapabilities())
+	return append([]tools.Tool(nil), f.driver.defs...)
+}
+
+// An agent whose owner has no GitHub connection of their own (a Reliant
+// Engine app's service account) is offered GitHub tools when its node names a
+// usable connection, bound so the model cannot see or change it. A named
+// connection that is not usable withholds them even from an owner who has a
+// default: the tools would act as nothing else.
+func TestCallLLM_NamedConnectionDecidesItsIntegration(t *testing.T) {
+	t.Parallel()
+
+	t.Run("named and usable, owner has none", func(t *testing.T) {
+		t.Parallel()
+		src := &namedSource{ownerConnections: ownerConnections{usable: map[string]bool{}}, named: map[string]bool{"conn_org_1": true}}
+		f := setupIntegrationFixtureWith(t, false, src)
+
+		offered := f.offeredNamed(t, []string{"github__user_get"}, "conn_org_1")
+		names := make([]string, 0, len(offered))
+		for _, tool := range offered {
+			names = append(names, tool.Name())
+			if tool.Name() == "github__user_get" {
+				_, shown := tool.ParamSchema().Properties.Get(namedconn.Param)
+				assert.False(t, shown, "the bound connection is hidden from the model")
+			}
+		}
+		assert.Contains(t, names, "github__user_get")
+		require.Len(t, src.seen, 1)
+		assert.Equal(t, map[string]string{"github": "conn_org_1"}, src.seen[0])
+		assert.Empty(t, src.asked, "the owner's own connections are not what decides a named integration")
+	})
+
+	t.Run("named and unusable, owner has a default", func(t *testing.T) {
+		t.Parallel()
+		src := &namedSource{ownerConnections: ownerConnections{usable: map[string]bool{"github": true}}, named: map[string]bool{}}
+		f := setupIntegrationFixtureWith(t, false, src)
+
+		offered := f.offeredNamed(t, []string{"github__user_get"}, "conn_foreign")
+		for _, tool := range offered {
+			assert.NotEqual(t, "github__user_get", tool.Name(), "never offered on the owner's default")
+		}
+		assert.False(t, f.canLoad("github__pr_get"))
+	})
 }

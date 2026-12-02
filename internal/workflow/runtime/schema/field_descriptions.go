@@ -16,6 +16,7 @@ func init() {
 	FieldDescriptions["ask_question.metadata"] = "The questions to ask, as JSON: {\\\"type\\\": \\\"ask_user\\\", \\\"questions\\\": [...]}, each question with its text and options. Without \\\"type\\\": \\\"ask_user\\\" the app shows no options and nothing can answer it"
 	FieldDescriptions["ask_question.mode"] = "With async: ask (default) posts the question unless the key already names one; get reads the keyed question without asking; withdraw takes the keyed question out of the Inbox if nobody answered it yet. get and withdraw need a key"
 	FieldDescriptions["ask_question.withdraw_reason"] = "With mode withdraw: why the question no longer needs an answer, shown on its card"
+	FieldDescriptions["call_llm.connections"] = "Per-integration connection ids this agent's integration tools authenticate with (for example an organization's GitHub connection). Never shown to the model; never falls back."
 	FieldDescriptions["call_llm.exclude_ambient_memory"] = "Exclude automatic saved memories (default false); not full context isolation"
 	FieldDescriptions["call_llm.exclude_skill_catalog"] = "Exclude configured skills for this call (default false); rejects skill preloads, does not redact history or restrict other tools"
 	FieldDescriptions["call_llm.model"] = "A model tag (flagship, fast, cheap) or an explicit model ID"
