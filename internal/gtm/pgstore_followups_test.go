@@ -108,12 +108,25 @@ func TestPGStoreFollowUps(t *testing.T) {
 		res, err = svc.ListItems(ctx, owner, ListItemsInput{DueBefore: &early})
 		require.NoError(t, err)
 		assert.Empty(t, res.Items)
+		// Another first email with a follow-up of its own: the filter is
+		// that email's, not "any follow-up".
+		second, err := svc.CreateItem(ctx, owner, CreateItemInput{Format: FormatEmail, Title: "Other", EmailTo: []string{"bo@example.com"}, EmailSubject: "Hi"})
+		require.NoError(t, err)
+		secondFU, err := svc.CreateItem(ctx, ag, CreateItemInput{Format: FormatEmail, Title: "Other nudge", FollowUpOfItemID: second.ID, FollowUpAfterDays: 2})
+		require.NoError(t, err)
 		res, err = svc.ListItems(ctx, owner, ListItemsInput{FollowUpOf: &first.ID})
 		require.NoError(t, err)
 		require.Len(t, res.Items, 1)
+		assert.Equal(t, fu.ID, res.Items[0].ID)
+		res, err = svc.ListItems(ctx, owner, ListItemsInput{FollowUpOf: &second.ID})
+		require.NoError(t, err)
+		require.Len(t, res.Items, 1)
+		assert.Equal(t, secondFU.ID, res.Items[0].ID)
 
 		fu = approve(t, cur)
-		th, err := svc.ResolveEmailThread(ctx, ag, ResolveEmailThreadInput{ItemID: fu.ID, ConnectionID: "conn-1"})
+		// The sender's own read of our Message-ID (a person's, as N1's
+		// refresh); MockEmail reads nothing back at the send.
+		th, err := svc.ResolveEmailThread(ctx, owner, ResolveEmailThreadInput{ItemID: fu.ID, ConnectionID: "conn-1"})
 		require.NoError(t, err)
 		assert.Equal(t, EmailThread{ThreadID: "thread-1", InReplyTo: "<gmail-1@mail.gmail.com>", References: "<gmail-1@mail.gmail.com>"}, th)
 		_, err = svc.ResolveEmailThread(ctx, ag, ResolveEmailThreadInput{ItemID: fu.ID, ConnectionID: "conn-2"})
@@ -141,6 +154,16 @@ func TestPGStoreFollowUps(t *testing.T) {
 		none, err := st.ListThreadMessages(ctx, orgA, "thread-1", 0)
 		require.NoError(t, err)
 		assert.Empty(t, none, "another org reads nothing")
+		// RecordMessageRFC822ID writes the org's own message only.
+		require.NoError(t, st.RecordMessageRFC822ID(ctx, orgA, "gmail-2", "<other@org.example>"))
+		msgs, err = st.ListThreadMessages(ctx, orgB, "thread-1", 0)
+		require.NoError(t, err)
+		assert.Empty(t, msgs[1].Rfc822MessageID, "another org's write changed nothing")
+		require.NoError(t, st.RecordMessageRFC822ID(ctx, orgB, "gmail-2", "<gmail-2@mail.gmail.com>"))
+		require.NoError(t, st.RecordMessageRFC822ID(ctx, orgB, "gmail-2", "<later@x.example>"))
+		msgs, err = st.ListThreadMessages(ctx, orgB, "thread-1", 0)
+		require.NoError(t, err)
+		assert.Equal(t, "<gmail-2@mail.gmail.com>", msgs[1].Rfc822MessageID, "set once, while ''")
 	})
 
 	t.Run("a reply pauses the follow-ups still waiting, and flags the thread", func(t *testing.T) {

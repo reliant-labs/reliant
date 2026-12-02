@@ -157,13 +157,30 @@ func TestResolveEmailThread(t *testing.T) {
 			assert.Equal(t, "gmail-1", messageID)
 			return oursID, nil
 		}
-		th, err := f.svc.ResolveEmailThread(ctx(), agent, ResolveEmailThreadInput{ItemID: fu.ID})
+		_, err := f.svc.ResolveEmailThread(ctx(), agent, ResolveEmailThreadInput{ItemID: fu.ID})
+		require.ErrorIs(t, err, ErrThreadNotResolved, "an agent never reads Gmail for it")
+		assert.Zero(t, reads)
+		th, err := f.svc.ResolveEmailThread(ctx(), person, ResolveEmailThreadInput{ItemID: fu.ID})
 		require.NoError(t, err)
 		assert.Equal(t, EmailThread{ThreadID: "thread-1", InReplyTo: oursID, References: oursID}, th)
 		th2, err := f.svc.ResolveEmailThread(ctx(), agent, ResolveEmailThreadInput{ItemID: fu.ID})
-		require.NoError(t, err)
+		require.NoError(t, err, "stored now: the agent resolves it too")
 		assert.Equal(t, th, th2)
 		assert.Equal(t, 1, reads, "stored: read once")
+	})
+	t.Run("an older stored Message-ID when our newest is unknown", func(t *testing.T) {
+		f := newThreadFixture(t)
+		f.knowOurID(t)
+		fu := f.followUp(t, agent, f.sent.ID, 3, nil)
+		// A second email of ours in the thread, its Message-ID never read.
+		_, err := f.store.PutEmailMessages(ctx(), []*store.GtmEmailMessage{{
+			ID: "m2", OrgID: orgA, ItemID: f.sent.ID, GmailMessageID: "gmail-2", GmailThreadID: "thread-1",
+			Direction: string(EmailOutbound), SentAt: t0.Add(time.Hour), IngestedVia: string(IngestedViaSend),
+		}})
+		require.NoError(t, err)
+		th, err := f.svc.ResolveEmailThread(ctx(), agent, ResolveEmailThreadInput{ItemID: fu.ID})
+		require.NoError(t, err)
+		assert.Equal(t, EmailThread{ThreadID: "thread-1", InReplyTo: oursID, References: oursID}, th)
 	})
 	t.Run("a reply makes it a reply to the reply", func(t *testing.T) {
 		f := newThreadFixture(t)
@@ -182,7 +199,7 @@ func TestResolveEmailThread(t *testing.T) {
 		f := newThreadFixture(t)
 		fu := f.followUp(t, agent, f.sent.ID, 3, nil)
 		f.threads.MessageRFC822IDFunc = func(context.Context, string, string, string) (string, error) { return "", errors.New("gmail down") }
-		_, err := f.svc.ResolveEmailThread(ctx(), agent, ResolveEmailThreadInput{ItemID: fu.ID})
+		_, err := f.svc.ResolveEmailThread(ctx(), person, ResolveEmailThreadInput{ItemID: fu.ID})
 		require.ErrorIs(t, err, ErrThreadNotResolved)
 		other := Actor{UserID: "u-other", OrgID: orgA, Kind: ActorPerson}
 		f.threads.MessageRFC822IDFunc = func(context.Context, string, string, string) (string, error) {
@@ -197,6 +214,17 @@ func TestResolveEmailThread(t *testing.T) {
 		_, err = f.svc.ResolveEmailThread(ctx(), agent, ResolveEmailThreadInput{ItemID: fu.ID, ConnectionID: "conn-2"})
 		require.ErrorIs(t, err, ErrThreadMailbox)
 		_, err = f.svc.ResolveEmailThread(ctx(), agent, ResolveEmailThreadInput{ItemID: fu.ID, ConnectionID: "conn-1"})
+		require.NoError(t, err)
+		// No connection recorded: the first email's channel's, as N1's
+		// refresh reads it.
+		conn := "conn-ch"
+		ch := &store.GtmChannel{OrgID: orgA, Key: "mail", Name: "Mail", Mode: string(ChannelIntegrated), ConnectionID: &conn,
+			Status: string(ChannelActive), Revision: 1, CreatedAt: t0, UpdatedAt: t0}
+		require.NoError(t, f.store.CreateChannel(ctx(), ch))
+		f.store.items[f.sent.ID].GmailConnectionID, f.store.items[f.sent.ID].ChannelID = "", &ch.ID
+		_, err = f.svc.ResolveEmailThread(ctx(), agent, ResolveEmailThreadInput{ItemID: fu.ID, ConnectionID: "conn-2"})
+		require.ErrorIs(t, err, ErrThreadMailbox)
+		_, err = f.svc.ResolveEmailThread(ctx(), agent, ResolveEmailThreadInput{ItemID: fu.ID, ConnectionID: "conn-ch"})
 		require.NoError(t, err)
 
 		draft := f.emailItem(t, ItemDraft)
@@ -290,6 +318,9 @@ func TestPauseFollowUpsOnReply(t *testing.T) {
 	draft := f.followUp(t, agent, f.sent.ID, 3, nil)
 	approved := f.approve(t, f.followUp(t, agent, f.sent.ID, 7, nil))
 	chained := f.followUp(t, agent, draft.ID, 4, nil)
+	// A follow-up held by a send in progress is never touched.
+	held := f.approve(t, f.followUp(t, agent, f.sent.ID, 5, nil))
+	f.store.items[held.ID].ApprovalHash = "hold"
 	other := f.emailItem(t, ItemDraft)
 	unrelated := f.followUp(t, agent, other.ID, 2, nil)
 	f.threads.GetThreadFunc = func(context.Context, string, string, string) (GmailThread, error) { return gmailThread(reply), nil }
@@ -302,6 +333,8 @@ func TestPauseFollowUpsOnReply(t *testing.T) {
 		assert.Equal(t, it.Revision+1, got.Revision, "a paused card is void")
 	}
 	assert.Equal(t, string(ItemDraft), f.store.items[unrelated.ID].Status)
+	assert.Equal(t, string(ItemApproved), f.store.items[held.ID].Status, "held: not paused")
+	assert.Equal(t, held.Revision, f.store.items[held.ID].Revision)
 
 	// A person returns one to DRAFT; a refresh with no newer reply leaves it.
 	st := ItemDraft
@@ -397,4 +430,59 @@ func (f *fixture) approveItem(t *testing.T, it Item) Item {
 	out, err := f.svc.UpdateItem(ctx(), person, UpdateItemInput{ID: it.ID, ExpectedRevision: it.Revision, Status: &st})
 	require.NoError(t, err)
 	return out
+}
+
+// A chain sent in one thread, A then B (B follows A up, in thread) then C
+// (follows B up, waiting): a reply on either sent email pauses what waits
+// anywhere along it.
+func TestPauseFollowUpsOnReply_AcrossAThreadChain(t *testing.T) {
+	for _, on := range []string{"A", "B"} {
+		t.Run("reply recorded on "+on, func(t *testing.T) {
+			f := newThreadFixture(t)
+			a := f.sent
+			b := f.followUp(t, agent, a.ID, 3, nil)
+			// B went out in A's thread.
+			sentAt := t0.Add(time.Hour)
+			rb := f.store.items[b.ID]
+			rb.Status, rb.GmailMessageID, rb.GmailThreadID, rb.SentAt, rb.SentBy = string(ItemSent), "gmail-b", "thread-1", &sentAt, "u-person"
+			c := f.followUp(t, agent, b.ID, 4, nil)
+			waitingOnA := f.followUp(t, agent, a.ID, 9, nil)
+			target := map[string]string{"A": a.ID, "B": b.ID}[on]
+			paused, err := f.svc.(*service).pauseFollowUpsOnReply(ctx(), orgA, target)
+			require.NoError(t, err)
+			assert.ElementsMatch(t, []string{c.ID, waitingOnA.ID}, paused)
+			assert.Equal(t, string(ItemPaused), f.store.items[c.ID].Status)
+			assert.Equal(t, string(ItemSent), f.store.items[b.ID].Status, "a sent email is never paused")
+		})
+	}
+}
+
+// headersEmail is an Email that reads back what it sent (SentHeadersReader),
+// as internal/gtm/email's Gmail does.
+type headersEmail struct {
+	*MockEmail
+	reads int
+}
+
+func (e *headersEmail) SentHeaders(_ context.Context, _ Actor, _ EmailRun, messageID string) (SentHeaders, error) {
+	e.reads++
+	return SentHeaders{From: "u-person@acme.dev", MessageID: "<" + messageID + "@mail.gmail.com>"}, nil
+}
+
+// The send reads its own Message-ID back through the send's run, so an
+// agent's follow-up in thread resolves with no one reading Gmail first.
+func TestSendItemEmail_RecordsItsMessageID(t *testing.T) {
+	f := newThreadFixture(t)
+	em := &headersEmail{MockEmail: &MockEmail{SendFunc: func(context.Context, Actor, EmailRun, EmailMessage) (SendResult, error) {
+		return SendResult{MessageID: "gmail-7", ThreadID: "thread-7"}, nil
+	}}}
+	f.svc = New(Deps{Store: f.store, Gate: allowGate(orgA, orgB), Clock: &MockClock{NowFunc: func() time.Time { return f.now }}, Email: em, Threads: f.threads})
+	first := f.emailItem(t, ItemApproved)
+	_, err := f.svc.SendItemEmail(ctx(), agent, f.send(first))
+	require.NoError(t, err)
+	assert.Equal(t, 1, em.reads)
+	fu := f.followUp(t, agent, first.ID, 2, nil)
+	th, err := f.svc.ResolveEmailThread(ctx(), agent, ResolveEmailThreadInput{ItemID: fu.ID})
+	require.NoError(t, err)
+	assert.Equal(t, EmailThread{ThreadID: "thread-7", InReplyTo: "<gmail-7@mail.gmail.com>", References: "<gmail-7@mail.gmail.com>"}, th)
 }

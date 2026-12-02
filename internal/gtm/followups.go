@@ -343,7 +343,11 @@ func (s *service) sendThread(ctx context.Context, actor Actor, row *store.GtmIte
 	if ItemStatus(parent.Status) != ItemSent || parent.GmailThreadID == "" {
 		return EmailThread{}, ErrFollowUpParentNotSent
 	}
-	if parent.GmailConnectionID != "" && connectionID != parent.GmailConnectionID {
+	// The mailbox the first email went out from, as N1's refresh reads it
+	// (threadConnection): its recorded connection, else its channel's. ""
+	// (the sender's default connection, unrecorded) cannot be compared.
+	conn := s.threadConnection(ctx, org, parent)
+	if conn != "" && connectionID != conn {
 		return EmailThread{}, ErrThreadMailbox
 	}
 	if row.EmailSubject != ReplySubject(parent.EmailSubject) {
@@ -356,11 +360,16 @@ func (s *service) sendThread(ctx context.Context, actor Actor, row *store.GtmIte
 	if len(msgs) == 0 {
 		return EmailThread{}, ErrThreadNotResolved
 	}
+	// Our newest message's Message-ID, unknown (an email sent before the
+	// send read it back, never refreshed since): read from Gmail as N1's
+	// refresh reads, by the person who sent it only (a Person actor, their
+	// own mailbox). Anyone else, an agent included, falls back to the
+	// newest stored Message-ID below.
 	last := msgs[len(msgs)-1]
 	if last.Rfc822MessageID == "" && fetch && s.threads != nil &&
-		EmailDirection(last.Direction) == EmailOutbound && refreshesAsSender(parent, actor) {
+		EmailDirection(last.Direction) == EmailOutbound && actor.Person() && refreshesAsSender(parent, actor) {
 		readCtx, cancel := context.WithTimeout(ctx, threadReadTimeout)
-		id, err := s.threads.MessageRFC822ID(readCtx, actor.UserID, parent.GmailConnectionID, last.GmailMessageID)
+		id, err := s.threads.MessageRFC822ID(readCtx, actor.UserID, conn, last.GmailMessageID)
 		cancel()
 		if err != nil {
 			s.log.WarnContext(ctx, "gtm: reading a sent email's Message-ID failed", "item_id", row.ID, "gmail_message_id", last.GmailMessageID, "error", err)

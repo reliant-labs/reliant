@@ -586,6 +586,24 @@ type SentFromReader interface {
 	SentFrom(ctx context.Context, actor Actor, run EmailRun, messageID string) (string, error)
 }
 
+// SentHeaders is what SentHeadersReader reads back of a sent message.
+type SentHeaders struct {
+	// From is the From it went out with, a bare lower-cased address.
+	From string
+	// MessageID is its Message-ID header; "" when Gmail's copy has none.
+	MessageID string
+}
+
+// SentHeadersReader is SentFromReader's read returning the Message-ID too,
+// in one call (internal/gtm/email's Gmail). SendItemEmail reads every sent
+// message back with it, after SENT is recorded, through the send's own run
+// and connection (the run-owner check Send makes, not a person's ForUser
+// read), so a follow-up in thread can reply to the message without anyone
+// reading the thread from Gmail first.
+type SentHeadersReader interface {
+	SentHeaders(ctx context.Context, actor Actor, run EmailRun, messageID string) (SentHeaders, error)
+}
+
 // Store is GTM's persistence, over the generated internal/store entities.
 // NewStore is the implementation over the ORM.
 //

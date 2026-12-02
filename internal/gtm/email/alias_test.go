@@ -146,7 +146,7 @@ type getExecutor struct {
 
 func (e *getExecutor) get(_ context.Context, call httpaction.ExecutorCall) (*httpaction.Result, error) {
 	e.params = call.Params
-	return &httpaction.Result{StatusCode: 200, Data: map[string]any{"id": "gmail-msg-1", "from": e.from}}, nil
+	return &httpaction.Result{StatusCode: 200, Data: map[string]any{"id": "gmail-msg-1", "from": e.from, "message_id": " <sent@mail.gmail.com> "}}, nil
 }
 
 func TestGmailSentFrom(t *testing.T) {
@@ -163,6 +163,10 @@ func TestGmailSentFrom(t *testing.T) {
 	from, err := reader.SentFrom(context.Background(), agent, run, "18c2f4a1b9e3d7f0")
 	require.NoError(t, err)
 	assert.Equal(t, "founder@example.com", from)
+	// The same read returns the Message-ID a follow-up in thread replies to.
+	h, err := g.(gtm.SentHeadersReader).SentHeaders(context.Background(), agent, run, "18c2f4a1b9e3d7f0")
+	require.NoError(t, err)
+	assert.Equal(t, gtm.SentHeaders{From: "founder@example.com", MessageID: "<sent@mail.gmail.com>"}, h)
 	assert.Equal(t, "metadata", get.params["format"])
 	assert.Equal(t, "conn-work", get.params["connection"])
 
