@@ -41,7 +41,7 @@ import {
 } from "../kit";
 import { LineageGraph } from "./LineageGraph";
 import { useRunNames } from "./ModelPage";
-import { checkpointLink, fmtGB, fmtParams, gateTone, gateWord, provenance, shortDigest, SOURCE_LABEL, versionOf } from "./modelsModel";
+import { byWho, checkpointLink, fmtGB, fmtParams, gateTone, gateWord, provenance, shortDigest, SOURCE_LABEL, versionOf } from "./modelsModel";
 import { AliasHistory, GateChecks, VersionLink } from "./parts";
 
 /** The version's events (registration, alias moves), newest first, with the hook each emits. */
@@ -119,16 +119,25 @@ export function VersionPage({ modelId, versionId }: { modelId: string; versionId
                     sub: gateWord(v.gateStatus),
                     hero: true,
                   },
-                  { label: "Serving", value: v.serving.length ? `${Math.round(prodShare * 100)}% of prod` : "not serving", sub: v.serving.length ? `${v.serving.length} ${v.serving.length === 1 ? "revision" : "revisions"}` : undefined },
-                  { label: "Size", value: fmtGB(c?.sizeBytes ?? 0n), sub: `${c?.shards ?? 0} shards · ${c?.dtype ?? "—"}` },
-                  { label: "Parameters", value: fmtParams(c?.paramsTotal ?? 0n), sub: `${fmtInt(c?.contextLength)} context · ${c?.layers ?? 0} layers` },
+                  {
+                    label: "Serving",
+                    value: !v.serving.length ? "not serving" : prodShare > 0 ? `${Math.round(prodShare * 100)}% of prod` : [...new Set(v.serving.map((s) => s.env))].join(", "), sub: v.serving.length ? `${v.serving.length} ${v.serving.length === 1 ? "revision" : "revisions"}` : undefined },
+                  c
+                    ? { label: "Size", value: fmtGB(c.sizeBytes), sub: `${c.shards} shards · ${c.dtype || "—"}` }
+                    : { label: "Size", value: "not recorded", sub: "no model card" },
+                  c
+                    ? { label: "Parameters", value: fmtParams(c.paramsTotal), sub: `${fmtInt(c.contextLength)} context · ${c.layers} layers` }
+                    : { label: "Digest", value: <span className="font-mono text-code">{shortDigest(v.digest)}</span>, sub: "ModelPack manifest" },
                   { label: "Cost to serve", value: cheapest ? `${fmtUsd(cheapest.usdPerMillionTokens)} / 1M tok` : "—", sub: cheapest ? `${cheapest.hardware}, in ${cheapest.serviceId}` : "not serving" },
-                  { label: "Created", value: fmtAgo(tsMs(v.createdAt), now), sub: `${SOURCE_LABEL[v.source] ?? "unknown"} by ${v.createdBy}` },
+                  { label: "Created", value: fmtAgo(tsMs(v.createdAt), now), sub: `${SOURCE_LABEL[v.source] ?? "unknown"}${byWho(v.createdBy)}` },
                 ]}
               />
 
               <Grid cols={2}>
                 <Panel title="Model card" testId="ml-version-card">
+                  {!c ? (
+                    <EmptyNote>No model card recorded. The release ledger records this version by its ModelPack digest; its card and files are not read yet.</EmptyNote>
+                  ) : (
                   <FactList
                     columns={1}
                     facts={[
@@ -162,6 +171,7 @@ export function VersionPage({ modelId, versionId }: { modelId: string; versionId
                       { label: "Signatures · SBOM", value: <span className="text-ink-muted">not attached (OCI referrers)</span> },
                     ]}
                   />
+                  )}
                   {(c?.trainingData || c?.intendedUse) && (
                     <div className="mt-3 space-y-1 text-meta text-ink-muted">
                       {c?.trainingData && <p><span className="text-ink">Training data.</span> {c.trainingData}</p>}

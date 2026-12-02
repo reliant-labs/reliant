@@ -75,7 +75,7 @@ function ServiceSection({ service, now }: { service: MlInferenceService; now: nu
         <dl className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-6">
           <Figure label="TTFT p95" value={millis(service.ttftP95Ms)} />
           <Figure label="Queue wait p95" value={millis(service.queueWaitP95Ms)} />
-          <Figure label="Tokens / s" value={Math.round(service.tokensPerSecond).toLocaleString()} />
+          <Figure label="Tokens / s" value={Number.isFinite(service.tokensPerSecond) ? Math.round(service.tokensPerSecond).toLocaleString() : "—"} />
           <Figure label="Replicas" value={String(service.replicas)} />
           <Figure label="Accelerator use" value={percent(service.acceleratorUtilizationPercent)} />
           <Figure label="KV cache" value={percent(service.kvCacheUsagePercent)} />

@@ -21,8 +21,10 @@ import {
   Chip,
   EmptyNote,
   fmtAgo,
-  fmtCompact,
   fmtPct,
+  fmtRps,
+  has,
+  NOT_COLLECTED,
   Grid,
   KpiStrip,
   MlLink,
@@ -37,7 +39,7 @@ import {
 } from "../kit";
 import { cellTone, fmtCi, fmtDeltaPt, fmtScore } from "../Evals/evalsModel";
 import { LineageGraph } from "./LineageGraph";
-import { aliasOf, checkpointLink, fmtGB, fmtParams, gateTone, gateWord, provenance, scorecard, shareIn, shortDigest, SOURCE_LABEL, versionOf } from "./modelsModel";
+import { aliasOf, byWho, checkpointLink, fmtGB, fmtParams, gateTone, gateWord, provenance, scorecard, shareIn, shortDigest, SOURCE_LABEL, versionOf } from "./modelsModel";
 import { AliasHistory, GateChecks, VersionLink } from "./parts";
 
 function dataOf<T>(q: UseQueryResult<MlOutcome<T>, unknown>): T | undefined {
@@ -84,10 +86,10 @@ export function ModelPage({ modelId }: { modelId: string }) {
                   {
                     label: "production",
                     value: prod ? <VersionLink versionId={prod.versionId} /> : "—",
-                    sub: prod ? `${prod.env} · moved ${fmtAgo(tsMs(prod.movedAt), now)} by ${prod.movedBy}` : "no version",
+                    sub: prod ? `${prod.env} · moved ${fmtAgo(tsMs(prod.movedAt), now)}${byWho(prod.movedBy)}` : "no version",
                     hero: true,
                   },
-                  { label: "staging", value: staging ? <VersionLink versionId={staging.versionId} /> : "—", sub: staging ? `${staging.env} · moved ${fmtAgo(tsMs(staging.movedAt), now)} by ${staging.movedBy}` : "no version" },
+                  { label: "staging", value: staging ? <VersionLink versionId={staging.versionId} /> : "—", sub: staging ? `${staging.env} · moved ${fmtAgo(tsMs(staging.movedAt), now)}${byWho(staging.movedBy)}` : "no version" },
                   {
                     label: "candidate",
                     value: cand?.subject ? <SubjectLink subject={cand.subject} /> : "—",
@@ -96,7 +98,7 @@ export function ModelPage({ modelId }: { modelId: string }) {
                     href: cand ? mlHref("evals", ["runs", cand.evalRunId]) : undefined,
                   },
                   { label: "Versions", value: `${m.versionCount}`, sub: `latest ${versionOf(m.latestVersionId)}` },
-                  { label: "Serving", value: `${fmtCompact(m.servingRps)} rps`, sub: `${m.servingServices} services`, href: mlHref("inference") },
+                  { label: "Serving", value: has(m.servingRps) ? `${fmtRps(m.servingRps)} rps` : NOT_COLLECTED, sub: `${m.servingServices} ${m.servingServices === 1 ? "service" : "services"}`, href: mlHref("inference") },
                 ]}
               />
 
@@ -111,7 +113,7 @@ export function ModelPage({ modelId }: { modelId: string }) {
                       key: "v",
                       header: "Version",
                       render: (v) => (
-                        <span className="inline-flex items-center gap-1.5" title={`${SOURCE_LABEL[v.source] ?? "unknown"} ${fmtAgo(tsMs(v.createdAt), now)} by ${v.createdBy}`}>
+                        <span className="inline-flex items-center gap-1.5" title={`${SOURCE_LABEL[v.source] ?? "unknown"} ${fmtAgo(tsMs(v.createdAt), now)}${byWho(v.createdBy)}`}>
                           <VersionLink versionId={v.id} />
                           {v.aliases.map((a) => (
                             <Chip key={a}>{a}</Chip>
@@ -124,7 +126,7 @@ export function ModelPage({ modelId }: { modelId: string }) {
                     { key: "base", header: "Base", render: (v) => <Base v={v} /> },
                     { key: "params", header: "Params", numeric: true, render: (v) => fmtParams(v.card?.paramsTotal ?? 0n) },
                     { key: "dtype", header: "dtype", render: (v) => v.card?.dtype ?? "—" },
-                    { key: "size", header: "Size", numeric: true, render: (v) => fmtGB(v.card?.sizeBytes ?? 0n), sort: (v) => Number(v.card?.sizeBytes ?? 0n) },
+                    { key: "size", header: "Size", numeric: true, render: (v) => (v.card?.sizeBytes ? fmtGB(v.card.sizeBytes) : "—"), sort: (v) => Number(v.card?.sizeBytes ?? 0n) },
                     {
                       key: "gate",
                       header: "Gate",
@@ -147,6 +149,11 @@ export function ModelPage({ modelId }: { modelId: string }) {
                   testId="ml-model-scorecard"
                   actions={suite ? <MlLink href={mlHref("evals", [], { suite: suite.id })} className="text-meta">Matrix</MlLink> : undefined}
                 >
+                  {!suite ? (
+                    <div className="px-4">
+                      <EmptyNote>No eval suite scores this model yet.</EmptyNote>
+                    </div>
+                  ) : (
                   <MlRead query={matrix} what="eval matrix">
                     {() =>
                       cand ? (
@@ -185,6 +192,7 @@ export function ModelPage({ modelId }: { modelId: string }) {
                       )
                     }
                   </MlRead>
+                  )}
                   {cand && Number.isFinite(cand.judgeWinRate) && (
                     <p className="border-t border-border-subtle px-4 py-2 text-meta text-ink-muted">
                       LLM judge prefers the candidate on {fmtPct(cand.judgeWinRate)} of support tickets (gpt-4o, rubric v3). Online metrics appear once it serves.
@@ -207,6 +215,7 @@ export function ModelPage({ modelId }: { modelId: string }) {
                                 <span className="font-normal text-ink-muted">←</span>
                                 <VersionLink versionId={p.versionId} />
                               </h3>
+                              {p.action && (
                               <Button
                                 variant="outline"
                                 size="sm"
@@ -216,10 +225,17 @@ export function ModelPage({ modelId }: { modelId: string }) {
                               >
                                 Promote → {p.env}
                               </Button>
+                              )}
                             </div>
                             <GateChecks checks={p.checks} />
                             <p className="text-meta text-ink-muted">
-                              {p.canPromote ? `Promote ${p.action}.` : failing.length ? `Blocked by ${failing.length} ${failing.length === 1 ? "check" : "checks"}. Promote ${p.action} once they pass.` : p.action}
+                              {!p.action
+                                ? "The gates the live promotion recorded."
+                                : p.canPromote
+                                  ? `Promote ${p.action}.`
+                                  : failing.length
+                                    ? `Blocked by ${failing.length} ${failing.length === 1 ? "check" : "checks"}. Promote ${p.action} once they pass.`
+                                    : p.action}
                             </p>
                           </section>
                         );
