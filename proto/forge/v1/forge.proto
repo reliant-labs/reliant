@@ -270,6 +270,20 @@ message ServiceOptions {
   // skipped. Each mutating rpc still needs (forge.v1.method).mcp_mutating to
   // be served.
   optional bool mcp = 8;
+
+  // The name forge derives every per-service generated name from, in place
+  // of the service's own proto name: the handler package and directory
+  // (internal/handlers/<pkg>/), its mock, the composition field and
+  // accessor, the runtime component name, the frontend hooks file, the
+  // observability dashboard and the MCP tool names. A PascalCase identifier,
+  // with or without the "Service" suffix ("EngineRun" and
+  // "EngineRunService" mean the same). Set it to let two services that share
+  // a short name in different proto packages (acme.v1.RunService,
+  // acme.engine.v1.RunService) coexist. The wire contract is untouched: the
+  // proto service name, its procedures and the generated Connect and
+  // protobuf-es identifiers keep the proto name. Unset, everything derives
+  // from the proto name.
+  string codegen_name = 9;
 }
 
 // ServiceVisibility determines how a service is exposed.
