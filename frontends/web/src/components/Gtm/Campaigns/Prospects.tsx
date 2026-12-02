@@ -12,7 +12,8 @@
  *   - sets their status here (SetCampaignContactStatus, each on the revision
  *     read). DRAFTED, SENT and REPLIED move by themselves, as items are
  *     drafted, sent and answered, so a person sets only New, Researched,
- *     Meeting and Not a fit;
+ *     Meeting and Not a fit. Any it could not set stay picked, each named
+ *     with why;
  *   - asks an agent to research them (a chat with researchProspectsPrompt,
  *     unsent): it records what it finds and marks each Researched or Not a
  *     fit, and drafts nothing.
@@ -21,10 +22,12 @@
  * is ImportContactsCSV, a person's act: at most 1000 rows, previewed here
  * before anything is sent, then each refused row shown with its line and why.
  * Deleting a contact (DeleteContact, a person's act) can also suppress its
- * address; when an item held by a send in doubt still names the address, the
- * server suppresses it anyway and says which items, to resolve.
+ * address; an item held by a send in doubt is frozen and keeps the address,
+ * so the server then suppresses it anyway and says which items: each opens
+ * here, to resolve.
  */
 
+import { ConnectError } from "@connectrpc/connect";
 import { useQueryClient } from "@tanstack/react-query";
 import { ChevronDown, FileUp, Search, Trash2, UserPlus } from "lucide-react";
 import { useMemo, useState } from "react";
@@ -39,8 +42,10 @@ import Textarea from "@/components/forge-ui/textarea";
 import type { GtmCampaign } from "@/gen/reliant/v1/gtm_pb";
 import { GtmProspectOutcome, GtmProspectStatus, type GtmContact, type ImportContactsCSVResponse } from "@/gen/reliant/v1/gtm_prospects_pb";
 import {
+  gtmServiceKeys,
   useAddContactsToCampaign,
   useDeleteContact,
+  useGetItem,
   useImportContactsCSV,
   useListCampaigns,
   useListContacts,
@@ -54,15 +59,16 @@ import { useAskAgent } from "../shared/AskAgentButton";
 import { useGtmOrgId } from "../shared/GtmShell";
 import { ItemDialog } from "../shared/ItemDialog";
 import { ProspectStatusBadge, prospectStatusLabel } from "../shared/ui";
-import { reportGtmWriteError, useGtmWriteError } from "../shared/writes";
+import { isRevisionConflict, refusalMessage, useGtmWriteError } from "../shared/writes";
 
 type Row = GtmContact & Record<string, unknown>;
 
 /** The statuses a person sets; DRAFTED, SENT and REPLIED follow the items. */
 export const PERSON_STATUSES = [GtmProspectStatus.NEW, GtmProspectStatus.RESEARCHED, GtmProspectStatus.MEETING, GtmProspectStatus.NOT_A_FIT] as const;
 
-/** ImportContactsCSV's limit, and the columns it reads. */
+/** ImportContactsCSV's limits (rows, and UTF-8 bytes), and the columns it reads. */
 export const CSV_MAX_ROWS = 1000;
+export const CSV_MAX_BYTES = 2_000_000;
 export const CSV_COLUMNS = ["email", "name", "title", "company", "domain", "website", "linkedin_url", "segment", "notes"] as const;
 
 export const RESEARCH_CHAT_OPENED = "Chat opened: send the prompt to research the picked prospects";
@@ -99,6 +105,7 @@ export function ProspectsPanel({ campaign }: { campaign: GtmCampaign }) {
       return next;
     });
   const allShownPicked = shown.length > 0 && shown.every((c) => picked.has(c.id));
+  const someShownPicked = !allShownPicked && shown.some((c) => picked.has(c.id));
 
   const addTo = useAddContactsToCampaign({
     onSuccess: (res, req) => {
@@ -208,16 +215,21 @@ export function ProspectsPanel({ campaign }: { campaign: GtmCampaign }) {
       </div>
 
       <div className="flex flex-wrap items-center gap-2 rounded-lg border border-border bg-surface-sunken px-3 py-2 text-sm" role="toolbar" aria-label="Picked prospects" data-testid="gtm-prospects-bulk">
-        <label className="flex items-center gap-2 text-ink-muted">
+        <span className="flex items-center gap-2 text-ink-muted">
           <input
+            ref={(el) => {
+              if (el) el.indeterminate = someShownPicked;
+            }}
             type="checkbox"
             className="size-4 accent-ink"
             checked={allShownPicked}
+            aria-checked={someShownPicked ? "mixed" : allShownPicked}
             onChange={() => setPicked(allShownPicked ? new Set() : new Set(shown.map((c) => c.id)))}
             disabled={shown.length === 0}
+            aria-label="Pick all shown prospects"
           />
-          {picked.size ? `${picked.size} picked` : "Pick all"}
-        </label>
+          <span aria-live="polite">{picked.size ? `${picked.size} picked` : "Pick all"}</span>
+        </span>
         <div className="ml-auto flex flex-wrap gap-2">
           <DropdownMenu
             align="right"
@@ -249,7 +261,7 @@ export function ProspectsPanel({ campaign }: { campaign: GtmCampaign }) {
                 researchProspectsPrompt({
                   campaignId: campaign.id,
                   campaignName: campaign.name,
-                  contacts: pickedRows.map((c) => ({ id: c.id, name: c.name || c.email, company: c.accountName })),
+                  contacts: pickedRows.map((c) => ({ id: c.id, name: c.name })),
                 }),
               )
             }
@@ -270,7 +282,7 @@ export function ProspectsPanel({ campaign }: { campaign: GtmCampaign }) {
       />
       {contactsQ.data?.nextPageToken && <p className="text-sm text-ink-muted">Showing the first 200 prospects.</p>}
 
-      {statusTo !== null && <StatusDialog campaignId={campaign.id} status={statusTo} contacts={pickedRows} onClose={() => setStatusTo(null)} onDone={() => setPicked(new Set())} />}
+      {statusTo !== null && <StatusDialog campaignId={campaign.id} status={statusTo} contacts={pickedRows} onClose={() => setStatusTo(null)} onDone={(failedIds) => setPicked(new Set(failedIds))} />}
       {adding && <AddContactsDialog campaign={campaign} inCampaign={new Set(contacts.map((c) => c.id))} onClose={() => setAdding(false)} />}
       {importing && <ImportDialog campaign={campaign} onClose={() => setImporting(false)} />}
       {deleting && (
@@ -292,31 +304,50 @@ export function ProspectsPanel({ campaign }: { campaign: GtmCampaign }) {
   );
 }
 
-/** Sets the picked contacts' status, each on the revision read; a refused one is said, and the rest still move. */
-function StatusDialog({ campaignId, status, contacts, onClose, onDone }: { campaignId: string; status: GtmProspectStatus; contacts: GtmContact[]; onClose: () => void; onDone: () => void }) {
+/** Why one contact's write was refused, in a line: a conflict, a refusal's own words, or the error's message. */
+function failureLine(error: unknown): string {
+  if (isRevisionConflict(error)) return "It changed since this page read it: try again on the current version.";
+  if (error instanceof ConnectError) return refusalMessage(error) ?? (error.rawMessage || "The change failed.");
+  return error instanceof Error && error.message ? error.message : "The change failed.";
+}
+
+/**
+ * Sets the picked contacts' status, each on the revision read. The rest still
+ * move when one is refused; then the dialog stays open, names each refused
+ * contact and why, and leaves only those picked (onDone), to try again.
+ */
+function StatusDialog({ campaignId, status, contacts, onClose, onDone }: { campaignId: string; status: GtmProspectStatus; contacts: GtmContact[]; onClose: () => void; onDone: (failedIds: string[]) => void }) {
   const orgId = useGtmOrgId();
   const client = useQueryClient();
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
+  const [failures, setFailures] = useState<{ id: string; name: string; why: string }[]>([]);
   const set = useSetCampaignContactStatus();
   const movable = contacts.filter((c) => c.campaign && c.campaign.status !== status);
+  const already = contacts.filter((c) => c.campaign && c.campaign.status === status).length;
+  const outside = contacts.filter((c) => !c.campaign).length;
   const run = async () => {
     setBusy(true);
     let moved = 0;
-    let firstError: unknown = null;
+    const failed: { id: string; name: string; why: string }[] = [];
     for (const c of movable) {
       try {
         await set.mutateAsync({ orgId, campaignId, contactId: c.id, expectedRevision: c.campaign!.revision, status, reason: reason.trim() });
         moved++;
       } catch (e) {
-        firstError ??= e;
+        failed.push({ id: c.id, name: c.name || c.email || c.id, why: failureLine(e) });
       }
     }
     setBusy(false);
-    if (firstError) reportGtmWriteError(client, firstError);
     if (moved) toast.success(`${moved} set to ${prospectStatusLabel(status)}`);
-    onDone();
-    onClose();
+    onDone(failed.map((f) => f.id));
+    if (failed.length === 0) {
+      onClose();
+      return;
+    }
+    // Read the contacts again, so a retry sends each one's current revision.
+    void client.invalidateQueries({ queryKey: gtmServiceKeys.all });
+    setFailures(failed);
   };
   return (
     <Modal
@@ -337,7 +368,22 @@ function StatusDialog({ campaignId, status, contacts, onClose, onDone }: { campa
       }
     >
       <div className="space-y-3 text-sm">
-        {movable.length < contacts.length && <p className="text-ink-muted">{contacts.length - movable.length} already at {prospectStatusLabel(status)}: left as they are.</p>}
+        {failures.length > 0 && (
+          <div className="space-y-1 rounded-lg border border-danger-border bg-danger-surface px-3 py-2 text-danger-ink" role="alert" data-testid="gtm-status-failed">
+            <p className="font-medium">
+              {failures.length === 1 ? "1 prospect was" : `${failures.length} prospects were`} not set to {prospectStatusLabel(status)}; {failures.length === 1 ? "it is" : "they are"} still picked:
+            </p>
+            <ul className="list-disc space-y-0.5 pl-5" aria-label="Not set">
+              {failures.map((f) => (
+                <li key={f.id}>
+                  <span className="font-medium">{f.name}</span>: {f.why}
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+        {already > 0 && <p className="text-ink-muted">{already} already at {prospectStatusLabel(status)}: left as they are.</p>}
+        {outside > 0 && <p className="text-ink-muted">{outside} not in this campaign: left out.</p>}
         <label className="block space-y-1">
           <span className="text-ink-muted">{status === GtmProspectStatus.NOT_A_FIT ? "Why not a fit (optional)" : "Note (optional)"}</span>
           <Textarea value={reason} onChange={(e) => setReason(e.target.value)} rows={2} maxLength={2000} aria-label="Reason" />
@@ -416,67 +462,149 @@ function AddContactsDialog({ campaign, inCampaign, onClose }: { campaign: GtmCam
   );
 }
 
-/** A CSV as rows of fields (RFC 4180: quoted fields, "" for a quote); a stray quote is an error. */
-export function parseCsv(text: string): { rows: string[][]; error?: string } {
-  const rows: string[][] = [];
-  let row: string[] = [];
-  let field = "";
-  let quoted = false;
-  let i = 0;
+export interface ParsedCsv {
+  rows: string[][];
+  /** Each row's first line in the file (1-based), as the server's csv.Reader.FieldPos counts it. */
+  lines: number[];
+  /** The first malformed spot, naming its line; reading stops there, as the server's does. */
+  error?: string;
+}
+
+const REQUOTE = 'Quote the whole field and double each quote inside it ("").';
+
+/**
+ * A CSV read as the server's Go encoding/csv reads it (no LazyQuotes): a
+ * field that starts with a quote is quoted, "" inside it is a quote, and only
+ * a comma or the end of the line or file may follow its closing quote; a
+ * quote anywhere in an unquoted field is an error. \r\n ends a line as \n
+ * does (a lone \r is text, and one at the very end is dropped), an empty line
+ * is skipped, and lines are counted as they sit in the file, so a quoted
+ * field spanning two lines moves every later row's line down.
+ */
+export function parseCsv(text: string): ParsedCsv {
   const src = text.replace(/^\uFEFF/, "");
-  while (i < src.length) {
-    const ch = src[i]!;
-    if (quoted) {
-      if (ch === '"' && src[i + 1] === '"') {
-        field += '"';
-        i += 2;
-        continue;
+  const n = src.length;
+  const rows: string[][] = [];
+  const lines: number[] = [];
+  let line = 1;
+  let i = 0;
+  // The length of the line ending at `at` (\n or \r\n), or 0.
+  const eol = (at: number) => (src[at] === "\n" ? 1 : src[at] === "\r" && src[at + 1] === "\n" ? 2 : 0);
+  const atEnd = (at: number) => at >= n || (at === n - 1 && src[at] === "\r");
+  const fail = (why: string): ParsedCsv => ({ rows, lines, error: `Line ${line}: ${why}` });
+  while (!atEnd(i)) {
+    const blank = eol(i);
+    if (blank) {
+      i += blank;
+      line++;
+      continue;
+    }
+    const start = line;
+    const row: string[] = [];
+    for (;;) {
+      if (src[i] === '"') {
+        let field = "";
+        i++;
+        for (;;) {
+          if (i >= n) return fail("a quoted field is never closed.");
+          if (src[i] === '"') {
+            if (src[i + 1] !== '"') break;
+            field += '"';
+            i += 2;
+            continue;
+          }
+          const k = eol(i);
+          // Go moves to the next line only once it has text: a field left
+          // open at the end is reported on the last line that does.
+          if (k && i + k < n) line++;
+          field += k ? "\n" : src[i];
+          i += k || 1;
+        }
+        i++;
+        row.push(field);
+        if (atEnd(i)) {
+          i = n;
+          break;
+        }
+        if (src[i] === ",") {
+          i++;
+          continue;
+        }
+        const k = eol(i);
+        if (!k) return fail(`text after a closing quote. ${REQUOTE}`);
+        i += k;
+        line++;
+        break;
       }
-      if (ch === '"') {
-        quoted = false;
+      let j = i;
+      while (j < n && src[j] !== "," && !eol(j)) j++;
+      const field = j >= n ? src.slice(i, j).replace(/\r$/, "") : src.slice(i, j);
+      if (field.includes('"')) return fail(`a quote inside a field that does not start with one. ${REQUOTE}`);
+      row.push(field);
+      i = j;
+      if (src[i] === ",") {
         i++;
         continue;
       }
-      field += ch;
-      i++;
-      continue;
+      if (i < n) {
+        i += eol(i);
+        line++;
+      }
+      break;
     }
-    if (ch === '"') {
-      if (field !== "") return { rows, error: `line ${rows.length + 1}: a quote inside an unquoted field` };
-      quoted = true;
-    } else if (ch === ",") {
-      row.push(field);
-      field = "";
-    } else if (ch === "\n" || ch === "\r") {
-      if (ch === "\r" && src[i + 1] === "\n") i++;
-      row.push(field);
-      rows.push(row);
-      row = [];
-      field = "";
-    } else field += ch;
-    i++;
-  }
-  if (quoted) return { rows, error: "a quoted field is never closed" };
-  if (field !== "" || row.length > 0) {
-    row.push(field);
     rows.push(row);
+    lines.push(start);
   }
-  return { rows: rows.filter((r) => !(r.length === 1 && r[0]!.trim() === "")) };
+  return { rows, lines };
+}
+
+/** The UTF-8 size of a string, as the server measures the file. */
+export function utf8Bytes(s: string): number {
+  let bytes = 0;
+  for (let i = 0; i < s.length; i++) {
+    const c = s.charCodeAt(i);
+    if (c < 0x80) bytes += 1;
+    else if (c < 0x800) bytes += 2;
+    else if (c >= 0xd800 && c <= 0xdbff && i + 1 < s.length) {
+      bytes += 4;
+      i++;
+    } else bytes += 3;
+  }
+  return bytes;
+}
+
+export const csvTooBig = (bytes: number) => `The file is ${(bytes / 1_000_000).toFixed(1)} MB: at most 2 MB (${CSV_MAX_BYTES.toLocaleString("en-US")} bytes) in one import.`;
+
+/** "Lines 4, 7 and 9", the first few only. */
+function lineList(lines: number[]): string {
+  const shown = lines.slice(0, 5);
+  const more = lines.length - shown.length;
+  if (more > 0) return `Lines ${shown.join(", ")} and ${more} more`;
+  return shown.length === 1 ? `Line ${shown[0]}` : `Lines ${shown.slice(0, -1).join(", ")} and ${shown.at(-1)}`;
 }
 
 export interface CsvPreview {
   header: string[];
   rows: string[][];
+  /** Each row's first line in the file (the header is line 1). */
+  lines: number[];
   /** Why the file would be refused whole; empty when it can go. */
   problems: string[];
+  /** Rows the server would refuse alone; the rest still import. */
+  warnings: string[];
 }
 
-/** What ImportContactsCSV would make of the file, checked here first: its columns, its row count and each row's width. */
+/** What ImportContactsCSV would make of the file, checked here first: its size, its columns, its row count, each row's width, and each row's email or name. */
 export function previewCsv(text: string): CsvPreview {
-  const { rows, error } = parseCsv(text);
+  const bytes = utf8Bytes(text);
+  // Refused whole by its size: not worth reading here.
+  if (bytes > CSV_MAX_BYTES) return { header: [], rows: [], lines: [], problems: [csvTooBig(bytes)], warnings: [] };
+  const { rows, lines, error } = parseCsv(text);
   const [rawHeader = [], ...data] = rows;
+  const dataLines = lines.slice(1);
   const header = rawHeader.map((h) => h.trim().toLowerCase());
   const problems: string[] = [];
+  const warnings: string[] = [];
   if (error) problems.push(error);
   if (header.length === 0) problems.push("No header row: the first line names the columns.");
   const known = new Set<string>(CSV_COLUMNS);
@@ -486,15 +614,25 @@ export function previewCsv(text: string): CsvPreview {
   if (repeated.length) problems.push(`Repeated column: ${[...new Set(repeated)].join(", ")}.`);
   if (header.length && !header.includes("email") && !header.includes("name")) problems.push("Needs an email or a name column.");
   const ragged = data.findIndex((r) => r.length !== header.length);
-  if (header.length && ragged >= 0) problems.push(`Line ${ragged + 2} has ${data[ragged]!.length} fields, not ${header.length}.`);
-  if (data.length === 0 && header.length) problems.push("No data rows.");
+  if (header.length && ragged >= 0) problems.push(`Line ${dataLines[ragged]} has ${data[ragged]!.length} fields, not ${header.length}.`);
+  if (data.length === 0 && header.length && !error) problems.push("No data rows.");
   if (data.length > CSV_MAX_ROWS) problems.push(`${data.length} rows: at most ${CSV_MAX_ROWS} in one import.`);
-  return { header, rows: data, problems };
+  const emailAt = header.indexOf("email");
+  const nameAt = header.indexOf("name");
+  if (emailAt >= 0 || nameAt >= 0) {
+    const nameless = dataLines.filter((_, k) => !(data[k]![emailAt] ?? "").trim() && !(data[k]![nameAt] ?? "").trim());
+    if (nameless.length) {
+      const one = nameless.length === 1;
+      warnings.push(`${lineList(nameless)} ${one ? "has" : "have"} no email or name: ${one ? "that row" : "those rows"} will be refused, and the rest imported.`);
+    }
+  }
+  return { header, rows: data, lines: dataLines, problems, warnings };
 }
 
 function ImportDialog({ campaign, onClose }: { campaign: GtmCampaign; onClose: () => void }) {
   const orgId = useGtmOrgId();
   const [text, setText] = useState("");
+  const [fileError, setFileError] = useState<string | null>(null);
   const [segment, setSegment] = useState("");
   const [result, setResult] = useState<ImportContactsCSVResponse | null>(null);
   const onError = useGtmWriteError();
@@ -574,13 +712,32 @@ function ImportDialog({ campaign, onClose }: { campaign: GtmCampaign; onClose: (
                 aria-label="CSV file"
                 onChange={(e) => {
                   const file = e.target.files?.[0];
-                  if (file) void file.text().then(setText);
+                  if (!file) return;
+                  // Too big to send: say so without reading it.
+                  if (file.size > CSV_MAX_BYTES) {
+                    setText("");
+                    setFileError(csvTooBig(file.size));
+                    return;
+                  }
+                  setFileError(null);
+                  void file.text().then(setText);
                 }}
               />
             </label>
             <span className="text-ink-muted">or paste it below.</span>
           </div>
-          <Textarea value={text} onChange={(e) => setText(e.target.value)} rows={6} aria-label="CSV" placeholder={"email,name,company,domain\nana@example.com,Ana Reyes,Example Café,example.com"} className="font-mono text-xs" />
+          {fileError && (
+            <p className="text-danger-ink" role="alert" data-testid="gtm-import-file-error">
+              {fileError}
+            </p>
+          )}
+          <Textarea
+            value={text}
+            onChange={(e) => {
+              setFileError(null);
+              setText(e.target.value);
+            }}
+            rows={6} aria-label="CSV" placeholder={"email,name,company,domain\nana@example.com,Ana Reyes,Example Café,example.com"} className="font-mono text-xs" />
           <label className="block max-w-xs space-y-1">
             <span className="text-ink-muted">Segment for rows with none (optional)</span>
             <Input value={segment} onChange={(e) => setSegment(e.target.value)} placeholder="independent-cafes" aria-label="Default segment" />
@@ -599,11 +756,21 @@ function ImportDialog({ campaign, onClose }: { campaign: GtmCampaign; onClose: (
                   {preview.rows.length} {preview.rows.length === 1 ? "row" : "rows"} to import{preview.rows.length > 5 ? "; the first 5:" : ":"}
                 </p>
               )}
+              {preview.warnings.length > 0 && (
+                <ul className="list-disc space-y-0.5 rounded-lg border border-border bg-surface-sunken py-2 pl-7 pr-3 text-ink" data-testid="gtm-import-warnings">
+                  {preview.warnings.map((w) => (
+                    <li key={w}>{w}</li>
+                  ))}
+                </ul>
+              )}
               {preview.header.length > 0 && preview.rows.length > 0 && (
                 <div className="overflow-x-auto rounded-lg border border-border">
                   <table className="w-full text-left text-xs">
                     <thead className="bg-surface-sunken text-ink-muted">
                       <tr>
+                        <th scope="col" className="w-12 px-2 py-1.5 font-medium">
+                          Line
+                        </th>
                         {preview.header.map((h, i) => (
                           <th key={`${h}-${i}`} scope="col" className="px-2 py-1.5 font-medium">
                             {h}
@@ -614,6 +781,7 @@ function ImportDialog({ campaign, onClose }: { campaign: GtmCampaign; onClose: (
                     <tbody className="divide-y divide-border">
                       {preview.rows.slice(0, 5).map((r, ri) => (
                         <tr key={ri}>
+                          <td className="px-2 py-1.5 tabular-nums text-ink-muted">{preview.lines[ri]}</td>
                           {preview.header.map((_, ci) => (
                             <td key={ci} className="max-w-48 truncate px-2 py-1.5 text-ink">
                               {r[ci] ?? ""}
@@ -633,11 +801,28 @@ function ImportDialog({ campaign, onClose }: { campaign: GtmCampaign; onClose: (
   );
 }
 
-/** Deletes a contact: its campaign rows go, its unsent items lose its address, and it can be suppressed. */
+/** A held item, by its title once read, opening it. */
+function HeldItemButton({ id, onOpen }: { id: string; onOpen: () => void }) {
+  const orgId = useGtmOrgId();
+  const q = useGetItem({ orgId, id }, { enabled: !!orgId });
+  return (
+    <button
+      type="button"
+      onClick={onOpen}
+      aria-haspopup="dialog"
+      className="w-full truncate px-3 py-2 text-left text-ink underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+    >
+      {q.data?.item?.title || `Item ${id}`}
+    </button>
+  );
+}
+
+/** Deletes a contact: its campaign rows go, its unsent items lose its address (a held one keeps it, and the address is suppressed), and it can be suppressed. */
 function DeleteContactDialog({ contact, onClose, onDeleted }: { contact: GtmContact; onClose: () => void; onDeleted: (id: string) => void }) {
   const orgId = useGtmOrgId();
   const [suppress, setSuppress] = useState(false);
   const [held, setHeld] = useState<{ ids: string[]; entry: string } | null>(null);
+  const [openItemId, setOpenItemId] = useState<string | null>(null);
   const onError = useGtmWriteError();
   const del = useDeleteContact({
     onSuccess: (res) => {
@@ -679,13 +864,27 @@ function DeleteContactDialog({ contact, onClose, onDeleted }: { contact: GtmCont
       }
     >
       {held ? (
-        <p className="rounded-lg border border-warning-border bg-warning-surface px-3 py-2 text-sm text-warning-ink" role="status" data-testid="gtm-delete-held">
-          {held.ids.length === 1 ? "An item" : `${held.ids.length} items`} held by a send in doubt still {held.ids.length === 1 ? "names" : "name"} this address, so it was suppressed
-          {held.entry ? ` (${held.entry})` : ""}: none of them can send to it. Resolve each send, then edit or pause the item.
-        </p>
+        <div className="space-y-3 text-sm">
+          <p className="rounded-lg border border-warning-border bg-warning-surface px-3 py-2 text-warning-ink" role="status" data-testid="gtm-delete-held">
+            {held.ids.length === 1 ? "An item held by a send in doubt keeps" : `${held.ids.length} items held by a send in doubt keep`} this address: a held item is frozen until its send is resolved, so
+            the address was not taken off {held.ids.length === 1 ? "it" : "them"}. It was suppressed instead{held.entry ? ` (${held.entry})` : ""}, so none of them can send to it. Resolve each send, then
+            edit or pause the item.
+          </p>
+          <ul className="divide-y divide-border rounded-lg border border-border" aria-label="Held items" data-testid="gtm-delete-held-items">
+            {held.ids.map((id) => (
+              <li key={id}>
+                <HeldItemButton id={id} onOpen={() => setOpenItemId(id)} />
+              </li>
+            ))}
+          </ul>
+          <ItemDialog itemId={openItemId} onClose={() => setOpenItemId(null)} />
+        </div>
       ) : (
         <div className="space-y-3 text-sm">
-          <p className="text-ink-muted">It leaves every campaign, and its address leaves the recipients of any item not sent yet. Sent items keep their record.</p>
+          <p className="text-ink-muted">
+            It leaves every campaign, and its address leaves the recipients of every unsent item, except one held by a send in doubt: a held item is frozen and keeps the address, so then the address is
+            suppressed whatever you pick here. Sent items keep their record.
+          </p>
           {contact.email && (
             <label className="flex items-start gap-2 text-ink">
               <input type="checkbox" className="mt-0.5 size-4 accent-ink" checked={suppress} onChange={(e) => setSuppress(e.target.checked)} />

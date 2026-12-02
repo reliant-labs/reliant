@@ -10,6 +10,7 @@
  */
 
 import { create } from "@bufbuild/protobuf";
+import { Code, ConnectError } from "@connectrpc/connect";
 import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -30,7 +31,7 @@ import { useComposerHandoffStore } from "@/store/composerHandoffStore";
 import { openNewChat } from "@/store/openChat";
 
 import { renderGtm, TEST_ORG } from "../../shared/__tests__/gtmHarness";
-import { CSV_MAX_ROWS, parseCsv, previewCsv, ProspectsPanel, RESEARCH_CHAT_OPENED } from "../Prospects";
+import { CSV_MAX_BYTES, CSV_MAX_ROWS, parseCsv, previewCsv, ProspectsPanel, RESEARCH_CHAT_OPENED, utf8Bytes } from "../Prospects";
 
 const toasts = vi.hoisted(() => ({ success: vi.fn(), warning: vi.fn(), error: vi.fn(), info: vi.fn() }));
 vi.mock("@/lib/toast-manager", () => ({ toast: toasts }));
@@ -85,6 +86,44 @@ describe("the CSV checks", () => {
     expect(previewCsv("title\nOwner").problems).toContain("Needs an email or a name column.");
     const big = ["email", ...Array.from({ length: CSV_MAX_ROWS + 1 }, (_, i) => `p${i}@x.example`)].join("\n");
     expect(previewCsv(big).problems).toContain(`${CSV_MAX_ROWS + 1} rows: at most ${CSV_MAX_ROWS} in one import.`);
+  });
+
+  it("refuses text after a closing quote and a bare quote, as Go's encoding/csv does", () => {
+    expect(parseCsv('name\n"Ana"x\n').error).toBe('Line 2: text after a closing quote. Quote the whole field and double each quote inside it ("").');
+    expect(parseCsv('name,notes\n"Ana" ,x\n').error).toMatch(/^Line 2: text after a closing quote/);
+    expect(parseCsv('name\n "Ana"\n').error).toMatch(/^Line 2: a quote inside a field that does not start with one/);
+    // What Go accepts: a closing quote before a comma, a newline, \r\n or the end.
+    expect(parseCsv('name,notes\n"Ana","x"\r\n"Ben",""\n"Cy","y"').rows).toEqual([["name", "notes"], ["Ana", "x"], ["Ben", ""], ["Cy", "y"]]);
+  });
+
+  it("counts lines as they sit in the file: a quoted newline and an empty line move the rows below", () => {
+    const parsed = parseCsv('name,notes\nAna,"one\ntwo"\n\nBen,x\r\n');
+    expect(parsed.rows).toEqual([["name", "notes"], ["Ana", "one\ntwo"], ["Ben", "x"]]);
+    expect(parsed.lines).toEqual([1, 2, 5]);
+    expect(previewCsv('name,notes\nAna,"a\nb"\nBen\n').problems).toContain("Line 4 has 1 fields, not 2.");
+    expect(parseCsv('name,notes\nAna,"a\nb"x\n').error).toMatch(/^Line 3: text after a closing quote/);
+    // Go names the last line that has text in it.
+    expect(parseCsv('name,notes\nAna,"a\nb\n').error).toBe("Line 3: a quoted field is never closed.");
+    expect(parseCsv('name\n"Ana').error).toBe("Line 2: a quoted field is never closed.");
+    // A line of spaces is a row, not an empty line; a lone \r is text, and one at the very end is dropped.
+    expect(parseCsv("name\n \nAna\rB\r").rows).toEqual([["name"], [" "], ["Ana\rB"]]);
+  });
+
+  it("checks the 2 MB cap in UTF-8 bytes, as the server measures it", () => {
+    expect(utf8Bytes("é😀a")).toBe(7);
+    expect(previewCsv(`email\n${"a".repeat(CSV_MAX_BYTES - 6)}`).problems).toEqual([]);
+    expect(previewCsv(`email\n${"a".repeat(CSV_MAX_BYTES - 5)}`).problems).toEqual(["The file is 2.0 MB: at most 2 MB (2,000,000 bytes) in one import."]);
+    // Fewer characters than the cap, more bytes.
+    expect(previewCsv(`name\n${"é".repeat(CSV_MAX_BYTES / 2)}`).problems[0]).toMatch(/at most 2 MB/);
+  });
+
+  it("says which rows have no email or name: refused alone, the rest still import", () => {
+    const p = previewCsv("email,name,title\na@x.example,,\n,,Owner\n, ,CEO\n,Ana,");
+    expect(p.problems).toEqual([]);
+    expect(p.warnings).toEqual(["Lines 3 and 4 have no email or name: those rows will be refused, and the rest imported."]);
+    expect(previewCsv("name,title\n,Owner").warnings).toEqual(["Line 2 has no email or name: that row will be refused, and the rest imported."]);
+    // An empty line is skipped, not a row without a name.
+    expect(previewCsv("name\n\n\nAna\n")).toMatchObject({ rows: [["Ana"]], lines: [4], warnings: [], problems: [] });
   });
 });
 
@@ -146,9 +185,11 @@ describe("ProspectsPanel", () => {
     fireEvent.click(screen.getByRole("button", { name: "Ask agent to research" }));
     await waitFor(() => expect(openNewChat).toHaveBeenCalledWith({ projectId: "p1" }));
     const text = useComposerHandoffStore.getState().pending?.text ?? "";
-    for (const part of ['"Weekly Box launch" (campaign_id cmp-1)', "- Ana Reyes at Ana Reyes's Café (contact_id ana)", "set_gtm_prospect_status", "Draft nothing and send nothing"]) {
+    for (const part of ['"Weekly Box launch" (campaign_id cmp-1)', '- contact_id ana ("Ana Reyes")', "set_gtm_prospect_status", "Draft nothing and send nothing"]) {
       expect(text).toContain(part);
     }
+    // The company is untrusted and left out: the agent reads it from the record.
+    expect(text).not.toContain("Ana Reyes's Café");
     expect(text).not.toContain("Ben Ito");
     expect(toasts.info).toHaveBeenCalledWith(RESEARCH_CHAT_OPENED);
   });
@@ -205,13 +246,141 @@ describe("ProspectsPanel", () => {
     await waitFor(() => expect(toasts.success).toHaveBeenCalledWith("Deleted, and ana@example.com suppressed"));
   });
 
-  it("says which held items still name a deleted contact's address, and that it was suppressed", async () => {
+  it("says the held items keep a deleted contact's address, and that it was suppressed", async () => {
     render({ "GtmService.DeleteContact": { response: { suppressedEntry: "ana@example.com", heldItemIds: ["item-9", "item-10"] } } });
     fireEvent.click(await screen.findByRole("button", { name: "Delete Ana Reyes" }));
     fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Delete" }));
     const notice = await screen.findByTestId("gtm-delete-held");
-    expect(notice).toHaveTextContent("2 items held by a send in doubt still name this address, so it was suppressed (ana@example.com)");
-    expect(notice).toHaveTextContent("Resolve each send, then edit or pause the item.");
+    expect(notice).toHaveTextContent("2 items held by a send in doubt keep this address: a held item is frozen until its send is resolved, so the address was not taken off them.");
+    expect(notice).toHaveTextContent("It was suppressed instead (ana@example.com), so none of them can send to it. Resolve each send, then edit or pause the item.");
     expect(toasts.success).not.toHaveBeenCalled();
+  });
+
+  it("says before deleting that a held item keeps the address", async () => {
+    render();
+    fireEvent.click(await screen.findByRole("button", { name: "Delete Ana Reyes" }));
+    const dialog = await screen.findByRole("dialog");
+    expect(dialog).toHaveTextContent("except one held by a send in doubt: a held item is frozen and keeps the address, so then the address is suppressed whatever you pick here.");
+  });
+
+  it("lists each held item by its title, and opens it", async () => {
+    const getItem = vi.fn((req: { id: string }) => ({
+      item: create(GtmItemSchema, { id: req.id, orgId: TEST_ORG, title: req.id === "item-9" ? "Held email one" : "Held email two", format: GtmItemFormat.EMAIL, status: GtmItemStatus.APPROVED }),
+    }));
+    render({
+      "GtmService.DeleteContact": { response: { suppressedEntry: "ana@example.com", heldItemIds: ["item-9", "item-10"] } },
+      "GtmService.GetItem": (req: unknown) => getItem(req as { id: string }),
+    });
+    fireEvent.click(await screen.findByRole("button", { name: "Delete Ana Reyes" }));
+    fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Delete" }));
+    const list = await screen.findByRole("list", { name: "Held items" });
+    expect(await within(list).findByRole("button", { name: "Held email one" })).toBeInTheDocument();
+    expect(await within(list).findByRole("button", { name: "Held email two" })).toBeInTheDocument();
+    fireEvent.click(within(list).getByRole("button", { name: "Held email two" }));
+    // The item opens over the delete dialog, which stays underneath.
+    await waitFor(() => expect(screen.getAllByRole("dialog", { hidden: true })).toHaveLength(2));
+    const top = screen.getByRole("dialog");
+    expect(within(top).queryByRole("list", { name: "Held items" })).not.toBeInTheDocument();
+    expect(getItem).toHaveBeenCalledWith(expect.objectContaining({ id: "item-10" }));
+  });
+
+  it("names each prospect a bulk status change could not set, keeps them picked and the dialog open", async () => {
+    const set = vi.fn((req: SetCampaignContactStatusRequest) => {
+      if (req.contactId === "ben") throw new ConnectError("a suppressed contact is not moved", Code.FailedPrecondition);
+      if (req.contactId === "cy") throw new ConnectError("revision moved", Code.Aborted);
+      return { campaignContact: create(GtmCampaignContactSchema, { contactId: req.contactId, status: req.status, revision: 3 }) };
+    });
+    render({ "GtmService.SetCampaignContactStatus": (req: unknown) => set(req as SetCampaignContactStatusRequest) });
+    for (const name of ["Ana Reyes", "Ben Ito", "Cy Moreau"]) fireEvent.click(await screen.findByRole("checkbox", { name: `Pick ${name}` }));
+    fireEvent.click(screen.getByRole("button", { name: "Set status" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Researched" }));
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Set status" }));
+    const failed = await within(dialog).findByTestId("gtm-status-failed");
+    expect(set).toHaveBeenCalledTimes(3);
+    expect(failed).toHaveTextContent("2 prospects were not set to Researched; they are still picked:");
+    const lines = within(within(failed).getByRole("list", { name: "Not set" })).getAllByRole("listitem").map((li) => li.textContent);
+    expect(lines).toEqual([
+      "Ben Ito: This change isn't possible right now. A suppressed contact is not moved.",
+      "Cy Moreau: It changed since this page read it: try again on the current version.",
+    ]);
+    expect(toasts.success).toHaveBeenCalledWith("1 set to Researched");
+    expect(screen.getByRole("dialog")).toBe(dialog);
+    // The page sits inert behind the open dialog.
+    expect(screen.getByRole("checkbox", { name: "Pick Ana Reyes", hidden: true })).not.toBeChecked();
+    expect(screen.getByRole("checkbox", { name: "Pick Ben Ito", hidden: true })).toBeChecked();
+    expect(screen.getByRole("checkbox", { name: "Pick Cy Moreau", hidden: true })).toBeChecked();
+    expect(screen.getByText("2 picked")).toBeInTheDocument();
+  });
+
+  it("closes and clears the picks when every prospect is set", async () => {
+    render({ "GtmService.SetCampaignContactStatus": (req: unknown) => ({ campaignContact: create(GtmCampaignContactSchema, { contactId: (req as SetCampaignContactStatusRequest).contactId, revision: 3 }) }) });
+    fireEvent.click(await screen.findByRole("checkbox", { name: "Pick Ben Ito" }));
+    fireEvent.click(screen.getByRole("button", { name: "Set status" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Meeting" }));
+    fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Set status" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(screen.getByRole("checkbox", { name: "Pick Ben Ito" })).not.toBeChecked();
+  });
+
+  it("counts only prospects in this campaign as already at the status", async () => {
+    // A row the list returned without its campaign link is not "already" anywhere.
+    const loose = create(GtmContactSchema, { id: "eve", orgId: TEST_ORG, name: "Eve Moss", email: "eve@example.com", revision: 1 });
+    render({ "GtmService.ListContacts": () => ({ contacts: [ana, cy, loose] }) });
+    for (const name of ["Ana Reyes", "Cy Moreau", "Eve Moss"]) fireEvent.click(await screen.findByRole("checkbox", { name: `Pick ${name}` }));
+    fireEvent.click(screen.getByRole("button", { name: "Set status" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Not a fit" }));
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByText("1 already at Not a fit: left as they are.")).toBeInTheDocument();
+    expect(within(dialog).getByText("1 not in this campaign: left out.")).toBeInTheDocument();
+  });
+
+  it("gives the pick-all box a fixed name, and shows it mixed when some are picked", async () => {
+    render();
+    await screen.findByRole("checkbox", { name: "Pick Ana Reyes" });
+    const all = screen.getByRole("checkbox", { name: "Pick all shown prospects" });
+    expect(all).not.toBeChecked();
+    expect(all).not.toBePartiallyChecked();
+    fireEvent.click(screen.getByRole("checkbox", { name: "Pick Ana Reyes" }));
+    expect(screen.getByRole("checkbox", { name: "Pick all shown prospects" })).toBe(all);
+    expect(all).toBePartiallyChecked();
+    expect(all).toHaveAttribute("aria-checked", "mixed");
+    expect((all as HTMLInputElement).indeterminate).toBe(true);
+    expect(screen.getByText("1 picked")).toBeInTheDocument();
+    fireEvent.click(all);
+    expect(all).toBeChecked();
+    expect(all).not.toBePartiallyChecked();
+    expect((all as HTMLInputElement).indeterminate).toBe(false);
+    expect(screen.getByText("3 picked")).toBeInTheDocument();
+    fireEvent.click(all);
+    expect(all).not.toBeChecked();
+    expect(screen.getByText("Pick all")).toBeInTheDocument();
+  });
+
+  it("refuses a file over 2 MB without reading it", async () => {
+    render();
+    fireEvent.click(await screen.findByRole("button", { name: "Import CSV" }));
+    const dialog = await screen.findByRole("dialog");
+    const file = new File(["email\n"], "big.csv", { type: "text/csv" });
+    const read = vi.fn(async () => "email\n");
+    Object.defineProperties(file, { size: { value: CSV_MAX_BYTES + 1 }, text: { value: read } });
+    fireEvent.change(within(dialog).getByLabelText("CSV file"), { target: { files: [file] } });
+    expect(await within(dialog).findByTestId("gtm-import-file-error")).toHaveTextContent("The file is 2.0 MB: at most 2 MB (2,000,000 bytes) in one import.");
+    expect(read).not.toHaveBeenCalled();
+    expect(within(dialog).getByRole("button", { name: "Import" })).toBeDisabled();
+  });
+
+  it("previews each row with its line in the file, and warns of rows with no email or name", async () => {
+    render({ "GtmService.ImportContactsCSV": { response: { rows: [], created: 1, failed: 1 } } });
+    fireEvent.click(await screen.findByRole("button", { name: "Import CSV" }));
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.change(within(dialog).getByLabelText("CSV"), { target: { value: 'email,name,notes\nzoe@x.example,Zoe Park,"two\nlines"\n,,just notes\n' } });
+    expect(within(dialog).getByTestId("gtm-import-warnings")).toHaveTextContent("Line 4 has no email or name: that row will be refused, and the rest imported.");
+    const cells = within(dialog).getAllByRole("row").slice(1).map((r) => within(r).getAllByRole("cell")[0]!.textContent);
+    expect(cells).toEqual(["2", "4"]);
+    // A row refused alone does not hold the rest back.
+    expect(within(dialog).getByRole("button", { name: "Import 2 rows" })).toBeEnabled();
+    fireEvent.change(within(dialog).getByLabelText("CSV"), { target: { value: 'email\n"a@x.example"b\n' } });
+    expect(within(dialog).getByTestId("gtm-import-problems")).toHaveTextContent("Line 2: text after a closing quote.");
   });
 });
