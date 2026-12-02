@@ -50,6 +50,9 @@ func InsertWorkflowIfAbsent(ctx context.Context, db orm.Context, w *core.Workflo
 		CreatedAt:       w.CreatedAt,
 		CompletedAt:     w.CompletedAt,
 		OwnerUserID:     w.OwnerUserID,
+		// nil: the run inherits its chat's end user on insert
+		// (workflows_inherit_chat_org), as it inherits its org.
+		EndUserID: w.EndUserID,
 	}
 	_, err := db.Bun().NewInsert().Model(row).
 		ExcludeColumn(WorkflowFieldOutcome, WorkflowFieldWorkerStartedAt, WorkflowFieldWorkerStoppedAt, WorkflowFieldStartFailedAt, WorkflowFieldFailureDetail, WorkflowFieldRunOutcome, WorkflowFieldWorkflowSourceJSON).
@@ -634,6 +637,7 @@ func workflowToCore(row *Workflow) *core.Workflow {
 		RunOutcome:      row.RunOutcome,
 		OwnerUserID:     row.OwnerUserID,
 		OrgID:           row.OrgID,
+		EndUserID:       row.EndUserID,
 	}
 	if row.State != nil {
 		w.Status.State = *row.State

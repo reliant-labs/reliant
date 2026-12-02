@@ -75,7 +75,7 @@ func (s *Service) agentPoolChoice(ctx context.Context, user string, p tools.Acti
 		return "", false, nil
 	}
 	switch {
-	case errors.Is(err, core.ErrMachinePoolNotFound) || (err == nil && (pool == nil || !authz.CanAccessPersonal(user, pool.UserID))):
+	case errors.Is(err, core.ErrMachinePoolNotFound) || (err == nil && (pool == nil || !authz.CanAccessPersonal(ctx, user, pool.UserID))):
 		return "", false, tools.RefuseActivation(poolNotFound, svcerr.NotFound("machine pool"))
 	case err != nil:
 		return "", false, tools.RefuseActivation("the machine pool could not be read; try again", triggerDBError("get machine pool", err))
@@ -115,7 +115,7 @@ func (p *agentPool) detail() string {
 func (s *Service) ownAgentPool(ctx context.Context, user, id string) (*agentPool, error) {
 	pool, err := s.deps.Pools.GetMachinePoolForUser(ctx, user, id)
 	switch {
-	case errors.Is(err, core.ErrMachinePoolNotFound) || (err == nil && (pool == nil || !authz.CanAccessPersonal(user, pool.UserID))):
+	case errors.Is(err, core.ErrMachinePoolNotFound) || (err == nil && (pool == nil || !authz.CanAccessPersonal(ctx, user, pool.UserID))):
 		return nil, tools.RefuseActivation(poolNotFound, svcerr.NotFound("machine pool"))
 	case err != nil:
 		return nil, tools.RefuseActivation("the machine pool could not be read; try again", triggerDBError("get machine pool", err))
@@ -128,7 +128,7 @@ func (s *Service) ownAgentPool(ctx context.Context, user, id string) (*agentPool
 	// caller's own, not merely one they may act on.
 	for _, m := range members {
 		d, err := s.deps.Repo.GetDaemon(ctx, m.DaemonID)
-		if err != nil || d == nil || !authz.CanAccessPersonal(user, d.UserID) {
+		if err != nil || d == nil || !authz.CanAccessPersonal(ctx, user, d.UserID) {
 			msg := fmt.Sprintf("machine pool %s has a member that is not one of your machines, so an agent cannot run an activation on it; the owner can fix the pool in Settings -> Machines", pool.Name)
 			return nil, tools.RefuseActivation(msg, svcerr.FailedPrecondition(msg))
 		}

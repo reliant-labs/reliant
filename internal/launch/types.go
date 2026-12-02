@@ -103,6 +103,14 @@ type Spec struct {
 	// existing chat.
 	ProjectGroupID *string
 
+	// EndUserID attributes a new chat, and every run in it, to a Reliant
+	// Engine end user (core.Chat.EndUserID; engine_end_users.id): the id
+	// endusers.Resolver.Resolve returned for the caller's org, never one a
+	// request named unchecked. An end-user session token then reaches the
+	// chat and its runs (internal/authz, END USERS). nil attributes nothing.
+	// Ignored for an existing chat, whose end user was fixed at creation.
+	EndUserID *string
+
 	// ChatID names an existing PENDING chat to start (a branched chat's first
 	// send). Empty creates a new chat.
 	ChatID string

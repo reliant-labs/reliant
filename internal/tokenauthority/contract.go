@@ -47,9 +47,11 @@ import (
 
 // Shared request/response shapes, identical for every store.
 type (
-	MintRequest = accesstokenclient.MintRequest
-	Minted      = accesstokenclient.Minted
-	TokenInfo   = accesstokenclient.TokenInfo
+	MintRequest           = accesstokenclient.MintRequest
+	Minted                = accesstokenclient.Minted
+	TokenInfo             = accesstokenclient.TokenInfo
+	EndUserSessionRequest = accesstokenclient.EndUserSessionRequest
+	EndUserSession        = accesstokenclient.EndUserSession
 )
 
 // Authority mints, lists, revokes and validates access tokens. user ids are
@@ -73,6 +75,20 @@ type Authority interface {
 	UpdateForUser(ctx context.Context, userID, tokenID string, name *string, scopes fat.Set) (TokenInfo, error)
 	RevokeResource(ctx context.Context, resource fat.Resource) (int64, error)
 	RevokeEphemeral(ctx context.Context, userID string) (int64, error)
+	// ExchangeEndUserSessionToken mints a Reliant Engine end-user session
+	// token (dev-docs/design/reliant-engine.md §4.2, D3) from the live
+	// service-account key req.SubjectTokenID: bound to req.EndUserID, in the
+	// key's org, for at most an hour, with a subset of
+	// accesstokenclient.EndUserSessionScopes. Only an unbound
+	// service-account key may mint; a session token never mints. Revoking
+	// or expiring the key ends its session tokens. The caller has already
+	// checked the end user exists in req.OrgID. The self-hosted store has no
+	// service accounts and refuses it (FailedPrecondition), as does a control
+	// plane that predates it.
+	ExchangeEndUserSessionToken(ctx context.Context, req EndUserSessionRequest) (EndUserSession, error)
+	// RevokeEndUserTokens revokes every live session token bound to
+	// endUserID in orgID, and reports how many. Idempotent.
+	RevokeEndUserTokens(ctx context.Context, orgID, endUserID string) (int64, error)
 }
 
 // Deps selects and builds the deployment's Authority.
