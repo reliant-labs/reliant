@@ -17,7 +17,12 @@
 //	go run ./tools/mcpsnapshot -id <id>               reads mcp.url from catalog/<id>/manifest.yaml
 //	go run ./tools/mcpsnapshot -url <endpoint> -out <file>
 //
-// A server that needs a token (Attio) gets MCP_SNAPSHOT_BEARER as a bearer.
+// A server that needs a token (Attio) gets MCP_SNAPSHOT_BEARER as a bearer,
+// or -oauth: a browser sign-in with the developer's own account, by the MCP
+// authorization spec (discovery, dynamic client registration, PKCE), with
+// the manifest's mcp_oauth settings when -id names one:
+//
+//	task integrations:mcp-snapshot ID=attio -- --oauth
 package main
 
 import (
@@ -28,9 +33,13 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
+	"github.com/reliant-labs/forge/pkg/observe"
 	"gopkg.in/yaml.v3"
+
+	"github.com/reliant-labs/reliant/internal/cliauth"
 )
 
 // bearerEnv names the environment variable holding a token for a server that
@@ -40,81 +49,166 @@ const bearerEnv = "MCP_SNAPSHOT_BEARER" //nolint:gosec // G101: a variable name,
 // snapshotFile is the snapshot's file name beside an integration's manifest.
 const snapshotFile = "mcp_tools.yaml"
 
+// options are one run's inputs.
+type options struct {
+	id, url, out, catalog string
+	// timeout bounds the tools/list exchange (not the browser sign-in).
+	timeout time.Duration
+	// bearer is MCP_SNAPSHOT_BEARER.
+	bearer string
+
+	// oauth signs in by the MCP authorization spec instead of bearer.
+	oauth bool
+	// authorizationServer and scopes override the manifest's mcp_oauth.
+	authorizationServer string
+	scopes              []string
+	signIn              signIn
+
+	// hc makes every request; nil uses the defaults (see signIn.hc).
+	hc *http.Client
+}
+
 func main() {
-	id := flag.String("id", "", "integration id: read mcp.url from <catalog>/<id>/manifest.yaml and write <catalog>/<id>/"+snapshotFile)
-	url := flag.String("url", "", "the MCP endpoint (streamable HTTP); overrides the manifest's mcp.url")
-	out := flag.String("out", "", "the file to write (- for stdout); default <catalog>/<id>/"+snapshotFile)
-	catalog := flag.String("catalog", filepath.Join("internal", "integrations", "catalog"), "the catalog directory")
-	timeout := flag.Duration("timeout", 60*time.Second, "the timeout for the whole exchange")
+	o := options{bearer: os.Getenv(bearerEnv)}
+	flag.StringVar(&o.id, "id", "", "integration id: read mcp.url from <catalog>/<id>/manifest.yaml and write <catalog>/<id>/"+snapshotFile)
+	flag.StringVar(&o.url, "url", "", "the MCP endpoint (streamable HTTP); overrides the manifest's mcp.url")
+	flag.StringVar(&o.out, "out", "", "the file to write (- for stdout); default <catalog>/<id>/"+snapshotFile)
+	flag.StringVar(&o.catalog, "catalog", filepath.Join("internal", "integrations", "catalog"), "the catalog directory")
+	flag.DurationVar(&o.timeout, "timeout", 60*time.Second, "the timeout for the tools/list exchange")
+	flag.BoolVar(&o.oauth, "oauth", false, "sign in with your own account in a browser (MCP authorization spec: discovery, dynamic client registration, PKCE), instead of "+bearerEnv)
+	flag.StringVar(&o.authorizationServer, "authorization-server", "", "with -oauth: the issuer to pin; default the manifest's mcp_oauth.authorization_server")
+	scopes := flag.String("scopes", "", "with -oauth: space- or comma-separated scopes; default the manifest's mcp_oauth.scopes, else the server's hint")
+	flag.DurationVar(&o.signIn.timeout, "oauth-timeout", 5*time.Minute, "with -oauth: how long to wait for the browser sign-in")
 	flag.Parse()
 	if flag.NArg() > 0 {
 		fatal(fmt.Errorf("unexpected arguments: %v", flag.Args()))
 	}
-	if err := run(*id, *url, *out, *catalog, *timeout); err != nil {
+	o.scopes = splitScopes(*scopes)
+	o.signIn.openURL = cliauth.OpenBrowser
+	o.signIn.out = os.Stderr
+	if err := run(o); err != nil {
 		fatal(err)
 	}
 }
 
-func run(id, url, out, catalog string, timeout time.Duration) error {
-	if id != "" {
-		if url == "" {
-			u, err := manifestURL(filepath.Join(catalog, id, "manifest.yaml"))
-			if err != nil {
-				return err
+func run(o options) error {
+	var auth oauthConfig
+	if o.id != "" {
+		m, err := readManifest(filepath.Join(o.catalog, o.id, "manifest.yaml"))
+		if err != nil {
+			return err
+		}
+		if o.url == "" {
+			if m.MCP.URL == "" {
+				return fmt.Errorf("%s has no mcp.url", filepath.Join(o.catalog, o.id, "manifest.yaml"))
 			}
-			url = u
+			o.url = m.MCP.URL
 		}
-		if out == "" {
-			out = filepath.Join(catalog, id, snapshotFile)
+		if o.out == "" {
+			o.out = filepath.Join(o.catalog, o.id, snapshotFile)
 		}
+		auth = m.oauthConfig()
 	}
-	if url == "" || out == "" {
+	if o.url == "" || o.out == "" {
 		return errors.New("give -id <integration>, or -url <endpoint> and -out <file>")
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), timeout)
+	bearer := o.bearer
+	if o.oauth {
+		if bearer != "" {
+			return fmt.Errorf("give -oauth or %s, not both", bearerEnv)
+		}
+		if o.authorizationServer != "" {
+			auth.AuthorizationServer = o.authorizationServer
+		}
+		if len(o.scopes) > 0 {
+			auth.Scopes = o.scopes
+		}
+		if o.signIn.hc == nil {
+			o.signIn.hc = o.hc
+		}
+		tok, err := o.signIn.token(context.Background(), o.id, o.url, auth)
+		if err != nil {
+			return fmt.Errorf("sign in: %w", err)
+		}
+		bearer = tok
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), o.timeout)
 	defer cancel()
-	tools, err := fetchTools(ctx, http.DefaultClient, url, os.Getenv(bearerEnv))
+	hc := o.hc
+	if hc == nil {
+		hc = observe.NewHTTPClient(observe.HTTPClientOptions{Timeout: o.timeout})
+	}
+	tools, err := fetchTools(ctx, hc, o.url, bearer)
 	if err != nil {
 		return err
 	}
-	data, err := render(url, tools)
+	data, err := render(o.url, tools)
 	if err != nil {
 		return err
 	}
-	if out == "-" {
+	if o.out == "-" {
 		_, err = os.Stdout.Write(data)
 		return err
 	}
-	if err := os.MkdirAll(filepath.Dir(out), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Dir(o.out), 0o755); err != nil {
 		return err
 	}
-	if err := os.WriteFile(out, data, 0o644); err != nil {
+	if err := os.WriteFile(o.out, data, 0o644); err != nil {
 		return err
 	}
-	fmt.Fprintf(os.Stderr, "mcpsnapshot: wrote %d tools from %s to %s\n", len(tools), url, out)
+	fmt.Fprintf(os.Stderr, "mcpsnapshot: wrote %d tools from %s to %s\n", len(tools), o.url, o.out)
 	return nil
 }
 
-// manifestURL reads mcp.url from a manifest without the manifest package, so
-// the tool works on a manifest the loader would still refuse (a new mcp block
-// whose snapshot does not exist yet is exactly that).
-func manifestURL(file string) (string, error) {
+// manifestFields is what the tool reads from a manifest, without the manifest
+// package, so it works on a manifest the loader would still refuse (a new mcp
+// block whose snapshot does not exist yet is exactly that).
+type manifestFields struct {
+	Connection struct {
+		Auth []struct {
+			McpOAuth *struct {
+				AuthorizationServer string            `yaml:"authorization_server"`
+				Scopes              []string          `yaml:"scopes"`
+				Resource            string            `yaml:"resource"`
+				AuthorizeParams     map[string]string `yaml:"authorize_params"`
+			} `yaml:"mcp_oauth"`
+		} `yaml:"auth"`
+	} `yaml:"connection"`
+	MCP struct {
+		URL string `yaml:"url"`
+	} `yaml:"mcp"`
+}
+
+func readManifest(file string) (*manifestFields, error) {
 	data, err := os.ReadFile(file)
 	if err != nil {
-		return "", err
+		return nil, err
 	}
-	var m struct {
-		MCP struct {
-			URL string `yaml:"url"`
-		} `yaml:"mcp"`
-	}
+	var m manifestFields
 	if err := yaml.Unmarshal(data, &m); err != nil {
-		return "", fmt.Errorf("%s: %w", file, err)
+		return nil, fmt.Errorf("%s: %w", file, err)
 	}
-	if m.MCP.URL == "" {
-		return "", fmt.Errorf("%s has no mcp.url", file)
+	return &m, nil
+}
+
+// oauthConfig is the manifest's mcp_oauth method as the sign-in takes it;
+// zero when the manifest declares none.
+func (m *manifestFields) oauthConfig() oauthConfig {
+	for _, a := range m.Connection.Auth {
+		if o := a.McpOAuth; o != nil {
+			return oauthConfig{
+				AuthorizationServer: o.AuthorizationServer,
+				Scopes:              o.Scopes,
+				OmitResource:        o.Resource == "omit",
+				AuthorizeParams:     o.AuthorizeParams,
+			}
+		}
 	}
-	return m.MCP.URL, nil
+	return oauthConfig{}
+}
+
+func splitScopes(s string) []string {
+	return strings.FieldsFunc(s, func(r rune) bool { return r == ',' || r == ' ' })
 }
 
 func fatal(err error) {

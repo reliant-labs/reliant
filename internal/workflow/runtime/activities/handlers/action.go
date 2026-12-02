@@ -9,6 +9,7 @@ import (
 
 	"go.opentelemetry.io/otel/attribute"
 	"go.temporal.io/sdk/activity"
+	"go.temporal.io/sdk/temporal"
 	structpb "google.golang.org/protobuf/types/known/structpb"
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
@@ -20,6 +21,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/serveraction"
 	"github.com/reliant-labs/reliant/internal/telemetry"
 	"github.com/reliant-labs/reliant/internal/workflow/model"
+	activitytypes "github.com/reliant-labs/reliant/internal/workflow/runtime/activities/types"
 	"github.com/reliant-labs/reliant/internal/workflow/runtime/schema"
 	"github.com/reliant-labs/reliant/pkg/hostedhttp"
 )
@@ -122,8 +124,16 @@ func (a *ActionActivity) Execute(ctx context.Context, input ActivityInput) (*rel
 	if serveraction.IsRef(uses) {
 		return a.executeServer(ctx, input, uses)
 	}
-	resolved, err := a.catalog.Resolve(uses)
+	resolved, err := a.catalog.ResolveStep(uses)
 	if err != nil {
+		// An agent-only (MCP-derived) action is refused at validation; this
+		// is the backstop for a workflow saved before its integration moved
+		// to MCP. The refusal is the definition's, so it is final, as
+		// invoke_tool's unexposed-tool refusal is.
+		var agentOnly *catalog.AgentOnlyError
+		if errors.As(err, &agentOnly) {
+			return nil, stepConfigFailed(fmt.Sprintf("action node %s: %v", rtx.StepID, err))
+		}
 		return nil, fmt.Errorf("action node %s: %w", rtx.StepID, err)
 	}
 	if p := resolved.Spec.GetPlacement(); p != manifest.PlacementServer && p != manifest.PlacementAny {
@@ -253,6 +263,14 @@ func (a *ActionActivity) secretHeaderCredential(ctx context.Context, input Activ
 		return nil, fail("invalid_argument", err.Error())
 	}
 	return cred, nil
+}
+
+// stepConfigFailed is a refusal the workflow's definition causes: no retry can
+// fix it, so it ends the run instead of pausing it, and Benign keeps a user's
+// workflow out of the ERROR log.
+func stepConfigFailed(message string) error {
+	return temporal.NewApplicationErrorWithOptions(message, activitytypes.StepConfigFailedErrType,
+		temporal.ApplicationErrorOptions{NonRetryable: true, Category: temporal.ApplicationErrorCategoryBenign})
 }
 
 func failedAction(uses, code, message string) *reliantv1.ActionOutput {

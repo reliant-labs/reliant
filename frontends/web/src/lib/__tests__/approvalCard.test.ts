@@ -1,6 +1,17 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
-import { CONNECTION_PROPOSAL_REASON, DECIDES_APPROVALS_REASON, DETAILS_HEADING, LEGACY_ACTIVATION_REASON, parseApprovalCard, planApprovalBatch } from "../approvalCard";
+import {
+  CONNECTION_PROPOSAL_REASON,
+  DECIDES_APPROVALS_REASON,
+  DETAILS_HEADING,
+  LEGACY_ACTIVATION_REASON,
+  OPTIONS_REASON,
+  commonAllowValue,
+  groupApprovalChoices,
+  parseApprovalCard,
+  planApprovalBatch,
+  type ApprovalChoice,
+} from "../approvalCard";
 
 const activation = [
   "Turn on PR review for acme/shopfront: it will run on each GitHub event it watches (pull_request.opened).",
@@ -155,5 +166,79 @@ describe("planApprovalBatch", () => {
     const bare = ["Turn on something.", "", DETAILS_HEADING, "Operation: create_trigger_activation"].join("\n");
     expect(parseApprovalCard(bare).legacyActivation).toBe(true);
     expect(planApprovalBatch([{ id: "b", title: bare }]).apart).toHaveLength(1);
+  });
+});
+
+// Reliant's confirmation of an integration call (§5.3): two options.
+const confirmOptions: ApprovalChoice[] = [
+  { value: "ALLOW_ONCE", label: "Allow once", denies: false },
+  { value: "DENY_ONCE", label: "Don't allow", denies: true },
+];
+
+// Google's elicitation (§5.2): four options, the standing choices after Allow once.
+const googleOptions: ApprovalChoice[] = [
+  { value: "ALLOW_ONCE", label: "Allow once", denies: false },
+  { value: "ALLOW_TOOL_ALWAYS", label: "Always allow this tool", denies: false },
+  { value: "ALLOW_AUDIENCE_ALWAYS", label: "Always allow for this audience", denies: false },
+  { value: "DENY_ONCE", label: "Don't allow", denies: true },
+];
+
+describe("groupApprovalChoices", () => {
+  it("is null for an approval without options, which keeps plain Approve / Deny", () => {
+    expect(groupApprovalChoices(undefined)).toBeNull();
+    expect(groupApprovalChoices([])).toBeNull();
+  });
+
+  it("splits two options into one allow and one deny", () => {
+    expect(groupApprovalChoices(confirmOptions)).toEqual({ allow: [confirmOptions[0]], deny: [confirmOptions[1]] });
+  });
+
+  it("keeps four options' allow group in the server's order", () => {
+    const groups = groupApprovalChoices(googleOptions)!;
+    expect(groups.allow.map((o) => o.value)).toEqual(["ALLOW_ONCE", "ALLOW_TOOL_ALWAYS", "ALLOW_AUDIENCE_ALWAYS"]);
+    expect(groups.deny.map((o) => o.value)).toEqual(["DENY_ONCE"]);
+  });
+});
+
+describe("commonAllowValue", () => {
+  it("is the first allow option every set shares", () => {
+    expect(commonAllowValue([confirmOptions, googleOptions])).toBe("ALLOW_ONCE");
+  });
+
+  it("is undefined when the first allow options differ, or a set has none", () => {
+    expect(commonAllowValue([googleOptions, [{ value: "ALLOW_TOOL_ALWAYS", label: "Always", denies: false }]])).toBeUndefined();
+    expect(commonAllowValue([googleOptions, [{ value: "DENY_ONCE", label: "Don't allow", denies: true }]])).toBeUndefined();
+  });
+});
+
+describe("planApprovalBatch with options", () => {
+  const plain = { id: "plain", title: "Deploy to production?" };
+
+  it("puts approvals that share an allow option together, and names it", () => {
+    const plan = planApprovalBatch([plain, { id: "g", title: "Google Drive: Share?", options: googleOptions }, { id: "c", title: "Attio: Create record", options: confirmOptions }]);
+    expect(plan.together.map((a) => a.id)).toEqual(["plain", "g", "c"]);
+    expect(plan.apart).toEqual([]);
+    expect(plan.allowValue).toBe("ALLOW_ONCE");
+  });
+
+  it("keeps every approval with options apart when they share no allow option, with the reason", () => {
+    const odd = { id: "odd", title: "Other: Run?", options: [{ value: "YES", label: "Yes", denies: false }] };
+    const google = { id: "g", title: "Google Drive: Share?", options: googleOptions };
+    const plan = planApprovalBatch([plain, google, odd]);
+    expect(plan.together).toEqual([plain]);
+    expect(plan.apart).toEqual([
+      { approval: google, reason: OPTIONS_REASON },
+      { approval: odd, reason: OPTIONS_REASON },
+    ]);
+    expect(plan.allowValue).toBeUndefined();
+  });
+
+  it("keeps an approval whose options can only deny apart", () => {
+    const denyOnly = { id: "d", title: "Stop?", options: [{ value: "DENY_ONCE", label: "Don't allow", denies: true }] };
+    expect(planApprovalBatch([plain, denyOnly]).apart).toEqual([{ approval: denyOnly, reason: OPTIONS_REASON }]);
+  });
+
+  it("names no value when no approval has options", () => {
+    expect(planApprovalBatch([plain, { id: "e", title: "Empty", options: [] }]).allowValue).toBeUndefined();
   });
 });

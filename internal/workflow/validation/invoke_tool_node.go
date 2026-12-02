@@ -36,6 +36,12 @@ func validateInvokeToolNode(node *reliantv1.Node, nodePath []string, result *Res
 		result.AddError(CategoryStructure, nodePath, "tool", "required")
 		return
 	}
+	// An agent-only integration tool (MCP-derived) gets its own message: it
+	// is an agent tool by design, not a tool that has yet to opt in.
+	if refusal, ok := integrationCatalog().AgentOnlyTool(tool); ok {
+		result.AddError(CategoryStructure, nodePath, "tool", refusal.Error())
+		return
+	}
 	if !names.IsNodeExposedToolName(tool) {
 		result.AddError(CategoryStructure, nodePath, "tool", fmt.Sprintf(
 			"tool %q cannot run as an invoke_tool node; the tools that can are %s. To use any other tool, give it to an agent (a call_llm or agent node's tools)",

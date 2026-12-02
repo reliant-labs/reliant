@@ -194,7 +194,7 @@ func mcpAction(m *reliantv1.IntegrationManifest, b *reliantv1.McpBackend, t *rel
 	}
 	params := &structpb.Struct{Fields: map[string]*structpb.Value{"type": structpb.NewStringValue("object")}}
 	if s := t.GetInputSchema(); s != nil {
-		params = proto.Clone(s).(*structpb.Struct)
+		params = inlineSchemaRefs(s)
 	}
 	if withConnection {
 		props := params.GetFields()["properties"].GetStructValue()
@@ -210,6 +210,99 @@ func mcpAction(m *reliantv1.IntegrationManifest, b *reliantv1.McpBackend, t *rel
 	}
 	a.Params = params
 	return a
+}
+
+// maxSchemaRefDepth bounds how many local $refs inlineSchemaRefs follows one
+// inside another. A recursive definition (a node whose children are nodes)
+// has no finite inlined form, so expansion cuts it here, and at the first
+// repeat of a definition it is already expanding, with a permissive
+// {type: object}: the model loses the shape of the deepest level, never the
+// ability to send it.
+const maxSchemaRefDepth = 8
+
+// inlineSchemaRefs returns a copy of an MCP tool's input schema with every
+// local reference ("#/$defs/<name>", or draft-07's "#/definitions/<name>")
+// replaced by the definition it names, nested references included, and the
+// definitions dropped. LLM providers take a self-contained schema only:
+// Anthropic refuses $defs and none of them resolves a $ref. Keys beside a
+// $ref (Google puts a description there) override the definition's. A ref
+// that names no definition here (dangling, another document, or a pointer
+// into something other than a definition) is cut like a recursive one. The
+// snapshot is never modified.
+func inlineSchemaRefs(s *structpb.Struct) *structpb.Struct {
+	root := s.AsMap()
+	r := refInliner{defs: map[string]any{}}
+	escape := strings.NewReplacer("~", "~0", "/", "~1")
+	for _, kw := range []string{"$defs", "definitions"} {
+		defs, _ := root[kw].(map[string]any)
+		for name, d := range defs {
+			r.defs["#/"+kw+"/"+escape.Replace(name)] = d
+		}
+	}
+	out, err := structpb.NewStruct(r.schema(root, nil).(map[string]any))
+	if err != nil {
+		// Unreachable: AsMap yields only what NewStruct accepts.
+		return proto.Clone(s).(*structpb.Struct)
+	}
+	return out
+}
+
+// refInliner holds a schema's definitions, keyed by the ref that names each.
+type refInliner struct {
+	defs map[string]any
+}
+
+// schema returns a copy of the schema v with its refs inlined. stack is the
+// refs being expanded around v, outermost first. Only schema positions are
+// rewritten; literal data (enum, const, default, examples) is copied as is,
+// so a "$ref" key inside a default value is left alone.
+func (r refInliner) schema(v any, stack []string) any {
+	m, ok := v.(map[string]any)
+	if !ok {
+		return v // a boolean schema
+	}
+	out := map[string]any{}
+	if ref, ok := m["$ref"].(string); ok {
+		def, found := r.defs[ref]
+		var inlined map[string]any
+		if found && len(stack) < maxSchemaRefDepth && !slices.Contains(stack, ref) {
+			inlined, _ = r.schema(def, append(slices.Clip(stack), ref)).(map[string]any)
+		}
+		if inlined == nil {
+			inlined = map[string]any{"type": "object"}
+		}
+		out = inlined
+	}
+	for k, sv := range m {
+		switch k {
+		case "$ref", "$defs", "definitions":
+			continue
+		case "properties", "patternProperties", "dependentSchemas":
+			if named, ok := sv.(map[string]any); ok {
+				copied := make(map[string]any, len(named))
+				for name, p := range named {
+					copied[name] = r.schema(p, stack)
+				}
+				out[k] = copied
+				continue
+			}
+		case "items", "prefixItems", "additionalItems", "unevaluatedItems", "contains",
+			"additionalProperties", "unevaluatedProperties", "propertyNames",
+			"allOf", "anyOf", "oneOf", "not", "if", "then", "else":
+			if list, ok := sv.([]any); ok {
+				copied := make([]any, len(list))
+				for i, p := range list {
+					copied[i] = r.schema(p, stack)
+				}
+				out[k] = copied
+			} else {
+				out[k] = r.schema(sv, stack)
+			}
+			continue
+		}
+		out[k] = sv
+	}
+	return out
 }
 
 // connectionParam is the action parameter that names a saved connection

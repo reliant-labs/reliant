@@ -3,12 +3,15 @@
 package catalogindex
 
 import (
+	"context"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
+	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/integrations/catalog"
 	"github.com/reliant-labs/reliant/internal/integrations/manifest"
 )
 
@@ -168,5 +171,93 @@ func TestEmbeddedCatalogListsEveryIntegration(t *testing.T) {
 	for _, want := range []string{"github", "gmail", "http", "slack", "twilio"} {
 		assert.Contains(t, ids, want)
 	}
-	assert.Equal(t, len(idx.integrations), r.Total, "every embedded integration has an action")
+
+	// A connection-only manifest (google) holds the grant its consumers
+	// (google_drive, google_docs) connect through with connection.use; it has
+	// no actions, so it is the one kind of integration a browse leaves out.
+	cat, err := catalog.Builtin()
+	require.NoError(t, err)
+	connectionOnly := connectionOnlyIDs(cat.Manifests())
+	assert.True(t, connectionOnly["google"], "google holds the grant Drive and Docs use")
+	var want []string
+	for id := range idx.integrations {
+		if !connectionOnly[id] {
+			want = append(want, id)
+		}
+	}
+	assert.ElementsMatch(t, want, ids, "every embedded integration but a connection-only one has an action")
+}
+
+// connectionOnlyIDs names the manifests with no actions in any version that
+// another manifest's connection.use points at.
+func connectionOnlyIDs(ms []*reliantv1.IntegrationManifest) map[string]bool {
+	actions := map[string]int{}
+	used := map[string]bool{}
+	for _, m := range ms {
+		actions[m.GetId()] += len(m.GetActions())
+		if u := m.GetConnection().GetUse().GetIntegration(); u != "" {
+			used[u] = true
+		}
+	}
+	out := map[string]bool{}
+	for id, n := range actions {
+		if n == 0 && used[id] {
+			out[id] = true
+		}
+	}
+	return out
+}
+
+// A connection-only manifest adds no entries, so it is never a search hit
+// or a browse row, but the index still holds its connection: a connection
+// made to it is one the index recognises, so it counts as usable.
+func TestConnectionOnlyManifestHoldsTheConnectionButListsNothing(t *testing.T) {
+	parse := func(doc string) *reliantv1.IntegrationManifest {
+		m, err := manifest.Parse([]byte(doc), manifest.TrustCurated)
+		require.NoError(t, err)
+		return m
+	}
+	account := parse(`
+id: account
+version: 1
+display_name: Account
+category: productivity
+connection:
+  base_url: https://id.account.example
+  auth:
+    - oauth2:
+        authorize_url: https://id.account.example/authorize
+        token_url: https://id.account.example/token
+        scopes: [email]
+  probe: { path: /me, external_id: response.sub }
+`)
+	docs := parse(`
+id: docs
+version: 1
+display_name: Docs
+category: productivity
+connection:
+  base_url: https://docs.account.example
+  use: { integration: account, scopes: [docs] }
+actions:
+  - { id: doc.get, display_name: Get doc, placement: server, request: { method: GET, path: /d } }
+`)
+	ms := append(fixtureCatalog(t), account, docs)
+	require.NoError(t, manifest.CheckConnectionUses(ms))
+	idx, err := Build(ms)
+	require.NoError(t, err)
+
+	assert.Equal(t, fixtureIndex(t).Len()+1, idx.Len(), "only docs/doc.get@1 is added")
+	assert.NotContains(t, integrationIDs(listIntegrations(t, idx, IntegrationQuery{})), "account")
+	assert.Contains(t, integrationIDs(listIntegrations(t, idx, IntegrationQuery{})), "docs")
+	assert.Empty(t, search(t, idx, Query{Text: "account"}).Hits)
+
+	require.Contains(t, idx.integrations, "account")
+	assert.True(t, idx.integrations["account"].authKinds[manifest.AuthOAuth2])
+	conns := &fakeConnections{byUser: map[string][]*core.Connection{
+		"u": {conn("account", core.ConnectionAuthOAuth2, core.ConnectionStatusActive)},
+	}}
+	usable, err := NewService(idx, conns, nil).Usable(context.Background(), "u")
+	require.NoError(t, err)
+	assert.True(t, usable["account"], "an active connection to the grant holder is recognised")
 }

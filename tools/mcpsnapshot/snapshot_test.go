@@ -219,7 +219,7 @@ func TestRunWithIDReadsTheManifestURLAndWritesBesideIt(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "manifest.yaml"), []byte(manifest), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if err := run("acme", "", "", catalog, 10*time.Second); err != nil {
+	if err := run(options{id: "acme", catalog: catalog, timeout: 10 * time.Second}); err != nil {
 		t.Fatal(err)
 	}
 	got, err := os.ReadFile(filepath.Join(dir, snapshotFile))
@@ -232,7 +232,7 @@ func TestRunWithIDReadsTheManifestURLAndWritesBesideIt(t *testing.T) {
 }
 
 func TestRunNeedsAnIDOrAURLAndOut(t *testing.T) {
-	if err := run("", "https://example.com/mcp", "", t.TempDir(), time.Second); err == nil {
+	if err := run(options{url: "https://example.com/mcp", catalog: t.TempDir(), timeout: time.Second}); err == nil {
 		t.Fatal("run with -url and no -out succeeded")
 	}
 }

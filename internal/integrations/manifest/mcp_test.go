@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"flag"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -141,7 +142,7 @@ func TestMcpExpansion(t *testing.T) {
 		if !ok {
 			t.Fatalf("%s: mcp_tool %q is not in the snapshot", a.GetId(), a.GetMcpTool())
 		}
-		want := proto.Clone(snap.GetInputSchema()).(*structpb.Struct)
+		want := inlineSchemaRefs(snap.GetInputSchema())
 		props := want.GetFields()["properties"].GetStructValue()
 		if props == nil {
 			props = &structpb.Struct{Fields: map[string]*structpb.Value{}}
@@ -163,6 +164,19 @@ func TestMcpExpansion(t *testing.T) {
 		if !strings.HasPrefix(ToolName(drive, a), "google_drive__") {
 			t.Errorf("%s: tool name %q", a.GetId(), ToolName(drive, a))
 		}
+	}
+	// update_file's schema refers to a definition; the derived action's is
+	// self-contained, and the snapshot keeps its own.
+	upf := actionByID(t, drive, "update_file")
+	if b, _ := json.Marshal(upf.GetParams()); bytes.Contains(b, []byte(`"$ref"`)) || bytes.Contains(b, []byte(`"$defs"`)) {
+		t.Errorf("update_file params keep a $ref or $defs: %s", b)
+	}
+	if got := upf.GetParams().GetFields()["properties"].GetStructValue().GetFields()["downloadRestriction"].GetStructValue(); got.GetFields()["properties"].GetStructValue().GetFields()["restrictedReader"] == nil ||
+		!strings.Contains(got.GetFields()["description"].GetStringValue(), "Only the file's owner") {
+		t.Errorf("downloadRestriction is the inlined definition with its own description, got %v", got)
+	}
+	if snap, _ := McpSnapshotTool(drive, "update_file"); snap.GetInputSchema().GetFields()["$defs"] == nil {
+		t.Error("expansion modified the snapshot's input_schema")
 	}
 	desc := ms["google_drive"].GetConnection().GetUse()
 	if desc.GetIntegration() != "google" {
@@ -550,4 +564,89 @@ func TestFirstSentenceAndClip(t *testing.T) {
 			t.Errorf("firstSentence(%q) = %q: over 200 bytes or invalid UTF-8", in, got)
 		}
 	}
+}
+
+// inlineSchemaRefs makes a tool's input schema self-contained: local refs,
+// nested ones included, become the definition they name, keys beside a ref
+// win, a recursive or too-deep ref is cut to a permissive object, literal
+// data is left alone, and the input is not modified.
+func TestInlineSchemaRefs(t *testing.T) {
+	chain := `"$defs": {`
+	for i := 0; i <= maxSchemaRefDepth; i++ {
+		chain += fmt.Sprintf(`"L%d": {"type": "object", "properties": {"next": {"$ref": "#/$defs/L%d"}}},`, i, i+1)
+	}
+	chain += fmt.Sprintf(`"L%d": {"type": "string"}}`, maxSchemaRefDepth+1)
+
+	for name, c := range map[string]struct{ in, want string }{
+		"nested refs and a sibling description": {
+			in: `{"type": "object", "$defs": {
+				"Outer": {"type": "object", "description": "outer", "properties": {"inner": {"$ref": "#/$defs/Inner"}}},
+				"Inner": {"type": "string", "enum": ["a", "b"]}},
+				"properties": {"o": {"$ref": "#/$defs/Outer", "description": "mine"}, "list": {"type": "array", "items": {"$ref": "#/$defs/Inner"}}}}`,
+			want: `{"type": "object", "properties": {
+				"o": {"type": "object", "description": "mine", "properties": {"inner": {"type": "string", "enum": ["a", "b"]}}},
+				"list": {"type": "array", "items": {"type": "string", "enum": ["a", "b"]}}}}`,
+		},
+		"combinators and draft-07 definitions": {
+			in:   `{"definitions": {"A": {"type": "integer"}}, "anyOf": [{"$ref": "#/definitions/A"}, {"type": "null"}], "additionalProperties": {"$ref": "#/definitions/A"}}`,
+			want: `{"anyOf": [{"type": "integer"}, {"type": "null"}], "additionalProperties": {"type": "integer"}}`,
+		},
+		"a recursive ref is cut at its first repeat": {
+			in: `{"$defs": {"Node": {"type": "object", "properties": {"name": {"type": "string"}, "children": {"type": "array", "items": {"$ref": "#/$defs/Node"}}}}},
+				"properties": {"root": {"$ref": "#/$defs/Node"}}}`,
+			want: `{"properties": {"root": {"type": "object", "properties": {"name": {"type": "string"}, "children": {"type": "array", "items": {"type": "object"}}}}}}`,
+		},
+		"a dangling or foreign ref is cut": {
+			in:   `{"properties": {"a": {"$ref": "#/$defs/Missing", "description": "d"}, "b": {"$ref": "https://example.com/s.json"}}}`,
+			want: `{"properties": {"a": {"type": "object", "description": "d"}, "b": {"type": "object"}}}`,
+		},
+		"literal data that looks like a ref is left alone": {
+			in:   `{"$defs": {"A": {"type": "string"}}, "properties": {"p": {"type": "object", "default": {"$ref": "#/$defs/A"}, "enum": [{"$defs": 1}]}}}`,
+			want: `{"properties": {"p": {"type": "object", "default": {"$ref": "#/$defs/A"}, "enum": [{"$defs": 1}]}}}`,
+		},
+		"a definition name with a slash is pointer-escaped": {
+			in:   `{"$defs": {"a/b": {"type": "boolean"}}, "properties": {"p": {"$ref": "#/$defs/a~1b"}}}`,
+			want: `{"properties": {"p": {"type": "boolean"}}}`,
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			in, want := mustStruct(t, c.in), mustStruct(t, c.want)
+			before := proto.Clone(in)
+			got := inlineSchemaRefs(in)
+			if !proto.Equal(got, want) {
+				g, _ := json.Marshal(got)
+				t.Errorf("got  %s\nwant %s", g, c.want)
+			}
+			if !proto.Equal(in, before) {
+				t.Error("the input schema was modified")
+			}
+		})
+	}
+
+	t.Run("a chain deeper than the limit is cut there", func(t *testing.T) {
+		got := inlineSchemaRefs(mustStruct(t, `{`+chain+`, "properties": {"p": {"$ref": "#/$defs/L0"}}}`))
+		v := got.GetFields()["properties"].GetStructValue().GetFields()["p"]
+		for i := 0; i < maxSchemaRefDepth; i++ {
+			v = v.GetStructValue().GetFields()["properties"].GetStructValue().GetFields()["next"]
+		}
+		if b, _ := json.Marshal(v); string(b) != `{"type":"object"}` {
+			t.Errorf("level %d = %s, want the permissive cut", maxSchemaRefDepth, b)
+		}
+		if b, _ := json.Marshal(got); bytes.Contains(b, []byte(`"$ref"`)) || bytes.Contains(b, []byte(`"$defs"`)) {
+			t.Errorf("a $ref or $defs survived: %s", b)
+		}
+	})
+}
+
+func mustStruct(t *testing.T, s string) *structpb.Struct {
+	t.Helper()
+	var m map[string]any
+	if err := json.Unmarshal([]byte(s), &m); err != nil {
+		t.Fatalf("%v: %s", err, s)
+	}
+	out, err := structpb.NewStruct(m)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return out
 }
