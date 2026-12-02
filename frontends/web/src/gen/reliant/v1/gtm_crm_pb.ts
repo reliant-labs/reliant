@@ -183,8 +183,8 @@ export type GtmCrmOutboxRow = Message<"reliant.v1.GtmCrmOutboxRow"> & {
 
   /**
    * The event as recorded, a JSON object: ids, addresses, subject,
-   * timestamps and status; an email body only when the org opted in
-   * (GtmSettings.crm_include_bodies).
+   * timestamps and status; an outbound email's body only when the org opted
+   * in (GtmSettings.crm_include_bodies); a reply's body never.
    *
    * @generated from field: string payload_json = 9;
    */
@@ -365,8 +365,10 @@ export type GtmSettings = Message<"reliant.v1.GtmSettings"> & {
   orgId: string;
 
   /**
-   * Email bodies go into the CRM outbox payload (and so to the CRM). Off
-   * unless a person turns it on.
+   * The bodies of the org's outbound emails go into the CRM outbox payload
+   * (and so to the CRM), cut to 8000 bytes. Off unless a person turns it
+   * on. It never covers replies: what a recipient wrote back is never sent
+   * to the CRM, only its sender, subject and time.
    *
    * @generated from field: bool crm_include_bodies = 2;
    */

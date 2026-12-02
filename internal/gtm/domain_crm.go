@@ -199,7 +199,9 @@ type CRMSetupResult struct {
 
 // Settings are the org's GTM settings. Revision 0 is the defaults.
 type Settings struct {
-	OrgID            string
+	OrgID string
+	// CRMIncludeBodies puts the org's outbound emails' bodies in the CRM
+	// outbox payload (cut to 8000 bytes). Replies' bodies never go.
 	CRMIncludeBodies bool
 	Revision         int32
 	UpdatedBy        string
@@ -288,7 +290,8 @@ type UpdateGtmSettingsInput struct {
 }
 
 // CRMPayload is an outbox row's event: structured and minimal. Item.Body
-// is set only when the org opted in (Settings.CRMIncludeBodies).
+// is set only for an outbound email when the org opted in
+// (Settings.CRMIncludeBodies); a reply's never.
 type CRMPayload struct {
 	Event    string              `json:"event"`
 	At       time.Time           `json:"at"`

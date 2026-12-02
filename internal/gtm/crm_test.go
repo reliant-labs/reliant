@@ -129,7 +129,7 @@ func TestCRMOutbox_Writes(t *testing.T) {
 		row, err := f.store.GetItem(ctx(), orgA, it.ID)
 		require.NoError(t, err)
 		before := len(f.outbox(t, ""))
-		require.NoError(t, f.svc.(*service).crmReplyRecorded(ctx(), agent, row, CRMReplyEvent{From: "Ann@Acme.example", Subject: "Re: Hi Ann", Body: "Sounds good"}))
+		require.NoError(t, f.svc.(*service).crmReplyRecorded(ctx(), agent, row, CRMReplyEvent{From: "Ann@Acme.example", Subject: "Re: Hi Ann"}))
 		rows := f.outbox(t, "")
 		require.Len(t, rows, before+1, "the contact is at MEETING: a reply moves them nowhere, so no stage row")
 		last := rows[len(rows)-1]
@@ -137,7 +137,7 @@ func TestCRMOutbox_Writes(t *testing.T) {
 		require.NoError(t, json.Unmarshal(last.Payload, &payload))
 		assert.Equal(t, "ann@acme.example", payload.Item.From)
 		assert.Equal(t, "INBOUND", payload.Item.Direction)
-		assert.Equal(t, "Sounds good", payload.Item.Body, "opted in above")
+		assert.Empty(t, payload.Item.Body, "never a reply's body, though the org opted in above")
 	})
 }
 
@@ -392,4 +392,34 @@ func TestCRMOutbox_WaitingRowsNeverBlock(t *testing.T) {
 		assert.Zero(t, res.Waiting)
 		require.NotNil(t, res.Rows[0].Rendered.Call)
 	})
+}
+
+// A reply the ingest records (N7's RecordReply) writes its activity, with
+// the sender, subject and time and no body (the org opted in to bodies:
+// they cover its outbound emails only), and the contact's REPLIED stage
+// row; reading the thread again writes neither twice.
+func TestCRMOutbox_RecordedReply(t *testing.T) {
+	f := newReplyFixture(t)
+	_, err := f.svc.UpdateGtmSettings(ctx(), person, UpdateGtmSettingsInput{CRMIncludeBodies: true})
+	require.NoError(t, err)
+	before := len(f.outbox(t, ""))
+
+	got, err := f.record(agent, annMsg)
+	require.NoError(t, err)
+	require.True(t, got.Matched)
+	rows := f.outbox(t, "")[before:]
+	require.Equal(t, []CRMOutboxKind{CRMStageChange, CRMReply}, kinds(rows))
+	var stage, reply CRMPayload
+	require.NoError(t, json.Unmarshal(rows[0].Payload, &stage))
+	assert.Equal(t, CRMStagePayload{Status: "REPLIED", From: "SENT"}, *stage.Stage)
+	require.NoError(t, json.Unmarshal(rows[1].Payload, &reply))
+	assert.Equal(t, []string{"ann@example.com", "Re: News", "INBOUND"}, []string{reply.Item.From, reply.Item.Subject, reply.Item.Direction})
+	assert.Equal(t, t0.Add(time.Hour), reply.Item.At.UTC())
+	assert.Empty(t, reply.Item.Body)
+	assert.NotContains(t, string(rows[1].Payload), "tell me more", "no body field, whatever the opt-in")
+	assert.NotContains(t, string(rows[1].Payload), `"body"`)
+
+	_, err = f.record(agent, annMsg)
+	require.NoError(t, err)
+	assert.Len(t, f.outbox(t, ""), before+2, "a reply is mirrored once")
 }

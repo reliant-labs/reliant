@@ -452,8 +452,8 @@ type GtmCrmOutboxRow struct {
 	ItemId     string                 `protobuf:"bytes,7,opt,name=item_id,json=itemId,proto3" json:"item_id,omitempty"`
 	CampaignId string                 `protobuf:"bytes,8,opt,name=campaign_id,json=campaignId,proto3" json:"campaign_id,omitempty"`
 	// The event as recorded, a JSON object: ids, addresses, subject,
-	// timestamps and status; an email body only when the org opted in
-	// (GtmSettings.crm_include_bodies).
+	// timestamps and status; an outbound email's body only when the org opted
+	// in (GtmSettings.crm_include_bodies); a reply's body never.
 	PayloadJson string `protobuf:"bytes,9,opt,name=payload_json,json=payloadJson,proto3" json:"payload_json,omitempty"`
 	Attempts    int32  `protobuf:"varint,10,opt,name=attempts,proto3" json:"attempts,omitempty"`
 	// The last failure or skip reason the sync gave.
@@ -791,8 +791,10 @@ func (x *GtmCrmConnector) GetSetupStateJson() string {
 type GtmSettings struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	OrgId string                 `protobuf:"bytes,1,opt,name=org_id,json=orgId,proto3" json:"org_id,omitempty"`
-	// Email bodies go into the CRM outbox payload (and so to the CRM). Off
-	// unless a person turns it on.
+	// The bodies of the org's outbound emails go into the CRM outbox payload
+	// (and so to the CRM), cut to 8000 bytes. Off unless a person turns it
+	// on. It never covers replies: what a recipient wrote back is never sent
+	// to the CRM, only its sender, subject and time.
 	CrmIncludeBodies bool `protobuf:"varint,2,opt,name=crm_include_bodies,json=crmIncludeBodies,proto3" json:"crm_include_bodies,omitempty"`
 	// 0: the defaults, never saved.
 	Revision      int32                  `protobuf:"varint,3,opt,name=revision,proto3" json:"revision,omitempty"`

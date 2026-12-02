@@ -208,6 +208,16 @@ func (s *service) storeThread(ctx context.Context, actor Actor, row *store.GtmIt
 		rows = append(rows, r)
 	}
 	err := s.store.InTx(ctx, func(ctx context.Context) error {
+		// The messages stored already: a reply is mirrored to the CRM once,
+		// when first stored, however often its thread is read.
+		prior, err := s.store.ListEmailMessages(ctx, actor.OrgID, row.ID, 0)
+		if err != nil {
+			return err
+		}
+		known := make(map[string]bool, len(prior))
+		for _, m := range prior {
+			known[m.GmailMessageID] = true
+		}
 		n, err := s.store.PutEmailMessages(ctx, rows)
 		if err != nil {
 			return err
@@ -225,7 +235,18 @@ func (s *service) storeThread(ctx context.Context, actor Actor, row *store.GtmIt
 		}
 		// TODO(N8): pause the item's follow-ups on a reply (out.replied),
 		// in this transaction.
-		// TODO(N12): write the REPLY_RECEIVED CRM outbox row here.
+		// The CRM outbox: each reply newly stored, its metadata only (and
+		// the REPLIED stage row, queued by the move above).
+		for _, r := range rows {
+			if EmailDirection(r.Direction) != EmailInbound || r.AutoReply || known[r.GmailMessageID] {
+				continue
+			}
+			known[r.GmailMessageID] = true
+			ev := CRMReplyEvent{From: crmAddress(r.FromAddr), Subject: r.Subject, At: r.SentAt}
+			if err := s.crmReplyRecorded(ctx, actor, row, ev); err != nil {
+				return err
+			}
+		}
 		return nil
 	})
 	return out, err

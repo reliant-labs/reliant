@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/mail"
 	"slices"
 	"strings"
 	"time"
@@ -35,9 +36,9 @@ import (
 //     (SetCampaignContactStatus), or by the campaign's own items
 //     (advanceProspect: SENT on a send, markSent; REPLIED on a reply,
 //     crmReplyRecorded). Only an actual move queues one.
-//   - crmReplyRecorded: a reply recorded on a sent email, and the contact's
-//     move to REPLIED. HOOK for the reply ingest (N7, record_gtm_reply):
-//     call it in the transaction that stores the reply.
+//   - crmReplyRecorded: a reply recorded on a sent email (its metadata),
+//     and the contact's move to REPLIED: storeThread (N7's reply ingest),
+//     in the transaction that stores the reply.
 //
 // An activity or stage row for a contact the CRM does not know yet (no
 // crm_id, and no upsert of it pending) first queues the contact's upsert,
@@ -45,8 +46,9 @@ import (
 // acknowledgement instead of waiting forever.
 //
 // Privacy: the payload carries ids, addresses, names, subject, timestamps
-// and status; an email body only when a person opted the org in
-// (Settings.CRMIncludeBodies). Deleting a contact, account or item deletes
+// and status; an outbound email's body only when a person opted the org in
+// (Settings.CRMIncludeBodies); a reply's body never (CRMReplyEvent has
+// none). Deleting a contact, account or item deletes
 // its rows (the foreign keys cascade).
 
 // crmEvents are the payload's event names, by kind.
@@ -206,13 +208,13 @@ func crmBodyCap(s string) string {
 	return s[:cut]
 }
 
-// CRMReplyEvent is a reply recorded on a sent email, for crmReplyRecorded.
+// CRMReplyEvent is a reply recorded on a sent email, for crmReplyRecorded:
+// its metadata only. It has no body field, on purpose: what a recipient
+// wrote back never goes to the CRM, whatever the org opted in to (the
+// opt-in is for the org's own outbound emails).
 type CRMReplyEvent struct {
 	From, Subject string
 	At            time.Time
-	// Body is the reply's text; it reaches the payload only when the org
-	// opted in.
-	Body string
 }
 
 // crmReplyRecorded queues the activity of a reply to item (an email sent
@@ -222,9 +224,9 @@ type CRMReplyEvent struct {
 // a contact at MEETING queues no stage row, and N7 calling advanceProspect
 // with ProspectReplied itself as well queues none twice.
 //
-// N7 HOOK: the reply ingest (record_gtm_reply, feat/gtm-n7-replies) calls
-// this in the transaction that stores the reply, with the replied-to item's
-// row. Whichever of N7 and N12 lands second wires the call.
+// The reply ingest (N7: storeThread, under RecordReply and a thread's
+// refresh) calls this in the transaction that stores the reply, once per
+// reply newly stored, with the replied-to item's row.
 func (s *service) crmReplyRecorded(ctx context.Context, actor Actor, item *store.GtmItem, ev CRMReplyEvent) error {
 	if item.ContactID == nil {
 		return nil
@@ -253,15 +255,17 @@ func (s *service) crmReplyRecorded(ctx context.Context, actor Actor, item *store
 		at = s.now()
 	}
 	reply := &CRMItemPayload{ID: item.ID, Subject: ev.Subject, From: strings.ToLower(ev.From), At: at, Direction: "INBOUND"}
-	bodies, err := s.crmBodies(ctx, item.OrgID)
-	if err != nil {
-		return err
-	}
-	if bodies {
-		reply.Body = crmBodyCap(ev.Body)
-	}
 	p := CRMPayload{At: at, Contact: crmContact(c), Campaign: campaign, Item: reply}
 	return s.crmEnqueue(ctx, item.OrgID, CRMReply, p, crmLinks{contact: c.ID, item: item.ID, campaign: deref(item.CampaignID)})
+}
+
+// crmAddress is a From header's address ("Ann <ann@x>" is ann@x), or the
+// header as it is when it does not parse.
+func crmAddress(header string) string {
+	if a, err := mail.ParseAddress(header); err == nil {
+		return a.Address
+	}
+	return strings.TrimSpace(header)
 }
 
 // crmStageChanged queues a contact's move to a CRM stage's status in a
