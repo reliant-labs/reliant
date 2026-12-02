@@ -1,0 +1,67 @@
+{
+  "findings": [
+    {
+      "id": "bad-accelerator/ml-fleet-e2e/GPU-00000000-0000-0000-0000-0000000000a0",
+      "ruleId": "bad-accelerator",
+      "category": "ML_FINDING_CATEGORY_HEALTH",
+      "severity": "ML_FINDING_SEVERITY_CRITICAL",
+      "title": "GPU 0 on k3d-ml-fleet-e2e-agent-0 is bad: Xid 79",
+      "summary": "Xid 79 (GPU has fallen off the bus) with a bad-GPU score of 60; drain the node.",
+      "why": "Xid 79 is fatal: the GPU left the PCIe bus. Score 60 of 100 (drain at 60, RMA candidate at 85). Any job placed on it fails.",
+      "impact": { "unit": "ML_IMPACT_UNIT_GPU_HOURS_PER_DAY", "value": 24, "usdPerDay": "NaN", "gpuHoursPerDay": 24, "text": "24.0 GPU-h/day" },
+      "subjects": [
+        { "kind": "ML_SUBJECT_KIND_DEVICE", "id": "GPU-00000000-0000-0000-0000-0000000000a0", "label": "k3d-ml-fleet-e2e-agent-0 · GPU 0" },
+        { "kind": "ML_SUBJECT_KIND_NODE", "id": "ml-fleet-e2e/k3d-ml-fleet-e2e-agent-0", "label": "k3d-ml-fleet-e2e-agent-0" }
+      ],
+      "clusterIds": ["ml-fleet-e2e"],
+      "state": "ML_FINDING_STATE_OPEN",
+      "firstSeenAt": "2026-11-26T11:40:00Z",
+      "lastSeenAt": "2026-11-26T12:00:00Z",
+      "rule": "DCGM_FI_DEV_XID_ERRORS in {48, 64, 74, 79, 94, 95, 119, 120, 140} or a bad-GPU score of 60 or more",
+      "evidenceTable": {
+        "columns": ["GPU", "Score", "Last Xid", "Xids 24h"],
+        "rows": [
+          { "cells": ["k3d-ml-fleet-e2e-agent-0 · GPU 0", "60", "79", "1"], "subject": { "kind": "ML_SUBJECT_KIND_DEVICE", "id": "GPU-00000000-0000-0000-0000-0000000000a0", "label": "k3d-ml-fleet-e2e-agent-0 · GPU 0" } }
+        ]
+      },
+      "evidenceFacts": [{ "label": "Score inputs", "value": "fatal Xid 79 (7d): +60" }],
+      "fix": { "kind": "ML_FIX_KIND_COMMAND", "summary": "Cordon the node so no new work lands on the bad GPU, then drain it and reset or replace the board.", "command": "kubectl cordon k3d-ml-fleet-e2e-agent-0" },
+      "verify": "The node shows cordoned and GPU 0 receives no new pods."
+    },
+    {
+      "id": "accel-idle/ml-fleet-e2e/default/gpu-train",
+      "ruleId": "accel-idle",
+      "category": "ML_FINDING_CATEGORY_WASTE",
+      "severity": "ML_FINDING_SEVERITY_WARNING",
+      "title": "default/gpu-train holds a GPU it barely uses",
+      "summary": "1 allocated GPU under 5% utilisation for 21.4 hours.",
+      "why": "GPU utilisation p95 3% over 24h on 1 allocated GPU.",
+      "impact": { "unit": "ML_IMPACT_UNIT_GPU_HOURS_PER_DAY", "value": 21.4, "usdPerDay": "NaN", "gpuHoursPerDay": 21.4 },
+      "subjects": [{ "kind": "ML_SUBJECT_KIND_POD", "id": "default/gpu-train", "label": "gpu-train" }],
+      "clusterIds": ["ml-fleet-e2e"],
+      "state": "ML_FINDING_STATE_OPEN",
+      "lastSeenAt": "2026-11-26T12:00:00Z",
+      "rule": "allocated GPU with DCGM_FI_DEV_GPU_UTIL p95 < 5% over 24h",
+      "fix": { "kind": "ML_FIX_KIND_EXPLAIN", "summary": "Ask the owner to release the GPU or scale the workload to zero when idle.", "approach": "adopt" },
+      "verify": "The GPU shows as unallocated or busy."
+    },
+    {
+      "id": "accel-error-counters-off/ml-fleet-e2e",
+      "ruleId": "accel-error-counters-off",
+      "category": "ML_FINDING_CATEGORY_COVERAGE",
+      "severity": "ML_FINDING_SEVERITY_INFO",
+      "title": "GPU error counters are not collected on 29 of 32 GPUs",
+      "summary": "No ECC, Xid or row-remap series from fake-gpu-operator's exporter; a failing board stays invisible.",
+      "why": "29 of 32 GPUs report no DCGM_FI_DEV_ECC_DBE_VOL_TOTAL, DCGM_FI_DEV_XID_ERRORS or DCGM_FI_DEV_ROW_REMAP_PENDING.",
+      "impact": { "unit": "ML_IMPACT_UNIT_BLIND_SPOT", "usdPerDay": "NaN" },
+      "subjects": [{ "kind": "ML_SUBJECT_KIND_CLUSTER", "id": "ml-fleet-e2e", "label": "ml-fleet-e2e" }],
+      "clusterIds": ["ml-fleet-e2e"],
+      "state": "ML_FINDING_STATE_OPEN",
+      "lastSeenAt": "2026-11-26T12:00:00Z",
+      "rule": "a DCGM exporter runs and no device reports the error-counter fields",
+      "fix": { "kind": "ML_FIX_KIND_COMMAND", "summary": "Discover the running exporter and write its KCL with the error-counter fields allowed.", "command": "reliant forge ml discover --context ml-fleet-e2e", "approach": "adopt" },
+      "verify": "Setup shows ECC errors and Xid errors as adopted."
+    }
+  ],
+  "coverageRatio": 0.55
+}
