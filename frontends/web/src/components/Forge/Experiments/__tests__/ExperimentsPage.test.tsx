@@ -122,7 +122,14 @@ beforeEach(() => {
     env: "all",
     roster: roster(),
     setEnv: vi.fn(),
-    href: (page: { kind: string; changeId?: string }) => (page.changeId ? `/forge/p/shop/experiments/${page.changeId}` : `/forge/p/shop/${page.kind}`),
+    href: (page: { kind: string; changeId?: string; env?: string; version?: string }) =>
+      page.changeId
+        ? `/forge/p/shop/experiments/${page.changeId}`
+        : page.env
+          ? `/forge/p/shop/environments/${page.env}`
+          : page.version
+            ? `/forge/p/shop/releases/${page.version}`
+            : `/forge/p/shop/${page.kind}`,
   };
 });
 
@@ -144,6 +151,9 @@ describe("ExperimentsPage", () => {
     expect(within(row).getByText("20% of users are in the comparison")).toBeInTheDocument();
     expect(within(row).getByText("3h")).toBeInTheDocument();
     expect(within(row).getByRole("link", { name: "new-checkout" })).toHaveAttribute("href", "/forge/p/shop/experiments/chg-1");
+    // The environment's page, from the roster; no release is bound in the test roster, so it says Declared.
+    expect(within(row).getByRole("link", { name: "prod" })).toHaveAttribute("href", "/forge/p/shop/environments/prod");
+    expect(within(row).getByText("Declared")).toBeInTheDocument();
     const other = screen.getByTestId("change-row-dark-mode");
     expect(within(other).getByText("Everyone gets on")).toBeInTheDocument();
     expect(within(other).getByText("Not declared yet")).toBeInTheDocument();
@@ -334,6 +344,67 @@ describe("ChangeDetail", () => {
     expect(screen.getByTestId("experiments-beta")).toHaveTextContent(/^Beta/);
     const history = await screen.findByTestId("change-history");
     expect(history).toHaveTextContent("alice (an agent acting for them) edited the draft");
-    expect(history).toHaveTextContent("percent_bp: 500 → 1000");
+    expect(history).toHaveTextContent("Share: 5% → 10%");
+  });
+
+  it("links the change to its environment, its release, its site and its docs, and lists each version's value and audience", async () => {
+    const service = fakeService({
+      GetChange: () => ({
+        change: wireChange({
+          mode: "CHANGE_MODE_ROLLOUT",
+          percentBp: 2500,
+          rolloutVariant: "treatment",
+          currentRun: { id: "r_1", kind: "rollout" },
+          declaration: {
+            type: "string",
+            defaultVariant: "control",
+            variants: [
+              { name: "control", valueJson: '"Ship any app"' },
+              { name: "treatment", valueJson: '"Your own software factory, configured for you"' },
+            ],
+          },
+        }),
+      }),
+      ListChangeEvents: () => ({ events: [] }),
+    });
+    renderWithQuery(
+      <ChangeDetail
+        changeId="chg-1"
+        envs={ENVS}
+        backHref="/forge/p/shop/experiments"
+        links={{
+          envHref: "/forge/p/shop/environments/prod",
+          release: { version: "v1.8.3", href: "/forge/p/shop/releases/v1.8.3" },
+          sites: [{ name: "shop-web", url: "https://shop.example.com" }],
+          eventsHref: "/forge/p/shop/events",
+        }}
+      />
+    );
+    expect(service.of("GetChange")).toBeDefined();
+    expect(await screen.findByTestId("change-who")).toHaveTextContent("25% of users get treatment");
+    expect(within(screen.getByTestId("change-env")).getByRole("link", { name: "prod" })).toHaveAttribute("href", "/forge/p/shop/environments/prod");
+    expect(within(screen.getByTestId("change-release")).getByRole("link", { name: "v1.8.3" })).toHaveAttribute("href", "/forge/p/shop/releases/v1.8.3");
+    const site = screen.getByTestId("change-open-site-shop-web");
+    expect(site).toHaveAttribute("href", "https://shop.example.com");
+    expect(site).toHaveAttribute("target", "_blank");
+    expect(site).toHaveTextContent("Open site");
+    expect(screen.getByRole("link", { name: "All changes" })).toHaveAttribute("href", "/forge/p/shop/experiments");
+
+    // A string's values are its copy, unquoted and in full; who gets each one now.
+    const treatment = screen.getByTestId("version-treatment");
+    expect(treatment).toHaveTextContent("Your own software factory, configured for you");
+    expect(treatment).not.toHaveTextContent('"');
+    expect(treatment).toHaveTextContent("25% of users");
+    expect(screen.getByTestId("version-control")).toHaveTextContent("Everyone else");
+    expect(within(screen.getByTestId("change-versions")).getByRole("link", { name: "v1.8.3" })).toBeInTheDocument();
+  });
+
+  it("shows plain text, not links, when it knows nowhere to go", async () => {
+    const service = fakeService({ GetChange: () => ({ change: wireChange() }), ListChangeEvents: () => ({ events: [] }) });
+    renderDetail(service);
+    expect(await screen.findByTestId("change-env")).toHaveTextContent("prod");
+    expect(within(screen.getByTestId("change-env")).queryByRole("link")).toBeNull();
+    expect(screen.queryByTestId("change-release")).toBeNull();
+    expect(screen.queryByTestId(/^change-open-site-/)).toBeNull();
   });
 });

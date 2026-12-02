@@ -7,7 +7,7 @@
  * revision reached the environment's apps (deliveryStateOf).
  */
 
-import type { Change, ChangeDeliveryTarget, ChangeMode, ChangeSplitArm, ChangesDeliveryStatus, ChangeUnit } from "@/services/controlPlane/changes/changesTypes";
+import type { Change, ChangeDeclaration, ChangeDeliveryTarget, ChangeReadoutArm, ChangeMode, ChangeSplitArm, ChangesDeliveryStatus, ChangeUnit } from "@/services/controlPlane/changes/changesTypes";
 
 /** The three answers to "Who gets it?", in the page's words. */
 export type WhoGetsIt = "everyone" | "some" | "compare";
@@ -69,6 +69,83 @@ export function deliveryPhrase(change: Change): string {
     case "experiment":
       return `${formatBp(change.percentBp)}% of ${units} are in the comparison`;
   }
+}
+
+/**
+ * A variant's value as a reader reads it: a JSON string without its quotes
+ * (`"Free shipping"` → Free shipping), anything else as declared.
+ */
+export function variantValueText(valueJson: string): string {
+  try {
+    const value: unknown = JSON.parse(valueJson);
+    return typeof value === "string" ? value : valueJson;
+  } catch {
+    return valueJson;
+  }
+}
+
+/**
+ * Whether a declaration's values say more than its variant names: false when
+ * every value is its own name (a string change whose variants are ids, like
+ * `deploy: deploy`), so the Versions table can leave the column out.
+ */
+export function valuesWorthShowing(declaration: Pick<ChangeDeclaration, "variants">): boolean {
+  return declaration.variants.some((v) => variantValueText(v.valueJson) !== v.name);
+}
+
+/**
+ * Who gets one variant right now, as short phrases ("Everyone", "25% of
+ * users", "2 teammates preview it"); empty when nobody does. The default
+ * variant is what everyone the mode does not reach gets, so it reads
+ * "Everyone else" beside a rollout, an experiment or a preview list.
+ */
+export function variantAudience(change: Change, variant: string): string[] {
+  const defaultVariant = change.declaration?.defaultVariant ?? change.currentRun?.defaultVariant ?? "";
+  const units = `${change.unit}s`;
+  const out: string[] = [];
+  // Previews hold under every mode but off.
+  const previewing = change.mode === "off" ? 0 : change.preview.filter((entry) => entry.variant === variant).length;
+  // Whether some teammate previews a version other than `variant`, so "everyone" means everyone else.
+  const othersPreview = change.mode !== "off" && change.preview.some((entry) => entry.variant !== variant);
+  switch (change.mode) {
+    case "off":
+      if (variant === defaultVariant) out.push("Everyone");
+      break;
+    case "everyone":
+      if (variant === change.everyoneVariant) out.push(othersPreview ? "Everyone else" : "Everyone");
+      break;
+    case "preview":
+      if (variant === defaultVariant) out.push(othersPreview ? "Everyone else" : "Everyone");
+      break;
+    case "rollout":
+      if (variant === change.rolloutVariant) out.push(`${formatBp(change.percentBp)}% of ${units}`);
+      if (variant === defaultVariant && change.percentBp < 10000) out.push("Everyone else");
+      break;
+    case "experiment": {
+      const split = change.currentRun?.split.length ? change.currentRun.split : change.split;
+      const arm = split.find((a) => a.variant === variant);
+      if (arm && arm.weightBp > 0) out.push(`${formatBp(arm.weightBp)}% of the comparison`);
+      if (variant === defaultVariant && change.percentBp < 10000) out.push("Everyone else");
+      break;
+    }
+  }
+  if (previewing > 0) out.push(previewing === 1 ? "1 teammate previews it" : `${previewing} teammates preview it`);
+  return out;
+}
+
+/**
+ * The span the versions' interval bars share: their intervals with a margin,
+ * not 0 to the highest rate, so two close rates (33% and 37%) are two bars
+ * apart rather than two slivers at the same spot. Shared, so the bars still
+ * compare.
+ */
+export function rateScale(arms: readonly Pick<ChangeReadoutArm, "ciLow" | "ciHigh" | "windowComplete">[]): { lo: number; hi: number } {
+  const counted = arms.filter((arm) => arm.windowComplete > 0);
+  if (counted.length === 0) return { lo: 0, hi: 1 };
+  const low = Math.min(...counted.map((arm) => arm.ciLow));
+  const high = Math.max(...counted.map((arm) => arm.ciHigh));
+  const pad = Math.max((high - low) * 0.25, 0.005);
+  return { lo: Math.max(0, low - pad), hi: Math.min(1, high + pad) };
 }
 
 /** How long ago `since` was, coarsely: "12m", "5h", "3d". */
@@ -165,4 +242,33 @@ export function changedFields(before: Change, after: Change): string[] {
   if (before.description !== after.description) lines.push("Description edited");
   if (lines.length === 0) lines.push(`Revision ${before.revision} → ${after.revision}`);
   return lines;
+}
+
+const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
+
+/**
+ * One side of a diff as words. The stored shapes (a split's arms, a preview
+ * list, a metric, an audience: changedelivery's JSON) read as the page says
+ * them elsewhere, never as a JSON blob; anything else falls back to JSON.
+ */
+export function diffValueText(field: string, value: unknown): string {
+  if (value === undefined || value === null || value === "") return "none";
+  if (field === "percent_bp" && typeof value === "number") return `${formatBp(value)}%`;
+  if (field === "mode" && typeof value === "string") return MODE_LABELS[value as ChangeMode] ?? value;
+  if (field === "unit" && typeof value === "string") return UNIT_LABELS[value as ChangeUnit]?.label ?? value;
+  if (Array.isArray(value)) {
+    if (value.length === 0) return "none";
+    if (field === "preview") return value.length === 1 ? "1 person" : `${value.length} people`;
+    if (field === "split" && value.every((arm) => isRecord(arm) && typeof arm.variant === "string")) {
+      return value.map((arm) => `${arm.variant} ${formatBp(Number(arm.weight_bp ?? arm.weightBp ?? 0))}%`).join(" / ");
+    }
+  }
+  if (isRecord(value)) {
+    if (field === "metric" && typeof value.event === "string") {
+      const where = value.prop ? ` where ${value.prop} = ${value.prop_value ?? ""}` : "";
+      return `${value.event}${where}${value.window_hours ? ` within ${value.window_hours}h` : ""}`;
+    }
+    if (field === "audience" && typeof value.attribute === "string" && Array.isArray(value.in)) return `${value.attribute} is ${value.in.join(", ")}`;
+  }
+  return typeof value === "string" ? value : JSON.stringify(value);
 }
