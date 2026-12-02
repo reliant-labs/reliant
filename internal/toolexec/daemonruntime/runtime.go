@@ -2869,6 +2869,7 @@ func buildProjectSnapshotContext(ctx context.Context, projectPath string) (*reli
 	nestedRepos, nestedComplete := discoverRepoSourcesScan(ctx, projectPath)
 	heads := readRepoHeads(projectPath, nestedRepos)
 	states := repoStates(ctx, projectPath, heads)
+	forgeName, forgeApps, forgeVersion := snapshotForgeFacts(ctx, projectPath)
 	isGitRepo := checkoutIsGitRepo(projectPath, nestedRepos, nestedComplete)
 
 	version := hashBytes(
@@ -2887,10 +2888,11 @@ func buildProjectSnapshotContext(ctx context.Context, projectPath string) (*reli
 		repoMemoriesBytes,
 		headsVersion(heads),
 		statesVersion(states),
+		forgeVersion,
 		gitRepoVersion(isGitRepo),
 	)
 
-	return &reliantv1.ProjectConfigSnapshot{
+	snapshot := &reliantv1.ProjectConfigSnapshot{
 		ProjectPath:           projectPath,
 		ConfigVersion:         version,
 		DaemonTimestampUnixMs: time.Now().UTC().UnixMilli(),
@@ -2911,7 +2913,9 @@ func buildProjectSnapshotContext(ctx context.Context, projectPath string) (*reli
 		RepoMemoriesMd:  repoMemories,
 		RepoStates:      states,
 		IsGitRepo:       isGitRepo,
-	}, nil
+	}
+	setSnapshotForgeFacts(snapshot, forgeName, forgeApps)
+	return snapshot, nil
 }
 
 // localMemoryFile is the personal, uncommitted companion of a reliant.md. It
