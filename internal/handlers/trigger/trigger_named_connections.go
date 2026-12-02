@@ -6,7 +6,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"sort"
 	"strings"
 
 	"github.com/reliant-labs/forge/pkg/svcerr"
@@ -16,10 +15,9 @@ import (
 	"github.com/reliant-labs/reliant/internal/connections"
 	"github.com/reliant-labs/reliant/internal/integrations/ghdelegated"
 	"github.com/reliant-labs/reliant/internal/integrations/namedconn"
+	"github.com/reliant-labs/reliant/internal/integrations/namedconn/namedrefs"
 	"github.com/reliant-labs/reliant/internal/llm/tools"
 	runtime "github.com/reliant-labs/reliant/internal/workflow/runtime"
-	wfyaml "github.com/reliant-labs/reliant/internal/workflow/yaml"
-	"google.golang.org/protobuf/types/known/structpb"
 )
 
 // NamedConnections checks a connection a workflow names for an agent's
@@ -30,14 +28,6 @@ type NamedConnections interface {
 	// authenticate with ref: the owner's own connection, or one of orgID's
 	// that the owner is a live member of; never another org's.
 	UsableBy(ctx context.Context, userID, orgID string, ref connections.Ref) error
-}
-
-// namedConnectionRef is one connection a workflow names for an agent, with
-// where it is named.
-type namedConnectionRef struct {
-	node          string
-	integrationID string
-	connectionID  string
 }
 
 // checkNamedConnections refuses an activation whose workflow names, for an
@@ -55,7 +45,9 @@ type namedConnectionRef struct {
 // or on a node's output is left to the run, which offers that integration's
 // tools only while the named connection is usable and never falls back.
 func (s *Service) checkNamedConnections(ctx context.Context, userID, orgID string, wf *pb.Workflow, params map[string]any) error {
-	refs := namedConnectionRefs(wf, runtime.ApplyDefaults(params, wf.GetInputs()))
+	values := runtime.ApplyDefaults(params, wf.GetInputs())
+	tainted := taintedInputs(values)
+	refs := namedrefs.Collect(wf, values, func(expr string) bool { return referencesTainted(expr, tainted) })
 	if len(refs) == 0 {
 		return nil
 	}
@@ -67,15 +59,15 @@ func (s *Service) checkNamedConnections(ctx context.Context, userID, orgID strin
 	return nil
 }
 
-func (s *Service) namedConnectionUsable(ctx context.Context, userID, orgID string, ref namedConnectionRef) error {
-	where := fmt.Sprintf("node %q names %s connection %q", ref.node, ref.integrationID, ref.connectionID)
-	if !namedconn.Namable(ref.integrationID) {
+func (s *Service) namedConnectionUsable(ctx context.Context, userID, orgID string, ref namedrefs.Ref) error {
+	where := fmt.Sprintf("node %q names %s connection %q", ref.Node, ref.IntegrationID, ref.ConnectionID)
+	if !namedconn.Namable(ref.IntegrationID) {
 		return tools.RefuseActivation(where+", but no such integration takes a connection",
 			svcerr.InvalidArgument(fmt.Sprintf("%s: no integration %q has agent tools that take a connection (known: %s)",
-				where, ref.integrationID, strings.Join(namedconn.Integrations(), ", "))))
+				where, ref.IntegrationID, strings.Join(namedconn.Integrations(), ", "))))
 	}
-	if installationID, ok := ghdelegated.ParseOrgAppConnectionID(ref.connectionID); ok {
-		return s.orgAppNamedUsable(ctx, userID, orgID, installationID, ref.integrationID, where)
+	if installationID, ok := ghdelegated.ParseOrgAppConnectionID(ref.ConnectionID); ok {
+		return s.orgAppNamedUsable(ctx, userID, orgID, installationID, ref.IntegrationID, where)
 	}
 	if s.deps.NamedConnections == nil {
 		// A deployment that wired no checker leaves it to the run, which
@@ -83,7 +75,7 @@ func (s *Service) namedConnectionUsable(ctx context.Context, userID, orgID strin
 		return nil
 	}
 	err := s.deps.NamedConnections.UsableBy(ctx, userID, orgID,
-		connections.Ref{ConnectionID: ref.connectionID, IntegrationID: ref.integrationID})
+		connections.Ref{ConnectionID: ref.ConnectionID, IntegrationID: ref.IntegrationID})
 	if err == nil {
 		return nil
 	}
@@ -106,7 +98,7 @@ func (s *Service) namedConnectionUsable(ctx context.Context, userID, orgID strin
 		scope = "your own (this project belongs to no organization, so no organization's connection can be named)"
 	}
 	return tools.RefuseActivation(where+", which its runs cannot use",
-		svcerr.FailedPrecondition(fmt.Sprintf("%s, which this automation's runs cannot use: a named connection must be %s, active, and for %s", where, scope, ref.integrationID)))
+		svcerr.FailedPrecondition(fmt.Sprintf("%s, which this automation's runs cannot use: a named connection must be %s, active, and for %s", where, scope, ref.IntegrationID)))
 }
 
 // orgAppNamedUsable holds a named org GitHub App installation to what a call
@@ -147,111 +139,4 @@ func (s *Service) orgAppNamedUsable(ctx context.Context, userID, orgID string, i
 	}
 	return tools.RefuseActivation(where+", which is not linked to this project's organization",
 		svcerr.FailedPrecondition(where+": that GitHub App installation is not linked to this project's organization"))
-}
-
-// namedConnectionRefs lists, sorted, the connections wf names for agents that
-// resolve against values (its effective inputs): each agent node's
-// `connections` argument, and the `connections` argument each workflow
-// node passes its child, in the root graph, inline bodies, on_failure and
-// finally. A name that does not resolve now is left out.
-func namedConnectionRefs(wf *pb.Workflow, values map[string]any) []namedConnectionRef {
-	eval := runtime.NewCELContextBuilder().WithWorkflow("", "").WithInputs(values)
-	tainted := taintedInputs(values)
-	// resolve is a value's string when it is a literal or resolves now.
-	resolve := func(v *structpb.Value) (any, bool) {
-		s, isString := v.GetKind().(*structpb.Value_StringValue)
-		if !isString {
-			return v.AsInterface(), true
-		}
-		raw := s.StringValue
-		if !strings.Contains(raw, "{{") {
-			return raw, true
-		}
-		if referencesTainted(raw, tainted) {
-			return nil, false
-		}
-		out, err := eval.EvalString(raw)
-		return out, err == nil
-	}
-	var out []namedConnectionRef
-	seen := map[namedConnectionRef]bool{}
-	add := func(node string, named any) {
-		m, ok := named.(map[string]any)
-		if !ok {
-			return
-		}
-		for integrationID, v := range m {
-			var id any = v
-			if s, isString := v.(string); isString && strings.Contains(s, "{{") {
-				if referencesTainted(s, tainted) {
-					continue
-				}
-				resolved, err := eval.EvalString(s)
-				if err != nil {
-					continue
-				}
-				id = resolved
-			}
-			conn, _ := id.(string)
-			if conn = strings.TrimSpace(conn); conn == "" {
-				continue
-			}
-			ref := namedConnectionRef{node: node, integrationID: integrationID, connectionID: conn}
-			if !seen[ref] {
-				seen[ref] = true
-				out = append(out, ref)
-			}
-		}
-	}
-	fromValues := func(node string, values map[string]*structpb.Value) {
-		if sentinel, ok := values[wfyaml.CELExprSentinelKey]; ok && len(values) == 1 {
-			if whole, ok := resolve(sentinel); ok {
-				add(node, whole)
-			}
-			return
-		}
-		m := map[string]any{}
-		for k, v := range values {
-			if resolved, ok := resolve(v); ok {
-				m[k] = resolved
-			}
-		}
-		add(node, m)
-	}
-	var walk func(*pb.Workflow, int)
-	walk = func(w *pb.Workflow, depth int) {
-		if w == nil || depth > 32 {
-			return
-		}
-		walk(w.GetOnFailure(), depth+1)
-		walk(w.GetFinally(), depth+1)
-		for _, node := range w.GetNodes() {
-			if args := node.GetCallLlm(); len(args.GetConnections()) > 0 {
-				fromValues(node.GetId(), args.GetConnections())
-			}
-			if a := node.GetWorkflow(); a != nil {
-				if inline := a.GetInline(); inline != nil {
-					walk(inline, depth+1)
-				} else if v, ok := a.GetArgs()["connections"]; ok {
-					if resolved, ok := resolve(v); ok {
-						add(node.GetId(), resolved)
-					}
-				}
-			}
-			if l := node.GetLoop(); l != nil {
-				walk(l.GetInline(), depth+1)
-			}
-		}
-	}
-	walk(wf, 0)
-	sort.Slice(out, func(i, j int) bool {
-		if out[i].node != out[j].node {
-			return out[i].node < out[j].node
-		}
-		if out[i].integrationID != out[j].integrationID {
-			return out[i].integrationID < out[j].integrationID
-		}
-		return out[i].connectionID < out[j].connectionID
-	})
-	return out
 }

@@ -70,22 +70,6 @@ nodes:
         github: "{{ nodes.agent.response_text }}"
 `
 
-func TestNamedConnectionRefs_ResolvesWhatItCanNow(t *testing.T) {
-	t.Parallel()
-	wf, err := wfyaml.ParseWorkflow([]byte(namedWorkflow))
-	require.NoError(t, err)
-
-	refs := namedConnectionRefs(wf, map[string]any{"github_connection": "conn_org_a"})
-	assert.Equal(t, []namedConnectionRef{
-		{node: "agent", integrationID: "github", connectionID: "conn_org_a"},
-		{node: "review", integrationID: "github", connectionID: "conn_literal"},
-	}, refs, "a name read from a node's output is left to the run")
-
-	refs = namedConnectionRefs(wf, map[string]any{"github_connection": ""})
-	assert.Equal(t, []namedConnectionRef{{node: "review", integrationID: "github", connectionID: "conn_literal"}}, refs,
-		"a name that resolves to empty names nothing")
-}
-
 func TestCheckNamedConnections(t *testing.T) {
 	t.Parallel()
 	wf, err := wfyaml.ParseWorkflow([]byte(namedWorkflow))
