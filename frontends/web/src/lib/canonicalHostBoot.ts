@@ -16,6 +16,7 @@ import { loadConfig } from "./config_gen";
 import { canonicalRedirectUrl } from "./canonicalHost";
 import { forgeAppHost } from "./shell";
 import { readPendingClaim } from "./claimLink";
+import { hasPreservedAuthOrigin } from "./canonicalAuthOrigin";
 
 export interface BootLocation {
   hostname: string;
@@ -29,7 +30,7 @@ export interface BootLocation {
 export function bootCanonicalHost(loc: BootLocation): void {
   // A pre-rollout claim has already moved its fragment into this origin's
   // storage. Keep its full-page auth/upgrade returns here until it completes.
-  if (readPendingClaim()) return;
+  if (readPendingClaim() || hasPreservedAuthOrigin()) return;
   let canonicalHost = "";
   try {
     canonicalHost = loadConfig().CANONICAL_APP_HOST;

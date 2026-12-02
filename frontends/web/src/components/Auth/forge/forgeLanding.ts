@@ -9,9 +9,17 @@
 // is set and the session is the shared cookie, it lands on the canonical host
 // instead (lib/canonicalHop.ts).
 import { canonicalHop } from '@/lib/canonicalHop'
+import { isForgeAuth } from '@/lib/auth/forge-api'
+import { hasSharedAuthSession } from '@/lib/supabase'
+import { preserveAuthOrigin } from '@/lib/canonicalAuthOrigin'
 
-export function landAt(path: string): void {
+export function landAt(path: string, location: Pick<Location, 'assign' | 'replace'> = window.location): void {
   const hop = canonicalHop(path)
-  if (hop) window.location.replace(hop)
-  else window.location.assign(path)
+  if (hop) location.replace(hop)
+  else {
+    // The next document boots before it can read the session. Keep this tab
+    // here across reloads too: a host-only session cannot follow the shim.
+    if (isForgeAuth() || !hasSharedAuthSession()) preserveAuthOrigin()
+    location.assign(path)
+  }
 }

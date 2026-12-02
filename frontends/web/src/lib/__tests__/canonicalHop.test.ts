@@ -30,6 +30,7 @@ beforeEach(() => {
     SUPABASE_ANON_KEY: "test-key",
   });
   window.localStorage.clear();
+  window.sessionStorage.clear();
   cookie.writable = true;
   cookie.migration = "none";
   cookie.value = null;
@@ -71,6 +72,37 @@ describe("canonicalHop with the actual selected storage", () => {
       window.history.replaceState(null, "", pathname);
       expect(canonicalHop("/projects")).toBeNull();
     }
+  });
+
+  it.each(["native", "refused cookies", "failed migration"])("keeps a %s callback landing on its origin through document boot and reload", async (mode) => {
+    cookie.writable = mode !== "refused cookies";
+    cookie.migration = mode === "failed migration" ? "failed" : "none";
+    await signedIn();
+    if (mode === "native") {
+      setRuntimeConfig({ CANONICAL_APP_HOST: "app.reliantlabs.io", AUTH_COOKIE_DOMAIN: "reliantlabs.io", AUTH_PROVIDER: "forge" });
+      const { resetConfigForTests } = await import("@/lib/config_gen");
+      resetConfigForTests();
+    }
+    window.history.replaceState(null, "", mode === "native" ? "/auth/social/callback" : "/auth/callback");
+    const { landAt } = await import("@/components/Auth/forge/forgeLanding");
+    const assign = vi.fn();
+    const replace = vi.fn();
+    landAt("/projects", { assign, replace });
+    expect(assign).toHaveBeenCalledExactlyOnceWith("/projects");
+    expect(replace).not.toHaveBeenCalled();
+    // A new document retains browser storage, not module state. No claim is
+    // pending: only the sign-in landing's origin decision prevents the hop.
+    window.history.replaceState(null, "", "/projects");
+    vi.resetModules();
+    const { bootCanonicalHost } = await import("@/lib/canonicalHostBoot");
+    const loc = { hostname: window.location.hostname, pathname: "/projects", search: "", hash: "", replace };
+    bootCanonicalHost(loc);
+    bootCanonicalHost(loc);
+    expect(replace).not.toHaveBeenCalled();
+    // A fresh tab still follows the configured canonical-host shim.
+    window.sessionStorage.clear();
+    expect(() => bootCanonicalHost(loc)).toThrow(/canonical/);
+    expect(replace).toHaveBeenCalledExactlyOnceWith("https://app.reliantlabs.io/projects");
   });
 
   it("keeps an old-host pending claim through callback and the subsequent full navigation", async () => {
