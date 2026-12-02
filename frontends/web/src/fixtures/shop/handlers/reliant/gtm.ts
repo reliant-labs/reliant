@@ -669,8 +669,27 @@ export function gtmHandlers({ firstRun = false }: { firstRun?: boolean } = {}) {
     if (!isEmailType(format) && (to.length > 0 || subject !== "")) throw invalid("email_to", "only an email-type item has recipients and a subject");
   };
 
-  // Approvals: the org's kill switch, rules and suppression list.
-  const approvals = { paused: false, hourlyCap: 5, dailyCap: 20, rules: [] as GtmAutoRule[], suppressions: ["ines@oldmill.example"] as string[] };
+  // Approvals: the org's kill switch, rules and suppression list. Two sample rules (made up): one on, approving the
+  // launch's short posts, and a send rule the system paused when Gmail sent a covered email from another address.
+  const sampleRules = (): GtmAutoRule[] => {
+    const day = (d: number) => timestampFromMs(demoNow() + d * 24 * 60 * MINUTE);
+    const base = { orgId: DEMO_ORG, campaignIds: ["gtm-cmp-weekly-box"], createdBy: GTM_SAMPLE_PERSON, updatedBy: GTM_SAMPLE_PERSON };
+    return [
+      create(GtmAutoRuleSchema, {
+        ...base, id: "gtm-rule-launch-posts", name: "Weekly Box short posts", kind: GtmAutoRuleKind.ITEM_APPROVE, enabled: true,
+        formats: [GtmItemFormat.SHORT_POST], revision: 2, createdAt: day(-12), updatedAt: day(-9),
+      }),
+      create(GtmAutoRuleSchema, {
+        ...base, id: "gtm-rule-follow-ups", name: "Subscriber follow-ups", kind: GtmAutoRuleKind.EMAIL_SEND, enabled: false,
+        formats: [GtmItemFormat.EMAIL], allowedDomains: ["lists.example.com"], hourlyCap: 2, dailyCap: 10,
+        connectionId: "conn-sample-gmail", senderAddress: "hello@example.com", fromAddress: "launch@example.com", sendFromReview: true,
+        pausedReason: "Gmail sent \"A grind guide for your first box\" from hello@example.com, not the rule's alias launch@example.com",
+        pausedItemId: "gtm-item-grind-guide-email", pausedAt: day(-1), revision: 1, createdAt: day(-10), updatedAt: day(-1),
+      }),
+    ];
+  };
+  // Kept oldest first: GetApprovalSettings answers them newest first.
+  const approvals = { paused: false, hourlyCap: 5, dailyCap: 20, rules: sampleRules().reverse(), suppressions: ["ines@oldmill.example"] as string[] };
   const ruleOf = (orgId: string, kind: GtmAutoRuleKind, s: GtmAutoRuleSettings | undefined, existing?: GtmAutoRule): GtmAutoRule => {
     org(orgId);
     if (!s?.name.trim()) throw invalid("settings.name", "a rule needs a name");

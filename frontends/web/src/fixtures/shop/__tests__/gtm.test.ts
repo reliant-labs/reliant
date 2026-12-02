@@ -942,7 +942,14 @@ describe("the writes", () => {
 
   it("keeps approvals in memory: the kill switch, rules by revision and the suppression list; no rule ever acts", async () => {
     const client = gtmClient();
-    expect(await client.getApprovalSettings(org)).toMatchObject({ paused: false, rules: [] });
+    // The sample: a rule on, and a send rule the system paused, saying why.
+    const sample = await client.getApprovalSettings(org);
+    expect(sample.paused).toBe(false);
+    expect(sample.rules.map((r) => [r.name, r.enabled, r.pausedReason !== ""])).toEqual([
+      ["Weekly Box short posts", true, false],
+      ["Subscriber follow-ups", false, true],
+    ]);
+    expect(sample.rules[1]?.pausedItemId).toBe("gtm-item-grind-guide-email");
     expect((await client.setAutoRulesPaused({ ...org, paused: true })).paused).toBe(true);
     expect((await client.getApprovalSettings(org)).paused).toBe(true);
 
@@ -960,7 +967,7 @@ describe("the writes", () => {
     expect([edited.revision, edited.sendFromReview]).toEqual([2, false]);
     expect((await rejection(client.updateAutoRule({ ...org, id: made.id, expectedRevision: 1, settings }))).code).toBe(Code.Aborted);
     await client.deleteAutoRule({ ...org, id: made.id });
-    expect((await client.getApprovalSettings(org)).rules).toHaveLength(0);
+    expect((await client.getApprovalSettings(org)).rules).toHaveLength(sample.rules.length);
 
     await client.addSuppression({ ...org, entry: "Ann@Example.com" });
     // The list starts with the sample prospect's address (the prospects below).
