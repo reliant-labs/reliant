@@ -7,7 +7,9 @@ import (
 	"strings"
 
 	"github.com/reliant-labs/reliant/internal/gtm"
+	"github.com/reliant-labs/reliant/internal/integrations/httpaction"
 	"github.com/reliant-labs/reliant/internal/llm/tools/names"
+	"github.com/reliant-labs/reliant/internal/rctx"
 )
 
 // record_gtm_reply: the reply watcher's one step. A workflow the mailbox
@@ -69,7 +71,30 @@ func recordGtmReply(ctx context.Context, svc GTMService, actor gtm.Actor, p Reco
 }
 
 func NewRecordGtmReplyTool(repo runCallerStore, svc GTMService) Tool {
-	return newGTMTool(gtmDeps{repo, svc}, ToolRecordGtmReply, recordGtmReplyDescription, recordGtmReply)
+	return newRecordGtmReplyTool(repo, svc, nil)
 }
 
-func (f *ToolsFactory) RecordGtmReply() Tool { return NewRecordGtmReplyTool(f.store(), f.gtm()) }
+func newRecordGtmReplyTool(repo runCallerStore, svc GTMService, gate httpaction.IntegrationGate) Tool {
+	t := &gtmTool[RecordGtmReplyParams]{
+		gtmDeps: gtmDeps{repo, svc}, name: ToolRecordGtmReply,
+		description: recordGtmReplyDescription, run: recordGtmReply,
+	}
+	t.guard = func(ctx *rctx.ToolContext, _ gtmDeps, _ gtm.Actor, _ RecordGtmReplyParams) *ToolResponse {
+		// ForUser deliberately restricts the read to the owner's personal
+		// mailbox, but cannot judge the acting run's org policy. Judge that
+		// separately, before RecordReply can read or store any mailbox data.
+		if gate != nil {
+			if _, err := gate.AdmitIntegration(ctx.Context, integrationRunID(ctx.ChatID, ctx.Thread), "gmail"); err == nil {
+				return nil
+			}
+		}
+		refused := NewTextErrorResponse("Gmail is not available for this run's organization. Nothing was saved.")
+		return &refused
+	}
+	return NewToolWrapper[RecordGtmReplyParams, ToolResponse](t)
+}
+
+func (f *ToolsFactory) RecordGtmReply() Tool {
+	gate, _ := f.integrationCredentials().(httpaction.IntegrationGate)
+	return newRecordGtmReplyTool(f.store(), f.gtm(), gate)
+}

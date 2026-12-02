@@ -4,6 +4,7 @@ package tools
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -11,6 +12,44 @@ import (
 
 	"github.com/reliant-labs/reliant/internal/gtm"
 )
+
+type replyIntegrationGate func(context.Context, string, string) (context.Context, error)
+
+func (g replyIntegrationGate) AdmitIntegration(ctx context.Context, runID, integrationID string) (context.Context, error) {
+	return g(ctx, runID, integrationID)
+}
+
+func TestRecordGtmReply_IntegrationPolicyFailsClosed(t *testing.T) {
+	for _, reason := range []string{"integration_not_allowed", "policy service unavailable", "missing gate"} {
+		t.Run(reason, func(t *testing.T) {
+			m := gtmMock(t)
+			// Even an entitled service with a valid personal mailbox must
+			// never be reached: it could otherwise read and persist Gmail.
+			m.RecordReplyFunc = func(context.Context, gtm.Actor, gtm.RecordReplyInput) (gtm.RecordReplyResult, error) {
+				t.Fatal("policy refusal must prevent Gmail reads and reply storage")
+				return gtm.RecordReplyResult{}, nil
+			}
+			var gate replyIntegrationGate
+			if reason != "missing gate" {
+				gate = func(ctx context.Context, runID, integrationID string) (context.Context, error) {
+					assert.Equal(t, "thread-1", runID, "use the workflow run, not its chat or mailbox owner")
+					assert.Equal(t, "gmail", integrationID)
+					return ctx, errors.New(reason)
+				}
+			}
+			var tool Tool
+			if gate == nil {
+				tool = NewRecordGtmReplyTool(gtmChats{}, m)
+			} else {
+				tool = newRecordGtmReplyTool(gtmChats{}, m, gate)
+			}
+			resp := runGTM(t, tool, gtmTestChat, `{"message_id":"a","thread_id":"b"}`)
+			require.True(t, resp.IsError)
+			assert.Contains(t, resp.Content, "Nothing was saved")
+			assert.Empty(t, m.RecordReplyCalls())
+		})
+	}
+}
 
 // record_gtm_reply calls RecordReply as the run's agent, and its structured
 // output (what an invoke_tool node's next step reads) is the reply state,
