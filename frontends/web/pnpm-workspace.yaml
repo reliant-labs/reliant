@@ -29,8 +29,12 @@ minimumReleaseAgeExclude:
 # Dependency versions forced past what a package pins.
 #   monaco-editor pins dompurify exactly (3.4.15 in 0.57.0); keep its copy on
 #   the same patched release as ours.
+#   cross-spawn below 7.1.0 is vulnerable (GHSA-ghv9-86vm-4v8m); every
+#   dependent's ^7 range accepts the fixed release. Held to 7.x: '>=7.1.0'
+#   would pull 8.x, a new major that needs Node >=22.13.
 overrides:
   monaco-editor>dompurify: ^3.4.17
+  cross-spawn@<7.1.0: ^7.1.0
 # Fixes applied to a dependency until upstream ships them (`pnpm patch`).
 #   @monaco-editor/loader: makeCancelable left a .then(onFulfilled) uncaught,
 #   so a Monaco CDN script that failed to load raised an unhandled rejection

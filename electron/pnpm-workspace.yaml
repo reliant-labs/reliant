@@ -29,3 +29,9 @@ allowBuilds:
   electron-winstaller: false
 minimumReleaseAgeExclude:
   - '@reliantlabs/forge-web-runtime@0.14.2'
+# Dependency versions forced past what a package pins.
+#   cross-spawn below 7.1.0 is vulnerable (GHSA-ghv9-86vm-4v8m); every
+#   dependent's ^7 range accepts the fixed release. Held to 7.x: '>=7.1.0'
+#   would pull 8.x, a new major that needs Node >=22.13.
+overrides:
+  cross-spawn@<7.1.0: ^7.1.0
