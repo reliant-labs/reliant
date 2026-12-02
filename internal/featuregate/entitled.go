@@ -39,7 +39,7 @@ func NewEntitled(source EntitledOrgs, membership Membership) Gate {
 		source:     source,
 		membership: membership,
 		now:        time.Now,
-		answers:    map[Feature]entitledAnswer{},
+		answers:    map[Feature]engineEntitledAnswer{},
 	}
 }
 
@@ -49,10 +49,10 @@ type entitledGate struct {
 	now        func() time.Time
 
 	mu      sync.Mutex
-	answers map[Feature]entitledAnswer
+	answers map[Feature]engineEntitledAnswer
 }
 
-type entitledAnswer struct {
+type engineEntitledAnswer struct {
 	orgs    []string
 	expires time.Time
 }
@@ -81,7 +81,7 @@ func (g *entitledGate) entitled(ctx context.Context, f Feature) []string {
 		orgs, ttl = nil, entitledErrorTTL
 	}
 	g.mu.Lock()
-	g.answers[f] = entitledAnswer{orgs: orgs, expires: g.now().Add(ttl)}
+	g.answers[f] = engineEntitledAnswer{orgs: orgs, expires: g.now().Add(ttl)}
 	g.mu.Unlock()
 	return orgs
 }

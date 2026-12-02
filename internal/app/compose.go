@@ -127,6 +127,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/providerbackoff"
 	"github.com/reliant-labs/reliant/internal/queueddelivery"
 	"github.com/reliant-labs/reliant/internal/rowreads"
+	"github.com/reliant-labs/reliant/internal/runlimit"
 	"github.com/reliant-labs/reliant/internal/runs"
 	"github.com/reliant-labs/reliant/internal/runstart"
 	"github.com/reliant-labs/reliant/internal/seatmatch"
@@ -1312,7 +1313,18 @@ func (g *Graph) newRun() (*run.Service, error) {
 		ChatViews: store.NewChatsWithActivityExtStore(g.Database().ORM()),
 		Chats:     g.Chat(),
 		StartKeys: runstart.New(runstart.Deps{Store: store.NewRunStartKeyExtStore(g.Database().ORM())}),
-		Orgs:      g.OrgResolver(),
+		// Read here, not in a provider, so the API root's config reach names
+		// them. Zero is runlimit's built-in default.
+		StartLimits: runlimit.New(runlimit.Deps{
+			Store: store.NewRunStartLimitExtStore(g.Database().ORM()),
+			Limits: store.RunStartLimits{
+				KeyStartsPerMinute: int(g.ApiServerConfig.GetServiceAccountKeyStartsPerMinute()),
+				KeyMaxActiveRuns:   int(g.ApiServerConfig.GetServiceAccountKeyMaxActiveRuns()),
+				OrgStartsPerMinute: int(g.ApiServerConfig.GetServiceAccountOrgStartsPerMinute()),
+				OrgMaxActiveRuns:   int(g.ApiServerConfig.GetServiceAccountOrgMaxActiveRuns()),
+			},
+		}),
+		Orgs: g.OrgResolver(),
 	})
 }
 
@@ -1385,6 +1397,7 @@ func (g *Graph) newDaemonRegistry() (*daemon_registry.Service, error) {
 		Config:       g.Cfg,
 		Repo:         rowreads.WithRepo(g.Database()),
 		Pools:        store.NewMachinePoolExtStore(g.Database().ORM()),
+		Queues:       store.NewMachinePoolWaiterExtStore(g.Database().ORM()),
 		Mirror:       g.Daemonmirror(),
 		Router:       g.APIDaemonRouter().NATSDaemonRouter,
 		IdleTimeouts: g.CallerControlPlane().Client(),
@@ -2296,7 +2309,7 @@ func (g *Graph) newPipeline() (*pipeline.Service, error) {
 		// (pipeline.github_queue_app_caller_secret), and the API root's
 		// config reach must not include it.
 		Pipeline: &configv1.PipelineConfig{Enabled: g.ServerProcessConfig.GetPipeline().GetEnabled()},
-		Store:    g.Database(),
+		Store:    rowreads.WithRepo(g.Database()),
 		Now:      nil, // optional — no provider
 		Grants:   capabilityGrants,
 	})

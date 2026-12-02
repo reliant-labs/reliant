@@ -5,7 +5,19 @@ package featuregate
 import (
 	"testing"
 	"time"
+
+	configv1 "github.com/reliant-labs/reliant/gen/reliant/config/v1"
 )
+
+// NewWithClockForTest is New with the entitled-orgs cache read against now,
+// so a test can step past EntitledCacheTTL.
+func NewWithClockForTest(cfg *configv1.GtmConfig, membership Membership, entitled EntitledOrgs, now func() time.Time) Gate {
+	g := New(cfg, membership, entitled)
+	if gg, ok := g.(*gate); ok && gg.entitled != nil {
+		gg.entitled.now = now
+	}
+	return g
+}
 
 // SetTimeoutsForTest shortens the membership timeouts for the length of a
 // test. It swaps package state, so the test must not run in parallel.

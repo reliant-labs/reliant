@@ -29,7 +29,7 @@ func (p *fullOrFreePlacer) AgreedCatalog(context.Context, string, string, string
 	return p.member.DaemonID, "catalog", nil
 }
 
-func (p *fullOrFreePlacer) Place(_ context.Context, userID, poolID, _ string) (machinepool.Placement, error) {
+func (p *fullOrFreePlacer) PlaceAs(_ context.Context, userID, poolID, _ string, _ machinepool.Ask) (machinepool.Placement, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	pool := machinepool.Pool{ID: poolID, UserID: userID, Name: poolID}
@@ -55,11 +55,23 @@ func (*fullOrFreePlacer) Capacity(context.Context, string, string, string, strin
 	return 0, nil
 }
 
-func (*fullOrFreePlacer) SlotGuard(machinepool.Pool, machinepool.Member) func(context.Context) (string, error) {
+func (*fullOrFreePlacer) SlotGuardFor(machinepool.Pool, machinepool.Member, string, machinepool.Ask) func(context.Context) (string, error) {
 	return func(context.Context) (string, error) { return "", nil }
 }
 
 func (*fullOrFreePlacer) Wake(context.Context, string, string) error { return nil }
+
+func (*fullOrFreePlacer) Enroll(context.Context, machinepool.Pool, string, machinepool.Ask) error {
+	return nil
+}
+
+func (*fullOrFreePlacer) Dequeue(context.Context, string, machinepool.Ask) error { return nil }
+
+func (*fullOrFreePlacer) WakeableIn(context.Context, string, string) ([]machinepool.Waiter, error) {
+	return nil, nil
+}
+
+func (*fullOrFreePlacer) RecordEventPriority(context.Context, string, int32) error { return nil }
 
 // The incident of bug 91fc4fc4: the pr workflow's activations run on two
 // machine pools and share one capacity scope (max_running 12). A pr-reliant

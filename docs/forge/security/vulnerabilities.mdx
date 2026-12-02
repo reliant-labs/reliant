@@ -1,14 +1,10 @@
 ---
 title: "Security: SBOMs and vulnerabilities"
 sidebarTitle: "Vulnerabilities"
-description: "How Reliant lists the known vulnerabilities in what your environments run: an SBOM per release artifact, scanned by the control plane. What is live today, what is rolling out, and what is coming."
+description: "How Reliant lists the known vulnerabilities in what your environments run: an SBOM per release artifact, scanned by the control plane. What is live and what is still planned."
 ---
 
-{/* verified: 2026-11-20 · sources: forge docs/proposals/sbom-vulnerabilities.md (approved 2026-11-20) and open forge PRs #2480-#2493, control-plane VulnerabilityService (#3147 merged; #3160/#3161/#3167/#3173 open), reliant #3085 (Vulnerabilities page) and #3191 (Security ▾ in the one shell), both merged, forge `forge ci vuln-scan` and kcl VulnPolicy on main, docs/forge/deploy/releases-and-promotion.mdx. Re-verify the status table when those merge. */}
-
-<Warning>
-**This feature is rolling out.** The design is approved and most of it is in review, not released. The [status table](#what-is-live-and-what-is-coming) says which parts exist today. Nothing on this page means your app is free of vulnerabilities, and a page that says "not scanned" means exactly that: unknown, not clean.
-</Warning>
+{/* verified: 2026-12-01 · sources: forge v1.21.0 (internal/cli/build_sbom.go, recordCutEvidence in internal/cli/build.go, pkg/release/delivery_policy.go DefaultDeliveryPolicy, internal/cli/vuln*.go, internal/cli/sbom_push.go), control-plane main (internal/deploystore/vuln_gate.go, internal/vulngate/grade.go, internal/workers/vuln_rescan, deploy/kcl/lib/vuln_store.k ENABLED = True from control-plane#3565), and reliant frontends/web Forge/Security (PatchActions.tsx) and internal/workflow/builtin/vuln-patch.yaml. Re-verify the status table when the control plane's handling of an undeclared vuln_gate changes. */}
 
 A software bill of materials (SBOM) is the list of every package inside something you ship: the operating-system packages in a container image, the Go modules in a binary, the npm packages behind a frontend. A vulnerability scanner matches that list against a database of known advisories (CVEs and GitHub security advisories) and reports which of your packages are affected. New advisories are published every day against software nobody changed, so the useful question isn't only "was it clean when I shipped it" but "is what's running now still clean".
 
@@ -45,13 +41,14 @@ The page never shows "no vulnerabilities" unless that is proven: every artifact 
 | Piece | Status |
 |---|---|
 | `reliant forge ci vuln-scan` (govulncheck for Go, `npm audit` for frontends) over your source tree, as a CI gate | Live. It stores nothing and doesn't read an SBOM. |
-| The `vuln_gate` policy in an environment's KCL (`forge.VulnPolicy`) | Declared and recorded in the release, but nothing evaluates it yet, so it blocks no deploy today. |
-| SBOM per artifact at the release cut, scanning, `forge vuln` commands, `vuln_gate` as a real gate | In review in forge, graded warn-first: a project below the release that introduces the gate sees "would block" and nothing is blocked. |
-| Control-plane storage and scanning of SBOMs, the read API, and the daily rescan | Partly merged (the API definition and the findings store); recording, scanning, the read API and the rescan are in review. |
-| The Security pages in the Reliant app | Merged: **Security** in the project sidebar, with **Vulnerabilities** and **SBOMs**. Until a control plane serves findings, the page says it doesn't report vulnerabilities yet and that nothing there means your project is clean. |
-| **Patch** and **Patch with agent** | Coming. The buttons are planned: Patch would run a deterministic dependency bump and open a pull request, and Patch with agent would hand a failing build to an agent. Neither automates patching today. |
+| A CycloneDX SBOM per artifact at every release cut | Live since forge v1.10.0. An artifact that isn't shipped code (a frontend's source maps, a git source pin) is recorded as `not_applicable` instead, since v1.12.0, and the cut reports "N of N applicable". |
+| `forge vuln` commands (`scan`, `list`, `show`, `sbom`, `db`, `exempt`, `patch`) | Live. They read the SBOMs of a release, from the machine's ledger or, for an environment on Reliant hosting, from the control plane. |
+| SBOM upload to the control plane, scanning with grype, the read API, the vulnerability database mirror and the daily rescan | Live on Reliant hosting. The cut uploads each SBOM, and the control plane stores it, scans it and rescans deployed releases when its database changes. |
+| `provenance_sbom` and `vuln_gate` (`forge.DeliveryPolicy` in an environment's KCL) | Live. `enforce` is forge's default from v1.15.0, and a project on v1.14.0 saw "would block" while nothing was refused. forge judges at the cut and at a self-hosted promote, and a hosted control plane judges at promote, as the paragraph below describes. |
+| The Security pages in the Reliant app | Live: **Security** in the project sidebar, with **Vulnerabilities** and **SBOMs**. A control plane that serves no findings says so on the page, and that is never a clean result. |
+| **Patch** and **Patch with agent** | Live. They start the built-in `vuln-patch` workflow for the selected findings. Patch bumps each vulnerable package to its fix and verifies the result, and an agent takes over only when the bump breaks the build or tests. Both open one pull request and never merge, and need a linked repository, a GitHub connection and write access. |
 
-When the rollout lands, a project does not need setup: SBOMs are generated at every cut. For now, plan on the [source-tree scan](#run-the-scan-you-have-today) and treat the pages above as preview.
+**What a hosted control plane refuses.** forge's default for both controls is `enforce` from v1.15.0, but the control plane doesn't read it that way. It judges a control at the mode the release's recorded policy names, and it grades a release by the forge that cut it, so a release cut by a forge older than v1.15.0 isn't refused for a rule that forge didn't enforce. forge records a delivery policy in the release only when some value of it differs from forge's defaults, and where the recorded policy names no mode for `vuln_gate` or `provenance_sbom`, the control plane judges that control as `audit`: it records "would refuse" on the promotion and refuses nothing. So today an environment on Reliant hosting that declares no delivery policy is audited, not gated, and a promotion is refused only where the release's recorded policy names `enforce`. SBOMs are generated at every cut either way, with no setup.
 
 ## Run the scan you have today
 

@@ -20,12 +20,6 @@ import (
 	"github.com/reliant-labs/reliant/internal/projectproto"
 )
 
-// gitCheckBudget bounds GetProject's live check of the project's git status
-// on the daemon. The daemon answers it from a short filesystem walk
-// (repo.ContainsRepo), well under this; past it, the stored flag is served.
-// A var so a test can shrink it.
-var gitCheckBudget = 1500 * time.Millisecond
-
 // checkoutWarningBudget bounds the repo.discover an attach sends to compare
 // the folder's git remote with the project's (checkoutWarnings). The daemon
 // answers a one-level discovery well under it; past it, the attach goes on

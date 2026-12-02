@@ -60,7 +60,7 @@ export interface NavCtx {
    * Org-gated areas the server says this org may see (GTM). Optional and
    * fail-closed: absent, or a feature not named, is hidden.
    */
-  features?: { gtm?: boolean };
+  features?: { gtm?: boolean; engineApps?: boolean };
 }
 
 export type NavHref = (ctx: NavCtx) => string | undefined;

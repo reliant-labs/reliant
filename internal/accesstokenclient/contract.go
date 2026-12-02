@@ -82,7 +82,7 @@ type Service interface {
 	// is never "no policy". A control plane that predates the rpc answers
 	// ErrUnsupported.
 	ResolveOrgPolicy(ctx context.Context, orgID string) (OrgPolicy, error)
-	// ResolveEntitledOrgs lists the orgs granted feature now
+	// ResolveEntitledOrgs lists the orgs granted feature now, ordered by id
 	// (controlplane.org_entitlements): Reliant grants such features by
 	// request, one org at a time. It says nothing about membership. A
 	// control plane that predates the rpc answers ErrUnsupported; one that

@@ -313,6 +313,43 @@ func TestStartRun_PostAcceptErrorRetainsGeneration(t *testing.T) {
 	require.Equal(t, "run-1", f.keys.CompleteRunStartKeyCalls()[0].RunID)
 }
 
+func TestStartRun_LocalRecoveryFailureRetainsUncertainBinding(t *testing.T) {
+	t.Parallel()
+	f := newStartFixture(t, proceedUnder("g1"), errors.New("read-back failed after acceptance"), nil)
+	var hash string
+	released := false
+	attempt := 0
+	f.keys.ClaimRunStartKeyFunc = func(_ context.Context, a store.RunStartKeyClaimArgs) (store.RunStartKeyClaim, error) {
+		attempt++
+		if attempt == 1 {
+			hash = a.RequestHash
+			return proceedUnder("g1"), nil
+		}
+		if a.RequestHash != hash && !released {
+			return store.RunStartKeyClaim{Outcome: store.RunStartKeyConflict}, nil
+		}
+		// The lease expired: this attempt inherits the original uncertainty.
+		return store.RunStartKeyClaim{Outcome: store.RunStartKeyProceed, Generation: "g1", Recovering: !released}, nil
+	}
+	f.keys.ReleaseRunStartKeyFunc = func(context.Context, string, string, string) error {
+		released = true
+		return nil
+	}
+	_, err := f.svc.StartRun(run.AuthedContext(t), connect.NewRequest(keyedStart("k1")))
+	require.Error(t, err)
+	f.repo.ListProjectsFunc = func(context.Context, db.ProjectFilters) ([]*db.Project, error) {
+		return nil, errors.New("transient project lookup failure")
+	}
+	_, err = f.svc.StartRun(run.AuthedContext(t), connect.NewRequest(keyedStart("k1")))
+	require.Error(t, err)
+	require.Empty(t, f.keys.ReleaseRunStartKeyCalls())
+	other := keyedStart("k1")
+	other.Mode = "plan"
+	_, err = f.svc.StartRun(run.AuthedContext(t), connect.NewRequest(other))
+	require.Equal(t, connect.CodeAlreadyExists, svcerr.Code(err))
+	require.Len(t, f.chats.StartChatCalls(), 1)
+}
+
 func TestStartRun_FailedCompleteRecoversOriginalRun(t *testing.T) {
 	t.Parallel()
 	f := newStartFixture(t, proceedUnder("g1"), nil, nil)

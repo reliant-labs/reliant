@@ -464,15 +464,13 @@ func (s *service) withProgress(ctx context.Context, orgID, campaignID string, ro
 }
 
 // tally is what a campaign's step counters are derived from: its items by
-// format and status.
+// format and status, and its contacts by status.
 //
-// Hook for the prospects PR (N4): when gtm_campaign_contacts lands, add the
-// campaign's contacts by status here (campaignTally reads them) and give
-// StepKindFind ("found") and StepKindResearch ("researched") their counters
-// in stepProgress. The follow-ups PR (N8) does the same for
-// StepKindFollowUp. Nothing else changes: counters are never stored.
+// The follow-ups PR (N8) adds what StepKindFollowUp counts here. Nothing
+// else changes: counters are never stored.
 type tally struct {
-	items []ItemCount
+	items    []ItemCount
+	contacts []ContactCount
 }
 
 func (s *service) campaignTally(ctx context.Context, orgID, campaignID string) (tally, error) {
@@ -480,17 +478,51 @@ func (s *service) campaignTally(ctx context.Context, orgID, campaignID string) (
 	if err != nil {
 		return tally{}, err
 	}
-	return tally{items: counts}, nil
+	contacts, err := s.store.CampaignContactCounts(ctx, orgID, campaignID)
+	if err != nil {
+		return tally{}, err
+	}
+	return tally{items: counts, contacts: contacts}, nil
+}
+
+// contactProgress is the FIND and RESEARCH counters over the campaign's
+// contacts, nil while it has none:
+//
+//   - FIND: every contact in the campaign, a running count ("found").
+//   - RESEARCH: those researched or past it (RESEARCHED, DRAFTED, SENT,
+//     REPLIED, MEETING) of every one but NOT_A_FIT ("12/40 researched").
+func contactProgress(kind CampaignStepKind, t tally) *StepProgress {
+	var all, live, researched int
+	for _, c := range t.contacts {
+		all += c.Count
+		if c.Status != ProspectNotAFit {
+			live += c.Count
+		}
+		if prospectRank(c.Status) >= prospectRank(ProspectResearched) {
+			researched += c.Count
+		}
+	}
+	switch {
+	case all == 0:
+		return nil
+	case kind == StepKindFind:
+		return &StepProgress{Done: all, Unit: "found"}
+	}
+	return &StepProgress{Done: researched, Total: live, Unit: "researched"}
 }
 
 // stepProgress is kind's counter over t, or nil for a kind with none yet.
 //
+//   - FIND, RESEARCH: the campaign's contacts (contactProgress).
 //   - DRAFT: every item of the campaign, a running count ("drafted").
 //   - APPROVE: items approved or past it (APPROVED, SCHEDULED, SENT,
 //     PUBLISHED) of every item but a PAUSED one.
 //   - SEND: SENT of the email-type items but PAUSED ones.
 //   - PUBLISH: PUBLISHED of the other items but PAUSED ones.
 func stepProgress(kind CampaignStepKind, t tally) *StepProgress {
+	if kind == StepKindFind || kind == StepKindResearch {
+		return contactProgress(kind, t)
+	}
 	count := func(keep func(ItemCount) bool) int {
 		n := 0
 		for _, c := range t.items {

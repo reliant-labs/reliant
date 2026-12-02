@@ -500,3 +500,33 @@ func TestCredentialHelpers_IncludesFollowGitsPathRules(t *testing.T) {
 	assert.Contains(t, absentPath, "/opt/a-helper", "an included file's helper")
 	assert.NotContains(t, absentPath, "/not/an/include", "a path key outside include sections is no include")
 }
+
+// The pnpm stores a later install links from are private, wherever pnpm finds
+// them: the one the environment names and its default.
+func TestPlan_PnpmStoresArePrivate(t *testing.T) {
+	home := t.TempDir()
+	cases := []struct {
+		name string
+		env  []string
+		want []string
+	}{
+		{"the default", nil, []string{filepath.Join(home, ".local/share/pnpm/store")}},
+		{"a named store and the default", []string{"npm_config_store_dir=/srv/pnpm"},
+			[]string{"/srv/pnpm", filepath.Join(home, ".local/share/pnpm/store")}},
+		{"pnpm's variable first", []string{"pnpm_config_store_dir=/srv/a", "npm_config_store_dir=/srv/b", "XDG_DATA_HOME=/data"},
+			[]string{"/srv/a", "/data/pnpm/store"}},
+		{"PNPM_HOME before XDG_DATA_HOME", []string{"PNPM_HOME=/pnpm", "XDG_DATA_HOME=/data"}, []string{"/pnpm/store"}},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			caches := map[string]Overlay{}
+			for _, o := range cacheOverlays(home, c.env) {
+				caches[o.Path] = o
+			}
+			for _, w := range c.want {
+				assert.True(t, caches[w].Cache, "%s is private, and made by the daemon when missing", w)
+			}
+			assert.NotContains(t, caches, "/srv/b")
+		})
+	}
+}

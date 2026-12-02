@@ -171,15 +171,16 @@ func (s *Service) queueIncomingMessage(
 	msg := &db.AgentMessage{
 		// The client's own id for the message, so the copy it is already
 		// showing and the queued row are one item.
-		ID:           queuedMessageID(clientID),
-		FromThreadID: chat.MainThreadID(),
-		ChatID:       req.Msg.ChatId,
-		ToThreadID:   thread,
-		Kind:         core.AgentMessageKindHumanMessage,
-		Body:         userContent,
-		Attachments:  req.Msg.Attachments,
-		Status:       core.AgentMessageStatusQueued,
-		CreatedAt:    time.Now(),
+		ID:                  queuedMessageID(clientID),
+		FromThreadID:        chat.MainThreadID(),
+		ChatID:              req.Msg.ChatId,
+		ToThreadID:          thread,
+		AcceptingWorkflowID: &workflowID,
+		Kind:                core.AgentMessageKindHumanMessage,
+		Body:                userContent,
+		Attachments:         req.Msg.Attachments,
+		Status:              core.AgentMessageStatusQueued,
+		CreatedAt:           time.Now(),
 	}
 	// An agent sending through the human's path (send_to_run) queues as
 	// itself, so the drain attributes the message to it instead of to the

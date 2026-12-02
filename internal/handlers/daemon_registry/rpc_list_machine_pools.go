@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"math"
+	"time"
 
 	"connectrpc.com/connect"
 	"github.com/reliant-labs/forge/pkg/svcerr"
@@ -13,6 +14,7 @@ import (
 	pb "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/auth"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/machinepool"
 )
 
 // ListMachinePools returns the caller's pools with their members as they are
@@ -76,6 +78,48 @@ func (s *Service) poolToProto(ctx context.Context, p *core.MachinePool) (*pb.Mac
 	}
 	if p.MinMembers > 0 && usable < p.MinMembers {
 		out.Warnings = append(out.Warnings, fmt.Sprintf("%d usable member(s); min_members is %d", usable, p.MinMembers))
+	}
+	waiting, err := s.waiting(ctx, p, time.Now())
+	if err != nil {
+		return nil, err
+	}
+	out.Waiting = waiting
+	return out, nil
+}
+
+// waiting is the runs waiting for p's slots, in the order they will be
+// placed (machinepool.Ordered): the waiters that count now
+// (machinepool.Counted), each with its position, declared and effective
+// priority, and what it is.
+func (s *Service) waiting(ctx context.Context, p *core.MachinePool, now time.Time) ([]*pb.MachinePoolWaiter, error) {
+	if s.deps.Queues == nil || p.MaxRunsPerMember <= 0 {
+		return nil, nil
+	}
+	waiters, err := s.deps.Queues.ListMachinePoolWaiters(ctx, p.ID)
+	if err != nil {
+		return nil, svcerr.WrapOr(err, svcerr.Internal("failed to list the pool's waiting runs"))
+	}
+	var counted []machinepool.Waiter
+	for _, w := range waiters {
+		if machinepool.Counted(w, now) {
+			counted = append(counted, w)
+		}
+	}
+	ordered := machinepool.Ordered(counted, now)
+	out := make([]*pb.MachinePoolWaiter, 0, len(ordered))
+	for i, w := range ordered {
+		out = append(out, &pb.MachinePoolWaiter{
+			Position:          uint32(i + 1),
+			Priority:          int32(w.Priority),
+			EffectivePriority: int32(machinepool.EffectivePriority(w.Priority, w.EnqueuedAt, now)),
+			EnqueuedAt:        timestamppb.New(w.EnqueuedAt),
+			TriggerEventId:    w.TriggerEventID,
+			TriggerId:         w.TriggerID,
+			WorkflowId:        w.WorkflowID,
+			Scope:             w.Scope,
+			Workflow:          w.Workflow,
+			ChatId:            w.ChatID,
+		})
 	}
 	return out, nil
 }

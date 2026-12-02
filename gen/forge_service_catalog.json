@@ -20845,6 +20845,16 @@
           "auth_required": true
         },
         {
+          "id": "reliant.v1.GtmService/AddContactsToCampaign",
+          "name": "AddContactsToCampaign",
+          "input": "reliant.v1.AddContactsToCampaignRequest",
+          "output": "reliant.v1.AddContactsToCampaignResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "UNKNOWN",
+          "auth_required": true
+        },
+        {
           "id": "reliant.v1.GtmService/AddSuppression",
           "name": "AddSuppression",
           "input": "reliant.v1.AddSuppressionRequest",
@@ -20979,6 +20989,16 @@
           "name": "DeleteAutoRule",
           "input": "reliant.v1.DeleteAutoRuleRequest",
           "output": "reliant.v1.DeleteAutoRuleResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "UNKNOWN",
+          "auth_required": true
+        },
+        {
+          "id": "reliant.v1.GtmService/DeleteContact",
+          "name": "DeleteContact",
+          "input": "reliant.v1.DeleteContactRequest",
+          "output": "reliant.v1.DeleteContactResponse",
           "client_streaming": false,
           "server_streaming": false,
           "idempotency": "UNKNOWN",
@@ -21175,6 +21195,16 @@
           "auth_required": true
         },
         {
+          "id": "reliant.v1.GtmService/ImportContactsCSV",
+          "name": "ImportContactsCSV",
+          "input": "reliant.v1.ImportContactsCSVRequest",
+          "output": "reliant.v1.ImportContactsCSVResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "UNKNOWN",
+          "auth_required": true
+        },
+        {
           "id": "reliant.v1.GtmService/LinkCampaignWorkflow",
           "name": "LinkCampaignWorkflow",
           "input": "reliant.v1.LinkCampaignWorkflowRequest",
@@ -21182,6 +21212,16 @@
           "client_streaming": false,
           "server_streaming": false,
           "idempotency": "UNKNOWN",
+          "auth_required": true
+        },
+        {
+          "id": "reliant.v1.GtmService/ListAccounts",
+          "name": "ListAccounts",
+          "input": "reliant.v1.ListAccountsRequest",
+          "output": "reliant.v1.ListAccountsResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "NO_SIDE_EFFECTS",
           "auth_required": true
         },
         {
@@ -21269,6 +21309,16 @@
           "name": "ListClaims",
           "input": "reliant.v1.ListClaimsRequest",
           "output": "reliant.v1.ListClaimsResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "NO_SIDE_EFFECTS",
+          "auth_required": true
+        },
+        {
+          "id": "reliant.v1.GtmService/ListContacts",
+          "name": "ListContacts",
+          "input": "reliant.v1.ListContactsRequest",
+          "output": "reliant.v1.ListContactsResponse",
           "client_streaming": false,
           "server_streaming": false,
           "idempotency": "NO_SIDE_EFFECTS",
@@ -21415,6 +21465,16 @@
           "auth_required": true
         },
         {
+          "id": "reliant.v1.GtmService/SetCampaignContactStatus",
+          "name": "SetCampaignContactStatus",
+          "input": "reliant.v1.SetCampaignContactStatusRequest",
+          "output": "reliant.v1.SetCampaignContactStatusResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "UNKNOWN",
+          "auth_required": true
+        },
+        {
           "id": "reliant.v1.GtmService/SetCampaignDefaultAngle",
           "name": "SetCampaignDefaultAngle",
           "input": "reliant.v1.SetCampaignDefaultAngleRequest",
@@ -21555,6 +21615,16 @@
           "auth_required": true
         },
         {
+          "id": "reliant.v1.GtmService/UpsertAccount",
+          "name": "UpsertAccount",
+          "input": "reliant.v1.UpsertAccountRequest",
+          "output": "reliant.v1.UpsertAccountResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "UNKNOWN",
+          "auth_required": true
+        },
+        {
           "id": "reliant.v1.GtmService/UpsertCampaignTemplate",
           "name": "UpsertCampaignTemplate",
           "input": "reliant.v1.UpsertCampaignTemplateRequest",
@@ -21569,6 +21639,16 @@
           "name": "UpsertClaim",
           "input": "reliant.v1.UpsertClaimRequest",
           "output": "reliant.v1.UpsertClaimResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "UNKNOWN",
+          "auth_required": true
+        },
+        {
+          "id": "reliant.v1.GtmService/UpsertContact",
+          "name": "UpsertContact",
+          "input": "reliant.v1.UpsertContactRequest",
+          "output": "reliant.v1.UpsertContactResponse",
           "client_streaming": false,
           "server_streaming": false,
           "idempotency": "UNKNOWN",
@@ -23384,6 +23464,196 @@
               "Writer": "INTERCEPTOR"
             },
             "Description": "DismissItemResponse is a person's \"no response needed\" on a sent\nemail: needs_response clears until a newer reply arrives. A person's\n(PermissionDenied for an agent)."
+          },
+          {
+            "Name": "ListAccounts",
+            "InputType": "ListAccountsRequest",
+            "OutputType": "ListAccountsResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "NoSideEffects": true,
+            "Idempotency": "NO_SIDE_EFFECTS",
+            "InputTypeFQ": "reliant.v1.ListAccountsRequest",
+            "OutputTypeFQ": "reliant.v1.ListAccountsResponse",
+            "InputProtoFile": "reliant/v1/gtm_prospects.proto",
+            "OutputProtoFile": "reliant/v1/gtm_prospects.proto",
+            "InputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "OutputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "Activity": {
+              "Mutating": false,
+              "Declared": true,
+              "None": "read-only"
+            },
+            "Description": "ListAccounts lists the org's accounts (companies), newest first, each\nflagged suppressed when its domain is on the suppression list."
+          },
+          {
+            "Name": "UpsertAccount",
+            "InputType": "UpsertAccountRequest",
+            "OutputType": "UpsertAccountResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "Idempotency": "IDEMPOTENCY_UNKNOWN",
+            "InputTypeFQ": "reliant.v1.UpsertAccountRequest",
+            "OutputTypeFQ": "reliant.v1.UpsertAccountResponse",
+            "InputProtoFile": "reliant/v1/gtm_prospects.proto",
+            "OutputProtoFile": "reliant/v1/gtm_prospects.proto",
+            "InputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "OutputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "Activity": {
+              "Mutating": true,
+              "Declared": true,
+              "Verb": "upsert",
+              "TargetKind": "gtm_account",
+              "Writer": "INTERCEPTOR"
+            },
+            "Description": "UpsertAccount creates an account (no id, expected_revision 0) or\nreplaces one at the revision read. A domain another account of the org\nholds is AlreadyExists."
+          },
+          {
+            "Name": "ListContacts",
+            "InputType": "ListContactsRequest",
+            "OutputType": "ListContactsResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "NoSideEffects": true,
+            "Idempotency": "NO_SIDE_EFFECTS",
+            "InputTypeFQ": "reliant.v1.ListContactsRequest",
+            "OutputTypeFQ": "reliant.v1.ListContactsResponse",
+            "InputProtoFile": "reliant/v1/gtm_prospects.proto",
+            "OutputProtoFile": "reliant/v1/gtm_prospects.proto",
+            "InputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "OutputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "Activity": {
+              "Mutating": false,
+              "Declared": true,
+              "None": "read-only"
+            },
+            "Description": "ListContacts lists the org's contacts, newest first, each flagged\nsuppressed when computed so. Naming a campaign lists its contacts, each\nwith its status there; status filters within that campaign (and needs\nit)."
+          },
+          {
+            "Name": "UpsertContact",
+            "InputType": "UpsertContactRequest",
+            "OutputType": "UpsertContactResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "Idempotency": "IDEMPOTENCY_UNKNOWN",
+            "InputTypeFQ": "reliant.v1.UpsertContactRequest",
+            "OutputTypeFQ": "reliant.v1.UpsertContactResponse",
+            "InputProtoFile": "reliant/v1/gtm_prospects.proto",
+            "OutputProtoFile": "reliant/v1/gtm_prospects.proto",
+            "InputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "OutputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "Activity": {
+              "Mutating": true,
+              "Declared": true,
+              "Verb": "upsert",
+              "TargetKind": "gtm_contact",
+              "Writer": "INTERCEPTOR"
+            },
+            "Description": "UpsertContact creates a contact (no id, expected_revision 0) or replaces\none at the revision read. An address another contact of the org holds\nis AlreadyExists."
+          },
+          {
+            "Name": "DeleteContact",
+            "InputType": "DeleteContactRequest",
+            "OutputType": "DeleteContactResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "Idempotency": "IDEMPOTENCY_UNKNOWN",
+            "InputTypeFQ": "reliant.v1.DeleteContactRequest",
+            "OutputTypeFQ": "reliant.v1.DeleteContactResponse",
+            "InputProtoFile": "reliant/v1/gtm_prospects.proto",
+            "OutputProtoFile": "reliant/v1/gtm_prospects.proto",
+            "InputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "OutputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "Activity": {
+              "Mutating": true,
+              "Declared": true,
+              "Verb": "delete",
+              "TargetKind": "gtm_contact",
+              "Writer": "INTERCEPTOR"
+            },
+            "Description": "DeleteContact hard-deletes a contact and its campaign rows, unlinks its\nitems, removes its address from the unsent ones' recipients, and with\nsuppress, or when an item held by a send in doubt still names the\naddress (held_item_ids), puts it on the suppression list. A person's\nact: an agent is PermissionDenied."
+          },
+          {
+            "Name": "AddContactsToCampaign",
+            "InputType": "AddContactsToCampaignRequest",
+            "OutputType": "AddContactsToCampaignResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "Idempotency": "IDEMPOTENCY_UNKNOWN",
+            "InputTypeFQ": "reliant.v1.AddContactsToCampaignRequest",
+            "OutputTypeFQ": "reliant.v1.AddContactsToCampaignResponse",
+            "InputProtoFile": "reliant/v1/gtm_prospects.proto",
+            "OutputProtoFile": "reliant/v1/gtm_prospects.proto",
+            "InputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "OutputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "Activity": {
+              "Mutating": true,
+              "Declared": true,
+              "Verb": "add_contacts",
+              "TargetKind": "gtm_campaign",
+              "Writer": "INTERCEPTOR"
+            },
+            "Description": "AddContactsToCampaign adds contacts of the org to a campaign, NEW; one\nalready in it is left as it is."
+          },
+          {
+            "Name": "SetCampaignContactStatus",
+            "InputType": "SetCampaignContactStatusRequest",
+            "OutputType": "SetCampaignContactStatusResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "Idempotency": "IDEMPOTENCY_UNKNOWN",
+            "InputTypeFQ": "reliant.v1.SetCampaignContactStatusRequest",
+            "OutputTypeFQ": "reliant.v1.SetCampaignContactStatusResponse",
+            "InputProtoFile": "reliant/v1/gtm_prospects.proto",
+            "OutputProtoFile": "reliant/v1/gtm_prospects.proto",
+            "InputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "OutputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "Activity": {
+              "Mutating": true,
+              "Declared": true,
+              "Verb": "set_status",
+              "TargetKind": "gtm_campaign_contact",
+              "Writer": "INTERCEPTOR"
+            },
+            "Description": "SetCampaignContactStatus sets a contact's status in a campaign. An agent\nsets RESEARCHED (from NEW) or NOT_A_FIT with a reason (before SENT), and\nnothing else; MEETING, and any move out of SENT, REPLIED or MEETING, are\na person's (PermissionDenied)."
+          },
+          {
+            "Name": "ImportContactsCSV",
+            "InputType": "ImportContactsCSVRequest",
+            "OutputType": "ImportContactsCSVResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "Idempotency": "IDEMPOTENCY_UNKNOWN",
+            "InputTypeFQ": "reliant.v1.ImportContactsCSVRequest",
+            "OutputTypeFQ": "reliant.v1.ImportContactsCSVResponse",
+            "InputProtoFile": "reliant/v1/gtm_prospects.proto",
+            "OutputProtoFile": "reliant/v1/gtm_prospects.proto",
+            "InputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "OutputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "Activity": {
+              "Mutating": true,
+              "Declared": true,
+              "Verb": "import",
+              "TargetKind": "gtm_contact",
+              "Writer": "INTERCEPTOR"
+            },
+            "Description": "ImportContactsCSV upserts contacts (and their accounts) from a CSV of at\nmost 1000 rows, by email, then by company and name, and reports each\nrow. A person's act: an agent is PermissionDenied."
           }
         ],
         "ProtoFile": "reliant/v1/gtm.proto",
@@ -23422,6 +23692,36 @@
               "ProtoType": "message",
               "IsOptional": false,
               "MessageType": "reliant.v1.GtmCampaignStep"
+            }
+          ],
+          "AddContactsToCampaignRequest": [
+            {
+              "Name": "org_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "campaign_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "contact_ids",
+              "ProtoType": "[]string",
+              "IsOptional": false
+            }
+          ],
+          "AddContactsToCampaignResponse": [
+            {
+              "Name": "added",
+              "ProtoType": "[]message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.GtmCampaignContact"
+            },
+            {
+              "Name": "already_in_campaign",
+              "ProtoType": "int32",
+              "IsOptional": false
             }
           ],
           "AddSuppressionRequest": [
@@ -23896,6 +24196,11 @@
               "Name": "status",
               "ProtoType": "enum",
               "IsOptional": true
+            },
+            {
+              "Name": "contact_id",
+              "ProtoType": "string",
+              "IsOptional": false
             }
           ],
           "CreateItemResponse": [
@@ -23982,6 +24287,35 @@
             }
           ],
           "DeleteAutoRuleResponse": null,
+          "DeleteContactRequest": [
+            {
+              "Name": "org_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "suppress",
+              "ProtoType": "bool",
+              "IsOptional": false
+            }
+          ],
+          "DeleteContactResponse": [
+            {
+              "Name": "suppressed_entry",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "held_item_ids",
+              "ProtoType": "[]string",
+              "IsOptional": false
+            }
+          ],
           "DismissItemResponseRequest": [
             {
               "Name": "org_id",
@@ -24457,6 +24791,56 @@
               "MessageType": "reliant.v1.GtmWorkflowTemplate"
             }
           ],
+          "ImportContactsCSVRequest": [
+            {
+              "Name": "org_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "csv",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "campaign_id",
+              "ProtoType": "string",
+              "IsOptional": true
+            },
+            {
+              "Name": "segment",
+              "ProtoType": "string",
+              "IsOptional": false
+            }
+          ],
+          "ImportContactsCSVResponse": [
+            {
+              "Name": "rows",
+              "ProtoType": "[]message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.GtmProspectImportRow"
+            },
+            {
+              "Name": "created",
+              "ProtoType": "int32",
+              "IsOptional": false
+            },
+            {
+              "Name": "updated",
+              "ProtoType": "int32",
+              "IsOptional": false
+            },
+            {
+              "Name": "unchanged",
+              "ProtoType": "int32",
+              "IsOptional": false
+            },
+            {
+              "Name": "failed",
+              "ProtoType": "int32",
+              "IsOptional": false
+            }
+          ],
           "LinkCampaignWorkflowRequest": [
             {
               "Name": "org_id",
@@ -24494,6 +24878,41 @@
             {
               "Name": "created",
               "ProtoType": "bool",
+              "IsOptional": false
+            }
+          ],
+          "ListAccountsRequest": [
+            {
+              "Name": "org_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "q",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "page_size",
+              "ProtoType": "int32",
+              "IsOptional": false
+            },
+            {
+              "Name": "page_token",
+              "ProtoType": "string",
+              "IsOptional": false
+            }
+          ],
+          "ListAccountsResponse": [
+            {
+              "Name": "accounts",
+              "ProtoType": "[]message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.GtmAccount"
+            },
+            {
+              "Name": "next_page_token",
+              "ProtoType": "string",
               "IsOptional": false
             }
           ],
@@ -24740,6 +25159,66 @@
               "ProtoType": "[]message",
               "IsOptional": false,
               "MessageType": "reliant.v1.GtmClaim"
+            },
+            {
+              "Name": "next_page_token",
+              "ProtoType": "string",
+              "IsOptional": false
+            }
+          ],
+          "ListContactsRequest": [
+            {
+              "Name": "org_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "campaign_id",
+              "ProtoType": "string",
+              "IsOptional": true
+            },
+            {
+              "Name": "status",
+              "ProtoType": "enum",
+              "IsOptional": true
+            },
+            {
+              "Name": "segment",
+              "ProtoType": "string",
+              "IsOptional": true
+            },
+            {
+              "Name": "q",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "account_id",
+              "ProtoType": "string",
+              "IsOptional": true
+            },
+            {
+              "Name": "source_ref",
+              "ProtoType": "string",
+              "IsOptional": true
+            },
+            {
+              "Name": "page_size",
+              "ProtoType": "int32",
+              "IsOptional": false
+            },
+            {
+              "Name": "page_token",
+              "ProtoType": "string",
+              "IsOptional": false
+            }
+          ],
+          "ListContactsResponse": [
+            {
+              "Name": "contacts",
+              "ProtoType": "[]message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.GtmContact"
             },
             {
               "Name": "next_page_token",
@@ -25204,6 +25683,46 @@
               "Name": "daily_cap",
               "ProtoType": "int32",
               "IsOptional": false
+            }
+          ],
+          "SetCampaignContactStatusRequest": [
+            {
+              "Name": "org_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "campaign_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "contact_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "expected_revision",
+              "ProtoType": "int32",
+              "IsOptional": false
+            },
+            {
+              "Name": "status",
+              "ProtoType": "enum",
+              "IsOptional": false
+            },
+            {
+              "Name": "reason",
+              "ProtoType": "string",
+              "IsOptional": false
+            }
+          ],
+          "SetCampaignContactStatusResponse": [
+            {
+              "Name": "campaign_contact",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.GtmCampaignContact"
             }
           ],
           "SetCampaignDefaultAngleRequest": [
@@ -25778,6 +26297,11 @@
               "Name": "feedback_reason",
               "ProtoType": "string",
               "IsOptional": true
+            },
+            {
+              "Name": "contact_id",
+              "ProtoType": "string",
+              "IsOptional": true
             }
           ],
           "UpdateItemResponse": [
@@ -25933,6 +26457,86 @@
               "IsOptional": false
             }
           ],
+          "UpsertAccountRequest": [
+            {
+              "Name": "org_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "expected_revision",
+              "ProtoType": "int32",
+              "IsOptional": false
+            },
+            {
+              "Name": "name",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "domain",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "website",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "notes_md",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "research_md",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "source",
+              "ProtoType": "enum",
+              "IsOptional": false
+            },
+            {
+              "Name": "source_ref",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "source_url",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "crm_system",
+              "ProtoType": "string",
+              "IsOptional": true
+            },
+            {
+              "Name": "crm_id",
+              "ProtoType": "string",
+              "IsOptional": true
+            }
+          ],
+          "UpsertAccountResponse": [
+            {
+              "Name": "account",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.GtmAccount"
+            },
+            {
+              "Name": "created",
+              "ProtoType": "bool",
+              "IsOptional": false
+            }
+          ],
           "UpsertCampaignTemplateRequest": [
             {
               "Name": "org_id",
@@ -26053,6 +26657,101 @@
               "ProtoType": "message",
               "IsOptional": false,
               "MessageType": "reliant.v1.GtmClaim"
+            },
+            {
+              "Name": "created",
+              "ProtoType": "bool",
+              "IsOptional": false
+            }
+          ],
+          "UpsertContactRequest": [
+            {
+              "Name": "org_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "expected_revision",
+              "ProtoType": "int32",
+              "IsOptional": false
+            },
+            {
+              "Name": "account_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "name",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "title",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "email",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "linkedin_url",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "segment",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "notes_md",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "research_md",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "source",
+              "ProtoType": "enum",
+              "IsOptional": false
+            },
+            {
+              "Name": "source_ref",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "source_url",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "crm_system",
+              "ProtoType": "string",
+              "IsOptional": true
+            },
+            {
+              "Name": "crm_id",
+              "ProtoType": "string",
+              "IsOptional": true
+            }
+          ],
+          "UpsertContactResponse": [
+            {
+              "Name": "contact",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.GtmContact"
             },
             {
               "Name": "created",
@@ -26211,6 +26910,39 @@
               "name": "step",
               "kind": "message",
               "type_name": "reliant.v1.GtmCampaignStep"
+            }
+          ],
+          "reliant.v1.AddContactsToCampaignRequest": [
+            {
+              "name": "org_id",
+              "kind": "string",
+              "validate": {
+                "required": true
+              }
+            },
+            {
+              "name": "campaign_id",
+              "kind": "string",
+              "validate": {
+                "required": true
+              }
+            },
+            {
+              "name": "contact_ids",
+              "kind": "string",
+              "repeated": true
+            }
+          ],
+          "reliant.v1.AddContactsToCampaignResponse": [
+            {
+              "name": "added",
+              "kind": "message",
+              "type_name": "reliant.v1.GtmCampaignContact",
+              "repeated": true
+            },
+            {
+              "name": "already_in_campaign",
+              "kind": "int32"
             }
           ],
           "reliant.v1.AddSuppressionRequest": [
@@ -26748,6 +27480,10 @@
               "kind": "enum",
               "type_name": "reliant.v1.GtmItemStatus",
               "optional": true
+            },
+            {
+              "name": "contact_id",
+              "kind": "string"
             }
           ],
           "reliant.v1.CreateItemResponse": [
@@ -26852,6 +27588,37 @@
             }
           ],
           "reliant.v1.DeleteAutoRuleResponse": [],
+          "reliant.v1.DeleteContactRequest": [
+            {
+              "name": "org_id",
+              "kind": "string",
+              "validate": {
+                "required": true
+              }
+            },
+            {
+              "name": "id",
+              "kind": "string",
+              "validate": {
+                "required": true
+              }
+            },
+            {
+              "name": "suppress",
+              "kind": "bool"
+            }
+          ],
+          "reliant.v1.DeleteContactResponse": [
+            {
+              "name": "suppressed_entry",
+              "kind": "string"
+            },
+            {
+              "name": "held_item_ids",
+              "kind": "string",
+              "repeated": true
+            }
+          ],
           "reliant.v1.DismissItemResponseRequest": [
             {
               "name": "org_id",
@@ -27358,6 +28125,83 @@
               "name": "template",
               "kind": "message",
               "type_name": "reliant.v1.GtmWorkflowTemplate"
+            }
+          ],
+          "reliant.v1.GtmAccount": [
+            {
+              "name": "id",
+              "kind": "string"
+            },
+            {
+              "name": "org_id",
+              "kind": "string"
+            },
+            {
+              "name": "name",
+              "kind": "string"
+            },
+            {
+              "name": "domain",
+              "kind": "string"
+            },
+            {
+              "name": "website",
+              "kind": "string"
+            },
+            {
+              "name": "notes_md",
+              "kind": "string"
+            },
+            {
+              "name": "research_md",
+              "kind": "string"
+            },
+            {
+              "name": "source",
+              "kind": "enum",
+              "type_name": "reliant.v1.GtmProspectSource"
+            },
+            {
+              "name": "source_ref",
+              "kind": "string"
+            },
+            {
+              "name": "source_url",
+              "kind": "string"
+            },
+            {
+              "name": "crm_system",
+              "kind": "string"
+            },
+            {
+              "name": "crm_id",
+              "kind": "string"
+            },
+            {
+              "name": "revision",
+              "kind": "int32"
+            },
+            {
+              "name": "created_by",
+              "kind": "string"
+            },
+            {
+              "name": "updated_by",
+              "kind": "string"
+            },
+            {
+              "name": "created_at",
+              "kind": "message",
+              "type_name": "google.protobuf.Timestamp"
+            },
+            {
+              "name": "updated_at",
+              "kind": "message",
+              "type_name": "google.protobuf.Timestamp"
+            },
+            {
+              "name": "suppressed",
+              "kind": "bool"
             }
           ],
           "reliant.v1.GtmAngle": [
@@ -27892,6 +28736,65 @@
               "type_name": "google.protobuf.Timestamp"
             }
           ],
+          "reliant.v1.GtmCampaignContact": [
+            {
+              "name": "org_id",
+              "kind": "string"
+            },
+            {
+              "name": "campaign_id",
+              "kind": "string"
+            },
+            {
+              "name": "contact_id",
+              "kind": "string"
+            },
+            {
+              "name": "status",
+              "kind": "enum",
+              "type_name": "reliant.v1.GtmProspectStatus"
+            },
+            {
+              "name": "status_reason",
+              "kind": "string"
+            },
+            {
+              "name": "last_item_id",
+              "kind": "string"
+            },
+            {
+              "name": "status_changed_by",
+              "kind": "string"
+            },
+            {
+              "name": "status_changed_by_kind",
+              "kind": "enum",
+              "type_name": "reliant.v1.GtmActorKind"
+            },
+            {
+              "name": "status_changed_at",
+              "kind": "message",
+              "type_name": "google.protobuf.Timestamp"
+            },
+            {
+              "name": "revision",
+              "kind": "int32"
+            },
+            {
+              "name": "created_by",
+              "kind": "string"
+            },
+            {
+              "name": "created_at",
+              "kind": "message",
+              "type_name": "google.protobuf.Timestamp"
+            },
+            {
+              "name": "updated_at",
+              "kind": "message",
+              "type_name": "google.protobuf.Timestamp"
+            }
+          ],
           "reliant.v1.GtmCampaignStep": [
             {
               "name": "id",
@@ -28366,6 +29269,108 @@
               "kind": "string"
             }
           ],
+          "reliant.v1.GtmContact": [
+            {
+              "name": "id",
+              "kind": "string"
+            },
+            {
+              "name": "org_id",
+              "kind": "string"
+            },
+            {
+              "name": "account_id",
+              "kind": "string"
+            },
+            {
+              "name": "name",
+              "kind": "string"
+            },
+            {
+              "name": "title",
+              "kind": "string"
+            },
+            {
+              "name": "email",
+              "kind": "string"
+            },
+            {
+              "name": "linkedin_url",
+              "kind": "string"
+            },
+            {
+              "name": "segment",
+              "kind": "string"
+            },
+            {
+              "name": "notes_md",
+              "kind": "string"
+            },
+            {
+              "name": "research_md",
+              "kind": "string"
+            },
+            {
+              "name": "source",
+              "kind": "enum",
+              "type_name": "reliant.v1.GtmProspectSource"
+            },
+            {
+              "name": "source_ref",
+              "kind": "string"
+            },
+            {
+              "name": "source_url",
+              "kind": "string"
+            },
+            {
+              "name": "crm_system",
+              "kind": "string"
+            },
+            {
+              "name": "crm_id",
+              "kind": "string"
+            },
+            {
+              "name": "revision",
+              "kind": "int32"
+            },
+            {
+              "name": "created_by",
+              "kind": "string"
+            },
+            {
+              "name": "updated_by",
+              "kind": "string"
+            },
+            {
+              "name": "created_at",
+              "kind": "message",
+              "type_name": "google.protobuf.Timestamp"
+            },
+            {
+              "name": "updated_at",
+              "kind": "message",
+              "type_name": "google.protobuf.Timestamp"
+            },
+            {
+              "name": "suppressed",
+              "kind": "bool"
+            },
+            {
+              "name": "account_name",
+              "kind": "string"
+            },
+            {
+              "name": "account_domain",
+              "kind": "string"
+            },
+            {
+              "name": "campaign",
+              "kind": "message",
+              "type_name": "reliant.v1.GtmCampaignContact"
+            }
+          ],
           "reliant.v1.GtmCoverageRow": [
             {
               "name": "channel_id",
@@ -28792,6 +29797,10 @@
             {
               "name": "response_dismissed_by",
               "kind": "string"
+            },
+            {
+              "name": "contact_id",
+              "kind": "string"
             }
           ],
           "reliant.v1.GtmItemFormatList": [
@@ -28939,6 +29948,33 @@
             {
               "name": "confirmed_by_person",
               "kind": "bool"
+            }
+          ],
+          "reliant.v1.GtmProspectImportRow": [
+            {
+              "name": "line",
+              "kind": "int32"
+            },
+            {
+              "name": "outcome",
+              "kind": "enum",
+              "type_name": "reliant.v1.GtmProspectOutcome"
+            },
+            {
+              "name": "account_id",
+              "kind": "string"
+            },
+            {
+              "name": "contact_id",
+              "kind": "string"
+            },
+            {
+              "name": "suppressed",
+              "kind": "bool"
+            },
+            {
+              "name": "error",
+              "kind": "string"
             }
           ],
           "reliant.v1.GtmSendAs": [
@@ -29279,6 +30315,59 @@
               "kind": "bool"
             }
           ],
+          "reliant.v1.ImportContactsCSVRequest": [
+            {
+              "name": "org_id",
+              "kind": "string",
+              "validate": {
+                "required": true
+              }
+            },
+            {
+              "name": "csv",
+              "kind": "string",
+              "validate": {
+                "min_len": 1,
+                "max_len": 2000000
+              }
+            },
+            {
+              "name": "campaign_id",
+              "kind": "string",
+              "optional": true
+            },
+            {
+              "name": "segment",
+              "kind": "string",
+              "validate": {
+                "pattern": "^([a-z0-9][a-z0-9-]{0,63})?$"
+              }
+            }
+          ],
+          "reliant.v1.ImportContactsCSVResponse": [
+            {
+              "name": "rows",
+              "kind": "message",
+              "type_name": "reliant.v1.GtmProspectImportRow",
+              "repeated": true
+            },
+            {
+              "name": "created",
+              "kind": "int32"
+            },
+            {
+              "name": "updated",
+              "kind": "int32"
+            },
+            {
+              "name": "unchanged",
+              "kind": "int32"
+            },
+            {
+              "name": "failed",
+              "kind": "int32"
+            }
+          ],
           "reliant.v1.LinkCampaignWorkflowRequest": [
             {
               "name": "org_id",
@@ -29323,6 +30412,46 @@
             {
               "name": "created",
               "kind": "bool"
+            }
+          ],
+          "reliant.v1.ListAccountsRequest": [
+            {
+              "name": "org_id",
+              "kind": "string",
+              "validate": {
+                "required": true
+              }
+            },
+            {
+              "name": "q",
+              "kind": "string",
+              "validate": {
+                "max_len": 200
+              }
+            },
+            {
+              "name": "page_size",
+              "kind": "int32",
+              "validate": {
+                "gte": "0",
+                "lte": "200"
+              }
+            },
+            {
+              "name": "page_token",
+              "kind": "string"
+            }
+          ],
+          "reliant.v1.ListAccountsResponse": [
+            {
+              "name": "accounts",
+              "kind": "message",
+              "type_name": "reliant.v1.GtmAccount",
+              "repeated": true
+            },
+            {
+              "name": "next_page_token",
+              "kind": "string"
             }
           ],
           "reliant.v1.ListAnglesRequest": [
@@ -29607,6 +30736,78 @@
               "name": "claims",
               "kind": "message",
               "type_name": "reliant.v1.GtmClaim",
+              "repeated": true
+            },
+            {
+              "name": "next_page_token",
+              "kind": "string"
+            }
+          ],
+          "reliant.v1.ListContactsRequest": [
+            {
+              "name": "org_id",
+              "kind": "string",
+              "validate": {
+                "required": true
+              }
+            },
+            {
+              "name": "campaign_id",
+              "kind": "string",
+              "optional": true
+            },
+            {
+              "name": "status",
+              "kind": "enum",
+              "type_name": "reliant.v1.GtmProspectStatus",
+              "optional": true
+            },
+            {
+              "name": "segment",
+              "kind": "string",
+              "optional": true,
+              "validate": {
+                "max_len": 64
+              }
+            },
+            {
+              "name": "q",
+              "kind": "string",
+              "validate": {
+                "max_len": 200
+              }
+            },
+            {
+              "name": "account_id",
+              "kind": "string",
+              "optional": true
+            },
+            {
+              "name": "source_ref",
+              "kind": "string",
+              "optional": true,
+              "validate": {
+                "max_len": 200
+              }
+            },
+            {
+              "name": "page_size",
+              "kind": "int32",
+              "validate": {
+                "gte": "0",
+                "lte": "200"
+              }
+            },
+            {
+              "name": "page_token",
+              "kind": "string"
+            }
+          ],
+          "reliant.v1.ListContactsResponse": [
+            {
+              "name": "contacts",
+              "kind": "message",
+              "type_name": "reliant.v1.GtmContact",
               "repeated": true
             },
             {
@@ -30126,6 +31327,55 @@
             {
               "name": "daily_cap",
               "kind": "int32"
+            }
+          ],
+          "reliant.v1.SetCampaignContactStatusRequest": [
+            {
+              "name": "org_id",
+              "kind": "string",
+              "validate": {
+                "required": true
+              }
+            },
+            {
+              "name": "campaign_id",
+              "kind": "string",
+              "validate": {
+                "required": true
+              }
+            },
+            {
+              "name": "contact_id",
+              "kind": "string",
+              "validate": {
+                "required": true
+              }
+            },
+            {
+              "name": "expected_revision",
+              "kind": "int32",
+              "validate": {
+                "gt": "0"
+              }
+            },
+            {
+              "name": "status",
+              "kind": "enum",
+              "type_name": "reliant.v1.GtmProspectStatus"
+            },
+            {
+              "name": "reason",
+              "kind": "string",
+              "validate": {
+                "max_len": 2000
+              }
+            }
+          ],
+          "reliant.v1.SetCampaignContactStatusResponse": [
+            {
+              "name": "campaign_contact",
+              "kind": "message",
+              "type_name": "reliant.v1.GtmCampaignContact"
             }
           ],
           "reliant.v1.SetCampaignDefaultAngleRequest": [
@@ -30805,6 +32055,11 @@
               "validate": {
                 "max_len": 2000
               }
+            },
+            {
+              "name": "contact_id",
+              "kind": "string",
+              "optional": true
             }
           ],
           "reliant.v1.UpdateItemResponse": [
@@ -30987,6 +32242,110 @@
               "kind": "bool"
             }
           ],
+          "reliant.v1.UpsertAccountRequest": [
+            {
+              "name": "org_id",
+              "kind": "string",
+              "validate": {
+                "required": true
+              }
+            },
+            {
+              "name": "id",
+              "kind": "string"
+            },
+            {
+              "name": "expected_revision",
+              "kind": "int32",
+              "validate": {
+                "gte": "0"
+              }
+            },
+            {
+              "name": "name",
+              "kind": "string",
+              "validate": {
+                "min_len": 1,
+                "max_len": 300
+              }
+            },
+            {
+              "name": "domain",
+              "kind": "string",
+              "validate": {
+                "max_len": 253
+              }
+            },
+            {
+              "name": "website",
+              "kind": "string",
+              "validate": {
+                "max_len": 2048,
+                "pattern": "^(https?://.+)?$"
+              }
+            },
+            {
+              "name": "notes_md",
+              "kind": "string",
+              "validate": {
+                "max_len": 20000
+              }
+            },
+            {
+              "name": "research_md",
+              "kind": "string",
+              "validate": {
+                "max_len": 20000
+              }
+            },
+            {
+              "name": "source",
+              "kind": "enum",
+              "type_name": "reliant.v1.GtmProspectSource"
+            },
+            {
+              "name": "source_ref",
+              "kind": "string",
+              "validate": {
+                "max_len": 200
+              }
+            },
+            {
+              "name": "source_url",
+              "kind": "string",
+              "validate": {
+                "max_len": 2048,
+                "pattern": "^(https?://.+)?$"
+              }
+            },
+            {
+              "name": "crm_system",
+              "kind": "string",
+              "optional": true,
+              "validate": {
+                "max_len": 64
+              }
+            },
+            {
+              "name": "crm_id",
+              "kind": "string",
+              "optional": true,
+              "validate": {
+                "max_len": 200
+              }
+            }
+          ],
+          "reliant.v1.UpsertAccountResponse": [
+            {
+              "name": "account",
+              "kind": "message",
+              "type_name": "reliant.v1.GtmAccount"
+            },
+            {
+              "name": "created",
+              "kind": "bool"
+            }
+          ],
           "reliant.v1.UpsertCampaignTemplateRequest": [
             {
               "name": "org_id",
@@ -31132,6 +32491,127 @@
               "kind": "bool"
             }
           ],
+          "reliant.v1.UpsertContactRequest": [
+            {
+              "name": "org_id",
+              "kind": "string",
+              "validate": {
+                "required": true
+              }
+            },
+            {
+              "name": "id",
+              "kind": "string"
+            },
+            {
+              "name": "expected_revision",
+              "kind": "int32",
+              "validate": {
+                "gte": "0"
+              }
+            },
+            {
+              "name": "account_id",
+              "kind": "string"
+            },
+            {
+              "name": "name",
+              "kind": "string",
+              "validate": {
+                "max_len": 300
+              }
+            },
+            {
+              "name": "title",
+              "kind": "string",
+              "validate": {
+                "max_len": 300
+              }
+            },
+            {
+              "name": "email",
+              "kind": "string",
+              "validate": {
+                "max_len": 320
+              }
+            },
+            {
+              "name": "linkedin_url",
+              "kind": "string",
+              "validate": {
+                "max_len": 2048,
+                "pattern": "^(https?://.+)?$"
+              }
+            },
+            {
+              "name": "segment",
+              "kind": "string",
+              "validate": {
+                "pattern": "^([a-z0-9][a-z0-9-]{0,63})?$"
+              }
+            },
+            {
+              "name": "notes_md",
+              "kind": "string",
+              "validate": {
+                "max_len": 20000
+              }
+            },
+            {
+              "name": "research_md",
+              "kind": "string",
+              "validate": {
+                "max_len": 20000
+              }
+            },
+            {
+              "name": "source",
+              "kind": "enum",
+              "type_name": "reliant.v1.GtmProspectSource"
+            },
+            {
+              "name": "source_ref",
+              "kind": "string",
+              "validate": {
+                "max_len": 200
+              }
+            },
+            {
+              "name": "source_url",
+              "kind": "string",
+              "validate": {
+                "max_len": 2048,
+                "pattern": "^(https?://.+)?$"
+              }
+            },
+            {
+              "name": "crm_system",
+              "kind": "string",
+              "optional": true,
+              "validate": {
+                "max_len": 64
+              }
+            },
+            {
+              "name": "crm_id",
+              "kind": "string",
+              "optional": true,
+              "validate": {
+                "max_len": 200
+              }
+            }
+          ],
+          "reliant.v1.UpsertContactResponse": [
+            {
+              "name": "contact",
+              "kind": "message",
+              "type_name": "reliant.v1.GtmContact"
+            },
+            {
+              "name": "created",
+              "kind": "bool"
+            }
+          ],
           "reliant.v1.UpsertWorkflowTemplateRequest": [
             {
               "name": "org_id",
@@ -31264,6 +32744,8 @@
         "SchemaFiles": {
           "reliant.v1.AddCampaignStepRequest": "reliant/v1/gtm_steps.proto",
           "reliant.v1.AddCampaignStepResponse": "reliant/v1/gtm_steps.proto",
+          "reliant.v1.AddContactsToCampaignRequest": "reliant/v1/gtm_prospects.proto",
+          "reliant.v1.AddContactsToCampaignResponse": "reliant/v1/gtm_prospects.proto",
           "reliant.v1.AddSuppressionRequest": "reliant/v1/gtm.proto",
           "reliant.v1.AddSuppressionResponse": "reliant/v1/gtm.proto",
           "reliant.v1.ApplyCampaignTemplateRequest": "reliant/v1/gtm_steps.proto",
@@ -31292,6 +32774,8 @@
           "reliant.v1.DeleteAssetResponse": "reliant/v1/gtm.proto",
           "reliant.v1.DeleteAutoRuleRequest": "reliant/v1/gtm.proto",
           "reliant.v1.DeleteAutoRuleResponse": "reliant/v1/gtm.proto",
+          "reliant.v1.DeleteContactRequest": "reliant/v1/gtm_prospects.proto",
+          "reliant.v1.DeleteContactResponse": "reliant/v1/gtm_prospects.proto",
           "reliant.v1.DismissItemResponseRequest": "reliant/v1/gtm_outcomes.proto",
           "reliant.v1.DismissItemResponseResponse": "reliant/v1/gtm_outcomes.proto",
           "reliant.v1.GetAngleRequest": "reliant/v1/gtm_voice.proto",
@@ -31330,6 +32814,7 @@
           "reliant.v1.GetStyleGuidesResponse": "reliant/v1/gtm_voice.proto",
           "reliant.v1.GetWorkflowTemplateRequest": "reliant/v1/gtm_workflows.proto",
           "reliant.v1.GetWorkflowTemplateResponse": "reliant/v1/gtm_workflows.proto",
+          "reliant.v1.GtmAccount": "reliant/v1/gtm_prospects.proto",
           "reliant.v1.GtmAngle": "reliant/v1/gtm_voice.proto",
           "reliant.v1.GtmAngleProof": "reliant/v1/gtm_voice.proto",
           "reliant.v1.GtmAsset": "reliant/v1/gtm.proto",
@@ -31340,6 +32825,7 @@
           "reliant.v1.GtmBriefChannel": "reliant/v1/gtm_voice.proto",
           "reliant.v1.GtmBriefGuide": "reliant/v1/gtm_voice.proto",
           "reliant.v1.GtmCampaign": "reliant/v1/gtm.proto",
+          "reliant.v1.GtmCampaignContact": "reliant/v1/gtm_prospects.proto",
           "reliant.v1.GtmCampaignStep": "reliant/v1/gtm_steps.proto",
           "reliant.v1.GtmCampaignStepProgress": "reliant/v1/gtm_steps.proto",
           "reliant.v1.GtmCampaignStepRef": "reliant/v1/gtm_steps.proto",
@@ -31351,6 +32837,7 @@
           "reliant.v1.GtmChannelTypeList": "reliant/v1/gtm.proto",
           "reliant.v1.GtmClaim": "reliant/v1/gtm.proto",
           "reliant.v1.GtmClaimFinding": "reliant/v1/gtm.proto",
+          "reliant.v1.GtmContact": "reliant/v1/gtm_prospects.proto",
           "reliant.v1.GtmCoverageRow": "reliant/v1/gtm.proto",
           "reliant.v1.GtmDraftingBrief": "reliant/v1/gtm_voice.proto",
           "reliant.v1.GtmEmailMessage": "reliant/v1/gtm_outcomes.proto",
@@ -31365,6 +32852,7 @@
           "reliant.v1.GtmItemThreadState": "reliant/v1/gtm_outcomes.proto",
           "reliant.v1.GtmPositioning": "reliant/v1/gtm.proto",
           "reliant.v1.GtmPositioningRevision": "reliant/v1/gtm.proto",
+          "reliant.v1.GtmProspectImportRow": "reliant/v1/gtm_prospects.proto",
           "reliant.v1.GtmSendAs": "reliant/v1/gtm.proto",
           "reliant.v1.GtmStrategy": "reliant/v1/gtm.proto",
           "reliant.v1.GtmStrategyLibraryEntry": "reliant/v1/gtm.proto",
@@ -31374,8 +32862,12 @@
           "reliant.v1.GtmTailorAnswerList": "reliant/v1/gtm.proto",
           "reliant.v1.GtmVoiceStringList": "reliant/v1/gtm_voice.proto",
           "reliant.v1.GtmWorkflowTemplate": "reliant/v1/gtm_workflows.proto",
+          "reliant.v1.ImportContactsCSVRequest": "reliant/v1/gtm_prospects.proto",
+          "reliant.v1.ImportContactsCSVResponse": "reliant/v1/gtm_prospects.proto",
           "reliant.v1.LinkCampaignWorkflowRequest": "reliant/v1/gtm_workflows.proto",
           "reliant.v1.LinkCampaignWorkflowResponse": "reliant/v1/gtm_workflows.proto",
+          "reliant.v1.ListAccountsRequest": "reliant/v1/gtm_prospects.proto",
+          "reliant.v1.ListAccountsResponse": "reliant/v1/gtm_prospects.proto",
           "reliant.v1.ListAnglesRequest": "reliant/v1/gtm_voice.proto",
           "reliant.v1.ListAnglesResponse": "reliant/v1/gtm_voice.proto",
           "reliant.v1.ListAssetsRequest": "reliant/v1/gtm.proto",
@@ -31394,6 +32886,8 @@
           "reliant.v1.ListChannelsResponse": "reliant/v1/gtm.proto",
           "reliant.v1.ListClaimsRequest": "reliant/v1/gtm.proto",
           "reliant.v1.ListClaimsResponse": "reliant/v1/gtm.proto",
+          "reliant.v1.ListContactsRequest": "reliant/v1/gtm_prospects.proto",
+          "reliant.v1.ListContactsResponse": "reliant/v1/gtm_prospects.proto",
           "reliant.v1.ListGmailSendAsRequest": "reliant/v1/gtm.proto",
           "reliant.v1.ListGmailSendAsResponse": "reliant/v1/gtm.proto",
           "reliant.v1.ListIdeasRequest": "reliant/v1/gtm.proto",
@@ -31422,6 +32916,8 @@
           "reliant.v1.SetAutoRulesPausedResponse": "reliant/v1/gtm.proto",
           "reliant.v1.SetAutoSendCapsRequest": "reliant/v1/gtm.proto",
           "reliant.v1.SetAutoSendCapsResponse": "reliant/v1/gtm.proto",
+          "reliant.v1.SetCampaignContactStatusRequest": "reliant/v1/gtm_prospects.proto",
+          "reliant.v1.SetCampaignContactStatusResponse": "reliant/v1/gtm_prospects.proto",
           "reliant.v1.SetCampaignDefaultAngleRequest": "reliant/v1/gtm_voice.proto",
           "reliant.v1.SetCampaignDefaultAngleResponse": "reliant/v1/gtm_voice.proto",
           "reliant.v1.SetIdeaStatusRequest": "reliant/v1/gtm.proto",
@@ -31450,10 +32946,14 @@
           "reliant.v1.UpdateStrategyResponse": "reliant/v1/gtm.proto",
           "reliant.v1.UpdateStyleGuideRequest": "reliant/v1/gtm_voice.proto",
           "reliant.v1.UpdateStyleGuideResponse": "reliant/v1/gtm_voice.proto",
+          "reliant.v1.UpsertAccountRequest": "reliant/v1/gtm_prospects.proto",
+          "reliant.v1.UpsertAccountResponse": "reliant/v1/gtm_prospects.proto",
           "reliant.v1.UpsertCampaignTemplateRequest": "reliant/v1/gtm_steps.proto",
           "reliant.v1.UpsertCampaignTemplateResponse": "reliant/v1/gtm_steps.proto",
           "reliant.v1.UpsertClaimRequest": "reliant/v1/gtm.proto",
           "reliant.v1.UpsertClaimResponse": "reliant/v1/gtm.proto",
+          "reliant.v1.UpsertContactRequest": "reliant/v1/gtm_prospects.proto",
+          "reliant.v1.UpsertContactResponse": "reliant/v1/gtm_prospects.proto",
           "reliant.v1.UpsertWorkflowTemplateRequest": "reliant/v1/gtm_workflows.proto",
           "reliant.v1.UpsertWorkflowTemplateResponse": "reliant/v1/gtm_workflows.proto",
           "reliant.v1.UseLibraryStrategyRequest": "reliant/v1/gtm.proto",
@@ -31665,6 +33165,31 @@
             "GTM_ITEM_STATUS_SENT",
             "GTM_ITEM_STATUS_PUBLISHED",
             "GTM_ITEM_STATUS_PAUSED"
+          ],
+          "reliant.v1.GtmProspectOutcome": [
+            "GTM_PROSPECT_OUTCOME_UNSPECIFIED",
+            "GTM_PROSPECT_OUTCOME_CREATED",
+            "GTM_PROSPECT_OUTCOME_UPDATED",
+            "GTM_PROSPECT_OUTCOME_UNCHANGED",
+            "GTM_PROSPECT_OUTCOME_FAILED"
+          ],
+          "reliant.v1.GtmProspectSource": [
+            "GTM_PROSPECT_SOURCE_UNSPECIFIED",
+            "GTM_PROSPECT_SOURCE_APOLLO",
+            "GTM_PROSPECT_SOURCE_WEB",
+            "GTM_PROSPECT_SOURCE_PERSON",
+            "GTM_PROSPECT_SOURCE_IMPORT",
+            "GTM_PROSPECT_SOURCE_CRM"
+          ],
+          "reliant.v1.GtmProspectStatus": [
+            "GTM_PROSPECT_STATUS_UNSPECIFIED",
+            "GTM_PROSPECT_STATUS_NEW",
+            "GTM_PROSPECT_STATUS_RESEARCHED",
+            "GTM_PROSPECT_STATUS_DRAFTED",
+            "GTM_PROSPECT_STATUS_SENT",
+            "GTM_PROSPECT_STATUS_REPLIED",
+            "GTM_PROSPECT_STATUS_MEETING",
+            "GTM_PROSPECT_STATUS_NOT_A_FIT"
           ],
           "reliant.v1.GtmStrategyCategory": [
             "GTM_STRATEGY_CATEGORY_UNSPECIFIED",
@@ -31929,6 +33454,31 @@
             6,
             7
           ],
+          "reliant.v1.GtmProspectOutcome": [
+            0,
+            1,
+            2,
+            3,
+            4
+          ],
+          "reliant.v1.GtmProspectSource": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "reliant.v1.GtmProspectStatus": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7
+          ],
           "reliant.v1.GtmStrategyCategory": [
             0,
             1,
@@ -32101,6 +33651,18 @@
           "reliant.v1.GtmItemStatus": {
             "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
             "GoName": "GtmItemStatus"
+          },
+          "reliant.v1.GtmProspectOutcome": {
+            "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "GoName": "GtmProspectOutcome"
+          },
+          "reliant.v1.GtmProspectSource": {
+            "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "GoName": "GtmProspectSource"
+          },
+          "reliant.v1.GtmProspectStatus": {
+            "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "GoName": "GtmProspectStatus"
           },
           "reliant.v1.GtmStrategyCategory": {
             "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
@@ -41728,7 +43290,7 @@
           "output": "reliant.v1.GetProjectResponse",
           "client_streaming": false,
           "server_streaming": false,
-          "idempotency": "UNKNOWN",
+          "idempotency": "NO_SIDE_EFFECTS",
           "auth_required": true
         },
         {
@@ -42124,7 +43686,8 @@
             "AuthRequired": true,
             "Errors": null,
             "Custom": true,
-            "Idempotency": "IDEMPOTENCY_UNKNOWN",
+            "NoSideEffects": true,
+            "Idempotency": "NO_SIDE_EFFECTS",
             "InputTypeFQ": "reliant.v1.GetProjectRequest",
             "OutputTypeFQ": "reliant.v1.GetProjectResponse",
             "InputProtoFile": "reliant/v1/project.proto",
@@ -48467,7 +50030,7 @@
               "TargetKind": "run",
               "Writer": "INTERCEPTOR"
             },
-            "Description": "StartRun starts a workflow execution and returns immediately with its id.\n\nDeliberately does NOT require a message. Today both start-capable RPCs\nreject an empty one, but that is a handler-layer rejection rather than an\nengine invariant: WorkflowInput carries no message field, and the start\nevent is emitted with no content. A message reaches the agent as thread\nhistory, which is a property of running WITH a session."
+            "Description": "StartRun starts a workflow execution and returns immediately with its id.\n\nDeliberately does NOT require a message. Today both start-capable RPCs\nreject an empty one, but that is a handler-layer rejection rather than an\nengine invariant: WorkflowInput carries no message field, and the start\nevent is emitted with no content. A message reaches the agent as thread\nhistory, which is a property of running WITH a session.\n\nA service account's key is limited in how many runs it, and its org's\nkeys together, may start per minute and have pending or active at once.\nOver a limit the start is refused with RESOURCE_EXHAUSTED (reason\nrate_limited) carrying a Retry-After header and a google.rpc.RetryInfo\ndetail; nothing was started. A person's credential is not limited."
           },
           {
             "Name": "SignalRun",
@@ -61377,6 +62940,11 @@
               "kind": "message",
               "type_name": "reliant.v1.SyncedRepoState",
               "repeated": true
+            },
+            {
+              "name": "is_git_repo",
+              "kind": "bool",
+              "optional": true
             }
           ],
           "reliant.v1.ProjectDiscovery": [
@@ -67551,6 +69119,10 @@
               "name": "passthrough",
               "kind": "string",
               "repeated": true
+            },
+            {
+              "name": "propagate_outcome",
+              "kind": "bool"
             }
           ],
           "reliant.v1.MessageInputConfig": [
@@ -69261,6 +70833,10 @@
             {
               "name": "priority",
               "kind": "string"
+            },
+            {
+              "name": "cpu_weight",
+              "kind": "int32"
             }
           ],
           "reliant.v1.WorkflowRequirements": [
@@ -75925,9 +77501,7 @@
       "field": "ProjectRows",
       "interface": "github.com/reliant-labs/reliant/internal/launch.ProjectReader",
       "methods": [],
-      "candidates": [
-        "Database"
-      ],
+      "candidates": [],
       "providers": [
         "Database"
       ],
@@ -76086,9 +77660,7 @@
       "field": "Worktrees",
       "interface": "github.com/reliant-labs/reliant/internal/launch.WorktreeReader",
       "methods": [],
-      "candidates": [
-        "Database"
-      ],
+      "candidates": [],
       "providers": [
         "Database"
       ],
@@ -76438,6 +78010,17 @@
       "consumer": "DaemonRegistry",
       "field": "Pools",
       "interface": "github.com/reliant-labs/reliant/internal/handlers/daemon_registry.Pools",
+      "methods": [],
+      "candidates": [],
+      "providers": [
+        "Database"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "DaemonRegistry",
+      "field": "Queues",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/daemon_registry.PoolQueues",
       "methods": [],
       "candidates": [],
       "providers": [
@@ -76906,9 +78489,7 @@
       "field": "ProjectRows",
       "interface": "github.com/reliant-labs/reliant/internal/handlers/inbox.ProjectReader",
       "methods": [],
-      "candidates": [
-        "Database"
-      ],
+      "candidates": [],
       "providers": [
         "Database"
       ],
@@ -77099,9 +78680,7 @@
       "field": "ProjectRows",
       "interface": "github.com/reliant-labs/reliant/internal/handlers/mcp.ProjectReader",
       "methods": [],
-      "candidates": [
-        "Database"
-      ],
+      "candidates": [],
       "providers": [
         "Database"
       ],
@@ -77646,9 +79225,7 @@
       "field": "Store",
       "interface": "github.com/reliant-labs/reliant/internal/handlers/pipeline.Store",
       "methods": [],
-      "candidates": [
-        "Database"
-      ],
+      "candidates": [],
       "providers": [
         "Database"
       ],
@@ -77933,9 +79510,7 @@
       "field": "ProjectRows",
       "interface": "github.com/reliant-labs/reliant/internal/handlers/project.ProjectReader",
       "methods": [],
-      "candidates": [
-        "Database"
-      ],
+      "candidates": [],
       "providers": [],
       "resolution": "unresolved"
     },
@@ -77982,9 +79557,7 @@
       "field": "Repos",
       "interface": "github.com/reliant-labs/reliant/internal/handlers/project.RepoLister",
       "methods": [],
-      "candidates": [
-        "Database"
-      ],
+      "candidates": [],
       "providers": [],
       "resolution": "unresolved"
     },
@@ -78419,9 +79992,7 @@
       "field": "Repos",
       "interface": "github.com/reliant-labs/reliant/internal/handlers/repo.RepoLister",
       "methods": [],
-      "candidates": [
-        "Database"
-      ],
+      "candidates": [],
       "providers": [
         "Database"
       ],
@@ -78531,6 +80102,17 @@
     },
     {
       "consumer": "Run",
+      "field": "StartLimits",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/run.StartLimits",
+      "methods": [],
+      "candidates": [],
+      "providers": [
+        "Database"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "Run",
       "field": "Workflows",
       "interface": "github.com/reliant-labs/reliant/internal/handlers/run.WorkflowLoader",
       "methods": [],
@@ -78631,9 +80213,7 @@
       "field": "ProjectRows",
       "interface": "github.com/reliant-labs/reliant/internal/handlers/scenario.ProjectReader",
       "methods": [],
-      "candidates": [
-        "Database"
-      ],
+      "candidates": [],
       "providers": [
         "Database"
       ],
@@ -78838,9 +80418,7 @@
       "field": "Projects",
       "interface": "github.com/reliant-labs/reliant/internal/handlers/sharing.Projects",
       "methods": [],
-      "candidates": [
-        "Database"
-      ],
+      "candidates": [],
       "providers": [],
       "resolution": "unresolved"
     },
@@ -78967,9 +80545,7 @@
       "field": "Projects",
       "interface": "github.com/reliant-labs/reliant/internal/handlers/streaming.Projects",
       "methods": [],
-      "candidates": [
-        "Database"
-      ],
+      "candidates": [],
       "providers": [
         "Database"
       ],
@@ -80290,9 +81866,7 @@
       "field": "ProjectRows",
       "interface": "github.com/reliant-labs/reliant/internal/handlers/workflow.ProjectReader",
       "methods": [],
-      "candidates": [
-        "Database"
-      ],
+      "candidates": [],
       "providers": [
         "Database"
       ],
@@ -80469,9 +82043,7 @@
       "field": "ProjectRows",
       "interface": "github.com/reliant-labs/reliant/internal/handlers/worktree.ProjectReader",
       "methods": [],
-      "candidates": [
-        "Database"
-      ],
+      "candidates": [],
       "providers": [
         "Database"
       ],
@@ -80527,9 +82099,7 @@
       "field": "Repos",
       "interface": "github.com/reliant-labs/reliant/internal/handlers/worktree.RepoLister",
       "methods": [],
-      "candidates": [
-        "Database"
-      ],
+      "candidates": [],
       "providers": [
         "Database"
       ],

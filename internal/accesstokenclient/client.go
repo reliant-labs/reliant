@@ -651,7 +651,7 @@ func (e *RPCError) ErrorClass() svcerr.Class {
 // A method belongs here ONLY if its server-side effect is read-only or
 // idempotent, because the server may have run the first delivery before the
 // connection died. Each entry was checked against control-plane's handler and
-// everything it calls (reliant#2915, "Answer to B1"): all five only read,
+// everything it calls (reliant#2915, "Answer to B1"): all six only read,
 // except Introspect's `last_used_at = NOW()`, throttled to one write a
 // minute, so a replay right after the first delivery changes nothing.
 // Adding a method needs the same evidence.
@@ -661,6 +661,9 @@ var replayable = map[string]bool{
 	"ResolveOrgMembership": true,
 	"ResolveGoneOrgs":      true,
 	"ResolveOrgPolicy":     true,
+	// A SELECT over controlplane.org_entitlements, nothing else
+	// (access_token_internal.ResolveEntitledOrgs).
+	"ResolveEntitledOrgs": true,
 }
 
 func (c *Client) call(ctx context.Context, method string, in, out any) error {

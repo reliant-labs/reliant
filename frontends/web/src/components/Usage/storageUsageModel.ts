@@ -37,6 +37,7 @@ const PRODUCT_LABELS: Record<StorageProduct, string> = {
   [StorageProduct.BUCKETS]: "Buckets",
   [StorageProduct.TEST_REPORTS]: "Test reports",
   [StorageProduct.SBOM_COPIES]: "SBOM copies",
+  [StorageProduct.DATABASE_BACKUPS]: "Database backups",
 };
 
 export type BasisTone = "success" | "info" | "neutral";
