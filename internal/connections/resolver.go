@@ -524,7 +524,7 @@ func (r *Resolver) lookup(ctx context.Context, a actor, ref Ref, quiet bool) (*u
 func mayUse(ctx context.Context, a actor, conn *core.Connection) error {
 	switch owner := conn.Owner(); owner.Kind {
 	case core.ConnectionOwnerUser:
-		if authz.CanAccessPersonal(a.userID, conn.UserID) {
+		if authz.CanAccessPersonal(ctx, a.userID, conn.UserID) {
 			return nil
 		}
 	case core.ConnectionOwnerOrg:

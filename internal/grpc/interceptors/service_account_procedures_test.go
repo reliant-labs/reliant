@@ -97,6 +97,7 @@ func reliantRPCs(t *testing.T) []rpc {
 type reached struct {
 	user           string
 	serviceAccount bool
+	endUser        string
 }
 
 // saHarness serves every reliant rpc behind the real AuthInterceptor, wired as
@@ -137,7 +138,15 @@ func newSAHarness(t *testing.T, rpcs []rpc) *saHarness {
 	h.serviceAccount = mint("svc-user-1", serviceAccountKeyScopes, `,"serviceAccount":true`)
 	h.saWithAPI = mint("svc-user-1", append([]fat.Scope{fat.ScopeReliantAPI}, serviceAccountKeyScopes...), `,"serviceAccount":true`)
 	h.person = mint("person-1", append([]fat.Scope{fat.ScopeReliantAPI}, serviceAccountKeyScopes...), ``)
+	h.serve(t, rpcs, tokens)
+	return h
+}
 
+// serve mounts every unary rpc of rpcs behind the real interceptor, which
+// introspects through a fake control plane answering tokens (plaintext →
+// introspection JSON; any other token is inactive).
+func (h *saHarness) serve(t *testing.T, rpcs []rpc, tokens map[string]string) {
+	t.Helper()
 	cp := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var body struct {
 			Token string `json:"token"`
@@ -180,14 +189,14 @@ func newSAHarness(t *testing.T, rpcs []rpc) *saHarness {
 	srv := httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
 	h.url = srv.URL
-	return h
 }
 
 func (h *saHarness) record(ctx context.Context, procedure string) {
 	user, _ := auth.GetUserIDFromContext(ctx)
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	h.seen[procedure] = reached{user: user, serviceAccount: auth.IsServiceAccount(ctx)}
+	endUser, _ := auth.EndUserID(ctx)
+	h.seen[procedure] = reached{user: user, serviceAccount: auth.IsServiceAccount(ctx), endUser: endUser}
 }
 
 // outcome is how far a call got: reached the handler (with what it saw), or

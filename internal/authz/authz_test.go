@@ -81,7 +81,7 @@ func TestEveryKindAllowsOnlyItsOwner(t *testing.T) {
 				// Personal rows have no common type; the call site checks nil.
 				return []bool{false}
 			}
-			return []bool{CanAccessPersonal(caller, owner)}
+			return []bool{CanAccessPersonal(ctx, caller, owner)}
 		},
 	}
 	for kind, decide := range kinds {

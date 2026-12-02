@@ -92,7 +92,7 @@ func (s *Service) ExportScenario(
 	}
 	// Scenarios are user-owned rows; a foreign one is NotFound (no
 	// cross-tenant existence oracle), matching DeleteScenario's check.
-	if dbScenario == nil || !authz.CanAccessPersonal(userID, dbScenario.UserID) {
+	if dbScenario == nil || !authz.CanAccessPersonal(ctx, userID, dbScenario.UserID) {
 		return nil, svcerr.WithMessage(svcerr.ErrNotFound, fmt.Sprintf("scenario not found: %s", req.Msg.ScenarioId))
 	}
 

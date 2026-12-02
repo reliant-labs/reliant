@@ -37,11 +37,18 @@ managed:
 # buf.build/gen/go/bufbuild/protovalidate (which the generated code imports),
 # and a second Go copy would register the same file twice and panic at init.
 # frontends/web/src/gen still gets both, through include_imports.
+# proto/google/api (annotations.proto, http.proto) is the same
+# kind of vendored vocabulary: the google.api.http options vanguard reads to
+# serve reliant.engine.v1 as REST. Their Go
+# home is google.golang.org/genproto/googleapis/api; copies of googleapis'
+# files, vendored rather than a buf.build/googleapis/googleapis dep so
+# generation needs no BSR (the rate limit noted above).
 inputs:
   - directory: proto
     exclude_paths:
       - proto/forge/v1
       - proto/buf/validate
+      - proto/google/api
 # `strategy: all` on every plugin: buf runs each plugin ONCE over every file,
 # instead of once per proto directory (buf's default, `directory`), all of
 # them at once up to NumCPU. Each `go tool` invocation is a go process plus

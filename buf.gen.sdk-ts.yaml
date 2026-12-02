@@ -14,6 +14,7 @@ inputs:
     exclude_paths:
       - proto/forge/v1
       - proto/buf/validate
+      - proto/google/api
 plugins:
   - local: [node, tools/protoc-gen-es/node_modules/protoc-gen-es-v2.15.0/bin/protoc-gen-es]
     strategy: all

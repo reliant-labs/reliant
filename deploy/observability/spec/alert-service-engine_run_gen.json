@@ -1,0 +1,7 @@
+{
+  "version": "forge.dashboard-parts/v2",
+  "alert": {
+    "name": "engine_run",
+    "rpc_service": "reliant.engine.v1.EngineRunService"
+  }
+}
