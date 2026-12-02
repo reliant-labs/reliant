@@ -7,7 +7,7 @@ a failure (3 rounds), and on a pass the Reliant bot squash-merges it directly. r
 requires only the `Reliant review` check. The check runs, for reliant: formatting, `go vet`, this merge
 gate's golangci, lint and projectlint phases by their own entry points, `task generate:check` and the docs
 check when their inputs changed, `go test -short` over the changed packages, the merge gate's web steps its
-plan selects (`tsc -b`, the vitest files, the demo bundle and its size budget, the release web build), and
+plan selects (`tsc -b`, the vitest files, the release web build), and
 the slow and script-reader tests the diff reaches (the header of `scripts/pr/check.sh` is the list). The
 whole suite runs on main after the merge and never blocks one: a red main opens a `main-red: reliant` issue
 that stops the line (only a trusted fix or revert merges until it closes) and is fixed or reverted
@@ -47,8 +47,8 @@ Neither gate keeps a second copy of it.
 
 | Tier | Command | What it runs | When |
 |---|---|---|---|
-| **merge** | `task ci:merge` (`scripts/merge-gate.sh`) | the affected tests (`-short`, cached, no `-race`, a per-test time budget) of the changed packages and their **direct** importers, plus every **transitive** dependent when there are at most 20 more (`MG_REACH_CAP`), and the vitest files within two imports of a changed module; a compile (no link) of every package whose build contains a change, and of **every test package** (`testbuild`); golangci-lint over the packages with a changed `.go` file, findings in the changed files, plus staticcheck's SA1019 over the packages that use what the diff deprecates (`scripts/golangci-changed.sh`, the merge queue's `golangci (changed)` job, outside the queue); forge lint's whole-project `--graph --closed-sets --proto-format` lanes on every diff (`projectlint`); the web `tsc -b` (incremental on state this checkout wrote; `--force` on a first run or copied state) when a web lane is selected or a web file changed; forge lint's own lanes over the changed directories (no golangci-lint, no buf lint), in the merge queue too; the forge demo bundle's build when the diff reaches its import graph; migration-safety when a migration or forge.yaml changed, and migration order against main's newest (in the queue, also against the entries queued ahead); electron's tests when electron reads a changed file; the whole lane when the rules cannot scope a change; and the forge-generate and docs-generate no-op checks only when one of their inputs changed (`internal/app` included) | locally before you ask for review if you want it, by `fastlane.sh`, and in pieces by the `pr` workflow's check on every PR head. It no longer runs on a merge group |
-| **release** | `task release:gate` (`scripts/release-gate.sh run`) | everything: unscoped `forge lint` (golangci over the whole module, buf, the whole-project lanes, the frontends), `task generate:check`, `task generate:docs:check`, `go build`, the web `tsc -b`, the forge demo bundle's size budget (`task demo:bundle-size`), `go vet ./...`, `task test` as three steps (Go `-race -count=1` without `-short`, so every slow test runs, then web and electron in full), `task test:integration`, `task test:e2e`, and the Go coverage floor over their union (`coverage`, below). CI runs them as parallel parts (below) | on a commit of **main**, before a release. `task release:tag` refuses a commit without a green record |
+| **merge** | `task ci:merge` (`scripts/merge-gate.sh`) | the affected tests (`-short`, cached, no `-race`, a per-test time budget) of the changed packages and their **direct** importers, plus every **transitive** dependent when there are at most 20 more (`MG_REACH_CAP`), and the vitest files within two imports of a changed module; a compile (no link) of every package whose build contains a change, and of **every test package** (`testbuild`); golangci-lint over the packages with a changed `.go` file, findings in the changed files, plus staticcheck's SA1019 over the packages that use what the diff deprecates (`scripts/golangci-changed.sh`, the merge queue's `golangci (changed)` job, outside the queue); forge lint's whole-project `--graph --closed-sets --proto-format` lanes on every diff (`projectlint`); the web `tsc -b` (incremental on state this checkout wrote; `--force` on a first run or copied state) when a web lane is selected or a web file changed; forge lint's own lanes over the changed directories (no golangci-lint, no buf lint), in the merge queue too; migration-safety when a migration or forge.yaml changed, and migration order against main's newest (in the queue, also against the entries queued ahead); electron's tests when electron reads a changed file; the whole lane when the rules cannot scope a change; and the forge-generate and docs-generate no-op checks only when one of their inputs changed (`internal/app` included) | locally before you ask for review if you want it, by `fastlane.sh`, and in pieces by the `pr` workflow's check on every PR head. It no longer runs on a merge group |
+| **release** | `task release:gate` (`scripts/release-gate.sh run`) | everything: unscoped `forge lint` (golangci over the whole module, buf, the whole-project lanes, the frontends), `task generate:check`, `task generate:docs:check`, `go build`, the web `tsc -b`, `go vet ./...`, `task test` as three steps (Go `-race -count=1` without `-short`, so every slow test runs, then web and electron in full), `task test:integration`, `task test:e2e`, and the Go coverage floor over their union (`coverage`, below). CI runs them as parallel parts (below) | on a commit of **main**, before a release. `task release:tag` refuses a commit without a green record |
 
 ## The merge gate
 
@@ -247,14 +247,6 @@ The phases:
      2735s. A pin bump's regenerated files are in its diff, so they are in
      scope; what a new version breaks elsewhere in the module is the release
      gate's to find.
-   - **demo** builds the forge demo bundle, `WEB_BUILD_TARGET=demo vite
-     build` in `frontends/web/` (into the log directory, removed after), when
-     the plan's `web_demo` lane is selected: a changed file in the bundle's
-     import graph, its vite config, plugins or `demo.html`, or a FULL web
-     lane. Its `vite-plugin-demo-bundle.ts` guard fails the build on a
-     Reliant-only module in the bundle, which `tsc -b` cannot see: #2669 made
-     `useOrgs.ts` import `authStore.ts`, typechecked clean, and failed the
-     v1.17.0-rc.3 cut. 1.8-2.0 minutes on a loaded host.
    - **webbuild** builds the renderer as a release does,
      `scripts/web-release-build.sh` (`NODE_ENV=production vite build` into a
      temporary directory, then `.github/scripts/verify-bundle.mjs` on it: the
@@ -319,7 +311,7 @@ The gate fails closed on a phase that never completed. Every phase records
 itself in `$MG_LOGDIR/expected` before it launches and leaves a `<phase>.row`
 only when it finishes. The last step, `go run ./tools/test-affected gate-verify`,
 compares what the plan **obliges** (build, test, testbuild, projectlint, plus
-`generate`, `docs`, `migorder`, `typecheck`, `demo`, `migsafety`, `lint`,
+`generate`, `docs`, `migorder`, `typecheck`, `migsafety`, `lint`,
 `golangci` as the plan, the diff and the tier select them) and what the gate **started** against the rows. A phase with no row
 (queued for a slot and cut off, cancelled, timed out, its tool missing) fails
 the gate and is named: `FAILED: docs never completed (no result row; ...)`.
@@ -363,16 +355,15 @@ after generate only links and runs. In the merge queue generate averaged 313s
 and test 281s, one after the other, on 8 of 16 runs (2026-11-05/06).
 `MG_MEM_GIB=<n>` overrides the detected size.
 
-The two vite builds are deferred on the same small host. The forge demo bundle
-(`demo`) peaks at ~9 GB RSS and the renderer's release bundle (`webbuild`) at
-~12 GB, each on its own (reliant#2935 merged with main, 2026-11-21). Beside
-test, `tsc -b` and lint, the demo build alone took the queue's gate to
-14.6 GiB of the runner's 16 GiB; with the release build too, the runner lost
-its agent on four queue entries in a row (#2935 and #3009, two each), which
-the queue reports as `CI result` cancelled at its 30-minute timeout, often
-with no log. So under `MG_GEN_ALONE_GIB` they run after every other phase has
-finished, one at a time (`run_bundles`): slower in wall time, but never
-beside anything. A bigger host still runs them beside the rest.
+The renderer's release build is deferred on the same small host. It peaks at
+~12 GB RSS on its own (reliant#2935 merged with main, 2026-11-21). Beside
+test, `tsc -b` and lint, a vite build took the queue's gate to 14.6 GiB of the
+runner's 16 GiB; with two (the separate demo bundle's, since deleted), the
+runner lost its agent on four queue entries in a row (#2935 and #3009, two
+each), which the queue reports as `CI result` cancelled at its 30-minute
+timeout, often with no log. So under `MG_GEN_ALONE_GIB` it runs after every
+other phase has finished (`run_bundles`): slower in wall time, but never
+beside anything. A bigger host still runs it beside the rest.
 
 **Rollout check for the prewarm (reliant#2308).** It was estimated, not
 measured, so after it merges read the first 5 merge-queue runs (`merge-queue.yml`)
@@ -495,20 +486,6 @@ A package that really needs more than 300s declares its own budget in
 it alone under that `-timeout` (`task test TEST_LANE=<lane> -- -timeout <s>s
 <pkg>`). The global budget never moves for one package. A budget is not a
 fix: its entry names the measurement and the work making the package fast.
-
-### The demo bundle's size budget (owner, 2026-11-24)
-
-The release gate's `demo-size` step (`task demo:bundle-size`,
-`scripts/demo-bundle-size.sh`) builds the forge demo as forge ships it and
-fails when its initial or total gzip is over
-`frontends/web/scripts/demo/bundle-budget.json`. It **gates releases only**: the
-merge gate builds the demo for its guard (`vite-plugin-demo-bundle.ts`), never
-for its size, and a pull request that moves the demo pastes
-`task demo:bundle-size -- --report-only` (with `--before`, its before and after)
-into its body instead. In CI it runs in the `webbuild` part, after the
-renderer's release build; the RC train runs it in `static`. What it measures,
-today's numbers and how a ceiling moves: `dev-docs/demo-inventory.md`, "Bundle
-size".
 
 ### What the merge gate does not catch
 
@@ -1082,7 +1059,7 @@ CI splits two parts further than the RC train (control-plane
 of parts:
 
 - **static is three parts**, generate (`npm generate docs`), webbuild
-  (`npm webbuild demo-size`) and compile (`npm build typecheck vet`). As one part its
+  (`npm webbuild`) and compile (`npm build typecheck vet`). As one part its
   slow steps ran one after another (generate 283s, webbuild 223s, vet 107s on
   2026-11-20) and it was one of the three jobs that set the run's ~15 minutes.
   The webbuild part also replaces the separate `web-bundle` job off a pull
@@ -1151,7 +1128,7 @@ Two local gates (`dev-docs/merge-and-release-gates.md`): the **merge gate**, `ta
 requires one check, `Reliant review` (the review marker on the exact head; `hold` or `needs:human` turns it red). A PR is landed by control-plane's
 **`pr` workflow** (`.reliant/workflows/pr.yaml`, `docs/pr-pipeline.md`, "How a change lands"):
 `scripts/pr/check.sh` runs on **your head merged onto current main** (formatting, `go vet`, this repo's golangci, lint and
-projectlint phases, generate/docs drift, `go test -short` over the changed packages, the web gate's `tsc -b`, vitest files, demo bundle and
+projectlint phases, generate/docs drift, `go test -short` over the changed packages, the web gate's `tsc -b`, vitest files and
 release build its plan selects, and the slow and script-reader tests the diff reaches), then the head is reviewed, a fixer repairs a
 failure (3 rounds), and on a pass **the Reliant bot squash-merges it directly**. The full suite runs on main after the merge and
 gates the release, never the merge. **Approval is a check, never a label** (owner, 2026-11-20): the `review:*` labels are markers
