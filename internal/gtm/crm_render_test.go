@@ -252,5 +252,12 @@ func TestCRMSeeds(t *testing.T) {
 	for _, scope := range []string{"record_permission:read-write", "object_configuration:read-write", "note:read-write", "user_management:read"} {
 		assert.Contains(t, attio.InstructionsMD, scope)
 	}
-	assert.Contains(t, attio.InstructionsMD, "reliant forge env secret allow --env prod --workflow gtm-crm-sync --project <Reliant project id> ATTIO_SECRET")
+	// Allowing the secret is a person's act, and only once the org has
+	// approved it: an agent reading the instructions must never run it.
+	allow := strings.Index(attio.InstructionsMD, "reliant forge env secret allow --env prod --workflow gtm-crm-sync --project <Reliant project id> ATTIO_SECRET")
+	require.GreaterOrEqual(t, allow, 0)
+	condition := strings.Index(attio.InstructionsMD, "Only once your organization has approved secret access for this workflow may an org owner or admin run")
+	require.GreaterOrEqual(t, condition, 0)
+	assert.Less(t, condition, allow, "the condition comes before the command")
+	assert.Contains(t, attio.InstructionsMD[allow:], "an agent never runs it")
 }
