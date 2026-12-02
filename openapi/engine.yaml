@@ -9,7 +9,6 @@ info:
     Authenticate with your app's API key: `Authorization: Bearer rlat_...`.
   version: v1
 paths:
-<<<<<<< HEAD
   /engine/v1/approvals/{approvalId}:decide:
     post:
       tags:
@@ -83,8 +82,6 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/reliant.engine.v1.DecideResponse'
-=======
->>>>>>> refs/remotes/origin/main
   /engine/v1/end-users:
     get:
       tags:
@@ -393,7 +390,6 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/reliant.engine.v1.DeleteEndUserResponse'
-<<<<<<< HEAD
   /engine/v1/pending:
     get:
       tags:
@@ -511,8 +507,6 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/reliant.engine.v1.AnswerResponse'
-=======
->>>>>>> refs/remotes/origin/main
   /engine/v1/runs:
     get:
       tags:
@@ -839,7 +833,6 @@ components:
             $ref: '#/components/schemas/google.protobuf.Any'
           description: A list of messages that carry the error details.
       description: The Status type defines a logical error model suitable for gRPC and REST APIs.
-<<<<<<< HEAD
     reliant.engine.v1.AnswerRequest:
       type: object
       properties:
@@ -909,8 +902,6 @@ components:
         - APPROVAL_KIND_WORKFLOW_STEP
         - APPROVAL_KIND_TOOL_CALL
       description: ApprovalKind is what an approval asks about.
-=======
->>>>>>> refs/remotes/origin/main
     reliant.engine.v1.CancelRunRequest:
       type: object
       properties:
@@ -1033,7 +1024,6 @@ components:
           description: token_id identifies the token without its secret.
       title: CreateSessionTokenResponse
       additionalProperties: false
-<<<<<<< HEAD
     reliant.engine.v1.DecideRequest:
       type: object
       properties:
@@ -1101,8 +1091,6 @@ components:
         - DECISION_APPROVE
         - DECISION_DENY
       description: Decision is what an end user decided about an approval.
-=======
->>>>>>> refs/remotes/origin/main
     reliant.engine.v1.DeleteEndUserRequest:
       type: object
       not:
@@ -1278,7 +1266,6 @@ components:
           description: Empty on the last page.
       title: ListEndUsersResponse
       additionalProperties: false
-<<<<<<< HEAD
     reliant.engine.v1.ListPendingRequest:
       type: object
       properties:
@@ -1330,8 +1317,6 @@ components:
           description: NextPageToken continues the list; "" on the last page.
       title: ListPendingResponse
       additionalProperties: false
-=======
->>>>>>> refs/remotes/origin/main
     reliant.engine.v1.ListRunsRequest:
       type: object
       properties:
@@ -1392,7 +1377,6 @@ components:
           description: NextPageToken fetches the next page. Empty on the last.
       title: ListRunsResponse
       additionalProperties: false
-<<<<<<< HEAD
     reliant.engine.v1.PendingApproval:
       type: object
       properties:
@@ -1481,8 +1465,6 @@ components:
       description: |-
         PendingQuestion is a question a run's agent asked and is waiting on (or,
          when async, asked without waiting).
-=======
->>>>>>> refs/remotes/origin/main
     reliant.engine.v1.Run:
       type: object
       properties:
@@ -1738,7 +1720,6 @@ components:
       additionalProperties: false
 security: []
 tags:
-<<<<<<< HEAD
   - name: reliant.engine.v1.EngineApprovalService
     description: |-
       EngineApprovalService is Reliant Engine's human in the loop
@@ -1771,8 +1752,6 @@ tags:
 
        The (buf.validate) rules state the contract; the user API chain does not
        run them, so the service checks each one and answers INVALID_ARGUMENT.
-=======
->>>>>>> refs/remotes/origin/main
   - name: reliant.engine.v1.EngineEndUserService
     description: |-
       EngineEndUserService manages an app's END USERS (dev-docs/design/reliant-engine.md
