@@ -59,7 +59,7 @@ vi.mock("../appBuild", () => ({
 import { holdLandingAttribution, LANDING_ATTRIBUTION_KEY } from "../landingAttribution";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { resetShellForTests, resolveShell } from "../shell";
+import { forgeAppHost, resetShellForTests, resolveShell } from "../shell";
 import {
   buildTelemetryConfig,
   DEMO_SHELL_SERVICE_NAME,
@@ -507,12 +507,12 @@ describe("buildTelemetryConfig", () => {
 describe("the demo's visitors", () => {
   const base = { config: {}, prerelease: false, buildVersion: "1", replayRate: 1 };
 
-  it("report as reliant-forge-demo, on reliant-web's source maps; everyone else as reliant-web", () => {
+  it("report as reliant-forge-demo on reliant-web's source maps, separate from the app's shells", () => {
     const config = buildTelemetryConfig({ ...base, demoVisitors: true, demoTelemetry: "replay" });
     expect(config.serviceName).toBe(DEMO_SHELL_SERVICE_NAME);
     expect(DEMO_SHELL_SERVICE_NAME).toBe("reliant-forge-demo");
     expect(config.frontend).toBe("reliant-web");
-    // One service for every host and journey: the forge brand is reliant-web too.
+    expect(buildTelemetryConfig({ ...base, shell: "forge" }).serviceName).toBe("forge-web");
     expect(buildTelemetryConfig(base).serviceName).toBe("reliant-web");
   });
 
@@ -650,7 +650,8 @@ describe("the demo host on the production config document", () => {
     OTEL_REPLAY_SAMPLE_POLICY: "new-user-funnel",
   };
   const DEMO_KEYS = ["DEMO_TELEMETRY", "DEMO_TOUR", "DEMO_DATA_SOURCE", "DEMO_DATA_URL"];
-  const shell = () => resolveShell({ search: "", pathname: "/", electron: false, storage: null });
+  const shellOn = (hostname: string) =>
+    resolveShell({ hostname, search: "", forgeHost: forgeAppHost(), electron: false, storage: null });
 
   it("lets a render carry every demo key, and the KCL runtime projection emits each", () => {
     // config_schema_gen.json is what control-plane's render admits keys by;
@@ -663,9 +664,11 @@ describe("the demo host on the production config document", () => {
     }
   });
 
-  it("resolves every prod host to Reliant with no journey: the hostname picks nothing", () => {
+  it("resolves the forge host to forge and every other prod host to Reliant (the demo layer is not a shell)", () => {
     setRuntimeConfig(PROD_DOCUMENT);
-    expect(shell()).toBe("reliant");
+    expect(shellOn("demo.reliantlabs.io")).toBe("reliant");
+    expect(shellOn("forge.reliantlabs.io")).toBe("forge");
+    expect(shellOn("app.reliantlabs.io")).toBe("reliant");
   });
 });
 

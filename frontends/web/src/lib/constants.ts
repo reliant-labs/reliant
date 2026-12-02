@@ -7,7 +7,7 @@
 
 import { loadConfig } from "./config_gen";
 import { isPackagedRendererOrigin } from "./protocol";
-import { onForgeHost } from "./shell";
+import { isForgeShell } from "./shell";
 
 // ============================================================================
 // Environment Detection
@@ -108,12 +108,11 @@ const isLocalOrigin = (origin: string): boolean => {
  * it is trustworthy for this runtime, then the hosted default.
  */
 export const getAppURL = (): string => {
-  // The forge host is served from the SAME bundle and config.js as Reliant,
+  // The forge shell is served from the SAME bundle and config.js as Reliant,
   // so APP_URL names Reliant's origin there. Its OAuth and magic-link
-  // redirects must come back to the forge host, where the PKCE verifier and
-  // the per-origin session live, never to app.*. A question about the ORIGIN,
-  // not the brand (lib/shell.ts onForgeHost).
-  if (typeof window !== "undefined" && onForgeHost() && window.location.origin !== "null") {
+  // redirects must come back to the forge host, where its per-origin session
+  // lives (lib/shell.ts), never to app.*.
+  if (typeof window !== "undefined" && isForgeShell() && window.location.origin !== "null") {
     return window.location.origin;
   }
 
