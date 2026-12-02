@@ -40,7 +40,6 @@ vi.mock("@reliantlabs/forge-web-runtime", () => ({ track: vi.fn() }));
 import { track } from "@reliantlabs/forge-web-runtime";
 import { PageVisitTracker } from "../PageVisitTracker";
 import { routeTemplate } from "../../lib/pageVisit";
-import { resetShellForTests } from "../../lib/shell";
 
 function makeRouter(initial: string, firstVisitProps?: Record<string, string>) {
   const root = createRootRoute({
@@ -96,7 +95,7 @@ describe("PageVisitTracker", () => {
     render(<RouterProvider router={router} />);
 
     await waitFor(() => expect(pageEvents()).toHaveLength(1));
-    expect(pageEvents()[0][1]).toEqual({ surface: "reliant", brand_journey: "reliant", brand_entry: "none", page_name: "/project/$projectId" });
+    expect(pageEvents()[0][1]).toEqual({ surface: "reliant", page_name: "/project/$projectId" });
     expect(JSON.stringify(vi.mocked(track).mock.calls)).not.toMatch(
       /9f1c2d3e|token=abc|rcl_claimtoken/,
     );
@@ -106,16 +105,16 @@ describe("PageVisitTracker", () => {
     const router = makeRouter("/");
     render(<RouterProvider router={router} />);
     await waitFor(() => expect(pageEvents()).toHaveLength(1));
-    expect(pageEvents()[0][1]).toEqual({ surface: "reliant", brand_journey: "reliant", brand_entry: "none", page_name: "/" });
+    expect(pageEvents()[0][1]).toEqual({ surface: "reliant", page_name: "/" });
 
     await act(() => router.navigate({ to: "/settings" }));
     await waitFor(() => expect(pageEvents()).toHaveLength(2));
-    expect(pageEvents()[1][1]).toEqual({ surface: "reliant", brand_journey: "reliant", brand_entry: "none", page_name: "/settings", previous_page: "/" });
+    expect(pageEvents()[1][1]).toEqual({ surface: "reliant", page_name: "/settings", previous_page: "/" });
 
     await act(() => router.navigate({ to: "/project/$projectId", params: { projectId: "abc" } }));
     await waitFor(() => expect(pageEvents()).toHaveLength(3));
     expect(pageEvents()[2][1]).toEqual({
-      surface: "reliant", brand_journey: "reliant", brand_entry: "none",
+      surface: "reliant",
       page_name: "/project/$projectId",
       previous_page: "/settings",
     });
@@ -125,38 +124,22 @@ describe("PageVisitTracker", () => {
     const router = makeRouter("/", { rid: "visitor_12345678", journey: "forge" });
     render(<RouterProvider router={router} />);
     await waitFor(() => expect(pageEvents()).toHaveLength(1));
-    expect(pageEvents()[0][1]).toEqual({ surface: "reliant", brand_journey: "reliant", brand_entry: "none", rid: "visitor_12345678", journey: "forge", page_name: "/" });
+    expect(pageEvents()[0][1]).toEqual({ surface: "reliant", rid: "visitor_12345678", journey: "forge", page_name: "/" });
 
     await act(() => router.navigate({ to: "/settings" }));
     await waitFor(() => expect(pageEvents()).toHaveLength(2));
-    expect(pageEvents()[1][1]).toEqual({ surface: "reliant", brand_journey: "reliant", brand_entry: "none", page_name: "/settings", previous_page: "/" });
-  });
-
-  it("says which brand the page load wears and what chose it, on every visit, the forge journey included", async () => {
-    resetShellForTests("forge", "claim");
-    try {
-      const router = makeRouter("/settings");
-      render(<RouterProvider router={router} />);
-      await waitFor(() => expect(pageEvents()).toHaveLength(1));
-      expect(pageEvents()[0][1]).toEqual({ surface: "forge", brand_journey: "forge", brand_entry: "claim", page_name: "/settings" });
-
-      await act(() => router.navigate({ to: "/claim" }));
-      await waitFor(() => expect(pageEvents()).toHaveLength(2));
-      expect(pageEvents()[1][1]).toMatchObject({ brand_journey: "forge", brand_entry: "claim", previous_page: "/settings" });
-    } finally {
-      resetShellForTests();
-    }
+    expect(pageEvents()[1][1]).toEqual({ surface: "reliant", page_name: "/settings", previous_page: "/" });
   });
 
   it("tags a visit to the forge tour's sample app sample=true, and no one's own app", async () => {
     const router = makeRouter("/forge/p/sample_shop");
     render(<RouterProvider router={router} />);
     await waitFor(() => expect(pageEvents()).toHaveLength(1));
-    expect(pageEvents()[0][1]).toEqual({ surface: "reliant", brand_journey: "reliant", brand_entry: "none", page_name: "/forge/p/$project", sample: "true" });
+    expect(pageEvents()[0][1]).toEqual({ surface: "reliant", page_name: "/forge/p/$project", sample: "true" });
 
     await act(() => router.navigate({ to: "/forge/p/$project", params: { project: "shop" } } as never));
     await waitFor(() => expect(pageEvents()).toHaveLength(2));
-    expect(pageEvents()[1][1]).toEqual({ surface: "reliant", brand_journey: "reliant", brand_entry: "none", page_name: "/forge/p/$project", previous_page: "/forge/p/$project" });
+    expect(pageEvents()[1][1]).toEqual({ surface: "reliant", page_name: "/forge/p/$project", previous_page: "/forge/p/$project" });
   });
 
   it("does not count a search-only change as a visit", async () => {
@@ -209,7 +192,7 @@ describe("PageVisitTracker at startup, before the saved privacy settings load", 
     const router = makeRouter("/settings");
     render(<RouterProvider router={router} />);
     await waitFor(() => expect(pageEvents()).toHaveLength(1));
-    expect(pageEvents()[0][1]).toEqual({ surface: "demo", brand_journey: "demo", brand_entry: "none", page_name: "/settings" });
+    expect(pageEvents()[0][1]).toEqual({ surface: "demo", page_name: "/settings" });
     act(() => settingsLoad(false, false));
     expect(pageEvents()).toHaveLength(1);
   });

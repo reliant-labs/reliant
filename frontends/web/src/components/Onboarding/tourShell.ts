@@ -1,25 +1,28 @@
 /**
  * Which app shell the tour runs in, and where its progress is stored.
  *
- * The same journeys run in two shells: Reliant (signed in, a daemon,
- * settings RPCs) and the forge shell (the forge JOURNEY, lib/forgeJourney.ts:
+ * The same journeys run in two shells: Reliant (app.reliantlabs.io: signed
+ * in, a daemon, settings RPCs) and the forge shell (forge.reliantlabs.io:
  * possibly signed out, no daemon, no settings service). A journey or step
  * declares which shells it belongs to (`shells` / `shell`), and per-shell
  * copy (`copyByShell`).
  *
- * The forge journey calls, once at boot, before anything renders the tour:
+ * The forge shell calls, once at boot, before anything renders the tour:
  *
  *   setTourShell("forge");
  *   setTourStorage(localStorageTourStorage("forge.tour.v1"));
  *
- * Without that the shell is Reliant's, and storage stays the settings RPCs.
- * The hostname decides nothing. Module state rather than React context,
- * because the registry and the store read it outside React.
+ * Without that the hostname decides the shell, and storage stays the
+ * settings RPCs. Module state rather than React context, because the
+ * registry and the store read it outside React.
  */
 
 import { safeGetSetting, upsertStringSetting, deleteSettingIfExists } from "../../lib/settingsPersistence";
 
 export type TourShell = "reliant" | "forge";
+
+/** The forge shell's hostname (owner decision, 2026-11-05). */
+export const FORGE_SHELL_HOST = "forge.reliantlabs.io";
 
 let shellOverride: TourShell | null = null;
 
@@ -28,7 +31,13 @@ export function setTourShell(shell: TourShell | null): void {
 }
 
 export function getTourShell(): TourShell {
-  return shellOverride ?? "reliant";
+  if (shellOverride) return shellOverride;
+  try {
+    if (typeof window !== "undefined" && window.location.hostname === FORGE_SHELL_HOST) return "forge";
+  } catch {
+    // fall through
+  }
+  return "reliant";
 }
 
 /** Whether something declared for `shells` belongs in the current shell. Omitted = every shell. */

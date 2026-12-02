@@ -166,12 +166,13 @@ export interface TelemetryConfigInput {
  */
 export const WEB_FRONTEND = "reliant-web";
 
-// There is no service name for the forge brand: the app reports `reliant-web`
-// on every host and journey (the brand is the visitor's journey, not a
-// deployment). It was `forge-web` until the single sign-in host; a funnel that
-// must split forge-journey visitors reads page_visited's `brand_journey`
-// (components/PageVisitTracker.tsx), and a dashboard filtered on `forge-web`
-// unions both names for the cutover window.
+/**
+ * The service.name the forge shell reports (lib/shell.ts), so forge's funnels
+ * and dashboards separate from Reliant's by ServiceName with no new column.
+ * Only the SERVICE changes: the bundle is still the `reliant-web` frontend,
+ * which is the name its source maps are filed under.
+ */
+export const FORGE_SHELL_SERVICE_NAME = "forge-web";
 
 /**
  * The service.name the public demo reports (lib/shell.ts `demo`): its
@@ -191,6 +192,12 @@ export const DEMO_SHELL_SERVICE_NAME = "reliant-forge-demo";
 export const DEMO_FRONTEND = "forge-demo";
 export const DESKTOP_FRONTEND = "desktop";
 
+const SHELL_SERVICE_NAME: Record<AppShell, string> = {
+  reliant: SERVICE_NAME,
+  forge: FORGE_SHELL_SERVICE_NAME,
+  demo: DEMO_SHELL_SERVICE_NAME,
+};
+
 /** The runtime config for this build. Pure; the privacy-relevant options are fixed here. */
 export function buildTelemetryConfig(
   input: TelemetryConfigInput,
@@ -202,7 +209,7 @@ export function buildTelemetryConfig(
     // service.name the generated dashboards and alert defaults filter on
     // (deploy/observability/). A literal here drifted from it once, and every
     // web alert matched nothing.
-    serviceName: demo ? DEMO_SHELL_SERVICE_NAME : SERVICE_NAME,
+    serviceName: demo ? DEMO_SHELL_SERVICE_NAME : SHELL_SERVICE_NAME[input.shell ?? "reliant"],
     frontend: input.desktop ? DESKTOP_FRONTEND : input.demoBuild ? DEMO_FRONTEND : WEB_FRONTEND,
     serviceVersion: input.appVersion || input.buildVersion,
     environment: input.prerelease ? "prerelease" : "prod",
