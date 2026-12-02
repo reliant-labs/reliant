@@ -333,9 +333,9 @@ func TestReaper_ArchivedWorkspaceStopsItsProcessesAtOnce(t *testing.T) {
 		defer close(reaperDone)
 		m.RunReaper(ctx, ReaperConfig{IdleAfter: 4 * time.Hour, Interval: time.Hour})
 	}()
-	// The reaper returns only once every kill it started has (ReapIdle waits
-	// for them), and each kill reads KillGraceTimeout: wait for it before
-	// newReapTestManager's cleanup restores that.
+	// A reap still stopping a process reads KillGraceTimeout, which
+	// newReapTestManager's cleanup restores: the reaper ends first (a pass
+	// returns only once each of its kills has).
 	t.Cleanup(func() {
 		cancel()
 		<-reaperDone

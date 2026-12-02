@@ -32,8 +32,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"maps"
-	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -403,9 +401,6 @@ func (r *recorder) markReachedExact(id string) {
 	}
 }
 
-// snapshotReached copies what has been reached so far. Used on the
-// non-termination path, where the workflow goroutine is still writing — reading
-// r.reached directly there is a data race.
 // recordSaved records one saved message under the node that saved it.
 func (r *recorder) recordSaved(node, role, content string) {
 	r.mu.Lock()
@@ -413,6 +408,60 @@ func (r *recorder) recordSaved(node, role, content string) {
 	r.saved = append(r.saved, scenario.SavedMessage{Node: node, Role: role, Content: content})
 }
 
+// recorderSnapshot is a copy of what a run recorded (recorder.snapshot).
+type recorderSnapshot struct {
+	reached, completed, skipped     []string
+	states                          map[string]scenario.NodeExecutionState
+	outputs                         map[string]map[string]interface{}
+	saved                           []scenario.SavedMessage
+	stepErrorNode, stepErrorMessage string
+	verdict, verdictNode            string
+}
+
+// snapshot copies what the run recorded. Activities can outlive the run (a
+// fail_fast loop's other iterations), so even after it returns the recorder
+// is read only under its lock.
+func (r *recorder) snapshot() recorderSnapshot {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	states := make(map[string]scenario.NodeExecutionState, len(r.states))
+	for id, st := range r.states {
+		states[id] = st
+	}
+	outputs := make(map[string]map[string]interface{}, len(r.outputs))
+	for id, out := range r.outputs {
+		outputs[id] = out
+	}
+	return recorderSnapshot{
+		reached:          append([]string(nil), r.reached...),
+		completed:        append([]string(nil), r.completed...),
+		skipped:          append([]string(nil), r.skipped...),
+		states:           states,
+		outputs:          outputs,
+		saved:            append([]scenario.SavedMessage{}, r.saved...),
+		stepErrorNode:    r.stepErrorNode,
+		stepErrorMessage: r.stepErrorMessage,
+		verdict:          r.verdict,
+		verdictNode:      r.verdictNode,
+	}
+}
+
+// recordUnfinishedLoopIterations gives each loop isLoop accepts that a
+// checkpoint reported but that has no outputs its iteration count.
+func (r *recorder) recordUnfinishedLoopIterations(isLoop func(id string) bool) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for nodeID, iterations := range r.loopIterations {
+		if _, isActivityNode := r.outputs[nodeID]; isActivityNode || !isLoop(nodeID) {
+			continue
+		}
+		r.outputs[nodeID] = map[string]interface{}{model.LoopOutputIterationsField: iterations}
+	}
+}
+
+// snapshotReached copies what has been reached so far. Used on the
+// non-termination path, where the workflow goroutine is still writing — reading
+// r.reached directly there is a data race.
 func (r *recorder) snapshotReached() []string {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -1075,18 +1124,7 @@ func (r *Runner) RunContext(ctx context.Context, sc *scenario.Scenario) (result 
 	//
 	// Only LOOP nodes: the runtime checkpoints every top-level node's entry,
 	// and a run node that errored has no outputs either, but no `_iterations`.
-	//
-	// Locked, like every read of rec after the run: a fail_fast parallel loop
-	// ends the run while a cancelled sibling iteration's activity can still be
-	// recording.
-	rec.mu.Lock()
-	for nodeID, iterations := range rec.loopIterations {
-		if _, isActivityNode := rec.outputs[nodeID]; isActivityNode || !isTopLevelLoop(r.workflow, nodeID) {
-			continue
-		}
-		rec.outputs[nodeID] = map[string]interface{}{model.LoopOutputIterationsField: iterations}
-	}
-	rec.mu.Unlock()
+	rec.recordUnfinishedLoopIterations(func(id string) bool { return isTopLevelLoop(r.workflow, id) })
 
 	// A JOIN node is the last structural node no mock can see. It runs no
 	// activity (every dispatch loop filters join steps out — a join's work is
@@ -1132,25 +1170,23 @@ func (r *Runner) RunContext(ctx context.Context, sc *scenario.Scenario) (result 
 		}
 	}
 
-	// A copy, taken under the lock: a straggling activity may still write rec
-	// (see the loop fallback above).
-	rec.mu.Lock()
+	// A fail_fast loop's sibling iterations can still be in an activity
+	// when the run returns, and recording, so what the run recorded is
+	// copied under the recorder's lock, never read bare.
+	recorded := rec.snapshot()
 	execution := scenario.ExecutionDetails{
-		NodesReached:   slices.Clone(rec.reached),
-		NodesCompleted: slices.Clone(rec.completed),
-		NodesSkipped:   slices.Clone(rec.skipped),
-		NodeStates:     maps.Clone(rec.states),
-		NodeOutputs:    maps.Clone(rec.outputs),
+		NodesReached:   recorded.reached,
+		NodesCompleted: recorded.completed,
+		NodesSkipped:   recorded.skipped,
+		NodeStates:     recorded.states,
+		NodeOutputs:    recorded.outputs,
 		DurationMs:     time.Since(start).Milliseconds(),
 		// Non-nil even when empty: this backend observes saves, so "none
 		// saved" is a real answer (see scenario.checkMessageExpectations).
-		SavedMessages: append([]scenario.SavedMessage{}, rec.saved...),
+		SavedMessages: recorded.saved,
 		OnFailure:     onFailure,
 		Finally:       finally,
 	}
-	stepErrorNode, stepErrorMessage := rec.stepErrorNode, rec.stepErrorMessage
-	verdict, verdictNode := rec.verdict, rec.verdictNode
-	rec.mu.Unlock()
 
 	if runErr := env.GetWorkflowError(); runErr != nil {
 		execution.Outcome = "error"
@@ -1158,10 +1194,10 @@ func (r *Runner) RunContext(ctx context.Context, sc *scenario.Scenario) (result 
 		// A step-level failure is the cause; the workflow error is only how
 		// the retry ladder surfaced it ("deadline exceeded"). Report the node
 		// and the real reason.
-		if stepErrorMessage != "" {
+		if recorded.stepErrorMessage != "" {
 			execution.Error = &scenario.ErrorDetails{
-				Node:    stepErrorNode,
-				Message: stepErrorMessage + " (" + runErr.Error() + ")",
+				Node:    recorded.stepErrorNode,
+				Message: recorded.stepErrorMessage + " (" + runErr.Error() + ")",
 			}
 		}
 	} else {
@@ -1170,15 +1206,15 @@ func (r *Runner) RunContext(ctx context.Context, sc *scenario.Scenario) (result 
 		// a terminal node declaring `outcome: failure` returns no error, and
 		// production records it failed (it is not archived, on_failure runs,
 		// the CLI exits non-zero). Report it the same way.
-		switch verdict {
+		switch recorded.verdict {
 		case model.OutcomeFailure:
 			execution.Outcome = string(scenario.OutcomeFailed)
-			execution.OutcomeNode = verdictNode
+			execution.OutcomeNode = recorded.verdictNode
 		case model.OutcomeSkipped:
 			// A declared skip: the run completed and chose not to do its
 			// work. Production records it run_outcome skipped.
 			execution.Outcome = string(scenario.OutcomeSkipped)
-			execution.OutcomeNode = verdictNode
+			execution.OutcomeNode = recorded.verdictNode
 		}
 		var wfResult *runtime.WorkflowResult
 		if err := env.GetWorkflowResult(&wfResult); err == nil && wfResult != nil {
