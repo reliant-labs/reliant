@@ -83,7 +83,10 @@ func requireOrphan(ctx context.Context, t *core.Trigger) error {
 // party's departure is decided from their current membership's start, not
 // only from whether they are a member now, so a party who left and rejoined
 // does not revive the offer even when nothing settled it while they were
-// gone. An error is a membership outage: nothing is decided.
+// gone. Likewise the creator's return is decided from when their latest
+// departure began (control-plane's departed_at), so a creator who rejoined and
+// left again does not revive it either. An error is a membership outage:
+// nothing is decided.
 func (s *Service) offerState(ctx context.Context, o *core.TriggerOffer, t *core.Trigger) (status, reason string, err error) {
 	if o.Status != core.TriggerOfferPending {
 		return o.Status, o.StatusReason, nil
@@ -98,6 +101,16 @@ func (s *Service) offerState(ctx context.Context, o *core.TriggerOffer, t *core.
 	if left, err := orgtakeover.CreatorLeft(ctx, t.UserID, &org); err != nil {
 		return "", "", err
 	} else if !left {
+		return core.TriggerOfferRevoked, core.TriggerOfferRevokedOwnerChanged, nil
+	}
+	// The offer is bound to the absence it was made in: a creator whose
+	// latest departure began after the offer came back in between, and that
+	// return revoked it for good, even though they are gone again now and
+	// nothing recorded it. A control plane that gives no departure time (one
+	// that predates departed_at) leaves membership alone to decide.
+	if departed, known, err := orgtakeover.DepartedAt(ctx, t.UserID, org); err != nil {
+		return "", "", err
+	} else if known && departed.After(o.CreatedAt) {
 		return core.TriggerOfferRevoked, core.TriggerOfferRevokedOwnerChanged, nil
 	}
 	for _, party := range []struct{ user, reason string }{

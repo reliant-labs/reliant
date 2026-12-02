@@ -384,6 +384,13 @@ type OrgMembership struct {
 	// fallback, never as an email or an id (docs/design/chat-collaboration.md
 	// §6.2 there).
 	DisplayName string
+	// DepartedAt is when the user's MOST RECENT departure from OrgID began
+	// (they left, or were removed; a rejoin clears it), on a negative about a
+	// named org only. Zero when Member is true, when they never left, and
+	// from a control plane that predates the field (control-plane#4547): a
+	// caller then decides
+	// from membership alone, as before.
+	DepartedAt time.Time
 }
 
 // OrgScopeSet is a set of org-administration scopes, held as their names
@@ -426,6 +433,7 @@ func (c *Client) ResolveOrgMembership(ctx context.Context, userID, orgID string)
 		OrgLiveMembers *int32     `json:"orgLiveMembers"`
 		OrgScopes      []string   `json:"orgScopes"`
 		DisplayName    string     `json:"displayName"`
+		DepartedAt     *time.Time `json:"departedAt"`
 	}
 	body := map[string]any{"userId": userID}
 	if orgID != "" {
@@ -450,6 +458,9 @@ func (c *Client) ResolveOrgMembership(ctx context.Context, userID, orgID string)
 		}
 		m.OrgScopes = NewOrgScopeSet(out.OrgScopes...)
 		m.DisplayName = strings.TrimSpace(out.DisplayName)
+	} else if out.DepartedAt != nil && orgID != "" {
+		// A departure is only ever a non-member's, about the org asked for.
+		m.DepartedAt = out.DepartedAt.UTC()
 	}
 	return m, nil
 }

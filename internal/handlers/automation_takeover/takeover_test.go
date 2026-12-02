@@ -40,6 +40,10 @@ type members struct {
 	// none is a control plane that gives no start (older than
 	// control-plane#2662).
 	since map[string]time.Time
+	// departed is when each non-member's latest departure began; one with
+	// none never left, or is a control plane that gives no departure time
+	// (one older than control-plane#4547).
+	departed map[string]time.Time
 }
 
 // joined is when acme's first members joined, well before any offer.
@@ -50,7 +54,30 @@ func newMembers() *members {
 		in:    map[string]bool{ada: true, bob: true, carol: true, liv: true},
 		roles: map[string]string{ada: "admin", bob: "member", carol: "member", liv: "member"},
 		since: map[string]time.Time{ada: joined, bob: joined, carol: joined, liv: joined},
+		// cora, the orphan's creator, left before any offer.
+		departed: map[string]time.Time{cora: coraLeft},
 	}
+}
+
+// coraLeft is when cora, the orphan's creator, left acme: before any offer.
+var coraLeft = time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC)
+
+func (m *members) DepartedAt(_ context.Context, userID, orgID string) (time.Time, bool, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	at, ok := m.departed[userID]
+	if orgID != acme || m.in[userID] || !ok {
+		return time.Time{}, false, nil
+	}
+	return at, true, nil
+}
+
+// leave removes userID from acme, in a departure that began at.
+func (m *members) leave(userID string, at time.Time) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.in[userID] = false
+	m.departed[userID] = at
 }
 
 func (m *members) MemberSince(_ context.Context, userID, orgID string) (time.Time, bool, error) {
@@ -69,6 +96,7 @@ func (m *members) rejoin(userID string, at time.Time) {
 	defer m.mu.Unlock()
 	m.in[userID] = true
 	m.since[userID] = at
+	delete(m.departed, userID) // control-plane clears the departure on a rejoin
 }
 
 func (m *members) IsMember(_ context.Context, userID, orgID string) (bool, bool, error) {
@@ -625,14 +653,65 @@ func TestARejoinDoesNotReviveARevokedOffer(t *testing.T) {
 	}
 }
 
+// A creator who rejoins and then leaves again before the offer expires does
+// not revive it either, though the lists that saw it dead while they were back
+// recorded nothing: their latest departure began after the offer, so it was
+// made for an absence that ended (control-plane's departed_at).
+func TestACreatorWhoRejoinsAndLeavesAgainDoesNotReviveTheOffer(t *testing.T) {
+	t.Parallel()
+	e := setupTakeover(t)
+	offer := e.offer(t, "orphan", bob)
+	offered := func() (mine, pending int) {
+		t.Helper()
+		listed, err := e.svc.ListTriggerOffers(e.as(bob), connect.NewRequest(&pb.ListTriggerOffersRequest{}))
+		require.NoError(t, err)
+		orphans, err := e.list(e.as(ada))
+		require.NoError(t, err)
+		for _, o := range orphans.GetTriggers() {
+			if o.GetPendingOffer() != nil {
+				pending++
+			}
+		}
+		return len(listed.Msg.GetOffers()), pending
+	}
+	mine, pending := offered()
+	require.Equal(t, 1, mine)
+	require.Equal(t, 1, pending)
+
+	// The creator rejoins: the offer is dead, and the lists record nothing.
+	e.now = e.now.Add(time.Hour)
+	e.members.rejoin(cora, e.now)
+	mine, _ = offered()
+	assert.Zero(t, mine)
+	assert.Equal(t, core.TriggerOfferPending, e.repo.offer(offer.GetId()).Status, "a read records nothing")
+
+	// They leave again before the offer expires.
+	e.now = e.now.Add(time.Hour)
+	e.members.leave(cora, e.now)
+	mine, pending = offered()
+	assert.Zero(t, mine, "leaving again does not put the offer back in the offeree's list")
+	assert.Zero(t, pending, "nor back on the orphan")
+	err := e.accept(e.as(bob), offer.GetId())
+	assert.Equal(t, ReasonOfferNotLive, reason(err))
+	got := e.repo.offer(offer.GetId())
+	assert.Equal(t, core.TriggerOfferRevoked, got.Status)
+	assert.Equal(t, core.TriggerOfferRevokedOwnerChanged, got.StatusReason)
+	assert.Empty(t, e.triggers.calls())
+
+	// A fresh offer, made during this absence, is live and can be accepted.
+	again := e.offer(t, "orphan", bob)
+	require.NoError(t, e.accept(e.as(bob), again.GetId()))
+}
+
 // A control plane that gives no membership start (older than
-// control-plane#2662) leaves membership alone to decide: a live offer stays
-// live.
+// control-plane#2662) and no departure time (older than control-plane#4547) leaves
+// membership alone to decide: a live offer stays live.
 func TestOfferWithNoMembershipStartIsDecidedByMembership(t *testing.T) {
 	t.Parallel()
 	e := setupTakeover(t)
 	e.members.mu.Lock()
 	e.members.since = map[string]time.Time{}
+	e.members.departed = map[string]time.Time{}
 	e.members.mu.Unlock()
 	offer := e.offer(t, "orphan", bob)
 	require.NoError(t, e.accept(e.as(bob), offer.GetId()))

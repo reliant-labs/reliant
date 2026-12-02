@@ -957,6 +957,41 @@ func MemberSince(ctx context.Context, userID, orgID string) (since time.Time, kn
 	return since, known, nil
 }
 
+// orgDepartedAt is a Membership that also says when a non-member last left an
+// org. *orgs.Resolver is one. ok is false when there is no such time to give
+// (a member, someone who never left, no orgs, a control plane that predates
+// the field); err is an outage.
+type orgDepartedAt interface {
+	DepartedAt(ctx context.Context, userID, orgID string) (at time.Time, ok bool, err error)
+}
+
+// DepartedAt is when userID's MOST RECENT departure from orgID began: a
+// person who left, rejoined and left again has the second departure's time.
+// It is how a decision made while a person was away is bound to that absence,
+// so a return in between cannot be missed once they are gone again. known is
+// false when no time can be given (a member, someone who never left, a
+// context whose Membership cannot say, an older control plane); err is
+// ErrMembershipUnavailable on an outage or a context with no Membership.
+func DepartedAt(ctx context.Context, userID, orgID string) (at time.Time, known bool, err error) {
+	if userID == "" || orgID == "" {
+		return time.Time{}, false, nil
+	}
+	m := membershipOf(ctx)
+	if m == nil {
+		return time.Time{}, false, ErrMembershipUnavailable
+	}
+	src, ok := m.(orgDepartedAt)
+	if !ok {
+		return time.Time{}, false, nil
+	}
+	at, known, err = src.DepartedAt(ctx, userID, orgID)
+	if err != nil {
+		logging.WarnContext(ctx, "[authz] could not read when the org departure began", "user_id", userID, "org_id", orgID, "error", err)
+		return time.Time{}, false, ErrMembershipUnavailable
+	}
+	return at, known, nil
+}
+
 // orgScopes is a Membership that also names the org-administration scopes a
 // member is granted org-wide, asked of control-plane now rather than from a
 // cache. *orgs.Resolver is one. member is false for a non-member and when the

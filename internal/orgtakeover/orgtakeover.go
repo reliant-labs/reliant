@@ -89,6 +89,15 @@ func MemberSince(ctx context.Context, userID, orgID string) (since time.Time, kn
 	return authz.MemberSince(ctx, userID, orgID)
 }
 
+// DepartedAt is when userID's MOST RECENT departure from orgID began (a
+// person who rejoined and left again has the second departure's time),
+// through authz.DepartedAt. known is false when control-plane gives no time
+// (a member, someone who never left, an older control plane); err is an
+// outage.
+func DepartedAt(ctx context.Context, userID, orgID string) (at time.Time, known bool, err error) {
+	return authz.DepartedAt(ctx, userID, orgID)
+}
+
 // CreatorLeft reports whether ownerUserID, the creator of an automation in
 // org (nil: none), is no longer a live member of it: whether the automation
 // is an orphan. An automation with no org never is.
