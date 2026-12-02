@@ -514,3 +514,36 @@ func TestSendItemEmail_RecordsItsMessageID(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, EmailThread{ThreadID: "thread-7", InReplyTo: "<gmail-7@mail.gmail.com>", References: "<gmail-7@mail.gmail.com>"}, th)
 }
+
+// The reply watcher's RecordReply pauses the follow-ups still waiting on a
+// new reply, in its ingest transaction; the same reply recorded again (the
+// watcher's retry, a refresh) does not pause one a person resumed since,
+// and a newer reply does.
+func TestRecordReply_PausesFollowUpsOnANewReplyOnly(t *testing.T) {
+	f := newReplyFixture(t)
+	fu := f.followUp(t, agent, f.item.ID, 3, nil)
+	approved := f.approve(t, f.followUp(t, agent, f.item.ID, 7, nil))
+
+	res, err := f.record(agent, annMsg)
+	require.NoError(t, err)
+	require.True(t, res.Matched)
+	for _, it := range []Item{fu, approved} {
+		assert.Equal(t, string(ItemPaused), f.store.items[it.ID].Status, it.Title)
+	}
+
+	cur := itemFromRow(f.store.items[fu.ID])
+	resumed, err := f.svc.UpdateItem(ctx(), person, UpdateItemInput{ID: cur.ID, ExpectedRevision: cur.Revision, Status: ptr(ItemDraft)})
+	require.NoError(t, err)
+	_, err = f.record(agent, annMsg)
+	require.NoError(t, err)
+	assert.Equal(t, string(ItemDraft), f.store.items[fu.ID].Status, "the same reply again: resumed stays resumed")
+	assert.Equal(t, resumed.Revision, f.store.items[fu.ID].Revision)
+
+	// A newer reply pauses it again.
+	const later = "18c2f4a1b9e3d7f9"
+	f.thread.Messages = append(f.thread.Messages, GmailThreadMessage{ID: later, ThreadID: replyThread, LabelIDs: []string{"INBOX"},
+		From: "Ann <ann@example.com>", Subject: "Re: News", Body: "Any update?", ReceivedAt: t0.Add(3 * time.Hour)})
+	_, err = f.record(agent, later)
+	require.NoError(t, err)
+	assert.Equal(t, string(ItemPaused), f.store.items[fu.ID].Status)
+}

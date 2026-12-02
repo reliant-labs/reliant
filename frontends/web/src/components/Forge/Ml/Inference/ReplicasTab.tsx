@@ -17,6 +17,8 @@ import {
   FindingLink,
   fmtAgo,
   fmtMs,
+  fmtRps,
+  NOT_COLLECTED,
   fmtPct,
   fmtTime,
   Gantt,
@@ -66,7 +68,7 @@ export function ReplicasTab({ d, events }: { d: GetMlInferenceServiceResponse; e
       ),
     },
     { key: "state", header: "State", render: (r) => <StatusDot tone={r.state === "ready" ? "success" : r.state === "crashloop" ? "danger" : "info"} label={r.state} /> },
-    { key: "rps", header: "rps", numeric: true, render: (r) => r.rps.toFixed(1), sort: (r) => r.rps },
+    { key: "rps", header: "rps", numeric: true, render: (r) => fmtRps(r.rps), sort: (r) => r.rps || 0 },
     { key: "busy", header: "Busy", numeric: true, render: (r) => <Meter ratio={r.busyRatio} width={40} />, sort: (r) => r.busyRatio },
     { key: "kv", header: "KV cache", numeric: true, render: (r) => <Meter ratio={r.kvCacheRatio} tone={kvTone(r.kvCacheRatio)} width={40} />, sort: (r) => r.kvCacheRatio || 0 },
     { key: "run", header: "Running / waiting", numeric: true, render: (r) => <span className={r.waiting > 0 ? "text-warning-ink" : undefined}>{`${r.running} / ${r.waiting}`}</span>, sort: (r) => r.waiting },
@@ -81,7 +83,7 @@ export function ReplicasTab({ d, events }: { d: GetMlInferenceServiceResponse; e
 
   return (
     <div className="space-y-4">
-      <Panel title="Replicas" note={`${d.replicas.length} of ${svc.replicasDesired} desired · ${svc.accelerators} × ${svc.acceleratorProduct.replace("NVIDIA ", "")}. Click a replica for its load and events.`} flush>
+      <Panel title="Replicas" note={d.replicas.length > 0 ? `${d.replicas.length} of ${svc.replicasDesired} desired · ${svc.accelerators} × ${svc.acceleratorProduct.replace("NVIDIA ", "")}. Click a replica for its load and events.` : `Replicas ${NOT_COLLECTED}: no pod of this service reports to the console yet.`} flush>
         <MlTable columns={columns} rows={d.replicas} rowKey={(r) => r.id} selected={search.sel} onRowClick={(r) => setSearch({ sel: r.id })} testId="ml-inference-replicas" />
       </Panel>
       <MlRead query={util} what="GPU utilisation">{({ series }) => <SeriesTile title="GPU utilisation per replica" series={series} events={events} unit="ratio" height={140} />}</MlRead>

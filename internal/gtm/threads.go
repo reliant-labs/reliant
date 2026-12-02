@@ -19,9 +19,15 @@ import (
 // state (the plan's N1). The send stores its own message (send.go); the
 // sender's refresh reads the rest from their Gmail. Every member GTM admits
 // reads the stored copy. Gmail is read only as the person who sent the
-// email, through their own connection (Threads, connauth's ForUser), and
-// only for a Person actor: an agent (the get_gtm_thread tool, a CLI token)
-// reads the stored copy and never reaches Gmail from here.
+// email, through their own connection (Threads, connauth's ForUser), on two
+// paths: the sender's refresh, for a Person actor only; and RecordReply
+// (replies.go, the record_gtm_reply tool), for any actor, as the actor and
+// only for a thread of the actor's own sent items. record_gtm_reply is the
+// reply watcher's invoke_tool node, and a model may be given it too (a GTM
+// tool, gated like the rest); either way it reads only the acting user's own
+// mailbox, stores what Gmail holds there, and returns ids and the reply
+// state, never the text. Every other agent path (the get_gtm_thread tool, a
+// CLI token) reads the stored copy and never reaches Gmail.
 
 // Bounds on what a thread stores and returns.
 const (
@@ -164,31 +170,75 @@ func (s *service) refreshThread(ctx context.Context, actor Actor, row *store.Gtm
 		s.log.WarnContext(ctx, "gtm: reading a sent email's thread from Gmail failed", append(attrs, "error", err)...)
 		return false, noteGmailFailed
 	}
+	if _, err := s.storeThread(ctx, actor, row, thread, ""); err != nil {
+		s.log.WarnContext(ctx, "gtm: storing a sent email's thread failed", append(attrs, "error", err)...)
+		return false, noteStoreFailed
+	}
+	return true, ""
+}
+
+// threadStored is what storeThread did.
+type threadStored struct {
+	// stored counts the rows written (new messages, and Message-IDs filled
+	// in on stored ones).
+	stored int
+	// replied: the thread holds a reply that is not an auto-reply.
+	replied bool
+}
+
+// storeThread stores thread's messages on row (each skipped when stored
+// already), recomputes row's reply state and, when the thread holds a reply
+// that is not an auto-reply, moves row's contact in its campaign to REPLIED;
+// on a reply newer than any before it pauses row's follow-ups still waiting
+// (pauseFollowUpsOnReply); all in one transaction. A message is FETCH but triggerID's, which is
+// TRIGGER (the reply watcher's own).
+func (s *service) storeThread(ctx context.Context, actor Actor, row *store.GtmItem, thread GmailThread, triggerID string) (threadStored, error) {
+	var out threadStored
 	rows := make([]*store.GtmEmailMessage, 0, len(thread.Messages))
 	for _, m := range thread.Messages {
 		if m.ID == "" {
 			continue
 		}
-		rows = append(rows, s.fetchedMessage(actor.OrgID, row.ID, row.GmailThreadID, m))
+		r := s.fetchedMessage(actor.OrgID, row.ID, row.GmailThreadID, m)
+		if m.ID == triggerID {
+			r.IngestedVia = string(IngestedViaTrigger)
+		}
+		if EmailDirection(r.Direction) == EmailInbound && !r.AutoReply {
+			out.replied = true
+		}
+		rows = append(rows, r)
 	}
-	err = s.store.InTx(ctx, func(ctx context.Context) error {
-		if _, err := s.store.PutEmailMessages(ctx, rows); err != nil {
+	err := s.store.InTx(ctx, func(ctx context.Context) error {
+		n, err := s.store.PutEmailMessages(ctx, rows)
+		if err != nil {
 			return err
 		}
+		out.stored = n
 		replied, err := s.recomputeReplyState(ctx, actor.OrgID, row.ID)
-		if err != nil || !replied {
+		if err != nil {
 			return err
 		}
-		// A new reply: the follow-ups still waiting to go out pause, for a
-		// person to decide what goes next (followups.go).
-		_, err = s.pauseFollowUpsOnReply(ctx, actor.OrgID, row.ID)
-		return err
+		if out.replied && row.CampaignID != nil && row.ContactID != nil {
+			// The automatic forward move (advanceProspect): a contact past
+			// REPLIED (MEETING) or there already stays where it is.
+			if err := s.advanceProspect(ctx, actor, *row.CampaignID, *row.ContactID, row.ID, ProspectReplied); err != nil {
+				return err
+			}
+		}
+		// A NEW reply (recomputeReplyState: newer than the item's last one),
+		// never out.replied, which also holds for a reply stored before: the
+		// follow-ups still waiting pause, for a person to decide what goes
+		// next (followups.go), and one a person resumed since an older reply
+		// stays resumed.
+		if replied {
+			if _, err := s.pauseFollowUpsOnReply(ctx, actor.OrgID, row.ID); err != nil {
+				return err
+			}
+		}
+		// TODO(N12): write the REPLY_RECEIVED CRM outbox row here.
+		return nil
 	})
-	if err != nil {
-		s.log.WarnContext(ctx, "gtm: storing a sent email's thread failed", append(attrs, "error", err)...)
-		return false, noteStoreFailed
-	}
-	return true, ""
+	return out, err
 }
 
 // recomputeReplyState writes an item's needs_response and last_inbound_at

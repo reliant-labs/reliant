@@ -79,8 +79,14 @@ func requireOrphan(ctx context.Context, t *core.Trigger) error {
 // offerState is whether o is still live, read now: its stored status when it
 // was settled; otherwise expired once past its expiry, and revoked when the
 // trigger is no longer its departed creator's (adopted, or the creator is
-// back), when its offeree left the org, or when the admin who made it did.
-// An error is a membership outage: nothing is decided.
+// back), when its offeree left the org, or when the admin who made it did. A
+// party's departure is decided from their current membership's start, not
+// only from whether they are a member now, so a party who left and rejoined
+// does not revive the offer even when nothing settled it while they were
+// gone. Likewise the creator's return is decided from when their latest
+// departure began (control-plane's departed_at), so a creator who rejoined and
+// left again does not revive it either. An error is a membership outage:
+// nothing is decided.
 func (s *Service) offerState(ctx context.Context, o *core.TriggerOffer, t *core.Trigger) (status, reason string, err error) {
 	if o.Status != core.TriggerOfferPending {
 		return o.Status, o.StatusReason, nil
@@ -97,6 +103,16 @@ func (s *Service) offerState(ctx context.Context, o *core.TriggerOffer, t *core.
 	} else if !left {
 		return core.TriggerOfferRevoked, core.TriggerOfferRevokedOwnerChanged, nil
 	}
+	// The offer is bound to the absence it was made in: a creator whose
+	// latest departure began after the offer came back in between, and that
+	// return revoked it for good, even though they are gone again now and
+	// nothing recorded it. A control plane that gives no departure time (one
+	// that predates departed_at) leaves membership alone to decide.
+	if departed, known, err := orgtakeover.DepartedAt(ctx, t.UserID, org); err != nil {
+		return "", "", err
+	} else if known && departed.After(o.CreatedAt) {
+		return core.TriggerOfferRevoked, core.TriggerOfferRevokedOwnerChanged, nil
+	}
 	for _, party := range []struct{ user, reason string }{
 		{o.OffereeUserID, core.TriggerOfferRevokedOffereeLeft},
 		{o.OfferedByUserID, core.TriggerOfferRevokedOffererLeft},
@@ -106,6 +122,18 @@ func (s *Service) offerState(ctx context.Context, o *core.TriggerOffer, t *core.
 			return "", "", err
 		}
 		if !member {
+			return core.TriggerOfferRevoked, party.reason, nil
+		}
+		// The offer is bound to the membership each party held when it was
+		// made: one that began after the offer is a rejoin, and leaving
+		// revoked the offer for good, whether or not anything recorded it
+		// then. A control plane that gives no start time (one older than
+		// control-plane#2662) leaves membership alone to decide.
+		since, known, err := orgtakeover.MemberSince(ctx, party.user, o.OrgID)
+		if err != nil {
+			return "", "", err
+		}
+		if known && since.After(o.CreatedAt) {
 			return core.TriggerOfferRevoked, party.reason, nil
 		}
 	}
@@ -128,7 +156,9 @@ func (s *Service) settle(ctx context.Context, o *core.TriggerOffer, status, reas
 }
 
 // liveOffer reads o's state, settles it when it is dead, and reports whether
-// it is still live.
+// it is still live. Lists also settle dead offers: until the provider ships
+// departure history, recording an observed creator return prevents revival
+// if the creator leaves again.
 func (s *Service) liveOffer(ctx context.Context, o *core.TriggerOffer, t *core.Trigger) (bool, error) {
 	status, reason, err := s.offerState(ctx, o, t)
 	if err != nil {

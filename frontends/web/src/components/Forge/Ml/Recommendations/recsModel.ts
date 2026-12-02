@@ -14,11 +14,12 @@ import {
   MlFindingState,
   MlFixKind,
   MlFindingSeverity,
+  MlImpactUnit,
   MlSubjectKind,
   type MlFinding,
 } from "@/gen/controlplane/services/ml_early_access/v1/ml_early_access_pb";
 
-import { findingCategoryOf, severityOf, severityRank, tsMs } from "../kit";
+import { findingCategoryOf, fmtGpuHours, fmtUsd, has, severityOf, severityRank, tsMs } from "../kit";
 
 // ── URL state ─────────────────────────────────────────────────────────────────
 
@@ -107,12 +108,37 @@ export function filterFindings(findings: readonly MlFinding[], f: RecFilters, q?
   );
 }
 
-/** Money per day, the comparable impact; GPU-hours priced at nothing break its ties. */
-export const impactUsd = (f: MlFinding) => f.impact?.usdPerDay ?? 0;
+const orZero = (v: number | undefined) => (has(v) ? v : 0);
+
+/**
+ * Money per day, the comparable impact; GPU-hours priced at nothing break its
+ * ties. Unpriced (NaN on the wire: no price sheet) counts as nothing here, so
+ * sorting and sums stay numbers; the page says "unpriced", never "$0".
+ */
+export const impactUsd = (f: MlFinding) => orZero(f.impact?.usdPerDay);
+
+/** GPU-hours a day, 0 when not reported (NaN or unset). */
+export const impactGpuHours = (f: MlFinding) => orZero(f.impact?.gpuHoursPerDay);
+
+/** A finding's money is known only when its usd_per_day is a positive number. */
+export const isPriced = (f: MlFinding) => impactUsd(f) > 0;
+
+/**
+ * The impact as one short text: control-plane's own words when it sends
+ * them, else GPU-hours, "blind spot" for a coverage gap, or "unpriced".
+ * Never "$0" for an unpriced finding.
+ */
+export function impactText(f: MlFinding): string {
+  if (f.impact?.text) return f.impact.text;
+  if (isPriced(f)) return `${fmtUsd(impactUsd(f))}/day`;
+  if (impactGpuHours(f) > 0) return `${fmtGpuHours(impactGpuHours(f))}/day`;
+  if (f.impact?.unit === MlImpactUnit.BLIND_SPOT || f.category === MlFindingCategory.COVERAGE) return "blind spot";
+  return "unpriced";
+}
 
 /** Impact first (money, then GPU-hours), severity breaks ties, then the oldest. */
 export function compareImpact(a: MlFinding, b: MlFinding): number {
-  return impactUsd(b) - impactUsd(a) || (b.impact?.gpuHoursPerDay ?? 0) - (a.impact?.gpuHoursPerDay ?? 0) || severityRank(a.severity) - severityRank(b.severity) || (tsMs(a.firstSeenAt) ?? 0) - (tsMs(b.firstSeenAt) ?? 0);
+  return impactUsd(b) - impactUsd(a) || impactGpuHours(b) - impactGpuHours(a) || severityRank(a.severity) - severityRank(b.severity) || (tsMs(a.firstSeenAt) ?? 0) - (tsMs(b.firstSeenAt) ?? 0);
 }
 
 export function sortFindings(findings: readonly MlFinding[], sort: SortBy): MlFinding[] {
@@ -140,7 +166,7 @@ function summarize(key: string, label: string, findings: MlFinding[], coverage?:
     label,
     findings,
     usdPerDay: findings.reduce((a, f) => a + impactUsd(f), 0),
-    gpuHoursPerDay: findings.reduce((a, f) => a + (f.impact?.gpuHoursPerDay ?? 0), 0),
+    gpuHoursPerDay: findings.reduce((a, f) => a + impactGpuHours(f), 0),
     coverage,
   };
 }
@@ -170,6 +196,8 @@ export interface InboxKpis {
   open: number;
   critical: number;
   usdPerDay: number;
+  /** Whether any active finding carries money; false means no price sheet, and the page never shows "$0". */
+  priced: boolean;
   gpuHoursPerDay: number;
   runsAtRisk: number;
   coverageGaps: number;
@@ -184,7 +212,8 @@ export function inboxKpis(findings: readonly MlFinding[], coverageRatio: number)
     open: active.length,
     critical: active.filter((f) => f.severity === MlFindingSeverity.CRITICAL).length,
     usdPerDay: active.reduce((a, f) => a + impactUsd(f), 0),
-    gpuHoursPerDay: active.reduce((a, f) => a + (f.impact?.gpuHoursPerDay ?? 0), 0),
+    priced: active.some(isPriced),
+    gpuHoursPerDay: active.reduce((a, f) => a + impactGpuHours(f), 0),
     runsAtRisk: runs.size,
     coverageGaps: active.filter((f) => f.category === MlFindingCategory.COVERAGE).length,
     coverageRatio,

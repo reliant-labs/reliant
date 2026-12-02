@@ -106,6 +106,15 @@ var (
 	// item that is not a SENT email (FailedPrecondition).
 	ErrNotSentEmail = svcerr.FailedPrecondition("the item is not a sent email, so it has no replies")
 
+	// ErrThreadsUnavailable is RecordReply on a server that cannot read
+	// Gmail threads (Unavailable).
+	ErrThreadsUnavailable = svcerr.Unavailable("reading Gmail threads is not available on this server")
+
+	// ErrReplyReadFailed is RecordReply whose Gmail read failed
+	// (Unavailable): nothing was stored, and the sender's "Check for
+	// replies" reads it later. The cause is logged.
+	ErrReplyReadFailed = svcerr.Unavailable("could not read the email's thread from Gmail; nothing was recorded. Check the Gmail connection, then use Check for replies on the item")
+
 	// ErrRecipientSuppressed is a send to an email-type item one of whose
 	// recipients is on the org's suppression list (FailedPrecondition):
 	// card or auto, nothing is sent until a person removes the entry.

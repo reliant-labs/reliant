@@ -98,7 +98,7 @@ type GetGtmWorkflowTemplateParams struct {
 }
 
 const getGtmWorkflowTemplateDescription = "Read one of the org's GTM workflow templates by key (prospect-finder, drafter, reply-watcher, follow-up-sender, crm-sync, blog-publisher, or one the org added), or list them with no key. " +
-	"A template is workflow YAML to tailor for one campaign: set inputs.campaign_id's default to the campaign's id, adjust the schedule and the TAILOR lines (ask the person for what only they know), then call create_workflow with it and link_gtm_workflow with the new workflow's id. " +
+	"A template is workflow YAML to tailor for one campaign: set inputs.campaign_id's default to the campaign's id (the reply-watcher has none: one per mailbox covers every campaign), adjust the schedule and the TAILOR lines (ask the person for what only they know), then call create_workflow with it and link_gtm_workflow with the new workflow's id. " +
 	"run_on says where the workflow must run: needs_mcp means a machine, because MCP servers (Apollo, a CRM) are not reachable from a no-machine run, and needs_machine means a machine too (for example one with the site repository checked out). " +
 	"available false means a tool it names (missing_tools) is not part of Reliant here yet: do not create the workflow; tell the person it is not usable yet. " +
 	"Never enable the workflow and never call an activation tool: tell the person to review it in the workflow builder and enable it from the automation dialog, on the machine or pool run_on names, in a GTM project they own (they create one if they have none; it needs no repo)."

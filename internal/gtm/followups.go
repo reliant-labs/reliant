@@ -255,15 +255,10 @@ func (s *service) scheduleFollowUps(ctx context.Context, orgID string, sent *sto
 // a newer one (callers call this when a new reply arrived). It returns the
 // paused items' ids.
 //
-// Hook for the reply ingest PR (N7): record_gtm_reply calls it for the
-// item a reply matched, in its ingest transaction, as GetItemThread's
-// refresh does here (refreshThread).
-//
-// TODO(N7, feat/gtm-n7-replies): N7 moves refreshThread's store step into
-// storeThread, which RecordReply shares, and leaves "TODO(N8): pause the
-// item's follow-ups on a reply" there. When this branch merges N7, call this
-// from storeThread when recomputeReplyState reports a new reply, and drop
-// the call from refreshThread.
+// storeThread (threads.go) calls it in its transaction when
+// recomputeReplyState reports a new reply: for the reply watcher's
+// record_gtm_reply (RecordReply) and a sender's "Check for replies"
+// (GetItemThread refresh) alike.
 func (s *service) pauseFollowUpsOnReply(ctx context.Context, orgID, itemID string) ([]string, error) {
 	item, err := s.store.GetItem(ctx, orgID, itemID)
 	if err != nil {

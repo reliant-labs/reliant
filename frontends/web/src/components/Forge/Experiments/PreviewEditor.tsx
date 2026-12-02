@@ -72,7 +72,7 @@ export function PreviewEditor({ change, busy, onWrite }: { change: Change; busy:
         <h2 id={`${id}-title`} className="text-section text-ink">
           Preview
         </h2>
-        <p className="text-meta text-ink-muted">Teammates who see a version before anyone else. They're never counted in results, and turning the change off turns it off for them too.</p>
+        <p className="text-ui text-ink-muted">Teammates who see a version before anyone else. They're never counted in results, and turning the change off turns it off for them too.</p>
       </div>
 
       {rows.length > 0 ? (
@@ -87,7 +87,7 @@ export function PreviewEditor({ change, busy, onWrite }: { change: Change; busy:
           ))}
         </ul>
       ) : (
-        <p className="text-sm text-ink-muted">No one previews this change.</p>
+        <p className="text-ui text-ink-muted">No one previews this change.</p>
       )}
 
       {variants.length > 0 && (
@@ -119,7 +119,7 @@ export function PreviewEditor({ change, busy, onWrite }: { change: Change; busy:
             Save preview list
           </Button>
           {change.mode === "off" && (
-            <label className="flex items-center gap-2 text-sm text-ink">
+            <label className="flex items-center gap-2 text-ui text-ink">
               <input type="checkbox" checked={activate} onChange={(event) => setActivate(event.target.checked)} />
               Turn preview on now
             </label>
