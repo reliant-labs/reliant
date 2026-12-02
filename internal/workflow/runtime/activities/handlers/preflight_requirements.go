@@ -163,7 +163,7 @@ func (m runExecutorMachine) Run(ctx context.Context, command string) (string, in
 
 // connectionCheck resolves an integration's connection the way an action
 // node of the run would, without using it. An integration that declares no
-// auth needs none.
+// auth, and uses no other integration's connection, needs none.
 type connectionCheck struct {
 	src  httpaction.CredentialSource
 	site httpaction.CredentialRequest
@@ -181,7 +181,7 @@ func (c connectionCheck) Check(ctx context.Context, integration string) error {
 		return fmt.Errorf("%s is not an integration this release knows", integration)
 	}
 	conn := manifest.GetConnection()
-	if len(conn.GetAuth()) == 0 {
+	if !needsCredential(conn) {
 		return nil
 	}
 	req := c.site
@@ -198,4 +198,11 @@ func (c connectionCheck) Check(ctx context.Context, integration string) error {
 		return errors.New("its connection resolved to no credential")
 	}
 	return nil
+}
+
+// needsCredential reports whether conn resolves to a credential: it declares
+// its own auth, or it is a `use` consumer (google_drive, google_docs) that
+// rides another integration's connection and declares none of its own.
+func needsCredential(conn *reliantv1.ConnectionSpec) bool {
+	return len(conn.GetAuth()) > 0 || conn.GetUse() != nil
 }

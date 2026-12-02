@@ -15,7 +15,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file reliant/v1/approval.proto.
  */
 export const file_reliant_v1_approval: GenFile = /*@__PURE__*/
-  fileDesc("ChlyZWxpYW50L3YxL2FwcHJvdmFsLnByb3RvEgpyZWxpYW50LnYxIr8FCghBcHByb3ZhbBIKCgJpZBgBIAEoCRIPCgdjaGF0X2lkGAIgASgJEi8KDWFwcHJvdmFsX3R5cGUYAyABKA4yGC5yZWxpYW50LnYxLkFwcHJvdmFsVHlwZRIRCgllbnRpdHlfaWQYBCABKAkSKgoGc3RhdHVzGAUgASgOMhoucmVsaWFudC52MS5BcHByb3ZhbFN0YXR1cxINCgV0aXRsZRgGIAEoCRIYCgtkZXNjcmlwdGlvbhgHIAEoCUgAiAEBEhoKDWRlbmlhbF9yZWFzb24YCCABKAlIAYgBARISCgpjcmVhdGVkX2F0GAsgASgJEhgKC3Jlc29sdmVkX2F0GAwgASgJSAKIAQESFwoKbWVzc2FnZV9pZBgPIAEoCUgDiAEBEhgKC3dvcmtmbG93X2lkGBAgASgJSASIAQESEwoGcnVuX2lkGBEgASgJSAWIAQESGQoMYWN0aW9uX3Rha2VuGBMgASgJSAaIAQESFQoIYmF0Y2hfaWQYFyABKAlIB4gBARJAChNjb25uZWN0aW9uX3Byb3Bvc2FsGBggASgLMh4ucmVsaWFudC52MS5Db25uZWN0aW9uUHJvcG9zYWxICIgBAUIOCgxfZGVzY3JpcHRpb25CEAoOX2RlbmlhbF9yZWFzb25CDgoMX3Jlc29sdmVkX2F0Qg0KC19tZXNzYWdlX2lkQg4KDF93b3JrZmxvd19pZEIJCgdfcnVuX2lkQg8KDV9hY3Rpb25fdGFrZW5CCwoJX2JhdGNoX2lkQhYKFF9jb25uZWN0aW9uX3Byb3Bvc2FsSgQIDRAOSgQIDhAPSgQIFBAVSgQIFRAWSgQIFhAXUgl0b29sX25hbWVSDHRvb2xfY2FsbF9pZFIKdG9vbF9pbnB1dFIQaW50ZWdyYXRpb25fbmFtZVIQaW50ZWdyYXRpb25faWNvbiKqAQoSQ29ubmVjdGlvblByb3Bvc2FsEhYKDmludGVncmF0aW9uX2lkGAEgASgJEhgKEGludGVncmF0aW9uX25hbWUYAiABKAkSMgoFc2NvcGUYAyABKA4yIy5yZWxpYW50LnYxLkNvbm5lY3Rpb25Qcm9wb3NhbFNjb3BlEhMKBm9yZ19pZBgEIAEoCUgAiAEBEg4KBnJlYXNvbhgFIAEoCUIJCgdfb3JnX2lkIjUKGkxpc3RBcHByb3ZhbHNCeUNoYXRSZXF1ZXN0EhcKB2NoYXRfaWQYASABKAlCBrpIA8gBASJVChtMaXN0QXBwcm92YWxzQnlDaGF0UmVzcG9uc2USJwoJYXBwcm92YWxzGAEgAygLMhQucmVsaWFudC52MS5BcHByb3ZhbBINCgV0b3RhbBgCIAEoBSJ+Cg5BcHByb3ZlUmVxdWVzdBISCgpyZXF1ZXN0X2lkGAEgASgJEhkKDGFjdGlvbl90YWtlbhgCIAEoCUgAiAEBEhoKDWNvbm5lY3Rpb25faWQYAyABKAlIAYgBAUIPCg1fYWN0aW9uX3Rha2VuQhAKDl9jb25uZWN0aW9uX2lkIjMKD0FwcHJvdmVSZXNwb25zZRIPCgdzdWNjZXNzGAEgASgIEg8KB21lc3NhZ2UYAiABKAkiewoLRGVueVJlcXVlc3QSEgoKcmVxdWVzdF9pZBgBIAEoCRIaCg1kZW5pYWxfcmVhc29uGAIgASgJSACIAQESGQoMYWN0aW9uX3Rha2VuGAMgASgJSAGIAQFCEAoOX2RlbmlhbF9yZWFzb25CDwoNX2FjdGlvbl90YWtlbiIwCgxEZW55UmVzcG9uc2USDwoHc3VjY2VzcxgBIAEoCBIPCgdtZXNzYWdlGAIgASgJIlYKE0JhdGNoQXBwcm92ZVJlcXVlc3QSEwoLcmVxdWVzdF9pZHMYASADKAkSGQoMYWN0aW9uX3Rha2VuGAIgASgJSACIAQFCDwoNX2FjdGlvbl90YWtlbiJbChRCYXRjaEFwcHJvdmVSZXNwb25zZRIPCgdzdWNjZXNzGAEgASgIEhAKCGFwcHJvdmVkGAIgASgFEg8KB21lc3NhZ2UYAyABKAkSDwoHY2hhdF9pZBgEIAEoCSKBAQoQQmF0Y2hEZW55UmVxdWVzdBITCgtyZXF1ZXN0X2lkcxgBIAMoCRIaCg1kZW5pYWxfcmVhc29uGAIgASgJSACIAQESGQoMYWN0aW9uX3Rha2VuGAMgASgJSAGIAQFCEAoOX2RlbmlhbF9yZWFzb25CDwoNX2FjdGlvbl90YWtlbiJWChFCYXRjaERlbnlSZXNwb25zZRIPCgdzdWNjZXNzGAEgASgIEg4KBmRlbmllZBgCIAEoBRIPCgdtZXNzYWdlGAMgASgJEg8KB2NoYXRfaWQYBCABKAkqhQEKDEFwcHJvdmFsVHlwZRIdChlBUFBST1ZBTF9UWVBFX1VOU1BFQ0lGSUVEEAASHwobQVBQUk9WQUxfVFlQRV9XT1JLRkxPV19TVEVQEAISGwoXQVBQUk9WQUxfVFlQRV9UT09MX0NBTEwQAyIECAEQASoSQVBQUk9WQUxfVFlQRV9UT09MKsQBCg5BcHByb3ZhbFN0YXR1cxIfChtBUFBST1ZBTF9TVEFUVVNfVU5TUEVDSUZJRUQQABIbChdBUFBST1ZBTF9TVEFUVVNfUEVORElORxABEhwKGEFQUFJPVkFMX1NUQVRVU19BUFBST1ZFRBACEhoKFkFQUFJPVkFMX1NUQVRVU19ERU5JRUQQAxIbChdBUFBST1ZBTF9TVEFUVVNfRVhQSVJFRBAEEh0KGUFQUFJPVkFMX1NUQVRVU19DQU5DRUxMRUQQBSqPAQoXQ29ubmVjdGlvblByb3Bvc2FsU2NvcGUSKQolQ09OTkVDVElPTl9QUk9QT1NBTF9TQ09QRV9VTlNQRUNJRklFRBAAEiYKIkNPTk5FQ1RJT05fUFJPUE9TQUxfU0NPUEVfUEVSU09OQUwQARIhCh1DT05ORUNUSU9OX1BST1BPU0FMX1NDT1BFX09SRxACMqYFCg9BcHByb3ZhbFNlcnZpY2USawoTTGlzdEFwcHJvdmFsc0J5Q2hhdBImLnJlbGlhbnQudjEuTGlzdEFwcHJvdmFsc0J5Q2hhdFJlcXVlc3QaJy5yZWxpYW50LnYxLkxpc3RBcHByb3ZhbHNCeUNoYXRSZXNwb25zZSIDkAIBEnkKB0FwcHJvdmUSGi5yZWxpYW50LnYxLkFwcHJvdmVSZXF1ZXN0GhsucmVsaWFudC52MS5BcHByb3ZlUmVzcG9uc2UiNaK7GDE6LwoHYXBwcm92ZRIWCghhcHByb3ZhbBIKcmVxdWVzdF9pZCoMYWN0aW9uX3Rha2VuEm0KBERlbnkSFy5yZWxpYW50LnYxLkRlbnlSZXF1ZXN0GhgucmVsaWFudC52MS5EZW55UmVzcG9uc2UiMqK7GC46LAoEZGVueRIWCghhcHByb3ZhbBIKcmVxdWVzdF9pZCoMYWN0aW9uX3Rha2VuEqMBCgxCYXRjaEFwcHJvdmUSHy5yZWxpYW50LnYxLkJhdGNoQXBwcm92ZVJlcXVlc3QaIC5yZWxpYW50LnYxLkJhdGNoQXBwcm92ZVJlc3BvbnNlIlCiuxhMOkoKDWJhdGNoX2FwcHJvdmUSGAoEY2hhdBIQcmVzcG9uc2UuY2hhdF9pZCoRcmVzcG9uc2UuYXBwcm92ZWQqDGFjdGlvbl90YWtlbhKVAQoJQmF0Y2hEZW55EhwucmVsaWFudC52MS5CYXRjaERlbnlSZXF1ZXN0Gh0ucmVsaWFudC52MS5CYXRjaERlbnlSZXNwb25zZSJLorsYRzpFCgpiYXRjaF9kZW55EhgKBGNoYXQSEHJlc3BvbnNlLmNoYXRfaWQqD3Jlc3BvbnNlLmRlbmllZCoMYWN0aW9uX3Rha2VuQjpaOGdpdGh1Yi5jb20vcmVsaWFudC1sYWJzL3JlbGlhbnQvZ2VuL3JlbGlhbnQvdjE7cmVsaWFudHYxYgZwcm90bzM", [file_buf_validate_validate, file_forge_v1_forge]);
+  fileDesc("ChlyZWxpYW50L3YxL2FwcHJvdmFsLnByb3RvEgpyZWxpYW50LnYxIpoGCghBcHByb3ZhbBIKCgJpZBgBIAEoCRIPCgdjaGF0X2lkGAIgASgJEi8KDWFwcHJvdmFsX3R5cGUYAyABKA4yGC5yZWxpYW50LnYxLkFwcHJvdmFsVHlwZRIRCgllbnRpdHlfaWQYBCABKAkSKgoGc3RhdHVzGAUgASgOMhoucmVsaWFudC52MS5BcHByb3ZhbFN0YXR1cxINCgV0aXRsZRgGIAEoCRIYCgtkZXNjcmlwdGlvbhgHIAEoCUgAiAEBEhoKDWRlbmlhbF9yZWFzb24YCCABKAlIAYgBARISCgpjcmVhdGVkX2F0GAsgASgJEhgKC3Jlc29sdmVkX2F0GAwgASgJSAKIAQESFwoKbWVzc2FnZV9pZBgPIAEoCUgDiAEBEhgKC3dvcmtmbG93X2lkGBAgASgJSASIAQESEwoGcnVuX2lkGBEgASgJSAWIAQESGQoMYWN0aW9uX3Rha2VuGBMgASgJSAaIAQESFQoIYmF0Y2hfaWQYFyABKAlIB4gBARJAChNjb25uZWN0aW9uX3Byb3Bvc2FsGBggASgLMh4ucmVsaWFudC52MS5Db25uZWN0aW9uUHJvcG9zYWxICIgBARIrCgdvcHRpb25zGBkgAygLMhoucmVsaWFudC52MS5BcHByb3ZhbE9wdGlvbhIaCg1ib2R5X21hcmtkb3duGBogASgJSAmIAQFCDgoMX2Rlc2NyaXB0aW9uQhAKDl9kZW5pYWxfcmVhc29uQg4KDF9yZXNvbHZlZF9hdEINCgtfbWVzc2FnZV9pZEIOCgxfd29ya2Zsb3dfaWRCCQoHX3J1bl9pZEIPCg1fYWN0aW9uX3Rha2VuQgsKCV9iYXRjaF9pZEIWChRfY29ubmVjdGlvbl9wcm9wb3NhbEIQCg5fYm9keV9tYXJrZG93bkoECA0QDkoECA4QD0oECBQQFUoECBUQFkoECBYQF1IJdG9vbF9uYW1lUgx0b29sX2NhbGxfaWRSCnRvb2xfaW5wdXRSEGludGVncmF0aW9uX25hbWVSEGludGVncmF0aW9uX2ljb24iaAoOQXBwcm92YWxPcHRpb24SDQoFdmFsdWUYASABKAkSDQoFbGFiZWwYAiABKAkSGAoLZGVzY3JpcHRpb24YAyABKAlIAIgBARIOCgZkZW5pZXMYBCABKAhCDgoMX2Rlc2NyaXB0aW9uIqoBChJDb25uZWN0aW9uUHJvcG9zYWwSFgoOaW50ZWdyYXRpb25faWQYASABKAkSGAoQaW50ZWdyYXRpb25fbmFtZRgCIAEoCRIyCgVzY29wZRgDIAEoDjIjLnJlbGlhbnQudjEuQ29ubmVjdGlvblByb3Bvc2FsU2NvcGUSEwoGb3JnX2lkGAQgASgJSACIAQESDgoGcmVhc29uGAUgASgJQgkKB19vcmdfaWQiNQoaTGlzdEFwcHJvdmFsc0J5Q2hhdFJlcXVlc3QSFwoHY2hhdF9pZBgBIAEoCUIGukgDyAEBIlUKG0xpc3RBcHByb3ZhbHNCeUNoYXRSZXNwb25zZRInCglhcHByb3ZhbHMYASADKAsyFC5yZWxpYW50LnYxLkFwcHJvdmFsEg0KBXRvdGFsGAIgASgFIn4KDkFwcHJvdmVSZXF1ZXN0EhIKCnJlcXVlc3RfaWQYASABKAkSGQoMYWN0aW9uX3Rha2VuGAIgASgJSACIAQESGgoNY29ubmVjdGlvbl9pZBgDIAEoCUgBiAEBQg8KDV9hY3Rpb25fdGFrZW5CEAoOX2Nvbm5lY3Rpb25faWQiMwoPQXBwcm92ZVJlc3BvbnNlEg8KB3N1Y2Nlc3MYASABKAgSDwoHbWVzc2FnZRgCIAEoCSJ7CgtEZW55UmVxdWVzdBISCgpyZXF1ZXN0X2lkGAEgASgJEhoKDWRlbmlhbF9yZWFzb24YAiABKAlIAIgBARIZCgxhY3Rpb25fdGFrZW4YAyABKAlIAYgBAUIQCg5fZGVuaWFsX3JlYXNvbkIPCg1fYWN0aW9uX3Rha2VuIjAKDERlbnlSZXNwb25zZRIPCgdzdWNjZXNzGAEgASgIEg8KB21lc3NhZ2UYAiABKAkiVgoTQmF0Y2hBcHByb3ZlUmVxdWVzdBITCgtyZXF1ZXN0X2lkcxgBIAMoCRIZCgxhY3Rpb25fdGFrZW4YAiABKAlIAIgBAUIPCg1fYWN0aW9uX3Rha2VuIlsKFEJhdGNoQXBwcm92ZVJlc3BvbnNlEg8KB3N1Y2Nlc3MYASABKAgSEAoIYXBwcm92ZWQYAiABKAUSDwoHbWVzc2FnZRgDIAEoCRIPCgdjaGF0X2lkGAQgASgJIoEBChBCYXRjaERlbnlSZXF1ZXN0EhMKC3JlcXVlc3RfaWRzGAEgAygJEhoKDWRlbmlhbF9yZWFzb24YAiABKAlIAIgBARIZCgxhY3Rpb25fdGFrZW4YAyABKAlIAYgBAUIQCg5fZGVuaWFsX3JlYXNvbkIPCg1fYWN0aW9uX3Rha2VuIlYKEUJhdGNoRGVueVJlc3BvbnNlEg8KB3N1Y2Nlc3MYASABKAgSDgoGZGVuaWVkGAIgASgFEg8KB21lc3NhZ2UYAyABKAkSDwoHY2hhdF9pZBgEIAEoCSqFAQoMQXBwcm92YWxUeXBlEh0KGUFQUFJPVkFMX1RZUEVfVU5TUEVDSUZJRUQQABIfChtBUFBST1ZBTF9UWVBFX1dPUktGTE9XX1NURVAQAhIbChdBUFBST1ZBTF9UWVBFX1RPT0xfQ0FMTBADIgQIARABKhJBUFBST1ZBTF9UWVBFX1RPT0wqxAEKDkFwcHJvdmFsU3RhdHVzEh8KG0FQUFJPVkFMX1NUQVRVU19VTlNQRUNJRklFRBAAEhsKF0FQUFJPVkFMX1NUQVRVU19QRU5ESU5HEAESHAoYQVBQUk9WQUxfU1RBVFVTX0FQUFJPVkVEEAISGgoWQVBQUk9WQUxfU1RBVFVTX0RFTklFRBADEhsKF0FQUFJPVkFMX1NUQVRVU19FWFBJUkVEEAQSHQoZQVBQUk9WQUxfU1RBVFVTX0NBTkNFTExFRBAFKo8BChdDb25uZWN0aW9uUHJvcG9zYWxTY29wZRIpCiVDT05ORUNUSU9OX1BST1BPU0FMX1NDT1BFX1VOU1BFQ0lGSUVEEAASJgoiQ09OTkVDVElPTl9QUk9QT1NBTF9TQ09QRV9QRVJTT05BTBABEiEKHUNPTk5FQ1RJT05fUFJPUE9TQUxfU0NPUEVfT1JHEAIypgUKD0FwcHJvdmFsU2VydmljZRJrChNMaXN0QXBwcm92YWxzQnlDaGF0EiYucmVsaWFudC52MS5MaXN0QXBwcm92YWxzQnlDaGF0UmVxdWVzdBonLnJlbGlhbnQudjEuTGlzdEFwcHJvdmFsc0J5Q2hhdFJlc3BvbnNlIgOQAgESeQoHQXBwcm92ZRIaLnJlbGlhbnQudjEuQXBwcm92ZVJlcXVlc3QaGy5yZWxpYW50LnYxLkFwcHJvdmVSZXNwb25zZSI1orsYMTovCgdhcHByb3ZlEhYKCGFwcHJvdmFsEgpyZXF1ZXN0X2lkKgxhY3Rpb25fdGFrZW4SbQoERGVueRIXLnJlbGlhbnQudjEuRGVueVJlcXVlc3QaGC5yZWxpYW50LnYxLkRlbnlSZXNwb25zZSIyorsYLjosCgRkZW55EhYKCGFwcHJvdmFsEgpyZXF1ZXN0X2lkKgxhY3Rpb25fdGFrZW4SowEKDEJhdGNoQXBwcm92ZRIfLnJlbGlhbnQudjEuQmF0Y2hBcHByb3ZlUmVxdWVzdBogLnJlbGlhbnQudjEuQmF0Y2hBcHByb3ZlUmVzcG9uc2UiUKK7GEw6SgoNYmF0Y2hfYXBwcm92ZRIYCgRjaGF0EhByZXNwb25zZS5jaGF0X2lkKhFyZXNwb25zZS5hcHByb3ZlZCoMYWN0aW9uX3Rha2VuEpUBCglCYXRjaERlbnkSHC5yZWxpYW50LnYxLkJhdGNoRGVueVJlcXVlc3QaHS5yZWxpYW50LnYxLkJhdGNoRGVueVJlc3BvbnNlIkuiuxhHOkUKCmJhdGNoX2RlbnkSGAoEY2hhdBIQcmVzcG9uc2UuY2hhdF9pZCoPcmVzcG9uc2UuZGVuaWVkKgxhY3Rpb25fdGFrZW5COlo4Z2l0aHViLmNvbS9yZWxpYW50LWxhYnMvcmVsaWFudC9nZW4vcmVsaWFudC92MTtyZWxpYW50djFiBnByb3RvMw", [file_buf_validate_validate, file_forge_v1_forge]);
 
 /**
  * Approval represents a workflow approval request.
@@ -118,6 +118,23 @@ export type Approval = Message<"reliant.v1.Approval"> & {
    * @generated from field: optional reliant.v1.ConnectionProposal connection_proposal = 24;
    */
   connectionProposal?: ConnectionProposal | undefined;
+
+  /**
+   * Options, when set, replace plain approve/deny. The chosen value is sent as
+   * action_taken on Approve (denies=false) or Deny (denies=true). A client
+   * that does not know options still offers plain approve/deny.
+   *
+   * @generated from field: repeated reliant.v1.ApprovalOption options = 25;
+   */
+  options: ApprovalOption[];
+
+  /**
+   * BodyMarkdown is the approval's body, rendered as markdown by the card
+   * (an MCP tool's elicitation message, a confirmation's call summary).
+   *
+   * @generated from field: optional string body_markdown = 26;
+   */
+  bodyMarkdown?: string | undefined;
 };
 
 /**
@@ -126,6 +143,46 @@ export type Approval = Message<"reliant.v1.Approval"> & {
  */
 export const ApprovalSchema: GenMessage<Approval> = /*@__PURE__*/
   messageDesc(file_reliant_v1_approval, 0);
+
+/**
+ * ApprovalOption is one choice an approval card offers in place of plain
+ * approve/deny.
+ *
+ * @generated from message reliant.v1.ApprovalOption
+ */
+export type ApprovalOption = Message<"reliant.v1.ApprovalOption"> & {
+  /**
+   * Value is sent back as action_taken, e.g. ALLOW_ONCE, ALLOW_TOOL_ALWAYS,
+   * DENY_ONCE.
+   *
+   * @generated from field: string value = 1;
+   */
+  value: string;
+
+  /**
+   * @generated from field: string label = 2;
+   */
+  label: string;
+
+  /**
+   * @generated from field: optional string description = 3;
+   */
+  description?: string | undefined;
+
+  /**
+   * Denies says the option is decided with Deny rather than Approve.
+   *
+   * @generated from field: bool denies = 4;
+   */
+  denies: boolean;
+};
+
+/**
+ * Describes the message reliant.v1.ApprovalOption.
+ * Use `create(ApprovalOptionSchema)` to create a new message.
+ */
+export const ApprovalOptionSchema: GenMessage<ApprovalOption> = /*@__PURE__*/
+  messageDesc(file_reliant_v1_approval, 1);
 
 /**
  * ConnectionProposal is an agent's request that a person connect an
@@ -176,7 +233,7 @@ export type ConnectionProposal = Message<"reliant.v1.ConnectionProposal"> & {
  * Use `create(ConnectionProposalSchema)` to create a new message.
  */
 export const ConnectionProposalSchema: GenMessage<ConnectionProposal> = /*@__PURE__*/
-  messageDesc(file_reliant_v1_approval, 1);
+  messageDesc(file_reliant_v1_approval, 2);
 
 /**
  * ListApprovalsByChatRequest lists pending approvals for a chat
@@ -195,7 +252,7 @@ export type ListApprovalsByChatRequest = Message<"reliant.v1.ListApprovalsByChat
  * Use `create(ListApprovalsByChatRequestSchema)` to create a new message.
  */
 export const ListApprovalsByChatRequestSchema: GenMessage<ListApprovalsByChatRequest> = /*@__PURE__*/
-  messageDesc(file_reliant_v1_approval, 2);
+  messageDesc(file_reliant_v1_approval, 3);
 
 /**
  * ListApprovalsByChatResponse returns the list of approvals
@@ -219,7 +276,7 @@ export type ListApprovalsByChatResponse = Message<"reliant.v1.ListApprovalsByCha
  * Use `create(ListApprovalsByChatResponseSchema)` to create a new message.
  */
 export const ListApprovalsByChatResponseSchema: GenMessage<ListApprovalsByChatResponse> = /*@__PURE__*/
-  messageDesc(file_reliant_v1_approval, 3);
+  messageDesc(file_reliant_v1_approval, 4);
 
 /**
  * ApproveRequest approves a single approval
@@ -254,7 +311,7 @@ export type ApproveRequest = Message<"reliant.v1.ApproveRequest"> & {
  * Use `create(ApproveRequestSchema)` to create a new message.
  */
 export const ApproveRequestSchema: GenMessage<ApproveRequest> = /*@__PURE__*/
-  messageDesc(file_reliant_v1_approval, 4);
+  messageDesc(file_reliant_v1_approval, 5);
 
 /**
  * ApproveResponse confirms the approval
@@ -278,7 +335,7 @@ export type ApproveResponse = Message<"reliant.v1.ApproveResponse"> & {
  * Use `create(ApproveResponseSchema)` to create a new message.
  */
 export const ApproveResponseSchema: GenMessage<ApproveResponse> = /*@__PURE__*/
-  messageDesc(file_reliant_v1_approval, 5);
+  messageDesc(file_reliant_v1_approval, 6);
 
 /**
  * DenyRequest denies a single approval
@@ -309,7 +366,7 @@ export type DenyRequest = Message<"reliant.v1.DenyRequest"> & {
  * Use `create(DenyRequestSchema)` to create a new message.
  */
 export const DenyRequestSchema: GenMessage<DenyRequest> = /*@__PURE__*/
-  messageDesc(file_reliant_v1_approval, 6);
+  messageDesc(file_reliant_v1_approval, 7);
 
 /**
  * DenyResponse confirms the denial
@@ -333,7 +390,7 @@ export type DenyResponse = Message<"reliant.v1.DenyResponse"> & {
  * Use `create(DenyResponseSchema)` to create a new message.
  */
 export const DenyResponseSchema: GenMessage<DenyResponse> = /*@__PURE__*/
-  messageDesc(file_reliant_v1_approval, 7);
+  messageDesc(file_reliant_v1_approval, 8);
 
 /**
  * BatchApproveRequest approves multiple approvals at once
@@ -359,7 +416,7 @@ export type BatchApproveRequest = Message<"reliant.v1.BatchApproveRequest"> & {
  * Use `create(BatchApproveRequestSchema)` to create a new message.
  */
 export const BatchApproveRequestSchema: GenMessage<BatchApproveRequest> = /*@__PURE__*/
-  messageDesc(file_reliant_v1_approval, 8);
+  messageDesc(file_reliant_v1_approval, 9);
 
 /**
  * BatchApproveResponse confirms the batch approval
@@ -396,7 +453,7 @@ export type BatchApproveResponse = Message<"reliant.v1.BatchApproveResponse"> & 
  * Use `create(BatchApproveResponseSchema)` to create a new message.
  */
 export const BatchApproveResponseSchema: GenMessage<BatchApproveResponse> = /*@__PURE__*/
-  messageDesc(file_reliant_v1_approval, 9);
+  messageDesc(file_reliant_v1_approval, 10);
 
 /**
  * BatchDenyRequest denies multiple approvals at once
@@ -427,7 +484,7 @@ export type BatchDenyRequest = Message<"reliant.v1.BatchDenyRequest"> & {
  * Use `create(BatchDenyRequestSchema)` to create a new message.
  */
 export const BatchDenyRequestSchema: GenMessage<BatchDenyRequest> = /*@__PURE__*/
-  messageDesc(file_reliant_v1_approval, 10);
+  messageDesc(file_reliant_v1_approval, 11);
 
 /**
  * BatchDenyResponse confirms the batch denial
@@ -464,7 +521,7 @@ export type BatchDenyResponse = Message<"reliant.v1.BatchDenyResponse"> & {
  * Use `create(BatchDenyResponseSchema)` to create a new message.
  */
 export const BatchDenyResponseSchema: GenMessage<BatchDenyResponse> = /*@__PURE__*/
-  messageDesc(file_reliant_v1_approval, 11);
+  messageDesc(file_reliant_v1_approval, 12);
 
 /**
  * ApprovalType is the kind of approval request.

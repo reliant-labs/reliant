@@ -36,6 +36,8 @@ var responseFieldAllowList = map[string]bool{
 	"reliant.v1.Integration.methods":                      true,
 	"reliant.v1.Integration.connection_params":            true,
 	"reliant.v1.Integration.org_policy":                   true,
+	"reliant.v1.Integration.connects_through":             true,
+	"reliant.v1.Integration.required_scopes":              true,
 	"reliant.v1.IntegrationOrgPolicy.allowed":             true,
 	"reliant.v1.IntegrationOrgPolicy.enforced":            true,
 	"reliant.v1.IntegrationOrgPolicy.policy_version":      true,

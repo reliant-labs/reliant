@@ -50,6 +50,10 @@ type approvalExecution struct {
 	// approval, and a person approves it by making the connection, whose id
 	// comes back as the output's connection_id.
 	ConnectionProposal *core.ConnectionProposal
+	// InputCard is set when the approval is the card of a tool call that
+	// paused for a person's input: toolinput.ApprovalMetadata, its options
+	// and markdown body. Never the paused call's request state.
+	InputCard map[string]interface{}
 	// Unattended is true when the run has no human to act on an approval.
 	Unattended bool
 	Logger     log.Logger
@@ -205,6 +209,13 @@ func executeApprovalSignalFlow(ctx workflow.Context, input approvalExecution) (m
 	}
 	if input.ConnectionProposal != nil {
 		createInput["connection_proposal"] = input.ConnectionProposal
+	}
+	// ApprovalCreate records these keys in the approval's metadata
+	// (handlers.ApprovalCreateInput.Options / BodyMarkdown).
+	for _, key := range []string{"options", "body_markdown"} {
+		if v, ok := input.InputCard[key]; ok {
+			createInput[key] = v
+		}
 	}
 
 	var createOutput struct {

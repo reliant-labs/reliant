@@ -265,6 +265,15 @@ var AllToolNames = []string{
 	"google_calendar__event_update", "google_calendar__event_delete",
 	"google_sheets__spreadsheet_create", "google_sheets__spreadsheet_get", "google_sheets__values_get", "google_sheets__values_batch_get",
 	"google_sheets__values_update", "google_sheets__values_append", "google_sheets__values_clear", "google_sheets__sheet_add",
+	// Derived from the google_drive and google_docs MCP snapshots: agent
+	// tools only, so an agent's tools list may name them and a tool node may not.
+	"google_drive__add_comment_reply", "google_drive__copy_file", "google_drive__create_file",
+	"google_drive__download_file_content", "google_drive__get_file_metadata", "google_drive__get_file_permissions",
+	"google_drive__get_shared_drive_metadata", "google_drive__list_file_revisions", "google_drive__list_recent_files",
+	"google_drive__list_shared_drives", "google_drive__read_file_content", "google_drive__request_access",
+	"google_drive__resolve_comment_thread", "google_drive__search_files", "google_drive__share_file",
+	"google_drive__trash_file", "google_drive__update_file", "google_drive__upload_file_revision",
+	"google_docs__read_doc", "google_docs__update_doc",
 	"slack__message_post", "slack__message_reply", "slack__message_update", "slack__reaction_add",
 	"slack__user_lookup_by_email", "slack__conversations_list", "slack__conversations_history",
 	"slack__conversations_replies",

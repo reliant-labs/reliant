@@ -225,6 +225,51 @@ func TestResolveCapabilities_UnusableIntegrationsAreWithheld(t *testing.T) {
 	})
 }
 
+// An integration that connects through another's connection (google_docs
+// through google) is withheld with a reason that points at the owner
+// connection, the one the user connects, and says which access it needs.
+func TestResolveCapabilities_WithheldConsumerPointsAtTheOwnerConnection(t *testing.T) {
+	t.Parallel()
+	access := ResolveToolAccess(nil, []string{"google_docs__read_doc", "slack__message_post"}, nil)
+
+	t.Run("no Google connection", func(t *testing.T) {
+		t.Parallel()
+		caps := ResolveCapabilities(CapabilityInputs{Access: access, Permission: PermissionMutating})
+		reason := caps.WithheldIntegrations["google_docs"]
+		assert.Contains(t, reason, "needs your Google connection with access to Google Docs")
+		assert.Contains(t, reason, "connect Google, or allow it access to Google Docs, in Settings → Integrations")
+		assert.NotContains(t, reason, "Google Docs connection", "there is no Google Docs connection to connect")
+		assert.Contains(t, caps.LoadRefusal("google_docs__read_doc"), "needs your Google connection with access to Google Docs")
+		assert.Contains(t, caps.WithheldIntegrations["slack"], "needs a Slack connection", "an integration with its own connection keeps its reason")
+	})
+
+	t.Run("a Google connection without the Docs scope", func(t *testing.T) {
+		t.Parallel()
+		caps := ResolveCapabilities(CapabilityInputs{
+			Access:        access,
+			Permission:    PermissionMutating,
+			MissingScopes: map[string]bool{"google_docs": true},
+		})
+		reason := caps.WithheldIntegrations["google_docs"]
+		assert.Contains(t, reason, "needs your Google connection with access to Google Docs")
+		assert.Contains(t, reason, "allow Google Docs access on the Google connection in Settings → Integrations")
+		assert.NotContains(t, reason, "connect Google")
+		assert.False(t, caps.CanLoad("google_docs__read_doc"), "missing scopes still withholds")
+	})
+
+	t.Run("missing scopes never makes an integration usable or withheld by itself", func(t *testing.T) {
+		t.Parallel()
+		caps := ResolveCapabilities(CapabilityInputs{
+			Access:             access,
+			Permission:         PermissionMutating,
+			UsableIntegrations: map[string]bool{"google_docs": true, "slack": true},
+			MissingScopes:      map[string]bool{"google_docs": true},
+		})
+		assert.Nil(t, caps.WithheldIntegrations)
+		assert.True(t, caps.CanLoad("google_docs__read_doc"))
+	})
+}
+
 // request_machine exists only for a run with no machine: on a run that has
 // one it is excluded however it is named — preloaded, matched by a glob or
 // "*", loadable — and load_tool never grants, advertises or lists it on either.

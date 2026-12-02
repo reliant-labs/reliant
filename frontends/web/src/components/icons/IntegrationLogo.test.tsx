@@ -13,11 +13,30 @@ import { IntegrationLogo, IntegrationLogoTile, hasBrandLogo, integrationLogoKey 
 const logo = (container: HTMLElement) => container.querySelector("[data-integration-logo]");
 
 describe("IntegrationLogo", () => {
-  it.each(["github", "slack", "gmail", "google_calendar", "google_sheets", "twilio"])("draws the %s brand mark", (icon) => {
+  it.each([
+    "github",
+    "slack",
+    "gmail",
+    "google",
+    "google_calendar",
+    "google_docs",
+    "google_drive",
+    "google_sheets",
+    "attio",
+    "twilio",
+  ])("draws the %s brand mark", (icon) => {
     const { container } = render(<IntegrationLogo icon={icon} />);
     expect(logo(container)).toHaveAttribute("data-integration-logo", icon);
     expect(logo(container)?.tagName.toLowerCase()).toBe("svg");
     expect(hasBrandLogo(icon)).toBe(true);
+  });
+
+  it("draws Attio's near-black mark in the text colour, on its own square grid", () => {
+    const { container } = render(<IntegrationLogo icon="attio" />);
+    expect(container.querySelector("path")).toHaveAttribute("fill", "currentColor");
+    expect(logo(container)).toHaveAttribute("viewBox", "0 -2 32 32");
+    const google = render(<IntegrationLogo icon="google" />).container;
+    expect(logo(google)).toHaveAttribute("viewBox", "0 0 24 24");
   });
 
   it("draws the HTTP integration (icon: globe) as a globe, under either name", () => {

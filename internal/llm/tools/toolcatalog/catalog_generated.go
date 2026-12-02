@@ -860,6 +860,208 @@ var generatedToolParams = map[string]ToolParams{
 		},
 		Unbindable: map[string]string{},
 	},
+	"google_docs__read_doc": {
+		Bindable: map[string]struct{}{
+			"commentsIncluded": {},
+			"connection":       {},
+			"documentId":       {},
+		},
+		Unbindable: map[string]string{},
+	},
+	"google_docs__update_doc": {
+		Bindable: map[string]struct{}{
+			"connection":   {},
+			"documentId":   {},
+			"requests":     {},
+			"writeControl": {},
+		},
+		Unbindable: map[string]string{},
+	},
+	"google_drive__add_comment_reply": {
+		Bindable: map[string]struct{}{
+			"commentId":    {},
+			"connection":   {},
+			"fileId":       {},
+			"replyContent": {},
+		},
+		Unbindable: map[string]string{},
+	},
+	"google_drive__copy_file": {
+		Bindable: map[string]struct{}{
+			"connection":     {},
+			"fileId":         {},
+			"parentId":       {},
+			"pregeneratedId": {},
+			"title":          {},
+		},
+		Unbindable: map[string]string{},
+	},
+	"google_drive__create_file": {
+		Bindable: map[string]struct{}{
+			"base64Content":                 {},
+			"connection":                    {},
+			"content":                       {},
+			"contentMimeType":               {},
+			"disableConversionToGoogleType": {},
+			"inheritedPermissionsDisabled":  {},
+			"mimeType":                      {},
+			"parentId":                      {},
+			"pregeneratedId":                {},
+			"textContent":                   {},
+			"title":                         {},
+		},
+		Unbindable: map[string]string{},
+	},
+	"google_drive__download_file_content": {
+		Bindable: map[string]struct{}{
+			"connection":     {},
+			"exportMimeType": {},
+			"fileId":         {},
+			"revisionId":     {},
+		},
+		Unbindable: map[string]string{},
+	},
+	"google_drive__get_file_metadata": {
+		Bindable: map[string]struct{}{
+			"connection":              {},
+			"excludeContentSnippets":  {},
+			"fileId":                  {},
+			"includeExternalityState": {},
+			"includeRichMetadata":     {},
+			"snippetVerbosity":        {},
+		},
+		Unbindable: map[string]string{},
+	},
+	"google_drive__get_file_permissions": {
+		Bindable: map[string]struct{}{
+			"connection": {},
+			"fileId":     {},
+		},
+		Unbindable: map[string]string{},
+	},
+	"google_drive__get_shared_drive_metadata": {
+		Bindable: map[string]struct{}{
+			"connection":    {},
+			"sharedDriveId": {},
+		},
+		Unbindable: map[string]string{},
+	},
+	"google_drive__list_file_revisions": {
+		Bindable: map[string]struct{}{
+			"connection": {},
+			"fileId":     {},
+		},
+		Unbindable: map[string]string{},
+	},
+	"google_drive__list_recent_files": {
+		Bindable: map[string]struct{}{
+			"connection":              {},
+			"excludeContentSnippets":  {},
+			"includeExternalityState": {},
+			"orderBy":                 {},
+			"pageSize":                {},
+			"pageToken":               {},
+			"snippetVerbosity":        {},
+		},
+		Unbindable: map[string]string{},
+	},
+	"google_drive__list_shared_drives": {
+		Bindable: map[string]struct{}{
+			"connection": {},
+			"pageSize":   {},
+			"pageToken":  {},
+			"query":      {},
+		},
+		Unbindable: map[string]string{},
+	},
+	"google_drive__read_file_content": {
+		Bindable: map[string]struct{}{
+			"connection":      {},
+			"fileId":          {},
+			"includeComments": {},
+		},
+		Unbindable: map[string]string{},
+	},
+	"google_drive__request_access": {
+		Bindable: map[string]struct{}{
+			"connection":   {},
+			"emailMessage": {},
+			"fileId":       {},
+			"role":         {},
+		},
+		Unbindable: map[string]string{},
+	},
+	"google_drive__resolve_comment_thread": {
+		Bindable: map[string]struct{}{
+			"commentId":  {},
+			"connection": {},
+			"fileId":     {},
+			"operation":  {},
+		},
+		Unbindable: map[string]string{},
+	},
+	"google_drive__search_files": {
+		Bindable: map[string]struct{}{
+			"connection":              {},
+			"excludeContentSnippets":  {},
+			"includeExternalityState": {},
+			"includeRichMetadata":     {},
+			"orderBy":                 {},
+			"pageSize":                {},
+			"pageToken":               {},
+			"query":                   {},
+			"snippetVerbosity":        {},
+		},
+		Unbindable: map[string]string{},
+	},
+	"google_drive__share_file": {
+		Bindable: map[string]struct{}{
+			"chatSpaceId":    {},
+			"connection":     {},
+			"emailAddress":   {},
+			"expirationTime": {},
+			"fileId":         {},
+			"permissionId":   {},
+			"role":           {},
+		},
+		Unbindable: map[string]string{},
+	},
+	"google_drive__trash_file": {
+		Bindable: map[string]struct{}{
+			"connection": {},
+			"fileId":     {},
+		},
+		Unbindable: map[string]string{},
+	},
+	"google_drive__update_file": {
+		Bindable: map[string]struct{}{
+			"connection":                   {},
+			"description":                  {},
+			"downloadRestriction":          {},
+			"etag":                         {},
+			"fileId":                       {},
+			"folderColorRgb":               {},
+			"inheritedPermissionsDisabled": {},
+			"parentId":                     {},
+			"readOnly":                     {},
+			"readOnlyReason":               {},
+			"starred":                      {},
+			"title":                        {},
+			"writersCanShare":              {},
+		},
+		Unbindable: map[string]string{},
+	},
+	"google_drive__upload_file_revision": {
+		Bindable: map[string]struct{}{
+			"base64Content":   {},
+			"connection":      {},
+			"contentMimeType": {},
+			"etag":            {},
+			"fileId":          {},
+			"textContent":     {},
+		},
+		Unbindable: map[string]string{},
+	},
 	"google_sheets__sheet_add": {
 		Bindable: map[string]struct{}{
 			"column_count":   {},

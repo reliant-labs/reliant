@@ -45,7 +45,7 @@ Tools are organized by tags for filtering:
 - [Information Retrieval](#information-retrieval) (6 tools)
 - [Workflow Management](#workflow-management) (28 tools)
 - [System & Execution](#system--execution) (4 tools)
-- [Other Tools](#other-tools) (102 tools)
+- [Other Tools](#other-tools) (122 tools)
 
 ---
 
@@ -1877,6 +1877,26 @@ _Miscellaneous tools and utilities._
 | [`google_calendar__event_get`](#google_calendar__event_get) | integration | Read one event on a calendar by its id, from List events or Create event: title, description, sta... |
 | [`google_calendar__event_list`](#google_calendar__event_list) | integration | List events on a calendar (default the primary one), soonest first. time_min and time_max bound t... |
 | [`google_calendar__event_update`](#google_calendar__event_update) | integration | Change an event: only the fields you pass are modified, the rest stay as they are (this is a patc... |
+| [`google_docs__read_doc`](#google_docs__read_doc) | integration | This tool retrieves a JSON representation of the Google Doc given its document ID. |
+| [`google_docs__update_doc`](#google_docs__update_doc) | integration | Edits a Google Doc by applying a documents.batchUpdate request. `documentId` is the document's ID... |
+| [`google_drive__add_comment_reply`](#google_drive__add_comment_reply) | integration | Call this tool to reply to a comment thread in a Google Drive file. |
+| [`google_drive__copy_file`](#google_drive__copy_file) | integration | Call this tool to copy an existing File in Google Drive. |
+| [`google_drive__create_file`](#google_drive__create_file) | integration | Call this tool to create or upload a File to Google Drive. |
+| [`google_drive__download_file_content`](#google_drive__download_file_content) | integration | Call this tool to download the content of a Drive file as a base64 encoded string. |
+| [`google_drive__get_file_metadata`](#google_drive__get_file_metadata) | integration | Call this tool to find general metadata about a user's Drive file. |
+| [`google_drive__get_file_permissions`](#google_drive__get_file_permissions) | integration | Call this tool to list the permissions of a Drive File. |
+| [`google_drive__get_shared_drive_metadata`](#google_drive__get_shared_drive_metadata) | integration | Call this tool to find general metadata about a user's shared drive. |
+| [`google_drive__list_file_revisions`](#google_drive__list_file_revisions) | integration | Call this tool to list the revisions of a Google Drive file. |
+| [`google_drive__list_recent_files`](#google_drive__list_recent_files) | integration | Call this tool to find recent files for a user specified a sort order. Default sort order is `rec... |
+| [`google_drive__list_shared_drives`](#google_drive__list_shared_drives) | integration | Search for shared drives using a structured query (syntax: `query_term operator values`). |
+| [`google_drive__read_file_content`](#google_drive__read_file_content) | integration | Call this tool to fetch a natural language representation of a known Drive file, and if specified... |
+| [`google_drive__request_access`](#google_drive__request_access) | integration | Call this tool to request access to a Google Drive file. |
+| [`google_drive__resolve_comment_thread`](#google_drive__resolve_comment_thread) | integration | Call this tool to resolve or re-open a comment thread in a Google Drive file. |
+| [`google_drive__search_files`](#google_drive__search_files) | integration | Search for Drive files using a structured query (syntax: `query_term operator values`). Only term... |
+| [`google_drive__share_file`](#google_drive__share_file) | integration | Call this tool to share a Google Drive file with a user, group, Google Chat space, target audienc... |
+| [`google_drive__trash_file`](#google_drive__trash_file) | integration | Moves a Google Drive file to the user's trash. |
+| [`google_drive__update_file`](#google_drive__update_file) | integration | Call this tool to update the metadata of, or lock/unlock, a Google Drive file. |
+| [`google_drive__upload_file_revision`](#google_drive__upload_file_revision) | integration | Call this tool to upload a new content revision for an existing blob file in Google Drive. |
 | [`google_sheets__sheet_add`](#google_sheets__sheet_add) | integration | Add a tab to an existing spreadsheet, with the given title (it must not match an existing tab's n... |
 | [`google_sheets__spreadsheet_create`](#google_sheets__spreadsheet_create) | integration | Create a new spreadsheet with the given title, owned by the connected account, with one empty tab... |
 | [`google_sheets__spreadsheet_get`](#google_sheets__spreadsheet_get) | integration | Read a spreadsheet's metadata: title, locale, time zone and its tabs with each tab's name, sheet_... |
@@ -2470,6 +2490,356 @@ List events on a calendar (default the primary one), soonest first. time_min and
 **Tags:** `integration`
 
 Change an event: only the fields you pass are modified, the rest stay as they are (this is a patch, not a replacement). Pass summary, description, location, start, end (same forms as Create event) and/or attendees. attendees REPLACES the whole guest list, so to add someone pass the existing guests (from Get event) plus the new one. To clear description or location pass an empty string. send_updates decides who Google emails about the change: none (the default), externalOnly or all. Returns the updated event.
+
+---
+
+### google_docs__read_doc
+
+**Tags:** `integration`
+
+This tool retrieves a JSON representation of the Google Doc given its document ID.
+
+The JSON representation includes both the text as well as structural information about the document.
+
+Corresponds to [`documents.get`](https://developers.google.com/workspace/docs/api/reference/rest/v1/documents/get) in the REST API.
+
+
+---
+
+### google_docs__update_doc
+
+**Tags:** `integration`
+
+Edits a Google Doc by applying a documents.batchUpdate request. `documentId` is the document's ID (the same as a Drive file ID). `requests` is a list of Docs API Request objects (https://developers.google.com/workspace/docs/api/reference/rest/v1/documents/request), applied in order and atomically: if any request is invalid, none is applied.
+
+Read the document with read_doc first to find the indexes you need, and read it again afterwards to check the result, formatting included.
+
+Indexes are zero-based, in UTF-16 code units. The body starts with a section break at index 0, so the first index you can insert at is 1. A location is `{"index": n}`, optionally with `segmentId` (a header, footer or footnote; empty for the body) and `tabId`; `"endOfSegmentLocation": {}` in its place appends to the end of the body. A range is `{"startIndex": a, "endIndex": b}` with the same optional fields.
+
+Common requests (each is an object with one key):
+- `{"insertText": {"text": "...", "location": {"index": 1}}}`
+- `{"replaceAllText": {"containsText": {"text": "...", "matchCase": true}, "replaceText": "..."}}`
+- `{"deleteContentRange": {"range": {"startIndex": a, "endIndex": b}}}`
+- `{"updateTextStyle": {"range": {...}, "textStyle": {"bold": true}, "fields": "bold"}}`. `fields` names what to change (`"*"` for everything). textStyle takes bold, italic, underline, strikethrough, smallCaps, baselineOffset, fontSize `{"magnitude": 12, "unit": "PT"}`, weightedFontFamily `{"fontFamily": "Arial"}`, foregroundColor and backgroundColor `{"color": {"rgbColor": {"red": 1, "green": 0, "blue": 0}}}`, and link `{"url": "..."}`.
+- `{"updateParagraphStyle": {"range": {...}, "paragraphStyle": {"namedStyleType": "HEADING_1"}, "fields": "namedStyleType"}}`. paragraphStyle also takes alignment (START, CENTER, END, JUSTIFIED), lineSpacing, spaceAbove, spaceBelow, indentStart, indentEnd and indentFirstLine.
+- `{"createParagraphBullets": {"range": {...}, "bulletPreset": "BULLET_DISC_CIRCLE_SQUARE"}}` (or NUMBERED_DECIMAL_ALPHA_ROMAN, BULLET_CHECKBOX, ...); deleteParagraphBullets takes a range.
+- `{"insertTable": {"rows": 2, "columns": 3, "location": {"index": n}}}`, then insertTableRow, insertTableColumn, deleteTableRow, deleteTableColumn, mergeTableCells, unmergeTableCells, updateTableCellStyle, updateTableRowStyle, updateTableColumnProperties and pinTableHeaderRows.
+- `{"insertPageBreak": {"location": {"index": n}}}`, insertSectionBreak, and `{"insertInlineImage": {"uri": "https://...", "location": {"index": n}}}` (a publicly reachable image URL of at most 2 kB).
+
+Also supported, with the fields the Request reference gives: replaceImage, createNamedRange, deleteNamedRange, replaceNamedRangeContent, createHeader, createFooter, createFootnote, deleteHeader, deleteFooter, deletePositionedObject, updateDocumentStyle, updateSectionStyle, updateNamedStyle, addDocumentTab, deleteTab, updateDocumentTabProperties, insertPerson, insertRichLink, insertDate, insertComment, addCommentReply, updateCommentPost, deleteComment, deleteCommentReply, acceptSuggestion, rejectSuggestion and deleteSuggestion.
+
+Pitfalls: put real newline characters in text, never an escaped "\n" (a backslash and an n), or the document shows those two characters. When one batch inserts or deletes in several places, order its requests from the highest index to the lowest, because each edit shifts every index after it. `writeControl.requiredRevisionId` makes the update fail if the document changed since you read it.
+
+If the user declines the confirmation, stop and acknowledge; do not retry or use another write tool unless asked.
+
+---
+
+### google_drive__add_comment_reply
+
+**Tags:** `integration`
+
+Call this tool to reply to a comment thread in a Google Drive file.
+
+---
+
+### google_drive__copy_file
+
+**Tags:** `integration`
+
+Call this tool to copy an existing File in Google Drive.
+The tool allows specifying a new title and a parent folder for the copy.
+If the title is not specified, the copy title will be 'Copy of {original title}'.
+If the parent folder is not specified, the copy will be created in the same folder as the original file, unless the requesting user does not have write access to that folder, in which case the copy will be created in the user's root folder.
+Pregenerated file IDs (`pregeneratedId`, obtained from `generate_ids`) are supported when copying non-Google Workspace files.
+Returns the newly created File object upon successful copying.
+
+
+---
+
+### google_drive__create_file
+
+**Tags:** `integration`
+
+Call this tool to create or upload a File to Google Drive.
+
+If uploading content, prefer `textContent` for text content. For non-UTF8 contents, use the `base64Content` field and base64 encode the data to set on that field.
+
+Returns a single File object upon successful creation.
+
+The following Google first-party mime types can be created without providing content:
+
+ - `application/vnd.google-apps.document` 
+ - `application/vnd.google-apps.spreadsheet` 
+ - `application/vnd.google-apps.presentation` 
+
+Folders can be created by setting the mime type to `application/vnd.google-apps.folder`.
+
+When uploading content, the `contentMimeType` field is required and should match the type of the content being uploaded.
+
+By default, supported content will be converted to Google first-party mime types.
+
+To disable conversions for first-party mime types, set `disableConversionToGoogleType` to true.
+
+Pregenerated file IDs (`pregeneratedId`, obtained from `generate_ids`) are supported for non-Google Workspace files and folders (`application/vnd.google-apps.folder`). When uploading content with `pregeneratedId`, `disableConversionToGoogleType` must be set to true.
+
+
+---
+
+### google_drive__download_file_content
+
+**Tags:** `integration`
+
+Call this tool to download the content of a Drive file as a base64 encoded string.
+
+If the file is a Google Drive first-party mime type, the `exportMimeType` field specifies the desired export mime type. When the field is unset, defaults to plain text types (e.g. `text/plain`, `text/csv`).
+
+If the file is not found, try using other tools like `search_files` to find the file the user is requesting.
+
+If the user wants a natural language representation of their Drive content, use the `read_file_content` tool (`read_file_content` should be smaller and easier to parse).
+
+
+---
+
+### google_drive__get_file_metadata
+
+**Tags:** `integration`
+
+Call this tool to find general metadata about a user's Drive file.
+
+Context window token management can be tuned via `snippetVerbosity` (default is `SnippetVerbosity.DETAILED`) or if only metadata is needed, use `excludeContentSnippets`.
+
+If the file is not found, try using other tools like `search_files` to find the file the user is requesting.
+
+
+---
+
+### google_drive__get_file_permissions
+
+**Tags:** `integration`
+
+Call this tool to list the permissions of a Drive File.
+
+
+---
+
+### google_drive__get_shared_drive_metadata
+
+**Tags:** `integration`
+
+Call this tool to find general metadata about a user's shared drive.
+
+If the shared drive is not found, try using other tools like `list_shared_drives` to find the shared drive the user is requesting.
+
+
+---
+
+### google_drive__list_file_revisions
+
+**Tags:** `integration`
+
+Call this tool to list the revisions of a Google Drive file.
+
+If the file is not found, try using other tools like `search_files` to find the file the user is requesting.
+
+
+---
+
+### google_drive__list_recent_files
+
+**Tags:** `integration`
+
+Call this tool to find recent files for a user specified a sort order. Default sort order is `recency` if orderBy is not set or set to an unsupported value.
+
+Context window token management can be tuned via `snippetVerbosity` (default is `SnippetVerbosity.DETAILED`) or if only metadata is needed, use `excludeContentSnippets`.
+
+Supported sort orders are:
+
+ - `recency`: The most recent timestamp from the file's date-time fields.
+ - `lastModified`: The last time the file was modified by anyone.
+ - `lastModifiedByMe`: The last time the file was modified by the user.
+
+The default page size is 10. Utilize `nextPageToken` to paginate through the results.
+
+
+---
+
+### google_drive__list_shared_drives
+
+**Tags:** `integration`
+
+Search for shared drives using a structured query (syntax: `query_term operator values`).
+
+Query terms & operators:
+
+ - `name` (ops: contains, =, !=) — shared drive name
+Other operators: `and`, `or`, `not`.
+
+Combine clauses with `and`, `or`, `not`, and parentheses. String values must be single-quoted; escape embedded quotes as `\'`. 
+
+Examples:
+
+ - `name contains 'hello' and name contains 'goodbye'`
+Use `nextPageToken` to paginate. An empty response means no more results.
+
+
+---
+
+### google_drive__read_file_content
+
+**Tags:** `integration`
+
+Call this tool to fetch a natural language representation of a known Drive file, and if specified, its comments.
+
+REQUIREMENTS & WORKFLOW:
+ - `fileId` is required. You MUST pass an exact Drive file ID returned by a previous discovery tool (`search_files` or `list_recent_files`) or provided explicitly in the user prompt.
+ - If given a file title, name, or topic without an explicit `fileId`, you MUST FIRST call `search_files` to find the file and retrieve its `fileId` before invoking this tool.
+ - Set `includeComments` to `true` when the user asks about comments, feedback, action items, open questions, or discussion threads on the file, or before replying to or resolving a comment.
+
+The file content may be incomplete for very large files. The text representation will change over time, so don't make assumptions about the particular format of the text returned by this tool. If supported and specified, comment tags will be included in the content.
+
+Supported Mime Types:
+
+ - `application/vnd.google-apps.document` (supports comments)
+ - `application/vnd.google-apps.presentation` (supports comments)
+ - `application/vnd.google-apps.spreadsheet` (supports comments)
+ - `application/pdf` 
+ - `application/msword` 
+ - `application/vnd.openxmlformats-officedocument.wordprocessingml.document` 
+ - `application/vnd.openxmlformats-officedocument.spreadsheetml.sheet` 
+ - `application/vnd.openxmlformats-officedocument.presentationml.presentation` 
+ - `application/vnd.oasis.opendocument.spreadsheet` 
+ - `application/vnd.oasis.opendocument.presentation` 
+ - `application/x-vnd.oasis.opendocument.text` 
+ - `image/png` 
+ - `image/jpeg` 
+ - `image/jpg` 
+ - `text/*` 
+ - `video/*` (when a transcript is available)
+
+If the file is not found, try using other tools like `search_files` to find the file the user is requesting using keywords.
+
+
+---
+
+### google_drive__request_access
+
+**Tags:** `integration`
+
+Call this tool to request access to a Google Drive file.
+
+---
+
+### google_drive__resolve_comment_thread
+
+**Tags:** `integration`
+
+Call this tool to resolve or re-open a comment thread in a Google Drive file.
+
+---
+
+### google_drive__search_files
+
+**Tags:** `integration`
+
+Search for Drive files using a structured query (syntax: `query_term operator values`). Only terms in this list are supported.
+Combine clauses with `and`, `or`, `not`, and parentheses. String values must be single-quoted; escape embedded quotes as `\'`.
+Context window token management can be tuned via `snippetVerbosity` (default is `SnippetVerbosity.DETAILED`) or if only metadata is needed, use `excludeContentSnippets`.
+To display a folder hierarchy, directory tree structure, or recursive directory and file counts, prefer `get_folder_tree` (when available) over emulating tree traversal with `search_files`; use `search_files` first only if you need to look up a named folder's ID.
+
+Use `title contains` instead of `title =` when searching by file or folder name, unless the user explicitly asks for an exact full-title match. Do NOT include document type terms (e.g., 'presentation', 'slides', 'deck', 'document', 'doc', 'spreadsheet', 'sheet', 'pdf', 'folder', 'project') inside `title` or `fullText` clauses. Separate title keywords from file type terms and map them to `mimeType` clauses in the query.
+
+Where a folder ID is expected (`parentId`, `ancestors`), `'root'` means the user's "My Drive".
+
+Query terms & operators:
+
+ - `title` (ops: contains, =, !=) — file title
+ - `fullText` (ops: contains) — title or body text
+ - `mimeType` (ops: contains, =, !=) — MIME type
+ - `modifiedTime`, `viewedByMeTime`, `createdTime` (ops: `<=`, `<`, `=`, `!=`, `>`, `>=`). Use RFC 3339 UTC, e.g., `2012-06-04T12:00:00-08:00`. Date types not comparable.
+ - `parentId` (ops: `=`, `!=`). Direct children only.
+ - `ancestors` (use `'<folderId>' in ancestors`). Files anywhere under the folder, including nested subfolders. Recently moved files may take a short time to appear.
+ - `owner` (ops: `=`, `!=`). Use `'me'` for the requesting user.
+ - `readers`, `writers` (use `'me' in readers` or `'user@example.com' in writers`). 
+ - `creator` (ops: `=`, `!=`). `'me'` or an email — who created the file.
+ - `sharedFrom` (ops: `=`, `!=`). An email — who shared the file with the user.
+ - `sharedTo` (ops: `=`, `!=`). An email — who the user shared the file with.
+ - `visibility` (ops: `=`, `!=`): `'anyoneWithLink'`, `'anyoneCanFind'`, `'anyone'`, `'domainWithLink'`, `'domainCanFind'`, `'domain'`, `'limited'` (not shared via link, domain or publicly), `'external'` (shared with people outside the user's organization).
+ - `sharedWithMe`, `starred` (ops: `=`, `!=`). `true` or `false`.
+ - `folderProperties` (use `'value' in folderProperties`): `'syncedComputer'` (synced computer), `'syncFolder'` (synced folder).
+ - `followUp` (ops: `=`, `!=`): `'assignedcomments'` (aliases `'todos'`, `'actionitems'`), `'suggestions'`, `'any'` — files with open follow-ups for the user.
+ - `trashed` (ops: `=`, `!=`). `true` or `false` (default `false`).
+
+Other operators: `and`, `or`, `not`, `in`.
+
+Examples:
+
+ - `title contains 'hello' and title contains 'goodbye'`
+ - `modifiedTime > '2024-01-01T00:00:00Z' and (mimeType contains 'image/' or mimeType contains 'video/')`
+ - `mimeType = 'application/vnd.google-apps.project'` (for Drive projects)
+ - `parentId = '1234567'` (direct children of a folder)
+ - `'1234567' in ancestors and mimeType = 'application/pdf'` (PDFs anywhere under a folder)
+ - `fullText contains 'hello'`
+ - `owner = 'test@example.org'`
+ - `sharedWithMe = true`
+ - `starred = true`
+ - `owner = 'me'` (for files owned by the user)
+ - `'colleague@example.org' in writers and sharedFrom = 'colleague@example.org'`
+ - `owner = 'me' and visibility = 'anyone'` (user's files shared publicly or by link)
+ - `'syncedComputer' in folderProperties`
+
+Use `nextPageToken` to paginate. Duplicate results can occur across page boundaries. An empty response means no more results.
+
+
+---
+
+### google_drive__share_file
+
+**Tags:** `integration`
+
+Call this tool to share a Google Drive file with a user, group, Google Chat space, target audience, or anyone with the link.
+
+Specify the recipient using `emailAddress` (for a user or group), `chatSpaceId` (for a Google Chat space), or `permissionId` (for an organizational target audience or `"anyoneWithLink"`, which can be discovered using `get_audience_recommendations`). When shared via `permissionId`, the response includes `shareableLink` to open the file.
+
+If the recipient already has permission to the file, this tool will update their permission level to match the role in this request only if the new role is higher than their current role, or update the expiration time if `expirationTime` is provided.
+
+
+---
+
+### google_drive__trash_file
+
+**Tags:** `integration`
+
+Moves a Google Drive file to the user's trash.
+It does not permanently delete the file.Returns an empty response upon successful completion.
+
+
+---
+
+### google_drive__update_file
+
+**Tags:** `integration`
+
+Call this tool to update the metadata of, or lock/unlock, a Google Drive file.
+
+If the file is not found, try using other tools like `search_files` to find the file the user is attempting to update.
+For moving files, use `search_files` to identify the destination parent id.
+For folders, `folderColorRgb` changes the folder color. It must be an RGB hex string in the format `#RRGGBB` and is snapped to the nearest color in Drive's folder color palette.
+
+
+---
+
+### google_drive__upload_file_revision
+
+**Tags:** `integration`
+
+Call this tool to upload a new content revision for an existing blob file in Google Drive.
+
+Prefer `textContent` for UTF-8 text content. For binary or non-UTF8 contents, use the `base64Content` field and base64 encode the data.
+
+The `contentMimeType` field is required and should match the type of the content being uploaded.
+
+If the file is not found, try using other tools like `search_files` to find the file the user is attempting to update.
+
 
 ---
 

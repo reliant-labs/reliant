@@ -117,3 +117,52 @@ func (c *Catalog) Resolve(uses string) (*Action, error) {
 	}
 	return nil, fmt.Errorf("integration %s@%d has no action %q", integration, version, action)
 }
+
+// AgentOnlyError refuses an agent-only action (manifest.AgentOnly) where a
+// workflow wrote it as a step: an action node's uses, or a tool node's tool.
+// MCP-backed tools are agent tools only.
+type AgentOnlyError struct {
+	// Ref is what the workflow wrote: a uses reference or a tool name.
+	Ref    string
+	Action *Action
+}
+
+func (e *AgentOnlyError) Error() string {
+	m := e.Action.Manifest
+	integration := m.GetDisplayName()
+	if integration == "" {
+		integration = m.GetId()
+	}
+	tool := manifest.ToolName(m, e.Action.Spec)
+	hint := fmt.Sprintf("give an agent node the %s tool instead", tool)
+	if e.Ref == tool {
+		hint = "give it to an agent node's tools instead"
+	}
+	return fmt.Sprintf("%s is an agent tool from %s's MCP server and can't be used as a workflow step; %s", e.Ref, integration, hint)
+}
+
+// ResolveStep is Resolve for a workflow action node: it also refuses an
+// agent-only action with an *AgentOnlyError.
+func (c *Catalog) ResolveStep(uses string) (*Action, error) {
+	a, err := c.Resolve(uses)
+	if err != nil {
+		return nil, err
+	}
+	if manifest.AgentOnly(a.Manifest, a.Spec) {
+		return nil, &AgentOnlyError{Ref: uses, Action: a}
+	}
+	return a, nil
+}
+
+// AgentOnlyTool reports the agent-only action whose agent tool is named tool,
+// so a workflow tool node naming it can be refused with an *AgentOnlyError.
+func (c *Catalog) AgentOnlyTool(tool string) (*AgentOnlyError, bool) {
+	for _, m := range c.manifests {
+		for _, a := range m.GetActions() {
+			if manifest.AgentOnly(m, a) && manifest.ToolName(m, a) == tool {
+				return &AgentOnlyError{Ref: tool, Action: &Action{Manifest: m, Spec: a}}, true
+			}
+		}
+	}
+	return nil, false
+}

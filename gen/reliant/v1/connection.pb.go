@@ -459,9 +459,17 @@ type Integration struct {
 	// integration in its runs (control-plane docs/design/org-policies.md §4.3).
 	// Unset when the request names no org, or the org's policy does not govern
 	// integrations: every integration may be used, as before this field.
-	OrgPolicy     *IntegrationOrgPolicy `protobuf:"bytes,8,opt,name=org_policy,json=orgPolicy,proto3" json:"org_policy,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	OrgPolicy *IntegrationOrgPolicy `protobuf:"bytes,8,opt,name=org_policy,json=orgPolicy,proto3" json:"org_policy,omitempty"`
+	// ConnectsThrough is the integration whose connection this one uses
+	// ("google" for google_drive), set when its manifest declares
+	// connection.use. Such an integration has no methods of its own: connect
+	// (or add scopes to) the named integration instead.
+	ConnectsThrough string `protobuf:"bytes,9,opt,name=connects_through,json=connectsThrough,proto3" json:"connects_through,omitempty"`
+	// RequiredScopes are the scopes this integration needs on the
+	// connects_through integration's grant.
+	RequiredScopes []string `protobuf:"bytes,10,rep,name=required_scopes,json=requiredScopes,proto3" json:"required_scopes,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *Integration) Reset() {
@@ -525,6 +533,20 @@ func (x *Integration) GetConnectionParams() []*IntegrationConnectionParam {
 func (x *Integration) GetOrgPolicy() *IntegrationOrgPolicy {
 	if x != nil {
 		return x.OrgPolicy
+	}
+	return nil
+}
+
+func (x *Integration) GetConnectsThrough() string {
+	if x != nil {
+		return x.ConnectsThrough
+	}
+	return ""
+}
+
+func (x *Integration) GetRequiredScopes() []string {
+	if x != nil {
+		return x.RequiredScopes
 	}
 	return nil
 }
@@ -2134,14 +2156,17 @@ const file_reliant_v1_connection_proto_rawDesc = "" +
 	"\x06org_id\x18\x12 \x01(\tR\x05orgId\x1a9\n" +
 	"\vParamsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\x93\x02\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\xe7\x02\n" +
 	"\vIntegration\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12!\n" +
 	"\fdisplay_name\x18\x02 \x01(\tR\vdisplayName\x12;\n" +
 	"\amethods\x18\x06 \x03(\v2!.reliant.v1.IntegrationAuthMethodR\amethods\x12S\n" +
 	"\x11connection_params\x18\a \x03(\v2&.reliant.v1.IntegrationConnectionParamR\x10connectionParams\x12?\n" +
 	"\n" +
-	"org_policy\x18\b \x01(\v2 .reliant.v1.IntegrationOrgPolicyR\torgPolicy\"s\n" +
+	"org_policy\x18\b \x01(\v2 .reliant.v1.IntegrationOrgPolicyR\torgPolicy\x12)\n" +
+	"\x10connects_through\x18\t \x01(\tR\x0fconnectsThrough\x12'\n" +
+	"\x0frequired_scopes\x18\n" +
+	" \x03(\tR\x0erequiredScopes\"s\n" +
 	"\x14IntegrationOrgPolicy\x12\x18\n" +
 	"\aallowed\x18\x01 \x01(\bR\aallowed\x12\x1a\n" +
 	"\benforced\x18\x02 \x01(\bR\benforced\x12%\n" +

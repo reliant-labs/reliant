@@ -9,18 +9,18 @@ import (
 	"strings"
 
 	"go.temporal.io/sdk/activity"
-	"go.temporal.io/sdk/temporal"
 	structpb "google.golang.org/protobuf/types/known/structpb"
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	cfgpkg "github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/featuregate"
+	"github.com/reliant-labs/reliant/internal/integrations/catalog"
 	"github.com/reliant-labs/reliant/internal/llm/tools"
 	"github.com/reliant-labs/reliant/internal/models/message"
 	"github.com/reliant-labs/reliant/internal/toolexec"
+	"github.com/reliant-labs/reliant/internal/toolinput"
 	"github.com/reliant-labs/reliant/internal/workflow/model"
-	activitytypes "github.com/reliant-labs/reliant/internal/workflow/runtime/activities/types"
 	"github.com/reliant-labs/reliant/internal/workflow/runtime/schema"
 )
 
@@ -51,6 +51,9 @@ type InvokeToolActivity struct {
 	gate featuregate.Gate
 	// entitlements keeps the gate's answers briefly (entitledFeatures).
 	entitlements *entitlementCache
+	// catalog names the agent-only integration tools a node may not run;
+	// nil is the embedded catalog.
+	catalog *catalog.Catalog
 }
 
 // WithFeatureGate wires the gate a node naming a feature-gated tool is
@@ -59,6 +62,13 @@ func (a *InvokeToolActivity) WithFeatureGate(g featuregate.Gate) *InvokeToolActi
 	a.gate = g
 	a.entitlements = newEntitlementCache(nil)
 	return a
+}
+
+func (a *InvokeToolActivity) integrationCatalog() *catalog.Catalog {
+	if a.catalog != nil {
+		return a.catalog
+	}
+	return catalog.MustBuiltin()
 }
 
 // NewInvokeToolActivity creates a new InvokeToolActivity.
@@ -169,11 +179,16 @@ func (a *InvokeToolActivity) Execute(ctx context.Context, input ActivityInput) (
 	// plain error it was retried, then paused the run, and an unattended run
 	// self-resumed into it for 33 minutes before giving up (prod 23295ad3).
 	// Benign: the workflow is the user's, not a platform fault.
+	//
+	// An agent-only integration tool (MCP-derived) is refused by name first:
+	// it is an agent tool by design, never a step, whatever the opt-in says.
+	if refusal, ok := a.integrationCatalog().AgentOnlyTool(toolName); ok {
+		return nil, stepConfigFailed(fmt.Sprintf("invoke_tool node %s: %v", rtx.StepID, refusal))
+	}
 	if !tools.IsNodeExposedTool(toolName) {
-		return nil, temporal.NewApplicationErrorWithOptions(fmt.Sprintf(
+		return nil, stepConfigFailed(fmt.Sprintf(
 			"invoke_tool node %s: tool %q is not exposed as a node; exposed tools: %v",
-			rtx.StepID, toolName, nodeExposedToolNames()), activitytypes.StepConfigFailedErrType,
-			temporal.ApplicationErrorOptions{NonRetryable: true, Category: temporal.ApplicationErrorCategoryBenign})
+			rtx.StepID, toolName, nodeExposedToolNames()))
 	}
 
 	// A feature-gated tool runs only for an owner the gate entitles.
@@ -313,6 +328,9 @@ func structuredToolData(metadata string) *structpb.Struct {
 	if err := json.Unmarshal([]byte(metadata), &parsed); err != nil {
 		return nil
 	}
+	// A paused call's input_required carries opaque request_state, which
+	// belongs in workflow state only and never in nodes.<id>.data.
+	delete(parsed, toolinput.MetadataKey)
 	data, err := structpb.NewStruct(parsed)
 	if err != nil {
 		return nil

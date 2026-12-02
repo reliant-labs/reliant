@@ -14,12 +14,14 @@ import (
 )
 
 // Auth kinds a ConnectionSpec can declare. They are also the auth_kind a
-// connection row records (delegated excepted: it never has a row).
+// connection row records, with two exceptions: delegated never has a row, and
+// an mcp_oauth connection is recorded (and listed) as oauth2, the grant it is.
 const (
 	AuthOAuth2    = "oauth2"
 	AuthAPIKey    = "api_key"
 	AuthBasic     = "basic"
 	AuthDelegated = "delegated"
+	AuthMcpOAuth  = "mcp_oauth"
 )
 
 // The values each enum-like field of the manifest may take. The validators
@@ -32,6 +34,12 @@ var (
 	RevokeClientAuths   = []string{"none", "basic"}
 	RevokeTokenLocation = []string{"form", "json", "query", "bearer"}
 	ProbeMethods        = []string{"GET", "POST"}
+	// McpOAuthResources are the values of mcp_oauth.resource: send RFC 8707
+	// resource=<mcp.url> (the default), or omit it.
+	McpOAuthResources = []string{"send", "omit"}
+	// McpOAuthClientRegistrations are the client identity sources of
+	// mcp_oauth.client_registration; this order is the default.
+	McpOAuthClientRegistrations = []string{"preregistered", "cimd", "dcr"}
 )
 
 // ExecutorPrefix marks an action implemented by a registered Go function.
@@ -77,6 +85,8 @@ func AuthKind(a *reliantv1.AuthMethod) string {
 		return AuthBasic
 	case *reliantv1.AuthMethod_Delegated:
 		return AuthDelegated
+	case *reliantv1.AuthMethod_McpOauth:
+		return AuthMcpOAuth
 	}
 	return ""
 }
@@ -365,6 +375,11 @@ func validateConnection(conn *reliantv1.ConnectionSpec, trust Trust) (allowed ma
 			return nil, false, fmt.Errorf("allow_any_public_host takes no base_url, connection_params or probe")
 		}
 	}
+	if u := conn.GetUse(); u != nil {
+		if err := validateConnectionUse(u, conn); err != nil {
+			return nil, false, err
+		}
+	}
 	if conn.GetAuthOptional() && len(conn.GetAuth()) == 0 {
 		return nil, false, fmt.Errorf("connection.auth_optional needs at least one connection.auth method")
 	}
@@ -375,7 +390,7 @@ func validateConnection(conn *reliantv1.ConnectionSpec, trust Trust) (allowed ma
 		where := fmt.Sprintf("connection.auth[%d]", i)
 		kind := AuthKind(a)
 		if kind == "" {
-			return nil, false, fmt.Errorf("%s: exactly one of oauth2, api_key, basic or delegated is required", where)
+			return nil, false, fmt.Errorf("%s: exactly one of oauth2, api_key, basic, delegated or mcp_oauth is required", where)
 		}
 		if seen[kind] {
 			return nil, false, fmt.Errorf("%s: %s is declared twice", where, kind)
@@ -405,14 +420,25 @@ func validateConnection(conn *reliantv1.ConnectionSpec, trust Trust) (allowed ma
 			if !BrokerPattern.MatchString(a.GetDelegated().GetBroker()) {
 				return nil, false, fmt.Errorf("%s.delegated.broker %q must match %s", where, a.GetDelegated().GetBroker(), BrokerPattern)
 			}
+		case AuthMcpOAuth:
+			hasOAuth = true
+			if conn.GetAllowAnyPublicHost() {
+				return nil, false, fmt.Errorf("%s: mcp_oauth cannot be combined with allow_any_public_host", where)
+			}
+			if err := validateMcpOAuthMethod(a.GetMcpOauth()); err != nil {
+				return nil, false, fmt.Errorf("%s.mcp_oauth.%w", where, err)
+			}
 		}
+	}
+	if conn.GetProbe().GetMcpTool() != "" && !seen[AuthMcpOAuth] {
+		return nil, false, fmt.Errorf("connection.probe.mcp_tool needs an mcp_oauth auth method")
 	}
 	if conn.GetProbe() != nil {
 		if err := validateProbe(conn.GetProbe(), conn, params, allowed); err != nil {
 			return nil, false, err
 		}
 	} else if hasOAuth {
-		return nil, false, fmt.Errorf("connection.probe is required with oauth2: it names the account a new connection acts as")
+		return nil, false, fmt.Errorf("connection.probe is required with oauth2 and mcp_oauth: it names the account a new connection acts as")
 	}
 	return allowed, templatedBase, nil
 }
@@ -424,10 +450,8 @@ func validateOAuth2(o *reliantv1.OAuth2Auth, params map[string]bool) error {
 	if _, err := checkCatalogURL(o.GetTokenUrl(), params); err != nil {
 		return fmt.Errorf("token_url: %w", err)
 	}
-	for i, s := range o.GetScopes() {
-		if s == "" || strings.ContainsAny(s, " ,\t\r\n") {
-			return fmt.Errorf("scopes[%d] %q must be one non-empty scope", i, s)
-		}
+	if err := validateScopes(o.GetScopes()); err != nil {
+		return err
 	}
 	if err := checkOneOf("scope_separator", o.GetScopeSeparator(), ScopeSeparators); err != nil {
 		return err
@@ -440,13 +464,8 @@ func validateOAuth2(o *reliantv1.OAuth2Auth, params map[string]bool) error {
 			return fmt.Errorf("sender_id: %w", err)
 		}
 	}
-	for k, v := range o.GetAuthorizeParams() {
-		if reservedAuthorizeParams[k] {
-			return fmt.Errorf("authorize_params: %q is set by the flow itself", k)
-		}
-		if k == "" || strings.ContainsAny(k+v, "\r\n") {
-			return fmt.Errorf("authorize_params: %q is not a valid parameter", k)
-		}
+	if err := checkAuthorizeParams(o.GetAuthorizeParams()); err != nil {
+		return err
 	}
 	if r := o.GetRevoke(); r != nil {
 		if _, err := checkCatalogURL(r.GetUrl(), params, "client_id"); err != nil {
@@ -466,6 +485,108 @@ func validateOAuth2(o *reliantv1.OAuth2Auth, params map[string]bool) error {
 		}
 		if r.GetTokenParam() != "" && !QueryNamePattern.MatchString(r.GetTokenParam()) {
 			return fmt.Errorf("revoke.token_param %q is not a valid parameter name", r.GetTokenParam())
+		}
+	}
+	return nil
+}
+
+// checkAuthorizeParams applies the refusals every OAuth method's
+// authorize_params share.
+func checkAuthorizeParams(params map[string]string) error {
+	for k, v := range params {
+		if reservedAuthorizeParams[k] {
+			return fmt.Errorf("authorize_params: %q is set by the flow itself", k)
+		}
+		if k == "" || strings.ContainsAny(k+v, "\r\n") {
+			return fmt.Errorf("authorize_params: %q is not a valid parameter", k)
+		}
+	}
+	return nil
+}
+
+// validateScopes refuses a scope list entry that is not exactly one scope.
+func validateScopes(scopes []string) error {
+	for i, s := range scopes {
+		if s == "" || strings.ContainsAny(s, " ,\t\r\n") {
+			return fmt.Errorf("scopes[%d] %q must be one non-empty scope", i, s)
+		}
+	}
+	return nil
+}
+
+// validateConnectionUse checks a shared connection's own fields; LoadFS
+// checks that use.integration names a loaded oauth2 manifest
+// (CheckConnectionUses).
+func validateConnectionUse(u *reliantv1.ConnectionUse, conn *reliantv1.ConnectionSpec) error {
+	if len(conn.GetAuth()) > 0 {
+		return fmt.Errorf("connection.use and connection.auth are mutually exclusive: an integration connects through another's grant or declares its own")
+	}
+	if conn.GetAllowAnyPublicHost() {
+		return fmt.Errorf("connection.use cannot be combined with allow_any_public_host")
+	}
+	if !IDPattern.MatchString(u.GetIntegration()) {
+		return fmt.Errorf("connection.use.integration %q must be an integration id (%s)", u.GetIntegration(), IDPattern)
+	}
+	if len(u.GetScopes()) == 0 {
+		return fmt.Errorf("connection.use.scopes is required: what this integration needs on the %s grant", u.GetIntegration())
+	}
+	if err := validateScopes(u.GetScopes()); err != nil {
+		return fmt.Errorf("connection.use.%w", err)
+	}
+	return nil
+}
+
+// validateMcpOAuthMethod checks an mcp_oauth method's own fields; its errors
+// start with the field name, for the caller to prefix the path.
+// validateMcpOAuth checks what the method needs from the rest of the
+// manifest.
+func validateMcpOAuthMethod(o *reliantv1.McpOAuthAuth) error {
+	if err := validateScopes(o.GetScopes()); err != nil {
+		return err
+	}
+	if as := o.GetAuthorizationServer(); as != "" {
+		if tmpl.HasExpr(as) {
+			return fmt.Errorf("authorization_server must be a literal URL, not templated")
+		}
+		if _, err := parseHTTPS(as); err != nil {
+			return fmt.Errorf("authorization_server: %w", err)
+		}
+	}
+	if err := checkOneOf("resource", o.GetResource(), McpOAuthResources); err != nil {
+		return err
+	}
+	seen := map[string]bool{}
+	for i, c := range o.GetClientRegistration() {
+		if err := checkOneOf(fmt.Sprintf("client_registration[%d]", i), c, McpOAuthClientRegistrations); err != nil {
+			return err
+		}
+		if c == "" || seen[c] {
+			return fmt.Errorf("client_registration[%d] %q must name a source, each once", i, c)
+		}
+		seen[c] = true
+	}
+	if _, ok := o.GetAuthorizeParams()["resource"]; ok {
+		return fmt.Errorf(`authorize_params: "resource" is set by the flow itself (see mcp_oauth.resource)`)
+	}
+	return checkAuthorizeParams(o.GetAuthorizeParams())
+}
+
+// validateMcpOAuth applies the mcp_oauth rules that reach outside the
+// connection: the method needs a curated manifest with an mcp block, and a
+// probe's mcp_tool must be in its snapshot.
+func validateMcpOAuth(m *reliantv1.IntegrationManifest, trust Trust) error {
+	conn := m.GetConnection()
+	if _, ok := Method(conn, AuthMcpOAuth); ok {
+		if trust != TrustCurated {
+			return fmt.Errorf("connection.auth: mcp_oauth may only be declared by curated integrations")
+		}
+		if m.GetMcp() == nil {
+			return fmt.Errorf("connection.auth: mcp_oauth needs an mcp block, whose url is the server it signs in to")
+		}
+	}
+	if tool := conn.GetProbe().GetMcpTool(); tool != "" {
+		if _, ok := McpSnapshotTool(m, tool); !ok {
+			return fmt.Errorf("connection.probe.mcp_tool %q is not a tool in mcp.snapshot", tool)
 		}
 	}
 	return nil
@@ -512,8 +633,14 @@ func validateProbe(p *reliantv1.IdentityProbe, conn *reliantv1.ConnectionSpec, p
 	if err := checkOneOf("connection.probe.method", p.GetMethod(), ProbeMethods); err != nil {
 		return err
 	}
-	if (p.GetUrl() == "") == (p.GetPath() == "") {
-		return fmt.Errorf("connection.probe needs exactly one of url or path")
+	if p.GetMcpTool() != "" {
+		// The probe calls the tool with no arguments; ok, external_id and
+		// label read its result.
+		if p.GetUrl() != "" || p.GetPath() != "" || p.GetMethod() != "" || len(p.GetHeaders()) > 0 {
+			return fmt.Errorf("connection.probe.mcp_tool takes no url, path, method or headers")
+		}
+	} else if (p.GetUrl() == "") == (p.GetPath() == "") {
+		return fmt.Errorf("connection.probe needs exactly one of url or path (or mcp_tool)")
 	}
 	if p.GetPath() != "" {
 		if conn.GetBaseUrl() == "" {
@@ -527,7 +654,7 @@ func validateProbe(p *reliantv1.IdentityProbe, conn *reliantv1.ConnectionSpec, p
 				return fmt.Errorf("connection.probe.path: only declared {{ connection.params.<name> }} may be interpolated, not %s", seg)
 			}
 		}
-	} else {
+	} else if p.GetUrl() != "" {
 		host, err := checkCatalogURL(p.GetUrl(), params)
 		if err != nil {
 			return fmt.Errorf("connection.probe.url: %w", err)

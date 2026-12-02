@@ -164,6 +164,10 @@ type OAuthFlow struct {
 	// OrgID is the organization the flow connects for (an org-owned
 	// connection), or "" for the user's own.
 	OrgID string
+	// ClientRegistrationID is the OAuthClientRegistration an mcp_oauth flow
+	// started with, so Complete exchanges the code with that client; "" for
+	// every other flow.
+	ClientRegistrationID string
 }
 
 // ConnectionUpdate is what a successful (re)authorization writes onto an

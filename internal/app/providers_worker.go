@@ -48,6 +48,9 @@ import (
 	"github.com/reliant-labs/reliant/internal/integrations/credwire"
 	"github.com/reliant-labs/reliant/internal/integrations/ghaccess"
 	"github.com/reliant-labs/reliant/internal/integrations/httpaction"
+
+	// Registers go:mcp, which the boot check below proves.
+	_ "github.com/reliant-labs/reliant/internal/integrations/mcpaction"
 	"github.com/reliant-labs/reliant/internal/integrations/webhook"
 	"github.com/reliant-labs/reliant/internal/integrations/writeledger"
 	"github.com/reliant-labs/reliant/internal/launch"
@@ -232,9 +235,9 @@ func checkExecutors() error {
 // secrets, and the only one besides the api-server that writes them (on
 // refresh).
 func newWorkerConnectionResolver(repo *db.Repo, vaultStore connectionvault.Service, keys vault.Service, clients connections.OAuthClients) (*connections.Resolver, error) {
-	providers, err := connections.ProvidersFromCatalog(catalog.MustBuiltin().Manifests(), clients)
+	providers, err := newConnectionRegistry(catalog.MustBuiltin().Manifests(), repo, keys, clients)
 	if err != nil {
-		return nil, fmt.Errorf("connections: %w", err)
+		return nil, err
 	}
 	tokens := connections.NewTokenSource(vaultStore, keys, providers, nil)
 	return connections.NewResolver(connections.ResolverDeps{Owners: connections.NewOwners(repo.ORM()), Runs: store.NewWorkflowExtStore(repo.ORM()), Store: vaultStore, Tokens: tokens}), nil

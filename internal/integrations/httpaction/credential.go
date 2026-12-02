@@ -180,6 +180,7 @@ func (r *Runner) RunAuthenticated(ctx context.Context, m *reliantv1.IntegrationM
 }
 
 func (r *Runner) runAuthenticated(ctx context.Context, m *reliantv1.IntegrationManifest, a *reliantv1.ActionSpec, params map[string]any, src CredentialSource, site CallSite) (*Result, error) {
+	ctx = withCallSite(ctx, site)
 	// The run's org may not allow this integration at all: refused before
 	// any credential is chosen, so no way of authenticating gets around it.
 	if gate, ok := src.(IntegrationGate); ok && site.RunID != "" {
@@ -194,7 +195,9 @@ func (r *Runner) runAuthenticated(ctx context.Context, m *reliantv1.IntegrationM
 	}
 	ref, _ := params[ConnectionParam].(string)
 	conn := m.GetConnection()
-	needs := len(conn.GetAuth()) > 0
+	// A `use` consumer (google_docs) declares no auth of its own: it is
+	// authenticated through the owning integration's connection.
+	needs := len(conn.GetAuth()) > 0 || conn.GetUse() != nil
 	switch {
 	case !needs && ref != "":
 		return nil, &CredentialError{Code: CodeInvalidArgument, Message: fmt.Sprintf("%s/%s does not accept a connection", m.GetId(), a.GetId())}
@@ -299,6 +302,35 @@ func scrubResult(cred Credential, res *Result) {
 		}
 	}
 }
+
+// scrubError removes the credential from err's text. A *CredentialError in
+// err's chain survives as a scrubbed copy (Code and Reason kept, Message and
+// cause scrubbed), so a caller can still branch on needs_reauth or
+// missing_scopes; nothing of the original, unscrubbed error is kept.
+func scrubError(cred Credential, err error) error {
+	var ce *CredentialError
+	if !errors.As(err, &ce) {
+		return errors.New(cred.Scrub(err.Error()))
+	}
+	clean := &CredentialError{Code: ce.Code, Reason: ce.Reason, Message: cred.Scrub(ce.Message)}
+	if ce.Err != nil {
+		// The cause's text only: it decides ErrorClass by being present.
+		clean.Err = errors.New(cred.Scrub(ce.Err.Error()))
+	}
+	if err == error(ce) {
+		return clean
+	}
+	return &scrubbedError{msg: cred.Scrub(err.Error()), credErr: clean}
+}
+
+// scrubbedError is an error wrapping a CredentialError, with both scrubbed.
+type scrubbedError struct {
+	msg     string
+	credErr *CredentialError
+}
+
+func (e *scrubbedError) Error() string { return e.msg }
+func (e *scrubbedError) Unwrap() error { return e.credErr }
 
 // Attributing is a Credential that speaks as someone other than the person
 // whose automation this is, and so must say whose it is: what the GitHub App's

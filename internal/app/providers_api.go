@@ -616,9 +616,14 @@ type APIConnectionsDeps struct {
 //
 //forge:root-only api
 func NewAPIConnections(d APIConnectionsDeps) (*APIConnections, error) {
-	providers, err := connections.ProvidersFromCatalog(catalog.MustBuiltin().Manifests(), d.Integrations.Webhooks.OAuthClients)
+	return buildAPIConnections(d, catalog.MustBuiltin().Manifests())
+}
+
+// buildAPIConnections is NewAPIConnections over the catalog ms.
+func buildAPIConnections(d APIConnectionsDeps, ms []*reliantv1.IntegrationManifest) (*APIConnections, error) {
+	providers, err := newConnectionRegistry(ms, d.DB, d.Vault, d.Integrations.Webhooks.OAuthClients)
 	if err != nil {
-		return nil, fmt.Errorf("connections: %w", err)
+		return nil, err
 	}
 	store := d.ConnectionVault
 	tokens := connections.NewTokenSource(store, d.Vault, providers, nil)
