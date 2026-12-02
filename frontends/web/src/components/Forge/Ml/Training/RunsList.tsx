@@ -29,6 +29,7 @@ import {
   MlTable,
   mlHref,
   num,
+  orNotCollected,
   Panel,
   Sparkline,
   SubjectLink,
@@ -79,8 +80,8 @@ function RunsListBody({ runs, experiments }: { runs: readonly MlRun[]; experimen
         items={[
           { label: "Active runs", value: kpis.activeRuns, sub: kpis.queuedRuns ? `${kpis.queuedRuns} queued` : "none queued", hero: true },
           { label: "GPUs in use", value: kpis.gpusInUse, sub: "held by running attempts" },
-          { label: "Goodput (active)", value: fmtPct(kpis.goodput), sub: "productive share of GPU time" },
-          { label: "Last 24h", value: fmtGpuHours(kpis.gpuHours24h), sub: fmtUsd(kpis.usd24h) },
+          { label: "Goodput (active)", value: orNotCollected(kpis.goodput, fmtPct), sub: "productive share of GPU time" },
+          { label: "Last 24h", value: fmtGpuHours(kpis.gpuHours24h), sub: has(kpis.usd24h) ? fmtUsd(kpis.usd24h) : "$ not collected: no price sheet" },
           { label: "Failures · 7d", value: kpis.failures7d, tone: kpis.failures7d ? "warning" : undefined, sub: `${kpis.restarts7d} restarts` },
         ]}
       />
@@ -180,7 +181,7 @@ function useRunColumns(picked: readonly string[], toggle: (id: string) => void, 
             {r.name}
           </MlLink>
           <span className="text-meta text-ink-muted">
-            {r.owner} · {fmtAgo(tsMs(r.createdAt), now).replace(" ago", "")}
+            {[r.owner, fmtAgo(tsMs(r.createdAt), now).replace(" ago", "")].filter(Boolean).join(" · ")}
             {r.sweepId ? ` · ${r.sweepId} t${r.trial}` : ""}
             {r.launchedVia === "observed" ? " · observed" : ""}
           </span>
@@ -217,7 +218,8 @@ function useRunColumns(picked: readonly string[], toggle: (id: string) => void, 
               <span className="text-ink-muted">/{fmtStep(r.totalSteps)}</span>
             </span>
             <span className="text-meta text-ink-muted">
-              {r.currentPhaseKey} · {fmtCompact(r.tokensSeen)} tok
+              {r.currentPhaseKey}
+              {num(r.tokensSeen) > 0 ? ` · ${fmtCompact(r.tokensSeen)} tok` : ""}
             </span>
           </div>
         ) : (
@@ -228,7 +230,7 @@ function useRunColumns(picked: readonly string[], toggle: (id: string) => void, 
     },
     { key: "eta", header: "ETA", numeric: true, sort: (r) => r.etaSeconds ?? Infinity, render: (r) => (r.etaSeconds !== undefined ? fmtDuration(r.etaSeconds) : <span className="text-ink-muted">—</span>) },
     { key: "gpus", header: "GPUs", numeric: true, sort: (r) => r.accelerators, render: (r) => <span title={r.acceleratorProduct}>{r.accelerators}×{shortProduct(r.acceleratorProduct)}</span> },
-    { key: "goodput", header: "Goodput", numeric: true, sort: (r) => (has(r.goodput) ? r.goodput : -1), render: (r) => fmtPct(r.goodput) },
+    { key: "goodput", header: "Goodput", numeric: true, sort: (r) => (has(r.goodput) ? r.goodput : -1), render: (r) => (has(r.goodput) ? fmtPct(r.goodput) : <NotCollected />) },
     {
       key: "cost",
       header: "Cost",
@@ -241,7 +243,7 @@ function useRunColumns(picked: readonly string[], toggle: (id: string) => void, 
             <span className="text-meta text-ink-muted">{fmtGpuHours(r.cost.gpuHours)}</span>
           </div>
         ) : (
-          <span className="text-ink-muted">—</span>
+          <NotCollected />
         ),
     },
     {
@@ -262,7 +264,10 @@ function useRunColumns(picked: readonly string[], toggle: (id: string) => void, 
   ];
 }
 
-const shortProduct = (p: string) => (p.includes("H100") ? "H100" : p.includes("A100") ? "A100" : p.includes("L4") ? "L4" : p);
+const shortProduct = (p: string) => (p.includes("H100") ? "H100" : p.includes("A100") ? "A100" : p.includes("L4") ? "L4" : p === "nvidia.com/gpu" ? "GPU" : p);
+
+/** A figure the cluster does not report (an observed run has no cost or goodput). */
+const NotCollected = () => <span className="text-ink-muted">not collected</span>;
 
 /** Phases as a strip over the run's lifetime, one segment per attempt (each a link to it), a ✕ where one failed. */
 function MiniGantt({ run, now }: { run: MlRun; now: number }) {

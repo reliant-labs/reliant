@@ -101,7 +101,7 @@ export function OverviewTab({ scope }: { scope: RunScope }) {
               </ul>
             </div>
           ) : (
-            <EmptyNote>Nothing allocated yet.</EmptyNote>
+            <EmptyNote>{tsMs(run.startedAt) !== null ? "Not collected: the cluster reports no GPU-time breakdown for this run." : "Nothing allocated yet."}</EmptyNote>
           )}
         </Panel>
 

@@ -1,0 +1,67 @@
+{
+  "runs": [
+    {
+      "id": "4b1f0c2e-7a51-4d0e-9a3c-2f6a1c9d8e01",
+      "name": "mnist-ddp",
+      "project": "ml-training",
+      "state": "ML_RUN_STATE_RUNNING",
+      "createdAt": "2026-11-26T10:00:00Z",
+      "startedAt": "2026-11-26T10:00:20Z",
+      "currentPhaseKey": "train",
+      "step": "840",
+      "totalSteps": "1000",
+      "accelerators": 2,
+      "acceleratorProduct": "nvidia.com/gpu",
+      "goodput": "NaN",
+      "restarts": 1,
+      "phases": [
+        {
+          "key": "train",
+          "kind": "ML_PHASE_KIND_CUSTOM",
+          "label": "train",
+          "state": "ML_PHASE_STATE_RUNNING",
+          "clusterId": "ml-training-e2e",
+          "queueId": "team-a",
+          "orchestrator": "TrainJob",
+          "startedAt": "2026-11-26T10:00:20Z",
+          "step": "840",
+          "totalSteps": "1000",
+          "attempts": [
+            {
+              "n": 1,
+              "state": "ML_PHASE_STATE_FAILED",
+              "endReason": "ML_ATTEMPT_END_REASON_UNKNOWN",
+              "endDetail": "pod mnist-ddp-node-0-1-x7k2p deleted (exit 137)",
+              "queuedAt": "2026-11-26T10:00:00Z",
+              "admittedAt": "2026-11-26T10:00:05Z",
+              "runningAt": "2026-11-26T10:00:20Z",
+              "endedAt": "2026-11-26T10:10:00Z",
+              "startStep": "0",
+              "endStep": "520",
+              "stepsLost": "20",
+              "worldSize": 2
+            },
+            {
+              "n": 2,
+              "state": "ML_PHASE_STATE_RUNNING",
+              "queuedAt": "2026-11-26T10:10:00Z",
+              "admittedAt": "2026-11-26T10:10:00Z",
+              "runningAt": "2026-11-26T10:10:40Z",
+              "startStep": "500",
+              "endStep": "840",
+              "resumedFromCheckpointId": "4b1f0c2e-7a51-4d0e-9a3c-2f6a1c9d8e01/train/500",
+              "worldSize": 2
+            }
+          ],
+          "worldSize": 2,
+          "goodput": "NaN"
+        }
+      ],
+      "clusterIds": ["ml-training-e2e"],
+      "launchedVia": "observed",
+      "orchestrator": "TrainJob",
+      "clusterId": "ml-training-e2e",
+      "acceleratorCount": 2
+    }
+  ]
+}

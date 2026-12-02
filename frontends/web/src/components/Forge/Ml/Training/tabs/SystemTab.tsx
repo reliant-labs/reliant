@@ -128,6 +128,8 @@ function SystemBody({ scope, ranks, attemptSubject, view, onRank }: { scope: Run
   const straggler = ranks.find((r) => r.rank === stragglerRank) ?? null;
   const since = firstCrossing(slowSeries.find((s) => s.group === `rank ${stragglerRank}`), 0.3);
   const aggSeries = agg.data?.kind === "ok" ? agg.data.data.series : undefined;
+  // No per-rank data at all (an observed job without the SDK): a straggler can be neither named nor ruled out.
+  const rankData = ranks.length > 0 || slowSeries.length > 0;
 
   const commShare = ranks.length ? ranks.reduce((s, r) => s + r.commExposedMsP50, 0) / Math.max(1, ranks.reduce((s, r) => s + r.stepTimeMsP50, 0)) : NaN;
   const commMs = ranks.length ? ranks.reduce((s, r) => s + r.commExposedMsP50, 0) / ranks.length : NaN;
@@ -140,9 +142,9 @@ function SystemBody({ scope, ranks, attemptSubject, view, onRank }: { scope: Run
         items={[
           {
             label: "Straggler",
-            value: stragglerRank === null ? "None" : `rank ${stragglerRank}`,
+            value: stragglerRank === null ? (rankData ? "None" : "not collected") : `rank ${stragglerRank}`,
             tone: stragglerRank !== null && (straggler?.straggler || slowRank.includes(stragglerRank)) ? "warning" : undefined,
-            sub: straggler ? `${shortNode(straggler.nodeId)} · GPU ${straggler.deviceIndex}${straggler.stragglerReason ? ` · ${straggler.stragglerReason}` : ""}` : "every rank within 5% of the median",
+            sub: straggler ? `${shortNode(straggler.nodeId)} · GPU ${straggler.deviceIndex}${straggler.stragglerReason ? ` · ${straggler.stragglerReason}` : ""}` : rankData ? "every rank within 5% of the median" : "no per-rank step timers",
             hero: true,
           },
           { label: "SM active (mean)", value: fmtUnit(lastValue(byKey(aggSeries, "system/sm_active")), "ratio"), sub: `GPU util ${fmtUnit(lastValue(byKey(aggSeries, "system/gpu_util")), "ratio")} (counts NCCL spin)` },
@@ -155,7 +157,7 @@ function SystemBody({ scope, ranks, attemptSubject, view, onRank }: { scope: Run
         <Grid cols={2}>
           <RankHeatmap subject={attemptSubject} range={range} ranks={ranks} straggler={stragglerRank} selected={scope.rank} onRank={onRank} />
           <div className="space-y-4">
-            <StragglerPanel scope={scope} rank={stragglerRank} detail={straggler} since={since} />
+            <StragglerPanel scope={scope} rank={stragglerRank} detail={straggler} since={since} rankData={rankData} />
             <StepTime subject={attemptSubject} range={range} />
           </div>
         </Grid>
@@ -163,7 +165,7 @@ function SystemBody({ scope, ranks, attemptSubject, view, onRank }: { scope: Run
         <>
           <NodeMultiples subject={attemptSubject} range={range} hotNode={straggler?.nodeId} />
           <Grid cols={2}>
-            <StragglerPanel scope={scope} rank={stragglerRank} detail={straggler} since={since} />
+            <StragglerPanel scope={scope} rank={stragglerRank} detail={straggler} since={since} rankData={rankData} />
             <StepTime subject={attemptSubject} range={range} />
           </Grid>
         </>
@@ -222,10 +224,17 @@ function RankHeatmap({ subject, range, ranks, straggler, selected, onRank }: { s
   );
 }
 
-function StragglerPanel({ scope, rank, detail, since }: { scope: RunScope; rank: number | null; detail: MlRank | null; since: number | null }) {
+function StragglerPanel({ scope, rank, detail, since, rankData = true }: { scope: RunScope; rank: number | null; detail: MlRank | null; since: number | null; rankData?: boolean }) {
   const attempt = attemptOfScope(scope);
   const rankSubject = rank !== null && attempt && scope.phase ? { kind: MlSubjectKind.RANK, id: `${scope.run.id}/${scope.phase.key}/${attempt.n}/${rank}`, label: `rank ${rank}` } : null;
   const series = useMlSeries(rankSubject ?? { kind: MlSubjectKind.RUN, id: scope.run.id }, STRAGGLER_KEYS, { enabled: !!rankSubject, range: scopeRange(scope) });
+  if (!rankSubject && !rankData) {
+    return (
+      <Panel title="Straggler" testId="ml-system-straggler">
+        <p className="text-ui text-ink-muted">Not collected: this attempt reports no per-rank step timers, so a straggler can be neither named nor ruled out.</p>
+      </Panel>
+    );
+  }
   if (!rankSubject) {
     return (
       <Panel title="Straggler" testId="ml-system-straggler">
@@ -321,7 +330,8 @@ function NodeMultiples({ subject, range, hotNode }: { subject: { kind: MlSubject
 function AllocationPanel({ scope, series }: { scope: RunScope; series: readonly MlSeries[] | undefined }) {
   const attempt = attemptOfScope(scope);
   const product = scope.run.acceleratorProduct;
-  const hbmGb = product.includes("40GB") ? 40 : product.includes("24GB") ? 24 : 80;
+  // HBM per GPU from the product name; a generic resource name (nvidia.com/gpu) says nothing, so the total stays unknown.
+  const hbmGb = product.includes("40GB") ? 40 : product.includes("24GB") ? 24 : /80GB|H100|A100/.test(product) ? 80 : null;
   const v = (k: string) => lastValue(byKey(series, k));
   const used = v("system/gpu_mem_used_gb");
   const memAlloc = series?.find((s) => s.key === "memory/allocated_gb" && (s.stat === "p50" || !s.stat));
@@ -332,8 +342,8 @@ function AllocationPanel({ scope, series }: { scope: RunScope; series: readonly 
     { label: "SM active", value: "work actually on the SMs", meter: <Meter ratio={v("system/sm_active")} /> },
     {
       label: "GPU memory",
-      value: `${fmtUnit(used, "GB")} used of ${hbmGb} GB · torch allocated ${fmtUnit(lastValue(memAlloc), "GB")}, reserved ${fmtUnit(lastValue(memRes), "GB")}`,
-      meter: <Meter ratio={used !== null ? used / hbmGb : null} />,
+      value: `${fmtUnit(used, "GB")} used${hbmGb ? ` of ${hbmGb} GB` : ""} · torch allocated ${fmtUnit(lastValue(memAlloc), "GB")}, reserved ${fmtUnit(lastValue(memRes), "GB")}`,
+      meter: <Meter ratio={used !== null && hbmGb ? used / hbmGb : null} />,
     },
     { label: "Host CPU", value: "dataloader workers, NCCL proxy", meter: <Meter ratio={v("system/host_cpu")} /> },
     { label: "Host memory", value: `/dev/shm ${fmtUnit(v("system/shm_used_gb"), "GB")} used`, meter: <Meter ratio={v("system/host_mem")} /> },
