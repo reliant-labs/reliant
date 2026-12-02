@@ -82,13 +82,20 @@ func TestCRMSyncTemplate(t *testing.T) {
 	assert.Equal(t, []string{"ack_gtm_crm_sync", "list_gtm_crm_outbox", "plan_gtm_crm_setup", "resolve_gtm_crm_stage"}, gtm.RequiredTools(seed.Definition))
 	for _, s := range []string{"record_permission:read-write", "object_configuration:read-write", "note:read-write", "user_management:read",
 		"reliant forge env secret allow --env prod --workflow gtm-crm-sync --project <Reliant project id> ATTIO_SECRET",
-		"dedicated test org and CRM workspace", "one scheduled run (15 minutes)",
-		"intended active CRM member", "all mapped deal stages exist", "activity and deal stage in CRM",
-		"each canary outbox row is DONE", "credential non-disclosure", "cancel active runs",
-		"revoke the workflow's ATTIO_SECRET access", "Reconcile CRM against the recorded baseline",
-		"Do not blindly replay DONE rows"} {
+		// The rollout check and the rollback.
+		"single test contact", "turn the workflow and the CRM connector off",
+		"reliant forge env secret deny --env prod --workflow gtm-crm-sync --project <Reliant project id> ATTIO_SECRET"} {
 		assert.Contains(t, seed.DescriptionMD, s)
 	}
+	// Allowing the secret is a person's act, and only once the org has
+	// approved it: an agent tailoring the template must never run it.
+	allow := strings.Index(seed.DescriptionMD, "reliant forge env secret allow")
+	condition := strings.Index(seed.DescriptionMD, "Only once your organization has approved secret access for this workflow")
+	require.GreaterOrEqual(t, condition, 0)
+	assert.Less(t, condition, allow, "the condition comes before the command")
+	assert.Contains(t, seed.DescriptionMD[allow:], "an agent never runs it")
+	assert.Contains(t, seed.Definition, "Only once your organization has approved secret access for this workflow")
+	assert.Contains(t, seed.Definition, "an agent never runs it")
 
 	var doc map[string]any
 	require.NoError(t, yaml.Unmarshal([]byte(seed.Definition), &doc))

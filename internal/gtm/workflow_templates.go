@@ -72,20 +72,15 @@ var defaultWorkflowTemplates = []DefaultWorkflowTemplate{
 		NeedsMCP:      false,
 		NeedsMachine:  false,
 		RequiredTools: []string{"ack_gtm_crm_sync", "list_gtm_crm_outbox", "plan_gtm_crm_setup", "resolve_gtm_crm_stage"},
-		Version:       4,
+		Version:       5,
 		DescriptionMD: "Every 15 minutes, sets the org's CRM up once (the deal stages its CRM connector's stage map names, and the deals' owner, the workflow's owner_email input) " +
 			"and pushes the org's new contacts and accounts, sent emails, replies and deal stage moves to the CRM's REST API, each as the request the enabled HTTP CRM connector (GTM settings) renders. " +
 			"It runs with no model and no machine (no_machine). The CRM's API key is the hosted secret ATTIO_SECRET (environment control-plane/prod), sent only in the header of the requests this workflow's definition addresses; no step or model sees it. " +
 			"The key needs the scopes record_permission:read-write, object_configuration:read-write, note:read-write and user_management:read. " +
-			"An org owner or admin allows this workflow to use the secret once: reliant forge env secret allow --env prod --workflow gtm-crm-sync --project <Reliant project id> ATTIO_SECRET. " +
+			"Only once your organization has approved secret access for this workflow may an org owner or admin run reliant forge env secret allow --env prod --workflow gtm-crm-sync --project <Reliant project id> ATTIO_SECRET — an agent never runs it. " +
 			"Set owner_email when enabling it. The outbox is the org's, so link it to one campaign only. " +
-			"Before activation, inspect the entire org outbox: use a dedicated test org and CRM workspace with only one canary contact/account, one activity and one stage move queued; a campaign does not isolate the outbox. " +
-			"Record the existing CRM records and stages before allowing writes. After the host decision and explicit secret authorization, enable for one scheduled run (15 minutes), then disable the workflow before the next tick and wait for or cancel any active run. " +
-			"Verify setup resolves owner_email to the intended active CRM member and all mapped deal stages exist; check the canary contact/account, activity and deal stage in CRM, including the deal owner, with no duplicates or unrelated changes. " +
-			"In GTM, check each canary outbox row is DONE, contact/account CRM ids match CRM, and there are no FAILED, SKIPPED or unexpectedly PENDING rows. Inspect run inputs, outputs and logs for credential non-disclosure without copying the key into them. " +
-			"If anything is wrong or the run has not completed within 15 minutes, leave the workflow disabled, cancel active runs, disable the CRM connector and revoke the workflow's ATTIO_SECRET access; rotate the CRM token if exposure is suspected. " +
-			"Stopping access does not undo external writes. Reconcile CRM against the recorded baseline: correct owners/stages and records, remove only confirmed canary-created duplicates or activities, and reconcile GTM CRM ids and outbox acknowledgements before retrying FAILED/SKIPPED rows. " +
-			"Do not blindly replay DONE rows or delete shared stages. Correct the mapping/owner/authorization and repeat this bounded canary before enabling ongoing synchronization." + enableInProject,
+			"Before turning it on for good, enable it for one run with a single test contact, then check the person, the note and the deal in the CRM, and that the contact's rows show DONE in GTM. " +
+			"To stop it, turn the workflow and the CRM connector off, and revoke its secret: reliant forge env secret deny --env prod --workflow gtm-crm-sync --project <Reliant project id> ATTIO_SECRET." + enableInProject,
 		Definition: crmSyncYAML,
 	},
 	{
@@ -319,8 +314,9 @@ inputs:
     default: ""
     description: The CRM member who owns the deals GTM creates, by the email address they sign in to the CRM with. Setup refuses while it is empty.
 # The CRM's API key: a write-only secret of the hosted environment below,
-# sent only in the Authorization header of this workflow's requests. An org
-# owner or admin allows this workflow (by name) to use it, once:
+# sent only in the Authorization header of this workflow's requests.
+# Only once your organization has approved secret access for this workflow
+# may an org owner or admin allow it (by name), once — an agent never runs it:
 #   reliant forge env secret allow --env prod --workflow gtm-crm-sync --project <Reliant project id> ATTIO_SECRET
 secrets:
   ATTIO_SECRET:
