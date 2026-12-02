@@ -7,14 +7,68 @@ import (
 	"github.com/reliant-labs/forge/pkg/svcerr"
 
 	pb "github.com/reliant-labs/reliant/gen/reliant/engine/v1"
+	"github.com/reliant-labs/reliant/internal/store"
 )
 
-// ListRuns implements the ListRuns RPC.
-// FORGE_SCAFFOLD: implement business logic; remove this marker when done.
-// forge:gen unwired-stub symbol=engine_run.ListRuns
+const (
+	defaultPageSize = 50
+	maxPageSize     = 200
+)
+
+// ListRuns lists the runs the caller started through Engine in the org it
+// acts in (engine_runs), newest first, keyset-paged.
 func (s *Service) ListRuns(
 	ctx context.Context,
 	req *connect.Request[pb.ListRunsRequest],
 ) (*connect.Response[pb.ListRunsResponse], error) {
-	return nil, svcerr.Wrap(svcerr.ScaffoldStub("ListRuns"))
+	userID, orgID, err := s.admit(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if err := validate(req.Msg); err != nil {
+		return nil, err
+	}
+	limit := int(req.Msg.GetPageSize())
+	switch {
+	case limit <= 0:
+		limit = defaultPageSize
+	case limit > maxPageSize:
+		limit = maxPageSize
+	}
+	f := store.EngineRunFilters{
+		UserID:    userID,
+		OrgID:     orgID,
+		EndUser:   req.Msg.EndUser,
+		Workflows: req.Msg.GetWorkflow(),
+		Metadata:  req.Msg.GetMetadata(),
+		Limit:     limit,
+	}
+	for _, st := range req.Msg.GetStatus() {
+		ss, ok := protoStatusToStore[st]
+		if !ok {
+			return nil, svcerr.InvalidArgument("status must be a defined RunStatus other than UNSPECIFIED")
+		}
+		f.Statuses = append(f.Statuses, ss)
+	}
+	if tok := req.Msg.GetPageToken(); tok != "" {
+		cursor, ok := decodePageToken(tok)
+		if !ok {
+			return nil, svcerr.InvalidArgument("invalid page_token")
+		}
+		f.After = cursor
+	}
+
+	rows, more, err := s.deps.Records.ListEngineRuns(ctx, f)
+	if err != nil {
+		return nil, svcerr.WrapOr(err, svcerr.Internal("failed to list runs"))
+	}
+	resp := &pb.ListRunsResponse{Runs: make([]*pb.Run, 0, len(rows))}
+	for _, r := range rows {
+		resp.Runs = append(resp.Runs, runFromView(r))
+	}
+	if more && len(rows) > 0 {
+		last := rows[len(rows)-1]
+		resp.NextPageToken = encodePageToken(store.EngineRunCursor{CreatedAt: last.CreatedAt, RunID: last.RunID})
+	}
+	return connect.NewResponse(resp), nil
 }

@@ -40,6 +40,8 @@ const BY_KIND: Partial<Record<string, LearnSection>> = {
   events: "analytics",
   analytics: "analytics",
   "site-insights": "site-insights",
+  experiments: "experiments",
+  experiment: "experiments",
 };
 
 /** The Learn section of a console page, or undefined when it has none. */

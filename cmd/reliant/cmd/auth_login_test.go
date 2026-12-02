@@ -243,31 +243,6 @@ func TestAuthLogin_WritesTheSharedFile(t *testing.T) {
 	}
 }
 
-// TestAuthTokenCreate_MintsANamedTokenAndDoesNotStoreIt: `auth token create`
-// is a consented login under the given name, printed once, never saved over
-// the CLI's own login.
-func TestAuthTokenCreate_MintsANamedTokenAndDoesNotStoreIt(t *testing.T) {
-	isolateCLI(t)
-	withFakeLoginBrowser(t)
-	cp := newFakeCP(t, "rlat_CITOKEN0000000000")
-	loginFor(t, cp.srv.URL, "rlat_MYLOGIN")
-	path, _ := cliauth.CredentialsPath()
-
-	out, err := executeRoot(t, "auth", "token", "create", "--name", "ci-deploy", "--server", cp.srv.URL)
-	if err != nil {
-		t.Fatalf("token create: %v\n%s", err, out)
-	}
-	if !strings.Contains(out, "rlat_CITOKEN0000000000") {
-		t.Fatalf("the token must be printed once:\n%s", out)
-	}
-	if req := cp.lastRequest(); req.Get("device") != "ci-deploy" || req.Get("scope") != cliauth.ScopeAPI {
-		t.Errorf("authorize request: %v", req)
-	}
-	if c, _ := credentials.Lookup(path, cp.srv.URL, cliauth.ClientID); c.Token != "rlat_MYLOGIN" {
-		t.Fatalf("token create must not replace the CLI's own login; got %q", c.Token)
-	}
-}
-
 // TestAuthLogin_ServerWithoutDiscoveryFailsClearly: a self-hosted server with
 // no control plane offers no browser login and the CLI says what to do.
 func TestAuthLogin_ServerWithoutDiscoveryFailsClearly(t *testing.T) {

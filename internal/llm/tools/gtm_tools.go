@@ -117,6 +117,8 @@ type GTMService interface {
 	UpdateAngle(ctx context.Context, actor gtm.Actor, in gtm.UpdateAngleInput) (gtm.Angle, error)
 	// A sent email's stored thread (gtm_thread_tools.go).
 	GetItemThread(ctx context.Context, actor gtm.Actor, in gtm.GetItemThreadInput) (gtm.ItemThread, error)
+	// The reply watcher's step (gtm_reply_tools.go).
+	RecordReply(ctx context.Context, actor gtm.Actor, in gtm.RecordReplyInput) (gtm.RecordReplyResult, error)
 }
 
 // GTMEmailSender is send_gtm_email's logic: internal/gtm/email's *Approver,
@@ -299,6 +301,7 @@ var gtmSafeSentinels = []error{
 	gtm.ErrEmailNotNormalized, gtm.ErrAnalyticsFailed, gtm.ErrInvalidTransition, gtm.ErrSentIsFinal,
 	gtm.ErrClaimExists, gtm.ErrPersonWritten, gtm.ErrNoFirstPartySources, gtm.ErrAnalyticsUnavailable, gtm.ErrEmailUnavailable, gtm.ErrNoGmailAccount,
 	gtm.ErrChannelExists, gtm.ErrTooManyChannels, gtm.ErrChannelNotSendable,
+	gtm.ErrThreadsUnavailable, gtm.ErrReplyReadFailed,
 	gtm.ErrAssetsUnavailable, gtm.ErrAttachmentsUnavailable, gtm.ErrAssetTooLarge,
 	gtm.ErrAssetQuota, gtm.ErrAssetRejected, gtm.ErrAssetNotPending, gtm.ErrAssetNotUploaded,
 	gtm.ErrAssetUploadExpired, gtm.ErrAssetNotReady, gtm.ErrAssetStorageFailed, gtm.ErrObjectNotFound,

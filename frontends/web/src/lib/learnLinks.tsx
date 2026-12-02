@@ -40,6 +40,7 @@ export const LEARN_SLUGS = {
   /** @deprecated Speed insights is Site insights: its guide moved, and the old docs URL redirects to it. */
   "speed-insights": "forge/observability/site-insights",
   analytics: "forge/observability/product-analytics",
+  experiments: "forge/observability/changes",
   security: "forge/security/vulnerabilities",
   // The Tests pages' guide until a page of their own is written (forge docs/proposals/tests-coverage-flakes.md).
   tests: "deep-dives/how-forge-tests-work",
@@ -76,6 +77,7 @@ const SECTION_NAMES: Record<LearnSection, string> = {
   "site-insights": "site insights",
   "speed-insights": "site insights",
   analytics: "analytics",
+  experiments: "experiments (Forge Changes)",
   security: "security",
   tests: "tests",
   releases: "releases",

@@ -19,6 +19,10 @@ import {
   fmtCompact,
   fmtMs,
   fmtPct,
+  fmtRps,
+  has,
+  NOT_COLLECTED,
+  orNotCollected,
   fmtUnit,
   fmtUsd,
   Grid,
@@ -109,22 +113,28 @@ function ServiceBody({ d }: { d: GetMlInferenceServiceResponse }) {
     <div className="space-y-4">
       <KpiStrip
         items={[
-          { label: "SLO attainment · 30d", value: fmtPct(svc.sloAttainment, svc.sloAttainment > 0.999 ? 2 : 1), tone: slo, sub: `target ${fmtPct(svc.sloTarget, 1)} · error ${fmtPct(svc.errorRatio, 2)}`, hero: true },
-          { label: "Requests/s now", value: svc.rps >= 10 ? Math.round(svc.rps) : svc.rps.toFixed(1), sub: `${svc.replicas}/${svc.replicasDesired} replicas · ${svc.accelerators} GPUs` },
+          has(svc.sloAttainment)
+            ? { label: "SLO attainment · 30d", value: fmtPct(svc.sloAttainment, svc.sloAttainment > 0.999 ? 2 : 1), tone: slo, sub: `target ${fmtPct(svc.sloTarget, 1)} · error ${orNotCollected(svc.errorRatio, (v) => fmtPct(v, 2))}`, hero: true }
+            : { label: "Errors · 15m", value: orNotCollected(svc.errorRatio, (v) => fmtPct(v, 2)), sub: "no SLO declared", hero: true },
+          { label: "Requests/s now", value: fmtRps(svc.rps), sub: svc.replicasDesired > 0 || svc.accelerators > 0 ? `${svc.replicas}/${svc.replicasDesired} replicas · ${svc.accelerators} GPUs` : `replicas and GPUs ${NOT_COLLECTED}` },
           generative
             ? {
                 label: "TTFT p95 · 24h",
-                value: fmtMs(svc.ttftP95Ms),
+                value: orNotCollected(svc.ttftP95Ms, fmtMs),
                 sub: ttftDelta ? (
                   <span className={ttftDelta.significant && ttftDelta.regression ? "text-warning-ink" : undefined}>
                     {fmtDelta(relDelta(ttftDelta))} vs {d.revisions.find((r) => r.endedAt && !r.release.includes("+"))?.release ?? "previous"}
                   </span>
                 ) : undefined,
               }
-            : { label: "e2e p95 · 24h", value: fmtMs(svc.e2eP95Ms), sub: `queue p95 ${fmtMs(svc.queueP95Ms)}` },
-          generative ? { label: "ITL p95 · 24h", value: fmtMs(svc.itlP95Ms), sub: `e2e p95 ${fmtMs(svc.e2eP95Ms)}` } : { label: "Busy", value: fmtPct(svc.busyRatio), sub: "GPU utilisation, 24h" },
-          generative ? { label: "Output tokens/s", value: fmtCompact(svc.tokensPerSecond), sub: `KV cache ${fmtPct(svc.kvCacheRatio)} avg` } : { label: "Errors", value: fmtPct(svc.errorRatio, 2), sub: "24h" },
-          { label: generative ? "$ per 1M tokens" : "Cost 24h", value: generative ? fmtUsd(svc.usdPerMillionTokens) : fmtUsd(svc.cost?.usd), sub: `${fmtUsd(svc.cost?.usd)} · ${Math.round(svc.cost?.gpuHours ?? 0)} GPU-h in 24h` },
+            : { label: "e2e p95", value: orNotCollected(svc.e2eP95Ms, fmtMs), sub: `queue p95 ${orNotCollected(svc.queueP95Ms, fmtMs)}` },
+          generative ? { label: "ITL p95 · 24h", value: orNotCollected(svc.itlP95Ms, fmtMs), sub: `e2e p95 ${orNotCollected(svc.e2eP95Ms, fmtMs)}` } : { label: "Busy", value: orNotCollected(svc.busyRatio, (v) => fmtPct(v)), sub: "GPU utilisation, 24h" },
+          generative ? { label: "Output tokens/s", value: orNotCollected(svc.tokensPerSecond, (v) => fmtCompact(v)), sub: `KV cache ${orNotCollected(svc.kvCacheRatio, (v) => `${fmtPct(v)} avg`)}` } : { label: "Errors", value: orNotCollected(svc.errorRatio, (v) => fmtPct(v, 2)), sub: "24h" },
+          {
+            label: generative ? "$ per 1M tokens" : "Cost 24h",
+            value: generative ? orNotCollected(svc.usdPerMillionTokens, fmtUsd) : svc.cost?.priced ? fmtUsd(svc.cost.usd) : NOT_COLLECTED,
+            sub: svc.cost ? `${svc.cost.priced ? fmtUsd(svc.cost.usd) : "unpriced"} · ${Math.round(svc.cost.gpuHours)} GPU-h in 24h` : `cost ${NOT_COLLECTED}`,
+          },
         ]}
       />
       {d.findingIds.length > 0 && (

@@ -36,13 +36,67 @@ type members struct {
 	roles       map[string]string
 	roleUnknown bool
 	roleAsks    int
+	// since is when each member's current membership began; a member with
+	// none is a control plane that gives no start (older than
+	// control-plane#2662).
+	since map[string]time.Time
+	// departed is when each non-member's latest departure began; one with
+	// none never left, or is a control plane that gives no departure time
+	// (one older than control-plane#4547).
+	departed map[string]time.Time
 }
+
+// joined is when acme's first members joined, well before any offer.
+var joined = time.Date(2026, 1, 5, 0, 0, 0, 0, time.UTC)
 
 func newMembers() *members {
 	return &members{
 		in:    map[string]bool{ada: true, bob: true, carol: true, liv: true},
 		roles: map[string]string{ada: "admin", bob: "member", carol: "member", liv: "member"},
+		since: map[string]time.Time{ada: joined, bob: joined, carol: joined, liv: joined},
+		// cora, the orphan's creator, left before any offer.
+		departed: map[string]time.Time{cora: coraLeft},
 	}
+}
+
+// coraLeft is when cora, the orphan's creator, left acme: before any offer.
+var coraLeft = time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC)
+
+func (m *members) DepartedAt(_ context.Context, userID, orgID string) (time.Time, bool, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	at, ok := m.departed[userID]
+	if orgID != acme || m.in[userID] || !ok {
+		return time.Time{}, false, nil
+	}
+	return at, true, nil
+}
+
+// leave removes userID from acme, in a departure that began at.
+func (m *members) leave(userID string, at time.Time) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.in[userID] = false
+	m.departed[userID] = at
+}
+
+func (m *members) MemberSince(_ context.Context, userID, orgID string) (time.Time, bool, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	since, ok := m.since[userID]
+	if orgID != acme || !m.in[userID] || !ok {
+		return time.Time{}, false, nil
+	}
+	return since, true, nil
+}
+
+// rejoin makes userID a member again, in a membership that began at.
+func (m *members) rejoin(userID string, at time.Time) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.in[userID] = true
+	m.since[userID] = at
+	delete(m.departed, userID) // control-plane clears the departure on a rejoin
 }
 
 func (m *members) IsMember(_ context.Context, userID, orgID string) (bool, bool, error) {
@@ -469,8 +523,32 @@ func TestOfferExpiresAfterSevenDays(t *testing.T) {
 	err = e.accept(e.as(bob), offer.GetId())
 	assert.Equal(t, ReasonOfferNotLive, reason(err))
 	assert.Contains(t, err.Error(), "expired")
-	assert.Equal(t, core.TriggerOfferExpired, e.repo.offer(offer.GetId()).Status, "a dead offer is settled as it is read")
+	assert.Equal(t, core.TriggerOfferExpired, e.repo.offer(offer.GetId()).Status, "accepting a dead offer settles it")
 	assert.Empty(t, e.triggers.calls())
+}
+
+// Lists settle expired offers, and declining one afterwards reports expiry
+// rather than recording a decline.
+func TestListsSettleAndDecliningAnExpiredOfferSaysSo(t *testing.T) {
+	t.Parallel()
+	e := setupTakeover(t)
+	offer := e.offer(t, "orphan", bob)
+	e.now = e.now.Add(OfferTTL)
+
+	listed, err := e.svc.ListTriggerOffers(e.as(bob), connect.NewRequest(&pb.ListTriggerOffersRequest{}))
+	require.NoError(t, err)
+	assert.Empty(t, listed.Msg.GetOffers())
+	orphans, err := e.list(e.as(ada))
+	require.NoError(t, err)
+	for _, o := range orphans.GetTriggers() {
+		assert.Nil(t, o.GetPendingOffer(), "an expired offer is not pending")
+	}
+	assert.Equal(t, core.TriggerOfferExpired, e.repo.offer(offer.GetId()).Status, "the list settles an expired offer")
+
+	_, err = e.svc.RevokeTriggerOffer(e.as(bob), connect.NewRequest(&pb.RevokeTriggerOfferRequest{OfferId: offer.GetId()}))
+	assert.Equal(t, ReasonOfferNotLive, reason(err))
+	assert.Contains(t, err.Error(), "expired")
+	assert.Equal(t, core.TriggerOfferExpired, e.repo.offer(offer.GetId()).Status)
 }
 
 // An offer is revoked when either party leaves the org, and when the trigger
@@ -496,13 +574,171 @@ func TestOfferIsRevokedOnDeparture(t *testing.T) {
 			listed, err := e.svc.ListTriggerOffers(e.as(bob), connect.NewRequest(&pb.ListTriggerOffersRequest{}))
 			require.NoError(t, err)
 			assert.Empty(t, listed.Msg.GetOffers())
-			got := e.repo.offer(offer.GetId())
-			assert.Equal(t, core.TriggerOfferRevoked, got.Status)
-			assert.Equal(t, tc.reason, got.StatusReason)
+			assert.Equal(t, core.TriggerOfferRevoked, e.repo.offer(offer.GetId()).Status, "the list settles a dead offer")
 			assert.Equal(t, ReasonOfferNotLive, reason(e.accept(e.as(bob), offer.GetId())))
+			got := e.repo.offer(offer.GetId())
+			assert.Equal(t, core.TriggerOfferRevoked, got.Status, "acceptance preserves the list's settlement")
+			assert.Equal(t, tc.reason, got.StatusReason)
 			assert.Empty(t, e.triggers.calls())
 		})
 	}
+}
+
+// Leaving revokes an offer for good: the lists settle it when they observe
+// a departure, so a rejoin before expiry cannot revive it.
+func TestARejoinDoesNotReviveARevokedOffer(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name   string
+		party  string
+		reason string
+	}{
+		{"the offeree leaves and rejoins", bob, core.TriggerOfferRevokedOffereeLeft},
+		{"the admin who offered it leaves and rejoins", ada, core.TriggerOfferRevokedOffererLeft},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			e := setupTakeover(t)
+			offer := e.offer(t, "orphan", bob)
+			offered := func() (mine, pending int) {
+				t.Helper()
+				listed, err := e.svc.ListTriggerOffers(e.as(bob), connect.NewRequest(&pb.ListTriggerOffersRequest{}))
+				require.NoError(t, err)
+				orphans, err := e.list(e.as(ada))
+				require.NoError(t, err)
+				for _, o := range orphans.GetTriggers() {
+					if o.GetPendingOffer() != nil {
+						pending++
+					}
+				}
+				return len(listed.Msg.GetOffers()), pending
+			}
+			mine, pending := offered()
+			require.Equal(t, 1, mine)
+			require.Equal(t, 1, pending)
+
+			// The party leaves, and the lists see the offer dead while they
+			// are gone (the orphan list only while ada, its admin, is in).
+			e.members.set(tc.party, false)
+			listed, err := e.svc.ListTriggerOffers(e.as(bob), connect.NewRequest(&pb.ListTriggerOffersRequest{}))
+			require.NoError(t, err)
+			assert.Empty(t, listed.Msg.GetOffers())
+			if tc.party != ada {
+				orphans, err := e.list(e.as(ada))
+				require.NoError(t, err)
+				for _, o := range orphans.GetTriggers() {
+					assert.Nil(t, o.GetPendingOffer())
+				}
+			}
+			assert.Equal(t, core.TriggerOfferRevoked, e.repo.offer(offer.GetId()).Status, "the list settles a dead offer")
+
+			// They rejoin before the offer expires: a new membership.
+			e.now = e.now.Add(time.Hour)
+			e.members.rejoin(tc.party, e.now)
+
+			mine, pending = offered()
+			assert.Zero(t, mine, "a rejoin does not put the offer back in the offeree's list")
+			assert.Zero(t, pending, "nor back on the orphan")
+			err = e.accept(e.as(bob), offer.GetId())
+			assert.Equal(t, ReasonOfferNotLive, reason(err))
+			got := e.repo.offer(offer.GetId())
+			assert.Equal(t, core.TriggerOfferRevoked, got.Status)
+			assert.Equal(t, tc.reason, got.StatusReason)
+			assert.Empty(t, e.triggers.calls())
+		})
+	}
+}
+
+// With departure history, even an unobserved rejoin followed by a departure
+// cannot revive an offer made for an absence that ended.
+func TestACreatorWhoRejoinsAndLeavesAgainDoesNotReviveTheOffer(t *testing.T) {
+	t.Parallel()
+	e := setupTakeover(t)
+	offer := e.offer(t, "orphan", bob)
+	offered := func() (mine, pending int) {
+		t.Helper()
+		listed, err := e.svc.ListTriggerOffers(e.as(bob), connect.NewRequest(&pb.ListTriggerOffersRequest{}))
+		require.NoError(t, err)
+		orphans, err := e.list(e.as(ada))
+		require.NoError(t, err)
+		for _, o := range orphans.GetTriggers() {
+			if o.GetPendingOffer() != nil {
+				pending++
+			}
+		}
+		return len(listed.Msg.GetOffers()), pending
+	}
+	mine, pending := offered()
+	require.Equal(t, 1, mine)
+	require.Equal(t, 1, pending)
+
+	// Nobody reads the offer while the creator is back. The departure epoch
+	// must detect the ended absence without relying on a prior settlement.
+	e.now = e.now.Add(time.Hour)
+	e.members.rejoin(cora, e.now)
+	assert.Equal(t, core.TriggerOfferPending, e.repo.offer(offer.GetId()).Status)
+
+	// They leave again before the offer expires.
+	e.now = e.now.Add(time.Hour)
+	e.members.leave(cora, e.now)
+	mine, pending = offered()
+	assert.Zero(t, mine, "leaving again does not put the offer back in the offeree's list")
+	assert.Zero(t, pending, "nor back on the orphan")
+	err := e.accept(e.as(bob), offer.GetId())
+	assert.Equal(t, ReasonOfferNotLive, reason(err))
+	got := e.repo.offer(offer.GetId())
+	assert.Equal(t, core.TriggerOfferRevoked, got.Status)
+	assert.Equal(t, core.TriggerOfferRevokedOwnerChanged, got.StatusReason)
+	assert.Empty(t, e.triggers.calls())
+
+	// A fresh offer, made during this absence, is live and can be accepted.
+	again := e.offer(t, "orphan", bob)
+	require.NoError(t, e.accept(e.as(bob), again.GetId()))
+}
+
+// An older provider supplies membership epochs but no departure history.
+// Lists must durably record an observed creator return before another leave.
+func TestCreatorReturnStaysRevokedWithoutDepartureHistory(t *testing.T) {
+	t.Parallel()
+	e := setupTakeover(t)
+	e.members.mu.Lock()
+	e.members.departed = map[string]time.Time{}
+	e.members.mu.Unlock()
+	offer := e.offer(t, "orphan", bob)
+
+	e.now = e.now.Add(time.Hour)
+	e.members.rejoin(cora, e.now)
+	listed, err := e.svc.ListTriggerOffers(e.as(bob), connect.NewRequest(&pb.ListTriggerOffersRequest{}))
+	require.NoError(t, err)
+	assert.Empty(t, listed.Msg.GetOffers())
+	require.Equal(t, core.TriggerOfferRevoked, e.repo.offer(offer.GetId()).Status)
+
+	e.now = e.now.Add(time.Hour)
+	e.members.set(cora, false) // old provider: no departed_at on this leave either
+	listed, err = e.svc.ListTriggerOffers(e.as(bob), connect.NewRequest(&pb.ListTriggerOffersRequest{}))
+	require.NoError(t, err)
+	assert.Empty(t, listed.Msg.GetOffers())
+	assert.Equal(t, ReasonOfferNotLive, reason(e.accept(e.as(bob), offer.GetId())))
+	got := e.repo.offer(offer.GetId())
+	assert.Equal(t, core.TriggerOfferRevoked, got.Status)
+	assert.Equal(t, core.TriggerOfferRevokedOwnerChanged, got.StatusReason)
+	assert.Empty(t, e.triggers.calls())
+}
+
+// A control plane that gives no membership start (older than
+// control-plane#2662) and no departure time (older than control-plane#4547) leaves
+// membership alone to decide: a live offer stays live.
+func TestOfferWithNoMembershipStartIsDecidedByMembership(t *testing.T) {
+	t.Parallel()
+	e := setupTakeover(t)
+	e.members.mu.Lock()
+	e.members.since = map[string]time.Time{}
+	e.members.departed = map[string]time.Time{}
+	e.members.mu.Unlock()
+	offer := e.offer(t, "orphan", bob)
+	require.NoError(t, e.accept(e.as(bob), offer.GetId()))
+	assert.Equal(t, core.TriggerOfferAccepted, e.repo.offer(offer.GetId()).Status)
 }
 
 // A newer offer supersedes the last; the offeree declines and an admin

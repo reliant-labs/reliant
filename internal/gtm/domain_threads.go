@@ -132,3 +132,32 @@ type GmailThreadMessage struct {
 	AutoSubmitted string
 	Precedence    string
 }
+
+// RecordReplyInput is the input to Service.RecordReply: a new message as the
+// Gmail trigger names it.
+type RecordReplyInput struct {
+	MessageID string
+	ThreadID  string
+}
+
+// RecordReplyResult is what RecordReply did. Every field but the ids is
+// about the reply's state, never its content.
+type RecordReplyResult struct {
+	// Matched: the message is in the thread of an email the actor sent.
+	Matched bool
+	// ItemID, CampaignID and ContactID are the sent item it was recorded
+	// on, its campaign and its contact ("" for none).
+	ItemID     string
+	CampaignID string
+	ContactID  string
+	// MessagesStored counts the thread's messages stored by this call (0 on
+	// a repeat).
+	MessagesStored int
+	// AutoReply: the message is an auto-reply or out-of-office answer.
+	AutoReply bool
+	// NeedsResponse is the item's reply state after the call.
+	NeedsResponse bool
+	// ContactReplied: the item's contact is REPLIED (or further) in its
+	// campaign after the call.
+	ContactReplied bool
+}

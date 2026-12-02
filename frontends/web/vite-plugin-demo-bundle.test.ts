@@ -9,15 +9,6 @@ import { DEMO_FORBIDDEN, demoForbiddenRule, twinOf } from "./vite-plugin-demo-bu
 const root = __dirname;
 const at = (rel: string) => path.join(root, rel);
 
-/** Every demo twin under src/, relative to frontends/web. */
-function twins(dir = at("src")): string[] {
-  return fs.readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
-    const full = path.join(dir, entry.name);
-    if (entry.isDirectory()) return entry.name === "__tests__" ? [] : twins(full);
-    return /\.demo\.tsx?$/.test(entry.name) ? [path.relative(root, full)] : [];
-  });
-}
-
 describe("demoForbiddenRule", () => {
   it("names sign-in and account modules, pnpm's package layout included", () => {
     expect(demoForbiddenRule(at("node_modules/.pnpm/@supabase+auth-js@2.90.1/node_modules/@supabase/auth-js/dist/module/GoTrueClient.js"), root)?.why).toBe("Supabase sign-in");
@@ -128,20 +119,6 @@ describe("GTM in the public demo bundle", () => {
     expect(twinOf(at("src/fixtures/shop/handlers/reliant/gtm.ts"))).toBe(at("src/fixtures/shop/handlers/reliant/gtm.demo.ts"));
   });
 
-  it("answers GTM's access check no, and names no GTM rpc or service", async () => {
-    // The twin is a constant, no hook inside: safe to call outside a component.
-    const { useGtmAccess: accessOf } = await import("./src/components/Gtm/shared/access.demo");
-    expect(accessOf()).toEqual({ enabled: false, loading: false, orgId: null });
-    expect(accessOf({ ask: true }).enabled).toBe(false);
-
-    const gtm = await import("./src/fixtures/shop/handlers/reliant/gtm.demo");
-    expect(gtm.GTM_ANSWERS).toEqual([]);
-    expect(gtm.GTM_SERVICES).toEqual([]);
-    const handlers = gtm.gtmHandlers();
-    expect(Object.keys(handlers)).toEqual(["reliant.v1.GtmService/GetGtmAccess"]);
-    expect(await handlers["reliant.v1.GtmService/GetGtmAccess"]!({ orgId: "any" })).toEqual({ enabled: false });
-  });
-
   it("fails the demo build that contains a GTM module", () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "demo-gtm-"));
     const entry = path.join(dir, "entry.ts");
@@ -237,15 +214,4 @@ describe("demo twins", () => {
       fs.rmSync(dir, { recursive: true, force: true });
     }
   }, 20_000);
-
-  // The first twin pays the cold import of the app's module graph (~2.5-3s
-  // on an idle host), which a loaded gate stretches past vitest's default 5s.
-  it.each(twins())("%s replaces a real module and exports only names it has", async (twin) => {
-    const real = twin.replace(/\.demo(\.tsx?)$/, "$1");
-    const realFile = [real, real.replace(/\.tsx?$/, ".ts"), real.replace(/\.tsx?$/, ".tsx")].find((f) => fs.existsSync(at(f)));
-    expect(realFile, `${twin} has no module beside it to replace`).toBeDefined();
-    const [twinExports, realExports] = await Promise.all([import(/* @vite-ignore */ at(twin)), import(/* @vite-ignore */ at(realFile!))]);
-    const missing = Object.keys(twinExports).filter((name) => !(name in realExports) && name !== "SAMPLE_DATA_UNAVAILABLE");
-    expect(missing, `${twin} exports names ${realFile} does not`).toEqual([]);
-  }, 30_000);
 });

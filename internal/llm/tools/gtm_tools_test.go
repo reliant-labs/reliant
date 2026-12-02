@@ -116,7 +116,7 @@ var gtmToolNames = []string{
 	ToolListGtmCampaignSteps, ToolUpdateGtmCampaignStep,
 	ToolSaveGtmProspect, ToolListGtmProspects, ToolSetGtmProspectStatus,
 	ToolGetGtmDraftingBrief, ToolGetGtmCampaignBrief, ToolListGtmAngles, ToolSaveGtmAngle,
-	ToolGetGtmThread,
+	ToolGetGtmThread, ToolRecordGtmReply,
 }
 
 var gtmReadTools = map[string]bool{
@@ -176,6 +176,9 @@ func newGTMTestTool(name string, svc GTMService, sender GTMEmailSender) Tool {
 	if name == ToolSendGtmEmail {
 		return NewSendGtmEmailTool(gtmChats{}, sender)
 	}
+	if name == ToolRecordGtmReply {
+		return newRecordGtmReplyTool(gtmChats{}, svc, replyIntegrationGate(func(ctx context.Context, _, _ string) (context.Context, error) { return ctx, nil }))
+	}
 	build, ok := map[string]func(runCallerStore, GTMService) Tool{
 		ToolListGtmStrategies: NewListGtmStrategiesTool, ToolSaveGtmStrategy: NewSaveGtmStrategyTool,
 		ToolListGtmStrategyLibrary: NewListGtmStrategyLibraryTool, ToolListGtmCampaigns: NewListGtmCampaignsTool,
@@ -192,7 +195,7 @@ func newGTMTestTool(name string, svc GTMService, sender GTMEmailSender) Tool {
 		ToolSetGtmProspectStatus: NewSetGtmProspectStatusTool,
 		ToolGetGtmDraftingBrief:  NewGetGtmDraftingBriefTool, ToolGetGtmCampaignBrief: NewGetGtmCampaignBriefTool,
 		ToolListGtmAngles: NewListGtmAnglesTool, ToolSaveGtmAngle: NewSaveGtmAngleTool,
-		ToolGetGtmThread: NewGetGtmThreadTool,
+		ToolGetGtmThread: NewGetGtmThreadTool, ToolRecordGtmReply: NewRecordGtmReplyTool,
 	}[name]
 	if !ok {
 		panic("not a GTM tool: " + name)

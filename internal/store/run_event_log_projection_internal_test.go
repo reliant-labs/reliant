@@ -88,6 +88,8 @@ func TestMapChatUpdateToRunEvent(t *testing.T) {
 
 		{name: "tool executing", typ: tool, data: `{"update_type":4,"tool_call_id":"toolu_1","tool_name":"shell","status":"executing"}`,
 			want: core.RunLogToolCalled, payloads: map[string]any{"tool_call_id": "toolu_1", "tool_name": "shell"}},
+		{name: "integration tool executing names its connection", typ: tool, data: `{"update_type":4,"tool_call_id":"toolu_2","tool_name":"github__user_get","status":"executing","connection_id":"conn_org_1"}`,
+			want: core.RunLogToolCalled, payloads: map[string]any{"tool_call_id": "toolu_2", "connection_id": "conn_org_1"}},
 		{name: "tool completed is no event", typ: tool, data: `{"tool_call_id":"toolu_1","tool_name":"shell","status":"completed"}`},
 		{name: "tool pending is no event", typ: tool, data: `{"tool_call_id":"toolu_1","tool_name":"shell","status":"pending"}`},
 

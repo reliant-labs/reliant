@@ -183,6 +183,11 @@ type TransitionMessageWriter interface {
 	SaveMessageToThread(ctx context.Context, chatID string, thread string, role int32, content string, workflowID *string, attachmentIDs []string, displayStyle *int32) (*db.Message, error)
 }
 
+// AutomationFailureMessageWriter writes the best-effort failure message once.
+type AutomationFailureMessageWriter interface {
+	SaveMessageToThreadOnce(ctx context.Context, chatID, thread string, role int32, content string, workflowID *string, attachmentIDs []string, displayStyle *int32, messageID string) (*db.Message, bool, error)
+}
+
 // ChatTransitioner is what TransitionChatOnCompletion reads and writes. It
 // loads the completed workflow's definition through LoadWorkflowActivity.
 type ChatTransitioner interface {
@@ -622,6 +627,10 @@ type WorkflowStatusDeps struct {
 	//
 	// forge:optional-dep
 	Messages TransitionMessageWriter
+	// FailureMessages writes the best-effort automation failure message. Nil skips it.
+	//
+	// forge:optional-dep
+	FailureMessages AutomationFailureMessageWriter
 	// MachinePause records the daemon-offline breaker mark; nil skips the
 	// best-effort mark (for callers that do not manage machines).
 	//
@@ -664,7 +673,6 @@ func NewRunRecords(db orm.Context) RunRecords {
 // the transition to the next workflow. It forwards the store to
 // threads.Service, runevents.EmitTerminal and TransitionChatOnCompletion.
 type WorkflowStatusStore interface {
-	SaveMessageToThreadOnce(ctx context.Context, chatID, thread string, role int32, content string, workflowID *string, attachmentIDs []string, displayStyle *int32, messageID string) (*db.Message, bool, error)
 	RunTx(ctx context.Context, policy orm.TxPolicy, f func(ctx context.Context) error) error
 	GetThread(ctx context.Context, id string) (*db.Thread, error)
 	CreateWorkflow(ctx context.Context, workflow *db.Workflow) error

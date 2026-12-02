@@ -63,6 +63,9 @@ import {
   fieldOf,
   fmtField,
   fmtGb,
+  fmtScore,
+  isFatalXid,
+  conditionSource,
   groupFields,
   groupNotApplicable,
   groupUncollected,
@@ -129,7 +132,7 @@ function NodeBody({ data, name }: { data: GetMlNodeResponse; name: string }) {
       crumbs={[{ label: poolName, href: mlHref("fleet", ["pools", cluster, poolName]) }, { label: name }]}
       meta={
         <>
-          <StatusDot tone={h.tone} label={`${h.label} · score ${Math.round(n.healthScore)}`} />
+          <StatusDot tone={h.tone} label={`${h.label} · score ${fmtScore(n.healthScore)}`} />
           {n.cordoned && (
             <Chip tone="danger">
               <Ban className="h-3 w-3" aria-hidden="true" />
@@ -161,7 +164,7 @@ function NodeBody({ data, name }: { data: GetMlNodeResponse; name: string }) {
           items={[
             { label: "Allocated", value: `${n.gpusAllocated} / ${n.gpus}`, sub: `${n.gpusAllocatable} allocatable`, tone: n.gpusAllocatable < n.gpus ? "danger" : undefined, hero: true },
             { label: "Busy", value: has(n.busyRatio) ? fmtPct(n.busyRatio) : <Uncollected label={n.gpusAllocated ? "not collected" : "none allocated"} />, sub: "mean of allocated GPUs" },
-            { label: "Health score", value: Math.round(n.healthScore), tone: h.tone === "success" ? undefined : h.tone, sub: "0–100, higher is worse" },
+            { label: "Health score", value: fmtScore(n.healthScore), tone: h.tone === "success" ? undefined : h.tone, sub: "0–100, higher is worse" },
             {
               label: "Power",
               testId: "ml-node-kpi-power",
@@ -436,7 +439,7 @@ function DevicesTable({ devices, util, findings }: { devices: readonly MlDevice[
       header: "Xid",
       numeric: true,
       render: (d) =>
-        d.xidLast ? <span className={cn(d.xidLast === 79 ? "font-medium text-danger-ink" : "text-ink")}>{d.xidLast}</span> : groupUncollected(d.fields, MlFieldGroup.XID) ? cell(F(d, "gpu.xid.last")) : <span className="text-ink-muted" title="no Xid reported">none</span>,
+        d.xidLast ? <span className={cn(isFatalXid(d.xidLast) ? "font-medium text-danger-ink" : "text-ink")}>{d.xidLast}</span> : groupUncollected(d.fields, MlFieldGroup.XID) ? cell(F(d, "gpu.xid.last")) : <span className="text-ink-muted" title="no Xid reported">none</span>,
     },
     {
       key: "health",
@@ -444,7 +447,7 @@ function DevicesTable({ devices, util, findings }: { devices: readonly MlDevice[
       render: (d) => {
         const h = healthOf(d.health);
         const f = findings.get(d.uuid);
-        const dot = <StatusDot tone={h.tone} label={`${Math.round(d.healthScore)}`} />;
+        const dot = <StatusDot tone={h.tone} label={`${fmtScore(d.healthScore)}`} />;
         return <span title={d.healthReason || undefined}>{f ? <FindingLink id={f}>{dot}</FindingLink> : dot}</span>;
       },
     },
@@ -505,7 +508,7 @@ function ConditionsTable({ conditions, nowMs }: { conditions: readonly MlNodeCon
       columns={[
         { key: "t", header: "Condition", render: (c) => (c.bad ? <StatusDot tone="danger" label={c.type} /> : <span className="pl-3.5 text-ink">{c.type}</span>) },
         { key: "s", header: "Status", render: (c) => c.status },
-        { key: "src", header: "Source", render: (c) => <span className="text-ink-muted">{c.source}</span> },
+        { key: "src", header: "Source", render: (c) => <span className="text-ink-muted" title={c.source}>{conditionSource(c.source)}</span> },
         { key: "r", header: "Reason", render: (c) => <span className="block max-w-72 truncate text-ink-muted" title={c.message}>{c.bad ? c.message : c.reason}</span> },
         { key: "since", header: "Since", numeric: true, render: (c) => fmtAgo(tsMs(c.since), nowMs) },
       ]}

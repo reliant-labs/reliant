@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
+	"github.com/reliant-labs/reliant/internal/integrations/namedconn"
 	wfcel "github.com/reliant-labs/reliant/internal/workflow/cel"
 	"github.com/reliant-labs/reliant/internal/workflow/model"
 	wfyaml "github.com/reliant-labs/reliant/internal/workflow/yaml"
@@ -178,6 +179,13 @@ func EvaluateNodeConfig(
 	// the preset put at that key becomes the per-tool bindings.
 	resolveToolsConfigTools(resolvedNode)
 
+	// The connections the node names become bindings of each named
+	// integration's tools' `connection` parameter, here in workflow code, so
+	// the activity that runs the turn receives them as ordinary bindings.
+	if err := expandAgentConnections(resolvedNode); err != nil {
+		return nil, err
+	}
+
 	return resolvedNode, nil
 }
 
@@ -314,6 +322,79 @@ func resolveToolsConfigTools(node *reliantv1.Node) {
 		}
 		delete(tools, toolName)
 	}
+}
+
+// expandAgentConnections turns a call_llm node's resolved `connections`
+// argument ({github: <connection id>}) into bindings of the `connection`
+// parameter of every agent tool of each named integration
+// (namedconn.Bindings, written into tools_config.tools), and leaves
+// connections holding only the names in effect, as strings.
+//
+// Bindings are the carrier because every activity worker release applies
+// them: one that predates the argument still hides the parameter from the
+// model, merges the named id into each call, and resolves that id with no
+// fall-back to the run owner's default connection or a delegated authority.
+// A name never degrades to "whatever the owner has". (A workflow worker that
+// predates the argument refuses the definition at parse: an unknown call_llm
+// argument is an error.)
+//
+// The whole map may arrive as one expression ("{{ inputs.connections }}"),
+// stored as the CEL sentinel and already evaluated here: it must resolve to
+// an object (null names nothing). A value that resolves to null or "" names
+// nothing for its integration. Anything else unreadable fails the node, as
+// does a per-tool `connection` binding that names a different connection than
+// the node names for that tool's integration: the node meant to pin an
+// identity, and running it as another one is never the answer.
+func expandAgentConnections(node *reliantv1.Node) error {
+	args := node.GetCallLlm()
+	if args == nil || len(args.GetConnections()) == 0 {
+		return nil
+	}
+	values := args.GetConnections()
+	if sentinel, ok := values[wfyaml.CELExprSentinelKey]; ok && len(values) == 1 {
+		switch k := sentinel.GetKind().(type) {
+		case *structpb.Value_StructValue:
+			values = k.StructValue.GetFields()
+		case nil, *structpb.Value_NullValue:
+			values = nil
+		default:
+			return fmt.Errorf("connections: the expression must resolve to an object of integration id to connection id, got %v", sentinel.AsInterface())
+		}
+	}
+	named, err := namedconn.FromValues(values)
+	if err != nil {
+		return err
+	}
+	args.Connections = make(map[string]*structpb.Value, len(named))
+	for integrationID, connectionID := range named {
+		args.Connections[integrationID] = structpb.NewStringValue(connectionID)
+	}
+	if len(named) == 0 {
+		return nil
+	}
+	if args.ToolsConfig == nil {
+		args.ToolsConfig = &reliantv1.ToolsConfig{}
+	}
+	toolsConfig := args.ToolsConfig
+	if toolsConfig.Tools == nil {
+		toolsConfig.Tools = map[string]*structpb.Struct{}
+	}
+	for tool, connectionID := range namedconn.Bindings(named) {
+		params := toolsConfig.Tools[tool]
+		if params == nil {
+			params = &structpb.Struct{Fields: map[string]*structpb.Value{}}
+			toolsConfig.Tools[tool] = params
+		}
+		if params.Fields == nil {
+			params.Fields = map[string]*structpb.Value{}
+		}
+		if bound, ok := params.Fields[namedconn.Param]; ok && bound.GetStringValue() != connectionID {
+			integrationID, _ := namedconn.IntegrationOf(tool)
+			return fmt.Errorf("tools_config.tools.%s.connection names a different connection than connections.%s: name it once", tool, integrationID)
+		}
+		params.Fields[namedconn.Param] = structpb.NewStringValue(connectionID)
+	}
+	return nil
 }
 
 // populateResolvedFields parses resolved CelString literals into typed repeated fields.

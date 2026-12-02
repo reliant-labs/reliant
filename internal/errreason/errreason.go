@@ -105,6 +105,11 @@ const (
 	// when to retry.
 	RateLimited = "rate_limited"
 
+	// EngineNotEnabled: a reliant.engine.v1 rpc from an org that has not
+	// been granted Reliant Engine (the org entitlement "engine", D14).
+	// PermissionDenied; access is by request.
+	EngineNotEnabled = "engine_not_enabled"
+
 	// ScopeMissing is forge's accesstoken.ReasonScopeMissing: authenticated,
 	// but the credential lacks a scope; the scopes ride
 	// accesstoken.ScopesHeader. PermissionDenied.

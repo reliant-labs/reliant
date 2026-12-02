@@ -1,0 +1,55 @@
+// Copyright (c) 2026 Reliant Labs
+
+package app
+
+import (
+	"log/slog"
+
+	"github.com/reliant-labs/reliant/internal/featuregate"
+	"github.com/reliant-labs/reliant/internal/handlers/engine_run"
+	"github.com/reliant-labs/reliant/internal/orgs"
+	"github.com/reliant-labs/reliant/internal/tokenauthority"
+)
+
+// Reliant Engine's providers (dev-docs/design/reliant-engine.md): the per-org
+// switch every reliant.engine.v1 rpc asks.
+
+// EngineGate is the featuregate.Gate of Reliant Engine: on for the orgs
+// control-plane reports granted the "engine" entitlement
+// (featuregate.NewEntitled), for their live members only. It is its own type
+// so the deployment-time FeatureGate (GTM) and it are never confused.
+type EngineGate struct{ featuregate.Gate }
+
+// EngineGateDeps is where the grants and the membership are read.
+type EngineGateDeps struct {
+	// Authority is the token authority: control-plane's
+	// AccessTokenInternalService on a hosted deployment, whose
+	// ResolveEntitledOrgs lists the granted orgs.
+	Authority tokenauthority.Authority
+	// Membership is the org resolver authz decides org resources with; nil
+	// when the deployment has no orgs.
+	Membership *orgs.Resolver
+	// Logger receives whether Engine can be on; nil is slog.Default().
+	Logger *slog.Logger
+}
+
+// NewEngineGate builds the Engine gate. It fails closed: a deployment with no
+// control plane, or no orgs, has a gate that allows nothing.
+func NewEngineGate(d EngineGateDeps) (*EngineGate, error) {
+	log := orDefaultLogger(d.Logger)
+	src, hosted := d.Authority.(featuregate.EntitledOrgs)
+	if !hosted || d.Membership == nil {
+		log.Info("engine: off: this deployment has no control plane to grant it")
+		return &EngineGate{featuregate.DenyAll()}, nil
+	}
+	return &EngineGate{featuregate.NewEntitled(src, d.Membership)}, nil
+}
+
+// engineOrgs keeps a nil *orgs.Resolver a nil interface, so the engine
+// handler reads "no orgs" and refuses, rather than calling a nil resolver.
+func engineOrgs(r *orgs.Resolver) engine_run.OrgResolver {
+	if r == nil {
+		return nil
+	}
+	return r
+}

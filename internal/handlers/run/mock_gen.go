@@ -753,7 +753,7 @@ func (m *MockStartLimits) AdmitCalls() []MockStartLimitsAdmitCall {
 var _ StartLimits = (*MockStartLimits)(nil)
 
 // forge:section MockChat
-// forge:hash=d3b35ff1e0d95a8f0e034e0e4cbc5f134ba5ea18aab6d9fb49e81d4a809f7214
+// forge:hash=9fa6df3c98a59a83fa48c2b76d94066bfdeccf522703e0ecd3adb803b560828b
 
 // MockChat is a test mock for the Chat interface.
 //
@@ -764,12 +764,22 @@ var _ StartLimits = (*MockStartLimits)(nil)
 // canonical "MockChat.<Method>Func not set" error.
 type MockChat struct {
 	contractkit.Recorder
+	StartWorkflowFunc   func(context.Context, *connect.Request[pb.StartChatRequest]) (*connect.Response[pb.StartChatResponse], error)
 	StartChatFunc       func(context.Context, *connect.Request[pb.StartChatRequest]) (*connect.Response[pb.StartChatResponse], error)
 	SendMessageFunc     func(context.Context, *connect.Request[pb.SendMessageRequest]) (*connect.Response[pb.SendMessageResponse], error)
 	PauseChatFunc       func(context.Context, *connect.Request[pb.PauseChatRequest]) (*connect.Response[pb.PauseChatResponse], error)
 	ResumeChatFunc      func(context.Context, *connect.Request[pb.ResumeChatRequest]) (*connect.Response[pb.ResumeChatResponse], error)
 	TerminateChatFunc   func(context.Context, *connect.Request[pb.TerminateChatRequest]) (*connect.Response[pb.TerminateChatResponse], error)
 	InterruptThreadFunc func(context.Context, *connect.Request[pb.InterruptThreadRequest]) (*connect.Response[pb.InterruptThreadResponse], error)
+}
+
+// StartWorkflow records the call and delegates to StartWorkflowFunc when set.
+func (m *MockChat) StartWorkflow(ctx context.Context, req *connect.Request[pb.StartChatRequest]) (*connect.Response[pb.StartChatResponse], error) {
+	m.Recorder.Record("StartWorkflow", ctx, req)
+	if m.StartWorkflowFunc != nil {
+		return m.StartWorkflowFunc(ctx, req)
+	}
+	return nil, contractkit.MockNotSet("MockChat", "StartWorkflow")
 }
 
 // StartChat records the call and delegates to StartChatFunc when set.
@@ -824,6 +834,26 @@ func (m *MockChat) InterruptThread(ctx context.Context, req *connect.Request[pb.
 		return m.InterruptThreadFunc(ctx, req)
 	}
 	return nil, contractkit.MockNotSet("MockChat", "InterruptThread")
+}
+
+// MockChatStartWorkflowCall is one recorded call of MockChat.StartWorkflow, one
+// field per parameter.
+type MockChatStartWorkflowCall struct {
+	Ctx context.Context
+	Req *connect.Request[pb.StartChatRequest]
+}
+
+// StartWorkflowCalls returns every recorded StartWorkflow call, oldest first, with
+// its arguments typed. It reads the same log as Calls("StartWorkflow").
+func (m *MockChat) StartWorkflowCalls() []MockChatStartWorkflowCall {
+	var out []MockChatStartWorkflowCall
+	for _, c := range m.Recorder.Calls("StartWorkflow") {
+		var r MockChatStartWorkflowCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Req, _ = c.Args[1].(*connect.Request[pb.StartChatRequest])
+		out = append(out, r)
+	}
+	return out
 }
 
 // MockChatStartChatCall is one recorded call of MockChat.StartChat, one

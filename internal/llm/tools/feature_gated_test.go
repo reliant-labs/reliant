@@ -215,22 +215,49 @@ func TestFeatureGated_CatalogAgrees(t *testing.T) {
 }
 
 // Guards on the shipped gated map: a gated tool has no surface the capability
-// set does not govern. None is node-exposed (an invoke_tool node would run it
-// with no turn's entitlement), and every one is server-placed, so no machine
-// requirement or no-machine refusal ever names it.
+// set does not govern. Every one is server-placed, so no machine requirement
+// or no-machine refusal ever names it. (Node exposure is governed by the gate
+// check: TestFeatureGatedTools_NodeExposedOnlyBehindTheGateCheck.)
 func TestFeatureGatedTools_HaveNoUngovernedSurface(t *testing.T) {
 	registry := registryIndex()
 	for name := range FeatureGatedTools() {
 		_, registered := registry[name]
 		assert.True(t, registered, "gated tool %q is not in the registry", name)
-		assert.False(t, IsNodeExposedTool(name), "gated tool %q is node-exposed", name)
-		for _, exposure := range NodeExposedTools() {
-			assert.NotEqual(t, name, exposure.Tool, "gated tool %q is node-exposed", name)
-		}
 		placement, err := PlacementOf(name)
 		require.NoError(t, err, name)
 		assert.Equal(t, PlacementServer, placement, "gated tool %q is not server-placed", name)
 		assert.False(t, NeedsMachine(name), "gated tool %q needs a machine", name)
+	}
+}
+
+// nodeExposedGatedTools are the feature-gated tools an invoke_tool node may
+// name. Gating never exposes a tool to nodes: each one here has its own,
+// justified nodeExposedTools opt-in. Adding one is a deliberate change here
+// and in node_exposure.go.
+var nodeExposedGatedTools = map[string]bool{
+	ToolRecordGtmReply: true,
+}
+
+// A node-exposed gated tool runs only behind the gate check: an invoke_tool
+// node naming one asks the gate for the run's owner itself (fails closed,
+// cached, a set offering that one tool), as call_llm does for a turn. This
+// guard pins which gated tools are node-exposed; the entitled and
+// not-entitled behaviour is handlers'
+// TestInvokeTool_NodeExposedGatedToolRunsOnlyBehindTheGateCheck.
+func TestFeatureGatedTools_NodeExposedOnlyBehindTheGateCheck(t *testing.T) {
+	for name := range FeatureGatedTools() {
+		assert.Equal(t, nodeExposedGatedTools[name], IsNodeExposedTool(name),
+			"gated tool %q: node-exposed only when nodeExposedGatedTools names it", name)
+		for _, exposure := range NodeExposedTools() {
+			if exposure.Tool == name {
+				assert.True(t, nodeExposedGatedTools[name], "gated tool %q is node-exposed", name)
+			}
+		}
+	}
+	for name := range nodeExposedGatedTools {
+		_, gated := FeatureGatedTools()[name]
+		assert.True(t, gated, "%q in nodeExposedGatedTools is not gated: remove it", name)
+		assert.True(t, IsNodeExposedTool(name), "%q in nodeExposedGatedTools is not node-exposed: remove it", name)
 	}
 }
 
