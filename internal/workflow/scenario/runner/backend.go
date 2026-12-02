@@ -32,6 +32,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -1073,12 +1075,18 @@ func (r *Runner) RunContext(ctx context.Context, sc *scenario.Scenario) (result 
 	//
 	// Only LOOP nodes: the runtime checkpoints every top-level node's entry,
 	// and a run node that errored has no outputs either, but no `_iterations`.
+	//
+	// Locked, like every read of rec after the run: a fail_fast parallel loop
+	// ends the run while a cancelled sibling iteration's activity can still be
+	// recording.
+	rec.mu.Lock()
 	for nodeID, iterations := range rec.loopIterations {
 		if _, isActivityNode := rec.outputs[nodeID]; isActivityNode || !isTopLevelLoop(r.workflow, nodeID) {
 			continue
 		}
 		rec.outputs[nodeID] = map[string]interface{}{model.LoopOutputIterationsField: iterations}
 	}
+	rec.mu.Unlock()
 
 	// A JOIN node is the last structural node no mock can see. It runs no
 	// activity (every dispatch loop filters join steps out — a join's work is
@@ -1124,12 +1132,15 @@ func (r *Runner) RunContext(ctx context.Context, sc *scenario.Scenario) (result 
 		}
 	}
 
+	// A copy, taken under the lock: a straggling activity may still write rec
+	// (see the loop fallback above).
+	rec.mu.Lock()
 	execution := scenario.ExecutionDetails{
-		NodesReached:   rec.reached,
-		NodesCompleted: rec.completed,
-		NodesSkipped:   rec.skipped,
-		NodeStates:     rec.states,
-		NodeOutputs:    rec.outputs,
+		NodesReached:   slices.Clone(rec.reached),
+		NodesCompleted: slices.Clone(rec.completed),
+		NodesSkipped:   slices.Clone(rec.skipped),
+		NodeStates:     maps.Clone(rec.states),
+		NodeOutputs:    maps.Clone(rec.outputs),
 		DurationMs:     time.Since(start).Milliseconds(),
 		// Non-nil even when empty: this backend observes saves, so "none
 		// saved" is a real answer (see scenario.checkMessageExpectations).
@@ -1137,6 +1148,9 @@ func (r *Runner) RunContext(ctx context.Context, sc *scenario.Scenario) (result 
 		OnFailure:     onFailure,
 		Finally:       finally,
 	}
+	stepErrorNode, stepErrorMessage := rec.stepErrorNode, rec.stepErrorMessage
+	verdict, verdictNode := rec.verdict, rec.verdictNode
+	rec.mu.Unlock()
 
 	if runErr := env.GetWorkflowError(); runErr != nil {
 		execution.Outcome = "error"
@@ -1144,10 +1158,10 @@ func (r *Runner) RunContext(ctx context.Context, sc *scenario.Scenario) (result 
 		// A step-level failure is the cause; the workflow error is only how
 		// the retry ladder surfaced it ("deadline exceeded"). Report the node
 		// and the real reason.
-		if rec.stepErrorMessage != "" {
+		if stepErrorMessage != "" {
 			execution.Error = &scenario.ErrorDetails{
-				Node:    rec.stepErrorNode,
-				Message: rec.stepErrorMessage + " (" + runErr.Error() + ")",
+				Node:    stepErrorNode,
+				Message: stepErrorMessage + " (" + runErr.Error() + ")",
 			}
 		}
 	} else {
@@ -1156,15 +1170,15 @@ func (r *Runner) RunContext(ctx context.Context, sc *scenario.Scenario) (result 
 		// a terminal node declaring `outcome: failure` returns no error, and
 		// production records it failed (it is not archived, on_failure runs,
 		// the CLI exits non-zero). Report it the same way.
-		switch rec.verdict {
+		switch verdict {
 		case model.OutcomeFailure:
 			execution.Outcome = string(scenario.OutcomeFailed)
-			execution.OutcomeNode = rec.verdictNode
+			execution.OutcomeNode = verdictNode
 		case model.OutcomeSkipped:
 			// A declared skip: the run completed and chose not to do its
 			// work. Production records it run_outcome skipped.
 			execution.Outcome = string(scenario.OutcomeSkipped)
-			execution.OutcomeNode = rec.verdictNode
+			execution.OutcomeNode = verdictNode
 		}
 		var wfResult *runtime.WorkflowResult
 		if err := env.GetWorkflowResult(&wfResult); err == nil && wfResult != nil {
