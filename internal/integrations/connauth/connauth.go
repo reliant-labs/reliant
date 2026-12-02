@@ -117,7 +117,7 @@ func (s *source) Credential(ctx context.Context, req httpaction.CredentialReques
 	}
 	resolved, err := s.resolver.ForCall(ctx,
 		connections.CallSite{RunID: req.RunID, NodeID: req.NodeID, ToolCallID: req.ToolCallID, Placement: connections.PlacementServer},
-		connections.Ref{ConnectionID: req.ConnectionID, IntegrationID: req.IntegrationID})
+		refFor(req.ConnectionID, req.IntegrationID, req.Connection))
 	if err == nil {
 		return credential{r: resolved}, nil
 	}
@@ -330,8 +330,8 @@ func (s *source) UsableIntegrations(ctx context.Context, runID string, integrati
 		return usable, nil
 	}
 	refs := make([]connections.Ref, 0, len(integrations))
-	for id := range integrations {
-		refs = append(refs, connections.Ref{IntegrationID: id})
+	for id, spec := range integrations {
+		refs = append(refs, refFor("", id, spec))
 	}
 	results, err := s.resolver.Usable(ctx, connections.CallSite{RunID: runID, Placement: connections.PlacementServer}, refs)
 	if err != nil {
@@ -485,9 +485,24 @@ func brokerCredential(ctx context.Context, broker DelegatedBroker, owner string)
 	return cred, nil
 }
 
+// refFor is the connections.Ref of a use of integrationID: through the
+// integration its connection spec's `use` names, with the scopes it needs on
+// that grant, when it declares one.
+func refFor(connectionID, integrationID string, spec *reliantv1.ConnectionSpec) connections.Ref {
+	ref := connections.Ref{ConnectionID: connectionID, IntegrationID: integrationID}
+	if use := spec.GetUse(); use.GetIntegration() != "" {
+		ref.Via, ref.RequiredScopes = use.GetIntegration(), connections.NewScopes(use.GetScopes()...)
+	}
+	return ref
+}
+
+// isNoConnection reports whether err means the owner has no usable saved
+// connection, so a delegated authority may stand in. A connection that exists
+// but lacks a scope the use needs is not that: the fix is allowing access.
 func isNoConnection(err error) bool {
 	var ce *connections.Error
-	return errors.As(err, &ce) && ce.Code == connections.CodeFailedPrecondition && !errors.Is(err, connections.ErrDaemonPlacement)
+	return errors.As(err, &ce) && ce.Code == connections.CodeFailedPrecondition &&
+		ce.Reason != connections.ReasonMissingScopes && !errors.Is(err, connections.ErrDaemonPlacement)
 }
 
 func mapError(err error) error {
@@ -538,7 +553,7 @@ func (u userSource) Credential(ctx context.Context, req httpaction.CredentialReq
 	if req.Mutates {
 		return nil, &httpaction.CredentialError{Code: httpaction.CodeInvalidArgument, Message: fmt.Sprintf("%s/%s changes external state, which a picker never does", req.IntegrationID, req.ActionID)}
 	}
-	resolved, err := u.s.resolver.ForUser(ctx, u.userID, connections.Ref{ConnectionID: req.ConnectionID, IntegrationID: req.IntegrationID})
+	resolved, err := u.s.resolver.ForUser(ctx, u.userID, refFor(req.ConnectionID, req.IntegrationID, req.Connection))
 	if err == nil {
 		return credential{r: resolved}, nil
 	}

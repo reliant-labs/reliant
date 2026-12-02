@@ -7,6 +7,10 @@
         "confirm": {
           "anyOf": [
             {
+              "enum": [
+                "never",
+                "always"
+              ],
               "type": "string"
             },
             {
@@ -620,6 +624,7 @@
         "integration": {
           "anyOf": [
             {
+              "pattern": "^[a-z][a-z0-9_]*$",
               "type": "string"
             },
             {
@@ -641,6 +646,7 @@
                   }
                 ]
               },
+              "minItems": 1,
               "type": "array"
             },
             {
@@ -650,6 +656,10 @@
           "description": "Scopes are what this integration needs on that grant, requested by incremental consent."
         }
       },
+      "required": [
+        "integration",
+        "scopes"
+      ],
       "type": "object"
     },
     "DelegatedAuth": {
@@ -1435,6 +1445,11 @@
         "confirm": {
           "anyOf": [
             {
+              "enum": [
+                "never",
+                "mutating",
+                "always"
+              ],
               "type": "string"
             },
             {
@@ -1446,6 +1461,10 @@
         "elicitation": {
           "anyOf": [
             {
+              "enum": [
+                "form",
+                "none"
+              ],
               "type": "string"
             },
             {
@@ -1488,6 +1507,7 @@
                   }
                 ]
               },
+              "minItems": 1,
               "type": "array"
             },
             {
@@ -1499,6 +1519,8 @@
         "max_response_bytes": {
           "anyOf": [
             {
+              "maximum": 10485760,
+              "minimum": 0,
               "type": "integer"
             },
             {
@@ -1520,6 +1542,7 @@
                   }
                 ]
               },
+              "minItems": 1,
               "type": "array"
             },
             {
@@ -1531,6 +1554,8 @@
         "timeout_seconds": {
           "anyOf": [
             {
+              "maximum": 120,
+              "minimum": 0,
               "type": "integer"
             },
             {
@@ -1563,6 +1588,9 @@
         "transport": {
           "anyOf": [
             {
+              "enum": [
+                "streamable_http"
+              ],
               "type": "string"
             },
             {
@@ -1583,6 +1611,11 @@
           "description": "Url is the https streamable-HTTP endpoint. Its host must be covered by connection.base_url or allowed_hosts. For mcp_oauth it is also the RFC 8707 resource."
         }
       },
+      "required": [
+        "url",
+        "include",
+        "snapshot"
+      ],
       "type": "object"
     },
     "McpOAuthAuth": {
@@ -1627,6 +1660,11 @@
               "items": {
                 "anyOf": [
                   {
+                    "enum": [
+                      "preregistered",
+                      "cimd",
+                      "dcr"
+                    ],
                     "type": "string"
                   },
                   {
@@ -1645,6 +1683,10 @@
         "resource": {
           "anyOf": [
             {
+              "enum": [
+                "send",
+                "omit"
+              ],
               "type": "string"
             },
             {
@@ -1741,6 +1783,10 @@
         "confirm": {
           "anyOf": [
             {
+              "enum": [
+                "never",
+                "always"
+              ],
               "type": "string"
             },
             {
@@ -1752,6 +1798,7 @@
         "description": {
           "anyOf": [
             {
+              "maxLength": 4096,
               "type": "string"
             },
             {
@@ -1773,6 +1820,7 @@
         "id": {
           "anyOf": [
             {
+              "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)*$",
               "type": "string"
             },
             {
@@ -1787,6 +1835,8 @@
               "items": {
                 "anyOf": [
                   {
+                    "maxLength": 40,
+                    "pattern": "^[a-z0-9][a-z0-9 _.+-]*$",
                     "type": "string"
                   },
                   {
@@ -1815,6 +1865,7 @@
         "summary": {
           "anyOf": [
             {
+              "maxLength": 200,
               "type": "string"
             },
             {
@@ -1845,6 +1896,7 @@
         "tool_name": {
           "anyOf": [
             {
+              "pattern": "^[a-zA-Z0-9_-]{1,64}$",
               "type": "string"
             },
             {
@@ -1921,6 +1973,9 @@
           ]
         }
       },
+      "required": [
+        "name"
+      ],
       "type": "object"
     },
     "OAuth2Auth": {

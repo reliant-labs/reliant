@@ -132,7 +132,7 @@ func (s *Service) DeleteOrg(ctx context.Context, userID, orgID, id string) error
 	}
 	if prov, ok := s.providers.Get(conn.IntegrationID); ok && conn.AuthKind == core.ConnectionAuthOAuth2 {
 		if tok, _, err := s.tokens.token(ctx, owner, conn.ID); err == nil {
-			prov.revoke(ctx, s.doer, conn.Params, tok)
+			prov.revokeConnection(ctx, s.doer, conn, tok)
 		}
 	}
 	if err := s.store.SoftDeleteOwnedConnection(ctx, owner, id, userEvent(core.ConnectionEventDeleted, userID)); err != nil {

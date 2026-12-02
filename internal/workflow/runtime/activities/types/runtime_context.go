@@ -1,6 +1,17 @@
 // Copyright (c) 2025 Reliant Labs
 package types
 
+import "github.com/reliant-labs/reliant/internal/toolinput"
+
+// InputRequiredResponseKey is the reserved ExecuteTools response_data entry
+// that carries the batch's paused calls to the workflow, as
+// {tool call id: the toolinput payload}, when the dispatch sets
+// RuntimeContext.CollectsInputRequired. ToolResultMsg has no metadata, so
+// response_data is the one channel from a call's metadata to the workflow.
+// The workflow removes the entry before the result reaches anything else
+// (runtime/mcp_input_flow.go).
+const InputRequiredResponseKey = "__reliant_input_required__"
+
 // RuntimeContext contains fields injected by the workflow engine at execution time.
 // This is a pure Go struct serialized as JSON over Temporal.
 //
@@ -97,6 +108,20 @@ type RuntimeContext struct {
 	// to the connection id the person made in the connection dialog. Only an
 	// id: the credential never enters the run.
 	ApprovedConnections map[string]string `json:"approved_connections,omitempty"`
+
+	// CollectsInputRequired is set on an execute_tools dispatch whose
+	// workflow pauses on a tool's input_required (toolinput) and replays the
+	// call with the person's decision (runtime/mcp_input_flow.go). The
+	// activity then lifts each paused call's InputRequired into
+	// response_data[InputRequiredResponseKey], keyed by tool call id. Without
+	// it a paused call is answered as needing an approval the run cannot ask
+	// for. Runtime-authored, never a model input.
+	CollectsInputRequired bool `json:"collects_input_required,omitempty"`
+	// InputResumes maps each tool call the dispatch replays after a pause to
+	// the person's decision on its card. It carries the vendor's opaque
+	// request state, so it lives in workflow state only: never log it.
+	// Runtime-authored, never a model input.
+	InputResumes map[string]*toolinput.Resume `json:"input_resumes,omitempty"`
 
 	// ProviderPreference is the run's runtime.ProviderPreference: the
 	// provider(s) the user chose for the run. call_llm hands it to a model

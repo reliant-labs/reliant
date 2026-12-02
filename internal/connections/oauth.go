@@ -10,12 +10,14 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 
 	"github.com/google/uuid"
 	"github.com/reliant-labs/forge/pkg/oauth2"
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
+	"github.com/reliant-labs/reliant/internal/connections/mcpauth"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/vault"
 )
@@ -37,6 +39,7 @@ type brokerStore interface {
 	CreateConnection(ctx context.Context, c *core.Connection, secrets []core.ConnectionSecret, ev core.ConnectionEvent) error
 	ReauthorizeOwnedConnection(ctx context.Context, owner core.ConnectionOwner, id string, upd core.ConnectionUpdate, secrets []core.ConnectionSecret, ev core.ConnectionEvent) (*core.Connection, error)
 	GetOwnedConnection(ctx context.Context, owner core.ConnectionOwner, id string) (*core.Connection, error)
+	ListOwnedConnections(ctx context.Context, owner core.ConnectionOwner, integrationID string) ([]*core.Connection, error)
 	FindOwnedByExternalAccount(ctx context.Context, owner core.ConnectionOwner, integrationID, externalAccountID string) (*core.Connection, error)
 	CreateOAuthFlow(ctx context.Context, f *core.OAuthFlow) error
 	PeekOAuthFlow(ctx context.Context, stateHash []byte, now time.Time) (*core.OAuthFlow, error)
@@ -258,12 +261,19 @@ func (b *Broker) redirectURI(providerID string) (string, error) {
 	return b.publicURL + CallbackPath(providerID), nil
 }
 
-// provider returns an integration that offers oauth2 and whose deployment
-// configured its client.
+// provider returns an integration that connects through a sign-in flow
+// available on this deployment: oauth2 with its client configured, or
+// mcp_oauth wired (Registry.WithMCPAuth).
 func (b *Broker) provider(id string) (*Provider, error) {
 	p, ok := b.providers.Get(id)
 	if !ok {
 		return nil, newError(CodeNotFound, "unknown integration %q", id)
+	}
+	if p.mcpOAuth() != nil {
+		if !p.MCPOAuthAvailable() {
+			return nil, newError(CodeFailedPrecondition, "integration %q is not available: its sign-in is not wired on this deployment", id)
+		}
+		return p, nil
 	}
 	if _, ok := p.Method(MethodOAuth2); !ok {
 		return nil, newError(CodeFailedPrecondition, "%s does not connect through a sign-in flow", p.DisplayName)
@@ -272,6 +282,59 @@ func (b *Broker) provider(id string) (*Provider, error) {
 		return nil, newError(CodeFailedPrecondition, "integration %q is not available: %s", id, st.Reason)
 	}
 	return p, nil
+}
+
+// startProvider resolves the provider a Start for integration id signs in
+// with. A `use` consumer (google_drive) signs in with its owner's provider
+// (google) and returns its declaration as use, so the owner's grant is
+// widened with the consumer's scopes (design §6.2).
+func (b *Broker) startProvider(id string) (*Provider, *Consumer, error) {
+	owner, use, ok := b.providers.Owner(id)
+	if use == nil {
+		p, err := b.provider(id)
+		return p, nil, err
+	}
+	if !ok {
+		return nil, nil, newError(CodeFailedPrecondition, "%s connects through %q, which is not in the catalog", use.DisplayName, use.Owner)
+	}
+	p, err := b.provider(owner.ID)
+	return p, use, err
+}
+
+// defaultConnection is owner's default connection of an integration, nil
+// when it has none.
+func (b *Broker) defaultConnection(ctx context.Context, owner core.ConnectionOwner, integrationID string) (*core.Connection, error) {
+	conns, err := b.store.ListOwnedConnections(ctx, owner, integrationID)
+	if err != nil {
+		return nil, mapStoreErr(err)
+	}
+	for _, c := range conns {
+		if c.IsDefault {
+			return c, nil
+		}
+	}
+	return nil, nil
+}
+
+// loginHint is the account a widening reconnect signs in as: the
+// connection's label when it is an email address (Google's probe labels
+// with the email), so the consent screen preselects it.
+func loginHint(conn *core.Connection) string {
+	if conn == nil || conn.AccountLabel == nil || !strings.Contains(*conn.AccountLabel, "@") {
+		return ""
+	}
+	return *conn.AccountLabel
+}
+
+// unionScopes is base followed by the extra scopes it lacks, in order.
+func unionScopes(base, extra []string) []string {
+	out := append([]string{}, base...)
+	for _, s := range extra {
+		if !slices.Contains(out, s) {
+			out = append(out, s)
+		}
+	}
+	return out
 }
 
 // oauthSpec is the provider's oauth2 declaration (provider() checked it exists).
@@ -291,8 +354,14 @@ func authorizeExtra(o *reliantv1.OAuth2Auth) url.Values {
 }
 
 // Start records a flow and returns the provider authorization URL.
+//
+// For a `use` consumer (google_docs) the flow is its owner's (google): it
+// requests the owner's scopes plus the consumer's, and, unless the caller
+// names a connection to reconnect, widens the owner's default connection in
+// place, hinting its account. For an mcp_oauth integration the endpoints and
+// the client come from discovery and registration (design §7.2).
 func (b *Broker) Start(ctx context.Context, p StartParams) (string, error) {
-	prov, err := b.provider(p.IntegrationID)
+	prov, use, err := b.startProvider(p.IntegrationID)
 	if err != nil {
 		return "", err
 	}
@@ -318,9 +387,22 @@ func (b *Broker) Start(ctx context.Context, p StartParams) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	// A consumer's Start widens the owner's default connection in place
+	// when there is one, so its grant gains the consumer's scopes rather
+	// than a second connection being made.
+	if use != nil && p.ReconnectID == "" {
+		def, err := b.defaultConnection(ctx, owner, prov.ID)
+		if err != nil {
+			return "", err
+		}
+		if def != nil && len(p.Params) == 0 {
+			p.ReconnectID = def.ID
+		}
+	}
 	// A new connection takes its params from the caller; a reconnect keeps the
 	// connection's own, so it cannot be moved to another tenant.
 	params := p.Params
+	var reconnect *core.Connection
 	if p.ReconnectID != "" {
 		conn, err := b.store.GetOwnedConnection(ctx, owner, p.ReconnectID)
 		if err != nil {
@@ -332,37 +414,27 @@ func (b *Broker) Start(ctx context.Context, p StartParams) (string, error) {
 		if len(p.Params) > 0 {
 			return "", newError(CodeInvalidArgument, "a reconnect keeps the connection's params")
 		}
-		params = conn.Params
+		params, reconnect = conn.Params, conn
 	}
 	params, err = prov.checkParams(params)
 	if err != nil {
 		return "", err
 	}
+	f := pendingFlow{
+		p: p, prov: prov, params: params, redirectAfter: redirectAfter, returnTo: returnTo,
+	}
+	if prov.mcpOAuth() != nil {
+		return b.startMCP(ctx, f, redirectURI)
+	}
+
 	spec := oauthSpec(prov)
 	authorizeURL, err := prov.endpoint(spec.GetAuthorizeUrl(), params)
 	if err != nil {
 		return "", err
 	}
-
-	state, err := oauth2.NewState()
+	state, verifier, err := b.createFlow(ctx, f)
 	if err != nil {
-		return "", &Error{Code: CodeInternal, Message: "generating state", Err: err}
-	}
-	verifier, err := oauth2.NewVerifier()
-	if err != nil {
-		return "", &Error{Code: CodeInternal, Message: "generating pkce verifier", Err: err}
-	}
-	hash := stateHash(state)
-	sealed, err := b.vault.Seal(ctx, vault.UserTenant(p.UserID), []byte(verifier.Secret()), flowAAD(hash))
-	if err != nil {
-		return "", &Error{Code: CodeInternal, Message: "sealing pkce verifier", Err: err}
-	}
-	if err := b.store.CreateOAuthFlow(ctx, &core.OAuthFlow{
-		StateHash: hash, UserID: p.UserID, SessionIDHash: binderHash(flowBinder(p.UserID, p.OrgID)), IntegrationID: prov.ID, OrgID: p.OrgID,
-		PKCEVerifierSealed: sealed, RedirectAfter: redirectAfter, ReconnectConnectionID: p.ReconnectID,
-		ConnectionName: strings.TrimSpace(p.Name), Params: params, ReturnTo: returnTo, ExpiresAt: b.now().Add(FlowTTL),
-	}); err != nil {
-		return "", mapStoreErr(err)
+		return "", err
 	}
 	challenge := verifier.Challenge()
 	if spec.GetPkce() == string(oauth2.MethodPlain) {
@@ -370,16 +442,222 @@ func (b *Broker) Start(ctx context.Context, p StartParams) (string, error) {
 			return "", &Error{Code: CodeInternal, Message: "deriving pkce challenge", Err: err}
 		}
 	}
+	scopes, extra := spec.GetScopes(), authorizeExtra(spec)
+	if use != nil {
+		// What the connection was already granted is asked for again, so a
+		// widening never narrows it even where the provider's grant is not
+		// cumulative; include_granted_scopes makes Google's so anyway.
+		if reconnect != nil {
+			scopes = unionScopes(scopes, reconnect.Scopes)
+		}
+		scopes = unionScopes(scopes, use.Scopes)
+		if hint := loginHint(reconnect); hint != "" {
+			extra.Set("login_hint", hint)
+		}
+	}
 	return oauth2.AuthRequest{
 		Endpoint:       authorizeURL,
 		ClientID:       prov.ClientID,
 		RedirectURI:    redirectURI,
-		Scopes:         spec.GetScopes(),
+		Scopes:         scopes,
 		ScopeSeparator: scopeSeparator(spec),
 		State:          state,
 		Challenge:      challenge,
-		Extra:          authorizeExtra(spec),
+		Extra:          extra,
 	}.URL()
+}
+
+// pendingFlow is a validated Start, ready to be recorded.
+type pendingFlow struct {
+	p                       StartParams
+	prov                    *Provider
+	params                  map[string]string
+	redirectAfter, returnTo string
+	// clientRegistrationID is the mcp_oauth client registration the flow
+	// is finished with; "" for oauth2 and for a preregistered client.
+	clientRegistrationID string
+}
+
+// createFlow records the flow row, with a fresh state and the PKCE verifier
+// sealed to it, and returns both.
+func (b *Broker) createFlow(ctx context.Context, f pendingFlow) (string, oauth2.Verifier, error) {
+	state, err := oauth2.NewState()
+	if err != nil {
+		return "", oauth2.Verifier{}, &Error{Code: CodeInternal, Message: "generating state", Err: err}
+	}
+	verifier, err := oauth2.NewVerifier()
+	if err != nil {
+		return "", oauth2.Verifier{}, &Error{Code: CodeInternal, Message: "generating pkce verifier", Err: err}
+	}
+	p := f.p
+	hash := stateHash(state)
+	sealed, err := b.vault.Seal(ctx, vault.UserTenant(p.UserID), []byte(verifier.Secret()), flowAAD(hash))
+	if err != nil {
+		return "", oauth2.Verifier{}, &Error{Code: CodeInternal, Message: "sealing pkce verifier", Err: err}
+	}
+	if err := b.store.CreateOAuthFlow(ctx, &core.OAuthFlow{
+		StateHash: hash, UserID: p.UserID, SessionIDHash: binderHash(flowBinder(p.UserID, p.OrgID)), IntegrationID: f.prov.ID, OrgID: p.OrgID,
+		PKCEVerifierSealed: sealed, RedirectAfter: f.redirectAfter, ReconnectConnectionID: p.ReconnectID,
+		ConnectionName: strings.TrimSpace(p.Name), Params: f.params, ReturnTo: f.returnTo, ExpiresAt: b.now().Add(FlowTTL),
+		ClientRegistrationID: f.clientRegistrationID,
+	}); err != nil {
+		return "", oauth2.Verifier{}, mapStoreErr(err)
+	}
+	return state, verifier, nil
+}
+
+// CIMDPath is where the api server serves Reliant's OAuth client ID
+// metadata document (design §7.4). The document's URL is its client_id at
+// every authorization server that accepted it, and vendors cache it: it must
+// never change.
+const CIMDPath = "/integrations/oauth/client-metadata.json"
+
+// The brand an authorization server shows for a client Reliant registers.
+const (
+	oauthClientName = "Reliant"
+	oauthClientURI  = "https://reliantlabs.io"
+)
+
+// cimdURL is the client ID metadata document's absolute URL, "" when
+// PUBLIC_URL is not https (a CIMD client_id must be), which disables CIMD.
+func (b *Broker) cimdURL() string {
+	if !strings.HasPrefix(b.publicURL, "https://") {
+		return ""
+	}
+	return b.publicURL + CIMDPath
+}
+
+// clientMetadata renders the client ID metadata document served at
+// cimdURL, nil when there is none to serve.
+func (b *Broker) clientMetadata() ([]byte, error) {
+	docURL := b.cimdURL()
+	if docURL == "" {
+		return nil, nil
+	}
+	var redirects []string
+	for _, p := range b.providers.List() {
+		if p.mcpOAuth() != nil {
+			redirects = append(redirects, b.publicURL+CallbackPath(p.ID))
+		}
+	}
+	if len(redirects) == 0 {
+		return nil, nil
+	}
+	return mcpauth.CIMDDocument(mcpauth.CIMDConfig{
+		URL: docURL, ClientName: oauthClientName, ClientURI: oauthClientURI, RedirectURIs: redirects,
+	})
+}
+
+// startMCP starts an mcp_oauth flow (design §7.2 step 1): discover the
+// resource's authorization server, check it can grant what the manifest
+// asks, obtain the client (preregistered, CIMD or DCR), and return the
+// authorize URL with PKCE S256 and the RFC 8707 resource.
+func (b *Broker) startMCP(ctx context.Context, f pendingFlow, redirectURI string) (string, error) {
+	prov := f.prov
+	spec := prov.mcpOAuth()
+	meta, err := prov.mcp.discoverer.Discover(ctx, prov.mcpBackend.GetUrl(), spec.GetAuthorizationServer())
+	if err != nil {
+		slog.WarnContext(ctx, "mcp authorization discovery failed", "integration", prov.ID, "err", err)
+		return "", newError(CodeUnavailable, "could not reach %s's sign-in service", prov.DisplayName)
+	}
+	scopes := mcpScopes(spec, meta)
+	if err := meta.CheckScopes(scopes); err != nil {
+		slog.WarnContext(ctx, "mcp authorization server cannot grant the manifest's scopes", "integration", prov.ID, "err", err)
+		return "", newError(CodeFailedPrecondition, "%s's sign-in service cannot grant the access Reliant needs", prov.DisplayName)
+	}
+	reg, err := prov.mcp.registrar.Client(ctx, mcpauth.ClientRequest{
+		IntegrationID: prov.ID, RedirectURI: redirectURI, Meta: meta, Order: spec.GetClientRegistration(),
+		CIMDURL: b.cimdURL(), ClientName: oauthClientName, ClientURI: oauthClientURI, Scopes: scopes,
+		Preregistered: prov.preregistered(),
+	})
+	if err != nil {
+		slog.WarnContext(ctx, "mcp oauth client unavailable", "integration", prov.ID, "err", err)
+		if errors.Is(err, mcpauth.ErrNoClientMethod) {
+			return "", newError(CodeFailedPrecondition, "Reliant has no way to register with %s's sign-in service", prov.DisplayName)
+		}
+		return "", newError(CodeUnavailable, "could not register Reliant with %s's sign-in service", prov.DisplayName)
+	}
+	f.clientRegistrationID = reg.ID
+	state, verifier, err := b.createFlow(ctx, f)
+	if err != nil {
+		return "", err
+	}
+	extra := url.Values{}
+	for k, v := range spec.GetAuthorizeParams() {
+		extra.Set(k, v)
+	}
+	for k, v := range prov.mcpResource() {
+		extra[k] = v
+	}
+	return oauth2.AuthRequest{
+		Endpoint:    reg.AuthorizationEndpoint,
+		ClientID:    reg.ClientID,
+		RedirectURI: redirectURI,
+		Scopes:      scopes,
+		State:       state,
+		Challenge:   verifier.Challenge(),
+		Extra:       extra,
+	}.URL()
+}
+
+// flowClient is the client an mcp_oauth flow was started with: its stored
+// registration, or the deployment's preregistered client. A registration
+// invalidated since Start cannot finish the flow.
+func (b *Broker) flowClient(ctx context.Context, prov *Provider, flow *core.OAuthFlow) (*mcpauth.Registration, error) {
+	if flow.ClientRegistrationID == "" {
+		if prov.ClientID == "" {
+			return nil, newError(CodeFailedPrecondition, "this authorization's client is no longer configured; start it again")
+		}
+		meta, err := prov.mcp.discoverer.Discover(ctx, prov.mcpBackend.GetUrl(), prov.mcpOAuth().GetAuthorizationServer())
+		if err != nil {
+			return nil, newError(CodeUnavailable, "could not reach %s's sign-in service", prov.DisplayName)
+		}
+		return preregisteredRegistration(prov.ID, prov.preregistered(), meta), nil
+	}
+	reg, invalidated, err := prov.mcp.regs.byID(ctx, flow.ClientRegistrationID)
+	if errors.Is(err, mcpauth.ErrNotFound) || (err == nil && (invalidated || reg.IntegrationID != prov.ID)) {
+		return nil, newError(CodeFailedPrecondition, "this authorization's client was retired; start it again")
+	}
+	if err != nil {
+		return nil, &Error{Code: CodeInternal, Message: "loading the oauth client registration", Err: err}
+	}
+	return reg, nil
+}
+
+// codeExchange is one authorization-code exchange: where it goes, as which
+// client, and what the token is for.
+type codeExchange struct {
+	endpoint, clientID, clientSecret string
+	// doer makes the exchange; nil is the broker's own exchanger.
+	doer  HTTPDoer
+	extra url.Values
+	// reg is the mcp_oauth client, invalidated when the server answers
+	// invalid_client; nil for oauth2.
+	reg *mcpauth.Registration
+}
+
+// exchangeFor is the exchange a flow's code is redeemed with: the oauth2
+// method's token_url with the deployment's client, or the mcp_oauth
+// client's token endpoint with its own client auth and the resource.
+func (b *Broker) exchangeFor(ctx context.Context, prov *Provider, flow *core.OAuthFlow) (codeExchange, error) {
+	if prov.mcpOAuth() == nil {
+		tokenURL, err := prov.endpoint(oauthSpec(prov).GetTokenUrl(), flow.Params)
+		if err != nil {
+			return codeExchange{}, err
+		}
+		var clientSecret string
+		_ = prov.ClientSecret.Use(func(b []byte) error { clientSecret = string(b); return nil })
+		return codeExchange{endpoint: tokenURL, clientID: prov.ClientID, clientSecret: clientSecret}, nil
+	}
+	reg, err := b.flowClient(ctx, prov, flow)
+	if err != nil {
+		return codeExchange{}, err
+	}
+	secret, doer := clientAuth(reg, prov.mcp.client)
+	return codeExchange{
+		endpoint: reg.TokenEndpoint, clientID: reg.ClientID, clientSecret: secret, doer: doer,
+		extra: prov.mcpResource(), reg: reg,
+	}, nil
 }
 
 // scopeSeparator is the manifest's scope_separator as forge/pkg/oauth2 takes
@@ -466,15 +744,17 @@ func (b *Broker) Complete(ctx context.Context, p CompleteParams) (*Completion, e
 		return nil, &Error{Code: CodeInternal, Message: "stored pkce verifier is invalid", Err: err}
 	}
 
-	tokenURL, err := prov.endpoint(oauthSpec(prov).GetTokenUrl(), flow.Params)
+	ex, err := b.exchangeFor(ctx, prov, flow)
 	if err != nil {
 		return nil, err
 	}
-	var clientSecret string
-	_ = prov.ClientSecret.Use(func(b []byte) error { clientSecret = string(b); return nil })
-	token, err := b.exchanger.Exchange(ctx, oauth2.TokenRequest{
-		Endpoint: tokenURL, ClientID: prov.ClientID, ClientSecret: clientSecret,
-		RedirectURI: redirectURI, Code: p.Code, Verifier: verifier,
+	exchanger := b.exchanger
+	if ex.doer != nil {
+		exchanger = &oauth2.Exchanger{Client: ex.doer, UserAgent: "reliant-connections"}
+	}
+	token, err := exchanger.Exchange(ctx, oauth2.TokenRequest{
+		Endpoint: ex.endpoint, ClientID: ex.clientID, ClientSecret: ex.clientSecret,
+		RedirectURI: redirectURI, Code: p.Code, Verifier: verifier, Extra: ex.extra,
 	})
 	if err != nil {
 		// The authorization code and the provider's error description stay out
@@ -484,13 +764,24 @@ func (b *Broker) Complete(ctx context.Context, p CompleteParams) (*Completion, e
 		if errors.As(err, &oerr) && oerr.StatusCode >= 500 {
 			return nil, newError(CodeUnavailable, "%s is temporarily unavailable", prov.DisplayName)
 		}
+		if errors.As(err, &oerr) && oerr.Code == oauth2.ErrCodeInvalidClient && ex.reg != nil {
+			// The server no longer knows the client: retire it, so the
+			// next Start registers a new one.
+			prov.invalidateRegistration(ctx, ex.reg)
+			return nil, newError(CodeFailedPrecondition, "%s no longer recognizes Reliant's sign-in client; connect again", prov.DisplayName)
+		}
 		return nil, newError(CodeFailedPrecondition, "%s rejected the authorization", prov.DisplayName)
 	}
 
-	who, err := prov.identify(ctx, b.doer, flow.Params, func(r *http.Request) error {
-		r.Header.Set("Authorization", "Bearer "+token.AccessToken)
-		return nil
-	})
+	var who Identity
+	if prov.hasMCPProbe() {
+		who, err = prov.identifyMCP(ctx, flow.Params, token.AccessToken)
+	} else {
+		who, err = prov.identify(ctx, b.doer, flow.Params, func(r *http.Request) error {
+			r.Header.Set("Authorization", "Bearer "+token.AccessToken)
+			return nil
+		})
+	}
 	if err != nil {
 		return nil, newError(CodeUnavailable, "could not identify the %s account", prov.DisplayName)
 	}
@@ -510,7 +801,7 @@ func (b *Broker) Complete(ctx context.Context, p CompleteParams) (*Completion, e
 	}
 	scopes := strings.Fields(strings.ReplaceAll(token.Scope, ",", " "))
 
-	conn, err := b.upsert(ctx, flow, prov, who, scopes, expires, plain)
+	conn, err := b.upsert(ctx, flow, prov, ex.clientID, who, scopes, expires, plain)
 	if err != nil {
 		return nil, err
 	}
@@ -522,7 +813,10 @@ func (b *Broker) Complete(ctx context.Context, p CompleteParams) (*Completion, e
 // to is only known inside upsert.
 type plainField struct{ field, value string }
 
-func (b *Broker) upsert(ctx context.Context, flow *core.OAuthFlow, prov *Provider, who Identity, scopes []string, expires *time.Time, plain []plainField) (*core.Connection, error) {
+// upsert stores the connection a flow authorized. clientID is the OAuth
+// client its tokens were issued to (the connection's oauth_client), which an
+// mcp_oauth refresh finds its registration by.
+func (b *Broker) upsert(ctx context.Context, flow *core.OAuthFlow, prov *Provider, clientID string, who Identity, scopes []string, expires *time.Time, plain []plainField) (*core.Connection, error) {
 	owner := flowOwner(flow)
 	var existing *core.Connection
 	switch {
@@ -567,7 +861,7 @@ func (b *Broker) upsert(ctx context.Context, flow *core.OAuthFlow, prov *Provide
 		ev := userEvent(kind, flow.UserID)
 		conn, err := b.store.ReauthorizeOwnedConnection(ctx, owner, id, core.ConnectionUpdate{
 			AccountLabel: who.AccountLabel, ExternalAccountID: who.ExternalAccountID, SenderID: who.SenderID, Scopes: scopes,
-			OAuthClient: prov.ClientID, AccessExpiresAt: expires,
+			OAuthClient: clientID, AccessExpiresAt: expires,
 		}, sealed, ev)
 		return conn, mapStoreErr(err)
 	}
@@ -598,8 +892,7 @@ func (b *Broker) upsert(ctx context.Context, flow *core.OAuthFlow, prov *Provide
 	if who.SenderID != "" {
 		conn.SenderID = &who.SenderID
 	}
-	client := prov.ClientID
-	conn.OAuthClient = &client
+	conn.OAuthClient = &clientID
 	if err := b.store.CreateConnection(ctx, conn, sealed, userEvent(core.ConnectionEventCreated, flow.UserID)); err != nil {
 		return nil, mapStoreErr(err)
 	}
