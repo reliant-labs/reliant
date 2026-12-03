@@ -13,6 +13,148 @@ Regenerate with: task generate:docs:changelog
 
 Track what's new in each Reliant release.
 
+<Update label="v1.53.0" description="December 3, 2026">
+### 4 new features, 6 fixes and 7 other changes
+
+Every pull request merged since v1.52.2, grouped by its conventional-commit type.
+
+#### Added
+
+- **ml: Recommendations inbox triage: assign, snooze, resolve, reopen, history** [#4253](https://github.com/reliant-labs/reliant/pull/4253)
+- **web: offer the product tour to first-time users who skip onboarding** [#4270](https://github.com/reliant-labs/reliant/pull/4270)
+- **auth: the sign-in helper logs each request and the web app records why it can't reach it** [#4274](https://github.com/reliant-labs/reliant/pull/4274)
+- **web: outdated machines say so, and daemon errors show their real reason** [#4276](https://github.com/reliant-labs/reliant/pull/4276)
+
+#### Changed
+
+- **pin: forge@faa468061625 (newest full-green forge main)** [#4262](https://github.com/reliant-labs/reliant/pull/4262)
+- **pin: forge@6f5d7627aab8 (newest full-green forge main)** [#4265](https://github.com/reliant-labs/reliant/pull/4265)
+- **pin: forge@1af7500d67aa (newest full-green forge main)** [#4269](https://github.com/reliant-labs/reliant/pull/4269)
+- **pin: forge@e6c15b4ad287 (newest full-green forge main)** [#4272](https://github.com/reliant-labs/reliant/pull/4272)
+- **pin: forge@ba511efa6c03 (newest full-green forge main)** [#4273](https://github.com/reliant-labs/reliant/pull/4273)
+- **pin: forge@54a9ae23ff0b (newest full-green forge main)** [#4277](https://github.com/reliant-labs/reliant/pull/4277)
+- **pin: forge@a2943dbf94ea (v1.30.2: ListReleases over 8 MiB, forge#3390)** [#4278](https://github.com/reliant-labs/reliant/pull/4278)
+
+#### Fixed
+
+- **deps: cross-spawn \>= 7.1.0 (GHSA-ghv9-86vm-4v8m)** [#4261](https://github.com/reliant-labs/reliant/pull/4261)
+- **web: the Domains page offers cloud environments without a connected daemon** [#4266](https://github.com/reliant-labs/reliant/pull/4266)
+- **web: the sign-in helper says it doesn't connect a machine, and is detected when started late** [#4267](https://github.com/reliant-labs/reliant/pull/4267)
+- **web: with no machine connected, Projects leads with connecting one instead of Add project** [#4268](https://github.com/reliant-labs/reliant/pull/4268)
+- **web: link to app.reliantlabs.io instead of forge.reliantlabs.io** [#4271](https://github.com/reliant-labs/reliant/pull/4271)
+- **release: installers are cached at the edge for a year, and their edge logs are collected** [#4275](https://github.com/reliant-labs/reliant/pull/4275)
+
+</Update>
+
+<Update label="v1.52.2" description="December 2, 2026">
+### 1 other change
+
+Every pull request merged since v1.52.1 (set v1.52.0-rc.11, unreleased at this cut), grouped by its conventional-commit type.
+
+#### Changed
+
+- **pin: forge@ddab184eec0b (newest full-green forge main)** [#4260](https://github.com/reliant-labs/reliant/pull/4260)
+
+</Update>
+
+<Update label="v1.52.1" description="December 2, 2026">
+### 1 other change
+
+Every pull request merged since v1.52.0 (set v1.52.0-rc.10, unreleased at this cut), grouped by its conventional-commit type.
+
+#### Changed
+
+- **pin: forge@4f31592a9bdf (newest full-green forge main)** [#4259](https://github.com/reliant-labs/reliant/pull/4259)
+
+</Update>
+
+<Update label="v1.52.0" description="December 2, 2026">
+### 16 new features, 9 fixes and 16 other changes
+
+Every pull request merged since v1.51.0 (set v1.51.1-rc.1, unreleased at this cut), grouped by its conventional-commit type.
+
+#### Added
+
+- **gtm: turn Gmail send-as aliases on by default (GTM_SEND_AS_ALIAS_ENABLED=true)** [#4215](https://github.com/reliant-labs/reliant/pull/4215)
+- **web: show a sleeping env and wake it** [#4170](https://github.com/reliant-labs/reliant/pull/4170)
+- **daemon: reliant daemon restart --drain lets running commands finish before a restart** [#4203](https://github.com/reliant-labs/reliant/pull/4203)
+- **memory: full repo memory only where the thread works; each forge guide sent once** [#4157](https://github.com/reliant-labs/reliant/pull/4157)
+- **web: ML Fleet shows DCGM and node-problem-detector health** [#4228](https://github.com/reliant-labs/reliant/pull/4228)
+- **web: ML Recommendations inbox on real findings** [#4230](https://github.com/reliant-labs/reliant/pull/4230)
+- **workflows: an agent node names the connection its integration tools use (org connections for Engine apps)** [#4223](https://github.com/reliant-labs/reliant/pull/4223)
+- **engine: reliant.engine.v1 RunService — start, get, list, cancel and stream runs behind the per-org Engine switch** [#4130](https://github.com/reliant-labs/reliant/pull/4130)
+- **gtm: record replies to sent GTM email with a no-model reply watcher; invoke_tool runs a gated tool behind the gate (N7)** [#4235](https://github.com/reliant-labs/reliant/pull/4235)
+- **changes: show a View link per variant when a change declares preview_url** [#4242](https://github.com/reliant-labs/reliant/pull/4242)
+- **gtm: follow-ups in the same email thread, bound into the approval; pause on reply (N8)** [#4243](https://github.com/reliant-labs/reliant/pull/4243)
+- **engine: end-user approvals and questions (EngineApprovalService), end-user scoping of Engine runs, and approval.decider** [#4136](https://github.com/reliant-labs/reliant/pull/4136)
+- **integrations: Google Drive and Docs through Google's MCP servers, plus a server-side MCP backend with MCP OAuth** [#4247](https://github.com/reliant-labs/reliant/pull/4247)
+- **gtm: N12 CRM outbox synced to Attio via ATTIO_SECRET + http/request@1** [#4248](https://github.com/reliant-labs/reliant/pull/4248)
+- **web: ML Training shows real runs — attempts, end reasons, restart breakdown, Kueue workload** [#4254](https://github.com/reliant-labs/reliant/pull/4254)
+- **workflows: ask the person before an agent edits a workflow that holds secrets** [#4257](https://github.com/reliant-labs/reliant/pull/4257)
+
+#### Changed
+
+- **web: the shop packs workloads carry suspendReason, so realClient.test reads them back unchanged** [#4227](https://github.com/reliant-labs/reliant/pull/4227)
+- **feat(web): one sign-in host — brand by journey, dark CANONICAL_APP_HOST shim (#4202)** [#4222](https://github.com/reliant-labs/reliant/pull/4222)
+- **prompt: shorter ask_user, shell, spawn and load_tool descriptions** [#4241](https://github.com/reliant-labs/reliant/pull/4241)
+- **workflow: write automation failures through messagewrite** [#4240](https://github.com/reliant-labs/reliant/pull/4240)
+- **prompt: compact skills catalog and capabilities guide** [#4239](https://github.com/reliant-labs/reliant/pull/4239)
+- **db: GetProjectWithUserCheck leaves the facade; the chat and gateway handlers take projectaccess.Service** [#4208](https://github.com/reliant-labs/reliant/pull/4208)
+- **pin: forge@a5603613cd01 (newest full-green forge main)** [#4229](https://github.com/reliant-labs/reliant/pull/4229)
+- **call the managed hosting product Reliant Cloud** [#4225](https://github.com/reliant-labs/reliant/pull/4225)
+- **web: delete the separate demo bundle** [#4219](https://github.com/reliant-labs/reliant/pull/4219)
+- **web: drop the demo-shell e2e tests the deleted demo bundle served** [#4245](https://github.com/reliant-labs/reliant/pull/4245)
+- **pin: forge@0e0bd3dcba2e (newest full-green forge main)** [#4244](https://github.com/reliant-labs/reliant/pull/4244)
+- **allowlist workflow approval key in node-type guard; stop restart watcher before TempDir cleanup** [#4249](https://github.com/reliant-labs/reliant/pull/4249)
+- **contract: re-vendor control-plane's public contract (ML eval runs, models and inference)** [#4250](https://github.com/reliant-labs/reliant/pull/4250)
+- **pin: forge@069996fbf67c (newest full-green forge main)** [#4251](https://github.com/reliant-labs/reliant/pull/4251)
+- **cp-contract-drift: name no control-plane path in the drift report** [#4255](https://github.com/reliant-labs/reliant/pull/4255)
+- **pin: forge@484501378ace (newest full-green forge main)** [#4252](https://github.com/reliant-labs/reliant/pull/4252)
+
+#### Fixed
+
+- **web: a tour started from a link opens on its first stop's page** [#4218](https://github.com/reliant-labs/reliant/pull/4218)
+- **sandbox: credentialed pnpm installs never link from a store a sandboxed write can reach** [#4217](https://github.com/reliant-labs/reliant/pull/4217)
+- **forge: the daemon reports a project's forge name and apps in its config sync, so GetTopology declares NO_SIDE_EFFECTS** [#4201](https://github.com/reliant-labs/reliant/pull/4201)
+- **workflows: scenario runner reads its recorder under the lock; reaper test waits for its reaper** [#4236](https://github.com/reliant-labs/reliant/pull/4236)
+- **web: make the Experiments page readable and link each change to what it affects** [#4226](https://github.com/reliant-labs/reliant/pull/4226)
+- **web: ML Models and Inference render real control-plane answers** [#4238](https://github.com/reliant-labs/reliant/pull/4238)
+- **automations: the takeover list reads record nothing, so they declare NO_SIDE_EFFECTS** [#4153](https://github.com/reliant-labs/reliant/pull/4153)
+- **rc: align the carried SDK pin with mains protobuf types** [#4234](https://github.com/reliant-labs/reliant/pull/4234)
+- **deps: declare goimports as a go.mod tool so tidy keeps x/telemetry** [#4258](https://github.com/reliant-labs/reliant/pull/4258)
+
+</Update>
+
+<Update label="v1.50.0" description="December 2, 2026">
+### 6 new features, 4 fixes and 4 other changes
+
+Every pull request merged since v1.49.0, grouped by its conventional-commit type.
+
+#### Added
+
+- **web: a hosted database's backups on the Data page** [#4124](https://github.com/reliant-labs/reliant/pull/4124)
+- **gtm: prospects — accounts, contacts and per-campaign contact status (N4)** [#4181](https://github.com/reliant-labs/reliant/pull/4181)
+- **engine: idempotency_key on RunService.StartRun** [#4107](https://github.com/reliant-labs/reliant/pull/4107)
+- **machines: place waiting pool runs by priority, with reserved slots, so red-main fixers never wait behind reviews (#4091, 2/2)** [#4111](https://github.com/reliant-labs/reliant/pull/4111)
+- **engine: per-key and per-org run-start rate limits for service-account keys** [#4127](https://github.com/reliant-labs/reliant/pull/4127)
+- **gtm: strategies absorb ideas — backend, Strategies UI, Overview and Ask-the-agent** [#4174](https://github.com/reliant-labs/reliant/pull/4174)
+
+#### Changed
+
+- **db: ListReposByProject leaves the facade; its consumers read repos through rowreads** [#4204](https://github.com/reliant-labs/reliant/pull/4204)
+- **fix(test): internal/db and internal/handlers/chat finish well inside the -short timeout at the gate's GOMAXPROCS (#4169)** [#4176](https://github.com/reliant-labs/reliant/pull/4176)
+- **SBOMs and the vulnerability scan are live; env build's SBOM is made at the release cut** [#4209](https://github.com/reliant-labs/reliant/pull/4209)
+- **db: GetThread leaves the facade; thread reads come from the generated thread store through rowreads** [#4211](https://github.com/reliant-labs/reliant/pull/4211)
+
+#### Fixed
+
+- **provetest: a compiler diagnostic counts only at the start of an output line** [#4163](https://github.com/reliant-labs/reliant/pull/4163)
+- **projects: the machine reports a checkout's git flag in its config sync, so GetProject declares NO_SIDE_EFFECTS** [#4200](https://github.com/reliant-labs/reliant/pull/4200)
+- **questions: a machine-bound credential never answers a question** [#4125](https://github.com/reliant-labs/reliant/pull/4125)
+- **sandbox: make pnpm's shared store private to credentials-none commands** [#4205](https://github.com/reliant-labs/reliant/pull/4205)
+
+</Update>
+
 <Update label="v1.49.0" description="December 1, 2026">
 ### 4 new features, 1 fix and 2 other changes
 
