@@ -3,8 +3,11 @@
 # release.yml's Finalize job purges the update feeds itself. This exists for the
 # case where that step failed after the artifacts and feeds were already on R2:
 # origin is correct, but the CDN keeps serving the previous feed for up to its
-# max-age (a day), so no client sees the update. Re-running Finalize from the
-# tag re-runs the tag's (possibly broken) workflow; this runs from main.
+# max-age. That was a day; feeds are now stored `public, max-age=60`
+# (scripts/release-prebuild.sh), so the edge corrects itself within a minute
+# and this is for a feed published before that, or an edge configured to
+# outlive origin's max-age (dev-docs/downloads-cdn.md). Re-running Finalize from
+# the tag re-runs the tag's (possibly broken) workflow; this runs from main.
 #
 #   gh workflow run cdn-purge.yml -f version=v1.8.6
 name: CDN purge
