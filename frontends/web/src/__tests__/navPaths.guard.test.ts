@@ -211,7 +211,7 @@ describe("app paths", () => {
       `createRoute({ getParentRoute, id: "/inbox" })`,
       `legacyRoute("/settings")`,
       `const SEP = "/"; parts.join(SEP)`,
-      `const url = \`\${forgeAppOrigin()}/apps\``,
+      `const url = \`\${appOrigin()}/apps\``,
       `useSearch({ from: "/_app" })`,
       `isAtOrBelow(pathname, "/settings")`,
       `type T = { to: "/inbox" }`,

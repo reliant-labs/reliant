@@ -77,9 +77,9 @@ describe('cookie domain', () => {
 })
 
 describe('resolveAuthStorageMode', () => {
-  it('shares the cookie on app.* and forge.* when the domain is configured', () => {
+  it('shares the cookie on every host under the domain when it is configured', () => {
     expect(resolveAuthStorageMode(hosted())).toBe('shared-cookie')
-    expect(resolveAuthStorageMode(hosted({ hostname: 'forge.reliantlabs.io' }))).toBe('shared-cookie')
+    expect(resolveAuthStorageMode(hosted({ hostname: 'second.reliantlabs.io' }))).toBe('shared-cookie')
   })
 
   it('keeps per-origin storage when AUTH_COOKIE_DOMAIN is unset (the default)', () => {
@@ -135,7 +135,7 @@ describe('session cookie store', () => {
     }
     for (const c of chunks) expect(c.value.length).toBeLessThanOrEqual(CHUNK_SIZE + 20)
 
-    const forge = createSessionCookieStore({ key: KEY, domain: DOMAIN, jar: browser.jar('forge.reliantlabs.io') })
+    const forge = createSessionCookieStore({ key: KEY, domain: DOMAIN, jar: browser.jar('second.reliantlabs.io') })
     expect(forge.read()).toBe(value)
     // A host outside the domain sees nothing.
     const other = createSessionCookieStore({ key: KEY, domain: DOMAIN, jar: browser.jar('reliantapi.com') })
@@ -157,7 +157,7 @@ describe('session cookie store', () => {
 
   it('answers the last good value for a read that races another host\'s chunked write', () => {
     const browser = new FakeCookieBrowser()
-    const forgeJar = browser.jar('forge.reliantlabs.io')
+    const forgeJar = browser.jar('second.reliantlabs.io')
     const app = createSessionCookieStore({ key: KEY, domain: DOMAIN, jar: browser.jar('app.reliantlabs.io') })
     const forge = createSessionCookieStore({ key: KEY, domain: DOMAIN, jar: forgeJar })
     const first = bigSession()
@@ -178,7 +178,7 @@ describe('shared session storage adapter', () => {
   it('keeps the session in the cookie and the PKCE verifier in this origin', () => {
     const browser = new FakeCookieBrowser()
     const local = memoryStorage()
-    const store = createSessionCookieStore({ key: KEY, domain: DOMAIN, jar: browser.jar('forge.reliantlabs.io') })
+    const store = createSessionCookieStore({ key: KEY, domain: DOMAIN, jar: browser.jar('second.reliantlabs.io') })
     const storage = createSharedSessionStorage({ key: KEY, store, local })
     void storage.setItem(KEY, session())
     void storage.setItem(`${KEY}-code-verifier`, 'verifier')
@@ -206,7 +206,7 @@ describe('migrateLocalSession', () => {
     expect(local.getItem(KEY)).toBeNull()
     expect(store.read()).toBe(session())
     // The other host is now signed in too.
-    expect(createSessionCookieStore({ key: KEY, domain: DOMAIN, jar: browser.jar('forge.reliantlabs.io') }).read()).toBe(
+    expect(createSessionCookieStore({ key: KEY, domain: DOMAIN, jar: browser.jar('second.reliantlabs.io') }).read()).toBe(
       session(),
     )
   })
@@ -270,12 +270,12 @@ describe('migrateLocalSession', () => {
 describe('sign-out and refresh across hosts', () => {
   afterEach(() => vi.useRealTimers())
 
-  it('a sign-out on forge.* is reported on app.* as SIGNED_OUT', () => {
+  it('a sign-out on second.* is reported on app.* as SIGNED_OUT', () => {
     vi.useFakeTimers()
     const browser = new FakeCookieBrowser()
     const app = createSessionCookieStore({ key: KEY, domain: DOMAIN, jar: browser.jar('app.reliantlabs.io') })
     app.write(session())
-    const forge = createSessionCookieStore({ key: KEY, domain: DOMAIN, jar: browser.jar('forge.reliantlabs.io') })
+    const forge = createSessionCookieStore({ key: KEY, domain: DOMAIN, jar: browser.jar('second.reliantlabs.io') })
     const onChange = vi.fn()
     const stop = watchSharedSession({ store: app, onChange, intervalMs: 1000 })
 
@@ -289,7 +289,7 @@ describe('sign-out and refresh across hosts', () => {
   it('a refresh on one host is TOKEN_REFRESHED on the other, on focus; its own writes are not reported', () => {
     const browser = new FakeCookieBrowser()
     const app = createSessionCookieStore({ key: KEY, domain: DOMAIN, jar: browser.jar('app.reliantlabs.io') })
-    const forge = createSessionCookieStore({ key: KEY, domain: DOMAIN, jar: browser.jar('forge.reliantlabs.io') })
+    const forge = createSessionCookieStore({ key: KEY, domain: DOMAIN, jar: browser.jar('second.reliantlabs.io') })
     app.write(session())
     const onChange = vi.fn()
     const stop = watchSharedSession({ store: app, onChange })
@@ -318,7 +318,7 @@ describe('createSharedLock', () => {
 
   it('lets only one host refresh a token both see expiring; the other then reads the rotated one', async () => {
     const browser = new FakeCookieBrowser()
-    const hosts = ['app.reliantlabs.io', 'forge.reliantlabs.io'].map((host) => {
+    const hosts = ['app.reliantlabs.io', 'second.reliantlabs.io'].map((host) => {
       const jar = browser.jar(host)
       const store = createSessionCookieStore({ key: KEY, domain: DOMAIN, jar })
       const lock = createSharedLock({
@@ -382,7 +382,7 @@ describe('createSharedLock', () => {
     const store = createSessionCookieStore({ key: KEY, domain: DOMAIN, jar: appJar })
     store.write(nearExpiry())
     browser
-      .jar('forge.reliantlabs.io')
+      .jar('second.reliantlabs.io')
       .write(`${KEY}-lock=other~${Date.now() + 10_000}; Domain=${DOMAIN}; Path=/; Max-Age=11; Secure; SameSite=Lax`)
     const lock = createSharedLock({
       name: `${KEY}-lock`,

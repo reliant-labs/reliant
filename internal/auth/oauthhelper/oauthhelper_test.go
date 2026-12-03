@@ -112,13 +112,12 @@ func TestAllowedOrigins_HonoursWebOriginsAndFrontendPort(t *testing.T) {
 	allowed := buildAllowedOrigins(WebOrigins([]string{"http://localhost:4321", " http://localhost:4322"}, " 3600 "))
 
 	for _, want := range []string{
-		"http://localhost:4321",        // from RELIANT_WEB_ORIGIN
-		"http://localhost:4322",        // second entry, whitespace trimmed
-		"http://localhost:3600",        // derived from FRONTEND_PORT
-		"http://127.0.0.1:3600",        // loopback twin
-		"https://app.reliantlabs.io",   // hosted default
-		"https://forge.reliantlabs.io", // the same bundle on the forge host
-		"http://localhost:5173",        // vite default
+		"http://localhost:4321",      // from RELIANT_WEB_ORIGIN
+		"http://localhost:4322",      // second entry, whitespace trimmed
+		"http://localhost:3600",      // derived from FRONTEND_PORT
+		"http://127.0.0.1:3600",      // loopback twin
+		"https://app.reliantlabs.io", // hosted default
+		"http://localhost:5173",      // vite default
 	} {
 		if !allowed[want] {
 			t.Errorf("origin %q should be allowed", want)
@@ -126,7 +125,8 @@ func TestAllowedOrigins_HonoursWebOriginsAndFrontendPort(t *testing.T) {
 	}
 	for _, never := range []string{
 		"http://evil.example.com",
-		"https://evil.reliantlabs.io", // exact origins, never a suffix match
+		"https://evil.reliantlabs.io",  // exact origins, never a suffix match
+		"https://forge.reliantlabs.io", // retired host (owner decision 2026-12-03)
 	} {
 		if allowed[never] {
 			t.Errorf("undeclared origin %q must not be allowed", never)
@@ -166,17 +166,15 @@ func TestCORS_OnlyReflectsAllowedOrigins(t *testing.T) {
 	}
 }
 
-// The hosted app is one bundle on several hosts. A helper started with no
-// configuration (plain `reliant auth serve`) must answer every one of them, on
-// the probe and on its preflight: admitting only app.reliantlabs.io made the
-// forge.reliantlabs.io tab report "helper not running" against a running
-// helper.
+// The hosted app is one bundle on more than one origin. A helper started with
+// no configuration (plain `reliant auth serve`) must answer every one of them,
+// on the probe and on its preflight: admitting only one made a tab on another
+// report "helper not running" against a running helper.
 func TestCORS_AdmitsEveryHostedWebOrigin(t *testing.T) {
 	srv := startTestServer(t, "auth-serve")
 
 	for _, origin := range []string{
 		"https://app.reliantlabs.io",
-		"https://forge.reliantlabs.io",
 		"https://reliant-prod.web.app",
 	} {
 		t.Run(origin, func(t *testing.T) {
@@ -206,7 +204,7 @@ func TestCORS_PrivateNetworkPreflight(t *testing.T) {
 		origin string
 		want   string
 	}{
-		"allowed":    {"https://forge.reliantlabs.io", "true"},
+		"allowed":    {"https://app.reliantlabs.io", "true"},
 		"disallowed": {"https://evil.example.com", ""},
 	} {
 		t.Run(name, func(t *testing.T) {

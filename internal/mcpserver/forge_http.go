@@ -86,7 +86,7 @@ type ForgeHTTPDeps struct {
 	ControlPlaneURL string
 
 	// ConsoleURL is the dashboard base the tools link to; "" is forge's
-	// default (https://forge.reliantlabs.io).
+	// default (https://app.reliantlabs.io).
 	ConsoleURL string
 
 	// ConsentBaseURL is where the consent screen lives.

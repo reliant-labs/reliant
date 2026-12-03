@@ -91,13 +91,12 @@ message ReliantWebConfig {
 
   string forge_app_host = 23 [(forge.v1.config) = {
     env_var: "FORGE_APP_HOST"
-    default_value: "forge.reliantlabs.io"
-    description: "The forge host: the hostname forge.reliantlabs.io's links, claim links and CLI sign-ins land on. It does NOT pick the brand (the forge journey does: ?journey=forge, a /claim entry, a held landing journey or a forge tour in progress, on any host). It is the origin the public demo's links into the app open, the host an OAuth or magic-link sign-in started there returns to, and the host CANONICAL_APP_HOST redirects away from."
+    description: "A second host serving this same bundle (the retired forge host was one; owner decision 2026-12-03: the app has one host, app.reliantlabs.io). Unset (the default): there is no second host, and nothing below happens. Set: an OAuth or magic-link sign-in started on that host returns to it, a GitHub connect started there lands back there, and CANONICAL_APP_HOST redirects page loads away from it. It never picks the brand (the forge journey does: ?journey=forge, a /claim entry, a held landing journey or a forge tour in progress, on any host)."
   }];
 
   string canonical_app_host = 37 [(forge.v1.config) = {
     env_var: "CANONICAL_APP_HOST"
-    description: "The canonical app host (e.g. app.reliantlabs.io). Set: a page load on the forge host (FORGE_APP_HOST) is sent to the same path, query and fragment on this host before the app boots, except the sign-in and OAuth return paths, which finish on the host that started them. Unset (the default): no redirect, and nothing changes."
+    description: "The canonical app host (e.g. app.reliantlabs.io). Set, with FORGE_APP_HOST also set: a page load on the FORGE_APP_HOST host is sent to the same path, query and fragment on this host before the app boots, except the sign-in and OAuth return paths, which finish on the host that started them. Unset (the default): no redirect, and nothing changes."
   }];
 
   // ── The public forge demo (the forge-demo bundle, demo.html) ───────────

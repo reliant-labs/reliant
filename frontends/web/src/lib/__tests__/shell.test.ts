@@ -7,8 +7,9 @@ import {
   DEFAULT_DEMO_APP_HOST,
   SHELL_OVERRIDE_KEY,
   demoAppOrigin,
+  DEFAULT_APP_ORIGIN,
+  appOrigin,
   forgeAppHost,
-  forgeAppOrigin,
   normalizeHost,
   isForgeShell,
   resetShellForTests,
@@ -170,12 +171,28 @@ describe("hosts", () => {
     expect(normalizeHost("")).toBe("");
   });
 
-  it("reads FORGE_APP_HOST from the runtime config, defaulting to forge.reliantlabs.io", () => {
+  it("reads FORGE_APP_HOST from the runtime config, defaulting to no forge host (the forge host is retired)", () => {
     setRuntimeConfig({});
-    expect(forgeAppHost()).toBe("forge.reliantlabs.io");
-    expect(forgeAppOrigin()).toBe("https://forge.reliantlabs.io");
+    expect(forgeAppHost()).toBe("");
     setRuntimeConfig({ FORGE_APP_HOST: "https://forge.staging.test" });
     expect(forgeAppHost()).toBe("forge.staging.test");
+  });
+
+  it("is on no forge host by default, not even the retired forge.reliantlabs.io", () => {
+    setRuntimeConfig({});
+    expect(onForgeHost()).toBe(false);
+    // jsdom's document is on localhost, which is not the default either.
+    expect(forgeAppHost()).not.toBe(normalizeHost(window.location.hostname));
+  });
+
+  it("links into the app at app.reliantlabs.io, or APP_URL's origin", () => {
+    setRuntimeConfig({});
+    expect(DEFAULT_APP_ORIGIN).toBe("https://app.reliantlabs.io");
+    expect(appOrigin()).toBe("https://app.reliantlabs.io");
+    setRuntimeConfig({ APP_URL: "https://app.staging.test/" });
+    expect(appOrigin()).toBe("https://app.staging.test");
+    setRuntimeConfig({ APP_URL: "not a url" });
+    expect(appOrigin()).toBe("https://app.reliantlabs.io");
   });
 
   it("links to the public demo on its own host", () => {

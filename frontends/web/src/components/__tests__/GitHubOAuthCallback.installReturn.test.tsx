@@ -28,6 +28,7 @@
 
 import { render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { setRuntimeConfig } from "@/test/runtimeConfig";
 
 const mocks = vi.hoisted(() => ({
   search: {} as Record<string, unknown>,
@@ -106,9 +107,11 @@ describe("the OAuth flow — ?code&state", () => {
 });
 
 describe("a flow the forge site started (lib/crossShellReturn)", () => {
-  // The wizard runs on the forge host too; GitHub's callback is this host's,
-  // and the control plane keeps only a relative returnTo.
-  it("lands back on the forge site, not on this host", async () => {
+  // The wizard runs on a configured second host (FORGE_APP_HOST) too; GitHub's
+  // callback is this host's, and the control plane keeps only a relative
+  // returnTo. "second.example.test" stands for that host.
+  it("lands back on the configured forge host, not on this host", async () => {
+    setRuntimeConfig({ FORGE_APP_HOST: "second.example.test" });
     mocks.search = { code: "abc123", state: "signed-state" };
     mocks.exchangeGithubOAuthCode.mockResolvedValue({
       ok: true,
@@ -118,7 +121,20 @@ describe("a flow the forge site started (lib/crossShellReturn)", () => {
     render(<GitHubOAuthCallback />);
 
     await waitFor(() => expect(mocks.assign).toHaveBeenCalled());
-    expect(landedAt()).toBe("https://forge.reliantlabs.io/onboarding?returnTo=%2Fapps&github_connected=true");
+    expect(landedAt()).toBe("https://second.example.test/onboarding?returnTo=%2Fapps&github_connected=true");
+  });
+
+  it("lands a flow started on the retired forge host on its path here while no forge host is configured (the default)", async () => {
+    mocks.search = { code: "abc123", state: "signed-state" };
+    mocks.exchangeGithubOAuthCode.mockResolvedValue({
+      ok: true,
+      returnTo: "/__forge/onboarding?returnTo=%2Fapps",
+    });
+
+    render(<GitHubOAuthCallback />);
+
+    await waitFor(() => expect(mocks.assign).toHaveBeenCalled());
+    expect(landedAt()).toBe("/onboarding?returnTo=%2Fapps&github_connected=true");
   });
 
   it("never lets the prefix name another host", async () => {

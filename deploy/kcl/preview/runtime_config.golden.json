@@ -19,7 +19,7 @@
   "DOWNLOAD_BASE_URL": "https://downloads.preview.invalid",
   "FIXTURES_READ_ONLY": "true",
   "FIXTURES_SCENARIO": "shop",
-  "FORGE_APP_HOST": "forge.reliantlabs.io",
+  "FORGE_APP_HOST": "",
   "GATEWAY_URL": "https://gw.preview.invalid",
   "GTM_ASSETS_ORIGIN": "",
   "IDENTITY_DATA_LINKS": "",

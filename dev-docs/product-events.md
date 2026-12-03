@@ -355,7 +355,7 @@ from `frontends/web/src/components/Claim/useClaimFlow.ts`, and never the token:
 `existing-account`. The control plane sends its own `signup` event with
 `source=claimable_deploy` at completion; the web does not duplicate it.
 
-## Forge first run (empty `/apps` on forge.reliantlabs.io)
+## Forge first run (empty `/apps` on the forge brand)
 
 `components/ForgeShell/ForgeFirstRun.tsx`. Ids only, never a command line:
 

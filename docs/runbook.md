@@ -42,7 +42,7 @@ different endpoint, on the API's serving port.
 
 ## Where to look
 
-- **Prod telemetry:** the forge console, https://forge.reliantlabs.io
+- **Prod telemetry:** the forge console, https://app.reliantlabs.io
   (sign-in required). Prod is control-plane's env, so run
   `reliant forge obs status prod` and `reliant forge obs check prod` from a
   control-plane checkout.

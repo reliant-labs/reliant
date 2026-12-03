@@ -376,7 +376,7 @@ Declared today, matching journeys-spec §6: `workflow:draftCreated`,
 `checklist:itemCompleted`. The last one is emitted by the checklist store; the
 emit sites for the rest are the content work.
 
-## Shells (Reliant and forge.reliantlabs.io)
+## Shells (Reliant and the forge brand)
 
 The engine runs in both shells. The forge shell has no daemon, chat, settings
 service or signed-in user. To run journeys there, call this once at boot,
@@ -384,7 +384,7 @@ before rendering:
 
 ```ts
 import { setTourShell, setTourStorage, localStorageTourStorage } from "@/components/Onboarding/tourShell";
-setTourShell("forge");                                    // the hostname forge.reliantlabs.io implies it too
+setTourShell("forge");                                    // a forge journey (lib/forgeJourney.ts) implies it too
 setTourStorage(localStorageTourStorage("forge.tour.v1")); // instead of settings RPCs
 ```
 
