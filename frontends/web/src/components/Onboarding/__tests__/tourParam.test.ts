@@ -22,6 +22,21 @@ describe("parseTourParam", () => {
     expect(parseTourParam(pickerParam("menu"))).toEqual({ kind: "picker", source: "menu" });
   });
 
+  it("reads the picker with a journey selected, and round-trips pickerParam", () => {
+    expect(pickerParam("menu", "forge")).toBe("pick:menu:forge");
+    expect(pickerParam(undefined, "workflows")).toBe("pick:workflows");
+    expect(parseTourParam("pick:menu:forge")).toEqual({ kind: "picker", source: "menu", preselect: "forge" });
+    expect(parseTourParam("pick:workflows")).toEqual({ kind: "picker", source: "onboarding", preselect: "workflows" });
+    expect(pickerParam()).toBe("pick");
+    expect(pickerParam("menu")).toBe("pick:menu");
+  });
+
+  it("treats a picker with anything but a journey after it as no tour", () => {
+    for (const raw of ["pick:", "pick:menu:", "pick:nope", "pick:menu:nope", "pick:menu:forge:x", "pick:forge:menu"]) {
+      expect(parseTourParam(raw), raw).toBeNull();
+    }
+  });
+
   it("treats junk as no tour, never an error", () => {
     for (const raw of [undefined, null, 42, true, "", "nope:wf-new", "Has Spaces", "a:b:c:"]) {
       const parsed = parseTourParam(raw);

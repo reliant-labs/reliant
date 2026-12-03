@@ -368,6 +368,7 @@ export function JourneyTour() {
     return (
       <JourneyPicker
         source={nav.tour.source}
+        preselect={nav.tour.preselect}
         resumeStep={resumeStep}
         onStart={(journey, source, atStep) =>
           nav.startJourney(journey, source, atStep ? { resumed: "true" } : undefined, atStep)

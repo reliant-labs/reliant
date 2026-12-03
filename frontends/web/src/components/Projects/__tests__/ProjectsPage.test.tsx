@@ -12,7 +12,7 @@
 
 import type { ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { create } from "@bufbuild/protobuf";
 
 import { HostedAppsState, ProjectAppLink, ProjectInstallState, ProjectSchema } from "@/gen/reliant/v1/project_pb";
@@ -35,12 +35,14 @@ const state = vi.hoisted(() => ({
   several: null as "all" | "many" | null,
   startBuilding: vi.fn(),
   goToBilling: vi.fn(),
+  user: null as { id: string } | null,
 }));
 
 vi.mock("@tanstack/react-router", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@tanstack/react-router")>()),
   useNavigate: () => state.navigate,
   useSearch: () => state.search,
+  useLocation: () => ({ pathname: "/projects" }),
   Link: ({ to, children, ...rest }: { to: string; children: ReactNode }) => (
     <a href={to} {...rest}>
       {children}
@@ -67,6 +69,9 @@ vi.mock("../../Layout/AreaShell", () => ({ AreaShell: ({ children }: { children:
 vi.mock("../../OnboardingFlow/useChatSetup", () => ({ useChatSetup: () => state.setup }));
 vi.mock("../../Apps/startBuilding", () => ({ useStartBuildingApp: () => state.startBuilding }));
 vi.mock("@/hooks/useGoToBilling", () => ({ useGoToBilling: (from: string) => () => state.goToBilling(from) }));
+// The first-visit tour offer: a signed-in person, no machine.
+vi.mock("@/lib/auth/use-auth", () => ({ useAuthIdentity: () => state.user }));
+vi.mock("@/hooks/useOnboardingQueries", () => ({ useDaemonList: () => ({ data: [] }) }));
 // The summary of several projects (the project shell's Home) has its own tests.
 vi.mock("../../Forge/Console/ProjectsOverview", () => ({ ProjectsOverview: () => null }));
 vi.mock("../../Layout/sidebar/shellProject", () => ({ useShellSeveral: () => ({ mode: state.several, rows: [] }) }));
@@ -82,6 +87,8 @@ vi.mock("../MergeProjectsDialog", () => ({
 }));
 
 import { ProjectsBody } from "../ProjectsPage";
+import { memoryTourStorage, setTourStorage } from "../../Onboarding/tourShell";
+import { useTourStore } from "@/store/tourStore";
 
 function hosted(name: string, over: Partial<WireHostedApp> = {}): WireHostedApp {
   return { name, createdAt: "2026-01-01T00:00:00Z", environments: [], hasStaticSite: false, sources: [], warning: "", ...over };
@@ -139,6 +146,7 @@ beforeEach(() => {
   state.hidden = new Set();
   state.daemons = [];
   state.search = {};
+  state.user = null;
   vi.clearAllMocks();
 });
 
@@ -350,6 +358,34 @@ describe("ProjectsBody's Set up chats card", () => {
     state.setup = setup;
     render(<ProjectsBody />);
     expect(screen.queryByTestId("set-up-chats-card")).toBeNull();
+  });
+});
+
+describe("ProjectsBody's tour offer (Onboarding/TourOffer.tsx)", () => {
+  beforeEach(() => {
+    setTourStorage(memoryTourStorage());
+    useTourStore.getState().reset();
+  });
+
+  it("offers a fresh person with no machine the tour, forge selected, below Set up chats", async () => {
+    state.setup = "onboard";
+    state.user = { id: "u1" };
+    await act(async () => {
+      await useTourStore.getState().loadState();
+    });
+    render(<ProjectsBody />);
+    const offer = screen.getByTestId("tour-offer");
+    expect(offer).toHaveAttribute("data-preselect", "forge");
+    expect(screen.getByTestId("set-up-chats-card").compareDocumentPosition(offer) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("is not there while signed out", async () => {
+    state.user = null;
+    await act(async () => {
+      await useTourStore.getState().loadState();
+    });
+    render(<ProjectsBody />);
+    expect(screen.queryByTestId("tour-offer")).toBeNull();
   });
 });
 

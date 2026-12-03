@@ -79,6 +79,7 @@ import { useShellSeveral } from "../Layout/sidebar/shellProject";
 import { chatSetupNeeded } from "../OnboardingFlow/onboardingGatePolicy";
 import { SetUpChatsCard } from "../OnboardingFlow/SetUpChatsCard";
 import { useChatSetup } from "../OnboardingFlow/useChatSetup";
+import { TourOfferCard } from "../Onboarding/TourOffer";
 import { AppChip } from "./AppChip";
 import { MergeProjectsDialog } from "./MergeProjectsDialog";
 import { ProjectRowSummary } from "./ProjectRowSummary";
@@ -242,6 +243,8 @@ export function ProjectsBody() {
       />
 
       {chatSetupNeeded(setup) && <SetUpChatsCard setup={setup} variant="page" onNavigate={(href) => void navigate({ href })} />}
+
+      <TourOfferCard />
 
       {claimed.name && <ClaimedBanner name={claimed.name} listed={claimed.found} loading={isLoading || !catalog} paused={claimed.paused} />}
 
