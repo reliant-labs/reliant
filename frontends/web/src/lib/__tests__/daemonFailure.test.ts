@@ -100,6 +100,21 @@ describe("sanitizeDaemonMessage", () => {
     expect(sanitizeDaemonMessage(input)).toBe(expected);
   });
 
+  it.each([
+    ['password="hunter2', "password=[redacted]"],
+    ["password='hunter2", "password=[redacted]"],
+    ['{"api_key":"hunter2', '{"api_key":[redacted]'],
+    ["{'secret': 'hunter2", "{'secret': [redacted]"],
+    ['password="hunter2 with spaces,; more\nnext line', "password=[redacted]"],
+    ["password='hunter2 with spaces,; more\nnext line", "password=[redacted]"],
+    [String.raw`{"token":"hunter2\"still secret`, '{"token":[redacted]'],
+    [String.raw`secret='hunter2\'still secret`, "secret=[redacted]"],
+    ['{"token":"hunter2' + "\\", '{"token":[redacted]'],
+    ["secret='hunter2" + "\\", "secret=[redacted]"],
+  ])("redacts unterminated quoted credentials through the end in %s", (input, expected) => {
+    expect(sanitizeDaemonMessage(input)).toBe(expected);
+  });
+
   it("keeps paths and versions, which are the point", () => {
     expect(sanitizeDaemonMessage(SKEW_TEXT)).toBe(SKEW_TEXT);
   });

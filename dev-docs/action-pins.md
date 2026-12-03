@@ -56,7 +56,7 @@ criteria:
 
 - `prepare` and all six `build-backend` matrix legs succeed. Their artifacts
   upload and download, which exercises upload-artifact and download-artifact.
-- `release-macos`: `Build and Publish macOS apps (Signed & Notarized)`
+- `release-macos`: `Build macOS apps (Signed & Notarized)`
   succeeds, meaning signing with `CSC_LINK` and notarization both passed.
   `release-linux` succeeds. `release-windows` succeeds, which means Azure
   Trusted Signing signed the installers.

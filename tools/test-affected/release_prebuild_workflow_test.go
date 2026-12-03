@@ -147,6 +147,8 @@ func TestReleaseJobsWithAndWithoutPrebuild(t *testing.T) {
 			ctx := map[string]any{
 				"needs.prepare.result":               c.prepare,
 				"needs.prepare.outputs.prebuilt_run": c.prebuilt,
+				// Tag events have no workflow_dispatch dry_run input.
+				"github.event.inputs.dry_run": "",
 			}
 			gotBackend := evalJobIf(t, backend, results, ctx)
 			if gotBackend != c.wantBackend {
@@ -163,7 +165,11 @@ func TestReleaseJobsWithAndWithoutPrebuild(t *testing.T) {
 					t.Errorf("%s runs=%v, want %v", id, got, want)
 				}
 				if want && c.prepare == "success" {
-					checkPlatformSteps(t, id, j, ctx, c.prebuilt != "")
+					for _, dryRun := range []string{"", "true"} {
+						ctx["github.event.inputs.dry_run"] = dryRun
+						checkPlatformSteps(t, id, j, ctx, c.prebuilt != "", dryRun == "true")
+					}
+					ctx["github.event.inputs.dry_run"] = ""
 				}
 			}
 		})
@@ -172,9 +178,9 @@ func TestReleaseJobsWithAndWithoutPrebuild(t *testing.T) {
 
 // checkPlatformSteps: a platform job either builds (electron/scripts/pack-desktop.js,
 // the one electron-builder call it shares with forge's reliant-desktop build) or
-// downloads the prebuild run's artifacts and publishes them through the script,
-// never both.
-func checkPlatformSteps(t *testing.T, id string, j *releaseJob, ctx map[string]any, prebuilt bool) {
+// downloads the prebuild run's artifacts, never both. Both paths publish through
+// the script unless this is a dry run.
+func checkPlatformSteps(t *testing.T, id string, j *releaseJob, ctx map[string]any, prebuilt, dryRun bool) {
 	t.Helper()
 	plat := releasePlatformJobs[id]
 	var built, downloaded, published bool
@@ -197,8 +203,8 @@ func checkPlatformSteps(t *testing.T, id string, j *releaseJob, ctx map[string]a
 			downloaded = true
 		}
 	}
-	if built == prebuilt || downloaded != prebuilt || published != prebuilt {
-		t.Errorf("%s with prebuilt=%v: built=%v downloaded-prebuild=%v published-prebuild=%v", id, prebuilt, built, downloaded, published)
+	if built == prebuilt || downloaded != prebuilt || published == dryRun {
+		t.Errorf("%s with prebuilt=%v dry-run=%v: built=%v downloaded-prebuild=%v published=%v", id, prebuilt, dryRun, built, downloaded, published)
 	}
 }
 

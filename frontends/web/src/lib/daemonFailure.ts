@@ -93,9 +93,9 @@ export function sanitizeDaemonMessage(raw: string): string {
     .replace(/([a-z][a-z0-9+.-]*:\/\/)[^\s/@:]+:[^\s/@]+@/gi, `$1${REDACTED}@`)
     // Authorization headers.
     .replace(/\b(bearer|basic)\s+[A-Za-z0-9._~+/=-]{8,}/gi, `$1 ${REDACTED}`)
-    // key=value and key: value, including quoted keys and complete quoted values.
+    // key=value and key: value, including quoted keys; unclosed values consume the rest.
     .replace(
-      /((["']?)\b(?:[A-Za-z0-9_]*_)?(?:token|secret|password|passwd|api[_-]?key|access[_-]?key|private[_-]?key)\2\s*[=:]\s*)(?:"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|[^\s"',;}\]]+)/gi,
+      /((["']?)\b(?:[A-Za-z0-9_]*_)?(?:token|secret|password|passwd|api[_-]?key|access[_-]?key|private[_-]?key)\2\s*[=:]\s*)(?:"(?:\\[\s\S]|[^"\\])*(?:"|\\?$)|'(?:\\[\s\S]|[^'\\])*(?:'|\\?$)|[^\s"',;}\]]+)/gi,
       `$1${REDACTED}`,
     )
     // Well-known token shapes: GitHub, OpenAI/Anthropic-style, Slack, AWS, Reliant access tokens.

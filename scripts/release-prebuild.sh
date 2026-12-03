@@ -24,13 +24,29 @@
 #       there. Prints nothing when there is none: build instead.
 #
 #   release-prebuild.sh publish <mac|linux|win> <channel> <version> <dist-dir>
-#       Upload a platform's prebuilt artifacts to R2 exactly where electron-builder
-#       --publish puts them (the s3 provider of electron-builder*.js: the bucket
-#       root of `downloads`), every update feed LAST so no client reads a feed
-#       before its files. Refuses, uploading nothing, unless every feed that
-#       platform's clients poll is present and names <version>. DRY_RUN=true
-#       prints the plan and uploads nothing. Needs R2_ENDPOINT (and aws creds).
+#       Upload a platform's built artifacts to R2 at the keys electron-builder's
+#       s3 provider (electron-builder*.js) uses: the bucket root of `downloads`.
+#       Every release publishes through here, a prebuild or a fresh build
+#       (release.yml packages with --publish never), because electron-builder's
+#       s3 publisher cannot set Cache-Control. Every update feed goes LAST so no
+#       client reads a feed before its files. Refuses, uploading nothing, unless
+#       every feed that platform's clients poll is present and names <version>.
+#       DRY_RUN=true prints the plan and uploads nothing. Needs R2_ENDPOINT (and
+#       aws creds).
+#
+#       Cache-Control, per object (downloads.reliantlabs.io is Cloudflare in
+#       front of this bucket; dev-docs/downloads-cdn.md):
+#         Reliant-<version>-*   public, max-age=31536000, immutable
+#           (installers, archives, blockmaps: a key names one version's bytes
+#           forever, so an edge that has it never needs R2 again)
+#         everything else       public, max-age=60
+#           (the update feeds, and anything without the version in its name:
+#           release.yml's Finalize purges the feeds, and a minute bounds how
+#           long a failed purge leaves clients on the previous release)
 set -euo pipefail
+
+IMMUTABLE_CACHE_CONTROL="public, max-age=31536000, immutable"
+SHORT_CACHE_CONTROL="public, max-age=60"
 
 die() { echo "::error::$*" >&2; exit 1; }
 
@@ -52,6 +68,30 @@ files_for() {
     linux) echo "*.AppImage *.deb *.blockmap" ;;
     win) echo "*.exe *.blockmap" ;;
     *) die "unknown platform '$1' (mac, linux, win)" ;;
+  esac
+}
+
+# cache_control_for <file> <version>: the Cache-Control its object is stored with.
+cache_control_for() {
+  case "$1" in
+    "Reliant-${2#v}-"*) echo "$IMMUTABLE_CACHE_CONTROL" ;;
+    *) echo "$SHORT_CACHE_CONTROL" ;;
+  esac
+}
+
+# content_type_for <file>: what electron-builder's s3 publisher stored it as
+# (electron-publish getS3ContentType), so a published object does not change
+# type with the path that uploaded it.
+content_type_for() {
+  case "$1" in
+    *.dmg) echo application/x-apple-diskimage ;;
+    *.zip) echo application/zip ;;
+    *.exe) echo application/x-msdownload ;;
+    *.AppImage) echo application/vnd.appimage ;;
+    *.deb) echo application/x-debian-package ;;
+    *.blockmap) echo application/gzip ;;
+    *.yml) echo text/yaml ;;
+    *) echo application/octet-stream ;;
   esac
 }
 
@@ -117,7 +157,7 @@ cmd_find() {
 
 cmd_publish() {
   [ $# -eq 4 ] || die "usage: publish <mac|linux|win> <channel> <version> <dist-dir>"
-  local platform="$1" channel="$2" version="$3" dist="$4" f got pat
+  local platform="$1" channel="$2" version="$3" dist="$4" f got pat cc
   local -a files=() feeds=() pats=()
   [ -d "$dist" ] || die "no prebuild directory $dist"
   read -r -a pats <<< "$(files_for "$platform")"
@@ -137,9 +177,11 @@ cmd_publish() {
   done
   [ "${DRY_RUN:-}" = true ] || [ -n "${R2_ENDPOINT:-}" ] || die "R2_ENDPOINT is not set"
   for f in "${files[@]}" "${feeds[@]}"; do
-    echo "publish $f"
+    cc="$(cache_control_for "$f" "$version")"
+    echo "publish $f ($cc)"
     [ "${DRY_RUN:-}" = true ] ||
-      aws s3 cp "$f" "s3://downloads/$f" --endpoint-url "$R2_ENDPOINT" --acl public-read --only-show-errors
+      aws s3 cp "$f" "s3://downloads/$f" --endpoint-url "$R2_ENDPOINT" --acl public-read --only-show-errors \
+        --cache-control "$cc" --content-type "$(content_type_for "$f")"
   done
 }
 

@@ -4,8 +4,9 @@
 # renderer that does not report the version; a tag reuses only a successful prebuild of
 # exactly its version on exactly its commit, with all three platforms' artifacts and the
 # CLI archives, and builds otherwise; publishing refuses a prebuild missing any update feed its clients
-# poll (Windows' <channel>.yml, both Linux architectures), uploads feeds last, and a dry
-# run uploads nothing. A fake gh and a fake aws; no network.
+# poll (Windows' <channel>.yml, both Linux architectures), uploads feeds last, stores a
+# versioned object immutable for a year and a feed for a minute, and a dry run uploads
+# nothing. A fake gh and a fake aws; no network.
 set -euo pipefail
 src="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/release-prebuild.sh"
 fx="$(mktemp -d)"
@@ -118,6 +119,25 @@ publish win latest v1.2.3 "$fx/win" || fail "win publish: $(cat "$fx/out")"
 tail -1 "$AWS_CALLS" | grep -q '^s3 cp latest.yml s3://downloads/latest.yml ' || fail "win: the feed is not uploaded last: $(cat "$AWS_CALLS")"
 ! grep -q builder-debug "$AWS_CALLS" || fail "win: published builder-debug.yml"
 echo "ok: Windows publishes its <channel>.yml feed, last"
+# Cache-Control per object class: a versioned key is immutable for a year, the
+# feed lives a minute (release.yml's purge evicts it; a failed purge heals).
+grep -q '^s3 cp Reliant-1.2.3-win-x64.exe s3://downloads/Reliant-1.2.3-win-x64.exe .*--cache-control public, max-age=31536000, immutable --content-type application/x-msdownload$' "$AWS_CALLS" ||
+  fail "win: the installer is not stored immutable: $(cat "$AWS_CALLS")"
+grep -q '^s3 cp Reliant-1.2.3-win-x64.exe.blockmap .*--cache-control public, max-age=31536000, immutable --content-type application/gzip$' "$AWS_CALLS" ||
+  fail "win: the blockmap is not stored immutable: $(cat "$AWS_CALLS")"
+tail -1 "$AWS_CALLS" | grep -q -- '--cache-control public, max-age=60 --content-type text/yaml$' ||
+  fail "win: the feed is not stored with a short max-age: $(cat "$AWS_CALLS")"
+[ "$(grep -c 'immutable' "$AWS_CALLS")" = 2 ] || fail "win: a feed was stored immutable: $(cat "$AWS_CALLS")"
+echo "ok: installers and blockmaps are stored immutable for a year, the feed for a minute"
+dist win Reliant-1.2.3-win-x64.exe __uninstaller-nsis-reliant.exe latest.yml
+publish win latest v1.2.3 "$fx/win" || fail "win publish: $(cat "$fx/out")"
+grep -q '^s3 cp __uninstaller-nsis-reliant.exe .*--cache-control public, max-age=60 ' "$AWS_CALLS" ||
+  fail "win: an object without the version in its name was stored immutable: $(cat "$AWS_CALLS")"
+dist win Reliant-1.2.4-win-x64.exe latest.yml
+publish win latest v1.2.3 "$fx/win" || fail "win publish: $(cat "$fx/out")"
+grep -q '^s3 cp Reliant-1.2.4-win-x64.exe .*--cache-control public, max-age=60 ' "$AWS_CALLS" ||
+  fail "win: another version's file was stored immutable as if it were this one: $(cat "$AWS_CALLS")"
+echo "ok: only keys naming the published version are immutable"
 dist win Reliant-1.2.3-win-x64.exe latest-win.yml
 ! publish win latest v1.2.3 "$fx/win" || fail "win published without latest.yml"
 [ ! -s "$AWS_CALLS" ] || fail "win uploaded files before refusing: $(cat "$AWS_CALLS")"
