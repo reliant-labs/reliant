@@ -57,11 +57,13 @@ func (b *lockedBuf) records(t *testing.T) []map[string]any {
 	return out
 }
 
-// product events this test's analytics client wrote, by event name.
+// product events this test's analytics client wrote for user-1, the user these
+// tests track, by event name. An earlier test's detached trackMessageSent may
+// still write another user's events into the shared log.
 func eventsNamed(recs []map[string]any, name string) []map[string]any {
 	var out []map[string]any
 	for _, r := range recs {
-		if r[analytics.AttrEventName] == name {
+		if r[analytics.AttrEventName] == name && r[analytics.AttrUserID] == "user-1" {
 			out = append(out, r)
 		}
 	}
@@ -251,12 +253,12 @@ func TestTrackMessageSentCarriesTheChatsOrigin(t *testing.T) {
 	}
 }
 
-// eventsForChat narrows events to one chat: earlier tests' detached tracking
-// may still write into the shared log.
+// eventsForChat narrows events to one chat, for any user: earlier tests'
+// detached tracking may still write into the shared log.
 func eventsForChat(recs []map[string]any, name, chatID string) []map[string]any {
 	var out []map[string]any
-	for _, r := range eventsNamed(recs, name) {
-		if r["product.chat_id"] == chatID {
+	for _, r := range recs {
+		if r[analytics.AttrEventName] == name && r["product.chat_id"] == chatID {
 			out = append(out, r)
 		}
 	}
