@@ -18,8 +18,6 @@
 
 import { useEffect } from "react";
 import { useLocation } from "@tanstack/react-router";
-import { isClaimPath } from "../../lib/claimLink";
-import { isAcceptInvitePath } from "../../lib/inviteLink";
 import { trackEvent } from "../../lib/analytics";
 import { useAuthIdentity } from "@/lib/auth/use-auth";
 import { useOnboardingChecklistStore } from "../../store/onboardingChecklistStore";
@@ -31,6 +29,7 @@ import { JourneyTour } from "./JourneyTour";
 import { JOURNEYS, firstStepId, isJourneyAvailable } from "./journeys/registry";
 import "./journeys/catalog";
 import { journeyToReshow } from "./journeys/reshow";
+import { isTourFreeRoute } from "./tourFreeRoute";
 import { useTourNavigation } from "./useTourNavigation";
 
 // ─── Version-bump re-offer ───────────────────────────────────────────────────
@@ -63,14 +62,9 @@ export function OnboardingWizard() {
   const isInitialized = tourInitialized && checklistInitialized;
 
   const location = useLocation();
-  // The dedicated /onboarding route IS the onboarding experience: a re-offered
-  // journey must not open over it. /claim owns the screen for the same reason
-  // (someone is mid-way through taking over a site); /accept-invite, mid-way
-  // through joining an org.
-  const isOnboardingRoute =
-    location.pathname.startsWith("/onboarding") ||
-    isClaimPath(location.pathname) ||
-    isAcceptInvitePath(location.pathname);
+  // /onboarding, /claim and /accept-invite own the screen: a re-offered
+  // journey must not open over them (isTourFreeRoute).
+  const isOnboardingRoute = isTourFreeRoute(location.pathname);
 
   // Onboarding is per-USER state, so none of it may render to a signed-out
   // visitor (a forced sign-out drops the user on the sign-in screen without

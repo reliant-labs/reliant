@@ -242,7 +242,7 @@ export function stepPosition(journey: JourneyId, stepId: string): { index: numbe
 }
 
 export type ResolvedTour =
-  | { kind: "picker"; source: "onboarding" | "menu" }
+  | { kind: "picker"; source: "onboarding" | "menu"; preselect?: JourneyId }
   | { kind: "step"; journey: JourneyId; stepId: string; step: JourneyStep };
 
 /**

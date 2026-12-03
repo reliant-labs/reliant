@@ -12,6 +12,8 @@
  *   ?tour=workflows                journey `workflows`, its first step
  *   ?tour=pick                     the journey picker (after onboarding)
  *   ?tour=pick:menu                the journey picker, opened from a menu
+ *   ?tour=pick:menu:forge          … with the forge journey selected (also
+ *                                  pick:forge, after onboarding)
  *   ?tour=chat-and-sidebars        a step id of the retired single tour,
  *                                  still honoured (LEGACY_TOUR_STEP_IDS)
  */
@@ -41,9 +43,12 @@ export type JourneySource = "landing" | "picker" | "menu" | "demo";
 /** The `?tour=` value that opens the picker. */
 export const TOUR_PICKER = "pick";
 
-/** `?tour=` that opens the picker; `menu` records that a menu opened it. */
-export function pickerParam(source?: "menu"): string {
-  return source ? `${TOUR_PICKER}:${source}` : TOUR_PICKER;
+/**
+ * `?tour=` that opens the picker; `menu` records that a menu opened it, and
+ * `preselect` is the journey the picker opens with selected.
+ */
+export function pickerParam(source?: "menu", preselect?: JourneyId): string {
+  return [TOUR_PICKER, source, preselect].filter(Boolean).join(":");
 }
 
 /** `?tour=` for a journey step, or for the journey's first step when stepId is omitted. */
@@ -68,7 +73,7 @@ export const LEGACY_TOUR_STEP_IDS: Readonly<Record<string, JourneyId>> = {
 };
 
 export type ParsedTourParam =
-  | { kind: "picker"; source: "onboarding" | "menu" }
+  | { kind: "picker"; source: "onboarding" | "menu"; preselect?: JourneyId }
   | { kind: "journey"; journey: JourneyId; stepId: string | null }
   /** A bare step id; which journey declares it is the registry's to say. */
   | { kind: "step"; stepId: string };
@@ -82,8 +87,7 @@ const BARE_ID_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
  */
 export function parseTourParam(raw: unknown): ParsedTourParam | null {
   if (typeof raw !== "string" || raw === "") return null;
-  if (raw === TOUR_PICKER) return { kind: "picker", source: "onboarding" };
-  if (raw === `${TOUR_PICKER}:menu`) return { kind: "picker", source: "menu" };
+  if (raw === TOUR_PICKER || raw.startsWith(`${TOUR_PICKER}:`)) return parsePicker(raw.split(":").slice(1));
   const sep = raw.indexOf(":");
   const journey = sep === -1 ? raw : raw.slice(0, sep);
   if (!isJourneyId(journey)) {
@@ -92,6 +96,15 @@ export function parseTourParam(raw: unknown): ParsedTourParam | null {
   }
   const stepId = sep === -1 ? null : raw.slice(sep + 1);
   return { kind: "journey", journey, stepId: stepId || null };
+}
+
+/** `pick[:menu][:<journey>]`, after the leading `pick`; anything else is no tour. */
+function parsePicker(parts: string[]): ParsedTourParam | null {
+  const source = parts[0] === "menu" ? "menu" : "onboarding";
+  const rest = source === "menu" ? parts.slice(1) : parts;
+  if (rest.length === 0) return { kind: "picker", source };
+  if (rest.length === 1 && isJourneyId(rest[0])) return { kind: "picker", source, preselect: rest[0] };
+  return null;
 }
 
 /**
