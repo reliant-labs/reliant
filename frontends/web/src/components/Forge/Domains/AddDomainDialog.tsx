@@ -72,11 +72,21 @@ export interface DomainBindingDraft {
   redirectTo?: string;
 }
 
+/**
+ * Where the environment list stands. An empty list means "this project has
+ * nothing the platform runs" only once it is `ready`: while it is `loading`
+ * nothing has answered yet, and `failed` means the control plane could not be
+ * read, so neither may be told to the user as "none".
+ */
+export type DomainEnvsState = "loading" | "failed" | "ready";
+
 export interface AddDomainDialogProps {
   open: boolean;
   onClose: () => void;
   /** Environments with a control-plane id. An env without one cannot be bound. */
   envs: DomainTargetEnv[];
+  /** Whether `envs` is an answer yet (DomainEnvsState). Defaults to `ready`. */
+  envsState?: DomainEnvsState;
   /** Hostnames the org already holds, so a duplicate is refused before the round trip. */
   takenHostnames: string[];
   /** Re-binding an existing domain: the hostname is fixed and not asked for. */
@@ -108,6 +118,7 @@ export function AddDomainDialog({
   open,
   onClose,
   envs,
+  envsState = "ready",
   takenHostnames,
   hostname: fixedHostname,
   current,
@@ -287,13 +298,24 @@ export function AddDomainDialog({
             )}
           </div>
 
-          {envs.length === 0 && (
-            <p className="text-xs text-ink-muted">
-              None of this project&apos;s environments are run by Reliant cloud, so there is nothing
-              to bind to yet.
-              {!rebinding && " You can still claim the domain and bind it after your first deploy."}
-            </p>
-          )}
+          {envs.length === 0 &&
+            (envsState === "loading" ? (
+              <p className="text-xs text-ink-muted" data-testid="domain-envs-loading">
+                Reading this project&apos;s environments…
+              </p>
+            ) : envsState === "failed" ? (
+              <p className="text-xs text-ink-muted" data-testid="domain-envs-unread">
+                This project&apos;s environments could not be read from Reliant cloud, so none can be
+                offered to bind to right now.
+                {!rebinding && " You can still claim the domain and bind it once they can be read."}
+              </p>
+            ) : (
+              <p className="text-xs text-ink-muted" data-testid="domain-envs-none">
+                None of this project&apos;s environments are run by Reliant cloud, so there is
+                nothing to bind to yet.
+                {!rebinding && " You can still claim the domain and bind it after your first deploy."}
+              </p>
+            ))}
 
           {effectiveMode !== "none" && envs.length > 0 && (
             <div className="flex flex-col gap-3 rounded-lg border border-border/60 bg-surface-sunken p-3">
