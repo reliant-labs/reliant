@@ -5,6 +5,7 @@ import type { OAuthHelperProblemReason } from "@/lib/oauth-local";
 import { authServeCommand } from "@/lib/cli-commands";
 import { CommandBlock } from "@/components/CommandBlock";
 import { SetupHelp } from "@/components/SetupHelp";
+import { chatSetupPath } from "@/components/OnboardingFlow/onboardingGatePolicy";
 import {
   describeTerminal,
   ReliantDownloadOptions,
@@ -80,8 +81,12 @@ function helperProblemCopy(
   providerName: string,
 ): string {
   switch (problem) {
+    // Says plainly that the helper is NOT the missing machine. Above the "run
+    // `reliant auth serve`" step, the old "no machine… needs the desktop app
+    // or CLI" read as "run this and you are connected", and a user who did
+    // waited for a machine that never appeared.
     case "no_machine":
-      return `No machine is connected to your account yet. Signing in with ${providerName} needs the Reliant desktop app or CLI on your computer.`;
+      return `No machine is connected to your account. You don't need one to sign in to ${providerName}: the helper below handles only the sign-in, and does not connect a machine.`;
     case "machine_offline":
       return "Your machine is not answering right now. Check that the Reliant desktop app or CLI is still running on your computer.";
     case "not_colocated":
@@ -275,8 +280,32 @@ export function OAuthHelperPanel({
             )}
           >
             <p>{helperProblemCopy(problem, providerName)}</p>
+            {problem === "no_machine" && (
+              <p>
+                {/* A new tab, so this panel (and its watch for the helper)
+                    survives; returning to it re-checks at once. */}
+                <a
+                  href={chatSetupPath("connect-machine")}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  data-testid="oauth-helper-connect-machine"
+                  className="font-medium underline underline-offset-2 hover:no-underline"
+                >
+                  Connect a machine
+                </a>{" "}
+                to run chats on your computer or in the cloud.
+              </p>
+            )}
             {stopped && (
-              <p>We stopped checking automatically. Press Retry once it is running.</p>
+              <p>This page keeps watching for the helper and continues once it is running.</p>
+            )}
+            {/* The probe is a fetch from this page to 127.0.0.1, which some
+                browsers block or put behind a prompt; a helper that is running
+                then looks exactly like one that is not. */}
+            {problem !== "machine_offline" && (
+              <p data-testid="oauth-helper-browser-hint">
+                Already running it? Your browser may be blocking localhost: allow Chrome&apos;s local network prompt, lower Brave Shields for this site, or try a browser other than Safari.
+              </p>
             )}
             {later && (
               <button
@@ -383,6 +412,9 @@ export function OAuthHelperPanel({
                 label="sign-in helper command"
                 codeClassName={codeText}
               />
+              <p className={cn(bodyText, "text-muted-foreground")}>
+                It handles the {providerName} sign-in only. It does not connect a machine.
+              </p>
             </div>
             <SetupHelp>
               <p>The installer includes the CLI and adds it to your PATH when you first open the app. If you already use the desktop app, skip the download.</p>

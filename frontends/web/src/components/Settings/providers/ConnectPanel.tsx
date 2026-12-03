@@ -269,6 +269,8 @@ export function ConnectPanel({
         available={oauthAvailability.available}
         loading={oauthAvailability.loading}
         onRetry={oauthAvailability.recheck}
+        problem={oauthAvailability.problem}
+        stopped={oauthAvailability.stopped}
         onConnect={() => void connectRedirect(kind)}
         connecting={busy}
         onCancel={() => {
