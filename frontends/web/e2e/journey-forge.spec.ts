@@ -5,12 +5,11 @@ import { mockAppsBackend } from './appsMocks';
 // The forge journey ("Explore a forge app", Onboarding/journeys/forge.tsx).
 // Signed in, it walks a sample app inside the signed-in shell
 // (/forge/p/sample_shop), and an old /forge/demo link opens its page there.
-// Signed out, the demo has one home, the demo bundle on the demo host: the
-// app's /forge/demo and /demo leave for it, query kept
-// (Forge/Demo/demoHandoff.ts), so a journey started in the forge shell
-// continues there. The demo host's own tour is the demo layer's `demo`
-// journey (src/demoLayer/tour.tsx), proven by its unit tests: this build has
-// no demo shell, and a test here must not load the live demo host.
+// Signed out, the demo has one home: the production app in fixture mode on
+// the demo host. The app's /forge/demo and /demo leave for it, query kept
+// (Forge/Demo/demoHandoff.ts). The deleted demo bundle's ?shell=demo tour
+// is not served by this app; its signed-in sample tour is covered below.
+// A test here must not load the live demo host.
 
 const RELIANT_ORIGIN = 'https://app.reliantlabs.io';
 const DEMO_ORIGIN = 'https://demo.reliantlabs.io';
@@ -62,6 +61,15 @@ test.describe('the forge journey in the forge shell', () => {
     await stubDemoHost(page);
     await page.goto('/demo?shell=forge&tour=forge:fg-intro', { waitUntil: 'domcontentloaded' });
     expect((await handedOff(page)).get('tour')).toBe('forge:fg-intro');
+  });
+
+  test('a signed-out legacy Logs link hands its view and tour to the demo host', async ({ page }) => {
+    await mockForgeShellSignedOut(page);
+    await stubDemoHost(page);
+    await page.goto('/forge/demo?shell=forge&view=logs&tour=forge:fg-logs', { waitUntil: 'domcontentloaded' });
+    const query = await handedOff(page);
+    expect(query.get('view')).toBe('logs');
+    expect(query.get('tour')).toBe('forge:fg-logs');
   });
 
   test('?journey=workflows points at the Workflows area and runs no journey here', async ({ page }) => {
