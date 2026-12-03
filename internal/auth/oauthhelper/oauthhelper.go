@@ -44,15 +44,16 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net"
 	"net/http"
+	"slices"
 	"strings"
 	"sync"
 	"syscall"
 	"time"
 
 	"github.com/reliant-labs/reliant/internal/auth/oauthcallback"
-	"github.com/reliant-labs/reliant/internal/logging"
 	"github.com/reliant-labs/reliant/internal/version"
 )
 
@@ -136,6 +137,12 @@ type Options struct {
 	// OnIdle is called when IdleTimeout elapses, after the listener closes.
 	// Lets the owner drop its reference so a later request re-opens cleanly.
 	OnIdle func()
+	// Logger receives the helper's lines: one per request, one per OAuth flow
+	// start and finish, and the startup line. nil means the process default
+	// (slog.Default at the time of each line), which is what the daemon wants;
+	// `reliant auth serve` passes one writing to its terminal, so a user who
+	// pastes that terminal shows us what the browser actually did.
+	Logger *slog.Logger
 
 	// runFlow runs one OAuth callback flow; nil means oauthcallback.Run.
 	// Unexported: production always lets the provider decide the callback
@@ -164,8 +171,9 @@ type Server struct {
 	lastSeen time.Time
 	// flowCancel stops the OAuth flow currently holding the provider's
 	// callback port, so a new attempt can take it. nil when no flow is
-	// running. See cancelActiveFlow.
-	flowCancel context.CancelFunc
+	// running. See cancelActiveFlow. The cause it is called with is what the
+	// flow's finish line reports as its outcome.
+	flowCancel context.CancelCauseFunc
 	// flowGen identifies the current flow, so a finishing flow only clears
 	// its OWN cancel rather than a newer one's.
 	flowGen uint64
@@ -177,7 +185,28 @@ type Server struct {
 	stopIdle    chan struct{}
 
 	runFlow flowRunner
+	log     *slog.Logger
 }
+
+// logger is where the helper's lines go: Options.Logger, else the process
+// default as it is NOW (the daemon installs its logger before any helper
+// opens, but tests swap it).
+func (s *Server) logger() *slog.Logger {
+	if s.log != nil {
+		return s.log
+	}
+	return slog.Default()
+}
+
+// Why a flow was cancelled, carried as the cancel cause so its finish line can
+// say which of these ended it rather than a bare "context canceled".
+var (
+	// errFlowSuperseded: a newer /oauth/start took the callback port.
+	errFlowSuperseded = errors.New("superseded by a newer sign-in attempt")
+	// errHelperShutdown: the helper itself closed (Ctrl-C, idle timeout, the
+	// UI closing it).
+	errHelperShutdown = errors.New("helper shut down")
+)
 
 // cancelActiveFlow stops a previous OAuth flow and waits for the provider's
 // callback port to come free.
@@ -199,7 +228,7 @@ type Server struct {
 // Called before starting a new flow rather than when the old one is abandoned,
 // because abandonment has no event: a closed tab produces no request. The next
 // attempt is the first moment anything knows the previous flow is unwanted.
-func (s *Server) cancelActiveFlow() {
+func (s *Server) cancelActiveFlow(cause error) {
 	s.mu.Lock()
 	cancel := s.flowCancel
 	s.flowCancel = nil
@@ -207,20 +236,21 @@ func (s *Server) cancelActiveFlow() {
 	if cancel == nil {
 		return
 	}
-	logging.Info("cancelling a previous OAuth flow to free the provider callback port")
-	cancel()
+	s.logger().Info("cancelling a previous OAuth flow to free the provider callback port", "reason", cause.Error())
+	cancel(cause)
 }
 
-// setActiveFlow records the cancel func for the flow about to run, returning a
-// release that clears it on completion. A flow that finishes normally must not
-// leave a stale cancel behind for the next attempt to fire at.
-func (s *Server) setActiveFlow(cancel context.CancelFunc) func() {
+// setActiveFlow records the cancel func for the flow about to run, returning
+// the flow's number (for its log lines) and a release that clears it on
+// completion. A flow that finishes normally must not leave a stale cancel
+// behind for the next attempt to fire at.
+func (s *Server) setActiveFlow(cancel context.CancelCauseFunc) (uint64, func()) {
 	s.mu.Lock()
 	s.flowGen++
 	gen := s.flowGen
 	s.flowCancel = cancel
 	s.mu.Unlock()
-	return func() {
+	return gen, func() {
 		s.mu.Lock()
 		// Only clear if still ours. A newer flow may have replaced this one
 		// (the user clicked Connect again); clearing its cancel would strand
@@ -259,6 +289,7 @@ func Start(opts Options) (*Server, error) {
 		onIdle:      opts.OnIdle,
 		stopIdle:    make(chan struct{}),
 		runFlow:     opts.runFlow,
+		log:         opts.Logger,
 	}
 	if s.runFlow == nil {
 		s.runFlow = oauthcallback.Run
@@ -275,11 +306,22 @@ func Start(opts Options) (*Server, error) {
 		return nil, fmt.Errorf("listen on %s: %w", addr, err)
 	}
 	s.ln = ln
-	s.srv = &http.Server{Handler: s.handler(), ReadHeaderTimeout: 10 * time.Second}
+	s.srv = &http.Server{Handler: s.logRequests(s.handler()), ReadHeaderTimeout: 10 * time.Second}
+
+	// The line that answers "which helper is this, and whom will it answer?"
+	// before any request arrives. An outdated helper (one too old to answer
+	// Chrome's Private Network preflight) and a missing origin are both
+	// visible here without a single browser round trip.
+	s.logger().Info("OAuth helper listening",
+		"addr", ln.Addr().String(),
+		"source", s.source,
+		"version", version.Version,
+		"allowed_origins", s.allowedOriginList(),
+	)
 
 	go func() {
 		if serveErr := s.srv.Serve(ln); serveErr != nil && !errors.Is(serveErr, http.ErrServerClosed) {
-			logging.Error("OAuth helper server stopped", "error", serveErr)
+			s.logger().Error("OAuth helper server stopped", "error", serveErr)
 		}
 	}()
 	if s.idleTimeout > 0 {
@@ -310,7 +352,7 @@ func (s *Server) watchIdle() {
 			if !idle {
 				continue
 			}
-			logging.Info("OAuth helper idle — closing the port", "idle_timeout", s.idleTimeout)
+			s.logger().Info("OAuth helper idle — closing the port", "idle_timeout", s.idleTimeout)
 			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 			_ = s.Shutdown(ctx)
 			cancel()
@@ -403,7 +445,7 @@ func (s *Server) Shutdown(ctx context.Context) error {
 	// Deliberately before srv.Shutdown: the flow's own request is one of the
 	// connections Shutdown waits on, so cancelling first lets it unwind rather
 	// than being waited out.
-	s.cancelActiveFlow()
+	s.cancelActiveFlow(errHelperShutdown)
 
 	return s.srv.Shutdown(ctx)
 }
@@ -466,7 +508,7 @@ func (s *Server) handleOAuthStart(w http.ResponseWriter, r *http.Request) {
 		// will never finish. Nothing signals that abandonment — a closed tab
 		// sends nothing — so this click is the first moment we know the old
 		// flow is unwanted. See cancelActiveFlow.
-		s.cancelActiveFlow()
+		s.cancelActiveFlow(errFlowSuperseded)
 
 		// NOT r.Context(). The flow outlives its HTTP request on purpose:
 		// tying it to the request means a dropped connection kills a login the
@@ -477,18 +519,173 @@ func (s *Server) handleOAuthStart(w http.ResponseWriter, r *http.Request) {
 		//
 		// The request context still bounds the RESPONSE: if the browser is
 		// gone, writeJSON below simply goes nowhere.
-		flowCtx, cancelFlow := context.WithCancel(context.Background())
-		releaseFlow := s.setActiveFlow(cancelFlow)
+		flowCtx, cancelFlow := context.WithCancelCause(context.Background())
+		flowID, releaseFlow := s.setActiveFlow(cancelFlow)
+		provider := providerOf(req.AuthorizeURLTemplate)
+		started := time.Now()
+		s.logger().InfoContext(r.Context(), "OAuth flow started", "flow", flowID, "provider", provider)
+
 		result, err := s.runFlow(flowCtx, req.AuthorizeURLTemplate)
+		// Read the cause BEFORE our own cancel below overwrites "still
+		// running" with a plain Canceled.
+		outcome := flowOutcome(err, context.Cause(flowCtx))
 		releaseFlow()
-		cancelFlow()
+		cancelFlow(nil)
+		s.logFlowFinished(r.Context(), flowID, provider, outcome, time.Since(started), err)
 		if err != nil {
-			logging.ErrorContext(r.Context(), "OAuth callback failed", "error", err)
 			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
 			return
 		}
 		writeJSON(w, http.StatusOK, result)
 	}
+}
+
+// Flow outcomes, as the "outcome" field of the "OAuth flow finished" line.
+const (
+	flowOK         = "ok"         // the provider redirected back with a code
+	flowSuperseded = "superseded" // a newer attempt cancelled it (usually: the user closed the tab and clicked Connect again)
+	flowShutdown   = "shutdown"   // the helper closed under it
+	flowTimeout    = "timeout"    // a deadline ran out before the provider redirected back
+	flowCancelled  = "cancelled"  // cancelled for any other reason
+	flowError      = "error"      // the provider refused, the browser could not open, or the callback port was unavailable
+)
+
+// flowOutcome names how a flow ended. The helper imposes no deadline of its
+// own (a sign-in takes human time), so an abandoned flow ends as superseded
+// or shutdown rather than timeout.
+func flowOutcome(err, cause error) string {
+	switch {
+	case err == nil:
+		return flowOK
+	case errors.Is(cause, errFlowSuperseded):
+		return flowSuperseded
+	case errors.Is(cause, errHelperShutdown):
+		return flowShutdown
+	case errors.Is(err, context.DeadlineExceeded):
+		return flowTimeout
+	case errors.Is(err, context.Canceled):
+		return flowCancelled
+	default:
+		return flowError
+	}
+}
+
+// logFlowFinished writes the one line per flow that says how it ended. It
+// carries the provider and outcome, never the authorize URL, the code, the
+// state or the result: those are the credentials this helper exists to carry.
+//
+// browser_waiting says whether the page that asked is still connected. false
+// means the answer goes nowhere (the tab was closed or navigated away), which
+// is the difference between "the sign-in failed" and "nobody was there to
+// receive it".
+func (s *Server) logFlowFinished(ctx context.Context, flowID uint64, provider, outcome string, took time.Duration, err error) {
+	attrs := []any{
+		"flow", flowID,
+		"provider", provider,
+		"outcome", outcome,
+		"duration_ms", took.Milliseconds(),
+		"browser_waiting", ctx.Err() == nil,
+	}
+	switch outcome {
+	case flowOK, flowSuperseded, flowShutdown, flowCancelled:
+		s.logger().InfoContext(ctx, "OAuth flow finished", attrs...)
+	default:
+		s.logger().WarnContext(ctx, "OAuth flow finished", append(attrs, "error", err.Error())...)
+	}
+}
+
+// providerOf names the OAuth provider from the authorize URL's host, the same
+// test oauthcallback.InferConfig uses. Only this name is logged; the URL
+// itself carries the PKCE challenge and state.
+func providerOf(authorizeURLTemplate string) string {
+	host := authorizeURLTemplate
+	if i := strings.Index(host, "://"); i >= 0 {
+		host = host[i+3:]
+	}
+	if i := strings.IndexAny(host, "/?#"); i >= 0 {
+		host = host[:i]
+	}
+	host = strings.ToLower(host)
+	switch {
+	case strings.Contains(host, "claude.ai"), strings.Contains(host, "anthropic.com"):
+		return "claude"
+	case strings.Contains(host, "auth.openai.com"):
+		return "codex"
+	default:
+		return "other"
+	}
+}
+
+// logRequests writes one line per request: what the browser asked, from
+// where, whether this helper admitted that origin, whether it was Chrome's
+// Private Network preflight (and whether it was answered), and the status
+// and time it got. A failed probe in the web app is opaque by design (the
+// browser hides why), so this line is the other half of that story: no line
+// at all means the browser never reached the helper.
+func (s *Server) logRequests(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		started := time.Now()
+		rec := &statusRecorder{ResponseWriter: w, status: http.StatusOK}
+		next.ServeHTTP(rec, r)
+
+		origin := r.Header.Get("Origin")
+		pnaPreflight := r.Method == http.MethodOptions &&
+			r.Header.Get("Access-Control-Request-Private-Network") == "true"
+		s.logger().InfoContext(r.Context(), "OAuth helper request",
+			"method", r.Method,
+			"path", clip(r.URL.Path, maxLoggedField),
+			"origin", clip(origin, maxLoggedField),
+			"origin_allowed", origin != "" && s.allowed[origin],
+			"private_network_preflight", pnaPreflight,
+			"private_network_answered", rec.Header().Get("Access-Control-Allow-Private-Network") == "true",
+			"status", rec.status,
+			"duration_ms", time.Since(started).Milliseconds(),
+		)
+	})
+}
+
+// maxLoggedField caps the request-controlled strings a line carries (path,
+// origin): anything on the machine can send this port a request.
+const maxLoggedField = 200
+
+func clip(v string, limit int) string {
+	if len(v) <= limit {
+		return v
+	}
+	return v[:limit] + "…"
+}
+
+// statusRecorder remembers the status a handler wrote, for the request line.
+type statusRecorder struct {
+	http.ResponseWriter
+	status      int
+	wroteHeader bool
+}
+
+func (r *statusRecorder) WriteHeader(code int) {
+	if !r.wroteHeader {
+		r.status = code
+		r.wroteHeader = true
+	}
+	r.ResponseWriter.WriteHeader(code)
+}
+
+func (r *statusRecorder) Write(b []byte) (int, error) {
+	r.wroteHeader = true
+	return r.ResponseWriter.Write(b)
+}
+
+// Unwrap lets http.ResponseController reach the real writer.
+func (r *statusRecorder) Unwrap() http.ResponseWriter { return r.ResponseWriter }
+
+// allowedOriginList is the allowlist, sorted, for the startup line.
+func (s *Server) allowedOriginList() []string {
+	out := make([]string, 0, len(s.allowed))
+	for o := range s.allowed {
+		out = append(out, o)
+	}
+	slices.Sort(out)
+	return out
 }
 
 func (s *Server) setCORS(w http.ResponseWriter, r *http.Request) {
@@ -528,7 +725,7 @@ func (s *Server) noteRejectedOrigin(origin string) {
 	if seen {
 		return
 	}
-	logging.Warn("OAuth helper refused a browser origin; the page will not see this helper. "+
+	s.logger().Warn("OAuth helper refused a browser origin; the page will not see this helper. "+
 		"Add it with RELIANT_WEB_ORIGIN if it is a reliant web app you run", "origin", origin)
 }
 

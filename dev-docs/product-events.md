@@ -367,6 +367,32 @@ from `frontends/web/src/components/Claim/useClaimFlow.ts`, and never the token:
 The public demo's `demo_cta_clicked` has `cta` `deploy` (Deploy yours free, to
 reliantlabs.io/products/forge#start), `signup` or `install`.
 
+## Sign-in helper reachability (`oauth_helper_probe_changed`)
+
+The web app reaches the localhost sign-in helper (`reliant auth serve`, or the
+daemon's built-in one) at `http://127.0.0.1:19284/health` while the Claude /
+Codex connect panel is open. `lib/oauth-local.ts` classifies every probe and
+`lib/oauthHelperProbeTelemetry.ts` records it, **once per change of outcome in a
+page**, not once per poll:
+
+| prop | value |
+| --- | --- |
+| `outcome` | `ok`, `network_error`, `wrong_service`, `timeout`, `http_error` |
+| `previous_outcome` | the outcome recorded before this one in the page, `none` for the first |
+| `helper_version`, `helper_source`, `helper_ready` | `ok` only: the helper's `/health` (`source` is `daemon` or `auth-serve`). A helper before v1.33.0 lacks the Private Network preflight answer Chrome needs (reliant#3692) |
+| `http_status` | `http_error` only |
+| `detail` | `network_error`: `refused_blocked_or_not_running` (the browser reports a refused connection, a CORS refusal and a Private Network block as one opaque error); `wrong_service`: `other_service` or `not_json` |
+| `browser` | `chrome`, `brave`, `edge`, `opera`, `firefox`, `safari`, `other` |
+| `page_origin` | the page's origin (the helper admits a fixed list of them) |
+
+The helper's own side is its log: one line per request (`OAuth helper
+request`: method, path, origin, `origin_allowed`, `private_network_preflight`,
+`private_network_answered`, status, `duration_ms`) and per sign-in flow
+(`OAuth flow started` / `OAuth flow finished`: provider, outcome, duration,
+never the code, state or URL), printed to the terminal by `reliant auth serve`.
+A `network_error` in the browser with no request line on the helper means the
+browser never sent it.
+
 ## ML early access (the console's ML tab)
 
 ML is available by request (forge `docs/proposals/ml-workloads.md` §4.1).
