@@ -51,6 +51,7 @@ export function AddProjectDialog() {
   const {
     actions,
     machineReachable,
+    daemonLoading,
     cloudDaemons,
     folderDaemonId,
     effectiveCloneDaemonId,
@@ -74,15 +75,17 @@ export function AddProjectDialog() {
   const setup = useChatSetup();
   const connectHref = chatSetupPath(setup === "onboard" ? "onboard" : "connect-machine");
 
-  // Opened on a method: go straight to it. Clone with no machine stays on
-  // the choices, where Connect a machine is: a repository list with nowhere
-  // to clone it to is a dead end.
+  // Wait for the machine list before taking the Clone shortcut, and return
+  // to the choices if it settles empty: that is where Connect a machine is.
+  useEffect(() => {
+    if (!isOpen || method !== "clone") return;
+    setStep(!daemonLoading && !needsMachine ? "clone" : "choose");
+  }, [isOpen, method, daemonLoading, needsMachine]);
+
   const openAction = actions.find((a) => a.kind === "open");
   useEffect(() => {
     if (!isOpen || !method) return;
-    if (method === "clone" && !needsMachine) {
-      setStep("clone");
-    } else if (method === "folder" && openAction && !openAction.disabled) {
+    if (method === "folder" && openAction && !openAction.disabled) {
       // Straight to the folder chooser: the native dialog, or the in-app
       // browser. This dialog has nothing to add on top of either.
       close();

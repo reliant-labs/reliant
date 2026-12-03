@@ -17,6 +17,7 @@ import type { AddProjectAction } from "../picker/addProjectActionModel";
 
 const state = vi.hoisted(() => ({
   machineReachable: false,
+  daemonLoading: false,
   setup: "connect-machine" as string,
   navigate: vi.fn(),
 }));
@@ -35,6 +36,7 @@ vi.mock("../useAddProject", () => ({
     return {
       actions,
       machineReachable: state.machineReachable,
+      daemonLoading: state.daemonLoading,
       cloudDaemons: [],
       folderDaemonId: undefined,
       effectiveCloneDaemonId: null,
@@ -60,6 +62,7 @@ function open(method?: "clone" | "folder") {
 
 beforeEach(() => {
   state.machineReachable = false;
+  state.daemonLoading = false;
   state.setup = "connect-machine";
   state.navigate.mockReset();
   act(() => useAddProjectDialogStore.getState().closeAddProject());
@@ -91,6 +94,39 @@ describe("the Add project dialog with no machine", () => {
     open("clone");
     expect(screen.getByTestId("add-project-needs-machine")).toBeInTheDocument();
     expect(screen.queryByTestId("repo-selector")).toBeNull();
+  });
+});
+
+describe("the Clone shortcut while the machine list loads", () => {
+  it("shows Connect a machine when the list settles empty", () => {
+    state.daemonLoading = true;
+    state.machineReachable = true;
+    const view = open("clone");
+    expect(screen.queryByTestId("repo-selector")).toBeNull();
+    expect(screen.queryByTestId("add-project-needs-machine")).toBeNull();
+
+    state.daemonLoading = false;
+    state.machineReachable = false;
+    view.rerender(<AddProjectDialog />);
+    expect(screen.queryByTestId("repo-selector")).toBeNull();
+    expect(screen.getByTestId("add-project-connect-machine")).toHaveAttribute("href", "/settings/machines");
+    expect(screen.getByTestId("add-project-clone")).toBeDisabled();
+  });
+
+  it("enters Clone only after the list confirms a machine", () => {
+    state.daemonLoading = true;
+    state.machineReachable = true;
+    const view = open("clone");
+    expect(screen.queryByTestId("repo-selector")).toBeNull();
+
+    state.daemonLoading = false;
+    view.rerender(<AddProjectDialog />);
+    expect(screen.getByTestId("repo-selector")).toBeInTheDocument();
+
+    state.machineReachable = false;
+    view.rerender(<AddProjectDialog />);
+    expect(screen.queryByTestId("repo-selector")).toBeNull();
+    expect(screen.getByTestId("add-project-needs-machine")).toBeInTheDocument();
   });
 });
 

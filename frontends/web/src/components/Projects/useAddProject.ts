@@ -246,6 +246,7 @@ export function useAddProject({ onAdded, onChooseClone, onChooseFolderInBrowser 
   return {
     actions,
     machineReachable,
+    daemonLoading,
     folderDaemonId,
     cloudDaemons,
     effectiveCloneDaemonId,
