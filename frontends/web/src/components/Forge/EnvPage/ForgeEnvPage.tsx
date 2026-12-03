@@ -78,6 +78,8 @@ import { IdentityTab } from "./IdentityTab";
 import { QueuedDeployBanner } from "./QueuedDeployBanner";
 import { EnvPromotions } from "./EnvPromotions";
 import { OverviewTab, RunningTab } from "./EnvTabPanels";
+import { MACHINE_FORGE_TOO_OLD_TITLE } from "../DaemonCommandFailure";
+import { daemonCommandFailure } from "@/lib/daemonFailure";
 import { resolveTab, retiredTabOf, RETIRED_TABS, tabNeedsDaemon, tabParam, tabsFor, type EnvTab } from "./envTabs";
 import Link from "@/components/forge-ui/link";
 
@@ -148,6 +150,8 @@ function EnvPageContent() {
   const daemonAsked = daemonWanted || topology.data !== undefined || topology.error !== null;
   const daemon = daemonSideOf(topology.data, topology.error);
   const checkoutMissing = projectCheckoutMissing(topology.error);
+  // The machine answered and forge failed: said as that, not as "needs your daemon".
+  const daemonFailure = daemonCommandFailure(topology.error);
 
   // What a daemon TAB waits on. Topology is a whole forge run (~30s on a real
   // project); the registry knows a machine is up in milliseconds, so an awake
@@ -241,7 +245,11 @@ function EnvPageContent() {
           ? FORGE_API_DISABLED_COPY
           : daemon === "no-checkout"
             ? "Needs a checkout of this project on one of your machines: forge plans this against it."
-            : "Needs your daemon: forge plans this against your checkout.";
+            : daemonFailure?.kind === "machine-forge-too-old"
+              ? MACHINE_FORGE_TOO_OLD_TITLE + "."
+              : daemonFailure
+                ? "forge failed on your machine; it plans this against your checkout."
+                : "Needs your daemon: forge plans this against your checkout.";
   const promoteReason =
     daemonReason ??
     (!daemonAsked
@@ -378,6 +386,7 @@ function EnvPageContent() {
             liveLoading={live.isLoading}
             forgeEnv={forgeEnv}
             daemon={daemon}
+            daemonError={topology.error}
             checkoutMissing={checkoutMissing}
             projectName={currentProject?.name}
             projectId={projectId}

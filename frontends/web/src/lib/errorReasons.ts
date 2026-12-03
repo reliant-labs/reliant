@@ -61,6 +61,10 @@ export const ERROR_REASONS = [
   "approval_not_pending",
   /** The operator turned the forge rpc surface off (internal/grpc/forge_api_disabled.go). */
   "forge_api_disabled",
+  /** The machine ran forge and forge failed with no report; the message is the machine's account (handlers/forge command_failure.go). FailedPrecondition. */
+  "forge_command_failed",
+  /** forge_command_failed because the machine's forge is older than the project's forge.yaml pin and the pin could not be fetched: updating Reliant there fixes it. ErrorInfo MACHINE_FORGE_TOO_OLD names both versions and the machine (lib/daemonFailure.ts). FailedPrecondition. */
+  "machine_forge_too_old",
   // ── reliant: Files tab downloads (handlers/file_system; api/fileDownload.ts) ──
   /** DownloadFile of a file over its one-response cap, 25 MB (FailedPrecondition). */
   "file_too_large_to_download",

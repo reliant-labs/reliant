@@ -556,6 +556,17 @@ message DaemonInfo {
   // attached and has sent one; a daemon that predates the report leaves it
   // unset.
   DaemonResourceStats resources = 32;
+  // The newest reliant release, as the server last read it from the release
+  // channel manifest (the "latest" channel every installer and `reliant
+  // update` follow). Empty when the server could not read it: then nothing
+  // is claimed about any machine's build.
+  string latest_version = 33;
+  // Whether the attached daemon's build is older than latest_version: by
+  // commit_time_unix when both carry one, else by semver. False while the
+  // daemon is detached, and whenever either build is unknown, so a client
+  // never tells someone to update on a guess. Advice only: the version floor
+  // (ClientMinimums.daemon) is what refuses a daemon.
+  bool update_available = 34;
 }
 
 // DaemonStatus is the SINGLE status vocabulary for a daemon in this registry.

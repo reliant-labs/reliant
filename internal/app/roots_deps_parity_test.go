@@ -42,6 +42,7 @@ var rootDepsOnlySomeRoots = map[string]string{
 	"daemon_registry.IdleTimeouts": "pre-existing difference between roots, to review",
 	"daemon_registry.Names":        "pre-existing difference between roots, to review",
 	"daemon_registry.Router":       "pre-existing difference between roots, to review",
+	"daemon_registry.Releases":     "api-only: the Machines list's update notice (ListDaemons, GetDaemon); the worker's machine tools call only the label and pool rpcs, which never read it",
 	"workflowcheck.GitHub":         "pre-existing difference between roots, to review",
 	"workflowcheck.RunURL":         "pre-existing difference between roots, to review",
 	"run.Orgs":                     "pre-existing difference between roots, to review",

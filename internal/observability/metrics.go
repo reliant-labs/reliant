@@ -585,6 +585,7 @@ func initMetrics() {
 
 	// Application metrics.
 	Registry.MustRegister(daemonFleetCollector{})
+	Registry.MustRegister(daemonFleetLagCollector{})
 	Registry.MustRegister(
 		// HTTP
 		HTTPRequestsTotal,
