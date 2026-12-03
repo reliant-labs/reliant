@@ -124,7 +124,7 @@ function openModalOnce(
   void (async () => {
     try {
       const { useModalStore } = await import("../store/modalStore");
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+       
       useModalStore.getState().openModal(id, data as any);
       // Reset the single-fire guard when this modal closes so a later
       // event (different feature, possibly different modal) opens fresh.

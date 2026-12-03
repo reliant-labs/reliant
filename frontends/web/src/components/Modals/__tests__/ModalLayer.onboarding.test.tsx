@@ -7,7 +7,7 @@
  * raised while onboarding is active stays hidden, and comes back once the user
  * is somewhere it belongs.
  */
-/* eslint-disable @typescript-eslint/no-explicit-any */
+ 
 import { describe, expect, it, beforeEach, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import {

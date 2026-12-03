@@ -153,7 +153,7 @@ describe("the workflows placeholder (the forge demo bundle, where the content is
     });
     expect(WORKFLOWS_ELSEWHERE.elsewhere?.label).toBe(workflowsJourney.elsewhere?.label);
     // The demo leaves for the app, holding the journey through sign-in; in the app it opens Workflows in place.
-    expect(WORKFLOWS_ELSEWHERE.elsewhere?.href()).toBe("https://forge.reliantlabs.io/?journey=workflows");
+    expect(WORKFLOWS_ELSEWHERE.elsewhere?.href()).toBe("https://app.reliantlabs.io/?journey=workflows");
     expect(workflowsJourney.elsewhere?.href()).toBe("/workflows/library");
   });
 

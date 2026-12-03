@@ -76,8 +76,8 @@ import { isForgeAuth } from '@/lib/auth/forge-api'
 
 // ─── One router, two brands ─────────────────────────────────────────────────
 //
-// Every host mounts THIS tree (components/App.tsx): app.reliantlabs.io and
-// forge.reliantlabs.io serve the same routes, guards and pages. The brand
+// Every host mounts THIS tree (components/App.tsx): app.reliantlabs.io serves
+// the same routes, guards and pages under either brand. The brand
 // follows the visitor's JOURNEY, never the hostname (lib/shell.ts, getShell /
 // isForgeShell; lib/forgeJourney.ts: ?journey=forge, a /claim entry, a held
 // landing journey, a forge journey this tab entered, or a forge tour in

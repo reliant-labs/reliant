@@ -19,7 +19,7 @@
  * renders from) updates synchronously, and the write is a debounced background
  * detail. Rapid transitions collapse to ONE save rather than N×3 RPCs.
  */
-/* eslint-disable @typescript-eslint/no-explicit-any */
+ 
 import { beforeEach, afterEach, describe, expect, it, vi } from "vitest";
 
 const persistence = vi.hoisted(() => ({
