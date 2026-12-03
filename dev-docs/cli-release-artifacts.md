@@ -194,10 +194,12 @@ contains. Someone who can push a release tag gets their release signed too.
    4. checks the bundle exactly as a verifier will (always, recovered sets too);
    5. stores the whole signed set on the GitHub Release (`store-github`), the
       signature last;
-   6. stores it under `cli/<tag>/` on R2 (`store-r2`), the signature last;
-   7. only then uploads the root `daemon-channels.json` (`publish-root`), which
-      refuses unless both stores hold this exact set, and refuses to move any
-      channel backwards;
+   6. stores it under `cli/<tag>/` on R2 (`store-r2`), the signature last, each
+      object `Cache-Control: public, max-age=31536000, immutable`
+      (`dev-docs/downloads-cdn.md`);
+   7. only then uploads the root `daemon-channels.json` (`publish-root`,
+      `max-age=60`), which refuses unless both stores hold this exact set, and
+      refuses to move any channel backwards;
    8. purges `daemon-channels.json` from the CDN.
 5. `verify-published` reads the manifest through the CDN until it names the tag
    for its channel. It then downloads every archive and `checksums.txt` from R2

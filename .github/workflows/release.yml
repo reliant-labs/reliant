@@ -865,7 +865,7 @@ jobs:
           reliant-api-url: ${{ env.RELIANT_API_URL }}
           reliant-gateway-url: ${{ env.RELIANT_GATEWAY_URL }}
 
-      - name: Build and Publish macOS apps (Signed & Notarized)
+      - name: Build macOS apps (Signed & Notarized)
         if: needs.prepare.outputs.prebuilt_run == ''
         working-directory: electron
         env:
@@ -900,25 +900,24 @@ jobs:
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
           CSC_LINK: ${{ secrets.CSC_LINK }}
           CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
-          AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
-          AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          # The s3 publish config's endpoint, which electron-builder writes into
+          # the app's app-update.yml. It uploads nothing (--publish never).
           AWS_REGION: auto
           R2_ENDPOINT: ${{ secrets.R2_ENDPOINT }}
         run: |
           CONFIG="${{ needs.prepare.outputs.config }}"
           CHANNEL="${{ needs.prepare.outputs.channel }}"
-          PUBLISH_FLAG="${{ github.event.inputs.dry_run == 'true' && 'never' || 'always' }}"
 
-          echo "Building and publishing signed macOS apps"
-          echo "Config: $CONFIG | Channel: $CHANNEL | Publish: $PUBLISH_FLAG"
+          echo "Building signed macOS apps"
+          echo "Config: $CONFIG | Channel: $CHANNEL"
 
           # The one electron-builder call, shared with forge's reliant-desktop build.
-          node scripts/pack-desktop.js mac "$CONFIG" "$PUBLISH_FLAG"
+          # --publish never: "Upload to R2" publishes, because electron-builder's
+          # s3 publisher cannot set the Cache-Control each object needs.
+          node scripts/pack-desktop.js mac "$CONFIG" never
 
-      # A prebuild of this version on this commit (prepare's prebuilt_run): publish its
-      # signed artifacts exactly where electron-builder --publish puts them (the s3
-      # provider of electron-builder*.js: bucket root of `downloads` on R2), the
-      # update feeds (*.yml) last so no client sees a feed before its files.
+      # A prebuild of this version on this commit (prepare's prebuilt_run): fetch its
+      # signed artifacts into electron/dist, where the build above would have put them.
       - name: Publish the prebuild
         if: needs.prepare.outputs.prebuilt_run != ''
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
@@ -928,8 +927,15 @@ jobs:
           run-id: ${{ needs.prepare.outputs.prebuilt_run }}
           github-token: ${{ github.token }}
 
-      - name: Upload the prebuild to R2
-        if: needs.prepare.outputs.prebuilt_run != ''
+      # Publish the build or the prebuild to R2, at the keys electron-builder's s3
+      # provider uses (the bucket root of `downloads`): each object with its
+      # Cache-Control (versioned ones immutable for a year, feeds a minute;
+      # dev-docs/downloads-cdn.md). Refuses, uploading nothing, unless every
+      # update feed mac clients poll is present and names VERSION; feeds go
+      # last. Not in a dry run: that publishes nothing, and a dispatch from a branch
+      # is versioned dev-<sha>, which no feed names.
+      - name: Upload to R2
+        if: github.event.inputs.dry_run != 'true'
         shell: bash
         env:
           AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
@@ -939,8 +945,6 @@ jobs:
           DRY_RUN: ${{ github.event.inputs.dry_run }}
           CHANNEL: ${{ needs.prepare.outputs.channel }}
           VERSION: ${{ needs.prepare.outputs.version }}
-        # Refuses, uploading nothing, unless every update feed mac clients poll is
-        # present and names VERSION; feeds go last.
         run: bash scripts/release-prebuild.sh publish mac "$CHANNEL" "$VERSION" electron/dist
 
       - name: Upload macOS artifacts
@@ -1100,29 +1104,28 @@ jobs:
           reliant-api-url: ${{ env.RELIANT_API_URL }}
           reliant-gateway-url: ${{ env.RELIANT_GATEWAY_URL }}
 
-      - name: Build and Publish Linux apps
+      - name: Build Linux apps
         if: needs.prepare.outputs.prebuilt_run == ''
         working-directory: electron
         env:
-          AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
-          AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          # The s3 publish config's endpoint, which electron-builder writes into
+          # the app's app-update.yml. It uploads nothing (--publish never).
           AWS_REGION: auto
           R2_ENDPOINT: ${{ secrets.R2_ENDPOINT }}
         run: |
           CONFIG="${{ needs.prepare.outputs.config }}"
           CHANNEL="${{ needs.prepare.outputs.channel }}"
-          PUBLISH_FLAG="${{ github.event.inputs.dry_run == 'true' && 'never' || 'always' }}"
 
-          echo "Building and publishing Linux apps"
-          echo "Config: $CONFIG | Channel: $CHANNEL | Publish: $PUBLISH_FLAG"
+          echo "Building Linux apps"
+          echo "Config: $CONFIG | Channel: $CHANNEL"
 
           # The one electron-builder call, shared with forge's reliant-desktop build.
-          node scripts/pack-desktop.js linux "$CONFIG" "$PUBLISH_FLAG"
+          # --publish never: "Upload to R2" publishes, because electron-builder's
+          # s3 publisher cannot set the Cache-Control each object needs.
+          node scripts/pack-desktop.js linux "$CONFIG" never
 
-      # A prebuild of this version on this commit (prepare's prebuilt_run): publish its
-      # signed artifacts exactly where electron-builder --publish puts them (the s3
-      # provider of electron-builder*.js: bucket root of `downloads` on R2), the
-      # update feeds (*.yml) last so no client sees a feed before its files.
+      # A prebuild of this version on this commit (prepare's prebuilt_run): fetch its
+      # signed artifacts into electron/dist, where the build above would have put them.
       - name: Publish the prebuild
         if: needs.prepare.outputs.prebuilt_run != ''
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
@@ -1132,8 +1135,15 @@ jobs:
           run-id: ${{ needs.prepare.outputs.prebuilt_run }}
           github-token: ${{ github.token }}
 
-      - name: Upload the prebuild to R2
-        if: needs.prepare.outputs.prebuilt_run != ''
+      # Publish the build or the prebuild to R2, at the keys electron-builder's s3
+      # provider uses (the bucket root of `downloads`): each object with its
+      # Cache-Control (versioned ones immutable for a year, feeds a minute;
+      # dev-docs/downloads-cdn.md). Refuses, uploading nothing, unless every
+      # update feed linux clients poll is present and names VERSION; feeds go
+      # last. Not in a dry run: that publishes nothing, and a dispatch from a branch
+      # is versioned dev-<sha>, which no feed names.
+      - name: Upload to R2
+        if: github.event.inputs.dry_run != 'true'
         shell: bash
         env:
           AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
@@ -1143,8 +1153,6 @@ jobs:
           DRY_RUN: ${{ github.event.inputs.dry_run }}
           CHANNEL: ${{ needs.prepare.outputs.channel }}
           VERSION: ${{ needs.prepare.outputs.version }}
-        # Refuses, uploading nothing, unless every update feed linux clients poll is
-        # present and names VERSION; feeds go last.
         run: bash scripts/release-prebuild.sh publish linux "$CHANNEL" "$VERSION" electron/dist
 
       - name: Upload Linux artifacts
@@ -1297,12 +1305,12 @@ jobs:
           reliant-api-url: ${{ env.RELIANT_API_URL }}
           reliant-gateway-url: ${{ env.RELIANT_GATEWAY_URL }}
 
-      - name: Build and Publish Windows apps
+      - name: Build Windows apps
         if: needs.prepare.outputs.prebuilt_run == ''
         working-directory: electron
         env:
-          AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
-          AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          # The s3 publish config's endpoint, which electron-builder writes into
+          # the app's app-update.yml. It uploads nothing (--publish never).
           AWS_REGION: auto
           R2_ENDPOINT: ${{ secrets.R2_ENDPOINT }}
           # Azure Trusted Signing (Artifact Signing)
@@ -1320,26 +1328,19 @@ jobs:
         run: |
           $CONFIG = "${{ needs.prepare.outputs.config }}"
           $CHANNEL = "${{ needs.prepare.outputs.channel }}"
-          $DRY_RUN = "${{ github.event.inputs.dry_run }}"
 
-          if ($DRY_RUN -eq "true") {
-            $PUBLISH = "never"
-          } else {
-            $PUBLISH = "always"
-          }
-
-          Write-Host "Building and publishing Windows apps"
-          Write-Host "Config: $CONFIG | Channel: $CHANNEL | Publish: $PUBLISH"
+          Write-Host "Building Windows apps"
+          Write-Host "Config: $CONFIG | Channel: $CHANNEL"
 
           # The one electron-builder call, shared with forge's reliant-desktop build.
           # Still run from PowerShell: the script starts .\node_modules\.bin\electron-builder.cmd
           # (not npx) through cmd.exe, as this step did, with this step's environment.
-          node scripts/pack-desktop.js win "$CONFIG" $PUBLISH
+          # --publish never: "Upload to R2" publishes, because electron-builder's
+          # s3 publisher cannot set the Cache-Control each object needs.
+          node scripts/pack-desktop.js win "$CONFIG" never
 
-      # A prebuild of this version on this commit (prepare's prebuilt_run): publish its
-      # signed artifacts exactly where electron-builder --publish puts them (the s3
-      # provider of electron-builder*.js: bucket root of `downloads` on R2), the
-      # update feeds (*.yml) last so no client sees a feed before its files.
+      # A prebuild of this version on this commit (prepare's prebuilt_run): fetch its
+      # signed artifacts into electron/dist, where the build above would have put them.
       - name: Publish the prebuild
         if: needs.prepare.outputs.prebuilt_run != ''
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
@@ -1349,8 +1350,15 @@ jobs:
           run-id: ${{ needs.prepare.outputs.prebuilt_run }}
           github-token: ${{ github.token }}
 
-      - name: Upload the prebuild to R2
-        if: needs.prepare.outputs.prebuilt_run != ''
+      # Publish the build or the prebuild to R2, at the keys electron-builder's s3
+      # provider uses (the bucket root of `downloads`): each object with its
+      # Cache-Control (versioned ones immutable for a year, feeds a minute;
+      # dev-docs/downloads-cdn.md). Refuses, uploading nothing, unless every
+      # update feed win clients poll is present and names VERSION; feeds go
+      # last. Not in a dry run: that publishes nothing, and a dispatch from a branch
+      # is versioned dev-<sha>, which no feed names.
+      - name: Upload to R2
+        if: github.event.inputs.dry_run != 'true'
         shell: bash
         env:
           AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
@@ -1360,8 +1368,6 @@ jobs:
           DRY_RUN: ${{ github.event.inputs.dry_run }}
           CHANNEL: ${{ needs.prepare.outputs.channel }}
           VERSION: ${{ needs.prepare.outputs.version }}
-        # Refuses, uploading nothing, unless every update feed win clients poll is
-        # present and names VERSION; feeds go last.
         run: bash scripts/release-prebuild.sh publish win "$CHANNEL" "$VERSION" electron/dist
 
       - name: Upload Windows artifacts
@@ -1623,9 +1629,18 @@ jobs:
           # was missing from this list through v1.8.6, so arm64 Linux clients
           # read a cached feed for up to a day after every release.
           # Only `latest` is published (prepare refuses a prerelease tag).
+          #
+          # Those day-long misses were the feeds' old max-age (86400). Feeds are
+          # now stored `max-age=60` (scripts/release-prebuild.sh), so a purge
+          # that fails costs clients a minute, not a day; it still runs, so the
+          # edge re-reads each feed the moment the release is out.
           FILES+=("${BASE_URL}/latest-mac.yml" "${BASE_URL}/latest-linux.yml" "${BASE_URL}/latest-linux-arm64.yml" "${BASE_URL}/latest.yml")
 
-          # Purge versioned download URLs per platform
+          # Purge versioned download URLs per platform. They are stored
+          # immutable for a year, and a key is only ever re-uploaded by a re-run
+          # of a platform job of this release (a rebuild: new signatures, same
+          # name): purging them here, after every upload, keeps the edge from
+          # serving the first upload's bytes against the feed's sha512.
           if [[ "$MACOS_RESULT" == "success" ]]; then
             FILES+=(
               "${BASE_URL}/Reliant-${VERSION_NUM}-mac-arm64.dmg"
@@ -1659,7 +1674,7 @@ jobs:
           # cached — which is precisely how latest-win.yml went unnoticed. Check
           # that each URL resolves and fail the step if one does not, so a
           # rename in electron-builder's output surfaces here instead of as a
-          # stale feed a day later.
+          # stale feed later.
           missing=0
           for url in "${FILES[@]}"; do
             # HEAD, not GET: a GET downloads the whole ~200 MB installer, which
@@ -2100,7 +2115,8 @@ jobs:
   # while the run looked done. This job reads what downloads.reliantlabs.io
   # serves through the CDN: every variant's installer and archive returns 200,
   # every update feed of the channel reads this version, every file a feed
-  # names exists, and the GitHub Release page exists. Any miss fails the run,
+  # names exists, the GitHub Release page exists, and every new versioned
+  # object is cacheable at the edge for a year. Any miss fails the run,
   # which release-health.yml turns into a `release:failed` issue.
   #
   # The web SPA is not checked here: app.reliantlabs.io ships with the prod
@@ -2132,6 +2148,19 @@ jobs:
           VERSION: ${{ needs.prepare.outputs.version }}
           CHANNEL: ${{ needs.prepare.outputs.channel }}
         run: bash scripts/release-cli.sh verify-published "$VERSION" "$CHANNEL" --wait 600
+
+      # Every versioned object of this release (installers, archives, blockmaps,
+      # cli/<tag>/*) is served `immutable` for a year and cached by the edge, and
+      # every feed for at most five minutes: a cold colo otherwise streams a
+      # ~300 MB installer from R2 to its first user (dev-docs/downloads-cdn.md).
+      # Each object is fetched once, one byte. It runs whatever the steps above
+      # found, so a red run names every failure at once.
+      - name: Every new artifact is cacheable at the edge
+        if: success() || failure()
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
+          CHANNEL: ${{ needs.prepare.outputs.channel }}
+        run: scripts/verify-edge-cache.sh "$VERSION" --channel "$CHANNEL"
 
       - name: The GitHub Release exists
         env:
