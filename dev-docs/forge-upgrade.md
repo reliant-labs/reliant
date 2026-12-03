@@ -144,6 +144,7 @@ beyond `go.mod`/`go.sum`/`forge.yaml` and regenerated output. Rows before
 
 | Date | From → to (forge) | PR | reliant-side migrations | forge friction |
 |---|---|---|---|---|
+| 2026-12-03 | `v1.31.2` → `v1.31.3-0.20261203203915-558401e6ad55` (forge main @ `558401e6ad55`, the newest main commit whose full CI is green) | this PR | opened by rc-train with work left for a person: upgrade exit 1, 2 needs_human item(s), pin-forge.sh exit 0, AGENTS.md unchanged, go mod tidy ok (see the PR body) | none recorded (automated bump) |
 | 2026-12-03 | `v1.31.1` → `v1.31.2` (forge main @ `a853bf07f2d5`, the newest main commit whose full CI is green) | this PR | opened by rc-train with work left for a person: upgrade exit 1, 2 needs_human item(s), pin-forge.sh exit 1, AGENTS.md unchanged, go mod tidy ok (see the PR body) | none recorded (automated bump) |
 | 2026-12-03 | `v1.31.0` → `v1.31.1` (forge main @ `28bbb85e41b6`, the newest main commit whose full CI is green) | this PR | opened by rc-train with work left for a person: upgrade exit 1, 2 needs_human item(s), pin-forge.sh exit 1, AGENTS.md unchanged, go mod tidy ok (see the PR body) | none recorded (automated bump) |
 | 2026-12-03 | `v1.30.3-0.20261203023531-a2943dbf94ea` → `v1.31.0` (the canonical release tag for forge main @ `b37731025570`) | this PR | aligned forge.yaml with go.mod at the release tag for the intended commit, ran go mod tidy and regenerated output | automated bump left forge.yaml at the equivalent pseudo-version while go.mod selected v1.31.0, failing exact pin coherence |
