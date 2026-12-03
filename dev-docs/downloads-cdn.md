@@ -228,6 +228,24 @@ Nothing in this change writes to Cloudflare or GCP. These steps do, in order.
    needs only the Read permissions. Keep it out of shell history: for example,
    `read -rs CLOUDFLARE_API_TOKEN; export CLOUDFLARE_API_TOKEN`.
 
+   **Before any apply or deletion, save a recovery snapshot.** Keep it in a
+   private operator location outside the checkout (Logpush destinations can
+   contain credentials). Record the zone ID and timestamp, and export the
+   current `http_request_cache_settings` ruleset from the Cloudflare API, or
+   record its full configuration in the dashboard: rule IDs/refs, expressions,
+   actions/parameters, enabled states and order. Explicitly record if no ruleset
+   exists. Include the old 1-day dashboard rule before deleting it, and any
+   existing rules with the two managed refs above.
+
+   Record the current values of `argo/tiered_caching`,
+   `cache/tiered_cache_smart_topology_enable`, `cache/cache_reserve` and Browser
+   Cache TTL. These are zone-wide: coordinate with other zone operators before
+   changing or restoring them. Before step 4, export the existing Logpush job
+   named `downloads-reliantlabs-io-http-requests` (or record that it is absent),
+   including its ID, enabled state, dataset, destination, filter and output
+   options. If reusing a bucket, save its IAM policy and lifecycle settings too.
+   Do not proceed without enough information to restore these settings.
+
 2. **Plan, then apply the caching.** Run these from a checkout of `main`:
 
    ```sh
@@ -277,6 +295,63 @@ Nothing in this change writes to Cloudflare or GCP. These steps do, in order.
    ```
 
    Run the `curl` twice. The second run should report HIT.
+   For Logpush, generate downloads traffic, then check for new gzip batches
+   under today's `gs://$B/downloads/{DATE}/` prefix within minutes. Download a
+   batch privately and check that it parses as NDJSON, contains those requests
+   with `ClientRequestHost` equal to `downloads.reliantlabs.io`, and includes the
+   configured fields. Check the job's delivery/error status in Cloudflare and
+   confirm the bucket still has public access prevention enabled and no public
+   IAM grants. A bucket listing alone does not prove usable logs arrived.
+
+### Recovery / rollback
+
+Roll back the affected part if step 6's cache verifier fails, repeated range
+GETs do not reach HIT for a cacheable object, downloads fail or return incorrect
+bytes, or feeds have a long TTL or `immutable`. For Logpush, recover if traffic
+produces no new batches within minutes, Cloudflare reports delivery failures,
+batches are unreadable or contain the wrong host/fields, or the destination is
+not private. Logpush failure alone does not require undoing working caching.
+
+1. **Stop further applies.** `downloads-cdn.sh --apply` only converges toward
+   the new configuration; it is not a rollback tool. Reverting this commit
+   cannot undo Cloudflare or GCS writes. Preserve the failed checks and current
+   configuration privately for diagnosis.
+2. **Restore caching in the Cloudflare dashboard.** In the zone's Cache Rules,
+   disable `downloads_all_cacheable` and `downloads_versioned_immutable` if they
+   were newly created; if either existed before, restore its saved expression,
+   parameters, enabled state and position instead. Recreate the deleted 1-day
+   rule from the snapshot in its original order and enabled state. Restore any
+   other changed rule, not the entire ruleset over unrelated concurrent edits.
+   Under Tiered Cache / Smart Topology and Cache Reserve, restore the captured
+   values for the zone-wide settings above, after checking for concurrent
+   operator changes. Browser Cache TTL is read-only in the script; restore it
+   only if it was separately changed during the rollout.
+3. **Remove stale edge responses.** After restoring rules, purge the affected
+   downloads URLs using Cloudflare's custom URL purge, including update feeds
+   and `daemon-channels.json` if stale; avoid a zone-wide purge. Repeat range
+   GETs to verify successful downloads, expected bytes and restored header/cache
+   behavior. Under the old rules some objects are DYNAMIC, so a rollback need
+   not pass the new cache verifier: compare against the saved baseline and
+   require feeds to stay fresh. Edge purges cannot revoke an already cached
+   browser response. Fix incorrect R2 bytes or upload metadata at the origin
+   before purging again; changing edge rules cannot repair them.
+4. **Stop or restore Logpush independently.** In Logs → Logpush, disable the
+   job named `downloads-reliantlabs-io-http-requests` immediately to stop a faulty
+   export. If the job existed before, restore its saved destination, filter,
+   dataset and output options before restoring its prior enabled state. If it
+   was new, leave it disabled (or delete only that new job). If using the API,
+   update the saved job ID at `/zones/<zone-id>/logpush/jobs/<job-id>`; setting
+   `enabled` to `false` disables it. Confirm its disabled state and that new
+   batches stop after in-flight deliveries finish, or, for a restored enabled
+   job, generate traffic and repeat the batch-content and error-status checks.
+   Keep the private bucket and existing batches for investigation; do not delete
+   logs as rollback. Restore any changed bucket IAM/lifecycle from the snapshot,
+   removing only grants added by this rollout and preserving public access
+   prevention. Logpush never backfills a gap: record the affected time window.
+
+After recovery, record which settings were restored and rerun the appropriate
+checks above. Diagnose and plan a fix before reapplying; require the full step 6
+cache and Logpush checks to pass when retrying the new configuration.
 
 The CLI and Electron clients need no change. The `brew` cask pins the version
 it downloads, and that versioned object is cached for a year like every other.

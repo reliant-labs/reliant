@@ -3,10 +3,10 @@
 /**
  * One sign-in session for every host under AUTH_COOKIE_DOMAIN.
  *
- * app.reliantlabs.io and forge.reliantlabs.io serve the same bundle and sign in
- * against the same GoTrue project, but supabase-js keeps its session in
- * localStorage, which is per ORIGIN: signing in on one host left the other
- * signed out (owner decision 2026-11-06: share it through a cookie on the
+ * Every host serving this bundle under the domain (app.reliantlabs.io, and a
+ * second host when one is configured: FORGE_APP_HOST) signs in against the
+ * same GoTrue project, but supabase-js keeps its session in localStorage,
+ * which is per ORIGIN: signing in on one host left the other signed out (owner decision 2026-11-06: share it through a cookie on the
  * parent domain instead of a one-time handoff).
  *
  * WHAT THIS MODULE PROVIDES, all of it wired by lib/supabase.ts:

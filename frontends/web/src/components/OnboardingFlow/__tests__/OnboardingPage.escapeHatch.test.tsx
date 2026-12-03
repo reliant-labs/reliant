@@ -7,7 +7,7 @@
  * user whose daemon never provisions has no route to settings and no way to
  * sign out — the exact dead end this change exists to close.
  */
-/* eslint-disable @typescript-eslint/no-explicit-any */
+ 
 import { describe, expect, it, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 

@@ -136,7 +136,7 @@ describe("the forge brand", () => {
       "onboarding.tour.forge.v2.completed": "completed",
     });
     // The override, not the hostname, decides: jsdom is on localhost.
-    expect(window.location.hostname).not.toBe("forge.reliantlabs.io");
+    expect(window.location.hostname).not.toMatch(/forge/);
   });
 
   it("mounts the tour and the landing journey at the root, signed out", async () => {

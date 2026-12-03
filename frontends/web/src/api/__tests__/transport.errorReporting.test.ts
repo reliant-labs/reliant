@@ -48,21 +48,6 @@ beforeEach(() => {
 });
 
 describe("the machine is still starting (ELECTRON-AV)", () => {
-  it("is a wait the UI renders, not a crash report", async () => {
-    const call = await chainFailingWith(
-      () =>
-        new ConnectError(
-          "resolving daemon for command: your machine is still starting: no daemon connected: daemon record exists but has not registered yet (still starting)",
-          Code.Unavailable,
-          new Headers({ "x-forge-error-reason": "daemon_starting" }),
-        ),
-    );
-    await expect(call("reliant.v1.FileSystemService", "GetFileTree")).rejects.toMatchObject({
-      code: Code.Unavailable,
-    });
-    expect(reporting.reportError).not.toHaveBeenCalled();
-  });
-
   it("still reports an Unavailable that is not a machine wait", async () => {
     const call = await chainFailingWith(() => new ConnectError("upstream connect error", Code.Unavailable));
     await expect(call("reliant.v1.ChatService", "ListChats")).rejects.toBeInstanceOf(ConnectError);

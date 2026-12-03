@@ -3,7 +3,7 @@ import { forgeDemoPath } from "@/lib/paths";
 import type { ConsolePage } from "../Console/paths";
 // Copyright (c) 2025 Reliant Labs
 
-/** The forge demo console's path, the same in both shells (Reliant and forge.reliantlabs.io). */
+/** The forge demo console's path, the same in both shells (Reliant and the forge brand). */
 export const FORGE_DEMO_PATH = forgeDemoPath();
 
 /**

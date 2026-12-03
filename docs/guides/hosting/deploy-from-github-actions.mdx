@@ -32,7 +32,7 @@ Splitting the two works because a forge release is cut once and promoted by dige
   </Step>
 
   <Step title="Create a deploy token and store it">
-    In the web app, open [Settings → API tokens](https://forge.reliantlabs.io/settings/tokens) with your organization active. Create a token with three scopes: `deploy:read` and `deploy:write` to cut and promote releases, and `obs:read` to read release health. Pick the shortest expiry, 30 days. Store it as the repository secret forge reads:
+    In the web app, open [Settings → API tokens](https://app.reliantlabs.io/settings/tokens) with your organization active. Create a token with three scopes: `deploy:read` and `deploy:write` to cut and promote releases, and `obs:read` to read release health. Pick the shortest expiry, 30 days. Store it as the repository secret forge reads:
 
     ```bash terminal
     gh secret set FORGE_CONTROL_PLANE_TOKEN
