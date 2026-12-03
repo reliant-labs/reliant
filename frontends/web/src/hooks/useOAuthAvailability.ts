@@ -37,8 +37,10 @@ export interface UseOAuthAvailabilityReturn {
    */
   problem: OAuthHelperProblemReason | null
   /**
-   * The hook stopped asking because the answer will not change by waiting
-   * (the account has no machine). `recheck` starts it again.
+   * The hook stopped asking the SERVER, because its answer will not change by
+   * waiting (the account has no machine). It still watches this computer for a
+   * `reliant auth serve` started later, and asks the server once more when the
+   * tab comes back into view; `recheck` starts everything again.
    */
   stopped: boolean
 }
@@ -59,11 +61,23 @@ export const OAUTH_HELPER_MAX_POLL_INTERVAL_MS = 30_000
 
 /**
  * Consecutive "no machine is connected to your account" refusals after which
- * the hook stops asking. That answer is about the account, not about timing:
- * nothing changes until the user installs and starts something, and Retry
- * covers the moment they do.
+ * the hook stops asking the server. That answer is about the account, not
+ * about timing, so asking again only adds refused RPCs.
+ *
+ * It does NOT stop watching this computer: a user with no machine is exactly
+ * the one who runs `reliant auth serve`, usually a minute or two after the
+ * panel opened, and the panel must notice without a Retry. From here on each
+ * tick is only the localhost probe (OAUTH_HELPER_PROBE_MAX_POLL_INTERVAL_MS).
  */
 export const OAUTH_HELPER_NO_MACHINE_STOP_AFTER = 2
+
+/**
+ * Ceiling on the delay between localhost-only probes once the server has
+ * answered "no machine". Lower than OAUTH_HELPER_MAX_POLL_INTERVAL_MS because
+ * nothing reaches the server: a probe is one fetch to 127.0.0.1, and the user
+ * is waiting with a terminal open. Probing pauses while the tab is hidden.
+ */
+export const OAUTH_HELPER_PROBE_MAX_POLL_INTERVAL_MS = 10_000
 
 /**
  * Determines whether OAuth flows (Claude/Codex) can run.
@@ -76,7 +90,8 @@ export const OAUTH_HELPER_NO_MACHINE_STOP_AFTER = 2
  *   `enabled` is `true`: callers set it while the local-OAuth UI is on screen, so
  *   the probe (and Chrome's Local Network Access prompt) never fires for users
  *   who never chose the local-OAuth path. While enabled + unavailable, polls
- *   every 2s so the UI flips automatically when the helper appears.
+ *   (2s, backing off) so the UI flips automatically when the helper appears,
+ *   including after the server has said the account has no machine.
  *
  * The probe doubles as the CO-LOCATION test. Whether the daemon is on the same
  * machine as the browser cannot be answered from the server side — it knows its
@@ -132,12 +147,28 @@ export function useOAuthAvailability(
     let failures = 0
     let noMachineRefusals = 0
     let heldOpen = false
+    // The server said "no machine" OAUTH_HELPER_NO_MACHINE_STOP_AFTER times
+    // running: stop asking it, keep probing localhost (see the constant).
+    let probeOnly = false
+    // A tick that came due while the tab was hidden; the next
+    // visibilitychange to visible runs it.
+    let pausedWhileHidden = false
+    let inFlight = false
+
+    const setProbeOnly = (next: boolean) => {
+      probeOnly = next
+      setStopped(next)
+    }
 
     const apply = (outcome: OAuthHelperOutcome) => {
       if (outcome.ready) {
         failures = 0
         noMachineRefusals = 0
-        heldOpen = true
+        // A standalone `reliant auth serve` was not opened by the daemon, so
+        // there is nothing to release (and with no machine the release would
+        // be a refused RPC).
+        heldOpen = outcome.health.source !== 'auth-serve'
+        setProbeOnly(false)
         setAvailable(true)
         setProblem(null)
         return
@@ -146,19 +177,22 @@ export function useOAuthAvailability(
       failures += 1
       noMachineRefusals =
         outcome.reason === 'no_machine' ? noMachineRefusals + 1 : 0
+      // Any other answer means the account has a machine now: back to asking.
+      if (outcome.reason !== 'no_machine') setProbeOnly(false)
       setAvailable(false)
       setProblem(outcome.reason)
     }
 
     const scheduleNext = () => {
       if (cancelled) return
-      if (noMachineRefusals >= OAUTH_HELPER_NO_MACHINE_STOP_AFTER) {
-        setStopped(true)
-        return
+      if (!probeOnly && noMachineRefusals >= OAUTH_HELPER_NO_MACHINE_STOP_AFTER) {
+        setProbeOnly(true)
       }
       const delay = Math.min(
         OAUTH_HELPER_POLL_INTERVAL_MS * 2 ** Math.max(0, failures - 1),
-        OAUTH_HELPER_MAX_POLL_INTERVAL_MS,
+        probeOnly
+          ? OAUTH_HELPER_PROBE_MAX_POLL_INTERVAL_MS
+          : OAUTH_HELPER_MAX_POLL_INTERVAL_MS,
       )
       timer = setTimeout(() => void tick(), delay)
     }
@@ -166,21 +200,51 @@ export function useOAuthAvailability(
     // Whatever the check throws is "not running", never a halt: a poll that
     // dies on one rejection (a failed lazy import, an unexpected RPC error)
     // would stop re-checking for the rest of the panel's life.
-    const check = async (): Promise<OAuthHelperOutcome> => {
+    //
+    // Without `askServer` it is the bare probe, and null means "still not
+    // there": the server's last answer (no machine) stands.
+    const check = async (
+      askServer: boolean,
+    ): Promise<OAuthHelperOutcome | null> => {
       try {
         const health = await probeOAuthHelper()
-        return health?.ready ? { ready: true, health } : await requestOAuthHelper()
+        if (health?.ready) return { ready: true, health }
+        return askServer ? await requestOAuthHelper() : null
       } catch {
-        return { ready: false, reason: 'not_running' }
+        return askServer ? { ready: false, reason: 'not_running' } : null
       }
     }
 
-    const tick = async () => {
-      const outcome = await check()
+    const tick = async (askServer = !probeOnly) => {
+      timer = undefined
+      // A hidden tab cannot show the result, and a user who went to a terminal
+      // comes back to it: wait for that instead of probing in the background.
+      if (document.visibilityState === 'hidden') {
+        pausedWhileHidden = true
+        return
+      }
+      inFlight = true
+      const outcome = await check(askServer)
+      inFlight = false
       if (cancelled) return
-      apply(outcome)
+      if (outcome) apply(outcome)
+      else failures += 1
       scheduleNext()
     }
+
+    // Coming back to the tab is when a helper (or a machine) started in the
+    // meantime matters, so check at once rather than on the backoff. While
+    // probe-only this is also the one time the server is asked again — a
+    // daemon started since opens its helper only on request — bounded by the
+    // user switching tabs, not by a timer.
+    const onVisibilityChange = () => {
+      if (cancelled || document.visibilityState === 'hidden' || inFlight) return
+      if (!pausedWhileHidden && !probeOnly) return
+      pausedWhileHidden = false
+      if (timer) clearTimeout(timer)
+      void tick(true)
+    }
+    document.addEventListener('visibilitychange', onVisibilityChange)
 
     void (async () => {
       setLoading(true)
@@ -198,6 +262,7 @@ export function useOAuthAvailability(
 
     return () => {
       cancelled = true
+      document.removeEventListener('visibilitychange', onVisibilityChange)
       if (timer) clearTimeout(timer)
       // Release the port when the panel goes away. The daemon's idle timeout
       // is the backstop for a tab that closes without unmounting; this is the
