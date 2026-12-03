@@ -353,6 +353,76 @@ describe("ProjectsBody's Set up chats card", () => {
   });
 });
 
+/**
+ * With no machine, Add project cannot work (a project's code lives on a
+ * machine): connecting one leads the header, and an empty list leads with
+ * what works without one, deploying an app. A person with a machine sees the
+ * page as before.
+ */
+describe("ProjectsBody with no machine connected", () => {
+  const header = () => screen.getByRole("heading", { level: 1, name: "Projects" }).closest("div.flex")!.parentElement!;
+  const emptyCatalog = () => catalogFromResponse({ orgId: "org-1", hostedAppsState: HostedAppsState.OK, projects: [], unlinkedApps: [] });
+
+  it.each([
+    ["onboard", "/onboarding"],
+    ["connect-machine", "/settings/machines"],
+  ])("leads the header with Connect a machine for %s (%s), and keeps Add project as a quieter link", (setup, href) => {
+    state.setup = setup;
+    render(<ProjectsBody />);
+    const connect = within(header()).getByRole("link", { name: "Connect a machine" });
+    expect(connect).toHaveAttribute("href", href);
+    expect(connect.className).toContain("bg-accent");
+    // Add project is no longer the header's filled action, but still one click away.
+    const add = within(header()).getByRole("button", { name: "Add project" });
+    expect(add).toHaveAttribute("data-testid", "projects-add-project");
+    expect(add.className).not.toContain("bg-accent");
+    fireEvent.click(add);
+    expect(state.openAddProject).toHaveBeenCalledWith();
+  });
+
+  it("puts no primary in the header while the machine list is still being read", () => {
+    state.setup = "checking";
+    render(<ProjectsBody />);
+    expect(within(header()).queryByRole("link", { name: "Connect a machine" })).toBeNull();
+    expect(within(header()).queryByRole("button", { name: "Add project" })).toBeNull();
+  });
+
+  it.each(["ready", "unknown"])("keeps Add project as the header's primary for %s", (setup) => {
+    state.setup = setup;
+    render(<ProjectsBody />);
+    expect(within(header()).getByRole("button", { name: "Add project" }).className).toContain("bg-accent");
+    expect(screen.queryByRole("link", { name: "Connect a machine" })).toBeNull();
+    expect(screen.queryByTestId("projects-add-project")).toBeNull();
+  });
+
+  it("leads an empty list with deploying an app, then connecting a machine; Clone and Open say they need one", () => {
+    state.setup = "connect-machine";
+    state.catalog = emptyCatalog();
+    render(<ProjectsBody />);
+    const empty = screen.getByTestId("projects-empty");
+    expect(empty).toHaveAttribute("data-machine", "none");
+    const deploy = within(empty).getByTestId("projects-deploy-first-app");
+    const noProjects = within(empty).getByRole("heading", { name: "No projects yet" });
+    // What works without a machine comes first.
+    expect(deploy.compareDocumentPosition(noProjects) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(within(empty).getByRole("link", { name: "Connect a machine" })).toHaveAttribute("href", "/settings/machines");
+    const clone = within(empty).getByRole("button", { name: "Clone a repository" });
+    expect(clone).toHaveAccessibleDescription("Cloning a repository or opening a folder needs a connected machine.");
+    expect(within(empty).getByRole("button", { name: "Open a folder" })).toHaveAccessibleDescription(/needs a connected machine/);
+    fireEvent.click(clone);
+    expect(state.openAddProject).toHaveBeenCalledWith("clone");
+  });
+
+  it("shows the empty list as before to a person with a machine", () => {
+    state.catalog = emptyCatalog();
+    render(<ProjectsBody />);
+    const empty = screen.getByTestId("projects-empty");
+    expect(empty).not.toHaveAttribute("data-machine");
+    expect(within(empty).queryByTestId("projects-deploy-first-app")).toBeNull();
+    expect(within(empty).queryByRole("link", { name: "Connect a machine" })).toBeNull();
+  });
+});
+
 describe("the landing of a finished claim (?claimed=)", () => {
   // jsdom has no layout, so no scrollIntoView; the claimed row scrolls itself into view.
   const scrollIntoView = vi.fn();

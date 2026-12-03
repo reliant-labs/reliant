@@ -28,7 +28,9 @@
  * projects chosen it is their Home, the summary rows alone (ProjectsOverview),
  * and this list is one click away at `?browse=1`. A person who cannot run a
  * chat yet lands here (the daemonless home), so the way to set chats up leads
- * the page. The filters keep U6's first Projects page's values
+ * the page: the header's action is Connect a machine rather than Add project
+ * (which needs one), and an empty list leads with deploying an app, which
+ * does not. The filters keep U6's first Projects page's values
  * (`?show=apps|sites`), which the retired /apps and /sites redirect to.
  *
  * A finished claim lands on `?show=apps&claimed=<app>` (with `pausedSite`
@@ -39,13 +41,13 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
-import { Activity, AppWindow, Download, Eye, EyeOff, FolderGit2, FolderPlus, GitMerge, MessageSquare, MoreHorizontal, Pin, PinOff, Plus, Settings2 } from "lucide-react";
+import { Activity, AppWindow, Download, Eye, EyeOff, FolderGit2, FolderPlus, GitMerge, Laptop, MessageSquare, MoreHorizontal, Pin, PinOff, Plus, Settings2 } from "lucide-react";
 
 import AlertBanner from "@/components/forge-ui/alert_banner";
 import Button from "@/components/forge-ui/button";
 import DropdownMenu, { type MenuItem } from "@/components/forge-ui/dropdown_menu";
 import { FilterBar, FilterChip, FilterSearch } from "@/components/forge-ui/filter_bar";
-import PageHeader from "@/components/forge-ui/page_header";
+import PageHeader, { type PageHeaderAction } from "@/components/forge-ui/page_header";
 import SkeletonLoader from "@/components/forge-ui/skeleton_loader";
 import { isCloudDaemon } from "@/components/Projects/picker/format";
 import { useProjectCatalog } from "@/hooks/project-catalog-queries";
@@ -76,13 +78,14 @@ import { orgPath } from "../Forge/Console/paths";
 import { ProjectsOverview } from "../Forge/Console/ProjectsOverview";
 import { AreaShell } from "../Layout/AreaShell";
 import { useShellSeveral } from "../Layout/sidebar/shellProject";
-import { chatSetupNeeded } from "../OnboardingFlow/onboardingGatePolicy";
+import { ForgeFirstRun } from "../ForgeShell/ForgeFirstRun";
+import { chatSetupNeeded, chatSetupPath } from "../OnboardingFlow/onboardingGatePolicy";
 import { SetUpChatsCard } from "../OnboardingFlow/SetUpChatsCard";
 import { useChatSetup } from "../OnboardingFlow/useChatSetup";
 import { AppChip } from "./AppChip";
 import { MergeProjectsDialog } from "./MergeProjectsDialog";
 import { ProjectRowSummary } from "./ProjectRowSummary";
-import { ADD_PROJECT_LABEL, CLONE_REPOSITORY_LABEL, OPEN_FOLDER_LABEL } from "./projectCopy";
+import { ADD_PROJECT_LABEL, CLONE_REPOSITORY_LABEL, CONNECT_MACHINE_LABEL, OPEN_FOLDER_LABEL, PROJECT_NEEDS_MACHINE_COPY } from "./projectCopy";
 
 export function ProjectsPage() {
   return (
@@ -167,10 +170,29 @@ export function ProjectsBody() {
 
   // One action in the header (it must fit a phone beside the title); the
   // org's Observability and Build an app (the apps list's own action, U6) are
-  // links in the meta line, not more buttons.
-  const actions = [
-    { label: ADD_PROJECT_LABEL, onClick: () => openAddProject(), variant: "primary" as const, icon: <Plus className="h-4 w-4" aria-hidden="true" /> },
-  ];
+  // links in the meta line, not more buttons. With no machine connected, Add
+  // project cannot work (a project's code lives on a machine), so the header's
+  // action is connecting one and Add project steps down to the meta line.
+  // While the machine list is still being read, neither leads: a primary that
+  // flips a moment later is worse than none.
+  const needsMachine = chatSetupNeeded(setup);
+  const addProjectIcon = <Plus className="h-4 w-4" aria-hidden="true" />;
+  const actions: PageHeaderAction[] = needsMachine
+    ? [{ label: CONNECT_MACHINE_LABEL, href: chatSetupPath(setup), variant: "primary", icon: <Laptop className="h-4 w-4" aria-hidden="true" /> }]
+    : setup === "checking"
+      ? []
+      : [{ label: ADD_PROJECT_LABEL, onClick: () => openAddProject(), variant: "primary", icon: addProjectIcon }];
+  const addProjectLink = needsMachine ? (
+    <button
+      type="button"
+      onClick={() => openAddProject()}
+      className="inline-flex items-center gap-1 font-medium text-primary-ink hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      data-testid="projects-add-project"
+    >
+      <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+      {ADD_PROJECT_LABEL}
+    </button>
+  ) : null;
   const observability = (
     <Link
       to={orgPath({ kind: "observability" })}
@@ -235,6 +257,7 @@ export function ProjectsBody() {
             )}
             {buildAnApp}
             {observability}
+            {addProjectLink}
           </>
         }
         actions={actions}
@@ -258,7 +281,11 @@ export function ProjectsBody() {
           data-testid="projects-error"
         />
       ) : empty ? (
-        <NoProjects />
+        needsMachine ? (
+          <NoProjectsNoMachine setup={setup} />
+        ) : (
+          <NoProjects />
+        )
       ) : catalog ? (
         <>
           <FilterBar
@@ -380,6 +407,49 @@ function NoProjects() {
           {OPEN_FOLDER_LABEL}
         </Button>
       </div>
+    </div>
+  );
+}
+
+/**
+ * No project, no org app, and no machine to bring code onto. What works right
+ * now leads: deploying an app from the person's own computer needs no machine
+ * here (ForgeFirstRun). Then the way to projects, which starts with
+ * connecting a machine; Clone and Open stay, saying they need one (their
+ * dialog offers the same step).
+ */
+function NoProjectsNoMachine({ setup }: { setup: "onboard" | "connect-machine" }) {
+  return (
+    <div className="flex flex-col gap-4" data-testid="projects-empty" data-machine="none">
+      <ForgeFirstRun testId="projects-deploy-first-app" />
+      <section
+        className="flex flex-col items-center gap-4 rounded-xl border border-dashed border-border px-6 py-10 text-center"
+        aria-labelledby="projects-empty-title"
+      >
+        <span className="flex h-12 w-12 items-center justify-center rounded-full border border-border bg-background text-muted-foreground">
+          <FolderGit2 className="h-6 w-6" aria-hidden="true" />
+        </span>
+        <div className="flex max-w-md flex-col gap-1">
+          <h2 id="projects-empty-title" className="text-section text-foreground">
+            No projects yet
+          </h2>
+          <p className="text-ui text-muted-foreground">{PROJECT_NEEDS_MACHINE_COPY}</p>
+        </div>
+        <div className="flex flex-wrap justify-center gap-2">
+          <Button variant="secondary" size="sm" href={chatSetupPath(setup)} leftIcon={<Laptop className="h-4 w-4" />} data-testid="projects-empty-connect-machine">
+            {CONNECT_MACHINE_LABEL}
+          </Button>
+          <Button variant="ghost" size="sm" leftIcon={<Download className="h-4 w-4" />} onClick={() => openAddProject("clone")} aria-describedby="projects-empty-needs-machine">
+            {CLONE_REPOSITORY_LABEL}
+          </Button>
+          <Button variant="ghost" size="sm" leftIcon={<FolderPlus className="h-4 w-4" />} onClick={() => openAddProject("folder")} aria-describedby="projects-empty-needs-machine">
+            {OPEN_FOLDER_LABEL}
+          </Button>
+        </div>
+        <p id="projects-empty-needs-machine" className="text-meta text-muted-foreground">
+          Cloning a repository or opening a folder needs a connected machine.
+        </p>
+      </section>
     </div>
   );
 }

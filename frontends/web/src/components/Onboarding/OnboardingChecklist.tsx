@@ -32,6 +32,8 @@ import { trackEvent } from "../../lib/analytics";
 import { isPhoneViewport } from "../../lib/mobileRedirect";
 import { homePath, sandboxesPath, settingsPath, workflowLibraryPath } from "@/lib/paths";
 import { START_APP } from "../Apps/appStart";
+import { chatSetupNeeded, chatSetupPath, type ChatSetup } from "../OnboardingFlow/onboardingGatePolicy";
+import { useChatSetup } from "../OnboardingFlow/useChatSetup";
 import ProgressBar from "../forge-ui/progress_bar";
 import { useAuthStore } from "../../store/authStore";
 import { useApiKeySetupStore } from "../../store/apiKeySetupStore";
@@ -50,6 +52,8 @@ import { requestChatInputFocus } from "./checklistRequests";
 interface ItemActionDeps {
   navigate: (href: string) => void;
   openTours: () => void;
+  /** What chats need from the person (useChatSetup): with no machine, a repository has nowhere to go. */
+  setup?: ChatSetup;
 }
 
 /** Where each item takes you. Doing the thing there is what completes it, never this click. */
@@ -66,6 +70,11 @@ export function runChecklistItem(id: ChecklistItemId, deps: ItemActionDeps) {
       if (!requestChatInputFocus()) deps.navigate(homePath());
       break;
     case "add-repo":
+      // With no machine there is nowhere to clone to: connecting one comes first.
+      if (deps.setup && chatSetupNeeded(deps.setup)) {
+        deps.navigate(chatSetupPath(deps.setup));
+        break;
+      }
       // Add project opens over any route; clone is the GitHub path.
       openAddProject("clone");
       break;
@@ -227,6 +236,7 @@ export function OnboardingChecklist({
   const rootRef = useRef<HTMLDivElement>(null);
   const expanded = panelState === "expanded";
   const collapse = useCallback(() => void setPanelState("collapsed"), [setPanelState]);
+  const setup = useChatSetup();
 
   // A popover: Escape, or a press outside it, puts it back to the pill.
   useEffect(() => {
@@ -257,7 +267,7 @@ export function OnboardingChecklist({
     // The click is not the completion: the item completes on its own signal (checklistItems.ts).
     trackEvent("checklist_step_clicked", { stepId: item.id, stepName: item.title, stepsCompleted: completed, totalSteps: total });
     collapse();
-    runChecklistItem(item.id, { navigate: onNavigate, openTours: onOpenTours });
+    runChecklistItem(item.id, { navigate: onNavigate, openTours: onOpenTours, setup });
   };
 
   const dismiss = (
