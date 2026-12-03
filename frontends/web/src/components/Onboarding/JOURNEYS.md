@@ -35,12 +35,17 @@ The URL is the source of truth for what is open:
 ?tour=wf-new               a bare step id (step ids are unique across journeys)
 ?tour=workflows            the journey's first step
 ?tour=pick / pick:menu     the journey picker (after onboarding / from a menu)
+?tour=pick:menu:forge      … opened with a journey selected
 ?tour=chat-and-sidebars    a retired single-tour id: opens its successor journey
 ```
 
 The picker's entries in Reliant: the nav footer's **Help › Take a tour**
 (`Layout/sidebar/HelpMenu.tsx`), the command palette, Settings › About, the
 Setup Guide's "Take a tour" and the chat home's "Prefer a quick tour first?".
+A person with no tour recorded at all is offered it once, quietly, by the
+"Take a 2-minute tour" card on Projects and on an app's Overview
+(`TourOffer.tsx`; with forge selected when they have no machine). Onboarding
+still ends without one.
 
 The root route **retains `?tour=` across navigations** that don't name it
 (`routes.tsx`, `retainTourParam`). So a journey can span pages that the user
@@ -499,7 +504,8 @@ the visitor stays on the console.
 | `journey_step_viewed` | `journey, step, version, step_index, total_steps` |
 | `journey_step_completed` | `journey, step, version, via: action\|next\|skip, duration_ms, signal?` |
 | `journey_completed` | `journey, version, duration_ms` |
-| `journey_skipped` | `journey, step, version` (`journey: "none", step: "picker"` when the picker is dismissed) |
+| `journey_skipped` | `journey, step, version` (`journey: "none", step: "picker"` when the picker is dismissed; `step: "offer"` when the first-visit offer is) |
+| `onboarding_tour_chosen` | `from: starter_heading\|first_visit_offer` (the chat home's link; the first-visit offer's Start the tour) |
 | `journey_offered` | `journey, version, reason: version_bump` |
 | `onboarding_completed` | Also carries `journey`. The tour sends it at Finish; the setup flow sends the landing journey. |
 | `tour_deferred_mobile` | — |
