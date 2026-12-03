@@ -4195,7 +4195,7 @@ a CI pipeline's FORGE_CONTROL_PLANE_TOKEN must be. Minting needs a human session
 the control plane refuses a machine credential.
 
 On Reliant cloud, mint the CI token in the web app instead:
-https://forge.reliantlabs.io/settings/tokens (Settings → API tokens). It refuses
+https://app.reliantlabs.io/settings/tokens (Settings → API tokens). It refuses
 token administration to a CLI login (`forge login`), because a token a CLI
 login minted would outlive revoking the login; these commands then say so and
 exit 9. They still work against a control plane that admits a CLI login:
