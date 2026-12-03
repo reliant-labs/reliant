@@ -207,6 +207,52 @@ func TestLog_FlowLinesCarryNoSecrets(t *testing.T) {
 	}
 }
 
+// Provider callback errors are untrusted, including their error descriptions.
+// Exercise the foreground helper's text handler as well as structured logging.
+func TestLog_FailedFlowCarriesNoSecrets(t *testing.T) {
+	const secret = "SECRET-CALLBACK-CREDENTIAL-9f8e7d"
+	for _, format := range []string{"text", "json"} {
+		t.Run(format, func(t *testing.T) {
+			logs := &syncBuffer{}
+			var handler slog.Handler = slog.NewTextHandler(logs, nil)
+			if format == "json" {
+				handler = slog.NewJSONHandler(logs, nil)
+			}
+			srv, err := Start(Options{
+				Port: freePort(t), Source: "auth-serve", Logger: slog.New(handler),
+				runFlow: func(context.Context, string) (*oauthcallback.Result, error) {
+					return nil, errors.New("OAuth authorization failed: " + secret + ": provider details " + secret)
+				},
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() {
+				ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+				defer cancel()
+				_ = srv.Shutdown(ctx)
+			})
+			if err := postOAuthStart(context.Background(), srv.Addr(), "https://auth.openai.com/oauth/authorize?state="+secret+"&redirect_uri={redirect_uri}"); err != nil {
+				t.Fatalf("POST /oauth/start: %v", err)
+			}
+			all := logs.String()
+			for _, forbidden := range []string{secret, "provider details", "OAuth authorization failed", "authorize?"} {
+				if strings.Contains(all, forbidden) {
+					t.Errorf("logs contain %q:\n%s", forbidden, all)
+				}
+			}
+			if format == "json" {
+				line := logs.find(t, "OAuth flow finished", nil)
+				if line["outcome"] != flowError || line["level"] != "WARN" || line["provider"] != "codex" {
+					t.Errorf("unexpected failure diagnostic: %v", line)
+				}
+			} else if !strings.Contains(all, "outcome=error") || !strings.Contains(all, "level=WARN") {
+				t.Errorf("missing bounded failure diagnostic: %s", all)
+			}
+		})
+	}
+}
+
 // A flow the next attempt cancels says so, rather than reading as a failure.
 func TestLog_SupersededFlowOutcome(t *testing.T) {
 	flow := func(ctx context.Context, _ string) (*oauthcallback.Result, error) {
@@ -236,6 +282,48 @@ func TestLog_SupersededFlowOutcome(t *testing.T) {
 	}
 	cancelFirst()
 	<-firstDone
+}
+
+func TestLog_ShutdownCancelsFlow(t *testing.T) {
+	started := make(chan struct{})
+	cancelled := make(chan struct{})
+	srv, logs := startLoggedServer(t, func(ctx context.Context, _ string) (*oauthcallback.Result, error) {
+		close(started)
+		<-ctx.Done()
+		close(cancelled)
+		return nil, ctx.Err()
+	})
+	done := make(chan error, 1)
+	go func() {
+		done <- postOAuthStart(context.Background(), srv.Addr(), "https://claude.ai/oauth/authorize?redirect_uri={redirect_uri}")
+	}()
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	select {
+	case <-started:
+	case <-ctx.Done():
+		t.Fatal("flow did not start")
+	}
+	if err := srv.Shutdown(ctx); err != nil {
+		t.Fatalf("Shutdown: %v", err)
+	}
+	select {
+	case <-cancelled:
+	default:
+		t.Fatal("shutdown did not cancel the active flow")
+	}
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatalf("POST /oauth/start: %v", err)
+		}
+	case <-ctx.Done():
+		t.Fatal("cancelled request did not finish")
+	}
+	line := logs.find(t, "OAuth flow finished", nil)
+	if line["outcome"] != flowShutdown || line["level"] != "INFO" {
+		t.Errorf("shutdown line = %v, want shutdown at INFO (not superseded)", line)
+	}
 }
 
 func TestFlowOutcome(t *testing.T) {

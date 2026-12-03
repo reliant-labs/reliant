@@ -531,7 +531,7 @@ func (s *Server) handleOAuthStart(w http.ResponseWriter, r *http.Request) {
 		outcome := flowOutcome(err, context.Cause(flowCtx))
 		releaseFlow()
 		cancelFlow(nil)
-		s.logFlowFinished(r.Context(), flowID, provider, outcome, time.Since(started), err)
+		s.logFlowFinished(r.Context(), flowID, provider, outcome, time.Since(started))
 		if err != nil {
 			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
 			return
@@ -571,14 +571,15 @@ func flowOutcome(err, cause error) string {
 }
 
 // logFlowFinished writes the one line per flow that says how it ended. It
-// carries the provider and outcome, never the authorize URL, the code, the
-// state or the result: those are the credentials this helper exists to carry.
+// carries the provider and allowlisted outcome, never the authorize URL, the
+// code, state, result or raw error: callback errors can contain provider-supplied
+// text, including credentials.
 //
 // browser_waiting says whether the page that asked is still connected. false
 // means the answer goes nowhere (the tab was closed or navigated away), which
 // is the difference between "the sign-in failed" and "nobody was there to
 // receive it".
-func (s *Server) logFlowFinished(ctx context.Context, flowID uint64, provider, outcome string, took time.Duration, err error) {
+func (s *Server) logFlowFinished(ctx context.Context, flowID uint64, provider, outcome string, took time.Duration) {
 	attrs := []any{
 		"flow", flowID,
 		"provider", provider,
@@ -590,7 +591,7 @@ func (s *Server) logFlowFinished(ctx context.Context, flowID uint64, provider, o
 	case flowOK, flowSuperseded, flowShutdown, flowCancelled:
 		s.logger().InfoContext(ctx, "OAuth flow finished", attrs...)
 	default:
-		s.logger().WarnContext(ctx, "OAuth flow finished", append(attrs, "error", err.Error())...)
+		s.logger().WarnContext(ctx, "OAuth flow finished", attrs...)
 	}
 }
 

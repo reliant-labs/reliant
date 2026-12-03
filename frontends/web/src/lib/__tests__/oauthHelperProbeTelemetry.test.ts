@@ -110,6 +110,21 @@ describe('probeOAuthHelper records outcome changes', () => {
     await expect(probeOAuthHelper()).resolves.toBeNull()
   })
 
+  it.each([
+    ['refused connection', () => Promise.reject(new TypeError('Failed to fetch')), 'network_error'],
+    ['wrong helper identity', () => Promise.resolve(health({ service: 'other' })), 'wrong_service'],
+    ['HTTP failure', () => Promise.resolve(new Response('', { status: 503 })), 'http_error'],
+    ['timeout', () => Promise.reject(new DOMException('timed out', 'TimeoutError')), 'timeout'],
+  ])('returns null and records the category for %s', async (_name, response, outcome) => {
+    fetchMock.mockImplementationOnce(response)
+    await expect(probeOAuthHelper()).resolves.toBeNull()
+    await flush()
+    expect(mocks.trackEvent).toHaveBeenCalledWith(
+      OAUTH_HELPER_PROBE_EVENT,
+      expect.objectContaining({ outcome }),
+    )
+  })
+
   it('records once per change, not once per poll', async () => {
     fetchMock.mockRejectedValue(new TypeError('Failed to fetch'))
     for (let i = 0; i < 5; i++) await probeOAuthHelper()
