@@ -9,6 +9,7 @@ import { mockAppsBackend } from './appsMocks';
 // the demo host. The app's /forge/demo and /demo leave for it, query kept
 // (Forge/Demo/demoHandoff.ts). The deleted demo bundle's ?shell=demo tour
 // is not served by this app; its signed-in sample tour is covered below.
+// A test here must not load the live demo host.
 
 const RELIANT_ORIGIN = 'https://app.reliantlabs.io';
 const DEMO_ORIGIN = 'https://demo.reliantlabs.io';
