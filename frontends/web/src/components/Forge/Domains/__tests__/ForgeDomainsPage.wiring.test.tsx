@@ -32,22 +32,42 @@ vi.mock("@/services/controlPlane/config", () => ({
 }));
 
 // What the console layout says the page is about (Console/consoleContext.ts).
-vi.mock("@/components/Forge/Console/consoleContext", () => ({
-  useForgeConsole: () => ({ forgeProject: "shop", projectId: "proj-1", env: "prod" }),
-}));
-
-// By default no daemon and no cloud env list — the page must render the
-// org's domains regardless, which is the property that matters: a domain is
-// not a project's, so a sleeping daemon cannot blank this screen. The target
-// test below fills these in.
-const envState = vi.hoisted(() => ({
-  envs: [] as unknown[],
+// The page's bind targets come from its roster — the control plane read by the
+// URL's forge project — so it needs no daemon and no Reliant project. By
+// default the roster has answered with nothing; the target tests fill it in.
+const consoleState = vi.hoisted(() => ({
+  projectId: "proj-1" as string | null,
+  roster: {
+    envs: [] as unknown[],
+    live: { data: { availability: "available", envs: [], detail: "" } as unknown },
+    isLoading: false,
+    resolvingName: false,
+  },
   statuses: new Map<string, unknown>(),
 }));
-vi.mock("@/hooks/forge-queries", () => ({
-  useForgeEnvironments: () => ({ envs: envState.envs }),
-  useCloudEnvStatuses: () => envState.statuses,
+vi.mock("@/components/Forge/Console/consoleContext", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/components/Forge/Console/consoleContext")>()),
+  useForgeConsole: () => ({
+    forgeProject: "shop",
+    projectId: consoleState.projectId,
+    env: "prod",
+    roster: consoleState.roster,
+  }),
 }));
+vi.mock("@/hooks/forge-queries", () => ({
+  useCloudEnvStatuses: () => consoleState.statuses,
+}));
+
+/** A control-plane env as GetLiveView returns it, in the roster's shape. */
+function backendEnv(name: string, id: string, kind = "persistent") {
+  return {
+    name,
+    source: "backend",
+    lifecycle: "deployed",
+    live: { id, name, project: "shop", kind, declared: true },
+    forge: null,
+  };
+}
 
 /** Every request the stub transport received, so the wire shape is assertable. */
 const calls: { rpc: string; req: unknown }[] = [];
@@ -107,8 +127,14 @@ function renderPage() {
 
 beforeEach(() => {
   calls.length = 0;
-  envState.envs = [];
-  envState.statuses = new Map();
+  consoleState.projectId = "proj-1";
+  consoleState.roster = {
+    envs: [],
+    live: { data: { availability: "available", envs: [], detail: "" } },
+    isLoading: false,
+    resolvingName: false,
+  };
+  consoleState.statuses = new Map();
   vi.mocked(getControlPlaneClient).mockImplementation(((service: never) =>
     createClient(service, transport)) as never);
 });
@@ -161,16 +187,11 @@ describe("the Domains page, through the real service layer", () => {
   });
 
   it("offers as targets what the control plane runs that can serve HTTP — no daemon needed", async () => {
-    // A cloud env the daemon never described: only the control plane knows it.
-    envState.envs = [
-      {
-        name: "prod",
-        where: "cloud",
-        forge: null,
-        cloud: { id: "env-prod", name: "prod", project: "shop", kind: "persistent" },
-      },
-    ];
-    envState.statuses = new Map([
+    // No Reliant project declares the forge project and no daemon described
+    // the env: only the control plane knows it, read by the URL's name.
+    consoleState.projectId = null;
+    consoleState.roster.envs = [backendEnv("prod", "env-prod"), backendEnv("dev", "env-dev", "local")];
+    consoleState.statuses = new Map([
       [
         "env-prod",
         {
@@ -195,12 +216,55 @@ describe("the Domains page, through the real service layer", () => {
     await waitFor(() => expect(screen.getByTestId("domain-row-example.com")).toBeInTheDocument());
     await user.click(screen.getByRole("button", { name: /add domain/i }));
 
-    const target = await screen.findByLabelText(/^target$/i);
+    // A local env runs nothing the platform could route a domain to.
+    const environment = await screen.findByLabelText(/^environment$/i);
+    expect(Array.from(environment.querySelectorAll("option")).map((o) => o.textContent)).toEqual(["prod"]);
+    const target = screen.getByLabelText(/^target$/i);
     expect(Array.from(target.querySelectorAll("option")).map((o) => o.textContent)).toEqual([
       "Choose a service or static site…",
       "api — service",
       "web — static site",
     ]);
+    expect(screen.queryByTestId("domain-envs-none")).not.toBeInTheDocument();
+  });
+
+  it("says the environments are loading, not that there are none, while the roster is unanswered", async () => {
+    consoleState.projectId = null;
+    consoleState.roster.live = { data: undefined };
+    consoleState.roster.isLoading = true;
+    const user = userEvent.setup();
+    renderPage();
+
+    await waitFor(() => expect(screen.getByTestId("domain-row-example.com")).toBeInTheDocument());
+    await user.click(screen.getByRole("button", { name: /add domain/i }));
+
+    expect(await screen.findByTestId("domain-envs-loading")).toBeInTheDocument();
+    expect(screen.queryByTestId("domain-envs-none")).not.toBeInTheDocument();
+    expect(screen.getByLabelText(/a workload or site/i)).toBeDisabled();
+    expect(screen.getByLabelText(/redirect to another domain/i)).toBeDisabled();
+  });
+
+  it("says the environments could not be read, not that there are none, when the control plane failed", async () => {
+    consoleState.roster.live = { data: { availability: "unreachable", envs: [], detail: "deadline exceeded" } };
+    const user = userEvent.setup();
+    renderPage();
+
+    await waitFor(() => expect(screen.getByTestId("domain-row-example.com")).toBeInTheDocument());
+    await user.click(screen.getByRole("button", { name: /add domain/i }));
+
+    expect(await screen.findByTestId("domain-envs-unread")).toHaveTextContent(/could not be read/i);
+    expect(screen.queryByTestId("domain-envs-none")).not.toBeInTheDocument();
+  });
+
+  it("says there is nothing to bind to only once the control plane answered with no cloud-run env", async () => {
+    consoleState.roster.envs = [backendEnv("dev", "env-dev", "local")];
+    const user = userEvent.setup();
+    renderPage();
+
+    await waitFor(() => expect(screen.getByTestId("domain-row-example.com")).toBeInTheDocument());
+    await user.click(screen.getByRole("button", { name: /add domain/i }));
+
+    expect(await screen.findByTestId("domain-envs-none")).toHaveTextContent(/run by Reliant cloud/i);
   });
 
   it("sends the domain id to VerifyDomain when the user checks DNS", async () => {

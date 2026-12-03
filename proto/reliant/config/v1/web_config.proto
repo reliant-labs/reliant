@@ -91,7 +91,8 @@ message ReliantWebConfig {
 
   string forge_app_host = 23 [(forge.v1.config) = {
     env_var: "FORGE_APP_HOST"
-    description: "A second host serving this same bundle (the retired forge host was one; owner decision 2026-12-03: the app has one host, app.reliantlabs.io). Unset (the default): there is no second host, and nothing below happens. Set: an OAuth or magic-link sign-in started on that host returns to it, a GitHub connect started there lands back there, and CANONICAL_APP_HOST redirects page loads away from it. It never picks the brand (the forge journey does: ?journey=forge, a /claim entry, a held landing journey or a forge tour in progress, on any host)."
+    default_value: "forge.reliantlabs.io"
+    description: "A second host serving this same bundle. Defaults to forge.reliantlabs.io for existing configurations; deployments retiring that host must explicitly set this to an empty string. When configured, an OAuth or magic-link sign-in started on that host returns to it, a GitHub connect started there lands back there, and CANONICAL_APP_HOST redirects page loads away from it. It never picks the brand (the forge journey does: ?journey=forge, a /claim entry, a held landing journey or a forge tour in progress, on any host)."
   }];
 
   string canonical_app_host = 37 [(forge.v1.config) = {

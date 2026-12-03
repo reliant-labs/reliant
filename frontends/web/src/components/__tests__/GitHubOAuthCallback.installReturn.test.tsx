@@ -124,7 +124,21 @@ describe("a flow the forge site started (lib/crossShellReturn)", () => {
     expect(landedAt()).toBe("https://second.example.test/onboarding?returnTo=%2Fapps&github_connected=true");
   });
 
-  it("lands a flow started on the retired forge host on its path here while no forge host is configured (the default)", async () => {
+  it("preserves the default forge-host return for omitted configuration", async () => {
+    mocks.search = { code: "abc123", state: "signed-state" };
+    mocks.exchangeGithubOAuthCode.mockResolvedValue({
+      ok: true,
+      returnTo: "/__forge/onboarding?returnTo=%2Fapps",
+    });
+
+    render(<GitHubOAuthCallback />);
+
+    await waitFor(() => expect(mocks.assign).toHaveBeenCalled());
+    expect(landedAt()).toBe("https://forge.reliantlabs.io/onboarding?returnTo=%2Fapps&github_connected=true");
+  });
+
+  it("lands a flow on its path here when the second host is explicitly disabled", async () => {
+    setRuntimeConfig({ FORGE_APP_HOST: "" });
     mocks.search = { code: "abc123", state: "signed-state" };
     mocks.exchangeGithubOAuthCode.mockResolvedValue({
       ok: true,

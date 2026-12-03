@@ -103,6 +103,15 @@ const PROVIDERS = [
 
 type ProviderId = (typeof PROVIDERS)[number]["id"];
 
+/**
+ * The API-key provider offered beside a browser sign-in that needs the local
+ * helper: the same models, with no helper and no machine.
+ */
+const API_KEY_ALTERNATIVE: Partial<Record<ProviderId, ProviderId>> = {
+  claude: "anthropic",
+  codex: "openai",
+};
+
 function parseErrorMessage(errorText: string, provider: string): string {
   const lowerError = (errorText || "").toLowerCase();
 
@@ -490,6 +499,16 @@ export function ApiKeySetupModal({ isOpen, onClose, initialProvider }: ApiKeySet
               available={oauthAvailability.available}
               loading={oauthAvailability.loading}
               onRetry={oauthAvailability.recheck}
+              problem={oauthAvailability.problem}
+              stopped={oauthAvailability.stopped}
+              alternative={
+                API_KEY_ALTERNATIVE[provider.id]
+                  ? {
+                      label: "Paste an API key instead",
+                      onClick: () => handleProviderSelect(API_KEY_ALTERNATIVE[provider.id]!),
+                    }
+                  : undefined
+              }
               onConnect={handleValidate}
               connecting={isValidating}
               onCancel={handleCancelOAuth}

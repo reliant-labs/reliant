@@ -3,9 +3,9 @@
 /**
  * Which app shell this page load mounts: Reliant or the forge-branded shell.
  *
- * The reliant-web static site serves `app.reliantlabs.io`, the app's one host
- * (owner decision 2026-12-03: the separate forge host is retired). The
- * HOSTNAME picks nothing: the brand follows the visitor's JOURNEY
+ * The reliant-web static site serves `app.reliantlabs.io` and may also serve
+ * the configured FORGE_APP_HOST (forge.reliantlabs.io by default for compatibility).
+ * The HOSTNAME picks nothing: the brand follows the visitor's JOURNEY
  * (lib/forgeJourney.ts: `?journey=forge`, a `/claim` entry, a held landing
  * journey, a forge journey this tab entered, or a forge tour in progress).
  * The public demo (`demo.reliantlabs.io`) is this bundle too, in fixture mode
@@ -26,8 +26,8 @@
  * it is ignored, as is a remembered `demo`.
  * The desktop app is always Reliant: the forge shell is a website.
  *
- * A second host serving this bundle is possible only by configuration
- * (FORGE_APP_HOST, unset by default), for the origin-bound decisions that are
+ * A second host serving this bundle is configured through FORGE_APP_HOST
+ * (explicitly empty to disable), for the origin-bound decisions that are
  * not the brand: onForgeHost() (the OAuth return origin, the cross-shell
  * return prefix) and the CANONICAL_APP_HOST redirect (lib/canonicalHost.ts).
  * With it unset, every one of those is off and the app has one origin.
@@ -75,7 +75,7 @@ export function normalizeHost(value: string | undefined | null): string {
 
 /**
  * The second host serving this bundle (FORGE_APP_HOST), or "" when there is
- * none: the default since the forge host was retired (2026-12-03).
+ * none: explicitly set it empty to disable the compatibility host.
  */
 export function forgeAppHost(): string {
   let configured = "";

@@ -4,8 +4,8 @@ import { resetShellForTests } from '@/lib/shell'
 
 /**
  * A claim started on a configured second host (FORGE_APP_HOST) must finish
- * there. There is none by default: the forge host was retired on 2026-12-03,
- * and `second.example.test` stands for one here.
+ * there. The default preserves the existing forge host; deployments can
+ * explicitly disable it. `second.example.test` stands for a configured host here.
  *
  * A claim link (`https://<second host>/claim#rcl_…`) parks its token in
  * localStorage, which is per ORIGIN. Upgrading the anonymous account through a
@@ -152,8 +152,18 @@ describe('claim upgrade returns to the origin the claim started on', () => {
     expect(redirect.searchParams.get('returnTo')).toBe('/claim')
   })
 
-  it('the retired forge host is no longer recognised: with FORGE_APP_HOST unset (the default) it returns to APP_URL', async () => {
+  it('an omitted FORGE_APP_HOST preserves the existing hosted return origin', async () => {
     setRuntimeConfig({ APP_URL: RELIANT_ORIGIN })
+    visit('https://forge.reliantlabs.io', '/upgrade')
+    const { useAuthStore } = await import('@/store/authStore')
+
+    await useAuthStore.getState().linkOAuthIdentity('google', { source: 'link', returnTo: '/claim' })
+
+    expect(redirectTargetFrom(linkIdentityMock).origin).toBe('https://forge.reliantlabs.io')
+  })
+
+  it('an explicitly disabled second host returns to APP_URL', async () => {
+    setRuntimeConfig({ APP_URL: RELIANT_ORIGIN, FORGE_APP_HOST: '' })
     visit('https://forge.reliantlabs.io', '/upgrade')
     const { useAuthStore } = await import('@/store/authStore')
 

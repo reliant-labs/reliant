@@ -125,8 +125,7 @@ func TestAllowedOrigins_HonoursWebOriginsAndFrontendPort(t *testing.T) {
 	}
 	for _, never := range []string{
 		"http://evil.example.com",
-		"https://evil.reliantlabs.io",  // exact origins, never a suffix match
-		"https://forge.reliantlabs.io", // retired host (owner decision 2026-12-03)
+		"https://evil.reliantlabs.io", // exact origins, never a suffix match
 	} {
 		if allowed[never] {
 			t.Errorf("undeclared origin %q must not be allowed", never)
@@ -175,6 +174,7 @@ func TestCORS_AdmitsEveryHostedWebOrigin(t *testing.T) {
 
 	for _, origin := range []string{
 		"https://app.reliantlabs.io",
+		"https://forge.reliantlabs.io",
 		"https://reliant-prod.web.app",
 	} {
 		t.Run(origin, func(t *testing.T) {

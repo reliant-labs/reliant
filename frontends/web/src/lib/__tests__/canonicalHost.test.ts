@@ -69,7 +69,7 @@ describe("canonicalRedirectUrl", () => {
     expect(canonicalRedirectUrl(on({ demoBuild: true }))).toBeNull();
   });
 
-  it("is off while no forge host is configured (FORGE_APP_HOST's default since the forge host was retired)", () => {
+  it("is off while the forge host is explicitly disabled", () => {
     expect(canonicalRedirectUrl(on({ forgeHost: "" }))).toBeNull();
     expect(canonicalRedirectUrl(on({ forgeHost: "", hostname: "" }))).toBeNull();
   });
@@ -193,8 +193,14 @@ describe("bootCanonicalHost", () => {
     expect(replace).not.toHaveBeenCalled();
   });
 
-  it("redirects no host while FORGE_APP_HOST is unset (the default): the retired forge host is not recognised", () => {
+  it("preserves canonical redirects for the default second host", () => {
     setRuntimeConfig({ CANONICAL_APP_HOST: "app.reliantlabs.io" });
+    expect(() => bootCanonicalHost(at("https://forge.reliantlabs.io/projects"))).toThrow();
+    expect(replace).toHaveBeenCalledWith("https://app.reliantlabs.io/projects");
+  });
+
+  it("redirects no host while FORGE_APP_HOST is explicitly disabled", () => {
+    setRuntimeConfig({ CANONICAL_APP_HOST: "app.reliantlabs.io", FORGE_APP_HOST: "" });
     bootCanonicalHost(at("https://forge.reliantlabs.io/claim#rcl_abcdefghijklmnopqrst"));
     bootCanonicalHost(at("https://forge.reliantlabs.io/projects"));
     expect(replace).not.toHaveBeenCalled();

@@ -325,7 +325,7 @@ export function WorkflowMutationProvider({
         setWorkflowRef.current((wf) => ({ ...wf, triggers: (wf.triggers ?? []).filter((_, i) => i !== index) }));
       },
     }),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+     
     [],
   );
 

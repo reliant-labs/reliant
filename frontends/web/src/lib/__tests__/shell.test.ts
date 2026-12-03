@@ -171,15 +171,15 @@ describe("hosts", () => {
     expect(normalizeHost("")).toBe("");
   });
 
-  it("reads FORGE_APP_HOST from the runtime config, defaulting to no forge host (the forge host is retired)", () => {
+  it("reads FORGE_APP_HOST from the runtime config, retaining the existing default", () => {
     setRuntimeConfig({});
-    expect(forgeAppHost()).toBe("");
+    expect(forgeAppHost()).toBe("forge.reliantlabs.io");
     setRuntimeConfig({ FORGE_APP_HOST: "https://forge.staging.test" });
     expect(forgeAppHost()).toBe("forge.staging.test");
   });
 
-  it("is on no forge host by default, not even the retired forge.reliantlabs.io", () => {
-    setRuntimeConfig({});
+  it("can explicitly disable the second host", () => {
+    setRuntimeConfig({ FORGE_APP_HOST: "" });
     expect(onForgeHost()).toBe(false);
     // jsdom's document is on localhost, which is not the default either.
     expect(forgeAppHost()).not.toBe(normalizeHost(window.location.hostname));
