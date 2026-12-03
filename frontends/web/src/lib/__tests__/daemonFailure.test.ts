@@ -84,6 +84,22 @@ describe("sanitizeDaemonMessage", () => {
     expect(out).toContain("GITHUB_TOKEN=[redacted]");
   });
 
+  it.each([
+    ["password='hunter2'", "password=[redacted]"],
+    ["PASSWORD='hunter2 with spaces,; more' exit 1", "PASSWORD=[redacted] exit 1"],
+    ['password="hunter2 with spaces,; more" exit 1', "password=[redacted] exit 1"],
+    ['{"api_key":"hunter2"}', '{"api_key":[redacted]}'],
+    [
+      '{"api_key": "hunter2", "password": "another secret", "status": "failed"}',
+      '{"api_key": [redacted], "password": [redacted], "status": "failed"}',
+    ],
+    ["{'secret': 'hunter2 with spaces'}", "{'secret': [redacted]}"],
+    [String.raw`{"token":"hunter2\"still secret"}`, '{"token":[redacted]}'],
+    [String.raw`secret='hunter2\'still secret'`, "secret=[redacted]"],
+  ])("redacts complete quoted credentials in %s", (input, expected) => {
+    expect(sanitizeDaemonMessage(input)).toBe(expected);
+  });
+
   it("keeps paths and versions, which are the point", () => {
     expect(sanitizeDaemonMessage(SKEW_TEXT)).toBe(SKEW_TEXT);
   });

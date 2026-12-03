@@ -10,7 +10,7 @@
  * Deploy yours free goes to the landing page's start checklist
  * (reliantlabs.io/products/forge#start: one command, no account) with
  * `utm_source=demo&utm_campaign=forge_demo&utm_content=<placement>`. Sign up
- * goes to forge's sign-up (forge.reliantlabs.io, `forgeAppOrigin`) with the
+ * goes to the app's sign-up (app.reliantlabs.io, `appOrigin`) with the
  * same UTMs and `journey=forge`. Through the web runtime's withAttribution both
  * carry this visitor's id as `rid`, so the click joins the demo funnel
  * (nothing is added when telemetry is not running: a browser that opted out).
@@ -21,7 +21,7 @@ import { withAttribution } from "@reliantlabs/forge-web-runtime";
 import { Download, Rocket } from "lucide-react";
 
 import { trackEvent } from "@/lib/analytics";
-import { forgeAppOrigin } from "@/lib/shell";
+import { appOrigin } from "@/lib/shell";
 import { cn } from "@/lib/utils";
 
 import { InstallForgeSheet } from "./InstallForgeSheet";
@@ -47,7 +47,7 @@ export function deployHref(placement: DemoCtaPlacement): string {
 
 /** Where Sign up goes from `placement`. */
 export function signupHref(placement: DemoCtaPlacement): string {
-  return attributed(`${forgeAppOrigin()}/auth?mode=signup&journey=forge&utm_source=demo&utm_campaign=forge_demo&utm_content=${placement}`);
+  return attributed(`${appOrigin()}/auth?mode=signup&journey=forge&utm_source=demo&utm_campaign=forge_demo&utm_content=${placement}`);
 }
 
 const tracked = (cta: "deploy" | "signup" | "install", placement: DemoCtaPlacement) => trackEvent("demo_cta_clicked", { cta, placement });

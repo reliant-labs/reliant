@@ -13,7 +13,7 @@ It works because every `forge obs` verb is a read-only query that returns a JSON
 
 - A Forge API deployed to a hosted environment: [Deploy a Go API with managed Postgres](/guides/hosting/deploy-go-api-managed-postgres).
 - Forge v1.6.1 or later in the project (`reliant forge --version`).
-- `obs:read` on the organization. Under Reliant, the credential helper grants it from your own account. A CI or automation token needs `obs:read`, minted at [forge.reliantlabs.io/settings/tokens](https://forge.reliantlabs.io/settings/tokens).
+- `obs:read` on the organization. Under Reliant, the credential helper grants it from your own account. A CI or automation token needs `obs:read`, minted at [app.reliantlabs.io/settings/tokens](https://app.reliantlabs.io/settings/tokens).
 
 The bug used here: `ListProducts` counts in-stock products with a typo, `in_stok`, in its SQL.
 

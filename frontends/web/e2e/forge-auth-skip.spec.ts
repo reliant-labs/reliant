@@ -1,9 +1,9 @@
 import { expect, test, type Route } from '@playwright/test';
 
-// forge.reliantlabs.io/auth, signed out, "Skip for now": the guest session it
+// /auth on the forge brand, signed out, "Skip for now": the guest session it
 // mints must land on their projects (where their apps are). It used to bounce
 // / → /apps → / and stop on a blank page with no console error (the forge
-// root's <Navigate> did not redirect a second visit to `/`). The forge host
+// root's <Navigate> did not redirect a second visit to `/`). The forge brand
 // now mounts the app's one route tree (routes.tsx, U6): a guest has not
 // onboarded, so the home sends them to /projects (the daemonless home,
 // OnboardingFlow/onboardingGatePolicy.ts homeTarget) on every visit.
@@ -53,7 +53,7 @@ async function mockForgeGuest(page: import('@playwright/test').Page) {
 
 }
 
-test('"Skip for now" on the forge host lands a signed-out visitor on their projects, not a blank page', async ({ page }) => {
+test('"Skip for now" on the forge brand lands a signed-out visitor on their projects, not a blank page', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   await mockForgeGuest(page);
@@ -72,7 +72,7 @@ test('"Skip for now" on the forge host lands a signed-out visitor on their proje
 
 // The root redirect on its own: the guest is already on /projects and `/` is visited
 // again (twice). The forge root used to render nothing for the second visit.
-test('revisiting / on the forge host always ends on their projects', async ({ page }) => {
+test('revisiting / on the forge brand always ends on their projects', async ({ page }) => {
   await mockForgeGuest(page);
   await page.goto('/auth?shell=forge');
   await page.getByRole('button', { name: /skip for now/i }).click();

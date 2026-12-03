@@ -6,7 +6,7 @@ import { restoredAuthIdentity } from '@/lib/auth/use-auth'
 import { logger } from '@/lib/logger'
 import { decodeGitHubState, ORG_INSTALL_STATE_KIND, parseLoopbackRedirect } from '@/lib/githubOAuthState'
 import { isSafeReturnTo } from '@/lib/returnTo'
-import { forgeShellReturnUrl } from '@/lib/crossShellReturn'
+import { forgeShellReturnUrl, sameHostReturnTo } from '@/lib/crossShellReturn'
 import { GradientBackground } from './GradientBackground'
 import { BrandMark } from './icons/BrandMark'
 import { homePath, settingsPath } from '@/lib/paths'
@@ -294,7 +294,8 @@ export function GitHubOAuthCallback() {
     ) => {
       // A flow started on the forge site (lib/crossShellReturn) lands there.
       const forgeUrl = forgeShellReturnUrl(returnTo)
-      const safeReturnTo = isSafeReturnTo(returnTo) ? returnTo : '/'
+      const local = sameHostReturnTo(returnTo)
+      const safeReturnTo = isSafeReturnTo(local) ? local : '/'
       const url = forgeUrl ?? new URL(safeReturnTo, window.location.origin)
       if (kind === 'github_connected') {
         url.searchParams.set('github_connected', 'true')

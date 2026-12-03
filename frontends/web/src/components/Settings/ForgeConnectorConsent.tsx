@@ -325,7 +325,7 @@ export function ForgeConnectorConsent({
             )}
             <p className="text-xs text-muted-foreground">
               A project is a forge project name: the &lt;project&gt; in
-              forge.reliantlabs.io/forge/p/&lt;project&gt;.
+              app.reliantlabs.io/forge/p/&lt;project&gt;.
             </p>
           </div>
 

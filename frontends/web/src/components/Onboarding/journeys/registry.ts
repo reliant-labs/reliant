@@ -22,7 +22,7 @@
  * (`Journey.supersedes`): they leave the picker, and their links open it.
  */
 
-import { forgeAppOrigin } from "../../../lib/shell";
+import { appOrigin } from "../../../lib/shell";
 import type { Journey, JourneyStep, StepPresentation } from "../types";
 import {
   JOURNEY_IDS,
@@ -43,7 +43,7 @@ export const WORKFLOWS_ELSEWHERE: Journey = {
   id: "workflows",
   version: 3,
   shells: ["reliant"],
-  elsewhere: { label: "Try AI workflows", href: () => `${forgeAppOrigin()}/?journey=workflows` },
+  elsewhere: { label: "Try AI workflows", href: () => `${appOrigin()}/?journey=workflows` },
   title: "Use AI workflows",
   description:
     "See a finished workflow on the canvas: agent steps, edges, a loop, a branch that asks you first, a schedule, and where it runs.",

@@ -75,9 +75,9 @@ const ServiceName = "reliant"
 //
 //   - app.reliantlabs.io: the agent app, and frontends/web/src/lib/constants.ts's
 //     DEFAULT_APP_URL / electron/release.config.json's VITE_APP_URL.
-//   - forge.reliantlabs.io: the forge console, the same bundle on a second
-//     custom domain.
-//   - reliant-prod.web.app: the Firebase hosting origin behind both.
+//   - forge.reliantlabs.io: the same bundle on a second custom domain,
+//     retained for existing tabs and clients.
+//   - reliant-prod.web.app: the Firebase hosting origin behind it.
 //
 // Keep this in step with the first-party browser origins in control-plane's
 // prod CORS_ORIGINS (deploy/kcl/prod/main.k, _cors_origins). The demo shell
