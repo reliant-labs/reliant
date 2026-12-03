@@ -25,6 +25,7 @@ import (
 	ulid "github.com/oklog/ulid/v2"
 
 	"github.com/reliant-labs/reliant/internal/chatprlinks"
+	"github.com/reliant-labs/reliant/internal/cliupdate"
 	"github.com/reliant-labs/reliant/internal/connectorgrant"
 	"github.com/reliant-labs/reliant/internal/credentials/automationtokens"
 	"github.com/reliant-labs/reliant/internal/credentials/connectionvault"
@@ -249,6 +250,7 @@ func (g *Graph) newToolsDaemon() (*tools_daemon.Service, error) {
 		ResultPublisher: g.ToolResultPublisher(),
 		MachineStats:    machineStatsSelection(g.GatewayConfig),
 		ClientVersions:  g.ServerProcessConfig.GetClientVersions(),
+		Releases:        cliupdate.NewLatestCache(cliupdate.LatestOptions{Logger: g.Log}),
 	})
 }
 
@@ -1420,6 +1422,7 @@ func (g *Graph) newDaemonRegistry() (*daemon_registry.Service, error) {
 		Router:       g.APIDaemonRouter().NATSDaemonRouter,
 		IdleTimeouts: g.CallerControlPlane().Client(),
 		Names:        g.CallerControlPlane().Client(),
+		Releases:     cliupdate.NewLatestCache(cliupdate.LatestOptions{Logger: g.Log}),
 	})
 }
 

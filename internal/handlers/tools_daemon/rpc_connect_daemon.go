@@ -192,7 +192,11 @@ func (s *Service) ConnectDaemon(
 		"userID", userID,
 		"daemonID", daemonID,
 		"hostname", reg.Hostname,
-		"platform", reg.Platform)
+		"platform", reg.Platform,
+		"version", reg.GetVersion(),
+		"commit", reg.GetCommit(),
+		"forgeVersion", reg.GetForgeVersion())
+	s.warnIfFarBehind(ctx, userID, daemonID, daemonBuildFromRegister(reg))
 
 	machineOrg, machineOrgUnresolved := s.machineOrgAtConnect(ctx, userID, daemonID, MachineOrg{ID: credentialOrg})
 

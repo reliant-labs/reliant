@@ -46,6 +46,11 @@ type Deps struct {
 	// nothing to rename them in.
 	// forge:optional-dep
 	Names MachineNames
+	// Releases is the latest reliant release, which ListDaemons and
+	// GetDaemon hold each attached machine's build against (latest_version,
+	// update_available). Nil claims nothing about any machine's build.
+	// forge:optional-dep
+	Releases LatestReleases
 }
 
 // validateDeps returns an error if any required Deps field is nil. The

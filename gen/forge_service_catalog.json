@@ -16290,6 +16290,14 @@
               "name": "resources",
               "kind": "message",
               "type_name": "reliant.v1.DaemonResourceStats"
+            },
+            {
+              "name": "latest_version",
+              "kind": "string"
+            },
+            {
+              "name": "update_available",
+              "kind": "bool"
             }
           ],
           "reliant.v1.DaemonProcessStats": [
@@ -80788,6 +80796,15 @@
     },
     {
       "consumer": "DaemonRegistry",
+      "field": "Releases",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/daemon_registry.LatestReleases",
+      "methods": [],
+      "candidates": [],
+      "providers": [],
+      "resolution": "unresolved"
+    },
+    {
+      "consumer": "DaemonRegistry",
       "field": "Repo",
       "interface": "github.com/reliant-labs/reliant/internal/handlers/daemon_registry.Repository",
       "methods": [],
@@ -83941,6 +83958,15 @@
     },
     {
       "consumer": "ToolsDaemon",
+      "field": "Releases",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/tools_daemon.LatestReleases",
+      "methods": [],
+      "candidates": [],
+      "providers": [],
+      "resolution": "unresolved"
+    },
+    {
+      "consumer": "ToolsDaemon",
       "field": "Repo",
       "interface": "github.com/reliant-labs/reliant/internal/handlers/tools_daemon.Repository",
       "methods": [],
@@ -85212,6 +85238,14 @@
     },
     {
       "code": "binding_unresolved",
+      "component": "DaemonRegistry.Releases",
+      "source": {
+        "path": "internal/handlers/daemon_registry/service.go",
+        "symbol": "New"
+      }
+    },
+    {
+      "code": "binding_unresolved",
       "component": "Daemonmirror.Daemons",
       "source": {
         "path": "internal/daemonmirror/service.go",
@@ -85661,6 +85695,14 @@
     {
       "code": "binding_unresolved",
       "component": "ToolsDaemon.Refetch",
+      "source": {
+        "path": "internal/handlers/tools_daemon/service.go",
+        "symbol": "New"
+      }
+    },
+    {
+      "code": "binding_unresolved",
+      "component": "ToolsDaemon.Releases",
       "source": {
         "path": "internal/handlers/tools_daemon/service.go",
         "symbol": "New"

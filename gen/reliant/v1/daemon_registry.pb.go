@@ -2052,9 +2052,20 @@ type DaemonInfo struct {
 	// like the memory telemetry, so it is set only while the daemon is
 	// attached and has sent one; a daemon that predates the report leaves it
 	// unset.
-	Resources     *v1.DaemonResourceStats `protobuf:"bytes,32,opt,name=resources,proto3" json:"resources,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	Resources *v1.DaemonResourceStats `protobuf:"bytes,32,opt,name=resources,proto3" json:"resources,omitempty"`
+	// The newest reliant release, as the server last read it from the release
+	// channel manifest (the "latest" channel every installer and `reliant
+	// update` follow). Empty when the server could not read it: then nothing
+	// is claimed about any machine's build.
+	LatestVersion string `protobuf:"bytes,33,opt,name=latest_version,json=latestVersion,proto3" json:"latest_version,omitempty"`
+	// Whether the attached daemon's build is older than latest_version: by
+	// commit_time_unix when both carry one, else by semver. False while the
+	// daemon is detached, and whenever either build is unknown, so a client
+	// never tells someone to update on a guess. Advice only: the version floor
+	// (ClientMinimums.daemon) is what refuses a daemon.
+	UpdateAvailable bool `protobuf:"varint,34,opt,name=update_available,json=updateAvailable,proto3" json:"update_available,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
 }
 
 func (x *DaemonInfo) Reset() {
@@ -2311,6 +2322,20 @@ func (x *DaemonInfo) GetResources() *v1.DaemonResourceStats {
 	return nil
 }
 
+func (x *DaemonInfo) GetLatestVersion() string {
+	if x != nil {
+		return x.LatestVersion
+	}
+	return ""
+}
+
+func (x *DaemonInfo) GetUpdateAvailable() bool {
+	if x != nil {
+		return x.UpdateAvailable
+	}
+	return false
+}
+
 var File_reliant_v1_daemon_registry_proto protoreflect.FileDescriptor
 
 const file_reliant_v1_daemon_registry_proto_rawDesc = "" +
@@ -2436,7 +2461,7 @@ const file_reliant_v1_daemon_registry_proto_rawDesc = "" +
 	"\tdaemon_id\x18\x01 \x01(\tR\bdaemonId\x12\x1b\n" +
 	"\tbase_urls\x18\x02 \x03(\tR\bbaseUrls\"d\n" +
 	"\x1eSetLocalModelEndpointsResponse\x12B\n" +
-	"\flocal_models\x18\x01 \x01(\v2\x1f.reliant.v1.LocalModelInventoryR\vlocalModels\"\xe1\v\n" +
+	"\flocal_models\x18\x01 \x01(\v2\x1f.reliant.v1.LocalModelInventoryR\vlocalModels\"\xb3\f\n" +
 	"\n" +
 	"DaemonInfo\x12\x1b\n" +
 	"\tdaemon_id\x18\x01 \x01(\tR\bdaemonId\x12\x17\n" +
@@ -2474,7 +2499,9 @@ const file_reliant_v1_daemon_registry_proto_rawDesc = "" +
 	"\x06labels\x18\x1d \x03(\v2\".reliant.v1.DaemonInfo.LabelsEntryR\x06labels\x12\x14\n" +
 	"\x05pools\x18\x1e \x03(\tR\x05pools\x121\n" +
 	"\x06health\x18\x1f \x01(\v2\x19.reliant.v1.MachineHealthR\x06health\x12=\n" +
-	"\tresources\x18  \x01(\v2\x1f.reliant.v1.DaemonResourceStatsR\tresources\x1a9\n" +
+	"\tresources\x18  \x01(\v2\x1f.reliant.v1.DaemonResourceStatsR\tresources\x12%\n" +
+	"\x0elatest_version\x18! \x01(\tR\rlatestVersion\x12)\n" +
+	"\x10update_available\x18\" \x01(\bR\x0fupdateAvailable\x1a9\n" +
 	"\vLabelsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01*\xd1\x01\n" +

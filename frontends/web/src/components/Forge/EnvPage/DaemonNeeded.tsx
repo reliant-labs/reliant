@@ -12,12 +12,19 @@
  * `forgeDisabled` is the API server refusing the forge API (its operator's
  * kill switch): no daemon was asked, so the daemon is not blamed, and there is
  * no retry, because asking again cannot change the answer.
+ *
+ * `error`, when it is the machine's own answer (forge ran and failed:
+ * lib/daemonFailure.ts), is shown as that answer instead: the daemon did
+ * answer, so "isn't answering" would send the user to the wrong fix.
  */
 
 import { PowerOff, RefreshCw, Unplug } from "lucide-react";
 
 import Button from "@/components/forge-ui/button";
+import { daemonCommandFailure } from "@/lib/daemonFailure";
 import { FORGE_API_DISABLED_COPY } from "@/lib/forgeApiDisabled";
+
+import { DaemonCommandFailurePanel } from "../DaemonCommandFailure";
 
 /** The one sentence, kept as a constant so tests and copy cannot drift. */
 export const DAEMON_OFFLINE_COPY = "Your daemon isn't answering, so this tab can't read your machine.";
@@ -28,6 +35,7 @@ export function DaemonNeeded({
   onRetry,
   retrying = false,
   forgeDisabled = false,
+  error,
 }: {
   /** What this tab would show, e.g. "what forge env up is running for dev on your machine". */
   what: string;
@@ -36,7 +44,11 @@ export function DaemonNeeded({
   retrying?: boolean;
   /** The server has the forge API turned off (DaemonSide "disabled"). */
   forgeDisabled?: boolean;
+  /** The failed read, when there is one: a machine's own failure is shown as that. */
+  error?: unknown;
 }) {
+  const failure = forgeDisabled ? null : daemonCommandFailure(error);
+  if (failure) return <DaemonCommandFailurePanel failure={failure} what={what} />;
   const Icon = forgeDisabled ? PowerOff : Unplug;
   return (
     <div

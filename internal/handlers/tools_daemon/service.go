@@ -88,6 +88,12 @@ type Deps struct {
 	// daemons to its daemon floor (version_floor.go). nil is no floor.
 	// forge:optional-dep
 	ClientVersions *configv1.ClientVersionPolicy
+	// Releases is the latest reliant release, which each attached daemon's
+	// build is held against: reliant_daemon_fleet_lag and the warning for a
+	// daemon far behind it (daemon_lag.go). Nil compares nothing: every
+	// daemon counts as unknown.
+	// forge:optional-dep
+	Releases LatestReleases
 }
 
 // ToolResultPublisher publishes a tool result to the worker waiting for it.
@@ -186,6 +192,9 @@ type Service struct {
 	// logMachineStats writes one machine health or machine volume line;
 	// logging.InfoContext, which tests replace to capture the lines.
 	logMachineStats func(ctx context.Context, msg string, args ...any)
+	// logFarBehind writes the warning for a daemon far behind the latest
+	// release (warnIfFarBehind); logging.WarnContext, which tests replace.
+	logFarBehind func(ctx context.Context, msg string, args ...any)
 
 	// nestedPasses is the nested-clone pass running for each connection and
 	// checkout on this gateway (cloneNestedReposAsync), under nestedMu.
@@ -207,6 +216,7 @@ func New(deps Deps) (*Service, error) {
 	}
 	svc := newService(deps)
 	observability.SetDaemonFleetSource(svc.fleetBuilds)
+	observability.SetDaemonFleetLagSource(svc.fleetLag)
 	return svc, nil
 }
 
@@ -221,6 +231,7 @@ func newService(deps Deps) *Service {
 		now:         func() time.Time { return time.Now().UTC() },
 
 		logMachineStats: logging.InfoContext,
+		logFarBehind:    logging.WarnContext,
 	}
 }
 
