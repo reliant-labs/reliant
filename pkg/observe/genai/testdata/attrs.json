@@ -1,0 +1,332 @@
+[
+  {
+    "go": "OpChat",
+    "name": "OP_CHAT",
+    "value": "chat",
+    "emitted": true
+  },
+  {
+    "go": "OpTextCompletion",
+    "name": "OP_TEXT_COMPLETION",
+    "value": "text_completion",
+    "emitted": true
+  },
+  {
+    "go": "OpGenerateContent",
+    "name": "OP_GENERATE_CONTENT",
+    "value": "generate_content",
+    "emitted": true
+  },
+  {
+    "go": "OpEmbeddings",
+    "name": "OP_EMBEDDINGS",
+    "value": "embeddings",
+    "emitted": true
+  },
+  {
+    "go": "OpInvokeAgent",
+    "name": "OP_INVOKE_AGENT",
+    "value": "invoke_agent",
+    "emitted": true
+  },
+  {
+    "go": "OpCreateAgent",
+    "name": "OP_CREATE_AGENT",
+    "value": "create_agent",
+    "emitted": true
+  },
+  {
+    "go": "OpExecuteTool",
+    "name": "OP_EXECUTE_TOOL",
+    "value": "execute_tool",
+    "emitted": true
+  },
+  {
+    "go": "OpInvokeWorkflow",
+    "name": "OP_INVOKE_WORKFLOW",
+    "value": "invoke_workflow",
+    "emitted": true
+  },
+  {
+    "go": "AttrOperationName",
+    "name": "ATTR_OPERATION_NAME",
+    "value": "gen_ai.operation.name",
+    "emitted": true
+  },
+  {
+    "go": "AttrProviderName",
+    "name": "ATTR_PROVIDER_NAME",
+    "value": "gen_ai.provider.name",
+    "emitted": true
+  },
+  {
+    "go": "AttrSystem",
+    "name": "ATTR_SYSTEM",
+    "value": "gen_ai.system",
+    "emitted": false
+  },
+  {
+    "go": "AttrRequestModel",
+    "name": "ATTR_REQUEST_MODEL",
+    "value": "gen_ai.request.model",
+    "emitted": true
+  },
+  {
+    "go": "AttrRequestMaxTokens",
+    "name": "ATTR_REQUEST_MAX_TOKENS",
+    "value": "gen_ai.request.max_tokens",
+    "emitted": true
+  },
+  {
+    "go": "AttrRequestTemperature",
+    "name": "ATTR_REQUEST_TEMPERATURE",
+    "value": "gen_ai.request.temperature",
+    "emitted": true
+  },
+  {
+    "go": "AttrRequestStream",
+    "name": "ATTR_REQUEST_STREAM",
+    "value": "gen_ai.request.stream",
+    "emitted": true
+  },
+  {
+    "go": "AttrResponseModel",
+    "name": "ATTR_RESPONSE_MODEL",
+    "value": "gen_ai.response.model",
+    "emitted": true
+  },
+  {
+    "go": "AttrResponseID",
+    "name": "ATTR_RESPONSE_ID",
+    "value": "gen_ai.response.id",
+    "emitted": true
+  },
+  {
+    "go": "AttrResponseFinishReasons",
+    "name": "ATTR_RESPONSE_FINISH_REASONS",
+    "value": "gen_ai.response.finish_reasons",
+    "emitted": true
+  },
+  {
+    "go": "AttrUsageInputTokens",
+    "name": "ATTR_USAGE_INPUT_TOKENS",
+    "value": "gen_ai.usage.input_tokens",
+    "emitted": true
+  },
+  {
+    "go": "AttrUsageOutputTokens",
+    "name": "ATTR_USAGE_OUTPUT_TOKENS",
+    "value": "gen_ai.usage.output_tokens",
+    "emitted": true
+  },
+  {
+    "go": "AttrUsageCacheReadInputTokens",
+    "name": "ATTR_USAGE_CACHE_READ_INPUT_TOKENS",
+    "value": "gen_ai.usage.cache_read.input_tokens",
+    "emitted": true
+  },
+  {
+    "go": "AttrUsageCacheReadInputTokensLegacy",
+    "name": "ATTR_USAGE_CACHE_READ_INPUT_TOKENS_LEGACY",
+    "value": "gen_ai.usage.cache_read_input_tokens",
+    "emitted": false
+  },
+  {
+    "go": "AttrUsageCacheCreationInputTokens",
+    "name": "ATTR_USAGE_CACHE_CREATION_INPUT_TOKENS",
+    "value": "gen_ai.usage.cache_creation.input_tokens",
+    "emitted": true
+  },
+  {
+    "go": "AttrUsageCacheCreationInputTokensLegacy",
+    "name": "ATTR_USAGE_CACHE_CREATION_INPUT_TOKENS_LEGACY",
+    "value": "gen_ai.usage.cache_creation_input_tokens",
+    "emitted": false
+  },
+  {
+    "go": "AttrUsageReasoningOutputTokens",
+    "name": "ATTR_USAGE_REASONING_OUTPUT_TOKENS",
+    "value": "gen_ai.usage.reasoning.output_tokens",
+    "emitted": true
+  },
+  {
+    "go": "AttrAgentID",
+    "name": "ATTR_AGENT_ID",
+    "value": "gen_ai.agent.id",
+    "emitted": true
+  },
+  {
+    "go": "AttrAgentName",
+    "name": "ATTR_AGENT_NAME",
+    "value": "gen_ai.agent.name",
+    "emitted": true
+  },
+  {
+    "go": "AttrConversationID",
+    "name": "ATTR_CONVERSATION_ID",
+    "value": "gen_ai.conversation.id",
+    "emitted": true
+  },
+  {
+    "go": "AttrToolName",
+    "name": "ATTR_TOOL_NAME",
+    "value": "gen_ai.tool.name",
+    "emitted": true
+  },
+  {
+    "go": "AttrToolCallID",
+    "name": "ATTR_TOOL_CALL_ID",
+    "value": "gen_ai.tool.call.id",
+    "emitted": true
+  },
+  {
+    "go": "AttrToolType",
+    "name": "ATTR_TOOL_TYPE",
+    "value": "gen_ai.tool.type",
+    "emitted": true
+  },
+  {
+    "go": "AttrRetries",
+    "name": "ATTR_RETRIES",
+    "value": "gen_ai.retries",
+    "emitted": true
+  },
+  {
+    "go": "AttrErrorType",
+    "name": "ATTR_ERROR_TYPE",
+    "value": "error.type",
+    "emitted": true
+  },
+  {
+    "go": "EventRetryWait",
+    "name": "EVENT_RETRY_WAIT",
+    "value": "gen_ai.retry_wait",
+    "emitted": true
+  },
+  {
+    "go": "EventFirstToken",
+    "name": "EVENT_FIRST_TOKEN",
+    "value": "gen_ai.first_token",
+    "emitted": true
+  },
+  {
+    "go": "AttrRetryAttempt",
+    "name": "ATTR_RETRY_ATTEMPT",
+    "value": "attempt",
+    "emitted": true
+  },
+  {
+    "go": "AttrHTTPStatusCode",
+    "name": "ATTR_HTTP_STATUS_CODE",
+    "value": "http.response.status_code",
+    "emitted": true
+  },
+  {
+    "go": "AttrRetryReason",
+    "name": "ATTR_RETRY_REASON",
+    "value": "reason",
+    "emitted": true
+  },
+  {
+    "go": "AttrRetryDelayMs",
+    "name": "ATTR_RETRY_DELAY_MS",
+    "value": "delay_ms",
+    "emitted": true
+  },
+  {
+    "go": "ErrorTypeCanceled",
+    "name": "ERROR_TYPE_CANCELED",
+    "value": "canceled",
+    "emitted": true
+  },
+  {
+    "go": "AttrWorkflowName",
+    "name": "ATTR_WORKFLOW_NAME",
+    "value": "forge.ai.workflow.name",
+    "emitted": true
+  },
+  {
+    "go": "AttrWorkflowRef",
+    "name": "ATTR_WORKFLOW_REF",
+    "value": "forge.ai.workflow.ref",
+    "emitted": true
+  },
+  {
+    "go": "AttrWorkflowTrigger",
+    "name": "ATTR_WORKFLOW_TRIGGER",
+    "value": "forge.ai.workflow.trigger",
+    "emitted": true
+  },
+  {
+    "go": "AttrRunID",
+    "name": "ATTR_RUN_ID",
+    "value": "forge.ai.run.id",
+    "emitted": true
+  },
+  {
+    "go": "AttrRootRunID",
+    "name": "ATTR_ROOT_RUN_ID",
+    "value": "forge.ai.root_run_id",
+    "emitted": true
+  },
+  {
+    "go": "AttrParentRunID",
+    "name": "ATTR_PARENT_RUN_ID",
+    "value": "forge.ai.parent_run_id",
+    "emitted": true
+  },
+  {
+    "go": "AttrNodeID",
+    "name": "ATTR_NODE_ID",
+    "value": "forge.ai.node.id",
+    "emitted": true
+  },
+  {
+    "go": "AttrNodeType",
+    "name": "ATTR_NODE_TYPE",
+    "value": "forge.ai.node.type",
+    "emitted": true
+  },
+  {
+    "go": "AttrNodeIteration",
+    "name": "ATTR_NODE_ITERATION",
+    "value": "forge.ai.node.iteration",
+    "emitted": true
+  },
+  {
+    "go": "AttrToolLocation",
+    "name": "ATTR_TOOL_LOCATION",
+    "value": "forge.ai.tool.location",
+    "emitted": true
+  },
+  {
+    "go": "AttrCostUSD",
+    "name": "ATTR_COST_USD",
+    "value": "forge.ai.cost.usd",
+    "emitted": true
+  },
+  {
+    "go": "AttrCostUSDReliant",
+    "name": "ATTR_COST_USD_RELIANT",
+    "value": "reliant.cost_usd",
+    "emitted": false
+  },
+  {
+    "go": "AttrConvention",
+    "name": "ATTR_CONVENTION",
+    "value": "forge.ai.convention",
+    "emitted": false
+  },
+  {
+    "go": "AttrUserID",
+    "name": "ATTR_USER_ID",
+    "value": "user.id",
+    "emitted": true
+  },
+  {
+    "go": "AttrOrgID",
+    "name": "ATTR_ORG_ID",
+    "value": "org.id",
+    "emitted": true
+  }
+]
