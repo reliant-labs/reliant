@@ -1,0 +1,178 @@
+# Images: nothing here pulls from Docker Hub. Its anonymous pull limit is per
+# IP, so an office, a CI runner or a cloud sandbox that shares one address runs
+# out partway through a first `forge env up`. Each image comes from its
+# publisher's own registry where there is one (ghcr for OpenTelemetry and
+# Zitadel, quay for Prometheus), from public.ecr.aws/docker/library (the Docker
+# Official Images mirror) for postgres, and from mirror.gcr.io (Google's Docker
+# Hub cache) for ClickStack, which is published only to Docker Hub.
+#
+# Every image is pinned by digest, so a registry is only transport: what runs
+# is what the digest names, from whichever host serves it. To pull through
+# your own mirror, change the host and keep the digest.
+services:
+  # The app's database as a CONTAINER — available, but NOT what the
+  # scaffolded dev environment runs.
+  #
+  # `deploy/kcl/dev/main.k` declares postgres as a `forge.HostInfra`, so
+  # `forge env up` starts a real postgres binary as a host process and never
+  # touches this service. The reasoning is there, in the file that makes the
+  # choice; the short version is that a dev loop whose own code runs on the
+  # host should not require a container runtime underneath it, and on a small
+  # cloud VM docker costs hundreds of megabytes before the project starts.
+  #
+  # To use this instead, change that one declaration:
+  #
+  #     deploy = forge.Compose {service = "postgres"}
+  #
+  # and set the DSN's port to match the one published below. Nothing else
+  # changes; the app cannot tell the difference.
+  postgres:
+    image: public.ecr.aws/docker/library/postgres:17-alpine@sha256:1bcc18d81671b02906296aad470ec9778a6b71016ce953092024b680bad007b0
+    restart: unless-stopped
+    mem_limit: 512m
+    cpus: 0.5
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-demo}
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+    ports:
+      # Fixed, loopback-bound host port so the host-side dev loop
+      # (`forge env up dev`, psql, DATABASE_URL) reaches postgres without
+      # inspecting `docker compose ps` for a random mapping. Override
+      # with POSTGRES_PORT if 5432 is taken.
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres}"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    networks:
+      - demo-net
+
+  app:
+    build:
+      context: .
+      target: dev
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgres://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@postgres:5432/${POSTGRES_DB:-demo}?sslmode=disable
+      OTEL_SERVICE_NAME: demo
+      ENVIRONMENT: development
+      LOG_LEVEL: debug
+      LOG_FORMAT: text
+      AUTO_MIGRATE: "true"
+      # pprof is on by default and bound to LOOPBACK by the config
+      # default (127.0.0.1:6060). Loopback inside a container is the
+      # container's own netns, so nothing outside it — no scraper, no
+      # published port — can reach it. This
+      # is the deliberate container-boundary override, and it is safe
+      # because it is confined to this compose network: no port for it
+      # is published to the host, and the k8s manifests give it no
+      # Service. `docker compose exec app` or a published port of your
+      # own is how you reach it by hand.
+      PPROF_ADDR: "0.0.0.0:6060"
+      # ── Identity (see the `idp` service below) ────────────────────────
+      #
+      # These are PASSTHROUGH with an empty default, and empty is the
+      # CLOSED state, not an off switch: with no key material the
+      # validator SetupAuth builds rejects every credential it is shown.
+      # Nothing here decides WHETHER this server authenticates — that is
+      # AuthDeps{AnonymousOK: false} plus the protos' auth_required
+      # declarations, both in source. There is deliberately no
+      # AUTH_ENABLED.
+      #
+      # Bringing the environment up writes both JWT_ISSUER and
+      # JWT_JWKS_URL, and against the dev IdP they name the SAME origin
+      # (http://localhost:${IDP_PORT}) — the one the browser uses. They
+      # stay two fields because a real deployment can need them to
+      # differ; here they do not, so discovery would work too.
+      #
+      # THIS CONTAINER is the exception, and it is why the dev loop for
+      # a project with an IdP is `forge env up` (host processes) rather
+      # than `docker compose up app`. Zitadel resolves WHICH instance a
+      # request is for from the request's Host header, and the instance
+      # only knows the domain it was configured with (`localhost`). A
+      # fetch from inside this network to http://idp:8080 is answered
+      # "Instance not found" — so an in-network JWKS URL does not work,
+      # and no URL can carry the override. A host process reaches the
+      # IdP at the same localhost URL the browser does, which is the
+      # configuration forge writes.
+      JWT_ISSUER: ${JWT_ISSUER-}
+      JWT_JWKS_URL: ${JWT_JWKS_URL-}
+      JWT_AUDIENCE: ${JWT_AUDIENCE-}
+      OIDC_CLIENT_ID: ${OIDC_CLIENT_ID-}
+      OIDC_REDIRECT_URI: ${OIDC_REDIRECT_URI-}
+      OIDC_SCOPES: ${OIDC_SCOPES-}
+    ports:
+      - "0:8080"
+      - "0:6060"
+    volumes:
+      - .:/app
+      - go_mod_cache:/go/pkg/mod
+      - go_build_cache:/root/.cache/go-build
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "wget -q --spider http://localhost:8080/healthz || exit 1",
+        ]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 15s
+    networks:
+      - demo-net
+
+  app-debug:
+    build:
+      context: .
+      target: debug
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgres://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@postgres:5432/${POSTGRES_DB:-demo}?sslmode=disable
+      OTEL_SERVICE_NAME: demo
+      ENVIRONMENT: development
+    ports:
+      - "0:8080"
+      - "0:2345"
+    security_opt:
+      - "apparmor=unconfined"
+    cap_add:
+      - SYS_PTRACE
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "wget -q --spider http://localhost:8080/healthz || exit 1",
+        ]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 30s
+    profiles:
+      - debug
+    networks:
+      - demo-net
+
+volumes:
+  postgres_data:
+  go_mod_cache:
+  go_build_cache:
+
+networks:
+  demo-net:
+    driver: bridge
+    # Only Forge's private checkout/env invocation opts into empty-network
+    # cleanup. Bare compose and shared stacks never declare exclusivity.
+    labels:
+      io.reliant.forge.network.exclusive: "${FORGE_NETWORK_EXCLUSIVE:-false}"
+      io.reliant.forge.network.checkout: "${FORGE_NETWORK_CHECKOUT:-}"
+      io.reliant.forge.network.env: "${FORGE_NETWORK_ENV:-}"
