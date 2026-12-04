@@ -1,0 +1,1384 @@
+{
+  "output": {
+    "applier": null,
+    "cluster_target": {
+      "cluster": "k3d-acme",
+      "connected_cluster": null,
+      "domain": null,
+      "image_pull_secrets": [],
+      "namespace": "acme-dev",
+      "platform": null
+    },
+    "clusters": [],
+    "config_maps": [],
+    "connected_clusters": null,
+    "control_plane": {
+      "endpoint": "https://api.example.com",
+      "registry_host": "registry.reliantapi.com",
+      "token_env": "FORGE_CONTROL_PLANE_TOKEN",
+      "type": "control_plane"
+    },
+    "control_plane_secrets": [],
+    "databases": [],
+    "env": "dev",
+    "external_secrets_operators": [],
+    "frontends": [],
+    "gateways": [],
+    "grpc_routes": [],
+    "helm_charts": [],
+    "http_routes": [],
+    "image_tag": "latest",
+    "infra": [],
+    "key_value_stores": [
+      {
+        "cluster": null,
+        "name": "sessions",
+        "namespace": null,
+        "runtime": "hosted",
+        "spec": {
+          "deletionPolicy": "retain",
+          "engine": "valkey",
+          "memoryMiB": 256,
+          "mode": "cache"
+        }
+      },
+      {
+        "cluster": "k3d-acme",
+        "name": "jobs",
+        "namespace": "acme-dev",
+        "password_secret": "FORGE_KVS_JOBS_PASSWORD",
+        "runtime": "cluster",
+        "spec": {
+          "deletionPolicy": "retain",
+          "engine": "valkey",
+          "memoryMiB": 512,
+          "mode": "durable",
+          "storageGiB": 1
+        }
+      }
+    ],
+    "kubeconfig_secrets": [],
+    "lifecycle": null,
+    "manifest_owners": [],
+    "manifests": [
+      {
+        "apiVersion": "v1",
+        "kind": "Namespace",
+        "metadata": {
+          "labels": {
+            "app.kubernetes.io/managed-by": "forge",
+            "forge.dev/cluster": "k3d-acme",
+            "forge.dev/env": "dev",
+            "pod-security.kubernetes.io/audit": "restricted",
+            "pod-security.kubernetes.io/enforce": "restricted",
+            "pod-security.kubernetes.io/warn": "restricted"
+          },
+          "name": "acme-dev"
+        }
+      },
+      {
+        "apiVersion": "forge.dev/v1alpha1",
+        "kind": "Workload",
+        "metadata": {
+          "labels": {
+            "app.kubernetes.io/managed-by": "forge",
+            "app.kubernetes.io/name": "worker",
+            "app.kubernetes.io/part-of": "acme",
+            "forge.dev/cluster": "k3d-acme",
+            "forge.dev/env": "dev"
+          },
+          "name": "worker",
+          "namespace": "acme-dev"
+        },
+        "spec": {
+          "env": [
+            {
+              "keyValueStoreRef": {
+                "key": "url",
+                "name": "jobs"
+              },
+              "name": "REDIS_URL"
+            },
+            {
+              "name": "OTEL_SERVICE_NAME",
+              "value": "worker"
+            },
+            {
+              "name": "OTEL_RESOURCE_ATTRIBUTES",
+              "value": "deployment.environment.name=dev,service.namespace=acme"
+            }
+          ],
+          "image": "localhost:5051/acme-worker:latest",
+          "kind": "worker",
+          "replicas": 1,
+          "resources": {
+            "cpuRequestMillicores": 250,
+            "memoryRequestBytes": 1073741824
+          }
+        }
+      },
+      {
+        "apiVersion": "forge.dev/v1alpha1",
+        "kind": "ManagedKeyValueStore",
+        "metadata": {
+          "labels": {
+            "app.kubernetes.io/managed-by": "forge",
+            "app.kubernetes.io/name": "jobs",
+            "app.kubernetes.io/part-of": "acme",
+            "forge.dev/cluster": "k3d-acme",
+            "forge.dev/env": "dev"
+          },
+          "name": "jobs",
+          "namespace": "acme-dev"
+        },
+        "spec": {
+          "deletionPolicy": "retain",
+          "engine": "valkey",
+          "memoryMiB": 512,
+          "mode": "durable",
+          "storageGiB": 1
+        }
+      }
+    ],
+    "network_policy": null,
+    "overrides": {},
+    "project": "acme",
+    "release_manifest_consumers": [],
+    "rendered_secrets": [],
+    "required_dns": [],
+    "required_secrets": [],
+    "runtime_classes": [],
+    "secret_provider": {
+      "generate": {
+        "FORGE_KVS_JOBS_PASSWORD": {
+          "bytes": 24,
+          "encoding": "hex"
+        }
+      },
+      "path": "secrets/dev.yaml",
+      "type": "file"
+    },
+    "telemetry": [
+      {
+        "address": "",
+        "attachment": "keyvaluestore",
+        "checks": [
+          {
+            "interval": "30s",
+            "kind": "tcp",
+            "name": "",
+            "path": "/",
+            "port": 0,
+            "port_name": "valkey",
+            "scheme": "http"
+          }
+        ],
+        "cluster": "",
+        "container": "valkey",
+        "dashboard": {
+          "enabled": true,
+          "title": ""
+        },
+        "dashboards": [
+          {
+            "description": "The Valkey of the key-value store sessions (cache: no persistence, evicts the least recently used key): availability, memory against maxmemory, clients, throughput and persistence. Its logs, scrape health and resources are on its system dashboard.",
+            "filters": [
+              {
+                "field": "deployment.environment.name",
+                "id": "env",
+                "label": "deployment.environment.name"
+              }
+            ],
+            "group": "platform",
+            "id": "sessions-valkey",
+            "panels": [
+              {
+                "description": "1 while the exporter reaches Valkey, 0 when it does not.",
+                "height": 7,
+                "id": "up",
+                "kind": "line",
+                "section": "health",
+                "series": [
+                  {
+                    "agg": "min",
+                    "field": "redis_up",
+                    "label": "up",
+                    "metricType": "gauge"
+                  }
+                ],
+                "signal": "metrics",
+                "title": "Valkey up",
+                "where": [
+                  {
+                    "field": "service.name",
+                    "op": "eq",
+                    "value": "sessions-valkey"
+                  }
+                ],
+                "width": 12
+              },
+              {
+                "description": "Connected clients, and those blocked in a blocking call (BRPOP, BLMOVE, XREAD BLOCK): a queue's idle workers wait there.",
+                "height": 7,
+                "id": "clients",
+                "kind": "line",
+                "section": "health",
+                "series": [
+                  {
+                    "agg": "max",
+                    "field": "redis_connected_clients",
+                    "label": "connected",
+                    "metricType": "gauge"
+                  },
+                  {
+                    "agg": "max",
+                    "field": "redis_blocked_clients",
+                    "label": "blocked",
+                    "metricType": "gauge"
+                  }
+                ],
+                "signal": "metrics",
+                "title": "Clients",
+                "unit": "count",
+                "where": [
+                  {
+                    "field": "service.name",
+                    "op": "eq",
+                    "value": "sessions-valkey"
+                  }
+                ],
+                "width": 12
+              },
+              {
+                "description": "Connections refused because the store is at maxclients.",
+                "height": 7,
+                "id": "rejected",
+                "kind": "line",
+                "section": "health",
+                "series": [
+                  {
+                    "agg": "rate",
+                    "field": "redis_rejected_connections_total",
+                    "label": "rejected",
+                    "metricType": "sum"
+                  }
+                ],
+                "signal": "metrics",
+                "title": "Rejected connections / s",
+                "unit": "count",
+                "where": [
+                  {
+                    "field": "service.name",
+                    "op": "eq",
+                    "value": "sessions-valkey"
+                  }
+                ],
+                "width": 12
+              },
+              {
+                "description": "Memory Valkey uses against its maxmemory. A cache at maxmemory evicts the least recently used keys.",
+                "height": 7,
+                "id": "memory",
+                "kind": "line",
+                "section": "memory",
+                "series": [
+                  {
+                    "agg": "max",
+                    "field": "redis_memory_used_bytes",
+                    "label": "used",
+                    "metricType": "gauge"
+                  },
+                  {
+                    "agg": "max",
+                    "field": "redis_memory_max_bytes",
+                    "label": "maxmemory",
+                    "metricType": "gauge"
+                  }
+                ],
+                "signal": "metrics",
+                "title": "Memory used vs maxmemory",
+                "unit": "bytes",
+                "where": [
+                  {
+                    "field": "service.name",
+                    "op": "eq",
+                    "value": "sessions-valkey"
+                  }
+                ],
+                "width": 12
+              },
+              {
+                "description": "Keys evicted to stay under maxmemory. Expected in a cache; a durable store never evicts.",
+                "height": 7,
+                "id": "evictions",
+                "kind": "line",
+                "section": "memory",
+                "series": [
+                  {
+                    "agg": "rate",
+                    "field": "redis_evicted_keys_total",
+                    "label": "evicted",
+                    "metricType": "sum"
+                  }
+                ],
+                "signal": "metrics",
+                "title": "Evicted keys / s",
+                "unit": "count",
+                "where": [
+                  {
+                    "field": "service.name",
+                    "op": "eq",
+                    "value": "sessions-valkey"
+                  }
+                ],
+                "width": 12
+              },
+              {
+                "description": "Commands refused because memory is at maxmemory. Each is a write the app saw fail: in a queue, a job not enqueued.",
+                "height": 7,
+                "id": "oom",
+                "kind": "line",
+                "section": "memory",
+                "series": [
+                  {
+                    "agg": "rate",
+                    "field": "redis_errors_total",
+                    "label": "refused",
+                    "metricType": "sum",
+                    "where": [
+                      {
+                        "field": "metric.attr.err",
+                        "op": "eq",
+                        "value": "OOM"
+                      }
+                    ]
+                  }
+                ],
+                "signal": "metrics",
+                "title": "Writes refused (OOM) / s",
+                "unit": "count",
+                "where": [
+                  {
+                    "field": "service.name",
+                    "op": "eq",
+                    "value": "sessions-valkey"
+                  }
+                ],
+                "width": 12
+              },
+              {
+                "description": "Resident memory over the memory Valkey allocated. Well above 1.5 is memory lost to fragmentation.",
+                "height": 7,
+                "id": "fragmentation",
+                "kind": "line",
+                "section": "memory",
+                "series": [
+                  {
+                    "agg": "max",
+                    "field": "redis_mem_fragmentation_ratio",
+                    "label": "ratio",
+                    "metricType": "gauge"
+                  }
+                ],
+                "signal": "metrics",
+                "title": "Fragmentation ratio",
+                "where": [
+                  {
+                    "field": "service.name",
+                    "op": "eq",
+                    "value": "sessions-valkey"
+                  }
+                ],
+                "width": 12
+              },
+              {
+                "description": "Commands processed per second.",
+                "height": 7,
+                "id": "commands",
+                "kind": "line",
+                "section": "load",
+                "series": [
+                  {
+                    "agg": "rate",
+                    "field": "redis_commands_processed_total",
+                    "label": "commands",
+                    "metricType": "sum"
+                  }
+                ],
+                "signal": "metrics",
+                "title": "Commands / s",
+                "unit": "count",
+                "where": [
+                  {
+                    "field": "service.name",
+                    "op": "eq",
+                    "value": "sessions-valkey"
+                  }
+                ],
+                "width": 12
+              },
+              {
+                "description": "Reads that found their key, and those that did not. A cache's hit ratio is hits over both.",
+                "height": 7,
+                "id": "hits",
+                "kind": "line",
+                "section": "load",
+                "series": [
+                  {
+                    "agg": "rate",
+                    "field": "redis_keyspace_hits_total",
+                    "label": "hits",
+                    "metricType": "sum"
+                  },
+                  {
+                    "agg": "rate",
+                    "field": "redis_keyspace_misses_total",
+                    "label": "misses",
+                    "metricType": "sum"
+                  }
+                ],
+                "signal": "metrics",
+                "title": "Keyspace hits and misses / s",
+                "unit": "count",
+                "where": [
+                  {
+                    "field": "service.name",
+                    "op": "eq",
+                    "value": "sessions-valkey"
+                  }
+                ],
+                "width": 12
+              },
+              {
+                "description": "Keys held, and keys expired per second.",
+                "height": 7,
+                "id": "keys",
+                "kind": "line",
+                "section": "load",
+                "series": [
+                  {
+                    "agg": "sum",
+                    "field": "redis_db_keys",
+                    "label": "keys",
+                    "metricType": "gauge"
+                  },
+                  {
+                    "agg": "rate",
+                    "field": "redis_expired_keys_total",
+                    "label": "expired",
+                    "metricType": "sum"
+                  }
+                ],
+                "signal": "metrics",
+                "title": "Keys",
+                "unit": "count",
+                "where": [
+                  {
+                    "field": "service.name",
+                    "op": "eq",
+                    "value": "sessions-valkey"
+                  }
+                ],
+                "width": 12
+              },
+              {
+                "description": "1 when the last AOF write, AOF rewrite and RDB snapshot succeeded, 0 when one failed. A cache persists nothing.",
+                "height": 7,
+                "id": "persistence-status",
+                "kind": "line",
+                "section": "persistence",
+                "series": [
+                  {
+                    "agg": "min",
+                    "field": "redis_aof_last_write_status",
+                    "label": "aof write",
+                    "metricType": "gauge"
+                  },
+                  {
+                    "agg": "min",
+                    "field": "redis_aof_last_bgrewrite_status",
+                    "label": "aof rewrite",
+                    "metricType": "gauge"
+                  },
+                  {
+                    "agg": "min",
+                    "field": "redis_rdb_last_bgsave_status",
+                    "label": "rdb save",
+                    "metricType": "gauge"
+                  }
+                ],
+                "signal": "metrics",
+                "title": "Last save status",
+                "where": [
+                  {
+                    "field": "service.name",
+                    "op": "eq",
+                    "value": "sessions-valkey"
+                  }
+                ],
+                "width": 12
+              },
+              {
+                "description": "Writes not yet in an RDB snapshot (the AOF holds them in a durable store).",
+                "height": 7,
+                "id": "unsaved",
+                "kind": "line",
+                "section": "persistence",
+                "series": [
+                  {
+                    "agg": "max",
+                    "field": "redis_rdb_changes_since_last_save",
+                    "label": "changes",
+                    "metricType": "gauge"
+                  }
+                ],
+                "signal": "metrics",
+                "title": "Changes since last snapshot",
+                "unit": "count",
+                "where": [
+                  {
+                    "field": "service.name",
+                    "op": "eq",
+                    "value": "sessions-valkey"
+                  }
+                ],
+                "width": 12
+              }
+            ],
+            "sections": [
+              {
+                "id": "health",
+                "title": "Health"
+              },
+              {
+                "id": "memory",
+                "title": "Memory"
+              },
+              {
+                "id": "load",
+                "title": "Load"
+              },
+              {
+                "id": "persistence",
+                "title": "Persistence"
+              }
+            ],
+            "tags": [
+              "valkey",
+              "key-value-store"
+            ],
+            "title": "Valkey: sessions"
+          }
+        ],
+        "default_alerts": true,
+        "isolated": false,
+        "logs": {
+          "body": "msg",
+          "drop": [],
+          "format": "regex",
+          "regex": "^(?P\u003cpid\u003e\\d+):(?P\u003crole\u003e[XCSM]) (?P\u003cts\u003e\\d{2} [A-Z][a-z]{2} \\d{4} \\d{2}:\\d{2}:\\d{2}\\.\\d{3}) (?P\u003clvl\u003e[-.*#]) (?P\u003cmsg\u003e.*)$",
+          "rules": [],
+          "severity": {
+            "field": "lvl",
+            "mapping": {
+              "debug": [
+                ".",
+                "-"
+              ],
+              "info": [
+                "*"
+              ],
+              "warn": [
+                "#"
+              ]
+            }
+          },
+          "span_id": "",
+          "timestamp": {
+            "field": "ts",
+            "layout": "%d %b %Y %H:%M:%S.%L"
+          },
+          "trace_id": ""
+        },
+        "metrics": [
+          {
+            "allow": "redis_(up|uptime_in_seconds)|redis_(memory_used_bytes|memory_max_bytes|memory_used_peak_bytes|mem_fragmentation_ratio)|redis_(connected_clients|blocked_clients|rejected_connections_total)|redis_(commands_processed_total|commands_duration_seconds_total|keyspace_hits_total|keyspace_misses_total|db_keys)|redis_(evicted_keys_total|expired_keys_total|errors_total)|redis_(rdb_last_bgsave_status|rdb_changes_since_last_save|rdb_last_save_timestamp_seconds|rdb_bgsave_in_progress)|redis_(aof_enabled|aof_last_write_status|aof_last_bgrewrite_status|aof_rewrite_in_progress)",
+            "bearer_token": null,
+            "counters": "",
+            "deny": "",
+            "drop_labels": [],
+            "interval": "30s",
+            "label_limit": 30,
+            "label_value_length_limit": 256,
+            "name": "",
+            "params": {},
+            "path": "/metrics",
+            "port": 0,
+            "port_name": "metrics",
+            "sample_limit": 1000,
+            "scheme": "http",
+            "timeout": "10s",
+            "tls": null
+          }
+        ],
+        "namespaces": [],
+        "origin": "default",
+        "otlp": null,
+        "ports": {
+          "metrics": 9121,
+          "valkey": 6379
+        },
+        "profiles": [],
+        "runtime": "hosted",
+        "scope": "project",
+        "selector": {
+          "app.kubernetes.io/name": "sessions"
+        },
+        "service_name": "sessions-valkey",
+        "source": "keyvaluestore:sessions"
+      },
+      {
+        "address": "",
+        "attachment": "keyvaluestore",
+        "checks": [
+          {
+            "interval": "30s",
+            "kind": "tcp",
+            "name": "",
+            "path": "/",
+            "port": 0,
+            "port_name": "valkey",
+            "scheme": "http"
+          }
+        ],
+        "cluster": "k3d-acme",
+        "container": "valkey",
+        "dashboard": {
+          "enabled": true,
+          "title": ""
+        },
+        "dashboards": [
+          {
+            "description": "The Valkey of the key-value store jobs (durable: AOF and snapshots, never evicts): availability, memory against maxmemory, clients, throughput and persistence. Its logs, scrape health and resources are on its system dashboard.",
+            "filters": [
+              {
+                "field": "deployment.environment.name",
+                "id": "env",
+                "label": "deployment.environment.name"
+              }
+            ],
+            "group": "platform",
+            "id": "jobs-valkey",
+            "panels": [
+              {
+                "description": "1 while the exporter reaches Valkey, 0 when it does not.",
+                "height": 7,
+                "id": "up",
+                "kind": "line",
+                "section": "health",
+                "series": [
+                  {
+                    "agg": "min",
+                    "field": "redis_up",
+                    "label": "up",
+                    "metricType": "gauge"
+                  }
+                ],
+                "signal": "metrics",
+                "title": "Valkey up",
+                "where": [
+                  {
+                    "field": "service.name",
+                    "op": "eq",
+                    "value": "jobs-valkey"
+                  }
+                ],
+                "width": 12
+              },
+              {
+                "description": "Connected clients, and those blocked in a blocking call (BRPOP, BLMOVE, XREAD BLOCK): a queue's idle workers wait there.",
+                "height": 7,
+                "id": "clients",
+                "kind": "line",
+                "section": "health",
+                "series": [
+                  {
+                    "agg": "max",
+                    "field": "redis_connected_clients",
+                    "label": "connected",
+                    "metricType": "gauge"
+                  },
+                  {
+                    "agg": "max",
+                    "field": "redis_blocked_clients",
+                    "label": "blocked",
+                    "metricType": "gauge"
+                  }
+                ],
+                "signal": "metrics",
+                "title": "Clients",
+                "unit": "count",
+                "where": [
+                  {
+                    "field": "service.name",
+                    "op": "eq",
+                    "value": "jobs-valkey"
+                  }
+                ],
+                "width": 12
+              },
+              {
+                "description": "Connections refused because the store is at maxclients.",
+                "height": 7,
+                "id": "rejected",
+                "kind": "line",
+                "section": "health",
+                "series": [
+                  {
+                    "agg": "rate",
+                    "field": "redis_rejected_connections_total",
+                    "label": "rejected",
+                    "metricType": "sum"
+                  }
+                ],
+                "signal": "metrics",
+                "title": "Rejected connections / s",
+                "unit": "count",
+                "where": [
+                  {
+                    "field": "service.name",
+                    "op": "eq",
+                    "value": "jobs-valkey"
+                  }
+                ],
+                "width": 12
+              },
+              {
+                "description": "Memory Valkey uses against its maxmemory. A durable store never evicts: at maxmemory it refuses writes.",
+                "height": 7,
+                "id": "memory",
+                "kind": "line",
+                "section": "memory",
+                "series": [
+                  {
+                    "agg": "max",
+                    "field": "redis_memory_used_bytes",
+                    "label": "used",
+                    "metricType": "gauge"
+                  },
+                  {
+                    "agg": "max",
+                    "field": "redis_memory_max_bytes",
+                    "label": "maxmemory",
+                    "metricType": "gauge"
+                  }
+                ],
+                "signal": "metrics",
+                "title": "Memory used vs maxmemory",
+                "unit": "bytes",
+                "where": [
+                  {
+                    "field": "service.name",
+                    "op": "eq",
+                    "value": "jobs-valkey"
+                  }
+                ],
+                "width": 12
+              },
+              {
+                "description": "Keys evicted to stay under maxmemory. Expected in a cache; a durable store never evicts.",
+                "height": 7,
+                "id": "evictions",
+                "kind": "line",
+                "section": "memory",
+                "series": [
+                  {
+                    "agg": "rate",
+                    "field": "redis_evicted_keys_total",
+                    "label": "evicted",
+                    "metricType": "sum"
+                  }
+                ],
+                "signal": "metrics",
+                "title": "Evicted keys / s",
+                "unit": "count",
+                "where": [
+                  {
+                    "field": "service.name",
+                    "op": "eq",
+                    "value": "jobs-valkey"
+                  }
+                ],
+                "width": 12
+              },
+              {
+                "description": "Commands refused because memory is at maxmemory. Each is a write the app saw fail: in a queue, a job not enqueued.",
+                "height": 7,
+                "id": "oom",
+                "kind": "line",
+                "section": "memory",
+                "series": [
+                  {
+                    "agg": "rate",
+                    "field": "redis_errors_total",
+                    "label": "refused",
+                    "metricType": "sum",
+                    "where": [
+                      {
+                        "field": "metric.attr.err",
+                        "op": "eq",
+                        "value": "OOM"
+                      }
+                    ]
+                  }
+                ],
+                "signal": "metrics",
+                "title": "Writes refused (OOM) / s",
+                "unit": "count",
+                "where": [
+                  {
+                    "field": "service.name",
+                    "op": "eq",
+                    "value": "jobs-valkey"
+                  }
+                ],
+                "width": 12
+              },
+              {
+                "description": "Resident memory over the memory Valkey allocated. Well above 1.5 is memory lost to fragmentation.",
+                "height": 7,
+                "id": "fragmentation",
+                "kind": "line",
+                "section": "memory",
+                "series": [
+                  {
+                    "agg": "max",
+                    "field": "redis_mem_fragmentation_ratio",
+                    "label": "ratio",
+                    "metricType": "gauge"
+                  }
+                ],
+                "signal": "metrics",
+                "title": "Fragmentation ratio",
+                "where": [
+                  {
+                    "field": "service.name",
+                    "op": "eq",
+                    "value": "jobs-valkey"
+                  }
+                ],
+                "width": 12
+              },
+              {
+                "description": "Commands processed per second.",
+                "height": 7,
+                "id": "commands",
+                "kind": "line",
+                "section": "load",
+                "series": [
+                  {
+                    "agg": "rate",
+                    "field": "redis_commands_processed_total",
+                    "label": "commands",
+                    "metricType": "sum"
+                  }
+                ],
+                "signal": "metrics",
+                "title": "Commands / s",
+                "unit": "count",
+                "where": [
+                  {
+                    "field": "service.name",
+                    "op": "eq",
+                    "value": "jobs-valkey"
+                  }
+                ],
+                "width": 12
+              },
+              {
+                "description": "Reads that found their key, and those that did not. A cache's hit ratio is hits over both.",
+                "height": 7,
+                "id": "hits",
+                "kind": "line",
+                "section": "load",
+                "series": [
+                  {
+                    "agg": "rate",
+                    "field": "redis_keyspace_hits_total",
+                    "label": "hits",
+                    "metricType": "sum"
+                  },
+                  {
+                    "agg": "rate",
+                    "field": "redis_keyspace_misses_total",
+                    "label": "misses",
+                    "metricType": "sum"
+                  }
+                ],
+                "signal": "metrics",
+                "title": "Keyspace hits and misses / s",
+                "unit": "count",
+                "where": [
+                  {
+                    "field": "service.name",
+                    "op": "eq",
+                    "value": "jobs-valkey"
+                  }
+                ],
+                "width": 12
+              },
+              {
+                "description": "Keys held, and keys expired per second.",
+                "height": 7,
+                "id": "keys",
+                "kind": "line",
+                "section": "load",
+                "series": [
+                  {
+                    "agg": "sum",
+                    "field": "redis_db_keys",
+                    "label": "keys",
+                    "metricType": "gauge"
+                  },
+                  {
+                    "agg": "rate",
+                    "field": "redis_expired_keys_total",
+                    "label": "expired",
+                    "metricType": "sum"
+                  }
+                ],
+                "signal": "metrics",
+                "title": "Keys",
+                "unit": "count",
+                "where": [
+                  {
+                    "field": "service.name",
+                    "op": "eq",
+                    "value": "jobs-valkey"
+                  }
+                ],
+                "width": 12
+              },
+              {
+                "description": "1 when the last AOF write, AOF rewrite and RDB snapshot succeeded, 0 when one failed. A cache persists nothing.",
+                "height": 7,
+                "id": "persistence-status",
+                "kind": "line",
+                "section": "persistence",
+                "series": [
+                  {
+                    "agg": "min",
+                    "field": "redis_aof_last_write_status",
+                    "label": "aof write",
+                    "metricType": "gauge"
+                  },
+                  {
+                    "agg": "min",
+                    "field": "redis_aof_last_bgrewrite_status",
+                    "label": "aof rewrite",
+                    "metricType": "gauge"
+                  },
+                  {
+                    "agg": "min",
+                    "field": "redis_rdb_last_bgsave_status",
+                    "label": "rdb save",
+                    "metricType": "gauge"
+                  }
+                ],
+                "signal": "metrics",
+                "title": "Last save status",
+                "where": [
+                  {
+                    "field": "service.name",
+                    "op": "eq",
+                    "value": "jobs-valkey"
+                  }
+                ],
+                "width": 12
+              },
+              {
+                "description": "Writes not yet in an RDB snapshot (the AOF holds them in a durable store).",
+                "height": 7,
+                "id": "unsaved",
+                "kind": "line",
+                "section": "persistence",
+                "series": [
+                  {
+                    "agg": "max",
+                    "field": "redis_rdb_changes_since_last_save",
+                    "label": "changes",
+                    "metricType": "gauge"
+                  }
+                ],
+                "signal": "metrics",
+                "title": "Changes since last snapshot",
+                "unit": "count",
+                "where": [
+                  {
+                    "field": "service.name",
+                    "op": "eq",
+                    "value": "jobs-valkey"
+                  }
+                ],
+                "width": 12
+              }
+            ],
+            "sections": [
+              {
+                "id": "health",
+                "title": "Health"
+              },
+              {
+                "id": "memory",
+                "title": "Memory"
+              },
+              {
+                "id": "load",
+                "title": "Load"
+              },
+              {
+                "id": "persistence",
+                "title": "Persistence"
+              }
+            ],
+            "tags": [
+              "valkey",
+              "key-value-store"
+            ],
+            "title": "Valkey: jobs"
+          }
+        ],
+        "default_alerts": true,
+        "isolated": false,
+        "logs": {
+          "body": "msg",
+          "drop": [],
+          "format": "regex",
+          "regex": "^(?P\u003cpid\u003e\\d+):(?P\u003crole\u003e[XCSM]) (?P\u003cts\u003e\\d{2} [A-Z][a-z]{2} \\d{4} \\d{2}:\\d{2}:\\d{2}\\.\\d{3}) (?P\u003clvl\u003e[-.*#]) (?P\u003cmsg\u003e.*)$",
+          "rules": [],
+          "severity": {
+            "field": "lvl",
+            "mapping": {
+              "debug": [
+                ".",
+                "-"
+              ],
+              "info": [
+                "*"
+              ],
+              "warn": [
+                "#"
+              ]
+            }
+          },
+          "span_id": "",
+          "timestamp": {
+            "field": "ts",
+            "layout": "%d %b %Y %H:%M:%S.%L"
+          },
+          "trace_id": ""
+        },
+        "metrics": [
+          {
+            "allow": "redis_(up|uptime_in_seconds)|redis_(memory_used_bytes|memory_max_bytes|memory_used_peak_bytes|mem_fragmentation_ratio)|redis_(connected_clients|blocked_clients|rejected_connections_total)|redis_(commands_processed_total|commands_duration_seconds_total|keyspace_hits_total|keyspace_misses_total|db_keys)|redis_(evicted_keys_total|expired_keys_total|errors_total)|redis_(rdb_last_bgsave_status|rdb_changes_since_last_save|rdb_last_save_timestamp_seconds|rdb_bgsave_in_progress)|redis_(aof_enabled|aof_last_write_status|aof_last_bgrewrite_status|aof_rewrite_in_progress)",
+            "bearer_token": null,
+            "counters": "",
+            "deny": "",
+            "drop_labels": [],
+            "interval": "30s",
+            "label_limit": 30,
+            "label_value_length_limit": 256,
+            "name": "",
+            "params": {},
+            "path": "/metrics",
+            "port": 0,
+            "port_name": "metrics",
+            "sample_limit": 1000,
+            "scheme": "http",
+            "timeout": "10s",
+            "tls": null
+          }
+        ],
+        "namespaces": [
+          "acme-dev"
+        ],
+        "origin": "default",
+        "otlp": null,
+        "ports": {
+          "metrics": 9121,
+          "valkey": 6379
+        },
+        "profiles": [],
+        "runtime": "cluster",
+        "scope": "project",
+        "selector": {
+          "app.kubernetes.io/name": "jobs"
+        },
+        "service_name": "jobs-valkey",
+        "source": "keyvaluestore:jobs"
+      }
+    ],
+    "workloads": [
+      {
+        "build": {
+          "cmd": "./cmd/acme",
+          "env": {},
+          "flags": [],
+          "goarch": null,
+          "goos": null,
+          "inputs_file": null,
+          "ldflags": [],
+          "output_name": "acme",
+          "tags": [],
+          "type": "go",
+          "unit": null
+        },
+        "build_image": "acme",
+        "image": "acme",
+        "kind": "service",
+        "name": "dev",
+        "release_inputs": {},
+        "runtime": {
+          "air_config": null,
+          "delve_port": 2345,
+          "listen_ports": null,
+          "runner": "go-run",
+          "startup_after": [],
+          "type": "host",
+          "working_dir": null
+        },
+        "spec": {
+          "args": [
+            "dev"
+          ],
+          "env": [
+            {
+              "name": "REDIS_URL",
+              "value": "redis://default:valkey-dev@127.0.0.1:16379/0"
+            },
+            {
+              "name": "REDIS_HOST",
+              "value": "127.0.0.1"
+            },
+            {
+              "name": "REDIS_PORT",
+              "value": "16379"
+            },
+            {
+              "name": "REDIS_USERNAME",
+              "value": "default"
+            },
+            {
+              "name": "REDIS_PASSWORD",
+              "value": "valkey-dev"
+            },
+            {
+              "name": "OTEL_SERVICE_NAME",
+              "value": "dev"
+            },
+            {
+              "name": "OTEL_RESOURCE_ATTRIBUTES",
+              "value": "deployment.environment.name=dev,service.namespace=acme"
+            }
+          ],
+          "image": "",
+          "kind": "service",
+          "probes": {
+            "failureThreshold": 3,
+            "initialDelaySeconds": 0,
+            "livenessPath": "/healthz",
+            "periodSeconds": 5,
+            "port": 8080,
+            "readinessPath": "/readyz",
+            "startupPath": "/readyz",
+            "timeoutSeconds": 3
+          },
+          "replicas": 1,
+          "resources": {
+            "cpuRequestMillicores": 250,
+            "memoryRequestBytes": 1073741824
+          }
+        }
+      },
+      {
+        "build": null,
+        "build_image": null,
+        "image": "",
+        "kind": "service",
+        "name": "valkey",
+        "release_inputs": {},
+        "runtime": {
+          "env": {
+            "VALKEY_APPENDONLY": "yes",
+            "VALKEY_MAXMEMORY": "153mb",
+            "VALKEY_MAXMEMORY_POLICY": "noeviction",
+            "VALKEY_MEMORY": "256m",
+            "VALKEY_PASSWORD": "valkey-dev",
+            "VALKEY_PORT": "16379",
+            "VALKEY_SAVE": "3600 1 300 100 60 10000"
+          },
+          "env_file": null,
+          "file": "docker-compose.yml",
+          "service": "valkey",
+          "shared": false,
+          "type": "compose",
+          "wait": true,
+          "wait_timeout": 0
+        },
+        "spec": {
+          "image": "",
+          "kind": "service",
+          "replicas": 1,
+          "resources": {
+            "cpuRequestMillicores": 250,
+            "memoryRequestBytes": 1073741824
+          }
+        }
+      },
+      {
+        "build": {
+          "cmd": "./cmd/acme",
+          "env": {},
+          "flags": [],
+          "goarch": null,
+          "goos": null,
+          "inputs_file": null,
+          "ldflags": [],
+          "output_name": "acme",
+          "tags": [],
+          "type": "go",
+          "unit": null
+        },
+        "build_image": "acme",
+        "image": "acme",
+        "kind": "service",
+        "name": "api",
+        "release_inputs": {},
+        "runtime": {
+          "platform": "amd64",
+          "type": "hosted"
+        },
+        "spec": {
+          "args": [
+            "api"
+          ],
+          "env": [
+            {
+              "keyValueStoreRef": {
+                "key": "url",
+                "name": "sessions"
+              },
+              "name": "SESSIONS_URL"
+            },
+            {
+              "keyValueStoreRef": {
+                "key": "host",
+                "name": "sessions"
+              },
+              "name": "SESSIONS_HOST"
+            },
+            {
+              "keyValueStoreRef": {
+                "key": "port",
+                "name": "sessions"
+              },
+              "name": "SESSIONS_PORT"
+            },
+            {
+              "keyValueStoreRef": {
+                "key": "username",
+                "name": "sessions"
+              },
+              "name": "SESSIONS_USERNAME"
+            },
+            {
+              "keyValueStoreRef": {
+                "key": "password",
+                "name": "sessions"
+              },
+              "name": "SESSIONS_PASSWORD"
+            },
+            {
+              "managedSecret": {
+                "name": "UPSTASH_URL"
+              },
+              "name": "CACHE_URL"
+            },
+            {
+              "name": "OTEL_SERVICE_NAME",
+              "value": "api"
+            },
+            {
+              "name": "OTEL_RESOURCE_ATTRIBUTES",
+              "value": "deployment.environment.name=dev,service.namespace=acme"
+            },
+            {
+              "name": "GOMEMLIMIT",
+              "value": "921MiB"
+            }
+          ],
+          "image": "acme",
+          "kind": "service",
+          "probes": {
+            "failureThreshold": 3,
+            "initialDelaySeconds": 0,
+            "livenessPath": "/healthz",
+            "periodSeconds": 5,
+            "port": 8080,
+            "readinessPath": "/readyz",
+            "startupPath": "/readyz",
+            "timeoutSeconds": 3
+          },
+          "replicas": 1,
+          "resources": {
+            "cpuRequestMillicores": 250,
+            "memoryRequestBytes": 1073741824
+          }
+        }
+      },
+      {
+        "build": null,
+        "build_image": null,
+        "image": "",
+        "kind": "worker",
+        "name": "worker",
+        "release_inputs": {},
+        "runtime": {
+          "cluster": "k3d-acme",
+          "connected_cluster": null,
+          "domain": null,
+          "image_pull_secrets": [],
+          "namespace": "acme-dev",
+          "platform": null,
+          "type": "cluster"
+        },
+        "spec": {
+          "env": [
+            {
+              "keyValueStoreRef": {
+                "key": "url",
+                "name": "jobs"
+              },
+              "name": "REDIS_URL"
+            },
+            {
+              "name": "OTEL_SERVICE_NAME",
+              "value": "worker"
+            },
+            {
+              "name": "OTEL_RESOURCE_ATTRIBUTES",
+              "value": "deployment.environment.name=dev,service.namespace=acme"
+            }
+          ],
+          "image": "localhost:5051/acme-worker:latest",
+          "kind": "worker",
+          "replicas": 1,
+          "resources": {
+            "cpuRequestMillicores": 250,
+            "memoryRequestBytes": 1073741824
+          }
+        }
+      }
+    ]
+  }
+}
