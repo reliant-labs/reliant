@@ -1,0 +1,325 @@
+"""The Run handle: step and phase timers, step-keyed scalars, run params,
+process-group init and checkpoints, tagged with run, attempt and rank."""
+
+from __future__ import annotations
+
+import os
+import platform
+import sys
+import time
+from contextlib import contextmanager
+from typing import Any, Dict, Iterator, Mapping, Optional, Union
+
+from . import _attrs as A
+from ._checkpoint import CheckpointStore
+from ._identity import Identity, resolve
+from ._setup import Instruments, Providers, emit_log, resolve_providers
+
+_SCOPE = "reliant_forge.train"
+
+
+def _version() -> str:
+    from .. import __version__
+
+    return __version__
+
+
+class Run:
+    """One process of one attempt of a training run. Create it with
+    ``reliant_forge.train.init()``."""
+
+    def __init__(
+        self,
+        identity: Identity,
+        providers: Providers,
+        *,
+        mesh: Any = None,
+        log_rank: Optional[int] = 0,
+        step_span_every: int = 100,
+        checkpoint_root: Union[str, os.PathLike, None] = None,
+        on_stale: str = "raise",
+    ) -> None:
+        self.identity = identity
+        self._providers = providers
+        self.mesh = mesh
+        self.log_rank = log_rank
+        self.step_span_every = max(1, int(step_span_every))
+        self._tracer = providers.tracer_provider.get_tracer(_SCOPE, _version())
+        self._meter = providers.meter_provider.get_meter(_SCOPE, _version())
+        self._logger = providers.logger_provider.get_logger(_SCOPE, _version())
+        self._instruments = Instruments(self._meter)
+        self._run_attrs = {
+            A.ML_RUN_ID: identity.run_id,
+            A.ML_ATTEMPT: identity.attempt,
+            A.ML_WORLD_SIZE: identity.world_size,
+        }
+        self._first_step: Optional[int] = None
+        self._started = time.monotonic()
+        self._productive = 0.0
+        self._closed = False
+        self._checkpoint_root = checkpoint_root
+        self._on_stale = on_stale
+        self._checkpoints: Optional[CheckpointStore] = None
+        if checkpoint_root:
+            # Raise EPOCH now, before the first step: from here on every
+            # older attempt's publish is fenced.
+            self._checkpoints = self._make_store()
+
+    # -- attributes ----------------------------------------------------------
+
+    def _with_run(self, signal: str, attrs: Mapping[str, Any]) -> Dict[str, Any]:
+        if signal in self._providers.with_resource:
+            return dict(attrs)
+        return {**self._run_attrs, **attrs}
+
+    def _span_attrs(self, extra: Optional[Mapping[str, Any]] = None) -> Dict[str, Any]:
+        return self._with_run("trace", {A.ML_RANK: self.identity.rank, **(extra or {})})
+
+    def _point_attrs(self, extra: Optional[Mapping[str, Any]] = None) -> Dict[str, Any]:
+        return self._with_run("metrics", dict(extra or {}))
+
+    def _log_attrs(self, extra: Mapping[str, Any]) -> Dict[str, Any]:
+        return self._with_run("logs", {A.ML_RANK: self.identity.rank, **extra})
+
+    @property
+    def is_log_rank(self) -> bool:
+        return self.log_rank is None or self.log_rank == self.identity.rank
+
+    # -- steps ---------------------------------------------------------------
+
+    @contextmanager
+    def step(self, step: int) -> Iterator[None]:
+        """Time one training step. On exit: ``ml.train.step.duration`` (no
+        phase), ``ml.train.rank.step.duration{ml.rank}`` and the
+        ``ml.train.step{ml.rank}`` gauge. The first step of the attempt and
+        every ``step_span_every``-th also get an ``ml.train.step`` span."""
+        step = int(step)
+        first = self._first_step is None
+        if first:
+            self._first_step = step
+        traced = first or step % self.step_span_every == 0
+        start = time.perf_counter()
+        try:
+            if traced:
+                with self._tracer.start_as_current_span(
+                    A.SPAN_TRAIN_STEP, attributes=self._span_attrs({A.ML_TRAIN_STEP: step})
+                ):
+                    yield
+            else:
+                yield
+        finally:
+            dur = time.perf_counter() - start
+            self._productive += dur
+            inst = self._instruments
+            inst.step_duration.record(dur, self._point_attrs())
+            inst.rank_step_duration.record(dur, self._point_attrs({A.ML_RANK: self.identity.rank}))
+            inst.step.set(step, self._point_attrs({A.ML_RANK: self.identity.rank}))
+
+    def steps(self, start: int, stop: int) -> Iterator[int]:
+        """``for step in run.steps(start, stop):`` — each step in
+        ``[start, stop)`` timed as ``run.step(step)``."""
+        for s in range(int(start), int(stop)):
+            with self.step(s):
+                yield s
+
+    @contextmanager
+    def phase(self, name: str) -> Iterator[None]:
+        """Time one phase of a step: ``ml.train.step.duration{ml.step.phase}``.
+        ``name`` is one of data_wait, forward, backward, optimizer,
+        comm_exposed, checkpoint, eval, other."""
+        if name not in A.PHASES:
+            raise ValueError(f"unknown ml.step.phase {name!r}; one of {sorted(A.PHASES)}")
+        start = time.perf_counter()
+        try:
+            yield
+        finally:
+            self._instruments.step_duration.record(
+                time.perf_counter() - start, self._point_attrs({A.ML_STEP_PHASE: name})
+            )
+
+    def log(self, step: int, scalars: Optional[Mapping[str, float]] = None, /, **kw: float) -> None:
+        """Record step-keyed scalars (``loss``, ``grad_norm``, ``lr``, …) as one
+        ``ml.train.step`` log record from the logging rank. Names that are not
+        Python identifiers (``train/loss``) go in the ``scalars`` mapping."""
+        if not self.is_log_rank:
+            return
+        body: Dict[str, float] = {}
+        for k, v in {**(scalars or {}), **kw}.items():
+            try:
+                body[str(k)] = float(v)
+            except (TypeError, ValueError):
+                continue
+        emit_log(self._logger, A.EVENT_TRAIN_STEP, body, self._log_attrs({A.ML_TRAIN_STEP: int(step)}))
+
+    def add_tokens(self, n: int) -> None:
+        self._instruments.tokens.add(int(n), self._point_attrs())
+
+    def add_samples(self, n: int) -> None:
+        self._instruments.samples.add(int(n), self._point_attrs())
+
+    def set_total_steps(self, n: int) -> None:
+        self._instruments.steps_total.set(int(n), self._point_attrs())
+
+    def goodput(self) -> float:
+        """Informational only, never exported: the share of this process's
+        wall time since ``init`` spent inside ``run.step``. The control plane
+        computes the real, time-based goodput from the exported inputs."""
+        wall = time.monotonic() - self._started
+        return self._productive / wall if wall > 0 else 0.0
+
+    # -- params --------------------------------------------------------------
+
+    def params(self, params: Optional[Mapping[str, Any]] = None, /, **kw: Any) -> None:
+        """Emit the ``ml.run.params`` log record for this rank: the user's
+        params, world size, framework versions and the mesh (sizes as
+        ``mesh.<dim>``, this rank's coordinates as ``mesh.coord.<dim>``)."""
+        body: Dict[str, Any] = {"world_size": self.identity.world_size, "python.version": platform.python_version()}
+        if "torch" in sys.modules:
+            body["torch.version"] = str(getattr(sys.modules["torch"], "__version__", ""))
+        if "transformers" in sys.modules:
+            body["transformers.version"] = str(getattr(sys.modules["transformers"], "__version__", ""))
+        body.update(_mesh_fields(self.mesh, self.identity.rank))
+        for k, v in {**(params or {}), **kw}.items():
+            body[str(k)] = v if isinstance(v, (bool, int, float, str)) else str(v)
+        emit_log(self._logger, A.EVENT_RUN_PARAMS, body, self._log_attrs({}))
+
+    # -- process group -------------------------------------------------------
+
+    def init_process_group(self, **kwargs: Any) -> None:
+        """``torch.distributed.init_process_group(**kwargs)`` inside an
+        ``ml.attempt.init`` span (attribute ``ml.attempt.init.backend``)."""
+        import torch.distributed as dist
+
+        backend = kwargs.get("backend")
+        attrs = self._span_attrs({A.ML_ATTEMPT_INIT_BACKEND: str(backend) if backend else "default"})
+        with self._tracer.start_as_current_span(A.SPAN_ATTEMPT_INIT, attributes=attrs) as span:
+            dist.init_process_group(**kwargs)
+            span.set_attribute(A.ML_ATTEMPT_INIT_BACKEND, str(dist.get_backend()))
+        rank, world = dist.get_rank(), dist.get_world_size()
+        if (rank, world) != (self.identity.rank, self.identity.world_size):
+            raise RuntimeError(
+                f"torch.distributed says rank {rank} of {world}, but init() resolved rank "
+                f"{self.identity.rank} of {self.identity.world_size}: set RANK/WORLD_SIZE or pass them to init()"
+            )
+
+    # -- checkpoints ---------------------------------------------------------
+
+    def _make_store(self) -> CheckpointStore:
+        return CheckpointStore(
+            self._checkpoint_root,  # type: ignore[arg-type]
+            self,
+            attempt_dir=os.environ.get("FORGE_CHECKPOINT_DIR") or None,
+            on_stale=self._on_stale,
+        )
+
+    @property
+    def checkpoints(self) -> CheckpointStore:
+        """The fenced checkpoint store under ``FORGE_CHECKPOINT_ROOT`` (or
+        ``init(checkpoint_root=)``)."""
+        if self._checkpoints is None:
+            raise RuntimeError(
+                "no checkpoint root: set FORGE_CHECKPOINT_ROOT or pass checkpoint_root= to train.init()"
+            )
+        return self._checkpoints
+
+    # -- lifecycle -----------------------------------------------------------
+
+    def flush(self, timeout_millis: int = 30_000) -> None:
+        for p in (self._providers.tracer_provider, self._providers.meter_provider, self._providers.logger_provider):
+            fn = getattr(p, "force_flush", None)
+            if fn is not None:
+                try:
+                    fn(timeout_millis)
+                except TypeError:  # pragma: no cover - signature differences
+                    fn()
+
+    def close(self) -> None:
+        """Flush, then shut down the providers ``init`` built (not the app's)."""
+        if self._closed:
+            return
+        self._closed = True
+        self.flush()
+        for p in self._providers.owned:
+            p.shutdown()
+
+    def __enter__(self) -> "Run":
+        return self
+
+    def __exit__(self, *exc: Any) -> None:
+        self.close()
+
+
+def _mesh_fields(mesh: Any, rank: int) -> Dict[str, Any]:
+    """``mesh.<dim>`` sizes and ``mesh.coord.<dim>`` coordinates from a dict of
+    sizes (row-major: the last dimension varies fastest) or a torch
+    DeviceMesh."""
+    if mesh is None:
+        return {}
+    out: Dict[str, Any] = {}
+    names = getattr(mesh, "mesh_dim_names", None)
+    if names is not None:  # torch DeviceMesh
+        coord = mesh.get_coordinate() or []
+        for i, n in enumerate(names):
+            out[f"mesh.{n}"] = int(mesh.size(i))
+            if i < len(coord):
+                out[f"mesh.coord.{n}"] = int(coord[i])
+        return out
+    sizes = {str(k): int(v) for k, v in dict(mesh).items()}
+    rem = rank
+    coords: Dict[str, int] = {}
+    for n in reversed(list(sizes)):
+        coords[n] = rem % sizes[n]
+        rem //= sizes[n]
+    for n in sizes:
+        out[f"mesh.{n}"] = sizes[n]
+        out[f"mesh.coord.{n}"] = coords[n]
+    return out
+
+
+def init(
+    run_id: Optional[str] = None,
+    attempt: Optional[int] = None,
+    world_size: Optional[int] = None,
+    rank: Optional[int] = None,
+    mesh: Any = None,
+    params: Optional[Mapping[str, Any]] = None,
+    configure: bool = True,
+    *,
+    total_steps: Optional[int] = None,
+    checkpoint_root: Union[str, os.PathLike, None] = None,
+    log_rank: Optional[int] = 0,
+    step_span_every: int = 100,
+    on_stale: str = "raise",
+    tracer_provider: Any = None,
+    meter_provider: Any = None,
+    logger_provider: Any = None,
+) -> Run:
+    """Start telemetry for this process of a training run.
+
+    Identity comes from the arguments, else the env a forge training template
+    sets (``FORGE_RUN``, ``FORGE_ATTEMPT`` / ``FORGE_RESTART_ATTEMPT``,
+    ``RANK``, ``WORLD_SIZE``, ``LOCAL_RANK``) or torch.distributed. With
+    ``configure`` and no global providers, OTel providers are built from the
+    OTEL_* env with the run on the resource. ``checkpoint_root`` (default
+    ``FORGE_CHECKPOINT_ROOT``) enables ``run.checkpoints`` and raises EPOCH to
+    this attempt. ``params`` or ``mesh`` emit ``ml.run.params`` right away.
+    ``log_rank`` is the rank that emits step scalars (None: every rank)."""
+    ident = resolve(run_id=run_id, attempt=attempt, world_size=world_size, rank=rank)
+    resource = {A.ML_RUN_ID: ident.run_id, A.ML_ATTEMPT: ident.attempt, A.ML_WORLD_SIZE: ident.world_size}
+    providers = resolve_providers(resource, configure, tracer_provider, meter_provider, logger_provider)
+    if checkpoint_root is None:
+        checkpoint_root = os.environ.get("FORGE_CHECKPOINT_ROOT") or None
+    run = Run(
+        ident,
+        providers,
+        mesh=mesh,
+        log_rank=log_rank,
+        step_span_every=step_span_every,
+        checkpoint_root=checkpoint_root,
+        on_stale=on_stale,
+    )
+    if total_steps is not None:
+        run.set_total_steps(total_steps)
+    if params is not None or mesh is not None:
+        run.params(params or {})
+    return run
