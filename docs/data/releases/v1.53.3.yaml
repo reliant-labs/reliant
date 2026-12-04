@@ -1,0 +1,9 @@
+version: "v1.53.3"
+date: "2026-12-04"
+title: "1 other change"
+summary: "Every pull request merged since v1.53.2, grouped by its conventional-commit type."
+sections:
+  - title: "Changed"
+    items:
+      - title: "pin: forge@73f553e1b79d (newest full-green forge main)"
+        description: "[#4293](https://github.com/reliant-labs/reliant/pull/4293)"
