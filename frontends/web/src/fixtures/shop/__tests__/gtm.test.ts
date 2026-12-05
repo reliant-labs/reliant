@@ -42,7 +42,7 @@ import { GtmProspectOutcome, GtmProspectStatus } from "@/gen/reliant/v1/gtm_pros
 import { createFixtureTransport, defineFixturePack } from "../../transport";
 import { shopAppPack } from "../app";
 import { SHOP_OVERLAYS } from "../overlays";
-import { GTM_CATEGORY_LABELS, GTM_CHANNEL_IDS } from "../data/gtm";
+import { GTM_CAMPAIGN_IDS, GTM_CATEGORY_LABELS, GTM_CHANNEL_IDS } from "../data/gtm";
 import { GTM_BANK_SOURCE, GTM_BANK_SUBSET } from "../data/gtmLibrary.gen";
 import { GTM_ANSWERS } from "../handlers/reliant/gtm";
 import { SHOP_READ_ONLY_MESSAGE } from "../index";
@@ -58,6 +58,7 @@ function gtmClient() {
 }
 
 const org = { orgId: DEMO_ORG };
+const WEEKLY_BOX = GTM_CAMPAIGN_IDS.weeklyBox;
 
 /** Whole calendar days from the day `now` falls on to the day `at` falls on (negative: before). */
 function daysFromToday(now: number, at: number): number {
@@ -829,6 +830,32 @@ describe("the writes", () => {
     expect((await rejection(client.getAsset({ ...org, id: "gtm-asset-hn-hero" }))).code).toBe(Code.NotFound);
   });
 
+  it("refuses a step edit or a direction save on a revision that moved, naming the current one", async () => {
+    const client = gtmClient();
+    const [first] = (await client.listCampaignSteps({ ...org, campaignId: WEEKLY_BOX })).steps;
+    const noted = (await client.updateCampaignStep({ ...org, id: first!.id, expectedRevision: first!.revision, note: "First note." })).step!;
+    expect(noted.revision).toBe(first!.revision + 1);
+    const stale = await rejection(client.updateCampaignStep({ ...org, id: first!.id, expectedRevision: first!.revision, note: "From the old copy." }));
+    expect(stale.code).toBe(Code.Aborted);
+    expect(stale.findDetails(GtmRevisionConflictSchema)[0]).toMatchObject({ id: first!.id, expectedRevision: first!.revision, currentRevision: noted.revision });
+    expect((await client.listCampaignSteps({ ...org, campaignId: WEEKLY_BOX })).steps[0]?.note).toBe("First note.");
+
+    const { campaign } = await client.getCampaign({ ...org, id: WEEKLY_BOX });
+    const saved = (await client.updateCampaign({ ...org, id: WEEKLY_BOX, expectedRevision: campaign!.revision, directionMd: "Cafés first." })).campaign!;
+    const late = await rejection(client.updateCampaign({ ...org, id: WEEKLY_BOX, expectedRevision: campaign!.revision, directionMd: "Offices first." }));
+    expect(late.code).toBe(Code.Aborted);
+    expect(late.findDetails(GtmRevisionConflictSchema)[0]).toMatchObject({ id: WEEKLY_BOX, expectedRevision: campaign!.revision, currentRevision: saved.revision });
+    expect((await client.getCampaign({ ...org, id: WEEKLY_BOX })).campaign?.directionMd).toBe("Cafés first.");
+  });
+
+  it("keeps an MCP workflow template on a machine when an edit leaves its MCP flag out", async () => {
+    const client = gtmClient();
+    const { template } = await client.getWorkflowTemplate({ ...org, key: "crm-sync" });
+    expect([template?.needsMcp, template?.needsMachine]).toEqual([true, true]);
+    const edited = (await client.upsertWorkflowTemplate({ ...org, id: template!.id, expectedRevision: template!.revision, name: "CRM sync, renamed" })).template!;
+    expect([edited.name, edited.needsMcp, edited.needsMachine]).toEqual(["CRM sync, renamed", true, true]);
+  });
+
   it("answers every GtmService rpc, and refuses every one for another org but GetGtmAccess", async () => {
     const client = gtmClient();
     const other = { orgId: "org-someone-else" };
@@ -932,7 +959,14 @@ describe("the writes", () => {
 
   it("keeps approvals in memory: the kill switch, rules by revision and the suppression list; no rule ever acts", async () => {
     const client = gtmClient();
-    expect(await client.getApprovalSettings(org)).toMatchObject({ paused: false, rules: [] });
+    // The sample: a rule on, and a send rule the system paused, saying why.
+    const sample = await client.getApprovalSettings(org);
+    expect(sample.paused).toBe(false);
+    expect(sample.rules.map((r) => [r.name, r.enabled, r.pausedReason !== ""])).toEqual([
+      ["Weekly Box short posts", true, false],
+      ["Subscriber follow-ups", false, true],
+    ]);
+    expect(sample.rules[1]?.pausedItemId).toBe("gtm-item-grind-guide-email");
     expect((await client.setAutoRulesPaused({ ...org, paused: true })).paused).toBe(true);
     expect((await client.getApprovalSettings(org)).paused).toBe(true);
 
@@ -950,7 +984,7 @@ describe("the writes", () => {
     expect([edited.revision, edited.sendFromReview]).toEqual([2, false]);
     expect((await rejection(client.updateAutoRule({ ...org, id: made.id, expectedRevision: 1, settings }))).code).toBe(Code.Aborted);
     await client.deleteAutoRule({ ...org, id: made.id });
-    expect((await client.getApprovalSettings(org)).rules).toHaveLength(0);
+    expect((await client.getApprovalSettings(org)).rules).toHaveLength(sample.rules.length);
 
     await client.addSuppression({ ...org, entry: "Ann@Example.com" });
     // The list starts with the sample prospect's address (the prospects below).
