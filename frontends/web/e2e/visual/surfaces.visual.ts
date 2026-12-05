@@ -55,7 +55,7 @@ const KNOWN_REFUSALS: Record<string, { why: string; surfaces?: string[]; except?
     why: 'projectStore touches the selected project on every selection, fire-and-forget (hooks/project-queries touchProject; reliant#3458)',
     except: [
       'projects', 'projects-project-page', 'billing', 'usage', 'hosting', 'shell-usage-billing', 'shell-settings (desktop)',
-      'shell-inbox (desktop)', 'gtm-overview', 'gtm-strategy', 'gtm-strategy-first-run', 'gtm-strategy-library', 'gtm-channels', 'gtm-campaigns', 'gtm-calendar', 'gtm-positioning', 'shell-apps', 'shell-connectors', 'shell-empty-cta', 'shell-daemonless-home (desktop)',
+      'shell-inbox (desktop)', 'gtm-overview', 'gtm-strategy', 'gtm-strategy-first-run', 'gtm-strategy-library', 'gtm-channels', 'gtm-campaigns', 'gtm-campaign-detail', 'gtm-campaign-workflows', 'gtm-calendar', 'gtm-positioning', 'shell-apps', 'shell-connectors', 'shell-empty-cta', 'shell-daemonless-home (desktop)',
       'observability-overview', 'settings-appearance', 'settings-org-github',
     ],
     // The desktop daemonless home sends Alex to Projects; a project selected
@@ -768,6 +768,20 @@ const SURFACES: Surface[] = [
     path: '/gtm/campaigns',
     on: ['desktop', 'mobile'],
     ready: (page) => page.getByText('Weekly Box launch').first(),
+  },
+  {
+    // One campaign: its goal, direction and steps (sample data in src/fixtures/shop/data/gtmCampaignWork.ts).
+    name: 'gtm-campaign-detail',
+    path: '/gtm/campaigns/gtm-cmp-weekly-box',
+    on: ['desktop', 'mobile'],
+    ready: (page) => page.getByTestId('gtm-step-progress').first(),
+  },
+  {
+    // Its linked workflows: one enabled and the user's, one paused and a teammate's.
+    name: 'gtm-campaign-workflows',
+    path: '/gtm/campaigns/gtm-cmp-weekly-box?tab=workflows',
+    on: ['desktop', 'mobile'],
+    ready: (page) => page.getByText('weekly-box-monday-drafter').first(),
   },
   {
     // The sample's Show HN item is dated today, so it is on the month grid at

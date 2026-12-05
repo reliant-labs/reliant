@@ -177,6 +177,7 @@ import {
 import { GtmSettingsSchema, type GtmSettings } from "@/gen/reliant/v1/gtm_crm_pb";
 
 import { gtmAssetImageUrl, gtmSampleData, GTM_SAMPLE_PERSON } from "../../data/gtm";
+import { APP_USER } from "../../user";
 import { DEMO_ORG, demoNow, MINUTE } from "../../shopStory";
 import { serve } from "../serve";
 
@@ -658,12 +659,12 @@ export function gtmHandlers({ firstRun = false }: { firstRun?: boolean } = {}) {
   const connectionFor = (channels: GtmChannel[], integrationKind: string, connectionId: string): GtmConnectionState =>
     connectionId ? GtmConnectionState.UNKNOWN : channels.some((c) => c.integrationKind === integrationKind && c.connectionState === GtmConnectionState.CONNECTED) ? GtmConnectionState.CONNECTED : GtmConnectionState.NOT_CONNECTED;
 
-  // Linked workflows: made-up templates and the links made in this page. The
-  // preview has no saved workflows, so a link names any id and is listed by it.
+  // Linked workflows: the sample's links and templates (../../data/gtmCampaignWork.ts), and the links made in this
+  // page. The preview has no saved workflows, so a new link names any id and is listed by it.
   let workflowState: { links: GtmCampaignWorkflow[]; templates: GtmWorkflowTemplate[] } | null = null;
   const workflows = (orgId: string) => {
-    org(orgId);
-    return (workflowState ??= { links: [], templates: sampleWorkflowTemplates(orgId, nowTs()) });
+    const d = org(orgId);
+    return (workflowState ??= { links: [...d.workflows], templates: [...d.workflowTemplates] });
   };
   const template = (orgId: string, key: string) => {
     const t = workflows(orgId).templates.find((w) => w.key === key);
@@ -675,8 +676,27 @@ export function gtmHandlers({ firstRun = false }: { firstRun?: boolean } = {}) {
     if (!isEmailType(format) && (to.length > 0 || subject !== "")) throw invalid("email_to", "only an email-type item has recipients and a subject");
   };
 
-  // Approvals: the org's kill switch, rules and suppression list.
-  const approvals = { paused: false, hourlyCap: 5, dailyCap: 20, rules: [] as GtmAutoRule[], suppressions: ["ines@oldmill.example"] as string[] };
+  // Approvals: the org's kill switch, rules and suppression list. Two sample rules (made up): one on, approving the
+  // launch's short posts, and a send rule the system paused when Gmail sent a covered email from another address.
+  const sampleRules = (): GtmAutoRule[] => {
+    const day = (d: number) => timestampFromMs(demoNow() + d * 24 * 60 * MINUTE);
+    const base = { orgId: DEMO_ORG, campaignIds: ["gtm-cmp-weekly-box"], createdBy: GTM_SAMPLE_PERSON, updatedBy: GTM_SAMPLE_PERSON };
+    return [
+      create(GtmAutoRuleSchema, {
+        ...base, id: "gtm-rule-launch-posts", name: "Weekly Box short posts", kind: GtmAutoRuleKind.ITEM_APPROVE, enabled: true,
+        formats: [GtmItemFormat.SHORT_POST], revision: 2, createdAt: day(-12), updatedAt: day(-9),
+      }),
+      create(GtmAutoRuleSchema, {
+        ...base, id: "gtm-rule-follow-ups", name: "Subscriber follow-ups", kind: GtmAutoRuleKind.EMAIL_SEND, enabled: false,
+        formats: [GtmItemFormat.EMAIL], allowedDomains: ["lists.example.com"], hourlyCap: 2, dailyCap: 10,
+        connectionId: "conn-sample-gmail", senderAddress: "hello@example.com", fromAddress: "launch@example.com", sendFromReview: true,
+        pausedReason: "Gmail sent \"A grind guide for your first box\" from hello@example.com, not the rule's alias launch@example.com",
+        pausedItemId: "gtm-item-grind-guide-email", pausedAt: day(-1), revision: 1, createdAt: day(-10), updatedAt: day(-1),
+      }),
+    ];
+  };
+  // Kept oldest first: GetApprovalSettings answers them newest first.
+  const approvals = { paused: false, hourlyCap: 5, dailyCap: 20, rules: sampleRules().reverse(), suppressions: ["ines@oldmill.example"] as string[] };
   const ruleOf = (orgId: string, kind: GtmAutoRuleKind, s: GtmAutoRuleSettings | undefined, existing?: GtmAutoRule): GtmAutoRule => {
     org(orgId);
     if (!s?.name.trim()) throw invalid("settings.name", "a rule needs a name");
@@ -728,12 +748,18 @@ export function gtmHandlers({ firstRun = false }: { firstRun?: boolean } = {}) {
       revision: 1, createdBy: GTM_SAMPLE_PERSON, updatedBy: GTM_SAMPLE_PERSON, createdAt: at, updatedAt: at,
     });
   };
-  /** Every campaign's steps; the tasting club starts mid-way through the outreach template, as a sample. */
+  /**
+   * Every campaign's steps: the Weekly Box launch's from the sample (../../data/gtmCampaignWork.ts), and the tasting
+   * club starting mid-way through the outreach template.
+   */
   const allSteps = () =>
-    (steps ??= (SEED_TEMPLATES.find((t) => t.key === "outreach")?.steps ?? []).map(([title, kind, desc], i) => {
-      const status = i < 3 ? GtmCampaignStepStatus.DONE : i === 3 ? GtmCampaignStepStatus.DOING : GtmCampaignStepStatus.TODO;
-      return stepRow("gtm-cmp-tasting-club", i + 1, title, kind, desc ?? "", status, i === 3 ? "8 of 20 researched; the rest next run." : "");
-    }));
+    (steps ??= [
+      ...state().steps,
+      ...(SEED_TEMPLATES.find((t) => t.key === "outreach")?.steps ?? []).map(([title, kind, desc], i) => {
+        const status = i < 3 ? GtmCampaignStepStatus.DONE : i === 3 ? GtmCampaignStepStatus.DOING : GtmCampaignStepStatus.TODO;
+        return stepRow("gtm-cmp-tasting-club", i + 1, title, kind, desc ?? "", status, i === 3 ? "8 of 20 researched; the rest next run." : "");
+      }),
+    ]);
   const campaignSteps = (orgId: string, campaignId: string) => {
     campaign(orgId, campaignId);
     return allSteps().filter((st) => st.campaignId === campaignId).sort((a, b) => a.position - b.position);
@@ -771,7 +797,8 @@ export function gtmHandlers({ firstRun = false }: { firstRun?: boolean } = {}) {
     }
     return undefined;
   };
-  const withProgress = (st: GtmCampaignStep) => create(GtmCampaignStepSchema, { ...st, progress: progressOf(st.campaignId, st.kind) });
+  // A counter neither the items nor the campaign's contacts give is the sample's own.
+  const withProgress = (st: GtmCampaignStep) => create(GtmCampaignStepSchema, { ...st, progress: progressOf(st.campaignId, st.kind) ?? st.progress });
   /** A template's steps, all TODO, into a campaign that has none. */
   const applyTemplate = (orgId: string, campaignId: string, t: GtmCampaignTemplate) => {
     if (campaignSteps(orgId, campaignId).length > 0) throw precondition("the campaign already has steps; edit them instead");
@@ -847,7 +874,10 @@ export function gtmHandlers({ firstRun = false }: { firstRun?: boolean } = {}) {
   type Prospects = { accounts: GtmAccount[]; contacts: GtmContact[]; links: GtmCampaignContact[] };
   let prospects: Prospects | null = null;
   const PS = GtmProspectStatus;
-  /** The org's prospects: make-believe accounts and contacts on the tasting club, seeded on first use. */
+  /**
+   * The org's prospects (made up): accounts and contacts on the tasting club, and the Weekly Box launch's office and
+   * café prospects at every status, one of them suppressed. Seeded on first use.
+   */
   const pros = (orgId: string): Prospects => {
     org(orgId);
     if (prospects) return prospects;
@@ -857,15 +887,15 @@ export function gtmHandlers({ firstRun = false }: { firstRun?: boolean } = {}) {
         id, orgId: DEMO_ORG, name, domain, website: `https://${domain}`, source: GtmProspectSource.WEB, sourceUrl: `https://${domain}/about`,
         revision: 1, createdBy: GTM_SAMPLE_PERSON, updatedBy: GTM_SAMPLE_PERSON, createdAt: at(daysAgo), updatedAt: at(daysAgo),
       });
-    const contact = (id: string, accountId: string, name: string, title: string, email: string, researchMd: string, daysAgo: number) =>
+    const contact = (id: string, accountId: string, name: string, title: string, email: string, researchMd: string, daysAgo: number, segment = "independent-cafes") =>
       create(GtmContactSchema, {
-        id, orgId: DEMO_ORG, accountId, name, title, email, segment: "independent-cafes", researchMd, source: GtmProspectSource.WEB,
+        id, orgId: DEMO_ORG, accountId, name, title, email, segment, researchMd, source: GtmProspectSource.WEB,
         revision: 1, createdBy: GTM_SAMPLE_PERSON, updatedBy: GTM_SAMPLE_PERSON, createdAt: at(daysAgo), updatedAt: at(daysAgo),
       });
-    const linkRow = (contactId: string, status: GtmProspectStatus, daysAgo: number, reason = "") =>
+    const linkRow = (contactId: string, status: GtmProspectStatus, daysAgo: number, reason = "", campaignId = "gtm-cmp-tasting-club", lastItemId = "", by = GtmActorKind.AGENT) =>
       create(GtmCampaignContactSchema, {
-        orgId: DEMO_ORG, campaignId: "gtm-cmp-tasting-club", contactId, status, statusReason: reason,
-        statusChangedBy: GTM_SAMPLE_PERSON, statusChangedByKind: GtmActorKind.AGENT, statusChangedAt: at(daysAgo),
+        orgId: DEMO_ORG, campaignId, contactId, status, statusReason: reason, lastItemId,
+        statusChangedBy: GTM_SAMPLE_PERSON, statusChangedByKind: by, statusChangedAt: at(daysAgo),
         revision: 1, createdBy: GTM_SAMPLE_PERSON, createdAt: at(daysAgo), updatedAt: at(daysAgo),
       });
     return (prospects = {
@@ -873,13 +903,41 @@ export function gtmHandlers({ firstRun = false }: { firstRun?: boolean } = {}) {
         account("gtm-acct-corner-bakery", "Corner Bakery Co.", "cornerbakery.example", 6),
         account("gtm-acct-harbor-deli", "Harbor Deli", "harbordeli.example", 5),
         account("gtm-acct-old-mill", "Old Mill Café", "oldmill.example", 4),
+        account("gtm-acct-northside", "Northside Coworking", "northside.example", 12),
+        account("gtm-acct-copperline", "Copperline Offices", "copperline.example", 12),
+        account("gtm-acct-bluebell", "Bluebell Bakehouse", "bluebell.example", 11),
+        account("gtm-acct-lantern", "Lantern Books & Coffee", "lanternbooks.example", 11),
       ],
       contacts: [
         contact("gtm-contact-rosa", "gtm-acct-corner-bakery", "Rosa Lindqvist", "Owner", "rosa@cornerbakery.example", "Runs a weekend pastry pop-up; asked on her blog for a coffee pairing.", 6),
         contact("gtm-contact-theo", "gtm-acct-harbor-deli", "Theo Marsh", "Buyer", "theo@harbordeli.example", "", 5),
         contact("gtm-contact-ines", "gtm-acct-old-mill", "Ines Okafor", "Manager", "ines@oldmill.example", "", 4),
+        contact("gtm-contact-maya", "gtm-acct-northside", "Maya Chen", "Office Manager", "maya@northside.example", "Orders coffee for 40 members; posted about running out on Mondays.", 12, "offices"),
+        contact("gtm-contact-dev", "gtm-acct-copperline", "Dev Patel", "Operations Lead", "dev@copperline.example", "", 12, "offices"),
+        contact("gtm-contact-lena", "gtm-acct-bluebell", "Lena Fischer", "Owner", "lena@bluebell.example", "Opened a filter bar in the spring.", 11),
+        contact("gtm-contact-sam", "gtm-acct-lantern", "Sam Okoro", "Buyer", "sam@lanternbooks.example", "", 11),
+        contact("gtm-contact-priya", "gtm-acct-northside", "Priya Nair", "Facilities", "priya@northside.example", "Runs the kitchen budget for both floors.", 10, "offices"),
+        contact("gtm-contact-tom", "gtm-acct-bluebell", "Tom Becker", "Head Barista", "tom@bluebell.example", "", 9),
+        contact("gtm-contact-jonas", "gtm-acct-copperline", "Jonas Weber", "Office Admin", "jonas@copperline.example", "", 9, "offices"),
       ],
-      links: [linkRow("gtm-contact-rosa", PS.RESEARCHED, 3), linkRow("gtm-contact-theo", PS.NEW, 5), linkRow("gtm-contact-ines", PS.NEW, 4)],
+      links: [
+        linkRow("gtm-contact-rosa", PS.RESEARCHED, 3), linkRow("gtm-contact-theo", PS.NEW, 5), linkRow("gtm-contact-ines", PS.NEW, 4),
+        // The Weekly Box launch: a prospect at every status.
+        ...(() => {
+          const wb = "gtm-cmp-weekly-box";
+          const P = GtmActorKind.PERSON;
+          return [
+            linkRow("gtm-contact-maya", PS.SENT, 7, "", wb, "gtm-item-launch-email", P),
+            linkRow("gtm-contact-dev", PS.REPLIED, 5, "", wb, "gtm-item-launch-email", P),
+            linkRow("gtm-contact-lena", PS.MEETING, 2, "Tasting booked for Thursday.", wb, "gtm-item-launch-email", P),
+            linkRow("gtm-contact-sam", PS.DRAFTED, 1, "", wb, "gtm-item-outreach", P),
+            linkRow("gtm-contact-priya", PS.RESEARCHED, 3, "", wb),
+            linkRow("gtm-contact-tom", PS.NEW, 9, "", wb, "", P),
+            linkRow("gtm-contact-jonas", PS.NOT_A_FIT, 4, "Switched to an in-house roaster last month.", wb),
+            linkRow("gtm-contact-ines", PS.NEW, 4, "", wb, "", P),
+          ];
+        })(),
+      ],
     });
   };
   const suppressedAddress = (email: string) => {
@@ -1946,7 +2004,8 @@ export function gtmHandlers({ firstRun = false }: { firstRun?: boolean } = {}) {
       if (existing) return { workflow: existing, created: false };
       const link = create(GtmCampaignWorkflowSchema, {
         id: nextId("gtm-link"), orgId: req.orgId, campaignId: req.campaignId, workflowId: req.workflowId,
-        workflowName: req.workflowId, workflowSlug: req.workflowId, workflowOwnerId: GTM_SAMPLE_PERSON,
+        workflowName: req.workflowId, workflowSlug: req.workflowId, workflowOwnerId: APP_USER.id,
+        // createdBy is a display name; the owner is the user's id (the page compares it with the signed-in user's).
         purpose: req.purpose, label: req.label, createdBy: GTM_SAMPLE_PERSON, createdAt: nowTs(), complete: false,
       });
       state.links.push(link);
@@ -2059,21 +2118,4 @@ export function checkClaims(text: string, claims: readonly GtmClaim[], now: numb
     }
   }
   return findings;
-}
-
-/** Two made-up workflow templates (the real seeds are internal/gtm/workflow_templates.go). */
-function sampleWorkflowTemplates(orgId: string, at: Timestamp): GtmWorkflowTemplate[] {
-  const yaml = (name: string) => `name: ${name}\ninputs:\n  campaign_id:\n    type: string\n    default: ""\nnodes: []\n`;
-  return [
-    create(GtmWorkflowTemplateSchema, {
-      id: "gtm-wft-drafter", orgId, key: "drafter", name: "Weekly drafter", purpose: GtmWorkflowPurpose.DRAFTER,
-      descriptionMd: "Every Monday, drafts the campaign's next items for a person to review.", definition: yaml("gtm-drafter"),
-      source: GtmWorkflowTemplateSource.SEED, available: true, revision: 1, createdAt: at, updatedAt: at,
-    }),
-    create(GtmWorkflowTemplateSchema, {
-      id: "gtm-wft-prospect-finder", orgId, key: "prospect-finder", name: "Prospect finder", purpose: GtmWorkflowPurpose.PROSPECT_FINDER,
-      descriptionMd: "Every Monday, finds target companies and contacts for the campaign.", definition: yaml("gtm-prospect-finder"),
-      source: GtmWorkflowTemplateSource.SEED, needsMcp: true, needsMachine: true, available: true, revision: 1, createdAt: at, updatedAt: at,
-    }),
-  ];
 }
