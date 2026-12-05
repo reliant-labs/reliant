@@ -30,6 +30,7 @@ export type GtmShellPage = GtmPage | "overview";
 
 export const GTM_PAGE_LABELS: Record<GtmShellPage, string> = {
   overview: "Overview",
+  inbox: "Needs response",
   strategy: "Strategies",
   campaigns: "Campaigns",
   calendar: "Calendar",

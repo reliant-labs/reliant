@@ -27,6 +27,7 @@ import { create, type MessageInitShape } from "@bufbuild/protobuf";
 import { timestampFromDate, type Timestamp } from "@bufbuild/protobuf/wkt";
 
 import { GtmActorKind } from "@/gen/reliant/v1/gtm_common_pb";
+import { GtmEmailDirection, GtmEmailIngestedVia, GtmEmailMessageSchema, type GtmEmailMessage } from "@/gen/reliant/v1/gtm_outcomes_pb";
 import {
   GtmAssetSchema,
   GtmBusinessModel,
@@ -76,6 +77,8 @@ import { APP_USER } from "../user";
 
 /** The person every "by a person" field names (a display name, so the pages read well). */
 export const GTM_SAMPLE_PERSON = APP_USER.name;
+/** Another (made-up) member of the sample org: the sender of an email the shop user did not send. */
+export const GTM_SAMPLE_TEAMMATE = "Sam Ortiz (sample teammate)";
 
 export const GTM_STRATEGY_IDS = {
   subscriberLed: "gtm-str-subscriber-led",
@@ -187,6 +190,8 @@ export interface GtmSampleData {
   /** The org's own domains and repos (GetFirstPartySources), which a SOURCED fact's evidence must be on. */
   firstPartySources: GtmFirstPartySources;
   claims: GtmClaim[];
+  /** The sent emails' stored threads (GetItemThread), every item's messages oldest first. */
+  threads: GtmEmailMessage[];
 }
 
 const svgUrl = (svg: string) => `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
@@ -488,6 +493,11 @@ export function gtmSampleData(nowMs: number): GtmSampleData {
     email?: { to: string[]; subject: string };
     /** An email whose send started and whose outcome is unknown: APPROVED with its approval hash set, whatever the date. */
     held?: boolean;
+    /**
+     * Who sent it, once SENT (default: the shop user, so their "Check for replies" is enabled). A spec that can
+     * be SENT has a body with no {placeholder}: GTM does not mail-merge, so the stored body is what went out.
+     */
+    sentBy?: string;
   }
   const specs: ItemSpec[] = [
     {
@@ -502,7 +512,7 @@ export function gtmSampleData(nowMs: number): GtmSampleData {
     },
     {
       id: "gtm-item-launch-email", day: -7, hours: 14, format: F.EMAIL, channelId: CH.email, title: "Your first box can ship this week",
-      bodyMd: "Hi {first_name},\n\nThe Weekly Box is open. Pick a size and a day, and your first bag is roasted to order.",
+      bodyMd: "Hi there,\n\nThe Weekly Box is open. Pick a size and a day, and your first bag is roasted to order.",
       campaignId: GTM_CAMPAIGN_IDS.weeklyBox, past: S.SENT, future: S.APPROVED,
       email: { to: ["pre-launch-list@lists.example.com"], subject: "Your first box can ship this week" },
     },
@@ -536,7 +546,7 @@ export function gtmSampleData(nowMs: number): GtmSampleData {
     },
     {
       id: "gtm-item-club-email", day: 5, hours: 14, format: F.EMAIL, channelId: CH.email, title: "Meet the Tasting Club",
-      bodyMd: "Hi {first_name},\n\nThis month's origin is a washed lot with notes of stone fruit. Members get a small bag and tasting notes on the 18th.",
+      bodyMd: "Hi there,\n\nThis month's origin is a washed lot with notes of stone fruit. Members get a small bag and tasting notes on the 18th.",
       campaignId: GTM_CAMPAIGN_IDS.tastingClub, past: S.SENT, future: S.DRAFT,
       email: { to: ["weekly-box-subscribers@lists.example.com"], subject: "Meet the Tasting Club" },
     },
@@ -551,6 +561,20 @@ export function gtmSampleData(nowMs: number): GtmSampleData {
       bodyMd: "Hi {first_name},\n\nWe deliver freshly roasted beans to offices on a schedule you pick. Would a short call be useful?",
       campaignId: GTM_CAMPAIGN_IDS.weeklyBox, past: S.DRAFT, future: S.DRAFT,
       email: { to: ["office-managers@lists.example.com"], subject: "Fresh beans for your office" },
+    },
+    {
+      // Sent by a teammate, and answered: it needs a response, and only the teammate may check Gmail for more.
+      id: "gtm-item-office-intro-northside", day: -4, hours: 10, format: F.COLD_OUTREACH, channelId: CH.outreach, title: "Intro: fresh beans for the Northside office",
+      bodyMd: "Hi Morgan,\n\nWe deliver freshly roasted beans to offices on a schedule you pick. Would a short call next week be useful?\n\nSam",
+      campaignId: GTM_CAMPAIGN_IDS.weeklyBox, past: S.SENT, future: S.DRAFT, sentBy: GTM_SAMPLE_TEAMMATE,
+      email: { to: ["morgan@northside-offices.example.com"], subject: "Fresh beans for your office" },
+    },
+    {
+      // Answered with a no, and marked "no response needed".
+      id: "gtm-item-office-intro-harbor", day: -6, hours: 11, format: F.COLD_OUTREACH, channelId: CH.outreach, title: "Intro: coffee for Harbor Coworking",
+      bodyMd: "Hi Casey,\n\nWe roast to order and deliver to coworking spaces weekly. Would a sample box for your members' kitchen help?",
+      campaignId: GTM_CAMPAIGN_IDS.weeklyBox, past: S.SENT, future: S.DRAFT,
+      email: { to: ["casey@harbor-coworking.example.org"], subject: "A sample box for your members' kitchen" },
     },
     {
       id: "gtm-item-changelog", day: -3, hours: 10, format: F.OTHER, channelId: CH.blog, title: "What's new: skip a week from the app",
@@ -590,9 +614,68 @@ export function gtmSampleData(nowMs: number): GtmSampleData {
       title: spec.title, bodyMd: spec.bodyMd, status, scheduledAt: scheduled ? ts(scheduled) : undefined,
       emailTo: spec.email?.to ?? [], emailSubject: spec.email?.subject ?? "",
       publishedUrl: status === S.PUBLISHED ? `https://${channelKey(spec.channelId)}.example/brightwell/${spec.id.replace("gtm-item-", "")}` : "",
-      ...(sent && scheduled ? { gmailMessageId: `sample-gmail-${spec.id}`, sentAt: ts(scheduled), sentBy: GTM_SAMPLE_PERSON, approvalHash: "sample-approval-hash" } : {}),
+      ...(sent && scheduled
+        ? { gmailMessageId: `sample-gmail-${spec.id}`, gmailThreadId: `sample-thread-${spec.id}`, sentAt: ts(scheduled), sentBy: spec.sentBy ?? GTM_SAMPLE_PERSON, approvalHash: "sample-approval-hash" }
+        : {}),
       ...(spec.held ? { approvalHash: "sample-held-approval-hash" } : {}),
       revision: 1, createdAt: ts(created), updatedAt: ts(spec.held ? at(-1, 8) : created),
+    });
+  });
+
+  // ── Threads: what came of the sent emails (made-up correspondents) ────────
+  const OUT = GtmEmailDirection.OUTBOUND;
+  const IN = GtmEmailDirection.INBOUND;
+  let msgSeq = 0;
+  const message = (itemId: string, direction: GtmEmailDirection, fromAddr: string, sent: Date, subject: string, bodyText: string, extra: Pick<Partial<GtmEmailMessage>, "toAddrs" | "autoReply" | "bodyTruncated"> = {}): GtmEmailMessage =>
+    create(GtmEmailMessageSchema, {
+      id: `gtm-msg-${++msgSeq}`, itemId, gmailMessageId: `sample-msg-${msgSeq}`, gmailThreadId: `sample-thread-${itemId}`, direction, fromAddr, subject,
+      snippet: bodyText.replace(/\s+/g, " ").slice(0, 120), bodyText, sentAt: ts(sent),
+      ingestedVia: direction === OUT ? GtmEmailIngestedVia.SEND : GtmEmailIngestedVia.FETCH, ...extra,
+    });
+  const sentItem = (id: string) => items.find((i) => i.id === id && i.status === S.SENT);
+  /** The send itself: the item's own subject and body, from the sample mailbox. */
+  const send = (i: GtmItem, from: string) => message(i.id, OUT, from, new Date(Number(i.sentAt!.seconds) * 1000), i.emailSubject, i.bodyMd, { toAddrs: i.emailTo });
+  const threads: GtmEmailMessage[] = [];
+  const launch = sentItem("gtm-item-launch-email");
+  if (launch) {
+    threads.push(
+      send(launch, "Brightwell Coffee <hello@brightwell-coffee.example>"),
+      message(launch.id, IN, "Jordan Pike <jordan.pike@example.net>", at(-7, 14, 3), `Automatic reply: ${launch.emailSubject}`,
+        "Thanks for your note. I am away until Monday with limited access to email.\n\nFor anything urgent, please call the front desk. (Sample auto-reply.)", { autoReply: true }),
+      message(launch.id, IN, "Riley Chen <riley.chen@example.org>", at(-2, 9, 41), `Re: ${launch.emailSubject}`,
+        "Hi,\n\nThis looks great. Two questions before I sign up:\n\n1. Can I pick a different delivery day for the first box?\n2. Do you send whole beans only, or can you grind for a moka pot?\n\nThanks,\nRiley\n\n> The Weekly Box is open. Pick a size and a day, and your first bag is roasted to order."),
+    );
+  }
+  const northside = sentItem("gtm-item-office-intro-northside");
+  if (northside) {
+    threads.push(
+      send(northside, "Sam Ortiz <sam@brightwell-coffee.example>"),
+      message(northside.id, IN, "Morgan Lee <morgan@northside-offices.example.com>", at(-1, 16, 12), `Re: ${northside.emailSubject}`,
+        "Hi Sam,\n\nYes, a short call next week works. We are about 25 people and go through a lot of coffee.\n\nOur ticket tool mangled your first message and showed it like this, pasting it back as-is:\n<b>Fresh beans</b> <script>alert(\"sample\")</script> <img src=x onerror=alert(1)>\n\nMorgan\n\n> Hi Morgan,\n> We deliver freshly roasted beans to offices on a schedule you pick." + "\n> (earlier quoted text)".repeat(4),
+        { bodyTruncated: true }),
+    );
+  }
+  const harbor = sentItem("gtm-item-office-intro-harbor");
+  const harborDismissed = at(-5, 12);
+  if (harbor) {
+    threads.push(
+      send(harbor, "Brightwell Coffee <hello@brightwell-coffee.example>"),
+      message(harbor.id, IN, "Casey Park <casey@harbor-coworking.example.org>", at(-5, 10, 5), `Re: ${harbor.emailSubject}`,
+        "Thanks, but not for us right now. We have a supplier through the end of the year.\n\nCasey"),
+    );
+  }
+  // Each sent item's reply state, as the server derives it: the newest reply (not an auto-reply) newer than our newest message and any dismissal.
+  const newest = (msgs: GtmEmailMessage[]) => Math.max(0, ...msgs.map((m) => Number(m.sentAt!.seconds) * 1000));
+  const threaded = items.map((i) => {
+    const msgs = threads.filter((m) => m.itemId === i.id);
+    if (msgs.length === 0) return i;
+    const replies = msgs.filter((m) => m.direction === IN && !m.autoReply);
+    const lastIn = newest(replies);
+    const dismissedAt = i.id === harbor?.id ? harborDismissed : undefined;
+    const needsResponse = lastIn > Math.max(newest(msgs.filter((m) => m.direction === OUT)), dismissedAt?.getTime() ?? 0);
+    return create(GtmItemSchema, {
+      ...i, needsResponse, lastInboundAt: lastIn ? ts(new Date(lastIn)) : undefined,
+      ...(dismissedAt ? { responseDismissedAt: ts(dismissedAt), responseDismissedBy: GTM_SAMPLE_PERSON } : {}),
     });
   });
 
@@ -690,5 +773,5 @@ export function gtmSampleData(nowMs: number): GtmSampleData {
     orgId: DEMO_ORG, domains: ["example.com"], repos: ["github.com/example/"], productNames: ["Sample Roasters"], revision: 1, updatedBy: GTM_SAMPLE_PERSON, updatedAt: positioning.updatedAt,
   });
 
-  return { strategies: [...strategies, ...categorized], channels, campaigns, items, assets, library, positioning, positioningRevisions, firstPartySources, claims };
+  return { strategies: [...strategies, ...categorized], channels, campaigns, items: threaded, assets, library, positioning, positioningRevisions, firstPartySources, claims, threads };
 }
