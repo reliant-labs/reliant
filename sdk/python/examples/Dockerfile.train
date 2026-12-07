@@ -1,0 +1,29 @@
+# A CPU training image for examples/train_gloo.py: python slim, CPU-only torch
+# from the PyTorch CPU index, and reliant-forge[otlp] from this build context.
+#
+#   docker build -f sdk/python/examples/Dockerfile.train -t forge-train-gloo:dev sdk/python
+#   docker run --rm -e OTEL_SDK_DISABLED=true -e TOTAL_STEPS=20 -e CKPT_EVERY=5 -e STEP_SLEEP_SECONDS=0 forge-train-gloo:dev
+#
+# The entrypoint is torchrun; with no PET_* env it runs one process.
+FROM python:3.12-slim
+
+ENV PIP_NO_CACHE_DIR=1 PIP_DISABLE_PIP_VERSION_CHECK=1 PYTHONUNBUFFERED=1
+
+RUN pip install --index-url https://download.pytorch.org/whl/cpu "torch>=2.1,<3"
+
+WORKDIR /src
+COPY pyproject.toml README.md LICENSE NOTICE ./
+COPY src ./src
+RUN pip install ".[otlp]" && rm -rf /src
+
+WORKDIR /app
+COPY examples/train_gloo.py ./
+
+RUN useradd --uid 10001 --create-home trainer && mkdir -p /ckpt && chown trainer /ckpt
+USER 10001
+ENV FORGE_CHECKPOINT_ROOT=/ckpt
+
+# torchrun reads the PET_* env Kubeflow Trainer sets (PET_NNODES, PET_NPROC_PER_NODE,
+# PET_NODE_RANK, PET_MASTER_ADDR, PET_MASTER_PORT); unset, it is one process.
+ENTRYPOINT ["torchrun"]
+CMD ["/app/train_gloo.py"]
