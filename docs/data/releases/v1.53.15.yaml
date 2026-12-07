@@ -1,0 +1,15 @@
+version: "v1.53.15"
+date: "2026-12-07"
+title: "1 fix and 2 other changes"
+summary: "Every pull request merged since v1.53.14, grouped by its conventional-commit type."
+sections:
+  - title: "Changed"
+    items:
+      - title: "pin: forge@5ac0f6d45a7f (newest full-green forge main)"
+        description: "[#4308](https://github.com/reliant-labs/reliant/pull/4308)"
+      - title: "pgo: refresh default.pgo from prod profiles"
+        description: "[#4310](https://github.com/reliant-labs/reliant/pull/4310)"
+  - title: "Fixed"
+    items:
+      - title: "release: R2 uploads stop failing with InvalidPart, and retry"
+        description: "[#4311](https://github.com/reliant-labs/reliant/pull/4311)"
