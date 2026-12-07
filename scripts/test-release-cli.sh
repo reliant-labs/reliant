@@ -24,6 +24,16 @@ case "$1 $2" in
   "s3 cp")
     if [[ "$3" == s3://* ]]; then cp "$FX/r2/${3#s3://downloads/}" "$4" 2> /dev/null; exit; fi
     printf '%s\n' "$*" >> "$AWS_CALLS"
+    [ "${AWS_REQUEST_CHECKSUM_CALCULATION:-}" = "${AWS_EXPECT_REQUEST:-when_required}" ] &&
+      [ "${AWS_RESPONSE_CHECKSUM_VALIDATION:-}" = "${AWS_EXPECT_RESPONSE:-when_required}" ] || {
+        echo "unexpected checksum environment" >&2; exit 90;
+      }
+    n="$(cat "$FX/aws-fails" 2>/dev/null || echo 0)"
+    if [ "$n" -gt 0 ]; then
+      echo $((n - 1)) > "$FX/aws-fails"
+      echo "InvalidPart: upload refused" >&2
+      exit 1
+    fi
     k="${4#s3://downloads/}"; mkdir -p "$(dirname "$FX/r2/$k")"; cp "$3" "$FX/r2/$k" ;;
   *) echo "unexpected aws: $*" >&2; exit 90 ;;
 esac
@@ -64,6 +74,8 @@ esac
 CURL
 chmod +x "$fx/bin/aws" "$fx/bin/gh" "$fx/bin/curl"
 export PATH="$fx/bin:$PATH" FX="$fx" AWS_CALLS="$fx/aws-calls" GH_CALLS="$fx/gh-calls" BASE_URL=https://dl.test
+unset AWS_REQUEST_CHECKSUM_CALCULATION AWS_RESPONSE_CHECKSUM_VALIDATION
+export R2_RETRY_SECONDS=0
 fail() { echo "FAIL: $*" >&2; exit 1; }
 sha=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
 sha2=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
@@ -190,6 +202,53 @@ same() { # same <tag> <dir>: both stores hold exactly <dir>'s set
 }
 mkdir -p "$fx/gh/v1.2.4-rc.1" "$fx/gh/v1.2.5-rc.1" "$fx/gh/v1.2.6"
 [ "$(bash "$src" recover v1.2.4-rc.1 "$fx/rec" 2> /dev/null)" = none ] || fail "recover found a set nobody stored"
+# Exercise the CLI's own upload paths, independently of the desktop publisher.
+# Every attempt is recorded before failure; failed uploads store no bytes.
+signed "$fx/retry" alpha v1.2.4-rc.0 1700000090 retry
+: > "$AWS_CALLS"
+echo 4 > "$fx/aws-fails"
+! { bash "$src" store-r2 v1.2.4-rc.0 "$fx/retry" &&
+  bash "$src" publish-root v1.2.4-rc.0 "$fx/retry"; } > /dev/null 2> "$fx/err" || fail "an exhausted archive upload succeeded"
+[ "$(wc -l < "$AWS_CALLS")" = 3 ] || fail "archive retries were not bounded: $(cat "$AWS_CALLS")"
+[ "$(sort -u "$AWS_CALLS" | wc -l)" = 1 ] || fail "archive retry arguments changed: $(cat "$AWS_CALLS")"
+grep -q 'reliant_.*\.tar\.gz s3://' "$AWS_CALLS" || fail "failure did not exercise an archive"
+[ ! -e "$fx/r2/cli/v1.2.4-rc.0/reliant-release.sigstore.json" ] || fail "a failed archive published the signature"
+cmp -s "$fx/r2/daemon-channels.json" "$fx/m1.json" || fail "a failed archive changed the root"
+grep -q 'cannot upload cli/v1.2.4-rc.0/' "$fx/err" || fail "archive exhaustion did not report failure"
+: > "$AWS_CALLS"
+echo 1 > "$fx/aws-fails"
+bash "$src" store-r2 v1.2.4-rc.0 "$fx/retry" > /dev/null 2> "$fx/err" || fail "archive retry: $(cat "$fx/err")"
+[ "$(wc -l < "$AWS_CALLS")" = 10 ] || fail "want one retry and nine stored objects: $(cat "$AWS_CALLS")"
+[ "$(head -2 "$AWS_CALLS" | sort -u | wc -l)" = 1 ] || fail "archive retry arguments changed"
+tail -1 "$AWS_CALLS" | grep -q 'reliant-release.sigstore.json s3://' || fail "retry published signature before archives"
+mkdir -p "$fx/gh/v1.2.4-rc.0"
+bash "$src" store-github v1.2.4-rc.0 "$fx/retry" > /dev/null 2>&1 || fail "retry fixture GitHub store"
+same v1.2.4-rc.0 "$fx/retry"
+: > "$AWS_CALLS"
+echo 4 > "$fx/aws-fails"
+! bash "$src" publish-root v1.2.4-rc.0 "$fx/retry" > /dev/null 2> "$fx/err" || fail "an exhausted root upload succeeded"
+[ "$(wc -l < "$AWS_CALLS")" = 3 ] || fail "root retries were not bounded: $(cat "$AWS_CALLS")"
+[ "$(sort -u "$AWS_CALLS" | wc -l)" = 1 ] || fail "root retry arguments changed"
+grep -q 's3://downloads/daemon-channels.json ' "$AWS_CALLS" || fail "root upload was not attempted"
+cmp -s "$fx/r2/daemon-channels.json" "$fx/m1.json" || fail "exhausted root upload changed the manifest"
+grep -q 'cannot upload daemon-channels.json' "$fx/err" || fail "root exhaustion did not report failure"
+: > "$AWS_CALLS"
+echo 1 > "$fx/aws-fails"
+bash "$src" publish-root v1.2.4-rc.0 "$fx/retry" > /dev/null 2> "$fx/err" || fail "root retry: $(cat "$fx/err")"
+[ "$(wc -l < "$AWS_CALLS")" = 2 ] || fail "want exactly two root attempts"
+[ "$(sort -u "$AWS_CALLS" | wc -l)" = 1 ] || fail "root retry arguments changed"
+cmp -s "$fx/r2/daemon-channels.json" "$fx/retry/daemon-channels.json" || fail "retried root has different bytes"
+# Explicit caller checksum choices remain intact on both upload paths.
+rm -rf "$fx/r2/cli/v1.2.4-rc.0"
+AWS_REQUEST_CHECKSUM_CALCULATION=when_supported AWS_RESPONSE_CHECKSUM_VALIDATION=when_supported \
+  AWS_EXPECT_REQUEST=when_supported AWS_EXPECT_RESPONSE=when_supported \
+  bash "$src" store-r2 v1.2.4-rc.0 "$fx/retry" > /dev/null 2> "$fx/err" || fail "store checksum overrides: $(cat "$fx/err")"
+AWS_REQUEST_CHECKSUM_CALCULATION=when_supported AWS_RESPONSE_CHECKSUM_VALIDATION=when_supported \
+  AWS_EXPECT_REQUEST=when_supported AWS_EXPECT_RESPONSE=when_supported \
+  bash "$src" publish-root v1.2.4-rc.0 "$fx/retry" > /dev/null 2> "$fx/err" || fail "root checksum overrides: $(cat "$fx/err")"
+cp "$fx/m1.json" "$fx/r2/daemon-channels.json"
+echo "ok: CLI checksum defaults and overrides, identical bounded retries, and failure before signature/root publication"
+
 signed "$fx/A" alpha v1.2.4-rc.1 1700000100 A
 ! bash "$src" publish-root v1.2.4-rc.1 "$fx/A" > /dev/null 2>&1 || fail "the root manifest went out before the set was stored"
 cmp -s "$fx/r2/daemon-channels.json" "$fx/m1.json" || fail "a refused publish-root changed the root manifest"
