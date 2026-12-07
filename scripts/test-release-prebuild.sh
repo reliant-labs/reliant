@@ -163,4 +163,29 @@ DRY_RUN=true bash "$src" publish mac latest v1.2.3 "$fx/mac" > "$fx/out" 2>&1 ||
 [ ! -s "$AWS_CALLS" ] || fail "a dry run uploaded: $(cat "$AWS_CALLS")"
 [ "$(grep -c '^publish ' "$fx/out")" = 3 ] || fail "a dry run does not print its plan: $(cat "$fx/out")"
 echo "ok: a dry run prints the plan and uploads nothing"
+
+# 4. R2 refuses aws-cli's default multipart checksums (InvalidPart): uploads run
+# with checksums only where required, and a refused upload is retried.
+cat > "$fx/bin/aws" << 'AWS'
+#!/usr/bin/env bash
+printf '%s %s %s\n' "$AWS_REQUEST_CHECKSUM_CALCULATION" "$AWS_RESPONSE_CHECKSUM_VALIDATION" "$*" >> "$AWS_CALLS"
+n="$(cat "$FX/aws-fails" 2>/dev/null || echo 0)"
+if [ "$n" -gt 0 ]; then
+  echo $((n - 1)) > "$FX/aws-fails"
+  echo "An error occurred (InvalidPart) when calling the CompleteMultipartUpload operation: One or more of the specified parts could not be found." >&2
+  exit 1
+fi
+AWS
+dist mac Reliant-1.2.3-mac-arm64.dmg latest-mac.yml
+echo 1 > "$fx/aws-fails"
+R2_RETRY_SECONDS=0 publish mac latest v1.2.3 "$fx/mac" || fail "a once-refused upload was not retried: $(cat "$fx/out")"
+[ "$(grep -c 'Reliant-1.2.3-mac-arm64.dmg s3://' "$AWS_CALLS")" = 2 ] || fail "want the dmg uploaded twice: $(cat "$AWS_CALLS")"
+! grep -qv '^when_required when_required s3 cp ' "$AWS_CALLS" || fail "an upload ran with aws-cli's default checksums: $(cat "$AWS_CALLS")"
+grep -q 'upload attempt 1 of 3 failed' "$fx/out" || fail "the retry is not reported: $(cat "$fx/out")"
+echo "ok: an upload R2 refuses once is retried, with checksums only where required"
+echo 3 > "$fx/aws-fails"
+! R2_RETRY_SECONDS=0 publish mac latest v1.2.3 "$fx/mac" || fail "publish succeeded although every attempt failed"
+grep -q 'cannot upload Reliant-1.2.3-mac-arm64.dmg .* after 3 attempts' "$fx/out" || fail "the final failure does not say which file: $(cat "$fx/out")"
+! grep -q 'latest-mac.yml s3://' "$AWS_CALLS" || fail "the feed was published although its installer never uploaded: $(cat "$AWS_CALLS")"
+echo "ok: an upload refused 3 times fails the publish before any feed"
 echo "PASS: release-prebuild.sh"

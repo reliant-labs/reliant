@@ -50,6 +50,27 @@ SHORT_CACHE_CONTROL="public, max-age=60"
 
 die() { echo "::error::$*" >&2; exit 1; }
 
+# R2 refuses the CRC checksums aws-cli >= 2.23 attaches to multipart uploads by
+# default: CompleteMultipartUpload fails with "InvalidPart: One or more of the
+# specified parts could not be found", on whichever installer happens to be
+# split into parts. Cloudflare's documented fix is to send and check checksums
+# only where an operation requires them.
+export AWS_REQUEST_CHECKSUM_CALCULATION="${AWS_REQUEST_CHECKSUM_CALCULATION:-when_required}"
+export AWS_RESPONSE_CHECKSUM_VALIDATION="${AWS_RESPONSE_CHECKSUM_VALIDATION:-when_required}"
+
+# r2_put <aws s3 cp args...> uploads, retrying twice. A refused multipart upload
+# stores nothing and every key is written with the same bytes, so a retry is safe.
+r2_put() {
+  local attempt
+  for attempt in 1 2 3; do
+    aws s3 cp "$@" && return 0
+    [ "$attempt" -eq 3 ] && break
+    echo "::warning::upload attempt $attempt of 3 failed: retrying" >&2
+    sleep "$((attempt * ${R2_RETRY_SECONDS:-5}))"
+  done
+  return 1
+}
+
 # The update feeds electron-builder writes per platform, which clients poll. The
 # Windows feed is `<channel>.yml`, not `<channel>-win.yml`; Linux arm64 has its own
 # (release.yml's "Purge Cloudflare CDN cache" step lists the same set).
@@ -180,8 +201,9 @@ cmd_publish() {
     cc="$(cache_control_for "$f" "$version")"
     echo "publish $f ($cc)"
     [ "${DRY_RUN:-}" = true ] ||
-      aws s3 cp "$f" "s3://downloads/$f" --endpoint-url "$R2_ENDPOINT" --acl public-read --only-show-errors \
-        --cache-control "$cc" --content-type "$(content_type_for "$f")"
+      r2_put "$f" "s3://downloads/$f" --endpoint-url "$R2_ENDPOINT" --acl public-read --only-show-errors \
+        --cache-control "$cc" --content-type "$(content_type_for "$f")" ||
+      die "cannot upload $f to s3://downloads/$f after 3 attempts"
   done
 }
 
