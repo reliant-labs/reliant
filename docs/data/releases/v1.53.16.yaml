@@ -1,0 +1,13 @@
+version: "v1.53.16"
+date: "2026-12-08"
+title: "1 fix and 1 other change"
+summary: "Every pull request merged since v1.53.15, grouped by its conventional-commit type."
+sections:
+  - title: "Changed"
+    items:
+      - title: "pin: forge@6b6cc367e2e8 (newest full-green forge main)"
+        description: "[#4312](https://github.com/reliant-labs/reliant/pull/4312)"
+  - title: "Fixed"
+    items:
+      - title: "llm: fit oversized images to the provider's per-image limits on every request"
+        description: "[#4313](https://github.com/reliant-labs/reliant/pull/4313)"
