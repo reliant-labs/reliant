@@ -1,15 +1,18 @@
 // Copyright (c) 2025 Reliant Labs
 
 // Package imagefit fits the images of one model request within the per-image
-// limits providers apply to requests that carry many images.
+// limits providers apply.
 //
-// Anthropic takes images up to 8000px on a side, but once a request holds
-// more than 20 image (and, on Vertex and Bedrock, document) blocks, every
-// image in it must be at most 3000px on a side. Every request re-sends the
-// whole history, so a chat that accumulated 21 images with one large
-// screenshot among them was refused on every later turn (prod obs d25b380e,
-// trace a4285b4a: "At least one of the image dimensions exceed max allowed
-// size for many-image requests: 3000 pixels") — the chat was wedged.
+// Anthropic takes images up to 8000px on a side and MaxEncodedBytes in size,
+// and once a request holds more than 20 image (and, on Vertex and Bedrock,
+// document) blocks, every image in it must be at most 3000px on a side. Every
+// request re-sends the whole history, so one image over a limit is refused on
+// every later turn and wedges the chat: a chat that accumulated 21 images with
+// one large screenshot among them (prod obs d25b380e, trace a4285b4a: "At
+// least one of the image dimensions exceed max allowed size for many-image
+// requests: 3000 pixels"), or a user attachment under the 10MB upload cap
+// whose base64 is over the provider's ceiling ("image exceeds 10 MB maximum:
+// 12837720 bytes > 10485760 bytes").
 //
 // The stored history is never changed: the large image stays what the user or
 // tool produced, and only the copy a request sends is downscaled. Downscaling
@@ -18,9 +21,13 @@
 //
 // Only an image fitting can verify is touched: one declared as a format
 // providers take (JPEG, PNG, GIF, WebP) whose bytes decode as that format and
-// that can be written back in it. Anything else — a document, an unreadable
-// or mislabelled image, an animated one, one too large to decode safely — is
-// sent exactly as stored, and the provider judges it as it did before.
+// that is a single frame. It is written back in its own format when that fits,
+// and as JPEG otherwise (WebP has no Go encoder). An image over the pixel
+// limits that fitting cannot verify — a mislabelled or animated one, one too
+// large to decode safely — is sent exactly as stored, and the provider judges
+// it as it did before. One over MaxEncodedBytes is certain to be refused, so
+// it is left out of the request and replaced by a note saying so: the model
+// loses one image rather than the user losing the chat.
 package imagefit
 
 import (
@@ -58,9 +65,15 @@ const (
 	// lost; the other providers we route downsample at least as far.
 	ManyImageMaxDimension = 3000
 
-	// MaxEncodedBytes is the largest image, raw, a provider accepts: Anthropic
-	// refuses an image whose base64 exceeds 5MiB, and base64 is 4/3 of raw.
-	// A downscaled image is always encoded within it.
+	// MaxDimension is the largest width or height an image may have in any
+	// request: Anthropic refuses an image over 8000px on a side.
+	MaxDimension = 8000
+
+	// MaxEncodedBytes is the largest image, raw, every provider we route
+	// accepts: Anthropic documents a 5MiB ceiling on an image's base64, and
+	// base64 is 4/3 of raw. A larger image is downscaled to fit, so nothing
+	// the model could read is lost: Anthropic downsamples any image to about
+	// 1568px on its long side before the model sees it.
 	MaxEncodedBytes = 5 * 1024 * 1024 * 3 / 4
 
 	// MaxSourceBytes is the largest stored image fitting reads. It bounds the
@@ -89,21 +102,24 @@ var formatOf = map[string]string{
 	"image/webp": "webp",
 }
 
-// ForRequest returns msgs with every image fit for one request: when the
+// ForRequest returns msgs with every image fit for one request: each image
+// over MaxEncodedBytes, or larger than MaxDimension on a side (and, when the
 // request carries more than ManyImageThreshold image and document blocks,
-// each image larger than ManyImageMaxDimension on a side is downscaled to
-// fit, keeping its format. An image that cannot be verified or downscaled is
-// sent unchanged.
+// ManyImageMaxDimension), is downscaled to fit, in its own format when it fits
+// and as JPEG otherwise. An image over the pixel limits that cannot be
+// verified or downscaled is sent unchanged; one over MaxEncodedBytes is
+// replaced by a note, since the provider would refuse the whole request.
 //
 // The input is not modified; a message whose parts change is copied, and msgs
 // itself is returned when nothing changes.
 func ForRequest(ctx context.Context, msgs []message.Message) []message.Message {
-	if countMedia(msgs) <= ManyImageThreshold {
-		return msgs
+	maxSide := MaxDimension
+	if countMedia(msgs) > ManyImageThreshold {
+		maxSide = ManyImageMaxDimension
 	}
 	var out []message.Message
 	for i := range msgs {
-		parts, changed := fitParts(ctx, msgs[i].Parts)
+		parts, changed := fitParts(ctx, msgs[i].Parts, maxSide)
 		if !changed {
 			continue
 		}
@@ -135,9 +151,10 @@ func countMedia(msgs []message.Message) int {
 	return n
 }
 
-// fitParts fits the images among parts. It returns a new slice, and true,
-// only when one of them changed.
-func fitParts(ctx context.Context, parts []message.ContentPart) ([]message.ContentPart, bool) {
+// fitParts fits the images among parts to maxSide. It returns a new slice, and
+// true, only when one of them changed. An image left out of a tool result is
+// named in the result's text; one left out of a message is replaced by text.
+func fitParts(ctx context.Context, parts []message.ContentPart, maxSide int) ([]message.ContentPart, bool) {
 	var out []message.ContentPart
 	set := func(i int, p message.ContentPart) {
 		if out == nil {
@@ -148,23 +165,31 @@ func fitParts(ctx context.Context, parts []message.ContentPart) ([]message.Conte
 	for i, part := range parts {
 		switch p := part.(type) {
 		case message.BinaryContent:
-			if fitted, changed := fitBinary(ctx, p); changed {
-				set(i, fitted)
+			switch fit, res := fitBinary(ctx, p, maxSide); res {
+			case fitted:
+				set(i, fit)
+			case omitted:
+				set(i, message.TextContent{Text: omittedNote(p)})
 			}
 		case message.ToolResult:
-			var binary []message.BinaryContent
-			for k, bp := range p.BinaryParts {
-				fitted, changed := fitBinary(ctx, bp)
-				if !changed {
-					continue
+			changed := false
+			binary := make([]message.BinaryContent, 0, len(p.BinaryParts))
+			var notes []string
+			for _, bp := range p.BinaryParts {
+				switch fit, res := fitBinary(ctx, bp, maxSide); res {
+				case fitted:
+					binary, changed = append(binary, fit), true
+				case omitted:
+					notes, changed = append(notes, omittedNote(bp)), true
+				default:
+					binary = append(binary, bp)
 				}
-				if binary == nil {
-					binary = append([]message.BinaryContent(nil), p.BinaryParts...)
-				}
-				binary[k] = fitted
 			}
-			if binary != nil {
+			if changed {
 				p.BinaryParts = binary
+				for _, note := range notes {
+					p.Content += "\n" + note
+				}
 				set(i, p)
 			}
 		}
@@ -172,57 +197,80 @@ func fitParts(ctx context.Context, parts []message.ContentPart) ([]message.Conte
 	return out, out != nil
 }
 
-// fitBinary returns part fit for a many-image request, and true, when it is an
-// image larger than ManyImageMaxDimension that could be downscaled in its own
-// format. Otherwise it returns part unchanged.
-func fitBinary(ctx context.Context, part message.BinaryContent) (message.BinaryContent, bool) {
-	want, ok := formatOf[part.MIMEType]
-	if !ok || len(part.Data) == 0 {
-		return part, false // not sent as an image block
-	}
-	cfg, format, err := image.DecodeConfig(bytes.NewReader(part.Data))
-	if err != nil || (cfg.Width <= ManyImageMaxDimension && cfg.Height <= ManyImageMaxDimension) {
-		return part, false
-	}
-
-	attrs := []any{"mime_type", part.MIMEType, "format", format, "width", cfg.Width, "height", cfg.Height, "bytes", len(part.Data)}
-	unchanged := func(why string) (message.BinaryContent, bool) {
-		logging.WarnContext(ctx, "[imagefit] Sending an oversized image unchanged in a many-image request: "+why, attrs...)
-		return part, false
-	}
-	switch {
-	case format != want:
-		return unchanged("its bytes are not its declared format")
-	case len(part.Data) > MaxSourceBytes:
-		return unchanged(fmt.Sprintf("it is over %d bytes", MaxSourceBytes))
-	case cfg.Width > maxDecodeSide || cfg.Height > maxDecodeSide || int64(cfg.Width)*int64(cfg.Height) > maxDecodePixels:
-		return unchanged("it is too large to decode safely")
-	case !reencodable(format, part.Data):
-		return unchanged("it cannot be written back in its format (animated, or no encoder)")
-	}
-
-	data, err := cachedDownscale(ctx, part.Data, format, cfg.Width, cfg.Height)
-	if err != nil {
-		return unchanged(err.Error())
-	}
-	logging.DebugContext(ctx, "[imagefit] Downscaled an image for a many-image request", append(attrs, "out_bytes", len(data))...)
-	part.Data = data
-	return part, true
+// omittedNote is the text sent in place of an image left out of a request, so
+// the model knows one was there and can say so.
+func omittedNote(part message.BinaryContent) string {
+	return fmt.Sprintf("<system>An attached image (%s, %.1fMB) was left out of this request: it is over the %.2fMB the model accepts and could not be downscaled. Ask for a smaller copy (under %.2fMB) if you need to see it.</system>",
+		part.MIMEType, float64(len(part.Data))/(1024*1024), float64(MaxEncodedBytes)/(1024*1024), float64(MaxEncodedBytes)/(1024*1024))
 }
 
-// reencodable reports whether an image of format can be downscaled and
-// written back in that format without losing what it is. WebP has no Go
-// encoder, and re-encoding an animated GIF or PNG would keep one frame.
-func reencodable(format string, data []byte) bool {
+// result is what fitBinary did with an image.
+type result int
+
+const (
+	kept    result = iota // send it as stored
+	fitted                // send the downscaled copy
+	omitted               // leave it out: the provider would refuse it
+)
+
+// fitBinary fits part within MaxEncodedBytes and maxSide on a side, returning
+// the downscaled copy and fitted when it had to and could. An image over the
+// pixel limits that cannot be fit is kept; one over MaxEncodedBytes is
+// omitted, because the provider would refuse it on this and every later turn.
+func fitBinary(ctx context.Context, part message.BinaryContent, maxSide int) (message.BinaryContent, result) {
+	want, ok := formatOf[part.MIMEType]
+	if !ok || len(part.Data) == 0 {
+		return part, kept // not sent as an image block
+	}
+	cfg, format, err := image.DecodeConfig(bytes.NewReader(part.Data))
+	overBytes := len(part.Data) > MaxEncodedBytes
+	overSide := err == nil && (cfg.Width > maxSide || cfg.Height > maxSide)
+	if !overBytes && !overSide {
+		return part, kept
+	}
+
+	attrs := []any{"mime_type", part.MIMEType, "format", format, "width", cfg.Width, "height", cfg.Height, "bytes", len(part.Data), "max_side", maxSide}
+	unfit := func(why string) (message.BinaryContent, result) {
+		if overBytes {
+			logging.WarnContext(ctx, "[imagefit] Leaving an image over the provider's size limit out of the request: "+why, attrs...)
+			return part, omitted
+		}
+		logging.WarnContext(ctx, "[imagefit] Sending an image over the provider's pixel limit unchanged: "+why, attrs...)
+		return part, kept
+	}
+	switch {
+	case err != nil:
+		return unfit("its bytes do not decode as an image")
+	case format != want:
+		return unfit("its bytes are not its declared format")
+	case len(part.Data) > MaxSourceBytes:
+		return unfit(fmt.Sprintf("it is over %d bytes", MaxSourceBytes))
+	case cfg.Width > maxDecodeSide || cfg.Height > maxDecodeSide || int64(cfg.Width)*int64(cfg.Height) > maxDecodePixels:
+		return unfit("it is too large to decode safely")
+	case !isStatic(format, part.Data):
+		return unfit("it is animated, and writing it back would keep one frame")
+	}
+
+	fit, err := cachedDownscale(ctx, part.Data, format, cfg.Width, cfg.Height, maxSide)
+	if err != nil {
+		return unfit(err.Error())
+	}
+	logging.DebugContext(ctx, "[imagefit] Downscaled an image for a request", append(attrs, "out_bytes", len(fit.data), "out_mime_type", fit.mimeType)...)
+	part.Data, part.MIMEType = fit.data, fit.mimeType
+	return part, fitted
+}
+
+// isStatic reports whether an image of format is a single frame, so that
+// downscaling it loses nothing of what it is. Go's WebP decoder refuses an
+// animated WebP, so one never decodes.
+func isStatic(format string, data []byte) bool {
 	switch format {
-	case "jpeg":
-		return true
 	case "png":
 		return !isAnimatedPNG(data)
 	case "gif":
 		return isStaticGIF(data)
 	}
-	return false
+	return true
 }
 
 // isAnimatedPNG reports whether data carries an APNG animation control chunk,
@@ -295,7 +343,7 @@ var (
 	// re-sends the same history, and decoding and resampling a large image
 	// is far costlier than hashing it. Bounded by cacheMaxBytes of output.
 	cacheMu    sync.Mutex
-	cache      = map[[sha256.Size]byte][]byte{}
+	cache      = map[[sha256.Size]byte]downscaled{}
 	cacheOrder [][sha256.Size]byte
 	cacheBytes int
 
@@ -311,8 +359,21 @@ var (
 
 const cacheMaxBytes = 64 * 1024 * 1024
 
-func cachedDownscale(ctx context.Context, data []byte, format string, w, h int) ([]byte, error) {
-	key := sha256.Sum256(data)
+// downscaled is an image fit to a request and the MIME type it is encoded as.
+type downscaled struct {
+	data     []byte
+	mimeType string
+}
+
+func cachedDownscale(ctx context.Context, data []byte, format string, w, h, maxSide int) (downscaled, error) {
+	// One image is fit differently to each side limit, so the limit is part
+	// of the key.
+	sum := sha256.New()
+	sum.Write(data)
+	_ = binary.Write(sum, binary.BigEndian, int64(maxSide))
+	var key [sha256.Size]byte
+	sum.Sum(key[:0])
+
 	cacheMu.Lock()
 	res, ok := cache[key]
 	cacheMu.Unlock()
@@ -323,44 +384,61 @@ func cachedDownscale(ctx context.Context, data []byte, format string, w, h int) 
 	select {
 	case work <- struct{}{}:
 	case <-ctx.Done():
-		return nil, ctx.Err()
+		return downscaled{}, ctx.Err()
 	}
-	res, err := downscale(data, format, w, h)
+	res, err := downscale(data, format, w, h, maxSide)
 	<-work
 	if err != nil {
-		return nil, err
+		return downscaled{}, err
 	}
 
 	cacheMu.Lock()
 	defer cacheMu.Unlock()
-	if _, ok := cache[key]; !ok && len(res) <= cacheMaxBytes {
-		for cacheBytes+len(res) > cacheMaxBytes && len(cacheOrder) > 0 {
+	if _, ok := cache[key]; !ok && len(res.data) <= cacheMaxBytes {
+		for cacheBytes+len(res.data) > cacheMaxBytes && len(cacheOrder) > 0 {
 			oldest := cacheOrder[0]
 			cacheOrder = cacheOrder[1:]
-			cacheBytes -= len(cache[oldest])
+			cacheBytes -= len(cache[oldest].data)
 			delete(cache, oldest)
 		}
 		cache[key] = res
 		cacheOrder = append(cacheOrder, key)
-		cacheBytes += len(res)
+		cacheBytes += len(res.data)
 	}
 	return res, nil
 }
 
-// fitLimits are the sides tried in order: ManyImageMaxDimension, then smaller
-// ones for an image whose encoding at that size is over MaxEncodedBytes.
-var fitLimits = []int{ManyImageMaxDimension, 2000, 1500}
+// smallerSides are the sides tried, in order, below the first one for an
+// image whose encoding is over MaxEncodedBytes. Anthropic downsamples an
+// image to about 1568px on its long side, so none of them loses detail the
+// model would have seen.
+var smallerSides = []int{2000, 1500, 1000}
+
+// fitSides are the long sides tried in order for a w x h image fit within
+// maxSide: the largest that fits, then each of smallerSides below it.
+func fitSides(w, h, maxSide int) []int {
+	first := min(max(w, h), maxSide)
+	sides := []int{first}
+	for _, side := range smallerSides {
+		if side < first {
+			sides = append(sides, side)
+		}
+	}
+	return sides
+}
 
 // jpegQualities are tried in order at each size of a JPEG.
 var jpegQualities = []int{90, 80, 65}
 
-// downscale resamples data, a w x h image of format, to fit within
-// ManyImageMaxDimension and encodes it in the same format no larger than
-// MaxEncodedBytes. The caller has checked w and h against the decode budget.
-func downscale(data []byte, format string, w, h int) ([]byte, error) {
+// downscale resamples data, a w x h image of format, to fit within maxSide
+// and encodes it no larger than MaxEncodedBytes: in its own format at the
+// largest size that fits, else as JPEG (WebP has no Go encoder, and a large
+// photo saved as PNG may not fit at any size). The caller has checked w and h
+// against the decode budget.
+func downscale(data []byte, format string, w, h, maxSide int) (downscaled, error) {
 	src, _, err := decode(bytes.NewReader(data))
 	if err != nil {
-		return nil, fmt.Errorf("decode: %w", err)
+		return downscaled{}, fmt.Errorf("decode: %w", err)
 	}
 	var pal color.Palette
 	if p, ok := src.(*image.Paletted); ok {
@@ -372,16 +450,55 @@ func downscale(data []byte, format string, w, h int) ([]byte, error) {
 		draw.Draw(canvas, b, src, b.Min, draw.Src)
 		src = canvas
 	}
-	for _, limit := range fitLimits {
-		tw, th := targetSize(w, h, limit)
+	scaled := func(side int) (image.Image, bool) {
+		tw, th := targetSize(w, h, side)
+		if tw == w && th == h {
+			return src, false
+		}
 		dst := image.NewNRGBA(image.Rect(0, 0, tw, th))
 		draw.CatmullRom.Scale(dst, dst.Bounds(), src, src.Bounds(), draw.Src, nil)
-		out, err := encode(dst, format, pal)
-		if err != nil || out != nil {
-			return out, err
+		return dst, true
+	}
+
+	sides := fitSides(w, h, maxSide)
+	if format != "webp" {
+		for _, side := range sides {
+			img, resized := scaled(side)
+			if !resized && format != "jpeg" {
+				continue // a lossless re-encode at the same size is no smaller
+			}
+			out, err := encode(img, format, pal)
+			if err != nil {
+				return downscaled{}, err
+			}
+			if out != nil {
+				return downscaled{data: out, mimeType: "image/" + format}, nil
+			}
 		}
 	}
-	return nil, fmt.Errorf("still over %d bytes at %dpx", MaxEncodedBytes, fitLimits[len(fitLimits)-1])
+	if format != "jpeg" {
+		for _, side := range sides {
+			img, _ := scaled(side)
+			out, err := encode(onWhite(img), "jpeg", nil)
+			if err != nil {
+				return downscaled{}, err
+			}
+			if out != nil {
+				return downscaled{data: out, mimeType: "image/jpeg"}, nil
+			}
+		}
+	}
+	return downscaled{}, fmt.Errorf("still over %d bytes at %dpx", MaxEncodedBytes, sides[len(sides)-1])
+}
+
+// onWhite flattens img onto white, as JPEG has no transparency: without it a
+// transparent pixel would encode as black.
+func onWhite(img image.Image) image.Image {
+	b := img.Bounds()
+	dst := image.NewRGBA(b)
+	draw.Draw(dst, b, image.White, image.Point{}, draw.Src)
+	draw.Draw(dst, b, img, b.Min, draw.Over)
+	return dst
 }
 
 // encode writes img in format, returning nil when every encoding is over
