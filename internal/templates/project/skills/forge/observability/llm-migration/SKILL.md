@@ -1,0 +1,152 @@
+---
+name: observability/llm-migration
+description: Move LLM and agent observability to forge from Langfuse, Helicone, OpenLLMetry/Traceloop or OpenInference/Phoenix — forge obs init and the OTLP endpoint and token, per-source setup, what the ingest conventions table adds (OpenInference, OpenLLMetry, renamed gen_ai names), how to check normalisation is live on your env, what the AI hub, the estimated-cost dashboard and release-health AI findings show, dual-running beside the old tool, and what is not built yet (the Langfuse path alias, langfuse.* and Vercel ai.* mappings, content, scores, prompts, datasets).
+applies: any
+---
+
+# Moving LLM observability to forge
+
+A team that already traces its agents with Langfuse, OpenLLMetry (Traceloop) or OpenInference (Phoenix) does not rewrite anything to try forge. Those tools emit OpenTelemetry spans, forge's ingest is an OTLP endpoint, and the move is an endpoint, a token and a header. What forge adds beside the traces is the part the tracing tools do not own: the release that caused a regression, estimated cost per model, and a before/after verdict on every deploy. Sign-in is required; there is no anonymous path.
+
+Helicone is a different shape: a proxy you point your SDK's base URL at, not a span exporter. Teams leaving it (it is in maintenance mode) swap the proxy for instrumentation, which is the same step as the OpenInference and OpenLLMetry rows below.
+
+## What works today, and what does not
+
+Read this before promising a migration to anyone. It separates what ships in forge from what the hosted platform has switched on, because the second can lag the first.
+
+| Piece | State |
+|---|---|
+| `forge obs init`, the OTLP edge, ingest tokens, any language | Works. |
+| AI hub dashboards (runs, calls, tokens, errors, tools by model, provider, workflow, user) | Works, from spans that carry the `gen_ai.*` names (`observability/ai`). |
+| The conventions table (OpenInference, OpenLLMetry, renamed `gen_ai.*` names onto the canonical keys) | Built and tested in forge (`pkg/observe/genai/conventions`). Whether your env's gateway applies it yet is something you **check**, below: until `forge.ai.convention` shows on your spans, your original attributes are all there is. |
+| Estimated cost (the AI cost dashboard, priced from LiteLLM's table) | The table is built (`pkg/llmprice`). The dashboard is served only where your tenant has the price table loaded; where it does not, only reported cost shows. |
+| Release-health AI findings in `forge obs check` | Works, warn-only. |
+| Langfuse's OTLP path (`LANGFUSE_BASE_URL` pointed at forge) | **Not built.** Coming. Do not set it. |
+| `langfuse.*` and Vercel AI SDK `ai.*` attribute mappings | **Not built.** Coming; the table reads three conventions today. |
+| Prompt and completion content, scores, evaluators, datasets, prompt management | **Not built.** forge deliberately captures no content yet. |
+
+## Step 1: register the env and mint a token
+
+```bash
+forge login
+forge obs init prod            # prints the OTEL_* variables and a token, once
+forge obs init prod --json     # the same as a forge.obs.init/v1 document
+```
+
+It works in any repo and needs no forge.yaml: it writes `deploy/envs/prod.yaml` (commit it), asking first in a directory with no forge files (`--write-config` skips the question, `--no-write --project <name>` writes nothing). Set what it prints in the app's environment: `OTEL_EXPORTER_OTLP_ENDPOINT` (`https://otlp.reliantapi.com`), `OTEL_EXPORTER_OTLP_HEADERS` (`authorization=Bearer <token>`, a secret: store it in your secret manager, never the repo), `OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf`, and one `OTEL_SERVICE_NAME` per deployable. In `OTEL_RESOURCE_ATTRIBUTES` set `deployment.environment.name=<env>` (the env name you gave `init`) and `service.version=<git sha or tag>`: release health keys on `service.version`, and `langfuse.release` or `release` tags are not read. Tokens expire in 90 days at most; `forge obs tokens rotate <id> --grace 24h` rolls one without a gap. The per-language setup is `observability/monitoring-only`; this guide covers only what is specific to LLM tools.
+
+## Step 2: change the exporter, by what you use today
+
+**OpenInference (Phoenix, Arize).** Your instrumentors already write OpenTelemetry spans; only the exporter changes. Build the provider with the standard OTLP/HTTP exporter, which reads the variables above:
+
+```python
+from opentelemetry.sdk.resources import Resource
+from opentelemetry.sdk.trace import TracerProvider
+from opentelemetry.sdk.trace.export import BatchSpanProcessor
+from opentelemetry.exporter.otlp.proto.http.trace_exporter import OTLPSpanExporter
+from openinference.instrumentation.openai import OpenAIInstrumentor
+
+provider = TracerProvider(resource=Resource.create())   # reads OTEL_SERVICE_NAME and OTEL_RESOURCE_ATTRIBUTES
+provider.add_span_processor(BatchSpanProcessor(OTLPSpanExporter()))
+OpenAIInstrumentor().instrument(tracer_provider=provider)
+```
+
+Drop the Phoenix `register(...)` call and its endpoint variable. Set `OPENINFERENCE_HIDE_INPUTS=true` and `OPENINFERENCE_HIDE_OUTPUTS=true` (see "Keep content off").
+
+**OpenLLMetry (Traceloop).** `Traceloop.init` posts to `<api_endpoint>/v1/traces` over HTTP when the endpoint starts with `http`, with the headers you give it:
+
+```python
+Traceloop.init(app_name="checkout-agent", api_endpoint="https://otlp.reliantapi.com",
+               headers={"Authorization": f"Bearer {os.environ['FORGE_OTLP_TOKEN']}"})
+```
+
+`TRACELOOP_BASE_URL` and `TRACELOOP_HEADERS` do the same from the environment. Traceloop also ships its metrics to that endpoint with the same headers. Set `TRACELOOP_TRACE_CONTENT=false` (it defaults to true).
+
+**Langfuse SDK (v4 and later; Python v5, JS v6).** The SDK is OpenTelemetry under a thin layer, but it exports through its own processor, always to Langfuse's `/api/public/otel/v1/traces` with HTTP Basic auth. Pointing `LANGFUSE_BASE_URL` at forge does not work today, because forge's edge takes a bearer token and has no Langfuse path (the alias is the coming piece). What works now is leaving Langfuse as it is and adding a second span processor to the same provider: the SDK uses the already-registered global provider when there is one, so register yours first, then create `Langfuse()`; both receive every span. Be clear with the team about what that buys: spans Langfuse creates carry `langfuse.*` attributes, which the table does not map yet, so they appear as traces but not in the AI hub. Spans from an OpenInference, OpenLLMetry or GenAI instrumentor on the same provider carry the conventions below and do show. For the AI hub today, instrument with one of those or with `pkg/observe/genai` (Go, `observability/ai`) and keep Langfuse for what only it does.
+
+**Helicone.** Remove the proxy base URL and `Helicone-*` headers from the client, then instrument the client with an OpenInference or OpenLLMetry instrumentor as above. A property you sent as `Helicone-Property-*` becomes a span attribute you set yourself, and the user and session ids become `user.id` and `session.id` (OpenInference's `using_user` and `using_session`). forge is not a proxy; for hosted apps the Reliant LLM gateway is the keyless route (`llm`, `deploy/llm`), and it is not a Helicone-compatible API.
+
+**Vercel AI SDK.** Its `ai.*` span attributes are not mapped yet. Spans that also carry `gen_ai.*` show as they are.
+
+## What normalises at ingest
+
+One table in forge, `pkg/observe/genai/conventions` (`forge project libraries observe/genai/conventions`), compiled to OTTL for the collector. It is **additive**: it sets a canonical key only when the span lacks it, never overwrites or deletes, so your own queries over the original names keep working, and it stamps `forge.ai.convention` (`genai`, `openinference` or `openllmetry`) on each span it recognises. The rows below are single-attribute copies; a test in forge holds each against the table.
+
+| From | Becomes |
+|---|---|
+| `llm.model_name` | `gen_ai.request.model` |
+| `llm.response.model_name` | `gen_ai.response.model` |
+| `llm.token_count.prompt` | `gen_ai.usage.input_tokens` |
+| `llm.token_count.completion` | `gen_ai.usage.output_tokens` |
+| `llm.token_count.prompt_details.cache_read` | `gen_ai.usage.cache_read.input_tokens` |
+| `llm.cost.total` | `forge.ai.cost.usd` |
+| `session.id` | `gen_ai.conversation.id` |
+| `agent.name` | `gen_ai.agent.name` |
+| `tool.name` | `gen_ai.tool.name` |
+| `graph.node.id` | `forge.ai.node.id` |
+| `traceloop.workflow.name` | `forge.ai.workflow.name` |
+| `gen_ai.usage.prompt_tokens` | `gen_ai.usage.input_tokens` |
+| `gen_ai.usage.completion_tokens` | `gen_ai.usage.output_tokens` |
+| `gen_ai.system` | `gen_ai.provider.name` |
+
+Some mappings are conditional, so they are prose. `openinference.span.kind` becomes `gen_ai.operation.name`: `LLM` is `chat`, `EMBEDDING` is `embeddings`, `AGENT` is `invoke_agent`, `TOOL` is `execute_tool`; `CHAIN`, `RETRIEVER` and the other kinds have no GenAI operation and stay as they are. Traceloop's `llm.request.type` and `traceloop.span.kind` map the same way (`workflow`, `agent`, `tool`). An OpenLLMetry workflow's run id is its trace id. Generic keys (`session.id`, `agent.name`) are read only on a span already identified as that convention, so a browser span's `session.id` never becomes a conversation. A few OpenLLMetry association-property names are marked unverified in the table's source; read its notes before depending on them.
+
+Because it makes a span an AI span (`gen_ai.operation.name`), normalisation also keeps your LLM traces out of sampling: the gateway never drops them.
+
+## Check that it landed
+
+Send some traffic, then ask your env which conventions arrived and whether the table ran:
+
+```bash
+forge obs status prod          # is anything arriving
+forge obs query prod --since 1h --sql-file - <<'SQL'
+SELECT if(SpanAttributes['forge.ai.convention'] = '', '(not normalised)', SpanAttributes['forge.ai.convention']) AS convention,
+       count() AS spans
+FROM otel_traces
+WHERE Timestamp >= {from:DateTime64(9)} AND Timestamp < {to:DateTime64(9)}
+  AND (SpanAttributes['gen_ai.operation.name'] != '' OR SpanAttributes['openinference.span.kind'] != ''
+       OR SpanAttributes['traceloop.span.kind'] != '')
+GROUP BY convention ORDER BY spans DESC
+SQL
+```
+
+A row named `openinference`, `openllmetry` or `genai` means the gateway normalised those spans. If every row is `(not normalised)`, the table is not applied on your env yet: your spans arrive intact, and the hub shows those that already carry `gen_ai.*`. That is a platform rollout, not something wrong with your setup, so do not rename attributes in your code to work around it.
+
+## What you see
+
+The **AI** group of the console's dashboards fills in: AI overview, by workflow, models and providers, by user, errors and retries, tools (`observability/ai` has what each answers). Token totals and call counts appear as soon as spans carry usage. **Cost** is the cost your instrumentation reported (OpenInference's `llm.cost.total` becomes `forge.ai.cost.usd`) and otherwise an estimate: the AI cost dashboard prices a call from its token counts at LiteLLM's list rates (`pkg/llmprice`, the rates Reliant's own gateway bills with), labelled estimated. It applies base per-token rates with no tiers, a model it does not know has no cost rather than $0, and a call with no token counts is not priced (there is no tokenizer), so a Langfuse total computed from its own tokenizer can differ. It is not an invoice.
+
+For release health, `forge obs check prod --wait --json` judges each service's model and tool calls across a deploy, spans only, with three findings that warn unless `release_health.fail_on` names them: `ai_error_rate`, `ai_latency` (model-call p95) and `ai_tool_errors`. A service needs 50 calls in each window (`--threshold ai_min_calls=20` lowers it), and the after window counts only the judged `service.version`, which is why setting it matters. No scores or content go into the verdict.
+
+## Dual-run: compare before you switch
+
+An OpenTelemetry Collector in front of both backends sends every span to both, so the team compares without a cutover. This works for any instrumentation that exports plain OTLP (OpenInference, OpenLLMetry, GenAI instrumentors), not for the Langfuse SDK's own processor (above).
+
+```yaml
+exporters:
+  otlphttp/forge:
+    endpoint: https://otlp.reliantapi.com
+    headers: {authorization: "Bearer ${env:FORGE_OTLP_TOKEN}"}
+  otlphttp/langfuse:
+    endpoint: https://cloud.langfuse.com/api/public/otel   # your Langfuse base URL + /api/public/otel
+    headers:
+      Authorization: "Basic ${env:LANGFUSE_BASIC_AUTH}"      # base64 of public:secret
+      x-langfuse-ingestion-version: "4"
+service:
+  pipelines:
+    traces: {receivers: [otlp], exporters: [otlphttp/forge, otlphttp/langfuse]}
+```
+
+Point the app at the collector with `OTEL_EXPORTER_OTLP_ENDPOINT=http://<collector>:4318`. Then compare the same hour in both: call counts, input and output token sums by model, and error counts. Differences in cost are expected (above); differences in call or token counts are a mapping gap worth reporting. Retire the second exporter when the team trusts the first. Importing history from Langfuse is not supported.
+
+## Keep content off
+
+forge has no content capture yet: no storage, redaction or access control for prompts and completions, so do not send them. OpenInference and OpenLLMetry put message text on span attributes by default, which is why Step 2 sets `OPENINFERENCE_HIDE_INPUTS`, `OPENINFERENCE_HIDE_OUTPUTS` and `TRACELOOP_TRACE_CONTENT=false`. Turn them off at the source; the message-list attributes (`llm.input_messages.*`, `gen_ai.prompt.*`) are not mapped either. Opt-in capture with its own retention is planned, not built.
+
+## What has no equivalent yet
+
+Langfuse's scores and user feedback, LLM-as-judge evaluators, annotation queues, datasets and experiments, prompt management and its `get_prompt()`, and the playground are not in forge. forge will not emulate Langfuse's REST API; the plan maps `get_prompt` to a Change, `create_score` to a scoring helper and datasets to forge's evals model, none of which ships today. A team that depends on them keeps Langfuse for them during the dual-run, and adds forge for the deploy, cost and alert view.
+
+## Related
+
+`observability/ai` (the hub, the attribute contract, emitting spans from Go), `observability/monitoring-only` (per-language setup, tokens, receivers), `observability/check` (release health), `llm` (calling a model from a forge app), `adopt` (every way into forge for an existing repo).

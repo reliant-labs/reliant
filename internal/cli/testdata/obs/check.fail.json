@@ -1,0 +1,210 @@
+{
+  "schema": "forge.obs.check/v1",
+  "ok": false,
+  "exit_code": 1,
+  "error": "release v2 failed its health check: api: error rate 0.1% -\u003e 5.0%",
+  "scope": {
+    "env": "prod",
+    "backend": "cloud",
+    "env_id": "env-prod",
+    "from": "2026-10-22T11:25:00Z",
+    "to": "2026-10-22T11:55:00Z"
+  },
+  "query_mode": "structured",
+  "verdict": "FAIL",
+  "subject": {
+    "promotion_id": "promo-7",
+    "release": "v2",
+    "git_commit": "abc123",
+    "promoted_at": "2026-10-22T11:40:00Z",
+    "previous_release": "v1"
+  },
+  "windows": {
+    "before": {
+      "from": "2026-10-22T11:25:00Z",
+      "to": "2026-10-22T11:40:00Z"
+    },
+    "after": {
+      "from": "2026-10-22T11:40:00Z",
+      "to": "2026-10-22T11:55:00Z"
+    },
+    "after_complete": true
+  },
+  "services": [
+    {
+      "service": "api",
+      "before": {
+        "requests": 900,
+        "error_rate": 0.001,
+        "p50_ms": 0,
+        "p95_ms": 100,
+        "p99_ms": 0
+      },
+      "after": {
+        "requests": 1000,
+        "error_rate": 0.05,
+        "p50_ms": 0,
+        "p95_ms": 110,
+        "p99_ms": 0
+      },
+      "version_share": 1
+    }
+  ],
+  "findings": [
+    {
+      "code": "error_rate",
+      "service": "api",
+      "value": 0.049,
+      "threshold": 0.01,
+      "policy": "fail",
+      "message": "api: error rate 0.1% -\u003e 5.0%"
+    },
+    {
+      "code": "latency",
+      "service": "api",
+      "value": 2,
+      "threshold": 1.5,
+      "policy": "warn",
+      "message": "api: p95 doubled"
+    }
+  ],
+  "ai": [
+    {
+      "service": "api",
+      "before": {
+        "model": {
+          "calls": 0,
+          "errors": 0
+        },
+        "tool": {
+          "calls": 100,
+          "errors": 0
+        },
+        "model_p95_ms": 0
+      },
+      "after": {
+        "model": {
+          "calls": 0,
+          "errors": 0
+        },
+        "tool": {
+          "calls": 100,
+          "errors": 0
+        },
+        "model_p95_ms": 0
+      },
+      "after_version": "v2"
+    }
+  ],
+  "new_issues": [
+    {
+      "id": "ISS-7f3a",
+      "service": "api",
+      "title": "boom",
+      "events": 12,
+      "first_seen_at": "2026-10-22T11:41:00Z",
+      "first_version": "v2"
+    }
+  ],
+  "regressed_issues": [
+    {
+      "id": "ISS-1",
+      "title": "old",
+      "events": 4,
+      "regressed_at": "2026-10-22T11:42:00Z"
+    }
+  ],
+  "thresholds": [
+    {
+      "name": "min_requests",
+      "value": "50",
+      "source": "default"
+    },
+    {
+      "name": "ai_min_calls",
+      "value": "50",
+      "source": "default"
+    },
+    {
+      "name": "ai_max_error_rate_increase",
+      "value": "0.05",
+      "source": "default"
+    },
+    {
+      "name": "ai_min_errors",
+      "value": "5",
+      "source": "default"
+    },
+    {
+      "name": "ai_max_p95_ratio",
+      "value": "1.5",
+      "source": "default"
+    },
+    {
+      "name": "ai_tool_max_error_rate_increase",
+      "value": "0.1",
+      "source": "default"
+    },
+    {
+      "name": "inference_min_requests",
+      "value": "50",
+      "source": "default"
+    },
+    {
+      "name": "inference_max_ttft_p95_ratio",
+      "value": "1.5",
+      "source": "default"
+    },
+    {
+      "name": "inference_max_itl_p95_ratio",
+      "value": "1.5",
+      "source": "default"
+    },
+    {
+      "name": "inference_max_e2e_p95_ratio",
+      "value": "1.5",
+      "source": "default"
+    },
+    {
+      "name": "inference_max_error_rate_increase",
+      "value": "0.05",
+      "source": "default"
+    },
+    {
+      "name": "inference_min_errors",
+      "value": "5",
+      "source": "default"
+    },
+    {
+      "name": "inference_max_throughput_drop",
+      "value": "0.3",
+      "source": "default"
+    },
+    {
+      "name": "inference_max_kv_cache_usage",
+      "value": "0.9",
+      "source": "default"
+    },
+    {
+      "name": "fail_on",
+      "value": "error_rate,new_issue",
+      "source": "release_shape"
+    },
+    {
+      "name": "regressed_issue_min_events",
+      "value": "3",
+      "source": "default"
+    },
+    {
+      "name": "error_rate_min_errors",
+      "value": "10",
+      "source": "default"
+    }
+  ],
+  "suggested": [
+    "forge obs issue ISS-7f3a prod",
+    "forge obs issue ISS-1 prod",
+    "forge obs endpoints prod --sort errors"
+  ],
+  "version_share": 1
+}
