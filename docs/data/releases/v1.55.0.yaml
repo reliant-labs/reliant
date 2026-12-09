@@ -1,0 +1,13 @@
+version: "v1.55.0"
+date: "2026-12-09"
+title: "1 new feature and 1 other change"
+summary: "Every pull request merged since v1.54.1, grouped by its conventional-commit type."
+sections:
+  - title: "Added"
+    items:
+      - title: "web: restore a hosted database to a point in time"
+        description: "[#4324](https://github.com/reliant-labs/reliant/pull/4324)"
+  - title: "Changed"
+    items:
+      - title: "feat(web): restore a hosted database to a point in time (#4324)"
+        description: "[#4325](https://github.com/reliant-labs/reliant/pull/4325)"
