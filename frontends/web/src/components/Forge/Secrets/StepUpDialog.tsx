@@ -26,6 +26,7 @@ import { useEffect, useId, useState } from "react";
 import { AlertTriangle, Loader2, Lock, Mail } from "lucide-react";
 
 import Modal from "@/components/forge-ui/modal";
+import { StepUpPurpose } from "@/gen/controlplane/services/secret_store/v1/secret_store_pb";
 import { cn } from "@/lib/utils";
 import {
   STEP_UP_CODE_LENGTH,
@@ -65,7 +66,7 @@ export function StepUpPanel({ gate, env }: StepUpPanelProps) {
 
   return (
     <div className="space-y-5" data-testid="step-up" data-phase={state.phase}>
-      <Lead state={state} env={env} hasPendingWrite={gate.hasPendingWrite} now={now} />
+      <Lead state={state} env={env} hasPendingWrite={gate.hasPendingWrite} now={now} purpose={gate.purpose} />
 
       {(state.phase === "entering" || state.phase === "verifying") && (
         <form
@@ -136,13 +137,18 @@ function Lead({
   env,
   hasPendingWrite,
   now,
+  purpose,
 }: {
   state: StepUpState;
   env: string;
   hasPendingWrite: boolean;
   now: number;
+  purpose?: StepUpPurpose;
 }) {
   const code = codeOf(state);
+  if (purpose === StepUpPurpose.DATABASE_RESTORE && (state.phase === "failed" || state.phase === "intro" || (state.phase === "sending" && !code))) {
+    return <DatabaseRestoreLead state={state} env={env} hasPendingWrite={hasPendingWrite} />;
+  }
   if (state.phase === "failed") {
     return (
       <Inset icon={Lock} testId="step-up-failed">
@@ -165,7 +171,7 @@ function Lead({
     return (
       <p className="flex items-center gap-2 text-sm text-ink" data-testid="step-up-retrying">
         <Loader2 className="h-4 w-4 animate-spin text-ink-muted" aria-hidden="true" />
-        Confirmed. Saving your change…
+        {purpose === StepUpPurpose.DATABASE_RESTORE ? "Confirmed. Sending it…" : "Confirmed. Saving your change…"}
       </p>
     );
   }
@@ -206,6 +212,37 @@ function Lead({
       {hasPendingWrite && state.phase !== "expired" && state.phase !== "exhausted" && (
         <> Your change is saved as soon as the code is confirmed.</>
       )}
+    </Inset>
+  );
+}
+
+/**
+ * The lead for a database restore or discard: the code is asked for in every
+ * environment, protected or not, so it never says "is protected".
+ */
+function DatabaseRestoreLead({ state, env, hasPendingWrite }: { state: StepUpState; env: string; hasPendingWrite: boolean }) {
+  if (state.phase === "failed") {
+    return (
+      <Inset icon={Lock} testId="step-up-failed">
+        {state.reason === "forbidden" ? (
+          <>
+            Only an organization owner or admin can restore or discard a database in{" "}
+            <span className="font-mono text-ink">{env}</span>. Ask an admin to do it.
+          </>
+        ) : (
+          <>
+            This deployment cannot send confirmation codes, so databases in{" "}
+            <span className="font-mono text-ink">{env}</span> cannot be restored or discarded here. Nothing was changed.
+          </>
+        )}
+      </Inset>
+    );
+  }
+  return (
+    <Inset icon={Lock} testId="step-up-intro">
+      Restoring or discarding a database needs a one-time code, sent to the email on your account. Once you confirm, you can
+      restore and discard databases in <span className="font-mono text-ink">{env}</span> for 15 minutes.
+      {hasPendingWrite && " Nothing has been done yet — it will be once you confirm."}
     </Inset>
   );
 }

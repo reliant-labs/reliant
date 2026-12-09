@@ -116,6 +116,21 @@ describe("a database card's backups", () => {
     ]);
   });
 
+  it("shows what the backups occupy, as Usage lists it", async () => {
+    renderCard(() => ({ database: { ...HEALTHY.database, backupBytes: 52_428_800n, backupBytesMeasuredAt: ago(3 * HOUR) } }));
+    fireEvent.click(await screen.findByRole("button", { name: "Backup details" }));
+    const storage = screen.getByTestId("backup-storage");
+    expect(storage).toHaveTextContent("50 MB");
+    expect(storage).toHaveTextContent("Database backups in Usage");
+    expect(storage.getAttribute("title")).toMatch(/^Measured 3 hours ago/);
+  });
+
+  it("says backup storage is not measured yet when the control plane reports no size", async () => {
+    renderCard(() => HEALTHY);
+    fireEvent.click(await screen.findByRole("button", { name: "Backup details" }));
+    expect(screen.getByTestId("backups-panel-body")).toHaveTextContent("Backup storageNot measured yet");
+  });
+
   it("names broken archiving loudly", async () => {
     renderCard(() => ({ database: { ...HEALTHY.database, walArchivingHealthy: false, lastBackupError: "AccessDenied: storage.objects.create" } }));
     const summary = await screen.findByTestId("backups-summary");
