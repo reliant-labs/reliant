@@ -34,6 +34,8 @@ export interface RecFilters {
   severity?: string;
   category?: string;
   cluster?: string;
+  /** An env id (MlFinding.env), or "none" for findings whose cluster reports no single env. */
+  env?: string;
   /** "me", "none" (unassigned) or a user id. */
   assignee?: string;
   state: StateFilter;
@@ -62,6 +64,7 @@ export function parseFilter(raw: string | undefined): RecFilters {
     if (k === "sev" && SEVERITY_SLUGS[v] !== undefined) out.severity = v;
     if (k === "cat" && CATEGORY_SLUGS[v] !== undefined) out.category = v;
     if (k === "cluster") out.cluster = v;
+    if (k === "env") out.env = v;
     if (k === "who") out.assignee = v;
     if (k === "state" && STATE_FILTERS.includes(v as StateFilter)) out.state = v as StateFilter;
     if (k === "sort" && ["impact", "severity", "age"].includes(v)) out.sort = v as SortBy;
@@ -70,7 +73,7 @@ export function parseFilter(raw: string | undefined): RecFilters {
 }
 
 export function serializeFilter(f: RecFilters): string | undefined {
-  const parts = [f.severity && `sev=${f.severity}`, f.category && `cat=${f.category}`, f.cluster && `cluster=${f.cluster}`, f.assignee && `who=${f.assignee}`, f.state !== "active" && `state=${f.state}`, f.sort !== "impact" && `sort=${f.sort}`].filter(Boolean);
+  const parts = [f.severity && `sev=${f.severity}`, f.category && `cat=${f.category}`, f.cluster && `cluster=${f.cluster}`, f.env && `env=${f.env}`, f.assignee && `who=${f.assignee}`, f.state !== "active" && `state=${f.state}`, f.sort !== "impact" && `sort=${f.sort}`].filter(Boolean);
   return parts.length ? parts.join(";") : undefined;
 }
 
@@ -80,7 +83,7 @@ export const parseGroup = (raw: string | undefined): GroupBy => (raw === "severi
 export const needsClosed = (f: RecFilters) => f.state === "resolved" || f.state === "fixed" || f.state === "dismissed" || f.state === "all";
 
 /** How many filters are set (for "Clear filters · n"). */
-export const activeFilterCount = (f: RecFilters, q: string | undefined) => [f.severity, f.category, f.cluster, f.assignee, f.state !== "active" ? f.state : undefined, q].filter(Boolean).length;
+export const activeFilterCount = (f: RecFilters, q: string | undefined) => [f.severity, f.category, f.cluster, f.env, f.assignee, f.state !== "active" ? f.state : undefined, q].filter(Boolean).length;
 
 // ── Filtering and sorting ─────────────────────────────────────────────────────
 
@@ -111,6 +114,24 @@ export function assigneeMatches(x: MlFinding, filter: string | undefined, meId: 
   return x.assignee === filter;
 }
 
+/** Whether `x`'s env is what the filter asks: "none" (no single env) or one env id. */
+export function envMatches(x: Pick<MlFinding, "env">, filter: string | undefined): boolean {
+  if (!filter) return true;
+  return filter === "none" ? !x.env : x.env === filter;
+}
+
+/**
+ * The envs the findings name, sorted. Empty for a server older than
+ * MlFinding.env, whose findings carry none: the page then shows no env
+ * column and no env filter.
+ */
+export const findingEnvs = (findings: readonly Pick<MlFinding, "env">[]): string[] => [...new Set(findings.map((f) => f.env).filter(Boolean))].sort();
+
+/** An env as a person reads it: "<project>/<name>" when the org's environments name it, else its id. */
+export function envLabel(env: string, names: ReadonlyMap<string, string>): string {
+  return env ? (names.get(env) ?? env) : "no single env";
+}
+
 export function filterFindings(findings: readonly MlFinding[], f: RecFilters, q?: string, meId?: string): MlFinding[] {
   const needle = q?.trim().toLowerCase();
   return findings.filter(
@@ -120,6 +141,7 @@ export function filterFindings(findings: readonly MlFinding[], f: RecFilters, q?
       (!f.severity || x.severity === SEVERITY_SLUGS[f.severity]) &&
       (!f.category || x.category === CATEGORY_SLUGS[f.category]) &&
       (!f.cluster || x.clusterIds.includes(f.cluster)) &&
+      envMatches(x, f.env) &&
       (!needle || [x.title, x.summary, x.ruleId, ...x.subjects.map((s) => s.label || s.id)].some((t) => t.toLowerCase().includes(needle))),
   );
 }
@@ -220,6 +242,8 @@ export interface FindingGroup {
   gpuHoursPerDay: number;
   /** The Coverage category: drawn as one collapsed row until opened. */
   coverage?: boolean;
+  /** How many of its findings are critical (a folded coverage row still says so). */
+  critical: number;
 }
 
 function summarize(key: string, label: string, findings: MlFinding[], coverage?: boolean): FindingGroup {
@@ -230,6 +254,7 @@ function summarize(key: string, label: string, findings: MlFinding[], coverage?:
     usdPerDay: findings.reduce((a, f) => a + impactUsd(f), 0),
     gpuHoursPerDay: findings.reduce((a, f) => a + impactGpuHours(f), 0),
     coverage,
+    critical: findings.filter((f) => f.severity === MlFindingSeverity.CRITICAL).length,
   };
 }
 

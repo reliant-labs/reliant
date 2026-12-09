@@ -581,6 +581,7 @@ func (g *Graph) newWorkerChat() (*WorkerChat, error) {
 		Projects: g.Projectaccess(),
 		Updates:  g.chatUpdates(),
 		Backoff:  g.Providerbackoff(),
+		Writer:   g.Messagewrite(),
 	})
 }
 
@@ -1280,6 +1281,7 @@ func (g *Graph) newChat() (*chat.Service, error) {
 		Logger:           g.Log,
 		Config:           g.Cfg,
 		Repo:             rowreads.WithRepo(g.Database()),
+		Writer:           g.Messagewrite(),
 		TriggerReads:     store.NewTriggerEventExtStore(g.Database().ORM()),
 		Chats:            chataccess.NewFromORM(g.Database().ORM()),
 		Projects:         g.Projectaccess(),

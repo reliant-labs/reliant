@@ -40,7 +40,7 @@ import {
   rowRecord,
   rowValuesOf,
 } from "./dataLinks-model";
-import { DataError, DataLoading, DataNote } from "./DataStates";
+import { DataError, DataLoading, DataNote, DataWaking } from "./DataStates";
 import type { DataSearch } from "./dataUrl-model";
 import { useBrowseTable, useRelatedCount } from "./useDataBrowser";
 
@@ -130,6 +130,8 @@ export function RowPage({ env, database, table, tables, rowParam, access, gridHr
 
       {query.error ? (
         <DataError error={query.error} env={env.name} subject={name} onRetry={() => void query.refetch()} retrying={query.isFetching} testId="data-row-error" />
+      ) : !query.data && query.failureReason && dataBrowserErrorKind(query.failureReason) === "waking" ? (
+        <DataWaking failure={query.failureReason} subject="the database" testId="data-row-waking" />
       ) : !query.data ? (
         <Card padding="none">
           <DataLoading rows={6} testId="data-row-loading" label={`Loading ${title}`} />

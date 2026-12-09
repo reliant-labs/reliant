@@ -37,6 +37,7 @@ import {
 } from "../kit";
 import { armDeltaLabel, armMetricRows, armVerdict, byKey, ciScaleX, daysSince, deltaTone, fmtDelta, orderRevisions, relDelta, type ArmMetricRow } from "./inferenceModel";
 import { SeriesTile, useServingSeries } from "./parts";
+import { ChecksTable } from "./VerdictChecks";
 
 export function RevisionsTab({ d, events }: { d: GetMlInferenceServiceResponse; events: readonly MlEvent[] }) {
   const [search, setSearch] = useMlSearch();
@@ -124,6 +125,12 @@ function RevisionDetail({ rev, findingIds }: { rev: MlRevision; findingIds: read
                 ))}
               </tbody>
             </table>
+          )}
+          {(rev.checks?.length ?? 0) > 0 && (
+            <div className="space-y-1">
+              <h3 className="text-ui font-medium text-ink">Inference checks</h3>
+              <ChecksTable checks={rev.checks} testId="ml-inference-revision-checks" />
+            </div>
           )}
         </div>
       </Panel>

@@ -105,9 +105,12 @@ nodes:
                    && project.matches('^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$')
                    && at.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]+)?Z$')
              }))))))) }}
+
+  - id: select
+    type: compute
+    outputs:
       todo: >-
-        {{ cel.bind(ok, inputs.alerts.map(a, type(a.?labels.orValue(null)) == map ? string(a.labels.?issue_id.orValue('')) : '')
-                          .filter(id, id.matches('^[A-Za-z0-9][A-Za-z0-9-]{5,63}$')).distinct(),
+        {{ cel.bind(ok, nodes.plan.issues.filter(i, i.valid).map(i, i.issue_id).distinct(),
            ok.slice(0, math.least(size(ok), inputs.max_ingests))) }}
 
   - id: nothing
@@ -122,7 +125,7 @@ nodes:
   - id: ingest
     type: loop
     parallel: true
-    items: "{{ nodes.plan.todo.map(id, nodes.plan.issues.filter(i, i.valid && i.issue_id == id)[0]) }}"
+    items: "{{ nodes.select.todo.map(id, nodes.plan.issues.filter(i, i.valid && i.issue_id == id)[0]) }}"
     key: "{{ iter.item.issue_id }}"
     on_failure: continue
     inline:
@@ -194,16 +197,7 @@ nodes:
             quotes: >-
               {{ cel.bind(out, string(nodes.issue.?stdout.orValue('')),
                  cel.bind(d, size(out) > 0 && size(out) < 4000000 ? json.decode(out).orValue({}) : {},
-                 cel.bind(i, type(d) == map && type(d.?issue.orValue(null)) == map ? d.issue : {},
-                 cel.bind(evs, (type(d) == map && type(d.?latest_event.orValue(null)) == map ? [d.latest_event] : [])
-                               + (type(d) == map && type(d.?events.orValue(null)) == list ? d.events.filter(e, type(e) == map) : []),
-                 cel.bind(bugs, type(d) == map && type(d.?bug_reports.orValue(null)) == list ? d.bug_reports.filter(b, type(b) == map) : [],
-                 ([string(i.?title.orValue('')), string(i.?culprit.orValue('')), iter.item.title]
-                  + evs.map(e, string(e.?message.orValue('')))
-                  + evs.map(e, type(e.?attributes.orValue(null)) == map ? e.attributes.transformList(k, v, string(v)) : []).flatten()
-                  + bugs.map(b, [string(b.?title.orValue('')), string(b.?summary.orValue('')), string(b.?expected.orValue('')),
-                                 string(b.?actual.orValue('')), string(b.?evidence.orValue(''))]).flatten())
-                 .filter(q, q != '')))))) }}
+                 [d, iter.item.title])) }}
             telemetry: >-
               {{ cel.bind(out, string(nodes.issue.?stdout.orValue('')),
                  cel.bind(d, size(out) > 0 && size(out) < 4000000 ? json.decode(out).orValue({}) : {},
@@ -352,6 +346,7 @@ nodes:
                      '<runbook name="' + p.name + '" store="' + p.store + '" trust="' + p.trust + '">\n'
                      + (p.store == 'repo'
                          ? 'A REPO page (docs/runbooks in the repository). Never edit it here: what you learned about it goes to the hosted page `' + p.name + '-notes`, with these binds: ' + p.binds + ', and `' + p.name + '` in its links.'
+                         : size(p.content) > 6000 ? 'A HOSTED page too long to present completely (6000-rune edit limit). Do not edit it: the preview below is incomplete and replacements are refused.'
                          : 'A HOSTED page, ' + p.trust + '. An edit replaces its whole document, frontmatter included; the document below is its current revision.')
                      + (p.description != '' ? '\nDescription: ' + p.description : '')
                      + '\n\n' + (p.body != '' ? p.body : '(The page\'s text could not be read here.)')
@@ -492,6 +487,7 @@ nodes:
                          !name.matches('^[A-Za-z0-9][A-Za-z0-9._/-]{0,127}$') || name.contains('..') ? 'not a page name'
                        : size(repo) > 0 && size(hosted) == 0 ? 'a repo page changes only by a pull request; its learning goes to ' + name + '-notes'
                        : size(hosted) > 0 && hosted[0].revision_id == '' ? 'its current revision could not be read'
+                       : size(hosted) > 0 && size(hosted[0].content) > 6000 ? 'its current document exceeds the 6000-rune edit limit; no replacement is safe'
                        : !content.split('\n').exists(x, x.trim() in ['name: ' + name, 'name: "' + name + '"', "name: '" + name + "'"]) ? 'its frontmatter does not name it ' + name
                        : size(content) > 200000 ? 'it is too long'
                        : size(leaks) > 0 ? 'it repeats telemetry outside a telemetry block: ' + leaks.join('; ')
@@ -670,8 +666,8 @@ nodes:
     args:
       role: assistant
       content: >-
-        runbook ingest done: {{ size(nodes.plan.todo) }} resolved issue(s){{ size(nodes.plan.issues.filter(i, i.valid)) > size(nodes.plan.todo) ? ' (' + string(size(nodes.plan.issues.filter(i, i.valid)) - size(nodes.plan.todo)) + ' more over max_ingests, skipped)' : '' }};
-        {{ nodes.plan.todo.filter(id, id in nodes.ingest._results).map(id, id + ': ' + string(nodes.ingest._results[id].status)
+        runbook ingest done: {{ size(nodes.select.todo) }} resolved issue(s){{ size(nodes.plan.issues.filter(i, i.valid)) > size(nodes.select.todo) ? ' (' + string(size(nodes.plan.issues.filter(i, i.valid)) - size(nodes.select.todo)) + ' more over max_ingests, skipped)' : '' }};
+        {{ nodes.select.todo.filter(id, id in nodes.ingest._results).map(id, id + ': ' + string(nodes.ingest._results[id].status)
              + (size(nodes.ingest._results[id].written) > 0 ? ' (' + nodes.ingest._results[id].written.join(', ') + ')' : '')).join('; ') }}.
 
   - id: ended_failed
@@ -684,9 +680,11 @@ nodes:
 
 edges:
   - from: plan
+    default: select
+  - from: select
     cases:
       - to: [nothing]
-        condition: "size(nodes.plan.todo) == 0"
+        condition: "size(nodes.select.todo) == 0"
         label: nothing_usable
       - to: [ingest]
         condition: "true"

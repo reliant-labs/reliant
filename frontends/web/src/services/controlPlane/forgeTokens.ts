@@ -109,6 +109,16 @@ export const FORGE_TOKEN_SCOPE_GROUPS: readonly ForgeTokenScopeGroup[] = [
     ],
   },
   {
+    id: "runbooks",
+    title: "Runbooks",
+    description: "Every member may grant runbooks:read and runbooks:write; runbooks:review must be granted to you and requires a person, not a machine credential.",
+    scopes: [
+      { scope: "runbooks:read", label: "Read hosted runbook pages, revisions and their log" },
+      { scope: "runbooks:write", label: "Write, revert and archive hosted runbook pages (includes runbooks:read, never review)" },
+      { scope: "runbooks:review", label: "Mark a hosted runbook revision reviewed" },
+    ],
+  },
+  {
     id: "security",
     title: "Security",
     // forge pkg/accesstoken/scope.go ScopeVulnRead: an attack map, so neither

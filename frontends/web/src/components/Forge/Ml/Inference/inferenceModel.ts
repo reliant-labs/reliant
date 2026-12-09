@@ -12,6 +12,7 @@ import {
   MlSubjectKind,
   type MlArmMetric,
   type MlChangesComparison,
+  type MlInferenceCheck,
   type MlInferenceService,
   type MlRevision,
   type MlSeries,
@@ -21,7 +22,7 @@ import {
 import { subjectOfAlertLabels } from "@/services/controlPlane/ml/telemetry";
 
 import type { HeatmapRow, MlTone } from "../kit";
-import { has } from "../kit/format";
+import { fmtUnit, has } from "../kit/format";
 
 // ── Services list ─────────────────────────────────────────────────────────────
 
@@ -127,6 +128,65 @@ export function fmtDelta(ratio: number, digits?: number): string {
 export function deltaTone(d: Pick<MlSliDelta, "significant" | "regression">): MlTone {
   if (!d.significant) return "neutral";
   return d.regression ? "warning" : "success";
+}
+
+// ── Release-health checks ─────────────────────────────────────────────────────
+
+/**
+ * An inference check's status (forge pkg/releasehealth, judged per service by
+ * the control plane). not_evaluated (missing, thin or unreadable metrics) is
+ * neutral and says so: it is never drawn as a pass. A status this client does
+ * not know reads as itself, neutral.
+ */
+export function checkStatusOf(status: string): { label: string; tone: MlTone } {
+  switch (status) {
+    case "pass":
+      return { label: "Pass", tone: "success" };
+    case "warn":
+      return { label: "Warn", tone: "warning" };
+    case "fail":
+      return { label: "Fail", tone: "danger" };
+    case "not_evaluated":
+      return { label: "Not evaluated", tone: "neutral" };
+    default:
+      return { label: status || "Unknown", tone: "neutral" };
+  }
+}
+
+export interface ChecksSummary {
+  total: number;
+  pass: number;
+  warn: number;
+  fail: number;
+  notEvaluated: number;
+  /** Not evaluated, and the env's fail_on gates it: what keeps a verdict "not proven". */
+  gatingNotEvaluated: number;
+}
+
+export function checksSummary(checks: readonly Pick<MlInferenceCheck, "status" | "gating">[]): ChecksSummary {
+  const s: ChecksSummary = { total: checks.length, pass: 0, warn: 0, fail: 0, notEvaluated: 0, gatingNotEvaluated: 0 };
+  for (const c of checks) {
+    if (c.status === "pass") s.pass++;
+    else if (c.status === "warn") s.warn++;
+    else if (c.status === "fail") s.fail++;
+    else {
+      s.notEvaluated++;
+      if (c.gating) s.gatingNotEvaluated++;
+    }
+  }
+  return s;
+}
+
+/** "4 pass · 1 warn · 1 not evaluated (1 gating)", or "" with no check. */
+export function fmtChecksSummary(s: ChecksSummary): string {
+  const parts = [s.fail && `${s.fail} fail`, s.warn && `${s.warn} warn`, s.notEvaluated && `${s.notEvaluated} not evaluated${s.gatingNotEvaluated ? ` (${s.gatingNotEvaluated} gating)` : ""}`, s.pass && `${s.pass} pass`].filter(Boolean);
+  return parts.join(" · ");
+}
+
+/** The limit a check holds its after figure to: at least for throughput, at most for the rest; "—" when it was not set. */
+export function fmtCheckLimit(c: Pick<MlInferenceCheck, "code" | "threshold" | "unit">): string {
+  if (!has(c.threshold)) return "—";
+  return `${c.code === "inference_throughput" ? "≥" : "≤"} ${fmtUnit(c.threshold, c.unit)}`;
 }
 
 /** Live revisions first (most traffic first), then ended ones (newest first). */

@@ -222,6 +222,63 @@ const INPUT_COST_SHARE = 0.3;
 
 // ── Revisions ─────────────────────────────────────────────────────────────────
 
+/**
+ * One inference check of a revision's promotion, as the control plane judges
+ * it (forge pkg/releasehealth inference.go: latency limits 1.5× the before
+ * p95, error rate +5pt, throughput −30%, KV cache 90%). prod's env gates TTFT
+ * and error rate (fail_on); every other check is warn-only.
+ */
+interface CheckDef {
+  code: string;
+  label: string;
+  status: "pass" | "warn" | "fail" | "not_evaluated";
+  before: number;
+  after: number;
+  threshold: number;
+  unit: string;
+  gating: boolean;
+  detail: string;
+}
+
+const CHECK_LABELS: Record<string, [label: string, unit: string]> = {
+  inference_ttft: ["TTFT p95", "ms"],
+  inference_itl: ["Inter-token latency p95", "ms"],
+  inference_e2e_latency: ["End-to-end latency p95", "ms"],
+  inference_error_rate: ["Error rate", "ratio"],
+  inference_throughput: ["Throughput", "tokens/s"],
+  inference_kv_cache: ["KV-cache usage", "ratio"],
+};
+
+const check = (code: string, status: CheckDef["status"], before: number, after: number, threshold: number, detail: string, gating = false): CheckDef => {
+  const [label, unit] = CHECK_LABELS[code];
+  return { code, label, status, before, after, threshold, unit, gating, detail };
+};
+
+/** prod v1.8.3: TTFT +4% and errors flat (both gating, both within limits); vllm-1's afternoon KV saturation warns. */
+const PROD_CHECKS: readonly CheckDef[] = [
+  check("inference_ttft", "pass", 395, 411, 592.5, "395 ms → 411 ms (1.04×, limit 1.5×: 593 ms)", true),
+  check("inference_itl", "pass", 37.6, 38, 56.4, "37.6 ms → 38 ms (1.01×, limit 1.5×: 56 ms)"),
+  check("inference_e2e_latency", "pass", 4050, 4100, 6075, "4.05 s → 4.10 s (1.01×, limit 1.5×: 6.08 s)"),
+  check("inference_error_rate", "pass", 0.0021, 0.002, 0.0521, "0.21% → 0.20% (limit +5.0pt, with at least 5 errors; 61 of 30,412 requests finished in error)", true),
+  check("inference_throughput", "pass", 31.2, 30.9, 21.84, "31.2 → 30.9 tokens/s per request (limit −30%: 21.8)"),
+  check("inference_kv_cache", "warn", 0.84, 0.93, 0.9, "average 84% → 93% (limit 90%): vllm-1 saturates every afternoon; warn-only, fail_on does not gate inference_kv_cache"),
+];
+
+/** staging: synthetic traffic only, below inference_min_requests, so nothing is judged (TTFT is gating there too). */
+const THIN = "12 requests in the after window, below inference_min_requests (50)";
+const STAGING_CHECKS: readonly CheckDef[] = [
+  check("inference_ttft", "not_evaluated", 341, 298, 511.5, THIN, true),
+  check("inference_itl", "not_evaluated", 33, 31, 49.5, THIN),
+  check("inference_e2e_latency", "not_evaluated", 3110, 3020, 4665, THIN),
+  check("inference_error_rate", "not_evaluated", 0, 0, 0.05, THIN),
+  check("inference_throughput", "not_evaluated", 30.1, 32.4, 21.07, THIN),
+  check("inference_kv_cache", "not_evaluated", NaN, NaN, 0.9, "no vllm:kv_cache_usage_perc series in the after window"),
+];
+
+/** The reranker: Triton reports no vLLM metrics, so no inference check could be judged (warn-only for it). */
+const NO_VLLM = "no inference metrics: Triton reports no vllm: series";
+const RERANKER_CHECKS: readonly CheckDef[] = Object.keys(CHECK_LABELS).map((code) => check(code, "not_evaluated", NaN, NaN, code === "inference_kv_cache" ? 0.9 : NaN, NO_VLLM));
+
 interface RevisionDef {
   id: string;
   serviceId: string;
@@ -234,6 +291,10 @@ interface RevisionDef {
   share: number;
   verdict: MlReleaseVerdict;
   verdictDetail: string;
+  /** The control plane's inference checks of its promotion; none for a revision judged before it checked inference. */
+  checks?: readonly CheckDef[];
+  /** When the release-health verdict was reached (its after window closed). */
+  judgedAgo?: number;
   commit: string;
   fp8: boolean;
   spec: boolean;
@@ -250,7 +311,9 @@ const REVISION_DEFS: readonly RevisionDef[] = [
     endedAgo: null,
     share: 1 - CHANGES_FP8.trafficShare,
     verdict: MlReleaseVerdict.PASS,
-    verdictDetail: "obs check passed: TTFT p95 +4% (within the 10% budget), error rate and SLO attainment unchanged",
+    verdictDetail: `Passed the control plane's release health of prod's promotion of ${RELEASE_PROD}, judged for ${SERVICES.prod.name}: TTFT p95 +4% and error rate unchanged, both gating and within their limits; KV-cache usage warns at 93% (not gating)`,
+    checks: PROD_CHECKS,
+    judgedAgo: RELEASE_AGO - 15 * MINUTE,
     commit: "8c41f2e",
     fp8: false,
     spec: false,
@@ -310,7 +373,9 @@ const REVISION_DEFS: readonly RevisionDef[] = [
     endedAgo: null,
     share: 1,
     verdict: MlReleaseVerdict.NOT_PROVEN,
-    verdictDetail: "Too few requests in the after window to prove it (synthetic traffic only)",
+    verdictDetail: `Not proven by the control plane's release health of staging's promotion of ${RELEASE_STAGING}, judged for ${SERVICES.staging.name}: too few requests in the after window (synthetic traffic only), so the gating TTFT check was not evaluated`,
+    checks: STAGING_CHECKS,
+    judgedAgo: 3 * HOUR - 15 * MINUTE,
     commit: "8c41f2e",
     fp8: true,
     spec: true,
@@ -325,7 +390,9 @@ const REVISION_DEFS: readonly RevisionDef[] = [
     endedAgo: null,
     share: 1,
     verdict: MlReleaseVerdict.PASS,
-    verdictDetail: "obs check passed (latency and errors unchanged)",
+    verdictDetail: `Passed the control plane's release health of prod's promotion of ${RELEASE_PROD}, judged for ${SERVICES.reranker.name}: latency and errors unchanged on its spans; Triton reports no inference metrics, so its inference checks were not evaluated (warn-only for this service)`,
+    checks: RERANKER_CHECKS,
+    judgedAgo: 2 * DAY + 4 * HOUR - 15 * MINUTE,
     commit: "8c41f2e",
     fp8: false,
     spec: false,
@@ -701,6 +768,18 @@ export function serviceHeadline(id: string, now: Now) {
   return { def, rps, rpsNow, avgRps, replicas, gpus, usdPerHour, tokIn, tokOut, usdPerMillion, kv, busy, requests24h: avgRps * 86_400 };
 }
 
+/** The service's verdict is its current revision's: why, its checks, when it was judged and which promotion. */
+function serviceVerdict(def: ServiceDef, now: Now) {
+  const rev = revisionDef(def.revision);
+  if (!rev) return {};
+  return {
+    verdictDetail: rev.verdictDetail,
+    checks: (rev.checks ?? []).map((c) => ({ ...c })),
+    ...(rev.judgedAgo !== undefined ? { verdictCheckedAt: at(-rev.judgedAgo, now) } : {}),
+    verdictEvidence: { kind: MlSubjectKind.REVISION, id: rev.id, label: `${def.env} promotion of ${rev.release}` },
+  };
+}
+
 function serviceMessage(id: string, now: Now) {
   const h = serviceHeadline(id, now);
   const { def } = h;
@@ -750,6 +829,7 @@ function serviceMessage(id: string, now: Now) {
       byCategory: [{ category: MlCostCategory.PRODUCTIVE, gpuHours: gpuHours * h.busy, usd: gpuHours * h.busy * L4.usdPerGpuHour }, { category: MlCostCategory.IDLE_ALLOCATED, gpuHours: gpuHours * (1 - h.busy), usd: gpuHours * (1 - h.busy) * L4.usdPerGpuHour }],
     },
     verdict: def.verdict,
+    ...serviceVerdict(def, now),
     rpsSeries: { key: "serve.rps", label: "Requests/s", unit: "", axis: MlAxis.TIME, x: sx, y: sy, resolution: 15 * 60, collection: MlCollection.COLLECTED, subject: { kind: MlSubjectKind.INFERENCE_SERVICE, id: def.id, label: def.name } },
     comparing: def.comparing,
   };
@@ -795,6 +875,7 @@ function revisionMessage(r: RevisionDef, now: Now) {
     trafficShare: r.share,
     verdict: r.verdict,
     verdictDetail: r.verdictDetail,
+    checks: (r.checks ?? []).map((c) => ({ ...c })),
     deltas: (SLI_BEFORE_AFTER[r.id] ?? []).map((d) => ({ key: sliKey(d.label), ...d })),
     commit: r.commit,
   };

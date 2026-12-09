@@ -81,7 +81,9 @@ export interface LiveStateModel {
 /** The merge: every read into one row per thing the app runs, in the scope, worst first. */
 export function mergeLiveState({ envs, env, workloads, jobs, telemetry, hosted }: LiveStateInput): LiveStateModel {
   const rows: LiveStateRow[] = servicesRows({ workloads, jobs, telemetry, hosted, envs, env }).map((row) =>
-    row.type === "database" ? { ...row, tone: "neutral", statusNote: DATABASE_STATUS_NOTE } : row
+    // A database's live status is not read here, except why no instance runs
+    // (asleep, waking, held), which the deploy ledger reports.
+    row.type === "database" && !row.hold ? { ...row, tone: "neutral", statusNote: DATABASE_STATUS_NOTE } : row
   );
   return {
     rows,

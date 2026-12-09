@@ -2,8 +2,11 @@
 package builtin_test
 
 import (
+	"context"
 	"encoding/base64"
 	"encoding/json"
+	"os"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"testing"
@@ -12,6 +15,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/reliant-labs/reliant/internal/forgetest"
 	"github.com/reliant-labs/reliant/internal/untrusted"
 	wfcel "github.com/reliant-labs/reliant/internal/workflow/cel"
 	"github.com/reliant-labs/reliant/internal/workflow/model"
@@ -132,6 +136,110 @@ func ingestChain(t *testing.T, response map[string]any) ingestCtx {
 	c.evalNode(t, "draft")
 	c.evalNode(t, "writes")
 	return c
+}
+
+// Check the actual pinned CLI, not scenario mocks of a future contract.
+func TestRunbookIngest_PinnedForgeHostedContract(t *testing.T) {
+	forge := forgetest.Pinned(t)
+	dir := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "forge.yaml"), []byte("name: ingest-contract\n"), 0o600))
+	require.NoError(t, os.MkdirAll(filepath.Join(dir, "docs/runbooks"), 0o700))
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "docs/runbooks/cart.md"), []byte(ingestHostedDoc), 0o600))
+	for _, args := range [][]string{
+		{"resolve", "--issue", ingestIssueID, "--service", "web", "--env", "prod", "--json"},
+		{"show", "field-notes/web-cart", "--store", "repo", "--json"},
+	} {
+		cmd := forge.Command(context.Background(), append([]string{"runbook"}, args...)...)
+		cmd.Dir = dir
+		out, err := cmd.Output()
+		require.NoError(t, err)
+		var doc map[string]any
+		require.NoError(t, json.Unmarshal(out, &doc))
+		require.Contains(t, doc, "hosted")
+		require.Contains(t, doc["hosted"], "included")
+		if args[0] == "resolve" {
+			require.Contains(t, doc, "matches")
+		} else {
+			require.Contains(t, doc["page"], "body")
+			require.Contains(t, doc["page"], "store")
+		}
+	}
+	for verb, fields := range map[string][]string{
+		"resolve": {"hosted", "--issue", "--env", "--service"},
+		"show":    {"--store", "revision", "--json"},
+		"new":     {"--file", "--message", "--source-issue", "--source-pr", "--source-chat", "--agent-run", "--json"},
+		"edit":    {"--base", "--file", "--source-issue", "--agent-run", "--json"},
+	} {
+		out, err := forge.Command(context.Background(), "runbook", verb, "--help").CombinedOutput()
+		require.NoError(t, err, "%s: %s", verb, out)
+		for _, field := range fields {
+			assert.Contains(t, string(out), field, verb)
+		}
+	}
+}
+
+func TestRunbookIngest_InvalidRecordsDoNotConsumeCap(t *testing.T) {
+	doc := loadWorkflowYAML(t, "autopilot-runbook-ingest.yaml")
+	alerts := []any{}
+	for _, missing := range []string{"env", "project", "resolved_at"} {
+		a := ingestAlert("valid id but incomplete")
+		delete(a["labels"].(map[string]any), missing)
+		alerts = append(alerts, a)
+	}
+	alerts = append(alerts, ingestAlert("valid"))
+	ctx := &wfcel.EdgeEvalContext{Inputs: map[string]any{"alerts": alerts, "max_ingests": int64(1)}, Nodes: map[string]any{}}
+	issues, err := wfcel.EvaluateTemplate(mapAt(t, nodeByID(t, doc, "plan"), "outputs")["issues"].(string), ctx)
+	require.NoError(t, err)
+	ctx.Nodes["plan"] = map[string]any{"issues": issues}
+	todo, err := wfcel.EvaluateTemplate(mapAt(t, nodeByID(t, doc, "select"), "outputs")["todo"].(string), ctx)
+	require.NoError(t, err)
+	require.Equal(t, []any{ingestIssueID}, todo)
+	ctx.Nodes["select"] = map[string]any{"todo": todo}
+	items, err := wfcel.EvaluateTemplate(nodeByID(t, doc, "ingest")["items"].(string), ctx)
+	require.NoError(t, err)
+	require.Len(t, items, 1)
+}
+
+func TestRunbookIngest_AllTelemetryStringsAreGuarded(t *testing.T) {
+	for _, field := range []string{"file", "function", "url_path", "attribute-key"} {
+		t.Run(field, func(t *testing.T) {
+			c := ingestChain(t, map[string]any{"learned": true, "revisions": []any{map[string]any{
+				"name": "services/web-notes", "content": ingestPage("services/web-notes", forgedCommand),
+			}}})
+			d := map[string]any{"issue": map[string]any{"status": "resolved"}}
+			if field == "url_path" {
+				d["latest_event"] = map[string]any{field: forgedCommand}
+			} else if field == "attribute-key" {
+				d["events"] = []any{map[string]any{"attributes": map[string]any{forgedCommand: "x"}}}
+			} else {
+				d["frames"] = []any{map[string]any{field: forgedCommand}}
+			}
+			b, err := json.Marshal(d)
+			require.NoError(t, err)
+			c.nodes["issue"] = map[string]any{"exit_code": int64(0), "stdout": string(b)}
+			c.evalNode(t, "facts")
+			c.evalNode(t, "draft")
+			c.evalNode(t, "writes")
+			assert.Empty(t, c.nodes["writes"].(map[string]any)["accepted"])
+			assert.Contains(t, checked(t, c)["services/web-notes"]["problem"], "repeats telemetry")
+		})
+	}
+}
+
+func TestRunbookIngest_LongHostedPageCannotLoseItsTail(t *testing.T) {
+	c := ingestChain(t, map[string]any{"learned": true, "revisions": []any{map[string]any{
+		"name": "field-notes/web-cart", "content": ingestHostedDoc + "New advice.\n",
+	}}})
+	long := ingestHostedDoc + strings.Repeat("界", 6001) + "KEEP THIS TAIL"
+	shown, err := json.Marshal(map[string]any{"page": map[string]any{"name": "field-notes/web-cart", "revision": map[string]any{"id": "rev-1", "content": long}}})
+	require.NoError(t, err)
+	c.nodes["runbook_matches"] = map[string]any{"matches": []any{map[string]any{"name": "field-notes/web-cart", "store": "hosted"}}}
+	c.nodes["runbook_show"] = map[string]any{"stdout": string(shown) + "\n@@runbook-page-end@@"}
+	c.evalNode(t, "pages")
+	c.evalNode(t, "draft")
+	c.evalNode(t, "writes")
+	assert.Contains(t, checked(t, c)["field-notes/web-cart"]["problem"], "6000-rune edit limit")
+	assert.Empty(t, c.nodes["writes"].(map[string]any)["accepted"])
 }
 
 func ingestPage(name, body string) string {

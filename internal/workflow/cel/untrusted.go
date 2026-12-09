@@ -91,12 +91,26 @@ func celUntrustedFunctions() cel.EnvOption {
 		if !ok {
 			return types.NewErr("untrustedLeaks() requires a list of quotes, got %s", quotes.Type().TypeName())
 		}
-		qs := make([]string, 0, len(list))
-		for _, q := range list {
-			if s, ok := q.(string); ok {
-				qs = append(qs, s)
+		// Walk structured telemetry too: a new field must not silently bypass
+		// the guard just because the workflow did not enumerate its name.
+		var qs []string
+		var collect func(any)
+		collect = func(v any) {
+			switch v := v.(type) {
+			case string:
+				qs = append(qs, v)
+			case []any:
+				for _, item := range v {
+					collect(item)
+				}
+			case map[string]any:
+				for key, value := range v {
+					qs = append(qs, key)
+					collect(value)
+				}
 			}
 		}
+		collect(list)
 		found := untrusted.Leaks(d, b, qs)
 		if found == nil {
 			found = []string{}

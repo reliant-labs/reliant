@@ -16,4 +16,4 @@ events:
   - node: ingest.agent
     black_box: true
     output: {"completed": true, "model": "m", "response": {"learned": false, "summary": "nothing new", "revisions": [], "pr_urls": ["https://github.com/acme/app/pull/88", "javascript:alert(1)"]}}
-expect: {"outcome": "completed", "completed": ["ingest.learned_nothing", "summary"], "node_outputs": {"plan": {"todo": ["4f2a91c0-1b2c-4d5e-8f90-a1b2c3d4e5f6"]}}}
+expect: {"outcome": "completed", "completed": ["ingest.learned_nothing", "summary"], "node_outputs": {"select": {"todo": ["4f2a91c0-1b2c-4d5e-8f90-a1b2c3d4e5f6"]}}}
