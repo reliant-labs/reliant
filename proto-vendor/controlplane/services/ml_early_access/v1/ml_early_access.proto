@@ -2606,6 +2606,21 @@ message MlInferenceService {
   MlSeries rps_series = 39;
   // A Changes comparison is running on it.
   bool comparing = 40;
+  // The inference checks of the current revision's promotion, as judged for
+  // this service: one per inference finding code, in forge's order. Empty when
+  // no judgement covers the promotion yet.
+  repeated MlInferenceCheck checks = 41;
+  // Why verdict is what it is, and what judged it: the control plane's
+  // release-health judgement of this service, or (before one exists) the
+  // environment's recorded `forge obs check`, which judges the whole
+  // environment. Empty when verdict is unset.
+  string verdict_detail = 42;
+  // When the verdict was reached. Unset when verdict is unset or the evidence
+  // records no time.
+  google.protobuf.Timestamp verdict_checked_at = 43;
+  // What the verdict judged: the current revision (the env's promotion of
+  // the release).
+  MlSubject verdict_evidence = 44;
   // Deprecated: fields of the first early-access shape, kept for wire compatibility.
   string environment = 3 [deprecated = true];
   string model_digest = 7 [deprecated = true];
@@ -2664,6 +2679,38 @@ message MlRevision {
   string verdict_detail = 10;
   repeated MlSliDelta deltas = 11;
   string commit = 12;
+  // The revision's inference checks (MlInferenceService.checks).
+  repeated MlInferenceCheck checks = 13;
+}
+
+// One inference SLI check of a service's promotion (forge pkg/releasehealth
+// inference.go): the window after the promotion against the window before
+// it, in the same environment.
+message MlInferenceCheck {
+  // The forge finding code: "inference_ttft", "inference_itl",
+  // "inference_e2e_latency", "inference_error_rate", "inference_throughput",
+  // "inference_kv_cache".
+  string code = 1;
+  // "TTFT p95", "Inter-token latency p95", ...
+  string label = 2;
+  // "pass", "warn", "fail" or "not_evaluated". A check whose metrics were
+  // missing, thin (below inference_min_requests) or unreadable is
+  // not_evaluated, never pass.
+  string status = 3;
+  // The figure before and after the promotion; NaN when not collected.
+  double before = 4;
+  double after = 5;
+  // The limit the after figure is held to, in unit: at most this for
+  // latency, error ratio and KV-cache usage, at least this for throughput.
+  // NaN when it depends on a before figure that was not collected.
+  double threshold = 6;
+  // "ms", "ratio" or "tokens/s".
+  string unit = 7;
+  // The env's fail_on gates it for this service: only a gating check can
+  // fail the verdict, and a gating check not evaluated leaves it not proven.
+  bool gating = 8;
+  // The finding's message, the comparison made, or why it was not evaluated.
+  string detail = 9;
 }
 
 message MlReplica {

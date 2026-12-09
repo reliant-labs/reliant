@@ -1167,6 +1167,24 @@ const (
 	// a11y_max_score_drop, or a new critical axe violation appeared. Warns
 	// unless fail_on lists a11y_regressed.
 	ReleaseFindingCode_RELEASE_FINDING_CODE_A11Y_REGRESSED ReleaseFindingCode = 11
+	// The inference findings (forge pkg/releasehealth inference.go), judged per
+	// service from its inference server's scraped metrics. Each warns unless
+	// fail_on lists it. Time to first token p95 grew by more than
+	// inference_max_ttft_p95_ratio.
+	ReleaseFindingCode_RELEASE_FINDING_CODE_INFERENCE_TTFT ReleaseFindingCode = 12
+	// Inter-token latency p95 grew by more than inference_max_itl_p95_ratio.
+	ReleaseFindingCode_RELEASE_FINDING_CODE_INFERENCE_ITL ReleaseFindingCode = 13
+	// End-to-end request latency p95 grew by more than
+	// inference_max_e2e_p95_ratio.
+	ReleaseFindingCode_RELEASE_FINDING_CODE_INFERENCE_E2E_LATENCY ReleaseFindingCode = 14
+	// The share of finished requests that finished in error rose by more than
+	// inference_max_error_rate_increase.
+	ReleaseFindingCode_RELEASE_FINDING_CODE_INFERENCE_ERROR_RATE ReleaseFindingCode = 15
+	// Generated tokens per second of request time dropped by more than
+	// inference_max_throughput_drop.
+	ReleaseFindingCode_RELEASE_FINDING_CODE_INFERENCE_THROUGHPUT ReleaseFindingCode = 16
+	// The average KV-cache usage rose above inference_max_kv_cache_usage.
+	ReleaseFindingCode_RELEASE_FINDING_CODE_INFERENCE_KV_CACHE ReleaseFindingCode = 17
 )
 
 // Enum value maps for ReleaseFindingCode.
@@ -1184,6 +1202,12 @@ var (
 		9:  "RELEASE_FINDING_CODE_BROWSER_PAGE_LOAD",
 		10: "RELEASE_FINDING_CODE_SEO_REGRESSED",
 		11: "RELEASE_FINDING_CODE_A11Y_REGRESSED",
+		12: "RELEASE_FINDING_CODE_INFERENCE_TTFT",
+		13: "RELEASE_FINDING_CODE_INFERENCE_ITL",
+		14: "RELEASE_FINDING_CODE_INFERENCE_E2E_LATENCY",
+		15: "RELEASE_FINDING_CODE_INFERENCE_ERROR_RATE",
+		16: "RELEASE_FINDING_CODE_INFERENCE_THROUGHPUT",
+		17: "RELEASE_FINDING_CODE_INFERENCE_KV_CACHE",
 	}
 	ReleaseFindingCode_value = map[string]int32{
 		"RELEASE_FINDING_CODE_UNSPECIFIED":             0,
@@ -1198,6 +1222,12 @@ var (
 		"RELEASE_FINDING_CODE_BROWSER_PAGE_LOAD":       9,
 		"RELEASE_FINDING_CODE_SEO_REGRESSED":           10,
 		"RELEASE_FINDING_CODE_A11Y_REGRESSED":          11,
+		"RELEASE_FINDING_CODE_INFERENCE_TTFT":          12,
+		"RELEASE_FINDING_CODE_INFERENCE_ITL":           13,
+		"RELEASE_FINDING_CODE_INFERENCE_E2E_LATENCY":   14,
+		"RELEASE_FINDING_CODE_INFERENCE_ERROR_RATE":    15,
+		"RELEASE_FINDING_CODE_INFERENCE_THROUGHPUT":    16,
+		"RELEASE_FINDING_CODE_INFERENCE_KV_CACHE":      17,
 	}
 )
 
@@ -11377,7 +11407,13 @@ type ServiceHealthDelta struct {
 	// The frontend's own browser telemetry (RUM) over both windows, judged
 	// beside the server figures or alone. Unset when the service sent none, and
 	// from an older server, which never read it.
-	Browser       *BrowserHealthDelta `protobuf:"bytes,6,opt,name=browser,proto3" json:"browser,omitempty"`
+	Browser *BrowserHealthDelta `protobuf:"bytes,6,opt,name=browser,proto3" json:"browser,omitempty"`
+	// The service's inference-server figures (vLLM's scraped metrics, forge
+	// pkg/obsquery InferenceMetrics) over both windows: what the inference
+	// findings judge. Unset for a service that reported none, and from an older
+	// server, which never read them. A service that reported inference metrics
+	// and no request telemetry has signal "inference" and no before or after.
+	Inference     *InferenceHealthDelta `protobuf:"bytes,7,opt,name=inference,proto3" json:"inference,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -11454,6 +11490,224 @@ func (x *ServiceHealthDelta) GetBrowser() *BrowserHealthDelta {
 	return nil
 }
 
+func (x *ServiceHealthDelta) GetInference() *InferenceHealthDelta {
+	if x != nil {
+		return x.Inference
+	}
+	return nil
+}
+
+// InferenceHealthDelta is one inference service's figures before and after
+// the promotion (forge pkg/releasehealth InferenceHealth). Comparative
+// findings on them need inference_min_requests requests in both windows.
+type InferenceHealthDelta struct {
+	state  protoimpl.MessageState `protogen:"open.v1"`
+	Before *InferenceWindowStats  `protobuf:"bytes,1,opt,name=before,proto3" json:"before,omitempty"`
+	After  *InferenceWindowStats  `protobuf:"bytes,2,opt,name=after,proto3" json:"after,omitempty"`
+	// The service.version the after figures are restricted to; empty is every
+	// version's. When the promotion names a release, the service is judged only
+	// when this is that release.
+	AfterVersion string `protobuf:"bytes,3,opt,name=after_version,json=afterVersion,proto3" json:"after_version,omitempty"`
+	// The stored metric names the figures were read from.
+	Metrics       []string `protobuf:"bytes,4,rep,name=metrics,proto3" json:"metrics,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *InferenceHealthDelta) Reset() {
+	*x = InferenceHealthDelta{}
+	mi := &file_services_observability_v1_observability_proto_msgTypes[102]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *InferenceHealthDelta) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*InferenceHealthDelta) ProtoMessage() {}
+
+func (x *InferenceHealthDelta) ProtoReflect() protoreflect.Message {
+	mi := &file_services_observability_v1_observability_proto_msgTypes[102]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use InferenceHealthDelta.ProtoReflect.Descriptor instead.
+func (*InferenceHealthDelta) Descriptor() ([]byte, []int) {
+	return file_services_observability_v1_observability_proto_rawDescGZIP(), []int{102}
+}
+
+func (x *InferenceHealthDelta) GetBefore() *InferenceWindowStats {
+	if x != nil {
+		return x.Before
+	}
+	return nil
+}
+
+func (x *InferenceHealthDelta) GetAfter() *InferenceWindowStats {
+	if x != nil {
+		return x.After
+	}
+	return nil
+}
+
+func (x *InferenceHealthDelta) GetAfterVersion() string {
+	if x != nil {
+		return x.AfterVersion
+	}
+	return ""
+}
+
+func (x *InferenceHealthDelta) GetMetrics() []string {
+	if x != nil {
+		return x.Metrics
+	}
+	return nil
+}
+
+// InferenceWindowStats are one inference service's figures over one window.
+type InferenceWindowStats struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Completed requests (e2e latency observations).
+	Requests int64 `protobuf:"varint,1,opt,name=requests,proto3" json:"requests,omitempty"`
+	// Requests the finished counter counted, and how many of them finished in
+	// error.
+	Finished int64 `protobuf:"varint,2,opt,name=finished,proto3" json:"finished,omitempty"`
+	Errors   int64 `protobuf:"varint,3,opt,name=errors,proto3" json:"errors,omitempty"`
+	// errors over finished, 0..1; 0 with none finished.
+	ErrorRate float64 `protobuf:"fixed64,4,opt,name=error_rate,json=errorRate,proto3" json:"error_rate,omitempty"`
+	// p95s in milliseconds; 0 when the metric is absent (see present).
+	TtftP95Ms float64 `protobuf:"fixed64,5,opt,name=ttft_p95_ms,json=ttftP95Ms,proto3" json:"ttft_p95_ms,omitempty"`
+	ItlP95Ms  float64 `protobuf:"fixed64,6,opt,name=itl_p95_ms,json=itlP95Ms,proto3" json:"itl_p95_ms,omitempty"`
+	E2EP95Ms  float64 `protobuf:"fixed64,7,opt,name=e2e_p95_ms,json=e2eP95Ms,proto3" json:"e2e_p95_ms,omitempty"`
+	// Generated tokens per second of request time; 0 when unknown.
+	TokensPerSecond float64 `protobuf:"fixed64,8,opt,name=tokens_per_second,json=tokensPerSecond,proto3" json:"tokens_per_second,omitempty"`
+	// Average KV-cache usage, 0..1; NaN when absent.
+	KvCacheUsage float64 `protobuf:"fixed64,9,opt,name=kv_cache_usage,json=kvCacheUsage,proto3" json:"kv_cache_usage,omitempty"`
+	// The inference finding codes whose metric series were all present in the
+	// window: a code not listed had no evidence and was not judged.
+	Present []string `protobuf:"bytes,10,rep,name=present,proto3" json:"present,omitempty"`
+	// By finding code, why that finding's series could not be read in this
+	// window (the read was refused, timed out or failed).
+	Unread        map[string]string `protobuf:"bytes,11,rep,name=unread,proto3" json:"unread,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *InferenceWindowStats) Reset() {
+	*x = InferenceWindowStats{}
+	mi := &file_services_observability_v1_observability_proto_msgTypes[103]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *InferenceWindowStats) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*InferenceWindowStats) ProtoMessage() {}
+
+func (x *InferenceWindowStats) ProtoReflect() protoreflect.Message {
+	mi := &file_services_observability_v1_observability_proto_msgTypes[103]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use InferenceWindowStats.ProtoReflect.Descriptor instead.
+func (*InferenceWindowStats) Descriptor() ([]byte, []int) {
+	return file_services_observability_v1_observability_proto_rawDescGZIP(), []int{103}
+}
+
+func (x *InferenceWindowStats) GetRequests() int64 {
+	if x != nil {
+		return x.Requests
+	}
+	return 0
+}
+
+func (x *InferenceWindowStats) GetFinished() int64 {
+	if x != nil {
+		return x.Finished
+	}
+	return 0
+}
+
+func (x *InferenceWindowStats) GetErrors() int64 {
+	if x != nil {
+		return x.Errors
+	}
+	return 0
+}
+
+func (x *InferenceWindowStats) GetErrorRate() float64 {
+	if x != nil {
+		return x.ErrorRate
+	}
+	return 0
+}
+
+func (x *InferenceWindowStats) GetTtftP95Ms() float64 {
+	if x != nil {
+		return x.TtftP95Ms
+	}
+	return 0
+}
+
+func (x *InferenceWindowStats) GetItlP95Ms() float64 {
+	if x != nil {
+		return x.ItlP95Ms
+	}
+	return 0
+}
+
+func (x *InferenceWindowStats) GetE2EP95Ms() float64 {
+	if x != nil {
+		return x.E2EP95Ms
+	}
+	return 0
+}
+
+func (x *InferenceWindowStats) GetTokensPerSecond() float64 {
+	if x != nil {
+		return x.TokensPerSecond
+	}
+	return 0
+}
+
+func (x *InferenceWindowStats) GetKvCacheUsage() float64 {
+	if x != nil {
+		return x.KvCacheUsage
+	}
+	return 0
+}
+
+func (x *InferenceWindowStats) GetPresent() []string {
+	if x != nil {
+		return x.Present
+	}
+	return nil
+}
+
+func (x *InferenceWindowStats) GetUnread() map[string]string {
+	if x != nil {
+		return x.Unread
+	}
+	return nil
+}
+
 type ServiceWindowStats struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Requests      int64                  `protobuf:"varint,1,opt,name=requests,proto3" json:"requests,omitempty"`
@@ -11467,7 +11721,7 @@ type ServiceWindowStats struct {
 
 func (x *ServiceWindowStats) Reset() {
 	*x = ServiceWindowStats{}
-	mi := &file_services_observability_v1_observability_proto_msgTypes[102]
+	mi := &file_services_observability_v1_observability_proto_msgTypes[104]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11479,7 +11733,7 @@ func (x *ServiceWindowStats) String() string {
 func (*ServiceWindowStats) ProtoMessage() {}
 
 func (x *ServiceWindowStats) ProtoReflect() protoreflect.Message {
-	mi := &file_services_observability_v1_observability_proto_msgTypes[102]
+	mi := &file_services_observability_v1_observability_proto_msgTypes[104]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11492,7 +11746,7 @@ func (x *ServiceWindowStats) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ServiceWindowStats.ProtoReflect.Descriptor instead.
 func (*ServiceWindowStats) Descriptor() ([]byte, []int) {
-	return file_services_observability_v1_observability_proto_rawDescGZIP(), []int{102}
+	return file_services_observability_v1_observability_proto_rawDescGZIP(), []int{104}
 }
 
 func (x *ServiceWindowStats) GetRequests() int64 {
@@ -11542,7 +11796,7 @@ type BrowserHealthDelta struct {
 
 func (x *BrowserHealthDelta) Reset() {
 	*x = BrowserHealthDelta{}
-	mi := &file_services_observability_v1_observability_proto_msgTypes[103]
+	mi := &file_services_observability_v1_observability_proto_msgTypes[105]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11554,7 +11808,7 @@ func (x *BrowserHealthDelta) String() string {
 func (*BrowserHealthDelta) ProtoMessage() {}
 
 func (x *BrowserHealthDelta) ProtoReflect() protoreflect.Message {
-	mi := &file_services_observability_v1_observability_proto_msgTypes[103]
+	mi := &file_services_observability_v1_observability_proto_msgTypes[105]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11567,7 +11821,7 @@ func (x *BrowserHealthDelta) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BrowserHealthDelta.ProtoReflect.Descriptor instead.
 func (*BrowserHealthDelta) Descriptor() ([]byte, []int) {
-	return file_services_observability_v1_observability_proto_rawDescGZIP(), []int{103}
+	return file_services_observability_v1_observability_proto_rawDescGZIP(), []int{105}
 }
 
 func (x *BrowserHealthDelta) GetBefore() *BrowserWindowStats {
@@ -11608,7 +11862,7 @@ type BrowserWindowStats struct {
 
 func (x *BrowserWindowStats) Reset() {
 	*x = BrowserWindowStats{}
-	mi := &file_services_observability_v1_observability_proto_msgTypes[104]
+	mi := &file_services_observability_v1_observability_proto_msgTypes[106]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11620,7 +11874,7 @@ func (x *BrowserWindowStats) String() string {
 func (*BrowserWindowStats) ProtoMessage() {}
 
 func (x *BrowserWindowStats) ProtoReflect() protoreflect.Message {
-	mi := &file_services_observability_v1_observability_proto_msgTypes[104]
+	mi := &file_services_observability_v1_observability_proto_msgTypes[106]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11633,7 +11887,7 @@ func (x *BrowserWindowStats) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BrowserWindowStats.ProtoReflect.Descriptor instead.
 func (*BrowserWindowStats) Descriptor() ([]byte, []int) {
-	return file_services_observability_v1_observability_proto_rawDescGZIP(), []int{104}
+	return file_services_observability_v1_observability_proto_rawDescGZIP(), []int{106}
 }
 
 func (x *BrowserWindowStats) GetPageViews() int64 {
@@ -11693,7 +11947,7 @@ type ReleaseAlertRef struct {
 
 func (x *ReleaseAlertRef) Reset() {
 	*x = ReleaseAlertRef{}
-	mi := &file_services_observability_v1_observability_proto_msgTypes[105]
+	mi := &file_services_observability_v1_observability_proto_msgTypes[107]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11705,7 +11959,7 @@ func (x *ReleaseAlertRef) String() string {
 func (*ReleaseAlertRef) ProtoMessage() {}
 
 func (x *ReleaseAlertRef) ProtoReflect() protoreflect.Message {
-	mi := &file_services_observability_v1_observability_proto_msgTypes[105]
+	mi := &file_services_observability_v1_observability_proto_msgTypes[107]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11718,7 +11972,7 @@ func (x *ReleaseAlertRef) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReleaseAlertRef.ProtoReflect.Descriptor instead.
 func (*ReleaseAlertRef) Descriptor() ([]byte, []int) {
-	return file_services_observability_v1_observability_proto_rawDescGZIP(), []int{105}
+	return file_services_observability_v1_observability_proto_rawDescGZIP(), []int{107}
 }
 
 func (x *ReleaseAlertRef) GetRule() string {
@@ -11769,7 +12023,7 @@ type WorkloadFinding struct {
 
 func (x *WorkloadFinding) Reset() {
 	*x = WorkloadFinding{}
-	mi := &file_services_observability_v1_observability_proto_msgTypes[106]
+	mi := &file_services_observability_v1_observability_proto_msgTypes[108]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11781,7 +12035,7 @@ func (x *WorkloadFinding) String() string {
 func (*WorkloadFinding) ProtoMessage() {}
 
 func (x *WorkloadFinding) ProtoReflect() protoreflect.Message {
-	mi := &file_services_observability_v1_observability_proto_msgTypes[106]
+	mi := &file_services_observability_v1_observability_proto_msgTypes[108]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11794,7 +12048,7 @@ func (x *WorkloadFinding) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WorkloadFinding.ProtoReflect.Descriptor instead.
 func (*WorkloadFinding) Descriptor() ([]byte, []int) {
-	return file_services_observability_v1_observability_proto_rawDescGZIP(), []int{106}
+	return file_services_observability_v1_observability_proto_rawDescGZIP(), []int{108}
 }
 
 func (x *WorkloadFinding) GetWorkload() string {
@@ -11842,7 +12096,7 @@ type ReleaseFinding struct {
 
 func (x *ReleaseFinding) Reset() {
 	*x = ReleaseFinding{}
-	mi := &file_services_observability_v1_observability_proto_msgTypes[107]
+	mi := &file_services_observability_v1_observability_proto_msgTypes[109]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11854,7 +12108,7 @@ func (x *ReleaseFinding) String() string {
 func (*ReleaseFinding) ProtoMessage() {}
 
 func (x *ReleaseFinding) ProtoReflect() protoreflect.Message {
-	mi := &file_services_observability_v1_observability_proto_msgTypes[107]
+	mi := &file_services_observability_v1_observability_proto_msgTypes[109]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11867,7 +12121,7 @@ func (x *ReleaseFinding) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReleaseFinding.ProtoReflect.Descriptor instead.
 func (*ReleaseFinding) Descriptor() ([]byte, []int) {
-	return file_services_observability_v1_observability_proto_rawDescGZIP(), []int{107}
+	return file_services_observability_v1_observability_proto_rawDescGZIP(), []int{109}
 }
 
 func (x *ReleaseFinding) GetCode() ReleaseFindingCode {
@@ -11931,7 +12185,7 @@ type EffectiveThreshold struct {
 
 func (x *EffectiveThreshold) Reset() {
 	*x = EffectiveThreshold{}
-	mi := &file_services_observability_v1_observability_proto_msgTypes[108]
+	mi := &file_services_observability_v1_observability_proto_msgTypes[110]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11943,7 +12197,7 @@ func (x *EffectiveThreshold) String() string {
 func (*EffectiveThreshold) ProtoMessage() {}
 
 func (x *EffectiveThreshold) ProtoReflect() protoreflect.Message {
-	mi := &file_services_observability_v1_observability_proto_msgTypes[108]
+	mi := &file_services_observability_v1_observability_proto_msgTypes[110]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11956,7 +12210,7 @@ func (x *EffectiveThreshold) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EffectiveThreshold.ProtoReflect.Descriptor instead.
 func (*EffectiveThreshold) Descriptor() ([]byte, []int) {
-	return file_services_observability_v1_observability_proto_rawDescGZIP(), []int{108}
+	return file_services_observability_v1_observability_proto_rawDescGZIP(), []int{110}
 }
 
 func (x *EffectiveThreshold) GetName() string {
@@ -11997,7 +12251,7 @@ type ListFrontendReplayRequest struct {
 
 func (x *ListFrontendReplayRequest) Reset() {
 	*x = ListFrontendReplayRequest{}
-	mi := &file_services_observability_v1_observability_proto_msgTypes[109]
+	mi := &file_services_observability_v1_observability_proto_msgTypes[111]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -12009,7 +12263,7 @@ func (x *ListFrontendReplayRequest) String() string {
 func (*ListFrontendReplayRequest) ProtoMessage() {}
 
 func (x *ListFrontendReplayRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_services_observability_v1_observability_proto_msgTypes[109]
+	mi := &file_services_observability_v1_observability_proto_msgTypes[111]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -12022,7 +12276,7 @@ func (x *ListFrontendReplayRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListFrontendReplayRequest.ProtoReflect.Descriptor instead.
 func (*ListFrontendReplayRequest) Descriptor() ([]byte, []int) {
-	return file_services_observability_v1_observability_proto_rawDescGZIP(), []int{109}
+	return file_services_observability_v1_observability_proto_rawDescGZIP(), []int{111}
 }
 
 func (x *ListFrontendReplayRequest) GetOrgId() string {
@@ -12061,7 +12315,7 @@ type ListFrontendReplayResponse struct {
 
 func (x *ListFrontendReplayResponse) Reset() {
 	*x = ListFrontendReplayResponse{}
-	mi := &file_services_observability_v1_observability_proto_msgTypes[110]
+	mi := &file_services_observability_v1_observability_proto_msgTypes[112]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -12073,7 +12327,7 @@ func (x *ListFrontendReplayResponse) String() string {
 func (*ListFrontendReplayResponse) ProtoMessage() {}
 
 func (x *ListFrontendReplayResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_services_observability_v1_observability_proto_msgTypes[110]
+	mi := &file_services_observability_v1_observability_proto_msgTypes[112]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -12086,7 +12340,7 @@ func (x *ListFrontendReplayResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListFrontendReplayResponse.ProtoReflect.Descriptor instead.
 func (*ListFrontendReplayResponse) Descriptor() ([]byte, []int) {
-	return file_services_observability_v1_observability_proto_rawDescGZIP(), []int{110}
+	return file_services_observability_v1_observability_proto_rawDescGZIP(), []int{112}
 }
 
 func (x *ListFrontendReplayResponse) GetFrontends() []*FrontendReplay {
@@ -12123,7 +12377,7 @@ type FrontendReplay struct {
 
 func (x *FrontendReplay) Reset() {
 	*x = FrontendReplay{}
-	mi := &file_services_observability_v1_observability_proto_msgTypes[111]
+	mi := &file_services_observability_v1_observability_proto_msgTypes[113]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -12135,7 +12389,7 @@ func (x *FrontendReplay) String() string {
 func (*FrontendReplay) ProtoMessage() {}
 
 func (x *FrontendReplay) ProtoReflect() protoreflect.Message {
-	mi := &file_services_observability_v1_observability_proto_msgTypes[111]
+	mi := &file_services_observability_v1_observability_proto_msgTypes[113]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -12148,7 +12402,7 @@ func (x *FrontendReplay) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FrontendReplay.ProtoReflect.Descriptor instead.
 func (*FrontendReplay) Descriptor() ([]byte, []int) {
-	return file_services_observability_v1_observability_proto_rawDescGZIP(), []int{111}
+	return file_services_observability_v1_observability_proto_rawDescGZIP(), []int{113}
 }
 
 func (x *FrontendReplay) GetEnvId() string {
@@ -12209,7 +12463,7 @@ type GetUserActivityRequest struct {
 
 func (x *GetUserActivityRequest) Reset() {
 	*x = GetUserActivityRequest{}
-	mi := &file_services_observability_v1_observability_proto_msgTypes[112]
+	mi := &file_services_observability_v1_observability_proto_msgTypes[114]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -12221,7 +12475,7 @@ func (x *GetUserActivityRequest) String() string {
 func (*GetUserActivityRequest) ProtoMessage() {}
 
 func (x *GetUserActivityRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_services_observability_v1_observability_proto_msgTypes[112]
+	mi := &file_services_observability_v1_observability_proto_msgTypes[114]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -12234,7 +12488,7 @@ func (x *GetUserActivityRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetUserActivityRequest.ProtoReflect.Descriptor instead.
 func (*GetUserActivityRequest) Descriptor() ([]byte, []int) {
-	return file_services_observability_v1_observability_proto_rawDescGZIP(), []int{112}
+	return file_services_observability_v1_observability_proto_rawDescGZIP(), []int{114}
 }
 
 func (x *GetUserActivityRequest) GetScope() *QueryScope {
@@ -12268,7 +12522,7 @@ type GetUserActivityResponse struct {
 
 func (x *GetUserActivityResponse) Reset() {
 	*x = GetUserActivityResponse{}
-	mi := &file_services_observability_v1_observability_proto_msgTypes[113]
+	mi := &file_services_observability_v1_observability_proto_msgTypes[115]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -12280,7 +12534,7 @@ func (x *GetUserActivityResponse) String() string {
 func (*GetUserActivityResponse) ProtoMessage() {}
 
 func (x *GetUserActivityResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_services_observability_v1_observability_proto_msgTypes[113]
+	mi := &file_services_observability_v1_observability_proto_msgTypes[115]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -12293,7 +12547,7 @@ func (x *GetUserActivityResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetUserActivityResponse.ProtoReflect.Descriptor instead.
 func (*GetUserActivityResponse) Descriptor() ([]byte, []int) {
-	return file_services_observability_v1_observability_proto_rawDescGZIP(), []int{113}
+	return file_services_observability_v1_observability_proto_rawDescGZIP(), []int{115}
 }
 
 func (x *GetUserActivityResponse) GetEnvs() []*EnvUserActivity {
@@ -12315,7 +12569,7 @@ type UserActivityCounts struct {
 
 func (x *UserActivityCounts) Reset() {
 	*x = UserActivityCounts{}
-	mi := &file_services_observability_v1_observability_proto_msgTypes[114]
+	mi := &file_services_observability_v1_observability_proto_msgTypes[116]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -12327,7 +12581,7 @@ func (x *UserActivityCounts) String() string {
 func (*UserActivityCounts) ProtoMessage() {}
 
 func (x *UserActivityCounts) ProtoReflect() protoreflect.Message {
-	mi := &file_services_observability_v1_observability_proto_msgTypes[114]
+	mi := &file_services_observability_v1_observability_proto_msgTypes[116]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -12340,7 +12594,7 @@ func (x *UserActivityCounts) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UserActivityCounts.ProtoReflect.Descriptor instead.
 func (*UserActivityCounts) Descriptor() ([]byte, []int) {
-	return file_services_observability_v1_observability_proto_rawDescGZIP(), []int{114}
+	return file_services_observability_v1_observability_proto_rawDescGZIP(), []int{116}
 }
 
 func (x *UserActivityCounts) GetActive() int64 {
@@ -12378,7 +12632,7 @@ type UserActivityDay struct {
 
 func (x *UserActivityDay) Reset() {
 	*x = UserActivityDay{}
-	mi := &file_services_observability_v1_observability_proto_msgTypes[115]
+	mi := &file_services_observability_v1_observability_proto_msgTypes[117]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -12390,7 +12644,7 @@ func (x *UserActivityDay) String() string {
 func (*UserActivityDay) ProtoMessage() {}
 
 func (x *UserActivityDay) ProtoReflect() protoreflect.Message {
-	mi := &file_services_observability_v1_observability_proto_msgTypes[115]
+	mi := &file_services_observability_v1_observability_proto_msgTypes[117]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -12403,7 +12657,7 @@ func (x *UserActivityDay) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UserActivityDay.ProtoReflect.Descriptor instead.
 func (*UserActivityDay) Descriptor() ([]byte, []int) {
-	return file_services_observability_v1_observability_proto_rawDescGZIP(), []int{115}
+	return file_services_observability_v1_observability_proto_rawDescGZIP(), []int{117}
 }
 
 func (x *UserActivityDay) GetDay() string {
@@ -12471,7 +12725,7 @@ type EnvUserActivity struct {
 
 func (x *EnvUserActivity) Reset() {
 	*x = EnvUserActivity{}
-	mi := &file_services_observability_v1_observability_proto_msgTypes[116]
+	mi := &file_services_observability_v1_observability_proto_msgTypes[118]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -12483,7 +12737,7 @@ func (x *EnvUserActivity) String() string {
 func (*EnvUserActivity) ProtoMessage() {}
 
 func (x *EnvUserActivity) ProtoReflect() protoreflect.Message {
-	mi := &file_services_observability_v1_observability_proto_msgTypes[116]
+	mi := &file_services_observability_v1_observability_proto_msgTypes[118]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -12496,7 +12750,7 @@ func (x *EnvUserActivity) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EnvUserActivity.ProtoReflect.Descriptor instead.
 func (*EnvUserActivity) Descriptor() ([]byte, []int) {
-	return file_services_observability_v1_observability_proto_rawDescGZIP(), []int{116}
+	return file_services_observability_v1_observability_proto_rawDescGZIP(), []int{118}
 }
 
 func (x *EnvUserActivity) GetEnvId() string {
@@ -13568,14 +13822,39 @@ const file_services_observability_v1_observability_proto_rawDesc = "" +
 	"\x18previous_release_version\x18\x05 \x01(\tR\x16previousReleaseVersion\x12\x1a\n" +
 	"\binferred\x18\x06 \x01(\bR\binferred\x12#\n" +
 	"\rmarker_source\x18\a \x01(\tR\fmarkerSource\x123\n" +
-	"\alive_at\x18\b \x01(\v2\x1a.google.protobuf.TimestampR\x06liveAt\"\xa2\x02\n" +
+	"\alive_at\x18\b \x01(\v2\x1a.google.protobuf.TimestampR\x06liveAt\"\xe7\x02\n" +
 	"\x12ServiceHealthDelta\x12\x18\n" +
 	"\aservice\x18\x01 \x01(\tR\aservice\x12;\n" +
 	"\x06before\x18\x02 \x01(\v2#.controlplane.v1.ServiceWindowStatsR\x06before\x129\n" +
 	"\x05after\x18\x03 \x01(\v2#.controlplane.v1.ServiceWindowStatsR\x05after\x12#\n" +
 	"\rversion_share\x18\x04 \x01(\x01R\fversionShare\x12\x16\n" +
 	"\x06signal\x18\x05 \x01(\tR\x06signal\x12=\n" +
-	"\abrowser\x18\x06 \x01(\v2#.controlplane.v1.BrowserHealthDeltaR\abrowser\"\x94\x01\n" +
+	"\abrowser\x18\x06 \x01(\v2#.controlplane.v1.BrowserHealthDeltaR\abrowser\x12C\n" +
+	"\tinference\x18\a \x01(\v2%.controlplane.v1.InferenceHealthDeltaR\tinference\"\xd1\x01\n" +
+	"\x14InferenceHealthDelta\x12=\n" +
+	"\x06before\x18\x01 \x01(\v2%.controlplane.v1.InferenceWindowStatsR\x06before\x12;\n" +
+	"\x05after\x18\x02 \x01(\v2%.controlplane.v1.InferenceWindowStatsR\x05after\x12#\n" +
+	"\rafter_version\x18\x03 \x01(\tR\fafterVersion\x12\x18\n" +
+	"\ametrics\x18\x04 \x03(\tR\ametrics\"\xd3\x03\n" +
+	"\x14InferenceWindowStats\x12\x1a\n" +
+	"\brequests\x18\x01 \x01(\x03R\brequests\x12\x1a\n" +
+	"\bfinished\x18\x02 \x01(\x03R\bfinished\x12\x16\n" +
+	"\x06errors\x18\x03 \x01(\x03R\x06errors\x12\x1d\n" +
+	"\n" +
+	"error_rate\x18\x04 \x01(\x01R\terrorRate\x12\x1e\n" +
+	"\vttft_p95_ms\x18\x05 \x01(\x01R\tttftP95Ms\x12\x1c\n" +
+	"\n" +
+	"itl_p95_ms\x18\x06 \x01(\x01R\bitlP95Ms\x12\x1c\n" +
+	"\n" +
+	"e2e_p95_ms\x18\a \x01(\x01R\be2eP95Ms\x12*\n" +
+	"\x11tokens_per_second\x18\b \x01(\x01R\x0ftokensPerSecond\x12$\n" +
+	"\x0ekv_cache_usage\x18\t \x01(\x01R\fkvCacheUsage\x12\x18\n" +
+	"\apresent\x18\n" +
+	" \x03(\tR\apresent\x12I\n" +
+	"\x06unread\x18\v \x03(\v21.controlplane.v1.InferenceWindowStats.UnreadEntryR\x06unread\x1a9\n" +
+	"\vUnreadEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\x94\x01\n" +
 	"\x12ServiceWindowStats\x12\x1a\n" +
 	"\brequests\x18\x01 \x01(\x03R\brequests\x12\x1d\n" +
 	"\n" +
@@ -13788,7 +14067,7 @@ const file_services_observability_v1_observability_proto_rawDesc = "" +
 	"\x1bRELEASE_VERDICT_UNSPECIFIED\x10\x00\x12\x18\n" +
 	"\x14RELEASE_VERDICT_PASS\x10\x01\x12\x18\n" +
 	"\x14RELEASE_VERDICT_FAIL\x10\x02\x12 \n" +
-	"\x1cRELEASE_VERDICT_INCONCLUSIVE\x10\x03*\xfa\x03\n" +
+	"\x1cRELEASE_VERDICT_INCONCLUSIVE\x10\x03*\x86\x06\n" +
 	"\x12ReleaseFindingCode\x12$\n" +
 	" RELEASE_FINDING_CODE_UNSPECIFIED\x10\x00\x12#\n" +
 	"\x1fRELEASE_FINDING_CODE_ERROR_RATE\x10\x01\x12 \n" +
@@ -13802,7 +14081,13 @@ const file_services_observability_v1_observability_proto_rawDesc = "" +
 	"&RELEASE_FINDING_CODE_BROWSER_PAGE_LOAD\x10\t\x12&\n" +
 	"\"RELEASE_FINDING_CODE_SEO_REGRESSED\x10\n" +
 	"\x12'\n" +
-	"#RELEASE_FINDING_CODE_A11Y_REGRESSED\x10\v*\xbf\x01\n" +
+	"#RELEASE_FINDING_CODE_A11Y_REGRESSED\x10\v\x12'\n" +
+	"#RELEASE_FINDING_CODE_INFERENCE_TTFT\x10\f\x12&\n" +
+	"\"RELEASE_FINDING_CODE_INFERENCE_ITL\x10\r\x12.\n" +
+	"*RELEASE_FINDING_CODE_INFERENCE_E2E_LATENCY\x10\x0e\x12-\n" +
+	")RELEASE_FINDING_CODE_INFERENCE_ERROR_RATE\x10\x0f\x12-\n" +
+	")RELEASE_FINDING_CODE_INFERENCE_THROUGHPUT\x10\x10\x12+\n" +
+	"'RELEASE_FINDING_CODE_INFERENCE_KV_CACHE\x10\x11*\xbf\x01\n" +
 	"\x13FrontendReplayState\x12%\n" +
 	"!FRONTEND_REPLAY_STATE_UNSPECIFIED\x10\x00\x12\x1c\n" +
 	"\x18FRONTEND_REPLAY_STATE_ON\x10\x01\x12\x1d\n" +
@@ -13855,7 +14140,7 @@ func file_services_observability_v1_observability_proto_rawDescGZIP() []byte {
 }
 
 var file_services_observability_v1_observability_proto_enumTypes = make([]protoimpl.EnumInfo, 22)
-var file_services_observability_v1_observability_proto_msgTypes = make([]protoimpl.MessageInfo, 131)
+var file_services_observability_v1_observability_proto_msgTypes = make([]protoimpl.MessageInfo, 134)
 var file_services_observability_v1_observability_proto_goTypes = []any{
 	(GraphNodeKind)(0),                        // 0: controlplane.v1.GraphNodeKind
 	(GraphEdgeKind)(0),                        // 1: controlplane.v1.GraphEdgeKind
@@ -13981,50 +14266,53 @@ var file_services_observability_v1_observability_proto_goTypes = []any{
 	(*GetReleaseHealthResponse)(nil),          // 121: controlplane.v1.GetReleaseHealthResponse
 	(*ReleasePromotionRef)(nil),               // 122: controlplane.v1.ReleasePromotionRef
 	(*ServiceHealthDelta)(nil),                // 123: controlplane.v1.ServiceHealthDelta
-	(*ServiceWindowStats)(nil),                // 124: controlplane.v1.ServiceWindowStats
-	(*BrowserHealthDelta)(nil),                // 125: controlplane.v1.BrowserHealthDelta
-	(*BrowserWindowStats)(nil),                // 126: controlplane.v1.BrowserWindowStats
-	(*ReleaseAlertRef)(nil),                   // 127: controlplane.v1.ReleaseAlertRef
-	(*WorkloadFinding)(nil),                   // 128: controlplane.v1.WorkloadFinding
-	(*ReleaseFinding)(nil),                    // 129: controlplane.v1.ReleaseFinding
-	(*EffectiveThreshold)(nil),                // 130: controlplane.v1.EffectiveThreshold
-	(*ListFrontendReplayRequest)(nil),         // 131: controlplane.v1.ListFrontendReplayRequest
-	(*ListFrontendReplayResponse)(nil),        // 132: controlplane.v1.ListFrontendReplayResponse
-	(*FrontendReplay)(nil),                    // 133: controlplane.v1.FrontendReplay
-	(*GetUserActivityRequest)(nil),            // 134: controlplane.v1.GetUserActivityRequest
-	(*GetUserActivityResponse)(nil),           // 135: controlplane.v1.GetUserActivityResponse
-	(*UserActivityCounts)(nil),                // 136: controlplane.v1.UserActivityCounts
-	(*UserActivityDay)(nil),                   // 137: controlplane.v1.UserActivityDay
-	(*EnvUserActivity)(nil),                   // 138: controlplane.v1.EnvUserActivity
-	nil,                                       // 139: controlplane.v1.LogRecord.AttributesEntry
-	nil,                                       // 140: controlplane.v1.LogRecord.ResourceAttributesEntry
-	nil,                                       // 141: controlplane.v1.TraceRedGroup.GroupEntry
-	nil,                                       // 142: controlplane.v1.Span.AttributesEntry
-	nil,                                       // 143: controlplane.v1.Span.ResourceAttributesEntry
-	nil,                                       // 144: controlplane.v1.SpanEvent.AttributesEntry
-	nil,                                       // 145: controlplane.v1.ListMetricExemplarsRequest.GroupEntry
-	nil,                                       // 146: controlplane.v1.MetricExemplar.AttributesEntry
-	nil,                                       // 147: controlplane.v1.ServiceOverview.GroupEntry
-	nil,                                       // 148: controlplane.v1.CompiledStatement.ParamsEntry
-	nil,                                       // 149: controlplane.v1.PanelSeriesResult.GroupEntry
-	nil,                                       // 150: controlplane.v1.PanelTableRow.GroupEntry
-	nil,                                       // 151: controlplane.v1.GetReleaseHealthRequest.ThresholdOverridesEntry
-	nil,                                       // 152: controlplane.v1.ReleaseAlertRef.LabelsEntry
-	(*timestamppb.Timestamp)(nil),             // 153: google.protobuf.Timestamp
-	(*v1.RelativeWindow)(nil),                 // 154: controlplane.v1.RelativeWindow
-	(*v1.InstanceScope)(nil),                  // 155: controlplane.v1.InstanceScope
-	(*v1.ClientContext)(nil),                  // 156: controlplane.v1.ClientContext
-	(*v1.ServiceBuild)(nil),                   // 157: controlplane.v1.ServiceBuild
-	(v1.WorkloadKind)(0),                      // 158: controlplane.v1.WorkloadKind
-	(*v1.DeclaredWorkload)(nil),               // 159: controlplane.v1.DeclaredWorkload
-	(v1.DeploySuspendReason)(0),               // 160: controlplane.v1.DeploySuspendReason
-	(*durationpb.Duration)(nil),               // 161: google.protobuf.Duration
-	(*v1.Issue)(nil),                          // 162: controlplane.v1.Issue
+	(*InferenceHealthDelta)(nil),              // 124: controlplane.v1.InferenceHealthDelta
+	(*InferenceWindowStats)(nil),              // 125: controlplane.v1.InferenceWindowStats
+	(*ServiceWindowStats)(nil),                // 126: controlplane.v1.ServiceWindowStats
+	(*BrowserHealthDelta)(nil),                // 127: controlplane.v1.BrowserHealthDelta
+	(*BrowserWindowStats)(nil),                // 128: controlplane.v1.BrowserWindowStats
+	(*ReleaseAlertRef)(nil),                   // 129: controlplane.v1.ReleaseAlertRef
+	(*WorkloadFinding)(nil),                   // 130: controlplane.v1.WorkloadFinding
+	(*ReleaseFinding)(nil),                    // 131: controlplane.v1.ReleaseFinding
+	(*EffectiveThreshold)(nil),                // 132: controlplane.v1.EffectiveThreshold
+	(*ListFrontendReplayRequest)(nil),         // 133: controlplane.v1.ListFrontendReplayRequest
+	(*ListFrontendReplayResponse)(nil),        // 134: controlplane.v1.ListFrontendReplayResponse
+	(*FrontendReplay)(nil),                    // 135: controlplane.v1.FrontendReplay
+	(*GetUserActivityRequest)(nil),            // 136: controlplane.v1.GetUserActivityRequest
+	(*GetUserActivityResponse)(nil),           // 137: controlplane.v1.GetUserActivityResponse
+	(*UserActivityCounts)(nil),                // 138: controlplane.v1.UserActivityCounts
+	(*UserActivityDay)(nil),                   // 139: controlplane.v1.UserActivityDay
+	(*EnvUserActivity)(nil),                   // 140: controlplane.v1.EnvUserActivity
+	nil,                                       // 141: controlplane.v1.LogRecord.AttributesEntry
+	nil,                                       // 142: controlplane.v1.LogRecord.ResourceAttributesEntry
+	nil,                                       // 143: controlplane.v1.TraceRedGroup.GroupEntry
+	nil,                                       // 144: controlplane.v1.Span.AttributesEntry
+	nil,                                       // 145: controlplane.v1.Span.ResourceAttributesEntry
+	nil,                                       // 146: controlplane.v1.SpanEvent.AttributesEntry
+	nil,                                       // 147: controlplane.v1.ListMetricExemplarsRequest.GroupEntry
+	nil,                                       // 148: controlplane.v1.MetricExemplar.AttributesEntry
+	nil,                                       // 149: controlplane.v1.ServiceOverview.GroupEntry
+	nil,                                       // 150: controlplane.v1.CompiledStatement.ParamsEntry
+	nil,                                       // 151: controlplane.v1.PanelSeriesResult.GroupEntry
+	nil,                                       // 152: controlplane.v1.PanelTableRow.GroupEntry
+	nil,                                       // 153: controlplane.v1.GetReleaseHealthRequest.ThresholdOverridesEntry
+	nil,                                       // 154: controlplane.v1.InferenceWindowStats.UnreadEntry
+	nil,                                       // 155: controlplane.v1.ReleaseAlertRef.LabelsEntry
+	(*timestamppb.Timestamp)(nil),             // 156: google.protobuf.Timestamp
+	(*v1.RelativeWindow)(nil),                 // 157: controlplane.v1.RelativeWindow
+	(*v1.InstanceScope)(nil),                  // 158: controlplane.v1.InstanceScope
+	(*v1.ClientContext)(nil),                  // 159: controlplane.v1.ClientContext
+	(*v1.ServiceBuild)(nil),                   // 160: controlplane.v1.ServiceBuild
+	(v1.WorkloadKind)(0),                      // 161: controlplane.v1.WorkloadKind
+	(*v1.DeclaredWorkload)(nil),               // 162: controlplane.v1.DeclaredWorkload
+	(v1.DeploySuspendReason)(0),               // 163: controlplane.v1.DeploySuspendReason
+	(*durationpb.Duration)(nil),               // 164: google.protobuf.Duration
+	(*v1.Issue)(nil),                          // 165: controlplane.v1.Issue
 }
 var file_services_observability_v1_observability_proto_depIdxs = []int32{
-	153, // 0: controlplane.v1.TimeRange.start:type_name -> google.protobuf.Timestamp
-	153, // 1: controlplane.v1.TimeRange.end:type_name -> google.protobuf.Timestamp
-	154, // 2: controlplane.v1.TimeRange.relative:type_name -> controlplane.v1.RelativeWindow
+	156, // 0: controlplane.v1.TimeRange.start:type_name -> google.protobuf.Timestamp
+	156, // 1: controlplane.v1.TimeRange.end:type_name -> google.protobuf.Timestamp
+	157, // 2: controlplane.v1.TimeRange.relative:type_name -> controlplane.v1.RelativeWindow
 	22,  // 3: controlplane.v1.QueryScope.time_range:type_name -> controlplane.v1.TimeRange
 	35,  // 4: controlplane.v1.QueryScope.filters:type_name -> controlplane.v1.AttributeFilter
 	23,  // 5: controlplane.v1.GetServiceGraphRequest.scope:type_name -> controlplane.v1.QueryScope
@@ -14033,135 +14321,135 @@ var file_services_observability_v1_observability_proto_depIdxs = []int32{
 	29,  // 8: controlplane.v1.GetServiceGraphResponse.edges:type_name -> controlplane.v1.GraphEdge
 	30,  // 9: controlplane.v1.GetServiceGraphResponse.completeness:type_name -> controlplane.v1.GraphCompleteness
 	22,  // 10: controlplane.v1.GetServiceGraphResponse.effective_time_range:type_name -> controlplane.v1.TimeRange
-	155, // 11: controlplane.v1.GetServiceGraphResponse.instance_scope:type_name -> controlplane.v1.InstanceScope
+	158, // 11: controlplane.v1.GetServiceGraphResponse.instance_scope:type_name -> controlplane.v1.InstanceScope
 	0,   // 12: controlplane.v1.GraphNode.kind:type_name -> controlplane.v1.GraphNodeKind
 	1,   // 13: controlplane.v1.GraphEdge.kind:type_name -> controlplane.v1.GraphEdgeKind
 	2,   // 14: controlplane.v1.GraphEdge.evidence:type_name -> controlplane.v1.GraphEvidenceKind
 	27,  // 15: controlplane.v1.GraphEdge.duration:type_name -> controlplane.v1.GraphHistogram
 	28,  // 16: controlplane.v1.GraphEdge.exemplars:type_name -> controlplane.v1.GraphTraceExemplar
-	153, // 17: controlplane.v1.GraphEdge.first_seen:type_name -> google.protobuf.Timestamp
-	153, // 18: controlplane.v1.GraphEdge.last_seen:type_name -> google.protobuf.Timestamp
-	153, // 19: controlplane.v1.GraphCompleteness.aggregated_through:type_name -> google.protobuf.Timestamp
+	156, // 17: controlplane.v1.GraphEdge.first_seen:type_name -> google.protobuf.Timestamp
+	156, // 18: controlplane.v1.GraphEdge.last_seen:type_name -> google.protobuf.Timestamp
+	156, // 19: controlplane.v1.GraphCompleteness.aggregated_through:type_name -> google.protobuf.Timestamp
 	23,  // 20: controlplane.v1.GetServiceGraphCatalogRequest.scope:type_name -> controlplane.v1.QueryScope
 	2,   // 21: controlplane.v1.GraphRPCMethod.evidence:type_name -> controlplane.v1.GraphEvidenceKind
 	27,  // 22: controlplane.v1.GraphRPCMethod.duration:type_name -> controlplane.v1.GraphHistogram
 	32,  // 23: controlplane.v1.GetServiceGraphCatalogResponse.methods:type_name -> controlplane.v1.GraphRPCMethod
 	30,  // 24: controlplane.v1.GetServiceGraphCatalogResponse.completeness:type_name -> controlplane.v1.GraphCompleteness
 	33,  // 25: controlplane.v1.GetServiceGraphCatalogResponse.declared_catalogs:type_name -> controlplane.v1.GraphDeclaredCatalog
-	155, // 26: controlplane.v1.GetServiceGraphCatalogResponse.instance_scope:type_name -> controlplane.v1.InstanceScope
+	158, // 26: controlplane.v1.GetServiceGraphCatalogResponse.instance_scope:type_name -> controlplane.v1.InstanceScope
 	4,   // 27: controlplane.v1.AttributeFilter.op:type_name -> controlplane.v1.AttributeOp
-	153, // 28: controlplane.v1.TimePoint.time:type_name -> google.protobuf.Timestamp
+	156, // 28: controlplane.v1.TimePoint.time:type_name -> google.protobuf.Timestamp
 	23,  // 29: controlplane.v1.SearchLogsRequest.scope:type_name -> controlplane.v1.QueryScope
 	3,   // 30: controlplane.v1.SearchLogsRequest.order:type_name -> controlplane.v1.SortOrder
 	39,  // 31: controlplane.v1.SearchLogsResponse.logs:type_name -> controlplane.v1.LogRecord
-	155, // 32: controlplane.v1.SearchLogsResponse.instance_scope:type_name -> controlplane.v1.InstanceScope
+	158, // 32: controlplane.v1.SearchLogsResponse.instance_scope:type_name -> controlplane.v1.InstanceScope
 	22,  // 33: controlplane.v1.SearchLogsResponse.effective_time_range:type_name -> controlplane.v1.TimeRange
-	153, // 34: controlplane.v1.LogRecord.timestamp:type_name -> google.protobuf.Timestamp
-	139, // 35: controlplane.v1.LogRecord.attributes:type_name -> controlplane.v1.LogRecord.AttributesEntry
-	140, // 36: controlplane.v1.LogRecord.resource_attributes:type_name -> controlplane.v1.LogRecord.ResourceAttributesEntry
+	156, // 34: controlplane.v1.LogRecord.timestamp:type_name -> google.protobuf.Timestamp
+	141, // 35: controlplane.v1.LogRecord.attributes:type_name -> controlplane.v1.LogRecord.AttributesEntry
+	142, // 36: controlplane.v1.LogRecord.resource_attributes:type_name -> controlplane.v1.LogRecord.ResourceAttributesEntry
 	23,  // 37: controlplane.v1.ListTracesRequest.scope:type_name -> controlplane.v1.QueryScope
 	5,   // 38: controlplane.v1.ListTracesRequest.order:type_name -> controlplane.v1.TraceOrder
 	43,  // 39: controlplane.v1.ListTracesResponse.traces:type_name -> controlplane.v1.TraceSummary
 	44,  // 40: controlplane.v1.ListTracesResponse.red:type_name -> controlplane.v1.TraceRedSummary
 	42,  // 41: controlplane.v1.ListTracesResponse.red_groups:type_name -> controlplane.v1.TraceRedGroup
-	155, // 42: controlplane.v1.ListTracesResponse.instance_scope:type_name -> controlplane.v1.InstanceScope
+	158, // 42: controlplane.v1.ListTracesResponse.instance_scope:type_name -> controlplane.v1.InstanceScope
 	22,  // 43: controlplane.v1.ListTracesResponse.effective_time_range:type_name -> controlplane.v1.TimeRange
-	141, // 44: controlplane.v1.TraceRedGroup.group:type_name -> controlplane.v1.TraceRedGroup.GroupEntry
+	143, // 44: controlplane.v1.TraceRedGroup.group:type_name -> controlplane.v1.TraceRedGroup.GroupEntry
 	44,  // 45: controlplane.v1.TraceRedGroup.red:type_name -> controlplane.v1.TraceRedSummary
-	153, // 46: controlplane.v1.TraceSummary.start_time:type_name -> google.protobuf.Timestamp
-	156, // 47: controlplane.v1.TraceSummary.client:type_name -> controlplane.v1.ClientContext
-	157, // 48: controlplane.v1.TraceSummary.backend_builds:type_name -> controlplane.v1.ServiceBuild
+	156, // 46: controlplane.v1.TraceSummary.start_time:type_name -> google.protobuf.Timestamp
+	159, // 47: controlplane.v1.TraceSummary.client:type_name -> controlplane.v1.ClientContext
+	160, // 48: controlplane.v1.TraceSummary.backend_builds:type_name -> controlplane.v1.ServiceBuild
 	23,  // 49: controlplane.v1.GetTraceRequest.scope:type_name -> controlplane.v1.QueryScope
 	48,  // 50: controlplane.v1.GetTraceResponse.spans:type_name -> controlplane.v1.Span
 	47,  // 51: controlplane.v1.GetTraceResponse.related_traces:type_name -> controlplane.v1.RelatedTrace
-	155, // 52: controlplane.v1.GetTraceResponse.instance_scope:type_name -> controlplane.v1.InstanceScope
-	153, // 53: controlplane.v1.Span.start_time:type_name -> google.protobuf.Timestamp
-	142, // 54: controlplane.v1.Span.attributes:type_name -> controlplane.v1.Span.AttributesEntry
-	143, // 55: controlplane.v1.Span.resource_attributes:type_name -> controlplane.v1.Span.ResourceAttributesEntry
+	158, // 52: controlplane.v1.GetTraceResponse.instance_scope:type_name -> controlplane.v1.InstanceScope
+	156, // 53: controlplane.v1.Span.start_time:type_name -> google.protobuf.Timestamp
+	144, // 54: controlplane.v1.Span.attributes:type_name -> controlplane.v1.Span.AttributesEntry
+	145, // 55: controlplane.v1.Span.resource_attributes:type_name -> controlplane.v1.Span.ResourceAttributesEntry
 	49,  // 56: controlplane.v1.Span.events:type_name -> controlplane.v1.SpanEvent
 	50,  // 57: controlplane.v1.Span.links:type_name -> controlplane.v1.SpanLink
-	153, // 58: controlplane.v1.SpanEvent.time:type_name -> google.protobuf.Timestamp
-	144, // 59: controlplane.v1.SpanEvent.attributes:type_name -> controlplane.v1.SpanEvent.AttributesEntry
+	156, // 58: controlplane.v1.SpanEvent.time:type_name -> google.protobuf.Timestamp
+	146, // 59: controlplane.v1.SpanEvent.attributes:type_name -> controlplane.v1.SpanEvent.AttributesEntry
 	23,  // 60: controlplane.v1.ListAISessionsRequest.scope:type_name -> controlplane.v1.QueryScope
 	6,   // 61: controlplane.v1.ListAISessionsRequest.group_by:type_name -> controlplane.v1.AISessionGrouping
 	53,  // 62: controlplane.v1.ListAISessionsResponse.sessions:type_name -> controlplane.v1.AISessionSummary
-	155, // 63: controlplane.v1.ListAISessionsResponse.instance_scope:type_name -> controlplane.v1.InstanceScope
+	158, // 63: controlplane.v1.ListAISessionsResponse.instance_scope:type_name -> controlplane.v1.InstanceScope
 	22,  // 64: controlplane.v1.ListAISessionsResponse.effective_time_range:type_name -> controlplane.v1.TimeRange
-	153, // 65: controlplane.v1.AISessionSummary.first_seen:type_name -> google.protobuf.Timestamp
-	153, // 66: controlplane.v1.AISessionSummary.last_seen:type_name -> google.protobuf.Timestamp
+	156, // 65: controlplane.v1.AISessionSummary.first_seen:type_name -> google.protobuf.Timestamp
+	156, // 66: controlplane.v1.AISessionSummary.last_seen:type_name -> google.protobuf.Timestamp
 	23,  // 67: controlplane.v1.ListMetricsRequest.scope:type_name -> controlplane.v1.QueryScope
 	56,  // 68: controlplane.v1.ListMetricsResponse.metrics:type_name -> controlplane.v1.MetricInfo
-	155, // 69: controlplane.v1.ListMetricsResponse.instance_scope:type_name -> controlplane.v1.InstanceScope
+	158, // 69: controlplane.v1.ListMetricsResponse.instance_scope:type_name -> controlplane.v1.InstanceScope
 	7,   // 70: controlplane.v1.MetricInfo.type:type_name -> controlplane.v1.MetricType
 	8,   // 71: controlplane.v1.MetricInfo.temporality:type_name -> controlplane.v1.MetricTemporality
-	153, // 72: controlplane.v1.MetricInfo.last_seen:type_name -> google.protobuf.Timestamp
+	156, // 72: controlplane.v1.MetricInfo.last_seen:type_name -> google.protobuf.Timestamp
 	57,  // 73: controlplane.v1.MetricInfo.declared_attributes:type_name -> controlplane.v1.MetricAttributeSpec
 	23,  // 74: controlplane.v1.GetMetricRequest.scope:type_name -> controlplane.v1.QueryScope
 	7,   // 75: controlplane.v1.GetMetricRequest.metric_type:type_name -> controlplane.v1.MetricType
 	56,  // 76: controlplane.v1.GetMetricResponse.info:type_name -> controlplane.v1.MetricInfo
 	60,  // 77: controlplane.v1.GetMetricResponse.attributes:type_name -> controlplane.v1.MetricAttribute
-	155, // 78: controlplane.v1.GetMetricResponse.instance_scope:type_name -> controlplane.v1.InstanceScope
+	158, // 78: controlplane.v1.GetMetricResponse.instance_scope:type_name -> controlplane.v1.InstanceScope
 	23,  // 79: controlplane.v1.ListMetricExemplarsRequest.scope:type_name -> controlplane.v1.QueryScope
 	7,   // 80: controlplane.v1.ListMetricExemplarsRequest.metric_type:type_name -> controlplane.v1.MetricType
 	116, // 81: controlplane.v1.ListMetricExemplarsRequest.where:type_name -> controlplane.v1.PanelPredicate
-	145, // 82: controlplane.v1.ListMetricExemplarsRequest.group:type_name -> controlplane.v1.ListMetricExemplarsRequest.GroupEntry
+	147, // 82: controlplane.v1.ListMetricExemplarsRequest.group:type_name -> controlplane.v1.ListMetricExemplarsRequest.GroupEntry
 	22,  // 83: controlplane.v1.ListMetricExemplarsRequest.time_range:type_name -> controlplane.v1.TimeRange
 	63,  // 84: controlplane.v1.ListMetricExemplarsResponse.exemplars:type_name -> controlplane.v1.MetricExemplar
-	155, // 85: controlplane.v1.ListMetricExemplarsResponse.instance_scope:type_name -> controlplane.v1.InstanceScope
-	153, // 86: controlplane.v1.MetricExemplar.time:type_name -> google.protobuf.Timestamp
-	146, // 87: controlplane.v1.MetricExemplar.attributes:type_name -> controlplane.v1.MetricExemplar.AttributesEntry
+	158, // 85: controlplane.v1.ListMetricExemplarsResponse.instance_scope:type_name -> controlplane.v1.InstanceScope
+	156, // 86: controlplane.v1.MetricExemplar.time:type_name -> google.protobuf.Timestamp
+	148, // 87: controlplane.v1.MetricExemplar.attributes:type_name -> controlplane.v1.MetricExemplar.AttributesEntry
 	23,  // 88: controlplane.v1.GetServiceOverviewRequest.scope:type_name -> controlplane.v1.QueryScope
 	66,  // 89: controlplane.v1.GetServiceOverviewResponse.services:type_name -> controlplane.v1.ServiceOverview
-	155, // 90: controlplane.v1.GetServiceOverviewResponse.instance_scope:type_name -> controlplane.v1.InstanceScope
+	158, // 90: controlplane.v1.GetServiceOverviewResponse.instance_scope:type_name -> controlplane.v1.InstanceScope
 	36,  // 91: controlplane.v1.ServiceOverview.request_trend:type_name -> controlplane.v1.TimePoint
 	36,  // 92: controlplane.v1.ServiceOverview.error_trend:type_name -> controlplane.v1.TimePoint
-	147, // 93: controlplane.v1.ServiceOverview.group:type_name -> controlplane.v1.ServiceOverview.GroupEntry
+	149, // 93: controlplane.v1.ServiceOverview.group:type_name -> controlplane.v1.ServiceOverview.GroupEntry
 	23,  // 94: controlplane.v1.GetFlamegraphRequest.scope:type_name -> controlplane.v1.QueryScope
-	155, // 95: controlplane.v1.GetFlamegraphResponse.instance_scope:type_name -> controlplane.v1.InstanceScope
+	158, // 95: controlplane.v1.GetFlamegraphResponse.instance_scope:type_name -> controlplane.v1.InstanceScope
 	23,  // 96: controlplane.v1.ExportPGOProfileRequest.scope:type_name -> controlplane.v1.QueryScope
-	153, // 97: controlplane.v1.ExportPGOProfileResponse.oldest:type_name -> google.protobuf.Timestamp
-	153, // 98: controlplane.v1.ExportPGOProfileResponse.newest:type_name -> google.protobuf.Timestamp
+	156, // 97: controlplane.v1.ExportPGOProfileResponse.oldest:type_name -> google.protobuf.Timestamp
+	156, // 98: controlplane.v1.ExportPGOProfileResponse.newest:type_name -> google.protobuf.Timestamp
 	23,  // 99: controlplane.v1.ListAttributeValuesRequest.scope:type_name -> controlplane.v1.QueryScope
 	9,   // 100: controlplane.v1.ListAttributeValuesRequest.signal:type_name -> controlplane.v1.Signal
 	73,  // 101: controlplane.v1.ListAttributeValuesResponse.values:type_name -> controlplane.v1.AttributeValue
-	155, // 102: controlplane.v1.ListAttributeValuesResponse.instance_scope:type_name -> controlplane.v1.InstanceScope
+	158, // 102: controlplane.v1.ListAttributeValuesResponse.instance_scope:type_name -> controlplane.v1.InstanceScope
 	23,  // 103: controlplane.v1.GetServiceSignalsRequest.scope:type_name -> controlplane.v1.QueryScope
 	76,  // 104: controlplane.v1.GetServiceSignalsResponse.services:type_name -> controlplane.v1.ServiceSignals
-	155, // 105: controlplane.v1.GetServiceSignalsResponse.instance_scope:type_name -> controlplane.v1.InstanceScope
+	158, // 105: controlplane.v1.GetServiceSignalsResponse.instance_scope:type_name -> controlplane.v1.InstanceScope
 	23,  // 106: controlplane.v1.ListWorkloadsRequest.scope:type_name -> controlplane.v1.QueryScope
 	79,  // 107: controlplane.v1.ListWorkloadsResponse.workloads:type_name -> controlplane.v1.Workload
 	82,  // 108: controlplane.v1.ListWorkloadsResponse.jobs:type_name -> controlplane.v1.WorkloadJob
-	155, // 109: controlplane.v1.ListWorkloadsResponse.instance_scope:type_name -> controlplane.v1.InstanceScope
+	158, // 109: controlplane.v1.ListWorkloadsResponse.instance_scope:type_name -> controlplane.v1.InstanceScope
 	83,  // 110: controlplane.v1.Workload.containers:type_name -> controlplane.v1.WorkloadContainer
 	85,  // 111: controlplane.v1.Workload.latest_warning:type_name -> controlplane.v1.WorkloadEvent
-	158, // 112: controlplane.v1.Workload.kind:type_name -> controlplane.v1.WorkloadKind
+	161, // 112: controlplane.v1.Workload.kind:type_name -> controlplane.v1.WorkloadKind
 	11,  // 113: controlplane.v1.Workload.health:type_name -> controlplane.v1.WorkloadHealth
 	12,  // 114: controlplane.v1.Workload.release_basis:type_name -> controlplane.v1.WorkloadReleaseBasis
 	81,  // 115: controlplane.v1.Workload.pods:type_name -> controlplane.v1.WorkloadPod
-	159, // 116: controlplane.v1.Workload.declared:type_name -> controlplane.v1.DeclaredWorkload
+	162, // 116: controlplane.v1.Workload.declared:type_name -> controlplane.v1.DeclaredWorkload
 	10,  // 117: controlplane.v1.Workload.health_cause:type_name -> controlplane.v1.WorkloadCause
-	153, // 118: controlplane.v1.Workload.health_since:type_name -> google.protobuf.Timestamp
-	153, // 119: controlplane.v1.Workload.next_run_at:type_name -> google.protobuf.Timestamp
-	160, // 120: controlplane.v1.Workload.suspend_reason:type_name -> controlplane.v1.DeploySuspendReason
-	153, // 121: controlplane.v1.WorkloadHealthChange.at:type_name -> google.protobuf.Timestamp
+	156, // 118: controlplane.v1.Workload.health_since:type_name -> google.protobuf.Timestamp
+	156, // 119: controlplane.v1.Workload.next_run_at:type_name -> google.protobuf.Timestamp
+	163, // 120: controlplane.v1.Workload.suspend_reason:type_name -> controlplane.v1.DeploySuspendReason
+	156, // 121: controlplane.v1.WorkloadHealthChange.at:type_name -> google.protobuf.Timestamp
 	11,  // 122: controlplane.v1.WorkloadHealthChange.from:type_name -> controlplane.v1.WorkloadHealth
 	11,  // 123: controlplane.v1.WorkloadHealthChange.to:type_name -> controlplane.v1.WorkloadHealth
 	10,  // 124: controlplane.v1.WorkloadHealthChange.cause:type_name -> controlplane.v1.WorkloadCause
 	13,  // 125: controlplane.v1.WorkloadPod.state:type_name -> controlplane.v1.WorkloadPodState
-	153, // 126: controlplane.v1.WorkloadPod.last_exit_at:type_name -> google.protobuf.Timestamp
-	153, // 127: controlplane.v1.WorkloadPod.first_seen:type_name -> google.protobuf.Timestamp
-	153, // 128: controlplane.v1.WorkloadPod.last_seen:type_name -> google.protobuf.Timestamp
+	156, // 126: controlplane.v1.WorkloadPod.last_exit_at:type_name -> google.protobuf.Timestamp
+	156, // 127: controlplane.v1.WorkloadPod.first_seen:type_name -> google.protobuf.Timestamp
+	156, // 128: controlplane.v1.WorkloadPod.last_seen:type_name -> google.protobuf.Timestamp
 	85,  // 129: controlplane.v1.WorkloadPod.latest_warning:type_name -> controlplane.v1.WorkloadEvent
 	84,  // 130: controlplane.v1.WorkloadPod.cpu:type_name -> controlplane.v1.ResourceUsage
 	84,  // 131: controlplane.v1.WorkloadPod.memory:type_name -> controlplane.v1.ResourceUsage
 	83,  // 132: controlplane.v1.WorkloadPod.containers:type_name -> controlplane.v1.WorkloadContainer
 	14,  // 133: controlplane.v1.WorkloadJob.result:type_name -> controlplane.v1.WorkloadJobResult
-	153, // 134: controlplane.v1.WorkloadJob.started_at:type_name -> google.protobuf.Timestamp
-	153, // 135: controlplane.v1.WorkloadJob.finished_at:type_name -> google.protobuf.Timestamp
-	153, // 136: controlplane.v1.WorkloadContainer.last_terminated_at:type_name -> google.protobuf.Timestamp
+	156, // 134: controlplane.v1.WorkloadJob.started_at:type_name -> google.protobuf.Timestamp
+	156, // 135: controlplane.v1.WorkloadJob.finished_at:type_name -> google.protobuf.Timestamp
+	156, // 136: controlplane.v1.WorkloadContainer.last_terminated_at:type_name -> google.protobuf.Timestamp
 	84,  // 137: controlplane.v1.WorkloadContainer.cpu:type_name -> controlplane.v1.ResourceUsage
 	84,  // 138: controlplane.v1.WorkloadContainer.memory:type_name -> controlplane.v1.ResourceUsage
-	153, // 139: controlplane.v1.WorkloadEvent.time:type_name -> google.protobuf.Timestamp
+	156, // 139: controlplane.v1.WorkloadEvent.time:type_name -> google.protobuf.Timestamp
 	23,  // 140: controlplane.v1.GetWorkloadRequest.scope:type_name -> controlplane.v1.QueryScope
 	88,  // 141: controlplane.v1.GetWorkloadResponse.series:type_name -> controlplane.v1.WorkloadSeries
 	85,  // 142: controlplane.v1.GetWorkloadResponse.events:type_name -> controlplane.v1.WorkloadEvent
@@ -14169,23 +14457,23 @@ var file_services_observability_v1_observability_proto_depIdxs = []int32{
 	93,  // 144: controlplane.v1.GetWorkloadResponse.version_changes:type_name -> controlplane.v1.VersionChange
 	79,  // 145: controlplane.v1.GetWorkloadResponse.workloads:type_name -> controlplane.v1.Workload
 	80,  // 146: controlplane.v1.GetWorkloadResponse.health_changes:type_name -> controlplane.v1.WorkloadHealthChange
-	155, // 147: controlplane.v1.GetWorkloadResponse.instance_scope:type_name -> controlplane.v1.InstanceScope
+	158, // 147: controlplane.v1.GetWorkloadResponse.instance_scope:type_name -> controlplane.v1.InstanceScope
 	15,  // 148: controlplane.v1.WorkloadSeries.metric:type_name -> controlplane.v1.WorkloadMetric
 	36,  // 149: controlplane.v1.WorkloadSeries.points:type_name -> controlplane.v1.TimePoint
 	23,  // 150: controlplane.v1.GetManagedDatabaseMetricsRequest.scope:type_name -> controlplane.v1.QueryScope
 	91,  // 151: controlplane.v1.GetManagedDatabaseMetricsResponse.series:type_name -> controlplane.v1.ManagedDatabaseSeries
 	16,  // 152: controlplane.v1.ManagedDatabaseSeries.metric:type_name -> controlplane.v1.ManagedDatabaseMetric
 	36,  // 153: controlplane.v1.ManagedDatabaseSeries.points:type_name -> controlplane.v1.TimePoint
-	153, // 154: controlplane.v1.ImageChange.first_seen:type_name -> google.protobuf.Timestamp
-	153, // 155: controlplane.v1.ImageChange.last_seen:type_name -> google.protobuf.Timestamp
-	153, // 156: controlplane.v1.VersionChange.first_seen:type_name -> google.protobuf.Timestamp
-	153, // 157: controlplane.v1.VersionChange.last_seen:type_name -> google.protobuf.Timestamp
+	156, // 154: controlplane.v1.ImageChange.first_seen:type_name -> google.protobuf.Timestamp
+	156, // 155: controlplane.v1.ImageChange.last_seen:type_name -> google.protobuf.Timestamp
+	156, // 156: controlplane.v1.VersionChange.first_seen:type_name -> google.protobuf.Timestamp
+	156, // 157: controlplane.v1.VersionChange.last_seen:type_name -> google.protobuf.Timestamp
 	23,  // 158: controlplane.v1.QueryPanelRequest.scope:type_name -> controlplane.v1.QueryScope
 	113, // 159: controlplane.v1.QueryPanelRequest.panel:type_name -> controlplane.v1.Panel
 	116, // 160: controlplane.v1.QueryPanelRequest.filters:type_name -> controlplane.v1.PanelPredicate
 	95,  // 161: controlplane.v1.QueryPanelRequest.panel_ref:type_name -> controlplane.v1.PanelRef
-	148, // 162: controlplane.v1.CompiledStatement.params:type_name -> controlplane.v1.CompiledStatement.ParamsEntry
-	153, // 163: controlplane.v1.HeatmapCell.time:type_name -> google.protobuf.Timestamp
+	150, // 162: controlplane.v1.CompiledStatement.params:type_name -> controlplane.v1.CompiledStatement.ParamsEntry
+	156, // 163: controlplane.v1.HeatmapCell.time:type_name -> google.protobuf.Timestamp
 	104, // 164: controlplane.v1.QueryPanelResponse.series:type_name -> controlplane.v1.PanelSeriesResult
 	105, // 165: controlplane.v1.QueryPanelResponse.rows:type_name -> controlplane.v1.PanelTableRow
 	101, // 166: controlplane.v1.QueryPanelResponse.funnel_steps:type_name -> controlplane.v1.FunnelStepResult
@@ -14196,19 +14484,19 @@ var file_services_observability_v1_observability_proto_depIdxs = []int32{
 	98,  // 171: controlplane.v1.QueryPanelResponse.sql_columns:type_name -> controlplane.v1.SqlColumn
 	100, // 172: controlplane.v1.QueryPanelResponse.series_meta:type_name -> controlplane.v1.PanelSeriesMeta
 	113, // 173: controlplane.v1.QueryPanelResponse.panel:type_name -> controlplane.v1.Panel
-	155, // 174: controlplane.v1.QueryPanelResponse.instance_scope:type_name -> controlplane.v1.InstanceScope
+	158, // 174: controlplane.v1.QueryPanelResponse.instance_scope:type_name -> controlplane.v1.InstanceScope
 	7,   // 175: controlplane.v1.PanelSeriesMeta.metric_type:type_name -> controlplane.v1.MetricType
 	8,   // 176: controlplane.v1.PanelSeriesMeta.temporality:type_name -> controlplane.v1.MetricTemporality
-	153, // 177: controlplane.v1.PanelIssue.first_seen:type_name -> google.protobuf.Timestamp
-	153, // 178: controlplane.v1.PanelIssue.last_seen:type_name -> google.protobuf.Timestamp
-	153, // 179: controlplane.v1.PanelSession.start:type_name -> google.protobuf.Timestamp
-	153, // 180: controlplane.v1.PanelSession.end:type_name -> google.protobuf.Timestamp
-	149, // 181: controlplane.v1.PanelSeriesResult.group:type_name -> controlplane.v1.PanelSeriesResult.GroupEntry
+	156, // 177: controlplane.v1.PanelIssue.first_seen:type_name -> google.protobuf.Timestamp
+	156, // 178: controlplane.v1.PanelIssue.last_seen:type_name -> google.protobuf.Timestamp
+	156, // 179: controlplane.v1.PanelSession.start:type_name -> google.protobuf.Timestamp
+	156, // 180: controlplane.v1.PanelSession.end:type_name -> google.protobuf.Timestamp
+	151, // 181: controlplane.v1.PanelSeriesResult.group:type_name -> controlplane.v1.PanelSeriesResult.GroupEntry
 	36,  // 182: controlplane.v1.PanelSeriesResult.points:type_name -> controlplane.v1.TimePoint
-	150, // 183: controlplane.v1.PanelTableRow.group:type_name -> controlplane.v1.PanelTableRow.GroupEntry
+	152, // 183: controlplane.v1.PanelTableRow.group:type_name -> controlplane.v1.PanelTableRow.GroupEntry
 	23,  // 184: controlplane.v1.GetDashboardsRequest.scope:type_name -> controlplane.v1.QueryScope
 	108, // 185: controlplane.v1.GetDashboardsResponse.spec:type_name -> controlplane.v1.DashboardSpec
-	155, // 186: controlplane.v1.GetDashboardsResponse.instance_scope:type_name -> controlplane.v1.InstanceScope
+	158, // 186: controlplane.v1.GetDashboardsResponse.instance_scope:type_name -> controlplane.v1.InstanceScope
 	109, // 187: controlplane.v1.DashboardSpec.dashboards:type_name -> controlplane.v1.Dashboard
 	117, // 188: controlplane.v1.DashboardSpec.saved_searches:type_name -> controlplane.v1.SavedSearch
 	118, // 189: controlplane.v1.DashboardSpec.alerts:type_name -> controlplane.v1.DashboardAlert
@@ -14222,93 +14510,97 @@ var file_services_observability_v1_observability_proto_depIdxs = []int32{
 	116, // 197: controlplane.v1.PanelSeries.where:type_name -> controlplane.v1.PanelPredicate
 	116, // 198: controlplane.v1.SavedSearch.where:type_name -> controlplane.v1.PanelPredicate
 	17,  // 199: controlplane.v1.QueryQuotaExhausted.limit:type_name -> controlplane.v1.QueryQuotaLimit
-	153, // 200: controlplane.v1.QueryQuotaExhausted.resets_at:type_name -> google.protobuf.Timestamp
+	156, // 200: controlplane.v1.QueryQuotaExhausted.resets_at:type_name -> google.protobuf.Timestamp
 	23,  // 201: controlplane.v1.GetReleaseHealthRequest.scope:type_name -> controlplane.v1.QueryScope
-	161, // 202: controlplane.v1.GetReleaseHealthRequest.window:type_name -> google.protobuf.Duration
-	151, // 203: controlplane.v1.GetReleaseHealthRequest.threshold_overrides:type_name -> controlplane.v1.GetReleaseHealthRequest.ThresholdOverridesEntry
+	164, // 202: controlplane.v1.GetReleaseHealthRequest.window:type_name -> google.protobuf.Duration
+	153, // 203: controlplane.v1.GetReleaseHealthRequest.threshold_overrides:type_name -> controlplane.v1.GetReleaseHealthRequest.ThresholdOverridesEntry
 	122, // 204: controlplane.v1.GetReleaseHealthResponse.promotion:type_name -> controlplane.v1.ReleasePromotionRef
 	22,  // 205: controlplane.v1.GetReleaseHealthResponse.before:type_name -> controlplane.v1.TimeRange
 	22,  // 206: controlplane.v1.GetReleaseHealthResponse.after:type_name -> controlplane.v1.TimeRange
 	123, // 207: controlplane.v1.GetReleaseHealthResponse.services:type_name -> controlplane.v1.ServiceHealthDelta
-	162, // 208: controlplane.v1.GetReleaseHealthResponse.new_issues:type_name -> controlplane.v1.Issue
-	162, // 209: controlplane.v1.GetReleaseHealthResponse.regressed_issues:type_name -> controlplane.v1.Issue
-	127, // 210: controlplane.v1.GetReleaseHealthResponse.firing_alerts:type_name -> controlplane.v1.ReleaseAlertRef
-	128, // 211: controlplane.v1.GetReleaseHealthResponse.workload_findings:type_name -> controlplane.v1.WorkloadFinding
+	165, // 208: controlplane.v1.GetReleaseHealthResponse.new_issues:type_name -> controlplane.v1.Issue
+	165, // 209: controlplane.v1.GetReleaseHealthResponse.regressed_issues:type_name -> controlplane.v1.Issue
+	129, // 210: controlplane.v1.GetReleaseHealthResponse.firing_alerts:type_name -> controlplane.v1.ReleaseAlertRef
+	130, // 211: controlplane.v1.GetReleaseHealthResponse.workload_findings:type_name -> controlplane.v1.WorkloadFinding
 	18,  // 212: controlplane.v1.GetReleaseHealthResponse.verdict:type_name -> controlplane.v1.ReleaseVerdict
-	129, // 213: controlplane.v1.GetReleaseHealthResponse.findings:type_name -> controlplane.v1.ReleaseFinding
-	130, // 214: controlplane.v1.GetReleaseHealthResponse.thresholds:type_name -> controlplane.v1.EffectiveThreshold
-	155, // 215: controlplane.v1.GetReleaseHealthResponse.instance_scope:type_name -> controlplane.v1.InstanceScope
-	127, // 216: controlplane.v1.GetReleaseHealthResponse.baseline_alerts:type_name -> controlplane.v1.ReleaseAlertRef
-	153, // 217: controlplane.v1.ReleasePromotionRef.promoted_at:type_name -> google.protobuf.Timestamp
-	153, // 218: controlplane.v1.ReleasePromotionRef.live_at:type_name -> google.protobuf.Timestamp
-	124, // 219: controlplane.v1.ServiceHealthDelta.before:type_name -> controlplane.v1.ServiceWindowStats
-	124, // 220: controlplane.v1.ServiceHealthDelta.after:type_name -> controlplane.v1.ServiceWindowStats
-	125, // 221: controlplane.v1.ServiceHealthDelta.browser:type_name -> controlplane.v1.BrowserHealthDelta
-	126, // 222: controlplane.v1.BrowserHealthDelta.before:type_name -> controlplane.v1.BrowserWindowStats
-	126, // 223: controlplane.v1.BrowserHealthDelta.after:type_name -> controlplane.v1.BrowserWindowStats
-	153, // 224: controlplane.v1.ReleaseAlertRef.firing_at:type_name -> google.protobuf.Timestamp
-	152, // 225: controlplane.v1.ReleaseAlertRef.labels:type_name -> controlplane.v1.ReleaseAlertRef.LabelsEntry
-	19,  // 226: controlplane.v1.ReleaseFinding.code:type_name -> controlplane.v1.ReleaseFindingCode
-	133, // 227: controlplane.v1.ListFrontendReplayResponse.frontends:type_name -> controlplane.v1.FrontendReplay
-	20,  // 228: controlplane.v1.FrontendReplay.state:type_name -> controlplane.v1.FrontendReplayState
-	21,  // 229: controlplane.v1.FrontendReplay.source:type_name -> controlplane.v1.FrontendReplaySource
-	23,  // 230: controlplane.v1.GetUserActivityRequest.scope:type_name -> controlplane.v1.QueryScope
-	138, // 231: controlplane.v1.GetUserActivityResponse.envs:type_name -> controlplane.v1.EnvUserActivity
-	136, // 232: controlplane.v1.EnvUserActivity.current:type_name -> controlplane.v1.UserActivityCounts
-	136, // 233: controlplane.v1.EnvUserActivity.previous:type_name -> controlplane.v1.UserActivityCounts
-	137, // 234: controlplane.v1.EnvUserActivity.days:type_name -> controlplane.v1.UserActivityDay
-	153, // 235: controlplane.v1.EnvUserActivity.first_event_at:type_name -> google.protobuf.Timestamp
-	153, // 236: controlplane.v1.EnvUserActivity.new_decided_from:type_name -> google.protobuf.Timestamp
-	153, // 237: controlplane.v1.EnvUserActivity.previous_new_decided_from:type_name -> google.protobuf.Timestamp
-	37,  // 238: controlplane.v1.ObservabilityService.SearchLogs:input_type -> controlplane.v1.SearchLogsRequest
-	40,  // 239: controlplane.v1.ObservabilityService.ListTraces:input_type -> controlplane.v1.ListTracesRequest
-	45,  // 240: controlplane.v1.ObservabilityService.GetTrace:input_type -> controlplane.v1.GetTraceRequest
-	51,  // 241: controlplane.v1.ObservabilityService.ListAISessions:input_type -> controlplane.v1.ListAISessionsRequest
-	54,  // 242: controlplane.v1.ObservabilityService.ListMetrics:input_type -> controlplane.v1.ListMetricsRequest
-	58,  // 243: controlplane.v1.ObservabilityService.GetMetric:input_type -> controlplane.v1.GetMetricRequest
-	61,  // 244: controlplane.v1.ObservabilityService.ListMetricExemplars:input_type -> controlplane.v1.ListMetricExemplarsRequest
-	24,  // 245: controlplane.v1.ObservabilityService.GetServiceGraph:input_type -> controlplane.v1.GetServiceGraphRequest
-	31,  // 246: controlplane.v1.ObservabilityService.GetServiceGraphCatalog:input_type -> controlplane.v1.GetServiceGraphCatalogRequest
-	64,  // 247: controlplane.v1.ObservabilityService.GetServiceOverview:input_type -> controlplane.v1.GetServiceOverviewRequest
-	67,  // 248: controlplane.v1.ObservabilityService.GetFlamegraph:input_type -> controlplane.v1.GetFlamegraphRequest
-	69,  // 249: controlplane.v1.ObservabilityService.ExportPGOProfile:input_type -> controlplane.v1.ExportPGOProfileRequest
-	94,  // 250: controlplane.v1.ObservabilityService.QueryPanel:input_type -> controlplane.v1.QueryPanelRequest
-	71,  // 251: controlplane.v1.ObservabilityService.ListAttributeValues:input_type -> controlplane.v1.ListAttributeValuesRequest
-	74,  // 252: controlplane.v1.ObservabilityService.GetServiceSignals:input_type -> controlplane.v1.GetServiceSignalsRequest
-	77,  // 253: controlplane.v1.ObservabilityService.ListWorkloads:input_type -> controlplane.v1.ListWorkloadsRequest
-	86,  // 254: controlplane.v1.ObservabilityService.GetWorkload:input_type -> controlplane.v1.GetWorkloadRequest
-	89,  // 255: controlplane.v1.ObservabilityService.GetManagedDatabaseMetrics:input_type -> controlplane.v1.GetManagedDatabaseMetricsRequest
-	106, // 256: controlplane.v1.ObservabilityService.GetDashboards:input_type -> controlplane.v1.GetDashboardsRequest
-	120, // 257: controlplane.v1.ObservabilityService.GetReleaseHealth:input_type -> controlplane.v1.GetReleaseHealthRequest
-	134, // 258: controlplane.v1.ObservabilityService.GetUserActivity:input_type -> controlplane.v1.GetUserActivityRequest
-	131, // 259: controlplane.v1.ObservabilityService.ListFrontendReplay:input_type -> controlplane.v1.ListFrontendReplayRequest
-	38,  // 260: controlplane.v1.ObservabilityService.SearchLogs:output_type -> controlplane.v1.SearchLogsResponse
-	41,  // 261: controlplane.v1.ObservabilityService.ListTraces:output_type -> controlplane.v1.ListTracesResponse
-	46,  // 262: controlplane.v1.ObservabilityService.GetTrace:output_type -> controlplane.v1.GetTraceResponse
-	52,  // 263: controlplane.v1.ObservabilityService.ListAISessions:output_type -> controlplane.v1.ListAISessionsResponse
-	55,  // 264: controlplane.v1.ObservabilityService.ListMetrics:output_type -> controlplane.v1.ListMetricsResponse
-	59,  // 265: controlplane.v1.ObservabilityService.GetMetric:output_type -> controlplane.v1.GetMetricResponse
-	62,  // 266: controlplane.v1.ObservabilityService.ListMetricExemplars:output_type -> controlplane.v1.ListMetricExemplarsResponse
-	25,  // 267: controlplane.v1.ObservabilityService.GetServiceGraph:output_type -> controlplane.v1.GetServiceGraphResponse
-	34,  // 268: controlplane.v1.ObservabilityService.GetServiceGraphCatalog:output_type -> controlplane.v1.GetServiceGraphCatalogResponse
-	65,  // 269: controlplane.v1.ObservabilityService.GetServiceOverview:output_type -> controlplane.v1.GetServiceOverviewResponse
-	68,  // 270: controlplane.v1.ObservabilityService.GetFlamegraph:output_type -> controlplane.v1.GetFlamegraphResponse
-	70,  // 271: controlplane.v1.ObservabilityService.ExportPGOProfile:output_type -> controlplane.v1.ExportPGOProfileResponse
-	99,  // 272: controlplane.v1.ObservabilityService.QueryPanel:output_type -> controlplane.v1.QueryPanelResponse
-	72,  // 273: controlplane.v1.ObservabilityService.ListAttributeValues:output_type -> controlplane.v1.ListAttributeValuesResponse
-	75,  // 274: controlplane.v1.ObservabilityService.GetServiceSignals:output_type -> controlplane.v1.GetServiceSignalsResponse
-	78,  // 275: controlplane.v1.ObservabilityService.ListWorkloads:output_type -> controlplane.v1.ListWorkloadsResponse
-	87,  // 276: controlplane.v1.ObservabilityService.GetWorkload:output_type -> controlplane.v1.GetWorkloadResponse
-	90,  // 277: controlplane.v1.ObservabilityService.GetManagedDatabaseMetrics:output_type -> controlplane.v1.GetManagedDatabaseMetricsResponse
-	107, // 278: controlplane.v1.ObservabilityService.GetDashboards:output_type -> controlplane.v1.GetDashboardsResponse
-	121, // 279: controlplane.v1.ObservabilityService.GetReleaseHealth:output_type -> controlplane.v1.GetReleaseHealthResponse
-	135, // 280: controlplane.v1.ObservabilityService.GetUserActivity:output_type -> controlplane.v1.GetUserActivityResponse
-	132, // 281: controlplane.v1.ObservabilityService.ListFrontendReplay:output_type -> controlplane.v1.ListFrontendReplayResponse
-	260, // [260:282] is the sub-list for method output_type
-	238, // [238:260] is the sub-list for method input_type
-	238, // [238:238] is the sub-list for extension type_name
-	238, // [238:238] is the sub-list for extension extendee
-	0,   // [0:238] is the sub-list for field type_name
+	131, // 213: controlplane.v1.GetReleaseHealthResponse.findings:type_name -> controlplane.v1.ReleaseFinding
+	132, // 214: controlplane.v1.GetReleaseHealthResponse.thresholds:type_name -> controlplane.v1.EffectiveThreshold
+	158, // 215: controlplane.v1.GetReleaseHealthResponse.instance_scope:type_name -> controlplane.v1.InstanceScope
+	129, // 216: controlplane.v1.GetReleaseHealthResponse.baseline_alerts:type_name -> controlplane.v1.ReleaseAlertRef
+	156, // 217: controlplane.v1.ReleasePromotionRef.promoted_at:type_name -> google.protobuf.Timestamp
+	156, // 218: controlplane.v1.ReleasePromotionRef.live_at:type_name -> google.protobuf.Timestamp
+	126, // 219: controlplane.v1.ServiceHealthDelta.before:type_name -> controlplane.v1.ServiceWindowStats
+	126, // 220: controlplane.v1.ServiceHealthDelta.after:type_name -> controlplane.v1.ServiceWindowStats
+	127, // 221: controlplane.v1.ServiceHealthDelta.browser:type_name -> controlplane.v1.BrowserHealthDelta
+	124, // 222: controlplane.v1.ServiceHealthDelta.inference:type_name -> controlplane.v1.InferenceHealthDelta
+	125, // 223: controlplane.v1.InferenceHealthDelta.before:type_name -> controlplane.v1.InferenceWindowStats
+	125, // 224: controlplane.v1.InferenceHealthDelta.after:type_name -> controlplane.v1.InferenceWindowStats
+	154, // 225: controlplane.v1.InferenceWindowStats.unread:type_name -> controlplane.v1.InferenceWindowStats.UnreadEntry
+	128, // 226: controlplane.v1.BrowserHealthDelta.before:type_name -> controlplane.v1.BrowserWindowStats
+	128, // 227: controlplane.v1.BrowserHealthDelta.after:type_name -> controlplane.v1.BrowserWindowStats
+	156, // 228: controlplane.v1.ReleaseAlertRef.firing_at:type_name -> google.protobuf.Timestamp
+	155, // 229: controlplane.v1.ReleaseAlertRef.labels:type_name -> controlplane.v1.ReleaseAlertRef.LabelsEntry
+	19,  // 230: controlplane.v1.ReleaseFinding.code:type_name -> controlplane.v1.ReleaseFindingCode
+	135, // 231: controlplane.v1.ListFrontendReplayResponse.frontends:type_name -> controlplane.v1.FrontendReplay
+	20,  // 232: controlplane.v1.FrontendReplay.state:type_name -> controlplane.v1.FrontendReplayState
+	21,  // 233: controlplane.v1.FrontendReplay.source:type_name -> controlplane.v1.FrontendReplaySource
+	23,  // 234: controlplane.v1.GetUserActivityRequest.scope:type_name -> controlplane.v1.QueryScope
+	140, // 235: controlplane.v1.GetUserActivityResponse.envs:type_name -> controlplane.v1.EnvUserActivity
+	138, // 236: controlplane.v1.EnvUserActivity.current:type_name -> controlplane.v1.UserActivityCounts
+	138, // 237: controlplane.v1.EnvUserActivity.previous:type_name -> controlplane.v1.UserActivityCounts
+	139, // 238: controlplane.v1.EnvUserActivity.days:type_name -> controlplane.v1.UserActivityDay
+	156, // 239: controlplane.v1.EnvUserActivity.first_event_at:type_name -> google.protobuf.Timestamp
+	156, // 240: controlplane.v1.EnvUserActivity.new_decided_from:type_name -> google.protobuf.Timestamp
+	156, // 241: controlplane.v1.EnvUserActivity.previous_new_decided_from:type_name -> google.protobuf.Timestamp
+	37,  // 242: controlplane.v1.ObservabilityService.SearchLogs:input_type -> controlplane.v1.SearchLogsRequest
+	40,  // 243: controlplane.v1.ObservabilityService.ListTraces:input_type -> controlplane.v1.ListTracesRequest
+	45,  // 244: controlplane.v1.ObservabilityService.GetTrace:input_type -> controlplane.v1.GetTraceRequest
+	51,  // 245: controlplane.v1.ObservabilityService.ListAISessions:input_type -> controlplane.v1.ListAISessionsRequest
+	54,  // 246: controlplane.v1.ObservabilityService.ListMetrics:input_type -> controlplane.v1.ListMetricsRequest
+	58,  // 247: controlplane.v1.ObservabilityService.GetMetric:input_type -> controlplane.v1.GetMetricRequest
+	61,  // 248: controlplane.v1.ObservabilityService.ListMetricExemplars:input_type -> controlplane.v1.ListMetricExemplarsRequest
+	24,  // 249: controlplane.v1.ObservabilityService.GetServiceGraph:input_type -> controlplane.v1.GetServiceGraphRequest
+	31,  // 250: controlplane.v1.ObservabilityService.GetServiceGraphCatalog:input_type -> controlplane.v1.GetServiceGraphCatalogRequest
+	64,  // 251: controlplane.v1.ObservabilityService.GetServiceOverview:input_type -> controlplane.v1.GetServiceOverviewRequest
+	67,  // 252: controlplane.v1.ObservabilityService.GetFlamegraph:input_type -> controlplane.v1.GetFlamegraphRequest
+	69,  // 253: controlplane.v1.ObservabilityService.ExportPGOProfile:input_type -> controlplane.v1.ExportPGOProfileRequest
+	94,  // 254: controlplane.v1.ObservabilityService.QueryPanel:input_type -> controlplane.v1.QueryPanelRequest
+	71,  // 255: controlplane.v1.ObservabilityService.ListAttributeValues:input_type -> controlplane.v1.ListAttributeValuesRequest
+	74,  // 256: controlplane.v1.ObservabilityService.GetServiceSignals:input_type -> controlplane.v1.GetServiceSignalsRequest
+	77,  // 257: controlplane.v1.ObservabilityService.ListWorkloads:input_type -> controlplane.v1.ListWorkloadsRequest
+	86,  // 258: controlplane.v1.ObservabilityService.GetWorkload:input_type -> controlplane.v1.GetWorkloadRequest
+	89,  // 259: controlplane.v1.ObservabilityService.GetManagedDatabaseMetrics:input_type -> controlplane.v1.GetManagedDatabaseMetricsRequest
+	106, // 260: controlplane.v1.ObservabilityService.GetDashboards:input_type -> controlplane.v1.GetDashboardsRequest
+	120, // 261: controlplane.v1.ObservabilityService.GetReleaseHealth:input_type -> controlplane.v1.GetReleaseHealthRequest
+	136, // 262: controlplane.v1.ObservabilityService.GetUserActivity:input_type -> controlplane.v1.GetUserActivityRequest
+	133, // 263: controlplane.v1.ObservabilityService.ListFrontendReplay:input_type -> controlplane.v1.ListFrontendReplayRequest
+	38,  // 264: controlplane.v1.ObservabilityService.SearchLogs:output_type -> controlplane.v1.SearchLogsResponse
+	41,  // 265: controlplane.v1.ObservabilityService.ListTraces:output_type -> controlplane.v1.ListTracesResponse
+	46,  // 266: controlplane.v1.ObservabilityService.GetTrace:output_type -> controlplane.v1.GetTraceResponse
+	52,  // 267: controlplane.v1.ObservabilityService.ListAISessions:output_type -> controlplane.v1.ListAISessionsResponse
+	55,  // 268: controlplane.v1.ObservabilityService.ListMetrics:output_type -> controlplane.v1.ListMetricsResponse
+	59,  // 269: controlplane.v1.ObservabilityService.GetMetric:output_type -> controlplane.v1.GetMetricResponse
+	62,  // 270: controlplane.v1.ObservabilityService.ListMetricExemplars:output_type -> controlplane.v1.ListMetricExemplarsResponse
+	25,  // 271: controlplane.v1.ObservabilityService.GetServiceGraph:output_type -> controlplane.v1.GetServiceGraphResponse
+	34,  // 272: controlplane.v1.ObservabilityService.GetServiceGraphCatalog:output_type -> controlplane.v1.GetServiceGraphCatalogResponse
+	65,  // 273: controlplane.v1.ObservabilityService.GetServiceOverview:output_type -> controlplane.v1.GetServiceOverviewResponse
+	68,  // 274: controlplane.v1.ObservabilityService.GetFlamegraph:output_type -> controlplane.v1.GetFlamegraphResponse
+	70,  // 275: controlplane.v1.ObservabilityService.ExportPGOProfile:output_type -> controlplane.v1.ExportPGOProfileResponse
+	99,  // 276: controlplane.v1.ObservabilityService.QueryPanel:output_type -> controlplane.v1.QueryPanelResponse
+	72,  // 277: controlplane.v1.ObservabilityService.ListAttributeValues:output_type -> controlplane.v1.ListAttributeValuesResponse
+	75,  // 278: controlplane.v1.ObservabilityService.GetServiceSignals:output_type -> controlplane.v1.GetServiceSignalsResponse
+	78,  // 279: controlplane.v1.ObservabilityService.ListWorkloads:output_type -> controlplane.v1.ListWorkloadsResponse
+	87,  // 280: controlplane.v1.ObservabilityService.GetWorkload:output_type -> controlplane.v1.GetWorkloadResponse
+	90,  // 281: controlplane.v1.ObservabilityService.GetManagedDatabaseMetrics:output_type -> controlplane.v1.GetManagedDatabaseMetricsResponse
+	107, // 282: controlplane.v1.ObservabilityService.GetDashboards:output_type -> controlplane.v1.GetDashboardsResponse
+	121, // 283: controlplane.v1.ObservabilityService.GetReleaseHealth:output_type -> controlplane.v1.GetReleaseHealthResponse
+	137, // 284: controlplane.v1.ObservabilityService.GetUserActivity:output_type -> controlplane.v1.GetUserActivityResponse
+	134, // 285: controlplane.v1.ObservabilityService.ListFrontendReplay:output_type -> controlplane.v1.ListFrontendReplayResponse
+	264, // [264:286] is the sub-list for method output_type
+	242, // [242:264] is the sub-list for method input_type
+	242, // [242:242] is the sub-list for extension type_name
+	242, // [242:242] is the sub-list for extension extendee
+	0,   // [0:242] is the sub-list for field type_name
 }
 
 func init() { file_services_observability_v1_observability_proto_init() }
@@ -14331,15 +14623,15 @@ func file_services_observability_v1_observability_proto_init() {
 		(*GetReleaseHealthRequest_PromotionId)(nil),
 		(*GetReleaseHealthRequest_ReleaseVersion)(nil),
 	}
-	file_services_observability_v1_observability_proto_msgTypes[109].OneofWrappers = []any{}
-	file_services_observability_v1_observability_proto_msgTypes[116].OneofWrappers = []any{}
+	file_services_observability_v1_observability_proto_msgTypes[111].OneofWrappers = []any{}
+	file_services_observability_v1_observability_proto_msgTypes[118].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_services_observability_v1_observability_proto_rawDesc), len(file_services_observability_v1_observability_proto_rawDesc)),
 			NumEnums:      22,
-			NumMessages:   131,
+			NumMessages:   134,
 			NumExtensions: 0,
 			NumServices:   1,
 		},
