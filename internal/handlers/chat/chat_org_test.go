@@ -30,7 +30,7 @@ func orgService(t *testing.T, projectOrg *string) *Service {
 	projects := projectaccesstest.Func(func(_ context.Context, id, userID string) (*db.Project, error) {
 		return &db.Project{ID: id, UserID: userID, OrgID: projectOrg}, nil
 	})
-	return NewTestChat(t, WithChatDeps(Deps{ChatLists: &MockChatLists{}, StepExecutions: &MockStepExecutions{}, TriggerReads: &MockTriggerReads{}, MessageReads: &MockMessageReads{}, ContentBlockReads: &MockContentBlockReads{}, Repo: repo, Chats: chataccesstest.For(repo), Projects: projects, Orgs: orgs.New(orgSource{})}))
+	return NewTestChat(t, WithChatDeps(Deps{Writer: &MockMessageWriter{}, ChatLists: &MockChatLists{}, StepExecutions: &MockStepExecutions{}, TriggerReads: &MockTriggerReads{}, MessageReads: &MockMessageReads{}, ContentBlockReads: &MockContentBlockReads{}, Repo: repo, Chats: chataccesstest.For(repo), Projects: projects, Orgs: orgs.New(orgSource{})}))
 }
 
 // A chat in an org's project belongs to that org, so even a request that
