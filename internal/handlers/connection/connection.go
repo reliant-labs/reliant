@@ -46,6 +46,13 @@ func connectionOwnerKindToProto(c *core.Connection) reliantv1.ConnectionOwnerKin
 	return reliantv1.ConnectionOwnerKind_CONNECTION_OWNER_KIND_USER
 }
 
+func connectionAccessModeToProto(c *core.Connection) reliantv1.ConnectionAccessMode {
+	if c.AccessMode == core.ConnectionAccessGrants {
+		return reliantv1.ConnectionAccessMode_CONNECTION_ACCESS_MODE_GRANTS
+	}
+	return reliantv1.ConnectionAccessMode_CONNECTION_ACCESS_MODE_OWNER
+}
+
 func connectionToProto(c *core.Connection) *reliantv1.Connection {
 	scopes := c.Scopes
 	if scopes == nil {
@@ -59,6 +66,7 @@ func connectionToProto(c *core.Connection) *reliantv1.Connection {
 		IsDefault: c.IsDefault, AccessExpiresAt: rfc3339Ptr(c.AccessExpiresAt), LastUsedAt: rfc3339Ptr(c.LastUsedAt),
 		CreatedAt: c.CreatedAt.UTC().Format(time.RFC3339), UpdatedAt: c.UpdatedAt.UTC().Format(time.RFC3339),
 		Params: c.Params, SenderId: derefStr(c.SenderID),
+		AllowedHosts: c.AllowedHosts, AccessMode: connectionAccessModeToProto(c),
 	}
 }
 

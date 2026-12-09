@@ -75,7 +75,13 @@ type Connection struct {
 	AuthHeader  *string
 	// Params are the connection's non-secret settings, declared by the
 	// integration's connection_params. Never a secret.
-	Params          map[string]string
+	Params map[string]string
+	// AllowedHosts are the hosts the credential may be sent to; nil for a
+	// connection that is not pinned. Set at creation, never updated.
+	AllowedHosts []string
+	// AccessMode is ConnectionAccessOwner or ConnectionAccessGrants. Set at
+	// creation, never updated.
+	AccessMode      string
 	Status          string
 	StatusReason    *string
 	IsDefault       bool
@@ -142,6 +148,19 @@ type ConnectionEvent struct {
 	ToolCallID   string
 	Actor        string
 	At           time.Time
+	// Host and Method are what a "sent" request went to (never its path or
+	// query); HTTPStatus is the response's, 0 until known.
+	Host       string
+	Method     string
+	HTTPStatus int
+	// Outcome is ConnectionOutcome*; empty on rows written before outcomes.
+	Outcome string
+	// GrantID is the grant that allowed the use.
+	GrantID string
+	// Principal is who the use was matched against.
+	Principal *GrantPrincipal
+	// Reason is ConnectionReason*, for a denied or failed use.
+	Reason string
 }
 
 // OAuthFlow is single-use, session-bound state for one authorization.

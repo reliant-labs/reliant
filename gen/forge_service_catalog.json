@@ -13167,6 +13167,16 @@
           "auth_required": true
         },
         {
+          "id": "reliant.v1.ConnectionService/DecideConnectionGrantRequest",
+          "name": "DecideConnectionGrantRequest",
+          "input": "reliant.v1.DecideConnectionGrantRequestRequest",
+          "output": "reliant.v1.DecideConnectionGrantRequestResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "UNKNOWN",
+          "auth_required": true
+        },
+        {
           "id": "reliant.v1.ConnectionService/DeleteConnection",
           "name": "DeleteConnection",
           "input": "reliant.v1.DeleteConnectionRequest",
@@ -13187,10 +13197,40 @@
           "auth_required": true
         },
         {
+          "id": "reliant.v1.ConnectionService/GrantConnection",
+          "name": "GrantConnection",
+          "input": "reliant.v1.GrantConnectionRequest",
+          "output": "reliant.v1.GrantConnectionResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "UNKNOWN",
+          "auth_required": true
+        },
+        {
           "id": "reliant.v1.ConnectionService/ListConnectionEvents",
           "name": "ListConnectionEvents",
           "input": "reliant.v1.ListConnectionEventsRequest",
           "output": "reliant.v1.ListConnectionEventsResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "NO_SIDE_EFFECTS",
+          "auth_required": true
+        },
+        {
+          "id": "reliant.v1.ConnectionService/ListConnectionGrantRequests",
+          "name": "ListConnectionGrantRequests",
+          "input": "reliant.v1.ListConnectionGrantRequestsRequest",
+          "output": "reliant.v1.ListConnectionGrantRequestsResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "NO_SIDE_EFFECTS",
+          "auth_required": true
+        },
+        {
+          "id": "reliant.v1.ConnectionService/ListConnectionGrants",
+          "name": "ListConnectionGrants",
+          "input": "reliant.v1.ListConnectionGrantsRequest",
+          "output": "reliant.v1.ListConnectionGrantsResponse",
           "client_streaming": false,
           "server_streaming": false,
           "idempotency": "NO_SIDE_EFFECTS",
@@ -13217,6 +13257,16 @@
           "auth_required": true
         },
         {
+          "id": "reliant.v1.ConnectionService/PreviewWorkflowDigest",
+          "name": "PreviewWorkflowDigest",
+          "input": "reliant.v1.PreviewWorkflowDigestRequest",
+          "output": "reliant.v1.PreviewWorkflowDigestResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "NO_SIDE_EFFECTS",
+          "auth_required": true
+        },
+        {
           "id": "reliant.v1.ConnectionService/RenameConnection",
           "name": "RenameConnection",
           "input": "reliant.v1.RenameConnectionRequest",
@@ -13224,6 +13274,36 @@
           "client_streaming": false,
           "server_streaming": false,
           "idempotency": "UNKNOWN",
+          "auth_required": true
+        },
+        {
+          "id": "reliant.v1.ConnectionService/RequestConnectionGrant",
+          "name": "RequestConnectionGrant",
+          "input": "reliant.v1.RequestConnectionGrantRequest",
+          "output": "reliant.v1.RequestConnectionGrantResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "UNKNOWN",
+          "auth_required": true
+        },
+        {
+          "id": "reliant.v1.ConnectionService/RevokeConnectionGrant",
+          "name": "RevokeConnectionGrant",
+          "input": "reliant.v1.RevokeConnectionGrantRequest",
+          "output": "reliant.v1.RevokeConnectionGrantResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "IDEMPOTENT",
+          "auth_required": true
+        },
+        {
+          "id": "reliant.v1.ConnectionService/SetAttendedAgentAccess",
+          "name": "SetAttendedAgentAccess",
+          "input": "reliant.v1.SetAttendedAgentAccessRequest",
+          "output": "reliant.v1.SetAttendedAgentAccessResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "IDEMPOTENT",
           "auth_required": true
         },
         {
@@ -13514,6 +13594,191 @@
               "Mutating": false
             },
             "Description": "ListConnectionEvents is the audit view, newest first."
+          },
+          {
+            "Name": "ListConnectionGrants",
+            "InputType": "ListConnectionGrantsRequest",
+            "OutputType": "ListConnectionGrantsResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "Custom": true,
+            "NoSideEffects": true,
+            "Idempotency": "NO_SIDE_EFFECTS",
+            "InputTypeFQ": "reliant.v1.ListConnectionGrantsRequest",
+            "OutputTypeFQ": "reliant.v1.ListConnectionGrantsResponse",
+            "InputProtoFile": "reliant/v1/connection.proto",
+            "OutputProtoFile": "reliant/v1/connection.proto",
+            "InputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "OutputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "Activity": {
+              "Mutating": false
+            },
+            "Description": "ListConnectionGrants lists who may use a connection whose access_mode is\nGRANTS. Only a person who administers the connection: its owner, or an\nowner or admin of its organization."
+          },
+          {
+            "Name": "GrantConnection",
+            "InputType": "GrantConnectionRequest",
+            "OutputType": "GrantConnectionResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "Idempotency": "IDEMPOTENCY_UNKNOWN",
+            "InputTypeFQ": "reliant.v1.GrantConnectionRequest",
+            "OutputTypeFQ": "reliant.v1.GrantConnectionResponse",
+            "InputProtoFile": "reliant/v1/connection.proto",
+            "OutputProtoFile": "reliant/v1/connection.proto",
+            "InputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "OutputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "Activity": {
+              "Mutating": true,
+              "Declared": true,
+              "Verb": "grant",
+              "TargetKind": "connection",
+              "Writer": "INTERCEPTOR"
+            },
+            "Description": "GrantConnection lets one workflow use a connection. The server computes\nthe workflow's current definition digest and binds the grant to it, so\nan edited workflow needs a new grant. A workflow that already holds a\nlive grant on the connection has it replaced in one step. Only a person\nwho administers the connection may; an agent credential is refused."
+          },
+          {
+            "Name": "RevokeConnectionGrant",
+            "InputType": "RevokeConnectionGrantRequest",
+            "OutputType": "RevokeConnectionGrantResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "Idempotency": "IDEMPOTENT",
+            "InputTypeFQ": "reliant.v1.RevokeConnectionGrantRequest",
+            "OutputTypeFQ": "reliant.v1.RevokeConnectionGrantResponse",
+            "InputProtoFile": "reliant/v1/connection.proto",
+            "OutputProtoFile": "reliant/v1/connection.proto",
+            "InputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "OutputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "Activity": {
+              "Mutating": true,
+              "Declared": true,
+              "Verb": "revoke_grant",
+              "TargetKind": "connection",
+              "Writer": "INTERCEPTOR"
+            },
+            "Description": "RevokeConnectionGrant ends a grant. It takes effect on the next use of\nthe connection. Revoking a grant that is already revoked succeeds."
+          },
+          {
+            "Name": "SetAttendedAgentAccess",
+            "InputType": "SetAttendedAgentAccessRequest",
+            "OutputType": "SetAttendedAgentAccessResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "Idempotency": "IDEMPOTENT",
+            "InputTypeFQ": "reliant.v1.SetAttendedAgentAccessRequest",
+            "OutputTypeFQ": "reliant.v1.SetAttendedAgentAccessResponse",
+            "InputProtoFile": "reliant/v1/connection.proto",
+            "OutputProtoFile": "reliant/v1/connection.proto",
+            "InputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "OutputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "Activity": {
+              "Mutating": true,
+              "Declared": true,
+              "Verb": "set_attended_agent_access",
+              "TargetKind": "connection",
+              "Writer": "INTERCEPTOR"
+            },
+            "Description": "SetAttendedAgentAccess turns on or off the connection's use by members'\nagent chats (a person talking to an agent). It is off by default."
+          },
+          {
+            "Name": "RequestConnectionGrant",
+            "InputType": "RequestConnectionGrantRequest",
+            "OutputType": "RequestConnectionGrantResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "Idempotency": "IDEMPOTENCY_UNKNOWN",
+            "InputTypeFQ": "reliant.v1.RequestConnectionGrantRequest",
+            "OutputTypeFQ": "reliant.v1.RequestConnectionGrantResponse",
+            "InputProtoFile": "reliant/v1/connection.proto",
+            "OutputProtoFile": "reliant/v1/connection.proto",
+            "InputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "OutputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "Activity": {
+              "Mutating": true,
+              "Declared": true,
+              "Verb": "request_grant",
+              "TargetKind": "connection",
+              "Writer": "INTERCEPTOR"
+            },
+            "Description": "RequestConnectionGrant asks the connection's administrators to grant a\nworkflow access. Asking again for the same workflow version returns the\nrequest that is already pending."
+          },
+          {
+            "Name": "ListConnectionGrantRequests",
+            "InputType": "ListConnectionGrantRequestsRequest",
+            "OutputType": "ListConnectionGrantRequestsResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "Custom": true,
+            "NoSideEffects": true,
+            "Idempotency": "NO_SIDE_EFFECTS",
+            "InputTypeFQ": "reliant.v1.ListConnectionGrantRequestsRequest",
+            "OutputTypeFQ": "reliant.v1.ListConnectionGrantRequestsResponse",
+            "InputProtoFile": "reliant/v1/connection.proto",
+            "OutputProtoFile": "reliant/v1/connection.proto",
+            "InputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "OutputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "Activity": {
+              "Mutating": false
+            },
+            "Description": "ListConnectionGrantRequests lists the access requests an administrator\ncan decide, newest first."
+          },
+          {
+            "Name": "DecideConnectionGrantRequest",
+            "InputType": "DecideConnectionGrantRequestRequest",
+            "OutputType": "DecideConnectionGrantRequestResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "Idempotency": "IDEMPOTENCY_UNKNOWN",
+            "InputTypeFQ": "reliant.v1.DecideConnectionGrantRequestRequest",
+            "OutputTypeFQ": "reliant.v1.DecideConnectionGrantRequestResponse",
+            "InputProtoFile": "reliant/v1/connection.proto",
+            "OutputProtoFile": "reliant/v1/connection.proto",
+            "InputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "OutputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "Activity": {
+              "Mutating": true,
+              "Declared": true,
+              "Verb": "decide_grant_request",
+              "TargetKind": "connection_grant_request",
+              "Writer": "INTERCEPTOR"
+            },
+            "Description": "DecideConnectionGrantRequest approves or denies a pending request.\nApproving re-computes the workflow's digest and refuses when the\nworkflow changed since it was requested. Only a person who administers\nthe connection may; an agent credential is refused."
+          },
+          {
+            "Name": "PreviewWorkflowDigest",
+            "InputType": "PreviewWorkflowDigestRequest",
+            "OutputType": "PreviewWorkflowDigestResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "NoSideEffects": true,
+            "Idempotency": "NO_SIDE_EFFECTS",
+            "InputTypeFQ": "reliant.v1.PreviewWorkflowDigestRequest",
+            "OutputTypeFQ": "reliant.v1.PreviewWorkflowDigestResponse",
+            "InputProtoFile": "reliant/v1/connection.proto",
+            "OutputProtoFile": "reliant/v1/connection.proto",
+            "InputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "OutputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "Activity": {
+              "Mutating": false
+            },
+            "Description": "PreviewWorkflowDigest returns the digest a grant of this workflow would\nbind to now, with the workflow's YAML and the steps that name the\nconnection, so an administrator can review what they are granting."
           }
         ],
         "ProtoFile": "reliant/v1/connection.proto",
@@ -13574,6 +13839,11 @@
               "Name": "owner_org_id",
               "ProtoType": "string",
               "IsOptional": true
+            },
+            {
+              "Name": "allowed_hosts",
+              "ProtoType": "[]string",
+              "IsOptional": false
             }
           ],
           "CreateApiKeyConnectionResponse": [
@@ -13582,6 +13852,37 @@
               "ProtoType": "message",
               "IsOptional": false,
               "MessageType": "reliant.v1.Connection"
+            }
+          ],
+          "DecideConnectionGrantRequestRequest": [
+            {
+              "Name": "id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "approve",
+              "ProtoType": "bool",
+              "IsOptional": false
+            },
+            {
+              "Name": "owner_org_id",
+              "ProtoType": "string",
+              "IsOptional": true
+            }
+          ],
+          "DecideConnectionGrantRequestResponse": [
+            {
+              "Name": "request",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.ConnectionGrantRequest"
+            },
+            {
+              "Name": "grant",
+              "ProtoType": "message",
+              "IsOptional": true,
+              "MessageType": "reliant.v1.ConnectionGrant"
             }
           ],
           "DeleteConnectionRequest": [
@@ -13617,6 +13918,37 @@
               "MessageType": "reliant.v1.Connection"
             }
           ],
+          "GrantConnectionRequest": [
+            {
+              "Name": "connection_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "workflow",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.WorkflowPrincipal"
+            },
+            {
+              "Name": "reviewed_digest",
+              "ProtoType": "string",
+              "IsOptional": true
+            },
+            {
+              "Name": "owner_org_id",
+              "ProtoType": "string",
+              "IsOptional": true
+            }
+          ],
+          "GrantConnectionResponse": [
+            {
+              "Name": "grant",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.ConnectionGrant"
+            }
+          ],
           "ListConnectionEventsRequest": [
             {
               "Name": "id",
@@ -13637,6 +13969,27 @@
               "Name": "owner_org_id",
               "ProtoType": "string",
               "IsOptional": true
+            },
+            {
+              "Name": "kinds",
+              "ProtoType": "[]string",
+              "IsOptional": false
+            },
+            {
+              "Name": "since",
+              "ProtoType": "message",
+              "IsOptional": true,
+              "MessageType": "google.protobuf.Timestamp"
+            },
+            {
+              "Name": "run_id",
+              "ProtoType": "string",
+              "IsOptional": true
+            },
+            {
+              "Name": "page_token",
+              "ProtoType": "string",
+              "IsOptional": true
             }
           ],
           "ListConnectionEventsResponse": [
@@ -13645,6 +13998,76 @@
               "ProtoType": "[]message",
               "IsOptional": false,
               "MessageType": "reliant.v1.ConnectionEvent"
+            },
+            {
+              "Name": "next_page_token",
+              "ProtoType": "string",
+              "IsOptional": false
+            }
+          ],
+          "ListConnectionGrantRequestsRequest": [
+            {
+              "Name": "connection_id",
+              "ProtoType": "string",
+              "IsOptional": true
+            },
+            {
+              "Name": "status",
+              "ProtoType": "enum",
+              "IsOptional": true
+            },
+            {
+              "Name": "owner_org_id",
+              "ProtoType": "string",
+              "IsOptional": true
+            },
+            {
+              "Name": "limit",
+              "ProtoType": "int32",
+              "IsOptional": false
+            },
+            {
+              "Name": "page_token",
+              "ProtoType": "string",
+              "IsOptional": true
+            }
+          ],
+          "ListConnectionGrantRequestsResponse": [
+            {
+              "Name": "requests",
+              "ProtoType": "[]message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.ConnectionGrantRequest"
+            },
+            {
+              "Name": "next_page_token",
+              "ProtoType": "string",
+              "IsOptional": false
+            }
+          ],
+          "ListConnectionGrantsRequest": [
+            {
+              "Name": "connection_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "include_revoked",
+              "ProtoType": "bool",
+              "IsOptional": false
+            },
+            {
+              "Name": "owner_org_id",
+              "ProtoType": "string",
+              "IsOptional": true
+            }
+          ],
+          "ListConnectionGrantsResponse": [
+            {
+              "Name": "grants",
+              "ProtoType": "[]message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.ConnectionGrant"
             }
           ],
           "ListConnectionsRequest": [
@@ -13682,6 +14105,52 @@
               "MessageType": "reliant.v1.Integration"
             }
           ],
+          "PreviewWorkflowDigestRequest": [
+            {
+              "Name": "connection_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "workflow",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.WorkflowPrincipal"
+            },
+            {
+              "Name": "owner_org_id",
+              "ProtoType": "string",
+              "IsOptional": true
+            }
+          ],
+          "PreviewWorkflowDigestResponse": [
+            {
+              "Name": "definition_digest",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "yaml",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "references",
+              "ProtoType": "[]message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.WorkflowConnectionReference"
+            },
+            {
+              "Name": "digest_unavailable_reason",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "display_name",
+              "ProtoType": "string",
+              "IsOptional": false
+            }
+          ],
           "RenameConnectionRequest": [
             {
               "Name": "id",
@@ -13705,6 +14174,87 @@
               "ProtoType": "message",
               "IsOptional": false,
               "MessageType": "reliant.v1.Connection"
+            }
+          ],
+          "RequestConnectionGrantRequest": [
+            {
+              "Name": "connection_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "workflow",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.WorkflowPrincipal"
+            },
+            {
+              "Name": "run_id",
+              "ProtoType": "string",
+              "IsOptional": true
+            },
+            {
+              "Name": "owner_org_id",
+              "ProtoType": "string",
+              "IsOptional": true
+            }
+          ],
+          "RequestConnectionGrantResponse": [
+            {
+              "Name": "request",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.ConnectionGrantRequest"
+            }
+          ],
+          "RevokeConnectionGrantRequest": [
+            {
+              "Name": "connection_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "grant_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "owner_org_id",
+              "ProtoType": "string",
+              "IsOptional": true
+            }
+          ],
+          "RevokeConnectionGrantResponse": [
+            {
+              "Name": "grant",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.ConnectionGrant"
+            }
+          ],
+          "SetAttendedAgentAccessRequest": [
+            {
+              "Name": "connection_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "enabled",
+              "ProtoType": "bool",
+              "IsOptional": false
+            },
+            {
+              "Name": "owner_org_id",
+              "ProtoType": "string",
+              "IsOptional": true
+            }
+          ],
+          "SetAttendedAgentAccessResponse": [
+            {
+              "Name": "grant",
+              "ProtoType": "message",
+              "IsOptional": true,
+              "MessageType": "reliant.v1.ConnectionGrant"
             }
           ],
           "SetDefaultConnectionRequest": [
@@ -13808,6 +14358,7 @@
         },
         "Audience": "user",
         "Schemas": {
+          "reliant.v1.AttendedAgentPrincipal": [],
           "reliant.v1.CompleteOAuthRequest": [
             {
               "name": "state",
@@ -13909,6 +14460,16 @@
             {
               "name": "org_id",
               "kind": "string"
+            },
+            {
+              "name": "allowed_hosts",
+              "kind": "string",
+              "repeated": true
+            },
+            {
+              "name": "access_mode",
+              "kind": "enum",
+              "type_name": "reliant.v1.ConnectionAccessMode"
             }
           ],
           "reliant.v1.ConnectionEvent": [
@@ -13947,6 +14508,123 @@
             {
               "name": "user_id",
               "kind": "string"
+            },
+            {
+              "name": "host",
+              "kind": "string"
+            },
+            {
+              "name": "method",
+              "kind": "string"
+            },
+            {
+              "name": "http_status",
+              "kind": "int32"
+            },
+            {
+              "name": "outcome",
+              "kind": "string"
+            },
+            {
+              "name": "grant_id",
+              "kind": "string"
+            },
+            {
+              "name": "principal",
+              "kind": "message",
+              "type_name": "reliant.v1.WorkflowPrincipal"
+            },
+            {
+              "name": "reason",
+              "kind": "string"
+            }
+          ],
+          "reliant.v1.ConnectionGrant": [
+            {
+              "name": "id",
+              "kind": "string"
+            },
+            {
+              "name": "connection_id",
+              "kind": "string"
+            },
+            {
+              "name": "workflow",
+              "kind": "message",
+              "type_name": "reliant.v1.WorkflowPrincipal",
+              "oneof": "principal"
+            },
+            {
+              "name": "attended_agent",
+              "kind": "message",
+              "type_name": "reliant.v1.AttendedAgentPrincipal",
+              "oneof": "principal"
+            },
+            {
+              "name": "granted_by",
+              "kind": "string"
+            },
+            {
+              "name": "created_at",
+              "kind": "message",
+              "type_name": "google.protobuf.Timestamp"
+            },
+            {
+              "name": "revoked_at",
+              "kind": "message",
+              "type_name": "google.protobuf.Timestamp",
+              "optional": true
+            },
+            {
+              "name": "request_id",
+              "kind": "string"
+            },
+            {
+              "name": "revoked_by",
+              "kind": "string"
+            }
+          ],
+          "reliant.v1.ConnectionGrantRequest": [
+            {
+              "name": "id",
+              "kind": "string"
+            },
+            {
+              "name": "connection_id",
+              "kind": "string"
+            },
+            {
+              "name": "workflow",
+              "kind": "message",
+              "type_name": "reliant.v1.WorkflowPrincipal"
+            },
+            {
+              "name": "requested_by",
+              "kind": "string"
+            },
+            {
+              "name": "run_id",
+              "kind": "string"
+            },
+            {
+              "name": "status",
+              "kind": "enum",
+              "type_name": "reliant.v1.ConnectionGrantRequestStatus"
+            },
+            {
+              "name": "decided_by",
+              "kind": "string"
+            },
+            {
+              "name": "decided_at",
+              "kind": "message",
+              "type_name": "google.protobuf.Timestamp",
+              "optional": true
+            },
+            {
+              "name": "created_at",
+              "kind": "message",
+              "type_name": "google.protobuf.Timestamp"
             }
           ],
           "reliant.v1.CreateApiKeyConnectionRequest": [
@@ -13980,6 +14658,11 @@
               "name": "owner_org_id",
               "kind": "string",
               "optional": true
+            },
+            {
+              "name": "allowed_hosts",
+              "kind": "string",
+              "repeated": true
             }
           ],
           "reliant.v1.CreateApiKeyConnectionResponse": [
@@ -13987,6 +14670,37 @@
               "name": "connection",
               "kind": "message",
               "type_name": "reliant.v1.Connection"
+            }
+          ],
+          "reliant.v1.DecideConnectionGrantRequestRequest": [
+            {
+              "name": "id",
+              "kind": "string",
+              "validate": {
+                "required": true
+              }
+            },
+            {
+              "name": "approve",
+              "kind": "bool"
+            },
+            {
+              "name": "owner_org_id",
+              "kind": "string",
+              "optional": true
+            }
+          ],
+          "reliant.v1.DecideConnectionGrantRequestResponse": [
+            {
+              "name": "request",
+              "kind": "message",
+              "type_name": "reliant.v1.ConnectionGrantRequest"
+            },
+            {
+              "name": "grant",
+              "kind": "message",
+              "type_name": "reliant.v1.ConnectionGrant",
+              "optional": true
             }
           ],
           "reliant.v1.DeleteConnectionRequest": [
@@ -14017,6 +14731,40 @@
               "name": "connection",
               "kind": "message",
               "type_name": "reliant.v1.Connection"
+            }
+          ],
+          "reliant.v1.GrantConnectionRequest": [
+            {
+              "name": "connection_id",
+              "kind": "string",
+              "validate": {
+                "required": true
+              }
+            },
+            {
+              "name": "workflow",
+              "kind": "message",
+              "type_name": "reliant.v1.WorkflowPrincipal",
+              "validate": {
+                "required": true
+              }
+            },
+            {
+              "name": "reviewed_digest",
+              "kind": "string",
+              "optional": true
+            },
+            {
+              "name": "owner_org_id",
+              "kind": "string",
+              "optional": true
+            }
+          ],
+          "reliant.v1.GrantConnectionResponse": [
+            {
+              "name": "grant",
+              "kind": "message",
+              "type_name": "reliant.v1.ConnectionGrant"
             }
           ],
           "reliant.v1.Integration": [
@@ -14053,6 +14801,10 @@
               "name": "required_scopes",
               "kind": "string",
               "repeated": true
+            },
+            {
+              "name": "requires_allowed_hosts",
+              "kind": "bool"
             }
           ],
           "reliant.v1.IntegrationAuthMethod": [
@@ -14137,6 +14889,27 @@
               "name": "owner_org_id",
               "kind": "string",
               "optional": true
+            },
+            {
+              "name": "kinds",
+              "kind": "string",
+              "repeated": true
+            },
+            {
+              "name": "since",
+              "kind": "message",
+              "type_name": "google.protobuf.Timestamp",
+              "optional": true
+            },
+            {
+              "name": "run_id",
+              "kind": "string",
+              "optional": true
+            },
+            {
+              "name": "page_token",
+              "kind": "string",
+              "optional": true
             }
           ],
           "reliant.v1.ListConnectionEventsResponse": [
@@ -14144,6 +14917,75 @@
               "name": "events",
               "kind": "message",
               "type_name": "reliant.v1.ConnectionEvent",
+              "repeated": true
+            },
+            {
+              "name": "next_page_token",
+              "kind": "string"
+            }
+          ],
+          "reliant.v1.ListConnectionGrantRequestsRequest": [
+            {
+              "name": "connection_id",
+              "kind": "string",
+              "optional": true
+            },
+            {
+              "name": "status",
+              "kind": "enum",
+              "type_name": "reliant.v1.ConnectionGrantRequestStatus",
+              "optional": true
+            },
+            {
+              "name": "owner_org_id",
+              "kind": "string",
+              "optional": true
+            },
+            {
+              "name": "limit",
+              "kind": "int32"
+            },
+            {
+              "name": "page_token",
+              "kind": "string",
+              "optional": true
+            }
+          ],
+          "reliant.v1.ListConnectionGrantRequestsResponse": [
+            {
+              "name": "requests",
+              "kind": "message",
+              "type_name": "reliant.v1.ConnectionGrantRequest",
+              "repeated": true
+            },
+            {
+              "name": "next_page_token",
+              "kind": "string"
+            }
+          ],
+          "reliant.v1.ListConnectionGrantsRequest": [
+            {
+              "name": "connection_id",
+              "kind": "string",
+              "validate": {
+                "required": true
+              }
+            },
+            {
+              "name": "include_revoked",
+              "kind": "bool"
+            },
+            {
+              "name": "owner_org_id",
+              "kind": "string",
+              "optional": true
+            }
+          ],
+          "reliant.v1.ListConnectionGrantsResponse": [
+            {
+              "name": "grants",
+              "kind": "message",
+              "type_name": "reliant.v1.ConnectionGrant",
               "repeated": true
             }
           ],
@@ -14182,6 +15024,52 @@
               "repeated": true
             }
           ],
+          "reliant.v1.PreviewWorkflowDigestRequest": [
+            {
+              "name": "connection_id",
+              "kind": "string",
+              "validate": {
+                "required": true
+              }
+            },
+            {
+              "name": "workflow",
+              "kind": "message",
+              "type_name": "reliant.v1.WorkflowPrincipal",
+              "validate": {
+                "required": true
+              }
+            },
+            {
+              "name": "owner_org_id",
+              "kind": "string",
+              "optional": true
+            }
+          ],
+          "reliant.v1.PreviewWorkflowDigestResponse": [
+            {
+              "name": "definition_digest",
+              "kind": "string"
+            },
+            {
+              "name": "yaml",
+              "kind": "string"
+            },
+            {
+              "name": "references",
+              "kind": "message",
+              "type_name": "reliant.v1.WorkflowConnectionReference",
+              "repeated": true
+            },
+            {
+              "name": "digest_unavailable_reason",
+              "kind": "string"
+            },
+            {
+              "name": "display_name",
+              "kind": "string"
+            }
+          ],
           "reliant.v1.RenameConnectionRequest": [
             {
               "name": "id",
@@ -14202,6 +15090,94 @@
               "name": "connection",
               "kind": "message",
               "type_name": "reliant.v1.Connection"
+            }
+          ],
+          "reliant.v1.RequestConnectionGrantRequest": [
+            {
+              "name": "connection_id",
+              "kind": "string",
+              "validate": {
+                "required": true
+              }
+            },
+            {
+              "name": "workflow",
+              "kind": "message",
+              "type_name": "reliant.v1.WorkflowPrincipal",
+              "validate": {
+                "required": true
+              }
+            },
+            {
+              "name": "run_id",
+              "kind": "string",
+              "optional": true
+            },
+            {
+              "name": "owner_org_id",
+              "kind": "string",
+              "optional": true
+            }
+          ],
+          "reliant.v1.RequestConnectionGrantResponse": [
+            {
+              "name": "request",
+              "kind": "message",
+              "type_name": "reliant.v1.ConnectionGrantRequest"
+            }
+          ],
+          "reliant.v1.RevokeConnectionGrantRequest": [
+            {
+              "name": "connection_id",
+              "kind": "string",
+              "validate": {
+                "required": true
+              }
+            },
+            {
+              "name": "grant_id",
+              "kind": "string",
+              "validate": {
+                "required": true
+              }
+            },
+            {
+              "name": "owner_org_id",
+              "kind": "string",
+              "optional": true
+            }
+          ],
+          "reliant.v1.RevokeConnectionGrantResponse": [
+            {
+              "name": "grant",
+              "kind": "message",
+              "type_name": "reliant.v1.ConnectionGrant"
+            }
+          ],
+          "reliant.v1.SetAttendedAgentAccessRequest": [
+            {
+              "name": "connection_id",
+              "kind": "string",
+              "validate": {
+                "required": true
+              }
+            },
+            {
+              "name": "enabled",
+              "kind": "bool"
+            },
+            {
+              "name": "owner_org_id",
+              "kind": "string",
+              "optional": true
+            }
+          ],
+          "reliant.v1.SetAttendedAgentAccessResponse": [
+            {
+              "name": "grant",
+              "kind": "message",
+              "type_name": "reliant.v1.ConnectionGrant",
+              "optional": true
             }
           ],
           "reliant.v1.SetDefaultConnectionRequest": [
@@ -14289,43 +15265,119 @@
               "name": "error_class",
               "kind": "string"
             }
+          ],
+          "reliant.v1.WorkflowConnectionReference": [
+            {
+              "name": "workflow_ref",
+              "kind": "string"
+            },
+            {
+              "name": "node_id",
+              "kind": "string"
+            },
+            {
+              "name": "node_kind",
+              "kind": "string"
+            },
+            {
+              "name": "url_hosts",
+              "kind": "string",
+              "repeated": true
+            },
+            {
+              "name": "line",
+              "kind": "int32"
+            }
+          ],
+          "reliant.v1.WorkflowPrincipal": [
+            {
+              "name": "source",
+              "kind": "enum",
+              "type_name": "reliant.v1.WorkflowSource"
+            },
+            {
+              "name": "workflow_id",
+              "kind": "string"
+            },
+            {
+              "name": "project_id",
+              "kind": "string"
+            },
+            {
+              "name": "path",
+              "kind": "string"
+            },
+            {
+              "name": "definition_digest",
+              "kind": "string"
+            },
+            {
+              "name": "display_name",
+              "kind": "string"
+            }
           ]
         },
         "SchemaFiles": {
+          "reliant.v1.AttendedAgentPrincipal": "reliant/v1/connection.proto",
           "reliant.v1.CompleteOAuthRequest": "reliant/v1/connection.proto",
           "reliant.v1.CompleteOAuthResponse": "reliant/v1/connection.proto",
           "reliant.v1.Connection": "reliant/v1/connection.proto",
           "reliant.v1.ConnectionEvent": "reliant/v1/connection.proto",
+          "reliant.v1.ConnectionGrant": "reliant/v1/connection.proto",
+          "reliant.v1.ConnectionGrantRequest": "reliant/v1/connection.proto",
           "reliant.v1.CreateApiKeyConnectionRequest": "reliant/v1/connection.proto",
           "reliant.v1.CreateApiKeyConnectionResponse": "reliant/v1/connection.proto",
+          "reliant.v1.DecideConnectionGrantRequestRequest": "reliant/v1/connection.proto",
+          "reliant.v1.DecideConnectionGrantRequestResponse": "reliant/v1/connection.proto",
           "reliant.v1.DeleteConnectionRequest": "reliant/v1/connection.proto",
           "reliant.v1.DeleteConnectionResponse": "reliant/v1/connection.proto",
           "reliant.v1.GetConnectionRequest": "reliant/v1/connection.proto",
           "reliant.v1.GetConnectionResponse": "reliant/v1/connection.proto",
+          "reliant.v1.GrantConnectionRequest": "reliant/v1/connection.proto",
+          "reliant.v1.GrantConnectionResponse": "reliant/v1/connection.proto",
           "reliant.v1.Integration": "reliant/v1/connection.proto",
           "reliant.v1.IntegrationAuthMethod": "reliant/v1/connection.proto",
           "reliant.v1.IntegrationConnectionParam": "reliant/v1/connection.proto",
           "reliant.v1.IntegrationOrgPolicy": "reliant/v1/connection.proto",
           "reliant.v1.ListConnectionEventsRequest": "reliant/v1/connection.proto",
           "reliant.v1.ListConnectionEventsResponse": "reliant/v1/connection.proto",
+          "reliant.v1.ListConnectionGrantRequestsRequest": "reliant/v1/connection.proto",
+          "reliant.v1.ListConnectionGrantRequestsResponse": "reliant/v1/connection.proto",
+          "reliant.v1.ListConnectionGrantsRequest": "reliant/v1/connection.proto",
+          "reliant.v1.ListConnectionGrantsResponse": "reliant/v1/connection.proto",
           "reliant.v1.ListConnectionsRequest": "reliant/v1/connection.proto",
           "reliant.v1.ListConnectionsResponse": "reliant/v1/connection.proto",
           "reliant.v1.ListIntegrationsRequest": "reliant/v1/connection.proto",
           "reliant.v1.ListIntegrationsResponse": "reliant/v1/connection.proto",
+          "reliant.v1.PreviewWorkflowDigestRequest": "reliant/v1/connection.proto",
+          "reliant.v1.PreviewWorkflowDigestResponse": "reliant/v1/connection.proto",
           "reliant.v1.RenameConnectionRequest": "reliant/v1/connection.proto",
           "reliant.v1.RenameConnectionResponse": "reliant/v1/connection.proto",
+          "reliant.v1.RequestConnectionGrantRequest": "reliant/v1/connection.proto",
+          "reliant.v1.RequestConnectionGrantResponse": "reliant/v1/connection.proto",
+          "reliant.v1.RevokeConnectionGrantRequest": "reliant/v1/connection.proto",
+          "reliant.v1.RevokeConnectionGrantResponse": "reliant/v1/connection.proto",
+          "reliant.v1.SetAttendedAgentAccessRequest": "reliant/v1/connection.proto",
+          "reliant.v1.SetAttendedAgentAccessResponse": "reliant/v1/connection.proto",
           "reliant.v1.SetDefaultConnectionRequest": "reliant/v1/connection.proto",
           "reliant.v1.SetDefaultConnectionResponse": "reliant/v1/connection.proto",
           "reliant.v1.StartOAuthRequest": "reliant/v1/connection.proto",
           "reliant.v1.StartOAuthResponse": "reliant/v1/connection.proto",
           "reliant.v1.TestConnectionRequest": "reliant/v1/connection.proto",
-          "reliant.v1.TestConnectionResponse": "reliant/v1/connection.proto"
+          "reliant.v1.TestConnectionResponse": "reliant/v1/connection.proto",
+          "reliant.v1.WorkflowConnectionReference": "reliant/v1/connection.proto",
+          "reliant.v1.WorkflowPrincipal": "reliant/v1/connection.proto"
         },
         "Enums": {
           "reliant.v1.ApiKeyConnectionKind": [
             "API_KEY_CONNECTION_KIND_UNSPECIFIED",
             "API_KEY_CONNECTION_KIND_API_KEY",
             "API_KEY_CONNECTION_KIND_BASIC"
+          ],
+          "reliant.v1.ConnectionAccessMode": [
+            "CONNECTION_ACCESS_MODE_UNSPECIFIED",
+            "CONNECTION_ACCESS_MODE_OWNER",
+            "CONNECTION_ACCESS_MODE_GRANTS"
           ],
           "reliant.v1.ConnectionAuthKind": [
             "CONNECTION_AUTH_KIND_UNSPECIFIED",
@@ -14334,6 +15386,13 @@
             "CONNECTION_AUTH_KIND_BASIC",
             "CONNECTION_AUTH_KIND_NONE",
             "CONNECTION_AUTH_KIND_DELEGATED"
+          ],
+          "reliant.v1.ConnectionGrantRequestStatus": [
+            "CONNECTION_GRANT_REQUEST_STATUS_UNSPECIFIED",
+            "CONNECTION_GRANT_REQUEST_STATUS_PENDING",
+            "CONNECTION_GRANT_REQUEST_STATUS_APPROVED",
+            "CONNECTION_GRANT_REQUEST_STATUS_DENIED",
+            "CONNECTION_GRANT_REQUEST_STATUS_STALE"
           ],
           "reliant.v1.ConnectionOwnerKind": [
             "CONNECTION_OWNER_KIND_UNSPECIFIED",
@@ -14345,10 +15404,20 @@
             "CONNECTION_STATUS_ACTIVE",
             "CONNECTION_STATUS_NEEDS_REAUTH",
             "CONNECTION_STATUS_REVOKED"
+          ],
+          "reliant.v1.WorkflowSource": [
+            "WORKFLOW_SOURCE_UNSPECIFIED",
+            "WORKFLOW_SOURCE_ACCOUNT",
+            "WORKFLOW_SOURCE_PROJECT"
           ]
         },
         "EnumNumbers": {
           "reliant.v1.ApiKeyConnectionKind": [
+            0,
+            1,
+            2
+          ],
+          "reliant.v1.ConnectionAccessMode": [
             0,
             1,
             2
@@ -14361,6 +15430,13 @@
             5,
             6
           ],
+          "reliant.v1.ConnectionGrantRequestStatus": [
+            0,
+            1,
+            2,
+            3,
+            4
+          ],
           "reliant.v1.ConnectionOwnerKind": [
             0,
             1,
@@ -14371,6 +15447,11 @@
             1,
             2,
             3
+          ],
+          "reliant.v1.WorkflowSource": [
+            0,
+            1,
+            2
           ]
         },
         "EnumGoRefs": {
@@ -14378,9 +15459,17 @@
             "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
             "GoName": "ApiKeyConnectionKind"
           },
+          "reliant.v1.ConnectionAccessMode": {
+            "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "GoName": "ConnectionAccessMode"
+          },
           "reliant.v1.ConnectionAuthKind": {
             "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
             "GoName": "ConnectionAuthKind"
+          },
+          "reliant.v1.ConnectionGrantRequestStatus": {
+            "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "GoName": "ConnectionGrantRequestStatus"
           },
           "reliant.v1.ConnectionOwnerKind": {
             "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
@@ -14389,6 +15478,10 @@
           "reliant.v1.ConnectionStatus": {
             "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
             "GoName": "ConnectionStatus"
+          },
+          "reliant.v1.WorkflowSource": {
+            "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "GoName": "WorkflowSource"
           }
         }
       }

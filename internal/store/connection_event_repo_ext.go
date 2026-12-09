@@ -37,8 +37,12 @@ package store
 
 import (
 	"context"
+	"encoding/json"
+	"fmt"
+	"time"
 
 	"github.com/reliant-labs/forge/pkg/orm"
+	"github.com/uptrace/bun"
 
 	"github.com/reliant-labs/reliant/internal/db/core"
 )
@@ -47,11 +51,47 @@ import (
 
 // AppendConnectionEvent records ev; its id and time are the database's.
 func AppendConnectionEvent(ctx context.Context, db orm.Context, ev core.ConnectionEvent) error {
-	return CreateConnectionEvent(ctx, db, &ConnectionEvent{
+	_, err := InsertConnectionEvent(ctx, db, ev)
+	return err
+}
+
+// InsertConnectionEvent records ev, with the audit columns it carries, and
+// returns its id. The insert is synchronous: an error means no row was
+// written, so a caller that must not act unaudited can stop on it.
+func InsertConnectionEvent(ctx context.Context, db orm.Context, ev core.ConnectionEvent) (int64, error) {
+	row := &ConnectionEvent{
 		ConnectionID: ev.ConnectionID, UserID: ev.UserID, Kind: ev.Kind,
 		RunID: emptyToNil(ev.RunID), NodeID: emptyToNil(ev.NodeID), ToolCallID: emptyToNil(ev.ToolCallID),
 		Actor: ev.Actor,
-	})
+		Host:  emptyToNil(ev.Host), Method: emptyToNil(ev.Method), Outcome: emptyToNil(ev.Outcome),
+		GrantID: emptyToNil(ev.GrantID), Reason: emptyToNil(ev.Reason),
+	}
+	if ev.HTTPStatus != 0 {
+		status := int32(ev.HTTPStatus)
+		row.HTTPStatus = &status
+	}
+	if ev.Principal != nil {
+		raw, err := json.Marshal(ev.Principal)
+		if err != nil {
+			return 0, fmt.Errorf("encode the principal of a connection event: %w", err)
+		}
+		row.Principal = raw
+	}
+	if err := CreateConnectionEvent(ctx, db, row); err != nil {
+		return 0, err
+	}
+	return row.ID, nil
+}
+
+// UpdateConnectionEventStatus records the response status of the request a
+// "sent" event stands for. It touches no other column, and an unknown id is a
+// no-op: the status is best-effort bookkeeping on a row already written.
+func UpdateConnectionEventStatus(ctx context.Context, db orm.Context, id int64, status int) error {
+	_, err := db.Bun().NewUpdate().Model((*ConnectionEvent)(nil)).
+		Set("? = ?", bun.Ident(ConnectionEventFieldHTTPStatus), int32(status)).
+		Where("? = ?", bun.Ident(ConnectionEventFieldID), id).
+		Exec(ctx)
+	return err
 }
 
 // ListConnectionEvents pages the user's events of one connection, newest
@@ -67,6 +107,57 @@ func ListConnectionEvents(ctx context.Context, db orm.Context, userID, id string
 // audit.
 func ListAllConnectionEvents(ctx context.Context, db orm.Context, id string, limit int, beforeID int64) ([]core.ConnectionEvent, error) {
 	return listConnectionEvents(ctx, db, id, limit, beforeID)
+}
+
+// QueryConnectionEvents is ListConnectionEvents with filters: one connection's
+// events, newest first, narrowed by person, kind, time and run, and paged by
+// the id of the last row of the previous page (f.BeforeID). The caller has
+// already established that the connection is one it may audit, and sets
+// f.UserID when it may see only its own rows.
+func QueryConnectionEvents(ctx context.Context, db orm.Context, f core.ConnectionEventFilter) ([]core.ConnectionEvent, error) {
+	var filters []orm.QueryOption
+	if f.UserID != "" {
+		filters = append(filters, orm.WhereEq(ConnectionEventFieldUserID, f.UserID))
+	}
+	if len(f.Kinds) > 0 {
+		filters = append(filters, orm.WhereIn(ConnectionEventFieldKind, f.Kinds))
+	}
+	if f.Since != nil {
+		filters = append(filters, orm.WhereGte(ConnectionEventFieldAt, *f.Since))
+	}
+	if f.RunID != "" {
+		filters = append(filters, orm.WhereEq(ConnectionEventFieldRunID, f.RunID))
+	}
+	return listConnectionEvents(ctx, db, f.ConnectionID, f.Limit, f.BeforeID, filters...)
+}
+
+// connectionEventPruneBatch bounds one DELETE of PruneConnectionEvents, so a
+// first run over a long history holds no long lock and writes no huge WAL
+// burst.
+const connectionEventPruneBatch = 5000
+
+// PruneConnectionEvents deletes the events recorded before the cutoff, in
+// batches, and returns how many went. It is the retention job's delete.
+func PruneConnectionEvents(ctx context.Context, db orm.Context, before time.Time) (int64, error) {
+	var total int64
+	for {
+		res, err := db.Bun().NewDelete().Model((*ConnectionEvent)(nil)).
+			Where("? IN (SELECT ? FROM ? WHERE ? < ? ORDER BY ? LIMIT ?)",
+				bun.Ident(ConnectionEventFieldID), bun.Ident(ConnectionEventFieldID), bun.Ident(ConnectionEventTableName),
+				bun.Ident(ConnectionEventFieldAt), before, bun.Ident(ConnectionEventFieldID), connectionEventPruneBatch).
+			Exec(ctx)
+		if err != nil {
+			return total, err
+		}
+		n, err := res.RowsAffected()
+		if err != nil {
+			return total, err
+		}
+		total += n
+		if n < connectionEventPruneBatch {
+			return total, nil
+		}
+	}
 }
 
 func listConnectionEvents(ctx context.Context, db orm.Context, id string, limit int, beforeID int64, filters ...orm.QueryOption) ([]core.ConnectionEvent, error) {
@@ -87,13 +178,34 @@ func listConnectionEvents(ctx context.Context, db orm.Context, id string, limit 
 	}
 	out := make([]core.ConnectionEvent, 0, len(rows))
 	for _, row := range rows {
-		out = append(out, core.ConnectionEvent{
-			ID: row.ID, ConnectionID: row.ConnectionID, UserID: row.UserID, Kind: row.Kind,
-			RunID: deref(row.RunID), NodeID: deref(row.NodeID), ToolCallID: deref(row.ToolCallID),
-			Actor: row.Actor, At: row.At,
-		})
+		ev, err := connectionEventToCore(row)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, ev)
 	}
 	return out, nil
+}
+
+func connectionEventToCore(row *ConnectionEvent) (core.ConnectionEvent, error) {
+	ev := core.ConnectionEvent{
+		ID: row.ID, ConnectionID: row.ConnectionID, UserID: row.UserID, Kind: row.Kind,
+		RunID: deref(row.RunID), NodeID: deref(row.NodeID), ToolCallID: deref(row.ToolCallID),
+		Actor: row.Actor, At: row.At,
+		Host: deref(row.Host), Method: deref(row.Method), Outcome: deref(row.Outcome),
+		GrantID: deref(row.GrantID), Reason: deref(row.Reason),
+	}
+	if row.HTTPStatus != nil {
+		ev.HTTPStatus = int(*row.HTTPStatus)
+	}
+	if len(row.Principal) > 0 {
+		var p core.GrantPrincipal
+		if err := json.Unmarshal(row.Principal, &p); err != nil {
+			return core.ConnectionEvent{}, fmt.Errorf("connection event %d principal: %w", row.ID, err)
+		}
+		ev.Principal = &p
+	}
+	return ev, nil
 }
 
 // DeleteUserConnectionEvents deletes the audit rows keyed to the person, and returns how many. The
