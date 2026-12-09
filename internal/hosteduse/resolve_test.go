@@ -272,6 +272,15 @@ func TestResolveSecretsRefusesARunWhoseDefinitionCannotBeMatchedToItsGrant(t *te
 			nil, `your account workflow "trader-bot" has the same name`, true},
 		{"run that recorded no definition",
 			&core.RunDefinitionProvenance{}, nil, "did not record which workflow definition", true},
+		{"account run recorded before shadowing was",
+			&core.RunDefinitionProvenance{Recorded: true, Ref: "trader-bot", Source: "user"},
+			nil, "started before Reliant checked", true},
+		{"a child load found a shadowing project file",
+			&core.RunDefinitionProvenance{Recorded: true, Ref: "trader-bot", Source: "user", ShadowKnown: true, ShadowedChildren: true},
+			nil, "loaded a project workflow", true},
+		{"a child load found one before the root recorded anything",
+			&core.RunDefinitionProvenance{ShadowedChildren: true},
+			nil, "loaded a project workflow", true},
 		{"project run recorded before shadowing was",
 			&core.RunDefinitionProvenance{Recorded: true, Ref: "trader-bot", Source: "project"},
 			nil, "started before Reliant checked", true},
@@ -302,7 +311,6 @@ func TestResolveSecretsAllowsADefinitionThatShadowsNothing(t *testing.T) {
 		shadowKnown  bool
 	}{
 		{"account workflow", "user", true},
-		{"account workflow recorded before shadowing was", "user", false},
 		{"project workflow with no account twin", "project", true},
 		{"builtin", "builtin", true},
 	} {

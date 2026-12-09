@@ -36,4 +36,9 @@ type RunDefinitionProvenance struct {
 	// Shadowed names the same-named definition the resolution passed over,
 	// "" when there was none.
 	Shadowed string
+	// ShadowedChildren is true once a definition the run loaded after its
+	// root (a ref child, a loop body, a router target) was a project file
+	// standing in for a same-named account workflow. It can be true while
+	// Recorded is false.
+	ShadowedChildren bool
 }

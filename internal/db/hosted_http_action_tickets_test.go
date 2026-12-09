@@ -201,3 +201,47 @@ func chatIDOfRun(t *testing.T, repo *Repo, runID string) string {
 	require.NoError(t, repo.ORM().Bun().NewRaw(`SELECT chat_id FROM workflows WHERE id = ?`, runID).Scan(context.Background(), &chatID))
 	return chatID
 }
+
+// shadowed_children is set-only: it can be set before the run records any
+// source, it survives the root recording its source again (a continue-as-new
+// successor), and the provenance reads it even when the root never recorded.
+func TestShadowedChildrenIsSetOnlyAndSurvivesARootRecord(t *testing.T) {
+	repo, ticket := ticketFixture(t)
+	ctx := context.Background()
+	runID := ticket.WorkflowID
+	provenance := func() *core.RunDefinitionProvenance {
+		t.Helper()
+		got, err := store.GetRunDefinitionProvenance(ctx, repo.ORM(), runID)
+		require.NoError(t, err)
+		return got
+	}
+
+	require.Error(t, repo.MarkRunShadowedChildren(ctx, uuid.NewString()), "a run with no row cannot record it")
+
+	require.NoError(t, repo.MarkRunShadowedChildren(ctx, runID))
+	got := provenance()
+	require.True(t, got.ShadowedChildren)
+	require.False(t, got.Recorded, "no root source yet")
+
+	root := RunWorkflowSource{Kind: RunSourceMachine, Root: RunRootDefinition{Ref: "trader-bot", Source: "user", Shadowed: new(string)}}
+	changed, err := repo.RecordRunWorkflowSource(ctx, runID, root)
+	require.NoError(t, err)
+	require.True(t, changed)
+	got = provenance()
+	require.True(t, got.Recorded)
+	require.True(t, got.ShadowedChildren, "recording the root keeps what a child load found")
+	stored, err := repo.GetRunWorkflowSource(ctx, runID)
+	require.NoError(t, err)
+	require.Equal(t, "trader-bot", stored.Root.Ref)
+	require.True(t, stored.ShadowedChildren)
+
+	changed, err = repo.RecordRunWorkflowSource(ctx, runID, root)
+	require.NoError(t, err)
+	require.False(t, changed, "the same root again changes nothing")
+	require.NoError(t, repo.MarkRunShadowedChildren(ctx, runID), "marking twice is fine")
+	require.True(t, provenance().ShadowedChildren)
+
+	_, err = repo.RecordRunWorkflowSource(ctx, runID, RunWorkflowSource{Kind: RunSourceUnion, Root: RunRootDefinition{Ref: "x", Source: "user"}})
+	require.NoError(t, err)
+	require.True(t, provenance().ShadowedChildren, "a root record never clears it")
+}

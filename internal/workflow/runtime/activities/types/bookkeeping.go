@@ -23,6 +23,11 @@ type LoadWorkflowInput struct {
 	// to record. False for every other load (a child, a loop body, a router
 	// target), and from a workflow that predates it.
 	Root bool `json:"root,omitempty" reliant:"-"`
+	// WorkflowID is the run this load is for, on every load after the root's
+	// (a ref child, a loop body, a router target). A project definition such a
+	// load picks over a same-named account workflow is recorded on the run
+	// before any of its steps can resolve a secret.
+	WorkflowID string `json:"workflow_id,omitempty" reliant:"-"`
 }
 
 // LoadPresetParamsInput is the input for loading preset params

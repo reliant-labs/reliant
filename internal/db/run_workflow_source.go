@@ -55,6 +55,11 @@ type RunWorkflowSource struct {
 	// "" when it declares none. It governs every approval of the run, and the
 	// API reads it here when one is decided (store.RunApprovalDeciders).
 	ApprovalDecider string `json:"approval_decider,omitempty"`
+	// ShadowedChildren is set once a definition the run loaded after its root
+	// (a ref child, a loop body, a router target) was a project file standing
+	// in for a same-named account workflow. It is only ever set, by
+	// MarkRunShadowedChildren, and a re-recorded root keeps it.
+	ShadowedChildren bool `json:"shadowed_children,omitempty"`
 }
 
 // The values of RunWorkflowSource.ApprovalDecider, and of a workflow's
@@ -100,6 +105,16 @@ func (r *Repo) RecordRunWorkflowSource(ctx context.Context, workflowID string, s
 		return false, fmt.Errorf("encode the workflow source of run %s: %w", workflowID, err)
 	}
 	return store.RecordWorkflowSource(ctx, r.ORM(), workflowID, string(encoded))
+}
+
+// MarkRunShadowedChildren records that a definition the run loaded after its
+// root was a project file standing in for a same-named account workflow. It
+// is set-only, and fails when the run has no row to record it on.
+func (r *Repo) MarkRunShadowedChildren(ctx context.Context, workflowID string) error {
+	if workflowID == "" {
+		return fmt.Errorf("workflow ID cannot be empty")
+	}
+	return store.MarkWorkflowShadowedChildren(ctx, r.ORM(), workflowID)
 }
 
 // GetRunWorkflowSource is where a run's definitions come from; nil when the

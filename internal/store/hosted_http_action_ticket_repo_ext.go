@@ -88,11 +88,15 @@ func GetRunDefinitionProvenance(ctx context.Context, db orm.Context, runID strin
 			Source   string  `json:"source"`
 			Shadowed *string `json:"shadowed"`
 		} `json:"root"`
+		ShadowedChildren bool `json:"shadowed_children"`
 	}
-	if err := json.Unmarshal([]byte(raw.String), &src); err != nil || src.Root.Source == "" {
+	if err := json.Unmarshal([]byte(raw.String), &src); err != nil {
 		return &core.RunDefinitionProvenance{}, nil
 	}
-	p := &core.RunDefinitionProvenance{Recorded: true, Ref: src.Root.Ref, Source: src.Root.Source}
+	if src.Root.Source == "" {
+		return &core.RunDefinitionProvenance{ShadowedChildren: src.ShadowedChildren}, nil
+	}
+	p := &core.RunDefinitionProvenance{Recorded: true, Ref: src.Root.Ref, Source: src.Root.Source, ShadowedChildren: src.ShadowedChildren}
 	if src.Root.Shadowed != nil {
 		p.ShadowKnown, p.Shadowed = true, *src.Root.Shadowed
 	}

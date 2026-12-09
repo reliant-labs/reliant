@@ -147,6 +147,18 @@ func (a *LoadWorkflowActivity) Execute(ctx context.Context, input LoadWorkflowIn
 		return nil, fmt.Errorf("workflow tree validation failed for %s:\n%s", input.WorkflowName, validationResult.Error())
 	}
 
+	// A project definition standing in for a same-named account workflow, on
+	// any load after the root's, is on the run before this load returns: no
+	// step of it can then resolve a secret without the guard seeing it. A
+	// failure is the load's failure (retried, then the run fails) rather than
+	// a log line, because a run that cannot say what it loaded cannot be
+	// trusted with secrets.
+	if !input.Root && input.WorkflowID != "" {
+		if err := a.markShadowedLoad(ctx, input, loaded); err != nil {
+			return nil, err
+		}
+	}
+
 	// Convert proto to JSON
 	jsonData, err := protojson.Marshal(loaded.Workflow)
 	if err != nil {
@@ -177,6 +189,25 @@ func (a *LoadWorkflowActivity) Execute(ctx context.Context, input LoadWorkflowIn
 		}
 	}
 	return out, nil
+}
+
+// markShadowedLoad records on the run that a definition it loaded after its
+// root was a project file that shadowed a same-named account workflow. Only
+// a project source can: an account workflow that passed over a project file is
+// what a secret allowed to the name expects. A store that cannot record (a
+// scenario's, a test's) records nothing, as the root's record does.
+func (a *LoadWorkflowActivity) markShadowedLoad(ctx context.Context, input LoadWorkflowInput, loaded *loadedWorkflow) error {
+	if loaded.Source != workflowref.SourceProject || loaded.Shadowed == "" {
+		return nil
+	}
+	recorder, ok := a.repo.(RunSourceRecorder)
+	if !ok {
+		return nil
+	}
+	if err := recorder.MarkRunShadowedChildren(ctx, input.WorkflowID); err != nil {
+		return fmt.Errorf("record that workflow %q shadows %s for run %s: %w", input.WorkflowName, loaded.Shadowed, input.WorkflowID, err)
+	}
+	return nil
 }
 
 // pinCatalog sets the project catalog this load resolves against: pin, the
