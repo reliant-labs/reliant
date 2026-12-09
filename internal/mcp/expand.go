@@ -10,9 +10,10 @@ import (
 
 // ${VAR} references in an MCP server config.
 //
-// A config is stored, shipped and shown exactly as the user wrote it:
-// `"Authorization": "Bearer ${GITHUB_TOKEN}"` stays that text in the database,
-// in ListServers and in mcp.json. The references are resolved here, once, at
+// A config is stored and shipped exactly as the user wrote it:
+// `"Authorization": "Bearer ${GITHUB_TOKEN}"` stays that text in the database
+// and in mcp.json, and ListServers shows a reference-only value as written
+// (literal values are masked there). The references are resolved here, once, at
 // launch, by the daemon — the only process that runs in the user's
 // environment. The API server and the worker run in Reliant's, so a reference
 // resolved there would substitute a Reliant credential into the user's config.

@@ -11,6 +11,7 @@ import (
 	"gopkg.in/yaml.v3"
 
 	"github.com/reliant-labs/reliant/internal/gtm"
+	wfcel "github.com/reliant-labs/reliant/internal/workflow/cel"
 	"github.com/reliant-labs/reliant/internal/workflow/model"
 	v2 "github.com/reliant-labs/reliant/internal/workflow/runtime"
 	wfyaml "github.com/reliant-labs/reliant/internal/workflow/yaml"
@@ -257,6 +258,50 @@ func TestDrafterTemplate(t *testing.T) {
 	assert.Equal(t, nodes["redraft"]["condition"], nodes["recheck"]["condition"])
 }
 
+func TestDrafterRedraftChannelIdentity(t *testing.T) {
+	_, nodes := seedNodes(t, "drafter")
+	for _, tc := range []struct {
+		name, channelKey, channelID string
+		allowed                     []string
+		want                        int
+	}{
+		{"same channel", "allowed", "channel-1", []string{"allowed"}, 1},
+		{"excluded channel", "excluded", "channel-2", []string{"allowed"}, 0},
+		{"changed id", "allowed", "channel-2", []string{"allowed"}, 0},
+		{"changed allowed channel", "other", "channel-2", []string{"allowed", "other"}, 0},
+		{"unfiltered still preserves identity", "other", "channel-2", []string{}, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			original := map[string]any{"key": "draft-1", "channel_key": "allowed", "channel_id": "channel-1", "title": "Title", "body_md": "Bad — body", "claims_checked": true}
+			redraft := map[string]any{"key": "draft-1", "channel_key": tc.channelKey, "channel_id": tc.channelID, "title": "Title", "body_md": "Fixed body", "claims_checked": true}
+			ctx := &wfcel.NodeResolutionContext{
+				Inputs: map[string]any{"channel_keys": tc.allowed, "hashtag_channels": []string{}},
+				Nodes:  map[string]any{"select": map[string]any{"drafts": []any{original}}},
+			}
+			checked, err := wfcel.EvaluateTemplate(nodes["check"]["outputs"].(map[string]any)["results"].(string), ctx)
+			require.NoError(t, err)
+			ctx.Nodes["check"] = map[string]any{"results": checked}
+			ctx.Nodes["redraft"] = map[string]any{"completed": true, "response": map[string]any{"drafts": []any{redraft}}}
+			rechecked, err := wfcel.EvaluateTemplate(nodes["recheck"]["outputs"].(map[string]any)["results"].(string), ctx)
+			require.NoError(t, err)
+			ctx.Nodes["recheck"] = map[string]any{"results": rechecked}
+			passed, err := wfcel.EvaluateTemplate(nodes["final"]["outputs"].(map[string]any)["passed"].(string), ctx)
+			require.NoError(t, err)
+			assert.Len(t, passed, tc.want)
+		})
+	}
+}
+
+func TestVideoShotlistTemplate(t *testing.T) {
+	_, nodes := seedNodes(t, "video-shotlist")
+	assert.Equal(t, []string{"get_gtm_campaign_brief", "list_gtm_calendar", "get_gtm_drafting_brief", "check_gtm_claims", "save_gtm_item"}, agentTools(t, nodes["agent"]))
+	assert.Equal(t, map[string]any{"status": "REVIEW"}, boundParams(nodes["agent"], "save_gtm_item"))
+	args := nodes["agent"]["args"].(map[string]any)
+	assert.Equal(t, "submit_result", args["response_tool_name"])
+	assert.Equal(t, "object", args["response_schema"].(map[string]any)["type"])
+	assert.Equal(t, []any{"summary"}, args["response_schema"].(map[string]any)["required"])
+}
+
 // Fundraising research: the web step has only websearch and fetch and never
 // the private brief; every quote is checked against the page fetched with
 // no redirect; records join no campaign.
@@ -265,6 +310,8 @@ func TestFundraisingResearchTemplate(t *testing.T) {
 	assert.Equal(t, []string{"websearch", "fetch"}, agentTools(t, nodes["research"]))
 	research := nodes["research"]["thread"].(map[string]any)["inject"].(map[string]any)["content"].(string)
 	assert.NotContains(t, research, "brief")
+	assert.Contains(t, research, "exact RAW SOURCE excerpts")
+	assert.Equal(t, map[string]any{"format": "html"}, boundParams(nodes["research"], "fetch"))
 	verify := nodes["verify"]["inline"].(map[string]any)["nodes"].([]any)
 	fetch := verify[0].(map[string]any)
 	assert.Equal(t, "http/request@1", fetch["uses"])
@@ -275,6 +322,37 @@ func TestFundraisingResearchTemplate(t *testing.T) {
 	assert.Equal(t, map[string]any{"campaign_id": ""}, boundParams(nodes["record"], "save_gtm_prospect"))
 	assert.Contains(t, seed.Definition, "segment fundraising")
 	assert.NotContains(t, seed.Definition, "triggers:", "run by hand")
+}
+
+func TestFundraisingRawSourceQuoteGate(t *testing.T) {
+	_, nodes := seedNodes(t, "fundraising-research")
+	verify := nodes["verify"]["inline"].(map[string]any)["nodes"].([]any)
+	gate := verify[1].(map[string]any)["outputs"].(map[string]any)["valid"].(string)
+	// Research is bound to format html. The source excerpts preserve markup
+	// and entities rather than reconstructing visible text from raw HTML.
+	page := `<html><body><p>Acme supports <strong>early stage</strong> founders &amp; teams.</p><p>Teams &amp; founders worldwide.</p><p>Apply <em>before June</em>.</p></body></html>`
+	for _, tc := range []struct {
+		name, quote, eligibility, deadline string
+		want                               bool
+	}{
+		{"inline tags and entities", `Acme supports <strong>early stage</strong> founders &amp; teams.`, "Teams &amp; founders worldwide.", "Apply <em>before June</em>.", true},
+		{"fabricated quote", "Acme guarantees funding to all founders.", "unknown", "unknown", false},
+		{"fabricated eligibility", `Acme supports <strong>early stage</strong> founders &amp; teams.`, "All teams qualify.", "unknown", false},
+		{"fabricated deadline", `Acme supports <strong>early stage</strong> founders &amp; teams.`, "unknown", "Apply tomorrow.", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			candidate := map[string]any{"name": "Acme", "quote": tc.quote, "eligibility": tc.eligibility, "deadline_wording": tc.deadline}
+			// Replace only the loop item reference to use the same dynamic data
+			// in a node resolution context; evaluate the gate itself unchanged.
+			ctx := &wfcel.NodeResolutionContext{
+				Inputs: map[string]any{"candidate": candidate},
+				Nodes:  map[string]any{"fetch_source": map[string]any{"is_error": false, "data": map[string]any{"status": 200, "text": page}}},
+			}
+			valid, err := wfcel.EvaluateTemplate(strings.ReplaceAll(gate, "iter.item", "inputs.candidate"), ctx)
+			require.NoError(t, err)
+			assert.Equal(t, tc.want, valid)
+		})
+	}
 }
 
 // Fundraising review saves only a DRAFT calendar item of format OTHER, and

@@ -15,7 +15,7 @@
  *   …?env=prod                                           prod: audited, asks for a reason
  *   …&table=public.orders&f=%5B%22state.eq.paid%22%5D    a filtered grid
  *   …&table=public.customers&row=1                       a row and its Related
- *   …&case=deny|denied|empty|unreachable|slow|many-refs
+ *   …&case=deny|denied|empty|unreachable|waking|held|slow|many-refs
  *   …&dark=1&scheme=pure-black
  */
 
@@ -51,6 +51,8 @@ const CASES: { id: string; label: string; overlay?: FixturePack | readonly Fixtu
   { id: "empty", label: "no databases declared", overlay: overlays.empty },
   { id: "unreachable", label: "describe: datasource unreachable", overlay: overlays.unreachable },
   { id: "timeout", label: "browse: statement timeout", overlay: overlays.timeout },
+  { id: "waking", label: "describe: the database was asleep and is waking", overlay: overlays.waking },
+  { id: "held", label: "describe: the database is held (stopped, billing)", overlay: overlays.held },
   { id: "slow", label: "slow answers (loading states)", serve: slow(1500) },
   { id: "many-refs", label: "a customer referenced by 13 tables", overlay: overlays["many-refs"], serve: slow(300) },
 ];

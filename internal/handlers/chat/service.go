@@ -81,6 +81,8 @@ type Deps struct {
 	Mailbox Mailbox
 	// AgentMessages reads and removes mailbox rows (AgentMessages, deps.go).
 	AgentMessages AgentMessages
+	// Writer appends model fallback notices (MessageWriter, deps.go).
+	Writer MessageWriter
 	// Messages answers the send's idempotency checks (Messages, deps.go).
 	Messages Messages
 	// ToolBlocks reads tool-result blocks for the branch repair and
@@ -171,6 +173,9 @@ func (d Deps) validateDeps() error {
 	}
 	if d.Repo == nil {
 		return fmt.Errorf("chat: Deps.Repo is required")
+	}
+	if d.Writer == nil {
+		return fmt.Errorf("chat: Deps.Writer is required")
 	}
 	if d.TriggerReads == nil {
 		return fmt.Errorf("chat: Deps.TriggerReads is required")

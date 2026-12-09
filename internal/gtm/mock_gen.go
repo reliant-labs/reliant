@@ -4052,7 +4052,7 @@ func (m *MockSentHeadersReader) SentHeadersCalls() []MockSentHeadersReaderSentHe
 var _ SentHeadersReader = (*MockSentHeadersReader)(nil)
 
 // forge:section MockStore
-// forge:hash=7eaa57e0837d47a8d3f2fcbbf3a0a5c5bcfe11b8520670cd19a871ec89bd2ea0
+// forge:hash=f8fadd050cdc2000bec4ac34e8ac71ed62eb0a032f51c1898199ce8b0f4241f6
 
 // MockStore is a test mock for the Store interface.
 //
@@ -4106,6 +4106,11 @@ type MockStore struct {
 	ListSentItemsInThreadFunc         func(context.Context, string, string, string) ([]*store.GtmItem, error)
 	SetItemReplyStateFunc             func(context.Context, string, string, bool, *time.Time) error
 	DismissItemResponseFunc           func(context.Context, string, string, string, time.Time) error
+	HoldPublicationFunc               func(context.Context, *store.GtmPublication) error
+	RecordPublishedFunc               func(context.Context, string, string, string, PublicationRecord) error
+	ReleasePublicationFunc            func(context.Context, string, string, string, PublicationRelease) error
+	LivePublicationFunc               func(context.Context, string, string, string) (*store.GtmPublication, error)
+	ListPublicationsFunc              func(context.Context, string, string, int) ([]*store.GtmPublication, error)
 	GetPositioningFunc                func(context.Context, string) (*store.GtmPositioning, error)
 	CreatePositioningFunc             func(context.Context, *store.GtmPositioning) error
 	UpdatePositioningFunc             func(context.Context, *store.GtmPositioning, int32) error
@@ -4606,6 +4611,51 @@ func (m *MockStore) DismissItemResponse(ctx context.Context, orgID string, itemI
 		return m.DismissItemResponseFunc(ctx, orgID, itemID, by, at)
 	}
 	return contractkit.MockNotSet("MockStore", "DismissItemResponse")
+}
+
+// HoldPublication records the call and delegates to HoldPublicationFunc when set.
+func (m *MockStore) HoldPublication(ctx context.Context, row *store.GtmPublication) error {
+	m.Recorder.Record("HoldPublication", ctx, row)
+	if m.HoldPublicationFunc != nil {
+		return m.HoldPublicationFunc(ctx, row)
+	}
+	return contractkit.MockNotSet("MockStore", "HoldPublication")
+}
+
+// RecordPublished records the call and delegates to RecordPublishedFunc when set.
+func (m *MockStore) RecordPublished(ctx context.Context, orgID string, id string, hash string, rec PublicationRecord) error {
+	m.Recorder.Record("RecordPublished", ctx, orgID, id, hash, rec)
+	if m.RecordPublishedFunc != nil {
+		return m.RecordPublishedFunc(ctx, orgID, id, hash, rec)
+	}
+	return contractkit.MockNotSet("MockStore", "RecordPublished")
+}
+
+// ReleasePublication records the call and delegates to ReleasePublicationFunc when set.
+func (m *MockStore) ReleasePublication(ctx context.Context, orgID string, id string, hash string, rel PublicationRelease) error {
+	m.Recorder.Record("ReleasePublication", ctx, orgID, id, hash, rel)
+	if m.ReleasePublicationFunc != nil {
+		return m.ReleasePublicationFunc(ctx, orgID, id, hash, rel)
+	}
+	return contractkit.MockNotSet("MockStore", "ReleasePublication")
+}
+
+// LivePublication records the call and delegates to LivePublicationFunc when set.
+func (m *MockStore) LivePublication(ctx context.Context, orgID string, itemID string, channelID string) (*store.GtmPublication, error) {
+	m.Recorder.Record("LivePublication", ctx, orgID, itemID, channelID)
+	if m.LivePublicationFunc != nil {
+		return m.LivePublicationFunc(ctx, orgID, itemID, channelID)
+	}
+	return nil, contractkit.MockNotSet("MockStore", "LivePublication")
+}
+
+// ListPublications records the call and delegates to ListPublicationsFunc when set.
+func (m *MockStore) ListPublications(ctx context.Context, orgID string, itemID string, limit int) ([]*store.GtmPublication, error) {
+	m.Recorder.Record("ListPublications", ctx, orgID, itemID, limit)
+	if m.ListPublicationsFunc != nil {
+		return m.ListPublicationsFunc(ctx, orgID, itemID, limit)
+	}
+	return nil, contractkit.MockNotSet("MockStore", "ListPublications")
 }
 
 // GetPositioning records the call and delegates to GetPositioningFunc when set.
@@ -6610,6 +6660,126 @@ func (m *MockStore) DismissItemResponseCalls() []MockStoreDismissItemResponseCal
 		r.ItemID, _ = c.Args[2].(string)
 		r.By, _ = c.Args[3].(string)
 		r.At, _ = c.Args[4].(time.Time)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockStoreHoldPublicationCall is one recorded call of MockStore.HoldPublication, one
+// field per parameter.
+type MockStoreHoldPublicationCall struct {
+	Ctx context.Context
+	Row *store.GtmPublication
+}
+
+// HoldPublicationCalls returns every recorded HoldPublication call, oldest first, with
+// its arguments typed. It reads the same log as Calls("HoldPublication").
+func (m *MockStore) HoldPublicationCalls() []MockStoreHoldPublicationCall {
+	var out []MockStoreHoldPublicationCall
+	for _, c := range m.Recorder.Calls("HoldPublication") {
+		var r MockStoreHoldPublicationCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Row, _ = c.Args[1].(*store.GtmPublication)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockStoreRecordPublishedCall is one recorded call of MockStore.RecordPublished, one
+// field per parameter.
+type MockStoreRecordPublishedCall struct {
+	Ctx   context.Context
+	OrgID string
+	ID    string
+	Hash  string
+	Rec   PublicationRecord
+}
+
+// RecordPublishedCalls returns every recorded RecordPublished call, oldest first, with
+// its arguments typed. It reads the same log as Calls("RecordPublished").
+func (m *MockStore) RecordPublishedCalls() []MockStoreRecordPublishedCall {
+	var out []MockStoreRecordPublishedCall
+	for _, c := range m.Recorder.Calls("RecordPublished") {
+		var r MockStoreRecordPublishedCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.OrgID, _ = c.Args[1].(string)
+		r.ID, _ = c.Args[2].(string)
+		r.Hash, _ = c.Args[3].(string)
+		r.Rec, _ = c.Args[4].(PublicationRecord)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockStoreReleasePublicationCall is one recorded call of MockStore.ReleasePublication, one
+// field per parameter.
+type MockStoreReleasePublicationCall struct {
+	Ctx   context.Context
+	OrgID string
+	ID    string
+	Hash  string
+	Rel   PublicationRelease
+}
+
+// ReleasePublicationCalls returns every recorded ReleasePublication call, oldest first, with
+// its arguments typed. It reads the same log as Calls("ReleasePublication").
+func (m *MockStore) ReleasePublicationCalls() []MockStoreReleasePublicationCall {
+	var out []MockStoreReleasePublicationCall
+	for _, c := range m.Recorder.Calls("ReleasePublication") {
+		var r MockStoreReleasePublicationCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.OrgID, _ = c.Args[1].(string)
+		r.ID, _ = c.Args[2].(string)
+		r.Hash, _ = c.Args[3].(string)
+		r.Rel, _ = c.Args[4].(PublicationRelease)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockStoreLivePublicationCall is one recorded call of MockStore.LivePublication, one
+// field per parameter.
+type MockStoreLivePublicationCall struct {
+	Ctx       context.Context
+	OrgID     string
+	ItemID    string
+	ChannelID string
+}
+
+// LivePublicationCalls returns every recorded LivePublication call, oldest first, with
+// its arguments typed. It reads the same log as Calls("LivePublication").
+func (m *MockStore) LivePublicationCalls() []MockStoreLivePublicationCall {
+	var out []MockStoreLivePublicationCall
+	for _, c := range m.Recorder.Calls("LivePublication") {
+		var r MockStoreLivePublicationCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.OrgID, _ = c.Args[1].(string)
+		r.ItemID, _ = c.Args[2].(string)
+		r.ChannelID, _ = c.Args[3].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockStoreListPublicationsCall is one recorded call of MockStore.ListPublications, one
+// field per parameter.
+type MockStoreListPublicationsCall struct {
+	Ctx    context.Context
+	OrgID  string
+	ItemID string
+	Limit  int
+}
+
+// ListPublicationsCalls returns every recorded ListPublications call, oldest first, with
+// its arguments typed. It reads the same log as Calls("ListPublications").
+func (m *MockStore) ListPublicationsCalls() []MockStoreListPublicationsCall {
+	var out []MockStoreListPublicationsCall
+	for _, c := range m.Recorder.Calls("ListPublications") {
+		var r MockStoreListPublicationsCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.OrgID, _ = c.Args[1].(string)
+		r.ItemID, _ = c.Args[2].(string)
+		r.Limit, _ = c.Args[3].(int)
 		out = append(out, r)
 	}
 	return out
