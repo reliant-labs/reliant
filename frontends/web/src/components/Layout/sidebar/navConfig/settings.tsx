@@ -19,7 +19,13 @@ import { isSettingsItemCurrent, settingsItemEntry, settingsNavGroups, type Secti
 import type { SettingsTab } from "../../../../routeSchemas";
 import { isAtOrBelow } from "../navLocation";
 import { heading, isSettingsRoute } from "./items";
-import type { NavArea, NavCtx, NavItem, NavRow } from "./types";
+import type { NavArea, NavBadge, NavCtx, NavItem, NavRow } from "./types";
+
+/** The count of access requests waiting on the viewer (NavCtx `connectionRequests`); nothing at 0. */
+export function connectionRequestsBadge(ctx: NavCtx): NavBadge | undefined {
+  const count = ctx.connectionRequests ?? 0;
+  return count > 0 ? { type: "count", value: count, label: count === 1 ? "access request waiting" : "access requests waiting" } : undefined;
+}
 
 /**
  * One Settings entry as a row. A section with two entries (Settings → AI:
@@ -40,6 +46,8 @@ function settingsRow(item: SectionItem): NavRow {
       isSettingsItemCurrent(item, item.id, typeof ctx.search.tab === "string" ? (ctx.search.tab as SettingsTab) : undefined),
     // Machine housekeeping lives on the sandboxes' pages, not in the Inbox.
     ...(item.id === "machines" ? { trail: "sandboxes-housekeeping" as const } : {}),
+    // Access requests to the viewer's connections wait on Integrations' Requests tabs.
+    ...(item.id === "integrations" ? { badge: connectionRequestsBadge } : {}),
   };
 }
 

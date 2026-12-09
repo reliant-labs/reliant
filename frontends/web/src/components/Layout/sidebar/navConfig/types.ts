@@ -61,6 +61,12 @@ export interface NavCtx {
    * fail-closed: absent, or a feature not named, is hidden.
    */
   features?: { gtm?: boolean; engineApps?: boolean };
+  /**
+   * Access requests to connections the viewer administers, waiting on them
+   * (hooks/connection-access-queries.ts): Settings › Integrations' count.
+   * Asked only on a Settings page; absent or 0 draws no count.
+   */
+  connectionRequests?: number;
 }
 
 export type NavHref = (ctx: NavCtx) => string | undefined;

@@ -1,0 +1,681 @@
+// Copyright (c) 2026 Reliant Labs
+
+/**
+ * Who may use a connection, who asked, and every use of it: the grants,
+ * access requests and use log of a connection (ConnectionService grants
+ * RPCs), on the generated hooks. Components read the plain frontend types
+ * mapped here, never the proto messages.
+ *
+ * A connection pinned to hosts is in GRANTS mode: only a granted workflow
+ * version (a workflow and the digest of its definition, sub-workflows
+ * included) may use it, and members' agent chats only once an admin turns
+ * that on. An edited workflow needs a new grant. A run that is refused files
+ * an access request, which the connection's administrators approve or deny
+ * here. Approving re-computes the workflow's digest and is refused when the
+ * workflow changed since it was requested.
+ *
+ * Who administers a connection: its owner for a personal one; an owner or
+ * admin of its organization for an org's one. Only they get grants and
+ * requests; every member reads the use log, and the server answers a member
+ * with their own rows only. Decisions are a person's (the server refuses an
+ * agent credential), so nothing here is reachable from an agent.
+ *
+ * Every write is the generated mutation, which invalidates every
+ * ConnectionService read.
+ */
+
+import { useContext, useMemo } from "react";
+import { QueryClientContext, keepPreviousData, useQuery, type QueryClient } from "@tanstack/react-query";
+import { timestampDate, timestampFromDate, type Timestamp } from "@bufbuild/protobuf/wkt";
+import { ConnectError } from "@connectrpc/connect";
+
+import {
+  ConnectionAccessMode,
+  ConnectionGrantRequestStatus,
+  WorkflowSource as ProtoWorkflowSource,
+  type ConnectionEvent as ProtoConnectionEvent,
+  type ConnectionGrant as ProtoConnectionGrant,
+  type ConnectionGrantRequest as ProtoConnectionGrantRequest,
+  type GetConnectionResponse,
+  type ListConnectionEventsResponse,
+  type ListConnectionGrantRequestsResponse,
+  type ListConnectionGrantsResponse,
+  type PreviewWorkflowDigestResponse,
+  type WorkflowPrincipal as ProtoWorkflowPrincipal,
+} from "../gen/reliant/v1/connection_pb";
+import type { ListWorkflowsResponse } from "../gen/reliant/v1/workflow_pb";
+import type { ListSharedWorkflowDraftsResponse } from "../gen/reliant/v1/sharing_pb";
+import { orgQueryEnabled, orgRequest, useOrgScope, withOrgFailure } from "../lib/orgScope";
+import { useAuthIdentity } from "../lib/auth/use-auth";
+import { queryClient as appQueryClient } from "../lib/query-client";
+import { hasControlPlane } from "../services/controlPlane/config";
+import { canAdministerMembers } from "../services/controlPlane/members";
+import { toMyOrgs } from "../services/controlPlane/orgs";
+import { organizationServiceQueries } from "./controlplane/organization-service-hooks_gen";
+import {
+  connectionServiceQueries,
+  useDecideConnectionGrantRequest as useDecideConnectionGrantRequestRpc,
+  useGrantConnection as useGrantConnectionRpc,
+  useRevokeConnectionGrant as useRevokeConnectionGrantRpc,
+  useSetAttendedAgentAccess as useSetAttendedAgentAccessRpc,
+} from "./connection-service-hooks_gen";
+import { sharingServiceQueries } from "./sharing-service-hooks_gen";
+import { workflowServiceQueries } from "./workflow-service-hooks_gen";
+import { WORKFLOW_STALE_TIME_MS } from "./workflow-queries";
+import type { Connection } from "./connection-queries";
+
+// ── Frontend types ──────────────────────────────────────────────────────────
+
+/** Where a granted workflow is defined. */
+export type GrantWorkflowSource = "account" | "project";
+
+/**
+ * A workflow to grant or preview: an account workflow by its id, or a
+ * project's workflow file by project and path (relative to the project root).
+ */
+export type WorkflowTarget =
+  | { source: "account"; workflowId: string }
+  | { source: "project"; projectId: string; path: string };
+
+/** One workflow at one version, as a grant, request or event names it. */
+export interface WorkflowVersion {
+  source: GrantWorkflowSource | "unknown";
+  workflowId: string;
+  projectId: string;
+  path: string;
+  /** "wfc1:" and hex; "" when the server sent none. */
+  digest: string;
+  /** The workflow's current name, from the server; "" when it has none. */
+  displayName: string;
+}
+
+export type GrantPrincipal = ({ kind: "workflow" } & WorkflowVersion) | { kind: "attended_agent" } | { kind: "unknown" };
+
+export interface ConnectionGrant {
+  id: string;
+  connectionId: string;
+  principal: GrantPrincipal;
+  /** The user id of the person who granted it. */
+  grantedBy: string;
+  /** RFC 3339. */
+  createdAt: string;
+  /** RFC 3339; "" while live. */
+  revokedAt: string;
+  /** The access request it approved; "" for a direct grant. */
+  requestId: string;
+}
+
+export type GrantRequestStatus = "pending" | "approved" | "denied" | "stale" | "unknown";
+
+export interface ConnectionGrantRequest {
+  id: string;
+  connectionId: string;
+  workflow: WorkflowVersion | null;
+  /** The user id of the person whose run or action asked. */
+  requestedBy: string;
+  /** The run that was refused; "" when a person asked. */
+  runId: string;
+  status: GrantRequestStatus;
+  /** RFC 3339. */
+  createdAt: string;
+}
+
+/** One row of a connection's use log. It never holds a request's path or query: none is stored. */
+export interface ConnectionUseEvent {
+  id: string;
+  kind: string;
+  /** "allowed", "denied", "sent" or "error"; "" for an event recorded before outcomes. */
+  outcome: string;
+  host: string;
+  method: string;
+  /** 0 until the response arrived, and on events that sent nothing. */
+  httpStatus: number;
+  runId: string;
+  /** "user:<id>", "worker" or "trigger:<id>". */
+  actor: string;
+  /** The person it is attributed to. */
+  userId: string;
+  /** RFC 3339. */
+  at: string;
+  /** The workflow version the use was matched against; null for an agent chat and unmatched uses. */
+  principal: WorkflowVersion | null;
+  /** Why it was denied or failed (a closed set, see REASON_LABELS); "". */
+  reason: string;
+}
+
+/** A step of a workflow, or of a workflow it runs, that names the connection. */
+export interface ConnectionReference {
+  workflowRef: string;
+  nodeId: string;
+  nodeKind: string;
+  urlHosts: string[];
+  /** 1-based line in the preview's YAML; 0 when unknown. */
+  line: number;
+}
+
+/** What a grant made now would bind to, for the admin to review. */
+export interface DigestPreview {
+  /** "" when the workflow cannot be granted (unavailableReason says why). */
+  digest: string;
+  yaml: string;
+  references: ConnectionReference[];
+  /** "dynamic_ref" when the workflow runs sub-workflows chosen at run time. */
+  unavailableReason: string;
+  displayName: string;
+}
+
+/** The connection fields only its detail read carries until the list does. */
+export interface ConnectionAccessDetail {
+  /** Who may use it: OWNER (as before access modes) or GRANTS (only granted principals). */
+  accessMode: "owner" | "grants";
+  allowedHosts: string[];
+}
+
+// ── Display helpers ─────────────────────────────────────────────────────────
+
+/** "wfc1:3f9a1c…": a digest's scheme and its first six hex digits. */
+export function shortDigest(digest: string): string {
+  if (!digest) return "";
+  const at = digest.indexOf(":");
+  const scheme = at >= 0 ? digest.slice(0, at + 1) : "";
+  const hex = at >= 0 ? digest.slice(at + 1) : digest;
+  return hex.length > 6 ? `${scheme}${hex.slice(0, 6)}…` : digest;
+}
+
+/** A workflow version's name for people: its name, else its file, else its id. */
+export function workflowLabel(workflow: WorkflowVersion | null | undefined): string {
+  if (!workflow) return "A workflow";
+  if (workflow.displayName) return workflow.displayName;
+  if (workflow.source === "project" && workflow.path) return workflow.path;
+  return workflow.workflowId || "A workflow";
+}
+
+/** Where the workflow lives, in a few words: "Account workflow" or "Project shop · .reliant/workflows/x.yaml". */
+export function workflowWhere(workflow: WorkflowVersion, projectName?: (id: string) => string | undefined): string {
+  if (workflow.source === "account") return "Account workflow";
+  if (workflow.source === "project") {
+    const name = projectName?.(workflow.projectId) || "a project";
+    return `Project ${name}${workflow.path ? ` · ${workflow.path}` : ""}`;
+  }
+  return "Workflow";
+}
+
+/** Why a use was denied or failed, in words (ConnectionEvent.reason). */
+export const REASON_LABELS: Readonly<Record<string, string>> = {
+  not_granted: "Not granted to this workflow version",
+  host_not_allowed: "Host not in the allowed list",
+  no_run_source: "The run recorded no workflow source",
+  dynamic_ref: "Runs sub-workflows chosen at run time",
+  unpinned_expired: "Connection is not pinned to hosts",
+};
+
+export function reasonLabel(reason: string): string {
+  return REASON_LABELS[reason] ?? reason;
+}
+
+/** The kinds the Activity filter offers, in the order it lists them. */
+export const EVENT_KIND_OPTIONS: ReadonlyArray<{ value: string; label: string }> = [
+  { value: "sent", label: "Request sent" },
+  { value: "used", label: "Used" },
+  { value: "denied", label: "Denied" },
+  { value: "grant_created", label: "Granted" },
+  { value: "grant_revoked", label: "Grant revoked" },
+  { value: "grant_requested", label: "Access requested" },
+  { value: "grant_denied", label: "Request denied" },
+];
+
+const KIND_LABELS: Readonly<Record<string, string>> = {
+  ...Object.fromEntries(EVENT_KIND_OPTIONS.map((o) => [o.value, o.label])),
+  created: "Created",
+  refreshed: "Refreshed",
+  refresh_failed: "Refresh failed",
+  needs_reauth: "Needs sign-in again",
+  reconnected: "Reconnected",
+  renamed: "Renamed",
+  revoked: "Revoked",
+  deleted: "Deleted",
+  default_changed: "Default changed",
+};
+
+export function eventKindLabel(kind: string): string {
+  return KIND_LABELS[kind] ?? kind;
+}
+
+// ── Errors ──────────────────────────────────────────────────────────────────
+
+/**
+ * The reason DecideConnectionGrantRequest is refused with when the workflow
+ * changed after the request was filed: approving would grant a version
+ * nobody reviewed. The next run files a new request.
+ */
+export const GRANT_REQUEST_STALE = "connection_grant_request_stale";
+
+/**
+ * The reason GrantConnection (and an approval) is refused with when the
+ * workflow's digest is no longer the one the admin reviewed
+ * (GrantConnectionRequest.reviewed_digest).
+ */
+export const GRANT_DIGEST_CHANGED = "connection_grant_digest_changed";
+
+function reasonOf(err: unknown): string | undefined {
+  if (!(err instanceof ConnectError)) return undefined;
+  const fromMetadata = err.metadata.get("x-forge-error-reason");
+  if (fromMetadata) return fromMetadata;
+  const reason = (err as ConnectError & { reason?: unknown }).reason;
+  return typeof reason === "string" ? reason : undefined;
+}
+
+/** Whether a decide was refused because the workflow changed since the request. Branch on the reason, never the message. */
+export function isStaleGrantRequest(err: unknown): boolean {
+  return reasonOf(err) === GRANT_REQUEST_STALE;
+}
+
+/** Whether a grant was refused because the workflow changed since it was reviewed. */
+export function isGrantDigestChanged(err: unknown): boolean {
+  return reasonOf(err) === GRANT_DIGEST_CHANGED;
+}
+
+// ── Proto mapping ───────────────────────────────────────────────────────────
+
+const isoOf = (ts: Timestamp | undefined): string => (ts ? timestampDate(ts).toISOString() : "");
+
+function sourceFromProto(source: ProtoWorkflowSource): WorkflowVersion["source"] {
+  switch (source) {
+    case ProtoWorkflowSource.ACCOUNT:
+      return "account";
+    case ProtoWorkflowSource.PROJECT:
+      return "project";
+    default:
+      return "unknown";
+  }
+}
+
+export function workflowVersionFromProto(proto: ProtoWorkflowPrincipal): WorkflowVersion {
+  return {
+    source: sourceFromProto(proto.source),
+    workflowId: proto.workflowId,
+    projectId: proto.projectId,
+    path: proto.path,
+    digest: proto.definitionDigest,
+    displayName: proto.displayName,
+  };
+}
+
+export function grantFromProto(proto: ProtoConnectionGrant): ConnectionGrant {
+  const principal: GrantPrincipal =
+    proto.principal.case === "workflow"
+      ? { kind: "workflow", ...workflowVersionFromProto(proto.principal.value) }
+      : proto.principal.case === "attendedAgent"
+        ? { kind: "attended_agent" }
+        : { kind: "unknown" };
+  return {
+    id: proto.id,
+    connectionId: proto.connectionId,
+    principal,
+    grantedBy: proto.grantedBy,
+    createdAt: isoOf(proto.createdAt),
+    revokedAt: isoOf(proto.revokedAt),
+    requestId: proto.requestId,
+  };
+}
+
+function requestStatusFromProto(status: ConnectionGrantRequestStatus): GrantRequestStatus {
+  switch (status) {
+    case ConnectionGrantRequestStatus.PENDING:
+      return "pending";
+    case ConnectionGrantRequestStatus.APPROVED:
+      return "approved";
+    case ConnectionGrantRequestStatus.DENIED:
+      return "denied";
+    case ConnectionGrantRequestStatus.STALE:
+      return "stale";
+    default:
+      return "unknown";
+  }
+}
+
+export function grantRequestFromProto(proto: ProtoConnectionGrantRequest): ConnectionGrantRequest {
+  return {
+    id: proto.id,
+    connectionId: proto.connectionId,
+    workflow: proto.workflow ? workflowVersionFromProto(proto.workflow) : null,
+    requestedBy: proto.requestedBy,
+    runId: proto.runId,
+    status: requestStatusFromProto(proto.status),
+    createdAt: isoOf(proto.createdAt),
+  };
+}
+
+export function logEventFromProto(proto: ProtoConnectionEvent): ConnectionUseEvent {
+  return {
+    id: proto.id.toString(),
+    kind: proto.kind,
+    outcome: proto.outcome,
+    host: proto.host,
+    method: proto.method,
+    httpStatus: proto.httpStatus,
+    runId: proto.runId,
+    actor: proto.actor,
+    userId: proto.userId,
+    at: proto.at,
+    principal: proto.principal ? workflowVersionFromProto(proto.principal) : null,
+    reason: proto.reason,
+  };
+}
+
+function previewFromProto(proto: PreviewWorkflowDigestResponse): DigestPreview {
+  return {
+    digest: proto.definitionDigest,
+    yaml: proto.yaml,
+    references: proto.references.map((r) => ({
+      workflowRef: r.workflowRef,
+      nodeId: r.nodeId,
+      nodeKind: r.nodeKind,
+      urlHosts: [...r.urlHosts],
+      line: r.line,
+    })),
+    unavailableReason: proto.digestUnavailableReason,
+    displayName: proto.displayName,
+  };
+}
+
+/** The request's workflow, as the RPCs name one: the server ignores a digest sent in it. */
+export function workflowPrincipalOf(target: WorkflowTarget) {
+  return target.source === "account"
+    ? { source: ProtoWorkflowSource.ACCOUNT, workflowId: target.workflowId }
+    : { source: ProtoWorkflowSource.PROJECT, projectId: target.projectId, path: target.path };
+}
+
+/** The workflow a request asks for, as a target to preview again. */
+export function targetOfVersion(workflow: WorkflowVersion): WorkflowTarget | null {
+  if (workflow.source === "account" && workflow.workflowId) return { source: "account", workflowId: workflow.workflowId };
+  if (workflow.source === "project" && workflow.projectId && workflow.path) return { source: "project", projectId: workflow.projectId, path: workflow.path };
+  return null;
+}
+
+/** What the grants RPCs need of a connection: which one, and whose. */
+export type ConnectionRef = Pick<Connection, "id" | "ownerKind" | "orgId">;
+
+/** An org connection is acted on as that org's (owner_org_id); a personal one names none. */
+export function ownerOrgIdOf(connection: Pick<Connection, "ownerKind" | "orgId">): string | undefined {
+  return connection.ownerKind === "org" && connection.orgId ? connection.orgId : undefined;
+}
+
+// ── Reads ───────────────────────────────────────────────────────────────────
+
+const selectDetail = (response: GetConnectionResponse): ConnectionAccessDetail => ({
+  accessMode: response.connection?.accessMode === ConnectionAccessMode.GRANTS ? "grants" : "owner",
+  allowedHosts: [...(response.connection?.allowedHosts ?? [])],
+});
+
+/** Its access mode and hosts (GetConnection): UNSPECIFIED, from an older server, reads as OWNER. */
+export function useConnectionAccessDetail(connection: ConnectionRef, enabled = true) {
+  return useQuery(
+    connectionServiceQueries.getConnection(
+      { id: connection.id, ownerOrgId: ownerOrgIdOf(connection) },
+      { enabled, staleTime: 30_000, select: selectDetail },
+    ),
+  );
+}
+
+const selectGrants = (response: ListConnectionGrantsResponse) => response.grants.map(grantFromProto);
+
+/** The connection's live grants. Its administrators only: the server refuses anyone else. */
+export function useConnectionGrants(connection: ConnectionRef, enabled = true) {
+  return useQuery(
+    connectionServiceQueries.listConnectionGrants(
+      { connectionId: connection.id, ownerOrgId: ownerOrgIdOf(connection) },
+      { enabled, staleTime: 15_000, select: selectGrants },
+    ),
+  );
+}
+
+const selectRequests = (response: ListConnectionGrantRequestsResponse) => response.requests.map(grantRequestFromProto);
+
+/** The connection's pending access requests, newest first. Its administrators only. */
+export function useConnectionGrantRequests(connection: ConnectionRef, enabled = true) {
+  return useQuery(
+    connectionServiceQueries.listConnectionGrantRequests(
+      { connectionId: connection.id, ownerOrgId: ownerOrgIdOf(connection), status: ConnectionGrantRequestStatus.PENDING, limit: 100 },
+      { enabled, staleTime: 15_000, select: selectRequests },
+    ),
+  );
+}
+
+/** The access requests waiting on the caller, and how many per connection. */
+export interface PendingGrantRequests {
+  count: number;
+  byConnection: ReadonlyMap<string, number>;
+}
+
+/**
+ * The access requests that wait on the caller: the pending requests of their
+ * own connections, plus their active org's when they administer it
+ * (`orgAdminOf`). Asked only where they show (`ask`): the Connections nav
+ * item's count, and each connection's. Nothing while it loads or when the
+ * server refuses, so neither shows a stale or wrong count.
+ */
+export function usePendingGrantRequests({
+  ask,
+  orgAdminOf,
+  client,
+}: {
+  ask: boolean;
+  orgAdminOf?: string | null;
+  /** The QueryClient to read with, for a caller outside a provider (the nav). */
+  client?: QueryClient;
+}): PendingGrantRequests {
+  const pending = { status: ConnectionGrantRequestStatus.PENDING, limit: 100 };
+  const options = { enabled: ask, staleTime: 60_000, select: selectRequests };
+  const mine = useQuery(connectionServiceQueries.listConnectionGrantRequests(pending, options), client);
+  const org = useQuery(
+    connectionServiceQueries.listConnectionGrantRequests({ ...pending, ownerOrgId: orgAdminOf ?? "" }, { ...options, enabled: ask && !!orgAdminOf }),
+    client,
+  );
+  const mineData = mine.data;
+  const orgData = orgAdminOf ? org.data : undefined;
+  return useMemo(() => {
+    const byConnection = new Map<string, number>();
+    const seen = new Set<string>();
+    for (const request of [...(mineData ?? []), ...(orgData ?? [])]) {
+      if (seen.has(request.id)) continue;
+      seen.add(request.id);
+      byConnection.set(request.connectionId, (byConnection.get(request.connectionId) ?? 0) + 1);
+    }
+    return { count: seen.size, byConnection };
+  }, [mineData, orgData]);
+}
+
+/**
+ * The Connections nav item's count: the access requests waiting on the
+ * viewer, their own connections' and, when they administer the active org,
+ * its connections'. Asked only where it shows (`ask`: a Settings page).
+ */
+export function useConnectionRequestsBadge({ ask }: { ask: boolean }): number {
+  // Outside a QueryClientProvider (a nav rendered on its own) it reads the app's one client, as useEngineAppsAccess does.
+  const client = useContext(QueryClientContext) ?? appQueryClient;
+  // Only a person decides a request, so only a person's nav counts them.
+  const identity = useAuthIdentity();
+  const asking = ask && identity !== null && !identity.isApiKey;
+  const scope = useOrgScope();
+  const orgId = scope.ready ? scope.orgId : null;
+  // The same query as useMyOrgs (one cache entry), asked only when it matters.
+  const orgs = useQuery(
+    organizationServiceQueries.listMyOrganizations({}, { enabled: asking && hasControlPlane && orgId !== null, staleTime: 60_000, select: toMyOrgs }),
+    client,
+  );
+  const org = orgs.data?.orgs.find((o) => o.id === orgId);
+  const orgAdminOf = org && canAdministerMembers(org.role) ? org.id : null;
+  return usePendingGrantRequests({ ask: asking, orgAdminOf, client }).count;
+}
+
+/** The Activity tab's filters. */
+export interface UseLogFilters {
+  /** Keep only these kinds; empty keeps every kind. */
+  kinds: string[];
+  /** Keep only events at or after this instant (epoch ms); null keeps every one. */
+  sinceMs: number | null;
+  /** Keep only one run's events; "" keeps every run's. */
+  runId: string;
+}
+
+export const NO_USE_LOG_FILTERS: UseLogFilters = { kinds: [], sinceMs: null, runId: "" };
+
+export const USE_LOG_PAGE_SIZE = 25;
+
+const selectUseLog = (response: ListConnectionEventsResponse) => ({
+  events: response.events.map(logEventFromProto),
+  nextPageToken: response.nextPageToken,
+});
+
+/**
+ * One page of the connection's use log, newest first (`pageToken` "" is the
+ * newest page). The previous page stays on screen while the next loads.
+ */
+export function useConnectionUseLog(connection: ConnectionRef, filters: UseLogFilters, pageToken: string, enabled = true) {
+  const request = {
+    id: connection.id,
+    ownerOrgId: ownerOrgIdOf(connection),
+    limit: USE_LOG_PAGE_SIZE,
+    kinds: filters.kinds,
+    ...(filters.sinceMs !== null ? { since: timestampFromDate(new Date(filters.sinceMs)) } : {}),
+    ...(filters.runId.trim() ? { runId: filters.runId.trim() } : {}),
+    ...(pageToken ? { pageToken } : {}),
+  };
+  return useQuery(
+    connectionServiceQueries.listConnectionEvents(request, {
+      enabled,
+      staleTime: 15_000,
+      placeholderData: keepPreviousData,
+      select: selectUseLog,
+    }),
+  );
+}
+
+/**
+ * The digest a grant of `target` would bind to now, with its YAML and the
+ * steps that name the connection: what the admin reviews before granting or
+ * approving. Not cached for long: the point is that it is current.
+ */
+export function useWorkflowDigestPreview(connection: ConnectionRef, target: WorkflowTarget | null) {
+  return useQuery(
+    connectionServiceQueries.previewWorkflowDigest(
+      {
+        connectionId: connection.id,
+        ownerOrgId: ownerOrgIdOf(connection),
+        workflow: target ? workflowPrincipalOf(target) : undefined,
+      },
+      { enabled: !!target, staleTime: 0, gcTime: 30_000, select: previewFromProto },
+    ),
+  );
+}
+
+/** A workflow an admin may grant: an account workflow by id. */
+export interface AccountWorkflowChoice {
+  workflowId: string;
+  name: string;
+  /** Who saved it, for a teammate's shared workflow; "" for the caller's own. */
+  ownerUserId: string;
+}
+
+/** A project workflow an admin may grant: its file in the project. */
+export interface ProjectWorkflowChoice {
+  name: string;
+  /**
+   * The file, relative to the project root. ListWorkflows does not say it, so
+   * it is the conventional place for the workflow's filename; the dialog lets
+   * the admin correct it, and the preview shows the file the server found.
+   */
+  path: string;
+}
+
+/**
+ * The account workflows of `orgId` an admin can name in a grant: their own
+ * saved workflows in it (ListWorkflows, read in `projectId` because the list
+ * is a project's) and the ones teammates shared with it.
+ */
+export function useAccountWorkflowChoices(projectId: string | undefined, orgId: string | undefined, enabled: boolean) {
+  const org = useOrgScope();
+  const own = useQuery(
+    withOrgFailure(
+      workflowServiceQueries.listWorkflows(orgRequest({ projectId: projectId ?? "", includeHidden: true }, org.orgId), {
+        enabled: enabled && !!projectId && orgQueryEnabled(org),
+        staleTime: WORKFLOW_STALE_TIME_MS,
+      }),
+      org,
+    ),
+  );
+  const shared = useQuery(
+    sharingServiceQueries.listSharedWorkflowDrafts({ orgId: orgId ?? "", limit: 100 }, { enabled: enabled && !!orgId, staleTime: WORKFLOW_STALE_TIME_MS }),
+  );
+  const choices = useMemo(() => accountChoicesOf(own.data, shared.data, orgId), [own.data, shared.data, orgId]);
+  return { choices, isLoading: own.isLoading || shared.isLoading };
+}
+
+export function accountChoicesOf(
+  own: ListWorkflowsResponse | undefined,
+  shared: ListSharedWorkflowDraftsResponse | undefined,
+  orgId: string | undefined,
+): AccountWorkflowChoice[] {
+  const out: AccountWorkflowChoice[] = [];
+  for (const w of own?.workflows ?? []) {
+    if (w.source !== "user" || !w.draftId) continue;
+    if (orgId && w.orgId && w.orgId !== orgId) continue;
+    out.push({ workflowId: w.draftId, name: w.title || w.name, ownerUserId: "" });
+  }
+  for (const w of shared?.workflows ?? []) {
+    if (out.some((c) => c.workflowId === w.id)) continue;
+    out.push({ workflowId: w.id, name: w.name || w.slug, ownerUserId: w.userId });
+  }
+  return out.sort((a, b) => a.name.localeCompare(b.name));
+}
+
+/** A project's own workflow files (ListWorkflows, source "project"). */
+export function useProjectWorkflowChoices(projectId: string | undefined, enabled: boolean) {
+  const org = useOrgScope();
+  const query = useQuery(
+    withOrgFailure(
+      workflowServiceQueries.listWorkflows(orgRequest({ projectId: projectId ?? "", includeHidden: true }, org.orgId), {
+        enabled: enabled && !!projectId && orgQueryEnabled(org),
+        staleTime: WORKFLOW_STALE_TIME_MS,
+      }),
+      org,
+    ),
+  );
+  const choices = useMemo(() => projectChoicesOf(query.data), [query.data]);
+  return { choices, isLoading: query.isLoading };
+}
+
+export function projectChoicesOf(response: ListWorkflowsResponse | undefined): ProjectWorkflowChoice[] {
+  return (response?.workflows ?? [])
+    .filter((w) => w.source === "project")
+    .map((w) => ({ name: w.title || w.name, path: `.reliant/workflows/${w.filename || w.name}.yaml` }))
+    .sort((a, b) => a.name.localeCompare(b.name));
+}
+
+// ── Writes ──────────────────────────────────────────────────────────────────
+
+/** Grant a workflow, bound to the digest the admin reviewed (`reviewedDigest`). */
+export function useGrantConnection() {
+  return useGrantConnectionRpc();
+}
+
+/** End a grant; it takes effect on the next use. */
+export function useRevokeConnectionGrant() {
+  return useRevokeConnectionGrantRpc();
+}
+
+/** Approve or deny an access request. Approving is refused when the workflow changed since (GRANT_REQUEST_STALE). */
+export function useDecideConnectionGrantRequest() {
+  return useDecideConnectionGrantRequestRpc();
+}
+
+/**
+ * Turn members' agent chats' use of the connection on or off.
+ *
+ * Interim: the Connections list's own hooks (connection-queries.ts) gain a
+ * `useSetAttendedAgentAccess` with this signature; this one goes once they do.
+ */
+export function useSetAttendedAgentAccess() {
+  return useSetAttendedAgentAccessRpc();
+}

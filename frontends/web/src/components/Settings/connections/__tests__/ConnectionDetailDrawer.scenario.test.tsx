@@ -1,0 +1,290 @@
+// Copyright (c) 2026 Reliant Labs
+
+/**
+ * A connection's detail drawer against the shop fixture world's
+ * connection-access overlays (fixtures/shop/overlays/connectionAccess.ts),
+ * served the way fixture mode serves them: over the app pack, through a
+ * read-only fixture transport that answers only the writes the overlay names.
+ *
+ *   admin    Access (grants, the agent-chat switch, grant with a review,
+ *            revoke), Requests (approve after a review, the stale refusal,
+ *            deny) and Activity (filters and pages)
+ *   member   Activity alone, with the member's own rows
+ *   empty    every tab's empty state
+ */
+import { render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { setTransport } from "@/lib/connect";
+import type { Connection } from "@/hooks/connection-queries";
+import type { MyOrg } from "@/services/controlPlane/orgs";
+
+import { createFixtureTransport, defineFixturePack } from "@/fixtures/transport";
+import { shopAppPack } from "@/fixtures/shop/app";
+import { SHOP_READ_ONLY_MESSAGE } from "@/fixtures/shop/index";
+import { SHOP_OVERLAYS } from "@/fixtures/shop/overlays";
+import { ATTIO_CONNECTION_ID } from "@/fixtures/shop/overlays/connectionAccess";
+import { demoNow, resetDemoNowForTests } from "@/fixtures/shop/shopStory";
+import { APP_USER } from "@/fixtures/shop/workspace";
+
+const mocks = vi.hoisted(() => ({ role: "admin" as string }));
+
+vi.mock("@/hooks/useOrgs", async (importOriginal) => {
+  const org = (): MyOrg => ({ id: "org-acme", name: "Acme", slug: "acme", role: mocks.role, isOwner: false, isDefault: true });
+  return {
+    ...(await importOriginal<typeof import("@/hooks/useOrgs")>()),
+    useActiveOrg: () => ({ active: org(), orgs: [org()], activeOrgId: "org-acme" }),
+  };
+});
+vi.mock("@/hooks/sharing-queries", () => ({
+  useOrgMemberNames: () => new Map([["user-jon", "Jon"], ["user-maya", "Maya"], ["user-priya", "Priya"]]),
+}));
+vi.mock("@/lib/auth/use-auth", () => ({ useAuthIdentity: () => ({ id: "00000000-0000-4000-8000-00000000a1ec" }) }));
+vi.mock("@/hooks/project-queries", () => ({
+  useProjects: () => ({ projects: [{ id: "shop-proj-shop", name: "shop" }], isLoading: false, error: null, refetch: () => {} }),
+}));
+vi.mock("@/store/projectStore", () => ({ useProjectStore: (select: (s: unknown) => unknown) => select({ currentProject: { id: "shop-proj-shop" } }) }));
+vi.mock("@/components/runs/useOpenRun", () => ({ useOpenRun: () => vi.fn() }));
+vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
+
+import { ConnectionDetailDrawer } from "../ConnectionDetailDrawer";
+
+const FIXED_NOW = Date.UTC(2026, 11, 9, 22, 0);
+
+const attio: Connection = {
+  id: ATTIO_CONNECTION_ID,
+  integrationId: "http",
+  authKind: "api_key",
+  name: "Attio",
+  accountLabel: "",
+  senderId: "",
+  status: "active",
+  statusReason: "",
+  isDefault: false,
+  lastUsedAt: "",
+  createdAt: "",
+  ownerKind: "org",
+  orgId: "org-acme",
+};
+
+let restore: () => void = () => {};
+
+function serve(overlay: "connection-access" | "connection-access-empty" | "connection-access-member") {
+  const pack = defineFixturePack({ name: "test", extends: [shopAppPack({ now: FIXED_NOW }), SHOP_OVERLAYS[overlay]()] });
+  restore = setTransport(createFixtureTransport({ pack, now: demoNow, readOnly: true, readOnlyMessage: SHOP_READ_ONLY_MESSAGE }));
+}
+
+function renderDrawer(initialTab?: "access" | "requests" | "activity") {
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+  return render(
+    <QueryClientProvider client={queryClient}>
+      <ConnectionDetailDrawer
+        open
+        onClose={() => {}}
+        connection={attio}
+        label="Attio"
+        integrationName="HTTP"
+        orgName="Acme"
+        canAdminister={mocks.role === "admin"}
+        initialTab={initialTab}
+      />
+    </QueryClientProvider>,
+  );
+}
+
+const drawer = () => screen.getByRole("dialog", { name: "Attio" });
+const tab = (name: RegExp) => within(drawer()).getByRole("tab", { name });
+
+beforeEach(() => {
+  resetDemoNowForTests(FIXED_NOW);
+  mocks.role = "admin";
+});
+afterEach(() => {
+  restore();
+  resetDemoNowForTests();
+});
+
+describe("connection detail drawer: an admin", () => {
+  beforeEach(() => serve("connection-access"));
+
+  it("offers Access, Requests (with its count) and Activity, and names the hosts it is sent to", async () => {
+    renderDrawer();
+    expect(await screen.findByRole("tab", { name: /^Access/ })).toBeInTheDocument();
+    await waitFor(() => expect(tab(/^Requests/)).toHaveTextContent("2"));
+    expect(tab(/^Activity/)).toBeInTheDocument();
+    expect(screen.getByTestId("connection-hosts")).toHaveTextContent("api.attio.com");
+  });
+
+  it("lists each live grant with its version and who approved it", async () => {
+    renderDrawer("access");
+    const grant = await screen.findByTestId("grant-shop-grant-crm");
+    expect(grant).toHaveTextContent("CRM sync to Attio");
+    expect(grant).toHaveTextContent("Account workflow");
+    expect(grant).toHaveTextContent(/wfc1:3f9a1c…/);
+    expect(grant).toHaveTextContent(/version approved .+ by Jon/);
+    const report = screen.getByTestId("grant-shop-grant-report");
+    expect(report).toHaveTextContent("Project shop · .reliant/workflows/weekly-pipeline-report.yaml");
+    expect(report).toHaveTextContent(/version approved .+ by you/);
+  });
+
+  it("turns members' agent chats on with the switch", async () => {
+    renderDrawer("access");
+    const toggle = await screen.findByRole("switch", { name: /Members' agent chats may use it/ });
+    expect(toggle).not.toBeChecked();
+    await userEvent.click(toggle);
+    await waitFor(() => expect(screen.getByRole("switch", { name: /Members' agent chats may use it/ })).toBeChecked());
+  });
+
+  it("revokes a grant only after confirming", async () => {
+    renderDrawer("access");
+    await userEvent.click(await screen.findByRole("button", { name: "Revoke CRM sync to Attio" }));
+    const confirm = await screen.findByRole("dialog", { name: /Revoke CRM sync to Attio\?/ });
+    expect(screen.getByTestId("grant-shop-grant-crm")).toBeInTheDocument();
+    await userEvent.click(within(confirm).getByRole("button", { name: "Revoke grant" }));
+    await waitFor(() => expect(screen.queryByTestId("grant-shop-grant-crm")).toBeNull());
+    expect(screen.getByTestId("grant-shop-grant-report")).toBeInTheDocument();
+  });
+
+  it("grants a workflow after reviewing its exact definition, with the steps that use the connection picked out", async () => {
+    renderDrawer("access");
+    await userEvent.click(await screen.findByRole("button", { name: "Grant to workflow…" }));
+    const dialog = await screen.findByRole("dialog", { name: "Grant Attio to a workflow" });
+    const picker = within(dialog).getByLabelText("Saved workflow");
+    await waitFor(() => expect(within(picker).getByRole("option", { name: /Enrich new leads \(shared by Maya\)/ })).toBeInTheDocument());
+    expect(within(dialog).getByRole("button", { name: "Review" })).toBeDisabled();
+    await userEvent.selectOptions(picker, "shop-wfd-lead-enrich");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Review" }));
+
+    const review = await within(dialog).findByTestId("digest-review");
+    expect(within(review).getByTestId("digest-version")).toHaveTextContent("wfc1:9c4e2b…");
+    expect(within(review).getByTestId("digest-ref-find_company")).toHaveTextContent(/HTTP request.*api\.attio\.com/);
+    expect(within(review).getByTestId("digest-ref-research")).toHaveTextContent(/LLM call.*api\.attio\.com/);
+    // Both steps' blocks are highlighted in the YAML, and only they.
+    const yaml = within(review).getByTestId("digest-yaml");
+    const marked = yaml.querySelectorAll("[data-highlighted]");
+    expect(marked.length).toBeGreaterThan(4);
+    expect([...marked].map((line) => line.textContent).join("\n")).toContain("- id: find_company");
+    expect([...marked].map((line) => line.textContent).join("\n")).not.toContain("- id: signups");
+
+    await userEvent.click(within(dialog).getByRole("button", { name: "Grant" }));
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Grant Attio to a workflow" })).toBeNull());
+    await waitFor(() => expect(screen.getByRole("list", { name: "Workflows that may use it" })).toHaveTextContent("Enrich new leads"));
+  });
+
+  it("grants a project workflow by project and file", async () => {
+    renderDrawer("access");
+    await userEvent.click(await screen.findByRole("button", { name: "Grant to workflow…" }));
+    const dialog = await screen.findByRole("dialog", { name: "Grant Attio to a workflow" });
+    await userEvent.click(within(dialog).getByRole("radio", { name: "Project workflow" }));
+    await userEvent.selectOptions(within(dialog).getByLabelText("Project"), "shop-proj-shop");
+    const file = within(dialog).getByLabelText("Workflow file");
+    await waitFor(() => expect(within(file).getByRole("option", { name: "CRM sync (project copy)" })).toBeInTheDocument());
+    await userEvent.selectOptions(file, ".reliant/workflows/crm-sync.yaml");
+    expect(within(dialog).getByLabelText("Path in the project")).toHaveValue(".reliant/workflows/crm-sync.yaml");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Review" }));
+    expect(await within(dialog).findByTestId("digest-ref-upsert_company")).toHaveTextContent("api.attio.com");
+  });
+
+  it("lists the requests waiting, and approves one after the same review", async () => {
+    renderDrawer("requests");
+    const request = await screen.findByTestId("request-shop-req-enrich");
+    expect(request).toHaveTextContent("Enrich new leads");
+    expect(request).toHaveTextContent("wfc1:9c4e2b…");
+    expect(request).toHaveTextContent("asked by Maya");
+    expect(within(request).getByRole("button", { name: /Open run shop-wf-enrich-0007/ })).toBeInTheDocument();
+
+    await userEvent.click(within(request).getByRole("button", { name: "Review and approve Enrich new leads" }));
+    const dialog = await screen.findByRole("dialog", { name: "Approve Enrich new leads?" });
+    expect(await within(dialog).findByTestId("digest-ref-find_company")).toBeInTheDocument();
+    await userEvent.click(within(dialog).getByRole("button", { name: "Approve" }));
+    await waitFor(() => expect(screen.queryByTestId("request-shop-req-enrich")).toBeNull());
+    expect(screen.getByTestId("request-shop-req-crmp")).toBeInTheDocument();
+  });
+
+  it("says so, and drops the request, when the workflow changed since it was requested", async () => {
+    renderDrawer("requests");
+    const request = await screen.findByTestId("request-shop-req-crmp");
+    await userEvent.click(within(request).getByRole("button", { name: /Review and approve CRM sync/ }));
+    const dialog = await screen.findByRole("dialog", { name: /Approve CRM sync \(project copy\)\?/ });
+    await within(dialog).findByTestId("digest-review");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Approve" }));
+    expect(await within(dialog).findByTestId("approve-stale")).toHaveTextContent(/workflow changed since this request/);
+    expect(within(dialog).queryByRole("button", { name: "Approve" })).toBeNull();
+    await waitFor(() => expect(screen.queryByTestId("request-shop-req-crmp")).toBeNull());
+  });
+
+  it("denies a request at once", async () => {
+    renderDrawer("requests");
+    const request = await screen.findByTestId("request-shop-req-enrich");
+    await userEvent.click(within(request).getByRole("button", { name: "Deny Enrich new leads" }));
+    await waitFor(() => expect(screen.queryByTestId("request-shop-req-enrich")).toBeNull());
+  });
+
+  it("pages the activity, 25 at a time, and never shows a path", async () => {
+    renderDrawer("activity");
+    const table = await screen.findByRole("table", { name: "Activity of Attio" });
+    expect(within(table).getAllByRole("row")).toHaveLength(26);
+    expect(table).toHaveTextContent("api.attio.com");
+    expect(table.textContent).not.toMatch(/\/v2\//);
+    await userEvent.click(screen.getByRole("button", { name: "Older" }));
+    await waitFor(() => expect(within(screen.getByRole("table", { name: "Activity of Attio" })).getAllByRole("row")).toHaveLength(8));
+    expect(screen.getByText("Page 2")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Older" })).toBeDisabled();
+    await userEvent.click(screen.getByRole("button", { name: "Newer" }));
+    await waitFor(() => expect(within(screen.getByRole("table", { name: "Activity of Attio" })).getAllByRole("row")).toHaveLength(26));
+  });
+
+  it("filters the activity by kind, by run and by time", async () => {
+    renderDrawer("activity");
+    await screen.findByRole("table", { name: "Activity of Attio" });
+    await userEvent.selectOptions(screen.getByRole("combobox", { name: "Kind" }), "denied");
+    await waitFor(() => expect(within(screen.getByRole("table", { name: "Activity of Attio" })).getAllByRole("row")).toHaveLength(4));
+    expect(screen.getByRole("table", { name: "Activity of Attio" })).toHaveTextContent("Host not in the allowed list");
+
+    await userEvent.click(screen.getByRole("button", { name: "Clear filters" }));
+    await userEvent.type(screen.getByLabelText("Run"), "shop-wf-enrich-0007{Enter}");
+    await waitFor(() => expect(within(screen.getByRole("table", { name: "Activity of Attio" })).getAllByRole("row")).toHaveLength(3));
+
+    await userEvent.click(screen.getByRole("button", { name: "Clear filters" }));
+    // "Last hour" is counted from the clock, which the pack pins.
+    vi.spyOn(Date, "now").mockReturnValue(FIXED_NOW);
+    await userEvent.selectOptions(screen.getByRole("combobox", { name: "Since" }), "1h");
+    vi.mocked(Date.now).mockRestore();
+    // 12 and 25 and 50 minutes ago: the CRM sync's two requests, maya's denial and request, Alex's agent chat.
+    await waitFor(() => expect(within(screen.getByRole("table", { name: "Activity of Attio" })).getAllByRole("row")).toHaveLength(6));
+  });
+});
+
+describe("connection detail drawer: a member", () => {
+  beforeEach(() => {
+    mocks.role = "member";
+    serve("connection-access-member");
+  });
+
+  it("shows Activity alone, with the member's own rows, and no action", async () => {
+    renderDrawer("access");
+    const table = await screen.findByRole("table", { name: "Activity of Attio" });
+    expect(within(drawer()).getAllByRole("tab").map((t) => t.textContent)).toEqual(["Activity"]);
+    expect(screen.getByText(/Your own uses of Attio/)).toBeInTheDocument();
+    expect(within(table).getAllByRole("row")).toHaveLength(5);
+    expect(table).not.toHaveTextContent("CRM sync to Attio");
+    expect(screen.queryByRole("button", { name: "Grant to workflow…" })).toBeNull();
+    expect(screen.queryByRole("switch")).toBeNull();
+    expect(APP_USER.id).toBe("00000000-0000-4000-8000-00000000a1ec");
+  });
+});
+
+describe("connection detail drawer: nothing granted, asked or used", () => {
+  beforeEach(() => serve("connection-access-empty"));
+
+  it("says so on every tab", async () => {
+    renderDrawer("access");
+    expect(await screen.findByTestId("access-empty")).toHaveTextContent("No workflow may use Attio yet.");
+    await userEvent.click(tab(/^Requests/));
+    expect(await screen.findByTestId("requests-empty")).toHaveTextContent("No requests waiting.");
+    await userEvent.click(tab(/^Activity/));
+    expect(await screen.findByTestId("activity-empty")).toHaveTextContent("Attio has not been used yet.");
+  });
+});

@@ -48,6 +48,7 @@ import { imageScrollChatStream, imageScrollHandlers } from "./overlays/imageScro
 import { projectGroupsDefaultScopeOverlay, projectGroupsNewChatOverlay, projectGroupsOverlay } from "./overlays/projectGroups";
 import { chartHoverHandlers, sandboxesHandlers } from "./overlays/dashboards";
 import { chatScopeHandlers } from "./overlays/chatScope";
+import { connectionAccessOverlay } from "./overlays/connectionAccess";
 import { SHOP_READ_ONLY_MESSAGE } from "./index";
 import { DEMO_ORG, demoNow, MINUTE } from "./shopStory";
 import { APP_USER, CHAT_IDS, chats, DAEMON_IDS, DAEMON_NAMES, docsProject, isoAgo, PROJECT_IDS, shopProject } from "./workspace";
@@ -396,6 +397,15 @@ export const SHOP_OVERLAYS: Readonly<Record<string, ShopOverlay>> = {
       name: "gtm-first-run",
       scenario: Object.fromEntries(Object.entries(gtmHandlers({ firstRun: true })).filter(([key]) => key !== `${GtmService.typeName}/GetGtmAccess`)),
     }),
+  /**
+   * Acme's Attio key, pinned to api.attio.com, in GRANTS mode: two workflow versions granted, two
+   * access requests waiting (one approves, one is refused as stale), 32 uses (overlays/connectionAccess.ts).
+   */
+  "connection-access": () => connectionAccessOverlay("full"),
+  /** The same connection with nothing granted, asked or used. */
+  "connection-access-empty": () => connectionAccessOverlay("empty"),
+  /** The same, with Alex a member of Acme rather than an admin: Activity only, Alex's own rows. */
+  "connection-access-member": () => connectionAccessOverlay("member"),
   /** Every read no fixture answers gets the empty response (the screenshot harness only). */
   "empty-reads": emptyReads,
   /**

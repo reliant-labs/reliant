@@ -15,6 +15,7 @@ import React, { memo, useLayoutEffect, useMemo, useState } from "react";
 
 import { appScope, AppScopeProvider } from "@/fixtures/scope";
 import { useEngineAppsAccess } from "@/hooks/useEngineAppsAccess";
+import { useConnectionRequestsBadge } from "@/hooks/connection-access-queries";
 import { settingsPath } from "@/lib/paths";
 
 import { useGtmAccess } from "../../Gtm/shared/access";
@@ -100,6 +101,8 @@ function NavBody({ config, shell, pathname, search, slots, onNavigate, flat, onB
   // Settings › Engine apps is org-gated too (hooks/useEngineAppsAccess.ts):
   // asked only on a Settings page, where Settings' sections take the nav.
   const engineApps = useEngineAppsAccess({ ask: isAtOrBelow(pathname, settingsPath()) }).enabled;
+  // Settings › Integrations counts the access requests waiting on the viewer.
+  const connectionRequests = useConnectionRequestsBadge({ ask: isAtOrBelow(pathname, settingsPath()) });
   const ctx = useMemo<NavCtx>(
     () => ({
       pathname,
@@ -112,8 +115,9 @@ function NavBody({ config, shell, pathname, search, slots, onNavigate, flat, onB
       page: consolePageOf(pathname)?.page ?? null,
       orgPage: orgPageOf(pathname),
       features: { gtm, engineApps },
+      connectionRequests,
     }),
-    [pathname, search, shell.mode, shell.projectId, shell.name, shell.app, console, gtm, engineApps],
+    [pathname, search, shell.mode, shell.projectId, shell.name, shell.app, console, gtm, engineApps, connectionRequests],
   );
   return <NavRenderer config={config} ctx={ctx} slots={slots} onNavigate={onNavigate} flat={flat} onBack={onBack} topLevel={topLevel} appendix={appendix} />;
 }

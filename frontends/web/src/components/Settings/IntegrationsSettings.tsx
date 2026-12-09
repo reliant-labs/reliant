@@ -69,6 +69,7 @@ import { integrationDisplayName } from "../workflow/inputs/inputTypeNouns";
 import { RowMenu } from "../workflows/RowMenu";
 import { WorkflowBadge } from "../workflows/WorkflowSourceBadge";
 import { SettingsPageHeader } from "./SettingsPageHeader";
+import { ConnectionDetailOpener } from "./connections/ConnectionDetailDrawer";
 import { settingsPath } from "@/lib/paths";
 
 /** The automations that name a connection, by connection id. */
@@ -504,7 +505,7 @@ export function ConnectionRow({
           </form>
         ) : (
           <div className="flex min-w-0 flex-wrap items-center gap-2">
-            <span className="truncate text-sm font-medium text-foreground">{label}</span>
+            <ConnectionDetailOpener connection={connection} label={label} integrationName={integrationName} orgName={orgName} canAdminister={canManage} />
             {connection.isDefault && <WorkflowBadge label="Default" variant="info" />}
             <WorkflowBadge label={status.label} variant={status.variant} />
           </div>

@@ -1,0 +1,164 @@
+// Copyright (c) 2026 Reliant Labs
+
+/**
+ * The chat card a run leaves when a connection refused it: the workflow is
+ * not granted the connection, so the run stopped at that step (it does not
+ * wait) and filed an access request. The card says so: "Waiting for an org
+ * admin to grant Attio to this workflow."
+ *
+ * It is informational for everyone but the people who may decide the
+ * request: an owner or admin of the CONNECTION's organization (never the
+ * chat's owner as such), or the owner of a personal connection. For them it
+ * carries Approve, which opens the same review as Settings (the workflow's
+ * definition now, with the steps that use the connection picked out), and
+ * Deny. Both are DecideConnectionGrantRequest, which the server allows only to
+ * those people, acting as themselves; an agent never decides one. When the
+ * workflow changed since the request, approving is refused and the card says
+ * the next run files a new request.
+ *
+ * Its data is the access request the run filed (ConnectionGrantCardData).
+ * The approval that carries it (approval kind `connection_grant`) is the
+ * server's to add; this card renders whatever source hands it that data, and
+ * so can an Inbox item for the same request.
+ */
+
+import { useState } from "react";
+import { KeyRound } from "lucide-react";
+import { toast } from "sonner";
+
+import {
+  ownerOrgIdOf,
+  shortDigest,
+  useConnectionAccessDetail,
+  useDecideConnectionGrantRequest,
+  workflowLabel,
+  type ConnectionGrantRequest,
+  type ConnectionRef,
+  type GrantRequestStatus,
+  type WorkflowVersion,
+} from "../../hooks/connection-access-queries";
+import { connectionErrorMessage } from "../../hooks/connection-queries";
+import { useActiveOrg } from "../../hooks/useOrgs";
+import { useAuthIdentity } from "../../lib/auth/use-auth";
+import { canAdministerMembers } from "../../services/controlPlane/members";
+import { usePersonName } from "../Settings/connections/ConnectionDetailDrawer";
+import { ApproveRequestDialog, STALE_REQUEST_MESSAGE } from "../Settings/connections/ConnectionRequestsTab";
+import Button from "../forge-ui/button";
+
+/** The access request a `connection_grant` card is about. */
+export interface ConnectionGrantCardData {
+  /** The access request (ConnectionGrantRequest.id) the decision answers. */
+  requestId: string;
+  connectionId: string;
+  /** The connection's name ("Attio"). */
+  connectionName: string;
+  /** The connection's organization; "" for a personal connection. */
+  orgId: string;
+  /** The owner of a personal connection (who decides it); "" for an org's. */
+  ownerUserId: string;
+  /** The workflow version that was refused. */
+  workflow: WorkflowVersion;
+  /** The person whose run asked. */
+  requestedBy: string;
+  runId: string;
+  /** RFC 3339. */
+  requestedAt: string;
+  /** Where the request stands now. */
+  status: GrantRequestStatus;
+}
+
+export function ConnectionGrantCard({ data }: { data: ConnectionGrantCardData }) {
+  const { orgs } = useActiveOrg();
+  const me = useAuthIdentity()?.id;
+  const org = data.orgId ? orgs.find((o) => o.id === data.orgId) : undefined;
+  // Who may decide: an admin of the connection's org, or a personal connection's owner.
+  const canDecide = data.orgId ? !!org && canAdministerMembers(org.role) : !!me && me === data.ownerUserId;
+  const connection: ConnectionRef = { id: data.connectionId, ownerKind: data.orgId ? "org" : "user", orgId: data.orgId };
+  const [decided, setDecided] = useState<GrantRequestStatus | null>(null);
+  const [approving, setApproving] = useState(false);
+  const decide = useDecideConnectionGrantRequest();
+  const detail = useConnectionAccessDetail(connection, approving);
+  const personName = usePersonName(data.orgId || undefined);
+  const status = decided ?? data.status;
+  const name = workflowLabel(data.workflow);
+  const orgName = org?.name ?? "the organization";
+
+  const request: ConnectionGrantRequest = {
+    id: data.requestId,
+    connectionId: data.connectionId,
+    workflow: data.workflow,
+    requestedBy: data.requestedBy,
+    runId: data.runId,
+    status: data.status,
+    createdAt: data.requestedAt,
+  };
+
+  const deny = () =>
+    decide.mutate(
+      { id: data.requestId, approve: false, ownerOrgId: ownerOrgIdOf(connection) },
+      {
+        onSuccess: () => setDecided("denied"),
+        onError: (error) => toast.error("Could not deny the request", { description: connectionErrorMessage(error) }),
+      },
+    );
+
+  const lead =
+    status === "approved"
+      ? `${data.connectionName} is granted to this workflow. Its next run may use it.`
+      : status === "denied"
+        ? `Access to ${data.connectionName} was denied for this workflow.`
+        : status === "stale"
+          ? STALE_REQUEST_MESSAGE
+          : data.orgId
+            ? `Waiting for an org admin to grant ${data.connectionName} to this workflow.`
+            : `Waiting for the owner of ${data.connectionName} to grant it to this workflow.`;
+
+  return (
+    <div className="rounded-lg border border-border bg-card px-4 py-3" data-testid={`connection-grant-card-${data.requestId}`} role="group" aria-label={`Access to ${data.connectionName}`}>
+      <div className="flex items-start gap-3">
+        <KeyRound className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+        <div className="min-w-0 flex-1 space-y-1">
+          <p className="text-ui text-foreground">{lead}</p>
+          <p className="text-meta text-muted-foreground">
+            {name}
+            {data.workflow.digest && (
+              <>
+                {" · version "}
+                <code className="font-mono" title={data.workflow.digest}>
+                  {shortDigest(data.workflow.digest)}
+                </code>
+              </>
+            )}
+          </p>
+          {status === "pending" && !canDecide && (
+            <p className="text-meta text-muted-foreground">
+              {data.orgId ? `An owner or admin of ${orgName}` : "Its owner"} decides it in Settings, Integrations, on{" "}
+              {data.connectionName}&apos;s Requests tab. The run stopped at that step; run it again once access is granted.
+            </p>
+          )}
+        </div>
+      </div>
+      {status === "pending" && canDecide && (
+        <div className="mt-3 flex flex-wrap justify-end gap-2">
+          <Button variant="ghost" size="sm" onClick={deny} loading={decide.isPending}>
+            Deny
+          </Button>
+          <Button variant="primary" size="sm" onClick={() => setApproving(true)}>
+            Review and approve
+          </Button>
+        </div>
+      )}
+      {canDecide && (
+        <ApproveRequestDialog
+          request={approving ? request : null}
+          onClose={() => setApproving(false)}
+          connection={connection}
+          connectionName={data.connectionName}
+          allowedHosts={detail.data?.allowedHosts ?? []}
+          personName={personName}
+          onDecided={(outcome) => setDecided(outcome)}
+        />
+      )}
+    </div>
+  );
+}

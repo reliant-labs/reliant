@@ -129,7 +129,8 @@ describe("IntegrationsSettings: the active org's connections", () => {
     expect(section).toHaveTextContent("only its admins and owners add and manage them");
     expect(within(section).queryByTestId("org-connections-add")).toBeNull();
     const row = within(section).getByTestId("connection-c-acme");
-    expect(within(row).queryByRole("button")).toBeNull();
+    // Only its name, which opens its detail (a member reads their own uses of it there).
+    expect(within(row).getAllByRole("button").map((b) => b.getAttribute("aria-label"))).toEqual(["Acme bot: access and activity"]);
     // Their own connections stay theirs to manage.
     expect(within(screen.getByTestId("connection-c-mine")).getByRole("button", { name: "Test My Slack" })).toBeInTheDocument();
   });
