@@ -2628,52 +2628,6 @@ message ServiceHealthDelta {
   // beside the server figures or alone. Unset when the service sent none, and
   // from an older server, which never read it.
   BrowserHealthDelta browser = 6;
-  // The service's inference-server figures (vLLM's scraped metrics, forge
-  // pkg/obsquery InferenceMetrics) over both windows: what the inference
-  // findings judge. Unset for a service that reported none, and from an older
-  // server, which never read them. A service that reported inference metrics
-  // and no request telemetry has signal "inference" and no before or after.
-  InferenceHealthDelta inference = 7;
-}
-
-// InferenceHealthDelta is one inference service's figures before and after
-// the promotion (forge pkg/releasehealth InferenceHealth). Comparative
-// findings on them need inference_min_requests requests in both windows.
-message InferenceHealthDelta {
-  InferenceWindowStats before = 1;
-  InferenceWindowStats after = 2;
-  // The service.version the after figures are restricted to; empty is every
-  // version's. When the promotion names a release, the service is judged only
-  // when this is that release.
-  string after_version = 3;
-  // The stored metric names the figures were read from.
-  repeated string metrics = 4;
-}
-
-// InferenceWindowStats are one inference service's figures over one window.
-message InferenceWindowStats {
-  // Completed requests (e2e latency observations).
-  int64 requests = 1;
-  // Requests the finished counter counted, and how many of them finished in
-  // error.
-  int64 finished = 2;
-  int64 errors = 3;
-  // errors over finished, 0..1; 0 with none finished.
-  double error_rate = 4;
-  // p95s in milliseconds; 0 when the metric is absent (see present).
-  double ttft_p95_ms = 5;
-  double itl_p95_ms = 6;
-  double e2e_p95_ms = 7;
-  // Generated tokens per second of request time; 0 when unknown.
-  double tokens_per_second = 8;
-  // Average KV-cache usage, 0..1; NaN when absent.
-  double kv_cache_usage = 9;
-  // The inference finding codes whose metric series were all present in the
-  // window: a code not listed had no evidence and was not judged.
-  repeated string present = 10;
-  // By finding code, why that finding's series could not be read in this
-  // window (the read was refused, timed out or failed).
-  map<string, string> unread = 11;
 }
 
 message ServiceWindowStats {
@@ -2764,24 +2718,6 @@ enum ReleaseFindingCode {
   // a11y_max_score_drop, or a new critical axe violation appeared. Warns
   // unless fail_on lists a11y_regressed.
   RELEASE_FINDING_CODE_A11Y_REGRESSED = 11;
-  // The inference findings (forge pkg/releasehealth inference.go), judged per
-  // service from its inference server's scraped metrics. Each warns unless
-  // fail_on lists it. Time to first token p95 grew by more than
-  // inference_max_ttft_p95_ratio.
-  RELEASE_FINDING_CODE_INFERENCE_TTFT = 12;
-  // Inter-token latency p95 grew by more than inference_max_itl_p95_ratio.
-  RELEASE_FINDING_CODE_INFERENCE_ITL = 13;
-  // End-to-end request latency p95 grew by more than
-  // inference_max_e2e_p95_ratio.
-  RELEASE_FINDING_CODE_INFERENCE_E2E_LATENCY = 14;
-  // The share of finished requests that finished in error rose by more than
-  // inference_max_error_rate_increase.
-  RELEASE_FINDING_CODE_INFERENCE_ERROR_RATE = 15;
-  // Generated tokens per second of request time dropped by more than
-  // inference_max_throughput_drop.
-  RELEASE_FINDING_CODE_INFERENCE_THROUGHPUT = 16;
-  // The average KV-cache usage rose above inference_max_kv_cache_usage.
-  RELEASE_FINDING_CODE_INFERENCE_KV_CACHE = 17;
 }
 
 message ReleaseFinding {

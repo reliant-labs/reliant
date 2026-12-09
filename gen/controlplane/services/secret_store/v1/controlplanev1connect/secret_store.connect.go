@@ -122,9 +122,7 @@ type SecretStoreServiceClient interface {
 	// server emails a one-time code to the caller's verified account address.
 	// Nothing changes until CompleteStepUp. Required before any secret MUTATION
 	// in a `protected` environment (ListSecretsResponse.protected); a caller who
-	// skips it is refused with reason `step_up_required`. With purpose
-	// DATABASE_RESTORE it is required, in every environment, before restoring
-	// or discarding a managed database (DeployService.RestoreManagedDatabase).
+	// skips it is refused with reason `step_up_required`.
 	BeginStepUp(context.Context, *connect.Request[v1.BeginStepUpRequest]) (*connect.Response[v1.BeginStepUpResponse], error)
 	// CompleteStepUp redeems the code. On success the caller may mutate this
 	// environment's secrets until `valid_until`; the grant belongs to the
@@ -351,9 +349,7 @@ type SecretStoreServiceHandler interface {
 	// server emails a one-time code to the caller's verified account address.
 	// Nothing changes until CompleteStepUp. Required before any secret MUTATION
 	// in a `protected` environment (ListSecretsResponse.protected); a caller who
-	// skips it is refused with reason `step_up_required`. With purpose
-	// DATABASE_RESTORE it is required, in every environment, before restoring
-	// or discarding a managed database (DeployService.RestoreManagedDatabase).
+	// skips it is refused with reason `step_up_required`.
 	BeginStepUp(context.Context, *connect.Request[v1.BeginStepUpRequest]) (*connect.Response[v1.BeginStepUpResponse], error)
 	// CompleteStepUp redeems the code. On success the caller may mutate this
 	// environment's secrets until `valid_until`; the grant belongs to the

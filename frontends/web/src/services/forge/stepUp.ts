@@ -43,40 +43,7 @@
  *   retrying    the grant is held; the refused write is being re-run.
  *   failed      a dead end this dialog cannot fix: step-up is not available
  *               on this deployment, or the caller is not an org admin.
- *
- * ── WHO ASKS FOR ONE ────────────────────────────────────────────────────────
- *
- * The step-up is the environment's (SecretStoreService.BeginStepUp /
- * CompleteStepUp), and every rpc that wants one refuses the same way:
- * FailedPrecondition with reason `step_up_required` (isStepUpRequired). A
- * secret write in a protected environment asks for it, and so does
- * DeployService's RestoreManagedDatabase / DiscardRestoredDatabase in any
- * environment, with purpose DATABASE_RESTORE on the two step-up calls.
  */
-
-import { Code, ConnectError } from "@connectrpc/connect";
-
-import { hasErrorReason } from "@/lib/errorReasons";
-
-/**
- * The error reason an rpc refuses a change with when it needs a fresh
- * step-up first. Clients branch on this, never on the message text
- * (control-plane internal/handlers/secret_store/errors.go and
- * internal/handlers/deploy, ReasonStepUpRequired: one spelling for both).
- */
-export const STEP_UP_REQUIRED_REASON = "step_up_required" as const;
-
-/**
- * True when a write was refused because this environment needs a fresh
- * step-up, whichever service refused it (a secret write, a database restore
- * or discard). FailedPrecondition alone is NOT enough: a create racing
- * another create is FailedPrecondition on older control planes too, and
- * opening a code dialog for that would ask the user to prove who they are
- * about a concurrent edit.
- */
-export function isStepUpRequired(err: unknown): boolean {
-  return err instanceof ConnectError && err.code === Code.FailedPrecondition && hasErrorReason(err, STEP_UP_REQUIRED_REASON);
-}
 
 /** A code is this long once normalised. */
 export const STEP_UP_CODE_LENGTH = 10;

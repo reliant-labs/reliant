@@ -96,14 +96,6 @@ export interface BackupsView {
   lastError: string;
   /** A copy the platform restored from another database's backups (not in main.k until adopted). */
   restored: boolean;
-  /**
-   * The bytes this database's backups occupy in the backup store (control-plane
-   * backup_bytes): null when not measured within the last day, or never, or
-   * from an older control plane. Never 0 for "not known".
-   */
-  backupBytes: number | null;
-  /** RFC3339 when backupBytes was measured; null exactly when it is. */
-  backupBytesMeasuredAt: string | null;
 }
 
 const KINDS: Record<ManagedDatabaseBackupKind, BackupKind> = {
@@ -197,15 +189,7 @@ export function backupsView(db: ManagedDatabase, now: number = Date.now()): Back
     rows,
     lastError,
     restored: db.origin === ManagedDatabaseOrigin.RESTORE,
-    ...backupBytesOf(db),
   };
-}
-
-/** backup_bytes with its measurement time; both null unless both are reported. */
-function backupBytesOf(db: ManagedDatabase): Pick<BackupsView, "backupBytes" | "backupBytesMeasuredAt"> {
-  const measuredAt = iso(db.backupBytesMeasuredAt);
-  if (db.backupBytes === undefined || !measuredAt) return { backupBytes: null, backupBytesMeasuredAt: null };
-  return { backupBytes: Number(db.backupBytes), backupBytesMeasuredAt: measuredAt };
 }
 
 /** "in the last 7 days", "in the last 5 hours", or "since 20 minutes ago" for a window younger than an hour. */

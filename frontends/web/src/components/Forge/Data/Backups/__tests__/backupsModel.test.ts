@@ -114,15 +114,6 @@ describe("backupsView", () => {
   it("marks a restored copy", () => {
     expect(backupsView(db({ origin: ManagedDatabaseOrigin.RESTORE }), NOW).restored).toBe(true);
   });
-
-  it("carries the backups' measured size, and never reads an unmeasured one as zero", () => {
-    const measured = backupsView(db({ backupBytes: 1_288_490_189n, backupBytesMeasuredAt: at(3 * HOUR) }), NOW);
-    expect(measured.backupBytes).toBe(1_288_490_189);
-    expect(measured.backupBytesMeasuredAt).toBe(new Date(NOW - 3 * HOUR).toISOString());
-    expect(backupsView(db(), NOW)).toMatchObject({ backupBytes: null, backupBytesMeasuredAt: null });
-    // A size without its measurement time is not a measurement.
-    expect(backupsView(db({ backupBytes: 5n }), NOW).backupBytes).toBeNull();
-  });
 });
 
 describe("retentionText", () => {
