@@ -434,6 +434,10 @@ export function ConnectionRow({
   // An org's connection is acted on as that org's, explicitly (owner_org_id).
   const ownerOrgId = connection.ownerKind === "org" ? connection.orgId : undefined;
   const defaultOf = orgName ? `${orgName}'s default` : "your default";
+  // A key pinned to hosts is used only by what is granted it, never as the
+  // integration's default: nothing here offers or describes it as one.
+  const grantsOnly = connection.accessMode === "grants";
+  const isDefault = connection.isDefault && !grantsOnly;
   const [renaming, setRenaming] = useState(false);
   const [draft, setDraft] = useState(connection.name);
   const [removing, setRemoving] = useState(false);
@@ -488,7 +492,7 @@ export function ConnectionRow({
           .map((a) => a.name)
           .join(", ")}${automations.length > 3 ? ", …" : ""}) and will stop working until it gets another connection.`
       : "No automation names it.",
-    connection.isDefault ? `Steps that use ${defaultOf} ${integrationName} connection will have none until you pick another.` : "",
+    isDefault ? `Steps that use ${defaultOf} ${integrationName} connection will have none until you pick another.` : "",
     `Reliant revokes it at ${integrationName} where it can, and forgets the credential.`,
   ]
     .filter(Boolean)
@@ -539,7 +543,7 @@ export function ConnectionRow({
         ) : (
           <div className="flex min-w-0 flex-wrap items-center gap-2">
             <span className="truncate text-sm font-medium text-foreground">{label}</span>
-            {connection.isDefault && <WorkflowBadge label="Default" variant="info" />}
+            {isDefault && <WorkflowBadge label="Default" variant="info" />}
             <WorkflowBadge label={status.label} variant={status.variant} />
             {unpinned && <WorkflowBadge label="Unpinned" variant="warning" testId={`connection-unpinned-${connection.id}`} />}
           </div>
@@ -575,7 +579,8 @@ export function ConnectionRow({
         )}
         <p className="mt-0.5 text-xs text-muted-foreground" title={automations.map((a) => a.name).join(", ") || undefined}>
           {used || "No automation names it"}.
-          {connection.isDefault && ` Steps that name only ${integrationName} use it.`}
+          {isDefault && ` Steps that name only ${integrationName} use it.`}
+          {grantsOnly && " Only workflows granted it can use it."}
         </p>
       </div>
       {!renaming && canManage && (
@@ -590,7 +595,7 @@ export function ConnectionRow({
               ...(duplicable && integration && onDuplicate
                 ? [{ label: "Duplicate with new hosts", onSelect: () => onDuplicate(integration) }]
                 : []),
-              ...(connection.isDefault
+              ...(connection.isDefault || grantsOnly
                 ? []
                 : [
                     {

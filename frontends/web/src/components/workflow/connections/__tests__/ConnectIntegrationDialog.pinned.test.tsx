@@ -113,36 +113,96 @@ describe('ConnectIntegrationDialog for a key pinned to hosts', () => {
   })
 
   it.each([
-    ['https://api.example.com', 'Host 1: enter just the host name, without https://.'],
-    ['api.example.com/v1', 'Host 1: enter just the host name, without a path.'],
-    ['api.example.com:8443', 'Host 1: leave out the port'],
-    ['*.example.com', "Host 1: wildcards aren't allowed"],
-    ['10.0.0.1', "Host 1: IP addresses aren't allowed"],
-    ['[::1]', "Host 1: IP addresses aren't allowed"],
-    ['localhost', 'Host 1: enter a full host name'],
-  ])('refuses %s inline, by position, without quoting it', async (entry, message) => {
+    ['https://api.example.com', 'This entry: enter just the host name, without https://.'],
+    ['api.example.com/v1', 'This entry: enter just the host name, without a path.'],
+    ['api.example.com:8443', 'This entry: leave out the port'],
+    ['*.example.com', "This entry: wildcards aren't allowed"],
+    ['10.0.0.1', "This entry: IP addresses aren't allowed"],
+  ])('refuses %s inline, keeps it in the field to fix, and never quotes it', async (entry, message) => {
     renderDialog()
     paste(entry)
 
     expect(hostError()).toHaveTextContent(message)
     expect(hostError()?.textContent).not.toContain(entry)
+    expect(hostsInput()).toHaveValue(entry)
     expect(chips()).toEqual([])
   })
 
-  it('names a later entry by its position and keeps the valid ones', async () => {
+  it.each([
+    ['[::1]', "IP addresses aren't allowed; use the API's host name. It was cleared from the field."],
+    ['localhost', 'Enter a full host name, such as api.example.com. It was cleared from the field.'],
+    ['shortkey123', 'It was cleared from the field.'],
+  ])('clears a refused entry with no dot (%s): a short key has none either', async (entry, message) => {
+    renderDialog()
+    paste(entry)
+
+    expect(hostError()).toHaveTextContent(message)
+    expect(hostsInput()).toHaveValue('')
+    expect(document.body.textContent).not.toContain(entry)
+  })
+
+  it('accepts real hosts that start like a key prefix', async () => {
+    renderDialog()
+    paste('pkg.go.dev sky.com skyscanner.net ghost.io rk.example.com')
+
+    expect(chips()).toEqual(['pkg.go.dev', 'sky.com', 'skyscanner.net', 'ghost.io', 'rk.example.com'])
+    expect(hostError()).toBeNull()
+  })
+
+  it('keeps the valid entries and points at the refused one left in the field', async () => {
     renderDialog()
     await addHost('api.example.com')
-    paste('cdn.example.com ftp://x.example.com')
+    paste('cdn.example.com api.example.com ftp://x.example.com')
 
     expect(chips()).toEqual(['api.example.com', 'cdn.example.com'])
-    expect(hostError()).toHaveTextContent('Host 3: enter just the host name, without https://.')
+    expect(hostsInput()).toHaveValue('ftp://x.example.com')
+    expect(hostError()).toHaveTextContent('This entry: enter just the host name, without https://.')
+  })
+
+  it('numbers a refused entry among those left in the field, not counting chips or duplicates', async () => {
+    renderDialog()
+    await addHost('api.example.com')
+    paste('api.example.com a.example.com/x b.example.com/y')
+
+    expect(hostsInput()).toHaveValue('a.example.com/x b.example.com/y')
+    expect(hostError()).toHaveTextContent('Entry 1 in the field: enter just the host name, without a path.')
+  })
+
+  it('pastes at the caret, not at the end', async () => {
+    renderDialog()
+    const input = hostsInput() as HTMLInputElement
+    fireEvent.change(input, { target: { value: 'example.com' } })
+    input.setSelectionRange(0, 0)
+    paste('api.')
+
+    expect(chips()).toEqual(['api.example.com'])
+  })
+
+  it('keeps hosts past the limit of 20 in the field, with the error', async () => {
+    renderDialog()
+    paste(Array.from({ length: 22 }, (_, i) => `h${i + 1}.example.com`).join(' '))
+
+    expect(chips()).toHaveLength(20)
+    expect(hostsInput()).toHaveValue('h21.example.com h22.example.com')
+    expect(hostError()).toHaveTextContent('At most 20 hosts; the rest are left in the field.')
+  })
+
+  it('announces chips added and removed, and puts focus back in the field on removal', async () => {
+    renderDialog()
+    paste('api.example.com cdn.example.com')
+    expect(screen.getByTestId('allowed-hosts-news')).toHaveTextContent('Added api.example.com, cdn.example.com. 2 of 20 hosts.')
+
+    await userEvent.click(screen.getByRole('button', { name: 'Remove api.example.com' }))
+    expect(screen.getByTestId('allowed-hosts-news')).toHaveTextContent('Removed api.example.com.')
+    expect(hostsInput()).toHaveFocus()
+    expect(chips()).toEqual(['cdn.example.com'])
   })
 
   it('clears a pasted key instead of showing it, and never echoes it', async () => {
     renderDialog()
     paste(KEY)
 
-    expect(hostError()).toHaveTextContent('Host 1: this looks like a key, not a host name, so it was cleared.')
+    expect(hostError()).toHaveTextContent('This looks like a key, not a host name, so it was cleared.')
     expect(hostsInput()).toHaveValue('')
     expect(document.body.textContent).not.toContain(KEY)
     expect(document.body.innerHTML).not.toContain(KEY)
@@ -163,7 +223,8 @@ describe('ConnectIntegrationDialog for a key pinned to hosts', () => {
     expect(req.ownerOrgId).toBe('org_1')
     expect(req.name).toBe('Attio')
 
-    expect(await screen.findByText('No workflow can use this key until an admin grants it (Access tab).')).toBeInTheDocument()
+    expect(await screen.findByText('No workflow can use this key until an admin grants it to that workflow.')).toBeInTheDocument()
+    expect(document.body).not.toHaveTextContent('Access tab')
     expect(mocks.setAttended).not.toHaveBeenCalled()
     expect(onConnected).not.toHaveBeenCalled()
     await userEvent.click(screen.getByRole('button', { name: 'Done' }))
@@ -209,6 +270,58 @@ describe('ConnectIntegrationDialog for a key pinned to hosts', () => {
     expect(screen.getByRole('button', { name: 'Save connection' })).toBeEnabled()
   })
 
+  it("shows the server's quoted-host refusal under the hosts field too", async () => {
+    mocks.createKey.mockRejectedValue(new ConnectError('allowed host "github.io": a public suffix on its own is not allowed', Code.InvalidArgument))
+    renderDialog()
+    await addHost('github.io')
+    await userEvent.type(screen.getByLabelText('API key'), KEY)
+    await userEvent.click(screen.getByRole('button', { name: 'Save connection' }))
+
+    await waitFor(() => expect(hostError()).toHaveTextContent('allowed host "github.io": a public suffix on its own is not allowed'))
+  })
+
+  it('shows a refusal that is not about the hosts as the form error, not under the field', async () => {
+    mocks.createKey.mockRejectedValue(new ConnectError('the host service is unavailable', Code.Unavailable))
+    renderDialog()
+    await addHost('api.example.com')
+    await userEvent.type(screen.getByLabelText('API key'), KEY)
+    await userEvent.click(screen.getByRole('button', { name: 'Save connection' }))
+
+    expect(await screen.findByText('the host service is unavailable')).toBeInTheDocument()
+    expect(hostError()).toBeNull()
+  })
+
+  it('a failed agent-chat grant (not Unimplemented) keeps the connection and says why', async () => {
+    mocks.setAttended.mockRejectedValue(new ConnectError('only an admin of Acme may change who can use it', Code.PermissionDenied))
+    const { onConnected } = renderDialog({ owner: { orgId: 'org_1', orgName: 'Acme' } })
+    await userEvent.click(screen.getByRole('switch', { name: "Members' agent chats may use it" }))
+    await addHost('api.example.com')
+    await userEvent.type(screen.getByLabelText('API key'), KEY)
+    await userEvent.click(screen.getByRole('button', { name: 'Save connection' }))
+
+    expect(
+      await screen.findByText("The connection is saved, but agent chats weren't given it: only an admin of Acme may change who can use it"),
+    ).toBeInTheDocument()
+    expect(screen.queryByText("Acme members' agent chats may use it.")).toBeNull()
+    expect(document.body).not.toHaveTextContent('Access tab')
+    await userEvent.click(screen.getByRole('button', { name: 'Done' }))
+    expect(onConnected).toHaveBeenCalledWith(expect.objectContaining({ id: 'conn_http' }))
+  })
+
+  it('says nothing about grants when the server did not make the key grants-only', async () => {
+    mocks.createKey.mockImplementation(async (req: CreateApiKeyConnectionRequest) => {
+      const saved = savedConnection(req)
+      return { connection: { ...saved.connection, accessMode: ConnectionAccessMode.UNSPECIFIED } }
+    })
+    renderDialog()
+    await addHost('api.example.com')
+    await userEvent.type(screen.getByLabelText('API key'), KEY)
+    await userEvent.click(screen.getByRole('button', { name: 'Save connection' }))
+
+    expect(await screen.findByRole('status')).toHaveTextContent('Saved HTTP.')
+    expect(document.body).not.toHaveTextContent('No workflow can use this key')
+  })
+
   it("members' agent chats: off by default, granted after the create when turned on", async () => {
     renderDialog({ owner: { orgId: 'org_1', orgName: 'Acme' } })
     const toggle = screen.getByRole('switch', { name: "Members' agent chats may use it" })
@@ -233,7 +346,7 @@ describe('ConnectIntegrationDialog for a key pinned to hosts', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Save connection' }))
 
     expect(await screen.findByText(/Agent chats can't be given this key on this deployment yet\. The connection is saved without it\./)).toBeInTheDocument()
-    expect(screen.getByText('No workflow can use this key until you grant it (Access tab).')).toBeInTheDocument()
+    expect(screen.getByText('No workflow can use this key until you grant it to that workflow.')).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'Done' }))
     expect(onConnected).toHaveBeenCalledWith(expect.objectContaining({ id: 'conn_http' }))
   })
@@ -254,7 +367,7 @@ describe('ConnectIntegrationDialog for a key pinned to hosts', () => {
 
     expect(screen.getByRole('dialog')).toHaveTextContent('Duplicate with new hosts')
     expect(screen.getByRole('dialog')).toHaveTextContent('A new connection like Attio, with the hosts you list.')
-    expect(screen.getByLabelText('Name')).toHaveValue('Attio')
+    expect(screen.getByLabelText('Name')).toHaveValue('Attio (new hosts)')
     expect(screen.getByLabelText('API key')).toHaveValue('')
     expect(screen.getByText(/Paste the key again: a saved key is never read back\./)).toBeInTheDocument()
     expect(chips()).toEqual([])

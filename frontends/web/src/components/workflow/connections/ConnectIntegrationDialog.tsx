@@ -163,12 +163,14 @@ function ConnectBody({
   // A key whose integration leaves its placement open (generic HTTP) lists a
   // "header" field: one of a fixed set, so it is a picker, never free text.
   const offersHeader = active?.kind === "api_key" && "header" in active.fieldLabels;
-  const [name, setName] = useState(target.duplicateOf?.name ?? "");
+  const [name, setName] = useState(target.duplicateOf ? `${target.duplicateOf.name} (new hosts)` : "");
   const [fields, setFields] = useState<Record<string, string>>({});
   const [paramValues, setParamValues] = useState<Record<string, string>>({});
   const [hosts, setHosts] = useState<string[]>([]);
   const [hostDraft, setHostDraft] = useState("");
   const [hostError, setHostError] = useState<string | null>(null);
+  // What the last add or remove did, for a screen reader (a polite live region).
+  const [hostNews, setHostNews] = useState("");
   const [header, setHeader] = useState("bearer");
   const [agentChats, setAgentChats] = useState(false);
   // agentChats: "on", "off", or why turning agent chats on failed.
@@ -226,31 +228,44 @@ function ConnectBody({
 
   /**
    * Adds typed or pasted entries as chips. Valid ones are added (normalized,
-   * without duplicates); the first refused one is reported by its position
-   * and, unless it looked like a key, left in the field to fix.
+   * without duplicates, up to the limit). Every other entry stays in the
+   * field to fix, except one that may be a key, which is cleared. The first
+   * problem is reported against what is left in the field, never quoting it.
    */
   const addHosts = (text: string): string[] | null => {
-    const entries = splitHostEntries(text);
     let next = [...hosts];
+    const added: string[] = [];
     const kept: string[] = [];
-    let problem: string | null = null;
-    entries.forEach((entry, i) => {
+    let problem: { reason: string; keptIndex: number | null } | null = null;
+    for (const entry of splitHostEntries(text)) {
       const result = normalizeHostEntry(entry);
       if (!result.ok) {
-        problem ??= `Host ${hosts.length + i + 1}: ${result.reason}`;
+        problem ??= { reason: result.reason, keptIndex: result.secret ? null : kept.length };
         if (!result.secret) kept.push(entry);
-        return;
+        continue;
       }
-      if (!next.includes(result.host)) next = [...next, result.host];
-    });
-    if (next.length > MAX_ALLOWED_HOSTS) {
-      problem ??= `At most ${MAX_ALLOWED_HOSTS} hosts. Split the API's hosts across connections.`;
-      next = next.slice(0, MAX_ALLOWED_HOSTS);
+      if (next.includes(result.host)) continue;
+      if (next.length >= MAX_ALLOWED_HOSTS) {
+        problem ??= {
+          reason: `at most ${MAX_ALLOWED_HOSTS} hosts; the rest are left in the field. Split the API's hosts across connections.`,
+          keptIndex: null,
+        };
+        kept.push(entry);
+        continue;
+      }
+      next = [...next, result.host];
+      added.push(result.host);
     }
     setHosts(next);
     setHostDraft(kept.join(" "));
-    setHostError(problem);
+    setHostError(problem ? hostProblemMessage(problem, kept.length) : null);
+    if (added.length > 0) setHostNews(`Added ${added.join(", ")}. ${next.length} of ${MAX_ALLOWED_HOSTS} hosts.`);
     return problem ? null : next;
+  };
+
+  const removeHost = (host: string) => {
+    setHosts((prev) => prev.filter((h) => h !== host));
+    setHostNews(`Removed ${host}.`);
   };
 
   const submitKey = async (event: FormEvent) => {
@@ -286,12 +301,15 @@ function ConnectBody({
         onClose();
         return;
       }
+      // The key is saved: drop the form's copy of it before the done step.
+      setFields({});
+      createKey.reset();
       setCreated({ connection, agentChats: agentChats ? await enableAgentChats(connection) : "off" });
     } catch (err) {
       if (isOrgConnectionsDisabled(err)) {
         onOrgConnectionsDisabled?.();
         setError(`Adding connections for ${owner?.orgName ?? "an organization"} isn't enabled on this deployment yet.`);
-      } else if (pinned && /host/i.test(connectionErrorMessage(err))) {
+      } else if (pinned && SERVER_HOSTS_ERROR.test(connectionErrorMessage(err))) {
         // The server's word on the list (it applies rules this form doesn't).
         setHostError(connectionErrorMessage(err));
       } else {
@@ -313,7 +331,7 @@ function ConnectBody({
       if (err instanceof ConnectError && err.code === Code.Unimplemented) {
         return "Agent chats can't be given this key on this deployment yet. The connection is saved without it.";
       }
-      return `The connection is saved, but agent chats weren't given it: ${connectionErrorMessage(err)} Try again from its Access tab.`;
+      return `The connection is saved, but agent chats weren't given it: ${connectionErrorMessage(err)}`;
     }
   };
 
@@ -474,12 +492,13 @@ function ConnectBody({
                       hosts={hosts}
                       draft={hostDraft}
                       error={hostError}
+                      news={hostNews}
                       onDraftChange={(value) => {
                         setHostDraft(value);
                         setHostError(null);
                       }}
                       onAdd={addHosts}
-                      onRemove={(host) => setHosts((prev) => prev.filter((h) => h !== host))}
+                      onRemove={removeHost}
                     />
                   )}
                   {keyFields.map(([key, label]) => (
@@ -589,14 +608,36 @@ function OperatorReasons({ methods }: { methods: AuthMethod[] }) {
 }
 
 /**
+ * A server refusal that is about the allowed-hosts list: `allowed hosts: …`,
+ * `allowed host 2: …` or `allowed host "github.io": …`. Anything else is the
+ * form's error, not the field's.
+ */
+const SERVER_HOSTS_ERROR = /^allowed hosts?\b/i;
+
+const sentence = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
+
+/**
+ * The field's error for the first problem of an add. It points at what is
+ * left in the field, never quoting it: "This entry" when one is left, its
+ * place among them when several are. A cleared entry's reason says so.
+ */
+function hostProblemMessage(problem: { reason: string; keptIndex: number | null }, keptCount: number): string {
+  if (problem.keptIndex === null) return sentence(problem.reason);
+  if (keptCount <= 1) return `This entry: ${problem.reason}`;
+  return `Entry ${problem.keptIndex + 1} in the field: ${problem.reason}`;
+}
+
+/**
  * The required hosts list: chips, plus a field that adds an entry on Enter,
- * a comma or a space, on paste (one or many) and on leaving it. Backspace in
- * the empty field takes the last chip back.
+ * a comma or a space, on paste (one or many, at the caret) and on leaving it.
+ * Backspace in the empty field takes the last chip back. Each add and remove
+ * is announced politely; removing a chip puts focus back in the field.
  */
 function AllowedHostsField({
   hosts,
   draft,
   error,
+  news,
   onDraftChange,
   onAdd,
   onRemove,
@@ -604,11 +645,14 @@ function AllowedHostsField({
   hosts: string[];
   draft: string;
   error: string | null;
+  /** What the last add or remove did, for the live region. */
+  news: string;
   onDraftChange: (value: string) => void;
   onAdd: (text: string) => void;
   onRemove: (host: string) => void;
 }) {
   const id = "connect-allowed-hosts";
+  const inputRef = useRef<HTMLInputElement>(null);
   const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
     if (event.key === "Enter" || event.key === "," || event.key === " ") {
       if (draft.trim() === "") {
@@ -624,9 +668,14 @@ function AllowedHostsField({
       onDraftChange(last);
     }
   };
+  // The pasted text goes where the caret (or selection) is, as a paste
+  // would; then everything in the field is added.
   const onPaste = (event: ClipboardEvent<HTMLInputElement>) => {
     event.preventDefault();
-    onAdd(`${draft} ${event.clipboardData.getData("text")}`);
+    const input = event.currentTarget;
+    const start = input.selectionStart ?? draft.length;
+    const end = input.selectionEnd ?? start;
+    onAdd(draft.slice(0, start) + event.clipboardData.getData("text") + draft.slice(end));
   };
 
   return (
@@ -636,15 +685,21 @@ function AllowedHostsField({
       </label>
       <div className="cpv2-field-input flex flex-wrap items-center gap-1.5 focus-within:ring-2 focus-within:ring-ring">
         {hosts.length > 0 && (
-          <ul className="contents" aria-label="Allowed hosts">
+          <ul className="flex max-w-full flex-wrap gap-1.5" aria-label="Allowed hosts">
             {hosts.map((host) => (
-              <li key={host} className="inline-flex items-center gap-1 rounded-md bg-foreground/5 py-0.5 pl-2 pr-1 font-mono text-ui text-foreground">
-                {host}
+              <li
+                key={host}
+                className="inline-flex max-w-full items-center gap-1 rounded-md bg-foreground/5 py-0.5 pl-2 pr-1 font-mono text-ui text-foreground"
+              >
+                <span className="min-w-0 break-all">{host}</span>
                 <button
                   type="button"
-                  onClick={() => onRemove(host)}
+                  onClick={() => {
+                    onRemove(host);
+                    inputRef.current?.focus();
+                  }}
                   aria-label={`Remove ${host}`}
-                  className="rounded-md p-0.5 text-muted-foreground hover:bg-foreground/5 hover:text-foreground"
+                  className="shrink-0 rounded-md p-0.5 text-muted-foreground hover:bg-foreground/5 hover:text-foreground"
                 >
                   <X className="h-3.5 w-3.5" aria-hidden />
                 </button>
@@ -653,6 +708,7 @@ function AllowedHostsField({
           </ul>
         )}
         <input
+          ref={inputRef}
           id={id}
           value={draft}
           onChange={(e) => onDraftChange(e.target.value)}
@@ -679,6 +735,9 @@ function AllowedHostsField({
         The key is only ever sent to these hosts over HTTPS. Hosts can&apos;t be changed later; to change them, create a new
         connection.
       </p>
+      <p className="sr-only" aria-live="polite" data-testid="allowed-hosts-news">
+        {news}
+      </p>
     </div>
   );
 }
@@ -696,33 +755,43 @@ function PinnedConnectionSaved({
   owner?: { orgId: string; orgName: string };
   onDone: () => void;
 }) {
+  const hosts = connection.allowedHosts ?? [];
+  // Said only when the server made it grants-only: a server that predates
+  // access modes saved an ordinary connection, and the sentence would be false.
+  const grantsOnly = connection.accessMode === "grants" && hosts.length > 0;
   return (
-    <div className="space-y-4" role="status">
-      <p className="text-sm font-medium text-foreground">Saved {connection.name}.</p>
-      {connection.allowedHosts && connection.allowedHosts.length > 0 && (
+    <div className="space-y-4">
+      <p role="status" className="text-sm font-medium text-foreground">
+        Saved {connection.name}.
+      </p>
+      {hosts.length > 0 && (
         <p className="text-sm text-muted-foreground">
           The key is only sent to{" "}
-          {connection.allowedHosts.map((host, i) => (
+          {hosts.map((host, i) => (
             <span key={host}>
               {i > 0 && ", "}
-              <code className="font-mono text-foreground">{host}</code>
+              <code className="break-all font-mono text-foreground">{host}</code>
             </span>
           ))}
           .
         </p>
       )}
-      <CardInset>
-        <p className="text-sm text-foreground">
-          {owner
-            ? "No workflow can use this key until an admin grants it (Access tab)."
-            : "No workflow can use this key until you grant it (Access tab)."}
-        </p>
-        {agentChats === "on" && (
-          <p className="mt-1 text-sm text-muted-foreground">
-            {owner ? `${owner.orgName} members' agent chats may use it.` : "Your agent chats may use it."}
-          </p>
-        )}
-      </CardInset>
+      {(grantsOnly || agentChats === "on") && (
+        <CardInset>
+          {grantsOnly && (
+            <p className="text-sm text-foreground">
+              {owner
+                ? "No workflow can use this key until an admin grants it to that workflow."
+                : "No workflow can use this key until you grant it to that workflow."}
+            </p>
+          )}
+          {agentChats === "on" && (
+            <p className={cn("text-sm text-muted-foreground", grantsOnly && "mt-1")}>
+              {owner ? `${owner.orgName} members' agent chats may use it.` : "Your agent chats may use it."}
+            </p>
+          )}
+        </CardInset>
+      )}
       {agentChats !== "on" && agentChats !== "off" && <p className="text-sm text-warning-ink">{agentChats}</p>}
       <div className="flex justify-end border-t border-border pt-4">
         <Button type="button" variant="primary" onClick={onDone}>

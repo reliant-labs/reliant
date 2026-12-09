@@ -13,16 +13,20 @@
  * dot dropped.
  *
  * A refused entry is never quoted back. Someone may paste the key into the
- * wrong field, so an error names the entry by its position ("Host 2: …").
+ * wrong field, so an error names the entry by its position ("Host 2: …"),
+ * and a refused entry that may be a key is cleared from the field rather than
+ * left in view. Only a refused entry is ever judged a possible key: a valid
+ * host name is always accepted, however it looks.
  */
 
 /** The most hosts one connection may list (the server's limit). */
 export const MAX_ALLOWED_HOSTS = 20;
 
 /**
- * From this instant an HTTP connection without allowed hosts stops working
- * (owner decision; the server holds the same date). The one place the web
- * app names it.
+ * From this instant an HTTP connection without allowed hosts is meant to stop
+ * working (owner decision). The server's refusal, and its own constant for
+ * the same instant, come with the server change that enforces allowed hosts;
+ * until then this only dates the warning. The one place the web app names it.
  */
 export const UNPINNED_REFUSED_FROM = "2027-01-20T00:00:00Z";
 
@@ -38,24 +42,31 @@ export function unpinnedDeadlineLabel(): string {
 
 export type HostEntryResult =
   | { ok: true; host: string }
-  /** `secret` is true when the entry looked like a key: the caller must clear it, not keep it in view. */
+  /** `secret` is true when the entry may be a key: the caller must clear it, not keep it in view. */
   | { ok: false; reason: string; secret: boolean };
 
-const KEY_PREFIX = /^(sk|pk|rk|ghp|gho|ghs|ghu|ghr|github_pat|glpat|xox[abeprs]|AKIA|ASIA|AIza|ya29)[-_.]?[A-Za-z0-9]/;
+/**
+ * Well-known credential prefixes, each with the separator its format uses and
+ * in its real case: `sk-`/`pk_`, GitHub `ghp_`, GitLab `glpat-`, Slack
+ * `xoxb-`, AWS `AKIA`, Google `AIza` and `ya29.`. A bare `sk` or `gh` is not
+ * enough: sky.com and ghost.io are hosts.
+ */
+const KEY_PREFIX = /^(?:(?:sk|pk|rk)[-_]|gh[pousr]_|github_pat_|glpat-|xox[abeprs]-|AKIA|ASIA|AIza|ya29\.)/;
+const LONG_TOKEN = /[A-Za-z0-9_+/=-]{40,}/;
 const LABEL = /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/;
 const IPV4 = /^\d{1,3}(\.\d{1,3}){3}$/;
 const PRIVATE_SUFFIXES = [".local", ".internal", ".localhost"];
 
+const KEY_REASON = "this looks like a key, not a host name, so it was cleared. Paste the key in the API key field.";
+
 /**
- * Whether a value looks like a credential rather than a host: a known key
- * prefix, a long run without dots, or a long unbroken token. Errs towards
- * yes: the cost is only that the field is cleared.
+ * Whether a value that is NOT a valid host looks like a credential: a known
+ * key prefix or a long unbroken token. Never asked of a valid host (a 40+
+ * character load-balancer label is a host).
  */
 export function looksLikeSecret(value: string): boolean {
   const v = value.trim();
-  if (KEY_PREFIX.test(v)) return true;
-  if (!v.includes(".") && v.length >= 20) return true;
-  return /[A-Za-z0-9_+/=-]{40,}/.test(v);
+  return KEY_PREFIX.test(v) || LONG_TOKEN.test(v);
 }
 
 /** Lower-case ASCII for a name with Unicode in it, as a browser (and the server) would send it. */
@@ -69,14 +80,9 @@ function toASCII(host: string): string | null {
   }
 }
 
-/** One entry, normalized, or why it is refused (never quoting it). */
-export function normalizeHostEntry(raw: string): HostEntryResult {
-  const value = raw.trim();
-  const refuse = (reason: string): HostEntryResult => ({ ok: false, reason, secret: false });
-  if (value === "") return refuse("enter a host name.");
-  if (looksLikeSecret(value)) {
-    return { ok: false, reason: "this looks like a key, not a host name, so it was cleared. Paste the key in the API key field.", secret: true };
-  }
+/** The host rules alone: the normalized host, or why it is refused (never quoting it). */
+function checkHost(value: string): { ok: true; host: string } | { ok: false; reason: string } {
+  const refuse = (reason: string) => ({ ok: false as const, reason });
   if (/\s/.test(value)) return refuse("a host name can't contain spaces.");
   if (/^[a-z][a-z0-9+.-]*:\/\//i.test(value) || value.includes("://")) return refuse("enter just the host name, without https://.");
   if (/[/?#]/.test(value)) return refuse("enter just the host name, without a path.");
@@ -95,6 +101,21 @@ export function normalizeHostEntry(raw: string): HostEntryResult {
   if (labels.length < 2) return refuse("enter a full host name, such as api.example.com.");
   if (PRIVATE_SUFFIXES.some((suffix) => host.endsWith(suffix))) return refuse("local and internal names aren't allowed.");
   return { ok: true, host };
+}
+
+/**
+ * One entry, normalized, or why it is refused. A refused entry is cleared
+ * (`secret`) when it may be a key: it has a key's prefix or a long token, or
+ * it has no dot at all, which a host always has and a short key never does.
+ */
+export function normalizeHostEntry(raw: string): HostEntryResult {
+  const value = raw.trim();
+  if (value === "") return { ok: false, reason: "enter a host name.", secret: false };
+  const checked = checkHost(value);
+  if (checked.ok) return checked;
+  if (looksLikeSecret(value)) return { ok: false, reason: KEY_REASON, secret: true };
+  if (!value.includes(".")) return { ok: false, reason: `${checked.reason} It was cleared from the field.`, secret: true };
+  return { ok: false, reason: checked.reason, secret: false };
 }
 
 /** Splits typed or pasted text into entries: commas, spaces and new lines separate hosts. */

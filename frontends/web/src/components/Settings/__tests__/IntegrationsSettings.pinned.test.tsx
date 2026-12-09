@@ -37,6 +37,8 @@ const connections = [
     status: ConnectionStatus.ACTIVE,
     allowedHosts: ["api.attio.com", "files.attio.com"],
     accessMode: ConnectionAccessMode.GRANTS,
+    // A server that predates the rule may still report a pinned key as the default.
+    isDefault: true,
   }),
   create(ConnectionSchema, { id: "c-legacy", integrationId: "http", authKind: ConnectionAuthKind.API_KEY, name: "Old webhook key", status: ConnectionStatus.ACTIVE }),
 ];
@@ -72,6 +74,29 @@ describe("IntegrationsSettings, HTTP keys pinned to hosts", () => {
     expect(unpinnedDeadlineLabel()).toBe("20 Jan 2027");
   });
 
+  it("never presents a grants-only key as the default: no badge, no default copy, no Make default", async () => {
+    renderPage();
+    const pinned = await screen.findByTestId("connection-c-attio");
+    expect(within(pinned).queryByText("Default")).toBeNull();
+    expect(pinned).toHaveTextContent("Only workflows granted it can use it.");
+    expect(pinned).not.toHaveTextContent("Steps that name only HTTP use it.");
+
+    await userEvent.click(within(pinned).getByRole("button", { name: "More actions for Attio" }));
+    expect(await screen.findByRole("menuitem", { name: "Duplicate with new hosts" })).toBeInTheDocument();
+    expect(screen.queryByRole("menuitem", { name: "Make default for HTTP" })).toBeNull();
+    await userEvent.click(screen.getByRole("menuitem", { name: "Remove…" }));
+    const confirm = await screen.findByRole("dialog");
+    expect(confirm).not.toHaveTextContent("default");
+  });
+
+  it("still offers Make default for an unpinned key", async () => {
+    renderPage();
+    const legacy = await screen.findByTestId("connection-c-legacy");
+    expect(legacy).not.toHaveTextContent("Only workflows granted it can use it.");
+    await userEvent.click(within(legacy).getByRole("button", { name: "More actions for Old webhook key" }));
+    expect(await screen.findByRole("menuitem", { name: "Make default for HTTP" })).toBeInTheDocument();
+  });
+
   it("Duplicate with new hosts opens the dialog named like the connection, with the key to paste again", async () => {
     renderPage();
     const legacy = await screen.findByTestId("connection-c-legacy");
@@ -81,7 +106,7 @@ describe("IntegrationsSettings, HTTP keys pinned to hosts", () => {
     const dialog = await screen.findByRole("dialog");
     expect(dialog).toHaveTextContent("Duplicate with new hosts");
     expect(dialog).toHaveTextContent("A new connection like Old webhook key");
-    expect(within(dialog).getByLabelText("Name")).toHaveValue("Old webhook key");
+    expect(within(dialog).getByLabelText("Name")).toHaveValue("Old webhook key (new hosts)");
     expect(within(dialog).getByLabelText("API key")).toHaveValue("");
     expect(within(dialog).getByLabelText("Allowed hosts", { selector: "input" })).toBeInTheDocument();
   });
