@@ -244,16 +244,28 @@ func mustJSON(t *testing.T, v any) []byte {
 // credentials-none command's temp directories are its private /tmp, the
 // credentialed scratch is absent, and only a credentialed command carries the
 // version signal.
+//
+// The go command's work root is GOTMPDIR, else TMPDIR. A sandboxed command
+// gets no GOTMPDIR of the daemon's (the allowlist drops it, and proctree
+// gives a sandbox init no per-command root since #3822), or /tmp where one
+// reaches it, so the test names the root go would use rather than GOTMPDIR
+// itself. The daemon's own GOTMPDIR is a directory of the machine's /tmp,
+// set here, so the test never depends on what started it.
 func TestExecRun_CredentialsNone_PrivateTmpScratchAndSignal(t *testing.T) {
 	testkit.Slow(t, "builds real user, mount and PID namespaces through the daemon's exec handler")
 	home := credHome(t)
 	work := filepath.Join(home, "project")
+	hostGoTmp, err := os.MkdirTemp("/tmp", "gotmp-host-")
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = os.RemoveAll(hostGoTmp) })
+	t.Setenv("GOTMPDIR", hostGoTmp)
 
-	res := runExec(t, daemon.RunCommandRequest{Command: `echo "GOTMPDIR=$GOTMPDIR TMPDIR=$TMPDIR v=${RELIANT_CREDSANDBOX_VERSION:-}"
-mkdir "$GOTMPDIR/go-build1" && echo GO-WORK-OK
+	res := runExec(t, daemon.RunCommandRequest{Command: `root="${GOTMPDIR:-$TMPDIR}"
+echo "GOWORKROOT=$root TMPDIR=$TMPDIR v=${RELIANT_CREDSANDBOX_VERSION:-}"
+mkdir "$root/go-build1" && echo GO-WORK-OK
 ls "$HOME/.reliant/cred-scratch" 2>&1 || true`, WorkingDir: work, Credentials: "none"})
 	require.Equal(t, 0, res.ExitCode, res.Combined)
-	assert.Contains(t, res.Combined, "GOTMPDIR=/tmp TMPDIR=/tmp v=\nGO-WORK-OK\n")
+	assert.Contains(t, res.Combined, "GOWORKROOT=/tmp TMPDIR=/tmp v=\nGO-WORK-OK\n")
 	assert.Contains(t, res.Combined, "No such file or directory", "the credentialed scratch is absent")
 
 	res = runExec(t, daemon.RunCommandRequest{Command: `echo "v=$` + credsandbox.SignalEnv + `"; echo ok > "$HOME/.reliant/cred-scratch/f" && echo SCRATCH-OK`, WorkingDir: work})
