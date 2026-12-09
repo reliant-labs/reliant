@@ -319,6 +319,16 @@ export function releaseHealthRetry(failureCount: number, error: unknown): boolea
  *                   managed database): a fact about the environment.
  *   not-found       NotFound: no such environment, database or readable table
  *                   (the server words them alike, on purpose).
+ *   waking          reason database_waking (Unavailable): the platform had put
+ *                   the database to sleep, and this read woke it. It accepts
+ *                   reads in about a minute; the page asks again by itself,
+ *                   paced by the server's Retry-After.
+ *   held            reason database_held (FailedPrecondition): an owner's
+ *                   stop or a billing hold keeps the database down. Nothing
+ *                   was woken, and retrying does not help.
+ *   asleep          reason database_asleep: the database sleeps and this read
+ *                   was not one that wakes it (a background panel). Asking
+ *                   again from the browser does.
  *   busy            ResourceExhausted (rate_limited, query_in_flight).
  *   too-slow        DeadlineExceeded: the statement ran out of time; a filter
  *                   on an indexed column usually fixes it.
@@ -334,6 +344,9 @@ export type DataBrowserErrorKind =
   | "confirmation"
   | "shape-unknown"
   | "unreachable"
+  | "waking"
+  | "held"
+  | "asleep"
   | "not-found"
   | "busy"
   | "too-slow"
@@ -343,6 +356,11 @@ export type DataBrowserErrorKind =
 export function dataBrowserErrorKind(error: unknown): DataBrowserErrorKind {
   if (notOnThisServer(error)) return "not-configured";
   if (!(error instanceof ConnectError)) return "unavailable";
+  // The sleep answers (control-plane appdb, design-db-sleep §4), by reason
+  // whatever the code: an older server words them as plain Unavailable.
+  if (hasErrorReason(error, "database_waking")) return "waking";
+  if (hasErrorReason(error, "database_held")) return "held";
+  if (hasErrorReason(error, "database_asleep")) return "asleep";
   switch (error.code) {
     case Code.PermissionDenied:
     case Code.Unauthenticated:
@@ -363,14 +381,21 @@ export function dataBrowserErrorKind(error: unknown): DataBrowserErrorKind {
   }
 }
 
+/** How many times a read that woke a sleeping database asks again (at the server's 10s, about 90s in all). */
+export const WAKE_RETRIES = 9;
+
 /**
- * Retry only what clears by itself: a read already in flight (paced by the
+ * Retry only what clears by itself: a database waking up (paced by the
+ * server's Retry-After, about a minute and a half in all), a read already in flight (paced by the
  * server's Retry-After, at most a few times: every BrowseTable is an audit
  * row) and one transport blip. Every other answer was given on purpose.
  */
 export function dataBrowserRetry(failureCount: number, error: unknown): boolean {
   const kind = dataBrowserErrorKind(error);
   if (kind === "busy") return hasErrorReason(error, "query_in_flight") && failureCount < 3;
+  // A wake takes about a minute: keep asking at the server's pace (10s) for
+  // up to WAKE_RETRIES, so the page fills in by itself; the frame says so.
+  if (kind === "waking") return failureCount < WAKE_RETRIES;
   return kind === "unavailable" && failureCount < 1;
 }
 

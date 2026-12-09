@@ -211,7 +211,7 @@ function observedStateOf(state: DeployObservedState | undefined): string {
   return (DeployObservedState[state] ?? "unknown").toLowerCase();
 }
 
-function suspendReasonOf(reason: DeploySuspendReason | undefined): string {
+export function suspendReasonOf(reason: DeploySuspendReason | undefined): string {
   if (reason === DeploySuspendReason.OWNER) return "owner";
   if (reason === DeploySuspendReason.NO_COMPUTE_PLAN) return "no_compute_plan";
   if (reason === DeploySuspendReason.BILLING_LAPSED) return "billing_lapsed";

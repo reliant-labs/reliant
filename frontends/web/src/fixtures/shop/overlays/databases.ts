@@ -146,11 +146,12 @@ export function pushShopDatabase(status: MessageShape<typeof GetDeploymentStatus
 const deployed = (name: string) => refining(`${name}.status`, deploy.getStatus, consoleScenarioHandlers(), pushShopDatabase);
 
 /** GetManagedDatabase's answer for the `shop` database in every environment. */
-export function answeringShopDatabase(name: string, variant: Variant): FixturePack {
+export function answeringShopDatabase(name: string, variant: Variant, adjust?: (env: string, db: Db) => Db): FixturePack {
   return answering(`${name}.managed-database`, deploy.getManagedDatabase, (_method, request) => {
     const { project, environment, database } = request as GetManagedDatabaseRequest;
     if (project !== DEMO_PROJECT || (database !== "" && database !== NAME)) return {};
-    return { database: managedDatabase(environment, variant) };
+    const db = managedDatabase(environment, variant);
+    return { database: adjust ? adjust(environment, db) : db };
   });
 }
 
