@@ -1,0 +1,6 @@
+name: missing_checkout_reads_nothing
+description: >-
+  No checkout of the repository is in the project: nothing is read or written, and the run ends failed saying so.
+inputs: {"repo": "acme/app"}
+events: [{"node": "dir", "output": {"exit_code": 1, "stdout": ""}}]
+expect: {"outcome": "failed", "completed": ["check", "dir", "no_checkout"], "not_reached": ["gather", "agent", "write"], "messages": {"no_checkout": {"count": 1, "content_contains": ["No checkout of acme/app"]}}}
