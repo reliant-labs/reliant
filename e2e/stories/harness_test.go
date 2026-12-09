@@ -427,6 +427,7 @@ func newHarness(t *testing.T, llmScript *ScriptedLLM, opts ...HarnessOption) *Ha
 		Logger:           slog.Default(),
 		Config:           &typedconfig.Config{},
 		Repo:             rowreads.WithRepo(s.Repo),
+		Writer:           s.Repo,
 		TriggerReads:     store.NewTriggerEventExtStore(s.Repo.ORM()),
 		Chats:            chataccess.NewFromORM(s.Repo.ORM()),
 		Projects:         projectaccess.NewFromORM(s.Repo.ORM()),

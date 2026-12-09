@@ -795,6 +795,33 @@ type Store interface {
 	// without moving its revision. An item that is not SENT is ErrNotFound.
 	DismissItemResponse(ctx context.Context, orgID, itemID, by string, at time.Time) error
 
+	// HoldPublication inserts row as a HELD publication (status HELD
+	// whatever row says; its ID assigned when empty): the hold a publish
+	// takes before it posts. An item or channel the org does not have is a
+	// *LinkError. A live (HELD or PUBLISHED) publication of the same item to
+	// the same channel is ErrRevisionConflict: the database holds at most
+	// one, so a racing second press loses.
+	HoldPublication(ctx context.Context, row *store.GtmPublication) error
+	// RecordPublished moves orgID's publication id, HELD under hash, to
+	// PUBLISHED with rec's post id, URL and time (updated_at = rec.At). With
+	// rec.ResolvedBy it is a person's settlement of an in-doubt publish:
+	// resolved_by is written and source becomes RESOLVED. A row not HELD
+	// under hash is ErrRevisionConflict; a record the table refuses (a
+	// direct publish without a post id) is a *ValidationError.
+	RecordPublished(ctx context.Context, orgID, id, hash string, rec PublicationRecord) error
+	// ReleasePublication moves orgID's publication id, HELD under hash, to
+	// NOT_PUBLISHED with rel's failure code and settler (updated_at =
+	// rel.At), freeing its item and channel for another publish. A row not
+	// HELD under hash is ErrRevisionConflict.
+	ReleasePublication(ctx context.Context, orgID, id, hash string, rel PublicationRelease) error
+	// LivePublication returns orgID's HELD or PUBLISHED publication of item
+	// itemID to channel channelID; ErrNotFound when none.
+	LivePublication(ctx context.Context, orgID, itemID, channelID string) (*store.GtmPublication, error)
+	// ListPublications returns orgID's publications of item itemID, every
+	// channel and status, newest first: the newest limit of them (every one
+	// for limit 0).
+	ListPublications(ctx context.Context, orgID, itemID string, limit int) ([]*store.GtmPublication, error)
+
 	// GetPositioning returns orgID's positioning.
 	GetPositioning(ctx context.Context, orgID string) (*store.GtmPositioning, error)
 	// CreatePositioning inserts orgID's first positioning; one that exists is

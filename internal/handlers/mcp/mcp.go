@@ -98,6 +98,7 @@ func applyServerStatus(server *reliantv1.MCPServer, status *daemonMCPServerStatu
 }
 
 // mcpServerFromConfig is a server as configured, before any runtime status.
+// Its env and header values are masked: they are write-only over the API.
 func mcpServerFromConfig(name string, scoped serverScopeConfig) *reliantv1.MCPServer {
 	cfg := scoped.Config
 	cfgType := cfg.Type
@@ -109,7 +110,7 @@ func mcpServerFromConfig(name string, scoped serverScopeConfig) *reliantv1.MCPSe
 		Config: &reliantv1.MCPServerConfig{
 			Command: cfg.Command,
 			Args:    cfg.Args,
-			Headers: cfg.Headers,
+			Headers: maskSecretMap(cfg.Headers),
 			Type:    cfgType,
 		},
 		Enabled: cfg.IsEnabled(),
@@ -119,7 +120,7 @@ func mcpServerFromConfig(name string, scoped serverScopeConfig) *reliantv1.MCPSe
 		server.Config.Url = &cfg.URL
 	}
 	for k, v := range cfg.Env {
-		server.Config.Env = append(server.Config.Env, k+"="+v)
+		server.Config.Env = append(server.Config.Env, k+"="+maskSecretValue(v))
 	}
 	return server
 }

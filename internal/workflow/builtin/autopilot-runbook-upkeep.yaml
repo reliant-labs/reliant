@@ -118,7 +118,7 @@ nodes:
   # value in them passed check's identifier test; nothing a model wrote runs here. The hosted pages are
   # exported to a fresh temporary directory, for the reviewer to read.
   # lint:allow requires-undeclared-tool — reliant is the daemon's own binary; where it cannot run forge the index section is empty and the run ends at `unreadable`, saying so
-  # lint:allow run-exit-code-unread — one exit code cannot speak for several commands: sections reads each command's own document, and a missing one is reported
+  # lint:allow run-exit-code-unread — sections reads each command's status marker and document separately; facts and problems report unavailable reads
   - id: gather
     type: run
     tolerate_failure: true
@@ -126,18 +126,29 @@ nodes:
     args:
       command: |
         cd '{{ nodes.dir.stdout }}' || exit 3
-        echo '@@upkeep:index@@'; reliant forge runbook index --json 2>/dev/null
-        echo '@@upkeep:lint@@'; reliant forge runbook lint --json 2>/dev/null
-        echo '@@upkeep:log@@'; reliant forge runbook log --limit 200 --json 2>/dev/null
-        d=$(mktemp -d -t forge-runbook-upkeep.XXXXXX) && { echo '@@upkeep:export@@'; reliant forge runbook export "$d" --json 2>/dev/null || rm -rf -- "$d"; }
-        {{ nodes.check.envs.map(e, "echo '@@upkeep:issues:" + e + "@@'; reliant forge obs issues '" + e + "' --since " + string(nodes.check.hours) + "h --status new --status unresolved --status regressed --status resolved --limit 50 --json 2>/dev/null").join('\n') }}
+        read_doc() {
+          key=$1; shift
+          printf '@@upkeep:%s@@\n' "$key"
+          "$@"
+          status=$?
+          printf '\n@@upkeep:status:%s@@\n%s\n' "$key" "$status"
+        }
+        read_doc index reliant forge runbook index --json
+        read_doc lint reliant forge runbook lint --json
+        read_doc log reliant forge runbook log --limit 200 --json
+        d=$(mktemp -d -t forge-runbook-upkeep.XXXXXX) && { read_doc export reliant forge runbook export "$d" --json; }
+        {{ nodes.check.envs.map(e, "read_doc issues:" + e + " reliant forge obs issues '" + e + "' --since " + string(nodes.check.hours) + "h --status new --status unresolved --status regressed --status resolved --limit 50 --json").join('\n') }}
         echo '@@upkeep:end@@'
 
-  # Each command's document, or {} when it printed none.
+  # Each command's document and exit status are independent: an empty document is not a clean read.
   - id: sections
     type: compute
     tolerate_failure: true
     outputs:
+      statuses: >-
+        {{ cel.bind(segs, ('\n' + string(nodes.?gather.?stdout.orValue(''))).split('\n@@upkeep:'),
+           segs.filter(s, s.startsWith('status:') && s.contains('@@\n'))
+             .map(s, cel.bind(parts, s.split('@@\n', 2), {'key': parts[0].substring(7), 'code': parts[1].trim()}))) }}
       index: >-
         {{ cel.bind(segs, ('\n' + string(nodes.?gather.?stdout.orValue(''))).split('\n@@upkeep:'),
            cel.bind(hit, segs.filter(s, s.startsWith('index@@\n') && size(s) < 8000000),
@@ -167,7 +178,16 @@ nodes:
     type: compute
     outputs:
       readable: >-
-        {{ type(nodes.sections.?index.orValue(null)) == map && type(nodes.sections.index.?groups.orValue(null)) == list }}
+        {{ nodes.sections.statuses.exists(s, s.key == 'index' && s.code == '0')
+           && type(nodes.sections.?index.orValue(null)) == map && type(nodes.sections.index.?groups.orValue(null)) == list }}
+      unavailable: >-
+        {{ ['lint', 'log'].filter(k, !nodes.sections.statuses.exists(s, s.key == k && s.code == '0')
+               || (k == 'lint' ? type(nodes.sections.lint.?findings.orValue(null)) != list : type(nodes.sections.log.?entries.orValue(null)) != list))
+           + nodes.check.envs.filter(e, !nodes.sections.statuses.exists(s, s.key == 'issues:' + e && s.code == '0')
+               || !nodes.sections.issues.exists(s, s.env == e && type(s.doc) == map && type(s.doc.?issues.orValue(null)) == list)).map(e, 'issues:' + e)
+           + (nodes.sections.index.?hosted.?included.orValue(false) == true
+               && (!nodes.sections.statuses.exists(s, s.key == 'export' && s.code == '0') || type(nodes.sections.export) != map || string(nodes.sections.export.?dir.orValue('')) == '')
+               ? ['export'] : []) }}
       hosted: "{{ type(nodes.sections.?index.orValue(null)) == map && nodes.sections.index.?hosted.?included.orValue(false) == true }}"
       hosted_note: >-
         {{ type(nodes.sections.?index.orValue(null)) == map ? untrustedText(string(nodes.sections.index.?hosted.?note.orValue('')), 300) : '' }}
@@ -297,6 +317,7 @@ nodes:
           <runbook_index>
           {{ untrustedJson(nodes.facts.pages, 300) }}
           </runbook_index>
+          Unavailable reads: {{ nodes.facts.unavailable.join(', ') }}. These are missing capabilities or failed reads, NOT empty or clean results. Identify the review as incomplete when any are unavailable; do not infer no findings from their empty lists.
           <static_lint>
           {{ untrustedJson(nodes.facts.lint, 300) }}
           </static_lint>
@@ -401,8 +422,10 @@ nodes:
   - id: proposals
     type: compute
     outputs:
+      reviewed: >-
+        {{ nodes.agent.?completed.orValue(false) == true && type(nodes.agent.?response.orValue(null)) == map }}
       valid: >-
-        {{ cel.bind(resp, has(nodes.agent.response) && type(nodes.agent.response) == map ? nodes.agent.response : {},
+        {{ cel.bind(resp, nodes.agent.?completed.orValue(false) == true && has(nodes.agent.response) && type(nodes.agent.response) == map ? nodes.agent.response : {},
            cel.bind(ps, type(resp.?proposals.orValue(null)) == list ? resp.proposals : [],
            cel.bind(names, nodes.facts.pages.map(x, x.name),
            cel.bind(ok, ps.filter(p, type(p) == map
@@ -582,13 +605,15 @@ nodes:
         {{ nodes.facts.hosted ? '' : '\nHosted runbook pages were not available: ' + (nodes.facts.hosted_note != '' ? nodes.facts.hosted_note : 'the hosted store did not answer') + '. Repo pages only; no revision was written and no field notes were batched.\n' }}
         {{ has(nodes.agent.response) && type(nodes.agent.response) == map ? untrustedMarkdown(string(nodes.agent.response.?summary.orValue('')), 2000) : 'The reviewer ended without a report; see the run transcript.' }}
 
-        **Contradictions:** {{ has(nodes.agent.response) && type(nodes.agent.response) == map && size(nodes.agent.response.?contradictions.orValue([])) > 0 ? '\n' + nodes.agent.response.contradictions.map(c, '- ' + untrustedText(c.?pages.orValue([]).map(x, type(x) == string ? x : '?').join(', '), 300) + ': ' + untrustedText(string(c.?explanation.orValue('')), 600)).join('\n') : 'none found.' }}
+        **Contradictions:** {{ has(nodes.agent.response) && type(nodes.agent.response) == map && size(nodes.agent.response.?contradictions.orValue([])) > 0 ? '\n' + nodes.agent.response.contradictions.map(c, '- ' + untrustedText(c.?pages.orValue([]).map(x, type(x) == string ? x : '?').join(', '), 300) + ': ' + untrustedText(string(c.?explanation.orValue('')), 600)).join('\n') : (nodes.proposals.reviewed ? 'none found.' : 'unavailable: review incomplete.') }}
 
-        **Advice not followed:** {{ has(nodes.agent.response) && type(nodes.agent.response) == map && size(nodes.agent.response.?not_followed.orValue([])) > 0 ? '\n' + nodes.agent.response.not_followed.map(c, '- ' + untrustedText(string(c.?page.orValue('')), 200) + ' (' + untrustedText(c.?issues.orValue([]).map(x, type(x) == string ? x : '?').join(', '), 200) + '): ' + untrustedText(string(c.?explanation.orValue('')), 600)).join('\n') : 'none found.' }}
+        **Advice not followed:** {{ has(nodes.agent.response) && type(nodes.agent.response) == map && size(nodes.agent.response.?not_followed.orValue([])) > 0 ? '\n' + nodes.agent.response.not_followed.map(c, '- ' + untrustedText(string(c.?page.orValue('')), 200) + ' (' + untrustedText(c.?issues.orValue([]).map(x, type(x) == string ? x : '?').join(', '), 200) + '): ' + untrustedText(string(c.?explanation.orValue('')), 600)).join('\n') : (nodes.proposals.reviewed ? 'none found.' : 'unavailable: review incomplete.') }}
 
-        **Untouched while firing:** {{ has(nodes.agent.response) && type(nodes.agent.response) == map && size(nodes.agent.response.?untouched.orValue([])) > 0 ? '\n' + nodes.agent.response.untouched.map(c, '- ' + untrustedText(string(c.?page.orValue('')), 200) + ': ' + untrustedText(string(c.?explanation.orValue('')), 600)).join('\n') : 'none found.' }}
+        **Untouched while firing:** {{ has(nodes.agent.response) && type(nodes.agent.response) == map && size(nodes.agent.response.?untouched.orValue([])) > 0 ? '\n' + nodes.agent.response.untouched.map(c, '- ' + untrustedText(string(c.?page.orValue('')), 200) + ': ' + untrustedText(string(c.?explanation.orValue('')), 600)).join('\n') : (nodes.proposals.reviewed ? 'none found.' : 'unavailable: review incomplete.') }}
 
-        **Static lint:** {{ size(nodes.facts.lint) == 0 ? 'no findings.' : string(size(nodes.facts.lint)) + ' finding(s):\n' + nodes.facts.lint.slice(0, math.least(size(nodes.facts.lint), 20)).map(f, '- ' + f.file + ': ' + f.message + ' (' + f.rule + ')').join('\n') }}
+        **Unavailable reads:** {{ size(nodes.facts.unavailable) > 0 ? nodes.facts.unavailable.join(', ') + '. Missing capabilities, failed commands or invalid documents; this review is incomplete. See gather stderr.' : 'none.' }}
+
+        **Static lint:** {{ 'lint' in nodes.facts.unavailable ? 'unavailable (not clean).' : size(nodes.facts.lint) == 0 ? 'no findings.' : string(size(nodes.facts.lint)) + ' finding(s):\n' + nodes.facts.lint.slice(0, math.least(size(nodes.facts.lint), 20)).map(f, '- ' + f.file + ': ' + f.message + ' (' + f.rule + ')').join('\n') }}
 
         **Revisions written (unreviewed until a member reviews them):** {{ size(nodes.capped.writes) == 0 ? 'none.' : '\n' + nodes.capped.writes.map(w, '- ' + w.name + ': ' + (w.key in nodes.?write.?_results.orValue({}) && nodes.?write.?_results.orValue({})[w.key].written == true ? 'written' : 'NOT written' + (w.key in nodes.?write.?_results.orValue({}) && nodes.?write.?_results.orValue({})[w.key].detail != '' ? ' (' + nodes.?write.?_results.orValue({})[w.key].detail + ')' : '')) + '. ' + w.message).join('\n') }}{{ nodes.capped.skipped > 0 ? '\n' + string(nodes.capped.skipped) + ' more proposal(s) were not written (over the cap of ' + string(nodes.derived.budget) + ', or invalid: an unknown page, a stale base revision or a repo page).' : '' }}
 
@@ -602,9 +627,14 @@ nodes:
       list: >-
         {{ nodes.capped.writes.filter(w, !(w.key in nodes.?write.?_results.orValue({})) || nodes.?write.?_results.orValue({})[w.key].written != true)
              .map(w, 'the revision of ' + w.name + ' was not written')
-           + (size(nodes.derived.notes) > 0 && nodes.?promote.orValue(null) != null && size(nodes.?promoted.?pages.orValue([])) == 0 ? ['no field-notes page could be promoted'] : [])
-           + (nodes.?notes_publish.?refused.orValue(false) == true ? ['git_publish refused the field-notes branch: ' + string(nodes.?notes_publish.?refusal.orValue(''))] : [])
-           + (nodes.?notes_pr.?is_error.orValue(false) == true ? ['the field-notes pull request could not be opened'] : []) }}
+           + nodes.facts.unavailable.map(k, k + ' unavailable: review incomplete')
+           + (!nodes.proposals.reviewed ? ['the reviewer did not complete a structured review'] : [])
+           + (nodes.?notes_open.?is_error.orValue(false) ? ['the open-pull-request search failed'] : [])
+           + (nodes.?repo_info.?is_error.orValue(false) ? ['the repository lookup failed'] : [])
+           + (nodes.?wdir.orValue(null) != null && (nodes.?wdir.?exit_code.orValue(1) != 0 || nodes.?wdir.?stdout.orValue('') == '') ? ['the field-notes checkout was not found'] : [])
+           + (nodes.?promote.orValue(null) != null ? nodes.derived.notes.filter(n, !nodes.?promoted.?pages.orValue([]).exists(p, p.name == n.name)).map(n, 'field-notes page ' + n.name + ' was not promoted') : [])
+           + (nodes.?notes_publish.orValue(null) != null && (nodes.?notes_publish.?pushed.orValue(false) != true || nodes.?notes_publish.?refused.orValue(false) == true) ? ['the field-notes branch was not published'] : [])
+           + (nodes.?notes_pr.orValue(null) != null && (nodes.?notes_pr.?is_error.orValue(false) || string(nodes.?notes_pr.?data.?html_url.orValue('')) == '') ? ['the field-notes pull request could not be opened'] : []) }}
 
   - id: ended_failed
     type: save_message
