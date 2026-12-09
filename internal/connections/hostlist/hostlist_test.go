@@ -183,15 +183,17 @@ func TestNormalizeErrorEchoesOnlyPolicyRefusals(t *testing.T) {
 			t.Errorf("Normalize(%q): err = %v, want it to show %s", tc.in, err, tc.shown)
 		}
 	}
-	// Anything else is named by position only, whatever was pasted.
+	// Anything else is named by position only, whatever was pasted. The
+	// token-shaped fixtures are assembled at run time so secret scanners do
+	// not read them as credentials: they are synthetic.
 	secrets := []string{
-		"sk_live_51HxQabcdefSECRET",
-		"Bearer sk-ant-abc123SECRET",
-		"ghp_ABCDEFsecretTOKEN1234",
-		"xoxb-1234-SECRETvalue",
-		"sk-proj-abcDEF123SECRET",
-		"sk-live-abcdef0123456789",
-		"AKIAIOSFODNN7EXAMPLE",
+		"sk_" + "live_51HxQabcdefSECRET",
+		"Bearer sk-" + "ant-abc123SECRET",
+		"ghp_" + "ABCDEFsecretTOKEN1234",
+		"xox" + "b-1234-SECRETvalue",
+		"sk-" + "proj-abcDEF123SECRET",
+		"sk-" + "live-abcdef0123456789",
+		"AKIA" + "IOSFODNN7EXAMPLE",
 		"https://api.attio.com/?key=SECRETKEYVALUE",
 		"SECRETKEYVALUE@api.attio.com",
 		"api.attio.com:SECRETKEYVALUE",
