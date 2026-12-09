@@ -37,6 +37,9 @@ const (
 func credHome(t *testing.T) string {
 	t.Helper()
 	if !credsandbox.Enabled() {
+		if os.Getenv(credsandbox.RequiredEnv) == "1" { //nolint:forbidigo // the gate's explicit request, not the host's state
+			t.Fatalf("%s=1 but the credentials sandbox is off in this test binary: %s", credsandbox.RequiredEnv, credsandbox.SandboxHostRequirement)
+		}
 		t.Skip("the credentials sandbox is off in this test binary (this host does not allow it)")
 	}
 	home := t.TempDir()

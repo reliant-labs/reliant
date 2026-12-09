@@ -204,7 +204,11 @@ func TestSandbox_ALeaseMirrorUnderTheCacheIsReadOnlyToANoneCommand(t *testing.T)
 	// either one: undumpable is then the only thing that can refuse the attach.
 	t.Run("an undumpable parent is out of its children's reach", func(t *testing.T) {
 		if b, err := os.ReadFile("/proc/sys/kernel/yama/ptrace_scope"); err == nil && strings.TrimSpace(string(b)) >= "2" {
-			t.Skipf("kernel.yama.ptrace_scope=%s forbids every unprivileged attach, so a dumpable parent cannot be told from an undumpable one", strings.TrimSpace(string(b)))
+			why := "kernel.yama.ptrace_scope=" + strings.TrimSpace(string(b)) + " forbids every unprivileged attach, so a dumpable parent cannot be told from an undumpable one (set it to 0 or 1)"
+			if os.Getenv(RequiredEnv) == "1" { //nolint:forbidigo // the gate's explicit request, not the host's state
+				t.Fatal(why)
+			}
+			t.Skip(why)
 		}
 		py := `/usr/bin/python3 -I -c '
 import ctypes, os, sys
