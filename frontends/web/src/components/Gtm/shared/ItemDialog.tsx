@@ -14,6 +14,11 @@
  * Nothing here publishes or sends.
  *   - On a MANUAL channel a person posts by hand, then records where it went
  *     out and marks it PUBLISHED in one write (published_url).
+ *   - A short or long post on a channel with a compose network (LinkedIn, X,
+ *     Bluesky, Reddit, Hacker News) opens on that network's own compose page,
+ *     prefilled (compose.ts); the person posts it there and pastes the post's
+ *     link back, which records a publication and marks it PUBLISHED
+ *     (RecordItemPublication).
  *   - An email (EMAIL or COLD_OUTREACH) shows its recipients and subject
  *     read-only and goes out only through the agent, behind an approval card
  *     in the chat (EmailSendNote).
@@ -36,7 +41,7 @@
  */
 
 import { Code, ConnectError } from "@connectrpc/connect";
-import { AlertTriangle, CalendarCheck, CheckCircle2, ExternalLink, Hand, Pause, Pencil, Play } from "lucide-react";
+import { AlertTriangle, CalendarCheck, CheckCircle2, Copy, ExternalLink, Hand, Pause, Pencil, Play, Send } from "lucide-react";
 import { createContext, useCallback, useContext, useEffect, useState } from "react";
 
 import Button from "@/components/forge-ui/button";
@@ -45,12 +50,23 @@ import Modal from "@/components/forge-ui/modal";
 import SkeletonLoader from "@/components/forge-ui/skeleton_loader";
 import Tag from "@/components/forge-ui/tag";
 import Textarea from "@/components/forge-ui/textarea";
-import { GtmChannelMode, GtmChannelStatus, GtmClaimFindingKind, GtmItemFormat, GtmItemStatus, type GtmChannel, type GtmClaimFinding, type GtmItem } from "@/gen/reliant/v1/gtm_pb";
-import { useCheckClaims, useGetItem, useListCampaigns, useListChannels, useResolveItemSend, useUpdateItem } from "@/hooks/gtm-service-hooks_gen";
+import {
+  GtmChannelMode,
+  GtmChannelStatus,
+  GtmClaimFindingKind,
+  GtmItemFormat,
+  GtmItemStatus,
+  GtmPublicationSource,
+  type GtmChannel,
+  type GtmClaimFinding,
+  type GtmItem,
+} from "@/gen/reliant/v1/gtm_pb";
+import { useCheckClaims, useGetItem, useListCampaigns, useListChannels, useRecordItemPublication, useResolveItemSend, useUpdateItem } from "@/hooks/gtm-service-hooks_gen";
 
 import { AssetPanel } from "./Assets";
 import { useGtmOrgId } from "./GtmShell";
-import { canApprove, canEdit, canMarkPublished, canPause, canResume, canSchedule, editReturnsToReview, isEmailItem, isHeld, postsByHand } from "./lifecycle";
+import { composeLabel, composeTarget, isComposeNetwork, isPostUrlFor, postHosts, type ComposeNetwork } from "./compose";
+import { canApprove, canEdit, canMarkPublished, canPause, canResume, canSchedule, composeNetworkFor, editReturnsToReview, isEmailItem, isHeld, postsByHand } from "./lifecycle";
 import { EmailSendNote, PersonActionButton, PersonActionDialog, PersonOnlyTag } from "./PersonAction";
 import { Fields, formatAndChannel, formatLabel, formatWhen, ITEM_FORMATS, ItemStatusBadge, OutboundLink } from "./ui";
 import { isRevisionConflict, useGtmWriteError } from "./writes";
@@ -227,7 +243,13 @@ function OpenItemDialog({
           ]}
         />
 
-        {postsByHand(item, channel) && channel && <ManualPostStep item={item} channel={channel} />}
+        {postsByHand(item, channel) &&
+          channel &&
+          (composeNetworkFor(item, channel) ? (
+            <ComposePostStep item={item} channel={channel} network={composeNetworkFor(item, channel)!} />
+          ) : (
+            <ManualPostStep item={item} channel={channel} />
+          ))}
 
         <section aria-labelledby="gtm-item-body">
           <div className="mb-2 flex items-center justify-between gap-2">
@@ -445,6 +467,113 @@ function ManualPostStep({ item, channel }: { item: GtmItem; channel: GtmChannel 
 }
 
 /**
+ * A post on a channel with a compose network: once approved, a person opens
+ * the network's own compose page with the text filled in (a new tab), posts
+ * it there, and pastes the post's link back. That one write records the
+ * publication and marks the item PUBLISHED (RecordItemPublication). A post
+ * over the network's documented limit is warned about, never cut; Copy text
+ * covers a page that drops the prefill.
+ */
+function ComposePostStep({ item, channel, network }: { item: GtmItem; channel: GtmChannel; network: ComposeNetwork }) {
+  const orgId = useGtmOrgId();
+  const [url, setUrl] = useState("");
+  const [copied, setCopied] = useState(false);
+  const onError = useGtmWriteError();
+  const onSaved = useContext(ItemSavedContext);
+  const record = useRecordItemPublication({ onSuccess: (res) => onSaved(res.item), onError });
+  const label = composeLabel(network);
+  const target = composeTarget(network, { title: item.title, body: item.bodyMd });
+  const typed = url.trim();
+  const valid = isPostUrlFor(network, typed);
+  const copy = () =>
+    void navigator.clipboard?.writeText(target?.text ?? "").then(
+      () => setCopied(true),
+      () => setCopied(false),
+    );
+  return (
+    <section aria-labelledby="gtm-compose-step" className="rounded-lg border border-border bg-surface-muted p-4" data-testid="gtm-compose-step">
+      <div className="mb-2 flex flex-wrap items-center gap-2">
+        <Send className="size-4 text-ink-muted" aria-hidden="true" />
+        <h3 id="gtm-compose-step" className="text-sm font-medium text-ink">
+          Post on {label}
+        </h3>
+        <PersonOnlyTag />
+      </div>
+      {!canMarkPublished(item, channel) || !target ? (
+        <p className="text-ink-muted">Once it is approved, open it on {label}, post it there, and paste the post&apos;s link here.</p>
+      ) : (
+        <>
+          <p className="text-ink-muted">
+            Opens {label}&apos;s own compose page with this post filled in. Post it there, then paste the post&apos;s link here. Nothing is posted from
+            Reliant.
+          </p>
+          {target.warnings.length > 0 && (
+            <ul className="mt-3 space-y-1 rounded-lg border border-warning/40 bg-warning-surface px-3 py-2 text-warning-ink" role="status" data-testid="gtm-compose-warnings">
+              {target.warnings.map((w) => (
+                <li key={w} className="flex items-start gap-2">
+                  <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+                  {w}
+                </li>
+              ))}
+            </ul>
+          )}
+          <div className="mt-3 flex flex-wrap items-center gap-2">
+            <Button variant="primary" size="sm" href={target.url} target="_blank" rel="noopener noreferrer" rightIcon={<ExternalLink />}>
+              Open in {label}
+            </Button>
+            <Button variant="ghost" size="sm" leftIcon={<Copy />} onClick={copy}>
+              {copied ? "Copied" : "Copy text"}
+            </Button>
+            {target.length && (
+              <span className="text-meta text-ink-muted" data-testid="gtm-compose-length">
+                About {target.length.count} of {target.length.limit} {target.length.unit}
+              </span>
+            )}
+          </div>
+          <form
+            className="mt-3 flex flex-col gap-2 sm:flex-row sm:items-center"
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (valid) record.mutate({ orgId, id: item.id, channelId: channel.id, postUrl: typed, expectedRevision: item.revision });
+            }}
+          >
+            <label htmlFor="gtm-compose-url" className="sr-only">
+              The post&apos;s link on {label}
+            </label>
+            <Input
+              id="gtm-compose-url"
+              type="url"
+              inputMode="url"
+              placeholder={`https://… (the post on ${label})`}
+              value={url}
+              onChange={(e) => setUrl(e.target.value)}
+              className="sm:flex-1"
+            />
+            <Button type="submit" variant="outline" size="sm" disabled={!valid} loading={record.isPending}>
+              Record as published
+            </Button>
+          </form>
+          {typed !== "" && !valid && (
+            <p className="mt-2 text-ink-muted" data-testid="gtm-compose-url-hint">
+              Paste the https link to the post on {postHosts(network)}.
+            </p>
+          )}
+        </>
+      )}
+    </section>
+  );
+}
+
+/** Where a PUBLISHED item went out, in words: its network's compose page, or outside GTM. */
+function publishedNote(item: GtmItem): string {
+  const pub = item.latestPublication;
+  if (pub?.source === GtmPublicationSource.COMPOSE && isComposeNetwork(pub.integrationKind)) {
+    return `Published on ${composeLabel(pub.integrationKind)} from its compose page.`;
+  }
+  return "Published outside GTM.";
+}
+
+/**
  * A HELD email: its send started and its outcome is unknown. A person checks
  * the sent mail in Gmail and resolves it: it went out (paste its Gmail
  * message id: the item becomes SENT) or it did not (the hold is released and
@@ -609,7 +738,7 @@ function ItemActions({ item }: { item: GtmItem }) {
         </Button>
       )}
       {approved && !isEmailItem(item) && <p className="text-ink-muted">Approved. Posting is a separate step; nothing here publishes.</p>}
-      {item.status === GtmItemStatus.PUBLISHED && <p className="text-ink-muted">Published outside GTM.</p>}
+      {item.status === GtmItemStatus.PUBLISHED && <p className="text-ink-muted">{publishedNote(item)}</p>}
     </section>
   );
 }

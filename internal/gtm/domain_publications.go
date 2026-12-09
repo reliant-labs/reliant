@@ -28,7 +28,48 @@ const (
 	PublicationSourceDialog    PublicationSource = "GTM_PUBLICATION_SOURCE_DIALOG"
 	PublicationSourceAgentCard PublicationSource = "GTM_PUBLICATION_SOURCE_AGENT_CARD"
 	PublicationSourceResolved  PublicationSource = "GTM_PUBLICATION_SOURCE_RESOLVED"
+	// PublicationSourceCompose is a person's record of a post they made on
+	// the network's own compose page (RecordItemPublication): no connection,
+	// no network post id.
+	PublicationSourceCompose PublicationSource = "GTM_PUBLICATION_SOURCE_COMPOSE"
 )
+
+// Publication is one publication of an item to a channel
+// (gtm_publications), as clients see it: the connection is left out.
+type Publication struct {
+	ID        string
+	ItemID    string
+	ChannelID string
+	// IntegrationKind is the network it went out on ("linkedin").
+	IntegrationKind string
+	// ExternalAccountLabel is the network account's name; "" for COMPOSE.
+	ExternalAccountLabel string
+	ItemRevision         int32
+	ApprovalHash         string
+	Status               PublicationStatus
+	// ExternalPostID is the network's post id; "" when unknown.
+	ExternalPostID string
+	// PostURL is where it went out; "" until PUBLISHED.
+	PostURL     string
+	ApprovedBy  string
+	ResolvedBy  string
+	Source      PublicationSource
+	FailureCode string
+	HeldAt      time.Time
+	PublishedAt *time.Time
+	CreatedAt   time.Time
+}
+
+// RecordItemPublicationInput is the input to Service.RecordItemPublication.
+type RecordItemPublicationInput struct {
+	ItemID string
+	// ChannelID is the channel the person published on: the item's own.
+	ChannelID string
+	// PostURL is the post's https URL on the channel's network.
+	PostURL string
+	// ExpectedRevision, when set, is the item revision the person published.
+	ExpectedRevision *int32
+}
 
 // PublicationRecord is what Store.RecordPublished writes on a HELD
 // publication.

@@ -160,4 +160,27 @@ func testPublicationStore(t *testing.T, st Store) {
 		assert.Equal(t, "user-1", live.ApprovedBy, "the approver of record stays")
 		assert.Empty(t, live.ExternalPostID)
 	})
+
+	t.Run("a COMPOSE record needs no connection and no post id; any other row needs its connection", func(t *testing.T) {
+		xB := channel(orgB, "x")
+		noConn := pub(orgB, itemB.ID, xB.ID, "hc0")
+		noConn.ConnectionID = ""
+		var ve *ValidationError
+		require.ErrorAs(t, st.HoldPublication(ctx, noConn), &ve, "a DIALOG row names its connection")
+		assert.Equal(t, store.GtmPublicationConstraintConnectionIDCheck, ve.Field)
+
+		composed := pub(orgB, itemB.ID, xB.ID, "hc")
+		composed.ConnectionID, composed.Source, composed.IntegrationKind = "", string(PublicationSourceCompose), NetworkX
+		composed.ExternalAccountID, composed.ExternalAccountLabel = "", ""
+		require.NoError(t, st.HoldPublication(ctx, composed))
+		rec := PublicationRecord{PostURL: "https://x.com/me/status/1", At: now}
+		require.NoError(t, st.RecordPublished(ctx, orgB, composed.ID, "hc", rec))
+		live, err := st.LivePublication(ctx, orgB, itemB.ID, xB.ID)
+		require.NoError(t, err)
+		assert.Equal(t, string(PublicationPublished), live.Status)
+		assert.Equal(t, string(PublicationSourceCompose), live.Source, "the record keeps its door")
+		assert.Empty(t, live.ConnectionID)
+		assert.Empty(t, live.ExternalPostID)
+		assert.Empty(t, live.ResolvedBy)
+	})
 }

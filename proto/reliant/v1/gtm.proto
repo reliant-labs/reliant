@@ -610,6 +610,42 @@ service GtmService {
     };
   }
 
+  // RecordItemPublication records that a person published an approved post
+  // through its network's compose page (GtmChannel.compose_network): they
+  // opened the page with the post's text prefilled, pressed Post there, and
+  // pasted the post's URL back. Nothing is posted from Reliant.
+  //
+  // In one write it records a publication (GtmPublication, source COMPOSE)
+  // and marks the item PUBLISHED with published_url = post_url. A person's
+  // act only; an agent is PermissionDenied.
+  //
+  //   - The item is a SHORT_POST or LONG_POST, APPROVED or SCHEDULED, on
+  //     channel_id (its own channel), and that channel has a compose_network;
+  //     anything else is FailedPrecondition (status, channel moved) or
+  //     InvalidArgument (format, no compose network).
+  //   - post_url is https on the network's own host (linkedin.com, x.com or
+  //     twitter.com, bsky.app, reddit.com or redd.it, news.ycombinator.com),
+  //     else InvalidArgument.
+  //   - expected_revision, when set, must be the item's revision (Aborted
+  //     otherwise).
+  //   - An item already published (or being published) on the channel is
+  //     FailedPrecondition: one live publication per item and channel.
+  rpc RecordItemPublication(RecordItemPublicationRequest) returns (RecordItemPublicationResponse) {
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {
+        verb: "record_publication"
+        target: {
+          kind: "gtm_item"
+          id: "id"
+          label: "response.item.title"
+        }
+        scope: "org_id"
+        detail: ["response.publication.integration_kind"]
+      }
+    };
+  }
+
   // GetPositioning returns the org's positioning. An org that has none yet
   // gets an empty one at revision 0.
   rpc GetPositioning(GetPositioningRequest) returns (GetPositioningResponse) {
@@ -1952,6 +1988,11 @@ message GtmChannel {
   // primary address. Only a person sets it. ListGmailSendAs lists the
   // addresses a connection can send as.
   string from_address = 17;
+  // The social or forum network whose compose page an approved post on this
+  // channel opens in ("linkedin", "x", "bluesky", "reddit", "hacker-news"),
+  // known from the channel's key; empty for none. Read-only: a person
+  // publishes there and records the post with RecordItemPublication.
+  string compose_network = 18;
 }
 
 // GtmChannelTypeList is a whole channel_types list, so an update can tell
@@ -2242,6 +2283,70 @@ message GtmItem {
   // The pull request a blog publisher opened for it on the site repo (http
   // or https); empty for none. Not a content edit.
   string publish_pr_url = 38;
+  // The item's newest publication (gtm_publications), read-only and never
+  // content. Set by GetItem and RecordItemPublication only; unset there for
+  // an item never published through GTM, and unset in every list.
+  GtmPublication latest_publication = 39;
+}
+
+// GtmPublicationStatus is where one publication of an item to a channel is.
+enum GtmPublicationStatus {
+  GTM_PUBLICATION_STATUS_UNSPECIFIED = 0;
+  // Started and not recorded: it may have posted. The item is frozen until
+  // a person settles it.
+  GTM_PUBLICATION_STATUS_HELD = 1;
+  // It is out, at post_url.
+  GTM_PUBLICATION_STATUS_PUBLISHED = 2;
+  // It did not post (failure_code says why).
+  GTM_PUBLICATION_STATUS_NOT_PUBLISHED = 3;
+}
+
+// GtmPublicationSource is the door a publication came through.
+enum GtmPublicationSource {
+  GTM_PUBLICATION_SOURCE_UNSPECIFIED = 0;
+  // A person's press in the item dialog, through an integration.
+  GTM_PUBLICATION_SOURCE_DIALOG = 1;
+  // An approval card an agent raised in a chat, pressed by a person.
+  GTM_PUBLICATION_SOURCE_AGENT_CARD = 2;
+  // A person's settlement of an in-doubt publish, with the URL they found.
+  GTM_PUBLICATION_SOURCE_RESOLVED = 3;
+  // A person posted on the network's compose page and recorded the URL
+  // (RecordItemPublication).
+  GTM_PUBLICATION_SOURCE_COMPOSE = 4;
+}
+
+// GtmPublication is one publication of an item to a channel
+// (gtm_publications).
+message GtmPublication {
+  string id = 1;
+  string item_id = 2;
+  string channel_id = 3;
+  // The network it went out on ("linkedin", "x", ...).
+  string integration_kind = 4;
+  // The network account's name, when Reliant posted through a connection;
+  // empty for COMPOSE.
+  string external_account_label = 5;
+  // The item revision it published.
+  int32 item_revision = 6;
+  // The hash of the item text at item_revision: the approval card's for an
+  // integration, the approved text's for COMPOSE (what the person took to
+  // the compose page, which they may have edited there).
+  string approval_hash = 7;
+  GtmPublicationStatus status = 8;
+  // The network's post id; empty when unknown (COMPOSE, RESOLVED).
+  string external_post_id = 9;
+  // Where it went out (https); empty until PUBLISHED.
+  string post_url = 10;
+  // Who published it (for COMPOSE, who recorded it), and who settled an
+  // in-doubt one.
+  string approved_by = 11;
+  string resolved_by = 12;
+  GtmPublicationSource source = 13;
+  // Why a NOT_PUBLISHED one did not post: a fixed code.
+  string failure_code = 14;
+  google.protobuf.Timestamp held_at = 15;
+  google.protobuf.Timestamp published_at = 16;
+  google.protobuf.Timestamp created_at = 17;
 }
 
 // GtmPositioning is the org's positioning (gtm_positioning): one per org.
@@ -3297,6 +3402,29 @@ message ResolveItemSendRequest {
 
 message ResolveItemSendResponse {
   GtmItem item = 1;
+}
+
+message RecordItemPublicationRequest {
+  string org_id = 1 [(buf.validate.field).required = true];
+  // The item (GtmItem.id).
+  string id = 2 [(buf.validate.field).required = true];
+  // The channel it was published on: the item's own channel, as the person
+  // saw it.
+  string channel_id = 3 [(buf.validate.field).required = true];
+  // The post's URL on the network, as the person copied it after posting.
+  string post_url = 4 [(buf.validate.field).string = {
+    pattern: "^https://.+$"
+    max_len: 2048
+  }];
+  // Set: the item's revision the person published; a newer one is Aborted.
+  optional int32 expected_revision = 5 [(buf.validate.field).int32.gt = 0];
+}
+
+message RecordItemPublicationResponse {
+  // The item, PUBLISHED, with published_url and latest_publication.
+  GtmItem item = 1;
+  // The publication recorded (source COMPOSE, PUBLISHED).
+  GtmPublication publication = 2;
 }
 
 // ---------------------------------------------------------------------------

@@ -212,9 +212,12 @@ type Item struct {
 	// PublishPRURL is the pull request a blog publisher opened for it; ""
 	// for none.
 	PublishPRURL string
-	Revision     int32
-	CreatedAt    time.Time
-	UpdatedAt    time.Time
+	// LatestPublication is the item's newest publication (GetItem and
+	// RecordItemPublication only; nil there for none, and in every list).
+	LatestPublication *Publication
+	Revision          int32
+	CreatedAt         time.Time
+	UpdatedAt         time.Time
 }
 
 // Positioning is the org's positioning and audiences. Revision 0 is "none yet".
