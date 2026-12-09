@@ -18,15 +18,25 @@
  * here instead of offering a dead Connect. The precise reason (which env vars
  * are unset) is for whoever runs the deployment: it is in the server log, and
  * shown here only on a dev deployment.
+ *
+ * An integration that can reach any host (generic HTTP, `requiresAllowedHosts`)
+ * also asks for the hosts the key may be sent to, fixed at creation, and which
+ * header carries it. Such a key is usable only by what is granted it, so the
+ * dialog ends on a note saying so instead of closing, with the optional
+ * agent-chat grant (SetAttendedAgentAccess) made right after the create.
+ * "Duplicate with new hosts" opens it with the old connection's name filled
+ * in: the key is pasted again, because it is never read back.
  */
 
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type ClipboardEvent, type FormEvent, type KeyboardEvent } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { ExternalLink, KeyRound, Loader2 } from "lucide-react";
+import { Code, ConnectError } from "@connectrpc/connect";
+import { ExternalLink, KeyRound, Loader2, X } from "lucide-react";
 
 import Modal from "../../forge-ui/modal";
 import Button from "@/components/forge-ui/button";
 import { CardInset } from "../../forge-ui/card";
+import ToggleSwitch from "../../forge-ui/toggle_switch";
 import {
   apiKeyConnectionRequest,
   connectionErrorMessage,
@@ -34,24 +44,44 @@ import {
   invalidateConnectionQueries,
   isOrgConnectionsDisabled,
   useCreateApiKeyConnection,
+  useIntegrations,
+  useSetAttendedAgentAccess,
   type AuthMethod,
   type Connection,
   type ConnectionParam,
 } from "../../../hooks/connection-queries";
 import { useCatalogEntry } from "../../../hooks/catalog-queries";
+import { MAX_ALLOWED_HOSTS, normalizeHostEntry, splitHostEntries } from "../../../lib/allowedHosts";
 import { ConnectionOAuthCancelled, connectWithOAuth, connectsThroughSystemBrowser } from "../../../lib/connection-oauth";
+import { cn } from "../../../lib/utils";
 import { IntegrationIcon } from "../palette/IntegrationIcon";
 import { getIsDev } from "../../../lib/constants";
 
 export interface ConnectIntegrationTarget {
   /** Any catalog ref of the integration; its entry carries the connection methods. Omit when `connection` is given. */
   ref?: string;
-  /** The methods and params already in hand (ConnectionService.ListIntegrations), so no catalog entry is fetched. */
-  connection?: { methods: AuthMethod[]; params: ConnectionParam[] };
+  /**
+   * The methods and params already in hand (ConnectionService.ListIntegrations), so no catalog entry is fetched.
+   * `requiresAllowedHosts` comes from the same list; when it is absent the dialog looks it up there.
+   */
+  connection?: { methods: AuthMethod[]; params: ConnectionParam[]; requiresAllowedHosts?: boolean };
   integrationId: string;
   displayName: string;
   icon?: string;
+  /** "Duplicate with new hosts": the connection being replaced, whose name is filled in. Its key is never fetched. */
+  duplicateOf?: { name: string };
 }
+
+/**
+ * The headers a key for an integration that leaves placement open may use
+ * (CreateApiKeyConnection `fields.header`; the server's allow-list).
+ */
+export const API_KEY_HEADERS: ReadonlyArray<{ value: string; label: string }> = [
+  { value: "bearer", label: "Authorization: Bearer <key>" },
+  { value: "x-api-key", label: "X-API-Key: <key>" },
+  { value: "api-key", label: "Api-Key: <key>" },
+  { value: "x-auth-token", label: "X-Auth-Token: <key>" },
+];
 
 export interface ConnectIntegrationDialogProps {
   target: ConnectIntegrationTarget | null;
@@ -123,12 +153,30 @@ function ConnectBody({
   const params = connectionInfo?.params ?? [];
   const [chosen, setChosen] = useState<AuthMethod["kind"] | null>(null);
   const active = methods.find((m) => m.kind === chosen) ?? methods.find((m) => m.available);
-  const [name, setName] = useState("");
+  // A catalog entry (the builder's path) doesn't carry the flag: ListIntegrations does.
+  const integrations = useIntegrations();
+  const requiresHosts =
+    target.connection?.requiresAllowedHosts ??
+    integrations.data?.find((integration) => integration.id === target.integrationId)?.requiresAllowedHosts ??
+    false;
+  const pinned = requiresHosts && active !== undefined && (active.kind === "api_key" || active.kind === "basic");
+  // A key whose integration leaves its placement open (generic HTTP) lists a
+  // "header" field: one of a fixed set, so it is a picker, never free text.
+  const offersHeader = active?.kind === "api_key" && "header" in active.fieldLabels;
+  const [name, setName] = useState(target.duplicateOf?.name ?? "");
   const [fields, setFields] = useState<Record<string, string>>({});
   const [paramValues, setParamValues] = useState<Record<string, string>>({});
+  const [hosts, setHosts] = useState<string[]>([]);
+  const [hostDraft, setHostDraft] = useState("");
+  const [hostError, setHostError] = useState<string | null>(null);
+  const [header, setHeader] = useState("bearer");
+  const [agentChats, setAgentChats] = useState(false);
+  // agentChats: "on", "off", or why turning agent chats on failed.
+  const [created, setCreated] = useState<{ connection: Connection; agentChats: string } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [redirecting, setRedirecting] = useState(false);
   const createKey = useCreateApiKeyConnection();
+  const setAttendedAgentAccess = useSetAttendedAgentAccess();
   const queryClient = useQueryClient();
   const inSystemBrowser = connectsThroughSystemBrowser();
   // A desktop flow waits on a loopback receiver; closing the dialog releases it.
@@ -176,10 +224,49 @@ function ConnectBody({
     setRedirecting(false);
   };
 
+  /**
+   * Adds typed or pasted entries as chips. Valid ones are added (normalized,
+   * without duplicates); the first refused one is reported by its position
+   * and, unless it looked like a key, left in the field to fix.
+   */
+  const addHosts = (text: string): string[] | null => {
+    const entries = splitHostEntries(text);
+    let next = [...hosts];
+    const kept: string[] = [];
+    let problem: string | null = null;
+    entries.forEach((entry, i) => {
+      const result = normalizeHostEntry(entry);
+      if (!result.ok) {
+        problem ??= `Host ${hosts.length + i + 1}: ${result.reason}`;
+        if (!result.secret) kept.push(entry);
+        return;
+      }
+      if (!next.includes(result.host)) next = [...next, result.host];
+    });
+    if (next.length > MAX_ALLOWED_HOSTS) {
+      problem ??= `At most ${MAX_ALLOWED_HOSTS} hosts. Split the API's hosts across connections.`;
+      next = next.slice(0, MAX_ALLOWED_HOSTS);
+    }
+    setHosts(next);
+    setHostDraft(kept.join(" "));
+    setHostError(problem);
+    return problem ? null : next;
+  };
+
   const submitKey = async (event: FormEvent) => {
     event.preventDefault();
     if (!active) return;
     setError(null);
+    let allowedHosts: string[] | undefined;
+    if (pinned) {
+      const added = hostDraft.trim() ? addHosts(hostDraft) : hosts;
+      if (added === null) return;
+      if (added.length === 0) {
+        setHostError("Add at least one host the key may be sent to.");
+        return;
+      }
+      allowedHosts = added;
+    }
     try {
       const connection = createdConnection(
         await createKey.mutateAsync(
@@ -187,25 +274,57 @@ function ConnectBody({
             integrationId: target.integrationId,
             name: name.trim() || target.displayName,
             kind: active.kind === "basic" ? "basic" : "api_key",
-            fields,
+            fields: offersHeader ? { ...fields, header } : fields,
             params: paramValues,
             ownerOrgId: owner?.orgId,
+            allowedHosts,
           }),
         ),
       );
-      onConnected?.(connection);
-      onClose();
+      if (!pinned) {
+        onConnected?.(connection);
+        onClose();
+        return;
+      }
+      setCreated({ connection, agentChats: agentChats ? await enableAgentChats(connection) : "off" });
     } catch (err) {
       if (isOrgConnectionsDisabled(err)) {
         onOrgConnectionsDisabled?.();
         setError(`Adding connections for ${owner?.orgName ?? "an organization"} isn't enabled on this deployment yet.`);
+      } else if (pinned && /host/i.test(connectionErrorMessage(err))) {
+        // The server's word on the list (it applies rules this form doesn't).
+        setHostError(connectionErrorMessage(err));
       } else {
         setError(connectionErrorMessage(err));
       }
     }
   };
 
-  const fieldLabels = active ? Object.entries(active.fieldLabels) : [];
+  /**
+   * The connection exists by now, so a failure here never undoes it: it is
+   * reported on the done step, and the grant can be made later. A server that
+   * predates the grant RPCs answers Unimplemented, said in plain words.
+   */
+  const enableAgentChats = async (connection: Connection): Promise<string> => {
+    try {
+      await setAttendedAgentAccess.mutateAsync({ connectionId: connection.id, enabled: true, ownerOrgId: owner?.orgId });
+      return "on";
+    } catch (err) {
+      if (err instanceof ConnectError && err.code === Code.Unimplemented) {
+        return "Agent chats can't be given this key on this deployment yet. The connection is saved without it.";
+      }
+      return `The connection is saved, but agent chats weren't given it: ${connectionErrorMessage(err)} Try again from its Access tab.`;
+    }
+  };
+
+  // The done step hands the connection to the caller when it is dismissed,
+  // however it is dismissed: a caller may unmount the dialog on onConnected.
+  const finish = () => {
+    if (created) onConnected?.(created.connection);
+    onClose();
+  };
+
+  const fieldLabels = active ? Object.entries(active.fieldLabels).filter(([key]) => !(offersHeader && key === "header")) : [];
   const keyFields: Array<[string, string]> =
     fieldLabels.length > 0 ? fieldLabels : active?.kind === "basic" ? [["username", "Username"], ["password", "Password"]] : [["api_key", "API key"]];
   const unavailable = methods.filter((m) => !m.available);
@@ -216,16 +335,30 @@ function ConnectBody({
   return (
     <Modal
       open
-      onClose={onClose}
+      onClose={created ? finish : onClose}
       size="md"
       title={
-        <span className="flex items-center gap-3">
+        // Wraps rather than truncating: a phone has room for the icon or the whole title, not both on one line.
+        <span className="flex items-center gap-3 whitespace-normal">
           <IntegrationIcon hint={target.icon ?? target.integrationId} />
-          {owner ? `Connect ${target.displayName} for ${owner.orgName}` : `Connect ${target.displayName}`}
+          <span className="min-w-0">
+            {target.duplicateOf
+              ? "Duplicate with new hosts"
+              : owner
+                ? `Connect ${target.displayName} for ${owner.orgName}`
+                : `Connect ${target.displayName}`}
+          </span>
         </span>
       }
     >
-      {entryQuery.isLoading ? (
+      {created ? (
+        <PinnedConnectionSaved
+          connection={created.connection}
+          agentChats={created.agentChats}
+          owner={owner}
+          onDone={finish}
+        />
+      ) : entryQuery.isLoading ? (
         <div role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
           <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" aria-hidden /> Loading connection options…
         </div>
@@ -293,6 +426,13 @@ function ConnectBody({
             </p>
           ) : (
             <form onSubmit={active.kind === "oauth2" ? (e) => { e.preventDefault(); void startOAuth(); } : submitKey} className="space-y-4">
+              {target.duplicateOf && (
+                <p className="text-sm text-muted-foreground">
+                  A new connection like <span className="font-medium text-foreground">{target.duplicateOf.name}</span>, with
+                  the hosts you list. Paste the key again: a saved key is never read back. The old connection stays as it is;
+                  remove it once the new one works.
+                </p>
+              )}
               <ConnectField id="connect-name" label="Name" hint="So you can tell connections apart.">
                 <input
                   id="connect-name"
@@ -329,6 +469,19 @@ function ConnectBody({
                       />
                     </ConnectField>
                   ))}
+                  {pinned && (
+                    <AllowedHostsField
+                      hosts={hosts}
+                      draft={hostDraft}
+                      error={hostError}
+                      onDraftChange={(value) => {
+                        setHostDraft(value);
+                        setHostError(null);
+                      }}
+                      onAdd={addHosts}
+                      onRemove={(host) => setHosts((prev) => prev.filter((h) => h !== host))}
+                    />
+                  )}
                   {keyFields.map(([key, label]) => (
                     <ConnectField key={key} id={`connect-field-${key}`} label={label}>
                       <input
@@ -342,9 +495,39 @@ function ConnectBody({
                       />
                     </ConnectField>
                   ))}
+                  {offersHeader && (
+                    <ConnectField id="connect-header" label="Send the key as" hint="The header the API expects; its docs say which.">
+                      <select
+                        id="connect-header"
+                        value={header}
+                        onChange={(e) => setHeader(e.target.value)}
+                        className="cpv2-field-select w-full font-mono"
+                      >
+                        {API_KEY_HEADERS.map((option) => (
+                          <option key={option.value} value={option.value}>
+                            {option.label}
+                          </option>
+                        ))}
+                      </select>
+                    </ConnectField>
+                  )}
                   <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
                     <KeyRound className="h-3.5 w-3.5" aria-hidden /> Stored encrypted. Reliant never shows it again.
                   </p>
+                  {pinned && (
+                    <div className="forge-ui border-t border-border pt-4">
+                      <ToggleSwitch
+                        checked={agentChats}
+                        onChange={setAgentChats}
+                        label={owner ? "Members' agent chats may use it" : "Your agent chats may use it"}
+                        description={
+                          owner
+                            ? `Off: only workflows an admin grants it to can use the key. On: any ${owner.orgName} member's own agent chat can too, to these hosts only.`
+                            : "Off: only workflows you grant it to can use the key. On: your own agent chats can too, to these hosts only."
+                        }
+                      />
+                    </div>
+                  )}
                 </>
               )}
 
@@ -375,8 +558,8 @@ function ConnectBody({
                     <ExternalLink className="ml-1.5 h-3.5 w-3.5" aria-hidden />
                   </Button>
                 ) : (
-                  <Button type="submit" variant="primary" disabled={createKey.isPending}>
-                    {createKey.isPending ? "Saving…" : "Save connection"}
+                  <Button type="submit" variant="primary" disabled={createKey.isPending || setAttendedAgentAccess.isPending}>
+                    {createKey.isPending || setAttendedAgentAccess.isPending ? "Saving…" : "Save connection"}
                   </Button>
                 )}
               </div>
@@ -402,6 +585,151 @@ function OperatorReasons({ methods }: { methods: AuthMethod[] }) {
         ))}
       </ul>
     </details>
+  );
+}
+
+/**
+ * The required hosts list: chips, plus a field that adds an entry on Enter,
+ * a comma or a space, on paste (one or many) and on leaving it. Backspace in
+ * the empty field takes the last chip back.
+ */
+function AllowedHostsField({
+  hosts,
+  draft,
+  error,
+  onDraftChange,
+  onAdd,
+  onRemove,
+}: {
+  hosts: string[];
+  draft: string;
+  error: string | null;
+  onDraftChange: (value: string) => void;
+  onAdd: (text: string) => void;
+  onRemove: (host: string) => void;
+}) {
+  const id = "connect-allowed-hosts";
+  const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
+    if (event.key === "Enter" || event.key === "," || event.key === " ") {
+      if (draft.trim() === "") {
+        if (event.key !== "Enter") event.preventDefault();
+        return;
+      }
+      event.preventDefault();
+      onAdd(draft);
+    } else if (event.key === "Backspace" && draft === "" && hosts.length > 0) {
+      event.preventDefault();
+      const last = hosts[hosts.length - 1];
+      onRemove(last);
+      onDraftChange(last);
+    }
+  };
+  const onPaste = (event: ClipboardEvent<HTMLInputElement>) => {
+    event.preventDefault();
+    onAdd(`${draft} ${event.clipboardData.getData("text")}`);
+  };
+
+  return (
+    <div className={cn("space-y-1.5", error && "cpv2-field--invalid")}>
+      <label htmlFor={id} className="block text-sm font-medium text-foreground">
+        Allowed hosts
+      </label>
+      <div className="cpv2-field-input flex flex-wrap items-center gap-1.5 focus-within:ring-2 focus-within:ring-ring">
+        {hosts.length > 0 && (
+          <ul className="contents" aria-label="Allowed hosts">
+            {hosts.map((host) => (
+              <li key={host} className="inline-flex items-center gap-1 rounded-md bg-foreground/5 py-0.5 pl-2 pr-1 font-mono text-ui text-foreground">
+                {host}
+                <button
+                  type="button"
+                  onClick={() => onRemove(host)}
+                  aria-label={`Remove ${host}`}
+                  className="rounded-md p-0.5 text-muted-foreground hover:bg-foreground/5 hover:text-foreground"
+                >
+                  <X className="h-3.5 w-3.5" aria-hidden />
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+        <input
+          id={id}
+          value={draft}
+          onChange={(e) => onDraftChange(e.target.value)}
+          onKeyDown={onKeyDown}
+          onPaste={onPaste}
+          onBlur={() => {
+            if (draft.trim()) onAdd(draft);
+          }}
+          placeholder={hosts.length === 0 ? "api.example.com" : ""}
+          aria-required
+          aria-invalid={error ? true : undefined}
+          aria-describedby={`${id}-hint${error ? ` ${id}-error` : ""}`}
+          autoComplete="off"
+          spellCheck={false}
+          className="min-w-[10rem] flex-1 bg-transparent font-mono text-foreground outline-none placeholder:text-muted-foreground"
+        />
+      </div>
+      {error && (
+        <p id={`${id}-error`} role="alert" className="text-xs text-destructive-ink">
+          {error}
+        </p>
+      )}
+      <p id={`${id}-hint`} className="text-xs text-muted-foreground">
+        The key is only ever sent to these hosts over HTTPS. Hosts can&apos;t be changed later; to change them, create a new
+        connection.
+      </p>
+    </div>
+  );
+}
+
+/** The done step for a host-pinned key: what it reaches, and that nothing may use it yet. */
+function PinnedConnectionSaved({
+  connection,
+  agentChats,
+  owner,
+  onDone,
+}: {
+  connection: Connection;
+  /** "on", "off", or why turning agent chats on failed. */
+  agentChats: string;
+  owner?: { orgId: string; orgName: string };
+  onDone: () => void;
+}) {
+  return (
+    <div className="space-y-4" role="status">
+      <p className="text-sm font-medium text-foreground">Saved {connection.name}.</p>
+      {connection.allowedHosts && connection.allowedHosts.length > 0 && (
+        <p className="text-sm text-muted-foreground">
+          The key is only sent to{" "}
+          {connection.allowedHosts.map((host, i) => (
+            <span key={host}>
+              {i > 0 && ", "}
+              <code className="font-mono text-foreground">{host}</code>
+            </span>
+          ))}
+          .
+        </p>
+      )}
+      <CardInset>
+        <p className="text-sm text-foreground">
+          {owner
+            ? "No workflow can use this key until an admin grants it (Access tab)."
+            : "No workflow can use this key until you grant it (Access tab)."}
+        </p>
+        {agentChats === "on" && (
+          <p className="mt-1 text-sm text-muted-foreground">
+            {owner ? `${owner.orgName} members' agent chats may use it.` : "Your agent chats may use it."}
+          </p>
+        )}
+      </CardInset>
+      {agentChats !== "on" && agentChats !== "off" && <p className="text-sm text-warning-ink">{agentChats}</p>}
+      <div className="flex justify-end border-t border-border pt-4">
+        <Button type="button" variant="primary" onClick={onDone}>
+          Done
+        </Button>
+      </div>
+    </div>
   );
 }
 
