@@ -13,6 +13,7 @@ import { timestampDate, timestampFromMs } from "@bufbuild/protobuf/wkt";
 import { Code, ConnectError } from "@connectrpc/connect";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import userEvent from "@testing-library/user-event";
 
 import {
   DatabaseRestoreState,
@@ -131,32 +132,39 @@ afterEach(() => {
 });
 
 describe("restoring a database", () => {
-  it("says the copy is separate, steps up with purpose DATABASE_RESTORE, and sends the restore again once confirmed", async () => {
+  it("confirms a restore through the code form before retrying the unchanged request", async () => {
+    const user = userEvent.setup();
     renderPanel(steppingUp());
-    fireEvent.click(await screen.findByTestId("restore-open"));
+    await user.click(await screen.findByTestId("restore-open"));
 
     const dialog = await screen.findByTestId("restore-dialog");
     expect(within(dialog).getByTestId("restore-separate")).toHaveTextContent("your app keeps using it until you adopt the copy");
-    const name = within(dialog).getByTestId("restore-name") as HTMLInputElement;
-    expect(name.value).toMatch(/^shop-restore-\d{12}$/);
-    fireEvent.click(screen.getByTestId("restore-submit"));
+    const name = (within(dialog).getByTestId("restore-name") as HTMLInputElement).value;
+    expect(name).toMatch(/^shop-restore-\d{12}$/);
+    await user.click(screen.getByTestId("restore-submit"));
 
-    // Refused for want of a step-up: the code panel takes the dialog's place.
-    const intro = await screen.findByTestId("step-up-intro");
-    expect(intro).toHaveTextContent("Restoring or discarding a database needs a one-time code");
+    expect(await screen.findByTestId("step-up-intro")).toHaveTextContent("Restoring or discarding a database needs a one-time code");
     expect(screen.getByTestId("restore-dialog")).toHaveClass("hidden");
-    fireEvent.click(screen.getByTestId("step-up-send"));
+    expect(restoreCalls).toHaveLength(1);
+    await user.click(screen.getByTestId("step-up-send"));
     await screen.findByTestId("step-up-sent");
     expect(beginCalls[0]).toMatchObject({ environmentId: "env-prod", purpose: StepUpPurpose.DATABASE_RESTORE });
 
-    fireEvent.change(screen.getByTestId("step-up-code"), { target: { value: "ABCDE-FGHIJ" } });
-    fireEvent.click(screen.getByTestId("step-up-confirm"));
+    // Exercise the external submit button's association with the code form,
+    // waiting for each user interaction and its React effects to settle.
+    expect(screen.getByTestId("step-up-confirm")).toBeDisabled();
+    await user.type(screen.getByTestId("step-up-code"), "ABCDE-FGHIJ");
+    expect(screen.getByTestId("step-up-confirm")).toBeEnabled();
+    expect(completeCalls).toHaveLength(0);
+    expect(restoreCalls).toHaveLength(1);
+    await user.click(screen.getByTestId("step-up-confirm"));
 
-    expect(await screen.findByTestId("restore-sent")).toHaveTextContent(`${name.value} is being restored from shop`);
-    expect(completeCalls[0]).toMatchObject({ environmentId: "env-prod", purpose: StepUpPurpose.DATABASE_RESTORE });
+    expect(await screen.findByTestId("restore-sent")).toHaveTextContent(`${name} is being restored from shop`);
+    expect(completeCalls).toHaveLength(1);
+    expect(completeCalls[0]).toMatchObject({ environmentId: "env-prod", purpose: StepUpPurpose.DATABASE_RESTORE, code: "ABCDE-FGHIJ" });
     expect(restoreCalls).toHaveLength(2);
-    expect(restoreCalls[1]).toMatchObject({ orgId: "org-1", project: "shop", environment: "prod", sourceDatabase: "shop", targetDatabase: name.value });
-    // The latest point is sent as no point at all.
+    expect(restoreCalls[1]).toEqual(restoreCalls[0]);
+    expect(restoreCalls[1]).toMatchObject({ orgId: "org-1", project: "shop", environment: "prod", sourceDatabase: "shop", targetDatabase: name });
     expect(restoreCalls[1]!.pointInTime).toBeUndefined();
   });
 
