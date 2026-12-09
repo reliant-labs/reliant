@@ -493,6 +493,12 @@ tools daemon, authenticating, and working with workflows.
 | [`reliant forge release verify`](#reliant-forge-release-verify) | Prove every artifact a release names actually exists and matches |
 | [`reliant forge release where`](#reliant-forge-release-where) | Show which environments are currently bound to a release |
 | [`reliant forge report-bug`](#reliant-forge-report-bug) | Report a defect in forge itself to the Reliant engineering team |
+| [`reliant forge runbook`](#reliant-forge-runbook) | Read the project's runbook pages: what to do when an alert fires or a service fails |
+| [`reliant forge runbook adopt`](#reliant-forge-runbook-adopt) | Split the project's docs/runbook.md into pages under docs/runbooks/ |
+| [`reliant forge runbook index`](#reliant-forge-runbook-index) | Print the runbook index: every page by kind, with its description and bindings |
+| [`reliant forge runbook list`](#reliant-forge-runbook-list) | List the project's runbook pages, one per line |
+| [`reliant forge runbook resolve`](#reliant-forge-runbook-resolve) | List the runbook pages bound to an alert, a service or an issue |
+| [`reliant forge runbook show`](#reliant-forge-runbook-show) | Print one runbook page |
 | [`reliant forge scaffold`](#reliant-forge-scaffold) | Scaffold code: bare, everything the protos imply; with a noun, exactly one thing |
 | [`reliant forge scaffold adapter`](#reliant-forge-scaffold-adapter) | Scaffold an outbound adapter (HTTP client, queue producer, storage gateway) |
 | [`reliant forge scaffold binary`](#reliant-forge-scaffold-binary) | Scaffold a non-server long-running binary |
@@ -1622,6 +1628,7 @@ reliant forge
 | [`registry`](#reliant-forge-registry) | Log in to and read refs from the registries an env's workloads declare |
 | [`release`](#reliant-forge-release) | Inspect, verify and record release ledgers |
 | [`report-bug`](#reliant-forge-report-bug) | Report a defect in forge itself to the Reliant engineering team |
+| [`runbook`](#reliant-forge-runbook) | Read the project's runbook pages: what to do when an alert fires or a service fails |
 | [`scaffold`](#reliant-forge-scaffold) | Scaffold code: bare, everything the protos imply; with a noun, exactly one thing |
 | [`secret`](#reliant-forge-secret) | Manage an environment's secret store (local file or hosted control plane) |
 | [`site`](#reliant-forge-site) | Static sites: audit a build or a live URL for SEO and accessibility |
@@ -23329,6 +23336,159 @@ reliant forge report-bug --severity <level> --title <line> [--summary ...] [--ex
 | `--severity` | `string` | - | critical (data loss, or nothing can proceed), high (it blocks your task), medium (there is a workaround) or low (cosmetic) |
 | `--summary` | `string` | - | what happened, in a few sentences |
 | `--title` | `string` | - | one line naming the defect; ids and numbers go in --evidence |
+
+---
+
+### reliant forge runbook
+
+Read the project's runbook pages: what to do when an alert fires or a service fails
+
+Read the project's runbook pages: markdown pages with YAML frontmatter that
+say what to do when something goes wrong, each bound to the alerts, services
+and issues it applies to.
+
+Pages live in docs/runbooks/ (one file per page). forge generate writes a
+default set there: alerts/<id>_gen.md per built-in alert, services/<name>_gen.md
+per service and frontend, dependencies/<name>_gen.md per dependency. A project's
+older docs/runbook.md is read as one unbound page named "runbook"; 'runbook adopt'
+splits it into pages.
+
+How to write and bind a page: 'forge skill load observability/runbooks'.
+
+```
+reliant forge runbook [flags]
+```
+
+**Subcommands:**
+
+| Command | Description |
+|---------|-------------|
+| [`adopt`](#reliant-forge-runbook-adopt) | Split the project's docs/runbook.md into pages under docs/runbooks/ |
+| [`index`](#reliant-forge-runbook-index) | Print the runbook index: every page by kind, with its description and bindings |
+| [`list`](#reliant-forge-runbook-list) | List the project's runbook pages, one per line |
+| [`resolve`](#reliant-forge-runbook-resolve) | List the runbook pages bound to an alert, a service or an issue |
+| [`show`](#reliant-forge-runbook-show) | Print one runbook page |
+
+**Flags:**
+
+| Flag | Type | Default | Description |
+|------|------|---------|-------------|
+| `--allow-version-skew` | `bool` | - | Run even though this forge is not the forge_version forge.yaml pins (also FORGE_ALLOW_VERSION_SKEW=1) |
+
+---
+
+#### reliant forge runbook adopt
+
+Split the project's docs/runbook.md into pages under docs/runbooks/
+
+Split the project's docs/runbook.md into pages under docs/runbooks/.
+
+Each "##" section becomes a page; a "###" section about built-in alerts becomes
+an alert page bound to them, alerts/<id>-notes, beside the generated
+alerts/<id> page. A section still word for word what forge scaffolded is left
+out: the generated pages say it, and stay current. adopt never overwrites a
+file and never changes or deletes docs/runbook.md: review the new pages, then
+delete it yourself.
+
+```
+reliant forge runbook adopt [flags]
+```
+
+**Flags:**
+
+| Flag | Type | Default | Description |
+|------|------|---------|-------------|
+| `--allow-version-skew` | `bool` | - | Run even though this forge is not the forge_version forge.yaml pins (also FORGE_ALLOW_VERSION_SKEW=1) |
+| `--dry-run` | `bool` | - | Print what would be written, and write nothing |
+| `--json` | `bool` | - | Output JSON: {source, written, skipped, dry_run} |
+
+---
+
+#### reliant forge runbook index
+
+Print the runbook index: every page by kind, with its description and bindings
+
+Print the runbook index: every page grouped by kind, with its one-line
+description and its bindings. It is what to read first, to decide which page to
+open. The index is computed from the pages each time; it is never a file.
+
+```
+reliant forge runbook index [flags]
+```
+
+**Flags:**
+
+| Flag | Type | Default | Description |
+|------|------|---------|-------------|
+| `--allow-version-skew` | `bool` | - | Run even though this forge is not the forge_version forge.yaml pins (also FORGE_ALLOW_VERSION_SKEW=1) |
+| `--json` | `bool` | - | Output JSON: {groups: [{kind, pages}], problems} |
+
+---
+
+#### reliant forge runbook list
+
+List the project's runbook pages, one per line
+
+```
+reliant forge runbook list [flags]
+```
+
+**Flags:**
+
+| Flag | Type | Default | Description |
+|------|------|---------|-------------|
+| `--allow-version-skew` | `bool` | - | Run even though this forge is not the forge_version forge.yaml pins (also FORGE_ALLOW_VERSION_SKEW=1) |
+| `--json` | `bool` | - | Output JSON: {pages, problems} |
+| `--kind` | `string` | - | Only pages of this kind: alert, service, dependency or page |
+
+---
+
+#### reliant forge runbook resolve
+
+List the runbook pages bound to an alert, a service or an issue
+
+List the runbook pages bound to an alert, a service or an issue, most specific
+first: pages matching more of the query, then a team's own page before a
+generated one. --env narrows the result to pages that apply in that env; on its
+own it selects nothing.
+
+  forge runbook resolve --alert error-rate --service orders --env prod
+
+--alert takes a rule ID (error-rate) or a rule name (ServiceErrorRateHigh);
+--issue an issue ID or fingerprint, or a prefix of at least 6 characters.
+Nothing bound is not an error: the result is empty.
+
+```
+reliant forge runbook resolve [flags]
+```
+
+**Flags:**
+
+| Flag | Type | Default | Description |
+|------|------|---------|-------------|
+| `--alert` | `string` | - | An alert rule ID or name |
+| `--allow-version-skew` | `bool` | - | Run even though this forge is not the forge_version forge.yaml pins (also FORGE_ALLOW_VERSION_SKEW=1) |
+| `--env` | `string` | - | Only pages that apply in this env |
+| `--issue` | `string` | - | An issue ID or fingerprint (or a prefix of 6+ characters) |
+| `--json` | `bool` | - | Output JSON: {query, matches, problems} |
+| `--service` | `string` | - | A service.name, or a frontend's name |
+
+---
+
+#### reliant forge runbook show
+
+Print one runbook page
+
+```
+reliant forge runbook show <name> [flags]
+```
+
+**Flags:**
+
+| Flag | Type | Default | Description |
+|------|------|---------|-------------|
+| `--allow-version-skew` | `bool` | - | Run even though this forge is not the forge_version forge.yaml pins (also FORGE_ALLOW_VERSION_SKEW=1) |
+| `--json` | `bool` | - | Output JSON: {page} with its body |
 
 ---
 
