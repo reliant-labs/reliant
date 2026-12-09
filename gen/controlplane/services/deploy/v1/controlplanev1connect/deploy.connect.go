@@ -259,10 +259,14 @@ type DeployServiceClient interface {
 	DeleteEnvironment(context.Context, *connect.Request[v1.DeleteDeployEnvironmentRequest]) (*connect.Response[v1.DeleteDeployEnvironmentResponse], error)
 	// ListRetainedDatabases lists the caller's org's databases that outlived a
 	// deleted environment (DeleteEnvironment with keep_data). Their data still
-	// exists and still bills as storage.
+	// exists and still bills as storage. Durable managed key-value stores kept
+	// the same way are listed too, each with resource_kind
+	// RETAINED_RESOURCE_KIND_KEY_VALUE_STORE.
 	ListRetainedDatabases(context.Context, *connect.Request[v1.ListRetainedDatabasesRequest]) (*connect.Response[v1.ListRetainedDatabasesResponse], error)
 	// DeleteRetainedDatabase destroys one retained database's cluster, volumes
 	// and (when it was the last in its namespace) the namespace. ADMIN.
+	// A retained key-value store's id destroys its volume and credential the
+	// same way.
 	// IRREVERSIBLE. A retained database kept with a grace window
 	// (KEEP_DATA_RETENTION_GRACE_WINDOW) is also purged automatically once its
 	// purge_after has passed; one kept without (every keep_data delete before
@@ -1624,10 +1628,14 @@ type DeployServiceHandler interface {
 	DeleteEnvironment(context.Context, *connect.Request[v1.DeleteDeployEnvironmentRequest]) (*connect.Response[v1.DeleteDeployEnvironmentResponse], error)
 	// ListRetainedDatabases lists the caller's org's databases that outlived a
 	// deleted environment (DeleteEnvironment with keep_data). Their data still
-	// exists and still bills as storage.
+	// exists and still bills as storage. Durable managed key-value stores kept
+	// the same way are listed too, each with resource_kind
+	// RETAINED_RESOURCE_KIND_KEY_VALUE_STORE.
 	ListRetainedDatabases(context.Context, *connect.Request[v1.ListRetainedDatabasesRequest]) (*connect.Response[v1.ListRetainedDatabasesResponse], error)
 	// DeleteRetainedDatabase destroys one retained database's cluster, volumes
 	// and (when it was the last in its namespace) the namespace. ADMIN.
+	// A retained key-value store's id destroys its volume and credential the
+	// same way.
 	// IRREVERSIBLE. A retained database kept with a grace window
 	// (KEEP_DATA_RETENTION_GRACE_WINDOW) is also purged automatically once its
 	// purge_after has passed; one kept without (every keep_data delete before
