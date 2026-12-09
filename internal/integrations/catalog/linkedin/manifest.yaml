@@ -1,0 +1,198 @@
+# yaml-language-server: $schema=../../manifest/schema/manifest.schema.json
+# LinkedIn: post to the connected member's own profile. Authored from
+# LinkedIn's documentation on Microsoft Learn (fetched 2026-12-09):
+#   Posts API         learn.microsoft.com/en-us/linkedin/marketing/community-management/shares/posts-api
+#   OpenID Connect    learn.microsoft.com/en-us/linkedin/consumer/integrations/self-serve/sign-in-with-linkedin-v2
+#   Auth code flow    learn.microsoft.com/en-us/linkedin/shared/authentication/authorization-code-flow
+#   Refresh tokens    learn.microsoft.com/en-us/linkedin/shared/authentication/programmatic-refresh-tokens
+#   Versioning        learn.microsoft.com/en-us/linkedin/marketing/versioning
+#
+# Auth: OAuth 2.0 authorization code. The client is the deployment's LinkedIn
+# developer app, in RELIANT_OAUTH_LINKEDIN_CLIENT_ID / _CLIENT_SECRET (redirect
+# <PUBLIC_URL>/integrations/oauth/linkedin/callback, registered exactly, over
+# https). Unset, the integration is listed as unavailable on the deployment.
+# The app needs two self-serve products from its Products tab:
+#   Share on LinkedIn                        w_member_social  post as the member
+#   Sign In with LinkedIn using OpenID Connect  openid profile  who the member is
+# `email` is deliberately not requested: nothing here needs the address.
+# Company pages (w_organization_social) are the vetted Community Management
+# API and a separate decision; this manifest posts to personal profiles only.
+#
+# TOKEN LIFETIME. Access tokens last 60 days. LinkedIn issues refresh tokens
+# only to approved partners, so a self-serve app gets none: when the stored
+# expiry passes, the token source finds no refresh token and marks the
+# connection needs_reauth ("no_refresh_token"), and the member reconnects
+# (consent is skipped while their grant is still live). That is expected
+# every 60 days, not an outage. A token revoked early is a 401, which marks it
+# needs_reauth the same way.
+#
+# PKCE: the flow always sends a code challenge (RFC 6749 §3.1 has a server
+# ignore parameters it does not know). LinkedIn documents PKCE for native
+# clients only; that a web client's exchange accepts the verifier is part of
+# the manual check against a test app.
+#
+# Identity: GET /v2/userinfo (OpenID Connect). `sub` is the member id; the
+# author of a post is urn:li:person:<sub>, which the probe records as the
+# connection's external account id, so the Go publisher passes it to
+# post.create as the author without a second call.
+#
+# Versioning: every /rest call carries Linkedin-Version (YYYYMM) and
+# X-Restli-Protocol-Version: 2.0.0. A version is supported for about a year;
+# bump the literal below by PR before it sunsets (202601 ends 2027-01-15).
+#
+# post.create is NOT an agent tool (tool.expose: false). LinkedIn's API Terms
+# §3.1 prohibit using the APIs "to automate posting", and a person approves
+# every outward action: posts go out only through GTM's publish path, where
+# the member presses a card that binds the exact text (design:
+# research/gtm/phase4/design-social-publishing.md). A generic integration tool
+# could be auto-approved or named by an unattended step, so none is exposed.
+#
+# Errors (LinkedIn's {"status", "serviceErrorCode", "code", "message"}):
+#   401        the token was refused: reconnect LinkedIn. Not posted.
+#   403        the app or member lacks permission (w_member_social). Not posted.
+#   400 / 422  invalid, including FIELD_LENGTH_TOO_LONG. Not posted.
+#   429        daily per-app or per-member limit (resets 00:00 UTC). Not
+#              posted, and deliberately NOT retryable: a retry would be an
+#              unattended post.
+#   5xx / 408  the runner's default: the post may or may not exist. The
+#              publisher treats these as in doubt and never retries.
+id: linkedin
+version: 1
+display_name: LinkedIn
+description: Publish posts to your own LinkedIn profile, one approved post at a time.
+icon: linkedin
+category: social
+keywords: [linkedin, social, post, share, profile, publish]
+
+connection:
+  base_url: https://api.linkedin.com
+  default_headers:
+    Accept: application/json
+    Linkedin-Version: "202611"
+    X-Restli-Protocol-Version: "2.0.0"
+  auth:
+    - oauth2:
+        authorize_url: https://www.linkedin.com/oauth/v2/authorization
+        token_url: https://www.linkedin.com/oauth/v2/accessToken
+        scopes:
+          - openid           # OpenID Connect: /v2/userinfo
+          - profile          # the member's id (sub) and name
+          - w_member_social  # create posts as the member
+        # No revoke: LinkedIn documents no token revocation endpoint for
+        # self-serve apps. The member removes the app under their LinkedIn
+        # settings (Data privacy > Permitted services).
+  probe:
+    path: /v2/userinfo
+    external_id: "'urn:li:person:' + response.sub"
+    label: response.?name.orValue(response.sub)
+
+actions:
+  - id: post.create
+    display_name: Create post
+    summary: Publish a text post on the connected member's profile.
+    description: >-
+      Publish a text post as the connected LinkedIn member, through the Posts
+      API. For GTM's publish path only, never an agent tool: a person approves
+      each post on a card that shows its exact text. author must be the
+      connection's own member URN (urn:li:person:<id>). Returns the new post's
+      URN (urn:li:share:… or urn:li:ugcPost:…) and its public URL.
+    keywords: [post, share, publish, linkedin, profile]
+    placement: server
+    mutates: true
+    tool:
+      expose: false
+    params:
+      type: object
+      additionalProperties: false
+      required: [author, commentary]
+      properties:
+        author:
+          type: string
+          pattern: "^urn:li:person:[A-Za-z0-9_-]+$"
+          title: Author
+          description: >-
+            The member the post is published as: the connection's own person
+            URN, urn:li:person:<sub> from the OpenID userinfo.
+          examples: ["urn:li:person:782bbtaQ"]
+        commentary:
+          type: string
+          minLength: 1
+          # LinkedIn's limit is 3000 characters (UNVERIFIED against a test
+          # app; a longer one is refused with 400 FIELD_LENGTH_TOO_LONG).
+          maxLength: 3000
+          title: Text
+          description: >-
+            The post's text, exactly as it will appear. Plain text: LinkedIn
+            does not render markdown.
+          examples: ["We just shipped workflow approvals in Reliant. Notes: https://reliantlabs.io/blog"]
+        visibility:
+          type: string
+          enum: [PUBLIC, CONNECTIONS]
+          default: PUBLIC
+          title: Visibility
+          description: PUBLIC shows the post to anyone on or off LinkedIn; CONNECTIONS to 1st-degree connections only.
+        connection:
+          type: string
+          description: >-
+            Id of a saved LinkedIn connection to post as. Omit to use your
+            default LinkedIn connection.
+    request:
+      method: POST
+      path: /rest/posts
+      headers:
+        Content-Type: application/json
+      body_expr: >-
+        {"author": params.author,
+         "commentary": params.commentary,
+         "visibility": params.?visibility.orValue("PUBLIC"),
+         "distribution": {
+           "feedDistribution": "MAIN_FEED",
+           "targetEntities": [],
+           "thirdPartyDistributionChannels": []},
+         "lifecycleState": "PUBLISHED",
+         "isReshareDisabledByAuthor": false}
+      errors:
+        # 201 Created carries the post's URN only in x-restli-id. A success
+        # without it cannot say which post exists (or whether one does), so it
+        # is an error the publisher treats as in doubt, never a retry.
+        - status_min: 200
+          status_max: 299
+          when: "!('x-restli-id' in headers) || headers['x-restli-id'] == ''"
+          retryable: false
+          message: >-
+            LinkedIn answered without the new post's id, so whether the post
+            was published is unknown: check the member's profile before posting
+            again.
+        - status: 401
+          retryable: false
+          message: LinkedIn refused the credential (it expired or was revoked); reconnect LinkedIn in Settings. Nothing was posted.
+        - status: 403
+          retryable: false
+          message: >-
+            LinkedIn refused permission to post for this member (the app needs
+            Share on LinkedIn, and the connection w_member_social); reconnect
+            LinkedIn. Nothing was posted.
+        - status: 429
+          retryable: false
+          message: >-
+            LinkedIn's daily limit for this member or app is reached; try after
+            00:00 UTC. Nothing was posted.
+        - status: 422
+          retryable: false
+          message: "LinkedIn refused the post as invalid: {{ response.?message.orValue('no detail') }}. Nothing was posted."
+        - status_min: 400
+          status_max: 499
+          when: "status != 408"
+          retryable: false
+          message: "LinkedIn refused the post ({{ status }}): {{ response.?message.orValue('no detail') }}. Nothing was posted."
+    output:
+      # 201 Created with an empty body: the post's URN is the x-restli-id
+      # header (the errors above refuse a success without it).
+      select: >-
+        {"id": headers['x-restli-id'],
+         "url": 'https://www.linkedin.com/feed/update/' + headers['x-restli-id'] + '/'}
+      schema:
+        type: object
+        properties:
+          id: { type: string, description: "The post's URN: urn:li:share:… or urn:li:ugcPost:…." }
+          url: { type: string, description: "The post's public URL, https://www.linkedin.com/feed/update/<urn>/." }
