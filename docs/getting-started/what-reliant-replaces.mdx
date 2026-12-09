@@ -120,7 +120,7 @@ Each row names the tools Reliant stands in for, the Reliant feature that does it
 
 | Job | Typically done by | In Reliant | Docs |
 |---|---|---|---|
-| Feature flags and experiments | LaunchDarkly, Statsig, Unleash, GrowthBook, Split, Eppo | **Partial, beta.** Remote config, percentage rollouts and A/B tests declared in `changes.yaml`, with Go and browser SDKs. | [Feature flags and experiments](/forge/observability/changes) |
+| Feature flags and experiments | LaunchDarkly, Statsig, Unleash, GrowthBook, Split, Eppo | **Partial.** Remote config, percentage rollouts and A/B tests declared in `changes.yaml`, with Go and browser SDKs, an Experiments page and a results readout. No automatic ramps or load-balancer traffic splitting. | [Feature flags and experiments](/forge/observability/changes) |
 | Product analytics | Amplitude, Mixpanel, Heap | Built-in dashboards for users, events and acquisition, plus custom events | [Product analytics](/forge/observability/product-analytics) |
 
 ### Hosting and data
@@ -176,7 +176,7 @@ Each item below needs facts from two or more of the categories above. A single-c
 - **Evidence on each release (partial).** A release carries its SBOM and check results today. Signed attestations are not available yet. See [Vulnerabilities](/forge/security/vulnerabilities).
 - **Full-stack pull request environments (partial).** A preview environment gets its own managed Postgres and runs your migrations, and Forge can seed a dev database from your schema. A preview starts with your schema and no rows today. See [Preview environments for every pull request](/guides/hosting/preview-environment-every-pull-request).
 - **Which environments run a vulnerable build (partial).** The SBOM per release and the ledger of what each environment runs can be joined. See [Vulnerabilities](/forge/security/vulnerabilities).
-- **Experiments on your own events (partial, beta).** A change can be measured against the product events you already send. Hosted sites and backends receive each environment's changes, and the Experiments screen shows whether a change has reached them. Apps outside Reliant Cloud cannot fetch changes yet. See [Feature flags and experiments](/forge/observability/changes).
+- **Experiments on your own events.** A change is measured against the product events you already send, with a readout on its page or from an agent. Hosted sites and backends receive each environment's changes, the Experiments screen shows whether a change has reached them, and an app outside Reliant Cloud fetches them with a `changes:read` token. See [Feature flags and experiments](/forge/observability/changes).
 
 ## Coming soon
 

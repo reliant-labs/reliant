@@ -4,10 +4,10 @@ sidebarTitle: "Feature flags and experiments"
 description: "Forge Changes runs remote config, gradual rollouts and A/B tests for a hosted forge app as one object: declare a change in changes.yaml, evaluate it in Go or the browser, and decide who gets it from the console or an agent."
 ---
 
-{/* verified: 2026-11-27 · sources: forge docs/changes.md, pkg/changes, skill observability/changes (forge v1.12.0: changes.yaml from a pinned source, changes:read fetch, plan warning); control-plane proto/services/changes/v1/changes.proto and internal/operators (cp v1.31.0: delivery to sites and workloads, GetChangesDeliveryStatus); reliant web Experiments delivery status (reliant v1.33.0); control-plane#3712 and #3713 are open and documented as coming; preview_url (owner-approved 2026-12-02): forge and control-plane PRs open, reliant web View links in the Versions table, documented as coming; live reliantlabs.io/_forge/changes.json */}
+{/* verified: 2026-12-09 · sources: forge docs/changes.md ("Apps not on Reliant Cloud"), pkg/release/changes.go CheckChangePreviewURL, pkg/changes, skill observability/changes (forge v1.12.0: changes.yaml from a pinned source, changes:read fetch, plan warning; forge v1.26.0: preview_url, forge#3358); control-plane proto/services/changes/v1/changes.proto (preview_url in ChangeDeclaration, control-plane#4589, cp v1.52.0; stop_undeclared), proto/services/access_token/v1/access_token.proto CreateToken resource binding and internal/auth/cli_login_scopes.go (CreateToken browser-only) (changes:read, control-plane#3713, cp v1.36.0), proto/services/deploy/v1/deploy.proto DeployPlanChangeWarning (control-plane#3712, cp v1.40.0), internal/operators (delivery to sites cp v1.31.0, control-plane#3154; to hosted workloads cp v1.33.0, control-plane#3588); reliant web Experiments delivery status (reliant v1.33.0), Versions View links (ChangeDetail versionPreviewUrl), Settings API tokens (forgeTokens.ts: changes:read offered, no environment binding); live reliantlabs.io/_forge/changes.json */}
 
 <Info>
-**Beta.** Forge Changes is in beta. On Reliant Cloud, the platform delivers each environment's snapshot to its static sites and to its hosted backend workloads (control plane v1.31.0 and later). Until a snapshot reaches an app, the app evaluates every change to the default written in your code. [Delivery status](#check-that-a-change-reached-your-apps) shows where a change stands.
+On Reliant Cloud, the platform delivers each environment's snapshot to its static sites (control plane v1.31.0 and later) and to its hosted backend workloads (v1.33.0 and later). An app that runs elsewhere fetches it with a `changes:read` token (v1.36.0 and later; see [Apps that are not on Reliant Cloud](#apps-that-are-not-on-reliant-hosting)). Until a snapshot reaches an app, the app evaluates every change to the default written in your code. [Delivery status](#check-that-a-change-reached-your-apps) shows where a change stands.
 </Info>
 
 A **change** is one piece of app behavior that can differ between people without a deploy. The same object covers three jobs:
@@ -50,11 +50,7 @@ Every release carries the declaration. The control plane uses it to refuse launc
 
 ### Link each version to its page
 
-<Warning>
-**Coming in a later release.** `preview_url` needs a forge release that accepts the field and a control plane that returns it to the console. Until both have shipped, leave it out: the Experiments page shows no View links either way.
-</Warning>
-
-A change that renders somewhere can say where, so the change's page in the Experiments view can open each version. Add an optional `preview_url` to the change: a URL in which `{variant}` stands for a variant's name.
+A change that renders somewhere can say where, so the change's page in the Experiments view can open each version. Add an optional `preview_url` to the change: a URL in which `{variant}` stands for a variant's name. It needs forge v1.26.0 or later; on Reliant Cloud the control plane returns it to the console from v1.52.0.
 
 ```yaml
 changes:
@@ -149,11 +145,7 @@ Saving a change and delivering it are two steps. The change's page in the Experi
 
 ### Apps that are not on Reliant Cloud
 
-<Warning>
-**Coming in a later release.** forge v1.12.0 includes the app side described here, but the control plane has not shipped the token scope it needs (control-plane#3713 is open). Until it does, an app outside Reliant Cloud cannot fetch a snapshot, and you should not put a broader token such as `changes:write` or `obs:read` in an app to work around it.
-</Warning>
-
-An app that runs on your own cluster, a VM or another host will fetch the same snapshot from the control plane with an access token carrying the `changes:read` scope, which reads one environment's snapshot and nothing else. You create the token in [Settings → API tokens](https://app.reliantlabs.io/settings/tokens), bound to one environment, and give the backend three environment variables: `FORGE_CHANGES_URL`, `FORGE_CHANGES_ENVIRONMENT_ID` and `FORGE_CHANGES_TOKEN`. Then open the store with `changes.OpenFromEnv(ctx, os.Getenv, changes.Options{})`, which reads `FORGE_CHANGES_FILE` when it is set and otherwise fetches every 15 seconds, keeping the last good snapshot when a fetch fails. The browser never holds the token: serve `/_forge/changes.json` from your own server with `fetchChangesSnapshot` from `@reliantlabs/forge-web-runtime/changes-server`. The full walk-through is in forge's `docs/changes.md`, under "Apps not on Reliant Cloud".
+An app that runs on your own cluster, a VM or another host fetches the same snapshot from the control plane (v1.36.0 and later) with an access token carrying the `changes:read` scope, which reads Changes snapshots and nothing else (forge v1.12.0 or later on the app side). Create the token in [Settings → API tokens](https://app.reliantlabs.io/settings/tokens) and select **Changes › changes:read**; Reliant Cloud refuses token creation from a CLI login. A token from that page is org-wide, so it can read the snapshot of every environment in your organization: keep it in your secret store, and do not use a broader token such as `changes:write` or `obs:read` in its place. Give the backend three environment variables: `FORGE_CHANGES_URL` (the control plane's base URL, `endpoint` in `reliant forge env status <env> --json`), `FORGE_CHANGES_ENVIRONMENT_ID` (`environment_id` in the same document) and `FORGE_CHANGES_TOKEN` (the token). Then open the store with `changes.OpenFromEnv(ctx, os.Getenv, changes.Options{})`, which reads `FORGE_CHANGES_FILE` when it is set and otherwise fetches every 15 seconds, keeping the last good snapshot when a fetch fails. The browser never holds the token: serve `/_forge/changes.json` from your own server with `fetchChangesSnapshot` from `@reliantlabs/forge-web-runtime/changes-server`. The full walk-through is in forge's `docs/changes.md`, under "Apps not on Reliant Cloud".
 
 ## Run a change
 
@@ -177,7 +169,7 @@ Decide once, at the sample size you planned, not at the first significant look. 
 
 ## When a deploy drops a variant
 
-A release that no longer declares a variant a running change delivers, or the change's whole key, still deploys, and the platform serves that change as off, so everyone gets the default. forge v1.12.0 can print a warning for this in the deploy plan under `running changes this deploy stops`, and carry it in `deploy_plan.change_warnings` of `--json`. The control plane half, which stops the change and records why in its audit trail, is not released yet (control-plane#3712 is open), so today the plan prints no such warning. To keep a change running, keep its variant declared in `changes.yaml` until the change ends.
+A release that no longer declares a variant a running change delivers, or the change's whole key, still deploys, and the platform stops that change, so everyone gets the default: its run ends with the reason `release_undeclared`, and its audit trail records a `stop_undeclared` event (control plane v1.40.0 and later). Before you deploy, the deploy plan warns under `running changes this deploy stops` (forge v1.12.0 and later), and `--json` carries it in `deploy_plan.change_warnings`. To keep a change running, keep its variant declared in `changes.yaml` until the change ends.
 
 ## What it does not do
 

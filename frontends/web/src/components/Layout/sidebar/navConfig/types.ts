@@ -90,8 +90,9 @@ export type NavSlotId =
 
 /**
  * A count, a dot or a word after a row's label. A `label` is a stage the
- * page is in (Experiments: "Beta"), not something asking for attention: a
- * group draws only its own badge, so a closed group never carries one up.
+ * page is in (ML's early-access views: "Early access"), not something asking
+ * for attention: a group draws only its own badge, so a closed group never
+ * carries one up.
  */
 export type NavBadge =
   | { type: "count"; value: number; tone?: "danger"; label?: string }
