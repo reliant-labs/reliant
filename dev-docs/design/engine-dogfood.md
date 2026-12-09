@@ -30,8 +30,8 @@ Engine slice 1 stack. Its merge order is in #4160's body. None of it is on main 
   `sdk/ts/engine/examples/pr-review/`.
 - **Owner decisions, 2026-12-01** ([§10](#10-owner-decisions)): Reliant hosting for the caller, a
   dedicated GitHub bot account, a $0.005 node rate, and 25% sampling after the smoke test.
-- **Cutover needs the owner's go:** enable `engine` and `service_accounts` for the reliant-labs
-  org, set its Engine node rate, create the service account and keys, save a GitHub bot connection
+- **Cutover needs the owner's go:** enable `engine` and `service_accounts` for our org
+  (`55949942-3ee9-4cfc-bb7c-817bdba75186`), set its Engine node rate, create the service account and keys, save a GitHub bot connection
   owned by the org, deploy the caller, and point GitHub and Engine webhooks at it. All of it is in
   [§9](#9-cutover-owner-approved-steps).
 
@@ -131,7 +131,7 @@ One workflow, `pr-review`, from `sdk/ts/engine/examples/pr-review/pr-review.yaml
 
 ## 3. The app and its end users
 
-- **App (service account):** `engine-dogfood-pr-review` in the **reliant-labs** org, created by an
+- **App (service account):** `engine-dogfood-pr-review` in org `55949942-3ee9-4cfc-bb7c-817bdba75186` ("sean's workspace"), created by an
   org admin through `ServiceAccountService.CreateServiceAccount` (control-plane #4361).
 - **Keys:** two keys, both `rlat_` (owner decision, 2026-11-30):
   - **Runtime key** (`runs:start`, `runs:read`, `billing:read`): the caller's only credential.
@@ -151,9 +151,12 @@ One workflow, `pr-review`, from `sdk/ts/engine/examples/pr-review/pr-review.yaml
   by id in every action (`github_connection` input). It must not be `reliant-01` (project rule),
   and not a person's OAuth, or reviews would appear as that person. Fine-grained PAT, scoped to
   the three repositories: `pull_requests: write`, `issues: write`, `contents: read`.
-- **Funding:** the LLM gateway at cost from the reliant-labs org wallet (D8). Each node is charged
-  at the org's Engine rate (§9 step 3) to the same wallet. That is our money moving to ourselves,
-  which is exactly what makes cost per node observable.
+- **Funding:** the LLM gateway at cost from the wallet of org `55949942-3ee9-4cfc-bb7c-817bdba75186`
+  (D8). Each node is charged at the org's Engine rate (§9 step 3) to the same wallet. That is our
+  money moving to ourselves, which is exactly what makes cost per node observable. The org's
+  hosting exemption (`grants.prod.yaml`) does **not** waive this. Engine metering (control-plane
+  `internal/enginemetering`, `internal/db/engine_node_charge.go`, #4412) charges the wallet, and
+  "a paid plan does not exempt the org". Admission also needs the wallet to hold one node's worth.
 
 ## 4. How runs start: the caller
 
@@ -249,7 +252,7 @@ Considered and rejected for the dogfood: `org_member`. It would be right for a h
 2. Disable the GitHub org webhook. Nothing reaches the caller.
 3. `engine.runs.cancel` the in-flight runs (the report lists them).
 4. Revoke the runtime key (`RevokeServiceAccountKey`).
-5. Revoke `engine` for reliant-labs (`RevokeOrgEntitlement`). Every Engine RPC fails closed with
+5. Revoke `engine` for org `55949942-3ee9-4cfc-bb7c-817bdba75186` (`RevokeOrgEntitlement`). Every Engine RPC fails closed with
    `FEATURE_NOT_ENTITLED` within the cache window (seconds). Revoking `service_accounts` also
    stops every app key of the org.
 
@@ -307,15 +310,15 @@ Nothing below has been done. Each step is a prod change or creates a credential.
 owner's go-ahead, and the stack must be merged and released first (#4160's merge order, both
 repos).
 
-1. **Grant `service_accounts` to reliant-labs (prod).** This is an operator action:
+1. **Grant `service_accounts` to org `55949942-3ee9-4cfc-bb7c-817bdba75186` (prod).** This is an operator action:
    ```bash
    control-plane ops call --env prod DeployAdminService/GrantOrgEntitlement \
-     '{"org_id":"<reliant-labs org id>","feature":"service_accounts","reason":"Engine dogfood: PR review (reliant dev-docs/design/engine-dogfood.md)"}'
+     '{"org_id":"55949942-3ee9-4cfc-bb7c-817bdba75186","feature":"service_accounts","reason":"Engine dogfood: PR review (reliant dev-docs/design/engine-dogfood.md)"}'
    ```
-2. **Grant `engine` to reliant-labs (prod).** The same call with `"feature":"engine"`.
+2. **Grant `engine` to org `55949942-3ee9-4cfc-bb7c-817bdba75186` (prod).** The same call with `"feature":"engine"`.
 3. **Set the org's Engine node rate (prod).** Without it, `AdmitEngineRun` refuses every start
    with `RATE_NOT_CONFIGURED` (control-plane #4412). The call is
-   `BillingAdminService/SetEngineRate {"org_id":…, "node_execution_rate_usd_nanos": 5000000, "reason":"Engine dogfood at D9's hypothesised $0.005/node"}`.
+   `BillingAdminService/SetEngineRate {"org_id":"55949942-3ee9-4cfc-bb7c-817bdba75186", "node_execution_rate_usd_nanos": 5000000, "reason":"Engine dogfood at D9's hypothesised $0.005/node"}`.
    Check that the org wallet holds at least two weeks of expected spend (§8).
 4. **Create the service account and the two keys.** An org admin calls
    `ServiceAccountService/CreateServiceAccount {"name":"engine-dogfood-pr-review"}` and then
@@ -360,7 +363,7 @@ with the owner whether to keep the reviewer, widen it, or roll back (§7).
 2. **A dedicated GitHub bot account posts the reviews**, through the org connection (§3, step 5).
    It is not `reliant-01` and not a person. The owner creates the account; it is a to-do in the
    owner's inbox, and step 5 waits for it.
-3. **The reliant-labs org's Engine node rate is $0.005** (`node_execution_rate_usd_nanos:
+3. **The Engine node rate of org `55949942-3ee9-4cfc-bb7c-817bdba75186` is $0.005** (`node_execution_rate_usd_nanos:
    5000000`, step 3): D9's hypothesised price, so the report measures the price as well as the
    cost.
 4. **Sampling is 25% after the smoke test**, about 60 reviews a day (step 9). The re-review label
@@ -421,5 +424,9 @@ Then step 7 (`PR_REVIEW_PUBLIC_URL=<that URL>`), `reliant forge secret set --env
 RELIANT_WEBHOOK_SECRETS`, step 8, and the step 9 ramp, each an edit of `_sample` / `_repos` and a
 redeploy. Rollback step 1 (§7) is the same edit back to `_sample = "0"`.
 
-Hosted workloads need hosting billing on the reliant-labs org. Without it, the deploy is queued
-and `env deploy` exits 7 with the billing link.
+No hosting billing is needed for this deploy. Our org (`55949942-3ee9-4cfc-bb7c-817bdba75186`,
+shown as "sean's workspace" in prod) is declared exempt from `hosting` and `observability` charges
+in control-plane `internal/plansconfig/grants.prod.yaml` (owner, 2026-10-21).
+`planlimits.NewDeclaredHostingAware` admits its hosted deploys under `ExemptHostedPlanLimits` with
+no Stripe usage-billing agreement, so `env deploy` does not exit 7. The exemption covers hosting
+only. The Engine node charge (step 3) is separate and is not waived (§3, Funding).
