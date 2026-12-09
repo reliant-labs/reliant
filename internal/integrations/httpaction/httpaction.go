@@ -331,6 +331,15 @@ func (r *Runner) request(ctx context.Context, env callEnv, req *reliantv1.HttpRe
 		}
 		return nil
 	}
+	// checkPolicy is the credential's own host rule, when it has one: the
+	// pin above says "the host the call started at", this says "a host the
+	// credential may go to", and both must hold on every hop.
+	checkPolicy := func(u *url.URL) error {
+		if hp, ok := cred.(HostPolicy); ok {
+			return hp.AllowsURL(u)
+		}
+		return nil
+	}
 	r2 := &http.Client{Transport: r.client.Transport, CheckRedirect: func(next *http.Request, via []*http.Request) error {
 		if opts.redirects == manifest.RedirectsReturn {
 			return http.ErrUseLastResponse
@@ -342,6 +351,9 @@ func (r *Runner) request(ctx context.Context, env callEnv, req *reliantv1.HttpRe
 			return fmt.Errorf("redirect refused: %w", err)
 		}
 		if err := checkPinned(next.URL); err != nil {
+			return fmt.Errorf("redirect refused: %w", err)
+		}
+		if err := checkPolicy(next.URL); err != nil {
 			return fmt.Errorf("redirect refused: %w", err)
 		}
 		return nil
@@ -427,6 +439,9 @@ func (r *Runner) request(ctx context.Context, env callEnv, req *reliantv1.HttpRe
 				return nil, fmt.Errorf("pagination link refused: %w", err)
 			}
 			if err := checkPinned(next); err != nil {
+				return nil, fmt.Errorf("pagination link refused: %w", err)
+			}
+			if err := checkPolicy(next); err != nil {
 				return nil, fmt.Errorf("pagination link refused: %w", err)
 			}
 			followed = next

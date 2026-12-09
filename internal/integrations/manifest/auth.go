@@ -375,6 +375,14 @@ func validateConnection(conn *reliantv1.ConnectionSpec, trust Trust) (allowed ma
 			return nil, false, fmt.Errorf("allow_any_public_host takes no base_url, connection_params or probe")
 		}
 	}
+	if conn.GetRequiresAllowedHosts() {
+		if !conn.GetAllowAnyPublicHost() {
+			return nil, false, fmt.Errorf("requires_allowed_hosts is only valid with allow_any_public_host: other integrations are held to their manifest's hosts")
+		}
+		if !hasPastedCredential(conn) {
+			return nil, false, fmt.Errorf("requires_allowed_hosts needs an api_key or basic connection.auth method")
+		}
+	}
 	if u := conn.GetUse(); u != nil {
 		if err := validateConnectionUse(u, conn); err != nil {
 			return nil, false, err
@@ -738,4 +746,15 @@ func checkOneOf(name, value string, allowed []string) error {
 		list = strings.Join(quoted[:n-1], ", ") + " or " + quoted[n-1]
 	}
 	return fmt.Errorf("%s %q must be %s", name, value, list)
+}
+
+// hasPastedCredential reports whether conn declares an api_key or basic
+// method, the kinds whose connection carries a pinned host list.
+func hasPastedCredential(conn *reliantv1.ConnectionSpec) bool {
+	for _, a := range conn.GetAuth() {
+		if k := AuthKind(a); k == AuthAPIKey || k == AuthBasic {
+			return true
+		}
+	}
+	return false
 }

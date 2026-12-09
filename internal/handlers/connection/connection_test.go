@@ -345,6 +345,9 @@ func (f *connectionFixture) createKey(t *testing.T, user, integration, name stri
 	resp, err := f.svc.CreateApiKeyConnection(asConnUser(user), connect.NewRequest(&reliantv1.CreateApiKeyConnectionRequest{
 		IntegrationId: integration, Name: name, Kind: reliantv1.ApiKeyConnectionKind_API_KEY_CONNECTION_KIND_API_KEY,
 		Fields: map[string]string{"api_key": "sk-secret-value-123"},
+		// The generic HTTP integration saves a key only with the hosts it
+		// may be sent to.
+		AllowedHosts: map[bool][]string{true: {"api.example.com"}}[integration == "http"],
 	}))
 	require.NoError(t, err)
 	return resp.Msg.Connection
@@ -466,13 +469,13 @@ func TestConnectionService_ErrorCodes(t *testing.T) {
 
 	_, err := f.svc.CreateApiKeyConnection(alice, connect.NewRequest(&reliantv1.CreateApiKeyConnectionRequest{
 		IntegrationId: "http", Name: "work", Kind: reliantv1.ApiKeyConnectionKind_API_KEY_CONNECTION_KIND_API_KEY,
-		Fields: map[string]string{"api_key": "k"},
+		Fields: map[string]string{"api_key": "k"}, AllowedHosts: []string{"api.example.com"},
 	}))
 	requireConnectCode(t, err, connect.CodeAlreadyExists)
 
 	_, err = f.svc.CreateApiKeyConnection(alice, connect.NewRequest(&reliantv1.CreateApiKeyConnectionRequest{
 		IntegrationId: "http", Name: "other", Kind: reliantv1.ApiKeyConnectionKind_API_KEY_CONNECTION_KIND_API_KEY,
-		Fields: map[string]string{},
+		Fields: map[string]string{}, AllowedHosts: []string{"api.example.com"},
 	}))
 	requireConnectCode(t, err, connect.CodeInvalidArgument)
 
@@ -533,6 +536,44 @@ func TestConnectionService_ListIntegrationsShowsUnavailableWithReason(t *testing
 	require.True(t, gh.Methods[2].Available)
 	require.Equal(t, "Personal access token", gh.Methods[2].FieldLabels["api_key"])
 	require.NotNil(t, byID["http"], "the generic HTTP integration takes saved credentials too")
+	require.True(t, byID["http"].RequiresAllowedHosts, "and says its key needs hosts")
+	require.False(t, gh.RequiresAllowedHosts)
+}
+
+// The generic HTTP integration saves a key only with the hosts it may be sent
+// to; the connection read back carries them and the grants access mode. Any
+// other integration refuses hosts.
+func TestConnectionService_CreateApiKeyRequiresAllowedHostsForHTTP(t *testing.T) {
+	f := newConnectionFixture(t)
+	alice := asConnUser("alice")
+	req := func(integration string, hosts ...string) *connect.Request[reliantv1.CreateApiKeyConnectionRequest] {
+		return connect.NewRequest(&reliantv1.CreateApiKeyConnectionRequest{
+			IntegrationId: integration, Name: "n-" + integration, Kind: reliantv1.ApiKeyConnectionKind_API_KEY_CONNECTION_KIND_API_KEY,
+			Fields: map[string]string{"api_key": "sk-secret-value-123"}, AllowedHosts: hosts,
+		})
+	}
+
+	_, err := f.svc.CreateApiKeyConnection(alice, req("http"))
+	requireConnectCode(t, err, connect.CodeInvalidArgument)
+	_, err = f.svc.CreateApiKeyConnection(alice, req("http", "https://api.example.com/v1"))
+	requireConnectCode(t, err, connect.CodeInvalidArgument)
+	_, err = f.svc.CreateApiKeyConnection(alice, req("github", "api.example.com"))
+	requireConnectCode(t, err, connect.CodeInvalidArgument)
+
+	resp, err := f.svc.CreateApiKeyConnection(alice, req("http", "API.example.com.", "b.example.com"))
+	require.NoError(t, err)
+	require.Equal(t, []string{"api.example.com", "b.example.com"}, resp.Msg.Connection.AllowedHosts)
+	require.Equal(t, reliantv1.ConnectionAccessMode_CONNECTION_ACCESS_MODE_GRANTS, resp.Msg.Connection.AccessMode)
+
+	got, err := f.svc.GetConnection(alice, connect.NewRequest(&reliantv1.GetConnectionRequest{Id: resp.Msg.Connection.Id}))
+	require.NoError(t, err)
+	require.Equal(t, []string{"api.example.com", "b.example.com"}, got.Msg.Connection.AllowedHosts)
+	require.Equal(t, reliantv1.ConnectionAccessMode_CONNECTION_ACCESS_MODE_GRANTS, got.Msg.Connection.AccessMode)
+
+	plain, err := f.svc.CreateApiKeyConnection(alice, req("github"))
+	require.NoError(t, err)
+	require.Empty(t, plain.Msg.Connection.AllowedHosts)
+	require.Equal(t, reliantv1.ConnectionAccessMode_CONNECTION_ACCESS_MODE_OWNER, plain.Msg.Connection.AccessMode)
 }
 
 func TestConnectionService_DefaultRenameDeleteEvents(t *testing.T) {
@@ -594,7 +635,7 @@ func TestConnectionService_OrgConnectionAdministrationIsHumanOnly(t *testing.T) 
 	create := func(ctx context.Context, name string) (*connect.Response[reliantv1.CreateApiKeyConnectionResponse], error) {
 		return f.svc.CreateApiKeyConnection(ctx, connect.NewRequest(&reliantv1.CreateApiKeyConnectionRequest{
 			IntegrationId: "http", Name: name, Kind: reliantv1.ApiKeyConnectionKind_API_KEY_CONNECTION_KIND_API_KEY,
-			Fields: map[string]string{"api_key": "sk-org-secret-1"}, OwnerOrgId: &org,
+			Fields: map[string]string{"api_key": "sk-org-secret-1"}, OwnerOrgId: &org, AllowedHosts: []string{"api.example.com"},
 		}))
 	}
 	for _, c := range []auth.Credential{auth.CredentialAccessToken, auth.CredentialOAuthClient, auth.CredentialUnknown} {

@@ -31,7 +31,7 @@ func (s *Service) ListIntegrations(ctx context.Context, req *connect.Request[rel
 	}
 	out := []*reliantv1.Integration{}
 	for _, i := range integrations {
-		in := &reliantv1.Integration{Id: i.ID, DisplayName: i.DisplayName, ConnectsThrough: i.ConnectsThrough, RequiredScopes: i.RequiredScopes}
+		in := &reliantv1.Integration{Id: i.ID, DisplayName: i.DisplayName, ConnectsThrough: i.ConnectsThrough, RequiredScopes: i.RequiredScopes, RequiresAllowedHosts: i.RequiresAllowedHosts}
 		for _, m := range i.Methods {
 			in.Methods = append(in.Methods, &reliantv1.IntegrationAuthMethod{
 				Kind: connectionrpc.AuthKind(m.Kind), Available: m.Available,
