@@ -83,6 +83,9 @@ func runRoot(ctx context.Context, deps Deps, root rootSpec) error {
 	}
 	runenv.Configure(cfg.GetRuntime().GetEnvironment())
 	gitcredentialclient.SetProcessCallerSubject(policy.gitCallerSubject)
+	if policy.gitCallerSubject != "" {
+		gitcredentialclient.WarnIfCallerSecretUnusable(slog.Default(), root.Configs.ServerProcessConfig.GetControlPlane().GetGitUserTokenCallerSecret())
+	}
 	// A dev signer (AUTH_DEV_JWT_SECRET) outside the dev tier is refused with
 	// the config, before the process binds a port or migrates. NewAPISettings
 	// and every validator refuse it again.

@@ -3,6 +3,8 @@ package gitcredentialclient
 import (
 	"errors"
 	"fmt"
+	"log/slog"
+	"strings"
 	"sync/atomic"
 	"time"
 
@@ -76,4 +78,18 @@ func (c *Client) userTokenCallerHeaders() (map[string]string, error) {
 		return nil, err
 	}
 	return map[string]string{UserTokenCallerHeader: assertion}, nil
+}
+
+// WarnIfCallerSecretUnusable logs, once at boot and without the value, that
+// GIT_USER_TOKEN_CALLER_SECRET is set but too short to sign with, so no
+// assertion will be sent. Unset is the normal state and says nothing. It
+// reports whether it warned.
+func WarnIfCallerSecretUnusable(logger *slog.Logger, secret string) bool {
+	secret = strings.TrimSpace(secret)
+	if secret == "" || len(secret) >= UserTokenCallerSecretMinLen {
+		return false
+	}
+	logger.Warn("GIT_USER_TOKEN_CALLER_SECRET is set but shorter than 32 bytes: no caller assertion will be sent on git user-token fetches",
+		"min_bytes", UserTokenCallerSecretMinLen, "got_bytes", len(secret))
+	return true
 }

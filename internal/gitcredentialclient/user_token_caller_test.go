@@ -1,8 +1,10 @@
 package gitcredentialclient_test
 
 import (
+	"bytes"
 	"context"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -105,4 +107,31 @@ func TestMintInstallationToken_CarriesNoUserTokenAssertion(t *testing.T) {
 func TestSignUserTokenCallerAssertion_RefusesAShortSecret(t *testing.T) {
 	_, err := gitcredentialclient.SignUserTokenCallerAssertion("short", "reliant-api", time.Now())
 	assert.ErrorIs(t, err, gitcredentialclient.ErrUserTokenCallerSecret)
+}
+
+func TestWarnIfCallerSecretUnusable(t *testing.T) {
+	const short = "short-but-set-secret-value"
+	cases := map[string]struct {
+		secret string
+		warn   bool
+	}{
+		"unset":                 {"", false},
+		"whitespace only":       {"  \n", false},
+		"set but too short":     {short, true},
+		"short with a newline":  {short + "\n", true},
+		"exactly 32 bytes":      {"0123456789abcdef0123456789abcdef", false},
+		"32 bytes plus newline": {"0123456789abcdef0123456789abcdef\n", false},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			var buf bytes.Buffer
+			got := gitcredentialclient.WarnIfCallerSecretUnusable(slog.New(slog.NewTextHandler(&buf, nil)), tc.secret)
+			assert.Equal(t, tc.warn, got)
+			assert.Equal(t, tc.warn, buf.Len() > 0)
+			if tc.warn {
+				assert.Contains(t, buf.String(), "GIT_USER_TOKEN_CALLER_SECRET")
+				assert.NotContains(t, buf.String(), short, "the value is never logged")
+			}
+		})
+	}
 }
