@@ -26,7 +26,7 @@ func TestMaskSecretValue(t *testing.T) {
 		{"short is fully masked", "abc123", secretMaskPrefix},
 		{"eleven chars is fully masked", "01234567890", secretMaskPrefix},
 		{"twelve chars shows the last four", "0123456789ab", secretMaskPrefix + "89ab"},
-		{"long token shows the last four", "ghp_abcdefghijklmnopqrstuvwxyz0123456789", secretMaskPrefix + "6789"},
+		{"long token shows the last four", "example-test-value-0123456789", secretMaskPrefix + "6789"},
 		{"multibyte value masks by character", "ключ-секрет-12345", secretMaskPrefix + "2345"},
 		{"braced reference is shown", "${GITHUB_TOKEN}", "${GITHUB_TOKEN}"},
 		{"bare reference is shown", "$GITHUB_TOKEN", "$GITHUB_TOKEN"},

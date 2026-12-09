@@ -86,6 +86,22 @@ describe("the header's one status line", () => {
     expect(line.detail).toMatch(/invoice overdue/);
   });
 
+  it("keeps an awake app's rollout failure visible when its database sleeps", () => {
+    const line = envHeadline(
+      env({ observed: { state: "failed" }, driftDetail: "New application revision failed its health check" }),
+      status([
+        { name: "web", declared_run_state: "running", observed_state: "ready" },
+        { name: "db", tier: "database", declared_run_state: "running", observed_state: "suspended", suspend_reason: "sleeping" },
+      ]),
+      NOW
+    );
+    expect(line).toEqual({
+      tone: "problem",
+      text: "Couldn't finish rolling out",
+      detail: "New application revision failed its health check",
+    });
+  });
+
   it("says nothing is released yet before the first release", () => {
     expect(envHeadline(env({ release: "" }), undefined, NOW).text).toBe("Nothing released yet");
   });

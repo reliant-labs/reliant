@@ -22,7 +22,7 @@ const (
 	// secretMaskPrefix starts every masked value. No real credential begins with
 	// it, so a write carrying it is either the placeholder of a value that is
 	// still stored or a mistake, never a new secret.
-	secretMaskPrefix = "••••••••"
+	secretMaskPrefix = "••••••••" // #nosec G101 -- Display placeholder, not a credential.
 	// secretMaskTail is how many trailing characters a long enough value shows.
 	secretMaskTail = 4
 	// secretMaskMinLen is the shortest value that shows its tail: showing four
