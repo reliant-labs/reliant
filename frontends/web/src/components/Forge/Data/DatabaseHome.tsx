@@ -12,6 +12,10 @@
  *   status     GetManagedDatabase's phase (databaseStatus-model.ts): the
  *              operator's word on whether it is serving. Coming soon from a
  *              control plane that does not answer it.
+ *   asleep /   GetManagedDatabase's suspend_reason (else GetStatus's): the
+ *   held       platform's sleep, which wakes when its app or a query needs it
+ *              (Wake now wakes it sooner), or an owner's stop or billing hold,
+ *              which only a person lifts. Above the facts, in words.
  *   backups    GetManagedDatabase's backup report (Backups/): the restorable
  *              window, the next and recent base backups, archiving. Coming
  *              soon from a control plane that does not answer it. Restoring
@@ -27,11 +31,13 @@
  */
 
 import { useMemo, type ReactNode } from "react";
-import { Database } from "lucide-react";
+import { Database, Moon, PauseCircle, Sunrise } from "lucide-react";
 
+import Button from "@/components/forge-ui/button";
 import Link from "@/components/forge-ui/link";
 import Status, { type StatusTone } from "@/components/forge-ui/status";
 import Tag from "@/components/forge-ui/tag";
+import { useWakeEnvironment } from "@/hooks/forge-queries";
 import { cn } from "@/lib/utils";
 import type { ObsScope, Workload } from "@/services/controlPlane/observability/types";
 import { RANGE_LABELS, type RangePreset } from "@/services/controlPlane/observability/window";
@@ -42,9 +48,12 @@ import { formatBytes, formatCores } from "../Observability/format";
 import { UPlotChart } from "../Observability/charts/UPlotChart";
 import { useAppLiveState, useWorkloadUsage } from "../LiveState/useAppLiveState";
 import { containerFigures, databasesOf, verdictStatus } from "../Services/servicesModel";
+import { useObsReadOnly } from "../Observability/obsReadOnly";
+import { refusalText } from "../orgAuthority";
+import { DATABASE_WAKING, databaseHoldOf, databasesBeingWoken, wakeOutcomeText, type DatabaseHold } from "../runStateVocabulary";
 import { BackupsPanel } from "./Backups/BackupsPanel";
 import { BackupsSummary } from "./Backups/BackupsSummary";
-import { databaseLiveStatus } from "./databaseStatus-model";
+import { databaseHold, databaseLiveStatus } from "./databaseStatus-model";
 import { useManagedDatabase, type ManagedDatabaseState } from "./useManagedDatabase";
 
 const RANGE: RangePreset = "24h";
@@ -55,6 +64,10 @@ interface DatabaseEntry {
   envId: string | undefined;
   verdict: { tone: StatusTone; label: string };
   reason: string;
+  /** Asleep or held, as the deploy ledger observed it (GetStatus); null while it runs. */
+  hold: DatabaseHold | null;
+  /** An app of its environment waits for it to wake (WaitingForDatabase names it). */
+  waking: boolean;
   /** The CNPG instances, when ListWorkloads reports them under the database's name. */
   instances: Workload | null;
 }
@@ -76,6 +89,8 @@ export function databaseEntries(
         envId: envs.find((candidate) => candidate.name === envName)?.id,
         verdict: { tone: verdict.tone, label: verdict.label === "Live" ? "Provisioned" : verdict.label },
         reason: deployment.verdict_reason ?? "",
+        hold: databaseHoldOf(deployment),
+        waking: databasesBeingWoken([...(hosted.get(envName)?.values() ?? [])]).has(deployment.name ?? ""),
         instances: workloads.find((w) => w.workload === deployment.name && w.envName === envName) ?? null,
       };
     })
@@ -130,6 +145,11 @@ function DatabaseCard({
 }) {
   const database = useManagedDatabase({ orgId, project: app, environment: entry.envName, database: entry.name });
   const unreported = [...(database.state === "ready" ? [] : ["live status", "backups"]), "size", "connections"];
+  // GetManagedDatabase's word, else the deploy ledger's (the same observation, from GetStatus).
+  const reported = (database.state === "ready" ? databaseHold(database.database) : null) ?? entry.hold;
+  // Still reported asleep while an app that reads it waits for its wake.
+  const hold = reported?.kind === "asleep" && entry.waking ? DATABASE_WAKING : reported;
+  const envId = (database.state === "ready" ? database.database.environmentId : "") || entry.envId || "";
   return (
     <div className="rounded-xl border border-border bg-surface p-4" data-testid={`data-database-${entry.envName}-${entry.name}`}>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
@@ -145,12 +165,13 @@ function DatabaseCard({
           </Link>
         )}
       </div>
+      {hold && <DatabaseHoldNote hold={hold} envId={envId} envName={entry.envName} />}
       <dl className="mt-4 grid grid-cols-2 gap-x-6 gap-y-4 lg:grid-cols-5">
         <Fact label="Deploy" title={entry.reason || "The deploy created it and keeps it in step with the release."}>
           <Status tone={entry.verdict.tone} label={entry.verdict.label} />
         </Fact>
         <Fact label="Live status">
-          <LiveStatus database={database} />
+          <LiveStatus database={database} waking={hold?.kind === "waking"} />
         </Fact>
         <Fact label="Backups">
           <BackupsSummary database={database} />
@@ -192,6 +213,57 @@ function DatabaseCard({
   );
 }
 
+/**
+ * Why no instance runs, and what ends it. Asleep offers Wake now (the
+ * environment's wake, which covers its databases); waking needs nothing; held
+ * offers nothing, since a wake never lifts an owner's stop or a billing hold,
+ * and says what does.
+ */
+function DatabaseHoldNote({ hold, envId, envName }: { hold: DatabaseHold; envId: string; envName: string }) {
+  const wake = useWakeEnvironment(envId);
+  const lock = useObsReadOnly();
+  const asleep = hold.kind === "asleep";
+  return (
+    <div className="mt-3 rounded-md border border-border/60 bg-surface-sunken px-3 py-2" data-testid="database-hold" data-kind={hold.kind}>
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+        {hold.kind === "asleep" ? (
+          <Moon className="size-4 shrink-0 text-ink-muted" aria-hidden="true" />
+        ) : hold.kind === "waking" ? (
+          <Sunrise className="size-4 shrink-0 text-ink-muted" aria-hidden="true" />
+        ) : (
+          <PauseCircle className="size-4 shrink-0 text-ink-muted" aria-hidden="true" />
+        )}
+        <p className="min-w-0 flex-1 text-ui text-ink">{hold.line}</p>
+        {asleep && envId !== "" && (
+          <Button
+            variant="outline"
+            size="sm"
+            leftIcon={<Sunrise className="h-3.5 w-3.5" />}
+            loading={wake.isPending}
+            disabled={lock.readOnly || wake.isPending}
+            title={lock.readOnly ? lock.reason : `Wake ${envName} now, this database included (about a minute)`}
+            onClick={() => wake.mutate()}
+            data-testid="database-wake"
+          >
+            Wake now
+          </Button>
+        )}
+      </div>
+      <p className="mt-1 text-meta text-ink-muted">{hold.detail}</p>
+      {wake.isError && (
+        <p role="alert" className="mt-1 text-meta text-ink" data-testid="database-wake-refused">
+          Couldn&apos;t wake {envName}: {refusalText(wake.error, `Waking ${envName} needs access to it.`)}
+        </p>
+      )}
+      {wake.isSuccess && (
+        <p role="status" className="mt-1 text-meta text-ink-muted" data-testid="database-wake-requested">
+          {wakeOutcomeText(envName, wake.data)}
+        </p>
+      )}
+    </div>
+  );
+}
+
 /** CPU and memory of the database's instances: the latest figure and its trend over the window (GetWorkload). */
 function InstanceFigures({ workload, envId, orgId, app }: { workload: Workload; envId: string | undefined; orgId: string | null; app: string }) {
   const scope = useMemo<ObsScope | null>(() => (orgId && envId ? { orgId, projectId: app, envIds: [envId], filters: [] } : null), [orgId, app, envId]);
@@ -224,7 +296,14 @@ function InstanceFigures({ workload, envId, orgId, app }: { workload: Workload; 
 }
 
 /** The operator's word on the database (GetManagedDatabase's phase); Coming soon where the control plane does not say. */
-function LiveStatus({ database }: { database: ManagedDatabaseState }) {
+function LiveStatus({ database, waking }: { database: ManagedDatabaseState; waking: boolean }) {
+  if (waking) {
+    return (
+      <span title={DATABASE_WAKING.line} data-testid="database-live-status">
+        <Status tone="neutral" label={DATABASE_WAKING.status} busy />
+      </span>
+    );
+  }
   if (database.state === "loading") return <span className="inline-block h-4 w-16 animate-pulse rounded-md bg-surface-sunken motion-reduce:animate-none" aria-label="Loading the live status" />;
   if (database.state === "error") return <span className="text-ink-muted" title={database.error.message}>Couldn&apos;t read it</span>;
   if (database.state !== "ready") return <ComingSoon />;

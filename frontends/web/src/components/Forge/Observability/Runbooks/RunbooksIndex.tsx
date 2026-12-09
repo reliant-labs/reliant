@@ -184,6 +184,8 @@ function AllPages({ scope, search, onSearch, hrefs, onNew }: RunbooksIndexProps)
     <div className="space-y-4" data-testid="runbooks-index" data-mode="all">
       {bar}
       {body}
+      {hosted.isFetchNextPageError && <p role="alert">More runbooks could not be loaded. Try again.</p>}
+      {hosted.hasNextPage && <Button onClick={() => void hosted.fetchNextPage()} disabled={hosted.isFetchingNextPage}>{hosted.isFetchNextPageError ? "Retry loading runbooks" : "Load more runbooks"}</Button>}
       {!repo.available && (
         <p className="text-meta text-ink-muted" data-testid="runbooks-repo-note">
           These are the project&apos;s hosted pages. Pages in the repo (<code className="font-mono">docs/runbooks/</code>) show here too once releases

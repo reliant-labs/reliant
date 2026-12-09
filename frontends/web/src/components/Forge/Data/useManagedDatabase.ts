@@ -18,6 +18,7 @@
 import { useMemo } from "react";
 import { Code, ConnectError } from "@connectrpc/connect";
 
+import { DeploySuspendReason } from "@/gen/controlplane/controlplane/v1/deploy_pb";
 import type { ManagedDatabase } from "@/gen/controlplane/services/deploy/v1/deploy_pb";
 import { useGetManagedDatabase } from "@/hooks/controlplane/deploy-service-hooks_gen";
 import { orgRequest } from "@/lib/orgScope";
@@ -45,7 +46,10 @@ export function useManagedDatabase({ orgId, project, environment, database }: Ma
   const read = useGetManagedDatabase(orgRequest({ project, environment, database }, orgId), {
     enabled: !!orgId && project !== "" && environment !== "" && database !== "",
     staleTime: 60_000,
-    refetchInterval: 5 * 60_000,
+    // A sleeping database wakes in about a minute once anything needs it, so
+    // while it reports its sleep the card asks again sooner. A hold (an
+    // owner's stop, billing) lasts until a person acts: the usual pace.
+    refetchInterval: (query) => (query.state.data?.database?.suspendReason === DeploySuspendReason.SLEEPING ? 20_000 : 5 * 60_000),
   });
   const db = read.data?.database;
   const backups = useMemo(() => (db ? backupsView(db) : null), [db]);

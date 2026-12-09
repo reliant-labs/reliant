@@ -46,6 +46,7 @@ export interface FakePage {
 export interface FakeOptions {
   /** The reader holds runbooks:review: ListOrgMemberGrants answers it in `grantable` (undefined: the list is refused). */
   canReview?: boolean;
+  pageSize?: number;
 }
 
 let seq = 0;
@@ -130,17 +131,22 @@ export function runbooksFake(initial: FakePage[], opts: FakeOptions = {}) {
     return rev;
   };
 
+  const paginate = <T,>(items: T[], token?: string) => {
+    const start = Number(token || 0);
+    const end = start + (opts.pageSize ?? items.length);
+    return { items: items.slice(start, end), nextPageToken: end < items.length ? String(end) : "" };
+  };
+
   const handlers: MockHandlers = {
     "RunbooksService.ListPages": (req: unknown) => {
-      const r = req as { kind?: RunbookKind; trust?: RunbookTrust; text?: string };
+      const r = req as { kind?: RunbookKind; trust?: RunbookTrust; text?: string; pageToken?: string };
       calls.push({ rpc: "ListPages", req: r as Record<string, unknown> });
       const text = r.text?.toLowerCase();
-      return {
-        pages: live()
-          .filter((p) => (r.kind === undefined || p.kind === r.kind) && (r.trust === undefined || current(p).trust === r.trust))
-          .filter((p) => !text || p.name.includes(text) || p.description.toLowerCase().includes(text))
-          .map((p) => wirePage(p, current(p), false)),
-      };
+      const page = paginate(live()
+        .filter((p) => (r.kind === undefined || p.kind === r.kind) && (r.trust === undefined || current(p).trust === r.trust))
+        .filter((p) => !text || p.name.includes(text) || p.description.toLowerCase().includes(text))
+        .map((p) => wirePage(p, current(p), false)), r.pageToken);
+      return { pages: page.items, nextPageToken: page.nextPageToken };
     },
     "RunbooksService.GetPage": (req: unknown) => {
       const r = req as { name: string; revisionId?: string };
@@ -151,9 +157,11 @@ export function runbooksFake(initial: FakePage[], opts: FakeOptions = {}) {
       return { page: wirePage(p, rev) };
     },
     "RunbooksService.ListRevisions": (req: unknown) => {
-      const r = req as { name: string };
+      const r = req as { name: string; pageToken?: string };
+      calls.push({ rpc: "ListRevisions", req: r as Record<string, unknown> });
       const p = find(r.name);
-      return { revisions: [...p.revisions].reverse().map((rev) => ({ ...rev, pageId: p.id })) };
+      const page = paginate([...p.revisions].reverse().map((rev) => ({ ...rev, pageId: p.id })), r.pageToken);
+      return { revisions: page.items, nextPageToken: page.nextPageToken };
     },
     "RunbooksService.PutPage": (req: unknown) => {
       const r = req as { content: string; baseRevisionId: string; message: string };

@@ -45,6 +45,7 @@ export interface RunbookHistoryProps {
   revisions: RunbookRevision[] | undefined;
   loading: boolean;
   error: boolean;
+  hasNextPage?: boolean;
   /** The page's current revision id. */
   currentId: string;
   /** The revision on screen (an earlier one being read, else the current). */
@@ -54,7 +55,7 @@ export interface RunbookHistoryProps {
   onRevert?: (revision: RunbookRevision) => void;
 }
 
-export function RunbookHistory({ revisions, loading, error, currentId, shownId, onRead, onRevert }: RunbookHistoryProps) {
+export function RunbookHistory({ revisions, loading, error, hasNextPage, currentId, shownId, onRead, onRevert }: RunbookHistoryProps) {
   const [comparing, setComparing] = useState<string | null>(null);
   if (loading) return <ObsLoadingRows rows={3} testId="runbook-history-loading" />;
   if (error || !revisions) return <p className="px-4 py-3 text-xs text-danger-ink">The history didn&apos;t load.</p>;
@@ -64,7 +65,8 @@ export function RunbookHistory({ revisions, loading, error, currentId, shownId, 
       {revisions.map((rev, i) => {
         const previous = revisions[i + 1];
         const current = rev.id === currentId;
-        const lines = comparing === rev.id ? diffDocuments(previous?.content ?? "", rev.content) : null;
+        const predecessorLoaded = !!previous || (!hasNextPage && rev.number === 1);
+        const lines = comparing === rev.id && predecessorLoaded ? diffDocuments(previous?.content ?? "", rev.content) : null;
         const counts = previous ? diffCounts(diffDocuments(previous.content, rev.content)) : null;
         const reverted = rev.revertedFromRevisionId ? revisions.find((r) => r.id === rev.revertedFromRevisionId) : undefined;
         return (
@@ -109,6 +111,7 @@ export function RunbookHistory({ revisions, loading, error, currentId, shownId, 
                 </Button>
               )}
             </div>
+            {comparing === rev.id && !predecessorLoaded && <p>Load more history to compare with the preceding revision.</p>}
             {lines && <DiffView lines={lines} testId={`runbook-revision-changes-${rev.number}`} />}
           </li>
         );

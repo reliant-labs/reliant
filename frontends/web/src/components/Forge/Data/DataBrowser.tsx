@@ -39,7 +39,7 @@ import { appDataTargets, identityDataLinksEnabled, parseAppDataSubject } from ".
 import Link from "@/components/forge-ui/link";
 import { ProjectEmptyCtaRow } from "@/components/EmptyState/ProjectEmptyCta";
 import { DeployWithAgentButton } from "@/components/Forge/Observability/AskReliant/AskReliant";
-import { DataDenied, DataError, DataLoading, DataNote } from "./DataStates";
+import { DataDenied, DataError, DataLoading, DataNote, DataWaking } from "./DataStates";
 import { patchSearch, type DataSearch } from "./dataUrl-model";
 import { RowPage } from "./RowPage";
 import { TableRail } from "./TableRail";
@@ -217,9 +217,13 @@ function ReaderDataBrowser({ env, search, onNavigate, href }: DataBrowserProps) 
           </aside>
           <div className="min-w-0">
             {!describe.data ? (
-              <Card padding="none">
-                <DataLoading rows={8} testId="data-describe-loading" label={`Reading ${selected.name}'s tables`} />
-              </Card>
+              describe.failureReason && dataBrowserErrorKind(describe.failureReason) === "waking" ? (
+                <DataWaking failure={describe.failureReason} subject={`the ${selected.name} database`} testId="data-describe-waking" />
+              ) : (
+                <Card padding="none">
+                  <DataLoading rows={8} testId="data-describe-loading" label={`Reading ${selected.name}'s tables`} />
+                </Card>
+              )
             ) : tables.length === 0 ? (
               <DataNote testId="data-no-tables" title={`Nothing in ${selected.name} is readable`}>
                 <p>The read-only role can SELECT no table or view here. Forge grants it every table but the ones marked forge:secret.</p>

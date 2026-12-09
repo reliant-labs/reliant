@@ -36,7 +36,15 @@ import { MlGatedView } from "@/components/Forge/Ml/MlRoute";
 const PROD = "shop.prod.support-assistant";
 const STAGING = "shop.staging.support-assistant";
 
-type Answer = "recorded" | "empty" | "not-entitled";
+type Answer = "recorded" | "empty" | "not-entitled" | "older-server";
+
+/** The recorded answer as a control plane before per-service verdicts sends it: no checks, detail, time or evidence. */
+function olderServer(json: unknown): JsonValue {
+  const copy = structuredClone(json) as { service: Record<string, unknown>; revisions: Record<string, unknown>[] };
+  for (const k of ["checks", "verdict", "verdictDetail", "verdictCheckedAt", "verdictEvidence"]) delete copy.service[k];
+  for (const r of copy.revisions) for (const k of ["checks", "verdict", "verdictDetail"]) delete r[k];
+  return copy as unknown as JsonValue;
+}
 
 function transportFor(answer: Answer): Transport {
   const refuse = () => {
@@ -50,7 +58,7 @@ function transportFor(answer: Answer): Transport {
     // unimplemented, as on a real control plane.
     service(MlEarlyAccessService, {
       listMlInferenceServices: () => (answer === "not-entitled" ? refuse() : answer === "empty" ? {} : fromJson(ListMlInferenceServicesResponseSchema, listJson as unknown as JsonValue)),
-      getMlInferenceService: () => fromJson(GetMlInferenceServiceResponseSchema, serviceJson as unknown as JsonValue),
+      getMlInferenceService: () => fromJson(GetMlInferenceServiceResponseSchema, answer === "older-server" ? olderServer(serviceJson) : (serviceJson as unknown as JsonValue)),
     });
   });
 }
@@ -86,8 +94,12 @@ describe("ML Inference on real ledger and vLLM data", () => {
     expect(prod).toHaveTextContent("25%");
     expect(prod).toHaveTextContent("0.2");
     expect(prod).toHaveTextContent("no SLO");
-    expect(prod).toHaveTextContent("Not checked");
+    // Every inference check passed, but the env's promotion had no request telemetry: not proven, never a pass.
+    expect(prod).toHaveTextContent("Not proven");
+    expect(prod).toHaveTextContent("Inference checks: 6 pass");
     const staging = within(table).getByTestId(`ml-inference-services-table-row-${STAGING}`);
+    expect(staging).toHaveTextContent("Not checked");
+    expect(staging).not.toHaveTextContent("Inference checks");
     expect(within(staging).getAllByText("not collected").length).toBeGreaterThanOrEqual(6);
     expect(staging).not.toHaveTextContent("n/a");
     noNumbersInvented(table);
@@ -107,6 +119,29 @@ describe("ML Inference on real ledger and vLLM data", () => {
     expect(kpis).toHaveTextContent("cost not collected");
     noNumbersInvented(kpis);
     expect(screen.getByTestId("ml-inference-tabs")).toBeInTheDocument();
+  });
+
+  it("service: the control plane's verdict with its six inference checks, not proven though every check passed", async () => {
+    mount("inference", [PROD]);
+    const health = await screen.findByTestId("ml-inference-release-health");
+    expect(health).toHaveTextContent("Not proven");
+    expect(health).toHaveTextContent("prod promotion of v2");
+    expect(health).toHaveTextContent("no request telemetry");
+    const rows = within(within(health).getByTestId("ml-inference-checks")).getAllByTestId(/^ml-inference-checks-row-/);
+    expect(rows.map((r) => r.dataset.testid)).toEqual(
+      ["inference_ttft", "inference_itl", "inference_e2e_latency", "inference_error_rate", "inference_throughput", "inference_kv_cache"].map((c) => `ml-inference-checks-row-${c}`),
+    );
+    expect(rows[0]).toHaveTextContent(/TTFT p95.*Pass195 ms195 ms≤ 293 ms/);
+    noNumbersInvented(health);
+  });
+
+  it("service from an older control plane: the verdict says not checked, and no checks table, never an error", async () => {
+    mount("inference", [PROD], "older-server");
+    const health = await screen.findByTestId("ml-inference-release-health");
+    expect(health).toHaveTextContent("Not checked");
+    expect(health).toHaveTextContent("No release-health check has judged");
+    expect(within(health).queryByTestId("ml-inference-checks")).toBeNull();
+    expect(screen.queryByTestId("ml-error")).toBeNull();
   });
 
   it("service: the revisions tab lists the live release", async () => {

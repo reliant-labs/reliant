@@ -117,7 +117,7 @@ function PageBody({ scope, name, revisionId, hrefs, onRevision, onArchived, page
   const [editing, setEditing] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
-  const [reverting, setReverting] = useState<RunbookRevision | null>(null);
+  const [reverting, setReverting] = useState<{ target: RunbookRevision; baseRevisionId: string } | null>(null);
   const [archiving, setArchiving] = useState(false);
   const [reviewDenied, setReviewDenied] = useState<string | null>(null);
 
@@ -155,8 +155,8 @@ function PageBody({ scope, name, revisionId, hrefs, onRevision, onArchived, page
 
   const onRevert = () => {
     if (!scope.orgId || !reverting) return;
-    const target = reverting;
-    revert.mutate(revertPageRequest(scope.orgId, scope.projectId, { name, revisionId: target.id, baseRevisionId: currentId, message: `Revert to #${target.number}` }), {
+    const { target, baseRevisionId } = reverting;
+    revert.mutate(revertPageRequest(scope.orgId, scope.projectId, { name, revisionId: target.id, baseRevisionId, message: `Revert to #${target.number}` }), {
       onSuccess: () => {
         setReverting(null);
         setNotice(`Reverted to revision #${target.number}${target.trust === "reviewed" ? ", with its review" : ""}.`);
@@ -311,10 +311,13 @@ function PageBody({ scope, name, revisionId, hrefs, onRevision, onArchived, page
                 loading={revisions.isLoading}
                 error={!!revisions.error && !revisions.data}
                 currentId={currentId}
+                hasNextPage={revisions.hasNextPage}
                 shownId={shown?.id ?? ""}
                 onRead={(id) => onRevision(id === currentId ? undefined : id)}
-                onRevert={archived || readOnly ? undefined : setReverting}
+                onRevert={archived || readOnly || !currentId ? undefined : (target) => setReverting({ target, baseRevisionId: currentId })}
               />
+              {revisions.isFetchNextPageError && <p role="alert">More history could not be loaded. Try again.</p>}
+              {revisions.hasNextPage && <Button onClick={() => void revisions.fetchNextPage()} disabled={revisions.isFetchingNextPage}>{revisions.isFetchNextPageError ? "Retry loading history" : "Load more history"}</Button>}
             </Card>
           )}
         </div>
@@ -326,9 +329,9 @@ function PageBody({ scope, name, revisionId, hrefs, onRevision, onArchived, page
         onConfirm={onRevert}
         loading={revert.isPending}
         variant="warning"
-        title={`Revert ${page.name} to revision #${reverting?.number ?? ""}?`}
+        title={`Revert ${page.name} to revision #${reverting?.target.number ?? ""}?`}
         description={
-          reverting?.trust === "reviewed"
+          reverting?.target.trust === "reviewed"
             ? "This writes a new revision with that content. It was reviewed, so the new revision carries its review."
             : "This writes a new revision with that content. It was not reviewed, so the page becomes unreviewed."
         }

@@ -401,6 +401,8 @@ type WorkerChatDeps struct {
 	Projects projectaccess.Service
 	// Updates writes the chat's refetch signals and publishes them to the hubs.
 	Updates chatupdates.Service
+	// Writer appends chat notices through the transactional message writer.
+	Writer messagewrite.Service
 }
 
 // NewWorkerChat builds the chat service the run tools act through, as the
@@ -412,6 +414,7 @@ func NewWorkerChat(d WorkerChatDeps) (*WorkerChat, error) {
 		Logger:           d.Logger,
 		Config:           d.Config,
 		Repo:             rowreads.WithRepo(d.DB),
+		Writer:           d.Writer,
 		TriggerReads:     store.NewTriggerEventExtStore(d.DB.ORM()),
 		Chats:            chataccess.NewFromORM(d.DB.ORM()),
 		Projects:         d.Projects,

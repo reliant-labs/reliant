@@ -16,7 +16,7 @@
 import { Code, ConnectError } from "@connectrpc/connect";
 
 import { useListOrgMemberGrants } from "@/hooks/controlplane/access-token-service-hooks_gen";
-import { useGetPage, useListPages, useListRevisions, useResolvePages } from "@/hooks/controlplane/runbooks-service-hooks_gen";
+import { useGetPage, useListPagesInfinite, useListRevisionsInfinite, useResolvePages } from "@/hooks/controlplane/runbooks-service-hooks_gen";
 import { obsRetry, obsRetryDelay } from "@/services/controlPlane/observability/errors";
 import {
   getPageRequest,
@@ -48,9 +48,9 @@ const READ = { staleTime: 30_000, retry: runbooksRetry, retryDelay: obsRetryDela
 
 /** The project's hosted index, narrowed by kind, trust and text. */
 export function useRunbookIndex(scope: RunbookScope, filters: RunbookListFilters, enabled = true) {
-  return useListPages(listPagesRequest(scope.orgId ?? "", scope.projectId, filters), {
+  return useListPagesInfinite(listPagesRequest(scope.orgId ?? "", scope.projectId, filters), {
     ...READ,
-    select: toRunbookList,
+    select: (data) => ({ pages: data.pages.flatMap((page) => toRunbookList(page).pages), nextPageToken: data.pages.at(-1)?.nextPageToken ?? "" }),
     enabled: !!scope.orgId && enabled,
   });
 }
@@ -79,9 +79,9 @@ export function useRunbook(scope: RunbookScope, name: string, revisionId?: strin
 
 /** A page's history, newest first, with each revision's content. */
 export function useRunbookRevisions(scope: RunbookScope, name: string, enabled = true) {
-  return useListRevisions(listRevisionsRequest(scope.orgId ?? "", scope.projectId, name), {
+  return useListRevisionsInfinite(listRevisionsRequest(scope.orgId ?? "", scope.projectId, name), {
     ...READ,
-    select: toRunbookRevisions,
+    select: (data) => data.pages.flatMap(toRunbookRevisions),
     enabled: !!scope.orgId && !!name && enabled,
   });
 }

@@ -821,6 +821,7 @@ existing workflow requires its `id` (returned by `create_workflow`, or listed by
 | `string.trimPrefix(string) -> string` | Remove prefix from string | `nodes.run.stdout.trimPrefix("Error: ")` |
 | `string.trimSuffix(string) -> string` | Remove suffix from string | `nodes.run.stdout.trimSuffix("\n")` |
 | `untrustedJson(dyn[, int]) -> string` | Outside data as compact JSON that is safe to quote in a prompt: every string treated as untrustedText, keys sorted, lists and nesting bounded, and <, > and & escaped so a value cannot close the tag it sits in | `untrustedJson(inputs.alerts[0].labels)` |
+| `untrustedMarkdown(string[, int]) -> string` | A multi-line document (a runbook page, a README) kept as markdown so it can be quoted in a prompt between tags: lines, backticks and code fences kept, control and invisible characters dropped, angle brackets neutralized so it cannot spell a tag or close the one it sits in, at most 8000 runes (or the given length) | `untrustedMarkdown(nodes.page.stdout, 4000)` |
 | `untrustedText(string[, int]) -> string` | Text an outside party can write (an error message, an alert label, a webhook body) as one plain line: control and invisible characters dropped, backticks neutralized, at most 400 runes (or the given length). Use it on every such value before it goes into a prompt | `untrustedText(trigger.payload.body.title, 120)` |
 
 ### Common patterns

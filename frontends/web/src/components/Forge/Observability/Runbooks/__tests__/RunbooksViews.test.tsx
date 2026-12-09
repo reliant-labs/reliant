@@ -46,7 +46,7 @@ afterEach(() => {
 function mount(fake: ReturnType<typeof runbooksFake>, ui: React.ReactElement) {
   setTransport(mockTransport(fake.handlers));
   const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
-  return render(<QueryClientProvider client={client}>{ui}</QueryClientProvider>);
+  return { ...render(<QueryClientProvider client={client}>{ui}</QueryClientProvider>), client };
 }
 
 function IndexHarness({ initial = {}, env = "all" }: { initial?: RunbooksSearch; env?: string }) {
@@ -61,6 +61,18 @@ const paymentsNotes = () =>
 const orders = () => fakePage("services/orders", RunbookKind.SERVICE, { binds: { alerts: [], services: ["orders"], issues: [], envs: [] } });
 
 describe("the index", () => {
+  it("accumulates token-linked pages and stops at exhaustion", async () => {
+    const user = userEvent.setup();
+    const fake = runbooksFake([orders(), errorRate()], { pageSize: 1 });
+    mount(fake, <IndexHarness />);
+    await screen.findByTestId("runbook-row-services/orders");
+    expect(screen.queryByTestId("runbook-row-alerts/error-rate")).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Load more runbooks" }));
+    await screen.findByTestId("runbook-row-alerts/error-rate");
+    expect(screen.getByTestId("runbook-row-services/orders")).toBeInTheDocument();
+    expect(fake.calls.filter((c) => c.rpc === "ListPages").at(-1)!.req).toMatchObject({ pageToken: "1" });
+    expect(screen.queryByRole("button", { name: "Load more runbooks" })).toBeNull();
+  });
   it("groups hosted pages by kind, each row with its bindings, store, trust and last revision", async () => {
     mount(runbooksFake([paymentsNotes(), orders(), errorRate()]), <IndexHarness />);
     await screen.findByTestId("runbooks-groups");
@@ -110,8 +122,8 @@ describe("the index", () => {
 function view(fake: ReturnType<typeof runbooksFake>, name: string, over: Partial<React.ComponentProps<typeof RunbookView>> = {}) {
   const onArchived = vi.fn();
   const onRevision = vi.fn();
-  mount(fake, <RunbookView scope={SCOPE} name={name} hrefs={HREFS} onRevision={onRevision} onBack={() => undefined} onArchived={onArchived} {...over} />);
-  return { onArchived, onRevision };
+  const { client } = mount(fake, <RunbookView scope={SCOPE} name={name} hrefs={HREFS} onRevision={onRevision} onBack={() => undefined} onArchived={onArchived} {...over} />);
+  return { onArchived, onRevision, client };
 }
 
 describe("a page", () => {
@@ -217,6 +229,42 @@ describe("a page", () => {
     expect(await screen.findByTestId("runbook-notice")).toHaveTextContent("Reverted to revision #1, with its review.");
     expect(fake.calls.find((c) => c.rpc === "RevertPage")!.req).toMatchObject({ revisionId: "rev-alerts/error-rate-1", baseRevisionId: "rev-alerts/error-rate-2" });
     expect(onRevision).toHaveBeenCalledWith(undefined);
+  });
+
+  it("reads and reverts a second-page revision without inventing an unloaded diff", async () => {
+    const user = userEvent.setup();
+    const fake = runbooksFake([errorRate()], { pageSize: 1 });
+    fake.saveBehind("alerts/error-rate", "# New content");
+    const { onRevision } = view(fake, "alerts/error-rate");
+    await user.click(await screen.findByTestId("runbook-revision-diff-2"));
+    expect(screen.getByText(/Load more history to compare/)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Load more history" }));
+    await screen.findByTestId("runbook-revision-1");
+    expect(screen.getByTestId("runbook-revision-2")).toBeInTheDocument();
+    expect(fake.calls.filter((c) => c.rpc === "ListRevisions").at(-1)!.req).toMatchObject({ pageToken: "1" });
+    expect(screen.queryByRole("button", { name: "Load more history" })).toBeNull();
+    await user.click(screen.getByTestId("runbook-revision-read-1"));
+    expect(onRevision).toHaveBeenCalledWith("rev-alerts/error-rate-1");
+    await user.click(screen.getByTestId("runbook-revision-revert-1"));
+    await user.click(screen.getByRole("button", { name: "Revert" }));
+    expect(await screen.findByTestId("runbook-notice")).toHaveTextContent("Reverted to revision #1");
+  });
+
+  it("keeps the confirmation base when the live cache refreshes", async () => {
+    const user = userEvent.setup();
+    const fake = runbooksFake([errorRate()]);
+    fake.saveBehind("alerts/error-rate", "# Revision two");
+    const { client } = view(fake, "alerts/error-rate");
+    await user.click(await screen.findByTestId("runbook-revision-revert-1"));
+    const third = fake.saveBehind("alerts/error-rate", "# Revision three");
+    await client.refetchQueries();
+    await screen.findByTestId("runbook-revision-3");
+    expect(client.getQueryCache().getAll().some((q) => JSON.stringify(q.state.data, (_, value: unknown) => typeof value === "bigint" ? String(value) : value)?.includes(third.id))).toBe(true);
+    await user.click(screen.getByRole("button", { name: "Revert" }));
+    expect(await screen.findByTestId("runbook-action-error")).toHaveTextContent("nothing was reverted");
+    expect(fake.calls.find((c) => c.rpc === "RevertPage")!.req).toMatchObject({ baseRevisionId: "rev-alerts/error-rate-2" });
+    expect(fake.pages.get("alerts/error-rate")!.revisions).toHaveLength(3);
+    expect(fake.pages.get("alerts/error-rate")!.revisions.at(-1)!.id).toBe(third.id);
   });
 
   it("archives with a note", async () => {

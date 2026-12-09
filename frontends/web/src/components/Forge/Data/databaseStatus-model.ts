@@ -11,6 +11,9 @@ import { timestampDate } from "@bufbuild/protobuf/wkt";
 
 import { ManagedDatabasePhase, type ManagedDatabase } from "@/gen/controlplane/services/deploy/v1/deploy_pb";
 import { formatAbsoluteTime } from "@/lib/relativeTime";
+import { suspendReasonOf } from "@/services/forge/cloudEnvs";
+
+import { databaseHoldFor, type DatabaseHold } from "../runStateVocabulary";
 
 export interface DatabaseLiveStatus {
   tone: "success" | "warning" | "danger" | "neutral";
@@ -30,7 +33,21 @@ const PHASES: Record<ManagedDatabasePhase, Omit<DatabaseLiveStatus, "detail">> =
   [ManagedDatabasePhase.DELETING]: { tone: "neutral", label: "Deleting", busy: true },
 };
 
+/**
+ * Why the database runs no instance (its suspend_reason), or null while it
+ * runs and from a control plane that predates the field. Asleep is the
+ * platform's sleep, which wakes by itself; held is an owner's stop or billing,
+ * which only a person ends.
+ */
+export function databaseHold(db: ManagedDatabase): DatabaseHold | null {
+  return databaseHoldFor(suspendReasonOf(db.suspendReason));
+}
+
 export function databaseLiveStatus(db: ManagedDatabase): DatabaseLiveStatus {
+  // The phase stays what it was while no instance runs (READY over a
+  // hibernated database), so the suspension speaks instead.
+  const hold = databaseHold(db);
+  if (hold) return { tone: "neutral", label: hold.status, busy: false, detail: `${hold.line} ${hold.detail}` };
   const phase = PHASES[db.phase] ?? PHASES[ManagedDatabasePhase.UNSPECIFIED];
   const facts: string[] = [];
   if (db.message) facts.push(db.message);

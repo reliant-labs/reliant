@@ -159,6 +159,13 @@ export const ERROR_REASONS = [
   "bad_page_token",
   "not_previewable",
   "too_large",
+  // ── control-plane: a sleeping managed database (internal/appdb errors.go) ──
+  /** The read found the database asleep and woke it; retry once it is up (Unavailable, with Retry-After). */
+  "database_waking",
+  /** An owner's stop or a billing hold keeps the database down; nothing was woken and retrying does not help. */
+  "database_held",
+  /** A background read (a dashboard panel) of a sleeping database, which it never wakes. */
+  "database_asleep",
   // ── control-plane: git credentials (internal/gitcredential; reliant token_git.go) ──
   /** No git provider account is connected for the user. */
   "git_credential_not_connected",

@@ -19,6 +19,7 @@ import { emptying, failing, refining } from "../../overlay";
 import type { FixturePack } from "../../transport";
 import { consoleScenarioHandlers } from "../handlers/console";
 import { databaseOverlays } from "./databases";
+import { databaseSleepOverlays } from "./databaseSleep";
 import { keyValueStoreOverlays } from "./keyValueStores";
 import { DEMO_PROJECT } from "../handlers/scope";
 import { sleepOverlays } from "./sleep";
@@ -68,6 +69,8 @@ export const consoleOverlays = {
   ...sleepOverlays,
   // shop's managed Postgres on the Data page's database cards (./databases.ts).
   ...databaseOverlays,
+  // shop's staging database asleep, waking and held (./databaseSleep.ts).
+  ...databaseSleepOverlays,
   // shop's managed key-value stores beside it (./keyValueStores.ts).
   ...keyValueStoreOverlays,
 } satisfies Record<string, FixturePack | readonly FixturePack[]>;

@@ -46,20 +46,33 @@ func oncallAlertItem() map[string]any {
 type oncallCtx struct {
 	item map[string]any
 	node map[string]any
+	// nodes are more node outputs (the runbook steps'), over the defaults.
+	nodes map[string]any
 }
 
-func (c oncallCtx) eval(t *testing.T, expr string) string {
+func (c oncallCtx) evalAny(t *testing.T, expr string) any {
 	t.Helper()
+	nodes := map[string]any{
+		"issue_detail":  c.node,
+		"created":       map[string]any{"is_error": false, "data": map[string]any{"number": int64(914)}},
+		"runbook_brief": map[string]any{"section": "", "names": ""},
+	}
+	for k, v := range c.nodes {
+		nodes[k] = v
+	}
 	ctx := &wfcel.EdgeEvalContext{
-		Nodes: map[string]any{
-			"issue_detail": c.node,
-			"created":      map[string]any{"is_error": false, "data": map[string]any{"number": int64(914)}},
-		},
-		Inputs: map[string]any{"group_key": "g", "max_investigations": int64(5)},
+		Nodes:  nodes,
+		Inputs: map[string]any{"group_key": "g", "max_investigations": int64(5), "triage_label": "agent:triage"},
 		Iter:   &model.IterContext{Item: c.item},
 	}
 	v, err := wfcel.EvaluateTemplate(expr, ctx)
 	require.NoError(t, err, expr)
+	return v
+}
+
+func (c oncallCtx) eval(t *testing.T, expr string) string {
+	t.Helper()
+	v := c.evalAny(t, expr)
 	s, ok := v.(string)
 	require.True(t, ok, "template did not render a string: %T", v)
 	return s
