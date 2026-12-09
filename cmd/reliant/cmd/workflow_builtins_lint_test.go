@@ -19,6 +19,7 @@ import (
 var lintCleanBuiltins = map[string]bool{
 	"autopilot-oncall":          true,
 	"autopilot-runbook-ingest":  true,
+	"autopilot-runbook-upkeep":  true,
 	"autopilot-security-review": true,
 	"build-workflow":            true,
 	"fix-flaky-test":            true,
