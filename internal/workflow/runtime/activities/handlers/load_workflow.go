@@ -22,6 +22,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/preset"
 	"github.com/reliant-labs/reliant/internal/telemetry"
 	"github.com/reliant-labs/reliant/internal/workflow/builtin"
+	"github.com/reliant-labs/reliant/internal/workflow/closuredigest"
 	"github.com/reliant-labs/reliant/internal/workflow/runtime/activities/types"
 	"github.com/reliant-labs/reliant/internal/workflow/runtime/schema"
 	"github.com/reliant-labs/reliant/internal/workflow/validation"
@@ -102,6 +103,9 @@ type loadedWorkflow struct {
 	// run's workflow source.
 	Source      workflowref.Source
 	ContentHash string
+	// Resolved is the resolution this was loaded from: its YAML is the exact
+	// buffer that was parsed into Workflow and hashed into ContentHash.
+	Resolved *workflowref.Resolved
 }
 
 // Execute loads a workflow definition from DB (or embedded builtins) and returns both raw YAML and validated JSON.
@@ -210,6 +214,7 @@ func (a *LoadWorkflowActivity) describeWorkflowSource(ctx context.Context, input
 	// (Workflow.approval): recorded here, read by the API when one is
 	// decided (Reliant Engine §4.4).
 	src.ApprovalDecider = loaded.Workflow.GetApproval().GetDecider()
+	src.Root.ClosureDigest = a.closureDigest(ctx, input, wfCtx, loaded)
 	if wfCtx.catalogPin == "" {
 		return src, nil
 	}
@@ -230,6 +235,40 @@ func (a *LoadWorkflowActivity) describeWorkflowSource(ctx context.Context, input
 		src.Kind, src.DaemonID, src.Repos = db.RunSourceMachine, catalog.DaemonID, catalog.RepoStates
 	}
 	return src, nil
+}
+
+// closureDigest is the digest of the root and every workflow it runs, or ""
+// when it cannot be computed (closuredigest.Compute says why, and it is
+// logged). Like the rest of the record it is best-effort: a run that needs a
+// digest it does not have is refused where it is used.
+func (a *LoadWorkflowActivity) closureDigest(ctx context.Context, input LoadWorkflowInput, wfCtx *workflowContext, loaded *loadedWorkflow) string {
+	var store workflowsource.Store
+	if a.repo != nil {
+		store = a.repo
+	}
+	load := closuredigest.StoreLoader(store, wfCtx.sourceOptions())
+	if wfCtx.catalogPin == "" || wfCtx.projectID == "" {
+		// Only a pin freezes the children for the run's life (and only for a
+		// project); a digest of definitions that can still change would not
+		// be true of the run.
+		inner := load
+		load = func(ctx context.Context, ref string) (*workflowref.Resolved, error) {
+			if parsed, err := workflowref.Parse(ref); err == nil && parsed.Kind == workflowref.Builtin {
+				return inner(ctx, ref)
+			}
+			return nil, closuredigest.ErrUnfrozen
+		}
+	}
+	digest, reason, err := closuredigest.Compute(ctx, loaded.Resolved, load)
+	switch {
+	case err != nil:
+		logging.WarnContext(ctx, "could not compute the run's closure digest",
+			"workflow_name", input.WorkflowName, "catalog_pin", wfCtx.catalogPin, "error", err)
+	case digest == "":
+		logging.InfoContext(ctx, "the run's workflow has no closure digest",
+			"workflow_name", input.WorkflowName, "catalog_pin", wfCtx.catalogPin, "reason", reason)
+	}
+	return digest
 }
 
 // workflowContext holds the resolved context needed for workflow loading
@@ -375,7 +414,7 @@ func (a *LoadWorkflowActivity) loadWorkflowByNameWithRaw(ctx context.Context, wo
 	hasTemplates := bytes.Contains(resolved.YAML, []byte("{{"))
 	contentHash := cfg.DefinitionHash(resolved.YAML)
 	if resolved.Source == workflowref.SourceBuiltin {
-		return resolved.YAML, &loadedWorkflow{Workflow: resolved.Workflow, HasTemplates: hasTemplates, Source: resolved.Source, ContentHash: contentHash}, nil
+		return resolved.YAML, &loadedWorkflow{Workflow: resolved.Workflow, HasTemplates: hasTemplates, Source: resolved.Source, ContentHash: contentHash, Resolved: resolved}, nil
 	}
 
 	// Re-marshal to YAML for template resolution
@@ -383,7 +422,7 @@ func (a *LoadWorkflowActivity) loadWorkflowByNameWithRaw(ctx context.Context, wo
 	if err != nil {
 		return nil, nil, fmt.Errorf("failed to marshal workflow to YAML: %w", err)
 	}
-	loaded := &loadedWorkflow{Workflow: resolved.Workflow, HasTemplates: hasTemplates, Source: resolved.Source, ContentHash: contentHash}
+	loaded := &loadedWorkflow{Workflow: resolved.Workflow, HasTemplates: hasTemplates, Source: resolved.Source, ContentHash: contentHash, Resolved: resolved}
 	if resolved.Source == workflowref.SourceProject {
 		loaded.ProjectDefinition = &types.ProjectDefinition{
 			Path: workflowref.ProjectRelative(resolved.Path), ContentHash: contentHash,
