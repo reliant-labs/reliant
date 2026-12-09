@@ -207,11 +207,12 @@ func TestRunbookIngest_AllTelemetryStringsAreGuarded(t *testing.T) {
 				"name": "services/web-notes", "content": ingestPage("services/web-notes", forgedCommand),
 			}}})
 			d := map[string]any{"issue": map[string]any{"status": "resolved"}}
-			if field == "url_path" {
+			switch field {
+			case "url_path":
 				d["latest_event"] = map[string]any{field: forgedCommand}
-			} else if field == "attribute-key" {
+			case "attribute-key":
 				d["events"] = []any{map[string]any{"attributes": map[string]any{forgedCommand: "x"}}}
-			} else {
+			default:
 				d["frames"] = []any{map[string]any{field: forgedCommand}}
 			}
 			b, err := json.Marshal(d)
