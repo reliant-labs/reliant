@@ -162,3 +162,145 @@ func TestCRMSyncTemplate(t *testing.T) {
 	visit(doc["nodes"].([]any))
 	assert.Equal(t, 7, actions, "statuses, members, create, statuses again, call, read, write")
 }
+
+// seedNodes decodes a seed's top-level nodes by id.
+func seedNodes(t *testing.T, key string) (gtm.DefaultWorkflowTemplate, map[string]map[string]any) {
+	t.Helper()
+	var seed gtm.DefaultWorkflowTemplate
+	for _, d := range gtm.DefaultWorkflowTemplates() {
+		if d.Key == key {
+			seed = d
+		}
+	}
+	require.Equal(t, key, seed.Key)
+	var doc struct {
+		Nodes []map[string]any `yaml:"nodes"`
+	}
+	require.NoError(t, yaml.Unmarshal([]byte(seed.Definition), &doc))
+	nodes := map[string]map[string]any{}
+	for _, n := range doc.Nodes {
+		nodes[n["id"].(string)] = n
+	}
+	return seed, nodes
+}
+
+// agentTools is an agent node's tools list, checked to be the restricted
+// loop (exactly those tools, nothing loadable).
+func agentTools(t *testing.T, node map[string]any) []string {
+	t.Helper()
+	require.Equal(t, "builtin://autopilot-agent", node["ref"], node["id"])
+	args := node["args"].(map[string]any)
+	var out []string
+	for _, tool := range args["tools"].([]any) {
+		out = append(out, tool.(string))
+	}
+	return out
+}
+
+func boundParams(node map[string]any, tool string) map[string]any {
+	params, _ := node["args"].(map[string]any)["tool_params"].(map[string]any)
+	bound, _ := params[tool].(map[string]any)
+	return bound
+}
+
+// A person approves every outward action: only the follow-up sender names
+// the send tool (behind its approval card), and no seed asks for a
+// person's act it cannot take.
+func TestDefaultWorkflowTemplatesSendOnlyInFollowUpSender(t *testing.T) {
+	for _, d := range gtm.DefaultWorkflowTemplates() {
+		if d.Key == "follow-up-sender" {
+			continue
+		}
+		assert.NotContains(t, d.Definition, "send_gtm_email", d.Key)
+	}
+}
+
+// The founder digest reads GTM with read tools only and posts to Slack only
+// the digest, only when a channel is set.
+func TestFounderRemindersTemplate(t *testing.T) {
+	seed, nodes := seedNodes(t, "founder-reminders")
+	assert.False(t, seed.NeedsMachine)
+	assert.Equal(t, []string{"get_gtm_campaign_brief", "list_gtm_campaigns", "list_gtm_campaign_steps", "list_gtm_calendar", "list_gtm_strategies"}, agentTools(t, nodes["digest"]))
+	post := nodes["post"]
+	assert.Equal(t, "slack/message.post@1", post["uses"])
+	assert.Contains(t, post["condition"], "inputs.slack_channel != ''")
+	assert.Contains(t, post["with"].(map[string]any)["text"], "nodes.digest.response.text")
+	actions := 0
+	for _, n := range nodes {
+		if n["type"] == "action" {
+			actions++
+		}
+	}
+	assert.Equal(t, 1, actions, "the Slack post is its only action")
+	assert.Contains(t, seed.Definition, "Read-only digest: nothing was approved, scheduled, published or sent.")
+}
+
+// Drafter v2: the drafting agent cannot save; the workflow checks the drafts
+// (em dash, emoji, hashtag, an email's contact and subject, claims) and
+// redrafts once; the saving agent can only create items, in REVIEW.
+func TestDrafterTemplate(t *testing.T) {
+	seed, nodes := seedNodes(t, "drafter")
+	assert.Equal(t, int32(2), seed.Version, "a SEED row of v1 is refreshed")
+	for _, id := range []string{"draft", "redraft"} {
+		for _, tool := range agentTools(t, nodes[id]) {
+			assert.False(t, strings.HasPrefix(tool, "save_") || strings.HasPrefix(tool, "update_") || strings.HasPrefix(tool, "send_"), "%s may not write: %s", id, tool)
+		}
+	}
+	assert.Equal(t, []string{"save_gtm_item", "update_gtm_campaign_step"}, agentTools(t, nodes["save"]))
+	assert.Equal(t, map[string]any{"id": "", "status": "REVIEW"}, boundParams(nodes["save"], "save_gtm_item"))
+	checks := nodes["check"]["outputs"].(map[string]any)["results"].(string)
+	for _, s := range []string{"'—'", "an emoji", "inputs.hashtag_channels", "'COLD_OUTREACH'", "claims_checked"} {
+		assert.Contains(t, checks, s)
+	}
+	assert.Contains(t, nodes["select"]["outputs"].(map[string]any)["drafts"], "inputs.channel_keys", "the workflow, not the model, keeps the channels asked for")
+	assert.Contains(t, nodes["redraft"]["condition"], "size(r.violations) > 0")
+	assert.Equal(t, nodes["redraft"]["condition"], nodes["recheck"]["condition"])
+}
+
+// Fundraising research: the web step has only websearch and fetch and never
+// the private brief; every quote is checked against the page fetched with
+// no redirect; records join no campaign.
+func TestFundraisingResearchTemplate(t *testing.T) {
+	seed, nodes := seedNodes(t, "fundraising-research")
+	assert.Equal(t, []string{"websearch", "fetch"}, agentTools(t, nodes["research"]))
+	research := nodes["research"]["thread"].(map[string]any)["inject"].(map[string]any)["content"].(string)
+	assert.NotContains(t, research, "brief")
+	verify := nodes["verify"]["inline"].(map[string]any)["nodes"].([]any)
+	fetch := verify[0].(map[string]any)
+	assert.Equal(t, "http/request@1", fetch["uses"])
+	assert.NotContains(t, fetch, "connection")
+	assert.Equal(t, false, fetch["with"].(map[string]any)["follow_redirects"])
+	assert.Contains(t, verify[1].(map[string]any)["outputs"].(map[string]any)["valid"], "page.contains(quote)")
+	assert.Equal(t, []string{"get_gtm_campaign_brief", "list_gtm_prospects", "save_gtm_prospect"}, agentTools(t, nodes["record"]))
+	assert.Equal(t, map[string]any{"campaign_id": ""}, boundParams(nodes["record"], "save_gtm_prospect"))
+	assert.Contains(t, seed.Definition, "segment fundraising")
+	assert.NotContains(t, seed.Definition, "triggers:", "run by hand")
+}
+
+// Fundraising review saves only a DRAFT calendar item of format OTHER, and
+// reports nothing from a partial read.
+func TestFundraisingReviewTemplate(t *testing.T) {
+	seed, nodes := seedNodes(t, "fundraising-review")
+	assert.Equal(t, []string{"get_gtm_campaign_brief", "list_gtm_prospects", "list_gtm_calendar", "save_gtm_item"}, agentTools(t, nodes["review"]))
+	assert.Equal(t, map[string]any{"id": "", "status": "DRAFT", "format": "OTHER"}, boundParams(nodes["review"], "save_gtm_item"))
+	assert.Contains(t, seed.Definition, "nodes.review.response.complete == true")
+	assert.Contains(t, seed.Definition, "segment fundraising")
+}
+
+// Growth review: analytics in, one review item in REVIEW out, the mode asked
+// of the founder asynchronously, last week's answer read by its key.
+func TestGrowthReviewTemplate(t *testing.T) {
+	seed, nodes := seedNodes(t, "growth-review")
+	assert.Equal(t, []string{"get_gtm_campaign_brief", "read_product_analytics", "list_gtm_calendar", "save_gtm_item"}, agentTools(t, nodes["review"]))
+	assert.Equal(t, map[string]any{"id": "", "status": "REVIEW", "format": "OTHER"}, boundParams(nodes["review"], "save_gtm_item"))
+	for _, id := range []string{"last_week", "ask"} {
+		assert.Equal(t, "ask_question", nodes[id]["type"])
+		args := nodes[id]["args"].(map[string]any)
+		assert.Equal(t, true, args["async"], id)
+		assert.True(t, strings.HasPrefix(args["key"].(string), "gtm-growth-review:{{ inputs.campaign_id }}:"), id)
+	}
+	assert.Equal(t, "get", nodes["last_week"]["args"].(map[string]any)["mode"])
+	for _, s := range []string{"Fix:", "Activation:", "Retention:", "Market:", "Sell:", "Build:", "Small numbers", "Hysteresis"} {
+		assert.Contains(t, seed.Definition, s)
+	}
+}
