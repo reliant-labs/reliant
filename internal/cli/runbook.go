@@ -1,0 +1,429 @@
+package cli
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"strings"
+	"text/tabwriter"
+
+	"github.com/spf13/cobra"
+
+	"github.com/reliant-labs/forge/internal/cli/cmdutil"
+	"github.com/reliant-labs/forge/internal/cliutil"
+	"github.com/reliant-labs/forge/internal/runbookgen"
+	"github.com/reliant-labs/forge/pkg/runbook"
+)
+
+// `forge runbook` reads a project's runbook pages: what to do when something
+// goes wrong, bound to the alerts, services and issues it applies to. The
+// page format and the binding query are pkg/runbook; the design is
+// docs/proposals/runbooks.md. Today every verb reads the repo store
+// (docs/runbooks/ and the legacy docs/runbook.md) and needs no account; each
+// page and match carries its store, so hosted pages can join the same
+// documents.
+//
+// The --json documents are a contract (semver at major 1): fields are only
+// ever added.
+func newRunbookCmd() *cobra.Command {
+	cmd := &cobra.Command{
+		Use:   "runbook",
+		Short: "Read the project's runbook pages: what to do when an alert fires or a service fails",
+		Long: `Read the project's runbook pages: markdown pages with YAML frontmatter that
+say what to do when something goes wrong, each bound to the alerts, services
+and issues it applies to.
+
+Pages live in docs/runbooks/ (one file per page). forge generate writes a
+default set there: alerts/<id>_gen.md per built-in alert, services/<name>_gen.md
+per service and frontend, dependencies/<name>_gen.md per dependency. A project's
+older docs/runbook.md is read as one unbound page named "runbook"; 'runbook adopt'
+splits it into pages.
+
+How to write and bind a page: 'forge skill load observability/runbooks'.`,
+	}
+	cmd.AddCommand(newRunbookListCmd())
+	cmd.AddCommand(newRunbookIndexCmd())
+	cmd.AddCommand(newRunbookShowCmd())
+	cmd.AddCommand(newRunbookResolveCmd())
+	cmd.AddCommand(newRunbookAdoptCmd())
+	return cmdutil.StrictGroup(cmd)
+}
+
+// runbookRoot is the project the runbook verbs read: the nearest forge.yaml,
+// or the working directory (-C) for a repo that is not a forge project.
+func runbookRoot() (string, error) {
+	if root, err := cmdutil.FindProjectRoot(); err != nil || root != "" {
+		return root, err
+	}
+	return cmdutil.ResolutionRoot()
+}
+
+// loadRunbooks reads the project's pages.
+func loadRunbooks() (string, []runbook.Page, []runbook.Problem, error) {
+	root, err := runbookRoot()
+	if err != nil {
+		return "", nil, nil, err
+	}
+	pages, problems, err := runbook.LoadRepo(root)
+	if problems == nil {
+		problems = []runbook.Problem{}
+	}
+	return root, pages, problems, err
+}
+
+// runbookSummary is a page without its body, as the list documents carry it.
+type runbookSummary struct {
+	Name        string        `json:"name"`
+	Description string        `json:"description"`
+	Kind        runbook.Kind  `json:"kind"`
+	Binds       runbook.Binds `json:"binds"`
+	Links       []string      `json:"links"`
+	Store       runbook.Store `json:"store"`
+	Path        string        `json:"path,omitempty"`
+	Generated   bool          `json:"generated"`
+	Legacy      bool          `json:"legacy,omitempty"`
+}
+
+func summarize(p runbook.Page) runbookSummary {
+	links := p.AllLinks()
+	if links == nil {
+		links = []string{}
+	}
+	return runbookSummary{Name: p.Name, Description: p.Description, Kind: p.Kind, Binds: p.Binds, Links: links,
+		Store: p.Store, Path: p.Path, Generated: p.Generated, Legacy: p.Legacy}
+}
+
+func summaries(pages []runbook.Page) []runbookSummary {
+	out := make([]runbookSummary, 0, len(pages))
+	for _, p := range pages {
+		out = append(out, summarize(p))
+	}
+	return out
+}
+
+func writeRunbookJSON(w io.Writer, v any) error {
+	enc := json.NewEncoder(w)
+	enc.SetIndent("", "  ")
+	return enc.Encode(v)
+}
+
+// writeRunbookProblems names the files that could not be indexed, on stderr
+// beside a human view.
+func writeRunbookProblems(w io.Writer, problems []runbook.Problem) {
+	for _, p := range problems {
+		_, _ = fmt.Fprintf(w, "warning: %s: %s\n", p.Path, p.Message)
+	}
+}
+
+// bindsText is a page's bindings on one line ("alerts=error-rate envs=prod").
+func bindsText(b runbook.Binds) string {
+	var parts []string
+	for _, kv := range []struct {
+		key  string
+		vals []string
+	}{{"alerts", b.Alerts}, {"services", b.Services}, {"issues", b.Issues}, {"envs", b.Envs}} {
+		if len(kv.vals) > 0 {
+			parts = append(parts, kv.key+"="+strings.Join(kv.vals, ","))
+		}
+	}
+	if len(parts) == 0 {
+		return "-"
+	}
+	return strings.Join(parts, " ")
+}
+
+func newRunbookListCmd() *cobra.Command {
+	var (
+		jsonOut bool
+		kind    string
+	)
+	cmd := &cobra.Command{
+		Use:   "list",
+		Short: "List the project's runbook pages, one per line",
+		Args:  cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			if kind != "" && !runbook.Kind(kind).Valid() {
+				return cliutil.UserErr(cmdutil.Name()+" runbook list", fmt.Sprintf("--kind %q is not a page kind", kind), "",
+					"use one of: alert, service, dependency, page")
+			}
+			_, pages, problems, err := loadRunbooks()
+			if err != nil {
+				return err
+			}
+			if kind != "" {
+				var kept []runbook.Page
+				for _, p := range pages {
+					if p.Kind == runbook.Kind(kind) {
+						kept = append(kept, p)
+					}
+				}
+				pages = kept
+			}
+			if jsonOut {
+				return writeRunbookJSON(cmd.OutOrStdout(), struct {
+					Pages    []runbookSummary  `json:"pages"`
+					Problems []runbook.Problem `json:"problems"`
+				}{summaries(pages), problems})
+			}
+			writeRunbookProblems(cmd.ErrOrStderr(), problems)
+			if len(pages) == 0 {
+				_, _ = fmt.Fprintf(cmd.OutOrStdout(), "No runbook pages in %s/. forge generate writes the default set for a project with observability on.\n", runbook.Dir)
+				return nil
+			}
+			w := tabwriter.NewWriter(cmd.OutOrStdout(), 0, 4, 2, ' ', 0)
+			_, _ = fmt.Fprintln(w, "NAME\tKIND\tSTORE\tPATH\tBINDS")
+			for _, p := range pages {
+				_, _ = fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\n", p.Name, p.Kind, p.Store, p.Path, bindsText(p.Binds))
+			}
+			return w.Flush()
+		},
+	}
+	cmd.Flags().BoolVar(&jsonOut, "json", false, "Output JSON: {pages, problems}")
+	cmd.Flags().StringVar(&kind, "kind", "", "Only pages of this kind: alert, service, dependency or page")
+	return cmd
+}
+
+func newRunbookIndexCmd() *cobra.Command {
+	var jsonOut bool
+	cmd := &cobra.Command{
+		Use:   "index",
+		Short: "Print the runbook index: every page by kind, with its description and bindings",
+		Long: `Print the runbook index: every page grouped by kind, with its one-line
+description and its bindings. It is what to read first, to decide which page to
+open. The index is computed from the pages each time; it is never a file.`,
+		Args: cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			_, pages, problems, err := loadRunbooks()
+			if err != nil {
+				return err
+			}
+			type group struct {
+				Kind  runbook.Kind     `json:"kind"`
+				Pages []runbookSummary `json:"pages"`
+			}
+			groups := []group{}
+			for _, k := range runbook.Kinds() {
+				g := group{Kind: k, Pages: []runbookSummary{}}
+				for _, p := range pages {
+					if p.Kind == k {
+						g.Pages = append(g.Pages, summarize(p))
+					}
+				}
+				if len(g.Pages) > 0 {
+					groups = append(groups, g)
+				}
+			}
+			if jsonOut {
+				return writeRunbookJSON(cmd.OutOrStdout(), struct {
+					Groups   []group           `json:"groups"`
+					Problems []runbook.Problem `json:"problems"`
+				}{groups, problems})
+			}
+			writeRunbookProblems(cmd.ErrOrStderr(), problems)
+			out := cmd.OutOrStdout()
+			if len(groups) == 0 {
+				_, _ = fmt.Fprintf(out, "No runbook pages in %s/.\n", runbook.Dir)
+				return nil
+			}
+			titles := map[runbook.Kind]string{runbook.KindAlert: "Alerts", runbook.KindService: "Services", runbook.KindDependency: "Dependencies", runbook.KindPage: "Pages"}
+			for i, g := range groups {
+				if i > 0 {
+					_, _ = fmt.Fprintln(out)
+				}
+				_, _ = fmt.Fprintf(out, "## %s\n\n", titles[g.Kind])
+				for _, p := range g.Pages {
+					_, _ = fmt.Fprintf(out, "- %s — %s", p.Name, p.Description)
+					if b := bindsText(p.Binds); b != "-" {
+						_, _ = fmt.Fprintf(out, " [%s]", b)
+					}
+					_, _ = fmt.Fprintln(out)
+				}
+			}
+			return nil
+		},
+	}
+	cmd.Flags().BoolVar(&jsonOut, "json", false, "Output JSON: {groups: [{kind, pages}], problems}")
+	return cmd
+}
+
+func newRunbookShowCmd() *cobra.Command {
+	var jsonOut bool
+	cmd := &cobra.Command{
+		Use:   "show <name>",
+		Short: "Print one runbook page",
+		Args:  cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			root, pages, _, err := loadRunbooks()
+			if err != nil {
+				return err
+			}
+			name := strings.TrimSuffix(strings.TrimSpace(args[0]), ".md")
+			p, ok := runbook.Find(pages, name)
+			if !ok {
+				return cliutil.UserErr(cmdutil.Name()+" runbook show "+args[0], fmt.Sprintf("no runbook page named %q", name), "",
+					"run '"+cmdutil.Name()+" runbook list' for the page names")
+			}
+			if jsonOut {
+				return writeRunbookJSON(cmd.OutOrStdout(), struct {
+					Page runbookPageDoc `json:"page"`
+				}{runbookPageDoc{runbookSummary: summarize(p), Body: p.Body}})
+			}
+			// A repo page prints as the file says, frontmatter included.
+			if p.Path != "" {
+				content, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(p.Path)))
+				if err != nil {
+					return err
+				}
+				_, err = cmd.OutOrStdout().Write(content)
+				return err
+			}
+			content, err := runbook.Marshal(p)
+			if err != nil {
+				return err
+			}
+			_, err = cmd.OutOrStdout().Write(content)
+			return err
+		},
+	}
+	cmd.Flags().BoolVar(&jsonOut, "json", false, "Output JSON: {page} with its body")
+	return cmd
+}
+
+// runbookPageDoc is one page with its body.
+type runbookPageDoc struct {
+	runbookSummary
+	Body string `json:"body"`
+}
+
+func newRunbookResolveCmd() *cobra.Command {
+	var (
+		jsonOut bool
+		q       runbook.Query
+	)
+	cmd := &cobra.Command{
+		Use:   "resolve",
+		Short: "List the runbook pages bound to an alert, a service or an issue",
+		Long: `List the runbook pages bound to an alert, a service or an issue, most specific
+first: pages matching more of the query, then a team's own page before a
+generated one. --env narrows the result to pages that apply in that env; on its
+own it selects nothing.
+
+  forge runbook resolve --alert error-rate --service orders --env prod
+
+--alert takes a rule ID (error-rate) or a rule name (ServiceErrorRateHigh);
+--issue an issue ID or fingerprint, or a prefix of at least 6 characters.
+Nothing bound is not an error: the result is empty.`,
+		Args: cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			if q.Empty() {
+				return cliutil.UserErr(cmdutil.Name()+" runbook resolve", "nothing to resolve", "",
+					"pass at least one of --alert, --service or --issue")
+			}
+			_, pages, problems, err := loadRunbooks()
+			if err != nil {
+				return err
+			}
+			matches := runbook.Resolve(pages, q)
+			if jsonOut {
+				type match struct {
+					runbookSummary
+					On []string `json:"on"`
+				}
+				doc := struct {
+					Query    runbook.Query     `json:"query"`
+					Matches  []match           `json:"matches"`
+					Problems []runbook.Problem `json:"problems"`
+				}{Query: q, Matches: []match{}, Problems: problems}
+				for _, m := range matches {
+					doc.Matches = append(doc.Matches, match{summarize(m.Page), m.On})
+				}
+				return writeRunbookJSON(cmd.OutOrStdout(), doc)
+			}
+			writeRunbookProblems(cmd.ErrOrStderr(), problems)
+			out := cmd.OutOrStdout()
+			if len(matches) == 0 {
+				_, _ = fmt.Fprintln(out, "No runbook page is bound to that.")
+				return nil
+			}
+			w := tabwriter.NewWriter(out, 0, 4, 2, ' ', 0)
+			_, _ = fmt.Fprintln(w, "NAME\tON\tPATH\tDESCRIPTION")
+			for _, m := range matches {
+				_, _ = fmt.Fprintf(w, "%s\t%s\t%s\t%s\n", m.Page.Name, strings.Join(m.On, ","), m.Page.Path, m.Page.Description)
+			}
+			if err := w.Flush(); err != nil {
+				return err
+			}
+			_, _ = fmt.Fprintf(out, "\nRead one with '%s runbook show <name>'.\n", cmdutil.Name())
+			return nil
+		},
+	}
+	cmd.Flags().BoolVar(&jsonOut, "json", false, "Output JSON: {query, matches, problems}")
+	cmd.Flags().StringVar(&q.Alert, "alert", "", "An alert rule ID or name")
+	cmd.Flags().StringVar(&q.Service, "service", "", "A service.name, or a frontend's name")
+	cmd.Flags().StringVar(&q.Issue, "issue", "", "An issue ID or fingerprint (or a prefix of 6+ characters)")
+	cmd.Flags().StringVar(&q.Env, "env", "", "Only pages that apply in this env")
+	return cmd
+}
+
+func newRunbookAdoptCmd() *cobra.Command {
+	var jsonOut, dryRun bool
+	cmd := &cobra.Command{
+		Use:   "adopt",
+		Short: "Split the project's docs/runbook.md into pages under docs/runbooks/",
+		Long: `Split the project's docs/runbook.md into pages under docs/runbooks/.
+
+Each "##" section becomes a page; a "###" section about built-in alerts becomes
+an alert page bound to them, alerts/<id>-notes, beside the generated
+alerts/<id> page. A section still word for word what forge scaffolded is left
+out: the generated pages say it, and stay current. adopt never overwrites a
+file and never changes or deletes docs/runbook.md: review the new pages, then
+delete it yourself.`,
+		Args: cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			root, err := runbookRoot()
+			if err != nil {
+				return err
+			}
+			project := filepath.Base(root)
+			if cfg, err := loadProjectConfigFrom(filepath.Join(root, "forge.yaml")); err == nil && cfg.Name != "" {
+				project = cfg.Name
+			}
+			res, err := runbookgen.Adopt(root, project, dryRun)
+			if errors.Is(err, runbookgen.ErrNoLegacyRunbook) {
+				return cliutil.UserErr(cmdutil.Name()+" runbook adopt", "this project has no "+runbook.LegacyFile, "",
+					"nothing to adopt: its runbook pages are in "+runbook.Dir+"/ ('"+cmdutil.Name()+" runbook list')")
+			}
+			if err != nil {
+				return err
+			}
+			if jsonOut {
+				return writeRunbookJSON(cmd.OutOrStdout(), res)
+			}
+			out := cmd.OutOrStdout()
+			verb := "Wrote"
+			if dryRun {
+				verb = "Would write"
+			}
+			for _, p := range res.Written {
+				_, _ = fmt.Fprintf(out, "%s %s (%s)\n", verb, p.Path, p.Kind)
+			}
+			for _, s := range res.Skipped {
+				_, _ = fmt.Fprintf(out, "Skipped %q: %s\n", s.Section, s.Reason)
+			}
+			if len(res.Written) == 0 {
+				_, _ = fmt.Fprintf(out, "Nothing to adopt from %s.\n", res.Source)
+				return nil
+			}
+			if !dryRun {
+				_, _ = fmt.Fprintf(out, "\n%s is unchanged. Review the new pages, then delete it when you are done with it.\n", res.Source)
+			}
+			return nil
+		},
+	}
+	cmd.Flags().BoolVar(&jsonOut, "json", false, "Output JSON: {source, written, skipped, dry_run}")
+	cmd.Flags().BoolVar(&dryRun, "dry-run", false, "Print what would be written, and write nothing")
+	return cmd
+}
