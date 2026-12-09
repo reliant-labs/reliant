@@ -18,6 +18,9 @@ import (
 
 type redeemStore struct{ calls int }
 
+func (*redeemStore) GetRunDefinitionProvenance(context.Context, string) (*core.RunDefinitionProvenance, error) {
+	return &core.RunDefinitionProvenance{}, nil
+}
 func (*redeemStore) CreateHostedHTTPActionTicket(context.Context, core.HostedHTTPActionTicket) (bool, error) {
 	return false, nil
 }

@@ -20,3 +20,20 @@ type HostedHTTPActionTicket struct {
 	ExpiresAt     time.Time  `bun:"expires_at"`
 	RedeemedAt    *time.Time `bun:"redeemed_at"`
 }
+
+// RunDefinitionProvenance is what a run's root load recorded about the
+// definition it resolved, as far as a secret's use depends on it.
+type RunDefinitionProvenance struct {
+	// Recorded is false when the run (or its root) recorded no source at all.
+	Recorded bool
+	// Ref and Source are the root ref the run started with and where it
+	// resolved ("builtin", "project" or "user").
+	Ref    string
+	Source string
+	// ShadowKnown is false for a source recorded before shadowing was
+	// recorded: Shadowed is then unknown, not empty.
+	ShadowKnown bool
+	// Shadowed names the same-named definition the resolution passed over,
+	// "" when there was none.
+	Shadowed string
+}

@@ -3,6 +3,7 @@ package hosteduse
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -251,5 +252,67 @@ func ticketFor(ctx context.Context, id, grant, digest string) core.HostedHTTPAct
 		ID: id, WorkflowID: info.WorkflowExecution.ID, TemporalRunID: info.WorkflowExecution.RunID,
 		ActivityID: info.ActivityID + id, NodeID: "deploy", GrantID: grant, RequestSHA256: digest,
 		ExpiresAt: neverExpires,
+	}
+}
+
+// A secret is allowed to a workflow by name. A run whose root is a project
+// file standing in for an account workflow of the same name, or one that
+// recorded nothing about its root, is refused before a ticket is minted or the
+// controller is asked.
+func TestResolveSecretsRefusesARunWhoseDefinitionCannotBeMatchedToItsGrant(t *testing.T) {
+	cases := []struct {
+		name       string
+		provenance *core.RunDefinitionProvenance
+		storeErr   error
+		wantErr    string
+		denied     bool
+	}{
+		{"project file shadowing an account workflow",
+			&core.RunDefinitionProvenance{Recorded: true, Ref: "trader-bot", Source: "project", ShadowKnown: true, Shadowed: `your account workflow "trader-bot"`},
+			nil, `your account workflow "trader-bot" has the same name`, true},
+		{"run that recorded no definition",
+			&core.RunDefinitionProvenance{}, nil, "did not record which workflow definition", true},
+		{"project run recorded before shadowing was",
+			&core.RunDefinitionProvenance{Recorded: true, Ref: "trader-bot", Source: "project"},
+			nil, "started before Reliant checked", true},
+		{"provenance unreadable", nil, errors.New("db down: password=hunter2"), "secret resolution is unavailable", false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			c, ctl, store := newController(t, func(_ int, w http.ResponseWriter) { okValues(w) })
+			store.provenance, store.provenanceErr = tc.provenance, tc.storeErr
+			got, err := resolveInActivity(t, c, "Action", []stepsecrets.Ref{traderRef})
+			require.Error(t, err)
+			assert.Nil(t, got)
+			assert.Contains(t, err.Error(), tc.wantErr)
+			assert.NotContains(t, err.Error(), "hunter2", "a store error is never shown")
+			var d *stepsecrets.DeniedError
+			assert.Equal(t, tc.denied, errors.As(err, &d))
+			assert.Empty(t, store.tickets, "no ticket is minted for a refused definition")
+			assert.Empty(t, ctl.requests, "the controller is never asked")
+		})
+	}
+}
+
+// Anything that does not shadow resolves as before: an account workflow, a
+// project workflow with no account twin, and a builtin.
+func TestResolveSecretsAllowsADefinitionThatShadowsNothing(t *testing.T) {
+	for _, tc := range []struct {
+		name, source string
+		shadowKnown  bool
+	}{
+		{"account workflow", "user", true},
+		{"account workflow recorded before shadowing was", "user", false},
+		{"project workflow with no account twin", "project", true},
+		{"builtin", "builtin", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			c, ctl, store := newController(t, func(_ int, w http.ResponseWriter) { okValues(w) })
+			store.provenance = &core.RunDefinitionProvenance{Recorded: true, Ref: "trader-bot", Source: tc.source, ShadowKnown: tc.shadowKnown}
+			got, err := resolveInActivity(t, c, "Action", []stepsecrets.Ref{traderRef})
+			require.NoError(t, err)
+			assert.Equal(t, "stg_live/secret", got[traderRef])
+			assert.Len(t, ctl.requests, 1)
+		})
 	}
 }

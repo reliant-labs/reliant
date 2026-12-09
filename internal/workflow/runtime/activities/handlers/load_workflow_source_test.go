@@ -55,6 +55,7 @@ func TestLoadWorkflowActivity_RootLoadRecordsTheRunsWorkflowSource(t *testing.T)
 		return release
 	}
 	original := push("v1")
+	noShadow := ""
 
 	newChat := func(daemonID *string) string {
 		t.Helper()
@@ -95,7 +96,7 @@ func TestLoadWorkflowActivity_RootLoadRecordsTheRunsWorkflowSource(t *testing.T)
 		Kind: db.RunSourceMachine, CatalogPin: root.CatalogPin, DaemonID: cicd,
 		Root: db.RunRootDefinition{
 			Ref: "release", Source: "project", Path: ".reliant/workflows/release.yaml",
-			ContentHash: config.DefinitionHash([]byte(original)),
+			ContentHash: config.DefinitionHash([]byte(original)), Shadowed: &noShadow,
 		},
 		ApprovalDecider: db.ApprovalDeciderOrgMember,
 	}
@@ -125,7 +126,7 @@ func TestLoadWorkflowActivity_RootLoadRecordsTheRunsWorkflowSource(t *testing.T)
 	builtin := start(newChat(nil), unionRun, "builtin://agent", "")
 	assert.Equal(t, &db.RunWorkflowSource{
 		Kind: db.RunSourceUnion, CatalogPin: builtin.CatalogPin,
-		Root: db.RunRootDefinition{Ref: "builtin://agent", Source: "builtin", ContentHash: config.DefinitionHash(builtin.YAML)},
+		Root: db.RunRootDefinition{Ref: "builtin://agent", Source: "builtin", ContentHash: config.DefinitionHash(builtin.YAML), Shadowed: &noShadow},
 	}, recorded(unionRun))
 
 	// A "started" from a workflow that predates the source records nothing.

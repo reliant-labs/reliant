@@ -102,6 +102,9 @@ type loadedWorkflow struct {
 	// run's workflow source.
 	Source      workflowref.Source
 	ContentHash string
+	// Shadowed is the same-named definition the ref's precedence passed over
+	// (workflowref.Resolved.Shadowed), "" when there was none.
+	Shadowed string
 }
 
 // Execute loads a workflow definition from DB (or embedded builtins) and returns both raw YAML and validated JSON.
@@ -199,9 +202,10 @@ func (a *LoadWorkflowActivity) pinCatalog(ctx context.Context, wfCtx *workflowCo
 // it pinned, whose machine and git state that is, and the definition the root
 // ref resolved to.
 func (a *LoadWorkflowActivity) describeWorkflowSource(ctx context.Context, input LoadWorkflowInput, wfCtx *workflowContext, loaded *loadedWorkflow) (db.RunWorkflowSource, error) {
+	shadowed := loaded.Shadowed
 	src := db.RunWorkflowSource{
 		Kind: db.RunSourceNone,
-		Root: db.RunRootDefinition{Ref: input.WorkflowName, Source: string(loaded.Source), ContentHash: loaded.ContentHash},
+		Root: db.RunRootDefinition{Ref: input.WorkflowName, Source: string(loaded.Source), ContentHash: loaded.ContentHash, Shadowed: &shadowed},
 	}
 	if loaded.ProjectDefinition != nil {
 		src.Root.Path = loaded.ProjectDefinition.Path
@@ -375,7 +379,7 @@ func (a *LoadWorkflowActivity) loadWorkflowByNameWithRaw(ctx context.Context, wo
 	hasTemplates := bytes.Contains(resolved.YAML, []byte("{{"))
 	contentHash := cfg.DefinitionHash(resolved.YAML)
 	if resolved.Source == workflowref.SourceBuiltin {
-		return resolved.YAML, &loadedWorkflow{Workflow: resolved.Workflow, HasTemplates: hasTemplates, Source: resolved.Source, ContentHash: contentHash}, nil
+		return resolved.YAML, &loadedWorkflow{Workflow: resolved.Workflow, HasTemplates: hasTemplates, Source: resolved.Source, ContentHash: contentHash, Shadowed: resolved.Shadowed}, nil
 	}
 
 	// Re-marshal to YAML for template resolution
@@ -383,7 +387,7 @@ func (a *LoadWorkflowActivity) loadWorkflowByNameWithRaw(ctx context.Context, wo
 	if err != nil {
 		return nil, nil, fmt.Errorf("failed to marshal workflow to YAML: %w", err)
 	}
-	loaded := &loadedWorkflow{Workflow: resolved.Workflow, HasTemplates: hasTemplates, Source: resolved.Source, ContentHash: contentHash}
+	loaded := &loadedWorkflow{Workflow: resolved.Workflow, HasTemplates: hasTemplates, Source: resolved.Source, ContentHash: contentHash, Shadowed: resolved.Shadowed}
 	if resolved.Source == workflowref.SourceProject {
 		loaded.ProjectDefinition = &types.ProjectDefinition{
 			Path: workflowref.ProjectRelative(resolved.Path), ContentHash: contentHash,

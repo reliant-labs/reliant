@@ -80,6 +80,12 @@ type RunRootDefinition struct {
 	Path string `json:"path,omitempty"`
 	// ContentHash is config.DefinitionHash of the definition's raw bytes.
 	ContentHash string `json:"content_hash,omitempty"`
+	// Shadowed is the same-named definition the ref's precedence passed over
+	// (workflowref.Resolved.Shadowed): "" when the root had no twin, nil when
+	// the run recorded its source before this was recorded. A secret is
+	// allowed to a workflow by name, so a run whose project file stands in
+	// for a same-named account workflow is refused its secrets.
+	Shadowed *string `json:"shadowed,omitempty"`
 }
 
 // RecordRunWorkflowSource stores where a run's definitions come from.

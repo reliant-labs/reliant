@@ -143,3 +143,61 @@ func TestHostedHTTPActionTicketWithoutGrant(t *testing.T) {
 	require.NoError(t, err)
 	require.Nil(t, again, "one use")
 }
+
+// A run's definition provenance is its root's recorded source: a child run
+// reads the root above it, a source recorded before shadowing was recorded
+// says the shadow is unknown, and a run with no source says nothing.
+func TestRunDefinitionProvenanceReadsTheRootsRecordedSource(t *testing.T) {
+	repo, ticket := ticketFixture(t)
+	ctx := context.Background()
+	rootID := ticket.WorkflowID
+
+	got, err := store.GetRunDefinitionProvenance(ctx, repo.ORM(), rootID)
+	require.NoError(t, err)
+	require.False(t, got.Recorded, "a run that recorded no source")
+
+	got, err = store.GetRunDefinitionProvenance(ctx, repo.ORM(), uuid.NewString())
+	require.NoError(t, err)
+	require.False(t, got.Recorded, "an unknown run")
+
+	record := func(src string) {
+		t.Helper()
+		_, err := repo.ORM().Bun().NewRaw(`UPDATE workflows SET workflow_source_json = ? WHERE id = ?`, src, rootID).Exec(ctx)
+		require.NoError(t, err)
+	}
+	record(`{"kind":"machine","root":{"ref":"trader-bot","source":"project","shadowed":"your account workflow \"trader-bot\""}}`)
+	got, err = store.GetRunDefinitionProvenance(ctx, repo.ORM(), rootID)
+	require.NoError(t, err)
+	require.Equal(t, &core.RunDefinitionProvenance{Recorded: true, Ref: "trader-bot", Source: "project", ShadowKnown: true, Shadowed: `your account workflow "trader-bot"`}, got)
+
+	record(`{"kind":"machine","root":{"ref":"trader-bot","source":"project","shadowed":""}}`)
+	got, err = store.GetRunDefinitionProvenance(ctx, repo.ORM(), rootID)
+	require.NoError(t, err)
+	require.Equal(t, &core.RunDefinitionProvenance{Recorded: true, Ref: "trader-bot", Source: "project", ShadowKnown: true}, got)
+
+	record(`{"kind":"machine","root":{"ref":"trader-bot","source":"project"}}`)
+	got, err = store.GetRunDefinitionProvenance(ctx, repo.ORM(), rootID)
+	require.NoError(t, err)
+	require.Equal(t, &core.RunDefinitionProvenance{Recorded: true, Ref: "trader-bot", Source: "project"}, got, "recorded before shadowing was: unknown, not empty")
+
+	record(`not json`)
+	got, err = store.GetRunDefinitionProvenance(ctx, repo.ORM(), rootID)
+	require.NoError(t, err)
+	require.False(t, got.Recorded, "an unreadable record is no record")
+
+	// A workflow a run started reads the root above it.
+	record(`{"kind":"machine","root":{"ref":"trader-bot","source":"project","shadowed":"the shadow"}}`)
+	childID := uuid.NewString()
+	owner := "test-user"
+	require.NoError(t, repo.CreateWorkflow(ctx, &Workflow{ID: childID, ParentID: &rootID, ChatID: chatIDOfRun(t, repo, rootID), WorkflowName: "child", Thread: childID, Status: Active(), CreatedAt: time.Now(), OwnerUserID: &owner}))
+	got, err = store.GetRunDefinitionProvenance(ctx, repo.ORM(), childID)
+	require.NoError(t, err)
+	require.Equal(t, "the shadow", got.Shadowed)
+}
+
+func chatIDOfRun(t *testing.T, repo *Repo, runID string) string {
+	t.Helper()
+	var chatID string
+	require.NoError(t, repo.ORM().Bun().NewRaw(`SELECT chat_id FROM workflows WHERE id = ?`, runID).Scan(context.Background(), &chatID))
+	return chatID
+}
