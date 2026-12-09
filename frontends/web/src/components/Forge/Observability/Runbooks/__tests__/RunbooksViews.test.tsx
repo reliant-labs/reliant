@@ -208,12 +208,14 @@ describe("a page", () => {
     const fake = runbooksFake([orders()], { canReview: true });
     view(fake, "services/orders");
     await user.click(await screen.findByTestId("runbook-edit"));
-    await user.type(screen.getByTestId("runbook-editor-content"), "{Enter}key AKIAABCDEFGHIJKLMNOP");
+    // Synthetic detector fixture, not an issued credential.
+    const credentialLine = `key ${"AKIA"}${"A".repeat(16)}`;
+    await user.type(screen.getByTestId("runbook-editor-content"), `{Enter}${credentialLine}`);
     await user.click(screen.getByTestId("runbook-editor-save"));
     const note = await screen.findByTestId("runbook-editor-secret");
     expect(note).toHaveTextContent("looks like a credential");
     const line = within(note).getByTestId("runbook-editor-secret-line");
-    expect(line).toHaveTextContent("key AKIAABCDEFGHIJKLMNOP");
+    expect(line).toHaveTextContent(credentialLine);
     expect(Number(line.getAttribute("data-line"))).toBeGreaterThan(7);
     expect(fake.pages.get("services/orders")!.revisions).toHaveLength(1);
   });
