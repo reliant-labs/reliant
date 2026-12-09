@@ -111,7 +111,7 @@ export const FORGE_TOKEN_SCOPE_GROUPS: readonly ForgeTokenScopeGroup[] = [
   {
     id: "runbooks",
     title: "Runbooks",
-    description: "Every member may read and write hosted runbooks; reviewing requires a grant and a person, never a machine credential.",
+    description: "Every member may grant runbooks:read and runbooks:write; runbooks:review must be granted to you and requires a person, not a machine credential.",
     scopes: [
       { scope: "runbooks:read", label: "Read hosted runbook pages, revisions and their log" },
       { scope: "runbooks:write", label: "Write, revert and archive hosted runbook pages (includes runbooks:read, never review)" },

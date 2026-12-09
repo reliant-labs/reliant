@@ -50,6 +50,7 @@ import { serviceSubject, SeriesTile, SYNC, useServingSeries } from "./parts";
 import { ReplicasTab } from "./ReplicasTab";
 import { RevisionsTab } from "./RevisionsTab";
 import { TracesTab } from "./TracesTab";
+import { ReleaseHealthPanel } from "./VerdictChecks";
 
 export function ServiceDetail({ serviceId }: { serviceId: string }) {
   const q = useMl("getMlInferenceService", { serviceId });
@@ -171,6 +172,7 @@ function OverviewTab({ d, events }: { d: GetMlInferenceServiceResponse; events: 
   const byFinish = useServingSeries(subject, ["serve.rps"], "finish_reason");
   return (
     <div className="space-y-4">
+      <ReleaseHealthPanel svc={svc} />
       <MlRead query={series} what="latency">
         {({ series: all }) => (
           <>
