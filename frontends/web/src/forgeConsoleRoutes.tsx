@@ -20,6 +20,8 @@
  *       /releases, /releases/$version
  *       /observability/$view
  *       /observability/dashboards, /observability/dashboards/$kind/$key
+ *       /observability/runbooks, /observability/runbooks/$
+ *                                           Runbooks (`?alert=&env=` an alert's pages); one page by its slash-path name
  *       /storage                            the storage browser (the scope's buckets; buckets only, U6e)
  *       /data                               the database's home and the data browser (U6e)
  *       /auth, /auth/$tab                   Auth: who can sign in to the scope, and how (U6d)
@@ -79,6 +81,8 @@ import {
   forgeConsoleOverviewSearchSchema,
   forgeConsoleReleaseSearchSchema,
   forgeConsoleReleasesSearchSchema,
+  forgeConsoleRunbookSearchSchema,
+  forgeConsoleRunbooksSearchSchema,
   forgeConsoleSearchSchema,
   forgeConsoleEnvironmentsSearchSchema,
   forgeConsoleSbomsSearchSchema,
@@ -155,6 +159,9 @@ export interface ForgeConsoleComponents {
   /** Experiments: the project's Forge Changes, and one change. */
   experiments: RouteComponent
   experiment: RouteComponent
+  /** Observability › Runbooks: the project's runbook pages, and one page. Optional: a host without them leaves the routes empty. */
+  runbooks?: RouteComponent
+  runbook?: RouteComponent
   /** Security › Vulnerabilities: the findings of the scope's releases. */
   vulnerabilities: RouteComponent
   /** One advisory in the project. */
@@ -375,6 +382,22 @@ export function createForgeConsoleRoutes<TParent extends AnyRoute>(
       throw redirect({ href: `${location.pathname.replace(/\/[^/]*\/[^/]*\/?$/, '')}${location.searchStr}`, replace: true })
     }),
     component: components.dashboard,
+  })
+  // Observability › Runbooks (components/Forge/Observability/Runbooks). Static, so it wins over
+  // observability/$view. A page's name is a slash path (`alerts/error-rate`), one segment per part,
+  // hence the splat. The nav row is behind the web config's RUNBOOKS_UI; the routes are always
+  // mounted, so an alert's runbook_url (`…/observability/runbooks?alert=<id>&env=<env>`) opens.
+  const runbooksRoute = createRoute({
+    getParentRoute: () => consoleRoute,
+    path: 'observability/runbooks',
+    validateSearch: forgeConsoleRunbooksSearchSchema,
+    component: components.runbooks,
+  })
+  const runbookRoute = createRoute({
+    getParentRoute: () => consoleRoute,
+    path: 'observability/runbooks/$',
+    validateSearch: forgeConsoleRunbookSearchSchema,
+    component: components.runbook,
   })
   // The storage browser: the scoped environment's buckets (components/Forge/Storage).
   const storageRoute = createRoute({
@@ -644,6 +667,8 @@ export function createForgeConsoleRoutes<TParent extends AnyRoute>(
       observabilityViewRoute,
       dashboardsRoute,
       dashboardRoute,
+      runbooksRoute,
+      runbookRoute,
       storageRoute,
       dataRoute,
       usersRoute,

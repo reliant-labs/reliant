@@ -60,6 +60,7 @@ export function severalModeOf(page: ConsolePage): SeveralMode {
     case "vulnerability":
     case "tests-run":
     case "tests-flaky-test":
+    case "runbook":
       return "one";
     default:
       return "sections";

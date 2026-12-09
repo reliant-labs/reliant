@@ -14,6 +14,12 @@
  *   /forge/p/:project/observability/dashboards/:kind/:key
  *                                             one dashboard: a release one (`release/<id>`)
  *                                             or a workspace one (`workspace/<slug>`)
+ *   /forge/p/:project/observability/runbooks  Runbooks: the project's runbook pages by kind
+ *                                             (`alert`, `service`, `issue` narrow to a binding,
+ *                                             as an alert's runbook_url does: `?alert=<rule>&env=<env>`)
+ *   /forge/p/:project/observability/runbooks/:name
+ *                                             one page; its name is a slash path
+ *                                             (`alerts/error-rate`), so it takes as many segments
  *   /forge/p/:project/storage                 Storage: the scoped environment's buckets, read-only (buckets only, U6e)
  *                                             (`bucket`, `prefix`, `object`, `token`: Storage/storageUrl-model.ts)
  *   /forge/p/:project/data                    Data: the database's home (U6e): each managed Postgres in scope,
@@ -286,7 +292,14 @@ export type ConsolePage =
   /** One advisory in the project (Security/VulnerabilityPage.tsx). */
   | { kind: "vulnerability"; advisory: string }
   /** Security › SBOMs: each release artifact's SBOM and its scan (Security/SbomsPage.tsx). */
-  | { kind: "sboms" };
+  | { kind: "sboms" }
+  /** Observability › Runbooks: the project's runbook pages (Observability/Runbooks/RunbooksPages.tsx). */
+  | { kind: "runbooks" }
+  /** One runbook page, by its name: a slash path (`alerts/error-rate`), one segment per part. */
+  | { kind: "runbook"; name: string };
+
+/** The Runbooks pages' segment under Observability: `/forge/p/<app>/observability/runbooks[/<name>]`. */
+export const RUNBOOKS_SEGMENT = "runbooks";
 
 /**
  * The Security section's path segments: `/forge/p/<app>/security/<page>`. The
@@ -475,7 +488,24 @@ export function consolePath(project: string, target: ConsoleTarget, ctx?: PathCo
       return `${base}/${TESTS_SEGMENT}/${TESTS_PAGES.flaky}`;
     case "tests-flaky-test":
       return `${base}/${TESTS_SEGMENT}/${TESTS_PAGES.flaky}/${encodeTestIdSegment(page.test)}`;
+    case "runbooks":
+      return `${base}/observability/${RUNBOOKS_SEGMENT}`;
+    case "runbook":
+      return `${base}/observability/${RUNBOOKS_SEGMENT}/${runbookNameSegments(page.name)}`;
   }
+}
+
+/**
+ * A runbook name as path segments: each part of the slash path its own
+ * segment, percent-encoded. The slashes stay real, so no encoded slash ever
+ * reaches a proxy that would refuse or re-split it (see the test id note below).
+ */
+export function runbookNameSegments(name: string): string {
+  return name
+    .split("/")
+    .filter(Boolean)
+    .map((part) => encodeURIComponent(part))
+    .join("/");
 }
 
 // ── Named builders (U6c contract: the nav configs import these) ─────────────
@@ -509,6 +539,10 @@ export const testsPath = (app: string, view: TestsView = "overview", ctx?: PathC
 export const testRunPath = (app: string, runId: string, ctx?: PathContext) => consolePath(app, { kind: "tests-run", run: runId }, ctx);
 /** One test's flake record, under Tests › Flaky tests, by its TestKey id ("go:<pkg>:TestRefund"). */
 export const flakyTestPath = (app: string, testId: string, ctx?: PathContext) => consolePath(app, { kind: "tests-flaky-test", test: testId }, ctx);
+/** Observability › Runbooks. */
+export const runbooksPath = (app: string, ctx?: PathContext) => consolePath(app, { kind: "runbooks" }, ctx);
+/** One runbook page, by its name (`alerts/error-rate`). */
+export const runbookPath = (app: string, name: string, ctx?: PathContext) => consolePath(app, { kind: "runbook", name }, ctx);
 
 // ── A test id in a path segment ─────────────────────────────────────────────
 //
@@ -583,6 +617,10 @@ export function consolePageOf(pathname: string): { project: string; page: Consol
         if (!sub) return { kind: "obs-overview" };
         if (sub === "dashboards" && dashKind) {
           return isDashboardPageKind(dashKind) && dashKey && rest.length === 0 ? { kind: "dashboard", dashKind, key: safeDecode(dashKey) } : null;
+        }
+        if (sub === RUNBOOKS_SEGMENT) {
+          const name = [dashKind, dashKey, ...rest].filter((part): part is string => !!part).map(safeDecode).join("/");
+          return name ? { kind: "runbook", name } : { kind: "runbooks" };
         }
         return isObsNavView(sub) && !dashKind ? { kind: "obs-view", view: sub } : null;
       case "environments":

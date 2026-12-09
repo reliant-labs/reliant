@@ -50,6 +50,8 @@ import { ExploreLink } from "./Metrics/ExploreLink";
 import { ObsError, ObsLoadingRows } from "./ObsStates";
 import { useObsReadOnly } from "./obsReadOnly";
 import { SEGMENTED, segmentTone } from "../controlStyles";
+import { consolePath, withSearch } from "../Console/paths";
+import { RunbooksPanel } from "./Runbooks/RunbooksPanel";
 
 export const ALERTS_TAB_LABELS: Record<AlertsTab, string> = {
   firing: "Firing",
@@ -189,6 +191,7 @@ export function AlertsView({ orgId, place, envIds, range, tab, rule, navigate }:
             onSilence={setSilencing}
             onOpenRule={(key) => navigate({ alerts: "rules", rule: key })}
             onRules={() => select("rules")}
+            runbooks={{ orgId, where: (envId) => alertRunbookPlace(place, envId) }}
           />
         )
       ) : tab === "history" ? (
@@ -331,6 +334,38 @@ function LabelChips({ labels, skip = [] }: { labels: Record<string, string>; ski
   );
 }
 
+/**
+ * Where an alert's runbook pages are: the project its environment belongs to,
+ * and the environment's own name (an org place names environments
+ * `project/env`).
+ */
+export function alertRunbookPlace(place: ObsPlace, envId: string): { project: string | undefined; env: string } {
+  const env = placeEnvironments(place).find((candidate) => candidate.id === envId);
+  const project = place.kind === "project" ? place.project : env?.project;
+  const name = env?.name ?? "";
+  return { project, env: place.kind === "org" && project && name.startsWith(`${project}/`) ? name.slice(project.length + 1) : name };
+}
+
+/** An alert's runbook pages, reviewed first (Runbooks/RunbooksPanel.tsx): its rule, in its environment. */
+function AlertRunbooks({ alert, orgId, where }: { alert: AlertInstance; orgId: string | null; where: { project: string | undefined; env: string } }) {
+  const { project, env } = where;
+  const keys = useMemo(() => ({ alert: alert.rule, env: env || undefined }), [alert.rule, env]);
+  if (!project) return null;
+  return (
+    <div className="border-t border-border/60 bg-surface-sunken px-12 py-3">
+      <RunbooksPanel
+        orgId={orgId}
+        projectId={project}
+        keys={keys}
+        pageHref={(name) => withSearch(consolePath(project, { kind: "runbook", name }), { env: env || undefined })}
+        indexHref={withSearch(consolePath(project, { kind: "runbooks" }), { alert: alert.rule, env: env || undefined })}
+        subject="this alert"
+        testId={`obs-alert-runbooks-${alert.rule}`}
+      />
+    </div>
+  );
+}
+
 function FiringTab({
   alerts,
   rules,
@@ -340,6 +375,7 @@ function FiringTab({
   onSilence,
   onOpenRule,
   onRules,
+  runbooks,
 }: {
   alerts: AlertInstance[];
   rules: EnvRule[];
@@ -349,6 +385,8 @@ function FiringTab({
   onSilence: (alert: AlertInstance) => void;
   onOpenRule: (key: string) => void;
   onRules: () => void;
+  /** Where an alert's runbook pages are: its org, and its environment's project and bare name. */
+  runbooks?: { orgId: string | null; where: (envId: string) => { project: string | undefined; env: string } };
 }) {
   const [open, setOpen] = useState<string | null>(null);
   const exploreHref = useAlertExploreHref();
@@ -466,6 +504,7 @@ function FiringTab({
                   {a.lastEvalAtMs && <AnnotationRow name="last evaluated" value={formatTimestamp(a.lastEvalAtMs)} />}
                 </dl>
               )}
+              {expanded && runbooks && <AlertRunbooks alert={a} orgId={runbooks.orgId} where={runbooks.where(a.envId)} />}
             </li>
           );
         })}

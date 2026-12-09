@@ -1,0 +1,624 @@
+syntax = "proto3";
+
+package controlplane.v1;
+
+import "buf/validate/validate.proto";
+import "forge/v1/forge.proto";
+import "google/protobuf/timestamp.proto";
+
+option go_package = "github.com/reliant-labs/control-plane/gen/services/runbooks/v1;runbooksv1";
+
+// === RunbooksService (controlplane.v1.RunbooksService) ===
+//
+// Hosted runbook pages: the half of a project's runbooks its members and
+// agents write live, without a pull request (forge
+// docs/proposals/runbooks.md, sections 3, 4, 6, 8 and 9). The other half, repo
+// pages under docs/runbooks/, reach the control plane only through releases;
+// this store never holds a copy of one.
+//
+// A PAGE IS A FILE. Its content is markdown with YAML frontmatter, the exact
+// document a repo page holds, so a hosted page can be exported or promoted to
+// the repo unchanged:
+//
+//   ---
+//   name: alerts/error-rate
+//   description: one line, what the index shows
+//   kind: alert            # alert | service | dependency | page
+//   binds: {alerts: [error-rate], services: [orders], issues: [], envs: [prod]}
+//   links: [services/orders]
+//   ---
+//   # body
+//
+// The server parses the frontmatter on every write and stores the parsed
+// fields beside the content for querying (ListPages, ResolvePages). Trust,
+// authorship and sources are NEVER frontmatter: they are fields of the
+// revision, so no one marks their own text reviewed by typing a line.
+//
+// SCOPE. A page belongs to one project of one org: (org_id, project_id, name)
+// names it, project_id following deploy_environments.project ("" is the
+// project-less one). org_id is a request field and is never trusted: the
+// handler verifies the caller against it before reading anything, and a page
+// of another org answers NotFound.
+//
+// REVISIONS ARE APPEND-ONLY. Every PutPage, RevertPage writes a new revision;
+// none is ever rewritten. PutPage is optimistic: it names the revision it
+// edited (base_revision_id), and a stale one is Aborted with reason
+// "runbook_revision_conflict" and writes nothing.
+//
+// TRUST. A revision is UNREVIEWED until a member holding runbooks:review
+// reviews it. The review pins the revision's content hash, so any later edit
+// is a new, unreviewed revision. A revert to a reviewed revision restores its
+// content and its review (the same hash, the same reviewer). Agents read the
+// trust state: an unreviewed page is evidence to verify, not the team's
+// knowledge.
+//
+// AUTHORIZATION.
+//
+//   - A person (browser session or CLI login): membership of the org reads
+//     and writes (runbooks:read and runbooks:write are held by every member).
+//     A CLI login is also held to its ceiling (internal/auth
+//     cli_login_scopes.go).
+//   - A machine credential: it must act for the org, carry runbooks:read to
+//     read and runbooks:write to write, and not be confined to one
+//     environment (a page spans environments). One that acts as a person dies
+//     with their membership. Its revisions are authored by an AGENT acting for
+//     that person.
+//   - ReviewRevision needs a PERSON holding runbooks:review, never a machine
+//     credential: an agent writes pages, a person vouches for them.
+//
+// NO SECRETS. Every write is scanned for credential shapes, and a match is
+// refused (InvalidArgument, reason "runbook_secret") naming the line.
+//
+// LOG. Every mutation appends one line to the project's runbook log, in a fixed
+// prefix form that greps:
+//
+//   [2026-12-07T14:02Z] edit | issue 4f2a91 | alerts/error-rate
+//
+// ERRORS: InvalidArgument (a malformed page names every problem; a secret
+// names its line), PermissionDenied (not a member, a credential without the
+// scope or for another org, a review by a machine credential or without
+// runbooks:review), NotFound (no such page or revision, also another org's),
+// AlreadyExists (PutPage creating a name a live page holds), Aborted (a stale
+// base_revision_id, reason "runbook_revision_conflict"; a review whose
+// content_hash is not the revision's, reason "runbook_hash_mismatch"),
+// FailedPrecondition (writing an archived page), Unavailable (runbooks are not
+// configured on this server).
+service RunbooksService {
+  option (forge.v1.service) = {
+    name: "RunbooksService"
+    version: "1.0.0"
+    description: "Hosted runbook pages: revisions, review, revert, binding resolution and the runbook log"
+  };
+
+  // ListPages is the project's hosted index: every live page with its
+  // description, kind, bindings, trust state and current revision, ordered by
+  // name. Content is not included (GetPage).
+  //
+  // forge:custom — a page is written through PutPage as a revision, never
+  // through the generic CRUD kit.
+  rpc ListPages(ListPagesRequest) returns (ListPagesResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+    option (forge.v1.method) = {
+      auth_required: true
+      idempotent: true
+    };
+  }
+
+  // GetPage returns one page with its current revision's content, or with an
+  // earlier revision's when revision_id names one.
+  //
+  // forge:custom — see ListPages.
+  rpc GetPage(GetPageRequest) returns (GetPageResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+    option (forge.v1.method) = {
+      auth_required: true
+      idempotent: true
+    };
+  }
+
+  // ListRevisions is a page's history, newest first, with each revision's
+  // author, sources, content hash and review.
+  rpc ListRevisions(ListRevisionsRequest) returns (ListRevisionsResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+    option (forge.v1.method) = {
+      auth_required: true
+      idempotent: true
+    };
+  }
+
+  // PutPage creates a page (base_revision_id empty) or writes a new revision
+  // on top of base_revision_id, the revision the caller edited. The page's
+  // name is its frontmatter's `name` and never changes. A stale base is
+  // Aborted (runbook_revision_conflict) and writes nothing. The new revision
+  // is unreviewed.
+  rpc PutPage(PutPageRequest) returns (PutPageResponse) {
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {
+        verb: "write"
+        target: {
+          kind: "runbook_page"
+          id: "response.page.id"
+          label: "response.page.name"
+        }
+        scope: "org_id"
+        detail: [
+          "project_id",
+          "message"
+        ]
+      }
+    };
+  }
+
+  // ReviewRevision marks a revision reviewed by the calling person, pinning
+  // content_hash: it must be the revision's hash (what the reviewer read), or
+  // the call is Aborted (runbook_hash_mismatch). Reviewing a reviewed revision
+  // again changes nothing. A person holding runbooks:review; never a machine
+  // credential.
+  rpc ReviewRevision(ReviewRevisionRequest) returns (ReviewRevisionResponse) {
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {
+        verb: "review"
+        target: {
+          kind: "runbook_revision"
+          id: "revision_id"
+          label: "response.page.name"
+        }
+        scope: "org_id"
+        detail: ["content_hash"]
+      }
+    };
+  }
+
+  // RevertPage makes an earlier revision's content current again, as a new
+  // revision on top of base_revision_id (optimistic, as PutPage). A revert to
+  // a reviewed revision carries its review: the content is the one the
+  // reviewer pinned.
+  rpc RevertPage(RevertPageRequest) returns (RevertPageResponse) {
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {
+        verb: "revert"
+        target: {
+          kind: "runbook_page"
+          id: "response.page.id"
+          label: "name"
+        }
+        scope: "org_id"
+        detail: [
+          "project_id",
+          "revision_id"
+        ]
+      }
+    };
+  }
+
+  // ArchivePage hides a page and frees its name. Its revisions are kept; it is
+  // no longer listed or resolved, and a write to it is refused.
+  rpc ArchivePage(ArchivePageRequest) returns (ArchivePageResponse) {
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {
+        verb: "archive"
+        target: {
+          kind: "runbook_page"
+          id: "response.page.id"
+          label: "name"
+        }
+        scope: "org_id"
+        detail: [
+          "project_id",
+          "note"
+        ]
+      }
+    };
+  }
+
+  // ResolvePages is the binding query every consumer uses (the console's alert
+  // and issue pages, `forge runbook resolve`, `forge obs issue`, agents): the
+  // live pages bound to the alert, service or issue named, narrowed by env,
+  // REVIEWED ONES FIRST, then by how many of the named keys a page binds, then
+  // by name. A page binds an env-narrowed set when its binds.envs is set; one
+  // with no envs applies in every env. With env unset, env narrowing is not
+  // applied. Each page carries its current revision's content.
+  rpc ResolvePages(ResolvePagesRequest) returns (ResolvePagesResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+    option (forge.v1.method) = {
+      auth_required: true
+      idempotent: true
+    };
+  }
+
+  // ListLog returns the project's runbook log, newest first.
+  rpc ListLog(ListLogRequest) returns (ListLogResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+    option (forge.v1.method) = {
+      auth_required: true
+      idempotent: true
+    };
+  }
+}
+
+// RunbookKind is a page's kind (frontmatter `kind`).
+enum RunbookKind {
+  RUNBOOK_KIND_UNSPECIFIED = 0;
+  // One alert rule's page.
+  RUNBOOK_KIND_ALERT = 1;
+  // One service's or frontend's page.
+  RUNBOOK_KIND_SERVICE = 2;
+  // One dependency's page: Postgres, NATS, a third-party system.
+  RUNBOOK_KIND_DEPENDENCY = 3;
+  // Anything else: a procedure, a design note, a postmortem.
+  RUNBOOK_KIND_PAGE = 4;
+}
+
+// RunbookTrust is a revision's trust state.
+enum RunbookTrust {
+  RUNBOOK_TRUST_UNSPECIFIED = 0;
+  // No person has reviewed this content: verify before acting on it.
+  RUNBOOK_TRUST_UNREVIEWED = 1;
+  // A member holding runbooks:review reviewed exactly this content.
+  RUNBOOK_TRUST_REVIEWED = 2;
+}
+
+// RunbookAuthorKind says who wrote a revision.
+enum RunbookAuthorKind {
+  RUNBOOK_AUTHOR_KIND_UNSPECIFIED = 0;
+  // A person, in the console or their CLI.
+  RUNBOOK_AUTHOR_KIND_MEMBER = 1;
+  // An agent: a machine credential, or a call naming an agent run. user_id is
+  // the member it acts for, when it acts for one.
+  RUNBOOK_AUTHOR_KIND_AGENT = 2;
+}
+
+// RunbookBinds is a page's frontmatter `binds`: when it applies.
+message RunbookBinds {
+  // Alert rule ids: a built-in (error-rate) or a forge.AlertRule id.
+  repeated string alerts = 1;
+  // service.name values, or frontend names.
+  repeated string services = 2;
+  // Issue ids or fingerprints.
+  repeated string issues = 3;
+  // Narrows the others to these environment names; empty means all.
+  repeated string envs = 4;
+}
+
+// RunbookAuthor is who wrote a revision.
+message RunbookAuthor {
+  RunbookAuthorKind kind = 1;
+  // The member: the person who wrote it, or the one the agent acts for. Empty
+  // for an org automation credential, which acts for no one.
+  string user_id = 2;
+  string email = 3;
+  // The agent run that wrote it, when the caller named one.
+  string agent_run_id = 4;
+  // The machine credential that wrote it, when one did.
+  string token_id = 5;
+}
+
+// RunbookSources are what a revision was written from: the evidence a reader
+// checks it against.
+message RunbookSources {
+  repeated string issue_ids = 1 [
+    (buf.validate.field).repeated.max_items = 50,
+    (buf.validate.field).repeated.items.string.min_len = 1,
+    (buf.validate.field).repeated.items.string.max_len = 128
+  ];
+  repeated string trace_ids = 2 [
+    (buf.validate.field).repeated.max_items = 50,
+    (buf.validate.field).repeated.items.string.min_len = 1,
+    (buf.validate.field).repeated.items.string.max_len = 128
+  ];
+  repeated string pr_urls = 3 [
+    (buf.validate.field).repeated.max_items = 20,
+    (buf.validate.field).repeated.items.string.uri = true,
+    (buf.validate.field).repeated.items.string.max_len = 2048
+  ];
+  repeated string chat_ids = 4 [
+    (buf.validate.field).repeated.max_items = 20,
+    (buf.validate.field).repeated.items.string.min_len = 1,
+    (buf.validate.field).repeated.items.string.max_len = 128
+  ];
+}
+
+// RunbookReview is a revision's review.
+message RunbookReview {
+  string reviewer_user_id = 1;
+  string reviewer_email = 2;
+  google.protobuf.Timestamp reviewed_at = 3;
+  // The content hash the reviewer pinned: always the revision's own.
+  string content_hash = 4;
+}
+
+// RunbookRevision is one revision of a page.
+message RunbookRevision {
+  string id = 1;
+  string page_id = 2;
+  // 1 for the page's first revision, then 2, 3, ...
+  int32 number = 3;
+  // The page document, frontmatter and body. Set by GetPage and
+  // ResolvePages, and by ListRevisions with include_content.
+  string content = 4;
+  // "sha256:<hex>" of content's bytes.
+  string content_hash = 5;
+  RunbookAuthor author = 6;
+  RunbookSources sources = 7;
+  // The writer's note: why this revision.
+  string message = 8;
+  // Set when RevertPage wrote this revision: the revision it restored.
+  string reverted_from_revision_id = 9;
+  RunbookTrust trust = 10;
+  // Set when trust is REVIEWED.
+  RunbookReview review = 11;
+  google.protobuf.Timestamp created_at = 12;
+}
+
+// RunbookPage is a hosted page: its identity, the parsed frontmatter of its
+// current revision, and that revision.
+message RunbookPage {
+  string id = 1;
+  string org_id = 2;
+  string project_id = 3;
+  string name = 4;
+  string description = 5;
+  RunbookKind kind = 6;
+  RunbookBinds binds = 7;
+  repeated string links = 8;
+  // The current revision (content per the RPC; see RunbookRevision.content).
+  RunbookRevision revision = 9;
+  google.protobuf.Timestamp created_at = 10;
+  google.protobuf.Timestamp updated_at = 11;
+  // Set on an archived page (GetPage of an archived page by revision).
+  google.protobuf.Timestamp archived_at = 12;
+  string archive_note = 13;
+}
+
+// RunbookWarning is something a write allowed but the writer should know.
+message RunbookWarning {
+  // Stable: "shadows_repo_page" (a repo page of the running release has this
+  // name; both pages show).
+  string code = 1;
+  string message = 2;
+}
+
+// RunbookLogEntry is one line of a project's runbook log.
+message RunbookLogEntry {
+  string id = 1;
+  google.protobuf.Timestamp at = 2;
+  // create, edit, review, revert, archive; later slices add ingest, lint and
+  // promote.
+  string op = 3;
+  // What the entry is about: a source ("issue 4f2a91"), a revision, or the
+  // actor.
+  string subject = 4;
+  repeated string page_names = 5;
+  RunbookAuthor actor = 6;
+  // The entry rendered in the log's fixed form:
+  // "[2026-12-07T14:02Z] edit | issue 4f2a91 | alerts/error-rate".
+  string line = 7;
+}
+
+message ListPagesRequest {
+  string org_id = 1 [
+    (buf.validate.field).string.min_len = 1,
+    (buf.validate.field).string.max_len = 128
+  ];
+  string project_id = 2 [(buf.validate.field).string.max_len = 128];
+  // Only pages of this kind.
+  optional RunbookKind kind = 3 [(buf.validate.field).enum.defined_only = true];
+  // Only pages whose current revision is in this trust state.
+  optional RunbookTrust trust = 4 [(buf.validate.field).enum.defined_only = true];
+  // Substring of the name or the description, case-insensitive.
+  optional string text = 5 [(buf.validate.field).string.max_len = 256];
+  // Rows per page. Default 200, max 500.
+  int32 page_size = 6 [
+    (buf.validate.field).int32.gte = 0,
+    (buf.validate.field).int32.lte = 500
+  ];
+  // next_page_token from the previous page.
+  string page_token = 7 [(buf.validate.field).string.max_len = 512];
+}
+
+message ListPagesResponse {
+  repeated RunbookPage pages = 1;
+  // Empty on the last page.
+  string next_page_token = 2;
+}
+
+message GetPageRequest {
+  string org_id = 1 [
+    (buf.validate.field).string.min_len = 1,
+    (buf.validate.field).string.max_len = 128
+  ];
+  string project_id = 2 [(buf.validate.field).string.max_len = 128];
+  string name = 3 [
+    (buf.validate.field).string.min_len = 1,
+    (buf.validate.field).string.max_len = 200
+  ];
+  // An earlier revision of the page. Unset: the current one.
+  optional string revision_id = 4 [
+    (buf.validate.field).string.min_len = 1,
+    (buf.validate.field).string.max_len = 128
+  ];
+}
+
+message GetPageResponse {
+  RunbookPage page = 1;
+}
+
+message ListRevisionsRequest {
+  string org_id = 1 [
+    (buf.validate.field).string.min_len = 1,
+    (buf.validate.field).string.max_len = 128
+  ];
+  string project_id = 2 [(buf.validate.field).string.max_len = 128];
+  string name = 3 [
+    (buf.validate.field).string.min_len = 1,
+    (buf.validate.field).string.max_len = 200
+  ];
+  // Include each revision's content.
+  bool include_content = 4;
+  // Rows per page. Default 50, max 200.
+  int32 page_size = 5 [
+    (buf.validate.field).int32.gte = 0,
+    (buf.validate.field).int32.lte = 200
+  ];
+  string page_token = 6 [(buf.validate.field).string.max_len = 512];
+}
+
+message ListRevisionsResponse {
+  repeated RunbookRevision revisions = 1;
+  string next_page_token = 2;
+}
+
+message PutPageRequest {
+  string org_id = 1 [
+    (buf.validate.field).string.min_len = 1,
+    (buf.validate.field).string.max_len = 128
+  ];
+  string project_id = 2 [(buf.validate.field).string.max_len = 128];
+  // The page document: YAML frontmatter, then the markdown body. At most
+  // 256 KiB.
+  string content = 3 [
+    (buf.validate.field).string.min_len = 1,
+    (buf.validate.field).string.max_bytes = 262144
+  ];
+  // The revision the caller edited. Empty: create the page.
+  string base_revision_id = 4 [(buf.validate.field).string.max_len = 128];
+  // Why this revision, for the history.
+  string message = 5 [(buf.validate.field).string.max_len = 500];
+  // What the revision was written from.
+  RunbookSources sources = 6;
+  // The agent run writing it, when an agent is.
+  string agent_run_id = 7 [(buf.validate.field).string.max_len = 128];
+}
+
+message PutPageResponse {
+  RunbookPage page = 1;
+  repeated RunbookWarning warnings = 2;
+}
+
+message ReviewRevisionRequest {
+  string org_id = 1 [
+    (buf.validate.field).string.min_len = 1,
+    (buf.validate.field).string.max_len = 128
+  ];
+  string revision_id = 2 [
+    (buf.validate.field).string.min_len = 1,
+    (buf.validate.field).string.max_len = 128
+  ];
+  // The hash of the content the reviewer read (RunbookRevision.content_hash).
+  string content_hash = 3 [
+    (buf.validate.field).string.min_len = 1,
+    (buf.validate.field).string.max_len = 128
+  ];
+}
+
+message ReviewRevisionResponse {
+  RunbookPage page = 1;
+  RunbookRevision revision = 2;
+}
+
+message RevertPageRequest {
+  string org_id = 1 [
+    (buf.validate.field).string.min_len = 1,
+    (buf.validate.field).string.max_len = 128
+  ];
+  string project_id = 2 [(buf.validate.field).string.max_len = 128];
+  string name = 3 [
+    (buf.validate.field).string.min_len = 1,
+    (buf.validate.field).string.max_len = 200
+  ];
+  // The revision whose content becomes current again.
+  string revision_id = 4 [
+    (buf.validate.field).string.min_len = 1,
+    (buf.validate.field).string.max_len = 128
+  ];
+  // The page's current revision as the caller saw it.
+  string base_revision_id = 5 [
+    (buf.validate.field).string.min_len = 1,
+    (buf.validate.field).string.max_len = 128
+  ];
+  string message = 6 [(buf.validate.field).string.max_len = 500];
+}
+
+message RevertPageResponse {
+  RunbookPage page = 1;
+}
+
+message ArchivePageRequest {
+  string org_id = 1 [
+    (buf.validate.field).string.min_len = 1,
+    (buf.validate.field).string.max_len = 128
+  ];
+  string project_id = 2 [(buf.validate.field).string.max_len = 128];
+  string name = 3 [
+    (buf.validate.field).string.min_len = 1,
+    (buf.validate.field).string.max_len = 200
+  ];
+  // Why, or where the page went: "promoted to docs/runbooks/alerts/x.md".
+  string note = 4 [(buf.validate.field).string.max_len = 500];
+}
+
+message ArchivePageResponse {
+  RunbookPage page = 1;
+}
+
+message ResolvePagesRequest {
+  option (buf.validate.message).cel = {
+    id: "resolve_pages.key"
+    message: "name an alert, a service or an issue"
+    expression: "this.alert != '' || this.service != '' || this.issue != '' || this.issue_fingerprint != ''"
+  };
+  string org_id = 1 [
+    (buf.validate.field).string.min_len = 1,
+    (buf.validate.field).string.max_len = 128
+  ];
+  string project_id = 2 [(buf.validate.field).string.max_len = 128];
+  // An alert rule id.
+  string alert = 3 [(buf.validate.field).string.max_len = 200];
+  // A service or frontend name.
+  string service = 4 [(buf.validate.field).string.max_len = 200];
+  // An issue id.
+  string issue = 5 [(buf.validate.field).string.max_len = 128];
+  // The issue's fingerprint: a page may bind either.
+  string issue_fingerprint = 6 [(buf.validate.field).string.max_len = 128];
+  // An environment name. Empty: env narrowing is not applied.
+  string env = 7 [(buf.validate.field).string.max_len = 128];
+}
+
+message ResolvePagesResponse {
+  repeated ResolvedRunbookPage pages = 1;
+}
+
+// ResolvedRunbookPage is one page a resolve matched.
+message ResolvedRunbookPage {
+  RunbookPage page = 1;
+  // Which keys of the request it binds: "alert", "service", "issue".
+  repeated string matched = 2;
+}
+
+message ListLogRequest {
+  string org_id = 1 [
+    (buf.validate.field).string.min_len = 1,
+    (buf.validate.field).string.max_len = 128
+  ];
+  string project_id = 2 [(buf.validate.field).string.max_len = 128];
+  // Only entries naming this page.
+  optional string page_name = 3 [
+    (buf.validate.field).string.min_len = 1,
+    (buf.validate.field).string.max_len = 200
+  ];
+  // Rows per page. Default 100, max 500.
+  int32 page_size = 4 [
+    (buf.validate.field).int32.gte = 0,
+    (buf.validate.field).int32.lte = 500
+  ];
+  string page_token = 5 [(buf.validate.field).string.max_len = 512];
+}
+
+message ListLogResponse {
+  repeated RunbookLogEntry entries = 1;
+  string next_page_token = 2;
+}
