@@ -72,7 +72,8 @@ export function KclDiff({ diff, path }: { diff: string; path: string }) {
   );
 }
 
-export function FindingPanel({ finding: f, stored = false, onClose }: { finding: MlFinding; stored?: boolean; onClose: () => void }) {
+/** `envName` is the finding's env as a person reads it; the env id when the org's environments do not name it. */
+export function FindingPanel({ finding: f, stored = false, envName, onClose }: { finding: MlFinding; stored?: boolean; envName?: string; onClose: () => void }) {
   const sev = severityOf(f.severity);
   const state = findingStateOf(f.state);
   const nowMs = Date.now();
@@ -80,7 +81,7 @@ export function FindingPanel({ finding: f, stored = false, onClose }: { finding:
   const fix = f.fix;
   return (
     <SidePanel
-      title={f.title}
+      title={f.title || f.ruleId}
       onClose={onClose}
       testId="ml-finding-panel"
       width="min(720px, 100vw)"
@@ -89,6 +90,11 @@ export function FindingPanel({ finding: f, stored = false, onClose }: { finding:
           <StatusDot tone={sev.tone} label={sev.label} />
           <StatusDot tone={state.tone} label={`${state.label}${f.assignee ? ` · ${name(f.assignee)}` : ""}`} />
           <span>{findingCategoryOf(f.category).label}</span>
+          {f.env && (
+            <span title={`reliant.env.id ${f.env}`} data-testid="ml-finding-env">
+              env {envName || f.env}
+            </span>
+          )}
           <span>
             first seen {fmtAgo(tsMs(f.firstSeenAt), nowMs)} · last {fmtAgo(tsMs(f.lastSeenAt), nowMs)}
           </span>

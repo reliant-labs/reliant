@@ -4,7 +4,7 @@
 
 import { describe, expect, it } from "vitest";
 
-import { MlEarlyAccessService, MlSubjectKind, type GetMlQueuesResponse } from "@/gen/controlplane/services/ml_early_access/v1/ml_early_access_pb";
+import { MlCollection, MlEarlyAccessService, MlPendingReason, MlSubjectKind, type GetMlQueuesResponse } from "@/gen/controlplane/services/ml_early_access/v1/ml_early_access_pb";
 import { answerMl } from "@/fixtures/shop/handlers/ml";
 import { mlObs } from "@/fixtures/shop/model/ml/__tests__/mlObs";
 import { V3_PREEMPTION_GPU_HOURS } from "@/fixtures/shop/model/ml/queues";
@@ -25,7 +25,21 @@ describe("queues fixtures", () => {
     expect(research.borrowed).toBe(batch.lendable);
     expect(research.borrowed).toBeLessThanOrEqual(research.borrowingLimit);
     expect(research.nominal + batch.nominal).toBe(POOLS.h100.nodes.length * POOLS.h100.gpusPerNode);
-    for (const cq of q.queues) for (const f of cq.flavors) expect(f.used).toBeLessThanOrEqual(f.nominal + f.borrowed);
+    for (const cq of q.queues) for (const f of cq.flavors) if (f.quotaCollection === MlCollection.COLLECTED) expect(f.used).toBeLessThanOrEqual(f.nominal + f.borrowed);
+  });
+
+  it("serve's queues report usage and no quota, with what would report it; batch-offline is inactive", () => {
+    const q = queues();
+    for (const id of [QUEUES.serving.id, QUEUES.batchOffline.id]) {
+      const f = q.queues.find((x) => x.id === id)!.flavors[0];
+      expect(f).toMatchObject({ quotaCollection: MlCollection.NOT_COLLECTED, nominal: 0, borrowingLimit: 0, lendable: 0 });
+      expect(f.missingSource).toContain("spec.resourceGroups");
+    }
+    expect(q.queues.find((x) => x.id === QUEUES.serving.id)!.flavors[0].used).toBeGreaterThan(0);
+    const inactive = q.pending.filter((p) => p.reason === MlPendingReason.INACTIVE_QUEUE);
+    expect(inactive.map((p) => p.queueId)).toEqual([QUEUES.batchOffline.id]);
+    // Its GPUs are not reported (0 on the wire): the summary's demand does not count them.
+    expect(inactive[0].gpus).toBe(0);
   });
 
   it("counts the pending workloads and their GPUs in the summary, and each queue's pending", () => {

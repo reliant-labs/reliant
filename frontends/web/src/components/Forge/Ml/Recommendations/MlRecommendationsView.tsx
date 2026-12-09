@@ -16,6 +16,7 @@ import { ChevronDown, ChevronRight } from "lucide-react";
 
 import { FilterBar, FilterMenu, FilterSearch } from "@/components/forge-ui/filter_bar";
 import { MlFindingCategory, type ListMlFindingsResponse, type MlFinding } from "@/gen/controlplane/services/ml_early_access/v1/ml_early_access_pb";
+import { useOrgEnvironments } from "@/hooks/apps-queries";
 import { useCurrentIssueUser } from "@/hooks/observability-queries";
 import { cn } from "@/lib/utils";
 
@@ -29,7 +30,9 @@ import {
   activeFilterCount,
   ageMs,
   CATEGORY_SLUG_OF,
+  envLabel,
   filterFindings,
+  findingEnvs,
   fixKindLabel,
   groupFindings,
   impactText,
@@ -67,6 +70,9 @@ function Inbox({ data, filters, search, setSearch }: { data: ListMlFindingsRespo
   const setFilter = (patch: Partial<RecFilters>) => setSearch({ filter: serializeFilter({ ...filters, ...patch }) });
   const assignees = [...new Set(data.findings.map((f) => f.assignee).filter(Boolean))].sort();
   const clusters = [...new Set(data.findings.flatMap((f) => f.clusterIds))].sort();
+  const envNames = useEnvNames();
+  const envs = findingEnvs(data.findings);
+  const showEnv = envs.length > 0;
   const count = (pred: (f: MlFinding) => boolean) => filterFindings(data.findings, { ...filters, severity: undefined, category: undefined }, search.q, meId).filter(pred).length;
   return (
     <div className="space-y-4">
@@ -133,6 +139,18 @@ function Inbox({ data, filters, search, setSearch }: { data: ListMlFindingsRespo
           testId="ml-recs-category"
         />
         <FilterMenu label="Cluster" value={filters.cluster} options={clusters.map((c) => ({ value: c, label: c, count: count((f) => f.clusterIds.includes(c)) }))} onChange={(v) => setFilter({ cluster: v })} testId="ml-recs-cluster" />
+        {showEnv && (
+          <FilterMenu
+            label="Env"
+            value={filters.env}
+            options={[
+              ...envs.map((e) => ({ value: e, label: envLabel(e, envNames), count: count((f) => f.env === e) })),
+              ...(data.findings.some((f) => !f.env) ? [{ value: "none", label: "No single env", count: count((f) => !f.env) }] : []),
+            ]}
+            onChange={(v) => setFilter({ env: v })}
+            testId="ml-recs-env-filter"
+          />
+        )}
         <FilterMenu
           label="State"
           value={filters.state === "active" ? undefined : filters.state}
@@ -168,16 +186,24 @@ function Inbox({ data, filters, search, setSearch }: { data: ListMlFindingsRespo
             <EmptyNote>Nothing matches these filters.</EmptyNote>
           </div>
         ) : (
-          <InboxTable groups={groups} selected={search.sel} coverageRatio={data.coverageRatio} onOpen={(id) => setSearch({ sel: id })} showGroups={group !== "none"} />
+          <InboxTable groups={groups} selected={search.sel} coverageRatio={data.coverageRatio} onOpen={(id) => setSearch({ sel: id })} showGroups={group !== "none"} env={showEnv ? (e) => envLabel(e, envNames) : undefined} />
         )}
       </Card>
-      {selected && <FindingPanel finding={selected} stored={data.stored} onClose={() => setSearch({ sel: undefined })} />}
+      {selected && <FindingPanel finding={selected} stored={data.stored} envName={selected.env ? envLabel(selected.env, envNames) : undefined} onClose={() => setSearch({ sel: undefined })} />}
     </div>
   );
 }
 
-function InboxTable({ groups, selected, coverageRatio, onOpen, showGroups }: { groups: FindingGroup[]; selected?: string; coverageRatio: number; onOpen: (id: string) => void; showGroups: boolean }) {
+/** Env id → "<project>/<name>", from the org's hosted environments (empty until they answer, or with no control plane). */
+function useEnvNames(): Map<string, string> {
+  const envs = useOrgEnvironments().data?.envs;
+  return useMemo(() => new Map((envs ?? []).map((e) => [e.id, e.project ? `${e.project}/${e.name}` : e.name])), [envs]);
+}
+
+/** `env` names a finding's env; unset when no finding carries one (an older server), so rows name none. */
+function InboxTable({ groups, selected, coverageRatio, onOpen, showGroups, env }: { groups: FindingGroup[]; selected?: string; coverageRatio: number; onOpen: (id: string) => void; showGroups: boolean; env?: (env: string) => string }) {
   const [coverageOpen, setCoverageOpen] = useState(false);
+  const cols = 9;
   const nowMs = Date.now();
   return (
     <div className="min-w-0 overflow-x-auto">
@@ -202,15 +228,17 @@ function InboxTable({ groups, selected, coverageRatio, onOpen, showGroups }: { g
                 <Fragment key={g.key}>
                   <tr className="h-9 cursor-pointer border-b border-border-subtle bg-surface-sunken hover:bg-ink/5" onClick={() => setCoverageOpen((v) => !v)} data-testid="ml-recs-coverage-row">
                     <td className="pl-4">{coverageOpen ? <ChevronDown className="h-3.5 w-3.5 text-ink-muted" /> : <ChevronRight className="h-3.5 w-3.5 text-ink-muted" />}</td>
-                    <td colSpan={8} className="px-3 text-ui">
+                    <td colSpan={cols - 1} className="px-3 text-ui">
                       <span className="font-medium text-ink">Telemetry coverage</span>
                       <span className="text-ink-muted">
                         {" "}
                         · {g.findings.length} gap{g.findings.length === 1 ? "" : "s"} · {fmtPct(coverageRatio)} covered
                       </span>
+                      {/* Folded, a critical gap (two exporters breaking each other's counters) still shows. */}
+                      {g.critical > 0 && <StatusDot tone="danger" label={`${g.critical} critical`} className="ml-2 text-meta" />}
                     </td>
                   </tr>
-                  {coverageOpen && g.findings.map((f) => <FindingRow key={f.id} f={f} selected={selected === f.id} onOpen={onOpen} nowMs={nowMs} />)}
+                  {coverageOpen && g.findings.map((f) => <FindingRow key={f.id} f={f} selected={selected === f.id} onOpen={onOpen} nowMs={nowMs} env={env} />)}
                 </Fragment>
               );
             }
@@ -223,11 +251,11 @@ function InboxTable({ groups, selected, coverageRatio, onOpen, showGroups }: { g
                       {g.label} <span className="font-normal tabular-nums text-ink-muted">· {g.findings.length}</span>
                     </td>
                     <td className="px-3 text-right text-meta tabular-nums text-ink-muted">{g.usdPerDay > 0 ? `${fmtUsd(g.usdPerDay)}/day` : ""}</td>
-                    <td colSpan={6} />
+                    <td colSpan={cols - 3} />
                   </tr>
                 )}
                 {g.findings.map((f) => (
-                  <FindingRow key={f.id} f={f} selected={selected === f.id} onOpen={onOpen} nowMs={nowMs} />
+                  <FindingRow key={f.id} f={f} selected={selected === f.id} onOpen={onOpen} nowMs={nowMs} env={env} />
                 ))}
               </Fragment>
             );
@@ -238,7 +266,7 @@ function InboxTable({ groups, selected, coverageRatio, onOpen, showGroups }: { g
   );
 }
 
-function FindingRow({ f, selected, onOpen, nowMs }: { f: MlFinding; selected: boolean; onOpen: (id: string) => void; nowMs: number }) {
+function FindingRow({ f, selected, onOpen, nowMs, env }: { f: MlFinding; selected: boolean; onOpen: (id: string) => void; nowMs: number; env?: (env: string) => string }) {
   const sev = severityOf(f.severity);
   const state = findingStateOf(f.state);
   const name = usePersonName();
@@ -257,10 +285,17 @@ function FindingRow({ f, selected, onOpen, nowMs }: { f: MlFinding; selected: bo
         <StatusDot tone={sev.tone} label={sev.label} hideLabel />
       </td>
       <td className="max-w-0 px-3 py-1 align-middle">
-        <div className="truncate text-ui text-ink" title={f.title}>
-          {f.title}
+        <div className="truncate text-ui text-ink" title={f.title || f.ruleId}>
+          {f.title || f.ruleId}
         </div>
         <div className="truncate text-meta text-ink-muted" title={f.summary}>
+          {/* The env leads the line, so truncation never hides it. */}
+          {env && f.env && (
+            <span className="font-medium" title={`reliant.env.id ${f.env}`} data-testid="ml-recs-env">
+              {env(f.env)}
+              {" · "}
+            </span>
+          )}
           {f.summary}
         </div>
       </td>

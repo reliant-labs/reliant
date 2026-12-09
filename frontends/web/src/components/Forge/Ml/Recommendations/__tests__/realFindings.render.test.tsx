@@ -110,6 +110,9 @@ describe("ML Recommendations on real findings", () => {
     expect(gap).toHaveTextContent("blind spot");
     expect(gap).toHaveTextContent("Command");
     noMoneyInvented(screen.getByTestId("ml-page-recommendations"));
+    // Recorded before MlFinding.env: no env on any row, and no env filter.
+    expect(screen.queryByTestId("ml-recs-env")).toBeNull();
+    expect(screen.queryByTestId("ml-recs-env-filter")).toBeNull();
   });
 
   it("a hardware finding: the cordon command with copy, no KCL diff, evidence linked to the GPU page, triage off until the evaluator stores the org", async () => {
