@@ -40,11 +40,6 @@ const PRODUCT_LABELS: Record<StorageProduct, string> = {
   [StorageProduct.DATABASE_BACKUPS]: "Database backups",
 };
 
-/** A storage product's name as the Storage card lists it, for a surface that points at its row (a database's backups). */
-export function storageProductLabel(product: StorageProduct): string {
-  return PRODUCT_LABELS[product] ?? "Other";
-}
-
 export type BasisTone = "success" | "info" | "neutral";
 
 export interface StorageRow {

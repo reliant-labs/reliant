@@ -80,18 +80,6 @@ const (
 	// DeployServiceGetManagedKeyValueStoreProcedure is the fully-qualified name of the DeployService's
 	// GetManagedKeyValueStore RPC.
 	DeployServiceGetManagedKeyValueStoreProcedure = "/controlplane.v1.DeployService/GetManagedKeyValueStore"
-	// DeployServiceRestoreManagedDatabaseProcedure is the fully-qualified name of the DeployService's
-	// RestoreManagedDatabase RPC.
-	DeployServiceRestoreManagedDatabaseProcedure = "/controlplane.v1.DeployService/RestoreManagedDatabase"
-	// DeployServiceListDatabaseRestoresProcedure is the fully-qualified name of the DeployService's
-	// ListDatabaseRestores RPC.
-	DeployServiceListDatabaseRestoresProcedure = "/controlplane.v1.DeployService/ListDatabaseRestores"
-	// DeployServiceDiscardRestoredDatabaseProcedure is the fully-qualified name of the DeployService's
-	// DiscardRestoredDatabase RPC.
-	DeployServiceDiscardRestoredDatabaseProcedure = "/controlplane.v1.DeployService/DiscardRestoredDatabase"
-	// DeployServiceExtendRestoredDatabaseProcedure is the fully-qualified name of the DeployService's
-	// ExtendRestoredDatabase RPC.
-	DeployServiceExtendRestoredDatabaseProcedure = "/controlplane.v1.DeployService/ExtendRestoredDatabase"
 	// DeployServiceBeginAppStepUpProcedure is the fully-qualified name of the DeployService's
 	// BeginAppStepUp RPC.
 	DeployServiceBeginAppStepUpProcedure = "/controlplane.v1.DeployService/BeginAppStepUp"
@@ -307,24 +295,6 @@ type DeployServiceClient interface {
 	// caller's org, so another org's store is NotFound, never readable.
 	// forge:custom
 	GetManagedKeyValueStore(context.Context, *connect.Request[v1.GetManagedKeyValueStoreRequest]) (*connect.Response[v1.GetManagedKeyValueStoreResponse], error)
-	// RestoreManagedDatabase restores one managed database of an environment
-	// to a point in time, as a new restored database. The copy is created by
-	// the platform shortly after the call returns: state REQUESTED, then
-	// RESTORING, then READY (or FAILED with failure_reason).
-	RestoreManagedDatabase(context.Context, *connect.Request[v1.RestoreManagedDatabaseRequest]) (*connect.Response[v1.RestoreManagedDatabaseResponse], error)
-	// ListDatabaseRestores lists an environment's restores, newest first,
-	// whatever their state. MEMBER (deploy:read for a machine credential).
-	// forge:custom
-	ListDatabaseRestores(context.Context, *connect.Request[v1.ListDatabaseRestoresRequest]) (*connect.Response[v1.ListDatabaseRestoresResponse], error)
-	// DiscardRestoredDatabase deletes a restored database that was not
-	// adopted, with every row written to it. The database it was restored from
-	// is never touched. confirm_name must repeat the restored database's name.
-	// Repeating it on a discarded or expired restore returns it unchanged.
-	DiscardRestoredDatabase(context.Context, *connect.Request[v1.DiscardRestoredDatabaseRequest]) (*connect.Response[v1.DiscardRestoredDatabaseResponse], error)
-	// ExtendRestoredDatabase keeps a READY restored database 14 more days,
-	// never past 60 days after it was asked for. ADMIN, without a step-up: it
-	// only keeps data longer.
-	ExtendRestoredDatabase(context.Context, *connect.Request[v1.ExtendRestoredDatabaseRequest]) (*connect.Response[v1.ExtendRestoredDatabaseResponse], error)
 	// BeginAppStepUp starts a step-up re-authentication for ONE app: the server
 	// emails a one-time code to the caller's verified account address (for a
 	// personal token, its person's). Nothing changes until CompleteAppStepUp.
@@ -892,31 +862,6 @@ func NewDeployServiceClient(httpClient connect.HTTPClient, baseURL string, opts 
 			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
 			connect.WithClientOptions(opts...),
 		),
-		restoreManagedDatabase: connect.NewClient[v1.RestoreManagedDatabaseRequest, v1.RestoreManagedDatabaseResponse](
-			httpClient,
-			baseURL+DeployServiceRestoreManagedDatabaseProcedure,
-			connect.WithSchema(deployServiceMethods.ByName("RestoreManagedDatabase")),
-			connect.WithClientOptions(opts...),
-		),
-		listDatabaseRestores: connect.NewClient[v1.ListDatabaseRestoresRequest, v1.ListDatabaseRestoresResponse](
-			httpClient,
-			baseURL+DeployServiceListDatabaseRestoresProcedure,
-			connect.WithSchema(deployServiceMethods.ByName("ListDatabaseRestores")),
-			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
-			connect.WithClientOptions(opts...),
-		),
-		discardRestoredDatabase: connect.NewClient[v1.DiscardRestoredDatabaseRequest, v1.DiscardRestoredDatabaseResponse](
-			httpClient,
-			baseURL+DeployServiceDiscardRestoredDatabaseProcedure,
-			connect.WithSchema(deployServiceMethods.ByName("DiscardRestoredDatabase")),
-			connect.WithClientOptions(opts...),
-		),
-		extendRestoredDatabase: connect.NewClient[v1.ExtendRestoredDatabaseRequest, v1.ExtendRestoredDatabaseResponse](
-			httpClient,
-			baseURL+DeployServiceExtendRestoredDatabaseProcedure,
-			connect.WithSchema(deployServiceMethods.ByName("ExtendRestoredDatabase")),
-			connect.WithClientOptions(opts...),
-		),
 		beginAppStepUp: connect.NewClient[v1.BeginAppStepUpRequest, v1.BeginAppStepUpResponse](
 			httpClient,
 			baseURL+DeployServiceBeginAppStepUpProcedure,
@@ -1268,10 +1213,6 @@ type deployServiceClient struct {
 	setRetainedDatabaseRetention *connect.Client[v1.SetRetainedDatabaseRetentionRequest, v1.SetRetainedDatabaseRetentionResponse]
 	getManagedDatabase           *connect.Client[v1.GetManagedDatabaseRequest, v1.GetManagedDatabaseResponse]
 	getManagedKeyValueStore      *connect.Client[v1.GetManagedKeyValueStoreRequest, v1.GetManagedKeyValueStoreResponse]
-	restoreManagedDatabase       *connect.Client[v1.RestoreManagedDatabaseRequest, v1.RestoreManagedDatabaseResponse]
-	listDatabaseRestores         *connect.Client[v1.ListDatabaseRestoresRequest, v1.ListDatabaseRestoresResponse]
-	discardRestoredDatabase      *connect.Client[v1.DiscardRestoredDatabaseRequest, v1.DiscardRestoredDatabaseResponse]
-	extendRestoredDatabase       *connect.Client[v1.ExtendRestoredDatabaseRequest, v1.ExtendRestoredDatabaseResponse]
 	beginAppStepUp               *connect.Client[v1.BeginAppStepUpRequest, v1.BeginAppStepUpResponse]
 	completeAppStepUp            *connect.Client[v1.CompleteAppStepUpRequest, v1.CompleteAppStepUpResponse]
 	scheduleAppDeletion          *connect.Client[v1.ScheduleAppDeletionRequest, v1.ScheduleAppDeletionResponse]
@@ -1398,26 +1339,6 @@ func (c *deployServiceClient) GetManagedDatabase(ctx context.Context, req *conne
 // GetManagedKeyValueStore calls controlplane.v1.DeployService.GetManagedKeyValueStore.
 func (c *deployServiceClient) GetManagedKeyValueStore(ctx context.Context, req *connect.Request[v1.GetManagedKeyValueStoreRequest]) (*connect.Response[v1.GetManagedKeyValueStoreResponse], error) {
 	return c.getManagedKeyValueStore.CallUnary(ctx, req)
-}
-
-// RestoreManagedDatabase calls controlplane.v1.DeployService.RestoreManagedDatabase.
-func (c *deployServiceClient) RestoreManagedDatabase(ctx context.Context, req *connect.Request[v1.RestoreManagedDatabaseRequest]) (*connect.Response[v1.RestoreManagedDatabaseResponse], error) {
-	return c.restoreManagedDatabase.CallUnary(ctx, req)
-}
-
-// ListDatabaseRestores calls controlplane.v1.DeployService.ListDatabaseRestores.
-func (c *deployServiceClient) ListDatabaseRestores(ctx context.Context, req *connect.Request[v1.ListDatabaseRestoresRequest]) (*connect.Response[v1.ListDatabaseRestoresResponse], error) {
-	return c.listDatabaseRestores.CallUnary(ctx, req)
-}
-
-// DiscardRestoredDatabase calls controlplane.v1.DeployService.DiscardRestoredDatabase.
-func (c *deployServiceClient) DiscardRestoredDatabase(ctx context.Context, req *connect.Request[v1.DiscardRestoredDatabaseRequest]) (*connect.Response[v1.DiscardRestoredDatabaseResponse], error) {
-	return c.discardRestoredDatabase.CallUnary(ctx, req)
-}
-
-// ExtendRestoredDatabase calls controlplane.v1.DeployService.ExtendRestoredDatabase.
-func (c *deployServiceClient) ExtendRestoredDatabase(ctx context.Context, req *connect.Request[v1.ExtendRestoredDatabaseRequest]) (*connect.Response[v1.ExtendRestoredDatabaseResponse], error) {
-	return c.extendRestoredDatabase.CallUnary(ctx, req)
 }
 
 // BeginAppStepUp calls controlplane.v1.DeployService.BeginAppStepUp.
@@ -1743,24 +1664,6 @@ type DeployServiceHandler interface {
 	// caller's org, so another org's store is NotFound, never readable.
 	// forge:custom
 	GetManagedKeyValueStore(context.Context, *connect.Request[v1.GetManagedKeyValueStoreRequest]) (*connect.Response[v1.GetManagedKeyValueStoreResponse], error)
-	// RestoreManagedDatabase restores one managed database of an environment
-	// to a point in time, as a new restored database. The copy is created by
-	// the platform shortly after the call returns: state REQUESTED, then
-	// RESTORING, then READY (or FAILED with failure_reason).
-	RestoreManagedDatabase(context.Context, *connect.Request[v1.RestoreManagedDatabaseRequest]) (*connect.Response[v1.RestoreManagedDatabaseResponse], error)
-	// ListDatabaseRestores lists an environment's restores, newest first,
-	// whatever their state. MEMBER (deploy:read for a machine credential).
-	// forge:custom
-	ListDatabaseRestores(context.Context, *connect.Request[v1.ListDatabaseRestoresRequest]) (*connect.Response[v1.ListDatabaseRestoresResponse], error)
-	// DiscardRestoredDatabase deletes a restored database that was not
-	// adopted, with every row written to it. The database it was restored from
-	// is never touched. confirm_name must repeat the restored database's name.
-	// Repeating it on a discarded or expired restore returns it unchanged.
-	DiscardRestoredDatabase(context.Context, *connect.Request[v1.DiscardRestoredDatabaseRequest]) (*connect.Response[v1.DiscardRestoredDatabaseResponse], error)
-	// ExtendRestoredDatabase keeps a READY restored database 14 more days,
-	// never past 60 days after it was asked for. ADMIN, without a step-up: it
-	// only keeps data longer.
-	ExtendRestoredDatabase(context.Context, *connect.Request[v1.ExtendRestoredDatabaseRequest]) (*connect.Response[v1.ExtendRestoredDatabaseResponse], error)
 	// BeginAppStepUp starts a step-up re-authentication for ONE app: the server
 	// emails a one-time code to the caller's verified account address (for a
 	// personal token, its person's). Nothing changes until CompleteAppStepUp.
@@ -2324,31 +2227,6 @@ func NewDeployServiceHandler(svc DeployServiceHandler, opts ...connect.HandlerOp
 		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
 		connect.WithHandlerOptions(opts...),
 	)
-	deployServiceRestoreManagedDatabaseHandler := connect.NewUnaryHandler(
-		DeployServiceRestoreManagedDatabaseProcedure,
-		svc.RestoreManagedDatabase,
-		connect.WithSchema(deployServiceMethods.ByName("RestoreManagedDatabase")),
-		connect.WithHandlerOptions(opts...),
-	)
-	deployServiceListDatabaseRestoresHandler := connect.NewUnaryHandler(
-		DeployServiceListDatabaseRestoresProcedure,
-		svc.ListDatabaseRestores,
-		connect.WithSchema(deployServiceMethods.ByName("ListDatabaseRestores")),
-		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
-		connect.WithHandlerOptions(opts...),
-	)
-	deployServiceDiscardRestoredDatabaseHandler := connect.NewUnaryHandler(
-		DeployServiceDiscardRestoredDatabaseProcedure,
-		svc.DiscardRestoredDatabase,
-		connect.WithSchema(deployServiceMethods.ByName("DiscardRestoredDatabase")),
-		connect.WithHandlerOptions(opts...),
-	)
-	deployServiceExtendRestoredDatabaseHandler := connect.NewUnaryHandler(
-		DeployServiceExtendRestoredDatabaseProcedure,
-		svc.ExtendRestoredDatabase,
-		connect.WithSchema(deployServiceMethods.ByName("ExtendRestoredDatabase")),
-		connect.WithHandlerOptions(opts...),
-	)
 	deployServiceBeginAppStepUpHandler := connect.NewUnaryHandler(
 		DeployServiceBeginAppStepUpProcedure,
 		svc.BeginAppStepUp,
@@ -2712,14 +2590,6 @@ func NewDeployServiceHandler(svc DeployServiceHandler, opts ...connect.HandlerOp
 			deployServiceGetManagedDatabaseHandler.ServeHTTP(w, r)
 		case DeployServiceGetManagedKeyValueStoreProcedure:
 			deployServiceGetManagedKeyValueStoreHandler.ServeHTTP(w, r)
-		case DeployServiceRestoreManagedDatabaseProcedure:
-			deployServiceRestoreManagedDatabaseHandler.ServeHTTP(w, r)
-		case DeployServiceListDatabaseRestoresProcedure:
-			deployServiceListDatabaseRestoresHandler.ServeHTTP(w, r)
-		case DeployServiceDiscardRestoredDatabaseProcedure:
-			deployServiceDiscardRestoredDatabaseHandler.ServeHTTP(w, r)
-		case DeployServiceExtendRestoredDatabaseProcedure:
-			deployServiceExtendRestoredDatabaseHandler.ServeHTTP(w, r)
 		case DeployServiceBeginAppStepUpProcedure:
 			deployServiceBeginAppStepUpHandler.ServeHTTP(w, r)
 		case DeployServiceCompleteAppStepUpProcedure:
@@ -2889,22 +2759,6 @@ func (UnimplementedDeployServiceHandler) GetManagedDatabase(context.Context, *co
 
 func (UnimplementedDeployServiceHandler) GetManagedKeyValueStore(context.Context, *connect.Request[v1.GetManagedKeyValueStoreRequest]) (*connect.Response[v1.GetManagedKeyValueStoreResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("controlplane.v1.DeployService.GetManagedKeyValueStore is not implemented"))
-}
-
-func (UnimplementedDeployServiceHandler) RestoreManagedDatabase(context.Context, *connect.Request[v1.RestoreManagedDatabaseRequest]) (*connect.Response[v1.RestoreManagedDatabaseResponse], error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("controlplane.v1.DeployService.RestoreManagedDatabase is not implemented"))
-}
-
-func (UnimplementedDeployServiceHandler) ListDatabaseRestores(context.Context, *connect.Request[v1.ListDatabaseRestoresRequest]) (*connect.Response[v1.ListDatabaseRestoresResponse], error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("controlplane.v1.DeployService.ListDatabaseRestores is not implemented"))
-}
-
-func (UnimplementedDeployServiceHandler) DiscardRestoredDatabase(context.Context, *connect.Request[v1.DiscardRestoredDatabaseRequest]) (*connect.Response[v1.DiscardRestoredDatabaseResponse], error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("controlplane.v1.DeployService.DiscardRestoredDatabase is not implemented"))
-}
-
-func (UnimplementedDeployServiceHandler) ExtendRestoredDatabase(context.Context, *connect.Request[v1.ExtendRestoredDatabaseRequest]) (*connect.Response[v1.ExtendRestoredDatabaseResponse], error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("controlplane.v1.DeployService.ExtendRestoredDatabase is not implemented"))
 }
 
 func (UnimplementedDeployServiceHandler) BeginAppStepUp(context.Context, *connect.Request[v1.BeginAppStepUpRequest]) (*connect.Response[v1.BeginAppStepUpResponse], error) {

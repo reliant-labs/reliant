@@ -14,9 +14,7 @@
  *              control plane that does not answer it.
  *   backups    GetManagedDatabase's backup report (Backups/): the restorable
  *              window, the next and recent base backups, archiving. Coming
- *              soon from a control plane that does not answer it. Restoring
- *              it to a new database, and the copies restored from it
- *              (ListDatabaseRestores), where the control plane offers it.
+ *              soon from a control plane that does not answer it.
  *   CPU, memory  the CNPG instances' figures WHEN ListWorkloads reports a
  *              workload named for the database (CNPG names its cluster, and
  *              labels its pods, with the database's name). Otherwise coming
@@ -103,7 +101,6 @@ export function DatabaseHome() {
         <DatabaseCard
           key={`${entry.envName}/${entry.name}`}
           entry={entry}
-          siblings={entries.filter((other) => other.envName === entry.envName).map((other) => other.name)}
           orgId={live.orgId}
           app={forgeProject}
           // Every environment in scope: the card opens its environment's tables.
@@ -114,20 +111,7 @@ export function DatabaseHome() {
   );
 }
 
-function DatabaseCard({
-  entry,
-  siblings,
-  orgId,
-  app,
-  tablesHref,
-}: {
-  entry: DatabaseEntry;
-  /** The names of every database of the entry's environment. */
-  siblings: readonly string[];
-  orgId: string | null;
-  app: string;
-  tablesHref: string | null;
-}) {
+function DatabaseCard({ entry, orgId, app, tablesHref }: { entry: DatabaseEntry; orgId: string | null; app: string; tablesHref: string | null }) {
   const database = useManagedDatabase({ orgId, project: app, environment: entry.envName, database: entry.name });
   const unreported = [...(database.state === "ready" ? [] : ["live status", "backups"]), "size", "connections"];
   return (
@@ -137,7 +121,6 @@ function DatabaseCard({
         <h2 className="text-section text-ink">{entry.name}</h2>
         <span className="text-meta text-ink-muted">Managed Postgres</span>
         <Tag>{entry.envName}</Tag>
-        {database.state === "ready" && database.backups.restored && <Tag>Restored copy</Tag>}
         <span className="flex-1" />
         {tablesHref && (
           <Link href={tablesHref} className="no-color text-ui text-ink-muted hover:text-ink hover:underline">
@@ -173,21 +156,7 @@ function DatabaseCard({
           ? `CPU and memory are the database instances' busiest container, over the ${RANGE_LABELS[RANGE].toLowerCase()}.`
           : `The platform does not report this database's ${unreported.join(", ")} or CPU and memory yet. They will show here once it does.`}
       </p>
-      {database.state === "ready" && database.backups.health !== "inactive" && (
-        <BackupsPanel
-          view={database.backups}
-          restore={{
-            orgId,
-            project: app,
-            environment: entry.envName,
-            // The step-up is the environment's: the platform's own id for it.
-            environmentId: database.database.environmentId || entry.envId || "",
-            database: entry.name,
-            storageGib: database.database.storageGibBound > 0 ? database.database.storageGibBound : null,
-            siblings,
-          }}
-        />
-      )}
+      {database.state === "ready" && database.backups.health !== "inactive" && <BackupsPanel view={database.backups} />}
     </div>
   );
 }
