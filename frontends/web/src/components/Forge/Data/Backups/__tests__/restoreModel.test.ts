@@ -11,7 +11,6 @@ import {
   MAX_ACTIVE_RESTORES,
   RESTORE_NEEDS_ADMIN,
   activeRestoreCount,
-  adoptCommand,
   defaultRestoreName,
   expiresInText,
   fromLocalInputValue,
@@ -179,10 +178,6 @@ describe("the restored copies", () => {
     expect(expiresInText(new Date(NOW + 10 * MINUTE).toISOString(), NOW)).toBe("within the hour");
   });
 
-  it("names the exact forge command that adopts it, with --repoint to switch the app", () => {
-    expect(adoptCommand("prod", "shop-restore-1", false)).toBe("forge db restore prod --adopt shop-restore-1");
-    expect(adoptCommand("prod", "shop-restore-1", true)).toBe("forge db restore prod --adopt shop-restore-1 --repoint");
-  });
 });
 
 describe("the Restore button", () => {

@@ -5,8 +5,9 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { create } from "@bufbuild/protobuf";
 import { timestampFromMs } from "@bufbuild/protobuf/wkt";
+import { Code, ConnectError } from "@connectrpc/connect";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
   DatabaseRestoreSchema,
@@ -14,6 +15,7 @@ import {
   type DiscardRestoredDatabaseRequest,
   type ExtendRestoredDatabaseRequest,
 } from "@/gen/controlplane/services/deploy/v1/deploy_pb";
+import { StepUpPurpose, type BeginStepUpRequest, type CompleteStepUpRequest } from "@/gen/controlplane/services/secret_store/v1/secret_store_pb";
 import { setTransport } from "@/lib/connect";
 import { mockTransport, type MockHandlers } from "@/lib/test-utils";
 
@@ -22,7 +24,7 @@ import { restoredCopiesOf } from "../restoreModel";
 
 const HOUR = 60 * 60 * 1000;
 const DAY = 24 * HOUR;
-const NOW = Date.now();
+const NOW = Date.UTC(2026, 10, 20, 12);
 
 const SNIPPET = 'forge.ManagedDatabase {\n    name = "shop-restore-1"\n}\n';
 
@@ -58,9 +60,61 @@ const RESTORES = [
 
 const extendCalls: ExtendRestoredDatabaseRequest[] = [];
 const discardCalls: DiscardRestoredDatabaseRequest[] = [];
+const beginCalls: BeginStepUpRequest[] = [];
+const completeCalls: CompleteStepUpRequest[] = [];
 let queryClient: QueryClient;
 
-function renderCopies(authority: "admin" | "member" = "admin") {
+function steppingUp(verificationFails = false): MockHandlers {
+  let granted = false;
+  return {
+    "DeployService.DiscardRestoredDatabase": (req: unknown) => {
+      discardCalls.push(req as DiscardRestoredDatabaseRequest);
+      if (!granted) {
+        throw new ConnectError("discard needs a step-up", Code.FailedPrecondition, new Headers({ "x-forge-error-reason": "step_up_required" }));
+      }
+      return { restore: { id: "r-ready", state: DatabaseRestoreState.DISCARDED } };
+    },
+    "SecretStoreService.BeginStepUp": (req: unknown) => {
+      beginCalls.push(req as BeginStepUpRequest);
+      return { sentTo: "a***@acme.dev", expiresAt: timestampFromMs(NOW + 10 * 60_000) };
+    },
+    "SecretStoreService.CompleteStepUp": (req: unknown) => {
+      completeCalls.push(req as CompleteStepUpRequest);
+      if (verificationFails) throw new ConnectError("code not accepted", Code.PermissionDenied);
+      granted = true;
+      return { validUntil: timestampFromMs(NOW + 15 * 60_000) };
+    },
+  } as MockHandlers;
+}
+
+async function startDiscardStepUp() {
+  fireEvent.click(within(screen.getByTestId("restored-copy-shop-restore-1")).getByTestId("restored-copy-discard"));
+  fireEvent.change(screen.getByTestId("discard-confirm-input"), { target: { value: "shop-restore-1" } });
+  fireEvent.click(screen.getByTestId("discard-proceed"));
+  expect(await screen.findByTestId("step-up-intro")).toHaveTextContent("Restoring or discarding a database needs a one-time code");
+  expect(screen.getByTestId("discard-dialog")).toHaveClass("hidden");
+  expect(discardCalls).toHaveLength(1);
+  expect(discardCalls[0]).toMatchObject({ orgId: "org-1", id: "r-ready", confirmName: "shop-restore-1" });
+}
+
+async function sendCode() {
+  fireEvent.click(screen.getByTestId("step-up-send"));
+  await screen.findByTestId("step-up-sent");
+  expect(beginCalls).toHaveLength(1);
+  expect(beginCalls[0]).toMatchObject({ environmentId: "env-prod", purpose: StepUpPurpose.DATABASE_RESTORE });
+}
+
+function confirmCode() {
+  fireEvent.change(screen.getByTestId("step-up-code"), { target: { value: "ABCDE-FGHIJ" } });
+  fireEvent.click(screen.getByTestId("step-up-confirm"));
+}
+
+function expectConfirmationScope() {
+  expect(completeCalls).toHaveLength(1);
+  expect(completeCalls[0]).toMatchObject({ environmentId: "env-prod", purpose: StepUpPurpose.DATABASE_RESTORE, code: "ABCDE-FGHIJ" });
+}
+
+function renderCopies(authority: "admin" | "member" = "admin", handlers: MockHandlers = {}) {
   setTransport(
     mockTransport({
       "DeployService.ExtendRestoredDatabase": (req: unknown) => {
@@ -71,6 +125,7 @@ function renderCopies(authority: "admin" | "member" = "admin") {
         discardCalls.push(req as DiscardRestoredDatabaseRequest);
         return { restore: { id: (req as DiscardRestoredDatabaseRequest).id, state: DatabaseRestoreState.DISCARDED } };
       },
+      ...handlers,
     } as MockHandlers),
   );
   return render(
@@ -81,13 +136,18 @@ function renderCopies(authority: "admin" | "member" = "admin") {
 }
 
 beforeEach(() => {
+  vi.spyOn(Date, "now").mockReturnValue(NOW);
   extendCalls.length = 0;
   discardCalls.length = 0;
+  beginCalls.length = 0;
+  completeCalls.length = 0;
   queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
 });
 
 afterEach(() => {
   cleanup();
+  queryClient.clear();
+  vi.restoreAllMocks();
   setTransport(null);
 });
 
@@ -111,12 +171,16 @@ describe("restored copies", () => {
     expect(within(failed).getByTestId("restored-copy-discard")).toBeEnabled();
   });
 
-  it("shows the exact forge commands that adopt a ready copy, and the declaration they write", () => {
+  it("offers a manual declaration, not unsupported CLI adoption commands", () => {
     renderCopies();
     const ready = screen.getByTestId("restored-copy-shop-restore-1");
     fireEvent.click(within(ready).getByTestId("restored-copy-adopt-toggle"));
-    expect(within(ready).getByTestId("restored-copy-adopt-command")).toHaveTextContent("forge db restore prod --adopt shop-restore-1");
-    expect(within(ready).getByTestId("restored-copy-repoint-command")).toHaveTextContent("forge db restore prod --adopt shop-restore-1 --repoint");
+    const instructions = within(ready).getByTestId("restored-copy-adopt");
+    expect(instructions).toHaveTextContent("Add this to main.k by hand");
+    expect(instructions).toHaveTextContent("Keep references to shop unchanged");
+    expect(instructions).toHaveTextContent("update them to shop-restore-1 to switch the app");
+    expect(instructions).toHaveTextContent("Nothing changes until you deploy");
+    expect(instructions).not.toHaveTextContent("forge db restore");
     expect(within(ready).getByTestId("restored-copy-snippet").querySelector("pre")?.textContent).toBe(SNIPPET);
   });
 
@@ -141,6 +205,44 @@ describe("restored copies", () => {
     await waitFor(() => expect(screen.queryByTestId("discard-dialog")).toBeNull());
     expect(discardCalls).toHaveLength(1);
     expect(discardCalls[0]).toMatchObject({ orgId: "org-1", id: "r-ready", confirmName: "shop-restore-1" });
+  });
+
+  it("does not retry a refused discard when step-up is cancelled", async () => {
+    renderCopies("admin", steppingUp());
+    await startDiscardStepUp();
+    await sendCode();
+    fireEvent.click(screen.getByTestId("step-up-cancel"));
+    await waitFor(() => expect(screen.queryByTestId("step-up-sent")).toBeNull());
+    expect(screen.getByTestId("discard-dialog")).not.toHaveClass("hidden");
+    expect(discardCalls).toHaveLength(1);
+    expect(completeCalls).toHaveLength(0);
+    expect(screen.queryByTestId("discard-error")).toBeNull();
+  });
+
+  it("does not retry a refused discard after failed verification", async () => {
+    renderCopies("admin", steppingUp(true));
+    await startDiscardStepUp();
+    await sendCode();
+    confirmCode();
+    expect(await screen.findByTestId("step-up-invalid")).toHaveTextContent("That code was not accepted");
+    expectConfirmationScope();
+    expect(discardCalls).toHaveLength(1);
+    expect(screen.getByTestId("discard-dialog")).toHaveClass("hidden");
+    fireEvent.click(screen.getByTestId("step-up-cancel"));
+    await waitFor(() => expect(screen.queryByTestId("step-up-invalid")).toBeNull());
+    expect(discardCalls).toHaveLength(1);
+  });
+
+  it("retries exactly the confirmed discard once after DATABASE_RESTORE verification", async () => {
+    renderCopies("admin", steppingUp());
+    await startDiscardStepUp();
+    await sendCode();
+    confirmCode();
+    await waitFor(() => expect(screen.queryByTestId("discard-dialog")).toBeNull());
+    expectConfirmationScope();
+    expect(discardCalls).toHaveLength(2);
+    expect(discardCalls[1]).toEqual(discardCalls[0]);
+    expect(discardCalls[1]).toMatchObject({ orgId: "org-1", id: "r-ready", confirmName: "shop-restore-1" });
   });
 
   it("turns keeping and discarding off for a member, saying who can", () => {

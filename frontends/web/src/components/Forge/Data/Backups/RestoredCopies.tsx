@@ -6,10 +6,8 @@
  * moment it was restored to and when it expires, and what can be done with
  * it:
  *
- *   Make it part of the app   the exact `forge db restore <env> --adopt
- *                             <name>` (and `--repoint`, to switch the app to
- *                             it), and the forge.ManagedDatabase declaration
- *                             it writes, to paste by hand. Adopting is always
+ *   Make it part of the app   the forge.ManagedDatabase declaration to paste
+ *                             into main.k by hand. Adopting is always
  *                             a main.k change the user deploys: the platform
  *                             never swaps a database under the app.
  *   Keep 14 more days         ExtendRestoredDatabase (admin, no step-up: it
@@ -34,11 +32,11 @@ import { formatAbsoluteTime } from "@/lib/relativeTime";
 import { orgRequest } from "@/lib/orgScope";
 import { isStepUpRequired } from "@/services/forge/stepUp";
 
-import { CopyButton, CopyCommand } from "../../Ml/Recommendations/CopyCommand";
+import { CopyButton } from "../../Ml/Recommendations/CopyCommand";
 import { refusalText, type OrgAuthority } from "../../orgAuthority";
 import { StepUpPanel } from "../../Secrets/StepUpDialog";
 import { isStepUpCancelled, useStepUpGate } from "../../Secrets/useStepUpGate";
-import { RESTORE_STATE, RESTORED_COPY_NEEDS_ADMIN, adoptCommand, expiresInText, type RestoredCopy } from "./restoreModel";
+import { RESTORE_STATE, RESTORED_COPY_NEEDS_ADMIN, expiresInText, type RestoredCopy } from "./restoreModel";
 
 export interface RestoredCopiesProps {
   copies: readonly RestoredCopy[];
@@ -158,7 +156,7 @@ function CopyRow({ copy, orgId, environment, environmentId, authority, now }: { 
   );
 }
 
-/** How the copy becomes part of the app: a main.k change, written by forge or pasted, then deployed. */
+/** How the copy becomes part of the app: a main.k change, pasted then deployed. */
 function AdoptInstructions({ copy, environment }: { copy: RestoredCopy; environment: string }) {
   return (
     <div className="space-y-3 pt-1" data-testid="restored-copy-adopt">
@@ -166,19 +164,13 @@ function AdoptInstructions({ copy, environment }: { copy: RestoredCopy; environm
         Adopting declares <span className="font-mono text-ink">{copy.name}</span> in {environment}&apos;s main.k; your next deploy makes it part of the
         app and it no longer expires. Nothing changes until you deploy.
       </p>
-      <CopyCommand
-        label={`Keep both: ${copy.source} stays what the app uses (copy rows back yourself)`}
-        command={adoptCommand(environment, copy.name, false)}
-        testId="restored-copy-adopt-command"
-      />
-      <CopyCommand
-        label={`Switch the app to ${copy.name}: every reference to ${copy.source} points at it`}
-        command={adoptCommand(environment, copy.name, true)}
-        testId="restored-copy-repoint-command"
-      />
+      <p className="text-meta text-ink-muted">
+        Keep references to {copy.source} unchanged to keep using the original, or update them to {copy.name} to switch the app to the copy.
+        Review the main.k change before deploying.
+      </p>
       <figure className="min-w-0 space-y-1" data-testid="restored-copy-snippet">
         <figcaption className="flex items-center justify-between gap-2 text-meta font-medium text-ink-muted">
-          Or add this to main.k by hand
+          Add this to main.k by hand
           <CopyButton text={copy.adoptSnippet} label="Copy" />
         </figcaption>
         <pre className="overflow-x-auto whitespace-pre rounded-md border border-border/60 bg-surface px-3 py-2 font-mono text-code text-ink">{copy.adoptSnippet}</pre>

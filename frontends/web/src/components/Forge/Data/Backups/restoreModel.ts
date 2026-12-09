@@ -247,16 +247,6 @@ export function expiresInText(expiresAt: string | null, now: number): string | n
   return `in ${days} ${days === 1 ? "day" : "days"}`;
 }
 
-/**
- * The forge command that makes the copy part of the app: it writes the
- * adopt declaration into the environment's main.k; with `repoint`, it also
- * points every reference to the source at the copy (the app switches to it on
- * the next deploy). Either way it is an edit the user reviews and deploys.
- */
-export function adoptCommand(env: string, name: string, repoint: boolean): string {
-  return `forge db restore ${env} --adopt ${name}${repoint ? " --repoint" : ""}`;
-}
-
 // ── The Restore button ──────────────────────────────────────────────────────
 
 /** Restored copies in these states count toward an environment's limit (control-plane too_many_restores). */
