@@ -79,8 +79,6 @@ type Config struct {
 	Database       *db.Repo
 	// TransitionMessages writes workflow transition notes; nil skips the note.
 	TransitionMessages handlers.TransitionMessageWriter
-	// GreenfieldMessages writes hidden greenfield guidance.
-	GreenfieldMessages handlers.GreenfieldMessageWriter
 	// FailureMessages writes automation failure messages; nil skips the message.
 	FailureMessages handlers.AutomationFailureMessageWriter
 	// Checks records what a workflow's `check:` fire and run activities
@@ -314,7 +312,6 @@ func NewWorker(cfg *Config) (*Worker, *v2.ActivityRegistry, error) {
 	)
 
 	activityDeps.TransitionMessages = cfg.TransitionMessages
-	activityDeps.GreenfieldMessages = cfg.GreenfieldMessages
 	activityDeps.FailureMessages = cfg.FailureMessages
 
 	// Apply overrides for testing
