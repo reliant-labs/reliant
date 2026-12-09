@@ -142,7 +142,27 @@ const PROD_KCL = "deploy/kcl/prod/main.k";
 const XID_AT = V3_ATTEMPTS[3].endedAt!;
 const h100Day = POOLS.h100.usdPerGpuHour * 24;
 
+/** The a100-dev node meant for notebook MIG slices: the MIG manager could not repartition it. */
+const MIG_NODE = POOLS.a100.nodes[0];
+/** A prod L4 node where ml-serving's own DCGM exporter runs beside the GPU Operator's. */
+const DUP_EXPORTER_NODE = POOLS.l4.nodes[0];
+const DUP_EXPORTERS = ["gpu-operator/nvidia-dcgm-exporter-7xk2p", "ml-serving/dcgm-exporter-vllm-q9d4m"];
+
+/**
+ * A finding's env (MlFinding.env) is its cluster's (MlCluster.env), as
+ * control-plane stamps it on each cluster's findings. One spanning clusters
+ * (the fixture's hot-spare finding) has no one cluster, so it names no env.
+ */
+function envOf(f: FindingInit): string {
+  const ids = f.clusterIds ?? [];
+  return ids.length === 1 ? (Object.values(CLUSTERS).find((c) => c.id === ids[0])?.env ?? "") : "";
+}
+
 function build(now: () => number): FindingInit[] {
+  return findings(now).map((f) => ({ ...f, env: envOf(f) }));
+}
+
+function findings(now: () => number): FindingInit[] {
   const idle = idleAllocations(now);
   const notebook = idle.find((i) => i.pod === NOTEBOOK_POD.pod)!;
   const evalIdle = idle.find((i) => i.workload.id === EVAL_RUNS.v3ckpt)!;
@@ -313,6 +333,38 @@ function build(now: () => number): FindingInit[] {
         approach: "",
       },
       verify: "Verified when the CRC flit rate stays below the fleet p99 for 24h.",
+    },
+    // The three rules below are control-plane's (internal/mlfleet ruleInfos): their title, summary
+    // (the catalogue's "detects"), rule, impact and fix are the server's words.
+    {
+      id: FINDINGS.migConfigFailed,
+      ruleId: "mig-config-failed",
+      category: C.HEALTH,
+      severity: MlFindingSeverity.CRITICAL,
+      title: "MIG partitioning failed",
+      summary: "A node labelled nvidia.com/mig.config.state=failed.",
+      why: `The MIG manager failed to apply MIG config "all-3g.40gb" on ${MIG_NODE}: its 8 GPUs are not partitioned as declared.`,
+      impact: { unit: MlImpactUnit.RUN_HOURS_AT_RISK, value: 0, usdPerDay: 0, gpuHoursPerDay: 0, text: "8 GPUs not partitioned as declared" },
+      subjects: [node(MIG_NODE)],
+      clusterIds: [TRAIN],
+      state: MlFindingState.OPEN,
+      firstSeenAt: at(-9 * HOUR, now),
+      lastSeenAt: at(-2 * MINUTE, now),
+      rule: "A node labelled nvidia.com/mig.config.state=failed. Reads the node's nvidia.com/mig.config.state label in the cluster inventory.",
+      evidenceSeries: [],
+      evidenceFacts: [
+        { label: "Node", value: nodeByName(MIG_NODE)!.id },
+        { label: "nvidia.com/mig.config", value: "all-3g.40gb" },
+        { label: "nvidia.com/mig.config.state", value: "failed" },
+        { label: "Allocatable GPUs", value: "8/8" },
+      ],
+      evidenceEvents: [],
+      fix: {
+        kind: MlFixKind.EXPLAIN,
+        summary: `Read the log of the nvidia-mig-manager pod on node "${MIG_NODE}" (cluster "${TRAIN}") and the node's events; fix the profile in your mig-parted config, or set nvidia.com/mig.config back to a config the GPUs support. Read the MIG manager's logs on the node and fix or relabel its MIG config.`,
+        approach: "",
+      },
+      verify: "nvidia.com/mig.config.state on the node reads success",
     },
 
     // ── Waste ───────────────────────────────────────────────────────────────
@@ -980,6 +1032,67 @@ function build(now: () => number): FindingInit[] {
         approach: "adopt",
       },
       verify: "Verified when GPUXidError reports on every L4 node.",
+    },
+    {
+      id: FINDINGS.exporterDuplicate,
+      ruleId: "accel-exporter-duplicate",
+      category: C.COVERAGE,
+      severity: MlFindingSeverity.CRITICAL,
+      title: "Two DCGM exporters read the same GPUs",
+      summary: "Two or more DCGM exporters or host engines from different installs on one node.",
+      why: `4 GPUs on ${DUP_EXPORTER_NODE} are read by 2 DCGM exporters at once (${DUP_EXPORTERS.join(", ")}). DCGM's profiling counters allow one client per GPU, so they break each other, and every series arrives twice.`,
+      impact: { unit: MlImpactUnit.BLIND_SPOT, value: 0, usdPerDay: 0, gpuHoursPerDay: 0, text: "4 GPUs read twice" },
+      subjects: [node(DUP_EXPORTER_NODE), ...[0, 1, 2, 3].map((i) => gpu(DUP_EXPORTER_NODE, i))],
+      clusterIds: [SERVE],
+      state: MlFindingState.OPEN,
+      firstSeenAt: at(-31 * HOUR, now),
+      lastSeenAt: at(-3 * MINUTE, now),
+      rule: "Two or more DCGM exporters or host engines from different installs on one node. Live: a GPU whose DCGM series arrive from two or more scrape endpoints (service.instance.id) at once over the last 10 min; a host engine exports nothing, so one beside an exporter is not seen.",
+      evidenceSeries: [],
+      evidenceTable: {
+        columns: ["GPU", "UUID", "Exporters"],
+        rows: [0, 1, 2, 3].map((i) => ({ cells: [String(i), gpuUuid(DUP_EXPORTER_NODE, i), DUP_EXPORTERS.join(", ")], subject: gpu(DUP_EXPORTER_NODE, i) })),
+      },
+      evidenceFacts: [
+        { label: "Node", value: nodeByName(DUP_EXPORTER_NODE)!.id },
+        { label: "Exporters", value: DUP_EXPORTERS.join(", ") },
+      ],
+      evidenceEvents: [],
+      fix: {
+        kind: MlFixKind.EXPLAIN,
+        summary: `Keep one DCGM exporter on node "${DUP_EXPORTER_NODE}" (cluster "${SERVE}") and remove the others: ${DUP_EXPORTERS.join(", ")}. The GPU Operator's exporter is turned off with spec.dcgmExporter.enabled=false in its ClusterPolicy. Remove the one discovery names; forge touches neither.`,
+        approach: "",
+      },
+      verify: "every GPU on the node is read by one DCGM exporter for 10 minutes",
+    },
+    {
+      id: FINDINGS.noK8sEvents,
+      ruleId: "collector-no-k8s-events",
+      category: C.COVERAGE,
+      severity: MlFindingSeverity.INFO,
+      title: "Kubernetes events not collected",
+      summary: "A collector runs and no config has a k8s_events (or k8sobjects events) receiver.",
+      why: `The cluster collector in ${SERVE} ships its inventory, and no Kubernetes Event arrived from ${SERVE} in 24h: no collector keeps events, so scheduling, image pull and eviction history is lost, or no event happened.`,
+      impact: { unit: MlImpactUnit.BLIND_SPOT, value: 0, usdPerDay: 0, gpuHoursPerDay: 0, text: "blind spot" },
+      subjects: [cluster(CLUSTERS.serve)],
+      clusterIds: [SERVE],
+      // Cleared once the env's KubernetesInventory stopped setting events = False: the image-pull history above is since then.
+      state: MlFindingState.FIXED,
+      resolveReason: "cleared",
+      resolvedBy: "system",
+      resolvedAt: at(-5 * DAY, now),
+      firstSeenAt: at(-9 * DAY, now),
+      lastSeenAt: at(-5 * DAY - HOUR, now),
+      rule: "A collector runs and no config has a k8s_events (or k8sobjects events) receiver. Live: the cluster's inventory reports and no Kubernetes Event (k8sobjects events or a k8s_events receiver) arrived from it in 24h.",
+      evidenceSeries: [],
+      evidenceFacts: [{ label: "Kubernetes Events, 24h", value: "0" }],
+      evidenceEvents: [],
+      fix: {
+        kind: MlFixKind.EXPLAIN,
+        summary: "Add a k8s_events receiver in one replica. forge's cluster collector watches Events unless the env's forge.KubernetesInventory sets events = False.",
+        approach: "",
+      },
+      verify: "Kubernetes Events from the cluster arrive within 24h",
     },
 
     // ── Reliability ────────────────────────────────────────────────────────

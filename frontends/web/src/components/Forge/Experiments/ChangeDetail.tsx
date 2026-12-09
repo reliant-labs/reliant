@@ -43,7 +43,6 @@ import { changeErrorKind, describeChangeError } from "@/services/controlPlane/ch
 
 import { FIELD } from "../controlStyles";
 import { useObsReadOnly } from "../Observability/obsReadOnly";
-import { BetaTag } from "./BetaTag";
 import { ChangeHistory } from "./ChangeHistory";
 import { ChangeResults } from "./ChangeResults";
 import { ChangeDelivery } from "./ChangeDelivery";
@@ -145,12 +144,7 @@ export function ChangeDetail({ changeId, envs, backHref, links }: { changeId: st
       </Link>
       <PageHeader
         title={<span className="font-mono">{change.key}</span>}
-        titleAccessory={
-          <span className="inline-flex items-center gap-1.5">
-            <Tag>{MODE_LABELS[change.mode]}</Tag>
-            <BetaTag />
-          </span>
-        }
+        titleAccessory={<Tag>{MODE_LABELS[change.mode]}</Tag>}
         subtitle={change.description || undefined}
         meta={
           <>

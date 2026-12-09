@@ -9,7 +9,7 @@
 import { create } from "@bufbuild/protobuf";
 import { describe, expect, it } from "vitest";
 
-import { ListMlFindingsResponseSchema, MlFindingState, MlFixKind, MlSubjectKind, type MlSubject } from "@/gen/controlplane/services/ml_early_access/v1/ml_early_access_pb";
+import { ListMlFindingsResponseSchema, MlFindingCategory, MlFindingSeverity, MlFindingState, MlFixKind, MlSubjectKind, type MlSubject } from "@/gen/controlplane/services/ml_early_access/v1/ml_early_access_pb";
 import { findingsAnswers } from "@/fixtures/shop/model/ml/findings";
 import { allDevices, fleetNodes } from "@/fixtures/shop/model/ml/fleet";
 import { ALL_POOLS, CLUSTERS, EVAL_RUNS, FINDINGS, periodicEvalRunId, QUEUES, REVISIONS, RUNS, SERVICES, V3_ATTEMPTS, VERSIONS } from "@/fixtures/shop/model/ml/world";
@@ -71,7 +71,7 @@ describe("findings fixture", () => {
   it("hides fixed, resolved and dismissed findings unless asked", () => {
     const open = list(false).findings;
     expect(open.some((f) => f.state === MlFindingState.FIXED || f.state === MlFindingState.DISMISSED || f.state === MlFindingState.RESOLVED)).toBe(false);
-    expect(open.length).toBe(Object.values(FINDINGS).length - 3);
+    expect(open.length).toBe(Object.values(FINDINGS).length - 4);
     expect(list(false).stored).toBe(true);
     const all = list(true).findings;
     expect(all.filter((f) => f.state === MlFindingState.ASSIGNED).map((f) => f.assignee)).toContain("user-maya");
@@ -91,9 +91,25 @@ describe("findings fixture", () => {
       if (f.fix?.kind === MlFixKind.KCL_PR) {
         expect(f.fix.kclPath, f.id).toBeTruthy();
         expect(f.fix.kclDiff, f.id).toMatch(/^--- a\/.+\n\+\+\+ b\/.+\n@@/);
-      } else expect(f.fix?.command, f.id).toBeTruthy();
+      } else if (f.fix?.kind === MlFixKind.COMMAND) expect(f.fix.command, f.id).toBeTruthy();
+      else expect(f.fix?.kind, f.id).toBe(MlFixKind.EXPLAIN);
       for (const s of [...f.subjects, ...(f.evidenceTable?.rows.flatMap((r) => (r.subject ? [r.subject] : [])) ?? [])]) expect(resolves(s), `${f.id}: ${MlSubjectKind[s.kind]} ${s.id}`).toBe(true);
     }
+  });
+
+  it("carries its cluster's env, and none when it spans clusters", () => {
+    for (const f of list(true).findings) {
+      expect(f.env, f.id).toBe(f.clusterIds.length === 1 ? Object.values(CLUSTERS).find((c) => c.id === f.clusterIds[0])!.env : "");
+    }
+    expect(list(true).findings.find((f) => f.id === FINDINGS.noSpareServe)!.env).toBe("");
+    expect(list(true).findings.find((f) => f.id === FINDINGS.xid79)!.env).toBe(CLUSTERS.train.env);
+  });
+
+  it("shows control-plane's three newer rules with its titles and categories", () => {
+    const byRule = new Map(list(true).findings.map((f) => [f.ruleId, f]));
+    expect(byRule.get("mig-config-failed")).toMatchObject({ title: "MIG partitioning failed", category: MlFindingCategory.HEALTH, severity: MlFindingSeverity.CRITICAL });
+    expect(byRule.get("accel-exporter-duplicate")).toMatchObject({ title: "Two DCGM exporters read the same GPUs", category: MlFindingCategory.COVERAGE, severity: MlFindingSeverity.CRITICAL });
+    expect(byRule.get("collector-no-k8s-events")).toMatchObject({ title: "Kubernetes events not collected", category: MlFindingCategory.COVERAGE, state: MlFindingState.FIXED });
   });
 
   it("rolls telemetry coverage up", () => {

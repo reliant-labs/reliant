@@ -104,7 +104,8 @@ export function envHeadline(
   }
   // A database sleeps on its own clock (every app that uses it asleep, or no
   // connection for its idle window), so it can sleep while the env does not.
-  if (databases.length > 0) {
+  // Its normal idle state must not hide an actionable rollout failure.
+  if (databases.length > 0 && live.observed.state !== "failed") {
     const names = databases.map((w) => w.name).filter(Boolean).join(", ");
     return { tone: "quiet", text: "Database asleep — wakes when your app or a query needs it", detail: names ? `${names}: ${DATABASE_ASLEEP_DETAIL}` : DATABASE_ASLEEP_DETAIL };
   }
