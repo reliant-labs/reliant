@@ -317,18 +317,18 @@ func TestSecretsResolveWhenNoRefChildShadowsAnything(t *testing.T) {
 // That is safe for a root because the run's recorded workflow_name, which is
 // what a secret's access list is matched against, is the qualified one and so
 // cannot equal the account workflow's bare name: an allowance for "trader-bot"
-// does not match a run of "control-plane/trader-bot", and one for the qualified
+// does not match a run of "infra/trader-bot", and one for the qualified
 // name was written for that project file. As a ref child it is an explicit
 // pull of that file by the (account) root's own author, which a bare-name
 // shadow is not: nothing in the project can change what the root refers to.
 func TestQualifiedProjectWorkflowIsNeverASameNameShadow(t *testing.T) {
 	t.Parallel()
 	e := newShadowEnv(t)
-	const path = "control-plane/.reliant/workflows/trader-bot.yaml"
+	const path = "infra/.reliant/workflows/trader-bot.yaml"
 	e.account("trader-bot", leaf("trader-bot"))
 	e.project(projectFile(path, "trader-bot", leaf("trader-bot")))
 
-	run := e.start(core.ChatOriginAutomation, true, "control-plane/trader-bot")
+	run := e.start(core.ChatOriginAutomation, true, "infra/trader-bot")
 	src := run.root.WorkflowSource
 	require.Equal(t, "project", src.Root.Source)
 	require.Equal(t, path, src.Root.Path)
@@ -339,6 +339,6 @@ func TestQualifiedProjectWorkflowIsNeverASameNameShadow(t *testing.T) {
 	var name string
 	require.NoError(t, e.repo.ORM().Bun().NewRaw(
 		`SELECT workflow_name FROM hosted_http_action_tickets ORDER BY created_at DESC LIMIT 1`).Scan(context.Background(), &name))
-	assert.Equal(t, "control-plane/trader-bot", name, "the grant is matched against the qualified name")
+	assert.Equal(t, "infra/trader-bot", name, "the grant is matched against the qualified name")
 	assert.NotEqual(t, "trader-bot", name, "an allowance written for the account workflow does not match it")
 }
