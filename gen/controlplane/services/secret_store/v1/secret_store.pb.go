@@ -84,6 +84,61 @@ func (SecretAuthorKind) EnumDescriptor() ([]byte, []int) {
 	return file_services_secret_store_v1_secret_store_proto_rawDescGZIP(), []int{0}
 }
 
+// StepUpPurpose is what a step-up confirms.
+type StepUpPurpose int32
+
+const (
+	// SECRETS, for a client that predates the field.
+	StepUpPurpose_STEP_UP_PURPOSE_UNSPECIFIED StepUpPurpose = 0
+	// A secret mutation in a protected environment, or turning protection
+	// off. Refused for an environment that is not protected.
+	StepUpPurpose_STEP_UP_PURPOSE_SECRETS StepUpPurpose = 1
+	// Restoring a managed database to a new copy, or discarding a restored
+	// copy (DeployService). Required in every environment.
+	StepUpPurpose_STEP_UP_PURPOSE_DATABASE_RESTORE StepUpPurpose = 2
+)
+
+// Enum value maps for StepUpPurpose.
+var (
+	StepUpPurpose_name = map[int32]string{
+		0: "STEP_UP_PURPOSE_UNSPECIFIED",
+		1: "STEP_UP_PURPOSE_SECRETS",
+		2: "STEP_UP_PURPOSE_DATABASE_RESTORE",
+	}
+	StepUpPurpose_value = map[string]int32{
+		"STEP_UP_PURPOSE_UNSPECIFIED":      0,
+		"STEP_UP_PURPOSE_SECRETS":          1,
+		"STEP_UP_PURPOSE_DATABASE_RESTORE": 2,
+	}
+)
+
+func (x StepUpPurpose) Enum() *StepUpPurpose {
+	p := new(StepUpPurpose)
+	*p = x
+	return p
+}
+
+func (x StepUpPurpose) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (StepUpPurpose) Descriptor() protoreflect.EnumDescriptor {
+	return file_services_secret_store_v1_secret_store_proto_enumTypes[1].Descriptor()
+}
+
+func (StepUpPurpose) Type() protoreflect.EnumType {
+	return &file_services_secret_store_v1_secret_store_proto_enumTypes[1]
+}
+
+func (x StepUpPurpose) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use StepUpPurpose.Descriptor instead.
+func (StepUpPurpose) EnumDescriptor() ([]byte, []int) {
+	return file_services_secret_store_v1_secret_store_proto_rawDescGZIP(), []int{1}
+}
+
 // Reference-only authorization. Header is fixed to X-API-Key; no caller header map.
 type GrantHostedHTTPUseRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
@@ -1299,6 +1354,12 @@ func (x *SetSecretRequest) GetCas() uint32 {
 type BeginStepUpRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	EnvironmentId string                 `protobuf:"bytes,1,opt,name=environment_id,json=environmentId,proto3" json:"environment_id,omitempty"`
+	// What the step-up confirms. UNSPECIFIED is SECRETS (every client that
+	// predates the field): the environment must be protected. DATABASE_RESTORE
+	// is asked for in any environment, before DeployService's
+	// RestoreManagedDatabase or DiscardRestoredDatabase. The grant is the same
+	// either way: the caller, this environment, 15 minutes.
+	Purpose       StepUpPurpose `protobuf:"varint,2,opt,name=purpose,proto3,enum=controlplane.v1.StepUpPurpose" json:"purpose,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1338,6 +1399,13 @@ func (x *BeginStepUpRequest) GetEnvironmentId() string {
 		return x.EnvironmentId
 	}
 	return ""
+}
+
+func (x *BeginStepUpRequest) GetPurpose() StepUpPurpose {
+	if x != nil {
+		return x.Purpose
+	}
+	return StepUpPurpose_STEP_UP_PURPOSE_UNSPECIFIED
 }
 
 type BeginStepUpResponse struct {
@@ -1399,7 +1467,9 @@ type CompleteStepUpRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	EnvironmentId string                 `protobuf:"bytes,1,opt,name=environment_id,json=environmentId,proto3" json:"environment_id,omitempty"`
 	// code is the one-time code from the email. Inbound only.
-	Code          string `protobuf:"bytes,2,opt,name=code,proto3" json:"code,omitempty"`
+	Code string `protobuf:"bytes,2,opt,name=code,proto3" json:"code,omitempty"`
+	// The purpose BeginStepUp was asked with.
+	Purpose       StepUpPurpose `protobuf:"varint,3,opt,name=purpose,proto3,enum=controlplane.v1.StepUpPurpose" json:"purpose,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1446,6 +1516,13 @@ func (x *CompleteStepUpRequest) GetCode() string {
 		return x.Code
 	}
 	return ""
+}
+
+func (x *CompleteStepUpRequest) GetPurpose() StepUpPurpose {
+	if x != nil {
+		return x.Purpose
+	}
+	return StepUpPurpose_STEP_UP_PURPOSE_UNSPECIFIED
 }
 
 type CompleteStepUpResponse struct {
@@ -1931,16 +2008,18 @@ const file_services_secret_store_v1_secret_store_proto_rawDesc = "" +
 	"\x04name\x18\x03 \x01(\tR\x04name\x12!\n" +
 	"\fsecret_value\x18\x04 \x01(\tR\vsecretValue\x12\x15\n" +
 	"\x03cas\x18\x05 \x01(\rH\x00R\x03cas\x88\x01\x01B\x06\n" +
-	"\x04_cas\";\n" +
+	"\x04_cas\"u\n" +
 	"\x12BeginStepUpRequest\x12%\n" +
-	"\x0eenvironment_id\x18\x01 \x01(\tR\renvironmentId\"i\n" +
+	"\x0eenvironment_id\x18\x01 \x01(\tR\renvironmentId\x128\n" +
+	"\apurpose\x18\x02 \x01(\x0e2\x1e.controlplane.v1.StepUpPurposeR\apurpose\"i\n" +
 	"\x13BeginStepUpResponse\x12\x17\n" +
 	"\asent_to\x18\x01 \x01(\tR\x06sentTo\x129\n" +
 	"\n" +
-	"expires_at\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\texpiresAt\"R\n" +
+	"expires_at\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\texpiresAt\"\x8c\x01\n" +
 	"\x15CompleteStepUpRequest\x12%\n" +
 	"\x0eenvironment_id\x18\x01 \x01(\tR\renvironmentId\x12\x12\n" +
-	"\x04code\x18\x02 \x01(\tR\x04code\"U\n" +
+	"\x04code\x18\x02 \x01(\tR\x04code\x128\n" +
+	"\apurpose\x18\x03 \x01(\x0e2\x1e.controlplane.v1.StepUpPurposeR\apurpose\"U\n" +
 	"\x16CompleteStepUpResponse\x12;\n" +
 	"\vvalid_until\x18\x01 \x01(\v2\x1a.google.protobuf.TimestampR\n" +
 	"validUntil\"l\n" +
@@ -1966,7 +2045,11 @@ const file_services_secret_store_v1_secret_store_proto_rawDesc = "" +
 	"\x1eSECRET_AUTHOR_KIND_UNSPECIFIED\x10\x00\x12\x1b\n" +
 	"\x17SECRET_AUTHOR_KIND_USER\x10\x01\x12\x1c\n" +
 	"\x18SECRET_AUTHOR_KIND_TOKEN\x10\x02\x12\x1f\n" +
-	"\x1bSECRET_AUTHOR_KIND_PLATFORM\x10\x032\xa7\n" +
+	"\x1bSECRET_AUTHOR_KIND_PLATFORM\x10\x03*s\n" +
+	"\rStepUpPurpose\x12\x1f\n" +
+	"\x1bSTEP_UP_PURPOSE_UNSPECIFIED\x10\x00\x12\x1b\n" +
+	"\x17STEP_UP_PURPOSE_SECRETS\x10\x01\x12$\n" +
+	" STEP_UP_PURPOSE_DATABASE_RESTORE\x10\x022\xa7\n" +
 	"\n" +
 	"\x12SecretStoreService\x12m\n" +
 	"\x12GrantHostedHTTPUse\x12*.controlplane.v1.GrantHostedHTTPUseRequest\x1a+.controlplane.v1.GrantHostedHTTPUseResponse\x12p\n" +
@@ -1996,93 +2079,96 @@ func file_services_secret_store_v1_secret_store_proto_rawDescGZIP() []byte {
 	return file_services_secret_store_v1_secret_store_proto_rawDescData
 }
 
-var file_services_secret_store_v1_secret_store_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
+var file_services_secret_store_v1_secret_store_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
 var file_services_secret_store_v1_secret_store_proto_msgTypes = make([]protoimpl.MessageInfo, 31)
 var file_services_secret_store_v1_secret_store_proto_goTypes = []any{
 	(SecretAuthorKind)(0),               // 0: controlplane.v1.SecretAuthorKind
-	(*GrantHostedHTTPUseRequest)(nil),   // 1: controlplane.v1.GrantHostedHTTPUseRequest
-	(*GrantHostedHTTPUseResponse)(nil),  // 2: controlplane.v1.GrantHostedHTTPUseResponse
-	(*RevokeHostedHTTPUseRequest)(nil),  // 3: controlplane.v1.RevokeHostedHTTPUseRequest
-	(*RevokeHostedHTTPUseResponse)(nil), // 4: controlplane.v1.RevokeHostedHTTPUseResponse
-	(*SecretPrincipal)(nil),             // 5: controlplane.v1.SecretPrincipal
-	(*AllowSecretUseRequest)(nil),       // 6: controlplane.v1.AllowSecretUseRequest
-	(*AllowSecretUseResponse)(nil),      // 7: controlplane.v1.AllowSecretUseResponse
-	(*DenySecretUseRequest)(nil),        // 8: controlplane.v1.DenySecretUseRequest
-	(*DenySecretUseResponse)(nil),       // 9: controlplane.v1.DenySecretUseResponse
-	(*ListSecretAccessRequest)(nil),     // 10: controlplane.v1.ListSecretAccessRequest
-	(*SecretAccessEntry)(nil),           // 11: controlplane.v1.SecretAccessEntry
-	(*ListSecretAccessResponse)(nil),    // 12: controlplane.v1.ListSecretAccessResponse
-	(*SecretSummary)(nil),               // 13: controlplane.v1.SecretSummary
-	(*SecretVersion)(nil),               // 14: controlplane.v1.SecretVersion
-	(*SecretAuthor)(nil),                // 15: controlplane.v1.SecretAuthor
-	(*ListSecretsRequest)(nil),          // 16: controlplane.v1.ListSecretsRequest
-	(*ListSecretsResponse)(nil),         // 17: controlplane.v1.ListSecretsResponse
-	(*GetSecretVersionsRequest)(nil),    // 18: controlplane.v1.GetSecretVersionsRequest
-	(*GetSecretVersionsResponse)(nil),   // 19: controlplane.v1.GetSecretVersionsResponse
-	(*SetSecretRequest)(nil),            // 20: controlplane.v1.SetSecretRequest
-	(*BeginStepUpRequest)(nil),          // 21: controlplane.v1.BeginStepUpRequest
-	(*BeginStepUpResponse)(nil),         // 22: controlplane.v1.BeginStepUpResponse
-	(*CompleteStepUpRequest)(nil),       // 23: controlplane.v1.CompleteStepUpRequest
-	(*CompleteStepUpResponse)(nil),      // 24: controlplane.v1.CompleteStepUpResponse
-	(*SetSecretResponse)(nil),           // 25: controlplane.v1.SetSecretResponse
-	(*DeleteSecretRequest)(nil),         // 26: controlplane.v1.DeleteSecretRequest
-	(*DeleteSecretResponse)(nil),        // 27: controlplane.v1.DeleteSecretResponse
-	(*UndeleteSecretRequest)(nil),       // 28: controlplane.v1.UndeleteSecretRequest
-	(*UndeleteSecretResponse)(nil),      // 29: controlplane.v1.UndeleteSecretResponse
-	(*DestroySecretRequest)(nil),        // 30: controlplane.v1.DestroySecretRequest
-	(*DestroySecretResponse)(nil),       // 31: controlplane.v1.DestroySecretResponse
-	(*timestamppb.Timestamp)(nil),       // 32: google.protobuf.Timestamp
+	(StepUpPurpose)(0),                  // 1: controlplane.v1.StepUpPurpose
+	(*GrantHostedHTTPUseRequest)(nil),   // 2: controlplane.v1.GrantHostedHTTPUseRequest
+	(*GrantHostedHTTPUseResponse)(nil),  // 3: controlplane.v1.GrantHostedHTTPUseResponse
+	(*RevokeHostedHTTPUseRequest)(nil),  // 4: controlplane.v1.RevokeHostedHTTPUseRequest
+	(*RevokeHostedHTTPUseResponse)(nil), // 5: controlplane.v1.RevokeHostedHTTPUseResponse
+	(*SecretPrincipal)(nil),             // 6: controlplane.v1.SecretPrincipal
+	(*AllowSecretUseRequest)(nil),       // 7: controlplane.v1.AllowSecretUseRequest
+	(*AllowSecretUseResponse)(nil),      // 8: controlplane.v1.AllowSecretUseResponse
+	(*DenySecretUseRequest)(nil),        // 9: controlplane.v1.DenySecretUseRequest
+	(*DenySecretUseResponse)(nil),       // 10: controlplane.v1.DenySecretUseResponse
+	(*ListSecretAccessRequest)(nil),     // 11: controlplane.v1.ListSecretAccessRequest
+	(*SecretAccessEntry)(nil),           // 12: controlplane.v1.SecretAccessEntry
+	(*ListSecretAccessResponse)(nil),    // 13: controlplane.v1.ListSecretAccessResponse
+	(*SecretSummary)(nil),               // 14: controlplane.v1.SecretSummary
+	(*SecretVersion)(nil),               // 15: controlplane.v1.SecretVersion
+	(*SecretAuthor)(nil),                // 16: controlplane.v1.SecretAuthor
+	(*ListSecretsRequest)(nil),          // 17: controlplane.v1.ListSecretsRequest
+	(*ListSecretsResponse)(nil),         // 18: controlplane.v1.ListSecretsResponse
+	(*GetSecretVersionsRequest)(nil),    // 19: controlplane.v1.GetSecretVersionsRequest
+	(*GetSecretVersionsResponse)(nil),   // 20: controlplane.v1.GetSecretVersionsResponse
+	(*SetSecretRequest)(nil),            // 21: controlplane.v1.SetSecretRequest
+	(*BeginStepUpRequest)(nil),          // 22: controlplane.v1.BeginStepUpRequest
+	(*BeginStepUpResponse)(nil),         // 23: controlplane.v1.BeginStepUpResponse
+	(*CompleteStepUpRequest)(nil),       // 24: controlplane.v1.CompleteStepUpRequest
+	(*CompleteStepUpResponse)(nil),      // 25: controlplane.v1.CompleteStepUpResponse
+	(*SetSecretResponse)(nil),           // 26: controlplane.v1.SetSecretResponse
+	(*DeleteSecretRequest)(nil),         // 27: controlplane.v1.DeleteSecretRequest
+	(*DeleteSecretResponse)(nil),        // 28: controlplane.v1.DeleteSecretResponse
+	(*UndeleteSecretRequest)(nil),       // 29: controlplane.v1.UndeleteSecretRequest
+	(*UndeleteSecretResponse)(nil),      // 30: controlplane.v1.UndeleteSecretResponse
+	(*DestroySecretRequest)(nil),        // 31: controlplane.v1.DestroySecretRequest
+	(*DestroySecretResponse)(nil),       // 32: controlplane.v1.DestroySecretResponse
+	(*timestamppb.Timestamp)(nil),       // 33: google.protobuf.Timestamp
 }
 var file_services_secret_store_v1_secret_store_proto_depIdxs = []int32{
-	5,  // 0: controlplane.v1.AllowSecretUseRequest.principal:type_name -> controlplane.v1.SecretPrincipal
-	5,  // 1: controlplane.v1.DenySecretUseRequest.principal:type_name -> controlplane.v1.SecretPrincipal
-	5,  // 2: controlplane.v1.SecretAccessEntry.principal:type_name -> controlplane.v1.SecretPrincipal
-	32, // 3: controlplane.v1.SecretAccessEntry.created_at:type_name -> google.protobuf.Timestamp
-	11, // 4: controlplane.v1.ListSecretAccessResponse.entries:type_name -> controlplane.v1.SecretAccessEntry
-	32, // 5: controlplane.v1.SecretSummary.created_time:type_name -> google.protobuf.Timestamp
-	32, // 6: controlplane.v1.SecretSummary.updated_time:type_name -> google.protobuf.Timestamp
-	32, // 7: controlplane.v1.SecretVersion.created_time:type_name -> google.protobuf.Timestamp
-	32, // 8: controlplane.v1.SecretVersion.deletion_time:type_name -> google.protobuf.Timestamp
-	15, // 9: controlplane.v1.SecretVersion.set_by:type_name -> controlplane.v1.SecretAuthor
+	6,  // 0: controlplane.v1.AllowSecretUseRequest.principal:type_name -> controlplane.v1.SecretPrincipal
+	6,  // 1: controlplane.v1.DenySecretUseRequest.principal:type_name -> controlplane.v1.SecretPrincipal
+	6,  // 2: controlplane.v1.SecretAccessEntry.principal:type_name -> controlplane.v1.SecretPrincipal
+	33, // 3: controlplane.v1.SecretAccessEntry.created_at:type_name -> google.protobuf.Timestamp
+	12, // 4: controlplane.v1.ListSecretAccessResponse.entries:type_name -> controlplane.v1.SecretAccessEntry
+	33, // 5: controlplane.v1.SecretSummary.created_time:type_name -> google.protobuf.Timestamp
+	33, // 6: controlplane.v1.SecretSummary.updated_time:type_name -> google.protobuf.Timestamp
+	33, // 7: controlplane.v1.SecretVersion.created_time:type_name -> google.protobuf.Timestamp
+	33, // 8: controlplane.v1.SecretVersion.deletion_time:type_name -> google.protobuf.Timestamp
+	16, // 9: controlplane.v1.SecretVersion.set_by:type_name -> controlplane.v1.SecretAuthor
 	0,  // 10: controlplane.v1.SecretAuthor.kind:type_name -> controlplane.v1.SecretAuthorKind
-	13, // 11: controlplane.v1.ListSecretsResponse.secrets:type_name -> controlplane.v1.SecretSummary
-	32, // 12: controlplane.v1.ListSecretsResponse.step_up_valid_until:type_name -> google.protobuf.Timestamp
-	13, // 13: controlplane.v1.GetSecretVersionsResponse.summary:type_name -> controlplane.v1.SecretSummary
-	14, // 14: controlplane.v1.GetSecretVersionsResponse.versions:type_name -> controlplane.v1.SecretVersion
-	32, // 15: controlplane.v1.BeginStepUpResponse.expires_at:type_name -> google.protobuf.Timestamp
-	32, // 16: controlplane.v1.CompleteStepUpResponse.valid_until:type_name -> google.protobuf.Timestamp
-	32, // 17: controlplane.v1.SetSecretResponse.created_time:type_name -> google.protobuf.Timestamp
-	1,  // 18: controlplane.v1.SecretStoreService.GrantHostedHTTPUse:input_type -> controlplane.v1.GrantHostedHTTPUseRequest
-	3,  // 19: controlplane.v1.SecretStoreService.RevokeHostedHTTPUse:input_type -> controlplane.v1.RevokeHostedHTTPUseRequest
-	6,  // 20: controlplane.v1.SecretStoreService.AllowSecretUse:input_type -> controlplane.v1.AllowSecretUseRequest
-	8,  // 21: controlplane.v1.SecretStoreService.DenySecretUse:input_type -> controlplane.v1.DenySecretUseRequest
-	10, // 22: controlplane.v1.SecretStoreService.ListSecretAccess:input_type -> controlplane.v1.ListSecretAccessRequest
-	16, // 23: controlplane.v1.SecretStoreService.ListSecrets:input_type -> controlplane.v1.ListSecretsRequest
-	18, // 24: controlplane.v1.SecretStoreService.GetSecretVersions:input_type -> controlplane.v1.GetSecretVersionsRequest
-	20, // 25: controlplane.v1.SecretStoreService.SetSecret:input_type -> controlplane.v1.SetSecretRequest
-	26, // 26: controlplane.v1.SecretStoreService.DeleteSecret:input_type -> controlplane.v1.DeleteSecretRequest
-	28, // 27: controlplane.v1.SecretStoreService.UndeleteSecret:input_type -> controlplane.v1.UndeleteSecretRequest
-	30, // 28: controlplane.v1.SecretStoreService.DestroySecret:input_type -> controlplane.v1.DestroySecretRequest
-	21, // 29: controlplane.v1.SecretStoreService.BeginStepUp:input_type -> controlplane.v1.BeginStepUpRequest
-	23, // 30: controlplane.v1.SecretStoreService.CompleteStepUp:input_type -> controlplane.v1.CompleteStepUpRequest
-	2,  // 31: controlplane.v1.SecretStoreService.GrantHostedHTTPUse:output_type -> controlplane.v1.GrantHostedHTTPUseResponse
-	4,  // 32: controlplane.v1.SecretStoreService.RevokeHostedHTTPUse:output_type -> controlplane.v1.RevokeHostedHTTPUseResponse
-	7,  // 33: controlplane.v1.SecretStoreService.AllowSecretUse:output_type -> controlplane.v1.AllowSecretUseResponse
-	9,  // 34: controlplane.v1.SecretStoreService.DenySecretUse:output_type -> controlplane.v1.DenySecretUseResponse
-	12, // 35: controlplane.v1.SecretStoreService.ListSecretAccess:output_type -> controlplane.v1.ListSecretAccessResponse
-	17, // 36: controlplane.v1.SecretStoreService.ListSecrets:output_type -> controlplane.v1.ListSecretsResponse
-	19, // 37: controlplane.v1.SecretStoreService.GetSecretVersions:output_type -> controlplane.v1.GetSecretVersionsResponse
-	25, // 38: controlplane.v1.SecretStoreService.SetSecret:output_type -> controlplane.v1.SetSecretResponse
-	27, // 39: controlplane.v1.SecretStoreService.DeleteSecret:output_type -> controlplane.v1.DeleteSecretResponse
-	29, // 40: controlplane.v1.SecretStoreService.UndeleteSecret:output_type -> controlplane.v1.UndeleteSecretResponse
-	31, // 41: controlplane.v1.SecretStoreService.DestroySecret:output_type -> controlplane.v1.DestroySecretResponse
-	22, // 42: controlplane.v1.SecretStoreService.BeginStepUp:output_type -> controlplane.v1.BeginStepUpResponse
-	24, // 43: controlplane.v1.SecretStoreService.CompleteStepUp:output_type -> controlplane.v1.CompleteStepUpResponse
-	31, // [31:44] is the sub-list for method output_type
-	18, // [18:31] is the sub-list for method input_type
-	18, // [18:18] is the sub-list for extension type_name
-	18, // [18:18] is the sub-list for extension extendee
-	0,  // [0:18] is the sub-list for field type_name
+	14, // 11: controlplane.v1.ListSecretsResponse.secrets:type_name -> controlplane.v1.SecretSummary
+	33, // 12: controlplane.v1.ListSecretsResponse.step_up_valid_until:type_name -> google.protobuf.Timestamp
+	14, // 13: controlplane.v1.GetSecretVersionsResponse.summary:type_name -> controlplane.v1.SecretSummary
+	15, // 14: controlplane.v1.GetSecretVersionsResponse.versions:type_name -> controlplane.v1.SecretVersion
+	1,  // 15: controlplane.v1.BeginStepUpRequest.purpose:type_name -> controlplane.v1.StepUpPurpose
+	33, // 16: controlplane.v1.BeginStepUpResponse.expires_at:type_name -> google.protobuf.Timestamp
+	1,  // 17: controlplane.v1.CompleteStepUpRequest.purpose:type_name -> controlplane.v1.StepUpPurpose
+	33, // 18: controlplane.v1.CompleteStepUpResponse.valid_until:type_name -> google.protobuf.Timestamp
+	33, // 19: controlplane.v1.SetSecretResponse.created_time:type_name -> google.protobuf.Timestamp
+	2,  // 20: controlplane.v1.SecretStoreService.GrantHostedHTTPUse:input_type -> controlplane.v1.GrantHostedHTTPUseRequest
+	4,  // 21: controlplane.v1.SecretStoreService.RevokeHostedHTTPUse:input_type -> controlplane.v1.RevokeHostedHTTPUseRequest
+	7,  // 22: controlplane.v1.SecretStoreService.AllowSecretUse:input_type -> controlplane.v1.AllowSecretUseRequest
+	9,  // 23: controlplane.v1.SecretStoreService.DenySecretUse:input_type -> controlplane.v1.DenySecretUseRequest
+	11, // 24: controlplane.v1.SecretStoreService.ListSecretAccess:input_type -> controlplane.v1.ListSecretAccessRequest
+	17, // 25: controlplane.v1.SecretStoreService.ListSecrets:input_type -> controlplane.v1.ListSecretsRequest
+	19, // 26: controlplane.v1.SecretStoreService.GetSecretVersions:input_type -> controlplane.v1.GetSecretVersionsRequest
+	21, // 27: controlplane.v1.SecretStoreService.SetSecret:input_type -> controlplane.v1.SetSecretRequest
+	27, // 28: controlplane.v1.SecretStoreService.DeleteSecret:input_type -> controlplane.v1.DeleteSecretRequest
+	29, // 29: controlplane.v1.SecretStoreService.UndeleteSecret:input_type -> controlplane.v1.UndeleteSecretRequest
+	31, // 30: controlplane.v1.SecretStoreService.DestroySecret:input_type -> controlplane.v1.DestroySecretRequest
+	22, // 31: controlplane.v1.SecretStoreService.BeginStepUp:input_type -> controlplane.v1.BeginStepUpRequest
+	24, // 32: controlplane.v1.SecretStoreService.CompleteStepUp:input_type -> controlplane.v1.CompleteStepUpRequest
+	3,  // 33: controlplane.v1.SecretStoreService.GrantHostedHTTPUse:output_type -> controlplane.v1.GrantHostedHTTPUseResponse
+	5,  // 34: controlplane.v1.SecretStoreService.RevokeHostedHTTPUse:output_type -> controlplane.v1.RevokeHostedHTTPUseResponse
+	8,  // 35: controlplane.v1.SecretStoreService.AllowSecretUse:output_type -> controlplane.v1.AllowSecretUseResponse
+	10, // 36: controlplane.v1.SecretStoreService.DenySecretUse:output_type -> controlplane.v1.DenySecretUseResponse
+	13, // 37: controlplane.v1.SecretStoreService.ListSecretAccess:output_type -> controlplane.v1.ListSecretAccessResponse
+	18, // 38: controlplane.v1.SecretStoreService.ListSecrets:output_type -> controlplane.v1.ListSecretsResponse
+	20, // 39: controlplane.v1.SecretStoreService.GetSecretVersions:output_type -> controlplane.v1.GetSecretVersionsResponse
+	26, // 40: controlplane.v1.SecretStoreService.SetSecret:output_type -> controlplane.v1.SetSecretResponse
+	28, // 41: controlplane.v1.SecretStoreService.DeleteSecret:output_type -> controlplane.v1.DeleteSecretResponse
+	30, // 42: controlplane.v1.SecretStoreService.UndeleteSecret:output_type -> controlplane.v1.UndeleteSecretResponse
+	32, // 43: controlplane.v1.SecretStoreService.DestroySecret:output_type -> controlplane.v1.DestroySecretResponse
+	23, // 44: controlplane.v1.SecretStoreService.BeginStepUp:output_type -> controlplane.v1.BeginStepUpResponse
+	25, // 45: controlplane.v1.SecretStoreService.CompleteStepUp:output_type -> controlplane.v1.CompleteStepUpResponse
+	33, // [33:46] is the sub-list for method output_type
+	20, // [20:33] is the sub-list for method input_type
+	20, // [20:20] is the sub-list for extension type_name
+	20, // [20:20] is the sub-list for extension extendee
+	0,  // [0:20] is the sub-list for field type_name
 }
 
 func init() { file_services_secret_store_v1_secret_store_proto_init() }
@@ -2096,7 +2182,7 @@ func file_services_secret_store_v1_secret_store_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_services_secret_store_v1_secret_store_proto_rawDesc), len(file_services_secret_store_v1_secret_store_proto_rawDesc)),
-			NumEnums:      1,
+			NumEnums:      2,
 			NumMessages:   31,
 			NumExtensions: 0,
 			NumServices:   1,
