@@ -25,7 +25,16 @@ import { formatRelativeTime } from "@/lib/relativeTime";
 import type { CloudEnvStatus } from "@/services/forge/cloudEnvs";
 import { declaredNotBuilt, isQueued, neverBuilt, queuedOnLabel, type LiveEnv } from "@/services/forge/live";
 
-import { ASLEEP_DETAIL, ASLEEP_LABEL, environmentAsleep, environmentStopped, runStateOf } from "../runStateVocabulary";
+import {
+  ASLEEP_DETAIL,
+  ASLEEP_LABEL,
+  asleepDatabases,
+  DATABASE_ASLEEP_DETAIL,
+  environmentAsleep,
+  environmentStopped,
+  runStateOf,
+  WAITING_FOR_DATABASE_LABEL,
+} from "../runStateVocabulary";
 
 /**
  * ok = confirmed good; progress = moving; problem = needs a look; quiet =
@@ -80,10 +89,25 @@ export function envHeadline(
           detail: "Compute is off. Data and URLs are kept. Start it to bring it back.",
         };
   }
+  // Waking: the apps are held at zero until the database they read accepts
+  // connections, which takes longer than an app's own start. Say on what.
+  const waiting = runStates.find((state) => state.waitingForDatabase);
+  if (waiting) return { tone: "progress", text: WAITING_FOR_DATABASE_LABEL, detail: waiting.detail };
+
   // Asleep (scale-to-zero) is the platform's, not a stop and not a failure:
   // nobody has to act, and the next request brings it back. It outranks the
   // rollout reading, which still describes the release it ran when awake.
-  if (environmentAsleep(workloads)) return { tone: "quiet", text: ASLEEP_LABEL, detail: ASLEEP_DETAIL };
+  const databases = asleepDatabases(workloads);
+  if (environmentAsleep(workloads)) {
+    const data = databases.length === 0 ? "" : ` ${databases.length === 1 ? "Its database is" : "Its databases are"} asleep too, so the first request takes about a minute.`;
+    return { tone: "quiet", text: ASLEEP_LABEL, detail: `${ASLEEP_DETAIL}${data}` };
+  }
+  // A database sleeps on its own clock (every app that uses it asleep, or no
+  // connection for its idle window), so it can sleep while the env does not.
+  if (databases.length > 0) {
+    const names = databases.map((w) => w.name).filter(Boolean).join(", ");
+    return { tone: "quiet", text: "Database asleep — wakes when your app or a query needs it", detail: names ? `${names}: ${DATABASE_ASLEEP_DETAIL}` : DATABASE_ASLEEP_DETAIL };
+  }
 
   if (declaredNotBuilt(live)) return { tone: "quiet", text: "Declared, not built yet", detail: "" };
   if (neverBuilt(live)) return { tone: "quiet", text: "Nothing released yet", detail: "" };
