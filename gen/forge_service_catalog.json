@@ -39071,7 +39071,7 @@
             "Activity": {
               "Mutating": false
             },
-            "Description": "ListServers returns all configured MCP servers with their status\n\nIt only reads, but it is deliberately NOT NO_SIDE_EFFECTS: each server's\nconfig.headers and config.env come back as the user stored them, API keys\nand bearer tokens included, and NO_SIDE_EFFECTS lets Connect serve the rpc\nover HTTP GET, whose responses a cache or proxy may store and replay."
+            "Description": "ListServers returns all configured MCP servers with their status\n\nIt only reads, but it is deliberately NOT NO_SIDE_EFFECTS: each server's\nconfig.headers and config.env come back with their values masked (see\nMCPServerConfig), and NO_SIDE_EFFECTS lets Connect serve the rpc over HTTP\nGET, whose responses a cache or proxy may store and replay."
           },
           {
             "Name": "GetServer",
@@ -39092,7 +39092,7 @@
             "Activity": {
               "Mutating": false
             },
-            "Description": "GetServer returns detailed information about a specific MCP server\n\nNot NO_SIDE_EFFECTS, for the reason ListServers is not: its config carries\nthe server's stored headers and env, secrets included."
+            "Description": "GetServer returns detailed information about a specific MCP server\n\nNot NO_SIDE_EFFECTS, for the reason ListServers is not: its config carries\nthe server's headers and env, masked."
           },
           {
             "Name": "GetServerTools",
@@ -81526,6 +81526,20 @@
       "resolution": "composition_expression"
     },
     {
+      "consumer": "Chat",
+      "field": "Writer",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/chat.MessageWriter",
+      "methods": [],
+      "candidates": [
+        "Database",
+        "Messagewrite"
+      ],
+      "providers": [
+        "Messagewrite"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
       "consumer": "ChatTrace",
       "field": "Chats",
       "interface": "github.com/reliant-labs/reliant/internal/handlers/chat_trace.ChatRows",
@@ -85608,6 +85622,20 @@
       "candidates": [],
       "providers": [],
       "resolution": "unresolved"
+    },
+    {
+      "consumer": "WorkerChat",
+      "field": "Writer",
+      "interface": "github.com/reliant-labs/reliant/internal/messagewrite.Service",
+      "methods": [],
+      "candidates": [
+        "Database",
+        "Messagewrite"
+      ],
+      "providers": [
+        "Messagewrite"
+      ],
+      "resolution": "composition_expression"
     },
     {
       "consumer": "WorkerDaemonRouter",

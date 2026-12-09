@@ -11,9 +11,9 @@ import (
 	"net/mail"
 	"strconv"
 	"strings"
-	"unicode"
 
 	"github.com/reliant-labs/reliant/internal/gtm"
+	"github.com/reliant-labs/reliant/internal/gtm/cardtext"
 	"github.com/reliant-labs/reliant/internal/llm/tools/names"
 )
 
@@ -118,20 +118,10 @@ type Card struct {
 	Auto *AutoCover
 }
 
-// Card layout, in step with the web client (frontends/web/src/lib/
-// approvalCard.ts and internal/handlers/trigger/activation_card.go): a
-// "Label: value" line under the lead is a row, and "\n\n" + cardDetailsHeading
-// + "\n" starts the technical lines.
-const (
-	cardDetailsHeading = "Technical details"
-	// bodyMarker starts every body line, so no line of the body can read as a
-	// row ("To: someone@else") or, with an empty line before it, as the
-	// technical-details heading.
-	bodyMarker = "│"
-	// leadSubjectLimit bounds the subject quoted in the lead; the Subject row
-	// carries it whole.
-	leadSubjectLimit = 120
-)
+// leadSubjectLimit bounds the subject quoted in the lead; the Subject row
+// carries it whole. The card's layout (rows, the body marker, the technical
+// details) is cardtext's.
+const leadSubjectLimit = 120
 
 // BuildCard lays out the approval card for it, sent from the Gmail account
 // from on channel ch (nil when the item names no channel). It is pure and
@@ -196,7 +186,7 @@ func BuildCard(it gtm.Item, ch *gtm.Channel, from Account) (Card, error) {
 	}
 	hash := CardHash(it, from)
 	lines := []string{
-		fmt.Sprintf("Send email “%s” to %s?", clip(it.EmailSubject, leadSubjectLimit), recipients(len(it.EmailTo))),
+		fmt.Sprintf("Send email “%s” to %s?", cardtext.Clip(it.EmailSubject, leadSubjectLimit), recipients(len(it.EmailTo))),
 		"To: " + strings.Join(it.EmailTo, ", "),
 		"Subject: " + it.EmailSubject,
 		"From: " + fromRow(from, ch),
@@ -210,16 +200,16 @@ func BuildCard(it gtm.Item, ch *gtm.Channel, from Account) (Card, error) {
 	if rendered.Dropped > 0 {
 		lines = append(lines, droppedNote(rendered.Dropped))
 	}
-	lines = append(lines, bodyLines(rendered.Text)...)
+	lines = append(lines, cardtext.BodyLines(rendered.Text)...)
 	lines = append(lines,
 		"",
-		cardDetailsHeading,
+		cardtext.DetailsHeading,
 		"Operation: "+ToolName,
 		"Item: "+it.ID,
 		"Revision: "+strconv.FormatInt(int64(it.Revision), 10),
 	)
 	if t := from.Thread; !t.IsZero() {
-		lines = append(lines, "Gmail thread: "+escapeInvisible(t.ThreadID), "In reply to: "+escapeInvisible(t.InReplyTo))
+		lines = append(lines, "Gmail thread: "+cardtext.EscapeInvisible(t.ThreadID), "In reply to: "+cardtext.EscapeInvisible(t.InReplyTo))
 	}
 	lines = append(lines, "Approval hash: "+hash)
 	return Card{Title: strings.Join(lines, "\n"), Hash: hash, ItemID: it.ID, Revision: it.Revision}, nil
@@ -254,17 +244,17 @@ func fromRow(from Account, ch *gtm.Channel) string {
 
 // channelName is ch's name on one line, its invisible characters escaped.
 func channelName(ch *gtm.Channel) string {
-	return clip(escapeInvisible(strings.Join(strings.Fields(ch.Name), " ")), leadSubjectLimit)
+	return cardtext.OneLine(ch.Name, leadSubjectLimit)
 }
 
 // checkSubject refuses a subject the card cannot show as it is sent.
 func checkSubject(subject string) error {
 	switch {
-	case strings.IndexFunc(subject, func(r rune) bool { return !blankLooking(r) }) < 0:
+	case !cardtext.HasVisibleText(subject):
 		// Empty, or only characters that render as nothing (spaces, Hangul
 		// fillers, the braille blank): a subject that reads as no subject.
 		return &gtm.ValidationError{Field: "email_subject", Reason: "an email needs a subject with visible text"}
-	case strings.IndexFunc(subject, func(r rune) bool { return unicode.IsControl(r) || invisible(r) }) >= 0:
+	case cardtext.HasHidden(subject):
 		return &gtm.ValidationError{Field: "email_subject", Reason: "a subject is one line with no control, invisible or bidi characters"}
 	case strings.ContainsAny(subject, "“”"):
 		return &gtm.ValidationError{Field: "email_subject", Reason: "a subject may not contain curly double quotes (“ ”); use straight quotes"}
@@ -287,76 +277,6 @@ func checkAddress(addr string) error {
 		return errors.New("not a bare address")
 	}
 	return nil
-}
-
-// invisible reports a rune that changes or hides text without showing
-// itself: a format character (unicode.Cf: bidi overrides and isolates,
-// zero-width joiners and spaces, the BOM, tag characters) or a line or
-// paragraph separator.
-func invisible(r rune) bool {
-	return unicode.Is(unicode.Cf, r) || unicode.Is(unicode.Zl, r) || unicode.Is(unicode.Zp, r)
-}
-
-// filler reports a character that is not a format character yet renders as
-// nothing, or as a blank, wherever it stands: the combining grapheme joiner,
-// the Hangul fillers, the Khmer inherent vowels, the braille blank, and the
-// variation selectors.
-func filler(r rune) bool {
-	switch {
-	case r == 0x034F, r == 0x115F, r == 0x1160, r == 0x17B4, r == 0x17B5,
-		r == 0x2800, r == 0x3164, r == 0xFFA0:
-		return true
-	case r >= 0xFE00 && r <= 0xFE0F, r >= 0xE0100 && r <= 0xE01EF:
-		return true
-	}
-	return false
-}
-
-// blankLooking reports a character that shows no visible mark: white space,
-// an invisible character, a control or a filler.
-func blankLooking(r rune) bool {
-	return unicode.IsSpace(r) || invisible(r) || unicode.IsControl(r) || filler(r)
-}
-
-// shownEscaped reports a character the card shows as its escape.
-func shownEscaped(r rune) bool {
-	return invisible(r) || filler(r) || (unicode.IsControl(r) && r != '\t')
-}
-
-// escapeInvisible shows each invisible character, filler and control but
-// tab as its escape (\u202E, \U000E0041).
-func escapeInvisible(s string) string {
-	if strings.IndexFunc(s, shownEscaped) < 0 {
-		return s
-	}
-	var b strings.Builder
-	for _, r := range s {
-		switch {
-		case !shownEscaped(r):
-			b.WriteRune(r)
-		case r > 0xFFFF:
-			fmt.Fprintf(&b, "\\U%08X", r)
-		default:
-			fmt.Fprintf(&b, "\\u%04X", r)
-		}
-	}
-	return b.String()
-}
-
-// bodyLines is body (the rendered plain text) as the card shows it: every
-// line, blank ones too, behind bodyMarker, invisible characters escaped.
-func bodyLines(body string) []string {
-	raw := strings.Split(strings.ReplaceAll(body, "\r\n", "\n"), "\n")
-	out := make([]string, len(raw))
-	for i, line := range raw {
-		line = escapeInvisible(strings.TrimRight(line, " \t"))
-		if line == "" {
-			out[i] = bodyMarker
-			continue
-		}
-		out[i] = bodyMarker + " " + line
-	}
-	return out
 }
 
 func recipients(n int) string {
