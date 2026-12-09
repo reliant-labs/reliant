@@ -27,6 +27,7 @@ import (
 	"slices"
 	"strings"
 	"unicode"
+	"unicode/utf8"
 
 	"golang.org/x/net/idna"
 	"golang.org/x/net/publicsuffix"
@@ -44,18 +45,26 @@ const (
 )
 
 // Error reports the entry that was refused and the rule it broke. An entry is
-// a host name, not a secret, so it is safe to show. Entry is empty for
+// echoed (Entry, in its ASCII form) only for a name-policy refusal of a valid
+// host: an IP address, localhost, .local, .internal, a metadata host or a
+// public suffix. Anything else (wrong shape, odd characters, invalid IDNA, a
+// single dotless label, a length limit) may be a pasted secret, so it is named
+// by its 1-based position in the list (Index) and never quoted. Index is 0 for
 // list-level rules.
 type Error struct {
+	Index int
 	Entry string
 	Rule  string
 }
 
 func (e *Error) Error() string {
-	if e.Entry == "" {
-		return "allowed hosts: " + e.Rule
+	switch {
+	case e.Entry != "":
+		return fmt.Sprintf("allowed host %s: %s", quote(e.Entry), e.Rule)
+	case e.Index > 0:
+		return fmt.Sprintf("allowed host %d: %s", e.Index, e.Rule)
 	}
-	return fmt.Sprintf("allowed host %s: %s", quote(e.Entry), e.Rule)
+	return "allowed hosts: " + e.Rule
 }
 
 func quote(s string) string {
@@ -66,6 +75,19 @@ func quote(s string) string {
 	return fmt.Sprintf("%q", s)
 }
 
+// violation is a refusal from normalizeHost. echo is the entry's ASCII form
+// when it is safe to show, and empty otherwise.
+type violation struct {
+	rule string
+	echo string
+}
+
+func (v *violation) Error() string { return v.rule }
+
+func refuse(rule string) error { return &violation{rule: rule} }
+
+func refuseHost(host, rule string) error { return &violation{rule: rule, echo: host} }
+
 // Normalize validates in and returns its canonical form: lower-case ASCII
 // (IDNA A-labels), without a trailing dot, de-duplicated and sorted. An empty
 // list is valid; whether one is acceptable is the caller's decision.
@@ -74,10 +96,15 @@ func Normalize(in []string) ([]string, error) {
 		return nil, &Error{Rule: fmt.Sprintf("at most %d hosts are allowed, got %d", MaxEntries, len(in))}
 	}
 	out := make([]string, 0, len(in))
-	for _, raw := range in {
+	for i, raw := range in {
 		host, err := normalizeHost(strings.TrimSpace(raw))
 		if err != nil {
-			return nil, &Error{Entry: raw, Rule: err.Error()}
+			e := &Error{Index: i + 1, Rule: err.Error()}
+			var v *violation
+			if errors.As(err, &v) {
+				e.Entry = v.echo
+			}
+			return nil, e
 		}
 		out = append(out, host)
 	}
@@ -89,6 +116,14 @@ func Normalize(in []string) ([]string, error) {
 // list, which must come from [Normalize]. It requires https, no userinfo,
 // port 443 (or none) and a host equal to a list entry after the same
 // normalization.
+//
+// The host of u must already be ASCII: request URLs and redirect Locations
+// carry A-labels (xn--...), and a URL written with raw Unicode never matches,
+// because different IDNA implementations can disagree about how to map it.
+//
+// Matches judges the URL only. A caller that sends a request must also make
+// sure req.Host is empty or equal to the URL's host, because a CDN or proxy
+// routes on the Host header, not on the address that was dialed.
 func Matches(list []string, u *url.URL) bool {
 	if u == nil || u.Scheme != allowedScheme || u.User != nil || u.Opaque != "" {
 		return false
@@ -96,40 +131,64 @@ func Matches(list []string, u *url.URL) bool {
 	if p := u.Port(); p != "" && p != allowedPort {
 		return false
 	}
-	host, err := normalizeHost(u.Hostname())
+	hostname := u.Hostname()
+	if !isASCII(hostname) {
+		return false
+	}
+	host, err := normalizeHost(hostname)
 	if err != nil {
 		return false
 	}
 	return slices.Contains(list, host)
 }
 
-// normalizeHost canonicalizes one bare host or returns the rule it breaks.
+func isASCII(s string) bool {
+	for i := 0; i < len(s); i++ {
+		if s[i] >= utf8.RuneSelf {
+			return false
+		}
+	}
+	return true
+}
+
+// normalizeHost canonicalizes one bare host or returns the violation. IDNA
+// runs on the input as given and lower-casing happens afterwards on the ASCII
+// result: Go's ToLower and IDNA's mapping disagree for some characters
+// (U+0130), and the transport uses IDNA.
 func normalizeHost(s string) (string, error) {
 	if s == "" {
-		return "", ruleErr("empty entry")
+		return "", refuse("empty entry")
 	}
 	for _, r := range s {
 		if unicode.IsSpace(r) || unicode.IsControl(r) || unicode.Is(unicode.Cf, r) {
-			return "", ruleErr("whitespace, control and invisible characters are not allowed")
+			return "", refuse("whitespace, control and invisible characters are not allowed")
 		}
 	}
 	if err := checkShape(s); err != nil {
 		return "", err
 	}
 
-	s = strings.ToLower(s)
-	s = strings.TrimSuffix(s, ".")
 	ascii, err := idna.Lookup.ToASCII(s)
 	if err != nil {
-		return "", ruleErr("not a valid host name: " + err.Error())
+		return "", refuse("not a valid host name")
+	}
+	ascii = strings.TrimSuffix(strings.ToLower(ascii), ".")
+	// An A-label must itself be a valid IDNA host, or it could never match a
+	// request URL that carries it (some mappings produce labels IDNA then
+	// rejects, such as a right-to-left letter mixed with Latin ones).
+	if again, err := idna.Lookup.ToASCII(ascii); err != nil || strings.ToLower(again) != ascii {
+		return "", refuse("not a valid host name")
 	}
 	if err := checkDNS(ascii); err != nil {
 		return "", err
 	}
 	if isIPLike(ascii) {
-		return "", ruleErr("IP addresses are not allowed; use a DNS name")
+		return "", refuseHost(ascii, "IP addresses are not allowed; use a DNS name")
 	}
-	return ascii, checkName(ascii)
+	if err := checkName(ascii); err != nil {
+		return "", err
+	}
+	return ascii, nil
 }
 
 // checkShape refuses everything that is not a bare host name, before any
@@ -137,46 +196,50 @@ func normalizeHost(s string) (string, error) {
 func checkShape(s string) error {
 	switch {
 	case strings.Contains(s, "://"):
-		return ruleErr("a scheme is not allowed; list bare host names")
+		return refuse("a scheme is not allowed; list bare host names")
 	case strings.Contains(s, "@"):
-		return ruleErr("userinfo (@) is not allowed")
+		return refuse("userinfo (@) is not allowed")
 	case strings.ContainsAny(s, "/\\"):
-		return ruleErr("a path is not allowed; list bare host names")
+		return refuse("a path is not allowed; list bare host names")
 	case strings.Contains(s, "?"):
-		return ruleErr("a query is not allowed")
+		return refuse("a query is not allowed")
 	case strings.Contains(s, "#"):
-		return ruleErr("a fragment is not allowed")
+		return refuse("a fragment is not allowed")
 	case strings.Contains(s, "*"):
-		return ruleErr("wildcards are not allowed; list each host")
-	case strings.ContainsAny(s, "[]") || strings.Count(s, ":") > 1 || parsesAsAddr(s):
-		return ruleErr("IP addresses are not allowed; use a DNS name")
+		return refuse("wildcards are not allowed; list each host")
+	case strings.ContainsAny(s, "[]") || strings.Count(s, ":") > 1:
+		return refuse("IP addresses are not allowed; use a DNS name")
 	case strings.Contains(s, "%"):
-		return ruleErr("percent-encoding is not allowed")
+		return refuse("percent-encoding is not allowed")
 	case strings.Contains(s, ":"):
-		return ruleErr("a port or scheme is not allowed; only port 443 is used")
+		return refuse("a port or scheme is not allowed; only port 443 is used")
 	}
 	return nil
 }
 
 // checkDNS verifies the ASCII form is a plain LDH host within DNS limits.
 func checkDNS(host string) error {
-	if len(host) > maxHostLen {
-		return ruleErr(fmt.Sprintf("host is longer than %d characters", maxHostLen))
-	}
-	for _, label := range strings.Split(host, ".") {
+	labels := strings.Split(host, ".")
+	for _, label := range labels {
 		switch {
 		case label == "":
-			return ruleErr("empty label")
-		case len(label) > maxLabelLen:
-			return ruleErr(fmt.Sprintf("label is longer than %d characters", maxLabelLen))
+			return refuse("empty label")
 		case label[0] == '-' || label[len(label)-1] == '-':
-			return ruleErr("a label cannot start or end with a hyphen")
+			return refuse("a label cannot start or end with a hyphen")
 		}
 		for i := 0; i < len(label); i++ {
 			c := label[i]
 			if (c < 'a' || c > 'z') && (c < '0' || c > '9') && c != '-' {
-				return ruleErr("only letters, digits, hyphens and dots are allowed")
+				return refuse("only letters, digits, hyphens and dots are allowed")
 			}
+		}
+	}
+	if len(host) > maxHostLen {
+		return refuse(fmt.Sprintf("host is longer than %d characters", maxHostLen))
+	}
+	for _, label := range labels {
+		if len(label) > maxLabelLen {
+			return refuse(fmt.Sprintf("label is longer than %d characters", maxLabelLen))
 		}
 	}
 	return nil
@@ -185,18 +248,18 @@ func checkDNS(host string) error {
 func checkName(host string) error {
 	switch {
 	case host == "localhost" || strings.HasSuffix(host, ".localhost"):
-		return ruleErr("localhost names are not allowed")
+		return refuseHost(host, "localhost names are not allowed")
 	case !strings.Contains(host, "."):
-		return ruleErr("single-label host names are not allowed")
+		return refuse("single-label host names are not allowed")
 	case strings.HasSuffix(host, ".local"):
-		return ruleErr("*.local names are not allowed")
+		return refuseHost(host, "*.local names are not allowed")
 	case host == "metadata.google.internal":
-		return ruleErr("cloud metadata hosts are not allowed")
+		return refuseHost(host, "cloud metadata hosts are not allowed")
 	case strings.HasSuffix(host, ".internal"):
-		return ruleErr("*.internal names are not allowed")
+		return refuseHost(host, "*.internal names are not allowed")
 	}
 	if suffix, _ := publicsuffix.PublicSuffix(host); suffix == host {
-		return ruleErr("a public suffix on its own is not allowed; list a host under it")
+		return refuseHost(host, "a public suffix on its own is not allowed; list a host under it")
 	}
 	return nil
 }
@@ -225,5 +288,3 @@ func parsesAsAddr(s string) bool {
 	_, err := netip.ParseAddr(s)
 	return err == nil
 }
-
-func ruleErr(s string) error { return errors.New(s) }

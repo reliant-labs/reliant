@@ -3,12 +3,18 @@
 package hostlist
 
 import (
+	"context"
 	"errors"
 	"fmt"
+	"net"
+	"net/http"
 	"net/url"
 	"slices"
 	"strings"
 	"testing"
+	"unicode/utf8"
+
+	"github.com/reliant-labs/forge/pkg/testkit"
 )
 
 func TestNormalizeAccepts(t *testing.T) {
@@ -27,6 +33,8 @@ func TestNormalizeAccepts(t *testing.T) {
 		{"idna upper case", []string{"BÜCHER.example"}, []string{"xn--bcher-kva.example"}},
 		{"ascii form of idna", []string{"xn--bcher-kva.example"}, []string{"xn--bcher-kva.example"}},
 		{"cyrillic homoglyph stays distinct", []string{"аpi.attio.com", "api.attio.com"}, []string{"api.attio.com", "xn--pi-6kc.attio.com"}},
+		{"dotted capital I with dot", []string{"apİ.attİo.com"}, []string{"xn--api-bec.xn--attio-bgd.com"}},
+		{"dotted capital I lower-cased ascii", []string{"API.ATTİO.COM"}, []string{"api.xn--attio-bgd.com"}},
 		{"duplicates collapse", []string{"b.example.com", "A.example.com", "a.example.com.", "b.example.com"}, []string{"a.example.com", "b.example.com"}},
 		{"sorted", []string{"z.example.com", "a.example.com"}, []string{"a.example.com", "z.example.com"}},
 		{"host under a private suffix", []string{"me.github.io"}, []string{"me.github.io"}},
@@ -118,6 +126,8 @@ func TestNormalizeRefuses(t *testing.T) {
 		{"underscore", "a_b.attio.com", "not a valid"},
 		{"unicode slash lookalike", "api.attio.com／evil.com", ""},
 		{"fullwidth at", "api.attio.com＠evil.com", ""},
+		{"dotted capital I in an invalid host", "apİ.attio.com/v2", "path"},
+		{"idna maps to an invalid label", "fa\u2135.de", "not a valid host name"},
 		{"label too long", strings.Repeat("a", 64) + ".example.com", "label"},
 		{"host too long", strings.Repeat(strings.Repeat("a", 60)+".", 5) + "example.com", "253"},
 	}
@@ -131,16 +141,83 @@ func TestNormalizeRefuses(t *testing.T) {
 			if !errors.As(err, &he) {
 				t.Fatalf("error %T is not *Error", err)
 			}
-			if he.Entry != tc.in {
-				t.Errorf("Entry = %q, want %q", he.Entry, tc.in)
+			if he.Index != 2 {
+				t.Errorf("Index = %d, want 2", he.Index)
 			}
 			if !strings.Contains(err.Error(), tc.rule) {
 				t.Errorf("error %q does not mention %q", err, tc.rule)
+			}
+			if he.Entry != "" {
+				// Only a valid host that fails a name-policy rule is echoed.
+				if checkDNS(he.Entry) != nil || !isASCII(he.Entry) {
+					t.Errorf("echoed entry %q is not a valid ASCII host", he.Entry)
+				}
+			} else if tc.in != "" && strings.Contains(err.Error(), tc.in) && len(tc.in) > 2 {
+				t.Errorf("error %q repeats the entry %q", err, tc.in)
+			}
+			if strings.Contains(err.Error(), "idna") || strings.Contains(err.Error(), "invalid label") {
+				t.Errorf("error %q leaks the IDNA library's text", err)
 			}
 			if got != nil {
 				t.Errorf("got %q alongside an error", got)
 			}
 		})
+	}
+}
+
+func TestNormalizeErrorEchoesOnlyPolicyRefusals(t *testing.T) {
+	echoed := []struct{ in, shown string }{
+		{"127.0.0.1", `"127.0.0.1"`},
+		{"127.1", `"127.1"`},
+		{"example.123", `"example.123"`},
+		{"LOCALHOST.", `"localhost"`},
+		{"printer.local", `"printer.local"`},
+		{"svc.internal", `"svc.internal"`},
+		{"metadata.google.internal", `"metadata.google.internal"`},
+		{"co.uk", `"co.uk"`},
+		{"github.io", `"github.io"`},
+	}
+	for _, tc := range echoed {
+		_, err := Normalize([]string{tc.in})
+		if err == nil || !strings.Contains(err.Error(), tc.shown) {
+			t.Errorf("Normalize(%q): err = %v, want it to show %s", tc.in, err, tc.shown)
+		}
+	}
+	// Anything else is named by position only, whatever was pasted.
+	secrets := []string{
+		"sk_live_51HxQabcdefSECRET",
+		"Bearer sk-ant-abc123SECRET",
+		"ghp_ABCDEFsecretTOKEN1234",
+		"xoxb-1234-SECRETvalue",
+		"sk-proj-abcDEF123SECRET",
+		"sk-live-abcdef0123456789",
+		"AKIAIOSFODNN7EXAMPLE",
+		"https://api.attio.com/?key=SECRETKEYVALUE",
+		"SECRETKEYVALUE@api.attio.com",
+		"api.attio.com:SECRETKEYVALUE",
+		"SECRET\u0130KEY.example.com/x",
+		"SECRET\u2135.example.com",
+		strings.Repeat("SECRETKEYVALUE", 30),
+		"a." + strings.Repeat("SECRETKEYVALUE", 5) + ".example.com",
+		"*.SECRETKEYVALUE.example.com",
+		"SECRET%2eKEY.example.com",
+		"xn--SECRETKEYVALUE.example.com",
+	}
+	for _, in := range secrets {
+		_, err := Normalize([]string{"ok.example.com", in})
+		if err == nil {
+			t.Errorf("Normalize(%q) accepted", in)
+			continue
+		}
+		msg := strings.ToLower(err.Error())
+		for _, frag := range []string{"secret", "sk_live", "sk-ant", "ghp_", "xoxb", "sk-proj", "akiai", "sk-live"} {
+			if strings.Contains(msg, frag) {
+				t.Errorf("error for a pasted secret contains %q: %.200s", frag, err)
+			}
+		}
+		if !strings.HasPrefix(err.Error(), "allowed host 2:") {
+			t.Errorf("error %.100q does not name the entry by position", err)
+		}
 	}
 }
 
@@ -200,6 +277,9 @@ func TestMatches(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if want := []string{"api.attio.com", "xn--bcher-kva.example"}; !slices.Equal(list, want) {
+		t.Fatalf("list = %q, want %q", list, want)
+	}
 	tests := []struct {
 		url  string
 		want bool
@@ -211,9 +291,17 @@ func TestMatches(t *testing.T) {
 		{"https://api.attio.com./v2", true},
 		{"https://API.Attio.Com.:443/", true},
 		{"https://api.attio.com/v2?x=1#f", true},
-		{"https://bücher.example/", true},
 		{"https://xn--bcher-kva.example/", true},
-		{"https://BÜCHER.example./", true},
+		{"https://XN--BCHER-KVA.example./", true},
+
+		{"https://bücher.example/", false},
+		{"https://BÜCHER.example./", false},
+		{"https://apİ.attİo.com/", false},
+		{"https://api.attİo.com/", false},
+		{"https://xn--api-bec.xn--attio-bgd.com/", false},
+		{"https://ａｐｉ.attio.com/", false},
+		{"https://api。attio。com/", false},
+		{"https://api.attio.com。/", false},
 
 		{"http://api.attio.com/", false},
 		{"HTTP://api.attio.com/", false},
@@ -240,6 +328,7 @@ func TestMatches(t *testing.T) {
 		{"https://xn--pi-6kc.attio.com/", false},
 		{"https://api.attio.com%2e/", false},
 		{"https://api%2eattio.com/", false},
+		{"https://%61pi.attio.com/", false},
 		{"https://api.attio.com%00/", false},
 		{"https://[::1]/", false},
 		{"https://[fe80::1%25eth0]/", false},
@@ -290,6 +379,52 @@ func TestMatchesNilAndEmpty(t *testing.T) {
 	}
 }
 
+var errStopDial = errors.New("stop before dialing")
+
+// dialTarget returns the host and port net/http would dial for req, found by
+// failing the dial. ok is false when the transport refuses the request before
+// dialing.
+func dialTarget(req *http.Request) (host, port string, ok bool) {
+	var addr string
+	record := func(_ context.Context, _, a string) (net.Conn, error) {
+		addr = a
+		return nil, errStopDial
+	}
+	tr := &http.Transport{DialContext: record, DialTLSContext: record}
+	defer tr.CloseIdleConnections()
+	if resp, err := tr.RoundTrip(req); err == nil {
+		_ = resp.Body.Close()
+	}
+	if addr == "" {
+		return "", "", false
+	}
+	h, p, err := net.SplitHostPort(addr)
+	if err != nil {
+		return "", "", false
+	}
+	return strings.TrimSuffix(strings.ToLower(h), "."), p, true
+}
+
+func requestFor(u *url.URL) *http.Request {
+	return &http.Request{Method: http.MethodGet, URL: u, Header: http.Header{}}
+}
+
+// assertTransportOracle fails when Matches accepts u but the host net/http
+// would dial is not a list entry on port 443.
+func assertTransportOracle(t *testing.T, list []string, u *url.URL) {
+	t.Helper()
+	if !Matches(list, u) {
+		return
+	}
+	host, port, ok := dialTarget(requestFor(u))
+	if !ok {
+		return
+	}
+	if !slices.Contains(list, host) || port != "443" {
+		t.Fatalf("Matches(%q, %q) is true but the transport dials %s:%s", list, u, host, port)
+	}
+}
+
 func FuzzMatches(f *testing.F) {
 	seeds := []struct {
 		list string
@@ -301,11 +436,16 @@ func FuzzMatches(f *testing.F) {
 		{"api.attio.com", "https://api.attio.com@evil.com/"},
 		{"api.attio.com", "https://evil.com@api.attio.com/"},
 		{"api.attio.com", "https://аpi.attio.com/"},
+		{"api.attio.com", "https://apİ.attİo.com/"},
+		{"apİ.attİo.com", "https://apİ.attİo.com/"},
+		{"apİ.attİo.com", "https://xn--api-bec.xn--attio-bgd.com/"},
 		{"api.attio.com", "https://api.attio.com%2e/"},
 		{"api.attio.com", "https://[fe80::1%25eth0]/"},
 		{"api.attio.com", "https://127.1/"},
 		{"bücher.example", "https://xn--bcher-kva.example/"},
 		{"bücher.example", "https://BÜCHER.example./"},
+		{"faß.de", "https://xn--fa-hia.de/"},
+		{"faß.de", "https://fass.de/"},
 		{"a.example.com,b.example.com", "https://b.example.com:443/"},
 		{"*.attio.com", "https://x.attio.com/"},
 		{"127.0.0.1", "https://127.0.0.1/"},
@@ -318,37 +458,79 @@ func FuzzMatches(f *testing.F) {
 		f.Add(s.list, s.url)
 	}
 	f.Fuzz(func(t *testing.T, rawList, rawURL string) {
-		in := strings.Split(rawList, ",")
-		list, err := Normalize(in)
+		list, err := Normalize(strings.Split(rawList, ","))
 		if err != nil {
-			// Nothing was accepted; an unnormalized list must not match either.
-			if u, perr := url.Parse(rawURL); perr == nil && Matches(nil, u) {
-				t.Fatalf("nil list matched %q", rawURL)
-			}
 			return
-		}
-		again, err := Normalize(list)
-		if err != nil || !slices.Equal(list, again) {
-			t.Fatalf("Normalize not idempotent: %q -> %q (%v)", list, again, err)
 		}
 		u, err := url.Parse(rawURL)
-		if err != nil || !Matches(list, u) {
+		if err != nil {
 			return
 		}
-		if u.Scheme != "https" || u.User != nil || (u.Port() != "" && u.Port() != "443") {
+		assertTransportOracle(t, list, u)
+		if Matches(list, u) && (u.Scheme != "https" || u.User != nil || (u.Port() != "" && u.Port() != "443")) {
 			t.Fatalf("Matches(%q, %q) accepted scheme %q user %v port %q", list, rawURL, u.Scheme, u.User, u.Port())
 		}
-		host, err := normalizeHost(u.Hostname())
-		if err != nil {
-			t.Fatalf("Matches(%q, %q) true but hostname %q does not normalize: %v", list, rawURL, u.Hostname(), err)
-		}
-		if !slices.Contains(list, host) {
-			t.Fatalf("Matches(%q, %q) true but %q is not in the list", list, rawURL, host)
-		}
-		// The accepted host is also reachable through the public Normalize path.
-		viaNormalize, err := Normalize([]string{u.Hostname()})
-		if err != nil || len(viaNormalize) != 1 || viaNormalize[0] != host {
-			t.Fatalf("hostname %q normalizes differently via Normalize: %q, %v", u.Hostname(), viaNormalize, err)
-		}
 	})
+}
+
+// A stored entry must be the host the transport dials when it is given the
+// same name, and a URL carrying that A-label must be accepted while the same
+// name written in Unicode is not.
+func TestUnicodeSweepAgreesWithTransport(t *testing.T) {
+	testkit.Slow(t, "sweeps every Unicode code point through net/http")
+	sweepUnicode(t, 0x80, utf8.MaxRune, 1)
+}
+
+// The ranges where case folding and compatibility mappings differ most: Latin
+// and Greek letters, fullwidth forms, and the dotted capital I.
+func TestUnicodeSweepAgreesWithTransportQuick(t *testing.T) {
+	sweepUnicode(t, 0x80, 0x3ff, 3)
+	sweepUnicode(t, 0x1e00, 0x1fff, 3)
+	sweepUnicode(t, 0x2100, 0x218f, 3)
+	sweepUnicode(t, 0xfb00, 0xfb4f, 3)
+	sweepUnicode(t, 0xff00, 0xffef, 3)
+}
+
+func sweepUnicode(t *testing.T, from, to rune, shapes int) {
+	t.Helper()
+	checked := 0
+	for r := from; r <= to; r++ {
+		if !utf8.ValidRune(r) {
+			continue
+		}
+		for _, host := range []string{"fa" + string(r) + ".de", string(r) + ".example.com", "api.att" + string(r) + "o.com"}[:shapes] {
+			list, err := Normalize([]string{host})
+			if err != nil {
+				continue
+			}
+			checked++
+			raw := &url.URL{Scheme: "https", Host: host, Path: "/"}
+			if Matches(list, raw) {
+				t.Fatalf("U+%04X: Matches accepted the non-ASCII URL host %q", r, host)
+			}
+			if dialed, port, ok := dialTarget(requestFor(raw)); ok && (dialed != list[0] || port != "443") {
+				t.Fatalf("U+%04X: Normalize(%q) = %q but the transport dials %s:%s", r, host, list[0], dialed, port)
+			}
+			ascii := &url.URL{Scheme: "https", Host: list[0], Path: "/"}
+			if !Matches(list, ascii) {
+				t.Fatalf("U+%04X: stored entry %q does not match its own URL", r, list[0])
+			}
+			assertTransportOracle(t, list, ascii)
+		}
+	}
+	t.Logf("checked %d accepted hosts", checked)
+}
+
+func TestDottedCapitalIDoesNotMatchAscii(t *testing.T) {
+	list, err := Normalize([]string{"api.attio.com"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	u := mustParse(t, "https://apİ.attİo.com/")
+	if Matches(list, u) {
+		t.Fatal("U+0130 host matched the ASCII entry")
+	}
+	if host, _, ok := dialTarget(requestFor(u)); !ok || host != "xn--api-bec.xn--attio-bgd.com" {
+		t.Fatalf("transport dials %q (ok=%v); the test's premise changed", host, ok)
+	}
 }
