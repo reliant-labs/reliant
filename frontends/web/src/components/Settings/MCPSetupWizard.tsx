@@ -8,6 +8,7 @@ import Label from "../forge-ui/label";
 import Button from "@/components/forge-ui/button";
 import Card from "../forge-ui/card";
 import { ConfigScopeSelector, getScopeLabel } from "./ConfigScopeSelector";
+import { MCPSecretInput, isMaskedSecret } from "./MCPSecretInput";
 import type { MCPServerConfig, RecommendedServer } from "../../hooks/mcp-queries";
 import { ConfigScope } from "../../hooks/mcp-queries";
 
@@ -154,6 +155,9 @@ export function MCPSetupWizard({
     value: string,
   ) => {
     const trimmed = value.trim();
+
+    // A masked value is the stored one, kept as it is: there is nothing typed to check.
+    if (isMaskedSecret(trimmed)) return null;
 
     if (field.required && !trimmed) {
       return `${field.label} is required`;
@@ -365,11 +369,11 @@ export function MCPSetupWizard({
           {server.configFields && server.configFields.length > 0 ? (
             server.configFields.map((field) => (
               <ConfigField key={field.key} label={field.label} hint={field.helpText} error={errors[field.key]}>
-                <Input
+                <MCPSecretInput
                   type={field.type || "text"}
+                  aria-label={field.label}
                   value={values[field.key] || ""}
-                  onChange={(e) => {
-                    const next = e.target.value;
+                  onChange={(next) => {
                     setValues((prev) => ({ ...prev, [field.key]: next }));
                     if (errors[field.key]) {
                       setErrors((prev) => {
