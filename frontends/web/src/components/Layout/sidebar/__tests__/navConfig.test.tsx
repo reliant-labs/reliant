@@ -159,6 +159,7 @@ describe("the hybrid nav's shape", () => {
       "obs-errors",
       "obs-alerts",
       "obs-traces",
+      "obs-ai",
       "site-insights",
       "obs-sessions",
     ]);

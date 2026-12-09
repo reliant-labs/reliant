@@ -1,7 +1,7 @@
 // Copyright (c) 2025 Reliant Labs
 
 /**
- * The Observability views: Errors · Sessions · Logs · Traces · Profiles over
+ * The Observability views: Errors · Sessions · Logs · Traces · AI sessions · Profiles over
  * one time window for one SCOPE, and Alerts (what fires, the rules each
  * environment declares, silences and receivers). Errors is the issue inbox
  * (IssuesService), browser and server; Sessions are real-user browser
@@ -58,6 +58,7 @@ const VIEW_RANGE_READS: Partial<Record<string, { read: RangeRead; subject: strin
   overview: { read: "overview", subject: "Requests and errors are" },
   logs: { read: "logs", subject: "Logs are" },
   traces: { read: "traces", subject: "Traces are" },
+  ai: { read: "traces", subject: "AI traces are" },
 };
 import { AlertNotifications } from "./AlertNotifications";
 import { ObsAskContextValue } from "./AskReliant/askReliantContext";
@@ -92,6 +93,7 @@ import { ReleaseStrip } from "./ReleaseStrip";
 import { useNothingArrived } from "./serviceSignals";
 import { SessionsView } from "./Sessions/SessionsView";
 import { TracesView } from "./TracesView";
+import { AISessionsView } from "./genai/AISessionsView";
 import { GraphView } from "./Graph/GraphView";
 import { NO_CLIENT_FILTERS } from "./ClientFilters";
 import { CONTROL_FIELD } from "../controlStyles";
@@ -106,7 +108,7 @@ const MARKED_VIEWS: readonly ObsView[] = ["overview"];
  * true of them (not Alerts). Not Sessions: its own empty state says how to turn
  * replay on, which a brand-new project needs most.
  */
-const NOTHING_YET_VIEWS: readonly ObsView[] = ["overview", "errors", "logs", "traces", "profiles"];
+const NOTHING_YET_VIEWS: readonly ObsView[] = ["overview", "errors", "logs", "traces", "ai", "profiles"];
 
 export interface ObservabilityPanelProps {
   place: ObsPlace;
@@ -189,6 +191,7 @@ export default function ObservabilityPanel({ place, search, navigate }: Observab
       rsession: undefined,
       ...NO_CLIENT_FILTERS,
       cursor: undefined,
+      aiBy: undefined,
     });
   };
   const envName = (id: string) => placeEnvironments(place).find((env) => env.id === id)?.name;
@@ -398,6 +401,17 @@ export default function ObservabilityPanel({ place, search, navigate }: Observab
             traceId={search.trace}
             spanId={search.span}
             live={!!search.live}
+            navigate={navigate}
+          />
+        ) : view === "ai" ? (
+          <AISessionsView
+            scope={scope}
+            subject={subject}
+            range={range}
+            by={search.aiBy}
+            failedOnly={!!search.errors}
+            filters={filterTokens}
+            cursor={search.cursor ?? []}
             navigate={navigate}
           />
         ) : view === "traces" ? (
