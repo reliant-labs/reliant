@@ -89,6 +89,7 @@ type runOwners interface {
 
 type resolverStore interface {
 	tokenStore
+	auditSink
 	// GetConnection and DefaultConnection read the user's PERSONAL
 	// connections; an org's are read through GetOwnedConnection.
 	GetConnection(ctx context.Context, userID, id string) (*core.Connection, error)
@@ -154,6 +155,8 @@ type Resolved struct {
 	// takes any public host (the generic HTTP one), where the runtime's
 	// start-host pin is the guard.
 	hosts map[string]bool
+	// audit writes this connection's "sent" and "denied" rows (audit.go).
+	audit *resolvedAudit
 }
 
 // Params are the connection's non-secret settings (a Shopify shop).
@@ -185,7 +188,11 @@ func (r *Resolved) Apply(req *http.Request) error {
 		return newError(CodeFailedPrecondition, "a %s credential is only sent over https", r.IntegrationID)
 	}
 	if len(r.hosts) > 0 && !r.hosts[strings.ToLower(req.URL.Host)] && !r.hosts[strings.ToLower(req.URL.Hostname())] {
+		r.audit.denied(req.Context(), req.URL.Hostname(), core.ConnectionReasonHostNotAllowed)
 		return newError(CodeFailedPrecondition, "a %s credential is never sent to %q: it is not one of the integration's hosts", r.IntegrationID, req.URL.Host)
+	}
+	if err := r.audit.sent(req); err != nil {
+		return err
 	}
 	return r.auth.Apply(req, r.secret, r.Redactor)
 }
@@ -609,19 +616,21 @@ func (r *Resolver) resolve(ctx context.Context, a actor, ref Ref, use core.Conne
 	}
 	conn, auth, hosts := found.conn, found.auth, found.hosts
 	owner := conn.Owner()
+	use.ConnectionID, use.UserID, use.Kind = conn.ID, a.userID, core.ConnectionEventUsed
+	if err := auditUseBeforeToken(ctx, r.store, conn, use); err != nil {
+		return nil, err
+	}
 	secret, gen, err := r.tokens.token(ctx, owner, conn.ID)
 	if err != nil {
 		return nil, err
 	}
-
-	use.ConnectionID, use.UserID, use.Kind = conn.ID, a.userID, core.ConnectionEventUsed
-	appendBestEffort(ctx, r.store, use)
+	auditUseAfterToken(ctx, r.store, conn, use)
 	_ = r.store.TouchOwnedConnectionUsed(context.WithoutCancel(ctx), owner, conn.ID)
 
 	return &Resolved{
 		ConnectionID: conn.ID, IntegrationID: found.integrationID, Redactor: NewRedactor(),
 		auth: auth, secret: secret, owner: owner, generation: gen, tokens: r.tokens,
-		params: conn.Params, hosts: hosts,
+		params: conn.Params, hosts: hosts, audit: newResolvedAudit(r.store, conn, use),
 	}, nil
 }
 

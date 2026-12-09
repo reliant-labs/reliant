@@ -40,11 +40,10 @@ type serviceStore interface {
 	SetDefaultOwnedConnection(ctx context.Context, owner core.ConnectionOwner, id string, ev core.ConnectionEvent) error
 	SoftDeleteOwnedConnection(ctx context.Context, owner core.ConnectionOwner, id string, ev core.ConnectionEvent) error
 	RecordOwnedTestResult(ctx context.Context, owner core.ConnectionOwner, id, accountLabel, senderID string) error
-	ListAllConnectionEvents(ctx context.Context, id string, limit int, beforeID int64) ([]core.ConnectionEvent, error)
+	QueryConnectionEvents(ctx context.Context, f core.ConnectionEventFilter) ([]core.ConnectionEvent, error)
 	RenameConnection(ctx context.Context, userID, id, name string, ev core.ConnectionEvent) error
 	SetDefaultConnection(ctx context.Context, userID, id string, ev core.ConnectionEvent) error
 	DeleteConnection(ctx context.Context, userID, id string, ev core.ConnectionEvent) error
-	ListConnectionEvents(ctx context.Context, userID, id string, limit int, beforeID int64) ([]core.ConnectionEvent, error)
 }
 
 // Service is the business logic behind ConnectionService. Every method takes
@@ -426,14 +425,6 @@ func (s *Service) test(ctx context.Context, owner core.ConnectionOwner, id strin
 		return nil, mapStoreErr(err)
 	}
 	return &TestResult{OK: true, Probed: true, AccountLabel: who.AccountLabel}, nil
-}
-
-func (s *Service) Events(ctx context.Context, userID, id string, limit int, beforeID int64) ([]core.ConnectionEvent, error) {
-	if _, err := s.store.GetConnection(ctx, userID, id); err != nil {
-		return nil, mapStoreErr(err)
-	}
-	evs, err := s.store.ListConnectionEvents(ctx, userID, id, limit, beforeID)
-	return evs, mapStoreErr(err)
 }
 
 // identifyPasted runs the integration's identity probe with a credential that

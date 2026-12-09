@@ -30,6 +30,7 @@
         "ChatUpdateHub",
         "Chatprlinks",
         "Connection",
+        "ConnectionEventRetention",
         "Connector",
         "ConnectorGrants",
         "ControlPlaneAccounts",
@@ -78449,6 +78450,18 @@
       "implementation_candidates": []
     },
     {
+      "id": "ConnectionEventRetention",
+      "name": "ConnectionEventRetention",
+      "kind": "provider",
+      "type": "*github.com/reliant-labs/reliant/internal/app.ConnectionEventRetention",
+      "source": {
+        "path": "internal/app/connection_event_retention.go",
+        "symbol": "NewConnectionEventRetention"
+      },
+      "methods": [],
+      "implementation_candidates": []
+    },
+    {
       "id": "ConnectionListeners",
       "name": "ConnectionListeners",
       "kind": "provider",
@@ -81619,6 +81632,19 @@
       "candidates": [],
       "providers": [],
       "resolution": "unresolved"
+    },
+    {
+      "consumer": "ConnectionEventRetention",
+      "field": "ConnectionVault",
+      "interface": "github.com/reliant-labs/reliant/internal/credentials/connectionvault.Service",
+      "methods": [],
+      "candidates": [
+        "CredentialsConnectionvault"
+      ],
+      "providers": [
+        "CredentialsConnectionvault"
+      ],
+      "resolution": "composition_expression"
     },
     {
       "consumer": "Connector",

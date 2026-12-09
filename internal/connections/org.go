@@ -150,17 +150,3 @@ func (s *Service) TestOrg(ctx context.Context, userID, orgID, id string) (*TestR
 	}
 	return s.test(ctx, core.OrgConnectionOwner(orgID), id)
 }
-
-// EventsOrg pages the audit trail of one of orgID's connections: every
-// member's use of it, each attributed to the member who acted. An owner or
-// admin only (who posted as the org's account is theirs to answer).
-func (s *Service) EventsOrg(ctx context.Context, userID, orgID, id string, limit int, beforeID int64) ([]core.ConnectionEvent, error) {
-	if err := requireOrgAdmin(ctx, userID, orgID); err != nil {
-		return nil, err
-	}
-	if _, err := s.store.GetOwnedConnection(ctx, core.OrgConnectionOwner(orgID), id); err != nil {
-		return nil, mapStoreErr(err)
-	}
-	evs, err := s.store.ListAllConnectionEvents(ctx, id, limit, beforeID)
-	return evs, mapStoreErr(err)
-}

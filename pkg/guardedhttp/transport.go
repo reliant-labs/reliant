@@ -16,6 +16,14 @@ import (
 // policy. The credential must independently enforce its own destination scope.
 type Credential interface{ Apply(*http.Request) error }
 
+// Observer is a Credential that wants to hear how its request went: Do calls
+// Observe once the response headers arrive (resp set) or the send fails (resp
+// nil, err set). It is for bookkeeping, such as recording the status of an
+// audited request, and must not fail or block the call.
+type Observer interface {
+	Observe(resp *http.Response, err error)
+}
+
 // Response is a bounded HTTP response. Secret-holding callers must scrub it
 // before serialization, logging or returning it across their trust boundary.
 type Response struct {
@@ -43,6 +51,9 @@ func Do(ctx context.Context, client *http.Client, method string, target *url.URL
 		}
 	}
 	resp, err := client.Do(req)
+	if o, ok := cred.(Observer); ok {
+		o.Observe(resp, err)
+	}
 	if err != nil {
 		return nil, fmt.Errorf("request failed: %w", err)
 	}

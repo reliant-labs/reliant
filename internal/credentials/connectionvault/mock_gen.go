@@ -17,7 +17,7 @@ import (
 )
 
 // forge:section MockService
-// forge:hash=cc39b80f17c4ad21a0cfa00fea1bbe620204ef0e9a5584180e2a8d51777e6d52
+// forge:hash=9756488eb7a25fb9f5005968cfd5a14408acbbaab08ef3730dcae4e0c815438d
 
 // MockService is a test mock for the Service interface.
 //
@@ -28,38 +28,42 @@ import (
 // canonical "MockService.<Method>Func not set" error.
 type MockService struct {
 	contractkit.Recorder
-	CreateConnectionFunc           func(context.Context, *core.Connection, []core.ConnectionSecret, core.ConnectionEvent) error
-	ReauthorizeConnectionFunc      func(context.Context, string, string, core.ConnectionUpdate, []core.ConnectionSecret, core.ConnectionEvent) (*core.Connection, error)
-	GetConnectionFunc              func(context.Context, string, string) (*core.Connection, error)
-	GetOwnedConnectionFunc         func(context.Context, core.ConnectionOwner, string) (*core.Connection, error)
-	ListOwnedConnectionsFunc       func(context.Context, core.ConnectionOwner, string) ([]*core.Connection, error)
-	ListConnectionsFunc            func(context.Context, string, string) ([]*core.Connection, error)
-	DefaultConnectionFunc          func(context.Context, string, string) (*core.Connection, error)
-	FindByExternalAccountFunc      func(context.Context, string, string, string) (*core.Connection, error)
-	FindOwnedByExternalAccountFunc func(context.Context, core.ConnectionOwner, string, string) (*core.Connection, error)
-	ReauthorizeOwnedConnectionFunc func(context.Context, core.ConnectionOwner, string, core.ConnectionUpdate, []core.ConnectionSecret, core.ConnectionEvent) (*core.Connection, error)
-	RenameOwnedConnectionFunc      func(context.Context, core.ConnectionOwner, string, string, core.ConnectionEvent) error
-	SetDefaultOwnedConnectionFunc  func(context.Context, core.ConnectionOwner, string, core.ConnectionEvent) error
-	SoftDeleteOwnedConnectionFunc  func(context.Context, core.ConnectionOwner, string, core.ConnectionEvent) error
-	RecordOwnedTestResultFunc      func(context.Context, core.ConnectionOwner, string, string, string) error
-	ListAllConnectionEventsFunc    func(context.Context, string, int, int64) ([]core.ConnectionEvent, error)
-	RenameConnectionFunc           func(context.Context, string, string, string, core.ConnectionEvent) error
-	SetDefaultConnectionFunc       func(context.Context, string, string, core.ConnectionEvent) error
-	DeleteConnectionFunc           func(context.Context, string, string, core.ConnectionEvent) error
-	RecordTestResultFunc           func(context.Context, string, string, string, string) error
-	TouchConnectionUsedFunc        func(context.Context, string, string) error
-	TouchOwnedConnectionUsedFunc   func(context.Context, core.ConnectionOwner, string) error
-	GetSecretsFunc                 func(context.Context, string, string) (map[string]core.ConnectionSecret, error)
-	GetOwnedSecretsFunc            func(context.Context, core.ConnectionOwner, string) (map[string]core.ConnectionSecret, error)
-	WithSecretsLockFunc            func(context.Context, string, string, func(*SecretsTx) error) error
-	WithOwnedSecretsLockFunc       func(context.Context, core.ConnectionOwner, string, func(*SecretsTx) error) error
-	CreateOAuthFlowFunc            func(context.Context, *core.OAuthFlow) error
-	PeekOAuthFlowFunc              func(context.Context, []byte, time.Time) (*core.OAuthFlow, error)
-	ConsumeOAuthFlowFunc           func(context.Context, []byte, time.Time) (*core.OAuthFlow, error)
-	AppendConnectionEventFunc      func(context.Context, core.ConnectionEvent) error
-	ListConnectionEventsFunc       func(context.Context, string, string, int, int64) ([]core.ConnectionEvent, error)
-	PurgeUserFunc                  func(context.Context, string) (int64, error)
-	UserHasCredentialsFunc         func(context.Context, string) (bool, error)
+	CreateConnectionFunc            func(context.Context, *core.Connection, []core.ConnectionSecret, core.ConnectionEvent) error
+	ReauthorizeConnectionFunc       func(context.Context, string, string, core.ConnectionUpdate, []core.ConnectionSecret, core.ConnectionEvent) (*core.Connection, error)
+	GetConnectionFunc               func(context.Context, string, string) (*core.Connection, error)
+	GetOwnedConnectionFunc          func(context.Context, core.ConnectionOwner, string) (*core.Connection, error)
+	ListOwnedConnectionsFunc        func(context.Context, core.ConnectionOwner, string) ([]*core.Connection, error)
+	ListConnectionsFunc             func(context.Context, string, string) ([]*core.Connection, error)
+	DefaultConnectionFunc           func(context.Context, string, string) (*core.Connection, error)
+	FindByExternalAccountFunc       func(context.Context, string, string, string) (*core.Connection, error)
+	FindOwnedByExternalAccountFunc  func(context.Context, core.ConnectionOwner, string, string) (*core.Connection, error)
+	ReauthorizeOwnedConnectionFunc  func(context.Context, core.ConnectionOwner, string, core.ConnectionUpdate, []core.ConnectionSecret, core.ConnectionEvent) (*core.Connection, error)
+	RenameOwnedConnectionFunc       func(context.Context, core.ConnectionOwner, string, string, core.ConnectionEvent) error
+	SetDefaultOwnedConnectionFunc   func(context.Context, core.ConnectionOwner, string, core.ConnectionEvent) error
+	SoftDeleteOwnedConnectionFunc   func(context.Context, core.ConnectionOwner, string, core.ConnectionEvent) error
+	RecordOwnedTestResultFunc       func(context.Context, core.ConnectionOwner, string, string, string) error
+	ListAllConnectionEventsFunc     func(context.Context, string, int, int64) ([]core.ConnectionEvent, error)
+	RenameConnectionFunc            func(context.Context, string, string, string, core.ConnectionEvent) error
+	SetDefaultConnectionFunc        func(context.Context, string, string, core.ConnectionEvent) error
+	DeleteConnectionFunc            func(context.Context, string, string, core.ConnectionEvent) error
+	RecordTestResultFunc            func(context.Context, string, string, string, string) error
+	TouchConnectionUsedFunc         func(context.Context, string, string) error
+	TouchOwnedConnectionUsedFunc    func(context.Context, core.ConnectionOwner, string) error
+	GetSecretsFunc                  func(context.Context, string, string) (map[string]core.ConnectionSecret, error)
+	GetOwnedSecretsFunc             func(context.Context, core.ConnectionOwner, string) (map[string]core.ConnectionSecret, error)
+	WithSecretsLockFunc             func(context.Context, string, string, func(*SecretsTx) error) error
+	WithOwnedSecretsLockFunc        func(context.Context, core.ConnectionOwner, string, func(*SecretsTx) error) error
+	CreateOAuthFlowFunc             func(context.Context, *core.OAuthFlow) error
+	PeekOAuthFlowFunc               func(context.Context, []byte, time.Time) (*core.OAuthFlow, error)
+	ConsumeOAuthFlowFunc            func(context.Context, []byte, time.Time) (*core.OAuthFlow, error)
+	AppendConnectionEventFunc       func(context.Context, core.ConnectionEvent) error
+	ListConnectionEventsFunc        func(context.Context, string, string, int, int64) ([]core.ConnectionEvent, error)
+	InsertConnectionEventFunc       func(context.Context, core.ConnectionEvent) (int64, error)
+	UpdateConnectionEventStatusFunc func(context.Context, int64, int) error
+	QueryConnectionEventsFunc       func(context.Context, core.ConnectionEventFilter) ([]core.ConnectionEvent, error)
+	PruneConnectionEventsFunc       func(context.Context, time.Time) (int64, error)
+	PurgeUserFunc                   func(context.Context, string) (int64, error)
+	UserHasCredentialsFunc          func(context.Context, string) (bool, error)
 }
 
 // CreateConnection records the call and delegates to CreateConnectionFunc when set.
@@ -330,6 +334,42 @@ func (m *MockService) ListConnectionEvents(ctx context.Context, userID string, i
 		return m.ListConnectionEventsFunc(ctx, userID, id, limit, beforeID)
 	}
 	return nil, contractkit.MockNotSet("MockService", "ListConnectionEvents")
+}
+
+// InsertConnectionEvent records the call and delegates to InsertConnectionEventFunc when set.
+func (m *MockService) InsertConnectionEvent(ctx context.Context, ev core.ConnectionEvent) (int64, error) {
+	m.Recorder.Record("InsertConnectionEvent", ctx, ev)
+	if m.InsertConnectionEventFunc != nil {
+		return m.InsertConnectionEventFunc(ctx, ev)
+	}
+	return 0, contractkit.MockNotSet("MockService", "InsertConnectionEvent")
+}
+
+// UpdateConnectionEventStatus records the call and delegates to UpdateConnectionEventStatusFunc when set.
+func (m *MockService) UpdateConnectionEventStatus(ctx context.Context, id int64, status int) error {
+	m.Recorder.Record("UpdateConnectionEventStatus", ctx, id, status)
+	if m.UpdateConnectionEventStatusFunc != nil {
+		return m.UpdateConnectionEventStatusFunc(ctx, id, status)
+	}
+	return contractkit.MockNotSet("MockService", "UpdateConnectionEventStatus")
+}
+
+// QueryConnectionEvents records the call and delegates to QueryConnectionEventsFunc when set.
+func (m *MockService) QueryConnectionEvents(ctx context.Context, f core.ConnectionEventFilter) ([]core.ConnectionEvent, error) {
+	m.Recorder.Record("QueryConnectionEvents", ctx, f)
+	if m.QueryConnectionEventsFunc != nil {
+		return m.QueryConnectionEventsFunc(ctx, f)
+	}
+	return nil, contractkit.MockNotSet("MockService", "QueryConnectionEvents")
+}
+
+// PruneConnectionEvents records the call and delegates to PruneConnectionEventsFunc when set.
+func (m *MockService) PruneConnectionEvents(ctx context.Context, before time.Time) (int64, error) {
+	m.Recorder.Record("PruneConnectionEvents", ctx, before)
+	if m.PruneConnectionEventsFunc != nil {
+		return m.PruneConnectionEventsFunc(ctx, before)
+	}
+	return 0, contractkit.MockNotSet("MockService", "PruneConnectionEvents")
 }
 
 // PurgeUser records the call and delegates to PurgeUserFunc when set.
@@ -1053,6 +1093,88 @@ func (m *MockService) ListConnectionEventsCalls() []MockServiceListConnectionEve
 		r.ID, _ = c.Args[2].(string)
 		r.Limit, _ = c.Args[3].(int)
 		r.BeforeID, _ = c.Args[4].(int64)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServiceInsertConnectionEventCall is one recorded call of MockService.InsertConnectionEvent, one
+// field per parameter.
+type MockServiceInsertConnectionEventCall struct {
+	Ctx context.Context
+	Ev  core.ConnectionEvent
+}
+
+// InsertConnectionEventCalls returns every recorded InsertConnectionEvent call, oldest first, with
+// its arguments typed. It reads the same log as Calls("InsertConnectionEvent").
+func (m *MockService) InsertConnectionEventCalls() []MockServiceInsertConnectionEventCall {
+	var out []MockServiceInsertConnectionEventCall
+	for _, c := range m.Recorder.Calls("InsertConnectionEvent") {
+		var r MockServiceInsertConnectionEventCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Ev, _ = c.Args[1].(core.ConnectionEvent)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServiceUpdateConnectionEventStatusCall is one recorded call of MockService.UpdateConnectionEventStatus, one
+// field per parameter.
+type MockServiceUpdateConnectionEventStatusCall struct {
+	Ctx    context.Context
+	ID     int64
+	Status int
+}
+
+// UpdateConnectionEventStatusCalls returns every recorded UpdateConnectionEventStatus call, oldest first, with
+// its arguments typed. It reads the same log as Calls("UpdateConnectionEventStatus").
+func (m *MockService) UpdateConnectionEventStatusCalls() []MockServiceUpdateConnectionEventStatusCall {
+	var out []MockServiceUpdateConnectionEventStatusCall
+	for _, c := range m.Recorder.Calls("UpdateConnectionEventStatus") {
+		var r MockServiceUpdateConnectionEventStatusCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.ID, _ = c.Args[1].(int64)
+		r.Status, _ = c.Args[2].(int)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServiceQueryConnectionEventsCall is one recorded call of MockService.QueryConnectionEvents, one
+// field per parameter.
+type MockServiceQueryConnectionEventsCall struct {
+	Ctx context.Context
+	F   core.ConnectionEventFilter
+}
+
+// QueryConnectionEventsCalls returns every recorded QueryConnectionEvents call, oldest first, with
+// its arguments typed. It reads the same log as Calls("QueryConnectionEvents").
+func (m *MockService) QueryConnectionEventsCalls() []MockServiceQueryConnectionEventsCall {
+	var out []MockServiceQueryConnectionEventsCall
+	for _, c := range m.Recorder.Calls("QueryConnectionEvents") {
+		var r MockServiceQueryConnectionEventsCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.F, _ = c.Args[1].(core.ConnectionEventFilter)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServicePruneConnectionEventsCall is one recorded call of MockService.PruneConnectionEvents, one
+// field per parameter.
+type MockServicePruneConnectionEventsCall struct {
+	Ctx    context.Context
+	Before time.Time
+}
+
+// PruneConnectionEventsCalls returns every recorded PruneConnectionEvents call, oldest first, with
+// its arguments typed. It reads the same log as Calls("PruneConnectionEvents").
+func (m *MockService) PruneConnectionEventsCalls() []MockServicePruneConnectionEventsCall {
+	var out []MockServicePruneConnectionEventsCall
+	for _, c := range m.Recorder.Calls("PruneConnectionEvents") {
+		var r MockServicePruneConnectionEventsCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Before, _ = c.Args[1].(time.Time)
 		out = append(out, r)
 	}
 	return out

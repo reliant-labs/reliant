@@ -238,6 +238,29 @@ func (s *service) ListConnectionEvents(ctx context.Context, userID, id string, l
 	return store.ListConnectionEvents(ctx, s.deps.DB, userID, id, limit, beforeID)
 }
 
+// InsertConnectionEvent records ev with the audit columns it carries and
+// returns its id. The insert is synchronous: an error means no row exists.
+func (s *service) InsertConnectionEvent(ctx context.Context, ev core.ConnectionEvent) (int64, error) {
+	return store.InsertConnectionEvent(ctx, s.deps.DB, ev)
+}
+
+// UpdateConnectionEventStatus records the response status of a "sent" event.
+func (s *service) UpdateConnectionEventStatus(ctx context.Context, id int64, status int) error {
+	return store.UpdateConnectionEventStatus(ctx, s.deps.DB, id, status)
+}
+
+// QueryConnectionEvents pages one connection's events, newest first, narrowed
+// by the filter.
+func (s *service) QueryConnectionEvents(ctx context.Context, f core.ConnectionEventFilter) ([]core.ConnectionEvent, error) {
+	return store.QueryConnectionEvents(ctx, s.deps.DB, f)
+}
+
+// PruneConnectionEvents deletes the events recorded before the cutoff and
+// returns how many went.
+func (s *service) PruneConnectionEvents(ctx context.Context, before time.Time) (int64, error) {
+	return store.PruneConnectionEvents(ctx, s.deps.DB, before)
+}
+
 var errEmptyUserID = errors.New("user id cannot be empty")
 
 // PurgeUser deletes the person's OAuth flows, audit events and personal connections (their secrets

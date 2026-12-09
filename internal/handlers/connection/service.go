@@ -59,7 +59,7 @@ type Connections interface {
 	Rename(ctx context.Context, userID, id, name string) (*core.Connection, error)
 	SetDefault(ctx context.Context, userID, id string) (*core.Connection, error)
 	Delete(ctx context.Context, userID, id string) error
-	Events(ctx context.Context, userID, id string, limit int, beforeID int64) ([]core.ConnectionEvent, error)
+	QueryEvents(ctx context.Context, userID, orgID string, f core.ConnectionEventFilter) ([]core.ConnectionEvent, error)
 
 	// An org's own connections (owner_org_id on the request).
 	GetOrg(ctx context.Context, userID, orgID, id string) (*core.Connection, error)
@@ -67,7 +67,6 @@ type Connections interface {
 	RenameOrg(ctx context.Context, userID, orgID, id, name string) (*core.Connection, error)
 	SetDefaultOrg(ctx context.Context, userID, orgID, id string) (*core.Connection, error)
 	DeleteOrg(ctx context.Context, userID, orgID, id string) error
-	EventsOrg(ctx context.Context, userID, orgID, id string, limit int, beforeID int64) ([]core.ConnectionEvent, error)
 }
 
 // validateDeps returns an error if any required Deps field is nil. The

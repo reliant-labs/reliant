@@ -261,6 +261,14 @@ func (c stackedCredential) Apply(req *http.Request) error {
 	return c.step.Apply(req)
 }
 
+// Observe tells the connection's credential how the request went, when it
+// wants to know (an audited connection records the response status).
+func (c stackedCredential) Observe(resp *http.Response, err error) {
+	if o, ok := c.conn.(interface{ Observe(*http.Response, error) }); ok {
+		o.Observe(resp, err)
+	}
+}
+
 // connectionVars is the `connection` template variable: the credential's
 // non-secret params with declared defaults filled in.
 func connectionVars(m *reliantv1.IntegrationManifest, cred Credential) (map[string]any, map[string]string) {
