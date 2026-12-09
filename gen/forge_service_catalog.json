@@ -80433,6 +80433,20 @@
       "resolution": "composition_expression"
     },
     {
+      "consumer": "Chat",
+      "field": "Writer",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/chat.MessageWriter",
+      "methods": [],
+      "candidates": [
+        "Database",
+        "Messagewrite"
+      ],
+      "providers": [
+        "Messagewrite"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
       "consumer": "ChatTrace",
       "field": "Chats",
       "interface": "github.com/reliant-labs/reliant/internal/handlers/chat_trace.ChatRows",
@@ -84515,6 +84529,20 @@
       "candidates": [],
       "providers": [],
       "resolution": "unresolved"
+    },
+    {
+      "consumer": "WorkerChat",
+      "field": "Writer",
+      "interface": "github.com/reliant-labs/reliant/internal/messagewrite.Service",
+      "methods": [],
+      "candidates": [
+        "Database",
+        "Messagewrite"
+      ],
+      "providers": [
+        "Messagewrite"
+      ],
+      "resolution": "composition_expression"
     },
     {
       "consumer": "WorkerDaemonRouter",

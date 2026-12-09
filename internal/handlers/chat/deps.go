@@ -54,6 +54,12 @@ type Questions interface {
 	ListPendingQuestionsByChat(ctx context.Context, chatID string) ([]*db.Question, error)
 }
 
+// MessageWriter appends a system notice to an already authorized chat thread.
+// messagewrite.Service satisfies it.
+type MessageWriter interface {
+	SaveMessageToThread(ctx context.Context, chatID, thread string, role int32, content string, workflowID *string, attachmentIDs []string, displayStyle *int32) (*core.Message, error)
+}
+
 // Messages reads one message by id and a thread's newest turn: the send's
 // idempotency check asks whether a client message id is already taken and
 // whether anything answered it. store.MessageExtStore satisfies it.
