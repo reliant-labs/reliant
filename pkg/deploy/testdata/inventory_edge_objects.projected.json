@@ -1,0 +1,624 @@
+[
+  {
+    "body": {
+      "object": {
+        "kind": "K",
+        "metadata": {
+          "labels": {
+            "l1": "a",
+            "l2": "b"
+          },
+          "name": "xs",
+          "ownerReferences": [
+            {
+              "kind": "A",
+              "name": "n"
+            },
+            {
+              "kind": "B"
+            }
+          ]
+        },
+        "spec": {
+          "a": {
+            "b.c.d": 1,
+            "e": 2
+          },
+          "c": {
+            "x.y": 1
+          },
+          "l": [
+            {
+              "y": 2
+            },
+            {
+              "y": {
+                "z": 4
+              }
+            }
+          ]
+        }
+      },
+      "type": "ADDED"
+    },
+    "resource": "xs"
+  },
+  {
+    "body": {
+      "kind": "K",
+      "metadata": {
+        "labels": {
+          "l1": "a",
+          "l2": "b"
+        },
+        "name": "ys",
+        "ownerReferences": [
+          {
+            "kind": "A",
+            "name": "n"
+          },
+          {
+            "kind": "B"
+          }
+        ]
+      },
+      "spec": {
+        "a": {
+          "b.c.d": 1,
+          "e": 2
+        },
+        "c": {
+          "x.y": 1
+        },
+        "l": [
+          {
+            "y": 2
+          },
+          {
+            "y": {
+              "z": 4
+            }
+          }
+        ]
+      }
+    },
+    "resource": "ys"
+  },
+  {
+    "body": {
+      "object": {
+        "kind": "K",
+        "metadata": {
+          "name": "zs",
+          "ownerReferences": [
+            {
+              "kind": "A",
+              "name": "n"
+            },
+            {
+              "kind": "B"
+            }
+          ]
+        },
+        "spec": {
+          "c": {
+            "x.y": 1
+          }
+        }
+      },
+      "type": "ADDED"
+    },
+    "resource": "zs"
+  },
+  {
+    "body": {
+      "kind": "K",
+      "metadata": {
+        "labels": {
+          "l1": "a",
+          "l2": "b"
+        },
+        "name": "xs",
+        "ownerReferences": [
+          {
+            "kind": "A",
+            "name": "n"
+          },
+          {
+            "kind": "B"
+          }
+        ]
+      },
+      "spec": {
+        "a": {
+          "b.c.d": 1,
+          "e": 2
+        },
+        "c": {
+          "x.y": 1
+        },
+        "l": [
+          {
+            "y": 2
+          },
+          {
+            "y": {
+              "z": 4
+            }
+          }
+        ]
+      }
+    },
+    "resource": "xs"
+  },
+  {
+    "body": null,
+    "resource": "ys"
+  },
+  {
+    "body": {
+      "object": {
+        "kind": "K",
+        "metadata": {
+          "labels": {
+            "app.kubernetes.io/name": "x",
+            "l1": {
+              "m": 1
+            }
+          },
+          "name": "a1",
+          "ownerReferences": [
+            {},
+            {}
+          ]
+        },
+        "spec": {
+          "c": {
+            "a.b.c.0": 1,
+            "a.b.c.1.d": 2
+          }
+        },
+        "status": {
+          "conditions": [
+            {},
+            {},
+            {}
+          ]
+        }
+      },
+      "type": "ADDED"
+    },
+    "resource": "xs"
+  },
+  {
+    "body": {
+      "object": {
+        "kind": "K",
+        "metadata": {
+          "name": "a2",
+          "ownerReferences": [
+            {},
+            {
+              "name": {
+                "n": 1
+              }
+            }
+          ]
+        },
+        "spec": {
+          "l": [
+            {
+              "y": 2
+            },
+            {}
+          ]
+        },
+        "status": {
+          "conditions": [
+            {
+              "lastTransitionTime": "t",
+              "status": {
+                "x.y": 1
+              },
+              "type": "A"
+            },
+            {},
+            {
+              "type": "B"
+            }
+          ]
+        }
+      },
+      "type": "MODIFIED"
+    },
+    "resource": "xs"
+  },
+  {
+    "body": {
+      "object": {
+        "kind": "K",
+        "metadata": {
+          "creationTimestamp": {
+            "a": 1
+          },
+          "name": "a3"
+        },
+        "status": {
+          "conditions": [
+            {
+              "lastTransitionTime": "t",
+              "reason": "R",
+              "status": "True",
+              "type": "T"
+            },
+            {
+              "lastTransitionTime": "t",
+              "reason": "R",
+              "status": "True",
+              "type": "T"
+            },
+            {
+              "lastTransitionTime": "t",
+              "reason": "R",
+              "status": "True",
+              "type": "T"
+            },
+            {
+              "lastTransitionTime": "t",
+              "reason": "R",
+              "status": "True",
+              "type": "T"
+            },
+            {
+              "lastTransitionTime": "t",
+              "reason": "R",
+              "status": "True",
+              "type": "T"
+            },
+            {
+              "lastTransitionTime": "t",
+              "reason": "R",
+              "status": "True",
+              "type": "T"
+            },
+            {
+              "lastTransitionTime": "t",
+              "reason": "R",
+              "status": "True",
+              "type": "T"
+            },
+            {
+              "lastTransitionTime": "t",
+              "reason": "R",
+              "status": "True",
+              "type": "T"
+            },
+            {
+              "lastTransitionTime": "t",
+              "reason": "R",
+              "status": "True",
+              "type": "T"
+            },
+            {
+              "lastTransitionTime": "t",
+              "reason": "R",
+              "status": "True",
+              "type": "T"
+            },
+            {
+              "lastTransitionTime": "t",
+              "reason": "R",
+              "status": "True",
+              "type": "T"
+            },
+            {
+              "lastTransitionTime": "t",
+              "reason": "R",
+              "status": "True",
+              "type": "T"
+            },
+            {
+              "lastTransitionTime": "t",
+              "reason": "R",
+              "status": "True",
+              "type": "T"
+            },
+            {
+              "lastTransitionTime": "t",
+              "reason": "R",
+              "status": "True",
+              "type": "T"
+            },
+            {
+              "lastTransitionTime": "t",
+              "reason": "R",
+              "status": "True",
+              "type": "T"
+            },
+            {
+              "lastTransitionTime": "t",
+              "reason": "R",
+              "status": "True",
+              "type": "T"
+            }
+          ]
+        }
+      },
+      "type": "DELETED"
+    },
+    "resource": "xs"
+  },
+  {
+    "body": {
+      "kind": "K",
+      "metadata": {
+        "name": "a4"
+      },
+      "status": {
+        "conditions": [
+          {
+            "type": "A"
+          }
+        ]
+      }
+    },
+    "resource": "xs"
+  },
+  {
+    "body": {},
+    "resource": "xs"
+  },
+  {
+    "body": null,
+    "resource": "ys"
+  },
+  {
+    "body": null,
+    "resource": "ys"
+  },
+  {
+    "body": null,
+    "resource": "ys"
+  },
+  {
+    "body": {
+      "kind": "K",
+      "metadata": {
+        "name": "a4"
+      },
+      "status": {
+        "conditions": [
+          {
+            "type": "A"
+          }
+        ]
+      }
+    },
+    "resource": "ys"
+  },
+  {
+    "body": null,
+    "resource": "ys"
+  },
+  {
+    "body": {
+      "kind": "Node",
+      "metadata": {
+        "name": "n1"
+      },
+      "status": {
+        "capacity": {
+          "cpu": "1"
+        },
+        "conditions": [
+          null
+        ]
+      }
+    },
+    "resource": "nodes"
+  },
+  {
+    "body": {
+      "kind": "DaemonSet",
+      "metadata": {
+        "name": "d1"
+      },
+      "spec": {
+        "template": {
+          "spec": {
+            "containers": [
+              null,
+              {
+                "image": "z",
+                "name": "y"
+              },
+              null
+            ]
+          }
+        }
+      },
+      "status": {
+        "conditions": [
+          {
+            "lastTransitionTime": null,
+            "reason": null,
+            "status": {
+              "m": 1
+            },
+            "type": "A"
+          }
+        ]
+      }
+    },
+    "resource": "daemonsets"
+  },
+  {
+    "body": {
+      "kind": "Deployment",
+      "metadata": {
+        "name": "d2"
+      },
+      "spec": {
+        "template": {
+          "spec": {
+            "containers": [
+              {
+                "image": "i",
+                "name": "c0"
+              },
+              {
+                "image": "i",
+                "name": "c1"
+              },
+              {
+                "image": "i",
+                "name": "c2"
+              },
+              {
+                "image": "i",
+                "name": "c3"
+              },
+              {
+                "image": "i",
+                "name": "c4"
+              },
+              {
+                "image": "i",
+                "name": "c5"
+              },
+              {
+                "image": "i",
+                "name": "c6"
+              },
+              {
+                "image": "i",
+                "name": "c7"
+              }
+            ]
+          }
+        }
+      }
+    },
+    "resource": "deployments"
+  },
+  {
+    "body": {
+      "object": {
+        "kind": "Event",
+        "metadata": {
+          "name": "e1"
+        },
+        "type": "Normal"
+      },
+      "type": "ADDED"
+    },
+    "resource": "events"
+  },
+  {
+    "body": {
+      "kind": "Event",
+      "metadata": {
+        "name": "e2"
+      },
+      "type": "Normal"
+    },
+    "resource": "events"
+  },
+  {
+    "body": {
+      "type": "ADDED"
+    },
+    "resource": "pods"
+  },
+  {
+    "body": {
+      "object": {
+        "kind": "K",
+        "metadata": {
+          "name": "null-elements",
+          "ownerReferences": [
+            {
+              "kind": "A",
+              "name": "a"
+            },
+            {}
+          ]
+        },
+        "spec": {
+          "l": [
+            {
+              "y": 2
+            },
+            {}
+          ]
+        },
+        "status": {
+          "conditions": [
+            {
+              "status": "True",
+              "type": "A"
+            },
+            {},
+            {
+              "type": "C"
+            }
+          ]
+        }
+      },
+      "type": "ADDED"
+    },
+    "resource": "xs"
+  },
+  {
+    "body": {
+      "kind": "Deployment",
+      "metadata": {
+        "name": "null-containers"
+      },
+      "spec": {
+        "template": {
+          "spec": {
+            "containers": [
+              {
+                "image": "i",
+                "name": "a"
+              },
+              null,
+              {
+                "image": "j",
+                "name": "c"
+              }
+            ]
+          }
+        }
+      },
+      "status": {
+        "conditions": [
+          {
+            "lastTransitionTime": null,
+            "reason": null,
+            "status": "True",
+            "type": "A"
+          },
+          null,
+          {
+            "lastTransitionTime": null,
+            "reason": null,
+            "status": null,
+            "type": "C"
+          }
+        ]
+      }
+    },
+    "resource": "deployments"
+  },
+  {
+    "body": {
+      "kind": "Deployment",
+      "metadata": {
+        "name": "last"
+      }
+    },
+    "resource": "deployments"
+  }
+]
