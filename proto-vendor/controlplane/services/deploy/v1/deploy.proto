@@ -178,13 +178,17 @@ service DeployService {
   }
   // ListRetainedDatabases lists the caller's org's databases that outlived a
   // deleted environment (DeleteEnvironment with keep_data). Their data still
-  // exists and still bills as storage.
+  // exists and still bills as storage. Durable managed key-value stores kept
+  // the same way are listed too, each with resource_kind
+  // RETAINED_RESOURCE_KIND_KEY_VALUE_STORE.
   rpc ListRetainedDatabases(ListRetainedDatabasesRequest) returns (ListRetainedDatabasesResponse) {
     option idempotency_level = NO_SIDE_EFFECTS;
     option (forge.v1.method) = {auth_required: true};
   }
   // DeleteRetainedDatabase destroys one retained database's cluster, volumes
   // and (when it was the last in its namespace) the namespace. ADMIN.
+  // A retained key-value store's id destroys its volume and credential the
+  // same way.
   // IRREVERSIBLE. A retained database kept with a grace window
   // (KEEP_DATA_RETENTION_GRACE_WINDOW) is also purged automatically once its
   // purge_after has passed; one kept without (every keep_data delete before
@@ -1518,8 +1522,23 @@ message DeleteDeployEnvironmentResponse {
   google.protobuf.Duration keep_data_retained_for = 1;
 }
 
+// RetainedResourceKind is what a RetainedDatabase kept.
+enum RetainedResourceKind {
+  // Not stated: a server that predates key-value stores, which retains
+  // only managed databases. Read it as RETAINED_RESOURCE_KIND_DATABASE.
+  RETAINED_RESOURCE_KIND_UNSPECIFIED = 0;
+  // A managed Postgres database: its CloudNativePG cluster and volumes.
+  RETAINED_RESOURCE_KIND_DATABASE = 1;
+  // A durable managed key-value store (forge.KeyValueStore): its volume
+  // (the store's data) and its credential.
+  RETAINED_RESOURCE_KIND_KEY_VALUE_STORE = 2;
+}
+
 // RetainedDatabase is a managed database whose environment was deleted with
-// keep_data. Its data still exists and still costs storage.
+// keep_data. Its data still exists and still costs storage. A durable managed
+// key-value store kept the same way is one too, with resource_kind
+// RETAINED_RESOURCE_KIND_KEY_VALUE_STORE: database_name is then the store's
+// name and storage_gib its volume.
 message RetainedDatabase {
   string id = 1;
   // The deleted environment it belonged to.
@@ -1544,6 +1563,8 @@ message RetainedDatabase {
   // under way (automatic purging may also be switched off in this
   // deployment, in which case nothing is purged automatically).
   google.protobuf.Timestamp purge_after = 10;
+  // What was kept. Set by every server that retains key-value stores.
+  RetainedResourceKind resource_kind = 11;
 }
 
 message ListRetainedDatabasesRequest {
@@ -1792,6 +1813,9 @@ message ManagedDatabase {
   // applies. A deleted database's backups are kept for the larger of this
   // and the 14-day purge grace.
   optional int32 declared_retention_days = 25;
+  // The instances' volumes: declared, live and how full, and how far storage
+  // autogrow may take them. Unset from a server that predates the field.
+  ManagedDatabaseStorage storage = 26;
 
   // Why no instance of the database runs, as the platform last observed it;
   // UNSPECIFIED while it runs, and from a server that predates this field.
@@ -1811,22 +1835,45 @@ message ManagedDatabase {
   // a standby's volume outlives the loss of the primary's zone, which
   // protects the data, not uptime.
   repeated ManagedDatabaseInstance instance_placements = 23;
-  // The declared synchronous replication: "preferred" (a commit waits for
-  // one standby while one is up, and continues without while none is) or
-  // "required" (a commit blocks while no standby is up). Empty when the
-  // database does not declare it, and commits are acknowledged before any
-  // standby has them.
+  // Declared synchronous replication: preferred or required; empty if undeclared.
   string synchronous_data_durability = 24;
+}
+
+// ManagedDatabaseStorage is a managed database's volumes as its owner sees
+// them. The declared size is the floor; the live size can be larger (storage
+// autogrow, or a larger size the volumes kept when the declaration shrank:
+// a volume never shrinks). UNSET IS NOT ZERO.
+message ManagedDatabaseStorage {
+  // The declaration's storageGiB, per instance.
+  int32 declared_gib = 1;
+  // The size each instance's volume is provisioned at now, in GiB: the
+  // largest of the declared size, the grown size and what the volumes
+  // already hold. Unset until observed.
+  optional int32 live_gib = 2;
+  // The size storage autogrow raised each volume to. Unset until it has
+  // grown one.
+  optional int32 grown_gib = 3;
+  // The declaration's storageAutogrow.maxGiB: the most autogrow may take
+  // each volume to. Unset when the database does not autogrow.
+  optional int32 autogrow_max_gib = 4;
+  // The fullest instance volume's used and total bytes, from the newest
+  // fill sample (kubelet volume stats, at most a few minutes old when the
+  // platform has one). Both unset when there is no recent sample.
+  optional int64 used_bytes = 5;
+  optional int64 capacity_bytes = 6;
+  // When that fill was sampled. Unset exactly when used_bytes is.
+  google.protobuf.Timestamp fill_sampled_at = 7;
+  // When autogrow last raised the volumes. Unset when it never has.
+  google.protobuf.Timestamp last_grown_at = 8;
 }
 
 // ManagedDatabaseInstance is one Postgres instance of a managed database.
 message ManagedDatabaseInstance {
   // The instance's pod name (<database>-<n>).
   string name = 1;
-  // The zone of the node it runs on (topology.kubernetes.io/zone). Empty
-  // while it is not scheduled, or on a node with no zone.
+  // The node's topology.kubernetes.io/zone; empty until scheduled or without a zone.
   string zone = 2;
-  // Whether it is the primary: the one instance that accepts writes.
+  // Whether this instance accepts writes.
   bool primary = 3;
 }
 
