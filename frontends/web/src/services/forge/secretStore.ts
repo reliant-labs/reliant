@@ -56,7 +56,6 @@ import {
   type ListSecretsResponse,
   type SetSecretResponse,
 } from "@/gen/controlplane/services/secret_store/v1/secret_store_pb";
-import { hasErrorReason } from "@/lib/errorReasons";
 import { CONTROL_PLANE_API_URL } from "@/services/controlPlane/config";
 import type { SendFailure, VerifyFailure } from "./stepUp";
 import { destinationOf } from "./topology";
@@ -474,27 +473,12 @@ export function listingOf(res: ListSecretsResponse): ManagedSecretListing {
 // ── Step-up (protected environments, design D6) ─────────────────────────────
 
 /**
- * The error reason a protected environment refuses a change with. Clients
- * branch on this, never on the message text (control-plane
- * internal/handlers/secret_store/errors.go, ReasonStepUpRequired).
+ * The step-up refusal and its reader live in ./stepUp, beside the dialog's
+ * state machine: secrets are one of the writes that ask for a step-up, not
+ * its owner. Re-exported here for the callers that import them from this
+ * module.
  */
-export const STEP_UP_REQUIRED_REASON = "step_up_required" as const;
-
-
-/**
- * True when a write was refused because this protected environment needs a
- * fresh step-up. FailedPrecondition alone is NOT enough: a create racing
- * another create is FailedPrecondition on older control planes too, and
- * opening a code dialog for that would ask the user to prove who they are
- * about a concurrent edit.
- */
-export function isStepUpRequired(err: unknown): boolean {
-  return (
-    err instanceof ConnectError &&
-    err.code === Code.FailedPrecondition &&
-    hasErrorReason(err, STEP_UP_REQUIRED_REASON)
-  );
-}
+export { STEP_UP_REQUIRED_REASON, isStepUpRequired } from "./stepUp";
 
 /**
  * How a BeginStepUp failed, in the step-up dialog's vocabulary.
