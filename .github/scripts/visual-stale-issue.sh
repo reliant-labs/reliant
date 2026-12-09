@@ -46,12 +46,12 @@ if [ -z "${number}" ]; then
   exit 0
 fi
 
-# A re-run of a reported run says it once. Read into a variable so an early
-# grep exit cannot SIGPIPE the pipeline.
+# A re-run of a reported run says it once. Match literally in bash so the
+# duplicate check needs neither a child process nor a here-string temporary file.
 seen="$(gh issue view "${number}" --json body,comments --jq '[.body, .comments[].body] | join("\n")')"
 if [ "${state}" != "OPEN" ]; then
   gh issue reopen "${number}"
 fi
-if ! grep -qF "${RUN_URL}" <<<"${seen}"; then
+if [[ "${seen}" != *"${RUN_URL}"* ]]; then
   gh issue comment "${number}" --body-file "${body}"
 fi
