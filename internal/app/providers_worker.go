@@ -1110,6 +1110,7 @@ func NewTemporalWorker(d TemporalWorkerDeps) (*workersetup.Worker, error) {
 		TemporalClient:         d.Temporal.Client,
 		Database:               d.DB,
 		TransitionMessages:     d.TransitionMessages,
+		GreenfieldMessages:     d.TransitionMessages,
 		FailureMessages:        d.TransitionMessages,
 		Checks:                 d.Checks,
 		ProviderAccounts:       d.ProviderAccounts,

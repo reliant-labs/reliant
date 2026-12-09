@@ -31,6 +31,8 @@ type Activities struct {
 	Repo *db.Repo
 	// TransitionMessages writes the best-effort workflow transition note.
 	TransitionMessages handlers.TransitionMessageWriter
+	// GreenfieldMessages writes hidden greenfield guidance.
+	GreenfieldMessages handlers.GreenfieldMessageWriter
 	// FailureMessages writes the best-effort automation failure message once.
 	FailureMessages handlers.AutomationFailureMessageWriter
 	// LLMUsage records every model request in the usage ledger. Optional: nil

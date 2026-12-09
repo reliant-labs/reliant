@@ -139,9 +139,13 @@ type codePresenceResult struct {
 	Error       string   `json:"error"`
 }
 
-// greenfieldStore is the slice of the repository the probe touches.
+// greenfieldStore reads the existing guidance message.
 type greenfieldStore interface {
 	GetMessage(ctx context.Context, id string) (*db.Message, error)
+}
+
+// GreenfieldMessageWriter writes the hidden guidance under its deterministic ID.
+type GreenfieldMessageWriter interface {
 	SaveMessageToThreadWithID(ctx context.Context, chatID, thread string, role int32, content string, workflowID *string, attachmentIDs []string, displayStyle *int32, messageID string) (*db.Message, error)
 }
 
@@ -175,8 +179,9 @@ type GreenfieldProbeOutput struct {
 // GreenfieldProbeActivity asks the daemon whether the run's working directory
 // holds code and, when it does not, seeds the hidden guidance message.
 type GreenfieldProbeActivity struct {
-	repo   greenfieldStore
-	prober greenfieldProber
+	repo     greenfieldStore
+	messages GreenfieldMessageWriter
+	prober   greenfieldProber
 	// probeTimeout bounds the daemon round trip; zero means
 	// greenfieldProbeTimeout. Only tests set it.
 	probeTimeout time.Duration
@@ -184,8 +189,8 @@ type GreenfieldProbeActivity struct {
 
 // NewGreenfieldProbeActivity builds the probe. prober may be nil (a worker
 // with no daemon router), which skips the probe.
-func NewGreenfieldProbeActivity(repo greenfieldStore, prober greenfieldProber) *GreenfieldProbeActivity {
-	return &GreenfieldProbeActivity{repo: repo, prober: prober}
+func NewGreenfieldProbeActivity(repo greenfieldStore, prober greenfieldProber, messages GreenfieldMessageWriter) *GreenfieldProbeActivity {
+	return &GreenfieldProbeActivity{repo: repo, prober: prober, messages: messages}
 }
 
 func (a *GreenfieldProbeActivity) Name() string { return "GreenfieldProbe" }
@@ -264,9 +269,12 @@ func (a *GreenfieldProbeActivity) run(ctx context.Context, input GreenfieldProbe
 		return GreenfieldOutcomeHasCode, probeDuration, nil
 	}
 
+	if a.messages == nil {
+		return GreenfieldOutcomeSaveFailed, probeDuration, errors.New("save guidance: message writer unavailable")
+	}
 	hidden := int32(reliantv1.DisplayStyle_DISPLAY_STYLE_HIDDEN)
 	workflowID := input.WorkflowID
-	if _, err := a.repo.SaveMessageToThreadWithID(ctx, input.ChatID, input.Thread,
+	if _, err := a.messages.SaveMessageToThreadWithID(ctx, input.ChatID, input.Thread,
 		int32(reliantv1.MessageRole_MESSAGE_ROLE_SYSTEM), BuildGreenfieldGuidance(presence.ConfigFiles),
 		&workflowID, nil, &hidden, messageID); err != nil {
 		return GreenfieldOutcomeSaveFailed, probeDuration, fmt.Errorf("save guidance: %w", err)
