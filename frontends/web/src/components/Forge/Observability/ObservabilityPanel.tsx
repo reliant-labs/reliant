@@ -47,6 +47,7 @@ import Button from "@/components/forge-ui/button";
 import { observabilityServiceKeys } from "@/hooks/controlplane/observability-service-hooks_gen";
 import { activityKeys, deliveryKeys, invalidateObsScope, issueKeys, useObservabilityOrg, useServiceOverview } from "@/hooks/observability-queries";
 import { rumServiceKeys } from "@/hooks/controlplane/rum-service-hooks_gen";
+import { scoresServiceKeys } from "@/hooks/controlplane/scores-service-hooks_gen";
 import type { Promotion } from "@/services/controlPlane/observability/deliveryTypes";
 import type { ObsScope } from "@/services/controlPlane/observability/types";
 import { obsErrorKind } from "@/services/controlPlane/observability/errors";
@@ -247,6 +248,10 @@ export default function ObservabilityPanel({ place, search, navigate }: Observab
         onClick={() => {
           if (view === "graph" || view === "rpc") setGraphRefresh((n) => n + 1);
           void invalidateObsScope(queryClient, scope);
+          if (scope && search.trace) void queryClient.invalidateQueries({
+            queryKey: scoresServiceKeys.listScores.all,
+            predicate: (query) => query.meta?.traceScoresOrgId === scope.orgId && query.meta?.traceScoresTraceId === search.trace,
+          });
           void queryClient.invalidateQueries({ queryKey: deliveryKeys.root() });
           // Release health and each frontend's replay switch: every one, as the delivery and session roots are.
           void queryClient.invalidateQueries({ queryKey: observabilityServiceKeys.getReleaseHealth.all });
@@ -288,14 +293,14 @@ export default function ObservabilityPanel({ place, search, navigate }: Observab
             // Picked environments that no longer belong to a selected app are dropped with it.
             const inApps = new Set(orgPickerEnvironments(place, names).map((env) => env.name));
             const envs = (search.envs ?? []).filter((name) => inApps.has(name));
-            navigate({ apps: names.length ? names : undefined, envs: envs.length ? envs : undefined }, { replace: true });
+            navigate({ apps: names.length ? names : undefined, envs: envs.length ? envs : undefined, cursor: undefined }, { replace: true });
           }}
           selectedEnvs={search.envs ?? []}
-          onEnvsChange={(names) => navigate({ envs: names.length ? names : undefined }, { replace: true })}
+          onEnvsChange={(names) => navigate({ envs: names.length ? names : undefined, cursor: undefined }, { replace: true })}
           pinnedEnv={place.kind === "env" ? place.env.name : undefined}
           onWiden={place.kind === "env" && place.onWiden ? () => place.onWiden!({ ...search, envs: [place.env.name] }) : undefined}
           filters={filterTokens}
-          onFiltersChange={(tokens) => navigate({ f: filterParam(tokens) }, { replace: true })}
+          onFiltersChange={(tokens) => navigate({ f: filterParam(tokens), cursor: undefined }, { replace: true })}
           groupBy={groupBy}
           onGroupByChange={(keys) => navigate({ groupBy: groupByParam(keys) }, { replace: true })}
           groupable={groupable && !noEnvironments}

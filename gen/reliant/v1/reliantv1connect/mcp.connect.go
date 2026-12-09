@@ -71,16 +71,16 @@ type MCPServiceClient interface {
 	// forge:custom — merges the project's three config scopes with the daemon's live server status
 	//
 	// It only reads, but it is deliberately NOT NO_SIDE_EFFECTS: each server's
-	// config.headers and config.env come back as the user stored them, API keys
-	// and bearer tokens included, and NO_SIDE_EFFECTS lets Connect serve the rpc
-	// over HTTP GET, whose responses a cache or proxy may store and replay.
+	// config.headers and config.env come back with their values masked (see
+	// MCPServerConfig), and NO_SIDE_EFFECTS lets Connect serve the rpc over HTTP
+	// GET, whose responses a cache or proxy may store and replay.
 	// forge:lint-disable-next-line forge-idempotency-secret-response-marked-read: deliberately NOT NO_SIDE_EFFECTS (see above), so Connect never sends it as a GET; the stored env and headers are the caller's own, not a per-call value
 	ListServers(context.Context, *connect.Request[v1.ListServersRequest]) (*connect.Response[v1.ListServersResponse], error)
 	// GetServer returns detailed information about a specific MCP server
 	// forge:custom — resolves one server across the project's config scopes and the daemon's live status
 	//
 	// Not NO_SIDE_EFFECTS, for the reason ListServers is not: its config carries
-	// the server's stored headers and env, secrets included.
+	// the server's headers and env, masked.
 	// forge:lint-disable-next-line forge-idempotency-secret-response-marked-read: deliberately NOT NO_SIDE_EFFECTS (see above), so Connect never sends it as a GET; the stored env and headers are the caller's own, not a per-call value
 	GetServer(context.Context, *connect.Request[v1.GetServerRequest]) (*connect.Response[v1.GetServerResponse], error)
 	// GetServerTools returns the list of tools exposed by a specific MCP server
@@ -248,16 +248,16 @@ type MCPServiceHandler interface {
 	// forge:custom — merges the project's three config scopes with the daemon's live server status
 	//
 	// It only reads, but it is deliberately NOT NO_SIDE_EFFECTS: each server's
-	// config.headers and config.env come back as the user stored them, API keys
-	// and bearer tokens included, and NO_SIDE_EFFECTS lets Connect serve the rpc
-	// over HTTP GET, whose responses a cache or proxy may store and replay.
+	// config.headers and config.env come back with their values masked (see
+	// MCPServerConfig), and NO_SIDE_EFFECTS lets Connect serve the rpc over HTTP
+	// GET, whose responses a cache or proxy may store and replay.
 	// forge:lint-disable-next-line forge-idempotency-secret-response-marked-read: deliberately NOT NO_SIDE_EFFECTS (see above), so Connect never sends it as a GET; the stored env and headers are the caller's own, not a per-call value
 	ListServers(context.Context, *connect.Request[v1.ListServersRequest]) (*connect.Response[v1.ListServersResponse], error)
 	// GetServer returns detailed information about a specific MCP server
 	// forge:custom — resolves one server across the project's config scopes and the daemon's live status
 	//
 	// Not NO_SIDE_EFFECTS, for the reason ListServers is not: its config carries
-	// the server's stored headers and env, secrets included.
+	// the server's headers and env, masked.
 	// forge:lint-disable-next-line forge-idempotency-secret-response-marked-read: deliberately NOT NO_SIDE_EFFECTS (see above), so Connect never sends it as a GET; the stored env and headers are the caller's own, not a per-call value
 	GetServer(context.Context, *connect.Request[v1.GetServerRequest]) (*connect.Response[v1.GetServerResponse], error)
 	// GetServerTools returns the list of tools exposed by a specific MCP server

@@ -32,7 +32,7 @@ import { cellDisplay, isNumericType, shortTypeLabel } from "./dataCells-model";
 import { identityTarget, type IdentityTarget } from "./identityLinks-model";
 import { IdentityRowLink } from "./IdentityRowLink";
 import { foreignKeysOf, foreignKeyTarget, qualifiedName, rowParamOf, rowRecord, totalLabel } from "./dataLinks-model";
-import { DataError, DataLoading, DataNote } from "./DataStates";
+import { DataError, DataLoading, DataNote, DataWaking } from "./DataStates";
 import {
   DATA_PAGE_SIZES,
   browseRequestOf,
@@ -143,6 +143,8 @@ export function DataGrid({ env, database, table, tables, search, access, onSearc
             ) : undefined
           }
         />
+      ) : !page && query.failureReason && dataBrowserErrorKind(query.failureReason) === "waking" ? (
+        <DataWaking failure={query.failureReason} subject="the database" testId="data-grid-waking" />
       ) : !page ? (
         <div className="rounded-lg border border-border bg-surface">
           <DataLoading rows={Math.min(size, 10)} testId="data-grid-loading" label={`Loading ${name}`} />

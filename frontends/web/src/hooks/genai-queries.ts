@@ -57,6 +57,7 @@ export function useTraceScores(scope: ObsScope | null, traceId: string, spans: r
     select,
     enabled: enabled && !!scope && !scope.platformScope && !!traceId && spans.length > 0,
     staleTime: 30_000,
+    meta: { traceScoresOrgId: scope?.orgId, traceScoresTraceId: traceId },
     retry: newerRpcRetry,
     retryDelay: obsRetryDelay,
     callOptions: obsRead,

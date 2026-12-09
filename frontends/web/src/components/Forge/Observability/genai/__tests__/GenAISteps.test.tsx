@@ -157,6 +157,19 @@ describe("Scores in the GenAI lens", () => {
     expect(harness.current()).toMatchObject({ span: "a1" });
   });
 
+  it("refreshes scores arriving after the initial trace read", async () => {
+    const user = userEvent.setup();
+    let scores = false;
+    serveScores(() => scores ? agentScoresResponse(NOW - 60_000) : { scores: [] });
+    renderPanel(agentApi(), { view: "traces", trace: AGENT_TRACE_ID });
+    expect(await screen.findByTestId("genai-scores-empty")).toBeInTheDocument();
+    scores = true;
+    await user.click(screen.getByTestId("obs-refresh"));
+    const list = await screen.findByTestId("genai-scores");
+    expect(within(list).getAllByTestId("genai-score")).toHaveLength(5);
+    expect(list).toHaveTextContent("Escalate to billing next time.");
+  });
+
   it("says when the trace has no scores yet", async () => {
     serveScores(() => ({ scores: [] }));
     renderPanel(agentApi(), { view: "traces", trace: AGENT_TRACE_ID });

@@ -9,7 +9,7 @@ import { ListMlFindingsResponseSchema, MlFindingCategory, MlFindingSchema, MlFin
 import { findingsAnswers } from "@/fixtures/shop/model/ml/findings";
 import { FINDINGS } from "@/fixtures/shop/model/ml/world";
 
-import { ageMs, assigneeMatches, filterFindings, groupFindings, needsClosed, stateMatches, triageActions, inboxKpis, parseDiff, parseFilter, prNumber, serializeFilter, sortFindings } from "../recsModel";
+import { ageMs, assigneeMatches, envLabel, envMatches, filterFindings, findingEnvs, groupFindings, needsClosed, stateMatches, triageActions, inboxKpis, parseDiff, parseFilter, prNumber, serializeFilter, sortFindings } from "../recsModel";
 
 const finding = (id: string, category: MlFindingCategory, severity: MlFindingSeverity, usd: number, gpuH = 0) => create(MlFindingSchema, { id, category, severity, title: id, state: 1, impact: { usdPerDay: usd, gpuHoursPerDay: gpuH } });
 
@@ -46,13 +46,29 @@ describe("recsModel", () => {
     expect(shown[0].id).toBe(FINDINGS.straggler);
     const groups = groupFindings(shown, "category");
     expect(groups.at(-1)?.coverage).toBe(true);
-    expect(groups.at(-1)?.findings).toHaveLength(5);
+    expect(groups.at(-1)?.findings).toHaveLength(6);
+    // Two exporters on one node is a critical coverage gap: the folded row counts it.
+    expect(groups.at(-1)?.critical).toBe(1);
     const k = inboxKpis(res.findings, res.coverageRatio);
     expect(k.open).toBe(shown.length);
     expect(k.usdPerDay).toBeCloseTo(shown.reduce((a, f) => a + (f.impact?.usdPerDay ?? 0), 0));
     expect(k.runsAtRisk).toBeGreaterThan(0);
     expect(filterFindings(res.findings, parseFilter("cat=waste")).every((f) => f.category === MlFindingCategory.WASTE)).toBe(true);
     expect(filterFindings(res.findings, parseFilter(undefined), "r4vb").map((f) => f.id)).toContain(FINDINGS.xid79);
+  });
+
+  it("filters by env: one env id, or none for a finding naming no single env", () => {
+    const prod = create(MlFindingSchema, { id: "p", state: MlFindingState.OPEN, env: "env-prod" });
+    const multi = create(MlFindingSchema, { id: "m", state: MlFindingState.OPEN });
+    expect(filterFindings([prod, multi], parseFilter("env=env-prod")).map((f) => f.id)).toEqual(["p"]);
+    expect(filterFindings([prod, multi], parseFilter("env=none")).map((f) => f.id)).toEqual(["m"]);
+    expect(envMatches(prod, undefined)).toBe(true);
+    expect(parseFilter(serializeFilter(parseFilter("env=env-prod;sev=critical")))).toEqual({ env: "env-prod", severity: "critical", state: "active", sort: "impact" });
+    // An older server sends no env: no env to filter by, so the page shows neither the column nor the filter.
+    expect(findingEnvs([multi])).toEqual([]);
+    expect(findingEnvs([prod, multi, prod])).toEqual(["env-prod"]);
+    expect(envLabel("env-prod", new Map([["env-prod", "shop/prod"]]))).toBe("shop/prod");
+    expect(envLabel("env-gone", new Map())).toBe("env-gone");
   });
 
   it("splits a diff into coloured lines", () => {

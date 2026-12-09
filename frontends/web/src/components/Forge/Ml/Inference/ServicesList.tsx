@@ -34,13 +34,13 @@ import {
   useMlEvents,
   MlAlertsTable,
   ORG_SUBJECT,
-  verdictOf,
   has,
   NOT_COLLECTED,
   orNotCollected,
   type MlColumn,
 } from "../kit";
 import { kvTone, owningServiceId, servicesKpis, servingAlertBelongsToServices, sloTone } from "./inferenceModel";
+import { VerdictCell } from "./VerdictChecks";
 
 const SERVING_KINDS = new Set([MlSubjectKind.INFERENCE_SERVICE, MlSubjectKind.REVISION, MlSubjectKind.REPLICA]);
 const isServing = (kind: MlSubjectKind | undefined) => kind !== undefined && SERVING_KINDS.has(kind);
@@ -130,10 +130,7 @@ function ServicesBody({ services }: { services: readonly MlInferenceService[] })
     {
       key: "verdict",
       header: "Verdict",
-      render: (s) => {
-        const v = verdictOf(s.verdict);
-        return <StatusDot tone={v.tone} label={v.label} />;
-      },
+      render: (s) => <VerdictCell svc={s} />,
     },
   ];
 

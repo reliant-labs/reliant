@@ -184,6 +184,8 @@ export const costCategoryOf = table<MlCostCategory>({
 });
 
 export const pendingReasonOf = table<MlPendingReason>({
+  // Kueue's message says why, and the inventory does not ship it: the server could not classify the wait.
+  [MlPendingReason.UNSPECIFIED]: { label: "Not classified", tone: "neutral" },
   [MlPendingReason.INSUFFICIENT_QUOTA]: { label: "Insufficient quota", tone: "warning" },
   [MlPendingReason.NO_CAPACITY]: { label: "No capacity", tone: "warning" },
   [MlPendingReason.WAITING_FOR_PREEMPTION]: { label: "Waiting for preemption", tone: "neutral" },

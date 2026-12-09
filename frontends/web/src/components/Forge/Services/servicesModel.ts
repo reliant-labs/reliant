@@ -27,6 +27,7 @@ import type { ReleasePromotion } from "@/services/forge/releases";
 import { workloadCustomDomain, workloadOpenUrl, type ForgeHostedWorkload } from "@/services/forge/topology";
 
 import { ENV_ALL } from "../Console/envScope";
+import { DATABASE_WAKING, databaseHoldOf, databasesBeingWoken, WAITING_FOR_DATABASE_LABEL, waitingForDatabase, type DatabaseHold } from "../runStateVocabulary";
 import { ENV_KEY, SERVICE_KEY } from "../Observability/attributes";
 import { defaultSeriesFor } from "../Observability/Metrics/model/explorerState";
 import { healthStatusOf, JOB_STATUS, KIND_LABEL, isJobKind, jobRows, jobStatusOf, latestRunsByWorkload } from "../Workloads/workloadModel";
@@ -66,7 +67,12 @@ export type ServicesRow =
     })
   | (RowBase & { type: "job"; latest: WorkloadJob; release: string })
   | (RowBase & { type: "site"; url: string; release: string } & SiteState)
-  | (RowBase & { type: "database"; release: string });
+  | (RowBase & {
+      type: "database";
+      release: string;
+      /** Why no instance runs (asleep, waking, held), when the platform reports it; its status then says so. */
+      hold?: DatabaseHold["kind"];
+    });
 
 export interface ServicesEnv {
   name: string;
@@ -99,6 +105,9 @@ export function telemetryFor(telemetry: readonly ServiceHealth[], name: string, 
   return telemetry.find((t) => t.name === name && (t.group[ENV_KEY] === undefined || t.group[ENV_KEY] === envName));
 }
 
+/** A workload held at zero until a database it reads has woken (the operator's WaitingForDatabase). */
+const WAITING_FOR_DATABASE_STATUS: { tone: StatusTone; label: string } = { tone: "neutral", label: WAITING_FOR_DATABASE_LABEL };
+
 const VERDICT: Record<string, { tone: StatusTone; label: string }> = {
   converged: { tone: "success", label: "Live" },
   converging: { tone: "neutral", label: "Deploying" },
@@ -128,7 +137,10 @@ export function servicesRows({ workloads, jobs, telemetry, hosted, envs, env }: 
     // pod running after a completed run is its normal state, not a shortfall.
     const runs = isJobKind(w.kind);
     const lastRun = runs ? (latestRuns.get(key) ?? null) : null;
-    const status = runs ? jobStatusOf(w, lastRun) : healthStatusOf(w);
+    // Held at zero for its database to wake: the telemetry verdict reads a
+    // rollout, so the deploy ledger's reason says what it waits on.
+    const ledger = hosted.get(w.envName)?.get(w.workload);
+    const status = runs ? jobStatusOf(w, lastRun) : ledger && waitingForDatabase(ledger) !== null ? WAITING_FOR_DATABASE_STATUS : healthStatusOf(w);
     const containers = containerFigures(w.containers);
     rows.push({
       type: "workload",
@@ -183,15 +195,21 @@ export function servicesRows({ workloads, jobs, telemetry, hosted, envs, env }: 
           ...siteStateOf(deployment),
         });
       } else if (deployment.tier === "database") {
+        // Asleep or held reads over the deploy verdict, which still says the
+        // deploy made it (a sleeping database is settled at zero, not drift).
+        const reported = databaseHoldOf(deployment);
+        // Still reported asleep while an app that reads it waits for its wake.
+        const hold = reported?.kind === "asleep" && databasesBeingWoken([...byName.values()]).has(deployment.name) ? DATABASE_WAKING : reported;
         rows.push({
           type: "database",
           key: `d:${envName}/${deployment.name}`,
           name: deployment.name,
           envName,
           kindLabel: "Managed Postgres",
-          tone: verdict.tone,
-          status: verdict.label === "Live" ? "Provisioned" : verdict.label,
+          tone: hold ? "neutral" : verdict.tone,
+          status: hold ? hold.status : verdict.label === "Live" ? "Provisioned" : verdict.label,
           release: releaseOf(envName),
+          ...(hold ? { hold: hold.kind } : {}),
         });
       }
     }

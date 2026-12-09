@@ -19,7 +19,7 @@ import { setTransport } from "@/lib/connect";
 import { mockTransport, type MockHandlers } from "@/lib/test-utils";
 
 import { createFixtureApi } from "../../__fixtures__/fixtureApi";
-import { renderPanel } from "../../__tests__/obsTestUtils";
+import { ORG_PLACE, renderPanel } from "../../__tests__/obsTestUtils";
 
 vi.mock("uplot", async () => (await import("../../__tests__/obsMocks")).obsMocks.uplot());
 vi.mock("@tanstack/react-virtual", async () => (await import("../../__tests__/obsMocks")).obsMocks.virtual());
@@ -132,6 +132,34 @@ describe("AI sessions", () => {
     await user.click(screen.getByTestId("obs-ai-by-users"));
     expect(harness.current()).toMatchObject({ aiBy: "users" });
     await vi.waitFor(() => expect(asked.at(-1)).toMatchObject({ failedOnly: true, groupBy: AISessionGrouping.AI_SESSION_GROUPING_USER }));
+  });
+
+  it.each(["attribute", "app", "environment"])("resets page two when the %s scope changes", async (control) => {
+    const user = userEvent.setup();
+    const asked: ListAISessionsRequest[] = [];
+    serveSessions((req) => {
+      asked.push(req);
+      return { sessions: [session], nextPageToken: req.pageToken ? "" : "page-2" };
+    });
+    const harness = renderPanel(createFixtureApi(), { view: "ai", f: ["span.attr.user.id:u_8812"] }, ORG_PLACE);
+    await screen.findByTestId("obs-ai-session-conv-42");
+    await user.click(screen.getByTestId("obs-ai-sessions-next"));
+    await screen.findByText("Page 2");
+    expect(asked.at(-1)!.pageToken).toBe("page-2");
+    const before = asked.length;
+    if (control === "attribute") {
+      await user.click(within(screen.getByTestId("obs-filter-chip")).getByRole("button"));
+    } else if (control === "app") {
+      await user.click(screen.getByTestId("obs-app-picker"));
+      await user.click(screen.getByTestId("obs-app-option-shop"));
+    } else {
+      await user.click(screen.getByTestId("obs-env-picker"));
+      await user.click(screen.getByTestId("obs-env-option-shop/prod"));
+    }
+    expect(harness.current().cursor).toBeUndefined();
+    await vi.waitFor(() => expect(asked.length).toBeGreaterThan(before));
+    expect(asked.slice(before).every((req) => req.pageToken === "")).toBe(true);
+    await screen.findByText("Page 1");
   });
 
   it("says when the window has no AI sessions", async () => {

@@ -10,7 +10,8 @@ import (
 	"github.com/reliant-labs/reliant/internal/untrusted"
 )
 
-// celUntrustedFunctions are untrustedText and untrustedJson: how a workflow puts
+// celUntrustedFunctions are untrustedText, untrustedJson and untrustedMarkdown:
+// how a workflow puts
 // text an outside party can write (an error message, an alert label, a webhook
 // body) in front of a model.
 //
@@ -22,6 +23,12 @@ import (
 //	                        keys sorted, lists and nesting bounded, <, > and &
 //	                        escaped so a value cannot close the tag it sits in
 //	untrustedJson(v, n)     the same, strings of at most n runes
+//	untrustedMarkdown(s)    a multi-line document (a runbook page) kept as
+//	                        markdown: lines and code fences kept, control and
+//	                        invisible characters dropped, angle brackets
+//	                        neutralized so it cannot close the tag it sits in,
+//	                        at most 8000 runes
+//	untrustedMarkdown(s, n) the same, at most n runes
 //
 // A template that interpolates such text without them has handed the author of
 // the text the prompt. See internal/untrusted.
@@ -32,6 +39,13 @@ func celUntrustedFunctions() cel.EnvOption {
 			return types.NewErr("untrustedText() requires a string, got %s", val.Type().TypeName())
 		}
 		return types.String(untrusted.Line(s, max))
+	}
+	markdown := func(val ref.Val, max int) ref.Val {
+		s, ok := val.Value().(string)
+		if !ok {
+			return types.NewErr("untrustedMarkdown() requires a string, got %s", val.Type().TypeName())
+		}
+		return types.String(untrusted.Markdown(s, max))
 	}
 	jsonOf := func(val ref.Val, max int) ref.Val {
 		native, err := celValueToJSON(val)
@@ -75,6 +89,18 @@ func celUntrustedFunctions() cel.EnvOption {
 						return bad
 					}
 					return jsonOf(v, max)
+				})),
+		),
+		cel.Function("untrustedMarkdown",
+			cel.Overload("untrusted_markdown_string", []*cel.Type{cel.StringType}, cel.StringType,
+				cel.UnaryBinding(func(v ref.Val) ref.Val { return markdown(v, 0) })),
+			cel.Overload("untrusted_markdown_string_int", []*cel.Type{cel.StringType, cel.IntType}, cel.StringType,
+				cel.BinaryBinding(func(v, n ref.Val) ref.Val {
+					max, bad := limit(n)
+					if bad != nil {
+						return bad
+					}
+					return markdown(v, max)
 				})),
 		),
 	}})

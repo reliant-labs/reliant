@@ -43,6 +43,8 @@ type fakeStore struct {
 	feedback []*store.GtmDraftFeedback
 	// crmS holds the CRM sync tables (fake_store_crm_test.go).
 	crmS *fakeCRM
+	// pubs are gtm_publications, by id (fake_store_publications_test.go).
+	pubs map[string]*store.GtmPublication
 	// failUpdateItem, when set, is returned by the next UpdateItem.
 	failUpdateItem error
 	// failRelease, when set, is returned by the next ReleaseItemSend.
