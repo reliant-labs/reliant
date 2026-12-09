@@ -12,7 +12,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file reliant/config/v1/control_plane_config.proto.
  */
 export const file_reliant_config_v1_control_plane_config: GenFile = /*@__PURE__*/
-  fileDesc("CixyZWxpYW50L2NvbmZpZy92MS9jb250cm9sX3BsYW5lX2NvbmZpZy5wcm90bxIRcmVsaWFudC5jb25maWcudjEisAMKEkNvbnRyb2xQbGFuZUNvbmZpZxJdCgN1cmwYASABKAlCUILOGEwKGVJFTElBTlRfQ09OVFJPTF9QTEFORV9VUkwqL0NvbnRyb2wtcGxhbmUgYmFzZSBVUkw7IHVuc2V0IG1lYW5zIHNlbGYtaG9zdGVkEpUBChdpbnRlcm5hbF9zZXJ2aWNlX3NlY3JldBgCIAEoCUJ0gs4YcAoXSU5URVJOQUxfU0VSVklDRV9TRUNSRVQqUVNlY3JldCBmb3IgaW50ZXJuYWwtc2VydmljZSBjYWxscyB0byB0aGUgY29udHJvbCBwbGFuZSAocmVxdWlyZWQgd2hlbiB1cmwgaXMgc2V0KTABUAESogEKFG1hbmFnZWRfa2V5c19wZXJfb3JnGAMgASgIQoMBgs4YfwoqUkVMSUFOVF9DT05UUk9MX1BMQU5FX01BTkFHRURfS0VZU19QRVJfT1JHKlFNaW50IHRoZSBtYW5hZ2VkIFJlbGlhbnQga2V5IHBlciAocGVyc29uLCBvcmcpLCBzbyBlYWNoIG9yZydzIGNoYXRzIGJpbGwgdGhhdCBvcmdCQFo+Z2l0aHViLmNvbS9yZWxpYW50LWxhYnMvcmVsaWFudC9nZW4vcmVsaWFudC9jb25maWcvdjE7Y29uZmlndjFiBnByb3RvMw", [file_forge_v1_forge]);
+  fileDesc("CixyZWxpYW50L2NvbmZpZy92MS9jb250cm9sX3BsYW5lX2NvbmZpZy5wcm90bxIRcmVsaWFudC5jb25maWcudjEi9wQKEkNvbnRyb2xQbGFuZUNvbmZpZxJdCgN1cmwYASABKAlCUILOGEwKGVJFTElBTlRfQ09OVFJPTF9QTEFORV9VUkwqL0NvbnRyb2wtcGxhbmUgYmFzZSBVUkw7IHVuc2V0IG1lYW5zIHNlbGYtaG9zdGVkEpUBChdpbnRlcm5hbF9zZXJ2aWNlX3NlY3JldBgCIAEoCUJ0gs4YcAoXSU5URVJOQUxfU0VSVklDRV9TRUNSRVQqUVNlY3JldCBmb3IgaW50ZXJuYWwtc2VydmljZSBjYWxscyB0byB0aGUgY29udHJvbCBwbGFuZSAocmVxdWlyZWQgd2hlbiB1cmwgaXMgc2V0KTABUAESogEKFG1hbmFnZWRfa2V5c19wZXJfb3JnGAMgASgIQoMBgs4YfwoqUkVMSUFOVF9DT05UUk9MX1BMQU5FX01BTkFHRURfS0VZU19QRVJfT1JHKlFNaW50IHRoZSBtYW5hZ2VkIFJlbGlhbnQga2V5IHBlciAocGVyc29uLCBvcmcpLCBzbyBlYWNoIG9yZydzIGNoYXRzIGJpbGwgdGhhdCBvcmcSxAEKHGdpdF91c2VyX3Rva2VuX2NhbGxlcl9zZWNyZXQYBCABKAlCnQGCzhiYAQocR0lUX1VTRVJfVE9LRU5fQ0FMTEVSX1NFQ1JFVCp0QXBpLXNlcnZlciBhbmQgd29ya2VyOiBzaWducyB0aGUgY2FsbGVyIGFzc2VydGlvbiBvbiBhIGdpdCB1c2VyLXRva2VuIGZldGNoIGZyb20gdGhlIGNvbnRyb2wgcGxhbmU7IHVuc2V0IHNlbmRzIG5vbmUwAVABQkBaPmdpdGh1Yi5jb20vcmVsaWFudC1sYWJzL3JlbGlhbnQvZ2VuL3JlbGlhbnQvY29uZmlnL3YxO2NvbmZpZ3YxYgZwcm90bzM", [file_forge_v1_forge]);
 
 /**
  * ControlPlaneConfig is how a server process reaches the control plane that
@@ -60,6 +60,16 @@ export type ControlPlaneConfig = Message<"reliant.config.v1.ControlPlaneConfig">
    * @generated from field: bool managed_keys_per_org = 3;
    */
   managedKeysPerOrg: boolean;
+
+  /**
+   * The secret the api-server and the worker sign an optional caller assertion
+   * with when they fetch a user's git token from the control plane. Unset (or
+   * shorter than 32 bytes), no assertion is sent and the fetch is exactly as
+   * it was; a control plane that requires the assertion then refuses it.
+   *
+   * @generated from field: string git_user_token_caller_secret = 4;
+   */
+  gitUserTokenCallerSecret: string;
 };
 
 /**

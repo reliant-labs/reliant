@@ -47,4 +47,15 @@ message ControlPlaneConfig {
     env_var: "RELIANT_CONTROL_PLANE_MANAGED_KEYS_PER_ORG"
     description: "Mint the managed Reliant key per (person, org), so each org's chats bill that org"
   }];
+
+  // The secret the api-server and the worker sign an optional caller assertion
+  // with when they fetch a user's git token from the control plane. Unset (or
+  // shorter than 32 bytes), no assertion is sent and the fetch is exactly as
+  // it was; a control plane that requires the assertion then refuses it.
+  string git_user_token_caller_secret = 4 [(forge.v1.config) = {
+    env_var: "GIT_USER_TOKEN_CALLER_SECRET"
+    sensitive: true
+    optional: true
+    description: "Api-server and worker: signs the caller assertion on a git user-token fetch from the control plane; unset sends none"
+  }];
 }

@@ -41,6 +41,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/app"
 	"github.com/reliant-labs/reliant/internal/auth"
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/gitcredentialclient"
 	"github.com/reliant-labs/reliant/internal/logging"
 	"github.com/reliant-labs/reliant/internal/observability"
 	"github.com/reliant-labs/reliant/internal/runenv"
@@ -54,13 +55,16 @@ type rootPolicy struct {
 	serviceName string
 	// logFile is the role's rotating log file, under <data_dir>/logs.
 	logFile string
+	// gitCallerSubject is who the role names in the caller assertion on a git
+	// user-token fetch. Empty: the role signs none.
+	gitCallerSubject string
 }
 
 // rootPolicies is each root's policy, by root name.
 var rootPolicies = map[string]rootPolicy{
-	"api":     {serviceName: "reliant-api-server", logFile: "reliant.log"},
+	"api":     {serviceName: "reliant-api-server", logFile: "reliant.log", gitCallerSubject: gitcredentialclient.UserTokenCallerAPI},
 	"gateway": {serviceName: "daemon-gateway", logFile: "daemon-gateway.log"},
-	"worker":  {serviceName: "reliant-temporal-worker", logFile: "temporal-worker.log"},
+	"worker":  {serviceName: "reliant-temporal-worker", logFile: "temporal-worker.log", gitCallerSubject: gitcredentialclient.UserTokenCallerWorker},
 }
 
 // runRoot runs one root (roots_gen.go hands it the root a command names):
@@ -78,6 +82,7 @@ func runRoot(ctx context.Context, deps Deps, root rootSpec) error {
 		return fmt.Errorf("failed to load config: %w", err)
 	}
 	runenv.Configure(cfg.GetRuntime().GetEnvironment())
+	gitcredentialclient.SetProcessCallerSubject(policy.gitCallerSubject)
 	// A dev signer (AUTH_DEV_JWT_SECRET) outside the dev tier is refused with
 	// the config, before the process binds a port or migrates. NewAPISettings
 	// and every validator refuse it again.

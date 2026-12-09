@@ -59,8 +59,8 @@ func isTrue(e ast.Expr) bool {
 // commands used: dashboards and alerts key on the service name.
 func TestRootPoliciesKeepEachRolesIdentity(t *testing.T) {
 	require.Equal(t, map[string]rootPolicy{
-		"api":     {serviceName: "reliant-api-server", logFile: "reliant.log"},
+		"api":     {serviceName: "reliant-api-server", logFile: "reliant.log", gitCallerSubject: "reliant-api"},
 		"gateway": {serviceName: "daemon-gateway", logFile: "daemon-gateway.log"},
-		"worker":  {serviceName: "reliant-temporal-worker", logFile: "temporal-worker.log"},
+		"worker":  {serviceName: "reliant-temporal-worker", logFile: "temporal-worker.log", gitCallerSubject: "reliant-worker"},
 	}, rootPolicies)
 }

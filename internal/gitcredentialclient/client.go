@@ -47,6 +47,10 @@ type Client struct {
 	baseURL string
 	http    *http.Client
 	sign    Signer
+	// callerSecret and callerSubject sign the optional user-token caller
+	// assertion; either empty sends none.
+	callerSecret  string
+	callerSubject string
 }
 
 // New returns a client for the control-plane deps.ControlPlane names.
@@ -57,10 +61,16 @@ func New(deps Deps) Service {
 	if httpClient == nil {
 		httpClient = observe.NewHTTPClient(observe.HTTPClientOptions{Timeout: 10 * time.Second})
 	}
+	subject := strings.TrimSpace(deps.CallerSubject)
+	if subject == "" {
+		subject = configuredCallerSubject()
+	}
 	return &Client{
-		baseURL: strings.TrimRight(strings.TrimSpace(deps.ControlPlane.GetUrl()), "/"),
-		http:    httpClient,
-		sign:    deps.Sign,
+		baseURL:       strings.TrimRight(strings.TrimSpace(deps.ControlPlane.GetUrl()), "/"),
+		http:          httpClient,
+		sign:          deps.Sign,
+		callerSecret:  strings.TrimSpace(deps.ControlPlane.GetGitUserTokenCallerSecret()),
+		callerSubject: subject,
 	}
 }
 
@@ -137,7 +147,11 @@ func (c *Client) UserAccessToken(ctx context.Context, externalUserID, provider s
 		AccessToken string     `json:"accessToken"`
 		ExpiresAt   *time.Time `json:"expiresAt"`
 	}
-	if err := c.call(ctx, "GetUserAccessToken", map[string]string{"userId": externalUserID, "provider": provider}, &out, nil); err != nil {
+	headers, err := c.userTokenCallerHeaders()
+	if err != nil {
+		return Token{}, err
+	}
+	if err := c.call(ctx, "GetUserAccessToken", map[string]string{"userId": externalUserID, "provider": provider}, &out, headers); err != nil {
 		return Token{}, err
 	}
 	if out.AccessToken == "" {
