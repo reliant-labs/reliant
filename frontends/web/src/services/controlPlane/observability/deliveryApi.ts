@@ -192,6 +192,14 @@ const FINDING_CODE_OF: Record<WireFindingCode, ReleaseFindingCode | null> = {
   [WireFindingCode.BROWSER_PAGE_LOAD]: null,
   [WireFindingCode.SEO_REGRESSED]: "seo_regressed",
   [WireFindingCode.A11Y_REGRESSED]: "a11y_regressed",
+  // An inference server's findings (forge pkg/releasehealth inference.go): likewise shown as a newer
+  // server's code is; the ML tab draws them per service from MlInferenceService.checks.
+  [WireFindingCode.INFERENCE_TTFT]: null,
+  [WireFindingCode.INFERENCE_ITL]: null,
+  [WireFindingCode.INFERENCE_E2E_LATENCY]: null,
+  [WireFindingCode.INFERENCE_ERROR_RATE]: null,
+  [WireFindingCode.INFERENCE_THROUGHPUT]: null,
+  [WireFindingCode.INFERENCE_KV_CACHE]: null,
 };
 
 /** A wire finding code as this console names it; null for one it does not know (a newer server). */
