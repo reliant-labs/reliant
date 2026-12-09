@@ -436,7 +436,7 @@ func TestGrantRequestsAreIdempotentWhilePending(t *testing.T) {
 	assert.Equal(t, 4, n)
 
 	// Once decided, asking again files a fresh request.
-	_, err := store.DecideGrantRequest(ctx, env.ORM, first.ID, core.GrantRequestDenied, "carol")
+	_, err := store.DecideGrantRequest(ctx, env.ORM, conn.ID, first.ID, core.GrantRequestDenied, "carol")
 	require.NoError(t, err)
 	fresh, created := file(accountWorkflow("wf-1", "wfc1:aaa"), "alice", "run-4")
 	assert.True(t, created)
@@ -501,28 +501,28 @@ func TestGrantRequestDecisionAndList(t *testing.T) {
 		ids = append(ids, out.ID)
 	}
 
-	decided, err := store.DecideGrantRequest(ctx, env.ORM, ids[0], core.GrantRequestApproved, "carol")
+	decided, err := store.DecideGrantRequest(ctx, env.ORM, conn.ID, ids[0], core.GrantRequestApproved, "carol")
 	require.NoError(t, err)
 	assert.Equal(t, core.GrantRequestApproved, decided.Status)
 	assert.Equal(t, "carol", decided.DecidedBy)
 	require.NotNil(t, decided.DecidedAt)
 
-	_, err = store.DecideGrantRequest(ctx, env.ORM, ids[0], core.GrantRequestDenied, "dave")
+	_, err = store.DecideGrantRequest(ctx, env.ORM, conn.ID, ids[0], core.GrantRequestDenied, "dave")
 	require.ErrorIs(t, err, core.ErrGrantRequestNotPending, "a request is decided once")
-	_, err = store.DecideGrantRequest(ctx, env.ORM, "no-such-request", core.GrantRequestDenied, "dave")
+	_, err = store.DecideGrantRequest(ctx, env.ORM, conn.ID, "no-such-request", core.GrantRequestDenied, "dave")
 	require.ErrorIs(t, err, core.ErrGrantRequestNotFound)
-	_, err = store.DecideGrantRequest(ctx, env.ORM, ids[1], core.GrantRequestPending, "dave")
+	_, err = store.DecideGrantRequest(ctx, env.ORM, conn.ID, ids[1], core.GrantRequestPending, "dave")
 	require.Error(t, err, "pending is not a decision")
-	got, err := store.GetGrantRequest(ctx, env.ORM, ids[0])
+	got, err := store.GetGrantRequest(ctx, env.ORM, conn.ID, ids[0])
 	require.NoError(t, err)
 	assert.Equal(t, core.GrantRequestApproved, got.Status, "the refused decisions changed nothing")
 	assert.Equal(t, 0, countKind(t, env, conn.ID, core.ConnectionEventGrantDenied))
 
-	_, err = store.DecideGrantRequest(ctx, env.ORM, ids[1], core.GrantRequestDenied, "carol")
+	_, err = store.DecideGrantRequest(ctx, env.ORM, conn.ID, ids[1], core.GrantRequestDenied, "carol")
 	require.NoError(t, err)
 	assert.Equal(t, 1, countKind(t, env, conn.ID, core.ConnectionEventGrantDenied))
 
-	pending, err := store.ListGrantRequests(ctx, env.ORM, core.GrantRequestFilter{Status: core.GrantRequestPending})
+	pending, err := store.ListGrantRequests(ctx, env.ORM, core.GrantRequestFilter{ConnectionIDs: []string{conn.ID, other.ID}, Status: core.GrantRequestPending})
 	require.NoError(t, err)
 	require.Len(t, pending, 1)
 	assert.Equal(t, ids[2], pending[0].ID)
@@ -532,10 +532,10 @@ func TestGrantRequestDecisionAndList(t *testing.T) {
 	require.Len(t, mine, 2)
 	assert.Equal(t, ids[1], mine[0].ID, "newest first")
 
-	page1, err := store.ListGrantRequests(ctx, env.ORM, core.GrantRequestFilter{Limit: 2})
+	page1, err := store.ListGrantRequests(ctx, env.ORM, core.GrantRequestFilter{ConnectionIDs: []string{conn.ID, other.ID}, Limit: 2})
 	require.NoError(t, err)
 	require.Len(t, page1, 2)
-	page2, err := store.ListGrantRequests(ctx, env.ORM, core.GrantRequestFilter{Limit: 2, BeforeCreatedAt: page1[1].CreatedAt, BeforeID: page1[1].ID})
+	page2, err := store.ListGrantRequests(ctx, env.ORM, core.GrantRequestFilter{ConnectionIDs: []string{conn.ID, other.ID}, Limit: 2, BeforeCreatedAt: page1[1].CreatedAt, BeforeID: page1[1].ID})
 	require.NoError(t, err)
 	require.Len(t, page2, 1)
 	assert.Equal(t, ids[0], page2[0].ID)
@@ -665,4 +665,131 @@ func TestPruneConnectionEvents(t *testing.T) {
 	n, err = store.PruneConnectionEvents(ctx, env.ORM, time.Now().Add(-400*24*time.Hour))
 	require.NoError(t, err)
 	assert.Zero(t, n)
+}
+
+// A grant is for a live grants-mode connection, checked inside the grant's
+// own transaction.
+func TestGrantsNeedALiveGrantsModeConnection(t *testing.T) {
+	t.Parallel()
+	env := storetest.New(t)
+	ctx := context.Background()
+
+	legacy := newConnection("alice", "github", "legacy")
+	require.NoError(t, store.InsertUserConnection(ctx, env.ORM, legacy, nil, event(core.ConnectionEventCreated, "alice")))
+	g := &core.ConnectionGrant{ConnectionID: legacy.ID, Principal: accountWorkflow("wf-1", "wfc1:aaa"), GrantedBy: "alice"}
+	require.ErrorIs(t, store.CreateGrant(ctx, env.ORM, g), core.ErrGrantConnectionNotGrantsMode)
+	_, err := store.SupersedeGrant(ctx, env.ORM, &core.ConnectionGrant{ConnectionID: legacy.ID, Principal: accountWorkflow("wf-1", "wfc1:aaa"), GrantedBy: "alice"})
+	require.ErrorIs(t, err, core.ErrGrantConnectionNotGrantsMode)
+
+	require.ErrorIs(t, store.CreateGrant(ctx, env.ORM, &core.ConnectionGrant{ConnectionID: "no-such-connection", Principal: accountWorkflow("wf-1", "wfc1:aaa"), GrantedBy: "alice"}),
+		core.ErrGrantConnectionNotGrantsMode)
+
+	pinned := pinnedConnection(t, env, "alice", "pinned")
+	require.NoError(t, store.SoftDeleteConnection(ctx, env.ORM, "alice", pinned.ID, event(core.ConnectionEventDeleted, "alice")))
+	require.ErrorIs(t, store.CreateGrant(ctx, env.ORM, &core.ConnectionGrant{ConnectionID: pinned.ID, Principal: accountWorkflow("wf-1", "wfc1:aaa"), GrantedBy: "alice"}),
+		core.ErrGrantConnectionNotGrantsMode, "a deleted connection takes no grant")
+
+	var n int
+	require.NoError(t, env.SQL.QueryRow(`SELECT count(*) FROM connection_grants`).Scan(&n))
+	assert.Zero(t, n)
+	assert.Zero(t, countKind(t, env, legacy.ID, core.ConnectionEventGrantCreated), "and a refused grant leaves no event")
+}
+
+// A caller that has scoped itself to its connections reads and decides only
+// those connections' requests, whatever request id it names.
+func TestGrantRequestsAreScopedToTheirConnection(t *testing.T) {
+	t.Parallel()
+	env := storetest.New(t)
+	ctx := context.Background()
+	mine := pinnedConnection(t, env, "alice", "mine")
+	theirs := pinnedConnection(t, env, "bob", "theirs")
+
+	file := func(c *core.Connection, wf string) *core.ConnectionGrantRequest {
+		r := &core.ConnectionGrantRequest{ConnectionID: c.ID, Workflow: accountWorkflow(wf, "wfc1:aaa"), RequestedBy: "alice"}
+		out, _, err := store.UpsertGrantRequest(ctx, env.ORM, r)
+		require.NoError(t, err)
+		return out
+	}
+	mineReq, theirsReq := file(mine, "wf-1"), file(theirs, "wf-2")
+
+	_, err := store.GetGrantRequest(ctx, env.ORM, mine.ID, theirsReq.ID)
+	require.ErrorIs(t, err, core.ErrGrantRequestNotFound, "another connection's request is not found")
+	_, err = store.DecideGrantRequest(ctx, env.ORM, mine.ID, theirsReq.ID, core.GrantRequestApproved, "alice")
+	require.ErrorIs(t, err, core.ErrGrantRequestNotFound)
+	got, err := store.GetGrantRequest(ctx, env.ORM, theirs.ID, theirsReq.ID)
+	require.NoError(t, err)
+	assert.Equal(t, core.GrantRequestPending, got.Status, "the refused decision changed nothing")
+	assert.Zero(t, countKind(t, env, theirs.ID, core.ConnectionEventGrantDenied))
+
+	_, err = store.DecideGrantRequest(ctx, env.ORM, mine.ID, mineReq.ID, core.GrantRequestApproved, "alice")
+	require.NoError(t, err)
+}
+
+// With no connection named, the list is empty: it is never every tenant's.
+func TestListGrantRequestsNeedsConnections(t *testing.T) {
+	t.Parallel()
+	env := storetest.New(t)
+	ctx := context.Background()
+	conn := pinnedConnection(t, env, "alice", "pinned")
+	_, _, err := store.UpsertGrantRequest(ctx, env.ORM, &core.ConnectionGrantRequest{ConnectionID: conn.ID, Workflow: accountWorkflow("wf-1", "wfc1:aaa"), RequestedBy: "alice"})
+	require.NoError(t, err)
+
+	for _, f := range []core.GrantRequestFilter{
+		{},
+		{ConnectionIDs: []string{}},
+		{Status: core.GrantRequestPending},
+		{Limit: 500},
+	} {
+		got, err := store.ListGrantRequests(ctx, env.ORM, f)
+		require.NoError(t, err)
+		assert.NotNil(t, got)
+		assert.Empty(t, got, "%+v", f)
+	}
+	got, err := store.ListGrantRequests(ctx, env.ORM, core.GrantRequestFilter{ConnectionIDs: []string{conn.ID}})
+	require.NoError(t, err)
+	assert.Len(t, got, 1)
+}
+
+func TestGrantProjectPathsAreCanonical(t *testing.T) {
+	t.Parallel()
+	env := storetest.New(t)
+	ctx := context.Background()
+	conn := pinnedConnection(t, env, "alice", "pinned")
+
+	for _, path := range []string{"./wf/x.yaml", "wf/../wf/x.yaml", "/etc/x.yaml", `wf\x.yaml`, "../x.yaml", "wf//x.yaml", "wf/x.yaml/", "wf/..", ".", ".."} {
+		g := &core.ConnectionGrant{ConnectionID: conn.ID, Principal: projectWorkflow("p-1", path, "wfc1:aaa"), GrantedBy: "alice"}
+		assert.Error(t, store.CreateGrant(ctx, env.ORM, g), "grant %q", path)
+		_, _, err := store.UpsertGrantRequest(ctx, env.ORM, &core.ConnectionGrantRequest{ConnectionID: conn.ID, Workflow: projectWorkflow("p-1", path, "wfc1:aaa"), RequestedBy: "alice"})
+		assert.Error(t, err, "request %q", path)
+		_, err = store.MatchGrant(ctx, env.ORM, conn.ID, projectWorkflow("p-1", path, "wfc1:aaa"))
+		assert.ErrorIs(t, err, core.ErrGrantNotFound, "match %q", path)
+	}
+	require.NoError(t, store.CreateGrant(ctx, env.ORM, &core.ConnectionGrant{ConnectionID: conn.ID, Principal: projectWorkflow("p-1", "wf/x.yaml", "wfc1:aaa"), GrantedBy: "alice"}))
+}
+
+// The status of a "sent" row is filled in once; nothing else is rewritten.
+func TestUpdateConnectionEventStatusOnlyFillsASentRow(t *testing.T) {
+	t.Parallel()
+	env := storetest.New(t)
+	ctx := context.Background()
+	conn := pinnedConnection(t, env, "alice", "pinned")
+
+	status := func(id int64) *int {
+		var s *int
+		require.NoError(t, env.SQL.QueryRow(`SELECT http_status FROM connection_events WHERE id = $1`, id).Scan(&s))
+		return s
+	}
+	sent, err := store.InsertConnectionEvent(ctx, env.ORM, core.ConnectionEvent{ConnectionID: conn.ID, UserID: "alice", Kind: core.ConnectionEventSent, Actor: "worker"})
+	require.NoError(t, err)
+	used, err := store.InsertConnectionEvent(ctx, env.ORM, core.ConnectionEvent{ConnectionID: conn.ID, UserID: "alice", Kind: core.ConnectionEventUsed, Actor: "worker"})
+	require.NoError(t, err)
+
+	require.NoError(t, store.UpdateConnectionEventStatus(ctx, env.ORM, used, 200))
+	assert.Nil(t, status(used), "another kind of row is never given a status")
+
+	require.NoError(t, store.UpdateConnectionEventStatus(ctx, env.ORM, sent, 201))
+	require.NotNil(t, status(sent))
+	assert.Equal(t, 201, *status(sent))
+	require.NoError(t, store.UpdateConnectionEventStatus(ctx, env.ORM, sent, 500))
+	assert.Equal(t, 201, *status(sent), "a recorded status is final")
 }

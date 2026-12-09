@@ -4,6 +4,8 @@ package core
 
 import (
 	"fmt"
+	"path"
+	"strings"
 	"time"
 
 	"github.com/reliant-labs/forge/pkg/svcerr"
@@ -64,6 +66,9 @@ var (
 	// ErrGrantLive: the principal already holds a live grant on the
 	// connection.
 	ErrGrantLive = svcerr.AlreadyExists("the connection already has a live grant for that principal")
+	// ErrGrantConnectionNotGrantsMode: grants exist only for a live
+	// connection whose access mode is "grants".
+	ErrGrantConnectionNotGrantsMode = svcerr.FailedPrecondition("the connection does not take grants")
 	// ErrGrantRequestNotFound: no such access request.
 	ErrGrantRequestNotFound = svcerr.NotFound("connection grant request")
 	// ErrGrantRequestNotPending: the request was already decided.
@@ -113,6 +118,9 @@ func (p GrantPrincipal) Validate() error {
 		if p.ProjectID == "" || p.Path == "" || p.WorkflowID != "" {
 			return fmt.Errorf("a project workflow principal needs exactly a project id and path")
 		}
+		if !validProjectPath(p.Path) {
+			return fmt.Errorf("a project workflow path must be a clean relative path inside the project")
+		}
 	default:
 		return fmt.Errorf("unknown workflow source %q", p.Source)
 	}
@@ -152,8 +160,9 @@ type ConnectionGrantRequest struct {
 
 // GrantRequestFilter selects access requests, newest first.
 type GrantRequestFilter struct {
-	// ConnectionIDs keeps requests of these connections; empty keeps none
-	// out (the caller has scoped it).
+	// ConnectionIDs are the connections whose requests may be listed: the
+	// ones the caller has established it administers. Empty lists nothing,
+	// never every connection's.
 	ConnectionIDs []string
 	// Status keeps one state; empty keeps every state.
 	Status string
@@ -178,4 +187,19 @@ type ConnectionEventFilter struct {
 	BeforeID int64
 	// Limit is the page size (100 when unset or above 500).
 	Limit int
+}
+
+// validProjectPath reports whether p is a repo-relative path in its one
+// canonical spelling: a grant for "wf/x.yaml" must never be matched by, or
+// stand for, "./wf/x.yaml" or "wf/../wf/x.yaml".
+func validProjectPath(p string) bool {
+	if p == "" || p == "." || strings.HasPrefix(p, "/") || strings.Contains(p, `\`) || path.Clean(p) != p {
+		return false
+	}
+	for _, seg := range strings.Split(p, "/") {
+		if seg == ".." {
+			return false
+		}
+	}
+	return true
 }

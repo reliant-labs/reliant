@@ -242,9 +242,23 @@ func validateNewGrant(g *core.ConnectionGrant) error {
 	return nil
 }
 
-// insertGrant writes g and its grant_created event; the caller holds the
-// principal's lock and the transaction.
+// insertGrant writes g and its grant_created event, once it has checked the
+// connection is a live grants-mode one; the caller holds the principal's lock
+// and the transaction.
 func insertGrant(ctx context.Context, db orm.Context, g *core.ConnectionGrant) error {
+	// A grant is for a live grants-mode connection, and the connection stays
+	// so until this transaction ends (FOR SHARE blocks its deletion).
+	live, err := db.Bun().NewSelect().Table("connections").ColumnExpr("1").
+		Where("id = ?", g.ConnectionID).
+		Where("deleted_at IS NULL").
+		Where("access_mode = ?", core.ConnectionAccessGrants).
+		For("SHARE").Exists(ctx)
+	if err != nil {
+		return err
+	}
+	if !live {
+		return core.ErrGrantConnectionNotGrantsMode
+	}
 	if g.ID == "" {
 		g.ID = uuid.NewString()
 	}

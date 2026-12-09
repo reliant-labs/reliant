@@ -84,12 +84,15 @@ func InsertConnectionEvent(ctx context.Context, db orm.Context, ev core.Connecti
 }
 
 // UpdateConnectionEventStatus records the response status of the request a
-// "sent" event stands for. It touches no other column, and an unknown id is a
-// no-op: the status is best-effort bookkeeping on a row already written.
+// "sent" event stands for. It touches no other column. It fills the status
+// once, and only of a "sent" row: any other id, kind or an already recorded
+// status is a no-op, so an audit row is never rewritten.
 func UpdateConnectionEventStatus(ctx context.Context, db orm.Context, id int64, status int) error {
 	_, err := db.Bun().NewUpdate().Model((*ConnectionEvent)(nil)).
 		Set("? = ?", bun.Ident(ConnectionEventFieldHTTPStatus), int32(status)).
 		Where("? = ?", bun.Ident(ConnectionEventFieldID), id).
+		Where("? = ?", bun.Ident(ConnectionEventFieldKind), core.ConnectionEventSent).
+		Where("? IS NULL", bun.Ident(ConnectionEventFieldHTTPStatus)).
 		Exec(ctx)
 	return err
 }

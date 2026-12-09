@@ -149,21 +149,31 @@ func UpsertGrantRequest(ctx context.Context, db orm.Context, r *core.ConnectionG
 }
 
 // GetGrantRequest returns one access request of the connection, or
-// core.ErrGrantRequestNotFound.
-func GetGrantRequest(ctx context.Context, db orm.Context, id string) (*core.ConnectionGrantRequest, error) {
-	row, err := GetConnectionGrantRequestByID(ctx, db, id)
+// core.ErrGrantRequestNotFound. A request of another connection is not found:
+// a caller that has established it administers connectionID cannot read, by
+// guessing an id, a request of one it does not.
+func GetGrantRequest(ctx context.Context, db orm.Context, connectionID, id string) (*core.ConnectionGrantRequest, error) {
+	rows, err := ListConnectionGrantRequest(ctx, db,
+		orm.WhereEq(ConnectionGrantRequestFieldID, id),
+		orm.WhereEq(ConnectionGrantRequestFieldConnectionID, connectionID),
+		orm.WithLimit(1))
 	if err != nil {
-		if errors.Is(err, orm.ErrNoRows) {
-			return nil, core.ErrGrantRequestNotFound
-		}
 		return nil, err
 	}
-	return grantRequestToCore(row), nil
+	if len(rows) == 0 {
+		return nil, core.ErrGrantRequestNotFound
+	}
+	return grantRequestToCore(rows[0]), nil
 }
 
 // ListGrantRequests lists access requests, newest first, narrowed by the
 // filter and paged by (created_at, id) of the last row of the previous page.
+// It lists only the connections the filter names: with none it lists nothing
+// and runs no query, so an unscoped call can never read every tenant's rows.
 func ListGrantRequests(ctx context.Context, db orm.Context, f core.GrantRequestFilter) ([]core.ConnectionGrantRequest, error) {
+	if len(f.ConnectionIDs) == 0 {
+		return []core.ConnectionGrantRequest{}, nil
+	}
 	limit := int64(f.Limit)
 	if limit <= 0 || limit > 500 {
 		limit = 100
@@ -172,9 +182,7 @@ func ListGrantRequests(ctx context.Context, db orm.Context, f core.GrantRequestF
 	q := db.Bun().NewSelect().Model(&rows).
 		OrderExpr("? DESC, ? DESC", bun.Ident(ConnectionGrantRequestFieldCreatedAt), bun.Ident(ConnectionGrantRequestFieldID)).
 		Limit(limit)
-	if len(f.ConnectionIDs) > 0 {
-		q = q.Where("? IN (?)", bun.Ident(ConnectionGrantRequestFieldConnectionID), bun.List(f.ConnectionIDs))
-	}
+	q = q.Where("? IN (?)", bun.Ident(ConnectionGrantRequestFieldConnectionID), bun.List(f.ConnectionIDs))
 	if f.Status != "" {
 		q = q.Where("? = ?", bun.Ident(ConnectionGrantRequestFieldStatus), f.Status)
 	}
@@ -192,13 +200,14 @@ func ListGrantRequests(ctx context.Context, db orm.Context, f core.GrantRequestF
 	return out, nil
 }
 
-// DecideGrantRequest moves a pending request to status (approved, denied or
-// stale) on behalf of decidedBy, and returns it. It changes the request only:
+// DecideGrantRequest moves a pending request of the connection to status
+// (approved, denied or stale) on behalf of decidedBy, and returns it. A request
+// of another connection is core.ErrGrantRequestNotFound. It changes the request only:
 // making the grant an approval stands for is SupersedeGrant, and checking the
 // workflow is still at the requested digest is the caller's. A request
 // already decided is core.ErrGrantRequestNotPending. A denial writes the
 // connection's grant_denied event in the same transaction.
-func DecideGrantRequest(ctx context.Context, db orm.Context, id, status, decidedBy string) (*core.ConnectionGrantRequest, error) {
+func DecideGrantRequest(ctx context.Context, db orm.Context, connectionID, id, status, decidedBy string) (*core.ConnectionGrantRequest, error) {
 	switch status {
 	case core.GrantRequestApproved, core.GrantRequestDenied, core.GrantRequestStale:
 	default:
@@ -212,10 +221,11 @@ func DecideGrantRequest(ctx context.Context, db orm.Context, id, status, decided
 			Set("? = ?", bun.Ident(ConnectionGrantRequestFieldDecidedBy), decidedBy).
 			Set("? = now()", bun.Ident(ConnectionGrantRequestFieldDecidedAt)).
 			Where("? = ?", bun.Ident(ConnectionGrantRequestFieldID), id).
+			Where("? = ?", bun.Ident(ConnectionGrantRequestFieldConnectionID), connectionID).
 			Where("? = ?", bun.Ident(ConnectionGrantRequestFieldStatus), core.GrantRequestPending).
 			Returning("?TableColumns").Scan(ctx)
 		if errors.Is(err, sql.ErrNoRows) {
-			if _, gerr := GetGrantRequest(ctx, db, id); gerr != nil {
+			if _, gerr := GetGrantRequest(ctx, db, connectionID, id); gerr != nil {
 				return gerr
 			}
 			return core.ErrGrantRequestNotPending

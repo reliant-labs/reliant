@@ -41,6 +41,9 @@ CREATE UNIQUE INDEX connection_grants_live ON connection_grants (
     coalesce(workflow_source, ''), coalesce(workflow_id, ''), coalesce(project_id, ''), coalesce(path, '')
 ) WHERE revoked_at IS NULL;
 
+-- A connection's grants, newest first.
+CREATE INDEX connection_grants_conn_created ON connection_grants (connection_id, created_at DESC);
+
 CREATE TABLE connection_grant_requests (
     id text PRIMARY KEY,
     connection_id text NOT NULL REFERENCES connections (id) ON DELETE CASCADE,
@@ -72,3 +75,6 @@ CREATE UNIQUE INDEX connection_grant_requests_pending ON connection_grant_reques
     connection_id, workflow_source,
     coalesce(workflow_id, ''), coalesce(project_id, ''), coalesce(path, ''), definition_digest
 ) WHERE status = 'pending';
+
+-- A connection's requests, newest first.
+CREATE INDEX connection_grant_requests_conn_created ON connection_grant_requests (connection_id, created_at DESC);

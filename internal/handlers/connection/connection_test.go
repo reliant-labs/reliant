@@ -101,10 +101,14 @@ var responseFieldAllowList = map[string]bool{
 	"reliant.v1.Connection.owner_kind": true,
 	"reliant.v1.Connection.org_id":     true,
 	// Host-pinned connections, who may use them, and the audit of their use:
-	// ids, hosts, timestamps, enums, workflow identities and digests. A
-	// workflow's YAML (PreviewWorkflowDigestResponse.yaml) names a secret by
-	// reference and never holds its value. next_page_token is an opaque
-	// cursor over a list, never a credential.
+	// ids, hosts, timestamps, enums, workflow identities and digests.
+	// PreviewWorkflowDigestResponse.yaml is a workflow's definition as
+	// written, which can hold whatever its author put there, a pasted
+	// credential included: unlike the rest of this list it is not safe by
+	// construction. It is allowed only because a preview shows a workflow the
+	// caller can already read, so it must never be served for one they
+	// cannot. next_page_token is an opaque cursor over a list, never a
+	// credential.
 	"google.protobuf.Timestamp.seconds":                                  true,
 	"google.protobuf.Timestamp.nanos":                                    true,
 	"reliant.v1.Connection.access_mode":                                  true,

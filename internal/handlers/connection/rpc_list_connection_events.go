@@ -13,6 +13,12 @@ import (
 )
 
 func (s *Service) ListConnectionEvents(ctx context.Context, req *connect.Request[reliantv1.ListConnectionEventsRequest]) (*connect.Response[reliantv1.ListConnectionEventsResponse], error) {
+	// The filters and paging of the audit list are declared ahead of their
+	// behaviour: a request that sets one is refused rather than answered
+	// unfiltered, which a caller would read as "nothing matched".
+	if m := req.Msg; len(m.GetKinds()) > 0 || m.Since != nil || m.RunId != nil || m.PageToken != nil {
+		return nil, svcerr.Wrap(svcerr.InvalidArgument("filtering and paging connection events by kinds, since, run_id or page_token is not supported yet"))
+	}
 	org := req.Msg.GetOwnerOrgId()
 	caller := connectionrpc.Caller
 	if org != "" {
