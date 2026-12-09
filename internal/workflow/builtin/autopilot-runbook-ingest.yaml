@@ -309,7 +309,10 @@ nodes:
                    cel.bind(p, type(shown) == map && type(shown.?page.orValue(null)) == map && string(shown.page.?name.orValue('')) == string(m.name) ? shown.page : m,
                    cel.bind(hosted, string(m.store) == 'hosted',
                    cel.bind(rev, type(p.?revision.orValue(null)) == map ? p.revision : {},
-                   cel.bind(revID, string(rev.?id.orValue('')),
+                   cel.bind(revID, type(shown) == map && type(shown.?page.orValue(null)) == map
+                                    && string(shown.page.?name.orValue('')) == string(m.name)
+                                    && type(rev.?content.orValue(null)) == string && rev.content != ''
+                                    ? string(rev.?id.orValue('')) : '',
                    {
                      'name': string(m.name),
                      'store': hosted ? 'hosted' : 'repo',
@@ -346,6 +349,7 @@ nodes:
                      '<runbook name="' + p.name + '" store="' + p.store + '" trust="' + p.trust + '">\n'
                      + (p.store == 'repo'
                          ? 'A REPO page (docs/runbooks in the repository). Never edit it here: what you learned about it goes to the hosted page `' + p.name + '-notes`, with these binds: ' + p.binds + ', and `' + p.name + '` in its links.'
+                         : p.revision_id == '' ? 'A HOSTED page whose current document could not be read. Do not edit it: replacements are refused.'
                          : size(p.content) > 6000 ? 'A HOSTED page too long to present completely (6000-rune edit limit). Do not edit it: the preview below is incomplete and replacements are refused.'
                          : 'A HOSTED page, ' + p.trust + '. An edit replaces its whole document, frontmatter included; the document below is its current revision.')
                      + (p.description != '' ? '\nDescription: ' + p.description : '')

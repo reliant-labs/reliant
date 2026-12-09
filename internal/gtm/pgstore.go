@@ -419,8 +419,10 @@ func classify(err error, op string) error {
 		return &LinkError{Field: "follow_up_of_item_id"}
 	case store.GtmCampaignConstraintStrategySameOrgFkey:
 		return &LinkError{Field: "strategy_id"}
-	case store.GtmAssetConstraintItemSameOrgFkey:
+	case store.GtmAssetConstraintItemSameOrgFkey, store.GtmPublicationConstraintItemSameOrgFkey:
 		return &LinkError{Field: "item_id"}
+	case store.GtmPublicationConstraintChannelSameOrgFkey:
+		return &LinkError{Field: "channel_id"}
 	case store.GtmItemConstraintContactSameOrgFkey:
 		return &LinkError{Field: "contact_id"}
 	case store.GtmChannelConstraintOrgIDKeyKey:

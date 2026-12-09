@@ -227,6 +227,31 @@ func TestRunbookIngest_AllTelemetryStringsAreGuarded(t *testing.T) {
 	}
 }
 
+func TestRunbookIngest_UnreadableHostedPageCannotBeReplaced(t *testing.T) {
+	for _, shown := range []string{
+		"", "not json", `{}`, `{"page":{"name":"other"}}`,
+		`{"page":{"name":"field-notes/web-cart","revision":{"id":"rev-1"}}}`,
+		`{"page":{"name":"field-notes/web-cart","revision":{"id":"rev-1","content":""}}}`,
+	} {
+		t.Run(shown, func(t *testing.T) {
+			c := ingestChain(t, map[string]any{"learned": true, "revisions": []any{map[string]any{
+				"name": "field-notes/web-cart", "content": ingestHostedDoc + "New advice.\n",
+			}}})
+			c.nodes["runbook_matches"] = map[string]any{"matches": []any{map[string]any{
+				"name": "field-notes/web-cart", "store": "hosted", "revision": map[string]any{"id": "rev-1"},
+			}}}
+			c.nodes["runbook_show"] = map[string]any{"stdout": shown + "\n@@runbook-page-end@@"}
+			c.evalNode(t, "pages")
+			c.nodes["changes"] = map[string]any{}
+			assert.Contains(t, c.evalNode(t, "brief")["pages"], "replacements are refused")
+			c.evalNode(t, "draft")
+			c.evalNode(t, "writes")
+			assert.Equal(t, "its current revision could not be read", checked(t, c)["field-notes/web-cart"]["problem"])
+			assert.Empty(t, c.nodes["writes"].(map[string]any)["accepted"])
+		})
+	}
+}
+
 func TestRunbookIngest_LongHostedPageCannotLoseItsTail(t *testing.T) {
 	c := ingestChain(t, map[string]any{"learned": true, "revisions": []any{map[string]any{
 		"name": "field-notes/web-cart", "content": ingestHostedDoc + "New advice.\n",
