@@ -10,7 +10,6 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
-	"slices"
 	"strings"
 	"testing"
 
@@ -19,236 +18,10 @@ import (
 	"github.com/reliant-labs/forge/pkg/testkit"
 )
 
-// golangci-lint before merge (owner, 2026-11-08): the merge queue's `golangci`
-// job lints the changed packages beside the gate, and `CI result` (the one
-// required check) fails unless that job passed. A job the ruleset does not
-// require stops nothing, so these tests pin the wiring, not only the job.
-//
-// Since reliant #3095 `CI result` is a native aggregate: it `needs:` the
-// workers and reads their results from `needs`, never from the Actions API
-// (an anonymous poll that answered 403 turned green groups red). The third
-// worker, `vitest` (the affected vitest files in four shards), is pinned by
-// TestMergeQueueVitestShards.
-
-const golangciJobName = "golangci (changed)"
-
-type mqWorkflow struct {
-	On   map[string]any `yaml:"on"`
-	Jobs map[string]*struct {
-		Name           string `yaml:"name"`
-		Needs          any    `yaml:"needs"`
-		If             string `yaml:"if"`
-		TimeoutMinutes int    `yaml:"timeout-minutes"`
-		Permissions    any    `yaml:"permissions"`
-		Strategy       struct {
-			FailFast *bool          `yaml:"fail-fast"`
-			Matrix   map[string]any `yaml:"matrix"`
-		} `yaml:"strategy"`
-		Env   map[string]string `yaml:"env"`
-		Steps []mqStep          `yaml:"steps"`
-	} `yaml:"jobs"`
-}
-
-// mqStep is one step of a merge-queue.yml job.
+// mqStep is one step of a workflow job, with its env.
 type mqStep struct {
 	ciStep `yaml:",inline"`
 	Env    map[string]string `yaml:"env"`
-}
-
-func loadMergeQueue(t *testing.T) *mqWorkflow {
-	t.Helper()
-	var wf mqWorkflow
-	if err := yaml.Unmarshal(readRepo(t, ".github/workflows/merge-queue.yml"), &wf); err != nil {
-		t.Fatalf("parse merge-queue.yml: %v", err)
-	}
-	return &wf
-}
-
-// mqNeeds is a job's `needs:`, as a list whichever YAML form it takes.
-func mqNeeds(v any) []string {
-	switch n := v.(type) {
-	case string:
-		return []string{n}
-	case []any:
-		out := make([]string, 0, len(n))
-		for _, x := range n {
-			out = append(out, fmt.Sprint(x))
-		}
-		return out
-	}
-	return nil
-}
-
-// mqWorkers are the merge queue's workers: the jobs `CI result` needs, each
-// of which must succeed. Every one runs from the start of the group. Sorted.
-var mqWorkers = []string{"golangci", "merge-gate", "visual", "vitest"}
-
-// TestMergeQueueGolangciGates: the workers (the merge gate, the lint, the
-// vitest shards and the visual baseline) run in parallel, none needing another; the lint lints from
-// the group's base; and `CI result` needs exactly the workers, runs always,
-// and passes only when every one succeeded.
-func TestMergeQueueGolangciGates(t *testing.T) {
-	requireShellTools(t)
-	wf := loadMergeQueue(t)
-	if _, ok := wf.On["merge_group"]; !ok || len(wf.On) != 1 {
-		t.Fatalf("merge-queue.yml runs on %v, want merge_group alone", wf.On)
-	}
-	gl, gate, result := wf.Jobs["golangci"], wf.Jobs["merge-gate"], wf.Jobs["ci-result"]
-	if gl == nil || gate == nil || result == nil {
-		t.Fatalf("merge-queue.yml needs jobs golangci, merge-gate and ci-result, has %v", sortedKeys(wf.Jobs))
-	}
-	if gl.Name != golangciJobName || result.Name != "CI result" {
-		t.Errorf("job names %q / %q, want %q / \"CI result\" (the ruleset's required check)", gl.Name, result.Name, golangciJobName)
-	}
-	for id, j := range wf.Jobs {
-		if id != "ci-result" && j.Name == "CI result" {
-			t.Errorf("job %s is also named \"CI result\": the required check would have two producers", id)
-		}
-	}
-	for _, id := range mqWorkers {
-		j := wf.Jobs[id]
-		if j == nil {
-			t.Errorf("merge-queue.yml has no worker job %s", id)
-			continue
-		}
-		if j.Needs != nil {
-			t.Errorf("%s needs %v: a needs between workers would serialize them (one more runner queue in front of the gate)", id, j.Needs)
-		}
-	}
-	if gl.If != "" {
-		t.Errorf("golangci if=%q: a skipped lint job is not a success, so a no-change group must skip its steps, not the job", gl.If)
-	}
-	if gl.Env["BASE"] != "${{ github.event.merge_group.base_sha }}" {
-		t.Errorf("golangci BASE = %q, want the group's base sha", gl.Env["BASE"])
-	}
-	var lints bool
-	for _, s := range gl.Steps {
-		if strings.Contains(s.Run, `task ci:golangci -- --base "${BASE}"`) {
-			lints = true
-		}
-		if strings.HasSuffix(s.Uses, "/actions/setup") && s.With["golangci"] != "true" {
-			t.Errorf("golangci's setup step does not install golangci-lint: with %v", s.With)
-		}
-	}
-	if !lints {
-		t.Error("the golangci job never runs `task ci:golangci -- --base \"${BASE}\"`")
-	}
-
-	// The aggregate: exactly the workers, always run, and nothing but
-	// their results — no checkout, no action, no token, no API.
-	needs := mqNeeds(result.Needs)
-	slices.Sort(needs)
-	if !slices.Equal(needs, mqWorkers) {
-		t.Errorf("ci-result needs %v, want exactly %v", result.Needs, mqWorkers)
-	}
-	for id := range wf.Jobs {
-		if id != "ci-result" && !slices.Contains(mqWorkers, id) {
-			t.Errorf("job %s is neither a worker CI result needs nor CI result: a job the required check does not read stops nothing", id)
-		}
-	}
-	if result.If != "always()" {
-		t.Errorf("ci-result if=%q, want always(): a failed or cancelled worker must fail the required check, not skip it", result.If)
-	}
-	if p, ok := result.Permissions.(map[string]any); !ok || len(p) != 0 {
-		t.Errorf("ci-result permissions %v, want {}: it reads only `needs`", result.Permissions)
-	}
-	if len(result.Steps) != 1 {
-		t.Fatalf("ci-result has %d steps, want the one aggregation step", len(result.Steps))
-	}
-	agg := result.Steps[0]
-	if agg.Uses != "" || agg.If != "" || agg.ContinueOnError != nil {
-		t.Errorf("the aggregation step must be a plain, unconditional, fatal run step: uses=%q if=%q continue-on-error=%v", agg.Uses, agg.If, agg.ContinueOnError)
-	}
-	if len(agg.Env) != 1 || agg.Env["RESULTS"] != "${{ toJSON(needs) }}" {
-		t.Errorf("the aggregation step's env is %v, want RESULTS=${{ toJSON(needs) }} alone", agg.Env)
-	}
-	for _, banned := range []string{"curl", "gh ", "api.github.com", "github.token", "GITHUB_TOKEN", "GH_TOKEN", "secrets."} {
-		if strings.Contains(agg.Run, banned) {
-			t.Errorf("the aggregation step mentions %q: the verdict must come from `needs` alone", banned)
-		}
-	}
-
-	// The acceptance matrix, against the real script. "missing" omits the
-	// job from `needs` altogether.
-	run := func(t *testing.T, results map[string]string) (bool, string) {
-		t.Helper()
-		r := map[string]string{}
-		for job, res := range results {
-			if res != "missing" {
-				r[job] = res
-			}
-		}
-		return ciShell(t, agg.Run, map[string]string{"RESULTS": needsJSON(r), "GH_TOKEN": "", "GITHUB_TOKEN": ""})
-	}
-	green := func() map[string]string {
-		r := map[string]string{}
-		for _, w := range mqWorkers {
-			r[w] = "success"
-		}
-		return r
-	}
-	if ok, out := run(t, green()); !ok {
-		t.Fatalf("harness: CI result fails with every worker green, so the cases below prove nothing:\n%s", out)
-	}
-	bad := []string{"failure", "cancelled", "skipped", "missing"}
-	for _, b := range bad {
-		// Each worker alone not green, and all of them at once.
-		cases := []map[string]string{}
-		for _, w := range mqWorkers {
-			c := green()
-			c[w] = b
-			cases = append(cases, c)
-		}
-		all := green()
-		for w := range all {
-			all[w] = b
-		}
-		cases = append(cases, all)
-		for _, c := range cases {
-			name := ""
-			for _, w := range mqWorkers {
-				name += w + "=" + c[w] + "/"
-			}
-			t.Run(strings.TrimSuffix(name, "/"), func(t *testing.T) {
-				t.Parallel()
-				ok, out := run(t, c)
-				if ok {
-					t.Fatalf("CI result passes with %v:\n%s", c, out)
-				}
-				for job, res := range c {
-					if res != "success" && !strings.Contains(out, job+": "+res) {
-						t.Errorf("the failure does not name %s: %s:\n%s", job, res, out)
-					}
-				}
-			})
-		}
-	}
-	t.Run("unparseable needs", func(t *testing.T) {
-		t.Parallel()
-		if ok, out := ciShell(t, agg.Run, map[string]string{"RESULTS": "not json"}); ok {
-			t.Errorf("CI result passes on an unreadable needs document:\n%s", out)
-		}
-	})
-}
-
-// TestMergeQueueBudgetStaysOnTheGate: the five-minute budget measurement and
-// its merge-queue-slo-<attempt> artifact belong to the merge gate, whose
-// bindings the default-branch Merge queue SLO listener verifies.
-func TestMergeQueueBudgetStaysOnTheGate(t *testing.T) {
-	wf := loadMergeQueue(t)
-	var budget, upload bool
-	for _, s := range wf.Jobs["merge-gate"].Steps {
-		switch {
-		case s.Name == "Five-minute budget":
-			budget = s.If == "always()" && s.ContinueOnError == true &&
-				strings.Contains(s.Run, `schema:"merge-queue-slo/v1"`) && strings.Contains(s.Run, "${RUNNER_TEMP}/merge-queue-slo.json")
-		case strings.HasPrefix(s.Uses, "actions/upload-artifact@") && s.With["name"] == "merge-queue-slo-${{ github.run_attempt }}":
-			upload = s.If == "always()" && s.ContinueOnError == true && s.With["path"] == "${{ runner.temp }}/merge-queue-slo.json"
-		}
-	}
-	if !budget || !upload {
-		t.Errorf("merge-gate must measure the budget (%v) and upload merge-queue-slo-<attempt> (%v), both non-gating", budget, upload)
-	}
 }
 
 // TestCIRunGolangciGates: on a ci:run pull request ci.yml runs the same job
@@ -749,7 +522,7 @@ func TestEveryMergeGateCallerProvisionsGolangci(t *testing.T) {
 			}
 		}
 	}
-	if callers < 2 {
-		t.Fatalf("found %d merge-gate caller(s) in .github/workflows; want ci.yml's and merge-queue.yml's", callers)
+	if callers < 1 {
+		t.Fatalf("found %d merge-gate caller(s) in .github/workflows; want ci.yml's", callers)
 	}
 }

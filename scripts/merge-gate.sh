@@ -28,7 +28,7 @@
 #                 ~1100 files, more than one runner runs in 30 minutes). The
 #                 test phase keeps the Go and electron lanes; typecheck stays.
 #                 Only where that job runs: `CI result` requires it.
-#   --queue       the merge queue's tier (.github/workflows/merge-queue.yml),
+#   --queue       the merge queue's tier (the queue and its workflow were retired 2026-11-28),
 #                 whose budget is five minutes of wall time (owner, 2026-11-01):
 #                 vet is left to the release gate and golangci to the queue's
 #                 golangci (changed) job, which runs the same script beside

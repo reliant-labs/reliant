@@ -335,7 +335,7 @@ so it cannot disagree with a local run:
 | Event | Job | Runs |
 |---|---|---|
 | `pull_request` | `Merge gate` | `task ci:merge -- --base <the PR's base>`, then `task test:flake` and `task ci:repo-checks` |
-| push to `main`, nightly `schedule` (06:17 UTC), `workflow_dispatch` | `Release gate` | `task release:gate -- <sha>`, which records its verdict as a git note (`refs/notes/release-gate`) when the ref is `main`, then `task ci:repo-checks` |
+| `workflow_dispatch` (a push to `main` runs nothing: control-plane's main gate judges main on our runner and publishes `refs/notes/ci-full`) | `Release gate` | `task release:gate -- <sha>`, which records its verdict as a git note (`refs/notes/release-gate`) when the ref is `main`, then `task ci:repo-checks` |
 
 - **The lanes no gate covers** run beside them, selected by
   `scripts/ci-lanes.sh` (`task ci:lanes`): the renderer's release build and
@@ -348,7 +348,7 @@ so it cannot disagree with a local run:
   is the export of the control-plane commit its `SOURCE` declares, and that
   commit is on control-plane main) on `proto-vendor/controlplane/`. Off a pull
   request every lane runs, except the control-plane contract, which judges only
-  a push that changed what it checks. control-plane moving ahead is never a
+  a change to what it checks. control-plane moving ahead is never a
   failure here: `.github/workflows/cp-contract-drift.yml` keeps one
   `cp-contract:drift` issue open while main's copy lags. A change to CI itself (`ci.yml`, `.github/actions/`,
   `ci-lanes.sh`, `Taskfile.yml`) runs every lane.
@@ -391,9 +391,9 @@ so it cannot disagree with a local run:
   `-short` (`task test -- ./internal/<pkg>/...`), or run the whole gate on a
   commit: `task release:gate -- <sha>` (`RG_ONLY=test-go,integration` for a
   subset, never recorded), or `gh workflow run ci.yml --ref <branch>`.
-- **A red main is surfaced.** `gate-health.yml` audits main's newest CI run
-  after every run on main, and keeps one issue labelled `ci:main-red` open while
-  it is red. It also fails unless that run's `Release gate` job ran and passed.
+- **A red main is surfaced** by control-plane: its main gate publishes main's
+  verdict on `refs/notes/ci-full`, and a red one opens a `main-red: reliant`
+  issue there. `gate-health.yml` here only audits ci.yml's jobs for one gone dark.
 - **license-gate and Pin Drift** (`task licenses`, `task pin:drift`,
   `task pin:ancestry`) run on a PR only when it touches a dependency manifest,
   a lockfile, the pin or their own scripts; on main, always.

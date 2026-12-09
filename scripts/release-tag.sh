@@ -119,7 +119,7 @@ while [[ $# -gt 0 ]]; do
             echo "  --rc                 With --commit: the commit heads an RC branch (release/vX.Y.Z-rc.N): main,"
             echo "                       the train's pin commit, then any fix commits. The version and notes are"
             echo "                       the RC commit's (main must carry the same version); its gate is its"
-            echo "                       green release-gate record, else that commit's 'Release gate' job"
+            echo "                       green release-gate record"
             echo "  --hotfix             With --rc --commit and vX.Y.Z: the RC branch is rc-train's hotfix of the"
             echo "                       commit prod runs. The version is the RC head's (its bump and notes are"
             echo "                       on it), not main's, and must be above every final tag it contains; its"
@@ -378,23 +378,17 @@ elif [[ -n "$RC_BRANCH" ]]; then
     # An RC commit's gate is its release-gate record: the RC train runs the gate on its own
     # machine and publishes the record as the commit's note (control-plane
     # scripts/rc/rl-gate.sh, owner 2026-11-02), the same record a main commit gets. The
-    # train's fallback dispatches ci.yml at the RC branch, which publishes a record only
-    # on main, so that verdict is the run's "Release gate" job.
+    # record is the only verdict: nothing reads a GitHub Actions run (ci.yml no longer
+    # runs the release tier on main, and the train no longer dispatches it).
     echo -e "${YELLOW}🔎 Checking the release gate for ${RELEASE_COMMIT:0:9} (--rc)...${NC}"
     set +e
     "$(dirname "$0")/release-gate.sh" check "$RELEASE_COMMIT"
     GATE_RC=$?
     set -e
     if [[ "$GATE_RC" != 0 ]]; then
-        echo -e "${YELLOW}🔎 No green release-gate record; checking the Release gate job on Actions...${NC}"
-        GATE=$(gh run list -R reliant-labs/reliant --workflow ci.yml --commit "$RELEASE_COMMIT" --limit 20 \
-            --json databaseId,event --jq '[.[] | select(.event == "workflow_dispatch" or .event == "push")] | sort_by(.databaseId) | last | .databaseId // empty' 2>/dev/null || true)
-        JOB=""
-        [[ -z "$GATE" ]] || JOB=$(gh run view "$GATE" -R reliant-labs/reliant --json jobs --jq '[.jobs[] | select(.name == "Release gate")][0].conclusion // empty' 2>/dev/null || true)
-        if [[ "$JOB" != "success" ]]; then
-            echo -e "${RED}✖ REFUSING TO TAG: ${RELEASE_COMMIT:0:9} has no green release-gate record, and its Release gate job is '${JOB:-absent}' (run ${GATE:-none})${NC}" >&2
-            exit 1
-        fi
+        echo -e "${RED}✖ REFUSING TO TAG: ${RELEASE_COMMIT:0:9} has no green release-gate record${NC}" >&2
+        echo -e "${YELLOW}  The RC train's set gate publishes it (control-plane scripts/rc/rl-gate.sh, refs/notes/release-gate).${NC}" >&2
+        exit 1
     fi
 else
     echo -e "${YELLOW}🔎 Checking the release gate for ${RELEASE_COMMIT:0:9}...${NC}"

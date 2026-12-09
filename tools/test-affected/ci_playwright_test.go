@@ -373,10 +373,10 @@ func requireShellTools(t *testing.T) {
 // `cancelled` when one is cancelled, so the contract is on that one result:
 //
 //   - the release record is written only on `success` (a skipped Playwright on
-//     a push is a broken `if:`, never a pass);
+//     a dispatch is a broken `if:`, never a pass);
 //   - `CI result` fails on `failure`/`cancelled`; `skipped` is accepted only
 //     where a path-selected lane may legitimately not run (a pull request),
-//     never on a push, where every lane runs.
+//     never on a dispatch, where every lane runs.
 func TestPlaywrightFailsClosedInAggregation(t *testing.T) {
 	requireShellTools(t)
 	wf := loadCIWorkflow(t)
@@ -429,9 +429,9 @@ func TestPlaywrightFailsClosedInAggregation(t *testing.T) {
 		_, gate := wf.job(t, "ci-result").step(t, "ci-result", "Every job that ran passed")
 		needs := wf.job(t, "ci-result").needs()
 
-		// push: every lane runs; only the merge-tier jobs and the contract
+		// dispatch: every lane runs; only the merge-tier jobs and the contract
 		// check may be skipped.
-		push := func(t *testing.T, playwright string) bool {
+		dispatch := func(t *testing.T, playwright string) bool {
 			t.Helper()
 			r := map[string]string{}
 			for _, n := range needs {
@@ -439,7 +439,7 @@ func TestPlaywrightFailsClosedInAggregation(t *testing.T) {
 			}
 			r["merge-gate"], r["golangci"], r["cp-contract"] = "skipped", "skipped", "skipped"
 			r["playwright"] = playwright
-			ok, _ := ciShell(t, gate.Run, map[string]string{"RESULTS": needsJSON(r), "EVENT_NAME": "push", "CI_RUN": "false"})
+			ok, _ := ciShell(t, gate.Run, map[string]string{"RESULTS": needsJSON(r), "EVENT_NAME": "workflow_dispatch", "CI_RUN": "false"})
 			return ok
 		}
 		// pull_request: the merge gate runs, and a lane the change does not
@@ -456,17 +456,17 @@ func TestPlaywrightFailsClosedInAggregation(t *testing.T) {
 			return ok
 		}
 
-		if !push(t, "success") {
-			t.Fatal("harness: ci-result fails on a push with every lane green, so the cases below prove nothing")
+		if !dispatch(t, "success") {
+			t.Fatal("harness: ci-result fails on a dispatch with every lane green, so the cases below prove nothing")
 		}
 		if !pr(t, "true", "success") {
 			t.Fatal("harness: ci-result fails on a ci:run PR with Playwright green, so the cases below prove nothing")
 		}
 		for _, bad := range []string{"failure", "cancelled", "skipped"} {
-			t.Run("push/"+bad, func(t *testing.T) {
+			t.Run("dispatch/"+bad, func(t *testing.T) {
 				t.Parallel()
-				if push(t, bad) {
-					t.Errorf("CI result passes a push whose playwright result is %q", bad)
+				if dispatch(t, bad) {
+					t.Errorf("CI result passes a dispatch whose playwright result is %q", bad)
 				}
 			})
 		}

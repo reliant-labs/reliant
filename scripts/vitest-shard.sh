@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# vitest-shard.sh — one leg of the merge queue's `vitest` job
-# (.github/workflows/merge-queue.yml): vitest's shard i of n over the vitest
+# vitest-shard.sh — one leg of a sharded vitest job (the merge queue's, until
+# the queue was retired 2026-11-28): vitest's shard i of n over the vitest
 # files the merge gate's plan selects. The gate beside it
 # (`merge-gate.sh --queue --skip-vitest`) runs everything else.
 #

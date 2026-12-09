@@ -11,8 +11,8 @@ import (
 )
 
 // TestSetupRipgrepOnSelfHostedRunners runs the setup action's Install ripgrep
-// step as each kind of runner sees it. merge-queue.yml runs the merge group on
-// the cicd self-hosted runners, which have no sudo and a read-only /usr: there
+// step as each kind of runner sees it. The cicd self-hosted runners (the
+// retired merge queue's) have no sudo and a read-only /usr: there
 // the step must never call sudo and must leave the pinned rg on PATH. A
 // GitHub-hosted runner keeps the sudo install into /usr/local/bin.
 // TestSetupInstallsCachedTools covers the download and cache paths.

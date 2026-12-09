@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# gate.sh — the Reliant merge queue's gate for reliant (`task gate`): today's
-# main push suite (.github/workflows/ci.yml on a push to main) as one command,
+# gate.sh — the Reliant merge queue's gate for reliant (`task gate`): ci.yml's
+# release tier (.github/workflows/ci.yml on a dispatch) as one command,
 # on one machine. .reliant/pipeline.yaml names it as the gate's test stage.
 #
 #   scripts/gate.sh             every lane below, concurrently, one table
 #
-# THE LANES, each what main's CI runs on a push:
+# THE LANES, each what ci.yml's release tier runs:
 #
 #   static   release gate part static: npm, generate, docs, build, webbuild
 #            (the web bundle: lint, production build, verify-bundle),

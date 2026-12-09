@@ -213,10 +213,13 @@ for a hotfix that cannot wait or a gate failure that reproduces identically on
 `main`, which posts `WAIVED: <reason>` on the commit and comments on the PR.
 
 CI (`.github/workflows/ci.yml`) runs the same two gates as thin wrappers:
-`task ci:merge` on every PR, `task release:gate` on every push to main and
-nightly, plus the lanes neither covers (the renderer's release build,
+`task ci:merge` on a PR labelled `ci:run`, `task release:gate` on a manual
+dispatch, plus the lanes neither covers (the renderer's release build,
 Playwright, the electron package, the vendored control-plane contract). It is
-a second signal on the same commands, never a different opinion.
+a second signal on the same commands, never a different opinion. Each push to
+main is judged by the maintainers' main gate, which runs the release gate on
+their own runner and publishes the verdict as a git note on
+`refs/notes/ci-full`.
 
 ## Additional Docs
 

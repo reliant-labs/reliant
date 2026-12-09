@@ -7,9 +7,9 @@
 # that reports a block on its first line (forge #1930's nestif grew a block by
 # its inner lines) is missed line by line, and main is lint-clean (the release
 # gate's whole-module lint holds it there), so a changed file carries no
-# backlog. The merge queue's `golangci (changed)` job runs it
-# (.github/workflows/merge-queue.yml), beside `CI result`, which fails unless it
-# passed (owner, 2026-11-08: main went red three times in a day on staticcheck
+# backlog. ci.yml's `golangci (changed)` job runs it on a ci:run pull request
+# (once the merge queue's, retired 2026-11-28), beside `CI result`, which fails
+# unless it passed (owner, 2026-11-08: main went red three times in a day on staticcheck
 # and gosec findings that only the release gate's whole-module lint saw).
 #
 # What it lints: every directory holding a changed .go file that is still a

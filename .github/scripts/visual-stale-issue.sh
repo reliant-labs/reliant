@@ -9,7 +9,7 @@
 # are the run's artifact) goes on the newest `visual:stale` issue in ANY
 # state, reopened if it is closed, and on a new one only when none exists.
 # Pass: that issue is closed. The label is the key, never the title; one issue
-# keeps every episode in one thread, as main-red-issue.sh does for CI.
+# keeps every episode in one thread.
 set -euo pipefail
 
 label="visual:stale"

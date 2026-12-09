@@ -36,7 +36,7 @@ func TestReleaseTagSelectsTheReleaseCommit(t *testing.T) {
 	// after release-tag.sh's first never-backwards check and before it takes the lock.
 	writeFile(t, filepath.Join(scripts, "release-gate.sh"),
 		"#!/usr/bin/env bash\necho \"$2\" >> \""+gateLog+"\"\n"+
-			"[ -z \"${RACE_TAG:-}\" ] || git push -q origin \"$RACE_SHA:refs/tags/$RACE_TAG\"\nexit 0\n", 0o755)
+			"[ -z \"${RACE_TAG:-}\" ] || git push -q origin \"$RACE_SHA:refs/tags/$RACE_TAG\"\nexit \"${GATE_EXIT:-0}\"\n", 0o755)
 
 	gitEnv := append(os.Environ(), "GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_NOSYSTEM=1",
 		"GIT_AUTHOR_NAME=t", "GIT_AUTHOR_EMAIL=t@t", "GIT_COMMITTER_NAME=t", "GIT_COMMITTER_EMAIL=t@t")
@@ -163,6 +163,25 @@ func TestReleaseTagSelectsTheReleaseCommit(t *testing.T) {
 		{"--commit refuses a main commit without the bump", []string{"--commit", m1}, "", "does not contain the version bump"},
 		{"--commit refuses the RC head without --rc", []string{"--commit", rcGood}, "", "does not contain the version bump"},
 	})
+
+	// A red (or missing) release-gate record refuses an RC head: the record is the only
+	// verdict, and no GitHub Actions run is consulted in its place. A gh on PATH that
+	// records every call proves nothing asked Actions.
+	ghLog := filepath.Join(t.TempDir(), "gh.log")
+	ghBin := t.TempDir()
+	writeFile(t, filepath.Join(ghBin, "gh"), "#!/usr/bin/env bash\necho \"$*\" >> \""+ghLog+"\"\necho success\n", 0o755)
+	_ = os.Remove(gateLog)
+	red := exec.Command("bash", filepath.Join(scripts, "release-tag.sh"), "--dry-run", "--rc", "--commit", rcGood)
+	red.Dir = dir
+	red.Env = append(append([]string{}, gitEnv...), "GATE_EXIT=1", "PATH="+ghBin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	if out, err := red.CombinedOutput(); err == nil {
+		t.Errorf("--rc with a red release-gate record: release-tag.sh succeeded, want a refusal\n%s", out)
+	} else if !strings.Contains(string(out), "has no green release-gate record") {
+		t.Errorf("--rc with a red release-gate record: refusal does not name the record\n%s", out)
+	}
+	if calls, _ := os.ReadFile(ghLog); len(calls) > 0 {
+		t.Errorf("--rc with a red release-gate record asked gh (GitHub Actions) for a verdict:\n%s", calls)
+	}
 
 	// main carrying the Go SDK replace (reliant#2824): a tag of such a commit is a
 	// release `go install` refuses, so neither the default nor the --commit path tags

@@ -37,7 +37,7 @@ Every log — backend, browser console, Electron — is under `.forge/logs/dev/`
 
 ## Landing a PR
 
-Shared rules (open the PR non-draft and stop, never merge/label/release, GitHub identity as the bot, flaky = delete, `run_in_background` never `nohup`) are in the project root `reliant.md`. reliant's PR is landed by control-plane's `pr` workflow (`scripts/pr/check.sh` on the head merged onto main, review, fixer, bot squash-merge); `rc-train` releases, `release:asap` ships sooner. The full suite runs on main after the merge and gates the release. Detail, labels and the two local gates (`task ci:merge`, `task release:gate`): `dev-docs/merge-and-release-gates.md`.
+Shared rules (open the PR non-draft and stop, never merge/label/release, GitHub identity as the bot, flaky = delete, `run_in_background` never `nohup`) are in the project root `reliant.md`. reliant's PR is landed by control-plane's `pr` workflow (`scripts/pr/check.sh` on the head merged onto main, review, fixer, bot squash-merge); `rc-train` releases, `release:asap` ships sooner. After the merge, control-plane's main gate runs the full suite on our runner (cicd) and publishes main's verdict on `refs/notes/ci-full`; it gates the release (GitHub Actions no longer runs it on a push). Detail, labels and the two local gates (`task ci:merge`, `task release:gate`): `dev-docs/merge-and-release-gates.md`.
 
 ## Forge: always the newest
 

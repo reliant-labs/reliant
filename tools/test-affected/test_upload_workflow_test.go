@@ -11,13 +11,11 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-// The Tests view's uploads (no gate had ever uploaded a run): main's runs from
-// ci.yml's test-upload job, and the merge gate's from the default-branch
-// listener test-upload-merge-queue.yml. Both reach the control plane through
+// The Tests view's uploads (no gate had ever uploaded a run): a dispatch's runs
+// on main from ci.yml's test-upload job. It reaches the control plane through
 // scripts/test-upload.sh, which always asks forge to upload and lets forge find
 // the credential (FORGE_CONTROL_PLANE_TOKEN, else the job's GitHub Actions
-// OIDC identity). These pin where id-token may be held: by main's code only,
-// never by the merge group's candidate (TestMergeQueueHasNoWriteCredential).
+// OIDC identity). These pin where id-token may be held: by main's code only.
 
 type uploadWorkflow struct {
 	On          map[string]any `yaml:"on"`
@@ -54,114 +52,9 @@ func noLocalActions(t *testing.T, where string, steps []mqStep) {
 	}
 }
 
-// TestMergeQueueTestUploadRunsMainsCode: the merge gate keeps its recorded run
-// as an artifact, and a workflow_run listener (the default branch's copy) on
-// main's checkout uploads it, holding id-token where the candidate never does.
-func TestMergeQueueTestUploadRunsMainsCode(t *testing.T) {
-	// The producer: the merge gate keeps .forge/tests/runs, pass or fail, under
-	// the name the listener downloads.
-	gate := loadMergeQueue(t).Jobs["merge-gate"]
-	if gate == nil {
-		t.Fatal("merge-queue.yml has no merge-gate job")
-	}
-	var kept bool
-	for _, s := range gate.Steps {
-		if !strings.HasPrefix(s.Uses, "actions/upload-artifact@") || s.With["name"] != "merge-gate-test-runs-${{ github.run_attempt }}" {
-			continue
-		}
-		kept = true
-		if s.With["path"] != ".forge/tests/runs" || s.With["include-hidden-files"] != true || s.If != "${{ !cancelled() }}" {
-			t.Errorf("the merge gate's test-run artifact step = if %q with %v; want .forge/tests/runs, include-hidden-files, if !cancelled()", s.If, s.With)
-		}
-	}
-	if !kept {
-		t.Error("the merge gate does not keep its recorded test run as merge-gate-test-runs-<attempt>")
-	}
-
-	rel := ".github/workflows/test-upload-merge-queue.yml"
-	wf := loadUploadWorkflow(t, rel)
-	run, ok := wf.On["workflow_run"].(map[string]any)
-	if !ok || len(wf.On) != 1 {
-		t.Fatalf("%s must be a workflow_run listener alone (the default branch's copy runs), on %v", rel, wf.On)
-	}
-	if !reflect.DeepEqual(run["workflows"], []any{"Merge queue"}) {
-		t.Errorf("%s listens to %v, want [Merge queue]", rel, run["workflows"])
-	}
-	if p, ok := wf.Permissions.(map[string]any); !ok || len(p) != 0 {
-		t.Errorf("%s workflow permissions %v, want {}", rel, wf.Permissions)
-	}
-	if len(wf.Jobs) != 1 {
-		t.Fatalf("%s has jobs %v, want the one upload job", rel, sortedKeys(wf.Jobs))
-	}
-	for id, j := range wf.Jobs {
-		if j.Name != "Upload the merge gate's test results" {
-			t.Errorf("job %s is named %q", id, j.Name)
-		}
-		if !strings.Contains(j.If, "github.event.workflow_run.event == 'merge_group'") || !strings.Contains(j.If, "github.repository == 'reliant-labs/reliant'") {
-			t.Errorf("job %s if=%q: it must run only for this repository's merge groups", id, j.If)
-		}
-		if j.ContinueOnError != true {
-			t.Errorf("job %s must be continue-on-error: an upload never decides anything", id)
-		}
-		if j.Environment != nil {
-			t.Errorf("job %s uses environment %v: OIDC needs none", id, j.Environment)
-		}
-		want := map[string]string{"actions": "read", "contents": "read", "id-token": "write"}
-		if !reflect.DeepEqual(j.Permissions, want) {
-			t.Errorf("job %s permissions %v, want exactly %v", id, j.Permissions, want)
-		}
-		noLocalActions(t, rel+" job "+id, j.Steps)
-		var checkedOut, downloaded, checked, uploaded bool
-		for _, s := range j.Steps {
-			switch {
-			case strings.TrimSpace(s.Run) == "scripts/test-artifact-check.sh .forge/tests/runs":
-				// main's check of the candidate's artifact, after the download and
-				// before the upload, which runs only when it passed.
-				if !downloaded || uploaded {
-					t.Errorf("job %s checks the artifact before its download or after its upload", id)
-				}
-				if s.ID != "artifact" || s.ContinueOnError != nil {
-					t.Errorf("job %s artifact check has id %q, continue-on-error %v; want id artifact and a failure that stops the upload", id, s.ID, s.ContinueOnError)
-				}
-				checked = true
-				continue
-			case strings.HasPrefix(s.Uses, "actions/checkout@"):
-				checkedOut = true
-				if ref, ok := s.With["ref"]; ok {
-					t.Errorf("job %s checks out ref %v: it must run main's code, never the group's", id, ref)
-				}
-				if s.With["persist-credentials"] != false {
-					t.Errorf("job %s checkout persists its credential", id)
-				}
-			case strings.HasPrefix(s.Uses, "actions/download-artifact@"):
-				downloaded = true
-				if s.With["name"] != "merge-gate-test-runs-${{ github.event.workflow_run.run_attempt }}" ||
-					s.With["path"] != ".forge/tests/runs" || s.With["run-id"] != "${{ github.event.workflow_run.id }}" {
-					t.Errorf("job %s downloads %v; want the producing run's merge-gate-test-runs-<attempt> into .forge/tests/runs", id, s.With)
-				}
-			case strings.Contains(s.Run, "scripts/test-upload.sh"):
-				uploaded = true
-				if !checked || s.If != "${{ steps.artifact.outcome == 'success' }}" {
-					t.Errorf("job %s uploads (if %q) without the artifact check passing first", id, s.If)
-				}
-				if strings.TrimSpace(s.Run) != `scripts/test-upload.sh "${HEAD_SHA}"` || s.Env["HEAD_SHA"] != "${{ github.event.workflow_run.head_sha }}" {
-					t.Errorf("job %s upload step runs %q with %v; want main's scripts/test-upload.sh on the event's head sha", id, s.Run, s.Env)
-				}
-			}
-			// The artifact is data: no other step may execute anything under it.
-			if strings.Contains(s.Run, ".forge/tests/runs") {
-				t.Errorf("job %s step %q touches the artifact in a shell; it is data for main's check and forge alone", id, s.Name)
-			}
-		}
-		if !checkedOut || !downloaded || !checked || !uploaded {
-			t.Errorf("job %s: checkout=%v download=%v check=%v upload=%v, want all four", id, checkedOut, downloaded, checked, uploaded)
-		}
-	}
-}
-
 // TestMainTestUploadHoldsOIDC: ci.yml's upload of main's runs holds id-token
 // and uploads with forge's OIDC exchange alone (no token passed to the step),
-// and only a push to main of this repository reaches it.
+// and only a dispatch on main of this repository reaches it.
 func TestMainTestUploadHoldsOIDC(t *testing.T) {
 	rel := ".github/workflows/ci.yml"
 	j := loadUploadWorkflow(t, rel).Jobs["test-upload"]
@@ -172,7 +65,7 @@ func TestMainTestUploadHoldsOIDC(t *testing.T) {
 	if !reflect.DeepEqual(j.Permissions, want) {
 		t.Errorf("test-upload permissions %v, want exactly %v", j.Permissions, want)
 	}
-	for _, clause := range []string{"github.event_name == 'push'", "github.ref == 'refs/heads/main'", "github.repository == 'reliant-labs/reliant'"} {
+	for _, clause := range []string{"github.event_name == 'workflow_dispatch'", "github.ref == 'refs/heads/main'", "github.repository == 'reliant-labs/reliant'"} {
 		if !strings.Contains(j.If, clause) {
 			t.Errorf("test-upload if=%q lacks %q: id-token is for main's own code", j.If, clause)
 		}
@@ -275,94 +168,21 @@ func TestTestUploadScriptAlwaysAsksToUpload(t *testing.T) {
 	}
 }
 
-// TestTestArtifactCheckRefusesEscapes runs scripts/test-artifact-check.sh on
-// hostile copies of a merge-gate artifact. The candidate writes that artifact
-// and the uploading job holds id-token, so a capture.json path outside its lane
-// (or a symlink) would have forge read and upload the job's environment. Each
-// is refused, the runs dir is deleted, and the sentinel planted outside it is
-// never copied in; a normal artifact passes untouched.
-func TestTestArtifactCheckRefusesEscapes(t *testing.T) {
-	requireShellTools(t)
-	script := readRepo(t, "scripts/test-artifact-check.sh")
-	const sentinel = "SENTINEL-OIDC-REQUEST-TOKEN"
-	const okCapture = `{"schema":"forge.test.lane/v1","lane":"short","results_file":"results.json","coverage":[{"path":"cover.out","format":"go-profile"},{"path":"covdata/","format":"go-covdata"}]}`
-	cases := []struct {
-		name    string
-		capture string
-		tweak   func(t *testing.T, lane, outside string)
-		refused bool
-	}{
-		{name: "normal artifact", capture: okCapture},
-		{name: "no paths at all", capture: `{"schema":"forge.test.lane/v1","lane":"short","coverage":[]}`},
-		{name: "results_file traversal", capture: `{"lane":"short","results_file":"../../../outside/secret"}`, refused: true},
-		{name: "coverage traversal", capture: `{"lane":"short","coverage":[{"path":"a/../../../outside/secret","format":"lcov"}]}`, refused: true},
-		{name: "absolute results_file", capture: `{"lane":"short","results_file":"/proc/self/environ"}`, refused: true},
-		{name: "dot segment", capture: `{"lane":"short","results_file":"./results.json"}`, refused: true},
-		{name: "newline in path", capture: `{"lane":"short","results_file":"ok\n../../x"}`, refused: true},
-		{name: "non-string path", capture: `{"lane":"short","results_file":{"p":1}}`, refused: true},
-		{name: "coverage not a list", capture: `{"lane":"short","coverage":"../x"}`, refused: true},
-		{name: "malformed capture.json", capture: `{"lane":`, refused: true},
-		{name: "symlink in a lane", capture: okCapture, refused: true, tweak: func(t *testing.T, lane, outside string) {
-			if err := os.Symlink(filepath.Join(outside, "secret"), filepath.Join(lane, "results.json")); err != nil {
-				t.Fatal(err)
-			}
-		}},
-		{name: "malformed run.json", capture: okCapture, refused: true, tweak: func(t *testing.T, lane, _ string) {
-			if err := os.WriteFile(filepath.Join(filepath.Dir(lane), "run.json"), []byte("not json"), 0o600); err != nil {
-				t.Fatal(err)
-			}
-		}},
+// ciShellIn is ciShell run from dir.
+func ciShellIn(t *testing.T, dir, script string, env map[string]string) (bool, string) {
+	t.Helper()
+	cmd := exec.Command("bash", "-c", script)
+	cmd.Dir = dir
+	cmd.Env = os.Environ()
+	for k, v := range env {
+		cmd.Env = append(cmd.Env, k+"="+v)
 	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			dir := t.TempDir()
-			outside := filepath.Join(dir, "outside")
-			runs := filepath.Join(dir, "repo", ".forge", "tests", "runs")
-			lane := filepath.Join(runs, "01RUN", "short")
-			for _, d := range []string{outside, filepath.Join(lane, "covdata"), filepath.Join(dir, "repo", "scripts")} {
-				if err := os.MkdirAll(d, 0o755); err != nil {
-					t.Fatal(err)
-				}
-			}
-			writeExec(t, filepath.Join(dir, "repo", "scripts", "test-artifact-check.sh"), string(script))
-			files := map[string]string{
-				filepath.Join(outside, "secret"):         sentinel,
-				filepath.Join(runs, "01RUN", "run.json"): `{"schema":"forge.test.run/v1","id":"01RUN","lanes":["short"]}`,
-				filepath.Join(lane, "capture.json"):      tc.capture,
-			}
-			for p, body := range files {
-				if err := os.WriteFile(p, []byte(body), 0o600); err != nil {
-					t.Fatal(err)
-				}
-			}
-			if tc.tweak != nil {
-				tc.tweak(t, lane, outside)
-			}
-			ok, out := ciShellIn(t, filepath.Join(dir, "repo"), "scripts/test-artifact-check.sh .forge/tests/runs", map[string]string{"GITHUB_ACTIONS": "true"})
-			_, statErr := os.Lstat(runs)
-			if strings.Contains(out, sentinel) {
-				t.Errorf("the check printed the outside file's bytes:\n%s", out)
-			}
-			if tc.refused {
-				if ok || !strings.Contains(out, "::warning title=Test results refused::") || statErr == nil {
-					t.Errorf("want refused (exit 1, a warning, the runs dir deleted); ok=%v runs-dir-err=%v:\n%s", ok, statErr, out)
-				}
-			} else if !ok || statErr != nil || strings.Contains(out, "::warning") {
-				t.Errorf("want accepted, untouched and silent; ok=%v runs-dir-err=%v:\n%s", ok, statErr, out)
-			}
-			if b, err := os.ReadFile(filepath.Join(outside, "secret")); err != nil || string(b) != sentinel {
-				t.Errorf("the outside file changed: %q %v", b, err)
-			}
-		})
+	out, err := cmd.CombinedOutput()
+	if err == nil {
+		return true, string(out)
 	}
-
-	// No artifact at all (a gate that recorded nothing): nothing to check.
-	dir := t.TempDir()
-	if err := os.MkdirAll(filepath.Join(dir, "scripts"), 0o755); err != nil {
-		t.Fatal(err)
+	if _, ok := err.(*exec.ExitError); !ok {
+		t.Fatalf("run step script: %v", err)
 	}
-	writeExec(t, filepath.Join(dir, "scripts", "test-artifact-check.sh"), string(script))
-	if ok, out := ciShellIn(t, dir, "scripts/test-artifact-check.sh .forge/tests/runs", nil); !ok {
-		t.Errorf("no artifact: want exit 0:\n%s", out)
-	}
+	return false, string(out)
 }

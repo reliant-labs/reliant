@@ -8,7 +8,7 @@ export const BAD_CONCLUSIONS = new Set(["failure", "cancelled", "timed_out", "sk
  * The consecutive bad streak of one job, counted from its newest result.
  *
  * results: [{ conclusion, event }], newest first. `event` is the run's
- * triggering event (`pull_request`, `push`, `schedule`, ...).
+ * triggering event (`pull_request`, `workflow_dispatch`, ...).
  *
  * A single success anywhere clears the streak: one green run proves the gate
  * can still pass, which is the property being monitored.
@@ -19,9 +19,9 @@ export const BAD_CONCLUSIONS = new Set(["failure", "cancelled", "timed_out", "sk
  * selection working as designed, not a gate going dark, and skips neither
  * extend nor clear the streak. A job that should have run and did not is
  * caught elsewhere: ci.yml's `CI result` fails a run whose tier gate did not
- * run, or (off a pull request) any lane that was skipped, and
- * check-main-health.mjs fails main when its newest run has no green release
- * gate.
+ * run, or (off a pull request) any lane that was skipped. Whether main is
+ * green is not this repository's question: control-plane's main gate judges
+ * it (refs/notes/ci-full).
  */
 export function badStreak(results) {
   let streak = 0;
@@ -31,24 +31,4 @@ export function badStreak(results) {
     streak++;
   }
   return streak;
-}
-
-/**
- * Why a run's required job did not pass, or [] when it did.
- *
- * ci.yml runs the whole suite on main as ONE job, "Release gate" (`task
- * release:gate`). Main is green only when that job is present and succeeded:
- * a run without it is the release tier not running, which must not read as
- * green because every other job passed.
- *
- * jobs: [{ name, conclusion }] of one run.
- */
-export function requiredJobProblems(jobs, name) {
-  const matching = jobs.filter((job) => job.name === name);
-  if (matching.length === 0) {
-    return [`it has no \`${name}\` job: the tier did not run`];
-  }
-  return matching
-    .filter((job) => job.conclusion !== "success")
-    .map((job) => `\`${name}\` concluded \`${job.conclusion ?? "nothing"}\``);
 }

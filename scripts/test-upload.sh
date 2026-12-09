@@ -4,14 +4,10 @@
 #
 #   scripts/test-upload.sh <sha>
 #
-# Two callers, each with the recorded runs already in .forge/tests/runs/:
-#   - ci.yml's test-upload job, on main, after the release gate's parts: their
-#     lanes (unit, frontend, integration, e2e; scripts/test-capture.sh) were
-#     recorded in each part's private checkout and handed over as artifacts.
-#   - test-upload-merge-queue.yml, after a merge group's `Merge queue` run: the
-#     merge gate's one run (lanes short and web-affected, scripts/merge-gate.sh),
-#     kept as an artifact. That workflow runs main's copy of this script, never
-#     the group's.
+# The caller has the recorded runs already in .forge/tests/runs/: ci.yml's
+# test-upload job, on a dispatch on main, after the release gate's parts:
+# their lanes (unit, frontend, integration, e2e; scripts/test-capture.sh) were
+# recorded in each part's private checkout and handed over as artifacts.
 # The Tests pages of the reliant project then show their results, coverage
 # and flaky tests (Tests D3b).
 #
@@ -19,8 +15,8 @@
 # forge pick the credential: FORGE_CONTROL_PLANE_TOKEN when set, else the job's
 # GitHub Actions OIDC identity (the job needs `permissions: id-token: write`,
 # which sets ACTIONS_ID_TOKEN_REQUEST_URL), which the control plane exchanges
-# for a short-lived `tests:write` token. Both callers pass no token: they
-# upload with OIDC alone. (The `tests-upload` environment still holds a
+# for a short-lived `tests:write` token. The caller passes no token: it
+# uploads with OIDC alone. (The `tests-upload` environment still holds a
 # `tests:write` token; passing it to the upload step again is the rollback.)
 # When neither works, forge says why in one line on stderr.
 #

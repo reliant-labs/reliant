@@ -54,9 +54,9 @@ func TestReleaseGateLintCacheAndTimeout(t *testing.T) {
 			}
 		case strings.HasPrefix(step.Uses, "actions/cache/save@"):
 			saves++
-			const condition = "${{ !cancelled() && matrix.part == 'lint' && github.event_name == 'push' && github.ref == 'refs/heads/main' }}"
+			const condition = "${{ !cancelled() && matrix.part == 'lint' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' }}"
 			if step.If != condition {
-				t.Errorf("lint cache saves must be lint-only main pushes, even on failure: got %q", step.If)
+				t.Errorf("lint cache saves must be lint-only dispatches on main, even on failure: got %q", step.If)
 			}
 		default:
 			t.Errorf("unexpected lint cache action %q", step.Uses)

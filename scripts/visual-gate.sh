@@ -5,15 +5,10 @@
 #
 #   scripts/visual-gate.sh [--summary <file.md>]
 #
-# Who runs it:
-#   - the merge queue's `visual` job (.github/workflows/merge-queue.yml), on the
-#     merge group's own commit, when scripts/ci-lanes.sh says the group reaches
-#     the lane (visual=true). The queue tests main plus the entries ahead, so a
-#     baseline captured on a stale base, or a UI change pushed after the
-#     capture, fails on the PR that causes it, before it lands.
-#   - visual-nightly.yml, on main every night: the backstop for whatever moves
-#     a surface from outside the lane's paths. It keeps the `visual:stale`
-#     issue (.github/scripts/visual-stale-issue.sh).
+# Who runs it: visual-nightly.yml, on main every night. It keeps the
+# `visual:stale` issue (.github/scripts/visual-stale-issue.sh). (The merge
+# queue's `visual` job ran it before the merge until the queue was retired,
+# 2026-11-28.)
 #
 # It installs frontends/web (frozen, skipped when node_modules is newer than
 # the lockfile), pulls the pinned Playwright image while it runs

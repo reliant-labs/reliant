@@ -8,67 +8,50 @@ name: CI
 # reviewed. pr-review (control-plane docs/pr-pipeline.md) reads the diff, not
 # CI results, and a pull request is pushed about twice before it merges.
 #
-#   pull_request                      nothing heavy: "CI result", green in
-#                                     about a minute, which is what lets GitHub
-#                                     enqueue the PR once pr-review passes it.
-#                                     The review itself is the separate
-#                                     "Reliant review" check (reliant-review.yml),
-#                                     which the ruleset also requires
-#   merge_group                       NOT HERE: merge-queue.yml, one gate job,
-#                                     `task ci:merge -- --queue`, five-minute
-#                                     budget (owner, 2026-11-01), and beside
-#                                     it `task ci:golangci` (owner, 2026-11-08)
-#   push to main, schedule, dispatch  task release:gate  the whole suite plus
-#                                     every lane, recorded per sha; never
-#                                     blocks a merge, gates every release
+#   pull_request        nothing heavy: "CI result", green in about a minute.
+#                       The review itself is the separate "Reliant review"
+#                       check (reliant-review.yml). The PR is landed by
+#                       control-plane's `pr` workflow (scripts/pr/check.sh on
+#                       the head merged onto main), not by a merge queue (the
+#                       queue was retired 2026-11-28).
+#   workflow_dispatch   task release:gate  the whole suite plus every lane,
+#                       by hand: a release-gate record for a commit, published
+#                       as its note on main.
+#
+# MAIN IS NOT JUDGED HERE. A push to main runs nothing in this workflow, and
+# there is no nightly: control-plane's main gate runs reliant's release gate on
+# our own runner (control-plane scripts/main-gate/main-gate.sh, which runs
+# scripts/rc/rl-gate.sh) on every push to main and publishes the verdict as a
+# ci-full-note/v1 note on refs/notes/ci-full. An RC set's gate runs there too
+# (rc-train, lane rl-gate) and publishes refs/notes/release-gate, the record
+# `task release:tag --rc` reads. Neither reads a run of this workflow.
 #
 # A pull request labelled `ci:run` gets the merge tier (the merge gate and
 # golangci on the changed packages) and the lanes its paths reach, read on the
 # next push (see `pull_request:` for why not on `labeled`).
 #
-# A red main does not block merges: pipeline-health files a fix
-# (`pipeline:slo`), and `task release:tag` refuses a sha without a green
-# release-gate record, so it is fixed before the next release. The release
-# gate here records its verdict as a git note (refs/notes/release-gate), the
-# same record a local `task release:gate` writes, so `task release:tag`
-# accepts a green from either.
-#
 # Beside the gates run the lanes neither covers (scripts/ci-lanes.sh): the
 # renderer's release build, Playwright, the electron package, and the vendored
 # control-plane contract. A `ci:run` pull request runs those its paths reach;
-# main runs all of them (the release build as the release gate's webbuild
-# part), and the release record (`Release gate`) is written only when the
-# release build, Playwright and the electron smoke passed, so a release is
-# never cut over them. The merge queue runs none of them: they do not fit its
-# five-minute budget (merge-queue.yml).
+# a dispatch runs all of them (the release build as the release gate's
+# webbuild part), and the release record (`Release gate`) is written only when
+# the release build, Playwright and the electron smoke passed.
 #
 # DB-backed tests need no service container and no DATABASE_URL: forge pgtest
 # boots an embedded Postgres per runner (internal/db/testutil.go).
 on:
   # Default activity types only (opened, synchronize, reopened), NOT
-  # `labeled`: every pipeline label (merge:queue, review:passed, ...) would
-  # start a run, and a run on an unchanged head REPLACES that head's
-  # "CI result". `ci:run` is read on the next push (an empty commit will do).
+  # `labeled`: every pipeline label (review:passed, ...) would start a run,
+  # and a run on an unchanged head REPLACES that head's "CI result".
+  # `ci:run` is read on the next push (an empty commit will do).
   pull_request:
     branches: [main]
-  # No merge_group: the merge queue's "CI result" is merge-queue.yml's.
-  push:
-    branches: [main]
-  schedule:
-    # 06:17 UTC daily: off the top of the hour, where GitHub's scheduler
-    # queues are longest, and before the Americas workday.
-    - cron: "17 6 * * *"
+  # No push and no schedule: main is judged by control-plane's main gate on
+  # our runner (the header). No merge_group: the merge queue is retired.
   workflow_dispatch:
 
-# A PR: a new push obsoletes the run in progress. Main: the run in progress
-# always finishes, and a newer push SUPERSEDES the pending one (owner,
-# 2026-11-01). Every push to main shares one group with cancel-in-progress
-# false, and GitHub keeps at most one pending run per group, cancelling the
-# older one when a newer one queues; so a burst of merges costs the run in
-# progress plus one run of the newest commit. The release tags the newest
-# commit with a green record (release-tag.sh --commit), and gate-health passes
-# over a superseded (cancelled) run. The event is part of the group, so the
-# daily schedule and a dispatch never supersede a push run, nor it them.
+# A PR: a new push obsoletes the run in progress. A dispatch always finishes;
+# the event is part of the group, so a dispatch never cancels a PR's run.
 concurrency:
   group: ci-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -111,14 +94,11 @@ jobs:
         env:
           EVENT_NAME: ${{ github.event_name }}
           BASE_REF: ${{ github.base_ref }}
-          PUSH_BEFORE: ${{ github.event.before }}
         run: |
           set -euo pipefail
           if [ "${EVENT_NAME}" = pull_request ]; then
             if [ "$(git rev-list --parents -n1 HEAD | wc -w)" -eq 3 ]; then base=$(git rev-parse HEAD^1)
             else base=$(git merge-base "origin/${BASE_REF}" HEAD); fi
-          elif [ -n "${PUSH_BEFORE}" ] && git cat-file -e "${PUSH_BEFORE}^{commit}" 2>/dev/null; then
-            base=${PUSH_BEFORE}
           else
             base=$(git rev-parse HEAD^)
           fi
@@ -132,8 +112,6 @@ jobs:
           set -euo pipefail
           case "${EVENT_NAME}" in
             pull_request) task ci:lanes -- --base "${BASE}" ;;
-            # The control-plane contract judges what a push changed here.
-            push) task ci:lanes -- --full --base "${BASE}" ;;
             *) task ci:lanes -- --full ;;
           esac | tee -a "$GITHUB_OUTPUT"
       # The release gate's go shards balance on the package seconds the newest
@@ -150,12 +128,12 @@ jobs:
   # ── Migration order (every event) ─────────────────────────────────────────
   # A migration versioned at or below main's newest is never applied, and the
   # migrator refuses to boot on it: every pod crash-loops. The merge gate runs
-  # this check, but a PR merged without the queue skips the merge gate, which
-  # is how #1666 landed 20261027140617 under prod's 20261029064544
-  # (reliant#1970). So it runs on EVERY event, an unlabelled PR included: a PR
-  # and a merge group against a freshly fetched origin/main, a push against the
-  # commit before it, which fails main's CI result (and so its release record)
-  # before a release can carry the file.
+  # this check, but a PR merged without it skips it, which is how #1666 landed
+  # 20261027140617 under prod's 20261029064544 (reliant#1970). So it runs on
+  # EVERY event, an unlabelled PR included: a PR against a freshly fetched
+  # origin/main, a dispatch against the commit before it. (control-plane's
+  # scripts/pr/check.sh checks the order against prod's applied heads before
+  # the merge.)
   migration-order:
     name: Migration order
     runs-on: ubuntu-latest
@@ -174,25 +152,21 @@ jobs:
       - name: New migrations are above main's newest
         env:
           EVENT_NAME: ${{ github.event_name }}
-          PUSH_BEFORE: ${{ github.event.before }}
         run: |
           set -euo pipefail
           case "${EVENT_NAME}" in
             pull_request) task ci:migration-order ;;
-            *)
-              if [ -n "${PUSH_BEFORE}" ] && git cat-file -e "${PUSH_BEFORE}^{commit}" 2>/dev/null; then base=${PUSH_BEFORE}
-              else base=$(git rev-parse HEAD^); fi
-              task ci:migration-order BASE="${base}" ;;
+            *) task ci:migration-order BASE="$(git rev-parse HEAD^)" ;;
           esac
 
-  # ── The merge tier on a ci:run pull request (the queue: merge-queue.yml) ──
+  # ── The merge tier on a ci:run pull request ───────────────────────────────
   merge-gate:
     name: Merge gate
     needs: lanes
     if: github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'ci:run')
     runs-on: ubuntu-latest
     # The slowest green run was 25 min (a 208-file proto change). A runner that
-    # dies holds the job, and the merge queue's entry, until this fires.
+    # dies holds the job until this fires.
     timeout-minutes: 40
     env:
       BASE: ${{ needs.lanes.outputs.base }}
@@ -211,8 +185,8 @@ jobs:
           buf: "true"
       # MG_LOGDIR keeps the phase logs where the upload below finds them.
       # --skip-golangci: the golangci job below lints the changed packages on
-      # its own runner (with golangci-lint installed), as the merge queue's
-      # does, so this runner neither installs it nor lints twice.
+      # its own runner (with golangci-lint installed), so this runner neither
+      # installs it nor lints twice.
       - name: task ci:merge
         run: MG_LOGDIR="${RUNNER_TEMP}/merge-gate" task ci:merge -- --base "${BASE}" --skip-golangci
       - name: task test:flake (each new or changed test, three times)
@@ -233,9 +207,9 @@ jobs:
           retention-days: 7
           if-no-files-found: ignore
 
-  # The merge queue's golangci job (merge-queue.yml) on a ci:run pull request,
-  # beside the merge gate: golangci-lint on the changed packages, findings on
-  # changed files only. Main runs the whole module in the release gate's lint.
+  # On a ci:run pull request, beside the merge gate: golangci-lint on the
+  # changed packages, findings on changed files only. The release gate's lint
+  # runs the whole module.
   golangci:
     name: golangci (changed)
     needs: lanes
@@ -255,11 +229,13 @@ jobs:
       - name: task ci:golangci
         run: task ci:golangci -- --base "${BASE}"
 
-  # ── The release tier (main, nightly, dispatch) ────────────────────────────
+  # ── The release tier (dispatch only) ──────────────────────────────────────
   # The whole suite on this commit, in a private checkout, recorded as a git
   # note pushed to origin, so `task release:tag` can cut a release from it. A
   # sha that already has a green record (a local run) passes at once. A
   # dispatch on a branch other than main runs it without publishing a record.
+  # Main's own verdict is control-plane's main gate (the header), which runs
+  # the same parts (control-plane scripts/rc/rl-gate.sh) on our runner.
   #
   # PARALLEL PARTS. The gate's steps run as parts, one job each
   # (scripts/release-gate.sh's header lists them), and `Release gate` below
@@ -314,8 +290,8 @@ jobs:
           ripgrep: ${{ matrix.part == 'webbuild' && 'false' || 'true' }}
           free-disk: ${{ matrix.part == 'webbuild' && 'false' || 'true' }}
           buf: ${{ matrix.part == 'webbuild' && 'false' || 'true' }}
-          # lint: the pinned golangci-lint release on PATH (cached; the merge
-          # queue's golangci job runs the same binary). With none on PATH,
+          # lint: the pinned golangci-lint release on PATH (cached; a ci:run
+          # pull request's golangci job runs the same binary). With none on PATH,
           # forge lint built golangci-lint from source on every run first.
           golangci: ${{ matrix.part == 'lint' && 'true' || 'false' }}
       - name: Identify the record's author
@@ -374,7 +350,7 @@ jobs:
           key: ${{ steps.electron-version.outputs.zip }}
       # golangci-lint's analysis cache, for the lint part. golangci-lint over
       # the whole module is most of the part's ~866s, and it ran cold on every
-      # push: nothing restored ~/.cache/golangci-lint. The cache is
+      # run: nothing restored ~/.cache/golangci-lint. The cache is
       # content-addressed (a package's entry is keyed on its files, its
       # dependencies' and the analyzers), so a warm run re-lints what changed
       # and reports the same findings. Measured on a 48-CPU host (2026-11-20):
@@ -407,14 +383,14 @@ jobs:
           SHARD: ${{ matrix.shard }}
           RG_GO_TIMINGS_FROM: ${{ needs.lanes.outputs.go_timings_from }}
         run: RELEASE_GATE_DIR="${RUNNER_TEMP}/release-gate" task release:gate -- --part "${PART}" ${SHARD:+--shard "${SHARD}"} "${GITHUB_SHA}"
-      # Saved on main, whatever the lint found, trimmed first to the entries
-      # this run used, as go-cache trims the build cache (its header says
+      # Saved by a dispatch on main, whatever the lint found, trimmed first to
+      # the entries this run used, as go-cache trims the build cache (its header says
       # why): golangci-lint's cache is Go's format, which refreshes an entry's
       # mtime when it is used and over an hour old, so anything older than the
       # restore (minus an hour and five minutes) is an entry no package of
-      # this commit needed, and saving it would grow the entry every push.
+      # this commit needed, and saving it would grow the entry every run.
       - name: Trim golangci-lint's cache to this run's entries (main only)
-        if: ${{ !cancelled() && matrix.part == 'lint' && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+        if: ${{ !cancelled() && matrix.part == 'lint' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' }}
         run: |
           set -euo pipefail
           dir="$HOME/.cache/golangci-lint"
@@ -423,7 +399,7 @@ jobs:
           find "${dir}" -type f -mmin +"$(( ($(date +%s) - LINT_CACHE_RESTORED_AT) / 60 + 65 ))" -delete
           echo "golangci-lint cache: ${before} -> $(du -sh "${dir}" | cut -f1)"
       - name: Save golangci-lint's cache (main only)
-        if: ${{ !cancelled() && matrix.part == 'lint' && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+        if: ${{ !cancelled() && matrix.part == 'lint' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' }}
         uses: actions/cache/save@v4
         continue-on-error: true
         with:
@@ -440,7 +416,7 @@ jobs:
           retention-days: 1
           if-no-files-found: ignore
       - name: Save the Electron zip (main only)
-        if: ${{ matrix.part == 'web' && steps.electron-zip.outputs.cache-hit != 'true' && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+        if: ${{ matrix.part == 'web' && steps.electron-zip.outputs.cache-hit != 'true' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' }}
         uses: actions/cache/save@v4
         with:
           path: ~/.cache/electron
@@ -450,9 +426,9 @@ jobs:
         run: task ci:repo-checks BASE="${{ needs.lanes.outputs.base }}"
       # ── The vulnerability scan: REPORT-ONLY (warn-first) ──────────────────
       # reliant dogfooding the scans forge ships, as forge's own CI does
-      # (forge#2717), on main's pushes and on dispatch. It rides the compile
-      # part, which already runs on main, so it adds no runner, and it runs
-      # after the part's record is written, so it never changes it.
+      # (forge#2717), on dispatch. It rides the compile part, so it adds no
+      # runner, and it runs after the part's record is written, so it never
+      # changes it.
       #   - `forge ci vuln-scan --go`: govulncheck over every Go module (forge
       #     builds its pinned govulncheck), ci.vuln_scan.exemptions applied.
       #     "Does reliant CALL vulnerable Go code."
@@ -477,8 +453,8 @@ jobs:
       # entry of it would take a third of the repository's 10 GB budget and
       # evict the Go build caches (go-cache's header). It lives in RUNNER_TEMP
       # and is deleted after the scan.
-      - name: Vulnerability scan (report-only; main and dispatch)
-        if: ${{ !cancelled() && matrix.part == 'compile' && (github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main')) }}
+      - name: Vulnerability scan (report-only; dispatch)
+        if: ${{ !cancelled() && matrix.part == 'compile' && github.event_name == 'workflow_dispatch' }}
         continue-on-error: true
         env:
           FORGE_VULN_DB_DIR: ${{ runner.temp }}/vulndb
@@ -531,10 +507,10 @@ jobs:
           if-no-files-found: ignore
       # The part's recorded test lanes (forge's test record, which
       # scripts/release-gate.sh writes in the private checkout), pass or
-      # fail, for test-upload. Main only: a pull request's runs are never
-      # uploaded (the merge gate's are, by test-upload-merge-queue.yml).
+      # fail, for test-upload. A dispatch on main only: a pull request's runs
+      # are never uploaded.
       - name: Keep the recorded test runs (main only)
-        if: ${{ !cancelled() && (matrix.part == 'go' || matrix.part == 'web') && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+        if: ${{ !cancelled() && (matrix.part == 'go' || matrix.part == 'web') && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' }}
         uses: actions/upload-artifact@v4
         with:
           name: test-runs-${{ env.artifact }}
@@ -554,7 +530,7 @@ jobs:
 
   # The record: every part's part record, assembled into this commit's
   # release-gate record and published as its git note (on main). Keeps the
-  # name `Release gate`, the verdict gate-health and main-health key on.
+  # name `Release gate`, the job gate-health's audit keys on.
   release-record:
     name: Release gate
     needs: [lanes, release-gate, playwright, electron-package]
@@ -574,10 +550,10 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-      # The path lanes are release blockers (the merge queue does not run
-      # them): no record for a commit whose Playwright or electron smoke did
-      # not pass, so release:tag refuses it. The release build is the gate's
-      # own webbuild step, which the record carries.
+      # The path lanes are release blockers: no record for a commit whose
+      # Playwright or electron smoke did not pass, so release:tag refuses it.
+      # The release build is the gate's own webbuild step, which the record
+      # carries.
       - name: The path lanes passed
         env:
           RESULTS: ${{ toJSON(needs) }}
@@ -598,7 +574,7 @@ jobs:
         if: ${{ !cancelled() }}
         run: cat "$(git rev-parse --git-common-dir)/release-gate/${GITHUB_SHA}.md" >> "$GITHUB_STEP_SUMMARY" 2>/dev/null || true
 
-  # ── Main's test results, to the control plane (best effort) ───────────────
+  # ── A dispatch's test results, to the control plane (best effort) ─────────
   # The release gate's parts recorded their test lanes (scripts/test-capture.sh)
   # and kept them as test-runs-* artifacts; this sends them to the control
   # plane with `forge test report --upload` (scripts/test-upload.sh), so the
@@ -611,13 +587,13 @@ jobs:
   # token (forge's cloud.ResolveCredentialFor). The upload step passes no
   # FORGE_CONTROL_PLANE_TOKEN, so the exchange is what runs; the `tests-upload`
   # environment keeps its token (never a repository secret: reliant is
-  # public) as the rollback. Only a push to main of this repository reaches
-  # the job, so the code holding either is main's own, already merged, and a
-  # fork's pull request never gets it.
+  # public) as the rollback. Only a dispatch on main of this repository
+  # reaches the job, so the code holding either is main's own, already
+  # merged, and a fork's pull request never gets it.
   test-upload:
     name: Upload main's test results
     needs: [release-gate]
-    if: ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'reliant-labs/reliant' }}
+    if: ${{ !cancelled() && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.repository == 'reliant-labs/reliant' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     continue-on-error: true
@@ -652,7 +628,7 @@ jobs:
       - name: forge test report --upload
         run: scripts/test-upload.sh "${GITHUB_SHA}"
 
-  # ── The compile cache every Go job restores (main only) ───────────────────
+  # ── The compile cache every Go job restores (a dispatch on main) ──────────
   # Plain -trimpath package compiles only: what a PR can reuse is the compile of
   # everything its change does not reach. Test binaries, -race variants and
   # linked tools would be dead weight that evicts this from the 10 GB budget.
@@ -662,23 +638,23 @@ jobs:
   # union, so every superseded compile of every package stayed in it: 3.26 GB
   # compressed on 2026-11-09, 3.83 GB a day later, against ~3.5 GB UNcompressed
   # for a cold compile of one commit. Every Go job restores this entry first
-  # (the merge queue's setup spent 52-147s extracting it, most of its
-  # five-minute budget), and at that size the repository's 10 GB budget evicted
-  # it outright. Go refreshes the mtime of an entry it uses that is over an
-  # hour old, so after the builds everything older than the restore (minus an
-  # hour and five minutes of slack) is a compile this commit did not use.
+  # (52-147s extracting it at that size), and the repository's 10 GB budget
+  # evicted it outright. Go refreshes the mtime of an entry it uses that is
+  # over an hour old, so after the builds everything older than the restore
+  # (minus an hour and five minutes of slack) is a compile this commit did not
+  # use. Saved by a dispatch on main only: a push to main runs nothing here.
   go-cache:
     name: Go package cache (main only)
     needs: lanes
-    if: github.event_name == 'push'
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v6
       - name: Note when the Go build cache was restored
         run: echo "GOCACHE_RESTORED_AT=$(date +%s)" >> "$GITHUB_ENV"
-      # golangci: its cached binary is saved here, on main, for the merge
-      # queue's golangci job to restore.
+      # golangci: its cached binary is saved here, on main, for a ci:run pull
+      # request's golangci job to restore.
       - uses: ./.github/actions/setup
         id: setup
         with:
@@ -691,23 +667,20 @@ jobs:
         run: task deps:go-protoc-plugins
       # After every build above, right before the save (the header says why).
       #
-      # CHECKING IT AFTER THE MERGE. (1) The first push to main: this step's
-      # "Go build cache: <before> -> <after>" line; expect <after> near 3.5 GB
-      # (one commit's compiles, uncompressed). (2) Its `Save Go build cache`
-      # "Cache Size": ~0.7-0.8 GB, against 3.3-3.8 GB before. (3) The next
-      # merge-queue runs (merge-queue.yml, `CI result`): the go-build-trimpath
-      # restore's "Cache Size" matches (2), the setup step falls from ~170s to
-      # ~70s, and the gate's `build` phase in the merge-gate summary takes no
-      # longer than it did on comparable groups before (a longer one means the
-      # gate is compiling what the old cache held).
+      # CHECKING IT. (1) This step's "Go build cache: <before> -> <after>"
+      # line; expect <after> near 3.5 GB (one commit's compiles,
+      # uncompressed). (2) Its `Save Go build cache` "Cache Size": ~0.7-0.8
+      # GB. (3) The next ci:run pull request: the go-build-trimpath restore's
+      # "Cache Size" matches (2), and the merge gate's `build` phase takes no
+      # longer than on comparable changes (a longer one means the gate is
+      # compiling what the cache should have held).
       #
       # ROLLING IT BACK, when (1) shows <after> under ~2 GB (the trim dropped
-      # compiles this commit used), or (3) shows the `build` phase or
-      # `task ci:merge` slower on comparable groups: revert the commit that
-      # added this step and the "Note when ..." step above. The next push to
-      # main then saves the untrimmed union again. If a bad trimmed entry is
-      # what the jobs keep restoring, also delete it so that push starts cold
-      # and saves a whole one: `gh cache list -R reliant-labs/reliant --key
+      # compiles this commit used), or (3) shows the `build` phase slower:
+      # revert the commit that added this step and the "Note when ..." step
+      # above. The next dispatch on main then saves the untrimmed union. If a
+      # bad trimmed entry is what the jobs keep restoring, also delete it so
+      # that dispatch starts cold and saves a whole one: `gh cache list -R reliant-labs/reliant --key
       # go-build-trimpath-` and `gh cache delete <key>` for each listed key.
       - name: Trim the Go build cache to this commit's compiles
         run: |
@@ -882,7 +855,7 @@ jobs:
       # On 2026-11-08 those downloads answered 504 for hours and this job, and
       # the release gate's web part (its electron npm install), failed. Each is
       # cached by the version that decides its contents, restored before deps,
-      # and saved on a push to main only, after a green step (the setup
+      # and saved by a dispatch on main only, after a green step (the setup
       # action's header rule). The zip's entry is shared with the release gate.
       - name: Read the Electron versions
         id: electron-versions
@@ -913,7 +886,7 @@ jobs:
       - name: task deps:web deps:electron
         run: task deps:web deps:electron
       - name: Save the Electron zip (main only)
-        if: steps.electron-zip.outputs.cache-hit != 'true' && github.event_name == 'push' && github.ref == 'refs/heads/main'
+        if: steps.electron-zip.outputs.cache-hit != 'true' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
         uses: actions/cache/save@v4
         with:
           path: ~/.cache/electron
@@ -921,7 +894,7 @@ jobs:
       - name: task build:electron:smoke
         run: task build:electron:smoke
       - name: Save electron-builder's tools (main only)
-        if: steps.electron-builder.outputs.cache-hit != 'true' && github.event_name == 'push' && github.ref == 'refs/heads/main'
+        if: steps.electron-builder.outputs.cache-hit != 'true' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
         uses: actions/cache/save@v4
         with:
           path: ~/.cache/electron-builder
@@ -929,17 +902,15 @@ jobs:
 
   # ── One verdict ───────────────────────────────────────────────────────────
   # Green only when every job that ran passed. On an unlabelled PR nothing
-  # heavy runs (REVIEW FIRST), so this is green within a minute and GitHub can
-  # enqueue the PR once pr-review passes it (the separate, required "Reliant
-  # review" check). On a ci:run PR a lane the change does not reach is
-  # skipped, which is fine, but the merge gate and golangci must have run and
-  # passed. (The merge queue's CI result is merge-queue.yml's.) Off a PR every
+  # heavy runs (REVIEW FIRST), so this is green within a minute. On a ci:run
+  # PR a lane the change does not reach is skipped, which is fine, but the
+  # merge gate and golangci must have run and passed. On a dispatch every
   # lane runs (scripts/ci-lanes.sh --full), so a skip there is a broken `if:`,
   # never a pass: everything but the merge gate and golangci (merge tier only;
   # the release gate lints the whole module), web-bundle (a pull request's;
-  # the release gate's webbuild part off one), go-cache (only a push runs it)
-  # and cp-contract (only a change to the vendored contract does) must have
-  # succeeded.
+  # the release gate's webbuild part off one), go-cache (a dispatch on main
+  # only) and cp-contract (only a change to the vendored contract does) must
+  # have succeeded.
   ci-result:
     name: CI result
     needs: [lanes, migration-order, merge-gate, golangci, release-gate, release-record, go-cache, cp-contract, web-bundle, playwright, electron-package]
@@ -956,9 +927,9 @@ jobs:
           set -euo pipefail
           bad=$(jq -r 'to_entries[] | select(.value.result != "success" and .value.result != "skipped") | "\(.key): \(.value.result)"' <<< "${RESULTS}")
           if [ "${EVENT_NAME}" = pull_request ] && [ "${CI_RUN}" != true ]; then
-            # REVIEW FIRST: the merge tier runs in the merge queue.
+            # REVIEW FIRST: the merge tier runs before the merge (control-plane scripts/pr/check.sh).
             if [ -n "${bad}" ]; then echo "::error::jobs that did not pass:"; echo "${bad}"; exit 1; fi
-            echo "review first: the merge tier runs in the merge queue (label ci:run and push to run it here)"
+            echo "review first: the merge tier runs before the merge (label ci:run and push to run it here)"
             exit 0
           fi
           merge_tier=$([ "${EVENT_NAME}" = pull_request ] && echo true || echo false)
@@ -969,7 +940,7 @@ jobs:
             [ "$(jq -r '.golangci.result' <<< "${RESULTS}")" = success ] || bad="${bad}"$'\n'"golangci: must run and pass on ${EVENT_NAME}"
           fi
           if [ "${merge_tier}" != true ]; then
-            skipped=$(jq -r --arg e "${EVENT_NAME}" 'to_entries[] | select(.value.result == "skipped") | select(.key != "merge-gate" and .key != "golangci" and .key != "web-bundle" and .key != "cp-contract" and (.key != "go-cache" or $e == "push")) | "\(.key): skipped on \($e), where every lane runs"' <<< "${RESULTS}")
+            skipped=$(jq -r --arg e "${EVENT_NAME}" 'to_entries[] | select(.value.result == "skipped") | select(.key != "merge-gate" and .key != "golangci" and .key != "web-bundle" and .key != "cp-contract" and .key != "go-cache") | "\(.key): skipped on \($e), where every lane runs"' <<< "${RESULTS}")
             bad="${bad}"$'\n'"${skipped}"
           fi
           bad=$(grep . <<< "${bad}" | sort -u || true)

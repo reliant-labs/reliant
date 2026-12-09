@@ -425,7 +425,7 @@ cmd_run() {
   # The test steps record into ONE run of forge's test record in the private
   # checkout (.forge/tests/runs/<id>/: test-go as lane unit, test-web as
   # frontend, integration, e2e; scripts/test-capture.sh). The record never
-  # changes a step's result. On main, ci.yml's test-upload job sends the
+  # changes a step's result. On a dispatch on main, ci.yml's test-upload job sends the
   # parts' runs to the control plane (forge test report --upload).
   local test_run=""
   if [ "${FORGE_TESTS:-}" != off ] && [[ " ${steps[*]} " =~ \ (test-go|test-web|integration|e2e|merge)\  ]]; then

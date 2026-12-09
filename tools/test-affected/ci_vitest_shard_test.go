@@ -1,7 +1,6 @@
 package main
 
 import (
-	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -11,77 +10,12 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-// The merge queue's vitest files run in shards (owner, 2026-11-21): a hub web
-// module reached ~1100 files (#2935, #3009) and one runner ran out of the
-// gate's 30 minutes. The gate passes --skip-vitest, and the `vitest` job's
-// legs run scripts/vitest-shard.sh, vitest --shard over the SAME plan. These
-// tests pin each link: a leg dropped from the matrix, a gate that stops
-// handing vitest off (or hands it off with no job to take it), or a leg that
-// plans differently from the gate would each drop coverage silently.
-
-const vitestShards = 4
-
-// TestMergeQueueVitestShards: one matrix job, legs 1..4, fail-fast off, each
-// running its shard of 4 from the group's base, inside the check timeout; the
-// gate hands vitest to it.
-func TestMergeQueueVitestShards(t *testing.T) {
-	wf := loadMergeQueue(t)
-	v := wf.Jobs["vitest"]
-	if v == nil {
-		t.Fatalf("merge-queue.yml has no vitest job: %v", sortedKeys(wf.Jobs))
-	}
-	if v.If != "" {
-		t.Errorf("vitest if=%q: a skipped job is not a success; a group with no vitest file passes each leg's no-op instead", v.If)
-	}
-	// CI result starts after the slowest leg: 30 + its own 5 stays under the
-	// ruleset's 45-minute check timeout.
-	if v.TimeoutMinutes <= 0 || v.TimeoutMinutes > 30 {
-		t.Errorf("vitest timeout-minutes = %d, want 1..30", v.TimeoutMinutes)
-	}
-	if v.Strategy.FailFast == nil || *v.Strategy.FailFast {
-		t.Error("vitest strategy.fail-fast must be false: a failing leg must not cancel the others' findings")
-	}
-	var legs []string
-	if l, ok := v.Strategy.Matrix["shard"].([]any); ok {
-		for _, x := range l {
-			legs = append(legs, fmt.Sprint(x))
-		}
-	}
-	var want []string
-	for i := 1; i <= vitestShards; i++ {
-		want = append(want, fmt.Sprint(i))
-	}
-	if !slices.Equal(legs, want) || len(v.Strategy.Matrix) != 1 {
-		t.Errorf("vitest matrix %v, want shard: %v alone (every shard of %d, once)", v.Strategy.Matrix, want, vitestShards)
-	}
-	if v.Env["BASE"] != "${{ github.event.merge_group.base_sha }}" {
-		t.Errorf("vitest BASE = %q, want the group's base sha (the gate's)", v.Env["BASE"])
-	}
-	var runs, node bool
-	for _, s := range v.Steps {
-		if s.Run == fmt.Sprintf(`scripts/vitest-shard.sh --base "${BASE}" --shard "${{ matrix.shard }}/%d"`, vitestShards) {
-			runs = true
-		}
-		if strings.HasSuffix(s.Uses, "/actions/setup") && s.With["node"] == "true" && s.With["go"] != "false" {
-			node = true
-		}
-	}
-	if !runs || !node {
-		t.Errorf("vitest legs: runs scripts/vitest-shard.sh --shard <leg>/%d = %v, sets up Go and Node = %v", vitestShards, runs, node)
-	}
-	if strings.Contains(v.Name, "CI result") {
-		t.Errorf("vitest is named %q: the required check would have more producers", v.Name)
-	}
-	var handsOff bool
-	for _, s := range wf.Jobs["merge-gate"].Steps {
-		if strings.Contains(s.Run, "task ci:merge") && strings.Contains(s.Run, "--skip-vitest") {
-			handsOff = true
-		}
-	}
-	if !handsOff {
-		t.Error("the merge gate does not pass --skip-vitest: every selected vitest file would run twice, once on the gate's runner")
-	}
-}
+// The merge gate's vitest files can run in shards (owner, 2026-11-21): a hub
+// web module reached ~1100 files (#2935, #3009) and one runner ran out of the
+// gate's 30 minutes. A gate run with --skip-vitest hands them to legs running
+// scripts/vitest-shard.sh, vitest --shard over the SAME plan. These tests pin
+// each link: a gate that hands vitest off with no job to take it, or a leg
+// that plans differently from the gate, would each drop coverage silently.
 
 // TestSkipVitestOnlyBesideShards: a workflow that runs the merge gate with
 // --skip-vitest also runs scripts/vitest-shard.sh in a job its `CI result`

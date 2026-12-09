@@ -648,9 +648,8 @@ that.
    head with the tag `rc/vX.Y.Z-rc.N`. Choose a commit whose
    `electron/package.json` already carries `X.Y.Z` (the bump PR merged), so it
    can be tagged without a new commit.
-2. **Gate that SHA only.** `scripts/release-gate.sh run <rc sha>`. CI's
-   push-to-main run of the same sha is an equal record. Nothing that merges
-   afterwards is in this RC: it goes in the next one.
+2. **Gate that SHA only.** `scripts/release-gate.sh run <rc sha>`. Nothing
+   that merges afterwards is in this RC: it goes in the next one.
 3. **Red:** file the failures for main's fixers (`pipeline:main-red`). Fixes go
    to **main**, never to the RC branch. Cut `rc.N+1` from a newer main that
    carries them. More than one RC may be in flight; the first green one ships.
@@ -662,9 +661,19 @@ The RC train (control-plane `scripts/rc/rc.sh`) gates the set's reliant commit
 on its own machine (owner, 2026-11-02): `scripts/rc/rl-gate.sh` runs this
 gate's parts (`release-gate.sh run --part`) and ci.yml's Playwright and
 electron lanes in parallel, assembles the record and publishes it as the
-commit's note. `release-tag.sh --rc` accepts that green record, and otherwise
-the commit's `Release gate` job on Actions (the train's fallback, ci.yml
-dispatched at the RC branch, which publishes no note off main).
+commit's note. `release-tag.sh --rc` accepts that green record and nothing
+else: no GitHub Actions run is read for a verdict.
+
+### Main's verdict: control-plane's main gate (2026-12-08)
+
+GitHub Actions no longer runs the release tier on a push to `main`, nor
+nightly. control-plane's `main-gate` workflow (`scripts/main-gate/main-gate.sh
+run reliant`) runs this gate's parts through `scripts/rc/rl-gate.sh` on our
+runner (cicd) for every push to main and publishes the verdict as a
+`ci-full-note/v1` note on `refs/notes/ci-full` (`git fetch origin
+refs/notes/ci-full:refs/notes/ci-full && git notes --ref ci-full show <sha>`).
+control-plane's mains judge reads reliant's main from that note alone. ci.yml's
+release tier remains reachable by `workflow_dispatch`.
 
 The RC tag is `rc/…`, **not** `vX.Y.Z-rc.N`. A `v*.*.*` tag push runs
 `Release Electron App` (which now refuses a prerelease tag: the alpha
@@ -755,9 +764,9 @@ the gate on each `merge_group` (on self-hosted runners on the cicd machine from 
 armed auto-merge. 99 of 307 merge groups failed in one 72-hour window, a failure rebuilt every group behind
 it, and the gates starved each other of CPU. The owner removed the queue: the ruleset (id 25792679, still
 carrying its old name) now requires only `Reliant review`; the self-hosted runners were stopped; the `pr`
-workflow merges directly. `merge-queue.yml` and the other `merge_group` jobs remain in `.github/workflows/`
-but never fire. The rollback, in control-plane `docs/pipeline/merge-on-pass.md`, is `merge_mode: queue` plus
-restoring the ruleset.
+workflow merges directly. `merge-queue.yml` and its listeners (`merge-queue-slo.yml`,
+`test-upload-merge-queue.yml`) were deleted on 2026-12-08. The rollback, in control-plane
+`docs/pipeline/merge-on-pass.md`, is `merge_mode: queue` plus restoring the ruleset and those workflows from git history.
 
 The sub-sections below preserve the queue's historical design, including its flags, merge-group bases
 and jobs beside the gate. They do not describe today's PR check, even where scripts remain available
@@ -997,8 +1006,7 @@ job is setup, then `task <name>`, so CI cannot disagree with a local run.
 | Event | Job | Runs |
 |---|---|---|
 | `pull_request` (each push) | `Review marker`, `CI result` | nothing heavy: a notice whether the `pr` workflow passed this head, and a verdict green in about a minute (no longer a required check: the ruleset requires `Reliant review`). Label the PR **`ci:run`** to get the merge gate and the path lanes on it too; it is read on the next push (an empty commit will do), because `ci.yml` does not run on `labeled` (a label run would replace the head's `CI result`) |
-| `merge_group` (`merge-queue.yml`): **dormant, no merge group exists** | `Merge gate`, `golangci (changed)`, `vitest (1/4)`..`(4/4)` and `Visual baseline` in parallel, then `CI result` | `Merge gate`: `task ci:merge -- --base <the group's base> --queue --skip-vitest`, `task test:flake` (each new or changed Go test three times), `task ci:repo-checks`, then the five-minute budget check. `golangci (changed)`: `task ci:golangci -- --base <the group's base>`. `vitest`: `scripts/vitest-shard.sh --base <the group's base> --shard <i>/4`. `Visual baseline`: when `scripts/ci-lanes.sh`'s `visual` lane says the group reaches the web UI, `scripts/visual-gate.sh` (the visual suite in the pinned Playwright image, compare only, on the group's commit; [below](#the-visual-baseline-in-the-queue)); otherwise a pass with a notice saying why. `CI result`: passes only when all four succeeded, from `needs` alone. No other path lanes |
-| push to `main`, nightly, `workflow_dispatch` | `Release gate (<part>)`, the path lanes, then `Release gate` | each part of the gate as its own job, `task release:gate -- --part <part> [--shard I/N] <sha>` (generate, webbuild, compile, lint, go 1/4..4/4, web; `task ci:repo-checks` in compile), then `Release gate` assembles the part records (`scripts/release-gate.sh assemble`) into the one record. On `main` it publishes it as the git note above, so a CI green counts for `task release:tag`. A missing part or shard fails the assembly closed, and so does a red release build, Playwright or electron smoke (no record) |
+| `workflow_dispatch` (a push to `main` and the old nightly run nothing: main is judged by control-plane's main gate, above) | `Release gate (<part>)`, the path lanes, then `Release gate` | each part of the gate as its own job, `task release:gate -- --part <part> [--shard I/N] <sha>` (generate, webbuild, compile, lint, go 1/4..4/4, web; `task ci:repo-checks` in compile), then `Release gate` assembles the part records (`scripts/release-gate.sh assemble`) into the one record. On `main` it publishes it as the git note above, so a CI green counts for `task release:tag`. A missing part or shard fails the assembly closed, and so does a red release build, Playwright or electron smoke (no record) |
 
 ### The visual baseline (was in the queue)
 
@@ -1013,7 +1021,7 @@ it did not cause. The merge queue ran it, compare only
 (`--update-snapshots=none`), on the merge group's own commit, main plus the
 entries ahead, so both kinds failed on the PR that caused them.
 
-- **When.** `scripts/ci-lanes.sh`'s `visual` lane: what the renderer's production
+- **When.** `scripts/ci-lanes.sh`'s `visual` lane (removed with the queue): what the renderer's production
   build and the suite read (`frontends/web` sources, styles, `public/`, HTML
   entries, vite/tailwind/postcss/tsconfig, `package.json`, the lockfile and pnpm
   patches, the `sdk/ts` sources it aliases, `e2e/visual/`, its config and
@@ -1130,8 +1138,8 @@ requires one check, `Reliant review` (the review marker on the exact head; `hold
 `scripts/pr/check.sh` runs on **your head merged onto current main** (formatting, `go vet`, this repo's golangci, lint and
 projectlint phases, generate/docs drift, `go test -short` over the changed packages, the web gate's `tsc -b`, vitest files and
 release build its plan selects, and the slow and script-reader tests the diff reaches), then the head is reviewed, a fixer repairs a
-failure (3 rounds), and on a pass **the Reliant bot squash-merges it directly**. The full suite runs on main after the merge and
-gates the release, never the merge. **Approval is a check, never a label** (owner, 2026-11-20): the `review:*` labels are markers
+failure (3 rounds), and on a pass **the Reliant bot squash-merges it directly**. After the merge, control-plane's main gate runs
+the full suite on our runner (cicd) and publishes main's verdict on `refs/notes/ci-full`; it gates the release, never the merge. **Approval is a check, never a label** (owner, 2026-11-20): the `review:*` labels are markers
 only, and a label grants authority (`release:asap`, `merge:priority`, `main-red:fix`) only when the bot or the owner applied it.
 While a `main-red: reliant` issue is open, only a trusted fix or revert merges; your passed PR is held (`red:held`) and merges
 within one reconcile pass of the issue closing, with no re-review. A label `ci:run` (then push) runs the fast tier in GitHub Actions on the PR if you want it.
@@ -1168,14 +1176,13 @@ reliant's own `chore: release` version-bump PR itself.
   electron).
 - **Two gate tiers.** The merge gate (and the `pr` workflow's check, which reuses its phases) runs only what the diff
   reaches, `-short`: direct importers, plus the transitive ones when they add at
-  most 20 packages, and it compiles every test package. The release gate on main runs
+  most 20 packages, and it compiles every test package. The release gate (control-plane's main gate on main) runs
   everything in full: `-race`, every slow test, integration, e2e. So a slow
   test, or a package two imports away from a hub you changed, runs only there: when
   you touch code one covers, run its package with `task test -- ./<pkg>/...`.
   New and changed tests run 3x in `task test:flake` (run it yourself for a new test; the PR
   check records the changed packages' tests for flake scoring). A red main opens a
-  `main-red: reliant` issue in control-plane that stops the line until it is fixed or reverted
-  (`gate-health.yml` also keeps a `ci:main-red` issue here). Details:
+  `main-red: reliant` issue in control-plane that stops the line until it is fixed or reverted. Details:
   `dev-docs/merge-and-release-gates.md`.
 - **Flaky = delete immediately; rewrite as a new deterministic test if it's
   worth having** (owner, 2026-11-01: "a flaky test is a broken test, and is

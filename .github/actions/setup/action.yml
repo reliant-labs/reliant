@@ -4,8 +4,10 @@
 #
 # CACHES ARE RESTORED HERE AND SAVED ON MAIN ONLY. A cache saved by a
 # pull_request run is visible to that PR alone, and saving one was pure cost
-# that also pushed main's caches out of the repository's 10 GB budget. ci.yml's
-# `go-cache` and `release-gate` jobs save on main; everything else restores.
+# that also pushed main's caches out of the repository's 10 GB budget. A run on
+# main that is not a pull request's (a dispatch, a schedule) saves; ci.yml's
+# `go-cache` and `release-gate` jobs save on a dispatch on main (ci.yml no
+# longer runs on a push: control-plane's main gate judges main).
 name: Set up the CI toolchain
 description: Task, plus Go (go.mod's version), Node, ripgrep and buf on request, with main's caches restored
 
@@ -99,10 +101,10 @@ runs:
     # release downloads answered 504 for hours and every job failed here. On a
     # miss, fetch-release-asset.sh downloads with retries, falls back to the
     # REST API's asset endpoint (which kept serving), and checks the sha256.
-    # Only the binary is cached, never the archive, and it is saved on a push to
+    # Only the binary is cached, never the archive, and it is saved by a run on
     # main only (the header). A PR restores main's copy.
     #
-    # Checking it after the merge: the first push to main runs "Save <tool>
+    # Checking it after the merge: the first run on main runs "Save <tool>
     # (main only)" in each job that installs it, and the next PR's "Restore
     # <tool>" reports a cache hit and its install step downloads nothing.
     # Rolling it back: revert the commit that added these steps (Task goes back
@@ -141,7 +143,7 @@ runs:
         echo "$d" >> "$GITHUB_PATH"
 
     - name: Save Task (main only)
-      if: runner.os == 'Linux' && runner.arch == 'X64' && steps.task-cache.outputs.cache-hit != 'true' && github.event_name == 'push' && github.ref == 'refs/heads/main'
+      if: runner.os == 'Linux' && runner.arch == 'X64' && steps.task-cache.outputs.cache-hit != 'true' && github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
       uses: actions/cache/save@v4
       with:
         path: ~/.cache/ci-tools/task-3.54.0
@@ -247,7 +249,7 @@ runs:
         echo "$d" >> "$GITHUB_PATH"
 
     - name: Save buf (main only)
-      if: inputs.buf == 'true' && steps.buf-cache.outputs.cache-hit != 'true' && github.event_name == 'push' && github.ref == 'refs/heads/main'
+      if: inputs.buf == 'true' && steps.buf-cache.outputs.cache-hit != 'true' && github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
       uses: actions/cache/save@v4
       with:
         path: ~/.cache/ci-tools/buf-${{ steps.buf.outputs.version }}
@@ -297,7 +299,7 @@ runs:
         echo "$d" >> "$GITHUB_PATH"
 
     - name: Save golangci-lint (main only)
-      if: inputs.golangci == 'true' && steps.golangci-cache.outputs.cache-hit != 'true' && github.event_name == 'push' && github.ref == 'refs/heads/main'
+      if: inputs.golangci == 'true' && steps.golangci-cache.outputs.cache-hit != 'true' && github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
       uses: actions/cache/save@v4
       with:
         path: ~/.cache/ci-tools/golangci-lint-${{ steps.golangci.outputs.version }}
@@ -359,7 +361,7 @@ runs:
         fi
 
     - name: Save ripgrep (main only)
-      if: inputs.ripgrep == 'true' && steps.rg-cache.outputs.cache-hit != 'true' && github.event_name == 'push' && github.ref == 'refs/heads/main'
+      if: inputs.ripgrep == 'true' && steps.rg-cache.outputs.cache-hit != 'true' && github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
       uses: actions/cache/save@v4
       with:
         path: ~/.cache/ci-tools/rg-14.1.1

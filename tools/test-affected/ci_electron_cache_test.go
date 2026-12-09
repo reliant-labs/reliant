@@ -113,7 +113,7 @@ func runVersionStep(t *testing.T, script string) map[string]string {
 // checkElectronCaches asserts, for one job, that each cache's key follows the
 // lockfile version (per OS and arch), its restore runs before the step that
 // installs dependencies, and its save runs only after a green install, only
-// on a push to main, and only on a cache miss (and, when partIf is set, only
+// on a dispatch on main, and only on a cache miss (and, when partIf is set, only
 // in that matrix part; the version step and the restores run in every part).
 func checkElectronCaches(t *testing.T, jobID, versionStep, installStep, partIf string, caches ...electronCache) {
 	t.Helper()
@@ -162,7 +162,7 @@ func checkElectronCaches(t *testing.T, jobID, versionStep, installStep, partIf s
 			t.Errorf("%s: %q (step %d) must run after %q (step %d), which fills the cache", jobID, c.save, sIdx, installStep, installIdx)
 		}
 		for _, want := range []string{
-			"github.event_name == 'push'",
+			"github.event_name == 'workflow_dispatch'",
 			"github.ref == 'refs/heads/main'",
 			"steps." + r.ID + ".outputs.cache-hit != 'true'",
 			partIf,

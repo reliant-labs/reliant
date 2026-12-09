@@ -83,7 +83,7 @@ func TestSetupOptionalCachesPreserveDefaults(t *testing.T) {
 			want := "inputs.go == 'true' && inputs." + tc.input + " == 'true'"
 			if tc.input == "go-build-cache" {
 				// Self-hosted runners use the machine's shared GOCACHE instead
-				// (the step's comment, merge-queue.yml's header).
+				// (the step's comment).
 				want += " && runner.environment != 'self-hosted'"
 			}
 			if step.If != want {
