@@ -3,6 +3,7 @@ package connection_test
 
 import (
 	"context"
+	"log/slog"
 	"testing"
 
 	"connectrpc.com/connect"
@@ -14,13 +15,14 @@ import (
 	"github.com/reliant-labs/reliant/internal/connections"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/handlers/connection"
+	"github.com/reliant-labs/reliant/pkg/config"
 )
 
 // The grants API is declared ahead of its behaviour: every rpc of it is
 // refused the same way, for any caller.
 func TestConnectionGrantRPCsAreNotAvailableYet(t *testing.T) {
 	t.Parallel()
-	svc := connection.NewTestConnection(t)
+	svc := connection.NewTestConnection(t, connection.WithPlaceholderDeps())
 	ctx := connection.AuthedContext(t)
 
 	calls := map[string]func() error{
@@ -72,12 +74,12 @@ func TestConnectionGrantRPCsAreNotAvailableYet(t *testing.T) {
 func TestCreateApiKeyConnectionRefusesAllowedHosts(t *testing.T) {
 	t.Parallel()
 	created := false
-	svc := connection.NewTestConnection(t, connection.WithConnectionDeps(connection.Deps{Connections: &connection.StubConnections{
+	svc := connection.NewTestConnection(t, connection.WithConnectionDeps(connection.Deps{Logger: slog.Default(), Config: &config.Config{}, Connections: &connection.StubConnections{
 		CreateAPIKeyFunc: func(context.Context, connections.CreateAPIKeyParams) (*core.Connection, error) {
 			created = true
 			return &core.Connection{}, nil
 		},
-	}}))
+	}}), connection.WithPlaceholderDeps())
 
 	_, err := svc.CreateApiKeyConnection(connection.AuthedContext(t), connect.NewRequest(&reliantv1.CreateApiKeyConnectionRequest{
 		IntegrationId: "http", Name: "pinned", AllowedHosts: []string{"api.example.com"},

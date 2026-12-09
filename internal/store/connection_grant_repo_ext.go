@@ -151,7 +151,7 @@ func RevokeGrant(ctx context.Context, db orm.Context, connectionID, grantID, rev
 			Where("? = ?", bun.Ident(ConnectionGrantFieldID), grantID).
 			Where("? = ?", bun.Ident(ConnectionGrantFieldConnectionID), connectionID).
 			Where("? IS NULL", bun.Ident(ConnectionGrantFieldRevokedAt)).
-			Returning("*").Scan(ctx)
+			Returning("?TableColumns").Scan(ctx)
 		if errors.Is(err, sql.ErrNoRows) {
 			existing, gerr := GetGrant(ctx, db, connectionID, grantID)
 			out = existing
@@ -274,7 +274,7 @@ func revokeLiveGrants(ctx context.Context, db orm.Context, connectionID string, 
 		Where("coalesce(?, '') = ?", bun.Ident(ConnectionGrantFieldWorkflowID), p.WorkflowID).
 		Where("coalesce(?, '') = ?", bun.Ident(ConnectionGrantFieldProjectID), p.ProjectID).
 		Where("coalesce(?, '') = ?", bun.Ident(ConnectionGrantFieldPath), p.Path).
-		Returning("*").Scan(ctx)
+		Returning("?TableColumns").Scan(ctx)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return nil, err
 	}

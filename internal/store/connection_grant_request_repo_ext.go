@@ -104,7 +104,7 @@ func UpsertGrantRequest(ctx context.Context, db orm.Context, r *core.ConnectionG
 			row.ID, row.Status = uuid.NewString(), core.GrantRequestPending
 			res, err := db.Bun().NewInsert().Model(row).
 				ExcludeColumn(ConnectionGrantRequestFieldCreatedAt).
-				On("CONFLICT DO NOTHING").Returning("*").Exec(ctx)
+				On("CONFLICT DO NOTHING").Returning("?TableColumns").Exec(ctx)
 			if err != nil {
 				return err
 			}
@@ -213,7 +213,7 @@ func DecideGrantRequest(ctx context.Context, db orm.Context, id, status, decided
 			Set("? = now()", bun.Ident(ConnectionGrantRequestFieldDecidedAt)).
 			Where("? = ?", bun.Ident(ConnectionGrantRequestFieldID), id).
 			Where("? = ?", bun.Ident(ConnectionGrantRequestFieldStatus), core.GrantRequestPending).
-			Returning("*").Scan(ctx)
+			Returning("?TableColumns").Scan(ctx)
 		if errors.Is(err, sql.ErrNoRows) {
 			if _, gerr := GetGrantRequest(ctx, db, id); gerr != nil {
 				return gerr
