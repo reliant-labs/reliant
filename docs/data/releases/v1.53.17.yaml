@@ -1,0 +1,9 @@
+version: "v1.53.17"
+date: "2026-12-09"
+title: "1 other change"
+summary: "Every pull request merged since v1.53.16 (set v1.53.15-rc.3, unreleased at this cut), grouped by its conventional-commit type."
+sections:
+  - title: "Changed"
+    items:
+      - title: "forge: the forge MCP server lists its core tools by default; forge_tools enables the rest"
+        description: "[#4315](https://github.com/reliant-labs/reliant/pull/4315)"
