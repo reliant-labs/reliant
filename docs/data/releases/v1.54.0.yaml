@@ -1,0 +1,21 @@
+version: "v1.54.0"
+date: "2026-12-09"
+title: "1 new feature and 5 other changes"
+summary: "Every pull request merged since v1.53.16, grouped by its conventional-commit type."
+sections:
+  - title: "Added"
+    items:
+      - title: "web: show managed key-value stores"
+        description: "[#4316](https://github.com/reliant-labs/reliant/pull/4316)"
+  - title: "Changed"
+    items:
+      - title: "forge: the forge MCP server lists its core tools by default; forge_tools enables the rest"
+        description: "[#4315](https://github.com/reliant-labs/reliant/pull/4315)"
+      - title: "workflow: write greenfield guidance through message service"
+        description: "[#4317](https://github.com/reliant-labs/reliant/pull/4317)"
+      - title: "refactor(workflow): write greenfield guidance through message service (#4317)"
+        description: "[#4320](https://github.com/reliant-labs/reliant/pull/4320)"
+      - title: "refactor(workflow): write greenfield guidance through message service (#4317)"
+        description: "[#4321](https://github.com/reliant-labs/reliant/pull/4321)"
+      - title: "pin: forge@e25bf6bbcdb4 (newest full-green forge main)"
+        description: "[#4318](https://github.com/reliant-labs/reliant/pull/4318)"
