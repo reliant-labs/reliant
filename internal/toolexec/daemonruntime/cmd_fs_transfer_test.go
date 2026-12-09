@@ -247,22 +247,28 @@ func (f *archiveFixture) status(id, root string) (daemon.ArchiveStatusResponse, 
 	return resp, err
 }
 
+// wait returns the archive's status once its build has ended: on the job's own
+// done channel, which build closes after recording the outcome, never on a
+// wall-clock bound. A 10s poll measured the machine's load, not the archive:
+// a 1.2 KB zip outlived it under -race at load 4x a 48-CPU gate host's CPUs.
+// A build that never ends is the package's -timeout, with every goroutine's
+// stack.
 func (f *archiveFixture) wait(id string) daemon.ArchiveStatusResponse {
 	f.t.Helper()
-	deadline := time.Now().Add(10 * time.Second)
-	for {
-		st, err := f.status(id, f.root)
-		if err != nil {
-			f.t.Fatalf("status: %v", err)
-		}
-		if st.State != daemon.ArchiveStateRunning {
-			return st
-		}
-		if time.Now().After(deadline) {
-			f.t.Fatal("the archive never finished")
-		}
-		time.Sleep(5 * time.Millisecond)
+	f.store.mu.Lock()
+	job := f.store.jobs[id]
+	f.store.mu.Unlock()
+	if job != nil {
+		<-job.done
 	}
+	st, err := f.status(id, f.root)
+	if err != nil {
+		f.t.Fatalf("status: %v", err)
+	}
+	if st.State == daemon.ArchiveStateRunning {
+		f.t.Fatalf("the archive's build ended but its status is still %s", st.State)
+	}
+	return st
 }
 
 // download reads the whole archive in pieces, as ReadFileRange does.
