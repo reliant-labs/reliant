@@ -36,6 +36,8 @@ func TestMaskSecretValue(t *testing.T) {
 		{"reference with a default is masked", "${TOKEN:-sk-live-0123456789}", secretMaskPrefix + "789}"},
 		{"bearer literal is masked", "Bearer sk-live-0123456789", secretMaskPrefix + "6789"},
 		{"short bearer literal is fully masked", "Bearer abc", secretMaskPrefix},
+		{"scheme word does not count toward the length", "Bearer abcde", secretMaskPrefix},
+		{"short basic credential is fully masked", "Basic dXNlcjpw", secretMaskPrefix},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

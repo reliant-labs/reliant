@@ -42,12 +42,16 @@ var referenceOnlyValue = regexp.MustCompile(
 		`(?:\$\{` + refName + `\}|\$` + refName + `)` +
 		`(?:[:,;/._=-]?(?:\$\{` + refName + `\}|\$` + refName + `))*$`)
 
+// authSchemePrefix is the scheme word in front of a header credential. It is
+// not secret, so it doesn't count toward secretMaskMinLen.
+var authSchemePrefix = regexp.MustCompile(`^(?i:bearer|basic|token|apikey|digest)\s+`)
+
 // maskSecretValue is what an API response shows of a stored env or header value.
 func maskSecretValue(value string) string {
 	switch {
 	case value == "", referenceOnlyValue.MatchString(value):
 		return value
-	case utf8.RuneCountInString(value) < secretMaskMinLen:
+	case utf8.RuneCountInString(authSchemePrefix.ReplaceAllString(value, "")) < secretMaskMinLen:
 		return secretMaskPrefix
 	}
 	runes := []rune(value)
