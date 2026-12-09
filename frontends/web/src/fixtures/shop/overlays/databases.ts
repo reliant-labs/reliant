@@ -20,13 +20,14 @@
  *                            permission), the newest backup failed.
  */
 
-import { clone, type MessageInitShape } from "@bufbuild/protobuf";
+import { clone, type MessageInitShape, type MessageShape } from "@bufbuild/protobuf";
 import { timestampFromMs } from "@bufbuild/protobuf/wkt";
 
 import { DeployTier } from "@/gen/controlplane/controlplane/v1/deploy_pb";
 import {
   DeploymentStatusSchema,
   DeployService,
+  type GetDeploymentStatusResponseSchema,
   ManagedDatabaseBackupKind,
   ManagedDatabaseBackupStatus,
   ManagedDatabaseOrigin,
@@ -48,7 +49,7 @@ const DAY = 24 * HOUR;
 const NAME = "shop";
 
 type Db = MessageInitShape<typeof ManagedDatabaseSchema>;
-type Variant = "healthy" | "no-backup" | "not-archiving";
+export type Variant = "healthy" | "no-backup" | "not-archiving";
 
 const ago = (ms: number) => timestampFromMs(demoNow() - ms);
 /** The nightly run's time on day `daysAgo`: 03:00-ish, so the history reads as a schedule. */
@@ -105,29 +106,41 @@ function managedDatabase(env: string, variant: Variant): Db {
   return { ...healthy, lastBackup: failed, recentBackups: [failed, ...recentBackups.slice(1)], walArchivingHealthy: false, lastBackupError: error };
 }
 
+/**
+ * A copy of the environment's first deployment row in `status`, renamed and
+ * re-tiered as a data deployment with no image (a database, a key-value
+ * store), pushed beside the app's workloads. Shared with ./keyValueStores.ts.
+ */
+export function pushDataRow(status: MessageShape<typeof GetDeploymentStatusResponseSchema>, name: string, tier: DeployTier, replicas: (env: string) => number): void {
+  const row = status.deployments[0];
+  if (!row?.deployment) return;
+  const env = DEMO_ENVS.find((candidate) => candidate.id === row.deployment!.environmentId)?.name;
+  if (!env) return;
+  const added = clone(DeploymentStatusSchema, row);
+  Object.assign(added.deployment!, { id: `dep-${env}-${name}`, name, tier, artifact: "" });
+  if (added.deployment!.observed) Object.assign(added.deployment!.observed, { replicas: replicas(env), imageDigest: "", url: "", domains: [] });
+  added.desiredDigest = "";
+  status.deployments.push(added);
+}
+
 /** Every environment's status lists its `shop` database beside the app's workloads. */
-const deployed = (name: string) =>
-  refining(`${name}.status`, deploy.getStatus, consoleScenarioHandlers(), (status) => {
-    const row = status.deployments[0];
-    if (!row?.deployment) return;
-    const env = DEMO_ENVS.find((candidate) => candidate.id === row.deployment!.environmentId)?.name;
-    if (!env) return;
-    const db = clone(DeploymentStatusSchema, row);
-    Object.assign(db.deployment!, { id: `dep-${env}-${NAME}`, name: NAME, tier: DeployTier.DATABASE, artifact: "" });
-    if (db.deployment!.observed) Object.assign(db.deployment!.observed, { replicas: env === "prod" ? 2 : 1, imageDigest: "", url: "", domains: [] });
-    db.desiredDigest = "";
-    status.deployments.push(db);
+export function pushShopDatabase(status: MessageShape<typeof GetDeploymentStatusResponseSchema>): void {
+  pushDataRow(status, NAME, DeployTier.DATABASE, (env) => (env === "prod" ? 2 : 1));
+}
+
+const deployed = (name: string) => refining(`${name}.status`, deploy.getStatus, consoleScenarioHandlers(), pushShopDatabase);
+
+/** GetManagedDatabase's answer for the `shop` database in every environment. */
+export function answeringShopDatabase(name: string, variant: Variant): FixturePack {
+  return answering(`${name}.managed-database`, deploy.getManagedDatabase, (_method, request) => {
+    const { project, environment, database } = request as GetManagedDatabaseRequest;
+    if (project !== DEMO_PROJECT || (database !== "" && database !== NAME)) return {};
+    return { database: managedDatabase(environment, variant) };
   });
+}
 
 function databases(name: string, variant: Variant): FixturePack[] {
-  return [
-    deployed(name),
-    answering(`${name}.managed-database`, deploy.getManagedDatabase, (_method, request) => {
-      const { project, environment, database } = request as GetManagedDatabaseRequest;
-      if (project !== DEMO_PROJECT || (database !== "" && database !== NAME)) return {};
-      return { database: managedDatabase(environment, variant) };
-    }),
-  ];
+  return [deployed(name), answeringShopDatabase(name, variant)];
 }
 
 export const databaseOverlays = {

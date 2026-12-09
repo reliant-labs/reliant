@@ -263,6 +263,7 @@
               "hosting/limits",
               "forge/deploy-without-an-account",
               "hosting/managed-postgres",
+              "hosting/managed-key-value-store",
               "hosting/preview-environments",
               "hosting/custom-domains",
               "hosting/secrets",

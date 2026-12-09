@@ -88,6 +88,61 @@ func (KeepDataRetention) EnumDescriptor() ([]byte, []int) {
 	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{0}
 }
 
+// RetainedResourceKind is what a RetainedDatabase kept.
+type RetainedResourceKind int32
+
+const (
+	// Not stated: a server that predates key-value stores, which retains
+	// only managed databases. Read it as RETAINED_RESOURCE_KIND_DATABASE.
+	RetainedResourceKind_RETAINED_RESOURCE_KIND_UNSPECIFIED RetainedResourceKind = 0
+	// A managed Postgres database: its CloudNativePG cluster and volumes.
+	RetainedResourceKind_RETAINED_RESOURCE_KIND_DATABASE RetainedResourceKind = 1
+	// A durable managed key-value store (forge.KeyValueStore): its volume
+	// (the store's data) and its credential.
+	RetainedResourceKind_RETAINED_RESOURCE_KIND_KEY_VALUE_STORE RetainedResourceKind = 2
+)
+
+// Enum value maps for RetainedResourceKind.
+var (
+	RetainedResourceKind_name = map[int32]string{
+		0: "RETAINED_RESOURCE_KIND_UNSPECIFIED",
+		1: "RETAINED_RESOURCE_KIND_DATABASE",
+		2: "RETAINED_RESOURCE_KIND_KEY_VALUE_STORE",
+	}
+	RetainedResourceKind_value = map[string]int32{
+		"RETAINED_RESOURCE_KIND_UNSPECIFIED":     0,
+		"RETAINED_RESOURCE_KIND_DATABASE":        1,
+		"RETAINED_RESOURCE_KIND_KEY_VALUE_STORE": 2,
+	}
+)
+
+func (x RetainedResourceKind) Enum() *RetainedResourceKind {
+	p := new(RetainedResourceKind)
+	*p = x
+	return p
+}
+
+func (x RetainedResourceKind) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (RetainedResourceKind) Descriptor() protoreflect.EnumDescriptor {
+	return file_services_deploy_v1_deploy_proto_enumTypes[1].Descriptor()
+}
+
+func (RetainedResourceKind) Type() protoreflect.EnumType {
+	return &file_services_deploy_v1_deploy_proto_enumTypes[1]
+}
+
+func (x RetainedResourceKind) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use RetainedResourceKind.Descriptor instead.
+func (RetainedResourceKind) EnumDescriptor() ([]byte, []int) {
+	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{1}
+}
+
 // ManagedKeyValueStoreMode is what a key-value store promises about its data.
 type ManagedKeyValueStoreMode int32
 
@@ -127,11 +182,11 @@ func (x ManagedKeyValueStoreMode) String() string {
 }
 
 func (ManagedKeyValueStoreMode) Descriptor() protoreflect.EnumDescriptor {
-	return file_services_deploy_v1_deploy_proto_enumTypes[1].Descriptor()
+	return file_services_deploy_v1_deploy_proto_enumTypes[2].Descriptor()
 }
 
 func (ManagedKeyValueStoreMode) Type() protoreflect.EnumType {
-	return &file_services_deploy_v1_deploy_proto_enumTypes[1]
+	return &file_services_deploy_v1_deploy_proto_enumTypes[2]
 }
 
 func (x ManagedKeyValueStoreMode) Number() protoreflect.EnumNumber {
@@ -140,7 +195,7 @@ func (x ManagedKeyValueStoreMode) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use ManagedKeyValueStoreMode.Descriptor instead.
 func (ManagedKeyValueStoreMode) EnumDescriptor() ([]byte, []int) {
-	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{1}
+	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{2}
 }
 
 // ManagedKeyValueStorePhase is the store's lifecycle phase.
@@ -196,11 +251,11 @@ func (x ManagedKeyValueStorePhase) String() string {
 }
 
 func (ManagedKeyValueStorePhase) Descriptor() protoreflect.EnumDescriptor {
-	return file_services_deploy_v1_deploy_proto_enumTypes[2].Descriptor()
+	return file_services_deploy_v1_deploy_proto_enumTypes[3].Descriptor()
 }
 
 func (ManagedKeyValueStorePhase) Type() protoreflect.EnumType {
-	return &file_services_deploy_v1_deploy_proto_enumTypes[2]
+	return &file_services_deploy_v1_deploy_proto_enumTypes[3]
 }
 
 func (x ManagedKeyValueStorePhase) Number() protoreflect.EnumNumber {
@@ -209,7 +264,7 @@ func (x ManagedKeyValueStorePhase) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use ManagedKeyValueStorePhase.Descriptor instead.
 func (ManagedKeyValueStorePhase) EnumDescriptor() ([]byte, []int) {
-	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{2}
+	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{3}
 }
 
 // ManagedDatabaseOrigin is how a managed database came to exist.
@@ -252,11 +307,11 @@ func (x ManagedDatabaseOrigin) String() string {
 }
 
 func (ManagedDatabaseOrigin) Descriptor() protoreflect.EnumDescriptor {
-	return file_services_deploy_v1_deploy_proto_enumTypes[3].Descriptor()
+	return file_services_deploy_v1_deploy_proto_enumTypes[4].Descriptor()
 }
 
 func (ManagedDatabaseOrigin) Type() protoreflect.EnumType {
-	return &file_services_deploy_v1_deploy_proto_enumTypes[3]
+	return &file_services_deploy_v1_deploy_proto_enumTypes[4]
 }
 
 func (x ManagedDatabaseOrigin) Number() protoreflect.EnumNumber {
@@ -265,7 +320,7 @@ func (x ManagedDatabaseOrigin) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use ManagedDatabaseOrigin.Descriptor instead.
 func (ManagedDatabaseOrigin) EnumDescriptor() ([]byte, []int) {
-	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{3}
+	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{4}
 }
 
 // ManagedDatabasePhase is the database's lifecycle phase.
@@ -316,11 +371,11 @@ func (x ManagedDatabasePhase) String() string {
 }
 
 func (ManagedDatabasePhase) Descriptor() protoreflect.EnumDescriptor {
-	return file_services_deploy_v1_deploy_proto_enumTypes[4].Descriptor()
+	return file_services_deploy_v1_deploy_proto_enumTypes[5].Descriptor()
 }
 
 func (ManagedDatabasePhase) Type() protoreflect.EnumType {
-	return &file_services_deploy_v1_deploy_proto_enumTypes[4]
+	return &file_services_deploy_v1_deploy_proto_enumTypes[5]
 }
 
 func (x ManagedDatabasePhase) Number() protoreflect.EnumNumber {
@@ -329,7 +384,7 @@ func (x ManagedDatabasePhase) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use ManagedDatabasePhase.Descriptor instead.
 func (ManagedDatabasePhase) EnumDescriptor() ([]byte, []int) {
-	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{4}
+	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{5}
 }
 
 type ManagedDatabaseBackupStatus int32
@@ -368,11 +423,11 @@ func (x ManagedDatabaseBackupStatus) String() string {
 }
 
 func (ManagedDatabaseBackupStatus) Descriptor() protoreflect.EnumDescriptor {
-	return file_services_deploy_v1_deploy_proto_enumTypes[5].Descriptor()
+	return file_services_deploy_v1_deploy_proto_enumTypes[6].Descriptor()
 }
 
 func (ManagedDatabaseBackupStatus) Type() protoreflect.EnumType {
-	return &file_services_deploy_v1_deploy_proto_enumTypes[5]
+	return &file_services_deploy_v1_deploy_proto_enumTypes[6]
 }
 
 func (x ManagedDatabaseBackupStatus) Number() protoreflect.EnumNumber {
@@ -381,7 +436,7 @@ func (x ManagedDatabaseBackupStatus) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use ManagedDatabaseBackupStatus.Descriptor instead.
 func (ManagedDatabaseBackupStatus) EnumDescriptor() ([]byte, []int) {
-	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{5}
+	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{6}
 }
 
 type ManagedDatabaseBackupKind int32
@@ -424,11 +479,11 @@ func (x ManagedDatabaseBackupKind) String() string {
 }
 
 func (ManagedDatabaseBackupKind) Descriptor() protoreflect.EnumDescriptor {
-	return file_services_deploy_v1_deploy_proto_enumTypes[6].Descriptor()
+	return file_services_deploy_v1_deploy_proto_enumTypes[7].Descriptor()
 }
 
 func (ManagedDatabaseBackupKind) Type() protoreflect.EnumType {
-	return &file_services_deploy_v1_deploy_proto_enumTypes[6]
+	return &file_services_deploy_v1_deploy_proto_enumTypes[7]
 }
 
 func (x ManagedDatabaseBackupKind) Number() protoreflect.EnumNumber {
@@ -437,7 +492,7 @@ func (x ManagedDatabaseBackupKind) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use ManagedDatabaseBackupKind.Descriptor instead.
 func (ManagedDatabaseBackupKind) EnumDescriptor() ([]byte, []int) {
-	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{6}
+	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{7}
 }
 
 // How a DeployCommitComparison was assembled. Read it before the commits: an
@@ -487,11 +542,11 @@ func (x DeployCommitComparisonState) String() string {
 }
 
 func (DeployCommitComparisonState) Descriptor() protoreflect.EnumDescriptor {
-	return file_services_deploy_v1_deploy_proto_enumTypes[7].Descriptor()
+	return file_services_deploy_v1_deploy_proto_enumTypes[8].Descriptor()
 }
 
 func (DeployCommitComparisonState) Type() protoreflect.EnumType {
-	return &file_services_deploy_v1_deploy_proto_enumTypes[7]
+	return &file_services_deploy_v1_deploy_proto_enumTypes[8]
 }
 
 func (x DeployCommitComparisonState) Number() protoreflect.EnumNumber {
@@ -500,7 +555,7 @@ func (x DeployCommitComparisonState) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use DeployCommitComparisonState.Descriptor instead.
 func (DeployCommitComparisonState) EnumDescriptor() ([]byte, []int) {
-	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{7}
+	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{8}
 }
 
 // How one artifact, object or object section differs between two releases.
@@ -540,11 +595,11 @@ func (x DeployChangeKind) String() string {
 }
 
 func (DeployChangeKind) Descriptor() protoreflect.EnumDescriptor {
-	return file_services_deploy_v1_deploy_proto_enumTypes[8].Descriptor()
+	return file_services_deploy_v1_deploy_proto_enumTypes[9].Descriptor()
 }
 
 func (DeployChangeKind) Type() protoreflect.EnumType {
-	return &file_services_deploy_v1_deploy_proto_enumTypes[8]
+	return &file_services_deploy_v1_deploy_proto_enumTypes[9]
 }
 
 func (x DeployChangeKind) Number() protoreflect.EnumNumber {
@@ -553,7 +608,7 @@ func (x DeployChangeKind) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use DeployChangeKind.Descriptor instead.
 func (DeployChangeKind) EnumDescriptor() ([]byte, []int) {
-	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{8}
+	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{9}
 }
 
 type DeployObjectComparisonState int32
@@ -595,11 +650,11 @@ func (x DeployObjectComparisonState) String() string {
 }
 
 func (DeployObjectComparisonState) Descriptor() protoreflect.EnumDescriptor {
-	return file_services_deploy_v1_deploy_proto_enumTypes[9].Descriptor()
+	return file_services_deploy_v1_deploy_proto_enumTypes[10].Descriptor()
 }
 
 func (DeployObjectComparisonState) Type() protoreflect.EnumType {
-	return &file_services_deploy_v1_deploy_proto_enumTypes[9]
+	return &file_services_deploy_v1_deploy_proto_enumTypes[10]
 }
 
 func (x DeployObjectComparisonState) Number() protoreflect.EnumNumber {
@@ -608,7 +663,7 @@ func (x DeployObjectComparisonState) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use DeployObjectComparisonState.Descriptor instead.
 func (DeployObjectComparisonState) EnumDescriptor() ([]byte, []int) {
-	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{9}
+	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{10}
 }
 
 // DeployCapacityCode is why a verdict came out the way it did.
@@ -680,11 +735,11 @@ func (x DeployCapacityCode) String() string {
 }
 
 func (DeployCapacityCode) Descriptor() protoreflect.EnumDescriptor {
-	return file_services_deploy_v1_deploy_proto_enumTypes[10].Descriptor()
+	return file_services_deploy_v1_deploy_proto_enumTypes[11].Descriptor()
 }
 
 func (DeployCapacityCode) Type() protoreflect.EnumType {
-	return &file_services_deploy_v1_deploy_proto_enumTypes[10]
+	return &file_services_deploy_v1_deploy_proto_enumTypes[11]
 }
 
 func (x DeployCapacityCode) Number() protoreflect.EnumNumber {
@@ -693,7 +748,7 @@ func (x DeployCapacityCode) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use DeployCapacityCode.Descriptor instead.
 func (DeployCapacityCode) EnumDescriptor() ([]byte, []int) {
-	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{10}
+	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{11}
 }
 
 type GetDeployCapabilitiesRequest struct {
@@ -2013,7 +2068,10 @@ func (x *DeleteDeployEnvironmentResponse) GetKeepDataRetainedFor() *durationpb.D
 }
 
 // RetainedDatabase is a managed database whose environment was deleted with
-// keep_data. Its data still exists and still costs storage.
+// keep_data. Its data still exists and still costs storage. A durable managed
+// key-value store kept the same way is one too, with resource_kind
+// RETAINED_RESOURCE_KIND_KEY_VALUE_STORE: database_name is then the store's
+// name and storage_gib its volume.
 type RetainedDatabase struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	Id    string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
@@ -2038,7 +2096,9 @@ type RetainedDatabase struct {
 	// did not ask for a window. A time in the past means the purge is due or
 	// under way (automatic purging may also be switched off in this
 	// deployment, in which case nothing is purged automatically).
-	PurgeAfter    *timestamppb.Timestamp `protobuf:"bytes,10,opt,name=purge_after,json=purgeAfter,proto3" json:"purge_after,omitempty"`
+	PurgeAfter *timestamppb.Timestamp `protobuf:"bytes,10,opt,name=purge_after,json=purgeAfter,proto3" json:"purge_after,omitempty"`
+	// What was kept. Set by every server that retains key-value stores.
+	ResourceKind  RetainedResourceKind `protobuf:"varint,11,opt,name=resource_kind,json=resourceKind,proto3,enum=controlplane.v1.RetainedResourceKind" json:"resource_kind,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2141,6 +2201,13 @@ func (x *RetainedDatabase) GetPurgeAfter() *timestamppb.Timestamp {
 		return x.PurgeAfter
 	}
 	return nil
+}
+
+func (x *RetainedDatabase) GetResourceKind() RetainedResourceKind {
+	if x != nil {
+		return x.ResourceKind
+	}
+	return RetainedResourceKind_RETAINED_RESOURCE_KIND_UNSPECIFIED
 }
 
 type ListRetainedDatabasesRequest struct {
@@ -3287,6 +3354,9 @@ type ManagedDatabase struct {
 	// applies. A deleted database's backups are kept for the larger of this
 	// and the 14-day purge grace.
 	DeclaredRetentionDays *int32 `protobuf:"varint,25,opt,name=declared_retention_days,json=declaredRetentionDays,proto3,oneof" json:"declared_retention_days,omitempty"`
+	// The instances' volumes: declared, live and how full, and how far storage
+	// autogrow may take them. Unset from a server that predates the field.
+	Storage *ManagedDatabaseStorage `protobuf:"bytes,26,opt,name=storage,proto3" json:"storage,omitempty"`
 	// Why no instance of the database runs, as the platform last observed it;
 	// UNSPECIFIED while it runs, and from a server that predates this field.
 	// SLEEPING: the platform hibernated it because nothing used it for its idle
@@ -3304,11 +3374,7 @@ type ManagedDatabase struct {
 	// a standby's volume outlives the loss of the primary's zone, which
 	// protects the data, not uptime.
 	InstancePlacements []*ManagedDatabaseInstance `protobuf:"bytes,23,rep,name=instance_placements,json=instancePlacements,proto3" json:"instance_placements,omitempty"`
-	// The declared synchronous replication: "preferred" (a commit waits for
-	// one standby while one is up, and continues without while none is) or
-	// "required" (a commit blocks while no standby is up). Empty when the
-	// database does not declare it, and commits are acknowledged before any
-	// standby has them.
+	// Declared synchronous replication: preferred or required; empty if undeclared.
 	SynchronousDataDurability string `protobuf:"bytes,24,opt,name=synchronous_data_durability,json=synchronousDataDurability,proto3" json:"synchronous_data_durability,omitempty"`
 	unknownFields             protoimpl.UnknownFields
 	sizeCache                 protoimpl.SizeCache
@@ -3498,6 +3564,13 @@ func (x *ManagedDatabase) GetDeclaredRetentionDays() int32 {
 	return 0
 }
 
+func (x *ManagedDatabase) GetStorage() *ManagedDatabaseStorage {
+	if x != nil {
+		return x.Storage
+	}
+	return nil
+}
+
 func (x *ManagedDatabase) GetSuspendReason() v1.DeploySuspendReason {
 	if x != nil {
 		return x.SuspendReason
@@ -3519,15 +3592,131 @@ func (x *ManagedDatabase) GetSynchronousDataDurability() string {
 	return ""
 }
 
+// ManagedDatabaseStorage is a managed database's volumes as its owner sees
+// them. The declared size is the floor; the live size can be larger (storage
+// autogrow, or a larger size the volumes kept when the declaration shrank:
+// a volume never shrinks). UNSET IS NOT ZERO.
+type ManagedDatabaseStorage struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The declaration's storageGiB, per instance.
+	DeclaredGib int32 `protobuf:"varint,1,opt,name=declared_gib,json=declaredGib,proto3" json:"declared_gib,omitempty"`
+	// The size each instance's volume is provisioned at now, in GiB: the
+	// largest of the declared size, the grown size and what the volumes
+	// already hold. Unset until observed.
+	LiveGib *int32 `protobuf:"varint,2,opt,name=live_gib,json=liveGib,proto3,oneof" json:"live_gib,omitempty"`
+	// The size storage autogrow raised each volume to. Unset until it has
+	// grown one.
+	GrownGib *int32 `protobuf:"varint,3,opt,name=grown_gib,json=grownGib,proto3,oneof" json:"grown_gib,omitempty"`
+	// The declaration's storageAutogrow.maxGiB: the most autogrow may take
+	// each volume to. Unset when the database does not autogrow.
+	AutogrowMaxGib *int32 `protobuf:"varint,4,opt,name=autogrow_max_gib,json=autogrowMaxGib,proto3,oneof" json:"autogrow_max_gib,omitempty"`
+	// The fullest instance volume's used and total bytes, from the newest
+	// fill sample (kubelet volume stats, at most a few minutes old when the
+	// platform has one). Both unset when there is no recent sample.
+	UsedBytes     *int64 `protobuf:"varint,5,opt,name=used_bytes,json=usedBytes,proto3,oneof" json:"used_bytes,omitempty"`
+	CapacityBytes *int64 `protobuf:"varint,6,opt,name=capacity_bytes,json=capacityBytes,proto3,oneof" json:"capacity_bytes,omitempty"`
+	// When that fill was sampled. Unset exactly when used_bytes is.
+	FillSampledAt *timestamppb.Timestamp `protobuf:"bytes,7,opt,name=fill_sampled_at,json=fillSampledAt,proto3" json:"fill_sampled_at,omitempty"`
+	// When autogrow last raised the volumes. Unset when it never has.
+	LastGrownAt   *timestamppb.Timestamp `protobuf:"bytes,8,opt,name=last_grown_at,json=lastGrownAt,proto3" json:"last_grown_at,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ManagedDatabaseStorage) Reset() {
+	*x = ManagedDatabaseStorage{}
+	mi := &file_services_deploy_v1_deploy_proto_msgTypes[42]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ManagedDatabaseStorage) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ManagedDatabaseStorage) ProtoMessage() {}
+
+func (x *ManagedDatabaseStorage) ProtoReflect() protoreflect.Message {
+	mi := &file_services_deploy_v1_deploy_proto_msgTypes[42]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ManagedDatabaseStorage.ProtoReflect.Descriptor instead.
+func (*ManagedDatabaseStorage) Descriptor() ([]byte, []int) {
+	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{42}
+}
+
+func (x *ManagedDatabaseStorage) GetDeclaredGib() int32 {
+	if x != nil {
+		return x.DeclaredGib
+	}
+	return 0
+}
+
+func (x *ManagedDatabaseStorage) GetLiveGib() int32 {
+	if x != nil && x.LiveGib != nil {
+		return *x.LiveGib
+	}
+	return 0
+}
+
+func (x *ManagedDatabaseStorage) GetGrownGib() int32 {
+	if x != nil && x.GrownGib != nil {
+		return *x.GrownGib
+	}
+	return 0
+}
+
+func (x *ManagedDatabaseStorage) GetAutogrowMaxGib() int32 {
+	if x != nil && x.AutogrowMaxGib != nil {
+		return *x.AutogrowMaxGib
+	}
+	return 0
+}
+
+func (x *ManagedDatabaseStorage) GetUsedBytes() int64 {
+	if x != nil && x.UsedBytes != nil {
+		return *x.UsedBytes
+	}
+	return 0
+}
+
+func (x *ManagedDatabaseStorage) GetCapacityBytes() int64 {
+	if x != nil && x.CapacityBytes != nil {
+		return *x.CapacityBytes
+	}
+	return 0
+}
+
+func (x *ManagedDatabaseStorage) GetFillSampledAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.FillSampledAt
+	}
+	return nil
+}
+
+func (x *ManagedDatabaseStorage) GetLastGrownAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.LastGrownAt
+	}
+	return nil
+}
+
 // ManagedDatabaseInstance is one Postgres instance of a managed database.
 type ManagedDatabaseInstance struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The instance's pod name (<database>-<n>).
 	Name string `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
-	// The zone of the node it runs on (topology.kubernetes.io/zone). Empty
-	// while it is not scheduled, or on a node with no zone.
+	// The node's topology.kubernetes.io/zone; empty until scheduled or without a zone.
 	Zone string `protobuf:"bytes,2,opt,name=zone,proto3" json:"zone,omitempty"`
-	// Whether it is the primary: the one instance that accepts writes.
+	// Whether this instance accepts writes.
 	Primary       bool `protobuf:"varint,3,opt,name=primary,proto3" json:"primary,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -3535,7 +3724,7 @@ type ManagedDatabaseInstance struct {
 
 func (x *ManagedDatabaseInstance) Reset() {
 	*x = ManagedDatabaseInstance{}
-	mi := &file_services_deploy_v1_deploy_proto_msgTypes[42]
+	mi := &file_services_deploy_v1_deploy_proto_msgTypes[43]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3547,7 +3736,7 @@ func (x *ManagedDatabaseInstance) String() string {
 func (*ManagedDatabaseInstance) ProtoMessage() {}
 
 func (x *ManagedDatabaseInstance) ProtoReflect() protoreflect.Message {
-	mi := &file_services_deploy_v1_deploy_proto_msgTypes[42]
+	mi := &file_services_deploy_v1_deploy_proto_msgTypes[43]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3560,7 +3749,7 @@ func (x *ManagedDatabaseInstance) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ManagedDatabaseInstance.ProtoReflect.Descriptor instead.
 func (*ManagedDatabaseInstance) Descriptor() ([]byte, []int) {
-	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{42}
+	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{43}
 }
 
 func (x *ManagedDatabaseInstance) GetName() string {
@@ -3605,7 +3794,7 @@ type GetManagedKeyValueStoreRequest struct {
 
 func (x *GetManagedKeyValueStoreRequest) Reset() {
 	*x = GetManagedKeyValueStoreRequest{}
-	mi := &file_services_deploy_v1_deploy_proto_msgTypes[43]
+	mi := &file_services_deploy_v1_deploy_proto_msgTypes[44]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3617,7 +3806,7 @@ func (x *GetManagedKeyValueStoreRequest) String() string {
 func (*GetManagedKeyValueStoreRequest) ProtoMessage() {}
 
 func (x *GetManagedKeyValueStoreRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_services_deploy_v1_deploy_proto_msgTypes[43]
+	mi := &file_services_deploy_v1_deploy_proto_msgTypes[44]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3630,7 +3819,7 @@ func (x *GetManagedKeyValueStoreRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetManagedKeyValueStoreRequest.ProtoReflect.Descriptor instead.
 func (*GetManagedKeyValueStoreRequest) Descriptor() ([]byte, []int) {
-	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{43}
+	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{44}
 }
 
 func (x *GetManagedKeyValueStoreRequest) GetOrgId() string {
@@ -3670,7 +3859,7 @@ type GetManagedKeyValueStoreResponse struct {
 
 func (x *GetManagedKeyValueStoreResponse) Reset() {
 	*x = GetManagedKeyValueStoreResponse{}
-	mi := &file_services_deploy_v1_deploy_proto_msgTypes[44]
+	mi := &file_services_deploy_v1_deploy_proto_msgTypes[45]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3682,7 +3871,7 @@ func (x *GetManagedKeyValueStoreResponse) String() string {
 func (*GetManagedKeyValueStoreResponse) ProtoMessage() {}
 
 func (x *GetManagedKeyValueStoreResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_services_deploy_v1_deploy_proto_msgTypes[44]
+	mi := &file_services_deploy_v1_deploy_proto_msgTypes[45]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3695,7 +3884,7 @@ func (x *GetManagedKeyValueStoreResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetManagedKeyValueStoreResponse.ProtoReflect.Descriptor instead.
 func (*GetManagedKeyValueStoreResponse) Descriptor() ([]byte, []int) {
-	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{44}
+	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{45}
 }
 
 func (x *GetManagedKeyValueStoreResponse) GetKeyValueStore() *ManagedKeyValueStore {
@@ -3771,7 +3960,7 @@ type ManagedKeyValueStore struct {
 
 func (x *ManagedKeyValueStore) Reset() {
 	*x = ManagedKeyValueStore{}
-	mi := &file_services_deploy_v1_deploy_proto_msgTypes[45]
+	mi := &file_services_deploy_v1_deploy_proto_msgTypes[46]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3783,7 +3972,7 @@ func (x *ManagedKeyValueStore) String() string {
 func (*ManagedKeyValueStore) ProtoMessage() {}
 
 func (x *ManagedKeyValueStore) ProtoReflect() protoreflect.Message {
-	mi := &file_services_deploy_v1_deploy_proto_msgTypes[45]
+	mi := &file_services_deploy_v1_deploy_proto_msgTypes[46]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3796,7 +3985,7 @@ func (x *ManagedKeyValueStore) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ManagedKeyValueStore.ProtoReflect.Descriptor instead.
 func (*ManagedKeyValueStore) Descriptor() ([]byte, []int) {
-	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{45}
+	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{46}
 }
 
 func (x *ManagedKeyValueStore) GetName() string {
@@ -3939,7 +4128,7 @@ type ManagedKeyValueStorePersistence struct {
 
 func (x *ManagedKeyValueStorePersistence) Reset() {
 	*x = ManagedKeyValueStorePersistence{}
-	mi := &file_services_deploy_v1_deploy_proto_msgTypes[46]
+	mi := &file_services_deploy_v1_deploy_proto_msgTypes[47]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3951,7 +4140,7 @@ func (x *ManagedKeyValueStorePersistence) String() string {
 func (*ManagedKeyValueStorePersistence) ProtoMessage() {}
 
 func (x *ManagedKeyValueStorePersistence) ProtoReflect() protoreflect.Message {
-	mi := &file_services_deploy_v1_deploy_proto_msgTypes[46]
+	mi := &file_services_deploy_v1_deploy_proto_msgTypes[47]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3964,7 +4153,7 @@ func (x *ManagedKeyValueStorePersistence) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ManagedKeyValueStorePersistence.ProtoReflect.Descriptor instead.
 func (*ManagedKeyValueStorePersistence) Descriptor() ([]byte, []int) {
-	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{46}
+	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{47}
 }
 
 func (x *ManagedKeyValueStorePersistence) GetAofEnabled() bool {
@@ -4020,7 +4209,7 @@ type ManagedDatabaseBackup struct {
 
 func (x *ManagedDatabaseBackup) Reset() {
 	*x = ManagedDatabaseBackup{}
-	mi := &file_services_deploy_v1_deploy_proto_msgTypes[47]
+	mi := &file_services_deploy_v1_deploy_proto_msgTypes[48]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4032,7 +4221,7 @@ func (x *ManagedDatabaseBackup) String() string {
 func (*ManagedDatabaseBackup) ProtoMessage() {}
 
 func (x *ManagedDatabaseBackup) ProtoReflect() protoreflect.Message {
-	mi := &file_services_deploy_v1_deploy_proto_msgTypes[47]
+	mi := &file_services_deploy_v1_deploy_proto_msgTypes[48]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4045,7 +4234,7 @@ func (x *ManagedDatabaseBackup) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ManagedDatabaseBackup.ProtoReflect.Descriptor instead.
 func (*ManagedDatabaseBackup) Descriptor() ([]byte, []int) {
-	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{47}
+	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{48}
 }
 
 func (x *ManagedDatabaseBackup) GetAt() *timestamppb.Timestamp {
@@ -4098,7 +4287,7 @@ type EnsureDeployEnvironmentRequest struct {
 
 func (x *EnsureDeployEnvironmentRequest) Reset() {
 	*x = EnsureDeployEnvironmentRequest{}
-	mi := &file_services_deploy_v1_deploy_proto_msgTypes[48]
+	mi := &file_services_deploy_v1_deploy_proto_msgTypes[49]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4110,7 +4299,7 @@ func (x *EnsureDeployEnvironmentRequest) String() string {
 func (*EnsureDeployEnvironmentRequest) ProtoMessage() {}
 
 func (x *EnsureDeployEnvironmentRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_services_deploy_v1_deploy_proto_msgTypes[48]
+	mi := &file_services_deploy_v1_deploy_proto_msgTypes[49]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4123,7 +4312,7 @@ func (x *EnsureDeployEnvironmentRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EnsureDeployEnvironmentRequest.ProtoReflect.Descriptor instead.
 func (*EnsureDeployEnvironmentRequest) Descriptor() ([]byte, []int) {
-	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{48}
+	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{49}
 }
 
 func (x *EnsureDeployEnvironmentRequest) GetSpec() *v1.DeployEnvironmentSpec {
@@ -4158,7 +4347,7 @@ type EnsureDeployEnvironmentResponse struct {
 
 func (x *EnsureDeployEnvironmentResponse) Reset() {
 	*x = EnsureDeployEnvironmentResponse{}
-	mi := &file_services_deploy_v1_deploy_proto_msgTypes[49]
+	mi := &file_services_deploy_v1_deploy_proto_msgTypes[50]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4170,7 +4359,7 @@ func (x *EnsureDeployEnvironmentResponse) String() string {
 func (*EnsureDeployEnvironmentResponse) ProtoMessage() {}
 
 func (x *EnsureDeployEnvironmentResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_services_deploy_v1_deploy_proto_msgTypes[49]
+	mi := &file_services_deploy_v1_deploy_proto_msgTypes[50]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4183,7 +4372,7 @@ func (x *EnsureDeployEnvironmentResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EnsureDeployEnvironmentResponse.ProtoReflect.Descriptor instead.
 func (*EnsureDeployEnvironmentResponse) Descriptor() ([]byte, []int) {
-	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{49}
+	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{50}
 }
 
 func (x *EnsureDeployEnvironmentResponse) GetEnvironment() *v1.DeployEnvironment {
@@ -4240,7 +4429,7 @@ type CreateDeploymentRequest struct {
 
 func (x *CreateDeploymentRequest) Reset() {
 	*x = CreateDeploymentRequest{}
-	mi := &file_services_deploy_v1_deploy_proto_msgTypes[50]
+	mi := &file_services_deploy_v1_deploy_proto_msgTypes[51]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4252,7 +4441,7 @@ func (x *CreateDeploymentRequest) String() string {
 func (*CreateDeploymentRequest) ProtoMessage() {}
 
 func (x *CreateDeploymentRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_services_deploy_v1_deploy_proto_msgTypes[50]
+	mi := &file_services_deploy_v1_deploy_proto_msgTypes[51]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4265,7 +4454,7 @@ func (x *CreateDeploymentRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateDeploymentRequest.ProtoReflect.Descriptor instead.
 func (*CreateDeploymentRequest) Descriptor() ([]byte, []int) {
-	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{50}
+	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{51}
 }
 
 func (x *CreateDeploymentRequest) GetEnvironmentId() string {
@@ -4312,7 +4501,7 @@ type CreateDeploymentResponse struct {
 
 func (x *CreateDeploymentResponse) Reset() {
 	*x = CreateDeploymentResponse{}
-	mi := &file_services_deploy_v1_deploy_proto_msgTypes[51]
+	mi := &file_services_deploy_v1_deploy_proto_msgTypes[52]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4324,7 +4513,7 @@ func (x *CreateDeploymentResponse) String() string {
 func (*CreateDeploymentResponse) ProtoMessage() {}
 
 func (x *CreateDeploymentResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_services_deploy_v1_deploy_proto_msgTypes[51]
+	mi := &file_services_deploy_v1_deploy_proto_msgTypes[52]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4337,7 +4526,7 @@ func (x *CreateDeploymentResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateDeploymentResponse.ProtoReflect.Descriptor instead.
 func (*CreateDeploymentResponse) Descriptor() ([]byte, []int) {
-	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{51}
+	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{52}
 }
 
 func (x *CreateDeploymentResponse) GetDeployment() *v1.Deployment {
@@ -4360,7 +4549,7 @@ type GetDeploymentRequest struct {
 
 func (x *GetDeploymentRequest) Reset() {
 	*x = GetDeploymentRequest{}
-	mi := &file_services_deploy_v1_deploy_proto_msgTypes[52]
+	mi := &file_services_deploy_v1_deploy_proto_msgTypes[53]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4372,7 +4561,7 @@ func (x *GetDeploymentRequest) String() string {
 func (*GetDeploymentRequest) ProtoMessage() {}
 
 func (x *GetDeploymentRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_services_deploy_v1_deploy_proto_msgTypes[52]
+	mi := &file_services_deploy_v1_deploy_proto_msgTypes[53]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4385,7 +4574,7 @@ func (x *GetDeploymentRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetDeploymentRequest.ProtoReflect.Descriptor instead.
 func (*GetDeploymentRequest) Descriptor() ([]byte, []int) {
-	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{52}
+	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{53}
 }
 
 func (x *GetDeploymentRequest) GetDeploymentId() string {
@@ -4411,7 +4600,7 @@ type GetDeploymentResponse struct {
 
 func (x *GetDeploymentResponse) Reset() {
 	*x = GetDeploymentResponse{}
-	mi := &file_services_deploy_v1_deploy_proto_msgTypes[53]
+	mi := &file_services_deploy_v1_deploy_proto_msgTypes[54]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4423,7 +4612,7 @@ func (x *GetDeploymentResponse) String() string {
 func (*GetDeploymentResponse) ProtoMessage() {}
 
 func (x *GetDeploymentResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_services_deploy_v1_deploy_proto_msgTypes[53]
+	mi := &file_services_deploy_v1_deploy_proto_msgTypes[54]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4436,7 +4625,7 @@ func (x *GetDeploymentResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetDeploymentResponse.ProtoReflect.Descriptor instead.
 func (*GetDeploymentResponse) Descriptor() ([]byte, []int) {
-	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{53}
+	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{54}
 }
 
 func (x *GetDeploymentResponse) GetDeployment() *v1.Deployment {
@@ -4470,7 +4659,7 @@ type ListDeploymentsRequest struct {
 
 func (x *ListDeploymentsRequest) Reset() {
 	*x = ListDeploymentsRequest{}
-	mi := &file_services_deploy_v1_deploy_proto_msgTypes[54]
+	mi := &file_services_deploy_v1_deploy_proto_msgTypes[55]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4482,7 +4671,7 @@ func (x *ListDeploymentsRequest) String() string {
 func (*ListDeploymentsRequest) ProtoMessage() {}
 
 func (x *ListDeploymentsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_services_deploy_v1_deploy_proto_msgTypes[54]
+	mi := &file_services_deploy_v1_deploy_proto_msgTypes[55]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4495,7 +4684,7 @@ func (x *ListDeploymentsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListDeploymentsRequest.ProtoReflect.Descriptor instead.
 func (*ListDeploymentsRequest) Descriptor() ([]byte, []int) {
-	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{54}
+	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{55}
 }
 
 func (x *ListDeploymentsRequest) GetEnvironmentId() string {
@@ -4542,7 +4731,7 @@ type ListDeploymentsResponse struct {
 
 func (x *ListDeploymentsResponse) Reset() {
 	*x = ListDeploymentsResponse{}
-	mi := &file_services_deploy_v1_deploy_proto_msgTypes[55]
+	mi := &file_services_deploy_v1_deploy_proto_msgTypes[56]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4554,7 +4743,7 @@ func (x *ListDeploymentsResponse) String() string {
 func (*ListDeploymentsResponse) ProtoMessage() {}
 
 func (x *ListDeploymentsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_services_deploy_v1_deploy_proto_msgTypes[55]
+	mi := &file_services_deploy_v1_deploy_proto_msgTypes[56]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4567,7 +4756,7 @@ func (x *ListDeploymentsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListDeploymentsResponse.ProtoReflect.Descriptor instead.
 func (*ListDeploymentsResponse) Descriptor() ([]byte, []int) {
-	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{55}
+	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{56}
 }
 
 func (x *ListDeploymentsResponse) GetDeployments() []*v1.Deployment {
@@ -4595,7 +4784,7 @@ type UpdateDeploymentRequest struct {
 
 func (x *UpdateDeploymentRequest) Reset() {
 	*x = UpdateDeploymentRequest{}
-	mi := &file_services_deploy_v1_deploy_proto_msgTypes[56]
+	mi := &file_services_deploy_v1_deploy_proto_msgTypes[57]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4607,7 +4796,7 @@ func (x *UpdateDeploymentRequest) String() string {
 func (*UpdateDeploymentRequest) ProtoMessage() {}
 
 func (x *UpdateDeploymentRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_services_deploy_v1_deploy_proto_msgTypes[56]
+	mi := &file_services_deploy_v1_deploy_proto_msgTypes[57]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4620,7 +4809,7 @@ func (x *UpdateDeploymentRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateDeploymentRequest.ProtoReflect.Descriptor instead.
 func (*UpdateDeploymentRequest) Descriptor() ([]byte, []int) {
-	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{56}
+	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{57}
 }
 
 func (x *UpdateDeploymentRequest) GetDeploymentId() string {
@@ -4653,7 +4842,7 @@ type UpdateDeploymentResponse struct {
 
 func (x *UpdateDeploymentResponse) Reset() {
 	*x = UpdateDeploymentResponse{}
-	mi := &file_services_deploy_v1_deploy_proto_msgTypes[57]
+	mi := &file_services_deploy_v1_deploy_proto_msgTypes[58]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4665,7 +4854,7 @@ func (x *UpdateDeploymentResponse) String() string {
 func (*UpdateDeploymentResponse) ProtoMessage() {}
 
 func (x *UpdateDeploymentResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_services_deploy_v1_deploy_proto_msgTypes[57]
+	mi := &file_services_deploy_v1_deploy_proto_msgTypes[58]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4678,7 +4867,7 @@ func (x *UpdateDeploymentResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateDeploymentResponse.ProtoReflect.Descriptor instead.
 func (*UpdateDeploymentResponse) Descriptor() ([]byte, []int) {
-	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{57}
+	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{58}
 }
 
 func (x *UpdateDeploymentResponse) GetDeployment() *v1.Deployment {
@@ -4701,7 +4890,7 @@ type DeleteDeploymentRequest struct {
 
 func (x *DeleteDeploymentRequest) Reset() {
 	*x = DeleteDeploymentRequest{}
-	mi := &file_services_deploy_v1_deploy_proto_msgTypes[58]
+	mi := &file_services_deploy_v1_deploy_proto_msgTypes[59]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4713,7 +4902,7 @@ func (x *DeleteDeploymentRequest) String() string {
 func (*DeleteDeploymentRequest) ProtoMessage() {}
 
 func (x *DeleteDeploymentRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_services_deploy_v1_deploy_proto_msgTypes[58]
+	mi := &file_services_deploy_v1_deploy_proto_msgTypes[59]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4726,7 +4915,7 @@ func (x *DeleteDeploymentRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteDeploymentRequest.ProtoReflect.Descriptor instead.
 func (*DeleteDeploymentRequest) Descriptor() ([]byte, []int) {
-	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{58}
+	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{59}
 }
 
 func (x *DeleteDeploymentRequest) GetDeploymentId() string {
@@ -4751,7 +4940,7 @@ type DeleteDeploymentResponse struct {
 
 func (x *DeleteDeploymentResponse) Reset() {
 	*x = DeleteDeploymentResponse{}
-	mi := &file_services_deploy_v1_deploy_proto_msgTypes[59]
+	mi := &file_services_deploy_v1_deploy_proto_msgTypes[60]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4763,7 +4952,7 @@ func (x *DeleteDeploymentResponse) String() string {
 func (*DeleteDeploymentResponse) ProtoMessage() {}
 
 func (x *DeleteDeploymentResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_services_deploy_v1_deploy_proto_msgTypes[59]
+	mi := &file_services_deploy_v1_deploy_proto_msgTypes[60]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4776,7 +4965,7 @@ func (x *DeleteDeploymentResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteDeploymentResponse.ProtoReflect.Descriptor instead.
 func (*DeleteDeploymentResponse) Descriptor() ([]byte, []int) {
-	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{59}
+	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{60}
 }
 
 // PromoteReleaseRequest asks that an environment be re-pointed at an existing
@@ -4899,7 +5088,7 @@ type PromoteReleaseRequest struct {
 
 func (x *PromoteReleaseRequest) Reset() {
 	*x = PromoteReleaseRequest{}
-	mi := &file_services_deploy_v1_deploy_proto_msgTypes[60]
+	mi := &file_services_deploy_v1_deploy_proto_msgTypes[61]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4911,7 +5100,7 @@ func (x *PromoteReleaseRequest) String() string {
 func (*PromoteReleaseRequest) ProtoMessage() {}
 
 func (x *PromoteReleaseRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_services_deploy_v1_deploy_proto_msgTypes[60]
+	mi := &file_services_deploy_v1_deploy_proto_msgTypes[61]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4924,7 +5113,7 @@ func (x *PromoteReleaseRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PromoteReleaseRequest.ProtoReflect.Descriptor instead.
 func (*PromoteReleaseRequest) Descriptor() ([]byte, []int) {
-	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{60}
+	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{61}
 }
 
 func (x *PromoteReleaseRequest) GetEnvironmentId() string {
@@ -5093,7 +5282,7 @@ type PromoteReleaseResponse struct {
 
 func (x *PromoteReleaseResponse) Reset() {
 	*x = PromoteReleaseResponse{}
-	mi := &file_services_deploy_v1_deploy_proto_msgTypes[61]
+	mi := &file_services_deploy_v1_deploy_proto_msgTypes[62]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5105,7 +5294,7 @@ func (x *PromoteReleaseResponse) String() string {
 func (*PromoteReleaseResponse) ProtoMessage() {}
 
 func (x *PromoteReleaseResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_services_deploy_v1_deploy_proto_msgTypes[61]
+	mi := &file_services_deploy_v1_deploy_proto_msgTypes[62]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5118,7 +5307,7 @@ func (x *PromoteReleaseResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PromoteReleaseResponse.ProtoReflect.Descriptor instead.
 func (*PromoteReleaseResponse) Descriptor() ([]byte, []int) {
-	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{61}
+	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{62}
 }
 
 func (x *PromoteReleaseResponse) GetPromotion() *v1.DeployPromotion {
@@ -5177,7 +5366,7 @@ type SetRollbackFloorRequest struct {
 
 func (x *SetRollbackFloorRequest) Reset() {
 	*x = SetRollbackFloorRequest{}
-	mi := &file_services_deploy_v1_deploy_proto_msgTypes[62]
+	mi := &file_services_deploy_v1_deploy_proto_msgTypes[63]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5189,7 +5378,7 @@ func (x *SetRollbackFloorRequest) String() string {
 func (*SetRollbackFloorRequest) ProtoMessage() {}
 
 func (x *SetRollbackFloorRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_services_deploy_v1_deploy_proto_msgTypes[62]
+	mi := &file_services_deploy_v1_deploy_proto_msgTypes[63]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5202,7 +5391,7 @@ func (x *SetRollbackFloorRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetRollbackFloorRequest.ProtoReflect.Descriptor instead.
 func (*SetRollbackFloorRequest) Descriptor() ([]byte, []int) {
-	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{62}
+	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{63}
 }
 
 func (x *SetRollbackFloorRequest) GetEnvironmentId() string {
@@ -5325,7 +5514,7 @@ type SetRollbackFloorResponse struct {
 
 func (x *SetRollbackFloorResponse) Reset() {
 	*x = SetRollbackFloorResponse{}
-	mi := &file_services_deploy_v1_deploy_proto_msgTypes[63]
+	mi := &file_services_deploy_v1_deploy_proto_msgTypes[64]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5337,7 +5526,7 @@ func (x *SetRollbackFloorResponse) String() string {
 func (*SetRollbackFloorResponse) ProtoMessage() {}
 
 func (x *SetRollbackFloorResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_services_deploy_v1_deploy_proto_msgTypes[63]
+	mi := &file_services_deploy_v1_deploy_proto_msgTypes[64]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5350,7 +5539,7 @@ func (x *SetRollbackFloorResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetRollbackFloorResponse.ProtoReflect.Descriptor instead.
 func (*SetRollbackFloorResponse) Descriptor() ([]byte, []int) {
-	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{63}
+	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{64}
 }
 
 func (x *SetRollbackFloorResponse) GetFloor() *v1.DeployRollbackFloor {
@@ -5385,7 +5574,7 @@ type LiftRollbackFloorRequest struct {
 
 func (x *LiftRollbackFloorRequest) Reset() {
 	*x = LiftRollbackFloorRequest{}
-	mi := &file_services_deploy_v1_deploy_proto_msgTypes[64]
+	mi := &file_services_deploy_v1_deploy_proto_msgTypes[65]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5397,7 +5586,7 @@ func (x *LiftRollbackFloorRequest) String() string {
 func (*LiftRollbackFloorRequest) ProtoMessage() {}
 
 func (x *LiftRollbackFloorRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_services_deploy_v1_deploy_proto_msgTypes[64]
+	mi := &file_services_deploy_v1_deploy_proto_msgTypes[65]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5410,7 +5599,7 @@ func (x *LiftRollbackFloorRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LiftRollbackFloorRequest.ProtoReflect.Descriptor instead.
 func (*LiftRollbackFloorRequest) Descriptor() ([]byte, []int) {
-	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{64}
+	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{65}
 }
 
 func (x *LiftRollbackFloorRequest) GetEnvironmentId() string {
@@ -5481,7 +5670,7 @@ type LiftRollbackFloorResponse struct {
 
 func (x *LiftRollbackFloorResponse) Reset() {
 	*x = LiftRollbackFloorResponse{}
-	mi := &file_services_deploy_v1_deploy_proto_msgTypes[65]
+	mi := &file_services_deploy_v1_deploy_proto_msgTypes[66]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5493,7 +5682,7 @@ func (x *LiftRollbackFloorResponse) String() string {
 func (*LiftRollbackFloorResponse) ProtoMessage() {}
 
 func (x *LiftRollbackFloorResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_services_deploy_v1_deploy_proto_msgTypes[65]
+	mi := &file_services_deploy_v1_deploy_proto_msgTypes[66]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5506,7 +5695,7 @@ func (x *LiftRollbackFloorResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LiftRollbackFloorResponse.ProtoReflect.Descriptor instead.
 func (*LiftRollbackFloorResponse) Descriptor() ([]byte, []int) {
-	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{65}
+	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{66}
 }
 
 func (x *LiftRollbackFloorResponse) GetLifted() []*v1.DeployRollbackFloor {
@@ -5535,7 +5724,7 @@ type ListRollbackFloorsRequest struct {
 
 func (x *ListRollbackFloorsRequest) Reset() {
 	*x = ListRollbackFloorsRequest{}
-	mi := &file_services_deploy_v1_deploy_proto_msgTypes[66]
+	mi := &file_services_deploy_v1_deploy_proto_msgTypes[67]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5547,7 +5736,7 @@ func (x *ListRollbackFloorsRequest) String() string {
 func (*ListRollbackFloorsRequest) ProtoMessage() {}
 
 func (x *ListRollbackFloorsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_services_deploy_v1_deploy_proto_msgTypes[66]
+	mi := &file_services_deploy_v1_deploy_proto_msgTypes[67]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5560,7 +5749,7 @@ func (x *ListRollbackFloorsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListRollbackFloorsRequest.ProtoReflect.Descriptor instead.
 func (*ListRollbackFloorsRequest) Descriptor() ([]byte, []int) {
-	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{66}
+	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{67}
 }
 
 func (x *ListRollbackFloorsRequest) GetEnvironmentId() string {
@@ -5593,7 +5782,7 @@ type ListRollbackFloorsResponse struct {
 
 func (x *ListRollbackFloorsResponse) Reset() {
 	*x = ListRollbackFloorsResponse{}
-	mi := &file_services_deploy_v1_deploy_proto_msgTypes[67]
+	mi := &file_services_deploy_v1_deploy_proto_msgTypes[68]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5605,7 +5794,7 @@ func (x *ListRollbackFloorsResponse) String() string {
 func (*ListRollbackFloorsResponse) ProtoMessage() {}
 
 func (x *ListRollbackFloorsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_services_deploy_v1_deploy_proto_msgTypes[67]
+	mi := &file_services_deploy_v1_deploy_proto_msgTypes[68]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5618,7 +5807,7 @@ func (x *ListRollbackFloorsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListRollbackFloorsResponse.ProtoReflect.Descriptor instead.
 func (*ListRollbackFloorsResponse) Descriptor() ([]byte, []int) {
-	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{67}
+	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{68}
 }
 
 func (x *ListRollbackFloorsResponse) GetFloors() []*v1.DeployRollbackFloor {
@@ -5646,7 +5835,7 @@ type RestartWorkloadRequest struct {
 
 func (x *RestartWorkloadRequest) Reset() {
 	*x = RestartWorkloadRequest{}
-	mi := &file_services_deploy_v1_deploy_proto_msgTypes[68]
+	mi := &file_services_deploy_v1_deploy_proto_msgTypes[69]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5658,7 +5847,7 @@ func (x *RestartWorkloadRequest) String() string {
 func (*RestartWorkloadRequest) ProtoMessage() {}
 
 func (x *RestartWorkloadRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_services_deploy_v1_deploy_proto_msgTypes[68]
+	mi := &file_services_deploy_v1_deploy_proto_msgTypes[69]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5671,7 +5860,7 @@ func (x *RestartWorkloadRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RestartWorkloadRequest.ProtoReflect.Descriptor instead.
 func (*RestartWorkloadRequest) Descriptor() ([]byte, []int) {
-	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{68}
+	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{69}
 }
 
 func (x *RestartWorkloadRequest) GetEnvironmentId() string {
@@ -5711,7 +5900,7 @@ type RestartWorkloadResponse struct {
 
 func (x *RestartWorkloadResponse) Reset() {
 	*x = RestartWorkloadResponse{}
-	mi := &file_services_deploy_v1_deploy_proto_msgTypes[69]
+	mi := &file_services_deploy_v1_deploy_proto_msgTypes[70]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5723,7 +5912,7 @@ func (x *RestartWorkloadResponse) String() string {
 func (*RestartWorkloadResponse) ProtoMessage() {}
 
 func (x *RestartWorkloadResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_services_deploy_v1_deploy_proto_msgTypes[69]
+	mi := &file_services_deploy_v1_deploy_proto_msgTypes[70]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5736,7 +5925,7 @@ func (x *RestartWorkloadResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RestartWorkloadResponse.ProtoReflect.Descriptor instead.
 func (*RestartWorkloadResponse) Descriptor() ([]byte, []int) {
-	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{69}
+	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{70}
 }
 
 func (x *RestartWorkloadResponse) GetEnvironmentId() string {
@@ -5789,7 +5978,7 @@ type ScaleDeploymentRequest struct {
 
 func (x *ScaleDeploymentRequest) Reset() {
 	*x = ScaleDeploymentRequest{}
-	mi := &file_services_deploy_v1_deploy_proto_msgTypes[70]
+	mi := &file_services_deploy_v1_deploy_proto_msgTypes[71]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5801,7 +5990,7 @@ func (x *ScaleDeploymentRequest) String() string {
 func (*ScaleDeploymentRequest) ProtoMessage() {}
 
 func (x *ScaleDeploymentRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_services_deploy_v1_deploy_proto_msgTypes[70]
+	mi := &file_services_deploy_v1_deploy_proto_msgTypes[71]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5814,7 +6003,7 @@ func (x *ScaleDeploymentRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ScaleDeploymentRequest.ProtoReflect.Descriptor instead.
 func (*ScaleDeploymentRequest) Descriptor() ([]byte, []int) {
-	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{70}
+	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{71}
 }
 
 func (x *ScaleDeploymentRequest) GetDeploymentId() string {
@@ -5851,7 +6040,7 @@ type ScaleDeploymentResponse struct {
 
 func (x *ScaleDeploymentResponse) Reset() {
 	*x = ScaleDeploymentResponse{}
-	mi := &file_services_deploy_v1_deploy_proto_msgTypes[71]
+	mi := &file_services_deploy_v1_deploy_proto_msgTypes[72]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5863,7 +6052,7 @@ func (x *ScaleDeploymentResponse) String() string {
 func (*ScaleDeploymentResponse) ProtoMessage() {}
 
 func (x *ScaleDeploymentResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_services_deploy_v1_deploy_proto_msgTypes[71]
+	mi := &file_services_deploy_v1_deploy_proto_msgTypes[72]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5876,7 +6065,7 @@ func (x *ScaleDeploymentResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ScaleDeploymentResponse.ProtoReflect.Descriptor instead.
 func (*ScaleDeploymentResponse) Descriptor() ([]byte, []int) {
-	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{71}
+	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{72}
 }
 
 func (x *ScaleDeploymentResponse) GetDeployment() *v1.Deployment {
@@ -5901,7 +6090,7 @@ type SetEnvironmentRunStateRequest struct {
 
 func (x *SetEnvironmentRunStateRequest) Reset() {
 	*x = SetEnvironmentRunStateRequest{}
-	mi := &file_services_deploy_v1_deploy_proto_msgTypes[72]
+	mi := &file_services_deploy_v1_deploy_proto_msgTypes[73]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5913,7 +6102,7 @@ func (x *SetEnvironmentRunStateRequest) String() string {
 func (*SetEnvironmentRunStateRequest) ProtoMessage() {}
 
 func (x *SetEnvironmentRunStateRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_services_deploy_v1_deploy_proto_msgTypes[72]
+	mi := &file_services_deploy_v1_deploy_proto_msgTypes[73]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5926,7 +6115,7 @@ func (x *SetEnvironmentRunStateRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetEnvironmentRunStateRequest.ProtoReflect.Descriptor instead.
 func (*SetEnvironmentRunStateRequest) Descriptor() ([]byte, []int) {
-	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{72}
+	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{73}
 }
 
 func (x *SetEnvironmentRunStateRequest) GetEnvironmentId() string {
@@ -5961,7 +6150,7 @@ type SetEnvironmentRunStateResponse struct {
 
 func (x *SetEnvironmentRunStateResponse) Reset() {
 	*x = SetEnvironmentRunStateResponse{}
-	mi := &file_services_deploy_v1_deploy_proto_msgTypes[73]
+	mi := &file_services_deploy_v1_deploy_proto_msgTypes[74]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5973,7 +6162,7 @@ func (x *SetEnvironmentRunStateResponse) String() string {
 func (*SetEnvironmentRunStateResponse) ProtoMessage() {}
 
 func (x *SetEnvironmentRunStateResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_services_deploy_v1_deploy_proto_msgTypes[73]
+	mi := &file_services_deploy_v1_deploy_proto_msgTypes[74]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5986,7 +6175,7 @@ func (x *SetEnvironmentRunStateResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetEnvironmentRunStateResponse.ProtoReflect.Descriptor instead.
 func (*SetEnvironmentRunStateResponse) Descriptor() ([]byte, []int) {
-	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{73}
+	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{74}
 }
 
 func (x *SetEnvironmentRunStateResponse) GetDeployments() []*v1.Deployment {
@@ -6009,7 +6198,7 @@ type WakeEnvironmentRequest struct {
 
 func (x *WakeEnvironmentRequest) Reset() {
 	*x = WakeEnvironmentRequest{}
-	mi := &file_services_deploy_v1_deploy_proto_msgTypes[74]
+	mi := &file_services_deploy_v1_deploy_proto_msgTypes[75]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6021,7 +6210,7 @@ func (x *WakeEnvironmentRequest) String() string {
 func (*WakeEnvironmentRequest) ProtoMessage() {}
 
 func (x *WakeEnvironmentRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_services_deploy_v1_deploy_proto_msgTypes[74]
+	mi := &file_services_deploy_v1_deploy_proto_msgTypes[75]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6034,7 +6223,7 @@ func (x *WakeEnvironmentRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WakeEnvironmentRequest.ProtoReflect.Descriptor instead.
 func (*WakeEnvironmentRequest) Descriptor() ([]byte, []int) {
-	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{74}
+	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{75}
 }
 
 func (x *WakeEnvironmentRequest) GetEnvironmentId() string {
@@ -6070,7 +6259,7 @@ type WakeEnvironmentResponse struct {
 
 func (x *WakeEnvironmentResponse) Reset() {
 	*x = WakeEnvironmentResponse{}
-	mi := &file_services_deploy_v1_deploy_proto_msgTypes[75]
+	mi := &file_services_deploy_v1_deploy_proto_msgTypes[76]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6082,7 +6271,7 @@ func (x *WakeEnvironmentResponse) String() string {
 func (*WakeEnvironmentResponse) ProtoMessage() {}
 
 func (x *WakeEnvironmentResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_services_deploy_v1_deploy_proto_msgTypes[75]
+	mi := &file_services_deploy_v1_deploy_proto_msgTypes[76]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6095,7 +6284,7 @@ func (x *WakeEnvironmentResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WakeEnvironmentResponse.ProtoReflect.Descriptor instead.
 func (*WakeEnvironmentResponse) Descriptor() ([]byte, []int) {
-	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{75}
+	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{76}
 }
 
 func (x *WakeEnvironmentResponse) GetSleeping() bool {
@@ -6143,7 +6332,7 @@ type GetDeploymentStatusRequest struct {
 
 func (x *GetDeploymentStatusRequest) Reset() {
 	*x = GetDeploymentStatusRequest{}
-	mi := &file_services_deploy_v1_deploy_proto_msgTypes[76]
+	mi := &file_services_deploy_v1_deploy_proto_msgTypes[77]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6155,7 +6344,7 @@ func (x *GetDeploymentStatusRequest) String() string {
 func (*GetDeploymentStatusRequest) ProtoMessage() {}
 
 func (x *GetDeploymentStatusRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_services_deploy_v1_deploy_proto_msgTypes[76]
+	mi := &file_services_deploy_v1_deploy_proto_msgTypes[77]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6168,7 +6357,7 @@ func (x *GetDeploymentStatusRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetDeploymentStatusRequest.ProtoReflect.Descriptor instead.
 func (*GetDeploymentStatusRequest) Descriptor() ([]byte, []int) {
-	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{76}
+	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{77}
 }
 
 func (x *GetDeploymentStatusRequest) GetDeploymentId() string {
@@ -6210,7 +6399,7 @@ type DeploymentStatus struct {
 
 func (x *DeploymentStatus) Reset() {
 	*x = DeploymentStatus{}
-	mi := &file_services_deploy_v1_deploy_proto_msgTypes[77]
+	mi := &file_services_deploy_v1_deploy_proto_msgTypes[78]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6222,7 +6411,7 @@ func (x *DeploymentStatus) String() string {
 func (*DeploymentStatus) ProtoMessage() {}
 
 func (x *DeploymentStatus) ProtoReflect() protoreflect.Message {
-	mi := &file_services_deploy_v1_deploy_proto_msgTypes[77]
+	mi := &file_services_deploy_v1_deploy_proto_msgTypes[78]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6235,7 +6424,7 @@ func (x *DeploymentStatus) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeploymentStatus.ProtoReflect.Descriptor instead.
 func (*DeploymentStatus) Descriptor() ([]byte, []int) {
-	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{77}
+	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{78}
 }
 
 func (x *DeploymentStatus) GetDeployment() *v1.Deployment {
@@ -6316,7 +6505,7 @@ type GetDeploymentStatusResponse struct {
 
 func (x *GetDeploymentStatusResponse) Reset() {
 	*x = GetDeploymentStatusResponse{}
-	mi := &file_services_deploy_v1_deploy_proto_msgTypes[78]
+	mi := &file_services_deploy_v1_deploy_proto_msgTypes[79]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6328,7 +6517,7 @@ func (x *GetDeploymentStatusResponse) String() string {
 func (*GetDeploymentStatusResponse) ProtoMessage() {}
 
 func (x *GetDeploymentStatusResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_services_deploy_v1_deploy_proto_msgTypes[78]
+	mi := &file_services_deploy_v1_deploy_proto_msgTypes[79]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6341,7 +6530,7 @@ func (x *GetDeploymentStatusResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetDeploymentStatusResponse.ProtoReflect.Descriptor instead.
 func (*GetDeploymentStatusResponse) Descriptor() ([]byte, []int) {
-	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{78}
+	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{79}
 }
 
 func (x *GetDeploymentStatusResponse) GetDeployment() *v1.Deployment {
@@ -6434,7 +6623,7 @@ type StreamDeploymentLogsRequest struct {
 
 func (x *StreamDeploymentLogsRequest) Reset() {
 	*x = StreamDeploymentLogsRequest{}
-	mi := &file_services_deploy_v1_deploy_proto_msgTypes[79]
+	mi := &file_services_deploy_v1_deploy_proto_msgTypes[80]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6446,7 +6635,7 @@ func (x *StreamDeploymentLogsRequest) String() string {
 func (*StreamDeploymentLogsRequest) ProtoMessage() {}
 
 func (x *StreamDeploymentLogsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_services_deploy_v1_deploy_proto_msgTypes[79]
+	mi := &file_services_deploy_v1_deploy_proto_msgTypes[80]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6459,7 +6648,7 @@ func (x *StreamDeploymentLogsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StreamDeploymentLogsRequest.ProtoReflect.Descriptor instead.
 func (*StreamDeploymentLogsRequest) Descriptor() ([]byte, []int) {
-	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{79}
+	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{80}
 }
 
 func (x *StreamDeploymentLogsRequest) GetDeploymentId() string {
@@ -6512,7 +6701,7 @@ type StreamDeploymentLogsResponse struct {
 
 func (x *StreamDeploymentLogsResponse) Reset() {
 	*x = StreamDeploymentLogsResponse{}
-	mi := &file_services_deploy_v1_deploy_proto_msgTypes[80]
+	mi := &file_services_deploy_v1_deploy_proto_msgTypes[81]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6524,7 +6713,7 @@ func (x *StreamDeploymentLogsResponse) String() string {
 func (*StreamDeploymentLogsResponse) ProtoMessage() {}
 
 func (x *StreamDeploymentLogsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_services_deploy_v1_deploy_proto_msgTypes[80]
+	mi := &file_services_deploy_v1_deploy_proto_msgTypes[81]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6537,7 +6726,7 @@ func (x *StreamDeploymentLogsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StreamDeploymentLogsResponse.ProtoReflect.Descriptor instead.
 func (*StreamDeploymentLogsResponse) Descriptor() ([]byte, []int) {
-	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{80}
+	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{81}
 }
 
 func (x *StreamDeploymentLogsResponse) GetLines() []*v1.DeployLogLine {
@@ -6645,7 +6834,7 @@ type CutReleaseRequest struct {
 
 func (x *CutReleaseRequest) Reset() {
 	*x = CutReleaseRequest{}
-	mi := &file_services_deploy_v1_deploy_proto_msgTypes[81]
+	mi := &file_services_deploy_v1_deploy_proto_msgTypes[82]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6657,7 +6846,7 @@ func (x *CutReleaseRequest) String() string {
 func (*CutReleaseRequest) ProtoMessage() {}
 
 func (x *CutReleaseRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_services_deploy_v1_deploy_proto_msgTypes[81]
+	mi := &file_services_deploy_v1_deploy_proto_msgTypes[82]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6670,7 +6859,7 @@ func (x *CutReleaseRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CutReleaseRequest.ProtoReflect.Descriptor instead.
 func (*CutReleaseRequest) Descriptor() ([]byte, []int) {
-	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{81}
+	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{82}
 }
 
 func (x *CutReleaseRequest) GetVersion() string {
@@ -6789,7 +6978,7 @@ type RecordReleaseMigrationsRequest struct {
 
 func (x *RecordReleaseMigrationsRequest) Reset() {
 	*x = RecordReleaseMigrationsRequest{}
-	mi := &file_services_deploy_v1_deploy_proto_msgTypes[82]
+	mi := &file_services_deploy_v1_deploy_proto_msgTypes[83]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6801,7 +6990,7 @@ func (x *RecordReleaseMigrationsRequest) String() string {
 func (*RecordReleaseMigrationsRequest) ProtoMessage() {}
 
 func (x *RecordReleaseMigrationsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_services_deploy_v1_deploy_proto_msgTypes[82]
+	mi := &file_services_deploy_v1_deploy_proto_msgTypes[83]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6814,7 +7003,7 @@ func (x *RecordReleaseMigrationsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RecordReleaseMigrationsRequest.ProtoReflect.Descriptor instead.
 func (*RecordReleaseMigrationsRequest) Descriptor() ([]byte, []int) {
-	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{82}
+	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{83}
 }
 
 func (x *RecordReleaseMigrationsRequest) GetVersion() string {
@@ -6856,7 +7045,7 @@ type RecordReleaseMigrationsResponse struct {
 
 func (x *RecordReleaseMigrationsResponse) Reset() {
 	*x = RecordReleaseMigrationsResponse{}
-	mi := &file_services_deploy_v1_deploy_proto_msgTypes[83]
+	mi := &file_services_deploy_v1_deploy_proto_msgTypes[84]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6868,7 +7057,7 @@ func (x *RecordReleaseMigrationsResponse) String() string {
 func (*RecordReleaseMigrationsResponse) ProtoMessage() {}
 
 func (x *RecordReleaseMigrationsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_services_deploy_v1_deploy_proto_msgTypes[83]
+	mi := &file_services_deploy_v1_deploy_proto_msgTypes[84]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6881,7 +7070,7 @@ func (x *RecordReleaseMigrationsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RecordReleaseMigrationsResponse.ProtoReflect.Descriptor instead.
 func (*RecordReleaseMigrationsResponse) Descriptor() ([]byte, []int) {
-	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{83}
+	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{84}
 }
 
 func (x *RecordReleaseMigrationsResponse) GetRelease() *v1.DeployRelease {
@@ -6920,7 +7109,7 @@ type CutReleaseResponse struct {
 
 func (x *CutReleaseResponse) Reset() {
 	*x = CutReleaseResponse{}
-	mi := &file_services_deploy_v1_deploy_proto_msgTypes[84]
+	mi := &file_services_deploy_v1_deploy_proto_msgTypes[85]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6932,7 +7121,7 @@ func (x *CutReleaseResponse) String() string {
 func (*CutReleaseResponse) ProtoMessage() {}
 
 func (x *CutReleaseResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_services_deploy_v1_deploy_proto_msgTypes[84]
+	mi := &file_services_deploy_v1_deploy_proto_msgTypes[85]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6945,7 +7134,7 @@ func (x *CutReleaseResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CutReleaseResponse.ProtoReflect.Descriptor instead.
 func (*CutReleaseResponse) Descriptor() ([]byte, []int) {
-	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{84}
+	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{85}
 }
 
 func (x *CutReleaseResponse) GetRelease() *v1.DeployRelease {
@@ -6998,7 +7187,7 @@ type CompareDeployReleasesRequest struct {
 
 func (x *CompareDeployReleasesRequest) Reset() {
 	*x = CompareDeployReleasesRequest{}
-	mi := &file_services_deploy_v1_deploy_proto_msgTypes[85]
+	mi := &file_services_deploy_v1_deploy_proto_msgTypes[86]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7010,7 +7199,7 @@ func (x *CompareDeployReleasesRequest) String() string {
 func (*CompareDeployReleasesRequest) ProtoMessage() {}
 
 func (x *CompareDeployReleasesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_services_deploy_v1_deploy_proto_msgTypes[85]
+	mi := &file_services_deploy_v1_deploy_proto_msgTypes[86]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7023,7 +7212,7 @@ func (x *CompareDeployReleasesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CompareDeployReleasesRequest.ProtoReflect.Descriptor instead.
 func (*CompareDeployReleasesRequest) Descriptor() ([]byte, []int) {
-	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{85}
+	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{86}
 }
 
 func (x *CompareDeployReleasesRequest) GetFromVersion() string {
@@ -7086,7 +7275,7 @@ type CompareDeployReleasesResponse struct {
 
 func (x *CompareDeployReleasesResponse) Reset() {
 	*x = CompareDeployReleasesResponse{}
-	mi := &file_services_deploy_v1_deploy_proto_msgTypes[86]
+	mi := &file_services_deploy_v1_deploy_proto_msgTypes[87]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7098,7 +7287,7 @@ func (x *CompareDeployReleasesResponse) String() string {
 func (*CompareDeployReleasesResponse) ProtoMessage() {}
 
 func (x *CompareDeployReleasesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_services_deploy_v1_deploy_proto_msgTypes[86]
+	mi := &file_services_deploy_v1_deploy_proto_msgTypes[87]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7111,7 +7300,7 @@ func (x *CompareDeployReleasesResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CompareDeployReleasesResponse.ProtoReflect.Descriptor instead.
 func (*CompareDeployReleasesResponse) Descriptor() ([]byte, []int) {
-	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{86}
+	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{87}
 }
 
 func (x *CompareDeployReleasesResponse) GetFrom() *v1.DeployRelease {
@@ -7180,7 +7369,7 @@ type DeployCommitComparison struct {
 
 func (x *DeployCommitComparison) Reset() {
 	*x = DeployCommitComparison{}
-	mi := &file_services_deploy_v1_deploy_proto_msgTypes[87]
+	mi := &file_services_deploy_v1_deploy_proto_msgTypes[88]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7192,7 +7381,7 @@ func (x *DeployCommitComparison) String() string {
 func (*DeployCommitComparison) ProtoMessage() {}
 
 func (x *DeployCommitComparison) ProtoReflect() protoreflect.Message {
-	mi := &file_services_deploy_v1_deploy_proto_msgTypes[87]
+	mi := &file_services_deploy_v1_deploy_proto_msgTypes[88]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7205,7 +7394,7 @@ func (x *DeployCommitComparison) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeployCommitComparison.ProtoReflect.Descriptor instead.
 func (*DeployCommitComparison) Descriptor() ([]byte, []int) {
-	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{87}
+	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{88}
 }
 
 func (x *DeployCommitComparison) GetState() DeployCommitComparisonState {
@@ -7266,7 +7455,7 @@ type DeployArtifactChange struct {
 
 func (x *DeployArtifactChange) Reset() {
 	*x = DeployArtifactChange{}
-	mi := &file_services_deploy_v1_deploy_proto_msgTypes[88]
+	mi := &file_services_deploy_v1_deploy_proto_msgTypes[89]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7278,7 +7467,7 @@ func (x *DeployArtifactChange) String() string {
 func (*DeployArtifactChange) ProtoMessage() {}
 
 func (x *DeployArtifactChange) ProtoReflect() protoreflect.Message {
-	mi := &file_services_deploy_v1_deploy_proto_msgTypes[88]
+	mi := &file_services_deploy_v1_deploy_proto_msgTypes[89]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7291,7 +7480,7 @@ func (x *DeployArtifactChange) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeployArtifactChange.ProtoReflect.Descriptor instead.
 func (*DeployArtifactChange) Descriptor() ([]byte, []int) {
-	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{88}
+	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{89}
 }
 
 func (x *DeployArtifactChange) GetName() string {
@@ -7358,7 +7547,7 @@ type DeployObjectComparison struct {
 
 func (x *DeployObjectComparison) Reset() {
 	*x = DeployObjectComparison{}
-	mi := &file_services_deploy_v1_deploy_proto_msgTypes[89]
+	mi := &file_services_deploy_v1_deploy_proto_msgTypes[90]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7370,7 +7559,7 @@ func (x *DeployObjectComparison) String() string {
 func (*DeployObjectComparison) ProtoMessage() {}
 
 func (x *DeployObjectComparison) ProtoReflect() protoreflect.Message {
-	mi := &file_services_deploy_v1_deploy_proto_msgTypes[89]
+	mi := &file_services_deploy_v1_deploy_proto_msgTypes[90]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7383,7 +7572,7 @@ func (x *DeployObjectComparison) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeployObjectComparison.ProtoReflect.Descriptor instead.
 func (*DeployObjectComparison) Descriptor() ([]byte, []int) {
-	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{89}
+	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{90}
 }
 
 func (x *DeployObjectComparison) GetState() DeployObjectComparisonState {
@@ -7474,7 +7663,7 @@ type DeployObjectDelta struct {
 
 func (x *DeployObjectDelta) Reset() {
 	*x = DeployObjectDelta{}
-	mi := &file_services_deploy_v1_deploy_proto_msgTypes[90]
+	mi := &file_services_deploy_v1_deploy_proto_msgTypes[91]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7486,7 +7675,7 @@ func (x *DeployObjectDelta) String() string {
 func (*DeployObjectDelta) ProtoMessage() {}
 
 func (x *DeployObjectDelta) ProtoReflect() protoreflect.Message {
-	mi := &file_services_deploy_v1_deploy_proto_msgTypes[90]
+	mi := &file_services_deploy_v1_deploy_proto_msgTypes[91]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7499,7 +7688,7 @@ func (x *DeployObjectDelta) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeployObjectDelta.ProtoReflect.Descriptor instead.
 func (*DeployObjectDelta) Descriptor() ([]byte, []int) {
-	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{90}
+	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{91}
 }
 
 func (x *DeployObjectDelta) GetChange() DeployChangeKind {
@@ -7576,7 +7765,7 @@ type DeployImageChange struct {
 
 func (x *DeployImageChange) Reset() {
 	*x = DeployImageChange{}
-	mi := &file_services_deploy_v1_deploy_proto_msgTypes[91]
+	mi := &file_services_deploy_v1_deploy_proto_msgTypes[92]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7588,7 +7777,7 @@ func (x *DeployImageChange) String() string {
 func (*DeployImageChange) ProtoMessage() {}
 
 func (x *DeployImageChange) ProtoReflect() protoreflect.Message {
-	mi := &file_services_deploy_v1_deploy_proto_msgTypes[91]
+	mi := &file_services_deploy_v1_deploy_proto_msgTypes[92]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7601,7 +7790,7 @@ func (x *DeployImageChange) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeployImageChange.ProtoReflect.Descriptor instead.
 func (*DeployImageChange) Descriptor() ([]byte, []int) {
-	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{91}
+	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{92}
 }
 
 func (x *DeployImageChange) GetArtifact() string {
@@ -7635,7 +7824,7 @@ type DeployPartChange struct {
 
 func (x *DeployPartChange) Reset() {
 	*x = DeployPartChange{}
-	mi := &file_services_deploy_v1_deploy_proto_msgTypes[92]
+	mi := &file_services_deploy_v1_deploy_proto_msgTypes[93]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7647,7 +7836,7 @@ func (x *DeployPartChange) String() string {
 func (*DeployPartChange) ProtoMessage() {}
 
 func (x *DeployPartChange) ProtoReflect() protoreflect.Message {
-	mi := &file_services_deploy_v1_deploy_proto_msgTypes[92]
+	mi := &file_services_deploy_v1_deploy_proto_msgTypes[93]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7660,7 +7849,7 @@ func (x *DeployPartChange) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeployPartChange.ProtoReflect.Descriptor instead.
 func (*DeployPartChange) Descriptor() ([]byte, []int) {
-	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{92}
+	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{93}
 }
 
 func (x *DeployPartChange) GetPart() string {
@@ -7721,7 +7910,7 @@ type ListDeployReleasesRequest struct {
 
 func (x *ListDeployReleasesRequest) Reset() {
 	*x = ListDeployReleasesRequest{}
-	mi := &file_services_deploy_v1_deploy_proto_msgTypes[93]
+	mi := &file_services_deploy_v1_deploy_proto_msgTypes[94]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7733,7 +7922,7 @@ func (x *ListDeployReleasesRequest) String() string {
 func (*ListDeployReleasesRequest) ProtoMessage() {}
 
 func (x *ListDeployReleasesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_services_deploy_v1_deploy_proto_msgTypes[93]
+	mi := &file_services_deploy_v1_deploy_proto_msgTypes[94]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7746,7 +7935,7 @@ func (x *ListDeployReleasesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListDeployReleasesRequest.ProtoReflect.Descriptor instead.
 func (*ListDeployReleasesRequest) Descriptor() ([]byte, []int) {
-	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{93}
+	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{94}
 }
 
 func (x *ListDeployReleasesRequest) GetVersionContains() string {
@@ -7818,7 +8007,7 @@ type ListDeployReleasesResponse struct {
 
 func (x *ListDeployReleasesResponse) Reset() {
 	*x = ListDeployReleasesResponse{}
-	mi := &file_services_deploy_v1_deploy_proto_msgTypes[94]
+	mi := &file_services_deploy_v1_deploy_proto_msgTypes[95]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7830,7 +8019,7 @@ func (x *ListDeployReleasesResponse) String() string {
 func (*ListDeployReleasesResponse) ProtoMessage() {}
 
 func (x *ListDeployReleasesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_services_deploy_v1_deploy_proto_msgTypes[94]
+	mi := &file_services_deploy_v1_deploy_proto_msgTypes[95]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7843,7 +8032,7 @@ func (x *ListDeployReleasesResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListDeployReleasesResponse.ProtoReflect.Descriptor instead.
 func (*ListDeployReleasesResponse) Descriptor() ([]byte, []int) {
-	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{94}
+	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{95}
 }
 
 func (x *ListDeployReleasesResponse) GetReleases() []*v1.DeployRelease {
@@ -7881,7 +8070,7 @@ type GetDeployReleaseRequest struct {
 
 func (x *GetDeployReleaseRequest) Reset() {
 	*x = GetDeployReleaseRequest{}
-	mi := &file_services_deploy_v1_deploy_proto_msgTypes[95]
+	mi := &file_services_deploy_v1_deploy_proto_msgTypes[96]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7893,7 +8082,7 @@ func (x *GetDeployReleaseRequest) String() string {
 func (*GetDeployReleaseRequest) ProtoMessage() {}
 
 func (x *GetDeployReleaseRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_services_deploy_v1_deploy_proto_msgTypes[95]
+	mi := &file_services_deploy_v1_deploy_proto_msgTypes[96]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7906,7 +8095,7 @@ func (x *GetDeployReleaseRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetDeployReleaseRequest.ProtoReflect.Descriptor instead.
 func (*GetDeployReleaseRequest) Descriptor() ([]byte, []int) {
-	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{95}
+	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{96}
 }
 
 func (x *GetDeployReleaseRequest) GetVersion() string {
@@ -7942,7 +8131,7 @@ type GetDeployReleaseResponse struct {
 
 func (x *GetDeployReleaseResponse) Reset() {
 	*x = GetDeployReleaseResponse{}
-	mi := &file_services_deploy_v1_deploy_proto_msgTypes[96]
+	mi := &file_services_deploy_v1_deploy_proto_msgTypes[97]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7954,7 +8143,7 @@ func (x *GetDeployReleaseResponse) String() string {
 func (*GetDeployReleaseResponse) ProtoMessage() {}
 
 func (x *GetDeployReleaseResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_services_deploy_v1_deploy_proto_msgTypes[96]
+	mi := &file_services_deploy_v1_deploy_proto_msgTypes[97]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7967,7 +8156,7 @@ func (x *GetDeployReleaseResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetDeployReleaseResponse.ProtoReflect.Descriptor instead.
 func (*GetDeployReleaseResponse) Descriptor() ([]byte, []int) {
-	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{96}
+	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{97}
 }
 
 func (x *GetDeployReleaseResponse) GetRelease() *v1.DeployRelease {
@@ -8011,7 +8200,7 @@ type ListDeployPromotionsRequest struct {
 
 func (x *ListDeployPromotionsRequest) Reset() {
 	*x = ListDeployPromotionsRequest{}
-	mi := &file_services_deploy_v1_deploy_proto_msgTypes[97]
+	mi := &file_services_deploy_v1_deploy_proto_msgTypes[98]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8023,7 +8212,7 @@ func (x *ListDeployPromotionsRequest) String() string {
 func (*ListDeployPromotionsRequest) ProtoMessage() {}
 
 func (x *ListDeployPromotionsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_services_deploy_v1_deploy_proto_msgTypes[97]
+	mi := &file_services_deploy_v1_deploy_proto_msgTypes[98]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8036,7 +8225,7 @@ func (x *ListDeployPromotionsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListDeployPromotionsRequest.ProtoReflect.Descriptor instead.
 func (*ListDeployPromotionsRequest) Descriptor() ([]byte, []int) {
-	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{97}
+	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{98}
 }
 
 func (x *ListDeployPromotionsRequest) GetEnvironmentId() string {
@@ -8095,7 +8284,7 @@ type ListDeployPromotionsResponse struct {
 
 func (x *ListDeployPromotionsResponse) Reset() {
 	*x = ListDeployPromotionsResponse{}
-	mi := &file_services_deploy_v1_deploy_proto_msgTypes[98]
+	mi := &file_services_deploy_v1_deploy_proto_msgTypes[99]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8107,7 +8296,7 @@ func (x *ListDeployPromotionsResponse) String() string {
 func (*ListDeployPromotionsResponse) ProtoMessage() {}
 
 func (x *ListDeployPromotionsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_services_deploy_v1_deploy_proto_msgTypes[98]
+	mi := &file_services_deploy_v1_deploy_proto_msgTypes[99]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8120,7 +8309,7 @@ func (x *ListDeployPromotionsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListDeployPromotionsResponse.ProtoReflect.Descriptor instead.
 func (*ListDeployPromotionsResponse) Descriptor() ([]byte, []int) {
-	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{98}
+	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{99}
 }
 
 func (x *ListDeployPromotionsResponse) GetPromotions() []*v1.DeployPromotion {
@@ -8152,7 +8341,7 @@ type GetDeployRolloutRequest struct {
 
 func (x *GetDeployRolloutRequest) Reset() {
 	*x = GetDeployRolloutRequest{}
-	mi := &file_services_deploy_v1_deploy_proto_msgTypes[99]
+	mi := &file_services_deploy_v1_deploy_proto_msgTypes[100]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8164,7 +8353,7 @@ func (x *GetDeployRolloutRequest) String() string {
 func (*GetDeployRolloutRequest) ProtoMessage() {}
 
 func (x *GetDeployRolloutRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_services_deploy_v1_deploy_proto_msgTypes[99]
+	mi := &file_services_deploy_v1_deploy_proto_msgTypes[100]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8177,7 +8366,7 @@ func (x *GetDeployRolloutRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetDeployRolloutRequest.ProtoReflect.Descriptor instead.
 func (*GetDeployRolloutRequest) Descriptor() ([]byte, []int) {
-	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{99}
+	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{100}
 }
 
 func (x *GetDeployRolloutRequest) GetEnvironmentId() string {
@@ -8210,7 +8399,7 @@ type GetDeployRolloutResponse struct {
 
 func (x *GetDeployRolloutResponse) Reset() {
 	*x = GetDeployRolloutResponse{}
-	mi := &file_services_deploy_v1_deploy_proto_msgTypes[100]
+	mi := &file_services_deploy_v1_deploy_proto_msgTypes[101]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8222,7 +8411,7 @@ func (x *GetDeployRolloutResponse) String() string {
 func (*GetDeployRolloutResponse) ProtoMessage() {}
 
 func (x *GetDeployRolloutResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_services_deploy_v1_deploy_proto_msgTypes[100]
+	mi := &file_services_deploy_v1_deploy_proto_msgTypes[101]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8235,7 +8424,7 @@ func (x *GetDeployRolloutResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetDeployRolloutResponse.ProtoReflect.Descriptor instead.
 func (*GetDeployRolloutResponse) Descriptor() ([]byte, []int) {
-	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{100}
+	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{101}
 }
 
 func (x *GetDeployRolloutResponse) GetRollout() *v1.DeployRollout {
@@ -8261,7 +8450,7 @@ type RecordDeployGateRequest struct {
 
 func (x *RecordDeployGateRequest) Reset() {
 	*x = RecordDeployGateRequest{}
-	mi := &file_services_deploy_v1_deploy_proto_msgTypes[101]
+	mi := &file_services_deploy_v1_deploy_proto_msgTypes[102]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8273,7 +8462,7 @@ func (x *RecordDeployGateRequest) String() string {
 func (*RecordDeployGateRequest) ProtoMessage() {}
 
 func (x *RecordDeployGateRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_services_deploy_v1_deploy_proto_msgTypes[101]
+	mi := &file_services_deploy_v1_deploy_proto_msgTypes[102]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8286,7 +8475,7 @@ func (x *RecordDeployGateRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RecordDeployGateRequest.ProtoReflect.Descriptor instead.
 func (*RecordDeployGateRequest) Descriptor() ([]byte, []int) {
-	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{101}
+	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{102}
 }
 
 func (x *RecordDeployGateRequest) GetPromotionId() string {
@@ -8323,7 +8512,7 @@ type RecordDeployGateResponse struct {
 
 func (x *RecordDeployGateResponse) Reset() {
 	*x = RecordDeployGateResponse{}
-	mi := &file_services_deploy_v1_deploy_proto_msgTypes[102]
+	mi := &file_services_deploy_v1_deploy_proto_msgTypes[103]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8335,7 +8524,7 @@ func (x *RecordDeployGateResponse) String() string {
 func (*RecordDeployGateResponse) ProtoMessage() {}
 
 func (x *RecordDeployGateResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_services_deploy_v1_deploy_proto_msgTypes[102]
+	mi := &file_services_deploy_v1_deploy_proto_msgTypes[103]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8348,7 +8537,7 @@ func (x *RecordDeployGateResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RecordDeployGateResponse.ProtoReflect.Descriptor instead.
 func (*RecordDeployGateResponse) Descriptor() ([]byte, []int) {
-	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{102}
+	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{103}
 }
 
 func (x *RecordDeployGateResponse) GetGate() *v1.DeployGate {
@@ -8378,7 +8567,7 @@ type ListDeployGatesRequest struct {
 
 func (x *ListDeployGatesRequest) Reset() {
 	*x = ListDeployGatesRequest{}
-	mi := &file_services_deploy_v1_deploy_proto_msgTypes[103]
+	mi := &file_services_deploy_v1_deploy_proto_msgTypes[104]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8390,7 +8579,7 @@ func (x *ListDeployGatesRequest) String() string {
 func (*ListDeployGatesRequest) ProtoMessage() {}
 
 func (x *ListDeployGatesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_services_deploy_v1_deploy_proto_msgTypes[103]
+	mi := &file_services_deploy_v1_deploy_proto_msgTypes[104]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8403,7 +8592,7 @@ func (x *ListDeployGatesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListDeployGatesRequest.ProtoReflect.Descriptor instead.
 func (*ListDeployGatesRequest) Descriptor() ([]byte, []int) {
-	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{103}
+	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{104}
 }
 
 func (x *ListDeployGatesRequest) GetPromotionId() string {
@@ -8430,7 +8619,7 @@ type ListDeployGatesResponse struct {
 
 func (x *ListDeployGatesResponse) Reset() {
 	*x = ListDeployGatesResponse{}
-	mi := &file_services_deploy_v1_deploy_proto_msgTypes[104]
+	mi := &file_services_deploy_v1_deploy_proto_msgTypes[105]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8442,7 +8631,7 @@ func (x *ListDeployGatesResponse) String() string {
 func (*ListDeployGatesResponse) ProtoMessage() {}
 
 func (x *ListDeployGatesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_services_deploy_v1_deploy_proto_msgTypes[104]
+	mi := &file_services_deploy_v1_deploy_proto_msgTypes[105]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8455,7 +8644,7 @@ func (x *ListDeployGatesResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListDeployGatesResponse.ProtoReflect.Descriptor instead.
 func (*ListDeployGatesResponse) Descriptor() ([]byte, []int) {
-	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{104}
+	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{105}
 }
 
 func (x *ListDeployGatesResponse) GetGates() []*v1.DeployGate {
@@ -8478,7 +8667,7 @@ type GetDeployRunRequest struct {
 
 func (x *GetDeployRunRequest) Reset() {
 	*x = GetDeployRunRequest{}
-	mi := &file_services_deploy_v1_deploy_proto_msgTypes[105]
+	mi := &file_services_deploy_v1_deploy_proto_msgTypes[106]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8490,7 +8679,7 @@ func (x *GetDeployRunRequest) String() string {
 func (*GetDeployRunRequest) ProtoMessage() {}
 
 func (x *GetDeployRunRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_services_deploy_v1_deploy_proto_msgTypes[105]
+	mi := &file_services_deploy_v1_deploy_proto_msgTypes[106]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8503,7 +8692,7 @@ func (x *GetDeployRunRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetDeployRunRequest.ProtoReflect.Descriptor instead.
 func (*GetDeployRunRequest) Descriptor() ([]byte, []int) {
-	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{105}
+	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{106}
 }
 
 func (x *GetDeployRunRequest) GetRunId() string {
@@ -8532,7 +8721,7 @@ type GetDeployRunResponse struct {
 
 func (x *GetDeployRunResponse) Reset() {
 	*x = GetDeployRunResponse{}
-	mi := &file_services_deploy_v1_deploy_proto_msgTypes[106]
+	mi := &file_services_deploy_v1_deploy_proto_msgTypes[107]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8544,7 +8733,7 @@ func (x *GetDeployRunResponse) String() string {
 func (*GetDeployRunResponse) ProtoMessage() {}
 
 func (x *GetDeployRunResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_services_deploy_v1_deploy_proto_msgTypes[106]
+	mi := &file_services_deploy_v1_deploy_proto_msgTypes[107]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8557,7 +8746,7 @@ func (x *GetDeployRunResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetDeployRunResponse.ProtoReflect.Descriptor instead.
 func (*GetDeployRunResponse) Descriptor() ([]byte, []int) {
-	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{106}
+	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{107}
 }
 
 func (x *GetDeployRunResponse) GetRun() *v1.DeployRun {
@@ -8611,7 +8800,7 @@ type ListDeployUsageRequest struct {
 
 func (x *ListDeployUsageRequest) Reset() {
 	*x = ListDeployUsageRequest{}
-	mi := &file_services_deploy_v1_deploy_proto_msgTypes[107]
+	mi := &file_services_deploy_v1_deploy_proto_msgTypes[108]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8623,7 +8812,7 @@ func (x *ListDeployUsageRequest) String() string {
 func (*ListDeployUsageRequest) ProtoMessage() {}
 
 func (x *ListDeployUsageRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_services_deploy_v1_deploy_proto_msgTypes[107]
+	mi := &file_services_deploy_v1_deploy_proto_msgTypes[108]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8636,7 +8825,7 @@ func (x *ListDeployUsageRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListDeployUsageRequest.ProtoReflect.Descriptor instead.
 func (*ListDeployUsageRequest) Descriptor() ([]byte, []int) {
-	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{107}
+	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{108}
 }
 
 func (x *ListDeployUsageRequest) GetStartTime() *timestamppb.Timestamp {
@@ -8714,7 +8903,7 @@ type ListDeployUsageResponse struct {
 
 func (x *ListDeployUsageResponse) Reset() {
 	*x = ListDeployUsageResponse{}
-	mi := &file_services_deploy_v1_deploy_proto_msgTypes[108]
+	mi := &file_services_deploy_v1_deploy_proto_msgTypes[109]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8726,7 +8915,7 @@ func (x *ListDeployUsageResponse) String() string {
 func (*ListDeployUsageResponse) ProtoMessage() {}
 
 func (x *ListDeployUsageResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_services_deploy_v1_deploy_proto_msgTypes[108]
+	mi := &file_services_deploy_v1_deploy_proto_msgTypes[109]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8739,7 +8928,7 @@ func (x *ListDeployUsageResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListDeployUsageResponse.ProtoReflect.Descriptor instead.
 func (*ListDeployUsageResponse) Descriptor() ([]byte, []int) {
-	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{108}
+	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{109}
 }
 
 func (x *ListDeployUsageResponse) GetRows() []*v1.DeployUsageRow {
@@ -8815,7 +9004,7 @@ type RecordDeployBundleRequest struct {
 
 func (x *RecordDeployBundleRequest) Reset() {
 	*x = RecordDeployBundleRequest{}
-	mi := &file_services_deploy_v1_deploy_proto_msgTypes[109]
+	mi := &file_services_deploy_v1_deploy_proto_msgTypes[110]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8827,7 +9016,7 @@ func (x *RecordDeployBundleRequest) String() string {
 func (*RecordDeployBundleRequest) ProtoMessage() {}
 
 func (x *RecordDeployBundleRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_services_deploy_v1_deploy_proto_msgTypes[109]
+	mi := &file_services_deploy_v1_deploy_proto_msgTypes[110]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8840,7 +9029,7 @@ func (x *RecordDeployBundleRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RecordDeployBundleRequest.ProtoReflect.Descriptor instead.
 func (*RecordDeployBundleRequest) Descriptor() ([]byte, []int) {
-	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{109}
+	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{110}
 }
 
 func (x *RecordDeployBundleRequest) GetEnvironmentId() string {
@@ -8912,7 +9101,7 @@ type RecordDeployBundleResponse struct {
 
 func (x *RecordDeployBundleResponse) Reset() {
 	*x = RecordDeployBundleResponse{}
-	mi := &file_services_deploy_v1_deploy_proto_msgTypes[110]
+	mi := &file_services_deploy_v1_deploy_proto_msgTypes[111]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8924,7 +9113,7 @@ func (x *RecordDeployBundleResponse) String() string {
 func (*RecordDeployBundleResponse) ProtoMessage() {}
 
 func (x *RecordDeployBundleResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_services_deploy_v1_deploy_proto_msgTypes[110]
+	mi := &file_services_deploy_v1_deploy_proto_msgTypes[111]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8937,7 +9126,7 @@ func (x *RecordDeployBundleResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RecordDeployBundleResponse.ProtoReflect.Descriptor instead.
 func (*RecordDeployBundleResponse) Descriptor() ([]byte, []int) {
-	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{110}
+	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{111}
 }
 
 func (x *RecordDeployBundleResponse) GetBundle() *v1.DeployBundle {
@@ -8974,7 +9163,7 @@ type GetWorkloadConfigRequest struct {
 
 func (x *GetWorkloadConfigRequest) Reset() {
 	*x = GetWorkloadConfigRequest{}
-	mi := &file_services_deploy_v1_deploy_proto_msgTypes[111]
+	mi := &file_services_deploy_v1_deploy_proto_msgTypes[112]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8986,7 +9175,7 @@ func (x *GetWorkloadConfigRequest) String() string {
 func (*GetWorkloadConfigRequest) ProtoMessage() {}
 
 func (x *GetWorkloadConfigRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_services_deploy_v1_deploy_proto_msgTypes[111]
+	mi := &file_services_deploy_v1_deploy_proto_msgTypes[112]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8999,7 +9188,7 @@ func (x *GetWorkloadConfigRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetWorkloadConfigRequest.ProtoReflect.Descriptor instead.
 func (*GetWorkloadConfigRequest) Descriptor() ([]byte, []int) {
-	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{111}
+	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{112}
 }
 
 func (x *GetWorkloadConfigRequest) GetEnvironmentId() string {
@@ -9057,7 +9246,7 @@ type GetWorkloadConfigResponse struct {
 
 func (x *GetWorkloadConfigResponse) Reset() {
 	*x = GetWorkloadConfigResponse{}
-	mi := &file_services_deploy_v1_deploy_proto_msgTypes[112]
+	mi := &file_services_deploy_v1_deploy_proto_msgTypes[113]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9069,7 +9258,7 @@ func (x *GetWorkloadConfigResponse) String() string {
 func (*GetWorkloadConfigResponse) ProtoMessage() {}
 
 func (x *GetWorkloadConfigResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_services_deploy_v1_deploy_proto_msgTypes[112]
+	mi := &file_services_deploy_v1_deploy_proto_msgTypes[113]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9082,7 +9271,7 @@ func (x *GetWorkloadConfigResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetWorkloadConfigResponse.ProtoReflect.Descriptor instead.
 func (*GetWorkloadConfigResponse) Descriptor() ([]byte, []int) {
-	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{112}
+	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{113}
 }
 
 func (x *GetWorkloadConfigResponse) GetEnvironmentId() string {
@@ -9165,7 +9354,7 @@ type GetDeployBundleRequest struct {
 
 func (x *GetDeployBundleRequest) Reset() {
 	*x = GetDeployBundleRequest{}
-	mi := &file_services_deploy_v1_deploy_proto_msgTypes[113]
+	mi := &file_services_deploy_v1_deploy_proto_msgTypes[114]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9177,7 +9366,7 @@ func (x *GetDeployBundleRequest) String() string {
 func (*GetDeployBundleRequest) ProtoMessage() {}
 
 func (x *GetDeployBundleRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_services_deploy_v1_deploy_proto_msgTypes[113]
+	mi := &file_services_deploy_v1_deploy_proto_msgTypes[114]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9190,7 +9379,7 @@ func (x *GetDeployBundleRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetDeployBundleRequest.ProtoReflect.Descriptor instead.
 func (*GetDeployBundleRequest) Descriptor() ([]byte, []int) {
-	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{113}
+	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{114}
 }
 
 func (x *GetDeployBundleRequest) GetBundleId() string {
@@ -9241,7 +9430,7 @@ type GetDeployBundleResponse struct {
 
 func (x *GetDeployBundleResponse) Reset() {
 	*x = GetDeployBundleResponse{}
-	mi := &file_services_deploy_v1_deploy_proto_msgTypes[114]
+	mi := &file_services_deploy_v1_deploy_proto_msgTypes[115]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9253,7 +9442,7 @@ func (x *GetDeployBundleResponse) String() string {
 func (*GetDeployBundleResponse) ProtoMessage() {}
 
 func (x *GetDeployBundleResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_services_deploy_v1_deploy_proto_msgTypes[114]
+	mi := &file_services_deploy_v1_deploy_proto_msgTypes[115]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9266,7 +9455,7 @@ func (x *GetDeployBundleResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetDeployBundleResponse.ProtoReflect.Descriptor instead.
 func (*GetDeployBundleResponse) Descriptor() ([]byte, []int) {
-	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{114}
+	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{115}
 }
 
 func (x *GetDeployBundleResponse) GetBundle() *v1.DeployBundle {
@@ -9305,7 +9494,7 @@ type ListDeployBundlesRequest struct {
 
 func (x *ListDeployBundlesRequest) Reset() {
 	*x = ListDeployBundlesRequest{}
-	mi := &file_services_deploy_v1_deploy_proto_msgTypes[115]
+	mi := &file_services_deploy_v1_deploy_proto_msgTypes[116]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9317,7 +9506,7 @@ func (x *ListDeployBundlesRequest) String() string {
 func (*ListDeployBundlesRequest) ProtoMessage() {}
 
 func (x *ListDeployBundlesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_services_deploy_v1_deploy_proto_msgTypes[115]
+	mi := &file_services_deploy_v1_deploy_proto_msgTypes[116]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9330,7 +9519,7 @@ func (x *ListDeployBundlesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListDeployBundlesRequest.ProtoReflect.Descriptor instead.
 func (*ListDeployBundlesRequest) Descriptor() ([]byte, []int) {
-	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{115}
+	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{116}
 }
 
 func (x *ListDeployBundlesRequest) GetEnvironmentId() string {
@@ -9388,7 +9577,7 @@ type ListDeployBundlesResponse struct {
 
 func (x *ListDeployBundlesResponse) Reset() {
 	*x = ListDeployBundlesResponse{}
-	mi := &file_services_deploy_v1_deploy_proto_msgTypes[116]
+	mi := &file_services_deploy_v1_deploy_proto_msgTypes[117]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9400,7 +9589,7 @@ func (x *ListDeployBundlesResponse) String() string {
 func (*ListDeployBundlesResponse) ProtoMessage() {}
 
 func (x *ListDeployBundlesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_services_deploy_v1_deploy_proto_msgTypes[116]
+	mi := &file_services_deploy_v1_deploy_proto_msgTypes[117]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9413,7 +9602,7 @@ func (x *ListDeployBundlesResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListDeployBundlesResponse.ProtoReflect.Descriptor instead.
 func (*ListDeployBundlesResponse) Descriptor() ([]byte, []int) {
-	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{116}
+	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{117}
 }
 
 func (x *ListDeployBundlesResponse) GetBundles() []*v1.DeployBundle {
@@ -9447,7 +9636,7 @@ type ListDeployConvergencesRequest struct {
 
 func (x *ListDeployConvergencesRequest) Reset() {
 	*x = ListDeployConvergencesRequest{}
-	mi := &file_services_deploy_v1_deploy_proto_msgTypes[117]
+	mi := &file_services_deploy_v1_deploy_proto_msgTypes[118]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9459,7 +9648,7 @@ func (x *ListDeployConvergencesRequest) String() string {
 func (*ListDeployConvergencesRequest) ProtoMessage() {}
 
 func (x *ListDeployConvergencesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_services_deploy_v1_deploy_proto_msgTypes[117]
+	mi := &file_services_deploy_v1_deploy_proto_msgTypes[118]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9472,7 +9661,7 @@ func (x *ListDeployConvergencesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListDeployConvergencesRequest.ProtoReflect.Descriptor instead.
 func (*ListDeployConvergencesRequest) Descriptor() ([]byte, []int) {
-	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{117}
+	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{118}
 }
 
 func (x *ListDeployConvergencesRequest) GetEnvironmentId() string {
@@ -9513,7 +9702,7 @@ type ListDeployConvergencesResponse struct {
 
 func (x *ListDeployConvergencesResponse) Reset() {
 	*x = ListDeployConvergencesResponse{}
-	mi := &file_services_deploy_v1_deploy_proto_msgTypes[118]
+	mi := &file_services_deploy_v1_deploy_proto_msgTypes[119]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9525,7 +9714,7 @@ func (x *ListDeployConvergencesResponse) String() string {
 func (*ListDeployConvergencesResponse) ProtoMessage() {}
 
 func (x *ListDeployConvergencesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_services_deploy_v1_deploy_proto_msgTypes[118]
+	mi := &file_services_deploy_v1_deploy_proto_msgTypes[119]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9538,7 +9727,7 @@ func (x *ListDeployConvergencesResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListDeployConvergencesResponse.ProtoReflect.Descriptor instead.
 func (*ListDeployConvergencesResponse) Descriptor() ([]byte, []int) {
-	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{118}
+	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{119}
 }
 
 func (x *ListDeployConvergencesResponse) GetConvergences() []*v1.DeployConvergence {
@@ -9588,7 +9777,7 @@ type OpenDeployAttemptRequest struct {
 
 func (x *OpenDeployAttemptRequest) Reset() {
 	*x = OpenDeployAttemptRequest{}
-	mi := &file_services_deploy_v1_deploy_proto_msgTypes[119]
+	mi := &file_services_deploy_v1_deploy_proto_msgTypes[120]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9600,7 +9789,7 @@ func (x *OpenDeployAttemptRequest) String() string {
 func (*OpenDeployAttemptRequest) ProtoMessage() {}
 
 func (x *OpenDeployAttemptRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_services_deploy_v1_deploy_proto_msgTypes[119]
+	mi := &file_services_deploy_v1_deploy_proto_msgTypes[120]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9613,7 +9802,7 @@ func (x *OpenDeployAttemptRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use OpenDeployAttemptRequest.ProtoReflect.Descriptor instead.
 func (*OpenDeployAttemptRequest) Descriptor() ([]byte, []int) {
-	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{119}
+	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{120}
 }
 
 func (x *OpenDeployAttemptRequest) GetId() string {
@@ -9706,7 +9895,7 @@ type OpenDeployAttemptResponse struct {
 
 func (x *OpenDeployAttemptResponse) Reset() {
 	*x = OpenDeployAttemptResponse{}
-	mi := &file_services_deploy_v1_deploy_proto_msgTypes[120]
+	mi := &file_services_deploy_v1_deploy_proto_msgTypes[121]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9718,7 +9907,7 @@ func (x *OpenDeployAttemptResponse) String() string {
 func (*OpenDeployAttemptResponse) ProtoMessage() {}
 
 func (x *OpenDeployAttemptResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_services_deploy_v1_deploy_proto_msgTypes[120]
+	mi := &file_services_deploy_v1_deploy_proto_msgTypes[121]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9731,7 +9920,7 @@ func (x *OpenDeployAttemptResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use OpenDeployAttemptResponse.ProtoReflect.Descriptor instead.
 func (*OpenDeployAttemptResponse) Descriptor() ([]byte, []int) {
-	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{120}
+	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{121}
 }
 
 func (x *OpenDeployAttemptResponse) GetAttempt() *v1.DeployAttempt {
@@ -9770,7 +9959,7 @@ type ReportDeployAttemptRequest struct {
 
 func (x *ReportDeployAttemptRequest) Reset() {
 	*x = ReportDeployAttemptRequest{}
-	mi := &file_services_deploy_v1_deploy_proto_msgTypes[121]
+	mi := &file_services_deploy_v1_deploy_proto_msgTypes[122]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9782,7 +9971,7 @@ func (x *ReportDeployAttemptRequest) String() string {
 func (*ReportDeployAttemptRequest) ProtoMessage() {}
 
 func (x *ReportDeployAttemptRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_services_deploy_v1_deploy_proto_msgTypes[121]
+	mi := &file_services_deploy_v1_deploy_proto_msgTypes[122]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9795,7 +9984,7 @@ func (x *ReportDeployAttemptRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReportDeployAttemptRequest.ProtoReflect.Descriptor instead.
 func (*ReportDeployAttemptRequest) Descriptor() ([]byte, []int) {
-	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{121}
+	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{122}
 }
 
 func (x *ReportDeployAttemptRequest) GetId() string {
@@ -9848,7 +10037,7 @@ type ReportDeployAttemptResponse struct {
 
 func (x *ReportDeployAttemptResponse) Reset() {
 	*x = ReportDeployAttemptResponse{}
-	mi := &file_services_deploy_v1_deploy_proto_msgTypes[122]
+	mi := &file_services_deploy_v1_deploy_proto_msgTypes[123]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9860,7 +10049,7 @@ func (x *ReportDeployAttemptResponse) String() string {
 func (*ReportDeployAttemptResponse) ProtoMessage() {}
 
 func (x *ReportDeployAttemptResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_services_deploy_v1_deploy_proto_msgTypes[122]
+	mi := &file_services_deploy_v1_deploy_proto_msgTypes[123]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9873,7 +10062,7 @@ func (x *ReportDeployAttemptResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReportDeployAttemptResponse.ProtoReflect.Descriptor instead.
 func (*ReportDeployAttemptResponse) Descriptor() ([]byte, []int) {
-	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{122}
+	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{123}
 }
 
 type CloseDeployAttemptRequest struct {
@@ -9900,7 +10089,7 @@ type CloseDeployAttemptRequest struct {
 
 func (x *CloseDeployAttemptRequest) Reset() {
 	*x = CloseDeployAttemptRequest{}
-	mi := &file_services_deploy_v1_deploy_proto_msgTypes[123]
+	mi := &file_services_deploy_v1_deploy_proto_msgTypes[124]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9912,7 +10101,7 @@ func (x *CloseDeployAttemptRequest) String() string {
 func (*CloseDeployAttemptRequest) ProtoMessage() {}
 
 func (x *CloseDeployAttemptRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_services_deploy_v1_deploy_proto_msgTypes[123]
+	mi := &file_services_deploy_v1_deploy_proto_msgTypes[124]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9925,7 +10114,7 @@ func (x *CloseDeployAttemptRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CloseDeployAttemptRequest.ProtoReflect.Descriptor instead.
 func (*CloseDeployAttemptRequest) Descriptor() ([]byte, []int) {
-	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{123}
+	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{124}
 }
 
 func (x *CloseDeployAttemptRequest) GetId() string {
@@ -10007,7 +10196,7 @@ type CloseDeployAttemptResponse struct {
 
 func (x *CloseDeployAttemptResponse) Reset() {
 	*x = CloseDeployAttemptResponse{}
-	mi := &file_services_deploy_v1_deploy_proto_msgTypes[124]
+	mi := &file_services_deploy_v1_deploy_proto_msgTypes[125]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10019,7 +10208,7 @@ func (x *CloseDeployAttemptResponse) String() string {
 func (*CloseDeployAttemptResponse) ProtoMessage() {}
 
 func (x *CloseDeployAttemptResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_services_deploy_v1_deploy_proto_msgTypes[124]
+	mi := &file_services_deploy_v1_deploy_proto_msgTypes[125]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10032,7 +10221,7 @@ func (x *CloseDeployAttemptResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CloseDeployAttemptResponse.ProtoReflect.Descriptor instead.
 func (*CloseDeployAttemptResponse) Descriptor() ([]byte, []int) {
-	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{124}
+	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{125}
 }
 
 func (x *CloseDeployAttemptResponse) GetAttempt() *v1.DeployAttempt {
@@ -10060,7 +10249,7 @@ type ListDeployAttemptsRequest struct {
 
 func (x *ListDeployAttemptsRequest) Reset() {
 	*x = ListDeployAttemptsRequest{}
-	mi := &file_services_deploy_v1_deploy_proto_msgTypes[125]
+	mi := &file_services_deploy_v1_deploy_proto_msgTypes[126]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10072,7 +10261,7 @@ func (x *ListDeployAttemptsRequest) String() string {
 func (*ListDeployAttemptsRequest) ProtoMessage() {}
 
 func (x *ListDeployAttemptsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_services_deploy_v1_deploy_proto_msgTypes[125]
+	mi := &file_services_deploy_v1_deploy_proto_msgTypes[126]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10085,7 +10274,7 @@ func (x *ListDeployAttemptsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListDeployAttemptsRequest.ProtoReflect.Descriptor instead.
 func (*ListDeployAttemptsRequest) Descriptor() ([]byte, []int) {
-	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{125}
+	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{126}
 }
 
 func (x *ListDeployAttemptsRequest) GetProject() string {
@@ -10133,7 +10322,7 @@ type ListDeployAttemptsResponse struct {
 
 func (x *ListDeployAttemptsResponse) Reset() {
 	*x = ListDeployAttemptsResponse{}
-	mi := &file_services_deploy_v1_deploy_proto_msgTypes[126]
+	mi := &file_services_deploy_v1_deploy_proto_msgTypes[127]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10145,7 +10334,7 @@ func (x *ListDeployAttemptsResponse) String() string {
 func (*ListDeployAttemptsResponse) ProtoMessage() {}
 
 func (x *ListDeployAttemptsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_services_deploy_v1_deploy_proto_msgTypes[126]
+	mi := &file_services_deploy_v1_deploy_proto_msgTypes[127]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10158,7 +10347,7 @@ func (x *ListDeployAttemptsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListDeployAttemptsResponse.ProtoReflect.Descriptor instead.
 func (*ListDeployAttemptsResponse) Descriptor() ([]byte, []int) {
-	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{126}
+	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{127}
 }
 
 func (x *ListDeployAttemptsResponse) GetAttempts() []*v1.DeployAttempt {
@@ -10181,7 +10370,7 @@ type GetDeployAttemptRequest struct {
 
 func (x *GetDeployAttemptRequest) Reset() {
 	*x = GetDeployAttemptRequest{}
-	mi := &file_services_deploy_v1_deploy_proto_msgTypes[127]
+	mi := &file_services_deploy_v1_deploy_proto_msgTypes[128]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10193,7 +10382,7 @@ func (x *GetDeployAttemptRequest) String() string {
 func (*GetDeployAttemptRequest) ProtoMessage() {}
 
 func (x *GetDeployAttemptRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_services_deploy_v1_deploy_proto_msgTypes[127]
+	mi := &file_services_deploy_v1_deploy_proto_msgTypes[128]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10206,7 +10395,7 @@ func (x *GetDeployAttemptRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetDeployAttemptRequest.ProtoReflect.Descriptor instead.
 func (*GetDeployAttemptRequest) Descriptor() ([]byte, []int) {
-	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{127}
+	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{128}
 }
 
 func (x *GetDeployAttemptRequest) GetId() string {
@@ -10237,7 +10426,7 @@ type GetDeployAttemptResponse struct {
 
 func (x *GetDeployAttemptResponse) Reset() {
 	*x = GetDeployAttemptResponse{}
-	mi := &file_services_deploy_v1_deploy_proto_msgTypes[128]
+	mi := &file_services_deploy_v1_deploy_proto_msgTypes[129]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10249,7 +10438,7 @@ func (x *GetDeployAttemptResponse) String() string {
 func (*GetDeployAttemptResponse) ProtoMessage() {}
 
 func (x *GetDeployAttemptResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_services_deploy_v1_deploy_proto_msgTypes[128]
+	mi := &file_services_deploy_v1_deploy_proto_msgTypes[129]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10262,7 +10451,7 @@ func (x *GetDeployAttemptResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetDeployAttemptResponse.ProtoReflect.Descriptor instead.
 func (*GetDeployAttemptResponse) Descriptor() ([]byte, []int) {
-	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{128}
+	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{129}
 }
 
 func (x *GetDeployAttemptResponse) GetAttempt() *v1.DeployAttempt {
@@ -10305,7 +10494,7 @@ type GetDeployLiveViewRequest struct {
 
 func (x *GetDeployLiveViewRequest) Reset() {
 	*x = GetDeployLiveViewRequest{}
-	mi := &file_services_deploy_v1_deploy_proto_msgTypes[129]
+	mi := &file_services_deploy_v1_deploy_proto_msgTypes[130]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10317,7 +10506,7 @@ func (x *GetDeployLiveViewRequest) String() string {
 func (*GetDeployLiveViewRequest) ProtoMessage() {}
 
 func (x *GetDeployLiveViewRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_services_deploy_v1_deploy_proto_msgTypes[129]
+	mi := &file_services_deploy_v1_deploy_proto_msgTypes[130]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10330,7 +10519,7 @@ func (x *GetDeployLiveViewRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetDeployLiveViewRequest.ProtoReflect.Descriptor instead.
 func (*GetDeployLiveViewRequest) Descriptor() ([]byte, []int) {
-	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{129}
+	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{130}
 }
 
 func (x *GetDeployLiveViewRequest) GetProject() string {
@@ -10365,7 +10554,7 @@ type GetDeployLiveViewResponse struct {
 
 func (x *GetDeployLiveViewResponse) Reset() {
 	*x = GetDeployLiveViewResponse{}
-	mi := &file_services_deploy_v1_deploy_proto_msgTypes[130]
+	mi := &file_services_deploy_v1_deploy_proto_msgTypes[131]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10377,7 +10566,7 @@ func (x *GetDeployLiveViewResponse) String() string {
 func (*GetDeployLiveViewResponse) ProtoMessage() {}
 
 func (x *GetDeployLiveViewResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_services_deploy_v1_deploy_proto_msgTypes[130]
+	mi := &file_services_deploy_v1_deploy_proto_msgTypes[131]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10390,7 +10579,7 @@ func (x *GetDeployLiveViewResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetDeployLiveViewResponse.ProtoReflect.Descriptor instead.
 func (*GetDeployLiveViewResponse) Descriptor() ([]byte, []int) {
-	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{130}
+	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{131}
 }
 
 func (x *GetDeployLiveViewResponse) GetEnvironments() []*v1.DeployLiveEnvironment {
@@ -10413,7 +10602,7 @@ type GetDeployEnvironmentShapeRequest struct {
 
 func (x *GetDeployEnvironmentShapeRequest) Reset() {
 	*x = GetDeployEnvironmentShapeRequest{}
-	mi := &file_services_deploy_v1_deploy_proto_msgTypes[131]
+	mi := &file_services_deploy_v1_deploy_proto_msgTypes[132]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10425,7 +10614,7 @@ func (x *GetDeployEnvironmentShapeRequest) String() string {
 func (*GetDeployEnvironmentShapeRequest) ProtoMessage() {}
 
 func (x *GetDeployEnvironmentShapeRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_services_deploy_v1_deploy_proto_msgTypes[131]
+	mi := &file_services_deploy_v1_deploy_proto_msgTypes[132]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10438,7 +10627,7 @@ func (x *GetDeployEnvironmentShapeRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetDeployEnvironmentShapeRequest.ProtoReflect.Descriptor instead.
 func (*GetDeployEnvironmentShapeRequest) Descriptor() ([]byte, []int) {
-	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{131}
+	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{132}
 }
 
 func (x *GetDeployEnvironmentShapeRequest) GetEnvironmentId() string {
@@ -10471,7 +10660,7 @@ type GetDeployEnvironmentShapeResponse struct {
 
 func (x *GetDeployEnvironmentShapeResponse) Reset() {
 	*x = GetDeployEnvironmentShapeResponse{}
-	mi := &file_services_deploy_v1_deploy_proto_msgTypes[132]
+	mi := &file_services_deploy_v1_deploy_proto_msgTypes[133]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10483,7 +10672,7 @@ func (x *GetDeployEnvironmentShapeResponse) String() string {
 func (*GetDeployEnvironmentShapeResponse) ProtoMessage() {}
 
 func (x *GetDeployEnvironmentShapeResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_services_deploy_v1_deploy_proto_msgTypes[132]
+	mi := &file_services_deploy_v1_deploy_proto_msgTypes[133]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10496,7 +10685,7 @@ func (x *GetDeployEnvironmentShapeResponse) ProtoReflect() protoreflect.Message 
 
 // Deprecated: Use GetDeployEnvironmentShapeResponse.ProtoReflect.Descriptor instead.
 func (*GetDeployEnvironmentShapeResponse) Descriptor() ([]byte, []int) {
-	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{132}
+	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{133}
 }
 
 func (x *GetDeployEnvironmentShapeResponse) GetDeclaredShape() *structpb.Struct {
@@ -10539,7 +10728,7 @@ type GetDeployProjectTopologyRequest struct {
 
 func (x *GetDeployProjectTopologyRequest) Reset() {
 	*x = GetDeployProjectTopologyRequest{}
-	mi := &file_services_deploy_v1_deploy_proto_msgTypes[133]
+	mi := &file_services_deploy_v1_deploy_proto_msgTypes[134]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10551,7 +10740,7 @@ func (x *GetDeployProjectTopologyRequest) String() string {
 func (*GetDeployProjectTopologyRequest) ProtoMessage() {}
 
 func (x *GetDeployProjectTopologyRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_services_deploy_v1_deploy_proto_msgTypes[133]
+	mi := &file_services_deploy_v1_deploy_proto_msgTypes[134]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10564,7 +10753,7 @@ func (x *GetDeployProjectTopologyRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetDeployProjectTopologyRequest.ProtoReflect.Descriptor instead.
 func (*GetDeployProjectTopologyRequest) Descriptor() ([]byte, []int) {
-	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{133}
+	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{134}
 }
 
 func (x *GetDeployProjectTopologyRequest) GetProject() string {
@@ -10605,7 +10794,7 @@ type GetDeployProjectTopologyResponse struct {
 
 func (x *GetDeployProjectTopologyResponse) Reset() {
 	*x = GetDeployProjectTopologyResponse{}
-	mi := &file_services_deploy_v1_deploy_proto_msgTypes[134]
+	mi := &file_services_deploy_v1_deploy_proto_msgTypes[135]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10617,7 +10806,7 @@ func (x *GetDeployProjectTopologyResponse) String() string {
 func (*GetDeployProjectTopologyResponse) ProtoMessage() {}
 
 func (x *GetDeployProjectTopologyResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_services_deploy_v1_deploy_proto_msgTypes[134]
+	mi := &file_services_deploy_v1_deploy_proto_msgTypes[135]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10630,7 +10819,7 @@ func (x *GetDeployProjectTopologyResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetDeployProjectTopologyResponse.ProtoReflect.Descriptor instead.
 func (*GetDeployProjectTopologyResponse) Descriptor() ([]byte, []int) {
-	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{134}
+	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{135}
 }
 
 func (x *GetDeployProjectTopologyResponse) GetReport() *structpb.Struct {
@@ -10665,7 +10854,7 @@ type PlanDeployRequest struct {
 
 func (x *PlanDeployRequest) Reset() {
 	*x = PlanDeployRequest{}
-	mi := &file_services_deploy_v1_deploy_proto_msgTypes[135]
+	mi := &file_services_deploy_v1_deploy_proto_msgTypes[136]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10677,7 +10866,7 @@ func (x *PlanDeployRequest) String() string {
 func (*PlanDeployRequest) ProtoMessage() {}
 
 func (x *PlanDeployRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_services_deploy_v1_deploy_proto_msgTypes[135]
+	mi := &file_services_deploy_v1_deploy_proto_msgTypes[136]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10690,7 +10879,7 @@ func (x *PlanDeployRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PlanDeployRequest.ProtoReflect.Descriptor instead.
 func (*PlanDeployRequest) Descriptor() ([]byte, []int) {
-	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{135}
+	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{136}
 }
 
 func (x *PlanDeployRequest) GetEnvironmentId() string {
@@ -10737,7 +10926,7 @@ type PlanDeployResponse struct {
 
 func (x *PlanDeployResponse) Reset() {
 	*x = PlanDeployResponse{}
-	mi := &file_services_deploy_v1_deploy_proto_msgTypes[136]
+	mi := &file_services_deploy_v1_deploy_proto_msgTypes[137]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10749,7 +10938,7 @@ func (x *PlanDeployResponse) String() string {
 func (*PlanDeployResponse) ProtoMessage() {}
 
 func (x *PlanDeployResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_services_deploy_v1_deploy_proto_msgTypes[136]
+	mi := &file_services_deploy_v1_deploy_proto_msgTypes[137]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10762,7 +10951,7 @@ func (x *PlanDeployResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PlanDeployResponse.ProtoReflect.Descriptor instead.
 func (*PlanDeployResponse) Descriptor() ([]byte, []int) {
-	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{136}
+	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{137}
 }
 
 func (x *PlanDeployResponse) GetPlan() *v1.DeployPlan {
@@ -10811,7 +11000,7 @@ type DeployPlanChangeWarning struct {
 
 func (x *DeployPlanChangeWarning) Reset() {
 	*x = DeployPlanChangeWarning{}
-	mi := &file_services_deploy_v1_deploy_proto_msgTypes[137]
+	mi := &file_services_deploy_v1_deploy_proto_msgTypes[138]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10823,7 +11012,7 @@ func (x *DeployPlanChangeWarning) String() string {
 func (*DeployPlanChangeWarning) ProtoMessage() {}
 
 func (x *DeployPlanChangeWarning) ProtoReflect() protoreflect.Message {
-	mi := &file_services_deploy_v1_deploy_proto_msgTypes[137]
+	mi := &file_services_deploy_v1_deploy_proto_msgTypes[138]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10836,7 +11025,7 @@ func (x *DeployPlanChangeWarning) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeployPlanChangeWarning.ProtoReflect.Descriptor instead.
 func (*DeployPlanChangeWarning) Descriptor() ([]byte, []int) {
-	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{137}
+	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{138}
 }
 
 func (x *DeployPlanChangeWarning) GetChangeId() string {
@@ -10910,7 +11099,7 @@ type DeployCapacityDemand struct {
 
 func (x *DeployCapacityDemand) Reset() {
 	*x = DeployCapacityDemand{}
-	mi := &file_services_deploy_v1_deploy_proto_msgTypes[138]
+	mi := &file_services_deploy_v1_deploy_proto_msgTypes[139]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10922,7 +11111,7 @@ func (x *DeployCapacityDemand) String() string {
 func (*DeployCapacityDemand) ProtoMessage() {}
 
 func (x *DeployCapacityDemand) ProtoReflect() protoreflect.Message {
-	mi := &file_services_deploy_v1_deploy_proto_msgTypes[138]
+	mi := &file_services_deploy_v1_deploy_proto_msgTypes[139]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10935,7 +11124,7 @@ func (x *DeployCapacityDemand) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeployCapacityDemand.ProtoReflect.Descriptor instead.
 func (*DeployCapacityDemand) Descriptor() ([]byte, []int) {
-	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{138}
+	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{139}
 }
 
 func (x *DeployCapacityDemand) GetCpuMillicores() int64 {
@@ -11012,7 +11201,7 @@ type CheckDeployCapacityRequest struct {
 
 func (x *CheckDeployCapacityRequest) Reset() {
 	*x = CheckDeployCapacityRequest{}
-	mi := &file_services_deploy_v1_deploy_proto_msgTypes[139]
+	mi := &file_services_deploy_v1_deploy_proto_msgTypes[140]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11024,7 +11213,7 @@ func (x *CheckDeployCapacityRequest) String() string {
 func (*CheckDeployCapacityRequest) ProtoMessage() {}
 
 func (x *CheckDeployCapacityRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_services_deploy_v1_deploy_proto_msgTypes[139]
+	mi := &file_services_deploy_v1_deploy_proto_msgTypes[140]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11037,7 +11226,7 @@ func (x *CheckDeployCapacityRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CheckDeployCapacityRequest.ProtoReflect.Descriptor instead.
 func (*CheckDeployCapacityRequest) Descriptor() ([]byte, []int) {
-	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{139}
+	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{140}
 }
 
 func (x *CheckDeployCapacityRequest) GetEnvironmentId() string {
@@ -11087,7 +11276,7 @@ type CheckDeployCapacityResponse struct {
 
 func (x *CheckDeployCapacityResponse) Reset() {
 	*x = CheckDeployCapacityResponse{}
-	mi := &file_services_deploy_v1_deploy_proto_msgTypes[140]
+	mi := &file_services_deploy_v1_deploy_proto_msgTypes[141]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11099,7 +11288,7 @@ func (x *CheckDeployCapacityResponse) String() string {
 func (*CheckDeployCapacityResponse) ProtoMessage() {}
 
 func (x *CheckDeployCapacityResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_services_deploy_v1_deploy_proto_msgTypes[140]
+	mi := &file_services_deploy_v1_deploy_proto_msgTypes[141]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11112,7 +11301,7 @@ func (x *CheckDeployCapacityResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CheckDeployCapacityResponse.ProtoReflect.Descriptor instead.
 func (*CheckDeployCapacityResponse) Descriptor() ([]byte, []int) {
-	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{140}
+	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{141}
 }
 
 func (x *CheckDeployCapacityResponse) GetAllowed() bool {
@@ -11211,7 +11400,7 @@ type ReportLocalSessionRequest struct {
 
 func (x *ReportLocalSessionRequest) Reset() {
 	*x = ReportLocalSessionRequest{}
-	mi := &file_services_deploy_v1_deploy_proto_msgTypes[141]
+	mi := &file_services_deploy_v1_deploy_proto_msgTypes[142]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11223,7 +11412,7 @@ func (x *ReportLocalSessionRequest) String() string {
 func (*ReportLocalSessionRequest) ProtoMessage() {}
 
 func (x *ReportLocalSessionRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_services_deploy_v1_deploy_proto_msgTypes[141]
+	mi := &file_services_deploy_v1_deploy_proto_msgTypes[142]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11236,7 +11425,7 @@ func (x *ReportLocalSessionRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReportLocalSessionRequest.ProtoReflect.Descriptor instead.
 func (*ReportLocalSessionRequest) Descriptor() ([]byte, []int) {
-	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{141}
+	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{142}
 }
 
 func (x *ReportLocalSessionRequest) GetSessionId() string {
@@ -11304,7 +11493,7 @@ type ReportLocalSessionResponse struct {
 
 func (x *ReportLocalSessionResponse) Reset() {
 	*x = ReportLocalSessionResponse{}
-	mi := &file_services_deploy_v1_deploy_proto_msgTypes[142]
+	mi := &file_services_deploy_v1_deploy_proto_msgTypes[143]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11316,7 +11505,7 @@ func (x *ReportLocalSessionResponse) String() string {
 func (*ReportLocalSessionResponse) ProtoMessage() {}
 
 func (x *ReportLocalSessionResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_services_deploy_v1_deploy_proto_msgTypes[142]
+	mi := &file_services_deploy_v1_deploy_proto_msgTypes[143]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11329,7 +11518,7 @@ func (x *ReportLocalSessionResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReportLocalSessionResponse.ProtoReflect.Descriptor instead.
 func (*ReportLocalSessionResponse) Descriptor() ([]byte, []int) {
-	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{142}
+	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{143}
 }
 
 func (x *ReportLocalSessionResponse) GetSession() *v1.DeployLocalSession {
@@ -11364,7 +11553,7 @@ type MintLocalTelemetryTokenRequest struct {
 
 func (x *MintLocalTelemetryTokenRequest) Reset() {
 	*x = MintLocalTelemetryTokenRequest{}
-	mi := &file_services_deploy_v1_deploy_proto_msgTypes[143]
+	mi := &file_services_deploy_v1_deploy_proto_msgTypes[144]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11376,7 +11565,7 @@ func (x *MintLocalTelemetryTokenRequest) String() string {
 func (*MintLocalTelemetryTokenRequest) ProtoMessage() {}
 
 func (x *MintLocalTelemetryTokenRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_services_deploy_v1_deploy_proto_msgTypes[143]
+	mi := &file_services_deploy_v1_deploy_proto_msgTypes[144]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11389,7 +11578,7 @@ func (x *MintLocalTelemetryTokenRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MintLocalTelemetryTokenRequest.ProtoReflect.Descriptor instead.
 func (*MintLocalTelemetryTokenRequest) Descriptor() ([]byte, []int) {
-	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{143}
+	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{144}
 }
 
 func (x *MintLocalTelemetryTokenRequest) GetSessionId() string {
@@ -11449,7 +11638,7 @@ type LocalTelemetryRetention struct {
 
 func (x *LocalTelemetryRetention) Reset() {
 	*x = LocalTelemetryRetention{}
-	mi := &file_services_deploy_v1_deploy_proto_msgTypes[144]
+	mi := &file_services_deploy_v1_deploy_proto_msgTypes[145]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11461,7 +11650,7 @@ func (x *LocalTelemetryRetention) String() string {
 func (*LocalTelemetryRetention) ProtoMessage() {}
 
 func (x *LocalTelemetryRetention) ProtoReflect() protoreflect.Message {
-	mi := &file_services_deploy_v1_deploy_proto_msgTypes[144]
+	mi := &file_services_deploy_v1_deploy_proto_msgTypes[145]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11474,7 +11663,7 @@ func (x *LocalTelemetryRetention) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LocalTelemetryRetention.ProtoReflect.Descriptor instead.
 func (*LocalTelemetryRetention) Descriptor() ([]byte, []int) {
-	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{144}
+	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{145}
 }
 
 func (x *LocalTelemetryRetention) GetTracesDays() int32 {
@@ -11526,7 +11715,7 @@ type LocalTelemetryRetentionOverride struct {
 
 func (x *LocalTelemetryRetentionOverride) Reset() {
 	*x = LocalTelemetryRetentionOverride{}
-	mi := &file_services_deploy_v1_deploy_proto_msgTypes[145]
+	mi := &file_services_deploy_v1_deploy_proto_msgTypes[146]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11538,7 +11727,7 @@ func (x *LocalTelemetryRetentionOverride) String() string {
 func (*LocalTelemetryRetentionOverride) ProtoMessage() {}
 
 func (x *LocalTelemetryRetentionOverride) ProtoReflect() protoreflect.Message {
-	mi := &file_services_deploy_v1_deploy_proto_msgTypes[145]
+	mi := &file_services_deploy_v1_deploy_proto_msgTypes[146]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11551,7 +11740,7 @@ func (x *LocalTelemetryRetentionOverride) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LocalTelemetryRetentionOverride.ProtoReflect.Descriptor instead.
 func (*LocalTelemetryRetentionOverride) Descriptor() ([]byte, []int) {
-	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{145}
+	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{146}
 }
 
 func (x *LocalTelemetryRetentionOverride) GetService() string {
@@ -11595,7 +11784,7 @@ type LocalTelemetryInstance struct {
 
 func (x *LocalTelemetryInstance) Reset() {
 	*x = LocalTelemetryInstance{}
-	mi := &file_services_deploy_v1_deploy_proto_msgTypes[146]
+	mi := &file_services_deploy_v1_deploy_proto_msgTypes[147]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11607,7 +11796,7 @@ func (x *LocalTelemetryInstance) String() string {
 func (*LocalTelemetryInstance) ProtoMessage() {}
 
 func (x *LocalTelemetryInstance) ProtoReflect() protoreflect.Message {
-	mi := &file_services_deploy_v1_deploy_proto_msgTypes[146]
+	mi := &file_services_deploy_v1_deploy_proto_msgTypes[147]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11620,7 +11809,7 @@ func (x *LocalTelemetryInstance) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LocalTelemetryInstance.ProtoReflect.Descriptor instead.
 func (*LocalTelemetryInstance) Descriptor() ([]byte, []int) {
-	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{146}
+	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{147}
 }
 
 func (x *LocalTelemetryInstance) GetId() string {
@@ -11670,7 +11859,7 @@ type MintLocalTelemetryTokenResponse struct {
 
 func (x *MintLocalTelemetryTokenResponse) Reset() {
 	*x = MintLocalTelemetryTokenResponse{}
-	mi := &file_services_deploy_v1_deploy_proto_msgTypes[147]
+	mi := &file_services_deploy_v1_deploy_proto_msgTypes[148]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11682,7 +11871,7 @@ func (x *MintLocalTelemetryTokenResponse) String() string {
 func (*MintLocalTelemetryTokenResponse) ProtoMessage() {}
 
 func (x *MintLocalTelemetryTokenResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_services_deploy_v1_deploy_proto_msgTypes[147]
+	mi := &file_services_deploy_v1_deploy_proto_msgTypes[148]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11695,7 +11884,7 @@ func (x *MintLocalTelemetryTokenResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MintLocalTelemetryTokenResponse.ProtoReflect.Descriptor instead.
 func (*MintLocalTelemetryTokenResponse) Descriptor() ([]byte, []int) {
-	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{147}
+	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{148}
 }
 
 func (x *MintLocalTelemetryTokenResponse) GetProcessToken() string {
@@ -11793,7 +11982,7 @@ type ImportLedgerRequest struct {
 
 func (x *ImportLedgerRequest) Reset() {
 	*x = ImportLedgerRequest{}
-	mi := &file_services_deploy_v1_deploy_proto_msgTypes[148]
+	mi := &file_services_deploy_v1_deploy_proto_msgTypes[149]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11805,7 +11994,7 @@ func (x *ImportLedgerRequest) String() string {
 func (*ImportLedgerRequest) ProtoMessage() {}
 
 func (x *ImportLedgerRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_services_deploy_v1_deploy_proto_msgTypes[148]
+	mi := &file_services_deploy_v1_deploy_proto_msgTypes[149]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11818,7 +12007,7 @@ func (x *ImportLedgerRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ImportLedgerRequest.ProtoReflect.Descriptor instead.
 func (*ImportLedgerRequest) Descriptor() ([]byte, []int) {
-	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{148}
+	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{149}
 }
 
 func (x *ImportLedgerRequest) GetProject() string {
@@ -11911,7 +12100,7 @@ type LedgerImportRelease struct {
 
 func (x *LedgerImportRelease) Reset() {
 	*x = LedgerImportRelease{}
-	mi := &file_services_deploy_v1_deploy_proto_msgTypes[149]
+	mi := &file_services_deploy_v1_deploy_proto_msgTypes[150]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11923,7 +12112,7 @@ func (x *LedgerImportRelease) String() string {
 func (*LedgerImportRelease) ProtoMessage() {}
 
 func (x *LedgerImportRelease) ProtoReflect() protoreflect.Message {
-	mi := &file_services_deploy_v1_deploy_proto_msgTypes[149]
+	mi := &file_services_deploy_v1_deploy_proto_msgTypes[150]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11936,7 +12125,7 @@ func (x *LedgerImportRelease) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LedgerImportRelease.ProtoReflect.Descriptor instead.
 func (*LedgerImportRelease) Descriptor() ([]byte, []int) {
-	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{149}
+	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{150}
 }
 
 func (x *LedgerImportRelease) GetVersion() string {
@@ -12007,7 +12196,7 @@ type LedgerImportEnvironment struct {
 
 func (x *LedgerImportEnvironment) Reset() {
 	*x = LedgerImportEnvironment{}
-	mi := &file_services_deploy_v1_deploy_proto_msgTypes[150]
+	mi := &file_services_deploy_v1_deploy_proto_msgTypes[151]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -12019,7 +12208,7 @@ func (x *LedgerImportEnvironment) String() string {
 func (*LedgerImportEnvironment) ProtoMessage() {}
 
 func (x *LedgerImportEnvironment) ProtoReflect() protoreflect.Message {
-	mi := &file_services_deploy_v1_deploy_proto_msgTypes[150]
+	mi := &file_services_deploy_v1_deploy_proto_msgTypes[151]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -12032,7 +12221,7 @@ func (x *LedgerImportEnvironment) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LedgerImportEnvironment.ProtoReflect.Descriptor instead.
 func (*LedgerImportEnvironment) Descriptor() ([]byte, []int) {
-	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{150}
+	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{151}
 }
 
 func (x *LedgerImportEnvironment) GetName() string {
@@ -12106,7 +12295,7 @@ type LedgerImportPromotion struct {
 
 func (x *LedgerImportPromotion) Reset() {
 	*x = LedgerImportPromotion{}
-	mi := &file_services_deploy_v1_deploy_proto_msgTypes[151]
+	mi := &file_services_deploy_v1_deploy_proto_msgTypes[152]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -12118,7 +12307,7 @@ func (x *LedgerImportPromotion) String() string {
 func (*LedgerImportPromotion) ProtoMessage() {}
 
 func (x *LedgerImportPromotion) ProtoReflect() protoreflect.Message {
-	mi := &file_services_deploy_v1_deploy_proto_msgTypes[151]
+	mi := &file_services_deploy_v1_deploy_proto_msgTypes[152]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -12131,7 +12320,7 @@ func (x *LedgerImportPromotion) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LedgerImportPromotion.ProtoReflect.Descriptor instead.
 func (*LedgerImportPromotion) Descriptor() ([]byte, []int) {
-	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{151}
+	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{152}
 }
 
 func (x *LedgerImportPromotion) GetEnvironment() string {
@@ -12238,7 +12427,7 @@ type LedgerImportBundle struct {
 
 func (x *LedgerImportBundle) Reset() {
 	*x = LedgerImportBundle{}
-	mi := &file_services_deploy_v1_deploy_proto_msgTypes[152]
+	mi := &file_services_deploy_v1_deploy_proto_msgTypes[153]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -12250,7 +12439,7 @@ func (x *LedgerImportBundle) String() string {
 func (*LedgerImportBundle) ProtoMessage() {}
 
 func (x *LedgerImportBundle) ProtoReflect() protoreflect.Message {
-	mi := &file_services_deploy_v1_deploy_proto_msgTypes[152]
+	mi := &file_services_deploy_v1_deploy_proto_msgTypes[153]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -12263,7 +12452,7 @@ func (x *LedgerImportBundle) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LedgerImportBundle.ProtoReflect.Descriptor instead.
 func (*LedgerImportBundle) Descriptor() ([]byte, []int) {
-	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{152}
+	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{153}
 }
 
 func (x *LedgerImportBundle) GetEnvironment() string {
@@ -12356,7 +12545,7 @@ type LedgerImportApply struct {
 
 func (x *LedgerImportApply) Reset() {
 	*x = LedgerImportApply{}
-	mi := &file_services_deploy_v1_deploy_proto_msgTypes[153]
+	mi := &file_services_deploy_v1_deploy_proto_msgTypes[154]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -12368,7 +12557,7 @@ func (x *LedgerImportApply) String() string {
 func (*LedgerImportApply) ProtoMessage() {}
 
 func (x *LedgerImportApply) ProtoReflect() protoreflect.Message {
-	mi := &file_services_deploy_v1_deploy_proto_msgTypes[153]
+	mi := &file_services_deploy_v1_deploy_proto_msgTypes[154]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -12381,7 +12570,7 @@ func (x *LedgerImportApply) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LedgerImportApply.ProtoReflect.Descriptor instead.
 func (*LedgerImportApply) Descriptor() ([]byte, []int) {
-	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{153}
+	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{154}
 }
 
 func (x *LedgerImportApply) GetEnvironment() string {
@@ -12446,7 +12635,7 @@ type LedgerImportApplyOutcome struct {
 
 func (x *LedgerImportApplyOutcome) Reset() {
 	*x = LedgerImportApplyOutcome{}
-	mi := &file_services_deploy_v1_deploy_proto_msgTypes[154]
+	mi := &file_services_deploy_v1_deploy_proto_msgTypes[155]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -12458,7 +12647,7 @@ func (x *LedgerImportApplyOutcome) String() string {
 func (*LedgerImportApplyOutcome) ProtoMessage() {}
 
 func (x *LedgerImportApplyOutcome) ProtoReflect() protoreflect.Message {
-	mi := &file_services_deploy_v1_deploy_proto_msgTypes[154]
+	mi := &file_services_deploy_v1_deploy_proto_msgTypes[155]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -12471,7 +12660,7 @@ func (x *LedgerImportApplyOutcome) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LedgerImportApplyOutcome.ProtoReflect.Descriptor instead.
 func (*LedgerImportApplyOutcome) Descriptor() ([]byte, []int) {
-	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{154}
+	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{155}
 }
 
 func (x *LedgerImportApplyOutcome) GetStatus() string {
@@ -12526,7 +12715,7 @@ type ImportLedgerResponse struct {
 
 func (x *ImportLedgerResponse) Reset() {
 	*x = ImportLedgerResponse{}
-	mi := &file_services_deploy_v1_deploy_proto_msgTypes[155]
+	mi := &file_services_deploy_v1_deploy_proto_msgTypes[156]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -12538,7 +12727,7 @@ func (x *ImportLedgerResponse) String() string {
 func (*ImportLedgerResponse) ProtoMessage() {}
 
 func (x *ImportLedgerResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_services_deploy_v1_deploy_proto_msgTypes[155]
+	mi := &file_services_deploy_v1_deploy_proto_msgTypes[156]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -12551,7 +12740,7 @@ func (x *ImportLedgerResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ImportLedgerResponse.ProtoReflect.Descriptor instead.
 func (*ImportLedgerResponse) Descriptor() ([]byte, []int) {
-	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{155}
+	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{156}
 }
 
 func (x *ImportLedgerResponse) GetCounts() *structpb.Struct {
@@ -12581,7 +12770,7 @@ type GetDeployDriftRequest struct {
 
 func (x *GetDeployDriftRequest) Reset() {
 	*x = GetDeployDriftRequest{}
-	mi := &file_services_deploy_v1_deploy_proto_msgTypes[156]
+	mi := &file_services_deploy_v1_deploy_proto_msgTypes[157]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -12593,7 +12782,7 @@ func (x *GetDeployDriftRequest) String() string {
 func (*GetDeployDriftRequest) ProtoMessage() {}
 
 func (x *GetDeployDriftRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_services_deploy_v1_deploy_proto_msgTypes[156]
+	mi := &file_services_deploy_v1_deploy_proto_msgTypes[157]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -12606,7 +12795,7 @@ func (x *GetDeployDriftRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetDeployDriftRequest.ProtoReflect.Descriptor instead.
 func (*GetDeployDriftRequest) Descriptor() ([]byte, []int) {
-	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{156}
+	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{157}
 }
 
 func (x *GetDeployDriftRequest) GetEnvironmentId() string {
@@ -12632,7 +12821,7 @@ type GetDeployDriftResponse struct {
 
 func (x *GetDeployDriftResponse) Reset() {
 	*x = GetDeployDriftResponse{}
-	mi := &file_services_deploy_v1_deploy_proto_msgTypes[157]
+	mi := &file_services_deploy_v1_deploy_proto_msgTypes[158]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -12644,7 +12833,7 @@ func (x *GetDeployDriftResponse) String() string {
 func (*GetDeployDriftResponse) ProtoMessage() {}
 
 func (x *GetDeployDriftResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_services_deploy_v1_deploy_proto_msgTypes[157]
+	mi := &file_services_deploy_v1_deploy_proto_msgTypes[158]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -12657,7 +12846,7 @@ func (x *GetDeployDriftResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetDeployDriftResponse.ProtoReflect.Descriptor instead.
 func (*GetDeployDriftResponse) Descriptor() ([]byte, []int) {
-	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{157}
+	return file_services_deploy_v1_deploy_proto_rawDescGZIP(), []int{158}
 }
 
 func (x *GetDeployDriftResponse) GetDrift() *v1.DeployDrift {
@@ -12762,7 +12951,7 @@ const file_services_deploy_v1_deploy_proto_rawDesc = "" +
 	"\x06org_id\x18\x04 \x01(\tH\x00R\x05orgId\x88\x01\x01B\t\n" +
 	"\a_org_idJ\x04\b\x03\x10\x04R\vdelete_data\"q\n" +
 	"\x1fDeleteDeployEnvironmentResponse\x12N\n" +
-	"\x16keep_data_retained_for\x18\x01 \x01(\v2\x19.google.protobuf.DurationR\x13keepDataRetainedFor\"\x8b\x03\n" +
+	"\x16keep_data_retained_for\x18\x01 \x01(\v2\x19.google.protobuf.DurationR\x13keepDataRetainedFor\"\xd7\x03\n" +
 	"\x10RetainedDatabase\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12%\n" +
 	"\x0eenvironment_id\x18\x02 \x01(\tR\renvironmentId\x12)\n" +
@@ -12778,7 +12967,8 @@ const file_services_deploy_v1_deploy_proto_rawDesc = "" +
 	"retainedAt\x12;\n" +
 	"\vpurge_after\x18\n" +
 	" \x01(\v2\x1a.google.protobuf.TimestampR\n" +
-	"purgeAfter\"E\n" +
+	"purgeAfter\x12J\n" +
+	"\rresource_kind\x18\v \x01(\x0e2%.controlplane.v1.RetainedResourceKindR\fresourceKind\"E\n" +
 	"\x1cListRetainedDatabasesRequest\x12\x1a\n" +
 	"\x06org_id\x18\x01 \x01(\tH\x00R\x05orgId\x88\x01\x01B\t\n" +
 	"\a_org_id\"q\n" +
@@ -12848,7 +13038,7 @@ const file_services_deploy_v1_deploy_proto_rawDesc = "" +
 	"\bdatabase\x18\x04 \x01(\tR\bdatabaseB\t\n" +
 	"\a_org_id\"Z\n" +
 	"\x1aGetManagedDatabaseResponse\x12<\n" +
-	"\bdatabase\x18\x01 \x01(\v2 .controlplane.v1.ManagedDatabaseR\bdatabase\"\xd6\v\n" +
+	"\bdatabase\x18\x01 \x01(\v2 .controlplane.v1.ManagedDatabaseR\bdatabase\"\x99\f\n" +
 	"\x0fManagedDatabase\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12%\n" +
 	"\x0eenvironment_id\x18\x02 \x01(\tR\renvironmentId\x12#\n" +
@@ -12873,14 +13063,31 @@ const file_services_deploy_v1_deploy_proto_rawDesc = "" +
 	"\x06origin\x18\x13 \x01(\x0e2&.controlplane.v1.ManagedDatabaseOriginR\x06origin\x12&\n" +
 	"\fbackup_bytes\x18\x14 \x01(\x03H\x02R\vbackupBytes\x88\x01\x01\x12S\n" +
 	"\x18backup_bytes_measured_at\x18\x15 \x01(\v2\x1a.google.protobuf.TimestampR\x15backupBytesMeasuredAt\x12;\n" +
-	"\x17declared_retention_days\x18\x19 \x01(\x05H\x03R\x15declaredRetentionDays\x88\x01\x01\x12K\n" +
+	"\x17declared_retention_days\x18\x19 \x01(\x05H\x03R\x15declaredRetentionDays\x88\x01\x01\x12A\n" +
+	"\astorage\x18\x1a \x01(\v2'.controlplane.v1.ManagedDatabaseStorageR\astorage\x12K\n" +
 	"\x0esuspend_reason\x18\x16 \x01(\x0e2$.controlplane.v1.DeploySuspendReasonR\rsuspendReason\x12Y\n" +
 	"\x13instance_placements\x18\x17 \x03(\v2(.controlplane.v1.ManagedDatabaseInstanceR\x12instancePlacements\x12>\n" +
 	"\x1bsynchronous_data_durability\x18\x18 \x01(\tR\x19synchronousDataDurabilityB\x18\n" +
 	"\x16_wal_archiving_healthyB\x1b\n" +
 	"\x19_effective_retention_daysB\x0f\n" +
 	"\r_backup_bytesB\x1a\n" +
-	"\x18_declared_retention_days\"[\n" +
+	"\x18_declared_retention_days\"\xd2\x03\n" +
+	"\x16ManagedDatabaseStorage\x12!\n" +
+	"\fdeclared_gib\x18\x01 \x01(\x05R\vdeclaredGib\x12\x1e\n" +
+	"\blive_gib\x18\x02 \x01(\x05H\x00R\aliveGib\x88\x01\x01\x12 \n" +
+	"\tgrown_gib\x18\x03 \x01(\x05H\x01R\bgrownGib\x88\x01\x01\x12-\n" +
+	"\x10autogrow_max_gib\x18\x04 \x01(\x05H\x02R\x0eautogrowMaxGib\x88\x01\x01\x12\"\n" +
+	"\n" +
+	"used_bytes\x18\x05 \x01(\x03H\x03R\tusedBytes\x88\x01\x01\x12*\n" +
+	"\x0ecapacity_bytes\x18\x06 \x01(\x03H\x04R\rcapacityBytes\x88\x01\x01\x12B\n" +
+	"\x0ffill_sampled_at\x18\a \x01(\v2\x1a.google.protobuf.TimestampR\rfillSampledAt\x12>\n" +
+	"\rlast_grown_at\x18\b \x01(\v2\x1a.google.protobuf.TimestampR\vlastGrownAtB\v\n" +
+	"\t_live_gibB\f\n" +
+	"\n" +
+	"_grown_gibB\x13\n" +
+	"\x11_autogrow_max_gibB\r\n" +
+	"\v_used_bytesB\x11\n" +
+	"\x0f_capacity_bytes\"[\n" +
 	"\x17ManagedDatabaseInstance\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x12\n" +
 	"\x04zone\x18\x02 \x01(\tR\x04zone\x12\x18\n" +
@@ -13665,7 +13872,11 @@ const file_services_deploy_v1_deploy_proto_rawDesc = "" +
 	"\x11KeepDataRetention\x12#\n" +
 	"\x1fKEEP_DATA_RETENTION_UNSPECIFIED\x10\x00\x12$\n" +
 	" KEEP_DATA_RETENTION_UNTIL_PURGED\x10\x01\x12$\n" +
-	" KEEP_DATA_RETENTION_GRACE_WINDOW\x10\x02*\x9a\x01\n" +
+	" KEEP_DATA_RETENTION_GRACE_WINDOW\x10\x02*\x8f\x01\n" +
+	"\x14RetainedResourceKind\x12&\n" +
+	"\"RETAINED_RESOURCE_KIND_UNSPECIFIED\x10\x00\x12#\n" +
+	"\x1fRETAINED_RESOURCE_KIND_DATABASE\x10\x01\x12*\n" +
+	"&RETAINED_RESOURCE_KIND_KEY_VALUE_STORE\x10\x02*\x9a\x01\n" +
 	"\x18ManagedKeyValueStoreMode\x12,\n" +
 	"(MANAGED_KEY_VALUE_STORE_MODE_UNSPECIFIED\x10\x00\x12&\n" +
 	"\"MANAGED_KEY_VALUE_STORE_MODE_CACHE\x10\x01\x12(\n" +
@@ -13813,552 +14024,558 @@ func file_services_deploy_v1_deploy_proto_rawDescGZIP() []byte {
 	return file_services_deploy_v1_deploy_proto_rawDescData
 }
 
-var file_services_deploy_v1_deploy_proto_enumTypes = make([]protoimpl.EnumInfo, 11)
-var file_services_deploy_v1_deploy_proto_msgTypes = make([]protoimpl.MessageInfo, 160)
+var file_services_deploy_v1_deploy_proto_enumTypes = make([]protoimpl.EnumInfo, 12)
+var file_services_deploy_v1_deploy_proto_msgTypes = make([]protoimpl.MessageInfo, 161)
 var file_services_deploy_v1_deploy_proto_goTypes = []any{
 	(KeepDataRetention)(0),                       // 0: controlplane.v1.KeepDataRetention
-	(ManagedKeyValueStoreMode)(0),                // 1: controlplane.v1.ManagedKeyValueStoreMode
-	(ManagedKeyValueStorePhase)(0),               // 2: controlplane.v1.ManagedKeyValueStorePhase
-	(ManagedDatabaseOrigin)(0),                   // 3: controlplane.v1.ManagedDatabaseOrigin
-	(ManagedDatabasePhase)(0),                    // 4: controlplane.v1.ManagedDatabasePhase
-	(ManagedDatabaseBackupStatus)(0),             // 5: controlplane.v1.ManagedDatabaseBackupStatus
-	(ManagedDatabaseBackupKind)(0),               // 6: controlplane.v1.ManagedDatabaseBackupKind
-	(DeployCommitComparisonState)(0),             // 7: controlplane.v1.DeployCommitComparisonState
-	(DeployChangeKind)(0),                        // 8: controlplane.v1.DeployChangeKind
-	(DeployObjectComparisonState)(0),             // 9: controlplane.v1.DeployObjectComparisonState
-	(DeployCapacityCode)(0),                      // 10: controlplane.v1.DeployCapacityCode
-	(*GetDeployCapabilitiesRequest)(nil),         // 11: controlplane.v1.GetDeployCapabilitiesRequest
-	(*GetDeployCapabilitiesResponse)(nil),        // 12: controlplane.v1.GetDeployCapabilitiesResponse
-	(*ResolveHostedProjectRequest)(nil),          // 13: controlplane.v1.ResolveHostedProjectRequest
-	(*ResolveHostedProjectResponse)(nil),         // 14: controlplane.v1.ResolveHostedProjectResponse
-	(*GetDeployTenantRequest)(nil),               // 15: controlplane.v1.GetDeployTenantRequest
-	(*GetDeployTenantResponse)(nil),              // 16: controlplane.v1.GetDeployTenantResponse
-	(*CreateDeployTenantRequest)(nil),            // 17: controlplane.v1.CreateDeployTenantRequest
-	(*CreateDeployTenantResponse)(nil),           // 18: controlplane.v1.CreateDeployTenantResponse
-	(*CreateDeployEnvironmentRequest)(nil),       // 19: controlplane.v1.CreateDeployEnvironmentRequest
-	(*CreateDeployEnvironmentResponse)(nil),      // 20: controlplane.v1.CreateDeployEnvironmentResponse
-	(*GetDeployEnvironmentRequest)(nil),          // 21: controlplane.v1.GetDeployEnvironmentRequest
-	(*GetDeployEnvironmentResponse)(nil),         // 22: controlplane.v1.GetDeployEnvironmentResponse
-	(*ListDeployEnvironmentsRequest)(nil),        // 23: controlplane.v1.ListDeployEnvironmentsRequest
-	(*ListDeployEnvironmentsResponse)(nil),       // 24: controlplane.v1.ListDeployEnvironmentsResponse
-	(*ListDeployAppsRequest)(nil),                // 25: controlplane.v1.ListDeployAppsRequest
-	(*ListDeployAppsResponse)(nil),               // 26: controlplane.v1.ListDeployAppsResponse
-	(*DeployApp)(nil),                            // 27: controlplane.v1.DeployApp
-	(*UpdateDeployEnvironmentRequest)(nil),       // 28: controlplane.v1.UpdateDeployEnvironmentRequest
-	(*UpdateDeployEnvironmentResponse)(nil),      // 29: controlplane.v1.UpdateDeployEnvironmentResponse
-	(*DeleteDeployEnvironmentRequest)(nil),       // 30: controlplane.v1.DeleteDeployEnvironmentRequest
-	(*DeleteDeployEnvironmentResponse)(nil),      // 31: controlplane.v1.DeleteDeployEnvironmentResponse
-	(*RetainedDatabase)(nil),                     // 32: controlplane.v1.RetainedDatabase
-	(*ListRetainedDatabasesRequest)(nil),         // 33: controlplane.v1.ListRetainedDatabasesRequest
-	(*ListRetainedDatabasesResponse)(nil),        // 34: controlplane.v1.ListRetainedDatabasesResponse
-	(*DeleteRetainedDatabaseRequest)(nil),        // 35: controlplane.v1.DeleteRetainedDatabaseRequest
-	(*DeleteRetainedDatabaseResponse)(nil),       // 36: controlplane.v1.DeleteRetainedDatabaseResponse
-	(*SetRetainedDatabaseRetentionRequest)(nil),  // 37: controlplane.v1.SetRetainedDatabaseRetentionRequest
-	(*SetRetainedDatabaseRetentionResponse)(nil), // 38: controlplane.v1.SetRetainedDatabaseRetentionResponse
-	(*AppDeletion)(nil),                          // 39: controlplane.v1.AppDeletion
-	(*ScheduleAppDeletionRequest)(nil),           // 40: controlplane.v1.ScheduleAppDeletionRequest
-	(*ScheduleAppDeletionResponse)(nil),          // 41: controlplane.v1.ScheduleAppDeletionResponse
-	(*CancelAppDeletionRequest)(nil),             // 42: controlplane.v1.CancelAppDeletionRequest
-	(*CancelAppDeletionResponse)(nil),            // 43: controlplane.v1.CancelAppDeletionResponse
-	(*BeginAppStepUpRequest)(nil),                // 44: controlplane.v1.BeginAppStepUpRequest
-	(*BeginAppStepUpResponse)(nil),               // 45: controlplane.v1.BeginAppStepUpResponse
-	(*CompleteAppStepUpRequest)(nil),             // 46: controlplane.v1.CompleteAppStepUpRequest
-	(*CompleteAppStepUpResponse)(nil),            // 47: controlplane.v1.CompleteAppStepUpResponse
-	(*GetAppDeletionRequest)(nil),                // 48: controlplane.v1.GetAppDeletionRequest
-	(*GetAppDeletionResponse)(nil),               // 49: controlplane.v1.GetAppDeletionResponse
-	(*GetManagedDatabaseRequest)(nil),            // 50: controlplane.v1.GetManagedDatabaseRequest
-	(*GetManagedDatabaseResponse)(nil),           // 51: controlplane.v1.GetManagedDatabaseResponse
-	(*ManagedDatabase)(nil),                      // 52: controlplane.v1.ManagedDatabase
-	(*ManagedDatabaseInstance)(nil),              // 53: controlplane.v1.ManagedDatabaseInstance
-	(*GetManagedKeyValueStoreRequest)(nil),       // 54: controlplane.v1.GetManagedKeyValueStoreRequest
-	(*GetManagedKeyValueStoreResponse)(nil),      // 55: controlplane.v1.GetManagedKeyValueStoreResponse
-	(*ManagedKeyValueStore)(nil),                 // 56: controlplane.v1.ManagedKeyValueStore
-	(*ManagedKeyValueStorePersistence)(nil),      // 57: controlplane.v1.ManagedKeyValueStorePersistence
-	(*ManagedDatabaseBackup)(nil),                // 58: controlplane.v1.ManagedDatabaseBackup
-	(*EnsureDeployEnvironmentRequest)(nil),       // 59: controlplane.v1.EnsureDeployEnvironmentRequest
-	(*EnsureDeployEnvironmentResponse)(nil),      // 60: controlplane.v1.EnsureDeployEnvironmentResponse
-	(*CreateDeploymentRequest)(nil),              // 61: controlplane.v1.CreateDeploymentRequest
-	(*CreateDeploymentResponse)(nil),             // 62: controlplane.v1.CreateDeploymentResponse
-	(*GetDeploymentRequest)(nil),                 // 63: controlplane.v1.GetDeploymentRequest
-	(*GetDeploymentResponse)(nil),                // 64: controlplane.v1.GetDeploymentResponse
-	(*ListDeploymentsRequest)(nil),               // 65: controlplane.v1.ListDeploymentsRequest
-	(*ListDeploymentsResponse)(nil),              // 66: controlplane.v1.ListDeploymentsResponse
-	(*UpdateDeploymentRequest)(nil),              // 67: controlplane.v1.UpdateDeploymentRequest
-	(*UpdateDeploymentResponse)(nil),             // 68: controlplane.v1.UpdateDeploymentResponse
-	(*DeleteDeploymentRequest)(nil),              // 69: controlplane.v1.DeleteDeploymentRequest
-	(*DeleteDeploymentResponse)(nil),             // 70: controlplane.v1.DeleteDeploymentResponse
-	(*PromoteReleaseRequest)(nil),                // 71: controlplane.v1.PromoteReleaseRequest
-	(*PromoteReleaseResponse)(nil),               // 72: controlplane.v1.PromoteReleaseResponse
-	(*SetRollbackFloorRequest)(nil),              // 73: controlplane.v1.SetRollbackFloorRequest
-	(*SetRollbackFloorResponse)(nil),             // 74: controlplane.v1.SetRollbackFloorResponse
-	(*LiftRollbackFloorRequest)(nil),             // 75: controlplane.v1.LiftRollbackFloorRequest
-	(*LiftRollbackFloorResponse)(nil),            // 76: controlplane.v1.LiftRollbackFloorResponse
-	(*ListRollbackFloorsRequest)(nil),            // 77: controlplane.v1.ListRollbackFloorsRequest
-	(*ListRollbackFloorsResponse)(nil),           // 78: controlplane.v1.ListRollbackFloorsResponse
-	(*RestartWorkloadRequest)(nil),               // 79: controlplane.v1.RestartWorkloadRequest
-	(*RestartWorkloadResponse)(nil),              // 80: controlplane.v1.RestartWorkloadResponse
-	(*ScaleDeploymentRequest)(nil),               // 81: controlplane.v1.ScaleDeploymentRequest
-	(*ScaleDeploymentResponse)(nil),              // 82: controlplane.v1.ScaleDeploymentResponse
-	(*SetEnvironmentRunStateRequest)(nil),        // 83: controlplane.v1.SetEnvironmentRunStateRequest
-	(*SetEnvironmentRunStateResponse)(nil),       // 84: controlplane.v1.SetEnvironmentRunStateResponse
-	(*WakeEnvironmentRequest)(nil),               // 85: controlplane.v1.WakeEnvironmentRequest
-	(*WakeEnvironmentResponse)(nil),              // 86: controlplane.v1.WakeEnvironmentResponse
-	(*GetDeploymentStatusRequest)(nil),           // 87: controlplane.v1.GetDeploymentStatusRequest
-	(*DeploymentStatus)(nil),                     // 88: controlplane.v1.DeploymentStatus
-	(*GetDeploymentStatusResponse)(nil),          // 89: controlplane.v1.GetDeploymentStatusResponse
-	(*StreamDeploymentLogsRequest)(nil),          // 90: controlplane.v1.StreamDeploymentLogsRequest
-	(*StreamDeploymentLogsResponse)(nil),         // 91: controlplane.v1.StreamDeploymentLogsResponse
-	(*CutReleaseRequest)(nil),                    // 92: controlplane.v1.CutReleaseRequest
-	(*RecordReleaseMigrationsRequest)(nil),       // 93: controlplane.v1.RecordReleaseMigrationsRequest
-	(*RecordReleaseMigrationsResponse)(nil),      // 94: controlplane.v1.RecordReleaseMigrationsResponse
-	(*CutReleaseResponse)(nil),                   // 95: controlplane.v1.CutReleaseResponse
-	(*CompareDeployReleasesRequest)(nil),         // 96: controlplane.v1.CompareDeployReleasesRequest
-	(*CompareDeployReleasesResponse)(nil),        // 97: controlplane.v1.CompareDeployReleasesResponse
-	(*DeployCommitComparison)(nil),               // 98: controlplane.v1.DeployCommitComparison
-	(*DeployArtifactChange)(nil),                 // 99: controlplane.v1.DeployArtifactChange
-	(*DeployObjectComparison)(nil),               // 100: controlplane.v1.DeployObjectComparison
-	(*DeployObjectDelta)(nil),                    // 101: controlplane.v1.DeployObjectDelta
-	(*DeployImageChange)(nil),                    // 102: controlplane.v1.DeployImageChange
-	(*DeployPartChange)(nil),                     // 103: controlplane.v1.DeployPartChange
-	(*ListDeployReleasesRequest)(nil),            // 104: controlplane.v1.ListDeployReleasesRequest
-	(*ListDeployReleasesResponse)(nil),           // 105: controlplane.v1.ListDeployReleasesResponse
-	(*GetDeployReleaseRequest)(nil),              // 106: controlplane.v1.GetDeployReleaseRequest
-	(*GetDeployReleaseResponse)(nil),             // 107: controlplane.v1.GetDeployReleaseResponse
-	(*ListDeployPromotionsRequest)(nil),          // 108: controlplane.v1.ListDeployPromotionsRequest
-	(*ListDeployPromotionsResponse)(nil),         // 109: controlplane.v1.ListDeployPromotionsResponse
-	(*GetDeployRolloutRequest)(nil),              // 110: controlplane.v1.GetDeployRolloutRequest
-	(*GetDeployRolloutResponse)(nil),             // 111: controlplane.v1.GetDeployRolloutResponse
-	(*RecordDeployGateRequest)(nil),              // 112: controlplane.v1.RecordDeployGateRequest
-	(*RecordDeployGateResponse)(nil),             // 113: controlplane.v1.RecordDeployGateResponse
-	(*ListDeployGatesRequest)(nil),               // 114: controlplane.v1.ListDeployGatesRequest
-	(*ListDeployGatesResponse)(nil),              // 115: controlplane.v1.ListDeployGatesResponse
-	(*GetDeployRunRequest)(nil),                  // 116: controlplane.v1.GetDeployRunRequest
-	(*GetDeployRunResponse)(nil),                 // 117: controlplane.v1.GetDeployRunResponse
-	(*ListDeployUsageRequest)(nil),               // 118: controlplane.v1.ListDeployUsageRequest
-	(*ListDeployUsageResponse)(nil),              // 119: controlplane.v1.ListDeployUsageResponse
-	(*RecordDeployBundleRequest)(nil),            // 120: controlplane.v1.RecordDeployBundleRequest
-	(*RecordDeployBundleResponse)(nil),           // 121: controlplane.v1.RecordDeployBundleResponse
-	(*GetWorkloadConfigRequest)(nil),             // 122: controlplane.v1.GetWorkloadConfigRequest
-	(*GetWorkloadConfigResponse)(nil),            // 123: controlplane.v1.GetWorkloadConfigResponse
-	(*GetDeployBundleRequest)(nil),               // 124: controlplane.v1.GetDeployBundleRequest
-	(*GetDeployBundleResponse)(nil),              // 125: controlplane.v1.GetDeployBundleResponse
-	(*ListDeployBundlesRequest)(nil),             // 126: controlplane.v1.ListDeployBundlesRequest
-	(*ListDeployBundlesResponse)(nil),            // 127: controlplane.v1.ListDeployBundlesResponse
-	(*ListDeployConvergencesRequest)(nil),        // 128: controlplane.v1.ListDeployConvergencesRequest
-	(*ListDeployConvergencesResponse)(nil),       // 129: controlplane.v1.ListDeployConvergencesResponse
-	(*OpenDeployAttemptRequest)(nil),             // 130: controlplane.v1.OpenDeployAttemptRequest
-	(*OpenDeployAttemptResponse)(nil),            // 131: controlplane.v1.OpenDeployAttemptResponse
-	(*ReportDeployAttemptRequest)(nil),           // 132: controlplane.v1.ReportDeployAttemptRequest
-	(*ReportDeployAttemptResponse)(nil),          // 133: controlplane.v1.ReportDeployAttemptResponse
-	(*CloseDeployAttemptRequest)(nil),            // 134: controlplane.v1.CloseDeployAttemptRequest
-	(*CloseDeployAttemptResponse)(nil),           // 135: controlplane.v1.CloseDeployAttemptResponse
-	(*ListDeployAttemptsRequest)(nil),            // 136: controlplane.v1.ListDeployAttemptsRequest
-	(*ListDeployAttemptsResponse)(nil),           // 137: controlplane.v1.ListDeployAttemptsResponse
-	(*GetDeployAttemptRequest)(nil),              // 138: controlplane.v1.GetDeployAttemptRequest
-	(*GetDeployAttemptResponse)(nil),             // 139: controlplane.v1.GetDeployAttemptResponse
-	(*GetDeployLiveViewRequest)(nil),             // 140: controlplane.v1.GetDeployLiveViewRequest
-	(*GetDeployLiveViewResponse)(nil),            // 141: controlplane.v1.GetDeployLiveViewResponse
-	(*GetDeployEnvironmentShapeRequest)(nil),     // 142: controlplane.v1.GetDeployEnvironmentShapeRequest
-	(*GetDeployEnvironmentShapeResponse)(nil),    // 143: controlplane.v1.GetDeployEnvironmentShapeResponse
-	(*GetDeployProjectTopologyRequest)(nil),      // 144: controlplane.v1.GetDeployProjectTopologyRequest
-	(*GetDeployProjectTopologyResponse)(nil),     // 145: controlplane.v1.GetDeployProjectTopologyResponse
-	(*PlanDeployRequest)(nil),                    // 146: controlplane.v1.PlanDeployRequest
-	(*PlanDeployResponse)(nil),                   // 147: controlplane.v1.PlanDeployResponse
-	(*DeployPlanChangeWarning)(nil),              // 148: controlplane.v1.DeployPlanChangeWarning
-	(*DeployCapacityDemand)(nil),                 // 149: controlplane.v1.DeployCapacityDemand
-	(*CheckDeployCapacityRequest)(nil),           // 150: controlplane.v1.CheckDeployCapacityRequest
-	(*CheckDeployCapacityResponse)(nil),          // 151: controlplane.v1.CheckDeployCapacityResponse
-	(*ReportLocalSessionRequest)(nil),            // 152: controlplane.v1.ReportLocalSessionRequest
-	(*ReportLocalSessionResponse)(nil),           // 153: controlplane.v1.ReportLocalSessionResponse
-	(*MintLocalTelemetryTokenRequest)(nil),       // 154: controlplane.v1.MintLocalTelemetryTokenRequest
-	(*LocalTelemetryRetention)(nil),              // 155: controlplane.v1.LocalTelemetryRetention
-	(*LocalTelemetryRetentionOverride)(nil),      // 156: controlplane.v1.LocalTelemetryRetentionOverride
-	(*LocalTelemetryInstance)(nil),               // 157: controlplane.v1.LocalTelemetryInstance
-	(*MintLocalTelemetryTokenResponse)(nil),      // 158: controlplane.v1.MintLocalTelemetryTokenResponse
-	(*ImportLedgerRequest)(nil),                  // 159: controlplane.v1.ImportLedgerRequest
-	(*LedgerImportRelease)(nil),                  // 160: controlplane.v1.LedgerImportRelease
-	(*LedgerImportEnvironment)(nil),              // 161: controlplane.v1.LedgerImportEnvironment
-	(*LedgerImportPromotion)(nil),                // 162: controlplane.v1.LedgerImportPromotion
-	(*LedgerImportBundle)(nil),                   // 163: controlplane.v1.LedgerImportBundle
-	(*LedgerImportApply)(nil),                    // 164: controlplane.v1.LedgerImportApply
-	(*LedgerImportApplyOutcome)(nil),             // 165: controlplane.v1.LedgerImportApplyOutcome
-	(*ImportLedgerResponse)(nil),                 // 166: controlplane.v1.ImportLedgerResponse
-	(*GetDeployDriftRequest)(nil),                // 167: controlplane.v1.GetDeployDriftRequest
-	(*GetDeployDriftResponse)(nil),               // 168: controlplane.v1.GetDeployDriftResponse
-	nil,                                          // 169: controlplane.v1.LedgerImportPromotion.ResolvedArtifactsEntry
-	nil,                                          // 170: controlplane.v1.LedgerImportPromotion.ResolvedSourcesEntry
-	(*v1.DeployTenant)(nil),                      // 171: controlplane.v1.DeployTenant
-	(*v1.DeployEnvironmentSpec)(nil),             // 172: controlplane.v1.DeployEnvironmentSpec
-	(*v1.DeployEnvironment)(nil),                 // 173: controlplane.v1.DeployEnvironment
-	(*v1.DeployPromotion)(nil),                   // 174: controlplane.v1.DeployPromotion
-	(v1.DeployEnvironmentKind)(0),                // 175: controlplane.v1.DeployEnvironmentKind
-	(*v1.DeployAppCodeSources)(nil),              // 176: controlplane.v1.DeployAppCodeSources
-	(*timestamppb.Timestamp)(nil),                // 177: google.protobuf.Timestamp
-	(*durationpb.Duration)(nil),                  // 178: google.protobuf.Duration
-	(v1.DeploySuspendReason)(0),                  // 179: controlplane.v1.DeploySuspendReason
-	(v1.DeployTier)(0),                           // 180: controlplane.v1.DeployTier
-	(*structpb.Struct)(nil),                      // 181: google.protobuf.Struct
-	(*v1.Deployment)(nil),                        // 182: controlplane.v1.Deployment
-	(v1.DeployObservedState)(0),                  // 183: controlplane.v1.DeployObservedState
-	(*v1.DeployGate)(nil),                        // 184: controlplane.v1.DeployGate
-	(*v1.DeployRun)(nil),                         // 185: controlplane.v1.DeployRun
-	(*v1.DeployHold)(nil),                        // 186: controlplane.v1.DeployHold
-	(*v1.DeployRollbackFloor)(nil),               // 187: controlplane.v1.DeployRollbackFloor
-	(*v1.DeployDeclarationRef)(nil),              // 188: controlplane.v1.DeployDeclarationRef
-	(v1.DeployRunState)(0),                       // 189: controlplane.v1.DeployRunState
-	(v1.DeployVerdict)(0),                        // 190: controlplane.v1.DeployVerdict
-	(v1.DeployReconcilePolicy)(0),                // 191: controlplane.v1.DeployReconcilePolicy
-	(v1.DeployLogStream)(0),                      // 192: controlplane.v1.DeployLogStream
-	(*v1.DeployLogLine)(nil),                     // 193: controlplane.v1.DeployLogLine
-	(*v1.DeployArtifact)(nil),                    // 194: controlplane.v1.DeployArtifact
-	(*v1.DeploySourceProvenance)(nil),            // 195: controlplane.v1.DeploySourceProvenance
-	(*v1.DeployCommitRange)(nil),                 // 196: controlplane.v1.DeployCommitRange
-	(*v1.DeployMigrationManifest)(nil),           // 197: controlplane.v1.DeployMigrationManifest
-	(*v1.DeployCodeSource)(nil),                  // 198: controlplane.v1.DeployCodeSource
-	(*v1.DeployRelease)(nil),                     // 199: controlplane.v1.DeployRelease
-	(*v1.DeployCommit)(nil),                      // 200: controlplane.v1.DeployCommit
-	(v1.DeployPromotionKind)(0),                  // 201: controlplane.v1.DeployPromotionKind
-	(*v1.DeployRollout)(nil),                     // 202: controlplane.v1.DeployRollout
-	(*v1.DeployRunStage)(nil),                    // 203: controlplane.v1.DeployRunStage
-	(v1.DeployResourceKind)(0),                   // 204: controlplane.v1.DeployResourceKind
-	(*v1.DeployUsageRow)(nil),                    // 205: controlplane.v1.DeployUsageRow
-	(*v1.DeployBundle)(nil),                      // 206: controlplane.v1.DeployBundle
-	(*v1.DeclaredWorkload)(nil),                  // 207: controlplane.v1.DeclaredWorkload
-	(*v1.DeployConvergence)(nil),                 // 208: controlplane.v1.DeployConvergence
-	(*v1.DeployAttempt)(nil),                     // 209: controlplane.v1.DeployAttempt
-	(v1.DeployAttemptState)(0),                   // 210: controlplane.v1.DeployAttemptState
-	(*v1.DeployLiveEnvironment)(nil),             // 211: controlplane.v1.DeployLiveEnvironment
-	(*v1.DeployPlan)(nil),                        // 212: controlplane.v1.DeployPlan
-	(*v1.DeployWorktree)(nil),                    // 213: controlplane.v1.DeployWorktree
-	(*v1.DeployLocalSession)(nil),                // 214: controlplane.v1.DeployLocalSession
-	(*v1.DeployDrift)(nil),                       // 215: controlplane.v1.DeployDrift
-	(*v1.DeploySource)(nil),                      // 216: controlplane.v1.DeploySource
+	(RetainedResourceKind)(0),                    // 1: controlplane.v1.RetainedResourceKind
+	(ManagedKeyValueStoreMode)(0),                // 2: controlplane.v1.ManagedKeyValueStoreMode
+	(ManagedKeyValueStorePhase)(0),               // 3: controlplane.v1.ManagedKeyValueStorePhase
+	(ManagedDatabaseOrigin)(0),                   // 4: controlplane.v1.ManagedDatabaseOrigin
+	(ManagedDatabasePhase)(0),                    // 5: controlplane.v1.ManagedDatabasePhase
+	(ManagedDatabaseBackupStatus)(0),             // 6: controlplane.v1.ManagedDatabaseBackupStatus
+	(ManagedDatabaseBackupKind)(0),               // 7: controlplane.v1.ManagedDatabaseBackupKind
+	(DeployCommitComparisonState)(0),             // 8: controlplane.v1.DeployCommitComparisonState
+	(DeployChangeKind)(0),                        // 9: controlplane.v1.DeployChangeKind
+	(DeployObjectComparisonState)(0),             // 10: controlplane.v1.DeployObjectComparisonState
+	(DeployCapacityCode)(0),                      // 11: controlplane.v1.DeployCapacityCode
+	(*GetDeployCapabilitiesRequest)(nil),         // 12: controlplane.v1.GetDeployCapabilitiesRequest
+	(*GetDeployCapabilitiesResponse)(nil),        // 13: controlplane.v1.GetDeployCapabilitiesResponse
+	(*ResolveHostedProjectRequest)(nil),          // 14: controlplane.v1.ResolveHostedProjectRequest
+	(*ResolveHostedProjectResponse)(nil),         // 15: controlplane.v1.ResolveHostedProjectResponse
+	(*GetDeployTenantRequest)(nil),               // 16: controlplane.v1.GetDeployTenantRequest
+	(*GetDeployTenantResponse)(nil),              // 17: controlplane.v1.GetDeployTenantResponse
+	(*CreateDeployTenantRequest)(nil),            // 18: controlplane.v1.CreateDeployTenantRequest
+	(*CreateDeployTenantResponse)(nil),           // 19: controlplane.v1.CreateDeployTenantResponse
+	(*CreateDeployEnvironmentRequest)(nil),       // 20: controlplane.v1.CreateDeployEnvironmentRequest
+	(*CreateDeployEnvironmentResponse)(nil),      // 21: controlplane.v1.CreateDeployEnvironmentResponse
+	(*GetDeployEnvironmentRequest)(nil),          // 22: controlplane.v1.GetDeployEnvironmentRequest
+	(*GetDeployEnvironmentResponse)(nil),         // 23: controlplane.v1.GetDeployEnvironmentResponse
+	(*ListDeployEnvironmentsRequest)(nil),        // 24: controlplane.v1.ListDeployEnvironmentsRequest
+	(*ListDeployEnvironmentsResponse)(nil),       // 25: controlplane.v1.ListDeployEnvironmentsResponse
+	(*ListDeployAppsRequest)(nil),                // 26: controlplane.v1.ListDeployAppsRequest
+	(*ListDeployAppsResponse)(nil),               // 27: controlplane.v1.ListDeployAppsResponse
+	(*DeployApp)(nil),                            // 28: controlplane.v1.DeployApp
+	(*UpdateDeployEnvironmentRequest)(nil),       // 29: controlplane.v1.UpdateDeployEnvironmentRequest
+	(*UpdateDeployEnvironmentResponse)(nil),      // 30: controlplane.v1.UpdateDeployEnvironmentResponse
+	(*DeleteDeployEnvironmentRequest)(nil),       // 31: controlplane.v1.DeleteDeployEnvironmentRequest
+	(*DeleteDeployEnvironmentResponse)(nil),      // 32: controlplane.v1.DeleteDeployEnvironmentResponse
+	(*RetainedDatabase)(nil),                     // 33: controlplane.v1.RetainedDatabase
+	(*ListRetainedDatabasesRequest)(nil),         // 34: controlplane.v1.ListRetainedDatabasesRequest
+	(*ListRetainedDatabasesResponse)(nil),        // 35: controlplane.v1.ListRetainedDatabasesResponse
+	(*DeleteRetainedDatabaseRequest)(nil),        // 36: controlplane.v1.DeleteRetainedDatabaseRequest
+	(*DeleteRetainedDatabaseResponse)(nil),       // 37: controlplane.v1.DeleteRetainedDatabaseResponse
+	(*SetRetainedDatabaseRetentionRequest)(nil),  // 38: controlplane.v1.SetRetainedDatabaseRetentionRequest
+	(*SetRetainedDatabaseRetentionResponse)(nil), // 39: controlplane.v1.SetRetainedDatabaseRetentionResponse
+	(*AppDeletion)(nil),                          // 40: controlplane.v1.AppDeletion
+	(*ScheduleAppDeletionRequest)(nil),           // 41: controlplane.v1.ScheduleAppDeletionRequest
+	(*ScheduleAppDeletionResponse)(nil),          // 42: controlplane.v1.ScheduleAppDeletionResponse
+	(*CancelAppDeletionRequest)(nil),             // 43: controlplane.v1.CancelAppDeletionRequest
+	(*CancelAppDeletionResponse)(nil),            // 44: controlplane.v1.CancelAppDeletionResponse
+	(*BeginAppStepUpRequest)(nil),                // 45: controlplane.v1.BeginAppStepUpRequest
+	(*BeginAppStepUpResponse)(nil),               // 46: controlplane.v1.BeginAppStepUpResponse
+	(*CompleteAppStepUpRequest)(nil),             // 47: controlplane.v1.CompleteAppStepUpRequest
+	(*CompleteAppStepUpResponse)(nil),            // 48: controlplane.v1.CompleteAppStepUpResponse
+	(*GetAppDeletionRequest)(nil),                // 49: controlplane.v1.GetAppDeletionRequest
+	(*GetAppDeletionResponse)(nil),               // 50: controlplane.v1.GetAppDeletionResponse
+	(*GetManagedDatabaseRequest)(nil),            // 51: controlplane.v1.GetManagedDatabaseRequest
+	(*GetManagedDatabaseResponse)(nil),           // 52: controlplane.v1.GetManagedDatabaseResponse
+	(*ManagedDatabase)(nil),                      // 53: controlplane.v1.ManagedDatabase
+	(*ManagedDatabaseStorage)(nil),               // 54: controlplane.v1.ManagedDatabaseStorage
+	(*ManagedDatabaseInstance)(nil),              // 55: controlplane.v1.ManagedDatabaseInstance
+	(*GetManagedKeyValueStoreRequest)(nil),       // 56: controlplane.v1.GetManagedKeyValueStoreRequest
+	(*GetManagedKeyValueStoreResponse)(nil),      // 57: controlplane.v1.GetManagedKeyValueStoreResponse
+	(*ManagedKeyValueStore)(nil),                 // 58: controlplane.v1.ManagedKeyValueStore
+	(*ManagedKeyValueStorePersistence)(nil),      // 59: controlplane.v1.ManagedKeyValueStorePersistence
+	(*ManagedDatabaseBackup)(nil),                // 60: controlplane.v1.ManagedDatabaseBackup
+	(*EnsureDeployEnvironmentRequest)(nil),       // 61: controlplane.v1.EnsureDeployEnvironmentRequest
+	(*EnsureDeployEnvironmentResponse)(nil),      // 62: controlplane.v1.EnsureDeployEnvironmentResponse
+	(*CreateDeploymentRequest)(nil),              // 63: controlplane.v1.CreateDeploymentRequest
+	(*CreateDeploymentResponse)(nil),             // 64: controlplane.v1.CreateDeploymentResponse
+	(*GetDeploymentRequest)(nil),                 // 65: controlplane.v1.GetDeploymentRequest
+	(*GetDeploymentResponse)(nil),                // 66: controlplane.v1.GetDeploymentResponse
+	(*ListDeploymentsRequest)(nil),               // 67: controlplane.v1.ListDeploymentsRequest
+	(*ListDeploymentsResponse)(nil),              // 68: controlplane.v1.ListDeploymentsResponse
+	(*UpdateDeploymentRequest)(nil),              // 69: controlplane.v1.UpdateDeploymentRequest
+	(*UpdateDeploymentResponse)(nil),             // 70: controlplane.v1.UpdateDeploymentResponse
+	(*DeleteDeploymentRequest)(nil),              // 71: controlplane.v1.DeleteDeploymentRequest
+	(*DeleteDeploymentResponse)(nil),             // 72: controlplane.v1.DeleteDeploymentResponse
+	(*PromoteReleaseRequest)(nil),                // 73: controlplane.v1.PromoteReleaseRequest
+	(*PromoteReleaseResponse)(nil),               // 74: controlplane.v1.PromoteReleaseResponse
+	(*SetRollbackFloorRequest)(nil),              // 75: controlplane.v1.SetRollbackFloorRequest
+	(*SetRollbackFloorResponse)(nil),             // 76: controlplane.v1.SetRollbackFloorResponse
+	(*LiftRollbackFloorRequest)(nil),             // 77: controlplane.v1.LiftRollbackFloorRequest
+	(*LiftRollbackFloorResponse)(nil),            // 78: controlplane.v1.LiftRollbackFloorResponse
+	(*ListRollbackFloorsRequest)(nil),            // 79: controlplane.v1.ListRollbackFloorsRequest
+	(*ListRollbackFloorsResponse)(nil),           // 80: controlplane.v1.ListRollbackFloorsResponse
+	(*RestartWorkloadRequest)(nil),               // 81: controlplane.v1.RestartWorkloadRequest
+	(*RestartWorkloadResponse)(nil),              // 82: controlplane.v1.RestartWorkloadResponse
+	(*ScaleDeploymentRequest)(nil),               // 83: controlplane.v1.ScaleDeploymentRequest
+	(*ScaleDeploymentResponse)(nil),              // 84: controlplane.v1.ScaleDeploymentResponse
+	(*SetEnvironmentRunStateRequest)(nil),        // 85: controlplane.v1.SetEnvironmentRunStateRequest
+	(*SetEnvironmentRunStateResponse)(nil),       // 86: controlplane.v1.SetEnvironmentRunStateResponse
+	(*WakeEnvironmentRequest)(nil),               // 87: controlplane.v1.WakeEnvironmentRequest
+	(*WakeEnvironmentResponse)(nil),              // 88: controlplane.v1.WakeEnvironmentResponse
+	(*GetDeploymentStatusRequest)(nil),           // 89: controlplane.v1.GetDeploymentStatusRequest
+	(*DeploymentStatus)(nil),                     // 90: controlplane.v1.DeploymentStatus
+	(*GetDeploymentStatusResponse)(nil),          // 91: controlplane.v1.GetDeploymentStatusResponse
+	(*StreamDeploymentLogsRequest)(nil),          // 92: controlplane.v1.StreamDeploymentLogsRequest
+	(*StreamDeploymentLogsResponse)(nil),         // 93: controlplane.v1.StreamDeploymentLogsResponse
+	(*CutReleaseRequest)(nil),                    // 94: controlplane.v1.CutReleaseRequest
+	(*RecordReleaseMigrationsRequest)(nil),       // 95: controlplane.v1.RecordReleaseMigrationsRequest
+	(*RecordReleaseMigrationsResponse)(nil),      // 96: controlplane.v1.RecordReleaseMigrationsResponse
+	(*CutReleaseResponse)(nil),                   // 97: controlplane.v1.CutReleaseResponse
+	(*CompareDeployReleasesRequest)(nil),         // 98: controlplane.v1.CompareDeployReleasesRequest
+	(*CompareDeployReleasesResponse)(nil),        // 99: controlplane.v1.CompareDeployReleasesResponse
+	(*DeployCommitComparison)(nil),               // 100: controlplane.v1.DeployCommitComparison
+	(*DeployArtifactChange)(nil),                 // 101: controlplane.v1.DeployArtifactChange
+	(*DeployObjectComparison)(nil),               // 102: controlplane.v1.DeployObjectComparison
+	(*DeployObjectDelta)(nil),                    // 103: controlplane.v1.DeployObjectDelta
+	(*DeployImageChange)(nil),                    // 104: controlplane.v1.DeployImageChange
+	(*DeployPartChange)(nil),                     // 105: controlplane.v1.DeployPartChange
+	(*ListDeployReleasesRequest)(nil),            // 106: controlplane.v1.ListDeployReleasesRequest
+	(*ListDeployReleasesResponse)(nil),           // 107: controlplane.v1.ListDeployReleasesResponse
+	(*GetDeployReleaseRequest)(nil),              // 108: controlplane.v1.GetDeployReleaseRequest
+	(*GetDeployReleaseResponse)(nil),             // 109: controlplane.v1.GetDeployReleaseResponse
+	(*ListDeployPromotionsRequest)(nil),          // 110: controlplane.v1.ListDeployPromotionsRequest
+	(*ListDeployPromotionsResponse)(nil),         // 111: controlplane.v1.ListDeployPromotionsResponse
+	(*GetDeployRolloutRequest)(nil),              // 112: controlplane.v1.GetDeployRolloutRequest
+	(*GetDeployRolloutResponse)(nil),             // 113: controlplane.v1.GetDeployRolloutResponse
+	(*RecordDeployGateRequest)(nil),              // 114: controlplane.v1.RecordDeployGateRequest
+	(*RecordDeployGateResponse)(nil),             // 115: controlplane.v1.RecordDeployGateResponse
+	(*ListDeployGatesRequest)(nil),               // 116: controlplane.v1.ListDeployGatesRequest
+	(*ListDeployGatesResponse)(nil),              // 117: controlplane.v1.ListDeployGatesResponse
+	(*GetDeployRunRequest)(nil),                  // 118: controlplane.v1.GetDeployRunRequest
+	(*GetDeployRunResponse)(nil),                 // 119: controlplane.v1.GetDeployRunResponse
+	(*ListDeployUsageRequest)(nil),               // 120: controlplane.v1.ListDeployUsageRequest
+	(*ListDeployUsageResponse)(nil),              // 121: controlplane.v1.ListDeployUsageResponse
+	(*RecordDeployBundleRequest)(nil),            // 122: controlplane.v1.RecordDeployBundleRequest
+	(*RecordDeployBundleResponse)(nil),           // 123: controlplane.v1.RecordDeployBundleResponse
+	(*GetWorkloadConfigRequest)(nil),             // 124: controlplane.v1.GetWorkloadConfigRequest
+	(*GetWorkloadConfigResponse)(nil),            // 125: controlplane.v1.GetWorkloadConfigResponse
+	(*GetDeployBundleRequest)(nil),               // 126: controlplane.v1.GetDeployBundleRequest
+	(*GetDeployBundleResponse)(nil),              // 127: controlplane.v1.GetDeployBundleResponse
+	(*ListDeployBundlesRequest)(nil),             // 128: controlplane.v1.ListDeployBundlesRequest
+	(*ListDeployBundlesResponse)(nil),            // 129: controlplane.v1.ListDeployBundlesResponse
+	(*ListDeployConvergencesRequest)(nil),        // 130: controlplane.v1.ListDeployConvergencesRequest
+	(*ListDeployConvergencesResponse)(nil),       // 131: controlplane.v1.ListDeployConvergencesResponse
+	(*OpenDeployAttemptRequest)(nil),             // 132: controlplane.v1.OpenDeployAttemptRequest
+	(*OpenDeployAttemptResponse)(nil),            // 133: controlplane.v1.OpenDeployAttemptResponse
+	(*ReportDeployAttemptRequest)(nil),           // 134: controlplane.v1.ReportDeployAttemptRequest
+	(*ReportDeployAttemptResponse)(nil),          // 135: controlplane.v1.ReportDeployAttemptResponse
+	(*CloseDeployAttemptRequest)(nil),            // 136: controlplane.v1.CloseDeployAttemptRequest
+	(*CloseDeployAttemptResponse)(nil),           // 137: controlplane.v1.CloseDeployAttemptResponse
+	(*ListDeployAttemptsRequest)(nil),            // 138: controlplane.v1.ListDeployAttemptsRequest
+	(*ListDeployAttemptsResponse)(nil),           // 139: controlplane.v1.ListDeployAttemptsResponse
+	(*GetDeployAttemptRequest)(nil),              // 140: controlplane.v1.GetDeployAttemptRequest
+	(*GetDeployAttemptResponse)(nil),             // 141: controlplane.v1.GetDeployAttemptResponse
+	(*GetDeployLiveViewRequest)(nil),             // 142: controlplane.v1.GetDeployLiveViewRequest
+	(*GetDeployLiveViewResponse)(nil),            // 143: controlplane.v1.GetDeployLiveViewResponse
+	(*GetDeployEnvironmentShapeRequest)(nil),     // 144: controlplane.v1.GetDeployEnvironmentShapeRequest
+	(*GetDeployEnvironmentShapeResponse)(nil),    // 145: controlplane.v1.GetDeployEnvironmentShapeResponse
+	(*GetDeployProjectTopologyRequest)(nil),      // 146: controlplane.v1.GetDeployProjectTopologyRequest
+	(*GetDeployProjectTopologyResponse)(nil),     // 147: controlplane.v1.GetDeployProjectTopologyResponse
+	(*PlanDeployRequest)(nil),                    // 148: controlplane.v1.PlanDeployRequest
+	(*PlanDeployResponse)(nil),                   // 149: controlplane.v1.PlanDeployResponse
+	(*DeployPlanChangeWarning)(nil),              // 150: controlplane.v1.DeployPlanChangeWarning
+	(*DeployCapacityDemand)(nil),                 // 151: controlplane.v1.DeployCapacityDemand
+	(*CheckDeployCapacityRequest)(nil),           // 152: controlplane.v1.CheckDeployCapacityRequest
+	(*CheckDeployCapacityResponse)(nil),          // 153: controlplane.v1.CheckDeployCapacityResponse
+	(*ReportLocalSessionRequest)(nil),            // 154: controlplane.v1.ReportLocalSessionRequest
+	(*ReportLocalSessionResponse)(nil),           // 155: controlplane.v1.ReportLocalSessionResponse
+	(*MintLocalTelemetryTokenRequest)(nil),       // 156: controlplane.v1.MintLocalTelemetryTokenRequest
+	(*LocalTelemetryRetention)(nil),              // 157: controlplane.v1.LocalTelemetryRetention
+	(*LocalTelemetryRetentionOverride)(nil),      // 158: controlplane.v1.LocalTelemetryRetentionOverride
+	(*LocalTelemetryInstance)(nil),               // 159: controlplane.v1.LocalTelemetryInstance
+	(*MintLocalTelemetryTokenResponse)(nil),      // 160: controlplane.v1.MintLocalTelemetryTokenResponse
+	(*ImportLedgerRequest)(nil),                  // 161: controlplane.v1.ImportLedgerRequest
+	(*LedgerImportRelease)(nil),                  // 162: controlplane.v1.LedgerImportRelease
+	(*LedgerImportEnvironment)(nil),              // 163: controlplane.v1.LedgerImportEnvironment
+	(*LedgerImportPromotion)(nil),                // 164: controlplane.v1.LedgerImportPromotion
+	(*LedgerImportBundle)(nil),                   // 165: controlplane.v1.LedgerImportBundle
+	(*LedgerImportApply)(nil),                    // 166: controlplane.v1.LedgerImportApply
+	(*LedgerImportApplyOutcome)(nil),             // 167: controlplane.v1.LedgerImportApplyOutcome
+	(*ImportLedgerResponse)(nil),                 // 168: controlplane.v1.ImportLedgerResponse
+	(*GetDeployDriftRequest)(nil),                // 169: controlplane.v1.GetDeployDriftRequest
+	(*GetDeployDriftResponse)(nil),               // 170: controlplane.v1.GetDeployDriftResponse
+	nil,                                          // 171: controlplane.v1.LedgerImportPromotion.ResolvedArtifactsEntry
+	nil,                                          // 172: controlplane.v1.LedgerImportPromotion.ResolvedSourcesEntry
+	(*v1.DeployTenant)(nil),                      // 173: controlplane.v1.DeployTenant
+	(*v1.DeployEnvironmentSpec)(nil),             // 174: controlplane.v1.DeployEnvironmentSpec
+	(*v1.DeployEnvironment)(nil),                 // 175: controlplane.v1.DeployEnvironment
+	(*v1.DeployPromotion)(nil),                   // 176: controlplane.v1.DeployPromotion
+	(v1.DeployEnvironmentKind)(0),                // 177: controlplane.v1.DeployEnvironmentKind
+	(*v1.DeployAppCodeSources)(nil),              // 178: controlplane.v1.DeployAppCodeSources
+	(*timestamppb.Timestamp)(nil),                // 179: google.protobuf.Timestamp
+	(*durationpb.Duration)(nil),                  // 180: google.protobuf.Duration
+	(v1.DeploySuspendReason)(0),                  // 181: controlplane.v1.DeploySuspendReason
+	(v1.DeployTier)(0),                           // 182: controlplane.v1.DeployTier
+	(*structpb.Struct)(nil),                      // 183: google.protobuf.Struct
+	(*v1.Deployment)(nil),                        // 184: controlplane.v1.Deployment
+	(v1.DeployObservedState)(0),                  // 185: controlplane.v1.DeployObservedState
+	(*v1.DeployGate)(nil),                        // 186: controlplane.v1.DeployGate
+	(*v1.DeployRun)(nil),                         // 187: controlplane.v1.DeployRun
+	(*v1.DeployHold)(nil),                        // 188: controlplane.v1.DeployHold
+	(*v1.DeployRollbackFloor)(nil),               // 189: controlplane.v1.DeployRollbackFloor
+	(*v1.DeployDeclarationRef)(nil),              // 190: controlplane.v1.DeployDeclarationRef
+	(v1.DeployRunState)(0),                       // 191: controlplane.v1.DeployRunState
+	(v1.DeployVerdict)(0),                        // 192: controlplane.v1.DeployVerdict
+	(v1.DeployReconcilePolicy)(0),                // 193: controlplane.v1.DeployReconcilePolicy
+	(v1.DeployLogStream)(0),                      // 194: controlplane.v1.DeployLogStream
+	(*v1.DeployLogLine)(nil),                     // 195: controlplane.v1.DeployLogLine
+	(*v1.DeployArtifact)(nil),                    // 196: controlplane.v1.DeployArtifact
+	(*v1.DeploySourceProvenance)(nil),            // 197: controlplane.v1.DeploySourceProvenance
+	(*v1.DeployCommitRange)(nil),                 // 198: controlplane.v1.DeployCommitRange
+	(*v1.DeployMigrationManifest)(nil),           // 199: controlplane.v1.DeployMigrationManifest
+	(*v1.DeployCodeSource)(nil),                  // 200: controlplane.v1.DeployCodeSource
+	(*v1.DeployRelease)(nil),                     // 201: controlplane.v1.DeployRelease
+	(*v1.DeployCommit)(nil),                      // 202: controlplane.v1.DeployCommit
+	(v1.DeployPromotionKind)(0),                  // 203: controlplane.v1.DeployPromotionKind
+	(*v1.DeployRollout)(nil),                     // 204: controlplane.v1.DeployRollout
+	(*v1.DeployRunStage)(nil),                    // 205: controlplane.v1.DeployRunStage
+	(v1.DeployResourceKind)(0),                   // 206: controlplane.v1.DeployResourceKind
+	(*v1.DeployUsageRow)(nil),                    // 207: controlplane.v1.DeployUsageRow
+	(*v1.DeployBundle)(nil),                      // 208: controlplane.v1.DeployBundle
+	(*v1.DeclaredWorkload)(nil),                  // 209: controlplane.v1.DeclaredWorkload
+	(*v1.DeployConvergence)(nil),                 // 210: controlplane.v1.DeployConvergence
+	(*v1.DeployAttempt)(nil),                     // 211: controlplane.v1.DeployAttempt
+	(v1.DeployAttemptState)(0),                   // 212: controlplane.v1.DeployAttemptState
+	(*v1.DeployLiveEnvironment)(nil),             // 213: controlplane.v1.DeployLiveEnvironment
+	(*v1.DeployPlan)(nil),                        // 214: controlplane.v1.DeployPlan
+	(*v1.DeployWorktree)(nil),                    // 215: controlplane.v1.DeployWorktree
+	(*v1.DeployLocalSession)(nil),                // 216: controlplane.v1.DeployLocalSession
+	(*v1.DeployDrift)(nil),                       // 217: controlplane.v1.DeployDrift
+	(*v1.DeploySource)(nil),                      // 218: controlplane.v1.DeploySource
 }
 var file_services_deploy_v1_deploy_proto_depIdxs = []int32{
-	171, // 0: controlplane.v1.GetDeployTenantResponse.tenant:type_name -> controlplane.v1.DeployTenant
-	171, // 1: controlplane.v1.CreateDeployTenantResponse.tenant:type_name -> controlplane.v1.DeployTenant
-	172, // 2: controlplane.v1.CreateDeployEnvironmentRequest.spec:type_name -> controlplane.v1.DeployEnvironmentSpec
-	173, // 3: controlplane.v1.CreateDeployEnvironmentResponse.environment:type_name -> controlplane.v1.DeployEnvironment
-	173, // 4: controlplane.v1.GetDeployEnvironmentResponse.environment:type_name -> controlplane.v1.DeployEnvironment
-	174, // 5: controlplane.v1.GetDeployEnvironmentResponse.current_promotion:type_name -> controlplane.v1.DeployPromotion
-	175, // 6: controlplane.v1.ListDeployEnvironmentsRequest.kind:type_name -> controlplane.v1.DeployEnvironmentKind
-	173, // 7: controlplane.v1.ListDeployEnvironmentsResponse.environments:type_name -> controlplane.v1.DeployEnvironment
-	176, // 8: controlplane.v1.ListDeployEnvironmentsResponse.app_code_sources:type_name -> controlplane.v1.DeployAppCodeSources
-	27,  // 9: controlplane.v1.ListDeployAppsResponse.apps:type_name -> controlplane.v1.DeployApp
-	177, // 10: controlplane.v1.DeployApp.created_at:type_name -> google.protobuf.Timestamp
-	177, // 11: controlplane.v1.DeployApp.last_deployed_at:type_name -> google.protobuf.Timestamp
-	176, // 12: controlplane.v1.DeployApp.code_sources:type_name -> controlplane.v1.DeployAppCodeSources
-	172, // 13: controlplane.v1.UpdateDeployEnvironmentRequest.spec:type_name -> controlplane.v1.DeployEnvironmentSpec
-	173, // 14: controlplane.v1.UpdateDeployEnvironmentResponse.environment:type_name -> controlplane.v1.DeployEnvironment
+	173, // 0: controlplane.v1.GetDeployTenantResponse.tenant:type_name -> controlplane.v1.DeployTenant
+	173, // 1: controlplane.v1.CreateDeployTenantResponse.tenant:type_name -> controlplane.v1.DeployTenant
+	174, // 2: controlplane.v1.CreateDeployEnvironmentRequest.spec:type_name -> controlplane.v1.DeployEnvironmentSpec
+	175, // 3: controlplane.v1.CreateDeployEnvironmentResponse.environment:type_name -> controlplane.v1.DeployEnvironment
+	175, // 4: controlplane.v1.GetDeployEnvironmentResponse.environment:type_name -> controlplane.v1.DeployEnvironment
+	176, // 5: controlplane.v1.GetDeployEnvironmentResponse.current_promotion:type_name -> controlplane.v1.DeployPromotion
+	177, // 6: controlplane.v1.ListDeployEnvironmentsRequest.kind:type_name -> controlplane.v1.DeployEnvironmentKind
+	175, // 7: controlplane.v1.ListDeployEnvironmentsResponse.environments:type_name -> controlplane.v1.DeployEnvironment
+	178, // 8: controlplane.v1.ListDeployEnvironmentsResponse.app_code_sources:type_name -> controlplane.v1.DeployAppCodeSources
+	28,  // 9: controlplane.v1.ListDeployAppsResponse.apps:type_name -> controlplane.v1.DeployApp
+	179, // 10: controlplane.v1.DeployApp.created_at:type_name -> google.protobuf.Timestamp
+	179, // 11: controlplane.v1.DeployApp.last_deployed_at:type_name -> google.protobuf.Timestamp
+	178, // 12: controlplane.v1.DeployApp.code_sources:type_name -> controlplane.v1.DeployAppCodeSources
+	174, // 13: controlplane.v1.UpdateDeployEnvironmentRequest.spec:type_name -> controlplane.v1.DeployEnvironmentSpec
+	175, // 14: controlplane.v1.UpdateDeployEnvironmentResponse.environment:type_name -> controlplane.v1.DeployEnvironment
 	0,   // 15: controlplane.v1.DeleteDeployEnvironmentRequest.keep_data_retention:type_name -> controlplane.v1.KeepDataRetention
-	178, // 16: controlplane.v1.DeleteDeployEnvironmentResponse.keep_data_retained_for:type_name -> google.protobuf.Duration
-	177, // 17: controlplane.v1.RetainedDatabase.retained_at:type_name -> google.protobuf.Timestamp
-	177, // 18: controlplane.v1.RetainedDatabase.purge_after:type_name -> google.protobuf.Timestamp
-	32,  // 19: controlplane.v1.ListRetainedDatabasesResponse.retained_databases:type_name -> controlplane.v1.RetainedDatabase
-	177, // 20: controlplane.v1.SetRetainedDatabaseRetentionRequest.purge_after:type_name -> google.protobuf.Timestamp
-	32,  // 21: controlplane.v1.SetRetainedDatabaseRetentionResponse.retained_database:type_name -> controlplane.v1.RetainedDatabase
-	177, // 22: controlplane.v1.AppDeletion.scheduled_at:type_name -> google.protobuf.Timestamp
-	177, // 23: controlplane.v1.AppDeletion.purge_after:type_name -> google.protobuf.Timestamp
-	177, // 24: controlplane.v1.AppDeletion.purge_started_at:type_name -> google.protobuf.Timestamp
-	39,  // 25: controlplane.v1.ScheduleAppDeletionResponse.deletion:type_name -> controlplane.v1.AppDeletion
-	177, // 26: controlplane.v1.BeginAppStepUpResponse.expires_at:type_name -> google.protobuf.Timestamp
-	177, // 27: controlplane.v1.CompleteAppStepUpResponse.valid_until:type_name -> google.protobuf.Timestamp
-	39,  // 28: controlplane.v1.GetAppDeletionResponse.deletion:type_name -> controlplane.v1.AppDeletion
-	52,  // 29: controlplane.v1.GetManagedDatabaseResponse.database:type_name -> controlplane.v1.ManagedDatabase
-	4,   // 30: controlplane.v1.ManagedDatabase.phase:type_name -> controlplane.v1.ManagedDatabasePhase
-	177, // 31: controlplane.v1.ManagedDatabase.ready_at:type_name -> google.protobuf.Timestamp
-	58,  // 32: controlplane.v1.ManagedDatabase.last_backup:type_name -> controlplane.v1.ManagedDatabaseBackup
-	177, // 33: controlplane.v1.ManagedDatabase.next_backup_at:type_name -> google.protobuf.Timestamp
-	58,  // 34: controlplane.v1.ManagedDatabase.recent_backups:type_name -> controlplane.v1.ManagedDatabaseBackup
-	177, // 35: controlplane.v1.ManagedDatabase.earliest_restorable_time:type_name -> google.protobuf.Timestamp
-	3,   // 36: controlplane.v1.ManagedDatabase.origin:type_name -> controlplane.v1.ManagedDatabaseOrigin
-	177, // 37: controlplane.v1.ManagedDatabase.backup_bytes_measured_at:type_name -> google.protobuf.Timestamp
-	179, // 38: controlplane.v1.ManagedDatabase.suspend_reason:type_name -> controlplane.v1.DeploySuspendReason
-	53,  // 39: controlplane.v1.ManagedDatabase.instance_placements:type_name -> controlplane.v1.ManagedDatabaseInstance
-	56,  // 40: controlplane.v1.GetManagedKeyValueStoreResponse.key_value_store:type_name -> controlplane.v1.ManagedKeyValueStore
-	2,   // 41: controlplane.v1.ManagedKeyValueStore.phase:type_name -> controlplane.v1.ManagedKeyValueStorePhase
-	177, // 42: controlplane.v1.ManagedKeyValueStore.ready_at:type_name -> google.protobuf.Timestamp
-	1,   // 43: controlplane.v1.ManagedKeyValueStore.mode:type_name -> controlplane.v1.ManagedKeyValueStoreMode
-	57,  // 44: controlplane.v1.ManagedKeyValueStore.persistence:type_name -> controlplane.v1.ManagedKeyValueStorePersistence
-	179, // 45: controlplane.v1.ManagedKeyValueStore.suspend_reason:type_name -> controlplane.v1.DeploySuspendReason
-	177, // 46: controlplane.v1.ManagedKeyValueStorePersistence.last_snapshot_at:type_name -> google.protobuf.Timestamp
-	177, // 47: controlplane.v1.ManagedDatabaseBackup.at:type_name -> google.protobuf.Timestamp
-	5,   // 48: controlplane.v1.ManagedDatabaseBackup.status:type_name -> controlplane.v1.ManagedDatabaseBackupStatus
-	6,   // 49: controlplane.v1.ManagedDatabaseBackup.kind:type_name -> controlplane.v1.ManagedDatabaseBackupKind
-	172, // 50: controlplane.v1.EnsureDeployEnvironmentRequest.spec:type_name -> controlplane.v1.DeployEnvironmentSpec
-	173, // 51: controlplane.v1.EnsureDeployEnvironmentResponse.environment:type_name -> controlplane.v1.DeployEnvironment
-	180, // 52: controlplane.v1.CreateDeploymentRequest.tier:type_name -> controlplane.v1.DeployTier
-	181, // 53: controlplane.v1.CreateDeploymentRequest.spec:type_name -> google.protobuf.Struct
-	182, // 54: controlplane.v1.CreateDeploymentResponse.deployment:type_name -> controlplane.v1.Deployment
-	182, // 55: controlplane.v1.GetDeploymentResponse.deployment:type_name -> controlplane.v1.Deployment
-	180, // 56: controlplane.v1.ListDeploymentsRequest.tier:type_name -> controlplane.v1.DeployTier
-	183, // 57: controlplane.v1.ListDeploymentsRequest.observed_state:type_name -> controlplane.v1.DeployObservedState
-	182, // 58: controlplane.v1.ListDeploymentsResponse.deployments:type_name -> controlplane.v1.Deployment
-	181, // 59: controlplane.v1.UpdateDeploymentRequest.spec:type_name -> google.protobuf.Struct
-	182, // 60: controlplane.v1.UpdateDeploymentResponse.deployment:type_name -> controlplane.v1.Deployment
-	184, // 61: controlplane.v1.PromoteReleaseRequest.gates:type_name -> controlplane.v1.DeployGate
-	185, // 62: controlplane.v1.PromoteReleaseRequest.run:type_name -> controlplane.v1.DeployRun
-	174, // 63: controlplane.v1.PromoteReleaseResponse.promotion:type_name -> controlplane.v1.DeployPromotion
-	186, // 64: controlplane.v1.PromoteReleaseResponse.holds:type_name -> controlplane.v1.DeployHold
-	187, // 65: controlplane.v1.PromoteReleaseResponse.floors_raised:type_name -> controlplane.v1.DeployRollbackFloor
-	187, // 66: controlplane.v1.SetRollbackFloorResponse.floor:type_name -> controlplane.v1.DeployRollbackFloor
-	188, // 67: controlplane.v1.LiftRollbackFloorRequest.acknowledged:type_name -> controlplane.v1.DeployDeclarationRef
-	187, // 68: controlplane.v1.LiftRollbackFloorResponse.lifted:type_name -> controlplane.v1.DeployRollbackFloor
-	187, // 69: controlplane.v1.LiftRollbackFloorResponse.set:type_name -> controlplane.v1.DeployRollbackFloor
-	187, // 70: controlplane.v1.ListRollbackFloorsResponse.floors:type_name -> controlplane.v1.DeployRollbackFloor
-	177, // 71: controlplane.v1.RestartWorkloadResponse.requested_at:type_name -> google.protobuf.Timestamp
-	189, // 72: controlplane.v1.ScaleDeploymentRequest.run_state:type_name -> controlplane.v1.DeployRunState
-	182, // 73: controlplane.v1.ScaleDeploymentResponse.deployment:type_name -> controlplane.v1.Deployment
-	189, // 74: controlplane.v1.SetEnvironmentRunStateRequest.run_state:type_name -> controlplane.v1.DeployRunState
-	182, // 75: controlplane.v1.SetEnvironmentRunStateResponse.deployments:type_name -> controlplane.v1.Deployment
-	182, // 76: controlplane.v1.DeploymentStatus.deployment:type_name -> controlplane.v1.Deployment
-	190, // 77: controlplane.v1.DeploymentStatus.verdict:type_name -> controlplane.v1.DeployVerdict
-	177, // 78: controlplane.v1.DeploymentStatus.observed_at:type_name -> google.protobuf.Timestamp
-	182, // 79: controlplane.v1.GetDeploymentStatusResponse.deployment:type_name -> controlplane.v1.Deployment
-	174, // 80: controlplane.v1.GetDeploymentStatusResponse.current_promotion:type_name -> controlplane.v1.DeployPromotion
-	177, // 81: controlplane.v1.GetDeploymentStatusResponse.observed_at:type_name -> google.protobuf.Timestamp
-	190, // 82: controlplane.v1.GetDeploymentStatusResponse.verdict:type_name -> controlplane.v1.DeployVerdict
-	88,  // 83: controlplane.v1.GetDeploymentStatusResponse.deployments:type_name -> controlplane.v1.DeploymentStatus
-	190, // 84: controlplane.v1.GetDeploymentStatusResponse.environment_verdict:type_name -> controlplane.v1.DeployVerdict
-	191, // 85: controlplane.v1.GetDeploymentStatusResponse.reconcile_policy:type_name -> controlplane.v1.DeployReconcilePolicy
-	192, // 86: controlplane.v1.StreamDeploymentLogsRequest.stream:type_name -> controlplane.v1.DeployLogStream
-	193, // 87: controlplane.v1.StreamDeploymentLogsResponse.lines:type_name -> controlplane.v1.DeployLogLine
-	194, // 88: controlplane.v1.CutReleaseRequest.artifacts:type_name -> controlplane.v1.DeployArtifact
-	185, // 89: controlplane.v1.CutReleaseRequest.run:type_name -> controlplane.v1.DeployRun
-	195, // 90: controlplane.v1.CutReleaseRequest.provenance:type_name -> controlplane.v1.DeploySourceProvenance
-	181, // 91: controlplane.v1.CutReleaseRequest.snapshot_release:type_name -> google.protobuf.Struct
-	196, // 92: controlplane.v1.CutReleaseRequest.commits:type_name -> controlplane.v1.DeployCommitRange
-	197, // 93: controlplane.v1.CutReleaseRequest.migrations:type_name -> controlplane.v1.DeployMigrationManifest
-	198, // 94: controlplane.v1.CutReleaseRequest.code_source:type_name -> controlplane.v1.DeployCodeSource
-	197, // 95: controlplane.v1.RecordReleaseMigrationsRequest.migrations:type_name -> controlplane.v1.DeployMigrationManifest
-	199, // 96: controlplane.v1.RecordReleaseMigrationsResponse.release:type_name -> controlplane.v1.DeployRelease
-	199, // 97: controlplane.v1.CutReleaseResponse.release:type_name -> controlplane.v1.DeployRelease
-	176, // 98: controlplane.v1.CutReleaseResponse.code_sources:type_name -> controlplane.v1.DeployAppCodeSources
-	199, // 99: controlplane.v1.CompareDeployReleasesResponse.from:type_name -> controlplane.v1.DeployRelease
-	199, // 100: controlplane.v1.CompareDeployReleasesResponse.to:type_name -> controlplane.v1.DeployRelease
-	98,  // 101: controlplane.v1.CompareDeployReleasesResponse.commits:type_name -> controlplane.v1.DeployCommitComparison
-	99,  // 102: controlplane.v1.CompareDeployReleasesResponse.artifacts:type_name -> controlplane.v1.DeployArtifactChange
-	100, // 103: controlplane.v1.CompareDeployReleasesResponse.objects:type_name -> controlplane.v1.DeployObjectComparison
-	7,   // 104: controlplane.v1.DeployCommitComparison.state:type_name -> controlplane.v1.DeployCommitComparisonState
-	200, // 105: controlplane.v1.DeployCommitComparison.commits:type_name -> controlplane.v1.DeployCommit
-	8,   // 106: controlplane.v1.DeployArtifactChange.change:type_name -> controlplane.v1.DeployChangeKind
-	9,   // 107: controlplane.v1.DeployObjectComparison.state:type_name -> controlplane.v1.DeployObjectComparisonState
-	101, // 108: controlplane.v1.DeployObjectComparison.deltas:type_name -> controlplane.v1.DeployObjectDelta
-	8,   // 109: controlplane.v1.DeployObjectDelta.change:type_name -> controlplane.v1.DeployChangeKind
-	102, // 110: controlplane.v1.DeployObjectDelta.images:type_name -> controlplane.v1.DeployImageChange
-	103, // 111: controlplane.v1.DeployObjectDelta.parts:type_name -> controlplane.v1.DeployPartChange
-	8,   // 112: controlplane.v1.DeployPartChange.change:type_name -> controlplane.v1.DeployChangeKind
-	199, // 113: controlplane.v1.ListDeployReleasesResponse.releases:type_name -> controlplane.v1.DeployRelease
-	199, // 114: controlplane.v1.GetDeployReleaseResponse.release:type_name -> controlplane.v1.DeployRelease
-	201, // 115: controlplane.v1.ListDeployPromotionsRequest.kind:type_name -> controlplane.v1.DeployPromotionKind
-	174, // 116: controlplane.v1.ListDeployPromotionsResponse.promotions:type_name -> controlplane.v1.DeployPromotion
-	202, // 117: controlplane.v1.GetDeployRolloutResponse.rollout:type_name -> controlplane.v1.DeployRollout
-	184, // 118: controlplane.v1.RecordDeployGateRequest.gate:type_name -> controlplane.v1.DeployGate
-	184, // 119: controlplane.v1.RecordDeployGateResponse.gate:type_name -> controlplane.v1.DeployGate
-	184, // 120: controlplane.v1.ListDeployGatesResponse.gates:type_name -> controlplane.v1.DeployGate
-	185, // 121: controlplane.v1.GetDeployRunResponse.run:type_name -> controlplane.v1.DeployRun
-	199, // 122: controlplane.v1.GetDeployRunResponse.release:type_name -> controlplane.v1.DeployRelease
-	203, // 123: controlplane.v1.GetDeployRunResponse.stages:type_name -> controlplane.v1.DeployRunStage
-	177, // 124: controlplane.v1.ListDeployUsageRequest.start_time:type_name -> google.protobuf.Timestamp
-	177, // 125: controlplane.v1.ListDeployUsageRequest.end_time:type_name -> google.protobuf.Timestamp
-	204, // 126: controlplane.v1.ListDeployUsageRequest.resource_kind:type_name -> controlplane.v1.DeployResourceKind
-	205, // 127: controlplane.v1.ListDeployUsageResponse.rows:type_name -> controlplane.v1.DeployUsageRow
-	185, // 128: controlplane.v1.RecordDeployBundleRequest.run:type_name -> controlplane.v1.DeployRun
-	206, // 129: controlplane.v1.RecordDeployBundleResponse.bundle:type_name -> controlplane.v1.DeployBundle
-	181, // 130: controlplane.v1.GetWorkloadConfigResponse.objects:type_name -> google.protobuf.Struct
-	206, // 131: controlplane.v1.GetDeployBundleResponse.bundle:type_name -> controlplane.v1.DeployBundle
-	207, // 132: controlplane.v1.GetDeployBundleResponse.workloads:type_name -> controlplane.v1.DeclaredWorkload
-	206, // 133: controlplane.v1.ListDeployBundlesResponse.bundles:type_name -> controlplane.v1.DeployBundle
-	208, // 134: controlplane.v1.ListDeployConvergencesResponse.convergences:type_name -> controlplane.v1.DeployConvergence
-	185, // 135: controlplane.v1.OpenDeployAttemptRequest.run:type_name -> controlplane.v1.DeployRun
-	198, // 136: controlplane.v1.OpenDeployAttemptRequest.code_source:type_name -> controlplane.v1.DeployCodeSource
-	209, // 137: controlplane.v1.OpenDeployAttemptResponse.attempt:type_name -> controlplane.v1.DeployAttempt
-	176, // 138: controlplane.v1.OpenDeployAttemptResponse.code_sources:type_name -> controlplane.v1.DeployAppCodeSources
-	210, // 139: controlplane.v1.CloseDeployAttemptRequest.outcome:type_name -> controlplane.v1.DeployAttemptState
-	209, // 140: controlplane.v1.CloseDeployAttemptResponse.attempt:type_name -> controlplane.v1.DeployAttempt
-	209, // 141: controlplane.v1.ListDeployAttemptsResponse.attempts:type_name -> controlplane.v1.DeployAttempt
-	209, // 142: controlplane.v1.GetDeployAttemptResponse.attempt:type_name -> controlplane.v1.DeployAttempt
-	211, // 143: controlplane.v1.GetDeployLiveViewResponse.environments:type_name -> controlplane.v1.DeployLiveEnvironment
-	181, // 144: controlplane.v1.GetDeployEnvironmentShapeResponse.declared_shape:type_name -> google.protobuf.Struct
-	195, // 145: controlplane.v1.GetDeployEnvironmentShapeResponse.declared_by:type_name -> controlplane.v1.DeploySourceProvenance
-	177, // 146: controlplane.v1.GetDeployEnvironmentShapeResponse.declared_at:type_name -> google.protobuf.Timestamp
-	181, // 147: controlplane.v1.GetDeployProjectTopologyResponse.report:type_name -> google.protobuf.Struct
-	177, // 148: controlplane.v1.GetDeployProjectTopologyResponse.computed_at:type_name -> google.protobuf.Timestamp
-	212, // 149: controlplane.v1.PlanDeployResponse.plan:type_name -> controlplane.v1.DeployPlan
-	148, // 150: controlplane.v1.PlanDeployResponse.change_warnings:type_name -> controlplane.v1.DeployPlanChangeWarning
-	149, // 151: controlplane.v1.CheckDeployCapacityRequest.demand:type_name -> controlplane.v1.DeployCapacityDemand
-	10,  // 152: controlplane.v1.CheckDeployCapacityResponse.code:type_name -> controlplane.v1.DeployCapacityCode
-	186, // 153: controlplane.v1.CheckDeployCapacityResponse.holds:type_name -> controlplane.v1.DeployHold
-	213, // 154: controlplane.v1.ReportLocalSessionRequest.worktree:type_name -> controlplane.v1.DeployWorktree
-	195, // 155: controlplane.v1.ReportLocalSessionRequest.provenance:type_name -> controlplane.v1.DeploySourceProvenance
-	214, // 156: controlplane.v1.ReportLocalSessionResponse.session:type_name -> controlplane.v1.DeployLocalSession
-	155, // 157: controlplane.v1.MintLocalTelemetryTokenRequest.retention:type_name -> controlplane.v1.LocalTelemetryRetention
-	156, // 158: controlplane.v1.LocalTelemetryRetention.overrides:type_name -> controlplane.v1.LocalTelemetryRetentionOverride
-	177, // 159: controlplane.v1.MintLocalTelemetryTokenResponse.expires_at:type_name -> google.protobuf.Timestamp
-	157, // 160: controlplane.v1.MintLocalTelemetryTokenResponse.instance:type_name -> controlplane.v1.LocalTelemetryInstance
-	155, // 161: controlplane.v1.MintLocalTelemetryTokenResponse.retention:type_name -> controlplane.v1.LocalTelemetryRetention
-	160, // 162: controlplane.v1.ImportLedgerRequest.releases:type_name -> controlplane.v1.LedgerImportRelease
-	161, // 163: controlplane.v1.ImportLedgerRequest.environments:type_name -> controlplane.v1.LedgerImportEnvironment
-	162, // 164: controlplane.v1.ImportLedgerRequest.promotions:type_name -> controlplane.v1.LedgerImportPromotion
-	163, // 165: controlplane.v1.ImportLedgerRequest.bundles:type_name -> controlplane.v1.LedgerImportBundle
-	164, // 166: controlplane.v1.ImportLedgerRequest.applies:type_name -> controlplane.v1.LedgerImportApply
-	194, // 167: controlplane.v1.LedgerImportRelease.artifacts:type_name -> controlplane.v1.DeployArtifact
-	195, // 168: controlplane.v1.LedgerImportRelease.provenance:type_name -> controlplane.v1.DeploySourceProvenance
-	177, // 169: controlplane.v1.LedgerImportRelease.created_at:type_name -> google.protobuf.Timestamp
-	196, // 170: controlplane.v1.LedgerImportRelease.commits:type_name -> controlplane.v1.DeployCommitRange
-	175, // 171: controlplane.v1.LedgerImportEnvironment.kind:type_name -> controlplane.v1.DeployEnvironmentKind
-	177, // 172: controlplane.v1.LedgerImportEnvironment.deleted_at:type_name -> google.protobuf.Timestamp
-	169, // 173: controlplane.v1.LedgerImportPromotion.resolved_artifacts:type_name -> controlplane.v1.LedgerImportPromotion.ResolvedArtifactsEntry
-	170, // 174: controlplane.v1.LedgerImportPromotion.resolved_sources:type_name -> controlplane.v1.LedgerImportPromotion.ResolvedSourcesEntry
-	184, // 175: controlplane.v1.LedgerImportPromotion.gates:type_name -> controlplane.v1.DeployGate
-	177, // 176: controlplane.v1.LedgerImportPromotion.promoted_at:type_name -> google.protobuf.Timestamp
-	181, // 177: controlplane.v1.LedgerImportBundle.shape:type_name -> google.protobuf.Struct
-	195, // 178: controlplane.v1.LedgerImportBundle.provenance:type_name -> controlplane.v1.DeploySourceProvenance
-	177, // 179: controlplane.v1.LedgerImportBundle.created_at:type_name -> google.protobuf.Timestamp
-	165, // 180: controlplane.v1.LedgerImportApply.outcome:type_name -> controlplane.v1.LedgerImportApplyOutcome
-	177, // 181: controlplane.v1.LedgerImportApply.created_at:type_name -> google.protobuf.Timestamp
-	181, // 182: controlplane.v1.LedgerImportApplyOutcome.workloads:type_name -> google.protobuf.Struct
-	177, // 183: controlplane.v1.LedgerImportApplyOutcome.finished_at:type_name -> google.protobuf.Timestamp
-	181, // 184: controlplane.v1.ImportLedgerResponse.counts:type_name -> google.protobuf.Struct
-	215, // 185: controlplane.v1.GetDeployDriftResponse.drift:type_name -> controlplane.v1.DeployDrift
-	216, // 186: controlplane.v1.LedgerImportPromotion.ResolvedSourcesEntry.value:type_name -> controlplane.v1.DeploySource
-	13,  // 187: controlplane.v1.DeployService.ResolveHostedProject:input_type -> controlplane.v1.ResolveHostedProjectRequest
-	11,  // 188: controlplane.v1.DeployService.GetCapabilities:input_type -> controlplane.v1.GetDeployCapabilitiesRequest
-	15,  // 189: controlplane.v1.DeployService.GetTenant:input_type -> controlplane.v1.GetDeployTenantRequest
-	17,  // 190: controlplane.v1.DeployService.CreateTenant:input_type -> controlplane.v1.CreateDeployTenantRequest
-	19,  // 191: controlplane.v1.DeployService.CreateEnvironment:input_type -> controlplane.v1.CreateDeployEnvironmentRequest
-	21,  // 192: controlplane.v1.DeployService.GetEnvironment:input_type -> controlplane.v1.GetDeployEnvironmentRequest
-	23,  // 193: controlplane.v1.DeployService.ListEnvironments:input_type -> controlplane.v1.ListDeployEnvironmentsRequest
-	25,  // 194: controlplane.v1.DeployService.ListApps:input_type -> controlplane.v1.ListDeployAppsRequest
-	28,  // 195: controlplane.v1.DeployService.UpdateEnvironment:input_type -> controlplane.v1.UpdateDeployEnvironmentRequest
-	30,  // 196: controlplane.v1.DeployService.DeleteEnvironment:input_type -> controlplane.v1.DeleteDeployEnvironmentRequest
-	33,  // 197: controlplane.v1.DeployService.ListRetainedDatabases:input_type -> controlplane.v1.ListRetainedDatabasesRequest
-	35,  // 198: controlplane.v1.DeployService.DeleteRetainedDatabase:input_type -> controlplane.v1.DeleteRetainedDatabaseRequest
-	37,  // 199: controlplane.v1.DeployService.SetRetainedDatabaseRetention:input_type -> controlplane.v1.SetRetainedDatabaseRetentionRequest
-	50,  // 200: controlplane.v1.DeployService.GetManagedDatabase:input_type -> controlplane.v1.GetManagedDatabaseRequest
-	54,  // 201: controlplane.v1.DeployService.GetManagedKeyValueStore:input_type -> controlplane.v1.GetManagedKeyValueStoreRequest
-	44,  // 202: controlplane.v1.DeployService.BeginAppStepUp:input_type -> controlplane.v1.BeginAppStepUpRequest
-	46,  // 203: controlplane.v1.DeployService.CompleteAppStepUp:input_type -> controlplane.v1.CompleteAppStepUpRequest
-	40,  // 204: controlplane.v1.DeployService.ScheduleAppDeletion:input_type -> controlplane.v1.ScheduleAppDeletionRequest
-	42,  // 205: controlplane.v1.DeployService.CancelAppDeletion:input_type -> controlplane.v1.CancelAppDeletionRequest
-	48,  // 206: controlplane.v1.DeployService.GetAppDeletion:input_type -> controlplane.v1.GetAppDeletionRequest
-	59,  // 207: controlplane.v1.DeployService.EnsureEnvironment:input_type -> controlplane.v1.EnsureDeployEnvironmentRequest
-	61,  // 208: controlplane.v1.DeployService.CreateDeployment:input_type -> controlplane.v1.CreateDeploymentRequest
-	63,  // 209: controlplane.v1.DeployService.GetDeployment:input_type -> controlplane.v1.GetDeploymentRequest
-	65,  // 210: controlplane.v1.DeployService.ListDeployments:input_type -> controlplane.v1.ListDeploymentsRequest
-	67,  // 211: controlplane.v1.DeployService.UpdateDeployment:input_type -> controlplane.v1.UpdateDeploymentRequest
-	69,  // 212: controlplane.v1.DeployService.DeleteDeployment:input_type -> controlplane.v1.DeleteDeploymentRequest
-	71,  // 213: controlplane.v1.DeployService.Promote:input_type -> controlplane.v1.PromoteReleaseRequest
-	73,  // 214: controlplane.v1.DeployService.SetRollbackFloor:input_type -> controlplane.v1.SetRollbackFloorRequest
-	75,  // 215: controlplane.v1.DeployService.LiftRollbackFloor:input_type -> controlplane.v1.LiftRollbackFloorRequest
-	77,  // 216: controlplane.v1.DeployService.ListRollbackFloors:input_type -> controlplane.v1.ListRollbackFloorsRequest
-	81,  // 217: controlplane.v1.DeployService.Scale:input_type -> controlplane.v1.ScaleDeploymentRequest
-	83,  // 218: controlplane.v1.DeployService.SetEnvironmentRunState:input_type -> controlplane.v1.SetEnvironmentRunStateRequest
-	85,  // 219: controlplane.v1.DeployService.WakeEnvironment:input_type -> controlplane.v1.WakeEnvironmentRequest
-	79,  // 220: controlplane.v1.DeployService.RestartWorkload:input_type -> controlplane.v1.RestartWorkloadRequest
-	87,  // 221: controlplane.v1.DeployService.GetStatus:input_type -> controlplane.v1.GetDeploymentStatusRequest
-	90,  // 222: controlplane.v1.DeployService.StreamLogs:input_type -> controlplane.v1.StreamDeploymentLogsRequest
-	92,  // 223: controlplane.v1.DeployService.CutRelease:input_type -> controlplane.v1.CutReleaseRequest
-	93,  // 224: controlplane.v1.DeployService.RecordReleaseMigrations:input_type -> controlplane.v1.RecordReleaseMigrationsRequest
-	104, // 225: controlplane.v1.DeployService.ListReleases:input_type -> controlplane.v1.ListDeployReleasesRequest
-	106, // 226: controlplane.v1.DeployService.GetRelease:input_type -> controlplane.v1.GetDeployReleaseRequest
-	108, // 227: controlplane.v1.DeployService.ListPromotions:input_type -> controlplane.v1.ListDeployPromotionsRequest
-	96,  // 228: controlplane.v1.DeployService.CompareReleases:input_type -> controlplane.v1.CompareDeployReleasesRequest
-	110, // 229: controlplane.v1.DeployService.GetRollout:input_type -> controlplane.v1.GetDeployRolloutRequest
-	112, // 230: controlplane.v1.DeployService.RecordGate:input_type -> controlplane.v1.RecordDeployGateRequest
-	114, // 231: controlplane.v1.DeployService.ListGates:input_type -> controlplane.v1.ListDeployGatesRequest
-	116, // 232: controlplane.v1.DeployService.GetRun:input_type -> controlplane.v1.GetDeployRunRequest
-	118, // 233: controlplane.v1.DeployService.ListUsage:input_type -> controlplane.v1.ListDeployUsageRequest
-	120, // 234: controlplane.v1.DeployService.RecordBundle:input_type -> controlplane.v1.RecordDeployBundleRequest
-	124, // 235: controlplane.v1.DeployService.GetBundle:input_type -> controlplane.v1.GetDeployBundleRequest
-	126, // 236: controlplane.v1.DeployService.ListBundles:input_type -> controlplane.v1.ListDeployBundlesRequest
-	122, // 237: controlplane.v1.DeployService.GetWorkloadConfig:input_type -> controlplane.v1.GetWorkloadConfigRequest
-	128, // 238: controlplane.v1.DeployService.ListConvergences:input_type -> controlplane.v1.ListDeployConvergencesRequest
-	130, // 239: controlplane.v1.DeployService.OpenDeployAttempt:input_type -> controlplane.v1.OpenDeployAttemptRequest
-	132, // 240: controlplane.v1.DeployService.ReportDeployAttempt:input_type -> controlplane.v1.ReportDeployAttemptRequest
-	134, // 241: controlplane.v1.DeployService.CloseDeployAttempt:input_type -> controlplane.v1.CloseDeployAttemptRequest
-	136, // 242: controlplane.v1.DeployService.ListDeployAttempts:input_type -> controlplane.v1.ListDeployAttemptsRequest
-	138, // 243: controlplane.v1.DeployService.GetDeployAttempt:input_type -> controlplane.v1.GetDeployAttemptRequest
-	140, // 244: controlplane.v1.DeployService.GetLiveView:input_type -> controlplane.v1.GetDeployLiveViewRequest
-	142, // 245: controlplane.v1.DeployService.GetEnvironmentShape:input_type -> controlplane.v1.GetDeployEnvironmentShapeRequest
-	144, // 246: controlplane.v1.DeployService.GetProjectTopology:input_type -> controlplane.v1.GetDeployProjectTopologyRequest
-	146, // 247: controlplane.v1.DeployService.PlanDeploy:input_type -> controlplane.v1.PlanDeployRequest
-	150, // 248: controlplane.v1.DeployService.CheckDeployCapacity:input_type -> controlplane.v1.CheckDeployCapacityRequest
-	152, // 249: controlplane.v1.DeployService.ReportLocalSession:input_type -> controlplane.v1.ReportLocalSessionRequest
-	154, // 250: controlplane.v1.DeployService.MintLocalTelemetryToken:input_type -> controlplane.v1.MintLocalTelemetryTokenRequest
-	159, // 251: controlplane.v1.DeployService.ImportLedger:input_type -> controlplane.v1.ImportLedgerRequest
-	167, // 252: controlplane.v1.DeployService.GetDrift:input_type -> controlplane.v1.GetDeployDriftRequest
-	14,  // 253: controlplane.v1.DeployService.ResolveHostedProject:output_type -> controlplane.v1.ResolveHostedProjectResponse
-	12,  // 254: controlplane.v1.DeployService.GetCapabilities:output_type -> controlplane.v1.GetDeployCapabilitiesResponse
-	16,  // 255: controlplane.v1.DeployService.GetTenant:output_type -> controlplane.v1.GetDeployTenantResponse
-	18,  // 256: controlplane.v1.DeployService.CreateTenant:output_type -> controlplane.v1.CreateDeployTenantResponse
-	20,  // 257: controlplane.v1.DeployService.CreateEnvironment:output_type -> controlplane.v1.CreateDeployEnvironmentResponse
-	22,  // 258: controlplane.v1.DeployService.GetEnvironment:output_type -> controlplane.v1.GetDeployEnvironmentResponse
-	24,  // 259: controlplane.v1.DeployService.ListEnvironments:output_type -> controlplane.v1.ListDeployEnvironmentsResponse
-	26,  // 260: controlplane.v1.DeployService.ListApps:output_type -> controlplane.v1.ListDeployAppsResponse
-	29,  // 261: controlplane.v1.DeployService.UpdateEnvironment:output_type -> controlplane.v1.UpdateDeployEnvironmentResponse
-	31,  // 262: controlplane.v1.DeployService.DeleteEnvironment:output_type -> controlplane.v1.DeleteDeployEnvironmentResponse
-	34,  // 263: controlplane.v1.DeployService.ListRetainedDatabases:output_type -> controlplane.v1.ListRetainedDatabasesResponse
-	36,  // 264: controlplane.v1.DeployService.DeleteRetainedDatabase:output_type -> controlplane.v1.DeleteRetainedDatabaseResponse
-	38,  // 265: controlplane.v1.DeployService.SetRetainedDatabaseRetention:output_type -> controlplane.v1.SetRetainedDatabaseRetentionResponse
-	51,  // 266: controlplane.v1.DeployService.GetManagedDatabase:output_type -> controlplane.v1.GetManagedDatabaseResponse
-	55,  // 267: controlplane.v1.DeployService.GetManagedKeyValueStore:output_type -> controlplane.v1.GetManagedKeyValueStoreResponse
-	45,  // 268: controlplane.v1.DeployService.BeginAppStepUp:output_type -> controlplane.v1.BeginAppStepUpResponse
-	47,  // 269: controlplane.v1.DeployService.CompleteAppStepUp:output_type -> controlplane.v1.CompleteAppStepUpResponse
-	41,  // 270: controlplane.v1.DeployService.ScheduleAppDeletion:output_type -> controlplane.v1.ScheduleAppDeletionResponse
-	43,  // 271: controlplane.v1.DeployService.CancelAppDeletion:output_type -> controlplane.v1.CancelAppDeletionResponse
-	49,  // 272: controlplane.v1.DeployService.GetAppDeletion:output_type -> controlplane.v1.GetAppDeletionResponse
-	60,  // 273: controlplane.v1.DeployService.EnsureEnvironment:output_type -> controlplane.v1.EnsureDeployEnvironmentResponse
-	62,  // 274: controlplane.v1.DeployService.CreateDeployment:output_type -> controlplane.v1.CreateDeploymentResponse
-	64,  // 275: controlplane.v1.DeployService.GetDeployment:output_type -> controlplane.v1.GetDeploymentResponse
-	66,  // 276: controlplane.v1.DeployService.ListDeployments:output_type -> controlplane.v1.ListDeploymentsResponse
-	68,  // 277: controlplane.v1.DeployService.UpdateDeployment:output_type -> controlplane.v1.UpdateDeploymentResponse
-	70,  // 278: controlplane.v1.DeployService.DeleteDeployment:output_type -> controlplane.v1.DeleteDeploymentResponse
-	72,  // 279: controlplane.v1.DeployService.Promote:output_type -> controlplane.v1.PromoteReleaseResponse
-	74,  // 280: controlplane.v1.DeployService.SetRollbackFloor:output_type -> controlplane.v1.SetRollbackFloorResponse
-	76,  // 281: controlplane.v1.DeployService.LiftRollbackFloor:output_type -> controlplane.v1.LiftRollbackFloorResponse
-	78,  // 282: controlplane.v1.DeployService.ListRollbackFloors:output_type -> controlplane.v1.ListRollbackFloorsResponse
-	82,  // 283: controlplane.v1.DeployService.Scale:output_type -> controlplane.v1.ScaleDeploymentResponse
-	84,  // 284: controlplane.v1.DeployService.SetEnvironmentRunState:output_type -> controlplane.v1.SetEnvironmentRunStateResponse
-	86,  // 285: controlplane.v1.DeployService.WakeEnvironment:output_type -> controlplane.v1.WakeEnvironmentResponse
-	80,  // 286: controlplane.v1.DeployService.RestartWorkload:output_type -> controlplane.v1.RestartWorkloadResponse
-	89,  // 287: controlplane.v1.DeployService.GetStatus:output_type -> controlplane.v1.GetDeploymentStatusResponse
-	91,  // 288: controlplane.v1.DeployService.StreamLogs:output_type -> controlplane.v1.StreamDeploymentLogsResponse
-	95,  // 289: controlplane.v1.DeployService.CutRelease:output_type -> controlplane.v1.CutReleaseResponse
-	94,  // 290: controlplane.v1.DeployService.RecordReleaseMigrations:output_type -> controlplane.v1.RecordReleaseMigrationsResponse
-	105, // 291: controlplane.v1.DeployService.ListReleases:output_type -> controlplane.v1.ListDeployReleasesResponse
-	107, // 292: controlplane.v1.DeployService.GetRelease:output_type -> controlplane.v1.GetDeployReleaseResponse
-	109, // 293: controlplane.v1.DeployService.ListPromotions:output_type -> controlplane.v1.ListDeployPromotionsResponse
-	97,  // 294: controlplane.v1.DeployService.CompareReleases:output_type -> controlplane.v1.CompareDeployReleasesResponse
-	111, // 295: controlplane.v1.DeployService.GetRollout:output_type -> controlplane.v1.GetDeployRolloutResponse
-	113, // 296: controlplane.v1.DeployService.RecordGate:output_type -> controlplane.v1.RecordDeployGateResponse
-	115, // 297: controlplane.v1.DeployService.ListGates:output_type -> controlplane.v1.ListDeployGatesResponse
-	117, // 298: controlplane.v1.DeployService.GetRun:output_type -> controlplane.v1.GetDeployRunResponse
-	119, // 299: controlplane.v1.DeployService.ListUsage:output_type -> controlplane.v1.ListDeployUsageResponse
-	121, // 300: controlplane.v1.DeployService.RecordBundle:output_type -> controlplane.v1.RecordDeployBundleResponse
-	125, // 301: controlplane.v1.DeployService.GetBundle:output_type -> controlplane.v1.GetDeployBundleResponse
-	127, // 302: controlplane.v1.DeployService.ListBundles:output_type -> controlplane.v1.ListDeployBundlesResponse
-	123, // 303: controlplane.v1.DeployService.GetWorkloadConfig:output_type -> controlplane.v1.GetWorkloadConfigResponse
-	129, // 304: controlplane.v1.DeployService.ListConvergences:output_type -> controlplane.v1.ListDeployConvergencesResponse
-	131, // 305: controlplane.v1.DeployService.OpenDeployAttempt:output_type -> controlplane.v1.OpenDeployAttemptResponse
-	133, // 306: controlplane.v1.DeployService.ReportDeployAttempt:output_type -> controlplane.v1.ReportDeployAttemptResponse
-	135, // 307: controlplane.v1.DeployService.CloseDeployAttempt:output_type -> controlplane.v1.CloseDeployAttemptResponse
-	137, // 308: controlplane.v1.DeployService.ListDeployAttempts:output_type -> controlplane.v1.ListDeployAttemptsResponse
-	139, // 309: controlplane.v1.DeployService.GetDeployAttempt:output_type -> controlplane.v1.GetDeployAttemptResponse
-	141, // 310: controlplane.v1.DeployService.GetLiveView:output_type -> controlplane.v1.GetDeployLiveViewResponse
-	143, // 311: controlplane.v1.DeployService.GetEnvironmentShape:output_type -> controlplane.v1.GetDeployEnvironmentShapeResponse
-	145, // 312: controlplane.v1.DeployService.GetProjectTopology:output_type -> controlplane.v1.GetDeployProjectTopologyResponse
-	147, // 313: controlplane.v1.DeployService.PlanDeploy:output_type -> controlplane.v1.PlanDeployResponse
-	151, // 314: controlplane.v1.DeployService.CheckDeployCapacity:output_type -> controlplane.v1.CheckDeployCapacityResponse
-	153, // 315: controlplane.v1.DeployService.ReportLocalSession:output_type -> controlplane.v1.ReportLocalSessionResponse
-	158, // 316: controlplane.v1.DeployService.MintLocalTelemetryToken:output_type -> controlplane.v1.MintLocalTelemetryTokenResponse
-	166, // 317: controlplane.v1.DeployService.ImportLedger:output_type -> controlplane.v1.ImportLedgerResponse
-	168, // 318: controlplane.v1.DeployService.GetDrift:output_type -> controlplane.v1.GetDeployDriftResponse
-	253, // [253:319] is the sub-list for method output_type
-	187, // [187:253] is the sub-list for method input_type
-	187, // [187:187] is the sub-list for extension type_name
-	187, // [187:187] is the sub-list for extension extendee
-	0,   // [0:187] is the sub-list for field type_name
+	180, // 16: controlplane.v1.DeleteDeployEnvironmentResponse.keep_data_retained_for:type_name -> google.protobuf.Duration
+	179, // 17: controlplane.v1.RetainedDatabase.retained_at:type_name -> google.protobuf.Timestamp
+	179, // 18: controlplane.v1.RetainedDatabase.purge_after:type_name -> google.protobuf.Timestamp
+	1,   // 19: controlplane.v1.RetainedDatabase.resource_kind:type_name -> controlplane.v1.RetainedResourceKind
+	33,  // 20: controlplane.v1.ListRetainedDatabasesResponse.retained_databases:type_name -> controlplane.v1.RetainedDatabase
+	179, // 21: controlplane.v1.SetRetainedDatabaseRetentionRequest.purge_after:type_name -> google.protobuf.Timestamp
+	33,  // 22: controlplane.v1.SetRetainedDatabaseRetentionResponse.retained_database:type_name -> controlplane.v1.RetainedDatabase
+	179, // 23: controlplane.v1.AppDeletion.scheduled_at:type_name -> google.protobuf.Timestamp
+	179, // 24: controlplane.v1.AppDeletion.purge_after:type_name -> google.protobuf.Timestamp
+	179, // 25: controlplane.v1.AppDeletion.purge_started_at:type_name -> google.protobuf.Timestamp
+	40,  // 26: controlplane.v1.ScheduleAppDeletionResponse.deletion:type_name -> controlplane.v1.AppDeletion
+	179, // 27: controlplane.v1.BeginAppStepUpResponse.expires_at:type_name -> google.protobuf.Timestamp
+	179, // 28: controlplane.v1.CompleteAppStepUpResponse.valid_until:type_name -> google.protobuf.Timestamp
+	40,  // 29: controlplane.v1.GetAppDeletionResponse.deletion:type_name -> controlplane.v1.AppDeletion
+	53,  // 30: controlplane.v1.GetManagedDatabaseResponse.database:type_name -> controlplane.v1.ManagedDatabase
+	5,   // 31: controlplane.v1.ManagedDatabase.phase:type_name -> controlplane.v1.ManagedDatabasePhase
+	179, // 32: controlplane.v1.ManagedDatabase.ready_at:type_name -> google.protobuf.Timestamp
+	60,  // 33: controlplane.v1.ManagedDatabase.last_backup:type_name -> controlplane.v1.ManagedDatabaseBackup
+	179, // 34: controlplane.v1.ManagedDatabase.next_backup_at:type_name -> google.protobuf.Timestamp
+	60,  // 35: controlplane.v1.ManagedDatabase.recent_backups:type_name -> controlplane.v1.ManagedDatabaseBackup
+	179, // 36: controlplane.v1.ManagedDatabase.earliest_restorable_time:type_name -> google.protobuf.Timestamp
+	4,   // 37: controlplane.v1.ManagedDatabase.origin:type_name -> controlplane.v1.ManagedDatabaseOrigin
+	179, // 38: controlplane.v1.ManagedDatabase.backup_bytes_measured_at:type_name -> google.protobuf.Timestamp
+	54,  // 39: controlplane.v1.ManagedDatabase.storage:type_name -> controlplane.v1.ManagedDatabaseStorage
+	181, // 40: controlplane.v1.ManagedDatabase.suspend_reason:type_name -> controlplane.v1.DeploySuspendReason
+	55,  // 41: controlplane.v1.ManagedDatabase.instance_placements:type_name -> controlplane.v1.ManagedDatabaseInstance
+	179, // 42: controlplane.v1.ManagedDatabaseStorage.fill_sampled_at:type_name -> google.protobuf.Timestamp
+	179, // 43: controlplane.v1.ManagedDatabaseStorage.last_grown_at:type_name -> google.protobuf.Timestamp
+	58,  // 44: controlplane.v1.GetManagedKeyValueStoreResponse.key_value_store:type_name -> controlplane.v1.ManagedKeyValueStore
+	3,   // 45: controlplane.v1.ManagedKeyValueStore.phase:type_name -> controlplane.v1.ManagedKeyValueStorePhase
+	179, // 46: controlplane.v1.ManagedKeyValueStore.ready_at:type_name -> google.protobuf.Timestamp
+	2,   // 47: controlplane.v1.ManagedKeyValueStore.mode:type_name -> controlplane.v1.ManagedKeyValueStoreMode
+	59,  // 48: controlplane.v1.ManagedKeyValueStore.persistence:type_name -> controlplane.v1.ManagedKeyValueStorePersistence
+	181, // 49: controlplane.v1.ManagedKeyValueStore.suspend_reason:type_name -> controlplane.v1.DeploySuspendReason
+	179, // 50: controlplane.v1.ManagedKeyValueStorePersistence.last_snapshot_at:type_name -> google.protobuf.Timestamp
+	179, // 51: controlplane.v1.ManagedDatabaseBackup.at:type_name -> google.protobuf.Timestamp
+	6,   // 52: controlplane.v1.ManagedDatabaseBackup.status:type_name -> controlplane.v1.ManagedDatabaseBackupStatus
+	7,   // 53: controlplane.v1.ManagedDatabaseBackup.kind:type_name -> controlplane.v1.ManagedDatabaseBackupKind
+	174, // 54: controlplane.v1.EnsureDeployEnvironmentRequest.spec:type_name -> controlplane.v1.DeployEnvironmentSpec
+	175, // 55: controlplane.v1.EnsureDeployEnvironmentResponse.environment:type_name -> controlplane.v1.DeployEnvironment
+	182, // 56: controlplane.v1.CreateDeploymentRequest.tier:type_name -> controlplane.v1.DeployTier
+	183, // 57: controlplane.v1.CreateDeploymentRequest.spec:type_name -> google.protobuf.Struct
+	184, // 58: controlplane.v1.CreateDeploymentResponse.deployment:type_name -> controlplane.v1.Deployment
+	184, // 59: controlplane.v1.GetDeploymentResponse.deployment:type_name -> controlplane.v1.Deployment
+	182, // 60: controlplane.v1.ListDeploymentsRequest.tier:type_name -> controlplane.v1.DeployTier
+	185, // 61: controlplane.v1.ListDeploymentsRequest.observed_state:type_name -> controlplane.v1.DeployObservedState
+	184, // 62: controlplane.v1.ListDeploymentsResponse.deployments:type_name -> controlplane.v1.Deployment
+	183, // 63: controlplane.v1.UpdateDeploymentRequest.spec:type_name -> google.protobuf.Struct
+	184, // 64: controlplane.v1.UpdateDeploymentResponse.deployment:type_name -> controlplane.v1.Deployment
+	186, // 65: controlplane.v1.PromoteReleaseRequest.gates:type_name -> controlplane.v1.DeployGate
+	187, // 66: controlplane.v1.PromoteReleaseRequest.run:type_name -> controlplane.v1.DeployRun
+	176, // 67: controlplane.v1.PromoteReleaseResponse.promotion:type_name -> controlplane.v1.DeployPromotion
+	188, // 68: controlplane.v1.PromoteReleaseResponse.holds:type_name -> controlplane.v1.DeployHold
+	189, // 69: controlplane.v1.PromoteReleaseResponse.floors_raised:type_name -> controlplane.v1.DeployRollbackFloor
+	189, // 70: controlplane.v1.SetRollbackFloorResponse.floor:type_name -> controlplane.v1.DeployRollbackFloor
+	190, // 71: controlplane.v1.LiftRollbackFloorRequest.acknowledged:type_name -> controlplane.v1.DeployDeclarationRef
+	189, // 72: controlplane.v1.LiftRollbackFloorResponse.lifted:type_name -> controlplane.v1.DeployRollbackFloor
+	189, // 73: controlplane.v1.LiftRollbackFloorResponse.set:type_name -> controlplane.v1.DeployRollbackFloor
+	189, // 74: controlplane.v1.ListRollbackFloorsResponse.floors:type_name -> controlplane.v1.DeployRollbackFloor
+	179, // 75: controlplane.v1.RestartWorkloadResponse.requested_at:type_name -> google.protobuf.Timestamp
+	191, // 76: controlplane.v1.ScaleDeploymentRequest.run_state:type_name -> controlplane.v1.DeployRunState
+	184, // 77: controlplane.v1.ScaleDeploymentResponse.deployment:type_name -> controlplane.v1.Deployment
+	191, // 78: controlplane.v1.SetEnvironmentRunStateRequest.run_state:type_name -> controlplane.v1.DeployRunState
+	184, // 79: controlplane.v1.SetEnvironmentRunStateResponse.deployments:type_name -> controlplane.v1.Deployment
+	184, // 80: controlplane.v1.DeploymentStatus.deployment:type_name -> controlplane.v1.Deployment
+	192, // 81: controlplane.v1.DeploymentStatus.verdict:type_name -> controlplane.v1.DeployVerdict
+	179, // 82: controlplane.v1.DeploymentStatus.observed_at:type_name -> google.protobuf.Timestamp
+	184, // 83: controlplane.v1.GetDeploymentStatusResponse.deployment:type_name -> controlplane.v1.Deployment
+	176, // 84: controlplane.v1.GetDeploymentStatusResponse.current_promotion:type_name -> controlplane.v1.DeployPromotion
+	179, // 85: controlplane.v1.GetDeploymentStatusResponse.observed_at:type_name -> google.protobuf.Timestamp
+	192, // 86: controlplane.v1.GetDeploymentStatusResponse.verdict:type_name -> controlplane.v1.DeployVerdict
+	90,  // 87: controlplane.v1.GetDeploymentStatusResponse.deployments:type_name -> controlplane.v1.DeploymentStatus
+	192, // 88: controlplane.v1.GetDeploymentStatusResponse.environment_verdict:type_name -> controlplane.v1.DeployVerdict
+	193, // 89: controlplane.v1.GetDeploymentStatusResponse.reconcile_policy:type_name -> controlplane.v1.DeployReconcilePolicy
+	194, // 90: controlplane.v1.StreamDeploymentLogsRequest.stream:type_name -> controlplane.v1.DeployLogStream
+	195, // 91: controlplane.v1.StreamDeploymentLogsResponse.lines:type_name -> controlplane.v1.DeployLogLine
+	196, // 92: controlplane.v1.CutReleaseRequest.artifacts:type_name -> controlplane.v1.DeployArtifact
+	187, // 93: controlplane.v1.CutReleaseRequest.run:type_name -> controlplane.v1.DeployRun
+	197, // 94: controlplane.v1.CutReleaseRequest.provenance:type_name -> controlplane.v1.DeploySourceProvenance
+	183, // 95: controlplane.v1.CutReleaseRequest.snapshot_release:type_name -> google.protobuf.Struct
+	198, // 96: controlplane.v1.CutReleaseRequest.commits:type_name -> controlplane.v1.DeployCommitRange
+	199, // 97: controlplane.v1.CutReleaseRequest.migrations:type_name -> controlplane.v1.DeployMigrationManifest
+	200, // 98: controlplane.v1.CutReleaseRequest.code_source:type_name -> controlplane.v1.DeployCodeSource
+	199, // 99: controlplane.v1.RecordReleaseMigrationsRequest.migrations:type_name -> controlplane.v1.DeployMigrationManifest
+	201, // 100: controlplane.v1.RecordReleaseMigrationsResponse.release:type_name -> controlplane.v1.DeployRelease
+	201, // 101: controlplane.v1.CutReleaseResponse.release:type_name -> controlplane.v1.DeployRelease
+	178, // 102: controlplane.v1.CutReleaseResponse.code_sources:type_name -> controlplane.v1.DeployAppCodeSources
+	201, // 103: controlplane.v1.CompareDeployReleasesResponse.from:type_name -> controlplane.v1.DeployRelease
+	201, // 104: controlplane.v1.CompareDeployReleasesResponse.to:type_name -> controlplane.v1.DeployRelease
+	100, // 105: controlplane.v1.CompareDeployReleasesResponse.commits:type_name -> controlplane.v1.DeployCommitComparison
+	101, // 106: controlplane.v1.CompareDeployReleasesResponse.artifacts:type_name -> controlplane.v1.DeployArtifactChange
+	102, // 107: controlplane.v1.CompareDeployReleasesResponse.objects:type_name -> controlplane.v1.DeployObjectComparison
+	8,   // 108: controlplane.v1.DeployCommitComparison.state:type_name -> controlplane.v1.DeployCommitComparisonState
+	202, // 109: controlplane.v1.DeployCommitComparison.commits:type_name -> controlplane.v1.DeployCommit
+	9,   // 110: controlplane.v1.DeployArtifactChange.change:type_name -> controlplane.v1.DeployChangeKind
+	10,  // 111: controlplane.v1.DeployObjectComparison.state:type_name -> controlplane.v1.DeployObjectComparisonState
+	103, // 112: controlplane.v1.DeployObjectComparison.deltas:type_name -> controlplane.v1.DeployObjectDelta
+	9,   // 113: controlplane.v1.DeployObjectDelta.change:type_name -> controlplane.v1.DeployChangeKind
+	104, // 114: controlplane.v1.DeployObjectDelta.images:type_name -> controlplane.v1.DeployImageChange
+	105, // 115: controlplane.v1.DeployObjectDelta.parts:type_name -> controlplane.v1.DeployPartChange
+	9,   // 116: controlplane.v1.DeployPartChange.change:type_name -> controlplane.v1.DeployChangeKind
+	201, // 117: controlplane.v1.ListDeployReleasesResponse.releases:type_name -> controlplane.v1.DeployRelease
+	201, // 118: controlplane.v1.GetDeployReleaseResponse.release:type_name -> controlplane.v1.DeployRelease
+	203, // 119: controlplane.v1.ListDeployPromotionsRequest.kind:type_name -> controlplane.v1.DeployPromotionKind
+	176, // 120: controlplane.v1.ListDeployPromotionsResponse.promotions:type_name -> controlplane.v1.DeployPromotion
+	204, // 121: controlplane.v1.GetDeployRolloutResponse.rollout:type_name -> controlplane.v1.DeployRollout
+	186, // 122: controlplane.v1.RecordDeployGateRequest.gate:type_name -> controlplane.v1.DeployGate
+	186, // 123: controlplane.v1.RecordDeployGateResponse.gate:type_name -> controlplane.v1.DeployGate
+	186, // 124: controlplane.v1.ListDeployGatesResponse.gates:type_name -> controlplane.v1.DeployGate
+	187, // 125: controlplane.v1.GetDeployRunResponse.run:type_name -> controlplane.v1.DeployRun
+	201, // 126: controlplane.v1.GetDeployRunResponse.release:type_name -> controlplane.v1.DeployRelease
+	205, // 127: controlplane.v1.GetDeployRunResponse.stages:type_name -> controlplane.v1.DeployRunStage
+	179, // 128: controlplane.v1.ListDeployUsageRequest.start_time:type_name -> google.protobuf.Timestamp
+	179, // 129: controlplane.v1.ListDeployUsageRequest.end_time:type_name -> google.protobuf.Timestamp
+	206, // 130: controlplane.v1.ListDeployUsageRequest.resource_kind:type_name -> controlplane.v1.DeployResourceKind
+	207, // 131: controlplane.v1.ListDeployUsageResponse.rows:type_name -> controlplane.v1.DeployUsageRow
+	187, // 132: controlplane.v1.RecordDeployBundleRequest.run:type_name -> controlplane.v1.DeployRun
+	208, // 133: controlplane.v1.RecordDeployBundleResponse.bundle:type_name -> controlplane.v1.DeployBundle
+	183, // 134: controlplane.v1.GetWorkloadConfigResponse.objects:type_name -> google.protobuf.Struct
+	208, // 135: controlplane.v1.GetDeployBundleResponse.bundle:type_name -> controlplane.v1.DeployBundle
+	209, // 136: controlplane.v1.GetDeployBundleResponse.workloads:type_name -> controlplane.v1.DeclaredWorkload
+	208, // 137: controlplane.v1.ListDeployBundlesResponse.bundles:type_name -> controlplane.v1.DeployBundle
+	210, // 138: controlplane.v1.ListDeployConvergencesResponse.convergences:type_name -> controlplane.v1.DeployConvergence
+	187, // 139: controlplane.v1.OpenDeployAttemptRequest.run:type_name -> controlplane.v1.DeployRun
+	200, // 140: controlplane.v1.OpenDeployAttemptRequest.code_source:type_name -> controlplane.v1.DeployCodeSource
+	211, // 141: controlplane.v1.OpenDeployAttemptResponse.attempt:type_name -> controlplane.v1.DeployAttempt
+	178, // 142: controlplane.v1.OpenDeployAttemptResponse.code_sources:type_name -> controlplane.v1.DeployAppCodeSources
+	212, // 143: controlplane.v1.CloseDeployAttemptRequest.outcome:type_name -> controlplane.v1.DeployAttemptState
+	211, // 144: controlplane.v1.CloseDeployAttemptResponse.attempt:type_name -> controlplane.v1.DeployAttempt
+	211, // 145: controlplane.v1.ListDeployAttemptsResponse.attempts:type_name -> controlplane.v1.DeployAttempt
+	211, // 146: controlplane.v1.GetDeployAttemptResponse.attempt:type_name -> controlplane.v1.DeployAttempt
+	213, // 147: controlplane.v1.GetDeployLiveViewResponse.environments:type_name -> controlplane.v1.DeployLiveEnvironment
+	183, // 148: controlplane.v1.GetDeployEnvironmentShapeResponse.declared_shape:type_name -> google.protobuf.Struct
+	197, // 149: controlplane.v1.GetDeployEnvironmentShapeResponse.declared_by:type_name -> controlplane.v1.DeploySourceProvenance
+	179, // 150: controlplane.v1.GetDeployEnvironmentShapeResponse.declared_at:type_name -> google.protobuf.Timestamp
+	183, // 151: controlplane.v1.GetDeployProjectTopologyResponse.report:type_name -> google.protobuf.Struct
+	179, // 152: controlplane.v1.GetDeployProjectTopologyResponse.computed_at:type_name -> google.protobuf.Timestamp
+	214, // 153: controlplane.v1.PlanDeployResponse.plan:type_name -> controlplane.v1.DeployPlan
+	150, // 154: controlplane.v1.PlanDeployResponse.change_warnings:type_name -> controlplane.v1.DeployPlanChangeWarning
+	151, // 155: controlplane.v1.CheckDeployCapacityRequest.demand:type_name -> controlplane.v1.DeployCapacityDemand
+	11,  // 156: controlplane.v1.CheckDeployCapacityResponse.code:type_name -> controlplane.v1.DeployCapacityCode
+	188, // 157: controlplane.v1.CheckDeployCapacityResponse.holds:type_name -> controlplane.v1.DeployHold
+	215, // 158: controlplane.v1.ReportLocalSessionRequest.worktree:type_name -> controlplane.v1.DeployWorktree
+	197, // 159: controlplane.v1.ReportLocalSessionRequest.provenance:type_name -> controlplane.v1.DeploySourceProvenance
+	216, // 160: controlplane.v1.ReportLocalSessionResponse.session:type_name -> controlplane.v1.DeployLocalSession
+	157, // 161: controlplane.v1.MintLocalTelemetryTokenRequest.retention:type_name -> controlplane.v1.LocalTelemetryRetention
+	158, // 162: controlplane.v1.LocalTelemetryRetention.overrides:type_name -> controlplane.v1.LocalTelemetryRetentionOverride
+	179, // 163: controlplane.v1.MintLocalTelemetryTokenResponse.expires_at:type_name -> google.protobuf.Timestamp
+	159, // 164: controlplane.v1.MintLocalTelemetryTokenResponse.instance:type_name -> controlplane.v1.LocalTelemetryInstance
+	157, // 165: controlplane.v1.MintLocalTelemetryTokenResponse.retention:type_name -> controlplane.v1.LocalTelemetryRetention
+	162, // 166: controlplane.v1.ImportLedgerRequest.releases:type_name -> controlplane.v1.LedgerImportRelease
+	163, // 167: controlplane.v1.ImportLedgerRequest.environments:type_name -> controlplane.v1.LedgerImportEnvironment
+	164, // 168: controlplane.v1.ImportLedgerRequest.promotions:type_name -> controlplane.v1.LedgerImportPromotion
+	165, // 169: controlplane.v1.ImportLedgerRequest.bundles:type_name -> controlplane.v1.LedgerImportBundle
+	166, // 170: controlplane.v1.ImportLedgerRequest.applies:type_name -> controlplane.v1.LedgerImportApply
+	196, // 171: controlplane.v1.LedgerImportRelease.artifacts:type_name -> controlplane.v1.DeployArtifact
+	197, // 172: controlplane.v1.LedgerImportRelease.provenance:type_name -> controlplane.v1.DeploySourceProvenance
+	179, // 173: controlplane.v1.LedgerImportRelease.created_at:type_name -> google.protobuf.Timestamp
+	198, // 174: controlplane.v1.LedgerImportRelease.commits:type_name -> controlplane.v1.DeployCommitRange
+	177, // 175: controlplane.v1.LedgerImportEnvironment.kind:type_name -> controlplane.v1.DeployEnvironmentKind
+	179, // 176: controlplane.v1.LedgerImportEnvironment.deleted_at:type_name -> google.protobuf.Timestamp
+	171, // 177: controlplane.v1.LedgerImportPromotion.resolved_artifacts:type_name -> controlplane.v1.LedgerImportPromotion.ResolvedArtifactsEntry
+	172, // 178: controlplane.v1.LedgerImportPromotion.resolved_sources:type_name -> controlplane.v1.LedgerImportPromotion.ResolvedSourcesEntry
+	186, // 179: controlplane.v1.LedgerImportPromotion.gates:type_name -> controlplane.v1.DeployGate
+	179, // 180: controlplane.v1.LedgerImportPromotion.promoted_at:type_name -> google.protobuf.Timestamp
+	183, // 181: controlplane.v1.LedgerImportBundle.shape:type_name -> google.protobuf.Struct
+	197, // 182: controlplane.v1.LedgerImportBundle.provenance:type_name -> controlplane.v1.DeploySourceProvenance
+	179, // 183: controlplane.v1.LedgerImportBundle.created_at:type_name -> google.protobuf.Timestamp
+	167, // 184: controlplane.v1.LedgerImportApply.outcome:type_name -> controlplane.v1.LedgerImportApplyOutcome
+	179, // 185: controlplane.v1.LedgerImportApply.created_at:type_name -> google.protobuf.Timestamp
+	183, // 186: controlplane.v1.LedgerImportApplyOutcome.workloads:type_name -> google.protobuf.Struct
+	179, // 187: controlplane.v1.LedgerImportApplyOutcome.finished_at:type_name -> google.protobuf.Timestamp
+	183, // 188: controlplane.v1.ImportLedgerResponse.counts:type_name -> google.protobuf.Struct
+	217, // 189: controlplane.v1.GetDeployDriftResponse.drift:type_name -> controlplane.v1.DeployDrift
+	218, // 190: controlplane.v1.LedgerImportPromotion.ResolvedSourcesEntry.value:type_name -> controlplane.v1.DeploySource
+	14,  // 191: controlplane.v1.DeployService.ResolveHostedProject:input_type -> controlplane.v1.ResolveHostedProjectRequest
+	12,  // 192: controlplane.v1.DeployService.GetCapabilities:input_type -> controlplane.v1.GetDeployCapabilitiesRequest
+	16,  // 193: controlplane.v1.DeployService.GetTenant:input_type -> controlplane.v1.GetDeployTenantRequest
+	18,  // 194: controlplane.v1.DeployService.CreateTenant:input_type -> controlplane.v1.CreateDeployTenantRequest
+	20,  // 195: controlplane.v1.DeployService.CreateEnvironment:input_type -> controlplane.v1.CreateDeployEnvironmentRequest
+	22,  // 196: controlplane.v1.DeployService.GetEnvironment:input_type -> controlplane.v1.GetDeployEnvironmentRequest
+	24,  // 197: controlplane.v1.DeployService.ListEnvironments:input_type -> controlplane.v1.ListDeployEnvironmentsRequest
+	26,  // 198: controlplane.v1.DeployService.ListApps:input_type -> controlplane.v1.ListDeployAppsRequest
+	29,  // 199: controlplane.v1.DeployService.UpdateEnvironment:input_type -> controlplane.v1.UpdateDeployEnvironmentRequest
+	31,  // 200: controlplane.v1.DeployService.DeleteEnvironment:input_type -> controlplane.v1.DeleteDeployEnvironmentRequest
+	34,  // 201: controlplane.v1.DeployService.ListRetainedDatabases:input_type -> controlplane.v1.ListRetainedDatabasesRequest
+	36,  // 202: controlplane.v1.DeployService.DeleteRetainedDatabase:input_type -> controlplane.v1.DeleteRetainedDatabaseRequest
+	38,  // 203: controlplane.v1.DeployService.SetRetainedDatabaseRetention:input_type -> controlplane.v1.SetRetainedDatabaseRetentionRequest
+	51,  // 204: controlplane.v1.DeployService.GetManagedDatabase:input_type -> controlplane.v1.GetManagedDatabaseRequest
+	56,  // 205: controlplane.v1.DeployService.GetManagedKeyValueStore:input_type -> controlplane.v1.GetManagedKeyValueStoreRequest
+	45,  // 206: controlplane.v1.DeployService.BeginAppStepUp:input_type -> controlplane.v1.BeginAppStepUpRequest
+	47,  // 207: controlplane.v1.DeployService.CompleteAppStepUp:input_type -> controlplane.v1.CompleteAppStepUpRequest
+	41,  // 208: controlplane.v1.DeployService.ScheduleAppDeletion:input_type -> controlplane.v1.ScheduleAppDeletionRequest
+	43,  // 209: controlplane.v1.DeployService.CancelAppDeletion:input_type -> controlplane.v1.CancelAppDeletionRequest
+	49,  // 210: controlplane.v1.DeployService.GetAppDeletion:input_type -> controlplane.v1.GetAppDeletionRequest
+	61,  // 211: controlplane.v1.DeployService.EnsureEnvironment:input_type -> controlplane.v1.EnsureDeployEnvironmentRequest
+	63,  // 212: controlplane.v1.DeployService.CreateDeployment:input_type -> controlplane.v1.CreateDeploymentRequest
+	65,  // 213: controlplane.v1.DeployService.GetDeployment:input_type -> controlplane.v1.GetDeploymentRequest
+	67,  // 214: controlplane.v1.DeployService.ListDeployments:input_type -> controlplane.v1.ListDeploymentsRequest
+	69,  // 215: controlplane.v1.DeployService.UpdateDeployment:input_type -> controlplane.v1.UpdateDeploymentRequest
+	71,  // 216: controlplane.v1.DeployService.DeleteDeployment:input_type -> controlplane.v1.DeleteDeploymentRequest
+	73,  // 217: controlplane.v1.DeployService.Promote:input_type -> controlplane.v1.PromoteReleaseRequest
+	75,  // 218: controlplane.v1.DeployService.SetRollbackFloor:input_type -> controlplane.v1.SetRollbackFloorRequest
+	77,  // 219: controlplane.v1.DeployService.LiftRollbackFloor:input_type -> controlplane.v1.LiftRollbackFloorRequest
+	79,  // 220: controlplane.v1.DeployService.ListRollbackFloors:input_type -> controlplane.v1.ListRollbackFloorsRequest
+	83,  // 221: controlplane.v1.DeployService.Scale:input_type -> controlplane.v1.ScaleDeploymentRequest
+	85,  // 222: controlplane.v1.DeployService.SetEnvironmentRunState:input_type -> controlplane.v1.SetEnvironmentRunStateRequest
+	87,  // 223: controlplane.v1.DeployService.WakeEnvironment:input_type -> controlplane.v1.WakeEnvironmentRequest
+	81,  // 224: controlplane.v1.DeployService.RestartWorkload:input_type -> controlplane.v1.RestartWorkloadRequest
+	89,  // 225: controlplane.v1.DeployService.GetStatus:input_type -> controlplane.v1.GetDeploymentStatusRequest
+	92,  // 226: controlplane.v1.DeployService.StreamLogs:input_type -> controlplane.v1.StreamDeploymentLogsRequest
+	94,  // 227: controlplane.v1.DeployService.CutRelease:input_type -> controlplane.v1.CutReleaseRequest
+	95,  // 228: controlplane.v1.DeployService.RecordReleaseMigrations:input_type -> controlplane.v1.RecordReleaseMigrationsRequest
+	106, // 229: controlplane.v1.DeployService.ListReleases:input_type -> controlplane.v1.ListDeployReleasesRequest
+	108, // 230: controlplane.v1.DeployService.GetRelease:input_type -> controlplane.v1.GetDeployReleaseRequest
+	110, // 231: controlplane.v1.DeployService.ListPromotions:input_type -> controlplane.v1.ListDeployPromotionsRequest
+	98,  // 232: controlplane.v1.DeployService.CompareReleases:input_type -> controlplane.v1.CompareDeployReleasesRequest
+	112, // 233: controlplane.v1.DeployService.GetRollout:input_type -> controlplane.v1.GetDeployRolloutRequest
+	114, // 234: controlplane.v1.DeployService.RecordGate:input_type -> controlplane.v1.RecordDeployGateRequest
+	116, // 235: controlplane.v1.DeployService.ListGates:input_type -> controlplane.v1.ListDeployGatesRequest
+	118, // 236: controlplane.v1.DeployService.GetRun:input_type -> controlplane.v1.GetDeployRunRequest
+	120, // 237: controlplane.v1.DeployService.ListUsage:input_type -> controlplane.v1.ListDeployUsageRequest
+	122, // 238: controlplane.v1.DeployService.RecordBundle:input_type -> controlplane.v1.RecordDeployBundleRequest
+	126, // 239: controlplane.v1.DeployService.GetBundle:input_type -> controlplane.v1.GetDeployBundleRequest
+	128, // 240: controlplane.v1.DeployService.ListBundles:input_type -> controlplane.v1.ListDeployBundlesRequest
+	124, // 241: controlplane.v1.DeployService.GetWorkloadConfig:input_type -> controlplane.v1.GetWorkloadConfigRequest
+	130, // 242: controlplane.v1.DeployService.ListConvergences:input_type -> controlplane.v1.ListDeployConvergencesRequest
+	132, // 243: controlplane.v1.DeployService.OpenDeployAttempt:input_type -> controlplane.v1.OpenDeployAttemptRequest
+	134, // 244: controlplane.v1.DeployService.ReportDeployAttempt:input_type -> controlplane.v1.ReportDeployAttemptRequest
+	136, // 245: controlplane.v1.DeployService.CloseDeployAttempt:input_type -> controlplane.v1.CloseDeployAttemptRequest
+	138, // 246: controlplane.v1.DeployService.ListDeployAttempts:input_type -> controlplane.v1.ListDeployAttemptsRequest
+	140, // 247: controlplane.v1.DeployService.GetDeployAttempt:input_type -> controlplane.v1.GetDeployAttemptRequest
+	142, // 248: controlplane.v1.DeployService.GetLiveView:input_type -> controlplane.v1.GetDeployLiveViewRequest
+	144, // 249: controlplane.v1.DeployService.GetEnvironmentShape:input_type -> controlplane.v1.GetDeployEnvironmentShapeRequest
+	146, // 250: controlplane.v1.DeployService.GetProjectTopology:input_type -> controlplane.v1.GetDeployProjectTopologyRequest
+	148, // 251: controlplane.v1.DeployService.PlanDeploy:input_type -> controlplane.v1.PlanDeployRequest
+	152, // 252: controlplane.v1.DeployService.CheckDeployCapacity:input_type -> controlplane.v1.CheckDeployCapacityRequest
+	154, // 253: controlplane.v1.DeployService.ReportLocalSession:input_type -> controlplane.v1.ReportLocalSessionRequest
+	156, // 254: controlplane.v1.DeployService.MintLocalTelemetryToken:input_type -> controlplane.v1.MintLocalTelemetryTokenRequest
+	161, // 255: controlplane.v1.DeployService.ImportLedger:input_type -> controlplane.v1.ImportLedgerRequest
+	169, // 256: controlplane.v1.DeployService.GetDrift:input_type -> controlplane.v1.GetDeployDriftRequest
+	15,  // 257: controlplane.v1.DeployService.ResolveHostedProject:output_type -> controlplane.v1.ResolveHostedProjectResponse
+	13,  // 258: controlplane.v1.DeployService.GetCapabilities:output_type -> controlplane.v1.GetDeployCapabilitiesResponse
+	17,  // 259: controlplane.v1.DeployService.GetTenant:output_type -> controlplane.v1.GetDeployTenantResponse
+	19,  // 260: controlplane.v1.DeployService.CreateTenant:output_type -> controlplane.v1.CreateDeployTenantResponse
+	21,  // 261: controlplane.v1.DeployService.CreateEnvironment:output_type -> controlplane.v1.CreateDeployEnvironmentResponse
+	23,  // 262: controlplane.v1.DeployService.GetEnvironment:output_type -> controlplane.v1.GetDeployEnvironmentResponse
+	25,  // 263: controlplane.v1.DeployService.ListEnvironments:output_type -> controlplane.v1.ListDeployEnvironmentsResponse
+	27,  // 264: controlplane.v1.DeployService.ListApps:output_type -> controlplane.v1.ListDeployAppsResponse
+	30,  // 265: controlplane.v1.DeployService.UpdateEnvironment:output_type -> controlplane.v1.UpdateDeployEnvironmentResponse
+	32,  // 266: controlplane.v1.DeployService.DeleteEnvironment:output_type -> controlplane.v1.DeleteDeployEnvironmentResponse
+	35,  // 267: controlplane.v1.DeployService.ListRetainedDatabases:output_type -> controlplane.v1.ListRetainedDatabasesResponse
+	37,  // 268: controlplane.v1.DeployService.DeleteRetainedDatabase:output_type -> controlplane.v1.DeleteRetainedDatabaseResponse
+	39,  // 269: controlplane.v1.DeployService.SetRetainedDatabaseRetention:output_type -> controlplane.v1.SetRetainedDatabaseRetentionResponse
+	52,  // 270: controlplane.v1.DeployService.GetManagedDatabase:output_type -> controlplane.v1.GetManagedDatabaseResponse
+	57,  // 271: controlplane.v1.DeployService.GetManagedKeyValueStore:output_type -> controlplane.v1.GetManagedKeyValueStoreResponse
+	46,  // 272: controlplane.v1.DeployService.BeginAppStepUp:output_type -> controlplane.v1.BeginAppStepUpResponse
+	48,  // 273: controlplane.v1.DeployService.CompleteAppStepUp:output_type -> controlplane.v1.CompleteAppStepUpResponse
+	42,  // 274: controlplane.v1.DeployService.ScheduleAppDeletion:output_type -> controlplane.v1.ScheduleAppDeletionResponse
+	44,  // 275: controlplane.v1.DeployService.CancelAppDeletion:output_type -> controlplane.v1.CancelAppDeletionResponse
+	50,  // 276: controlplane.v1.DeployService.GetAppDeletion:output_type -> controlplane.v1.GetAppDeletionResponse
+	62,  // 277: controlplane.v1.DeployService.EnsureEnvironment:output_type -> controlplane.v1.EnsureDeployEnvironmentResponse
+	64,  // 278: controlplane.v1.DeployService.CreateDeployment:output_type -> controlplane.v1.CreateDeploymentResponse
+	66,  // 279: controlplane.v1.DeployService.GetDeployment:output_type -> controlplane.v1.GetDeploymentResponse
+	68,  // 280: controlplane.v1.DeployService.ListDeployments:output_type -> controlplane.v1.ListDeploymentsResponse
+	70,  // 281: controlplane.v1.DeployService.UpdateDeployment:output_type -> controlplane.v1.UpdateDeploymentResponse
+	72,  // 282: controlplane.v1.DeployService.DeleteDeployment:output_type -> controlplane.v1.DeleteDeploymentResponse
+	74,  // 283: controlplane.v1.DeployService.Promote:output_type -> controlplane.v1.PromoteReleaseResponse
+	76,  // 284: controlplane.v1.DeployService.SetRollbackFloor:output_type -> controlplane.v1.SetRollbackFloorResponse
+	78,  // 285: controlplane.v1.DeployService.LiftRollbackFloor:output_type -> controlplane.v1.LiftRollbackFloorResponse
+	80,  // 286: controlplane.v1.DeployService.ListRollbackFloors:output_type -> controlplane.v1.ListRollbackFloorsResponse
+	84,  // 287: controlplane.v1.DeployService.Scale:output_type -> controlplane.v1.ScaleDeploymentResponse
+	86,  // 288: controlplane.v1.DeployService.SetEnvironmentRunState:output_type -> controlplane.v1.SetEnvironmentRunStateResponse
+	88,  // 289: controlplane.v1.DeployService.WakeEnvironment:output_type -> controlplane.v1.WakeEnvironmentResponse
+	82,  // 290: controlplane.v1.DeployService.RestartWorkload:output_type -> controlplane.v1.RestartWorkloadResponse
+	91,  // 291: controlplane.v1.DeployService.GetStatus:output_type -> controlplane.v1.GetDeploymentStatusResponse
+	93,  // 292: controlplane.v1.DeployService.StreamLogs:output_type -> controlplane.v1.StreamDeploymentLogsResponse
+	97,  // 293: controlplane.v1.DeployService.CutRelease:output_type -> controlplane.v1.CutReleaseResponse
+	96,  // 294: controlplane.v1.DeployService.RecordReleaseMigrations:output_type -> controlplane.v1.RecordReleaseMigrationsResponse
+	107, // 295: controlplane.v1.DeployService.ListReleases:output_type -> controlplane.v1.ListDeployReleasesResponse
+	109, // 296: controlplane.v1.DeployService.GetRelease:output_type -> controlplane.v1.GetDeployReleaseResponse
+	111, // 297: controlplane.v1.DeployService.ListPromotions:output_type -> controlplane.v1.ListDeployPromotionsResponse
+	99,  // 298: controlplane.v1.DeployService.CompareReleases:output_type -> controlplane.v1.CompareDeployReleasesResponse
+	113, // 299: controlplane.v1.DeployService.GetRollout:output_type -> controlplane.v1.GetDeployRolloutResponse
+	115, // 300: controlplane.v1.DeployService.RecordGate:output_type -> controlplane.v1.RecordDeployGateResponse
+	117, // 301: controlplane.v1.DeployService.ListGates:output_type -> controlplane.v1.ListDeployGatesResponse
+	119, // 302: controlplane.v1.DeployService.GetRun:output_type -> controlplane.v1.GetDeployRunResponse
+	121, // 303: controlplane.v1.DeployService.ListUsage:output_type -> controlplane.v1.ListDeployUsageResponse
+	123, // 304: controlplane.v1.DeployService.RecordBundle:output_type -> controlplane.v1.RecordDeployBundleResponse
+	127, // 305: controlplane.v1.DeployService.GetBundle:output_type -> controlplane.v1.GetDeployBundleResponse
+	129, // 306: controlplane.v1.DeployService.ListBundles:output_type -> controlplane.v1.ListDeployBundlesResponse
+	125, // 307: controlplane.v1.DeployService.GetWorkloadConfig:output_type -> controlplane.v1.GetWorkloadConfigResponse
+	131, // 308: controlplane.v1.DeployService.ListConvergences:output_type -> controlplane.v1.ListDeployConvergencesResponse
+	133, // 309: controlplane.v1.DeployService.OpenDeployAttempt:output_type -> controlplane.v1.OpenDeployAttemptResponse
+	135, // 310: controlplane.v1.DeployService.ReportDeployAttempt:output_type -> controlplane.v1.ReportDeployAttemptResponse
+	137, // 311: controlplane.v1.DeployService.CloseDeployAttempt:output_type -> controlplane.v1.CloseDeployAttemptResponse
+	139, // 312: controlplane.v1.DeployService.ListDeployAttempts:output_type -> controlplane.v1.ListDeployAttemptsResponse
+	141, // 313: controlplane.v1.DeployService.GetDeployAttempt:output_type -> controlplane.v1.GetDeployAttemptResponse
+	143, // 314: controlplane.v1.DeployService.GetLiveView:output_type -> controlplane.v1.GetDeployLiveViewResponse
+	145, // 315: controlplane.v1.DeployService.GetEnvironmentShape:output_type -> controlplane.v1.GetDeployEnvironmentShapeResponse
+	147, // 316: controlplane.v1.DeployService.GetProjectTopology:output_type -> controlplane.v1.GetDeployProjectTopologyResponse
+	149, // 317: controlplane.v1.DeployService.PlanDeploy:output_type -> controlplane.v1.PlanDeployResponse
+	153, // 318: controlplane.v1.DeployService.CheckDeployCapacity:output_type -> controlplane.v1.CheckDeployCapacityResponse
+	155, // 319: controlplane.v1.DeployService.ReportLocalSession:output_type -> controlplane.v1.ReportLocalSessionResponse
+	160, // 320: controlplane.v1.DeployService.MintLocalTelemetryToken:output_type -> controlplane.v1.MintLocalTelemetryTokenResponse
+	168, // 321: controlplane.v1.DeployService.ImportLedger:output_type -> controlplane.v1.ImportLedgerResponse
+	170, // 322: controlplane.v1.DeployService.GetDrift:output_type -> controlplane.v1.GetDeployDriftResponse
+	257, // [257:323] is the sub-list for method output_type
+	191, // [191:257] is the sub-list for method input_type
+	191, // [191:191] is the sub-list for extension type_name
+	191, // [191:191] is the sub-list for extension extendee
+	0,   // [0:191] is the sub-list for field type_name
 }
 
 func init() { file_services_deploy_v1_deploy_proto_init() }
@@ -14389,70 +14606,71 @@ func file_services_deploy_v1_deploy_proto_init() {
 	file_services_deploy_v1_deploy_proto_msgTypes[37].OneofWrappers = []any{}
 	file_services_deploy_v1_deploy_proto_msgTypes[39].OneofWrappers = []any{}
 	file_services_deploy_v1_deploy_proto_msgTypes[41].OneofWrappers = []any{}
-	file_services_deploy_v1_deploy_proto_msgTypes[43].OneofWrappers = []any{}
-	file_services_deploy_v1_deploy_proto_msgTypes[45].OneofWrappers = []any{}
-	file_services_deploy_v1_deploy_proto_msgTypes[48].OneofWrappers = []any{}
-	file_services_deploy_v1_deploy_proto_msgTypes[50].OneofWrappers = []any{}
-	file_services_deploy_v1_deploy_proto_msgTypes[52].OneofWrappers = []any{}
-	file_services_deploy_v1_deploy_proto_msgTypes[54].OneofWrappers = []any{}
-	file_services_deploy_v1_deploy_proto_msgTypes[56].OneofWrappers = []any{}
-	file_services_deploy_v1_deploy_proto_msgTypes[58].OneofWrappers = []any{}
-	file_services_deploy_v1_deploy_proto_msgTypes[60].OneofWrappers = []any{
+	file_services_deploy_v1_deploy_proto_msgTypes[42].OneofWrappers = []any{}
+	file_services_deploy_v1_deploy_proto_msgTypes[44].OneofWrappers = []any{}
+	file_services_deploy_v1_deploy_proto_msgTypes[46].OneofWrappers = []any{}
+	file_services_deploy_v1_deploy_proto_msgTypes[49].OneofWrappers = []any{}
+	file_services_deploy_v1_deploy_proto_msgTypes[51].OneofWrappers = []any{}
+	file_services_deploy_v1_deploy_proto_msgTypes[53].OneofWrappers = []any{}
+	file_services_deploy_v1_deploy_proto_msgTypes[55].OneofWrappers = []any{}
+	file_services_deploy_v1_deploy_proto_msgTypes[57].OneofWrappers = []any{}
+	file_services_deploy_v1_deploy_proto_msgTypes[59].OneofWrappers = []any{}
+	file_services_deploy_v1_deploy_proto_msgTypes[61].OneofWrappers = []any{
 		(*PromoteReleaseRequest_ExpectedCurrentPromotionId)(nil),
 		(*PromoteReleaseRequest_ExpectUnbound)(nil),
 	}
-	file_services_deploy_v1_deploy_proto_msgTypes[62].OneofWrappers = []any{
+	file_services_deploy_v1_deploy_proto_msgTypes[63].OneofWrappers = []any{
 		(*SetRollbackFloorRequest_Version)(nil),
 		(*SetRollbackFloorRequest_Current)(nil),
 		(*SetRollbackFloorRequest_ExpectedCurrentPromotionId)(nil),
 		(*SetRollbackFloorRequest_ExpectUnbound)(nil),
 	}
-	file_services_deploy_v1_deploy_proto_msgTypes[64].OneofWrappers = []any{}
-	file_services_deploy_v1_deploy_proto_msgTypes[66].OneofWrappers = []any{}
-	file_services_deploy_v1_deploy_proto_msgTypes[68].OneofWrappers = []any{}
-	file_services_deploy_v1_deploy_proto_msgTypes[70].OneofWrappers = []any{}
-	file_services_deploy_v1_deploy_proto_msgTypes[72].OneofWrappers = []any{}
-	file_services_deploy_v1_deploy_proto_msgTypes[74].OneofWrappers = []any{}
-	file_services_deploy_v1_deploy_proto_msgTypes[76].OneofWrappers = []any{}
-	file_services_deploy_v1_deploy_proto_msgTypes[81].OneofWrappers = []any{}
+	file_services_deploy_v1_deploy_proto_msgTypes[65].OneofWrappers = []any{}
+	file_services_deploy_v1_deploy_proto_msgTypes[67].OneofWrappers = []any{}
+	file_services_deploy_v1_deploy_proto_msgTypes[69].OneofWrappers = []any{}
+	file_services_deploy_v1_deploy_proto_msgTypes[71].OneofWrappers = []any{}
+	file_services_deploy_v1_deploy_proto_msgTypes[73].OneofWrappers = []any{}
+	file_services_deploy_v1_deploy_proto_msgTypes[75].OneofWrappers = []any{}
+	file_services_deploy_v1_deploy_proto_msgTypes[77].OneofWrappers = []any{}
 	file_services_deploy_v1_deploy_proto_msgTypes[82].OneofWrappers = []any{}
-	file_services_deploy_v1_deploy_proto_msgTypes[85].OneofWrappers = []any{}
-	file_services_deploy_v1_deploy_proto_msgTypes[93].OneofWrappers = []any{}
-	file_services_deploy_v1_deploy_proto_msgTypes[95].OneofWrappers = []any{}
-	file_services_deploy_v1_deploy_proto_msgTypes[97].OneofWrappers = []any{}
-	file_services_deploy_v1_deploy_proto_msgTypes[99].OneofWrappers = []any{}
-	file_services_deploy_v1_deploy_proto_msgTypes[101].OneofWrappers = []any{}
-	file_services_deploy_v1_deploy_proto_msgTypes[103].OneofWrappers = []any{}
-	file_services_deploy_v1_deploy_proto_msgTypes[105].OneofWrappers = []any{}
-	file_services_deploy_v1_deploy_proto_msgTypes[107].OneofWrappers = []any{}
-	file_services_deploy_v1_deploy_proto_msgTypes[109].OneofWrappers = []any{}
-	file_services_deploy_v1_deploy_proto_msgTypes[111].OneofWrappers = []any{}
-	file_services_deploy_v1_deploy_proto_msgTypes[113].OneofWrappers = []any{}
-	file_services_deploy_v1_deploy_proto_msgTypes[115].OneofWrappers = []any{}
-	file_services_deploy_v1_deploy_proto_msgTypes[117].OneofWrappers = []any{}
-	file_services_deploy_v1_deploy_proto_msgTypes[119].OneofWrappers = []any{}
-	file_services_deploy_v1_deploy_proto_msgTypes[121].OneofWrappers = []any{}
-	file_services_deploy_v1_deploy_proto_msgTypes[123].OneofWrappers = []any{}
-	file_services_deploy_v1_deploy_proto_msgTypes[125].OneofWrappers = []any{}
-	file_services_deploy_v1_deploy_proto_msgTypes[127].OneofWrappers = []any{}
-	file_services_deploy_v1_deploy_proto_msgTypes[129].OneofWrappers = []any{}
-	file_services_deploy_v1_deploy_proto_msgTypes[131].OneofWrappers = []any{}
-	file_services_deploy_v1_deploy_proto_msgTypes[133].OneofWrappers = []any{}
-	file_services_deploy_v1_deploy_proto_msgTypes[135].OneofWrappers = []any{}
-	file_services_deploy_v1_deploy_proto_msgTypes[139].OneofWrappers = []any{}
-	file_services_deploy_v1_deploy_proto_msgTypes[141].OneofWrappers = []any{}
-	file_services_deploy_v1_deploy_proto_msgTypes[143].OneofWrappers = []any{}
+	file_services_deploy_v1_deploy_proto_msgTypes[83].OneofWrappers = []any{}
+	file_services_deploy_v1_deploy_proto_msgTypes[86].OneofWrappers = []any{}
+	file_services_deploy_v1_deploy_proto_msgTypes[94].OneofWrappers = []any{}
+	file_services_deploy_v1_deploy_proto_msgTypes[96].OneofWrappers = []any{}
+	file_services_deploy_v1_deploy_proto_msgTypes[98].OneofWrappers = []any{}
+	file_services_deploy_v1_deploy_proto_msgTypes[100].OneofWrappers = []any{}
+	file_services_deploy_v1_deploy_proto_msgTypes[102].OneofWrappers = []any{}
+	file_services_deploy_v1_deploy_proto_msgTypes[104].OneofWrappers = []any{}
+	file_services_deploy_v1_deploy_proto_msgTypes[106].OneofWrappers = []any{}
+	file_services_deploy_v1_deploy_proto_msgTypes[108].OneofWrappers = []any{}
+	file_services_deploy_v1_deploy_proto_msgTypes[110].OneofWrappers = []any{}
+	file_services_deploy_v1_deploy_proto_msgTypes[112].OneofWrappers = []any{}
+	file_services_deploy_v1_deploy_proto_msgTypes[114].OneofWrappers = []any{}
+	file_services_deploy_v1_deploy_proto_msgTypes[116].OneofWrappers = []any{}
+	file_services_deploy_v1_deploy_proto_msgTypes[118].OneofWrappers = []any{}
+	file_services_deploy_v1_deploy_proto_msgTypes[120].OneofWrappers = []any{}
+	file_services_deploy_v1_deploy_proto_msgTypes[122].OneofWrappers = []any{}
+	file_services_deploy_v1_deploy_proto_msgTypes[124].OneofWrappers = []any{}
+	file_services_deploy_v1_deploy_proto_msgTypes[126].OneofWrappers = []any{}
+	file_services_deploy_v1_deploy_proto_msgTypes[128].OneofWrappers = []any{}
+	file_services_deploy_v1_deploy_proto_msgTypes[130].OneofWrappers = []any{}
+	file_services_deploy_v1_deploy_proto_msgTypes[132].OneofWrappers = []any{}
+	file_services_deploy_v1_deploy_proto_msgTypes[134].OneofWrappers = []any{}
+	file_services_deploy_v1_deploy_proto_msgTypes[136].OneofWrappers = []any{}
+	file_services_deploy_v1_deploy_proto_msgTypes[140].OneofWrappers = []any{}
+	file_services_deploy_v1_deploy_proto_msgTypes[142].OneofWrappers = []any{}
 	file_services_deploy_v1_deploy_proto_msgTypes[144].OneofWrappers = []any{}
-	file_services_deploy_v1_deploy_proto_msgTypes[147].OneofWrappers = []any{}
+	file_services_deploy_v1_deploy_proto_msgTypes[145].OneofWrappers = []any{}
 	file_services_deploy_v1_deploy_proto_msgTypes[148].OneofWrappers = []any{}
-	file_services_deploy_v1_deploy_proto_msgTypes[156].OneofWrappers = []any{}
+	file_services_deploy_v1_deploy_proto_msgTypes[149].OneofWrappers = []any{}
+	file_services_deploy_v1_deploy_proto_msgTypes[157].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_services_deploy_v1_deploy_proto_rawDesc), len(file_services_deploy_v1_deploy_proto_rawDesc)),
-			NumEnums:      11,
-			NumMessages:   160,
+			NumEnums:      12,
+			NumMessages:   161,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

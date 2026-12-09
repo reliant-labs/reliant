@@ -49,6 +49,7 @@ import {
 } from "@/gen/controlplane/controlplane/v1/deploy_pb";
 import {
   DeployService,
+  RetainedResourceKind,
   type DeploymentStatus,
   type GetDeploymentStatusResponse,
 } from "@/gen/controlplane/services/deploy/v1/deploy_pb";
@@ -513,6 +514,13 @@ export interface RetainedDatabase {
   /** Provisioned storage across all instances, in GiB. */
   storageGib: number;
   retainedAt?: string;
+  /**
+   * What was kept: a managed database, or a durable managed key-value store
+   * (its volume and credential; `databaseName` is then the store's name). A
+   * server that predates key-value stores does not say, and keeps databases
+   * only. Absent reads as a database.
+   */
+  kind?: "database" | "key_value_store";
 }
 
 /** Every retained database of the org (`orgId`, null for none), across its apps. */
@@ -528,6 +536,7 @@ export async function listRetainedDatabases(transport: Transport, orgId: string 
       databaseName: row.databaseName,
       storageGib: Number(row.storageGib),
       retainedAt: toISO(row.retainedAt),
+      kind: row.resourceKind === RetainedResourceKind.KEY_VALUE_STORE ? ("key_value_store" as const) : ("database" as const),
     }));
 }
 
