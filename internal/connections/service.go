@@ -94,6 +94,9 @@ type Integration struct {
 	ConnectsThrough string
 	// RequiredScopes are the scopes it needs on ConnectsThrough's grant.
 	RequiredScopes []string
+	// RequiresAllowedHosts is true when a pasted-credential connection must
+	// name the hosts its credential may be sent to (CreateAPIKeyParams.AllowedHosts).
+	RequiresAllowedHosts bool
 }
 
 // ListIntegrations returns every integration that declares auth, with each
@@ -104,7 +107,7 @@ type Integration struct {
 func (s *Service) ListIntegrations() []Integration {
 	var out []Integration
 	for _, p := range s.providers.List() {
-		in := Integration{ID: p.ID, DisplayName: p.DisplayName, Params: p.spec.GetConnectionParams()}
+		in := Integration{ID: p.ID, DisplayName: p.DisplayName, Params: p.spec.GetConnectionParams(), RequiresAllowedHosts: p.RequiresAllowedHosts()}
 		for _, a := range p.spec.GetAuth() {
 			in.Methods = append(in.Methods, p.methodStatus(manifest.AuthKind(a), s.delegated))
 		}
@@ -205,6 +208,10 @@ type CreateAPIKeyParams struct {
 	// OrgID, when set, makes it a connection of that organization, which
 	// UserID must be an owner or admin of (org.go); "" is UserID's own.
 	OrgID string
+	// AllowedHosts are the hosts the credential may be sent to. Required
+	// (and normalized, see hostlist) for an integration that requires them,
+	// refused for any other.
+	AllowedHosts []string
 }
 
 // CreateAPIKey saves an api_key or basic connection for a catalog integration
@@ -222,11 +229,19 @@ func (s *Service) CreateAPIKey(ctx context.Context, p CreateAPIKeyParams) (*core
 	if err != nil {
 		return nil, err
 	}
+	hosts, err := prov.checkAllowedHosts(p.AllowedHosts)
+	if err != nil {
+		return nil, err
+	}
 
 	id := uuidConnID()
 	conn := &core.Connection{
 		ID: id, OwnerKind: core.ConnectionOwnerUser, UserID: p.UserID, IntegrationID: p.IntegrationID,
 		Name: name, Status: core.ConnectionStatusActive, Scopes: []string{}, Params: params,
+		AccessMode: core.ConnectionAccessOwner,
+	}
+	if hosts != nil {
+		conn.AllowedHosts, conn.AccessMode = hosts, core.ConnectionAccessGrants
 	}
 	if p.OrgID != "" {
 		if !s.orgConnections {

@@ -1,0 +1,414 @@
+// Copyright (c) 2025 Reliant Labs
+
+package connections_test
+
+import (
+	"context"
+	"net/http"
+	"net/url"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+	"go.opentelemetry.io/otel"
+	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
+	"go.opentelemetry.io/otel/sdk/metric/metricdata"
+
+	"github.com/reliant-labs/reliant/internal/connections"
+	"github.com/reliant-labs/reliant/internal/db/core"
+	ormstore "github.com/reliant-labs/reliant/internal/store"
+)
+
+// pinnedSvc is an any-host integration that requires allowed hosts, like the
+// catalog's generic http one.
+const pinnedSvc = `
+id: pinsvc
+version: 1
+display_name: Pinned Svc
+connection:
+  allow_any_public_host: true
+  requires_allowed_hosts: true
+  auth_optional: true
+  auth:
+    - api_key: {}
+    - basic: {}
+actions:
+  - id: request
+    placement: server
+    params: { type: object, properties: { url: { type: string } } }
+    request: { method: GET, url: "{{ params.url }}" }
+`
+
+const secretCanary = "pinned-key-canary-7731"
+
+func pinnedEnv(t *testing.T) *env {
+	t.Helper()
+	e := newEnv(t)
+	providers, err := connections.ProvidersFromCatalog(testManifests(t, pinnedSvc), connections.OAuthClientsFromEnv(oauthEnv(nil)))
+	require.NoError(t, err)
+	e.providers = providers
+	e.tokens = connections.NewTokenSource(e.store, e.vault, providers, redirectingDoer{target: e.gh.srv})
+	e.svc = connections.NewService(e.store, e.vault, providers, e.tokens, e.broker, redirectingDoer{target: e.gh.srv})
+	e.resolver = connections.NewResolver(connections.ResolverDeps{Owners: connections.NewOwners(e.repo.ORM()), Runs: ormstore.NewWorkflowExtStore(e.repo.ORM()), Store: e.store, Tokens: e.tokens})
+	return e
+}
+
+func (e *env) createPinned(userID, name string, hosts ...string) (*core.Connection, error) {
+	return e.svc.CreateAPIKey(context.Background(), connections.CreateAPIKeyParams{
+		UserID: userID, IntegrationID: "pinsvc", Name: name, Kind: connections.APIKeyKindAPIKey,
+		Fields: map[string]string{"api_key": secretCanary}, AllowedHosts: hosts,
+	})
+}
+
+func (e *env) resolvePinned(userID, connID string) (*connections.Resolved, error) {
+	return e.resolver.ForCall(context.Background(), serverCall(e.newRun(userID)), connections.Ref{ConnectionID: connID})
+}
+
+func mustReq(t *testing.T, rawURL string) *http.Request {
+	t.Helper()
+	req, err := http.NewRequest(http.MethodGet, rawURL, nil)
+	require.NoError(t, err)
+	return req
+}
+
+func TestCreateAPIKey_RequiredHostsAreNormalizedAndSwitchOnGrants(t *testing.T) {
+	e := pinnedEnv(t)
+	conn, err := e.createPinned("alice", "pinned", "API.Example.COM.", "b.example.com", "api.example.com")
+	require.NoError(t, err)
+	assert.Equal(t, []string{"api.example.com", "b.example.com"}, conn.AllowedHosts)
+	assert.Equal(t, core.ConnectionAccessGrants, conn.AccessMode)
+
+	got, err := e.svc.Get(context.Background(), "alice", conn.ID)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"api.example.com", "b.example.com"}, got.AllowedHosts, "reads return the hosts")
+	assert.Equal(t, core.ConnectionAccessGrants, got.AccessMode)
+}
+
+func TestCreateAPIKey_RequiredHostsAreRequiredAndValidated(t *testing.T) {
+	e := pinnedEnv(t)
+	for name, hosts := range map[string][]string{
+		"none":         nil,
+		"empty":        {},
+		"ip":           {"127.0.0.1"},
+		"wildcard":     {"*.example.com"},
+		"port":         {"api.example.com:8443"},
+		"scheme":       {"https://api.example.com"},
+		"public sufx":  {"com"},
+		"single label": {"intranet"},
+		"too many":     manyHosts(21),
+		"a secret":     {secretCanary},
+	} {
+		_, err := e.createPinned("alice", "n", hosts...)
+		require.Error(t, err, name)
+		assert.Equal(t, connections.CodeInvalidArgument, connections.CodeOf(err), name)
+		assert.NotContains(t, err.Error(), secretCanary, name)
+	}
+	assert.Equal(t, 0, e.count(`SELECT count(*) FROM connections`), "nothing was stored")
+}
+
+func manyHosts(n int) []string {
+	out := make([]string, n)
+	for i := range out {
+		out[i] = "h" + strings.Repeat("a", i+1) + ".example.com"
+	}
+	return out
+}
+
+func TestCreateAPIKey_HostsRefusedWhereTheCatalogNamesThem(t *testing.T) {
+	e := pinnedEnv(t)
+	_, err := e.svc.CreateAPIKey(context.Background(), connections.CreateAPIKeyParams{
+		UserID: "alice", IntegrationID: "github", Name: "gh", Kind: connections.APIKeyKindAPIKey,
+		Fields: map[string]string{"api_key": "k"}, AllowedHosts: []string{"api.example.com"},
+	})
+	require.Error(t, err)
+	assert.Equal(t, connections.CodeInvalidArgument, connections.CodeOf(err))
+
+	// An integration that does not require hosts still creates without them,
+	// as owner-mode with no list.
+	conn, err := e.svc.CreateAPIKey(context.Background(), connections.CreateAPIKeyParams{
+		UserID: "alice", IntegrationID: "github", Name: "gh", Kind: connections.APIKeyKindAPIKey, Fields: map[string]string{"api_key": "k"},
+	})
+	require.NoError(t, err)
+	assert.Nil(t, conn.AllowedHosts)
+	assert.Equal(t, core.ConnectionAccessOwner, conn.AccessMode)
+}
+
+func TestCreateAPIKey_BasicAndOrgConnectionsCanBePinned(t *testing.T) {
+	e := pinnedEnv(t)
+	e.svc.WithOrgConnections(true)
+	ctx := asIn(acme)
+
+	org, err := e.svc.CreateAPIKey(ctx, connections.CreateAPIKeyParams{
+		UserID: "ada", OrgID: "org-1", IntegrationID: "pinsvc", Name: "org pinned", Kind: connections.APIKeyKindAPIKey,
+		Fields: map[string]string{"api_key": secretCanary}, AllowedHosts: []string{"api.example.com"},
+	})
+	require.NoError(t, err)
+	assert.Equal(t, core.OrgConnectionOwner("org-1"), org.Owner())
+	assert.Equal(t, []string{"api.example.com"}, org.AllowedHosts)
+	assert.Equal(t, core.ConnectionAccessGrants, org.AccessMode)
+
+	_, err = e.svc.CreateAPIKey(ctx, connections.CreateAPIKeyParams{
+		UserID: "ada", OrgID: "org-1", IntegrationID: "pinsvc", Name: "org unpinned", Kind: connections.APIKeyKindAPIKey,
+		Fields: map[string]string{"api_key": secretCanary},
+	})
+	require.Equal(t, connections.CodeInvalidArgument, connections.CodeOf(err), "an org connection needs hosts too")
+
+	basic, err := e.svc.CreateAPIKey(context.Background(), connections.CreateAPIKeyParams{
+		UserID: "alice", IntegrationID: "pinsvc", Name: "basic", Kind: connections.APIKeyKindBasic,
+		Fields: map[string]string{"username": "u", "password": "p"}, AllowedHosts: []string{"api.example.com"},
+	})
+	require.NoError(t, err)
+	assert.Equal(t, []string{"api.example.com"}, basic.AllowedHosts)
+}
+
+func TestListIntegrations_ExposesRequiresAllowedHosts(t *testing.T) {
+	e := pinnedEnv(t)
+	got := map[string]bool{}
+	for _, in := range e.svc.ListIntegrations() {
+		got[in.ID] = in.RequiresAllowedHosts
+	}
+	assert.True(t, got["pinsvc"])
+	assert.False(t, got["github"])
+}
+
+// The host list and mode are the ones the connection was created with, however
+// the connection is later changed through the service.
+func TestPinnedConnection_HostsSurviveRenameAndDefault(t *testing.T) {
+	e := pinnedEnv(t)
+	ctx := context.Background()
+	conn, err := e.createPinned("alice", "pinned", "api.example.com")
+	require.NoError(t, err)
+	_, err = e.svc.Rename(ctx, "alice", conn.ID, "renamed")
+	require.NoError(t, err)
+	_, err = e.svc.SetDefault(ctx, "alice", conn.ID)
+	require.NoError(t, err)
+	got, err := e.svc.Get(ctx, "alice", conn.ID)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"api.example.com"}, got.AllowedHosts)
+	assert.Equal(t, core.ConnectionAccessGrants, got.AccessMode)
+}
+
+func TestApply_PinnedConnectionRefusesEveryOtherDestination(t *testing.T) {
+	e := pinnedEnv(t)
+	conn, err := e.createPinned("alice", "Attio", "api.example.com")
+	require.NoError(t, err)
+	got, err := e.resolvePinned("alice", conn.ID)
+	require.NoError(t, err)
+
+	allowed := []string{
+		"https://api.example.com/v2/x",
+		"https://API.Example.com/v2/x",
+		"https://api.example.com:443/v2/x",
+		"https://api.example.com./v2/x",
+	}
+	for _, raw := range allowed {
+		req := mustReq(t, raw)
+		require.NoError(t, got.Apply(req), raw)
+		assert.Equal(t, "Bearer "+secretCanary, req.Header.Get("Authorization"), raw)
+	}
+
+	refused := map[string]string{
+		"other host":       "https://api.evil.example.net/x",
+		"subdomain":        "https://x.api.example.com/x",
+		"parent":           "https://example.com/x",
+		"suffix trick":     "https://api.example.com.evil.example.net/x",
+		"other port":       "https://api.example.com:8443/x",
+		"http":             "http://api.example.com/x",
+		"userinfo":         "https://user:pw@api.example.com/x",
+		"userinfo at evil": "https://api.example.com@evil.example.net/x",
+		"ip":               "https://203.0.113.9/x",
+		"ipv6":             "https://[2001:db8::1]/x",
+		"ipv6 zone":        "https://[fe80::1%25eth0]/x",
+		"percent dot":      "https://api%2eexample.com/x",
+		"cyrillic":         "https://аpi.example.com/x",
+		"punycode lookalk": "https://xn--pi-7cd.example.com/x",
+	}
+	for name, raw := range refused {
+		u, perr := url.Parse(raw)
+		if perr != nil {
+			continue // the transport could not send it either
+		}
+		req := &http.Request{Method: http.MethodGet, URL: u, Header: http.Header{}}
+		err := got.Apply(req)
+		require.Error(t, err, name)
+		assert.Empty(t, req.Header.Get("Authorization"), "%s: no credential was written", name)
+		assert.NotContains(t, err.Error(), secretCanary, name)
+	}
+}
+
+func TestApply_HostHeaderMustMatchTheURL(t *testing.T) {
+	e := pinnedEnv(t)
+	conn, err := e.createPinned("alice", "pinned", "api.example.com")
+	require.NoError(t, err)
+	got, err := e.resolvePinned("alice", conn.ID)
+	require.NoError(t, err)
+
+	req := mustReq(t, "https://api.example.com/x")
+	req.Host = "evil.example.net"
+	require.Error(t, got.Apply(req))
+	assert.Empty(t, req.Header.Get("Authorization"))
+
+	req = mustReq(t, "https://api.example.com/x")
+	req.Host = "API.example.com"
+	require.NoError(t, got.Apply(req), "the same host in another case is the same host")
+}
+
+func TestApply_RefusalIsTypedAndValueFree(t *testing.T) {
+	e := pinnedEnv(t)
+	conn, err := e.createPinned("alice", "Attio", "api.example.com", "b.example.com")
+	require.NoError(t, err)
+	got, err := e.resolvePinned("alice", conn.ID)
+	require.NoError(t, err)
+
+	err = got.Apply(mustReq(t, "https://api.evil.example.net:8443/p?q=1"))
+	var refused *connections.HostRefusedError
+	require.ErrorAs(t, err, &refused)
+	assert.Equal(t, conn.ID, refused.ConnectionID)
+	assert.Equal(t, "api.evil.example.net", refused.Host, "the host only: no port, path or query")
+	assert.Equal(t, `connection "Attio" may only be sent to api.example.com, b.example.com; refused api.evil.example.net`, err.Error())
+	assert.Equal(t, connections.CodeFailedPrecondition, connections.CodeOf(err))
+	var ce *connections.Error
+	require.ErrorAs(t, err, &ce)
+	assert.Equal(t, core.ConnectionReasonHostNotAllowed, ce.Reason)
+	assert.NotContains(t, err.Error(), secretCanary)
+
+	// A raw-Unicode URL host is never matched; the message says how it is spelled.
+	u := &url.URL{Scheme: "https", Host: "bücher.example"}
+	err = got.Apply(&http.Request{URL: u, Header: http.Header{}})
+	require.ErrorAs(t, err, &refused)
+	assert.Contains(t, err.Error(), "xn--bcher-kva.example")
+}
+
+func TestAllowsURL_IsTheSameRuleAsApply(t *testing.T) {
+	e := pinnedEnv(t)
+	conn, err := e.createPinned("alice", "pinned", "api.example.com")
+	require.NoError(t, err)
+	got, err := e.resolvePinned("alice", conn.ID)
+	require.NoError(t, err)
+	for raw, ok := range map[string]bool{
+		"https://api.example.com/next?page=2": true,
+		"https://api.example.com:8443/x":      false,
+		"https://other.example.com/x":         false,
+		"http://api.example.com/x":            false,
+	} {
+		u, perr := url.Parse(raw)
+		require.NoError(t, perr)
+		if ok {
+			require.NoError(t, got.AllowsURL(u), raw)
+		} else {
+			require.Error(t, got.AllowsURL(u), raw)
+		}
+	}
+	require.Error(t, got.AllowsURL(nil))
+}
+
+// A connection of an integration with a catalog host list keeps being pinned
+// to that list; a stored list never widens it.
+func TestApply_CatalogHostsStillHoldWithoutAList(t *testing.T) {
+	e := newEnv(t)
+	conn := e.connect("alice", "gh")
+	got, err := e.resolver.ForCall(context.Background(), serverCall(e.newRun("alice")), connections.Ref{ConnectionID: conn.ID})
+	require.NoError(t, err)
+	require.NoError(t, got.Apply(mustReq(t, "https://api.github.com/user")))
+	require.Error(t, got.Apply(mustReq(t, "https://evil.example.net/user")))
+	req := mustReq(t, "https://api.github.com/user")
+	req.Host = "evil.example.net"
+	require.Error(t, got.Apply(req), "a Host header that names another site is refused for every credential")
+}
+
+// unpin makes the row look like one saved before the integration required
+// hosts: no list, owner mode.
+func (e *env) unpin(connID string) {
+	e.t.Helper()
+	_, err := e.raw.Exec(`UPDATE connections SET allowed_hosts = NULL, access_mode = 'owner' WHERE id = $1`, connID)
+	require.NoError(e.t, err)
+}
+
+func TestLegacyUnpinned_KeepsTodaysBehaviourUntilTheDeadline(t *testing.T) {
+	e := pinnedEnv(t)
+	conn, err := e.createPinned("alice", "legacy", "api.example.com")
+	require.NoError(t, err)
+	e.unpin(conn.ID)
+	deadline, err := time.Parse(time.RFC3339, connections.UnpinnedRefuseAfter)
+	require.NoError(t, err)
+	require.Equal(t, time.Date(2027, 1, 20, 0, 0, 0, 0, time.UTC), deadline)
+
+	now := deadline.Add(-time.Second)
+	connections.SetResolverClock(e.resolver, func() time.Time { return now })
+
+	got, err := e.resolvePinned("alice", conn.ID)
+	require.NoError(t, err, "before the date it still works")
+	req := mustReq(t, "https://anywhere.example.org/x")
+	require.NoError(t, got.Apply(req), "as before: any host for Apply, the runner's start-host pin guards the rest")
+	assert.Equal(t, "Bearer "+secretCanary, req.Header.Get("Authorization"))
+	require.Error(t, got.Apply(mustReq(t, "http://anywhere.example.org/x")), "still https only")
+
+	now = deadline
+	_, err = e.resolvePinned("alice", conn.ID)
+	require.Error(t, err)
+	assert.Equal(t, connections.CodeFailedPrecondition, connections.CodeOf(err))
+	var ce *connections.Error
+	require.ErrorAs(t, err, &ce)
+	assert.Equal(t, connections.ReasonUnpinnedExpired, ce.Reason)
+	assert.Equal(t, "unpinned_expired", ce.Reason)
+	assert.Equal(t, "this connection has no allowed hosts; create a new one with allowed hosts", ce.Message)
+
+	now = deadline.Add(365 * 24 * time.Hour)
+	_, err = e.resolvePinned("alice", conn.ID)
+	require.Error(t, err)
+
+	// A pinned connection is unaffected by the date.
+	pinned, err := e.createPinned("alice", "new", "api.example.com")
+	require.NoError(t, err)
+	_, err = e.resolvePinned("alice", pinned.ID)
+	require.NoError(t, err)
+}
+
+func TestLegacyUnpinned_OtherIntegrationsAreNeverRefused(t *testing.T) {
+	e := newEnv(t)
+	conn := e.connect("alice", "gh")
+	connections.SetResolverClock(e.resolver, func() time.Time { return time.Date(2030, 1, 1, 0, 0, 0, 0, time.UTC) })
+	_, err := e.resolver.ForCall(context.Background(), serverCall(e.newRun("alice")), connections.Ref{ConnectionID: conn.ID})
+	require.NoError(t, err)
+}
+
+func TestLegacyUnpinned_UseIsCountedWithoutAValue(t *testing.T) {
+	reader := sdkmetric.NewManualReader()
+	otel.SetMeterProvider(sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader)))
+	connections.ResetUnpinnedMeter()
+	t.Cleanup(connections.ResetUnpinnedMeter)
+	count := func() int64 {
+		var rm metricdata.ResourceMetrics
+		require.NoError(t, reader.Collect(context.Background(), &rm))
+		var n int64
+		for _, sm := range rm.ScopeMetrics {
+			for _, m := range sm.Metrics {
+				if sum, ok := m.Data.(metricdata.Sum[int64]); ok && m.Name == "connections.unpinned_use" {
+					for _, dp := range sum.DataPoints {
+						n += dp.Value
+					}
+				}
+			}
+		}
+		return n
+	}
+
+	e := pinnedEnv(t)
+	legacy, err := e.createPinned("alice", "legacy", "api.example.com")
+	require.NoError(t, err)
+	pinned, err := e.createPinned("alice", "pinned", "api.example.com")
+	require.NoError(t, err)
+	e.unpin(legacy.ID)
+	connections.SetResolverClock(e.resolver, func() time.Time { return time.Date(2026, 12, 10, 0, 0, 0, 0, time.UTC) })
+
+	_, err = e.resolvePinned("alice", pinned.ID)
+	require.NoError(t, err)
+	assert.EqualValues(t, 0, count(), "a pinned connection is not counted")
+	for i := 1; i <= 2; i++ {
+		_, err = e.resolvePinned("alice", legacy.ID)
+		require.NoError(t, err)
+		assert.EqualValues(t, i, count())
+	}
+}

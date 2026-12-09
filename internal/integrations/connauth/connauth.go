@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/url"
 	"regexp"
 	"sync"
 
@@ -95,6 +96,9 @@ func (c credential) AuditRedirect(next *http.Request) error { return c.r.AuditRe
 // Observe passes a response to the connection's audit (Resolved.Observe).
 func (c credential) Observe(resp *http.Response, err error) { c.r.Observe(resp, err) }
 
+// AllowsURL implements httpaction.HostPolicy.
+func (c credential) AllowsURL(u *url.URL) error { return c.r.AllowsURL(u) }
+
 // Rejected implements httpaction.RejectableCredential.
 func (c credential) Rejected(ctx context.Context) (httpaction.Credential, error) {
 	next, err := c.r.RefreshAfterRejection(ctx)
@@ -104,7 +108,10 @@ func (c credential) Rejected(ctx context.Context) (httpaction.Credential, error)
 	return credential{r: next}, nil
 }
 
-var _ httpaction.RejectableCredential = credential{}
+var (
+	_ httpaction.RejectableCredential = credential{}
+	_ httpaction.HostPolicy           = credential{}
+)
 
 // Credential implements Service.
 func (s *source) Credential(ctx context.Context, req httpaction.CredentialRequest) (httpaction.Credential, error) {

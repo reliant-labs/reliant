@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/url"
 
 	"github.com/reliant-labs/forge/pkg/svcerr"
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
@@ -24,6 +25,16 @@ type Credential interface {
 	// runner renders them into base_url and request templates as
 	// connection.params.<name>.
 	Params() map[string]string
+}
+
+// HostPolicy is an optional capability of a Credential: it says whether a
+// request to a URL may carry the credential, before any request exists. The
+// runner asks it of every redirect hop and pagination link, because Go copies
+// a request's headers (an X-Api-Key, say) onto a redirect without calling
+// Apply again. nil allows. A credential without it relies on Apply and the
+// runner's start-host pin.
+type HostPolicy interface {
+	AllowsURL(u *url.URL) error
 }
 
 // RejectableCredential is a Credential that can be replaced when the provider
@@ -254,6 +265,19 @@ type stackedCredential struct{ conn, step Credential }
 func (c stackedCredential) ConnectionID() string      { return c.conn.ConnectionID() }
 func (c stackedCredential) Params() map[string]string { return c.conn.Params() }
 func (c stackedCredential) Scrub(s string) string     { return c.step.Scrub(c.conn.Scrub(s)) }
+
+// AllowsURL asks each credential that has a host policy; both must allow.
+func (c stackedCredential) AllowsURL(u *url.URL) error {
+	for _, cred := range []Credential{c.conn, c.step} {
+		if hp, ok := cred.(HostPolicy); ok {
+			if err := hp.AllowsURL(u); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
 func (c stackedCredential) Apply(req *http.Request) error {
 	if err := c.conn.Apply(req); err != nil {
 		return err

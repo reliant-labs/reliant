@@ -93,9 +93,32 @@ func (e *env) apiKey(userID, integration, name, header string) string {
 	}
 	conn, err := e.svc.CreateAPIKey(context.Background(), connections.CreateAPIKeyParams{
 		UserID: userID, IntegrationID: integration, Name: name, Kind: connections.APIKeyKindAPIKey, Fields: fields,
+		AllowedHosts: e.hostsFor(integration),
 	})
 	require.NoError(e.t, err)
+	e.legacy(conn.ID, integration)
 	return conn.ID
+}
+
+// hostsFor is the host list the generic HTTP integration needs to save a key.
+func (e *env) hostsFor(integration string) []string {
+	if integration == "http" {
+		return []string{"api.example.com"}
+	}
+	return nil
+}
+
+// legacy makes a connection look like one saved before the generic HTTP
+// integration required hosts: no list, owner access. These tests drive local
+// servers a pinned connection (port 443, DNS names) cannot reach, and the
+// unpinned behaviour stays live until connections.UnpinnedRefuseAfter.
+func (e *env) legacy(connID, integration string) {
+	e.t.Helper()
+	if integration != "http" {
+		return
+	}
+	_, err := e.raw.Exec(`UPDATE connections SET allowed_hosts = NULL, access_mode = 'owner' WHERE id = $1`, connID)
+	require.NoError(e.t, err)
 }
 
 // githubPAT saves a GitHub personal access token: a credential for a different
@@ -114,9 +137,10 @@ func (e *env) basic(userID, integration, name string) string {
 	e.t.Helper()
 	conn, err := e.svc.CreateAPIKey(context.Background(), connections.CreateAPIKeyParams{
 		UserID: userID, IntegrationID: integration, Name: name, Kind: connections.APIKeyKindBasic,
-		Fields: map[string]string{"username": "svc", "password": canary},
+		Fields: map[string]string{"username": "svc", "password": canary}, AllowedHosts: e.hostsFor(integration),
 	})
 	require.NoError(e.t, err)
+	e.legacy(conn.ID, integration)
 	return conn.ID
 }
 
