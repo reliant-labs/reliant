@@ -83,6 +83,42 @@ func Line(s string, max int) string {
 	return Text(strings.NewReplacer("<", "\u2039", ">", "\u203a").Replace(s), max)
 }
 
+// DefaultMaxMarkdown bounds Markdown.
+const DefaultMaxMarkdown = 8000
+
+// Markdown returns s, a multi-line document such as a runbook page, so it can
+// be quoted in a prompt between tags: invalid UTF-8 replaced, CRLF, lone CR
+// and Unicode line separators turned into newlines, control (other than
+// newline and tab), format (zero-width, bidirectional override, tag) and
+// private-use characters dropped, angle brackets replaced by single
+// guillemets so the text cannot spell a tag or close the one it sits in, and
+// the result cut with an ellipsis past max runes (0 or less means
+// DefaultMaxMarkdown). Unlike Text it keeps line breaks and backticks, so
+// headings, lists and code fences stay what they are.
+func Markdown(s string, max int) string {
+	if max <= 0 {
+		max = DefaultMaxMarkdown
+	}
+	s = strings.ToValidUTF8(s, "\uFFFD")
+	s = strings.NewReplacer("\r\n", "\n", "\r", "\n", "\u2028", "\n", "\u2029", "\n", "<", "\u2039", ">", "\u203a").Replace(s)
+	var b strings.Builder
+	b.Grow(min(len(s), max*4))
+	runes := 0
+	for _, r := range s {
+		switch {
+		case r == '\n', r == '\t':
+		case unicode.IsControl(r), unicode.Is(unicode.Cf, r), unicode.Is(unicode.Co, r), unicode.Is(unicode.Cs, r):
+			continue
+		}
+		if runes >= max {
+			return truncate(b.String(), max)
+		}
+		b.WriteRune(r)
+		runes++
+	}
+	return b.String()
+}
+
 // truncate cuts s so that, with the ellipsis, it is at most max runes.
 func truncate(s string, max int) string {
 	if max <= 1 {
