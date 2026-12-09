@@ -1670,13 +1670,13 @@ export function gtmHandlers({ firstRun = false }: { firstRun?: boolean } = {}) {
     getItemThread: (req) => {
       const current = item(req.orgId, req.itemId);
       const sent = current.status === GtmItemStatus.SENT;
-      const messages = sent
-        ? [create(GtmEmailMessageSchema, {
+      // The sample's stored thread, else the send's own message.
+      const stored = org(req.orgId).threads.filter((m) => m.itemId === current.id);
+      const messages = !sent ? [] : stored.length ? stored : [create(GtmEmailMessageSchema, {
           id: `${current.id}-out`, itemId: current.id, gmailMessageId: current.gmailMessageId, gmailThreadId: current.gmailThreadId,
           direction: GtmEmailDirection.OUTBOUND, toAddrs: current.emailTo, subject: current.emailSubject, snippet: current.bodyMd.slice(0, 200),
           bodyText: current.bodyMd, sentAt: current.sentAt, ingestedVia: GtmEmailIngestedVia.SEND,
-        })]
-        : [];
+        })];
       const canRefresh = sent && current.sentBy === GTM_SAMPLE_PERSON;
       const refreshNote = !req.refresh ? "" : !sent ? "This email has not been sent, so it has no replies yet." : canRefresh ? "The preview does not read Gmail; this is the stored copy." : "Only the person who sent this email can check Gmail for its replies; this is the stored copy.";
       return { state: threadState(current), messages, canRefresh, refreshed: false, refreshNote };

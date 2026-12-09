@@ -64,6 +64,7 @@ import {
   ListChecks,
   ListOrdered,
   Lightbulb,
+  MailWarning,
   Layers,
   Rocket,
   Receipt,
@@ -617,7 +618,7 @@ function gtmRow(page: GtmPage, label: string, Icon: typeof Activity): NavRow {
 const inStrategyLibrary = (ctx: NavCtx) => isAtOrBelow(ctx.pathname, gtmPath("strategy")) && ctx.search.view === "library";
 
 /**
- * GTM › — a drill-in like Agents: Overview, Strategies, Strategy library,
+ * GTM › — a drill-in like Agents: Overview, Needs response, Strategies, Strategy library,
  * Campaigns, Calendar, Channels, Positioning & facts, Settings. Org-gated:
  * shown only when the server says the org may see it (`ctx.features.gtm`,
  * components/Gtm/shared/access.ts); hidden while that answer is missing.
@@ -632,6 +633,7 @@ export const gtmArea: NavArea = {
   available: (ctx) => ctx.features?.gtm === true,
   children: [
     { kind: "row", id: "gtm-overview", label: "Overview", flatIcon: icon(LayoutDashboard), href: () => gtmPath(), match: (ctx) => isAt(ctx.pathname, gtmPath()) },
+    gtmRow("inbox", "Needs response", MailWarning),
     // Strategies stays dark on the library: that row is lit instead.
     { ...gtmRow("strategy", "Strategies", Compass), match: (ctx) => isAtOrBelow(ctx.pathname, gtmPath("strategy")) && !inStrategyLibrary(ctx) },
     { kind: "row", id: "gtm-library", label: "Strategy library", flatIcon: icon(BookOpen), href: () => gtmLibraryPath(), match: inStrategyLibrary },

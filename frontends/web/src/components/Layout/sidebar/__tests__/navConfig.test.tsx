@@ -444,12 +444,12 @@ describe("GTM ›, gated per org", () => {
     const order = hybridNav.items.map((item) => item.id);
     expect(order.indexOf("gtm")).toBe(order.indexOf("security") + 1);
     const gtm = hybridNav.items.find((item) => item.id === "gtm")!;
-    expect(childrenOf(gtm, ctx).map((item) => item.id)).toEqual(["gtm-overview", "gtm-strategy", "gtm-library", "gtm-campaigns", "gtm-calendar", "gtm-channels", "gtm-positioning", "gtm-settings"]);
+    expect(childrenOf(gtm, ctx).map((item) => item.id)).toEqual(["gtm-overview", "gtm-inbox", "gtm-strategy", "gtm-library", "gtm-campaigns", "gtm-calendar", "gtm-channels", "gtm-positioning", "gtm-settings"]);
     const labelOf = (id: string) => {
       const row = childrenOf(gtm, ctx).find((item) => item.id === id);
       return row?.kind === "row" && row.label;
     };
-    expect(["gtm-overview", "gtm-strategy", "gtm-library", "gtm-settings"].map(labelOf)).toEqual(["Overview", "Strategies", "Strategy library", "Settings"]);
+    expect(["gtm-overview", "gtm-inbox", "gtm-strategy", "gtm-library", "gtm-settings"].map(labelOf)).toEqual(["Overview", "Needs response", "Strategies", "Strategy library", "Settings"]);
     expect(hrefOf(gtm, ctx)).toBe(gtmPath());
     expect(hrefOf(childrenOf(gtm, ctx).find((item) => item.id === "gtm-library")!, ctx)).toBe(gtmLibraryPath());
   });
