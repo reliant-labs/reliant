@@ -1,0 +1,6 @@
+name: nothing_usable_ingests_nothing
+description: >-
+  An IssueResolved alert whose labels name no usable issue id is reported and skipped.
+inputs: {"group_key": "g", "alerts": [{"status": "firing", "fingerprint": "a1b2c3d4e5f60718", "labels": {"alertname": "IssueResolved", "severity": "info", "issue_id": "x; rm -rf /", "env": "prod", "reliant_env_id": "env-1", "project": "acme", "service": "web", "fingerprint": "fp1-abc", "platform": "browser", "title": "TypeError: Cannot read properties of undefined (reading 'id')", "culprit": "src/cart.tsx in addItem", "first_build": "b41", "console_url": "https://app.example.test/forge/p/acme/observability/errors?env=prod&issue=4f2a91c0-1b2c-4d5e-8f90-a1b2c3d4e5f6", "resolved_by": "user-7", "resolved_at": "2026-12-10T09:30:00Z"}, "annotations": {"summary": "An issue in web (prod) was resolved by a person"}, "startsAt": "2026-12-10T09:30:30Z", "endsAt": "0001-01-01T00:00:00Z"}]}
+events:
+expect: {"outcome": "completed", "completed": ["nothing"], "not_reached": ["ingest"]}

@@ -1,9 +1,9 @@
 ---
 title: "Autopilot"
-description: "Reliant Autopilot: five built-in workflows that review and security-review pull requests, work issues, answer review feedback and triage alerts. None merge."
+description: "Reliant Autopilot: six built-in workflows that review and security-review pull requests, work issues, answer review feedback, triage alerts and keep runbooks current. None merge."
 ---
 
-**Autopilot** is a pack of five built-in workflows for GitHub. Each is an [automation](/automations/overview): it waits for an event, runs unattended, and leaves its work as ordinary issues, comments, reviews, branches and pull requests that you can read and overrule. You turn each one on, and nothing is on until you do.
+**Autopilot** is a pack of six built-in workflows for GitHub and your production errors. Each is an [automation](/automations/overview): it waits for an event, runs unattended, and leaves its work as ordinary issues, comments, reviews, branches and pull requests that you can read and overrule. You turn each one on, and nothing is on until you do.
 
 | Workflow | Reacts to | Does | Needs a machine |
 |----------|-----------|------|-----------------|
@@ -12,6 +12,7 @@ description: "Reliant Autopilot: five built-in workflows that review and securit
 | **Issue worker** (`autopilot-issue-worker`) | `agent:ready` added to an issue; an `@reliant` mention | Writes a failing test and the fix in a workspace, runs your fast checks, pushes a branch, opens a PR that closes the issue | Yes |
 | **Review responder** (`autopilot-review-responder`) | A review, an inline comment or a comment on an `agent:authored` PR | Changes the code to address the feedback, pushes to that PR's own branch, replies in each thread | Yes |
 | **On-call** (`autopilot-oncall`) | Your alerts, and new, regressed or spiking errors | Files one issue per new alert or error, investigates it read-only, writes up severity, evidence, cause and a proposed fix | Yes |
+| **Runbook ingest** (`autopilot-runbook-ingest`) | A person resolving an error (an issue in the console or `forge obs issue resolve`) | Reads what happened and writes what was learned into the project's hosted runbook pages, at most five revisions, each unreviewed until a member reviews it | Yes |
 
 The three that touch code form a loop. The issue worker opens a PR labelled `agent:authored`; PR review reviews it; if the review has findings, the review responder acts on them; a human merges. On-call feeds the same loop at its front: it files an issue labelled `agent:triage`, and a human who agrees adds `agent:ready` to hand it to the issue worker.
 
@@ -219,6 +220,19 @@ For an alert: its labels and annotations. For an error: the issue the alert name
 
 The error's stack trace and breadcrumbs, and your logs and traces, are not reachable from the investigator unless a tool for them is given to it; its write-up says so, and cites the console link, rather than guessing.
 
+### Runbook ingest
+
+When a person resolves an issue, the platform raises an `IssueResolved` notification for an hour, which reaches **runbook ingest** if you turned it on for the project (it is off by default while runbooks are in beta). An automation token resolving an issue on its own raises none. On-call receives it too, and ignores it.
+
+The ingest reads the issue (`reliant forge obs issue`: its error, events, stack, suspect commits, comments, status changes and linked chats), the pull request that fixed it when one is linked, what changed in the environment in the three days before (`reliant forge obs changes`), and the runbook pages bound to the issue, its service and its environment (`reliant forge runbook resolve`). An agent with a credential-free shell and no write tools decides what was learned that the pages do not already say, and submits at most five page revisions. The workflow then:
+
+- writes **hosted pages only** (`reliant forge runbook new` and `edit`, compare-and-set on the revision it read). A page that lives in your repository is changed by a pull request, never by the ingest: what was learned about it goes to a hosted field-notes page bound to the same alert, named `<page>-notes`;
+- records each revision's sources (the issue, the fix's pull request, the linked chats) and the run that wrote it. Every revision is **unreviewed** until a member who holds `runbooks:review` reviews it, and agents that read it are told so;
+- refuses a revision that repeats the error's text outside a ` ```telemetry ` block. Error text is written by whoever could reach your app, so it may only ever be quoted as evidence, never become a page's advice;
+- reads the issue again just before writing: if it was unresolved, or came back, in the meantime, nothing is written.
+
+An ingest that learned nothing writes nothing and says so in the run. Without a control plane that serves hosted runbooks, or with the machine signed out, it writes nothing and ends cleanly.
+
 ## What it costs
 
 Nothing here has a budget of its own yet, so this is where your spend comes from:
@@ -228,8 +242,9 @@ Nothing here has a budget of its own yet, so this is where your spend comes from
 - **Issue worker** runs an agent for up to 120 turns per issue, plus a retry of up to 60 if the fast checks fail. It runs only for issues someone trusted opted in.
 - **Review responder** runs up to 80 turns per round, three rounds at most per PR, plus a retry.
 - **On-call** runs one investigation of up to 45 turns per *new* alert or error, at most five per notification, nothing for a repeat.
+- **Runbook ingest** runs one agent of up to 40 turns per resolved issue, at most three per notification. It runs only for resolutions a person made, in projects where you turned it on.
 
-Open a finished run to see each model call's cost. The caps above are inputs, so lower `max_turns`, `max_investigations` and `max_review_rounds` to lower the ceiling.
+Open a finished run to see each model call's cost. The caps above are inputs, so lower `max_turns`, `max_investigations`, `max_ingests` and `max_review_rounds` to lower the ceiling.
 
 ## Using a different GitHub identity
 

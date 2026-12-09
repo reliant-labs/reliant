@@ -96,13 +96,20 @@ triggers:
     dedupe_key: >-
       {{ trigger.payload.body.groupKey }}:{{ trigger.payload.body.status }}:{{ trigger.payload.body.alerts.map(a, string(a.fingerprint)).sort().join(',') }}
     dedupe_window: 4h
+    # IssueResolved is not an alert to triage: the control plane raises it when a person resolves an issue, for the
+    # runbook ingest automation (autopilot-runbook-ingest). A notification of nothing else starts no run, and in a
+    # mixed one it is dropped before the run sees it.
     filter: >-
       has(trigger.payload.body) && type(trigger.payload.body) == map
       && 'alerts' in trigger.payload.body && type(trigger.payload.body.alerts) == list
-      && size(trigger.payload.body.alerts) > 0
+      && trigger.payload.body.alerts.exists(a, !(type(a) == map && type(a.?labels.orValue(null)) == map
+           && string(a.labels.?alertname.orValue('')) == 'IssueResolved'))
     inputs:
       group_key: "{{ has(trigger.payload.body.groupKey) ? string(trigger.payload.body.groupKey) : '' }}"
-      alerts: "{{ trigger.payload.body.alerts.slice(0, math.least(20, size(trigger.payload.body.alerts))) }}"
+      alerts: >-
+        {{ cel.bind(kept, trigger.payload.body.alerts.filter(a, !(type(a) == map && type(a.?labels.orValue(null)) == map
+               && string(a.labels.?alertname.orValue('')) == 'IssueResolved')),
+           kept.slice(0, math.least(20, size(kept)))) }}
     prompt: "Triage Alertmanager notification {{ has(trigger.payload.body.groupKey) ? trigger.payload.body.groupKey : '' }} ({{ has(trigger.payload.body.status) ? trigger.payload.body.status : '' }}, {{ size(trigger.payload.body.alerts) }} alert(s))."
 
 entry: [plan]
