@@ -47,7 +47,7 @@ Every page below is markdown: each link ends in `.md`, and appending `.md` to an
 - [Built-in workflows](https://docs.reliantlabs.io/guides/overview.md): The workflows that ship with Reliant, what each is for, and how to choose one
 - [Get It Right](https://docs.reliantlabs.io/guides/get-it-right.md): An implement, check and review loop for changes in a complex existing codebase
 - [Best of Three](https://docs.reliantlabs.io/guides/best-of-three.md): Three agents implement the same task in separate workspaces; a reviewer picks the best or combines them
-- [Autopilot](https://docs.reliantlabs.io/guides/autopilot.md): Reliant Autopilot: five built-in workflows that review and security-review pull requests, work issues, answer review feedback and triage alerts. None merge.
+- [Autopilot](https://docs.reliantlabs.io/guides/autopilot.md): Reliant Autopilot: six built-in workflows that review and security-review pull requests, work issues, answer review feedback, triage alerts and keep runbooks current. None merge.
 - [Create a Workflow](https://docs.reliantlabs.io/guides/create-a-workflow.md): Describe what you want to automate and let Reliant scope, build and test the workflow with you
 - [Import from Claude Code / Cursor](https://docs.reliantlabs.io/guides/import.md): Bring instructions, MCP servers, rules and commands from another coding tool into Reliant
 - [Connectors: integrations and MCP servers](https://docs.reliantlabs.io/integrations/connectors.md): One place for the outside services your agents use: integrations such as GitHub and Slack that run on Reliant's servers, and MCP servers that run on your agent sandbox.
