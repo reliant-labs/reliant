@@ -152,9 +152,16 @@ func TestSandbox_InitDiesWithTheProcessThatStartedIt(t *testing.T) {
 }
 
 // While its starter lives, the init runs its command to the end as before, and
-// the command inherits neither the liveness pipe nor its variable.
+// the command inherits neither the liveness pipe nor its variable, nor any
+// descriptor the init itself inherited without close-on-exec. One is leaked
+// here on purpose, as a shell's `exec 9>lock` above the daemon leaks one (the
+// release gate's run lock reached the command as its descriptor 9): the test
+// then never depends on what the process that started it left open.
 func TestSandbox_InitRunsItsCommandWhileItsStarterLives(t *testing.T) {
 	requireSandbox(t)
+	leaked, err := syscall.Open("/dev/null", syscall.O_RDONLY, 0) // no O_CLOEXEC: the helper inherits it
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = syscall.Close(leaked) })
 	out, code := run(t, Plan{}, `sleep 1; echo done; ls /proc/self/fd | tr '\n' ' '; echo; env | grep -c RELIANT_CRED_SANDBOX || true`)
 	require.Equal(t, 0, code, out)
 	// run combines stdout and stderr. A coverage-instrumented sandbox helper

@@ -124,7 +124,8 @@ func TestSandbox_ALeaseMirrorUnderTheCacheIsReadOnlyToANoneCommand(t *testing.T)
 		assert.Equal(t, "runA 100 3\n", string(got), "the forgery is discarded")
 		out, err = wrappedWritable(t, project, home, []string{slot}, `cat '`+mirror+`'`, env).CombinedOutput()
 		require.NoError(t, err, "%s", out)
-		assert.Equal(t, "runA 100 3\n", string(out), "a later command reads the credentialed value")
+		// Minus the coverage-instrumented init's exit line (coverageWarning).
+		assert.Equal(t, "runA 100 3\n", strings.TrimSuffix(string(out), coverageWarning), "a later command reads the credentialed value")
 	})
 
 	t.Run("a running command reads the mirror as it started", func(t *testing.T) {
@@ -143,7 +144,7 @@ func TestSandbox_ALeaseMirrorUnderTheCacheIsReadOnlyToANoneCommand(t *testing.T)
 		require.NoError(t, os.Rename(mirror+".new", mirror))
 		require.NoError(t, release.Close())
 		require.NoError(t, cmd.Wait(), "%s", out.String())
-		assert.Equal(t, "runA 100 3\nrunA 100 3\n", out.String())
+		assert.Equal(t, "runA 100 3\nrunA 100 3\n", strings.TrimSuffix(out.String(), coverageWarning))
 	})
 
 	// The slot check's lifetime reservation: a shared flock a none command takes on its kept
@@ -197,10 +198,18 @@ func TestSandbox_ALeaseMirrorUnderTheCacheIsReadOnlyToANoneCommand(t *testing.T)
 	// What a none command starts can ptrace (and so take descriptors from) a dumpable parent
 	// of the same user, and not one that made itself undumpable: the slot check's lock holder
 	// does, so nothing the PR runs can drop its lock early.
+	//
+	// The parent names any process its tracer (PR_SET_PTRACER_ANY) in both modes, so Yama's
+	// ptrace_scope 1 (only an ancestor may attach, the default on Ubuntu) never decides
+	// either one: undumpable is then the only thing that can refuse the attach.
 	t.Run("an undumpable parent is out of its children's reach", func(t *testing.T) {
+		if b, err := os.ReadFile("/proc/sys/kernel/yama/ptrace_scope"); err == nil && strings.TrimSpace(string(b)) >= "2" {
+			t.Skipf("kernel.yama.ptrace_scope=%s forbids every unprivileged attach, so a dumpable parent cannot be told from an undumpable one", strings.TrimSpace(string(b)))
+		}
 		py := `/usr/bin/python3 -I -c '
 import ctypes, os, sys
 libc = ctypes.CDLL(None, use_errno=True)
+libc.prctl(0x59616d61, ctypes.c_ulong(-1), 0, 0, 0)  # PR_SET_PTRACER, PR_SET_PTRACER_ANY
 if sys.argv[1] == "undumpable": libc.prctl(4, 0, 0, 0, 0)
 pid = os.fork()
 if pid == 0:

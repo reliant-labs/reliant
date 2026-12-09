@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"math"
 	"os"
 	"os/exec"
 	"os/signal"
@@ -296,12 +297,17 @@ func runHelperProbe(self string) error {
 	cmd.Env = []string{"PATH=/usr/bin:/bin", specFDEnv + "=3"}
 	cmd.SysProcAttr = &syscall.SysProcAttr{}
 	namespaces(cmd.SysProcAttr)
-	var out bytes.Buffer
-	cmd.Stdout, cmd.Stderr = &out, &out
+	// The verdict is the helper's stdout alone. Its stderr is the refusal when
+	// it fails, and otherwise noise the verdict must not read: the Go runtime
+	// of a helper built with -cover prints "warning: GOCOVERDIR not set" there
+	// as it exits, which once turned "overlay: ok" into a refusal and every
+	// credentials-none command's caches read-only.
+	var out, errOut bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &out, &errOut
 	err = cmd.Run()
 	_ = r.Close()
 	if err != nil {
-		msg := strings.TrimSpace(out.String())
+		msg := strings.TrimSpace(errOut.String() + "\n" + out.String())
 		if msg == "" {
 			msg = err.Error()
 		}
@@ -309,6 +315,9 @@ func runHelperProbe(self string) error {
 	}
 	if overlayResult == nil {
 		if got := strings.TrimSpace(out.String()); got != overlayProbeOK {
+			if got == "" {
+				got = strings.TrimSpace(errOut.String())
+			}
 			overlayResult = errors.New(strings.TrimPrefix(got, "overlay: "))
 		}
 	}
@@ -496,6 +505,10 @@ func superviseCommand(s spec) int {
 	if s.Plan.Terminal {
 		sys.Foreground, sys.Ctty = true, 0
 	}
+	if err := closeInheritedOnExec(); err != nil {
+		fmt.Fprintf(os.Stderr, "credsandbox: %v\n", err)
+		return RefusedExitCode
+	}
 	pid, err := syscall.ForkExec(s.Path, args, &syscall.ProcAttr{
 		Dir:   s.Dir,
 		Env:   env,
@@ -515,7 +528,51 @@ func superviseCommand(s spec) int {
 			_ = syscall.Kill(-pid, sig.(syscall.Signal))
 		}
 	}()
-	return reapUntil(pid)
+	code := reapUntil(pid)
+	endNamespace()
+	return code
+}
+
+// endNamespace kills every process left in this PID namespace once the
+// command has exited, and reaps them, before the init does anything else.
+// The kernel kills them only when the init itself exits, and the init still
+// has work after the command: reporting what it discarded, removing the run
+// directory (a large overlay's upper directory takes a while), and the Go
+// runtime's own exit (a race-instrumented binary sleeps a second there). A
+// process the command left in the background (`&`, setsid, nohup) could
+// write a kept directory all that time, after its command had ended.
+func endNamespace() {
+	// From a PID namespace's init, -1 is every other process in it.
+	_ = syscall.Kill(-1, syscall.SIGKILL)
+	for {
+		var ws syscall.WaitStatus
+		if _, err := syscall.Wait4(-1, &ws, 0, nil); err != nil && !errors.Is(err, syscall.EINTR) {
+			return // ECHILD: none left
+		}
+	}
+}
+
+// closeInheritedOnExec marks every descriptor above stderr close-on-exec, so
+// the command inherits 0, 1 and 2 and nothing else. ForkExec passes on every
+// descriptor that is not close-on-exec, and this init inherits whatever its
+// starter's own ancestry left open without the flag: a shell's `exec 9>lock`
+// above the daemon (the release gate's run lock) reached a sandboxed command
+// as its descriptor 9.
+func closeInheritedOnExec() error {
+	if err := unix.CloseRange(3, math.MaxUint32, unix.CLOSE_RANGE_CLOEXEC); err == nil {
+		return nil
+	}
+	// A kernel before 5.11: each descriptor this init has open, by name.
+	entries, err := os.ReadDir("/proc/self/fd")
+	if err != nil {
+		return fmt.Errorf("listing the descriptors the command would inherit: %w", err)
+	}
+	for _, e := range entries {
+		if fd, err := strconv.Atoi(e.Name()); err == nil && fd > 2 {
+			unix.CloseOnExec(fd)
+		}
+	}
+	return nil
 }
 
 func withoutSpecFD(env []string) []string {
