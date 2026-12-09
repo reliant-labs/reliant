@@ -62,7 +62,9 @@ func runWrapped(t *testing.T, credentials, dir, home, sh string, extraEnv ...str
 	t.Helper()
 	out, err := wrapped(t, credentials, dir, home, sh, extraEnv...).CombinedOutput()
 	require.NoError(t, err, "%s", out)
-	return string(out)
+	// Minus what this test binary's coverage instrumentation added (run's
+	// coverageWarning): the sandbox's init is this binary, not the command.
+	return strings.TrimSuffix(string(out), coverageWarning)
 }
 
 // tmpAliases are the other paths path has through other mounts of its disk (on

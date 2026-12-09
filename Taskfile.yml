@@ -805,6 +805,17 @@ tasks:
     # it runs in the Playwright image of this @playwright/test version, whose
     # browsers `playwright install` finds already there (reliant#2880).
     # The config document is read with node, not jq: the image has no jq.
+    #
+    # A PRIVATE NETWORK, LOOPBACK ONLY, where the host allows one (an
+    # unprivileged user + network namespace): the preview server and the
+    # browsers run in it. Chromium aborts every load in flight with
+    # ERR_NETWORK_CHANGED when the host's interfaces change, and on a shared
+    # gate host (cicd) docker and k3d add and remove veths all the time: six
+    # tests failed that way in one run, 176 aborted requests in one of them.
+    # Every backend call is a page.route mock, so nothing needs more than
+    # loopback. E2E_NETNS=off runs on the host's network; =require fails
+    # where the namespace cannot be made. The Playwright image on GitHub's
+    # runners cannot make one (docker's seccomp profile) and runs as before.
     internal: true
     requires:
       vars: [BROWSERS, PROJECTS]
@@ -819,7 +830,19 @@ tasks:
         cd frontends/web
         npm run build:alpha
         npx playwright install {{.BROWSERS}} {{.PLAYWRIGHT_DEPS}}
-        CI=true FORGE_RUNTIME_CONFIG_FILE="$doc" npm run test:e2e -- {{.PROJECTS}} {{.CLI_ARGS}}
+        mode="${E2E_NETNS:-auto}"
+        if [ "$mode" != off ] && command -v unshare >/dev/null 2>&1 && command -v ip >/dev/null 2>&1 \
+          && unshare --user --map-root-user --net -- ip link set lo up >/dev/null 2>&1; then
+          echo "web:e2e: a private loopback-only network for the preview server and the browsers (E2E_NETNS=off for the host's)"
+          CI=true FORGE_RUNTIME_CONFIG_FILE="$doc" unshare --user --map-root-user --net -- \
+            sh -c 'ip link set lo up && exec "$0" "$@"' npm run test:e2e -- {{.PROJECTS}} {{.CLI_ARGS}}
+        elif [ "$mode" = require ]; then
+          echo "web:e2e: E2E_NETNS=require, but this host cannot make a user + network namespace (unshare -Urn): on Ubuntu with kernel.apparmor_restrict_unprivileged_userns=1 run under a profile that grants userns" >&2
+          exit 1
+        else
+          echo "web:e2e: on the host's network (no private one here); a change of its interfaces aborts loads in flight (ERR_NETWORK_CHANGED)"
+          CI=true FORGE_RUNTIME_CONFIG_FILE="$doc" npm run test:e2e -- {{.PROJECTS}} {{.CLI_ARGS}}
+        fi
 
   build:electron:smoke:
     # dist:pr runs with-release-config -> build:config -> build:web:alpha ->

@@ -776,6 +776,10 @@ message MlCluster {
   int32 node_count = 8;
   int32 gpu_count = 9;
   MlHealth health = 10;
+  // The deploy env (reliant.env.id) the cluster's collector reports under:
+  // the one env its inventory rows carried over the last 10 minutes of its
+  // reporting. Empty when they carry none, or more than one.
+  string env = 11;
   // Deprecated: fields of the first early-access shape, kept for wire compatibility.
   string cluster_id = 1 [deprecated = true];
 }
@@ -1199,6 +1203,8 @@ message MlQueuesSummary {
 }
 
 message MlClusterQueue {
+  // "<cluster>/<ClusterQueue name>": what MlPendingWorkload.queue_id and
+  // MlPreemption.queue_id name.
   string id = 1;
   string name = 2;
   string cluster_id = 3;
@@ -1224,6 +1230,13 @@ message MlFlavorQuota {
   double borrowed = 5;
   double lendable = 6;
   double borrowing_limit = 7;
+  // Whether nominal, borrowing_limit and lendable (and borrowed, which
+  // needs nominal) are collected: they come from the ClusterQueue's
+  // spec.resourceGroups. used is collected either way, from the queue's
+  // admitted Workloads when its status is not shipped.
+  MlCollection quota_collection = 8;
+  // What would report the quota when it is not collected.
+  string missing_source = 9;
 }
 
 enum MlPendingReason {
@@ -1240,6 +1253,8 @@ enum MlPendingReason {
 
 message MlPendingWorkload {
   string name = 1;
+  // The MlClusterQueue id; the LocalQueue name while its ClusterQueue is
+  // not known.
   string queue_id = 2;
   string local_queue = 3;
   int32 priority = 4;
@@ -1536,6 +1551,9 @@ message MlFinding {
   google.protobuf.Timestamp resolved_at = 33;
   // Who resolved it: a user id, or "system" for the evaluator.
   string resolved_by = 34;
+  // The deploy env of the finding's cluster (MlCluster.env) when it was
+  // last seen; empty when the cluster reports no single env.
+  string env = 35;
   // Deprecated: fields of the first early-access shape, kept for wire compatibility.
   string cluster_id = 6 [deprecated = true];
   string subject = 7 [deprecated = true];

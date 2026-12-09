@@ -1,9 +1,10 @@
 // Copyright (c) 2025 Reliant Labs
 
 /**
- * The step-up gate: run a write, and if a protected environment refuses it
- * for want of a step-up, hold it while the user proves who they are, then
- * run it again.
+ * The step-up gate: run a write, and if the environment refuses it for want
+ * of a step-up (a secret write in a protected environment; a database
+ * restore or discard in any, with `purpose` DATABASE_RESTORE), hold it while
+ * the user proves who they are, then run it again.
  *
  * The transitions live in services/forge/stepUp.ts (pure, tested there);
  * this hook is the wiring — the two RPCs (on the generated SecretStoreService
@@ -27,9 +28,9 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 
+import type { StepUpPurpose } from "@/gen/controlplane/services/secret_store/v1/secret_store_pb";
 import { secretStoreServiceMutations } from "@/hooks/controlplane/secret-store-service-hooks_gen";
 import {
-  isStepUpRequired,
   sendFailureOf,
   stepUpChallengeOf,
   stepUpGrantOf,
@@ -39,6 +40,7 @@ import {
   STEP_UP_CLOSED,
   canSend,
   canSubmit,
+  isStepUpRequired,
   stepUpReducer,
   type StepUpState,
 } from "@/services/forge/stepUp";
@@ -68,6 +70,11 @@ export function useNow(active: boolean, clock: () => number = Date.now): number 
 }
 
 export interface StepUpGate {
+  /**
+   * What the step-up confirms (SecretStoreService's StepUpPurpose): the
+   * dialog says what the code is for. Unset is SECRETS, as on the wire.
+   */
+  purpose?: StepUpPurpose;
   state: StepUpState;
   /** True while the dialog should be on screen. */
   isOpen: boolean;
@@ -93,9 +100,19 @@ interface HeldWrite {
 
 export function useStepUpGate(
   environmentId: string | null,
-  options: { onGranted?: () => void; clock?: () => number } = {}
+  options: {
+    onGranted?: () => void;
+    clock?: () => number;
+    /**
+     * Sent with BeginStepUp and CompleteStepUp. Unset sends none, which the
+     * server reads as SECRETS (a protected environment only), exactly as
+     * every client before the field: DATABASE_RESTORE is asked for in any
+     * environment.
+     */
+    purpose?: StepUpPurpose;
+  } = {}
 ): StepUpGate {
-  const { onGranted, clock = Date.now } = options;
+  const { onGranted, clock = Date.now, purpose } = options;
   const queryClient = useQueryClient();
   const writes = useMemo(() => secretStoreServiceMutations(queryClient), [queryClient]);
   const [state, dispatch] = useReducer(stepUpReducer, STEP_UP_CLOSED);
@@ -156,7 +173,7 @@ export function useStepUpGate(
     dispatch({ type: "send" });
     // Neither step-up call refreshes a read itself: a grant refreshes the
     // listing through `onGranted`, the caller's.
-    writes.beginStepUp({ environmentId }, { invalidate: false }).then(stepUpChallengeOf).then(
+    writes.beginStepUp(purpose ? { environmentId, purpose } : { environmentId }, { invalidate: false }).then(stepUpChallengeOf).then(
       (challenge) => {
         if (gen !== generation.current) return;
         const expiresAt = challenge.expiresAt ? Date.parse(challenge.expiresAt) : NaN;
@@ -172,14 +189,14 @@ export function useStepUpGate(
         dispatch({ type: "send-failed", failure: sendFailureOf(err), at: clock() });
       }
     );
-  }, [writes, environmentId, clock]);
+  }, [writes, environmentId, clock, purpose]);
 
   const submit = useCallback(
     (code: string) => {
       if (!environmentId || !canSubmit(stateRef.current, code)) return;
       const gen = generation.current;
       dispatch({ type: "submit" });
-      writes.completeStepUp({ environmentId, code }, { invalidate: false }).then(stepUpGrantOf).then(
+      writes.completeStepUp(purpose ? { environmentId, code, purpose } : { environmentId, code }, { invalidate: false }).then(stepUpGrantOf).then(
         (grant) => {
           if (gen !== generation.current) return;
           const until = grant.validUntil ? Date.parse(grant.validUntil) : NaN;
@@ -205,7 +222,7 @@ export function useStepUpGate(
         }
       );
     },
-    [writes, environmentId, clock, onGranted]
+    [writes, environmentId, clock, onGranted, purpose]
   );
 
   const cancel = useCallback(() => {
@@ -220,6 +237,7 @@ export function useStepUpGate(
   }, []);
 
   return {
+    purpose,
     state,
     isOpen,
     hasPendingWrite,

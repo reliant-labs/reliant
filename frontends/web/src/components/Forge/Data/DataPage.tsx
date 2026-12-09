@@ -17,7 +17,8 @@
  * U6e: Data is the DATABASE's home — each managed Postgres in scope leads
  * the page (DatabaseHome: deploy status, and live status, backups and
  * metrics as far as the platform reports them), then its tables. Storage is
- * buckets only; /services/<database> redirects here.
+ * buckets only; /services/<database> redirects here. The environment's
+ * managed key-value stores follow the databases (KeyValueStoreHome).
  */
 
 import { useCallback, useMemo, type ReactNode } from "react";
@@ -35,6 +36,7 @@ import { useConsoleNavExtras } from "../Console/consoleNavExtras";
 import { ENV_ALL } from "../Console/envScope";
 import { CloudNotice } from "../SourceNotices";
 import { DatabaseHome } from "./DatabaseHome";
+import { KeyValueStoreHome } from "./KeyValueStoreHome";
 import { DataBrowser } from "./DataBrowser";
 import { SaveBrowseView } from "./SaveBrowseView";
 import { DataNote } from "./DataStates";
@@ -92,6 +94,7 @@ export function DataPage() {
       <Frame>
         <CloudNotice availability={availability} detail={roster.live.data?.detail} />
         <DatabaseHome />
+        <KeyValueStoreHome />
         <DataNote
           testId="data-choose-env"
           icon={<Layers className="h-4 w-4" />}
@@ -139,6 +142,7 @@ export function DataPage() {
   return (
     <Frame>
       <DatabaseHome />
+      <KeyValueStoreHome />
       <h2 className="-mb-2 text-section text-ink">Tables</h2>
       <SaveBrowseView key={`save/${scoped.live.id}`} search={search} environmentId={scoped.live.id} />
       <DataBrowser key={scoped.live.id} env={{ id: scoped.live.id, name: scoped.name }} search={search} onNavigate={onNavigate} href={dataHref} />

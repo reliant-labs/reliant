@@ -46,12 +46,28 @@ func selfPath(t *testing.T) string {
 }
 
 // requireSandbox skips on a host that does not allow unprivileged user, mount
-// and PID namespaces (the package fails closed there; see TestRefusesWhen...).
+// and PID namespaces (the package fails closed there; see TestRefusesWhen...),
+// unless the run requires the sandbox (RequiredEnv): a gate that must prove it
+// fails instead of passing with every sandbox test skipped.
 func requireSandbox(t *testing.T) {
 	t.Helper()
 	if err := Available(selfPath(t)); err != nil {
+		if os.Getenv(RequiredEnv) == "1" { //nolint:forbidigo // the gate's explicit request, not the host's state
+			t.Fatalf("%s=1 but %s: %v", RequiredEnv, SandboxHostRequirement, err)
+		}
 		t.Skipf("this host does not allow the sandbox: %v", err)
 	}
+}
+
+// TestHostAllowsTheSandbox is a gate's preflight: with RequiredEnv=1 it fails,
+// naming what the host lacks, unless this process can build the sandbox. Run
+// it up front (go test -run '^TestHostAllowsTheSandbox$' ./internal/credsandbox/)
+// to call a host that cannot prove the sandbox unproven before any test runs.
+func TestHostAllowsTheSandbox(t *testing.T) {
+	if os.Getenv(RequiredEnv) != "1" { //nolint:forbidigo // the gate's explicit request, not the host's state
+		t.Skipf("only a gate that requires the sandbox (%s=1) asks", RequiredEnv)
+	}
+	requireSandbox(t)
 }
 
 // coverageWarning is what the Go runtime of a binary built with -cover prints

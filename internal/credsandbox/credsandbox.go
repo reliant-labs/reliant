@@ -368,6 +368,20 @@ const SignalEnv = "RELIANT_CREDSANDBOX_VERSION"
 //     /var/tmp; CredScratchDir hidden.
 const SignalVersion = 2
 
+// RequiredEnv, set to 1, makes this package's tests (and the daemon's that
+// build the sandbox) fail rather than skip on a host whose processes cannot
+// build the sandbox: a gate that must prove it is never green with every
+// sandbox test skipped. Read by tests only.
+const RequiredEnv = "RELIANT_REQUIRE_CREDSANDBOX"
+
+// SandboxHostRequirement is what a host lacks when the sandbox is unavailable
+// to a process, and how to give it.
+const SandboxHostRequirement = "this process cannot build the credentials sandbox (unprivileged user, mount and PID namespaces). " +
+	"On Ubuntu with kernel.apparmor_restrict_unprivileged_userns=1 run it under an AppArmor profile that grants userns " +
+	"(the reliant daemon's, reliant-daemon: a child of /opt/reliant/bin/reliant), or set " +
+	"`sysctl -w kernel.apparmor_restrict_unprivileged_userns=0`; elsewhere check user.max_user_namespaces > 0 and " +
+	"kernel.unprivileged_userns_clone=1"
+
 // errScratchNotMade reports a credentialed scratch directory that a process
 // with no daemon data directory did not make: it is left alone and not
 // trusted (see scratch_linux.go).

@@ -151,6 +151,15 @@ describe("kept databases", () => {
     expect(screen.queryByTestId("retained-database-purge-r1")).toBeNull();
   });
 
+  it("names a kept key-value store as one, and says what purging it destroys", async () => {
+    listRetainedDatabases.mockResolvedValue([{ ...row("k1", "shop", "queue", "staging"), storageGib: 1, kind: "key_value_store" }]);
+    wrap();
+    const kept = await screen.findByTestId("retained-database-k1");
+    expect(kept.textContent).toContain("Key-value store · From staging · 1 GiB");
+    await userEvent.click(screen.getByTestId("retained-database-purge-k1"));
+    expect((await screen.findByTestId("purge-retained-database-dialog")).textContent).toContain("queue's key-value store volume and credential, data included");
+  });
+
   it("words a refused purge", async () => {
     purgeRetainedDatabase.mockRejectedValue(new ConnectError("insufficient role", Code.PermissionDenied));
     wrap();
