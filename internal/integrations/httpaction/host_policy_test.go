@@ -467,3 +467,39 @@ func TestRunnerClientReturnsRedirectsWithoutFollowing(t *testing.T) {
 	assert.Nil(t, runner.client.CheckRedirect)
 	assert.NotSame(t, runner.client, c)
 }
+
+// A change made to what Client returns does not change the runner; WithTransport
+// does, and the runner's requests then go through it.
+func TestRunnerWithTransportReplacesWhatIsSent(t *testing.T) {
+	srv := netguardtest.NewTLSServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(r.Header.Get("X-Via")))
+	}))
+	runner := tenantRunner(t, srv)
+
+	runner.Client().Transport = viaTransport{base: runner.client.Transport}
+	req, err := http.NewRequest(http.MethodGet, "https://api.example.com/x", nil)
+	require.NoError(t, err)
+	resp, err := runner.client.Do(req)
+	require.NoError(t, err)
+	body, _ := io.ReadAll(resp.Body)
+	_ = resp.Body.Close()
+	assert.Empty(t, string(body), "changing a copy changed nothing")
+
+	swapped := runner.WithTransport(viaTransport{base: runner.client.Transport})
+	req, err = http.NewRequest(http.MethodGet, "https://api.example.com/x", nil)
+	require.NoError(t, err)
+	resp, err = swapped.client.Do(req)
+	require.NoError(t, err)
+	body, _ = io.ReadAll(resp.Body)
+	_ = resp.Body.Close()
+	assert.Equal(t, "swapped", string(body))
+	assert.Same(t, runner.executors, swapped.executors)
+}
+
+type viaTransport struct{ base http.RoundTripper }
+
+func (v viaTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	r := req.Clone(req.Context())
+	r.Header.Set("X-Via", "swapped")
+	return v.base.RoundTrip(r)
+}

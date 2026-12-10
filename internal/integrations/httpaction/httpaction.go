@@ -88,6 +88,14 @@ func (r *Runner) WithRootCAs(pool *x509.CertPool) *Runner {
 	return &Runner{client: &http.Client{Transport: tr}, executors: r.executors}
 }
 
+// WithTransport is a Runner that sends through rt instead, with the same
+// executors. For a test that must change what is sent after the credential has
+// been applied (the Host header a fake server insists on, say). Client returns
+// a copy, so changing the transport of what it returns changes nothing.
+func (r *Runner) WithTransport(rt http.RoundTripper) *Runner {
+	return &Runner{client: &http.Client{Transport: rt}, executors: r.executors}
+}
+
 // NewRunner builds a Runner whose every connection goes through guard and
 // whose go: actions dispatch through the process registry (Executors).
 func NewRunner(guard *netguard.Guard) *Runner { return buildRunner(guard) }
