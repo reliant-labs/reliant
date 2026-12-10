@@ -10,9 +10,10 @@
  * the evidence (UpsertClaim status VERIFIED with source_url and source_kind;
  * a comparison needs a primary third-party source). A fact an agent added is
  * badged, and so is a positioning an agent drafted, with its history: the
- * diff against the revision before, and a person's restore. A person sets the
- * org's first-party sources (its own domains and repos), which a sourced
- * fact's evidence must be on; with none set, nothing can be sourced.
+ * diff against the revision before, and a person's restore. A person or an
+ * agent sets the org's first-party sources (its own domains and repos), which
+ * a sourced fact's evidence must be on; an agent's are marked with its chat,
+ * and a person changes or clears them. With none set, nothing can be sourced.
  */
 
 import { Code } from "@connectrpc/connect";
@@ -25,6 +26,7 @@ import Combobox from "@/components/forge-ui/combobox";
 import DataTable, { type DataTableColumn } from "@/components/forge-ui/data_table";
 import EmptyState from "@/components/forge-ui/empty_state";
 import Input from "@/components/forge-ui/input";
+import Link from "@/components/forge-ui/link";
 import PageHeader from "@/components/forge-ui/page_header";
 import SkeletonLoader from "@/components/forge-ui/skeleton_loader";
 import Tag from "@/components/forge-ui/tag";
@@ -37,6 +39,7 @@ import {
   GtmClaimSourceKind,
   GtmClaimStatus,
   type GtmClaim,
+  type GtmFirstPartySources,
   type GtmPositioning,
 } from "@/gen/reliant/v1/gtm_pb";
 import {
@@ -47,6 +50,7 @@ import {
   useUpdatePositioning,
   useUpsertClaim,
 } from "@/hooks/gtm-service-hooks_gen";
+import { chatPath } from "@/lib/paths";
 
 import { draftPositioningPrompt, POSITIONING_ASK_PROMPT } from "../shared/askAgent";
 import { AskAgentButton } from "../shared/AskAgentButton";
@@ -364,11 +368,42 @@ function PositioningCard({ positioning }: { positioning: GtmPositioning | undefi
 }
 
 /**
+ * Who set the first-party sources: a person, or an agent (with its chat, and
+ * the person who said yes when it changed a person's lists).
+ */
+function FirstPartySetBy({ sources }: { sources: GtmFirstPartySources }) {
+  if (sources.revision === 0) return null;
+  const when = formatDay(sources.updatedAt);
+  if (sources.updatedByKind !== GtmActorKind.AGENT) {
+    return (
+      <p className="mb-3 text-xs text-ink-muted" data-testid="gtm-first-party-set-by">
+        Set by {sources.updatedBy}, {when}
+      </p>
+    );
+  }
+  return (
+    <p className="mb-3 flex flex-wrap items-center gap-2 text-xs text-ink-muted" data-testid="gtm-first-party-set-by">
+      <Tag icon={<Bot className="size-3" aria-hidden="true" />}>Set by an agent</Tag>
+      <span>
+        {sources.updatedChatId ? (
+          <Link href={chatPath(sources.updatedChatId)} className="underline underline-offset-2">
+            in a chat for {sources.updatedBy}
+          </Link>
+        ) : (
+          `with ${sources.updatedBy}'s access token`
+        )}
+        {sources.confirmedByPerson && `, confirmed by ${sources.updatedBy}`}, {when}. Check them, and edit or clear any that are not yours.
+      </span>
+    </p>
+  );
+}
+
+/**
  * The org's first-party sources (GetFirstPartySources /
- * UpdateFirstPartySources, a person's act): the domains and repos that are
- * the org's own. A sourced fact's page must be on one of the domains, and its
- * code permalink under one of the repos; with none set, nothing can be
- * sourced and an agent proposes unverified facts only.
+ * UpdateFirstPartySources, a person's or an agent's): the domains and repos
+ * that are the org's own. A sourced fact's page must be on one of the
+ * domains, and its code permalink under one of the repos; with none set,
+ * nothing can be sourced and an agent proposes unverified facts only.
  */
 function FirstPartySourcesCard() {
   const orgId = useGtmOrgId();
@@ -418,6 +453,7 @@ function FirstPartySourcesCard() {
         }
       />
       <CardBody>
+        {!editing && sources && <FirstPartySetBy sources={sources} />}
         {editing ? (
           <div className="grid gap-3 sm:grid-cols-3">
             <label className="block space-y-1.5 text-sm" htmlFor="gtm-first-party-domains">
@@ -443,7 +479,7 @@ function FirstPartySourcesCard() {
           <p className="text-sm text-ink-muted">Couldn't load the first-party sources.</p>
         ) : empty ? (
           <p className="text-sm text-ink-muted" data-testid="gtm-first-party-empty">
-            None set. Until a person sets them, no fact can be sourced: the agent proposes unverified facts only.
+            None set. Until you or an agent set them, no fact can be sourced: the agent proposes unverified facts only.
           </p>
         ) : (
           <dl className="grid gap-x-6 gap-y-2 text-sm sm:grid-cols-[8rem_minmax(0,1fr)]" data-testid="gtm-first-party-sources">
