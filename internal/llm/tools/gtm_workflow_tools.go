@@ -97,7 +97,7 @@ type GetGtmWorkflowTemplateParams struct {
 	Key string `json:"key,omitempty" jsonschema:"description=The template's key (e.g. prospect-finder). Omit it to list the org's templates."`
 }
 
-const getGtmWorkflowTemplateDescription = "Read one of the org's GTM workflow templates by key (prospect-finder, drafter, reply-watcher, follow-up-sender, crm-sync, blog-publisher, founder-reminders, fundraising-research, fundraising-review, growth-review, investor-update, video-shotlist, or one the org added), or list them with no key. " +
+const getGtmWorkflowTemplateDescription = "Read one of the org's GTM workflow templates by key (prospect-finder, drafter, reply-watcher, follow-up-sender, crm-sync, blog-publisher, founder-reminders, fundraising-research, fundraising-review, growth-review, investor-update, teardown-outreach, video-shotlist, or one the org added), or list them with no key. " +
 	"A template is workflow YAML to tailor for one campaign: set inputs.campaign_id's default to the campaign's id (the reply-watcher has none: one per mailbox covers every campaign), adjust the schedule and the TAILOR lines (ask the person for what only they know), then call create_workflow with it and link_gtm_workflow with the new workflow's id. " +
 	"run_on says where the workflow must run: needs_mcp means a machine, because MCP servers (Apollo, a CRM) are not reachable from a no-machine run, and needs_machine means a machine too (for example one with the site repository checked out). " +
 	"available false means a tool it names (missing_tools) is not part of Reliant here yet: do not create the workflow; tell the person it is not usable yet. " +

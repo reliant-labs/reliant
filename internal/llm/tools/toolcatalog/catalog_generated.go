@@ -46,7 +46,9 @@ var generatedToolParams = map[string]ToolParams{
 		Bindable: map[string]struct{}{
 			"attachment_id": {},
 			"campaign_id":   {},
+			"filename":      {},
 			"item_id":       {},
+			"text":          {},
 		},
 		Unbindable: map[string]string{},
 	},

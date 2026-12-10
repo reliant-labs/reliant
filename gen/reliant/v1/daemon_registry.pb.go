@@ -2053,10 +2053,13 @@ type DaemonInfo struct {
 	// attached and has sent one; a daemon that predates the report leaves it
 	// unset.
 	Resources *v1.DaemonResourceStats `protobuf:"bytes,32,opt,name=resources,proto3" json:"resources,omitempty"`
-	// The newest reliant release, as the server last read it from the release
-	// channel manifest (the "latest" channel every installer and `reliant
-	// update` follow). Empty when the server could not read it: then nothing
-	// is claimed about any machine's build.
+	// The newest reliant release this machine's platform can update to, as the
+	// server last read it: the release channel manifest's latest (the "latest"
+	// channel every installer and `reliant update` follow), held back to the
+	// version the platform's desktop app update feed offers while that is
+	// older (a release whose desktop build failed or is still publishing), so
+	// the app's Check for Updates always finds it. Empty when the server could
+	// not read them: then nothing is claimed about any machine's build.
 	LatestVersion string `protobuf:"bytes,33,opt,name=latest_version,json=latestVersion,proto3" json:"latest_version,omitempty"`
 	// Whether the attached daemon's build is older than latest_version: by
 	// commit_time_unix when both carry one, else by semver. False while the

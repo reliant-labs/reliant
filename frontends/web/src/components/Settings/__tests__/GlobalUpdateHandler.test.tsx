@@ -121,6 +121,30 @@ describe("GlobalUpdateHandler, not forced", () => {
     fireEvent.click(screen.getByRole("button", { name: "Later" }));
     expect(useAppUpdateStore.getState().dialogOpen).toBe(false);
   });
+
+  // The app menu's Check for Updates (electron/src/update-check.js
+  // createMenuUpdateCheck) reveals "checking" at once, then the answer, on
+  // any route: the dialog lives at the app root.
+  it("follows the menu's check from checking to its answer", () => {
+    const { listeners } = fakeElectron(async () => ({ outcome: "installing" }));
+    render(<GlobalUpdateHandler />);
+
+    act(() => useAppUpdateStore.getState().openDialog({ type: "checking" }));
+    expect(screen.getByText("Checking for Updates")).toBeInTheDocument();
+    // The main process's own "checking" broadcast changes nothing.
+    act(() => listeners.status?.({ type: "checking" }));
+    expect(screen.getByText("Checking for Updates")).toBeInTheDocument();
+
+    act(() => useAppUpdateStore.getState().openDialog({ type: "not-available", version: "1.53.10" }));
+    expect(screen.getByText("You're Up to Date")).toBeInTheDocument();
+    expect(screen.getByText("Reliant 1.53.10 is the latest version.")).toBeInTheDocument();
+    expect(useAppUpdateStore.getState().pending).toBeNull();
+
+    act(() => useAppUpdateStore.getState().openDialog({ type: "checking" }));
+    act(() => useAppUpdateStore.getState().openDialog({ type: "error", error: "net::ERR_INTERNET_DISCONNECTED" }));
+    expect(screen.getByText("Update Error")).toBeInTheDocument();
+    expect(screen.getByText("net::ERR_INTERNET_DISCONNECTED")).toBeInTheDocument();
+  });
 });
 
 // The platform asked this app's daemon to upgrade, and the app downloaded the
