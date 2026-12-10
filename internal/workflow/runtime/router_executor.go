@@ -489,6 +489,7 @@ func (r *RouterExecutor) loadCandidates(args *reliantv1.RouterArgs) error {
 			ChatID:       r.chatID,
 			WorkflowName: ref,
 			CatalogPin:   catalogPinFrom(r.ctx),
+			WorkflowID:   r.workflowID,
 		}
 		var loadedWf LoadedWorkflow
 		if err := executeBookkeeping(baseCtx, activityOpts, "ActivityLoadWorkflow", loadInput).Get(r.ctx, &loadedWf); err != nil {

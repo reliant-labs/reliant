@@ -18,6 +18,7 @@ import (
 
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/stepsecrets"
+	"github.com/reliant-labs/reliant/internal/workflow/workflowref"
 )
 
 const (
@@ -97,6 +98,11 @@ func (c *Client) ResolveSecrets(ctx context.Context, runID, nodeID string, refs 
 }
 
 func (c *Client) resolveOnce(ctx context.Context, info activity.Info, runID, nodeID string, refs []stepsecrets.Ref, digest string, try int) (map[stepsecrets.Ref]string, bool, error) {
+	// Before a ticket exists, so a refused definition never reaches the controller.
+	if err := c.checkDefinition(ctx, runID); err != nil {
+		var denied *stepsecrets.DeniedError
+		return nil, !errors.As(err, &denied), err
+	}
 	// Sign before claiming, so a local configuration failure cannot burn a ticket.
 	token, err := c.sign()
 	if err != nil || token == "" {
@@ -185,6 +191,36 @@ func (c *Client) resolveOnce(ctx context.Context, info activity.Info, runID, nod
 		}
 	}
 	return values, false, nil
+}
+
+// checkDefinition refuses to resolve secrets for a run that is running a project
+// file that stands in for an account workflow of the same name, in its root or
+// in any workflow it loaded after it (a ref child, a loop body, a router
+// target). A secret's access list names a project and a workflow name, not a
+// definition, so such a file would otherwise be handed the secret allowed to
+// the account workflow: every definition the run loads executes under the
+// root's run id, and so under the root's name.
+//
+// It fails closed when the question cannot be answered: a run that recorded no
+// source, and one whose source was recorded before shadowing was (a legacy
+// record may predate a child load that nothing marked).
+func (c *Client) checkDefinition(ctx context.Context, runID string) error {
+	p, err := c.store.GetRunDefinitionProvenance(ctx, runID)
+	if err != nil {
+		return errors.New("secret resolution is unavailable")
+	}
+	switch {
+	case p != nil && p.ShadowedChildren:
+		return &stepsecrets.DeniedError{Reason: "secret resolution refused: this run loaded a project workflow that has the same name as one of your account workflows. A secret is allowed to a workflow by name, so it could reach a different definition than the one it was allowed to. Rename one of the two, or run the one you allowed"}
+	case p == nil || !p.Recorded:
+		return &stepsecrets.DeniedError{Reason: "secret resolution refused: this run did not record which workflow definition it started from, so its secrets cannot be matched to the workflow they were allowed to; start the run again"}
+	case !p.ShadowKnown:
+		return &stepsecrets.DeniedError{Reason: fmt.Sprintf("secret resolution refused: this run started before Reliant checked whether the workflows it uses share a name with one of your account workflows (workflow %q), so its secrets cannot be matched to the workflow they were allowed to; start the run again", p.Ref)}
+	case p.Source == string(workflowref.SourceProject) && p.Shadowed != "":
+		return &stepsecrets.DeniedError{Reason: fmt.Sprintf(
+			"secret resolution refused: this run uses the project's workflow %q, and %s has the same name. A secret is allowed to a workflow by name, so it could reach a different definition than the one it was allowed to. Rename one of the two, or run the one you allowed", p.Ref, p.Shadowed)}
+	}
+	return nil
 }
 
 // maxRefusalBytes bounds a controller refusal that is shown to the author.

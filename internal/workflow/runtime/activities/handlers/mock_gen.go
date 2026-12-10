@@ -8689,7 +8689,7 @@ func (m *MockLoadPresetParamsStore) GetPinnedProjectCatalogCalls() []MockLoadPre
 var _ LoadPresetParamsStore = (*MockLoadPresetParamsStore)(nil)
 
 // forge:section MockRunSourceRecorder
-// forge:hash=7950723988f506dc7624af3d2e3ea8ce6590bd38d975c1a484144f8db95524e8
+// forge:hash=60e8b1acf9d4eb26f7e47d3e1fafecd4195519918ae4bf08eb54f02ef7e65fcd
 
 // MockRunSourceRecorder is a test mock for the RunSourceRecorder interface.
 //
@@ -8701,6 +8701,7 @@ var _ LoadPresetParamsStore = (*MockLoadPresetParamsStore)(nil)
 type MockRunSourceRecorder struct {
 	contractkit.Recorder
 	RecordRunWorkflowSourceFunc func(context.Context, string, db.RunWorkflowSource) (bool, error)
+	MarkRunShadowedChildrenFunc func(context.Context, string) error
 }
 
 // RecordRunWorkflowSource records the call and delegates to RecordRunWorkflowSourceFunc when set.
@@ -8710,6 +8711,15 @@ func (m *MockRunSourceRecorder) RecordRunWorkflowSource(ctx context.Context, wor
 		return m.RecordRunWorkflowSourceFunc(ctx, workflowID, src)
 	}
 	return false, contractkit.MockNotSet("MockRunSourceRecorder", "RecordRunWorkflowSource")
+}
+
+// MarkRunShadowedChildren records the call and delegates to MarkRunShadowedChildrenFunc when set.
+func (m *MockRunSourceRecorder) MarkRunShadowedChildren(ctx context.Context, workflowID string) error {
+	m.Recorder.Record("MarkRunShadowedChildren", ctx, workflowID)
+	if m.MarkRunShadowedChildrenFunc != nil {
+		return m.MarkRunShadowedChildrenFunc(ctx, workflowID)
+	}
+	return contractkit.MockNotSet("MockRunSourceRecorder", "MarkRunShadowedChildren")
 }
 
 // MockRunSourceRecorderRecordRunWorkflowSourceCall is one recorded call of MockRunSourceRecorder.RecordRunWorkflowSource, one
@@ -8729,6 +8739,26 @@ func (m *MockRunSourceRecorder) RecordRunWorkflowSourceCalls() []MockRunSourceRe
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.WorkflowID, _ = c.Args[1].(string)
 		r.Src, _ = c.Args[2].(db.RunWorkflowSource)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockRunSourceRecorderMarkRunShadowedChildrenCall is one recorded call of MockRunSourceRecorder.MarkRunShadowedChildren, one
+// field per parameter.
+type MockRunSourceRecorderMarkRunShadowedChildrenCall struct {
+	Ctx        context.Context
+	WorkflowID string
+}
+
+// MarkRunShadowedChildrenCalls returns every recorded MarkRunShadowedChildren call, oldest first, with
+// its arguments typed. It reads the same log as Calls("MarkRunShadowedChildren").
+func (m *MockRunSourceRecorder) MarkRunShadowedChildrenCalls() []MockRunSourceRecorderMarkRunShadowedChildrenCall {
+	var out []MockRunSourceRecorderMarkRunShadowedChildrenCall
+	for _, c := range m.Recorder.Calls("MarkRunShadowedChildren") {
+		var r MockRunSourceRecorderMarkRunShadowedChildrenCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.WorkflowID, _ = c.Args[1].(string)
 		out = append(out, r)
 	}
 	return out

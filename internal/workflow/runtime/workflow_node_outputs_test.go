@@ -3,6 +3,8 @@ package runtime
 
 import (
 	"context"
+
+	"github.com/reliant-labs/reliant/internal/workflow/runtime/activities/types"
 )
 
 // control-plane cp-merge, 2026-10-30: the reference, the validator and the
@@ -69,4 +71,36 @@ func (s *MachineBlipRunSuite) TestWorkflowNodeOutputsAreNestedAndFlat() {
 	s.Equal("no_drift", result.Outputs["ref_optional"], "the shape cp-merge read")
 	s.Equal("inline-ok", result.Outputs["inline_nested"])
 	s.Equal("inline-ok", result.Outputs["inline_flat"])
+}
+
+// Only a run's root load describes the run; every later load of it (a ref
+// child here) names the run, so a project definition it picks over a
+// same-named account workflow is recorded on the run before any of its steps
+// can resolve a secret.
+func (s *MachineBlipRunSuite) TestRefChildLoadNamesTheRun() {
+	e, _, input := s.setupYAML("chat-wf-child-load", workflowNodeOutputsRootYAML, true,
+		func(context.Context, map[string]interface{}, int) (map[string]interface{}, error) {
+			return gatePassed(), nil
+		})
+	e.workflowYAMLs["regen-child"] = workflowNodeOutputsChildYAML
+
+	e.env.ExecuteWorkflow(DynamicWorkflow, input)
+	s.Require().True(e.env.IsWorkflowCompleted())
+	s.Require().NoError(e.env.GetWorkflowError())
+
+	var root, child []types.LoadWorkflowInput
+	for _, in := range e.loadInputs {
+		switch {
+		case in.Root:
+			root = append(root, in)
+		case in.WorkflowName == "regen-child":
+			child = append(child, in)
+		}
+	}
+	s.Require().Len(root, 1)
+	s.Empty(root[0].WorkflowID, "the root load is the run's own: it describes the run")
+	s.Require().NotEmpty(child, "the ref child was loaded")
+	for _, in := range child {
+		s.Equal("default-test-workflow-id", in.WorkflowID, "a child load names the run it runs in")
+	}
 }

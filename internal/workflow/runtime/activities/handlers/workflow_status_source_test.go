@@ -40,6 +40,13 @@ func (s *sourceStore) GetRunWorkflowSource(context.Context, string) (*db.RunWork
 	return s.row, s.readErr
 }
 
+func (s *sourceStore) MarkRunShadowedChildren(context.Context, string) error {
+	if s.row != nil {
+		s.row.ShadowedChildren = true
+	}
+	return nil
+}
+
 // A run's source is recorded best-effort, except that an approved closure
 // digest must not outlive the definitions it was computed from: when the
 // write that replaces it fails, the digest is cleared, and when that cannot

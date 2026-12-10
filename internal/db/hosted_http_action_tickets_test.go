@@ -143,3 +143,105 @@ func TestHostedHTTPActionTicketWithoutGrant(t *testing.T) {
 	require.NoError(t, err)
 	require.Nil(t, again, "one use")
 }
+
+// A run's definition provenance is its root's recorded source: a child run
+// reads the root above it, a source recorded before shadowing was recorded
+// says the shadow is unknown, and a run with no source says nothing.
+func TestRunDefinitionProvenanceReadsTheRootsRecordedSource(t *testing.T) {
+	repo, ticket := ticketFixture(t)
+	ctx := context.Background()
+	rootID := ticket.WorkflowID
+
+	got, err := store.GetRunDefinitionProvenance(ctx, repo.ORM(), rootID)
+	require.NoError(t, err)
+	require.False(t, got.Recorded, "a run that recorded no source")
+
+	got, err = store.GetRunDefinitionProvenance(ctx, repo.ORM(), uuid.NewString())
+	require.NoError(t, err)
+	require.False(t, got.Recorded, "an unknown run")
+
+	record := func(src string) {
+		t.Helper()
+		_, err := repo.ORM().Bun().NewRaw(`UPDATE workflows SET workflow_source_json = ? WHERE id = ?`, src, rootID).Exec(ctx)
+		require.NoError(t, err)
+	}
+	record(`{"kind":"machine","root":{"ref":"trader-bot","source":"project","shadowed":"your account workflow \"trader-bot\""}}`)
+	got, err = store.GetRunDefinitionProvenance(ctx, repo.ORM(), rootID)
+	require.NoError(t, err)
+	require.Equal(t, &core.RunDefinitionProvenance{Recorded: true, Ref: "trader-bot", Source: "project", ShadowKnown: true, Shadowed: `your account workflow "trader-bot"`}, got)
+
+	record(`{"kind":"machine","root":{"ref":"trader-bot","source":"project","shadowed":""}}`)
+	got, err = store.GetRunDefinitionProvenance(ctx, repo.ORM(), rootID)
+	require.NoError(t, err)
+	require.Equal(t, &core.RunDefinitionProvenance{Recorded: true, Ref: "trader-bot", Source: "project", ShadowKnown: true}, got)
+
+	record(`{"kind":"machine","root":{"ref":"trader-bot","source":"project"}}`)
+	got, err = store.GetRunDefinitionProvenance(ctx, repo.ORM(), rootID)
+	require.NoError(t, err)
+	require.Equal(t, &core.RunDefinitionProvenance{Recorded: true, Ref: "trader-bot", Source: "project"}, got, "recorded before shadowing was: unknown, not empty")
+
+	record(`not json`)
+	got, err = store.GetRunDefinitionProvenance(ctx, repo.ORM(), rootID)
+	require.NoError(t, err)
+	require.False(t, got.Recorded, "an unreadable record is no record")
+
+	// A workflow a run started reads the root above it.
+	record(`{"kind":"machine","root":{"ref":"trader-bot","source":"project","shadowed":"the shadow"}}`)
+	childID := uuid.NewString()
+	owner := "test-user"
+	require.NoError(t, repo.CreateWorkflow(ctx, &Workflow{ID: childID, ParentID: &rootID, ChatID: chatIDOfRun(t, repo, rootID), WorkflowName: "child", Thread: childID, Status: Active(), CreatedAt: time.Now(), OwnerUserID: &owner}))
+	got, err = store.GetRunDefinitionProvenance(ctx, repo.ORM(), childID)
+	require.NoError(t, err)
+	require.Equal(t, "the shadow", got.Shadowed)
+}
+
+func chatIDOfRun(t *testing.T, repo *Repo, runID string) string {
+	t.Helper()
+	var chatID string
+	require.NoError(t, repo.ORM().Bun().NewRaw(`SELECT chat_id FROM workflows WHERE id = ?`, runID).Scan(context.Background(), &chatID))
+	return chatID
+}
+
+// shadowed_children is set-only: it can be set before the run records any
+// source, it survives the root recording its source again (a continue-as-new
+// successor), and the provenance reads it even when the root never recorded.
+func TestShadowedChildrenIsSetOnlyAndSurvivesARootRecord(t *testing.T) {
+	repo, ticket := ticketFixture(t)
+	ctx := context.Background()
+	runID := ticket.WorkflowID
+	provenance := func() *core.RunDefinitionProvenance {
+		t.Helper()
+		got, err := store.GetRunDefinitionProvenance(ctx, repo.ORM(), runID)
+		require.NoError(t, err)
+		return got
+	}
+
+	require.Error(t, repo.MarkRunShadowedChildren(ctx, uuid.NewString()), "a run with no row cannot record it")
+
+	require.NoError(t, repo.MarkRunShadowedChildren(ctx, runID))
+	got := provenance()
+	require.True(t, got.ShadowedChildren)
+	require.False(t, got.Recorded, "no root source yet")
+
+	root := RunWorkflowSource{Kind: RunSourceMachine, Root: RunRootDefinition{Ref: "trader-bot", Source: "user", Shadowed: new(string)}}
+	changed, err := repo.RecordRunWorkflowSource(ctx, runID, root)
+	require.NoError(t, err)
+	require.True(t, changed)
+	got = provenance()
+	require.True(t, got.Recorded)
+	require.True(t, got.ShadowedChildren, "recording the root keeps what a child load found")
+	stored, err := repo.GetRunWorkflowSource(ctx, runID)
+	require.NoError(t, err)
+	require.Equal(t, "trader-bot", stored.Root.Ref)
+	require.True(t, stored.ShadowedChildren)
+
+	changed, err = repo.RecordRunWorkflowSource(ctx, runID, root)
+	require.NoError(t, err)
+	require.False(t, changed, "the same root again changes nothing")
+	require.NoError(t, repo.MarkRunShadowedChildren(ctx, runID), "marking twice is fine")
+	require.True(t, provenance().ShadowedChildren)
+
+	_, err = repo.RecordRunWorkflowSource(ctx, runID, RunWorkflowSource{Kind: RunSourceUnion, Root: RunRootDefinition{Ref: "x", Source: "user"}})
+	require.NoError(t, err)
+	require.True(t, provenance().ShadowedChildren, "a root record never clears it")
+}

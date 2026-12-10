@@ -103,6 +103,9 @@ type loadedWorkflow struct {
 	// run's workflow source.
 	Source      workflowref.Source
 	ContentHash string
+	// Shadowed is the same-named definition the ref's precedence passed over
+	// (workflowref.Resolved.Shadowed), "" when there was none.
+	Shadowed string
 	// Resolved is the resolution this was loaded from: its YAML is the exact
 	// buffer that was parsed into Workflow and hashed into ContentHash.
 	Resolved *workflowref.Resolved
@@ -148,6 +151,18 @@ func (a *LoadWorkflowActivity) Execute(ctx context.Context, input LoadWorkflowIn
 		return nil, fmt.Errorf("workflow tree validation failed for %s:\n%s", input.WorkflowName, validationResult.Error())
 	}
 
+	// A project definition standing in for a same-named account workflow, on
+	// any load after the root's, is on the run before this load returns: no
+	// step of it can then resolve a secret without the guard seeing it. A
+	// failure is the load's failure (retried, then the run fails) rather than
+	// a log line, because a run that cannot say what it loaded cannot be
+	// trusted with secrets.
+	if !input.Root && input.WorkflowID != "" {
+		if err := a.markShadowedLoad(ctx, input, loaded); err != nil {
+			return nil, err
+		}
+	}
+
 	// Convert proto to JSON
 	jsonData, err := protojson.Marshal(loaded.Workflow)
 	if err != nil {
@@ -184,6 +199,25 @@ func (a *LoadWorkflowActivity) Execute(ctx context.Context, input LoadWorkflowIn
 	return out, nil
 }
 
+// markShadowedLoad records on the run that a definition it loaded after its
+// root was a project file that shadowed a same-named account workflow. Only
+// a project source can: an account workflow that passed over a project file is
+// what a secret allowed to the name expects. A store that cannot record (a
+// scenario's, a test's) records nothing, as the root's record does.
+func (a *LoadWorkflowActivity) markShadowedLoad(ctx context.Context, input LoadWorkflowInput, loaded *loadedWorkflow) error {
+	if loaded.Source != workflowref.SourceProject || loaded.Shadowed == "" {
+		return nil
+	}
+	recorder, ok := a.repo.(RunSourceRecorder)
+	if !ok {
+		return nil
+	}
+	if err := recorder.MarkRunShadowedChildren(ctx, input.WorkflowID); err != nil {
+		return fmt.Errorf("record that workflow %q shadows %s for run %s: %w", input.WorkflowName, loaded.Shadowed, input.WorkflowID, err)
+	}
+	return nil
+}
+
 // pinCatalog sets the project catalog this load resolves against: pin, the
 // run's, when it has one; else the catalog as it is now on the run's
 // machine, stored so the rest of the run reads the same one.
@@ -207,9 +241,10 @@ func (a *LoadWorkflowActivity) pinCatalog(ctx context.Context, wfCtx *workflowCo
 // it pinned, whose machine and git state that is, and the definition the root
 // ref resolved to.
 func (a *LoadWorkflowActivity) describeWorkflowSource(ctx context.Context, input LoadWorkflowInput, wfCtx *workflowContext, loaded *loadedWorkflow) (db.RunWorkflowSource, error) {
+	shadowed := loaded.Shadowed
 	src := db.RunWorkflowSource{
 		Kind: db.RunSourceNone,
-		Root: db.RunRootDefinition{Ref: input.WorkflowName, Source: string(loaded.Source), ContentHash: loaded.ContentHash},
+		Root: db.RunRootDefinition{Ref: input.WorkflowName, Source: string(loaded.Source), ContentHash: loaded.ContentHash, Shadowed: &shadowed},
 	}
 	if loaded.ProjectDefinition != nil {
 		src.Root.Path = loaded.ProjectDefinition.Path
@@ -406,7 +441,7 @@ func (a *LoadWorkflowActivity) loadWorkflowByNameWithRaw(ctx context.Context, wo
 	hasTemplates := bytes.Contains(resolved.YAML, []byte("{{"))
 	contentHash := cfg.DefinitionHash(resolved.YAML)
 	if resolved.Source == workflowref.SourceBuiltin {
-		return resolved.YAML, &loadedWorkflow{Workflow: resolved.Workflow, HasTemplates: hasTemplates, Source: resolved.Source, ContentHash: contentHash, Resolved: resolved}, nil
+		return resolved.YAML, &loadedWorkflow{Workflow: resolved.Workflow, HasTemplates: hasTemplates, Source: resolved.Source, ContentHash: contentHash, Shadowed: resolved.Shadowed, Resolved: resolved}, nil
 	}
 
 	// Re-marshal to YAML for template resolution
@@ -414,7 +449,7 @@ func (a *LoadWorkflowActivity) loadWorkflowByNameWithRaw(ctx context.Context, wo
 	if err != nil {
 		return nil, nil, fmt.Errorf("failed to marshal workflow to YAML: %w", err)
 	}
-	loaded := &loadedWorkflow{Workflow: resolved.Workflow, HasTemplates: hasTemplates, Source: resolved.Source, ContentHash: contentHash, Resolved: resolved}
+	loaded := &loadedWorkflow{Workflow: resolved.Workflow, HasTemplates: hasTemplates, Source: resolved.Source, ContentHash: contentHash, Shadowed: resolved.Shadowed, Resolved: resolved}
 	if resolved.Source == workflowref.SourceProject {
 		loaded.ProjectDefinition = &types.ProjectDefinition{
 			Path: workflowref.ProjectRelative(resolved.Path), ContentHash: contentHash,
