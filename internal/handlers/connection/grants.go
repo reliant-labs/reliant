@@ -64,10 +64,14 @@ func workflowPrincipalFromProto(w *reliantv1.WorkflowPrincipal) (core.GrantPrinc
 }
 
 func (s *Service) workflowToProto(ctx context.Context, p core.GrantPrincipal) *reliantv1.WorkflowPrincipal {
-	return &reliantv1.WorkflowPrincipal{
+	out := &reliantv1.WorkflowPrincipal{
 		Source: workflowSourceToProto(p.Source), WorkflowId: p.WorkflowID, ProjectId: p.ProjectID, Path: p.Path,
-		DefinitionDigest: p.Digest, DisplayName: s.deps.Grants.DisplayName(ctx, p),
+		DefinitionDigest: p.Digest,
 	}
+	if s.deps.Grants != nil {
+		out.DisplayName = s.deps.Grants.DisplayName(ctx, p)
+	}
+	return out
 }
 
 func (s *Service) grantToProto(ctx context.Context, g *core.ConnectionGrant) *reliantv1.ConnectionGrant {

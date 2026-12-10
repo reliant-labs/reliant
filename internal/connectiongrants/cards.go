@@ -38,10 +38,9 @@ func (s *Service) raiseCard(ctx context.Context, conn *core.Connection, req *cor
 	if existing, err := s.deps.Approvals.GetApprovalByEntityID(ctx, entity); err != nil || existing != nil {
 		return err
 	}
-	if !created {
-		// A pending request filed by an earlier run has lost its card (its
-		// chat is gone, or none was raised): this run's chat gets one.
-	}
+	// A pending request filed by an earlier run whose card is gone (its chat
+	// was deleted) gets one in this run's chat, so created does not matter.
+	_ = created
 	meta := core.ConnectionGrantCard{
 		Kind: core.ApprovalKindConnectionGrantRequest, RequestID: req.ID, ConnectionID: conn.ID,
 		ConnectionName: conn.Name, OrgID: deref(conn.OrgID), Workflow: req.Workflow,
@@ -87,6 +86,9 @@ func (s *Service) raiseCard(ctx context.Context, conn *core.Connection, req *cor
 
 // announce tells the chat's feed the card's state.
 func (s *Service) announce(ctx context.Context, card *core.Approval, status, reason, action string) error {
+	if s.deps.Cards == nil {
+		return nil
+	}
 	update := map[string]any{
 		"update_type": "approval", "id": card.ID, "approval_type": "tool_call", "entity_id": card.EntityID,
 		"status": status, "title": card.Title, "created_at": card.CreatedAt.Format(time.RFC3339),

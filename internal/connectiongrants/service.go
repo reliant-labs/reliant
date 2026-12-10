@@ -143,7 +143,7 @@ type Deps struct {
 	Approvals ApprovalLookup
 	// forge:optional-dep
 	Logger *slog.Logger
-	// forge:optional-dep
+	// Now is the clock; New sets time.Now when it is nil.
 	Now func() time.Time
 }
 

@@ -5,7 +5,6 @@ package connectiongrants
 import (
 	"context"
 	"errors"
-	"fmt"
 
 	"github.com/reliant-labs/forge/pkg/svcerr"
 
@@ -389,18 +388,6 @@ func (s *Service) DisplayName(ctx context.Context, p core.GrantPrincipal) string
 		return ""
 	}
 	return p.Path
-}
-
-// String names a principal in a log or a card, never with its digest in
-// full.
-func describe(p core.GrantPrincipal) string {
-	switch p.Source {
-	case core.WorkflowSourceAccount:
-		return "workflow " + p.WorkflowID
-	case core.WorkflowSourceProject:
-		return fmt.Sprintf("project workflow %s in project %s", p.Path, p.ProjectID)
-	}
-	return "workflow"
 }
 
 // DecideFromCard is Decide for Approve or Deny on a request's chat card: the
