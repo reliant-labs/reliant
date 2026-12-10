@@ -550,17 +550,23 @@ type GtmServiceClient interface {
 	// normalizes (text_norm) to a claim the org already holds is AlreadyExists.
 	//
 	// Who may do what:
-	//   - Setting status VERIFIED is a person's act and needs the evidence
-	//     (source_url and source_kind; a COMPARISON needs a PRIMARY_THIRD_PARTY
-	//     source); the verifier and time are the caller's and now.
+	//   - Setting status VERIFIED needs the evidence (source_url and
+	//     source_kind; a COMPARISON needs a PRIMARY_THIRD_PARTY source); the
+	//     verifier and time are the caller's and now, and verified_by_kind and
+	//     verification_method say who and how. A person vouches (PERSON).
 	//   - Setting status SOURCED needs concrete first-party evidence: a
 	//     source_url that is https and, for a repo link, a commit-pinned
 	//     permalink (a full 40-hex SHA, a file and a line range), a source_kind
 	//     (CODE, DOCS, PRICING_CATALOG or PRODUCT_PAGE) and an excerpt.
-	//   - An agent creates and edits UNVERIFIED and SOURCED claims only, and
-	//     every claim it writes carries a source (source_url, or a citation in
-	//     notes). It never sets VERIFIED or RETIRED, and never changes a
-	//     VERIFIED or RETIRED claim in any field: PermissionDenied.
+	//   - An agent (an access token too) creates and edits UNVERIFIED and
+	//     SOURCED claims, and every claim it writes carries a source
+	//     (source_url, or a citation in notes). It sets VERIFIED only on
+	//     evidence the server checks itself: an excerpt the server finds at
+	//     source_url (QUOTE_FOUND), or in the file a commit-pinned repo
+	//     permalink names (CODE_PERMALINK), with every number of the claim's
+	//     text in the excerpt; otherwise FailedPrecondition, saying why. It
+	//     never sets RETIRED, never changes a claim a person added, and never
+	//     changes one a person verified or retired: PermissionDenied.
 	UpsertClaim(context.Context, *connect.Request[v1.UpsertClaimRequest]) (*connect.Response[v1.UpsertClaimResponse], error)
 	// CheckClaims finds the candidate claims in a text (markdown) and matches
 	// each against the org's registry. Nothing is stored.
@@ -2199,17 +2205,23 @@ type GtmServiceHandler interface {
 	// normalizes (text_norm) to a claim the org already holds is AlreadyExists.
 	//
 	// Who may do what:
-	//   - Setting status VERIFIED is a person's act and needs the evidence
-	//     (source_url and source_kind; a COMPARISON needs a PRIMARY_THIRD_PARTY
-	//     source); the verifier and time are the caller's and now.
+	//   - Setting status VERIFIED needs the evidence (source_url and
+	//     source_kind; a COMPARISON needs a PRIMARY_THIRD_PARTY source); the
+	//     verifier and time are the caller's and now, and verified_by_kind and
+	//     verification_method say who and how. A person vouches (PERSON).
 	//   - Setting status SOURCED needs concrete first-party evidence: a
 	//     source_url that is https and, for a repo link, a commit-pinned
 	//     permalink (a full 40-hex SHA, a file and a line range), a source_kind
 	//     (CODE, DOCS, PRICING_CATALOG or PRODUCT_PAGE) and an excerpt.
-	//   - An agent creates and edits UNVERIFIED and SOURCED claims only, and
-	//     every claim it writes carries a source (source_url, or a citation in
-	//     notes). It never sets VERIFIED or RETIRED, and never changes a
-	//     VERIFIED or RETIRED claim in any field: PermissionDenied.
+	//   - An agent (an access token too) creates and edits UNVERIFIED and
+	//     SOURCED claims, and every claim it writes carries a source
+	//     (source_url, or a citation in notes). It sets VERIFIED only on
+	//     evidence the server checks itself: an excerpt the server finds at
+	//     source_url (QUOTE_FOUND), or in the file a commit-pinned repo
+	//     permalink names (CODE_PERMALINK), with every number of the claim's
+	//     text in the excerpt; otherwise FailedPrecondition, saying why. It
+	//     never sets RETIRED, never changes a claim a person added, and never
+	//     changes one a person verified or retired: PermissionDenied.
 	UpsertClaim(context.Context, *connect.Request[v1.UpsertClaimRequest]) (*connect.Response[v1.UpsertClaimResponse], error)
 	// CheckClaims finds the candidate claims in a text (markdown) and matches
 	// each against the org's registry. Nothing is stored.

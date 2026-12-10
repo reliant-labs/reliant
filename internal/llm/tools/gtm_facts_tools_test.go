@@ -27,7 +27,9 @@ type memRegistry struct {
 	revisions map[int32]*store.GtmPositioningRevision
 	// firstParty is the org's first-party sources; nil is none set.
 	firstParty *store.GtmFirstPartySource
-	seq        int
+	// evidence is the server's check of an agent's evidence; nil is none.
+	evidence gtm.EvidenceChecker
+	seq      int
 }
 
 func newMemRegistry() *memRegistry {
@@ -141,7 +143,8 @@ func (m *memRegistry) service() gtm.Service {
 		Gate: &gtm.MockGate{AllowedFunc: func(_ context.Context, f featuregate.Feature, _, org string) (bool, error) {
 			return f == featuregate.GTM && org == gtmTestOrg, nil
 		}},
-		Clock: &gtm.MockClock{NowFunc: gtmNow},
+		Clock:    &gtm.MockClock{NowFunc: gtmNow},
+		Evidence: m.evidence,
 	})
 }
 
@@ -198,7 +201,7 @@ func TestSaveGtmFact_Tiers(t *testing.T) {
 			assert.Contains(t, resp.Content, "Nothing was saved", name)
 		}
 	})
-	t.Run("VERIFIED and RETIRED are off the surface", func(t *testing.T) {
+	t.Run("RETIRED is off the surface, and VERIFIED needs evidence the server checks", func(t *testing.T) {
 		for _, st := range []string{"VERIFIED", "RETIRED", "GTM_CLAIM_STATUS_VERIFIED"} {
 			resp := runGTM(t, tool, gtmTestChat, `{"text":"Free forever","category":"PRICING","source_url":"https://acme.dev/pricing","status":"`+st+`"}`)
 			assert.True(t, resp.IsError, st)
@@ -485,7 +488,8 @@ func TestListGtmFacts_ShowsFirstPartySources(t *testing.T) {
 func TestGTMFactTools_Guidance(t *testing.T) {
 	d := NewSaveGtmFactTool(gtmChats{}, nil).Description()
 	for _, want := range []string{"UNVERIFIED", "SOURCED", "excerpt", "/blob/<40-hex commit sha>/", "#L10-L20", "/blob/main/ is refused",
-		"https", "VERIFIED and RETIRED are a person's", "never say or imply a fact is verified", "list_gtm_facts", "permalink"} {
+		"https", "RETIRED is a person's", "evidence the server checks itself", "Never say or imply a fact is verified unless the server verified it",
+		"list_gtm_facts", "permalink"} {
 		assert.Contains(t, d, want)
 	}
 	p := NewSaveGtmPositioningTool(gtmChats{}, nil).Description()
@@ -512,4 +516,50 @@ func TestGTMGatedTools_AreServerSafe(t *testing.T) {
 	for _, name := range []string{ToolSaveGtmPositioning, ToolListGtmFacts, ToolSaveGtmFact} {
 		assert.Contains(t, registryIndex()[name].Tags, TagGTM, name)
 	}
+}
+
+// save_gtm_fact verifies a fact on evidence the server checks itself, and
+// says so; when the server cannot confirm it, nothing is saved and the
+// agent is told why.
+func TestSaveGtmFact_AgentVerifies(t *testing.T) {
+	const fact = `{"text":"Render's Starter plan costs $7 a month","category":"COMPARISON","status":"VERIFIED","source_url":"https://render.example/pricing","source_kind":"PRIMARY_THIRD_PARTY","excerpt":"The Starter plan costs $7 per month"}`
+	t.Run("found", func(t *testing.T) {
+		m := newMemRegistry()
+		m.evidence = &gtm.MockEvidenceChecker{CheckQuoteFunc: func(_ context.Context, url, excerpt string) (gtm.VerificationMethod, error) {
+			assert.Equal(t, "https://render.example/pricing", url)
+			assert.Equal(t, "The Starter plan costs $7 per month", excerpt)
+			return gtm.VerifiedQuoteFound, nil
+		}}
+		out := decodeGTM(t, runGTM(t, newGTMTestTool(ToolSaveGtmFact, m.service(), nil), gtmTestChat, fact))
+		assert.Equal(t, "VERIFIED", out["status"])
+		assert.Equal(t, "AGENT", out["verified_by_kind"])
+		assert.Equal(t, "QUOTE_FOUND", out["verification_method"])
+		assert.Contains(t, out["note"], "marked as an agent's verification")
+		listed := decodeGTM(t, runGTM(t, newGTMTestTool(ToolListGtmFacts, m.service(), nil), gtmTestChat, `{}`))["facts"].([]any)[0].(map[string]any)
+		assert.Equal(t, "AGENT", listed["verified_by_kind"])
+	})
+	t.Run("not found", func(t *testing.T) {
+		m := newMemRegistry()
+		m.evidence = &gtm.MockEvidenceChecker{CheckQuoteFunc: func(context.Context, string, string) (gtm.VerificationMethod, error) {
+			return "", &gtm.EvidenceError{Reason: "the excerpt is not on that page"}
+		}}
+		resp := runGTM(t, newGTMTestTool(ToolSaveGtmFact, m.service(), nil), gtmTestChat, fact)
+		assert.True(t, resp.IsError)
+		assert.Equal(t, "the server could not confirm the evidence: the excerpt is not on that page. Nothing was saved.", resp.Content)
+		assert.Empty(t, m.claims)
+	})
+	t.Run("no checker on this server", func(t *testing.T) {
+		m := newMemRegistry()
+		resp := runGTM(t, newGTMTestTool(ToolSaveGtmFact, m.service(), nil), gtmTestChat, fact)
+		assert.True(t, resp.IsError)
+		assert.Contains(t, resp.Content, "a person verifies the fact")
+	})
+	t.Run("a person's verification is listed as theirs, a legacy one too", func(t *testing.T) {
+		m := newMemRegistry()
+		m.seed(store.GtmClaim{Text: "Hosting costs $5 a month", Category: string(gtm.ClaimPricing), Status: string(gtm.ClaimVerified),
+			SourceURL: "https://acme.dev/pricing", SourceKind: string(gtm.ClaimSourcePricingCatalog), VerifiedBy: "u-person"})
+		f := decodeGTM(t, runGTM(t, newGTMTestTool(ToolListGtmFacts, m.service(), nil), gtmTestChat, `{}`))["facts"].([]any)[0].(map[string]any)
+		assert.Equal(t, "PERSON", f["verified_by_kind"])
+		assert.Equal(t, "PERSON", f["verification_method"])
+	})
 }

@@ -475,6 +475,8 @@ func claimOut(c gtmsvc.Claim) *pb.GtmClaim {
 		Notes:              c.Notes,
 		Excerpt:            c.Excerpt,
 		CreatedByKind:      enumOut[pb.GtmActorKind](c.CreatedByKind, pb.GtmActorKind_value),
+		VerifiedByKind:     enumOut[pb.GtmActorKind](c.VerifiedByKind, pb.GtmActorKind_value),
+		VerificationMethod: enumOut[pb.GtmVerificationMethod](c.VerificationMethod, pb.GtmVerificationMethod_value),
 		Revision:           c.Revision,
 		CreatedAt:          timeOut(c.CreatedAt),
 		UpdatedAt:          timeOut(c.UpdatedAt),

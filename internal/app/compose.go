@@ -2286,6 +2286,7 @@ func (g *Graph) newGtmDomain() (*GtmDomain, error) {
 		ControlPlane:    g.ServerProcessConfig.GetControlPlane(),
 		WorkflowDrafts:  g.Workflowdrafts(),
 		Gtm:             g.ServerProcessConfig.GetGtm(),
+		Network:         g.ServerProcessConfig.GetNetwork(),
 	})
 }
 
@@ -2321,6 +2322,7 @@ func (g *Graph) newWorkerGtmDomain() (*WorkerGtmDomain, error) {
 		Logger:          g.Log,
 		Assets:          g.GtmAssets(),
 		WorkflowDrafts:  g.Workflowdrafts(),
+		Network:         g.ServerProcessConfig.GetNetwork(),
 	})
 }
 

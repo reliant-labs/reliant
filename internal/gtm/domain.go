@@ -381,9 +381,14 @@ type Claim struct {
 	Excerpt string
 	// CreatedByKind is who added it, fixed at creation.
 	CreatedByKind WrittenBy
-	Revision      int32
-	CreatedAt     time.Time
-	UpdatedAt     time.Time
+	// VerifiedByKind and VerificationMethod are who verified it and how;
+	// "" when it is not verified, or a person verified it before they were
+	// recorded.
+	VerifiedByKind     WrittenBy
+	VerificationMethod VerificationMethod
+	Revision           int32
+	CreatedAt          time.Time
+	UpdatedAt          time.Time
 	// SourceRevoked, set by ListClaims, marks a SOURCED claim whose source is
 	// no longer one of the org's first-party sources: claim checks treat it as
 	// unverified.

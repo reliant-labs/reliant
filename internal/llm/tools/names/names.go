@@ -172,7 +172,8 @@ const (
 	// Sends an APPROVED GTM email item, behind the owner's approval card.
 	ToolSendGtmEmail = "send_gtm_email"
 	// Write the positioning, and list and propose facts (the claims
-	// registry); a person verifies.
+	// registry); a person verifies, an agent only on evidence the server
+	// checks.
 	ToolSaveGtmPositioning = "save_gtm_positioning"
 	ToolListGtmFacts       = "list_gtm_facts"
 	ToolSaveGtmFact        = "save_gtm_fact"

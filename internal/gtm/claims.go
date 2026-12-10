@@ -19,8 +19,9 @@ var (
 	sourcedKinds = []ClaimSourceKind{ClaimSourceCode, ClaimSourceDocs, ClaimSourcePricingCatalog, ClaimSourceProductPage}
 )
 
-// agentStatuses are the statuses an agent may set: it proposes and sources
-// facts, and never vouches for or retires one.
+// agentStatuses are the statuses an agent may set on its own word: it
+// proposes and sources facts. It verifies one only on evidence the server
+// checks (verify.go), and never retires one.
 var agentStatuses = []ClaimStatus{ClaimUnverified, ClaimSourced}
 
 const maxClaimSearchLen = 200
@@ -64,9 +65,10 @@ func (s *service) ListClaims(ctx context.Context, actor Actor, in ListClaimsInpu
 	return ListClaimsResult{Claims: claims, NextPageToken: next}, nil
 }
 
-// UpsertClaim creates or changes a claim. Only a person verifies, and a
-// verified claim carries its source and verifier; text and category are fixed
-// at creation.
+// UpsertClaim creates or changes a claim. A person verifies by vouching for
+// it, an agent only on evidence the server checks itself (verify.go); a
+// verified claim carries its source, its verifier and how it was verified.
+// Text and category are fixed at creation.
 func (s *service) UpsertClaim(ctx context.Context, actor Actor, in UpsertClaimInput) (UpsertClaimResult, error) {
 	if err := s.admit(ctx, actor); err != nil {
 		return UpsertClaimResult{}, err
@@ -75,12 +77,9 @@ func (s *service) UpsertClaim(ctx context.Context, actor Actor, in UpsertClaimIn
 		return UpsertClaimResult{}, err
 	}
 	// An agent drafts the registry: it creates and edits UNVERIFIED and
-	// SOURCED claims, and never verifies, retires or touches a verified or
-	// retired one.
-	if in.Status != nil && !slices.Contains(agentStatuses, *in.Status) && !actor.Person() {
-		if *in.Status == ClaimVerified {
-			return UpsertClaimResult{}, personOnly("verify a claim")
-		}
+	// SOURCED claims, verifies one only on evidence the server checks, and
+	// never retires one or touches one a person verified or retired.
+	if in.Status != nil && *in.Status == ClaimRetired && !actor.Person() {
 		return UpsertClaimResult{}, personOnly("retire a claim")
 	}
 	if in.ID == "" {
@@ -89,8 +88,14 @@ func (s *service) UpsertClaim(ctx context.Context, actor Actor, in UpsertClaimIn
 	if err := checkRevision(in.ExpectedRevision); err != nil {
 		return UpsertClaimResult{}, err
 	}
+	// An agent's verification is checked before the transaction: it reads
+	// the source over the network.
+	checked, err := s.preverify(ctx, actor, in)
+	if err != nil {
+		return UpsertClaimResult{}, err
+	}
 	var out Claim
-	err := s.store.InTx(ctx, func(ctx context.Context) error {
+	err = s.store.InTx(ctx, func(ctx context.Context) error {
 		row, err := s.store.GetClaim(ctx, actor.OrgID, in.ID)
 		if err != nil {
 			return s.notFound(ctx, err, "claim", in.ID)
@@ -104,24 +109,21 @@ func (s *service) UpsertClaim(ctx context.Context, actor Actor, in UpsertClaimIn
 		if in.Category != nil && string(*in.Category) != row.Category {
 			return invalid("category", "a claim's category never changes; create a new claim")
 		}
-		evidence := in.SourceURL != nil || in.SourceKind != nil || in.ExpiresOrRecheckAt != nil || in.ClearExpiresOrRecheckAt
 		// An agent edits only the facts an agent added: a person's notes
 		// and evidence are theirs. It proposes a change to one in the chat.
-		if !actor.Person() && WrittenBy(row.CreatedByKind) != WrittenByAgent {
-			return personOnly("edit a fact a person added (propose the change to them instead)")
+		if err := agentMayEdit(actor, row); err != nil {
+			return err
 		}
-		if !actor.Person() && !slices.Contains(agentStatuses, ClaimStatus(row.Status)) {
-			return personOnly("change a claim that is " + strings.ToLower(strings.TrimPrefix(row.Status, "GTM_CLAIM_STATUS_")))
-		}
-		becomesVerified := in.Status != nil && *in.Status == ClaimVerified && ClaimStatus(row.Status) != ClaimVerified
+		wasVerified := ClaimStatus(row.Status) == ClaimVerified
 		applyClaimUpdate(row, in)
-		// A person who verifies, or re-sources a verified claim, vouches for
-		// it now.
-		if ClaimStatus(row.Status) == ClaimVerified && (becomesVerified || evidence) {
-			now := s.now()
-			row.VerifiedBy = actor.UserID
-			row.VerifiedAt = &now
+		// Whoever verifies, or re-sources a verified claim, vouches for it
+		// now: a person on their word, an agent on the server's check.
+		if vouches(actor, wasVerified, row, in) {
+			if err := s.stampVerification(actor, row, checked); err != nil {
+				return err
+			}
 		}
+		clearVerificationUnlessVerified(row)
 		if err := checkVerified(row); err != nil {
 			return err
 		}
@@ -175,8 +177,16 @@ func (s *service) createClaim(ctx context.Context, actor Actor, in UpsertClaimIn
 	row.CreatedByKind = string(actor.writtenBy())
 	applyClaimUpdate(row, in)
 	if ClaimStatus(row.Status) == ClaimVerified {
-		row.VerifiedBy = actor.UserID
-		row.VerifiedAt = &now
+		var checked *verification
+		if !actor.Person() {
+			var err error
+			if checked, err = s.verifyEvidence(ctx, row); err != nil {
+				return UpsertClaimResult{}, err
+			}
+		}
+		if err := s.stampVerification(actor, row, checked); err != nil {
+			return UpsertClaimResult{}, err
+		}
 	}
 	if err := checkVerified(row); err != nil {
 		return UpsertClaimResult{}, err

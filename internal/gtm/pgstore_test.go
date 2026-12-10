@@ -248,6 +248,27 @@ func TestPGStore(t *testing.T) {
 		assert.Equal(t, string(WrittenByAgent), got.CreatedByKind, "created_by_kind is not an update column")
 	})
 
+	t.Run("who verified a claim and how round-trip, paired", func(t *testing.T) {
+		c := &store.GtmClaim{
+			OrgID: orgB, Text: "verified by an agent", Category: string(ClaimCapability), Status: string(ClaimUnverified),
+			SourceKind: string(ClaimSourceNone), CreatedByKind: string(WrittenByAgent), Revision: 1, CreatedAt: now, UpdatedAt: now,
+		}
+		require.NoError(t, st.CreateClaim(ctx, c))
+		upd := *c
+		upd.Status, upd.SourceURL, upd.SourceKind, upd.Excerpt = string(ClaimVerified), "https://docs.example.com/sso", string(ClaimSourceDocs), "Supports SAML single sign-on"
+		upd.VerifiedBy, upd.VerifiedAt = "u", &now
+		upd.VerifiedByKind, upd.VerificationMethod = string(WrittenByAgent), string(VerifiedQuoteFound)
+		require.NoError(t, st.UpdateClaim(ctx, &upd, 1))
+		got, err := st.GetClaim(ctx, orgB, c.ID)
+		require.NoError(t, err)
+		assert.Equal(t, string(WrittenByAgent), got.VerifiedByKind)
+		assert.Equal(t, string(VerifiedQuoteFound), got.VerificationMethod)
+
+		bad := *got
+		bad.VerificationMethod = string(VerifiedByPerson)
+		require.Error(t, st.UpdateClaim(ctx, &bad, got.Revision), "an agent's verification is never PERSON")
+	})
+
 	t.Run("first-party sources round-trip, revision-checked", func(t *testing.T) {
 		_, err := st.GetFirstPartySources(ctx, orgB)
 		require.ErrorIs(t, err, ErrNotFound)

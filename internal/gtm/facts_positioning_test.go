@@ -3,7 +3,10 @@
 package gtm
 
 import (
+	"context"
+	"errors"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -97,23 +100,27 @@ func TestFacts_Tiers(t *testing.T) {
 			})
 		}
 	})
-	t.Run("an agent never sets VERIFIED or RETIRED, nor edits such a fact; a person may", func(t *testing.T) {
+	t.Run("an agent never sets RETIRED, nor VERIFIED unchecked, nor edits a person's verification; a person may", func(t *testing.T) {
 		f := newFixture(t)
-		for _, st := range []ClaimStatus{ClaimVerified, ClaimRetired} {
-			in := sourced("Supports SSO", "https://docs.acme.dev/sso", ClaimSourceDocs, "SAML SSO")
-			in.Status = ptr(st)
-			_, err := f.svc.UpsertClaim(ctx(), agent, in)
-			require.ErrorIs(t, err, ErrPersonOnly, st)
-		}
+		in := sourced("Supports SSO", "https://docs.acme.dev/sso", ClaimSourceDocs, "SAML SSO")
+		in.Status = ptr(ClaimRetired)
+		_, err := f.svc.UpsertClaim(ctx(), agent, in)
+		require.ErrorIs(t, err, ErrPersonOnly)
+		in.Status = ptr(ClaimVerified)
+		_, err = f.svc.UpsertClaim(ctx(), agent, in)
+		require.ErrorIs(t, err, ErrInvalidArgument, "an excerpt too short to check")
 		res, err := f.svc.UpsertClaim(ctx(), agent, sourced("Supports SSO", "https://docs.acme.dev/sso", ClaimSourceDocs, "SAML SSO"))
 		require.NoError(t, err)
 		_, err = f.svc.UpsertClaim(ctx(), agent, UpsertClaimInput{ID: res.Claim.ID, ExpectedRevision: res.Claim.Revision, Status: ptr(ClaimVerified)})
-		require.ErrorIs(t, err, ErrPersonOnly)
+		require.ErrorIs(t, err, ErrInvalidArgument)
+		assert.Empty(t, f.evidence.CheckQuoteCalls(), "nothing was fetched for an excerpt that cannot pass")
 
 		verified, err := f.svc.UpsertClaim(ctx(), person, UpsertClaimInput{ID: res.Claim.ID, ExpectedRevision: res.Claim.Revision, Status: ptr(ClaimVerified)})
 		require.NoError(t, err, "a person verifies a sourced fact on its evidence")
 		assert.Equal(t, ClaimVerified, verified.Claim.Status)
 		assert.Equal(t, person.UserID, verified.Claim.VerifiedBy)
+		assert.Equal(t, WrittenByPerson, verified.Claim.VerifiedByKind)
+		assert.Equal(t, VerifiedByPerson, verified.Claim.VerificationMethod)
 		assert.Equal(t, WrittenByAgent, verified.Claim.CreatedByKind, "who added it never changes")
 
 		_, err = f.svc.UpsertClaim(ctx(), agent, UpsertClaimInput{ID: res.Claim.ID, ExpectedRevision: verified.Claim.Revision, Notes: ptr("x")})
@@ -361,4 +368,125 @@ func TestPositioning_AuthorshipBeforeTheHistory(t *testing.T) {
 	assert.Nil(t, a.Recent[1].Changed, "what the baseline changed is not known")
 	assert.Equal(t, int32(7), a.Fields[0].Revision)
 	assert.Equal(t, WrittenByAgent, a.Fields[2].Kind)
+}
+
+// An agent verifies a fact on evidence the server checks itself, and the
+// verification says so; a person's stays theirs.
+func TestFacts_AgentVerifiesOnCheckedEvidence(t *testing.T) {
+	const page = "https://render.example/pricing"
+	const quote = "The Starter plan costs $7 per month"
+	verify := func(text string, category ClaimCategory, kind ClaimSourceKind, excerpt string) UpsertClaimInput {
+		return UpsertClaimInput{Text: ptr(text), Category: ptr(category), Status: ptr(ClaimVerified),
+			SourceURL: ptr(page), SourceKind: ptr(kind), Excerpt: ptr(excerpt)}
+	}
+	found := func(f *fixture, method VerificationMethod) {
+		f.evidence.CheckQuoteFunc = func(context.Context, string, string) (VerificationMethod, error) { return method, nil }
+	}
+
+	t.Run("the server finds the quote: VERIFIED, by an agent, with the method and a recheck date", func(t *testing.T) {
+		f := newFixture(t)
+		found(f, VerifiedQuoteFound)
+		res, err := f.svc.UpsertClaim(ctx(), agent, verify("Render's Starter plan costs $7 a month", ClaimComparison, ClaimSourcePrimaryThirdParty, quote))
+		require.NoError(t, err)
+		c := res.Claim
+		assert.Equal(t, ClaimVerified, c.Status)
+		assert.Equal(t, WrittenByAgent, c.VerifiedByKind)
+		assert.Equal(t, VerifiedQuoteFound, c.VerificationMethod)
+		assert.Equal(t, agent.UserID, c.VerifiedBy, "the person the agent acted for")
+		require.NotNil(t, c.VerifiedAt)
+		require.NotNil(t, c.ExpiresOrRecheckAt)
+		assert.Equal(t, c.VerifiedAt.Add(AgentVerificationRecheck), *c.ExpiresOrRecheckAt)
+		calls := f.evidence.CheckQuoteCalls()
+		require.Len(t, calls, 1)
+		assert.Equal(t, page, calls[0].SourceURL)
+		assert.Equal(t, quote, calls[0].Excerpt)
+
+		res, err = f.svc.UpsertClaim(ctx(), agent, UpsertClaimInput{ID: c.ID, ExpectedRevision: c.Revision, Notes: ptr("from the pricing page")})
+		require.NoError(t, err, "an agent edits its own verified fact's notes")
+		assert.Equal(t, VerifiedQuoteFound, res.Claim.VerificationMethod, "and that is no new verification")
+		assert.Len(t, f.evidence.CheckQuoteCalls(), 1)
+
+		res, err = f.svc.UpsertClaim(ctx(), agent, UpsertClaimInput{ID: c.ID, ExpectedRevision: res.Claim.Revision, Status: ptr(ClaimUnverified)})
+		require.NoError(t, err, "an agent demotes its own verification")
+		assert.Empty(t, res.Claim.VerifiedByKind)
+		assert.Empty(t, res.Claim.VerificationMethod)
+	})
+	t.Run("the server does not find it: refused, saying why, and nothing is written", func(t *testing.T) {
+		f := newFixture(t)
+		res, err := f.svc.UpsertClaim(ctx(), agent, UpsertClaimInput{Text: ptr("Render's Starter plan costs $7 a month"), Category: ptr(ClaimComparison), SourceURL: ptr(page)})
+		require.NoError(t, err)
+		_, err = f.svc.UpsertClaim(ctx(), agent, UpsertClaimInput{ID: res.Claim.ID, ExpectedRevision: 1, Status: ptr(ClaimVerified),
+			SourceKind: ptr(ClaimSourcePrimaryThirdParty), Excerpt: ptr(quote)})
+		require.ErrorIs(t, err, ErrEvidenceNotFound)
+		var ee *EvidenceError
+		require.ErrorAs(t, err, &ee)
+		assert.Equal(t, "the excerpt is not on that page", ee.CallerDetail())
+		got, err := f.svc.ListClaims(ctx(), person, ListClaimsInput{})
+		require.NoError(t, err)
+		assert.Equal(t, ClaimUnverified, got.Claims[0].Status)
+		assert.Equal(t, int32(1), got.Claims[0].Revision)
+	})
+	t.Run("a checker failure is logged, and the agent gets no detail of it", func(t *testing.T) {
+		f := newFixture(t)
+		f.evidence.CheckQuoteFunc = func(context.Context, string, string) (VerificationMethod, error) {
+			return "", errors.New("dial tcp 10.0.0.7:443: refused")
+		}
+		_, err := f.svc.UpsertClaim(ctx(), agent, verify("Render's Starter plan costs $7 a month", ClaimComparison, ClaimSourcePrimaryThirdParty, quote))
+		var ee *EvidenceError
+		require.ErrorAs(t, err, &ee)
+		assert.NotContains(t, ee.Error(), "10.0.0.7")
+	})
+	t.Run("every number of the fact must be in the excerpt", func(t *testing.T) {
+		f := newFixture(t)
+		found(f, VerifiedQuoteFound)
+		_, err := f.svc.UpsertClaim(ctx(), agent, verify("Trusted by 10,000 developers in 40 countries", ClaimCapability, ClaimSourceProductPage, "Trusted by 10,000+ developers worldwide"))
+		var ve *ValidationError
+		require.ErrorAs(t, err, &ve)
+		assert.Equal(t, "excerpt", ve.Field)
+		assert.Contains(t, ve.Reason, "40")
+		assert.Empty(t, f.evidence.CheckQuoteCalls(), "refused before anything is fetched")
+		_, err = f.svc.UpsertClaim(ctx(), agent, verify("Trusted by 10,000 developers", ClaimCapability, ClaimSourceProductPage, "Trusted by 10000+ developers worldwide"))
+		require.NoError(t, err, "thousands separators aside")
+	})
+	t.Run("the claim's own rules still hold: a comparison needs a primary third-party source", func(t *testing.T) {
+		f := newFixture(t)
+		found(f, VerifiedQuoteFound)
+		_, err := f.svc.UpsertClaim(ctx(), agent, verify("Render's Starter plan costs $7 a month", ClaimComparison, ClaimSourceDocs, quote))
+		var ve *ValidationError
+		require.ErrorAs(t, err, &ve)
+		assert.Equal(t, "source_kind", ve.Field)
+	})
+	t.Run("no checker here: an agent cannot verify, a person still can", func(t *testing.T) {
+		f := newFixture(t)
+		f.svc = New(Deps{Store: f.store, Gate: allowGate(orgA), Clock: &MockClock{NowFunc: func() time.Time { return f.now }}})
+		_, err := f.svc.UpsertClaim(ctx(), agent, verify("Render's Starter plan costs $7 a month", ClaimComparison, ClaimSourcePrimaryThirdParty, quote))
+		require.ErrorIs(t, err, ErrEvidenceUnavailable)
+		_, err = f.svc.UpsertClaim(ctx(), person, verify("Render's Starter plan costs $7 a month", ClaimComparison, ClaimSourcePrimaryThirdParty, quote))
+		require.NoError(t, err)
+	})
+	t.Run("a person's verification of an agent's fact is the person's, and the agent cannot touch it", func(t *testing.T) {
+		f := newFixture(t)
+		found(f, VerifiedCodePermalink)
+		res, err := f.svc.UpsertClaim(ctx(), agent, verify("Supports SAML single sign-on", ClaimCapability, ClaimSourceCode, "func EnableSAML(org string) error"))
+		require.NoError(t, err)
+		assert.Equal(t, VerifiedCodePermalink, res.Claim.VerificationMethod)
+		res, err = f.svc.UpsertClaim(ctx(), person, UpsertClaimInput{ID: res.Claim.ID, ExpectedRevision: res.Claim.Revision, SourceURL: ptr(page)})
+		require.NoError(t, err, "a person re-sourcing it vouches for it now")
+		assert.Equal(t, WrittenByPerson, res.Claim.VerifiedByKind)
+		assert.Equal(t, VerifiedByPerson, res.Claim.VerificationMethod)
+		_, err = f.svc.UpsertClaim(ctx(), agent, UpsertClaimInput{ID: res.Claim.ID, ExpectedRevision: res.Claim.Revision, Notes: ptr("x")})
+		require.ErrorIs(t, err, ErrPersonOnly)
+		_, err = f.svc.UpsertClaim(ctx(), agent, UpsertClaimInput{ID: res.Claim.ID, ExpectedRevision: res.Claim.Revision, Status: ptr(ClaimVerified), Excerpt: ptr("func EnableSAML(org string) error")})
+		require.ErrorIs(t, err, ErrPersonOnly, "nor re-verify it")
+	})
+	t.Run("an agent still never verifies a fact a person added", func(t *testing.T) {
+		f := newFixture(t)
+		found(f, VerifiedQuoteFound)
+		theirs, err := f.svc.UpsertClaim(ctx(), person, UpsertClaimInput{Text: ptr("Render's Starter plan costs $7 a month"), Category: ptr(ClaimComparison)})
+		require.NoError(t, err)
+		_, err = f.svc.UpsertClaim(ctx(), agent, UpsertClaimInput{ID: theirs.Claim.ID, ExpectedRevision: 1, Status: ptr(ClaimVerified),
+			SourceURL: ptr(page), SourceKind: ptr(ClaimSourcePrimaryThirdParty), Excerpt: ptr(quote)})
+		require.ErrorIs(t, err, ErrPersonOnly)
+		assert.Empty(t, f.evidence.CheckQuoteCalls(), "nothing is fetched for an edit the agent may not make")
+	})
 }

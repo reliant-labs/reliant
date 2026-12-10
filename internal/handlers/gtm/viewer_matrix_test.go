@@ -784,7 +784,7 @@ func TestGtmViewerMatrix(t *testing.T) {
 			SourceUrl: proto.String("https://example.com/pricing"), SourceKind: pb.GtmClaimSourceKind_GTM_CLAIM_SOURCE_KIND_PRICING_CATALOG.Enum(),
 		}
 		_, err = svc.UpsertClaim(token, connect.NewRequest(verify))
-		assert.Equal(t, connect.CodePermissionDenied, svcerr.Code(err), "a token may not verify")
+		assert.Equal(t, connect.CodePermissionDenied, svcerr.Code(err), "a token may not verify a fact a person added")
 
 		_, err = svc.ResolveItemSend(token, connect.NewRequest(&pb.ResolveItemSendRequest{OrgId: orgA, Id: itemID, ApprovalHash: "h"}))
 		assert.Equal(t, connect.CodePermissionDenied, svcerr.Code(err), "a token may not resolve a send")
@@ -797,6 +797,8 @@ func TestGtmViewerMatrix(t *testing.T) {
 		require.NoError(t, err)
 		assert.Equal(t, pb.GtmClaimStatus_GTM_CLAIM_STATUS_VERIFIED, verified.Msg.GetClaim().GetStatus())
 		assert.Equal(t, "alice", verified.Msg.GetClaim().GetVerifiedBy())
+		assert.Equal(t, pb.GtmActorKind_GTM_ACTOR_KIND_PERSON, verified.Msg.GetClaim().GetVerifiedByKind())
+		assert.Equal(t, pb.GtmVerificationMethod_GTM_VERIFICATION_METHOD_PERSON, verified.Msg.GetClaim().GetVerificationMethod())
 		_, err = svc.ResolveItemSend(alice, connect.NewRequest(&pb.ResolveItemSendRequest{OrgId: orgA, Id: itemID, ApprovalHash: "h"}))
 		assert.Equal(t, connect.CodeFailedPrecondition, svcerr.Code(err), "a person gets past the person check; the item is not held")
 	})

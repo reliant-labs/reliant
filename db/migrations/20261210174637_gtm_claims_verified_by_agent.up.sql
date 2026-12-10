@@ -1,0 +1,43 @@
+-- forge:backward-compatible — adds two NOT NULL columns with constant defaults ('') to gtm_claims and a CHECK pairing them; the previous release never names them, its writes leave them as they are, and '' on a VERIFIED row reads as a person's verification.
+
+-- Migration: gtm_claims_verified_by_agent
+-- Created: 2026-12-10T17:46:37Z
+--
+-- An agent may now set a fact VERIFIED, but only on evidence the server
+-- checks itself: it fetches the source (public https, size and time
+-- bounded, through the deployment's egress guard) and finds the excerpt in
+-- it. Each verification records who and how, so a person can tell an
+-- agent's apart from their own and revert it:
+--   * verified_by_kind: GtmActorKind of the verifier (verified_by is the
+--     person, or the person the agent acted for).
+--   * verification_method: GtmVerificationMethod, PERSON (a person vouched),
+--     QUOTE_FOUND (the server found the excerpt on the page at source_url,
+--     at verified_at) or CODE_PERMALINK (the server found it in the file at
+--     the commit a repo permalink pins).
+-- Both are '' on a row that is not verified, and on one a release before
+-- this verified (a person: agents could not verify until now).
+--
+-- The CHECK pairs them only (a person's verification is PERSON, an agent's
+-- one of the server-checked methods); it names no status or excerpt, so a
+-- previous release that retires or edits a row keeps working.
+--
+-- Every ADD COLUMN has a constant default: a catalog change, no rewrite. The
+-- CHECKs are validated under the lock against the org registries (small);
+-- lock_timeout bounds the wait behind a long transaction, and the next
+-- deploy retries.
+--
+-- Rollback: none needed; the previous release never reads the new columns.
+SET LOCAL lock_timeout = '5s';
+
+ALTER TABLE gtm_claims
+    ADD COLUMN verified_by_kind TEXT NOT NULL DEFAULT ''
+        CONSTRAINT gtm_claims_verified_by_kind_known
+        CHECK (verified_by_kind IN ('', 'GTM_ACTOR_KIND_PERSON', 'GTM_ACTOR_KIND_AGENT')),
+    ADD COLUMN verification_method TEXT NOT NULL DEFAULT ''
+        CONSTRAINT gtm_claims_verification_method_known
+        CHECK (verification_method IN ('', 'GTM_VERIFICATION_METHOD_PERSON', 'GTM_VERIFICATION_METHOD_QUOTE_FOUND', 'GTM_VERIFICATION_METHOD_CODE_PERMALINK')),
+    ADD CONSTRAINT gtm_claims_verification_pairs CHECK (
+        (verified_by_kind = '' AND verification_method = '')
+        OR (verified_by_kind = 'GTM_ACTOR_KIND_PERSON' AND verification_method = 'GTM_VERIFICATION_METHOD_PERSON')
+        OR (verified_by_kind = 'GTM_ACTOR_KIND_AGENT'
+            AND verification_method IN ('GTM_VERIFICATION_METHOD_QUOTE_FOUND', 'GTM_VERIFICATION_METHOD_CODE_PERMALINK')));
