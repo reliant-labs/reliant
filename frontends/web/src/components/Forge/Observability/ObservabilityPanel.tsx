@@ -1,7 +1,7 @@
 // Copyright (c) 2025 Reliant Labs
 
 /**
- * The Observability views: Errors · Sessions · Logs · Traces · Profiles over
+ * The Observability views: Errors · Sessions · Logs · Traces · AI sessions · Profiles over
  * one time window for one SCOPE, and Alerts (what fires, the rules each
  * environment declares, silences and receivers). Errors is the issue inbox
  * (IssuesService), browser and server; Sessions are real-user browser
@@ -47,6 +47,7 @@ import Button from "@/components/forge-ui/button";
 import { observabilityServiceKeys } from "@/hooks/controlplane/observability-service-hooks_gen";
 import { activityKeys, deliveryKeys, invalidateObsScope, issueKeys, useObservabilityOrg, useServiceOverview } from "@/hooks/observability-queries";
 import { rumServiceKeys } from "@/hooks/controlplane/rum-service-hooks_gen";
+import { scoresServiceKeys } from "@/hooks/controlplane/scores-service-hooks_gen";
 import type { Promotion } from "@/services/controlPlane/observability/deliveryTypes";
 import type { ObsScope } from "@/services/controlPlane/observability/types";
 import { obsErrorKind } from "@/services/controlPlane/observability/errors";
@@ -58,6 +59,7 @@ const VIEW_RANGE_READS: Partial<Record<string, { read: RangeRead; subject: strin
   overview: { read: "overview", subject: "Requests and errors are" },
   logs: { read: "logs", subject: "Logs are" },
   traces: { read: "traces", subject: "Traces are" },
+  ai: { read: "traces", subject: "AI traces are" },
 };
 import { AlertNotifications } from "./AlertNotifications";
 import { ObsAskContextValue } from "./AskReliant/askReliantContext";
@@ -92,6 +94,7 @@ import { ReleaseStrip } from "./ReleaseStrip";
 import { useNothingArrived } from "./serviceSignals";
 import { SessionsView } from "./Sessions/SessionsView";
 import { TracesView } from "./TracesView";
+import { AISessionsView } from "./genai/AISessionsView";
 import { GraphView } from "./Graph/GraphView";
 import { NO_CLIENT_FILTERS } from "./ClientFilters";
 import { CONTROL_FIELD } from "../controlStyles";
@@ -106,7 +109,7 @@ const MARKED_VIEWS: readonly ObsView[] = ["overview"];
  * true of them (not Alerts). Not Sessions: its own empty state says how to turn
  * replay on, which a brand-new project needs most.
  */
-const NOTHING_YET_VIEWS: readonly ObsView[] = ["overview", "errors", "logs", "traces", "profiles"];
+const NOTHING_YET_VIEWS: readonly ObsView[] = ["overview", "errors", "logs", "traces", "ai", "profiles"];
 
 export interface ObservabilityPanelProps {
   place: ObsPlace;
@@ -189,6 +192,7 @@ export default function ObservabilityPanel({ place, search, navigate }: Observab
       rsession: undefined,
       ...NO_CLIENT_FILTERS,
       cursor: undefined,
+      aiBy: undefined,
     });
   };
   const envName = (id: string) => placeEnvironments(place).find((env) => env.id === id)?.name;
@@ -244,6 +248,10 @@ export default function ObservabilityPanel({ place, search, navigate }: Observab
         onClick={() => {
           if (view === "graph" || view === "rpc") setGraphRefresh((n) => n + 1);
           void invalidateObsScope(queryClient, scope);
+          if (scope && search.trace) void queryClient.invalidateQueries({
+            queryKey: scoresServiceKeys.listScores.all,
+            predicate: (query) => query.meta?.traceScoresOrgId === scope.orgId && query.meta?.traceScoresTraceId === search.trace,
+          });
           void queryClient.invalidateQueries({ queryKey: deliveryKeys.root() });
           // Release health and each frontend's replay switch: every one, as the delivery and session roots are.
           void queryClient.invalidateQueries({ queryKey: observabilityServiceKeys.getReleaseHealth.all });
@@ -285,14 +293,14 @@ export default function ObservabilityPanel({ place, search, navigate }: Observab
             // Picked environments that no longer belong to a selected app are dropped with it.
             const inApps = new Set(orgPickerEnvironments(place, names).map((env) => env.name));
             const envs = (search.envs ?? []).filter((name) => inApps.has(name));
-            navigate({ apps: names.length ? names : undefined, envs: envs.length ? envs : undefined }, { replace: true });
+            navigate({ apps: names.length ? names : undefined, envs: envs.length ? envs : undefined, cursor: undefined }, { replace: true });
           }}
           selectedEnvs={search.envs ?? []}
-          onEnvsChange={(names) => navigate({ envs: names.length ? names : undefined }, { replace: true })}
+          onEnvsChange={(names) => navigate({ envs: names.length ? names : undefined, cursor: undefined }, { replace: true })}
           pinnedEnv={place.kind === "env" ? place.env.name : undefined}
           onWiden={place.kind === "env" && place.onWiden ? () => place.onWiden!({ ...search, envs: [place.env.name] }) : undefined}
           filters={filterTokens}
-          onFiltersChange={(tokens) => navigate({ f: filterParam(tokens) }, { replace: true })}
+          onFiltersChange={(tokens) => navigate({ f: filterParam(tokens), cursor: undefined }, { replace: true })}
           groupBy={groupBy}
           onGroupByChange={(keys) => navigate({ groupBy: groupByParam(keys) }, { replace: true })}
           groupable={groupable && !noEnvironments}
@@ -398,6 +406,17 @@ export default function ObservabilityPanel({ place, search, navigate }: Observab
             traceId={search.trace}
             spanId={search.span}
             live={!!search.live}
+            navigate={navigate}
+          />
+        ) : view === "ai" ? (
+          <AISessionsView
+            scope={scope}
+            subject={subject}
+            range={range}
+            by={search.aiBy}
+            failedOnly={!!search.errors}
+            filters={filterTokens}
+            cursor={search.cursor ?? []}
             navigate={navigate}
           />
         ) : view === "traces" ? (

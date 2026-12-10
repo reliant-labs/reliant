@@ -68,6 +68,30 @@ const (
 	// ConnectionServiceListConnectionEventsProcedure is the fully-qualified name of the
 	// ConnectionService's ListConnectionEvents RPC.
 	ConnectionServiceListConnectionEventsProcedure = "/reliant.v1.ConnectionService/ListConnectionEvents"
+	// ConnectionServiceListConnectionGrantsProcedure is the fully-qualified name of the
+	// ConnectionService's ListConnectionGrants RPC.
+	ConnectionServiceListConnectionGrantsProcedure = "/reliant.v1.ConnectionService/ListConnectionGrants"
+	// ConnectionServiceGrantConnectionProcedure is the fully-qualified name of the ConnectionService's
+	// GrantConnection RPC.
+	ConnectionServiceGrantConnectionProcedure = "/reliant.v1.ConnectionService/GrantConnection"
+	// ConnectionServiceRevokeConnectionGrantProcedure is the fully-qualified name of the
+	// ConnectionService's RevokeConnectionGrant RPC.
+	ConnectionServiceRevokeConnectionGrantProcedure = "/reliant.v1.ConnectionService/RevokeConnectionGrant"
+	// ConnectionServiceSetAttendedAgentAccessProcedure is the fully-qualified name of the
+	// ConnectionService's SetAttendedAgentAccess RPC.
+	ConnectionServiceSetAttendedAgentAccessProcedure = "/reliant.v1.ConnectionService/SetAttendedAgentAccess"
+	// ConnectionServiceRequestConnectionGrantProcedure is the fully-qualified name of the
+	// ConnectionService's RequestConnectionGrant RPC.
+	ConnectionServiceRequestConnectionGrantProcedure = "/reliant.v1.ConnectionService/RequestConnectionGrant"
+	// ConnectionServiceListConnectionGrantRequestsProcedure is the fully-qualified name of the
+	// ConnectionService's ListConnectionGrantRequests RPC.
+	ConnectionServiceListConnectionGrantRequestsProcedure = "/reliant.v1.ConnectionService/ListConnectionGrantRequests"
+	// ConnectionServiceDecideConnectionGrantRequestProcedure is the fully-qualified name of the
+	// ConnectionService's DecideConnectionGrantRequest RPC.
+	ConnectionServiceDecideConnectionGrantRequestProcedure = "/reliant.v1.ConnectionService/DecideConnectionGrantRequest"
+	// ConnectionServicePreviewWorkflowDigestProcedure is the fully-qualified name of the
+	// ConnectionService's PreviewWorkflowDigest RPC.
+	ConnectionServicePreviewWorkflowDigestProcedure = "/reliant.v1.ConnectionService/PreviewWorkflowDigest"
 )
 
 // ConnectionServiceClient is a client for the reliant.v1.ConnectionService service.
@@ -108,6 +132,40 @@ type ConnectionServiceClient interface {
 	// ListConnectionEvents is the audit view, newest first.
 	// forge:custom — the caller's audit trail of one connection, served by connections.Service
 	ListConnectionEvents(context.Context, *connect.Request[v1.ListConnectionEventsRequest]) (*connect.Response[v1.ListConnectionEventsResponse], error)
+	// ListConnectionGrants lists who may use a connection whose access_mode is
+	// GRANTS. Only a person who administers the connection: its owner, or an
+	// owner or admin of its organization.
+	// forge:custom — the grants of one connection, served by connections.Service
+	ListConnectionGrants(context.Context, *connect.Request[v1.ListConnectionGrantsRequest]) (*connect.Response[v1.ListConnectionGrantsResponse], error)
+	// GrantConnection lets one workflow use a connection. The server computes
+	// the workflow's current definition digest and binds the grant to it, so
+	// an edited workflow needs a new grant. A workflow that already holds a
+	// live grant on the connection has it replaced in one step. Only a person
+	// who administers the connection may; an agent credential is refused.
+	GrantConnection(context.Context, *connect.Request[v1.GrantConnectionRequest]) (*connect.Response[v1.GrantConnectionResponse], error)
+	// RevokeConnectionGrant ends a grant. It takes effect on the next use of
+	// the connection. Revoking a grant that is already revoked succeeds.
+	RevokeConnectionGrant(context.Context, *connect.Request[v1.RevokeConnectionGrantRequest]) (*connect.Response[v1.RevokeConnectionGrantResponse], error)
+	// SetAttendedAgentAccess turns on or off the connection's use by members'
+	// agent chats (a person talking to an agent). It is off by default.
+	SetAttendedAgentAccess(context.Context, *connect.Request[v1.SetAttendedAgentAccessRequest]) (*connect.Response[v1.SetAttendedAgentAccessResponse], error)
+	// RequestConnectionGrant asks the connection's administrators to grant a
+	// workflow access. Asking again for the same workflow version returns the
+	// request that is already pending.
+	RequestConnectionGrant(context.Context, *connect.Request[v1.RequestConnectionGrantRequest]) (*connect.Response[v1.RequestConnectionGrantResponse], error)
+	// ListConnectionGrantRequests lists the access requests an administrator
+	// can decide, newest first.
+	// forge:custom — the access requests of connections the caller administers, served by connections.Service
+	ListConnectionGrantRequests(context.Context, *connect.Request[v1.ListConnectionGrantRequestsRequest]) (*connect.Response[v1.ListConnectionGrantRequestsResponse], error)
+	// DecideConnectionGrantRequest approves or denies a pending request.
+	// Approving re-computes the workflow's digest and refuses when the
+	// workflow changed since it was requested. Only a person who administers
+	// the connection may; an agent credential is refused.
+	DecideConnectionGrantRequest(context.Context, *connect.Request[v1.DecideConnectionGrantRequestRequest]) (*connect.Response[v1.DecideConnectionGrantRequestResponse], error)
+	// PreviewWorkflowDigest returns the digest a grant of this workflow would
+	// bind to now, with the workflow's YAML and the steps that name the
+	// connection, so an administrator can review what they are granting.
+	PreviewWorkflowDigest(context.Context, *connect.Request[v1.PreviewWorkflowDigestRequest]) (*connect.Response[v1.PreviewWorkflowDigestResponse], error)
 }
 
 // NewConnectionServiceClient constructs a client for the reliant.v1.ConnectionService service. By
@@ -191,22 +249,83 @@ func NewConnectionServiceClient(httpClient connect.HTTPClient, baseURL string, o
 			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
 			connect.WithClientOptions(opts...),
 		),
+		listConnectionGrants: connect.NewClient[v1.ListConnectionGrantsRequest, v1.ListConnectionGrantsResponse](
+			httpClient,
+			baseURL+ConnectionServiceListConnectionGrantsProcedure,
+			connect.WithSchema(connectionServiceMethods.ByName("ListConnectionGrants")),
+			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+			connect.WithClientOptions(opts...),
+		),
+		grantConnection: connect.NewClient[v1.GrantConnectionRequest, v1.GrantConnectionResponse](
+			httpClient,
+			baseURL+ConnectionServiceGrantConnectionProcedure,
+			connect.WithSchema(connectionServiceMethods.ByName("GrantConnection")),
+			connect.WithClientOptions(opts...),
+		),
+		revokeConnectionGrant: connect.NewClient[v1.RevokeConnectionGrantRequest, v1.RevokeConnectionGrantResponse](
+			httpClient,
+			baseURL+ConnectionServiceRevokeConnectionGrantProcedure,
+			connect.WithSchema(connectionServiceMethods.ByName("RevokeConnectionGrant")),
+			connect.WithIdempotency(connect.IdempotencyIdempotent),
+			connect.WithClientOptions(opts...),
+		),
+		setAttendedAgentAccess: connect.NewClient[v1.SetAttendedAgentAccessRequest, v1.SetAttendedAgentAccessResponse](
+			httpClient,
+			baseURL+ConnectionServiceSetAttendedAgentAccessProcedure,
+			connect.WithSchema(connectionServiceMethods.ByName("SetAttendedAgentAccess")),
+			connect.WithIdempotency(connect.IdempotencyIdempotent),
+			connect.WithClientOptions(opts...),
+		),
+		requestConnectionGrant: connect.NewClient[v1.RequestConnectionGrantRequest, v1.RequestConnectionGrantResponse](
+			httpClient,
+			baseURL+ConnectionServiceRequestConnectionGrantProcedure,
+			connect.WithSchema(connectionServiceMethods.ByName("RequestConnectionGrant")),
+			connect.WithClientOptions(opts...),
+		),
+		listConnectionGrantRequests: connect.NewClient[v1.ListConnectionGrantRequestsRequest, v1.ListConnectionGrantRequestsResponse](
+			httpClient,
+			baseURL+ConnectionServiceListConnectionGrantRequestsProcedure,
+			connect.WithSchema(connectionServiceMethods.ByName("ListConnectionGrantRequests")),
+			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+			connect.WithClientOptions(opts...),
+		),
+		decideConnectionGrantRequest: connect.NewClient[v1.DecideConnectionGrantRequestRequest, v1.DecideConnectionGrantRequestResponse](
+			httpClient,
+			baseURL+ConnectionServiceDecideConnectionGrantRequestProcedure,
+			connect.WithSchema(connectionServiceMethods.ByName("DecideConnectionGrantRequest")),
+			connect.WithClientOptions(opts...),
+		),
+		previewWorkflowDigest: connect.NewClient[v1.PreviewWorkflowDigestRequest, v1.PreviewWorkflowDigestResponse](
+			httpClient,
+			baseURL+ConnectionServicePreviewWorkflowDigestProcedure,
+			connect.WithSchema(connectionServiceMethods.ByName("PreviewWorkflowDigest")),
+			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
 // connectionServiceClient implements ConnectionServiceClient.
 type connectionServiceClient struct {
-	listIntegrations       *connect.Client[v1.ListIntegrationsRequest, v1.ListIntegrationsResponse]
-	listConnections        *connect.Client[v1.ListConnectionsRequest, v1.ListConnectionsResponse]
-	getConnection          *connect.Client[v1.GetConnectionRequest, v1.GetConnectionResponse]
-	createApiKeyConnection *connect.Client[v1.CreateApiKeyConnectionRequest, v1.CreateApiKeyConnectionResponse]
-	startOAuth             *connect.Client[v1.StartOAuthRequest, v1.StartOAuthResponse]
-	completeOAuth          *connect.Client[v1.CompleteOAuthRequest, v1.CompleteOAuthResponse]
-	testConnection         *connect.Client[v1.TestConnectionRequest, v1.TestConnectionResponse]
-	renameConnection       *connect.Client[v1.RenameConnectionRequest, v1.RenameConnectionResponse]
-	setDefaultConnection   *connect.Client[v1.SetDefaultConnectionRequest, v1.SetDefaultConnectionResponse]
-	deleteConnection       *connect.Client[v1.DeleteConnectionRequest, v1.DeleteConnectionResponse]
-	listConnectionEvents   *connect.Client[v1.ListConnectionEventsRequest, v1.ListConnectionEventsResponse]
+	listIntegrations             *connect.Client[v1.ListIntegrationsRequest, v1.ListIntegrationsResponse]
+	listConnections              *connect.Client[v1.ListConnectionsRequest, v1.ListConnectionsResponse]
+	getConnection                *connect.Client[v1.GetConnectionRequest, v1.GetConnectionResponse]
+	createApiKeyConnection       *connect.Client[v1.CreateApiKeyConnectionRequest, v1.CreateApiKeyConnectionResponse]
+	startOAuth                   *connect.Client[v1.StartOAuthRequest, v1.StartOAuthResponse]
+	completeOAuth                *connect.Client[v1.CompleteOAuthRequest, v1.CompleteOAuthResponse]
+	testConnection               *connect.Client[v1.TestConnectionRequest, v1.TestConnectionResponse]
+	renameConnection             *connect.Client[v1.RenameConnectionRequest, v1.RenameConnectionResponse]
+	setDefaultConnection         *connect.Client[v1.SetDefaultConnectionRequest, v1.SetDefaultConnectionResponse]
+	deleteConnection             *connect.Client[v1.DeleteConnectionRequest, v1.DeleteConnectionResponse]
+	listConnectionEvents         *connect.Client[v1.ListConnectionEventsRequest, v1.ListConnectionEventsResponse]
+	listConnectionGrants         *connect.Client[v1.ListConnectionGrantsRequest, v1.ListConnectionGrantsResponse]
+	grantConnection              *connect.Client[v1.GrantConnectionRequest, v1.GrantConnectionResponse]
+	revokeConnectionGrant        *connect.Client[v1.RevokeConnectionGrantRequest, v1.RevokeConnectionGrantResponse]
+	setAttendedAgentAccess       *connect.Client[v1.SetAttendedAgentAccessRequest, v1.SetAttendedAgentAccessResponse]
+	requestConnectionGrant       *connect.Client[v1.RequestConnectionGrantRequest, v1.RequestConnectionGrantResponse]
+	listConnectionGrantRequests  *connect.Client[v1.ListConnectionGrantRequestsRequest, v1.ListConnectionGrantRequestsResponse]
+	decideConnectionGrantRequest *connect.Client[v1.DecideConnectionGrantRequestRequest, v1.DecideConnectionGrantRequestResponse]
+	previewWorkflowDigest        *connect.Client[v1.PreviewWorkflowDigestRequest, v1.PreviewWorkflowDigestResponse]
 }
 
 // ListIntegrations calls reliant.v1.ConnectionService.ListIntegrations.
@@ -264,6 +383,46 @@ func (c *connectionServiceClient) ListConnectionEvents(ctx context.Context, req 
 	return c.listConnectionEvents.CallUnary(ctx, req)
 }
 
+// ListConnectionGrants calls reliant.v1.ConnectionService.ListConnectionGrants.
+func (c *connectionServiceClient) ListConnectionGrants(ctx context.Context, req *connect.Request[v1.ListConnectionGrantsRequest]) (*connect.Response[v1.ListConnectionGrantsResponse], error) {
+	return c.listConnectionGrants.CallUnary(ctx, req)
+}
+
+// GrantConnection calls reliant.v1.ConnectionService.GrantConnection.
+func (c *connectionServiceClient) GrantConnection(ctx context.Context, req *connect.Request[v1.GrantConnectionRequest]) (*connect.Response[v1.GrantConnectionResponse], error) {
+	return c.grantConnection.CallUnary(ctx, req)
+}
+
+// RevokeConnectionGrant calls reliant.v1.ConnectionService.RevokeConnectionGrant.
+func (c *connectionServiceClient) RevokeConnectionGrant(ctx context.Context, req *connect.Request[v1.RevokeConnectionGrantRequest]) (*connect.Response[v1.RevokeConnectionGrantResponse], error) {
+	return c.revokeConnectionGrant.CallUnary(ctx, req)
+}
+
+// SetAttendedAgentAccess calls reliant.v1.ConnectionService.SetAttendedAgentAccess.
+func (c *connectionServiceClient) SetAttendedAgentAccess(ctx context.Context, req *connect.Request[v1.SetAttendedAgentAccessRequest]) (*connect.Response[v1.SetAttendedAgentAccessResponse], error) {
+	return c.setAttendedAgentAccess.CallUnary(ctx, req)
+}
+
+// RequestConnectionGrant calls reliant.v1.ConnectionService.RequestConnectionGrant.
+func (c *connectionServiceClient) RequestConnectionGrant(ctx context.Context, req *connect.Request[v1.RequestConnectionGrantRequest]) (*connect.Response[v1.RequestConnectionGrantResponse], error) {
+	return c.requestConnectionGrant.CallUnary(ctx, req)
+}
+
+// ListConnectionGrantRequests calls reliant.v1.ConnectionService.ListConnectionGrantRequests.
+func (c *connectionServiceClient) ListConnectionGrantRequests(ctx context.Context, req *connect.Request[v1.ListConnectionGrantRequestsRequest]) (*connect.Response[v1.ListConnectionGrantRequestsResponse], error) {
+	return c.listConnectionGrantRequests.CallUnary(ctx, req)
+}
+
+// DecideConnectionGrantRequest calls reliant.v1.ConnectionService.DecideConnectionGrantRequest.
+func (c *connectionServiceClient) DecideConnectionGrantRequest(ctx context.Context, req *connect.Request[v1.DecideConnectionGrantRequestRequest]) (*connect.Response[v1.DecideConnectionGrantRequestResponse], error) {
+	return c.decideConnectionGrantRequest.CallUnary(ctx, req)
+}
+
+// PreviewWorkflowDigest calls reliant.v1.ConnectionService.PreviewWorkflowDigest.
+func (c *connectionServiceClient) PreviewWorkflowDigest(ctx context.Context, req *connect.Request[v1.PreviewWorkflowDigestRequest]) (*connect.Response[v1.PreviewWorkflowDigestResponse], error) {
+	return c.previewWorkflowDigest.CallUnary(ctx, req)
+}
+
 // ConnectionServiceHandler is an implementation of the reliant.v1.ConnectionService service.
 type ConnectionServiceHandler interface {
 	// ListIntegrations lists what a connection can be made to. An OAuth
@@ -302,6 +461,40 @@ type ConnectionServiceHandler interface {
 	// ListConnectionEvents is the audit view, newest first.
 	// forge:custom — the caller's audit trail of one connection, served by connections.Service
 	ListConnectionEvents(context.Context, *connect.Request[v1.ListConnectionEventsRequest]) (*connect.Response[v1.ListConnectionEventsResponse], error)
+	// ListConnectionGrants lists who may use a connection whose access_mode is
+	// GRANTS. Only a person who administers the connection: its owner, or an
+	// owner or admin of its organization.
+	// forge:custom — the grants of one connection, served by connections.Service
+	ListConnectionGrants(context.Context, *connect.Request[v1.ListConnectionGrantsRequest]) (*connect.Response[v1.ListConnectionGrantsResponse], error)
+	// GrantConnection lets one workflow use a connection. The server computes
+	// the workflow's current definition digest and binds the grant to it, so
+	// an edited workflow needs a new grant. A workflow that already holds a
+	// live grant on the connection has it replaced in one step. Only a person
+	// who administers the connection may; an agent credential is refused.
+	GrantConnection(context.Context, *connect.Request[v1.GrantConnectionRequest]) (*connect.Response[v1.GrantConnectionResponse], error)
+	// RevokeConnectionGrant ends a grant. It takes effect on the next use of
+	// the connection. Revoking a grant that is already revoked succeeds.
+	RevokeConnectionGrant(context.Context, *connect.Request[v1.RevokeConnectionGrantRequest]) (*connect.Response[v1.RevokeConnectionGrantResponse], error)
+	// SetAttendedAgentAccess turns on or off the connection's use by members'
+	// agent chats (a person talking to an agent). It is off by default.
+	SetAttendedAgentAccess(context.Context, *connect.Request[v1.SetAttendedAgentAccessRequest]) (*connect.Response[v1.SetAttendedAgentAccessResponse], error)
+	// RequestConnectionGrant asks the connection's administrators to grant a
+	// workflow access. Asking again for the same workflow version returns the
+	// request that is already pending.
+	RequestConnectionGrant(context.Context, *connect.Request[v1.RequestConnectionGrantRequest]) (*connect.Response[v1.RequestConnectionGrantResponse], error)
+	// ListConnectionGrantRequests lists the access requests an administrator
+	// can decide, newest first.
+	// forge:custom — the access requests of connections the caller administers, served by connections.Service
+	ListConnectionGrantRequests(context.Context, *connect.Request[v1.ListConnectionGrantRequestsRequest]) (*connect.Response[v1.ListConnectionGrantRequestsResponse], error)
+	// DecideConnectionGrantRequest approves or denies a pending request.
+	// Approving re-computes the workflow's digest and refuses when the
+	// workflow changed since it was requested. Only a person who administers
+	// the connection may; an agent credential is refused.
+	DecideConnectionGrantRequest(context.Context, *connect.Request[v1.DecideConnectionGrantRequestRequest]) (*connect.Response[v1.DecideConnectionGrantRequestResponse], error)
+	// PreviewWorkflowDigest returns the digest a grant of this workflow would
+	// bind to now, with the workflow's YAML and the steps that name the
+	// connection, so an administrator can review what they are granting.
+	PreviewWorkflowDigest(context.Context, *connect.Request[v1.PreviewWorkflowDigestRequest]) (*connect.Response[v1.PreviewWorkflowDigestResponse], error)
 }
 
 // NewConnectionServiceHandler builds an HTTP handler from the service implementation. It returns
@@ -381,6 +574,59 @@ func NewConnectionServiceHandler(svc ConnectionServiceHandler, opts ...connect.H
 		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
 		connect.WithHandlerOptions(opts...),
 	)
+	connectionServiceListConnectionGrantsHandler := connect.NewUnaryHandler(
+		ConnectionServiceListConnectionGrantsProcedure,
+		svc.ListConnectionGrants,
+		connect.WithSchema(connectionServiceMethods.ByName("ListConnectionGrants")),
+		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+		connect.WithHandlerOptions(opts...),
+	)
+	connectionServiceGrantConnectionHandler := connect.NewUnaryHandler(
+		ConnectionServiceGrantConnectionProcedure,
+		svc.GrantConnection,
+		connect.WithSchema(connectionServiceMethods.ByName("GrantConnection")),
+		connect.WithHandlerOptions(opts...),
+	)
+	connectionServiceRevokeConnectionGrantHandler := connect.NewUnaryHandler(
+		ConnectionServiceRevokeConnectionGrantProcedure,
+		svc.RevokeConnectionGrant,
+		connect.WithSchema(connectionServiceMethods.ByName("RevokeConnectionGrant")),
+		connect.WithIdempotency(connect.IdempotencyIdempotent),
+		connect.WithHandlerOptions(opts...),
+	)
+	connectionServiceSetAttendedAgentAccessHandler := connect.NewUnaryHandler(
+		ConnectionServiceSetAttendedAgentAccessProcedure,
+		svc.SetAttendedAgentAccess,
+		connect.WithSchema(connectionServiceMethods.ByName("SetAttendedAgentAccess")),
+		connect.WithIdempotency(connect.IdempotencyIdempotent),
+		connect.WithHandlerOptions(opts...),
+	)
+	connectionServiceRequestConnectionGrantHandler := connect.NewUnaryHandler(
+		ConnectionServiceRequestConnectionGrantProcedure,
+		svc.RequestConnectionGrant,
+		connect.WithSchema(connectionServiceMethods.ByName("RequestConnectionGrant")),
+		connect.WithHandlerOptions(opts...),
+	)
+	connectionServiceListConnectionGrantRequestsHandler := connect.NewUnaryHandler(
+		ConnectionServiceListConnectionGrantRequestsProcedure,
+		svc.ListConnectionGrantRequests,
+		connect.WithSchema(connectionServiceMethods.ByName("ListConnectionGrantRequests")),
+		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+		connect.WithHandlerOptions(opts...),
+	)
+	connectionServiceDecideConnectionGrantRequestHandler := connect.NewUnaryHandler(
+		ConnectionServiceDecideConnectionGrantRequestProcedure,
+		svc.DecideConnectionGrantRequest,
+		connect.WithSchema(connectionServiceMethods.ByName("DecideConnectionGrantRequest")),
+		connect.WithHandlerOptions(opts...),
+	)
+	connectionServicePreviewWorkflowDigestHandler := connect.NewUnaryHandler(
+		ConnectionServicePreviewWorkflowDigestProcedure,
+		svc.PreviewWorkflowDigest,
+		connect.WithSchema(connectionServiceMethods.ByName("PreviewWorkflowDigest")),
+		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/reliant.v1.ConnectionService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case ConnectionServiceListIntegrationsProcedure:
@@ -405,6 +651,22 @@ func NewConnectionServiceHandler(svc ConnectionServiceHandler, opts ...connect.H
 			connectionServiceDeleteConnectionHandler.ServeHTTP(w, r)
 		case ConnectionServiceListConnectionEventsProcedure:
 			connectionServiceListConnectionEventsHandler.ServeHTTP(w, r)
+		case ConnectionServiceListConnectionGrantsProcedure:
+			connectionServiceListConnectionGrantsHandler.ServeHTTP(w, r)
+		case ConnectionServiceGrantConnectionProcedure:
+			connectionServiceGrantConnectionHandler.ServeHTTP(w, r)
+		case ConnectionServiceRevokeConnectionGrantProcedure:
+			connectionServiceRevokeConnectionGrantHandler.ServeHTTP(w, r)
+		case ConnectionServiceSetAttendedAgentAccessProcedure:
+			connectionServiceSetAttendedAgentAccessHandler.ServeHTTP(w, r)
+		case ConnectionServiceRequestConnectionGrantProcedure:
+			connectionServiceRequestConnectionGrantHandler.ServeHTTP(w, r)
+		case ConnectionServiceListConnectionGrantRequestsProcedure:
+			connectionServiceListConnectionGrantRequestsHandler.ServeHTTP(w, r)
+		case ConnectionServiceDecideConnectionGrantRequestProcedure:
+			connectionServiceDecideConnectionGrantRequestHandler.ServeHTTP(w, r)
+		case ConnectionServicePreviewWorkflowDigestProcedure:
+			connectionServicePreviewWorkflowDigestHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -456,4 +718,36 @@ func (UnimplementedConnectionServiceHandler) DeleteConnection(context.Context, *
 
 func (UnimplementedConnectionServiceHandler) ListConnectionEvents(context.Context, *connect.Request[v1.ListConnectionEventsRequest]) (*connect.Response[v1.ListConnectionEventsResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.ConnectionService.ListConnectionEvents is not implemented"))
+}
+
+func (UnimplementedConnectionServiceHandler) ListConnectionGrants(context.Context, *connect.Request[v1.ListConnectionGrantsRequest]) (*connect.Response[v1.ListConnectionGrantsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.ConnectionService.ListConnectionGrants is not implemented"))
+}
+
+func (UnimplementedConnectionServiceHandler) GrantConnection(context.Context, *connect.Request[v1.GrantConnectionRequest]) (*connect.Response[v1.GrantConnectionResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.ConnectionService.GrantConnection is not implemented"))
+}
+
+func (UnimplementedConnectionServiceHandler) RevokeConnectionGrant(context.Context, *connect.Request[v1.RevokeConnectionGrantRequest]) (*connect.Response[v1.RevokeConnectionGrantResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.ConnectionService.RevokeConnectionGrant is not implemented"))
+}
+
+func (UnimplementedConnectionServiceHandler) SetAttendedAgentAccess(context.Context, *connect.Request[v1.SetAttendedAgentAccessRequest]) (*connect.Response[v1.SetAttendedAgentAccessResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.ConnectionService.SetAttendedAgentAccess is not implemented"))
+}
+
+func (UnimplementedConnectionServiceHandler) RequestConnectionGrant(context.Context, *connect.Request[v1.RequestConnectionGrantRequest]) (*connect.Response[v1.RequestConnectionGrantResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.ConnectionService.RequestConnectionGrant is not implemented"))
+}
+
+func (UnimplementedConnectionServiceHandler) ListConnectionGrantRequests(context.Context, *connect.Request[v1.ListConnectionGrantRequestsRequest]) (*connect.Response[v1.ListConnectionGrantRequestsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.ConnectionService.ListConnectionGrantRequests is not implemented"))
+}
+
+func (UnimplementedConnectionServiceHandler) DecideConnectionGrantRequest(context.Context, *connect.Request[v1.DecideConnectionGrantRequestRequest]) (*connect.Response[v1.DecideConnectionGrantRequestResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.ConnectionService.DecideConnectionGrantRequest is not implemented"))
+}
+
+func (UnimplementedConnectionServiceHandler) PreviewWorkflowDigest(context.Context, *connect.Request[v1.PreviewWorkflowDigestRequest]) (*connect.Response[v1.PreviewWorkflowDigestResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.ConnectionService.PreviewWorkflowDigest is not implemented"))
 }

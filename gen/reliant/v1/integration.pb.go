@@ -1148,9 +1148,15 @@ type ConnectionSpec struct {
 	// Use connects through another integration's grant (google_drive through
 	// google) instead of declaring auth of its own; the two are mutually
 	// exclusive. Field numbers 1 and 6 are unused; do not reuse them.
-	Use           *ConnectionUse `protobuf:"bytes,11,opt,name=use,proto3" json:"use,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	Use *ConnectionUse `protobuf:"bytes,11,opt,name=use,proto3" json:"use,omitempty"`
+	// RequiresAllowedHosts makes every api_key or basic connection of this
+	// integration carry the list of hosts its credential may be sent to. It is
+	// meaningful only with allow_any_public_host: an integration whose requests
+	// can go to any public host must say which ones a saved credential may
+	// reach. Unset (false) leaves connections as before.
+	RequiresAllowedHosts bool `protobuf:"varint,12,opt,name=requires_allowed_hosts,json=requiresAllowedHosts,proto3" json:"requires_allowed_hosts,omitempty"`
+	unknownFields        protoimpl.UnknownFields
+	sizeCache            protoimpl.SizeCache
 }
 
 func (x *ConnectionSpec) Reset() {
@@ -1244,6 +1250,13 @@ func (x *ConnectionSpec) GetUse() *ConnectionUse {
 		return x.Use
 	}
 	return nil
+}
+
+func (x *ConnectionSpec) GetRequiresAllowedHosts() bool {
+	if x != nil {
+		return x.RequiresAllowedHosts
+	}
+	return false
 }
 
 // ConnectionUse names the integration whose connection holds the grant, and
@@ -3306,7 +3319,7 @@ const file_reliant_v1_integration_proto_rawDesc = "" +
 	"\vdescription\x18\x04 \x01(\tR\vdescription\x1a9\n" +
 	"\vParamsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\x98\x04\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\xce\x04\n" +
 	"\x0eConnectionSpec\x12\x19\n" +
 	"\bbase_url\x18\x02 \x01(\tR\abaseUrl\x12#\n" +
 	"\rallowed_hosts\x18\x03 \x03(\tR\fallowedHosts\x12W\n" +
@@ -3317,7 +3330,8 @@ const file_reliant_v1_integration_proto_rawDesc = "" +
 	"\x11connection_params\x18\t \x03(\v2\x1b.reliant.v1.ConnectionParamR\x10connectionParams\x12/\n" +
 	"\x05probe\x18\n" +
 	" \x01(\v2\x19.reliant.v1.IdentityProbeR\x05probe\x12+\n" +
-	"\x03use\x18\v \x01(\v2\x19.reliant.v1.ConnectionUseR\x03use\x1aA\n" +
+	"\x03use\x18\v \x01(\v2\x19.reliant.v1.ConnectionUseR\x03use\x124\n" +
+	"\x16requires_allowed_hosts\x18\f \x01(\bR\x14requiresAllowedHosts\x1aA\n" +
 	"\x13DefaultHeadersEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"I\n" +

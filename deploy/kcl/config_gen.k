@@ -1494,7 +1494,7 @@ previewURLConfigEnvMap = lambda c: PreviewURLConfig, config_secrets: [str] -> {s
 }
 
 # forge:section schema ServerProcessConfigControlPlane
-# forge:hash=179ef384b46fc6015deedc62be3561f5cf5d4774303d44ab1bde3f65a1d22736
+# forge:hash=003aec8fe92c8d187f3714d4b9f565a3da6124b21962f19bf67ce587ee77c7e8
 # ServerProcessConfigControlPlane is the control_plane block (ControlPlaneConfig) — author its values in config.k as `control_plane.<field> = ...`.
 schema ServerProcessConfigControlPlane:
     # Control-plane base URL; unset means self-hosted
@@ -1503,6 +1503,8 @@ schema ServerProcessConfigControlPlane:
     internal_service_secret: ConfigSecretRef = ConfigSecretRef { name = "reliant-secrets", key = "internal_service_secret" }
     # Mint the managed Reliant key per (person, org), so each org's chats bill that org
     managed_keys_per_org: bool = False
+    # Api-server and worker: signs the caller assertion on a git user-token fetch from the control plane; unset sends none
+    git_user_token_caller_secret: ConfigSecretRef = ConfigSecretRef { name = "reliant-secrets", key = "git_user_token_caller_secret" }
 
 # forge:section schema ServerProcessConfigNats
 # forge:hash=eb8442f5478a068fdccf2fdaa0bca0612f6109e4aeeff438660346a106175905
@@ -1822,8 +1824,9 @@ schema ServerProcessConfig:
 # every pod. Declare what a workload reads in its `config_secrets` instead.
 SERVER_PROCESS_CONFIG_SENSITIVE_ENV: [str] = [
     # forge:section SERVER_PROCESS_CONFIG_SENSITIVE_ENV control_plane
-    # forge:hash=6445a7951eea8711914c3314b7a1543c6c4d10a8976c9b819252fec592eac12f
+    # forge:hash=331364531f8584c8345c1ac042a0d084a85cdf02f011f8bf89d27524857c4201
     "INTERNAL_SERVICE_SECRET"
+    "GIT_USER_TOKEN_CALLER_SECRET"
 
     # forge:section SERVER_PROCESS_CONFIG_SENSITIVE_ENV nats
     # forge:hash=088401cda9b2558da7e494f39b66436354ad02f213bc2d3cac8e5e1b594fe56a
@@ -1865,8 +1868,9 @@ SERVER_PROCESS_CONFIG_SENSITIVE_ENV: [str] = [
 # credential only some environments own).
 SERVER_PROCESS_CONFIG_OPTIONAL_SECRET_ENV: [str] = [
     # forge:section SERVER_PROCESS_CONFIG_OPTIONAL_SECRET_ENV control_plane
-    # forge:hash=c1349c3246bb522cf1886831cb8b823d47cc6e96d47a5dc2278e2937e11ac8a7
+    # forge:hash=81e7783ded6296acfecde15ea13d44d833f4855f6fef9aa1b072ea1077f6cbd3
     "INTERNAL_SERVICE_SECRET"
+    "GIT_USER_TOKEN_CALLER_SECRET"
 
     # forge:section SERVER_PROCESS_CONFIG_OPTIONAL_SECRET_ENV nats
     # forge:hash=52b2b75bbcd42c415291d895ea63ab3280fef8dccc222825628d1168b3172c06
@@ -1917,8 +1921,9 @@ SERVER_PROCESS_CONFIG_OPTIONAL_SECRET_ENV: [str] = [
 serverProcessConfigEnvMap = lambda c: ServerProcessConfig, config_secrets: [str] -> {str: str | forge.SecretRef} {
     _sensitive: {str: forge.SecretRef} = {
         # forge:section serverProcessConfigEnvMap secrets control_plane
-        # forge:hash=ecf9074a74adee8b28128bab48bc0a24fbb658bc548abc78a8d10f8507941752
+        # forge:hash=0cc05dab22011f88783e43c2e555acc8e5c64ac22cdcf5049305cf856f0b4884
         "INTERNAL_SERVICE_SECRET" = forge.SecretRef {name = c.control_plane.internal_service_secret.name, key = c.control_plane.internal_service_secret.key, store_key = "INTERNAL_SERVICE_SECRET", optional = True}
+        "GIT_USER_TOKEN_CALLER_SECRET" = forge.SecretRef {name = c.control_plane.git_user_token_caller_secret.name, key = c.control_plane.git_user_token_caller_secret.key, store_key = "GIT_USER_TOKEN_CALLER_SECRET", optional = True}
 
         # forge:section serverProcessConfigEnvMap secrets nats
         # forge:hash=bb0f686189fc104453902cdc59a59dcba844c2e102267c7eef6ed13378bd0dad
@@ -2644,8 +2649,9 @@ ROOTS: {str: Root} = {
             "DATABASE_DIRECT_URL",
 
             # forge:section root api secrets control_plane
-            # forge:hash=548c516b9839cacaf7db99c0997cd5bf75b27797ed799e39218d1159fde12583
+            # forge:hash=cbe05a121a68e705fc71cfeb391153df293f7917446bcf7ff7396a184ca3f941
             "INTERNAL_SERVICE_SECRET",
+            "GIT_USER_TOKEN_CALLER_SECRET",
 
             # forge:section root api secrets nats
             # forge:hash=580e20878f3edb44f0ae28070d321997f83b8f5f25f549d5cee99abc021bed96
@@ -2816,8 +2822,9 @@ ROOTS: {str: Root} = {
             "DATABASE_DIRECT_URL",
 
             # forge:section root gateway secrets control_plane
-            # forge:hash=dfc26396a390953f2d8a4f1f9fabf6175a4fd7160dc311e58316f8210c182505
+            # forge:hash=9590fa40f759f3bcfa9f6e794879c4f2a80c6ce9ed15ca49d7608a09eb1719ad
             "INTERNAL_SERVICE_SECRET",
+            "GIT_USER_TOKEN_CALLER_SECRET",
 
             # forge:section root gateway secrets nats
             # forge:hash=2246cc02c17a1882317aa1225652d3e459491483bc04e28e436d704ca761f3d0
@@ -3014,8 +3021,9 @@ ROOTS: {str: Root} = {
             "DATABASE_DIRECT_URL",
 
             # forge:section root worker secrets control_plane
-            # forge:hash=b32cf1aa8082e26672afc930f88abfe182899aeddcd377984948a03b746e13eb
+            # forge:hash=ddb0051b28de0afeab91724f57652bd2a5b50c3e056ab8eaa1d7eee7ac20d8ab
             "INTERNAL_SERVICE_SECRET",
+            "GIT_USER_TOKEN_CALLER_SECRET",
 
             # forge:section root worker secrets nats
             # forge:hash=b8b8c07007678915c51d5e0a99c82bc3664b82e08d55bc6a34d7303a2248d183

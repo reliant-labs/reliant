@@ -5,6 +5,7 @@ package reliant.v1;
 
 import "buf/validate/validate.proto";
 import "forge/v1/forge.proto";
+import "google/protobuf/timestamp.proto";
 
 option go_package = "github.com/reliant-labs/reliant/gen/reliant/v1;reliantv1";
 
@@ -128,6 +129,108 @@ service ConnectionService {
   rpc ListConnectionEvents(ListConnectionEventsRequest) returns (ListConnectionEventsResponse) {
     option idempotency_level = NO_SIDE_EFFECTS;
   }
+
+  // ListConnectionGrants lists who may use a connection whose access_mode is
+  // GRANTS. Only a person who administers the connection: its owner, or an
+  // owner or admin of its organization.
+  // forge:custom — the grants of one connection, served by connections.Service
+  rpc ListConnectionGrants(ListConnectionGrantsRequest) returns (ListConnectionGrantsResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+
+  // GrantConnection lets one workflow use a connection. The server computes
+  // the workflow's current definition digest and binds the grant to it, so
+  // an edited workflow needs a new grant. A workflow that already holds a
+  // live grant on the connection has it replaced in one step. Only a person
+  // who administers the connection may; an agent credential is refused.
+  rpc GrantConnection(GrantConnectionRequest) returns (GrantConnectionResponse) {
+    option (forge.v1.method) = {
+      activity: {
+        verb: "grant"
+        target: {
+          kind: "connection"
+          id: "connection_id"
+        }
+      }
+    };
+  }
+
+  // RevokeConnectionGrant ends a grant. It takes effect on the next use of
+  // the connection. Revoking a grant that is already revoked succeeds.
+  rpc RevokeConnectionGrant(RevokeConnectionGrantRequest) returns (RevokeConnectionGrantResponse) {
+    option idempotency_level = IDEMPOTENT;
+    option (forge.v1.method) = {
+      activity: {
+        verb: "revoke_grant"
+        target: {
+          kind: "connection"
+          id: "connection_id"
+        }
+      }
+    };
+  }
+
+  // SetAttendedAgentAccess turns on or off the connection's use by members'
+  // agent chats (a person talking to an agent). It is off by default.
+  rpc SetAttendedAgentAccess(SetAttendedAgentAccessRequest) returns (SetAttendedAgentAccessResponse) {
+    option idempotency_level = IDEMPOTENT;
+    option (forge.v1.method) = {
+      activity: {
+        verb: "set_attended_agent_access"
+        target: {
+          kind: "connection"
+          id: "connection_id"
+        }
+        detail: ["enabled"]
+      }
+    };
+  }
+
+  // RequestConnectionGrant asks the connection's administrators to grant a
+  // workflow access. Asking again for the same workflow version returns the
+  // request that is already pending.
+  rpc RequestConnectionGrant(RequestConnectionGrantRequest) returns (RequestConnectionGrantResponse) {
+    option (forge.v1.method) = {
+      activity: {
+        verb: "request_grant"
+        target: {
+          kind: "connection"
+          id: "connection_id"
+        }
+      }
+    };
+  }
+
+  // ListConnectionGrantRequests lists the access requests an administrator
+  // can decide, newest first.
+  // forge:custom — the access requests of connections the caller administers, served by connections.Service
+  rpc ListConnectionGrantRequests(ListConnectionGrantRequestsRequest) returns (ListConnectionGrantRequestsResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+
+  // DecideConnectionGrantRequest approves or denies a pending request.
+  // Approving re-computes the workflow's digest and refuses when the
+  // workflow changed since it was requested. Only a person who administers
+  // the connection may; an agent credential is refused.
+  rpc DecideConnectionGrantRequest(DecideConnectionGrantRequestRequest) returns (DecideConnectionGrantRequestResponse) {
+    option (forge.v1.method) = {
+      activity: {
+        verb: "decide_grant_request"
+        target: {
+          kind: "connection_grant_request"
+          id: "id"
+        }
+        detail: ["approve"]
+      }
+    };
+  }
+
+  // PreviewWorkflowDigest returns the digest a grant of this workflow would
+  // bind to now, with the workflow's YAML and the steps that name the
+  // connection, so an administrator can review what they are granting.
+  rpc PreviewWorkflowDigest(PreviewWorkflowDigestRequest) returns (PreviewWorkflowDigestResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
 }
 
 enum ConnectionAuthKind {
@@ -198,6 +301,106 @@ message Connection {
   ConnectionOwnerKind owner_kind = 17;
   // The organization of an org connection; empty for a personal one.
   string org_id = 18;
+  // AllowedHosts are the hosts this connection's credential may be sent to,
+  // exact and in lower case. Empty for a connection that is not pinned to
+  // hosts. It is set when the connection is created and never changes: to
+  // change the hosts, create a new connection.
+  repeated string allowed_hosts = 19;
+  // AccessMode says who may use the connection. Like allowed_hosts it is set
+  // when the connection is created and never changes.
+  ConnectionAccessMode access_mode = 20;
+}
+
+// ConnectionAccessMode says who may use a connection in a run.
+enum ConnectionAccessMode {
+  // A server that predates access modes sends this; read it as OWNER.
+  CONNECTION_ACCESS_MODE_UNSPECIFIED = 0;
+  // The connection's owner, and the members of the owning organization,
+  // may use it, as before access modes existed.
+  CONNECTION_ACCESS_MODE_OWNER = 1;
+  // Only the principals granted access (ConnectionGrant) may use it.
+  CONNECTION_ACCESS_MODE_GRANTS = 2;
+}
+
+// WorkflowSource is where a granted workflow is defined.
+enum WorkflowSource {
+  WORKFLOW_SOURCE_UNSPECIFIED = 0;
+  // A workflow saved in the owner's account, identified by workflow_id.
+  WORKFLOW_SOURCE_ACCOUNT = 1;
+  // A workflow file of a project, identified by project_id and path.
+  WORKFLOW_SOURCE_PROJECT = 2;
+}
+
+// WorkflowPrincipal is one workflow at one version. A grant binds to the
+// workflow's definition digest, so editing the workflow, or any workflow it
+// runs as a step, ends the grant.
+message WorkflowPrincipal {
+  WorkflowSource source = 1;
+  // WorkflowId identifies an ACCOUNT workflow. It is the workflow's id, not
+  // its name.
+  string workflow_id = 2;
+  // ProjectId and Path identify a PROJECT workflow: the project, and the
+  // file's path relative to the project root.
+  string project_id = 3;
+  string path = 4;
+  // DefinitionDigest is the digest of the workflow and the workflows it
+  // runs ("wfc1:" and hex). The server computes it when a grant is created
+  // and echoes it on read; a value sent in a request is ignored.
+  string definition_digest = 5;
+  // DisplayName is the workflow's current name. Read-only.
+  string display_name = 6;
+}
+
+// AttendedAgentPrincipal is a person's own agent chat: a built-in workflow
+// run by a person who is a member of the connection's organization (or its
+// owner). It has no workflow identity or digest.
+message AttendedAgentPrincipal {}
+
+// ConnectionGrant lets one principal use a connection.
+message ConnectionGrant {
+  string id = 1;
+  string connection_id = 2;
+  oneof principal {
+    WorkflowPrincipal workflow = 3;
+    AttendedAgentPrincipal attended_agent = 4;
+  }
+  // GrantedBy is the user id of the person who granted it.
+  string granted_by = 5;
+  google.protobuf.Timestamp created_at = 6;
+  // RevokedAt is set once the grant has ended.
+  optional google.protobuf.Timestamp revoked_at = 7;
+  // RequestId is the access request this grant approved, if any.
+  string request_id = 8;
+  // RevokedBy is the user id of the person who ended it, once it has ended.
+  string revoked_by = 9;
+}
+
+enum ConnectionGrantRequestStatus {
+  CONNECTION_GRANT_REQUEST_STATUS_UNSPECIFIED = 0;
+  CONNECTION_GRANT_REQUEST_STATUS_PENDING = 1;
+  CONNECTION_GRANT_REQUEST_STATUS_APPROVED = 2;
+  CONNECTION_GRANT_REQUEST_STATUS_DENIED = 3;
+  // The workflow changed after the request was made, so approving it would
+  // grant a version nobody reviewed.
+  CONNECTION_GRANT_REQUEST_STATUS_STALE = 4;
+}
+
+// ConnectionGrantRequest asks the connection's administrators to grant one
+// version of a workflow access to the connection.
+message ConnectionGrantRequest {
+  string id = 1;
+  string connection_id = 2;
+  // Workflow is the workflow version the request is for.
+  WorkflowPrincipal workflow = 3;
+  // RequestedBy is the user id of the person whose run or action asked.
+  string requested_by = 4;
+  // RunId is the run that was refused, when a run made the request.
+  string run_id = 5;
+  ConnectionGrantRequestStatus status = 6;
+  // DecidedBy and DecidedAt are set once the request is no longer pending.
+  string decided_by = 7;
+  optional google.protobuf.Timestamp decided_at = 8;
+  google.protobuf.Timestamp created_at = 9;
 }
 
 // Integration is one catalog integration a connection can be made to.
@@ -221,6 +424,10 @@ message Integration {
   // RequiredScopes are the scopes this integration needs on the
   // connects_through integration's grant.
   repeated string required_scopes = 10;
+  // RequiresAllowedHosts is true when a pasted-credential connection to this
+  // integration must name the hosts its credential may be sent to
+  // (CreateApiKeyConnectionRequest.allowed_hosts).
+  bool requires_allowed_hosts = 11;
 }
 
 // IntegrationOrgPolicy is an org's policy on one integration. It governs USE
@@ -323,6 +530,12 @@ message CreateApiKeyConnectionRequest {
   // It is never filled in for the caller (it is not org_id, which the web
   // app fills with the active org): acting on an org's account is explicit.
   optional string owner_org_id = 6;
+  // AllowedHosts are the hosts the credential may be sent to: exact host
+  // names, port 443 only, no wildcards, at most 20. Required for an
+  // integration whose requires_allowed_hosts is true. A connection created
+  // with hosts is usable only by principals granted access
+  // (ConnectionAccessMode GRANTS).
+  repeated string allowed_hosts = 7;
 }
 message CreateApiKeyConnectionResponse {
   Connection connection = 1;
@@ -435,6 +648,23 @@ message ConnectionEvent {
   // connection (the member whose run used it), so an org admin can tell who
   // used the org's account.
   string user_id = 9;
+  // Host and Method are what a request the connection signed was sent to
+  // (never its path or query), and HttpStatus the response's status; set on
+  // "sent" events, and the status only once the response arrived.
+  string host = 10;
+  string method = 11;
+  int32 http_status = 12;
+  // Outcome is "allowed", "denied", "sent" or "error". Empty on an event
+  // recorded before outcomes were.
+  string outcome = 13;
+  // GrantId is the grant that allowed the use, when one did.
+  string grant_id = 14;
+  // Principal is the workflow version the use was matched against. Unset for
+  // an attended agent and for events that match no principal.
+  WorkflowPrincipal principal = 15;
+  // Reason says why a use was denied or failed: "not_granted",
+  // "host_not_allowed", "no_run_source", "dynamic_ref" or "unpinned_expired".
+  string reason = 16;
 }
 
 message ListConnectionEventsRequest {
@@ -448,7 +678,142 @@ message ListConnectionEventsRequest {
   // It is never filled in for the caller (it is not org_id, which the web
   // app fills with the active org): acting on an org's account is explicit.
   optional string owner_org_id = 4;
+  // Kinds keeps only events of these kinds (see ConnectionEvent.kind). Empty
+  // keeps every kind.
+  repeated string kinds = 5;
+  // Since keeps only events at or after this time.
+  optional google.protobuf.Timestamp since = 6;
+  // RunId keeps only the events of one run.
+  optional string run_id = 7;
+  // PageToken is the next_page_token of the previous page; unset for the
+  // newest page. It takes the place of before_id, which still works.
+  optional string page_token = 8;
 }
 message ListConnectionEventsResponse {
   repeated ConnectionEvent events = 1;
+  // NextPageToken is set when older events remain.
+  string next_page_token = 2;
+}
+
+message ListConnectionGrantsRequest {
+  string connection_id = 1 [(buf.validate.field).required = true];
+  // IncludeRevoked also lists the grants that have ended.
+  bool include_revoked = 2;
+  // OwnerOrgId makes this about a connection of that organization, as on the
+  // other connection rpcs.
+  optional string owner_org_id = 3;
+}
+message ListConnectionGrantsResponse {
+  repeated ConnectionGrant grants = 1;
+}
+
+message GrantConnectionRequest {
+  string connection_id = 1 [(buf.validate.field).required = true];
+  // Workflow names the workflow to grant: workflow_id for an ACCOUNT
+  // workflow, project_id and path for a PROJECT one. Its definition_digest
+  // is ignored.
+  WorkflowPrincipal workflow = 2 [(buf.validate.field).required = true];
+  // ReviewedDigest is the digest the administrator reviewed
+  // (PreviewWorkflowDigest). When set, the grant is refused if the workflow's
+  // current digest differs, so a workflow edited after review is never
+  // granted unseen.
+  optional string reviewed_digest = 3;
+  optional string owner_org_id = 4;
+}
+message GrantConnectionResponse {
+  ConnectionGrant grant = 1;
+}
+
+message RevokeConnectionGrantRequest {
+  string connection_id = 1 [(buf.validate.field).required = true];
+  string grant_id = 2 [(buf.validate.field).required = true];
+  optional string owner_org_id = 3;
+}
+message RevokeConnectionGrantResponse {
+  ConnectionGrant grant = 1;
+}
+
+message SetAttendedAgentAccessRequest {
+  string connection_id = 1 [(buf.validate.field).required = true];
+  // Enabled lets members' agent chats use the connection; false ends it.
+  bool enabled = 2;
+  optional string owner_org_id = 3;
+}
+message SetAttendedAgentAccessResponse {
+  // Grant is the live attended-agent grant; unset after enabled=false.
+  optional ConnectionGrant grant = 1;
+}
+
+message RequestConnectionGrantRequest {
+  string connection_id = 1 [(buf.validate.field).required = true];
+  WorkflowPrincipal workflow = 2 [(buf.validate.field).required = true];
+  // RunId is the run that was refused, when a run is asking.
+  optional string run_id = 3;
+  optional string owner_org_id = 4;
+}
+message RequestConnectionGrantResponse {
+  ConnectionGrantRequest request = 1;
+}
+
+message ListConnectionGrantRequestsRequest {
+  // ConnectionId keeps only that connection's requests. Unset lists the
+  // requests of every connection the caller administers in the organization.
+  optional string connection_id = 1;
+  // Status keeps only requests in that state. Unset lists pending ones.
+  optional ConnectionGrantRequestStatus status = 2;
+  optional string owner_org_id = 3;
+  int32 limit = 4;
+  optional string page_token = 5;
+}
+message ListConnectionGrantRequestsResponse {
+  repeated ConnectionGrantRequest requests = 1;
+  string next_page_token = 2;
+}
+
+message DecideConnectionGrantRequestRequest {
+  string id = 1 [(buf.validate.field).required = true];
+  // Approve grants the request; false denies it.
+  bool approve = 2;
+  optional string owner_org_id = 3;
+}
+message DecideConnectionGrantRequestResponse {
+  ConnectionGrantRequest request = 1;
+  // Grant is the grant an approval created.
+  optional ConnectionGrant grant = 2;
+}
+
+message PreviewWorkflowDigestRequest {
+  string connection_id = 1 [(buf.validate.field).required = true];
+  // Workflow names the workflow, as in GrantConnectionRequest.
+  WorkflowPrincipal workflow = 2 [(buf.validate.field).required = true];
+  optional string owner_org_id = 3;
+}
+message PreviewWorkflowDigestResponse {
+  // DefinitionDigest is what a grant made now would bind to. Empty when the
+  // workflow cannot be granted; digest_unavailable_reason says why.
+  string definition_digest = 1;
+  // Yaml is the workflow's definition.
+  string yaml = 2;
+  // References are the steps of the workflow, and of the workflows it runs,
+  // that name the connection.
+  repeated WorkflowConnectionReference references = 3;
+  // DigestUnavailableReason is "dynamic_ref" when the workflow runs
+  // sub-workflows chosen at run time, whose definitions cannot be known.
+  string digest_unavailable_reason = 4;
+  // DisplayName is the workflow's current name.
+  string display_name = 5;
+}
+
+// WorkflowConnectionReference is one step that names a connection.
+message WorkflowConnectionReference {
+  // WorkflowRef is the workflow the step is in: the root, or a workflow it runs.
+  string workflow_ref = 1;
+  string node_id = 2;
+  // NodeKind is the kind of step (an http request, an LLM call, ...).
+  string node_kind = 3;
+  // UrlHosts are the hosts the step's URLs name; a URL built at run time
+  // contributes none.
+  repeated string url_hosts = 4;
+  // Line is the 1-based line of the step in Yaml; 0 when unknown.
+  int32 line = 5;
 }

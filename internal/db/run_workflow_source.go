@@ -91,6 +91,10 @@ type RunRootDefinition struct {
 	// allowed to a workflow by name, so a run whose project file stands in
 	// for a same-named account workflow is refused its secrets.
 	Shadowed *string `json:"shadowed,omitempty"`
+	// ClosureDigest is the digest of the root definition and every workflow
+	// it runs, resolved from the run's catalog pin. Empty when it was not
+	// computed, or cannot be (a sub-workflow chosen at run time).
+	ClosureDigest string `json:"closure_digest,omitempty"`
 }
 
 // RecordRunWorkflowSource stores where a run's definitions come from.

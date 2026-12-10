@@ -156,7 +156,7 @@ describe("the URL round trip", () => {
         "alerts", "apps", "cmpWindow", "compare", "envs", "errors", "f", "groupBy",
         "lat", "live", "minDuration", "profileType", "q", "range", "rule", "service", "severity", "span", "trace", "view",
         "issue", "istatus", "platform", "isort", "assignee",
-        "session", "t", "user", "rsession", "browser", "os", "fe", "be", "build", "cursor",
+        "session", "t", "user", "rsession", "browser", "os", "fe", "be", "build", "cursor", "aiBy",
         "declared", "internal", "rpcId", "rpcService",
       ].sort()
     );

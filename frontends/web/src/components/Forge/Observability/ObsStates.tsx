@@ -141,6 +141,10 @@ export const OBS_TOPICS: Record<ObsTopic, TopicCopy> = {
     about: "Traces follows every request through your services, with each RPC, database query and call between components drawn as a waterfall.",
     source: "Forge services trace every RPC and query with no instrumentation; a forge frontend adds its fetch calls and page loads.",
   },
+  ai: {
+    about: "AI sessions groups your AI features' traces by conversation and by user, with each one's turns, model and tool calls, tokens, reported cost and failures.",
+    source: "Spans with the OpenTelemetry GenAI attributes appear here: forge's genai helpers emit them, and OpenInference, OpenLLMetry and Langfuse spans are normalised to them at ingest.",
+  },
   profiles: {
     about: "Profiles shows where your Go services spend CPU, memory and goroutines, as flame graphs.",
     source: <>Continuous profiling is off on hosting until the environment turns it on with {SIGNALS_ON("profiles")}.</>,

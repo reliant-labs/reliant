@@ -12,6 +12,9 @@
  * A trace that began in a browser carries the session it ran in
  * (`rum.sessionId` on its browser spans), and opens that session — its
  * timeline and, when recorded, its masked replay — at the trace's start.
+ *
+ * A trace with GenAI spans opens on its AI steps with the trace's scores
+ * (ScoresService), and its conversation opens that conversation's AI session.
  */
 
 import { useState } from "react";
@@ -20,6 +23,7 @@ import { ArrowLeft, Flame, FileText, LineChart, MonitorPlay } from "lucide-react
 import Card, { CardHeader } from "@/components/forge-ui/card";
 import Button from "@/components/forge-ui/button";
 import { useTrace } from "@/hooks/observability-queries";
+import { lensScoresOf, useTraceScores } from "@/hooks/genai-queries";
 import type { ObsScope, Span } from "@/services/controlPlane/observability/types";
 import { keepsLastResult } from "@/services/controlPlane/observability/quota";
 import type { RangePreset } from "@/services/controlPlane/observability/window";
@@ -46,6 +50,7 @@ import { traceBuildsOf, type TraceBuilds } from "./traceBuilds";
 import { Foldable } from "./detailDensity";
 import { GenAISteps } from "./genai/GenAISteps";
 import { hasGenAI } from "./genai/genaiTrace";
+import { aiKeyToken } from "./genai/aiSessions";
 
 export function TraceDetail({
   scope,
@@ -84,6 +89,7 @@ export function TraceDetail({
   const genai = hasGenAI(spans);
   const [lens, setLens] = useState<"steps" | "waterfall">("steps");
   const showSteps = genai && lens === "steps";
+  const scores = useTraceScores(scope, traceId, spans, genai);
 
   const back = (
     <Button
@@ -242,7 +248,15 @@ export function TraceDetail({
             </div>
           )}
           {showSteps ? (
-            <GenAISteps spans={spans} selectedSpanId={selected?.spanId} onSelect={(next) => navigate({ span: next }, { replace: true })} />
+            <GenAISteps
+              spans={spans}
+              selectedSpanId={selected?.spanId}
+              onSelect={(next) => navigate({ span: next }, { replace: true })}
+              scores={lensScoresOf(scores)}
+              onOpenConversation={(conversationId) =>
+                navigate({ view: "ai", aiBy: undefined, f: [aiKeyToken(undefined, conversationId)], trace: undefined, span: undefined, cursor: undefined })
+              }
+            />
           ) : (
             <TraceWaterfall
               spans={spans}

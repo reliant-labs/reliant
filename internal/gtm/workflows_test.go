@@ -5,6 +5,7 @@ package gtm
 import (
 	"context"
 	"fmt"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -321,10 +322,12 @@ func TestWorkflowTemplates(t *testing.T) {
 		assert.Equal(t, map[string]bool{
 			"prospect-finder": true, "crm-sync": false,
 			"drafter": false, "reply-watcher": false, "follow-up-sender": false, "blog-publisher": false,
+			"founder-reminders": false, "fundraising-research": false, "fundraising-review": false, "growth-review": false, "video-shotlist": false,
 		}, mcp)
 		assert.Equal(t, map[string]bool{
 			"prospect-finder": true, "crm-sync": false, "blog-publisher": true,
 			"drafter": false, "reply-watcher": false, "follow-up-sender": false,
+			"founder-reminders": false, "fundraising-research": false, "fundraising-review": false, "growth-review": false, "video-shotlist": false,
 		}, machine)
 		assert.Equal(t, map[string][]string{"reply-watcher": {"record_gtm_reply"}, "crm-sync": {"list_gtm_crm_outbox"}}, missing)
 		again, err := f.svc.ListWorkflowTemplates(ctx(), person, ListWorkflowTemplatesInput{Purpose: WorkflowCRMSync})
@@ -444,6 +447,9 @@ func TestWorkflowTemplateSeedRefresh(t *testing.T) {
 	}
 }
 
+// actionRef is an action node's uses reference (integration/action@major).
+var actionRef = regexp.MustCompile(`uses: [a-z][a-z0-9_]*/[a-z][a-z0-9_.]*@[0-9]+`)
+
 // Every seed: a purpose, YAML that declares inputs.campaign_id (but the
 // per-mailbox reply watcher, which has none) and never enables itself, and
 // (but the reply watcher and the org-wide CRM sync) a prompt that starts
@@ -484,6 +490,10 @@ func TestDefaultWorkflowTemplatesShape(t *testing.T) {
 					text = strings.ReplaceAll(text, literal, "")
 				}
 			}
+			// An action node's uses names its integration action at a
+			// major version (slack/message.post@1): the "@" there is the
+			// reference's syntax, not an address.
+			text = actionRef.ReplaceAllString(text, "uses: ")
 			lower := strings.ToLower(text)
 			for _, specific := range []string{"attio", "hubspot", "reliantlabs", "reliant-labs", "@"} {
 				assert.NotContains(t, lower, specific)
@@ -497,7 +507,7 @@ func TestDefaultWorkflowTemplatesShape(t *testing.T) {
 	assert.Contains(t, followUp.Definition, "send_gtm_email")
 	assert.Contains(t, followUp.Definition, "An unattended send that no auto-approve rule covers is refused: leave that follow-up APPROVED for a person to send, and say so in your output.")
 	assert.Contains(t, followUp.DescriptionMD, "unattended only where an auto-approve rule a person made covers the send")
-	for _, p := range []WorkflowPurpose{WorkflowProspectFinder, WorkflowDrafter, WorkflowReplyWatcher, WorkflowFollowUpSender, WorkflowCRMSync, WorkflowBlogPublisher} {
+	for _, p := range []WorkflowPurpose{WorkflowProspectFinder, WorkflowDrafter, WorkflowReplyWatcher, WorkflowFollowUpSender, WorkflowCRMSync, WorkflowBlogPublisher, WorkflowOther} {
 		assert.True(t, purposes[p], "no seed for %s", p)
 	}
 }

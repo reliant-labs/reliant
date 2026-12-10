@@ -20,6 +20,11 @@ func (s *Service) CreateApiKeyConnection(ctx context.Context, req *connect.Reque
 	if err != nil {
 		return nil, err
 	}
+	// A key saved "with hosts" must really be held to them; until that is
+	// enforced, no one may believe it is.
+	if len(req.Msg.GetAllowedHosts()) > 0 {
+		return nil, svcerr.Wrap(svcerr.InvalidArgument("allowed hosts are not supported yet"))
+	}
 	var kind connections.APIKeyKind
 	switch req.Msg.GetKind() {
 	case reliantv1.ApiKeyConnectionKind_API_KEY_CONNECTION_KIND_API_KEY:
