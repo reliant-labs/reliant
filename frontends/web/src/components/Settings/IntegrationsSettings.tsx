@@ -37,6 +37,9 @@
  * One made before pinning has none and is marked "Unpinned" with the date it
  * stops working. Either can be replaced by "Duplicate with new hosts", which
  * opens the connect dialog with its name filled in and the key to paste again.
+ * Every row's menu has "Copy id" (a workflow input names a connection by id);
+ * a pinned row also shows the id, since those are the ones workflows are
+ * granted.
  */
 
 import { useMemo, useState } from "react";
@@ -470,6 +473,12 @@ export function ConnectionRow({
     );
   };
 
+  const copyId = () =>
+    void navigator.clipboard.writeText(connection.id).then(
+      () => toast.success("Connection id copied"),
+      () => toast.error("Could not copy the connection id", { description: connection.id }),
+    );
+
   const runTest = () =>
     test.mutate(
       { id: connection.id, ownerOrgId },
@@ -559,6 +568,11 @@ export function ConnectionRow({
             ))}
           </p>
         )}
+        {hosts.length > 0 && (
+          <p className="mt-0.5 break-all font-mono text-xs text-muted-foreground" data-testid={`connection-id-${connection.id}`}>
+            id {connection.id}
+          </p>
+        )}
         {unpinned && (
           <p className="mt-0.5 text-xs text-warning-ink">
             Unpinned — add allowed hosts by {unpinnedDeadlineLabel()}, when keys without them stop working.
@@ -592,6 +606,7 @@ export function ConnectionRow({
             label={`More actions for ${label}`}
             actions={[
               { label: "Rename", onSelect: () => setRenaming(true) },
+              { label: "Copy id", onSelect: copyId },
               ...(duplicable && integration && onDuplicate
                 ? [{ label: "Duplicate with new hosts", onSelect: () => onDuplicate(integration) }]
                 : []),
@@ -613,6 +628,12 @@ export function ConnectionRow({
               { label: "Remove…", destructive: true, onSelect: () => setRemoving(true) },
             ]}
           />
+        </div>
+      )}
+      {/* A member can't change an org's connection, but may still name it in a workflow. */}
+      {!renaming && !canManage && (
+        <div className="flex shrink-0 items-center">
+          <RowMenu label={`More actions for ${label}`} actions={[{ label: "Copy id", onSelect: copyId }]} />
         </div>
       )}
       <ConfirmationDialog

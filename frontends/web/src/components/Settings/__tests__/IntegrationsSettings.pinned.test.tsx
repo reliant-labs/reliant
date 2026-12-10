@@ -4,7 +4,7 @@
  * and "Duplicate with new hosts" opens the connect dialog named like it, with
  * the key to paste again.
  */
-import { render, screen, within } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { create } from "@bufbuild/protobuf";
@@ -23,6 +23,7 @@ import {
 vi.mock("@/hooks/trigger-queries", () => ({ useTriggers: () => ({ data: [] }) }));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
+import { toast } from "sonner";
 import { IntegrationsSettings } from "../IntegrationsSettings";
 import { unpinnedDeadlineLabel } from "@/lib/allowedHosts";
 
@@ -53,6 +54,7 @@ function renderPage() {
 }
 
 beforeEach(() => {
+  vi.mocked(toast.success).mockReset();
   setTransport(
     mockTransport({
       "ConnectionService.ListConnections": () => create(ListConnectionsResponseSchema, { connections }),
@@ -87,6 +89,30 @@ describe("IntegrationsSettings, HTTP keys pinned to hosts", () => {
     await userEvent.click(screen.getByRole("menuitem", { name: "Remove…" }));
     const confirm = await screen.findByRole("dialog");
     expect(confirm).not.toHaveTextContent("default");
+  });
+
+  it("shows a pinned key's id, and not an unpinned one's", async () => {
+    renderPage();
+    const pinned = await screen.findByTestId("connection-c-attio");
+    expect(within(pinned).getByTestId("connection-id-c-attio")).toHaveTextContent("id c-attio");
+    expect(screen.queryByTestId("connection-id-c-legacy")).toBeNull();
+  });
+
+  it.each([
+    ["c-attio", "Attio"],
+    ["c-legacy", "Old webhook key"],
+  ])("Copy id puts %s on the clipboard and says so", async (id, name) => {
+    renderPage();
+    const row = await screen.findByTestId(`connection-${id}`);
+    await userEvent.click(within(row).getByRole("button", { name: `More actions for ${name}` }));
+    const item = await screen.findByRole("menuitem", { name: "Copy id" });
+    // jsdom has no clipboard; installed after the menu opens, so user-event's own stub can't replace it.
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    await userEvent.click(item);
+
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Connection id copied"));
+    expect(writeText).toHaveBeenCalledWith(id);
   });
 
   it("still offers Make default for an unpinned key", async () => {

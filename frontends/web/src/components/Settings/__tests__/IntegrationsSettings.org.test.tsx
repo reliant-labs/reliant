@@ -122,14 +122,16 @@ describe("IntegrationsSettings: the active org's connections", () => {
     expect(within(mine).queryByTestId("connection-c-acme")).toBeNull();
   });
 
-  it("is read-only for a member: no Add, no row actions", async () => {
+  it("is read-only for a member: no Add, and no row action but Copy id", async () => {
     mocks.org = acme("member");
     renderPage();
     const section = await orgSection();
     expect(section).toHaveTextContent("only its admins and owners add and manage them");
     expect(within(section).queryByTestId("org-connections-add")).toBeNull();
     const row = within(section).getByTestId("connection-c-acme");
-    expect(within(row).queryByRole("button")).toBeNull();
+    expect(within(row).getAllByRole("button").map((b) => b.getAttribute("aria-label"))).toEqual(["More actions for Acme bot"]);
+    await userEvent.click(within(row).getByRole("button", { name: "More actions for Acme bot" }));
+    expect((await screen.findAllByRole("menuitem")).map((m) => m.textContent)).toEqual(["Copy id"]);
     // Their own connections stay theirs to manage.
     expect(within(screen.getByTestId("connection-c-mine")).getByRole("button", { name: "Test My Slack" })).toBeInTheDocument();
   });
