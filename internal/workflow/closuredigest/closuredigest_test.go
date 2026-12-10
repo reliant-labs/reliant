@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/workflow/workflowref"
 	"github.com/reliant-labs/reliant/internal/workflow/workflowsource"
 	wfyaml "github.com/reliant-labs/reliant/internal/workflow/yaml"
@@ -61,7 +62,7 @@ func digestOf(t *testing.T, c catalog, root string, builtinByRef bool) (string, 
 	t.Helper()
 	r, err := c.resolve(t, root)
 	require.NoError(t, err)
-	digest, reason, err := compute(context.Background(), r, c.loader(t), builtinByRef)
+	digest, reason, err := compute(context.Background(), r, Source{Load: c.loader(t)}, mode{builtinByRef: builtinByRef})
 	require.NoError(t, err)
 	return digest, reason
 }
@@ -136,7 +137,7 @@ func TestCompute_DoesNotDependOnTheOrderEntriesAreMet(t *testing.T) {
 		order = append(order, ref)
 		return two.resolve(t, ref)
 	}
-	got, _, err := Compute(context.Background(), r, reversed)
+	got, _, err := Compute(context.Background(), r, Source{Load: reversed})
 	require.NoError(t, err)
 	want, _ := digestOf(t, one, "root", true)
 	assert.Equal(t, want, got)
@@ -173,11 +174,16 @@ func TestCompute_BuiltinChildren(t *testing.T) {
 	v2 := wf("helper") + "# a release changed it\n"
 	v3 := wf("helper", "kid") // and now it runs another workflow
 
-	byRefA, _ := digestOf(t, build(v1), "root", true)
+	byRefA, reason := digestOf(t, build(v1), "root", true)
+	require.Empty(t, reason)
 	byRefB, _ := digestOf(t, build(v2), "root", true)
-	byRefC, _ := digestOf(t, build(v3), "root", true)
 	assert.Equal(t, byRefA, byRefB, "by ref, a changed builtin keeps the digest")
-	assert.Equal(t, byRefA, byRefC, "by ref, a builtin's own refs are not followed")
+
+	// A builtin's own refs are walked: one that runs a user workflow is
+	// refused, since an edit to that workflow would otherwise go unseen.
+	got, reason := digestOf(t, build(v3), "root", true)
+	assert.Empty(t, got)
+	assert.Equal(t, ReasonBuiltinRefsUserWorkflow, reason)
 
 	byContentA, _ := digestOf(t, build(v1), "root", false)
 	byContentB, _ := digestOf(t, build(v2), "root", false)
@@ -188,7 +194,7 @@ func TestCompute_BuiltinChildren(t *testing.T) {
 	assert.True(t, builtinChildByRef)
 	r, err := build(v1).resolve(t, "root")
 	require.NoError(t, err)
-	shipped, _, err := Compute(context.Background(), r, build(v1).loader(t))
+	shipped, _, err := Compute(context.Background(), r, Source{Load: build(v1).loader(t)})
 	require.NoError(t, err)
 	assert.Equal(t, byRefA, shipped)
 
@@ -196,15 +202,30 @@ func TestCompute_BuiltinChildren(t *testing.T) {
 	without, _ := digestOf(t, catalog{"project://root": user(wf("root", "kid")), "project://kid": user(wf("kid"))}, "root", true)
 	assert.NotEqual(t, byRefA, without)
 
-	// A child of a builtin that is by-ref never makes the digest dynamic or
-	// unresolvable: it is not read.
+	// A builtin that runs a ref built at run time is dynamic, by ref or not.
 	dynamic := wf("helper") + "  - id: d\n    type: workflow\n    ref: \"{{ inputs.x }}\"\n"
-	got, reason := digestOf(t, build(dynamic), "root", true)
-	assert.Equal(t, byRefA, got)
-	assert.Empty(t, reason)
-	got, reason = digestOf(t, build(dynamic), "root", false)
+	for _, byRef := range []bool{true, false} {
+		got, reason := digestOf(t, build(dynamic), "root", byRef)
+		assert.Empty(t, got, byRef)
+		assert.Equal(t, ReasonDynamicRef, reason, byRef)
+	}
+
+	// A builtin that runs another builtin is followed, and that one enters
+	// by ref too: a release changing either leaves the digest alone.
+	nested := func(inner string) catalog {
+		c := build(wf("helper", "builtin://inner"))
+		c["builtin://inner"] = def{yaml: inner, source: "builtin"}
+		return c
+	}
+	n1, reason := digestOf(t, nested(wf("inner")), "root", true)
+	require.Empty(t, reason)
+	n2, _ := digestOf(t, nested(wf("inner")+"# release\n"), "root", true)
+	assert.Equal(t, n1, n2)
+	assert.NotEqual(t, byRefA, n1, "the builtin it runs is part of the closure")
+	// Unresolvable inside a builtin is unresolvable.
+	got, reason = digestOf(t, build(wf("helper", "builtin://gone")), "root", true)
 	assert.Empty(t, got)
-	assert.Equal(t, ReasonDynamicRef, reason)
+	assert.Equal(t, ReasonUnresolvable, reason)
 }
 
 func TestCompute_DynamicRefsGiveNoDigest(t *testing.T) {
@@ -280,28 +301,28 @@ func TestCompute_ErrorsAreNotVerdicts(t *testing.T) {
 	storeFailure := func(context.Context, string) (*workflowref.Resolved, error) {
 		return nil, &workflowsource.StoreError{Err: errors.New("store down")}
 	}
-	digest, reason, err := Compute(context.Background(), r, storeFailure)
+	digest, reason, err := Compute(context.Background(), r, Source{Load: storeFailure})
 	assert.Empty(t, digest)
 	assert.Empty(t, reason)
 	assert.Error(t, err)
 
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	_, _, err = Compute(ctx, r, func(context.Context, string) (*workflowref.Resolved, error) {
+	_, _, err = Compute(ctx, r, Source{Load: func(context.Context, string) (*workflowref.Resolved, error) {
 		return nil, fmt.Errorf("read: %w", ctx.Err())
-	})
+	}})
 	assert.ErrorIs(t, err, context.Canceled)
 
 	// A catalog that is not frozen is a reason, not an error.
-	digest, reason, err = Compute(context.Background(), r, func(context.Context, string) (*workflowref.Resolved, error) {
+	digest, reason, err = Compute(context.Background(), r, Source{Load: func(context.Context, string) (*workflowref.Resolved, error) {
 		return nil, ErrUnfrozen
-	})
+	}})
 	require.NoError(t, err)
 	assert.Empty(t, digest)
 	assert.Equal(t, ReasonUnfrozen, reason)
 
 	// Nothing to hash is a reason too.
-	digest, reason, err = Compute(context.Background(), nil, c.loader(t))
+	digest, reason, err = Compute(context.Background(), nil, Source{Load: c.loader(t)})
 	require.NoError(t, err)
 	assert.Empty(t, digest)
 	assert.Equal(t, ReasonUnresolvable, reason)
@@ -389,4 +410,11 @@ func TestRefSites(t *testing.T) {
 		{Node: "l", Ref: "{{ inputs.x }}", Expr: true},
 		{Node: "r", Ref: "other"},
 	}, RefSites(parsed))
+}
+
+func mustParse(t *testing.T, yaml string) *reliantv1.Workflow {
+	t.Helper()
+	w, err := wfyaml.ParseWorkflow([]byte(yaml))
+	require.NoError(t, err)
+	return w
 }

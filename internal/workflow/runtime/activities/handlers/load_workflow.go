@@ -246,20 +246,8 @@ func (a *LoadWorkflowActivity) closureDigest(ctx context.Context, input LoadWork
 	if a.repo != nil {
 		store = a.repo
 	}
-	load := closuredigest.StoreLoader(store, wfCtx.sourceOptions())
-	if wfCtx.catalogPin == "" || wfCtx.projectID == "" {
-		// Only a pin freezes the children for the run's life (and only for a
-		// project); a digest of definitions that can still change would not
-		// be true of the run.
-		inner := load
-		load = func(ctx context.Context, ref string) (*workflowref.Resolved, error) {
-			if parsed, err := workflowref.Parse(ref); err == nil && parsed.Kind == workflowref.Builtin {
-				return inner(ctx, ref)
-			}
-			return nil, closuredigest.ErrUnfrozen
-		}
-	}
-	digest, reason, err := closuredigest.Compute(ctx, loaded.Resolved, load)
+	src := closuredigest.StoreSource(store, wfCtx.sourceOptions())
+	digest, reason, err := closuredigest.Compute(ctx, loaded.Resolved, src)
 	switch {
 	case err != nil:
 		logging.WarnContext(ctx, "could not compute the run's closure digest",

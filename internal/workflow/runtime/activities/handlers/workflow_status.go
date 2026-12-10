@@ -217,7 +217,10 @@ func (a *WorkflowStatusActivity) Execute(ctx context.Context, input WorkflowStat
 	}
 
 	if input.Status == "started" && input.WorkflowSource != nil && trackErr == nil {
-		a.recordWorkflowSource(ctx, input)
+		if err := a.recordWorkflowSource(ctx, input); err != nil {
+			// Nothing below has run yet, so a retry repeats none of it.
+			return WorkflowStatusOutput{Success: false}, err
+		}
 	}
 
 	// Preserve semantic failure in the launch receipt even when the separate
@@ -626,15 +629,56 @@ func (a *WorkflowStatusActivity) reviveThreadForNewRun(ctx context.Context, inpu
 // catalog pin governs every load), so a failure is logged and the run goes
 // on, and a store that cannot record it (a scenario's, a test's) records
 // nothing.
-func (a *WorkflowStatusActivity) recordWorkflowSource(ctx context.Context, input WorkflowStatusInput) {
+//
+// One failure is not let through: the row already holds a closure digest and
+// the write that would replace it failed. The digest on the row is what an
+// approval was bound to, and the run is executing other definitions, so the
+// old one must not stay. It is cleared (a run with no digest is refused where
+// one is needed); when even that fails, the error is returned so the
+// activity retries.
+func (a *WorkflowStatusActivity) recordWorkflowSource(ctx context.Context, input WorkflowStatusInput) error {
 	recorder, ok := a.repo.(RunSourceRecorder)
 	if !ok {
-		return
+		return nil
 	}
-	if _, err := recorder.RecordRunWorkflowSource(ctx, input.WorkflowID, *input.WorkflowSource); err != nil {
-		logging.WarnContext(ctx, "[WorkflowStatus] could not record the run's workflow source; its loads still read the pinned catalog",
-			"workflow_id", input.WorkflowID, "catalog_pin", input.WorkflowSource.CatalogPin, "error", err)
+	src := *input.WorkflowSource
+	_, err := recorder.RecordRunWorkflowSource(ctx, input.WorkflowID, src)
+	if err == nil {
+		return nil
 	}
+	logging.WarnContext(ctx, "[WorkflowStatus] could not record the run's workflow source; its loads still read the pinned catalog",
+		"workflow_id", input.WorkflowID, "catalog_pin", src.CatalogPin, "error", err)
+
+	stale, staleErr := a.recordedDigestWouldBeStale(ctx, input.WorkflowID, src.Root.ClosureDigest)
+	if staleErr != nil {
+		return fmt.Errorf("record the workflow source of run %s: could not tell whether the digest on its row is stale: %w", input.WorkflowID, errors.Join(err, staleErr))
+	}
+	if !stale {
+		return nil
+	}
+	src.Root.ClosureDigest = ""
+	if _, clearErr := recorder.RecordRunWorkflowSource(ctx, input.WorkflowID, src); clearErr != nil {
+		return fmt.Errorf("record the workflow source of run %s: the closure digest on its row is stale and could not be cleared: %w", input.WorkflowID, errors.Join(err, clearErr))
+	}
+	logging.WarnContext(ctx, "[WorkflowStatus] cleared the run's stale closure digest after its new workflow source could not be recorded",
+		"workflow_id", input.WorkflowID)
+	return nil
+}
+
+// recordedDigestWouldBeStale reports whether the closure digest on the run's
+// row is non-empty and not the one now computed (which may be empty).
+func (a *WorkflowStatusActivity) recordedDigestWouldBeStale(ctx context.Context, workflowID, digest string) (bool, error) {
+	reader, ok := a.repo.(interface {
+		GetRunWorkflowSource(ctx context.Context, workflowID string) (*db.RunWorkflowSource, error)
+	})
+	if !ok {
+		return false, errors.New("the store cannot read the recorded source")
+	}
+	recorded, err := reader.GetRunWorkflowSource(ctx, workflowID)
+	if err != nil {
+		return false, err
+	}
+	return recorded != nil && recorded.Root.ClosureDigest != "" && recorded.Root.ClosureDigest != digest, nil
 }
 
 func (a *WorkflowStatusActivity) trackWorkflow(ctx context.Context, input WorkflowStatusInput) error {

@@ -208,3 +208,85 @@ func TestLoadWorkflowActivity_AccountRootHasAClosureDigest(t *testing.T) {
 	require.NoError(t, repo.UpdateWorkflowDraft(ctx, kid))
 	assert.NotEqual(t, before, digestOf(), "an edit to an account child changes the digest of the account root")
 }
+
+// The project's presets are part of the closure of a workflow that chooses
+// one, as the run's pin froze them: editing one changes the digest of an
+// agent workflow, not of one with no agent, and a later push does not reach a
+// run pinned before it.
+func TestLoadWorkflowActivity_ClosureDigestCoversPinnedProjectPresets(t *testing.T) {
+	t.Parallel()
+
+	repo := db.NewTestRepo(t)
+	defer repo.Close()
+	ctx := context.Background()
+	now := time.Now().UTC()
+	userID := "user-" + uuid.NewString()
+	projectID := "project-" + uuid.NewString()
+	cicd := uuid.NewString()
+	require.NoError(t, repo.UpsertDaemon(ctx, &db.Daemon{ID: cicd, UserID: userID}))
+	require.NoError(t, repo.CreateProject(ctx, &db.Project{
+		ID: projectID, UserID: userID, Name: "labs", Path: t.TempDir(),
+		CreatedAt: now, UpdatedAt: now, LastActive: now,
+	}))
+	agent := "name: agent\napiVersion: v2\nentry: [s]\nnodes:\n  - id: s\n    type: workflow\n    ref: step\n    presets: {default: impl}\n"
+	plain := "name: plain\napiVersion: v2\nentry: [s]\nnodes:\n  - id: s\n    type: workflow\n    ref: step\n"
+	step := "name: step\n" + strings.SplitN(closureLeaf, "\n", 2)[1]
+	push := func(presets ...config.StoredPreset) {
+		t.Helper()
+		wj, err := config.EncodeCatalogJSON([]config.StoredWorkflow{
+			{Slug: "agent", Name: "agent", RelativePath: ".reliant/workflows/agent.yaml", YAMLContent: agent},
+			{Slug: "plain", Name: "plain", RelativePath: ".reliant/workflows/plain.yaml", YAMLContent: plain},
+			{Slug: "step", Name: "step", RelativePath: ".reliant/workflows/step.yaml", YAMLContent: step},
+		})
+		require.NoError(t, err)
+		pj, err := config.EncodeCatalogJSON(presets)
+		require.NoError(t, err)
+		db.HoldProjectOnMachineForTest(t, repo, projectID, cicd)
+		_, err = repo.SyncProjectConfigSnapshot(ctx, &db.ProjectConfigRecord{
+			ProjectID: projectID, DaemonID: cicd, ProjectWorkflowsJSON: wj, ProjectPresetsJSON: pj, PushedAt: time.Now().UTC(),
+		}, true, nil)
+		require.NoError(t, err)
+	}
+	preset := func(name, model string) config.StoredPreset {
+		return config.StoredPreset{Name: name, RelativePath: ".reliant/presets/" + name + ".yaml", YAMLContent: "name: " + name + "\nparams:\n  model: " + model + "\n"}
+	}
+	push(preset("impl", "a"))
+
+	chatID := "chat-" + uuid.NewString()
+	require.NoError(t, repo.CreateChat(ctx, &db.Chat{
+		ID: chatID, UserID: userID, ProjectID: projectID, Title: "run",
+		State: db.ChatStateIdle, ActiveDaemonID: &cicd,
+		CreatedAt: now, UpdatedAt: now, LastActive: now,
+	}))
+	loads := NewLoadWorkflowActivity(repo, workspaceRowsOf(repo))
+	start := func(ref, pin string) (string, string) {
+		t.Helper()
+		out, err := loads.Execute(ctx, LoadWorkflowInput{ChatID: chatID, WorkflowName: ref, CatalogPin: pin, Root: true})
+		require.NoError(t, err)
+		return out.WorkflowSource.Root.ClosureDigest, out.CatalogPin
+	}
+
+	agentV1, pin := start("agent", "")
+	plainV1, _ := start("plain", "")
+	require.NotEmpty(t, agentV1)
+	require.NotEmpty(t, plainV1)
+
+	push(preset("impl", "b"))
+	agentV2, _ := start("agent", "")
+	plainV2, _ := start("plain", "")
+	assert.NotEqual(t, agentV1, agentV2, "editing a project preset changes an agent workflow's digest")
+	assert.Equal(t, plainV1, plainV2, "a workflow that chooses no preset is unaffected")
+
+	pinned, _ := start("agent", pin)
+	assert.Equal(t, agentV1, pinned, "a run pinned before the push keeps the presets it started with")
+
+	push(preset("impl", "b"), preset("review", "c"))
+	agentV3, _ := start("agent", "")
+	assert.NotEqual(t, agentV2, agentV3, "a preset added to the project is part of the set")
+
+	// Builtin presets are by name: no project presets, no entry.
+	push()
+	noPresets, _ := start("agent", "")
+	assert.NotEmpty(t, noPresets)
+	assert.NotEqual(t, agentV1, noPresets)
+}

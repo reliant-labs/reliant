@@ -61,3 +61,21 @@ func RefSites(wf *reliantv1.Workflow) []Site {
 	})
 	return sites
 }
+
+// HasPresetSite reports whether wf has a place a preset is chosen: a node's
+// presets, a call_llm that may spawn, or a router that routes to workflows.
+// Inline bodies, on_failure and finally are included.
+func HasPresetSite(wf *reliantv1.Workflow) bool {
+	found := false
+	WalkNodes(wf, func(_ string, node *reliantv1.Node) {
+		switch {
+		case len(node.GetWorkflow().GetPresets()) > 0, len(node.GetLoop().GetPresets()) > 0:
+			found = true
+		case model.CelStringListIsSet(node.GetCallLlm().GetToolsConfig().GetSpawn()):
+			found = true
+		case len(node.GetRouter().GetWorkflows()) > 0:
+			found = true
+		}
+	})
+	return found
+}
