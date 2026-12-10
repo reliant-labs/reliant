@@ -271,18 +271,23 @@ func taskExiting(stat string) (exiting bool, threads string, ok bool) {
 	return flags&pfExiting != 0, fields[17], true
 }
 
-// groupExiting reports whether every thread listed under base/task carries
-// PF_EXITING; a thread gone since the listing has exited. A task directory
-// that cannot be listed, or a thread whose stat cannot be read for any other
-// reason, is not proof.
+// groupExiting reports whether every remaining thread under base/task carries
+// PF_EXITING. Re-enumeration after flag verification must find only verified
+// exiting threads: a running thread could have spawned another before exiting.
+// Unreadable state is not proof.
 func groupExiting(base string) bool {
+	return groupExitingWithTaskReader(base, taskExiting)
+}
+
+func groupExitingWithTaskReader(base string, readTask func(string) (bool, string, bool)) bool {
 	tasks, err := os.ReadDir(filepath.Join(base, "task"))
 	if err != nil || len(tasks) == 0 {
 		return false
 	}
+	verified := make(map[string]bool, len(tasks))
 	for _, t := range tasks {
 		stat := filepath.Join(base, "task", t.Name(), "stat")
-		exiting, _, ok := taskExiting(stat)
+		exiting, _, ok := readTask(stat)
 		if !ok {
 			if _, err := os.Stat(stat); os.IsNotExist(err) {
 				continue
@@ -290,6 +295,16 @@ func groupExiting(base string) bool {
 			return false
 		}
 		if !exiting {
+			return false
+		}
+		verified[t.Name()] = true
+	}
+	tasks, err = os.ReadDir(filepath.Join(base, "task"))
+	if err != nil {
+		return false
+	}
+	for _, t := range tasks {
+		if !verified[t.Name()] {
 			return false
 		}
 	}
