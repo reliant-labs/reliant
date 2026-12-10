@@ -15,8 +15,10 @@
  * A refused entry is never quoted back. Someone may paste the key into the
  * wrong field, so an error names the entry by its position ("Host 2: …"),
  * and a refused entry that may be a key is cleared from the field rather than
- * left in view. Only a refused entry is ever judged a possible key: a valid
- * host name is always accepted, however it looks.
+ * left in view. Two shapes are keys even when they parse as a host: a known
+ * key prefix with its separator (`sk-abc.def`) and a JWT (`eyJ….eyJ…`).
+ * Otherwise only a refused entry is judged a possible key, so a host such as
+ * sky.com or a long load-balancer name is accepted.
  */
 
 /** The most hosts one connection may list (the server's limit). */
@@ -53,6 +55,14 @@ export type HostEntryResult =
  */
 const KEY_PREFIX = /^(?:(?:sk|pk|rk)[-_]|gh[pousr]_|github_pat_|glpat-|xox[abeprs]-|AKIA|ASIA|AIza|ya29\.)/;
 const LONG_TOKEN = /[A-Za-z0-9_+/=-]{40,}/;
+/**
+ * The prefixes that are a key even on a value that parses as a host. `ya29.`
+ * is left out: it is a whole label (ya29.example.com is a host), and a real
+ * `ya29.` token carries `-` or `_` after it, so the host rules refuse it first.
+ */
+const PREFIXED_KEY = /^(?:(?:sk|pk|rk)[-_]|gh[pousr]_|github_pat_|glpat-|xox[abeprs]-|AKIA|ASIA|AIza)/;
+/** A JWT: a base64url JSON header and payload, each starting `{"` (`eyJ`). */
+const JWT = /^eyJ[\w-]*\.eyJ/;
 const LABEL = /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/;
 const IPV4 = /^\d{1,3}(\.\d{1,3}){3}$/;
 const PRIVATE_SUFFIXES = [".local", ".internal", ".localhost"];
@@ -111,6 +121,9 @@ function checkHost(value: string): { ok: true; host: string } | { ok: false; rea
 export function normalizeHostEntry(raw: string): HostEntryResult {
   const value = raw.trim();
   if (value === "") return { ok: false, reason: "enter a host name.", secret: false };
+  // Judged on the value as typed, before any lower-casing: these shapes are
+  // keys even when they would parse as a host.
+  if (PREFIXED_KEY.test(value) || JWT.test(value)) return { ok: false, reason: KEY_REASON, secret: true };
   const checked = checkHost(value);
   if (checked.ok) return checked;
   if (looksLikeSecret(value)) return { ok: false, reason: KEY_REASON, secret: true };

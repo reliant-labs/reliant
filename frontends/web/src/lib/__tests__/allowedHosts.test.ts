@@ -19,8 +19,6 @@ const REAL_HOSTS = [
   'sketchfab.com',
   'ghost.io',
   'rk.example.com',
-  'sk-telecom.example.com',
-  'pk-api.example.com',
   'akia.example.com',
   'aiza.example.com',
   'xoxo.example.com',
@@ -59,6 +57,10 @@ const REAL_KEYS = [
   key('eyJhbGciOiJIUzI1NiJ9.', 'eyJzdWIiOiIxMjM0In0.Sfl_' + BODY),
   'a3f9c2e17b4d48e6a0b1c2d3e4f5a6b7',
   'shortkey123',
+  // Shapes that would also parse as a host: a JWT whose segments have no - or _
+  // and a prefixed key with a dot. Both are cleared before the host rules run.
+  key('eyJhbGciOiJIUzI1NiJ9.', 'eyJzdWIiOiIxMjM0In0.' + 'Sfl' + 'K'.repeat(40)),
+  key('sk-', 'abc.def'),
 ]
 
 describe('normalizeHostEntry', () => {
@@ -73,6 +75,13 @@ describe('normalizeHostEntry', () => {
     if (result.ok) return
     expect(result.secret).toBe(true)
     expect(result.reason).not.toContain(key)
+  })
+
+  it('treats a key prefix as a key even on a valid host: a host may not start sk- or pk_', () => {
+    // The accepted cost of clearing prefixed keys that contain a dot.
+    for (const host of ['sk-telecom.example.com', 'pk-api.example.com']) {
+      expect(normalizeHostEntry(host)).toMatchObject({ ok: false, secret: true })
+    }
   })
 
   it('normalizes: trimmed, lower case, no trailing dot, Unicode as ASCII', () => {
