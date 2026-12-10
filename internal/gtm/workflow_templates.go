@@ -1701,7 +1701,7 @@ nodes:
                  {'origin': o, 'host': o.substring(8), 'page_url': page_url, 'page_ok': ok, 'status': st,
                   'hsts': hsts, 'csp': csp != '', 'frame': frame,
                   'security_txt': svalid,
-                  'security_txt_missing': sst == 404 || sst == 410 || shtml || (sst >= 300 && sst < 400 && !sloc.contains('security.txt')) || (sst == 200 && !svalid),
+                  'security_txt_missing': sst == 404 || sst == 410 || shtml || (sst == 200 && !svalid),
                   'security_txt_result': sres,
                   'summary': o + ': GET ' + page_url + ' ' + string(st)
                     + (ok ? '; Strict-Transport-Security ' + (hsts ? 'yes' : 'no') + '; Content-Security-Policy ' + (csp != '' ? 'yes' : 'no')
@@ -1791,11 +1791,12 @@ nodes:
              : (kind == 'code'
                ? cel.bind(t, tt[0], cel.bind(sha, string(f.?sha.orValue('')).trim().lowerAscii(), cel.bind(p, string(f.?path.orValue('')).trim().trimPrefix('/'),
                  cel.bind(a, int(f.?line_start.orValue(0)), cel.bind(b, int(f.?line_end.orValue(f.?line_start.orValue(0))),
-                 {'ok': t.repo != '' && string(f.?repo.orValue('')).trim().lowerAscii() == t.repo.lowerAscii() && sha.matches(r'^[0-9a-f]{40}$')
-                     && p.matches(r'^[A-Za-z0-9_][A-Za-z0-9_./-]*$') && !p.contains('..') && a >= 1 && b >= a && b - a <= 40,
-                  'contact_id': cid, 'kind': 'code', 'fetch_url': 'https://raw.githubusercontent.com/' + t.repo + '/' + sha + '/' + p,
-                  'url': 'https://github.com/' + t.repo + '/blob/' + sha + '/' + p + '#L' + string(a) + (b > a ? '-L' + string(b) : ''),
-                  'anchor': p, 'line_start': a, 'line_end': b, 'excerpt': ex, 'statement': st, 'fix': fx})))))
+                 cel.bind(ep, p.replace(' ', '%20').replace('(', '%28').replace(')', '%29').replace('[', '%5B').replace(']', '%5D').replace('+', '%2B'),
+                {'ok': t.repo != '' && string(f.?repo.orValue('')).trim().lowerAscii() == t.repo.lowerAscii() && sha.matches(r'^[0-9a-f]{40}$')
+                     && p.matches(r'^[A-Za-z0-9_./~+()\[\] -]+$') && p.split('/').all(s, s != '' && s != '.' && s != '..') && a >= 1 && b >= a && b - a <= 40,
+                  'contact_id': cid, 'kind': 'code', 'fetch_url': 'https://raw.githubusercontent.com/' + t.repo + '/' + sha + '/' + ep,
+                  'url': 'https://github.com/' + t.repo + '/blob/' + sha + '/' + ep + '#L' + string(a) + (b > a ? '-L' + string(b) : ''),
+                  'anchor': p, 'line_start': a, 'line_end': b, 'excerpt': ex, 'statement': st, 'fix': fx}))))))
                : (kind == 'page'
                  ? cel.bind(t, tt[0], cel.bind(u, string(f.?url.orValue('')).trim(), cel.bind(host, u.trimPrefix('https://').split('/')[0],
                    {'ok': t.domain != '' && u.matches(r'^https://[a-z0-9.-]+(/[A-Za-z0-9_./%~+-]*)?$') && (host == t.domain || host.endsWith('.' + t.domain)),
@@ -1848,6 +1849,8 @@ nodes:
   # page that answered 200, security.txt missing on every origin, and the
   # code and page findings that passed the gate, each with its source URL
   # and fetch date. Its evidence file and notes section are written here too.
+  # Excerpts are entity-escaped for the plain-text asset; verification above
+  # always uses the original bytes, not this display representation.
   - id: findings
     type: compute
     outputs:
@@ -1874,7 +1877,7 @@ nodes:
                 + (t.repo != '' ? ', and the public repository ' + t.repo + ' at a pinned commit' : '') + '. Nothing was logged in to, scanned, fuzzed or submitted.\n\n'
                 + '## Findings\n\n'
                 + (size(fs) == 0 ? 'None worth an email.\n' : fs.map(f, f.id + '. [' + f.kind + '] ' + f.statement + '\n   Check: ' + f.check + '\n   Source: ' + f.url + ' (fetched ' + date + ')'
-                    + (f.excerpt != '' ? '\n   Excerpt: ' + f.excerpt.replace('\n', '\n            ') : '') + (f.fix != '' ? '\n   Fix: ' + f.fix : '')).join('\n\n') + '\n')
+                    + (f.excerpt != '' ? '\n   Excerpt: ' + f.excerpt.replace('&', '&amp;').replace('<', '&lt;').replace('>', '&gt;').replace('\n', '\n            ') : '') + (f.fix != '' ? '\n   Fix: ' + f.fix : '')).join('\n\n') + '\n')
                 + '\n## Observed\n\n' + (size(o) == 0 ? 'No site was checked.' : o.map(f, '- ' + f.summary).join('\n')) + '\n',
               'notes_section': '## Teardown ' + date + '\n'
                 + (size(fs) == 0 ? 'A passive teardown found nothing worth an email.' + (size(o) > 0 ? ' Checked: ' + o.map(f, f.origin).join(', ') + (t.repo != '' ? ', ' + t.repo : '') + '.' : '')

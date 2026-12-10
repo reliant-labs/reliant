@@ -539,10 +539,24 @@ func TestTeardownProbe(t *testing.T) {
 		assert.Equal(t, false, f["hsts"])
 		assert.Equal(t, true, f["csp"])
 		assert.Equal(t, false, f["frame"])
-		assert.Equal(t, true, f["security_txt_missing"])
+		assert.Equal(t, false, f["security_txt_missing"], "an unfollowed redirect cannot establish absence")
 		assert.Equal(t, "https://app.example.com/signin", f["page_url"])
 		assert.Contains(t, f["summary"], "Strict-Transport-Security no")
 		assert.Contains(t, f["summary"], "security.txt redirects to https://app.example.com/signin")
+	})
+	t.Run("a centralized policy redirect is unknown until fetched", func(t *testing.T) {
+		ctx := &wfcel.NodeResolutionContext{Inputs: map[string]any{"item": item}, Nodes: map[string]any{
+			"root": resp(200, map[string]any{}, ""), "next": map[string]any{"url": ""},
+			"sectxt": resp(302, map[string]any{"location": "https://example.com/security"}, ""),
+		}}
+		f := teardownEval(t, observe, ctx).(map[string]any)
+		assert.Equal(t, false, f["security_txt_missing"])
+		assert.Equal(t, false, f["security_txt"])
+		// The differently named destination can serve a valid document.
+		ctx.Nodes["sectxt"] = resp(200, map[string]any{"content-type": "text/plain"}, "Contact: mailto:security@example.com\n")
+		f = teardownEval(t, observe, ctx).(map[string]any)
+		assert.Equal(t, true, f["security_txt"])
+		assert.Equal(t, false, f["security_txt_missing"])
 	})
 	t.Run("a well-kept site", func(t *testing.T) {
 		ctx := &wfcel.NodeResolutionContext{Inputs: map[string]any{"item": item}, Nodes: map[string]any{
@@ -604,6 +618,26 @@ func TestTeardownFindingGate(t *testing.T) {
 	assert.Equal(t, "https://raw.githubusercontent.com/example/app/"+sha+"/lib/link.ts", c["fetch_url"])
 	assert.Equal(t, "https://github.com/example/app/blob/"+sha+"/lib/link.ts#L2-L3", c["url"])
 	assert.Equal(t, "https://docs.example.com/changelog", cands[1].(map[string]any)["fetch_url"])
+
+	for _, tc := range []struct{ path, encoded string }{
+		{".github/workflows/ci.yml", ".github/workflows/ci.yml"},
+		{"app/(marketing)/[...slug]/page.tsx", "app/%28marketing%29/%5B...slug%5D/page.tsx"},
+		{"app/modal/a b+test.tsx", "app/modal/a%20b%2Btest.tsx"},
+		{"app/../secret", ""}, {"app/./page.tsx", ""}, {"app/%2e%2e/secret", ""},
+	} {
+		t.Run(tc.path, func(t *testing.T) {
+			ctx.Nodes["teardown"] = map[string]any{"completed": true, "response": map[string]any{"findings": []any{code(map[string]any{"path": tc.path})}}}
+			got := teardownEval(t, output(nodes["candidates"], "candidates"), ctx).([]any)
+			if tc.encoded == "" {
+				assert.Empty(t, got)
+				return
+			}
+			require.Len(t, got, 1)
+			c := got[0].(map[string]any)
+			assert.Equal(t, "https://raw.githubusercontent.com/example/app/"+sha+"/"+tc.encoded, c["fetch_url"])
+			assert.Equal(t, "https://github.com/example/app/blob/"+sha+"/"+tc.encoded+"#L2-L3", c["url"])
+		})
+	}
 
 	gate := output(inlineNode(t, nodes["verify"], "gate"), "valid")
 	file := "import x\nif (!redis) {\n  console.log(\"redis down\")\n}\n"
