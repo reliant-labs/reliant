@@ -123,6 +123,14 @@ type GTMService interface {
 	ResolveCrmStage(ctx context.Context, actor gtm.Actor, in gtm.ResolveCrmStageInput) (gtm.CRMStageResolution, error)
 	// The reply watcher's step (gtm_reply_tools.go).
 	RecordReply(ctx context.Context, actor gtm.Actor, in gtm.RecordReplyInput) (gtm.RecordReplyResult, error)
+	// Events (gtm_event_tools.go).
+	ListEvents(ctx context.Context, actor gtm.Actor, in gtm.ListEventsInput) (gtm.ListEventsResult, error)
+	GetEvent(ctx context.Context, actor gtm.Actor, id string) (gtm.EventDetail, error)
+	UpsertEvent(ctx context.Context, actor gtm.Actor, in gtm.UpsertEventInput) (gtm.UpsertEventResult, error)
+	SetEventStatus(ctx context.Context, actor gtm.Actor, in gtm.SetEventStatusInput) (gtm.Event, error)
+	AddEventContacts(ctx context.Context, actor gtm.Actor, in gtm.AddEventContactsInput) ([]gtm.EventContact, error)
+	GetEventFinderConfig(ctx context.Context, actor gtm.Actor) (gtm.EventFinderConfig, error)
+	SaveEvents(ctx context.Context, actor gtm.Actor, in gtm.SaveEventsInput) (gtm.SaveEventsResult, error)
 }
 
 // GTMEmailSender is send_gtm_email's logic: internal/gtm/email's *Approver,
@@ -524,6 +532,7 @@ type gtmItemView struct {
 	InThread          *bool  `json:"in_thread,omitempty"`
 	NeedsResponse     bool   `json:"needs_response,omitempty"`
 	PublishPRURL      string `json:"publish_pr_url,omitempty"`
+	EventID           string `json:"event_id,omitempty"`
 }
 
 func gtmItem(i gtm.Item, full bool) gtmItemView {
@@ -533,7 +542,7 @@ func gtmItem(i gtm.Item, full bool) gtmItemView {
 		CampaignID: i.CampaignID, BodyMD: i.BodyMD, EmailTo: i.EmailTo, EmailSubject: i.EmailSubject,
 		PublishedURL: i.PublishedURL, SentAt: gtmTimeOut(i.SentAt), Revision: i.Revision, ContactID: i.ContactID,
 		ContactNote: i.ContactNote, FollowUpOfItemID: i.FollowUpOfItemID, FollowUpAfterDays: i.FollowUpAfterDays,
-		NeedsResponse: i.NeedsResponse, PublishPRURL: i.PublishPRURL,
+		NeedsResponse: i.NeedsResponse, PublishPRURL: i.PublishPRURL, EventID: i.EventID,
 	}
 	if i.FollowUpOfItemID != "" {
 		v.InThread = &i.InThread
@@ -1037,6 +1046,7 @@ type ListGtmCalendarParams struct {
 	// NeedsResponse filters on the thread's reply state.
 	NeedsResponse *bool  `json:"needs_response,omitempty" jsonschema:"description=true: only sent emails whose thread waits on a response from us; false: only the others."`
 	ContactID     string `json:"contact_id,omitempty" jsonschema:"description=Only the items for this contact (list_gtm_prospects id)."`
+	EventID       string `json:"event_id,omitempty" jsonschema:"description=Only the items drafted for this event (list_gtm_events id)."`
 }
 
 const listGtmCalendarDescription = "List the org's GTM items (posts, emails, videos, pitches, ads), the content calendar: scheduled ones soonest first, then the rest newest first. from and to make it a calendar range (from inclusive, to exclusive; either one lists only scheduled items). Filter by format, channel, campaign, status or contact, list an email's follow-ups (follow_up_of), the follow-ups due (due_before, e.g. now) or the sent emails waiting on our response (needs_response), or read one whole with id. Each item shows its id, title, format, channel, status, scheduled_at and revision; save_gtm_item needs the id and revision to edit one."
@@ -1071,6 +1081,9 @@ func listGtmCalendar(ctx context.Context, svc GTMService, actor gtm.Actor, p Lis
 	}
 	if c := strings.TrimSpace(p.ContactID); c != "" {
 		in.ContactID = &c
+	}
+	if c := strings.TrimSpace(p.EventID); c != "" {
+		in.EventID = &c
 	}
 	if c := strings.TrimSpace(p.CampaignID); c != "" {
 		in.CampaignID = &c
@@ -1110,6 +1123,7 @@ type SaveGtmItemParams struct {
 	FollowUpAfterDays *int32    `json:"follow_up_after_days,omitempty" jsonschema:"minimum=1,maximum=60,description=A follow-up's days after its first email is sent (1 to 60)."`
 	InThread          *bool     `json:"in_thread,omitempty" jsonschema:"description=Whether a follow-up replies in its first email's Gmail thread (the default: true). In thread its subject is the first email's as Re: <subject>\\, set for you: give no email_subject. false sends it as a new email."`
 	PublishPRURL      *string   `json:"publish_pr_url,omitempty" jsonschema:"description=The pull request you opened for this post on the site repo (http or https). You may record it alone on an approved post. Not for emails. On an edit an empty string clears it."`
+	EventID           *string   `json:"event_id,omitempty" jsonschema:"description=The event it is drafted for (list_gtm_events id): a CFP proposal\\, a see-you-there post\\, a follow-up to someone met there. Not content: it never sends an item back to review. On an edit an empty string unlinks it."`
 }
 
 const saveGtmItemDescription = "Draft a GTM item (a post, email, video script, media pitch or ad) or edit one: format, channel_id, title, body_md, scheduled_at, its campaign link, and for an email (EMAIL or COLD_OUTREACH) email_to and email_subject, or contact_id for a prospect (its address becomes email_to when you give none). An item you save is DRAFT or REVIEW, and you edit only DRAFT and REVIEW items; set REVIEW when it is ready for a person. scheduled_at puts it on the calendar and never publishes it. This never publishes or sends anything: a person approves an item, posts it and records where it went out; an approved email goes out only through send_gtm_email with their approval card. An email may follow up another (follow_up_of_item_id and follow_up_after_days): it falls due that many days after the first one is sent, replies in its Gmail thread unless in_thread is false, and is paused when the recipient replies. A blog publisher records the pull request it opened with publish_pr_url. Check claims first with check_gtm_claims. Edit with id and expected_revision; fields you omit are left alone."
@@ -1147,6 +1161,7 @@ func saveGtmItem(ctx context.Context, svc GTMService, actor gtm.Actor, p SaveGtm
 			ContactID:        strings.TrimSpace(ptr.From(p.ContactID)),
 			FollowUpOfItemID: strings.TrimSpace(ptr.From(p.FollowUpOfItemID)), FollowUpAfterDays: ptr.From(p.FollowUpAfterDays),
 			InThread: p.InThread, PublishPRURL: strings.TrimSpace(ptr.From(p.PublishPRURL)),
+			EventID: strings.TrimSpace(ptr.From(p.EventID)),
 		}
 		if status != nil {
 			in.Status = *status
@@ -1165,7 +1180,7 @@ func saveGtmItem(ctx context.Context, svc GTMService, actor gtm.Actor, p SaveGtm
 		CampaignID: trimPtr(p.CampaignID), ScheduledAt: at, ClearScheduledAt: p.ClearScheduledAt,
 		EmailTo: emailTo, EmailSubject: p.EmailSubject, Status: status, ContactID: trimPtr(p.ContactID),
 		FollowUpOfItemID: trimPtr(p.FollowUpOfItemID), FollowUpAfterDays: p.FollowUpAfterDays, InThread: p.InThread,
-		PublishPRURL: trimPtr(p.PublishPRURL),
+		PublishPRURL: trimPtr(p.PublishPRURL), EventID: trimPtr(p.EventID),
 	}
 	if p.Format != "" {
 		f := gtm.ItemFormat(gtmLong(gtmItemFormat, p.Format))

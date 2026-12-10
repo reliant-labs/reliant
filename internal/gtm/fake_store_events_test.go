@@ -45,8 +45,6 @@ func nameNorm(name string) string {
 	return strings.ToLower(spaceRun.ReplaceAllString(strings.TrimSpace(name), " "))
 }
 
-func sameDay(a, b time.Time) bool { return dateOf(a) == dateOf(b) }
-
 func (f *fakeStore) PutEventPreferences(_ context.Context, row *store.GtmOrgSetting, expected int32) error {
 	cur, ok := f.crm().settings[row.OrgID]
 	switch {

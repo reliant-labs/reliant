@@ -53,6 +53,9 @@ var (
 // dates, never as instants in the session's zone.
 func dateOf(t time.Time) string { return t.Format(time.DateOnly) }
 
+// sameDay reports whether a and b fall on the same calendar date.
+func sameDay(a, b time.Time) bool { return dateOf(a) == dateOf(b) }
+
 // eventOrder is by first day, then name, then id.
 var eventOrder = orm.QueryOption(func(q *bun.SelectQuery) {
 	q.OrderExpr("? ASC, ? ASC, ? ASC",
