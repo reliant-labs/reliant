@@ -1125,6 +1125,74 @@ type Store interface {
 	// PutOrgSettings inserts (expected 0) or rewrites at revision expected;
 	// ErrRevisionConflict otherwise.
 	PutOrgSettings(ctx context.Context, row *store.GtmOrgSetting, expected int32) error
+	// PutEventPreferences writes row's event preferences (the event_*
+	// columns) and updated_by on orgID's settings row, as PutOrgSettings
+	// does: insert at expected 0 (the other settings their defaults), else
+	// rewrite at revision expected, moving the row's one revision. The
+	// other settings are never written.
+	PutEventPreferences(ctx context.Context, row *store.GtmOrgSetting, expected int32) error
+
+	// Events (pgstore_events.go). ListEvents returns the events f
+	// matches, by first day, then name, then id.
+	ListEvents(ctx context.Context, f EventFilter) ([]*store.GtmEvent, error)
+	// GetEvent returns orgID's event id.
+	GetEvent(ctx context.Context, orgID, id string) (*store.GtmEvent, error)
+	// GetEventsByID returns those of ids that are orgID's events.
+	GetEventsByID(ctx context.Context, orgID string, ids []string) ([]*store.GtmEvent, error)
+	// FindEventBySourceRef returns orgID's event from kind with ref.
+	FindEventBySourceRef(ctx context.Context, orgID string, kind EventSourceKind, ref string) (*store.GtmEvent, error)
+	// FindEventByNameDay returns orgID's event named name (trimmed,
+	// white space collapsed, case-insensitively) whose first day is day's.
+	FindEventByNameDay(ctx context.Context, orgID, name string, day time.Time) (*store.GtmEvent, error)
+	// CreateEvent inserts row, assigning its ID when empty. One the org
+	// holds (the same name on the same first day, or the same record of
+	// the same source) is ErrEventExists; a campaign or source the org does
+	// not have is a *LinkError.
+	CreateEvent(ctx context.Context, row *store.GtmEvent) error
+	// UpdateEvent is UpdateStrategy for an event (its source kind, ref
+	// and creator are never written); a rename onto another event's name
+	// and day is ErrEventExists.
+	UpdateEvent(ctx context.Context, row *store.GtmEvent, expected int32) error
+	// DeleteEvent deletes orgID's event id with its contact links, and
+	// unlinks its items; a missing one is ErrNotFound.
+	DeleteEvent(ctx context.Context, orgID, id string) error
+	// ListEventContacts returns the event contacts f matches.
+	ListEventContacts(ctx context.Context, f EventContactFilter) ([]*store.GtmEventContact, error)
+	// GetEventContact returns contactID's link to orgID's eventID.
+	GetEventContact(ctx context.Context, orgID, eventID, contactID string) (*store.GtmEventContact, error)
+	// CreateEventContact inserts row; a contact already linked to the
+	// event is ErrRevisionConflict, and an event, contact or item the org
+	// does not have a *LinkError.
+	CreateEventContact(ctx context.Context, row *store.GtmEventContact) error
+	// UpdateEventContact writes row's role, note, follow-up item and
+	// updated_by at revision expected (ErrRevisionConflict otherwise).
+	UpdateEventContact(ctx context.Context, row *store.GtmEventContact, expected int32) error
+	// DeleteEventContact removes contactID's link to orgID's eventID and
+	// reports whether it did.
+	DeleteEventContact(ctx context.Context, orgID, eventID, contactID string) (bool, error)
+	// ListEventSources returns orgID's event sources, oldest first.
+	ListEventSources(ctx context.Context, orgID string) ([]*store.GtmEventSource, error)
+	// GetEventSource returns orgID's event source id.
+	GetEventSource(ctx context.Context, orgID, id string) (*store.GtmEventSource, error)
+	// CountEventSources counts orgID's event sources.
+	CountEventSources(ctx context.Context, orgID string) (int64, error)
+	// SeedEventSources inserts rows (their IDs set by the caller), each
+	// skipped when its org already reads its URL.
+	SeedEventSources(ctx context.Context, rows []*store.GtmEventSource) error
+	// CreateEventSource inserts row (its ID set by the caller); a URL the
+	// org reads is ErrEventSourceExists.
+	CreateEventSource(ctx context.Context, row *store.GtmEventSource) error
+	// UpdateEventSource writes row's kind, URL, label, enabled and
+	// updated_by at revision expected (ErrRevisionConflict otherwise); a
+	// URL the org reads in another source is ErrEventSourceExists.
+	UpdateEventSource(ctx context.Context, row *store.GtmEventSource, expected int32) error
+	// RecordEventSourceRead writes the finder's read of orgID's source id
+	// (last_read_at, last_count, last_error), writing no revision; a
+	// missing one is ErrNotFound.
+	RecordEventSourceRead(ctx context.Context, orgID, id string, read EventSourceRead) error
+	// DeleteEventSource deletes orgID's source id, unlinking its events; a
+	// missing one is ErrNotFound.
+	DeleteEventSource(ctx context.Context, orgID, id string) error
 }
 
 // Deps are the service's collaborators.
