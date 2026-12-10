@@ -7,12 +7,14 @@
  *   1. Pick the workflow: an account workflow (the admin's own saved ones in
  *      the connection's organization, and the ones teammates shared with it),
  *      or a project's workflow file (a project, and the file ListWorkflows
- *      reports for it). An account workflow is previewed and granted with the
- *      project it runs in ("Runs in project", the active project at first) as
- *      its project hint: the workflows it runs resolve in that project's
- *      catalog, as a run there would, so the admin picks it rather than
- *      inheriting whichever project happens to be open. Review stays off until
- *      one is chosen.
+ *      reports for it). An account workflow is first previewed with no
+ *      project. When that shows it runs other workflows (`unfrozen_catalog`,
+ *      or sub-workflows: runsOtherWorkflows), the project it runs in is asked
+ *      for ("Runs in project", the active project at first) and required: the
+ *      workflows it runs resolve in that project's catalog, as a run there
+ *      would, so the admin picks it rather than inheriting whichever project
+ *      happens to be open. A workflow that runs none is previewed and granted
+ *      with no project, so an admin with no project can still grant it.
  *   2. Review: the definition the grant binds to (PreviewWorkflowDigest),
  *      with every step that names the connection and its hosts picked out.
  *      Grant sends the digest the admin reviewed (the first one the preview
@@ -36,6 +38,7 @@ import {
   isReviewRequired,
   isReviewedDigestChanged,
   ownerOrgIdOf,
+  runsOtherWorkflows,
   useAccountWorkflowChoices,
   useGrantConnection,
   useProjectWorkflowChoices,
@@ -48,7 +51,16 @@ import { useProjects } from "@/hooks/project-queries";
 import { useProjectStore } from "@/store/projectStore";
 import Button from "../../forge-ui/button";
 import Modal from "../../forge-ui/modal";
-import { collapsedDefinitionsMessage, refusedStepsMessage, Reveal, revealHiddenText, ReviewFooter, useReviewedDigest, WorkflowDigestReview } from "./WorkflowDigestReview";
+import {
+  collapsedDefinitionsMessage,
+  refusedStepsMessage,
+  Reveal,
+  revealHiddenText,
+  ReviewFooter,
+  useDefinitionsOpen,
+  useReviewedDigest,
+  WorkflowDigestReview,
+} from "./WorkflowDigestReview";
 
 type Step = "pick" | "review";
 
@@ -104,15 +116,24 @@ export function GrantWorkflowDialog({
   const listProjectId = currentProjectId || projects[0]?.id;
   const account = useAccountWorkflowChoices(listProjectId, connection.orgId || undefined, open && source === "account");
   const projectFiles = useProjectWorkflowChoices(projectId || undefined, open && source === "project");
+  // An account workflow read with no project: whether it runs others, and so needs the project it runs in.
+  const probe = useWorkflowDigestPreview(connection, open && source === "account" && workflowId ? { source: "account", workflowId } : null);
+  const needsRunProject = probe.isSuccess && runsOtherWorkflows(probe.data);
+  const probing = source === "account" && !!workflowId && probe.isLoading;
   const preview = useWorkflowDigestPreview(connection, step === "review" ? target : null);
   const review = useReviewedDigest(preview.data?.digest, target ? JSON.stringify(target) : "");
+  const definitionsOpen = useDefinitionsOpen(preview.data?.definitions);
   const grant = useGrantConnection();
 
   const picked = useMemo<WorkflowTarget | null>(() => {
-    // The project it runs in is the account workflow's project hint (its sub-workflows resolve there).
-    if (source === "account") return workflowId && runProjectId ? { source: "account", workflowId, projectId: runProjectId } : null;
+    if (source === "account") {
+      if (!workflowId || probing) return null;
+      // The project it runs in is the hint its sub-workflows resolve in; one that runs none needs none.
+      if (!needsRunProject) return { source: "account", workflowId };
+      return runProjectId ? { source: "account", workflowId, projectId: runProjectId } : null;
+    }
     return projectId && path ? { source: "project", projectId, path } : null;
-  }, [source, workflowId, projectId, path, runProjectId]);
+  }, [source, workflowId, projectId, path, runProjectId, probing, needsRunProject]);
   const projectName = (id: string | undefined) => projects.find((p) => p.id === id)?.name ?? "this project";
 
   const startReview = () => {
@@ -187,7 +208,7 @@ export function GrantWorkflowDialog({
         ) : (
           <ReviewFooter
             warning={preview.isSuccess ? refusedStepsMessage(preview.data.references, allowedHosts, connectionName) : null}
-            note={preview.isSuccess ? collapsedDefinitionsMessage(preview.data.definitions) : null}
+            note={preview.isSuccess ? collapsedDefinitionsMessage(definitionsOpen.collapsed) : null}
           >
             <Button variant="ghost" onClick={() => setStep("pick")} disabled={grant.isPending}>
               Back
@@ -238,18 +259,37 @@ export function GrantWorkflowDialog({
               {!account.isLoading && account.choices.length === 0 && (
                 <p className="text-meta text-muted-foreground">No saved workflows yet: save one in the workflow builder, or grant a project workflow.</p>
               )}
-              <label htmlFor={`${ids}-run-project`} className="block pt-2 text-ui text-foreground">
-                Runs in project
-              </label>
-              <select id={`${ids}-run-project`} className={fieldClass} value={runProjectId} onChange={(e) => setRunProjectId(e.target.value)}>
-                <option value="">Choose a project</option>
-                {projects.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {revealHiddenText(p.name)}
-                  </option>
-                ))}
-              </select>
-              <p className="text-meta text-muted-foreground">The workflows it runs are read from this project, as a run there reads them; the grant covers those versions.</p>
+              {/* Saved workflows are listed through a project (ListWorkflows); with none, only the shared ones can be. */}
+              {projects.length === 0 && (
+                <p className="text-meta text-muted-foreground" data-testid="grant-no-project-list">
+                  You have no project, so only workflows shared with the organization are listed.
+                </p>
+              )}
+              {probing && (
+                <p className="text-meta text-muted-foreground" role="status">
+                  Checking whether it runs other workflows…
+                </p>
+              )}
+              {needsRunProject && (
+                <>
+                  <label htmlFor={`${ids}-run-project`} className="block pt-2 text-ui text-foreground">
+                    Runs in project
+                  </label>
+                  <select id={`${ids}-run-project`} className={fieldClass} value={runProjectId} onChange={(e) => setRunProjectId(e.target.value)}>
+                    <option value="">Choose a project</option>
+                    {projects.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {revealHiddenText(p.name)}
+                      </option>
+                    ))}
+                  </select>
+                  <p className="text-meta text-muted-foreground" data-testid="grant-run-project-hint">
+                    {projects.length > 0
+                      ? "It runs other workflows: they are read from this project, as a run there reads them, and the grant covers those versions."
+                      : "It runs other workflows, which are fixed only inside a project. Create a project to grant it."}
+                  </p>
+                </>
+              )}
             </div>
           ) : (
             <div className="grid gap-3 sm:grid-cols-2">
@@ -349,6 +389,7 @@ export function GrantWorkflowDialog({
             error={preview.error}
             connectionName={connectionName}
             allowedHosts={allowedHosts}
+            definitionsOpen={definitionsOpen}
           />
         </div>
       )}

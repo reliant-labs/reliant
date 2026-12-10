@@ -131,7 +131,7 @@ export function PermissionsPanel({ chatId: propsChatId }: PermissionsPanelProps 
           if (grant) {
             return (
               <li key={approval.id} className="p-4" data-testid={`approval-${approval.id}`}>
-                {grant === 'partial' ? <ConnectionGrantCardPlaceholder chatId={chatId} approvalId={approval.id} /> : <ConnectionGrantCard data={grant} />}
+                {grant === 'partial' ? <ConnectionGrantCardPlaceholder chatId={chatId} approvalId={approval.id} title={approval.title} /> : <ConnectionGrantCard data={grant} />}
               </li>
             );
           }

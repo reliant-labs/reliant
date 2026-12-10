@@ -210,6 +210,20 @@ export interface DigestPreview {
   presetsCovered: boolean;
 }
 
+/**
+ * Whether an account workflow's preview, read with no project, shows it runs
+ * other workflows: no digest until a project fixes them (`unfrozen_catalog`),
+ * or a sub-workflow among its definitions, steps or presets. Only then is the
+ * project it runs in asked for: a workflow that runs none is the same in
+ * every project.
+ */
+export function runsOtherWorkflows(preview: DigestPreview): boolean {
+  if (preview.unavailableReason === "unfrozen_catalog") return true;
+  if (preview.definitions.length > 1 || preview.presets.length > 0) return true;
+  const rootRef = preview.definitions[0]?.workflowRef ?? "";
+  return preview.references.some((r) => r.nodeKind === "workflow" || (!!r.workflowRef && r.workflowRef !== rootRef));
+}
+
 /** The connection fields only its detail read carries until the list does. */
 export interface ConnectionAccessDetail {
   /** Who may use it: OWNER (as before access modes) or GRANTS (only granted principals). */

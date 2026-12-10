@@ -84,7 +84,7 @@ export function ConnectionGrantCard({
   /** Called once the request is decided here (approved, denied, or found stale). */
   onDecided?: (outcome: "approved" | "denied" | "stale") => void;
 }) {
-  const { orgs } = useActiveOrg();
+  const { orgs, activeOrgId } = useActiveOrg();
   const identity = useAuthIdentity();
   const me = identity?.id;
   const org = data.orgId ? orgs.find((o) => o.id === data.orgId) : undefined;
@@ -96,7 +96,9 @@ export function ConnectionGrantCard({
   const [approving, setApproving] = useState(false);
   const decide = useDecideConnectionGrantRequest();
   const detail = useConnectionAccessDetail(connection, approving);
-  const personName = usePersonName(data.orgId || undefined);
+  // A personal connection's owner is named from the active organization's members.
+  const personName = usePersonName(data.orgId || activeOrgId || undefined);
+  const ownerName = data.orgId ? undefined : personName(data.ownerUserId);
   const status = decided ?? data.status;
   const name = workflowLabel(data.workflow);
   const orgName = org?.name ?? "the organization";
@@ -134,7 +136,11 @@ export function ConnectionGrantCard({
             ? <><Reveal text={name} /> was refused {data.connectionName} and asks to use it.</>
             : data.orgId
               ? `Waiting for an org admin to grant ${data.connectionName} to this workflow.`
-              : `Waiting for the owner of ${data.connectionName} to grant it to this workflow.`;
+              : ownerName === "you"
+                ? `Waiting for you, its owner, to grant ${data.connectionName} to this workflow.`
+                : ownerName
+                  ? `Waiting for ${ownerName}, who owns ${data.connectionName}, to grant it to this workflow.`
+                  : `Waiting for the owner of ${data.connectionName} to grant it to this workflow.`;
 
   return (
     <div className="rounded-lg border border-border bg-card px-4 py-3" data-testid={`connection-grant-card-${data.requestId}`} role="group" aria-label={`Access to ${data.connectionName}`}>
@@ -156,7 +162,7 @@ export function ConnectionGrantCard({
           </p>
           {status === "pending" && !canDecide && (
             <p className="text-meta text-muted-foreground">
-              {data.orgId ? `An owner or admin of ${orgName}` : "Its owner"} decides it in Settings, Integrations, on{" "}
+              {data.orgId ? `An owner or admin of ${orgName}` : ownerName ? `${ownerName}, its owner,` : "Its owner"} decides it in Settings, Integrations, on{" "}
               {data.connectionName}&apos;s Requests tab. The run stopped at that step; run it again once access is granted.
             </p>
           )}
@@ -192,12 +198,15 @@ export function ConnectionGrantCard({
 }
 
 /**
- * An access request's card that arrived without its fields (the live stream
- * announces a card by its entity id, title and type): informational only,
- * with no Approve, while the chat's approvals list is read again, once, to
- * bring the full card.
+ * An access request's card that arrived without its fields (an older server's
+ * stream announces a card by its entity id, title and type): informational
+ * only, with no Approve, while the chat's approvals list is read again, once,
+ * to bring the full card. It reads as the approval's title's first line, the
+ * server's sentence, which names who decides (an org's admins, or a personal
+ * connection's owner); this card has nothing else to tell them apart by.
  */
-export function ConnectionGrantCardPlaceholder({ chatId, approvalId }: { chatId: string; approvalId: string }) {
+export function ConnectionGrantCardPlaceholder({ chatId, approvalId, title }: { chatId: string; approvalId: string; title?: string }) {
+  const lead = title?.split("\n")[0]?.trim() || "An access request is waiting for a decision.";
   const queryClient = useQueryClient();
   const asked = useRef(false);
   useEffect(() => {
@@ -209,7 +218,9 @@ export function ConnectionGrantCardPlaceholder({ chatId, approvalId }: { chatId:
     <div className="rounded-lg border border-border bg-card px-4 py-3" data-testid={`connection-grant-placeholder-${approvalId}`} role="status">
       <div className="flex items-start gap-3">
         <KeyRound className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-        <p className="text-ui text-foreground">An access request is waiting for an org admin.</p>
+        <p className="text-ui text-foreground">
+          <Reveal text={lead} />
+        </p>
       </div>
     </div>
   );

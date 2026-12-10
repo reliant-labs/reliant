@@ -203,6 +203,13 @@ describe("connection access helpers", () => {
     for (const ch of ["\u202A", "\u2066", "\u2069", "\u200F", "\uFEFF"]) expect(hasHiddenCharacters(ch)).toBe(true);
     // The Arabic letter mark, soft hyphen, a tag character and both ranges of variation selectors.
     for (const ch of ["\u061C", "\u00AD", "\u{E0001}", "\uFE0F", "\u{E0100}", "\u2060", "\u180E", "\u3164"]) expect(hasHiddenCharacters(`a${ch}b`), ch).toBe(true);
+    // The combining grapheme joiner, the Hangul fillers, the Khmer inherent vowels, and the line and paragraph separators.
+    for (const ch of ["\u034F", "\u115F", "\u1160", "\uFFA0", "\u17B4", "\u17B5", "\u2028", "\u2029"]) {
+      expect(hasHiddenCharacters(`a${ch}b`), ch).toBe(true);
+      expect(revealHiddenText(`a${ch}b`)).toBe(`a<U+${ch.codePointAt(0)!.toString(16).toUpperCase().padStart(4, "0")}>b`);
+    }
+    // A visible Khmer letter and a Hangul syllable are not hidden.
+    expect(hasHiddenCharacters("\u1780 \uAC00")).toBe(false);
     expect(hasHiddenCharacters("api.attio.com é ü 名")).toBe(false);
   });
 

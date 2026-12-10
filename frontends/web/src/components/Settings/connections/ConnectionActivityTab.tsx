@@ -35,6 +35,7 @@ import { cn } from "@/lib/utils";
 import Button from "../../forge-ui/button";
 import Card from "../../forge-ui/card";
 import { RunLink } from "./RunLink";
+import { Reveal, revealHiddenText } from "./WorkflowDigestReview";
 
 const SINCE_OPTIONS: ReadonlyArray<{ value: string; label: string; ms: number | null }> = [
   { value: "", label: "Any time", ms: null },
@@ -251,7 +252,9 @@ export function ConnectionActivityTab({
                     </td>
                     <td className={cn("px-3 py-2 font-mono tabular-nums", statusClass(event.httpStatus))}>{event.httpStatus || "—"}</td>
                     <td className="max-w-44 px-3 py-2 text-foreground">
-                      <span className="block truncate" title={who(event)}>{who(event)}</span>
+                      <span className="block truncate" title={revealHiddenText(who(event))}>
+                        <Reveal text={who(event)} />
+                      </span>
                       {event.principal?.digest && (
                         <code className="font-mono text-muted-foreground" title={event.principal.digest}>
                           {shortDigest(event.principal.digest)}
@@ -286,7 +289,7 @@ export function ConnectionActivityTab({
                   </p>
                 )}
                 <p className="text-muted-foreground">
-                  For {afterFor(whom(event))}
+                  For <Reveal text={afterFor(whom(event))} />
                   {event.principal?.digest ? ` · ${shortDigest(event.principal.digest)}` : ""}
                 </p>
                 {event.reason && <p className="text-muted-foreground">{reasonLabel(event.reason)}</p>}

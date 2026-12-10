@@ -19,18 +19,29 @@ import { connectionServiceKeys } from "@/hooks/connection-service-hooks_gen";
 import type { Connection } from "@/hooks/connection-queries";
 import type { ConnectionGrantRequest } from "@/hooks/connection-access-queries";
 
-const mocks = vi.hoisted(() => ({ preview: vi.fn(), grant: vi.fn(), decide: vi.fn(), getConnection: vi.fn() }));
+const mocks = vi.hoisted(() => ({
+  preview: vi.fn(),
+  grant: vi.fn(),
+  decide: vi.fn(),
+  getConnection: vi.fn(),
+  projects: [{ id: "p1", name: "shop" }] as { id: string; name: string }[],
+  currentProjectId: "p1" as string | null,
+  shared: [] as Record<string, unknown>[],
+}));
 
 vi.mock("@/hooks/sharing-queries", () => ({ useOrgMemberNames: () => new Map([["u-maya", "Maya"]]) }));
 vi.mock("@/lib/auth/use-auth", () => ({ useAuthIdentity: () => ({ id: "u-alex", isApiKey: false }) }));
-vi.mock("@/hooks/project-queries", () => ({ useProjects: () => ({ projects: [{ id: "p1", name: "shop" }], isLoading: false, error: null, refetch: () => {} }) }));
-vi.mock("@/store/projectStore", () => ({ useProjectStore: (select: (s: unknown) => unknown) => select({ currentProject: { id: "p1" } }) }));
+vi.mock("@/hooks/project-queries", () => ({ useProjects: () => ({ projects: mocks.projects, isLoading: false, error: null, refetch: () => {} }) }));
+vi.mock("@/store/projectStore", () => ({
+  useProjectStore: (select: (s: unknown) => unknown) => select({ currentProject: mocks.currentProjectId ? { id: mocks.currentProjectId } : null }),
+}));
 vi.mock("@/components/runs/useOpenRun", () => ({ useOpenRun: () => vi.fn() }));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
 import { ApproveRequestDialog } from "../ConnectionRequestsTab";
 import { GrantWorkflowDialog } from "../GrantWorkflowDialog";
 import { ConnectionDetailDrawer } from "../ConnectionDetailDrawer";
+import { ConnectionActivityTab } from "../ConnectionActivityTab";
 
 const DIGEST = "wfc1:9c4e2b6a17f05d38";
 const YAML = "nodes:\n  - id: find_company\n    uses: http/request@1\n    with:\n      connection: attio\n      url: https://api.attio.com/v2/x\n";
@@ -63,7 +74,10 @@ function renderIn(node: React.ReactNode) {
 }
 
 beforeEach(() => {
-  for (const fn of Object.values(mocks)) fn.mockReset();
+  for (const fn of [mocks.preview, mocks.grant, mocks.decide, mocks.getConnection]) fn.mockReset();
+  mocks.projects = [{ id: "p1", name: "shop" }];
+  mocks.currentProjectId = "p1";
+  mocks.shared = [];
   mocks.preview.mockResolvedValue(previewOf());
   mocks.grant.mockResolvedValue({});
   mocks.decide.mockResolvedValue({});
@@ -78,7 +92,7 @@ beforeEach(() => {
       "ConnectionService.ListConnectionGrantRequests": () => ({ requests: [] }),
       "ConnectionService.ListConnectionGrants": () => ({ grants: [] }),
       "WorkflowService.ListWorkflows": () => ({ workflows: [{ name: "enrich", title: "Enrich new leads", source: "user", draftId: "wfd-1", orgId: "org-acme" }] }),
-      "SharingService.ListSharedWorkflowDrafts": () => ({ workflows: [] }),
+      "SharingService.ListSharedWorkflowDrafts": () => ({ workflows: mocks.shared }),
     }),
   );
 });
@@ -169,6 +183,14 @@ describe("Approve", () => {
     expect(within(dialog).getByTestId("digest-definition-b")).toHaveAttribute("open");
     expect(within(dialog).getByTestId("digest-definition-a")).not.toHaveAttribute("open");
     expect(within(dialog).getByTestId("collapsed-definitions")).toHaveTextContent("2 more definitions collapsed — the version covers them");
+
+    // The count follows the sections as they are opened and closed.
+    await userEvent.click(within(within(dialog).getByTestId("digest-definition-a")).getByText("a"));
+    await waitFor(() => expect(within(dialog).getByTestId("collapsed-definitions")).toHaveTextContent("1 more definition collapsed — the version covers them"));
+    await userEvent.click(within(within(dialog).getByTestId("digest-definition-c")).getByText("c"));
+    await waitFor(() => expect(within(dialog).queryByTestId("collapsed-definitions")).toBeNull());
+    await userEvent.click(within(within(dialog).getByTestId("digest-definition-root")).getByText("Enrich new leads"));
+    await waitFor(() => expect(within(dialog).getByTestId("collapsed-definitions")).toHaveTextContent("1 more definition collapsed"));
   });
 
   it("stays off until the connection's allowed hosts are known, and marks no host meanwhile", async () => {
@@ -279,14 +301,88 @@ describe("the reviewed digest", () => {
     expect(within(dialog).getByRole("button", { name: "Grant" })).toBeDisabled();
   });
 
-  it("previews an account workflow with the active project as its hint", async () => {
+  async function pickAccountWorkflow() {
     renderIn(<GrantWorkflowDialog open onClose={() => {}} connection={connection} connectionName="Attio" allowedHosts={["api.attio.com"]} memberName={() => undefined} />);
     const dialog = await screen.findByRole("dialog", { name: "Grant Attio to a workflow" });
     const picker = within(dialog).getByLabelText("Saved workflow");
-    await waitFor(() => expect(within(picker).getByRole("option", { name: "Enrich new leads" })).toBeInTheDocument());
+    await waitFor(() => expect(within(picker).getByRole("option", { name: /^Enrich new leads/ })).toBeInTheDocument());
     await userEvent.selectOptions(picker, "wfd-1");
+    return dialog;
+  }
+  const previewedWith = (projectId: string) => expect.objectContaining({ workflow: expect.objectContaining({ workflowId: "wfd-1", projectId }) });
+
+  it("asks no project of an account workflow that runs no others, and previews and grants it with none", async () => {
+    const dialog = await pickAccountWorkflow();
+    await waitFor(() => expect(within(dialog).getByRole("button", { name: "Review" })).toBeEnabled());
+    expect(within(dialog).queryByLabelText("Runs in project")).toBeNull();
     await userEvent.click(within(dialog).getByRole("button", { name: "Review" }));
-    await waitFor(() => expect(mocks.preview).toHaveBeenCalledWith(expect.objectContaining({ workflow: expect.objectContaining({ workflowId: "wfd-1", projectId: "p1" }) })));
+    await within(dialog).findByTestId("digest-review");
+    expect(within(dialog).queryByTestId("grant-run-project")).toBeNull();
+    expect(mocks.preview).not.toHaveBeenCalledWith(previewedWith("p1"));
+    await waitFor(() => expect(within(dialog).getByRole("button", { name: "Grant" })).toBeEnabled());
+    await userEvent.click(within(dialog).getByRole("button", { name: "Grant" }));
+    await waitFor(() => expect(mocks.grant).toHaveBeenCalledWith(expect.objectContaining({ reviewedDigest: DIGEST, workflow: expect.objectContaining({ workflowId: "wfd-1", projectId: "" }) })));
+  });
+
+  // With no project, saved workflows are listed only as shared ones (ListWorkflows needs a project).
+  const sharedEnrich = { id: "wfd-1", name: "Enrich new leads", slug: "enrich", userId: "u-maya", orgId: "org-acme" };
+
+  it("lets an admin with no project grant a workflow that runs no others", async () => {
+    mocks.projects = [];
+    mocks.currentProjectId = null;
+    mocks.shared = [sharedEnrich];
+    const dialog = await pickAccountWorkflow();
+    expect(within(dialog).getByTestId("grant-no-project-list")).toBeInTheDocument();
+    await waitFor(() => expect(within(dialog).getByRole("button", { name: "Review" })).toBeEnabled());
+    await userEvent.click(within(dialog).getByRole("button", { name: "Review" }));
+    await waitFor(() => expect(within(dialog).getByRole("button", { name: "Grant" })).toBeEnabled());
+  });
+
+  it("asks and requires the project an account workflow runs in when it runs others, starting at the open one", async () => {
+    // With no project its sub-workflows are not fixed; with one, they are.
+    mocks.preview.mockImplementation((req: { workflow?: { projectId?: string } }) =>
+      req.workflow?.projectId ? previewOf() : { ...previewOf(), definitionDigest: "", digestUnavailableReason: "unfrozen_catalog" },
+    );
+    const dialog = await pickAccountWorkflow();
+    const runsIn = await within(dialog).findByLabelText("Runs in project");
+    expect(runsIn).toHaveValue("p1");
+    await userEvent.selectOptions(runsIn, "");
+    expect(within(dialog).getByRole("button", { name: "Review" })).toBeDisabled();
+    await userEvent.selectOptions(runsIn, "p1");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Review" }));
+    expect(await within(dialog).findByTestId("grant-run-project")).toHaveTextContent("Sub-workflows resolved from project shop");
+    await waitFor(() => expect(mocks.preview).toHaveBeenCalledWith(previewedWith("p1")));
+    await waitFor(() => expect(within(dialog).getByRole("button", { name: "Grant" })).toBeEnabled());
+  });
+
+  it("asks the project of a workflow whose preview shows a sub-workflow, and says so when there is none to pick", async () => {
+    mocks.projects = [];
+    mocks.currentProjectId = null;
+    mocks.shared = [sharedEnrich];
+    mocks.preview.mockResolvedValue({ ...previewOf(), references: [...previewOf().references, { workflowRef: "", nodeId: "upsert", nodeKind: "workflow", urlHosts: [], line: 9 }] });
+    const dialog = await pickAccountWorkflow();
+    await within(dialog).findByLabelText("Runs in project");
+    expect(within(dialog).getByTestId("grant-run-project-hint")).toHaveTextContent("Create a project to grant it.");
+    expect(within(dialog).getByRole("button", { name: "Review" })).toBeDisabled();
+  });
+
+  it("escapes a workflow's name in the Activity's For column", async () => {
+    setTransport(
+      mockTransport({
+        "ConnectionService.ListConnectionEvents": () => ({
+          events: [
+            {
+              id: BigInt(1), connectionId: "conn-attio", kind: "sent", outcome: "sent", host: "api.attio.com", method: "POST", httpStatus: 200, at: "2026-12-09T21:00:00Z",
+              principal: { source: 1, workflowId: "wfd-1", definitionDigest: DIGEST, displayName: "Enrich\u202Eexe.sdael" },
+            },
+          ],
+        }),
+      }),
+    );
+    renderIn(<ConnectionActivityTab connection={connection} connectionName="Attio" canAdminister personName={() => undefined} />);
+    const table = await screen.findByRole("table", { name: "Activity of Attio" });
+    await waitFor(() => expect(table).toHaveTextContent("Enrich<U+202E>exe.sdael"));
+    expect(screen.getByRole("list", { name: "Activity of Attio" })).toHaveTextContent("For Enrich<U+202E>exe.sdael");
   });
 
   it("shows a private workflow's refusal as the server wrote it", async () => {

@@ -308,7 +308,8 @@ describe("connection detail drawer: an admin", () => {
     const picker = within(dialog).getByLabelText("Saved workflow");
     await waitFor(() => expect(within(picker).getByRole("option", { name: /Enrich new leads/ })).toBeInTheDocument());
     await userEvent.selectOptions(picker, "shop-wfd-lead-enrich");
-    const runsIn = within(dialog).getByLabelText("Runs in project");
+    // It runs another workflow: read with no project it has no digest, so the project is asked for.
+    const runsIn = await within(dialog).findByLabelText("Runs in project");
     expect(runsIn).toHaveValue("");
     expect(within(dialog).getByRole("button", { name: "Review" })).toBeDisabled();
 
@@ -324,7 +325,26 @@ describe("connection detail drawer: an admin", () => {
     renderDrawer("access");
     await userEvent.click(await screen.findByRole("button", { name: "Grant to workflow…" }));
     const dialog = await screen.findByRole("dialog", { name: "Grant Attio to a workflow" });
-    expect(within(dialog).getByLabelText("Runs in project")).toHaveValue("shop-proj-shop");
+    const picker = within(dialog).getByLabelText("Saved workflow");
+    await waitFor(() => expect(within(picker).getByRole("option", { name: /Enrich new leads/ })).toBeInTheDocument());
+    await userEvent.selectOptions(picker, "shop-wfd-lead-enrich");
+    expect(await within(dialog).findByLabelText("Runs in project")).toHaveValue("shop-proj-shop");
+  });
+
+  it("grants the Attio sync, which runs no other workflow, with no project asked", async () => {
+    mocks.projectId = null;
+    renderDrawer("access");
+    await userEvent.click(await screen.findByRole("button", { name: "Grant to workflow…" }));
+    const dialog = await screen.findByRole("dialog", { name: "Grant Attio to a workflow" });
+    const picker = within(dialog).getByLabelText("Saved workflow");
+    await waitFor(() => expect(within(picker).getByRole("option", { name: /CRM sync to Attio/ })).toBeInTheDocument());
+    await userEvent.selectOptions(picker, "shop-wfd-crm-sync");
+    await waitFor(() => expect(within(dialog).getByRole("button", { name: "Review" })).toBeEnabled());
+    expect(within(dialog).queryByLabelText("Runs in project")).toBeNull();
+    await userEvent.click(within(dialog).getByRole("button", { name: "Review" }));
+    await within(dialog).findByTestId("digest-review");
+    expect(within(dialog).queryByTestId("grant-run-project")).toBeNull();
+    await waitFor(() => expect(within(dialog).getByRole("button", { name: "Grant" })).toBeEnabled());
   });
 
   it("denies a request at once", async () => {

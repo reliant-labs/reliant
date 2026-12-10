@@ -53,7 +53,16 @@ import Button from "../../forge-ui/button";
 import Card from "../../forge-ui/card";
 import Modal from "../../forge-ui/modal";
 import { RunLink } from "./RunLink";
-import { collapsedDefinitionsMessage, refusedStepsMessage, Reveal, revealHiddenText, ReviewFooter, useReviewedDigest, WorkflowDigestReview } from "./WorkflowDigestReview";
+import {
+  collapsedDefinitionsMessage,
+  refusedStepsMessage,
+  Reveal,
+  revealHiddenText,
+  ReviewFooter,
+  useDefinitionsOpen,
+  useReviewedDigest,
+  WorkflowDigestReview,
+} from "./WorkflowDigestReview";
 
 /** The refusal's words, for the dialog and the chat card. */
 export const STALE_REQUEST_MESSAGE =
@@ -210,6 +219,7 @@ export function ApproveRequestDialog({
   const target = request?.workflow ? targetOfVersion(request.workflow) : null;
   const preview = useWorkflowDigestPreview(connection, request ? target : null, request?.id);
   const review = useReviewedDigest(preview.data?.digest, request?.id ?? "");
+  const definitionsOpen = useDefinitionsOpen(preview.data?.definitions);
   const requestedDigest = request?.workflow?.digest ?? "";
   // The definition now is not the one requested: the server would refuse.
   const changedSince = !!requestedDigest && preview.isSuccess && !!preview.data.digest && preview.data.digest !== requestedDigest;
@@ -288,7 +298,7 @@ export function ApproveRequestDialog({
         ) : (
           <ReviewFooter
             warning={preview.isSuccess ? refusedStepsMessage(preview.data.references, allowedHosts, connectionName) : null}
-            note={preview.isSuccess ? collapsedDefinitionsMessage(preview.data.definitions) : null}
+            note={preview.isSuccess ? collapsedDefinitionsMessage(definitionsOpen.collapsed) : null}
           >
             <Button variant="ghost" onClick={close} disabled={decide.isPending}>
               Cancel
@@ -356,6 +366,7 @@ export function ApproveRequestDialog({
               error={preview.error}
               connectionName={connectionName}
               allowedHosts={allowedHosts}
+              definitionsOpen={definitionsOpen}
             />
           ) : (
             <p className="text-ui text-muted-foreground">This request names no workflow that can be read, so it can only be denied.</p>

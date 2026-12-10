@@ -137,11 +137,25 @@ describe("ConnectionGrantCard", () => {
     const personal = data({ orgId: "", ownerUserId: "u-alex" });
     const { unmount } = renderCard(personal);
     expect(screen.getByRole("button", { name: "Review and approve" })).toBeInTheDocument();
-    expect(screen.getByTestId("connection-grant-card-req-1")).toHaveTextContent("Waiting for the owner of Attio to grant it to this workflow.");
+    expect(screen.getByTestId("connection-grant-card-req-1")).toHaveTextContent("Waiting for you, its owner, to grant Attio to this workflow.");
+    expect(screen.getByTestId("connection-grant-card-req-1")).not.toHaveTextContent(/org admin/);
     unmount();
     mocks.me = "u-someone-else";
     renderCard(personal);
     expect(screen.queryByRole("button", { name: "Review and approve" })).toBeNull();
+  });
+
+  it("names a personal connection's owner, never an org admin, to everyone else", () => {
+    mocks.me = "u-alex";
+    const { unmount } = renderCard(data({ orgId: "", ownerUserId: "u-maya" }));
+    const card = screen.getByTestId("connection-grant-card-req-1");
+    expect(card).toHaveTextContent("Waiting for Maya, who owns Attio, to grant it to this workflow.");
+    expect(card).toHaveTextContent("Maya, its owner, decides it");
+    expect(card).not.toHaveTextContent(/org admin|admin of/);
+    unmount();
+    // An owner this viewer cannot name is still the owner.
+    renderCard(data({ orgId: "", ownerUserId: "u-unknown" }));
+    expect(screen.getByTestId("connection-grant-card-req-1")).toHaveTextContent("Waiting for the owner of Attio to grant it to this workflow.");
   });
 
   it("names the workflow version, project workflows included", () => {

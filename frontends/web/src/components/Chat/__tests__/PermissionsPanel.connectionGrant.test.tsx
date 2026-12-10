@@ -92,7 +92,8 @@ describe("PermissionsPanel: a connection's access request", () => {
     const invalidate = vi.spyOn(queryClient, "invalidateQueries");
     const view = renderPanel(queryClient);
 
-    expect(screen.getByTestId("connection-grant-placeholder-appr-streamed")).toHaveTextContent("An access request is waiting for an org admin.");
+    // The server's sentence, which names who decides.
+    expect(screen.getByTestId("connection-grant-placeholder-appr-streamed")).toHaveTextContent("Waiting for an org admin to grant Attio to Enrich new leads.");
     expect(screen.getByTestId("approval-appr-streamed").querySelector("button")).toBeNull();
     expect(invalidate).toHaveBeenCalledTimes(1);
     expect(invalidate).toHaveBeenCalledWith({ queryKey: approvalServiceKeys.listApprovalsByChat({ chatId: "chat-1" }) });
@@ -109,5 +110,22 @@ describe("PermissionsPanel: a connection's access request", () => {
     fireEvent.click(screen.getByRole("button", { name: /approve all 2/i }));
     expect(mocks.batchApprove).toHaveBeenCalledWith({ requestIds: ["appr-step", "appr-other"] });
     expect(mocks.approve).not.toHaveBeenCalled();
+  });
+
+  it("names a personal connection's owner in the placeholder, as the server's title does, and says no more without one", () => {
+    const personal: Approval = {
+      ...step,
+      id: "appr-personal",
+      entityId: "connection_grant_request:req-2",
+      approvalType: ApprovalType.TOOL_CALL,
+      title: "Waiting for the connection's owner to let the workflow \"Sync\" use the connection \"Attio\".\nConnection: Attio",
+    };
+    const untitled: Approval = { ...personal, id: "appr-untitled", entityId: "connection_grant_request:req-3", title: "" };
+    mocks.pending = [personal, untitled];
+    renderPanel();
+    const placeholder = screen.getByTestId("connection-grant-placeholder-appr-personal");
+    expect(placeholder).toHaveTextContent('Waiting for the connection\'s owner to let the workflow "Sync" use the connection "Attio".');
+    expect(placeholder).not.toHaveTextContent(/org admin|Connection: Attio/);
+    expect(screen.getByTestId("connection-grant-placeholder-appr-untitled")).toHaveTextContent("An access request is waiting for a decision.");
   });
 });

@@ -64,13 +64,17 @@ function kindLabel(kind: string): string {
  * The characters that change how text reads without being seen: bidi
  * embeddings, overrides, isolates and the Arabic letter mark (U+202A–202E,
  * U+2066–2069, U+061C), zero-width and directional marks (U+200B–200F), the
- * word joiner and invisible operators (U+2060–2064), the soft hyphen
- * (U+00AD), the Mongolian vowel separator (U+180E), the Hangul filler
- * (U+3164), the byte-order mark (U+FEFF), tag characters (U+E0000–E007F) and
+ * word joiner and invisible operators (U+2060–2064), the line and paragraph
+ * separators (U+2028–2029), the soft hyphen (U+00AD), the Mongolian vowel
+ * separator (U+180E), the Hangul fillers (U+115F, U+1160, U+3164, U+FFA0),
+ * the byte-order mark (U+FEFF), tag characters (U+E0000–E007F), the
+ * combining grapheme joiner (U+034F), the Khmer inherent vowels
+ * (U+17B4–17B5; marks, so outside the class) and
  * variation selectors (\p{Variation_Selector}: U+FE00–FE0F, U+E0100–E01EF and
  * the Mongolian ones).
  */
-const HIDDEN = /[\u202A-\u202E\u2066-\u2069\u061C\u200B-\u200F\u2060-\u2064\u00AD\u180E\u3164\uFEFF\u{E0000}-\u{E007F}]|\p{Variation_Selector}/gu;
+const HIDDEN =
+  /[\u202A-\u202E\u2066-\u2069\u061C\u200B-\u200F\u2060-\u2064\u2028\u2029\u00AD\u180E\u115F\u1160\u3164\uFFA0\uFEFF\u{E0000}-\u{E007F}]|\u034F|\u17B4|\u17B5|\p{Variation_Selector}/gu;
 
 export function hasHiddenCharacters(text: string): boolean {
   return new RegExp(HIDDEN.source, "u").test(text);
@@ -163,6 +167,7 @@ export function WorkflowDigestReview({
   error,
   connectionName,
   allowedHosts,
+  definitionsOpen,
 }: {
   preview: DigestPreview | undefined;
   isLoading: boolean;
@@ -170,6 +175,8 @@ export function WorkflowDigestReview({
   connectionName: string;
   /** The connection's allowed hosts; null while unknown. */
   allowedHosts: readonly string[] | null;
+  /** Which definitions are open, from useDefinitionsOpen (the footer counts the rest); else the defaults. */
+  definitionsOpen?: DefinitionsOpen;
 }) {
   if (isLoading) {
     return (
@@ -277,7 +284,8 @@ export function WorkflowDigestReview({
           <DefinitionView
             key={definition.workflowRef || `root-${i}`}
             definition={definition}
-            open={definitionOpens(preview.definitions, i)}
+            open={definitionsOpen?.open[i] ?? definitionOpens(preview.definitions, i)}
+            onToggle={definitionsOpen ? (open) => definitionsOpen.toggle(i, open) : undefined}
             connectionName={connectionName}
             allowedHosts={allowedHosts}
             single={preview.definitions.length === 1}
@@ -345,6 +353,7 @@ function PresetName({ preset }: { preset: PresetDigest }) {
 function DefinitionView({
   definition,
   open,
+  onToggle,
   connectionName,
   allowedHosts,
   single,
@@ -352,6 +361,7 @@ function DefinitionView({
 }: {
   definition: WorkflowDefinition;
   open: boolean;
+  onToggle?: (open: boolean) => void;
   connectionName: string;
   allowedHosts: readonly string[] | null;
   single: boolean;
@@ -408,7 +418,7 @@ function DefinitionView({
   );
   if (single) return body;
   return (
-    <details open={open} className="space-y-2" data-testid={`digest-definition-${definition.workflowRef || "root"}`}>
+    <details open={open} onToggle={(e) => onToggle?.(e.currentTarget.open)} className="space-y-2" data-testid={`digest-definition-${definition.workflowRef || "root"}`}>
       <summary className="cursor-pointer text-ui text-foreground">
         <Reveal text={definition.label || definition.workflowRef || "Workflow"} />
         {definition.path && definition.path !== definition.label && (
@@ -485,12 +495,38 @@ export function definitionOpens(definitions: readonly { references: readonly unk
   return definitions.length <= OPEN_ALL_DEFINITIONS || i === 0 || (definitions[i]?.references.length ?? 0) > 0;
 }
 
+/** Which of a review's definitions are open, and how to open or close one. */
+export interface DefinitionsOpen {
+  open: readonly boolean[];
+  toggle: (i: number, open: boolean) => void;
+  /** How many are closed now. */
+  collapsed: number;
+}
+
+/**
+ * The open state of a review's definitions: definitionOpens at first, then as
+ * the admin opens and closes them, so the footer's count follows. A preview of
+ * other definitions (another workflow, or a new version that runs others)
+ * starts from the defaults again.
+ */
+export function useDefinitionsOpen(definitions: readonly { workflowRef: string; references: readonly unknown[] }[] | undefined): DefinitionsOpen {
+  const key = definitions ? definitions.map((d) => d.workflowRef).join("\n") : "";
+  const [state, setState] = useState<{ key: string; open: boolean[] } | null>(null);
+  const open = state && state.key === key ? state.open : (definitions ?? []).map((_, i) => definitionOpens(definitions!, i));
+  return {
+    open,
+    toggle: (i, value) => {
+      if (open[i] === value) return;
+      setState({ key, open: open.map((o, j) => (j === i ? value : o)) });
+    },
+    collapsed: open.filter((o) => !o).length,
+  };
+}
+
 /** "N more definitions collapsed — the version covers them", when some are; for the footer, next to the button that binds them. */
-export function collapsedDefinitionsMessage(definitions: readonly { references: readonly unknown[] }[] | undefined): string | null {
-  if (!definitions) return null;
-  const n = definitions.filter((_, i) => !definitionOpens(definitions, i)).length;
-  if (n === 0) return null;
-  return `${n} more ${n === 1 ? "definition" : "definitions"} collapsed — the version covers them`;
+export function collapsedDefinitionsMessage(collapsed: number): string | null {
+  if (collapsed === 0) return null;
+  return `${collapsed} more ${collapsed === 1 ? "definition" : "definitions"} collapsed — the version covers them`;
 }
 
 /**
