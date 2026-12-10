@@ -76,7 +76,7 @@ func newStartDaemonEnv(t *testing.T) *startDaemonEnv {
 	return &startDaemonEnv{
 		svc: &Service{
 			deps: Deps{
-				Repo: rowreads.WithRepo(repo), Projects: projectaccesstest.For(repo),
+				Writer: testMessageWriter(repo), Repo: rowreads.WithRepo(repo), Projects: projectaccesstest.For(repo),
 				Workflows:   store.NewWorkflowExtStore(repo.ORM()),
 				Worktrees:   store.NewWorktreeExtStore(repo.ORM()),
 				ProjectRows: store.NewProjectExtStore(repo.ORM()), TriggerEvents: store.NewTriggerEventExtStore(repo.ORM()),

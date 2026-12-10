@@ -44,7 +44,7 @@ func newMoveFixture(t *testing.T) *moveFixture {
 		t:       t,
 		ctx:     context.WithValue(context.Background(), auth.UserIDContextKey, moveUser),
 		repo:    repo,
-		service: &Service{deps: Deps{Repo: rowreads.WithRepo(repo), Projects: projectaccesstest.For(repo), Workflows: store.NewWorkflowExtStore(repo.ORM()), Worktrees: store.NewWorktreeExtStore(repo.ORM()), ProjectRows: store.NewProjectExtStore(repo.ORM()), TriggerEvents: store.NewTriggerEventExtStore(repo.ORM()), Questions: store.NewQuestionExtStore(repo.ORM()), Spawns: store.NewToolCallExtStore(repo.ORM()), Selections: store.NewChatSelectionExtStore(repo.ORM()), Messages: store.NewMessageExtStore(repo.ORM()), ToolBlocks: store.NewMessageContentBlockExtStore(repo.ORM()), Senders: store.NewThreadExtStore(repo.ORM()), Mailbox: agentmailbox.New(agentmailbox.Deps{Store: store.NewAgentMessageExtStore(repo.ORM()), Announcer: repo.UpdateWriter()}), AgentMessages: store.NewAgentMessageExtStore(repo.ORM())}, threads: threads.New(threads.Deps{Repo: rowreads.WithRepo(repo), Messages: store.NewMessageExtStore(repo.ORM()), Senders: store.NewThreadExtStore(repo.ORM())})},
+		service: &Service{deps: Deps{Writer: testMessageWriter(repo), Repo: rowreads.WithRepo(repo), Projects: projectaccesstest.For(repo), Workflows: store.NewWorkflowExtStore(repo.ORM()), Worktrees: store.NewWorktreeExtStore(repo.ORM()), ProjectRows: store.NewProjectExtStore(repo.ORM()), TriggerEvents: store.NewTriggerEventExtStore(repo.ORM()), Questions: store.NewQuestionExtStore(repo.ORM()), Spawns: store.NewToolCallExtStore(repo.ORM()), Selections: store.NewChatSelectionExtStore(repo.ORM()), Messages: store.NewMessageExtStore(repo.ORM()), ToolBlocks: store.NewMessageContentBlockExtStore(repo.ORM()), Senders: store.NewThreadExtStore(repo.ORM()), Mailbox: agentmailbox.New(agentmailbox.Deps{Store: store.NewAgentMessageExtStore(repo.ORM()), Announcer: repo.UpdateWriter()}), AgentMessages: store.NewAgentMessageExtStore(repo.ORM())}, threads: threads.New(threads.Deps{Repo: rowreads.WithRepo(repo), Messages: store.NewMessageExtStore(repo.ORM()), Senders: store.NewThreadExtStore(repo.ORM())})},
 		now:     time.Now().UTC(),
 	}
 }
@@ -195,12 +195,19 @@ func TestMoveChatToProject_MovesChatPlansAndMachineAndLeavesANote(t *testing.T) 
 	assert.Contains(t, notes[0], "`/home/me/properties` on self-hosted machine "+laptop[:8], "and where the chat works now")
 }
 
-// noteFailingRepo is the test database with the move note's write failing.
-type noteFailingRepo struct {
-	Repository
+// noteFailingWriter is the chat writer role with the move note's write
+// failing. With saved set, it writes the note through saved first and fails
+// after, so a note written outside the move's transaction would survive.
+type noteFailingWriter struct {
+	saved MessageWriter
 }
 
-func (noteFailingRepo) SaveMessageToThread(context.Context, string, string, int32, string, *string, []string, *int32) (*db.Message, error) {
+func (w noteFailingWriter) SaveMessageToThread(ctx context.Context, chatID, thread string, role int32, content string, workflowID *string, attachmentIDs []string, displayStyle *int32) (*db.Message, error) {
+	if w.saved != nil {
+		if _, err := w.saved.SaveMessageToThread(ctx, chatID, thread, role, content, workflowID, attachmentIDs, displayStyle); err != nil {
+			return nil, err
+		}
+	}
 	return nil, errors.New("note write refused")
 }
 
@@ -208,23 +215,31 @@ func (noteFailingRepo) SaveMessageToThread(context.Context, string, string, int3
 // would run its next turn on the old project's paths with no warning.
 func TestMoveChatToProject_NoteFailureLeavesTheChatWhereItWas(t *testing.T) {
 	t.Parallel()
-	f := newMoveFixture(t)
-	from, fromMain := f.project(moveUser, "billing")
-	to, _ := f.project(moveUser, "properties")
-	laptop := f.machine(moveUser, "laptop")
-	f.install(from, laptop, "/home/me/billing")
-	f.install(to, laptop, "/home/me/properties")
-	chatID := f.chat(from, fromMain, &laptop)
-	f.service.deps.Repo = noteFailingRepo{Repository: rowreads.WithRepo(f.repo)}
+	for name, writer := range map[string]func(*db.Repo) MessageWriter{
+		"refused":           func(*db.Repo) MessageWriter { return noteFailingWriter{} },
+		"failed after save": func(repo *db.Repo) MessageWriter { return noteFailingWriter{saved: testMessageWriter(repo)} },
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			f := newMoveFixture(t)
+			from, fromMain := f.project(moveUser, "billing")
+			to, _ := f.project(moveUser, "properties")
+			laptop := f.machine(moveUser, "laptop")
+			f.install(from, laptop, "/home/me/billing")
+			f.install(to, laptop, "/home/me/properties")
+			chatID := f.chat(from, fromMain, &laptop)
+			f.service.deps.Writer = writer(f.repo)
 
-	_, err := f.move(&reliantv1.MoveChatToProjectRequest{ChatId: chatID, ProjectId: to})
-	requireCode(t, err, connect.CodeInternal)
+			_, err := f.move(&reliantv1.MoveChatToProjectRequest{ChatId: chatID, ProjectId: to})
+			requireCode(t, err, connect.CodeInternal)
 
-	row := f.row(chatID)
-	assert.Equal(t, from, row.ProjectID, "the move rolled back with the note")
-	require.NotNil(t, row.WorktreeID)
-	assert.Equal(t, fromMain, *row.WorktreeID)
-	assert.Empty(t, f.hiddenNotes(chatID))
+			row := f.row(chatID)
+			assert.Equal(t, from, row.ProjectID, "the move rolled back with the note")
+			require.NotNil(t, row.WorktreeID)
+			assert.Equal(t, fromMain, *row.WorktreeID)
+			assert.Empty(t, f.hiddenNotes(chatID), "the note is written in the move's transaction and rolls back with it")
+		})
+	}
 }
 
 func TestMoveChatToProject_SameProjectIsANoOp(t *testing.T) {
