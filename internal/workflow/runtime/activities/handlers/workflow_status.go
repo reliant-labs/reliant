@@ -14,6 +14,7 @@ import (
 
 	"github.com/reliant-labs/forge/pkg/orm"
 	"github.com/reliant-labs/forge/pkg/svcerr"
+	"github.com/reliant-labs/reliant/internal/workflow/runtime/activities/types"
 	"go.temporal.io/sdk/activity"
 
 	"github.com/reliant-labs/reliant/internal/analytics"
@@ -174,7 +175,10 @@ func (a *WorkflowStatusActivity) Execute(ctx context.Context, input WorkflowStat
 	// A worker built without a database cannot record a run's outcome: say so
 	// (Temporal retries the activity) rather than dereference a missing store.
 	if a.repo == nil || a.triggers == nil || a.runs == nil || a.workflows == nil || a.runEvents == nil {
-		return WorkflowStatusOutput{}, errors.New("workflow status: the run record store is not configured")
+		// Nothing here can record a source, so there is no digest of ours on
+		// a row to go stale: this is a worker with no store, whose started
+		// status has always failed and let the run go on.
+		return WorkflowStatusOutput{}, afterSource(ctx, input, "the run record store is not configured", errors.New("workflow status: the run record store is not configured"))
 	}
 	// How the run ended, judged before the status write it lands with.
 	input.resolved = a.resolveRunOutcome(ctx, input)
@@ -210,14 +214,29 @@ func (a *WorkflowStatusActivity) Execute(ctx context.Context, input WorkflowStat
 			// an unlimited, deadline-bounded retry). Reporting success over
 			// it is how a finished run's chat read as running (e2e story
 			// 05). Nothing below has run yet, so a retry repeats none of it.
-			return WorkflowStatusOutput{Success: false}, fmt.Errorf("record %s status of workflow %s: %w", input.Status, input.WorkflowID, err)
+			trackFailure := fmt.Errorf("record %s status of workflow %s: %w", input.Status, input.WorkflowID, err)
+			if carriesWorkflowSource(input) {
+				// The source is still recorded first: what must not
+				// outlive these definitions is the digest on the row.
+				if recordErr := a.recordWorkflowSource(ctx, input); recordErr != nil {
+					return WorkflowStatusOutput{Success: false}, recordErr
+				}
+				return WorkflowStatusOutput{Success: false}, afterSource(ctx, input, "the status row could not be written", trackFailure)
+			}
+			return WorkflowStatusOutput{Success: false}, trackFailure
 		}
 		// Log but don't fail - chat_update is more important for UI
 		logging.WarnContext(ctx, "[WorkflowStatus] Failed to track workflow", "error", err)
 	}
 
-	if input.Status == "started" && input.WorkflowSource != nil && trackErr == nil {
-		a.recordWorkflowSource(ctx, input)
+	// Recorded even when the status write above failed: the row may exist
+	// with an earlier digest on it (a retried or restarted start), and what
+	// must not outlive these definitions is that digest, not the status.
+	if carriesWorkflowSource(input) {
+		if err := a.recordWorkflowSource(ctx, input); err != nil {
+			// Nothing below has run yet, so a retry repeats none of it.
+			return WorkflowStatusOutput{Success: false}, err
+		}
 	}
 
 	// Preserve semantic failure in the launch receipt even when the separate
@@ -308,12 +327,12 @@ func (a *WorkflowStatusActivity) Execute(ctx context.Context, input WorkflowStat
 	// Marshal update data
 	updateDataJSON, err := json.Marshal(updateData)
 	if err != nil {
-		return WorkflowStatusOutput{Success: false}, fmt.Errorf("failed to marshal workflow status: %w", err)
+		return WorkflowStatusOutput{Success: false}, afterSource(ctx, input, "the status could not be encoded", fmt.Errorf("failed to marshal workflow status: %w", err))
 	}
 
 	// Write to chat_updates for per-chat websocket (all workflows)
 	if err := a.repo.CreateChatUpdate(ctx, input.ChatID, db.UpdateTypeWorkflowStatus, input.WorkflowID, string(updateDataJSON)); err != nil {
-		return WorkflowStatusOutput{Success: false}, fmt.Errorf("failed to create chat_update: %w", err)
+		return WorkflowStatusOutput{Success: false}, afterSource(ctx, input, "the chat update could not be written", fmt.Errorf("failed to create chat_update: %w", err))
 	}
 
 	// For child workflows starting, also emit a "thread" update for UI swim lanes
@@ -626,15 +645,136 @@ func (a *WorkflowStatusActivity) reviveThreadForNewRun(ctx context.Context, inpu
 // catalog pin governs every load), so a failure is logged and the run goes
 // on, and a store that cannot record it (a scenario's, a test's) records
 // nothing.
-func (a *WorkflowStatusActivity) recordWorkflowSource(ctx context.Context, input WorkflowStatusInput) {
+//
+// One failure is not let through: the row holds a closure digest that is not
+// the one now computed (or the new one is empty) and the write that would
+// replace it failed. The digest on the row is what an approval was bound to,
+// and the run is executing other definitions, so the old one must not stay.
+// It is cleared (a run with no digest is refused where one is needed); when
+// even that fails, or the row cannot be read to tell, the error is a
+// workflowSourceStaleError: retried, and when the retries run out the run
+// fails (workflow.go) rather than start.
+func (a *WorkflowStatusActivity) recordWorkflowSource(ctx context.Context, input WorkflowStatusInput) error {
 	recorder, ok := a.repo.(RunSourceRecorder)
 	if !ok {
-		return
+		return nil
 	}
-	if _, err := recorder.RecordRunWorkflowSource(ctx, input.WorkflowID, *input.WorkflowSource); err != nil {
-		logging.WarnContext(ctx, "[WorkflowStatus] could not record the run's workflow source; its loads still read the pinned catalog",
-			"workflow_id", input.WorkflowID, "catalog_pin", input.WorkflowSource.CatalogPin, "error", err)
+	src := *input.WorkflowSource
+	_, err := recorder.RecordRunWorkflowSource(ctx, input.WorkflowID, src)
+	if err == nil {
+		return nil
 	}
+	logging.WarnContext(ctx, "[WorkflowStatus] could not record the run's workflow source; its loads still read the pinned catalog",
+		"workflow_id", input.WorkflowID, "catalog_pin", src.CatalogPin, "error", err)
+
+	stale, staleErr := a.recordedDigestWouldBeStale(ctx, input.WorkflowID, src.Root.ClosureDigest)
+	if staleErr == nil && !stale {
+		return nil
+	}
+	src.Root.ClosureDigest = ""
+	if _, clearErr := recorder.RecordRunWorkflowSource(ctx, input.WorkflowID, src); clearErr != nil {
+		return &workflowSourceStaleError{cause: errors.Join(err, staleErr, clearErr)}
+	}
+	logging.WarnContext(ctx, "[WorkflowStatus] cleared the run's stale closure digest after its new workflow source could not be recorded",
+		"workflow_id", input.WorkflowID)
+	return nil
+}
+
+// recordedDigestWouldBeStale reports whether the closure digest on the run's
+// row is non-empty and not the one now computed (which may be empty). A run
+// with no row has none.
+func (a *WorkflowStatusActivity) recordedDigestWouldBeStale(ctx context.Context, workflowID, digest string) (bool, error) {
+	reader, ok := a.repo.(interface {
+		GetRunWorkflowSource(ctx context.Context, workflowID string) (*db.RunWorkflowSource, error)
+	})
+	if !ok {
+		return false, errors.New("the store cannot read the recorded source")
+	}
+	recorded, err := reader.GetRunWorkflowSource(ctx, workflowID)
+	if svcerr.IsNotFound(err) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	return recorded != nil && recorded.Root.ClosureDigest != "" && recorded.Root.ClosureDigest != digest, nil
+}
+
+// carriesWorkflowSource reports whether input is a "started" status that
+// records the run's workflow source.
+func carriesWorkflowSource(input WorkflowStatusInput) bool {
+	return input.Status == "started" && input.WorkflowSource != nil
+}
+
+// statusAfterSourceError is a failure of a "started" status that carries the
+// run's workflow source, past the point where the source was recorded, or on a
+// worker that has nothing to record it on. It says nothing about the digest on
+// the run's row, so the run is never ended for it however long it retried
+// (runtime.statusRanOutOfBudget).
+//
+// Its text is fixed and carries nothing of the failure: the activity wrapper
+// judges "the database did not answer" by an error's text, and holds and
+// retypes such an attempt as its own retryable DatabaseUnavailable, which is
+// the error the workflow reads as "the source never landed". The failure is
+// logged where it happens.
+type statusAfterSourceError struct {
+	// why is a fixed phrase naming where it failed, never the failure's own
+	// text.
+	why   string
+	retry bool
+}
+
+func (e *statusAfterSourceError) Error() string {
+	return "the workflow's started status could not be written: " + e.why
+}
+
+// RetryAfter retries on the status activity's own policy, for the attempts
+// every other started status has always had.
+func (e *statusAfterSourceError) RetryAfter() (time.Duration, bool) { return 0, e.retry }
+
+func (e *statusAfterSourceError) TemporalErrorType() string {
+	return types.WorkflowStatusAfterSourceErrType
+}
+
+// statusAfterSourceAttempts is how many attempts a failure after the source
+// was recorded gets: the three a started status always had, though its
+// delivery budget now allows many more for a source that did not land.
+const statusAfterSourceAttempts = 3
+
+// afterSource is err as a started status that carries the run's workflow
+// source reports it once the source is recorded: typed, so the workflow does
+// not read it as a source that never landed, and given up on after
+// statusAfterSourceAttempts. Any other status's error is returned as it was.
+func afterSource(ctx context.Context, input WorkflowStatusInput, why string, err error) error {
+	if !carriesWorkflowSource(input) {
+		return err
+	}
+	logging.WarnContext(ctx, "[WorkflowStatus] the started status failed after the run's workflow source was recorded",
+		"workflow_id", input.WorkflowID, "error", err)
+	attempt := int32(1)
+	if activity.IsActivity(ctx) {
+		attempt = activity.GetInfo(ctx).Attempt
+	}
+	return &statusAfterSourceError{why: why, retry: attempt < statusAfterSourceAttempts}
+}
+
+// workflowSourceStaleError is a run's workflow source that could not be
+// recorded while its row may still hold a digest of other definitions. It
+// retries on the step's own policy (a zero delay), and carries its Temporal
+// type to the workflow, which ends the run on it.
+type workflowSourceStaleError struct{ cause error }
+
+func (e *workflowSourceStaleError) Error() string {
+	return fmt.Sprintf("could not record the workflow's definition digest: %v", e.cause)
+}
+
+func (e *workflowSourceStaleError) Unwrap() error { return e.cause }
+
+// RetryAfter retries on the status activity's own policy.
+func (e *workflowSourceStaleError) RetryAfter() (time.Duration, bool) { return 0, true }
+
+func (e *workflowSourceStaleError) TemporalErrorType() string {
+	return types.WorkflowSourceStaleErrType
 }
 
 func (a *WorkflowStatusActivity) trackWorkflow(ctx context.Context, input WorkflowStatusInput) error {
