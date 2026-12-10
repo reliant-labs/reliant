@@ -112,6 +112,32 @@ type CredentialRequest struct {
 	ServerPlaced bool
 }
 
+type runFactsKey struct{}
+
+// RunFacts are the facts of a run a read-only check of its connections needs
+// and a call carries on its CallSite: whether nobody is attending it and
+// whether it speaks as a person (not an app's bot).
+type RunFacts struct {
+	Unattended   bool
+	ActingPerson bool
+}
+
+// WithRunFacts records a run's facts on ctx, for a credential source asked
+// which connections the run could use (CredentialSource has no call site to
+// carry them).
+func WithRunFacts(ctx context.Context, f RunFacts) context.Context {
+	return context.WithValue(ctx, runFactsKey{}, f)
+}
+
+// RunFactsFrom is what WithRunFacts recorded. A context that recorded none is
+// an unattended run speaking as no person: the answer that grants the least.
+func RunFactsFrom(ctx context.Context) RunFacts {
+	if f, ok := ctx.Value(runFactsKey{}).(RunFacts); ok {
+		return f
+	}
+	return RunFacts{Unattended: true}
+}
+
 // CredentialSource resolves a CredentialRequest for the run's owner.
 type CredentialSource interface {
 	Credential(ctx context.Context, req CredentialRequest) (Credential, error)

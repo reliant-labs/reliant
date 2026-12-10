@@ -1397,10 +1397,10 @@ func (g *Graph) newTrigger() (*trigger.Service, error) {
 		Gate:       g.FeatureGate(),
 		// The connections a workflow names for its agents are checked on
 		// enable by the rule a run's call applies.
-		NamedConnections: connections.NewResolver(connections.ResolverDeps{
+		NamedConnections: connections.NewResolver(withGrantChecks(connections.ResolverDeps{
 			Owners: connections.NewOwners(g.Database().ORM()), Runs: store.NewWorkflowExtStore(g.Database().ORM()),
 			Store: g.CredentialsConnectionvault(), Tokens: g.APIConnections().Tokens,
-		}),
+		}, g.Database())),
 	})
 }
 

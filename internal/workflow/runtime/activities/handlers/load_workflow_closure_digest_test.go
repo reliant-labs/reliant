@@ -146,7 +146,15 @@ func TestLoadWorkflowActivity_UnpinnedRootDigestsOnlyBuiltinChildren(t *testing.
 			}
 			return nil, nil
 		},
-		GetWorkflowDraftBySlugFunc: func(context.Context, string, string) (*db.WorkflowDraft, error) { return nil, nil },
+		GetWorkflowDraftBySlugFunc: func(_ context.Context, userID, slug string) (*db.WorkflowDraft, error) {
+			switch slug {
+			case "a":
+				return &db.WorkflowDraft{ID: "draft-a", UserID: userID, Slug: slug, Definition: withBuiltin}, nil
+			case "b":
+				return &db.WorkflowDraft{ID: "draft-b", UserID: userID, Slug: slug, Definition: withAccount}, nil
+			}
+			return nil, nil
+		},
 	}}
 	loads := NewLoadWorkflowActivity(store, &MockProjectWorktreeReader{})
 	digest := func(ref string) string {

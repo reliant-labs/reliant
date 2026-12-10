@@ -41,3 +41,34 @@ func TestCredentialPassesTheRunsAttendanceAndIdentityToTheResolver(t *testing.T)
 	assert.True(t, got[2].ActingPerson)
 	assert.Equal(t, connections.PlacementServer, got[2].Placement)
 }
+
+// A read-only check carries the run's facts the same way: those the caller
+// recorded on the context, else an unattended run's, which grants the least.
+func TestUsableChecksCarryTheRunsFactsToTheResolver(t *testing.T) {
+	var got []connections.CallSite
+	src := connauth.New(connauth.Deps{Resolver: &connauth.MockResolver{
+		UsableFunc: func(_ context.Context, call connections.CallSite, refs []connections.Ref) (map[connections.Ref]error, error) {
+			got = append(got, call)
+			out := map[connections.Ref]error{}
+			for _, ref := range refs {
+				out[ref] = nil
+			}
+			return out, nil
+		},
+	}})
+	named := map[string]string{"http": "conn_1"}
+	ctx := context.Background()
+	_, err := src.UsableConnections(ctx, "run", named)
+	require.NoError(t, err)
+	_, err = src.UsableConnections(httpaction.WithRunFacts(ctx, httpaction.RunFacts{ActingPerson: true}), "run", named)
+	require.NoError(t, err)
+	_, err = src.UsableConnections(httpaction.WithRunFacts(ctx, httpaction.RunFacts{Unattended: true, ActingPerson: true}), "run", named)
+	require.NoError(t, err)
+	require.Len(t, got, 3)
+	assert.True(t, got[0].Automation)
+	assert.False(t, got[0].ActingPerson, "a check that recorded no facts is an unattended run's")
+	assert.False(t, got[1].Automation)
+	assert.True(t, got[1].ActingPerson, "an attended person's run")
+	assert.True(t, got[2].Automation)
+	assert.True(t, got[2].ActingPerson)
+}

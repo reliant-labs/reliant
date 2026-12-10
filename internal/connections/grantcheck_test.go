@@ -739,3 +739,36 @@ func TestGrantRequestFiler_IsIdempotentAndWritesTheRequestedEvent(t *testing.T) 
 	attended := core.GrantPrincipal{Kind: core.GrantPrincipalAttendedAgent}
 	assert.Error(t, filer.File(ctx, conn.ID, attended, run, run), "the attended agent is never requested")
 }
+
+// With no attendance rule wired, no call is an attended agent's, however the
+// call site describes it.
+func TestGrantCheck_NoAttendanceJudgeRefusesTheAttendedAgent(t *testing.T) {
+	e, st := newAuditEnv(t)
+	conn := e.apiKeyConnection("alice", "", core.ConnectionAccessGrants, "key-canary-g30")
+	r := connections.NewResolver(connections.ResolverDeps{
+		Owners: connections.NewOwners(e.repo.ORM()), Runs: ormstore.NewWorkflowExtStore(e.repo.ORM()), Grants: e.grants(),
+		Drafts: ormstore.NewWorkflowDraftExtStore(e.repo.ORM()), Store: st, Tokens: connections.NewTokenSource(st, e.vault, e.providers, nil),
+	})
+	_, err := r.ForCall(context.Background(), site(e.newRun("alice"), false, true), connections.Ref{ConnectionID: conn.ID})
+	notGranted(t, err, "no attendance judge")
+}
+
+// An access mode this code does not know is refused, and a use of it leaves
+// its denied row.
+func TestGrantCheck_UnknownAccessModeLeavesADeniedRow(t *testing.T) {
+	e, st := newAuditEnv(t)
+	r := e.withFiler(st, &recordingFiler{})
+	conn := e.apiKeyConnection("alice", "", core.ConnectionAccessGrants, "key-canary-g31")
+	_, err := e.raw.Exec(`ALTER TABLE connections DROP CONSTRAINT connections_access_mode_check`)
+	require.NoError(t, err)
+	_, err = e.raw.Exec(`UPDATE connections SET access_mode = 'future' WHERE id = $1`, conn.ID)
+	require.NoError(t, err)
+	ref := connections.Ref{ConnectionID: conn.ID}
+
+	_, err = r.ForCall(context.Background(), site(e.newRun("alice"), false, true), ref)
+	notGranted(t, err, "unknown mode")
+	assert.Equal(t, 1, e.kindCount(conn.ID, core.ConnectionEventDenied))
+	_, err = r.Usable(context.Background(), site(e.newRun("alice"), false, true), []connections.Ref{ref})
+	require.NoError(t, err)
+	assert.Equal(t, 1, e.kindCount(conn.ID, core.ConnectionEventDenied), "a read-only check writes no row")
+}

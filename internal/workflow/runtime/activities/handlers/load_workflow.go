@@ -222,6 +222,14 @@ func (a *LoadWorkflowActivity) describeWorkflowSource(ctx context.Context, input
 	src.Root.ProjectID = wfCtx.projectID
 	src.Root.DraftID = a.accountDraftID(ctx, wfCtx, loaded)
 	src.Root.ClosureDigest, src.Root.ClosureReason = a.closureDigest(ctx, input, wfCtx, loaded)
+	if loaded.Source == workflowref.SourceUser && src.Root.DraftID == "" {
+		// A grant for an account workflow binds the saved workflow's id. One
+		// that cannot be pinned to the bytes just parsed (edited since,
+		// renamed, a failed read) is granted to nothing, and the run's record
+		// says so rather than leaving a digest that a later lookup by name
+		// could be matched to the wrong workflow.
+		src.Root.ClosureDigest, src.Root.ClosureReason = "", closureDraftUnpinned
+	}
 	if wfCtx.catalogPin == "" {
 		return src, nil
 	}
@@ -247,6 +255,10 @@ func (a *LoadWorkflowActivity) describeWorkflowSource(ctx context.Context, input
 // closureSourceUnavailable is the recorded reason of a run whose source could
 // not be described, or whose closure could not be read.
 const closureSourceUnavailable = "source_unavailable"
+
+// closureDraftUnpinned is the recorded reason of an account workflow whose
+// saved id could not be tied to the definition the run parsed.
+const closureDraftUnpinned = "draft_unpinned"
 
 // closureDigest is the digest of the root and every workflow it runs, or "" and
 // why when it cannot be computed (closuredigest.Compute says why, and it is

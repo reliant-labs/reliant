@@ -717,8 +717,14 @@ func (r *Resolver) lookup(ctx context.Context, a actor, ref Ref, quiet bool, gat
 		}
 		return nil, noConnection(connRef)
 	}
-	// A mode this code does not know is used by no one.
+	// A mode this code does not know is used by no one, and a use of it
+	// leaves its denied row.
 	if conn.AccessMode != core.ConnectionAccessOwner && conn.AccessMode != core.ConnectionAccessGrants {
+		if !quiet && gate != nil {
+			ev := gate.ev
+			ev.UserID = a.userID
+			auditDenied(ctx, r.store, conn.ID, ev, "", core.ConnectionReasonNotGranted)
+		}
 		return nil, notGrantedNoRun(conn)
 	}
 	if connRef.IntegrationID != "" && conn.IntegrationID != connRef.IntegrationID {

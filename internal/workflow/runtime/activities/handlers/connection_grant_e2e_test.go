@@ -338,7 +338,9 @@ func (e *grantE2E) builtinRun(chatID string) string {
 
 // reply is a message sent into chatID with credential cred, as the chat
 // handler records it: only a person's credential makes the chat attended
-// (chat.recordPersonTurn).
+// (chat.recordPersonTurn, which this applies as it does: auth.RequirePerson).
+// The real SendMessage handler is driven, with a session and with an access
+// token, by TestSendMessage_PersonTurn in internal/handlers/chat.
 func (e *grantE2E) reply(chatID string, cred auth.Credential) {
 	e.t.Helper()
 	ctx := auth.WithCredential(context.Background(), cred)
@@ -503,4 +505,39 @@ func TestConnectionGrantE2E_PinnedAndGrantedThroughTheRunner(t *testing.T) {
 	out = e.stepTo(chatID, runID2, two.ID, "https://a.example.com/first")
 	assert.True(t, out.GetIsError())
 	assert.Contains(t, out.GetContent(), "is not granted to workflow crm-sync")
+}
+
+// A saved workflow edited between a run's catalog pin and its root load is not
+// the workflow whose id a grant names: the record keeps no digest and says why,
+// so the run is refused whatever was granted.
+func TestConnectionGrantE2E_AnAccountWorkflowThatCannotBePinnedIsRefused(t *testing.T) {
+	e := newGrantE2E(t)
+	ctx := context.Background()
+	e.save("v1")
+	chatID := e.newChat(e.project, "", true)
+	first, rec, _ := e.start(chatID)
+	_ = first
+	require.NotEmpty(t, rec.Root.DraftID)
+	require.NoError(t, e.grants.CreateGrant(ctx, &core.ConnectionGrant{ConnectionID: e.conn.ID, Principal: e.principal(rec.Root.ClosureDigest), GrantedBy: "admin"}))
+	pin, err := e.repo.GetRunWorkflowSource(ctx, first)
+	require.NoError(t, err)
+
+	// The owner edits it, and a run that carries the older pin loads its root:
+	// the pinned bytes are no longer the saved workflow's.
+	e.save("v2")
+	out, err := e.loads.Execute(ctx, LoadWorkflowInput{ChatID: chatID, WorkflowName: e.slug, Root: true, CatalogPin: pin.CatalogPin})
+	require.NoError(t, err)
+	assert.Empty(t, out.WorkflowSource.Root.DraftID)
+	assert.Empty(t, out.WorkflowSource.Root.ClosureDigest, "no digest is left to be matched by name")
+	assert.Equal(t, "draft_unpinned", out.WorkflowSource.Root.ClosureReason)
+
+	runID := uuid.NewString()
+	_, err = e.statuses.Execute(ctx, WorkflowStatusInput{ChatID: chatID, WorkflowID: runID, WorkflowName: e.slug, Status: "started", Thread: runID, WorkflowSource: out.WorkflowSource})
+	require.NoError(t, err)
+	var wf reliantv1.Workflow
+	require.NoError(t, protojson.Unmarshal(out.WorkflowJSON, &wf))
+	got := e.step(chatID, runID, wf.GetNodes()[0])
+	assert.True(t, got.GetIsError())
+	assert.Contains(t, got.GetContent(), "could not be fingerprinted (draft_unpinned)")
+	assert.EqualValues(t, 0, e.hits.Load())
 }
