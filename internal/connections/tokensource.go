@@ -582,6 +582,8 @@ func mapStoreErr(err error) error {
 		return newError(CodeNotFound, "connection not found")
 	case errors.Is(err, core.ErrConnectionNameTaken):
 		return newError(CodeAlreadyExists, "a connection with that name already exists")
+	case errors.Is(err, core.ErrGrantsModeNeedsPastedKey):
+		return newError(CodeFailedPrecondition, "only an api_key or basic connection can be created with grants access")
 	case errors.Is(err, core.ErrConnectionPinnedNotDefault):
 		return newError(CodeFailedPrecondition, "a connection with allowed hosts is used only where a step names it")
 	case errors.Is(err, core.ErrGenerationConflict):
