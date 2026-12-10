@@ -160,7 +160,7 @@ export type ScenarioRpcHandlers =
   }
 
   // forge:section reliant.v1.ConnectionService
-  // forge:hash=81988ede27807b9d6d33437c661c816ee58b18a9764a742f6487df30f43eb3c4
+  // forge:hash=2e21e0767bda59655b5b7a17b0d065ed7a39b3ed9c95d6cab1b101566554eb1a
   & {
     "reliant.v1.ConnectionService/ListIntegrations"?: (req: import("@/gen/reliant/v1/connection_pb").ListIntegrationsRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/connection_pb").ListIntegrationsResponseSchema>>;
     "reliant.v1.ConnectionService/ListConnections"?: (req: import("@/gen/reliant/v1/connection_pb").ListConnectionsRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/connection_pb").ListConnectionsResponseSchema>>;
@@ -173,6 +173,14 @@ export type ScenarioRpcHandlers =
     "reliant.v1.ConnectionService/SetDefaultConnection"?: (req: import("@/gen/reliant/v1/connection_pb").SetDefaultConnectionRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/connection_pb").SetDefaultConnectionResponseSchema>>;
     "reliant.v1.ConnectionService/DeleteConnection"?: (req: import("@/gen/reliant/v1/connection_pb").DeleteConnectionRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/connection_pb").DeleteConnectionResponseSchema>>;
     "reliant.v1.ConnectionService/ListConnectionEvents"?: (req: import("@/gen/reliant/v1/connection_pb").ListConnectionEventsRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/connection_pb").ListConnectionEventsResponseSchema>>;
+    "reliant.v1.ConnectionService/ListConnectionGrants"?: (req: import("@/gen/reliant/v1/connection_pb").ListConnectionGrantsRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/connection_pb").ListConnectionGrantsResponseSchema>>;
+    "reliant.v1.ConnectionService/GrantConnection"?: (req: import("@/gen/reliant/v1/connection_pb").GrantConnectionRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/connection_pb").GrantConnectionResponseSchema>>;
+    "reliant.v1.ConnectionService/RevokeConnectionGrant"?: (req: import("@/gen/reliant/v1/connection_pb").RevokeConnectionGrantRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/connection_pb").RevokeConnectionGrantResponseSchema>>;
+    "reliant.v1.ConnectionService/SetAttendedAgentAccess"?: (req: import("@/gen/reliant/v1/connection_pb").SetAttendedAgentAccessRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/connection_pb").SetAttendedAgentAccessResponseSchema>>;
+    "reliant.v1.ConnectionService/RequestConnectionGrant"?: (req: import("@/gen/reliant/v1/connection_pb").RequestConnectionGrantRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/connection_pb").RequestConnectionGrantResponseSchema>>;
+    "reliant.v1.ConnectionService/ListConnectionGrantRequests"?: (req: import("@/gen/reliant/v1/connection_pb").ListConnectionGrantRequestsRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/connection_pb").ListConnectionGrantRequestsResponseSchema>>;
+    "reliant.v1.ConnectionService/DecideConnectionGrantRequest"?: (req: import("@/gen/reliant/v1/connection_pb").DecideConnectionGrantRequestRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/connection_pb").DecideConnectionGrantRequestResponseSchema>>;
+    "reliant.v1.ConnectionService/PreviewWorkflowDigest"?: (req: import("@/gen/reliant/v1/connection_pb").PreviewWorkflowDigestRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/connection_pb").PreviewWorkflowDigestResponseSchema>>;
   }
 
   // forge:section reliant.v1.ConnectorService

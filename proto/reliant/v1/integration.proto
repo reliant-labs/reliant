@@ -264,6 +264,12 @@ message ConnectionSpec {
   // google) instead of declaring auth of its own; the two are mutually
   // exclusive. Field numbers 1 and 6 are unused; do not reuse them.
   ConnectionUse use = 11;
+  // RequiresAllowedHosts makes every api_key or basic connection of this
+  // integration carry the list of hosts its credential may be sent to. It is
+  // meaningful only with allow_any_public_host: an integration whose requests
+  // can go to any public host must say which ones a saved credential may
+  // reach. Unset (false) leaves connections as before.
+  bool requires_allowed_hosts = 12;
 }
 
 // ConnectionUse names the integration whose connection holds the grant, and

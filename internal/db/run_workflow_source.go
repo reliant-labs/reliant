@@ -80,6 +80,10 @@ type RunRootDefinition struct {
 	Path string `json:"path,omitempty"`
 	// ContentHash is config.DefinitionHash of the definition's raw bytes.
 	ContentHash string `json:"content_hash,omitempty"`
+	// ClosureDigest is the digest of the root definition and every workflow
+	// it runs, resolved from the run's catalog pin. Empty when it was not
+	// computed, or cannot be (a sub-workflow chosen at run time).
+	ClosureDigest string `json:"closure_digest,omitempty"`
 }
 
 // RecordRunWorkflowSource stores where a run's definitions come from.

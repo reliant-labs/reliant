@@ -466,6 +466,7 @@ func connectionFromCore(c *core.Connection) (*Connection, error) {
 		Scopes: scopes, OauthClient: c.OAuthClient, AuthHeader: c.AuthHeader, Status: c.Status,
 		StatusReason: c.StatusReason, IsDefault: c.IsDefault, AccessExpiresAt: c.AccessExpiresAt,
 		Params: params, SenderID: c.SenderID,
+		AllowedHosts: c.AllowedHosts, AccessMode: c.AccessMode,
 	}, nil
 }
 
@@ -485,6 +486,7 @@ func connectionToCore(row *Connection) (*core.Connection, error) {
 		Params: params, Status: row.Status, StatusReason: row.StatusReason, IsDefault: row.IsDefault,
 		AccessExpiresAt: row.AccessExpiresAt, LastUsedAt: row.LastUsedAt,
 		CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt, DeletedAt: row.DeletedAt,
+		AllowedHosts: row.AllowedHosts, AccessMode: row.AccessMode,
 	}, nil
 }
 

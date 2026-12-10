@@ -603,6 +603,17 @@
           ],
           "description": "Probe asks the provider who a credential acts as. It labels a new OAuth connection (and is required for oauth2, whose dedupe key is the external id) and backs TestConnection for every kind."
         },
+        "requires_allowed_hosts": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "$ref": "#/$defs/FragmentRef"
+            }
+          ],
+          "description": "RequiresAllowedHosts makes every api_key or basic connection of this integration carry the list of hosts its credential may be sent to. It is meaningful only with allow_any_public_host: an integration whose requests can go to any public host must say which ones a saved credential may reach. Unset (false) leaves connections as before."
+        },
         "use": {
           "anyOf": [
             {

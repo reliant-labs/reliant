@@ -9,13 +9,15 @@ import type { GenEnum, GenFile, GenMessage, GenService } from "@bufbuild/protobu
 import { enumDesc, fileDesc, messageDesc, serviceDesc } from "@bufbuild/protobuf/codegenv2";
 import { file_buf_validate_validate } from "../../buf/validate/validate_pb";
 import { file_forge_v1_forge } from "../../forge/v1/forge_pb";
+import type { Timestamp } from "@bufbuild/protobuf/wkt";
+import { file_google_protobuf_timestamp } from "@bufbuild/protobuf/wkt";
 import type { Message } from "@bufbuild/protobuf";
 
 /**
  * Describes the file reliant/v1/connection.proto.
  */
 export const file_reliant_v1_connection: GenFile = /*@__PURE__*/
-  fileDesc("ChtyZWxpYW50L3YxL2Nvbm5lY3Rpb24ucHJvdG8SCnJlbGlhbnQudjEiogQKCkNvbm5lY3Rpb24SCgoCaWQYASABKAkSFgoOaW50ZWdyYXRpb25faWQYAiABKAkSMQoJYXV0aF9raW5kGAMgASgOMh4ucmVsaWFudC52MS5Db25uZWN0aW9uQXV0aEtpbmQSDAoEbmFtZRgEIAEoCRIVCg1hY2NvdW50X2xhYmVsGAUgASgJEhsKE2V4dGVybmFsX2FjY291bnRfaWQYBiABKAkSDgoGc2NvcGVzGAcgAygJEiwKBnN0YXR1cxgIIAEoDjIcLnJlbGlhbnQudjEuQ29ubmVjdGlvblN0YXR1cxIVCg1zdGF0dXNfcmVhc29uGAkgASgJEhIKCmlzX2RlZmF1bHQYCiABKAgSGQoRYWNjZXNzX2V4cGlyZXNfYXQYCyABKAkSFAoMbGFzdF91c2VkX2F0GAwgASgJEhIKCmNyZWF0ZWRfYXQYDSABKAkSEgoKdXBkYXRlZF9hdBgOIAEoCRIyCgZwYXJhbXMYDyADKAsyIi5yZWxpYW50LnYxLkNvbm5lY3Rpb24uUGFyYW1zRW50cnkSEQoJc2VuZGVyX2lkGBAgASgJEjMKCm93bmVyX2tpbmQYESABKA4yHy5yZWxpYW50LnYxLkNvbm5lY3Rpb25Pd25lcktpbmQSDgoGb3JnX2lkGBIgASgJGi0KC1BhcmFtc0VudHJ5EgsKA2tleRgBIAEoCRINCgV2YWx1ZRgCIAEoCToCOAEijwIKC0ludGVncmF0aW9uEgoKAmlkGAEgASgJEhQKDGRpc3BsYXlfbmFtZRgCIAEoCRIyCgdtZXRob2RzGAYgAygLMiEucmVsaWFudC52MS5JbnRlZ3JhdGlvbkF1dGhNZXRob2QSQQoRY29ubmVjdGlvbl9wYXJhbXMYByADKAsyJi5yZWxpYW50LnYxLkludGVncmF0aW9uQ29ubmVjdGlvblBhcmFtEjQKCm9yZ19wb2xpY3kYCCABKAsyIC5yZWxpYW50LnYxLkludGVncmF0aW9uT3JnUG9saWN5EhgKEGNvbm5lY3RzX3Rocm91Z2gYCSABKAkSFwoPcmVxdWlyZWRfc2NvcGVzGAogAygJIlEKFEludGVncmF0aW9uT3JnUG9saWN5Eg8KB2FsbG93ZWQYASABKAgSEAoIZW5mb3JjZWQYAiABKAgSFgoOcG9saWN5X3ZlcnNpb24YAyABKAMi8gEKFUludGVncmF0aW9uQXV0aE1ldGhvZBIsCgRraW5kGAEgASgOMh4ucmVsaWFudC52MS5Db25uZWN0aW9uQXV0aEtpbmQSEQoJYXZhaWxhYmxlGAIgASgIEhoKEnVuYXZhaWxhYmxlX3JlYXNvbhgDIAEoCRJICgxmaWVsZF9sYWJlbHMYBCADKAsyMi5yZWxpYW50LnYxLkludGVncmF0aW9uQXV0aE1ldGhvZC5GaWVsZExhYmVsc0VudHJ5GjIKEEZpZWxkTGFiZWxzRW50cnkSCwoDa2V5GAEgASgJEg0KBXZhbHVlGAIgASgJOgI4ASKPAQoaSW50ZWdyYXRpb25Db25uZWN0aW9uUGFyYW0SDAoEbmFtZRgBIAEoCRIUCgxkaXNwbGF5X25hbWUYAiABKAkSEwoLZGVzY3JpcHRpb24YAyABKAkSDwoHcGF0dGVybhgEIAEoCRIVCg1kZWZhdWx0X3ZhbHVlGAUgASgJEhAKCHJlcXVpcmVkGAYgASgIIjkKF0xpc3RJbnRlZ3JhdGlvbnNSZXF1ZXN0EhMKBm9yZ19pZBgBIAEoCUgAiAEBQgkKB19vcmdfaWQiSQoYTGlzdEludGVncmF0aW9uc1Jlc3BvbnNlEi0KDGludGVncmF0aW9ucxgBIAMoCzIXLnJlbGlhbnQudjEuSW50ZWdyYXRpb24iaAoWTGlzdENvbm5lY3Rpb25zUmVxdWVzdBIbCg5pbnRlZ3JhdGlvbl9pZBgBIAEoCUgAiAEBEhMKBm9yZ19pZBgCIAEoCUgBiAEBQhEKD19pbnRlZ3JhdGlvbl9pZEIJCgdfb3JnX2lkIkYKF0xpc3RDb25uZWN0aW9uc1Jlc3BvbnNlEisKC2Nvbm5lY3Rpb25zGAEgAygLMhYucmVsaWFudC52MS5Db25uZWN0aW9uIk4KFEdldENvbm5lY3Rpb25SZXF1ZXN0EgoKAmlkGAEgASgJEhkKDG93bmVyX29yZ19pZBgCIAEoCUgAiAEBQg8KDV9vd25lcl9vcmdfaWQiQwoVR2V0Q29ubmVjdGlvblJlc3BvbnNlEioKCmNvbm5lY3Rpb24YASABKAsyFi5yZWxpYW50LnYxLkNvbm5lY3Rpb24ikgMKHUNyZWF0ZUFwaUtleUNvbm5lY3Rpb25SZXF1ZXN0EhYKDmludGVncmF0aW9uX2lkGAEgASgJEgwKBG5hbWUYAiABKAkSLgoEa2luZBgDIAEoDjIgLnJlbGlhbnQudjEuQXBpS2V5Q29ubmVjdGlvbktpbmQSSgoGZmllbGRzGAQgAygLMjUucmVsaWFudC52MS5DcmVhdGVBcGlLZXlDb25uZWN0aW9uUmVxdWVzdC5GaWVsZHNFbnRyeUIDgAEBEkUKBnBhcmFtcxgFIAMoCzI1LnJlbGlhbnQudjEuQ3JlYXRlQXBpS2V5Q29ubmVjdGlvblJlcXVlc3QuUGFyYW1zRW50cnkSGQoMb3duZXJfb3JnX2lkGAYgASgJSACIAQEaLQoLRmllbGRzRW50cnkSCwoDa2V5GAEgASgJEg0KBXZhbHVlGAIgASgJOgI4ARotCgtQYXJhbXNFbnRyeRILCgNrZXkYASABKAkSDQoFdmFsdWUYAiABKAk6AjgBQg8KDV9vd25lcl9vcmdfaWQiTAoeQ3JlYXRlQXBpS2V5Q29ubmVjdGlvblJlc3BvbnNlEioKCmNvbm5lY3Rpb24YASABKAsyFi5yZWxpYW50LnYxLkNvbm5lY3Rpb24imAIKEVN0YXJ0T0F1dGhSZXF1ZXN0EhYKDmludGVncmF0aW9uX2lkGAEgASgJEgwKBG5hbWUYAiABKAkSFAoMcmVjb25uZWN0X2lkGAMgASgJEhYKDnJlZGlyZWN0X2FmdGVyGAQgASgJEjkKBnBhcmFtcxgFIAMoCzIpLnJlbGlhbnQudjEuU3RhcnRPQXV0aFJlcXVlc3QuUGFyYW1zRW50cnkSGQoRbG9vcGJhY2tfcmVkaXJlY3QYBiABKAkSGQoMb3duZXJfb3JnX2lkGAcgASgJSACIAQEaLQoLUGFyYW1zRW50cnkSCwoDa2V5GAEgASgJEg0KBXZhbHVlGAIgASgJOgI4AUIPCg1fb3duZXJfb3JnX2lkIisKElN0YXJ0T0F1dGhSZXNwb25zZRIVCg1hdXRob3JpemVfdXJsGAEgASgJIj0KFENvbXBsZXRlT0F1dGhSZXF1ZXN0EhIKBXN0YXRlGAEgASgJQgOAAQESEQoEY29kZRgCIAEoCUIDgAEBIlsKFUNvbXBsZXRlT0F1dGhSZXNwb25zZRIqCgpjb25uZWN0aW9uGAEgASgLMhYucmVsaWFudC52MS5Db25uZWN0aW9uEhYKDnJlZGlyZWN0X2FmdGVyGAIgASgJIk8KFVRlc3RDb25uZWN0aW9uUmVxdWVzdBIKCgJpZBgBIAEoCRIZCgxvd25lcl9vcmdfaWQYAiABKAlIAIgBAUIPCg1fb3duZXJfb3JnX2lkImAKFlRlc3RDb25uZWN0aW9uUmVzcG9uc2USCgoCb2sYASABKAgSDgoGcHJvYmVkGAIgASgIEhUKDWFjY291bnRfbGFiZWwYAyABKAkSEwoLZXJyb3JfY2xhc3MYBCABKAkiXwoXUmVuYW1lQ29ubmVjdGlvblJlcXVlc3QSCgoCaWQYASABKAkSDAoEbmFtZRgCIAEoCRIZCgxvd25lcl9vcmdfaWQYAyABKAlIAIgBAUIPCg1fb3duZXJfb3JnX2lkIkYKGFJlbmFtZUNvbm5lY3Rpb25SZXNwb25zZRIqCgpjb25uZWN0aW9uGAEgASgLMhYucmVsaWFudC52MS5Db25uZWN0aW9uIlUKG1NldERlZmF1bHRDb25uZWN0aW9uUmVxdWVzdBIKCgJpZBgBIAEoCRIZCgxvd25lcl9vcmdfaWQYAiABKAlIAIgBAUIPCg1fb3duZXJfb3JnX2lkIkoKHFNldERlZmF1bHRDb25uZWN0aW9uUmVzcG9uc2USKgoKY29ubmVjdGlvbhgBIAEoCzIWLnJlbGlhbnQudjEuQ29ubmVjdGlvbiJRChdEZWxldGVDb25uZWN0aW9uUmVxdWVzdBIKCgJpZBgBIAEoCRIZCgxvd25lcl9vcmdfaWQYAiABKAlIAIgBAUIPCg1fb3duZXJfb3JnX2lkIhoKGERlbGV0ZUNvbm5lY3Rpb25SZXNwb25zZSKlAQoPQ29ubmVjdGlvbkV2ZW50EgoKAmlkGAEgASgDEhUKDWNvbm5lY3Rpb25faWQYAiABKAkSDAoEa2luZBgDIAEoCRIOCgZydW5faWQYBCABKAkSDwoHbm9kZV9pZBgFIAEoCRIUCgx0b29sX2NhbGxfaWQYBiABKAkSDQoFYWN0b3IYByABKAkSCgoCYXQYCCABKAkSDwoHdXNlcl9pZBgJIAEoCSKSAQobTGlzdENvbm5lY3Rpb25FdmVudHNSZXF1ZXN0EhIKAmlkGAEgASgJQga6SAPIAQESDQoFbGltaXQYAiABKAUSFgoJYmVmb3JlX2lkGAMgASgDSACIAQESGQoMb3duZXJfb3JnX2lkGAQgASgJSAGIAQFCDAoKX2JlZm9yZV9pZEIPCg1fb3duZXJfb3JnX2lkIksKHExpc3RDb25uZWN0aW9uRXZlbnRzUmVzcG9uc2USKwoGZXZlbnRzGAEgAygLMhsucmVsaWFudC52MS5Db25uZWN0aW9uRXZlbnQq4AEKEkNvbm5lY3Rpb25BdXRoS2luZBIkCiBDT05ORUNUSU9OX0FVVEhfS0lORF9VTlNQRUNJRklFRBAAEh8KG0NPTk5FQ1RJT05fQVVUSF9LSU5EX09BVVRIMhABEiAKHENPTk5FQ1RJT05fQVVUSF9LSU5EX0FQSV9LRVkQAxIeChpDT05ORUNUSU9OX0FVVEhfS0lORF9CQVNJQxAEEh0KGUNPTk5FQ1RJT05fQVVUSF9LSU5EX05PTkUQBRIiCh5DT05ORUNUSU9OX0FVVEhfS0lORF9ERUxFR0FURUQQBiqWAQoQQ29ubmVjdGlvblN0YXR1cxIhCh1DT05ORUNUSU9OX1NUQVRVU19VTlNQRUNJRklFRBAAEhwKGENPTk5FQ1RJT05fU1RBVFVTX0FDVElWRRABEiIKHkNPTk5FQ1RJT05fU1RBVFVTX05FRURTX1JFQVVUSBACEh0KGUNPTk5FQ1RJT05fU1RBVFVTX1JFVk9LRUQQAyp7ChNDb25uZWN0aW9uT3duZXJLaW5kEiUKIUNPTk5FQ1RJT05fT1dORVJfS0lORF9VTlNQRUNJRklFRBAAEh4KGkNPTk5FQ1RJT05fT1dORVJfS0lORF9VU0VSEAESHQoZQ09OTkVDVElPTl9PV05FUl9LSU5EX09SRxACKocBChRBcGlLZXlDb25uZWN0aW9uS2luZBInCiNBUElfS0VZX0NPTk5FQ1RJT05fS0lORF9VTlNQRUNJRklFRBAAEiMKH0FQSV9LRVlfQ09OTkVDVElPTl9LSU5EX0FQSV9LRVkQARIhCh1BUElfS0VZX0NPTk5FQ1RJT05fS0lORF9CQVNJQxACMvwMChFDb25uZWN0aW9uU2VydmljZRJiChBMaXN0SW50ZWdyYXRpb25zEiMucmVsaWFudC52MS5MaXN0SW50ZWdyYXRpb25zUmVxdWVzdBokLnJlbGlhbnQudjEuTGlzdEludGVncmF0aW9uc1Jlc3BvbnNlIgOQAgESXwoPTGlzdENvbm5lY3Rpb25zEiIucmVsaWFudC52MS5MaXN0Q29ubmVjdGlvbnNSZXF1ZXN0GiMucmVsaWFudC52MS5MaXN0Q29ubmVjdGlvbnNSZXNwb25zZSIDkAIBElkKDUdldENvbm5lY3Rpb24SIC5yZWxpYW50LnYxLkdldENvbm5lY3Rpb25SZXF1ZXN0GiEucmVsaWFudC52MS5HZXRDb25uZWN0aW9uUmVzcG9uc2UiA5ACARLPAQoWQ3JlYXRlQXBpS2V5Q29ubmVjdGlvbhIpLnJlbGlhbnQudjEuQ3JlYXRlQXBpS2V5Q29ubmVjdGlvblJlcXVlc3QaKi5yZWxpYW50LnYxLkNyZWF0ZUFwaUtleUNvbm5lY3Rpb25SZXNwb25zZSJeorsYWjpYCgZjcmVhdGUSPgoKY29ubmVjdGlvbhIWcmVzcG9uc2UuY29ubmVjdGlvbi5pZBoYcmVzcG9uc2UuY29ubmVjdGlvbi5uYW1lKg5pbnRlZ3JhdGlvbl9pZBKsAQoKU3RhcnRPQXV0aBIdLnJlbGlhbnQudjEuU3RhcnRPQXV0aFJlcXVlc3QaHi5yZWxpYW50LnYxLlN0YXJ0T0F1dGhSZXNwb25zZSJforsYWzpZOldPQXV0aCBoYW5kc2hha2UgaW4gZmxpZ2h0OiBub3RoaW5nIGlzIHN0b3JlZCB1bnRpbCBDb21wbGV0ZU9BdXRoIHJlY29yZHMgdGhlIGNvbm5lY3Rpb24SyQEKDUNvbXBsZXRlT0F1dGgSIC5yZWxpYW50LnYxLkNvbXBsZXRlT0F1dGhSZXF1ZXN0GiEucmVsaWFudC52MS5Db21wbGV0ZU9BdXRoUmVzcG9uc2Uic6K7GG86bQoHY29ubmVjdBI+Cgpjb25uZWN0aW9uEhZyZXNwb25zZS5jb25uZWN0aW9uLmlkGhhyZXNwb25zZS5jb25uZWN0aW9uLm5hbWUqInJlc3BvbnNlLmNvbm5lY3Rpb24uaW50ZWdyYXRpb25faWQSzwEKDlRlc3RDb25uZWN0aW9uEiEucmVsaWFudC52MS5UZXN0Q29ubmVjdGlvblJlcXVlc3QaIi5yZWxpYW50LnYxLlRlc3RDb25uZWN0aW9uUmVzcG9uc2UidqK7GHI6cDpucHJvYmVzIHRoZSBsaXZlIGNyZWRlbnRpYWw7IHJlZnJlc2hpbmcgdGhlIGFjY291bnQgbGFiZWwgaXQgZGV0ZWN0cyBpcyBib29ra2VlcGluZywgbm90IGEgY2hhbmdlIGEgcGVyc29uIG1hZGUShQEKEFJlbmFtZUNvbm5lY3Rpb24SIy5yZWxpYW50LnYxLlJlbmFtZUNvbm5lY3Rpb25SZXF1ZXN0GiQucmVsaWFudC52MS5SZW5hbWVDb25uZWN0aW9uUmVzcG9uc2UiJqK7GCI6IAoGcmVuYW1lEhYKCmNvbm5lY3Rpb24SAmlkGgRuYW1lEs4BChRTZXREZWZhdWx0Q29ubmVjdGlvbhInLnJlbGlhbnQudjEuU2V0RGVmYXVsdENvbm5lY3Rpb25SZXF1ZXN0GigucmVsaWFudC52MS5TZXREZWZhdWx0Q29ubmVjdGlvblJlc3BvbnNlImOiuxhfOl0KC3NldF9kZWZhdWx0EioKCmNvbm5lY3Rpb24SAmlkGhhyZXNwb25zZS5jb25uZWN0aW9uLm5hbWUqInJlc3BvbnNlLmNvbm5lY3Rpb24uaW50ZWdyYXRpb25faWQSXwoQRGVsZXRlQ29ubmVjdGlvbhIjLnJlbGlhbnQudjEuRGVsZXRlQ29ubmVjdGlvblJlcXVlc3QaJC5yZWxpYW50LnYxLkRlbGV0ZUNvbm5lY3Rpb25SZXNwb25zZSIAEm4KFExpc3RDb25uZWN0aW9uRXZlbnRzEicucmVsaWFudC52MS5MaXN0Q29ubmVjdGlvbkV2ZW50c1JlcXVlc3QaKC5yZWxpYW50LnYxLkxpc3RDb25uZWN0aW9uRXZlbnRzUmVzcG9uc2UiA5ACAUI6WjhnaXRodWIuY29tL3JlbGlhbnQtbGFicy9yZWxpYW50L2dlbi9yZWxpYW50L3YxO3JlbGlhbnR2MWIGcHJvdG8z", [file_buf_validate_validate, file_forge_v1_forge]);
+  fileDesc("ChtyZWxpYW50L3YxL2Nvbm5lY3Rpb24ucHJvdG8SCnJlbGlhbnQudjEi8AQKCkNvbm5lY3Rpb24SCgoCaWQYASABKAkSFgoOaW50ZWdyYXRpb25faWQYAiABKAkSMQoJYXV0aF9raW5kGAMgASgOMh4ucmVsaWFudC52MS5Db25uZWN0aW9uQXV0aEtpbmQSDAoEbmFtZRgEIAEoCRIVCg1hY2NvdW50X2xhYmVsGAUgASgJEhsKE2V4dGVybmFsX2FjY291bnRfaWQYBiABKAkSDgoGc2NvcGVzGAcgAygJEiwKBnN0YXR1cxgIIAEoDjIcLnJlbGlhbnQudjEuQ29ubmVjdGlvblN0YXR1cxIVCg1zdGF0dXNfcmVhc29uGAkgASgJEhIKCmlzX2RlZmF1bHQYCiABKAgSGQoRYWNjZXNzX2V4cGlyZXNfYXQYCyABKAkSFAoMbGFzdF91c2VkX2F0GAwgASgJEhIKCmNyZWF0ZWRfYXQYDSABKAkSEgoKdXBkYXRlZF9hdBgOIAEoCRIyCgZwYXJhbXMYDyADKAsyIi5yZWxpYW50LnYxLkNvbm5lY3Rpb24uUGFyYW1zRW50cnkSEQoJc2VuZGVyX2lkGBAgASgJEjMKCm93bmVyX2tpbmQYESABKA4yHy5yZWxpYW50LnYxLkNvbm5lY3Rpb25Pd25lcktpbmQSDgoGb3JnX2lkGBIgASgJEhUKDWFsbG93ZWRfaG9zdHMYEyADKAkSNQoLYWNjZXNzX21vZGUYFCABKA4yIC5yZWxpYW50LnYxLkNvbm5lY3Rpb25BY2Nlc3NNb2RlGi0KC1BhcmFtc0VudHJ5EgsKA2tleRgBIAEoCRINCgV2YWx1ZRgCIAEoCToCOAEipwEKEVdvcmtmbG93UHJpbmNpcGFsEioKBnNvdXJjZRgBIAEoDjIaLnJlbGlhbnQudjEuV29ya2Zsb3dTb3VyY2USEwoLd29ya2Zsb3dfaWQYAiABKAkSEgoKcHJvamVjdF9pZBgDIAEoCRIMCgRwYXRoGAQgASgJEhkKEWRlZmluaXRpb25fZGlnZXN0GAUgASgJEhQKDGRpc3BsYXlfbmFtZRgGIAEoCSIYChZBdHRlbmRlZEFnZW50UHJpbmNpcGFsIuICCg9Db25uZWN0aW9uR3JhbnQSCgoCaWQYASABKAkSFQoNY29ubmVjdGlvbl9pZBgCIAEoCRIxCgh3b3JrZmxvdxgDIAEoCzIdLnJlbGlhbnQudjEuV29ya2Zsb3dQcmluY2lwYWxIABI8Cg5hdHRlbmRlZF9hZ2VudBgEIAEoCzIiLnJlbGlhbnQudjEuQXR0ZW5kZWRBZ2VudFByaW5jaXBhbEgAEhIKCmdyYW50ZWRfYnkYBSABKAkSLgoKY3JlYXRlZF9hdBgGIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASMwoKcmV2b2tlZF9hdBgHIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXBIAYgBARISCgpyZXF1ZXN0X2lkGAggASgJEhIKCnJldm9rZWRfYnkYCSABKAlCCwoJcHJpbmNpcGFsQg0KC19yZXZva2VkX2F0ItQCChZDb25uZWN0aW9uR3JhbnRSZXF1ZXN0EgoKAmlkGAEgASgJEhUKDWNvbm5lY3Rpb25faWQYAiABKAkSLwoId29ya2Zsb3cYAyABKAsyHS5yZWxpYW50LnYxLldvcmtmbG93UHJpbmNpcGFsEhQKDHJlcXVlc3RlZF9ieRgEIAEoCRIOCgZydW5faWQYBSABKAkSOAoGc3RhdHVzGAYgASgOMigucmVsaWFudC52MS5Db25uZWN0aW9uR3JhbnRSZXF1ZXN0U3RhdHVzEhIKCmRlY2lkZWRfYnkYByABKAkSMwoKZGVjaWRlZF9hdBgIIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXBIAIgBARIuCgpjcmVhdGVkX2F0GAkgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcEINCgtfZGVjaWRlZF9hdCKvAgoLSW50ZWdyYXRpb24SCgoCaWQYASABKAkSFAoMZGlzcGxheV9uYW1lGAIgASgJEjIKB21ldGhvZHMYBiADKAsyIS5yZWxpYW50LnYxLkludGVncmF0aW9uQXV0aE1ldGhvZBJBChFjb25uZWN0aW9uX3BhcmFtcxgHIAMoCzImLnJlbGlhbnQudjEuSW50ZWdyYXRpb25Db25uZWN0aW9uUGFyYW0SNAoKb3JnX3BvbGljeRgIIAEoCzIgLnJlbGlhbnQudjEuSW50ZWdyYXRpb25PcmdQb2xpY3kSGAoQY29ubmVjdHNfdGhyb3VnaBgJIAEoCRIXCg9yZXF1aXJlZF9zY29wZXMYCiADKAkSHgoWcmVxdWlyZXNfYWxsb3dlZF9ob3N0cxgLIAEoCCJRChRJbnRlZ3JhdGlvbk9yZ1BvbGljeRIPCgdhbGxvd2VkGAEgASgIEhAKCGVuZm9yY2VkGAIgASgIEhYKDnBvbGljeV92ZXJzaW9uGAMgASgDIvIBChVJbnRlZ3JhdGlvbkF1dGhNZXRob2QSLAoEa2luZBgBIAEoDjIeLnJlbGlhbnQudjEuQ29ubmVjdGlvbkF1dGhLaW5kEhEKCWF2YWlsYWJsZRgCIAEoCBIaChJ1bmF2YWlsYWJsZV9yZWFzb24YAyABKAkSSAoMZmllbGRfbGFiZWxzGAQgAygLMjIucmVsaWFudC52MS5JbnRlZ3JhdGlvbkF1dGhNZXRob2QuRmllbGRMYWJlbHNFbnRyeRoyChBGaWVsZExhYmVsc0VudHJ5EgsKA2tleRgBIAEoCRINCgV2YWx1ZRgCIAEoCToCOAEijwEKGkludGVncmF0aW9uQ29ubmVjdGlvblBhcmFtEgwKBG5hbWUYASABKAkSFAoMZGlzcGxheV9uYW1lGAIgASgJEhMKC2Rlc2NyaXB0aW9uGAMgASgJEg8KB3BhdHRlcm4YBCABKAkSFQoNZGVmYXVsdF92YWx1ZRgFIAEoCRIQCghyZXF1aXJlZBgGIAEoCCI5ChdMaXN0SW50ZWdyYXRpb25zUmVxdWVzdBITCgZvcmdfaWQYASABKAlIAIgBAUIJCgdfb3JnX2lkIkkKGExpc3RJbnRlZ3JhdGlvbnNSZXNwb25zZRItCgxpbnRlZ3JhdGlvbnMYASADKAsyFy5yZWxpYW50LnYxLkludGVncmF0aW9uImgKFkxpc3RDb25uZWN0aW9uc1JlcXVlc3QSGwoOaW50ZWdyYXRpb25faWQYASABKAlIAIgBARITCgZvcmdfaWQYAiABKAlIAYgBAUIRCg9faW50ZWdyYXRpb25faWRCCQoHX29yZ19pZCJGChdMaXN0Q29ubmVjdGlvbnNSZXNwb25zZRIrCgtjb25uZWN0aW9ucxgBIAMoCzIWLnJlbGlhbnQudjEuQ29ubmVjdGlvbiJOChRHZXRDb25uZWN0aW9uUmVxdWVzdBIKCgJpZBgBIAEoCRIZCgxvd25lcl9vcmdfaWQYAiABKAlIAIgBAUIPCg1fb3duZXJfb3JnX2lkIkMKFUdldENvbm5lY3Rpb25SZXNwb25zZRIqCgpjb25uZWN0aW9uGAEgASgLMhYucmVsaWFudC52MS5Db25uZWN0aW9uIqkDCh1DcmVhdGVBcGlLZXlDb25uZWN0aW9uUmVxdWVzdBIWCg5pbnRlZ3JhdGlvbl9pZBgBIAEoCRIMCgRuYW1lGAIgASgJEi4KBGtpbmQYAyABKA4yIC5yZWxpYW50LnYxLkFwaUtleUNvbm5lY3Rpb25LaW5kEkoKBmZpZWxkcxgEIAMoCzI1LnJlbGlhbnQudjEuQ3JlYXRlQXBpS2V5Q29ubmVjdGlvblJlcXVlc3QuRmllbGRzRW50cnlCA4ABARJFCgZwYXJhbXMYBSADKAsyNS5yZWxpYW50LnYxLkNyZWF0ZUFwaUtleUNvbm5lY3Rpb25SZXF1ZXN0LlBhcmFtc0VudHJ5EhkKDG93bmVyX29yZ19pZBgGIAEoCUgAiAEBEhUKDWFsbG93ZWRfaG9zdHMYByADKAkaLQoLRmllbGRzRW50cnkSCwoDa2V5GAEgASgJEg0KBXZhbHVlGAIgASgJOgI4ARotCgtQYXJhbXNFbnRyeRILCgNrZXkYASABKAkSDQoFdmFsdWUYAiABKAk6AjgBQg8KDV9vd25lcl9vcmdfaWQiTAoeQ3JlYXRlQXBpS2V5Q29ubmVjdGlvblJlc3BvbnNlEioKCmNvbm5lY3Rpb24YASABKAsyFi5yZWxpYW50LnYxLkNvbm5lY3Rpb24imAIKEVN0YXJ0T0F1dGhSZXF1ZXN0EhYKDmludGVncmF0aW9uX2lkGAEgASgJEgwKBG5hbWUYAiABKAkSFAoMcmVjb25uZWN0X2lkGAMgASgJEhYKDnJlZGlyZWN0X2FmdGVyGAQgASgJEjkKBnBhcmFtcxgFIAMoCzIpLnJlbGlhbnQudjEuU3RhcnRPQXV0aFJlcXVlc3QuUGFyYW1zRW50cnkSGQoRbG9vcGJhY2tfcmVkaXJlY3QYBiABKAkSGQoMb3duZXJfb3JnX2lkGAcgASgJSACIAQEaLQoLUGFyYW1zRW50cnkSCwoDa2V5GAEgASgJEg0KBXZhbHVlGAIgASgJOgI4AUIPCg1fb3duZXJfb3JnX2lkIisKElN0YXJ0T0F1dGhSZXNwb25zZRIVCg1hdXRob3JpemVfdXJsGAEgASgJIj0KFENvbXBsZXRlT0F1dGhSZXF1ZXN0EhIKBXN0YXRlGAEgASgJQgOAAQESEQoEY29kZRgCIAEoCUIDgAEBIlsKFUNvbXBsZXRlT0F1dGhSZXNwb25zZRIqCgpjb25uZWN0aW9uGAEgASgLMhYucmVsaWFudC52MS5Db25uZWN0aW9uEhYKDnJlZGlyZWN0X2FmdGVyGAIgASgJIk8KFVRlc3RDb25uZWN0aW9uUmVxdWVzdBIKCgJpZBgBIAEoCRIZCgxvd25lcl9vcmdfaWQYAiABKAlIAIgBAUIPCg1fb3duZXJfb3JnX2lkImAKFlRlc3RDb25uZWN0aW9uUmVzcG9uc2USCgoCb2sYASABKAgSDgoGcHJvYmVkGAIgASgIEhUKDWFjY291bnRfbGFiZWwYAyABKAkSEwoLZXJyb3JfY2xhc3MYBCABKAkiXwoXUmVuYW1lQ29ubmVjdGlvblJlcXVlc3QSCgoCaWQYASABKAkSDAoEbmFtZRgCIAEoCRIZCgxvd25lcl9vcmdfaWQYAyABKAlIAIgBAUIPCg1fb3duZXJfb3JnX2lkIkYKGFJlbmFtZUNvbm5lY3Rpb25SZXNwb25zZRIqCgpjb25uZWN0aW9uGAEgASgLMhYucmVsaWFudC52MS5Db25uZWN0aW9uIlUKG1NldERlZmF1bHRDb25uZWN0aW9uUmVxdWVzdBIKCgJpZBgBIAEoCRIZCgxvd25lcl9vcmdfaWQYAiABKAlIAIgBAUIPCg1fb3duZXJfb3JnX2lkIkoKHFNldERlZmF1bHRDb25uZWN0aW9uUmVzcG9uc2USKgoKY29ubmVjdGlvbhgBIAEoCzIWLnJlbGlhbnQudjEuQ29ubmVjdGlvbiJRChdEZWxldGVDb25uZWN0aW9uUmVxdWVzdBIKCgJpZBgBIAEoCRIZCgxvd25lcl9vcmdfaWQYAiABKAlIAIgBAUIPCg1fb3duZXJfb3JnX2lkIhoKGERlbGV0ZUNvbm5lY3Rpb25SZXNwb25zZSK9AgoPQ29ubmVjdGlvbkV2ZW50EgoKAmlkGAEgASgDEhUKDWNvbm5lY3Rpb25faWQYAiABKAkSDAoEa2luZBgDIAEoCRIOCgZydW5faWQYBCABKAkSDwoHbm9kZV9pZBgFIAEoCRIUCgx0b29sX2NhbGxfaWQYBiABKAkSDQoFYWN0b3IYByABKAkSCgoCYXQYCCABKAkSDwoHdXNlcl9pZBgJIAEoCRIMCgRob3N0GAogASgJEg4KBm1ldGhvZBgLIAEoCRITCgtodHRwX3N0YXR1cxgMIAEoBRIPCgdvdXRjb21lGA0gASgJEhAKCGdyYW50X2lkGA4gASgJEjAKCXByaW5jaXBhbBgPIAEoCzIdLnJlbGlhbnQudjEuV29ya2Zsb3dQcmluY2lwYWwSDgoGcmVhc29uGBAgASgJIqMCChtMaXN0Q29ubmVjdGlvbkV2ZW50c1JlcXVlc3QSEgoCaWQYASABKAlCBrpIA8gBARINCgVsaW1pdBgCIAEoBRIWCgliZWZvcmVfaWQYAyABKANIAIgBARIZCgxvd25lcl9vcmdfaWQYBCABKAlIAYgBARINCgVraW5kcxgFIAMoCRIuCgVzaW5jZRgGIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXBIAogBARITCgZydW5faWQYByABKAlIA4gBARIXCgpwYWdlX3Rva2VuGAggASgJSASIAQFCDAoKX2JlZm9yZV9pZEIPCg1fb3duZXJfb3JnX2lkQggKBl9zaW5jZUIJCgdfcnVuX2lkQg0KC19wYWdlX3Rva2VuImQKHExpc3RDb25uZWN0aW9uRXZlbnRzUmVzcG9uc2USKwoGZXZlbnRzGAEgAygLMhsucmVsaWFudC52MS5Db25uZWN0aW9uRXZlbnQSFwoPbmV4dF9wYWdlX3Rva2VuGAIgASgJIoEBChtMaXN0Q29ubmVjdGlvbkdyYW50c1JlcXVlc3QSHQoNY29ubmVjdGlvbl9pZBgBIAEoCUIGukgDyAEBEhcKD2luY2x1ZGVfcmV2b2tlZBgCIAEoCBIZCgxvd25lcl9vcmdfaWQYAyABKAlIAIgBAUIPCg1fb3duZXJfb3JnX2lkIksKHExpc3RDb25uZWN0aW9uR3JhbnRzUmVzcG9uc2USKwoGZ3JhbnRzGAEgAygLMhsucmVsaWFudC52MS5Db25uZWN0aW9uR3JhbnQizgEKFkdyYW50Q29ubmVjdGlvblJlcXVlc3QSHQoNY29ubmVjdGlvbl9pZBgBIAEoCUIGukgDyAEBEjcKCHdvcmtmbG93GAIgASgLMh0ucmVsaWFudC52MS5Xb3JrZmxvd1ByaW5jaXBhbEIGukgDyAEBEhwKD3Jldmlld2VkX2RpZ2VzdBgDIAEoCUgAiAEBEhkKDG93bmVyX29yZ19pZBgEIAEoCUgBiAEBQhIKEF9yZXZpZXdlZF9kaWdlc3RCDwoNX293bmVyX29yZ19pZCJFChdHcmFudENvbm5lY3Rpb25SZXNwb25zZRIqCgVncmFudBgBIAEoCzIbLnJlbGlhbnQudjEuQ29ubmVjdGlvbkdyYW50IoMBChxSZXZva2VDb25uZWN0aW9uR3JhbnRSZXF1ZXN0Eh0KDWNvbm5lY3Rpb25faWQYASABKAlCBrpIA8gBARIYCghncmFudF9pZBgCIAEoCUIGukgDyAEBEhkKDG93bmVyX29yZ19pZBgDIAEoCUgAiAEBQg8KDV9vd25lcl9vcmdfaWQiSwodUmV2b2tlQ29ubmVjdGlvbkdyYW50UmVzcG9uc2USKgoFZ3JhbnQYASABKAsyGy5yZWxpYW50LnYxLkNvbm5lY3Rpb25HcmFudCJ7Ch1TZXRBdHRlbmRlZEFnZW50QWNjZXNzUmVxdWVzdBIdCg1jb25uZWN0aW9uX2lkGAEgASgJQga6SAPIAQESDwoHZW5hYmxlZBgCIAEoCBIZCgxvd25lcl9vcmdfaWQYAyABKAlIAIgBAUIPCg1fb3duZXJfb3JnX2lkIlsKHlNldEF0dGVuZGVkQWdlbnRBY2Nlc3NSZXNwb25zZRIvCgVncmFudBgBIAEoCzIbLnJlbGlhbnQudjEuQ29ubmVjdGlvbkdyYW50SACIAQFCCAoGX2dyYW50IsMBCh1SZXF1ZXN0Q29ubmVjdGlvbkdyYW50UmVxdWVzdBIdCg1jb25uZWN0aW9uX2lkGAEgASgJQga6SAPIAQESNwoId29ya2Zsb3cYAiABKAsyHS5yZWxpYW50LnYxLldvcmtmbG93UHJpbmNpcGFsQga6SAPIAQESEwoGcnVuX2lkGAMgASgJSACIAQESGQoMb3duZXJfb3JnX2lkGAQgASgJSAGIAQFCCQoHX3J1bl9pZEIPCg1fb3duZXJfb3JnX2lkIlUKHlJlcXVlc3RDb25uZWN0aW9uR3JhbnRSZXNwb25zZRIzCgdyZXF1ZXN0GAEgASgLMiIucmVsaWFudC52MS5Db25uZWN0aW9uR3JhbnRSZXF1ZXN0Iv8BCiJMaXN0Q29ubmVjdGlvbkdyYW50UmVxdWVzdHNSZXF1ZXN0EhoKDWNvbm5lY3Rpb25faWQYASABKAlIAIgBARI9CgZzdGF0dXMYAiABKA4yKC5yZWxpYW50LnYxLkNvbm5lY3Rpb25HcmFudFJlcXVlc3RTdGF0dXNIAYgBARIZCgxvd25lcl9vcmdfaWQYAyABKAlIAogBARINCgVsaW1pdBgEIAEoBRIXCgpwYWdlX3Rva2VuGAUgASgJSAOIAQFCEAoOX2Nvbm5lY3Rpb25faWRCCQoHX3N0YXR1c0IPCg1fb3duZXJfb3JnX2lkQg0KC19wYWdlX3Rva2VuInQKI0xpc3RDb25uZWN0aW9uR3JhbnRSZXF1ZXN0c1Jlc3BvbnNlEjQKCHJlcXVlc3RzGAEgAygLMiIucmVsaWFudC52MS5Db25uZWN0aW9uR3JhbnRSZXF1ZXN0EhcKD25leHRfcGFnZV90b2tlbhgCIAEoCSJ2CiNEZWNpZGVDb25uZWN0aW9uR3JhbnRSZXF1ZXN0UmVxdWVzdBISCgJpZBgBIAEoCUIGukgDyAEBEg8KB2FwcHJvdmUYAiABKAgSGQoMb3duZXJfb3JnX2lkGAMgASgJSACIAQFCDwoNX293bmVyX29yZ19pZCKWAQokRGVjaWRlQ29ubmVjdGlvbkdyYW50UmVxdWVzdFJlc3BvbnNlEjMKB3JlcXVlc3QYASABKAsyIi5yZWxpYW50LnYxLkNvbm5lY3Rpb25HcmFudFJlcXVlc3QSLwoFZ3JhbnQYAiABKAsyGy5yZWxpYW50LnYxLkNvbm5lY3Rpb25HcmFudEgAiAEBQggKBl9ncmFudCKiAQocUHJldmlld1dvcmtmbG93RGlnZXN0UmVxdWVzdBIdCg1jb25uZWN0aW9uX2lkGAEgASgJQga6SAPIAQESNwoId29ya2Zsb3cYAiABKAsyHS5yZWxpYW50LnYxLldvcmtmbG93UHJpbmNpcGFsQga6SAPIAQESGQoMb3duZXJfb3JnX2lkGAMgASgJSACIAQFCDwoNX293bmVyX29yZ19pZCK+AQodUHJldmlld1dvcmtmbG93RGlnZXN0UmVzcG9uc2USGQoRZGVmaW5pdGlvbl9kaWdlc3QYASABKAkSDAoEeWFtbBgCIAEoCRI7CgpyZWZlcmVuY2VzGAMgAygLMicucmVsaWFudC52MS5Xb3JrZmxvd0Nvbm5lY3Rpb25SZWZlcmVuY2USIQoZZGlnZXN0X3VuYXZhaWxhYmxlX3JlYXNvbhgEIAEoCRIUCgxkaXNwbGF5X25hbWUYBSABKAkieAobV29ya2Zsb3dDb25uZWN0aW9uUmVmZXJlbmNlEhQKDHdvcmtmbG93X3JlZhgBIAEoCRIPCgdub2RlX2lkGAIgASgJEhEKCW5vZGVfa2luZBgDIAEoCRIRCgl1cmxfaG9zdHMYBCADKAkSDAoEbGluZRgFIAEoBSrgAQoSQ29ubmVjdGlvbkF1dGhLaW5kEiQKIENPTk5FQ1RJT05fQVVUSF9LSU5EX1VOU1BFQ0lGSUVEEAASHwobQ09OTkVDVElPTl9BVVRIX0tJTkRfT0FVVEgyEAESIAocQ09OTkVDVElPTl9BVVRIX0tJTkRfQVBJX0tFWRADEh4KGkNPTk5FQ1RJT05fQVVUSF9LSU5EX0JBU0lDEAQSHQoZQ09OTkVDVElPTl9BVVRIX0tJTkRfTk9ORRAFEiIKHkNPTk5FQ1RJT05fQVVUSF9LSU5EX0RFTEVHQVRFRBAGKpYBChBDb25uZWN0aW9uU3RhdHVzEiEKHUNPTk5FQ1RJT05fU1RBVFVTX1VOU1BFQ0lGSUVEEAASHAoYQ09OTkVDVElPTl9TVEFUVVNfQUNUSVZFEAESIgoeQ09OTkVDVElPTl9TVEFUVVNfTkVFRFNfUkVBVVRIEAISHQoZQ09OTkVDVElPTl9TVEFUVVNfUkVWT0tFRBADKnsKE0Nvbm5lY3Rpb25Pd25lcktpbmQSJQohQ09OTkVDVElPTl9PV05FUl9LSU5EX1VOU1BFQ0lGSUVEEAASHgoaQ09OTkVDVElPTl9PV05FUl9LSU5EX1VTRVIQARIdChlDT05ORUNUSU9OX09XTkVSX0tJTkRfT1JHEAIqgwEKFENvbm5lY3Rpb25BY2Nlc3NNb2RlEiYKIkNPTk5FQ1RJT05fQUNDRVNTX01PREVfVU5TUEVDSUZJRUQQABIgChxDT05ORUNUSU9OX0FDQ0VTU19NT0RFX09XTkVSEAESIQodQ09OTkVDVElPTl9BQ0NFU1NfTU9ERV9HUkFOVFMQAiprCg5Xb3JrZmxvd1NvdXJjZRIfChtXT1JLRkxPV19TT1VSQ0VfVU5TUEVDSUZJRUQQABIbChdXT1JLRkxPV19TT1VSQ0VfQUNDT1VOVBABEhsKF1dPUktGTE9XX1NPVVJDRV9QUk9KRUNUEAIqgQIKHENvbm5lY3Rpb25HcmFudFJlcXVlc3RTdGF0dXMSLworQ09OTkVDVElPTl9HUkFOVF9SRVFVRVNUX1NUQVRVU19VTlNQRUNJRklFRBAAEisKJ0NPTk5FQ1RJT05fR1JBTlRfUkVRVUVTVF9TVEFUVVNfUEVORElORxABEiwKKENPTk5FQ1RJT05fR1JBTlRfUkVRVUVTVF9TVEFUVVNfQVBQUk9WRUQQAhIqCiZDT05ORUNUSU9OX0dSQU5UX1JFUVVFU1RfU1RBVFVTX0RFTklFRBADEikKJUNPTk5FQ1RJT05fR1JBTlRfUkVRVUVTVF9TVEFUVVNfU1RBTEUQBCqHAQoUQXBpS2V5Q29ubmVjdGlvbktpbmQSJwojQVBJX0tFWV9DT05ORUNUSU9OX0tJTkRfVU5TUEVDSUZJRUQQABIjCh9BUElfS0VZX0NPTk5FQ1RJT05fS0lORF9BUElfS0VZEAESIQodQVBJX0tFWV9DT05ORUNUSU9OX0tJTkRfQkFTSUMQAjLCFgoRQ29ubmVjdGlvblNlcnZpY2USYgoQTGlzdEludGVncmF0aW9ucxIjLnJlbGlhbnQudjEuTGlzdEludGVncmF0aW9uc1JlcXVlc3QaJC5yZWxpYW50LnYxLkxpc3RJbnRlZ3JhdGlvbnNSZXNwb25zZSIDkAIBEl8KD0xpc3RDb25uZWN0aW9ucxIiLnJlbGlhbnQudjEuTGlzdENvbm5lY3Rpb25zUmVxdWVzdBojLnJlbGlhbnQudjEuTGlzdENvbm5lY3Rpb25zUmVzcG9uc2UiA5ACARJZCg1HZXRDb25uZWN0aW9uEiAucmVsaWFudC52MS5HZXRDb25uZWN0aW9uUmVxdWVzdBohLnJlbGlhbnQudjEuR2V0Q29ubmVjdGlvblJlc3BvbnNlIgOQAgESzwEKFkNyZWF0ZUFwaUtleUNvbm5lY3Rpb24SKS5yZWxpYW50LnYxLkNyZWF0ZUFwaUtleUNvbm5lY3Rpb25SZXF1ZXN0GioucmVsaWFudC52MS5DcmVhdGVBcGlLZXlDb25uZWN0aW9uUmVzcG9uc2UiXqK7GFo6WAoGY3JlYXRlEj4KCmNvbm5lY3Rpb24SFnJlc3BvbnNlLmNvbm5lY3Rpb24uaWQaGHJlc3BvbnNlLmNvbm5lY3Rpb24ubmFtZSoOaW50ZWdyYXRpb25faWQSrAEKClN0YXJ0T0F1dGgSHS5yZWxpYW50LnYxLlN0YXJ0T0F1dGhSZXF1ZXN0Gh4ucmVsaWFudC52MS5TdGFydE9BdXRoUmVzcG9uc2UiX6K7GFs6WTpXT0F1dGggaGFuZHNoYWtlIGluIGZsaWdodDogbm90aGluZyBpcyBzdG9yZWQgdW50aWwgQ29tcGxldGVPQXV0aCByZWNvcmRzIHRoZSBjb25uZWN0aW9uEskBCg1Db21wbGV0ZU9BdXRoEiAucmVsaWFudC52MS5Db21wbGV0ZU9BdXRoUmVxdWVzdBohLnJlbGlhbnQudjEuQ29tcGxldGVPQXV0aFJlc3BvbnNlInOiuxhvOm0KB2Nvbm5lY3QSPgoKY29ubmVjdGlvbhIWcmVzcG9uc2UuY29ubmVjdGlvbi5pZBoYcmVzcG9uc2UuY29ubmVjdGlvbi5uYW1lKiJyZXNwb25zZS5jb25uZWN0aW9uLmludGVncmF0aW9uX2lkEs8BCg5UZXN0Q29ubmVjdGlvbhIhLnJlbGlhbnQudjEuVGVzdENvbm5lY3Rpb25SZXF1ZXN0GiIucmVsaWFudC52MS5UZXN0Q29ubmVjdGlvblJlc3BvbnNlInaiuxhyOnA6bnByb2JlcyB0aGUgbGl2ZSBjcmVkZW50aWFsOyByZWZyZXNoaW5nIHRoZSBhY2NvdW50IGxhYmVsIGl0IGRldGVjdHMgaXMgYm9va2tlZXBpbmcsIG5vdCBhIGNoYW5nZSBhIHBlcnNvbiBtYWRlEoUBChBSZW5hbWVDb25uZWN0aW9uEiMucmVsaWFudC52MS5SZW5hbWVDb25uZWN0aW9uUmVxdWVzdBokLnJlbGlhbnQudjEuUmVuYW1lQ29ubmVjdGlvblJlc3BvbnNlIiaiuxgiOiAKBnJlbmFtZRIWCgpjb25uZWN0aW9uEgJpZBoEbmFtZRLOAQoUU2V0RGVmYXVsdENvbm5lY3Rpb24SJy5yZWxpYW50LnYxLlNldERlZmF1bHRDb25uZWN0aW9uUmVxdWVzdBooLnJlbGlhbnQudjEuU2V0RGVmYXVsdENvbm5lY3Rpb25SZXNwb25zZSJjorsYXzpdCgtzZXRfZGVmYXVsdBIqCgpjb25uZWN0aW9uEgJpZBoYcmVzcG9uc2UuY29ubmVjdGlvbi5uYW1lKiJyZXNwb25zZS5jb25uZWN0aW9uLmludGVncmF0aW9uX2lkEl8KEERlbGV0ZUNvbm5lY3Rpb24SIy5yZWxpYW50LnYxLkRlbGV0ZUNvbm5lY3Rpb25SZXF1ZXN0GiQucmVsaWFudC52MS5EZWxldGVDb25uZWN0aW9uUmVzcG9uc2UiABJuChRMaXN0Q29ubmVjdGlvbkV2ZW50cxInLnJlbGlhbnQudjEuTGlzdENvbm5lY3Rpb25FdmVudHNSZXF1ZXN0GigucmVsaWFudC52MS5MaXN0Q29ubmVjdGlvbkV2ZW50c1Jlc3BvbnNlIgOQAgESbgoUTGlzdENvbm5lY3Rpb25HcmFudHMSJy5yZWxpYW50LnYxLkxpc3RDb25uZWN0aW9uR3JhbnRzUmVxdWVzdBooLnJlbGlhbnQudjEuTGlzdENvbm5lY3Rpb25HcmFudHNSZXNwb25zZSIDkAIBEoYBCg9HcmFudENvbm5lY3Rpb24SIi5yZWxpYW50LnYxLkdyYW50Q29ubmVjdGlvblJlcXVlc3QaIy5yZWxpYW50LnYxLkdyYW50Q29ubmVjdGlvblJlc3BvbnNlIiqiuxgmOiQKBWdyYW50EhsKCmNvbm5lY3Rpb24SDWNvbm5lY3Rpb25faWQSogEKFVJldm9rZUNvbm5lY3Rpb25HcmFudBIoLnJlbGlhbnQudjEuUmV2b2tlQ29ubmVjdGlvbkdyYW50UmVxdWVzdBopLnJlbGlhbnQudjEuUmV2b2tlQ29ubmVjdGlvbkdyYW50UmVzcG9uc2UiNJACAqK7GC06KwoMcmV2b2tlX2dyYW50EhsKCmNvbm5lY3Rpb24SDWNvbm5lY3Rpb25faWQSuwEKFlNldEF0dGVuZGVkQWdlbnRBY2Nlc3MSKS5yZWxpYW50LnYxLlNldEF0dGVuZGVkQWdlbnRBY2Nlc3NSZXF1ZXN0GioucmVsaWFudC52MS5TZXRBdHRlbmRlZEFnZW50QWNjZXNzUmVzcG9uc2UiSpACAqK7GEM6QQoZc2V0X2F0dGVuZGVkX2FnZW50X2FjY2VzcxIbCgpjb25uZWN0aW9uEg1jb25uZWN0aW9uX2lkKgdlbmFibGVkEqMBChZSZXF1ZXN0Q29ubmVjdGlvbkdyYW50EikucmVsaWFudC52MS5SZXF1ZXN0Q29ubmVjdGlvbkdyYW50UmVxdWVzdBoqLnJlbGlhbnQudjEuUmVxdWVzdENvbm5lY3Rpb25HcmFudFJlc3BvbnNlIjKiuxguOiwKDXJlcXVlc3RfZ3JhbnQSGwoKY29ubmVjdGlvbhINY29ubmVjdGlvbl9pZBKDAQobTGlzdENvbm5lY3Rpb25HcmFudFJlcXVlc3RzEi4ucmVsaWFudC52MS5MaXN0Q29ubmVjdGlvbkdyYW50UmVxdWVzdHNSZXF1ZXN0Gi8ucmVsaWFudC52MS5MaXN0Q29ubmVjdGlvbkdyYW50UmVxdWVzdHNSZXNwb25zZSIDkAIBEsgBChxEZWNpZGVDb25uZWN0aW9uR3JhbnRSZXF1ZXN0Ei8ucmVsaWFudC52MS5EZWNpZGVDb25uZWN0aW9uR3JhbnRSZXF1ZXN0UmVxdWVzdBowLnJlbGlhbnQudjEuRGVjaWRlQ29ubmVjdGlvbkdyYW50UmVxdWVzdFJlc3BvbnNlIkWiuxhBOj8KFGRlY2lkZV9ncmFudF9yZXF1ZXN0Eh4KGGNvbm5lY3Rpb25fZ3JhbnRfcmVxdWVzdBICaWQqB2FwcHJvdmUScQoVUHJldmlld1dvcmtmbG93RGlnZXN0EigucmVsaWFudC52MS5QcmV2aWV3V29ya2Zsb3dEaWdlc3RSZXF1ZXN0GikucmVsaWFudC52MS5QcmV2aWV3V29ya2Zsb3dEaWdlc3RSZXNwb25zZSIDkAIBQjpaOGdpdGh1Yi5jb20vcmVsaWFudC1sYWJzL3JlbGlhbnQvZ2VuL3JlbGlhbnQvdjE7cmVsaWFudHYxYgZwcm90bzM", [file_buf_validate_validate, file_forge_v1_forge, file_google_protobuf_timestamp]);
 
 /**
  * Connection is metadata only. There is deliberately no field that could hold
@@ -133,6 +135,24 @@ export type Connection = Message<"reliant.v1.Connection"> & {
    * @generated from field: string org_id = 18;
    */
   orgId: string;
+
+  /**
+   * AllowedHosts are the hosts this connection's credential may be sent to,
+   * exact and in lower case. Empty for a connection that is not pinned to
+   * hosts. It is set when the connection is created and never changes: to
+   * change the hosts, create a new connection.
+   *
+   * @generated from field: repeated string allowed_hosts = 19;
+   */
+  allowedHosts: string[];
+
+  /**
+   * AccessMode says who may use the connection. Like allowed_hosts it is set
+   * when the connection is created and never changes.
+   *
+   * @generated from field: reliant.v1.ConnectionAccessMode access_mode = 20;
+   */
+  accessMode: ConnectionAccessMode;
 };
 
 /**
@@ -141,6 +161,223 @@ export type Connection = Message<"reliant.v1.Connection"> & {
  */
 export const ConnectionSchema: GenMessage<Connection> = /*@__PURE__*/
   messageDesc(file_reliant_v1_connection, 0);
+
+/**
+ * WorkflowPrincipal is one workflow at one version. A grant binds to the
+ * workflow's definition digest, so editing the workflow, or any workflow it
+ * runs as a step, ends the grant.
+ *
+ * @generated from message reliant.v1.WorkflowPrincipal
+ */
+export type WorkflowPrincipal = Message<"reliant.v1.WorkflowPrincipal"> & {
+  /**
+   * @generated from field: reliant.v1.WorkflowSource source = 1;
+   */
+  source: WorkflowSource;
+
+  /**
+   * WorkflowId identifies an ACCOUNT workflow. It is the workflow's id, not
+   * its name.
+   *
+   * @generated from field: string workflow_id = 2;
+   */
+  workflowId: string;
+
+  /**
+   * ProjectId and Path identify a PROJECT workflow: the project, and the
+   * file's path relative to the project root.
+   *
+   * @generated from field: string project_id = 3;
+   */
+  projectId: string;
+
+  /**
+   * @generated from field: string path = 4;
+   */
+  path: string;
+
+  /**
+   * DefinitionDigest is the digest of the workflow and the workflows it
+   * runs ("wfc1:" and hex). The server computes it when a grant is created
+   * and echoes it on read; a value sent in a request is ignored.
+   *
+   * @generated from field: string definition_digest = 5;
+   */
+  definitionDigest: string;
+
+  /**
+   * DisplayName is the workflow's current name. Read-only.
+   *
+   * @generated from field: string display_name = 6;
+   */
+  displayName: string;
+};
+
+/**
+ * Describes the message reliant.v1.WorkflowPrincipal.
+ * Use `create(WorkflowPrincipalSchema)` to create a new message.
+ */
+export const WorkflowPrincipalSchema: GenMessage<WorkflowPrincipal> = /*@__PURE__*/
+  messageDesc(file_reliant_v1_connection, 1);
+
+/**
+ * AttendedAgentPrincipal is a person's own agent chat: a built-in workflow
+ * run by a person who is a member of the connection's organization (or its
+ * owner). It has no workflow identity or digest.
+ *
+ * @generated from message reliant.v1.AttendedAgentPrincipal
+ */
+export type AttendedAgentPrincipal = Message<"reliant.v1.AttendedAgentPrincipal"> & {
+};
+
+/**
+ * Describes the message reliant.v1.AttendedAgentPrincipal.
+ * Use `create(AttendedAgentPrincipalSchema)` to create a new message.
+ */
+export const AttendedAgentPrincipalSchema: GenMessage<AttendedAgentPrincipal> = /*@__PURE__*/
+  messageDesc(file_reliant_v1_connection, 2);
+
+/**
+ * ConnectionGrant lets one principal use a connection.
+ *
+ * @generated from message reliant.v1.ConnectionGrant
+ */
+export type ConnectionGrant = Message<"reliant.v1.ConnectionGrant"> & {
+  /**
+   * @generated from field: string id = 1;
+   */
+  id: string;
+
+  /**
+   * @generated from field: string connection_id = 2;
+   */
+  connectionId: string;
+
+  /**
+   * @generated from oneof reliant.v1.ConnectionGrant.principal
+   */
+  principal: {
+    /**
+     * @generated from field: reliant.v1.WorkflowPrincipal workflow = 3;
+     */
+    value: WorkflowPrincipal;
+    case: "workflow";
+  } | {
+    /**
+     * @generated from field: reliant.v1.AttendedAgentPrincipal attended_agent = 4;
+     */
+    value: AttendedAgentPrincipal;
+    case: "attendedAgent";
+  } | { case: undefined; value?: undefined };
+
+  /**
+   * GrantedBy is the user id of the person who granted it.
+   *
+   * @generated from field: string granted_by = 5;
+   */
+  grantedBy: string;
+
+  /**
+   * @generated from field: google.protobuf.Timestamp created_at = 6;
+   */
+  createdAt?: Timestamp | undefined;
+
+  /**
+   * RevokedAt is set once the grant has ended.
+   *
+   * @generated from field: optional google.protobuf.Timestamp revoked_at = 7;
+   */
+  revokedAt?: Timestamp | undefined;
+
+  /**
+   * RequestId is the access request this grant approved, if any.
+   *
+   * @generated from field: string request_id = 8;
+   */
+  requestId: string;
+
+  /**
+   * RevokedBy is the user id of the person who ended it, once it has ended.
+   *
+   * @generated from field: string revoked_by = 9;
+   */
+  revokedBy: string;
+};
+
+/**
+ * Describes the message reliant.v1.ConnectionGrant.
+ * Use `create(ConnectionGrantSchema)` to create a new message.
+ */
+export const ConnectionGrantSchema: GenMessage<ConnectionGrant> = /*@__PURE__*/
+  messageDesc(file_reliant_v1_connection, 3);
+
+/**
+ * ConnectionGrantRequest asks the connection's administrators to grant one
+ * version of a workflow access to the connection.
+ *
+ * @generated from message reliant.v1.ConnectionGrantRequest
+ */
+export type ConnectionGrantRequest = Message<"reliant.v1.ConnectionGrantRequest"> & {
+  /**
+   * @generated from field: string id = 1;
+   */
+  id: string;
+
+  /**
+   * @generated from field: string connection_id = 2;
+   */
+  connectionId: string;
+
+  /**
+   * Workflow is the workflow version the request is for.
+   *
+   * @generated from field: reliant.v1.WorkflowPrincipal workflow = 3;
+   */
+  workflow?: WorkflowPrincipal | undefined;
+
+  /**
+   * RequestedBy is the user id of the person whose run or action asked.
+   *
+   * @generated from field: string requested_by = 4;
+   */
+  requestedBy: string;
+
+  /**
+   * RunId is the run that was refused, when a run made the request.
+   *
+   * @generated from field: string run_id = 5;
+   */
+  runId: string;
+
+  /**
+   * @generated from field: reliant.v1.ConnectionGrantRequestStatus status = 6;
+   */
+  status: ConnectionGrantRequestStatus;
+
+  /**
+   * DecidedBy and DecidedAt are set once the request is no longer pending.
+   *
+   * @generated from field: string decided_by = 7;
+   */
+  decidedBy: string;
+
+  /**
+   * @generated from field: optional google.protobuf.Timestamp decided_at = 8;
+   */
+  decidedAt?: Timestamp | undefined;
+
+  /**
+   * @generated from field: google.protobuf.Timestamp created_at = 9;
+   */
+  createdAt?: Timestamp | undefined;
+};
+
+/**
+ * Describes the message reliant.v1.ConnectionGrantRequest.
+ * Use `create(ConnectionGrantRequestSchema)` to create a new message.
+ */
+export const ConnectionGrantRequestSchema: GenMessage<ConnectionGrantRequest> = /*@__PURE__*/
+  messageDesc(file_reliant_v1_connection, 4);
 
 /**
  * Integration is one catalog integration a connection can be made to.
@@ -199,6 +436,15 @@ export type Integration = Message<"reliant.v1.Integration"> & {
    * @generated from field: repeated string required_scopes = 10;
    */
   requiredScopes: string[];
+
+  /**
+   * RequiresAllowedHosts is true when a pasted-credential connection to this
+   * integration must name the hosts its credential may be sent to
+   * (CreateApiKeyConnectionRequest.allowed_hosts).
+   *
+   * @generated from field: bool requires_allowed_hosts = 11;
+   */
+  requiresAllowedHosts: boolean;
 };
 
 /**
@@ -206,7 +452,7 @@ export type Integration = Message<"reliant.v1.Integration"> & {
  * Use `create(IntegrationSchema)` to create a new message.
  */
 export const IntegrationSchema: GenMessage<Integration> = /*@__PURE__*/
-  messageDesc(file_reliant_v1_connection, 1);
+  messageDesc(file_reliant_v1_connection, 5);
 
 /**
  * IntegrationOrgPolicy is an org's policy on one integration. It governs USE
@@ -246,7 +492,7 @@ export type IntegrationOrgPolicy = Message<"reliant.v1.IntegrationOrgPolicy"> & 
  * Use `create(IntegrationOrgPolicySchema)` to create a new message.
  */
 export const IntegrationOrgPolicySchema: GenMessage<IntegrationOrgPolicy> = /*@__PURE__*/
-  messageDesc(file_reliant_v1_connection, 2);
+  messageDesc(file_reliant_v1_connection, 6);
 
 /**
  * @generated from message reliant.v1.IntegrationAuthMethod
@@ -286,7 +532,7 @@ export type IntegrationAuthMethod = Message<"reliant.v1.IntegrationAuthMethod"> 
  * Use `create(IntegrationAuthMethodSchema)` to create a new message.
  */
 export const IntegrationAuthMethodSchema: GenMessage<IntegrationAuthMethod> = /*@__PURE__*/
-  messageDesc(file_reliant_v1_connection, 3);
+  messageDesc(file_reliant_v1_connection, 7);
 
 /**
  * @generated from message reliant.v1.IntegrationConnectionParam
@@ -330,7 +576,7 @@ export type IntegrationConnectionParam = Message<"reliant.v1.IntegrationConnecti
  * Use `create(IntegrationConnectionParamSchema)` to create a new message.
  */
 export const IntegrationConnectionParamSchema: GenMessage<IntegrationConnectionParam> = /*@__PURE__*/
-  messageDesc(file_reliant_v1_connection, 4);
+  messageDesc(file_reliant_v1_connection, 8);
 
 /**
  * @generated from message reliant.v1.ListIntegrationsRequest
@@ -351,7 +597,7 @@ export type ListIntegrationsRequest = Message<"reliant.v1.ListIntegrationsReques
  * Use `create(ListIntegrationsRequestSchema)` to create a new message.
  */
 export const ListIntegrationsRequestSchema: GenMessage<ListIntegrationsRequest> = /*@__PURE__*/
-  messageDesc(file_reliant_v1_connection, 5);
+  messageDesc(file_reliant_v1_connection, 9);
 
 /**
  * @generated from message reliant.v1.ListIntegrationsResponse
@@ -368,7 +614,7 @@ export type ListIntegrationsResponse = Message<"reliant.v1.ListIntegrationsRespo
  * Use `create(ListIntegrationsResponseSchema)` to create a new message.
  */
 export const ListIntegrationsResponseSchema: GenMessage<ListIntegrationsResponse> = /*@__PURE__*/
-  messageDesc(file_reliant_v1_connection, 6);
+  messageDesc(file_reliant_v1_connection, 10);
 
 /**
  * @generated from message reliant.v1.ListConnectionsRequest
@@ -398,7 +644,7 @@ export type ListConnectionsRequest = Message<"reliant.v1.ListConnectionsRequest"
  * Use `create(ListConnectionsRequestSchema)` to create a new message.
  */
 export const ListConnectionsRequestSchema: GenMessage<ListConnectionsRequest> = /*@__PURE__*/
-  messageDesc(file_reliant_v1_connection, 7);
+  messageDesc(file_reliant_v1_connection, 11);
 
 /**
  * @generated from message reliant.v1.ListConnectionsResponse
@@ -415,7 +661,7 @@ export type ListConnectionsResponse = Message<"reliant.v1.ListConnectionsRespons
  * Use `create(ListConnectionsResponseSchema)` to create a new message.
  */
 export const ListConnectionsResponseSchema: GenMessage<ListConnectionsResponse> = /*@__PURE__*/
-  messageDesc(file_reliant_v1_connection, 8);
+  messageDesc(file_reliant_v1_connection, 12);
 
 /**
  * @generated from message reliant.v1.GetConnectionRequest
@@ -442,7 +688,7 @@ export type GetConnectionRequest = Message<"reliant.v1.GetConnectionRequest"> & 
  * Use `create(GetConnectionRequestSchema)` to create a new message.
  */
 export const GetConnectionRequestSchema: GenMessage<GetConnectionRequest> = /*@__PURE__*/
-  messageDesc(file_reliant_v1_connection, 9);
+  messageDesc(file_reliant_v1_connection, 13);
 
 /**
  * @generated from message reliant.v1.GetConnectionResponse
@@ -459,7 +705,7 @@ export type GetConnectionResponse = Message<"reliant.v1.GetConnectionResponse"> 
  * Use `create(GetConnectionResponseSchema)` to create a new message.
  */
 export const GetConnectionResponseSchema: GenMessage<GetConnectionResponse> = /*@__PURE__*/
-  messageDesc(file_reliant_v1_connection, 10);
+  messageDesc(file_reliant_v1_connection, 14);
 
 /**
  * @generated from message reliant.v1.CreateApiKeyConnectionRequest
@@ -506,6 +752,17 @@ export type CreateApiKeyConnectionRequest = Message<"reliant.v1.CreateApiKeyConn
    * @generated from field: optional string owner_org_id = 6;
    */
   ownerOrgId?: string | undefined;
+
+  /**
+   * AllowedHosts are the hosts the credential may be sent to: exact host
+   * names, port 443 only, no wildcards, at most 20. Required for an
+   * integration whose requires_allowed_hosts is true. A connection created
+   * with hosts is usable only by principals granted access
+   * (ConnectionAccessMode GRANTS).
+   *
+   * @generated from field: repeated string allowed_hosts = 7;
+   */
+  allowedHosts: string[];
 };
 
 /**
@@ -513,7 +770,7 @@ export type CreateApiKeyConnectionRequest = Message<"reliant.v1.CreateApiKeyConn
  * Use `create(CreateApiKeyConnectionRequestSchema)` to create a new message.
  */
 export const CreateApiKeyConnectionRequestSchema: GenMessage<CreateApiKeyConnectionRequest> = /*@__PURE__*/
-  messageDesc(file_reliant_v1_connection, 11);
+  messageDesc(file_reliant_v1_connection, 15);
 
 /**
  * @generated from message reliant.v1.CreateApiKeyConnectionResponse
@@ -530,7 +787,7 @@ export type CreateApiKeyConnectionResponse = Message<"reliant.v1.CreateApiKeyCon
  * Use `create(CreateApiKeyConnectionResponseSchema)` to create a new message.
  */
 export const CreateApiKeyConnectionResponseSchema: GenMessage<CreateApiKeyConnectionResponse> = /*@__PURE__*/
-  messageDesc(file_reliant_v1_connection, 12);
+  messageDesc(file_reliant_v1_connection, 16);
 
 /**
  * @generated from message reliant.v1.StartOAuthRequest
@@ -598,7 +855,7 @@ export type StartOAuthRequest = Message<"reliant.v1.StartOAuthRequest"> & {
  * Use `create(StartOAuthRequestSchema)` to create a new message.
  */
 export const StartOAuthRequestSchema: GenMessage<StartOAuthRequest> = /*@__PURE__*/
-  messageDesc(file_reliant_v1_connection, 13);
+  messageDesc(file_reliant_v1_connection, 17);
 
 /**
  * @generated from message reliant.v1.StartOAuthResponse
@@ -615,7 +872,7 @@ export type StartOAuthResponse = Message<"reliant.v1.StartOAuthResponse"> & {
  * Use `create(StartOAuthResponseSchema)` to create a new message.
  */
 export const StartOAuthResponseSchema: GenMessage<StartOAuthResponse> = /*@__PURE__*/
-  messageDesc(file_reliant_v1_connection, 14);
+  messageDesc(file_reliant_v1_connection, 18);
 
 /**
  * @generated from message reliant.v1.CompleteOAuthRequest
@@ -637,7 +894,7 @@ export type CompleteOAuthRequest = Message<"reliant.v1.CompleteOAuthRequest"> & 
  * Use `create(CompleteOAuthRequestSchema)` to create a new message.
  */
 export const CompleteOAuthRequestSchema: GenMessage<CompleteOAuthRequest> = /*@__PURE__*/
-  messageDesc(file_reliant_v1_connection, 15);
+  messageDesc(file_reliant_v1_connection, 19);
 
 /**
  * @generated from message reliant.v1.CompleteOAuthResponse
@@ -659,7 +916,7 @@ export type CompleteOAuthResponse = Message<"reliant.v1.CompleteOAuthResponse"> 
  * Use `create(CompleteOAuthResponseSchema)` to create a new message.
  */
 export const CompleteOAuthResponseSchema: GenMessage<CompleteOAuthResponse> = /*@__PURE__*/
-  messageDesc(file_reliant_v1_connection, 16);
+  messageDesc(file_reliant_v1_connection, 20);
 
 /**
  * @generated from message reliant.v1.TestConnectionRequest
@@ -686,7 +943,7 @@ export type TestConnectionRequest = Message<"reliant.v1.TestConnectionRequest"> 
  * Use `create(TestConnectionRequestSchema)` to create a new message.
  */
 export const TestConnectionRequestSchema: GenMessage<TestConnectionRequest> = /*@__PURE__*/
-  messageDesc(file_reliant_v1_connection, 17);
+  messageDesc(file_reliant_v1_connection, 21);
 
 /**
  * @generated from message reliant.v1.TestConnectionResponse
@@ -723,7 +980,7 @@ export type TestConnectionResponse = Message<"reliant.v1.TestConnectionResponse"
  * Use `create(TestConnectionResponseSchema)` to create a new message.
  */
 export const TestConnectionResponseSchema: GenMessage<TestConnectionResponse> = /*@__PURE__*/
-  messageDesc(file_reliant_v1_connection, 18);
+  messageDesc(file_reliant_v1_connection, 22);
 
 /**
  * @generated from message reliant.v1.RenameConnectionRequest
@@ -755,7 +1012,7 @@ export type RenameConnectionRequest = Message<"reliant.v1.RenameConnectionReques
  * Use `create(RenameConnectionRequestSchema)` to create a new message.
  */
 export const RenameConnectionRequestSchema: GenMessage<RenameConnectionRequest> = /*@__PURE__*/
-  messageDesc(file_reliant_v1_connection, 19);
+  messageDesc(file_reliant_v1_connection, 23);
 
 /**
  * @generated from message reliant.v1.RenameConnectionResponse
@@ -772,7 +1029,7 @@ export type RenameConnectionResponse = Message<"reliant.v1.RenameConnectionRespo
  * Use `create(RenameConnectionResponseSchema)` to create a new message.
  */
 export const RenameConnectionResponseSchema: GenMessage<RenameConnectionResponse> = /*@__PURE__*/
-  messageDesc(file_reliant_v1_connection, 20);
+  messageDesc(file_reliant_v1_connection, 24);
 
 /**
  * @generated from message reliant.v1.SetDefaultConnectionRequest
@@ -800,7 +1057,7 @@ export type SetDefaultConnectionRequest = Message<"reliant.v1.SetDefaultConnecti
  * Use `create(SetDefaultConnectionRequestSchema)` to create a new message.
  */
 export const SetDefaultConnectionRequestSchema: GenMessage<SetDefaultConnectionRequest> = /*@__PURE__*/
-  messageDesc(file_reliant_v1_connection, 21);
+  messageDesc(file_reliant_v1_connection, 25);
 
 /**
  * @generated from message reliant.v1.SetDefaultConnectionResponse
@@ -817,7 +1074,7 @@ export type SetDefaultConnectionResponse = Message<"reliant.v1.SetDefaultConnect
  * Use `create(SetDefaultConnectionResponseSchema)` to create a new message.
  */
 export const SetDefaultConnectionResponseSchema: GenMessage<SetDefaultConnectionResponse> = /*@__PURE__*/
-  messageDesc(file_reliant_v1_connection, 22);
+  messageDesc(file_reliant_v1_connection, 26);
 
 /**
  * @generated from message reliant.v1.DeleteConnectionRequest
@@ -844,7 +1101,7 @@ export type DeleteConnectionRequest = Message<"reliant.v1.DeleteConnectionReques
  * Use `create(DeleteConnectionRequestSchema)` to create a new message.
  */
 export const DeleteConnectionRequestSchema: GenMessage<DeleteConnectionRequest> = /*@__PURE__*/
-  messageDesc(file_reliant_v1_connection, 23);
+  messageDesc(file_reliant_v1_connection, 27);
 
 /**
  * @generated from message reliant.v1.DeleteConnectionResponse
@@ -857,7 +1114,7 @@ export type DeleteConnectionResponse = Message<"reliant.v1.DeleteConnectionRespo
  * Use `create(DeleteConnectionResponseSchema)` to create a new message.
  */
 export const DeleteConnectionResponseSchema: GenMessage<DeleteConnectionResponse> = /*@__PURE__*/
-  messageDesc(file_reliant_v1_connection, 24);
+  messageDesc(file_reliant_v1_connection, 28);
 
 /**
  * @generated from message reliant.v1.ConnectionEvent
@@ -916,6 +1173,56 @@ export type ConnectionEvent = Message<"reliant.v1.ConnectionEvent"> & {
    * @generated from field: string user_id = 9;
    */
   userId: string;
+
+  /**
+   * Host and Method are what a request the connection signed was sent to
+   * (never its path or query), and HttpStatus the response's status; set on
+   * "sent" events, and the status only once the response arrived.
+   *
+   * @generated from field: string host = 10;
+   */
+  host: string;
+
+  /**
+   * @generated from field: string method = 11;
+   */
+  method: string;
+
+  /**
+   * @generated from field: int32 http_status = 12;
+   */
+  httpStatus: number;
+
+  /**
+   * Outcome is "allowed", "denied", "sent" or "error". Empty on an event
+   * recorded before outcomes were.
+   *
+   * @generated from field: string outcome = 13;
+   */
+  outcome: string;
+
+  /**
+   * GrantId is the grant that allowed the use, when one did.
+   *
+   * @generated from field: string grant_id = 14;
+   */
+  grantId: string;
+
+  /**
+   * Principal is the workflow version the use was matched against. Unset for
+   * an attended agent and for events that match no principal.
+   *
+   * @generated from field: reliant.v1.WorkflowPrincipal principal = 15;
+   */
+  principal?: WorkflowPrincipal | undefined;
+
+  /**
+   * Reason says why a use was denied or failed: "not_granted",
+   * "host_not_allowed", "no_run_source", "dynamic_ref" or "unpinned_expired".
+   *
+   * @generated from field: string reason = 16;
+   */
+  reason: string;
 };
 
 /**
@@ -923,7 +1230,7 @@ export type ConnectionEvent = Message<"reliant.v1.ConnectionEvent"> & {
  * Use `create(ConnectionEventSchema)` to create a new message.
  */
 export const ConnectionEventSchema: GenMessage<ConnectionEvent> = /*@__PURE__*/
-  messageDesc(file_reliant_v1_connection, 25);
+  messageDesc(file_reliant_v1_connection, 29);
 
 /**
  * @generated from message reliant.v1.ListConnectionEventsRequest
@@ -956,6 +1263,36 @@ export type ListConnectionEventsRequest = Message<"reliant.v1.ListConnectionEven
    * @generated from field: optional string owner_org_id = 4;
    */
   ownerOrgId?: string | undefined;
+
+  /**
+   * Kinds keeps only events of these kinds (see ConnectionEvent.kind). Empty
+   * keeps every kind.
+   *
+   * @generated from field: repeated string kinds = 5;
+   */
+  kinds: string[];
+
+  /**
+   * Since keeps only events at or after this time.
+   *
+   * @generated from field: optional google.protobuf.Timestamp since = 6;
+   */
+  since?: Timestamp | undefined;
+
+  /**
+   * RunId keeps only the events of one run.
+   *
+   * @generated from field: optional string run_id = 7;
+   */
+  runId?: string | undefined;
+
+  /**
+   * PageToken is the next_page_token of the previous page; unset for the
+   * newest page. It takes the place of before_id, which still works.
+   *
+   * @generated from field: optional string page_token = 8;
+   */
+  pageToken?: string | undefined;
 };
 
 /**
@@ -963,7 +1300,7 @@ export type ListConnectionEventsRequest = Message<"reliant.v1.ListConnectionEven
  * Use `create(ListConnectionEventsRequestSchema)` to create a new message.
  */
 export const ListConnectionEventsRequestSchema: GenMessage<ListConnectionEventsRequest> = /*@__PURE__*/
-  messageDesc(file_reliant_v1_connection, 26);
+  messageDesc(file_reliant_v1_connection, 30);
 
 /**
  * @generated from message reliant.v1.ListConnectionEventsResponse
@@ -973,6 +1310,13 @@ export type ListConnectionEventsResponse = Message<"reliant.v1.ListConnectionEve
    * @generated from field: repeated reliant.v1.ConnectionEvent events = 1;
    */
   events: ConnectionEvent[];
+
+  /**
+   * NextPageToken is set when older events remain.
+   *
+   * @generated from field: string next_page_token = 2;
+   */
+  nextPageToken: string;
 };
 
 /**
@@ -980,7 +1324,501 @@ export type ListConnectionEventsResponse = Message<"reliant.v1.ListConnectionEve
  * Use `create(ListConnectionEventsResponseSchema)` to create a new message.
  */
 export const ListConnectionEventsResponseSchema: GenMessage<ListConnectionEventsResponse> = /*@__PURE__*/
-  messageDesc(file_reliant_v1_connection, 27);
+  messageDesc(file_reliant_v1_connection, 31);
+
+/**
+ * @generated from message reliant.v1.ListConnectionGrantsRequest
+ */
+export type ListConnectionGrantsRequest = Message<"reliant.v1.ListConnectionGrantsRequest"> & {
+  /**
+   * @generated from field: string connection_id = 1;
+   */
+  connectionId: string;
+
+  /**
+   * IncludeRevoked also lists the grants that have ended.
+   *
+   * @generated from field: bool include_revoked = 2;
+   */
+  includeRevoked: boolean;
+
+  /**
+   * OwnerOrgId makes this about a connection of that organization, as on the
+   * other connection rpcs.
+   *
+   * @generated from field: optional string owner_org_id = 3;
+   */
+  ownerOrgId?: string | undefined;
+};
+
+/**
+ * Describes the message reliant.v1.ListConnectionGrantsRequest.
+ * Use `create(ListConnectionGrantsRequestSchema)` to create a new message.
+ */
+export const ListConnectionGrantsRequestSchema: GenMessage<ListConnectionGrantsRequest> = /*@__PURE__*/
+  messageDesc(file_reliant_v1_connection, 32);
+
+/**
+ * @generated from message reliant.v1.ListConnectionGrantsResponse
+ */
+export type ListConnectionGrantsResponse = Message<"reliant.v1.ListConnectionGrantsResponse"> & {
+  /**
+   * @generated from field: repeated reliant.v1.ConnectionGrant grants = 1;
+   */
+  grants: ConnectionGrant[];
+};
+
+/**
+ * Describes the message reliant.v1.ListConnectionGrantsResponse.
+ * Use `create(ListConnectionGrantsResponseSchema)` to create a new message.
+ */
+export const ListConnectionGrantsResponseSchema: GenMessage<ListConnectionGrantsResponse> = /*@__PURE__*/
+  messageDesc(file_reliant_v1_connection, 33);
+
+/**
+ * @generated from message reliant.v1.GrantConnectionRequest
+ */
+export type GrantConnectionRequest = Message<"reliant.v1.GrantConnectionRequest"> & {
+  /**
+   * @generated from field: string connection_id = 1;
+   */
+  connectionId: string;
+
+  /**
+   * Workflow names the workflow to grant: workflow_id for an ACCOUNT
+   * workflow, project_id and path for a PROJECT one. Its definition_digest
+   * is ignored.
+   *
+   * @generated from field: reliant.v1.WorkflowPrincipal workflow = 2;
+   */
+  workflow?: WorkflowPrincipal | undefined;
+
+  /**
+   * ReviewedDigest is the digest the administrator reviewed
+   * (PreviewWorkflowDigest). When set, the grant is refused if the workflow's
+   * current digest differs, so a workflow edited after review is never
+   * granted unseen.
+   *
+   * @generated from field: optional string reviewed_digest = 3;
+   */
+  reviewedDigest?: string | undefined;
+
+  /**
+   * @generated from field: optional string owner_org_id = 4;
+   */
+  ownerOrgId?: string | undefined;
+};
+
+/**
+ * Describes the message reliant.v1.GrantConnectionRequest.
+ * Use `create(GrantConnectionRequestSchema)` to create a new message.
+ */
+export const GrantConnectionRequestSchema: GenMessage<GrantConnectionRequest> = /*@__PURE__*/
+  messageDesc(file_reliant_v1_connection, 34);
+
+/**
+ * @generated from message reliant.v1.GrantConnectionResponse
+ */
+export type GrantConnectionResponse = Message<"reliant.v1.GrantConnectionResponse"> & {
+  /**
+   * @generated from field: reliant.v1.ConnectionGrant grant = 1;
+   */
+  grant?: ConnectionGrant | undefined;
+};
+
+/**
+ * Describes the message reliant.v1.GrantConnectionResponse.
+ * Use `create(GrantConnectionResponseSchema)` to create a new message.
+ */
+export const GrantConnectionResponseSchema: GenMessage<GrantConnectionResponse> = /*@__PURE__*/
+  messageDesc(file_reliant_v1_connection, 35);
+
+/**
+ * @generated from message reliant.v1.RevokeConnectionGrantRequest
+ */
+export type RevokeConnectionGrantRequest = Message<"reliant.v1.RevokeConnectionGrantRequest"> & {
+  /**
+   * @generated from field: string connection_id = 1;
+   */
+  connectionId: string;
+
+  /**
+   * @generated from field: string grant_id = 2;
+   */
+  grantId: string;
+
+  /**
+   * @generated from field: optional string owner_org_id = 3;
+   */
+  ownerOrgId?: string | undefined;
+};
+
+/**
+ * Describes the message reliant.v1.RevokeConnectionGrantRequest.
+ * Use `create(RevokeConnectionGrantRequestSchema)` to create a new message.
+ */
+export const RevokeConnectionGrantRequestSchema: GenMessage<RevokeConnectionGrantRequest> = /*@__PURE__*/
+  messageDesc(file_reliant_v1_connection, 36);
+
+/**
+ * @generated from message reliant.v1.RevokeConnectionGrantResponse
+ */
+export type RevokeConnectionGrantResponse = Message<"reliant.v1.RevokeConnectionGrantResponse"> & {
+  /**
+   * @generated from field: reliant.v1.ConnectionGrant grant = 1;
+   */
+  grant?: ConnectionGrant | undefined;
+};
+
+/**
+ * Describes the message reliant.v1.RevokeConnectionGrantResponse.
+ * Use `create(RevokeConnectionGrantResponseSchema)` to create a new message.
+ */
+export const RevokeConnectionGrantResponseSchema: GenMessage<RevokeConnectionGrantResponse> = /*@__PURE__*/
+  messageDesc(file_reliant_v1_connection, 37);
+
+/**
+ * @generated from message reliant.v1.SetAttendedAgentAccessRequest
+ */
+export type SetAttendedAgentAccessRequest = Message<"reliant.v1.SetAttendedAgentAccessRequest"> & {
+  /**
+   * @generated from field: string connection_id = 1;
+   */
+  connectionId: string;
+
+  /**
+   * Enabled lets members' agent chats use the connection; false ends it.
+   *
+   * @generated from field: bool enabled = 2;
+   */
+  enabled: boolean;
+
+  /**
+   * @generated from field: optional string owner_org_id = 3;
+   */
+  ownerOrgId?: string | undefined;
+};
+
+/**
+ * Describes the message reliant.v1.SetAttendedAgentAccessRequest.
+ * Use `create(SetAttendedAgentAccessRequestSchema)` to create a new message.
+ */
+export const SetAttendedAgentAccessRequestSchema: GenMessage<SetAttendedAgentAccessRequest> = /*@__PURE__*/
+  messageDesc(file_reliant_v1_connection, 38);
+
+/**
+ * @generated from message reliant.v1.SetAttendedAgentAccessResponse
+ */
+export type SetAttendedAgentAccessResponse = Message<"reliant.v1.SetAttendedAgentAccessResponse"> & {
+  /**
+   * Grant is the live attended-agent grant; unset after enabled=false.
+   *
+   * @generated from field: optional reliant.v1.ConnectionGrant grant = 1;
+   */
+  grant?: ConnectionGrant | undefined;
+};
+
+/**
+ * Describes the message reliant.v1.SetAttendedAgentAccessResponse.
+ * Use `create(SetAttendedAgentAccessResponseSchema)` to create a new message.
+ */
+export const SetAttendedAgentAccessResponseSchema: GenMessage<SetAttendedAgentAccessResponse> = /*@__PURE__*/
+  messageDesc(file_reliant_v1_connection, 39);
+
+/**
+ * @generated from message reliant.v1.RequestConnectionGrantRequest
+ */
+export type RequestConnectionGrantRequest = Message<"reliant.v1.RequestConnectionGrantRequest"> & {
+  /**
+   * @generated from field: string connection_id = 1;
+   */
+  connectionId: string;
+
+  /**
+   * @generated from field: reliant.v1.WorkflowPrincipal workflow = 2;
+   */
+  workflow?: WorkflowPrincipal | undefined;
+
+  /**
+   * RunId is the run that was refused, when a run is asking.
+   *
+   * @generated from field: optional string run_id = 3;
+   */
+  runId?: string | undefined;
+
+  /**
+   * @generated from field: optional string owner_org_id = 4;
+   */
+  ownerOrgId?: string | undefined;
+};
+
+/**
+ * Describes the message reliant.v1.RequestConnectionGrantRequest.
+ * Use `create(RequestConnectionGrantRequestSchema)` to create a new message.
+ */
+export const RequestConnectionGrantRequestSchema: GenMessage<RequestConnectionGrantRequest> = /*@__PURE__*/
+  messageDesc(file_reliant_v1_connection, 40);
+
+/**
+ * @generated from message reliant.v1.RequestConnectionGrantResponse
+ */
+export type RequestConnectionGrantResponse = Message<"reliant.v1.RequestConnectionGrantResponse"> & {
+  /**
+   * @generated from field: reliant.v1.ConnectionGrantRequest request = 1;
+   */
+  request?: ConnectionGrantRequest | undefined;
+};
+
+/**
+ * Describes the message reliant.v1.RequestConnectionGrantResponse.
+ * Use `create(RequestConnectionGrantResponseSchema)` to create a new message.
+ */
+export const RequestConnectionGrantResponseSchema: GenMessage<RequestConnectionGrantResponse> = /*@__PURE__*/
+  messageDesc(file_reliant_v1_connection, 41);
+
+/**
+ * @generated from message reliant.v1.ListConnectionGrantRequestsRequest
+ */
+export type ListConnectionGrantRequestsRequest = Message<"reliant.v1.ListConnectionGrantRequestsRequest"> & {
+  /**
+   * ConnectionId keeps only that connection's requests. Unset lists the
+   * requests of every connection the caller administers in the organization.
+   *
+   * @generated from field: optional string connection_id = 1;
+   */
+  connectionId?: string | undefined;
+
+  /**
+   * Status keeps only requests in that state. Unset lists pending ones.
+   *
+   * @generated from field: optional reliant.v1.ConnectionGrantRequestStatus status = 2;
+   */
+  status?: ConnectionGrantRequestStatus | undefined;
+
+  /**
+   * @generated from field: optional string owner_org_id = 3;
+   */
+  ownerOrgId?: string | undefined;
+
+  /**
+   * @generated from field: int32 limit = 4;
+   */
+  limit: number;
+
+  /**
+   * @generated from field: optional string page_token = 5;
+   */
+  pageToken?: string | undefined;
+};
+
+/**
+ * Describes the message reliant.v1.ListConnectionGrantRequestsRequest.
+ * Use `create(ListConnectionGrantRequestsRequestSchema)` to create a new message.
+ */
+export const ListConnectionGrantRequestsRequestSchema: GenMessage<ListConnectionGrantRequestsRequest> = /*@__PURE__*/
+  messageDesc(file_reliant_v1_connection, 42);
+
+/**
+ * @generated from message reliant.v1.ListConnectionGrantRequestsResponse
+ */
+export type ListConnectionGrantRequestsResponse = Message<"reliant.v1.ListConnectionGrantRequestsResponse"> & {
+  /**
+   * @generated from field: repeated reliant.v1.ConnectionGrantRequest requests = 1;
+   */
+  requests: ConnectionGrantRequest[];
+
+  /**
+   * @generated from field: string next_page_token = 2;
+   */
+  nextPageToken: string;
+};
+
+/**
+ * Describes the message reliant.v1.ListConnectionGrantRequestsResponse.
+ * Use `create(ListConnectionGrantRequestsResponseSchema)` to create a new message.
+ */
+export const ListConnectionGrantRequestsResponseSchema: GenMessage<ListConnectionGrantRequestsResponse> = /*@__PURE__*/
+  messageDesc(file_reliant_v1_connection, 43);
+
+/**
+ * @generated from message reliant.v1.DecideConnectionGrantRequestRequest
+ */
+export type DecideConnectionGrantRequestRequest = Message<"reliant.v1.DecideConnectionGrantRequestRequest"> & {
+  /**
+   * @generated from field: string id = 1;
+   */
+  id: string;
+
+  /**
+   * Approve grants the request; false denies it.
+   *
+   * @generated from field: bool approve = 2;
+   */
+  approve: boolean;
+
+  /**
+   * @generated from field: optional string owner_org_id = 3;
+   */
+  ownerOrgId?: string | undefined;
+};
+
+/**
+ * Describes the message reliant.v1.DecideConnectionGrantRequestRequest.
+ * Use `create(DecideConnectionGrantRequestRequestSchema)` to create a new message.
+ */
+export const DecideConnectionGrantRequestRequestSchema: GenMessage<DecideConnectionGrantRequestRequest> = /*@__PURE__*/
+  messageDesc(file_reliant_v1_connection, 44);
+
+/**
+ * @generated from message reliant.v1.DecideConnectionGrantRequestResponse
+ */
+export type DecideConnectionGrantRequestResponse = Message<"reliant.v1.DecideConnectionGrantRequestResponse"> & {
+  /**
+   * @generated from field: reliant.v1.ConnectionGrantRequest request = 1;
+   */
+  request?: ConnectionGrantRequest | undefined;
+
+  /**
+   * Grant is the grant an approval created.
+   *
+   * @generated from field: optional reliant.v1.ConnectionGrant grant = 2;
+   */
+  grant?: ConnectionGrant | undefined;
+};
+
+/**
+ * Describes the message reliant.v1.DecideConnectionGrantRequestResponse.
+ * Use `create(DecideConnectionGrantRequestResponseSchema)` to create a new message.
+ */
+export const DecideConnectionGrantRequestResponseSchema: GenMessage<DecideConnectionGrantRequestResponse> = /*@__PURE__*/
+  messageDesc(file_reliant_v1_connection, 45);
+
+/**
+ * @generated from message reliant.v1.PreviewWorkflowDigestRequest
+ */
+export type PreviewWorkflowDigestRequest = Message<"reliant.v1.PreviewWorkflowDigestRequest"> & {
+  /**
+   * @generated from field: string connection_id = 1;
+   */
+  connectionId: string;
+
+  /**
+   * Workflow names the workflow, as in GrantConnectionRequest.
+   *
+   * @generated from field: reliant.v1.WorkflowPrincipal workflow = 2;
+   */
+  workflow?: WorkflowPrincipal | undefined;
+
+  /**
+   * @generated from field: optional string owner_org_id = 3;
+   */
+  ownerOrgId?: string | undefined;
+};
+
+/**
+ * Describes the message reliant.v1.PreviewWorkflowDigestRequest.
+ * Use `create(PreviewWorkflowDigestRequestSchema)` to create a new message.
+ */
+export const PreviewWorkflowDigestRequestSchema: GenMessage<PreviewWorkflowDigestRequest> = /*@__PURE__*/
+  messageDesc(file_reliant_v1_connection, 46);
+
+/**
+ * @generated from message reliant.v1.PreviewWorkflowDigestResponse
+ */
+export type PreviewWorkflowDigestResponse = Message<"reliant.v1.PreviewWorkflowDigestResponse"> & {
+  /**
+   * DefinitionDigest is what a grant made now would bind to. Empty when the
+   * workflow cannot be granted; digest_unavailable_reason says why.
+   *
+   * @generated from field: string definition_digest = 1;
+   */
+  definitionDigest: string;
+
+  /**
+   * Yaml is the workflow's definition.
+   *
+   * @generated from field: string yaml = 2;
+   */
+  yaml: string;
+
+  /**
+   * References are the steps of the workflow, and of the workflows it runs,
+   * that name the connection.
+   *
+   * @generated from field: repeated reliant.v1.WorkflowConnectionReference references = 3;
+   */
+  references: WorkflowConnectionReference[];
+
+  /**
+   * DigestUnavailableReason is "dynamic_ref" when the workflow runs
+   * sub-workflows chosen at run time, whose definitions cannot be known.
+   *
+   * @generated from field: string digest_unavailable_reason = 4;
+   */
+  digestUnavailableReason: string;
+
+  /**
+   * DisplayName is the workflow's current name.
+   *
+   * @generated from field: string display_name = 5;
+   */
+  displayName: string;
+};
+
+/**
+ * Describes the message reliant.v1.PreviewWorkflowDigestResponse.
+ * Use `create(PreviewWorkflowDigestResponseSchema)` to create a new message.
+ */
+export const PreviewWorkflowDigestResponseSchema: GenMessage<PreviewWorkflowDigestResponse> = /*@__PURE__*/
+  messageDesc(file_reliant_v1_connection, 47);
+
+/**
+ * WorkflowConnectionReference is one step that names a connection.
+ *
+ * @generated from message reliant.v1.WorkflowConnectionReference
+ */
+export type WorkflowConnectionReference = Message<"reliant.v1.WorkflowConnectionReference"> & {
+  /**
+   * WorkflowRef is the workflow the step is in: the root, or a workflow it runs.
+   *
+   * @generated from field: string workflow_ref = 1;
+   */
+  workflowRef: string;
+
+  /**
+   * @generated from field: string node_id = 2;
+   */
+  nodeId: string;
+
+  /**
+   * NodeKind is the kind of step (an http request, an LLM call, ...).
+   *
+   * @generated from field: string node_kind = 3;
+   */
+  nodeKind: string;
+
+  /**
+   * UrlHosts are the hosts the step's URLs name; a URL built at run time
+   * contributes none.
+   *
+   * @generated from field: repeated string url_hosts = 4;
+   */
+  urlHosts: string[];
+
+  /**
+   * Line is the 1-based line of the step in Yaml; 0 when unknown.
+   *
+   * @generated from field: int32 line = 5;
+   */
+  line: number;
+};
+
+/**
+ * Describes the message reliant.v1.WorkflowConnectionReference.
+ * Use `create(WorkflowConnectionReferenceSchema)` to create a new message.
+ */
+export const WorkflowConnectionReferenceSchema: GenMessage<WorkflowConnectionReference> = /*@__PURE__*/
+  messageDesc(file_reliant_v1_connection, 48);
 
 /**
  * @generated from enum reliant.v1.ConnectionAuthKind
@@ -1100,6 +1938,112 @@ export const ConnectionOwnerKindSchema: GenEnum<ConnectionOwnerKind> = /*@__PURE
   enumDesc(file_reliant_v1_connection, 2);
 
 /**
+ * ConnectionAccessMode says who may use a connection in a run.
+ *
+ * @generated from enum reliant.v1.ConnectionAccessMode
+ */
+export enum ConnectionAccessMode {
+  /**
+   * A server that predates access modes sends this; read it as OWNER.
+   *
+   * @generated from enum value: CONNECTION_ACCESS_MODE_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * The connection's owner, and the members of the owning organization,
+   * may use it, as before access modes existed.
+   *
+   * @generated from enum value: CONNECTION_ACCESS_MODE_OWNER = 1;
+   */
+  OWNER = 1,
+
+  /**
+   * Only the principals granted access (ConnectionGrant) may use it.
+   *
+   * @generated from enum value: CONNECTION_ACCESS_MODE_GRANTS = 2;
+   */
+  GRANTS = 2,
+}
+
+/**
+ * Describes the enum reliant.v1.ConnectionAccessMode.
+ */
+export const ConnectionAccessModeSchema: GenEnum<ConnectionAccessMode> = /*@__PURE__*/
+  enumDesc(file_reliant_v1_connection, 3);
+
+/**
+ * WorkflowSource is where a granted workflow is defined.
+ *
+ * @generated from enum reliant.v1.WorkflowSource
+ */
+export enum WorkflowSource {
+  /**
+   * @generated from enum value: WORKFLOW_SOURCE_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * A workflow saved in the owner's account, identified by workflow_id.
+   *
+   * @generated from enum value: WORKFLOW_SOURCE_ACCOUNT = 1;
+   */
+  ACCOUNT = 1,
+
+  /**
+   * A workflow file of a project, identified by project_id and path.
+   *
+   * @generated from enum value: WORKFLOW_SOURCE_PROJECT = 2;
+   */
+  PROJECT = 2,
+}
+
+/**
+ * Describes the enum reliant.v1.WorkflowSource.
+ */
+export const WorkflowSourceSchema: GenEnum<WorkflowSource> = /*@__PURE__*/
+  enumDesc(file_reliant_v1_connection, 4);
+
+/**
+ * @generated from enum reliant.v1.ConnectionGrantRequestStatus
+ */
+export enum ConnectionGrantRequestStatus {
+  /**
+   * @generated from enum value: CONNECTION_GRANT_REQUEST_STATUS_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * @generated from enum value: CONNECTION_GRANT_REQUEST_STATUS_PENDING = 1;
+   */
+  PENDING = 1,
+
+  /**
+   * @generated from enum value: CONNECTION_GRANT_REQUEST_STATUS_APPROVED = 2;
+   */
+  APPROVED = 2,
+
+  /**
+   * @generated from enum value: CONNECTION_GRANT_REQUEST_STATUS_DENIED = 3;
+   */
+  DENIED = 3,
+
+  /**
+   * The workflow changed after the request was made, so approving it would
+   * grant a version nobody reviewed.
+   *
+   * @generated from enum value: CONNECTION_GRANT_REQUEST_STATUS_STALE = 4;
+   */
+  STALE = 4,
+}
+
+/**
+ * Describes the enum reliant.v1.ConnectionGrantRequestStatus.
+ */
+export const ConnectionGrantRequestStatusSchema: GenEnum<ConnectionGrantRequestStatus> = /*@__PURE__*/
+  enumDesc(file_reliant_v1_connection, 5);
+
+/**
  * @generated from enum reliant.v1.ApiKeyConnectionKind
  */
 export enum ApiKeyConnectionKind {
@@ -1131,7 +2075,7 @@ export enum ApiKeyConnectionKind {
  * Describes the enum reliant.v1.ApiKeyConnectionKind.
  */
 export const ApiKeyConnectionKindSchema: GenEnum<ApiKeyConnectionKind> = /*@__PURE__*/
-  enumDesc(file_reliant_v1_connection, 3);
+  enumDesc(file_reliant_v1_connection, 6);
 
 /**
  * ConnectionService manages a user's saved logins to external services
@@ -1270,6 +2214,104 @@ export const ConnectionService: GenService<{
     methodKind: "unary";
     input: typeof ListConnectionEventsRequestSchema;
     output: typeof ListConnectionEventsResponseSchema;
+  },
+  /**
+   * ListConnectionGrants lists who may use a connection whose access_mode is
+   * GRANTS. Only a person who administers the connection: its owner, or an
+   * owner or admin of its organization.
+   * forge:custom — the grants of one connection, served by connections.Service
+   *
+   * @generated from rpc reliant.v1.ConnectionService.ListConnectionGrants
+   */
+  listConnectionGrants: {
+    methodKind: "unary";
+    input: typeof ListConnectionGrantsRequestSchema;
+    output: typeof ListConnectionGrantsResponseSchema;
+  },
+  /**
+   * GrantConnection lets one workflow use a connection. The server computes
+   * the workflow's current definition digest and binds the grant to it, so
+   * an edited workflow needs a new grant. A workflow that already holds a
+   * live grant on the connection has it replaced in one step. Only a person
+   * who administers the connection may; an agent credential is refused.
+   *
+   * @generated from rpc reliant.v1.ConnectionService.GrantConnection
+   */
+  grantConnection: {
+    methodKind: "unary";
+    input: typeof GrantConnectionRequestSchema;
+    output: typeof GrantConnectionResponseSchema;
+  },
+  /**
+   * RevokeConnectionGrant ends a grant. It takes effect on the next use of
+   * the connection. Revoking a grant that is already revoked succeeds.
+   *
+   * @generated from rpc reliant.v1.ConnectionService.RevokeConnectionGrant
+   */
+  revokeConnectionGrant: {
+    methodKind: "unary";
+    input: typeof RevokeConnectionGrantRequestSchema;
+    output: typeof RevokeConnectionGrantResponseSchema;
+  },
+  /**
+   * SetAttendedAgentAccess turns on or off the connection's use by members'
+   * agent chats (a person talking to an agent). It is off by default.
+   *
+   * @generated from rpc reliant.v1.ConnectionService.SetAttendedAgentAccess
+   */
+  setAttendedAgentAccess: {
+    methodKind: "unary";
+    input: typeof SetAttendedAgentAccessRequestSchema;
+    output: typeof SetAttendedAgentAccessResponseSchema;
+  },
+  /**
+   * RequestConnectionGrant asks the connection's administrators to grant a
+   * workflow access. Asking again for the same workflow version returns the
+   * request that is already pending.
+   *
+   * @generated from rpc reliant.v1.ConnectionService.RequestConnectionGrant
+   */
+  requestConnectionGrant: {
+    methodKind: "unary";
+    input: typeof RequestConnectionGrantRequestSchema;
+    output: typeof RequestConnectionGrantResponseSchema;
+  },
+  /**
+   * ListConnectionGrantRequests lists the access requests an administrator
+   * can decide, newest first.
+   * forge:custom — the access requests of connections the caller administers, served by connections.Service
+   *
+   * @generated from rpc reliant.v1.ConnectionService.ListConnectionGrantRequests
+   */
+  listConnectionGrantRequests: {
+    methodKind: "unary";
+    input: typeof ListConnectionGrantRequestsRequestSchema;
+    output: typeof ListConnectionGrantRequestsResponseSchema;
+  },
+  /**
+   * DecideConnectionGrantRequest approves or denies a pending request.
+   * Approving re-computes the workflow's digest and refuses when the
+   * workflow changed since it was requested. Only a person who administers
+   * the connection may; an agent credential is refused.
+   *
+   * @generated from rpc reliant.v1.ConnectionService.DecideConnectionGrantRequest
+   */
+  decideConnectionGrantRequest: {
+    methodKind: "unary";
+    input: typeof DecideConnectionGrantRequestRequestSchema;
+    output: typeof DecideConnectionGrantRequestResponseSchema;
+  },
+  /**
+   * PreviewWorkflowDigest returns the digest a grant of this workflow would
+   * bind to now, with the workflow's YAML and the steps that name the
+   * connection, so an administrator can review what they are granting.
+   *
+   * @generated from rpc reliant.v1.ConnectionService.PreviewWorkflowDigest
+   */
+  previewWorkflowDigest: {
+    methodKind: "unary";
+    input: typeof PreviewWorkflowDigestRequestSchema;
+    output: typeof PreviewWorkflowDigestResponseSchema;
   },
 }> = /*@__PURE__*/
   serviceDesc(file_reliant_v1_connection, 0);

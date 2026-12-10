@@ -100,6 +100,71 @@ var responseFieldAllowList = map[string]bool{
 	// Who owns the connection (a person or an org) and which org: ids.
 	"reliant.v1.Connection.owner_kind": true,
 	"reliant.v1.Connection.org_id":     true,
+	// Host-pinned connections, who may use them, and the audit of their use:
+	// ids, hosts, timestamps, enums, workflow identities and digests.
+	// PreviewWorkflowDigestResponse.yaml is a workflow's definition as
+	// written, which can hold whatever its author put there, a pasted
+	// credential included: unlike the rest of this list it is not safe by
+	// construction. It is allowed only because a preview shows a workflow the
+	// caller can already read, so it must never be served for one they
+	// cannot. next_page_token is an opaque cursor over a list, never a
+	// credential.
+	"google.protobuf.Timestamp.seconds":                                  true,
+	"google.protobuf.Timestamp.nanos":                                    true,
+	"reliant.v1.Connection.access_mode":                                  true,
+	"reliant.v1.Connection.allowed_hosts":                                true,
+	"reliant.v1.ConnectionEvent.grant_id":                                true,
+	"reliant.v1.ConnectionEvent.host":                                    true,
+	"reliant.v1.ConnectionEvent.http_status":                             true,
+	"reliant.v1.ConnectionEvent.method":                                  true,
+	"reliant.v1.ConnectionEvent.outcome":                                 true,
+	"reliant.v1.ConnectionEvent.principal":                               true,
+	"reliant.v1.ConnectionEvent.reason":                                  true,
+	"reliant.v1.ConnectionGrant.attended_agent":                          true,
+	"reliant.v1.ConnectionGrant.connection_id":                           true,
+	"reliant.v1.ConnectionGrant.created_at":                              true,
+	"reliant.v1.ConnectionGrant.granted_by":                              true,
+	"reliant.v1.ConnectionGrant.id":                                      true,
+	"reliant.v1.ConnectionGrant.request_id":                              true,
+	"reliant.v1.ConnectionGrant.revoked_at":                              true,
+	"reliant.v1.ConnectionGrant.revoked_by":                              true,
+	"reliant.v1.ConnectionGrant.workflow":                                true,
+	"reliant.v1.ConnectionGrantRequest.connection_id":                    true,
+	"reliant.v1.ConnectionGrantRequest.created_at":                       true,
+	"reliant.v1.ConnectionGrantRequest.decided_at":                       true,
+	"reliant.v1.ConnectionGrantRequest.decided_by":                       true,
+	"reliant.v1.ConnectionGrantRequest.id":                               true,
+	"reliant.v1.ConnectionGrantRequest.requested_by":                     true,
+	"reliant.v1.ConnectionGrantRequest.run_id":                           true,
+	"reliant.v1.ConnectionGrantRequest.status":                           true,
+	"reliant.v1.ConnectionGrantRequest.workflow":                         true,
+	"reliant.v1.DecideConnectionGrantRequestResponse.grant":              true,
+	"reliant.v1.DecideConnectionGrantRequestResponse.request":            true,
+	"reliant.v1.GrantConnectionResponse.grant":                           true,
+	"reliant.v1.Integration.requires_allowed_hosts":                      true,
+	"reliant.v1.ListConnectionEventsResponse.next_page_token":            true,
+	"reliant.v1.ListConnectionGrantRequestsResponse.next_page_token":     true,
+	"reliant.v1.ListConnectionGrantRequestsResponse.requests":            true,
+	"reliant.v1.ListConnectionGrantsResponse.grants":                     true,
+	"reliant.v1.PreviewWorkflowDigestResponse.definition_digest":         true,
+	"reliant.v1.PreviewWorkflowDigestResponse.digest_unavailable_reason": true,
+	"reliant.v1.PreviewWorkflowDigestResponse.display_name":              true,
+	"reliant.v1.PreviewWorkflowDigestResponse.references":                true,
+	"reliant.v1.PreviewWorkflowDigestResponse.yaml":                      true,
+	"reliant.v1.RequestConnectionGrantResponse.request":                  true,
+	"reliant.v1.RevokeConnectionGrantResponse.grant":                     true,
+	"reliant.v1.SetAttendedAgentAccessResponse.grant":                    true,
+	"reliant.v1.WorkflowConnectionReference.line":                        true,
+	"reliant.v1.WorkflowConnectionReference.node_id":                     true,
+	"reliant.v1.WorkflowConnectionReference.node_kind":                   true,
+	"reliant.v1.WorkflowConnectionReference.url_hosts":                   true,
+	"reliant.v1.WorkflowConnectionReference.workflow_ref":                true,
+	"reliant.v1.WorkflowPrincipal.definition_digest":                     true,
+	"reliant.v1.WorkflowPrincipal.display_name":                          true,
+	"reliant.v1.WorkflowPrincipal.path":                                  true,
+	"reliant.v1.WorkflowPrincipal.project_id":                            true,
+	"reliant.v1.WorkflowPrincipal.source":                                true,
+	"reliant.v1.WorkflowPrincipal.workflow_id":                           true,
 }
 
 func walkMessage(md protoreflect.MessageDescriptor, seen map[protoreflect.FullName]bool, visit func(protoreflect.FieldDescriptor)) {
@@ -154,7 +219,7 @@ func TestConnectionServiceResponsesHaveNoCredentialShapedFields(t *testing.T) {
 			for _, bad := range []string{"secret", "password", "api_key", "apikey", "ciphertext", "refresh", "client_secret", "private"} {
 				require.NotContains(t, n, bad, "%s", fd.FullName())
 			}
-			if strings.Contains(n, "token") {
+			if strings.Contains(n, "token") && !strings.HasSuffix(n, "page_token") { // a list cursor
 				require.Contains(t, n, "none", "%s looks like a token field", fd.FullName())
 			}
 			require.NotEqual(t, protoreflect.BytesKind, fd.Kind(), "%s: a bytes field could hold ciphertext", fd.FullName())
