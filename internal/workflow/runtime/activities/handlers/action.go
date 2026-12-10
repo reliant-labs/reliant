@@ -188,6 +188,7 @@ func (a *ActionActivity) Execute(ctx context.Context, input ActivityInput) (*rel
 	site := httpaction.CallSite{
 		RunID: rtx.WorkflowID, NodeID: rtx.StepID, ToolCallID: invokeToolCallID(rtx.WorkflowID, rtx.StepID, rtx.LoopNodeID, rtx.LoopIteration),
 		ActingIdentity: rtx.ActingIdentity, Automation: rtx.Automation,
+		Unattended: rtx.Unattended, ActingPerson: rtx.ActingIdentity == "",
 	}
 	if len(slots) > 0 {
 		cred, failure := a.secretHeaderCredential(ctx, input, uses, slots)

@@ -80,6 +80,14 @@ type CredentialRequest struct {
 	// Automation names the trigger the run belongs to, for the footer on what
 	// the bot writes.
 	Automation string
+	// Unattended: the call is made by a run nobody is attending (a trigger's
+	// firing and everything it started). It is a fact of the RUN, set by the
+	// call site, never by the workflow or the model. A call site that does
+	// not say is treated as unattended by any rule that needs the answer.
+	Unattended bool
+	// ActingPerson: the call speaks as the person the run belongs to, not as
+	// an app's bot (ActingIdentity empty). False is the safe zero value.
+	ActingPerson bool
 	// ActionID is the action being run (e.g. "issue.comment"), so a source can
 	// grant only what that action needs.
 	ActionID string
@@ -170,6 +178,9 @@ type CallSite struct {
 	// ActingIdentity and Automation: see CredentialRequest.
 	ActingIdentity string
 	Automation     string
+	// Unattended and ActingPerson: see CredentialRequest.
+	Unattended   bool
+	ActingPerson bool
 	// StepCredential is a credential the calling step brings itself: a
 	// workflow's declared secret, in an http/request header slot or through an
 	// integration's api_key method. With no connection named it is the call's
@@ -241,6 +252,7 @@ func (r *Runner) runAuthenticated(ctx context.Context, m *reliantv1.IntegrationM
 	cred, err := src.Credential(ctx, CredentialRequest{
 		RunID: site.RunID, NodeID: site.NodeID, ToolCallID: site.ToolCallID,
 		ActingIdentity: site.ActingIdentity, Automation: site.Automation,
+		Unattended: site.Unattended, ActingPerson: site.ActingPerson,
 		ActionID: a.GetId(), Mutates: a.GetMutates(), Params: params,
 		ConnectionID: ref, IntegrationID: m.GetId(), Connection: conn,
 		ServerPlaced: placement == manifest.PlacementServer || placement == manifest.PlacementAny,

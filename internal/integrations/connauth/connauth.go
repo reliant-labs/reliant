@@ -138,7 +138,10 @@ func (s *source) Credential(ctx context.Context, req httpaction.CredentialReques
 		return cred, err
 	}
 	resolved, err := s.resolver.ForCall(ctx,
-		connections.CallSite{RunID: req.RunID, NodeID: req.NodeID, ToolCallID: req.ToolCallID, Placement: connections.PlacementServer},
+		connections.CallSite{
+			RunID: req.RunID, NodeID: req.NodeID, ToolCallID: req.ToolCallID, Placement: connections.PlacementServer,
+			Automation: req.Unattended, ActingPerson: req.ActingPerson,
+		},
 		refFor(req.ConnectionID, req.IntegrationID, req.Connection))
 	if err == nil {
 		return credential{r: resolved}, nil

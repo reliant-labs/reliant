@@ -403,6 +403,7 @@ func (t *integrationTool) Run(rc *rctx.ToolContext, call ToolCall) (ToolResponse
 	site := httpaction.CallSite{
 		RunID: integrationRunID(rc.ChatID, rc.Thread), ToolCallID: call.ID,
 		ActingIdentity: who.Kind, Automation: who.Automation,
+		Unattended: mayBeUnattended(ctx), ActingPerson: who.Kind == "",
 	}
 	var runner writeledger.Runner = sharedIntegrationRunner()
 	if t.ledger != nil {
@@ -452,4 +453,12 @@ func (t *integrationTool) vendorInputRequired(ir *toolinput.InputRequired) *tool
 		out.Tool = t.Name()
 	}
 	return &out
+}
+
+// mayBeUnattended is whether the call may be an unattended run's: the turn's
+// capability set says so, and a call with no recorded set is judged unattended
+// too, so a path that forgot to record it can only under-claim.
+func mayBeUnattended(ctx context.Context) bool {
+	caps := CapabilitiesFrom(ctx)
+	return caps == nil || caps.Unattended
 }

@@ -240,7 +240,8 @@ func newWorkerConnectionResolver(repo *db.Repo, vaultStore connectionvault.Servi
 		return nil, err
 	}
 	tokens := connections.NewTokenSource(vaultStore, keys, providers, nil)
-	return connections.NewResolver(connections.ResolverDeps{Owners: connections.NewOwners(repo.ORM()), Runs: store.NewWorkflowExtStore(repo.ORM()), Store: vaultStore, Tokens: tokens}), nil
+	return connections.NewResolver(connections.ResolverDeps{Owners: connections.NewOwners(repo.ORM()), Runs: store.NewWorkflowExtStore(repo.ORM()),
+		Grants: store.NewConnectionGrantExtStore(repo.ORM()), Drafts: store.NewWorkflowDraftExtStore(repo.ORM()), Store: vaultStore, Tokens: tokens}), nil
 }
 
 // newWorkerIntegrationCredentials is the credential source integration

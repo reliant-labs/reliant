@@ -67,6 +67,15 @@ type CallSite struct {
 	Placement  Placement
 	// TriggerID, when set, attributes the use to an unattended fire.
 	TriggerID string
+	// Automation: the call is made by an unattended run (a trigger's, or a
+	// sub-agent of one). A grants-mode connection is never an attended
+	// agent's then.
+	Automation bool
+	// ActingPerson: the call speaks as the person the run belongs to, not as
+	// an app's bot. Together with !Automation it makes a plain chat's call an
+	// attended agent's. The zero value of both is the safe one: no attended
+	// agent.
+	ActingPerson bool
 }
 
 // TriggerSite identifies one use of a trigger's connection outside any run: a
@@ -82,6 +91,9 @@ type TriggerSite struct {
 // satisfies it.
 type runLoader interface {
 	LoadWorkflow(ctx context.Context, id string) (*core.Workflow, error)
+	// GetWorkflowSourceJSON is the source a run's root recorded when it
+	// started (nil for none).
+	GetWorkflowSourceJSON(ctx context.Context, id string) (*string, error)
 }
 
 // runOwners reads who a thread, chat or trigger belongs to. Satisfied by
@@ -100,6 +112,9 @@ type resolverStore interface {
 	GetConnection(ctx context.Context, userID, id string) (*core.Connection, error)
 	DefaultConnection(ctx context.Context, userID, integrationID string) (*core.Connection, error)
 	TouchOwnedConnectionUsed(ctx context.Context, owner core.ConnectionOwner, id string) error
+	// ListOwnedConnections reads an owner's live connections, for the
+	// discovery of the ones a run may use.
+	ListOwnedConnections(ctx context.Context, owner core.ConnectionOwner, integrationID string) ([]*core.Connection, error)
 }
 
 // actor is who a use acts as: the user a run, trigger or picker belongs to,
@@ -117,6 +132,12 @@ type Resolver struct {
 	runs   runLoader
 	store  resolverStore
 	tokens *TokenSource
+	// grants, drafts and filer are the grant check's: the live grant of a
+	// principal, the account workflow a run's root names, and where a
+	// refusal's access request goes. With no grants nothing is granted.
+	grants GrantMatcher
+	drafts DraftReader
+	filer  GrantRequestFiler
 	// now is the clock the unpinned-connection deadline is judged by.
 	now func() time.Time
 }
@@ -129,12 +150,20 @@ type ResolverDeps struct {
 	Runs   runLoader
 	Store  resolverStore
 	Tokens *TokenSource
+	// Grants finds the live grant of a principal on a grants-mode connection.
+	// Without it no grants-mode connection is used.
+	Grants GrantMatcher
+	// Drafts reads the account workflow a run's root ref names, so a grant
+	// binds its id and not its name.
+	Drafts DraftReader
+	// Filer files the access request of a refused use; optional.
+	Filer GrantRequestFiler
 }
 
 // NewResolver builds the resolver. Credential placement comes from the
 // integrations the token source's registry was compiled from.
 func NewResolver(d ResolverDeps) *Resolver {
-	return &Resolver{owners: d.Owners, runs: d.Runs, store: d.Store, tokens: d.Tokens, now: time.Now}
+	return &Resolver{owners: d.Owners, runs: d.Runs, store: d.Store, tokens: d.Tokens, grants: d.Grants, drafts: d.Drafts, filer: d.Filer, now: time.Now}
 }
 
 // Resolved is a connection ready to authenticate one call. The plaintext is
@@ -403,9 +432,10 @@ func (r *Resolver) ForCall(ctx context.Context, call CallSite, ref Ref) (*Resolv
 	if call.TriggerID != "" {
 		by = ActorTrigger(call.TriggerID)
 	}
-	return r.resolve(ctx, a, ref, core.ConnectionEvent{
+	use := core.ConnectionEvent{
 		RunID: call.RunID, NodeID: call.NodeID, ToolCallID: call.ToolCallID, Actor: by,
-	})
+	}
+	return r.resolve(ctx, a, ref, use, &useGate{call: call, ev: use})
 }
 
 // ForUser resolves ref for userID acting as themselves, outside any run: a
@@ -420,7 +450,7 @@ func (r *Resolver) ForUser(ctx context.Context, userID string, ref Ref) (*Resolv
 	if userID == "" {
 		return nil, newError(CodeFailedPrecondition, "no user to resolve a connection for")
 	}
-	return r.resolve(ctx, actor{userID: userID}, ref, core.ConnectionEvent{Actor: ActorUser(userID)})
+	return r.resolve(ctx, actor{userID: userID}, ref, core.ConnectionEvent{Actor: ActorUser(userID)}, nil)
 }
 
 // ForTrigger resolves the connection a trigger listens through, for a use
@@ -463,7 +493,7 @@ func (r *Resolver) ForTrigger(ctx context.Context, site TriggerSite) (*Resolved,
 	}
 	return r.resolve(ctx, actor{userID: trigger.UserID, orgID: derefOr(trigger.OrgID, "")},
 		Ref{ConnectionID: *trigger.ConnectionID, IntegrationID: cfg.Integration},
-		core.ConnectionEvent{Actor: ActorTrigger(trigger.ID)})
+		core.ConnectionEvent{Actor: ActorTrigger(trigger.ID)}, nil)
 }
 
 // Usable answers, for each ref, what ForCall would for a call from this run,
@@ -478,6 +508,23 @@ func (r *Resolver) ForTrigger(ctx context.Context, site TriggerSite) (*Resolved,
 // to a run that can authenticate them. The one outcome it cannot foresee is a
 // token refresh that fails at call time.
 func (r *Resolver) Usable(ctx context.Context, call CallSite, refs []Ref) (map[Ref]error, error) {
+	detail, err := r.UsableDetail(ctx, call, refs)
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[Ref]error, len(detail))
+	for ref, res := range detail {
+		out[ref] = res.Err
+	}
+	return out, nil
+}
+
+// UsableDetail is Usable with the connection's public settings beside each
+// answer (its access mode and allowed hosts), for a caller that tells a person
+// what to fix. A grants-mode connection is judged by the check ForCall
+// applies for this run's principal, read-only: no audit row and no access
+// request.
+func (r *Resolver) UsableDetail(ctx context.Context, call CallSite, refs []Ref) (map[Ref]UsableResult, error) {
 	if call.Placement != PlacementServer {
 		return nil, &Error{Code: CodeFailedPrecondition, Message: ErrDaemonPlacement.Error(), Err: ErrDaemonPlacement}
 	}
@@ -485,15 +532,13 @@ func (r *Resolver) Usable(ctx context.Context, call CallSite, refs []Ref) (map[R
 	if err != nil {
 		return nil, err
 	}
-	out := make(map[Ref]error, len(refs))
+	gate := &useGate{call: call}
+	out := make(map[Ref]UsableResult, len(refs))
 	for _, ref := range refs {
 		// Quiet: asked before every model turn with no use behind it, so it
 		// applies the org's integrations policy without counting it.
-		found, err := r.lookup(ctx, a, ref, true)
-		if err == nil {
-			err = auditPreflight(found.conn)
-		}
-		out[ref] = err
+		found, err := r.lookup(ctx, a, ref, true, gate)
+		out[ref] = usableResultOf(found, err)
 	}
 	return out, nil
 }
@@ -505,16 +550,20 @@ func (r *Resolver) Usable(ctx context.Context, call CallSite, refs []Ref) (map[R
 // names a connection for an agent (a call_llm node's `connections`) is checked when
 // it is enabled: the connection must be the owner's own or one of orgID's,
 // which only a live member of orgID may use, and never another org's. It
-// records no use and decrypts nothing.
+// records no use and decrypts nothing. A grants-mode connection is
+// never usable here: it is granted to a workflow version, and there is no run
+// to judge.
 func (r *Resolver) UsableBy(ctx context.Context, userID, orgID string, ref Ref) error {
+	return r.UsableByDetail(ctx, userID, orgID, ref).Err
+}
+
+// UsableByDetail is UsableBy with the connection's public settings.
+func (r *Resolver) UsableByDetail(ctx context.Context, userID, orgID string, ref Ref) UsableResult {
 	if userID == "" {
-		return newError(CodeFailedPrecondition, "no user to resolve a connection for")
+		return UsableResult{Err: newError(CodeFailedPrecondition, "no user to resolve a connection for")}
 	}
-	found, err := r.lookup(ctx, actor{userID: userID, orgID: orgID}, ref, true)
-	if err != nil {
-		return err
-	}
-	return auditPreflight(found.conn)
+	found, err := r.lookup(ctx, actor{userID: userID, orgID: orgID}, ref, true, nil)
+	return usableResultOf(found, err)
 }
 
 // AdmitIntegration answers whether the org runID belongs to allows
@@ -573,6 +622,10 @@ type usableConnection struct {
 	// integrationID is the integration the use is for: the consumer's id for
 	// a ref resolved through connection.use, else the connection's own.
 	integrationID string
+	// grant and principal are the grant that allows the use of a grants-mode
+	// connection and who it matched; nil for any other.
+	grant     *core.ConnectionGrant
+	principal *core.GrantPrincipal
 }
 
 // lookup is the half of resolve that decides WHICH connection (actor, ref)
@@ -600,7 +653,11 @@ type usableConnection struct {
 // connection must carry every scope the use needs (else ReasonMissingScopes),
 // and the credential is pinned to the consumer's hosts, not the owner's. The
 // policy admits the use by the consumer's id, the integration it is for.
-func (r *Resolver) lookup(ctx context.Context, a actor, ref Ref, quiet bool) (*usableConnection, error) {
+//
+// A connection that is grant-gated and not granted is returned WITH its
+// refusal: found is set for the public settings a caller reports, and the
+// error is what decides. Every caller reads the error first.
+func (r *Resolver) lookup(ctx context.Context, a actor, ref Ref, quiet bool, gate *useGate) (*usableConnection, error) {
 	if ref.IntegrationID != "" {
 		if _, err := admitIntegration(ctx, a, ref.IntegrationID, quiet); err != nil {
 			return nil, err
@@ -649,15 +706,9 @@ func (r *Resolver) lookup(ctx context.Context, a actor, ref Ref, quiet bool) (*u
 		}
 		return nil, noConnection(connRef)
 	}
-	// P5b-REPLACE: until the grant check lands, a grants-mode connection is
-	// used by no one. Every door (ForCall, ForUser, ForTrigger, Usable,
-	// UsableBy) comes through here, and a mode this code does not know is
-	// refused with it. Replace this block with the check of the caller's grant.
-	if conn.AccessMode != core.ConnectionAccessOwner {
-		return nil, &Error{
-			Code: CodeFailedPrecondition, Reason: core.ConnectionReasonNotGranted,
-			Message: fmt.Sprintf("connection %q is used only by workflows an admin has granted it to", conn.Name),
-		}
+	// A mode this code does not know is used by no one.
+	if conn.AccessMode != core.ConnectionAccessOwner && conn.AccessMode != core.ConnectionAccessGrants {
+		return nil, notGrantedNoRun(conn)
 	}
 	if connRef.IntegrationID != "" && conn.IntegrationID != connRef.IntegrationID {
 		return nil, newError(CodeFailedPrecondition, "connection %q is for %q, not %q", conn.Name, conn.IntegrationID, connRef.IntegrationID)
@@ -710,7 +761,20 @@ func (r *Resolver) lookup(ctx context.Context, a actor, ref Ref, quiet bool) (*u
 	} else if err := r.judgeUnpinned(ctx, prov, conn, quiet); err != nil {
 		return nil, err
 	}
-	return &usableConnection{conn: conn, auth: auth, hosts: hosts, pinned: pinned, integrationID: integrationID}, nil
+	found := &usableConnection{conn: conn, auth: auth, hosts: hosts, pinned: pinned, integrationID: integrationID}
+	if conn.AccessMode == core.ConnectionAccessGrants {
+		// After every other rule, before any secret is read: only a granted
+		// principal uses it.
+		if err := auditPreflight(conn); err != nil {
+			return found, err
+		}
+		grant, principal, err := r.grantFor(ctx, a, conn, gate, quiet)
+		if err != nil {
+			return found, err
+		}
+		found.grant, found.principal = grant, principal
+	}
+	return found, nil
 }
 
 // UnpinnedRefuseAfter (RFC 3339) is when a connection of an integration that
@@ -781,8 +845,8 @@ func mayUse(ctx context.Context, a actor, conn *core.Connection) error {
 // of the rules every door shares; use carries the audit attribution, always to
 // the acting user, also for an org's connection, so an admin can answer "who
 // posted as our bot".
-func (r *Resolver) resolve(ctx context.Context, a actor, ref Ref, use core.ConnectionEvent) (*Resolved, error) {
-	found, err := r.lookup(ctx, a, ref, false)
+func (r *Resolver) resolve(ctx context.Context, a actor, ref Ref, use core.ConnectionEvent, gate *useGate) (*Resolved, error) {
+	found, err := r.lookup(ctx, a, ref, false, gate)
 	if err != nil {
 		return nil, err
 	}
@@ -792,6 +856,9 @@ func (r *Resolver) resolve(ctx context.Context, a actor, ref Ref, use core.Conne
 	}
 	owner := conn.Owner()
 	use.ConnectionID, use.UserID, use.Kind = conn.ID, a.userID, core.ConnectionEventUsed
+	if found.grant != nil {
+		use.GrantID, use.Principal = found.grant.ID, found.principal
+	}
 	if err := auditUseBeforeToken(ctx, r.store, conn, use); err != nil {
 		return nil, err
 	}
