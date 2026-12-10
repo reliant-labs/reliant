@@ -322,8 +322,12 @@ func (r *Runner) request(ctx context.Context, env callEnv, req *reliantv1.HttpRe
 			return nil, fmt.Errorf("a connection is only sent over https")
 		}
 	}
+	hostListBound := false
+	if hb, ok := cred.(HostListBound); ok {
+		hostListBound = hb.HostListBound()
+	}
 	checkPinned := func(u *url.URL) error {
-		if pinnedHost != "" && strings.ToLower(u.Host) != pinnedHost {
+		if pinnedHost != "" && !hostListBound && strings.ToLower(u.Host) != pinnedHost {
 			return fmt.Errorf("host %q differs from %q: a credential is never sent to a second host", u.Host, pinnedHost)
 		}
 		if pinnedHost != "" && u.Scheme != "https" {

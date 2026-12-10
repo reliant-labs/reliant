@@ -37,6 +37,17 @@ type HostPolicy interface {
 	AllowsURL(u *url.URL) error
 }
 
+// HostListBound is an optional capability of a HostPolicy: true when its
+// AllowsURL is an explicit list of hosts the credential may go to (a
+// connection saved with allowed hosts), not merely "https". The runner then
+// lets that list, rather than the host the call started at, decide where a
+// redirect or pagination link may go. A credential that does not say so, and a
+// stacked one (whose step credential is held to the start host), keeps the
+// start-host pin.
+type HostListBound interface {
+	HostListBound() bool
+}
+
 // RejectableCredential is a Credential that can be replaced when the provider
 // refuses it (a 401 for a token that had not expired: revoked or invalidated
 // at the provider). Rejected returns the replacement — a refreshed OAuth

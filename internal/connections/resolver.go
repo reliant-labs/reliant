@@ -235,6 +235,10 @@ func (r *Resolved) AllowsURL(u *url.URL) error {
 	return err
 }
 
+// HostListBound reports whether the connection was saved with a host list,
+// which AllowsURL then enforces exactly.
+func (r *Resolved) HostListBound() bool { return r.pinned != nil }
+
 func (r *Resolved) allows(req *http.Request) error {
 	u := req.URL
 	if u.Scheme != "https" || u.Hostname() == "" || u.User != nil {
@@ -663,6 +667,12 @@ func (r *Resolver) lookup(ctx context.Context, a actor, ref Ref, quiet bool) (*u
 		}
 	case connRef.IntegrationID != "":
 		conn, err = r.store.DefaultConnection(ctx, a.userID, connRef.IntegrationID)
+		// A host-pinned key is used only where a step names it. Creation never
+		// makes one the default, but a row a release without that rule (or a
+		// hand-run UPDATE) marked default must not make it implicit.
+		if err == nil && conn != nil && conn.AllowedHosts != nil {
+			return nil, noConnection(connRef)
+		}
 	default:
 		return nil, newError(CodeFailedPrecondition, "the action names no connection or integration")
 	}
@@ -677,6 +687,16 @@ func (r *Resolver) lookup(ctx context.Context, a actor, ref Ref, quiet bool) (*u
 			return nil, &Error{Code: CodeUnavailable, Message: "could not check organization membership; try again", Err: err}
 		}
 		return nil, noConnection(connRef)
+	}
+	// P5b-REPLACE: until the grant check lands, a grants-mode connection is
+	// used by no one. Every door (ForCall, ForUser, ForTrigger, Usable,
+	// UsableBy) comes through here, and a mode this code does not know is
+	// refused with it. Replace this block with the check of the caller's grant.
+	if conn.AccessMode != core.ConnectionAccessOwner {
+		return nil, &Error{
+			Code: CodeFailedPrecondition, Reason: core.ConnectionReasonNotGranted,
+			Message: fmt.Sprintf("connection %q is used only by workflows an admin has granted it to", conn.Name),
+		}
 	}
 	if connRef.IntegrationID != "" && conn.IntegrationID != connRef.IntegrationID {
 		return nil, newError(CodeFailedPrecondition, "connection %q is for %q, not %q", conn.Name, conn.IntegrationID, connRef.IntegrationID)
@@ -736,6 +756,10 @@ func (r *Resolver) lookup(ctx context.Context, a actor, ref Ref, quiet bool) (*u
 // requires allowed hosts, saved before it did and so carrying none, stops
 // being used. Until then it behaves as it always did (https and the host its
 // call started at) and each use is counted and logged.
+//
+// PLACEHOLDER: 2027-01-20 stands for "about four weeks after Phase 1 ships".
+// The last Phase 1 PR re-sets it to the real date; do not treat this value as
+// a promise made to users.
 const UnpinnedRefuseAfter = "2027-01-20T00:00:00Z"
 
 var unpinnedRefuseAfter = func() time.Time {

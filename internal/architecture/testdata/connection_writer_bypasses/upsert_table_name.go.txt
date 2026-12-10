@@ -1,0 +1,10 @@
+package fixture
+
+import "context"
+
+func upsertTable(ctx context.Context, db DB, row any) error {
+	_, err := db.Bun().NewInsert().Model(row).Table("connections").
+		On("CONFLICT (id) DO UPDATE").
+		Exec(ctx)
+	return err
+}

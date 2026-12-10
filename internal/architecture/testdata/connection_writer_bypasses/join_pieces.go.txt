@@ -1,0 +1,5 @@
+package fixture
+
+import "strings"
+
+var col = strings.Join([]string{"access", "mode"}, "_")

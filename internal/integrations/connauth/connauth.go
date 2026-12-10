@@ -99,6 +99,9 @@ func (c credential) Observe(resp *http.Response, err error) { c.r.Observe(resp, 
 // AllowsURL implements httpaction.HostPolicy.
 func (c credential) AllowsURL(u *url.URL) error { return c.r.AllowsURL(u) }
 
+// HostListBound implements httpaction.HostListBound.
+func (c credential) HostListBound() bool { return c.r.HostListBound() }
+
 // Rejected implements httpaction.RejectableCredential.
 func (c credential) Rejected(ctx context.Context) (httpaction.Credential, error) {
 	next, err := c.r.RefreshAfterRejection(ctx)
@@ -111,6 +114,7 @@ func (c credential) Rejected(ctx context.Context) (httpaction.Credential, error)
 var (
 	_ httpaction.RejectableCredential = credential{}
 	_ httpaction.HostPolicy           = credential{}
+	_ httpaction.HostListBound        = credential{}
 )
 
 // Credential implements Service.
