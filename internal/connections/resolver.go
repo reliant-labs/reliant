@@ -118,8 +118,10 @@ type Resolver struct {
 	runs   runLoader
 	store  resolverStore
 	tokens *TokenSource
-	// now is the clock the unpinned-connection deadline is judged by.
-	now func() time.Time
+	// now is the clock the unpinned-connection deadline is judged by, and
+	// unpinnedAfter the deadline itself (UnpinnedRefuseAfter).
+	now           func() time.Time
+	unpinnedAfter string
 }
 
 // ResolverDeps is what NewResolver needs.
@@ -135,7 +137,7 @@ type ResolverDeps struct {
 // NewResolver builds the resolver. Credential placement comes from the
 // integrations the token source's registry was compiled from.
 func NewResolver(d ResolverDeps) *Resolver {
-	return &Resolver{owners: d.Owners, runs: d.Runs, store: d.Store, tokens: d.Tokens, now: time.Now}
+	return &Resolver{owners: d.Owners, runs: d.Runs, store: d.Store, tokens: d.Tokens, now: time.Now, unpinnedAfter: UnpinnedRefuseAfter}
 }
 
 // Resolved is a connection ready to authenticate one call. The plaintext is
@@ -757,18 +759,27 @@ func (r *Resolver) lookup(ctx context.Context, a actor, ref Ref, quiet bool) (*u
 // being used. Until then it behaves as it always did (https and the host its
 // call started at) and each use is counted and logged.
 //
-// PLACEHOLDER: 2027-01-20 stands for "about four weeks after Phase 1 ships".
-// The last Phase 1 PR re-sets it to the real date; do not treat this value as
-// a promise made to users.
-const UnpinnedRefuseAfter = "2027-01-20T00:00:00Z"
+// Empty means NOT SCHEDULED: such a connection is never refused, only counted
+// and logged. It is empty until the last Phase 1 PR sets the real date, about
+// four weeks after Phase 1 ships (the owner's decision), so that a slip in
+// Phase 1 cannot cut users off on a date nobody announced. A non-empty value
+// that does not parse as RFC 3339 refuses every such connection: a damaged
+// deadline fails closed.
+const UnpinnedRefuseAfter = ""
 
-var unpinnedRefuseAfter = func() time.Time {
-	t, err := time.Parse(time.RFC3339, UnpinnedRefuseAfter)
-	if err != nil {
-		panic("connections: UnpinnedRefuseAfter: " + err.Error())
+// unpinnedRefusal says whether a legacy connection is refused at now, given the
+// configured deadline. scheduled is false for an empty deadline, which never
+// refuses; a malformed one refuses.
+func unpinnedRefusal(deadline string, now time.Time) (refuse, scheduled bool) {
+	if deadline == "" {
+		return false, false
 	}
-	return t
-}()
+	t, err := time.Parse(time.RFC3339, deadline)
+	if err != nil {
+		return true, true
+	}
+	return !now.Before(t), true
+}
 
 // ReasonUnpinnedExpired is the error reason of the refusal after
 // UnpinnedRefuseAfter.
@@ -784,7 +795,8 @@ func (r *Resolver) judgeUnpinned(ctx context.Context, prov *Provider, conn *core
 	if r.now != nil {
 		now = r.now
 	}
-	if !now().Before(unpinnedRefuseAfter) {
+	refuse, scheduled := unpinnedRefusal(r.unpinnedAfter, now())
+	if refuse {
 		return &Error{
 			Code: CodeFailedPrecondition, Reason: ReasonUnpinnedExpired,
 			Message: "this connection has no allowed hosts; create a new one with allowed hosts",
@@ -792,7 +804,11 @@ func (r *Resolver) judgeUnpinned(ctx context.Context, prov *Provider, conn *core
 	}
 	if !quiet {
 		unpinnedUses().Add(ctx, 1)
-		slog.WarnContext(ctx, "connection without allowed hosts used; it stops working after "+UnpinnedRefuseAfter,
+		when := "no refusal date is set yet"
+		if scheduled {
+			when = "it stops working after " + r.unpinnedAfter
+		}
+		slog.WarnContext(ctx, "connection without allowed hosts used; "+when,
 			"connection_id", conn.ID, "integration_id", conn.IntegrationID)
 	}
 	return nil

@@ -113,7 +113,7 @@ func (e *env) hostsFor(integration string) []string {
 // legacy makes a connection look like one saved before the generic HTTP
 // integration required hosts: no list, owner access. These tests drive local
 // servers a pinned connection (port 443, DNS names) cannot reach, and the
-// unpinned behaviour stays live until connections.UnpinnedRefuseAfter.
+// unpinned behaviour stays live until connections.UnpinnedRefuseAfter (unset).
 func (e *env) legacy(connID, integration string) {
 	e.t.Helper()
 	if integration != "http" {

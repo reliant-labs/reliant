@@ -21,6 +21,12 @@ func SetResolverClock(r *Resolver, now func() time.Time) {
 	r.now = now
 }
 
+// SetUnpinnedRefuseAfter replaces the deadline the resolver judges legacy
+// connections by (the value of UnpinnedRefuseAfter, or a test's own).
+func SetUnpinnedRefuseAfter(r *Resolver, deadline string) {
+	r.unpinnedAfter = deadline
+}
+
 // ResetUnpinnedMeter makes the connections.unpinned_use counter be built again
 // from the current global meter provider, so a test can read it.
 func ResetUnpinnedMeter() {

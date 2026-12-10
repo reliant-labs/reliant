@@ -3,7 +3,9 @@
 package connections_test
 
 import (
+	"bytes"
 	"context"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"strings"
@@ -339,27 +341,21 @@ func (e *env) unpin(connID string) {
 	require.NoError(e.t, err)
 }
 
-func TestLegacyUnpinned_KeepsTodaysBehaviourUntilTheDeadline(t *testing.T) {
+// legacyEnv is an env with one legacy connection (no hosts, owner mode), a
+// resolver whose deadline is deadline and whose clock reads *now.
+func legacyEnv(t *testing.T, deadline string, now *time.Time) (*env, *core.Connection) {
+	t.Helper()
 	e := pinnedEnv(t)
 	conn, err := e.createPinned("alice", "legacy", "api.example.com")
 	require.NoError(t, err)
 	e.unpin(conn.ID)
-	deadline, err := time.Parse(time.RFC3339, connections.UnpinnedRefuseAfter)
-	require.NoError(t, err)
-	require.Equal(t, time.Date(2027, 1, 20, 0, 0, 0, 0, time.UTC), deadline)
+	connections.SetUnpinnedRefuseAfter(e.resolver, deadline)
+	connections.SetResolverClock(e.resolver, func() time.Time { return *now })
+	return e, conn
+}
 
-	now := deadline.Add(-time.Second)
-	connections.SetResolverClock(e.resolver, func() time.Time { return now })
-
-	got, err := e.resolvePinned("alice", conn.ID)
-	require.NoError(t, err, "before the date it still works")
-	req := mustReq(t, "https://anywhere.example.org/x")
-	require.NoError(t, got.Apply(req), "as before: any host for Apply, the runner's start-host pin guards the rest")
-	assert.Equal(t, "Bearer "+secretCanary, req.Header.Get("Authorization"))
-	require.Error(t, got.Apply(mustReq(t, "http://anywhere.example.org/x")), "still https only")
-
-	now = deadline
-	_, err = e.resolvePinned("alice", conn.ID)
+func requireUnpinnedExpired(t *testing.T, err error) {
+	t.Helper()
 	require.Error(t, err)
 	assert.Equal(t, connections.CodeFailedPrecondition, connections.CodeOf(err))
 	var ce *connections.Error
@@ -367,16 +363,77 @@ func TestLegacyUnpinned_KeepsTodaysBehaviourUntilTheDeadline(t *testing.T) {
 	assert.Equal(t, connections.ReasonUnpinnedExpired, ce.Reason)
 	assert.Equal(t, "unpinned_expired", ce.Reason)
 	assert.Equal(t, "this connection has no allowed hosts; create a new one with allowed hosts", ce.Message)
+}
 
-	now = deadline.Add(365 * 24 * time.Hour)
-	_, err = e.resolvePinned("alice", conn.ID)
-	require.Error(t, err)
+// The deadline ships unset: legacy connections are counted and logged and
+// never refused, so a slip in Phase 1 cannot cut anyone off on a date nobody
+// announced.
+func TestLegacyUnpinned_NotScheduledByDefault(t *testing.T) {
+	require.Equal(t, "", connections.UnpinnedRefuseAfter, "the date is set by the last Phase 1 PR")
+	for _, now := range []time.Time{
+		time.Date(2026, 12, 10, 0, 0, 0, 0, time.UTC),
+		time.Date(2027, 1, 20, 0, 0, 0, 0, time.UTC),
+		time.Date(2040, 1, 1, 0, 0, 0, 0, time.UTC),
+	} {
+		now := now
+		e, conn := legacyEnv(t, connections.UnpinnedRefuseAfter, &now)
+		got, err := e.resolvePinned("alice", conn.ID)
+		require.NoError(t, err, "empty means never refuse, at %s", now)
+		req := mustReq(t, "https://anywhere.example.org/x")
+		require.NoError(t, got.Apply(req), "as before: any host for Apply, the runner's start-host pin guards the rest")
+		assert.Equal(t, "Bearer "+secretCanary, req.Header.Get("Authorization"))
+		require.Error(t, got.Apply(mustReq(t, "http://anywhere.example.org/x")), "still https only")
+	}
+}
 
-	// A pinned connection is unaffected by the date.
+func TestLegacyUnpinned_ScheduledAndInTheFutureStillWorks(t *testing.T) {
+	deadline := "2027-03-01T00:00:00Z"
+	now := time.Date(2027, 2, 28, 23, 59, 59, 0, time.UTC)
+	e, conn := legacyEnv(t, deadline, &now)
+
+	got, err := e.resolvePinned("alice", conn.ID)
+	require.NoError(t, err, "before the date it still works")
+	req := mustReq(t, "https://anywhere.example.org/x")
+	require.NoError(t, got.Apply(req))
+	assert.Equal(t, "Bearer "+secretCanary, req.Header.Get("Authorization"))
+
+	// A pinned connection is unaffected by the date, before and after it.
 	pinned, err := e.createPinned("alice", "new", "api.example.com")
 	require.NoError(t, err)
+	now = time.Date(2030, 1, 1, 0, 0, 0, 0, time.UTC)
 	_, err = e.resolvePinned("alice", pinned.ID)
 	require.NoError(t, err)
+}
+
+func TestLegacyUnpinned_ScheduledAndPastIsRefused(t *testing.T) {
+	deadline := "2027-03-01T00:00:00Z"
+	now := time.Date(2027, 3, 1, 0, 0, 0, 0, time.UTC)
+	e, conn := legacyEnv(t, deadline, &now)
+
+	_, err := e.resolvePinned("alice", conn.ID)
+	requireUnpinnedExpired(t, err)
+	assert.NotContains(t, err.Error(), secretCanary)
+	assert.Equal(t, 0, e.count(`SELECT count(*) FROM connection_events WHERE connection_id = $1 AND kind = 'used'`, conn.ID), "a refused use is not a use")
+
+	now = now.Add(365 * 24 * time.Hour)
+	_, err = e.resolvePinned("alice", conn.ID)
+	requireUnpinnedExpired(t, err)
+
+	// One second before, the same row works.
+	now = time.Date(2027, 2, 28, 23, 59, 59, 0, time.UTC)
+	_, err = e.resolvePinned("alice", conn.ID)
+	require.NoError(t, err)
+}
+
+// A deadline that is set but cannot be read fails closed.
+func TestLegacyUnpinned_MalformedDeadlineRefuses(t *testing.T) {
+	now := time.Date(2026, 12, 10, 0, 0, 0, 0, time.UTC)
+	for _, deadline := range []string{"soon", "2027-01-20", "2027-01-20 00:00:00", "  "} {
+		e, conn := legacyEnv(t, deadline, &now)
+		_, err := e.resolvePinned("alice", conn.ID)
+		requireUnpinnedExpired(t, err)
+		assert.NotContains(t, err.Error(), deadline, "the damaged value is not echoed")
+	}
 }
 
 func TestLegacyUnpinned_OtherIntegrationsAreNeverRefused(t *testing.T) {
@@ -385,6 +442,35 @@ func TestLegacyUnpinned_OtherIntegrationsAreNeverRefused(t *testing.T) {
 	connections.SetResolverClock(e.resolver, func() time.Time { return time.Date(2030, 1, 1, 0, 0, 0, 0, time.UTC) })
 	_, err := e.resolver.ForCall(context.Background(), serverCall(e.newRun("alice")), connections.Ref{ConnectionID: conn.ID})
 	require.NoError(t, err)
+}
+
+// Whether or not a date is set, a use of a legacy connection is counted and
+// warned about, and neither carries a value.
+func TestLegacyUnpinned_WarnsWhetherOrNotADateIsSet(t *testing.T) {
+	for name, deadline := range map[string]string{"unset": "", "future": "2027-03-01T00:00:00Z"} {
+		t.Run(name, func(t *testing.T) {
+			var logs bytes.Buffer
+			prev := slog.Default()
+			slog.SetDefault(slog.New(slog.NewTextHandler(&logs, &slog.HandlerOptions{Level: slog.LevelDebug})))
+			t.Cleanup(func() { slog.SetDefault(prev) })
+
+			now := time.Date(2026, 12, 10, 0, 0, 0, 0, time.UTC)
+			e, conn := legacyEnv(t, deadline, &now)
+			_, err := e.resolvePinned("alice", conn.ID)
+			require.NoError(t, err)
+
+			out := logs.String()
+			require.Contains(t, out, "connection without allowed hosts used")
+			require.Contains(t, out, conn.ID)
+			assert.NotContains(t, out, secretCanary)
+			if deadline == "" {
+				assert.Contains(t, out, "no refusal date is set yet")
+				assert.NotContains(t, out, "stops working")
+			} else {
+				assert.Contains(t, out, "it stops working after "+deadline)
+			}
+		})
+	}
 }
 
 func TestLegacyUnpinned_UseIsCountedWithoutAValue(t *testing.T) {
