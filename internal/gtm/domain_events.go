@@ -41,11 +41,11 @@ type EventSourceKind string
 
 // EventSourceKind values.
 const (
-	EventSourcePerson    EventSourceKind = "GTM_EVENT_SOURCE_PERSON"
-	EventSourceConfsTech EventSourceKind = "GTM_EVENT_SOURCE_CONFS_TECH"
-	EventSourceICal      EventSourceKind = "GTM_EVENT_SOURCE_ICAL"
-	EventSourceRSS       EventSourceKind = "GTM_EVENT_SOURCE_RSS"
-	EventSourceWeb       EventSourceKind = "GTM_EVENT_SOURCE_WEB"
+	EventSourcePerson    EventSourceKind = "GTM_EVENT_SOURCE_KIND_PERSON"
+	EventSourceConfsTech EventSourceKind = "GTM_EVENT_SOURCE_KIND_CONFS_TECH"
+	EventSourceICal      EventSourceKind = "GTM_EVENT_SOURCE_KIND_ICAL"
+	EventSourceRSS       EventSourceKind = "GTM_EVENT_SOURCE_KIND_RSS"
+	EventSourceWeb       EventSourceKind = "GTM_EVENT_SOURCE_KIND_WEB"
 )
 
 // EventContactRole is how a contact is linked to an event

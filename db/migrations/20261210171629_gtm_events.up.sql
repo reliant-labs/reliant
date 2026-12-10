@@ -70,7 +70,7 @@ CREATE TABLE gtm_event_sources (
     id TEXT PRIMARY KEY CHECK (id <> ''),
     org_id TEXT NOT NULL CHECK (org_id <> ''),
     kind TEXT NOT NULL
-        CONSTRAINT gtm_event_sources_kind_known CHECK (kind IN ('GTM_EVENT_SOURCE_CONFS_TECH', 'GTM_EVENT_SOURCE_ICAL', 'GTM_EVENT_SOURCE_RSS')),
+        CONSTRAINT gtm_event_sources_kind_known CHECK (kind IN ('GTM_EVENT_SOURCE_KIND_CONFS_TECH', 'GTM_EVENT_SOURCE_KIND_ICAL', 'GTM_EVENT_SOURCE_KIND_RSS')),
     url TEXT NOT NULL CONSTRAINT gtm_event_sources_url_https CHECK (url ~ '^https://' AND length(url) <= 2048),
     label TEXT NOT NULL DEFAULT '' CHECK (length(label) <= 200),
     enabled BOOLEAN NOT NULL DEFAULT true,
@@ -140,9 +140,9 @@ CREATE TABLE gtm_events (
     -- Where it came from: the finder's source kind and the record's id there
     -- (an ICS UID, a confs.tech url), and the source row; PERSON and '' for
     -- one a person or a chat added.
-    source_kind TEXT NOT NULL DEFAULT 'GTM_EVENT_SOURCE_PERSON'
-        CONSTRAINT gtm_events_source_kind_known CHECK (source_kind IN ('GTM_EVENT_SOURCE_PERSON', 'GTM_EVENT_SOURCE_CONFS_TECH',
-            'GTM_EVENT_SOURCE_ICAL', 'GTM_EVENT_SOURCE_RSS', 'GTM_EVENT_SOURCE_WEB')),
+    source_kind TEXT NOT NULL DEFAULT 'GTM_EVENT_SOURCE_KIND_PERSON'
+        CONSTRAINT gtm_events_source_kind_known CHECK (source_kind IN ('GTM_EVENT_SOURCE_KIND_PERSON', 'GTM_EVENT_SOURCE_KIND_CONFS_TECH',
+            'GTM_EVENT_SOURCE_KIND_ICAL', 'GTM_EVENT_SOURCE_KIND_RSS', 'GTM_EVENT_SOURCE_KIND_WEB')),
     source_ref TEXT NOT NULL DEFAULT '' CHECK (length(source_ref) <= 300),
     source_id TEXT,
     name_norm TEXT GENERATED ALWAYS AS (lower(regexp_replace(btrim(name), '\s+', ' ', 'g'))) STORED,
