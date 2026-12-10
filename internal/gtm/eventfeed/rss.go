@@ -25,13 +25,28 @@ type rssItem struct {
 	Description string `xml:"description"`
 }
 
+// atomText retains XHTML markup for the same plain-text cleanup used for HTML.
+// Text and HTML constructs keep their XML-decoded character data.
+type atomText struct {
+	Type  string `xml:"type,attr"`
+	Text  string `xml:",chardata"`
+	Inner string `xml:",innerxml"`
+}
+
+func (t atomText) markup() string {
+	if t.Type == "xhtml" {
+		return t.Inner
+	}
+	return t.Text
+}
+
 type atomEntry struct {
-	Title     string `xml:"title"`
-	ID        string `xml:"id"`
-	Published string `xml:"published"`
-	Updated   string `xml:"updated"`
-	Summary   string `xml:"summary"`
-	Content   string `xml:"content"`
+	Title     atomText `xml:"title"`
+	ID        string   `xml:"id"`
+	Published string   `xml:"published"`
+	Updated   string   `xml:"updated"`
+	Summary   atomText `xml:"summary"`
+	Content   atomText `xml:"content"`
 	Links     []struct {
 		Href string `xml:"href,attr"`
 		Rel  string `xml:"rel,attr"`
@@ -113,11 +128,11 @@ func parseRSS(body []byte) (events []Event, rows, invalid int, err error) {
 		if strings.TrimSpace(date) == "" {
 			date = en.Updated
 		}
-		desc := en.Summary
+		desc := en.Summary.markup()
 		if desc == "" {
-			desc = en.Content
+			desc = en.Content.markup()
 		}
-		add(en.Title, link, en.ID, date, desc)
+		add(en.Title.markup(), link, en.ID, date, desc)
 	}
 	return events, rows, invalid, nil
 }

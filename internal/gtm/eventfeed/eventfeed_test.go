@@ -105,6 +105,23 @@ func TestParseICal(t *testing.T) {
 	}
 }
 
+func TestUnfoldManyContinuations(t *testing.T) {
+	const continuations = 32768
+	body := []byte("SUMMARY:start\r\n" + strings.Repeat(" x\n\ty\r", continuations) + "END:VEVENT")
+	want := "SUMMARY:start" + strings.Repeat("xy", continuations)
+	allocs := testing.AllocsPerRun(1, func() {
+		lines := unfold(body)
+		if len(lines) != 2 || lines[0] != want || lines[1] != "END:VEVENT" {
+			t.Fatal("continuations did not unfold into the expected logical lines")
+		}
+	})
+	// A builder grows geometrically; allocating once per continuation regresses
+	// to copying an ever-growing line, even though the input is size-limited.
+	if allocs > 100 {
+		t.Fatalf("unfold allocated %.0f times for %d continuations", allocs, 2*continuations)
+	}
+}
+
 func TestParseConfsTech(t *testing.T) {
 	r, err := Parse(KindConfsTech, fixture(t, "confstech_devops_2027.json"), Options{Now: now})
 	if err != nil {
@@ -160,6 +177,26 @@ func TestParseRSS(t *testing.T) {
 	r, err = Parse(KindRSS, []byte(atom), Options{Now: now})
 	if err != nil || len(r.Events) != 1 || r.Events[0].URL != "https://a.example/1" || r.Events[0].Ref != "urn:1" {
 		t.Fatalf("atom: %+v %v", r, err)
+	}
+}
+
+func TestParseAtomTextConstructs(t *testing.T) {
+	r, err := Parse(KindRSS, fixture(t, "atom.xml"), Options{Now: now})
+	if err != nil || len(r.Events) != 4 || r.Invalid != 0 {
+		t.Fatalf("atom: %+v %v", r, err)
+	}
+	for _, tc := range []struct {
+		ref, name, description string
+	}{
+		{"xhtml-summary", "Conference & Expo", "Join us & learn <Go>."},
+		{"xhtml-content", "Content conference", "Talks & workshops"},
+		{"html", "HTML conference", "HTML & details"},
+		{"text", "Text conference", "Plain & simple"},
+	} {
+		e := byRef(t, r, tc.ref)
+		if e.Name != tc.name || e.Description != tc.description {
+			t.Errorf("%s: name=%q description=%q", tc.ref, e.Name, e.Description)
+		}
 	}
 }
 

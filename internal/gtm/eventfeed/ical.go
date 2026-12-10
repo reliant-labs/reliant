@@ -20,14 +20,19 @@ func unfold(body []byte) []string {
 	body = bytes.ReplaceAll(body, []byte("\r\n"), []byte("\n"))
 	body = bytes.ReplaceAll(body, []byte("\r"), []byte("\n"))
 	var lines []string
-	for _, l := range strings.Split(string(body), "\n") {
-		if (strings.HasPrefix(l, " ") || strings.HasPrefix(l, "\t")) && len(lines) > 0 {
-			lines[len(lines)-1] += l[1:]
+	var line strings.Builder
+	for i, l := range strings.Split(string(body), "\n") {
+		if (strings.HasPrefix(l, " ") || strings.HasPrefix(l, "\t")) && i > 0 {
+			line.WriteString(l[1:])
 			continue
 		}
-		lines = append(lines, l)
+		if i > 0 {
+			lines = append(lines, line.String())
+			line.Reset()
+		}
+		line.WriteString(l)
 	}
-	return lines
+	return append(lines, line.String())
 }
 
 // parseLine splits `NAME;P=V;P2="V:2":value`; quoted parameter values may
