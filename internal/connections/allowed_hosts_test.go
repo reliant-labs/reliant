@@ -175,7 +175,7 @@ func TestListIntegrations_ExposesRequiresAllowedHosts(t *testing.T) {
 
 // The host list and mode are the ones the connection was created with, however
 // the connection is later changed through the service.
-func TestPinnedConnection_HostsSurviveRenameAndDefault(t *testing.T) {
+func TestPinnedConnection_HostsSurviveRenameAndARefusedDefault(t *testing.T) {
 	e := pinnedEnv(t)
 	ctx := context.Background()
 	conn, err := e.createPinned("alice", "pinned", "api.example.com")
@@ -183,7 +183,7 @@ func TestPinnedConnection_HostsSurviveRenameAndDefault(t *testing.T) {
 	_, err = e.svc.Rename(ctx, "alice", conn.ID, "renamed")
 	require.NoError(t, err)
 	_, err = e.svc.SetDefault(ctx, "alice", conn.ID)
-	require.NoError(t, err)
+	require.Error(t, err, "a pinned connection is never chosen as the default")
 	got, err := e.svc.Get(ctx, "alice", conn.ID)
 	require.NoError(t, err)
 	assert.Equal(t, []string{"api.example.com"}, got.AllowedHosts)
@@ -411,4 +411,68 @@ func TestLegacyUnpinned_UseIsCountedWithoutAValue(t *testing.T) {
 		require.NoError(t, err)
 		assert.EqualValues(t, i, count())
 	}
+}
+
+// A connection with allowed hosts is used only where a step names it, so it
+// is never an integration's default: not the first one, and not by choice.
+func TestPinnedConnectionIsNeverTheDefault(t *testing.T) {
+	e := pinnedEnv(t)
+	ctx := context.Background()
+
+	first, err := e.createPinned("alice", "pinned first", "api.example.com")
+	require.NoError(t, err)
+	assert.False(t, first.IsDefault, "the first connection of an integration is not made the default when it is pinned")
+
+	legacy, err := e.svc.CreateAPIKey(ctx, connections.CreateAPIKeyParams{
+		UserID: "alice", IntegrationID: "svc", Name: "unpinned", Kind: connections.APIKeyKindAPIKey, Fields: map[string]string{"api_key": "k"},
+	})
+	require.NoError(t, err)
+	assert.True(t, legacy.IsDefault, "an unpinned connection still becomes the default when there is none")
+
+	second, err := e.createPinned("alice", "pinned second", "api.example.com")
+	require.NoError(t, err)
+	assert.False(t, second.IsDefault)
+
+	for _, id := range []string{first.ID, second.ID} {
+		_, err = e.svc.SetDefault(ctx, "alice", id)
+		require.Error(t, err)
+		assert.Equal(t, connections.CodeFailedPrecondition, connections.CodeOf(err))
+		assert.Contains(t, err.Error(), "a connection with allowed hosts is used only where a step names it")
+	}
+	got, err := e.svc.Get(ctx, "alice", legacy.ID)
+	require.NoError(t, err)
+	assert.True(t, got.IsDefault, "the refused change left the existing default alone")
+	assert.Equal(t, 1, e.count(`SELECT count(*) FROM connections WHERE user_id = 'alice' AND is_default`))
+}
+
+func TestPinnedConnectionDoesNotTakeTheDefaultFromAnUnpinnedOne(t *testing.T) {
+	e := pinnedEnv(t)
+	ctx := context.Background()
+	// Saved before the integration required hosts: the default of "pinsvc".
+	old, err := e.createPinned("alice", "old", "api.example.com")
+	require.NoError(t, err)
+	e.unpin(old.ID)
+	_, err = e.raw.Exec(`UPDATE connections SET is_default = true WHERE id = $1`, old.ID)
+	require.NoError(t, err)
+
+	_, err = e.createPinned("alice", "new", "api.example.com")
+	require.NoError(t, err)
+	got, err := e.svc.Get(ctx, "alice", old.ID)
+	require.NoError(t, err)
+	assert.True(t, got.IsDefault, "creating a pinned connection leaves the default where it was")
+}
+
+func TestPinnedOrgConnectionIsNeverTheDefault(t *testing.T) {
+	e := pinnedEnv(t)
+	e.svc.WithOrgConnections(true)
+	ctx := asIn(acme)
+	org, err := e.svc.CreateAPIKey(ctx, connections.CreateAPIKeyParams{
+		UserID: "ada", OrgID: "org-1", IntegrationID: "pinsvc", Name: "org pinned", Kind: connections.APIKeyKindAPIKey,
+		Fields: map[string]string{"api_key": secretCanary}, AllowedHosts: []string{"api.example.com"},
+	})
+	require.NoError(t, err)
+	assert.False(t, org.IsDefault)
+	_, err = e.svc.SetDefaultOrg(ctx, "ada", "org-1", org.ID)
+	require.Error(t, err)
+	assert.Equal(t, connections.CodeFailedPrecondition, connections.CodeOf(err))
 }

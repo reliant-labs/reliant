@@ -582,6 +582,8 @@ func mapStoreErr(err error) error {
 		return newError(CodeNotFound, "connection not found")
 	case errors.Is(err, core.ErrConnectionNameTaken):
 		return newError(CodeAlreadyExists, "a connection with that name already exists")
+	case errors.Is(err, core.ErrConnectionPinnedNotDefault):
+		return newError(CodeFailedPrecondition, "a connection with allowed hosts is used only where a step names it")
 	case errors.Is(err, core.ErrGenerationConflict):
 		return newError(CodeUnavailable, "connection was updated concurrently; retry")
 	case errors.Is(err, context.Canceled), errors.Is(err, context.DeadlineExceeded):

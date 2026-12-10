@@ -99,7 +99,10 @@ func InsertUserConnection(ctx context.Context, db orm.Context, c *core.Connectio
 		if err != nil {
 			return err
 		}
-		c.IsDefault = defaults == 0
+		// A connection with allowed hosts is used only where a step names it:
+		// it never becomes the default, so it cannot take the default from
+		// (or stand in for) an existing unpinned connection.
+		c.IsDefault = defaults == 0 && c.AllowedHosts == nil
 		row, err := connectionFromCore(c)
 		if err != nil {
 			return err
@@ -274,6 +277,9 @@ func SetDefaultOwnedConnection(ctx context.Context, db orm.Context, owner core.C
 		c, err := selectConnection(ctx, db, true, whereConnection(ConnectionFieldID, id), whereOwned(owner))
 		if err != nil {
 			return err
+		}
+		if c.AllowedHosts != nil {
+			return core.ErrConnectionPinnedNotDefault
 		}
 		// Clear first: the partial unique index allows only one default.
 		if _, err := db.Bun().NewUpdate().Model((*Connection)(nil)).
