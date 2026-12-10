@@ -79,7 +79,11 @@ func (s *Service) PreviewWorkflow(ctx context.Context, a Access, connectionID st
 		if identityOf(req.Workflow) != identityOf(p) {
 			return nil, nil, requestNotFound()
 		}
-		requestedBy = req.RequestedBy
+		// Only a pending request supplies consent itself. Historical requests
+		// use the ordinary child read gates, including any live owner grant.
+		if req.Status == core.GrantRequestPending {
+			requestedBy = req.RequestedBy
+		}
 		if rc, err = s.requestContext(ctx, req); err != nil {
 			return nil, nil, err
 		}

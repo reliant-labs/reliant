@@ -4,6 +4,7 @@ package connectiongrants_test
 import (
 	"context"
 	"encoding/json"
+	"strings"
 	"testing"
 	"time"
 
@@ -323,6 +324,50 @@ func TestASharedParentDoesNotShowAPrivateChild(t *testing.T) {
 	require.NoError(t, err)
 	_, _, err = f.svc.Decide(ctx, a, connectiongrants.Decision{RequestID: req.ID, Approve: true, ReviewedDigest: pv.Closure.Digest})
 	require.NoError(t, err)
+}
+
+// A historical request cannot keep a shared root's private children open
+// after the owner's consent ends, even when their definitions change.
+func TestHistoricalRequestDoesNotOpenAPrivateChild(t *testing.T) {
+	for _, approve := range []bool{false, true} {
+		name := "denied"
+		if approve {
+			name = "approved-then-revoked"
+		}
+		t.Run(name, func(t *testing.T) {
+			f := newFixture(t)
+			conn := f.connection(orgA, "ada", "Attio")
+			parent, hint, melHint := f.privateChild(conn)
+			req, err := f.svc.RequestAccess(f.person("mel"), connectiongrants.Access{Caller: "mel", ProjectHint: melHint}, conn.ID, account(parent.ID), "")
+			require.NoError(t, err)
+			ctx, a := f.person("ada"), f.access("ada")
+			a.ProjectHint = hint
+			_, pv, err := f.svc.PreviewWorkflow(ctx, a, conn.ID, account(parent.ID), req.ID)
+			require.NoError(t, err)
+			require.Len(t, pv.Closure.Defs, 2)
+			_, grant, err := f.svc.Decide(ctx, a, connectiongrants.Decision{RequestID: req.ID, Approve: approve, ReviewedDigest: pv.Closure.Digest})
+			require.NoError(t, err)
+			if approve {
+				_, pv, err = f.svc.PreviewWorkflow(ctx, a, conn.ID, account(parent.ID), req.ID)
+				require.NoError(t, err, "the owner's live grant still supplies consent")
+				require.Len(t, pv.Closure.Defs, 2)
+				_, err = f.svc.RevokeGrant(ctx, a, conn.ID, grant.ID)
+				require.NoError(t, err)
+			}
+			for _, requestID := range []string{"", req.ID} {
+				_, pv, err = f.svc.PreviewWorkflow(ctx, a, conn.ID, account(parent.ID), requestID)
+				requireCode(t, err, connect.CodeFailedPrecondition)
+				assert.Equal(t, connectiongrants.ReasonWorkflowNotReadable, reasonOf(err))
+				assert.Nil(t, pv)
+			}
+			f.draft("mel", orgA, "new-private-child", workflowYAML("new-private-child", conn.ID), false)
+			f.editDraft(parent.ID, strings.ReplaceAll(parentRunsPrivateChild, "ref: private-child", "ref: new-private-child"))
+			_, pv, err = f.svc.PreviewWorkflow(ctx, a, conn.ID, account(parent.ID), req.ID)
+			requireCode(t, err, connect.CodeFailedPrecondition)
+			assert.Equal(t, connectiongrants.ReasonWorkflowNotReadable, reasonOf(err))
+			assert.Nil(t, pv)
+		})
+	}
 }
 
 // Someone else's request for the shared root is no consent of the child's
