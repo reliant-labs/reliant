@@ -309,27 +309,43 @@ export function ReliantDownloadOptions({
             Download for {primaryDownload.label}
           </a>
 
+          {/* ONE path leads: the download for this machine. Every other way
+              to install — the other builds and, on a Mac, the Homebrew cask —
+              sits behind this one disclosure, so the screen never shows two
+              install instructions at once. */}
           <button
             type="button"
             onClick={() => setShowOtherPlatforms(!showOtherPlatforms)}
             aria-expanded={showOtherPlatforms}
             className="min-h-[44px] w-full text-center text-xs text-muted-foreground transition-colors hover:text-foreground"
           >
-            {showOtherPlatforms ? "Hide" : "Other platforms"}
+            {showOtherPlatforms
+              ? "Hide"
+              : supportsHomebrewCask(detectedOS)
+                ? "Other platforms or Homebrew"
+                : "Other platforms"}
           </button>
 
           {showOtherPlatforms && (
-            <div className="space-y-1.5">
-              {otherDownloads.map((link) => (
-                <a
-                  key={link.url}
-                  href={link.url}
-                  className="no-color flex min-h-[44px] items-center justify-between rounded px-3 py-2 text-xs text-muted-foreground transition-colors hover:bg-muted/50 hover:text-foreground"
-                >
-                  <span>{link.label}</span>
-                  <span className="text-sky-500">Download</span>
-                </a>
-              ))}
+            <div className="space-y-3">
+              <div className="space-y-1.5">
+                {otherDownloads.map((link) => (
+                  <a
+                    key={link.url}
+                    href={link.url}
+                    className="no-color flex min-h-[44px] items-center justify-between rounded px-3 py-2 text-xs text-muted-foreground transition-colors hover:bg-muted/50 hover:text-foreground"
+                  >
+                    <span>{link.label}</span>
+                    <span className="text-sky-500">Download</span>
+                  </a>
+                ))}
+              </div>
+              {supportsHomebrewCask(detectedOS) && (
+                <div className="space-y-1.5">
+                  <span className="block text-xs text-muted-foreground">Or use Homebrew</span>
+                  <CommandBlock command={HOMEBREW_CASK_INSTALL} label="Homebrew install command" />
+                </div>
+              )}
             </div>
           )}
         </div>
@@ -356,11 +372,13 @@ export function ReliantDownloadOptions({
 
       {/* Homebrew casks are macOS-only. Rendering this unconditionally sent
           Windows and Linux users to a command that cannot work, on the one
-          screen meant to unblock them. On an unknown platform it is offered
-          as a labelled alternative rather than as *the* answer. */}
-      {supportsHomebrewCask(detectedOS) || detectedOS === "unknown" ? (
+          screen meant to unblock them. On a Mac it lives in the "Other
+          platforms or Homebrew" disclosure above; on an unknown platform,
+          where there is no primary download, it is offered as a labelled
+          alternative rather than as *the* answer. */}
+      {detectedOS === "unknown" ? (
         <div className="space-y-1.5">
-          <span className="block text-xs text-muted-foreground">{detectedOS === "unknown" ? "macOS alternative · Homebrew" : "Or use Homebrew"}</span>
+          <span className="block text-xs text-muted-foreground">macOS alternative · Homebrew</span>
           <CommandBlock
             command={HOMEBREW_CASK_INSTALL}
             label="Homebrew install command"
