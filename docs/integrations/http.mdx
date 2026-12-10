@@ -43,9 +43,9 @@ nodes:
 
 ## Credentials
 
-To authenticate, save an API-key or basic-auth connection for the `http` integration and name it with `connection:`. The credential is sent only to the host the request started at, so a redirect to another site does not carry it along. An API-key connection picks its header from a fixed list, because this integration does not know any particular API.
+To authenticate, save an API-key or basic-auth connection for the `http` integration and name it with `connection:`. A connection saved with **allowed hosts** sends its credential only to those hosts, over HTTPS on port 443, on the first request and on every redirect and pagination link; a pinned connection can be used only by workflows an admin has granted it to ([Call any API without exposing the key](/guides/workflows/call-api-without-exposing-key)). A connection saved before allowed hosts existed has none and is deprecated: its credential goes only to the host the request started at, so a redirect to another site does not carry it along. An API-key connection picks its header from a fixed list, because this integration does not know any particular API.
 
-**A saved generic HTTP connection is not bound to an initial destination.** The workflow chooses that destination with `url`; any public HTTPS host can receive the selected credential. Redirect protection prevents forwarding it to a second host, but does not establish that the first host is trusted. Secret redaction also does not prevent disclosure to the remote server.
+**A saved HTTP connection without allowed hosts is not bound to an initial destination.** The workflow chooses that destination with `url`; any public HTTPS host can receive the selected credential. Save new keys with allowed hosts instead. Redirect protection prevents forwarding it to a second host, but does not establish that the first host is trusted. Secret redaction also does not prevent disclosure to the remote server.
 
 For authenticated requests, use a literal trusted origin in the workflow, or a named integration whose manifest constrains its hosts. Do not construct the origin from caller input, model output, or fetched content. If an input must be retained for compatibility, check it against an independently fixed trusted origin before any authenticated action; an allowlist supplied by that same caller is not a trust boundary. Disabling redirects alone does not fix an untrusted initial URL.
 
@@ -101,7 +101,7 @@ A secret is a validation error everywhere else, and the step refuses it again wh
 
 The value is fetched by the worker for one step attempt, through the control plane, and written only into the outgoing request. It is never a step input, so it is not in the run's state, the Temporal history, the write ledger, logs, spans, node outputs, errors or the UI. Nothing is masked after the fact: the value is simply never in that text.
 
-A request that carries a secret is held to the same transport rules as one that carries a saved connection: it is sent only over HTTPS, and redirects and pagination links are followed only within the host the request started at (an integration credential also only to the integration's own hosts). A redirect to another host fails the step instead of being followed.
+A request that carries a secret is sent only over HTTPS, and redirects and pagination links are followed only within the host the request started at, unless the secret's access entry names hosts, in which case those hosts decide (an integration credential also only to the integration's own hosts). A redirect to another host fails the step instead of being followed.
 
 The remote server receives the value, and what it does with it is its own. If it echoes your request headers back (such as a debugging endpoint), the step's recorded output shows `[secret]` in place of the value, but the server has still seen it. Send a secret only to the API it belongs to.
 

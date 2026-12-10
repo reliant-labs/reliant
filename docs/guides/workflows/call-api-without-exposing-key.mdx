@@ -12,7 +12,7 @@ By the end of this guide a workflow calls an API with your key, and the key is i
 ## Before you begin
 
 - Reliant signed in on the web, as an organization **owner or admin** if the key belongs to an organization. Only a person in one of those roles can save an organization's key or grant it to a workflow. For a key that is only yours, you are the admin.
-- The `reliant` CLI, v1.21 or later, signed in ([Sign in and tokens](/cli/sign-in)), to validate and run the workflow.
+- The `reliant` CLI, from a Reliant release that includes connection grants, signed in ([Sign in and tokens](/cli/sign-in)), to validate and run the workflow.
 - A Reliant project for the repository the workflow lives in, and its ID (`reliant project list`).
 - An API that takes its key in a header, and the exact host name it lives at, such as `api.example.com`. This guide uses that host; the [Attio example](#worked-example-attio) at the end uses a real one.
 
@@ -28,7 +28,7 @@ By the end of this guide a workflow calls an API with your key, and the key is i
     - **Send the key as**: the header the API expects, one of `Authorization: Bearer <key>`, `X-API-Key: <key>`, `Api-Key: <key>` or `X-Auth-Token: <key>`. The API's own docs say which.
     - **Members' agent chats may use it** (**Your agent chats may use it** for a personal key): leave this **off**. It is covered under [Who may use it](#who-may-use-it).
 
-    The hosts are fixed when you save, and so is the key: a connection can't be edited in place. To change the hosts, or to rotate the key, you create a new connection with **Duplicate with new hosts** (see [Rotate a key or change its hosts](#rotate-a-key-or-change-its-hosts)). A new connection starts with no grants, because a new key or a new audience deserves a new approval.
+    A connection's key and hosts can't be changed after you save it; only its name can (**Rename**). To change the hosts, or to rotate the key, you create a new connection with **Duplicate with new hosts** (see [Rotate a key or change its hosts](#rotate-a-key-or-change-its-hosts)). A new connection starts with no grants, because a new key or a new audience deserves a new approval.
 
     When the connection is saved, the done screen lists the hosts and says that no workflow can use the key until you grant it to that workflow. Its row in the list shows `Only sent to api.example.com` and its **id**. Open the row's menu and choose **Copy id**: a workflow names a connection by this id.
   </Step>
@@ -118,11 +118,17 @@ By the end of this guide a workflow calls an API with your key, and the key is i
       --input api_connection=<the id you copied> --follow
     ```
 
-    The first run fails at `call`. A new pinned connection can be used by nothing until an org admin grants it, and the refusal says so: the connection "is not granted to workflow `check-api`", and an org admin has been asked to approve it. The run doesn't wait. It files one access request for that version of the workflow and ends. Once the request is approved, the next run succeeds.
+    The first run fails at `call`. A new pinned connection can be used by nothing until an org admin grants it, and the refusal says so:
+
+    ```text
+    connection "Example API" is not granted to workflow .reliant/workflows/check-api.yaml (version wfc1:…). An org admin was asked to approve it: Settings → Integrations → Example API → Requests.
+    ```
+
+    A project workflow is named by its file path, as above; an account workflow is named by its name. The version is the first characters of its digest. The run doesn't wait. It files one access request for that version of the workflow and ends. Once the request is approved, the next run succeeds.
 
     An org admin sees the request in three places: a count badge on **Integrations** in the Settings menu, a **Connection access requests** section in the Inbox, and the **Requests** tab of the connection's drawer (click the connection's name in **Settings → Integrations** to open it, next to its **Access** and **Activity** tabs). The run's chat also shows a card, and its **Review and approve** button opens the same review. There is no one-click approve, because approving means reviewing the exact version: the review shows who asked, the workflow's definition, and its steps that use this connection highlighted. Approving binds the grant to that version, after Reliant checks the version again. If the workflow changed since the request was filed, the request is marked **stale**, nothing is granted, and the next run files a new one.
 
-    Admins can also grant ahead of time, on the drawer's **Access** tab: **Grant to workflow…**, choose an account workflow or a project file, review, grant. A workflow that runs other workflows by `ref:` is granted inside a project, so choose the project it runs in.
+    An admin can also **Deny** a request there. Admins can also grant ahead of time, on the drawer's **Access** tab: **Grant to workflow…**, choose an account workflow or a project file, review, grant. A workflow that runs other workflows by `ref:` is granted inside a project, so choose the project it runs in.
 
     An admin can read a workflow that its owner hasn't shared with the organization only while a request from that owner is pending, or a grant that came from one is live. Otherwise the owner shares the workflow first, or runs it once to file the request.
 
@@ -166,7 +172,7 @@ Every use of a pinned connection is written to its audit log before the key is r
 
 - the **host** and the **method**, and the **response status** once it arrives;
 - who used it: the workflow version or agent chat, the person, the run and the step;
-- the outcome, and for a refusal the reason (`not_granted`, `host_not_allowed`, `dynamic_ref`, and a few others).
+- the outcome, and for a refusal the reason. The **Activity** tab shows the kinds as **Used**, **Request sent** and **Denied**, and a reason such as **Not granted to this workflow version** or **Host not in the allowed list**. The stored reason codes behind them are `not_granted`, `host_not_allowed`, `no_run_source`, `dynamic_ref` and `unpinned_expired`.
 
 It never records a request's **path or query string**, headers or body: a path can hold a record id and a query string can hold a person's data.
 
@@ -185,9 +191,9 @@ Schedule the swap for a time when an admin can approve, or the first scheduled r
 
 ## Keys saved without allowed hosts
 
-A generic HTTP key saved before allowed hosts existed has none. It keeps working as it did, over HTTPS to the host its request starts at, but it is deprecated: each use warns, its row shows an **Unpinned** badge, and it will stop working in a future release. No date is set yet.
+A generic HTTP key saved before allowed hosts existed has none. It keeps working as it did, over HTTPS to the host its request starts at, but it is deprecated: each use is logged as a warning, its row shows an **Unpinned** badge, and it will stop working in a future release. No date is set yet.
 
-{/* TODO(release): name the date here, and in the web app's "Unpinned" label, once the release that refuses unpinned keys is scheduled. The last part of the secrets work sets it. Do not state a date until then. */}
+{/* TODO(release): state the date once the refusal release is scheduled; keep in sync with the web app's Unpinned label. */}
 
 Replace one with **Duplicate with new hosts**, exactly as in [Rotate a key or change its hosts](#rotate-a-key-or-change-its-hosts). An unpinned key was usable by its owner, or by any member of the organization that owns it. A pinned one is usable by nobody until it is granted, so plan the swap with an admin.
 
@@ -199,7 +205,7 @@ Generic `http/request@1` steps with no `connection:` and no key are unaffected: 
 
 If a workflow you own puts a third-party API's key in a `{{ secrets.NAME }}` header, plan to move it to a connection: save the key as above, replace the header with `connection:`, and remove the secret declaration. Access entries for env secrets that name no hosts are deprecated like unpinned keys: they warn now and will stop working in a future release, with no date set yet.
 
-If you do keep an env secret for a workflow, you can pin its access entry. With the forge CLI, `forge secret allow` takes `--host` (repeatable, exact names, the same rules as a connection's hosts) to say where the secret may be sent, `--source account --workflow-id <id>` or `--source project --path <file>` to bind the entry to one workflow instead of every workflow with that name, and `--digest wfc1:<hex>` to bind it to one version, so an edit needs a new `allow`:
+If you do keep an env secret for a workflow, you can pin its access entry. With the forge CLI, `reliant forge env secret allow` takes `--host` (repeatable, exact names, the same rules as a connection's hosts) to say where the secret may be sent, `--source account --workflow-id <id>` or `--source project --path <file>` to bind the entry to one workflow instead of every workflow with that name, and `--digest wfc1:<hex>` to bind it to one version, so an edit needs a new `allow`:
 
 ```bash terminal
 reliant forge env secret allow --env staging --workflow check-api-key \
@@ -281,7 +287,7 @@ Pass the id when you run it (`--input crm_connection=<id>`), or, for a workflow 
 
 **Granting.** Nothing needs to wait for the first failure. The admin can open the **Attio** connection's drawer, go to **Access → Grant to workflow…**, pick `attio-upsert-person`, read the steps highlighted as using Attio and grant it. Otherwise the first run fails, files the request, and the admin reviews and approves it from **Requests** (or the Inbox). After either, the next run succeeds.
 
-**Checking.** Open the **Attio** drawer's **Activity** tab. A healthy run shows a `used` row and a `sent` row for `PUT api.attio.com` with a `2xx` status. A workflow that had been changed since the approval shows a `denied` row with the reason `not_granted`, and a new request.
+**Checking.** Open the **Attio** drawer's **Activity** tab. A healthy run shows a **Used** row and a **Request sent** row for `PUT api.attio.com` with a `2xx` status. A workflow that had been changed since the approval shows a **Denied** row with the reason **Not granted to this workflow version**, and a new request.
 
 **Rolling it back.** Choose **Revoke** on the workflow's grant, or delete the connection. Either takes effect at the next use.
 
@@ -295,20 +301,20 @@ Pass the id when you run it (`--input crm_connection=<id>`), or, for a workflow 
 ## Troubleshooting
 
 <AccordionGroup>
-  <Accordion title={'connection "Example API" is not granted to workflow check-api'}>
+  <Accordion title={'connection "Example API" is not granted to workflow .reliant/workflows/check-api.yaml (version wfc1:…)'}>
     No admin has approved this version of the workflow yet, or it was edited since. The run filed an access request, one per workflow version, so a scheduled run won't file a new one each time. An admin reviews and approves it under **Requests** (or in the Inbox) and the next run works. If the workflow runs sub-workflows by `ref:`, an edit to any of them also needs a new approval. If the admin sees the request marked stale, the workflow changed after it was filed: run it again to file a new one.
   </Accordion>
   <Accordion title={'connection "Example API" may only be sent to api.example.com; refused …'}>
-    The step, a redirect or a pagination link points at a host that isn't on the connection's list. Fix the URL, or, if the new host is right, create a new connection that lists it ([Rotate a key or change its hosts](#rotate-a-key-or-change-its-hosts) shows the dialog) and get it granted. The refusal appears on **Activity** as `denied` with the reason `host_not_allowed`.
+    The step, a redirect or a pagination link points at a host that isn't on the connection's list. Fix the URL, or, if the new host is right, create a new connection that lists it ([Rotate a key or change its hosts](#rotate-a-key-or-change-its-hosts) shows the dialog) and get it granted. The refusal appears on **Activity** as **Denied** with the reason **Host not in the allowed list**.
   </Accordion>
-  <Accordion title="this workflow loads sub-workflows chosen at run time; it cannot be granted a connection">
-    A `ref:` built from an expression, or a router candidate with `{{ }}` in it, names no workflow until the run picks one, so there is nothing fixed to approve. Use literal refs in a workflow that uses a pinned connection.
+  <Accordion title={'connection "Example API" cannot be granted to this workflow: it loads sub-workflows chosen at run time'}>
+    A `ref:` built from an expression, or a router candidate with `{{ }}` in it, names no workflow until the run picks one, so what the workflow can run is not known and there is nothing fixed to approve. (The grant dialog says the same: it runs workflows chosen at run time, so what it can run is not known.) Use literal refs in a workflow that uses a pinned connection.
   </Accordion>
   <Accordion title="could not record the use of the connection; try again">
     The audit row couldn't be written, so the key wasn't used. It is temporary: run the step again.
   </Accordion>
   <Accordion title="this connection has no allowed hosts; create a new one with allowed hosts">
-    The key was saved before allowed hosts existed, and unpinned keys are no longer accepted. [Replace it](#keys-saved-without-allowed-hosts) with **Duplicate with new hosts**. (Until a release stops them, such a key only warns.)
+    You see this only after a release stops unpinned keys; until then they keep working with a warning. The key was saved before allowed hosts existed. [Replace it](#keys-saved-without-allowed-hosts) with **Duplicate with new hosts**.
   </Accordion>
   <Accordion title="CEL compilation error: undefined field 'status'">
     An action's result is under `data`: write `nodes.call.data.status`, not `nodes.call.status`.

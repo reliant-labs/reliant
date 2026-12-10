@@ -100,7 +100,7 @@ An environment marked **protected** adds a step-up before any change. To set, de
 
 ### 7. Secrets a workflow uses but never sees
 
-A workflow declares the secrets it needs and puts one in a credential slot: an `http/request@1` header such as `"Bearer {{ secrets.TRADER_KEY }}"`, or `credential: { secret: NAME }` on an integration action. Anywhere else, a secret reference is a validation error, and a `run` step never receives one, because a command can print its own environment. For one step attempt, the worker fetches the value through the control plane and writes it only into the outgoing request. It never becomes a step input, so it isn't in the run's state, its history, logs, spans, outputs or the UI. The request goes over HTTPS only, and redirects are followed only within the starting host.
+A workflow declares the secrets it needs and puts one in a credential slot: an `http/request@1` header such as `"Bearer {{ secrets.TRADER_KEY }}"`, or `credential: { secret: NAME }` on an integration action. Anywhere else, a secret reference is a validation error, and a `run` step never receives one, because a command can print its own environment. For one step attempt, the worker fetches the value through the control plane and writes it only into the outgoing request. It never becomes a step input, so it isn't in the run's state, its history, logs, spans, outputs or the UI. The request goes over HTTPS only, and redirects are followed only within the starting host unless the secret's access entry pins hosts. For a third-party API, prefer a connection saved with allowed hosts: Reliant sends its key only to those hosts, an admin approves each workflow version that may use it, and every use is recorded ([Host-pinned connections, grants and audit](/deep-dives/integrations-and-credentials#host-pinned-connections-grants-and-audit)).
 
 Which workflows may use a secret is the secret's access list. An org owner or admin edits it with `reliant forge env secret allow NAME --env <env> --workflow <name>`, and a protected environment asks for the step-up here too. [HTTP requests: secrets](/integrations/http#secrets) has the full rules, and [Call any API from a workflow without exposing the key](/guides/workflows/call-api-without-exposing-key) walks through one.
 
@@ -227,7 +227,7 @@ Find the secret-scanning hook in a new API project:
 - [Add sign-in with passkeys](/guides/forge/add-sign-in-passkeys): passkeys, magic links or social login, and the RPCs and pages that stay public
 - [Let agents query production data](/guides/forge/let-agents-query-production-data): read-only, audited queries through a role that can't see secret columns
 - [Manage production secrets](/guides/hosting/manage-production-secrets): set write-only secrets per environment and verify them without reading them
-- [Call an API without exposing the key](/guides/workflows/call-api-without-exposing-key): use a stored secret in a workflow's HTTP request header
+- [Call an API without exposing the key](/guides/workflows/call-api-without-exposing-key): save an API key pinned to its hosts, grant it to a workflow, and call the API with it
 - [Sandbox agent commands](/guides/machines/sandbox-agent-commands-credentials-none): run commands that read untrusted text with `credentials: none`
 - [Scan dependencies for vulnerabilities](/guides/forge/scan-dependencies-vulnerabilities): Go, npm and container scans with reviewed exemptions that expire
 
