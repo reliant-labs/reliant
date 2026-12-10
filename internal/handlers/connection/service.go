@@ -10,6 +10,7 @@ import (
 
 	pb "github.com/reliant-labs/reliant/gen/reliant/v1"
 	reliantv1connect "github.com/reliant-labs/reliant/gen/reliant/v1/reliantv1connect"
+	"github.com/reliant-labs/reliant/internal/connectiongrants"
 	"github.com/reliant-labs/reliant/internal/connections"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/gitcredentialclient"
@@ -35,6 +36,13 @@ type Deps struct {
 	//
 	// forge:optional-dep
 	OrgGitHubApps OrgGitHubApps
+
+	// Grants decides who may use a host-pinned connection: its grants, the
+	// access requests, and the digest an administrator reviews. Unset, every
+	// grant rpc is refused as unavailable.
+	//
+	// forge:optional-dep
+	Grants Grants
 }
 
 // OrgGitHubApps is the slice of control-plane's git credential service that
@@ -42,6 +50,19 @@ type Deps struct {
 // it.
 type OrgGitHubApps interface {
 	ListOrgGitHubInstallations(ctx context.Context, orgID string) ([]gitcredentialclient.OrgInstallation, error)
+}
+
+// Grants is the slice of *connectiongrants.Service the grant rpcs serve.
+type Grants interface {
+	ListGrants(ctx context.Context, a connectiongrants.Access, connectionID string, includeRevoked bool) (*core.Connection, []core.ConnectionGrant, error)
+	GrantWorkflow(ctx context.Context, a connectiongrants.Access, connectionID string, g connectiongrants.Grant) (*core.ConnectionGrant, error)
+	RevokeGrant(ctx context.Context, a connectiongrants.Access, connectionID, grantID string) (*core.ConnectionGrant, error)
+	SetAttendedAgentAccess(ctx context.Context, a connectiongrants.Access, connectionID string, enabled bool) (*core.ConnectionGrant, error)
+	RequestAccess(ctx context.Context, a connectiongrants.Access, connectionID string, p core.GrantPrincipal, runID string) (*core.ConnectionGrantRequest, error)
+	ListRequests(ctx context.Context, a connectiongrants.Access, f connectiongrants.RequestFilter) ([]core.ConnectionGrantRequest, map[string]*core.Connection, error)
+	Decide(ctx context.Context, a connectiongrants.Access, d connectiongrants.Decision) (*core.ConnectionGrantRequest, *core.ConnectionGrant, error)
+	PreviewWorkflow(ctx context.Context, a connectiongrants.Access, connectionID string, p core.GrantPrincipal) (*core.Connection, *connectiongrants.Preview, error)
+	DisplayName(ctx context.Context, p core.GrantPrincipal) string
 }
 
 // Connections is the slice of *connections.Service the handlers serve.

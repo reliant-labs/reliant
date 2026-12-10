@@ -1200,6 +1200,10 @@ func (g *Graph) newApproval() (*approval.Service, error) {
 	if err != nil {
 		return nil, err
 	}
+	grants, err := connectionGrants(g.Database())
+	if err != nil {
+		return nil, err
+	}
 	return approval.New(approval.Deps{
 		Logger:      g.Log,
 		Config:      g.Cfg,
@@ -1210,6 +1214,9 @@ func (g *Graph) newApproval() (*approval.Service, error) {
 		Connections: g.APIConnections().Service,
 		Grants:      capabilityGrants,
 		Deciders:    store.NewWorkflowExtStore(g.Database().ORM()),
+		// An access request's card is decided as the connection's
+		// administrator, through the grants service.
+		ConnectionGrants: connectionGrantCards{grants},
 	})
 }
 
@@ -1244,6 +1251,11 @@ func (g *Graph) newConnection() (*connection.Service, error) {
 		Connections:   g.APIConnections().Service,
 		OrgGitHubApps: nil, // optional — no provider
 	}
+	grants, err := connectionGrants(g.Database())
+	if err != nil {
+		return nil, err
+	}
+	deps.Grants = grants
 	// The org's linked GitHub App installations, from control-plane: none
 	// when self-hosted.
 	apps, err := gitTokens(g.ServerProcessConfig.GetControlPlane())
@@ -1490,6 +1502,8 @@ func (g *Graph) newInbox() (*inbox.Service, error) {
 		Members: inboxMembers(g.OrgResolver()),
 		// The person's Inbox filters (inbox.show_*).
 		Preferences: store.NewSettingExtStore(g.Database().ORM()),
+		// The pending access requests of host-pinned connections.
+		GrantRequests: store.NewConnectionGrantRequestExtStore(g.Database().ORM()),
 	})
 }
 

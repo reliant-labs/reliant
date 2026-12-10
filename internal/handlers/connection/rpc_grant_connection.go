@@ -7,10 +7,28 @@ import (
 
 	"github.com/reliant-labs/forge/pkg/svcerr"
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
+	"github.com/reliant-labs/reliant/internal/connectiongrants"
 )
 
-// GrantConnection grants a workflow access to a connection. The grants API is declared on the wire ahead of its
-// behaviour; until the behaviour lands every call is refused the same way.
-func (s *Service) GrantConnection(_ context.Context, _ *connect.Request[reliantv1.GrantConnectionRequest]) (*connect.Response[reliantv1.GrantConnectionResponse], error) {
-	return nil, svcerr.Unimplemented("connection grants are not available yet")
+// GrantConnection lets one workflow use a connection, at the workflow's
+// digest as the server computes it now. Refused with the error reason
+// connection_grant_digest_changed when reviewed_digest is not that digest.
+func (s *Service) GrantConnection(ctx context.Context, req *connect.Request[reliantv1.GrantConnectionRequest]) (*connect.Response[reliantv1.GrantConnectionResponse], error) {
+	a, err := s.grantCaller(ctx, req.Msg.OwnerOrgId)
+	if err != nil {
+		return nil, err
+	}
+	p, err := workflowPrincipalFromProto(req.Msg.GetWorkflow())
+	if err != nil {
+		return nil, err
+	}
+	g := connectiongrants.Grant{Principal: p}
+	if req.Msg.ReviewedDigest != nil {
+		g.ReviewedDigest = req.Msg.GetReviewedDigest()
+	}
+	grant, err := s.deps.Grants.GrantWorkflow(ctx, a, req.Msg.GetConnectionId(), g)
+	if err != nil {
+		return nil, svcerr.WrapOr(err, svcerr.Internal("connection service error"))
+	}
+	return connect.NewResponse(&reliantv1.GrantConnectionResponse{Grant: s.grantToProto(ctx, grant)}), nil
 }

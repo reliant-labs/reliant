@@ -166,6 +166,66 @@ func GetGrantRequest(ctx context.Context, db orm.Context, connectionID, id strin
 	return grantRequestToCore(rows[0]), nil
 }
 
+// GrantRequestConnectionID is the connection an access request is for, or
+// core.ErrGrantRequestNotFound. It only routes a request id to the connection
+// whose administrators may decide it: it says nothing of who may read or
+// decide the request, which is the connection's to answer.
+func GrantRequestConnectionID(ctx context.Context, db orm.Context, id string) (string, error) {
+	row, err := GetConnectionGrantRequestByID(ctx, db, id)
+	if err != nil {
+		if errors.Is(err, orm.ErrNoRows) {
+			return "", core.ErrGrantRequestNotFound
+		}
+		return "", err
+	}
+	return row.ConnectionID, nil
+}
+
+// ListPendingGrantRequestsFor lists, newest first and at most limit, the
+// pending access requests of the live grants-mode connections userID owns
+// personally and of those the organizations orgIDs own. orgIDs are the orgs
+// the caller has established it administers; none lists only the person's
+// own.
+func ListPendingGrantRequestsFor(ctx context.Context, db orm.Context, userID string, orgIDs []string, limit int) ([]core.PendingGrantRequest, error) {
+	if userID == "" {
+		return nil, errors.New("a user is required")
+	}
+	var conns []Connection
+	q := db.Bun().NewSelect().Model(&conns).Where("access_mode = ?", core.ConnectionAccessGrants).
+		WhereGroup(" AND ", func(q *bun.SelectQuery) *bun.SelectQuery {
+			q = q.WhereOr("(owner_kind = ? AND user_id = ?)", core.ConnectionOwnerUser, userID)
+			if len(orgIDs) > 0 {
+				q = q.WhereOr("(owner_kind = ? AND org_id IN (?))", core.ConnectionOwnerOrg, bun.List(orgIDs))
+			}
+			return q
+		})
+	if err := q.Scan(ctx); err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return nil, err
+	}
+	if len(conns) == 0 {
+		return nil, nil
+	}
+	byID := make(map[string]*Connection, len(conns))
+	ids := make([]string, 0, len(conns))
+	for i := range conns {
+		byID[conns[i].ID] = &conns[i]
+		ids = append(ids, conns[i].ID)
+	}
+	reqs, err := ListGrantRequests(ctx, db, core.GrantRequestFilter{ConnectionIDs: ids, Status: core.GrantRequestPending, Limit: limit})
+	if err != nil {
+		return nil, err
+	}
+	out := make([]core.PendingGrantRequest, 0, len(reqs))
+	for _, r := range reqs {
+		c := byID[r.ConnectionID]
+		if c == nil {
+			continue
+		}
+		out = append(out, core.PendingGrantRequest{Request: r, ConnectionName: c.Name, OrgID: deref(c.OrgID)})
+	}
+	return out, nil
+}
+
 // ListGrantRequests lists access requests, newest first, narrowed by the
 // filter and paged by (created_at, id) of the last row of the previous page.
 // It lists only the connections the filter names: with none it lists nothing
