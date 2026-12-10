@@ -1456,6 +1456,10 @@
         "encoding": {
           "anyOf": [
             {
+              "enum": [
+                "base64",
+                "base64url"
+              ],
               "type": "string"
             },
             {
@@ -1478,6 +1482,8 @@
         "max_bytes": {
           "anyOf": [
             {
+              "maximum": 26214400,
+              "minimum": 0,
               "type": "integer"
             },
             {
@@ -1500,6 +1506,7 @@
         "param": {
           "anyOf": [
             {
+              "pattern": "^[a-zA-Z_][a-zA-Z0-9_]*$",
               "type": "string"
             },
             {
@@ -2427,6 +2434,7 @@
         "deprecated": {
           "anyOf": [
             {
+              "maxLength": 200,
               "type": "string"
             },
             {
