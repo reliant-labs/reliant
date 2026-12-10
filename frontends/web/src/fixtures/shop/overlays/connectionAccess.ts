@@ -9,7 +9,8 @@
  *   connection-access          two workflow versions granted (Acme's CRM sync,
  *                              shop's weekly pipeline report), members' agent
  *                              chats off; two requests waiting (maya's lead
- *                              enrichment, which approves, and priya's project
+ *                              enrichment, which approves and has a step whose
+ *                              host is not on the list, and priya's project
  *                              copy of the CRM sync, which changed since and
  *                              is refused as stale); 32 uses over two pages
  *   connection-access-empty    the same connection, nothing granted, asked or used
@@ -18,7 +19,10 @@
  *
  * Its writes (grant, revoke, the agent-chat switch, decide) are answered in
  * memory, so a harness can walk the flows; each overlay starts fresh when it
- * is built. Hosts and methods only, as the real log: no path or query.
+ * is built. A grant is refused (`connection_grant_digest_changed`) when its
+ * reviewed digest is not the workflow's current one; `connectionAccessWorld`
+ * hands a test `edit` to change a workflow in the middle of a review. Hosts and
+ * methods only, as the real log: no path or query.
  */
 import { Code, ConnectError } from "@connectrpc/connect";
 import type { MessageInitShape } from "@bufbuild/protobuf";
@@ -54,6 +58,7 @@ export type ConnectionAccessVariant = "full" | "empty" | "member";
 
 /** A reason the server stamps (x-forge-error-reason), as hooks/connection-access-queries.ts reads it. */
 const STALE_REASON = "connection_grant_request_stale";
+const DIGEST_CHANGED_REASON = "connection_grant_digest_changed";
 
 const hex = (seed: string) => seed.padEnd(64, "0").slice(0, 64);
 const DIGESTS = {
@@ -172,6 +177,14 @@ nodes:
       connection: attio
       allowed_urls:
         - https://api.attio.com/v2/
+
+  - id: log_note
+    type: action
+    uses: http/request@1
+    with:
+      connection: attio
+      url: https://app.attio.com/api/v1/notes
+      method: POST
 
   - id: notify
     type: action
@@ -302,7 +315,19 @@ const listedWorkflows = () => {
 };
 
 export function connectionAccessOverlay(variant: ConnectionAccessVariant): FixturePack {
+  return connectionAccessWorld(variant).pack;
+}
+
+/** A connection-access overlay, and `edit`: change a workflow (by its id or path), as an edit saved mid-review would. */
+export function connectionAccessWorld(variant: ConnectionAccessVariant): { pack: FixturePack; edit: (workflowIdOrPath: string) => void } {
   const name = variant === "full" ? "connection-access" : `connection-access-${variant}`;
+  const edits = new Map<Version, number>();
+  const digestOf = (v: Version) => (edits.has(v) ? `wfc1:${hex(`ed17${edits.get(v)}${v.digest.slice(5, 20)}`)}` : v.digest);
+  const yamlOf = (v: Version) => (edits.has(v) ? v.yaml.replace(/^description: .*$/m, (line) => `${line} (edited)`) : v.yaml);
+  const edit = (ref: string) => {
+    const v = VERSIONS.find((x) => x.workflowId === ref || x.path === ref);
+    if (v) edits.set(v, (edits.get(v) ?? 0) + 1);
+  };
   const now = demoNow();
   const seeded = variant !== "empty";
   let grants: Grant[] = seeded
@@ -360,7 +385,7 @@ export function connectionAccessOverlay(variant: ConnectionAccessVariant): Fixtu
       { "x-forge-error-reason": STALE_REASON },
     );
 
-  return defineFixturePack({
+  const pack = defineFixturePack({
     name,
     answers: [
       ConnectionService.method.grantConnection,
@@ -398,13 +423,16 @@ export function connectionAccessOverlay(variant: ConnectionAccessVariant): Fixtu
         previewWorkflowDigest: (req) => {
           const v = versionOf(req.workflow);
           if (!v) throw new ConnectError("no workflow at that path in this project", Code.NotFound);
-          return { definitionDigest: v.digest, yaml: v.yaml, references: referencesOf(v), digestUnavailableReason: "", displayName: v.name };
+          return { definitionDigest: digestOf(v), yaml: yamlOf(v), references: referencesOf(v), digestUnavailableReason: "", displayName: v.name };
         },
         grantConnection: (req) => {
           const v = versionOf(req.workflow);
           if (!v) throw new ConnectError("no such workflow", Code.NotFound);
+          if (req.reviewedDigest && req.reviewedDigest !== digestOf(v)) {
+            throw new ConnectError("the workflow changed since it was reviewed", Code.FailedPrecondition, { "x-forge-error-reason": DIGEST_CHANGED_REASON });
+          }
           grants = grants.filter((g) => !(g.principal.case === "workflow" && versionOf(g.principal.value) === v));
-          const grant: Grant = { id: `shop-grant-new-${nextGrant++}`, principal: { case: "workflow", value: principalOf(v) }, grantedBy: APP_USER.id, createdAt: demoNow(), requestId: "" };
+          const grant: Grant = { id: `shop-grant-new-${nextGrant++}`, principal: { case: "workflow", value: { ...principalOf(v), definitionDigest: digestOf(v) } }, grantedBy: APP_USER.id, createdAt: demoNow(), requestId: "" };
           grants = [...grants, grant];
           return { grant: grantMessage(grant) };
         },
@@ -457,4 +485,5 @@ export function connectionAccessOverlay(variant: ConnectionAccessVariant): Fixtu
         : {}),
     },
   });
+  return { pack, edit };
 }

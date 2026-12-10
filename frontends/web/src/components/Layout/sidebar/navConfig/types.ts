@@ -64,9 +64,10 @@ export interface NavCtx {
   /**
    * Access requests to connections the viewer administers, waiting on them
    * (hooks/connection-access-queries.ts): Settings › Integrations' count.
-   * Asked only on a Settings page; absent or 0 draws no count.
+   * Asked only on a Settings page; absent or 0 draws no count. `more`: more
+   * wait than one page holds, drawn "100+".
    */
-  connectionRequests?: number;
+  connectionRequests?: { count: number; more: boolean };
 }
 
 export type NavHref = (ctx: NavCtx) => string | undefined;
@@ -101,7 +102,7 @@ export type NavSlotId =
  * carries one up.
  */
 export type NavBadge =
-  | { type: "count"; value: number; tone?: "danger"; label?: string }
+  | { type: "count"; value: number; tone?: "danger"; label?: string; /** More than `value` (drawn "100+"): the count stopped at one page. */ more?: boolean }
   | { type: "dot"; label: string }
   | { type: "label"; text: string };
 /**

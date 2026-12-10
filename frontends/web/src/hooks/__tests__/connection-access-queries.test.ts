@@ -18,14 +18,18 @@ import {
   accountChoicesOf,
   grantFromProto,
   grantRequestFromProto,
-  isGrantDigestChanged,
+  hostAllowed,
+  isPersonSession,
+  isReviewedDigestChanged,
   isStaleGrantRequest,
+  normalizeHost,
   projectChoicesOf,
   shortDigest,
   targetOfVersion,
   workflowLabel,
 } from "../connection-access-queries";
-import { highlightedLines } from "@/components/Settings/connections/WorkflowDigestReview";
+import { hasHiddenCharacters, highlightedLines, revealHidden } from "@/components/Settings/connections/WorkflowDigestReview";
+import { afterFor, forWhom } from "@/components/Settings/connections/ConnectionActivityTab";
 
 describe("connection access helpers", () => {
   it("shows a digest as its scheme and six hex digits", () => {
@@ -37,11 +41,29 @@ describe("connection access helpers", () => {
   it("reads the stale and digest-changed refusals by their reason, never their message", () => {
     const stale = new ConnectError("anything", Code.FailedPrecondition, { "x-forge-error-reason": "connection_grant_request_stale" });
     const changed = new ConnectError("anything", Code.FailedPrecondition, { "x-forge-error-reason": "connection_grant_digest_changed" });
+    const mismatch = new ConnectError("anything", Code.FailedPrecondition, { "x-forge-error-reason": "connection_grant_reviewed_digest_mismatch" });
     const other = new ConnectError("the workflow changed since this request", Code.FailedPrecondition);
     expect(isStaleGrantRequest(stale)).toBe(true);
     expect(isStaleGrantRequest(other)).toBe(false);
-    expect(isGrantDigestChanged(changed)).toBe(true);
-    expect(isGrantDigestChanged(stale)).toBe(false);
+    expect(isReviewedDigestChanged(changed)).toBe(true);
+    expect(isReviewedDigestChanged(mismatch)).toBe(true);
+    expect(isReviewedDigestChanged(stale)).toBe(false);
+    expect(isReviewedDigestChanged(other)).toBe(false);
+  });
+
+  it("compares hosts lower-cased without a trailing dot, and never guesses with the list unknown", () => {
+    expect(normalizeHost(" API.Attio.com. ")).toBe("api.attio.com");
+    expect(hostAllowed("API.ATTIO.COM.", ["api.attio.com"])).toBe(true);
+    expect(hostAllowed("api.attio.com", ["API.attio.com."])).toBe(true);
+    expect(hostAllowed("app.attio.com", ["api.attio.com"])).toBe(false);
+    expect(hostAllowed("api.attio.com", [])).toBe(false);
+    expect(hostAllowed("api.attio.com", null)).toBeNull();
+  });
+
+  it("decides only in a person's session", () => {
+    expect(isPersonSession({ isApiKey: false })).toBe(true);
+    expect(isPersonSession({ isApiKey: true })).toBe(false);
+    expect(isPersonSession(null)).toBe(false);
   });
 
   it("maps a grant's principal, and an attended-agent grant", () => {
@@ -88,11 +110,41 @@ describe("connection access helpers", () => {
         { id: "wfd-9", name: "Enrich", userId: "u-maya" },
       ],
     });
-    expect(accountChoicesOf(own, shared, "org-a")).toEqual([
+    expect(accountChoicesOf(own, shared, "org-a")).toEqual([{ workflowId: "wfd-1", name: "Sync", ownerUserId: "" }]);
+    const sharedInOrg = create(ListSharedWorkflowDraftsResponseSchema, {
+      workflows: [
+        { id: "wfd-1", name: "Sync", userId: "u-me", orgId: "org-a" },
+        { id: "wfd-9", name: "Enrich", userId: "u-maya", orgId: "org-a" },
+        { id: "wfd-8", name: "Elsewhere", userId: "u-x", orgId: "org-b" },
+      ],
+    });
+    expect(accountChoicesOf(own, sharedInOrg, "org-a")).toEqual([
       { workflowId: "wfd-9", name: "Enrich", ownerUserId: "u-maya" },
       { workflowId: "wfd-1", name: "Sync", ownerUserId: "" },
     ]);
+    // A personal connection: only workflows in no org.
+    const noOrg = create(ListWorkflowsResponseSchema, { workflows: [{ name: "mine", source: "user", draftId: "wfd-3" }, { name: "sync", source: "user", draftId: "wfd-1", orgId: "org-a" }] });
+    expect(accountChoicesOf(noOrg, sharedInOrg, undefined)).toEqual([{ workflowId: "wfd-3", name: "mine", ownerUserId: "" }]);
     expect(projectChoicesOf(own)).toEqual([{ name: "report", path: ".reliant/workflows/report.yaml" }]);
+  });
+
+  it("shows invisible and direction-changing characters as escapes", () => {
+    const text = "name: safe\u202Eexe.cod\u200B";
+    expect(hasHiddenCharacters(text)).toBe(true);
+    expect(hasHiddenCharacters("name: plain")).toBe(false);
+    const parts = revealHidden(text);
+    expect(parts[0]).toBe("name: safe");
+    expect(parts).toHaveLength(4);
+    for (const ch of ["\u202A", "\u2066", "\u2069", "\u200F", "\uFEFF"]) expect(hasHiddenCharacters(ch)).toBe(true);
+  });
+
+  it("lower-cases only the phrases it makes, never a workflow's name", () => {
+    const base = { id: "1", kind: "sent", outcome: "sent", host: "", method: "", httpStatus: 0, runId: "", actor: "", userId: "u1", at: "", reason: "" };
+    const name = () => "you";
+    expect(afterFor(forWhom({ ...base, principal: null }, name))).toBe("your agent chat");
+    const workflow = { source: "account" as const, workflowId: "w", projectId: "", path: "", digest: "", displayName: "A/B test sync" };
+    expect(afterFor(forWhom({ ...base, principal: workflow }, name))).toBe("A/B test sync");
+    expect(afterFor(forWhom({ ...base, principal: null }, () => "Maya"))).toBe("Maya's agent chat");
   });
 
   it("highlights each referenced step's block in the YAML, and nothing else", () => {

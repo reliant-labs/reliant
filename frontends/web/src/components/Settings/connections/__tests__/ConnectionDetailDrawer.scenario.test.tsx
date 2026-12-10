@@ -25,11 +25,11 @@ import { createFixtureTransport, defineFixturePack } from "@/fixtures/transport"
 import { shopAppPack } from "@/fixtures/shop/app";
 import { SHOP_READ_ONLY_MESSAGE } from "@/fixtures/shop/index";
 import { SHOP_OVERLAYS } from "@/fixtures/shop/overlays";
-import { ATTIO_CONNECTION_ID } from "@/fixtures/shop/overlays/connectionAccess";
+import { ATTIO_CONNECTION_ID, connectionAccessWorld } from "@/fixtures/shop/overlays/connectionAccess";
 import { demoNow, resetDemoNowForTests } from "@/fixtures/shop/shopStory";
 import { APP_USER } from "@/fixtures/shop/workspace";
 
-const mocks = vi.hoisted(() => ({ role: "admin" as string }));
+const mocks = vi.hoisted(() => ({ role: "admin" as string, apiKey: false }));
 
 vi.mock("@/hooks/useOrgs", async (importOriginal) => {
   const org = (): MyOrg => ({ id: "org-acme", name: "Acme", slug: "acme", role: mocks.role, isOwner: false, isDefault: true });
@@ -41,7 +41,7 @@ vi.mock("@/hooks/useOrgs", async (importOriginal) => {
 vi.mock("@/hooks/sharing-queries", () => ({
   useOrgMemberNames: () => new Map([["user-jon", "Jon"], ["user-maya", "Maya"], ["user-priya", "Priya"]]),
 }));
-vi.mock("@/lib/auth/use-auth", () => ({ useAuthIdentity: () => ({ id: "00000000-0000-4000-8000-00000000a1ec" }) }));
+vi.mock("@/lib/auth/use-auth", () => ({ useAuthIdentity: () => ({ id: "00000000-0000-4000-8000-00000000a1ec", isApiKey: mocks.apiKey }) }));
 vi.mock("@/hooks/project-queries", () => ({
   useProjects: () => ({ projects: [{ id: "shop-proj-shop", name: "shop" }], isLoading: false, error: null, refetch: () => {} }),
 }));
@@ -70,9 +70,18 @@ const attio: Connection = {
 };
 
 let restore: () => void = () => {};
+/** Change a workflow mid-review, as an edit saved meanwhile would (the overlay served by `serveWorld`). */
+let editWorkflow: (workflowIdOrPath: string) => void = () => {};
 
 function serve(overlay: "connection-access" | "connection-access-empty" | "connection-access-member") {
   const pack = defineFixturePack({ name: "test", extends: [shopAppPack({ now: FIXED_NOW }), SHOP_OVERLAYS[overlay]()] });
+  restore = setTransport(createFixtureTransport({ pack, now: demoNow, readOnly: true, readOnlyMessage: SHOP_READ_ONLY_MESSAGE }));
+}
+
+function serveWorld() {
+  const world = connectionAccessWorld("full");
+  editWorkflow = world.edit;
+  const pack = defineFixturePack({ name: "test", extends: [shopAppPack({ now: FIXED_NOW }), world.pack] });
   restore = setTransport(createFixtureTransport({ pack, now: demoNow, readOnly: true, readOnlyMessage: SHOP_READ_ONLY_MESSAGE }));
 }
 
@@ -100,6 +109,7 @@ const tab = (name: RegExp) => within(drawer()).getByRole("tab", { name });
 beforeEach(() => {
   resetDemoNowForTests(FIXED_NOW);
   mocks.role = "admin";
+  mocks.apiKey = false;
 });
 afterEach(() => {
   restore();
@@ -171,6 +181,20 @@ describe("connection detail drawer: an admin", () => {
     await userEvent.click(within(dialog).getByRole("button", { name: "Grant" }));
     await waitFor(() => expect(screen.queryByRole("dialog", { name: "Grant Attio to a workflow" })).toBeNull());
     await waitFor(() => expect(screen.getByRole("list", { name: "Workflows that may use it" })).toHaveTextContent("Enrich new leads"));
+  });
+
+  it("marks a step whose host is not one of the connection's allowed hosts", async () => {
+    renderDrawer("access");
+    await userEvent.click(await screen.findByRole("button", { name: "Grant to workflow…" }));
+    const dialog = await screen.findByRole("dialog", { name: "Grant Attio to a workflow" });
+    const picker = within(dialog).getByLabelText("Saved workflow");
+    await waitFor(() => expect(within(picker).getByRole("option", { name: /Enrich new leads/ })).toBeInTheDocument());
+    await userEvent.selectOptions(picker, "shop-wfd-lead-enrich");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Review" }));
+    const note = await within(dialog).findByTestId("digest-ref-log_note");
+    expect(note).toHaveTextContent("app.attio.com· not allowed");
+    expect(note.querySelector("[data-allowed]")).toHaveAttribute("data-allowed", "false");
+    expect(within(dialog).getByTestId("digest-ref-find_company").querySelector("[data-allowed]")).toHaveAttribute("data-allowed", "true");
   });
 
   it("grants a project workflow by project and file", async () => {
@@ -254,6 +278,51 @@ describe("connection detail drawer: an admin", () => {
     vi.mocked(Date.now).mockRestore();
     // 12 and 25 and 50 minutes ago: the CRM sync's two requests, maya's denial and request, Alex's agent chat.
     await waitFor(() => expect(within(screen.getByRole("table", { name: "Activity of Attio" })).getAllByRole("row")).toHaveLength(6));
+  });
+});
+
+describe("connection detail drawer: a grant names the version reviewed", () => {
+  beforeEach(() => serveWorld());
+
+  it("is refused when the workflow changed mid-review, and needs the new version reviewed", async () => {
+    renderDrawer("access");
+    await userEvent.click(await screen.findByRole("button", { name: "Grant to workflow…" }));
+    const dialog = await screen.findByRole("dialog", { name: "Grant Attio to a workflow" });
+    const picker = within(dialog).getByLabelText("Saved workflow");
+    await waitFor(() => expect(within(picker).getByRole("option", { name: /Enrich new leads/ })).toBeInTheDocument());
+    await userEvent.selectOptions(picker, "shop-wfd-lead-enrich");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Review" }));
+    expect(await within(dialog).findByTestId("digest-version")).toHaveTextContent("wfc1:9c4e2b…");
+
+    editWorkflow("shop-wfd-lead-enrich");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Grant" }));
+    // The server refuses the reviewed digest; the dialog reads the new version and asks for a new review.
+    const banner = await within(dialog).findByTestId("grant-changed");
+    await waitFor(() => expect(banner).toHaveTextContent("Below is its new version"));
+    expect(within(dialog).getByTestId("digest-version")).not.toHaveTextContent("wfc1:9c4e2b…");
+    expect(within(dialog).getByRole("button", { name: "Grant" })).toBeDisabled();
+    // The drawer behind the dialog is hidden from assistive tech while the dialog is open.
+    expect(screen.getByRole("list", { name: "Workflows that may use it", hidden: true })).not.toHaveTextContent("Enrich new leads");
+
+    await userEvent.click(within(banner).getByRole("button", { name: "I have reviewed the new version" }));
+    await waitFor(() => expect(within(dialog).getByRole("button", { name: "Grant" })).toBeEnabled());
+    await userEvent.click(within(dialog).getByRole("button", { name: "Grant" }));
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Grant Attio to a workflow" })).toBeNull());
+    await waitFor(() => expect(screen.getByRole("list", { name: "Workflows that may use it" })).toHaveTextContent("Enrich new leads"));
+  });
+});
+
+describe("connection detail drawer: an API-key session", () => {
+  beforeEach(() => {
+    mocks.apiKey = true;
+    serve("connection-access");
+  });
+
+  it("administers nothing, even for an admin: Activity alone", async () => {
+    renderDrawer("access");
+    await screen.findByRole("table", { name: "Activity of Attio" });
+    expect(within(drawer()).getAllByRole("tab").map((t) => t.textContent)).toEqual(["Activity"]);
+    expect(screen.queryByRole("button", { name: "Grant to workflow…" })).toBeNull();
   });
 });
 

@@ -23,8 +23,9 @@ import type { NavArea, NavBadge, NavCtx, NavItem, NavRow } from "./types";
 
 /** The count of access requests waiting on the viewer (NavCtx `connectionRequests`); nothing at 0. */
 export function connectionRequestsBadge(ctx: NavCtx): NavBadge | undefined {
-  const count = ctx.connectionRequests ?? 0;
-  return count > 0 ? { type: "count", value: count, label: count === 1 ? "access request waiting" : "access requests waiting" } : undefined;
+  const { count = 0, more = false } = ctx.connectionRequests ?? {};
+  if (count <= 0) return undefined;
+  return { type: "count", value: count, label: count === 1 && !more ? "access request waiting" : "access requests waiting", ...(more ? { more } : {}) };
 }
 
 /**

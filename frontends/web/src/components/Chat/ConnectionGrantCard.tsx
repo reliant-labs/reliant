@@ -27,7 +27,8 @@ import { KeyRound } from "lucide-react";
 import { toast } from "sonner";
 
 import {
-  ownerOrgIdOf,
+  decideRequestOf,
+  isPersonSession,
   shortDigest,
   useConnectionAccessDetail,
   useDecideConnectionGrantRequest,
@@ -69,10 +70,12 @@ export interface ConnectionGrantCardData {
 
 export function ConnectionGrantCard({ data }: { data: ConnectionGrantCardData }) {
   const { orgs } = useActiveOrg();
-  const me = useAuthIdentity()?.id;
+  const identity = useAuthIdentity();
+  const me = identity?.id;
   const org = data.orgId ? orgs.find((o) => o.id === data.orgId) : undefined;
-  // Who may decide: an admin of the connection's org, or a personal connection's owner.
-  const canDecide = data.orgId ? !!org && canAdministerMembers(org.role) : !!me && me === data.ownerUserId;
+  // Who may decide: a person (never an API-key session) who is an admin of the
+  // connection's org, or a personal connection's owner.
+  const canDecide = isPersonSession(identity) && (data.orgId ? !!org && canAdministerMembers(org.role) : !!me && me === data.ownerUserId);
   const connection: ConnectionRef = { id: data.connectionId, ownerKind: data.orgId ? "org" : "user", orgId: data.orgId };
   const [decided, setDecided] = useState<GrantRequestStatus | null>(null);
   const [approving, setApproving] = useState(false);
@@ -95,7 +98,7 @@ export function ConnectionGrantCard({ data }: { data: ConnectionGrantCardData })
 
   const deny = () =>
     decide.mutate(
-      { id: data.requestId, approve: false, ownerOrgId: ownerOrgIdOf(connection) },
+      decideRequestOf({ requestId: data.requestId, approve: false, connection }),
       {
         onSuccess: () => setDecided("denied"),
         onError: (error) => toast.error("Could not deny the request", { description: connectionErrorMessage(error) }),
@@ -154,7 +157,8 @@ export function ConnectionGrantCard({ data }: { data: ConnectionGrantCardData })
           onClose={() => setApproving(false)}
           connection={connection}
           connectionName={data.connectionName}
-          allowedHosts={detail.data?.allowedHosts ?? []}
+          allowedHosts={detail.data?.allowedHosts ?? null}
+          allowedHostsError={detail.isError ? detail.error : undefined}
           personName={personName}
           onDecided={(outcome) => setDecided(outcome)}
         />

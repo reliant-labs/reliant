@@ -16,7 +16,7 @@ import { hybridNav, type NavCtx } from "../navConfig";
 import { connectionRequestsBadge } from "../navConfig/settings";
 import { NavRenderer } from "../NavRenderer";
 
-function ctxAt(pathname: string, connectionRequests?: number): NavCtx {
+function ctxAt(pathname: string, count?: number, more = false): NavCtx {
   return {
     pathname,
     search: {},
@@ -27,7 +27,7 @@ function ctxAt(pathname: string, connectionRequests?: number): NavCtx {
     console: null,
     page: null,
     orgPage: null,
-    ...(connectionRequests === undefined ? {} : { connectionRequests }),
+    ...(count === undefined ? {} : { connectionRequests: { count, more } }),
   };
 }
 
@@ -35,6 +35,12 @@ describe("Settings › Integrations' access-request count", () => {
   it("counts the requests waiting on the viewer", () => {
     expect(connectionRequestsBadge(ctxAt(settingsPath("integrations"), 2))).toEqual({ type: "count", value: 2, label: "access requests waiting" });
     expect(connectionRequestsBadge(ctxAt(settingsPath("integrations"), 1))).toMatchObject({ value: 1, label: "access request waiting" });
+  });
+
+  it("says 100+ when more wait than one page holds", () => {
+    expect(connectionRequestsBadge(ctxAt(settingsPath("integrations"), 100, true))).toEqual({ type: "count", value: 100, more: true, label: "access requests waiting" });
+    render(<NavRenderer config={hybridNav} ctx={ctxAt(settingsPath("account"), 100, true)} slots={{}} onNavigate={vi.fn()} />);
+    expect(screen.getByTestId("nav-settings-integrations")).toHaveTextContent(/100\+/);
   });
 
   it("draws nothing at zero, or before the count is known", () => {

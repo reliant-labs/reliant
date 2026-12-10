@@ -9,10 +9,14 @@
  *
  * Approve opens the same review the grant dialog shows (ApproveRequestDialog):
  * the workflow's definition as it is now, with the steps that use the
- * connection picked out. The server re-computes the digest when it decides and
- * refuses when the workflow changed since the request (GRANT_REQUEST_STALE):
- * approving would grant a version nobody reviewed, and the next run files a
- * new request. The dialog says so, and the list drops the request.
+ * connection picked out. Approve comes on only once that review is complete
+ * and is of the requested version: the preview answered (not loading, not
+ * failed), names a digest, and that digest is the request's, and the
+ * connection's allowed hosts are known. The server re-computes the digest when
+ * it decides and refuses when the workflow changed since the request
+ * (`connection_grant_request_stale`): approving would grant a version nobody
+ * reviewed, and the next run files a new request. The dialog says so, and the
+ * list drops the request.
  *
  * Deny answers at once: the next run that needs the connection files again.
  */
@@ -23,8 +27,10 @@ import { toast } from "sonner";
 
 import { connectionServiceKeys } from "@/hooks/connection-service-hooks_gen";
 import {
+  countLabel,
+  decideRequestOf,
+  isReviewedDigestChanged,
   isStaleGrantRequest,
-  ownerOrgIdOf,
   shortDigest,
   targetOfVersion,
   useConnectionGrantRequests,
@@ -42,7 +48,7 @@ import Button from "../../forge-ui/button";
 import Card from "../../forge-ui/card";
 import Modal from "../../forge-ui/modal";
 import { RunLink } from "./RunLink";
-import { WorkflowDigestReview } from "./WorkflowDigestReview";
+import { useReviewedDigest, WorkflowDigestReview } from "./WorkflowDigestReview";
 
 /** The refusal's words, for the dialog and the chat card. */
 export const STALE_REQUEST_MESSAGE =
@@ -56,7 +62,8 @@ export function ConnectionRequestsTab({
 }: {
   connection: Connection;
   connectionName: string;
-  allowedHosts: readonly string[];
+  /** The connection's allowed hosts; null while unknown (Approve stays off). */
+  allowedHosts: readonly string[] | null;
   personName: (userId: string) => string | undefined;
 }) {
   const requests = useConnectionGrantRequests(connection);
@@ -67,7 +74,7 @@ export function ConnectionRequestsTab({
 
   const deny = (request: ConnectionGrantRequest) =>
     decide.mutate(
-      { id: request.id, approve: false, ownerOrgId: ownerOrgIdOf(connection) },
+      decideRequestOf({ requestId: request.id, approve: false, connection }),
       {
         onSuccess: () => toast.success(`Denied ${workflowLabel(request.workflow)}`),
         onError: (error) => toast.error("Could not deny the request", { description: connectionErrorMessage(error) }),
@@ -76,7 +83,7 @@ export function ConnectionRequestsTab({
 
   if (requests.isLoading) {
     return (
-      <p className="text-ui text-muted-foreground" aria-busy="true">
+      <p className="text-ui text-muted-foreground" role="status">
         Loading requests…
       </p>
     );
@@ -93,9 +100,14 @@ export function ConnectionRequestsTab({
     );
   }
 
-  const list = requests.data ?? [];
+  const list = requests.data?.requests ?? [];
   return (
     <div className="space-y-3" data-testid="connection-requests">
+      {requests.data?.more && (
+        <p className="text-meta text-muted-foreground" role="status">
+          Showing the newest {countLabel(list.length, false)} of {countLabel(list.length, true)} requests. Decide these, and the older ones follow.
+        </p>
+      )}
       {list.length === 0 ? (
         <Card padding="md" data-testid="requests-empty">
           <p className="text-ui text-foreground">No requests waiting.</p>
@@ -109,8 +121,14 @@ export function ConnectionRequestsTab({
             {list.map((request) => (
               <li key={request.id} className="flex flex-wrap items-start gap-x-4 gap-y-2 px-4 py-3" data-testid={`request-${request.id}`}>
                 <div className="min-w-0 flex-[1_1_18rem] space-y-0.5">
-                  <p className="truncate text-ui font-medium text-foreground">{workflowLabel(request.workflow)}</p>
-                  {request.workflow && <p className="truncate text-meta text-muted-foreground">{workflowWhere(request.workflow, projectName)}</p>}
+                  <p className="truncate text-ui font-medium text-foreground" title={workflowLabel(request.workflow)}>
+                    {workflowLabel(request.workflow)}
+                  </p>
+                  {request.workflow && (
+                    <p className="truncate text-meta text-muted-foreground" title={workflowWhere(request.workflow, projectName)}>
+                      {workflowWhere(request.workflow, projectName)}
+                    </p>
+                  )}
                   <p className="flex flex-wrap items-center gap-x-1.5 text-meta text-muted-foreground">
                     {request.workflow?.digest && (
                       <code className="font-mono text-foreground" title={request.workflow.digest}>
@@ -165,14 +183,18 @@ export function ApproveRequestDialog({
   connectionName,
   allowedHosts,
   personName,
+  allowedHostsError,
   onDecided,
 }: {
   request: ConnectionGrantRequest | null;
   onClose: () => void;
   connection: ConnectionRef;
   connectionName: string;
-  allowedHosts: readonly string[];
+  /** The connection's allowed hosts; null while unknown (Approve stays off). */
+  allowedHosts: readonly string[] | null;
   personName: (userId: string) => string | undefined;
+  /** Why the allowed hosts could not be read, when they could not (Approve stays off). */
+  allowedHostsError?: unknown;
   /** Called once the request is approved, or found stale. */
   onDecided?: (outcome: "approved" | "stale") => void;
 }) {
@@ -182,8 +204,21 @@ export function ApproveRequestDialog({
   const [error, setError] = useState<string | null>(null);
   const target = request?.workflow ? targetOfVersion(request.workflow) : null;
   const preview = useWorkflowDigestPreview(connection, request ? target : null);
+  const review = useReviewedDigest(preview.data?.digest, request?.id ?? "");
+  const requestedDigest = request?.workflow?.digest ?? "";
   // The definition now is not the one requested: the server would refuse.
-  const changedSince = !!request?.workflow?.digest && !!preview.data?.digest && preview.data.digest !== request.workflow.digest;
+  const changedSince = !!requestedDigest && preview.isSuccess && !!preview.data.digest && preview.data.digest !== requestedDigest;
+  // Approve only a complete review of exactly the requested version.
+  const canApprove =
+    !!target &&
+    preview.isSuccess &&
+    !preview.isFetching &&
+    !!preview.data.digest &&
+    !preview.data.unavailableReason &&
+    !!requestedDigest &&
+    preview.data.digest === requestedDigest &&
+    !review.changed &&
+    allowedHosts !== null;
 
   const close = () => {
     setStale(false);
@@ -195,7 +230,7 @@ export function ApproveRequestDialog({
     if (!request) return;
     setError(null);
     decide.mutate(
-      { id: request.id, approve: true, ownerOrgId: ownerOrgIdOf(connection) },
+      decideRequestOf({ requestId: request.id, approve: true, connection, reviewedDigest: review.reviewed ?? undefined }),
       {
         onSuccess: () => {
           toast.success(`${workflowLabel(request.workflow)} may now use ${connectionName}`);
@@ -208,6 +243,12 @@ export function ApproveRequestDialog({
             onDecided?.("stale");
             // The server marked it stale: the pending list no longer holds it.
             void queryClient.invalidateQueries({ queryKey: connectionServiceKeys.all });
+            return;
+          }
+          if (isReviewedDigestChanged(err)) {
+            // Read it again: a version other than the one reviewed is a new review.
+            void preview.refetch();
+            setError("The workflow changed while you were reviewing it. Its new version is below.");
             return;
           }
           setError(connectionErrorMessage(err));
@@ -238,7 +279,7 @@ export function ApproveRequestDialog({
               variant="primary"
               onClick={approve}
               loading={decide.isPending}
-              disabled={!target || preview.isLoading || changedSince || !!preview.data?.unavailableReason}
+              disabled={!canApprove}
             >
               Approve
             </Button>
@@ -256,6 +297,21 @@ export function ApproveRequestDialog({
           {error && (
             <p role="alert" className="text-ui text-destructive-ink">
               Could not approve: {error}
+            </p>
+          )}
+          {allowedHostsError != null && (
+            <p role="alert" className="text-ui text-destructive-ink" data-testid="approve-hosts-error">
+              Could not read {connectionName}&apos;s allowed hosts, so this cannot be approved here: {connectionErrorMessage(allowedHostsError)}
+            </p>
+          )}
+          {review.changed && !changedSince && (
+            <p role="alert" className="rounded-md border border-warning-border px-3 py-2 text-ui text-foreground" data-testid="approve-changed">
+              The workflow changed while you were reviewing it.
+            </p>
+          )}
+          {!requestedDigest && target && (
+            <p role="alert" className="rounded-md border border-border px-3 py-2 text-ui text-foreground" data-testid="approve-no-digest">
+              This request names no workflow version, so there is nothing to approve. Deny it; the next run files a new one.
             </p>
           )}
           <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-ui">

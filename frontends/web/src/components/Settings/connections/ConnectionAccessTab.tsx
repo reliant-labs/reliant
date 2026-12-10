@@ -51,7 +51,8 @@ export function ConnectionAccessTab({
 }: {
   connection: Connection;
   connectionName: string;
-  allowedHosts: readonly string[];
+  /** The connection's allowed hosts; null while unknown. */
+  allowedHosts: readonly string[] | null;
   /** A person's name by user id ("you" for the viewer); undefined when unknown. */
   personName: (userId: string) => string | undefined;
 }) {
@@ -97,7 +98,7 @@ export function ConnectionAccessTab({
 
   if (grants.isLoading) {
     return (
-      <p className="text-ui text-muted-foreground" aria-busy="true">
+      <p className="text-ui text-muted-foreground" role="status">
         Loading who may use it…
       </p>
     );
@@ -154,8 +155,12 @@ export function ConnectionAccessTab({
               {workflows.map((grant) => (
                 <li key={grant.id} className="flex flex-wrap items-start gap-x-4 gap-y-2 px-4 py-3" data-testid={`grant-${grant.id}`}>
                   <div className="min-w-0 flex-[1_1_16rem] space-y-0.5">
-                    <p className="truncate text-ui font-medium text-foreground">{workflowLabel(grant.principal)}</p>
-                    <p className="truncate text-meta text-muted-foreground">{workflowWhere(grant.principal, projectName)}</p>
+                    <p className="truncate text-ui font-medium text-foreground" title={workflowLabel(grant.principal)}>
+                      {workflowLabel(grant.principal)}
+                    </p>
+                    <p className="truncate text-meta text-muted-foreground" title={workflowWhere(grant.principal, projectName)}>
+                      {workflowWhere(grant.principal, projectName)}
+                    </p>
                     <p className="text-meta text-muted-foreground">
                       <code className="font-mono text-foreground" title={grant.principal.digest}>
                         {shortDigest(grant.principal.digest)}

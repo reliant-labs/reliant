@@ -65,6 +65,13 @@ export const ERROR_REASONS = [
   "forge_command_failed",
   /** forge_command_failed because the machine's forge is older than the project's forge.yaml pin and the pin could not be fetched: updating Reliant there fixes it. ErrorInfo MACHINE_FORGE_TOO_OLD names both versions and the machine (lib/daemonFailure.ts). FailedPrecondition. */
   "machine_forge_too_old",
+  // ── reliant: connection grants (handlers/connection; hooks/connection-access-queries.ts) ──
+  /** DecideConnectionGrantRequest approve (FailedPrecondition): the workflow changed since the request was filed; the next run files a new one. */
+  "connection_grant_request_stale",
+  /** GrantConnection (FailedPrecondition): the workflow's digest is no longer the reviewed_digest the admin reviewed. */
+  "connection_grant_digest_changed",
+  /** DecideConnectionGrantRequest approve (FailedPrecondition): the workflow's digest is no longer the reviewed_digest the admin reviewed. */
+  "connection_grant_reviewed_digest_mismatch",
   // ── reliant: Files tab downloads (handlers/file_system; api/fileDownload.ts) ──
   /** DownloadFile of a file over its one-response cap, 25 MB (FailedPrecondition). */
   "file_too_large_to_download",

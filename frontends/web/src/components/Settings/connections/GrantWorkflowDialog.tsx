@@ -9,9 +9,12 @@
  *      or a project's workflow file (a project, and the file's path).
  *   2. Review: the definition the grant binds to (PreviewWorkflowDigest),
  *      with every step that names the connection and its hosts picked out.
- *      Grant sends the reviewed digest, and the server refuses when the
- *      workflow changed since (GRANT_DIGEST_CHANGED): the dialog then reads
- *      it again for another review.
+ *      Grant sends the digest the admin reviewed (the first one the preview
+ *      showed), and the server refuses when the workflow changed since
+ *      (`connection_grant_digest_changed`): the dialog then reads it again,
+ *      and a version that differs from the one reviewed must be reviewed
+ *      again before Grant comes back. Grant stays off while the preview is
+ *      loading, failed, or the connection's allowed hosts are not known.
  *
  * A grant binds one version: editing the workflow, or any workflow it runs,
  * needs a new grant. A workflow that already holds a grant has it replaced.
@@ -21,7 +24,7 @@ import { useEffect, useId, useMemo, useState } from "react";
 import { toast } from "sonner";
 
 import {
-  isGrantDigestChanged,
+  isReviewedDigestChanged,
   ownerOrgIdOf,
   useAccountWorkflowChoices,
   useGrantConnection,
@@ -35,7 +38,7 @@ import { useProjects } from "@/hooks/project-queries";
 import { useProjectStore } from "@/store/projectStore";
 import Button from "../../forge-ui/button";
 import Modal from "../../forge-ui/modal";
-import { WorkflowDigestReview } from "./WorkflowDigestReview";
+import { useReviewedDigest, WorkflowDigestReview } from "./WorkflowDigestReview";
 
 type Step = "pick" | "review";
 
@@ -54,7 +57,8 @@ export function GrantWorkflowDialog({
   onClose: () => void;
   connection: Connection;
   connectionName: string;
-  allowedHosts: readonly string[];
+  /** The connection's allowed hosts; null while unknown (Grant stays off). */
+  allowedHosts: readonly string[] | null;
   /** A teammate's name by user id, for the workflows they shared. */
   memberName: (userId: string) => string | undefined;
 }) {
@@ -65,7 +69,7 @@ export function GrantWorkflowDialog({
   const [projectId, setProjectId] = useState("");
   const [path, setPath] = useState("");
   const [target, setTarget] = useState<WorkflowTarget | null>(null);
-  const [changed, setChanged] = useState(false);
+  const [refused, setRefused] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   // Reset on every open: a grant is one decision, not a draft.
@@ -77,7 +81,7 @@ export function GrantWorkflowDialog({
     setProjectId("");
     setPath("");
     setTarget(null);
-    setChanged(false);
+    setRefused(false);
     setError(null);
   }, [open]);
 
@@ -87,6 +91,7 @@ export function GrantWorkflowDialog({
   const account = useAccountWorkflowChoices(listProjectId, connection.orgId || undefined, open && source === "account");
   const projectFiles = useProjectWorkflowChoices(projectId || undefined, open && source === "project");
   const preview = useWorkflowDigestPreview(connection, step === "review" ? target : null);
+  const review = useReviewedDigest(preview.data?.digest, target ? JSON.stringify(target) : "");
   const grant = useGrantConnection();
 
   const picked = useMemo<WorkflowTarget | null>(() => {
@@ -94,16 +99,16 @@ export function GrantWorkflowDialog({
     return projectId && path.trim() ? { source: "project", projectId, path: path.trim() } : null;
   }, [source, workflowId, projectId, path]);
 
-  const review = () => {
+  const startReview = () => {
     if (!picked) return;
     setTarget(picked);
-    setChanged(false);
+    setRefused(false);
     setError(null);
     setStep("review");
   };
 
   const submit = () => {
-    const digest = preview.data?.digest;
+    const digest = review.reviewed;
     if (!target || !digest) return;
     setError(null);
     grant.mutate(
@@ -119,8 +124,9 @@ export function GrantWorkflowDialog({
           onClose();
         },
         onError: (err) => {
-          if (isGrantDigestChanged(err)) {
-            setChanged(true);
+          if (isReviewedDigestChanged(err)) {
+            // Read it again: a new version is a new review (review.changed).
+            setRefused(true);
             void preview.refetch();
             return;
           }
@@ -130,7 +136,16 @@ export function GrantWorkflowDialog({
     );
   };
 
-  const canGrant = step === "review" && !!preview.data?.digest && !preview.data.unavailableReason && !preview.isFetching;
+  const canGrant =
+    step === "review" &&
+    preview.isSuccess &&
+    !preview.isError &&
+    !preview.isFetching &&
+    !!preview.data.digest &&
+    !preview.data.unavailableReason &&
+    !review.changed &&
+    !refused &&
+    allowedHosts !== null;
 
   return (
     <Modal
@@ -149,7 +164,7 @@ export function GrantWorkflowDialog({
             <Button variant="ghost" onClick={onClose}>
               Cancel
             </Button>
-            <Button variant="primary" onClick={review} disabled={!picked}>
+            <Button variant="primary" onClick={startReview} disabled={!picked}>
               Review
             </Button>
           </>
@@ -267,10 +282,26 @@ export function GrantWorkflowDialog({
         </div>
       ) : (
         <div className="space-y-3" data-testid="grant-review">
-          {changed && (
-            <p role="alert" className="rounded-md border border-border px-3 py-2 text-ui text-foreground" data-testid="grant-changed">
-              The workflow changed while you were reviewing it. This is its new version: review it again before granting.
-            </p>
+          {(review.changed || refused) && (
+            <div role="alert" className="space-y-2 rounded-md border border-warning-border px-3 py-2 text-ui text-foreground" data-testid="grant-changed">
+              <p>
+                {review.changed
+                  ? "The workflow changed while you were reviewing it. Below is its new version: review it again before granting."
+                  : "The workflow changed while you were reviewing it, so it was not granted. Read it again before granting."}
+              </p>
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={preview.isFetching || !preview.isSuccess}
+                onClick={() => {
+                  if (review.changed) review.accept();
+                  else void preview.refetch();
+                  setRefused(false);
+                }}
+              >
+                {review.changed ? "I have reviewed the new version" : "Read it again"}
+              </Button>
+            </div>
           )}
           {error && (
             <p role="alert" className="text-ui text-destructive-ink">

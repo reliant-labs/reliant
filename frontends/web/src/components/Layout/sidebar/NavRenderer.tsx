@@ -91,6 +91,7 @@ function Badge({ badge }: { badge: NavBadge }) {
   return (
     <span className={cn("tabular-nums", badge.tone === "danger" && "font-medium text-destructive-ink")}>
       {badge.value}
+      {badge.more && "+"}
       {badge.label && <span className="sr-only"> {badge.label}</span>}
     </span>
   );

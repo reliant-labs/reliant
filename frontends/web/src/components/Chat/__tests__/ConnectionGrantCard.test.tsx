@@ -15,14 +15,14 @@ import { setTransport } from "@/lib/connect";
 import { mockTransport } from "@/lib/test-utils";
 import type { MyOrg } from "@/services/controlPlane/orgs";
 
-const mocks = vi.hoisted(() => ({ role: "admin" as string, me: "u-alex", decide: vi.fn() }));
+const mocks = vi.hoisted(() => ({ role: "admin" as string, me: "u-alex", apiKey: false, decide: vi.fn() }));
 
 vi.mock("@/hooks/useOrgs", async (importOriginal) => {
   const org = (): MyOrg => ({ id: "org-acme", name: "Acme", slug: "acme", role: mocks.role, isOwner: false, isDefault: true });
   return { ...(await importOriginal<typeof import("@/hooks/useOrgs")>()), useActiveOrg: () => ({ active: org(), orgs: [org()], activeOrgId: "org-acme" }) };
 });
 vi.mock("@/hooks/sharing-queries", () => ({ useOrgMemberNames: () => new Map([["u-maya", "Maya"]]) }));
-vi.mock("@/lib/auth/use-auth", () => ({ useAuthIdentity: () => ({ id: mocks.me }) }));
+vi.mock("@/lib/auth/use-auth", () => ({ useAuthIdentity: () => ({ id: mocks.me, isApiKey: mocks.apiKey }) }));
 vi.mock("@/components/runs/useOpenRun", () => ({ useOpenRun: () => vi.fn() }));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
@@ -56,6 +56,7 @@ function renderCard(d: ConnectionGrantCardData) {
 beforeEach(() => {
   mocks.role = "admin";
   mocks.me = "u-alex";
+  mocks.apiKey = false;
   mocks.decide.mockReset();
   mocks.decide.mockResolvedValue({});
   setTransport(
@@ -109,6 +110,27 @@ describe("ConnectionGrantCard", () => {
     await userEvent.click(within(dialog).getByRole("button", { name: "Approve" }));
     expect(await within(dialog).findByTestId("approve-stale")).toBeInTheDocument();
     expect(screen.getByTestId("connection-grant-card-req-1")).toHaveTextContent("The next run of it files a new request.");
+  });
+
+  it("offers no decision in an API-key session, even an org admin's", () => {
+    mocks.apiKey = true;
+    renderCard(data());
+    expect(screen.getByTestId("connection-grant-card-req-1")).toHaveTextContent("Waiting for an org admin to grant Attio to this workflow.");
+    expect(screen.queryByRole("button")).toBeNull();
+  });
+
+  it("keeps Approve off when the connection's allowed hosts cannot be read", async () => {
+    setTransport(
+      mockTransport({
+        "ConnectionService.GetConnection": () => Promise.reject(new ConnectError("backend down", Code.Unavailable)),
+        "ConnectionService.PreviewWorkflowDigest": () => ({ definitionDigest: "wfc1:9c4e2b6a17f0", yaml: YAML, displayName: "Enrich new leads", references: [] }),
+      }),
+    );
+    renderCard(data());
+    await userEvent.click(screen.getByRole("button", { name: "Review and approve" }));
+    const dialog = await screen.findByRole("dialog", { name: "Approve Enrich new leads?" });
+    expect(await within(dialog).findByTestId("approve-hosts-error")).toHaveTextContent("backend down");
+    expect(within(dialog).getByRole("button", { name: "Approve" })).toBeDisabled();
   });
 
   it("lets a personal connection's owner decide, and nobody else", () => {

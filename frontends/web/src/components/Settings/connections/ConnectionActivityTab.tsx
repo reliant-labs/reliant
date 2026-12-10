@@ -48,8 +48,30 @@ const fieldClass =
 /** The kinds that are a use of the credential (as opposed to a change of who may use it). */
 const USE_KINDS = new Set(["sent", "used", "denied"]);
 
-/** "Your agent chat" as it reads after "For": "your agent chat". */
-const forWhom = (who: string) => who.replace(/^(Your|You|A)\b/, (word) => word.toLowerCase());
+/**
+ * Who or what a use was for: a workflow version's name (the workflow's own
+ * words, never re-cased), or a phrase made here ("Your agent chat").
+ */
+export function forWhom(
+  event: ConnectionUseEvent,
+  personName: (userId: string) => string | undefined,
+): { text: string; generated: boolean } {
+  if (event.principal) return { text: workflowLabel(event.principal), generated: false };
+  const name = event.userId ? personName(event.userId) : undefined;
+  // A use with no workflow version is a person's own agent chat; a grant change is a person's act.
+  if (USE_KINDS.has(event.kind)) {
+    if (name === "you") return { text: "Your agent chat", generated: true };
+    return name ? { text: `${name}'s agent chat`, generated: false } : { text: "A member's agent chat", generated: true };
+  }
+  if (name === "you") return { text: "You", generated: true };
+  if (name) return { text: name, generated: false };
+  return event.actor === "worker" ? { text: "A workflow", generated: true } : { text: event.actor || "—", generated: false };
+}
+
+/** As it reads after "For": a phrase made here starts lower case; a name keeps its own case. */
+export function afterFor(who: { text: string; generated: boolean }): string {
+  return who.generated ? who.text.charAt(0).toLowerCase() + who.text.slice(1) : who.text;
+}
 
 function outcomeTone(event: ConnectionUseEvent): "danger" | "neutral" {
   return event.outcome === "denied" || event.outcome === "error" || event.kind === "denied" ? "danger" : "neutral";
@@ -93,14 +115,8 @@ export function ConnectionActivityTab({
 
   const events = log.data?.events ?? [];
   const nextToken = log.data?.nextPageToken ?? "";
-  const who = (event: ConnectionUseEvent) => {
-    if (event.principal) return workflowLabel(event.principal);
-    const name = event.userId ? personName(event.userId) : undefined;
-    // A use with no workflow version is a person's own agent chat; a grant change is a person's act.
-    if (USE_KINDS.has(event.kind)) return name === "you" ? "Your agent chat" : name ? `${name}'s agent chat` : "A member's agent chat";
-    if (name) return name === "you" ? "You" : name;
-    return event.actor === "worker" ? "A workflow" : event.actor || "—";
-  };
+  const whom = (event: ConnectionUseEvent) => forWhom(event, personName);
+  const who = (event: ConnectionUseEvent) => whom(event).text;
 
   return (
     <div className="space-y-3" data-testid="connection-activity">
@@ -173,7 +189,7 @@ export function ConnectionActivityTab({
       </div>
 
       {log.isLoading ? (
-        <p className="text-ui text-muted-foreground" aria-busy="true">
+        <p className="text-ui text-muted-foreground" role="status">
           Loading activity…
         </p>
       ) : log.isError ? (
@@ -251,13 +267,13 @@ export function ConnectionActivityTab({
                   </span>
                 </div>
                 {(event.method || event.host) && (
-                  <p className="font-mono text-foreground">
+                  <p className="break-all font-mono text-foreground">
                     {event.method} {event.host}
                     {event.httpStatus ? <span className={cn("ml-2 tabular-nums", statusClass(event.httpStatus))}>{event.httpStatus}</span> : null}
                   </p>
                 )}
                 <p className="text-muted-foreground">
-                  For {forWhom(who(event))}
+                  For {afterFor(whom(event))}
                   {event.principal?.digest ? ` · ${shortDigest(event.principal.digest)}` : ""}
                 </p>
                 {event.reason && <p className="text-muted-foreground">{reasonLabel(event.reason)}</p>}

@@ -27,7 +27,6 @@
 import { useContext, useMemo } from "react";
 import { QueryClientContext, keepPreviousData, useQuery, type QueryClient } from "@tanstack/react-query";
 import { timestampDate, timestampFromDate, type Timestamp } from "@bufbuild/protobuf/wkt";
-import { ConnectError } from "@connectrpc/connect";
 
 import {
   ConnectionAccessMode,
@@ -47,6 +46,7 @@ import type { ListWorkflowsResponse } from "../gen/reliant/v1/workflow_pb";
 import type { ListSharedWorkflowDraftsResponse } from "../gen/reliant/v1/sharing_pb";
 import { orgQueryEnabled, orgRequest, useOrgScope, withOrgFailure } from "../lib/orgScope";
 import { useAuthIdentity } from "../lib/auth/use-auth";
+import { hasErrorReason } from "../lib/errorReasons";
 import { queryClient as appQueryClient } from "../lib/query-client";
 import { hasControlPlane } from "../services/controlPlane/config";
 import { canAdministerMembers } from "../services/controlPlane/members";
@@ -149,16 +149,38 @@ export interface ConnectionReference {
   nodeId: string;
   nodeKind: string;
   urlHosts: string[];
-  /** 1-based line in the preview's YAML; 0 when unknown. */
+  /** 1-based line in its workflow's definition (WorkflowDefinition.yaml); 0 when unknown. */
   line: number;
+}
+
+/** One workflow's definition in a preview: the root, or a workflow it runs. */
+export interface WorkflowDefinition {
+  /** The workflow's ref; "" for the root. */
+  workflowRef: string;
+  /** Its name for the heading: the root's display name, else the ref or file. */
+  label: string;
+  /** Where it is defined ("project", "user", "builtin"); "" when the server did not say. */
+  source: string;
+  /** A project workflow's file; "". */
+  path: string;
+  yaml: string;
+  /** The steps of this definition that name the connection, each at its line here. */
+  references: ConnectionReference[];
 }
 
 /** What a grant made now would bind to, for the admin to review. */
 export interface DigestPreview {
   /** "" when the workflow cannot be granted (unavailableReason says why). */
   digest: string;
-  yaml: string;
+  /** Every step, in any of the definitions, that names the connection. */
   references: ConnectionReference[];
+  /**
+   * The definitions the digest covers, root first, each with the references
+   * whose lines are in it. Today the server sends the root's alone (and a
+   * sub-workflow's step with line 0); a server that sends each workflow's
+   * definition fills one entry per workflow here.
+   */
+  definitions: WorkflowDefinition[];
   /** "dynamic_ref" when the workflow runs sub-workflows chosen at run time. */
   unavailableReason: string;
   displayName: string;
@@ -169,6 +191,31 @@ export interface ConnectionAccessDetail {
   /** Who may use it: OWNER (as before access modes) or GRANTS (only granted principals). */
   accessMode: "owner" | "grants";
   allowedHosts: string[];
+}
+
+/** A host as the allowed list holds it: lower case, no trailing dot. */
+export function normalizeHost(host: string): string {
+  return host.trim().toLowerCase().replace(/\.$/, "");
+}
+
+/**
+ * Whether a step's host is one the credential may be sent to. Unknown
+ * (`null`) while the connection's allowed list has not been read: never
+ * guessed either way.
+ */
+export function hostAllowed(host: string, allowedHosts: readonly string[] | null): boolean | null {
+  if (allowedHosts === null) return null;
+  const wanted = normalizeHost(host);
+  return allowedHosts.some((h) => normalizeHost(h) === wanted);
+}
+
+/**
+ * Whether a person may decide about a connection's grants in this session:
+ * only a signed-in person, never an API-key (agent) session, which the
+ * server refuses anyway.
+ */
+export function isPersonSession(identity: { isApiKey: boolean } | null | undefined): boolean {
+  return !!identity && !identity.isApiKey;
 }
 
 // ── Display helpers ─────────────────────────────────────────────────────────
@@ -244,35 +291,22 @@ export function eventKindLabel(kind: string): string {
 // ── Errors ──────────────────────────────────────────────────────────────────
 
 /**
- * The reason DecideConnectionGrantRequest is refused with when the workflow
- * changed after the request was filed: approving would grant a version
- * nobody reviewed. The next run files a new request.
+ * Whether a decide was refused because the workflow changed since the request
+ * was filed (`connection_grant_request_stale`): approving would grant a
+ * version nobody reviewed, and the next run files a new request. Branch on
+ * the reason, never the message.
  */
-export const GRANT_REQUEST_STALE = "connection_grant_request_stale";
+export function isStaleGrantRequest(err: unknown): boolean {
+  return hasErrorReason(err, "connection_grant_request_stale");
+}
 
 /**
- * The reason GrantConnection (and an approval) is refused with when the
- * workflow's digest is no longer the one the admin reviewed
- * (GrantConnectionRequest.reviewed_digest).
+ * Whether a grant or an approval was refused because the workflow's digest is
+ * no longer the one the admin reviewed (`connection_grant_digest_changed` on
+ * GrantConnection, `connection_grant_reviewed_digest_mismatch` on Decide).
  */
-export const GRANT_DIGEST_CHANGED = "connection_grant_digest_changed";
-
-function reasonOf(err: unknown): string | undefined {
-  if (!(err instanceof ConnectError)) return undefined;
-  const fromMetadata = err.metadata.get("x-forge-error-reason");
-  if (fromMetadata) return fromMetadata;
-  const reason = (err as ConnectError & { reason?: unknown }).reason;
-  return typeof reason === "string" ? reason : undefined;
-}
-
-/** Whether a decide was refused because the workflow changed since the request. Branch on the reason, never the message. */
-export function isStaleGrantRequest(err: unknown): boolean {
-  return reasonOf(err) === GRANT_REQUEST_STALE;
-}
-
-/** Whether a grant was refused because the workflow changed since it was reviewed. */
-export function isGrantDigestChanged(err: unknown): boolean {
-  return reasonOf(err) === GRANT_DIGEST_CHANGED;
+export function isReviewedDigestChanged(err: unknown): boolean {
+  return hasErrorReason(err, ["connection_grant_digest_changed", "connection_grant_reviewed_digest_mismatch"]);
 }
 
 // ── Proto mapping ───────────────────────────────────────────────────────────
@@ -363,17 +397,28 @@ export function logEventFromProto(proto: ProtoConnectionEvent): ConnectionUseEve
   };
 }
 
-function previewFromProto(proto: PreviewWorkflowDigestResponse): DigestPreview {
+export function previewFromProto(proto: PreviewWorkflowDigestResponse): DigestPreview {
+  const references = proto.references.map((r) => ({
+    workflowRef: r.workflowRef,
+    nodeId: r.nodeId,
+    nodeKind: r.nodeKind,
+    urlHosts: [...r.urlHosts],
+    line: r.line,
+  }));
+  // The root's definition, with the references whose lines are in it: a
+  // sub-workflow's step carries line 0, its definition not being sent.
+  const root: WorkflowDefinition = {
+    workflowRef: "",
+    label: proto.displayName,
+    source: "",
+    path: "",
+    yaml: proto.yaml,
+    references: references.filter((r) => r.line > 0),
+  };
   return {
     digest: proto.definitionDigest,
-    yaml: proto.yaml,
-    references: proto.references.map((r) => ({
-      workflowRef: r.workflowRef,
-      nodeId: r.nodeId,
-      nodeKind: r.nodeKind,
-      urlHosts: [...r.urlHosts],
-      line: r.line,
-    })),
+    references,
+    definitions: [root],
     unavailableReason: proto.digestUnavailableReason,
     displayName: proto.displayName,
   };
@@ -430,14 +475,17 @@ export function useConnectionGrants(connection: ConnectionRef, enabled = true) {
   );
 }
 
-const selectRequests = (response: ListConnectionGrantRequestsResponse) => response.requests.map(grantRequestFromProto);
+const selectRequestPage = (response: ListConnectionGrantRequestsResponse) => ({
+  requests: response.requests.map(grantRequestFromProto),
+  more: response.nextPageToken !== "",
+});
 
-/** The connection's pending access requests, newest first. Its administrators only. */
+/** The connection's pending access requests, newest first (the first 100; `more` when there are others). Its administrators only. */
 export function useConnectionGrantRequests(connection: ConnectionRef, enabled = true) {
   return useQuery(
     connectionServiceQueries.listConnectionGrantRequests(
       { connectionId: connection.id, ownerOrgId: ownerOrgIdOf(connection), status: ConnectionGrantRequestStatus.PENDING, limit: 100 },
-      { enabled, staleTime: 15_000, select: selectRequests },
+      { enabled, staleTime: 15_000, select: selectRequestPage },
     ),
   );
 }
@@ -445,7 +493,14 @@ export function useConnectionGrantRequests(connection: ConnectionRef, enabled = 
 /** The access requests waiting on the caller, and how many per connection. */
 export interface PendingGrantRequests {
   count: number;
+  /** More are waiting than one page holds (100): show "100+". */
+  more: boolean;
   byConnection: ReadonlyMap<string, number>;
+}
+
+/** A count as people read it: "100+" when more are waiting than were counted. */
+export function countLabel(count: number, more: boolean): string {
+  return more ? `${count}+` : String(count);
 }
 
 /**
@@ -466,7 +521,7 @@ export function usePendingGrantRequests({
   client?: QueryClient;
 }): PendingGrantRequests {
   const pending = { status: ConnectionGrantRequestStatus.PENDING, limit: 100 };
-  const options = { enabled: ask, staleTime: 60_000, select: selectRequests };
+  const options = { enabled: ask, staleTime: 60_000, select: selectRequestPage };
   const mine = useQuery(connectionServiceQueries.listConnectionGrantRequests(pending, options), client);
   const org = useQuery(
     connectionServiceQueries.listConnectionGrantRequests({ ...pending, ownerOrgId: orgAdminOf ?? "" }, { ...options, enabled: ask && !!orgAdminOf }),
@@ -477,12 +532,12 @@ export function usePendingGrantRequests({
   return useMemo(() => {
     const byConnection = new Map<string, number>();
     const seen = new Set<string>();
-    for (const request of [...(mineData ?? []), ...(orgData ?? [])]) {
+    for (const request of [...(mineData?.requests ?? []), ...(orgData?.requests ?? [])]) {
       if (seen.has(request.id)) continue;
       seen.add(request.id);
       byConnection.set(request.connectionId, (byConnection.get(request.connectionId) ?? 0) + 1);
     }
-    return { count: seen.size, byConnection };
+    return { count: seen.size, more: !!mineData?.more || !!orgData?.more, byConnection };
   }, [mineData, orgData]);
 }
 
@@ -491,12 +546,12 @@ export function usePendingGrantRequests({
  * viewer, their own connections' and, when they administer the active org,
  * its connections'. Asked only where it shows (`ask`: a Settings page).
  */
-export function useConnectionRequestsBadge({ ask }: { ask: boolean }): number {
+export function useConnectionRequestsBadge({ ask }: { ask: boolean }): { count: number; more: boolean } {
   // Outside a QueryClientProvider (a nav rendered on its own) it reads the app's one client, as useEngineAppsAccess does.
   const client = useContext(QueryClientContext) ?? appQueryClient;
   // Only a person decides a request, so only a person's nav counts them.
   const identity = useAuthIdentity();
-  const asking = ask && identity !== null && !identity.isApiKey;
+  const asking = ask && isPersonSession(identity);
   const scope = useOrgScope();
   const orgId = scope.ready ? scope.orgId : null;
   // The same query as useMyOrgs (one cache entry), asked only when it matters.
@@ -506,7 +561,8 @@ export function useConnectionRequestsBadge({ ask }: { ask: boolean }): number {
   );
   const org = orgs.data?.orgs.find((o) => o.id === orgId);
   const orgAdminOf = org && canAdministerMembers(org.role) ? org.id : null;
-  return usePendingGrantRequests({ ask: asking, orgAdminOf, client }).count;
+  const { count, more } = usePendingGrantRequests({ ask: asking, orgAdminOf, client });
+  return useMemo(() => ({ count, more }), [count, more]);
 }
 
 /** The Activity tab's filters. */
@@ -565,7 +621,8 @@ export function useWorkflowDigestPreview(connection: ConnectionRef, target: Work
         ownerOrgId: ownerOrgIdOf(connection),
         workflow: target ? workflowPrincipalOf(target) : undefined,
       },
-      { enabled: !!target, staleTime: 0, gcTime: 30_000, select: previewFromProto },
+      // Never refetched behind the admin's back: a digest that changes while they review is a re-review (useReviewedDigest).
+      { enabled: !!target, staleTime: 0, gcTime: 30_000, refetchOnWindowFocus: false, select: previewFromProto },
     ),
   );
 }
@@ -618,12 +675,15 @@ export function accountChoicesOf(
   orgId: string | undefined,
 ): AccountWorkflowChoice[] {
   const out: AccountWorkflowChoice[] = [];
+  // An org's connection is granted only to that org's workflows; a personal one only to workflows in no org.
+  const inScope = (workflowOrg: string | undefined) => (orgId ? workflowOrg === orgId : !workflowOrg);
   for (const w of own?.workflows ?? []) {
     if (w.source !== "user" || !w.draftId) continue;
-    if (orgId && w.orgId && w.orgId !== orgId) continue;
+    if (!inScope(w.orgId)) continue;
     out.push({ workflowId: w.draftId, name: w.title || w.name, ownerUserId: "" });
   }
   for (const w of shared?.workflows ?? []) {
+    if (!inScope(w.orgId)) continue;
     if (out.some((c) => c.workflowId === w.id)) continue;
     out.push({ workflowId: w.id, name: w.name || w.slug, ownerUserId: w.userId });
   }
@@ -665,7 +725,27 @@ export function useRevokeConnectionGrant() {
   return useRevokeConnectionGrantRpc();
 }
 
-/** Approve or deny an access request. Approving is refused when the workflow changed since (GRANT_REQUEST_STALE). */
+/**
+ * A DecideConnectionGrantRequest request. `reviewedDigest` is the digest the
+ * admin reviewed before approving: the server is to refuse an approval whose
+ * workflow no longer has it (`connection_grant_reviewed_digest_mismatch`).
+ * The request does not carry it yet; it joins here, and only here, once the
+ * rpc takes it.
+ */
+export function decideRequestOf({
+  requestId,
+  approve,
+  connection,
+}: {
+  requestId: string;
+  approve: boolean;
+  connection: ConnectionRef;
+  reviewedDigest?: string;
+}) {
+  return { id: requestId, approve, ownerOrgId: ownerOrgIdOf(connection) };
+}
+
+/** Approve or deny an access request. Approving is refused when the workflow changed since (isStaleGrantRequest). */
 export function useDecideConnectionGrantRequest() {
   return useDecideConnectionGrantRequestRpc();
 }

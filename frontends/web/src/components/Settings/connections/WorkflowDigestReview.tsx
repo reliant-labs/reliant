@@ -2,19 +2,30 @@
 
 /**
  * What an admin reviews before a workflow may use a connection: the exact
- * definition a grant would bind to (PreviewWorkflowDigest), with every step
+ * definitions a grant would bind to (PreviewWorkflowDigest), with every step
  * that names the connection, and the hosts each step's URLs name, picked out.
  * The grant dialog and an access request's Approve both show it, so an admin
  * only ever approves what they saw.
  *
+ * Each definition the digest covers (the root, and the workflows it runs when
+ * the server sends them) is its own collapsible section, its steps
+ * highlighted at their own lines.
+ *
  * A host a step names that is not in the connection's allowed hosts is marked:
- * the credential is never sent there, so that step fails at run time.
+ * the credential is never sent there, so that step fails at run time. While
+ * the allowed list is unknown nothing is marked either way, and the dialogs
+ * keep their Grant and Approve off.
+ *
+ * Invisible and direction-changing characters (bidi overrides and isolates,
+ * zero-width characters, the byte-order mark) can make a definition read
+ * differently from what runs, so they are shown as visible escapes, with a
+ * warning.
  */
 
-import { useMemo } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 
 import { connectionErrorMessage } from "@/hooks/connection-queries";
-import { shortDigest, type ConnectionReference, type DigestPreview } from "@/hooks/connection-access-queries";
+import { hostAllowed, shortDigest, type ConnectionReference, type DigestPreview, type WorkflowDefinition } from "@/hooks/connection-access-queries";
 import { cn } from "@/lib/utils";
 
 const KIND_LABELS: Record<string, string> = {
@@ -26,6 +37,32 @@ const KIND_LABELS: Record<string, string> = {
 
 function kindLabel(kind: string): string {
   return KIND_LABELS[kind] ?? (kind || "Step");
+}
+
+/** The characters that change how text reads without being seen: U+202A–202E, U+2066–2069, U+200B–200F, U+FEFF. */
+const HIDDEN = /[\u202A-\u202E\u2066-\u2069\u200B-\u200F\uFEFF]/g;
+
+export function hasHiddenCharacters(text: string): boolean {
+  return new RegExp(HIDDEN.source).test(text);
+}
+
+/** `text` with each hidden character shown as a visible `<U+202E>` escape. */
+export function revealHidden(text: string): ReactNode[] {
+  const out: ReactNode[] = [];
+  let last = 0;
+  for (const match of text.matchAll(HIDDEN)) {
+    const at = match.index ?? 0;
+    if (at > last) out.push(text.slice(last, at));
+    const code = match[0].codePointAt(0)!.toString(16).toUpperCase().padStart(4, "0");
+    out.push(
+      <span key={at} className="rounded-sm border border-warning-border px-0.5 text-warning-ink" title="An invisible or direction-changing character" data-hidden-char>
+        {`<U+${code}>`}
+      </span>,
+    );
+    last = at + match[0].length;
+  }
+  if (last < text.length) out.push(text.slice(last));
+  return out;
 }
 
 /** The lines (1-based) of each referenced step: its first line and the indented block under it. */
@@ -48,6 +85,28 @@ export function highlightedLines(yaml: string, references: readonly ConnectionRe
   return out;
 }
 
+/**
+ * The digest the admin is reviewing, remembered from the first answer (per
+ * `key`: a new workflow is a new review). `changed` once a later answer
+ * carries another digest: the workflow was edited during the review, so the
+ * admin must review the new version (`accept`) before granting or approving.
+ */
+export function useReviewedDigest(digest: string | undefined, key: string) {
+  const [seen, setSeen] = useState<{ key: string; digest: string } | null>(null);
+  useEffect(() => {
+    if (digest && (!seen || seen.key !== key)) setSeen({ key, digest });
+  }, [digest, key, seen]);
+  const reviewed = seen?.key === key ? seen.digest : null;
+  return {
+    /** The digest the admin saw first; what a grant or approval names. */
+    reviewed,
+    changed: !!reviewed && !!digest && digest !== reviewed,
+    accept: () => {
+      if (digest) setSeen({ key, digest });
+    },
+  };
+}
+
 export function WorkflowDigestReview({
   preview,
   isLoading,
@@ -59,34 +118,33 @@ export function WorkflowDigestReview({
   isLoading: boolean;
   error: unknown;
   connectionName: string;
-  allowedHosts: readonly string[];
+  /** The connection's allowed hosts; null while unknown. */
+  allowedHosts: readonly string[] | null;
 }) {
-  const marked = useMemo(() => (preview ? highlightedLines(preview.yaml, preview.references) : new Map<number, ConnectionReference>()), [preview]);
-  const starts = useMemo(() => new Map((preview?.references ?? []).filter((r) => r.line > 0).map((r) => [r.line, r])), [preview]);
-
   if (isLoading) {
     return (
-      <p className="text-ui text-muted-foreground" aria-busy="true">
+      <p className="text-ui text-muted-foreground" role="status">
         Reading the workflow&apos;s current definition…
       </p>
     );
   }
   if (error) {
     return (
-      <p role="alert" className="text-ui text-destructive-ink">
-        Could not read the workflow: {connectionErrorMessage(error)}
+      <p role="alert" className="text-ui text-destructive-ink" data-testid="digest-error">
+        Could not read the workflow, so it cannot be reviewed: {connectionErrorMessage(error)}
       </p>
     );
   }
   if (!preview) return null;
 
-  const allowed = new Set(allowedHosts);
-  const lines = preview.yaml.split("\n");
+  const hidden = hasHiddenCharacters(preview.displayName) || preview.definitions.some((d) => hasHiddenCharacters(d.yaml));
   return (
     <div className="space-y-4" data-testid="digest-review">
       <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-ui">
         <dt className="text-muted-foreground">Workflow</dt>
-        <dd className="min-w-0 truncate font-medium text-foreground">{preview.displayName || "Unnamed workflow"}</dd>
+        <dd className="min-w-0 truncate font-medium text-foreground" title={preview.displayName || undefined}>
+          {preview.displayName ? revealHidden(preview.displayName) : "Unnamed workflow"}
+        </dd>
         <dt className="text-muted-foreground">Version</dt>
         <dd className="min-w-0">
           {preview.digest ? (
@@ -98,6 +156,13 @@ export function WorkflowDigestReview({
           )}
         </dd>
       </dl>
+
+      {hidden && (
+        <p role="alert" className="rounded-md border border-warning-border px-3 py-2 text-ui text-foreground" data-testid="digest-hidden-chars">
+          This definition holds invisible or direction-changing characters, shown below as <code className="font-mono">{"<U+…>"}</code>. They can make
+          it read differently from what runs: check those lines before granting.
+        </p>
+      )}
 
       {preview.unavailableReason && (
         <p role="alert" className="rounded-md border border-border px-3 py-2 text-ui text-foreground" data-testid="digest-unavailable">
@@ -111,6 +176,11 @@ export function WorkflowDigestReview({
         <h3 id="digest-review-steps" className="text-ui font-medium text-foreground">
           Steps that use {connectionName}
         </h3>
+        {allowedHosts === null && preview.references.some((r) => r.urlHosts.length > 0) && (
+          <p className="text-meta text-muted-foreground" role="status">
+            Checking each host against {connectionName}&apos;s allowed hosts…
+          </p>
+        )}
         {preview.references.length === 0 ? (
           <p className="text-ui text-muted-foreground">
             No step names {connectionName}. A grant still lets any step of this version use it.
@@ -121,15 +191,13 @@ export function WorkflowDigestReview({
               <li key={`${ref.workflowRef}/${ref.nodeId}`} className="flex flex-wrap items-center gap-x-2 gap-y-1 text-ui" data-testid={`digest-ref-${ref.nodeId}`}>
                 <code className="font-mono text-code text-foreground">{ref.nodeId}</code>
                 <span className="text-muted-foreground">{kindLabel(ref.nodeKind)}</span>
-                {ref.workflowRef && ref.line === 0 && <span className="text-meta text-muted-foreground">in {ref.workflowRef}</span>}
+                {ref.workflowRef && <span className="text-meta text-muted-foreground">in {ref.workflowRef}</span>}
                 {ref.line > 0 && <span className="text-meta text-muted-foreground">line {ref.line}</span>}
                 <span className="flex flex-wrap gap-1">
                   {ref.urlHosts.length === 0 ? (
                     <span className="text-meta text-muted-foreground">URL built at run time</span>
                   ) : (
-                    ref.urlHosts.map((host) => (
-                      <HostChip key={host} host={host} allowed={allowed.size === 0 || allowed.has(host)} />
-                    ))
+                    ref.urlHosts.map((host) => <HostChip key={host} host={host} allowed={hostAllowed(host, allowedHosts)} />)
                   )}
                 </span>
               </li>
@@ -140,50 +208,75 @@ export function WorkflowDigestReview({
 
       <section aria-labelledby="digest-review-yaml" className="space-y-2">
         <h3 id="digest-review-yaml" className="text-ui font-medium text-foreground">
-          Definition
+          {preview.definitions.length > 1 ? "Definitions" : "Definition"}
         </h3>
-        <div className="max-h-96 overflow-auto rounded-md border border-border bg-background" tabIndex={0} aria-label="Workflow definition">
-          <pre className="min-w-max py-2 font-mono text-code" data-testid="digest-yaml">
-            {lines.map((line, i) => {
-              const ref = marked.get(i + 1);
-              const start = starts.get(i + 1);
-              return (
-                <div
-                  key={i}
-                  className={cn("flex gap-3 pr-4", ref && "bg-primary/10")}
-                  data-highlighted={ref ? "true" : undefined}
-                >
-                  <span className={cn("w-10 shrink-0 select-none pr-1 text-right tabular-nums", ref ? "text-primary-ink" : "text-muted-foreground")} aria-hidden="true">
-                    {i + 1}
-                  </span>
-                  <span className="whitespace-pre text-foreground">{line || " "}</span>
-                  {start && (
-                    <span className="ml-2 select-none text-meta text-primary-ink">
-                      uses {connectionName}
-                      {start.urlHosts.length > 0 ? ` → ${start.urlHosts.join(", ")}` : ""}
-                    </span>
-                  )}
-                </div>
-              );
-            })}
-          </pre>
-        </div>
+        {preview.definitions.map((definition, i) => (
+          <DefinitionView key={definition.workflowRef || "root"} definition={definition} open={i === 0} connectionName={connectionName} single={preview.definitions.length === 1} />
+        ))}
       </section>
     </div>
   );
 }
 
-function HostChip({ host, allowed }: { host: string; allowed: boolean }) {
+/** One definition, its referenced steps highlighted; collapsible when the digest covers several. */
+function DefinitionView({ definition, open, connectionName, single }: { definition: WorkflowDefinition; open: boolean; connectionName: string; single: boolean }) {
+  const marked = useMemo(() => highlightedLines(definition.yaml, definition.references), [definition]);
+  const starts = useMemo(() => new Map(definition.references.filter((r) => r.line > 0).map((r) => [r.line, r])), [definition]);
+  const lines = definition.yaml.split("\n");
+  const body = (
+    <div className="max-h-96 overflow-y-auto rounded-md border border-border bg-background" tabIndex={0} aria-label={`Definition of ${definition.label || definition.workflowRef || "the workflow"}`}>
+      {/* Long lines wrap rather than scroll sideways, so nothing on a line (or its note) is ever cut off. */}
+      <pre className="py-2 font-mono text-code" data-testid="digest-yaml">
+        {lines.map((line, i) => {
+          const ref = marked.get(i + 1);
+          const start = starts.get(i + 1);
+          return (
+            <div key={i} className={cn(ref && "bg-primary/10")} data-highlighted={ref ? "true" : undefined}>
+              <div className="flex gap-3 pr-3">
+                <span className={cn("w-10 shrink-0 select-none pr-1 text-right tabular-nums", ref ? "text-primary-ink" : "text-muted-foreground")} aria-hidden="true">
+                  {i + 1}
+                </span>
+                <span className="min-w-0 whitespace-pre-wrap text-foreground [overflow-wrap:anywhere]">{line ? revealHidden(line) : " "}</span>
+              </div>
+              {start && (
+                <p className="select-none whitespace-normal pb-1 pl-[4.25rem] pr-3 font-sans text-meta text-primary-ink [overflow-wrap:anywhere]" data-testid={`digest-note-${start.nodeId}`}>
+                  uses {connectionName}
+                  {start.urlHosts.length > 0 ? ` → ${start.urlHosts.join(", ")}` : ""}
+                </p>
+              )}
+            </div>
+          );
+        })}
+      </pre>
+    </div>
+  );
+  if (single) return body;
+  return (
+    <details open={open} className="space-y-2" data-testid={`digest-definition-${definition.workflowRef || "root"}`}>
+      <summary className="cursor-pointer text-ui text-foreground">
+        {definition.label || definition.workflowRef || "Workflow"}
+        {definition.path && <span className="ml-2 font-mono text-meta text-muted-foreground">{definition.path}</span>}
+        <span className="ml-2 text-meta text-muted-foreground">
+          {definition.references.length === 1 ? "1 step uses it" : `${definition.references.length} steps use it`}
+        </span>
+      </summary>
+      {body}
+    </details>
+  );
+}
+
+function HostChip({ host, allowed }: { host: string; allowed: boolean | null }) {
   return (
     <span
       className={cn(
-        "inline-flex items-center gap-1 rounded-full border px-2 py-0.5 font-mono text-meta",
-        allowed ? "border-border text-foreground" : "border-warning-border text-warning-ink",
+        "inline-flex items-center gap-1 rounded-full border px-2 py-0.5 font-mono text-meta [overflow-wrap:anywhere]",
+        allowed === false ? "border-warning-border text-warning-ink" : "border-border text-foreground",
       )}
-      title={allowed ? undefined : "Not one of this connection's allowed hosts: the credential is never sent there"}
+      title={allowed === false ? "Not one of this connection's allowed hosts: the credential is never sent there" : undefined}
+      data-allowed={allowed === null ? "unknown" : String(allowed)}
     >
       {host}
-      {!allowed && <span className="font-sans">· not allowed</span>}
+      {allowed === false && <span className="font-sans">· not allowed</span>}
     </span>
   );
 }
