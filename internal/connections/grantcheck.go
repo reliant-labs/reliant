@@ -551,10 +551,16 @@ type GrantedConnection struct {
 	AllowedHosts []string
 }
 
-// GrantedConnectionsFor lists the grants-mode connections the run could use
-// right now, by the check ForCall applies and with no side effect (no audit
-// row, no access request): the personal ones of the run's owner and those of
-// the run's org. It is how an agent learns which connection ids it may name.
+// grantedIntegration is the one integration a grants-mode connection is used
+// through: the generic HTTP request (http__request, http/request@1).
+const grantedIntegration = "http"
+
+// GrantedConnectionsFor lists the grants-mode connections of the generic HTTP
+// integration the run could use right now, by the check a call of
+// http__request applies (the same reference, the same lookup) and with no side
+// effect (no audit row, no access request): the personal ones of the run's
+// owner and those of the run's org. It is how an agent learns which connection
+// ids it may name.
 func (r *Resolver) GrantedConnectionsFor(ctx context.Context, call CallSite) ([]GrantedConnection, error) {
 	if call.Placement != PlacementServer {
 		return nil, &Error{Code: CodeFailedPrecondition, Message: ErrDaemonPlacement.Error(), Err: ErrDaemonPlacement}
@@ -570,15 +576,15 @@ func (r *Resolver) GrantedConnectionsFor(ctx context.Context, call CallSite) ([]
 	g := &useGate{call: call}
 	var out []GrantedConnection
 	for _, owner := range owners {
-		conns, err := r.store.ListOwnedConnections(ctx, owner, "")
+		conns, err := r.store.ListOwnedConnections(ctx, owner, grantedIntegration)
 		if err != nil {
 			return nil, mapStoreErr(err)
 		}
 		for _, conn := range conns {
-			if conn.AccessMode != core.ConnectionAccessGrants {
+			if conn.AccessMode != core.ConnectionAccessGrants || conn.IntegrationID != grantedIntegration {
 				continue
 			}
-			found, err := r.lookup(ctx, a, Ref{ConnectionID: conn.ID, IntegrationID: conn.IntegrationID}, true, g)
+			found, err := r.lookup(ctx, a, Ref{ConnectionID: conn.ID, IntegrationID: grantedIntegration}, true, g)
 			if err != nil {
 				if CodeOf(err) == CodeUnavailable {
 					return nil, err

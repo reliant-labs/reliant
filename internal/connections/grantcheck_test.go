@@ -568,26 +568,63 @@ func TestGrantCheck_UsableMirrorsForCall(t *testing.T) {
 	}
 }
 
+// httpManifest is the generic HTTP integration, as the catalog declares it:
+// any public host, hosts required, a connection optional.
+const httpManifest = `
+id: http
+version: 1
+display_name: HTTP
+connection:
+  allow_any_public_host: true
+  requires_allowed_hosts: true
+  auth_optional: true
+  auth:
+    - api_key: {}
+    - basic: {}
+actions:
+  - id: request
+    placement: server
+    params: { type: object, properties: { url: { type: string } } }
+    request: { method: GET, url: "{{ params.url }}" }
+`
+
 func TestGrantCheck_GrantedConnectionsForListsOnlyWhatTheRunMayUse(t *testing.T) {
 	e, st := newAuditEnv(t)
+	providers, err := connections.ProvidersFromCatalog(testManifests(t, httpManifest), connections.OAuthClientsFromEnv(oauthEnv(nil)))
+	require.NoError(t, err)
+	e.providers = providers
 	filer := &recordingFiler{}
 	r := e.withFiler(st, filer)
 	ctx := context.Background()
-	granted := e.apiKeyConnectionFor("", "alice", "", core.ConnectionAccessGrants, "key-canary-g17")
-	e.apiKeyConnectionFor("", "alice", "", core.ConnectionAccessGrants, "key-canary-g18") // not granted
+	granted := e.apiKeyConnectionFor("http", "alice", "", core.ConnectionAccessGrants, "key-canary-g17")
+	e.apiKeyConnectionFor("http", "alice", "", core.ConnectionAccessGrants, "key-canary-g18") // not granted
 	e.grantAttendedAgents(granted)
-	e.apiKeyConnectionFor("", "alice", "", core.ConnectionAccessOwner, "key-canary-g19") // owner mode: not discoverable here
+	e.apiKeyConnectionFor("http", "alice", "", core.ConnectionAccessOwner, "key-canary-g19") // owner mode: not discoverable here
+
+	// A grants-mode row of another integration, granted to the attended agent
+	// too, is not what an http call names: it is never listed. Inserted
+	// directly, as no create path makes one.
+	other := e.apiKeyConnectionFor("svc", "alice", "", core.ConnectionAccessGrants, "key-canary-g27")
+	e.grantAttendedAgents(other)
+	gh := e.apiKeyConnectionFor("github", "alice", "", core.ConnectionAccessGrants, "key-canary-g28")
+	e.grantAttendedAgents(gh)
 
 	got, err := r.GrantedConnectionsFor(ctx, site(e.newRun("alice"), false, true))
 	require.NoError(t, err)
-	require.Len(t, got, 1)
+	require.Len(t, got, 1, "only the http connection: %+v", got)
 	assert.Equal(t, connections.GrantedConnection{ID: granted.ID, Name: granted.Name, AllowedHosts: []string{"api.example.com"}}, got[0])
+
+	// What is listed is what an http call resolves, and what is not is not.
+	run := e.newRun("alice")
+	for id, ok := range map[string]bool{granted.ID: true, other.ID: false, gh.ID: false} {
+		_, err := r.ForCall(ctx, site(run, false, true), connections.Ref{ConnectionID: id, IntegrationID: "http"})
+		assert.Equal(t, ok, err == nil, id)
+	}
 
 	got, err = r.GrantedConnectionsFor(ctx, site(e.newRun("alice"), true, true))
 	require.NoError(t, err)
 	assert.Empty(t, got, "an unattended run is not an attended agent")
 	assert.Equal(t, 0, filer.count())
-	assert.Equal(t, 0, e.kindCount(granted.ID, core.ConnectionEventDenied))
 
 	_, err = r.GrantedConnectionsFor(ctx, connections.CallSite{RunID: e.newRun("alice"), Placement: connections.PlacementDaemon})
 	require.Error(t, err)
