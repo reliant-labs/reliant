@@ -77,9 +77,11 @@ func grantRequestEnv(t *testing.T, lister *MockOrgLister, rows ...core.PendingGr
 	t.Helper()
 	repo := newInflightRepo(0)
 	store := &pendingRequests{rows: rows}
-	deps := Deps{Repo: repo, Registrations: repo.regs, OrgKeys: &MockOrgKeys{
+	deps := repo.deps()
+	deps.OrgKeys = &MockOrgKeys{
 		HasRejectedOrgKeysFunc: func(context.Context) (bool, error) { return false, nil },
-	}, GrantRequests: store}
+	}
+	deps.GrantRequests = store
 	if lister != nil {
 		deps.MyOrgs = lister
 	}

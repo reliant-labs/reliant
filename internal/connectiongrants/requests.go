@@ -105,7 +105,7 @@ func (s *Service) RequestAccess(ctx context.Context, a Access, connectionID stri
 	}
 	var chat *core.Chat
 	if runID != "" {
-		if c, err := s.chatOf(ctx, runID, ""); err == nil && c != nil && c.UserID == a.Caller {
+		if c, err := s.chatOf(ctx, runID, ""); err == nil && c != nil && authz.CanOwnChat(ctx, a.Caller, c) {
 			chat = c
 		} else {
 			runID = ""
@@ -154,23 +154,28 @@ func (s *Service) readableByCaller(ctx context.Context, caller string, conn *cor
 			return err
 		}
 		access, derr := authz.ReadWorkflowAccess(authz.WithViewerReads(ctx), caller, d)
-		if derr != nil || access == authz.AccessNone || !s.sameOwner(conn, d.OrgID, d.UserID) {
+		if derr != nil || access == authz.AccessNone || !s.sameOwner(ctx, conn, d.OrgID, d.UserID) {
 			return svcerr.NotFound("workflow")
 		}
 	case core.WorkflowSourceProject:
-		proj, err := s.deps.Projects.GetProject(ctx, p.ProjectID)
-		if err != nil || proj == nil {
-			if err == nil || svcerr.IsNotFound(err) {
-				return svcerr.NotFound("workflow")
-			}
-			return err
-		}
-		access, derr := authz.ReadProjectAccess(authz.WithViewerReads(ctx), caller, proj)
-		if derr != nil || access == authz.AccessNone || !s.sameOwner(conn, proj.OrgID, proj.UserID) {
-			return svcerr.NotFound("workflow")
-		}
+		return s.projectReadableByCaller(ctx, caller, conn, p.ProjectID)
 	default:
 		return svcerr.InvalidArgument("a workflow is an account or a project workflow")
+	}
+	return nil
+}
+
+func (s *Service) projectReadableByCaller(ctx context.Context, caller string, conn *core.Connection, projectID string) error {
+	proj, err := s.deps.Projects.GetProject(ctx, projectID)
+	if err != nil || proj == nil {
+		if err == nil || svcerr.IsNotFound(err) {
+			return svcerr.NotFound("workflow")
+		}
+		return err
+	}
+	access, derr := authz.ReadProjectAccess(authz.WithViewerReads(ctx), caller, proj)
+	if derr != nil || access == authz.AccessNone || !s.sameOwner(ctx, conn, proj.OrgID, proj.UserID) {
+		return svcerr.NotFound("workflow")
 	}
 	return nil
 }

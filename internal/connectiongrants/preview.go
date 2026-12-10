@@ -348,7 +348,7 @@ func (s *Service) mayReadCatalog(ctx context.Context, caller string, conn *core.
 		return false
 	}
 	proj, err := s.deps.Projects.GetProject(ctx, projectID)
-	if err != nil || proj == nil || !s.sameOwner(conn, proj.OrgID, proj.UserID) {
+	if err != nil || proj == nil || !s.sameOwner(ctx, conn, proj.OrgID, proj.UserID) {
 		return false
 	}
 	access, err := authz.ReadProjectAccess(authz.WithViewerReads(ctx), caller, proj)

@@ -104,9 +104,16 @@ export const FORGE_TOKEN_SCOPE_GROUPS: readonly ForgeTokenScopeGroup[] = [
         scope: "obs:read",
         label: "Read telemetry, issues and release health (forge obs check, forge obs status)",
       },
+      { scope: "obs:content:read", label: "Read captured AI prompts, completions and tool content in environments you are granted" },
       { scope: "obs:triage", label: "Resolve, ignore and reopen issues" },
       { scope: "obs:write", label: "Save, restore and archive the organization's dashboards" },
     ],
+  },
+  {
+    id: "ml-ledger",
+    title: "ML ledger",
+    description: "For training workloads only, bound to one environment; not a personal or daemon credential.",
+    scopes: [{ scope: "ml:ledger", label: "Begin and end training attempts and publish their checkpoints" }],
   },
   {
     id: "runbooks",

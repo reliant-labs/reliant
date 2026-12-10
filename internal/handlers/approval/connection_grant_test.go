@@ -62,7 +62,7 @@ func grantCardService(t *testing.T, d ConnectionGrantDecider) (*Service, *db.Rep
 	svc := NewTestApproval(t, WithApprovalDeps(Deps{
 		Logger: testkit.DiscardLogger(), Config: &config.Config{},
 		Repo: repo, Approvals: store.NewApprovalExtStore(repo.ORM()), Chats: store.NewChatExtStore(repo.ORM()),
-		Signals: &MockSignaler{}, ConnectionGrants: d,
+		Signals: &MockSignaler{}, Connections: &MockProposalConnections{}, ConnectionGrants: d,
 	}))
 	return svc, repo
 }

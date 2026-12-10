@@ -151,6 +151,7 @@ type Deps struct {
 	// forge:optional-dep
 	Logger *slog.Logger
 	// Now is the clock; New sets time.Now when it is nil.
+	// forge:optional-dep
 	Now func() time.Time
 }
 
@@ -177,7 +178,12 @@ func New(deps Deps) (*Service, error) {
 	return &Service{deps: deps, log: log.With("component", "connection_grants")}, nil
 }
 
-func (s *Service) now() time.Time { return s.deps.Now().UTC() }
+func (s *Service) now() time.Time {
+	if s.deps.Now == nil {
+		return time.Now().UTC()
+	}
+	return s.deps.Now().UTC()
+}
 
 // Authorization.
 
@@ -199,7 +205,7 @@ func (s *Service) administered(ctx context.Context, caller, id, orgHint string, 
 	if conn.OwnerKind == core.ConnectionOwnerOrg {
 		return conn, s.requireAdmin(ctx, caller, conn.OrgID)
 	}
-	if caller == "" || conn.UserID != caller {
+	if !authz.CanAccessPersonal(ctx, caller, conn.UserID) {
 		return nil, notFoundConnection()
 	}
 	if mutates {
@@ -221,7 +227,7 @@ func (s *Service) administeredByRole(ctx context.Context, caller, id, orgHint st
 		return nil, err
 	}
 	if conn.OwnerKind != core.ConnectionOwnerOrg {
-		if caller == "" || conn.UserID != caller {
+		if !authz.CanAccessPersonal(ctx, caller, conn.UserID) {
 			return nil, notFoundConnection()
 		}
 		return conn, nil
@@ -287,7 +293,7 @@ func requirePerson(ctx context.Context, action string) error {
 // member is a live member of the connection's organization, or its owner.
 func (s *Service) member(ctx context.Context, caller string, conn *core.Connection) error {
 	if conn.OwnerKind != core.ConnectionOwnerOrg {
-		if caller == "" || conn.UserID != caller {
+		if !authz.CanAccessPersonal(ctx, caller, conn.UserID) {
 			return notFoundConnection()
 		}
 		return nil

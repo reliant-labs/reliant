@@ -92,36 +92,40 @@ func (s *Service) gateRoot(ctx context.Context, caller string, conn *core.Connec
 			}
 			return err
 		}
-		if !s.sameOwner(conn, d.OrgID, d.UserID) {
+		if !s.sameOwner(ctx, conn, d.OrgID, d.UserID) {
 			return svcerr.NotFound("workflow")
 		}
 		access, derr := authz.ReadWorkflowAccess(authz.WithViewerReads(ctx), caller, d)
 		return s.mayReadWorkflow(ctx, conn, p, d.UserID, derr == nil && access != authz.AccessNone)
 	case core.WorkflowSourceProject:
-		proj, err := s.deps.Projects.GetProject(ctx, p.ProjectID)
-		if err != nil || proj == nil {
-			if err == nil || svcerr.IsNotFound(err) {
-				return svcerr.NotFound("workflow")
-			}
-			return err
-		}
-		if !s.sameOwner(conn, proj.OrgID, proj.UserID) {
-			return svcerr.NotFound("workflow")
-		}
-		access, derr := authz.ReadProjectAccess(authz.WithViewerReads(ctx), caller, proj)
-		return s.mayReadWorkflow(ctx, conn, p, proj.UserID, derr == nil && access != authz.AccessNone)
+		return s.gateProjectRoot(ctx, caller, conn, p)
 	}
 	return svcerr.InvalidArgument("a workflow is an account or a project workflow")
+}
+
+func (s *Service) gateProjectRoot(ctx context.Context, caller string, conn *core.Connection, p core.GrantPrincipal) error {
+	proj, err := s.deps.Projects.GetProject(ctx, p.ProjectID)
+	if err != nil || proj == nil {
+		if err == nil || svcerr.IsNotFound(err) {
+			return svcerr.NotFound("workflow")
+		}
+		return err
+	}
+	if !s.sameOwner(ctx, conn, proj.OrgID, proj.UserID) {
+		return svcerr.NotFound("workflow")
+	}
+	access, derr := authz.ReadProjectAccess(authz.WithViewerReads(ctx), caller, proj)
+	return s.mayReadWorkflow(ctx, conn, p, proj.UserID, derr == nil && access != authz.AccessNone)
 }
 
 // sameOwner is whether something owned by userID in org belongs with conn: an
 // organization's connection takes only that organization's workflows and
 // projects, a personal one its owner's.
-func (s *Service) sameOwner(conn *core.Connection, org *string, userID string) bool {
+func (s *Service) sameOwner(ctx context.Context, conn *core.Connection, org *string, userID string) bool {
 	if conn.OwnerKind == core.ConnectionOwnerOrg {
 		return conn.OrgID != nil && org != nil && *org == *conn.OrgID
 	}
-	return userID == conn.UserID
+	return authz.CanAccessPersonal(ctx, userID, conn.UserID)
 }
 
 // gateChildren checks every definition of the closure but the root, which
@@ -146,7 +150,7 @@ func (s *Service) gateChildren(ctx context.Context, caller string, conn *core.Co
 			if err != nil {
 				return err
 			}
-			if draft == nil || !s.sameOwner(conn, draft.OrgID, draft.UserID) {
+			if draft == nil || !s.sameOwner(ctx, conn, draft.OrgID, draft.UserID) {
 				return svcerr.WithReason(svcerr.FailedPrecondition(
 					"the workflow runs another workflow that does not belong to this connection's "+ownerWord(conn)+"; it cannot be granted"),
 					ReasonWorkflowNotReadable)
@@ -164,7 +168,7 @@ func (s *Service) gateChildren(ctx context.Context, caller string, conn *core.Co
 			}
 		case workflowref.SourceProject:
 			proj, err := s.deps.Projects.GetProject(ctx, cl.ProjectID)
-			if err != nil || proj == nil || !s.sameOwner(conn, proj.OrgID, proj.UserID) {
+			if err != nil || proj == nil || !s.sameOwner(ctx, conn, proj.OrgID, proj.UserID) {
 				return svcerr.WithReason(svcerr.FailedPrecondition(
 					"the workflow runs a workflow of a project that does not belong to this connection's "+ownerWord(conn)+"; it cannot be granted"),
 					ReasonWorkflowNotReadable)
@@ -240,7 +244,7 @@ func (s *Service) gateProjectHint(ctx context.Context, a Access, conn *core.Conn
 		return err
 	}
 	access, derr := authz.ReadProjectAccess(authz.WithViewerReads(ctx), a.Caller, proj)
-	if derr != nil || access == authz.AccessNone || !s.sameOwner(conn, proj.OrgID, proj.UserID) {
+	if derr != nil || access == authz.AccessNone || !s.sameOwner(ctx, conn, proj.OrgID, proj.UserID) {
 		return svcerr.NotFound("project")
 	}
 	return nil
