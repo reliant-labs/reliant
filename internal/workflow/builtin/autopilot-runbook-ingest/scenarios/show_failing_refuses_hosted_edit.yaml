@@ -1,0 +1,58 @@
+name: show_failing_refuses_hosted_edit
+description: Resolve supplies a hosted revision id but show fails; the unread document cannot be replaced.
+inputs:
+  group_key: g
+  alerts:
+    - status: firing
+      labels:
+        alertname: IssueResolved
+        issue_id: 4f2a91c0-1b2c-4d5e-8f90-a1b2c3d4e5f6
+        env: prod
+        reliant_env_id: env-1
+        project: acme
+        service: web
+        resolved_by: user-7
+        resolved_at: '2026-12-10T09:30:00Z'
+events:
+  - node: ingest.dir
+    output: {exit_code: 0, stdout: /r/app}
+  - node: ingest.issue
+    output:
+      exit_code: 0
+      stdout: '{"issue":{"status":"resolved"}}'
+  - node: ingest.runbooks
+    output:
+      exit_code: 0
+      stdout: '{"matches":[{"name":"field-notes/web-cart","store":"hosted","revision":{"id":"rev-1"}}],"hosted":{"included":true}}'
+  - node: ingest.runbook_show
+    output:
+      exit_code: 0
+      stdout: "\n@@runbook-page-end@@\n"
+      stderr: 'forge runbook show: cannot use the hosted runbook store'
+  - node: ingest.changes
+    output: {exit_code: 2, stdout: ''}
+  - node: ingest.agent
+    black_box: true
+    output:
+      completed: true
+      response:
+        learned: true
+        summary: Add session advice
+        revisions:
+          - name: field-notes/web-cart
+            content: "---\nname: field-notes/web-cart\n---\nCheck the session first.\n"
+            why: New advice
+expect:
+  outcome: completed
+  completed: [ingest.learned_nothing, summary]
+  not_reached: [ingest.recheck, ingest.write, ended_failed]
+  node_outputs:
+    ingest.writes:
+      accepted: []
+      refused:
+        - name: field-notes/web-cart
+          verb: edit
+          base: ''
+          why: New advice
+          content: "---\nname: field-notes/web-cart\n---\nCheck the session first.\n"
+          problem: its current revision could not be read

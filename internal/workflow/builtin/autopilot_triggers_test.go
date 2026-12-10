@@ -464,11 +464,71 @@ func TestOnCallTrigger_DedupeKeyAndFilter(t *testing.T) {
 	assert.Len(t, big.Inputs["alerts"], 20)
 }
 
+// IssueResolved is raised when a person resolves an issue, for the runbook
+// ingest automation. The control plane delivers it to every automation
+// receiver of the project, on-call's too: on-call must start no triage run for
+// it, and must drop it from a group it shares with a real alert.
+func TestOnCallTrigger_IgnoresIssueResolved(t *testing.T) {
+	t.Parallel()
+	wf := packWorkflow(t, "autopilot-oncall")
+	wt := triggerNamed(t, wf, "alertmanager")
+	resolved := map[string]any{"status": "firing", "fingerprint": "r1", "labels": map[string]any{"alertname": "IssueResolved", "issue_id": "4f2a91c0-1b2c-4d5e-8f90-a1b2c3d4e5f6"}}
+	newIssue := map[string]any{"status": "firing", "fingerprint": "n1", "labels": map[string]any{"alertname": "NewIssue", "issue_id": "0b0c6d7e1f2a4b3c8d9e0f1a2b3c4d5e"}}
+	run := func(alerts ...any) celeval.TriggerRun {
+		return celeval.DryRunTrigger(wt, wf.GetInputs(), map[string]any{"body": map[string]any{"groupKey": "g", "status": "firing", "alerts": alerts}}, nil, &celeval.ActivationSample{})
+	}
+
+	only := run(resolved, resolved)
+	require.Empty(t, only.Errors())
+	require.NotNil(t, only.Matched)
+	assert.False(t, *only.Matched, "a notification of resolved issues alone starts no triage run")
+
+	mixed := run(resolved, newIssue)
+	require.Empty(t, mixed.Errors())
+	assert.True(t, *mixed.Matched)
+	alerts, ok := mixed.Inputs["alerts"].([]any)
+	require.True(t, ok, "%T", mixed.Inputs["alerts"])
+	require.Len(t, alerts, 1, "the IssueResolved alert is dropped before the run sees it")
+	assert.Equal(t, "n1", alerts[0].(map[string]any)["fingerprint"])
+}
+
+// The runbook ingest automation takes firing IssueResolved alerts and nothing
+// else: its connection delivers every alert of the project.
+func TestRunbookIngestTrigger_TakesOnlyFiringIssueResolved(t *testing.T) {
+	t.Parallel()
+	wf := packWorkflow(t, "autopilot-runbook-ingest")
+	wt := triggerNamed(t, wf, "issue-resolved")
+	assert.Equal(t, "4h", wt.GetDedupeWindow())
+	alert := func(name, status, fp string) map[string]any {
+		return map[string]any{"status": status, "fingerprint": fp, "labels": map[string]any{"alertname": name, "issue_id": "4f2a91c0-1b2c-4d5e-8f90-a1b2c3d4e5f6"}}
+	}
+	run := func(status string, alerts ...any) celeval.TriggerRun {
+		return celeval.DryRunTrigger(wt, wf.GetInputs(), map[string]any{"body": map[string]any{"groupKey": "g", "status": status, "alerts": alerts}}, nil, &celeval.ActivationSample{})
+	}
+	for name, r := range map[string]celeval.TriggerRun{
+		"an ordinary alert": run("firing", alert("ServiceErrorRateHigh", "firing", "a")),
+		"a new issue":       run("firing", alert("NewIssue", "firing", "b")),
+		"the resolve undone (the alert resolves)": run("resolved", alert("IssueResolved", "resolved", "c")),
+	} {
+		require.Empty(t, r.Errors(), name)
+		require.NotNil(t, r.Matched, name)
+		assert.False(t, *r.Matched, name)
+	}
+	got := run("firing", alert("NewIssue", "firing", "b"), alert("IssueResolved", "firing", "c"))
+	require.Empty(t, got.Errors())
+	assert.True(t, *got.Matched)
+	alerts, ok := got.Inputs["alerts"].([]any)
+	require.True(t, ok)
+	require.Len(t, alerts, 1)
+	assert.Equal(t, "c", alerts[0].(map[string]any)["fingerprint"])
+	assert.Contains(t, got.DedupeKey, ":firing:b,c", "one resolution is one event")
+}
+
 // The default origin_filter ignores a workflow's own echoes, only when Reliant
 // is confident they are its own. Every pack trigger that declares none gets it.
 func TestPackTriggersUseTheDefaultOriginFilter(t *testing.T) {
 	t.Parallel()
-	for _, name := range []string{"autopilot-pr-review", "autopilot-issue-worker", "autopilot-review-responder", "autopilot-oncall", "autopilot-security-review"} {
+	for _, name := range []string{"autopilot-pr-review", "autopilot-issue-worker", "autopilot-review-responder", "autopilot-oncall", "autopilot-security-review", "autopilot-runbook-ingest"} {
 		wf := packWorkflow(t, name)
 		for _, wt := range wf.GetTriggers() {
 			assert.Empty(t, wt.GetOriginFilter(), "%s/%s declares no origin_filter, so the default applies", name, wt.GetName())
@@ -507,7 +567,7 @@ func TestPackTriggersUseTheDefaultOriginFilter(t *testing.T) {
 func TestPRReviewNeedsNoMachineAndOthersDo(t *testing.T) {
 	t.Parallel()
 	assert.True(t, packNeedsMachine(t, "autopilot-pr-review") == false, "pr-review reads GitHub only")
-	for _, name := range []string{"autopilot-issue-worker", "autopilot-review-responder", "autopilot-oncall", "autopilot-security-review"} {
+	for _, name := range []string{"autopilot-issue-worker", "autopilot-review-responder", "autopilot-oncall", "autopilot-security-review", "autopilot-runbook-ingest"} {
 		assert.True(t, packNeedsMachine(t, name), "%s works in a checkout", name)
 	}
 }

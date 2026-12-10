@@ -93,7 +93,7 @@ Check a file with `reliant workflow validate path/to/workflow.yaml`. The [workfl
 
 ## Autopilot: a team out of the box
 
-Autopilot is five built-in workflows for GitHub. You turn each on for the repositories you pick; each leaves its work as ordinary reviews, issues, comments and pull requests that you can read and overrule. None of them merges, approves, or pushes to your default branch.
+Autopilot is six built-in workflows for GitHub and your production errors. You turn each on for the repositories you pick; each leaves its work as ordinary reviews, issues, comments and pull requests that you can read and overrule. None of them merges, approves, or pushes to your default branch.
 
 | Role | Workflow | What sets it off |
 | --- | --- | --- |
@@ -102,6 +102,7 @@ Autopilot is five built-in workflows for GitHub. You turn each on for the reposi
 | Engineer | `autopilot-issue-worker` | `agent:ready` added to an issue, or an `@reliant` mention. Writes a failing test and the fix, opens a PR |
 | Author's assistant | `autopilot-review-responder` | A review or comment on an `agent:authored` pull request. Pushes the fix to that PR's branch and replies |
 | On-call | `autopilot-oncall` | Your alerts, and new, regressed or spiking errors. Files an issue with severity, evidence, cause and a proposed fix |
+| Runbook keeper | `autopilot-runbook-ingest` | A person resolving an error. Writes what was learned into the project's hosted runbook pages, unreviewed until a member reviews them |
 
 On-call files issues for a human to promote with `agent:ready`, which hands them to the engineer, which opens a PR that the reviewer reads: a loop with a person at the merge. Details in the [Autopilot guide](https://docs.reliantlabs.io/guides/autopilot).
 

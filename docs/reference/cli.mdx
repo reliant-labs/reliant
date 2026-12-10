@@ -55,7 +55,7 @@ tools daemon, authenticating, and working with workflows.
 | [`reliant forge agent skill`](#reliant-forge-agent-skill) | Manage Forge skills — conventions and playbooks for LLM agents |
 | [`reliant forge agent skill list`](#reliant-forge-agent-skill-list) | List available skills (forge-shipped, project, and user-global) |
 | [`reliant forge agent skill load`](#reliant-forge-agent-skill-load) | Print a skill's content to stdout (resolves user > project > forge) |
-| [`reliant forge agent skill search`](#reliant-forge-agent-skill-search) | Search skills across all scopes by keyword (path/name=3, desc/body=1) |
+| [`reliant forge agent skill search`](#reliant-forge-agent-skill-search) | Search skills, and the project's runbook pages, by keyword (path/name=3, desc/body=1) |
 | [`reliant forge api`](#reliant-forge-api) | Inspect and exercise Connect RPC endpoints over plain HTTP+JSON |
 | [`reliant forge api curl`](#reliant-forge-api-curl) | Print a copy-pasteable curl command for a Connect RPC method |
 | [`reliant forge app`](#reliant-forge-app) | Stop, tear down or delete a HOSTED app: every environment the control plane runs for this project |
@@ -140,6 +140,7 @@ tools daemon, authenticating, and working with workflows.
 | [`reliant forge db`](#reliant-forge-db) | Database and migration commands |
 | [`reliant forge db analyze`](#reliant-forge-db-analyze) | Measure what pending migrations do on a real postgres: locks, rewrites, scans, time |
 | [`reliant forge db analyze queries`](#reliant-forge-db-analyze-queries) | Plan the query shapes the tests captured and report filters, joins and sorts no index serves |
+| [`reliant forge db backups`](#reliant-forge-db-backups) | List a hosted managed database's backups and the window a restore can reach |
 | [`reliant forge db introspect`](#reliant-forge-db-introspect) | Inspect the migrated database schema |
 | [`reliant forge db migrate`](#reliant-forge-db-migrate) | Apply, inspect and repair migration state with forge's migrator |
 | [`reliant forge db migrate force`](#reliant-forge-db-migrate-force) | Clear a dirty migration state by recording a version without running SQL |
@@ -151,7 +152,7 @@ tools daemon, authenticating, and working with workflows.
 | [`reliant forge db migration rebase`](#reliant-forge-db-migration-rebase) | Re-version migrations to fresh timestamps that sort after everything merged |
 | [`reliant forge db query`](#reliant-forge-db-query) | Run one read-only SQL statement against an environment's app database |
 | [`reliant forge db reset`](#reliant-forge-db-reset) | DROP the dev database, recreate it, migrate to head, and seed (dev-only) |
-| [`reliant forge db restore`](#reliant-forge-db-restore) | Declare a managed database restored from backups to a point in time (writes the env's KCL) |
+| [`reliant forge db restore`](#reliant-forge-db-restore) | Declare a managed database restored from backups to a point in time, or adopt a restored copy (writes the env's KCL) |
 | [`reliant forge db seed`](#reliant-forge-db-seed) | Materialize deterministic development seed data at runtime |
 | [`reliant forge db seed apply`](#reliant-forge-db-seed-apply) | Materialize seed data into the dev database (dev-only) |
 | [`reliant forge db seed clear`](#reliant-forge-db-seed-clear) | Delete rows matching the seed plan's keys without re-seeding (dev-only) |
@@ -495,9 +496,16 @@ tools daemon, authenticating, and working with workflows.
 | [`reliant forge report-bug`](#reliant-forge-report-bug) | Report a defect in forge itself to the Reliant engineering team |
 | [`reliant forge runbook`](#reliant-forge-runbook) | Read the project's runbook pages: what to do when an alert fires or a service fails |
 | [`reliant forge runbook adopt`](#reliant-forge-runbook-adopt) | Split the project's docs/runbook.md into pages under docs/runbooks/ |
+| [`reliant forge runbook edit`](#reliant-forge-runbook-edit) | Write a new revision of a hosted runbook page (--file, or $EDITOR) |
+| [`reliant forge runbook export`](#reliant-forge-runbook-export) | Write every hosted page to a directory, in the repo's page format |
 | [`reliant forge runbook index`](#reliant-forge-runbook-index) | Print the runbook index: every page by kind, with its description and bindings |
+| [`reliant forge runbook lint`](#reliant-forge-runbook-lint) | Check the runbook pages against the project: stale commands, rpcs, alerts, bindings |
 | [`reliant forge runbook list`](#reliant-forge-runbook-list) | List the project's runbook pages, one per line |
+| [`reliant forge runbook log`](#reliant-forge-runbook-log) | Print the project's hosted runbook log, newest first |
+| [`reliant forge runbook new`](#reliant-forge-runbook-new) | Create a hosted runbook page (--file, or $EDITOR) |
 | [`reliant forge runbook resolve`](#reliant-forge-runbook-resolve) | List the runbook pages bound to an alert, a service or an issue |
+| [`reliant forge runbook revert`](#reliant-forge-runbook-revert) | Make an earlier revision of a hosted page current again |
+| [`reliant forge runbook review`](#reliant-forge-runbook-review) | Mark a hosted page's revision reviewed: the team vouches for exactly this content |
 | [`reliant forge runbook show`](#reliant-forge-runbook-show) | Print one runbook page |
 | [`reliant forge scaffold`](#reliant-forge-scaffold) | Scaffold code: bare, everything the protos imply; with a noun, exactly one thing |
 | [`reliant forge scaffold adapter`](#reliant-forge-scaffold-adapter) | Scaffold an outbound adapter (HTTP client, queue producer, storage gateway) |
@@ -530,7 +538,7 @@ tools daemon, authenticating, and working with workflows.
 | [`reliant forge skill`](#reliant-forge-skill) | Manage Forge skills — conventions and playbooks for LLM agents |
 | [`reliant forge skill list`](#reliant-forge-skill-list) | List available skills (forge-shipped, project, and user-global) |
 | [`reliant forge skill load`](#reliant-forge-skill-load) | Print a skill's content to stdout (resolves user > project > forge) |
-| [`reliant forge skill search`](#reliant-forge-skill-search) | Search skills across all scopes by keyword (path/name=3, desc/body=1) |
+| [`reliant forge skill search`](#reliant-forge-skill-search) | Search skills, and the project's runbook pages, by keyword (path/name=3, desc/body=1) |
 | [`reliant forge slot`](#reliant-forge-slot) | Queue heavy work behind host-wide slots: at most N heavy jobs at once on this machine |
 | [`reliant forge slot pressure`](#reliant-forge-slot-pressure) | Hold this machine's bulk heavy waiters while its CPU pressure (PSI some avg10) is above a percent |
 | [`reliant forge slot run`](#reliant-forge-slot-run) | Run a command holding a host slot, waiting while every slot is held |
@@ -1860,7 +1868,7 @@ reliant forge agent skill [flags]
 |---------|-------------|
 | [`list`](#reliant-forge-agent-skill-list) | List available skills (forge-shipped, project, and user-global) |
 | [`load`](#reliant-forge-agent-skill-load) | Print a skill's content to stdout (resolves user > project > forge) |
-| [`search`](#reliant-forge-agent-skill-search) | Search skills across all scopes by keyword (path/name=3, desc/body=1) |
+| [`search`](#reliant-forge-agent-skill-search) | Search skills, and the project's runbook pages, by keyword (path/name=3, desc/body=1) |
 
 **Flags:**
 
@@ -1935,7 +1943,7 @@ reliant forge agent skill load <name> [flags]
 
 #### reliant forge agent skill search
 
-Search skills across all scopes by keyword (path/name=3, desc/body=1)
+Search skills, and the project's runbook pages, by keyword (path/name=3, desc/body=1)
 
 ```
 reliant forge agent skill search <query> [flags]
@@ -5030,12 +5038,13 @@ reliant forge db [flags]
 | Command | Description |
 |---------|-------------|
 | [`analyze`](#reliant-forge-db-analyze) | Measure what pending migrations do on a real postgres: locks, rewrites, scans, time |
+| [`backups`](#reliant-forge-db-backups) | List a hosted managed database's backups and the window a restore can reach |
 | [`introspect`](#reliant-forge-db-introspect) | Inspect the migrated database schema |
 | [`migrate`](#reliant-forge-db-migrate) | Apply, inspect and repair migration state with forge's migrator |
 | [`migration`](#reliant-forge-db-migration) | Create and re-version forward-only SQL migration files |
 | [`query`](#reliant-forge-db-query) | Run one read-only SQL statement against an environment's app database |
 | [`reset`](#reliant-forge-db-reset) | DROP the dev database, recreate it, migrate to head, and seed (dev-only) |
-| [`restore`](#reliant-forge-db-restore) | Declare a managed database restored from backups to a point in time (writes the env's KCL) |
+| [`restore`](#reliant-forge-db-restore) | Declare a managed database restored from backups to a point in time, or adopt a restored copy (writes the env's KCL) |
 | [`seed`](#reliant-forge-db-seed) | Materialize deterministic development seed data at runtime |
 | [`squash`](#reliant-forge-db-squash) | Collapse N migrations into one canonical baseline (.up.sql) |
 
@@ -5192,6 +5201,60 @@ reliant forge db analyze queries [flags]
 | `--dsn-env` | `string` | - | Environment variable holding a dsn target's connection string (default: database.analyze.target.dsn_env, else FORGE_ANALYZE_DATABASE_URL) |
 | `--json` | `bool` | - | Print the forge.db-analyze/v1 document |
 | `--target` | `string` | - | Where to analyze: scratch (an embedded postgres) or dsn (default: database.analyze.target.kind, else scratch) |
+
+---
+
+#### reliant forge db backups
+
+List a hosted managed database's backups and the window a restore can reach
+
+List the base backups of an env's hosted managed databases and the
+point-in-time window `cli forge db restore` can reach, as the control plane reports them.
+
+  cli forge db backups prod
+  cli forge db backups prod --database shop
+  cli forge db backups prod --json
+
+For each database: the recent base backups (when, kind, status, size), the
+next scheduled one, the retention, whether WAL archiving is healthy, the
+earliest and latest restorable time, and the `cli forge db restore` command that declares
+a restore into that window. It reads; it changes nothing.
+
+  --database  one managed database; default every one of the env on Reliant
+              hosting
+
+A database must be a forge.ManagedDatabase bound to Reliant hosting
+(forge.OnHosted), and deployed. A cluster database's backups are
+CloudNativePG's (kubectl get backups.postgresql.cnpg.io). A free (claimable)
+database has no backups: the answer says so and exits 0, as it does for a new
+database whose first backup has not completed yet. A value the control plane
+has not observed prints as -.
+
+--json prints one document: ok, exit_code and error like every forge --json
+verb, plus schema "forge.db.backups/v1", environment, reason (on a refusal),
+databases[\{name, phase, message, instances, storage_gib, backups_active,
+backups_activity_unknown, retention_days, earliest_restorable_at, latest_restorable_at,
+latest_restorable_basis, wal_archiving_healthy, last_backup_error,
+last_backup, last_successful_backup_at, next_backup_at, backup_bytes,
+backups`[{at, kind, status, size_bytes, error}]`, restore_command\}] and
+skipped`[{name, reason, message}]`. A field is absent when unset.
+
+Exit codes: 0 answered (backups or none); 1 the request is wrong (no such
+managed database, one not on Reliant hosting, an env never deployed, a refusal
+by the control plane); 2 forge could not look (signed out, the control plane
+unreachable or not serving the read).
+
+```
+reliant forge db backups <env> [flags]
+```
+
+**Flags:**
+
+| Flag | Type | Default | Description |
+|------|------|---------|-------------|
+| `--allow-version-skew` | `bool` | - | Run even though this forge is not the forge_version forge.yaml pins (also FORGE_ALLOW_VERSION_SKEW=1) |
+| `--database` | `string` | - | One managed database (default: every one of the env on Reliant hosting) |
+| `--json` | `bool` | - | Print one JSON document (forge.db.backups/v1) |
 
 ---
 
@@ -5732,7 +5795,7 @@ reliant forge db reset [flags]
 
 #### reliant forge db restore
 
-Declare a managed database restored from backups to a point in time (writes the env's KCL)
+Declare a managed database restored from backups to a point in time, or adopt a restored copy (writes the env's KCL)
 
 Declare a new managed database, restored from an existing one's backups to a
 point in time, in deploy/kcl/`<env>`/main.k.
@@ -5751,27 +5814,65 @@ backup before --to, replaying archived changes up to it.
 
   --to        an RFC 3339 time (2026-11-20T15:02:00Z, or with an offset), not in
               the future. Recovery stops there: a change committed after it is
-              not replayed. Hosted Postgres keeps 7 days of backups.
+              not replayed. A hosted source's window (7 days of backups by
+              default) is read from its control plane, and a time outside
+              it is warned about: forge db backups `<env>` shows it.
   --database  the database to restore from; default the env's only managed one
   --as        the new database's name; default `<source>`-restored
 
 Then: review and commit the edit, build and deploy a release, check the
 restored rows (forge db query `<env>` "`<sql>`" --database `<name>`), and point the
-app at it by passing its name where the env passes the source's. The guide:
-https://docs.reliantlabs.io/guides/hosting/restore-postgres-point-in-time
+app at it by passing its name where the env passes the source's.
+
+ADOPTING A RESTORED COPY. A restore made in the Reliant web app (a hosted
+database's Backups) creates a restored database the platform runs beside
+the declared ones: not in main.k, and discarded 14 days after it is ready
+unless adopted. --adopt declares it, by name, in main.k:
+
+  forge db restore prod --adopt shop-restore-202612081500
+  forge db restore prod --adopt `<restore-id>` --repoint     # also switch the app to it
+  forge db restore prod --adopt `<restore-id>` --dry-run     # print the diff, write nothing
+
+  --adopt     the restore's id, or the restored database's name. It must be
+              ready. The declaration goes beside the database it was restored
+              from, at the copy's size, with a restore block recording where it
+              came from (never replayed: the database exists). On a control
+              plane that does not list restores, give the restored database's
+              name, and --database names its source if the env has several.
+  --repoint   also rewrite every reference main.k makes to the source database
+              (forge.DatabaseRef `{name = "<source>"}`, databaseRef `{name = ...}`,
+              and \<source var>.name) to the restored copy. The render must show
+              every workload that read the source reading the copy, or nothing
+              is written. The source stays declared, its data kept, until you
+              remove its declaration.
+  --json      print one document (schema "forge.db.restore-adopt/v1"): ok, exit_code,
+              error, environment, reason (on a refusal), restore\{id, name,
+              source_database, point_in_time, state, storage_gib, expires_at,
+              source\}, file, declared, repointed`[{workload, env_var}]`, dry_run,
+              diff and next. A field is absent when unset.
+
+The deploy that ships the edit adopts the copy (its data and id are kept,
+its expiry stops). Exit codes: 0 written, or already declared; 1 the request
+is wrong (no such restore, one not ready, a refusal); 2 forge could not look
+(signed out, the control plane unreachable).
+
+The guide: https://docs.reliantlabs.io/guides/hosting/restore-postgres-point-in-time
 
 ```
-reliant forge db restore <env> --to <time> [flags]
+reliant forge db restore <env> (--to <time> | --adopt <restore-id|name>) [flags]
 ```
 
 **Flags:**
 
 | Flag | Type | Default | Description |
 |------|------|---------|-------------|
+| `--adopt` | `string` | - | declare a restored database the platform made (its restore id, or its name) in main.k |
 | `--allow-version-skew` | `bool` | - | Run even though this forge is not the forge_version forge.yaml pins (also FORGE_ALLOW_VERSION_SKEW=1) |
 | `--as` | `string` | - | the restored database's name (default: `<source>`-restored) |
 | `--database` | `string` | - | the managed database to restore from (default: the env's only one) |
 | `--dry-run` | `bool` | - | print the edit and write nothing |
+| `--json` | `bool` | - | with --adopt: print one JSON document (forge.db.restore-adopt/v1) |
+| `--repoint` | `bool` | - | with --adopt: also switch every reference to the source database to the restored one |
 | `--to` | `string` | - | the point in time to restore to, RFC 3339 (required) |
 
 ---
@@ -13160,6 +13261,13 @@ Examples:
                                  # on missing descriptions, Open Graph tags,
                                  # alt text. Any other frontend: a "not
                                  # applicable" line
+  forge lint --runbooks          # FAIL on a runbook page (docs/runbooks/)
+                                 # that names a forge command, rpc, alert,
+                                 # service, table or dashboard the project
+                                 # lacks, binds an unknown alert or service,
+                                 # or has a frontmatter key the format lacks
+                                 # (warn-first); list links to missing pages
+                                 # and pages nothing leads to
   forge lint --tracing           # Report where a request's trace is cut (a
                                  # log call that drops the ctx in scope, a
                                  # raw *http.Client or sql.Open, a contract
@@ -13274,6 +13382,7 @@ reliant forge lint [paths...] [flags]
 | `--proto-options` | `bool` | - | Flag (forge.v1.*) annotation fields this forge binary's descriptors do not define — a retired or misspelled option field compiles under buf and is read by nothing (warnings only) |
 | `--quiet`, `-q` | `bool` | - | Print only what failed: a one-line summary per failing linter, its error findings, and the verdict as the LAST line (a clean run is one line). With --fix, fixes are applied silently; combines with the targeted flags and --scope |
 | `--read-only-fields` | `bool` | - | Flag a forge:read-only field whose column nothing populates — no non-generated Go file assigns it, no meaningful DEFAULT, not GENERATED — so every row ships as the type's zero with no error anywhere. FAILS the build, except while the service still holds forge-scaffolded unwired rpc stubs (then a warning naming them) |
+| `--runbooks` | `bool` | - | Judge the project's runbook pages (docs/runbooks/ and docs/runbook.md) against the project, offline: FAILS on a page that cannot be indexed, a frontmatter key the page format lacks, a binds.alerts or binds.services value naming no alert or service, and a forge command, rpc, alert, service, table or dashboard the body names that does not exist (warn-first until the next minor); lists, as info, links to pages no file has and pages with no binding that nothing links to. Generated *_gen.md pages are not judged. forge runbook lint runs this lane alone |
 | `--scope` | `stringSlice` | `[]` | Report only findings in files under `PATH` (repeatable or comma-separated, project-relative). Go linters run on PATH's packages only; file-anchored linters report only findings under PATH; whole-project linters (frontend lint, graph, component-drift, config-reach) cannot be scoped, are skipped, and are named in the verdict. A path in one half of a service (internal/handlers/`<svc>`, proto/services/`<svc>`) also reports the findings in its other half, and the verdict counts the errors left outside the scope. With --fix, only files under PATH are rewritten |
 | `--secrets` | `bool` | - | Judge the platform secrets model per env, with file:line: no ClusterSecretStore/ClusterExternalSecret/PushSecret, ExternalSecret policy (Orphan or Merge, Retain, namespaced store, explicit keys), every Secret a workload reads is produced by exactly one declaration that lists the key, an immutable store name is pinned at 1, an out_of_band_reason that explains, no reasonless OpenBao wildcard read, and (warning) an OpenBao escrowed inside its own cluster. FAILS the build on an error; every message names its escape |
 | `--seo` | `bool` | - | For each Next.js or Vite frontend an env publishes as a static site (forge.OnHosted / OnBucket / OnFirebase), run site insights' raw-HTML SEO rules (pkg/siteaudit) over its built public_dir, or, when it is not built, over the head its source declares (index.html, or the Next.js root layout's metadata). FAILS on error findings (a missing title, a canonical to another host, noindex where the site should be indexed; warn-first until the next minor); WARNS on the rest, each with its fix. Every other frontend gets an explicit "not applicable" line. The full audit (robots.txt, sitemaps, broken links, rendered DOM, accessibility) is forge site audit |
@@ -15305,7 +15414,7 @@ reliant forge ml discover [flags]
 | `--env` | `string` | - | env the ml.k is for: deploy/kcl/`<env>`/ml.k, and the env's RecommendationDecisions |
 | `--from-snapshot` | `string` | - | run discovery on a saved snapshot (forge.dev/ml-snapshot/v1) instead of reading a cluster |
 | `--json` | `bool` | - | print the forge.dev/ml-discover/v1 document on stdout and nothing else |
-| `--namespace` | `string` | `forge-ml` | namespace the proposal's forge.Install charts render into |
+| `--namespace` | `string` | `forge-ml` | namespace the proposal's forge.Install charts render into (a chart from forge's tested-version table, Kueue or Kubeflow Trainer, keeps its tested namespace) |
 | `--out` | `string` | - | path of the proposed ml.k (default deploy/kcl/`<env>`/ml.k; required with --write outside a project) |
 | `--probe` | `bool` | - | also read each exporter's /metrics through the API server pod proxy (needs get pods/proxy: widens the grant) |
 | `--rules` | `bool` | - | list every recommendation rule (id, severity, what it detects, the fix) and exit |
@@ -15618,7 +15727,8 @@ Evaluate the env's alert rules against the local ClickStack and print what would
 Evaluate the env's resolved alert rules (your forge.AlertRule entries plus the
 generated defaults you did not disable, exactly what `forge env shape` records)
 against the local ClickStack's ClickHouse, once, and print every instance that
-is returning a row now: its labels and its value.
+is returning a row now: its labels and its value, and the runbook pages bound to
+the rule (`forge runbook resolve --alert <id>`; every rule's in --json).
 
 Nothing is notified and nothing is stored. A rule's `for` hold time is NOT applied:
 this answers "what does the condition return right now", so a rule listed here
@@ -16717,6 +16827,12 @@ JSON schema forge.obs.issue/v1. --fields takes dotted paths of:
   release.promotion_id
   release.unsettled
   release.version
+  runbooks
+  runbooks.description
+  runbooks.name
+  runbooks.on
+  runbooks.path
+  runbooks.store
   scope
   scope.backend
   scope.env
@@ -16934,6 +17050,12 @@ JSON schema forge.obs.issue/v1. --fields takes dotted paths of:
   release.promotion_id
   release.unsettled
   release.version
+  runbooks
+  runbooks.description
+  runbooks.name
+  runbooks.on
+  runbooks.path
+  runbooks.store
   scope
   scope.backend
   scope.env
@@ -17117,6 +17239,12 @@ JSON schema forge.obs.issue/v1. --fields takes dotted paths of:
   release.promotion_id
   release.unsettled
   release.version
+  runbooks
+  runbooks.description
+  runbooks.name
+  runbooks.on
+  runbooks.path
+  runbooks.store
   scope
   scope.backend
   scope.env
@@ -17299,6 +17427,12 @@ JSON schema forge.obs.issue/v1. --fields takes dotted paths of:
   release.promotion_id
   release.unsettled
   release.version
+  runbooks
+  runbooks.description
+  runbooks.name
+  runbooks.on
+  runbooks.path
+  runbooks.store
   scope
   scope.backend
   scope.env
@@ -17483,6 +17617,12 @@ JSON schema forge.obs.issue/v1. --fields takes dotted paths of:
   release.promotion_id
   release.unsettled
   release.version
+  runbooks
+  runbooks.description
+  runbooks.name
+  runbooks.on
+  runbooks.path
+  runbooks.store
   scope
   scope.backend
   scope.env
@@ -17662,6 +17802,12 @@ JSON schema forge.obs.issue/v1. --fields takes dotted paths of:
   release.promotion_id
   release.unsettled
   release.version
+  runbooks
+  runbooks.description
+  runbooks.name
+  runbooks.on
+  runbooks.path
+  runbooks.store
   scope
   scope.backend
   scope.env
@@ -17842,6 +17988,12 @@ JSON schema forge.obs.issue/v1. --fields takes dotted paths of:
   release.promotion_id
   release.unsettled
   release.version
+  runbooks
+  runbooks.description
+  runbooks.name
+  runbooks.on
+  runbooks.path
+  runbooks.store
   scope
   scope.backend
   scope.env
@@ -18022,6 +18174,12 @@ JSON schema forge.obs.issue/v1. --fields takes dotted paths of:
   release.promotion_id
   release.unsettled
   release.version
+  runbooks
+  runbooks.description
+  runbooks.name
+  runbooks.on
+  runbooks.path
+  runbooks.store
   scope
   scope.backend
   scope.env
@@ -23317,6 +23475,12 @@ per service and frontend, dependencies/`<name>`_gen.md per dependency. A project
 older docs/runbook.md is read as one unbound page named "runbook"; 'runbook adopt'
 splits it into pages.
 
+Hosted pages live on the control plane: members and agents write them without
+a pull request ('runbook new', 'runbook edit'), each revision unreviewed until
+a member holding runbooks:review reviews it. Signed in, list, index, show and
+resolve include them, with their trust state; signed out, or when the control
+plane refuses, they read the repo pages and say so in one line.
+
 How to write and bind a page: 'forge skill load observability/runbooks'.
 
 ```
@@ -23328,9 +23492,16 @@ reliant forge runbook [flags]
 | Command | Description |
 |---------|-------------|
 | [`adopt`](#reliant-forge-runbook-adopt) | Split the project's docs/runbook.md into pages under docs/runbooks/ |
+| [`edit`](#reliant-forge-runbook-edit) | Write a new revision of a hosted runbook page (--file, or $EDITOR) |
+| [`export`](#reliant-forge-runbook-export) | Write every hosted page to a directory, in the repo's page format |
 | [`index`](#reliant-forge-runbook-index) | Print the runbook index: every page by kind, with its description and bindings |
+| [`lint`](#reliant-forge-runbook-lint) | Check the runbook pages against the project: stale commands, rpcs, alerts, bindings |
 | [`list`](#reliant-forge-runbook-list) | List the project's runbook pages, one per line |
+| [`log`](#reliant-forge-runbook-log) | Print the project's hosted runbook log, newest first |
+| [`new`](#reliant-forge-runbook-new) | Create a hosted runbook page (--file, or $EDITOR) |
 | [`resolve`](#reliant-forge-runbook-resolve) | List the runbook pages bound to an alert, a service or an issue |
+| [`revert`](#reliant-forge-runbook-revert) | Make an earlier revision of a hosted page current again |
+| [`review`](#reliant-forge-runbook-review) | Mark a hosted page's revision reviewed: the team vouches for exactly this content |
 | [`show`](#reliant-forge-runbook-show) | Print one runbook page |
 
 **Flags:**
@@ -23368,6 +23539,71 @@ reliant forge runbook adopt [flags]
 
 ---
 
+#### reliant forge runbook edit
+
+Write a new revision of a hosted runbook page (--file, or $EDITOR)
+
+Write a new revision of a hosted runbook page. The new revision is unreviewed.
+
+With $EDITOR, the editor opens on the page's current revision. With --file, the
+file is the new page; --base names the revision it was edited from (the
+revision 'runbook show `<name>` --store hosted --json' printed), else the current
+one is assumed.
+
+The write is compare-and-set: when the page changed since that revision, it is
+refused (exit 3) and nothing is written. Re-read the page, apply the edit to
+it, and write again. A page's name never changes; a repo page is changed by a
+pull request, not here.
+
+```
+reliant forge runbook edit <name> [flags]
+```
+
+**Flags:**
+
+| Flag | Type | Default | Description |
+|------|------|---------|-------------|
+| `--agent-run` | `string` | - | The agent run writing this revision, when an agent is |
+| `--allow-version-skew` | `bool` | - | Run even though this forge is not the forge_version forge.yaml pins (also FORGE_ALLOW_VERSION_SKEW=1) |
+| `--base` | `string` | - | The revision the edit was made from (default: the page's current revision) |
+| `--cloud-env` | `string` | - | Env whose declared control plane holds the hosted pages (default: Reliant cloud) |
+| `--file` | `string` | - | Read the page from this file ('-' for stdin) instead of opening $EDITOR |
+| `--json` | `bool` | - | Output JSON: `{page, warnings}` |
+| `--message`, `-m` | `string` | - | Why this revision, for the page's history |
+| `--source-chat` | `stringSlice` | `[]` | A chat the revision was written from (repeatable) |
+| `--source-issue` | `stringSlice` | `[]` | An issue the revision was written from (repeatable) |
+| `--source-pr` | `stringSlice` | `[]` | A pull request URL the revision was written from (repeatable) |
+| `--source-trace` | `stringSlice` | `[]` | A trace the revision was written from (repeatable) |
+
+---
+
+#### reliant forge runbook export
+
+Write every hosted page to a directory, in the repo's page format
+
+Write every hosted page's current revision to `<dir>`/`<name>`.md, the file a repo
+page holds: export to docs/runbooks to move pages into the repo (then delete
+nothing until the pull request merges). Trust, authorship and sources are not
+frontmatter and are not written.
+
+An existing file is never overwritten without --force; without it, export
+writes nothing and names the files in the way.
+
+```
+reliant forge runbook export <dir> [flags]
+```
+
+**Flags:**
+
+| Flag | Type | Default | Description |
+|------|------|---------|-------------|
+| `--allow-version-skew` | `bool` | - | Run even though this forge is not the forge_version forge.yaml pins (also FORGE_ALLOW_VERSION_SKEW=1) |
+| `--cloud-env` | `string` | - | Env whose declared control plane holds the hosted pages (default: Reliant cloud) |
+| `--force` | `bool` | - | Overwrite files that exist |
+| `--json` | `bool` | - | Output JSON: `{dir, written}` |
+
+---
+
 #### reliant forge runbook index
 
 Print the runbook index: every page by kind, with its description and bindings
@@ -23375,6 +23611,7 @@ Print the runbook index: every page by kind, with its description and bindings
 Print the runbook index: every page grouped by kind, with its one-line
 description and its bindings. It is what to read first, to decide which page to
 open. The index is computed from the pages each time; it is never a file.
+Hosted pages are marked with their trust state.
 
 ```
 reliant forge runbook index [flags]
@@ -23385,7 +23622,42 @@ reliant forge runbook index [flags]
 | Flag | Type | Default | Description |
 |------|------|---------|-------------|
 | `--allow-version-skew` | `bool` | - | Run even though this forge is not the forge_version forge.yaml pins (also FORGE_ALLOW_VERSION_SKEW=1) |
-| `--json` | `bool` | - | Output JSON: `{groups: [{kind, pages}], problems}` |
+| `--cloud-env` | `string` | - | Env whose declared control plane holds the hosted pages (default: Reliant cloud) |
+| `--json` | `bool` | - | Output JSON: `{groups: [{kind, pages}], problems, hosted}` |
+
+---
+
+#### reliant forge runbook lint
+
+Check the runbook pages against the project: stale commands, rpcs, alerts, bindings
+
+Check the project's runbook pages (docs/runbooks/ and docs/runbook.md) against
+the project itself, locally and offline. It is the runbooks lane of forge lint
+(forge lint --runbooks), run alone, with the same verdict, exit code and --json
+document.
+
+It fails on a page that cannot be indexed, a frontmatter key the page format
+does not have ("bind:"), a binds.alerts or binds.services value that names no
+alert or service of the project, and a name in the body that does not exist: a
+forge command line, an rpc of a declared service, a dashboard file, or a code
+span a noun gives a kind ("the `orders` table", "alert `CheckoutSlow`"). The
+rules are new, so they warn until the release after the one that shipped them
+(lint.rules in forge.yaml grades them like any lint rule).
+
+As info, it lists links to pages no file has and pages with no binding that no
+page links to. Generated *_gen.md pages are forge's own and are not judged; a
+hand-edit to one is generate's drift check.
+
+```
+reliant forge runbook lint [flags]
+```
+
+**Flags:**
+
+| Flag | Type | Default | Description |
+|------|------|---------|-------------|
+| `--allow-version-skew` | `bool` | - | Run even though this forge is not the forge_version forge.yaml pins (also FORGE_ALLOW_VERSION_SKEW=1) |
+| `--json` | `bool` | - | Print forge lint's --json document |
 
 ---
 
@@ -23402,8 +23674,70 @@ reliant forge runbook list [flags]
 | Flag | Type | Default | Description |
 |------|------|---------|-------------|
 | `--allow-version-skew` | `bool` | - | Run even though this forge is not the forge_version forge.yaml pins (also FORGE_ALLOW_VERSION_SKEW=1) |
-| `--json` | `bool` | - | Output JSON: `{pages, problems}` |
+| `--cloud-env` | `string` | - | Env whose declared control plane holds the hosted pages (default: Reliant cloud) |
+| `--json` | `bool` | - | Output JSON: `{pages, problems, hosted}` |
 | `--kind` | `string` | - | Only pages of this kind: alert, service, dependency or page |
+
+---
+
+#### reliant forge runbook log
+
+Print the project's hosted runbook log, newest first
+
+Print the project's hosted runbook log, newest first: one line per create,
+edit, review, revert and archive, in a fixed form that greps:
+
+  [2026-12-07T14:02Z] edit | issue 4f2a91 | alerts/error-rate
+
+```
+reliant forge runbook log [flags]
+```
+
+**Flags:**
+
+| Flag | Type | Default | Description |
+|------|------|---------|-------------|
+| `--allow-version-skew` | `bool` | - | Run even though this forge is not the forge_version forge.yaml pins (also FORGE_ALLOW_VERSION_SKEW=1) |
+| `--cloud-env` | `string` | - | Env whose declared control plane holds the hosted pages (default: Reliant cloud) |
+| `--json` | `bool` | - | Output JSON: `{entries}` |
+| `--limit` | `int` | `50` | At most this many entries |
+| `--page` | `string` | - | Only entries naming this page |
+
+---
+
+#### reliant forge runbook new
+
+Create a hosted runbook page (--file, or $EDITOR)
+
+Create a hosted runbook page: a page stored on the control plane, written
+without a pull request. Its revision is unreviewed until a member holding
+runbooks:review reviews it ('runbook review').
+
+The page is a file like a repo page: YAML frontmatter (name, description, kind,
+binds, links), then markdown. Pass it with --file (or --file - for stdin), or
+edit it in $EDITOR, starting from a template named [name].
+
+The control plane refuses a page holding anything shaped like a credential,
+naming the line: name where a secret lives instead.
+
+```
+reliant forge runbook new [name] [flags]
+```
+
+**Flags:**
+
+| Flag | Type | Default | Description |
+|------|------|---------|-------------|
+| `--agent-run` | `string` | - | The agent run writing this revision, when an agent is |
+| `--allow-version-skew` | `bool` | - | Run even though this forge is not the forge_version forge.yaml pins (also FORGE_ALLOW_VERSION_SKEW=1) |
+| `--cloud-env` | `string` | - | Env whose declared control plane holds the hosted pages (default: Reliant cloud) |
+| `--file` | `string` | - | Read the page from this file ('-' for stdin) instead of opening $EDITOR |
+| `--json` | `bool` | - | Output JSON: `{page, warnings}` |
+| `--message`, `-m` | `string` | - | Why this revision, for the page's history |
+| `--source-chat` | `stringSlice` | `[]` | A chat the revision was written from (repeatable) |
+| `--source-issue` | `stringSlice` | `[]` | An issue the revision was written from (repeatable) |
+| `--source-pr` | `stringSlice` | `[]` | A pull request URL the revision was written from (repeatable) |
+| `--source-trace` | `stringSlice` | `[]` | A trace the revision was written from (repeatable) |
 
 ---
 
@@ -23412,15 +23746,17 @@ reliant forge runbook list [flags]
 List the runbook pages bound to an alert, a service or an issue
 
 List the runbook pages bound to an alert, a service or an issue, most specific
-first: pages matching more of the query, then a team's own page before a
-generated one. --env narrows the result to pages that apply in that env; on its
-own it selects nothing.
+first: pages matching more of the query, then repo pages and reviewed hosted
+pages before unreviewed ones, then a team's own page before a generated one.
+--env narrows the result to pages that apply in that env; on its own it selects
+nothing.
 
   forge runbook resolve --alert error-rate --service orders --env prod
 
 --alert takes a rule ID (error-rate) or a rule name (ServiceErrorRateHigh);
---issue an issue ID or fingerprint, or a prefix of at least 6 characters.
-Nothing bound is not an error: the result is empty.
+--issue an issue ID or fingerprint, or (for repo pages) a prefix of at least 6
+characters. Nothing bound is not an error: the result is empty. An unreviewed
+hosted page may be wrong: verify it before acting on it.
 
 ```
 reliant forge runbook resolve [flags]
@@ -23432,16 +23768,77 @@ reliant forge runbook resolve [flags]
 |------|------|---------|-------------|
 | `--alert` | `string` | - | An alert rule ID or name |
 | `--allow-version-skew` | `bool` | - | Run even though this forge is not the forge_version forge.yaml pins (also FORGE_ALLOW_VERSION_SKEW=1) |
+| `--cloud-env` | `string` | - | Env whose declared control plane holds the hosted pages (default: Reliant cloud) |
 | `--env` | `string` | - | Only pages that apply in this env |
 | `--issue` | `string` | - | An issue ID or fingerprint (or a prefix of 6+ characters) |
-| `--json` | `bool` | - | Output JSON: `{query, matches, problems}` |
+| `--json` | `bool` | - | Output JSON: `{query, matches, problems, hosted}` |
 | `--service` | `string` | - | A service.name, or a frontend's name |
+
+---
+
+#### reliant forge runbook revert
+
+Make an earlier revision of a hosted page current again
+
+Make an earlier revision of a hosted page current again, as a new revision. A
+revert to a reviewed revision keeps its review: the content is the one the
+reviewer pinned. 'runbook log --page `<name>`' and 'runbook show `<name>` --store
+hosted --json' name the revisions.
+
+```
+reliant forge runbook revert <name> --to <revision> [flags]
+```
+
+**Flags:**
+
+| Flag | Type | Default | Description |
+|------|------|---------|-------------|
+| `--allow-version-skew` | `bool` | - | Run even though this forge is not the forge_version forge.yaml pins (also FORGE_ALLOW_VERSION_SKEW=1) |
+| `--cloud-env` | `string` | - | Env whose declared control plane holds the hosted pages (default: Reliant cloud) |
+| `--json` | `bool` | - | Output JSON: `{page, warnings}` |
+| `--message`, `-m` | `string` | - | Why, for the page's history |
+| `--to` | `string` | - | The revision whose content becomes current again |
+
+---
+
+#### reliant forge runbook review
+
+Mark a hosted page's revision reviewed: the team vouches for exactly this content
+
+Mark a hosted page's revision reviewed, by you. The review pins the revision's
+content hash, so any later edit is unreviewed again. Read the revision first
+('runbook show `<name>` --store hosted --json'), then supply --revision with the
+revision ID you read or --hash with its content hash. At least one is required,
+so a review never defaults to unseen content.
+
+Reviewing needs a person holding runbooks:review; an agent's credential cannot.
+
+```
+reliant forge runbook review <name> [flags]
+```
+
+**Flags:**
+
+| Flag | Type | Default | Description |
+|------|------|---------|-------------|
+| `--allow-version-skew` | `bool` | - | Run even though this forge is not the forge_version forge.yaml pins (also FORGE_ALLOW_VERSION_SKEW=1) |
+| `--cloud-env` | `string` | - | Env whose declared control plane holds the hosted pages (default: Reliant cloud) |
+| `--hash` | `string` | - | The content hash you read (default: the revision's own) |
+| `--json` | `bool` | - | Output JSON: `{page, revision}` |
+| `--revision` | `string` | - | The revision you read (required unless --hash is supplied) |
 
 ---
 
 #### reliant forge runbook show
 
 Print one runbook page
+
+Print one runbook page, as its file says, frontmatter included.
+
+A repo page and a hosted page may share a name; both are pages. The repo page
+is shown unless --store hosted says otherwise, or there is none. A hosted page
+prints its trust state and provenance on stderr, so stdout stays the file:
+'show `<name>` --store hosted > page.md' is a page to edit.
 
 ```
 reliant forge runbook show <name> [flags]
@@ -23452,7 +23849,10 @@ reliant forge runbook show <name> [flags]
 | Flag | Type | Default | Description |
 |------|------|---------|-------------|
 | `--allow-version-skew` | `bool` | - | Run even though this forge is not the forge_version forge.yaml pins (also FORGE_ALLOW_VERSION_SKEW=1) |
-| `--json` | `bool` | - | Output JSON: `{page}` with its body |
+| `--cloud-env` | `string` | - | Env whose declared control plane holds the hosted pages (default: Reliant cloud) |
+| `--json` | `bool` | - | Output JSON: `{page, other_stores, hosted}`; a hosted page carries its revision (author, sources, content hash, trust) |
+| `--revision` | `string` | - | An earlier revision of a hosted page |
+| `--store` | `string` | - | Which store's page to show when both have one: repo or hosted |
 
 ---
 
@@ -24688,7 +25088,7 @@ reliant forge skill [flags]
 |---------|-------------|
 | [`list`](#reliant-forge-skill-list) | List available skills (forge-shipped, project, and user-global) |
 | [`load`](#reliant-forge-skill-load) | Print a skill's content to stdout (resolves user > project > forge) |
-| [`search`](#reliant-forge-skill-search) | Search skills across all scopes by keyword (path/name=3, desc/body=1) |
+| [`search`](#reliant-forge-skill-search) | Search skills, and the project's runbook pages, by keyword (path/name=3, desc/body=1) |
 
 **Flags:**
 
@@ -24763,7 +25163,7 @@ reliant forge skill load <name> [flags]
 
 #### reliant forge skill search
 
-Search skills across all scopes by keyword (path/name=3, desc/body=1)
+Search skills, and the project's runbook pages, by keyword (path/name=3, desc/body=1)
 
 ```
 reliant forge skill search <query> [flags]
