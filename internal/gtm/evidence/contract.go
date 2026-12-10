@@ -32,7 +32,7 @@
 //
 // Its contract is the consumer's, gtm.EvidenceChecker: Service embeds it and adds
 // nothing, so the two cannot drift. internal/app builds it (New) with the
-// process's network policy.
+// process's network config.
 //
 //forge:provided
 package evidence

@@ -2498,6 +2498,10 @@ message GtmClaimFinding {
   // (numbers from or about others): all but first_party need a VERIFIED
   // fact.
   string claim_class = 9;
+  // For MATCHED_VERIFIED: who verified the claim it matched, PERSON or
+  // AGENT (an agent's verification is a quote the server found at the
+  // source; the claim's verification_method says which check).
+  GtmActorKind claim_verified_by_kind = 10;
 }
 
 // GtmRevisionConflict is the error detail of an update that named a revision

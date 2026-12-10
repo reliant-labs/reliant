@@ -1705,7 +1705,10 @@ func checkGtmClaims(ctx context.Context, svc GTMService, actor gtm.Actor, p Chec
 		ClaimText string `json:"claim_text,omitempty"`
 		Reason    string `json:"reason,omitempty"`
 		Class     string `json:"claim_class,omitempty"`
-		Blocking  bool   `json:"blocking"`
+		// VerifiedBy, on MATCHED_VERIFIED, is who verified the fact: PERSON,
+		// or AGENT (a quote the server found at its source).
+		VerifiedBy string `json:"claim_verified_by,omitempty"`
+		Blocking   bool   `json:"blocking"`
 	}
 	out := struct {
 		Blocking  bool      `json:"blocking"`
@@ -1720,6 +1723,7 @@ func checkGtmClaims(ctx context.Context, svc GTMService, actor gtm.Actor, p Chec
 		out.Findings = append(out.Findings, finding{
 			Kind: gtmShort(gtmFindingKind, string(f.Kind)), Mention: f.Mention, Context: f.Context,
 			ClaimID: f.ClaimID, ClaimText: f.ClaimText, Reason: f.Reason, Class: f.ClaimClass, Blocking: f.Blocking,
+			VerifiedBy: gtmShort(gtmActorKind, string(f.ClaimVerifiedByKind)),
 		})
 	}
 	return gtmJSON(out)

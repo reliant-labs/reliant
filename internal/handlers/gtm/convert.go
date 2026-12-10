@@ -495,15 +495,16 @@ func findingsOut(fs []gtmsvc.ClaimFinding) []*pb.GtmClaimFinding {
 	out := make([]*pb.GtmClaimFinding, 0, len(fs))
 	for _, f := range fs {
 		out = append(out, &pb.GtmClaimFinding{
-			Kind:        enumOut[pb.GtmClaimFindingKind](f.Kind, pb.GtmClaimFindingKind_value),
-			MentionKind: f.MentionKind,
-			Mention:     f.Mention,
-			Context:     f.Context,
-			ClaimId:     f.ClaimID,
-			ClaimText:   f.ClaimText,
-			Reason:      f.Reason,
-			Blocking:    f.Blocking,
-			ClaimClass:  f.ClaimClass,
+			Kind:                enumOut[pb.GtmClaimFindingKind](f.Kind, pb.GtmClaimFindingKind_value),
+			MentionKind:         f.MentionKind,
+			Mention:             f.Mention,
+			Context:             f.Context,
+			ClaimId:             f.ClaimID,
+			ClaimText:           f.ClaimText,
+			Reason:              f.Reason,
+			Blocking:            f.Blocking,
+			ClaimClass:          f.ClaimClass,
+			ClaimVerifiedByKind: enumOut[pb.GtmActorKind](f.ClaimVerifiedByKind, pb.GtmActorKind_value),
 		})
 	}
 	return out

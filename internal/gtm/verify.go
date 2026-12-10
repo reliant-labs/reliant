@@ -122,11 +122,11 @@ func (s *service) verifyEvidence(ctx context.Context, row *store.GtmClaim) (*ver
 		if errors.As(err, &ee) {
 			return nil, ee
 		}
-		s.log.Warn("gtm: checking an agent's evidence failed", "error", err)
+		s.log.WarnContext(ctx, "gtm: checking an agent's evidence failed", "error", err)
 		return nil, &EvidenceError{Reason: "the source could not be read; try again later, or save the fact as UNVERIFIED for a person to verify"}
 	}
 	if method != VerifiedQuoteFound && method != VerifiedCodePermalink {
-		s.log.Error("gtm: the evidence checker reported an unknown method", "method", string(method))
+		s.log.ErrorContext(ctx, "gtm: the evidence checker reported an unknown method", "method", string(method))
 		return nil, &EvidenceError{Reason: "the source could not be checked"}
 	}
 	return &verification{sourceURL: row.SourceURL, excerpt: row.Excerpt, method: method, at: s.now()}, nil
@@ -155,6 +155,15 @@ func (s *service) stampVerification(actor Actor, row *store.GtmClaim, checked *v
 		row.ExpiresOrRecheckAt = &recheck
 	}
 	return nil
+}
+
+// verifierOf is who verified a VERIFIED row: as recorded, or a person when
+// it was verified before who was recorded.
+func verifierOf(row *store.GtmClaim) WrittenBy {
+	if k := WrittenBy(row.VerifiedByKind); k != "" {
+		return k
+	}
+	return WrittenByPerson
 }
 
 // clearVerificationUnlessVerified drops who and how a claim was verified

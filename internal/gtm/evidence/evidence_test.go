@@ -193,7 +193,7 @@ func TestCheckQuote_Refusals(t *testing.T) {
 // The real checker refuses a private address at the socket, through the
 // deployment's policy.
 func TestNew_GuardsEgress(t *testing.T) {
-	c := New(Deps{Policy: netguard.ForDeployment(false)})
+	c := New(Deps{})
 	_, err := c.CheckQuote(context.Background(), "https://localhost./", "some words to find")
 	assert.Contains(t, reason(t, err), "not public")
 }

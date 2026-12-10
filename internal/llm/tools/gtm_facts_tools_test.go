@@ -537,6 +537,11 @@ func TestSaveGtmFact_AgentVerifies(t *testing.T) {
 		assert.Contains(t, out["note"], "marked as an agent's verification")
 		listed := decodeGTM(t, runGTM(t, newGTMTestTool(ToolListGtmFacts, m.service(), nil), gtmTestChat, `{}`))["facts"].([]any)[0].(map[string]any)
 		assert.Equal(t, "AGENT", listed["verified_by_kind"])
+		checked := decodeGTM(t, runGTM(t, newGTMTestTool(ToolCheckGtmClaims, m.service(), nil), gtmTestChat, `{"text":"Render's Starter plan costs $7 a month."}`))
+		assert.Equal(t, false, checked["blocking"])
+		finding := checked["findings"].([]any)[0].(map[string]any)
+		assert.Equal(t, "MATCHED_VERIFIED", finding["kind"])
+		assert.Equal(t, "AGENT", finding["claim_verified_by"])
 	})
 	t.Run("not found", func(t *testing.T) {
 		m := newMemRegistry()

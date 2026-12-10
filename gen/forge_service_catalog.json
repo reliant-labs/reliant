@@ -32367,6 +32367,11 @@
             {
               "name": "claim_class",
               "kind": "string"
+            },
+            {
+              "name": "claim_verified_by_kind",
+              "kind": "enum",
+              "type_name": "reliant.v1.GtmActorKind"
             }
           ],
           "reliant.v1.GtmContact": [

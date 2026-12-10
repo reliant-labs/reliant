@@ -158,7 +158,7 @@ func NewGtmDomain(d GtmDomainDeps) (*GtmDomain, error) {
 // addresses are refused unless an operator opted a self-hosted deployment
 // in).
 func gtmEvidence(network *configv1.NetworkConfig) gtmsvc.EvidenceChecker {
-	return evidence.NewServiceWithForgeMiddleware(evidence.New(evidence.Deps{Policy: netguard.ForDeployment(AllowPrivateEgress(network))}))
+	return evidence.NewServiceWithForgeMiddleware(evidence.New(evidence.Deps{Network: network}))
 }
 
 // gtmGmailReaders are the readers of a person's Gmail send-as addresses

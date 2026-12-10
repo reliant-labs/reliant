@@ -16,6 +16,7 @@ import (
 	"strings"
 	"time"
 
+	configv1 "github.com/reliant-labs/reliant/gen/reliant/config/v1"
 	"github.com/reliant-labs/reliant/internal/gtm"
 	"github.com/reliant-labs/reliant/internal/netguard"
 )
@@ -31,12 +32,14 @@ const (
 	userAgent = "Mozilla/5.0 (compatible; ReliantEvidenceCheck/1.0; +https://reliantlabs.io)"
 )
 
-// Deps is what the checker reads the web through.
+// Deps is what the checker reads the web under.
 type Deps struct {
-	// Policy is the process's egress policy (netguard.ForDeployment): its
-	// transport refuses a private, loopback, link-local or metadata address
-	// at the socket, whatever name or redirect led there.
-	Policy netguard.Policy
+	// Network is ServerProcessConfig.network. The checker reads under
+	// netguard.ForDeployment of its allow_private_egress: a transport that
+	// refuses a private, loopback, link-local or metadata address at the
+	// socket, whatever name or redirect led there, unless an operator opted
+	// a self-hosted deployment in. nil is the default, refused.
+	Network *configv1.NetworkConfig
 }
 
 // checker is gtm.EvidenceChecker over public https.
@@ -44,9 +47,9 @@ type checker struct {
 	client *http.Client
 }
 
-// New is the checker under d.Policy.
+// New is the checker under d.Network's egress policy.
 func New(d Deps) Service {
-	return newChecker(d.Policy.Transport())
+	return newChecker(netguard.ForDeployment(d.Network.GetAllowPrivateEgress()).Transport())
 }
 
 // newChecker is the checker over rt (tests route it in process).
@@ -143,11 +146,11 @@ func (c *checker) get(ctx context.Context, u *url.URL) ([]byte, string, error) {
 		return nil, "", fetchRefusal(err)
 	}
 	defer resp.Body.Close()
-	switch code := resp.StatusCode; {
-	case code == http.StatusOK:
-	case code == http.StatusUnauthorized || code == http.StatusForbidden:
+	switch code := resp.StatusCode; code {
+	case http.StatusOK:
+	case http.StatusUnauthorized, http.StatusForbidden:
 		return nil, "", refused("the source refused the server (HTTP %d): only a public page can be checked", code)
-	case code == http.StatusNotFound || code == http.StatusGone:
+	case http.StatusNotFound, http.StatusGone:
 		return nil, "", refused("the source was not found (HTTP %d)", code)
 	default:
 		return nil, "", refused("the source answered HTTP %d, not 200; try again later", code)
@@ -251,15 +254,15 @@ func parsePermalink(u *url.URL) (permalink, bool) {
 		path []string
 		re   *regexp.Regexp
 	)
-	switch {
-	case host == "github.com" || host == "www.github.com":
+	switch host {
+	case "github.com", "www.github.com":
 		// owner/repo/blob/<sha>/path
 		if len(segs) < 5 || segs[2] != "blob" || !reSHA.MatchString(segs[3]) {
 			return permalink{}, false
 		}
 		path, re = segs[4:], reGitHubLines
 		raw = "https://raw.githubusercontent.com/" + esc(segs[:2]) + "/" + segs[3] + "/" + esc(path)
-	case host == "bitbucket.org":
+	case "bitbucket.org":
 		// owner/repo/src/<sha>/path
 		if len(segs) < 5 || segs[2] != "src" || !reSHA.MatchString(segs[3]) {
 			return permalink{}, false

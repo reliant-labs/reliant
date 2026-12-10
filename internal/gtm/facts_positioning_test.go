@@ -490,3 +490,25 @@ func TestFacts_AgentVerifiesOnCheckedEvidence(t *testing.T) {
 		assert.Empty(t, f.evidence.CheckQuoteCalls(), "nothing is fetched for an edit the agent may not make")
 	})
 }
+
+// A claim check says who verified the fact a mention matched.
+func TestCheckClaims_SaysWhoVerified(t *testing.T) {
+	f := newFixture(t)
+	f.evidence.CheckQuoteFunc = func(context.Context, string, string) (VerificationMethod, error) { return VerifiedQuoteFound, nil }
+	_, err := f.svc.UpsertClaim(ctx(), agent, UpsertClaimInput{Text: ptr("Render's Starter plan costs $7 a month"), Category: ptr(ClaimComparison),
+		Status: ptr(ClaimVerified), SourceURL: ptr("https://render.example/pricing"), SourceKind: ptr(ClaimSourcePrimaryThirdParty),
+		Excerpt: ptr("The Starter plan costs $7 per month")})
+	require.NoError(t, err)
+	_, err = f.svc.UpsertClaim(ctx(), person, UpsertClaimInput{Text: ptr("Fly's smallest machine costs $2 a month"), Category: ptr(ClaimComparison),
+		Status: ptr(ClaimVerified), SourceURL: ptr("https://fly.example/pricing"), SourceKind: ptr(ClaimSourcePrimaryThirdParty)})
+	require.NoError(t, err)
+	res, err := f.svc.CheckClaims(ctx(), agent, CheckClaimsInput{Text: "Render's Starter plan costs $7 a month. Fly's smallest machine costs $2 a month."})
+	require.NoError(t, err)
+	require.Len(t, res.Findings, 2)
+	for _, fd := range res.Findings {
+		require.Equal(t, FindingMatchedVerified, fd.Kind, fd.Mention)
+	}
+	assert.Equal(t, WrittenByAgent, res.Findings[0].ClaimVerifiedByKind)
+	assert.Equal(t, WrittenByPerson, res.Findings[1].ClaimVerifiedByKind)
+	assert.False(t, res.Blocking, "an agent's checked verification vouches like a person's")
+}

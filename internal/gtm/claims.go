@@ -328,7 +328,11 @@ func (s *service) CheckClaims(ctx context.Context, actor Actor, in CheckClaimsIn
 		return CheckClaimsResult{}, err
 	}
 	registry := make([]claimcheck.Claim, 0, len(rows))
+	verifiedBy := make(map[string]WrittenBy, len(rows))
 	for _, r := range rows {
+		if ClaimStatus(r.Status) == ClaimVerified {
+			verifiedBy[r.ID] = verifierOf(r)
+		}
 		status := checkStatus(ClaimStatus(r.Status))
 		registry = append(registry, claimcheck.Claim{
 			ID:        r.ID,
@@ -355,6 +359,9 @@ func (s *service) CheckClaims(ctx context.Context, actor Actor, in CheckClaimsIn
 		}
 		if f.Claim != nil {
 			cf.ClaimID, cf.ClaimText = f.Claim.ID, f.Claim.Text
+			if cf.Kind == FindingMatchedVerified {
+				cf.ClaimVerifiedByKind = verifiedBy[f.Claim.ID]
+			}
 		}
 		out.Findings = append(out.Findings, cf)
 	}

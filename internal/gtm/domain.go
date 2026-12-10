@@ -416,6 +416,9 @@ type ClaimFinding struct {
 	// ClaimClass is the mention's claim class (claimcheck.Class*): only a
 	// first_party claim may rest on a SOURCED fact.
 	ClaimClass string
+	// ClaimVerifiedByKind, on MATCHED_VERIFIED, is who verified the claim
+	// it matched: a person, or an agent on a quote the server found.
+	ClaimVerifiedByKind WrittenBy
 }
 
 // Paging. A page size of 0 is the default; above the maximum is refused.
