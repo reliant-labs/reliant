@@ -253,12 +253,21 @@ func (r *Resolved) Observe(resp *http.Response, _ error) {
 // The redirect's own status goes on the previous hop's row, and next is
 // rebound to the new row so Observe lands the final status on it.
 func (r *Resolved) AuditRedirect(next *http.Request) error {
-	if next == nil || next.Response == nil || next.Response.Request == nil {
+	if next == nil {
 		return nil
 	}
-	recordStatus(next.Response.Request, next.Response.StatusCode)
+	// A hop with no response to read still carries the credential: skip only
+	// the previous row's status, never the new row.
+	if next.Response != nil && next.Response.Request != nil {
+		recordStatus(next.Response.Request, next.Response.StatusCode)
+	}
 	return r.audit.sent(next)
 }
+
+// Audited reports whether every use of this credential is audited fail-closed
+// (a grants-mode connection). A caller that would copy the plaintext out of
+// the audited path, instead of sending it through Apply, must refuse one.
+func (r *Resolved) Audited() bool { return r.audit != nil && r.audit.strict }
 
 // recordStatus sets the status on the "sent" row req is bound to, best-effort.
 func recordStatus(req *http.Request, status int) {

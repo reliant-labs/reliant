@@ -567,3 +567,25 @@ func (f *failOnNthSent) InsertConnectionEvent(ctx context.Context, ev core.Conne
 	}
 	return f.auditedStore.InsertConnectionEvent(ctx, ev)
 }
+
+// Usable and UsableBy never report a connection usable that ForCall would
+// refuse: a grant-gated connection that is not an API key is refused alike.
+func TestAudit_UsableAgreesWithResolveOnAGrantGatedNonAPIKey(t *testing.T) {
+	e, _ := newAuditEnv(t)
+	good := e.apiKeyConnection("alice", "", core.ConnectionAccessGrants, "key-canary-14")
+	bad := e.apiKeyConnection("alice", "", core.ConnectionAccessGrants, "key-canary-15")
+	_, err := e.raw.Exec(`UPDATE connections SET auth_kind = 'oauth2' WHERE id = $1`, bad.ID)
+	require.NoError(t, err)
+	run := e.newRun("alice")
+	site := connections.CallSite{RunID: run, Placement: connections.PlacementServer}
+
+	out, err := e.resolver.Usable(context.Background(), site, []connections.Ref{{ConnectionID: good.ID}, {ConnectionID: bad.ID}})
+	require.NoError(t, err)
+	require.NoError(t, out[connections.Ref{ConnectionID: good.ID}])
+	require.Equal(t, connections.CodeFailedPrecondition, connections.CodeOf(out[connections.Ref{ConnectionID: bad.ID}]))
+
+	require.NoError(t, e.resolver.UsableBy(context.Background(), "alice", "", connections.Ref{ConnectionID: good.ID}))
+	require.Equal(t, connections.CodeFailedPrecondition, connections.CodeOf(e.resolver.UsableBy(context.Background(), "alice", "", connections.Ref{ConnectionID: bad.ID})))
+	_, err = e.forCall(run, connections.Ref{ConnectionID: bad.ID})
+	require.Error(t, err)
+}

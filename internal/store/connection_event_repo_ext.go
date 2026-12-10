@@ -147,8 +147,10 @@ const connectionEventPruneMaxBatches = 200
 // connectionEventPruneTimeout bounds each batch's statements.
 const connectionEventPruneTimeout = "30s"
 
-// PruneConnectionEvents deletes the events recorded before the cutoff, oldest
-// first, in batches of its own transaction each, and returns how many went.
+// PruneConnectionEvents deletes the events recorded before the cutoff, in
+// batches of its own transaction each (any batch-size set of expired rows: no
+// ordering, so a long backlog never sorts to find its oldest), and returns how
+// many went.
 // It stops after connectionEventPruneMaxBatches batches: the next pass
 // continues. It is the retention job's delete.
 func PruneConnectionEvents(ctx context.Context, db orm.Context, before time.Time) (int64, error) {
@@ -160,9 +162,9 @@ func PruneConnectionEvents(ctx context.Context, db orm.Context, before time.Time
 				return err
 			}
 			res, err := db.Bun().NewDelete().Model((*ConnectionEvent)(nil)).
-				Where("? IN (SELECT ? FROM ? WHERE ? < ? ORDER BY ? LIMIT ?)",
+				Where("? IN (SELECT ? FROM ? WHERE ? < ? LIMIT ?)",
 					bun.Ident(ConnectionEventFieldID), bun.Ident(ConnectionEventFieldID), bun.Ident(ConnectionEventTableName),
-					bun.Ident(ConnectionEventFieldAt), before, bun.Ident(ConnectionEventFieldAt), connectionEventPruneBatch).
+					bun.Ident(ConnectionEventFieldAt), before, connectionEventPruneBatch).
 				Exec(ctx)
 			if err != nil {
 				return err

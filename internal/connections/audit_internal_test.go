@@ -373,6 +373,34 @@ func TestAuditRedirect_RefusesTheHopWhenTheRowCannotBeWritten(t *testing.T) {
 	assert.Equal(t, CodeUnavailable, CodeOf(err))
 }
 
+// A hop that carries no response (so no previous row to update) still carries
+// the credential: its own row is written, and a failed write refuses it.
+func TestAuditRedirect_AHopWithNoResponseStillGetsARowAndFailsClosed(t *testing.T) {
+	sink := &fakeSink{}
+	r := resolvedFor(sink, grantsConn(), &markerAuth{})
+	next := newReq(t, http.MethodGet, "https://api.example.com/b")
+	require.NoError(t, r.AuditRedirect(next))
+	require.Len(t, sink.rows, 1)
+	assert.Empty(t, sink.updates)
+
+	bare := newReq(t, http.MethodGet, "https://api.example.com/c")
+	bare.Response = &http.Response{StatusCode: 302}
+	require.NoError(t, r.AuditRedirect(bare))
+	assert.Len(t, sink.rows, 2, "a response with no request skips only the status update")
+
+	sink.failInsert = true
+	err := r.AuditRedirect(newReq(t, http.MethodGet, "https://api.example.com/d"))
+	require.Error(t, err)
+	assert.Equal(t, CodeUnavailable, CodeOf(err))
+}
+
+func TestResolvedAudited(t *testing.T) {
+	sink := &fakeSink{}
+	assert.True(t, resolvedFor(sink, grantsConn(), &markerAuth{}).Audited())
+	assert.False(t, resolvedFor(sink, &core.Connection{ID: "c", AccessMode: core.ConnectionAccessOwner}, &markerAuth{}).Audited())
+	assert.False(t, (&Resolved{}).Audited())
+}
+
 func TestAuditRedirect_OwnerModeAndStrayHopsAreInert(t *testing.T) {
 	sink := &fakeSink{}
 	owner := resolvedFor(sink, &core.Connection{ID: "c", AccessMode: core.ConnectionAccessOwner}, &markerAuth{})

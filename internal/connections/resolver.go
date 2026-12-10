@@ -400,7 +400,10 @@ func (r *Resolver) Usable(ctx context.Context, call CallSite, refs []Ref) (map[R
 	for _, ref := range refs {
 		// Quiet: asked before every model turn with no use behind it, so it
 		// applies the org's integrations policy without counting it.
-		_, err := r.lookup(ctx, a, ref, true)
+		found, err := r.lookup(ctx, a, ref, true)
+		if err == nil {
+			err = auditPreflight(found.conn)
+		}
 		out[ref] = err
 	}
 	return out, nil
@@ -418,8 +421,11 @@ func (r *Resolver) UsableBy(ctx context.Context, userID, orgID string, ref Ref) 
 	if userID == "" {
 		return newError(CodeFailedPrecondition, "no user to resolve a connection for")
 	}
-	_, err := r.lookup(ctx, actor{userID: userID, orgID: orgID}, ref, true)
-	return err
+	found, err := r.lookup(ctx, actor{userID: userID, orgID: orgID}, ref, true)
+	if err != nil {
+		return err
+	}
+	return auditPreflight(found.conn)
 }
 
 // AdmitIntegration answers whether the org runID belongs to allows
