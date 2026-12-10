@@ -468,6 +468,25 @@ func TestInvestorUpdatePeriod(t *testing.T) {
 	}
 }
 
+func TestInvestorUpdateAnalyticsWindows(t *testing.T) {
+	_, nodes := seedNodes(t, "investor-update")
+	for _, tc := range []struct{ month, zone, from, to, prev string }{
+		{"2026-11", "America/New_York", "2026-11-01T00:00:00-04:00", "2026-12-01T00:00:00-05:00", "2026-10-01T00:00:00-04:00"},
+		{"2026-03", "America/New_York", "2026-03-01T00:00:00-05:00", "2026-04-01T00:00:00-04:00", "2026-02-01T00:00:00-05:00"},
+		{"2026-01", "Asia/Kolkata", "2026-01-01T00:00:00+05:30", "2026-02-01T00:00:00+05:30", "2025-12-01T00:00:00+05:30"},
+	} {
+		t.Run(tc.month+"/"+tc.zone, func(t *testing.T) {
+			ctx := &wfcel.NodeResolutionContext{Inputs: map[string]any{"timezone": tc.zone}, Nodes: map[string]any{"start": map[string]any{"month": tc.month}}}
+			assert.Equal(t, tc.from, investorEval(t, nodes, "period", "analytics_from", ctx))
+			assert.Equal(t, tc.to, investorEval(t, nodes, "period", "analytics_to", ctx))
+			assert.Equal(t, tc.prev, investorEval(t, nodes, "period", "analytics_prev_from", ctx))
+		})
+	}
+	draft := nodes["draft"]["thread"].(map[string]any)["inject"].(map[string]any)["content"].(string)
+	assert.Contains(t, draft, `from "{{ nodes.period.analytics_from }}" to "{{ nodes.period.analytics_to }}"`)
+	assert.Contains(t, draft, `from "{{ nodes.period.analytics_prev_from }}" to "{{ nodes.period.analytics_from }}"`)
+}
+
 func investorUpdate() map[string]any {
 	metric := func(key, value string, measured bool) map[string]any {
 		return map[string]any{"key": key, "name": key, "measured": measured, "this_month": value, "last_month": "", "definition": "d | e", "source": "read_product_analytics " + key}
@@ -578,10 +597,21 @@ func TestInvestorUpdateDrafts(t *testing.T) {
 		assert.Equal(t, "EMAIL", e["format"])
 		assert.Equal(t, "ch-investors", e["channel_id"])
 		assert.Equal(t, "Acme: November 2026 update", e["email_subject"])
-		assert.True(t, strings.HasSuffix(e["body_md"].(string), body+sources))
+		assert.Contains(t, e["body_md"], body+sources)
+		assert.True(t, strings.HasSuffix(e["body_md"].(string), "<!-- investor-update:c1:2026-11:"+e["contact_id"].(string)+" -->"))
 	}
 	assert.Equal(t, "p1", ann["contact_id"])
-	assert.Equal(t, "Investor update, November 2026: Ann Lee", ann["title"])
+	assert.Equal(t, "Investor update, November 2026: p1", ann["title"])
+	compose["eligible"].([]any)[0].(map[string]any)["name"] = "Anne Corrected"
+	rerun := investorEval(t, nodes, "items", "emails", ctx).([]any)[0].(map[string]any)
+	assert.Equal(t, ann["title"], rerun["title"], "renaming a contact must not change monthly identity")
+	assert.Contains(t, rerun["body_md"], "<!-- investor-update:c1:2026-11:p1 -->")
+	assert.True(t, strings.HasPrefix(rerun["body_md"].(string), "Hi Anne,"))
+	save := nodes["save"]["thread"].(map[string]any)["inject"].(map[string]any)["content"].(string)
+	assert.Contains(t, save, "including SENT")
+	assert.Contains(t, save, "never create another for this identity")
+	assert.Contains(t, save, "regardless of the recipient suffix")
+	assert.Contains(t, save, "or its email_subject names")
 	assert.True(t, strings.HasPrefix(ann["body_md"].(string), "Hi Ann,\n\nThanks again for the intro last month.\n\n[FOUNDER:"))
 	assert.Equal(t, false, bo["personal_line"], "a personal line with a number is dropped")
 	assert.True(t, strings.HasPrefix(bo["body_md"].(string), "Hi Bo,\n\n[FOUNDER:"))
