@@ -1654,7 +1654,8 @@ func DynamicWorkflow(ctx workflow.Context, input WorkflowInput) (result *Workflo
 		statusOpts.WorkflowSource = loadedWf.WorkflowSource
 	}
 	statusErr := notifyWorkflowStatus(ctx, input.ChatID, workflowID, input.WorkflowName, "started", parentWorkflowID, thread, statusOpts)
-	if isWorkflowSourceStale(statusErr) || (len(loadedWf.WorkflowSource) > 0 && statusRanOutOfBudget(statusErr)) {
+	sourceFailureHandling := statusErr != nil && startedSourceFailureHandling(ctx)
+	if sourceFailureHandling && (isWorkflowSourceStale(statusErr) || (len(loadedWf.WorkflowSource) > 0 && statusRanOutOfBudget(statusErr))) {
 		// The row may still hold a digest of other definitions than this run
 		// executes (nothing could replace or clear it, or the database did
 		// not answer for the whole retry budget): a grant approved against
@@ -1669,7 +1670,7 @@ func DynamicWorkflow(ctx workflow.Context, input WorkflowInput) (result *Workflo
 	}
 	if statusErr != nil && attention.policy != nil {
 		// Do not let a repair run suppress attention without durable ownership.
-		if len(loadedWf.WorkflowSource) > 0 && !isStatusAfterSource(statusErr) {
+		if sourceFailureHandling && len(loadedWf.WorkflowSource) > 0 && !isStatusAfterSource(statusErr) {
 			// This "started" carried the run's workflow source, and it failed
 			// for good without the source being known to have landed: the
 			// row may still hold the digest of other definitions, so the

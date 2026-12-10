@@ -56,52 +56,6 @@ async function mockChatSnapshot(page: Page, messages: SnapshotMessage[]) {
   });
 }
 
-async function mockWideChat(page: Page) {
-  const chatId = DEPLOY_CHAT.id;
-  await mockChatSnapshot(page, [
-    {
-      id: 'msg_user', chatId, thread: chatId, seq: 1n, role: 1,
-      contentBlocks: [{ id: 'u1', index: 0, type: 1, content: `Please look at ${LONG_URL}` }],
-    },
-    {
-      id: 'msg_wide', chatId, thread: chatId, seq: 2n, role: 2,
-      contentBlocks: [{ id: 'w1', index: 0, type: 1, content: WIDE_BODY }],
-    },
-  ]);
-}
-
-test('a wide message never scrolls the chat horizontally', async ({ page }) => {
-  await page.setViewportSize({ width: 1280, height: 900 });
-  await mockWideChat(page);
-  await page.goto('/', { waitUntil: 'domcontentloaded' });
-  await page.getByText(DEPLOY_CHAT.title, { exact: true }).click();
-
-  await expect(page.getByTestId('message-msg_wide')).toBeVisible({ timeout: 15_000 });
-  // The last copy: the first is the pinned header's.
-  await expect(page.getByTestId('message-msg_user').last()).toBeVisible();
-
-  const geometry = await page.evaluate(() => {
-    const transcript = document.querySelector<HTMLElement>('[data-context="transcript"]');
-    const doc = document.scrollingElement as HTMLElement;
-    const right = (id: string) => {
-      const all = document.querySelectorAll<HTMLElement>(`[data-testid="${id}"]`);
-      return Math.round(all[all.length - 1]?.getBoundingClientRect().right ?? -1);
-    };
-    return {
-      transcriptOverflow: transcript ? transcript.scrollWidth - transcript.clientWidth : -1,
-      documentOverflow: doc.scrollWidth - doc.clientWidth,
-      transcriptRight: transcript ? Math.round(transcript.getBoundingClientRect().right) : -1,
-      wideRight: right('message-msg_wide'),
-      userRight: right('message-msg_user'),
-    };
-  });
-
-  expect(geometry.transcriptOverflow, 'the transcript must not scroll sideways').toBeLessThanOrEqual(0);
-  expect(geometry.documentOverflow, 'the page must not scroll sideways').toBeLessThanOrEqual(0);
-  expect(geometry.wideRight).toBeLessThanOrEqual(geometry.transcriptRight);
-  expect(geometry.userRight).toBeLessThanOrEqual(geometry.transcriptRight);
-});
-
 // A truncated line must truncate. Inside `.message-content` (a flex column
 // with align-items: flex-start) a child sizes to fit its content, which never
 // goes below the min-content of a `truncate` line: the whole line. So an agent

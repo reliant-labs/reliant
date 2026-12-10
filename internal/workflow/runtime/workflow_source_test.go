@@ -14,6 +14,7 @@ import (
 	"go.temporal.io/sdk/activity"
 	"go.temporal.io/sdk/temporal"
 	"go.temporal.io/sdk/testsuite"
+	"go.temporal.io/sdk/workflow"
 	"google.golang.org/protobuf/encoding/protojson"
 
 	"github.com/reliant-labs/reliant/internal/temporal/temporaltest"
@@ -228,6 +229,37 @@ func TestDynamicWorkflow_StartedSourceStatusRidesOutADatabaseOutage(t *testing.T
 		assert.Contains(t, err.Error(), "definition digest")
 		assert.Empty(t, rec.executedNodes, "no node and no handler ran: %v", rec.executedNodes)
 	})
+}
+
+// DefaultVersion stands for an already-recorded started failure: activity
+// options may change on replay, but its continuation and handlers must not.
+func TestDynamicWorkflow_LegacyStartedSourceFailure(t *testing.T) {
+	t.Parallel()
+	for _, attention := range []bool{false, true} {
+		t.Run(map[bool]string{false: "ordinary", true: "attention"}[attention], func(t *testing.T) {
+			t.Parallel()
+			var suite temporaltest.WorkflowTestSuite
+			env := suite.NewTestWorkflowEnvironment()
+			env.OnGetVersion(startedSourceFailureChangeID, workflow.DefaultVersion, 1).Return(workflow.DefaultVersion).Once()
+			failure := temporal.NewApplicationError("database unavailable", DatabaseUnavailableErrType)
+			if attention {
+				definition := strings.Replace(handlersYAML, "entry: [work]", "attention:\n  key: incident\nentry: [work]", 1)
+				rec, err := runUnattendedStartedWithSource(t, env, definition, failure)
+				require.ErrorContains(t, err, "record attention owner")
+				assert.NotContains(t, rec.executedNodes, "work")
+				assert.Contains(t, rec.executedNodes, "failure_note")
+				assert.Contains(t, rec.executedNodes, "cleanup_note")
+			} else {
+				rec, err := startedWithSource(t, env, handlersYAML, func(context.Context, map[string]interface{}) (interface{}, error) {
+					return nil, failure
+				})
+				require.NoError(t, err)
+				assert.Contains(t, rec.executedNodes, "work")
+				assert.Contains(t, rec.executedNodes, "cleanup_note")
+			}
+			env.AssertExpectations(t)
+		})
+	}
 }
 
 func TestStatusActivityOptions(t *testing.T) {

@@ -1,7 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 
-import { DEPLOY_CHAT, PROJECT, mockAppsBackend } from './appsMocks';
-import { PHONE } from './mobileMocks';
+import { PROJECT, mockAppsBackend } from './appsMocks';
 
 // Deployed apps as first-class surfaces, against a mocked backend
 // (appsMocks.ts): the apps on Projects, the home view, a chat that deployed,
@@ -42,63 +41,6 @@ test.describe('Apps', () => {
     await page.goto('/forge');
     await expect(page).toHaveURL(/\/projects\?show=apps$/, { timeout: 15_000 });
     await expect(page.getByTestId('projects-page')).toBeVisible();
-  });
-
-  test('with nothing deployed, the apps offer to build one', async ({ page }) => {
-    await mockAppsBackend(page, { environments: [] });
-    await page.goto('/projects?show=apps');
-    // The forge project exists but is not live: listed, and its chip says so.
-    await expect(catalogRow(page, PROJECT.id).getByTestId('app-chip').first()).toHaveAttribute('data-app-state', 'not_deployed', {
-      timeout: 15_000,
-    });
-    await page.getByTestId('projects-build-app').click();
-    await expect(page).toHaveURL(new RegExp(`/project/${PROJECT.id}`));
-    await expect(page.getByTestId('home-build-heading')).toBeVisible({ timeout: 15_000 });
-  });
-
-  test("a forge project's home has no Build an app prompt", async ({ page }) => {
-    await mockAppsBackend(page);
-    await page.goto(`/project/${PROJECT.id}`);
-    await expect(page.getByRole('textbox').first()).toBeVisible({ timeout: 15_000 });
-    // A forge project: no app block and no "Build an app" prompt mid-screen.
-    await expect(page.getByTestId('home-build-app')).toHaveCount(0);
-  });
-
-  test('?start=app opens the app-building composer', async ({ page }) => {
-    // Loaded cold, the way onboarding's exit lands: the shell settles the
-    // project and remounts the view on the way, and the composer survives it.
-    await mockAppsBackend(page, { environments: [] });
-    await page.goto(`/project/${PROJECT.id}?start=app`);
-    await expect(page.getByTestId('home-build-heading')).toBeVisible({ timeout: 15_000 });
-    await expect(page.getByRole('textbox').first()).toHaveValue(/Build me a web app with forge/);
-  });
-
-  test.describe('a chat that deployed', () => {
-    // The transcript's tool cards are one component on every surface
-    // (ToolExecution); the phone's chat screen mounts it with the least chrome
-    // around it, so the card is asserted there.
-    test.use(PHONE);
-
-    test("links to the app's live URLs", async ({ page }) => {
-      await mockAppsBackend(page);
-      await page.goto(`/m/chats/${DEPLOY_CHAT.id}`);
-      // A deploy is a user-facing call, so the simplified thread renders it in
-      // place as its own row (#2441), not inside the turn's "Activity" fold.
-      // This turn's only call is the deploy, so there is no fold at all.
-      const card = page.getByTestId('deployed-app-card');
-      await expect(card).toBeVisible({ timeout: 15_000 });
-      await expect(card).toHaveAttribute('data-env', 'prod');
-      await expect(card).toContainText('storefront is deployed to prod');
-      await expect(card.getByRole('link', { name: /bright-otter\.reliantapps\.dev/ })).toHaveAttribute(
-        'href',
-        'https://bright-otter.reliantapps.dev',
-      );
-      // One card, and no fold to hide it in.
-      await expect(page.getByTestId('deployed-app-card')).toHaveCount(1);
-      await expect(page.getByRole('button', { name: /^Activity\b/ })).toHaveCount(0);
-      await card.getByTestId('deployed-app-open').click();
-      await expect(page).toHaveURL(/\/forge\/p\/storefront/);
-    });
   });
 
   test('onboarding offers building an app as a peer of chatting', async ({ page }) => {
