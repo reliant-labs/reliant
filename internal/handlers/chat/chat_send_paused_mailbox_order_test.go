@@ -145,6 +145,10 @@ func TestSendMessage_PausedParamsNoticeWriteFailureDoesNotPreventResume(t *testi
 	service, _ := newPausedSendService(repo, succeedingPauseController{})
 	called := false
 	service.deps.Writer = &MockMessageWriter{SaveMessageToThreadFunc: func(gotCtx context.Context, chatID, thread string, role int32, content string, workflowID *string, attachments []string, style *int32) (*core.Message, error) {
+		// Saving the incoming user message precedes the best-effort notice.
+		if role == int32(reliantv1.MessageRole_MESSAGE_ROLE_USER) {
+			return repo.SaveMessageToThread(gotCtx, chatID, thread, role, content, workflowID, attachments, style)
+		}
 		called = true
 		assert.Equal(t, ctx, gotCtx)
 		assert.Equal(t, fx.chatID, chatID)
