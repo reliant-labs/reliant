@@ -70,6 +70,11 @@ type Deps struct {
 	// (org-provider-accounts §11.3). nil lists none.
 	// forge:optional-dep
 	Members OrgMemberCounter
+	// MlRemediations lists the ML remediation proposals of the caller's
+	// orgs, from the control plane, as the caller (inbox_ml_remediation.go).
+	// nil (self-hosted, no control plane) lists none.
+	// forge:optional-dep
+	MlRemediations MlRemediations
 }
 
 // validateDeps returns an error if any required Deps field is nil. The
@@ -124,6 +129,11 @@ type Service struct {
 	// teamOrgs holds whether an org is a team (two or more live members) for
 	// teamOrgTTL, keyed by org.
 	teamOrgs sync.Map
+	// memberOrgs holds each user's org memberships (memberOrgIDs) for
+	// adminOrgsTTL; mlOff holds the orgs with no ML remediation to ask
+	// about (no "ml" entitlement, or no such service) for mlOffTTL.
+	memberOrgs sync.Map
+	mlOff      sync.Map
 }
 
 // New creates a new inbox service instance with the supplied Deps.

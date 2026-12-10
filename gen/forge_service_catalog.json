@@ -38496,6 +38496,78 @@
               "kind": "message",
               "type_name": "reliant.v1.InboxAutomationsOnPersonalAccounts",
               "oneof": "payload"
+            },
+            {
+              "name": "ml_remediation",
+              "kind": "message",
+              "type_name": "reliant.v1.InboxMlRemediation",
+              "oneof": "payload"
+            }
+          ],
+          "reliant.v1.InboxMlRemediation": [
+            {
+              "name": "org_id",
+              "kind": "string"
+            },
+            {
+              "name": "action_id",
+              "kind": "string"
+            },
+            {
+              "name": "cluster_id",
+              "kind": "string"
+            },
+            {
+              "name": "env",
+              "kind": "string"
+            },
+            {
+              "name": "rule",
+              "kind": "string"
+            },
+            {
+              "name": "action",
+              "kind": "string"
+            },
+            {
+              "name": "subject_kind",
+              "kind": "string"
+            },
+            {
+              "name": "subject_name",
+              "kind": "string"
+            },
+            {
+              "name": "subject_namespace",
+              "kind": "string"
+            },
+            {
+              "name": "run_name",
+              "kind": "string"
+            },
+            {
+              "name": "run_namespace",
+              "kind": "string"
+            },
+            {
+              "name": "finding_id",
+              "kind": "string"
+            },
+            {
+              "name": "reason",
+              "kind": "string"
+            },
+            {
+              "name": "expires_at",
+              "kind": "string"
+            },
+            {
+              "name": "state",
+              "kind": "string"
+            },
+            {
+              "name": "mode",
+              "kind": "string"
             }
           ],
           "reliant.v1.InboxOrgProviderKeyRejected": [
@@ -39045,6 +39117,7 @@
           "reliant.v1.InboxAutomationRunPaused": "reliant/v1/inbox.proto",
           "reliant.v1.InboxAutomationsOnPersonalAccounts": "reliant/v1/inbox.proto",
           "reliant.v1.InboxItem": "reliant/v1/inbox.proto",
+          "reliant.v1.InboxMlRemediation": "reliant/v1/inbox.proto",
           "reliant.v1.InboxOrgProviderKeyRejected": "reliant/v1/inbox.proto",
           "reliant.v1.InboxQuestion": "reliant/v1/inbox.proto",
           "reliant.v1.InboxRefusedAutomation": "reliant/v1/inbox.proto",
@@ -39109,7 +39182,8 @@
             "INBOX_ITEM_KIND_PERSONAL_FUNDING",
             "INBOX_ITEM_KIND_ORG_PROVIDER_KEY_REJECTED",
             "INBOX_ITEM_KIND_AUTOMATION_NO_ORG_ACCOUNT",
-            "INBOX_ITEM_KIND_AUTOMATIONS_ON_PERSONAL_ACCOUNTS"
+            "INBOX_ITEM_KIND_AUTOMATIONS_ON_PERSONAL_ACCOUNTS",
+            "INBOX_ITEM_KIND_ML_REMEDIATION"
           ],
           "reliant.v1.TriggerHealthStatus": [
             "TRIGGER_HEALTH_STATUS_UNSPECIFIED",
@@ -39162,7 +39236,8 @@
             14,
             15,
             16,
-            17
+            17,
+            18
           ],
           "reliant.v1.TriggerHealthStatus": [
             0,
@@ -82729,6 +82804,21 @@
       ],
       "providers": [
         "OrgResolver"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "Inbox",
+      "field": "MlRemediations",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/inbox.MlRemediations",
+      "methods": [],
+      "candidates": [
+        "CallerControlPlane",
+        "ControlPlaneAccounts",
+        "InternalControlPlane"
+      ],
+      "providers": [
+        "CallerControlPlane"
       ],
       "resolution": "composition_expression"
     },

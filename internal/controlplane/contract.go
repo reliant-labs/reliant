@@ -62,6 +62,14 @@ type Service interface {
 	// as old as the import).
 	GetCurrentAccount(ctx context.Context, jwt string) (*Account, error)
 
+	// ListPendingMlRemediations is the ML remediation actions of orgID that
+	// wait for a decision (MlRemediationService.ListMlRemediations, as the
+	// caller: jwt is a person's session): PROPOSED and not past their expiry
+	// at now. The control plane's errors are returned unwrapped, so a caller
+	// can tell an org without the "ml" entitlement (PermissionDenied) or a
+	// control plane without the service (Unimplemented) from an outage.
+	ListPendingMlRemediations(ctx context.Context, jwt, orgID string, now time.Time) ([]MlRemediation, error)
+
 	// PreviewAccountDeletionWallet asks the control plane what deleting the
 	// caller's account would refund and forfeit. Changes nothing. The error
 	// wraps ErrAccountDeletionConfirmed when the platform account is already
@@ -269,4 +277,16 @@ type Deps struct {
 // "member").
 type MyOrganization struct {
 	ID, Role string
+}
+
+// MlRemediation is one ML remediation action the control plane holds
+// (controlplane.v1.MlRemediation), as the Inbox lists it.
+type MlRemediation struct {
+	ID, OrgID, ClusterID, Env string
+	Rule, Action, State, Mode string
+	SubjectKind, SubjectName  string
+	SubjectNamespace          string
+	RunName, RunNamespace     string
+	FindingID, Reason         string
+	CreatedAt, ExpiresAt      time.Time
 }

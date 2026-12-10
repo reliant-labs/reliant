@@ -17,6 +17,7 @@ import (
 	deployv1connect "github.com/reliant-labs/reliant/gen/controlplane/services/deploy/v1/controlplanev1connect"
 	gitcredentialv1 "github.com/reliant-labs/reliant/gen/controlplane/services/git_credential/v1"
 	gitcredentialv1connect "github.com/reliant-labs/reliant/gen/controlplane/services/git_credential/v1/controlplanev1connect"
+	mlremediationv1connect "github.com/reliant-labs/reliant/gen/controlplane/services/ml_remediation/v1/controlplanev1connect"
 	organizationv1 "github.com/reliant-labs/reliant/gen/controlplane/services/organization/v1"
 	organizationv1connect "github.com/reliant-labs/reliant/gen/controlplane/services/organization/v1/controlplanev1connect"
 	userv1 "github.com/reliant-labs/reliant/gen/controlplane/services/user/v1"
@@ -152,6 +153,7 @@ type client struct {
 	daemons        daemonv1connect.DaemonServiceClient
 	organizations  organizationv1connect.OrganizationServiceClient
 	deploy         deployv1connect.DeployServiceClient
+	mlRemediations mlremediationv1connect.MlRemediationServiceClient
 }
 
 // New returns the adapter for the control plane deps.ControlPlane names.
@@ -185,6 +187,7 @@ func New(deps Deps) Service {
 		daemons:        daemonv1connect.NewDaemonServiceClient(rpcClient, baseURL, rpcOpts...),
 		organizations:  organizationv1connect.NewOrganizationServiceClient(rpcClient, baseURL, rpcOpts...),
 		deploy:         deployv1connect.NewDeployServiceClient(rpcClient, baseURL, rpcOpts...),
+		mlRemediations: mlremediationv1connect.NewMlRemediationServiceClient(rpcClient, baseURL, rpcOpts...),
 	}
 }
 

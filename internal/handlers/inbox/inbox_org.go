@@ -75,6 +75,11 @@ func (r *inboxReads) itemOrg(it *reliantv1.InboxItem) (*string, itemPlacement) {
 		org := orgKeyItemOrg(it)
 		return &org, placedInOrg
 	}
+	if it.Kind == reliantv1.InboxItemKind_INBOX_ITEM_KIND_ML_REMEDIATION {
+		// About the org's fleet: listed in that org's scope.
+		org := it.GetMlRemediation().GetOrgId()
+		return &org, placedInOrg
+	}
 	if org, ok := automationNoticeOrg(it); ok {
 		// Named by its org (an admin's item is about an automation not
 		// theirs, whose org this read never looked up).
