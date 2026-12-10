@@ -169,13 +169,17 @@ func (a *LoadWorkflowActivity) Execute(ctx context.Context, input LoadWorkflowIn
 	if input.Root {
 		// Provenance, not resolution, which the pin already governs: a
 		// source that cannot be described is logged and the run goes on.
+		// What is known of it is still sent, with no closure digest: the
+		// row may hold an earlier run's digest (a retried or restarted
+		// start), and recording this one overwrites it, where sending
+		// nothing would leave it standing over these definitions.
 		src, err := a.describeWorkflowSource(ctx, input, wfCtx, loaded)
 		if err != nil {
 			logging.WarnContext(ctx, "could not describe the run's workflow source; its loads still read the pinned catalog",
 				"workflow_name", input.WorkflowName, "catalog_pin", wfCtx.catalogPin, "error", err)
-		} else {
-			out.WorkflowSource = &src
+			src.Root.ClosureDigest = ""
 		}
+		out.WorkflowSource = &src
 	}
 	return out, nil
 }

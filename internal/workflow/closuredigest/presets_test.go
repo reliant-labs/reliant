@@ -15,6 +15,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/workflow/builtin"
 	"github.com/reliant-labs/reliant/internal/workflow/workflowref"
 	"github.com/reliant-labs/reliant/internal/workflow/workflowsource"
+	wfyaml "github.com/reliant-labs/reliant/internal/workflow/yaml"
 )
 
 func presetSet(contents map[string]string) PresetLoader {
@@ -85,9 +86,13 @@ func TestCompute_ProjectPresets(t *testing.T) {
 		// No project presets, no entry: builtin presets are by name only,
 		// so nothing of theirs is in the digest.
 		none, _ := digestWith(t, c, "root", presetSet(nil), on)
-		nothing, _ := digestWith(t, c, "root", nil, on)
 		assert.Equal(t, offA, none, name)
-		assert.Equal(t, offA, nothing, name)
+
+		// A caller that gave no way to read presets fails closed, rather
+		// than digesting as if the project had none.
+		nothing, reason := digestWith(t, c, "root", nil, on)
+		assert.Empty(t, nothing, name)
+		assert.Equal(t, ReasonPresetsUnreadable, reason, name)
 	}
 
 	// A workflow that chooses no preset (a plain action workflow) is
@@ -133,9 +138,12 @@ func TestCompute_PresetReadFailures(t *testing.T) {
 	assert.Empty(t, reason)
 	assert.Error(t, err, "a store failure is an error to retry")
 
-	// Presets nobody asked for are never read.
+	// Presets nobody asked for are never read, so no loader is needed either.
 	plain := catalog{"project://root": user(wf("root")), "project://kid": user(wf("kid"))}
 	digest, reason = digestWith(t, plain, "root", func(context.Context) ([]cfg.StoredPreset, error) { return nil, errors.New("never read") }, on)
+	assert.NotEmpty(t, digest)
+	assert.Empty(t, reason)
+	digest, reason = digestWith(t, plain, "root", nil, on)
 	assert.NotEmpty(t, digest)
 	assert.Empty(t, reason)
 }
@@ -174,7 +182,7 @@ func TestFrozenOnly(t *testing.T) {
 	b := catalog{"project://root": user(builtinRoot), "builtin://helper": {yaml: wf("helper"), source: "builtin"}}
 	br, err := b.resolve(t, "root")
 	require.NoError(t, err)
-	digest, reason, err = Compute(ctx, br, FrozenOnly(Source{Load: b.loader(t)}, "", ""))
+	digest, reason, err = Compute(ctx, br, FrozenOnly(Source{Load: b.loader(t), Presets: noPresets}, "", ""))
 	require.NoError(t, err)
 	assert.NotEmpty(t, digest)
 	assert.Empty(t, reason)
@@ -190,18 +198,12 @@ func TestFrozenOnly(t *testing.T) {
 // enters a digest by its ref alone, so a release that gave one a ref built at
 // run time, or one to a user's workflow, would let an approved workflow's
 // behaviour change with no new approval. This fails the build instead.
+//
+// Each builtin is run from a project workflow that refs it, so the builtin is
+// loaded and its own refs are judged; the test asserts the loader was asked
+// for it, so it cannot pass without reading the builtin.
 func TestEveryBuiltinsClosureIsStaticAndBuiltinOnly(t *testing.T) {
 	t.Parallel()
-	builtinOnly := func(_ context.Context, ref string) (*workflowref.Resolved, error) {
-		parsed, err := workflowref.Parse(ref)
-		if err != nil {
-			return nil, err
-		}
-		if parsed.Kind != workflowref.Builtin {
-			return nil, errors.New("not a builtin: " + ref)
-		}
-		return workflowref.Resolve(ref, workflowref.Sources{})
-	}
 
 	entries, err := fs.Glob(builtin.BuiltinWorkflowsFS, "*.yaml")
 	require.NoError(t, err)
@@ -212,15 +214,77 @@ func TestEveryBuiltinsClosureIsStaticAndBuiltinOnly(t *testing.T) {
 	require.Greater(t, len(names), 10, "the embedded workflows were found")
 
 	for _, name := range names {
-		// A user's workflow that runs the builtin: its closure is the
-		// builtin by ref, and the builtin's own refs are what is judged.
-		root, err := workflowref.Resolve("builtin://"+name, workflowref.Sources{})
-		require.NoError(t, err, name)
+		var loaded []string
+		load := func(_ context.Context, ref string) (*workflowref.Resolved, error) {
+			parsed, err := workflowref.Parse(ref)
+			if err != nil {
+				return nil, err
+			}
+			if parsed.Kind != workflowref.Builtin {
+				return nil, errors.New("not a builtin: " + ref)
+			}
+			loaded = append(loaded, ref)
+			return workflowref.Resolve(ref, workflowref.Sources{})
+		}
+		def := wf("w", "builtin://"+name)
 		digest, reason, err := Compute(context.Background(), &workflowref.Resolved{
-			Ref: root.Ref, Source: workflowref.SourceProject, Path: "w.yaml", YAML: []byte(wf("w", "builtin://"+name)),
-			Workflow: mustParse(t, wf("w", "builtin://"+name)),
-		}, Source{Load: builtinOnly})
+			Ref:    workflowref.Ref{Raw: "w", Kind: workflowref.Project, Name: "w"},
+			Source: workflowref.SourceProject, Path: ".reliant/workflows/w.yaml", YAML: []byte(def), Workflow: mustParse(t, def),
+		}, Source{Load: load, Presets: noPresets})
 		require.NoError(t, err, name)
+		assert.Contains(t, loaded, "builtin://"+name, "the loader was asked for the builtin itself")
 		assert.NotEmpty(t, digest, "builtin://%s must have a static, builtin-only closure; got reason %q", name, reason)
 	}
+}
+
+// What applies presets at launch is not a preset site. The workflow's own
+// `presets:`, a group input's presets, a preset-type input's default, and the
+// presets a trigger or start_run assigns (on the trigger record, never in the
+// workflow's YAML) all merge into the root's inputs,
+// which are unbound by design: whoever starts a run chooses them, and the
+// digest binds the definition, not the values it is started with. A project
+// preset edit therefore changes nothing for a workflow whose only presets are
+// these.
+func TestLaunchTimePresetsAreInputsNotPresetSites(t *testing.T) {
+	t.Parallel()
+	const launch = `name: root
+apiVersion: v2
+presets:
+  tag: agent
+  default: impl
+inputs:
+  grp:
+    type: group
+    presets:
+      tag: agent
+      default: impl
+  picked:
+    type: preset
+    tags: [agent]
+    default: impl
+entry: [s]
+nodes:
+  - id: s
+    type: workflow
+    ref: kid
+`
+	parsed, err := wfyaml.ParseWorkflow([]byte(launch))
+	require.NoError(t, err)
+	require.NotEmpty(t, parsed.GetPresets().GetDefault(), "the workflow's own presets parsed")
+	require.NotNil(t, parsed.GetInputs()["grp"].GetGroupInput().GetPresets(), "the group input's presets parsed")
+	require.NotNil(t, parsed.GetInputs()["picked"].GetPresetInput(), "the preset input parsed")
+	assert.False(t, HasPresetSite(parsed))
+
+	c := catalog{"project://root": user(launch), "project://kid": user(wf("kid"))}
+	on := mode{builtinByRef: true, projectPresets: true}
+	v1 := presetSet(map[string]string{"impl": "name: impl\nparams: {model: a}\n"})
+	v2 := presetSet(map[string]string{"impl": "name: impl\nparams: {model: b}\n"})
+	a, reason := digestWith(t, c, "root", v1, on)
+	require.Empty(t, reason)
+	b, _ := digestWith(t, c, "root", v2, on)
+	assert.Equal(t, a, b)
+	// Nor does it need a way to read presets.
+	none, reason := digestWith(t, c, "root", nil, on)
+	assert.Equal(t, a, none)
+	assert.Empty(t, reason)
 }

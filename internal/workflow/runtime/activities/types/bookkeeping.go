@@ -8,6 +8,12 @@ package types
 // function by reflection, and must already be its parameter type. handlers
 // re-exports each as an alias.
 
+// WorkflowSourceStaleErrType is the Temporal error type of a "started" status
+// the run's workflow source could not be recorded on, while its row may still
+// hold a closure digest of other definitions. The run must not go on: the
+// digest on its row is what a grant was approved against.
+const WorkflowSourceStaleErrType = "WorkflowSourceDigestStale"
+
 // LoadWorkflowInput contains the input for loading a workflow
 type LoadWorkflowInput struct {
 	ChatID       string `json:"chat_id" reliant:"-"` // Chat ID to resolve project path

@@ -14,6 +14,7 @@ import (
 
 	"github.com/reliant-labs/forge/pkg/orm"
 	"github.com/reliant-labs/forge/pkg/svcerr"
+	"github.com/reliant-labs/reliant/internal/workflow/runtime/activities/types"
 	"go.temporal.io/sdk/activity"
 
 	"github.com/reliant-labs/reliant/internal/analytics"
@@ -216,7 +217,10 @@ func (a *WorkflowStatusActivity) Execute(ctx context.Context, input WorkflowStat
 		logging.WarnContext(ctx, "[WorkflowStatus] Failed to track workflow", "error", err)
 	}
 
-	if input.Status == "started" && input.WorkflowSource != nil && trackErr == nil {
+	// Recorded even when the status write above failed: the row may exist
+	// with an earlier digest on it (a retried or restarted start), and what
+	// must not outlive these definitions is that digest, not the status.
+	if input.Status == "started" && input.WorkflowSource != nil {
 		if err := a.recordWorkflowSource(ctx, input); err != nil {
 			// Nothing below has run yet, so a retry repeats none of it.
 			return WorkflowStatusOutput{Success: false}, err
@@ -630,12 +634,14 @@ func (a *WorkflowStatusActivity) reviveThreadForNewRun(ctx context.Context, inpu
 // on, and a store that cannot record it (a scenario's, a test's) records
 // nothing.
 //
-// One failure is not let through: the row already holds a closure digest and
-// the write that would replace it failed. The digest on the row is what an
-// approval was bound to, and the run is executing other definitions, so the
-// old one must not stay. It is cleared (a run with no digest is refused where
-// one is needed); when even that fails, the error is returned so the
-// activity retries.
+// One failure is not let through: the row holds a closure digest that is not
+// the one now computed (or the new one is empty) and the write that would
+// replace it failed. The digest on the row is what an approval was bound to,
+// and the run is executing other definitions, so the old one must not stay.
+// It is cleared (a run with no digest is refused where one is needed); when
+// even that fails, or the row cannot be read to tell, the error is a
+// workflowSourceStaleError: retried, and when the retries run out the run
+// fails (workflow.go) rather than start.
 func (a *WorkflowStatusActivity) recordWorkflowSource(ctx context.Context, input WorkflowStatusInput) error {
 	recorder, ok := a.repo.(RunSourceRecorder)
 	if !ok {
@@ -650,15 +656,12 @@ func (a *WorkflowStatusActivity) recordWorkflowSource(ctx context.Context, input
 		"workflow_id", input.WorkflowID, "catalog_pin", src.CatalogPin, "error", err)
 
 	stale, staleErr := a.recordedDigestWouldBeStale(ctx, input.WorkflowID, src.Root.ClosureDigest)
-	if staleErr != nil {
-		return fmt.Errorf("record the workflow source of run %s: could not tell whether the digest on its row is stale: %w", input.WorkflowID, errors.Join(err, staleErr))
-	}
-	if !stale {
+	if staleErr == nil && !stale {
 		return nil
 	}
 	src.Root.ClosureDigest = ""
 	if _, clearErr := recorder.RecordRunWorkflowSource(ctx, input.WorkflowID, src); clearErr != nil {
-		return fmt.Errorf("record the workflow source of run %s: the closure digest on its row is stale and could not be cleared: %w", input.WorkflowID, errors.Join(err, clearErr))
+		return &workflowSourceStaleError{cause: errors.Join(err, staleErr, clearErr)}
 	}
 	logging.WarnContext(ctx, "[WorkflowStatus] cleared the run's stale closure digest after its new workflow source could not be recorded",
 		"workflow_id", input.WorkflowID)
@@ -666,7 +669,8 @@ func (a *WorkflowStatusActivity) recordWorkflowSource(ctx context.Context, input
 }
 
 // recordedDigestWouldBeStale reports whether the closure digest on the run's
-// row is non-empty and not the one now computed (which may be empty).
+// row is non-empty and not the one now computed (which may be empty). A run
+// with no row has none.
 func (a *WorkflowStatusActivity) recordedDigestWouldBeStale(ctx context.Context, workflowID, digest string) (bool, error) {
 	reader, ok := a.repo.(interface {
 		GetRunWorkflowSource(ctx context.Context, workflowID string) (*db.RunWorkflowSource, error)
@@ -675,10 +679,32 @@ func (a *WorkflowStatusActivity) recordedDigestWouldBeStale(ctx context.Context,
 		return false, errors.New("the store cannot read the recorded source")
 	}
 	recorded, err := reader.GetRunWorkflowSource(ctx, workflowID)
+	if svcerr.IsNotFound(err) {
+		return false, nil
+	}
 	if err != nil {
 		return false, err
 	}
 	return recorded != nil && recorded.Root.ClosureDigest != "" && recorded.Root.ClosureDigest != digest, nil
+}
+
+// workflowSourceStaleError is a run's workflow source that could not be
+// recorded while its row may still hold a digest of other definitions. It
+// retries on the step's own policy (a zero delay), and carries its Temporal
+// type to the workflow, which ends the run on it.
+type workflowSourceStaleError struct{ cause error }
+
+func (e *workflowSourceStaleError) Error() string {
+	return fmt.Sprintf("could not record the workflow's definition digest: %v", e.cause)
+}
+
+func (e *workflowSourceStaleError) Unwrap() error { return e.cause }
+
+// RetryAfter retries on the status activity's own policy.
+func (e *workflowSourceStaleError) RetryAfter() (time.Duration, bool) { return 0, true }
+
+func (e *workflowSourceStaleError) TemporalErrorType() string {
+	return types.WorkflowSourceStaleErrType
 }
 
 func (a *WorkflowStatusActivity) trackWorkflow(ctx context.Context, input WorkflowStatusInput) error {

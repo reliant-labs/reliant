@@ -3,6 +3,7 @@ package handlers
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -289,4 +290,31 @@ func TestLoadWorkflowActivity_ClosureDigestCoversPinnedProjectPresets(t *testing
 	noPresets, _ := start("agent", "")
 	assert.NotEmpty(t, noPresets)
 	assert.NotEqual(t, agentV1, noPresets)
+}
+
+// A source that cannot be fully described (the store cannot read the run's
+// pinned catalog) is still sent, with no closure digest, so that recording it
+// overwrites whatever digest the row held rather than leaving it standing.
+func TestLoadWorkflowActivity_UndescribableSourceStillClearsTheDigest(t *testing.T) {
+	t.Parallel()
+	const root = "name: a\napiVersion: v2\nentry: [s]\nnodes:\n  - id: s\n    type: workflow\n    ref: builtin://agent\n"
+	chat := &db.Chat{ID: "c", UserID: "u"}
+	describeReads := 0
+	store := withChatLoadWorkflow{GetChatFunc: func(context.Context, string) (*db.Chat, error) { return chat, nil }, MockLoadWorkflowStore: &MockLoadWorkflowStore{
+		GetUsableWorkflowBySlugFunc: func(context.Context, string, string) (*db.WorkflowDraft, error) {
+			return &db.WorkflowDraft{Definition: root}, nil
+		},
+		GetWorkflowDraftBySlugFunc: func(context.Context, string, string) (*db.WorkflowDraft, error) { return nil, nil },
+		GetPinnedProjectCatalogFunc: func(context.Context, string) (*db.PinnedCatalog, bool, error) {
+			describeReads++
+			return nil, false, errors.New("catalog store down")
+		},
+	}}
+	loads := NewLoadWorkflowActivity(store, &MockProjectWorktreeReader{})
+	out, err := loads.Execute(context.Background(), LoadWorkflowInput{ChatID: "c", WorkflowName: "a", CatalogPin: "pin", Root: true})
+	require.NoError(t, err)
+	require.Equal(t, 1, describeReads, "the source could not be described")
+	require.NotNil(t, out.WorkflowSource, "the source is sent even though it could not be fully described")
+	assert.Equal(t, "a", out.WorkflowSource.Root.Ref)
+	assert.Empty(t, out.WorkflowSource.Root.ClosureDigest, "no digest is sent for a source that could not be described")
 }

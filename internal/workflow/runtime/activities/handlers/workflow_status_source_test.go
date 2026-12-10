@@ -9,7 +9,11 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/triggers/runevents"
+	"github.com/reliant-labs/reliant/internal/workflow/runtime/activities/types"
 )
 
 // sourceStore is a run row's workflow source, and a store whose writes can
@@ -76,16 +80,30 @@ func TestWorkflowStatus_RecordWorkflowSourceNeverLeavesAStaleDigest(t *testing.T
 		assert.Empty(t, s.row.Root.ClosureDigest)
 	})
 
-	t.Run("a store that cannot even clear fails the activity", func(t *testing.T) {
+	t.Run("a store that cannot even clear fails the activity with the stale error", func(t *testing.T) {
 		s := &sourceStore{MockWorkflowStatusStore: &MockWorkflowStatusStore{}, row: old(), failFrom: 1}
 		err := record(s, input("wfc1:new"))
 		require.Error(t, err)
+		var stale *workflowSourceStaleError
+		require.ErrorAs(t, err, &stale)
+		assert.Equal(t, types.WorkflowSourceStaleErrType, stale.TemporalErrorType())
+		retry, again := stale.RetryAfter()
+		assert.True(t, again, "retried first: %v", retry)
+		assert.Contains(t, err.Error(), "could not record the workflow's definition digest")
 		assert.Equal(t, "wfc1:old", s.row.Root.ClosureDigest, "nothing was written, so the activity must retry")
 	})
 
-	t.Run("an unreadable row fails the activity", func(t *testing.T) {
+	t.Run("an unreadable row is treated as stale", func(t *testing.T) {
+		// The write failed and the row cannot be read to say whether it
+		// holds a digest: clear it, and when that fails too, the stale error.
 		s := &sourceStore{MockWorkflowStatusStore: &MockWorkflowStatusStore{}, row: old(), failFrom: 1, readErr: errors.New("read down")}
-		require.Error(t, record(s, input("wfc1:new")))
+		var stale *workflowSourceStaleError
+		require.ErrorAs(t, record(s, input("wfc1:new")), &stale)
+
+		s = &sourceStore{MockWorkflowStatusStore: &MockWorkflowStatusStore{}, row: old(), readErr: errors.New("read down")}
+		failOnce := &onceFailing{sourceStore: s}
+		require.NoError(t, (&WorkflowStatusActivity{repo: failOnce}).recordWorkflowSource(context.Background(), input("wfc1:new")))
+		assert.Empty(t, s.row.Root.ClosureDigest, "cleared without knowing whether it was needed")
 	})
 
 	t.Run("failed write that changes nothing is let through", func(t *testing.T) {
@@ -113,4 +131,56 @@ func (o *onceFailing) RecordRunWorkflowSource(ctx context.Context, id string, sr
 	}
 	o.row = &src
 	return true, nil
+}
+
+// The record path runs even when the "started" status write itself failed:
+// the row may exist with an earlier digest (a retried or restarted start), and
+// the activity must not report success over it. A failure of the status write
+// alone, with nothing stale at risk, is reported as before.
+func TestWorkflowStatus_StartedRecordsTheSourceEvenWhenTheStatusWriteFails(t *testing.T) {
+	t.Parallel()
+	workflows := &MockWorkflowRuns{
+		LoadWorkflowFunc: func(context.Context, string) (*core.Workflow, error) {
+			return &core.Workflow{ID: "run", Status: db.Completed()}, nil
+		},
+	}
+	build := func(s *sourceStore) *WorkflowStatusActivity {
+		s.UpdateWorkflowStatusFunc = func(context.Context, string, db.WorkflowStatus) error { return errors.New("status write failed") }
+		s.CreateChatUpdateFunc = func(context.Context, string, reliantv1.ChatUpdateType, string, string) error { return nil }
+		return NewWorkflowStatusActivity(WorkflowStatusDeps{
+			Repo: s, Triggers: &MockStatusTriggers{}, Runs: &MockRunRecords{}, Workflows: workflows, RunEvents: runevents.NewStore(nil),
+		})
+	}
+	in := WorkflowStatusInput{
+		ChatID: "chat", WorkflowID: "run", WorkflowName: "release", Status: "started", Thread: "run",
+		WorkflowSource: &db.RunWorkflowSource{Root: db.RunRootDefinition{Ref: "release", Source: "user", ClosureDigest: "wfc1:new"}},
+	}
+	stale := func() *db.RunWorkflowSource {
+		return &db.RunWorkflowSource{Root: db.RunRootDefinition{Ref: "release", Source: "user", ClosureDigest: "wfc1:old"}}
+	}
+
+	t.Run("the source is recorded over the failed status write", func(t *testing.T) {
+		s := &sourceStore{MockWorkflowStatusStore: &MockWorkflowStatusStore{}, row: stale()}
+		_, err := build(s).Execute(context.Background(), in)
+		require.NoError(t, err)
+		assert.Equal(t, "wfc1:new", s.row.Root.ClosureDigest)
+	})
+
+	t.Run("a stale digest that cannot be cleared fails the activity with the stale error", func(t *testing.T) {
+		s := &sourceStore{MockWorkflowStatusStore: &MockWorkflowStatusStore{}, row: stale(), failFrom: 1}
+		out, err := build(s).Execute(context.Background(), in)
+		var staleErr *workflowSourceStaleError
+		require.ErrorAs(t, err, &staleErr)
+		assert.False(t, out.Success)
+		assert.Equal(t, "wfc1:old", s.row.Root.ClosureDigest)
+	})
+
+	t.Run("a stale digest that can be cleared is cleared over the failed status write", func(t *testing.T) {
+		s := &sourceStore{MockWorkflowStatusStore: &MockWorkflowStatusStore{}, row: stale()}
+		a := build(s)
+		a.repo = &onceFailing{sourceStore: s}
+		_, err := a.Execute(context.Background(), in)
+		require.NoError(t, err)
+		assert.Empty(t, s.row.Root.ClosureDigest)
+	})
 }

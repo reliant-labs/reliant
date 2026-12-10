@@ -62,9 +62,15 @@ func RefSites(wf *reliantv1.Workflow) []Site {
 	return sites
 }
 
-// HasPresetSite reports whether wf has a place a preset is chosen: a node's
-// presets, a call_llm that may spawn, or a router that routes to workflows.
-// Inline bodies, on_failure and finally are included.
+// HasPresetSite reports whether wf has a place a preset is chosen while the
+// run executes: a node's presets, a call_llm that may spawn, or a router that
+// routes to workflows. Inline bodies, on_failure and finally are included.
+//
+// It deliberately ignores what applies presets at launch: the workflow's own
+// `presets:`, a group input's presets, a preset-type input's default, and the
+// presets a trigger or start_run assigns. Those merge into the root's inputs,
+// and root inputs are unbound by design: whoever starts a run chooses them,
+// and the digest binds the definition, never the values it is started with.
 func HasPresetSite(wf *reliantv1.Workflow) bool {
 	found := false
 	WalkNodes(wf, func(_ string, node *reliantv1.Node) {

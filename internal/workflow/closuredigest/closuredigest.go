@@ -58,7 +58,8 @@ const (
 	// unseen.
 	ReasonBuiltinRefsUserWorkflow = "builtin_refs_user_workflow"
 	// ReasonPresetsUnreadable: the closure uses presets and the pinned
-	// project presets could not be read as a set.
+	// project presets could not be read as a set, or the caller gave no way
+	// to read them.
 	ReasonPresetsUnreadable = "presets_unreadable"
 )
 
@@ -102,8 +103,10 @@ type Loader func(ctx context.Context, ref string) (*workflowref.Resolved, error)
 // with no project has none: it returns nil.
 type PresetLoader func(ctx context.Context) ([]cfg.StoredPreset, error)
 
-// Source is what a closure is read from. Presets may be nil: the project has
-// no presets to read.
+// Source is what a closure is read from. Presets must be set for any closure
+// that has a preset site: a project with no presets (or no project) is a
+// loader that returns nil, nil, never a nil loader, which fails closed with
+// ReasonPresetsUnreadable.
 type Source struct {
 	Load    Loader
 	Presets PresetLoader
@@ -240,7 +243,10 @@ func compute(ctx context.Context, root *workflowref.Resolved, src Source, m mode
 		level = next
 	}
 
-	if m.projectPresets && presetSite && src.Presets != nil {
+	if m.projectPresets && presetSite {
+		if src.Presets == nil {
+			return "", ReasonPresetsUnreadable, nil
+		}
 		presets, err := src.Presets(ctx)
 		var storeErr *workflowsource.StoreError
 		switch {

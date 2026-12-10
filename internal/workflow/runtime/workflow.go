@@ -1653,7 +1653,15 @@ func DynamicWorkflow(ctx workflow.Context, input WorkflowInput) (result *Workflo
 		}
 		statusOpts.WorkflowSource = loadedWf.WorkflowSource
 	}
-	if statusErr := notifyWorkflowStatus(ctx, input.ChatID, workflowID, input.WorkflowName, "started", parentWorkflowID, thread, statusOpts); statusErr != nil && attention.policy != nil {
+	statusErr := notifyWorkflowStatus(ctx, input.ChatID, workflowID, input.WorkflowName, "started", parentWorkflowID, thread, statusOpts)
+	if isWorkflowSourceStale(statusErr) {
+		// The row still holds a digest of other definitions than this run
+		// executes, and nothing could replace or clear it: a grant approved
+		// against that digest must not apply here. The only status failure
+		// that ends a run it would not otherwise.
+		return nil, &TerminalError{Message: "could not record the workflow's definition digest; the run did not start", Cause: statusErr}
+	}
+	if statusErr != nil && attention.policy != nil {
 		// Do not let a repair run suppress attention without durable ownership.
 		return nil, fmt.Errorf("record attention owner: %w", statusErr)
 	}
@@ -5809,6 +5817,13 @@ func workflowStatusActivityOptions(status string) workflow.ActivityOptions {
 			MaximumAttempts:    3,
 		},
 	}
+}
+
+// isWorkflowSourceStale reports whether err is the status activity's refusal
+// to let a run start over a closure digest it could not replace or clear.
+func isWorkflowSourceStale(err error) bool {
+	var app *temporal.ApplicationError
+	return errors.As(err, &app) && app.Type() == types.WorkflowSourceStaleErrType
 }
 
 // notifyWorkflowStatus sends workflow status updates to chat_updates for UI notifications

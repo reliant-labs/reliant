@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
+	cfg "github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/workflow/workflowref"
 	"github.com/reliant-labs/reliant/internal/workflow/workflowsource"
 	wfyaml "github.com/reliant-labs/reliant/internal/workflow/yaml"
@@ -62,7 +63,7 @@ func digestOf(t *testing.T, c catalog, root string, builtinByRef bool) (string, 
 	t.Helper()
 	r, err := c.resolve(t, root)
 	require.NoError(t, err)
-	digest, reason, err := compute(context.Background(), r, Source{Load: c.loader(t)}, mode{builtinByRef: builtinByRef})
+	digest, reason, err := compute(context.Background(), r, Source{Load: c.loader(t), Presets: noPresets}, mode{builtinByRef: builtinByRef})
 	require.NoError(t, err)
 	return digest, reason
 }
@@ -137,7 +138,7 @@ func TestCompute_DoesNotDependOnTheOrderEntriesAreMet(t *testing.T) {
 		order = append(order, ref)
 		return two.resolve(t, ref)
 	}
-	got, _, err := Compute(context.Background(), r, Source{Load: reversed})
+	got, _, err := Compute(context.Background(), r, Source{Load: reversed, Presets: noPresets})
 	require.NoError(t, err)
 	want, _ := digestOf(t, one, "root", true)
 	assert.Equal(t, want, got)
@@ -194,7 +195,7 @@ func TestCompute_BuiltinChildren(t *testing.T) {
 	assert.True(t, builtinChildByRef)
 	r, err := build(v1).resolve(t, "root")
 	require.NoError(t, err)
-	shipped, _, err := Compute(context.Background(), r, Source{Load: build(v1).loader(t)})
+	shipped, _, err := Compute(context.Background(), r, Source{Load: build(v1).loader(t), Presets: noPresets})
 	require.NoError(t, err)
 	assert.Equal(t, byRefA, shipped)
 
@@ -418,3 +419,6 @@ func mustParse(t *testing.T, yaml string) *reliantv1.Workflow {
 	require.NoError(t, err)
 	return w
 }
+
+// noPresets is a project with no presets (or no project): a loader, never nil.
+func noPresets(context.Context) ([]cfg.StoredPreset, error) { return nil, nil }
