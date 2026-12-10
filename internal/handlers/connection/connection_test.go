@@ -369,7 +369,7 @@ func TestConnectionService_RequiresAuthentication(t *testing.T) {
 
 func TestConnectionService_CreateListGetNeverReturnSecret(t *testing.T) {
 	f := newConnectionFixture(t)
-	c := f.createKey(t, "alice", "http", "work")
+	c := f.createKey(t, "alice", "github", "work")
 	require.Equal(t, reliantv1.ConnectionAuthKind_CONNECTION_AUTH_KIND_API_KEY, c.AuthKind)
 	require.Equal(t, reliantv1.ConnectionStatus_CONNECTION_STATUS_ACTIVE, c.Status)
 	require.True(t, c.IsDefault)
@@ -576,11 +576,24 @@ func TestConnectionService_CreateApiKeyRequiresAllowedHostsForHTTP(t *testing.T)
 	require.Equal(t, reliantv1.ConnectionAccessMode_CONNECTION_ACCESS_MODE_OWNER, plain.Msg.Connection.AccessMode)
 }
 
+// A connection with allowed hosts is used only where a step names it: it is
+// not the first default, and it cannot be chosen as one.
+func TestConnectionService_PinnedConnectionIsNeverTheDefault(t *testing.T) {
+	f := newConnectionFixture(t)
+	alice := asConnUser("alice")
+	pinned := f.createKey(t, "alice", "http", "pinned")
+	require.False(t, pinned.IsDefault)
+
+	_, err := f.svc.SetDefaultConnection(alice, connect.NewRequest(&reliantv1.SetDefaultConnectionRequest{Id: pinned.Id}))
+	requireConnectCode(t, err, connect.CodeFailedPrecondition)
+	require.Contains(t, svcerr.ToConnect(err).Message(), "a connection with allowed hosts is used only where a step names it")
+}
+
 func TestConnectionService_DefaultRenameDeleteEvents(t *testing.T) {
 	f := newConnectionFixture(t)
 	alice := asConnUser("alice")
-	a := f.createKey(t, "alice", "http", "a")
-	b := f.createKey(t, "alice", "http", "b")
+	a := f.createKey(t, "alice", "github", "a")
+	b := f.createKey(t, "alice", "github", "b")
 	require.True(t, a.IsDefault)
 	require.False(t, b.IsDefault)
 

@@ -147,8 +147,15 @@ func TestEveryConnectionWriterLeavesHostsAndModeAlone(t *testing.T) {
 
 	require.NoError(t, store.RenameOwnedConnection(ctx, env.ORM, owner, pinned.ID, "renamed", event(core.ConnectionEventRenamed, "alice")))
 	assertPinned("rename")
-	require.NoError(t, store.SetDefaultOwnedConnection(ctx, env.ORM, owner, pinned.ID, event(core.ConnectionEventDefaultChanged, "alice")))
-	assertPinned("set default")
+	require.ErrorIs(t, store.SetDefaultOwnedConnection(ctx, env.ORM, owner, pinned.ID, event(core.ConnectionEventDefaultChanged, "alice")), core.ErrConnectionPinnedNotDefault)
+	assertPinned("refused set default")
+	// Setting another connection as the default clears the flag on the others
+	// through the same writer; the pinned row's columns stay as created.
+	plain := newConnection("alice", "http", "plain")
+	plain.AuthKind = core.ConnectionAuthAPIKey
+	require.NoError(t, store.InsertUserConnection(ctx, env.ORM, plain, nil, event(core.ConnectionEventCreated, "alice")))
+	require.NoError(t, store.SetDefaultOwnedConnection(ctx, env.ORM, owner, plain.ID, event(core.ConnectionEventDefaultChanged, "alice")))
+	assertPinned("another connection made the default")
 	require.NoError(t, store.RecordOwnedConnectionTestResult(ctx, env.ORM, owner, pinned.ID, "label", "sender"))
 	assertPinned("test result")
 	require.NoError(t, store.TouchOwnedConnectionUsed(ctx, env.ORM, owner, pinned.ID))
@@ -825,4 +832,33 @@ func TestUpdateConnectionEventStatusOnlyFillsASentRow(t *testing.T) {
 	assert.Equal(t, 201, *status(sent))
 	require.NoError(t, store.UpdateConnectionEventStatus(ctx, env.ORM, sent, 500))
 	assert.Equal(t, 201, *status(sent), "a recorded status is final")
+}
+
+// A connection with allowed hosts is never an integration's default: not by
+// being the first of its kind, and not when asked for.
+func TestPinnedConnectionIsNeverTheDefault(t *testing.T) {
+	t.Parallel()
+	env := storetest.New(t)
+	vaultKey(t, env)
+	ctx := context.Background()
+	owner := core.UserConnectionOwner("alice")
+
+	pinned := pinnedConnection(t, env, "alice", "pinned")
+	assert.False(t, pinned.IsDefault, "a pinned first connection is not the default")
+	require.ErrorIs(t, store.SetDefaultOwnedConnection(ctx, env.ORM, owner, pinned.ID, event(core.ConnectionEventDefaultChanged, "alice")), core.ErrConnectionPinnedNotDefault)
+
+	plain := newConnection("alice", "http", "plain")
+	plain.AuthKind = core.ConnectionAuthAPIKey
+	require.NoError(t, store.InsertUserConnection(ctx, env.ORM, plain, nil, event(core.ConnectionEventCreated, "alice")))
+	assert.True(t, plain.IsDefault, "an unpinned connection is still the default when there is none")
+
+	again := pinnedConnection(t, env, "alice", "pinned again")
+	assert.False(t, again.IsDefault)
+	require.ErrorIs(t, store.SetDefaultOwnedConnection(ctx, env.ORM, owner, again.ID, event(core.ConnectionEventDefaultChanged, "alice")), core.ErrConnectionPinnedNotDefault)
+
+	var n int
+	require.NoError(t, env.SQL.QueryRow(`SELECT count(*) FROM connections WHERE user_id = 'alice' AND is_default AND id = $1`, plain.ID).Scan(&n))
+	assert.Equal(t, 1, n, "the unpinned default stayed the default")
+	evs := eventKinds(t, env, pinned.ID)
+	assert.NotContains(t, evs, core.ConnectionEventDefaultChanged, "a refused change records nothing")
 }

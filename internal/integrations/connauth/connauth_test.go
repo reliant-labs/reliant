@@ -117,7 +117,9 @@ func (e *env) legacy(connID, integration string) {
 	if integration != "http" {
 		return
 	}
-	_, err := e.raw.Exec(`UPDATE connections SET allowed_hosts = NULL, access_mode = 'owner' WHERE id = $1`, connID)
+	_, err := e.raw.Exec(`UPDATE connections c SET allowed_hosts = NULL, access_mode = 'owner',
+		is_default = NOT EXISTS (SELECT 1 FROM connections o WHERE o.user_id = c.user_id AND o.integration_id = c.integration_id AND o.is_default AND o.id <> c.id)
+		WHERE c.id = $1`, connID)
 	require.NoError(e.t, err)
 }
 
