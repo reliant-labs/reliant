@@ -6,6 +6,12 @@
  * time to first token and cost. Selecting a step selects its span; the
  * adjacent panel hides raw attributes, events and status text in this lens.
  *
+ * Scores (scores.ts), when the host reads them: each step carries the
+ * scores of its span, and a Scores list below the steps names every score of
+ * the trace and its conversation, with its value, source, author and
+ * comment. A host that reads none (the chat's Trace tab) passes none, and the
+ * lens shows no Scores list at all.
+ *
  * Metadata only: what the spans carry. Prompts, completions and tool
  * arguments are a later, opt-in capture with its own access grant; the lens
  * says so rather than leaving a reader to wonder where they are.
@@ -20,6 +26,7 @@ import {
   GitBranch,
   Circle,
 } from "lucide-react";
+import type { ReactNode } from "react";
 
 import { cn } from "@/lib/utils";
 import type { Span } from "@/services/controlPlane/observability/types";
@@ -34,6 +41,7 @@ import {
   type StepKind,
   type StepTotals,
 } from "./genaiTrace";
+import { ScoreChips, ScoresSection, type LensScores } from "./ScoresList";
 
 const KIND_ICON: Record<StepKind, typeof Bot> = {
   workflow: Workflow,
@@ -155,16 +163,24 @@ export function GenAISteps({
   spans,
   selectedSpanId,
   onSelect,
+  scores,
+  onOpenConversation,
 }: {
   spans: Span[];
   selectedSpanId: string | undefined;
   onSelect: (spanId: string) => void;
+  /** The trace's scores, when the host reads them. Absent: no Scores list. */
+  scores?: LensScores;
+  /** Opens the conversation's AI session. Absent: the conversation id is plain text. */
+  onOpenConversation?: (conversationId: string) => void;
 }) {
   const trace = useMemo(() => buildGenAITrace(spans), [spans]);
   const extent = useMemo(() => traceExtent(spans), [spans]);
   const rows = useMemo(() => flatten(trace.roots), [trace]);
   const origin = extent?.startMs ?? 0;
   const total = Math.max(extent?.totalDurationMs ?? 0, 1);
+  const bySpan = scores?.state === "ready" ? scores.scores.bySpan : undefined;
+  const stepLabels = useMemo(() => new Map(rows.map(({ step }) => [step.span.spanId, step.label])), [rows]);
 
   return (
     <section
@@ -178,7 +194,15 @@ export function GenAISteps({
           {trace.conversationId && (
             <span data-testid="genai-conversation">
               Conversation{" "}
-              <span className="font-mono text-ink">{trace.conversationId}</span>
+              {onOpenConversation ? (
+                <ConversationLink
+                  onClick={() => onOpenConversation(trace.conversationId!)}
+                >
+                  {trace.conversationId}
+                </ConversationLink>
+              ) : (
+                <span className="font-mono text-ink">{trace.conversationId}</span>
+              )}
             </span>
           )}
           {trace.userId && (
@@ -265,6 +289,9 @@ export function GenAISteps({
                       {step.retries} retries
                     </span>
                   )}
+                  {bySpan?.get(step.span.spanId) && (
+                    <ScoreChips scores={bySpan.get(step.span.spanId)!} />
+                  )}
                 </span>
                 <span className="flex flex-wrap items-center justify-end gap-x-3 whitespace-nowrap tabular-nums text-ink-muted">
                   {step.kind === "model" && tokens > 0 && (
@@ -306,11 +333,39 @@ export function GenAISteps({
         })}
       </ol>
 
+      {scores && (
+        <ScoresSection
+          scores={scores}
+          stepLabels={stepLabels}
+          onSelectSpan={onSelect}
+        />
+      )}
+
       <p className="text-xs text-ink-muted" data-testid="genai-no-content">
         Metadata from the spans: names, models, tokens, timings, cost and
         errors. Prompts, completions and tool arguments are never shown here;
         content capture is a separate, opt-in feature.
       </p>
     </section>
+  );
+}
+
+function ConversationLink({
+  onClick,
+  children,
+}: {
+  onClick: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      title="Open this conversation's AI session"
+      data-testid="genai-conversation-open"
+      className="font-mono text-ink underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+    >
+      {children}
+    </button>
   );
 }
