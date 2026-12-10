@@ -31,21 +31,28 @@
 export const MAX_ALLOWED_HOSTS = 20;
 
 /**
- * From this instant an HTTP connection without allowed hosts is meant to stop
- * working (owner decision). The server's refusal, and its own constant for
- * the same instant, come with the server change that enforces allowed hosts;
- * until then this only dates the warning. The one place the web app names it.
+ * The instant (RFC 3339) from which an HTTP connection without allowed hosts
+ * stops working, or null while it is not scheduled. The server refuses
+ * unpinned keys only once its own date is set; set this to the same instant
+ * in the same release. The one place the web app names it.
  */
-export const UNPINNED_REFUSED_FROM = "2027-01-20T00:00:00Z";
+export const UNPINNED_REFUSED_FROM: string | null = null;
 
-/** UNPINNED_REFUSED_FROM as people read it: "20 Jan 2027". */
-export function unpinnedDeadlineLabel(): string {
-  return new Date(UNPINNED_REFUSED_FROM).toLocaleDateString("en-GB", {
+/** A refusal instant as people read it: "20 Jan 2027". */
+export function unpinnedDeadlineLabel(refusedFrom: string): string {
+  return new Date(refusedFrom).toLocaleDateString("en-GB", {
     day: "numeric",
     month: "short",
     year: "numeric",
     timeZone: "UTC",
   });
+}
+
+/** The warning on an unpinned connection: dated once the refusal is scheduled. */
+export function unpinnedNotice(refusedFrom: string | null): string {
+  return refusedFrom
+    ? `Unpinned — add allowed hosts by ${unpinnedDeadlineLabel(refusedFrom)}, when keys without them stop working.`
+    : "Unpinned — keys without allowed hosts will stop working in a future release.";
 }
 
 export type HostEntryResult =

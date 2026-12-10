@@ -34,8 +34,8 @@
  *
  * A key for an integration that can reach any host (generic HTTP) is pinned
  * to the hosts it may be sent to, fixed when it is made: the row lists them.
- * One made before pinning has none and is marked "Unpinned" with the date it
- * stops working. Either can be replaced by "Duplicate with new hosts", which
+ * One made before pinning has none and is marked "Unpinned", with the date it
+ * stops working once that is scheduled. Either can be replaced by "Duplicate with new hosts", which
  * opens the connect dialog with its name filled in and the key to paste again.
  * Every row's menu has "Copy id" (a workflow input names a connection by id);
  * a pinned row also shows the id, since those are the ones workflows are
@@ -64,7 +64,7 @@ import { canAdministerMembers } from "@/services/controlPlane/members";
 import type { MyOrg } from "@/services/controlPlane/orgs";
 import { useTriggers } from "@/hooks/trigger-queries";
 import type { Trigger } from "@/hooks/trigger-model";
-import { unpinnedDeadlineLabel } from "@/lib/allowedHosts";
+import { UNPINNED_REFUSED_FROM, unpinnedNotice } from "@/lib/allowedHosts";
 import { methodsUnavailableHere } from "@/lib/integrationAvailability";
 import { productGroups } from "@/lib/integrationProducts";
 import { formatAbsoluteTime, formatRelativeTime } from "@/lib/relativeTime";
@@ -575,7 +575,7 @@ export function ConnectionRow({
         )}
         {unpinned && (
           <p className="mt-0.5 text-xs text-warning-ink">
-            Unpinned — add allowed hosts by {unpinnedDeadlineLabel()}, when keys without them stop working.
+            {unpinnedNotice(UNPINNED_REFUSED_FROM)}
             {canManage && duplicable ? " Use “Duplicate with new hosts”." : ""}
           </p>
         )}

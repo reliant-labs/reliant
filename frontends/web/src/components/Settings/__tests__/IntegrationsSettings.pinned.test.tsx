@@ -21,11 +21,21 @@ import {
 } from "@/gen/reliant/v1/connection_pb";
 
 vi.mock("@/hooks/trigger-queries", () => ({ useTriggers: () => ({ data: [] }) }));
+// The scheduled refusal date, as the page reads it; null is "not scheduled" (today's value).
+const deadline = vi.hoisted(() => ({ refusedFrom: null as string | null }));
+vi.mock("@/lib/allowedHosts", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/allowedHosts")>();
+  return {
+    ...actual,
+    get UNPINNED_REFUSED_FROM() {
+      return deadline.refusedFrom;
+    },
+  };
+});
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
 import { toast } from "sonner";
 import { IntegrationsSettings } from "../IntegrationsSettings";
-import { unpinnedDeadlineLabel } from "@/lib/allowedHosts";
 
 const apiKey = { kind: ConnectionAuthKind.API_KEY, available: true, unavailableReason: "", fieldLabels: {} };
 const integrations = [{ id: "http", displayName: "HTTP", methods: [apiKey], connectionParams: [], requiresAllowedHosts: true }];
@@ -54,6 +64,7 @@ function renderPage() {
 }
 
 beforeEach(() => {
+  deadline.refusedFrom = null;
   vi.mocked(toast.success).mockReset();
   setTransport(
     mockTransport({
@@ -64,7 +75,7 @@ beforeEach(() => {
 });
 
 describe("IntegrationsSettings, HTTP keys pinned to hosts", () => {
-  it("lists a pinned key's hosts, and marks one without hosts Unpinned with the deadline", async () => {
+  it("lists a pinned key's hosts, and marks one without hosts Unpinned (no date while none is scheduled)", async () => {
     renderPage();
     const pinned = await screen.findByTestId("connection-c-attio");
     expect(within(pinned).getByTestId("connection-hosts-c-attio")).toHaveTextContent("Only sent to api.attio.com, files.attio.com");
@@ -72,8 +83,19 @@ describe("IntegrationsSettings, HTTP keys pinned to hosts", () => {
 
     const legacy = screen.getByTestId("connection-c-legacy");
     expect(within(legacy).getByText("Unpinned")).toBeInTheDocument();
-    expect(legacy).toHaveTextContent(`Unpinned — add allowed hosts by ${unpinnedDeadlineLabel()}`);
-    expect(unpinnedDeadlineLabel()).toBe("20 Jan 2027");
+    expect(legacy).toHaveTextContent(
+      "Unpinned — keys without allowed hosts will stop working in a future release. Use “Duplicate with new hosts”.",
+    );
+    expect(legacy).not.toHaveTextContent("add allowed hosts by");
+  });
+
+  it("dates the Unpinned line once a deadline is set", async () => {
+    deadline.refusedFrom = "2027-01-20T00:00:00Z";
+    renderPage();
+    const legacy = await screen.findByTestId("connection-c-legacy");
+    expect(legacy).toHaveTextContent(
+      "Unpinned — add allowed hosts by 20 Jan 2027, when keys without them stop working. Use “Duplicate with new hosts”.",
+    );
   });
 
   it("never presents a grants-only key as the default: no badge, no default copy, no Make default", async () => {

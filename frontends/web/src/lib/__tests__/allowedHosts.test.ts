@@ -8,7 +8,7 @@
 
 import { describe, expect, it } from 'vitest'
 
-import { MAX_ALLOWED_HOSTS, normalizeHostEntry, splitHostEntries, unpinnedDeadlineLabel } from '../allowedHosts'
+import { MAX_ALLOWED_HOSTS, normalizeHostEntry, splitHostEntries, UNPINNED_REFUSED_FROM, unpinnedDeadlineLabel, unpinnedNotice } from '../allowedHosts'
 
 // Hosts whose names start like a key prefix, or carry a 40+ character label.
 const REAL_HOSTS = [
@@ -125,8 +125,20 @@ describe('helpers', () => {
     expect(splitHostEntries(' a.com, b.com\nc.com;d.com ')).toEqual(['a.com', 'b.com', 'c.com', 'd.com'])
   })
 
-  it('holds the server limit and the deadline', () => {
+  it('holds the server limit', () => {
     expect(MAX_ALLOWED_HOSTS).toBe(20)
-    expect(unpinnedDeadlineLabel()).toBe('20 Jan 2027')
+  })
+
+  it('has no unpinned deadline until one is scheduled', () => {
+    expect(UNPINNED_REFUSED_FROM).toBeNull()
+  })
+
+  it('warns about unpinned keys without a date while none is scheduled', () => {
+    expect(unpinnedNotice(null)).toBe('Unpinned — keys without allowed hosts will stop working in a future release.')
+  })
+
+  it('dates the warning once a deadline is set', () => {
+    expect(unpinnedDeadlineLabel('2027-01-20T00:00:00Z')).toBe('20 Jan 2027')
+    expect(unpinnedNotice('2027-01-20T00:00:00Z')).toBe('Unpinned — add allowed hosts by 20 Jan 2027, when keys without them stop working.')
   })
 })
