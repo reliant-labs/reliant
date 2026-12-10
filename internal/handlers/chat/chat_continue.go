@@ -207,7 +207,7 @@ func (s *Service) ResumePausedForMachine(ctx context.Context, chatID string) (bo
 	// its next turn. Best-effort: without it the agent's next tool call simply
 	// succeeds.
 	hidden := int32(reliantv1.DisplayStyle_DISPLAY_STYLE_HIDDEN)
-	if _, err := s.deps.Repo.SaveMessageToThread(ctx, chatID, root.Thread, int32(reliantv1.MessageRole_MESSAGE_ROLE_SYSTEM),
+	if _, err := s.deps.Writer.SaveMessageToThread(ctx, chatID, root.Thread, int32(reliantv1.MessageRole_MESSAGE_ROLE_SYSTEM),
 		machineBackNote, &workflowID, nil, &hidden); err != nil {
 		logging.WarnContext(ctx, "[ResumePausedForMachine] Could not tell the agent its machine is back", "chatID", chatID, "error", err)
 	}
