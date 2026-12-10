@@ -153,18 +153,17 @@ func (s *service) UpdateFirstPartySources(ctx context.Context, actor Actor, in U
 	}
 	var out FirstPartySources
 	err = s.store.InTx(ctx, func(ctx context.Context) error {
+		fields, err := s.personSetLists(ctx, org, in.ExpectedRevision, row)
+		if err != nil {
+			return err
+		}
 		if !actor.Person() {
-			fields, err := s.personSetLists(ctx, org, in.ExpectedRevision, row)
-			switch {
-			case err != nil:
-				return err
-			case len(fields) > 0 && !in.ConfirmedByPerson:
+			if len(fields) > 0 && !in.ConfirmedByPerson {
 				return &PersonWrittenError{Fields: fields}
 			}
 			// The yes is recorded only where it was needed.
 			row.ConfirmedByPerson = len(fields) > 0
 		}
-		var err error
 		if in.ExpectedRevision == 0 {
 			row.Revision = 1
 			err = s.store.CreateFirstPartySources(ctx, row)
@@ -180,11 +179,13 @@ func (s *service) UpdateFirstPartySources(ctx context.Context, actor Actor, in U
 	return out, err
 }
 
-// personSetLists is the lists next would change that a person set: the
-// stored row is not an agent's and the list is non-empty there. A stale
-// expectedRevision is a conflict first, so an agent is never told about a
-// write it has not read.
+// personSetLists carries forward each unchanged list's ownership for agent
+// saves and returns the non-empty person-owned lists being changed. A stale
+// revision is a conflict before any ownership information is returned.
 func (s *service) personSetLists(ctx context.Context, org string, expectedRevision int32, next *store.GtmFirstPartySource) ([]PositioningField, error) {
+	next.DomainsWrittenBy = next.UpdatedByKind
+	next.ReposWrittenBy = next.UpdatedByKind
+	next.ProductNamesWrittenBy = next.UpdatedByKind
 	cur, err := s.store.GetFirstPartySources(ctx, org)
 	switch {
 	case errors.Is(err, ErrNotFound):
@@ -196,16 +197,27 @@ func (s *service) personSetLists(ctx context.Context, org string, expectedRevisi
 		return nil, err
 	case cur.Revision != expectedRevision:
 		return nil, conflict(org, expectedRevision, cur.Revision)
-	case WrittenBy(cur.UpdatedByKind) == WrittenByAgent:
-		// Anything else is a person's: it fails closed.
-		return nil, nil
 	}
 	var fields []PositioningField
 	for _, l := range []struct {
 		field     PositioningField
 		cur, next []string
-	}{{FieldDomains, cur.Domains, next.Domains}, {FieldRepos, cur.Repos, next.Repos}, {FieldProductNames, cur.ProductNames, next.ProductNames}} {
-		if len(l.cur) > 0 && !slices.Equal(l.cur, l.next) {
+		owner     string
+		nextOwner *string
+	}{
+		{FieldDomains, cur.Domains, next.Domains, cur.DomainsWrittenBy, &next.DomainsWrittenBy},
+		{FieldRepos, cur.Repos, next.Repos, cur.ReposWrittenBy, &next.ReposWrittenBy},
+		{FieldProductNames, cur.ProductNames, next.ProductNames, cur.ProductNamesWrittenBy, &next.ProductNamesWrittenBy},
+	} {
+		owner := l.owner
+		if WrittenBy(owner) != WrittenByAgent {
+			owner = string(WrittenByPerson) // Unknown authorship fails closed.
+		}
+		if slices.Equal(l.cur, l.next) {
+			if WrittenBy(next.UpdatedByKind) == WrittenByAgent {
+				*l.nextOwner = owner
+			}
+		} else if len(l.cur) > 0 && WrittenBy(owner) == WrittenByPerson {
 			fields = append(fields, l.field)
 		}
 	}

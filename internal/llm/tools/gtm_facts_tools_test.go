@@ -587,9 +587,20 @@ func TestSaveGtmFirstPartySources(t *testing.T) {
 		out := decodeGTM(t, runGTM(t, tool, gtmTestChat, `{"expected_revision":3,"repos":["github.com/acme/"]}`))
 		assert.Equal(t, []any{"github.com/acme/"}, out["first_party_sources"].(map[string]any)["repos"], "an empty list a person left needs no yes")
 
+		resp = runGTM(t, tool, gtmTestChat, `{"expected_revision":4,"domains":["acme.io"]}`)
+		assert.True(t, resp.IsError)
+		assert.Contains(t, resp.Content, "A person wrote domains")
+		assert.Equal(t, []string{"acme.dev"}, m.firstParty.Domains, "filling repos did not transfer domain ownership")
+		unattended := automationpolicy.WithExecution(context.Background(), automationpolicy.Execution{Unattended: true})
+		resp, err := tool.Run(rctx.NewToolContext(unattended, gtmTestChat, "thread-1", nil, nil), ToolCall{ID: "call-1", Name: tool.Name(), Input: `{"expected_revision":4,"domains":["acme.io"]}`})
+		require.NoError(t, err)
+		assert.True(t, resp.IsError)
+		assert.Contains(t, resp.Content, "A person wrote domains")
+		assert.Equal(t, []string{"acme.dev"}, m.firstParty.Domains)
+
 		out = decodeGTM(t, runGTM(t, tool, gtmTestChat, `{"expected_revision":4,"domains":["acme.io"],"confirmed_by_person":true}`))
 		assert.Equal(t, []any{"acme.io"}, out["first_party_sources"].(map[string]any)["domains"])
-		assert.False(t, m.firstParty.ConfirmedByPerson, "revision 4 was the agent's: no yes was needed")
+		assert.True(t, m.firstParty.ConfirmedByPerson, "the unchanged person-owned domains still needed a yes")
 	})
 	t.Run("the yes is refused where no person can have said it", func(t *testing.T) {
 		_, err := svc.UpdateFirstPartySources(context.Background(), person, gtm.UpdateFirstPartySourcesInput{ExpectedRevision: 5, Domains: []string{"acme.dev"}})

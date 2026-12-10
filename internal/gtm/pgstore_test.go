@@ -256,6 +256,9 @@ func TestPGStore(t *testing.T) {
 		require.ErrorIs(t, st.CreateFirstPartySources(ctx, row), ErrRevisionConflict, "one row per org")
 		row.Domains = []string{"acme.dev", "acme.io"}
 		row.UpdatedByKind, row.UpdatedChatID, row.ConfirmedByPerson = string(WrittenByAgent), "chat-1", true
+		row.DomainsWrittenBy = string(WrittenByAgent)
+		row.ReposWrittenBy = string(WrittenByPerson)
+		row.ProductNamesWrittenBy = string(WrittenByAgent)
 		require.NoError(t, st.UpdateFirstPartySources(ctx, row, 1))
 		require.ErrorIs(t, st.UpdateFirstPartySources(ctx, row, 1), ErrRevisionConflict)
 		got, err := st.GetFirstPartySources(ctx, orgB)
@@ -263,6 +266,9 @@ func TestPGStore(t *testing.T) {
 		assert.Equal(t, int32(2), got.Revision)
 		assert.Equal(t, []string{"acme.dev", "acme.io"}, got.Domains)
 		assert.Equal(t, []string{"github.com/acme/"}, got.Repos)
+		assert.Equal(t, string(WrittenByAgent), got.DomainsWrittenBy)
+		assert.Equal(t, string(WrittenByPerson), got.ReposWrittenBy)
+		assert.Equal(t, string(WrittenByAgent), got.ProductNamesWrittenBy)
 		assert.Equal(t, string(WrittenByAgent), got.UpdatedByKind, "who wrote it is an update column")
 		assert.Equal(t, "chat-1", got.UpdatedChatID)
 		assert.True(t, got.ConfirmedByPerson)

@@ -269,6 +269,46 @@ func TestCheckClaims_ProductNames(t *testing.T) {
 // An agent sets the first-party sources, and the record says so; a list a
 // person set it changes only with the person's yes, and a person changes or
 // clears anything.
+func TestFirstPartySources_PreserveListOwnership(t *testing.T) {
+	for _, save := range []string{"no-op", "fill repos", "fill product names"} {
+		t.Run(save, func(t *testing.T) {
+			f := newFixture(t)
+			delete(f.store.firstParty, orgA)
+			set, err := f.svc.UpdateFirstPartySources(ctx(), person, UpdateFirstPartySourcesInput{Domains: []string{"acme.dev"}})
+			require.NoError(t, err)
+			in := UpdateFirstPartySourcesInput{ExpectedRevision: set.Revision, Domains: set.Domains}
+			switch save {
+			case "fill repos":
+				in.Repos = []string{"github.com/acme"}
+			case "fill product names":
+				in.ProductNames = []string{"Acme"}
+			}
+			set, err = f.svc.UpdateFirstPartySources(ctx(), agent, in)
+			require.NoError(t, err)
+			assert.Equal(t, string(WrittenByPerson), f.store.firstParty[orgA].DomainsWrittenBy)
+			in.ExpectedRevision = set.Revision
+			in.Domains = []string{"other.dev"}
+			for _, caller := range []Actor{agent, {Kind: agent.Kind, UserID: agent.UserID, OrgID: agent.OrgID}} {
+				_, err = f.svc.UpdateFirstPartySources(ctx(), caller, in)
+				var pw *PersonWrittenError
+				require.ErrorAs(t, err, &pw)
+				assert.Equal(t, []PositioningField{FieldDomains}, pw.Fields)
+			}
+			assert.Equal(t, []string{"acme.dev"}, f.store.firstParty[orgA].Domains)
+			// The newly filled lists are independently agent-owned.
+			in.Domains = set.Domains
+			switch save {
+			case "fill repos":
+				in.Repos = []string{"github.com/acme/other"}
+			case "fill product names":
+				in.ProductNames = []string{"Acme Cloud"}
+			}
+			_, err = f.svc.UpdateFirstPartySources(ctx(), agent, in)
+			require.NoError(t, err)
+		})
+	}
+}
+
 func TestFirstPartySources_Agent(t *testing.T) {
 	f := newFixture(t)
 	delete(f.store.firstParty, orgA)
