@@ -22,7 +22,7 @@ describe("shop pack: GenAIContentService", () => {
   afterAll(() => uninstallOverWire());
 
   it("answers capture off, with no content, over the wire", async () => {
-    const req = { orgId: DEMO_ORG, envId: "production", traceId: "0123456789abcdef0123456789abcdef" };
+    const req = { orgId: DEMO_ORG, envId: "env-prod", traceId: "0123456789abcdef0123456789abcdef" };
     const res = await ow.wire.getGenAIContent(req);
     expect(res).toEqual({ state: "capture-off", items: [], truncated: false });
     expect(res).toEqual(await ow.model.getGenAIContent(req));
