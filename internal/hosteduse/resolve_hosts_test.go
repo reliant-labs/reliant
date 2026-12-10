@@ -28,7 +28,7 @@ func resolveFor(t *testing.T, c *Client, host string) (map[stepsecrets.Ref]steps
 		err error
 	)
 	actionTest(t, "Action", func(ctx context.Context) error {
-		got, err = c.ResolveSecrets(ctx, activity.GetInfo(ctx).WorkflowExecution.ID, "deploy", []stepsecrets.Ref{traderRef}, host)
+		got, err = c.ResolveSecrets(ctx, activity.GetInfo(ctx).WorkflowExecution.ID, "deploy", []stepsecrets.Ref{traderRef}, host, true)
 		return nil
 	})
 	return got, err
@@ -81,4 +81,62 @@ func TestResolveSecretsDecodesAllowedHosts(t *testing.T) {
 	})
 	_, err = resolveFor(t, c, "a.example.com")
 	require.Error(t, err, "an unknown field is still refused")
+}
+
+// The caller states whether it holds the request to the returned hosts: the
+// controller refuses a pinned value to one that does not, so the flag is the
+// caller's to set, not the client's to assume.
+func TestResolveSecretsSendsWhatTheCallerSaysAboutEnforcement(t *testing.T) {
+	for _, enforces := range []bool{true, false} {
+		c, ctl, _ := newController(t, func(_ int, w http.ResponseWriter) { okValues(w) })
+		actionTest(t, "Action", func(ctx context.Context) error {
+			_, err := c.ResolveSecrets(ctx, activity.GetInfo(ctx).WorkflowExecution.ID, "deploy", []stepsecrets.Ref{traderRef}, "api.example.com", enforces)
+			require.NoError(t, err)
+			return nil
+		})
+		require.Len(t, ctl.requests, 1)
+		assert.Equal(t, enforces, ctl.requests[0].EnforcesHosts)
+	}
+}
+
+// A returned allowed_hosts is the pin the worker holds the request to, so it is
+// taken only in the form the controller promises: non-empty, sorted, unique and
+// canonical. Anything else fails the resolution, once, with nothing handed
+// over, rather than reading as "no pin".
+func TestResolveSecretsRefusesAnAllowedHostsListItCannotHold(t *testing.T) {
+	for name, hosts := range map[string]string{
+		"present but empty":  `[]`,
+		"an upper-case host": `["API.example.com"]`,
+		"a trailing dot":     `["api.example.com."]`,
+		"a port":             `["api.example.com:443"]`,
+		"a wildcard":         `["*.example.com"]`,
+		"an IP address":      `["203.0.113.9"]`,
+		"unsorted":           `["b.example.com","a.example.com"]`,
+		"a duplicate":        `["a.example.com","a.example.com"]`,
+		"an empty entry":     `[""]`,
+		"a Unicode host":     `["bücher.example"]`,
+		"a scheme":           `["https://a.example.com"]`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			c, ctl, _ := newController(t, func(_ int, w http.ResponseWriter) {
+				_, _ = w.Write([]byte(`{"values":[{"environment":"trader/staging","name":"TRADER_KEY","value":"stg_live/secret","version":3,"allowed_hosts":` + hosts + `}]}`))
+			})
+			got, err := resolveFor(t, c, "a.example.com")
+			require.ErrorContains(t, err, "response is invalid")
+			assert.Nil(t, got)
+			assert.NotContains(t, err.Error(), "stg_live/secret")
+			assert.Len(t, ctl.requests, 1, "an invalid answer is not retried")
+		})
+	}
+	// null and absent are both "no pin".
+	for name, field := range map[string]string{"absent": ``, "null": `,"allowed_hosts":null`} {
+		t.Run(name, func(t *testing.T) {
+			c, _, _ := newController(t, func(_ int, w http.ResponseWriter) {
+				_, _ = w.Write([]byte(`{"values":[{"environment":"trader/staging","name":"TRADER_KEY","value":"v","version":3` + field + `}]}`))
+			})
+			got, err := resolveFor(t, c, "a.example.com")
+			require.NoError(t, err)
+			assert.Empty(t, got[traderRef].AllowedHosts)
+		})
+	}
 }

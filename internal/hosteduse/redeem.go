@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/hex"
 	"errors"
-	"path"
 	"regexp"
 	"strings"
 	"time"
@@ -73,8 +72,8 @@ func runIdentity(m *Metadata, p *core.RunDefinitionProvenance) bool {
 		}
 		m.RootSource, m.RootRef = RootSourceAccount, p.DraftID
 	case string(workflowref.SourceProject):
-		ref := projectRootRef(p.Path)
-		if ref == "" {
+		ref, ok := workflowref.CleanRepoPath(p.Path)
+		if !ok {
 			return true
 		}
 		m.RootSource, m.RootRef, m.RootPath = RootSourceProject, ref, ref
@@ -100,18 +99,4 @@ var closureDigestForm = regexp.MustCompile(`^wfc1:[0-9a-f]{64}$`)
 
 func validRootRef(s string) bool {
 	return s != "" && len(s) <= maxRootRefLen && !strings.ContainsFunc(s, func(r rune) bool { return r < ' ' || r == 0x7f })
-}
-
-// projectRootRef is a project workflow's path as the controller reads it:
-// cleaned, relative, with no parent step and no backslash. "" for a path that
-// is not.
-func projectRootRef(p string) string {
-	if p == "" || strings.Contains(p, "\\") || !validRootRef(p) {
-		return ""
-	}
-	c := path.Clean(p)
-	if c == "." || c == ".." || strings.HasPrefix(c, "/") || strings.HasPrefix(c, "../") || strings.Contains(c, "/../") || strings.HasSuffix(c, "/..") {
-		return ""
-	}
-	return c
 }

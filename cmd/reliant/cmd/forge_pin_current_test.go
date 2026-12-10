@@ -167,7 +167,13 @@ func TestConnectionClosureDigest(t *testing.T) {
 		"not json":                     {200, `nope`, "not understood"},
 		"unreadable workflow":          {404, ``, "cannot read it"},
 		"not signed in":                {401, ``, "not signed in"},
-		"a server that predates this":  {400, ``, "does not support"},
+		"the server's own refusal":     {400, "invalid request\n", "the server refused the request: invalid request"},
+		"a refusal with no text":       {400, ``, "the server refused the request: no reason was given"},
+		"a refusal that is not a line": {400, "a\x1b[31mb", "the server refused the request: no reason was given"},
+		"a server that predates this":  {405, ``, "does not support"},
+		"a digest cut short":           {200, `{"definition_digest":"` + closuredigest.Prefix + `abc"}`, "not one this CLI knows"},
+		"an upper-case digest":         {200, `{"definition_digest":"` + closuredigest.Prefix + strings.Repeat("AB", 32) + `"}`, "not one this CLI knows"},
+		"a digest with trailing text":  {200, `{"definition_digest":"` + pinnedDigest + `x"}`, "not one this CLI knows"},
 		"a server that cannot compute": {503, ``, "try again"},
 	} {
 		t.Run(name, func(t *testing.T) {

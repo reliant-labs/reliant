@@ -278,6 +278,17 @@ func (i *AuthInterceptor) authenticateCredential(ctx context.Context, procedure,
 // a `token` query parameter for clients that cannot set headers — a <video>
 // element, like the terminal WebSocket.
 func (i *AuthInterceptor) AuthenticateHTTP(r *http.Request) (string, error) {
+	_, userID, err := i.AuthenticateHTTPContext(r)
+	return userID, err
+}
+
+// AuthenticateHTTPContext is AuthenticateHTTP that also returns the context the
+// credential was bound to: the caller's identity, the kind of credential, and
+// the org a credential is bound to. A route that decides what the caller may
+// read must make that decision, and every read it makes for it, on this
+// context: the request's own carries none of it, so a credential bound to one
+// org would otherwise reach another's.
+func (i *AuthInterceptor) AuthenticateHTTPContext(r *http.Request) (context.Context, string, error) {
 	procedure := "http:" + r.URL.Path
 	var ctx context.Context
 	var err error
@@ -288,13 +299,13 @@ func (i *AuthInterceptor) AuthenticateHTTP(r *http.Request) (string, error) {
 		ctx, _, err = i.authenticateRequest(r.Context(), procedure, r.Header)
 	}
 	if err != nil {
-		return "", err
+		return nil, "", err
 	}
 	userID, ok := auth.GetUserIDFromContext(ctx)
 	if !ok || userID == "" {
-		return "", fmt.Errorf("no authenticated user")
+		return nil, "", fmt.Errorf("no authenticated user")
 	}
-	return userID, nil
+	return ctx, userID, nil
 }
 
 // trackSession handles analytics session tracking for authenticated users

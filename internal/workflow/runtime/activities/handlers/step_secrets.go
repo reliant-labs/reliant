@@ -33,9 +33,10 @@ import (
 //
 // host is the one host the step will send the values to ("" when it is not
 // known); each secret comes back with the hosts its access entry lets it reach,
-// when the entry pins any.
+// when the entry pins any. enforcesHosts is true for a caller that holds the
+// request to them: the secret header credential below does, so it says so.
 type SecretResolver interface {
-	ResolveSecrets(ctx context.Context, runID, nodeID string, refs []stepsecrets.Ref, host string) (map[stepsecrets.Ref]stepsecrets.Secret, error)
+	ResolveSecrets(ctx context.Context, runID, nodeID string, refs []stepsecrets.Ref, host string, enforcesHosts bool) (map[stepsecrets.Ref]stepsecrets.Secret, error)
 }
 
 // StepSecretRef is one declared secret a step resolves: its name and the
@@ -71,7 +72,7 @@ func resolveStepSecrets(ctx context.Context, resolver SecretResolver, runID, nod
 		refs = append(refs, ref)
 		byName[w.Name] = ref
 	}
-	got, err := resolver.ResolveSecrets(ctx, runID, nodeID, refs, host)
+	got, err := resolver.ResolveSecrets(ctx, runID, nodeID, refs, host, true)
 	if err != nil {
 		return nil, err
 	}
@@ -288,9 +289,16 @@ func newSecretHeaderCredential(slots []secretHeader, secrets map[string]stepsecr
 			return nil, fmt.Errorf("secret %s cannot be sent in header %s: it holds a line break or a control character", h.secret, h.name)
 		}
 		values[h.secret] = sec.Value
-		if len(sec.AllowedHosts) == 0 {
+		if sec.AllowedHosts == nil {
 			c.unpinned = true
 		} else {
+			// A pin that is present is the whole rule for the secret. An empty
+			// one would read as no rule, and one that is not in the canonical
+			// form could not be matched the way its author meant: neither is
+			// guessed at, the step fails before anything is sent.
+			if norm, err := hostlist.Normalize(sec.AllowedHosts); err != nil || len(norm) == 0 || !slices.Equal(norm, sec.AllowedHosts) {
+				return nil, fmt.Errorf("secret %s was returned with hosts that are not a usable list", h.secret)
+			}
 			if !c.pinned {
 				c.hosts, c.pinned = slices.Clone(sec.AllowedHosts), true
 			} else {

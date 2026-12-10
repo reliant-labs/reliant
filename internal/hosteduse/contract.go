@@ -30,8 +30,11 @@ type Service interface {
 	// ResolveSecrets resolves the declared secrets a step needs. host is the one
 	// host the step will send them to, as the step names it; "" when it is not
 	// known. Each secret comes back with the hosts its access entry lets it
-	// reach, when the entry pins any.
-	ResolveSecrets(ctx context.Context, runID, nodeID string, refs []stepsecrets.Ref, host string) (map[stepsecrets.Ref]stepsecrets.Secret, error)
+	// reach, when the entry pins any. enforcesHosts says the caller holds each
+	// value to the hosts it comes back with: the controller refuses to hand a
+	// value over whose entry pins hosts to a caller that does not, so a caller
+	// states it, and says true only for a request it really holds to them.
+	ResolveSecrets(ctx context.Context, runID, nodeID string, refs []stepsecrets.Ref, host string, enforcesHosts bool) (map[stepsecrets.Ref]stepsecrets.Secret, error)
 }
 
 // Store persists ticket authority derived from active runs and atomically

@@ -74,7 +74,7 @@ func resolveInActivity(t *testing.T, c *Client, name string, refs []stepsecrets.
 		err error
 	)
 	actionTest(t, name, func(ctx context.Context) error {
-		got, err = c.ResolveSecrets(ctx, activity.GetInfo(ctx).WorkflowExecution.ID, "deploy", refs, "")
+		got, err = c.ResolveSecrets(ctx, activity.GetInfo(ctx).WorkflowExecution.ID, "deploy", refs, "", true)
 		return nil
 	})
 	return got, err
@@ -113,7 +113,7 @@ func TestResolveSecretsReturnsValuesForARedeemedTicketBoundToTheRefs(t *testing.
 func TestResolveSecretsRefusesActivitiesThatMayNotResolve(t *testing.T) {
 	c, ctl, store := newController(t, func(_ int, w http.ResponseWriter) { okValues(w) })
 
-	_, err := c.ResolveSecrets(context.Background(), "forged", "deploy", []stepsecrets.Ref{traderRef}, "")
+	_, err := c.ResolveSecrets(context.Background(), "forged", "deploy", []stepsecrets.Ref{traderRef}, "", true)
 	require.Error(t, err, "not an activity")
 
 	_, err = resolveInActivity(t, c, "ExecuteTools", []stepsecrets.Ref{traderRef})
@@ -125,7 +125,7 @@ func TestResolveSecretsRefusesActivitiesThatMayNotResolve(t *testing.T) {
 
 	var foreign error
 	actionTest(t, "Action", func(ctx context.Context) error {
-		_, foreign = c.ResolveSecrets(ctx, "foreign-run", "deploy", []stepsecrets.Ref{traderRef}, "")
+		_, foreign = c.ResolveSecrets(ctx, "foreign-run", "deploy", []stepsecrets.Ref{traderRef}, "", true)
 		return nil
 	})
 	require.Error(t, foreign, "another run's id")

@@ -355,7 +355,7 @@ func NewHTTPRoutes(d HTTPRoutesDeps) (*grpcserver.APIHTTPRoutes, error) {
 		AuthorizationServer:   d.Settings.AuthorizationServer,
 		ControlPlaneURL:       cp.URL,
 		HostedHTTPRedeem:      grpcserver.NewHostedHTTPRedeemHandler(store.NewHostedHttpActionTicketExtStore(d.DB.ORM()), cp.InternalServiceSecret),
-		WorkflowClosureDigest: grpcserver.NewWorkflowClosureDigestHandler(closureDigestStore{Repo: d.DB, projects: store.NewProjectExtStore(d.DB.ORM())}, d.Auth.AuthenticateHTTP),
+		WorkflowClosureDigest: grpcserver.NewWorkflowClosureDigestHandler(closureDigestStore{Repo: d.DB, projects: store.NewProjectExtStore(d.DB.ORM())}, d.Auth.AuthenticateHTTPContext),
 		OrgKeyUsage:           grpcserver.NewOrgKeyUsageHandler(store.NewLlmOrgUsageDailyExtStore(d.DB.ORM()), cp.InternalServiceSecret),
 		EnsureProjectForApp:   grpcserver.NewEnsureProjectForAppHandler(store.NewProjectAppEnsureExtStore(d.DB.ORM()), httpRoutesMembership(d.Membership), cp.InternalServiceSecret),
 	})

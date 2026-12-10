@@ -6,7 +6,6 @@ import (
 	"errors"
 	"io"
 	"net/http"
-	"strings"
 
 	"github.com/reliant-labs/reliant/internal/authz"
 	"github.com/reliant-labs/reliant/internal/db"
@@ -52,16 +51,23 @@ type closureDigestResponse struct {
 // caller can read, computed by the rules a run's root load uses
 // (closuredigest.StoreSource over the catalog a run starting now would pin).
 //
-// It is read-only and discloses nothing but a hash: a workflow the caller may
-// not read, or that does not exist, is the same 404. It is not limited to a
-// person: the CLI login that asks it is an access token, which only an org
-// administrator's own allow (a control-plane decision) can turn into access,
-// and a hash of a definition grants nothing by itself.
+// authenticate returns the context the credential was bound to as well as the
+// caller's id (UserAuth.AuthenticateHTTPContext), and every access decision and
+// store read below runs on it: the request's own context knows nothing of the
+// org a credential is bound to, so a credential of one org would reach the
+// caller's workflows and projects of another.
+//
+// It discloses nothing but a hash and the reason there is none: a workflow the
+// caller may not read, or that does not exist, is the same 404. It is not
+// limited to a person: the CLI login that asks it is an access token, and a
+// hash of a definition grants nothing by itself. It writes one row at most:
+// the catalog snapshot a digest is read from is stored as a run's is, and
+// identical catalogs share one.
 //
 // A run on a particular machine resolves its project workflows against that
 // machine's catalog, not the union read here: when the two differ the run's
 // digest differs, the entry does not match, and the author pins again.
-func NewWorkflowClosureDigestHandler(store ClosureDigestStore, authenticate func(*http.Request) (string, error)) http.Handler {
+func NewWorkflowClosureDigestHandler(store ClosureDigestStore, authenticate func(*http.Request) (context.Context, string, error)) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		if r.Method != http.MethodPost {
@@ -73,8 +79,8 @@ func NewWorkflowClosureDigestHandler(store ClosureDigestStore, authenticate func
 			http.Error(w, "unavailable", http.StatusServiceUnavailable)
 			return
 		}
-		userID, err := authenticate(r)
-		if err != nil || userID == "" {
+		ctx, userID, err := authenticate(r)
+		if err != nil || ctx == nil || userID == "" {
 			http.Error(w, "unauthorized", http.StatusUnauthorized)
 			return
 		}
@@ -86,7 +92,7 @@ func NewWorkflowClosureDigestHandler(store ClosureDigestStore, authenticate func
 			http.Error(w, "invalid request", http.StatusBadRequest)
 			return
 		}
-		out, status := closureDigestOf(r.Context(), store, userID, req)
+		out, status := closureDigestOf(ctx, store, userID, req)
 		if status != http.StatusOK {
 			http.Error(w, http.StatusText(status), status)
 			return
@@ -113,7 +119,7 @@ func closureDigestOf(ctx context.Context, store ClosureDigestStore, userID strin
 		if req.ProjectID == "" || req.Path == "" || req.WorkflowID != "" {
 			return closureDigestResponse{}, http.StatusBadRequest
 		}
-		rel, ok := cleanRepoPath(req.Path)
+		rel, ok := workflowref.CleanRepoPath(req.Path)
 		if !ok {
 			return closureDigestResponse{}, http.StatusBadRequest
 		}
@@ -185,19 +191,4 @@ func closureDigestOf(ctx context.Context, store ClosureDigestStore, userID strin
 func readFailed(ctx context.Context, err error) int {
 	logging.WarnContext(ctx, "could not compute a workflow closure digest", "error", err)
 	return http.StatusServiceUnavailable
-}
-
-// cleanRepoPath is a repo-relative path as the control plane stores it: no
-// leading slash, no parent step, no backslash.
-func cleanRepoPath(p string) (string, bool) {
-	if p == "" || strings.Contains(p, "\\") || strings.HasPrefix(p, "/") {
-		return "", false
-	}
-	for _, part := range strings.Split(p, "/") {
-		if part == ".." {
-			return "", false
-		}
-	}
-	c := strings.TrimPrefix(strings.ReplaceAll(p, "//", "/"), "./")
-	return c, c != "" && c != "."
 }

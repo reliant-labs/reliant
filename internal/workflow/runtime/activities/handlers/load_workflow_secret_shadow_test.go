@@ -140,7 +140,7 @@ func TestSecretsAreRefusedToAProjectWorkflowShadowingAnAccountWorkflow(t *testin
 		var suite temporaltest.WorkflowTestSuite
 		env := suite.NewTestActivityEnvironment()
 		env.RegisterActivityWithOptions(func(ctx context.Context) error {
-			got, err := resolver.ResolveSecrets(ctx, activity.GetInfo(ctx).WorkflowExecution.ID, "call", []stepsecrets.Ref{ref}, "")
+			got, err := resolver.ResolveSecrets(ctx, activity.GetInfo(ctx).WorkflowExecution.ID, "call", []stepsecrets.Ref{ref}, "", true)
 			value, rerr = got[ref].Value, err
 			return nil
 		}, activity.RegisterOptions{Name: "Action"})

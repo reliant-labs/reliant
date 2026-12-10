@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -228,7 +229,11 @@ func (c *connection) closureDigest(ctx context.Context, req pinCurrentRequest) (
 		return "", fmt.Errorf("not signed in to %s: run 'reliant auth login'", c.describeServer())
 	case http.StatusNotFound:
 		return "", errors.New("no such workflow or project, or you cannot read it")
-	case http.StatusBadRequest, http.StatusMethodNotAllowed:
+	case http.StatusBadRequest:
+		// The server says what is wrong with the ask (a missing flag's field,
+		// a path it will not take): that, not a guess about its version.
+		return "", fmt.Errorf("the server refused the request: %s", serverMessage(raw))
+	case http.StatusMethodNotAllowed, http.StatusNotImplemented:
 		return "", errors.New("this server does not support pinning to the current version: update the server, or pass --digest")
 	default:
 		return "", fmt.Errorf("the server could not compute the digest (%s): try again", resp.Status)
@@ -243,10 +248,32 @@ func (c *connection) closureDigest(ctx context.Context, req pinCurrentRequest) (
 	if out.Digest == "" {
 		return "", fmt.Errorf("this workflow has no digest to pin: %s", digestReasonText(out.Reason))
 	}
-	if !strings.HasPrefix(out.Digest, closuredigest.Prefix) {
+	if !closureDigestForm.MatchString(out.Digest) {
 		return "", errors.New("the server's digest is not one this CLI knows")
 	}
 	return out.Digest, nil
+}
+
+// closureDigestForm is the whole of a digest: forge and the control plane refuse
+// anything else, so a prefix alone is not enough to hand on.
+var closureDigestForm = regexp.MustCompile(`^` + regexp.QuoteMeta(closuredigest.Prefix) + `[0-9a-f]{64}$`)
+
+// serverMessage is the one printable line of an error body, bounded, or a
+// generic one when there is none worth showing.
+func serverMessage(raw []byte) string {
+	text := strings.TrimSpace(string(raw))
+	if len(text) > 200 {
+		text = text[:200]
+	}
+	for _, r := range text {
+		if r < 0x20 || r == 0x7f {
+			return "no reason was given"
+		}
+	}
+	if text == "" {
+		return "no reason was given"
+	}
+	return text
 }
 
 // digestReasonText says what a closuredigest reason means to the person who

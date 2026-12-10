@@ -52,12 +52,13 @@ type fakeResolveCall struct {
 	runID, nodeID string
 	refs          []stepsecrets.Ref
 	host          string
+	enforcesHosts bool
 }
 
-func (f *fakeResolver) ResolveSecrets(_ context.Context, runID, nodeID string, refs []stepsecrets.Ref, host string) (map[stepsecrets.Ref]stepsecrets.Secret, error) {
+func (f *fakeResolver) ResolveSecrets(_ context.Context, runID, nodeID string, refs []stepsecrets.Ref, host string, enforcesHosts bool) (map[stepsecrets.Ref]stepsecrets.Secret, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.calls = append(f.calls, fakeResolveCall{runID, nodeID, refs, host})
+	f.calls = append(f.calls, fakeResolveCall{runID, nodeID, refs, host, enforcesHosts})
 	if f.err != nil {
 		return nil, f.err
 	}
@@ -225,7 +226,7 @@ func TestSecretHeaderReachesTheRequestAndNothingTheStepRecords(t *testing.T) {
 	assert.NotContains(t, gotQuery, stagingKey)
 
 	require.Len(t, resolver.calls, 1)
-	assert.Equal(t, fakeResolveCall{"run-1", "call", []stepsecrets.Ref{{Environment: "trader/staging", Name: "TRADER_KEY"}}, "127.0.0.1"}, resolver.calls[0])
+	assert.Equal(t, fakeResolveCall{"run-1", "call", []stepsecrets.Ref{{Environment: "trader/staging", Name: "TRADER_KEY"}}, "127.0.0.1", true}, resolver.calls[0])
 
 	input, err := json.Marshal(in)
 	require.NoError(t, err)

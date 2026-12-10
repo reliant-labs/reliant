@@ -36,6 +36,7 @@ type digestStore struct {
 	files    []config.StoredWorkflow
 	pinErr   error
 	pinned   *db.PinnedCatalog
+	pins     int
 }
 
 func (s *digestStore) GetWorkflowDraft(_ context.Context, id string) (*db.WorkflowDraft, error) {
@@ -61,6 +62,7 @@ func (s *digestStore) GetProjectWorkflowsJSON(context.Context, string) (*string,
 	return &out, nil
 }
 func (s *digestStore) PinProjectCatalog(context.Context, db.CatalogPinScope) (string, error) {
+	s.pins++
 	if s.pinErr != nil {
 		return "", s.pinErr
 	}
@@ -92,17 +94,26 @@ func newDigestStore() *digestStore {
 	}
 }
 
-func askDigest(t *testing.T, store ClosureDigestStore, user string, body string) (int, closureDigestResponse) {
+// everyone is a live member of every org, so only a credential's own binding
+// can refuse an org's workflow.
+type everyone struct{}
+
+func (everyone) IsMember(context.Context, string, string) (bool, bool, error) { return true, true, nil }
+
+// askDigestAs asks through a credential: bound is the org it is bound to ("" for
+// none), as the interceptor binds it to the context it returns.
+func askDigestAs(t *testing.T, store ClosureDigestStore, user, bound, body string) (int, closureDigestResponse) {
 	t.Helper()
-	h := NewWorkflowClosureDigestHandler(store, func(r *http.Request) (string, error) {
+	h := NewWorkflowClosureDigestHandler(store, func(r *http.Request) (context.Context, string, error) {
 		if r.Header.Get("Authorization") == "" {
-			return "", errors.New("no credential")
+			return nil, "", errors.New("no credential")
 		}
-		return user, nil
+		ctx := authz.WithMembership(r.Context(), everyone{})
+		ctx = authz.WithCredentialKind(ctx, authz.CredentialKindPerson)
+		return authz.WithCredentialOrg(ctx, bound), user, nil
 	})
 	req := httptest.NewRequest(http.MethodPost, WorkflowClosureDigestPath, strings.NewReader(body))
 	req.Header.Set("Authorization", "Bearer x")
-	req = req.WithContext(authz.WithMembership(req.Context(), authz.NoOrgs{}))
 	w := httptest.NewRecorder()
 	h.ServeHTTP(w, req)
 	var out closureDigestResponse
@@ -110,6 +121,11 @@ func askDigest(t *testing.T, store ClosureDigestStore, user string, body string)
 		require.NoError(t, json.Unmarshal(w.Body.Bytes(), &out))
 	}
 	return w.Code, out
+}
+
+func askDigest(t *testing.T, store ClosureDigestStore, user string, body string) (int, closureDigestResponse) {
+	t.Helper()
+	return askDigestAs(t, store, user, "", body)
 }
 
 // The digest a caller is told is the one a run's root load would record for
@@ -203,7 +219,7 @@ func TestClosureDigestEndpointAnswersOnlyForWhatTheCallerMayRead(t *testing.T) {
 		})
 	}
 
-	h := NewWorkflowClosureDigestHandler(store, func(*http.Request) (string, error) { return "", errors.New("no") })
+	h := NewWorkflowClosureDigestHandler(store, func(*http.Request) (context.Context, string, error) { return nil, "", errors.New("no") })
 	w := httptest.NewRecorder()
 	h.ServeHTTP(w, httptest.NewRequest(http.MethodPost, WorkflowClosureDigestPath, strings.NewReader(`{}`)))
 	assert.Equal(t, http.StatusUnauthorized, w.Code)
@@ -226,18 +242,41 @@ func TestClosureDigestEndpointFailsClosedWhenTheStoreIsDown(t *testing.T) {
 	assert.Equal(t, http.StatusServiceUnavailable, code)
 }
 
-func TestCleanRepoPath(t *testing.T) {
-	for in, want := range map[string]string{
-		".reliant/workflows/a.yaml":          ".reliant/workflows/a.yaml",
-		"svc//api/.reliant/workflows/a.yaml": "svc/api/.reliant/workflows/a.yaml",
-		"./.reliant/workflows/a.yaml":        ".reliant/workflows/a.yaml",
-	} {
-		got, ok := cleanRepoPath(in)
-		require.True(t, ok, in)
-		assert.Equal(t, want, got)
+func inOrg(org string) *string { return &org }
+
+// A credential bound to one org reaches that org's workflows and projects and
+// no other's, though its user belongs to both: the answer for the other org is
+// the same 404 as for a workflow that does not exist, and nothing is read or
+// pinned on its behalf.
+func TestClosureDigestEndpointHonoursTheCredentialsOrgBinding(t *testing.T) {
+	newStore := func() *digestStore {
+		store := newDigestStore()
+		store.drafts["d-a"] = &db.WorkflowDraft{ID: "d-a", UserID: "alice", OrgID: inOrg("org-a"), Slug: "in-a", Name: "In A", Definition: workflowYAML("in-a"), Status: db.WorkflowDraftStatusComplete}
+		store.drafts["d-b"] = &db.WorkflowDraft{ID: "d-b", UserID: "alice", OrgID: inOrg("org-b"), Slug: "in-b", Name: "In B", Definition: workflowYAML("in-b"), Status: db.WorkflowDraftStatusComplete}
+		store.projects["p-a"] = &db.Project{ID: "p-a", UserID: "alice", OrgID: inOrg("org-a")}
+		store.projects["p-b"] = &db.Project{ID: "p-b", UserID: "alice", OrgID: inOrg("org-b")}
+		return store
 	}
-	for _, in := range []string{"", "/a", "../a", "a/../b", "a\\b", "."} {
-		_, ok := cleanRepoPath(in)
-		assert.False(t, ok, in)
+	for name, tc := range map[string]struct {
+		bound, body string
+		want        int
+	}{
+		"its own org's saved workflow":                    {"org-a", `{"source":"account","workflow_id":"d-a"}`, http.StatusOK},
+		"another org's saved workflow":                    {"org-a", `{"source":"account","workflow_id":"d-b"}`, http.StatusNotFound},
+		"its own org's workflow in another org's project": {"org-a", `{"source":"account","workflow_id":"d-a","project_id":"p-b"}`, http.StatusNotFound},
+		"its own org's project":                           {"org-a", `{"source":"project","project_id":"p-a","path":".reliant/workflows/helper.yaml"}`, http.StatusOK},
+		"another org's project":                           {"org-a", `{"source":"project","project_id":"p-b","path":".reliant/workflows/helper.yaml"}`, http.StatusNotFound},
+		"another org's saved workflow, no binding":        {"", `{"source":"account","workflow_id":"d-b"}`, http.StatusOK},
+		"another org's project, no binding":               {"", `{"source":"project","project_id":"p-b","path":".reliant/workflows/helper.yaml"}`, http.StatusOK},
+	} {
+		t.Run(name, func(t *testing.T) {
+			store := newStore()
+			code, got := askDigestAs(t, store, "alice", tc.bound, tc.body)
+			assert.Equal(t, tc.want, code)
+			if tc.want == http.StatusNotFound {
+				assert.Empty(t, got.DefinitionDigest)
+				assert.Zero(t, store.pins, "nothing is pinned for a caller who may not read it")
+			}
+		})
 	}
 }

@@ -18,7 +18,7 @@ import (
 )
 
 // forge:section MockService
-// forge:hash=8a9378b65a9131603d90bcaaa5a04772afb5ce63dd7acab9739495d8f6738d80
+// forge:hash=9e5fd817793c231205b6ad630610808fc436dac8ad43bf0a90f58111c9cb8b96
 
 // MockService is a test mock for the Service interface.
 //
@@ -31,7 +31,7 @@ type MockService struct {
 	contractkit.Recorder
 	IssueFunc          func(context.Context, string, string, string, hostedhttp.Request) (string, error)
 	ExecuteActionFunc  func(context.Context, string, string, string, hostedhttp.Request) (*hostedhttp.Result, error)
-	ResolveSecretsFunc func(context.Context, string, string, []stepsecrets.Ref, string) (map[stepsecrets.Ref]stepsecrets.Secret, error)
+	ResolveSecretsFunc func(context.Context, string, string, []stepsecrets.Ref, string, bool) (map[stepsecrets.Ref]stepsecrets.Secret, error)
 }
 
 // Issue records the call and delegates to IssueFunc when set.
@@ -53,10 +53,10 @@ func (m *MockService) ExecuteAction(ctx context.Context, runID string, nodeID st
 }
 
 // ResolveSecrets records the call and delegates to ResolveSecretsFunc when set.
-func (m *MockService) ResolveSecrets(ctx context.Context, runID string, nodeID string, refs []stepsecrets.Ref, host string) (map[stepsecrets.Ref]stepsecrets.Secret, error) {
-	m.Recorder.Record("ResolveSecrets", ctx, runID, nodeID, refs, host)
+func (m *MockService) ResolveSecrets(ctx context.Context, runID string, nodeID string, refs []stepsecrets.Ref, host string, enforcesHosts bool) (map[stepsecrets.Ref]stepsecrets.Secret, error) {
+	m.Recorder.Record("ResolveSecrets", ctx, runID, nodeID, refs, host, enforcesHosts)
 	if m.ResolveSecretsFunc != nil {
-		return m.ResolveSecretsFunc(ctx, runID, nodeID, refs, host)
+		return m.ResolveSecretsFunc(ctx, runID, nodeID, refs, host, enforcesHosts)
 	}
 	return nil, contractkit.MockNotSet("MockService", "ResolveSecrets")
 }
@@ -116,11 +116,12 @@ func (m *MockService) ExecuteActionCalls() []MockServiceExecuteActionCall {
 // MockServiceResolveSecretsCall is one recorded call of MockService.ResolveSecrets, one
 // field per parameter.
 type MockServiceResolveSecretsCall struct {
-	Ctx    context.Context
-	RunID  string
-	NodeID string
-	Refs   []stepsecrets.Ref
-	Host   string
+	Ctx           context.Context
+	RunID         string
+	NodeID        string
+	Refs          []stepsecrets.Ref
+	Host          string
+	EnforcesHosts bool
 }
 
 // ResolveSecretsCalls returns every recorded ResolveSecrets call, oldest first, with
@@ -134,6 +135,7 @@ func (m *MockService) ResolveSecretsCalls() []MockServiceResolveSecretsCall {
 		r.NodeID, _ = c.Args[2].(string)
 		r.Refs, _ = c.Args[3].([]stepsecrets.Ref)
 		r.Host, _ = c.Args[4].(string)
+		r.EnforcesHosts, _ = c.Args[5].(bool)
 		out = append(out, r)
 	}
 	return out

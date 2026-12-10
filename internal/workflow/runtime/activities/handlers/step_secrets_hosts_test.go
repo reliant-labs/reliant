@@ -16,6 +16,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/reliant-labs/reliant/internal/connections/hostlist"
 	"github.com/reliant-labs/reliant/internal/integrations/catalog"
 	"github.com/reliant-labs/reliant/internal/integrations/httpaction"
 	"github.com/reliant-labs/reliant/internal/integrations/manifest"
@@ -181,7 +182,7 @@ func (s *seen) add(r *http.Request) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.hits = append(s.hits, r.Host+r.URL.Path)
-	s.keys = append(s.keys, r.Header.Get("Authorization")+r.Header.Get("X-Api-Key"))
+	s.keys = append(s.keys, r.Header.Get("Authorization")+r.Header.Get("X-Api-Key")+r.Header.Get("X-Key")+r.Header.Get("X-Trader-Auth"))
 }
 
 func (s *seen) paths() []string {
@@ -400,4 +401,130 @@ func TestStepTargetHost(t *testing.T) {
 	} {
 		assert.Equal(t, tc.want, stepTargetHost(web.Manifest, map[string]any{"url": tc.url}), tc.url)
 	}
+}
+
+// A pin the worker is handed must be one it can hold a request to. An empty
+// list, or one that changes when normalized, fails the step before anything is
+// sent, and is never read as "no pin"; an absent list is the unpinned case.
+func TestSecretHeaderCredentialRefusesAPinItCannotHold(t *testing.T) {
+	for name, hosts := range map[string][]string{
+		"present but empty": {},
+		"upper case":        {"API.example.com"},
+		"trailing dot":      {"api.example.com."},
+		"a port":            {"api.example.com:443"},
+		"an IP address":     {"203.0.113.9"},
+		"unsorted":          {"b.example.com", "a.example.com"},
+		"duplicated":        {"a.example.com", "a.example.com"},
+		"a wildcard":        {"*.example.com"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			c, err := newSecretHeaderCredential(slotsFor(), map[string]stepsecrets.Secret{"TRADER_KEY": {Value: hostKey, AllowedHosts: hosts}})
+			require.ErrorContains(t, err, "not a usable list")
+			assert.Nil(t, c)
+			assert.NotContains(t, err.Error(), hostKey)
+		})
+	}
+	c, err := newSecretHeaderCredential(slotsFor(), map[string]stepsecrets.Secret{"TRADER_KEY": {Value: hostKey}})
+	require.NoError(t, err)
+	assert.False(t, c.HostListBound(), "no list is the unpinned case")
+}
+
+// pinnedConnection is a saved connection pinned to a host list, as a
+// host-pinned API key is: a credential with its own host policy, held to its
+// list on Apply and on every hop. It is also the CredentialSource that hands
+// itself to the step.
+type pinnedConnection struct {
+	staticCred
+	list []string
+}
+
+func (c pinnedConnection) Apply(r *http.Request) error {
+	if !hostlist.MatchesRequest(c.list, r) {
+		return fmt.Errorf("the connection is not sent to %q", r.URL.Hostname())
+	}
+	return c.staticCred.Apply(r)
+}
+
+func (c pinnedConnection) AllowsURL(u *url.URL) error {
+	if !hostlist.Matches(c.list, u) {
+		return fmt.Errorf("the connection is not sent to %q", u.Hostname())
+	}
+	return nil
+}
+
+func (c pinnedConnection) HostListBound() bool { return true }
+
+func (c pinnedConnection) Credential(context.Context, httpaction.CredentialRequest) (httpaction.Credential, error) {
+	return c, nil
+}
+
+// A generic HTTP step with both a pinned connection and a pinned secret header
+// is held to both: the request goes only where both lists allow, a request or
+// redirect to a host only one of them lists is refused, and with an unpinned
+// connection the call keeps its start-host pin. Neither list widens the other.
+func TestConnectionAndPinnedSecretHeaderAreBothHeldToTheirHosts(t *testing.T) {
+	run := func(t *testing.T, conn httpaction.CredentialSource, secretHosts []string, target, redirectTo string) (failure string, rec *seen) {
+		t.Helper()
+		rec = &seen{}
+		srv := netguardtest.NewTLSServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			rec.add(r)
+			if redirectTo != "" && r.URL.Path == "/redirect" {
+				w.Header().Set("Location", redirectTo)
+				w.WriteHeader(http.StatusFound)
+				return
+			}
+			_, _ = w.Write([]byte(`{"ok":true}`))
+		}))
+		runner := httpaction.NewRunner(netguardtest.Guard()).WithTransport(toServer(srv))
+		a := NewActionActivityWith(catalog.MustBuiltin(), runner, conn).WithSecretResolver(pinnedResolver(secretHosts...))
+		out, _, _ := runSecretAction(t, a, httpAction(t, map[string]any{
+			"url": target, "connection": "conn", "headers": map[string]any{"X-Trader-Auth": stepsecrets.Marker("TRADER_KEY")},
+		}))
+		if out.GetIsError() {
+			failure = out.GetContent()
+			assert.NotContains(t, outputText(t, out), stagingKey)
+			assert.NotContains(t, failure, "conn-secret-7")
+		}
+		return failure, rec
+	}
+	base := staticCred{id: "conn", secret: "conn-secret-7"}
+	pinned := pinnedConnection{base, []string{"api.example.com", "eu.example.com"}}
+
+	t.Run("a host both allow is sent to, with both credentials", func(t *testing.T) {
+		failure, rec := run(t, pinned, []string{"api.example.com", "us.example.com"}, "https://api.example.com/v1", "")
+		require.Empty(t, failure)
+		assert.Equal(t, []string{"api.example.com/v1"}, rec.paths())
+		assert.Equal(t, []string{"conn-secret-7" + stagingKey}, rec.keys, "the connection's X-Key and the step's X-Trader-Auth both arrived")
+	})
+	t.Run("a host only the connection allows is refused", func(t *testing.T) {
+		failure, rec := run(t, pinned, []string{"api.example.com"}, "https://eu.example.com/v1", "")
+		assert.Contains(t, failure, "eu.example.com")
+		assert.Empty(t, rec.paths())
+	})
+	t.Run("a host only the secret allows is refused", func(t *testing.T) {
+		failure, rec := run(t, pinned, []string{"api.example.com", "us.example.com"}, "https://us.example.com/v1", "")
+		assert.Contains(t, failure, "us.example.com")
+		assert.Empty(t, rec.paths())
+	})
+	t.Run("a redirect to a host only one of them allows is not followed", func(t *testing.T) {
+		failure, rec := run(t, pinned, []string{"api.example.com", "us.example.com"}, "https://api.example.com/redirect", "https://eu.example.com/target")
+		assert.Contains(t, failure, "redirect refused")
+		assert.Equal(t, []string{"api.example.com/redirect"}, rec.paths())
+	})
+	t.Run("a redirect between hosts both allow still stops at the start host", func(t *testing.T) {
+		// A connection and a step credential stacked keep the start-host pin on
+		// top of both lists: the lists never widen where the call may go.
+		failure, rec := run(t, pinned, []string{"api.example.com", "eu.example.com"}, "https://api.example.com/redirect", "https://eu.example.com/target")
+		assert.Contains(t, failure, "a credential is never sent to a second host")
+		assert.Equal(t, []string{"api.example.com/redirect"}, rec.paths())
+	})
+	t.Run("with an unpinned connection the start-host pin is kept", func(t *testing.T) {
+		failure, rec := run(t, base, []string{"api.example.com", "eu.example.com"}, "https://api.example.com/redirect", "https://eu.example.com/target")
+		assert.Contains(t, failure, "a credential is never sent to a second host")
+		assert.Equal(t, []string{"api.example.com/redirect"}, rec.paths())
+
+		failure, rec = run(t, base, []string{"api.example.com"}, "https://api.example.com/v1", "")
+		require.Empty(t, failure)
+		assert.Equal(t, []string{"api.example.com/v1"}, rec.paths())
+	})
 }

@@ -9,6 +9,7 @@ import (
 	"io"
 	"net/http"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -60,8 +61,8 @@ var (
 // literal or localhost has none and is left out, never a failure), and the
 // ticket's digest then covers it. Each value comes back with the hosts its
 // access entry lets it reach, when the entry pins any; the caller holds the
-// request to them.
-func (c *Client) ResolveSecrets(ctx context.Context, runID, nodeID string, refs []stepsecrets.Ref, host string) (map[stepsecrets.Ref]stepsecrets.Secret, error) {
+// request to them, and says so with enforcesHosts.
+func (c *Client) ResolveSecrets(ctx context.Context, runID, nodeID string, refs []stepsecrets.Ref, host string, enforcesHosts bool) (map[stepsecrets.Ref]stepsecrets.Secret, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, errors.New("secret resolution was cancelled")
 	}
@@ -94,7 +95,7 @@ func (c *Client) ResolveSecrets(ctx context.Context, runID, nodeID string, refs 
 			case <-time.After(time.Duration(try) * resolveRetryBackoff):
 			}
 		}
-		values, retryable, err := c.resolveOnce(ctx, info, runID, nodeID, canonical, host, digest, try)
+		values, retryable, err := c.resolveOnce(ctx, info, runID, nodeID, canonical, host, enforcesHosts, digest, try)
 		if err == nil {
 			return values, nil
 		}
@@ -106,7 +107,7 @@ func (c *Client) ResolveSecrets(ctx context.Context, runID, nodeID string, refs 
 	return nil, lastErr
 }
 
-func (c *Client) resolveOnce(ctx context.Context, info activity.Info, runID, nodeID string, refs []stepsecrets.Ref, host, digest string, try int) (map[stepsecrets.Ref]stepsecrets.Secret, bool, error) {
+func (c *Client) resolveOnce(ctx context.Context, info activity.Info, runID, nodeID string, refs []stepsecrets.Ref, host string, enforcesHosts bool, digest string, try int) (map[stepsecrets.Ref]stepsecrets.Secret, bool, error) {
 	// Before a ticket exists, so a refused definition never reaches the controller.
 	if err := c.checkDefinition(ctx, runID); err != nil {
 		var denied *stepsecrets.DeniedError
@@ -141,14 +142,14 @@ func (c *Client) resolveOnce(ctx context.Context, info activity.Info, runID, nod
 
 	// host and enforces_hosts are sent only to a controller that has them: its
 	// request decoder refuses an unknown field, which is why the controller
-	// is deployed before this. enforces_hosts says the worker holds each value
+	// is deployed before this. enforces_hosts says the caller holds each value
 	// to the hosts it comes back with.
 	payload, err := json.Marshal(struct {
 		TicketID      string            `json:"ticket_id"`
 		Refs          []stepsecrets.Ref `json:"refs"`
 		Host          string            `json:"host,omitempty"`
 		EnforcesHosts bool              `json:"enforces_hosts,omitempty"`
-	}{id, refs, host, true})
+	}{id, refs, host, enforcesHosts})
 	if err != nil {
 		return nil, false, errors.New("secret reference is malformed")
 	}
@@ -185,11 +186,11 @@ func (c *Client) resolveOnce(ctx context.Context, info activity.Info, runID, nod
 	}
 	var out struct {
 		Values []struct {
-			Environment  string   `json:"environment"`
-			Name         string   `json:"name"`
-			Value        string   `json:"value"`
-			Version      int64    `json:"version"`
-			AllowedHosts []string `json:"allowed_hosts"`
+			Environment  string    `json:"environment"`
+			Name         string    `json:"name"`
+			Value        string    `json:"value"`
+			Version      int64     `json:"version"`
+			AllowedHosts *[]string `json:"allowed_hosts"`
 		} `json:"values"`
 	}
 	dec := json.NewDecoder(bytes.NewReader(raw))
@@ -199,7 +200,17 @@ func (c *Client) resolveOnce(ctx context.Context, info activity.Info, runID, nod
 	}
 	values := make(map[stepsecrets.Ref]stepsecrets.Secret, len(out.Values))
 	for _, v := range out.Values {
-		values[stepsecrets.Ref{Environment: v.Environment, Name: v.Name}] = stepsecrets.Secret{Value: v.Value, AllowedHosts: v.AllowedHosts}
+		var hosts []string
+		if v.AllowedHosts != nil {
+			// Present means pinned. An empty list would read as "no pin" below
+			// and let the value go anywhere, and a list that changes when it
+			// is normalized is one the worker could not hold a request to the
+			// way the controller meant: both are refused, not guessed at.
+			if hosts = *v.AllowedHosts; !canonicalHostList(hosts) {
+				return nil, false, errors.New("secret resolution response is invalid")
+			}
+		}
+		values[stepsecrets.Ref{Environment: v.Environment, Name: v.Name}] = stepsecrets.Secret{Value: v.Value, AllowedHosts: hosts}
 	}
 	for _, want := range refs {
 		if _, ok := values[want]; !ok {
@@ -253,6 +264,16 @@ func canonicalTargetHost(host string) string {
 		return ""
 	}
 	return list[0]
+}
+
+// canonicalHostList reports whether hosts is a non-empty list that is exactly
+// what hostlist.Normalize makes of it: sorted, de-duplicated, lower-case ASCII.
+func canonicalHostList(hosts []string) bool {
+	if len(hosts) == 0 {
+		return false
+	}
+	norm, err := hostlist.Normalize(hosts)
+	return err == nil && slices.Equal(norm, hosts)
 }
 
 // maxRefusalBytes bounds a controller refusal that is shown to the author.

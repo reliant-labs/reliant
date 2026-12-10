@@ -188,7 +188,7 @@ func (e *shadowEnv) resolve() (string, error) {
 	var suite temporaltest.WorkflowTestSuite
 	env := suite.NewTestActivityEnvironment()
 	env.RegisterActivityWithOptions(func(ctx context.Context) error {
-		got, err := e.resolver.ResolveSecrets(ctx, activity.GetInfo(ctx).WorkflowExecution.ID, "call", []stepsecrets.Ref{e.ref}, "")
+		got, err := e.resolver.ResolveSecrets(ctx, activity.GetInfo(ctx).WorkflowExecution.ID, "call", []stepsecrets.Ref{e.ref}, "", true)
 		value, rerr = got[e.ref].Value, err
 		return nil
 	}, activity.RegisterOptions{Name: "Action"})

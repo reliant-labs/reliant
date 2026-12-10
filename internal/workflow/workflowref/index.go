@@ -481,6 +481,25 @@ func fileError(e *Entry, err error) error {
 	return &FileError{Path: rel, Content: e.Content, Err: err}
 }
 
+// MaxRepoPathLen bounds a repo-relative path the control plane stores.
+const MaxRepoPathLen = 1024
+
+// CleanRepoPath is a project workflow's file as the control plane reads it:
+// path.Clean'ed, relative, with no parent step, no backslash and no control
+// character. ok is false for anything else, and for a path longer than
+// MaxRepoPathLen. A redeemed run identity and a closure-digest request both
+// name a file through it, so the two can never disagree about which file.
+func CleanRepoPath(p string) (string, bool) {
+	if p == "" || len(p) > MaxRepoPathLen || strings.ContainsFunc(p, func(r rune) bool { return r < ' ' || r == 0x7f || r == '\\' }) {
+		return "", false
+	}
+	c := path.Clean(p)
+	if c == "." || c == ".." || strings.HasPrefix(c, "/") || strings.HasPrefix(c, "../") {
+		return "", false
+	}
+	return c, true
+}
+
 // ProjectRelative is a Resolved.Path (Entry.Location) relative to the project
 // root: a root workflow's location is relative to its workflows directory, a
 // nested repo's already to the root.
