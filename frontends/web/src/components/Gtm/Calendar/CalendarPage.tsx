@@ -14,6 +14,14 @@
  * never crowd out the ones on screen. On a phone a month's grid is too narrow
  * for titles, so the same range reads as an agenda: day by day, each item's
  * time, title and channel.
+ *
+ * Events are a second read (ListEvents over the same days, from / to as
+ * local "YYYY-MM-DD"): an event is an all-day chip on each of its days and
+ * its CFP deadline a chip of its own ("CFP: <name>"), on an "Events" colour.
+ * Neither moves: an event's dates are a fact about the world, not something
+ * GTM schedules. Suggested and skipped events are left out unless "Show
+ * suggestions" is on (`?suggestions=1`). An event chip opens the event
+ * drawer. If the events read fails, the items still show.
  */
 
 import { timestampFromDate } from "@bufbuild/protobuf/wkt";
@@ -24,13 +32,17 @@ import { useMemo, useState } from "react";
 import Button from "@/components/forge-ui/button";
 import Calendar, { type CalendarItem, type CalendarView } from "@/components/forge-ui/calendar";
 import EmptyState from "@/components/forge-ui/empty_state";
+import ToggleSwitch from "@/components/forge-ui/toggle_switch";
 import PageHeader from "@/components/forge-ui/page_header";
 import SkeletonLoader from "@/components/forge-ui/skeleton_loader";
 import { GtmItemFormat, type GtmChannel, type GtmItem, type ListItemsResponse } from "@/gen/reliant/v1/gtm_pb";
-import { gtmServiceKeys, useListItems, useUpdateItem } from "@/hooks/gtm-service-hooks_gen";
+import { GtmEventStatus, type GtmEvent } from "@/gen/reliant/v1/gtm_events_pb";
+import { gtmServiceKeys, useListEvents, useListItems, useUpdateItem } from "@/hooks/gtm-service-hooks_gen";
 import { useMediaQuery } from "@/hooks/useMediaQuery";
 import { keepPreviousInOrg, keyNamesOrg } from "@/lib/orgScope";
 
+import { EventDialog } from "../Events/EventDialog";
+import { localDay } from "../Events/model";
 import { CALENDAR_ASK_PROMPT } from "../shared/askAgent";
 import { AskAgentButton } from "../shared/AskAgentButton";
 import { GtmShell, useGtmOrgId } from "../shared/GtmShell";
@@ -45,6 +57,13 @@ const FILTER =
 
 /** The most items the calendar reads for one month or week; the list's own page limit (ListItemsRequest.page_size). */
 const ITEMS_PAGE = 500;
+
+/** The most events the calendar reads for one month or week (ListEventsRequest.page_size's cap). */
+const EVENTS_PAGE = 200;
+
+/** The "Events" legend entry's id and colour (beside the channels' palette, ui.tsx). */
+export const EVENTS_CHANNEL = "gtm-events";
+const EVENTS_COLOR = "#0f766e";
 
 /** The grid's first day of the week (forge-ui calendar's default: Sunday). */
 const WEEK_STARTS_ON = 0;
@@ -70,6 +89,40 @@ export function visibleRange(anchor: Date, view: CalendarView): { from: Date; to
 const monthFmt = new Intl.DateTimeFormat(undefined, { month: "long", year: "numeric" });
 const dayFmt = new Intl.DateTimeFormat(undefined, { weekday: "short", month: "short", day: "numeric" });
 const timeFmt = new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" });
+
+/** "YYYY-MM-DD" plus n days. */
+function shiftDay(day: string, n: number): string {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(day);
+  return m ? localDay(new Date(+m[1]!, +m[2]! - 1, +m[3]! + n)) : day;
+}
+
+/**
+ * The chips for the events in [from, to) (local "YYYY-MM-DD", to exclusive):
+ * one per day an event runs (`event:<id>:<day>`), and one for a CFP deadline
+ * (`cfp:<id>`). None moves.
+ */
+export function eventChips(events: readonly GtmEvent[], from: string, to: string): CalendarItem[] {
+  const out: CalendarItem[] = [];
+  for (const e of events) {
+    if (!e.startsOn) continue;
+    const last = e.endsOn && e.endsOn >= e.startsOn ? e.endsOn : e.startsOn;
+    // A guard on a bad range: at most a year of days.
+    for (let day = e.startsOn < from ? from : e.startsOn, n = 0; day <= last && day < to && n < 366; day = shiftDay(day, 1), n++) {
+      out.push({ id: `event:${e.id}:${day}`, date: day, title: e.name, channel: EVENTS_CHANNEL, movable: false });
+    }
+    if (e.cfpDeadline && e.cfpDeadline >= from && e.cfpDeadline < to) {
+      out.push({ id: `cfp:${e.id}`, date: e.cfpDeadline, title: `CFP: ${e.name}`, channel: EVENTS_CHANNEL, movable: false });
+    }
+  }
+  return out;
+}
+
+/** The event a chip id names (`event:<id>:<day>` or `cfp:<id>`); null for an item's chip. */
+export function eventIdOfChip(chipId: string): string | null {
+  if (chipId.startsWith("event:")) return chipId.slice("event:".length).replace(/:[^:]*$/, "");
+  if (chipId.startsWith("cfp:")) return chipId.slice("cfp:".length);
+  return null;
+}
 
 export function CalendarPage() {
   return (
@@ -107,13 +160,21 @@ export function GtmCalendarView() {
     // The last range stays on screen while the next one is read.
     { enabled: !!orgId, placeholderData: keepPreviousInOrg(orgId) },
   );
+  const showSuggestions = String(search.suggestions ?? "") === "1";
+  const fromDay = localDay(range.from);
+  const toDay = localDay(range.to);
+  const eventsQ = useListEvents(
+    { orgId, from: fromDay, to: toDay, pageSize: EVENTS_PAGE },
+    { enabled: !!orgId, placeholderData: keepPreviousInOrg(orgId) },
+  );
+  const [openEventId, setOpenEventId] = useState<string | null>(null);
   // A phone (a narrow screen) reads the range as an agenda: the grid has no room for titles.
   const narrow = useMediaQuery("(max-width: 767px)");
   const setView = (next: CalendarView) =>
     void navigate({ to: ".", search: (prev: Record<string, unknown>) => ({ ...prev, view: next === "month" ? undefined : next }) } as never);
   const channelFilter = typeof search.channel === "string" ? search.channel : "";
   const formatFilter = Number(search.format) || 0;
-  const setFilter = (key: "channel" | "format", value: string) =>
+  const setFilter = (key: "channel" | "format" | "suggestions", value: string) =>
     void navigate({ to: ".", search: (prev: Record<string, unknown>) => ({ ...prev, [key]: value || undefined }) } as never);
   const channels = useGtmChannels();
   const [openId, setOpenId] = useState<string | null>(null);
@@ -149,26 +210,39 @@ export function GtmCalendarView() {
     () => allItems.filter((i) => (!channelFilter || i.channelId === channelFilter) && (!formatFilter || i.format === formatFilter)),
     [allItems, channelFilter, formatFilter],
   );
-  // The legend names the channels something is scheduled on, coloured by channel.
+  const events = useMemo(
+    () =>
+      (eventsQ.data?.events ?? []).filter(
+        (e) => showSuggestions || (e.status !== GtmEventStatus.SUGGESTED && e.status !== GtmEventStatus.SKIPPED),
+      ),
+    [eventsQ.data, showSuggestions],
+  );
+  const chips = useMemo(() => eventChips(events, fromDay, toDay), [events, fromDay, toDay]);
+  // The legend names the channels something is scheduled on, coloured by channel, and Events when one shows.
   const calendarChannels = useMemo(
-    () => channels.filter((c) => items.some((i) => i.channelId === c.id && i.scheduledAt)).map((c) => ({ id: c.id, label: c.name, color: channelColor(c, channels) })),
-    [channels, items],
+    () => [
+      ...channels.filter((c) => items.some((i) => i.channelId === c.id && i.scheduledAt)).map((c) => ({ id: c.id, label: c.name, color: channelColor(c, channels) })),
+      ...(chips.length ? [{ id: EVENTS_CHANNEL, label: "Events", color: EVENTS_COLOR }] : []),
+    ],
+    [channels, items, chips.length],
   );
   const calendarItems = useMemo<CalendarItem[]>(
     () =>
       items
         .filter((i) => i.scheduledAt !== undefined)
-        .map((i) => ({
+        .map((i): CalendarItem => ({
           id: i.id,
           date: tsDate(i.scheduledAt)!,
           title: isEmailFormat(i.format) ? `Email: ${i.title}` : i.title,
           channel: i.channelId || undefined,
           movable: canEdit(i),
-        })),
-    [items],
+        }))
+        .concat(chips),
+    [items, chips],
   );
 
   function onMove(id: string, date: Date) {
+    if (eventIdOfChip(id)) return;
     const item = items.find((i) => i.id === id);
     if (!item || !canEdit(item)) return;
     reschedule.mutate({ orgId, id, expectedRevision: item.revision, scheduledAt: timestampFromDate(date) });
@@ -206,6 +280,7 @@ export function GtmCalendarView() {
             </option>
           ))}
         </select>
+        <ToggleSwitch checked={showSuggestions} onChange={(on) => setFilter("suggestions", on ? "1" : "")} label="Show suggestions" size="sm" />
       </div>
       {itemsQ.isPending ? (
         <SkeletonLoader variant="rectangular" height="480px" />
@@ -235,7 +310,11 @@ export function GtmCalendarView() {
                 onDateChange={setAnchor}
                 weekStartsOn={WEEK_STARTS_ON}
                 onMove={onMove}
-                onItemClick={(item) => setOpenId(item.id)}
+                onItemClick={(item) => {
+                  const eventId = eventIdOfChip(item.id);
+                  if (eventId) setOpenEventId(eventId);
+                  else setOpenId(item.id);
+                }}
                 maxItemsPerDay={3}
                 className="min-w-[340px]"
               />
@@ -248,6 +327,12 @@ export function GtmCalendarView() {
           ) : null}
         </>
       )}
+      {eventsQ.isError ? (
+        <p className="text-xs text-ink-muted" data-testid="gtm-calendar-events-error">
+          Events could not be read; the posts and emails above are complete.
+        </p>
+      ) : null}
+      <EventDialog eventId={openEventId} event={events.find((e) => e.id === openEventId)} onClose={() => setOpenEventId(null)} />
       <ItemDialog itemId={openId} item={items.find((i) => i.id === openId)} onClose={() => setOpenId(null)} />
     </>
   );

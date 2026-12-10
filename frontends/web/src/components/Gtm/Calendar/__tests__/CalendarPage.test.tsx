@@ -4,21 +4,23 @@
  * GTM › Calendar over GtmService (a mock transport): what has a date is on
  * the calendar, a drag is UpdateItem{scheduled_at} on the revision on screen,
  * what is out is pinned, and an item opens the drawer whose claim check runs
- * live on its body.
+ * live on its body. Events are a second read: unmovable all-day chips, a
+ * CFP chip, suggestions only when asked for.
  */
 
 import { create } from "@bufbuild/protobuf";
 import { timestampDate, timestampFromDate } from "@bufbuild/protobuf/wkt";
 import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { Code, ConnectError } from "@connectrpc/connect";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { GtmChannelMode, GtmChannelSchema, GtmItemFormat, GtmItemSchema, GtmItemStatus, type ListItemsRequest, type ListItemsResponse, type UpdateItemRequest } from "@/gen/reliant/v1/gtm_pb";
+import { GtmEventSchema, GtmEventStatus, type ListEventsRequest } from "@/gen/reliant/v1/gtm_events_pb";
 import { gtmServiceKeys } from "@/hooks/gtm-service-hooks_gen";
 import { keyNamesOrg } from "@/lib/orgScope";
 
 import { renderGtm, TEST_ORG } from "../../shared/__tests__/gtmHarness";
-import { GtmCalendarView, visibleRange } from "../CalendarPage";
+import { eventChips, eventIdOfChip, GtmCalendarView, visibleRange } from "../CalendarPage";
 
 vi.mock("@/lib/toast-manager", () => ({ toast: { warning: vi.fn(), error: vi.fn(), info: vi.fn() } }));
 
@@ -68,6 +70,7 @@ const reads = {
   "GtmService.ListItems": { response: { items: [post, sent, undated] } },
   "GtmService.ListCampaigns": { response: { campaigns: [] } },
   "GtmService.CheckClaims": { response: { findings: [] } },
+  "GtmService.ListEvents": { response: { events: [] } },
 };
 
 describe("GtmCalendarView", () => {
@@ -217,5 +220,59 @@ describe("GtmCalendarView", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Show HN post" }));
     expect(await screen.findByTestId("gtm-item-dialog")).toBeInTheDocument();
     await waitFor(() => expect(check).toHaveBeenCalledWith(expect.objectContaining({ orgId: TEST_ORG, text: "Deploy in one command." })));
+  });
+});
+
+describe("the calendar's events", () => {
+  const kcd = create(GtmEventSchema, { id: "ev-1", orgId: TEST_ORG, name: "KCD Florida", startsOn: "2026-11-12", endsOn: "2026-11-13", cfpDeadline: "2026-11-02", status: GtmEventStatus.REGISTERED, revision: 2 });
+  const suggestion = create(GtmEventSchema, { id: "ev-2", orgId: TEST_ORG, name: "Maybe Conf", startsOn: "2026-11-20", status: GtmEventStatus.SUGGESTED, revision: 1 });
+  const skipped = create(GtmEventSchema, { id: "ev-3", orgId: TEST_ORG, name: "Skipped Conf", startsOn: "2026-11-21", status: GtmEventStatus.SKIPPED, revision: 1 });
+  const withEvents = { ...reads, "GtmService.ListEvents": { response: { events: [kcd, suggestion, skipped] } }, "GtmService.GetEvent": { response: { event: kcd, contacts: [], itemIds: [] } } };
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date(2026, 10, 18, 12, 0));
+  });
+  afterEach(() => vi.useRealTimers());
+
+  it("makes a chip per day of a multi-day event, clipped to the range, and one for its CFP", () => {
+    const chips = eventChips([kcd], "2026-11-01", "2026-12-06");
+    expect(chips.map((c) => c.id)).toEqual(["event:ev-1:2026-11-12", "event:ev-1:2026-11-13", "cfp:ev-1"]);
+    expect(chips.every((c) => c.movable === false)).toBe(true);
+    expect(chips[2]).toMatchObject({ title: "CFP: KCD Florida", date: "2026-11-02" });
+    expect(eventChips([kcd], "2026-11-13", "2026-11-20").map((c) => c.id)).toEqual(["event:ev-1:2026-11-13"]);
+    expect(eventIdOfChip("event:ev-1:2026-11-12")).toBe("ev-1");
+    expect(eventIdOfChip("cfp:ev-1")).toBe("ev-1");
+    expect(eventIdOfChip("item-1")).toBeNull();
+  });
+
+  it("reads the visible days' events and draws them unmovable beside the items", async () => {
+    const list = vi.fn(() => ({ events: [kcd] }));
+    renderGtm(<GtmCalendarView />, { ...withEvents, "GtmService.ListEvents": list }, { path: "/gtm/calendar" });
+    expect(await screen.findByTestId("chip-event:ev-1:2026-11-12")).toHaveAttribute("data-movable", "false");
+    expect(screen.getByTestId("chip-event:ev-1:2026-11-13")).toHaveAttribute("data-movable", "false");
+    expect(within(screen.getByTestId("chip-cfp:ev-1")).getByRole("button", { name: "CFP: KCD Florida" })).toBeInTheDocument();
+    expect(screen.getByTestId("chip-item-1")).toHaveAttribute("data-movable", "true");
+    const req = (list.mock.calls[0] as unknown[])[0] as ListEventsRequest;
+    expect(req).toMatchObject({ orgId: TEST_ORG, from: "2026-11-01", to: "2026-12-06" });
+  });
+
+  it("hides suggestions and skipped events until Show suggestions is on", async () => {
+    renderGtm(<GtmCalendarView />, withEvents, { path: "/gtm/calendar" });
+    await screen.findByTestId("chip-event:ev-1:2026-11-12");
+    expect(screen.queryByText("Maybe Conf")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("switch", { name: "Show suggestions" }));
+    expect(await screen.findByRole("button", { name: "Maybe Conf" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Skipped Conf" })).toBeInTheDocument();
+  });
+
+  it("opens the event drawer from an event chip, and keeps the items when the events read fails", async () => {
+    renderGtm(<GtmCalendarView />, withEvents, { path: "/gtm/calendar" });
+    fireEvent.click(await screen.findByRole("button", { name: "CFP: KCD Florida" }));
+    expect(await screen.findByTestId("gtm-event-dialog")).toBeInTheDocument();
+    cleanup();
+    renderGtm(<GtmCalendarView />, { ...reads, "GtmService.ListEvents": () => { throw new ConnectError("down", Code.Unavailable); } }, { path: "/gtm/calendar" });
+    expect(await screen.findByRole("button", { name: "Show HN post" })).toBeInTheDocument();
+    expect(await screen.findByTestId("gtm-calendar-events-error")).toBeInTheDocument();
   });
 });
