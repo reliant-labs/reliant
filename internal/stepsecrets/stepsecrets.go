@@ -340,6 +340,37 @@ func RefsDigest(refs []Ref) string {
 	return hex.EncodeToString(sum[:])
 }
 
+// RefsDigestForHost is the digest a resolve ticket is bound to when the step's
+// target host is known: the lowercase hex sha256 of the compact JSON object
+// {"refs":<CanonicalRefs>,"host":"<host>"}, keys in that order, no whitespace
+// and no HTML escaping. host is already canonical (hostlist.Normalize form,
+// plain ASCII). Without one it is RefsDigest, unchanged.
+func RefsDigestForHost(refs []Ref, host string) string {
+	if host == "" {
+		return RefsDigest(refs)
+	}
+	var buf bytes.Buffer
+	enc := json.NewEncoder(&buf)
+	enc.SetEscapeHTML(false)
+	_ = enc.Encode(struct {
+		Refs []Ref  `json:"refs"`
+		Host string `json:"host"`
+	}{CanonicalRefs(refs), host})
+	sum := sha256.Sum256(bytes.TrimSuffix(buf.Bytes(), []byte("\n")))
+	return hex.EncodeToString(sum[:])
+}
+
+// Secret is one resolved secret: its value, and the hosts the control plane
+// let it be sent to (sorted, canonical; empty when its access entry pins
+// none). It never prints its value.
+type Secret struct {
+	Value        string
+	AllowedHosts []string
+}
+
+func (Secret) String() string   { return "stepsecrets.Secret{redacted}" }
+func (Secret) GoString() string { return "stepsecrets.Secret{redacted}" }
+
 // Values holds resolved secret values for the life of one activity attempt,
 // keyed by name. It never prints its contents.
 type Values map[string]string

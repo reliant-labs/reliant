@@ -95,6 +95,9 @@ type APIHTTPRoutesDeps struct {
 	// HostedHTTPRedeem is the internally authenticated controller ticket route.
 	// Optional on deployments without hosted execution; no public auth fallback.
 	HostedHTTPRedeem http.Handler
+	// WorkflowClosureDigest answers a signed-in caller the digest of a workflow
+	// they can read (WorkflowClosureDigestPath). Optional.
+	WorkflowClosureDigest http.Handler
 	// OrgKeyUsage is control-plane's internally authenticated read of an
 	// org's org-key usage (OrgKeyUsagePath). Optional; no public auth
 	// fallback.
@@ -155,6 +158,9 @@ func NewAPIHTTPRoutes(deps APIHTTPRoutesDeps) (*APIHTTPRoutes, error) {
 	deps.Inbound.Register(handle)
 	if deps.HostedHTTPRedeem != nil {
 		handle("/internal/hosted-http/redeem", deps.HostedHTTPRedeem)
+	}
+	if deps.WorkflowClosureDigest != nil {
+		handle(WorkflowClosureDigestPath, deps.WorkflowClosureDigest)
 	}
 	if deps.OrgKeyUsage != nil {
 		handle(OrgKeyUsagePath, deps.OrgKeyUsage)

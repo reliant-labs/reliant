@@ -27,7 +27,11 @@ import (
 type Service interface {
 	Issue(ctx context.Context, runID, nodeID, grantID string, req hostedhttp.Request) (string, error)
 	ExecuteAction(ctx context.Context, runID, nodeID, grantID string, req hostedhttp.Request) (*hostedhttp.Result, error)
-	ResolveSecrets(ctx context.Context, runID, nodeID string, refs []stepsecrets.Ref) (map[stepsecrets.Ref]string, error)
+	// ResolveSecrets resolves the declared secrets a step needs. host is the one
+	// host the step will send them to, as the step names it; "" when it is not
+	// known. Each secret comes back with the hosts its access entry lets it
+	// reach, when the entry pins any.
+	ResolveSecrets(ctx context.Context, runID, nodeID string, refs []stepsecrets.Ref, host string) (map[stepsecrets.Ref]stepsecrets.Secret, error)
 }
 
 // Store persists ticket authority derived from active runs and atomically
@@ -76,4 +80,19 @@ type Metadata struct {
 	NodeID       string    `json:"node_id"`
 	RunID        string    `json:"run_id"`
 	ExpiresAt    time.Time `json:"expires_at"`
+
+	// The fields below are read server-side from the run's own record when a
+	// secret-resolve ticket is redeemed (RunIdentity); never from the caller.
+	// RootSource is "account" or "project" and RootRef the draft id or the
+	// repo-relative path the run's root came from; both are absent for a
+	// builtin root or one that cannot be tied to a stored definition.
+	// Shadowed is true when the root, or a workflow loaded under it, took the
+	// place of a same-named account workflow; ChildrenShadowed when one loaded
+	// under it did.
+	RootSource       string `json:"root_source,omitempty"`
+	RootRef          string `json:"root_ref,omitempty"`
+	RootPath         string `json:"root_path,omitempty"`
+	ClosureDigest    string `json:"closure_digest,omitempty"`
+	Shadowed         *bool  `json:"shadowed,omitempty"`
+	ChildrenShadowed *bool  `json:"children_shadowed,omitempty"`
 }

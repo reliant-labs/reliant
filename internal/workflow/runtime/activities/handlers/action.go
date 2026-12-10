@@ -190,7 +190,7 @@ func (a *ActionActivity) Execute(ctx context.Context, input ActivityInput) (*rel
 		ActingIdentity: rtx.ActingIdentity, Automation: rtx.Automation,
 	}
 	if len(slots) > 0 {
-		cred, failure := a.secretHeaderCredential(ctx, input, uses, slots)
+		cred, failure := a.secretHeaderCredential(ctx, input, uses, slots, stepTargetHost(resolved.Manifest, params))
 		if failure != nil {
 			return failure, nil
 		}
@@ -235,7 +235,7 @@ func (a *ActionActivity) Execute(ctx context.Context, input ActivityInput) (*rel
 
 // secretHeaderCredential resolves the secrets the step's header slots name and
 // returns the credential that writes them into the request.
-func (a *ActionActivity) secretHeaderCredential(ctx context.Context, input ActivityInput, uses string, slots []secretHeader) (httpaction.Credential, *reliantv1.ActionOutput) {
+func (a *ActionActivity) secretHeaderCredential(ctx context.Context, input ActivityInput, uses string, slots []secretHeader, host string) (httpaction.Credential, *reliantv1.ActionOutput) {
 	rtx := input.Runtime
 	fail := func(code, message string) *reliantv1.ActionOutput { return failedAction(uses, code, message) }
 	names := make([]string, 0, len(slots))
@@ -249,7 +249,7 @@ func (a *ActionActivity) secretHeaderCredential(ctx context.Context, input Activ
 	if rtx.WorkflowID == "" || rtx.StepID == "" {
 		return nil, fail("failed_precondition", "secrets require a fixed workflow step")
 	}
-	values, err := resolveStepSecrets(ctx, a.secrets, rtx.WorkflowID, rtx.StepID, want)
+	values, err := resolveStepSecrets(ctx, a.secrets, rtx.WorkflowID, rtx.StepID, want, host)
 	if err != nil {
 		message, denied := secretFailure(err)
 		code := "failed_precondition"

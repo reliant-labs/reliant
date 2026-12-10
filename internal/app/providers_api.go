@@ -341,23 +341,34 @@ type HTTPRoutesDeps struct {
 func NewHTTPRoutes(d HTTPRoutesDeps) (*grpcserver.APIHTTPRoutes, error) {
 	cp := ControlPlaneEndpoint(d.ControlPlane)
 	return grpcserver.NewAPIHTTPRoutes(grpcserver.APIHTTPRoutesDeps{
-		Auth:                d.Auth,
-		Repo:                d.DB,
-		Placement:           daemonplacement.NewRecords(d.DB.ORM()),
-		Router:              d.Router.NATSDaemonRouter,
-		OAuth:               d.Connections.OAuth,
-		Inbound:             d.Inbound,
-		Grants:              d.Grants,
-		Tokens:              d.Tokens,
-		PublicURL:           d.Integrations.PublicURL,
-		OAuthIssuers:        d.OAuthIssuers,
-		OAuthScopes:         d.OAuthScopes,
-		AuthorizationServer: d.Settings.AuthorizationServer,
-		ControlPlaneURL:     cp.URL,
-		HostedHTTPRedeem:    grpcserver.NewHostedHTTPRedeemHandler(store.NewHostedHttpActionTicketExtStore(d.DB.ORM()), cp.InternalServiceSecret),
-		OrgKeyUsage:         grpcserver.NewOrgKeyUsageHandler(store.NewLlmOrgUsageDailyExtStore(d.DB.ORM()), cp.InternalServiceSecret),
-		EnsureProjectForApp: grpcserver.NewEnsureProjectForAppHandler(store.NewProjectAppEnsureExtStore(d.DB.ORM()), httpRoutesMembership(d.Membership), cp.InternalServiceSecret),
+		Auth:                  d.Auth,
+		Repo:                  d.DB,
+		Placement:             daemonplacement.NewRecords(d.DB.ORM()),
+		Router:                d.Router.NATSDaemonRouter,
+		OAuth:                 d.Connections.OAuth,
+		Inbound:               d.Inbound,
+		Grants:                d.Grants,
+		Tokens:                d.Tokens,
+		PublicURL:             d.Integrations.PublicURL,
+		OAuthIssuers:          d.OAuthIssuers,
+		OAuthScopes:           d.OAuthScopes,
+		AuthorizationServer:   d.Settings.AuthorizationServer,
+		ControlPlaneURL:       cp.URL,
+		HostedHTTPRedeem:      grpcserver.NewHostedHTTPRedeemHandler(store.NewHostedHttpActionTicketExtStore(d.DB.ORM()), cp.InternalServiceSecret),
+		WorkflowClosureDigest: grpcserver.NewWorkflowClosureDigestHandler(closureDigestStore{Repo: d.DB, projects: store.NewProjectExtStore(d.DB.ORM())}, d.Auth.AuthenticateHTTP),
+		OrgKeyUsage:           grpcserver.NewOrgKeyUsageHandler(store.NewLlmOrgUsageDailyExtStore(d.DB.ORM()), cp.InternalServiceSecret),
+		EnsureProjectForApp:   grpcserver.NewEnsureProjectForAppHandler(store.NewProjectAppEnsureExtStore(d.DB.ORM()), httpRoutesMembership(d.Membership), cp.InternalServiceSecret),
 	})
+}
+
+// closureDigestStore is the repository plus the one read it lacks.
+type closureDigestStore struct {
+	*db.Repo
+	projects store.ProjectExtStore
+}
+
+func (s closureDigestStore) GetProject(ctx context.Context, id string) (*db.Project, error) {
+	return s.projects.GetProject(ctx, id)
 }
 
 // httpRoutesMembership keeps a nil resolver a nil interface (a nil

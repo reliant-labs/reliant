@@ -1,0 +1,18 @@
+name: fixture
+entry: [call]
+secrets:
+  API_KEY:
+    environment: acme/prod
+nodes:
+- id: call
+  type: action
+  uses: http/request@1
+  with:
+    url: https://api.example.com/v1/orders
+    headers:
+      Authorization: "Bearer {{ secrets.API_KEY }}"
+- id: done
+  type: save_message
+  args: {role: assistant, content: 'error {{ nodes.call.is_error }}'}
+edges:
+- {from: call, default: done}

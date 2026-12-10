@@ -41,4 +41,16 @@ type RunDefinitionProvenance struct {
 	// standing in for a same-named account workflow. It can be true while
 	// Recorded is false.
 	ShadowedChildren bool
+	// Path is the project workflow's file relative to the project root (a
+	// project root only).
+	Path string
+	// ClosureDigest is the digest of the root and every workflow it runs,
+	// "" when the run recorded none.
+	ClosureDigest string
+	// DraftID is the id of the account workflow whose bytes the root
+	// parsed (an account root only): the owner's saved workflow of the
+	// root's slug, when its definition still hashes to what the root
+	// recorded. "" when it cannot be pinned to those bytes (edited or
+	// replaced since).
+	DraftID string
 }

@@ -112,3 +112,76 @@ func TestHostedRedeemJWTClaimRestrictions(t *testing.T) {
 		})
 	}
 }
+
+// provenanceStore redeems a secret-resolve ticket (no grant) for a run whose
+// root recorded the given source.
+type provenanceStore struct {
+	redeemStore
+	prov    *core.RunDefinitionProvenance
+	provErr error
+}
+
+func (s *provenanceStore) GetRunDefinitionProvenance(context.Context, string) (*core.RunDefinitionProvenance, error) {
+	return s.prov, s.provErr
+}
+
+func redeemSecretTicket(t *testing.T, store hosteduse.Store) (int, map[string]any) {
+	t.Helper()
+	const secret = "internal-shared-test-key"
+	token, err := auth.SignInternalServiceToken(secret)
+	require.NoError(t, err)
+	body := `{"ticket_id":"ticket","request_sha256":"` + strings.Repeat("a", 64) + `"}`
+	req := httptest.NewRequest(http.MethodPost, "/internal/hosted-http/redeem", strings.NewReader(body))
+	req.Header.Set("Authorization", "Bearer "+token)
+	w := httptest.NewRecorder()
+	NewHostedHTTPRedeemHandler(store, secret).ServeHTTP(w, req)
+	var out map[string]any
+	if w.Code == http.StatusOK {
+		require.NoError(t, json.Unmarshal(w.Body.Bytes(), &out))
+	}
+	return w.Code, out
+}
+
+// The redeemed identity of a secret-resolve ticket names the run's definition
+// in the field names the control plane reads, from the run's own record.
+func TestHostedRedeemOfASecretTicketCarriesTheRunsRootIdentity(t *testing.T) {
+	digest := "wfc1:" + strings.Repeat("ab", 32)
+	code, got := redeemSecretTicket(t, &provenanceStore{prov: &core.RunDefinitionProvenance{
+		Recorded: true, Ref: "trader-bot", Source: "project", ShadowKnown: true, Path: ".reliant/workflows/trader-bot.yaml", ClosureDigest: digest,
+	}})
+	require.Equal(t, http.StatusOK, code)
+	require.Equal(t, "project", got["root_source"])
+	require.Equal(t, ".reliant/workflows/trader-bot.yaml", got["root_ref"])
+	require.Equal(t, ".reliant/workflows/trader-bot.yaml", got["root_path"])
+	require.Equal(t, digest, got["closure_digest"])
+	require.Equal(t, false, got["shadowed"])
+	require.Equal(t, false, got["children_shadowed"])
+	require.Equal(t, "owner", got["owner_user_id"])
+
+	code, got = redeemSecretTicket(t, &provenanceStore{prov: &core.RunDefinitionProvenance{
+		Recorded: true, Source: "user", ShadowKnown: true, DraftID: "d-1", ShadowedChildren: true,
+	}})
+	require.Equal(t, http.StatusOK, code)
+	require.Equal(t, "account", got["root_source"])
+	require.Equal(t, "d-1", got["root_ref"])
+	require.Equal(t, true, got["shadowed"])
+	require.Equal(t, true, got["children_shadowed"])
+	require.NotContains(t, got, "closure_digest", "a run with no digest sends none")
+}
+
+// A run with no recorded source is refused (the ticket is not redeemed into an
+// identity the controller could match an entry against), and so is one whose
+// record cannot be read.
+func TestHostedRedeemOfASecretTicketFailsClosedWithoutASource(t *testing.T) {
+	for name, store := range map[string]*provenanceStore{
+		"NULL source":               {prov: &core.RunDefinitionProvenance{}},
+		"recorded before the marks": {prov: &core.RunDefinitionProvenance{Recorded: true, Source: "user"}},
+		"unreadable":                {provErr: context.DeadlineExceeded},
+	} {
+		t.Run(name, func(t *testing.T) {
+			code, got := redeemSecretTicket(t, store)
+			require.NotEqual(t, http.StatusOK, code)
+			require.Nil(t, got)
+		})
+	}
+}

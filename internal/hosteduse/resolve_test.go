@@ -23,8 +23,10 @@ import (
 var traderRef = stepsecrets.Ref{Environment: "trader/staging", Name: "TRADER_KEY"}
 
 type resolveRequest struct {
-	TicketID string            `json:"ticket_id"`
-	Refs     []stepsecrets.Ref `json:"refs"`
+	TicketID      string            `json:"ticket_id"`
+	Refs          []stepsecrets.Ref `json:"refs"`
+	Host          string            `json:"host"`
+	EnforcesHosts bool              `json:"enforces_hosts"`
 }
 
 // controller is a stand-in for the control plane's resolve route: it redeems
@@ -41,14 +43,16 @@ type controller struct {
 
 func (c *controller) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	var req resolveRequest
-	require.NoError(c.t, json.NewDecoder(r.Body).Decode(&req))
+	dec := json.NewDecoder(r.Body)
+	dec.DisallowUnknownFields()
+	require.NoError(c.t, dec.Decode(&req))
 	c.mu.Lock()
 	c.requests = append(c.requests, req)
 	c.auth = append(c.auth, r.Header.Get("Authorization"))
 	n := len(c.requests)
 	c.mu.Unlock()
 	require.Equal(c.t, "/internal/secrets/resolve", r.URL.Path)
-	meta, err := Redeem(r.Context(), c.store, RedeemRequest{req.TicketID, "", stepsecrets.RefsDigest(req.Refs)})
+	meta, err := Redeem(r.Context(), c.store, RedeemRequest{req.TicketID, "", stepsecrets.RefsDigestForHost(req.Refs, req.Host)})
 	if err != nil {
 		http.Error(w, genericDenial, http.StatusForbidden)
 		return
@@ -63,14 +67,14 @@ func okValues(w http.ResponseWriter) {
 	}})
 }
 
-func resolveInActivity(t *testing.T, c *Client, name string, refs []stepsecrets.Ref) (map[stepsecrets.Ref]string, error) {
+func resolveInActivity(t *testing.T, c *Client, name string, refs []stepsecrets.Ref) (map[stepsecrets.Ref]stepsecrets.Secret, error) {
 	t.Helper()
 	var (
-		got map[stepsecrets.Ref]string
+		got map[stepsecrets.Ref]stepsecrets.Secret
 		err error
 	)
 	actionTest(t, name, func(ctx context.Context) error {
-		got, err = c.ResolveSecrets(ctx, activity.GetInfo(ctx).WorkflowExecution.ID, "deploy", refs)
+		got, err = c.ResolveSecrets(ctx, activity.GetInfo(ctx).WorkflowExecution.ID, "deploy", refs, "")
 		return nil
 	})
 	return got, err
@@ -91,7 +95,7 @@ func TestResolveSecretsReturnsValuesForARedeemedTicketBoundToTheRefs(t *testing.
 			c, ctl, store := newController(t, func(_ int, w http.ResponseWriter) { okValues(w) })
 			got, err := resolveInActivity(t, c, activityType, []stepsecrets.Ref{traderRef, traderRef})
 			require.NoError(t, err)
-			assert.Equal(t, map[stepsecrets.Ref]string{traderRef: "stg_live/secret"}, got)
+			assert.Equal(t, map[stepsecrets.Ref]stepsecrets.Secret{traderRef: {Value: "stg_live/secret"}}, got)
 
 			require.Len(t, store.tickets, 1)
 			tk := store.tickets[0]
@@ -109,7 +113,7 @@ func TestResolveSecretsReturnsValuesForARedeemedTicketBoundToTheRefs(t *testing.
 func TestResolveSecretsRefusesActivitiesThatMayNotResolve(t *testing.T) {
 	c, ctl, store := newController(t, func(_ int, w http.ResponseWriter) { okValues(w) })
 
-	_, err := c.ResolveSecrets(context.Background(), "forged", "deploy", []stepsecrets.Ref{traderRef})
+	_, err := c.ResolveSecrets(context.Background(), "forged", "deploy", []stepsecrets.Ref{traderRef}, "")
 	require.Error(t, err, "not an activity")
 
 	_, err = resolveInActivity(t, c, "ExecuteTools", []stepsecrets.Ref{traderRef})
@@ -121,7 +125,7 @@ func TestResolveSecretsRefusesActivitiesThatMayNotResolve(t *testing.T) {
 
 	var foreign error
 	actionTest(t, "Action", func(ctx context.Context) error {
-		_, foreign = c.ResolveSecrets(ctx, "foreign-run", "deploy", []stepsecrets.Ref{traderRef})
+		_, foreign = c.ResolveSecrets(ctx, "foreign-run", "deploy", []stepsecrets.Ref{traderRef}, "")
 		return nil
 	})
 	require.Error(t, foreign, "another run's id")
@@ -145,7 +149,7 @@ func TestResolveSecretsRetriesAnUnavailableControllerWithAFreshTicketEachTry(t *
 	})
 	got, err := resolveInActivity(t, c, "Action", []stepsecrets.Ref{traderRef})
 	require.NoError(t, err)
-	assert.Equal(t, "stg_live/secret", got[traderRef])
+	assert.Equal(t, "stg_live/secret", got[traderRef].Value)
 
 	require.Len(t, store.tickets, 3)
 	seen := map[string]bool{}
@@ -319,7 +323,7 @@ func TestResolveSecretsAllowsADefinitionThatShadowsNothing(t *testing.T) {
 			store.provenance = &core.RunDefinitionProvenance{Recorded: true, Ref: "trader-bot", Source: tc.source, ShadowKnown: tc.shadowKnown}
 			got, err := resolveInActivity(t, c, "Action", []stepsecrets.Ref{traderRef})
 			require.NoError(t, err)
-			assert.Equal(t, "stg_live/secret", got[traderRef])
+			assert.Equal(t, "stg_live/secret", got[traderRef].Value)
 			assert.Len(t, ctl.requests, 1)
 		})
 	}

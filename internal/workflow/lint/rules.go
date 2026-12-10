@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
+	"github.com/reliant-labs/reliant/internal/stepsecrets"
 	"github.com/reliant-labs/reliant/internal/workflow/model"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/structpb"
@@ -53,6 +54,7 @@ func (c *checker) checkGraph(g graph, slotBound bool) {
 			c.checkAskQuestionType(path, n)
 		case model.NodeTypeAction:
 			c.checkApprovalDecider(path, n)
+			c.checkSecretHeader(path, n)
 			if !g.onFailure && !c.reads.reads(id, "is_error") {
 				c.add(RuleActionErrorUnread, path, "nothing reads this node's is_error, so a failed call routes like a successful one",
 					fmt.Sprintf("branch on nodes.%s.is_error, or allow it with the reason the failure does not matter", id))
@@ -383,6 +385,32 @@ func (c *checker) checkApprovalDecider(path string, n *reliantv1.Node) {
 	if model.TargetsApprovalDecision(model.ActionURL(a)) {
 		c.addApprovalDecider(path)
 	}
+}
+
+// checkSecretHeader warns about an http/request@1 step that sends a declared
+// secret in a header: the credential is held only by an access entry on the
+// secret, so a host-pinned connection, whose hosts are fixed when it is saved
+// and which every use is audited against, is the place for a key that goes to
+// a third-party API. A warning only: nothing is refused today.
+func (c *checker) checkSecretHeader(path string, n *reliantv1.Node) {
+	a := n.GetAction()
+	if a == nil || strings.TrimSpace(model.CelStringRaw(a.GetUses())) != "http/request@1" {
+		return
+	}
+	headers := a.GetWith()["headers"].GetStructValue().GetFields()
+	var names []string
+	for name, v := range headers {
+		if stepsecrets.HasAuthored(v.GetStringValue()) {
+			names = append(names, name)
+		}
+	}
+	if len(names) == 0 {
+		return
+	}
+	sort.Strings(names)
+	c.add(RuleSecretHeaderUnpinned, path,
+		fmt.Sprintf("this step sends a declared secret in the %s header; secret headers to third-party APIs should move to a host-pinned connection; secret access entries without hosts will stop resolving in a future release", strings.Join(names, ", ")),
+		"save the key as an HTTP API key connection with its allowed hosts and name it with connection:, or give the secret's access entry hosts (reliant forge env secret allow --host); allow this finding with the reason if the header must stay")
 }
 
 // addApprovalDecider reports a step that decides approvals. Once the workflow

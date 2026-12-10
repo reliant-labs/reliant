@@ -42,29 +42,32 @@ const stagingKey = "stg_live/secret+value&k=1"
 type fakeResolver struct {
 	mu     sync.Mutex
 	values map[stepsecrets.Ref]string
-	err    error
-	calls  []fakeResolveCall
+	// hosts are the hosts a secret's access entry pins; none means unpinned.
+	hosts map[stepsecrets.Ref][]string
+	err   error
+	calls []fakeResolveCall
 }
 
 type fakeResolveCall struct {
 	runID, nodeID string
 	refs          []stepsecrets.Ref
+	host          string
 }
 
-func (f *fakeResolver) ResolveSecrets(_ context.Context, runID, nodeID string, refs []stepsecrets.Ref) (map[stepsecrets.Ref]string, error) {
+func (f *fakeResolver) ResolveSecrets(_ context.Context, runID, nodeID string, refs []stepsecrets.Ref, host string) (map[stepsecrets.Ref]stepsecrets.Secret, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.calls = append(f.calls, fakeResolveCall{runID, nodeID, refs})
+	f.calls = append(f.calls, fakeResolveCall{runID, nodeID, refs, host})
 	if f.err != nil {
 		return nil, f.err
 	}
-	out := map[stepsecrets.Ref]string{}
+	out := map[stepsecrets.Ref]stepsecrets.Secret{}
 	for _, r := range refs {
 		v, ok := f.values[r]
 		if !ok {
 			return nil, errors.New("secret resolution response is incomplete")
 		}
-		out[r] = v
+		out[r] = stepsecrets.Secret{Value: v, AllowedHosts: f.hosts[r]}
 	}
 	return out, nil
 }
@@ -222,7 +225,7 @@ func TestSecretHeaderReachesTheRequestAndNothingTheStepRecords(t *testing.T) {
 	assert.NotContains(t, gotQuery, stagingKey)
 
 	require.Len(t, resolver.calls, 1)
-	assert.Equal(t, fakeResolveCall{"run-1", "call", []stepsecrets.Ref{{Environment: "trader/staging", Name: "TRADER_KEY"}}}, resolver.calls[0])
+	assert.Equal(t, fakeResolveCall{"run-1", "call", []stepsecrets.Ref{{Environment: "trader/staging", Name: "TRADER_KEY"}}, "127.0.0.1"}, resolver.calls[0])
 
 	input, err := json.Marshal(in)
 	require.NoError(t, err)

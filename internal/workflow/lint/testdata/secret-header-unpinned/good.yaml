@@ -1,0 +1,14 @@
+name: fixture
+entry: [call]
+nodes:
+- id: call
+  type: action
+  uses: http/request@1
+  connection: acme-orders
+  with:
+    url: https://api.example.com/v1/orders
+- id: done
+  type: save_message
+  args: {role: assistant, content: 'error {{ nodes.call.is_error }}'}
+edges:
+- {from: call, default: done}

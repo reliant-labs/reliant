@@ -153,7 +153,13 @@ Reliant server components.`,
 // that forge (handOffToPinnedForge); when it cannot be had, nothing runs.
 func Execute() {
 	root := NewRootCmd()
-	if err := handOffToPinnedForge(root, os.Args[1:], os.Stderr); err != nil {
+	args, err := pinCurrentArgs(root, os.Args[1:], os.Stderr)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+	root.SetArgs(args)
+	if err := handOffToPinnedForge(root, args, os.Stderr); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(forgecli.ExitCode(err))
 	}

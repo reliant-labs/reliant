@@ -2,6 +2,8 @@ package db
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -244,4 +246,63 @@ func TestShadowedChildrenIsSetOnlyAndSurvivesARootRecord(t *testing.T) {
 	_, err = repo.RecordRunWorkflowSource(ctx, runID, RunWorkflowSource{Kind: RunSourceUnion, Root: RunRootDefinition{Ref: "x", Source: "user"}})
 	require.NoError(t, err)
 	require.True(t, provenance().ShadowedChildren, "a root record never clears it")
+}
+
+// The provenance names what the control plane matches an access entry against:
+// the project file's path, the closure digest, and for an account root the
+// owner's saved workflow whose bytes the root parsed.
+func TestRunDefinitionProvenanceNamesTheRootsFileDigestAndDraft(t *testing.T) {
+	repo, ticket := ticketFixture(t)
+	ctx := context.Background()
+	runID := ticket.WorkflowID
+	digest := "wfc1:" + strings.Repeat("cd", 32)
+	definition := "name: trader-bot\nentry: [a]\nnodes: []\n"
+	sum := sha256.Sum256([]byte(definition))
+	hash := hex.EncodeToString(sum[:])
+
+	read := func() *core.RunDefinitionProvenance {
+		t.Helper()
+		got, err := store.GetRunDefinitionProvenance(ctx, repo.ORM(), runID)
+		require.NoError(t, err)
+		return got
+	}
+	record := func(src string) {
+		t.Helper()
+		_, err := repo.ORM().Bun().NewRaw(`UPDATE workflows SET workflow_source_json = ? WHERE id = ?`, src, runID).Exec(ctx)
+		require.NoError(t, err)
+	}
+
+	record(`{"root":{"ref":"trader-bot","source":"project","path":".reliant/workflows/trader-bot.yaml","closure_digest":"` + digest + `","shadowed":""}}`)
+	got := read()
+	require.Equal(t, ".reliant/workflows/trader-bot.yaml", got.Path)
+	require.Equal(t, digest, got.ClosureDigest)
+	require.Empty(t, got.DraftID, "a project root has no saved workflow")
+
+	// An account root: the owner's saved workflow of its slug, only while its
+	// bytes are the ones the root parsed.
+	draft := &WorkflowDraft{ID: uuid.NewString(), UserID: "test-user", Name: "Trader Bot", Slug: "trader-bot", Definition: definition, Status: WorkflowDraftStatusComplete, Version: 1, CreatedAt: time.Now(), UpdatedAt: time.Now()}
+	require.NoError(t, repo.CreateWorkflowDraft(ctx, draft))
+	record(`{"root":{"ref":"trader-bot","source":"user","content_hash":"` + hash + `","closure_digest":"` + digest + `","shadowed":""}}`)
+	got = read()
+	require.Equal(t, draft.ID, got.DraftID)
+	require.Equal(t, digest, got.ClosureDigest)
+
+	// Edited since the run started: no longer the bytes the root parsed.
+	_, err := repo.ORM().Bun().NewRaw(`UPDATE workflow_drafts SET definition = ? WHERE id = ?`, definition+"# edited\n", draft.ID).Exec(ctx)
+	require.NoError(t, err)
+	require.Empty(t, read().DraftID, "an edited saved workflow is not the one the run parsed")
+	_, err = repo.ORM().Bun().NewRaw(`UPDATE workflow_drafts SET definition = ? WHERE id = ?`, definition, draft.ID).Exec(ctx)
+	require.NoError(t, err)
+	require.Equal(t, draft.ID, read().DraftID)
+
+	// Another owner's workflow of the same slug and bytes is not the run's.
+	_, err = repo.ORM().Bun().NewRaw(`UPDATE workflow_drafts SET user_id = ? WHERE id = ?`, "someone-else", draft.ID).Exec(ctx)
+	require.NoError(t, err)
+	require.Empty(t, read().DraftID)
+
+	// A root that recorded no content hash cannot be pinned.
+	_, err = repo.ORM().Bun().NewRaw(`UPDATE workflow_drafts SET user_id = ? WHERE id = ?`, "test-user", draft.ID).Exec(ctx)
+	require.NoError(t, err)
+	record(`{"root":{"ref":"trader-bot","source":"user","shadowed":""}}`)
+	require.Empty(t, read().DraftID)
 }

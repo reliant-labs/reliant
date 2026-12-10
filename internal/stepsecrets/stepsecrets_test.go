@@ -146,3 +146,24 @@ func TestValuesNeverPrint(t *testing.T) {
 		assert.NotContains(t, s, "super-secret-value-123")
 	}
 }
+
+// The host-bound vector, computed independently:
+// sha256(json.dumps({"refs": [...], "host": "api.example.com"}, separators=(",", ":"))).
+func TestRefsDigestForHostGolden(t *testing.T) {
+	refs := []Ref{
+		{"trader/staging", "TRADER_SECRET"},
+		{"trader/staging", "TRADER_KEY"},
+		{"trader/staging", "TRADER_KEY"},
+	}
+	require.Equal(t, "b32513099a3be8669b150a413192292ea859ad3ab896bd66c21d7d9015f88421", RefsDigestForHost(refs, "api.example.com"))
+	assert.Equal(t, RefsDigest(refs), RefsDigestForHost(refs, ""), "no host leaves the refs digest unchanged")
+	assert.NotEqual(t, RefsDigestForHost(refs, "a.example.com"), RefsDigestForHost(refs, "b.example.com"))
+	assert.NotEqual(t, RefsDigest(refs), RefsDigestForHost(refs, "api.example.com"))
+}
+
+func TestSecretNeverPrints(t *testing.T) {
+	s := Secret{Value: "super-secret-value-123", AllowedHosts: []string{"api.example.com"}}
+	for _, out := range []string{fmt.Sprint(s), fmt.Sprintf("%+v", s), fmt.Sprintf("%#v", s), fmt.Sprint(map[Ref]Secret{{"e", "N"}: s})} {
+		assert.NotContains(t, out, "super-secret-value-123")
+	}
+}

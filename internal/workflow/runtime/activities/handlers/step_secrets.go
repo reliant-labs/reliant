@@ -5,13 +5,17 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/url"
+	"slices"
 	"sort"
 	"strings"
 
 	"golang.org/x/net/http/httpguts"
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
+	"github.com/reliant-labs/reliant/internal/connections/hostlist"
 	"github.com/reliant-labs/reliant/internal/integrations/httpaction"
+	"github.com/reliant-labs/reliant/internal/integrations/manifest"
 	"github.com/reliant-labs/reliant/internal/stepsecrets"
 	"github.com/reliant-labs/reliant/internal/workflow/model"
 )
@@ -26,8 +30,12 @@ import (
 // attempt and are never an activity input or result, never a param, and never
 // part of any text the step returns: a placeholder stays a marker in workflow
 // state and Temporal history.
+//
+// host is the one host the step will send the values to ("" when it is not
+// known); each secret comes back with the hosts its access entry lets it reach,
+// when the entry pins any.
 type SecretResolver interface {
-	ResolveSecrets(ctx context.Context, runID, nodeID string, refs []stepsecrets.Ref) (map[stepsecrets.Ref]string, error)
+	ResolveSecrets(ctx context.Context, runID, nodeID string, refs []stepsecrets.Ref, host string) (map[stepsecrets.Ref]stepsecrets.Secret, error)
 }
 
 // StepSecretRef is one declared secret a step resolves: its name and the
@@ -43,10 +51,11 @@ type StepSecretRef struct {
 var errSecretsNotConfigured = errors.New("secrets are not available: this worker has no secret resolver configured")
 
 // resolveStepSecrets resolves the named secrets, in the environments the
-// declarations name. want is the full set the step needs.
-func resolveStepSecrets(ctx context.Context, resolver SecretResolver, runID, nodeID string, want []StepSecretRef) (stepsecrets.Values, error) {
+// declarations name. want is the full set the step needs; host is the host the
+// step sends them to.
+func resolveStepSecrets(ctx context.Context, resolver SecretResolver, runID, nodeID string, want []StepSecretRef, host string) (map[string]stepsecrets.Secret, error) {
 	if len(want) == 0 {
-		return stepsecrets.Values{}, nil
+		return map[string]stepsecrets.Secret{}, nil
 	}
 	if resolver == nil {
 		return nil, errSecretsNotConfigured
@@ -62,11 +71,11 @@ func resolveStepSecrets(ctx context.Context, resolver SecretResolver, runID, nod
 		refs = append(refs, ref)
 		byName[w.Name] = ref
 	}
-	got, err := resolver.ResolveSecrets(ctx, runID, nodeID, refs)
+	got, err := resolver.ResolveSecrets(ctx, runID, nodeID, refs, host)
 	if err != nil {
 		return nil, err
 	}
-	values := make(stepsecrets.Values, len(byName))
+	values := make(map[string]stepsecrets.Secret, len(byName))
 	for name, ref := range byName {
 		v, ok := got[ref]
 		if !ok {
@@ -245,30 +254,85 @@ func anyHasMarker(in any) bool {
 // secretHeaderCredential writes resolved secrets into their header slots. It
 // is an httpaction.Credential, so the runner treats the call as an
 // authenticated one: https only, and never sent to a second host.
+//
+// It is also an httpaction.HostPolicy. A secret whose access entry pins hosts
+// goes only to those hosts: Apply refuses any other (and a Host header that
+// names a different site), and the runner asks AllowsURL of every redirect hop
+// and pagination link, which Go would otherwise carry the header to without
+// Apply running again. With no hosts pinned the call keeps the start-host pin.
 type secretHeaderCredential struct {
 	headers []secretHeader
 	values  stepsecrets.Values
+	// hosts is the intersection of what every slotted secret may reach, when
+	// at least one pins any; nil when none does.
+	hosts []string
+	// pinned is whether any slotted secret pins hosts, which makes hosts a
+	// rule every request must meet (an empty intersection allows nothing).
+	pinned bool
+	// unpinned is whether any slotted secret pins none: that one is still held
+	// to the host the call started at, so the list cannot replace that pin.
+	unpinned bool
 }
 
 // newSecretHeaderCredential checks every resolved value can be a header value
 // before anything is sent. The error names the secret, never its value.
-func newSecretHeaderCredential(slots []secretHeader, values stepsecrets.Values) (*secretHeaderCredential, error) {
+func newSecretHeaderCredential(slots []secretHeader, secrets map[string]stepsecrets.Secret) (*secretHeaderCredential, error) {
+	values := make(stepsecrets.Values, len(slots))
+	c := &secretHeaderCredential{headers: slots, values: values}
 	for _, h := range slots {
-		v, ok := values[h.secret]
-		if !ok || v == "" {
+		sec, ok := secrets[h.secret]
+		if !ok || sec.Value == "" {
 			return nil, fmt.Errorf("secret %s resolved to no value", h.secret)
 		}
-		if !httpguts.ValidHeaderFieldValue(h.prefix + v) {
+		if !httpguts.ValidHeaderFieldValue(h.prefix + sec.Value) {
 			return nil, fmt.Errorf("secret %s cannot be sent in header %s: it holds a line break or a control character", h.secret, h.name)
 		}
+		values[h.secret] = sec.Value
+		if len(sec.AllowedHosts) == 0 {
+			c.unpinned = true
+		} else {
+			if !c.pinned {
+				c.hosts, c.pinned = slices.Clone(sec.AllowedHosts), true
+			} else {
+				c.hosts = slices.DeleteFunc(c.hosts, func(host string) bool { return !slices.Contains(sec.AllowedHosts, host) })
+			}
+		}
 	}
-	return &secretHeaderCredential{headers: slots, values: values}, nil
+	return c, nil
 }
 
 func (c *secretHeaderCredential) ConnectionID() string      { return "" }
 func (c *secretHeaderCredential) Params() map[string]string { return nil }
 
+// AllowsURL implements httpaction.HostPolicy.
+func (c *secretHeaderCredential) AllowsURL(u *url.URL) error {
+	if !c.pinned {
+		return nil
+	}
+	if !hostlist.MatchesRequest(c.hosts, &http.Request{URL: u}) {
+		return c.refusal(u)
+	}
+	return nil
+}
+
+// HostListBound implements httpaction.HostListBound: when every secret of the
+// call is pinned, the granted hosts, not the host the call started at, decide
+// where a redirect or pagination link may go. One unpinned secret keeps the
+// start-host pin as well (AllowsURL still applies on top of it).
+func (c *secretHeaderCredential) HostListBound() bool { return c.pinned && !c.unpinned }
+
+func (c *secretHeaderCredential) refusal(u *url.URL) error {
+	host := ""
+	if u != nil {
+		host = u.Hostname()
+	}
+	return fmt.Errorf("a secret is not sent to %q: it is not one of the hosts this secret was allowed to reach", host)
+}
+
 func (c *secretHeaderCredential) Apply(req *http.Request) error {
+	if c.pinned && !hostlist.MatchesRequest(c.hosts, req) {
+		return c.refusal(req.URL)
+	}
 	for _, h := range c.headers {
 		req.Header.Set(h.name, h.prefix+c.values[h.secret])
 	}
@@ -285,4 +349,31 @@ func (c *secretHeaderCredential) Scrub(s string) string {
 		}
 	}
 	return s
+}
+
+var (
+	_ httpaction.HostPolicy    = (*secretHeaderCredential)(nil)
+	_ httpaction.HostListBound = (*secretHeaderCredential)(nil)
+)
+
+// stepTargetHost is the host a step's request starts at, when that is known
+// before it is built: the url of the generic HTTP request, or the host of an
+// integration's base URL when it needs no connection settings. The controller
+// uses it to refuse early; it is never what holds the call, which is the
+// credential's host policy on every request. "" when the step names none the
+// worker can read now, and the controller then judges only the secret.
+func stepTargetHost(m *reliantv1.IntegrationManifest, params map[string]any) string {
+	if m.GetId() == httpIntegration {
+		raw, _ := params["url"].(string)
+		if u, err := url.Parse(raw); err == nil {
+			return u.Hostname()
+		}
+		return ""
+	}
+	if base := m.GetConnection().GetBaseUrl(); base != "" {
+		if u, err := manifest.ExpandURL(base, nil); err == nil && u != nil {
+			return u.Hostname()
+		}
+	}
+	return ""
 }

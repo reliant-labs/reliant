@@ -16,6 +16,7 @@ import (
 	"github.com/google/uuid"
 	"go.temporal.io/sdk/activity"
 
+	"github.com/reliant-labs/reliant/internal/connections/hostlist"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/stepsecrets"
 	"github.com/reliant-labs/reliant/internal/workflow/workflowref"
@@ -53,7 +54,14 @@ var (
 // try gets a FRESH ticket (a failure after redeem burns the old one), keyed by
 // the attempt and the try so the tickets table's one-per-activity tombstone
 // does not stop it. A refusal is never retried.
-func (c *Client) ResolveSecrets(ctx context.Context, runID, nodeID string, refs []stepsecrets.Ref) (map[stepsecrets.Ref]string, error) {
+//
+// host is the one host the step will send the values to, as the step names it.
+// It is sent, in hostlist's canonical form, only when that form exists (an IP
+// literal or localhost has none and is left out, never a failure), and the
+// ticket's digest then covers it. Each value comes back with the hosts its
+// access entry lets it reach, when the entry pins any; the caller holds the
+// request to them.
+func (c *Client) ResolveSecrets(ctx context.Context, runID, nodeID string, refs []stepsecrets.Ref, host string) (map[stepsecrets.Ref]stepsecrets.Secret, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, errors.New("secret resolution was cancelled")
 	}
@@ -74,7 +82,8 @@ func (c *Client) ResolveSecrets(ctx context.Context, runID, nodeID string, refs 
 			return nil, errors.New("secret reference is malformed")
 		}
 	}
-	digest := stepsecrets.RefsDigest(canonical)
+	host = canonicalTargetHost(host)
+	digest := stepsecrets.RefsDigestForHost(canonical, host)
 
 	var lastErr error
 	for try := 0; try < maxResolveTries; try++ {
@@ -85,7 +94,7 @@ func (c *Client) ResolveSecrets(ctx context.Context, runID, nodeID string, refs 
 			case <-time.After(time.Duration(try) * resolveRetryBackoff):
 			}
 		}
-		values, retryable, err := c.resolveOnce(ctx, info, runID, nodeID, canonical, digest, try)
+		values, retryable, err := c.resolveOnce(ctx, info, runID, nodeID, canonical, host, digest, try)
 		if err == nil {
 			return values, nil
 		}
@@ -97,7 +106,7 @@ func (c *Client) ResolveSecrets(ctx context.Context, runID, nodeID string, refs 
 	return nil, lastErr
 }
 
-func (c *Client) resolveOnce(ctx context.Context, info activity.Info, runID, nodeID string, refs []stepsecrets.Ref, digest string, try int) (map[stepsecrets.Ref]string, bool, error) {
+func (c *Client) resolveOnce(ctx context.Context, info activity.Info, runID, nodeID string, refs []stepsecrets.Ref, host, digest string, try int) (map[stepsecrets.Ref]stepsecrets.Secret, bool, error) {
 	// Before a ticket exists, so a refused definition never reaches the controller.
 	if err := c.checkDefinition(ctx, runID); err != nil {
 		var denied *stepsecrets.DeniedError
@@ -130,10 +139,16 @@ func (c *Client) resolveOnce(ctx context.Context, info activity.Info, runID, nod
 		return nil, false, errors.New("secret resolution denied: the run is not active")
 	}
 
+	// host and enforces_hosts are sent only to a controller that has them: its
+	// request decoder refuses an unknown field, which is why the controller
+	// is deployed before this. enforces_hosts says the worker holds each value
+	// to the hosts it comes back with.
 	payload, err := json.Marshal(struct {
-		TicketID string            `json:"ticket_id"`
-		Refs     []stepsecrets.Ref `json:"refs"`
-	}{id, refs})
+		TicketID      string            `json:"ticket_id"`
+		Refs          []stepsecrets.Ref `json:"refs"`
+		Host          string            `json:"host,omitempty"`
+		EnforcesHosts bool              `json:"enforces_hosts,omitempty"`
+	}{id, refs, host, true})
 	if err != nil {
 		return nil, false, errors.New("secret reference is malformed")
 	}
@@ -170,10 +185,11 @@ func (c *Client) resolveOnce(ctx context.Context, info activity.Info, runID, nod
 	}
 	var out struct {
 		Values []struct {
-			Environment string `json:"environment"`
-			Name        string `json:"name"`
-			Value       string `json:"value"`
-			Version     int64  `json:"version"`
+			Environment  string   `json:"environment"`
+			Name         string   `json:"name"`
+			Value        string   `json:"value"`
+			Version      int64    `json:"version"`
+			AllowedHosts []string `json:"allowed_hosts"`
 		} `json:"values"`
 	}
 	dec := json.NewDecoder(bytes.NewReader(raw))
@@ -181,9 +197,9 @@ func (c *Client) resolveOnce(ctx context.Context, info activity.Info, runID, nod
 	if err := dec.Decode(&out); err != nil || dec.Decode(new(any)) != io.EOF {
 		return nil, false, errors.New("secret resolution response is invalid")
 	}
-	values := make(map[stepsecrets.Ref]string, len(out.Values))
+	values := make(map[stepsecrets.Ref]stepsecrets.Secret, len(out.Values))
 	for _, v := range out.Values {
-		values[stepsecrets.Ref{Environment: v.Environment, Name: v.Name}] = v.Value
+		values[stepsecrets.Ref{Environment: v.Environment, Name: v.Name}] = stepsecrets.Secret{Value: v.Value, AllowedHosts: v.AllowedHosts}
 	}
 	for _, want := range refs {
 		if _, ok := values[want]; !ok {
@@ -221,6 +237,22 @@ func (c *Client) checkDefinition(ctx context.Context, runID string) error {
 			"secret resolution refused: this run uses the project's workflow %q, and %s has the same name. A secret is allowed to a workflow by name, so it could reach a different definition than the one it was allowed to. Rename one of the two, or run the one you allowed", p.Ref, p.Shadowed)}
 	}
 	return nil
+}
+
+// canonicalTargetHost is host in hostlist's canonical form, or "" when it has
+// none: an IP literal, localhost and the other names a host list refuses are
+// not hosts a secret can be pinned to, and the ticket then covers the refs
+// alone.
+func canonicalTargetHost(host string) string {
+	host = strings.TrimSpace(host)
+	if host == "" {
+		return ""
+	}
+	list, err := hostlist.Normalize([]string{host})
+	if err != nil || len(list) != 1 {
+		return ""
+	}
+	return list[0]
 }
 
 // maxRefusalBytes bounds a controller refusal that is shown to the author.
