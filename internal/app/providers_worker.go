@@ -257,6 +257,15 @@ func withGrantChecks(deps connections.ResolverDeps, repo *db.Repo) connections.R
 	return deps
 }
 
+// pinnedConnections is what lists the host-pinned connections a run may use:
+// the resolver under creds, or nothing (never a typed nil in the interface).
+func pinnedConnections(creds *WorkerIntegrationCredentials) tools.PinnedConnectionLister {
+	if creds == nil || creds.Runs == nil {
+		return nil
+	}
+	return creds.Runs
+}
+
 // newWorkerIntegrationCredentials is the credential source integration
 // actions authenticate with: saved connections plus the delegated brokers
 // this deployment registers (see credwire).
@@ -759,7 +768,8 @@ func NewWorkerToolsFactory(d WorkerToolsFactoryDeps) (*WorkerToolsFactory, error
 		WriteLedger:            d.WriteLedger,
 		// search_integrations / get_integration_schema execute here too, and
 		// read the run owner's connections to report what is connected.
-		CatalogSearch: d.CatalogSearch.Service,
+		CatalogSearch:     d.CatalogSearch.Service,
+		PinnedConnections: pinnedConnections(d.Credentials),
 		// The worktree tool executes here, on a worker with no access to the
 		// user's files: its git work goes to the run's machine instead.
 		RunMachine:      runMachine,

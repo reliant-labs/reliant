@@ -400,10 +400,11 @@ func (t *integrationTool) Run(rc *rctx.ToolContext, call ToolCall) (ToolResponse
 		return *stop, nil
 	}
 	who := actingidentity.From(ctx)
+	facts := turnRunFacts(ctx)
 	site := httpaction.CallSite{
 		RunID: integrationRunID(rc.ChatID, rc.Thread), ToolCallID: call.ID,
 		ActingIdentity: who.Kind, Automation: who.Automation,
-		Unattended: mayBeUnattended(ctx), ActingPerson: who.Kind == "",
+		Unattended: facts.Unattended, ActingPerson: facts.ActingPerson,
 	}
 	var runner writeledger.Runner = sharedIntegrationRunner()
 	if t.ledger != nil {
@@ -453,6 +454,15 @@ func (t *integrationTool) vendorInputRequired(ir *toolinput.InputRequired) *tool
 		out.Tool = t.Name()
 	}
 	return &out
+}
+
+// turnRunFacts are the facts of this turn's run a grant check reads: whether
+// nobody may be attending it, and whether it speaks as a person rather than
+// an app's bot. A call (integrationTool.Run) and the listing of the
+// connections it may name (pinnedCallSite) both take them from here, so the
+// two cannot disagree.
+func turnRunFacts(ctx context.Context) httpaction.RunFacts {
+	return httpaction.RunFacts{Unattended: mayBeUnattended(ctx), ActingPerson: actingidentity.From(ctx).Kind == ""}
 }
 
 // mayBeUnattended is whether the call may be an unattended run's: the turn's

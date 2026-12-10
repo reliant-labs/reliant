@@ -84,7 +84,7 @@ func runDiscoveryTool(t *testing.T, tool Tool, user string, input any) ToolRespo
 }
 
 func TestSearchIntegrationsTool_ListsRefsWithSummariesAndConnected(t *testing.T) {
-	tool := NewSearchIntegrationsTool(discoverySearcher(t))
+	tool := NewSearchIntegrationsTool(discoverySearcher(t), nil)
 
 	resp := runDiscoveryTool(t, tool, "bob", SearchIntegrationsParams{Query: "contact"})
 	require.False(t, resp.IsError, resp.Content)
@@ -99,7 +99,7 @@ func TestSearchIntegrationsTool_ListsRefsWithSummariesAndConnected(t *testing.T)
 }
 
 func TestSearchIntegrationsTool_ConnectedOnlyAndLimit(t *testing.T) {
-	tool := NewSearchIntegrationsTool(discoverySearcher(t))
+	tool := NewSearchIntegrationsTool(discoverySearcher(t), nil)
 
 	none := runDiscoveryTool(t, tool, "bob", SearchIntegrationsParams{Query: "contact", ConnectedOnly: true})
 	assert.Contains(t, none.Content, "No integration actions or triggers match")
@@ -110,7 +110,7 @@ func TestSearchIntegrationsTool_ConnectedOnlyAndLimit(t *testing.T) {
 }
 
 func TestSearchIntegrationsTool_KindFilter(t *testing.T) {
-	tool := NewSearchIntegrationsTool(discoverySearcher(t))
+	tool := NewSearchIntegrationsTool(discoverySearcher(t), nil)
 	resp := runDiscoveryTool(t, tool, "bob", SearchIntegrationsParams{Query: "contact", Kind: "trigger"})
 	assert.False(t, resp.IsError)
 	assert.Contains(t, resp.Content, "No integration actions or triggers match")
@@ -122,7 +122,7 @@ func TestSearchIntegrationsTool_KindFilter(t *testing.T) {
 }
 
 func TestGetIntegrationSchemaTool_RendersParamsOutputAndUsage(t *testing.T) {
-	tool := NewGetIntegrationSchemaTool(discoverySearcher(t))
+	tool := NewGetIntegrationSchemaTool(discoverySearcher(t), nil)
 	resp := runDiscoveryTool(t, tool, "bob", GetIntegrationSchemaParams{Ref: "acme/contact.create@1"})
 	require.False(t, resp.IsError, resp.Content)
 	c := resp.Content
@@ -141,7 +141,7 @@ func TestGetIntegrationSchemaTool_RendersParamsOutputAndUsage(t *testing.T) {
 }
 
 func TestGetIntegrationSchemaTool_UnknownRef(t *testing.T) {
-	tool := NewGetIntegrationSchemaTool(discoverySearcher(t))
+	tool := NewGetIntegrationSchemaTool(discoverySearcher(t), nil)
 	for _, ref := range []string{"acme/contact.create@2", "acme/nope@1", "nonsense"} {
 		resp := runDiscoveryTool(t, tool, "bob", GetIntegrationSchemaParams{Ref: ref})
 		assert.True(t, resp.IsError, ref)
@@ -219,7 +219,7 @@ func TestGetIntegrationSchemaTool_RendersATriggersPayloadAndUsage(t *testing.T) 
 	require.NoError(t, err)
 	idx, err := catalogindex.Build([]*reliantv1.IntegrationManifest{m})
 	require.NoError(t, err)
-	tool := NewGetIntegrationSchemaTool(catalogindex.NewService(idx, discoveryConnections{}, nil))
+	tool := NewGetIntegrationSchemaTool(catalogindex.NewService(idx, discoveryConnections{}, nil), nil)
 
 	resp := runDiscoveryTool(t, tool, "bob", GetIntegrationSchemaParams{Ref: "pager/alert.fired@1"})
 	require.False(t, resp.IsError, resp.Content)

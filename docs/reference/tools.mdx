@@ -1390,7 +1390,9 @@ WHEN TO USE:
 RETURNS:
 The description, the params JSON Schema (the node's `with:`), the output JSON Schema (`nodes.<id>.data`),
 what connecting the integration requires, and whether the user is connected. A trigger type returns its
-event payload schema (`trigger.payload`) instead of params and output.
+event payload schema (`trigger.payload`) instead of params and output. For the generic HTTP action
+(`http/request@1`) it also lists the host-pinned HTTP connections this run may use (id, name and the hosts each
+may be sent to; never a key) and how to name one, or says there are none.
 
 ---
 
@@ -1604,6 +1606,8 @@ RETURNS:
 Up to `limit` refs, best match first, each with a one-line summary and whether the user can use it
 now ("connected"). A "not connected" action still works in a workflow once the user connects that
 integration; tell them so.
+When the results include the generic HTTP action, they also list the host-pinned HTTP connections this
+run may use (id, name and the hosts each may be sent to; never a key), or say there are none.
 
 NEXT STEP:
 Call get_integration_schema with a ref to read its parameters and output before writing the node:

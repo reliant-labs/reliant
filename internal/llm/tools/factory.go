@@ -110,6 +110,10 @@ type ToolsOptions struct {
 	// catalog with no connections, so refs and schemas are still found but
 	// nothing that needs a connection reads as connected.
 	CatalogSearch CatalogSearcher
+	// PinnedConnections lets search_integrations / get_integration_schema
+	// list the host-pinned HTTP connections the run may use. Optional: nil
+	// lists none, and says they cannot be listed here.
+	PinnedConnections PinnedConnectionLister
 	// RunStarter launches a new top-level run for start_run. Optional: nil
 	// means start_run reports it is unavailable here (the daemon runtime has
 	// no Temporal connection and no launcher).

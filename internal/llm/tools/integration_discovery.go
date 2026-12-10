@@ -6,10 +6,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"sort"
 	"strings"
 
 	"github.com/reliant-labs/reliant/internal/auth"
+	"github.com/reliant-labs/reliant/internal/connections"
 	"github.com/reliant-labs/reliant/internal/integrations/catalogindex"
 	"github.com/reliant-labs/reliant/internal/integrations/manifest"
 	"github.com/reliant-labs/reliant/internal/rctx"
@@ -51,11 +53,18 @@ func (f *ToolsFactory) catalogSearcher() CatalogSearcher {
 }
 
 func (f *ToolsFactory) SearchIntegrations() Tool {
-	return NewSearchIntegrationsTool(f.catalogSearcher())
+	return NewSearchIntegrationsTool(f.catalogSearcher(), f.pinnedConnections())
 }
 
 func (f *ToolsFactory) GetIntegrationSchema() Tool {
-	return NewGetIntegrationSchemaTool(f.catalogSearcher())
+	return NewGetIntegrationSchemaTool(f.catalogSearcher(), f.pinnedConnections())
+}
+
+func (f *ToolsFactory) pinnedConnections() PinnedConnectionLister {
+	if f == nil || f.opts == nil {
+		return nil
+	}
+	return f.opts.PinnedConnections
 }
 
 // -----------------------------------------------------------------------------
@@ -71,6 +80,7 @@ type SearchIntegrationsParams struct {
 
 type searchIntegrationsTool struct {
 	search CatalogSearcher
+	pinned PinnedConnectionLister
 }
 
 const searchIntegrationsDescription = `Search the integration catalog for actions a workflow can run (and trigger types that can start one).
@@ -84,6 +94,8 @@ RETURNS:
 Up to ` + "`limit`" + ` refs, best match first, each with a one-line summary and whether the user can use it
 now ("connected"). A "not connected" action still works in a workflow once the user connects that
 integration; tell them so.
+When the results include the generic HTTP action, they also list the host-pinned HTTP connections this
+run may use (id, name and the hosts each may be sent to; never a key), or say there are none.
 
 NEXT STEP:
 Call get_integration_schema with a ref to read its parameters and output before writing the node:
@@ -95,8 +107,8 @@ Call get_integration_schema with a ref to read its parameters and output before 
 
 Core workflow nodes (call_llm, run, loop, ...) are not integrations; use get_schema for those.`
 
-func NewSearchIntegrationsTool(search CatalogSearcher) Tool {
-	return NewToolWrapper[SearchIntegrationsParams, ToolResponse](&searchIntegrationsTool{search: search})
+func NewSearchIntegrationsTool(search CatalogSearcher, pinned PinnedConnectionLister) Tool {
+	return NewToolWrapper[SearchIntegrationsParams, ToolResponse](&searchIntegrationsTool{search: search, pinned: pinned})
 }
 
 func (t *searchIntegrationsTool) Name() string        { return ToolSearchIntegrations }
@@ -136,7 +148,11 @@ func (t *searchIntegrationsTool) Execute(ctx *rctx.ToolContext, args SearchInteg
 		}
 		return NewTextErrorResponse("integration search failed: " + err.Error()), nil
 	}
-	return NewTextResponse(renderIntegrationSearch(args.Query, res)), nil
+	out := renderIntegrationSearch(args.Query, res)
+	if searchMentionsHTTPAction(res) {
+		out += "\n" + t.pinnedSection(ctx)
+	}
+	return NewTextResponse(out), nil
 }
 
 func renderIntegrationSearch(query string, res *catalogindex.Result) string {
@@ -165,6 +181,30 @@ func renderIntegrationSearch(query string, res *catalogindex.Result) string {
 	return sb.String()
 }
 
+func (t *searchIntegrationsTool) pinnedSection(ctx *rctx.ToolContext) string {
+	return pinnedConnectionsSection(ctx, t.pinned)
+}
+
+func (t *getIntegrationSchemaTool) pinnedSection(ctx *rctx.ToolContext) string {
+	return pinnedConnectionsSection(ctx, t.pinned)
+}
+
+func isHTTPAction(e *catalogindex.Entry) bool {
+	return e != nil && e.Kind == catalogindex.KindAction && e.IntegrationID() == httpIntegrationID
+}
+
+func searchMentionsHTTPAction(res *catalogindex.Result) bool {
+	if res == nil {
+		return false
+	}
+	for _, h := range res.Hits {
+		if isHTTPAction(h.Entry) {
+			return true
+		}
+	}
+	return false
+}
+
 func tableCell(s string) string {
 	s = strings.Join(strings.Fields(s), " ")
 	return strings.ReplaceAll(s, "|", "\\|")
@@ -180,6 +220,7 @@ type GetIntegrationSchemaParams struct {
 
 type getIntegrationSchemaTool struct {
 	search CatalogSearcher
+	pinned PinnedConnectionLister
 }
 
 const getIntegrationSchemaDescription = `Get the full schema of one integration action (or trigger type) by ref.
@@ -192,10 +233,12 @@ WHEN TO USE:
 RETURNS:
 The description, the params JSON Schema (the node's ` + "`with:`" + `), the output JSON Schema (` + "`nodes.<id>.data`" + `),
 what connecting the integration requires, and whether the user is connected. A trigger type returns its
-event payload schema (` + "`trigger.payload`" + `) instead of params and output.`
+event payload schema (` + "`trigger.payload`" + `) instead of params and output. For the generic HTTP action
+(` + "`http/request@1`" + `) it also lists the host-pinned HTTP connections this run may use (id, name and the hosts each
+may be sent to; never a key) and how to name one, or says there are none.`
 
-func NewGetIntegrationSchemaTool(search CatalogSearcher) Tool {
-	return NewToolWrapper[GetIntegrationSchemaParams, ToolResponse](&getIntegrationSchemaTool{search: search})
+func NewGetIntegrationSchemaTool(search CatalogSearcher, pinned PinnedConnectionLister) Tool {
+	return NewToolWrapper[GetIntegrationSchemaParams, ToolResponse](&getIntegrationSchemaTool{search: search, pinned: pinned})
 }
 
 func (t *getIntegrationSchemaTool) Name() string        { return ToolGetIntegrationSchema }
@@ -221,7 +264,11 @@ func (t *getIntegrationSchemaTool) Execute(ctx *rctx.ToolContext, args GetIntegr
 		}
 		return NewTextErrorResponse("reading the integration schema failed: " + err.Error()), nil
 	}
-	return NewTextResponse(renderIntegrationSchema(e, connected)), nil
+	out := renderIntegrationSchema(e, connected)
+	if isHTTPAction(e) {
+		out += "\n" + t.pinnedSection(ctx)
+	}
+	return NewTextResponse(out), nil
 }
 
 func renderIntegrationSchema(e *catalogindex.Entry, connected bool) string {
@@ -397,4 +444,92 @@ func requiredParams(schema map[string]any) []string {
 
 func nodeIDFor(actionID string) string {
 	return strings.NewReplacer(".", "_", "-", "_").Replace(actionID)
+}
+
+// -----------------------------------------------------------------------------
+// host-pinned HTTP connections
+// -----------------------------------------------------------------------------
+
+const (
+	httpIntegrationID = "http"
+	// maxListedPinnedConnections bounds the listing, so an org with many
+	// connections cannot fill the model's context.
+	maxListedPinnedConnections = 25
+	maxListedConnectionName    = 100
+)
+
+// PinnedConnectionLister lists the host-pinned connections a run may use now,
+// by the grant check a use applies and with no side effect (metadata only, no
+// audit row, no access request). *connections.Resolver satisfies it.
+type PinnedConnectionLister interface {
+	GrantedConnectionsFor(ctx context.Context, call connections.CallSite) ([]connections.GrantedConnection, error)
+}
+
+// pinnedCallSite is the call site an http__request made in this turn would
+// carry, built from the same run facts (turnRunFacts), so the listing is
+// judged as that call would be. A turn with no recorded capabilities counts as
+// unattended: it lists only what a workflow was granted. Whether a built-in
+// chat is attended at all is the resolver's own rule (the server's attendance
+// check); these facts are extra conditions on top of it.
+func pinnedCallSite(ctx *rctx.ToolContext) connections.CallSite {
+	f := turnRunFacts(ctx)
+	return connections.CallSite{
+		RunID:        integrationRunID(ctx.ChatID, ctx.Thread),
+		Placement:    connections.PlacementServer,
+		Automation:   f.Unattended,
+		ActingPerson: f.ActingPerson,
+	}
+}
+
+// pinnedConnectionsSection is the part of the http action's page and of a
+// search that names the connections this run may send a request with. It
+// carries ids, names and hosts, never a credential.
+func pinnedConnectionsSection(ctx *rctx.ToolContext, lister PinnedConnectionLister) string {
+	var sb strings.Builder
+	sb.WriteString("## Host-pinned HTTP connections you may use\n\n")
+	if lister == nil {
+		sb.WriteString("Host-pinned connections cannot be listed here.\n")
+		return sb.String()
+	}
+	site := pinnedCallSite(ctx)
+	granted, err := lister.GrantedConnectionsFor(ctx, site)
+	if err != nil {
+		slog.WarnContext(ctx, "could not list the host-pinned connections of a run", "run_id", integrationRunID(ctx.ChatID, ctx.Thread), "error", err)
+		sb.WriteString("Could not check which host-pinned connections are granted to this run; try again.\n")
+		return sb.String()
+	}
+	if len(granted) == 0 {
+		sb.WriteString("No host-pinned HTTP connections are granted to this run. " +
+			"An org admin grants them in Settings → Integrations → <name> → Access.\n")
+		return sb.String()
+	}
+	sb.WriteString("These connections hold an API key you never see; each is sent only to its allowed hosts.\n\n")
+	sb.WriteString("| id | name | allowed_hosts |\n|----|------|---------------|\n")
+	for i, g := range granted {
+		if i == maxListedPinnedConnections {
+			fmt.Fprintf(&sb, "\n…and %d more.\n", len(granted)-i)
+			break
+		}
+		fmt.Fprintf(&sb, "| `%s` | %s | %s |\n", cellText(g.ID), cellText(g.Name), cellText(strings.Join(g.AllowedHosts, ", ")))
+	}
+	sb.WriteString("\nHow to use one:\n" +
+		"- In a chat, pass `connection: <id>` to `http__request`. The URL's host must be one of its `allowed_hosts` (https, port 443), or the request is refused.\n" +
+		"- In a workflow, bind it in the agent step with `call_llm.connections: {http: <id>}`, or name it on an `http/request@1` step with `connection: <id>`.\n")
+	return sb.String()
+}
+
+// cellText makes s safe to place in a table cell the model reads: one line,
+// no markup that could close the cell or start a code span, and bounded. A
+// connection's name is typed by whoever created it.
+func cellText(s string) string {
+	s = strings.Map(func(r rune) rune {
+		if r < 0x20 || r == 0x7f || r == '`' {
+			return -1
+		}
+		return r
+	}, s)
+	if r := []rune(s); len(r) > maxListedConnectionName {
+		s = string(r[:maxListedConnectionName]) + "…"
+	}
+	return tableCell(s)
 }
