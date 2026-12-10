@@ -14,6 +14,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/google/uuid"
+	"github.com/reliant-labs/forge/pkg/svcerr"
 
 	"github.com/reliant-labs/reliant/internal/automationpolicy"
 	"github.com/reliant-labs/reliant/internal/daemon"
@@ -130,6 +131,42 @@ type SecretUseCatalog interface {
 	// q's project (or environment id); the tool matches exactly, and names
 	// the rest as candidates.
 	FindSecrets(ctx context.Context, userID string, q SecretUseQuery) ([]SecretUseCandidate, error)
+}
+
+// ListerCatalog is SecretUseCatalog over list_secrets' SecretLister (the
+// control plane's ListUsableSecrets, as the owner), with metadata, so each
+// candidate carries its current version.
+type ListerCatalog struct{ Lister SecretLister }
+
+// FindSecrets implements SecretUseCatalog.
+func (c ListerCatalog) FindSecrets(ctx context.Context, userID string, q SecretUseQuery) ([]SecretUseCandidate, error) {
+	f := SecretFilter{NameContains: q.Name, IncludeMetadata: true}
+	if q.ByID {
+		f.Environment = q.Environment
+	} else {
+		f.Project = q.Project
+	}
+	listing, err := c.Lister.ListUsableSecrets(ctx, userID, f)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]SecretUseCandidate, 0, len(listing.Secrets))
+	for _, s := range listing.Secrets {
+		cand := SecretUseCandidate{
+			OrgID: s.OrgID, OrgName: s.OrgName, Project: s.Project, Environment: s.Environment,
+			EnvironmentID: s.EnvironmentID, Name: s.Name, Protected: s.Protected, Orphaned: s.Orphaned,
+			Exec: s.Exec,
+		}
+		if s.Store == "self-run" && cand.Exec == SecretExecUnknown {
+			// Only an environment's hosted store is reachable for exec.
+			cand.Exec = SecretExecUnsupportedKind
+		}
+		if s.Metadata != nil {
+			cand.IsSet, cand.Version = s.Metadata.IsSet, s.Metadata.CurrentVersion
+		}
+		out = append(out, cand)
+	}
+	return out, nil
 }
 
 // SecretExecMachine is the run's own machine, resolved once.
@@ -449,7 +486,13 @@ func (t *runWithSecretsTool) resolveRef(ctx context.Context, userID string, slot
 	q := slot.query
 	found, err := t.catalog.FindSecrets(ctx, userID, q)
 	if err != nil {
-		return core.SecretUseRef{}, refuseSecretUse("the stored secrets could not be listed right now; try again later", err)
+		line := "the stored secrets could not be listed right now; try again later"
+		if svcerr.IsUserError(err) {
+			if ce := svcerr.ToConnect(err); ce != nil && ce.Message() != "" {
+				line = "the stored secrets could not be listed: " + strings.TrimSuffix(flattenLine(ce.Message()), ".")
+			}
+		}
+		return core.SecretUseRef{}, refuseSecretUse(line, err)
 	}
 	var exact []SecretUseCandidate
 	var others []string

@@ -18,6 +18,10 @@ type AutomationApprovalInput struct {
 	// so a preview that asks the run's machine (run_with_secrets) reaches the
 	// machine the call will run on.
 	DaemonSelector *DaemonSelector `json:",omitempty"`
+	// UserJWT is the run's RuntimeContext.UserJWT, so a preview that reads
+	// the control plane as the owner (run_with_secrets' secret listing) has
+	// the session the call itself would have.
+	UserJWT string `json:",omitempty"`
 }
 type AutomationApprovalPreview struct {
 	Title   string

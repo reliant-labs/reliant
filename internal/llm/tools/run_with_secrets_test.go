@@ -415,3 +415,33 @@ func TestRunWithSecretsValidatesTheCall(t *testing.T) {
 func TestShellJoinQuotesForDisplay(t *testing.T) {
 	require.Equal(t, `scripts/x.sh --apply 'a b' 'it'\''s' ''`, ShellJoin([]string{"scripts/x.sh", "--apply", "a b", "it's", ""}))
 }
+
+type fakeLister struct {
+	filters []SecretFilter
+	listing SecretListing
+}
+
+func (f *fakeLister) ListUsableSecrets(_ context.Context, _ string, filter SecretFilter) (SecretListing, error) {
+	f.filters = append(f.filters, filter)
+	return f.listing, nil
+}
+
+// The catalog reads list_secrets' listing with metadata, narrowed to the
+// project (or environment id) and name, and reports a self-run store's
+// secret as not usable for exec even before the control plane says so.
+func TestListerCatalogNarrowsAndMaps(t *testing.T) {
+	l := &fakeLister{listing: SecretListing{Secrets: []UsableSecret{
+		{OrgID: "o", Project: "reliant", Environment: "prod", EnvironmentID: testEnvID, Name: "T", Protected: true, Store: "hosted", Exec: SecretExecUnknown,
+			Metadata: &UsableSecretMetadata{IsSet: true, CurrentVersion: 4}},
+		{OrgID: "o", Project: "control-plane", Environment: "prod", EnvironmentID: "prod", Name: "T", Store: "self-run", Exec: SecretExecUnknown},
+	}}}
+	got, err := ListerCatalog{Lister: l}.FindSecrets(context.Background(), "owner", SecretUseQuery{Project: "reliant", Environment: "prod", Name: "T"})
+	require.NoError(t, err)
+	require.Equal(t, []SecretFilter{{Project: "reliant", NameContains: "T", IncludeMetadata: true}}, l.filters)
+	require.Equal(t, SecretUseCandidate{OrgID: "o", Project: "reliant", Environment: "prod", EnvironmentID: testEnvID, Name: "T", Protected: true, IsSet: true, Version: 4, Exec: SecretExecUnknown}, got[0])
+	require.Equal(t, SecretExecUnsupportedKind, got[1].Exec)
+
+	_, err = ListerCatalog{Lister: l}.FindSecrets(context.Background(), "owner", SecretUseQuery{Environment: testEnvID, ByID: true, Name: "T"})
+	require.NoError(t, err)
+	require.Equal(t, SecretFilter{Environment: testEnvID, NameContains: "T", IncludeMetadata: true}, l.filters[1])
+}

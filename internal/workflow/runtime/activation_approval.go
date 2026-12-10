@@ -177,7 +177,7 @@ type activationCard struct {
 func (a activationApprovalAsk) preview(gctx workflow.Context, tc *pb.ToolCallMsg) (activationCard, bool) {
 	previewCtx := workflow.WithActivityOptions(gctx, previewActivityOptions(gctx))
 	var preview types.AutomationApprovalPreview
-	err := workflow.ExecuteActivity(previewCtx, "AutomationApprovalPreview", types.AutomationApprovalInput{ChatID: a.rtx.ChatID, Thread: a.rtx.Thread, ToolName: tc.GetName(), ToolInput: tc.GetInput(), ToolCallID: tc.GetId(), Unattended: a.unattended, Capabilities: a.capabilities, DaemonSelector: a.rtx.DaemonSelector}).Get(gctx, &preview)
+	err := workflow.ExecuteActivity(previewCtx, "AutomationApprovalPreview", types.AutomationApprovalInput{ChatID: a.rtx.ChatID, Thread: a.rtx.Thread, ToolName: tc.GetName(), ToolInput: tc.GetInput(), ToolCallID: tc.GetId(), Unattended: a.unattended, Capabilities: a.capabilities, DaemonSelector: a.rtx.DaemonSelector, UserJWT: a.secretUseJWT(tc)}).Get(gctx, &preview)
 	switch {
 	case err != nil:
 		a.rtx.ActivationRefusals[tc.GetId()] = "Could not validate the activation for approval; nothing changed."
@@ -216,6 +216,15 @@ func (a activationApprovalAsk) wait(gctx workflow.Context, card activationCard, 
 		exec.InputCard = secretUseCard(card.preview.BodyMarkdown)
 	}
 	return executeApprovalSignalFlow(gctx, exec)
+}
+
+// secretUseJWT is the session a run_with_secrets preview reads the owner's
+// secrets with; no other preview's input carries it.
+func (a activationApprovalAsk) secretUseJWT(tc *pb.ToolCallMsg) string {
+	if tc.GetName() != names.ToolRunWithSecrets {
+		return ""
+	}
+	return a.rtx.UserJWT
 }
 
 // isSecretUse reports whether preview is a run_with_secrets card: by its
