@@ -38,6 +38,14 @@ var wantCallerResolvers = []string{
 // Implementing one takes it off the audit's stub list, so this test fails
 // until it is taken off this one too, and from then on the audit judges it.
 var stubRPCs = []string{
+	"ConnectionService/DecideConnectionGrantRequest",
+	"ConnectionService/GrantConnection",
+	"ConnectionService/ListConnectionGrantRequests",
+	"ConnectionService/ListConnectionGrants",
+	"ConnectionService/PreviewWorkflowDigest",
+	"ConnectionService/RequestConnectionGrant",
+	"ConnectionService/RevokeConnectionGrant",
+	"ConnectionService/SetAttendedAgentAccess",
 	"PlanService/ListPlansByProject",
 	"SettingsService/DeleteGlobalSkill",
 	"SettingsService/GetInstalledSkillDefinition",
