@@ -53,7 +53,7 @@ func pinnedEnv(t *testing.T) *env {
 	e.providers = providers
 	e.tokens = connections.NewTokenSource(e.store, e.vault, providers, redirectingDoer{target: e.gh.srv})
 	e.svc = connections.NewService(e.store, e.vault, providers, e.tokens, e.broker, redirectingDoer{target: e.gh.srv})
-	e.resolver = connections.NewResolver(connections.ResolverDeps{Owners: connections.NewOwners(e.repo.ORM()), Runs: ormstore.NewWorkflowExtStore(e.repo.ORM()), Grants: ormstore.NewConnectionGrantExtStore(e.repo.ORM()), Drafts: ormstore.NewWorkflowDraftExtStore(e.repo.ORM()), Store: e.store, Tokens: e.tokens})
+	e.resolver = connections.NewResolver(connections.ResolverDeps{Owners: connections.NewOwners(e.repo.ORM()), Runs: ormstore.NewWorkflowExtStore(e.repo.ORM()), Grants: ormstore.NewConnectionGrantExtStore(e.repo.ORM()), Drafts: ormstore.NewWorkflowDraftExtStore(e.repo.ORM()), Attendance: attendedByPerson{}, Store: e.store, Tokens: e.tokens})
 	return e
 }
 
@@ -547,26 +547,31 @@ func TestGrantsModeConnectionIsUsedByNoOne(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, core.ConnectionAccessGrants, conn.AccessMode)
 
-	check := func(step string, err error) {
+	const noRun = `connection "pinned" is used only by workflows an admin has granted it to`
+	check := func(step string, err error, want ...string) {
 		t.Helper()
 		require.Error(t, err, step)
 		assert.Equal(t, connections.CodeFailedPrecondition, connections.CodeOf(err), step)
 		var ce *connections.Error
 		require.ErrorAs(t, err, &ce, step)
 		assert.Equal(t, "not_granted", ce.Reason, step)
-		assert.Contains(t, ce.Message, `connection "pinned"`, step)
+		if len(want) == 0 {
+			want = []string{noRun}
+		}
+		assert.Equal(t, want[0], ce.Message, step)
 		assert.NotContains(t, err.Error(), secretCanary, step)
 	}
 	run := e.newRun("alice")
 	ref := connections.Ref{ConnectionID: conn.ID}
+	const chatMsg = `connection "pinned" is not granted to agent chats: members' agent chats may not use it; the connection's owner can allow that in Settings → Integrations → pinned → Access.`
 	_, err = e.resolver.ForCall(ctx, serverCall(run), ref)
-	check("ForCall", err)
+	check("ForCall", err, chatMsg)
 	_, err = e.resolver.ForUser(ctx, "alice", ref)
 	check("ForUser", err)
 	check("UsableBy", e.resolver.UsableBy(ctx, "alice", "", ref))
 	usable, err := e.resolver.Usable(ctx, serverCall(run), []connections.Ref{ref})
 	require.NoError(t, err)
-	check("Usable", usable[ref])
+	check("Usable", usable[ref], chatMsg)
 
 	// A trigger that listens through it: pinsvc is a request integration, but
 	// the trigger names the connection, and that is all ForTrigger resolves.

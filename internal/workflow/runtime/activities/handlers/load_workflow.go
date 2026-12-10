@@ -178,6 +178,7 @@ func (a *LoadWorkflowActivity) Execute(ctx context.Context, input LoadWorkflowIn
 			logging.WarnContext(ctx, "could not describe the run's workflow source; its loads still read the pinned catalog",
 				"workflow_name", input.WorkflowName, "catalog_pin", wfCtx.catalogPin, "error", err)
 			src.Root.ClosureDigest = ""
+			src.Root.ClosureReason = closureSourceUnavailable
 		}
 		out.WorkflowSource = &src
 	}
@@ -218,7 +219,9 @@ func (a *LoadWorkflowActivity) describeWorkflowSource(ctx context.Context, input
 	// (Workflow.approval): recorded here, read by the API when one is
 	// decided (Reliant Engine §4.4).
 	src.ApprovalDecider = loaded.Workflow.GetApproval().GetDecider()
-	src.Root.ClosureDigest = a.closureDigest(ctx, input, wfCtx, loaded)
+	src.Root.ProjectID = wfCtx.projectID
+	src.Root.DraftID = a.accountDraftID(ctx, wfCtx, loaded)
+	src.Root.ClosureDigest, src.Root.ClosureReason = a.closureDigest(ctx, input, wfCtx, loaded)
 	if wfCtx.catalogPin == "" {
 		return src, nil
 	}
@@ -241,11 +244,15 @@ func (a *LoadWorkflowActivity) describeWorkflowSource(ctx context.Context, input
 	return src, nil
 }
 
-// closureDigest is the digest of the root and every workflow it runs, or ""
-// when it cannot be computed (closuredigest.Compute says why, and it is
+// closureSourceUnavailable is the recorded reason of a run whose source could
+// not be described, or whose closure could not be read.
+const closureSourceUnavailable = "source_unavailable"
+
+// closureDigest is the digest of the root and every workflow it runs, or "" and
+// why when it cannot be computed (closuredigest.Compute says why, and it is
 // logged). Like the rest of the record it is best-effort: a run that needs a
-// digest it does not have is refused where it is used.
-func (a *LoadWorkflowActivity) closureDigest(ctx context.Context, input LoadWorkflowInput, wfCtx *workflowContext, loaded *loadedWorkflow) string {
+// digest it does not have is refused where it is used, with the reason.
+func (a *LoadWorkflowActivity) closureDigest(ctx context.Context, input LoadWorkflowInput, wfCtx *workflowContext, loaded *loadedWorkflow) (string, string) {
 	var store workflowsource.Store
 	if a.repo != nil {
 		store = a.repo
@@ -256,11 +263,33 @@ func (a *LoadWorkflowActivity) closureDigest(ctx context.Context, input LoadWork
 	case err != nil:
 		logging.WarnContext(ctx, "could not compute the run's closure digest",
 			"workflow_name", input.WorkflowName, "catalog_pin", wfCtx.catalogPin, "error", err)
+		return "", closureSourceUnavailable
 	case digest == "":
 		logging.InfoContext(ctx, "the run's workflow has no closure digest",
 			"workflow_name", input.WorkflowName, "catalog_pin", wfCtx.catalogPin, "reason", reason)
+		return "", reason
 	}
-	return digest
+	return digest, ""
+}
+
+// accountDraftID is the id of the owner's saved workflow the root's bytes are:
+// the one named by the ref, and only when its definition is exactly what the
+// load parsed (an edit between the pin and now leaves it empty, and the grant
+// check then judges the slug against the live workflow). "" for a root that is
+// not an account workflow.
+func (a *LoadWorkflowActivity) accountDraftID(ctx context.Context, wfCtx *workflowContext, loaded *loadedWorkflow) string {
+	if a.repo == nil || loaded == nil || loaded.Resolved == nil || loaded.Source != workflowref.SourceUser || wfCtx.userID == "" {
+		return ""
+	}
+	slug := workflowref.QualifiedSlug(loaded.Resolved.Ref.Name)
+	if slug == "" {
+		return ""
+	}
+	draft, err := a.repo.GetWorkflowDraftBySlug(ctx, wfCtx.userID, slug)
+	if err != nil || draft == nil || draft.UserID != wfCtx.userID || draft.Definition != string(loaded.Resolved.YAML) {
+		return ""
+	}
+	return draft.ID
 }
 
 // workflowContext holds the resolved context needed for workflow loading

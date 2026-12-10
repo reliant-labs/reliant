@@ -43,20 +43,23 @@ const (
 
 // ConnectionEvent kinds, outcomes and reasons beyond the original set.
 const (
-	ConnectionEventDenied           = "denied"
-	ConnectionEventSent             = "sent"
-	ConnectionEventGrantCreated     = "grant_created"
-	ConnectionEventGrantRevoked     = "grant_revoked"
-	ConnectionEventGrantRequested   = "grant_requested"
-	ConnectionEventGrantDenied      = "grant_denied"
-	ConnectionOutcomeAllowed        = "allowed"
-	ConnectionOutcomeDenied         = "denied"
-	ConnectionOutcomeSent           = "sent"
-	ConnectionOutcomeError          = "error"
-	ConnectionReasonNotGranted      = "not_granted"
-	ConnectionReasonHostNotAllowed  = "host_not_allowed"
-	ConnectionReasonNoRunSource     = "no_run_source"
-	ConnectionReasonDynamicRef      = "dynamic_ref"
+	ConnectionEventDenied          = "denied"
+	ConnectionEventSent            = "sent"
+	ConnectionEventGrantCreated    = "grant_created"
+	ConnectionEventGrantRevoked    = "grant_revoked"
+	ConnectionEventGrantRequested  = "grant_requested"
+	ConnectionEventGrantDenied     = "grant_denied"
+	ConnectionOutcomeAllowed       = "allowed"
+	ConnectionOutcomeDenied        = "denied"
+	ConnectionOutcomeSent          = "sent"
+	ConnectionOutcomeError         = "error"
+	ConnectionReasonNotGranted     = "not_granted"
+	ConnectionReasonHostNotAllowed = "host_not_allowed"
+	ConnectionReasonNoRunSource    = "no_run_source"
+	ConnectionReasonDynamicRef     = "dynamic_ref"
+	// ConnectionReasonNoDigest: the run's workflow has no closure digest for a
+	// reason other than a sub-workflow chosen at run time.
+	ConnectionReasonNoDigest        = "no_digest"
 	ConnectionReasonUnpinnedExpired = "unpinned_expired"
 )
 

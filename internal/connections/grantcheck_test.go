@@ -131,7 +131,7 @@ func (f storeFiler) File(ctx context.Context, connectionID string, p core.GrantP
 func (e *env) withFiler(st *auditedStore, filer connections.GrantRequestFiler) *connections.Resolver {
 	return connections.NewResolver(connections.ResolverDeps{
 		Owners: connections.NewOwners(e.repo.ORM()), Runs: ormstore.NewWorkflowExtStore(e.repo.ORM()),
-		Grants: e.grants(), Drafts: ormstore.NewWorkflowDraftExtStore(e.repo.ORM()), Filer: filer,
+		Grants: e.grants(), Drafts: ormstore.NewWorkflowDraftExtStore(e.repo.ORM()), Attendance: attendedByPerson{}, Filer: filer,
 		Store: st, Tokens: connections.NewTokenSource(st, e.vault, e.providers, nil),
 	})
 }
@@ -360,16 +360,26 @@ func TestGrantCheck_NoRunSourceOrDynamicRefRefusesWithoutARequest(t *testing.T) 
 	_, err = r.ForCall(ctx, site(garbled, false, true), ref)
 	assert.Equal(t, core.ConnectionReasonNoRunSource, grantReason(t, err))
 
-	// A workflow that runs a sub-workflow chosen at run time has no digest.
-	dyn := e.accountRun("alice", "crm-sync", "")
+	// A workflow that runs a sub-workflow chosen at run time has no digest,
+	// and says why; one whose record has no reason is only "no digest".
+	dyn := e.newRun("alice")
+	_, err = e.repo.RecordRunWorkflowSource(ctx, dyn, db.RunWorkflowSource{Kind: db.RunSourceNone,
+		Root: db.RunRootDefinition{Ref: "crm-sync", Source: "user", ClosureReason: "dynamic_ref"}})
+	require.NoError(t, err)
 	_, err = r.ForCall(ctx, site(dyn, true, true), ref)
 	assert.Equal(t, core.ConnectionReasonDynamicRef, grantReason(t, err))
-	dynProject := e.projectRun("alice", "sync", projectPath, "")
+	dynProject := e.newRun("alice")
+	_, err = e.repo.RecordRunWorkflowSource(ctx, dynProject, db.RunWorkflowSource{Kind: db.RunSourceNone,
+		Root: db.RunRootDefinition{Ref: "sync", Source: "project", Path: projectPath, ClosureReason: "dynamic_ref"}})
+	require.NoError(t, err)
 	_, err = r.ForCall(ctx, site(dynProject, true, true), ref)
 	assert.Equal(t, core.ConnectionReasonDynamicRef, grantReason(t, err))
+	bare = e.accountRun("alice", "crm-sync", "")
+	_, err = r.ForCall(ctx, site(bare, true, true), ref)
+	assert.Equal(t, core.ConnectionReasonNoDigest, grantReason(t, err))
 
 	assert.Equal(t, 0, filer.count(), "neither files a request")
-	assert.Equal(t, 4, e.kindCount(conn.ID, core.ConnectionEventDenied), "each is a denied use")
+	assert.Equal(t, 5, e.kindCount(conn.ID, core.ConnectionEventDenied), "each is a denied use")
 	assert.Equal(t, 0, e.kindCount(conn.ID, core.ConnectionEventUsed))
 }
 
@@ -509,7 +519,7 @@ func TestGrantCheck_ForUserAndUsableByRefuseGrantsMode(t *testing.T) {
 	assert.Equal(t, core.ConnectionAccessGrants, res.AccessMode)
 	assert.Equal(t, []string{"api.example.com"}, res.AllowedHosts)
 	assert.Equal(t, conn.ID, res.ConnectionID)
-	assert.Equal(t, 0, e.kindCount(conn.ID, core.ConnectionEventDenied), "a read-only check writes no row")
+	assert.Equal(t, 1, e.kindCount(conn.ID, core.ConnectionEventDenied), "only ForUser, a use, left a row; the read-only checks wrote none")
 }
 
 // Usable answers exactly what ForCall would for the same call, with no row and
@@ -581,4 +591,151 @@ func TestGrantCheck_GrantedConnectionsForListsOnlyWhatTheRunMayUse(t *testing.T)
 
 	_, err = r.GrantedConnectionsFor(ctx, connections.CallSite{RunID: e.newRun("alice"), Placement: connections.PlacementDaemon})
 	require.Error(t, err)
+}
+
+// Attendance of a builtin root is the server's rule (a trigger-launched chat
+// stays unattended until a person-credential turn), and the filer adapter files
+// one pending request per version.
+
+func TestGrantCheck_NoRunRefusalsLeaveADeniedRowAttributedToTheAsker(t *testing.T) {
+	e, st := newAuditEnv(t)
+	r := e.withFiler(st, &recordingFiler{})
+	conn := e.apiKeyConnection("alice", "", core.ConnectionAccessGrants, "key-canary-g20")
+	_, err := r.ForUser(context.Background(), "alice", connections.Ref{ConnectionID: conn.ID})
+	notGranted(t, err, "ForUser")
+	var denied []core.ConnectionEvent
+	for _, ev := range e.eventsOf(conn.ID) {
+		if ev.Kind == core.ConnectionEventDenied {
+			denied = append(denied, ev)
+		}
+	}
+	require.Len(t, denied, 1)
+	assert.Equal(t, "alice", denied[0].UserID)
+	assert.Equal(t, "user:alice", denied[0].Actor)
+	assert.Equal(t, core.ConnectionReasonNotGranted, denied[0].Reason)
+	assert.Equal(t, 0, e.kindCount(conn.ID, core.ConnectionEventUsed))
+}
+
+// A run recorded with its project and draft id uses them, and the live lookup
+// is only for records that predate them.
+func TestGrantCheck_UsesTheRecordedProjectAndDraftId(t *testing.T) {
+	e, st := newAuditEnv(t)
+	r := e.withFiler(st, &recordingFiler{})
+	ctx := context.Background()
+	conn := e.apiKeyConnectionFor("", "alice", "", core.ConnectionAccessGrants, "key-canary-g21")
+	id := e.accountWorkflow("alice", "crm-sync")
+	e.grantTo(conn, accountPrincipal(id, testDigest))
+	other := e.accountWorkflow("alice", "renamed-later")
+
+	// Recorded draft id: the slug the ref names no longer decides.
+	run := e.newRun("alice")
+	_, err := e.repo.RecordRunWorkflowSource(ctx, run, db.RunWorkflowSource{Kind: db.RunSourceNone,
+		Root: db.RunRootDefinition{Ref: "renamed-later", Source: "user", ClosureDigest: testDigest, DraftID: id}})
+	require.NoError(t, err)
+	_, err = r.ForCall(ctx, site(run, true, true), connections.Ref{ConnectionID: conn.ID})
+	require.NoError(t, err, "the recorded id is the granted workflow's")
+
+	// A recorded id of another workflow is refused whatever the slug says.
+	run2 := e.newRun("alice")
+	_, err = e.repo.RecordRunWorkflowSource(ctx, run2, db.RunWorkflowSource{Kind: db.RunSourceNone,
+		Root: db.RunRootDefinition{Ref: "crm-sync", Source: "user", ClosureDigest: testDigest, DraftID: other}})
+	require.NoError(t, err)
+	_, err = r.ForCall(ctx, site(run2, true, true), connections.Ref{ConnectionID: conn.ID})
+	notGranted(t, err, "another draft id")
+
+	// A recorded project id binds the project file, not the run's chat.
+	pc := e.apiKeyConnectionFor("", "alice", "", core.ConnectionAccessGrants, "key-canary-g22")
+	e.grantTo(pc, core.GrantPrincipal{Kind: core.GrantPrincipalWorkflow, Source: core.WorkflowSourceProject, ProjectID: "recorded-project", Path: projectPath, Digest: testDigest})
+	run3 := e.newRun("alice")
+	_, err = e.repo.RecordRunWorkflowSource(ctx, run3, db.RunWorkflowSource{Kind: db.RunSourceNone,
+		Root: db.RunRootDefinition{Ref: "sync", Source: "project", Path: projectPath, ClosureDigest: testDigest, ProjectID: "recorded-project"}})
+	require.NoError(t, err)
+	_, err = r.ForCall(ctx, site(run3, true, true), connections.Ref{ConnectionID: pc.ID})
+	require.NoError(t, err)
+}
+
+// A digest missing for a reason other than a run-time sub-workflow is not
+// reported as one.
+func TestGrantCheck_NoDigestReasonIsNotMislabelledDynamicRef(t *testing.T) {
+	e, st := newAuditEnv(t)
+	filer := &recordingFiler{}
+	r := e.withFiler(st, filer)
+	ctx := context.Background()
+	conn := e.apiKeyConnectionFor("", "alice", "", core.ConnectionAccessGrants, "key-canary-g23")
+	for reason, want := range map[string]string{
+		"dynamic_ref":        core.ConnectionReasonDynamicRef,
+		"unresolvable_ref":   core.ConnectionReasonNoDigest,
+		"source_unavailable": core.ConnectionReasonNoDigest,
+		"":                   core.ConnectionReasonNoDigest,
+		"<script>":           core.ConnectionReasonNoDigest,
+	} {
+		run := e.newRun("alice")
+		_, err := e.repo.RecordRunWorkflowSource(ctx, run, db.RunWorkflowSource{Kind: db.RunSourceNone,
+			Root: db.RunRootDefinition{Ref: "crm-sync", Source: "user", ClosureReason: reason}})
+		require.NoError(t, err)
+		_, err = r.ForCall(ctx, site(run, true, true), connections.Ref{ConnectionID: conn.ID})
+		require.Error(t, err, reason)
+		assert.Equal(t, want, grantReason(t, err), reason)
+		assert.NotContains(t, err.Error(), "<script>")
+	}
+	assert.Equal(t, 0, filer.count())
+}
+
+// A thread that names no workflow has no recorded source: it does not borrow
+// the chat's root run.
+func TestGrantCheck_AThreadWithNoWorkflowHasNoRunSource(t *testing.T) {
+	e, st := newAuditEnv(t)
+	r := e.withFiler(st, &recordingFiler{})
+	conn := e.apiKeyConnectionFor("", "alice", "", core.ConnectionAccessGrants, "key-canary-g24")
+	root := e.newRun("alice") // a chat whose root run records a builtin source
+
+	now := time.Now().UTC()
+	thread := uuid.NewString()
+	_, err := e.repo.CreateThread(context.Background(), &db.Thread{ID: thread, ChatID: root, CreatedAt: now})
+	require.NoError(t, err)
+	_, err = r.ForCall(context.Background(), site(thread, false, true), connections.Ref{ConnectionID: conn.ID})
+	require.Error(t, err)
+	assert.Equal(t, core.ConnectionReasonNoRunSource, grantReason(t, err))
+}
+
+func TestGrantCheck_DisplayNameIsCutOnARuneBoundary(t *testing.T) {
+	e, st := newAuditEnv(t)
+	r := e.withFiler(st, &recordingFiler{})
+	conn := e.apiKeyConnectionFor("", "alice", "", core.ConnectionAccessGrants, "key-canary-g25")
+	name := strings.Repeat("é", 100)
+	e.accountWorkflow("alice", "crm-sync")
+	run := e.newRun("alice")
+	e.recordSource(run, name, "user", "", testDigest)
+	_, err := r.ForCall(context.Background(), site(run, true, true), connections.Ref{ConnectionID: conn.ID})
+	require.Error(t, err)
+	assert.True(t, utf8Valid(err.Error()), "a message is valid text however long the workflow's name")
+	assert.Contains(t, err.Error(), strings.Repeat("é", 80)+"...")
+}
+
+func utf8Valid(s string) bool { return strings.ToValidUTF8(s, "") == s }
+
+// The production filer files once per pending version, writes the requested
+// event, and names the chat's owner as who asked.
+func TestGrantRequestFiler_IsIdempotentAndWritesTheRequestedEvent(t *testing.T) {
+	e, _ := newAuditEnv(t)
+	conn := e.apiKeyConnectionFor("", "alice", "", core.ConnectionAccessGrants, "key-canary-g26")
+	id := e.accountWorkflow("alice", "crm-sync")
+	run := e.newRun("alice")
+	filer := connections.NewGrantRequestFiler(ormstore.NewChatsWithActivityExtStore(e.repo.ORM()), ormstore.NewConnectionGrantRequestExtStore(e.repo.ORM()))
+	ctx := context.Background()
+	p := accountPrincipal(id, testDigest)
+
+	for i := 0; i < 3; i++ {
+		require.NoError(t, filer.File(ctx, conn.ID, p, run, run))
+	}
+	assert.Equal(t, 1, e.count(`SELECT count(*) FROM connection_grant_requests WHERE connection_id = $1 AND status = 'pending' AND requested_by = 'alice'`, conn.ID))
+	assert.Equal(t, 1, e.kindCount(conn.ID, core.ConnectionEventGrantRequested), "one event for the one request")
+
+	require.NoError(t, filer.File(ctx, conn.ID, accountPrincipal(id, "wfc1:"+strings.Repeat("9", 64)), run, run))
+	assert.Equal(t, 2, e.count(`SELECT count(*) FROM connection_grant_requests WHERE connection_id = $1 AND status = 'pending'`, conn.ID), "a new version asks again")
+
+	assert.Error(t, filer.File(ctx, conn.ID, p, run, ""), "no chat, no one to name")
+	assert.Error(t, filer.File(ctx, conn.ID, core.GrantPrincipal{Kind: core.GrantPrincipalWorkflow}, run, run), "an incomplete principal")
+	attended := core.GrantPrincipal{Kind: core.GrantPrincipalAttendedAgent}
+	assert.Error(t, filer.File(ctx, conn.ID, attended, run, run), "the attended agent is never requested")
 }

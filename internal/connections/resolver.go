@@ -138,6 +138,9 @@ type Resolver struct {
 	grants GrantMatcher
 	drafts DraftReader
 	filer  GrantRequestFiler
+	// attendance decides whether a person is behind a chat's calls; with none
+	// no call is an attended agent's.
+	attendance AttendanceJudge
 	// now is the clock the unpinned-connection deadline is judged by.
 	now func() time.Time
 }
@@ -158,12 +161,15 @@ type ResolverDeps struct {
 	Drafts DraftReader
 	// Filer files the access request of a refused use; optional.
 	Filer GrantRequestFiler
+	// Attendance decides whether a person is behind a chat's calls (the
+	// server's rule). Without it the attended agent is never granted.
+	Attendance AttendanceJudge
 }
 
 // NewResolver builds the resolver. Credential placement comes from the
 // integrations the token source's registry was compiled from.
 func NewResolver(d ResolverDeps) *Resolver {
-	return &Resolver{owners: d.Owners, runs: d.Runs, store: d.Store, tokens: d.Tokens, grants: d.Grants, drafts: d.Drafts, filer: d.Filer, now: time.Now}
+	return &Resolver{owners: d.Owners, runs: d.Runs, store: d.Store, tokens: d.Tokens, grants: d.Grants, drafts: d.Drafts, filer: d.Filer, attendance: d.Attendance, now: time.Now}
 }
 
 // Resolved is a connection ready to authenticate one call. The plaintext is
@@ -257,7 +263,12 @@ func (r *Resolved) AllowsURL(u *url.URL) error {
 	if u == nil {
 		return newError(CodeFailedPrecondition, "a %s credential is only sent over https", r.IntegrationID)
 	}
-	return r.allows(&http.Request{URL: u})
+	err := r.allows(&http.Request{URL: u})
+	var ce *Error
+	if errors.As(err, &ce) && ce.Reason == core.ConnectionReasonHostNotAllowed {
+		r.audit.denied(context.Background(), u.Hostname(), core.ConnectionReasonHostNotAllowed)
+	}
+	return err
 }
 
 // HostListBound reports whether the connection was saved with a host list,
@@ -846,6 +857,9 @@ func mayUse(ctx context.Context, a actor, conn *core.Connection) error {
 // the acting user, also for an org's connection, so an admin can answer "who
 // posted as our bot".
 func (r *Resolver) resolve(ctx context.Context, a actor, ref Ref, use core.ConnectionEvent, gate *useGate) (*Resolved, error) {
+	if gate == nil {
+		gate = &useGate{ev: use}
+	}
 	found, err := r.lookup(ctx, a, ref, false, gate)
 	if err != nil {
 		return nil, err

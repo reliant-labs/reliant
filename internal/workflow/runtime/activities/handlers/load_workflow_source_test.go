@@ -99,7 +99,7 @@ func TestLoadWorkflowActivity_RootLoadRecordsTheRunsWorkflowSource(t *testing.T)
 		Kind: db.RunSourceMachine, CatalogPin: root.CatalogPin, DaemonID: cicd,
 		Root: db.RunRootDefinition{
 			Ref: "release", Source: "project", Path: ".reliant/workflows/release.yaml",
-			ContentHash: config.DefinitionHash([]byte(original)), ClosureDigest: digest,
+			ContentHash: config.DefinitionHash([]byte(original)), ClosureDigest: digest, ProjectID: projectID,
 		},
 		ApprovalDecider: db.ApprovalDeciderOrgMember,
 	}
@@ -132,7 +132,7 @@ func TestLoadWorkflowActivity_RootLoadRecordsTheRunsWorkflowSource(t *testing.T)
 		Kind: db.RunSourceUnion, CatalogPin: builtin.CatalogPin,
 		Root: db.RunRootDefinition{
 			Ref: "builtin://agent", Source: "builtin", ContentHash: config.DefinitionHash(builtin.YAML),
-			ClosureDigest: builtin.WorkflowSource.Root.ClosureDigest,
+			ClosureDigest: builtin.WorkflowSource.Root.ClosureDigest, ProjectID: projectID,
 		},
 	}, recorded(unionRun))
 	assert.True(t, strings.HasPrefix(builtin.WorkflowSource.Root.ClosureDigest, closuredigest.Prefix))

@@ -84,6 +84,18 @@ type RunRootDefinition struct {
 	// it runs, resolved from the run's catalog pin. Empty when it was not
 	// computed, or cannot be (a sub-workflow chosen at run time).
 	ClosureDigest string `json:"closure_digest,omitempty"`
+	// ClosureReason is why ClosureDigest is empty (closuredigest.Reason*), or
+	// "source_unavailable" when the source could not be described at all. A
+	// grant is refused with it. Empty when there is a digest.
+	ClosureReason string `json:"closure_reason,omitempty"`
+	// ProjectID is the project the run's chat belongs to, as the root load
+	// resolved against it. A grant for a project file binds it.
+	ProjectID string `json:"project_id,omitempty"`
+	// DraftID is the account workflow's id (Source "user" only): the saved
+	// workflow whose bytes the root load parsed. A grant for an account
+	// workflow binds it, not the slug the ref names. Empty when it could not
+	// be pinned to those bytes.
+	DraftID string `json:"draft_id,omitempty"`
 }
 
 // RecordRunWorkflowSource stores where a run's definitions come from.

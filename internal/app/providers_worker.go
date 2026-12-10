@@ -240,8 +240,21 @@ func newWorkerConnectionResolver(repo *db.Repo, vaultStore connectionvault.Servi
 		return nil, err
 	}
 	tokens := connections.NewTokenSource(vaultStore, keys, providers, nil)
-	return connections.NewResolver(connections.ResolverDeps{Owners: connections.NewOwners(repo.ORM()), Runs: store.NewWorkflowExtStore(repo.ORM()),
-		Grants: store.NewConnectionGrantExtStore(repo.ORM()), Drafts: store.NewWorkflowDraftExtStore(repo.ORM()), Store: vaultStore, Tokens: tokens}), nil
+	return connections.NewResolver(withGrantChecks(connections.ResolverDeps{Owners: connections.NewOwners(repo.ORM()), Runs: store.NewWorkflowExtStore(repo.ORM()),
+		Store: vaultStore, Tokens: tokens}, repo)), nil
+}
+
+// withGrantChecks adds what a resolver needs to judge a grants-mode connection
+// to deps: the grants and the account workflows they name, the server's
+// attendance rule (who is behind a chat's calls), and the filer of the access
+// request a refusal leaves. Every resolver is built with it, so none can use a
+// grants-mode connection on a looser rule than another.
+func withGrantChecks(deps connections.ResolverDeps, repo *db.Repo) connections.ResolverDeps {
+	deps.Grants = store.NewConnectionGrantExtStore(repo.ORM())
+	deps.Drafts = store.NewWorkflowDraftExtStore(repo.ORM())
+	deps.Attendance = handlers.Attendance{Store: tools.WithChats(repo), Triggers: handlers.NewTriggerReads(repo.ORM())}
+	deps.Filer = connections.NewGrantRequestFiler(store.NewChatsWithActivityExtStore(repo.ORM()), store.NewConnectionGrantRequestExtStore(repo.ORM()))
+	return deps
 }
 
 // newWorkerIntegrationCredentials is the credential source integration

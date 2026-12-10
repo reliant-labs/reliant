@@ -358,7 +358,7 @@ func (s *source) UsableIntegrations(ctx context.Context, runID string, integrati
 	for id, spec := range integrations {
 		refs = append(refs, refFor("", id, spec))
 	}
-	results, err := s.resolver.Usable(ctx, connections.CallSite{RunID: runID, Placement: connections.PlacementServer}, refs)
+	results, err := s.resolver.Usable(ctx, usableSite(runID), refs)
 	if err != nil {
 		return usable, mapError(err)
 	}
@@ -417,7 +417,7 @@ func (s *source) UsableConnections(ctx context.Context, runID string, named map[
 	if len(saved) == 0 {
 		return usable, firstErr
 	}
-	results, err := s.resolver.Usable(ctx, connections.CallSite{RunID: runID, Placement: connections.PlacementServer}, saved)
+	results, err := s.resolver.Usable(ctx, usableSite(runID), saved)
 	if err != nil {
 		return usable, mapError(err)
 	}
@@ -588,4 +588,13 @@ func (u userSource) Credential(ctx context.Context, req httpaction.CredentialReq
 		}
 	}
 	return nil, mapError(err)
+}
+
+// usableSite is the call site a read-only check of a run is made for. Whether a
+// person is behind the run is the resolver's own server-side rule, applied
+// identically here and to a call; what a check cannot know is how the call
+// will speak, so it assumes a person, and the call itself still refuses what
+// the check cannot see.
+func usableSite(runID string) connections.CallSite {
+	return connections.CallSite{RunID: runID, Placement: connections.PlacementServer, ActingPerson: true}
 }

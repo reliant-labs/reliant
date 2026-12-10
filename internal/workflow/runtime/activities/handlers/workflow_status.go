@@ -671,7 +671,7 @@ func (a *WorkflowStatusActivity) recordWorkflowSource(ctx context.Context, input
 	if staleErr == nil && !stale {
 		return nil
 	}
-	src.Root.ClosureDigest = ""
+	src.Root.ClosureDigest, src.Root.ClosureReason = "", closureSourceUnavailable
 	if _, clearErr := recorder.RecordRunWorkflowSource(ctx, input.WorkflowID, src); clearErr != nil {
 		return &workflowSourceStaleError{cause: errors.Join(err, staleErr, clearErr)}
 	}

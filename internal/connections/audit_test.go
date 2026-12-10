@@ -4,7 +4,9 @@ package connections_test
 
 import (
 	"context"
+	"crypto/tls"
 	"errors"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -66,7 +68,7 @@ func newAuditEnv(t *testing.T) (*env, *auditedStore) {
 	st := &auditedStore{Service: e.store}
 	tokens := connections.NewTokenSource(st, e.vault, e.providers, nil)
 	e.resolver = connections.NewResolver(connections.ResolverDeps{
-		Owners: connections.NewOwners(e.repo.ORM()), Runs: ormstore.NewWorkflowExtStore(e.repo.ORM()), Grants: ormstore.NewConnectionGrantExtStore(e.repo.ORM()), Drafts: ormstore.NewWorkflowDraftExtStore(e.repo.ORM()), Store: st, Tokens: tokens,
+		Owners: connections.NewOwners(e.repo.ORM()), Runs: ormstore.NewWorkflowExtStore(e.repo.ORM()), Grants: ormstore.NewConnectionGrantExtStore(e.repo.ORM()), Drafts: ormstore.NewWorkflowDraftExtStore(e.repo.ORM()), Attendance: attendedByPerson{}, Store: st, Tokens: tokens,
 	})
 	return e, st
 }
@@ -101,7 +103,7 @@ func (e *env) apiKeyConnectionFor(integration, user, orgID, mode, key string) *c
 		tenant, kind, org = vault.OrgTenant(orgID), core.ConnectionOwnerOrg, &orgID
 	}
 	var hosts []string
-	if mode == core.ConnectionAccessGrants && !e.noHostList {
+	if mode == core.ConnectionAccessGrants {
 		hosts = []string{"api.example.com"}
 	}
 	ct, err := e.vault.Seal(ctx, tenant, []byte(key), connections.PinnedSecretAAD(id, core.SecretFieldAPIKey, hosts))
@@ -203,10 +205,10 @@ func TestAudit_SentRowFailureSendsNothing(t *testing.T) {
 		w.WriteHeader(http.StatusAccepted)
 	}))
 	defer srv.Close()
-	target := srv.URL + "/v2/people/rec_12345?email=pii@example.com"
+	target := "https://api.example.com/v2/people/rec_12345?email=pii@example.com"
 
 	st.failInserts.Store(true)
-	_, err = guardedhttp.Do(context.Background(), srv.Client(), http.MethodGet, mustURL(t, target), http.Header{}, nil, 1<<20, got)
+	_, err = guardedhttp.Do(context.Background(), pinnedClient(srv), http.MethodGet, mustURL(t, target), http.Header{}, nil, 1<<20, got)
 	require.Error(t, err)
 	require.ErrorContains(t, err, "applying credential")
 	require.Zero(t, hits.Load(), "nothing was sent")
@@ -215,7 +217,6 @@ func TestAudit_SentRowFailureSendsNothing(t *testing.T) {
 
 func TestAudit_SentRowsHoldHostAndMethodAndStatusFillsInAfterTheResponse(t *testing.T) {
 	e, _ := newAuditEnv(t)
-	e.noHostList = true
 	conn := e.apiKeyConnection("alice", "", core.ConnectionAccessGrants, "key-canary-4")
 	got, err := e.forCall(e.newRun("alice"), connections.Ref{ConnectionID: conn.ID})
 	require.NoError(t, err)
@@ -227,10 +228,11 @@ func TestAudit_SentRowsHoldHostAndMethodAndStatusFillsInAfterTheResponse(t *test
 		w.WriteHeader(statuses[n.Add(1)-1])
 	}))
 	defer srv.Close()
-	u := mustURL(t, srv.URL+"/v2/people/rec_12345?email=pii@example.com")
+	u := mustURL(t, "https://api.example.com/v2/people/rec_12345?email=pii@example.com")
+	client := pinnedClient(srv)
 
 	for _, want := range statuses {
-		resp, err := guardedhttp.Do(context.Background(), srv.Client(), http.MethodPost, u, http.Header{}, []byte(`{"name":"pii body"}`), 1<<20, got)
+		resp, err := guardedhttp.Do(context.Background(), client, http.MethodPost, u, http.Header{}, []byte(`{"name":"pii body"}`), 1<<20, got)
 		require.NoError(t, err)
 		require.Equal(t, want, resp.StatusCode)
 	}
@@ -243,7 +245,7 @@ func TestAudit_SentRowsHoldHostAndMethodAndStatusFillsInAfterTheResponse(t *test
 	}
 	require.Len(t, sent, 2, "one row per request")
 	for i, ev := range sent {
-		require.Equal(t, "127.0.0.1", ev.Host)
+		require.Equal(t, "api.example.com", ev.Host)
 		require.Equal(t, "POST", ev.Method)
 		require.Equal(t, statuses[i], ev.HTTPStatus, "the status is filled in after the response")
 		require.Equal(t, core.ConnectionOutcomeSent, ev.Outcome)
@@ -259,15 +261,14 @@ func TestAudit_SentRowsHoldHostAndMethodAndStatusFillsInAfterTheResponse(t *test
 
 func TestAudit_FailedRequestLeavesTheStatusEmpty(t *testing.T) {
 	e, _ := newAuditEnv(t)
-	e.noHostList = true
 	conn := e.apiKeyConnection("alice", "", core.ConnectionAccessGrants, "key-canary-5")
 	got, err := e.forCall(e.newRun("alice"), connections.Ref{ConnectionID: conn.ID})
 	require.NoError(t, err)
 	srv := httptest.NewTLSServer(http.NotFoundHandler())
-	u := mustURL(t, srv.URL)
+	client := pinnedClient(srv)
 	srv.Close()
 
-	_, err = guardedhttp.Do(context.Background(), http.DefaultClient, http.MethodGet, u, http.Header{}, nil, 1<<20, got)
+	_, err = guardedhttp.Do(context.Background(), client, http.MethodGet, mustURL(t, "https://api.example.com/"), http.Header{}, nil, 1<<20, got)
 	require.Error(t, err)
 	evs := e.eventsOf(conn.ID)
 	require.Equal(t, core.ConnectionEventSent, evs[len(evs)-1].Kind)
@@ -276,7 +277,6 @@ func TestAudit_FailedRequestLeavesTheStatusEmpty(t *testing.T) {
 
 func TestAudit_PlainHTTPIsRefusedWithNoRowAndNoCredential(t *testing.T) {
 	e, _ := newAuditEnv(t)
-	e.noHostList = true
 	conn := e.apiKeyConnection("alice", "", core.ConnectionAccessGrants, "key-canary-6")
 	got, err := e.forCall(e.newRun("alice"), connections.Ref{ConnectionID: conn.ID})
 	require.NoError(t, err)
@@ -289,6 +289,19 @@ func TestAudit_PlainHTTPIsRefusedWithNoRowAndNoCredential(t *testing.T) {
 	for _, ev := range e.eventsOf(conn.ID) {
 		require.NotEqual(t, core.ConnectionEventSent, ev.Kind)
 	}
+}
+
+// pinnedClient is a client that reaches srv whatever host the URL names, so a
+// request keeps the connection's own host (api.example.com) and its host list
+// is what is exercised; the server's certificate is not that host's.
+func pinnedClient(srv *httptest.Server) *http.Client {
+	addr := srv.Listener.Addr().String()
+	return &http.Client{Transport: &http.Transport{
+		DialContext: func(ctx context.Context, network, _ string) (net.Conn, error) {
+			return (&net.Dialer{}).DialContext(ctx, network, addr)
+		},
+		TLSClientConfig: &tls.Config{InsecureSkipVerify: true, MinVersion: tls.VersionTLS12}, //nolint:gosec // the test server stands in for api.example.com
+	}}
 }
 
 func mustURL(t *testing.T, raw string) *url.URL {
@@ -527,7 +540,6 @@ func TestAudit_ResolveRefusesAGrantGatedConnectionThatIsNotAnAPIKey(t *testing.T
 // the hop, and each hop is its own row with its own status.
 func TestAudit_RedirectHopsEachGetARow(t *testing.T) {
 	e, st := newAuditEnv(t)
-	e.noHostList = true
 	conn := e.apiKeyConnection("alice", "", core.ConnectionAccessGrants, "key-canary-13")
 	got, err := e.forCall(e.newRun("alice"), connections.Ref{ConnectionID: conn.ID})
 	require.NoError(t, err)
@@ -544,10 +556,10 @@ func TestAudit_RedirectHopsEachGetARow(t *testing.T) {
 	})
 	srv := httptest.NewTLSServer(mux)
 	defer srv.Close()
-	client := srv.Client()
+	client := pinnedClient(srv)
 	client.CheckRedirect = func(next *http.Request, _ []*http.Request) error { return got.AuditRedirect(next) }
 
-	resp, err := guardedhttp.Do(context.Background(), client, http.MethodPost, mustURL(t, srv.URL+"/a?secret=q"), http.Header{}, []byte("body"), 1<<20, got)
+	resp, err := guardedhttp.Do(context.Background(), client, http.MethodPost, mustURL(t, "https://api.example.com/a?secret=q"), http.Header{}, []byte("body"), 1<<20, got)
 	require.NoError(t, err)
 	require.Equal(t, http.StatusCreated, resp.StatusCode)
 	var sent []core.ConnectionEvent
@@ -565,12 +577,12 @@ func TestAudit_RedirectHopsEachGetARow(t *testing.T) {
 	st.failInserts.Store(false)
 	failing := &failOnNthSent{auditedStore: st, failAt: 2}
 	res2, err := connections.NewResolver(connections.ResolverDeps{
-		Owners: connections.NewOwners(e.repo.ORM()), Runs: ormstore.NewWorkflowExtStore(e.repo.ORM()), Grants: ormstore.NewConnectionGrantExtStore(e.repo.ORM()), Drafts: ormstore.NewWorkflowDraftExtStore(e.repo.ORM()), Store: failing,
+		Owners: connections.NewOwners(e.repo.ORM()), Runs: ormstore.NewWorkflowExtStore(e.repo.ORM()), Grants: ormstore.NewConnectionGrantExtStore(e.repo.ORM()), Drafts: ormstore.NewWorkflowDraftExtStore(e.repo.ORM()), Attendance: attendedByPerson{}, Store: failing,
 		Tokens: connections.NewTokenSource(failing, e.vault, e.providers, nil),
 	}).ForCall(context.Background(), connections.CallSite{RunID: e.newRun("alice"), Placement: connections.PlacementServer, ActingPerson: true}, connections.Ref{ConnectionID: conn.ID})
 	require.NoError(t, err)
 	client.CheckRedirect = func(next *http.Request, _ []*http.Request) error { return res2.AuditRedirect(next) }
-	_, err = guardedhttp.Do(context.Background(), client, http.MethodPost, mustURL(t, srv.URL+"/a"), http.Header{}, []byte("body"), 1<<20, res2)
+	_, err = guardedhttp.Do(context.Background(), client, http.MethodPost, mustURL(t, "https://api.example.com/a"), http.Header{}, []byte("body"), 1<<20, res2)
 	require.Error(t, err)
 	require.EqualValues(t, 1, hits.Load(), "only the first credentialed request reached the server")
 }

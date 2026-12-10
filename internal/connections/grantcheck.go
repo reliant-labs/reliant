@@ -48,6 +48,15 @@ type DraftReader interface {
 	FindWorkflowDraftBySlug(ctx context.Context, userID, slug string) (*core.WorkflowDraft, error)
 }
 
+// AttendanceJudge says whether nobody is behind a chat's calls: the server's
+// one rule for it (a stored trigger's run, or an agent.start_run lineage that
+// ends in one, stays unattended until a person-credential turn is recorded in
+// the chat; a verdict that cannot be reached is unattended too).
+// handlers.Attendance satisfies it.
+type AttendanceJudge interface {
+	ChatUnattended(ctx context.Context, chat *core.Chat) bool
+}
+
 // GrantRequestFiler records that a run was refused a grants-mode connection,
 // so an administrator can grant the workflow version it ran as. It is
 // idempotent for one (connection, principal, digest) and never waits on an
@@ -72,6 +81,9 @@ type recordedRunSource struct {
 		Source        string `json:"source"`
 		Path          string `json:"path"`
 		ClosureDigest string `json:"closure_digest"`
+		ClosureReason string `json:"closure_reason"`
+		ProjectID     string `json:"project_id"`
+		DraftID       string `json:"draft_id"`
 	} `json:"root"`
 }
 
@@ -100,8 +112,9 @@ type principalInfo struct {
 	// display names the workflow in a refusal's message.
 	display string
 	// reason, when set, is why no principal can be formed: the use is
-	// refused with it.
+	// refused with it; detail is the recorded cause of a missing digest.
 	reason string
+	detail string
 	// attended: the principal is the attended agent; attendedOK: this call
 	// may be one (a person's own turn of a built-in workflow).
 	attended   bool
@@ -123,9 +136,9 @@ func grantsUnavailable(err error) error {
 }
 
 // runRowOf is the workflow row a run id names: the id itself, else the
-// workflow of the thread it names, else the root run of that thread's chat
-// (the order actorOf reads the owner in). nil with no error is a run with no
-// row at all.
+// workflow of the thread it names. A thread that names no workflow has no
+// recorded source to judge, and nothing else stands in for it (not the chat's
+// root run). nil with no error is a run with no row.
 func (r *Resolver) runRowOf(ctx context.Context, runID string) (*core.Workflow, error) {
 	run, err := r.runs.LoadWorkflow(ctx, runID)
 	if err == nil && run != nil {
@@ -141,33 +154,17 @@ func (r *Resolver) runRowOf(ctx context.Context, runID string) (*core.Workflow, 
 		}
 		return nil, err
 	}
-	if thread == nil {
+	if thread == nil || thread.WorkflowID == nil || *thread.WorkflowID == "" {
 		return nil, nil
 	}
-	if thread.WorkflowID != nil && *thread.WorkflowID != "" {
-		run, err := r.runs.LoadWorkflow(ctx, *thread.WorkflowID)
-		if err == nil && run != nil {
-			return run, nil
-		}
-		if err != nil && !missing(err) {
-			return nil, err
-		}
-	}
-	chat, err := r.owners.GetChat(ctx, thread.ChatID)
+	run, err = r.runs.LoadWorkflow(ctx, *thread.WorkflowID)
 	if err != nil {
 		if missing(err) {
 			return nil, nil
 		}
 		return nil, err
 	}
-	if chat == nil || chat.WorkflowID == nil || *chat.WorkflowID == "" {
-		return nil, nil
-	}
-	run, err = r.runs.LoadWorkflow(ctx, *chat.WorkflowID)
-	if err != nil && missing(err) {
-		return nil, nil
-	}
-	return run, err
+	return run, nil
 }
 
 // rootOf follows a run up to the root of its tree, whose load recorded the
@@ -238,15 +235,27 @@ func (r *Resolver) principalOf(ctx context.Context, a actor, call CallSite) (*pr
 		// match the attended agent.
 		info.principal = core.GrantPrincipal{Kind: core.GrantPrincipalAttendedAgent}
 		info.attended = true
-		info.attendedOK = !call.Automation && call.ActingPerson
+		if !call.Automation && call.ActingPerson {
+			ok, err := r.attendedChat(ctx, run.ChatID)
+			if err != nil {
+				return nil, grantsUnavailable(err)
+			}
+			info.attendedOK = ok
+		}
 		return info, nil
 	case string(workflowref.SourceUser):
 		if src.Root.ClosureDigest == "" {
-			return refused(core.ConnectionReasonDynamicRef), nil
+			return noDigest(src.Root.ClosureReason), nil
 		}
-		draftID, err := r.accountWorkflowID(ctx, a.userID, src.Root.Ref)
-		if err != nil {
-			return nil, grantsUnavailable(err)
+		draftID := src.Root.DraftID
+		if draftID == "" {
+			// A record that predates the pinned id: the owner's workflow of
+			// that slug, now.
+			var err error
+			draftID, err = r.accountWorkflowID(ctx, a.userID, src.Root.Ref)
+			if err != nil {
+				return nil, grantsUnavailable(err)
+			}
 		}
 		info.principal = core.GrantPrincipal{
 			Kind: core.GrantPrincipalWorkflow, Source: core.WorkflowSourceAccount,
@@ -256,27 +265,70 @@ func (r *Resolver) principalOf(ctx context.Context, a actor, call CallSite) (*pr
 		return info, nil
 	case string(workflowref.SourceProject):
 		if src.Root.ClosureDigest == "" {
-			return refused(core.ConnectionReasonDynamicRef), nil
+			return noDigest(src.Root.ClosureReason), nil
 		}
-		chat, err := r.owners.GetChat(ctx, root.ChatID)
-		if err != nil {
-			if missing(err) {
+		projectID := src.Root.ProjectID
+		if projectID == "" {
+			// A record that predates the pinned project: the root's chat.
+			chat, err := r.owners.GetChat(ctx, root.ChatID)
+			if err != nil {
+				if missing(err) {
+					return refused(core.ConnectionReasonNoRunSource), nil
+				}
+				return nil, grantsUnavailable(err)
+			}
+			if chat == nil {
 				return refused(core.ConnectionReasonNoRunSource), nil
 			}
-			return nil, grantsUnavailable(err)
+			projectID = chat.ProjectID
 		}
-		if chat == nil || chat.ProjectID == "" {
+		if projectID == "" {
 			return refused(core.ConnectionReasonNoRunSource), nil
 		}
 		info.principal = core.GrantPrincipal{
 			Kind: core.GrantPrincipalWorkflow, Source: core.WorkflowSourceProject,
-			ProjectID: chat.ProjectID, Path: src.Root.Path, Digest: src.Root.ClosureDigest,
+			ProjectID: projectID, Path: src.Root.Path, Digest: src.Root.ClosureDigest,
 		}
 		info.fileable = info.principal.Validate() == nil
 		return info, nil
 	}
 	return refused(core.ConnectionReasonNoRunSource), nil
 }
+
+// attendedChat reports whether a person is behind the calls of the chat, by
+// the server's rule (AttendanceJudge). With no judge, or a chat that cannot be
+// read as one, it is not.
+func (r *Resolver) attendedChat(ctx context.Context, chatID string) (bool, error) {
+	if r.attendance == nil || chatID == "" {
+		return false, nil
+	}
+	chat, err := r.owners.GetChat(ctx, chatID)
+	if err != nil {
+		if missing(err) {
+			return false, nil
+		}
+		return false, err
+	}
+	if chat == nil {
+		return false, nil
+	}
+	return !r.attendance.ChatUnattended(ctx, chat), nil
+}
+
+// noDigest is the principal of a run whose workflow has no closure digest. A
+// sub-workflow chosen at run time says so; any other cause is named by what
+// the run recorded.
+func noDigest(recorded string) *principalInfo {
+	if recorded == closureReasonDynamicRef {
+		return refused(core.ConnectionReasonDynamicRef)
+	}
+	p := refused(core.ConnectionReasonNoDigest)
+	p.detail = recorded
+	return p
+}
+
+// closureReasonDynamicRef is closuredigest.ReasonDynamicRef.
+const closureReasonDynamicRef = "dynamic_ref"
 
 // accountWorkflowID is the draft id the root ref names among the owner's
 // account workflows. A run records the ref it started with (a slug or a name),
@@ -325,8 +377,8 @@ func displayOf(ref, path string) string {
 		}
 		return r
 	}, s)
-	if len(s) > 80 {
-		s = s[:80] + "..."
+	if r := []rune(s); len(r) > 80 {
+		s = string(r[:80]) + "..."
 	}
 	return s
 }
@@ -338,6 +390,13 @@ func displayOf(ref, path string) string {
 func (r *Resolver) grantFor(ctx context.Context, a actor, conn *core.Connection, g *useGate, quiet bool) (*core.ConnectionGrant, *core.GrantPrincipal, error) {
 	if g == nil || g.call.RunID == "" {
 		// No run to be a principal: a picker, a poll, an enable-time check.
+		// A use (not a read-only question) leaves its denied row, attributed
+		// to whoever asked.
+		if !quiet && g != nil {
+			ev := g.ev
+			ev.UserID = a.userID
+			auditDenied(ctx, r.store, conn.ID, ev, "", core.ConnectionReasonNotGranted)
+		}
 		return nil, nil, notGrantedNoRun(conn)
 	}
 	pr, err := g.principal(ctx, r, a)
@@ -426,6 +485,12 @@ func refusalFor(conn *core.Connection, pr *principalInfo, reason string, filed b
 		e.Message = fmt.Sprintf("connection %q cannot be used here: this run recorded no workflow source to check a grant against", conn.Name)
 	case reason == core.ConnectionReasonDynamicRef:
 		e.Message = fmt.Sprintf("connection %q cannot be granted to this workflow: it loads sub-workflows chosen at run time", conn.Name)
+	case reason == core.ConnectionReasonNoDigest:
+		cause := ""
+		if pr.detail != "" {
+			cause = " (" + safeToken(pr.detail) + ")"
+		}
+		e.Message = fmt.Sprintf("connection %q cannot be granted to this workflow: its definition could not be fingerprinted%s", conn.Name, cause)
 	case pr.attended && pr.attendedOK:
 		e.Message = fmt.Sprintf("connection %q is not granted to agent chats: members' agent chats may not use it; %s can allow that in %sAccess.", conn.Name, who, where)
 	case pr.attended:
@@ -528,4 +593,18 @@ func (r *Resolver) GrantedConnectionsFor(ctx context.Context, call CallSite) ([]
 	}
 	sort.SliceStable(out, func(i, j int) bool { return out[i].Name < out[j].Name })
 	return out, nil
+}
+
+// safeToken is s when it is a short lower-case identifier (a reason code), else
+// nothing: a recorded value is never echoed into a message as it is.
+func safeToken(s string) string {
+	if len(s) > 40 {
+		return ""
+	}
+	for _, c := range s {
+		if (c < 'a' || c > 'z') && c != '_' {
+			return ""
+		}
+	}
+	return s
 }
