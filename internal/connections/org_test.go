@@ -83,6 +83,7 @@ func (e *env) newRunInOrg(userID, orgID string) string {
 		ID: chatID, ChatID: chatID, WorkflowName: "builtin://agent", Thread: chatID,
 		Status: db.Active(), CreatedAt: now, OwnerUserID: &owner, OrgID: &org,
 	}))
+	e.recordSource(chatID, "builtin://agent", "builtin", "", "")
 	return chatID
 }
 
@@ -91,7 +92,7 @@ func (e *env) newRunInOrg(userID, orgID string) string {
 var fixedNow = time.Date(2026, 11, 12, 9, 30, 0, 0, time.UTC)
 
 func serverCall(run string) connections.CallSite {
-	return connections.CallSite{RunID: run, NodeID: "n1", ToolCallID: "tc1", Placement: connections.PlacementServer}
+	return connections.CallSite{RunID: run, NodeID: "n1", ToolCallID: "tc1", Placement: connections.PlacementServer, ActingPerson: true}
 }
 
 func TestOrgConnection_SealedUnderTheOrgTenantOnly(t *testing.T) {

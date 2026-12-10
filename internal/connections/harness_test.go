@@ -234,6 +234,9 @@ type env struct {
 	svc       *connections.Service
 	resolver  *connections.Resolver
 	now       func() time.Time
+	// noHostList makes the grants-mode rows the audit tests store carry no
+	// host list, for the tests that send to a local server.
+	noHostList bool
 }
 
 func newEnv(t *testing.T) *env {
@@ -262,7 +265,7 @@ func newEnv(t *testing.T) *env {
 	return &env{
 		t: t, repo: repo, raw: raw, vault: v, store: store, gh: gh, providers: providers,
 		tokens: tokens, broker: broker, svc: svc,
-		resolver: connections.NewResolver(connections.ResolverDeps{Owners: connections.NewOwners(repo.ORM()), Runs: ormstore.NewWorkflowExtStore(repo.ORM()), Store: store, Tokens: tokens}),
+		resolver: connections.NewResolver(connections.ResolverDeps{Owners: connections.NewOwners(repo.ORM()), Runs: ormstore.NewWorkflowExtStore(repo.ORM()), Grants: ormstore.NewConnectionGrantExtStore(repo.ORM()), Drafts: ormstore.NewWorkflowDraftExtStore(repo.ORM()), Store: store, Tokens: tokens}),
 		now:      time.Now,
 	}
 }
@@ -305,6 +308,7 @@ func (e *env) newRun(userID string) string {
 		ID: chatID, ChatID: chatID, WorkflowName: "builtin://agent", Thread: chatID,
 		Status: db.Active(), CreatedAt: now, OwnerUserID: &owner,
 	}))
+	e.recordSource(chatID, "builtin://agent", "builtin", "", "")
 	return chatID
 }
 

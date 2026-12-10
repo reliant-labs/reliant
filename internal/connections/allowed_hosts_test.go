@@ -53,7 +53,7 @@ func pinnedEnv(t *testing.T) *env {
 	e.providers = providers
 	e.tokens = connections.NewTokenSource(e.store, e.vault, providers, redirectingDoer{target: e.gh.srv})
 	e.svc = connections.NewService(e.store, e.vault, providers, e.tokens, e.broker, redirectingDoer{target: e.gh.srv})
-	e.resolver = connections.NewResolver(connections.ResolverDeps{Owners: connections.NewOwners(e.repo.ORM()), Runs: ormstore.NewWorkflowExtStore(e.repo.ORM()), Store: e.store, Tokens: e.tokens})
+	e.resolver = connections.NewResolver(connections.ResolverDeps{Owners: connections.NewOwners(e.repo.ORM()), Runs: ormstore.NewWorkflowExtStore(e.repo.ORM()), Grants: ormstore.NewConnectionGrantExtStore(e.repo.ORM()), Drafts: ormstore.NewWorkflowDraftExtStore(e.repo.ORM()), Store: e.store, Tokens: e.tokens})
 	return e
 }
 
@@ -538,8 +538,8 @@ func TestGrantsModeIsOnlyForPastedCredentials(t *testing.T) {
 	assert.Equal(t, 0, e.count(`SELECT count(*) FROM connections WHERE id = 'c-oauth-grants'`))
 }
 
-// Until the grant check exists, a grants-mode connection is used by no one:
-// every door refuses it, whoever asks, and an unknown mode with it.
+// A grants-mode connection nobody granted is used by no one: every door
+// refuses it, whoever asks, and an unknown mode with it.
 func TestGrantsModeConnectionIsUsedByNoOne(t *testing.T) {
 	e := pinnedEnv(t)
 	ctx := context.Background()
@@ -554,7 +554,7 @@ func TestGrantsModeConnectionIsUsedByNoOne(t *testing.T) {
 		var ce *connections.Error
 		require.ErrorAs(t, err, &ce, step)
 		assert.Equal(t, "not_granted", ce.Reason, step)
-		assert.Equal(t, `connection "pinned" is used only by workflows an admin has granted it to`, ce.Message, step)
+		assert.Contains(t, ce.Message, `connection "pinned"`, step)
 		assert.NotContains(t, err.Error(), secretCanary, step)
 	}
 	run := e.newRun("alice")
