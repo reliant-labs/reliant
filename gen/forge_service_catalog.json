@@ -3080,6 +3080,12 @@
               "name": "body_markdown",
               "kind": "string",
               "optional": true
+            },
+            {
+              "name": "connection_grant",
+              "kind": "message",
+              "type_name": "reliant.v1.ConnectionGrantCard",
+              "optional": true
             }
           ],
           "reliant.v1.ApprovalOption": [
@@ -3192,6 +3198,76 @@
               "kind": "string"
             }
           ],
+          "reliant.v1.ConnectionGrantCard": [
+            {
+              "name": "request_id",
+              "kind": "string"
+            },
+            {
+              "name": "connection_id",
+              "kind": "string"
+            },
+            {
+              "name": "connection_name",
+              "kind": "string"
+            },
+            {
+              "name": "org_id",
+              "kind": "string"
+            },
+            {
+              "name": "owner_user_id",
+              "kind": "string"
+            },
+            {
+              "name": "workflow",
+              "kind": "message",
+              "type_name": "reliant.v1.ConnectionGrantWorkflow"
+            },
+            {
+              "name": "requested_by",
+              "kind": "string"
+            },
+            {
+              "name": "run_id",
+              "kind": "string"
+            },
+            {
+              "name": "requested_at",
+              "kind": "string"
+            },
+            {
+              "name": "status",
+              "kind": "enum",
+              "type_name": "reliant.v1.ConnectionGrantCardStatus"
+            }
+          ],
+          "reliant.v1.ConnectionGrantWorkflow": [
+            {
+              "name": "source",
+              "kind": "string"
+            },
+            {
+              "name": "workflow_id",
+              "kind": "string"
+            },
+            {
+              "name": "project_id",
+              "kind": "string"
+            },
+            {
+              "name": "path",
+              "kind": "string"
+            },
+            {
+              "name": "definition_digest",
+              "kind": "string"
+            },
+            {
+              "name": "display_name",
+              "kind": "string"
+            }
+          ],
           "reliant.v1.ConnectionProposal": [
             {
               "name": "integration_id",
@@ -3273,6 +3349,8 @@
           "reliant.v1.BatchApproveResponse": "reliant/v1/approval.proto",
           "reliant.v1.BatchDenyRequest": "reliant/v1/approval.proto",
           "reliant.v1.BatchDenyResponse": "reliant/v1/approval.proto",
+          "reliant.v1.ConnectionGrantCard": "reliant/v1/approval.proto",
+          "reliant.v1.ConnectionGrantWorkflow": "reliant/v1/approval.proto",
           "reliant.v1.ConnectionProposal": "reliant/v1/approval.proto",
           "reliant.v1.DenyRequest": "reliant/v1/approval.proto",
           "reliant.v1.DenyResponse": "reliant/v1/approval.proto",
@@ -3292,6 +3370,13 @@
             "APPROVAL_TYPE_UNSPECIFIED",
             "APPROVAL_TYPE_WORKFLOW_STEP",
             "APPROVAL_TYPE_TOOL_CALL"
+          ],
+          "reliant.v1.ConnectionGrantCardStatus": [
+            "CONNECTION_GRANT_CARD_STATUS_UNSPECIFIED",
+            "CONNECTION_GRANT_CARD_STATUS_PENDING",
+            "CONNECTION_GRANT_CARD_STATUS_APPROVED",
+            "CONNECTION_GRANT_CARD_STATUS_DENIED",
+            "CONNECTION_GRANT_CARD_STATUS_STALE"
           ],
           "reliant.v1.ConnectionProposalScope": [
             "CONNECTION_PROPOSAL_SCOPE_UNSPECIFIED",
@@ -3313,6 +3398,13 @@
             2,
             3
           ],
+          "reliant.v1.ConnectionGrantCardStatus": [
+            0,
+            1,
+            2,
+            3,
+            4
+          ],
           "reliant.v1.ConnectionProposalScope": [
             0,
             1,
@@ -3327,6 +3419,10 @@
           "reliant.v1.ApprovalType": {
             "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
             "GoName": "ApprovalType"
+          },
+          "reliant.v1.ConnectionGrantCardStatus": {
+            "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "GoName": "ConnectionGrantCardStatus"
           },
           "reliant.v1.ConnectionProposalScope": {
             "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
@@ -13640,7 +13736,7 @@
               "TargetKind": "connection",
               "Writer": "INTERCEPTOR"
             },
-            "Description": "GrantConnection lets one workflow use a connection. The server computes\nthe workflow's current definition digest and binds the grant to it, so\nan edited workflow needs a new grant. A workflow that already holds a\nlive grant on the connection has it replaced in one step. Only a person\nwho administers the connection may; an agent credential is refused."
+            "Description": "GrantConnection lets one workflow use a connection. The server computes\nthe workflow's current definition digest and binds the grant to it, so\nan edited workflow needs a new grant. A workflow that already holds a\nlive grant on the connection has it replaced in one step. Only a person\nwho administers the connection may; an agent credential is refused.\n\nIt is refused with FAILED_PRECONDITION and the error reason\nconnection_grant_digest_changed when reviewed_digest is set and the\nworkflow's current digest differs, and with\nconnection_grant_digest_unavailable when the workflow has no digest."
           },
           {
             "Name": "RevokeConnectionGrant",
@@ -13758,7 +13854,7 @@
               "TargetKind": "connection_grant_request",
               "Writer": "INTERCEPTOR"
             },
-            "Description": "DecideConnectionGrantRequest approves or denies a pending request.\nApproving re-computes the workflow's digest and refuses when the\nworkflow changed since it was requested. Only a person who administers\nthe connection may; an agent credential is refused."
+            "Description": "DecideConnectionGrantRequest approves or denies a pending request.\nApproving re-computes the workflow's digest and refuses when the\nworkflow changed since it was requested. Only a person who administers\nthe connection may; an agent credential is refused.\n\nRefusals carry an error reason: connection_grant_request_stale (the\nworkflow changed since the request; the request is marked STALE and the\nnext run files a new one), connection_grant_reviewed_digest_mismatch\n(reviewed_digest is not the request's digest, or not the workflow's\ncurrent one) and connection_grant_digest_unavailable."
           },
           {
             "Name": "PreviewWorkflowDigest",
@@ -13868,6 +13964,11 @@
             },
             {
               "Name": "owner_org_id",
+              "ProtoType": "string",
+              "IsOptional": true
+            },
+            {
+              "Name": "reviewed_digest",
               "ProtoType": "string",
               "IsOptional": true
             }
@@ -14150,6 +14251,12 @@
               "Name": "display_name",
               "ProtoType": "string",
               "IsOptional": false
+            },
+            {
+              "Name": "definitions",
+              "ProtoType": "[]message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.WorkflowDefinition"
             }
           ],
           "RenameConnectionRequest": [
@@ -14689,6 +14796,11 @@
               "name": "owner_org_id",
               "kind": "string",
               "optional": true
+            },
+            {
+              "name": "reviewed_digest",
+              "kind": "string",
+              "optional": true
             }
           ],
           "reliant.v1.DecideConnectionGrantRequestResponse": [
@@ -15069,6 +15181,12 @@
             {
               "name": "display_name",
               "kind": "string"
+            },
+            {
+              "name": "definitions",
+              "kind": "message",
+              "type_name": "reliant.v1.WorkflowDefinition",
+              "repeated": true
             }
           ],
           "reliant.v1.RenameConnectionRequest": [
@@ -15290,6 +15408,24 @@
               "kind": "int32"
             }
           ],
+          "reliant.v1.WorkflowDefinition": [
+            {
+              "name": "workflow_ref",
+              "kind": "string"
+            },
+            {
+              "name": "source",
+              "kind": "string"
+            },
+            {
+              "name": "path",
+              "kind": "string"
+            },
+            {
+              "name": "yaml",
+              "kind": "string"
+            }
+          ],
           "reliant.v1.WorkflowPrincipal": [
             {
               "name": "source",
@@ -15367,6 +15503,7 @@
           "reliant.v1.TestConnectionRequest": "reliant/v1/connection.proto",
           "reliant.v1.TestConnectionResponse": "reliant/v1/connection.proto",
           "reliant.v1.WorkflowConnectionReference": "reliant/v1/connection.proto",
+          "reliant.v1.WorkflowDefinition": "reliant/v1/connection.proto",
           "reliant.v1.WorkflowPrincipal": "reliant/v1/connection.proto"
         },
         "Enums": {
@@ -38060,6 +38197,32 @@
               "kind": "string"
             }
           ],
+          "reliant.v1.ConnectionGrantWorkflow": [
+            {
+              "name": "source",
+              "kind": "string"
+            },
+            {
+              "name": "workflow_id",
+              "kind": "string"
+            },
+            {
+              "name": "project_id",
+              "kind": "string"
+            },
+            {
+              "name": "path",
+              "kind": "string"
+            },
+            {
+              "name": "definition_digest",
+              "kind": "string"
+            },
+            {
+              "name": "display_name",
+              "kind": "string"
+            }
+          ],
           "reliant.v1.DiskConsumer": [
             {
               "name": "kind",
@@ -38339,6 +38502,33 @@
               "repeated": true
             }
           ],
+          "reliant.v1.InboxConnectionGrantRequest": [
+            {
+              "name": "request_id",
+              "kind": "string"
+            },
+            {
+              "name": "connection_id",
+              "kind": "string"
+            },
+            {
+              "name": "connection_name",
+              "kind": "string"
+            },
+            {
+              "name": "org_id",
+              "kind": "string"
+            },
+            {
+              "name": "workflow",
+              "kind": "message",
+              "type_name": "reliant.v1.ConnectionGrantWorkflow"
+            },
+            {
+              "name": "requested_by",
+              "kind": "string"
+            }
+          ],
           "reliant.v1.InboxItem": [
             {
               "name": "kind",
@@ -38482,6 +38672,12 @@
               "name": "automations_on_personal_accounts",
               "kind": "message",
               "type_name": "reliant.v1.InboxAutomationsOnPersonalAccounts",
+              "oneof": "payload"
+            },
+            {
+              "name": "connection_grant_request",
+              "kind": "message",
+              "type_name": "reliant.v1.InboxConnectionGrantRequest",
               "oneof": "payload"
             }
           ],
@@ -39016,6 +39212,7 @@
           "reliant.v1.CleanupStorageRequest": "reliant/v1/inbox.proto",
           "reliant.v1.CleanupStorageResponse": "reliant/v1/inbox.proto",
           "reliant.v1.CleanupStorageResult": "reliant/v1/inbox.proto",
+          "reliant.v1.ConnectionGrantWorkflow": "reliant/v1/approval.proto",
           "reliant.v1.DiskConsumer": "reliant/v1/tools_daemon.proto",
           "reliant.v1.DiskVolume": "reliant/v1/tools_daemon.proto",
           "reliant.v1.DismissInboxItemRequest": "reliant/v1/inbox.proto",
@@ -39031,6 +39228,7 @@
           "reliant.v1.InboxAutomationNoOrgAccount": "reliant/v1/inbox.proto",
           "reliant.v1.InboxAutomationRunPaused": "reliant/v1/inbox.proto",
           "reliant.v1.InboxAutomationsOnPersonalAccounts": "reliant/v1/inbox.proto",
+          "reliant.v1.InboxConnectionGrantRequest": "reliant/v1/inbox.proto",
           "reliant.v1.InboxItem": "reliant/v1/inbox.proto",
           "reliant.v1.InboxOrgProviderKeyRejected": "reliant/v1/inbox.proto",
           "reliant.v1.InboxQuestion": "reliant/v1/inbox.proto",
@@ -39096,7 +39294,8 @@
             "INBOX_ITEM_KIND_PERSONAL_FUNDING",
             "INBOX_ITEM_KIND_ORG_PROVIDER_KEY_REJECTED",
             "INBOX_ITEM_KIND_AUTOMATION_NO_ORG_ACCOUNT",
-            "INBOX_ITEM_KIND_AUTOMATIONS_ON_PERSONAL_ACCOUNTS"
+            "INBOX_ITEM_KIND_AUTOMATIONS_ON_PERSONAL_ACCOUNTS",
+            "INBOX_ITEM_KIND_CONNECTION_GRANT_REQUEST"
           ],
           "reliant.v1.TriggerHealthStatus": [
             "TRIGGER_HEALTH_STATUS_UNSPECIFIED",
@@ -39149,7 +39348,8 @@
             14,
             15,
             16,
-            17
+            17,
+            18
           ],
           "reliant.v1.TriggerHealthStatus": [
             0,
@@ -74846,6 +75046,11 @@
             },
             {
               "name": "org_id",
+              "kind": "string",
+              "optional": true
+            },
+            {
+              "name": "path",
               "kind": "string",
               "optional": true
             }

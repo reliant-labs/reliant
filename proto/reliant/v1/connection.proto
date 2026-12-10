@@ -143,6 +143,11 @@ service ConnectionService {
   // an edited workflow needs a new grant. A workflow that already holds a
   // live grant on the connection has it replaced in one step. Only a person
   // who administers the connection may; an agent credential is refused.
+  //
+  // It is refused with FAILED_PRECONDITION and the error reason
+  // connection_grant_digest_changed when reviewed_digest is set and the
+  // workflow's current digest differs, and with
+  // connection_grant_digest_unavailable when the workflow has no digest.
   rpc GrantConnection(GrantConnectionRequest) returns (GrantConnectionResponse) {
     option (forge.v1.method) = {
       activity: {
@@ -212,6 +217,12 @@ service ConnectionService {
   // Approving re-computes the workflow's digest and refuses when the
   // workflow changed since it was requested. Only a person who administers
   // the connection may; an agent credential is refused.
+  //
+  // Refusals carry an error reason: connection_grant_request_stale (the
+  // workflow changed since the request; the request is marked STALE and the
+  // next run files a new one), connection_grant_reviewed_digest_mismatch
+  // (reviewed_digest is not the request's digest, or not the workflow's
+  // current one) and connection_grant_digest_unavailable.
   rpc DecideConnectionGrantRequest(DecideConnectionGrantRequestRequest) returns (DecideConnectionGrantRequestResponse) {
     option (forge.v1.method) = {
       activity: {
@@ -673,8 +684,10 @@ message ListConnectionEventsRequest {
   // Return events older than this id; unset (or 0) for the newest page.
   optional int64 before_id = 3;
   // OwnerOrgId, when set, makes this about a connection of that
-  // organization (owner_kind ORG) instead of the caller's own. Only an owner or admin of it, signed in to the app as a person, may. They see every member's use
-  // of it (ConnectionEvent.user_id).
+  // organization (owner_kind ORG) instead of the caller's own. An owner or
+  // admin of it, signed in to the app as a person, sees every member's use
+  // of it (ConnectionEvent.user_id); any other live member sees only their
+  // own rows.
   // It is never filled in for the caller (it is not org_id, which the web
   // app fills with the active org): acting on an org's account is explicit.
   optional string owner_org_id = 4;
@@ -775,6 +788,11 @@ message DecideConnectionGrantRequestRequest {
   // Approve grants the request; false denies it.
   bool approve = 2;
   optional string owner_org_id = 3;
+  // ReviewedDigest is the digest the administrator reviewed
+  // (PreviewWorkflowDigest). When set, an approval is refused unless it is
+  // both the request's digest and the workflow's current one, so a workflow
+  // edited after review is never approved unseen.
+  optional string reviewed_digest = 4;
 }
 message DecideConnectionGrantRequestResponse {
   ConnectionGrantRequest request = 1;
@@ -802,6 +820,25 @@ message PreviewWorkflowDigestResponse {
   string digest_unavailable_reason = 4;
   // DisplayName is the workflow's current name.
   string display_name = 5;
+  // Definitions are the definitions the digest covers, as authored: the
+  // workflow itself and every workflow it runs that is not a builtin
+  // (builtins are part of the digest by name alone). Each reference's
+  // workflow_ref names one of them, and its line is a line of that
+  // definition's yaml.
+  repeated WorkflowDefinition definitions = 6;
+}
+
+// WorkflowDefinition is one workflow definition of a digest's closure.
+message WorkflowDefinition {
+  // WorkflowRef is the ref the workflow is run by (project://deploy).
+  string workflow_ref = 1;
+  // Source is where it is defined: "user" (a saved workflow) or "project".
+  string source = 2;
+  // Path is the project file of a project workflow, relative to the project
+  // root; empty otherwise.
+  string path = 3;
+  // Yaml is the definition as authored.
+  string yaml = 4;
 }
 
 // WorkflowConnectionReference is one step that names a connection.
@@ -814,6 +851,8 @@ message WorkflowConnectionReference {
   // UrlHosts are the hosts the step's URLs name; a URL built at run time
   // contributes none.
   repeated string url_hosts = 4;
-  // Line is the 1-based line of the step in Yaml; 0 when unknown.
+  // Line is the 1-based line of the step in the yaml of the definition
+  // workflow_ref names (the root's is PreviewWorkflowDigestResponse.yaml);
+  // 0 when unknown.
   int32 line = 5;
 }
