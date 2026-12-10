@@ -120,7 +120,7 @@ function ConsoleLayoutInScope() {
       void navigate({
         to: ".",
         // A selected secret belongs to the environment it was selected in.
-        search: (prev: Record<string, unknown>) => ({ ...prev, env: next, secret: undefined }),
+        search: (prev: Record<string, unknown>) => ({ ...prev, env: next, secret: undefined, cursor: undefined }),
         replace: true,
       });
     },

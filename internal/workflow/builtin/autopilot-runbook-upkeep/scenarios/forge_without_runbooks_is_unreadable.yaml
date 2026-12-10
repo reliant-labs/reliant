@@ -1,0 +1,7 @@
+name: forge_without_runbooks_is_unreadable
+description: >-
+  The project's forge has no `runbook` noun: the index section is empty, the run says so and ends failed without
+  starting the reviewer.
+inputs: {"repo": "acme/app"}
+events: [{"node": "dir", "output": {"exit_code": 0, "stdout": "/r/app"}}, {"node": "gather", "output": {"exit_code": 1, "stdout": "@@upkeep:index@@\n@@upkeep:lint@@\n@@upkeep:log@@\n@@upkeep:issues:prod@@\n@@upkeep:end@@\n"}}]
+expect: {"outcome": "failed", "completed": ["facts", "unreadable"], "not_reached": ["agent", "write"], "node_outputs": {"facts": {"readable": false}}, "messages": {"unreadable": {"count": 1, "content_contains": ["could not read the runbook index of acme/app"]}}}

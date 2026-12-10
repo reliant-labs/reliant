@@ -360,8 +360,10 @@ describe("FileViewerTab", () => {
       <FileViewerTab file={createFile({ name: "archive.zip", path: "/workspace/archive.zip" })} isActive />
     );
 
-    expect(await screen.findByText("archive.zip")).toBeInTheDocument();
-    expect(screen.getByText("This file type cannot be previewed inline.")).toBeInTheDocument();
+    // The header shows the file name before the preview info resolves, so wait
+    // for the fallback itself rather than the name.
+    expect(await screen.findByText("This file type cannot be previewed inline.")).toBeInTheDocument();
+    expect(screen.getAllByText("archive.zip").length).toBeGreaterThan(0);
     expect(screen.queryByRole("button", { name: /^open$/i })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /^reveal/i })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /^copy path$/i })).not.toBeInTheDocument();

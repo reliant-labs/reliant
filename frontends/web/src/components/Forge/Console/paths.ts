@@ -125,7 +125,7 @@ export function orgUsagePath(): string {
  * redirect): Dashboards, the page that answers "how is it doing". The service
  * graph is the least-visited view, so it is last.
  */
-export const OBS_NAV_VIEWS = ["dashboards", "rpc", "errors", "sessions", "logs", "traces", "metrics", "profiles", "alerts", "graph"] as const;
+export const OBS_NAV_VIEWS = ["dashboards", "rpc", "errors", "sessions", "logs", "traces", "ai", "metrics", "profiles", "alerts", "graph"] as const;
 export type ObsNavView = (typeof OBS_NAV_VIEWS)[number];
 
 export const OBS_NAV_LABELS: Record<ObsNavView, string> = {
@@ -135,6 +135,7 @@ export const OBS_NAV_LABELS: Record<ObsNavView, string> = {
   sessions: "Sessions",
   logs: "Logs",
   traces: "Traces",
+  ai: "AI sessions",
   metrics: "Metrics",
   profiles: "Profiles",
   dashboards: "Dashboards",

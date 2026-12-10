@@ -28,6 +28,7 @@ import {
   SquareKanban,
   Bell,
   BookOpen,
+  Bot,
   Boxes,
   Bug,
   ChartLine,
@@ -313,6 +314,7 @@ const OBS_VIEW_ICONS: Record<ObsNavView, typeof Activity> = {
   sessions: MonitorPlay,
   logs: ScrollText,
   traces: Waypoints,
+  ai: Bot,
   metrics: ChartLine,
   profiles: Flame,
   dashboards: LayoutGrid,
@@ -385,6 +387,7 @@ export const performanceRows: readonly NavItem[] = [
   alertsRow,
   runbooksRow,
   obsRow("traces"),
+  obsRow("ai"),
   siteInsights,
   sessionsRow,
 ];
