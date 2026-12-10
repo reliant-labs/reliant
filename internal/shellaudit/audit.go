@@ -62,22 +62,26 @@ type Entry struct {
 	Background bool
 	ProcessID  string
 	TimedOut   bool
+	// Secrets are the environment variable names of the stored secrets
+	// injected into the command (run_with_secrets). Names only, never values.
+	Secrets []string
 }
 
 type auditRecord struct {
-	Time         string `json:"time"`
-	ChatID       string `json:"chat_id,omitempty"`
-	Thread       string `json:"thread,omitempty"`
-	Cwd          string `json:"cwd,omitempty"`
-	Command      string `json:"command"`
-	CommandBytes int    `json:"command_bytes,omitempty"`
-	Outcome      string `json:"outcome"`
-	Refusal      string `json:"refusal,omitempty"`
-	ExitCode     *int   `json:"exit_code,omitempty"`
-	DurationMs   int64  `json:"duration_ms,omitempty"`
-	Background   bool   `json:"background,omitempty"`
-	ProcessID    string `json:"process_id,omitempty"`
-	TimedOut     bool   `json:"timed_out,omitempty"`
+	Time         string   `json:"time"`
+	ChatID       string   `json:"chat_id,omitempty"`
+	Thread       string   `json:"thread,omitempty"`
+	Cwd          string   `json:"cwd,omitempty"`
+	Command      string   `json:"command"`
+	CommandBytes int      `json:"command_bytes,omitempty"`
+	Outcome      string   `json:"outcome"`
+	Refusal      string   `json:"refusal,omitempty"`
+	ExitCode     *int     `json:"exit_code,omitempty"`
+	DurationMs   int64    `json:"duration_ms,omitempty"`
+	Background   bool     `json:"background,omitempty"`
+	ProcessID    string   `json:"process_id,omitempty"`
+	TimedOut     bool     `json:"timed_out,omitempty"`
+	Secrets      []string `json:"secrets,omitempty"`
 }
 
 // Log writes entries to a sink. A nil *Log discards them, so a caller needs no
@@ -167,6 +171,7 @@ func (l *Log) Record(e Entry) {
 		Background: e.Background,
 		ProcessID:  e.ProcessID,
 		TimedOut:   e.TimedOut,
+		Secrets:    e.Secrets,
 	}
 	if len(cmd) > MaxCommandBytes {
 		r.Command = truncateUTF8(cmd, MaxCommandBytes) + "…[truncated]"
