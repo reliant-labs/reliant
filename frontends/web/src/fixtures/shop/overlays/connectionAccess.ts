@@ -172,11 +172,10 @@ nodes:
   - id: research
     type: call_llm
     args:
-      prompt: Read the company record and write two lines on why this lead matters.
+      prompt: Look the company up in Attio and write two lines on why this lead matters.
       tools: [http__request]
-      connection: attio
-      allowed_urls:
-        - https://api.attio.com/v2/
+      connections:
+        http: attio
 
   - id: log_note
     type: action
@@ -248,9 +247,12 @@ function referencesOf(v: Version) {
     const block: string[] = [];
     for (let j = i + 1; j < lines.length && !/^ {2}- id: /.test(lines[j]); j++) block.push(lines[j]);
     const text = block.join("\n");
-    if (!/connection:/.test(text)) return;
-    const kind = /type: call_llm/.test(text) ? "call_llm" : (/uses: (\S+)/.exec(text)?.[1] ?? "action");
-    const hosts = [...new Set([...text.matchAll(/https:\/\/([a-z0-9.-]+)/g)].map((m) => m[1]))];
+    const llm = /type: call_llm/.test(text);
+    // An action names its connection (`connection:`); an LLM step binds one for its http__request tool (`connections: {http: …}`).
+    if (llm ? !/connections:\s*\n\s+http:/.test(text) : !/connection:/.test(text)) return;
+    const kind = llm ? "call_llm" : (/uses: (\S+)/.exec(text)?.[1] ?? "action");
+    // The model picks an LLM step's URLs at run time: it names no host, as the server reports it.
+    const hosts = llm ? [] : [...new Set([...text.matchAll(/https:\/\/([a-z0-9.-]+)/g)].map((m) => m[1]))];
     out.push({ workflowRef: "", nodeId: id, nodeKind: kind, urlHosts: hosts, line: i + 1 });
   });
   return out;
@@ -287,7 +289,8 @@ function seedEvents(now: number): Event[] {
   sent(72 * MINUTE + 2_000, "PUT", 200, CRM_SYNC, "shop-wf-crm-0411");
   add({ kind: "denied", outcome: "denied", host: "", method: "", httpStatus: 0, runId: "shop-wf-crmp-0002", actor: "worker", userId: "user-priya", at: now - 3 * HOUR, principal: principalOf(CRM_PROJECT), reason: "not_granted" });
   add({ kind: "grant_requested", outcome: "", host: "", method: "", httpStatus: 0, runId: "shop-wf-crmp-0002", actor: "worker", userId: "user-priya", at: now - 3 * HOUR + 500, principal: principalOf(CRM_PROJECT), reason: "" });
-  add({ kind: "denied", outcome: "denied", host: "", method: "", httpStatus: 0, runId: "shop-chat-run-0029", actor: `user:${APP_USER.id}`, userId: APP_USER.id, at: now - 4 * HOUR, reason: "host_not_allowed" });
+  // The request was refused before it was sent: the audit keeps the host it was aimed at, and nothing came back.
+  add({ kind: "denied", outcome: "denied", host: "app.attio.com", method: "POST", httpStatus: 0, runId: "shop-chat-run-0029", actor: `user:${APP_USER.id}`, userId: APP_USER.id, at: now - 4 * HOUR, reason: "host_not_allowed" });
   for (let i = 0; i < 18; i++) {
     const ago = (5 + i) * HOUR;
     sent(ago, i % 3 === 0 ? "POST" : "PUT", i === 7 ? 502 : i % 5 === 0 ? 201 : 200, CRM_SYNC, `shop-wf-crm-${String(410 - i).padStart(4, "0")}`);

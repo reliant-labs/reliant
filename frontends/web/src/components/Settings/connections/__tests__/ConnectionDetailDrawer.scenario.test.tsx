@@ -195,6 +195,28 @@ describe("connection detail drawer: an admin", () => {
     expect(note).toHaveTextContent("app.attio.com· not allowed");
     expect(note.querySelector("[data-allowed]")).toHaveAttribute("data-allowed", "false");
     expect(within(dialog).getByTestId("digest-ref-find_company").querySelector("[data-allowed]")).toHaveAttribute("data-allowed", "true");
+    // One line above the buttons says so, and Grant stays on: the platform refuses that request whatever is granted.
+    const footer = within(dialog).getByTestId("modal-footer");
+    expect(within(footer).getByTestId("refused-steps-warning")).toHaveTextContent(
+      "1 step would be refused at run time: app.attio.com isn't an allowed host for Attio. Granting is still safe; fix the workflow, or use a connection that allows that host.",
+    );
+    await waitFor(() => expect(within(footer).getByRole("button", { name: "Grant" })).toBeEnabled());
+  });
+
+  it("shows an LLM step's reach as the connection's allowed hosts, never a host of its own", async () => {
+    renderDrawer("access");
+    await userEvent.click(await screen.findByRole("button", { name: "Grant to workflow…" }));
+    const dialog = await screen.findByRole("dialog", { name: "Grant Attio to a workflow" });
+    const picker = within(dialog).getByLabelText("Saved workflow");
+    await waitFor(() => expect(within(picker).getByRole("option", { name: /Enrich new leads/ })).toBeInTheDocument());
+    await userEvent.selectOptions(picker, "shop-wfd-lead-enrich");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Review" }));
+    const research = await within(dialog).findByTestId("digest-ref-research");
+    expect(research).toHaveTextContent("LLM call");
+    expect(within(research).getByTestId("model-chosen-hosts")).toHaveTextContent("model picks the URL, toapi.attio.com");
+    // The step binds the connection for its http__request tool, and the definition shows it.
+    expect(within(dialog).getByTestId("digest-yaml")).toHaveTextContent("connections:");
+    expect(within(dialog).getByTestId("digest-note-research")).toHaveTextContent("the model picks each URL; only api.attio.com can receive it");
   });
 
   it("grants a project workflow by project and file", async () => {
@@ -222,6 +244,10 @@ describe("connection detail drawer: an admin", () => {
     await userEvent.click(within(request).getByRole("button", { name: "Review and approve Enrich new leads" }));
     const dialog = await screen.findByRole("dialog", { name: "Approve Enrich new leads?" });
     expect(await within(dialog).findByTestId("digest-ref-find_company")).toBeInTheDocument();
+    // The same refused-steps line as the grant dialog, above the buttons, and Approve still on.
+    const footer = within(dialog).getByTestId("modal-footer");
+    expect(within(footer).getByTestId("refused-steps-warning")).toHaveTextContent("1 step would be refused at run time: app.attio.com isn't an allowed host for Attio.");
+    await waitFor(() => expect(within(footer).getByRole("button", { name: "Approve" })).toBeEnabled());
     await userEvent.click(within(dialog).getByRole("button", { name: "Approve" }));
     await waitFor(() => expect(screen.queryByTestId("request-shop-req-enrich")).toBeNull());
     expect(screen.getByTestId("request-shop-req-crmp")).toBeInTheDocument();
@@ -266,6 +292,11 @@ describe("connection detail drawer: an admin", () => {
     await userEvent.selectOptions(screen.getByRole("combobox", { name: "Kind" }), "denied");
     await waitFor(() => expect(within(screen.getByRole("table", { name: "Activity of Attio" })).getAllByRole("row")).toHaveLength(4));
     expect(screen.getByRole("table", { name: "Activity of Attio" })).toHaveTextContent("Host not in the allowed list");
+    // A request refused for its host shows the host it was aimed at, marked refused.
+    const refused = within(screen.getByRole("table", { name: "Activity of Attio" })).getByText("Host not in the allowed list").closest("tr")!;
+    const host = refused.querySelector('[data-testid^="event-host-"]')!;
+    expect(host).toHaveTextContent("app.attio.com (refused)");
+    expect(refused).toHaveTextContent("POST");
 
     await userEvent.click(screen.getByRole("button", { name: "Clear filters" }));
     await userEvent.type(screen.getByLabelText("Run"), "shop-wf-enrich-0007{Enter}");

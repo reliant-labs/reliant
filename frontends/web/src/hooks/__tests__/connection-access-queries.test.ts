@@ -28,7 +28,7 @@ import {
   targetOfVersion,
   workflowLabel,
 } from "../connection-access-queries";
-import { hasHiddenCharacters, highlightedLines, revealHidden } from "@/components/Settings/connections/WorkflowDigestReview";
+import { hasHiddenCharacters, highlightedLines, refusedStepsMessage, revealHidden } from "@/components/Settings/connections/WorkflowDigestReview";
 import { afterFor, forWhom } from "@/components/Settings/connections/ConnectionActivityTab";
 
 describe("connection access helpers", () => {
@@ -126,6 +126,21 @@ describe("connection access helpers", () => {
     const noOrg = create(ListWorkflowsResponseSchema, { workflows: [{ name: "mine", source: "user", draftId: "wfd-3" }, { name: "sync", source: "user", draftId: "wfd-1", orgId: "org-a" }] });
     expect(accountChoicesOf(noOrg, sharedInOrg, undefined)).toEqual([{ workflowId: "wfd-3", name: "mine", ownerUserId: "" }]);
     expect(projectChoicesOf(own)).toEqual([{ name: "report", path: ".reliant/workflows/report.yaml" }]);
+  });
+
+  it("says which steps would be refused at run time, in one line, singular or plural", () => {
+    const ref = (nodeId: string, urlHosts: string[], nodeKind = "http/request@1") => ({ workflowRef: "", nodeId, nodeKind, urlHosts, line: 1 });
+    const allowed = ["api.attio.com"];
+    expect(refusedStepsMessage([ref("a", ["api.attio.com"]), ref("llm", [], "call_llm")], allowed, "Attio")).toBeNull();
+    expect(refusedStepsMessage([ref("a", ["app.attio.com"])], allowed, "Attio")).toBe(
+      "1 step would be refused at run time: app.attio.com isn't an allowed host for Attio. Granting is still safe; fix the workflow, or use a connection that allows that host.",
+    );
+    expect(refusedStepsMessage([ref("a", ["app.attio.com"]), ref("b", ["files.attio.com", "API.ATTIO.COM."]), ref("c", ["app.attio.com"])], allowed, "Attio")).toBe(
+      "3 steps would be refused at run time: app.attio.com and files.attio.com aren't allowed hosts for Attio. Granting is still safe; fix the workflow, or use a connection that allows those hosts.",
+    );
+    expect(refusedStepsMessage([ref("a", ["x.example"]), ref("b", ["y.example"]), ref("c", ["z.example"])], allowed, "Attio")).toContain("x.example, y.example and z.example aren't");
+    // Never claimed while the allowed list is unknown.
+    expect(refusedStepsMessage([ref("a", ["app.attio.com"])], null, "Attio")).toBeNull();
   });
 
   it("shows invisible and direction-changing characters as escapes", () => {

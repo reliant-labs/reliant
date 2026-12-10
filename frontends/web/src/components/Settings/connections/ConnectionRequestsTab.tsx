@@ -48,7 +48,7 @@ import Button from "../../forge-ui/button";
 import Card from "../../forge-ui/card";
 import Modal from "../../forge-ui/modal";
 import { RunLink } from "./RunLink";
-import { useReviewedDigest, WorkflowDigestReview } from "./WorkflowDigestReview";
+import { refusedStepsMessage, ReviewFooter, useReviewedDigest, WorkflowDigestReview } from "./WorkflowDigestReview";
 
 /** The refusal's words, for the dialog and the chat card. */
 export const STALE_REQUEST_MESSAGE =
@@ -271,19 +271,14 @@ export function ApproveRequestDialog({
             Close
           </Button>
         ) : (
-          <>
+          <ReviewFooter warning={preview.isSuccess ? refusedStepsMessage(preview.data.references, allowedHosts, connectionName) : null}>
             <Button variant="ghost" onClick={close} disabled={decide.isPending}>
               Cancel
             </Button>
-            <Button
-              variant="primary"
-              onClick={approve}
-              loading={decide.isPending}
-              disabled={!canApprove}
-            >
+            <Button variant="primary" onClick={approve} loading={decide.isPending} disabled={!canApprove}>
               Approve
             </Button>
-          </>
+          </ReviewFooter>
         )
       }
     >

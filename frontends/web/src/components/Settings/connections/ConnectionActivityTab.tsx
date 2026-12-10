@@ -7,7 +7,9 @@
  * version, or a person's agent chat), the run, and why a use was refused.
  *
  * A request's path and query are never recorded, so they are never shown:
- * only its method and host.
+ * only its method and host. A request refused for its host
+ * (`host_not_allowed`) was never sent: its row shows the host it was aimed
+ * at, marked refused, and no status.
  *
  * Filters: kind, since, and one run. Every member may open it; the server
  * answers a connection's administrators with every row and anyone else with
@@ -44,6 +46,11 @@ const SINCE_OPTIONS: ReadonlyArray<{ value: string; label: string; ms: number | 
 
 const fieldClass =
   "h-8 min-w-0 rounded-md border border-border bg-background px-2 text-ui text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-ring";
+
+/** A request refused because its host is not on the allowed list: never sent, its host kept by the audit. */
+export function refusedHost(event: ConnectionUseEvent): boolean {
+  return event.reason === "host_not_allowed" && !!event.host;
+}
 
 /** The kinds that are a use of the credential (as opposed to a change of who may use it). */
 const USE_KINDS = new Set(["sent", "used", "denied"]);
@@ -234,8 +241,13 @@ export function ConnectionActivityTab({
                       {event.reason && <span className="mt-0.5 block text-muted-foreground">{reasonLabel(event.reason)}</span>}
                     </td>
                     <td className="px-3 py-2 font-mono text-foreground">{event.method || "—"}</td>
-                    <td className="max-w-40 truncate whitespace-nowrap px-3 py-2 font-mono text-foreground" title={event.host || undefined}>
+                    <td
+                      className={cn("max-w-40 truncate whitespace-nowrap px-3 py-2 font-mono", refusedHost(event) ? "text-destructive-ink" : "text-foreground")}
+                      title={refusedHost(event) ? `${event.host}: refused, not one of the allowed hosts` : event.host || undefined}
+                      data-testid={`event-host-${event.id}`}
+                    >
                       {event.host || "—"}
+                      {refusedHost(event) && <span className="sr-only"> (refused)</span>}
                     </td>
                     <td className={cn("px-3 py-2 font-mono tabular-nums", statusClass(event.httpStatus))}>{event.httpStatus || "—"}</td>
                     <td className="max-w-44 px-3 py-2 text-foreground">
@@ -268,7 +280,8 @@ export function ConnectionActivityTab({
                 </div>
                 {(event.method || event.host) && (
                   <p className="break-all font-mono text-foreground">
-                    {event.method} {event.host}
+                    {event.method} <span className={cn(refusedHost(event) && "text-destructive-ink")}>{event.host}</span>
+                    {refusedHost(event) && <span className="ml-2 font-sans text-destructive-ink">refused</span>}
                     {event.httpStatus ? <span className={cn("ml-2 tabular-nums", statusClass(event.httpStatus))}>{event.httpStatus}</span> : null}
                   </p>
                 )}

@@ -12,9 +12,16 @@
  * highlighted at their own lines.
  *
  * A host a step names that is not in the connection's allowed hosts is marked:
- * the credential is never sent there, so that step fails at run time. While
- * the allowed list is unknown nothing is marked either way, and the dialogs
- * keep their Grant and Approve off.
+ * the credential is never sent there, so that step fails at run time. The
+ * dialogs say so once, above their buttons (RefusedStepsWarning), and still
+ * let the admin grant: the refusal is the platform's, so granting is safe.
+ * While the allowed list is unknown nothing is marked either way, and the
+ * dialogs keep their Grant and Approve off.
+ *
+ * An LLM step names no host: it binds the connection for its http__request
+ * tool (`connections: {http: …}`) and the model picks each URL at run time,
+ * so the credential can only ever reach the connection's allowed hosts. Its
+ * row lists those hosts as what the model may reach, never a host of its own.
  *
  * Invisible and direction-changing characters (bidi overrides and isolates,
  * zero-width characters, the byte-order mark) can make a definition read
@@ -194,7 +201,9 @@ export function WorkflowDigestReview({
                 {ref.workflowRef && <span className="text-meta text-muted-foreground">in {ref.workflowRef}</span>}
                 {ref.line > 0 && <span className="text-meta text-muted-foreground">line {ref.line}</span>}
                 <span className="flex flex-wrap gap-1">
-                  {ref.urlHosts.length === 0 ? (
+                  {isModelChosen(ref) ? (
+                    <ModelChosenHosts allowedHosts={allowedHosts} />
+                  ) : ref.urlHosts.length === 0 ? (
                     <span className="text-meta text-muted-foreground">URL built at run time</span>
                   ) : (
                     ref.urlHosts.map((host) => <HostChip key={host} host={host} allowed={hostAllowed(host, allowedHosts)} />)
@@ -211,7 +220,14 @@ export function WorkflowDigestReview({
           {preview.definitions.length > 1 ? "Definitions" : "Definition"}
         </h3>
         {preview.definitions.map((definition, i) => (
-          <DefinitionView key={definition.workflowRef || "root"} definition={definition} open={i === 0} connectionName={connectionName} single={preview.definitions.length === 1} />
+          <DefinitionView
+            key={definition.workflowRef || "root"}
+            definition={definition}
+            open={i === 0}
+            connectionName={connectionName}
+            allowedHosts={allowedHosts}
+            single={preview.definitions.length === 1}
+          />
         ))}
       </section>
     </div>
@@ -219,7 +235,19 @@ export function WorkflowDigestReview({
 }
 
 /** One definition, its referenced steps highlighted; collapsible when the digest covers several. */
-function DefinitionView({ definition, open, connectionName, single }: { definition: WorkflowDefinition; open: boolean; connectionName: string; single: boolean }) {
+function DefinitionView({
+  definition,
+  open,
+  connectionName,
+  allowedHosts,
+  single,
+}: {
+  definition: WorkflowDefinition;
+  open: boolean;
+  connectionName: string;
+  allowedHosts: readonly string[] | null;
+  single: boolean;
+}) {
   const marked = useMemo(() => highlightedLines(definition.yaml, definition.references), [definition]);
   const starts = useMemo(() => new Map(definition.references.filter((r) => r.line > 0).map((r) => [r.line, r])), [definition]);
   const lines = definition.yaml.split("\n");
@@ -241,7 +269,11 @@ function DefinitionView({ definition, open, connectionName, single }: { definiti
               {start && (
                 <p className="select-none whitespace-normal pb-1 pl-[4.25rem] pr-3 font-sans text-meta text-primary-ink [overflow-wrap:anywhere]" data-testid={`digest-note-${start.nodeId}`}>
                   uses {connectionName}
-                  {start.urlHosts.length > 0 ? ` → ${start.urlHosts.join(", ")}` : ""}
+                  {isModelChosen(start)
+                    ? ` → the model picks each URL; only ${allowedHosts && allowedHosts.length > 0 ? allowedHosts.join(", ") : "an allowed host"} can receive it`
+                    : start.urlHosts.length > 0
+                      ? ` → ${start.urlHosts.join(", ")}`
+                      : ""}
                 </p>
               )}
             </div>
@@ -262,6 +294,71 @@ function DefinitionView({ definition, open, connectionName, single }: { definiti
       </summary>
       {body}
     </details>
+  );
+}
+
+/** An LLM step: the model picks its URLs at run time, so it names no host of its own. */
+export function isModelChosen(ref: ConnectionReference): boolean {
+  return ref.nodeKind === "call_llm" && ref.urlHosts.length === 0;
+}
+
+/** Where an LLM step's model may send the credential: the connection's allowed hosts, and nowhere else. */
+function ModelChosenHosts({ allowedHosts }: { allowedHosts: readonly string[] | null }) {
+  return (
+    <span className="inline-flex flex-wrap items-center gap-1" data-testid="model-chosen-hosts">
+      <span className="text-meta text-muted-foreground">model picks the URL, to</span>
+      {allowedHosts && allowedHosts.length > 0 ? (
+        allowedHosts.map((host) => <HostChip key={host} host={host} allowed={true} />)
+      ) : (
+        <span className="text-meta text-muted-foreground">any allowed host</span>
+      )}
+    </span>
+  );
+}
+
+/** The steps the platform would refuse at run time: each names a host outside the allowed list (unknown list: none). */
+export function refusedSteps(references: readonly ConnectionReference[], allowedHosts: readonly string[] | null): { steps: number; hosts: string[] } {
+  if (allowedHosts === null) return { steps: 0, hosts: [] };
+  const hosts: string[] = [];
+  let steps = 0;
+  for (const ref of references) {
+    const refused = ref.urlHosts.filter((host) => hostAllowed(host, allowedHosts) === false);
+    if (refused.length === 0) continue;
+    steps += 1;
+    for (const host of refused) if (!hosts.includes(host)) hosts.push(host);
+  }
+  return { steps, hosts };
+}
+
+const listOf = (items: readonly string[]) =>
+  items.length <= 1 ? (items[0] ?? "") : `${items.slice(0, -1).join(", ")} and ${items[items.length - 1]}`;
+
+/** The one line the grant and approve dialogs show above their buttons; null when no step would be refused. */
+export function refusedStepsMessage(references: readonly ConnectionReference[], allowedHosts: readonly string[] | null, connectionName: string): string | null {
+  const { steps, hosts } = refusedSteps(references, allowedHosts);
+  if (steps === 0) return null;
+  const one = hosts.length === 1;
+  return (
+    `${steps === 1 ? "1 step" : `${steps} steps`} would be refused at run time: ${listOf(hosts)} ${one ? "isn't an allowed host" : "aren't allowed hosts"} for ${connectionName}. ` +
+    `Granting is still safe; fix the workflow, or use a connection that allows ${one ? "that host" : "those hosts"}.`
+  );
+}
+
+/**
+ * The dialogs' footer: the refused-steps line, when there is one, directly
+ * above the buttons. It warns and never blocks: the platform refuses those
+ * requests whatever is granted.
+ */
+export function ReviewFooter({ warning, children }: { warning: string | null; children: ReactNode }) {
+  return (
+    <div className="w-full space-y-3">
+      {warning && (
+        <p role="status" className="text-ui text-warning-ink" data-testid="refused-steps-warning">
+          {warning}
+        </p>
+      )}
+      <div className="flex flex-wrap items-center justify-end gap-3">{children}</div>
+    </div>
   );
 }
 

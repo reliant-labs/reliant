@@ -38,7 +38,7 @@ import { useProjects } from "@/hooks/project-queries";
 import { useProjectStore } from "@/store/projectStore";
 import Button from "../../forge-ui/button";
 import Modal from "../../forge-ui/modal";
-import { useReviewedDigest, WorkflowDigestReview } from "./WorkflowDigestReview";
+import { refusedStepsMessage, ReviewFooter, useReviewedDigest, WorkflowDigestReview } from "./WorkflowDigestReview";
 
 type Step = "pick" | "review";
 
@@ -169,14 +169,14 @@ export function GrantWorkflowDialog({
             </Button>
           </>
         ) : (
-          <>
+          <ReviewFooter warning={preview.isSuccess ? refusedStepsMessage(preview.data.references, allowedHosts, connectionName) : null}>
             <Button variant="ghost" onClick={() => setStep("pick")} disabled={grant.isPending}>
               Back
             </Button>
             <Button variant="primary" onClick={submit} disabled={!canGrant} loading={grant.isPending}>
               Grant
             </Button>
-          </>
+          </ReviewFooter>
         )
       }
     >
