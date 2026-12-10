@@ -1,9 +1,9 @@
 ---
 title: "Autopilot"
-description: "Reliant Autopilot: five built-in workflows that review and security-review pull requests, work issues, answer review feedback and triage alerts. None merge."
+description: "Reliant Autopilot: six built-in workflows that review and security-review pull requests, work issues, answer review feedback, triage alerts and keep runbooks current. None merge."
 ---
 
-**Autopilot** is a pack of five built-in workflows for GitHub. Each is an [automation](/automations/overview): it waits for an event, runs unattended, and leaves its work as ordinary issues, comments, reviews, branches and pull requests that you can read and overrule. You turn each one on, and nothing is on until you do.
+**Autopilot** is a pack of six built-in workflows for GitHub. Each is an [automation](/automations/overview): it waits for an event, runs unattended, and leaves its work as ordinary issues, comments, reviews, branches and pull requests that you can read and overrule. You turn each one on, and nothing is on until you do.
 
 | Workflow | Reacts to | Does | Needs a machine |
 |----------|-----------|------|-----------------|
@@ -12,6 +12,7 @@ description: "Reliant Autopilot: five built-in workflows that review and securit
 | **Issue worker** (`autopilot-issue-worker`) | `agent:ready` added to an issue; an `@reliant` mention | Writes a failing test and the fix in a workspace, runs your fast checks, pushes a branch, opens a PR that closes the issue | Yes |
 | **Review responder** (`autopilot-review-responder`) | A review, an inline comment or a comment on an `agent:authored` PR | Changes the code to address the feedback, pushes to that PR's own branch, replies in each thread | Yes |
 | **On-call** (`autopilot-oncall`) | Your alerts, and new, regressed or spiking errors | Files one issue per new alert or error, investigates it read-only, writes up severity, evidence, cause and a proposed fix | Yes |
+| **Runbook upkeep** (`autopilot-runbook-upkeep`) | Every Monday at 07:00 UTC | Reviews the project's runbook pages against the week's issues: reports contradictions, advice resolutions did not follow, pages untouched while their alert fired, and static lint findings; writes at most 10 unreviewed hosted revisions; batches reviewed field notes into one PR | Yes |
 
 The three that touch code form a loop. The issue worker opens a PR labelled `agent:authored`; PR review reviews it; if the review has findings, the review responder acts on them; a human merges. On-call feeds the same loop at its front: it files an issue labelled `agent:triage`, and a human who agrees adds `agent:ready` to hand it to the issue worker.
 
@@ -130,6 +131,19 @@ Example `service_repos`:
 {"reliant-api-server": "acme/platform", "temporal-worker": "acme/platform", "web": "acme/frontend"}
 ```
 
+### Runbook upkeep
+
+| Setting | Default | What it does |
+|---------|---------|--------------|
+| `repo` | required | The repository whose runbook pages (`docs/runbooks/`, and the project's hosted pages) it keeps; the project's checkout of it is read, and the field-notes PR is opened in it |
+| `envs` | `["prod"]` | The envs whose issues it reads (`reliant forge obs issues <env>`) |
+| `days` | 7 | How many days count as recent |
+| `max_writes` | 10 | Hosted revisions one run writes, at most 10; 0 only reports |
+| `model` | `flagship` | The reviewer |
+| `max_turns` | 60 | Agent turns per run |
+
+Its reviewer reads the pages, the static lint and the week's issues in a shell with no credentials, and proposes; the workflow writes. Every revision it writes is a hosted revision, **unreviewed** until a member holding `runbooks:review` reviews it, citing the issues it was written from. It never edits a repo page, and never rewrites a reviewed page silently: a change to one is a new revision whose message says what it changes and why. Reviewed `*-notes` pages bound to an alert a repo page covers go into **one** pull request (`reliant forge runbook promote`, at the reviewed revision, on an `autopilot/` branch); nothing is archived until it merges, after which `reliant forge runbook promote --archive <name>` archives each hosted page. The steps that read and write hosted pages keep the machine's Reliant sign-in, as on-call's runbook lookup does; their commands are fixed, and what the model wrote reaches them only base64-encoded. When the hosted store does not answer, the run reviews the repo pages and writes nothing. Its report is the run's last message.
+
 ## Who may start work
 
 Which repositories an event may come from is not part of that check: each trigger declares `match: {repository: {input: repos}}`, so the event is routed only when its repository is one you picked. Who within those repositories may start work is plain [CEL](/reference/cel-expressions) over three things the event already carries, so there is no table to maintain and no settings page:
@@ -228,6 +242,7 @@ Nothing here has a budget of its own yet, so this is where your spend comes from
 - **Issue worker** runs an agent for up to 120 turns per issue, plus a retry of up to 60 if the fast checks fail. It runs only for issues someone trusted opted in.
 - **Review responder** runs up to 80 turns per round, three rounds at most per PR, plus a retry.
 - **On-call** runs one investigation of up to 45 turns per *new* alert or error, at most five per notification, nothing for a repeat.
+- **Runbook upkeep** runs one review of up to 60 turns a week.
 
 Open a finished run to see each model call's cost. The caps above are inputs, so lower `max_turns`, `max_investigations` and `max_review_rounds` to lower the ceiling.
 
