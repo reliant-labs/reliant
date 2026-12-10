@@ -118,6 +118,9 @@ const (
 	// GtmServiceResolveItemSendProcedure is the fully-qualified name of the GtmService's
 	// ResolveItemSend RPC.
 	GtmServiceResolveItemSendProcedure = "/reliant.v1.GtmService/ResolveItemSend"
+	// GtmServiceRecordItemPublicationProcedure is the fully-qualified name of the GtmService's
+	// RecordItemPublication RPC.
+	GtmServiceRecordItemPublicationProcedure = "/reliant.v1.GtmService/RecordItemPublication"
 	// GtmServiceGetPositioningProcedure is the fully-qualified name of the GtmService's GetPositioning
 	// RPC.
 	GtmServiceGetPositioningProcedure = "/reliant.v1.GtmService/GetPositioning"
@@ -495,6 +498,27 @@ type GtmServiceClient interface {
 	//
 	// An item that is not held is FailedPrecondition.
 	ResolveItemSend(context.Context, *connect.Request[v1.ResolveItemSendRequest]) (*connect.Response[v1.ResolveItemSendResponse], error)
+	// RecordItemPublication records that a person published an approved post
+	// through its network's compose page (GtmChannel.compose_network): they
+	// opened the page with the post's text prefilled, pressed Post there, and
+	// pasted the post's URL back. Nothing is posted from Reliant.
+	//
+	// In one write it records a publication (GtmPublication, source COMPOSE)
+	// and marks the item PUBLISHED with published_url = post_url. A person's
+	// act only; an agent is PermissionDenied.
+	//
+	//   - The item is a SHORT_POST or LONG_POST, APPROVED or SCHEDULED, on
+	//     channel_id (its own channel), and that channel has a compose_network;
+	//     anything else is FailedPrecondition (status, channel moved) or
+	//     InvalidArgument (format, no compose network).
+	//   - post_url is https on the network's own host (linkedin.com, x.com or
+	//     twitter.com, bsky.app, reddit.com or redd.it, news.ycombinator.com),
+	//     else InvalidArgument.
+	//   - expected_revision, when set, must be the item's revision (Aborted
+	//     otherwise).
+	//   - An item already published (or being published) on the channel is
+	//     FailedPrecondition: one live publication per item and channel.
+	RecordItemPublication(context.Context, *connect.Request[v1.RecordItemPublicationRequest]) (*connect.Response[v1.RecordItemPublicationResponse], error)
 	// GetPositioning returns the org's positioning. An org that has none yet
 	// gets an empty one at revision 0.
 	GetPositioning(context.Context, *connect.Request[v1.GetPositioningRequest]) (*connect.Response[v1.GetPositioningResponse], error)
@@ -958,6 +982,12 @@ func NewGtmServiceClient(httpClient connect.HTTPClient, baseURL string, opts ...
 			connect.WithSchema(gtmServiceMethods.ByName("ResolveItemSend")),
 			connect.WithClientOptions(opts...),
 		),
+		recordItemPublication: connect.NewClient[v1.RecordItemPublicationRequest, v1.RecordItemPublicationResponse](
+			httpClient,
+			baseURL+GtmServiceRecordItemPublicationProcedure,
+			connect.WithSchema(gtmServiceMethods.ByName("RecordItemPublication")),
+			connect.WithClientOptions(opts...),
+		),
 		getPositioning: connect.NewClient[v1.GetPositioningRequest, v1.GetPositioningResponse](
 			httpClient,
 			baseURL+GtmServiceGetPositioningProcedure,
@@ -1371,6 +1401,7 @@ type gtmServiceClient struct {
 	createItem                 *connect.Client[v1.CreateItemRequest, v1.CreateItemResponse]
 	updateItem                 *connect.Client[v1.UpdateItemRequest, v1.UpdateItemResponse]
 	resolveItemSend            *connect.Client[v1.ResolveItemSendRequest, v1.ResolveItemSendResponse]
+	recordItemPublication      *connect.Client[v1.RecordItemPublicationRequest, v1.RecordItemPublicationResponse]
 	getPositioning             *connect.Client[v1.GetPositioningRequest, v1.GetPositioningResponse]
 	updatePositioning          *connect.Client[v1.UpdatePositioningRequest, v1.UpdatePositioningResponse]
 	listPositioningRevisions   *connect.Client[v1.ListPositioningRevisionsRequest, v1.ListPositioningRevisionsResponse]
@@ -1605,6 +1636,11 @@ func (c *gtmServiceClient) UpdateItem(ctx context.Context, req *connect.Request[
 // ResolveItemSend calls reliant.v1.GtmService.ResolveItemSend.
 func (c *gtmServiceClient) ResolveItemSend(ctx context.Context, req *connect.Request[v1.ResolveItemSendRequest]) (*connect.Response[v1.ResolveItemSendResponse], error) {
 	return c.resolveItemSend.CallUnary(ctx, req)
+}
+
+// RecordItemPublication calls reliant.v1.GtmService.RecordItemPublication.
+func (c *gtmServiceClient) RecordItemPublication(ctx context.Context, req *connect.Request[v1.RecordItemPublicationRequest]) (*connect.Response[v1.RecordItemPublicationResponse], error) {
+	return c.recordItemPublication.CallUnary(ctx, req)
 }
 
 // GetPositioning calls reliant.v1.GtmService.GetPositioning.
@@ -2111,6 +2147,27 @@ type GtmServiceHandler interface {
 	//
 	// An item that is not held is FailedPrecondition.
 	ResolveItemSend(context.Context, *connect.Request[v1.ResolveItemSendRequest]) (*connect.Response[v1.ResolveItemSendResponse], error)
+	// RecordItemPublication records that a person published an approved post
+	// through its network's compose page (GtmChannel.compose_network): they
+	// opened the page with the post's text prefilled, pressed Post there, and
+	// pasted the post's URL back. Nothing is posted from Reliant.
+	//
+	// In one write it records a publication (GtmPublication, source COMPOSE)
+	// and marks the item PUBLISHED with published_url = post_url. A person's
+	// act only; an agent is PermissionDenied.
+	//
+	//   - The item is a SHORT_POST or LONG_POST, APPROVED or SCHEDULED, on
+	//     channel_id (its own channel), and that channel has a compose_network;
+	//     anything else is FailedPrecondition (status, channel moved) or
+	//     InvalidArgument (format, no compose network).
+	//   - post_url is https on the network's own host (linkedin.com, x.com or
+	//     twitter.com, bsky.app, reddit.com or redd.it, news.ycombinator.com),
+	//     else InvalidArgument.
+	//   - expected_revision, when set, must be the item's revision (Aborted
+	//     otherwise).
+	//   - An item already published (or being published) on the channel is
+	//     FailedPrecondition: one live publication per item and channel.
+	RecordItemPublication(context.Context, *connect.Request[v1.RecordItemPublicationRequest]) (*connect.Response[v1.RecordItemPublicationResponse], error)
 	// GetPositioning returns the org's positioning. An org that has none yet
 	// gets an empty one at revision 0.
 	GetPositioning(context.Context, *connect.Request[v1.GetPositioningRequest]) (*connect.Response[v1.GetPositioningResponse], error)
@@ -2570,6 +2627,12 @@ func NewGtmServiceHandler(svc GtmServiceHandler, opts ...connect.HandlerOption) 
 		connect.WithSchema(gtmServiceMethods.ByName("ResolveItemSend")),
 		connect.WithHandlerOptions(opts...),
 	)
+	gtmServiceRecordItemPublicationHandler := connect.NewUnaryHandler(
+		GtmServiceRecordItemPublicationProcedure,
+		svc.RecordItemPublication,
+		connect.WithSchema(gtmServiceMethods.ByName("RecordItemPublication")),
+		connect.WithHandlerOptions(opts...),
+	)
 	gtmServiceGetPositioningHandler := connect.NewUnaryHandler(
 		GtmServiceGetPositioningProcedure,
 		svc.GetPositioning,
@@ -3013,6 +3076,8 @@ func NewGtmServiceHandler(svc GtmServiceHandler, opts ...connect.HandlerOption) 
 			gtmServiceUpdateItemHandler.ServeHTTP(w, r)
 		case GtmServiceResolveItemSendProcedure:
 			gtmServiceResolveItemSendHandler.ServeHTTP(w, r)
+		case GtmServiceRecordItemPublicationProcedure:
+			gtmServiceRecordItemPublicationHandler.ServeHTTP(w, r)
 		case GtmServiceGetPositioningProcedure:
 			gtmServiceGetPositioningHandler.ServeHTTP(w, r)
 		case GtmServiceUpdatePositioningProcedure:
@@ -3270,6 +3335,10 @@ func (UnimplementedGtmServiceHandler) UpdateItem(context.Context, *connect.Reque
 
 func (UnimplementedGtmServiceHandler) ResolveItemSend(context.Context, *connect.Request[v1.ResolveItemSendRequest]) (*connect.Response[v1.ResolveItemSendResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.ResolveItemSend is not implemented"))
+}
+
+func (UnimplementedGtmServiceHandler) RecordItemPublication(context.Context, *connect.Request[v1.RecordItemPublicationRequest]) (*connect.Response[v1.RecordItemPublicationResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.RecordItemPublication is not implemented"))
 }
 
 func (UnimplementedGtmServiceHandler) GetPositioning(context.Context, *connect.Request[v1.GetPositioningRequest]) (*connect.Response[v1.GetPositioningResponse], error) {

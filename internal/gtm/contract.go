@@ -110,6 +110,15 @@ type Service interface {
 	// twice EmailSendTimeout, and it advances the revision so every earlier
 	// approval card is void. An item that is not held is ErrNotHeld.
 	ResolveInDoubtSend(ctx context.Context, actor Actor, in ResolveInDoubtSendInput) (Item, error)
+	// RecordItemPublication records a post a person made on its network's
+	// own compose page (Channel.ComposeNetwork), with the URL they pasted
+	// back: a COMPOSE publication, PUBLISHED, and the item PUBLISHED with
+	// published_url, in one write. A person's act only. The item is a SHORT
+	// or LONG post, APPROVED or SCHEDULED, on ChannelID (else
+	// ErrChannelMoved); the URL is https on the network's host; one live
+	// publication per item and channel (ErrPublicationLive). Nothing is
+	// posted from here.
+	RecordItemPublication(ctx context.Context, actor Actor, in RecordItemPublicationInput) (Item, Publication, error)
 
 	// EvaluateAutoSend reports the auto-send rule that covers sending the
 	// item at the revision named from the account named, and records what it

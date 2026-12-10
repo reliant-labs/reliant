@@ -243,7 +243,9 @@ export function gtmSampleData(nowMs: number): GtmSampleData {
   const channel = (fields: MessageInitShape<typeof GtmChannelSchema> & Pick<GtmChannel, "id" | "key" | "name">, created: Date): GtmChannel =>
     create(GtmChannelSchema, {
       orgId: DEMO_ORG, mode: GtmChannelMode.MANUAL, status: GtmChannelStatus.ACTIVE, source: GtmChannelSource.SEED, createdBy: "",
-      revision: 1, createdAt: ts(created), updatedAt: ts(created), ...fields,
+      revision: 1, createdAt: ts(created), updatedAt: ts(created),
+      composeNetwork: ["linkedin", "x", "bluesky", "reddit", "hacker-news"].includes(fields.key) ? fields.key : "",
+      ...fields,
     });
   const channels: GtmChannel[] = [
     channel({

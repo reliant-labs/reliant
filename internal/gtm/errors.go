@@ -132,6 +132,15 @@ var (
 	// (FailedPrecondition).
 	ErrSentIsFinal = svcerr.FailedPrecondition("a sent item cannot be changed")
 
+	// ErrPublicationLive is a publication recorded for an item and channel
+	// that already have one published or in progress (FailedPrecondition):
+	// the same post goes out on a network once.
+	ErrPublicationLive = svcerr.FailedPrecondition("this item is already published, or being published, on this channel")
+
+	// ErrChannelMoved is a publication recorded for a channel that is not
+	// the item's own any more (FailedPrecondition): reopen the item.
+	ErrChannelMoved = svcerr.FailedPrecondition("the item is on another channel now; reopen it and try again")
+
 	// ErrPersonWritten is an agent's positioning write that would change a
 	// field a person last wrote, without the person's yes
 	// (FailedPrecondition). *PersonWrittenError names the fields.

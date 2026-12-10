@@ -16,7 +16,7 @@ import (
 )
 
 // forge:section MockServiceService
-// forge:hash=a0917a50bbdd1e41418d05a63dbf5eb7f2c28231b8c373cc209d296d97d640b4
+// forge:hash=26bf239b65344b6f9583e32dd27acc44b46a08a69ca8f2a599815914ddb2f78e
 
 // MockServiceService is a test mock for the ServiceService interface.
 //
@@ -60,6 +60,7 @@ type MockServiceService struct {
 	ListStrategyLibraryFunc        func(context.Context, gtm.Actor, gtm.ListStrategyLibraryInput) (gtm.ListStrategyLibraryResult, error)
 	ListWorkflowTemplatesFunc      func(context.Context, gtm.Actor, gtm.ListWorkflowTemplatesInput) (gtm.ListWorkflowTemplatesResult, error)
 	ResolveInDoubtSendFunc         func(context.Context, gtm.Actor, gtm.ResolveInDoubtSendInput) (gtm.Item, error)
+	RecordItemPublicationFunc      func(context.Context, gtm.Actor, gtm.RecordItemPublicationInput) (gtm.Item, gtm.Publication, error)
 	GetApprovalSettingsFunc        func(context.Context, gtm.Actor) (gtm.ApprovalSettings, error)
 	SetAutoRulesPausedFunc         func(context.Context, gtm.Actor, bool) (gtm.ApprovalSettings, error)
 	SetAutoSendCapsFunc            func(context.Context, gtm.Actor, int32, int32) (gtm.ApprovalSettings, error)
@@ -411,6 +412,15 @@ func (m *MockServiceService) ResolveInDoubtSend(ctx context.Context, actor gtm.A
 		return m.ResolveInDoubtSendFunc(ctx, actor, in)
 	}
 	return *new(gtm.Item), contractkit.MockNotSet("MockServiceService", "ResolveInDoubtSend")
+}
+
+// RecordItemPublication records the call and delegates to RecordItemPublicationFunc when set.
+func (m *MockServiceService) RecordItemPublication(ctx context.Context, actor gtm.Actor, in gtm.RecordItemPublicationInput) (gtm.Item, gtm.Publication, error) {
+	m.Recorder.Record("RecordItemPublication", ctx, actor, in)
+	if m.RecordItemPublicationFunc != nil {
+		return m.RecordItemPublicationFunc(ctx, actor, in)
+	}
+	return *new(gtm.Item), *new(gtm.Publication), contractkit.MockNotSet("MockServiceService", "RecordItemPublication")
 }
 
 // GetApprovalSettings records the call and delegates to GetApprovalSettingsFunc when set.
@@ -1614,6 +1624,28 @@ func (m *MockServiceService) ResolveInDoubtSendCalls() []MockServiceServiceResol
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.Actor, _ = c.Args[1].(gtm.Actor)
 		r.In, _ = c.Args[2].(gtm.ResolveInDoubtSendInput)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServiceServiceRecordItemPublicationCall is one recorded call of MockServiceService.RecordItemPublication, one
+// field per parameter.
+type MockServiceServiceRecordItemPublicationCall struct {
+	Ctx   context.Context
+	Actor gtm.Actor
+	In    gtm.RecordItemPublicationInput
+}
+
+// RecordItemPublicationCalls returns every recorded RecordItemPublication call, oldest first, with
+// its arguments typed. It reads the same log as Calls("RecordItemPublication").
+func (m *MockServiceService) RecordItemPublicationCalls() []MockServiceServiceRecordItemPublicationCall {
+	var out []MockServiceServiceRecordItemPublicationCall
+	for _, c := range m.Recorder.Calls("RecordItemPublication") {
+		var r MockServiceServiceRecordItemPublicationCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Actor, _ = c.Args[1].(gtm.Actor)
+		r.In, _ = c.Args[2].(gtm.RecordItemPublicationInput)
 		out = append(out, r)
 	}
 	return out

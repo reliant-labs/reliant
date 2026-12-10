@@ -235,6 +235,9 @@ type Channel struct {
 	// emails go out as (lower-cased bare address); "" is the mailbox's
 	// primary address. Only a person sets it.
 	FromAddress string
+	// ComposeNetwork is the network whose compose page an approved post on
+	// it opens in (ComposeNetworkOf its key); "" for none.
+	ComposeNetwork string
 	// ConnectionState is computed per read for the caller.
 	ConnectionState ConnectionState
 	Source          ChannelSource

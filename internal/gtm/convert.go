@@ -292,6 +292,7 @@ func channelFromRow(r *store.GtmChannel) Channel {
 		ChannelTypes:         channelTypesOf(r),
 		Status:               ChannelStatus(r.Status),
 		FromAddress:          deref(r.FromAddress),
+		ComposeNetwork:       ComposeNetworkOf(r.Key),
 		Source:               ChannelSource(r.Source),
 		CreatedBy:            r.CreatedBy,
 		Revision:             r.Revision,
@@ -334,4 +335,26 @@ func nonNil(s []string) []string {
 		return []string{}
 	}
 	return slices.Clone(s)
+}
+
+func publicationFromRow(r *store.GtmPublication) Publication {
+	return Publication{
+		ID:                   r.ID,
+		ItemID:               r.ItemID,
+		ChannelID:            r.ChannelID,
+		IntegrationKind:      r.IntegrationKind,
+		ExternalAccountLabel: r.ExternalAccountLabel,
+		ItemRevision:         r.ItemRevision,
+		ApprovalHash:         r.ApprovalHash,
+		Status:               PublicationStatus(r.Status),
+		ExternalPostID:       r.ExternalPostID,
+		PostURL:              deref(r.PostURL),
+		ApprovedBy:           r.ApprovedBy,
+		ResolvedBy:           r.ResolvedBy,
+		Source:               PublicationSource(r.Source),
+		FailureCode:          r.FailureCode,
+		HeldAt:               r.HeldAt,
+		PublishedAt:          r.PublishedAt,
+		CreatedAt:            r.CreatedAt,
+	}
 }
