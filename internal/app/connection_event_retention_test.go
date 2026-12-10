@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/reliant-labs/reliant/internal/connections"
+	"github.com/reliant-labs/reliant/internal/dblock"
 )
 
 type fakePruner struct {
@@ -84,4 +85,31 @@ func TestConnectionEventRetention_AFailedPassIsRetriedByTheNext(t *testing.T) {
 	}
 	cancel()
 	require.NoError(t, <-done)
+}
+
+type heldLocker struct {
+	dblock.Service
+	held bool
+	took int
+}
+
+func (l *heldLocker) TryLock(context.Context, dblock.Key) (func(), bool, error) {
+	if l.held {
+		return func() {}, false, nil
+	}
+	l.took++
+	return func() { l.took-- }, true, nil
+}
+
+func TestConnectionEventRetention_OnlyTheReplicaHoldingTheLockPrunes(t *testing.T) {
+	pruner := &fakePruner{called: make(chan struct{}, 4)}
+	lock := &heldLocker{held: true}
+	r := &ConnectionEventRetention{vault: pruner, locker: lock, now: time.Now}
+	r.pass(context.Background())
+	require.Empty(t, pruner.called, "another replica holds the lock: nothing is pruned")
+
+	lock.held = false
+	r.pass(context.Background())
+	require.Len(t, pruner.called, 1)
+	require.Zero(t, lock.took, "the lock is released when the pass ends")
 }

@@ -148,5 +148,5 @@ func (s *Service) TestOrg(ctx context.Context, userID, orgID, id string) (*TestR
 	if err := requireOrgAdmin(ctx, userID, orgID); err != nil {
 		return nil, err
 	}
-	return s.test(ctx, core.OrgConnectionOwner(orgID), id)
+	return s.test(ctx, userID, core.OrgConnectionOwner(orgID), id)
 }

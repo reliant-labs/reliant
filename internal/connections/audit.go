@@ -22,6 +22,11 @@ import (
 //     is filled in afterwards, best-effort, by Observe;
 //   - "denied" when a use is refused (a host the credential may not reach).
 //
+// "One row per request" means one per request attempt the caller makes: a
+// redirect hop is a request of its own (AuditRedirect writes its row before
+// the client follows it), while the HTTP transport's transparent replay of an
+// idempotent request on a dead keep-alive connection is not audited.
+//
 // How hard the audit binds depends on the connection (auditStrict): a strict
 // connection is never used, and no request is sent, unless its row was
 // written first. Any other connection keeps the best-effort audit it has
@@ -31,7 +36,7 @@ import (
 // bounded: a hung database fails a strict use closed instead of hanging it.
 const (
 	auditInsertTimeout  = 10 * time.Second
-	auditObserveTimeout = 5 * time.Second
+	auditObserveTimeout = time.Second
 	// maxAuditHostLen is the longest DNS name; a refused request's host is
 	// attacker-influenced text, so it is cut before it is stored.
 	maxAuditHostLen = 253
@@ -45,6 +50,8 @@ type auditSink interface {
 	AppendConnectionEvent(ctx context.Context, ev core.ConnectionEvent) error
 	// InsertConnectionEvent writes ev and returns its id.
 	InsertConnectionEvent(ctx context.Context, ev core.ConnectionEvent) (int64, error)
+	// UpdateConnectionEventOutcome sets the outcome of a "sent" row.
+	UpdateConnectionEventOutcome(ctx context.Context, id int64, outcome string) error
 	// UpdateConnectionEventStatus sets the response status of a "sent" row.
 	UpdateConnectionEventStatus(ctx context.Context, id int64, status int) error
 }
@@ -57,6 +64,22 @@ type auditSink interface {
 // widens the rule to every connection by changing this function alone.
 func auditStrict(conn *core.Connection) bool {
 	return conn != nil && conn.AccessMode == core.ConnectionAccessGrants
+}
+
+// auditPreflight refuses, before anything is read or written, a connection
+// that is grant-gated but not an API key or basic credential: only those exist
+// from Phase 1, and an OAuth or delegated connection that somehow carries
+// access_mode 'grants' must not be used on a path that has not been designed
+// for it. Fail closed.
+func auditPreflight(conn *core.Connection) error {
+	if !auditStrict(conn) {
+		return nil
+	}
+	switch conn.AuthKind {
+	case core.ConnectionAuthAPIKey, core.ConnectionAuthBasic:
+		return nil
+	}
+	return newError(CodeFailedPrecondition, "connection %q is grant-gated but is not an API key or basic credential; it cannot be used", conn.Name)
 }
 
 func auditUnavailable(err error) error {
@@ -91,15 +114,18 @@ func auditUseAfterToken(ctx context.Context, sink auditSink, conn *core.Connecti
 	appendBestEffort(ctx, sink, ev)
 }
 
-// auditDenied records a refused use of a connection, best-effort for every
-// connection: the use is refused whether or not the row is written, so a
-// failed write changes nothing for the caller. ev carries the attribution
+// auditDenied records a refused use of a connection, best-effort: the use is
+// refused whether or not the row is written, so a failed write changes nothing
+// for the caller; the write is bounded so a slow database cannot hold the
+// refusal. ev carries the attribution
 // (run, node, tool call, user, actor) and, where known, the grant and
 // principal that were matched.
 func auditDenied(ctx context.Context, sink eventLog, connectionID string, ev core.ConnectionEvent, host, reason string) {
 	ev.Kind, ev.ConnectionID = core.ConnectionEventDenied, connectionID
 	ev.Outcome, ev.Reason = core.ConnectionOutcomeDenied, reason
 	ev.Host = auditHost(host)
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), auditInsertTimeout)
+	defer cancel()
 	appendBestEffort(ctx, sink, ev)
 }
 
@@ -133,8 +159,10 @@ func newResolvedAudit(sink auditSink, conn *core.Connection, use core.Connection
 }
 
 // denied records that a request to host was refused for reason, best-effort.
+// Only a strict connection writes it: any other keeps the refusal it has
+// always had, with no new row.
 func (a *resolvedAudit) denied(ctx context.Context, host, reason string) {
-	if a == nil {
+	if a == nil || !a.strict {
 		return
 	}
 	auditDenied(ctx, a.sink, a.base.ConnectionID, a.base, host, reason)
@@ -161,6 +189,23 @@ func (a *resolvedAudit) sent(req *http.Request) error {
 	return nil
 }
 
+// sendFailed marks the "sent" row of req as an error: the credential could not
+// be applied, so the request was never made. Best-effort.
+func (a *resolvedAudit) sendFailed(req *http.Request) {
+	if a == nil || !a.strict {
+		return
+	}
+	row, _ := req.Context().Value(sentRowKey{}).(*sentRow)
+	if row == nil {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(req.Context()), auditObserveTimeout)
+	defer cancel()
+	if err := a.sink.UpdateConnectionEventOutcome(ctx, row.id, core.ConnectionOutcomeError); err != nil {
+		slog.WarnContext(ctx, "connection audit outcome not recorded", "event_id", row.id, "error", err)
+	}
+}
+
 func requestHost(u *url.URL) string {
 	if u == nil {
 		return ""
@@ -172,10 +217,11 @@ func requestMethod(req *http.Request) string {
 	if req.Method == "" {
 		return http.MethodGet
 	}
-	if len(req.Method) > 16 {
-		return req.Method[:16]
+	m := strings.ToUpper(req.Method)
+	if len(m) > 16 {
+		m = m[:16]
 	}
-	return strings.ToUpper(req.Method)
+	return m
 }
 
 type sentRowKey struct{}
@@ -196,13 +242,46 @@ func (r *Resolved) Observe(resp *http.Response, _ error) {
 	if resp == nil || resp.Request == nil {
 		return
 	}
-	row, _ := resp.Request.Context().Value(sentRowKey{}).(*sentRow)
+	recordStatus(resp.Request, resp.StatusCode)
+}
+
+// AuditRedirect is called by a client's redirect policy, once it has judged
+// the hop acceptable and before the client follows it. The credential rides
+// the hop (Go copies a same-host request's headers, a 307 or 308 replays its
+// body) without Apply running again, so the hop is a request of its own: its
+// "sent" row is written here, synchronously, and an error refuses the hop.
+// The redirect's own status goes on the previous hop's row, and next is
+// rebound to the new row so Observe lands the final status on it.
+func (r *Resolved) AuditRedirect(next *http.Request) error {
+	if next == nil || next.Response == nil || next.Response.Request == nil {
+		return nil
+	}
+	recordStatus(next.Response.Request, next.Response.StatusCode)
+	return r.audit.sent(next)
+}
+
+// recordStatus sets the status on the "sent" row req is bound to, best-effort.
+func recordStatus(req *http.Request, status int) {
+	row, _ := req.Context().Value(sentRowKey{}).(*sentRow)
 	if row == nil {
 		return
 	}
-	ctx, cancel := context.WithTimeout(context.WithoutCancel(resp.Request.Context()), auditObserveTimeout)
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(req.Context()), auditObserveTimeout)
 	defer cancel()
-	if err := row.sink.UpdateConnectionEventStatus(ctx, row.id, resp.StatusCode); err != nil {
+	if err := row.sink.UpdateConnectionEventStatus(ctx, row.id, status); err != nil {
 		slog.WarnContext(ctx, "connection audit status not recorded", "event_id", row.id, "error", err)
 	}
+}
+
+// statusRecordingDoer is an HTTPDoer that records each response's status on
+// the "sent" row of the request, for the sends the service makes itself (the
+// connection test) rather than through a transport that calls Observe.
+type statusRecordingDoer struct{ HTTPDoer }
+
+func (d statusRecordingDoer) Do(req *http.Request) (*http.Response, error) {
+	resp, err := d.HTTPDoer.Do(req)
+	if resp != nil {
+		recordStatus(req, resp.StatusCode)
+	}
+	return resp, err
 }

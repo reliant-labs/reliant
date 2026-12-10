@@ -25,7 +25,18 @@ type fakeSink struct {
 	failInsert bool
 	failUpdate bool
 	updates    map[int64]int
+	outcomes   map[int64]string
 	ctxErrs    []error
+}
+
+func (f *fakeSink) UpdateConnectionEventOutcome(_ context.Context, id int64, outcome string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.outcomes == nil {
+		f.outcomes = map[int64]string{}
+	}
+	f.outcomes[id] = outcome
+	return nil
 }
 
 func (f *fakeSink) AppendConnectionEvent(ctx context.Context, ev core.ConnectionEvent) error {
@@ -190,6 +201,46 @@ func TestApply_FailedSentInsertSendsNothing(t *testing.T) {
 	assert.Empty(t, req.Header.Get("Authorization"))
 }
 
+type failingAuth struct{}
+
+func (failingAuth) Apply(*http.Request, vault.Secret, *Redactor) error {
+	return errors.New("no secret")
+}
+
+func TestApply_AuthFailureMarksTheSentRowAsAnError(t *testing.T) {
+	sink := &fakeSink{}
+	r := resolvedFor(sink, grantsConn(), failingAuth{})
+	require.Error(t, r.Apply(newReq(t, http.MethodGet, "https://api.example.com/x")))
+	require.Len(t, sink.rows, 1)
+	assert.Equal(t, map[int64]string{1: core.ConnectionOutcomeError}, sink.outcomes)
+}
+
+func TestApply_MethodIsUpperCasedThenTruncated(t *testing.T) {
+	sink := &fakeSink{}
+	r := resolvedFor(sink, grantsConn(), &markerAuth{})
+	req := newReq(t, "get", "https://api.example.com/x")
+	require.NoError(t, r.Apply(req))
+	req = newReq(t, "propfindpropfindpropfind", "https://api.example.com/x")
+	require.NoError(t, r.Apply(req))
+	assert.Equal(t, "GET", sink.rows[0].Method)
+	assert.Equal(t, "PROPFINDPROPFIND", sink.rows[1].Method)
+}
+
+func TestAuditPreflight_RefusesAGrantGatedConnectionThatIsNotAnAPIKey(t *testing.T) {
+	for kind, wantErr := range map[string]bool{
+		core.ConnectionAuthAPIKey: false, core.ConnectionAuthBasic: false,
+		core.ConnectionAuthOAuth2: true, MethodDelegated: true, core.ConnectionAuthNone: true,
+	} {
+		conn := &core.Connection{ID: "c", Name: "n", AuthKind: kind, AccessMode: core.ConnectionAccessGrants}
+		err := auditPreflight(conn)
+		assert.Equal(t, wantErr, err != nil, kind)
+		if err != nil {
+			assert.Equal(t, CodeFailedPrecondition, CodeOf(err))
+		}
+	}
+	assert.NoError(t, auditPreflight(&core.Connection{ID: "c", AuthKind: core.ConnectionAuthOAuth2, AccessMode: core.ConnectionAccessOwner}), "an ordinary connection is not judged")
+}
+
 func TestApply_OwnerModeWritesNoSentRow(t *testing.T) {
 	sink := &fakeSink{failInsert: true}
 	auth := &markerAuth{}
@@ -209,24 +260,25 @@ func TestApply_OneSentRowPerRequest(t *testing.T) {
 }
 
 func TestApply_RefusedHostIsAuditedDeniedAndNothingIsSent(t *testing.T) {
-	for name, conn := range map[string]*core.Connection{
-		"grants": grantsConn(), "owner": {ID: "conn-1", AccessMode: core.ConnectionAccessOwner},
-	} {
-		t.Run(name, func(t *testing.T) {
-			sink := &fakeSink{}
-			auth := &markerAuth{}
-			r := resolvedFor(sink, conn, auth, "api.example.com")
-			err := r.Apply(newReq(t, http.MethodGet, "https://Evil.example/steal?token=1"))
-			require.Error(t, err)
-			assert.Zero(t, auth.applied)
-			require.Len(t, sink.rows, 1)
-			assert.Equal(t, core.ConnectionEventDenied, sink.rows[0].Kind)
-			assert.Equal(t, core.ConnectionOutcomeDenied, sink.rows[0].Outcome)
-			assert.Equal(t, core.ConnectionReasonHostNotAllowed, sink.rows[0].Reason)
-			assert.Equal(t, "evil.example", sink.rows[0].Host)
-			assert.Empty(t, sink.rows[0].Method)
-		})
-	}
+	sink := &fakeSink{}
+	auth := &markerAuth{}
+	r := resolvedFor(sink, grantsConn(), auth, "api.example.com")
+	err := r.Apply(newReq(t, http.MethodGet, "https://Evil.example/steal?token=1"))
+	require.Error(t, err)
+	assert.Zero(t, auth.applied)
+	require.Len(t, sink.rows, 1)
+	assert.Equal(t, core.ConnectionEventDenied, sink.rows[0].Kind)
+	assert.Equal(t, core.ConnectionOutcomeDenied, sink.rows[0].Outcome)
+	assert.Equal(t, core.ConnectionReasonHostNotAllowed, sink.rows[0].Reason)
+	assert.Equal(t, "evil.example", sink.rows[0].Host)
+	assert.Empty(t, sink.rows[0].Method)
+}
+
+func TestApply_RefusedHostOfAnOwnerModeConnectionWritesNothingNew(t *testing.T) {
+	sink := &fakeSink{}
+	r := resolvedFor(sink, &core.Connection{ID: "conn-1", AccessMode: core.ConnectionAccessOwner}, &markerAuth{}, "api.example.com")
+	require.Error(t, r.Apply(newReq(t, http.MethodGet, "https://evil.example/")))
+	assert.Empty(t, sink.rows)
 }
 
 func TestApply_DeniedWriteFailureStillRefuses(t *testing.T) {
@@ -288,6 +340,47 @@ func TestObserve_SurvivesTheRequestContextEnding(t *testing.T) {
 	cancel()
 	r.Observe(&http.Response{StatusCode: 200, Request: req}, nil)
 	assert.Equal(t, map[int64]int{1: 200}, sink.updates)
+}
+
+func TestAuditRedirect_RecordsTheHopAndRebindsIt(t *testing.T) {
+	sink := &fakeSink{}
+	r := resolvedFor(sink, grantsConn(), &markerAuth{})
+	first := newReq(t, http.MethodPost, "https://api.example.com/a")
+	require.NoError(t, r.Apply(first))
+
+	next := newReq(t, http.MethodPost, "https://api.example.com/b").WithContext(first.Context())
+	next.Response = &http.Response{StatusCode: 307, Request: first}
+	require.NoError(t, r.AuditRedirect(next))
+	assert.Equal(t, map[int64]int{1: 307}, sink.updates, "the redirect's status is on the hop that got it")
+	require.Len(t, sink.rows, 2)
+	assert.Equal(t, "POST", sink.rows[1].Method)
+	assert.Equal(t, "api.example.com", sink.rows[1].Host)
+
+	r.Observe(&http.Response{StatusCode: 201, Request: next}, nil)
+	assert.Equal(t, map[int64]int{1: 307, 2: 201}, sink.updates)
+}
+
+func TestAuditRedirect_RefusesTheHopWhenTheRowCannotBeWritten(t *testing.T) {
+	sink := &fakeSink{}
+	r := resolvedFor(sink, grantsConn(), &markerAuth{})
+	first := newReq(t, http.MethodGet, "https://api.example.com/a")
+	require.NoError(t, r.Apply(first))
+	sink.failInsert = true
+	next := newReq(t, http.MethodGet, "https://api.example.com/b").WithContext(first.Context())
+	next.Response = &http.Response{StatusCode: 302, Request: first}
+	err := r.AuditRedirect(next)
+	require.Error(t, err)
+	assert.Equal(t, CodeUnavailable, CodeOf(err))
+}
+
+func TestAuditRedirect_OwnerModeAndStrayHopsAreInert(t *testing.T) {
+	sink := &fakeSink{}
+	owner := resolvedFor(sink, &core.Connection{ID: "c", AccessMode: core.ConnectionAccessOwner}, &markerAuth{})
+	next := newReq(t, http.MethodGet, "https://api.example.com/b")
+	next.Response = &http.Response{StatusCode: 302, Request: newReq(t, http.MethodGet, "https://api.example.com/a")}
+	require.NoError(t, owner.AuditRedirect(next))
+	require.NoError(t, owner.AuditRedirect(nil))
+	assert.Empty(t, sink.rows)
 }
 
 func TestAudit_NilAuditIsInert(t *testing.T) {

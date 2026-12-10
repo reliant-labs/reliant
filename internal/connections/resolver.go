@@ -194,7 +194,11 @@ func (r *Resolved) Apply(req *http.Request) error {
 	if err := r.audit.sent(req); err != nil {
 		return err
 	}
-	return r.auth.Apply(req, r.secret, r.Redactor)
+	if err := r.auth.Apply(req, r.secret, r.Redactor); err != nil {
+		r.audit.sendFailed(req)
+		return err
+	}
+	return nil
 }
 
 // RefreshAfterRejection replaces a credential the provider refused (a 401 for
@@ -615,6 +619,9 @@ func (r *Resolver) resolve(ctx context.Context, a actor, ref Ref, use core.Conne
 		return nil, err
 	}
 	conn, auth, hosts := found.conn, found.auth, found.hosts
+	if err := auditPreflight(conn); err != nil {
+		return nil, err
+	}
 	owner := conn.Owner()
 	use.ConnectionID, use.UserID, use.Kind = conn.ID, a.userID, core.ConnectionEventUsed
 	if err := auditUseBeforeToken(ctx, r.store, conn, use); err != nil {

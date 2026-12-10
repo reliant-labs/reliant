@@ -75,6 +75,11 @@ func newAuditEnv(t *testing.T) (*env, *auditedStore) {
 // user (or, when orgID is set, the org), in the given access mode.
 func (e *env) apiKeyConnection(user, orgID, mode, key string) *core.Connection {
 	e.t.Helper()
+	return e.apiKeyConnectionFor("", user, orgID, mode, key)
+}
+
+func (e *env) apiKeyConnectionFor(integration, user, orgID, mode, key string) *core.Connection {
+	e.t.Helper()
 	ctx := context.Background()
 	id := "conn_" + uuid.NewString()[:8]
 	tenant, kind := vault.UserTenant(user), core.ConnectionOwnerUser
@@ -93,6 +98,9 @@ func (e *env) apiKeyConnection(user, orgID, mode, key string) *core.Connection {
 	}
 	if mode == core.ConnectionAccessGrants {
 		conn.AllowedHosts = []string{"api.example.com"}
+	}
+	if integration != "" {
+		conn.IntegrationID = integration
 	}
 	require.NoError(e.t, e.store.CreateConnection(ctx, conn,
 		[]core.ConnectionSecret{{ConnectionID: id, Field: core.SecretFieldAPIKey, VaultKeyID: keyID, Ciphertext: ct}},
@@ -393,4 +401,169 @@ func TestQueryEvents_FiltersAndKeysetPaging(t *testing.T) {
 	for i := 1; i < len(seen); i++ {
 		assert.Greater(t, seen[i-1], seen[i], "newest first, no row twice")
 	}
+}
+
+// Testing a connection reads its secret and sends it, so it is audited like
+// any other use of a grants-mode connection: the "used" row first, a "sent"
+// row for the probe, and a failure to write either means nothing is read or
+// sent.
+func TestAudit_ConnectionTestIsAuditedAndFailsClosed(t *testing.T) {
+	e, st := newAuditEnv(t)
+	svc := connections.NewService(st, e.vault, e.providers, connections.NewTokenSource(st, e.vault, e.providers, redirectingDoer{target: e.gh.srv}), nil, redirectingDoer{target: e.gh.srv})
+	conn := e.apiKeyConnectionFor("github", "alice", "", core.ConnectionAccessGrants, "ghp_probe_canary")
+
+	st.failInserts.Store(true)
+	_, err := svc.Test(context.Background(), "alice", conn.ID)
+	require.Error(t, err)
+	require.Equal(t, connections.CodeUnavailable, connections.CodeOf(err))
+	require.Zero(t, st.secretReads.Load(), "the secret is not read when the audit cannot be written")
+	require.Equal(t, []string{core.ConnectionEventCreated}, kindsOf(e.eventsOf(conn.ID)))
+
+	st.failInserts.Store(false)
+	res, err := svc.Test(context.Background(), "alice", conn.ID)
+	require.NoError(t, err)
+	require.True(t, res.OK, "%+v", res)
+	evs := e.eventsOf(conn.ID)
+	require.Equal(t, []string{core.ConnectionEventCreated, core.ConnectionEventUsed, core.ConnectionEventSent}, kindsOf(evs))
+	require.Equal(t, "alice", evs[1].UserID)
+	require.Equal(t, connections.ActorUser("alice"), evs[1].Actor)
+	require.Equal(t, "api.github.com", evs[2].Host)
+	require.Equal(t, "GET", evs[2].Method)
+	require.Equal(t, 200, evs[2].HTTPStatus, "the probe's status is recorded")
+	require.Equal(t, "Bearer ghp_probe_canary", e.gh.probeAuth)
+	require.Zero(t, e.count(`SELECT count(*) FROM connection_events WHERE connection_id = $1 AND connection_events::text LIKE '%/user%'`, conn.ID), "no path")
+}
+
+func TestAudit_ConnectionTestFailedSentInsertSendsNothing(t *testing.T) {
+	e, st := newAuditEnv(t)
+	conn := e.apiKeyConnectionFor("github", "alice", "", core.ConnectionAccessGrants, "ghp_probe_canary")
+	e.gh.mu.Lock()
+	e.gh.probeAuth = "untouched"
+	e.gh.mu.Unlock()
+
+	failing := &failOnKind{auditedStore: st, kind: core.ConnectionEventSent}
+	svc := connections.NewService(failing, e.vault, e.providers, connections.NewTokenSource(failing, e.vault, e.providers, redirectingDoer{target: e.gh.srv}), nil, redirectingDoer{target: e.gh.srv})
+	_, err := svc.Test(context.Background(), "alice", conn.ID)
+	require.Error(t, err)
+	require.Equal(t, connections.CodeUnavailable, connections.CodeOf(err))
+	e.gh.mu.Lock()
+	defer e.gh.mu.Unlock()
+	require.Equal(t, "untouched", e.gh.probeAuth, "the probe was never sent")
+}
+
+func TestAudit_ConnectionTestOfAnOwnerModeConnectionStaysAsItWas(t *testing.T) {
+	e, st := newAuditEnv(t)
+	svc := connections.NewService(st, e.vault, e.providers, connections.NewTokenSource(st, e.vault, e.providers, redirectingDoer{target: e.gh.srv}), nil, redirectingDoer{target: e.gh.srv})
+	conn := e.apiKeyConnectionFor("github", "alice", "", core.ConnectionAccessOwner, "ghp_owner_canary")
+	st.failInserts.Store(true)
+	res, err := svc.Test(context.Background(), "alice", conn.ID)
+	require.NoError(t, err)
+	require.True(t, res.OK)
+}
+
+// failOnKind fails the insert of one kind of event.
+type failOnKind struct {
+	*auditedStore
+	kind string
+}
+
+func (f *failOnKind) InsertConnectionEvent(ctx context.Context, ev core.ConnectionEvent) (int64, error) {
+	if ev.Kind == f.kind {
+		return 0, errAuditDown
+	}
+	return f.auditedStore.InsertConnectionEvent(ctx, ev)
+}
+
+// A grants-mode connection's secret is read only through an audited use: the
+// unaudited reader (a webhook verifying a delivery) refuses it.
+func TestAudit_UnauditedTokenReaderRefusesAGrantsModeConnection(t *testing.T) {
+	e, _ := newAuditEnv(t)
+	conn := e.apiKeyConnection("alice", "", core.ConnectionAccessGrants, "key-canary-10")
+	_, err := e.tokens.Token(context.Background(), "alice", conn.ID)
+	require.Error(t, err)
+	require.Equal(t, connections.CodeFailedPrecondition, connections.CodeOf(err))
+	require.NotContains(t, err.Error(), "key-canary-10")
+
+	owner := e.apiKeyConnection("alice", "", core.ConnectionAccessOwner, "key-canary-11")
+	_, err = e.tokens.Token(context.Background(), "alice", owner.ID)
+	require.NoError(t, err)
+}
+
+// A grants-mode connection that is not an API key or basic credential is
+// refused at resolve, before anything is audited or read.
+func TestAudit_ResolveRefusesAGrantGatedConnectionThatIsNotAnAPIKey(t *testing.T) {
+	e, st := newAuditEnv(t)
+	conn := e.apiKeyConnection("alice", "", core.ConnectionAccessGrants, "key-canary-12")
+	_, err := e.raw.Exec(`UPDATE connections SET auth_kind = 'oauth2' WHERE id = $1`, conn.ID)
+	require.NoError(t, err)
+	_, err = e.forCall(e.newRun("alice"), connections.Ref{ConnectionID: conn.ID})
+	require.Error(t, err)
+	require.Equal(t, connections.CodeFailedPrecondition, connections.CodeOf(err))
+	require.Zero(t, st.secretReads.Load())
+	require.Equal(t, []string{core.ConnectionEventCreated}, kindsOf(e.eventsOf(conn.ID)))
+}
+
+// A real redirect through a real client: the credential is signed once, rides
+// the hop, and each hop is its own row with its own status.
+func TestAudit_RedirectHopsEachGetARow(t *testing.T) {
+	e, st := newAuditEnv(t)
+	conn := e.apiKeyConnection("alice", "", core.ConnectionAccessGrants, "key-canary-13")
+	got, err := e.forCall(e.newRun("alice"), connections.Ref{ConnectionID: conn.ID})
+	require.NoError(t, err)
+
+	var hits atomic.Int32
+	mux := http.NewServeMux()
+	mux.HandleFunc("/a", func(w http.ResponseWriter, r *http.Request) {
+		hits.Add(1)
+		http.Redirect(w, r, "/b", http.StatusTemporaryRedirect)
+	})
+	mux.HandleFunc("/b", func(w http.ResponseWriter, r *http.Request) {
+		hits.Add(1)
+		w.WriteHeader(http.StatusCreated)
+	})
+	srv := httptest.NewTLSServer(mux)
+	defer srv.Close()
+	client := srv.Client()
+	client.CheckRedirect = func(next *http.Request, _ []*http.Request) error { return got.AuditRedirect(next) }
+
+	resp, err := guardedhttp.Do(context.Background(), client, http.MethodPost, mustURL(t, srv.URL+"/a?secret=q"), http.Header{}, []byte("body"), 1<<20, got)
+	require.NoError(t, err)
+	require.Equal(t, http.StatusCreated, resp.StatusCode)
+	var sent []core.ConnectionEvent
+	for _, ev := range e.eventsOf(conn.ID) {
+		if ev.Kind == core.ConnectionEventSent {
+			sent = append(sent, ev)
+		}
+	}
+	require.Len(t, sent, 2)
+	require.Equal(t, []int{307, 201}, []int{sent[0].HTTPStatus, sent[1].HTTPStatus})
+
+	// The same flow when the second hop's row cannot be written: one request
+	// reaches the server.
+	hits.Store(0)
+	st.failInserts.Store(false)
+	failing := &failOnNthSent{auditedStore: st, failAt: 2}
+	res2, err := connections.NewResolver(connections.ResolverDeps{
+		Owners: connections.NewOwners(e.repo.ORM()), Runs: ormstore.NewWorkflowExtStore(e.repo.ORM()), Store: failing,
+		Tokens: connections.NewTokenSource(failing, e.vault, e.providers, nil),
+	}).ForCall(context.Background(), connections.CallSite{RunID: e.newRun("alice"), Placement: connections.PlacementServer}, connections.Ref{ConnectionID: conn.ID})
+	require.NoError(t, err)
+	client.CheckRedirect = func(next *http.Request, _ []*http.Request) error { return res2.AuditRedirect(next) }
+	_, err = guardedhttp.Do(context.Background(), client, http.MethodPost, mustURL(t, srv.URL+"/a"), http.Header{}, []byte("body"), 1<<20, res2)
+	require.Error(t, err)
+	require.EqualValues(t, 1, hits.Load(), "only the first credentialed request reached the server")
+}
+
+// failOnNthSent lets the first n-1 "sent" inserts through and fails the nth.
+type failOnNthSent struct {
+	*auditedStore
+	failAt int
+	seen   atomic.Int32
+}
+
+func (f *failOnNthSent) InsertConnectionEvent(ctx context.Context, ev core.ConnectionEvent) (int64, error) {
+	if ev.Kind == core.ConnectionEventSent && int(f.seen.Add(1)) >= f.failAt {
+		return 0, errAuditDown
+	}
+	return f.auditedStore.InsertConnectionEvent(ctx, ev)
 }

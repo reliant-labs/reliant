@@ -97,24 +97,24 @@ func UpdateConnectionEventStatus(ctx context.Context, db orm.Context, id int64, 
 	return err
 }
 
-// ListConnectionEvents pages the user's events of one connection, newest
-// first: limit of them (100 when unset or above 500), older than beforeID
-// when it is set.
-func ListConnectionEvents(ctx context.Context, db orm.Context, userID, id string, limit int, beforeID int64) ([]core.ConnectionEvent, error) {
-	return listConnectionEvents(ctx, db, id, limit, beforeID, orm.WhereEq(ConnectionEventFieldUserID, userID))
+// UpdateConnectionEventOutcome sets the outcome of a "sent" row that has no
+// status yet: the request it stands for was never made (its credential could
+// not be applied). Any other row is left as it is.
+func UpdateConnectionEventOutcome(ctx context.Context, db orm.Context, id int64, outcome string) error {
+	_, err := db.Bun().NewUpdate().Model((*ConnectionEvent)(nil)).
+		Set("? = ?", bun.Ident(ConnectionEventFieldOutcome), outcome).
+		Where("? = ?", bun.Ident(ConnectionEventFieldID), id).
+		Where("? = ?", bun.Ident(ConnectionEventFieldKind), core.ConnectionEventSent).
+		Where("? IS NULL", bun.Ident(ConnectionEventFieldHTTPStatus)).
+		Exec(ctx)
+	return err
 }
 
-// ListAllConnectionEvents is ListConnectionEvents across every user who acted
-// on the connection: an org connection's audit trail, which its admins read.
-// The caller has already established that the connection is one they may
-// audit.
-func ListAllConnectionEvents(ctx context.Context, db orm.Context, id string, limit int, beforeID int64) ([]core.ConnectionEvent, error) {
-	return listConnectionEvents(ctx, db, id, limit, beforeID)
-}
-
-// QueryConnectionEvents is ListConnectionEvents with filters: one connection's
-// events, newest first, narrowed by person, kind, time and run, and paged by
-// the id of the last row of the previous page (f.BeforeID). The caller has
+// QueryConnectionEvents pages one connection's events, newest first, narrowed
+// by person, kind, time and run, and paged by the id of the last row of the
+// previous page (f.BeforeID). f.Limit is the page size: 100 when unset, and at
+// most 501 (a 500-row page and the row that says another follows), so a caller that pages by asking for one row
+// more than its page can tell whether an older page exists. The caller has
 // already established that the connection is one it may audit, and sets
 // f.UserID when it may see only its own rows.
 func QueryConnectionEvents(ctx context.Context, db orm.Context, f core.ConnectionEventFilter) ([]core.ConnectionEvent, error) {
@@ -139,32 +139,54 @@ func QueryConnectionEvents(ctx context.Context, db orm.Context, f core.Connectio
 // burst.
 const connectionEventPruneBatch = 5000
 
-// PruneConnectionEvents deletes the events recorded before the cutoff, in
-// batches, and returns how many went. It is the retention job's delete.
+// connectionEventPruneMaxBatches caps one PruneConnectionEvents call, so a
+// first run over years of history takes several nightly passes instead of
+// holding the database for one long one.
+const connectionEventPruneMaxBatches = 200
+
+// connectionEventPruneTimeout bounds each batch's statements.
+const connectionEventPruneTimeout = "30s"
+
+// PruneConnectionEvents deletes the events recorded before the cutoff, oldest
+// first, in batches of its own transaction each, and returns how many went.
+// It stops after connectionEventPruneMaxBatches batches: the next pass
+// continues. It is the retention job's delete.
 func PruneConnectionEvents(ctx context.Context, db orm.Context, before time.Time) (int64, error) {
 	var total int64
-	for {
-		res, err := db.Bun().NewDelete().Model((*ConnectionEvent)(nil)).
-			Where("? IN (SELECT ? FROM ? WHERE ? < ? ORDER BY ? LIMIT ?)",
-				bun.Ident(ConnectionEventFieldID), bun.Ident(ConnectionEventFieldID), bun.Ident(ConnectionEventTableName),
-				bun.Ident(ConnectionEventFieldAt), before, bun.Ident(ConnectionEventFieldID), connectionEventPruneBatch).
-			Exec(ctx)
-		if err != nil {
-			return total, err
-		}
-		n, err := res.RowsAffected()
+	for range connectionEventPruneMaxBatches {
+		var n int64
+		err := db.RunTx(ctx, orm.ReadCommitted, func(ctx context.Context) error {
+			if _, err := db.Bun().NewRaw("SET LOCAL statement_timeout = '" + connectionEventPruneTimeout + "'").Exec(ctx); err != nil {
+				return err
+			}
+			res, err := db.Bun().NewDelete().Model((*ConnectionEvent)(nil)).
+				Where("? IN (SELECT ? FROM ? WHERE ? < ? ORDER BY ? LIMIT ?)",
+					bun.Ident(ConnectionEventFieldID), bun.Ident(ConnectionEventFieldID), bun.Ident(ConnectionEventTableName),
+					bun.Ident(ConnectionEventFieldAt), before, bun.Ident(ConnectionEventFieldAt), connectionEventPruneBatch).
+				Exec(ctx)
+			if err != nil {
+				return err
+			}
+			n, err = res.RowsAffected()
+			return err
+		})
 		if err != nil {
 			return total, err
 		}
 		total += n
 		if n < connectionEventPruneBatch {
-			return total, nil
+			break
 		}
 	}
+	return total, nil
 }
 
+// connectionEventMaxLimit is the largest limit a reader may ask for: a
+// 500-row page and the row that says another follows.
+const connectionEventMaxLimit = 501
+
 func listConnectionEvents(ctx context.Context, db orm.Context, id string, limit int, beforeID int64, filters ...orm.QueryOption) ([]core.ConnectionEvent, error) {
-	if limit <= 0 || limit > 500 {
+	if limit <= 0 || limit > connectionEventMaxLimit {
 		limit = 100
 	}
 	opts := append([]orm.QueryOption{

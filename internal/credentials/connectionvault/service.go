@@ -121,11 +121,6 @@ func (s *service) RecordOwnedTestResult(ctx context.Context, owner core.Connecti
 	return store.RecordOwnedConnectionTestResult(ctx, s.deps.DB, owner, id, accountLabel, senderID)
 }
 
-// ListAllConnectionEvents pages every user's events of one connection.
-func (s *service) ListAllConnectionEvents(ctx context.Context, id string, limit int, beforeID int64) ([]core.ConnectionEvent, error) {
-	return store.ListAllConnectionEvents(ctx, s.deps.DB, id, limit, beforeID)
-}
-
 func (s *service) RenameConnection(ctx context.Context, userID, id, name string, ev core.ConnectionEvent) error {
 	return store.RenameConnection(ctx, s.deps.DB, userID, id, name, ev)
 }
@@ -234,10 +229,6 @@ func (s *service) AppendConnectionEvent(ctx context.Context, ev core.ConnectionE
 	return store.AppendConnectionEvent(ctx, s.deps.DB, ev)
 }
 
-func (s *service) ListConnectionEvents(ctx context.Context, userID, id string, limit int, beforeID int64) ([]core.ConnectionEvent, error) {
-	return store.ListConnectionEvents(ctx, s.deps.DB, userID, id, limit, beforeID)
-}
-
 // InsertConnectionEvent records ev with the audit columns it carries and
 // returns its id. The insert is synchronous: an error means no row exists.
 func (s *service) InsertConnectionEvent(ctx context.Context, ev core.ConnectionEvent) (int64, error) {
@@ -247,6 +238,12 @@ func (s *service) InsertConnectionEvent(ctx context.Context, ev core.ConnectionE
 // UpdateConnectionEventStatus records the response status of a "sent" event.
 func (s *service) UpdateConnectionEventStatus(ctx context.Context, id int64, status int) error {
 	return store.UpdateConnectionEventStatus(ctx, s.deps.DB, id, status)
+}
+
+// UpdateConnectionEventOutcome sets the outcome of a "sent" event whose
+// request was never made.
+func (s *service) UpdateConnectionEventOutcome(ctx context.Context, id int64, outcome string) error {
+	return store.UpdateConnectionEventOutcome(ctx, s.deps.DB, id, outcome)
 }
 
 // QueryConnectionEvents pages one connection's events, newest first, narrowed

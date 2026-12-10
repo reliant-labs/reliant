@@ -17,7 +17,7 @@ import (
 
 const (
 	defaultEventsPage = 100
-	maxEventsPage     = 500
+	maxEventsPage     = 500 // the store takes up to maxEventsPage+1: the row that says another page exists
 	maxEventKinds     = 20
 	maxEventKindLen   = 64
 	pageTokenPrefix   = "e1:"

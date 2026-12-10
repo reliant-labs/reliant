@@ -180,3 +180,76 @@ func TestListConnectionEvents_OrgVisibilityThroughTheHandler(t *testing.T) {
 	_, err = list(context.Background())
 	requireConnectCode(t, err, connect.CodeUnauthenticated)
 }
+
+// A page of 500 or more is a page of 500: the handler owns the cap, and says
+// whether more remain.
+func TestListConnectionEvents_LargeLimitsAreCappedAtFiveHundredWithAToken(t *testing.T) {
+	f := newConnectionFixture(t)
+	alice := asConnUser("alice")
+	c := f.createKey(t, "alice", "http", "work")
+	_, err := f.raw.Exec(`INSERT INTO connection_events (connection_id, user_id, kind, actor, host, method, outcome)
+		SELECT $1, 'alice', 'sent', 'worker', 'api.example.com', 'GET', 'sent' FROM generate_series(1, 650)`, c.Id)
+	require.NoError(t, err)
+
+	for _, limit := range []int32{500, 1000, 100000} {
+		resp := listEvents(t, f, alice, &reliantv1.ListConnectionEventsRequest{Id: c.Id, Limit: limit})
+		require.Len(t, resp.Events, 500, "limit %d", limit)
+		require.NotEmpty(t, resp.NextPageToken, "limit %d: more rows remain", limit)
+
+		rest := listEvents(t, f, alice, &reliantv1.ListConnectionEventsRequest{Id: c.Id, Limit: limit, PageToken: &resp.NextPageToken})
+		require.Len(t, rest.Events, 151, "the remaining 150 sent rows and the creation row")
+		require.Empty(t, rest.NextPageToken)
+		require.Greater(t, resp.Events[len(resp.Events)-1].Id, rest.Events[0].Id)
+	}
+
+	one := listEvents(t, f, alice, &reliantv1.ListConnectionEventsRequest{Id: c.Id, Limit: 501})
+	require.Len(t, one.Events, 500)
+	require.NotEmpty(t, one.NextPageToken)
+}
+
+// The web Activity tab sends owner_org_id for every org connection. A live
+// member who is not an admin gets their own rows; only a non-member is
+// refused, and an outage is Unavailable, never a wider view.
+func TestListConnectionEvents_AMemberOfTheOrgGetsTheirOwnRows(t *testing.T) {
+	f := newConnectionFixture(t)
+	roles := orgRoleMembership{"org-1": {"ada": "admin", "dana": "member", "erin": "member"}}
+	as := func(user string, m authz.Membership) context.Context {
+		return auth.WithCredential(authz.WithMembership(asConnUser(user), m), auth.CredentialSession)
+	}
+	org := "org-1"
+	made, err := f.svc.CreateApiKeyConnection(as("ada", roles), connect.NewRequest(&reliantv1.CreateApiKeyConnectionRequest{
+		IntegrationId: "http", Name: "org-bot", Kind: reliantv1.ApiKeyConnectionKind_API_KEY_CONNECTION_KIND_API_KEY,
+		Fields: map[string]string{"api_key": "sk-org-secret-3"}, OwnerOrgId: &org,
+	}))
+	require.NoError(t, err)
+	id := made.Msg.Connection.Id
+	f.insertEvents(t, id, "dana", "r1", 2, time.Now())
+	f.insertEvents(t, id, "erin", "r2", 3, time.Now())
+
+	list := func(ctx context.Context) (*connect.Response[reliantv1.ListConnectionEventsResponse], error) {
+		return f.svc.ListConnectionEvents(ctx, connect.NewRequest(&reliantv1.ListConnectionEventsRequest{Id: id, OwnerOrgId: &org}))
+	}
+	got, err := list(as("dana", roles))
+	require.NoError(t, err, "a live member opening Activity on an org connection is not refused")
+	require.Len(t, got.Msg.Events, 2)
+	for _, e := range got.Msg.Events {
+		require.Equal(t, "dana", e.UserId)
+	}
+
+	got, err = list(as("erin", roles))
+	require.NoError(t, err)
+	require.Len(t, got.Msg.Events, 3)
+
+	_, err = list(as("mallory", roles))
+	requireConnectCode(t, err, connect.CodePermissionDenied)
+
+	_, err = list(as("dana", orgRoleOutage{roles}))
+	requireConnectCode(t, err, connect.CodeUnavailable)
+}
+
+// orgRoleOutage names members but cannot read a role.
+type orgRoleOutage struct{ orgRoleMembership }
+
+func (orgRoleOutage) RoleFresh(context.Context, string, string) (string, bool, error) {
+	return "", false, fmt.Errorf("control plane unreachable")
+}

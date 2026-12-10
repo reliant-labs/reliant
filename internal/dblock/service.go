@@ -46,6 +46,9 @@ const (
 	// GtmAssetSweep elects the replica that deletes GTM assets left PENDING
 	// (internal/gtm/assetstore's Sweeper).
 	GtmAssetSweep Key = 0x7265_6c69_616e_7404 // "reliant\x04"
+	// ConnectionEventRetention elects the replica that prunes connection audit
+	// rows past their retention.
+	ConnectionEventRetention Key = 0x7265_6c69_616e_7405 // "reliant\x05"
 )
 
 // Deps is what the lock service is built from.
