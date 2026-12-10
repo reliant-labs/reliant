@@ -1654,11 +1654,17 @@ func DynamicWorkflow(ctx workflow.Context, input WorkflowInput) (result *Workflo
 		statusOpts.WorkflowSource = loadedWf.WorkflowSource
 	}
 	statusErr := notifyWorkflowStatus(ctx, input.ChatID, workflowID, input.WorkflowName, "started", parentWorkflowID, thread, statusOpts)
-	if isWorkflowSourceStale(statusErr) {
-		// The row still holds a digest of other definitions than this run
-		// executes, and nothing could replace or clear it: a grant approved
-		// against that digest must not apply here. The only status failure
-		// that ends a run it would not otherwise.
+	if isWorkflowSourceStale(statusErr) || (len(loadedWf.WorkflowSource) > 0 && statusRanOutOfBudget(statusErr)) {
+		// The row may still hold a digest of other definitions than this run
+		// executes (nothing could replace or clear it, or the database did
+		// not answer for the whole retry budget): a grant approved against
+		// that digest must not apply here. The only status failures that
+		// end a run they would not otherwise.
+		//
+		// The run's handlers are disarmed: on_failure and finally are the
+		// workflow's own nodes, and running them is running the workflow's
+		// definitions over that digest.
+		onFailureHandler, finallyHandler = nil, nil
 		return nil, &TerminalError{Message: "could not record the workflow's definition digest; the run did not start", Cause: statusErr}
 	}
 	if statusErr != nil && attention.policy != nil {
@@ -5819,6 +5825,63 @@ func workflowStatusActivityOptions(status string) workflow.ActivityOptions {
 	}
 }
 
+// Delivery budget of a "started" status that carries the run's workflow
+// source (statusActivityOptions). Variables so a test can shrink them.
+var (
+	// startedSourceAttemptTimeout bounds one attempt: long enough for the
+	// activity wrapper to hold the attempt through a database outage
+	// (ActivityWrapper.awaitDatabase) and still return its retryable error.
+	startedSourceAttemptTimeout = 2 * time.Minute
+	// startedSourceDeadline bounds every attempt together. Past it the run
+	// fails before any node runs (see DynamicWorkflow): it waits for the
+	// database, and gives up only after this long.
+	startedSourceDeadline = 10 * time.Minute
+)
+
+// statusActivityOptions is workflowStatusActivityOptions, with the one
+// in-flight status that must not be lost to a short outage: the "started"
+// that records the run's workflow source. It is the write that replaces the
+// closure digest on the run's row, so the run waits for it, retried until it
+// lands within startedSourceDeadline, instead of the three short attempts
+// every other started status gets. No node runs meanwhile.
+func statusActivityOptions(status string, opts *workflowStatusOpts) workflow.ActivityOptions {
+	if status == "started" && opts != nil && len(opts.WorkflowSource) > 0 {
+		return workflow.ActivityOptions{
+			StartToCloseTimeout:    startedSourceAttemptTimeout,
+			ScheduleToCloseTimeout: startedSourceDeadline,
+			RetryPolicy: &temporal.RetryPolicy{
+				InitialInterval:    time.Second,
+				BackoffCoefficient: 2.0,
+				MaximumInterval:    30 * time.Second,
+				// Unlimited: ScheduleToCloseTimeout is the bound.
+				MaximumAttempts: 0,
+			},
+		}
+	}
+	return workflowStatusActivityOptions(status)
+}
+
+// statusRanOutOfBudget reports whether a "started" status that carries the
+// run's workflow source failed because its retries ran out, not because the
+// write was refused for good. It is retried without a count, so the only way
+// it stops is its deadline: the failure is then the last attempt's retryable
+// error (the server's retry state is TIMEOUT), or a timeout of its own. A
+// non-retryable failure, which is a verdict and not a lack of time, and a
+// cancellation are not this: they keep what they always did.
+func statusRanOutOfBudget(err error) bool {
+	var activityErr *temporal.ActivityError
+	if !errors.As(err, &activityErr) {
+		return false
+	}
+	switch cause := errors.Unwrap(activityErr).(type) {
+	case *temporal.ApplicationError:
+		return !cause.NonRetryable()
+	case *temporal.TimeoutError:
+		return true
+	}
+	return false
+}
+
 // isWorkflowSourceStale reports whether err is the status activity's refusal
 // to let a run start over a closure digest it could not replace or clear.
 func isWorkflowSourceStale(err error) bool {
@@ -5846,7 +5909,7 @@ func notifyWorkflowStatus(ctx workflow.Context, chatID, workflowID, workflowName
 			"workflowID", workflowID)
 	}
 
-	activityCtx := workflow.WithActivityOptions(baseCtx, workflowStatusActivityOptions(status))
+	activityCtx := workflow.WithActivityOptions(baseCtx, statusActivityOptions(status, opts))
 
 	// Use map with correct JSON field names (snake_case) to avoid import cycle
 	input := map[string]interface{}{

@@ -5,11 +5,14 @@ import (
 	"context"
 	"encoding/json"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
+	"go.temporal.io/sdk/activity"
 	"go.temporal.io/sdk/temporal"
+	"go.temporal.io/sdk/testsuite"
 	"google.golang.org/protobuf/encoding/protojson"
 
 	"github.com/reliant-labs/reliant/internal/temporal/temporaltest"
@@ -56,49 +59,157 @@ func TestDynamicWorkflow_StartedStatusCarriesTheRootLoadsWorkflowSource(t *testi
 	require.Equal(t, want, carried[0])
 }
 
+// startedWithSource runs yaml as a root run whose root load carries a
+// workflow source, with the "started" status that carries it answered by
+// status. rec says which nodes ran and which statuses were written.
+func startedWithSource(t *testing.T, env *testsuite.TestWorkflowEnvironment, yaml string, status func(ctx context.Context, in map[string]interface{}) (interface{}, error)) (*resumeEnvRecorder, error) {
+	t.Helper()
+	source := json.RawMessage(`{"kind":"machine","catalog_pin":"pin-1","root":{"ref":"resume-test","source":"user","closure_digest":"wfc1:new"}}`)
+	rec := setupResumeEnv(t, env, yaml)
+	wf, err := wfyaml.ParseWorkflow([]byte(yaml))
+	require.NoError(t, err)
+	wfJSON, err := protojson.Marshal(wf)
+	require.NoError(t, err)
+	env.OnActivity("ActivityLoadWorkflow", mock.Anything, mock.Anything).Return(func(_ context.Context, _ types.LoadWorkflowInput) (LoadedWorkflow, error) {
+		return LoadedWorkflow{WorkflowJSON: wfJSON, CatalogPin: "pin-1", WorkflowSource: source}, nil
+	})
+	env.OnActivity("WorkflowStatus", mock.Anything, mock.Anything).Return(func(ctx context.Context, in map[string]interface{}) (interface{}, error) {
+		if in["status"] == "started" && in["workflow_source"] != nil {
+			return status(ctx, in)
+		}
+		return nil, nil
+	})
+	env.ExecuteWorkflow(DynamicWorkflow, resumeWorkflowInput("chat-stale-digest", nil))
+	require.True(t, env.IsWorkflowCompleted())
+	return rec, env.GetWorkflowError()
+}
+
+// A workflow with real on_failure and finally nodes: any of them running
+// would be the workflow's own definitions running.
+const handlersYAML = `
+name: resume-test
+entry: [work]
+nodes:
+  - id: work
+    type: call_llm
+on_failure:
+  entry: [failure_note]
+  nodes:
+    - id: failure_note
+      type: call_llm
+finally:
+  entry: [cleanup_note]
+  nodes:
+    - id: cleanup_note
+      type: call_llm
+`
+
 // The status activity refuses to let a run start over a closure digest it
 // could not replace or clear (types.WorkflowSourceStaleErrType): the run ends
-// before any node runs. Every other failure of the "started" status keeps
-// what it always did, and the run goes on.
+// before any node runs, and so do its on_failure and finally handlers, which
+// are the workflow's own nodes. Every other failure of the "started" status
+// keeps what it always did, and the run goes on.
 func TestDynamicWorkflow_StartedStatusThatLeavesAStaleDigestEndsTheRun(t *testing.T) {
 	t.Parallel()
-	source := json.RawMessage(`{"kind":"machine","catalog_pin":"pin-1","root":{"ref":"resume-test","source":"user","closure_digest":"wfc1:new"}}`)
-
-	run := func(t *testing.T, failure error) (*resumeEnvRecorder, error) {
-		var suite temporaltest.WorkflowTestSuite
-		env := suite.NewTestWorkflowEnvironment()
-		rec := setupResumeEnv(t, env, terminalOutcomeYAML)
-		wf, err := wfyaml.ParseWorkflow([]byte(terminalOutcomeYAML))
-		require.NoError(t, err)
-		wfJSON, err := protojson.Marshal(wf)
-		require.NoError(t, err)
-		env.OnActivity("ActivityLoadWorkflow", mock.Anything, mock.Anything).Return(func(_ context.Context, _ types.LoadWorkflowInput) (LoadedWorkflow, error) {
-			return LoadedWorkflow{WorkflowJSON: wfJSON, CatalogPin: "pin-1", WorkflowSource: source}, nil
-		})
-		env.OnActivity("WorkflowStatus", mock.Anything, mock.Anything).Return(func(_ context.Context, in map[string]interface{}) (interface{}, error) {
-			if in["status"] == "started" && in["workflow_source"] != nil {
-				return nil, failure
-			}
-			return nil, nil
-		})
-		env.ExecuteWorkflow(DynamicWorkflow, resumeWorkflowInput("chat-stale-digest", nil))
-		require.True(t, env.IsWorkflowCompleted())
-		return rec, env.GetWorkflowError()
-	}
+	stale := temporal.NewNonRetryableApplicationError("could not record the workflow's definition digest", types.WorkflowSourceStaleErrType, nil)
 
 	t.Run("a stale digest ends the run before any node runs", func(t *testing.T) {
 		t.Parallel()
-		stale := temporal.NewNonRetryableApplicationError("could not record the workflow's definition digest", types.WorkflowSourceStaleErrType, nil)
-		rec, err := run(t, stale)
+		var suite temporaltest.WorkflowTestSuite
+		rec, err := startedWithSource(t, suite.NewTestWorkflowEnvironment(), terminalOutcomeYAML, func(context.Context, map[string]interface{}) (interface{}, error) { return nil, stale })
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "definition digest")
 		assert.Empty(t, rec.executedNodes, "no node ran over the stale digest")
 	})
 
+	t.Run("its on_failure and finally handlers do not run either", func(t *testing.T) {
+		t.Parallel()
+		var suite temporaltest.WorkflowTestSuite
+		rec, err := startedWithSource(t, suite.NewTestWorkflowEnvironment(), handlersYAML, func(context.Context, map[string]interface{}) (interface{}, error) { return nil, stale })
+		require.Error(t, err)
+		assert.Empty(t, rec.executedNodes, "neither the workflow's nodes nor its on_failure or finally nodes ran: %v", rec.executedNodes)
+	})
+
+	t.Run("the same workflow runs its handlers when it fails for any other reason", func(t *testing.T) {
+		t.Parallel()
+		// Control: the handlers are real and do run, so the assertion above
+		// is not vacuous. A run that failed in its own node runs on_failure
+		// and finally.
+		var suite temporaltest.WorkflowTestSuite
+		env := suite.NewTestWorkflowEnvironment()
+		rec, err := startedWithSource(t, env, handlersYAML, func(context.Context, map[string]interface{}) (interface{}, error) { return nil, nil })
+		require.NoError(t, err)
+		assert.Contains(t, rec.executedNodes, "work")
+		assert.Contains(t, rec.executedNodes, "cleanup_note", "finally runs on every ending")
+	})
+
 	t.Run("any other failure of started keeps today's behaviour", func(t *testing.T) {
 		t.Parallel()
-		rec, err := run(t, temporal.NewNonRetryableApplicationError("chat update down", "Whatever", nil))
+		var suite temporaltest.WorkflowTestSuite
+		rec, err := startedWithSource(t, suite.NewTestWorkflowEnvironment(), terminalOutcomeYAML, func(context.Context, map[string]interface{}) (interface{}, error) {
+			return nil, temporal.NewNonRetryableApplicationError("chat update down", "Whatever", nil)
+		})
 		require.NoError(t, err)
 		assert.NotEmpty(t, rec.executedNodes, "an ordinary status failure never stopped a run")
 	})
+}
+
+// A "started" that records the run's workflow source is retried until it
+// lands, within startedSourceDeadline, so a database outage of minutes does
+// not end an ordinary run: the run waits, and no node runs meanwhile. Past
+// the deadline the run fails before its first node (and its handlers); every
+// other "started" keeps its three short attempts. (The test environment stops
+// an unlimited retry at ten attempts, which stands in for the deadline.)
+func TestDynamicWorkflow_StartedSourceStatusRidesOutADatabaseOutage(t *testing.T) {
+	// Not parallel: it shrinks the package's delivery budget.
+	t.Run("an outage of many attempts is waited out", func(t *testing.T) {
+		var suite temporaltest.WorkflowTestSuite
+		env := suite.NewTestWorkflowEnvironment()
+		attempts := 0
+		rec, err := startedWithSource(t, env, terminalOutcomeYAML, func(ctx context.Context, _ map[string]interface{}) (interface{}, error) {
+			attempts++
+			if activity.GetInfo(ctx).Attempt <= 8 {
+				return nil, temporal.NewApplicationError("database unavailable while running WorkflowStatus", DatabaseUnavailableErrType)
+			}
+			return nil, nil
+		})
+		require.NoError(t, err)
+		assert.Equal(t, 9, attempts, "eight refused attempts (the old ladder had three), then the one that landed")
+		assert.NotEmpty(t, rec.executedNodes, "the run went on once the status landed")
+	})
+
+	t.Run("an outage past the deadline fails the run before any node", func(t *testing.T) {
+		old := startedSourceDeadline
+		startedSourceDeadline = 30 * time.Second
+		defer func() { startedSourceDeadline = old }()
+		var suite temporaltest.WorkflowTestSuite
+		env := suite.NewTestWorkflowEnvironment()
+		rec, err := startedWithSource(t, env, handlersYAML, func(context.Context, map[string]interface{}) (interface{}, error) {
+			return nil, temporal.NewApplicationError("database unavailable while running WorkflowStatus", DatabaseUnavailableErrType)
+		})
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "definition digest")
+		assert.Empty(t, rec.executedNodes, "no node and no handler ran: %v", rec.executedNodes)
+	})
+}
+
+func TestStatusActivityOptions(t *testing.T) {
+	t.Parallel()
+	withSource := &workflowStatusOpts{WorkflowSource: []byte(`{}`)}
+
+	started := statusActivityOptions("started", withSource)
+	assert.Equal(t, startedSourceAttemptTimeout, started.StartToCloseTimeout)
+	assert.Equal(t, startedSourceDeadline, started.ScheduleToCloseTimeout, "every attempt together is bounded")
+	assert.Zero(t, started.RetryPolicy.MaximumAttempts, "attempts are bounded by the deadline, not a count")
+	assert.Greater(t, started.StartToCloseTimeout, dbOutageDeadlineMargin+time.Minute, "an attempt has room for the outage hold")
+
+	// Every other status keeps today's policy.
+	for name, opts := range map[string]*workflowStatusOpts{"no opts": nil, "no source": {}, "resumed": {Resumed: true}} {
+		got := statusActivityOptions("started", opts)
+		assert.Equal(t, workflowStatusActivityOptions("started"), got, name)
+		assert.Equal(t, int32(3), got.RetryPolicy.MaximumAttempts, name)
+	}
+	for _, status := range []string{"completed", "failed", "cancelled", "paused"} {
+		assert.Equal(t, workflowStatusActivityOptions(status), statusActivityOptions(status, withSource), status)
+	}
 }
