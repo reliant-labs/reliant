@@ -92,7 +92,7 @@ func TestCheckSourced_FirstPartyEvidence(t *testing.T) {
 	t.Run("with no first-party sources set, nothing is SOURCED", func(t *testing.T) {
 		err := checkSourced(accepted["the pricing page"], FirstPartySources{})
 		require.ErrorIs(t, err, ErrNoFirstPartySources)
-		assert.Equal(t, "a person must set your first-party domains and repos in Positioning & facts first", err.Error())
+		assert.Equal(t, "set your first-party domains and repos in Positioning & facts first", err.Error())
 	})
 }
 
@@ -109,10 +109,6 @@ func TestFirstPartySources(t *testing.T) {
 		require.ErrorIs(t, err, ErrNoFirstPartySources)
 		_, err = f.svc.UpsertClaim(ctx(), agent, UpsertClaimInput{Text: ptr("Supports SSO"), Category: ptr(ClaimCapability), SourceURL: ptr("https://acme.dev/sso")})
 		require.NoError(t, err)
-	})
-	t.Run("only a person sets them", func(t *testing.T) {
-		_, err := f.svc.UpdateFirstPartySources(ctx(), agent, UpdateFirstPartySourcesInput{Domains: []string{"acme.dev"}})
-		require.ErrorIs(t, err, ErrPersonOnly)
 	})
 	t.Run("entries are normalized and checked", func(t *testing.T) {
 		for _, bad := range []UpdateFirstPartySourcesInput{
@@ -268,4 +264,84 @@ func TestCheckClaims_ProductNames(t *testing.T) {
 	assert.Equal(t, "first_party", res.Findings[0].ClaimClass)
 	assert.Equal(t, "third_party", res.Findings[1].ClaimClass)
 	assert.True(t, res.Blocking, "the other company's price still blocks")
+}
+
+// An agent sets the first-party sources, and the record says so; a list a
+// person set it changes only with the person's yes, and a person changes or
+// clears anything.
+func TestFirstPartySources_Agent(t *testing.T) {
+	f := newFixture(t)
+	delete(f.store.firstParty, orgA)
+
+	set, err := f.svc.UpdateFirstPartySources(ctx(), agent, UpdateFirstPartySourcesInput{
+		Domains: []string{"https://Acme.dev/"}, Repos: []string{"github.com/acme"},
+	})
+	require.NoError(t, err, "with none set, an agent sets them")
+	assert.Equal(t, []string{"acme.dev"}, set.Domains, "an agent's entries are normalized like a person's")
+	assert.Equal(t, []string{"github.com/acme/"}, set.Repos)
+	assert.Equal(t, WrittenByAgent, set.UpdatedByKind)
+	assert.Equal(t, agent.ChatID, set.UpdatedChatID)
+	assert.Equal(t, agent.UserID, set.UpdatedBy, "the person the agent acted for")
+	assert.False(t, set.ConfirmedByPerson)
+
+	_, err = f.svc.UpdateFirstPartySources(ctx(), agent, UpdateFirstPartySourcesInput{Domains: []string{"10.0.0.1"}})
+	var ve *ValidationError
+	require.ErrorAs(t, err, &ve, "an agent's entries are checked like a person's")
+
+	t.Run("an agent's evidence on what an agent set is SOURCED", func(t *testing.T) {
+		res, err := f.svc.UpsertClaim(ctx(), agent, sourced("Supports SSO", "https://acme.dev/sso", ClaimSourceDocs, "SSO"))
+		require.NoError(t, err)
+		assert.Equal(t, ClaimSourced, res.Claim.Status)
+	})
+
+	set, err = f.svc.UpdateFirstPartySources(ctx(), agent, UpdateFirstPartySourcesInput{ExpectedRevision: 1, Domains: []string{"acme.dev", "acme.io"}, Repos: set.Repos})
+	require.NoError(t, err, "an agent changes what an agent set")
+	assert.Equal(t, int32(2), set.Revision)
+
+	set, err = f.svc.UpdateFirstPartySources(ctx(), person, UpdateFirstPartySourcesInput{ExpectedRevision: 2, Domains: []string{"acme.dev"}, Repos: set.Repos})
+	require.NoError(t, err, "a person changes an agent's")
+	assert.Equal(t, WrittenByPerson, set.UpdatedByKind)
+	assert.Empty(t, set.UpdatedChatID)
+
+	t.Run("a list a person set needs their yes", func(t *testing.T) {
+		_, err := f.svc.UpdateFirstPartySources(ctx(), agent, UpdateFirstPartySourcesInput{ExpectedRevision: 3, Domains: []string{"evil.example"}, Repos: set.Repos, ProductNames: []string{"Acme"}})
+		var pw *PersonWrittenError
+		require.ErrorAs(t, err, &pw)
+		assert.Equal(t, []PositioningField{FieldDomains}, pw.Fields, "repos is unchanged, and product names were empty")
+	})
+	t.Run("a stale revision is a conflict, before anything else", func(t *testing.T) {
+		_, err := f.svc.UpdateFirstPartySources(ctx(), agent, UpdateFirstPartySourcesInput{ExpectedRevision: 1, Domains: []string{"acme.dev"}})
+		var rc *RevisionConflictError
+		require.ErrorAs(t, err, &rc)
+		assert.Equal(t, int32(3), rc.Current)
+	})
+	t.Run("an agent fills an empty list a person left", func(t *testing.T) {
+		got, err := f.svc.UpdateFirstPartySources(ctx(), agent, UpdateFirstPartySourcesInput{ExpectedRevision: 3, Domains: set.Domains, Repos: set.Repos, ProductNames: []string{"Acme"}})
+		require.NoError(t, err)
+		assert.Equal(t, []string{"Acme"}, got.ProductNames)
+		assert.False(t, got.ConfirmedByPerson, "a yes nothing needed is not recorded")
+		set = got
+	})
+	t.Run("an access token cannot say the person said yes", func(t *testing.T) {
+		_, err := f.svc.UpdateFirstPartySources(ctx(), person, UpdateFirstPartySourcesInput{ExpectedRevision: 4, Domains: set.Domains, Repos: set.Repos, ProductNames: set.ProductNames})
+		require.NoError(t, err)
+		token := agent
+		token.ChatID = ""
+		_, err = f.svc.UpdateFirstPartySources(ctx(), token, UpdateFirstPartySourcesInput{ExpectedRevision: 5, Domains: []string{"acme.io"}, ConfirmedByPerson: true})
+		var ve *ValidationError
+		require.ErrorAs(t, err, &ve)
+		assert.Equal(t, "confirmed_by_person", ve.Field)
+	})
+	t.Run("with the yes, an agent changes a person's list, and it is recorded", func(t *testing.T) {
+		got, err := f.svc.UpdateFirstPartySources(ctx(), agent, UpdateFirstPartySourcesInput{ExpectedRevision: 5, Domains: []string{"acme.io"}, Repos: set.Repos, ProductNames: set.ProductNames, ConfirmedByPerson: true})
+		require.NoError(t, err)
+		assert.True(t, got.ConfirmedByPerson)
+		assert.Equal(t, WrittenByAgent, got.UpdatedByKind)
+	})
+	t.Run("a person clears them", func(t *testing.T) {
+		got, err := f.svc.UpdateFirstPartySources(ctx(), person, UpdateFirstPartySourcesInput{ExpectedRevision: 6})
+		require.NoError(t, err)
+		assert.True(t, got.Empty())
+		assert.False(t, got.ConfirmedByPerson)
+	})
 }

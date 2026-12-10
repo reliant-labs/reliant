@@ -61,7 +61,8 @@ var (
 	firstPartySourceUpdateCols = []string{
 		store.GtmFirstPartySourceFieldDomains, store.GtmFirstPartySourceFieldRepos, store.GtmFirstPartySourceFieldProductNames,
 		store.GtmFirstPartySourceFieldUpdatedBy, store.GtmFirstPartySourceFieldRevision,
-		store.GtmFirstPartySourceFieldUpdatedAt,
+		store.GtmFirstPartySourceFieldUpdatedAt, store.GtmFirstPartySourceFieldUpdatedByKind,
+		store.GtmFirstPartySourceFieldUpdatedChatID, store.GtmFirstPartySourceFieldConfirmedByPerson,
 	}
 	positioningUpdateCols = []string{
 		store.GtmPositioningFieldPositioningMd, store.GtmPositioningFieldAudiences,

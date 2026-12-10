@@ -141,15 +141,15 @@ var (
 	// the item's own any more (FailedPrecondition): reopen the item.
 	ErrChannelMoved = svcerr.FailedPrecondition("the item is on another channel now; reopen it and try again")
 
-	// ErrPersonWritten is an agent's positioning write that would change a
-	// field a person last wrote, without the person's yes
+	// ErrPersonWritten is an agent's positioning or first-party sources
+	// write that would change a field a person last wrote, without the person's yes
 	// (FailedPrecondition). *PersonWrittenError names the fields.
 	ErrPersonWritten = svcerr.FailedPrecondition("a person wrote this; an agent changes it only once they say yes")
 
-	// ErrNoFirstPartySources is a SOURCED claim in an org whose person has
-	// not set its first-party domains and repos (FailedPrecondition): no
-	// evidence can be first-party yet. An UNVERIFIED claim still can be.
-	ErrNoFirstPartySources = svcerr.FailedPrecondition("a person must set your first-party domains and repos in Positioning & facts first")
+	// ErrNoFirstPartySources is a SOURCED claim in an org that has not set
+	// its first-party domains and repos (FailedPrecondition): no evidence
+	// can be first-party yet. An UNVERIFIED claim still can be.
+	ErrNoFirstPartySources = svcerr.FailedPrecondition("set your first-party domains and repos in Positioning & facts first")
 
 	// ErrClaimExists is a claim text the org already holds (AlreadyExists).
 	ErrClaimExists = svcerr.AlreadyExists("a claim with this text already exists")
@@ -315,8 +315,9 @@ func (e *TransitionError) Error() string {
 // Unwrap returns ErrInvalidTransition.
 func (e *TransitionError) Unwrap() error { return ErrInvalidTransition }
 
-// PersonWrittenError is an agent's positioning write refused because it
-// changes fields a person last wrote. It is ErrPersonWritten.
+// PersonWrittenError is an agent's positioning or first-party sources write
+// refused because it changes fields a person last wrote. It is
+// ErrPersonWritten.
 type PersonWrittenError struct {
 	Fields []PositioningField
 }

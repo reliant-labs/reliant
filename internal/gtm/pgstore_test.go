@@ -251,10 +251,11 @@ func TestPGStore(t *testing.T) {
 	t.Run("first-party sources round-trip, revision-checked", func(t *testing.T) {
 		_, err := st.GetFirstPartySources(ctx, orgB)
 		require.ErrorIs(t, err, ErrNotFound)
-		row := &store.GtmFirstPartySource{OrgID: orgB, Domains: []string{"acme.dev"}, Repos: []string{"github.com/acme/"}, UpdatedBy: "u", Revision: 1, UpdatedAt: now}
+		row := &store.GtmFirstPartySource{OrgID: orgB, Domains: []string{"acme.dev"}, Repos: []string{"github.com/acme/"}, UpdatedBy: "u", UpdatedByKind: string(WrittenByPerson), Revision: 1, UpdatedAt: now}
 		require.NoError(t, st.CreateFirstPartySources(ctx, row))
 		require.ErrorIs(t, st.CreateFirstPartySources(ctx, row), ErrRevisionConflict, "one row per org")
 		row.Domains = []string{"acme.dev", "acme.io"}
+		row.UpdatedByKind, row.UpdatedChatID, row.ConfirmedByPerson = string(WrittenByAgent), "chat-1", true
 		require.NoError(t, st.UpdateFirstPartySources(ctx, row, 1))
 		require.ErrorIs(t, st.UpdateFirstPartySources(ctx, row, 1), ErrRevisionConflict)
 		got, err := st.GetFirstPartySources(ctx, orgB)
@@ -262,6 +263,13 @@ func TestPGStore(t *testing.T) {
 		assert.Equal(t, int32(2), got.Revision)
 		assert.Equal(t, []string{"acme.dev", "acme.io"}, got.Domains)
 		assert.Equal(t, []string{"github.com/acme/"}, got.Repos)
+		assert.Equal(t, string(WrittenByAgent), got.UpdatedByKind, "who wrote it is an update column")
+		assert.Equal(t, "chat-1", got.UpdatedChatID)
+		assert.True(t, got.ConfirmedByPerson)
+
+		person := *got
+		person.UpdatedByKind, person.ConfirmedByPerson = string(WrittenByPerson), false
+		require.Error(t, st.UpdateFirstPartySources(ctx, &person, 2), "a person's row names no agent chat")
 	})
 
 	t.Run("pruning keeps the latest revisions and any a kept one restored", func(t *testing.T) {

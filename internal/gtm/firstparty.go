@@ -22,7 +22,8 @@ import (
 )
 
 // FirstPartySources is the org's own domains and repos: where a SOURCED
-// claim's evidence must be. A person sets them; revision 0 is none set.
+// claim's evidence must be. A person or an agent sets them, and the record
+// says which; revision 0 is none set.
 type FirstPartySources struct {
 	OrgID string
 	// Domains are bare lower-cased hosts ("example.com"); each covers its
@@ -36,8 +37,16 @@ type FirstPartySources struct {
 	// someone else's.
 	ProductNames []string
 	Revision     int32
-	UpdatedBy    string
-	UpdatedAt    time.Time
+	// UpdatedBy is the person, or the person an agent acted for.
+	UpdatedBy string
+	// UpdatedByKind is who wrote the latest revision; "" when none is set.
+	UpdatedByKind WrittenBy
+	// UpdatedChatID is the agent's chat, when an agent wrote it from one.
+	UpdatedChatID string
+	// ConfirmedByPerson marks an agent's revision that changed lists a
+	// person set, after the person said yes in the agent's chat.
+	ConfirmedByPerson bool
+	UpdatedAt         time.Time
 }
 
 // Empty reports whether the org has named no first-party domain or repo:
@@ -52,7 +61,18 @@ type UpdateFirstPartySourcesInput struct {
 	Domains          []string
 	Repos            []string
 	ProductNames     []string
+	// ConfirmedByPerson is an agent's: the person said yes, in the agent's
+	// chat, to changing lists a person set. Only an agent with a chat may
+	// send it (the save_gtm_first_party_sources tool).
+	ConfirmedByPerson bool
 }
+
+// The first-party lists, as PersonWrittenError names them.
+const (
+	FieldDomains      PositioningField = "domains"
+	FieldRepos        PositioningField = "repos"
+	FieldProductNames PositioningField = "product_names"
+)
 
 // MaxFirstPartySources caps each of the domain and repo lists.
 const MaxFirstPartySources = 50
@@ -83,14 +103,20 @@ func (s *service) firstPartySources(ctx context.Context, orgID string) (FirstPar
 	return firstPartySourcesFromRow(row), nil
 }
 
-// UpdateFirstPartySources replaces the org's own domains and repos: a
-// person's act, since they decide what an agent's evidence may rest on.
+// UpdateFirstPartySources replaces the org's own domains and repos,
+// recording who wrote them. A person and an agent alike may: they decide
+// what a SOURCED fact's evidence may rest on, so the record says whether an
+// agent set them (and in which chat), and a person sees that on Positioning
+// & facts and can change or clear them. An agent sets lists that are empty
+// or that an agent set; changing a non-empty list a person set needs that
+// person's yes in the agent's chat (ConfirmedByPerson), as the positioning
+// does.
 func (s *service) UpdateFirstPartySources(ctx context.Context, actor Actor, in UpdateFirstPartySourcesInput) (FirstPartySources, error) {
 	if err := s.admit(ctx, actor); err != nil {
 		return FirstPartySources{}, err
 	}
-	if !actor.Person() {
-		return FirstPartySources{}, personOnly("set the org's first-party domains and repos")
+	if in.ConfirmedByPerson && (actor.Person() || actor.ChatID == "") {
+		return FirstPartySources{}, invalid("confirmed_by_person", "only the agent tool, in a chat the person attends, can say the person said yes; no person is present behind an access token")
 	}
 	if in.ExpectedRevision < 0 {
 		return FirstPartySources{}, invalid("expected_revision", "0 or more")
@@ -108,7 +134,13 @@ func (s *service) UpdateFirstPartySources(ctx context.Context, actor Actor, in U
 		return FirstPartySources{}, err
 	}
 	org := actor.OrgID
-	row := &store.GtmFirstPartySource{OrgID: org, Domains: domains, Repos: repos, ProductNames: names, UpdatedBy: actor.UserID, UpdatedAt: s.now()}
+	row := &store.GtmFirstPartySource{
+		OrgID: org, Domains: domains, Repos: repos, ProductNames: names,
+		UpdatedBy: actor.UserID, UpdatedByKind: string(actor.writtenBy()), UpdatedAt: s.now(),
+	}
+	if !actor.Person() {
+		row.UpdatedChatID = actor.ChatID
+	}
 	current := func() (int32, error) {
 		cur, err := s.store.GetFirstPartySources(ctx, org)
 		if errors.Is(err, ErrNotFound) {
@@ -121,6 +153,17 @@ func (s *service) UpdateFirstPartySources(ctx context.Context, actor Actor, in U
 	}
 	var out FirstPartySources
 	err = s.store.InTx(ctx, func(ctx context.Context) error {
+		if !actor.Person() {
+			fields, err := s.personSetLists(ctx, org, in.ExpectedRevision, row)
+			switch {
+			case err != nil:
+				return err
+			case len(fields) > 0 && !in.ConfirmedByPerson:
+				return &PersonWrittenError{Fields: fields}
+			}
+			// The yes is recorded only where it was needed.
+			row.ConfirmedByPerson = len(fields) > 0
+		}
 		var err error
 		if in.ExpectedRevision == 0 {
 			row.Revision = 1
@@ -135,6 +178,38 @@ func (s *service) UpdateFirstPartySources(ctx context.Context, actor Actor, in U
 		return err
 	})
 	return out, err
+}
+
+// personSetLists is the lists next would change that a person set: the
+// stored row is not an agent's and the list is non-empty there. A stale
+// expectedRevision is a conflict first, so an agent is never told about a
+// write it has not read.
+func (s *service) personSetLists(ctx context.Context, org string, expectedRevision int32, next *store.GtmFirstPartySource) ([]PositioningField, error) {
+	cur, err := s.store.GetFirstPartySources(ctx, org)
+	switch {
+	case errors.Is(err, ErrNotFound):
+		if expectedRevision != 0 {
+			return nil, conflict(org, expectedRevision, 0)
+		}
+		return nil, nil
+	case err != nil:
+		return nil, err
+	case cur.Revision != expectedRevision:
+		return nil, conflict(org, expectedRevision, cur.Revision)
+	case WrittenBy(cur.UpdatedByKind) == WrittenByAgent:
+		// Anything else is a person's: it fails closed.
+		return nil, nil
+	}
+	var fields []PositioningField
+	for _, l := range []struct {
+		field     PositioningField
+		cur, next []string
+	}{{FieldDomains, cur.Domains, next.Domains}, {FieldRepos, cur.Repos, next.Repos}, {FieldProductNames, cur.ProductNames, next.ProductNames}} {
+		if len(l.cur) > 0 && !slices.Equal(l.cur, l.next) {
+			fields = append(fields, l.field)
+		}
+	}
+	return fields, nil
 }
 
 // normalizeList normalizes each entry with norm, drops duplicates and
@@ -400,12 +475,15 @@ func checkSourced(row *store.GtmClaim, src FirstPartySources) error {
 
 func firstPartySourcesFromRow(r *store.GtmFirstPartySource) FirstPartySources {
 	return FirstPartySources{
-		OrgID:        r.OrgID,
-		Domains:      append([]string{}, r.Domains...),
-		Repos:        append([]string{}, r.Repos...),
-		ProductNames: append([]string{}, r.ProductNames...),
-		Revision:     r.Revision,
-		UpdatedBy:    r.UpdatedBy,
-		UpdatedAt:    r.UpdatedAt,
+		OrgID:             r.OrgID,
+		Domains:           append([]string{}, r.Domains...),
+		Repos:             append([]string{}, r.Repos...),
+		ProductNames:      append([]string{}, r.ProductNames...),
+		Revision:          r.Revision,
+		UpdatedBy:         r.UpdatedBy,
+		UpdatedByKind:     WrittenBy(r.UpdatedByKind),
+		UpdatedChatID:     r.UpdatedChatID,
+		ConfirmedByPerson: r.ConfirmedByPerson,
+		UpdatedAt:         r.UpdatedAt,
 	}
 }
