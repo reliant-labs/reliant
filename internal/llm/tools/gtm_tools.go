@@ -1713,13 +1713,14 @@ func checkGtmClaims(ctx context.Context, svc GTMService, actor gtm.Actor, p Chec
 // =============================================================================
 
 type ReadProductAnalyticsParams struct {
-	Template    string   `json:"template" jsonschema:"required,enum=event_counts,enum=event_trend,enum=property_breakdown,enum=funnel,description=Which aggregate to read; see the tool description."`
-	Events      []string `json:"events,omitempty" jsonschema:"description=Event names (letters\\, digits and _ . : - only). event_counts: optional\\, at most 10. event_trend: 1 to 10. property_breakdown: exactly one. funnel: the 2 to 10 steps in order."`
+	Template    string   `json:"template" jsonschema:"required,enum=event_counts,enum=event_trend,enum=property_breakdown,enum=funnel,enum=active_users,enum=retention,description=Which aggregate to read; see the tool description."`
+	Events      []string `json:"events,omitempty" jsonschema:"description=Event names (letters\\, digits and _ . : - only). event_counts: optional\\, at most 10. event_trend: 1 to 10. property_breakdown: exactly one. funnel: the 2 to 10 steps in order. active_users and retention: optional\\, at most 10: only these events count as activity."`
 	Property    string   `json:"property,omitempty" jsonschema:"description=property_breakdown only: the property to group the event by."`
-	From        string   `json:"from,omitempty" jsonschema:"description=Window start (RFC 3339 or YYYY-MM-DD). Default: 7 days before to."`
+	Period      string   `json:"period,omitempty" jsonschema:"enum=day,enum=week,enum=month,description=active_users (day\\, week or month) and retention (week or month) only: the period length. A month is 30 days. Periods are counted back from to."`
+	From        string   `json:"from,omitempty" jsonschema:"description=Window start (RFC 3339 or YYYY-MM-DD). Default: 7 days before to (active_users and retention: 30 days\\, 12 weeks or 6 months)."`
 	To          string   `json:"to,omitempty" jsonschema:"description=Window end\\, exclusive (RFC 3339 or YYYY-MM-DD). Default: now."`
 	Days        int      `json:"days,omitempty" jsonschema:"description=Instead of from: the window is the days before to."`
-	Limit       int      `json:"limit,omitempty" jsonschema:"description=Rows: default 50; at most 200."`
+	Limit       int      `json:"limit,omitempty" jsonschema:"description=Rows: default 50; at most 200 (active_users and retention return every period: leave it unset)."`
 	Environment string   `json:"environment,omitempty" jsonschema:"description=Only this deploy environment\\, by name (e.g. prod)\\, matched exactly. Default: all environments."`
 	ProjectID   string   `json:"project_id,omitempty" jsonschema:"description=Only this project's events (with environment: that project's environment of that name). Default: every project."`
 }
@@ -1732,7 +1733,10 @@ const readProductAnalyticsDescription = `Read aggregate product analytics for th
 - event_trend: daily counts of 1 to 10 events.
 - property_breakdown: one event's count grouped by the values of one property.
 - funnel: how many accounts reached each of 2 to 10 steps in order, with each step's rate of step 1.
-Limits: event_counts, event_trend and property_breakdown read at most 30 days, a funnel at most 90 days; at most 200 rows (truncated says when rows were cut). Groups seen by fewer than 3 signed-in people are hidden and counted in hidden_groups.
+- active_users: distinct signed-in users active in each period (day, week or month: DAU, WAU, MAU), one row per period with users.
+- retention: for each week or month period, users (active in it), retained (active in it and in the period before), churned (active in the period before, not in it) and new (active in it, not in the period before: first seen, or back after a gap).
+active_users and retention: periods are whole days, weeks or 30-day months counted back from to; from is moved to the first period's start, each row has period_start and period_end. They exclude internal (staff and test) users and, unless events names them, billing and other events that carry a user id without the user acting. Up to 90 days, 52 weeks or 13 months.
+Limits: event_counts, event_trend and property_breakdown read at most 30 days, a funnel at most 90 days; at most 200 rows (truncated says when rows were cut). Groups seen by fewer than 3 signed-in people are hidden and counted in hidden_groups; in active_users and retention a count of 1 or 2 people is null and named in the row's hidden, and 0 means no one.
 Scope: environment (a deploy environment's name, e.g. "prod") and project_id narrow the read. Without them, results cover all environments and are labelled "all environments": that includes preview and local environments and events with no environment, so name environment "prod" for production numbers. An environment name is matched exactly, across all of the org's projects unless project_id is given; a name that matches nothing is refused with the list of available environment names. Results are aggregates only: there are no user ids or other identifiers. Cite what you read as evidence on a strategy (save_gtm_strategy evidence).`
 
 func readProductAnalytics(ctx context.Context, svc GTMService, actor gtm.Actor, p ReadProductAnalyticsParams) ToolResponse {
@@ -1746,6 +1750,7 @@ func readProductAnalytics(ctx context.Context, svc GTMService, actor gtm.Actor, 
 	}
 	q := gtm.AnalyticsQuery{
 		Template: gtm.AnalyticsTemplate(strings.ToLower(strings.TrimSpace(p.Template))), Events: p.Events, Property: strings.TrimSpace(p.Property), Limit: p.Limit,
+		Period:      gtm.AnalyticsPeriod(strings.ToLower(strings.TrimSpace(p.Period))),
 		Environment: strings.TrimSpace(p.Environment), ProjectID: strings.TrimSpace(p.ProjectID),
 	}
 	if to != nil {
@@ -1780,16 +1785,24 @@ func readProductAnalytics(ctx context.Context, svc GTMService, actor gtm.Actor, 
 	}
 	out := struct {
 		Template     string `json:"template"`
+		Period       string `json:"period,omitempty"`
 		From         string `json:"from"`
 		To           string `json:"to"`
-		Rows         []row  `json:"rows"`
+		Rows         []any  `json:"rows"`
 		Environment  string `json:"environment"`
 		ProjectID    string `json:"project_id,omitempty"`
 		Truncated    bool   `json:"truncated,omitempty"`
 		HiddenGroups int    `json:"hidden_groups"`
-	}{Template: string(res.Template), From: gtmTimeOut(&res.From), To: gtmTimeOut(&res.To), Rows: []row{}, Environment: res.Environment, ProjectID: res.ProjectID, Truncated: res.Truncated, HiddenGroups: res.HiddenGroups}
+	}{Template: string(res.Template), From: gtmTimeOut(&res.From), To: gtmTimeOut(&res.To), Rows: []any{}, Environment: res.Environment, ProjectID: res.ProjectID, Truncated: res.Truncated, HiddenGroups: res.HiddenGroups}
 	if out.Environment == "" {
 		out.Environment = gtmAllEnvironments
+	}
+	if res.Template.PeriodTemplate() {
+		out.Period = string(q.Period)
+		for _, r := range res.Rows {
+			out.Rows = append(out.Rows, analyticsPeriodRow(res.Template, r))
+		}
+		return gtmJSON(out)
 	}
 	for _, r := range res.Rows {
 		v := row{Event: r.Event, Step: r.Step, Count: r.Count, Rate: r.Rate}
@@ -1803,6 +1816,41 @@ func readProductAnalytics(ctx context.Context, svc GTMService, actor gtm.Actor, 
 		out.Rows = append(out.Rows, v)
 	}
 	return gtmJSON(out)
+}
+
+// analyticsPeriodRow is one active_users or retention row: each count, or
+// null and named in hidden when it was withheld (1 or 2 people).
+func analyticsPeriodRow(t gtm.AnalyticsTemplate, r gtm.AnalyticsRow) any {
+	var hidden []string
+	count := func(v int64, flag gtm.HiddenCounts, name string) *int64 {
+		if r.Hidden.Has(flag) {
+			hidden = append(hidden, name)
+			return nil
+		}
+		return &v
+	}
+	start, end := r.PeriodStart.UTC().Format(time.RFC3339), r.PeriodEnd.UTC().Format(time.RFC3339)
+	users := count(r.Count, gtm.HiddenCount, "users")
+	if t != gtm.AnalyticsRetention {
+		return struct {
+			PeriodStart string   `json:"period_start"`
+			PeriodEnd   string   `json:"period_end"`
+			Users       *int64   `json:"users"`
+			Hidden      []string `json:"hidden,omitempty"`
+		}{start, end, users, hidden}
+	}
+	retained := count(r.Retained, gtm.HiddenRetained, "retained")
+	churned := count(r.Churned, gtm.HiddenChurned, "churned")
+	fresh := count(r.New, gtm.HiddenNew, "new")
+	return struct {
+		PeriodStart string   `json:"period_start"`
+		PeriodEnd   string   `json:"period_end"`
+		Users       *int64   `json:"users"`
+		Retained    *int64   `json:"retained"`
+		Churned     *int64   `json:"churned"`
+		New         *int64   `json:"new"`
+		Hidden      []string `json:"hidden,omitempty"`
+	}{start, end, users, retained, churned, fresh, hidden}
 }
 
 // =============================================================================

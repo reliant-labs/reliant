@@ -1522,6 +1522,7 @@ var generatedToolParams = map[string]ToolParams{
 			"events":      {},
 			"from":        {},
 			"limit":       {},
+			"period":      {},
 			"project_id":  {},
 			"property":    {},
 			"template":    {},
