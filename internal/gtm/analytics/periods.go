@@ -46,8 +46,8 @@ const hiddenValue = -1
 // internalUsers drops the users the platform marks internal: staff and test
 // accounts, as every product dashboard does (control-plane's
 // product-analytics skill, "Internal users are excluded by default"). An org
-// that emits no internal_user event drops no one.
-const internalUsers = "UserId NOT IN (SELECT UserId FROM product_events WHERE EventName = 'internal_user')"
+// that emits no internal_user event in the bound environments drops no one.
+const internalUsers = "UserId NOT IN (SELECT UserId FROM product_events WHERE " + envScope + " AND EventName = 'internal_user')"
 
 // nonActivity are the events that carry a user id without that user doing
 // anything: org-level billing and footprint events that name the org's

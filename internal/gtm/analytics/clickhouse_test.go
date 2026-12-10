@@ -314,6 +314,32 @@ func periodText(rows []gtm.AnalyticsRow) string {
 	return b.String()
 }
 
+// Internal markers in another environment must not exclude prod's users,
+// including users retained from the lookback period.
+func TestClickHousePeriodEnvironmentContainment(t *testing.T) {
+	c := newClickHouseWith(t, chPeriodSeed+`
+INSERT INTO `+chDatabase+`.product_events (Timestamp, ServiceName, EnvId, UserId, EventName)
+SELECT toDateTime64('2026-11-01', 9, 'UTC'), 'web', 'env-dev', concat('a', toString(number)), 'internal_user' FROM numbers(10);
+`)
+	for _, tc := range []struct {
+		template gtm.AnalyticsTemplate
+		rows     string
+	}{
+		{gtm.AnalyticsActiveUsers, "10-18|15|0|0|0|0\n10-25|10|0|0|0|0\n11-01|14|0|0|0|0\n11-08|19|0|0|0|0\n"},
+		{gtm.AnalyticsRetention, "10-18|15|10|0|5|0\n10-25|10|10|5|0|0\n11-01|14|10|0|4|0\n11-08|19|14|0|5|0\n"},
+	} {
+		t.Run(string(tc.template), func(t *testing.T) {
+			res := c.panel(periodQuery(tc.template, gtm.PeriodWeek, 4), "env-prod")
+			if got := periodText(res.Rows); got != tc.rows {
+				t.Errorf("rows:\n%s\nwant:\n%s", got, tc.rows)
+			}
+			if res.HiddenGroups != 0 {
+				t.Errorf("hidden = %d, want 0", res.HiddenGroups)
+			}
+		})
+	}
+}
+
 func TestClickHousePeriodTemplates(t *testing.T) {
 	c := newClickHouseWith(t, chPeriodSeed)
 	week := gtm.AnalyticsRetention

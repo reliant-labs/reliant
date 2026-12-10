@@ -111,8 +111,8 @@ func TestPeriodTemplatesReturnOnlyCounts(t *testing.T) {
 		if reads != 2 { // the activity read and the internal-user exclusion
 			t.Errorf("%s: %d product_events reads:\n%s", name, reads, sql)
 		}
-		if strings.Count(sql, envScope) != 1 {
-			t.Errorf("%s: the activity read is not narrowed by environment:\n%s", name, sql)
+		if strings.Count(sql, envScope) != reads {
+			t.Errorf("%s: every read must be narrowed by environment:\n%s", name, sql)
 		}
 		if !strings.Contains(sql, "UserId != '' AND "+internalUsers) {
 			t.Errorf("%s: counts anonymous or internal users:\n%s", name, sql)
@@ -127,6 +127,38 @@ func TestPeriodTemplatesReturnOnlyCounts(t *testing.T) {
 			if strings.Contains(sql, banned) {
 				t.Errorf("%s: mentions %s:\n%s", name, banned, sql)
 			}
+		}
+	}
+}
+
+func TestDaysWindowResolution(t *testing.T) {
+	now := time.Date(2026, 11, 15, 12, 0, 0, 123456789, time.UTC)
+	for _, tc := range []struct {
+		period gtm.AnalyticsPeriod
+		days   int
+		want   int
+	}{
+		{gtm.PeriodDay, 30, 30},
+		{gtm.PeriodWeek, 7, 1},
+		{gtm.PeriodMonth, 90, 3},
+	} {
+		for _, template := range []gtm.AnalyticsTemplate{gtm.AnalyticsActiveUsers, gtm.AnalyticsRetention} {
+			if template == gtm.AnalyticsRetention && tc.period == gtm.PeriodDay {
+				continue // retention supports week and month only
+			}
+			t.Run(string(template)+"/"+string(tc.period), func(t *testing.T) {
+				q := gtm.AnalyticsQuery{
+					Template: template, Period: tc.period,
+					From: now.Add(-time.Duration(tc.days) * day), To: now,
+				}.Resolve(now)
+				if err := q.Validate(); err != nil {
+					t.Fatal(err)
+				}
+				if q.Periods() != tc.want || !q.To.Equal(now.Truncate(time.Second)) ||
+					!q.From.Equal(q.To.Add(-time.Duration(tc.days)*day)) {
+					t.Fatalf("resolved [%v, %v): %d periods, want %d", q.From, q.To, q.Periods(), tc.want)
+				}
+			})
 		}
 	}
 }

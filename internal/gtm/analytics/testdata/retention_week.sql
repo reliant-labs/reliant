@@ -5,7 +5,7 @@ FROM (
   FROM (
     SELECT groupUniqArray(intDiv(toUnixTimestamp64Nano({to:DateTime64(9)}) - 1 - toUnixTimestamp64Nano(Timestamp), 604800000000000)) AS ps
     FROM product_events
-    WHERE Timestamp >= {from:DateTime64(9)} - toIntervalSecond(604800) AND Timestamp < {to:DateTime64(9)} AND (empty({env_ids:Array(String)}) OR has({env_ids:Array(String)}, EnvId)) AND UserId != '' AND UserId NOT IN (SELECT UserId FROM product_events WHERE EventName = 'internal_user') AND EventName NOT IN ('billing_subscription_state', 'hosted_footprint', 'subscription_started', 'subscription_changed', 'subscription_canceled', 'subscription_past_due', 'topup_purchased', 'coupon_redeemed', 'claimable_account_created', 'internal_user')
+    WHERE Timestamp >= {from:DateTime64(9)} - toIntervalSecond(604800) AND Timestamp < {to:DateTime64(9)} AND (empty({env_ids:Array(String)}) OR has({env_ids:Array(String)}, EnvId)) AND UserId != '' AND UserId NOT IN (SELECT UserId FROM product_events WHERE (empty({env_ids:Array(String)}) OR has({env_ids:Array(String)}, EnvId)) AND EventName = 'internal_user') AND EventName NOT IN ('billing_subscription_state', 'hosted_footprint', 'subscription_started', 'subscription_changed', 'subscription_canceled', 'subscription_past_due', 'topup_purchased', 'coupon_redeemed', 'claimable_account_created', 'internal_user')
     GROUP BY UserId
   )
   ARRAY JOIN range(4) AS back

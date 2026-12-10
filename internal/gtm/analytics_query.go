@@ -179,11 +179,14 @@ func (q AnalyticsQuery) Resolve(now time.Time) AnalyticsQuery {
 	}
 	period := q.Period.Duration()
 	if q.Template.PeriodTemplate() && period > 0 {
-		q.To = q.To.Truncate(time.Second)
 		if q.From.IsZero() {
 			q.From = q.To.Add(-time.Duration(q.Period.DefaultPeriods()) * period)
 		}
-		if n := q.To.Sub(q.From) / period; n >= 1 {
+		// Count before normalizing To: days-based windows have matching
+		// fractional endpoints, and truncating only To would lose a period.
+		n := q.To.Sub(q.From) / period
+		q.To = q.To.Truncate(time.Second)
+		if n >= 1 {
 			q.From = q.To.Add(-n * period)
 		}
 		if q.Limit == 0 {
