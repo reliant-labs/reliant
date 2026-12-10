@@ -260,6 +260,15 @@ export const ERROR_REASONS = [
   "metric_missing",
   /** GetChangeReadout of a run whose split has no control and treatment to compare (FailedPrecondition). */
   "readout_plan_invalid",
+  // ── control-plane: runbooks (RunbooksService; handlers/runbooks/service.go) ──
+  /** PutPage/RevertPage named a base revision the page has moved past (Aborted); nothing was written. */
+  "runbook_revision_conflict",
+  /** ReviewRevision's content_hash is not the revision's: the reviewer read other content (Aborted). */
+  "runbook_hash_mismatch",
+  /** A write holds something shaped like a credential (InvalidArgument); the message names the line. */
+  "runbook_secret",
+  /** A write's document does not parse or validate as a page (InvalidArgument); the message names every problem. */
+  "runbook_invalid_page",
   // ── control-plane: free static hosting (OrganizationService.MoveFreeHostingDesignation) ──
   /** PermissionDenied: the caller is not a member of the target org. */
   "not_org_member",

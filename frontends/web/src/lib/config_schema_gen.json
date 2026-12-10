@@ -197,6 +197,11 @@
       "source": "runtime"
     },
     {
+      "name": "RUNBOOKS_UI",
+      "type": "string",
+      "source": "config"
+    },
+    {
       "name": "STRIPE_PUBLISHABLE_KEY",
       "type": "string",
       "source": "config"

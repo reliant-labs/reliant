@@ -25,6 +25,7 @@ import { RANGE_LABELS, type RangePreset } from "@/services/controlPlane/observab
 import { cn } from "@/lib/utils";
 
 import { ActivityFeed } from "../../Activity/ActivityFeed";
+import { consolePath, withSearch } from "../../Console/paths";
 import { AskReliantActions } from "../AskReliant/AskReliant";
 import { AttributeTable } from "../AttributeTable";
 import { shortCommit } from "../deliveryScope";
@@ -44,6 +45,7 @@ import { IssueTriage } from "./IssueTriage";
 import { linkChatToIssue } from "./linkIssueChat";
 import { ClientSummary } from "../Client";
 import { Foldable, useDetailDensity } from "../detailDensity";
+import { RunbooksPanel } from "../Runbooks/RunbooksPanel";
 
 export function IssueDetail({
   issueId,
@@ -239,6 +241,7 @@ function IssueBody({
           </Foldable>
         </div>
         <div className="min-w-0 space-y-4">
+          <IssueRunbooks issue={issue} scope={scope} />
           <Card padding="none" data-testid="obs-issue-counts">
             <Section title={RANGE_LABELS[range]} />
             <div className="space-y-3 px-4 py-3">
@@ -315,6 +318,32 @@ function IssueBody({
         </div>
       </div>
     </div>
+  );
+}
+
+/**
+ * The runbook pages bound to the issue, its fingerprint or its service, in
+ * its environment, reviewed first (Runbooks/RunbooksPanel.tsx). Only in a
+ * project's view: a page belongs to one project.
+ */
+function IssueRunbooks({ issue, scope }: { issue: Issue; scope: ObsScope }) {
+  const project = scope.projectId;
+  const env = issue.envName || undefined;
+  const keys = useMemo(
+    () => ({ issue: issue.id, issueFingerprint: issue.fingerprint, service: issue.service || undefined, env }),
+    [issue.id, issue.fingerprint, issue.service, env]
+  );
+  if (!project) return null;
+  return (
+    <RunbooksPanel
+      orgId={scope.orgId}
+      projectId={project}
+      keys={keys}
+      pageHref={(name) => withSearch(consolePath(project, { kind: "runbook", name }), { env })}
+      indexHref={withSearch(consolePath(project, { kind: "runbooks" }), { env, issue: issue.id })}
+      subject="this issue"
+      testId="obs-issue-runbooks"
+    />
   );
 }
 

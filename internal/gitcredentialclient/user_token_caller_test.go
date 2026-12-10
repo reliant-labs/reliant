@@ -33,11 +33,12 @@ func newTokenClient(t *testing.T, f *tokenFetch, cp *configv1.ControlPlaneConfig
 	srv := httptest.NewServer(f)
 	t.Cleanup(srv.Close)
 	cp.Url = srv.URL
+	gitcredentialclient.SetProcessCallerSubject(subject)
+	t.Cleanup(func() { gitcredentialclient.SetProcessCallerSubject("") })
 	return gitcredentialclient.New(gitcredentialclient.Deps{
-		ControlPlane:  cp,
-		Sign:          func() (string, error) { return auth.SignInternalServiceToken(secret) },
-		HTTPClient:    srv.Client(),
-		CallerSubject: subject,
+		ControlPlane: cp,
+		Sign:         func() (string, error) { return auth.SignInternalServiceToken(secret) },
+		HTTPClient:   srv.Client(),
 	})
 }
 
@@ -84,10 +85,8 @@ func TestUserAccessToken_SendsNoAssertionWithoutASecretOrASubject(t *testing.T) 
 }
 
 func TestUserAccessToken_TakesTheSubjectFromTheProcess(t *testing.T) {
-	gitcredentialclient.SetProcessCallerSubject(gitcredentialclient.UserTokenCallerWorker)
-	t.Cleanup(func() { gitcredentialclient.SetProcessCallerSubject("") })
 	f := &tokenFetch{}
-	c := newTokenClient(t, f, &configv1.ControlPlaneConfig{GitUserTokenCallerSecret: userTokenCallerSecret}, "")
+	c := newTokenClient(t, f, &configv1.ControlPlaneConfig{GitUserTokenCallerSecret: userTokenCallerSecret}, gitcredentialclient.UserTokenCallerWorker)
 	_, err := c.UserAccessToken(context.Background(), "idp|alice", "github")
 	require.NoError(t, err)
 	var claims jwt.RegisteredClaims

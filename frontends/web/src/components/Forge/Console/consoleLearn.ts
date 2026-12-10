@@ -19,6 +19,8 @@ const BY_KIND: Partial<Record<string, LearnSection>> = {
   release: "releases",
   activity: "releases",
   "obs-view": "observability",
+  runbooks: "observability",
+  runbook: "observability",
   dashboard: "dashboards",
   dashboards: "dashboards",
   storage: "storage",

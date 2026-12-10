@@ -46,6 +46,7 @@ type ServiceService interface {
 	ListStrategyLibrary(ctx context.Context, actor gtm.Actor, in gtm.ListStrategyLibraryInput) (gtm.ListStrategyLibraryResult, error)
 	ListWorkflowTemplates(ctx context.Context, actor gtm.Actor, in gtm.ListWorkflowTemplatesInput) (gtm.ListWorkflowTemplatesResult, error)
 	ResolveInDoubtSend(ctx context.Context, actor gtm.Actor, in gtm.ResolveInDoubtSendInput) (gtm.Item, error)
+	RecordItemPublication(ctx context.Context, actor gtm.Actor, in gtm.RecordItemPublicationInput) (gtm.Item, gtm.Publication, error)
 	GetApprovalSettings(ctx context.Context, actor gtm.Actor) (gtm.ApprovalSettings, error)
 	SetAutoRulesPaused(ctx context.Context, actor gtm.Actor, paused bool) (gtm.ApprovalSettings, error)
 	SetAutoSendCaps(ctx context.Context, actor gtm.Actor, hourly, daily int32) (gtm.ApprovalSettings, error)

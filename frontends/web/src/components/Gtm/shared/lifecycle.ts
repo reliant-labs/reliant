@@ -10,7 +10,9 @@
  *   - any status but SENT → PAUSED, and PAUSED → DRAFT;
  *   - APPROVED or SCHEDULED → PUBLISHED, for an item that is not email-type,
  *     posted by hand on a MANUAL channel: it records where it went out
- *     (published_url) in the same write;
+ *     (published_url) in the same write. A short or long post on a channel
+ *     with a compose network is posted on that network's compose page and
+ *     recorded with RecordItemPublication (compose.ts);
  *   - a content edit of an APPROVED or SCHEDULED item returns it to REVIEW;
  *   - SENT is the email send path's alone, and a SENT item is read-only.
  *
@@ -20,8 +22,9 @@
  * resolves the send (ResolveItemSend). Nothing here publishes or sends.
  */
 
-import { GtmItemStatus, type GtmChannel, type GtmItem } from "@/gen/reliant/v1/gtm_pb";
+import { GtmItemFormat, GtmItemStatus, type GtmChannel, type GtmItem } from "@/gen/reliant/v1/gtm_pb";
 
+import { isComposeNetwork, type ComposeNetwork } from "./compose";
 import { isEmailFormat, isManualChannel } from "./ui";
 
 export const isEmailItem = (item: GtmItem) => isEmailFormat(item.format);
@@ -51,3 +54,14 @@ export const postsByHand = (item: GtmItem, channel: GtmChannel | undefined) => i
 /** It is approved, so a person who posted it by hand may record the URL and mark it PUBLISHED. */
 export const canMarkPublished = (item: GtmItem, channel: GtmChannel | undefined) =>
   postsByHand(item, channel) && (item.status === GtmItemStatus.APPROVED || item.status === GtmItemStatus.SCHEDULED);
+
+/**
+ * The network whose compose page this post opens in: a short or long post,
+ * posted by hand, on a channel with a compose network. null otherwise (the
+ * plain manual step applies).
+ */
+export function composeNetworkFor(item: GtmItem, channel: GtmChannel | undefined): ComposeNetwork | null {
+  if (!channel || !postsByHand(item, channel)) return null;
+  if (item.format !== GtmItemFormat.SHORT_POST && item.format !== GtmItemFormat.LONG_POST) return null;
+  return isComposeNetwork(channel.composeNetwork) ? channel.composeNetwork : null;
+}

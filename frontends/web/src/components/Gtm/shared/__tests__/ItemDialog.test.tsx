@@ -8,6 +8,8 @@
  * pause, resume) show only where they are allowed; an edit of an approved
  * item says it goes back to review; a sent item is read-only; a refusal says
  * why. On a manual channel a person records the URL and marks it published;
+ * a post on a channel with a compose network opens on that network's compose
+ * page and records the post's link (RecordItemPublication);
  * a held email is resolved by a person; files upload in three steps and say
  * when storage is unavailable.
  */
@@ -27,6 +29,10 @@ import {
   GtmItemFormat,
   GtmItemSchema,
   GtmItemStatus,
+  GtmPublicationSchema,
+  GtmPublicationSource,
+  GtmPublicationStatus,
+  type RecordItemPublicationRequest,
   type UpdateItemRequest,
 } from "@/gen/reliant/v1/gtm_pb";
 import { useGetItem } from "@/hooks/gtm-service-hooks_gen";
@@ -272,6 +278,67 @@ describe("ItemDialog", () => {
     const step = await screen.findByTestId("gtm-manual-step");
     expect(within(step).queryByRole("button", { name: "Mark published" })).not.toBeInTheDocument();
     expect(within(step).getByText(/Once it is approved/)).toBeInTheDocument();
+  });
+
+  describe("a post on a compose network (X)", () => {
+    const xChannel = create(GtmChannelSchema, { id: "ch-x", orgId: TEST_ORG, key: "x", name: "X", mode: GtmChannelMode.MANUAL, composeNetwork: "x" });
+    const xPost = create(GtmItemSchema, { ...post, id: "item-x", format: GtmItemFormat.SHORT_POST, channelId: "ch-x", title: "Ship note", bodyMd: "We shipped it & it works." });
+    const xReads = { ...reads, "GtmService.ListChannels": { response: { channels: [blog, gmail, xChannel] } } };
+
+    it("opens X's compose page prefilled, and records the pasted post link in one write", async () => {
+      const approved = create(GtmItemSchema, { ...xPost, status: GtmItemStatus.APPROVED });
+      const recorded = vi.fn((req: RecordItemPublicationRequest) => ({
+        item: { ...approved, status: GtmItemStatus.PUBLISHED, publishedUrl: req.postUrl, revision: 4 },
+        publication: create(GtmPublicationSchema, { id: "pub-1", source: GtmPublicationSource.COMPOSE, status: GtmPublicationStatus.PUBLISHED, integrationKind: "x" }),
+      }));
+      renderGtm(<ItemDialog item={approved} onClose={() => {}} />, { ...xReads, "GtmService.RecordItemPublication": (req: unknown) => recorded(req as RecordItemPublicationRequest) });
+      const step = await screen.findByTestId("gtm-compose-step");
+      expect(screen.queryByTestId("gtm-manual-step")).not.toBeInTheDocument();
+      const open = within(step).getByRole("link", { name: /Open in X/ });
+      expect(open).toHaveAttribute("href", "https://x.com/intent/tweet?text=We%20shipped%20it%20%26%20it%20works.");
+      expect(open).toHaveAttribute("target", "_blank");
+      expect(within(step).getByTestId("gtm-compose-length")).toHaveTextContent("About 25 of 280 characters");
+      expect(within(step).queryByTestId("gtm-compose-warnings")).not.toBeInTheDocument();
+
+      const record = within(step).getByRole("button", { name: "Record as published" });
+      const field = within(step).getByLabelText("The post's link on X");
+      fireEvent.change(field, { target: { value: "https://www.linkedin.com/feed/update/1" } });
+      expect(record).toBeDisabled();
+      expect(within(step).getByTestId("gtm-compose-url-hint")).toHaveTextContent("x.com or twitter.com");
+      fireEvent.change(field, { target: { value: "https://x.com/me/status/123" } });
+      fireEvent.click(record);
+      await waitFor(() => expect(recorded).toHaveBeenCalled());
+      expect(recorded).toHaveBeenCalledWith(
+        expect.objectContaining({ orgId: TEST_ORG, id: "item-x", channelId: "ch-x", postUrl: "https://x.com/me/status/123", expectedRevision: 3 }),
+      );
+    });
+
+    it("warns about a post over X's limit and still opens it whole", async () => {
+      const long = create(GtmItemSchema, { ...xPost, status: GtmItemStatus.APPROVED, bodyMd: "a".repeat(300) });
+      renderGtm(<ItemDialog item={long} onClose={() => {}} />, xReads);
+      const step = await screen.findByTestId("gtm-compose-step");
+      expect(within(step).getByTestId("gtm-compose-warnings")).toHaveTextContent("X allows 280 characters; this post has about 300");
+      expect(within(step).getByRole("link", { name: /Open in X/ }).getAttribute("href")).toContain("a".repeat(300));
+    });
+
+    it("asks for approval before it can be opened", async () => {
+      renderGtm(<ItemDialog item={xPost} onClose={() => {}} />, xReads);
+      const step = await screen.findByTestId("gtm-compose-step");
+      expect(within(step).queryByRole("link", { name: /Open in X/ })).not.toBeInTheDocument();
+      expect(within(step).getByText(/Once it is approved, open it on X/)).toBeInTheDocument();
+    });
+
+    it("says a published post went out from X's compose page", async () => {
+      const published = create(GtmItemSchema, {
+        ...xPost,
+        status: GtmItemStatus.PUBLISHED,
+        publishedUrl: "https://x.com/me/status/123",
+        latestPublication: create(GtmPublicationSchema, { source: GtmPublicationSource.COMPOSE, status: GtmPublicationStatus.PUBLISHED, integrationKind: "x" }),
+      });
+      renderGtm(<ItemDialog item={published} onClose={() => {}} />, { ...xReads, "GtmService.GetItem": { response: { item: published } } });
+      expect(await screen.findByText("Published on X from its compose page.")).toBeInTheDocument();
+      expect(screen.queryByTestId("gtm-compose-step")).not.toBeInTheDocument();
+    });
   });
 
   describe("a held email (send in doubt)", () => {

@@ -70,7 +70,7 @@ type ReliantWebConfig struct {
 	ControlPlaneApiUrl string `protobuf:"bytes,2,opt,name=control_plane_api_url,json=controlPlaneApiUrl,proto3" json:"control_plane_api_url,omitempty"`
 	GatewayUrl         string `protobuf:"bytes,3,opt,name=gateway_url,json=gatewayUrl,proto3" json:"gateway_url,omitempty"`
 	AppUrl             string `protobuf:"bytes,4,opt,name=app_url,json=appUrl,proto3" json:"app_url,omitempty"`
-	// 38: the next free number (24 and 11-15, 17 are reserved).
+	// 39: the next free number (24 and 11-15, 17 are reserved).
 	GtmAssetsOrigin  string `protobuf:"bytes,34,opt,name=gtm_assets_origin,json=gtmAssetsOrigin,proto3" json:"gtm_assets_origin,omitempty"`
 	ForgeAppHost     string `protobuf:"bytes,23,opt,name=forge_app_host,json=forgeAppHost,proto3" json:"forge_app_host,omitempty"`
 	CanonicalAppHost string `protobuf:"bytes,37,opt,name=canonical_app_host,json=canonicalAppHost,proto3" json:"canonical_app_host,omitempty"`
@@ -99,6 +99,7 @@ type ReliantWebConfig struct {
 	DownloadBaseUrl string `protobuf:"bytes,21,opt,name=download_base_url,json=downloadBaseUrl,proto3" json:"download_base_url,omitempty"`
 	// 32: 30 and 31 are identity_data_links and org_routes.
 	ChangesUi         string `protobuf:"bytes,32,opt,name=changes_ui,json=changesUi,proto3" json:"changes_ui,omitempty"`
+	RunbooksUi        string `protobuf:"bytes,38,opt,name=runbooks_ui,json=runbooksUi,proto3" json:"runbooks_ui,omitempty"`
 	CliDefaultsBaked  string `protobuf:"bytes,22,opt,name=cli_defaults_baked,json=cliDefaultsBaked,proto3" json:"cli_defaults_baked,omitempty"`
 	IdentityDataLinks string `protobuf:"bytes,30,opt,name=identity_data_links,json=identityDataLinks,proto3" json:"identity_data_links,omitempty"`
 	// ── Routing ───────────────────────────────────────────────────────────
@@ -326,6 +327,13 @@ func (x *ReliantWebConfig) GetChangesUi() string {
 	return ""
 }
 
+func (x *ReliantWebConfig) GetRunbooksUi() string {
+	if x != nil {
+		return x.RunbooksUi
+	}
+	return ""
+}
+
 func (x *ReliantWebConfig) GetCliDefaultsBaked() string {
 	if x != nil {
 		return x.CliDefaultsBaked
@@ -351,7 +359,7 @@ var File_reliant_config_v1_web_config_proto protoreflect.FileDescriptor
 
 const file_reliant_config_v1_web_config_proto_rawDesc = "" +
 	"\n" +
-	"\"reliant/config/v1/web_config.proto\x12\x11reliant.config.v1\x1a\x14forge/v1/forge.proto\"\xdaQ\n" +
+	"\"reliant/config/v1/web_config.proto\x12\x11reliant.config.v1\x1a\x14forge/v1/forge.proto\"\xd8T\n" +
 	"\x10ReliantWebConfig\x12\xa0\x03\n" +
 	"\aapi_url\x18\x01 \x01(\tB\x86\x03\x82\xce\x18\x81\x03\n" +
 	"\aAPI_URL*\xe1\x02Origin of the reliant api-server (Connect RPCs, the terminal WebSocket). Also what the onboarding's `reliant daemon start` command tells a daemon to dial. Unset: the generated dev floor (src/lib/apiurl_gen.ts). Under the Vite dev server the browser calls its own origin and the dev proxy forwards to the API, so this is only the CLI-command value there.r\x12\n" +
@@ -418,7 +426,10 @@ const file_reliant_config_v1_web_config_proto_rawDesc = "" +
 	"\n" +
 	"changes_ui\x18  \x01(\tB\xa0\x02\x82\xce\x18\x9b\x02\n" +
 	"\n" +
-	"CHANGES_UI*\x8c\x02\"true\": show the Experiments row in the forge console's nav (Forge Changes: remote config, gradual rollouts and A/B tests, components/Forge/Experiments). Unset: hidden, though /forge/p/<app>/experiments still opens. Set it once the control plane serves ChangesService.R\tchangesUi\x12\xe3\x02\n" +
+	"CHANGES_UI*\x8c\x02\"true\": show the Experiments row in the forge console's nav (Forge Changes: remote config, gradual rollouts and A/B tests, components/Forge/Experiments). Unset: hidden, though /forge/p/<app>/experiments still opens. Set it once the control plane serves ChangesService.R\tchangesUi\x12\xfb\x02\n" +
+	"\vrunbooks_ui\x18& \x01(\tB\xd9\x02\x82\xce\x18\xd4\x02\n" +
+	"\vRUNBOOKS_UI*\xc4\x02\"true\": show the Runbooks row under Observability in the forge console's nav, and the Runbooks panel on an issue (components/Forge/Observability/Runbooks). Unset: both hidden, though /forge/p/<app>/observability/runbooks still opens (an alert's runbook_url links there). Set it once the control plane serves RunbooksService.R\n" +
+	"runbooksUi\x12\xe3\x02\n" +
 	"\x12cli_defaults_baked\x18\x16 \x01(\tB\xb4\x02\x82\xce\x18\xaf\x02\n" +
 	"\x12CLI_DEFAULTS_BAKED*\x98\x02\"true\": the `reliant` binary released beside this deployment has its server, gateway and auth defaults compiled in, so the copy-paste CLI commands render bare instead of behind RELIANT_*= overrides. Only the release knows this; set it where that release is the one users download.R\x10cliDefaultsBaked\x12\xa5\x03\n" +
 	"\x13identity_data_links\x18\x1e \x01(\tB\xf4\x02\x82\xce\x18\xef\x02\n" +

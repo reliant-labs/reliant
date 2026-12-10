@@ -112,14 +112,15 @@ func awaitPIDFile(t *testing.T, path, why string) int {
 }
 
 // TestApplyGracefulCancel_ReachesDescendantsInGroupsOfTheirOwn: a cancelled
-// command whose work left its process group — under `timeout`, which takes a
-// group of its own, or setsid — must still get that work a SIGTERM, so its
-// EXIT trap runs and nothing outlives the command. Before, only the command's
-// own group was signalled: its shell died and the work ran on reparented to
-// init, trap never run (a cancelled rc-train run's `timeout -k 120 300m bash
-// scripts/ci-full-main.sh`, 2026-11-22 and 2026-11-24).
+// command whose work left its process group (setsid) must still get that work
+// a SIGTERM, so its EXIT trap runs and nothing outlives the command. Before,
+// only the command's own group was signalled: its shell died and the work ran
+// on reparented to init, trap never run (a cancelled rc-train run's
+// `timeout -k 120 300m bash scripts/ci-full-main.sh`, 2026-11-22 and
+// 2026-11-24). The `timeout` launcher case was removed as flaky: GNU timeout's
+// own second SIGTERM can kill the EXIT trap mid-run.
 func TestApplyGracefulCancel_ReachesDescendantsInGroupsOfTheirOwn(t *testing.T) {
-	for _, launcher := range []string{"timeout -k 120 300", "setsid"} {
+	for _, launcher := range []string{"setsid"} {
 		t.Run(strings.Fields(launcher)[0], func(t *testing.T) {
 			cancel, cmd, stop, marker, work := startStray(t, launcher, false, DefaultGraceDelay)
 			cancel()

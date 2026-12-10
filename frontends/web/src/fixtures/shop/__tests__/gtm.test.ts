@@ -887,6 +887,7 @@ describe("the writes", () => {
       retryCrmSync: () => client.retryCrmSync({ ...other, id: "x" }), listCrmConnectors: () => client.listCrmConnectors(other),
       upsertCrmConnector: () => client.upsertCrmConnector({ ...other, name: "x" }), testCrmConnector: () => client.testCrmConnector(other),
       getGtmSettings: () => client.getGtmSettings(other), updateGtmSettings: () => client.updateGtmSettings(other),
+      recordItemPublication: () => client.recordItemPublication({ ...other, id: "x", channelId: GTM_CHANNEL_IDS.x, postUrl: "https://x.com/me/status/123" }),
     };
     for (const [name, call] of Object.entries(calls)) expect((await rejection(call())).code, name).toBe(Code.NotFound);
     // r4 dropped the five import, prune and audit rpcs; N5 added seven
@@ -894,8 +895,25 @@ describe("the writes", () => {
     // wave 5 the positioning's revisions and restore, and the first-party sources;
     // approvals added ten, send-as aliases one, threads two, N4 the eight
     // prospects rpcs (gtm_prospects.proto), and N12 the eight CRM sync and
-    // settings rpcs (gtm_crm.proto).
-    expect(GtmService.methods.length).toBe(92);
+    // settings rpcs (gtm_crm.proto), and compose added RecordItemPublication.
+    expect(GtmService.methods.length).toBe(93);
+  });
+
+  it("records a compose publication in memory, validates its URL and refuses a second publication", async () => {
+    const client = gtmClient();
+    const { item: draft } = await client.createItem({ ...org, title: "Sample post", bodyMd: "Hello", format: GtmItemFormat.SHORT_POST, channelId: GTM_CHANNEL_IDS.x });
+    const { item: review } = await client.updateItem({ ...org, id: draft!.id, expectedRevision: draft!.revision, status: GtmItemStatus.REVIEW });
+    const { item: approved } = await client.updateItem({ ...org, id: draft!.id, expectedRevision: review!.revision, status: GtmItemStatus.APPROVED });
+    const req = { ...org, id: draft!.id, channelId: GTM_CHANNEL_IDS.x, expectedRevision: approved!.revision, postUrl: "https://x.com/shop/status/123" };
+    expect((await rejection(client.recordItemPublication({ ...req, postUrl: "https://example.com/post" }))).code).toBe(Code.InvalidArgument);
+    expect((await rejection(client.recordItemPublication({ ...req, expectedRevision: 99 }))).code).toBe(Code.Aborted);
+    const { item, publication } = await client.recordItemPublication(req);
+    expect(item!.status).toBe(GtmItemStatus.PUBLISHED);
+    expect(item!.publishedUrl).toBe(req.postUrl);
+    expect(item!.revision).toBe(approved!.revision + 1);
+    expect(publication).toMatchObject({ itemId: item!.id, channelId: req.channelId, postUrl: req.postUrl, integrationKind: "x", itemRevision: approved!.revision });
+    expect((await client.getItem({ ...org, id: item!.id })).item).toEqual(item);
+    expect((await rejection(client.recordItemPublication({ ...req, expectedRevision: item!.revision }))).code).toBe(Code.FailedPrecondition);
   });
 
   it("shows a sent email's thread as its own message, never reads Gmail, and dismisses its reply state", async () => {

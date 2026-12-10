@@ -3,6 +3,7 @@ package handlers
 
 import (
 	"context"
+	"strings"
 	"testing"
 	"time"
 
@@ -13,6 +14,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/rowreads"
+	"github.com/reliant-labs/reliant/internal/workflow/closuredigest"
 )
 
 // A run records where its definitions come from: its root load describes the
@@ -92,11 +94,13 @@ func TestLoadWorkflowActivity_RootLoadRecordsTheRunsWorkflowSource(t *testing.T)
 	chatID := newChat(&cicd)
 	runID := uuid.NewString()
 	root := start(chatID, runID, "release", "")
+	digest := root.WorkflowSource.Root.ClosureDigest
+	require.True(t, strings.HasPrefix(digest, closuredigest.Prefix), "a root that runs `step` has a closure digest: %q", digest)
 	want := &db.RunWorkflowSource{
 		Kind: db.RunSourceMachine, CatalogPin: root.CatalogPin, DaemonID: cicd,
 		Root: db.RunRootDefinition{
 			Ref: "release", Source: "project", Path: ".reliant/workflows/release.yaml",
-			ContentHash: config.DefinitionHash([]byte(original)), Shadowed: &noShadow,
+			ContentHash: config.DefinitionHash([]byte(original)), Shadowed: &noShadow, ClosureDigest: digest,
 		},
 		ApprovalDecider: db.ApprovalDeciderOrgMember,
 	}
@@ -119,6 +123,7 @@ func TestLoadWorkflowActivity_RootLoadRecordsTheRunsWorkflowSource(t *testing.T)
 	got := recorded(runID)
 	assert.Equal(t, fresh.CatalogPin, got.CatalogPin)
 	assert.Equal(t, fresh.ProjectDefinition.ContentHash, got.Root.ContentHash)
+	assert.NotEqual(t, digest, got.Root.ClosureDigest, "the child the pin did not have is another closure")
 
 	// A run with no machine resolves the union of every machine's catalog,
 	// and a builtin root says so.
@@ -126,8 +131,12 @@ func TestLoadWorkflowActivity_RootLoadRecordsTheRunsWorkflowSource(t *testing.T)
 	builtin := start(newChat(nil), unionRun, "builtin://agent", "")
 	assert.Equal(t, &db.RunWorkflowSource{
 		Kind: db.RunSourceUnion, CatalogPin: builtin.CatalogPin,
-		Root: db.RunRootDefinition{Ref: "builtin://agent", Source: "builtin", ContentHash: config.DefinitionHash(builtin.YAML), Shadowed: &noShadow},
+		Root: db.RunRootDefinition{
+			Ref: "builtin://agent", Source: "builtin", ContentHash: config.DefinitionHash(builtin.YAML),
+			Shadowed: &noShadow, ClosureDigest: builtin.WorkflowSource.Root.ClosureDigest,
+		},
 	}, recorded(unionRun))
+	assert.True(t, strings.HasPrefix(builtin.WorkflowSource.Root.ClosureDigest, closuredigest.Prefix))
 
 	// A "started" from a workflow that predates the source records nothing.
 	oldRun := uuid.NewString()

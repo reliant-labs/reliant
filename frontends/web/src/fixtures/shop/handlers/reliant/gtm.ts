@@ -98,6 +98,9 @@ import {
   GtmCoverageRowSchema,
   GtmItemFormat,
   GtmItemSchema,
+  GtmPublicationSchema,
+  GtmPublicationSource,
+  GtmPublicationStatus,
   GtmItemStatus,
   GtmItemStatusCountSchema,
   GtmFirstPartySourcesSchema,
@@ -179,6 +182,7 @@ import { GtmSettingsSchema, type GtmSettings } from "@/gen/reliant/v1/gtm_crm_pb
 import { gtmAssetImageUrl, gtmSampleData, GTM_SAMPLE_PERSON } from "../../data/gtm";
 import { DEMO_ORG, demoNow, MINUTE } from "../../shopStory";
 import { serve } from "../serve";
+import { isComposeNetwork, isPostUrlFor } from "@/components/Gtm/shared/compose";
 
 /**
  * The GtmService rpcs the pack answers although its transport is read-only:
@@ -204,6 +208,7 @@ export const GTM_ANSWERS = [
   "reliant.v1.GtmService/CreateItem",
   "reliant.v1.GtmService/UpdateItem",
   "reliant.v1.GtmService/ResolveItemSend",
+  "reliant.v1.GtmService/RecordItemPublication",
   "reliant.v1.GtmService/UpdatePositioning",
   "reliant.v1.GtmService/RestorePositioningRevision",
   "reliant.v1.GtmService/UpdateFirstPartySources",
@@ -1651,6 +1656,24 @@ export function gtmHandlers({ firstRun = false }: { firstRun?: boolean } = {}) {
       const next = create(GtmItemSchema, { ...draft, status, revision: current.revision + 1, updatedAt: nowTs() });
       if (next.contactId && next.campaignId && isEmailType(next.format) && goesToContact(req.orgId, next.contactId, next.emailTo)) advance(req.orgId, next.campaignId, next.contactId, next.id, PS.DRAFTED);
       return { item: put(state().items, next) };
+    },
+    recordItemPublication: (req) => {
+      const current = item(req.orgId, req.id);
+      if (req.expectedRevision !== undefined) checkRevision(req.id, req.expectedRevision, current.revision);
+      if (current.channelId !== req.channelId) throw precondition("the item's channel changed");
+      if (current.status !== GtmItemStatus.APPROVED && current.status !== GtmItemStatus.SCHEDULED) throw precondition("the item must be approved or scheduled");
+      if (current.format !== GtmItemFormat.SHORT_POST && current.format !== GtmItemFormat.LONG_POST) throw invalid("format", "a short or long post is required");
+      const network = channel(req.orgId, req.channelId).composeNetwork;
+      if (!isComposeNetwork(network)) throw invalid("channel_id", "the channel has no compose network");
+      const postUrl = req.postUrl.trim();
+      if (!isPostUrlFor(network, postUrl)) throw invalid("post_url", "an https URL on the channel's network is required");
+      const publication = create(GtmPublicationSchema, {
+        id: nextId("gtm-publication"), itemId: current.id, channelId: req.channelId, integrationKind: network,
+        itemRevision: current.revision, approvalHash: current.approvalHash, status: GtmPublicationStatus.PUBLISHED,
+        source: GtmPublicationSource.COMPOSE, postUrl, approvedBy: GTM_SAMPLE_PERSON, publishedAt: nowTs(), createdAt: nowTs(),
+      });
+      const next = create(GtmItemSchema, { ...current, status: GtmItemStatus.PUBLISHED, publishedUrl: postUrl, revision: current.revision + 1, updatedAt: nowTs() });
+      return { item: put(state().items, next), publication };
     },
     resolveItemSend: (req) => {
       const current = item(req.orgId, req.id);
