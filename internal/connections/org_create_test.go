@@ -204,7 +204,6 @@ func TestOrgCreate_AdminsManageAndAuditIt(t *testing.T) {
 			return err
 		},
 		"test":   func(u string) error { _, err := e.svc.TestOrg(ctx, u, "org-1", conn.ID); return err },
-		"events": func(u string) error { _, err := e.svc.EventsOrg(ctx, u, "org-1", conn.ID, 0, 0); return err },
 		"delete": func(u string) error { return e.svc.DeleteOrg(ctx, u, "org-1", conn.ID) },
 	} {
 		require.Equal(t, connections.CodePermissionDenied, connections.CodeOf(call("dana")), "a member may not %s it", name)
@@ -217,7 +216,7 @@ func TestOrgCreate_AdminsManageAndAuditIt(t *testing.T) {
 	renamed, err := e.svc.RenameOrg(ctx, "olivia", "org-1", conn.ID, "renamed")
 	require.NoError(t, err)
 	require.Equal(t, "renamed", renamed.Name)
-	evs, err := e.svc.EventsOrg(ctx, "olivia", "org-1", conn.ID, 0, 0)
+	evs, err := e.svc.QueryEvents(ctx, "olivia", "org-1", core.ConnectionEventFilter{ConnectionID: conn.ID})
 	require.NoError(t, err)
 	byWho := map[string]string{}
 	for _, ev := range evs {

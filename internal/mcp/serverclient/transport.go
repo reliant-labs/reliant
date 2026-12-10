@@ -42,6 +42,14 @@ func (t *authTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 		}
 	}
 	resp, err := t.base.RoundTrip(r)
+	if o, ok := t.auth.(interface {
+		Observe(*http.Response, error)
+	}); ok {
+		if resp != nil && resp.Request == nil {
+			resp.Request = r
+		}
+		o.Observe(resp, err)
+	}
 	if err != nil {
 		return nil, err
 	}

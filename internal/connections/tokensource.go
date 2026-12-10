@@ -88,8 +88,21 @@ func NewTokenSource(store tokenStore, v Sealer, providers *Registry, doer HTTPDo
 
 // Token returns the access token (or, for api_key and basic connections, the
 // stored credential) for a personal connection the user owns.
+//
+// It is the unaudited reader (a webhook receiver verifying a delivery, a git
+// token lookup), so it refuses a grants-mode connection, whose every use must
+// leave an audit row: those are read only through Resolver, which writes the
+// row first.
 func (s *TokenSource) Token(ctx context.Context, userID, connectionID string) (vault.Secret, error) {
-	tok, _, err := s.token(ctx, core.UserConnectionOwner(userID), connectionID)
+	owner := core.UserConnectionOwner(userID)
+	conn, err := s.activeConnection(ctx, owner, connectionID)
+	if err != nil {
+		return vault.Secret{}, err
+	}
+	if auditStrict(conn) {
+		return vault.Secret{}, newError(CodeFailedPrecondition, "connection %q is grant-gated: its secret is read only through an audited use", conn.Name)
+	}
+	tok, _, err := s.token(ctx, owner, connectionID)
 	return tok, err
 }
 

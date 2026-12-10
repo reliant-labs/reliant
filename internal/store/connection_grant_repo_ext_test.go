@@ -46,7 +46,7 @@ func liveGrantCount(t *testing.T, env *storetest.Env, connID string) int {
 
 func eventKinds(t *testing.T, env *storetest.Env, connID string) []string {
 	t.Helper()
-	evs, err := store.ListAllConnectionEvents(context.Background(), env.ORM, connID, 0, 0)
+	evs, err := store.QueryConnectionEvents(context.Background(), env.ORM, core.ConnectionEventFilter{ConnectionID: connID, Limit: 0})
 	require.NoError(t, err)
 	var kinds []string
 	for i := len(evs) - 1; i >= 0; i-- {
@@ -595,7 +595,7 @@ func TestConnectionEventAuditColumns(t *testing.T) {
 	require.NoError(t, err)
 	require.NotZero(t, id)
 
-	evs, err := store.ListAllConnectionEvents(ctx, env.ORM, conn.ID, 1, 0)
+	evs, err := store.QueryConnectionEvents(ctx, env.ORM, core.ConnectionEventFilter{ConnectionID: conn.ID, Limit: 1})
 	require.NoError(t, err)
 	require.Len(t, evs, 1)
 	ev := evs[0]
@@ -610,7 +610,7 @@ func TestConnectionEventAuditColumns(t *testing.T) {
 
 	require.NoError(t, store.UpdateConnectionEventStatus(ctx, env.ORM, id, 201))
 	require.NoError(t, store.UpdateConnectionEventStatus(ctx, env.ORM, id+1000, 500), "an unknown id is not an error")
-	evs, err = store.ListAllConnectionEvents(ctx, env.ORM, conn.ID, 1, 0)
+	evs, err = store.QueryConnectionEvents(ctx, env.ORM, core.ConnectionEventFilter{ConnectionID: conn.ID, Limit: 1})
 	require.NoError(t, err)
 	assert.Equal(t, 201, evs[0].HTTPStatus)
 	assert.Equal(t, "api.example.com", evs[0].Host, "only the status changed")
@@ -618,7 +618,7 @@ func TestConnectionEventAuditColumns(t *testing.T) {
 	// An event that carries none of the new fields reads back with none, and
 	// the older writer keeps working.
 	require.NoError(t, store.AppendConnectionEvent(ctx, env.ORM, core.ConnectionEvent{ConnectionID: conn.ID, UserID: "alice", Kind: core.ConnectionEventUsed, Actor: "worker"}))
-	evs, err = store.ListAllConnectionEvents(ctx, env.ORM, conn.ID, 1, 0)
+	evs, err = store.QueryConnectionEvents(ctx, env.ORM, core.ConnectionEventFilter{ConnectionID: conn.ID, Limit: 1})
 	require.NoError(t, err)
 	assert.Equal(t, core.ConnectionEvent{ID: evs[0].ID, ConnectionID: conn.ID, UserID: "alice", Kind: core.ConnectionEventUsed, Actor: "worker", At: evs[0].At}, evs[0])
 }
