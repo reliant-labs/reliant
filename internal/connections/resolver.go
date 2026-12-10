@@ -227,6 +227,11 @@ func (r *Resolved) Apply(req *http.Request) error {
 // AllowsURL reports whether a request to u may carry this credential: the
 // same rule Apply enforces, for a caller that must judge a URL before a
 // request exists (a redirect's Location, a pagination link). nil allows.
+//
+// It WRITES AUDIT ROWS: a refusal of a grants-mode connection is recorded as a
+// "denied" row (host_not_allowed). Call it only on a send path, for a hop the
+// client is about to follow, never as a yes/no check ("could this go there?"),
+// or the audit fills with refusals nobody tried to send.
 func (r *Resolved) AllowsURL(u *url.URL) error {
 	if u == nil {
 		return newError(CodeFailedPrecondition, "a %s credential is only sent over https", r.IntegrationID)
@@ -260,7 +265,7 @@ func (r *Resolved) allows(req *http.Request) error {
 		return nil
 	}
 	if req.Host != "" && !strings.EqualFold(req.Host, u.Host) {
-		return r.refuseHeader(req.Host, newError(CodeFailedPrecondition, "a %s credential is never sent with a Host header that differs from the URL's host", r.IntegrationID))
+		return r.refuseHeader(req.Host, newError(CodeFailedPrecondition, "a %s credential is never sent when the Host header does not match the URL", r.IntegrationID))
 	}
 	if len(r.hosts) > 0 && !r.hosts[strings.ToLower(u.Host)] && !r.hosts[strings.ToLower(u.Hostname())] {
 		e := newError(CodeFailedPrecondition, "a %s credential is never sent to %q: it is not one of the integration's hosts", r.IntegrationID, u.Host)
@@ -270,13 +275,24 @@ func (r *Resolved) allows(req *http.Request) error {
 	return nil
 }
 
-// refuseHeaderOf is the pinned refusal for a Host header that is not the URL's.
+// refuseHeaderOf is the pinned refusal for a URL on the list whose Host header
+// is not the URL's host (a different site, or the same name with a port). The
+// message says so and does not name a listed host as the refused one. Host,
+// which a denied audit row records, is the header's host name: where the
+// request would have been routed.
 func (r *Resolved) refuseHeaderOf(header string) error {
 	host := strings.ToLower(header)
 	if h, _, err := net.SplitHostPort(host); err == nil {
 		host = h
 	}
-	return r.refuseHost(strings.Trim(host, "[]"))
+	host = strings.Trim(host, "[]")
+	if len(host) > maxRefusedHostLen {
+		host = host[:maxRefusedHostLen]
+	}
+	return &HostRefusedError{ConnectionID: r.ConnectionID, Host: host, err: &Error{
+		Code: CodeFailedPrecondition, Reason: core.ConnectionReasonHostNotAllowed,
+		Message: fmt.Sprintf("connection %q may only be sent to %s: the Host header does not match the URL", r.name, strings.Join(r.pinned, ", ")),
+	}}
 }
 
 // refuseHeader is a host refusal for a Host header that names another site.
@@ -306,7 +322,8 @@ func (r *Resolved) auditRefusal(ctx context.Context, err error) {
 // refusal. Its message names hosts only, never a value.
 type HostRefusedError struct {
 	ConnectionID string
-	// Host is the URL's host name as requested (no port, userinfo or path).
+	// Host is the host name that was refused (no port, userinfo or path): the
+	// URL's, or, when the URL is listed and its Host header is not, the header's.
 	Host string
 	err  *Error
 }
@@ -823,6 +840,23 @@ func refuseGrantsMode(conn *core.Connection) error {
 		Code: CodeFailedPrecondition, Reason: core.ConnectionReasonNotGranted,
 		Message: fmt.Sprintf("connection %q is used only by workflows an admin has granted it to", conn.Name),
 	}
+}
+
+// refuseTest is the gate of Service.Test: a connection that is grants-mode, or
+// that carries allowed hosts, is not tested until the grant check exists
+// (P5b-REPLACE). Testing reads the secret before anything else, so this must not
+// depend on a manifest having no probe: the refusal comes first.
+func refuseTest(conn *core.Connection) error {
+	if err := refuseGrantsMode(conn); err != nil {
+		return err
+	}
+	if conn.AllowedHosts != nil {
+		return &Error{
+			Code: CodeFailedPrecondition, Reason: core.ConnectionReasonNotGranted,
+			Message: fmt.Sprintf("connection %q has allowed hosts and is used only where a step names it; it cannot be tested", conn.Name),
+		}
+	}
+	return nil
 }
 
 // gate is the resolver's grant gate. It is refuseGrantsMode unless a test in

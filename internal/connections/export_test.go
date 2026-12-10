@@ -37,6 +37,13 @@ func OpenGrantGateForAuditTests(r *Resolver) {
 	r.grantGate = func(*core.Connection) error { return nil }
 }
 
+// OpenTestGateForAuditTests lets s test a grants-mode connection, so a test of
+// what the audited connection test writes can run before the grant check
+// exists. The refusal itself is tested through the default gate.
+func OpenTestGateForAuditTests(s *Service) {
+	s.testGate = func(*core.Connection) error { return nil }
+}
+
 // ResetUnpinnedMeter makes the connections.unpinned_use counter be built again
 // from the current global meter provider, so a test can read it.
 func ResetUnpinnedMeter() {

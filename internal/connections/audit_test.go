@@ -419,6 +419,7 @@ func TestAudit_ConnectionTestIsAuditedAndFailsClosed(t *testing.T) {
 	e, st := newAuditEnv(t)
 	e.noHostList = true
 	svc := connections.NewService(st, e.vault, e.providers, connections.NewTokenSource(st, e.vault, e.providers, redirectingDoer{target: e.gh.srv}), nil, redirectingDoer{target: e.gh.srv})
+	connections.OpenTestGateForAuditTests(svc)
 	conn := e.apiKeyConnectionFor("github", "alice", "", core.ConnectionAccessGrants, "ghp_probe_canary")
 
 	st.failInserts.Store(true)
@@ -453,6 +454,7 @@ func TestAudit_ConnectionTestFailedSentInsertSendsNothing(t *testing.T) {
 
 	failing := &failOnKind{auditedStore: st, kind: core.ConnectionEventSent}
 	svc := connections.NewService(failing, e.vault, e.providers, connections.NewTokenSource(failing, e.vault, e.providers, redirectingDoer{target: e.gh.srv}), nil, redirectingDoer{target: e.gh.srv})
+	connections.OpenTestGateForAuditTests(svc)
 	_, err := svc.Test(context.Background(), "alice", conn.ID)
 	require.Error(t, err)
 	require.Equal(t, connections.CodeUnavailable, connections.CodeOf(err))

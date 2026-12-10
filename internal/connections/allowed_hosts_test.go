@@ -736,3 +736,70 @@ func TestPinnedDefaultRowIsNotAnImplicitConnection(t *testing.T) {
 	_, err = e.resolver.ForCall(context.Background(), serverCall(e.newRun("alice")), connections.Ref{ConnectionID: conn.ID})
 	require.NoError(t, err, "naming it still works")
 }
+
+// Testing a connection reads its secret first, so a grants-mode or host-pinned
+// connection is refused BEFORE anything is read, audited or sent, whatever its
+// integration's manifest says about a probe.
+func TestServiceTestRefusesAGrantsModeOrPinnedConnectionBeforeTheSecret(t *testing.T) {
+	e, st := newAuditEnv(t)
+	svc := connections.NewService(st, e.vault, e.providers, connections.NewTokenSource(st, e.vault, e.providers, redirectingDoer{target: e.gh.srv}), nil, redirectingDoer{target: e.gh.srv})
+	e.gh.mu.Lock()
+	e.gh.probeAuth = "untouched"
+	e.gh.mu.Unlock()
+
+	grants := e.apiKeyConnection("alice", "", core.ConnectionAccessGrants, "key-canary-test-1")
+	// A pinned row that is in owner mode (a hand fix-forward) is still held.
+	pinnedOwner := e.apiKeyConnection("alice", "", core.ConnectionAccessGrants, "key-canary-test-2")
+	_, err := e.raw.Exec(`UPDATE connections SET access_mode = 'owner' WHERE id = $1`, pinnedOwner.ID)
+	require.NoError(t, err)
+
+	for name, conn := range map[string]*core.Connection{"grants mode": grants, "pinned, owner mode": pinnedOwner} {
+		before := len(e.eventsOf(conn.ID))
+		st.secretReads.Store(0)
+		res, err := svc.Test(context.Background(), "alice", conn.ID)
+		require.Error(t, err, name)
+		assert.Nil(t, res, name)
+		assert.Equal(t, connections.CodeFailedPrecondition, connections.CodeOf(err), name)
+		var ce *connections.Error
+		require.ErrorAs(t, err, &ce, name)
+		assert.Equal(t, "not_granted", ce.Reason, name)
+		assert.Zero(t, st.secretReads.Load(), "%s: the secret was not read", name)
+		assert.Equal(t, before, len(e.eventsOf(conn.ID)), "%s: no used or sent row was written", name)
+		assert.NotContains(t, err.Error(), "key-canary-test", name)
+	}
+	e.gh.mu.Lock()
+	assert.Equal(t, "untouched", e.gh.probeAuth, "nothing was sent")
+	e.gh.mu.Unlock()
+
+	// An ordinary owner-mode connection is tested as before.
+	owner := e.apiKeyConnectionFor("github", "alice", "", core.ConnectionAccessOwner, "ghp_owner_canary")
+	res, err := svc.Test(context.Background(), "alice", owner.ID)
+	require.NoError(t, err)
+	assert.True(t, res.OK)
+}
+
+// The Host header refusal says what is wrong with the request: the header, not a
+// listed host. The same text holds for "api.example.com:443", whose name is
+// listed.
+func TestHostHeaderRefusalNamesTheHeaderNotAListedHost(t *testing.T) {
+	e, _ := newAuditEnv(t)
+	conn := e.apiKeyConnection("alice", "", core.ConnectionAccessGrants, "key-canary-hdr")
+	got, err := e.forCall(e.newRun("alice"), connections.Ref{ConnectionID: conn.ID})
+	require.NoError(t, err)
+
+	for _, header := range []string{"api.example.com:443", "api.example.com:8443", "evil.example.net", "API.EXAMPLE.COM:443"} {
+		req := mustReq(t, "https://api.example.com/x")
+		req.Host = header
+		err := got.Apply(req)
+		var refused *connections.HostRefusedError
+		require.ErrorAs(t, err, &refused, header)
+		assert.Contains(t, err.Error(), "the Host header does not match the URL", header)
+		assert.NotContains(t, err.Error(), "refused api.example.com", "%s: the listed host is not the one refused", header)
+		assert.Empty(t, req.Header.Get("Authorization"), header)
+	}
+	// With the port the header names, it is the header's host in the audit row.
+	denied := e.rowsOfKind(conn.ID, core.ConnectionEventDenied)
+	require.Len(t, denied, 4)
+	assert.Equal(t, "api.example.com", denied[0].Host)
+	assert.Equal(t, "evil.example.net", denied[2].Host)
+}

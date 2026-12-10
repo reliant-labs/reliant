@@ -61,6 +61,9 @@ type Service struct {
 	// orgConnections lets an org's owners and admins create and reconnect
 	// org-owned connections (WithOrgConnections, org.go).
 	orgConnections bool
+	// testGate decides whether Test may read a connection's secret at all.
+	// Nil is refuseTest. Only tests in this package set it.
+	testGate func(*core.Connection) error
 }
 
 // NewService wires the service.
@@ -416,6 +419,15 @@ func (s *Service) test(ctx context.Context, userID string, owner core.Connection
 	conn, err := s.store.GetOwnedConnection(ctx, owner, id)
 	if err != nil {
 		return nil, mapStoreErr(err)
+	}
+	// First, before the audit and before the secret is read: a grants-mode or
+	// host-pinned connection is not tested until the grant check exists.
+	gate := refuseTest
+	if s.testGate != nil {
+		gate = s.testGate
+	}
+	if err := gate(conn); err != nil {
+		return nil, err
 	}
 	if err := auditPreflight(conn); err != nil {
 		return nil, err
