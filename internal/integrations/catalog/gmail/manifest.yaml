@@ -24,6 +24,8 @@
 #                                 messages.send; only drafts.create is used)
 #   gmail.readonly   RESTRICTED   messages.list/get, threads.get, history.list,
 #                                 labels.list, settings.sendAs.list
+#   gmail.modify     RESTRICTED   the Gmail MCP server's label, trash and spam
+#                                 tools (see the mcp block)
 # Reading is unavoidably restricted: beyond 100 test users it needs Google's
 # verification plus a CASA security assessment (an operator step; see
 # research/INTEGRATIONS_V1_PROVIDERS.md §3). gmail.readonly already makes the
@@ -64,6 +66,8 @@ keywords: [email, mail, google, inbox, send, draft, messages]
 
 connection:
   base_url: https://gmail.googleapis.com/gmail/v1/users/me
+  # The Gmail MCP server's host: the connection's token is sent there too.
+  allowed_hosts: [gmailmcp.googleapis.com]
   default_headers:
     Accept: application/json
   auth:
@@ -75,6 +79,7 @@ connection:
           - https://www.googleapis.com/auth/gmail.send
           - https://www.googleapis.com/auth/gmail.compose
           - https://www.googleapis.com/auth/gmail.readonly
+          - https://www.googleapis.com/auth/gmail.modify
         authorize_params:
           access_type: offline
           prompt: consent
@@ -91,6 +96,57 @@ connection:
     # The mailbox's own address: what a message from its owner carries as
     # trigger.sender.id.
     sender_id: response.emailAddress
+
+# Agents' Gmail tools are Google's hosted Gmail MCP server's
+# (gmail__send_message, gmail__search_threads, …): every tool of
+# mcp_tools.yaml, the checked-in snapshot of its tools/list, but three, run on
+# the server by the go:mcp executor as this connection. They are agent tools
+# only; a workflow action node uses the REST actions below, which also serve
+# the trigger and GTM. Those actions' tools are deprecated (tool.deprecated):
+# a workflow that names one exactly still gets it, and nothing hands it out
+# by tag, glob or load_tool any more, so an agent sees one Gmail tool set.
+#
+# Left out:
+#   create_filter                 needs gmail.settings.basic, which nothing
+#                                 else asks for; filters stay out of reach
+#                                 rather than widening consent for them.
+#   apply_sensitive_*_label       Google's own descriptions say to prefer
+#                                 trash_* and mark_*_spam, which are exposed.
+#
+# Attachments by reference: the tools that send or draft mail take each
+# attachment's chat attachment_id where Google takes the base64 content, and
+# the executor reads the bytes server-side (params.from_attachment), so file
+# contents never pass through the model. Reading is attachment.get below:
+# Google's server has no tool that downloads an attachment.
+#
+# Scopes: Google's server needs gmail.readonly, gmail.compose and
+# gmail.modify. A connection made before gmail.modify was requested lacks
+# it; Google refuses the tools that need it with 403 insufficient scope,
+# which go:mcp reports as "Reconnect Gmail and allow access", and the user
+# reconnects once (the gmail.compose precedent above). The REST actions keep
+# working on such a connection meanwhile.
+#
+# Refresh the snapshot with `task integrations:mcp-snapshot ID=gmail` (tools/list
+# is served anonymously); a refresh is a reviewed PR.
+mcp:
+  url: https://gmailmcp.googleapis.com/mcp/v1
+  elicitation: form
+  include: ["*"]
+  exclude: [create_filter, apply_sensitive_message_label, apply_sensitive_thread_label]
+  snapshot: { $ref: mcp_tools.yaml }
+  tools:
+    send_message:
+      params: &attachment_params
+        attachments[].content:
+          from_attachment: { param: attachment_id, filename: filename, mime_type: mimeType }
+    create_draft:
+      params: *attachment_params
+    update_draft:
+      params: *attachment_params
+    reply:
+      params: *attachment_params
+    forward:
+      params: *attachment_params
 
 actions:
   - id: message.send
@@ -114,6 +170,7 @@ actions:
     executor: go:gmail.message_send
     tool:
       expose: true
+      deprecated: "Use gmail__send_message (gmail__reply to answer a message); name this tool only to send as an alias."
     params:
       type: object
       additionalProperties: false
@@ -223,6 +280,7 @@ actions:
     executor: go:gmail.draft_create
     tool:
       expose: true
+      deprecated: "Use gmail__create_draft."
     params:
       type: object
       additionalProperties: false
@@ -275,6 +333,7 @@ actions:
     mutates: false
     tool:
       expose: true
+      deprecated: "Use gmail__search_threads."
     params:
       type: object
       additionalProperties: false
@@ -384,6 +443,7 @@ actions:
     executor: go:gmail.message_get
     tool:
       expose: true
+      deprecated: "Use gmail__get_message."
     params:
       type: object
       additionalProperties: false
@@ -466,6 +526,7 @@ actions:
     executor: go:gmail.thread_get
     tool:
       expose: true
+      deprecated: "Use gmail__get_thread."
     params:
       type: object
       additionalProperties: false
@@ -544,6 +605,7 @@ actions:
     mutates: false
     tool:
       expose: true
+      deprecated: "Use gmail__list_labels."
     params:
       type: object
       additionalProperties: false
@@ -584,6 +646,7 @@ actions:
     mutates: false
     tool:
       expose: true
+      deprecated: "Gmail MCP sends from the primary address only; name gmail__sendas_list with gmail__message_send to send as an alias."
     params:
       type: object
       additionalProperties: false
