@@ -59,7 +59,11 @@ func (s *Service) GrantWorkflow(ctx context.Context, a Access, connectionID stri
 	if err := s.gateProjectHint(ctx, a, conn, p); err != nil {
 		return nil, err
 	}
-	cl, err := s.closureOf(ctx, p, s.contextFor(ctx, p, "", a.ProjectHint))
+	rc, err := s.contextFor(ctx, p, "", a.ProjectHint)
+	if err != nil {
+		return nil, err
+	}
+	cl, err := s.closureOf(ctx, p, rc)
 	if err != nil {
 		return nil, wrapRead(err)
 	}
@@ -170,7 +174,7 @@ func noDigest(reason string) error {
 	case "closure_too_large":
 		msg += "it runs too many workflows, or nests them too deep, to review"
 	case "unfrozen_catalog":
-		msg += "the workflows it runs are not frozen for a run (it has no project catalog)"
+		msg += "the workflows it runs are only fixed for a run inside a project: preview or request it with the project it runs in"
 	case "builtin_refs_user_workflow":
 		msg += "a builtin workflow it runs runs one of yours"
 	case "presets_unreadable":

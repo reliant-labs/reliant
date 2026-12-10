@@ -45,6 +45,9 @@ const (
 	// ReasonDigestUnavailable: the workflow has no digest, so it cannot be
 	// granted (it runs workflows chosen at run time, for one).
 	ReasonDigestUnavailable = "connection_grant_digest_unavailable"
+	// ReasonReviewRequired: an approval names no reviewed digest. A request is
+	// approved only against the version the administrator was shown.
+	ReasonReviewRequired = "connection_grant_review_required"
 )
 
 // Store reads and writes, each declared by the one thing this package asks.
@@ -61,6 +64,7 @@ type GrantStore interface {
 	CreateGrant(ctx context.Context, g *core.ConnectionGrant) error
 	ListGrants(ctx context.Context, connectionID string, includeRevoked bool) ([]core.ConnectionGrant, error)
 	MatchGrant(ctx context.Context, connectionID string, p core.GrantPrincipal) (*core.ConnectionGrant, error)
+	HasLiveWorkflowGrant(ctx context.Context, connectionID string, p core.GrantPrincipal) (bool, error)
 	RevokeGrant(ctx context.Context, connectionID, grantID, revokedBy string) (*core.ConnectionGrant, error)
 	SupersedeGrant(ctx context.Context, g *core.ConnectionGrant) (*core.ConnectionGrant, error)
 }
@@ -70,6 +74,8 @@ type GrantStore interface {
 type RequestStore interface {
 	UpsertGrantRequest(ctx context.Context, r *core.ConnectionGrantRequest) (*core.ConnectionGrantRequest, bool, error)
 	GrantRequestConnectionID(ctx context.Context, id string) (string, error)
+	LockPendingGrantRequest(ctx context.Context, connectionID, id string) (bool, error)
+	HasPendingGrantRequestBy(ctx context.Context, connectionID string, p core.GrantPrincipal, requestedBy string) (bool, error)
 	GetGrantRequest(ctx context.Context, connectionID, id string) (*core.ConnectionGrantRequest, error)
 	ListGrantRequests(ctx context.Context, f core.GrantRequestFilter) ([]core.ConnectionGrantRequest, error)
 	DecideGrantRequest(ctx context.Context, connectionID, id, status, decidedBy string) (*core.ConnectionGrantRequest, error)
@@ -92,9 +98,10 @@ type Runs interface {
 	LoadWorkflow(ctx context.Context, id string) (*core.Workflow, error)
 }
 
-// Chats reads a chat's own row. store.ChatExtStore satisfies it.
+// Chats reads a chat as a run sees it (its origin and launch included).
+// store.ChatsWithActivityExtStore satisfies it.
 type Chats interface {
-	GetChatRow(ctx context.Context, id string) (*core.ChatRow, error)
+	GetChat(ctx context.Context, id string) (*core.Chat, error)
 }
 
 // Pinner pins the project's workflow catalog as a run starting now would.

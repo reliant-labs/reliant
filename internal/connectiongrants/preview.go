@@ -4,6 +4,7 @@ package connectiongrants
 
 import (
 	"context"
+	"errors"
 	"net/url"
 	"sort"
 	"strings"
@@ -32,6 +33,10 @@ type Reference struct {
 	// Line is the 1-based line of the step in ITS OWN definition's yaml; 0
 	// when unknown.
 	Line int
+	// MayName is true for a step whose connection is an expression that could
+	// not be resolved from the workflow's input defaults: it may name this
+	// connection at run time, which no review of its text can rule out.
+	MayName bool
 }
 
 // Preview is what an administrator reviews before granting a workflow.
@@ -46,7 +51,12 @@ type Preview struct {
 // (gateRoot), and a child workflow only when it belongs with the connection
 // (gateChildren): an administrator never learns of, or reads, a definition
 // that no grant of this connection could cover.
-func (s *Service) PreviewWorkflow(ctx context.Context, a Access, connectionID string, p core.GrantPrincipal) (*core.Connection, *Preview, error) {
+//
+// requestID, when set, previews the workflow as that request of the
+// connection was made: in its own context, so the digest shown is the one an
+// approval of it recomputes. The workflow is the request's, and p must name
+// it.
+func (s *Service) PreviewWorkflow(ctx context.Context, a Access, connectionID string, p core.GrantPrincipal, requestID string) (*core.Connection, *Preview, error) {
 	conn, err := s.administered(ctx, a.Caller, connectionID, a.OrgHint, true)
 	if err != nil {
 		return nil, nil, err
@@ -55,10 +65,31 @@ func (s *Service) PreviewWorkflow(ctx context.Context, a Access, connectionID st
 	if err := s.gateRoot(ctx, a.Caller, conn, p); err != nil {
 		return nil, nil, err
 	}
-	if err := s.gateProjectHint(ctx, a, conn, p); err != nil {
-		return nil, nil, err
+	var rc core.GrantRequestContext
+	if requestID != "" {
+		req, err := s.deps.Requests.GetGrantRequest(ctx, conn.ID, requestID)
+		if err != nil {
+			if errors.Is(err, core.ErrGrantRequestNotFound) {
+				return nil, nil, requestNotFound()
+			}
+			return nil, nil, err
+		}
+		if identityOf(req.Workflow) != identityOf(p) {
+			return nil, nil, requestNotFound()
+		}
+		if rc, err = s.requestContext(ctx, req); err != nil {
+			return nil, nil, err
+		}
+	} else {
+		if err := s.gateProjectHint(ctx, a, conn, p); err != nil {
+			return nil, nil, err
+		}
+		var err error
+		if rc, err = s.contextFor(ctx, p, "", a.ProjectHint); err != nil {
+			return nil, nil, err
+		}
 	}
-	cl, err := s.closureOf(ctx, p, s.contextFor(ctx, p, "", a.ProjectHint))
+	cl, err := s.closureOf(ctx, p, rc)
 	if err != nil {
 		return nil, nil, wrapRead(err)
 	}
@@ -91,11 +122,17 @@ func referencesTo(d Definition, connectionID string) []Reference {
 	lines := nodeLines(d.YAML)
 	inputs := inputDefaults(wf)
 	eval := runtime.NewCELContextBuilder().WithWorkflow("", "").WithInputs(inputs)
+	// unresolved is set when an expression of the step being looked at could
+	// not be evaluated over the input defaults.
+	unresolved := false
 	evalString := func(raw string) (any, bool) {
 		if !strings.Contains(raw, "{{") {
 			return raw, true
 		}
 		v, err := eval.EvalString(raw)
+		if err != nil {
+			unresolved = true
+		}
 		return v, err == nil
 	}
 	isID := func(v any) bool {
@@ -134,25 +171,34 @@ func referencesTo(d Definition, connectionID string) []Reference {
 	closuredigest.WalkNodes(wf, func(path string, node *reliantv1.Node) {
 		var kind string
 		var hosts []string
+		unresolved = false
 		switch {
 		case node.GetAction() != nil:
 			a := node.GetAction()
-			if !celNames(a.GetConnection(), resolve) {
+			names := celNames(a.GetConnection(), resolve)
+			if !names && !unresolved {
 				return
 			}
 			kind = "action"
 			hosts = actionHosts(a)
+			if names {
+				unresolved = false
+			}
 		case node.GetCallLlm() != nil:
 			conns := node.GetCallLlm().GetConnections()
-			if !callLLMNames(conns, wholeMap, resolveValue) {
+			names := callLLMNames(conns, wholeMap, resolveValue)
+			if !names && !unresolved {
 				return
 			}
 			kind = "call_llm"
+			if names {
+				unresolved = false
+			}
 		default:
 			return
 		}
 		out = append(out, Reference{
-			WorkflowRef: d.Ref, NodeID: path, NodeKind: kind, URLHosts: hosts, Line: lines[path],
+			WorkflowRef: d.Ref, NodeID: path, NodeKind: kind, URLHosts: hosts, Line: lines[path], MayName: unresolved,
 		})
 	})
 	sort.SliceStable(out, func(i, j int) bool { return out[i].Line < out[j].Line })

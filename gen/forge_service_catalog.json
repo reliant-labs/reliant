@@ -13854,7 +13854,7 @@
               "TargetKind": "connection_grant_request",
               "Writer": "INTERCEPTOR"
             },
-            "Description": "DecideConnectionGrantRequest approves or denies a pending request.\nApproving re-computes the workflow's digest and refuses when the\nworkflow changed since it was requested. Only a person who administers\nthe connection may; an agent credential is refused.\n\nRefusals carry an error reason: connection_grant_request_stale (the\nworkflow changed since the request; the request is marked STALE and the\nnext run files a new one), connection_grant_reviewed_digest_mismatch\n(reviewed_digest is not the request's digest, or not the workflow's\ncurrent one) and connection_grant_digest_unavailable."
+            "Description": "DecideConnectionGrantRequest approves or denies a pending request.\nApproving re-computes the workflow's digest and refuses when the\nworkflow changed since it was requested. Only a person who administers\nthe connection may; an agent credential is refused.\n\nRefusals carry an error reason: connection_grant_request_stale (the\nworkflow changed since the request; the request is marked STALE and the\nnext run files a new one), connection_grant_reviewed_digest_mismatch\n(reviewed_digest is not the request's digest, or not the workflow's\ncurrent one), connection_grant_digest_unavailable and\nconnection_grant_review_required (an approval names no reviewed digest)."
           },
           {
             "Name": "PreviewWorkflowDigest",
@@ -14223,6 +14223,11 @@
               "Name": "owner_org_id",
               "ProtoType": "string",
               "IsOptional": true
+            },
+            {
+              "Name": "request_id",
+              "ProtoType": "string",
+              "IsOptional": true
             }
           ],
           "PreviewWorkflowDigestResponse": [
@@ -14257,6 +14262,17 @@
               "ProtoType": "[]message",
               "IsOptional": false,
               "MessageType": "reliant.v1.WorkflowDefinition"
+            },
+            {
+              "Name": "presets",
+              "ProtoType": "[]message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.PresetDigestEntry"
+            },
+            {
+              "Name": "presets_covered",
+              "ProtoType": "bool",
+              "IsOptional": false
             }
           ],
           "RenameConnectionRequest": [
@@ -15137,6 +15153,16 @@
               "repeated": true
             }
           ],
+          "reliant.v1.PresetDigestEntry": [
+            {
+              "name": "name",
+              "kind": "string"
+            },
+            {
+              "name": "content_hash",
+              "kind": "string"
+            }
+          ],
           "reliant.v1.PreviewWorkflowDigestRequest": [
             {
               "name": "connection_id",
@@ -15155,6 +15181,11 @@
             },
             {
               "name": "owner_org_id",
+              "kind": "string",
+              "optional": true
+            },
+            {
+              "name": "request_id",
               "kind": "string",
               "optional": true
             }
@@ -15187,6 +15218,16 @@
               "kind": "message",
               "type_name": "reliant.v1.WorkflowDefinition",
               "repeated": true
+            },
+            {
+              "name": "presets",
+              "kind": "message",
+              "type_name": "reliant.v1.PresetDigestEntry",
+              "repeated": true
+            },
+            {
+              "name": "presets_covered",
+              "kind": "bool"
             }
           ],
           "reliant.v1.RenameConnectionRequest": [
@@ -15406,6 +15447,10 @@
             {
               "name": "line",
               "kind": "int32"
+            },
+            {
+              "name": "may_name",
+              "kind": "bool"
             }
           ],
           "reliant.v1.WorkflowDefinition": [
@@ -15486,6 +15531,7 @@
           "reliant.v1.ListConnectionsResponse": "reliant/v1/connection.proto",
           "reliant.v1.ListIntegrationsRequest": "reliant/v1/connection.proto",
           "reliant.v1.ListIntegrationsResponse": "reliant/v1/connection.proto",
+          "reliant.v1.PresetDigestEntry": "reliant/v1/connection.proto",
           "reliant.v1.PreviewWorkflowDigestRequest": "reliant/v1/connection.proto",
           "reliant.v1.PreviewWorkflowDigestResponse": "reliant/v1/connection.proto",
           "reliant.v1.RenameConnectionRequest": "reliant/v1/connection.proto",

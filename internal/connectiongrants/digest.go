@@ -9,21 +9,13 @@ import (
 
 	"github.com/reliant-labs/forge/pkg/svcerr"
 
+	cfg "github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/workflow/closuredigest"
 	"github.com/reliant-labs/reliant/internal/workflow/workflowref"
 	"github.com/reliant-labs/reliant/internal/workflow/workflowsource"
 )
-
-// runContext is what a workflow's closure resolves against: whose account
-// workflows, in which project, on which machine's catalog. A run decides it
-// (its chat); a grant made with no run names at most a project.
-type runContext struct {
-	userID    string
-	projectID string
-	daemonID  string
-}
 
 // Definition is one workflow definition of a digest's closure, as authored.
 type Definition struct {
@@ -52,51 +44,84 @@ type Closure struct {
 	// ProjectID the project whose catalog it was pinned to.
 	OwnerID   string
 	ProjectID string
+	// PresetsCovered is whether the digest includes the project's presets
+	// (the closure has a place a preset is chosen), and Presets the ones it
+	// covered: each by name and the hash of its definition.
+	PresetsCovered bool
+	Presets        []Preset
+}
+
+// Preset is one project preset a digest covers.
+type Preset struct {
+	Name        string
+	ContentHash string
 }
 
 // Root is the workflow itself.
 func (c *Closure) Root() *Definition { return &c.Defs[0] }
 
-func (s *Service) runContextOf(ctx context.Context, runID string) (runContext, bool) {
+// runContextOf is the context a run resolves its workflows in: its chat's,
+// by the rules a run's own workflow load uses (workflowsource.ChatOptions).
+// found is false when there is no such run or chat; any other failure to read
+// is an error, never a default.
+func (s *Service) runContextOf(ctx context.Context, runID string) (rc core.GrantRequestContext, found bool, err error) {
 	if runID == "" {
-		return runContext{}, false
+		return rc, false, nil
 	}
 	run, err := s.deps.Runs.LoadWorkflow(ctx, runID)
-	if err != nil || run == nil {
-		return runContext{}, false
+	switch {
+	case err != nil && svcerr.IsNotFound(err), err == nil && run == nil:
+		return rc, false, nil
+	case err != nil:
+		return rc, false, err
 	}
-	chat, err := s.deps.Chats.GetChatRow(ctx, run.ChatID)
-	if err != nil || chat == nil {
-		return runContext{}, false
+	chat, err := s.deps.Chats.GetChat(ctx, run.ChatID)
+	switch {
+	case err != nil && (errors.Is(err, core.ErrChatNotFound) || svcerr.IsNotFound(err)), err == nil && chat == nil:
+		return rc, false, nil
+	case err != nil:
+		return rc, false, err
 	}
-	rc := runContext{userID: chat.UserID, projectID: chat.ProjectID}
-	if !chat.NoMachine && chat.ActiveDaemonID != nil {
-		rc.daemonID = *chat.ActiveDaemonID
-	}
-	return rc, true
+	return contextOfChat(chat), true, nil
+}
+
+func contextOfChat(chat *core.Chat) core.GrantRequestContext {
+	o := workflowsource.ChatOptions(chat)
+	return core.GrantRequestContext{UserID: o.UserID, ProjectID: o.ProjectID, DaemonID: o.DaemonID, ProjectFirst: o.ProjectFirst, DraftRoot: o.DraftRoot}
 }
 
 // contextFor is the context a digest of p is computed in: the run's, when a
-// run is named and found; else the project p names (a project workflow's
-// own, or an account workflow's optional hint) and no one's account
-// workflows but the workflow owner's.
-func (s *Service) contextFor(ctx context.Context, p core.GrantPrincipal, runID, projectHint string) runContext {
-	if rc, ok := s.runContextOf(ctx, runID); ok {
-		return rc
+// run is named and found; else the project p names (a project workflow's own,
+// or an account workflow's optional hint); a project workflow's children
+// resolve project-first. An unreadable run is an error: it is never silently
+// replaced by this default.
+func (s *Service) contextFor(ctx context.Context, p core.GrantPrincipal, runID, projectHint string) (core.GrantRequestContext, error) {
+	rc, found, err := s.runContextOf(ctx, runID)
+	if err != nil {
+		return rc, wrapRead(err)
 	}
-	rc := runContext{projectID: projectHint}
+	if found {
+		return rc, nil
+	}
+	rc = core.GrantRequestContext{ProjectID: projectHint}
 	if p.Source == core.WorkflowSourceProject {
-		rc.projectID = p.ProjectID
+		rc.ProjectID, rc.ProjectFirst = p.ProjectID, true
 	}
-	return rc
+	return rc, nil
 }
 
 // closureOf computes p's closure digest by the rules a run's root load uses:
-// workflowsource.Resolve for every ref, over the catalog a run starting now
-// would pin, through closuredigest.StoreSource's frozen-only rules. The
-// digest is "" with a reason when it cannot be computed; err is a failure to
-// READ and says nothing of the closure.
-func (s *Service) closureOf(ctx context.Context, p core.GrantPrincipal, rc runContext) (*Closure, error) {
+// workflowsource.Resolve for every ref, in rc (whose workflows, which
+// project, which machine, which precedence), over the catalog a run starting
+// now with that scope would pin, through closuredigest.StoreSource's
+// frozen-only rules. The catalog is pinned afresh each time, never reused
+// from the run that filed a request: the digest is of what a run would load
+// now, which is what makes a changed workflow stale. A project's workflows are
+// the machine's own catalog when rc names a machine, else the union of
+// every machine's (workflowsource.Options.DaemonID). The digest is "" with a
+// reason when it cannot be computed; err is a failure to READ and says
+// nothing of the closure.
+func (s *Service) closureOf(ctx context.Context, p core.GrantPrincipal, rc core.GrantRequestContext) (*Closure, error) {
 	// The principal asked about has no digest yet (that is what is computed):
 	// judge the rest of it.
 	probe := p
@@ -104,7 +129,7 @@ func (s *Service) closureOf(ctx context.Context, p core.GrantPrincipal, rc runCo
 	if err := probe.Validate(); err != nil {
 		return nil, svcerr.InvalidArgument(err.Error())
 	}
-	opts := workflowsource.Options{UserID: rc.userID, ProjectID: rc.projectID, DaemonID: rc.daemonID}
+	opts := workflowsource.Options{UserID: rc.UserID, ProjectID: rc.ProjectID, DaemonID: rc.DaemonID, ProjectFirst: rc.ProjectFirst, DraftRoot: rc.DraftRoot}
 	var ref string
 	var draft *core.WorkflowDraft
 	switch p.Source {
@@ -123,17 +148,18 @@ func (s *Service) closureOf(ctx context.Context, p core.GrantPrincipal, rc runCo
 		ref = d.Slug
 	case core.WorkflowSourceProject:
 		var err error
-		ref, err = s.projectRef(ctx, p, rc.projectID)
+		ref, err = s.projectRef(ctx, p)
 		if err != nil {
 			return nil, err
 		}
 		opts.ProjectID = p.ProjectID
-		opts.ProjectFirst = true
 	default:
 		return nil, svcerr.InvalidArgument("a workflow is an account or a project workflow")
 	}
 	if opts.ProjectID != "" {
-		pin, err := s.deps.Pins.PinProjectCatalog(ctx, db.CatalogPinScope{ProjectID: opts.ProjectID, DaemonID: opts.DaemonID, UserID: opts.UserID})
+		pin, err := s.deps.Pins.PinProjectCatalog(ctx, db.CatalogPinScope{
+			ProjectID: opts.ProjectID, DaemonID: opts.DaemonID, UserID: opts.UserID, DraftRoot: workflowref.ProjectSlug(opts.DraftRoot),
+		})
 		if err != nil {
 			return nil, err
 		}
@@ -173,11 +199,24 @@ func (s *Service) closureOf(ctx context.Context, p core.GrantPrincipal, rc runCo
 		}
 		return r, err
 	}
+	if presets := inner.Presets; presets != nil {
+		inner.Presets = func(ctx context.Context) ([]cfg.StoredPreset, error) {
+			out.PresetsCovered = true
+			list, err := presets(ctx)
+			for _, p := range list {
+				out.Presets = append(out.Presets, Preset{Name: p.QualifiedName(), ContentHash: cfg.DefinitionHash([]byte(p.YAMLContent))})
+			}
+			return list, err
+		}
+	}
 	digest, reason, err := closuredigest.Compute(ctx, root, inner)
 	if err != nil {
 		return nil, err
 	}
 	out.Digest, out.Reason = digest, reason
+	if digest == "" {
+		out.PresetsCovered, out.Presets = false, nil
+	}
 	return out, nil
 }
 
@@ -191,7 +230,7 @@ func definitionOf(r *workflowref.Resolved, draft *core.WorkflowDraft) Definition
 
 // projectRef is the ref that addresses the project workflow p names, found by
 // its file in the project's synced catalog.
-func (s *Service) projectRef(ctx context.Context, p core.GrantPrincipal, projectID string) (string, error) {
+func (s *Service) projectRef(ctx context.Context, p core.GrantPrincipal) (string, error) {
 	index, err := workflowsource.ProjectIndex(ctx, s.deps.Source, p.ProjectID)
 	if err != nil {
 		return "", err
@@ -208,7 +247,6 @@ func (s *Service) projectRef(ctx context.Context, p core.GrantPrincipal, project
 	if entry == nil || entry.Problem != nil || entry.Address == "" {
 		return "", svcerr.NotFound("workflow")
 	}
-	_ = projectID
 	return workflowref.ProjectScheme + entry.Address, nil
 }
 

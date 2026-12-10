@@ -25,7 +25,11 @@ func WithMembership(ctx context.Context, m authz.Membership) context.Context {
 
 // DigestForTest is p's closure digest as the server computes it now.
 func (s *Service) DigestForTest(ctx context.Context, p core.GrantPrincipal) (string, error) {
-	cl, err := s.closureOf(ctx, p, s.contextFor(ctx, p, "", ""))
+	rc, err := s.contextFor(ctx, p, "", "")
+	if err != nil {
+		return "", err
+	}
+	cl, err := s.closureOf(ctx, p, rc)
 	if err != nil {
 		return "", err
 	}
@@ -34,9 +38,27 @@ func (s *Service) DigestForTest(ctx context.Context, p core.GrantPrincipal) (str
 
 // ReasonForTest is why p has no digest.
 func (s *Service) ReasonForTest(ctx context.Context, p core.GrantPrincipal) string {
-	cl, err := s.closureOf(ctx, p, s.contextFor(ctx, p, "", ""))
+	rc, err := s.contextFor(ctx, p, "", "")
+	if err != nil {
+		return "error: " + err.Error()
+	}
+	cl, err := s.closureOf(ctx, p, rc)
 	if err != nil {
 		return "error: " + err.Error()
 	}
 	return cl.Reason
+}
+
+// DigestInRunForTest is p's closure digest as the server computes it in the
+// context of runID's chat.
+func (s *Service) DigestInRunForTest(ctx context.Context, p core.GrantPrincipal, runID string) (string, error) {
+	rc, err := s.contextFor(ctx, p, runID, "")
+	if err != nil {
+		return "", err
+	}
+	cl, err := s.closureOf(ctx, p, rc)
+	if err != nil {
+		return "", err
+	}
+	return cl.Digest, nil
 }

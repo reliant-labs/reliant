@@ -41,13 +41,13 @@ func (s *Service) File(ctx context.Context, connectionID string, principal core.
 	if chat == nil {
 		return nil, svcerr.FailedPrecondition("an access request needs the run's chat to name who asked")
 	}
-	req, created, err := s.deps.Requests.UpsertGrantRequest(ctx, &core.ConnectionGrantRequest{
-		ConnectionID: conn.ID, Workflow: principal, RequestedBy: chat.UserID, RunID: runID,
+	req, _, err := s.deps.Requests.UpsertGrantRequest(ctx, &core.ConnectionGrantRequest{
+		ConnectionID: conn.ID, Workflow: principal, RequestedBy: chat.UserID, RunID: runID, Context: contextOfChat(chat),
 	})
 	if err != nil {
 		return nil, err
 	}
-	if err := s.raiseCard(ctx, conn, req, chat, runID, created); err != nil {
+	if err := s.raiseCard(ctx, conn, req, chat, runID); err != nil {
 		// The request stands, and an administrator finds it under
 		// Settings → Integrations → the connection → Requests: a card that
 		// could not be raised must not fail the run's refusal.
@@ -58,7 +58,7 @@ func (s *Service) File(ctx context.Context, connectionID string, principal core.
 
 // chatOf is the chat a request is made from: the run's, when one is named,
 // else chatID. A run and a chat that disagree name no chat.
-func (s *Service) chatOf(ctx context.Context, runID, chatID string) (*core.ChatRow, error) {
+func (s *Service) chatOf(ctx context.Context, runID, chatID string) (*core.Chat, error) {
 	if runID != "" {
 		run, err := s.deps.Runs.LoadWorkflow(ctx, runID)
 		if err != nil || run == nil {
@@ -75,7 +75,7 @@ func (s *Service) chatOf(ctx context.Context, runID, chatID string) (*core.ChatR
 	if chatID == "" {
 		return nil, nil
 	}
-	chat, err := s.deps.Chats.GetChatRow(ctx, chatID)
+	chat, err := s.deps.Chats.GetChat(ctx, chatID)
 	if err != nil {
 		if svcerr.IsNotFound(err) || errors.Is(err, core.ErrChatNotFound) {
 			return nil, nil
@@ -104,7 +104,7 @@ func (s *Service) RequestAccess(ctx context.Context, a Access, connectionID stri
 	if err := s.readableByCaller(ctx, a.Caller, conn, p); err != nil {
 		return nil, err
 	}
-	var chat *core.ChatRow
+	var chat *core.Chat
 	if runID != "" {
 		if c, err := s.chatOf(ctx, runID, ""); err == nil && c != nil && c.UserID == a.Caller {
 			chat = c
@@ -115,7 +115,11 @@ func (s *Service) RequestAccess(ctx context.Context, a Access, connectionID stri
 	if err := s.gateProjectHint(ctx, a, conn, p); err != nil {
 		return nil, err
 	}
-	cl, err := s.closureOf(ctx, p, s.contextFor(ctx, p, runID, a.ProjectHint))
+	rc, err := s.contextFor(ctx, p, runID, a.ProjectHint)
+	if err != nil {
+		return nil, err
+	}
+	cl, err := s.closureOf(ctx, p, rc)
 	if err != nil {
 		return nil, wrapRead(err)
 	}
@@ -123,14 +127,14 @@ func (s *Service) RequestAccess(ctx context.Context, a Access, connectionID stri
 		return nil, noDigest(cl.Reason)
 	}
 	p.Digest = cl.Digest
-	req, created, err := s.deps.Requests.UpsertGrantRequest(ctx, &core.ConnectionGrantRequest{
-		ConnectionID: conn.ID, Workflow: p, RequestedBy: a.Caller, RunID: runID,
+	req, _, err := s.deps.Requests.UpsertGrantRequest(ctx, &core.ConnectionGrantRequest{
+		ConnectionID: conn.ID, Workflow: p, RequestedBy: a.Caller, RunID: runID, Context: rc,
 	})
 	if err != nil {
 		return nil, err
 	}
 	if chat != nil {
-		if err := s.raiseCard(ctx, conn, req, chat, runID, created); err != nil {
+		if err := s.raiseCard(ctx, conn, req, chat, runID); err != nil {
 			s.log.WarnContext(ctx, "could not raise the card of a connection access request", "request_id", req.ID, "error", err)
 		}
 	}
@@ -243,9 +247,10 @@ type Decision struct {
 	// request itself.
 	RequestID string
 	Approve   bool
-	// ReviewedDigest, when set, is the digest the administrator reviewed: an
-	// approval is refused unless it is the request's and the workflow's
-	// current one.
+	// ReviewedDigest is the digest the administrator reviewed. An approval is
+	// refused (ReasonReviewRequired) without it, and unless it is both the
+	// request's and the workflow's current one: an administrator approves
+	// exactly what they were shown. A denial needs none.
 	ReviewedDigest string
 }
 
@@ -272,9 +277,11 @@ func (s *Service) Decide(ctx context.Context, a Access, d Decision) (*core.Conne
 	conn, err := s.administered(ctx, a.Caller, connectionID, a.OrgHint, true)
 	if err != nil {
 		// A request of a connection the caller does not administer is not
-		// theirs to know exists; a credential that may not decide, and an
-		// outage, are still said.
-		if reason, _ := svcerr.ReasonOf(err); svcerr.IsPermissionDenied(err) && reason != orgs.ReasonHumanOnly {
+		// theirs to know exists, however that is found out (the connection
+		// gone, the caller not its administrator): every such refusal reads
+		// as a request that is not there. A credential that may not decide,
+		// and an outage, are still said.
+		if reason, _ := svcerr.ReasonOf(err); (svcerr.IsPermissionDenied(err) && reason != orgs.ReasonHumanOnly) || svcerr.IsNotFound(err) {
 			return nil, nil, requestNotFound()
 		}
 		return nil, nil, err
@@ -287,6 +294,10 @@ func (s *Service) Decide(ctx context.Context, a Access, d Decision) (*core.Conne
 		return nil, nil, err
 	}
 	if req.Status != core.GrantRequestPending {
+		// A card still open for a decided request is closed by the attempt.
+		if err := s.closeStaleCard(ctx, req, a.Caller); err != nil {
+			s.log.WarnContext(ctx, "could not close the card of a decided access request", "request_id", req.ID, "error", err)
+		}
 		return nil, nil, core.ErrGrantRequestNotPending
 	}
 	if !d.Approve {
@@ -302,15 +313,28 @@ func (s *Service) Decide(ctx context.Context, a Access, d Decision) (*core.Conne
 	}
 
 	p := req.Workflow
-	if d.ReviewedDigest != "" && d.ReviewedDigest != p.Digest {
+	if d.ReviewedDigest == "" {
+		return nil, nil, reviewRequired()
+	}
+	if d.ReviewedDigest != p.Digest {
 		return nil, nil, reviewedMismatch()
 	}
 	if err := s.gateRoot(ctx, a.Caller, conn, p); err != nil {
 		return nil, nil, err
 	}
-	cl, err := s.closureOf(ctx, p, s.contextFor(ctx, p, req.RunID, ""))
+	rc, err := s.requestContext(ctx, req)
+	if err != nil {
+		return nil, nil, err
+	}
+	cl, err := s.closureOf(ctx, p, rc)
 	if err != nil {
 		return nil, nil, wrapRead(err)
+	}
+	if cl.Digest == "" {
+		// Not computable now (a missing catalog, a ref that no longer
+		// resolves, an outage): the request stays pending, since nothing
+		// shows the workflow changed.
+		return nil, nil, noDigest(cl.Reason)
 	}
 	if cl.Digest != p.Digest {
 		if err := s.markStale(ctx, conn.ID, req, a.Caller); err != nil {
@@ -318,9 +342,6 @@ func (s *Service) Decide(ctx context.Context, a Access, d Decision) (*core.Conne
 		}
 		return nil, nil, svcerr.WithReason(svcerr.FailedPrecondition(
 			"the workflow changed since this request; the next run will file a new one"), ReasonRequestStale)
-	}
-	if d.ReviewedDigest != "" && d.ReviewedDigest != cl.Digest {
-		return nil, nil, reviewedMismatch()
 	}
 	if err := s.gateChildren(ctx, conn, cl); err != nil {
 		return nil, nil, err
@@ -360,7 +381,37 @@ func (s *Service) markStale(ctx context.Context, connectionID string, req *core.
 	})
 }
 
+// requestContext is the context a request's digest was computed in. A request
+// filed before the context was recorded has none: it is the run's own as it is
+// now, or the workflow's default.
+func (s *Service) requestContext(ctx context.Context, req *core.ConnectionGrantRequest) (core.GrantRequestContext, error) {
+	if req.Context != (core.GrantRequestContext{}) {
+		return req.Context, nil
+	}
+	return s.contextFor(ctx, req.Workflow, req.RunID, "")
+}
+
+// closeStaleCard closes the open card of a request that is already decided, in
+// the state the request is in, so a card never outlives its request.
+func (s *Service) closeStaleCard(ctx context.Context, req *core.ConnectionGrantRequest, by string) error {
+	outcome := req.Status
+	switch outcome {
+	case core.GrantRequestApproved, core.GrantRequestDenied, core.GrantRequestStale:
+	default:
+		return nil
+	}
+	return s.deps.Tx.RunTx(ctx, txOptions, func(ctx context.Context) error {
+		return s.closeCard(ctx, req, outcome, by)
+	})
+}
+
 func requestNotFound() error { return svcerr.NotFound("connection grant request") }
+
+func reviewRequired() error {
+	return svcerr.WithReason(svcerr.FailedPrecondition(
+		"review the workflow first: an access request is approved only against the version you were shown"),
+		ReasonReviewRequired)
+}
 
 func reviewedMismatch() error {
 	return svcerr.WithReason(svcerr.FailedPrecondition(
@@ -393,7 +444,11 @@ func (s *Service) DisplayName(ctx context.Context, p core.GrantPrincipal) string
 // DecideFromCard is Decide for Approve or Deny on a request's chat card: the
 // decider is the person who administers the request's connection, not the
 // chat's owner as such, and the same checks and the same transaction apply.
-// The card's own state is closed by Decide, with the request.
+// The card's own state is closed by Decide, with the request. A card carries
+// no review of the workflow, so Approve from it is refused with
+// ReasonReviewRequired, whoever asks: an administrator approves a request
+// after reviewing it (PreviewWorkflowDigest), with the digest they saw.
+// Deny needs no review.
 func (s *Service) DecideFromCard(ctx context.Context, caller, requestID string, approve bool) error {
 	_, _, err := s.Decide(ctx, Access{Caller: caller}, Decision{RequestID: requestID, Approve: approve})
 	return err

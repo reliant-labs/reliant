@@ -13,6 +13,7 @@ import (
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/auth"
+	"github.com/reliant-labs/reliant/internal/authz"
 	"github.com/reliant-labs/reliant/internal/controlplane"
 	"github.com/reliant-labs/reliant/internal/db/core"
 )
@@ -23,6 +24,18 @@ import (
 type pendingRequests struct {
 	rows  []core.PendingGrantRequest
 	asked [][]string
+}
+
+func (p *pendingRequests) PendingGrantRequestOrgIDs(context.Context, int) ([]string, error) {
+	seen := map[string]bool{}
+	var out []string
+	for _, r := range p.rows {
+		if r.OrgID != "" && !seen[r.OrgID] {
+			seen[r.OrgID] = true
+			out = append(out, r.OrgID)
+		}
+	}
+	return out, nil
 }
 
 func (p *pendingRequests) ListPendingGrantRequestsFor(_ context.Context, userID string, orgIDs []string, _ int) ([]core.PendingGrantRequest, error) {
@@ -166,4 +179,30 @@ func TestListInbox_ConnectionGrantRequestsArePersonOnly(t *testing.T) {
 	}
 	assert.Equal(t, asked, len(store.asked), "nothing is read for software")
 	assert.Equal(t, 1, lister.CallCount("ListMyOrganizations"), "asked once, for the session only")
+}
+
+// roleMembership answers the deployment's own roles: user-1 administers acme.
+type roleMembership struct{}
+
+func (roleMembership) IsMember(_ context.Context, userID, orgID string) (bool, bool, error) {
+	return userID == "user-1" && orgID == "acme", true, nil
+}
+
+func (roleMembership) RoleFresh(_ context.Context, userID, orgID string) (string, bool, error) {
+	if userID == "user-1" && orgID == "acme" {
+		return "admin", true, nil
+	}
+	return "member", true, nil
+}
+
+// With no control plane to list the caller's orgs, each org that has a
+// pending request is checked on its own against the deployment's membership:
+// the admin of acme sees acme's request and not another org's.
+func TestListInbox_ConnectionGrantRequestsWithNoControlPlaneUseTheMembership(t *testing.T) {
+	svc, store := grantRequestEnv(t, nil, pending("r-acme", "acme", "Attio"), pending("r-other", "other", "Other"))
+	ctx := authz.WithMembership(sessionCtx(), roleMembership{})
+	got, _ := listGrantRequests(t, svc, ctx, "")
+	require.Len(t, got, 1)
+	assert.Equal(t, inboxConnectionGrantPrefix+"r-acme", got[0].ItemId)
+	assert.Equal(t, [][]string{{"acme"}}, store.asked)
 }

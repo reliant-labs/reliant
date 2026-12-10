@@ -25,7 +25,7 @@ func TestAnAdminReadsAPrivateOrgWorkflowOnlyWhileItIsRequested(t *testing.T) {
 
 	// No request: preview, grant and a plain member's lookalike are refused,
 	// with the way forward.
-	_, _, err := f.svc.PreviewWorkflow(ctx, a, conn.ID, account(private.ID))
+	_, _, err := f.svc.PreviewWorkflow(ctx, a, conn.ID, account(private.ID), "")
 	requireCode(t, err, connect.CodeFailedPrecondition)
 	assert.Equal(t, connectiongrants.ReasonWorkflowNotReadable, reasonOf(err))
 	assert.Contains(t, svcMessage(err), "the workflow's owner must share it with the organization, or run it once so it files an access request")
@@ -36,7 +36,7 @@ func TestAnAdminReadsAPrivateOrgWorkflowOnlyWhileItIsRequested(t *testing.T) {
 	// The owner's run files a request: now the admin reads exactly that
 	// workflow, previews it, and approves it.
 	req, _ := f.requested(conn, private)
-	_, pv, err := f.svc.PreviewWorkflow(ctx, a, conn.ID, account(private.ID))
+	_, pv, err := f.svc.PreviewWorkflow(ctx, a, conn.ID, account(private.ID), "")
 	require.NoError(t, err)
 	assert.Equal(t, req.Workflow.Digest, pv.Closure.Digest)
 	_, grant, err := f.svc.Decide(ctx, a, connectiongrants.Decision{RequestID: req.ID, Approve: true, ReviewedDigest: pv.Closure.Digest})
@@ -46,11 +46,11 @@ func TestAnAdminReadsAPrivateOrgWorkflowOnlyWhileItIsRequested(t *testing.T) {
 	// The request does not widen anything else: another private workflow of
 	// the same member, with no request, stays unreadable on this connection.
 	other := f.draft("mel", orgA, "other", workflowYAML("other", conn.ID), false)
-	_, _, err = f.svc.PreviewWorkflow(ctx, a, conn.ID, account(other.ID))
+	_, _, err = f.svc.PreviewWorkflow(ctx, a, conn.ID, account(other.ID), "")
 	assert.Equal(t, connectiongrants.ReasonWorkflowNotReadable, reasonOf(err))
 	// ... and a request on ANOTHER connection does not open this one's read.
 	conn2 := f.connection(orgA, "ada", "Other")
-	_, _, err = f.svc.PreviewWorkflow(ctx, f.access("ada"), conn2.ID, account(private.ID))
+	_, _, err = f.svc.PreviewWorkflow(ctx, f.access("ada"), conn2.ID, account(private.ID), "")
 	assert.Equal(t, connectiongrants.ReasonWorkflowNotReadable, reasonOf(err))
 }
 
@@ -60,7 +60,7 @@ func TestAnAdminReadsASharedWorkflowWithoutARequest(t *testing.T) {
 	f := newFixture(t)
 	conn := f.connection(orgA, "ada", "Attio")
 	shared := f.draft("mel", orgA, "gtm-crm-sync", workflowYAML("gtm-crm-sync", conn.ID), true)
-	_, pv, err := f.svc.PreviewWorkflow(f.person("ada"), f.access("ada"), conn.ID, account(shared.ID))
+	_, pv, err := f.svc.PreviewWorkflow(f.person("ada"), f.access("ada"), conn.ID, account(shared.ID), "")
 	require.NoError(t, err)
 	assert.NotEmpty(t, pv.Closure.Digest)
 	assert.Contains(t, pv.Closure.Root().YAML, "crm_connection")
@@ -76,7 +76,7 @@ func TestAWorkflowOfAnotherOrganizationIsNotFound(t *testing.T) {
 	foreign := f.draft("bob", orgB, "foreign", workflowYAML("foreign", conn.ID), true)
 	orgless := f.draft("mel", "", "orgless", workflowYAML("orgless", conn.ID), false)
 	for _, d := range []*core.WorkflowDraft{foreign, orgless} {
-		_, _, err := f.svc.PreviewWorkflow(f.person("ada"), f.access("ada"), conn.ID, account(d.ID))
+		_, _, err := f.svc.PreviewWorkflow(f.person("ada"), f.access("ada"), conn.ID, account(d.ID), "")
 		requireCode(t, err, connect.CodeNotFound)
 		_, err = f.svc.GrantWorkflow(f.person("ada"), f.access("ada"), conn.ID, connectiongrants.Grant{Principal: account(d.ID)})
 		requireCode(t, err, connect.CodeNotFound)
@@ -84,7 +84,7 @@ func TestAWorkflowOfAnotherOrganizationIsNotFound(t *testing.T) {
 	// A personal connection takes only its owner's workflows.
 	mine := f.connection("", "mel", "Mine")
 	theirs := f.draft("wes", "", "wes-own", workflowYAML("wes-own", mine.ID), false)
-	_, _, err := f.svc.PreviewWorkflow(f.person("mel"), f.access("mel"), mine.ID, account(theirs.ID))
+	_, _, err := f.svc.PreviewWorkflow(f.person("mel"), f.access("mel"), mine.ID, account(theirs.ID), "")
 	requireCode(t, err, connect.CodeNotFound)
 }
 
@@ -188,7 +188,7 @@ edges:
 	// An account workflow that runs others has a digest inside a project.
 	ctx, a := f.person("ada"), f.access("ada")
 	a.ProjectHint = f.project("ada", orgA)
-	_, pv, err := f.svc.PreviewWorkflow(ctx, a, conn.ID, account(parent.ID))
+	_, pv, err := f.svc.PreviewWorkflow(ctx, a, conn.ID, account(parent.ID), "")
 	require.NoError(t, err)
 	require.NotEmpty(t, pv.Closure.Digest, pv.Closure.Reason)
 	require.Len(t, pv.Closure.Defs, 2)
@@ -221,7 +221,7 @@ edges:
 
 	// The digest moves with the child.
 	f.editDraft(child.ID, workflowYAML("sender", conn.ID)+"# changed\n")
-	_, pv2, err := f.svc.PreviewWorkflow(ctx, a, conn.ID, account(parent.ID))
+	_, pv2, err := f.svc.PreviewWorkflow(ctx, a, conn.ID, account(parent.ID), "")
 	require.NoError(t, err)
 	assert.NotEqual(t, pv.Closure.Digest, pv2.Closure.Digest)
 }
@@ -254,13 +254,13 @@ entry: [send]
 `, true)
 	a := f.access("ada")
 	a.ProjectHint = f.project("ada", orgA)
-	_, _, err := f.svc.PreviewWorkflow(f.person("ada"), a, conn.ID, account(parent.ID))
+	_, _, err := f.svc.PreviewWorkflow(f.person("ada"), a, conn.ID, account(parent.ID), "")
 	requireCode(t, err, connect.CodeFailedPrecondition)
 	_, err = f.svc.GrantWorkflow(f.person("ada"), a, conn.ID, connectiongrants.Grant{Principal: account(parent.ID)})
 	requireCode(t, err, connect.CodeFailedPrecondition)
 	// A project hint of another organization looks absent.
 	a.ProjectHint = f.project("bob", orgB)
-	_, _, err = f.svc.PreviewWorkflow(f.person("ada"), a, conn.ID, account(parent.ID))
+	_, _, err = f.svc.PreviewWorkflow(f.person("ada"), a, conn.ID, account(parent.ID), "")
 	requireCode(t, err, connect.CodeNotFound)
 }
 
@@ -282,7 +282,7 @@ entry: [send]
 `, true)
 	a := f.access("ada")
 	a.ProjectHint = f.project("ada", orgA)
-	_, pv, err := f.svc.PreviewWorkflow(f.person("ada"), a, conn.ID, account(d.ID))
+	_, pv, err := f.svc.PreviewWorkflow(f.person("ada"), a, conn.ID, account(d.ID), "")
 	require.NoError(t, err)
 	assert.Empty(t, pv.Closure.Digest)
 	assert.Equal(t, "dynamic_ref", pv.Closure.Reason)

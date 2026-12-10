@@ -189,13 +189,19 @@ WHERE a.status = 1
       ch.id IS NULL
       OR ch.state = 3
       OR (COALESCE(a.metadata, '') NOT LIKE '%"kind":"` + core.ApprovalKindPipelineCapabilityGrant + `"%'
-          AND COALESCE(a.metadata, '') NOT LIKE '%"kind":"` + core.ApprovalKindConnectionGrantRequest + `"%' AND (
+          AND NOT ` + InformationalApprovalSQL + ` AND (
           (g.run_state = 3 AND g.run_stop_reason IN (1, 4))
           OR (rw.state = 3 AND rw.stop_reason IN (1, 4))
       ))
   )
 ORDER BY a.created_at, a.id
 LIMIT ?0`
+
+// InformationalApprovalSQL is core.IsInformationalApproval over an approvals
+// row aliased a: a card that waits on no run (core.ConnectionGrantCardEntityPrefix)
+// and blocks no one. Every query that counts or closes approvals by what blocks
+// a run or a person leaves such a card out through it.
+const InformationalApprovalSQL = `starts_with(a.entity_id, '` + core.ConnectionGrantCardEntityPrefix + `')`
 
 // ListStaleApprovals returns up to limit pending approvals whose wait is over
 // (listStaleApprovalsSQL), oldest first.

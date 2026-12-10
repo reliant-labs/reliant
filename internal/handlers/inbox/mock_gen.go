@@ -1969,7 +1969,7 @@ func (m *MockSweeper) GraceForCalls() []MockSweeperGraceForCall {
 var _ Sweeper = (*MockSweeper)(nil)
 
 // forge:section MockGrantRequests
-// forge:hash=33e5206d4f47b23d9d5ca8e30c95334efa5d469e153c720e29ee1f0e6b0f3e8a
+// forge:hash=06eaea2ec04cf7ba2e572716c6fa65a518879ff1917ebc5622c15ac59227586c
 
 // MockGrantRequests is a test mock for the GrantRequests interface.
 //
@@ -1981,6 +1981,7 @@ var _ Sweeper = (*MockSweeper)(nil)
 type MockGrantRequests struct {
 	contractkit.Recorder
 	ListPendingGrantRequestsForFunc func(context.Context, string, []string, int) ([]core.PendingGrantRequest, error)
+	PendingGrantRequestOrgIDsFunc   func(context.Context, int) ([]string, error)
 }
 
 // ListPendingGrantRequestsFor records the call and delegates to ListPendingGrantRequestsForFunc when set.
@@ -1990,6 +1991,15 @@ func (m *MockGrantRequests) ListPendingGrantRequestsFor(ctx context.Context, use
 		return m.ListPendingGrantRequestsForFunc(ctx, userID, orgIDs, limit)
 	}
 	return nil, contractkit.MockNotSet("MockGrantRequests", "ListPendingGrantRequestsFor")
+}
+
+// PendingGrantRequestOrgIDs records the call and delegates to PendingGrantRequestOrgIDsFunc when set.
+func (m *MockGrantRequests) PendingGrantRequestOrgIDs(ctx context.Context, limit int) ([]string, error) {
+	m.Recorder.Record("PendingGrantRequestOrgIDs", ctx, limit)
+	if m.PendingGrantRequestOrgIDsFunc != nil {
+		return m.PendingGrantRequestOrgIDsFunc(ctx, limit)
+	}
+	return nil, contractkit.MockNotSet("MockGrantRequests", "PendingGrantRequestOrgIDs")
 }
 
 // MockGrantRequestsListPendingGrantRequestsForCall is one recorded call of MockGrantRequests.ListPendingGrantRequestsFor, one
@@ -2011,6 +2021,26 @@ func (m *MockGrantRequests) ListPendingGrantRequestsForCalls() []MockGrantReques
 		r.UserID, _ = c.Args[1].(string)
 		r.OrgIDs, _ = c.Args[2].([]string)
 		r.Limit, _ = c.Args[3].(int)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockGrantRequestsPendingGrantRequestOrgIDsCall is one recorded call of MockGrantRequests.PendingGrantRequestOrgIDs, one
+// field per parameter.
+type MockGrantRequestsPendingGrantRequestOrgIDsCall struct {
+	Ctx   context.Context
+	Limit int
+}
+
+// PendingGrantRequestOrgIDsCalls returns every recorded PendingGrantRequestOrgIDs call, oldest first, with
+// its arguments typed. It reads the same log as Calls("PendingGrantRequestOrgIDs").
+func (m *MockGrantRequests) PendingGrantRequestOrgIDsCalls() []MockGrantRequestsPendingGrantRequestOrgIDsCall {
+	var out []MockGrantRequestsPendingGrantRequestOrgIDsCall
+	for _, c := range m.Recorder.Calls("PendingGrantRequestOrgIDs") {
+		var r MockGrantRequestsPendingGrantRequestOrgIDsCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Limit, _ = c.Args[1].(int)
 		out = append(out, r)
 	}
 	return out

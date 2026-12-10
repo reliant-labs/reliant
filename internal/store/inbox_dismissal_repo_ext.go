@@ -134,7 +134,7 @@ SELECT * FROM (
         WHERE a.status = 1 AND ch.user_id = $1::text AND ch.state IS DISTINCT FROM 3
           -- An access request for a connection is not the chat owner's to decide:
           -- it is listed to the connection's administrators (inbox_connection_grants.go).
-          AND COALESCE(a.metadata, '') NOT LIKE '%"kind":"connection_grant_request"%'
+          AND NOT ` + InformationalApprovalSQL + `
         OFFSET 0
     ) a
     JOIN chats_with_activity c ON c.id = a.chat_id

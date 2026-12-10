@@ -62,7 +62,7 @@ func newFixture(t *testing.T) *fixture {
 	svc, err := connectiongrants.New(connectiongrants.Deps{
 		Connections: store.NewConnectionExtStore(orm), Grants: store.NewConnectionGrantExtStore(orm),
 		Requests: store.NewConnectionGrantRequestExtStore(orm), Drafts: store.NewWorkflowDraftExtStore(orm),
-		Projects: store.NewProjectExtStore(orm), Runs: store.NewWorkflowExtStore(orm), Chats: store.NewChatExtStore(orm),
+		Projects: store.NewProjectExtStore(orm), Runs: store.NewWorkflowExtStore(orm), Chats: store.NewChatsWithActivityExtStore(orm),
 		Source: repo, Pins: repo, Tx: repo, Cards: repo, Approvals: store.NewApprovalExtStore(orm),
 		Logger: testkit.DiscardLogger(),
 	})

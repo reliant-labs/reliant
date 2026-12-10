@@ -33,7 +33,7 @@ func TestGrantWorkflowBindsTheServersDigest(t *testing.T) {
 	conn := f.connection(orgA, "ada", "Attio")
 	d := f.draft("mel", orgA, "crm-sync", workflowYAML("crm-sync", conn.ID), true)
 
-	prev, pv, err := f.svc.PreviewWorkflow(f.person("ada"), f.access("ada"), conn.ID, account(d.ID))
+	prev, pv, err := f.svc.PreviewWorkflow(f.person("ada"), f.access("ada"), conn.ID, account(d.ID), "")
 	require.NoError(t, err)
 	require.NotNil(t, prev)
 	require.NotEmpty(t, pv.Closure.Digest)
@@ -57,7 +57,7 @@ func TestGrantWorkflowRefusesAWorkflowChangedSinceReview(t *testing.T) {
 	f := newFixture(t)
 	conn := f.connection(orgA, "ada", "Attio")
 	d := f.draft("mel", orgA, "crm-sync", workflowYAML("crm-sync", conn.ID), true)
-	_, pv, err := f.svc.PreviewWorkflow(f.person("ada"), f.access("ada"), conn.ID, account(d.ID))
+	_, pv, err := f.svc.PreviewWorkflow(f.person("ada"), f.access("ada"), conn.ID, account(d.ID), "")
 	require.NoError(t, err)
 
 	f.editDraft(d.ID, workflowYAML("crm-sync", conn.ID)+"# edited\n")

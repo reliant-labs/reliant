@@ -211,6 +211,20 @@ func MatchGrant(ctx context.Context, db orm.Context, connectionID string, p core
 	return grantToCore(&row), nil
 }
 
+// HasLiveWorkflowGrant is whether the connection has a live grant of the
+// workflow p names at any version: p's digest is not compared.
+func HasLiveWorkflowGrant(ctx context.Context, db orm.Context, connectionID string, p core.GrantPrincipal) (bool, error) {
+	return db.Bun().NewSelect().Model((*ConnectionGrant)(nil)).
+		Where("? = ?", bun.Ident(ConnectionGrantFieldConnectionID), connectionID).
+		Where("? IS NULL", bun.Ident(ConnectionGrantFieldRevokedAt)).
+		Where("? = ?", bun.Ident(ConnectionGrantFieldPrincipalKind), core.GrantPrincipalWorkflow).
+		Where("? = ?", bun.Ident(ConnectionGrantFieldWorkflowSource), p.Source).
+		Where("coalesce(?, '') = ?", bun.Ident(ConnectionGrantFieldWorkflowID), p.WorkflowID).
+		Where("coalesce(?, '') = ?", bun.Ident(ConnectionGrantFieldProjectID), p.ProjectID).
+		Where("coalesce(?, '') = ?", bun.Ident(ConnectionGrantFieldPath), p.Path).
+		Exists(ctx)
+}
+
 // ListGrants lists the connection's grants, newest first: the live ones, and
 // with includeRevoked the ended ones too.
 func ListGrants(ctx context.Context, db orm.Context, connectionID string, includeRevoked bool) ([]core.ConnectionGrant, error) {

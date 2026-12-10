@@ -48,7 +48,7 @@ func newGrantRPCFixture(t *testing.T) *grantRPCFixture {
 	grants, err := connectiongrants.New(connectiongrants.Deps{
 		Connections: store.NewConnectionExtStore(orm), Grants: store.NewConnectionGrantExtStore(orm),
 		Requests: store.NewConnectionGrantRequestExtStore(orm), Drafts: store.NewWorkflowDraftExtStore(orm),
-		Projects: store.NewProjectExtStore(orm), Runs: store.NewWorkflowExtStore(orm), Chats: store.NewChatExtStore(orm),
+		Projects: store.NewProjectExtStore(orm), Runs: store.NewWorkflowExtStore(orm), Chats: store.NewChatsWithActivityExtStore(orm),
 		Source: repo, Pins: repo, Tx: repo, Cards: repo, Approvals: store.NewApprovalExtStore(orm), Logger: testkit.DiscardLogger(),
 	})
 	require.NoError(t, err)
@@ -186,10 +186,15 @@ func TestRequestAndDecideRPCsEndToEnd(t *testing.T) {
 	require.Error(t, err)
 	assert.Equal(t, "connection_grant_reviewed_digest_mismatch", reasonHeader(t, err))
 
+	// An approval with no reviewed digest is refused: review comes first.
+	_, err = f.svc.DecideConnectionGrantRequest(admin, connect.NewRequest(&reliantv1.DecideConnectionGrantRequestRequest{Id: made.Msg.Request.Id, Approve: true, OwnerOrgId: &org}))
+	require.Error(t, err)
+	assert.Equal(t, "connection_grant_review_required", reasonHeader(t, err))
+
 	// The workflow changes: stale.
 	_, err = f.repo.ORM().Bun().ExecContext(context.Background(), `UPDATE workflow_drafts SET definition = definition || '# edit' WHERE id = ?`, wf)
 	require.NoError(t, err)
-	_, err = f.svc.DecideConnectionGrantRequest(admin, connect.NewRequest(&reliantv1.DecideConnectionGrantRequestRequest{Id: made.Msg.Request.Id, Approve: true, OwnerOrgId: &org}))
+	_, err = f.svc.DecideConnectionGrantRequest(admin, connect.NewRequest(&reliantv1.DecideConnectionGrantRequestRequest{Id: made.Msg.Request.Id, Approve: true, ReviewedDigest: &made.Msg.Request.Workflow.DefinitionDigest, OwnerOrgId: &org}))
 	require.Error(t, err)
 	assert.Equal(t, "connection_grant_request_stale", reasonHeader(t, err))
 	got, err := f.svc.ListConnectionGrantRequests(admin, connect.NewRequest(&reliantv1.ListConnectionGrantRequestsRequest{OwnerOrgId: &org,

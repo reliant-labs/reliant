@@ -28,19 +28,15 @@ import (
 const cardValueLimit = 240
 
 // raiseCard puts the request's card in chat's feed, once per request: asking
-// again returns the card that is there. created is whether the request is
-// new, and a card is raised for no other.
-func (s *Service) raiseCard(ctx context.Context, conn *core.Connection, req *core.ConnectionGrantRequest, chat *core.ChatRow, runID string, created bool) error {
+// again returns the card that is there. A pending request filed by an earlier
+// run whose card is gone (its chat was deleted) gets one in this run's chat.
+// The request is locked and found pending in the transaction that creates the
+// card, so a request decided meanwhile never gets a card that nothing closes.
+func (s *Service) raiseCard(ctx context.Context, conn *core.Connection, req *core.ConnectionGrantRequest, chat *core.Chat, runID string) error {
 	if s.deps.Cards == nil || s.deps.Approvals == nil || chat == nil {
 		return nil
 	}
 	entity := core.ConnectionGrantCardEntityPrefix + req.ID
-	if existing, err := s.deps.Approvals.GetApprovalByEntityID(ctx, entity); err != nil || existing != nil {
-		return err
-	}
-	// A pending request filed by an earlier run whose card is gone (its chat
-	// was deleted) gets one in this run's chat, so created does not matter.
-	_ = created
 	meta := core.ConnectionGrantCard{
 		Kind: core.ApprovalKindConnectionGrantRequest, RequestID: req.ID, ConnectionID: conn.ID,
 		ConnectionName: conn.Name, OrgID: deref(conn.OrgID), Workflow: req.Workflow,
@@ -74,6 +70,13 @@ func (s *Service) raiseCard(ctx context.Context, conn *core.Connection, req *cor
 		Title: cardTitle(meta, conn), Metadata: &metadata, CreatedAt: s.now(), MinRole: &minRole,
 	}
 	return s.deps.Tx.RunTx(ctx, txOptions, func(ctx context.Context) error {
+		pending, err := s.deps.Requests.LockPendingGrantRequest(ctx, conn.ID, req.ID)
+		if err != nil || !pending {
+			return err
+		}
+		if existing, err := s.deps.Approvals.GetApprovalByEntityID(ctx, entity); err != nil || existing != nil {
+			return err
+		}
 		if err := s.deps.Cards.CreateApproval(ctx, card); err != nil {
 			return fmt.Errorf("create the access request card: %w", err)
 		}

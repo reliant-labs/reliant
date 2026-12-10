@@ -152,10 +152,29 @@ type ConnectionGrantRequest struct {
 	Workflow    GrantPrincipal
 	RequestedBy string
 	RunID       string
-	Status      string
-	DecidedBy   string
-	DecidedAt   *time.Time
-	CreatedAt   time.Time
+	// Context is what the request's digest was computed in; an approval
+	// recomputes in it. It is not part of the request's identity.
+	Context   GrantRequestContext
+	Status    string
+	DecidedBy string
+	DecidedAt *time.Time
+	CreatedAt time.Time
+}
+
+// GrantRequestContext is what a workflow's closure digest resolves against:
+// whose account workflows, in which project, on which machine's catalog, and
+// with which precedence between them. A run decides it (its chat); the zero
+// value is a valid context (no project, no machine).
+type GrantRequestContext struct {
+	// UserID owns the run; their own workflows shadow the project's unless
+	// ProjectFirst.
+	UserID    string
+	ProjectID string
+	DaemonID  string
+	// ProjectFirst is an automation's precedence.
+	ProjectFirst bool
+	// DraftRoot is the one workflow a builder test run may load as a draft.
+	DraftRoot string
 }
 
 // GrantRequestFilter selects access requests, newest first.

@@ -4,6 +4,7 @@ package core
 
 import (
 	"encoding/json"
+	"strings"
 	"time"
 )
 
@@ -38,14 +39,30 @@ type ConnectionGrantCard struct {
 	RequestedAt  time.Time `json:"requested_at"`
 }
 
+// IsInformationalApproval is whether an approval with this entity id is an
+// informational card: one that waits on no run and blocks no one. It is the
+// one Go predicate; InformationalApprovalSQL is its SQL twin, and a change to
+// one is a change to the other.
+func IsInformationalApproval(entityID string) bool {
+	return strings.HasPrefix(entityID, ConnectionGrantCardEntityPrefix)
+}
+
+// IsInformational is IsInformationalApproval of the approval's entity id.
+func (a *Approval) IsInformational() bool { return a != nil && IsInformationalApproval(a.EntityID) }
+
 // ConnectionGrantCard returns the access request a card carries, or nil when
-// the approval is not one.
+// the approval is not one. The entity id is what names the card, so a row
+// whose metadata merely claims the kind, or names another request than its
+// entity does, is not a card.
 func (a *Approval) ConnectionGrantCard() *ConnectionGrantCard {
 	if a == nil || a.Metadata == nil {
 		return nil
 	}
 	var card ConnectionGrantCard
 	if json.Unmarshal([]byte(*a.Metadata), &card) != nil || card.Kind != ApprovalKindConnectionGrantRequest || card.RequestID == "" {
+		return nil
+	}
+	if a.EntityID != ConnectionGrantCardEntityPrefix+card.RequestID {
 		return nil
 	}
 	return &card

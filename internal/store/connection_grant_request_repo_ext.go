@@ -166,6 +166,42 @@ func GetGrantRequest(ctx context.Context, db orm.Context, connectionID, id strin
 	return grantRequestToCore(rows[0]), nil
 }
 
+// LockPendingGrantRequest reads the request with a row lock, held to the end of
+// the ambient transaction, and reports whether it is still pending. A deciding
+// transaction's update waits behind the lock and the lock waits behind a
+// decision, so a card raised under it is never left open for a request decided
+// in between. A request that is gone is core.ErrGrantRequestNotFound.
+func LockPendingGrantRequest(ctx context.Context, db orm.Context, connectionID, id string) (bool, error) {
+	var status string
+	err := db.Bun().NewSelect().Model((*ConnectionGrantRequest)(nil)).
+		Column(ConnectionGrantRequestFieldStatus).
+		Where("? = ?", bun.Ident(ConnectionGrantRequestFieldID), id).
+		Where("? = ?", bun.Ident(ConnectionGrantRequestFieldConnectionID), connectionID).
+		For("UPDATE").Limit(1).Scan(ctx, &status)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, core.ErrGrantRequestNotFound
+	}
+	if err != nil {
+		return false, err
+	}
+	return status == core.GrantRequestPending, nil
+}
+
+// HasPendingGrantRequestBy is whether requestedBy has a pending request on the
+// connection for the workflow p names, at any version. p's digest is not
+// compared.
+func HasPendingGrantRequestBy(ctx context.Context, db orm.Context, connectionID string, p core.GrantPrincipal, requestedBy string) (bool, error) {
+	return db.Bun().NewSelect().Model((*ConnectionGrantRequest)(nil)).
+		Where("? = ?", bun.Ident(ConnectionGrantRequestFieldConnectionID), connectionID).
+		Where("? = ?", bun.Ident(ConnectionGrantRequestFieldStatus), core.GrantRequestPending).
+		Where("? = ?", bun.Ident(ConnectionGrantRequestFieldWorkflowSource), p.Source).
+		Where("coalesce(?, '') = ?", bun.Ident(ConnectionGrantRequestFieldWorkflowID), p.WorkflowID).
+		Where("coalesce(?, '') = ?", bun.Ident(ConnectionGrantRequestFieldProjectID), p.ProjectID).
+		Where("coalesce(?, '') = ?", bun.Ident(ConnectionGrantRequestFieldPath), p.Path).
+		Where("? = ?", bun.Ident(ConnectionGrantRequestFieldRequestedBy), requestedBy).
+		Exists(ctx)
+}
+
 // GrantRequestConnectionID is the connection an access request is for, or
 // core.ErrGrantRequestNotFound. It only routes a request id to the connection
 // whose administrators may decide it: it says nothing of who may read or
@@ -224,6 +260,24 @@ func ListPendingGrantRequestsFor(ctx context.Context, db orm.Context, userID str
 		out = append(out, core.PendingGrantRequest{Request: r, ConnectionName: c.Name, OrgID: deref(c.OrgID)})
 	}
 	return out, nil
+}
+
+// PendingGrantRequestOrgIDs lists, at most limit, the organizations that own a
+// live grants-mode connection with a pending access request. It names
+// candidates only: it says nothing of who may decide their requests, which the
+// caller checks one organization at a time.
+func PendingGrantRequestOrgIDs(ctx context.Context, db orm.Context, limit int) ([]string, error) {
+	var ids []string
+	err := db.Bun().NewSelect().TableExpr("connections AS c").ColumnExpr("DISTINCT c.org_id").
+		Where("c.owner_kind = ?", core.ConnectionOwnerOrg).
+		Where("c.access_mode = ?", core.ConnectionAccessGrants).
+		Where("c.org_id IS NOT NULL").Where("c.deleted_at IS NULL").
+		Where("EXISTS (SELECT 1 FROM connection_grant_requests r WHERE r.connection_id = c.id AND r.status = ?)", core.GrantRequestPending).
+		OrderExpr("c.org_id").Limit(int64(limit)).Scan(ctx, &ids)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return nil, err
+	}
+	return ids, nil
 }
 
 // ListGrantRequests lists access requests, newest first, narrowed by the
@@ -313,6 +367,9 @@ func grantRequestFromCore(r *core.ConnectionGrantRequest) *ConnectionGrantReques
 		ID: r.ID, ConnectionID: r.ConnectionID, WorkflowSource: w.Source,
 		WorkflowID: emptyToNil(w.WorkflowID), ProjectID: emptyToNil(w.ProjectID), Path: emptyToNil(w.Path),
 		DefinitionDigest: w.Digest, RequestedBy: r.RequestedBy, RunID: emptyToNil(r.RunID), Status: r.Status,
+		ContextUserID: emptyToNil(r.Context.UserID), ContextProjectID: emptyToNil(r.Context.ProjectID),
+		ContextDaemonID: emptyToNil(r.Context.DaemonID), ContextProjectFirst: r.Context.ProjectFirst,
+		ContextDraftRoot: emptyToNil(r.Context.DraftRoot),
 	}
 }
 
@@ -324,6 +381,10 @@ func grantRequestToCore(row *ConnectionGrantRequest) *core.ConnectionGrantReques
 			ProjectID: deref(row.ProjectID), Path: deref(row.Path), Digest: row.DefinitionDigest,
 		},
 		RequestedBy: row.RequestedBy, RunID: deref(row.RunID), Status: row.Status,
+		Context: core.GrantRequestContext{
+			UserID: deref(row.ContextUserID), ProjectID: deref(row.ContextProjectID), DaemonID: deref(row.ContextDaemonID),
+			ProjectFirst: row.ContextProjectFirst, DraftRoot: deref(row.ContextDraftRoot),
+		},
 		DecidedBy: deref(row.DecidedBy), DecidedAt: row.DecidedAt, CreatedAt: row.CreatedAt,
 	}
 }

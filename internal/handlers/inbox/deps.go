@@ -161,4 +161,7 @@ type Sweeper interface {
 // store.ConnectionGrantRequestExtStore satisfies it.
 type GrantRequests interface {
 	ListPendingGrantRequestsFor(ctx context.Context, userID string, orgIDs []string, limit int) ([]core.PendingGrantRequest, error)
+	// PendingGrantRequestOrgIDs names the orgs with a pending request: the
+	// candidates to check one by one when no control plane lists the caller's.
+	PendingGrantRequestOrgIDs(ctx context.Context, limit int) ([]string, error)
 }

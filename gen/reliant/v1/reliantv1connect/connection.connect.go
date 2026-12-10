@@ -171,7 +171,8 @@ type ConnectionServiceClient interface {
 	// workflow changed since the request; the request is marked STALE and the
 	// next run files a new one), connection_grant_reviewed_digest_mismatch
 	// (reviewed_digest is not the request's digest, or not the workflow's
-	// current one) and connection_grant_digest_unavailable.
+	// current one), connection_grant_digest_unavailable and
+	// connection_grant_review_required (an approval names no reviewed digest).
 	DecideConnectionGrantRequest(context.Context, *connect.Request[v1.DecideConnectionGrantRequestRequest]) (*connect.Response[v1.DecideConnectionGrantRequestResponse], error)
 	// PreviewWorkflowDigest returns the digest a grant of this workflow would
 	// bind to now, with the workflow's YAML and the steps that name the
@@ -511,7 +512,8 @@ type ConnectionServiceHandler interface {
 	// workflow changed since the request; the request is marked STALE and the
 	// next run files a new one), connection_grant_reviewed_digest_mismatch
 	// (reviewed_digest is not the request's digest, or not the workflow's
-	// current one) and connection_grant_digest_unavailable.
+	// current one), connection_grant_digest_unavailable and
+	// connection_grant_review_required (an approval names no reviewed digest).
 	DecideConnectionGrantRequest(context.Context, *connect.Request[v1.DecideConnectionGrantRequestRequest]) (*connect.Response[v1.DecideConnectionGrantRequestResponse], error)
 	// PreviewWorkflowDigest returns the digest a grant of this workflow would
 	// bind to now, with the workflow's YAML and the steps that name the

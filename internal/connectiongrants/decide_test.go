@@ -20,7 +20,7 @@ import (
 func (f *fixture) requested(conn *core.Connection, d *core.WorkflowDraft) (*core.ConnectionGrantRequest, string) {
 	f.t.Helper()
 	chatID, runID := f.run("mel")
-	_, pv, err := f.svc.PreviewWorkflow(f.person("ada"), f.access("ada"), conn.ID, account(d.ID))
+	_, pv, err := f.svc.PreviewWorkflow(f.person("ada"), f.access("ada"), conn.ID, account(d.ID), "")
 	if err != nil {
 		// A private workflow with no request yet: take its digest from the
 		// owner's own request, as a run's record would carry it.
@@ -110,7 +110,7 @@ func TestDecideApprovesAtTheCurrentDigestAndClosesTheCard(t *testing.T) {
 	assert.Equal(t, int32(reliantv1.ApprovalStatus_APPROVAL_STATUS_APPROVED), cards[0].Status)
 
 	// Decided once.
-	_, _, err = f.svc.Decide(f.person("ada"), f.access("ada"), connectiongrants.Decision{RequestID: req.ID, Approve: true})
+	_, _, err = f.svc.Decide(f.person("ada"), f.access("ada"), connectiongrants.Decision{RequestID: req.ID, Approve: true, ReviewedDigest: req.Workflow.Digest})
 	requireCode(t, err, connect.CodeFailedPrecondition)
 }
 
@@ -124,7 +124,7 @@ func TestDecideRefusesAndMarksAStaleRequest(t *testing.T) {
 	req, chatID := f.requested(conn, d)
 	f.editDraft(d.ID, workflowYAML("crm-sync", conn.ID)+"# edited\n")
 
-	_, _, err := f.svc.Decide(f.person("ada"), f.access("ada"), connectiongrants.Decision{RequestID: req.ID, Approve: true})
+	_, _, err := f.svc.Decide(f.person("ada"), f.access("ada"), connectiongrants.Decision{RequestID: req.ID, Approve: true, ReviewedDigest: req.Workflow.Digest})
 	requireCode(t, err, connect.CodeFailedPrecondition)
 	assert.Equal(t, connectiongrants.ReasonRequestStale, reasonOf(err))
 	assert.Contains(t, svcMessage(err), "the workflow changed since this request; the next run will file a new one")
@@ -175,7 +175,7 @@ func TestDecideChecksTheReviewedDigest(t *testing.T) {
 
 func (f *fixture) eventKinds(connID string) []string {
 	f.t.Helper()
-	evs, err := store.ListAllConnectionEvents(context.Background(), f.repo.ORM(), connID, 0, 0)
+	evs, err := store.QueryConnectionEvents(context.Background(), f.repo.ORM(), core.ConnectionEventFilter{ConnectionID: connID, Limit: 500})
 	require.NoError(f.t, err)
 	var out []string
 	for _, e := range evs {
@@ -193,7 +193,7 @@ func TestDecideIsAdminPersonOnlyAndScopedToTheConnection(t *testing.T) {
 	f.connection(orgB, "bob", "Bs")
 	d := f.draft("mel", orgA, "crm-sync", workflowYAML("crm-sync", connA.ID), true)
 	req, _ := f.requested(connA, d)
-	approve := connectiongrants.Decision{RequestID: req.ID, Approve: true}
+	approve := connectiongrants.Decision{RequestID: req.ID, Approve: true, ReviewedDigest: req.Workflow.Digest}
 
 	// bob administers B: A's request is not found for him, whatever he names.
 	for _, hint := range []string{"", orgA, orgB} {
@@ -236,23 +236,50 @@ func TestDecideFailsClosedOnAnOutage(t *testing.T) {
 	d := f.draft("mel", orgA, "crm-sync", workflowYAML("crm-sync", conn.ID), true)
 	req, _ := f.requested(conn, d)
 	ctx := connectiongrants.WithMembership(f.person("ada"), outage{})
-	_, _, err := f.svc.Decide(ctx, f.access("ada"), connectiongrants.Decision{RequestID: req.ID, Approve: true})
+	_, _, err := f.svc.Decide(ctx, f.access("ada"), connectiongrants.Decision{RequestID: req.ID, Approve: true, ReviewedDigest: req.Workflow.Digest})
 	requireCode(t, err, connect.CodeUnavailable)
 }
 
-// The card's Approve is the same decision, by the connection's administrator:
-// not the chat's owner.
-func TestDecideFromCardIsTheAdminsNotTheChatOwners(t *testing.T) {
+// The card carries no review of the workflow: its Approve is refused with
+// connection_grant_review_required, for the administrator as for anyone, and
+// its Deny is the same decision as the settings page's.
+func TestDecideFromCardApproveNeedsAReviewAndDenyDoesNot(t *testing.T) {
 	f := newFixture(t)
 	conn := f.connection(orgA, "ada", "Attio")
 	d := f.draft("mel", orgA, "crm-sync", workflowYAML("crm-sync", conn.ID), true)
-	req, _ := f.requested(conn, d)
+	req, chatID := f.requested(conn, d)
 
 	// mel owns the chat and filed the request; she cannot decide it.
 	err := f.svc.DecideFromCard(f.person("mel"), "mel", req.ID, true)
 	requireCode(t, err, connect.CodeNotFound)
-	// ada, who owns no chat of it, does.
-	require.NoError(t, f.svc.DecideFromCard(f.person("ada"), "ada", req.ID, true))
-	_, err = f.matchGrant(conn.ID, req.Workflow)
+	// ada administers the connection, but the card shows her no workflow.
+	err = f.svc.DecideFromCard(f.person("ada"), "ada", req.ID, true)
+	requireCode(t, err, connect.CodeFailedPrecondition)
+	assert.Equal(t, connectiongrants.ReasonReviewRequired, reasonOf(err))
+	stored, err := store.GetGrantRequest(context.Background(), f.repo.ORM(), conn.ID, req.ID)
 	require.NoError(t, err)
+	assert.Equal(t, core.GrantRequestPending, stored.Status)
+	all, err := f.svc.ListGrantsForTest(context.Background(), conn.ID)
+	require.NoError(t, err)
+	assert.Empty(t, all)
+
+	require.NoError(t, f.svc.DecideFromCard(f.person("ada"), "ada", req.ID, false))
+	cards := f.cardsOf(chatID)
+	require.Len(t, cards, 1)
+	assert.Equal(t, int32(reliantv1.ApprovalStatus_APPROVAL_STATUS_DENIED), cards[0].Status)
+}
+
+// An approval names the digest the administrator reviewed: none is refused
+// with connection_grant_review_required, leaving the request pending.
+func TestDecideApproveNeedsAReviewedDigest(t *testing.T) {
+	f := newFixture(t)
+	conn := f.connection(orgA, "ada", "Attio")
+	d := f.draft("mel", orgA, "crm-sync", workflowYAML("crm-sync", conn.ID), true)
+	req, _ := f.requested(conn, d)
+	_, _, err := f.svc.Decide(f.person("ada"), f.access("ada"), connectiongrants.Decision{RequestID: req.ID, Approve: true})
+	requireCode(t, err, connect.CodeFailedPrecondition)
+	assert.Equal(t, connectiongrants.ReasonReviewRequired, reasonOf(err))
+	stored, err := store.GetGrantRequest(context.Background(), f.repo.ORM(), conn.ID, req.ID)
+	require.NoError(t, err)
+	assert.Equal(t, core.GrantRequestPending, stored.Status)
 }

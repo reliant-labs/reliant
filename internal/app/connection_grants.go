@@ -23,7 +23,7 @@ func connectionGrants(repo *db.Repo) (*connectiongrants.Service, error) {
 		Drafts:      store.NewWorkflowDraftExtStore(orm),
 		Projects:    store.NewProjectExtStore(orm),
 		Runs:        store.NewWorkflowExtStore(orm),
-		Chats:       store.NewChatExtStore(orm),
+		Chats:       store.NewChatsWithActivityExtStore(orm),
 		Source:      repo,
 		Pins:        repo,
 		Tx:          repo,

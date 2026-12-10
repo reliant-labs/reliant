@@ -222,7 +222,8 @@ service ConnectionService {
   // workflow changed since the request; the request is marked STALE and the
   // next run files a new one), connection_grant_reviewed_digest_mismatch
   // (reviewed_digest is not the request's digest, or not the workflow's
-  // current one) and connection_grant_digest_unavailable.
+  // current one), connection_grant_digest_unavailable and
+  // connection_grant_review_required (an approval names no reviewed digest).
   rpc DecideConnectionGrantRequest(DecideConnectionGrantRequestRequest) returns (DecideConnectionGrantRequestResponse) {
     option (forge.v1.method) = {
       activity: {
@@ -793,9 +794,11 @@ message DecideConnectionGrantRequestRequest {
   bool approve = 2;
   optional string owner_org_id = 3;
   // ReviewedDigest is the digest the administrator reviewed
-  // (PreviewWorkflowDigest). When set, an approval is refused unless it is
-  // both the request's digest and the workflow's current one, so a workflow
-  // edited after review is never approved unseen.
+  // (PreviewWorkflowDigest, with this request's id). An approval without it
+  // is refused with connection_grant_review_required, and with one that is
+  // not both the request's digest and the workflow's current one with
+  // connection_grant_reviewed_digest_mismatch, so an administrator approves
+  // exactly what they were shown. A denial needs none.
   optional string reviewed_digest = 4;
 }
 message DecideConnectionGrantRequestResponse {
@@ -809,6 +812,13 @@ message PreviewWorkflowDigestRequest {
   // Workflow names the workflow, as in GrantConnectionRequest.
   WorkflowPrincipal workflow = 2 [(buf.validate.field).required = true];
   optional string owner_org_id = 3;
+  // RequestId, when set, previews the workflow as that access request of the
+  // connection was made: in the project, on the machine and with the
+  // precedence its run had, under the same read rules as approving it. The
+  // digest returned is then the one an approval of the request recomputes, so
+  // the administrator reviews, and approves, the same thing. A request of
+  // another connection, or one the caller may not decide, is not found.
+  optional string request_id = 4;
 }
 message PreviewWorkflowDigestResponse {
   // DefinitionDigest is what a grant made now would bind to. Empty when the
@@ -830,6 +840,22 @@ message PreviewWorkflowDigestResponse {
   // workflow_ref names one of them, and its line is a line of that
   // definition's yaml.
   repeated WorkflowDefinition definitions = 6;
+  // Presets are the project presets the digest covers, when the workflow or
+  // one it runs chooses a preset at run time: an edit to any of them changes
+  // the digest. Empty when the closure uses none, or the project has none.
+  repeated PresetDigestEntry presets = 7;
+  // PresetsCovered is whether the digest includes the project's presets,
+  // which is so when the closure has a place a preset is chosen.
+  bool presets_covered = 8;
+}
+
+// PresetDigestEntry is one project preset a digest covers.
+message PresetDigestEntry {
+  // Name is the preset's name (qualified by its repo when it is a nested
+  // repo's).
+  string name = 1;
+  // ContentHash is the hash of the preset's definition.
+  string content_hash = 2;
 }
 
 // WorkflowDefinition is one workflow definition of a digest's closure.
@@ -859,4 +885,9 @@ message WorkflowConnectionReference {
   // workflow_ref names (the root's is PreviewWorkflowDigestResponse.yaml);
   // 0 when unknown.
   int32 line = 5;
+  // MayName is true when the step takes its connection from an expression
+  // that could not be resolved from the workflow's input defaults, so the
+  // step may use this connection at run time without naming it: the
+  // administrator should read it, not rely on the absence of a match.
+  bool may_name = 6;
 }

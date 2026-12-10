@@ -3529,9 +3529,11 @@ type DecideConnectionGrantRequestRequest struct {
 	Approve    bool    `protobuf:"varint,2,opt,name=approve,proto3" json:"approve,omitempty"`
 	OwnerOrgId *string `protobuf:"bytes,3,opt,name=owner_org_id,json=ownerOrgId,proto3,oneof" json:"owner_org_id,omitempty"`
 	// ReviewedDigest is the digest the administrator reviewed
-	// (PreviewWorkflowDigest). When set, an approval is refused unless it is
-	// both the request's digest and the workflow's current one, so a workflow
-	// edited after review is never approved unseen.
+	// (PreviewWorkflowDigest, with this request's id). An approval without it
+	// is refused with connection_grant_review_required, and with one that is
+	// not both the request's digest and the workflow's current one with
+	// connection_grant_reviewed_digest_mismatch, so an administrator approves
+	// exactly what they were shown. A denial needs none.
 	ReviewedDigest *string `protobuf:"bytes,4,opt,name=reviewed_digest,json=reviewedDigest,proto3,oneof" json:"reviewed_digest,omitempty"`
 	unknownFields  protoimpl.UnknownFields
 	sizeCache      protoimpl.SizeCache
@@ -3652,8 +3654,15 @@ type PreviewWorkflowDigestRequest struct {
 	state        protoimpl.MessageState `protogen:"open.v1"`
 	ConnectionId string                 `protobuf:"bytes,1,opt,name=connection_id,json=connectionId,proto3" json:"connection_id,omitempty"`
 	// Workflow names the workflow, as in GrantConnectionRequest.
-	Workflow      *WorkflowPrincipal `protobuf:"bytes,2,opt,name=workflow,proto3" json:"workflow,omitempty"`
-	OwnerOrgId    *string            `protobuf:"bytes,3,opt,name=owner_org_id,json=ownerOrgId,proto3,oneof" json:"owner_org_id,omitempty"`
+	Workflow   *WorkflowPrincipal `protobuf:"bytes,2,opt,name=workflow,proto3" json:"workflow,omitempty"`
+	OwnerOrgId *string            `protobuf:"bytes,3,opt,name=owner_org_id,json=ownerOrgId,proto3,oneof" json:"owner_org_id,omitempty"`
+	// RequestId, when set, previews the workflow as that access request of the
+	// connection was made: in the project, on the machine and with the
+	// precedence its run had, under the same read rules as approving it. The
+	// digest returned is then the one an approval of the request recomputes, so
+	// the administrator reviews, and approves, the same thing. A request of
+	// another connection, or one the caller may not decide, is not found.
+	RequestId     *string `protobuf:"bytes,4,opt,name=request_id,json=requestId,proto3,oneof" json:"request_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -3709,6 +3718,13 @@ func (x *PreviewWorkflowDigestRequest) GetOwnerOrgId() string {
 	return ""
 }
 
+func (x *PreviewWorkflowDigestRequest) GetRequestId() string {
+	if x != nil && x.RequestId != nil {
+		return *x.RequestId
+	}
+	return ""
+}
+
 type PreviewWorkflowDigestResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// DefinitionDigest is what a grant made now would bind to. Empty when the
@@ -3729,9 +3745,16 @@ type PreviewWorkflowDigestResponse struct {
 	// (builtins are part of the digest by name alone). Each reference's
 	// workflow_ref names one of them, and its line is a line of that
 	// definition's yaml.
-	Definitions   []*WorkflowDefinition `protobuf:"bytes,6,rep,name=definitions,proto3" json:"definitions,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	Definitions []*WorkflowDefinition `protobuf:"bytes,6,rep,name=definitions,proto3" json:"definitions,omitempty"`
+	// Presets are the project presets the digest covers, when the workflow or
+	// one it runs chooses a preset at run time: an edit to any of them changes
+	// the digest. Empty when the closure uses none, or the project has none.
+	Presets []*PresetDigestEntry `protobuf:"bytes,7,rep,name=presets,proto3" json:"presets,omitempty"`
+	// PresetsCovered is whether the digest includes the project's presets,
+	// which is so when the closure has a place a preset is chosen.
+	PresetsCovered bool `protobuf:"varint,8,opt,name=presets_covered,json=presetsCovered,proto3" json:"presets_covered,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *PreviewWorkflowDigestResponse) Reset() {
@@ -3806,6 +3829,76 @@ func (x *PreviewWorkflowDigestResponse) GetDefinitions() []*WorkflowDefinition {
 	return nil
 }
 
+func (x *PreviewWorkflowDigestResponse) GetPresets() []*PresetDigestEntry {
+	if x != nil {
+		return x.Presets
+	}
+	return nil
+}
+
+func (x *PreviewWorkflowDigestResponse) GetPresetsCovered() bool {
+	if x != nil {
+		return x.PresetsCovered
+	}
+	return false
+}
+
+// PresetDigestEntry is one project preset a digest covers.
+type PresetDigestEntry struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Name is the preset's name (qualified by its repo when it is a nested
+	// repo's).
+	Name string `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
+	// ContentHash is the hash of the preset's definition.
+	ContentHash   string `protobuf:"bytes,2,opt,name=content_hash,json=contentHash,proto3" json:"content_hash,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *PresetDigestEntry) Reset() {
+	*x = PresetDigestEntry{}
+	mi := &file_reliant_v1_connection_proto_msgTypes[48]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PresetDigestEntry) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PresetDigestEntry) ProtoMessage() {}
+
+func (x *PresetDigestEntry) ProtoReflect() protoreflect.Message {
+	mi := &file_reliant_v1_connection_proto_msgTypes[48]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PresetDigestEntry.ProtoReflect.Descriptor instead.
+func (*PresetDigestEntry) Descriptor() ([]byte, []int) {
+	return file_reliant_v1_connection_proto_rawDescGZIP(), []int{48}
+}
+
+func (x *PresetDigestEntry) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *PresetDigestEntry) GetContentHash() string {
+	if x != nil {
+		return x.ContentHash
+	}
+	return ""
+}
+
 // WorkflowDefinition is one workflow definition of a digest's closure.
 type WorkflowDefinition struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -3824,7 +3917,7 @@ type WorkflowDefinition struct {
 
 func (x *WorkflowDefinition) Reset() {
 	*x = WorkflowDefinition{}
-	mi := &file_reliant_v1_connection_proto_msgTypes[48]
+	mi := &file_reliant_v1_connection_proto_msgTypes[49]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3836,7 +3929,7 @@ func (x *WorkflowDefinition) String() string {
 func (*WorkflowDefinition) ProtoMessage() {}
 
 func (x *WorkflowDefinition) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_connection_proto_msgTypes[48]
+	mi := &file_reliant_v1_connection_proto_msgTypes[49]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3849,7 +3942,7 @@ func (x *WorkflowDefinition) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WorkflowDefinition.ProtoReflect.Descriptor instead.
 func (*WorkflowDefinition) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_connection_proto_rawDescGZIP(), []int{48}
+	return file_reliant_v1_connection_proto_rawDescGZIP(), []int{49}
 }
 
 func (x *WorkflowDefinition) GetWorkflowRef() string {
@@ -3894,14 +3987,19 @@ type WorkflowConnectionReference struct {
 	// Line is the 1-based line of the step in the yaml of the definition
 	// workflow_ref names (the root's is PreviewWorkflowDigestResponse.yaml);
 	// 0 when unknown.
-	Line          int32 `protobuf:"varint,5,opt,name=line,proto3" json:"line,omitempty"`
+	Line int32 `protobuf:"varint,5,opt,name=line,proto3" json:"line,omitempty"`
+	// MayName is true when the step takes its connection from an expression
+	// that could not be resolved from the workflow's input defaults, so the
+	// step may use this connection at run time without naming it: the
+	// administrator should read it, not rely on the absence of a match.
+	MayName       bool `protobuf:"varint,6,opt,name=may_name,json=mayName,proto3" json:"may_name,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *WorkflowConnectionReference) Reset() {
 	*x = WorkflowConnectionReference{}
-	mi := &file_reliant_v1_connection_proto_msgTypes[49]
+	mi := &file_reliant_v1_connection_proto_msgTypes[50]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3913,7 +4011,7 @@ func (x *WorkflowConnectionReference) String() string {
 func (*WorkflowConnectionReference) ProtoMessage() {}
 
 func (x *WorkflowConnectionReference) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_connection_proto_msgTypes[49]
+	mi := &file_reliant_v1_connection_proto_msgTypes[50]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3926,7 +4024,7 @@ func (x *WorkflowConnectionReference) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WorkflowConnectionReference.ProtoReflect.Descriptor instead.
 func (*WorkflowConnectionReference) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_connection_proto_rawDescGZIP(), []int{49}
+	return file_reliant_v1_connection_proto_rawDescGZIP(), []int{50}
 }
 
 func (x *WorkflowConnectionReference) GetWorkflowRef() string {
@@ -3962,6 +4060,13 @@ func (x *WorkflowConnectionReference) GetLine() int32 {
 		return x.Line
 	}
 	return 0
+}
+
+func (x *WorkflowConnectionReference) GetMayName() bool {
+	if x != nil {
+		return x.MayName
+	}
+	return false
 }
 
 var File_reliant_v1_connection_proto protoreflect.FileDescriptor
@@ -4284,13 +4389,16 @@ const file_reliant_v1_connection_proto_rawDesc = "" +
 	"$DecideConnectionGrantRequestResponse\x12<\n" +
 	"\arequest\x18\x01 \x01(\v2\".reliant.v1.ConnectionGrantRequestR\arequest\x126\n" +
 	"\x05grant\x18\x02 \x01(\v2\x1b.reliant.v1.ConnectionGrantH\x00R\x05grant\x88\x01\x01B\b\n" +
-	"\x06_grant\"\xc6\x01\n" +
+	"\x06_grant\"\xf9\x01\n" +
 	"\x1cPreviewWorkflowDigestRequest\x12+\n" +
 	"\rconnection_id\x18\x01 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\fconnectionId\x12A\n" +
 	"\bworkflow\x18\x02 \x01(\v2\x1d.reliant.v1.WorkflowPrincipalB\x06\xbaH\x03\xc8\x01\x01R\bworkflow\x12%\n" +
 	"\fowner_org_id\x18\x03 \x01(\tH\x00R\n" +
-	"ownerOrgId\x88\x01\x01B\x0f\n" +
-	"\r_owner_org_id\"\xca\x02\n" +
+	"ownerOrgId\x88\x01\x01\x12\"\n" +
+	"\n" +
+	"request_id\x18\x04 \x01(\tH\x01R\trequestId\x88\x01\x01B\x0f\n" +
+	"\r_owner_org_idB\r\n" +
+	"\v_request_id\"\xac\x03\n" +
 	"\x1dPreviewWorkflowDigestResponse\x12+\n" +
 	"\x11definition_digest\x18\x01 \x01(\tR\x10definitionDigest\x12\x12\n" +
 	"\x04yaml\x18\x02 \x01(\tR\x04yaml\x12G\n" +
@@ -4299,18 +4407,24 @@ const file_reliant_v1_connection_proto_rawDesc = "" +
 	"references\x12:\n" +
 	"\x19digest_unavailable_reason\x18\x04 \x01(\tR\x17digestUnavailableReason\x12!\n" +
 	"\fdisplay_name\x18\x05 \x01(\tR\vdisplayName\x12@\n" +
-	"\vdefinitions\x18\x06 \x03(\v2\x1e.reliant.v1.WorkflowDefinitionR\vdefinitions\"w\n" +
+	"\vdefinitions\x18\x06 \x03(\v2\x1e.reliant.v1.WorkflowDefinitionR\vdefinitions\x127\n" +
+	"\apresets\x18\a \x03(\v2\x1d.reliant.v1.PresetDigestEntryR\apresets\x12'\n" +
+	"\x0fpresets_covered\x18\b \x01(\bR\x0epresetsCovered\"J\n" +
+	"\x11PresetDigestEntry\x12\x12\n" +
+	"\x04name\x18\x01 \x01(\tR\x04name\x12!\n" +
+	"\fcontent_hash\x18\x02 \x01(\tR\vcontentHash\"w\n" +
 	"\x12WorkflowDefinition\x12!\n" +
 	"\fworkflow_ref\x18\x01 \x01(\tR\vworkflowRef\x12\x16\n" +
 	"\x06source\x18\x02 \x01(\tR\x06source\x12\x12\n" +
 	"\x04path\x18\x03 \x01(\tR\x04path\x12\x12\n" +
-	"\x04yaml\x18\x04 \x01(\tR\x04yaml\"\xa7\x01\n" +
+	"\x04yaml\x18\x04 \x01(\tR\x04yaml\"\xc2\x01\n" +
 	"\x1bWorkflowConnectionReference\x12!\n" +
 	"\fworkflow_ref\x18\x01 \x01(\tR\vworkflowRef\x12\x17\n" +
 	"\anode_id\x18\x02 \x01(\tR\x06nodeId\x12\x1b\n" +
 	"\tnode_kind\x18\x03 \x01(\tR\bnodeKind\x12\x1b\n" +
 	"\turl_hosts\x18\x04 \x03(\tR\burlHosts\x12\x12\n" +
-	"\x04line\x18\x05 \x01(\x05R\x04line*\xe0\x01\n" +
+	"\x04line\x18\x05 \x01(\x05R\x04line\x12\x19\n" +
+	"\bmay_name\x18\x06 \x01(\bR\amayName*\xe0\x01\n" +
 	"\x12ConnectionAuthKind\x12$\n" +
 	" CONNECTION_AUTH_KIND_UNSPECIFIED\x10\x00\x12\x1f\n" +
 	"\x1bCONNECTION_AUTH_KIND_OAUTH2\x10\x01\x12 \n" +
@@ -4406,7 +4520,7 @@ func file_reliant_v1_connection_proto_rawDescGZIP() []byte {
 }
 
 var file_reliant_v1_connection_proto_enumTypes = make([]protoimpl.EnumInfo, 7)
-var file_reliant_v1_connection_proto_msgTypes = make([]protoimpl.MessageInfo, 55)
+var file_reliant_v1_connection_proto_msgTypes = make([]protoimpl.MessageInfo, 56)
 var file_reliant_v1_connection_proto_goTypes = []any{
 	(ConnectionAuthKind)(0),                      // 0: reliant.v1.ConnectionAuthKind
 	(ConnectionStatus)(0),                        // 1: reliant.v1.ConnectionStatus
@@ -4463,48 +4577,49 @@ var file_reliant_v1_connection_proto_goTypes = []any{
 	(*DecideConnectionGrantRequestResponse)(nil), // 52: reliant.v1.DecideConnectionGrantRequestResponse
 	(*PreviewWorkflowDigestRequest)(nil),         // 53: reliant.v1.PreviewWorkflowDigestRequest
 	(*PreviewWorkflowDigestResponse)(nil),        // 54: reliant.v1.PreviewWorkflowDigestResponse
-	(*WorkflowDefinition)(nil),                   // 55: reliant.v1.WorkflowDefinition
-	(*WorkflowConnectionReference)(nil),          // 56: reliant.v1.WorkflowConnectionReference
-	nil,                                          // 57: reliant.v1.Connection.ParamsEntry
-	nil,                                          // 58: reliant.v1.IntegrationAuthMethod.FieldLabelsEntry
-	nil,                                          // 59: reliant.v1.CreateApiKeyConnectionRequest.FieldsEntry
-	nil,                                          // 60: reliant.v1.CreateApiKeyConnectionRequest.ParamsEntry
-	nil,                                          // 61: reliant.v1.StartOAuthRequest.ParamsEntry
-	(*timestamppb.Timestamp)(nil),                // 62: google.protobuf.Timestamp
+	(*PresetDigestEntry)(nil),                    // 55: reliant.v1.PresetDigestEntry
+	(*WorkflowDefinition)(nil),                   // 56: reliant.v1.WorkflowDefinition
+	(*WorkflowConnectionReference)(nil),          // 57: reliant.v1.WorkflowConnectionReference
+	nil,                                          // 58: reliant.v1.Connection.ParamsEntry
+	nil,                                          // 59: reliant.v1.IntegrationAuthMethod.FieldLabelsEntry
+	nil,                                          // 60: reliant.v1.CreateApiKeyConnectionRequest.FieldsEntry
+	nil,                                          // 61: reliant.v1.CreateApiKeyConnectionRequest.ParamsEntry
+	nil,                                          // 62: reliant.v1.StartOAuthRequest.ParamsEntry
+	(*timestamppb.Timestamp)(nil),                // 63: google.protobuf.Timestamp
 }
 var file_reliant_v1_connection_proto_depIdxs = []int32{
 	0,  // 0: reliant.v1.Connection.auth_kind:type_name -> reliant.v1.ConnectionAuthKind
 	1,  // 1: reliant.v1.Connection.status:type_name -> reliant.v1.ConnectionStatus
-	57, // 2: reliant.v1.Connection.params:type_name -> reliant.v1.Connection.ParamsEntry
+	58, // 2: reliant.v1.Connection.params:type_name -> reliant.v1.Connection.ParamsEntry
 	2,  // 3: reliant.v1.Connection.owner_kind:type_name -> reliant.v1.ConnectionOwnerKind
 	3,  // 4: reliant.v1.Connection.access_mode:type_name -> reliant.v1.ConnectionAccessMode
 	4,  // 5: reliant.v1.WorkflowPrincipal.source:type_name -> reliant.v1.WorkflowSource
 	8,  // 6: reliant.v1.ConnectionGrant.workflow:type_name -> reliant.v1.WorkflowPrincipal
 	9,  // 7: reliant.v1.ConnectionGrant.attended_agent:type_name -> reliant.v1.AttendedAgentPrincipal
-	62, // 8: reliant.v1.ConnectionGrant.created_at:type_name -> google.protobuf.Timestamp
-	62, // 9: reliant.v1.ConnectionGrant.revoked_at:type_name -> google.protobuf.Timestamp
+	63, // 8: reliant.v1.ConnectionGrant.created_at:type_name -> google.protobuf.Timestamp
+	63, // 9: reliant.v1.ConnectionGrant.revoked_at:type_name -> google.protobuf.Timestamp
 	8,  // 10: reliant.v1.ConnectionGrantRequest.workflow:type_name -> reliant.v1.WorkflowPrincipal
 	5,  // 11: reliant.v1.ConnectionGrantRequest.status:type_name -> reliant.v1.ConnectionGrantRequestStatus
-	62, // 12: reliant.v1.ConnectionGrantRequest.decided_at:type_name -> google.protobuf.Timestamp
-	62, // 13: reliant.v1.ConnectionGrantRequest.created_at:type_name -> google.protobuf.Timestamp
+	63, // 12: reliant.v1.ConnectionGrantRequest.decided_at:type_name -> google.protobuf.Timestamp
+	63, // 13: reliant.v1.ConnectionGrantRequest.created_at:type_name -> google.protobuf.Timestamp
 	14, // 14: reliant.v1.Integration.methods:type_name -> reliant.v1.IntegrationAuthMethod
 	15, // 15: reliant.v1.Integration.connection_params:type_name -> reliant.v1.IntegrationConnectionParam
 	13, // 16: reliant.v1.Integration.org_policy:type_name -> reliant.v1.IntegrationOrgPolicy
 	0,  // 17: reliant.v1.IntegrationAuthMethod.kind:type_name -> reliant.v1.ConnectionAuthKind
-	58, // 18: reliant.v1.IntegrationAuthMethod.field_labels:type_name -> reliant.v1.IntegrationAuthMethod.FieldLabelsEntry
+	59, // 18: reliant.v1.IntegrationAuthMethod.field_labels:type_name -> reliant.v1.IntegrationAuthMethod.FieldLabelsEntry
 	12, // 19: reliant.v1.ListIntegrationsResponse.integrations:type_name -> reliant.v1.Integration
 	7,  // 20: reliant.v1.ListConnectionsResponse.connections:type_name -> reliant.v1.Connection
 	7,  // 21: reliant.v1.GetConnectionResponse.connection:type_name -> reliant.v1.Connection
 	6,  // 22: reliant.v1.CreateApiKeyConnectionRequest.kind:type_name -> reliant.v1.ApiKeyConnectionKind
-	59, // 23: reliant.v1.CreateApiKeyConnectionRequest.fields:type_name -> reliant.v1.CreateApiKeyConnectionRequest.FieldsEntry
-	60, // 24: reliant.v1.CreateApiKeyConnectionRequest.params:type_name -> reliant.v1.CreateApiKeyConnectionRequest.ParamsEntry
+	60, // 23: reliant.v1.CreateApiKeyConnectionRequest.fields:type_name -> reliant.v1.CreateApiKeyConnectionRequest.FieldsEntry
+	61, // 24: reliant.v1.CreateApiKeyConnectionRequest.params:type_name -> reliant.v1.CreateApiKeyConnectionRequest.ParamsEntry
 	7,  // 25: reliant.v1.CreateApiKeyConnectionResponse.connection:type_name -> reliant.v1.Connection
-	61, // 26: reliant.v1.StartOAuthRequest.params:type_name -> reliant.v1.StartOAuthRequest.ParamsEntry
+	62, // 26: reliant.v1.StartOAuthRequest.params:type_name -> reliant.v1.StartOAuthRequest.ParamsEntry
 	7,  // 27: reliant.v1.CompleteOAuthResponse.connection:type_name -> reliant.v1.Connection
 	7,  // 28: reliant.v1.RenameConnectionResponse.connection:type_name -> reliant.v1.Connection
 	7,  // 29: reliant.v1.SetDefaultConnectionResponse.connection:type_name -> reliant.v1.Connection
 	8,  // 30: reliant.v1.ConnectionEvent.principal:type_name -> reliant.v1.WorkflowPrincipal
-	62, // 31: reliant.v1.ListConnectionEventsRequest.since:type_name -> google.protobuf.Timestamp
+	63, // 31: reliant.v1.ListConnectionEventsRequest.since:type_name -> google.protobuf.Timestamp
 	36, // 32: reliant.v1.ListConnectionEventsResponse.events:type_name -> reliant.v1.ConnectionEvent
 	10, // 33: reliant.v1.ListConnectionGrantsResponse.grants:type_name -> reliant.v1.ConnectionGrant
 	8,  // 34: reliant.v1.GrantConnectionRequest.workflow:type_name -> reliant.v1.WorkflowPrincipal
@@ -4518,51 +4633,52 @@ var file_reliant_v1_connection_proto_depIdxs = []int32{
 	11, // 42: reliant.v1.DecideConnectionGrantRequestResponse.request:type_name -> reliant.v1.ConnectionGrantRequest
 	10, // 43: reliant.v1.DecideConnectionGrantRequestResponse.grant:type_name -> reliant.v1.ConnectionGrant
 	8,  // 44: reliant.v1.PreviewWorkflowDigestRequest.workflow:type_name -> reliant.v1.WorkflowPrincipal
-	56, // 45: reliant.v1.PreviewWorkflowDigestResponse.references:type_name -> reliant.v1.WorkflowConnectionReference
-	55, // 46: reliant.v1.PreviewWorkflowDigestResponse.definitions:type_name -> reliant.v1.WorkflowDefinition
-	16, // 47: reliant.v1.ConnectionService.ListIntegrations:input_type -> reliant.v1.ListIntegrationsRequest
-	18, // 48: reliant.v1.ConnectionService.ListConnections:input_type -> reliant.v1.ListConnectionsRequest
-	20, // 49: reliant.v1.ConnectionService.GetConnection:input_type -> reliant.v1.GetConnectionRequest
-	22, // 50: reliant.v1.ConnectionService.CreateApiKeyConnection:input_type -> reliant.v1.CreateApiKeyConnectionRequest
-	24, // 51: reliant.v1.ConnectionService.StartOAuth:input_type -> reliant.v1.StartOAuthRequest
-	26, // 52: reliant.v1.ConnectionService.CompleteOAuth:input_type -> reliant.v1.CompleteOAuthRequest
-	28, // 53: reliant.v1.ConnectionService.TestConnection:input_type -> reliant.v1.TestConnectionRequest
-	30, // 54: reliant.v1.ConnectionService.RenameConnection:input_type -> reliant.v1.RenameConnectionRequest
-	32, // 55: reliant.v1.ConnectionService.SetDefaultConnection:input_type -> reliant.v1.SetDefaultConnectionRequest
-	34, // 56: reliant.v1.ConnectionService.DeleteConnection:input_type -> reliant.v1.DeleteConnectionRequest
-	37, // 57: reliant.v1.ConnectionService.ListConnectionEvents:input_type -> reliant.v1.ListConnectionEventsRequest
-	39, // 58: reliant.v1.ConnectionService.ListConnectionGrants:input_type -> reliant.v1.ListConnectionGrantsRequest
-	41, // 59: reliant.v1.ConnectionService.GrantConnection:input_type -> reliant.v1.GrantConnectionRequest
-	43, // 60: reliant.v1.ConnectionService.RevokeConnectionGrant:input_type -> reliant.v1.RevokeConnectionGrantRequest
-	45, // 61: reliant.v1.ConnectionService.SetAttendedAgentAccess:input_type -> reliant.v1.SetAttendedAgentAccessRequest
-	47, // 62: reliant.v1.ConnectionService.RequestConnectionGrant:input_type -> reliant.v1.RequestConnectionGrantRequest
-	49, // 63: reliant.v1.ConnectionService.ListConnectionGrantRequests:input_type -> reliant.v1.ListConnectionGrantRequestsRequest
-	51, // 64: reliant.v1.ConnectionService.DecideConnectionGrantRequest:input_type -> reliant.v1.DecideConnectionGrantRequestRequest
-	53, // 65: reliant.v1.ConnectionService.PreviewWorkflowDigest:input_type -> reliant.v1.PreviewWorkflowDigestRequest
-	17, // 66: reliant.v1.ConnectionService.ListIntegrations:output_type -> reliant.v1.ListIntegrationsResponse
-	19, // 67: reliant.v1.ConnectionService.ListConnections:output_type -> reliant.v1.ListConnectionsResponse
-	21, // 68: reliant.v1.ConnectionService.GetConnection:output_type -> reliant.v1.GetConnectionResponse
-	23, // 69: reliant.v1.ConnectionService.CreateApiKeyConnection:output_type -> reliant.v1.CreateApiKeyConnectionResponse
-	25, // 70: reliant.v1.ConnectionService.StartOAuth:output_type -> reliant.v1.StartOAuthResponse
-	27, // 71: reliant.v1.ConnectionService.CompleteOAuth:output_type -> reliant.v1.CompleteOAuthResponse
-	29, // 72: reliant.v1.ConnectionService.TestConnection:output_type -> reliant.v1.TestConnectionResponse
-	31, // 73: reliant.v1.ConnectionService.RenameConnection:output_type -> reliant.v1.RenameConnectionResponse
-	33, // 74: reliant.v1.ConnectionService.SetDefaultConnection:output_type -> reliant.v1.SetDefaultConnectionResponse
-	35, // 75: reliant.v1.ConnectionService.DeleteConnection:output_type -> reliant.v1.DeleteConnectionResponse
-	38, // 76: reliant.v1.ConnectionService.ListConnectionEvents:output_type -> reliant.v1.ListConnectionEventsResponse
-	40, // 77: reliant.v1.ConnectionService.ListConnectionGrants:output_type -> reliant.v1.ListConnectionGrantsResponse
-	42, // 78: reliant.v1.ConnectionService.GrantConnection:output_type -> reliant.v1.GrantConnectionResponse
-	44, // 79: reliant.v1.ConnectionService.RevokeConnectionGrant:output_type -> reliant.v1.RevokeConnectionGrantResponse
-	46, // 80: reliant.v1.ConnectionService.SetAttendedAgentAccess:output_type -> reliant.v1.SetAttendedAgentAccessResponse
-	48, // 81: reliant.v1.ConnectionService.RequestConnectionGrant:output_type -> reliant.v1.RequestConnectionGrantResponse
-	50, // 82: reliant.v1.ConnectionService.ListConnectionGrantRequests:output_type -> reliant.v1.ListConnectionGrantRequestsResponse
-	52, // 83: reliant.v1.ConnectionService.DecideConnectionGrantRequest:output_type -> reliant.v1.DecideConnectionGrantRequestResponse
-	54, // 84: reliant.v1.ConnectionService.PreviewWorkflowDigest:output_type -> reliant.v1.PreviewWorkflowDigestResponse
-	66, // [66:85] is the sub-list for method output_type
-	47, // [47:66] is the sub-list for method input_type
-	47, // [47:47] is the sub-list for extension type_name
-	47, // [47:47] is the sub-list for extension extendee
-	0,  // [0:47] is the sub-list for field type_name
+	57, // 45: reliant.v1.PreviewWorkflowDigestResponse.references:type_name -> reliant.v1.WorkflowConnectionReference
+	56, // 46: reliant.v1.PreviewWorkflowDigestResponse.definitions:type_name -> reliant.v1.WorkflowDefinition
+	55, // 47: reliant.v1.PreviewWorkflowDigestResponse.presets:type_name -> reliant.v1.PresetDigestEntry
+	16, // 48: reliant.v1.ConnectionService.ListIntegrations:input_type -> reliant.v1.ListIntegrationsRequest
+	18, // 49: reliant.v1.ConnectionService.ListConnections:input_type -> reliant.v1.ListConnectionsRequest
+	20, // 50: reliant.v1.ConnectionService.GetConnection:input_type -> reliant.v1.GetConnectionRequest
+	22, // 51: reliant.v1.ConnectionService.CreateApiKeyConnection:input_type -> reliant.v1.CreateApiKeyConnectionRequest
+	24, // 52: reliant.v1.ConnectionService.StartOAuth:input_type -> reliant.v1.StartOAuthRequest
+	26, // 53: reliant.v1.ConnectionService.CompleteOAuth:input_type -> reliant.v1.CompleteOAuthRequest
+	28, // 54: reliant.v1.ConnectionService.TestConnection:input_type -> reliant.v1.TestConnectionRequest
+	30, // 55: reliant.v1.ConnectionService.RenameConnection:input_type -> reliant.v1.RenameConnectionRequest
+	32, // 56: reliant.v1.ConnectionService.SetDefaultConnection:input_type -> reliant.v1.SetDefaultConnectionRequest
+	34, // 57: reliant.v1.ConnectionService.DeleteConnection:input_type -> reliant.v1.DeleteConnectionRequest
+	37, // 58: reliant.v1.ConnectionService.ListConnectionEvents:input_type -> reliant.v1.ListConnectionEventsRequest
+	39, // 59: reliant.v1.ConnectionService.ListConnectionGrants:input_type -> reliant.v1.ListConnectionGrantsRequest
+	41, // 60: reliant.v1.ConnectionService.GrantConnection:input_type -> reliant.v1.GrantConnectionRequest
+	43, // 61: reliant.v1.ConnectionService.RevokeConnectionGrant:input_type -> reliant.v1.RevokeConnectionGrantRequest
+	45, // 62: reliant.v1.ConnectionService.SetAttendedAgentAccess:input_type -> reliant.v1.SetAttendedAgentAccessRequest
+	47, // 63: reliant.v1.ConnectionService.RequestConnectionGrant:input_type -> reliant.v1.RequestConnectionGrantRequest
+	49, // 64: reliant.v1.ConnectionService.ListConnectionGrantRequests:input_type -> reliant.v1.ListConnectionGrantRequestsRequest
+	51, // 65: reliant.v1.ConnectionService.DecideConnectionGrantRequest:input_type -> reliant.v1.DecideConnectionGrantRequestRequest
+	53, // 66: reliant.v1.ConnectionService.PreviewWorkflowDigest:input_type -> reliant.v1.PreviewWorkflowDigestRequest
+	17, // 67: reliant.v1.ConnectionService.ListIntegrations:output_type -> reliant.v1.ListIntegrationsResponse
+	19, // 68: reliant.v1.ConnectionService.ListConnections:output_type -> reliant.v1.ListConnectionsResponse
+	21, // 69: reliant.v1.ConnectionService.GetConnection:output_type -> reliant.v1.GetConnectionResponse
+	23, // 70: reliant.v1.ConnectionService.CreateApiKeyConnection:output_type -> reliant.v1.CreateApiKeyConnectionResponse
+	25, // 71: reliant.v1.ConnectionService.StartOAuth:output_type -> reliant.v1.StartOAuthResponse
+	27, // 72: reliant.v1.ConnectionService.CompleteOAuth:output_type -> reliant.v1.CompleteOAuthResponse
+	29, // 73: reliant.v1.ConnectionService.TestConnection:output_type -> reliant.v1.TestConnectionResponse
+	31, // 74: reliant.v1.ConnectionService.RenameConnection:output_type -> reliant.v1.RenameConnectionResponse
+	33, // 75: reliant.v1.ConnectionService.SetDefaultConnection:output_type -> reliant.v1.SetDefaultConnectionResponse
+	35, // 76: reliant.v1.ConnectionService.DeleteConnection:output_type -> reliant.v1.DeleteConnectionResponse
+	38, // 77: reliant.v1.ConnectionService.ListConnectionEvents:output_type -> reliant.v1.ListConnectionEventsResponse
+	40, // 78: reliant.v1.ConnectionService.ListConnectionGrants:output_type -> reliant.v1.ListConnectionGrantsResponse
+	42, // 79: reliant.v1.ConnectionService.GrantConnection:output_type -> reliant.v1.GrantConnectionResponse
+	44, // 80: reliant.v1.ConnectionService.RevokeConnectionGrant:output_type -> reliant.v1.RevokeConnectionGrantResponse
+	46, // 81: reliant.v1.ConnectionService.SetAttendedAgentAccess:output_type -> reliant.v1.SetAttendedAgentAccessResponse
+	48, // 82: reliant.v1.ConnectionService.RequestConnectionGrant:output_type -> reliant.v1.RequestConnectionGrantResponse
+	50, // 83: reliant.v1.ConnectionService.ListConnectionGrantRequests:output_type -> reliant.v1.ListConnectionGrantRequestsResponse
+	52, // 84: reliant.v1.ConnectionService.DecideConnectionGrantRequest:output_type -> reliant.v1.DecideConnectionGrantRequestResponse
+	54, // 85: reliant.v1.ConnectionService.PreviewWorkflowDigest:output_type -> reliant.v1.PreviewWorkflowDigestResponse
+	67, // [67:86] is the sub-list for method output_type
+	48, // [48:67] is the sub-list for method input_type
+	48, // [48:48] is the sub-list for extension type_name
+	48, // [48:48] is the sub-list for extension extendee
+	0,  // [0:48] is the sub-list for field type_name
 }
 
 func init() { file_reliant_v1_connection_proto_init() }
@@ -4601,7 +4717,7 @@ func file_reliant_v1_connection_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_reliant_v1_connection_proto_rawDesc), len(file_reliant_v1_connection_proto_rawDesc)),
 			NumEnums:      7,
-			NumMessages:   55,
+			NumMessages:   56,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

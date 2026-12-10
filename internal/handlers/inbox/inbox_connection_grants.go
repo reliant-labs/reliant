@@ -6,6 +6,7 @@ import (
 	"time"
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
+	"github.com/reliant-labs/reliant/internal/authz"
 	"github.com/reliant-labs/reliant/internal/orgs"
 )
 
@@ -15,10 +16,15 @@ const connectionGrantItemLimit = 100
 
 // connectionGrantItems returns one item per pending access request of the
 // connections the caller administers: an owner or admin of the connection's
-// organization (control-plane's live answer, as for rejected keys:
-// orgKeyItems), and the owner of a personal connection. Nothing is shown to a
-// plain member, and an outage, a credential that is not a person's and a
-// deployment with no control plane show an organization's requests to no one
+// organization, and the owner of a personal connection. Nothing is shown to a
+// plain member. The organizations are the control plane's answer for the
+// caller's session (adminOrgIDs, reused for adminOrgsTTL, so a role change is
+// seen after at most that long: the decision itself is always judged live).
+// With no control plane to ask, each organization that has a pending request
+// is checked on its own with authz.RequireOrgAdmin, which answers from the
+// deployment's own membership, and a deployment with none (authz.NoOrgs)
+// shows an organization's requests to no one. An outage and a credential
+// that is not a person's show an organization's requests to no one either
 // (fail closed); a person's own personal connections are theirs in any case.
 //
 // Only a person is told, and that is decided first, before adminOrgs is
@@ -30,7 +36,17 @@ func (s *Service) connectionGrantItems(ctx context.Context, userID string) ([]*r
 		return nil, nil
 	}
 	var orgIDs []string
-	if jwt := callerJWT(ctx); s.deps.MyOrgs != nil && jwt != "" {
+	if s.deps.MyOrgs == nil {
+		candidates, err := s.deps.GrantRequests.PendingGrantRequestOrgIDs(ctx, connectionGrantItemLimit)
+		if err != nil {
+			return nil, err
+		}
+		for _, org := range candidates {
+			if authz.RequireOrgAdmin(ctx, userID, org) == nil {
+				orgIDs = append(orgIDs, org)
+			}
+		}
+	} else if jwt := callerJWT(ctx); jwt != "" {
 		ids, err := s.adminOrgIDs(ctx, userID, jwt)
 		if err != nil {
 			// Not knowing the caller's orgs lists no organization's request:

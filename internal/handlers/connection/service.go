@@ -61,7 +61,7 @@ type Grants interface {
 	RequestAccess(ctx context.Context, a connectiongrants.Access, connectionID string, p core.GrantPrincipal, runID string) (*core.ConnectionGrantRequest, error)
 	ListRequests(ctx context.Context, a connectiongrants.Access, f connectiongrants.RequestFilter) ([]core.ConnectionGrantRequest, map[string]*core.Connection, error)
 	Decide(ctx context.Context, a connectiongrants.Access, d connectiongrants.Decision) (*core.ConnectionGrantRequest, *core.ConnectionGrant, error)
-	PreviewWorkflow(ctx context.Context, a connectiongrants.Access, connectionID string, p core.GrantPrincipal) (*core.Connection, *connectiongrants.Preview, error)
+	PreviewWorkflow(ctx context.Context, a connectiongrants.Access, connectionID string, p core.GrantPrincipal, requestID string) (*core.Connection, *connectiongrants.Preview, error)
 	DisplayName(ctx context.Context, p core.GrantPrincipal) string
 }
 

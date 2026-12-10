@@ -39,19 +39,19 @@ func errNotShared() error {
 }
 
 // mayReadWorkflow is whether caller, who administers conn, may read the
-// workflow p names, which belongs to ownerID in org workflowOrg (nil: none),
-// as readable says the rest of the world would (its owner, or shared).
+// workflow p names, which belongs to ownerID, as readable says the rest of the
+// world would (its owner, or shared).
 //
 // This is the single place the read rule lives (see
 // adminReadsRequestedWorkflows).
-func (s *Service) mayReadWorkflow(ctx context.Context, conn *core.Connection, p core.GrantPrincipal, readable bool) error {
+func (s *Service) mayReadWorkflow(ctx context.Context, conn *core.Connection, p core.GrantPrincipal, ownerID string, readable bool) error {
 	if readable {
 		return nil
 	}
 	if !adminReadsRequestedWorkflows {
 		return errNotShared()
 	}
-	asked, err := s.requestedOrGranted(ctx, conn.ID, p)
+	asked, err := s.requestedOrGranted(ctx, conn.ID, p, ownerID)
 	if err != nil {
 		return err
 	}
@@ -61,31 +61,17 @@ func (s *Service) mayReadWorkflow(ctx context.Context, conn *core.Connection, p 
 	return nil
 }
 
-// requestedOrGranted is whether a request for exactly p's workflow (any
-// version) is pending on the connection, or a grant of it is live.
-func (s *Service) requestedOrGranted(ctx context.Context, connectionID string, p core.GrantPrincipal) (bool, error) {
-	want := identityOf(p)
-	reqs, err := s.deps.Requests.ListGrantRequests(ctx, core.GrantRequestFilter{
-		ConnectionIDs: []string{connectionID}, Status: core.GrantRequestPending, Limit: 500,
-	})
-	if err != nil {
-		return false, err
+// requestedOrGranted is whether the workflow's owner has a request for
+// exactly p's workflow (any version) pending on the connection, or a grant of
+// it is live. Only the owner's own request counts: it is the owner who puts
+// the workflow up for review, and no one else's ask opens it to the
+// administrator.
+func (s *Service) requestedOrGranted(ctx context.Context, connectionID string, p core.GrantPrincipal, ownerID string) (bool, error) {
+	asked, err := s.deps.Requests.HasPendingGrantRequestBy(ctx, connectionID, p, ownerID)
+	if err != nil || asked {
+		return asked, err
 	}
-	for _, r := range reqs {
-		if identityOf(r.Workflow) == want {
-			return true, nil
-		}
-	}
-	grants, err := s.deps.Grants.ListGrants(ctx, connectionID, false)
-	if err != nil {
-		return false, err
-	}
-	for _, g := range grants {
-		if g.Live() && identityOf(g.Principal) == want {
-			return true, nil
-		}
-	}
-	return false, nil
+	return s.deps.Grants.HasLiveWorkflowGrant(ctx, connectionID, p)
 }
 
 // gateRoot checks that the workflow p names may be granted on conn by caller,
@@ -109,7 +95,7 @@ func (s *Service) gateRoot(ctx context.Context, caller string, conn *core.Connec
 			return svcerr.NotFound("workflow")
 		}
 		access, derr := authz.ReadWorkflowAccess(authz.WithViewerReads(ctx), caller, d)
-		return s.mayReadWorkflow(ctx, conn, p, derr == nil && access != authz.AccessNone)
+		return s.mayReadWorkflow(ctx, conn, p, d.UserID, derr == nil && access != authz.AccessNone)
 	case core.WorkflowSourceProject:
 		proj, err := s.deps.Projects.GetProject(ctx, p.ProjectID)
 		if err != nil || proj == nil {
@@ -122,7 +108,7 @@ func (s *Service) gateRoot(ctx context.Context, caller string, conn *core.Connec
 			return svcerr.NotFound("workflow")
 		}
 		access, derr := authz.ReadProjectAccess(authz.WithViewerReads(ctx), caller, proj)
-		return s.mayReadWorkflow(ctx, conn, p, derr == nil && access != authz.AccessNone)
+		return s.mayReadWorkflow(ctx, conn, p, proj.UserID, derr == nil && access != authz.AccessNone)
 	}
 	return svcerr.InvalidArgument("a workflow is an account or a project workflow")
 }
