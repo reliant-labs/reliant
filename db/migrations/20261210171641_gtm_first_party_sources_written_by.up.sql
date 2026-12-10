@@ -16,19 +16,18 @@
 -- Existing rows get the default, PERSON: until this release only a person
 -- could write them, so the default is true of every one.
 --
--- Every ADD COLUMN has a constant default: a catalog change, no rewrite. The
--- CHECKs are validated under the lock against one row per allowlisted org;
--- lock_timeout bounds the wait behind a long transaction, and the next
--- deploy retries.
+-- Every ADD COLUMN has a constant default: a catalog change, no rewrite.
+-- CHECKs are added NOT VALID and validated in a separate migration so the
+-- exclusive lock is never held for a table scan.
 --
 -- Rollback: none needed; the previous release never reads the new columns.
 SET LOCAL lock_timeout = '5s';
 
 ALTER TABLE gtm_first_party_sources
-    ADD COLUMN updated_by_kind TEXT NOT NULL DEFAULT 'GTM_ACTOR_KIND_PERSON'
-        CONSTRAINT gtm_first_party_sources_updated_by_kind_known
-        CHECK (updated_by_kind IN ('GTM_ACTOR_KIND_PERSON', 'GTM_ACTOR_KIND_AGENT')),
+    ADD COLUMN updated_by_kind TEXT NOT NULL DEFAULT 'GTM_ACTOR_KIND_PERSON',
     ADD COLUMN updated_chat_id TEXT NOT NULL DEFAULT '',
     ADD COLUMN confirmed_by_person BOOLEAN NOT NULL DEFAULT false,
+    ADD CONSTRAINT gtm_first_party_sources_updated_by_kind_known
+        CHECK (updated_by_kind IN ('GTM_ACTOR_KIND_PERSON', 'GTM_ACTOR_KIND_AGENT')) NOT VALID,
     ADD CONSTRAINT gtm_first_party_sources_agent_fields CHECK (
-        updated_by_kind = 'GTM_ACTOR_KIND_AGENT' OR (updated_chat_id = '' AND NOT confirmed_by_person));
+        updated_by_kind = 'GTM_ACTOR_KIND_AGENT' OR (updated_chat_id = '' AND NOT confirmed_by_person)) NOT VALID;

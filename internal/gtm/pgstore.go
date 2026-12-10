@@ -64,7 +64,7 @@ var (
 		store.GtmFirstPartySourceFieldUpdatedAt, store.GtmFirstPartySourceFieldUpdatedByKind,
 		store.GtmFirstPartySourceFieldUpdatedChatID, store.GtmFirstPartySourceFieldConfirmedByPerson,
 		store.GtmFirstPartySourceFieldDomainsWrittenBy, store.GtmFirstPartySourceFieldReposWrittenBy,
-		store.GtmFirstPartySourceFieldProductNamesWrittenBy,
+		store.GtmFirstPartySourceFieldProductNamesWrittenBy, store.GtmFirstPartySourceFieldAuthorshipRevision,
 	}
 	positioningUpdateCols = []string{
 		store.GtmPositioningFieldPositioningMd, store.GtmPositioningFieldAudiences,
@@ -299,6 +299,7 @@ func (p pgStore) CreateFirstPartySources(ctx context.Context, row *store.GtmFirs
 func (p pgStore) UpdateFirstPartySources(ctx context.Context, row *store.GtmFirstPartySource, expected int32) error {
 	v := *row
 	v.Revision = expected + 1
+	v.AuthorshipRevision = v.Revision
 	n, err := store.UpdateGtmFirstPartySourceWhere(ctx, p.db, &v, firstPartySourceUpdateCols,
 		orm.WhereEq(store.GtmFirstPartySourceFieldOrgID, row.OrgID),
 		orm.WhereEq(store.GtmFirstPartySourceFieldRevision, expected))
