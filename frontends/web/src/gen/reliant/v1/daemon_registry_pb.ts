@@ -1131,10 +1131,13 @@ export type DaemonInfo = Message<"reliant.v1.DaemonInfo"> & {
   resources?: DaemonResourceStats | undefined;
 
   /**
-   * The newest reliant release, as the server last read it from the release
-   * channel manifest (the "latest" channel every installer and `reliant
-   * update` follow). Empty when the server could not read it: then nothing
-   * is claimed about any machine's build.
+   * The newest reliant release this machine's platform can update to, as the
+   * server last read it: the release channel manifest's latest (the "latest"
+   * channel every installer and `reliant update` follow), held back to the
+   * version the platform's desktop app update feed offers while that is
+   * older (a release whose desktop build failed or is still publishing), so
+   * the app's Check for Updates always finds it. Empty when the server could
+   * not read them: then nothing is claimed about any machine's build.
    *
    * @generated from field: string latest_version = 33;
    */

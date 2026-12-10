@@ -92,7 +92,7 @@ func TestStartChatDoesNotWaitOnTheGreenfieldProbe(t *testing.T) {
 	router := newCodePresenceHangingRouter(t, e.router)
 	e.svc = &Service{
 		deps: Deps{
-			Repo: rowreads.WithRepo(e.repo), Projects: projectaccesstest.For(e.repo),
+			Writer: e.repo, Repo: rowreads.WithRepo(e.repo), Projects: projectaccesstest.For(e.repo),
 			Workflows:   store.NewWorkflowExtStore(e.repo.ORM()),
 			Worktrees:   store.NewWorktreeExtStore(e.repo.ORM()),
 			ProjectRows: store.NewProjectExtStore(e.repo.ORM()), TriggerEvents: store.NewTriggerEventExtStore(e.repo.ORM()),
@@ -175,7 +175,7 @@ func newFirstTurnSendFixture(t *testing.T) (*Service, *codePresenceHangingRouter
 	}}
 	svc := &Service{
 		deps: Deps{
-			Repo: rowreads.WithRepo(repo), Projects: projectaccesstest.For(repo),
+			Writer: repo, Repo: rowreads.WithRepo(repo), Projects: projectaccesstest.For(repo),
 			Workflows:   store.NewWorkflowExtStore(repo.ORM()),
 			Worktrees:   store.NewWorktreeExtStore(repo.ORM()),
 			ProjectRows: store.NewProjectExtStore(repo.ORM()), TriggerEvents: store.NewTriggerEventExtStore(repo.ORM()),

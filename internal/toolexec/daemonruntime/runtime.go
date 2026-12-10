@@ -336,9 +336,9 @@ type Guards struct {
 	// CommandThreads is each command's thread limit; zero derives it from
 	// the machine (proctree.Size).
 	CommandThreads int
-	// GoTreeCache is DaemonConfig go_tree_cache: "off" keeps commands in
-	// agent worktrees and scratch trees on the shared Go build cache
-	// (proctree, gotreecache.go); "" or "on" gives each tree its own overlay.
+	// GoTreeCache is DaemonConfig go_tree_cache: "on" gives each agent
+	// worktree and scratch tree its own Go build cache overlay (proctree,
+	// gotreecache.go); "" or "off" keeps every command on the shared cache.
 	GoTreeCache string
 	// BackgroundIdleReap is how long a background process an agent started
 	// may sit idle, once its chat has no run in progress, before the daemon

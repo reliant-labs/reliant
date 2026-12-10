@@ -66,7 +66,7 @@ func (s *Service) resumePausedRun(
 	// Only add "params changed" message if params actually changed from current workflow state
 	if len(inputUpdate) > 0 && (runInputs == nil || inputsDiffer(runInputs, inputUpdate)) {
 		hiddenStyle := int32(reliantv1.DisplayStyle_DISPLAY_STYLE_HIDDEN)
-		_, err := s.deps.Repo.SaveMessageToThread(ctx, chat.ID, targetThread, int32(reliantv1.MessageRole_MESSAGE_ROLE_SYSTEM), "Some of your params have changed, which may include mode, tools, temperature, or something else. Please continue as planned.", &workflowID, nil, &hiddenStyle)
+		_, err := s.deps.Writer.SaveMessageToThread(ctx, chat.ID, targetThread, int32(reliantv1.MessageRole_MESSAGE_ROLE_SYSTEM), "Some of your params have changed, which may include mode, tools, temperature, or something else. Please continue as planned.", &workflowID, nil, &hiddenStyle)
 		if err != nil {
 			logging.WarnContext(ctx, "Failed to save system message about param changes", "error", err, "chatID", chat.ID)
 		}

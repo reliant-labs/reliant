@@ -169,6 +169,15 @@ var (
 	// (AlreadyExists).
 	ErrChannelExists = svcerr.AlreadyExists("a channel with this key already exists")
 
+	// ErrEventExists is an event the org already holds (AlreadyExists): one
+	// of the same name on the same first day, or the same record of the
+	// same source.
+	ErrEventExists = svcerr.AlreadyExists("an event with this name on this day, or from this source record, already exists")
+
+	// ErrEventSourceExists is an event source URL the org already reads
+	// (AlreadyExists).
+	ErrEventSourceExists = svcerr.AlreadyExists("an event source with this URL already exists")
+
 	// ErrTooManyChannels is a channel past MaxChannels for the org
 	// (ResourceExhausted).
 	ErrTooManyChannels = svcerr.ResourceExhausted("the org has the most channels allowed")
