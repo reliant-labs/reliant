@@ -55,6 +55,7 @@ import { shouldToolBeCollapsed, TOOL_COLLAPSE_SETTINGS_EVENT } from "../Settings
 import { ApprovalStatus, type Approval } from "../../gen/reliant/v1/approval_pb";
 import { ConnectionProposalCard } from "./ConnectionProposalCard";
 import { asConnectionProposal, proposalDenial } from "../../lib/connectionProposal";
+import { isConnectionGrantApproval } from "../../lib/connectionGrant";
 import {
   ContentBlockType,
   ToolCallStatus,
@@ -529,7 +530,8 @@ function ToolExecutionComponent({
   );
 
   // Approval logic - if backend created a pending approval, we need to show UI for it.
-  const needsApproval = approval?.status === ApprovalStatus.PENDING;
+  // An access request's card is never a tool call's to approve (lib/connectionGrant.ts).
+  const needsApproval = approval?.status === ApprovalStatus.PENDING && !isConnectionGrantApproval(approval);
   const shouldShowApprovalUI = needsApproval;
 
   // Task tool state

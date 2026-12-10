@@ -24,7 +24,8 @@
  * server refuses for it without one.
  */
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { KeyRound } from "lucide-react";
 import { toast } from "sonner";
 
@@ -46,7 +47,9 @@ import { useAuthIdentity } from "../../lib/auth/use-auth";
 import { canAdministerMembers } from "../../services/controlPlane/members";
 import { usePersonName } from "../Settings/connections/ConnectionDetailDrawer";
 import { ApproveRequestDialog, STALE_REQUEST_MESSAGE } from "../Settings/connections/ConnectionRequestsTab";
+import { Reveal } from "../Settings/connections/WorkflowDigestReview";
 import Button from "../forge-ui/button";
+import { approvalServiceKeys } from "../../hooks/approval-service-hooks_gen";
 
 /** The access request a `connection_grant` card is about. */
 export interface ConnectionGrantCardData {
@@ -128,7 +131,7 @@ export function ConnectionGrantCard({
         : status === "stale"
           ? STALE_REQUEST_MESSAGE
           : variant === "inbox"
-            ? `${workflowLabel(data.workflow)} was refused ${data.connectionName} and asks to use it.`
+            ? <><Reveal text={name} /> was refused {data.connectionName} and asks to use it.</>
             : data.orgId
               ? `Waiting for an org admin to grant ${data.connectionName} to this workflow.`
               : `Waiting for the owner of ${data.connectionName} to grant it to this workflow.`;
@@ -140,7 +143,7 @@ export function ConnectionGrantCard({
         <div className="min-w-0 flex-1 space-y-1">
           <p className="text-ui text-foreground">{lead}</p>
           <p className="text-meta text-muted-foreground">
-            {name}
+            <Reveal text={name} />
             {data.workflow.digest && (
               <>
                 {" · version "}
@@ -184,6 +187,30 @@ export function ConnectionGrantCard({
           }}
         />
       )}
+    </div>
+  );
+}
+
+/**
+ * An access request's card that arrived without its fields (the live stream
+ * announces a card by its entity id, title and type): informational only,
+ * with no Approve, while the chat's approvals list is read again, once, to
+ * bring the full card.
+ */
+export function ConnectionGrantCardPlaceholder({ chatId, approvalId }: { chatId: string; approvalId: string }) {
+  const queryClient = useQueryClient();
+  const asked = useRef(false);
+  useEffect(() => {
+    if (asked.current) return;
+    asked.current = true;
+    void queryClient.invalidateQueries({ queryKey: approvalServiceKeys.listApprovalsByChat({ chatId }) });
+  }, [queryClient, chatId]);
+  return (
+    <div className="rounded-lg border border-border bg-card px-4 py-3" data-testid={`connection-grant-placeholder-${approvalId}`} role="status">
+      <div className="flex items-start gap-3">
+        <KeyRound className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+        <p className="text-ui text-foreground">An access request is waiting for an org admin.</p>
+      </div>
     </div>
   );
 }

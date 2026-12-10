@@ -7,7 +7,7 @@ import { ApprovalOptionActions } from './ApprovalOptionActions';
 import { ConnectionProposalCard } from './ConnectionProposalCard';
 import { asConnectionProposal, proposalDenial } from '../../lib/connectionProposal';
 import { asConnectionGrant } from '../../lib/connectionGrant';
-import { ConnectionGrantCard } from './ConnectionGrantCard';
+import { ConnectionGrantCard, ConnectionGrantCardPlaceholder } from './ConnectionGrantCard';
 import { useActiveChatId } from '../../store/chatStoreHooks';
 import {
   usePendingApprovals,
@@ -131,7 +131,7 @@ export function PermissionsPanel({ chatId: propsChatId }: PermissionsPanelProps 
           if (grant) {
             return (
               <li key={approval.id} className="p-4" data-testid={`approval-${approval.id}`}>
-                <ConnectionGrantCard data={grant} />
+                {grant === 'partial' ? <ConnectionGrantCardPlaceholder chatId={chatId} approvalId={approval.id} /> : <ConnectionGrantCard data={grant} />}
               </li>
             );
           }

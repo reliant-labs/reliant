@@ -83,6 +83,7 @@ describe("the Inbox's connection access request", () => {
     expect(row).toHaveTextContent("Attio");
     expect(row).toHaveTextContent("Enrich new leads was refused Attio and asks to use it.");
     expect(row).toHaveTextContent("asked by Maya");
+    expect(within(row).getByRole("group", { name: "Enrich new leads asks to use Attio" })).toBeInTheDocument();
     await userEvent.click(within(row).getByRole("button", { name: "Review and approve" }));
     const dialog = await screen.findByRole("dialog", { name: "Approve Enrich new leads?" });
     await waitFor(() => expect(within(dialog).getByRole("button", { name: "Approve" })).toBeEnabled());

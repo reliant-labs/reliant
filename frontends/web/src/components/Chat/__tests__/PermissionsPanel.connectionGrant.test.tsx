@@ -10,6 +10,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { SurfaceProvider } from "../../../lib/surfaceContext";
+import { approvalServiceKeys } from "../../../hooks/approval-service-hooks_gen";
 import { ApprovalStatus, ApprovalType, ConnectionGrantCardStatus, type Approval } from "../../../gen/reliant/v1/approval_pb";
 import type { MyOrg } from "../../../services/controlPlane/orgs";
 
@@ -51,8 +52,7 @@ const grant: Approval = {
   },
 };
 
-function renderPanel() {
-  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+function renderPanel(queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })) {
   return render(
     <QueryClientProvider client={queryClient}>
       <SurfaceProvider surface="desktop">
@@ -79,6 +79,33 @@ describe("PermissionsPanel: a connection's access request", () => {
   it("is never in Approve all", () => {
     mocks.pending = [step, other, grant];
     renderPanel();
+    fireEvent.click(screen.getByRole("button", { name: /approve all 2/i }));
+    expect(mocks.batchApprove).toHaveBeenCalledWith({ requestIds: ["appr-step", "appr-other"] });
+    expect(mocks.approve).not.toHaveBeenCalled();
+  });
+
+  it("is recognised by its entity id when the stream brought no card fields: a placeholder, never a plain Approve, read again once", () => {
+    // What an older server's ApprovalCreate leaves in the cache: the entity id, the title and the type.
+    const streamed: Approval = { ...step, id: "appr-streamed", entityId: "connection_grant_request:req-1", approvalType: ApprovalType.TOOL_CALL, title: grant.title };
+    mocks.pending = [step, other, streamed];
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const invalidate = vi.spyOn(queryClient, "invalidateQueries");
+    const view = renderPanel(queryClient);
+
+    expect(screen.getByTestId("connection-grant-placeholder-appr-streamed")).toHaveTextContent("An access request is waiting for an org admin.");
+    expect(screen.getByTestId("approval-appr-streamed").querySelector("button")).toBeNull();
+    expect(invalidate).toHaveBeenCalledTimes(1);
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: approvalServiceKeys.listApprovalsByChat({ chatId: "chat-1" }) });
+
+    view.rerender(
+      <QueryClientProvider client={queryClient}>
+        <SurfaceProvider surface="desktop">
+          <PermissionsPanel chatId="chat-1" />
+        </SurfaceProvider>
+      </QueryClientProvider>,
+    );
+    expect(invalidate).toHaveBeenCalledTimes(1);
+
     fireEvent.click(screen.getByRole("button", { name: /approve all 2/i }));
     expect(mocks.batchApprove).toHaveBeenCalledWith({ requestIds: ["appr-step", "appr-other"] });
     expect(mocks.approve).not.toHaveBeenCalled();

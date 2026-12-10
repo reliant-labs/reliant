@@ -300,7 +300,7 @@ describe("connection detail drawer: an admin", () => {
     expect(within(careful).getByLabelText("Definition of preset upsert-careful")).toHaveTextContent("dry_run: true");
   });
 
-  it("previews an account workflow in the active project, and says why there is no digest without one", async () => {
+  it("asks which project an account workflow runs in when none is open, and previews it there", async () => {
     mocks.projectId = null;
     renderDrawer("access");
     await userEvent.click(await screen.findByRole("button", { name: "Grant to workflow…" }));
@@ -308,11 +308,23 @@ describe("connection detail drawer: an admin", () => {
     const picker = within(dialog).getByLabelText("Saved workflow");
     await waitFor(() => expect(within(picker).getByRole("option", { name: /Enrich new leads/ })).toBeInTheDocument());
     await userEvent.selectOptions(picker, "shop-wfd-lead-enrich");
+    const runsIn = within(dialog).getByLabelText("Runs in project");
+    expect(runsIn).toHaveValue("");
+    expect(within(dialog).getByRole("button", { name: "Review" })).toBeDisabled();
+
+    await userEvent.selectOptions(runsIn, "shop-proj-shop");
     await userEvent.click(within(dialog).getByRole("button", { name: "Review" }));
-    expect(await within(dialog).findByTestId("digest-unavailable")).toHaveTextContent(
-      "the workflows it runs are only fixed for a run inside a project: preview or request it with the project it runs in",
-    );
-    expect(within(dialog).getByRole("button", { name: "Grant" })).toBeDisabled();
+    expect(await within(dialog).findByTestId("grant-run-project")).toHaveTextContent("Sub-workflows resolved from project shop");
+    expect(await within(dialog).findByTestId("digest-review")).toBeInTheDocument();
+    expect(within(dialog).queryByTestId("digest-unavailable")).toBeNull();
+    await waitFor(() => expect(within(dialog).getByRole("button", { name: "Grant" })).toBeEnabled());
+  });
+
+  it("starts an account workflow's project at the open one", async () => {
+    renderDrawer("access");
+    await userEvent.click(await screen.findByRole("button", { name: "Grant to workflow…" }));
+    const dialog = await screen.findByRole("dialog", { name: "Grant Attio to a workflow" });
+    expect(within(dialog).getByLabelText("Runs in project")).toHaveValue("shop-proj-shop");
   });
 
   it("denies a request at once", async () => {

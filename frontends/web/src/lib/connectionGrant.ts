@@ -7,6 +7,13 @@
  * ConnectionGrantCard's data, so one component decides it, always through
  * the review: never through ApprovalService.Approve, which the server
  * refuses for this card without a reviewed digest.
+ *
+ * The live stream's update carries the card's fields too (the SDK reads them
+ * into connectionGrant). A card whose fields did not come with it (an older
+ * server, or fields this client could not read) is still recognised by its
+ * entity id (`connection_grant_request:<request id>`), so it is never offered
+ * as a plain approval, in Approve all or by the shortcut: it renders as a
+ * placeholder until the approvals list, read again, brings its fields.
  */
 
 import { ConnectionGrantCardStatus, type ConnectionGrantWorkflow } from "../gen/reliant/v1/approval_pb";
@@ -14,11 +21,20 @@ import type { InboxConnectionGrantRequest } from "../gen/reliant/v1/inbox_pb";
 import type { ConnectionGrantCardData } from "../components/Chat/ConnectionGrantCard";
 import type { GrantRequestStatus, WorkflowVersion } from "../hooks/connection-access-queries";
 
+/** The entity id prefix the server gives an access request's card (core.ConnectionGrantCardEntityPrefix). */
+export const CONNECTION_GRANT_ENTITY_PREFIX = "connection_grant_request:";
+
+/** Whether an approval is an access request's card, with or without its fields. */
+export function isConnectionGrantApproval(approval: { entityId?: string; connectionGrant?: unknown }): boolean {
+  return !!approval.connectionGrant || (approval.entityId ?? "").startsWith(CONNECTION_GRANT_ENTITY_PREFIX);
+}
+
 /** A request's workflow version, by either generated type (the app's or the SDK's). */
 type GrantWorkflowLike = Pick<ConnectionGrantWorkflow, "source" | "workflowId" | "projectId" | "path" | "definitionDigest" | "displayName">;
 
 /** What a card needs of an approval: the card field, by either generated type. */
 interface WithGrantCard {
+  entityId?: string;
   connectionGrant?: {
     requestId: string;
     connectionId: string;
@@ -60,10 +76,14 @@ function statusOf(status: number): GrantRequestStatus {
   }
 }
 
-/** The approval as an access request's card, or undefined when it is not one. */
-export function asConnectionGrant(approval: WithGrantCard): ConnectionGrantCardData | undefined {
+/**
+ * The approval as an access request's card: its data; "partial" when it is
+ * one (by its entity id) whose fields have not arrived (a streamed card); or
+ * undefined when it is not one.
+ */
+export function asConnectionGrant(approval: WithGrantCard): ConnectionGrantCardData | "partial" | undefined {
   const card = approval.connectionGrant;
-  if (!card || !card.requestId) return undefined;
+  if (!card || !card.requestId) return isConnectionGrantApproval(approval) ? "partial" : undefined;
   return {
     requestId: card.requestId,
     connectionId: card.connectionId,

@@ -36,6 +36,7 @@ import Card from "../../forge-ui/card";
 import ConfirmationDialog from "../../forge-ui/confirmation_dialog";
 import ToggleSwitch from "../../forge-ui/toggle_switch";
 import { GrantWorkflowDialog } from "./GrantWorkflowDialog";
+import { Reveal, revealHiddenText } from "./WorkflowDigestReview";
 
 /** "9 Dec 2026" — the day a version was approved; the full time is in the title. */
 export function approvedOn(iso: string): string {
@@ -115,7 +116,7 @@ export function ConnectionAccessTab({
     );
   }
 
-  const revokingName = revoking?.principal.kind === "workflow" ? workflowLabel(revoking.principal) : "this workflow";
+  const revokingName = revoking?.principal.kind === "workflow" ? revealHiddenText(workflowLabel(revoking.principal)) : "this workflow";
   return (
     <div className="space-y-6" data-testid="connection-access">
       <section aria-labelledby="access-agents" className="space-y-2">
@@ -155,11 +156,11 @@ export function ConnectionAccessTab({
               {workflows.map((grant) => (
                 <li key={grant.id} className="flex flex-wrap items-start gap-x-4 gap-y-2 px-4 py-3" data-testid={`grant-${grant.id}`}>
                   <div className="min-w-0 flex-[1_1_16rem] space-y-0.5">
-                    <p className="truncate text-ui font-medium text-foreground" title={workflowLabel(grant.principal)}>
-                      {workflowLabel(grant.principal)}
+                    <p className="truncate text-ui font-medium text-foreground" title={revealHiddenText(workflowLabel(grant.principal))}>
+                      <Reveal text={workflowLabel(grant.principal)} />
                     </p>
-                    <p className="truncate text-meta text-muted-foreground" title={workflowWhere(grant.principal, projectName)}>
-                      {workflowWhere(grant.principal, projectName)}
+                    <p className="truncate text-meta text-muted-foreground" title={revealHiddenText(workflowWhere(grant.principal, projectName))}>
+                      <Reveal text={workflowWhere(grant.principal, projectName)} />
                     </p>
                     <p className="text-meta text-muted-foreground">
                       <code className="font-mono text-foreground" title={grant.principal.digest}>

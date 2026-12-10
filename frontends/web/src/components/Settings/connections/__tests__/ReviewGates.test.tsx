@@ -7,7 +7,7 @@
  * a digest that changed while the admin was reviewing each keep them off. And
  * a drawer whose connection cannot be read says so, with a retry.
  */
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Code, ConnectError } from "@connectrpc/connect";
@@ -23,7 +23,7 @@ const mocks = vi.hoisted(() => ({ preview: vi.fn(), grant: vi.fn(), decide: vi.f
 
 vi.mock("@/hooks/sharing-queries", () => ({ useOrgMemberNames: () => new Map([["u-maya", "Maya"]]) }));
 vi.mock("@/lib/auth/use-auth", () => ({ useAuthIdentity: () => ({ id: "u-alex", isApiKey: false }) }));
-vi.mock("@/hooks/project-queries", () => ({ useProjects: () => ({ projects: [], isLoading: false, error: null, refetch: () => {} }) }));
+vi.mock("@/hooks/project-queries", () => ({ useProjects: () => ({ projects: [{ id: "p1", name: "shop" }], isLoading: false, error: null, refetch: () => {} }) }));
 vi.mock("@/store/projectStore", () => ({ useProjectStore: (select: (s: unknown) => unknown) => select({ currentProject: { id: "p1" } }) }));
 vi.mock("@/components/runs/useOpenRun", () => ({ useOpenRun: () => vi.fn() }));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
@@ -121,6 +121,54 @@ describe("Approve", () => {
     const dialog = await approveDialog(request());
     expect(await within(dialog).findByTestId("digest-hidden-chars")).toBeInTheDocument();
     expect(within(dialog).getByTestId("digest-yaml")).toHaveTextContent('note: "safe<U+202E>exe.cod"');
+  });
+
+  it("names the workflow with its hidden characters shown, in the title and the review", async () => {
+    mocks.preview.mockResolvedValue({ ...previewOf(), displayName: "Enrich\u202Eexe.sdael" });
+    renderIn(
+      <ApproveRequestDialog
+        request={{ ...request(), workflow: { ...request().workflow!, displayName: "Enrich\u202Eexe.sdael" } }}
+        onClose={() => {}}
+        connection={connection}
+        connectionName="Attio"
+        allowedHosts={["api.attio.com"]}
+        personName={() => undefined}
+      />,
+    );
+    const dialog = await screen.findByRole("dialog", { name: /^Approve Enrich\s*<U\+202E>\s*exe\.sdael\?$/ });
+    expect(await within(dialog).findByTestId("digest-hidden-chars")).toBeInTheDocument();
+  });
+
+  it("shows a hidden character in a step's id and its host, and warns of it", async () => {
+    mocks.preview.mockResolvedValue({
+      ...previewOf(),
+      references: [{ workflowRef: "", nodeId: "find\u200Bcompany", nodeKind: "http/request@1", urlHosts: ["api.attio.com\u{E0041}"], line: 2 }],
+    });
+    const dialog = await approveDialog(request());
+    expect(await within(dialog).findByTestId("digest-hidden-chars")).toBeInTheDocument();
+    const ref = within(dialog).getByTestId("digest-ref-find\u200Bcompany");
+    expect(ref).toHaveTextContent("find<U+200B>company");
+    expect(ref).toHaveTextContent("api.attio.com<U+E0041>");
+  });
+
+  it("opens a few definitions all, and past three counts the collapsed ones by the button", async () => {
+    const def = (workflowRef: string) => ({ workflowRef, yaml: workflowRef ? `nodes: [] # ${workflowRef}\n` : YAML, source: "project", path: "" });
+    const ref = previewOf().references[0]!;
+    mocks.preview.mockResolvedValue({ ...previewOf(), definitions: [def(""), def("a"), def("b")] });
+    let dialog = await approveDialog(request());
+    await within(dialog).findByTestId("digest-review");
+    for (const id of ["digest-definition-root", "digest-definition-a", "digest-definition-b"]) expect(within(dialog).getByTestId(id)).toHaveAttribute("open");
+    expect(within(dialog).queryByTestId("collapsed-definitions")).toBeNull();
+
+    cleanup();
+    const inB = { ...ref, workflowRef: "b", nodeId: "call_b" };
+    mocks.preview.mockResolvedValue({ ...previewOf(), definitions: [def(""), def("a"), def("b"), def("c")], references: [ref, inB] });
+    dialog = await approveDialog(request());
+    await within(dialog).findByTestId("digest-review");
+    expect(within(dialog).getByTestId("digest-definition-root")).toHaveAttribute("open");
+    expect(within(dialog).getByTestId("digest-definition-b")).toHaveAttribute("open");
+    expect(within(dialog).getByTestId("digest-definition-a")).not.toHaveAttribute("open");
+    expect(within(dialog).getByTestId("collapsed-definitions")).toHaveTextContent("2 more definitions collapsed — the version covers them");
   });
 
   it("stays off until the connection's allowed hosts are known, and marks no host meanwhile", async () => {

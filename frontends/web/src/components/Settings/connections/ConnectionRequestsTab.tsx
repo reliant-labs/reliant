@@ -53,7 +53,7 @@ import Button from "../../forge-ui/button";
 import Card from "../../forge-ui/card";
 import Modal from "../../forge-ui/modal";
 import { RunLink } from "./RunLink";
-import { refusedStepsMessage, ReviewFooter, useReviewedDigest, WorkflowDigestReview } from "./WorkflowDigestReview";
+import { collapsedDefinitionsMessage, refusedStepsMessage, Reveal, revealHiddenText, ReviewFooter, useReviewedDigest, WorkflowDigestReview } from "./WorkflowDigestReview";
 
 /** The refusal's words, for the dialog and the chat card. */
 export const STALE_REQUEST_MESSAGE =
@@ -126,12 +126,12 @@ export function ConnectionRequestsTab({
             {list.map((request) => (
               <li key={request.id} className="flex flex-wrap items-start gap-x-4 gap-y-2 px-4 py-3" data-testid={`request-${request.id}`}>
                 <div className="min-w-0 flex-[1_1_18rem] space-y-0.5">
-                  <p className="truncate text-ui font-medium text-foreground" title={workflowLabel(request.workflow)}>
-                    {workflowLabel(request.workflow)}
+                  <p className="truncate text-ui font-medium text-foreground" title={revealHiddenText(workflowLabel(request.workflow))}>
+                    <Reveal text={workflowLabel(request.workflow)} />
                   </p>
                   {request.workflow && (
-                    <p className="truncate text-meta text-muted-foreground" title={workflowWhere(request.workflow, projectName)}>
-                      {workflowWhere(request.workflow, projectName)}
+                    <p className="truncate text-meta text-muted-foreground" title={revealHiddenText(workflowWhere(request.workflow, projectName))}>
+                      <Reveal text={workflowWhere(request.workflow, projectName)} />
                     </p>
                   )}
                   <p className="flex flex-wrap items-center gap-x-1.5 text-meta text-muted-foreground">
@@ -274,7 +274,11 @@ export function ApproveRequestDialog({
       open={!!request}
       onClose={close}
       size="lg"
-      title={`Approve ${name}?`}
+      title={
+        <>
+          Approve <Reveal text={name} />?
+        </>
+      }
       description={`It may then use ${connectionName} until it is edited or the grant is revoked.`}
       footer={
         stale ? (
@@ -282,7 +286,10 @@ export function ApproveRequestDialog({
             Close
           </Button>
         ) : (
-          <ReviewFooter warning={preview.isSuccess ? refusedStepsMessage(preview.data.references, allowedHosts, connectionName) : null}>
+          <ReviewFooter
+            warning={preview.isSuccess ? refusedStepsMessage(preview.data.references, allowedHosts, connectionName) : null}
+            note={preview.isSuccess ? collapsedDefinitionsMessage(preview.data.definitions) : null}
+          >
             <Button variant="ghost" onClick={close} disabled={decide.isPending}>
               Cancel
             </Button>

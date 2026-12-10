@@ -140,6 +140,9 @@ export const DECIDES_APPROVALS_REASON =
 export const CONNECTION_PROPOSAL_REASON =
   "Not in Approve all: the agent asks you to connect an integration. Connect it from its card, or decline it.";
 
+/** The entity id prefix of an access request's card (lib/connectionGrant.ts, kept here so this module imports nothing). */
+const CONNECTION_GRANT_ENTITY_PREFIX = "connection_grant_request:";
+
 /**
  * Why a connection's access request is left out of "Approve all": it is
  * approved only from its own review, by an admin of the connection
@@ -237,7 +240,9 @@ export function hasOptions(approval: { options?: readonly ApprovalChoice[] }): b
  * Otherwise each of them stays out and is decided on its own card, since one
  * Approve all can answer only one value.
  */
-export function planApprovalBatch<T extends { title: string; connectionProposal?: unknown; connectionGrant?: unknown; options?: readonly ApprovalChoice[] }>(
+export function planApprovalBatch<
+  T extends { title: string; entityId?: string; connectionProposal?: unknown; connectionGrant?: unknown; options?: readonly ApprovalChoice[] },
+>(
   approvals: readonly T[],
 ): ApprovalBatchPlan<T> {
   const plan: ApprovalBatchPlan<T> = { together: [], grants: [], apart: [] };
@@ -248,7 +253,8 @@ export function planApprovalBatch<T extends { title: string; connectionProposal?
       plan.apart.push({ approval, reason: CONNECTION_PROPOSAL_REASON });
       continue;
     }
-    if (approval.connectionGrant) {
+    // Recognised by its entity id too: a streamed card may not carry its fields.
+    if (approval.connectionGrant || (approval.entityId ?? "").startsWith(CONNECTION_GRANT_ENTITY_PREFIX)) {
       plan.apart.push({ approval, reason: CONNECTION_GRANT_REASON });
       continue;
     }

@@ -32,7 +32,7 @@ import {
   targetOfVersion,
   workflowLabel,
 } from "../connection-access-queries";
-import { hasHiddenCharacters, highlightedLines, refusedStepsMessage, revealHidden } from "@/components/Settings/connections/WorkflowDigestReview";
+import { hasHiddenCharacters, highlightedLines, refusedStepsMessage, revealHidden, revealHiddenText } from "@/components/Settings/connections/WorkflowDigestReview";
 import { afterFor, forWhom } from "@/components/Settings/connections/ConnectionActivityTab";
 
 describe("connection access helpers", () => {
@@ -201,6 +201,19 @@ describe("connection access helpers", () => {
     expect(parts[0]).toBe("name: safe");
     expect(parts).toHaveLength(4);
     for (const ch of ["\u202A", "\u2066", "\u2069", "\u200F", "\uFEFF"]) expect(hasHiddenCharacters(ch)).toBe(true);
+    // The Arabic letter mark, soft hyphen, a tag character and both ranges of variation selectors.
+    for (const ch of ["\u061C", "\u00AD", "\u{E0001}", "\uFE0F", "\u{E0100}", "\u2060", "\u180E", "\u3164"]) expect(hasHiddenCharacters(`a${ch}b`), ch).toBe(true);
+    expect(hasHiddenCharacters("api.attio.com é ü 名")).toBe(false);
+  });
+
+  it("escapes a hidden character outside the BMP as one code point, in markup and in plain text", () => {
+    const host = "api.attio.com\u{E0041}";
+    const parts = revealHidden(host);
+    expect(parts).toHaveLength(2);
+    expect(parts[0]).toBe("api.attio.com");
+    expect(revealHiddenText(host)).toBe("api.attio.com<U+E0041>");
+    expect(revealHiddenText("lead\u00ADs")).toBe("lead<U+00AD>s");
+    expect(revealHiddenText("plain")).toBe("plain");
   });
 
   it("lower-cases only the phrases it makes, never a workflow's name", () => {

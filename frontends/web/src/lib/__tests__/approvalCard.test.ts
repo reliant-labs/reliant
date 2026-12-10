@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
 import {
+  CONNECTION_GRANT_REASON,
   CONNECTION_PROPOSAL_REASON,
   DECIDES_APPROVALS_REASON,
   DETAILS_HEADING,
@@ -239,6 +240,17 @@ describe("commonAllowValue", () => {
   it("is undefined when the first allow options differ, or a set has none", () => {
     expect(commonAllowValue([googleOptions, [{ value: "ALLOW_TOOL_ALWAYS", label: "Always", denies: false }]])).toBeUndefined();
     expect(commonAllowValue([googleOptions, [{ value: "DENY_ONCE", label: "Don't allow", denies: true }]])).toBeUndefined();
+  });
+
+  it("keeps an access request's card apart by its entity id alone, as a streamed card without its fields arrives", () => {
+    const plain = { id: "r", title: "Deploy to production?" };
+    const streamed = { id: "g", title: "Waiting for an org admin to grant Attio to Enrich new leads.", entityId: "connection_grant_request:req-1" };
+    const plan = planApprovalBatch([plain, streamed, { id: "c", title: "Attio", connectionGrant: { requestId: "req-2" } }]);
+    expect(plan.together.map((a) => a.id)).toEqual(["r"]);
+    expect(plan.apart.map((a) => [a.approval.id, a.reason])).toEqual([
+      ["g", CONNECTION_GRANT_REASON],
+      ["c", CONNECTION_GRANT_REASON],
+    ]);
   });
 });
 

@@ -60,11 +60,20 @@ function kindLabel(kind: string): string {
   return KIND_LABELS[kind] ?? (kind || "Step");
 }
 
-/** The characters that change how text reads without being seen: U+202A–202E, U+2066–2069, U+200B–200F, U+FEFF. */
-const HIDDEN = /[\u202A-\u202E\u2066-\u2069\u200B-\u200F\uFEFF]/g;
+/**
+ * The characters that change how text reads without being seen: bidi
+ * embeddings, overrides, isolates and the Arabic letter mark (U+202A–202E,
+ * U+2066–2069, U+061C), zero-width and directional marks (U+200B–200F), the
+ * word joiner and invisible operators (U+2060–2064), the soft hyphen
+ * (U+00AD), the Mongolian vowel separator (U+180E), the Hangul filler
+ * (U+3164), the byte-order mark (U+FEFF), tag characters (U+E0000–E007F) and
+ * variation selectors (\p{Variation_Selector}: U+FE00–FE0F, U+E0100–E01EF and
+ * the Mongolian ones).
+ */
+const HIDDEN = /[\u202A-\u202E\u2066-\u2069\u061C\u200B-\u200F\u2060-\u2064\u00AD\u180E\u3164\uFEFF\u{E0000}-\u{E007F}]|\p{Variation_Selector}/gu;
 
 export function hasHiddenCharacters(text: string): boolean {
-  return new RegExp(HIDDEN.source).test(text);
+  return new RegExp(HIDDEN.source, "u").test(text);
 }
 
 /** `text` with each hidden character shown as a visible `<U+202E>` escape. */
@@ -84,6 +93,26 @@ export function revealHidden(text: string): ReactNode[] {
   }
   if (last < text.length) out.push(text.slice(last));
   return out;
+}
+
+/** revealHidden for a place that takes only a string (an `<option>`, a `title`, a toast): each hidden character as `<U+202E>`. */
+export function revealHiddenText(text: string): string {
+  return text.replace(HIDDEN, (c) => `<U+${c.codePointAt(0)!.toString(16).toUpperCase().padStart(4, "0")}>`);
+}
+
+/** `text` with any hidden character shown as an escape: for every name, ref, path and host a review shows. */
+export function Reveal({ text }: { text: string }) {
+  return <>{revealHidden(text)}</>;
+}
+
+/** Every string of a preview a reader takes at face value: names, refs, paths, node ids, hosts. */
+function previewStrings(preview: DigestPreview): string[] {
+  return [
+    preview.displayName,
+    ...preview.definitions.flatMap((d) => [d.yaml, d.label, d.workflowRef, d.path]),
+    ...preview.references.flatMap((r) => [r.nodeId, r.workflowRef, ...r.urlHosts]),
+    ...preview.presets.flatMap((p) => [p.yaml, p.name]),
+  ];
 }
 
 /** The lines (1-based) of each referenced step: its first line and the indented block under it. */
@@ -161,10 +190,7 @@ export function WorkflowDigestReview({
   }
   if (!preview) return null;
 
-  const hidden =
-    hasHiddenCharacters(preview.displayName) ||
-    preview.definitions.some((d) => hasHiddenCharacters(d.yaml)) ||
-    preview.presets.some((p) => hasHiddenCharacters(p.yaml) || hasHiddenCharacters(p.name));
+  const hidden = previewStrings(preview).some(hasHiddenCharacters) || (allowedHosts ?? []).some(hasHiddenCharacters);
   const rootRef = preview.definitions[0]?.workflowRef ?? "";
   return (
     <div className="space-y-4" data-testid="digest-review">
@@ -215,9 +241,13 @@ export function WorkflowDigestReview({
           <ul className="space-y-1.5" aria-label={`Steps that use ${connectionName}`}>
             {preview.references.map((ref) => (
               <li key={`${ref.workflowRef}/${ref.nodeId}`} className="flex flex-wrap items-center gap-x-2 gap-y-1 text-ui" data-testid={`digest-ref-${ref.nodeId}`}>
-                <code className="font-mono text-code text-foreground">{ref.nodeId}</code>
+                <code className="font-mono text-code text-foreground">
+                  <Reveal text={ref.nodeId} />
+                </code>
                 <span className="text-muted-foreground">{kindLabel(ref.nodeKind)}</span>
-                {ref.workflowRef && ref.workflowRef !== rootRef && <span className="text-meta text-muted-foreground">in {ref.workflowRef}</span>}
+                {ref.workflowRef && ref.workflowRef !== rootRef && <span className="text-meta text-muted-foreground">
+                    in <Reveal text={ref.workflowRef} />
+                  </span>}
                 {ref.line > 0 && <span className="text-meta text-muted-foreground">line {ref.line}</span>}
                 {ref.mayName && (
                   <span className="rounded-full border border-warning-border px-2 py-0.5 text-meta text-warning-ink" data-testid={`digest-may-name-${ref.nodeId}`}>
@@ -247,8 +277,7 @@ export function WorkflowDigestReview({
           <DefinitionView
             key={definition.workflowRef || `root-${i}`}
             definition={definition}
-            // Every definition with a step that uses the connection opens: those are the lines to read.
-            open={i === 0 || definition.references.length > 0}
+            open={definitionOpens(preview.definitions, i)}
             connectionName={connectionName}
             allowedHosts={allowedHosts}
             single={preview.definitions.length === 1}
@@ -365,9 +394,9 @@ function DefinitionView({
                 >
                   {start.mayName ? `may use ${connectionName} (chosen at run time)` : `uses ${connectionName}`}
                   {isModelChosen(start)
-                    ? ` → the model picks each URL; only ${allowedHosts && allowedHosts.length > 0 ? allowedHosts.join(", ") : "an allowed host"} can receive it`
+                    ? <> → the model picks each URL; only {allowedHosts && allowedHosts.length > 0 ? <Reveal text={allowedHosts.join(", ")} /> : "an allowed host"} can receive it</>
                     : start.urlHosts.length > 0
-                      ? ` → ${start.urlHosts.join(", ")}`
+                      ? <> → <Reveal text={start.urlHosts.join(", ")} /></>
                       : ""}
                 </p>
               )}
@@ -381,8 +410,12 @@ function DefinitionView({
   return (
     <details open={open} className="space-y-2" data-testid={`digest-definition-${definition.workflowRef || "root"}`}>
       <summary className="cursor-pointer text-ui text-foreground">
-        {definition.label || definition.workflowRef || "Workflow"}
-        {definition.path && definition.path !== definition.label && <span className="ml-2 font-mono text-meta text-muted-foreground">{definition.path}</span>}
+        <Reveal text={definition.label || definition.workflowRef || "Workflow"} />
+        {definition.path && definition.path !== definition.label && (
+          <span className="ml-2 font-mono text-meta text-muted-foreground">
+            <Reveal text={definition.path} />
+          </span>
+        )}
         <span className="ml-2 text-meta text-muted-foreground">
           {definition.references.length === 1 ? "1 step uses it" : `${definition.references.length} steps use it`}
         </span>
@@ -439,17 +472,44 @@ export function refusedStepsMessage(references: readonly ConnectionReference[], 
   );
 }
 
+/** At most this many definitions all open; past it, the root and the ones with a step that uses the connection. */
+const OPEN_ALL_DEFINITIONS = 3;
+
+/**
+ * Whether the i-th definition opens. A few all open, so nothing the grant
+ * covers is out of sight; many open the root and every one with a step that
+ * uses the connection (those are the lines to read), and the footer counts the
+ * rest (collapsedDefinitionsMessage).
+ */
+export function definitionOpens(definitions: readonly { references: readonly unknown[] }[], i: number): boolean {
+  return definitions.length <= OPEN_ALL_DEFINITIONS || i === 0 || (definitions[i]?.references.length ?? 0) > 0;
+}
+
+/** "N more definitions collapsed — the version covers them", when some are; for the footer, next to the button that binds them. */
+export function collapsedDefinitionsMessage(definitions: readonly { references: readonly unknown[] }[] | undefined): string | null {
+  if (!definitions) return null;
+  const n = definitions.filter((_, i) => !definitionOpens(definitions, i)).length;
+  if (n === 0) return null;
+  return `${n} more ${n === 1 ? "definition" : "definitions"} collapsed — the version covers them`;
+}
+
 /**
  * The dialogs' footer: the refused-steps line, when there is one, directly
- * above the buttons. It warns and never blocks: the platform refuses those
- * requests whatever is granted.
+ * above the buttons, and under it how many definitions the review left
+ * collapsed. Both inform and never block: the platform refuses those requests
+ * whatever is granted, and a collapsed definition opens on a click.
  */
-export function ReviewFooter({ warning, children }: { warning: string | null; children: ReactNode }) {
+export function ReviewFooter({ warning, note, children }: { warning: string | null; note?: string | null; children: ReactNode }) {
   return (
     <div className="w-full space-y-3">
       {warning && (
         <p role="status" className="text-ui text-warning-ink" data-testid="refused-steps-warning">
           {warning}
+        </p>
+      )}
+      {note && (
+        <p className="text-meta text-muted-foreground" data-testid="collapsed-definitions">
+          {note}
         </p>
       )}
       <div className="flex flex-wrap items-center justify-end gap-3">{children}</div>
@@ -467,7 +527,7 @@ function HostChip({ host, allowed }: { host: string; allowed: boolean | null }) 
       title={allowed === false ? "Not one of this connection's allowed hosts: the credential is never sent there" : undefined}
       data-allowed={allowed === null ? "unknown" : String(allowed)}
     >
-      {host}
+      <Reveal text={host} />
       {allowed === false && <span className="font-sans">· not allowed</span>}
     </span>
   );

@@ -8,10 +8,11 @@
  *      the connection's organization, and the ones teammates shared with it),
  *      or a project's workflow file (a project, and the file ListWorkflows
  *      reports for it). An account workflow is previewed and granted with the
- *      active project as its project hint: the workflows it runs resolve in
- *      that project's catalog, as a run there would. With no active project, a
- *      workflow that runs others has no digest, and the review says so in the
- *      server's words (`unfrozen_catalog`).
+ *      project it runs in ("Runs in project", the active project at first) as
+ *      its project hint: the workflows it runs resolve in that project's
+ *      catalog, as a run there would, so the admin picks it rather than
+ *      inheriting whichever project happens to be open. Review stays off until
+ *      one is chosen.
  *   2. Review: the definition the grant binds to (PreviewWorkflowDigest),
  *      with every step that names the connection and its hosts picked out.
  *      Grant sends the digest the admin reviewed (the first one the preview
@@ -47,7 +48,7 @@ import { useProjects } from "@/hooks/project-queries";
 import { useProjectStore } from "@/store/projectStore";
 import Button from "../../forge-ui/button";
 import Modal from "../../forge-ui/modal";
-import { refusedStepsMessage, ReviewFooter, useReviewedDigest, WorkflowDigestReview } from "./WorkflowDigestReview";
+import { collapsedDefinitionsMessage, refusedStepsMessage, Reveal, revealHiddenText, ReviewFooter, useReviewedDigest, WorkflowDigestReview } from "./WorkflowDigestReview";
 
 type Step = "pick" | "review";
 
@@ -72,11 +73,14 @@ export function GrantWorkflowDialog({
   memberName: (userId: string) => string | undefined;
 }) {
   const ids = useId();
+  const { projects } = useProjects();
+  const currentProjectId = useProjectStore((s) => s.currentProject?.id);
   const [step, setStep] = useState<Step>("pick");
   const [source, setSource] = useState<"account" | "project">("account");
   const [workflowId, setWorkflowId] = useState("");
   const [projectId, setProjectId] = useState("");
   const [path, setPath] = useState("");
+  const [runProjectId, setRunProjectId] = useState("");
   const [target, setTarget] = useState<WorkflowTarget | null>(null);
   const [refused, setRefused] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -89,13 +93,14 @@ export function GrantWorkflowDialog({
     setWorkflowId("");
     setProjectId("");
     setPath("");
+    setRunProjectId(currentProjectId ?? "");
     setTarget(null);
     setRefused(false);
     setError(null);
+    // currentProjectId is read once per open: the run's project is the admin's choice after that.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
-  const { projects } = useProjects();
-  const currentProjectId = useProjectStore((s) => s.currentProject?.id);
   const listProjectId = currentProjectId || projects[0]?.id;
   const account = useAccountWorkflowChoices(listProjectId, connection.orgId || undefined, open && source === "account");
   const projectFiles = useProjectWorkflowChoices(projectId || undefined, open && source === "project");
@@ -104,10 +109,11 @@ export function GrantWorkflowDialog({
   const grant = useGrantConnection();
 
   const picked = useMemo<WorkflowTarget | null>(() => {
-    // The active project is the account workflow's project hint (its sub-workflows resolve there).
-    if (source === "account") return workflowId ? { source: "account", workflowId, ...(currentProjectId ? { projectId: currentProjectId } : {}) } : null;
+    // The project it runs in is the account workflow's project hint (its sub-workflows resolve there).
+    if (source === "account") return workflowId && runProjectId ? { source: "account", workflowId, projectId: runProjectId } : null;
     return projectId && path ? { source: "project", projectId, path } : null;
-  }, [source, workflowId, projectId, path, currentProjectId]);
+  }, [source, workflowId, projectId, path, runProjectId]);
+  const projectName = (id: string | undefined) => projects.find((p) => p.id === id)?.name ?? "this project";
 
   const startReview = () => {
     if (!picked) return;
@@ -130,7 +136,7 @@ export function GrantWorkflowDialog({
       },
       {
         onSuccess: () => {
-          toast.success(`${preview.data?.displayName || "The workflow"} may now use ${connectionName}`);
+          toast.success(`${revealHiddenText(preview.data?.displayName || "The workflow")} may now use ${connectionName}`);
           onClose();
         },
         onError: (err) => {
@@ -179,7 +185,10 @@ export function GrantWorkflowDialog({
             </Button>
           </>
         ) : (
-          <ReviewFooter warning={preview.isSuccess ? refusedStepsMessage(preview.data.references, allowedHosts, connectionName) : null}>
+          <ReviewFooter
+            warning={preview.isSuccess ? refusedStepsMessage(preview.data.references, allowedHosts, connectionName) : null}
+            note={preview.isSuccess ? collapsedDefinitionsMessage(preview.data.definitions) : null}
+          >
             <Button variant="ghost" onClick={() => setStep("pick")} disabled={grant.isPending}>
               Back
             </Button>
@@ -221,7 +230,7 @@ export function GrantWorkflowDialog({
                 <option value="">{account.isLoading ? "Loading workflows…" : "Choose a workflow"}</option>
                 {account.choices.map((choice) => (
                   <option key={choice.workflowId} value={choice.workflowId}>
-                    {choice.name}
+                    {revealHiddenText(choice.name)}
                     {choice.ownerUserId ? ` (shared by ${memberName(choice.ownerUserId) ?? "a teammate"})` : ""}
                   </option>
                 ))}
@@ -229,6 +238,18 @@ export function GrantWorkflowDialog({
               {!account.isLoading && account.choices.length === 0 && (
                 <p className="text-meta text-muted-foreground">No saved workflows yet: save one in the workflow builder, or grant a project workflow.</p>
               )}
+              <label htmlFor={`${ids}-run-project`} className="block pt-2 text-ui text-foreground">
+                Runs in project
+              </label>
+              <select id={`${ids}-run-project`} className={fieldClass} value={runProjectId} onChange={(e) => setRunProjectId(e.target.value)}>
+                <option value="">Choose a project</option>
+                {projects.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {revealHiddenText(p.name)}
+                  </option>
+                ))}
+              </select>
+              <p className="text-meta text-muted-foreground">The workflows it runs are read from this project, as a run there reads them; the grant covers those versions.</p>
             </div>
           ) : (
             <div className="grid gap-3 sm:grid-cols-2">
@@ -248,7 +269,7 @@ export function GrantWorkflowDialog({
                   <option value="">Choose a project</option>
                   {projects.map((p) => (
                     <option key={p.id} value={p.id}>
-                      {p.name}
+                      {revealHiddenText(p.name)}
                     </option>
                   ))}
                 </select>
@@ -267,14 +288,17 @@ export function GrantWorkflowDialog({
                   <option value="">{projectFiles.isLoading ? "Loading…" : "Choose a workflow"}</option>
                   {projectFiles.choices.map((choice) => (
                     <option key={choice.path} value={choice.path}>
-                      {choice.name}
+                      {revealHiddenText(choice.name)}
                     </option>
                   ))}
                 </select>
               </div>
               {path && (
                 <p className="text-meta text-muted-foreground sm:col-span-2" data-testid="grant-path">
-                  File: <code className="font-mono text-foreground">{path}</code>
+                  File:{" "}
+                  <code className="font-mono text-foreground">
+                    <Reveal text={path} />
+                  </code>
                 </p>
               )}
               {projectId && !projectFiles.isLoading && projectFiles.choices.length === 0 && (
@@ -305,6 +329,14 @@ export function GrantWorkflowDialog({
                 {review.changed ? "I have reviewed the new version" : "Read it again"}
               </Button>
             </div>
+          )}
+          {target?.source === "account" && target.projectId && (
+            <p className="text-meta text-muted-foreground" data-testid="grant-run-project">
+              Sub-workflows resolved from project{" "}
+              <span className="font-medium text-foreground">
+                <Reveal text={projectName(target.projectId)} />
+              </span>
+            </p>
           )}
           {error && (
             <p role="alert" className="text-ui text-destructive-ink">

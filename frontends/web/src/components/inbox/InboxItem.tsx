@@ -80,6 +80,7 @@ import { reclaimDetail, WorktreeReclaimAction } from "./WorktreeReclaimAction";
 import { MarkedWorktreeAction, markedDetail, markedTitle } from "./MarkedWorktreeAction";
 import { RecoveryAction } from "./RecoveryAction";
 import { ConnectionGrantCard } from "../Chat/ConnectionGrantCard";
+import { Reveal, revealHiddenText } from "../Settings/connections/WorkflowDigestReview";
 import { grantCardFromInbox } from "@/lib/connectionGrant";
 import { workflowLabel } from "@/hooks/connection-access-queries";
 import { useAuthIdentity } from "@/lib/auth/use-auth";
@@ -752,8 +753,16 @@ function rowDetail(item: InboxItemData): { node: ReactNode; title: string } | nu
     case "connectionGrantRequest": {
       const { workflow, connectionName } = payload.value;
       const name = workflow?.displayName || workflow?.path || "A workflow";
-      const text = `${name} asks to use ${connectionName || "the connection"}`;
-      return { node: text, title: `${text}. It was refused at run time; approve it after reviewing the workflow.` };
+      const asks = ` asks to use ${connectionName || "the connection"}`;
+      return {
+        node: (
+          <>
+            <Reveal text={name} />
+            {asks}
+          </>
+        ),
+        title: `${revealHiddenText(name)}${asks}. It was refused at run time; approve it after reviewing the workflow.`,
+      };
     }
     case "automationRunPaused": {
       // Why it paused; while it waits it holds its automation's slot.
@@ -1054,7 +1063,7 @@ function ConnectionGrantRequestExpansion({ item, request }: { item: InboxItemDat
   const viewerId = useAuthIdentity()?.id;
   const data = useMemo(() => grantCardFromInbox(request, item.waitingSince, viewerId), [request, item.waitingSince, viewerId]);
   return (
-    <div data-testid={`inbox-grant-${request.requestId}`} aria-label={`${workflowLabel(data.workflow)} asks to use ${data.connectionName}`}>
+    <div data-testid={`inbox-grant-${request.requestId}`} role="group" aria-label={`${workflowLabel(data.workflow)} asks to use ${data.connectionName}`}>
       <ConnectionGrantCard data={data} variant="inbox" onDecided={() => removeInboxItems([item.itemId], queryClient)} />
     </div>
   );
