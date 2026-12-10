@@ -3385,7 +3385,7 @@ func (m *MockConnections) StateCalls() []MockConnectionsStateCall {
 var _ Connections = (*MockConnections)(nil)
 
 // forge:section MockCRMConnections
-// forge:hash=0e6375ca16fbc942262e5fc6807db1536c0284e920e8c26a1f6fdfa36bbff80e
+// forge:hash=f15d61b2dbb154f253bdb0d125d2c293ba6aa01ee77a5b32e71a2ba74af142b5
 
 // MockCRMConnections is a test mock for the CRMConnections interface.
 //
@@ -3396,14 +3396,14 @@ var _ Connections = (*MockConnections)(nil)
 // canonical "MockCRMConnections.<Method>Func not set" error.
 type MockCRMConnections struct {
 	contractkit.Recorder
-	UsableFunc func(context.Context, Actor, string) error
+	UsableFunc func(context.Context, string, string) error
 }
 
 // Usable records the call and delegates to UsableFunc when set.
-func (m *MockCRMConnections) Usable(ctx context.Context, actor Actor, connectionID string) error {
-	m.Recorder.Record("Usable", ctx, actor, connectionID)
+func (m *MockCRMConnections) Usable(ctx context.Context, runID string, connectionID string) error {
+	m.Recorder.Record("Usable", ctx, runID, connectionID)
 	if m.UsableFunc != nil {
-		return m.UsableFunc(ctx, actor, connectionID)
+		return m.UsableFunc(ctx, runID, connectionID)
 	}
 	return contractkit.MockNotSet("MockCRMConnections", "Usable")
 }
@@ -3412,7 +3412,7 @@ func (m *MockCRMConnections) Usable(ctx context.Context, actor Actor, connection
 // field per parameter.
 type MockCRMConnectionsUsableCall struct {
 	Ctx          context.Context
-	Actor        Actor
+	RunID        string
 	ConnectionID string
 }
 
@@ -3423,7 +3423,7 @@ func (m *MockCRMConnections) UsableCalls() []MockCRMConnectionsUsableCall {
 	for _, c := range m.Recorder.Calls("Usable") {
 		var r MockCRMConnectionsUsableCall
 		r.Ctx, _ = c.Args[0].(context.Context)
-		r.Actor, _ = c.Args[1].(Actor)
+		r.RunID, _ = c.Args[1].(string)
 		r.ConnectionID, _ = c.Args[2].(string)
 		out = append(out, r)
 	}

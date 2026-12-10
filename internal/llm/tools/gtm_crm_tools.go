@@ -9,6 +9,7 @@ import (
 
 	"github.com/reliant-labs/reliant/internal/gtm"
 	"github.com/reliant-labs/reliant/internal/llm/tools/names"
+	"github.com/reliant-labs/reliant/internal/rctx"
 	"github.com/reliant-labs/reliant/internal/untrusted"
 )
 
@@ -296,6 +297,9 @@ type PlanGtmCrmSetupParams struct {
 	CRMConnection *string `json:"crm_connection,omitempty" jsonschema:"description=The gtm-crm-sync workflow's crm_connection input: the id of the org's CRM connection. When given\\, setup reports whether it is chosen\\, found and granted."`
 	Statuses      any     `json:"statuses,omitempty" jsonschema:"description=The CRM's JSON answer to the statuses read (statuses_path). With members; omit both to ask whether a setup is needed."`
 	Members       any     `json:"members,omitempty" jsonschema:"description=The CRM's JSON answer to the members read (members_path)."`
+
+	// runID is the call's run, set by the tool, never by the model.
+	runID string
 }
 
 // gtmCRMRequestView is a request a setup makes (method, path relative to
@@ -333,7 +337,7 @@ func planGtmCrmSetup(ctx context.Context, svc GTMService, actor gtm.Actor, p Pla
 	if err != nil {
 		return gtmInvalid("members is not JSON")
 	}
-	plan, err := svc.PlanCrmSetup(ctx, actor, gtm.PlanCrmSetupInput{OwnerEmail: p.OwnerEmail, CRMConnection: p.CRMConnection, Statuses: statuses, Members: members})
+	plan, err := svc.PlanCrmSetup(ctx, actor, gtm.PlanCrmSetupInput{OwnerEmail: p.OwnerEmail, CRMConnection: p.CRMConnection, RunID: p.runID, Statuses: statuses, Members: members})
 	if err != nil {
 		return gtmFailure(err, "Not found.", true)
 	}
@@ -407,7 +411,17 @@ func NewAckGtmCrmSyncTool(repo runCallerStore, svc GTMService) Tool {
 }
 
 func NewPlanGtmCrmSetupTool(repo runCallerStore, svc GTMService) Tool {
-	return newGTMTool(gtmDeps{repo, svc}, ToolPlanGtmCrmSetup, planGtmCrmSetupDescription, planGtmCrmSetup)
+	t := &gtmTool[PlanGtmCrmSetupParams]{
+		gtmDeps: gtmDeps{repo, svc}, name: ToolPlanGtmCrmSetup,
+		description: planGtmCrmSetupDescription, run: planGtmCrmSetup,
+	}
+	// The connection is checked for this run: its owner and org are the
+	// ones its requests will meet.
+	t.bind = func(ctx *rctx.ToolContext, p PlanGtmCrmSetupParams) PlanGtmCrmSetupParams {
+		p.runID = integrationRunID(ctx.ChatID, ctx.Thread)
+		return p
+	}
+	return NewToolWrapper[PlanGtmCrmSetupParams, ToolResponse](t)
 }
 
 func NewResolveGtmCrmStageTool(repo runCallerStore, svc GTMService) Tool {

@@ -193,6 +193,9 @@ type gtmTool[P any] struct {
 	// guard, when set, may refuse a call before run, from the call's own
 	// context (its run and thread), which run does not see.
 	guard func(ctx *rctx.ToolContext, d gtmDeps, actor gtm.Actor, p P) *ToolResponse
+	// bind, when set, returns p with what only the call's own context knows
+	// (its run), before run.
+	bind func(ctx *rctx.ToolContext, p P) P
 }
 
 func newGTMTool[P any](d gtmDeps, name, description string, run func(context.Context, GTMService, gtm.Actor, P) ToolResponse) Tool {
@@ -218,6 +221,9 @@ func (t *gtmTool[P]) Execute(ctx *rctx.ToolContext, p P) (ToolResponse, error) {
 		if refused := t.guard(ctx, t.gtmDeps, actor, p); refused != nil {
 			return *refused, nil
 		}
+	}
+	if t.bind != nil {
+		p = t.bind(ctx, p)
 	}
 	return t.run(ctx.Context, t.svc, actor, p), nil
 }
@@ -310,7 +316,7 @@ var gtmSafeSentinels = []error{
 	gtm.ErrAssetQuota, gtm.ErrAssetRejected, gtm.ErrAssetNotPending, gtm.ErrAssetNotUploaded,
 	gtm.ErrAssetUploadExpired, gtm.ErrAssetNotReady, gtm.ErrAssetStorageFailed, gtm.ErrObjectNotFound,
 	gtm.ErrCRMAlreadySettled, gtm.ErrCRMNotRetryable,
-	gtm.ErrCRMNoSetup, gtm.ErrCRMConnectionUnset, gtm.ErrCRMConnectionNotFound, gtm.ErrCRMConnectionNotGranted, gtm.ErrCRMConnectionUnusable, gtm.ErrCRMOwnerUnset, gtm.ErrCRMOwnerNotFound, gtm.ErrCRMSetupIncomplete, gtm.ErrCRMNotHTTPStage,
+	gtm.ErrCRMNoSetup, gtm.ErrCRMConnectionUnset, gtm.ErrCRMConnectionNotFound, gtm.ErrCRMConnectionNotGranted, gtm.ErrCRMIntegrationNotAllowed, gtm.ErrCRMConnectionUnusable, gtm.ErrCRMOwnerUnset, gtm.ErrCRMOwnerNotFound, gtm.ErrCRMSetupIncomplete, gtm.ErrCRMNotHTTPStage,
 	gtm.ErrAutoNotApplied, gtm.ErrRecipientSuppressed, gtm.ErrContactSuppressed, gtm.ErrFromNotSendable,
 }
 

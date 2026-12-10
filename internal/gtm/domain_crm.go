@@ -96,12 +96,17 @@ var (
 	// ErrCRMConnectionUnset is a setup of a workflow whose crm_connection
 	// input is empty (FailedPrecondition).
 	ErrCRMConnectionUnset = svcerr.FailedPrecondition("no CRM connection chosen: a person sets the gtm-crm-sync workflow's crm_connection input to the id of the org's Attio connection shown in Settings → Connections")
-	// ErrCRMConnectionNotFound is a setup whose crm_connection names no
-	// connection the workflow's owner may use (FailedPrecondition).
-	ErrCRMConnectionNotFound = svcerr.FailedPrecondition("connection not found: the gtm-crm-sync workflow's crm_connection input names no connection of this organization; a person copies the id from Settings → Connections")
+	// ErrCRMConnectionNotFound is a setup whose crm_connection is no HTTP
+	// connection the workflow's owner may use: missing, another org's or
+	// user's, or of another integration (FailedPrecondition). The resolver
+	// answers all of those alike, so this does too.
+	ErrCRMConnectionNotFound = svcerr.FailedPrecondition("connection not found: the gtm-crm-sync workflow's crm_connection input names no HTTP connection this workflow's owner may use; a person copies the id from Settings → Connections")
 	// ErrCRMConnectionNotGranted is a setup whose connection exists but is
 	// not granted to the workflow yet (FailedPrecondition).
 	ErrCRMConnectionNotGranted = svcerr.FailedPrecondition("not granted yet: ask an org admin to approve the request in Settings → Connections")
+	// ErrCRMIntegrationNotAllowed is a setup in an org whose policy does not
+	// allow the HTTP integration (FailedPrecondition).
+	ErrCRMIntegrationNotAllowed = svcerr.FailedPrecondition("your organization's policy does not allow the HTTP integration: an org admin changes it in the organization's settings")
 	// ErrCRMConnectionUnusable is a setup whose connection exists but cannot
 	// be used now, for example because it was revoked (FailedPrecondition).
 	ErrCRMConnectionUnusable = svcerr.FailedPrecondition("the CRM connection cannot be used now: a person checks it in Settings → Connections")
@@ -199,7 +204,11 @@ type PlanCrmSetupInput struct {
 	// CRMConnection is the workflow's crm_connection input. nil means the
 	// workflow does not pass one (a copy tailored before the CRM sync sent
 	// through a connection): it is not checked. "" is no connection chosen.
-	CRMConnection     *string
+	CRMConnection *string
+	// RunID is the run the call is made in (its chat or thread). The
+	// connection is checked for that run, by the rule its requests will meet:
+	// the run's owner and org, not the chat's.
+	RunID             string
 	Statuses, Members json.RawMessage
 }
 

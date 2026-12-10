@@ -153,20 +153,22 @@ func TestPlanCrmSetup(t *testing.T) {
 
 // The setup check reports a crm_connection the sync could not send through
 // as a finding the workflow's setup step shows, never a crash: none chosen,
-// not found, not granted yet, or unusable. A workflow that passes no
-// crm_connection (nil) is not checked, and a usable connection lets the
-// setup go on.
+// not found, not granted yet, refused by the org's policy, or unusable. The
+// connection is checked for the run the call is made in. A workflow that
+// passes no crm_connection (nil) is not checked, and a usable connection lets
+// the setup go on.
 func TestPlanCrmSetupChecksTheCRMConnection(t *testing.T) {
 	f := newFixture(t)
 	f.enableAttio(t)
-	var asked []string
+	type ask struct{ run, id string }
+	var asked []ask
 	var answer error
-	f.svc.(*service).crmConnections = &MockCRMConnections{UsableFunc: func(_ context.Context, a Actor, id string) error {
-		asked = append(asked, a.OrgID+"/"+id)
+	f.svc.(*service).crmConnections = &MockCRMConnections{UsableFunc: func(_ context.Context, runID, id string) error {
+		asked = append(asked, ask{runID, id})
 		return answer
 	}}
 	plan := func(conn *string) (CRMSetupPlan, error) {
-		return f.svc.PlanCrmSetup(ctx(), agent, PlanCrmSetupInput{OwnerEmail: "owner@example.com", CRMConnection: conn})
+		return f.svc.PlanCrmSetup(ctx(), agent, PlanCrmSetupInput{OwnerEmail: "owner@example.com", CRMConnection: conn, RunID: "run-1"})
 	}
 	str := func(s string) *string { return &s }
 
@@ -178,18 +180,23 @@ func TestPlanCrmSetupChecksTheCRMConnection(t *testing.T) {
 		}
 		assert.Empty(t, asked, "an empty id is never looked up")
 	})
-	t.Run("not found", func(t *testing.T) {
-		answer = ErrCRMConnectionNotFound
-		_, err := plan(str("conn-missing"))
-		require.ErrorIs(t, err, ErrCRMConnectionNotFound)
-		assert.Contains(t, err.Error(), "connection not found")
-	})
-	t.Run("not granted yet", func(t *testing.T) {
-		answer = ErrCRMConnectionNotGranted
-		_, err := plan(str("conn-1"))
-		require.ErrorIs(t, err, ErrCRMConnectionNotGranted)
-		assert.Contains(t, err.Error(), "not granted yet: ask an org admin to approve the request in Settings → Connections")
-	})
+	for _, tc := range []struct {
+		name string
+		err  error
+		text string
+	}{
+		{"not found", ErrCRMConnectionNotFound, "names no HTTP connection this workflow's owner may use"},
+		{"not granted yet", ErrCRMConnectionNotGranted, "not granted yet: ask an org admin to approve the request in Settings → Connections"},
+		{"refused by the org's policy", ErrCRMIntegrationNotAllowed, "your organization's policy does not allow the HTTP integration"},
+		{"unusable", ErrCRMConnectionUnusable, "cannot be used now"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			answer = tc.err
+			_, err := plan(str("conn-1"))
+			require.ErrorIs(t, err, tc.err)
+			assert.Contains(t, err.Error(), tc.text)
+		})
+	}
 	t.Run("a failed read is not a finding about the connection", func(t *testing.T) {
 		answer = errors.New("db down")
 		_, err := plan(str("conn-1"))
@@ -202,7 +209,11 @@ func TestPlanCrmSetupChecksTheCRMConnection(t *testing.T) {
 		p, err := plan(str(" conn-1 "))
 		require.NoError(t, err)
 		assert.True(t, p.Needed)
-		assert.Equal(t, []string{orgA + "/conn-1"}, asked, "the trimmed id, in the actor's org")
+		assert.Equal(t, []ask{{"run-1", "conn-1"}}, asked, "the trimmed id, for the call's run")
+	})
+	t.Run("a call with no run cannot be checked", func(t *testing.T) {
+		_, err := f.svc.PlanCrmSetup(ctx(), agent, PlanCrmSetupInput{OwnerEmail: "owner@example.com", CRMConnection: str("conn-1")})
+		require.ErrorIs(t, err, ErrInvalidArgument)
 	})
 	t.Run("a workflow with no crm_connection input is not checked", func(t *testing.T) {
 		asked = nil

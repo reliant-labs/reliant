@@ -485,13 +485,14 @@ type Connections interface {
 }
 
 // CRMConnections says whether the connection the CRM sync workflow names
-// (its crm_connection input) can be used for the actor's runs, without using
-// it.
+// (its crm_connection input) can be used by a run, without using it. It
+// applies the rule the run's requests will meet, for the run's owner and org.
 type CRMConnections interface {
-	// Usable is nil when the connection can be used. Otherwise it is
-	// ErrCRMConnectionNotFound, ErrCRMConnectionNotGranted or
-	// ErrCRMConnectionUnusable; any other error means it could not be read.
-	Usable(ctx context.Context, actor Actor, connectionID string) error
+	// Usable is nil when the run could send through the connection.
+	// Otherwise it is ErrCRMConnectionNotFound, ErrCRMConnectionNotGranted,
+	// ErrCRMIntegrationNotAllowed or ErrCRMConnectionUnusable; any other
+	// error means it could not be read.
+	Usable(ctx context.Context, runID, connectionID string) error
 }
 
 // AssetStore holds asset bytes in the org's bucket (PR-13, over

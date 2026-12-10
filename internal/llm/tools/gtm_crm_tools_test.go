@@ -157,8 +157,10 @@ func TestGtmCrmWorkflowSteps(t *testing.T) {
 	// crm_connection travels as given: absent is nil (not checked), empty is
 	// "no connection chosen", and a refusal is the finding's text.
 	var seenConn []*string
+	var seenRuns []string
 	m.PlanCrmSetupFunc = func(_ context.Context, _ gtm.Actor, in gtm.PlanCrmSetupInput) (gtm.CRMSetupPlan, error) {
 		seenConn = append(seenConn, in.CRMConnection)
+		seenRuns = append(seenRuns, in.RunID)
 		if in.CRMConnection != nil && *in.CRMConnection == "" {
 			return gtm.CRMSetupPlan{}, gtm.ErrCRMConnectionUnset
 		}
@@ -176,6 +178,7 @@ func TestGtmCrmWorkflowSteps(t *testing.T) {
 	require.True(t, ungranted.IsError)
 	assert.Contains(t, ungranted.Content, "not granted yet: ask an org admin to approve the request in Settings → Connections")
 	require.Len(t, seenConn, 3)
+	assert.Equal(t, []string{"thread-1", "thread-1", "thread-1"}, seenRuns, "the check is for the call's run (its thread), set by the tool")
 	assert.Nil(t, seenConn[0])
 	require.NotNil(t, seenConn[1])
 	assert.Equal(t, "", *seenConn[1])

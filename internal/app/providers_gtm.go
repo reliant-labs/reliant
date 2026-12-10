@@ -248,18 +248,32 @@ func crmConnectionRuns(creds *WorkerIntegrationCredentials) crmUsableChecker {
 // crmUsableChecker is the part of *connections.Resolver the CRM sync's
 // setup check reads.
 type crmUsableChecker interface {
-	UsableBy(ctx context.Context, userID, orgID string, ref connections.Ref) error
+	Usable(ctx context.Context, call connections.CallSite, refs []connections.Ref) (map[connections.Ref]error, error)
 }
 
-// gtmCRMConnections is gtm.CRMConnections over the connection resolver: the
-// same rule a run's call applies, asked before it, recording no use.
+// gtmCRMConnections is gtm.CRMConnections over the connection resolver. It
+// asks Usable for the run the call is made in, so the answer is the rule the
+// run's requests will meet (the run's owner and org, and its grants), and
+// records no use.
 type gtmCRMConnections struct{ runs crmUsableChecker }
 
-func (c gtmCRMConnections) Usable(ctx context.Context, actor gtmsvc.Actor, connectionID string) error {
+func (c gtmCRMConnections) Usable(ctx context.Context, runID, connectionID string) error {
 	if c.runs == nil {
 		return nil
 	}
-	err := c.runs.UsableBy(ctx, actor.UserID, actor.OrgID, connections.Ref{ConnectionID: connectionID, IntegrationID: "http"})
+	ref := connections.Ref{ConnectionID: connectionID, IntegrationID: "http"}
+	answers, err := c.runs.Usable(ctx, connections.CallSite{RunID: runID, Placement: connections.PlacementServer}, []connections.Ref{ref})
+	if err != nil {
+		return err
+	}
+	return crmConnectionFinding(answers[ref])
+}
+
+// crmConnectionFinding turns what the resolver says of a connection into the
+// finding a person reads. The resolver answers a missing, another's and a
+// wrong-integration id alike (a failed precondition with no reason), so that
+// is "not found"; an error that is not the resolver's stays an error.
+func crmConnectionFinding(err error) error {
 	if err == nil {
 		return nil
 	}
@@ -270,10 +284,12 @@ func (c gtmCRMConnections) Usable(ctx context.Context, actor gtmsvc.Actor, conne
 	switch {
 	case ce.Reason == core.ConnectionReasonNotGranted:
 		return gtmsvc.ErrCRMConnectionNotGranted
-	case ce.Code == connections.CodeNotFound:
-		return gtmsvc.ErrCRMConnectionNotFound
-	case ce.Code == connections.CodeFailedPrecondition, ce.Code == connections.CodeNeedsReauth:
+	case ce.Reason == connections.ReasonIntegrationNotAllowed:
+		return gtmsvc.ErrCRMIntegrationNotAllowed
+	case ce.Code == connections.CodeNeedsReauth:
 		return gtmsvc.ErrCRMConnectionUnusable
+	case ce.Code == connections.CodeNotFound, ce.Code == connections.CodeFailedPrecondition && ce.Reason == "":
+		return gtmsvc.ErrCRMConnectionNotFound
 	}
 	return err
 }

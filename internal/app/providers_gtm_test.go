@@ -336,49 +336,67 @@ func TestGtmWorkerThreads_ReadsThroughTheWorkerSource(t *testing.T) {
 	assert.Nil(t, gtmWorkerThreads(nil, log), "no source, no reader")
 }
 
-type fakeUsableBy struct {
-	err    error
-	userID string
-	orgID  string
-	ref    connections.Ref
+type fakeUsable struct {
+	answers map[connections.Ref]error
+	err     error
+	call    connections.CallSite
+	refs    []connections.Ref
 }
 
-func (f *fakeUsableBy) UsableBy(_ context.Context, userID, orgID string, ref connections.Ref) error {
-	f.userID, f.orgID, f.ref = userID, orgID, ref
-	return f.err
+func (f *fakeUsable) Usable(_ context.Context, call connections.CallSite, refs []connections.Ref) (map[connections.Ref]error, error) {
+	f.call, f.refs = call, refs
+	if f.err != nil {
+		return nil, f.err
+	}
+	return f.answers, nil
 }
 
-// The CRM sync's setup check asks the connection resolver, as the workflow's
-// owner in the org, whether the HTTP connection can be used, and turns what
-// it answers into the finding a person reads.
+// The CRM sync's setup check asks the connection resolver, for the run the
+// call is made in, whether the HTTP connection can be used, and turns what it
+// answers into the finding a person reads. The fakes' answers are the ones
+// the real resolver gives: a missing, another org's or another integration's
+// id is a failed precondition with no reason (noConnection), a connection
+// that needs re-auth is CodeNeedsReauth, an org policy refusal carries
+// ReasonIntegrationNotAllowed, and a grant refusal carries not_granted.
 func TestGtmCRMConnectionsMapsTheResolversAnswer(t *testing.T) {
-	actor := gtmsvc.Actor{UserID: "u1", OrgID: "o1"}
+	ref := connections.Ref{ConnectionID: "conn-1", IntegrationID: "http"}
 	for _, tc := range []struct {
 		name string
 		in   error
 		want error
 	}{
 		{"usable", nil, nil},
-		{"missing", &connections.Error{Code: connections.CodeNotFound, Message: "no such connection"}, gtmsvc.ErrCRMConnectionNotFound},
+		{"missing, foreign or another integration's", &connections.Error{Code: connections.CodeFailedPrecondition, Message: "no http connection"}, gtmsvc.ErrCRMConnectionNotFound},
+		{"wrong integration", &connections.Error{Code: connections.CodeFailedPrecondition, Message: `connection "x" is for "slack", not "http"`}, gtmsvc.ErrCRMConnectionNotFound},
 		{"not granted", &connections.Error{Code: connections.CodeFailedPrecondition, Reason: core.ConnectionReasonNotGranted, Message: "x"}, gtmsvc.ErrCRMConnectionNotGranted},
+		{"policy", connections.IntegrationNotAllowed("http"), gtmsvc.ErrCRMIntegrationNotAllowed},
 		{"needs reauth", &connections.Error{Code: connections.CodeNeedsReauth, Message: "x"}, gtmsvc.ErrCRMConnectionUnusable},
-		{"unavailable stays an error", &connections.Error{Code: connections.CodeUnavailable, Message: "x"}, nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			f := &fakeUsableBy{err: tc.in}
-			err := gtmCRMConnections{runs: f}.Usable(context.Background(), actor, "conn-1")
-			assert.Equal(t, connections.Ref{ConnectionID: "conn-1", IntegrationID: "http"}, f.ref)
-			assert.Equal(t, [2]string{"u1", "o1"}, [2]string{f.userID, f.orgID})
-			switch {
-			case tc.in == nil:
+			f := &fakeUsable{answers: map[connections.Ref]error{ref: tc.in}}
+			err := gtmCRMConnections{runs: f}.Usable(context.Background(), "run-1", "conn-1")
+			assert.Equal(t, connections.CallSite{RunID: "run-1", Placement: connections.PlacementServer}, f.call, "the run, on the server")
+			assert.Equal(t, []connections.Ref{ref}, f.refs)
+			if tc.want == nil {
 				assert.NoError(t, err)
-			case tc.want == nil:
-				require.Error(t, err)
-				assert.NotErrorIs(t, err, gtmsvc.ErrCRMConnectionNotFound)
-			default:
-				assert.ErrorIs(t, err, tc.want)
+				return
 			}
+			assert.ErrorIs(t, err, tc.want)
 		})
 	}
-	assert.NoError(t, gtmCRMConnections{}.Usable(context.Background(), actor, "conn-1"), "no resolver: not checked")
+	t.Run("an outage is not a finding about the connection", func(t *testing.T) {
+		for _, in := range []error{
+			&connections.Error{Code: connections.CodeUnavailable, Message: "try again"},
+			errors.New("db down"),
+		} {
+			err := gtmCRMConnections{runs: &fakeUsable{answers: map[connections.Ref]error{ref: in}}}.Usable(context.Background(), "run-1", "conn-1")
+			require.Error(t, err)
+			assert.NotErrorIs(t, err, gtmsvc.ErrCRMConnectionNotFound)
+			assert.NotErrorIs(t, err, gtmsvc.ErrCRMConnectionUnusable)
+		}
+		err := gtmCRMConnections{runs: &fakeUsable{err: &connections.Error{Code: connections.CodeFailedPrecondition, Message: "run not found"}}}.Usable(context.Background(), "run-1", "conn-1")
+		require.Error(t, err, "a run that cannot be read is the resolver's error, not a finding")
+		assert.NotErrorIs(t, err, gtmsvc.ErrCRMConnectionNotFound)
+	})
+	assert.NoError(t, gtmCRMConnections{}.Usable(context.Background(), "run-1", "conn-1"), "no resolver: not checked")
 }

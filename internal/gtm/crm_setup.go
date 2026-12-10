@@ -15,8 +15,9 @@ import (
 // on the deals' pipeline, and the deals' owner is a member GTM knows the
 // CRM's id of.
 //
-// GTM never calls the CRM. The CRM sync workflow (gtm-crm-sync) does, with
-// the key in a workflow secret, and asks GTM (plan_gtm_crm_setup) what to
+// GTM never calls the CRM. The CRM sync workflow (gtm-crm-sync) does,
+// through the org's saved HTTP connection (its crm_connection input; the key
+// never leaves the connection), and asks GTM (plan_gtm_crm_setup) what to
 // do: first whether a setup is needed and which reads to make; then, with
 // the CRM's answers, which stages to create and who the owner is; then,
 // with fresh answers after the creates, it records the setup's state when
@@ -36,7 +37,7 @@ func (s *service) PlanCrmSetup(ctx context.Context, actor Actor, in PlanCrmSetup
 	if !crmEmailShaped(email) {
 		return CRMSetupPlan{}, invalid("owner_email", "the deals' owner's email address")
 	}
-	if err := s.checkCRMConnection(ctx, actor, in.CRMConnection); err != nil {
+	if err := s.checkCRMConnection(ctx, in); err != nil {
 		return CRMSetupPlan{}, err
 	}
 	if (len(in.Statuses) == 0) != (len(in.Members) == 0) {
@@ -239,18 +240,21 @@ func crmSetupStateJSON(raw []byte) string {
 
 // checkCRMConnection reports, as a finding, a crm_connection the workflow's
 // requests could not be sent through: none chosen, not found, not granted
-// yet, or unusable. It reads only; a deployment with no CRMConnections checks
-// nothing beyond the id being set.
-func (s *service) checkCRMConnection(ctx context.Context, actor Actor, connection *string) error {
-	if connection == nil {
+// yet, not allowed by the org's policy, or unusable. It reads only; a
+// deployment with no CRMConnections checks nothing beyond the id being set.
+func (s *service) checkCRMConnection(ctx context.Context, in PlanCrmSetupInput) error {
+	if in.CRMConnection == nil {
 		return nil
 	}
-	id := strings.TrimSpace(*connection)
+	id := strings.TrimSpace(*in.CRMConnection)
 	if id == "" {
 		return ErrCRMConnectionUnset
 	}
 	if s.crmConnections == nil {
 		return nil
 	}
-	return s.crmConnections.Usable(ctx, actor, id)
+	if in.RunID == "" {
+		return invalid("run", "the run the connection is checked for")
+	}
+	return s.crmConnections.Usable(ctx, in.RunID, id)
 }
