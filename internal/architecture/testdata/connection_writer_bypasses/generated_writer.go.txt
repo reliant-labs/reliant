@@ -1,0 +1,7 @@
+package fixture
+
+import "context"
+
+func updateWhere(ctx context.Context, db DB, row *Connection) (int64, error) {
+	return UpdateConnectionWhere(ctx, db, row, []string{"name"})
+}

@@ -1,0 +1,9 @@
+package fixture
+
+import "context"
+
+// The reviewer's first bypass: the generated repo variable with a mask of the
+// bypasser's choosing.
+func rewriteMode(ctx context.Context, db DB, row *Connection) error {
+	return connectionRepo.UpdateMasked(ctx, db, row, []string{"access_mode"})
+}

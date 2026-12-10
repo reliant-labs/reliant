@@ -79,6 +79,9 @@ func connectionTx(ctx context.Context, db orm.Context, fn func(ctx context.Conte
 // concurrent first-creates for the same (owner, integration) are serialized
 // so the partial unique index is never what decides.
 func InsertUserConnection(ctx context.Context, db orm.Context, c *core.Connection, secrets []core.ConnectionSecret, ev core.ConnectionEvent) error {
+	if c.AccessMode == core.ConnectionAccessGrants && c.AuthKind != core.ConnectionAuthAPIKey && c.AuthKind != core.ConnectionAuthBasic {
+		return core.ErrGrantsModeNeedsPastedKey
+	}
 	owner := c.Owner()
 	return connectionTx(ctx, db, func(ctx context.Context) error {
 		// A personal key keeps the spelling it always had, so a replica of

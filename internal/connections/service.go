@@ -330,6 +330,12 @@ func (s *Service) CreateAPIKey(ctx context.Context, p CreateAPIKeyParams) (*core
 		}
 	}
 
+	// Only a pasted credential is ever grants-mode: an OAuth connection's
+	// refreshes are not audited. CreateAPIKey is the one place that sets it.
+	if conn.AccessMode == core.ConnectionAccessGrants && conn.AuthKind != core.ConnectionAuthAPIKey && conn.AuthKind != core.ConnectionAuthBasic {
+		return nil, &Error{Code: CodeInternal, Message: "grants access is for api_key and basic connections only"}
+	}
+
 	secrets := make([]core.ConnectionSecret, 0, len(plain))
 	for _, f := range plain {
 		ct, err := s.vault.Seal(ctx, tenantOf(conn), []byte(f.value), SecretAAD(id, f.field))

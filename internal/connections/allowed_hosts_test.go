@@ -476,3 +476,26 @@ func TestPinnedOrgConnectionIsNeverTheDefault(t *testing.T) {
 	require.Error(t, err)
 	assert.Equal(t, connections.CodeFailedPrecondition, connections.CodeOf(err))
 }
+
+// Grants mode is for pasted credentials only: an OAuth connection's refreshes
+// are not audited, so one made through the flow is owner-mode, and a row that
+// asks for grants with another auth kind is refused by the store.
+func TestGrantsModeIsOnlyForPastedCredentials(t *testing.T) {
+	e := pinnedEnv(t)
+	oauth := e.connect("alice", "gh")
+	assert.Equal(t, core.ConnectionAccessOwner, oauth.AccessMode)
+	assert.Nil(t, oauth.AllowedHosts)
+
+	key, err := e.createPinned("alice", "key", "api.example.com")
+	require.NoError(t, err)
+	assert.Equal(t, core.ConnectionAuthAPIKey, key.AuthKind)
+	assert.Equal(t, core.ConnectionAccessGrants, key.AccessMode)
+
+	bad := &core.Connection{
+		ID: "c-oauth-grants", OwnerKind: core.ConnectionOwnerUser, UserID: "alice", IntegrationID: "github", AuthKind: core.ConnectionAuthOAuth2,
+		Name: "bad", Status: core.ConnectionStatusActive, Scopes: []string{}, AccessMode: core.ConnectionAccessGrants, AllowedHosts: []string{"api.example.com"},
+	}
+	err = e.store.CreateConnection(context.Background(), bad, nil, core.ConnectionEvent{Kind: core.ConnectionEventCreated, UserID: "alice", Actor: "user:alice"})
+	require.ErrorIs(t, err, core.ErrGrantsModeNeedsPastedKey)
+	assert.Equal(t, 0, e.count(`SELECT count(*) FROM connections WHERE id = 'c-oauth-grants'`))
+}

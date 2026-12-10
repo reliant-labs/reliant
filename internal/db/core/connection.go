@@ -50,6 +50,10 @@ var (
 	// ErrConnectionPinnedNotDefault: a connection with allowed hosts is used
 	// only where a step names it, so it is never an integration's default.
 	ErrConnectionPinnedNotDefault = svcerr.FailedPrecondition("a connection with allowed hosts is used only where a step names it")
+	// ErrGrantsModeNeedsPastedKey: only an api_key or basic connection may be
+	// grants-mode. An OAuth connection's refreshes are not audited, so it must
+	// never be one.
+	ErrGrantsModeNeedsPastedKey = svcerr.FailedPrecondition("only an api_key or basic connection can be created with grants access")
 	// ErrOAuthFlowInvalid: unknown, expired, or already-consumed OAuth state.
 	ErrOAuthFlowInvalid = svcerr.FailedPrecondition("oauth flow is invalid, expired or already used")
 	// ErrGenerationConflict: a secret was rewritten since it was read.

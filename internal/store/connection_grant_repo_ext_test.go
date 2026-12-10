@@ -862,3 +862,29 @@ func TestPinnedConnectionIsNeverTheDefault(t *testing.T) {
 	evs := eventKinds(t, env, pinned.ID)
 	assert.NotContains(t, evs, core.ConnectionEventDefaultChanged, "a refused change records nothing")
 }
+
+// Only a pasted credential can be grants-mode: an OAuth connection's refreshes
+// are not audited, so inserting one with the mode is refused and stores nothing.
+func TestGrantsModeIsOnlyForPastedKeys(t *testing.T) {
+	t.Parallel()
+	env := storetest.New(t)
+	vaultKey(t, env)
+	ctx := context.Background()
+
+	for _, kind := range []string{core.ConnectionAuthOAuth2, core.ConnectionAuthNone} {
+		c := newConnection("alice", "github", "oauth-"+kind)
+		c.AuthKind = kind
+		c.AccessMode = core.ConnectionAccessGrants
+		c.AllowedHosts = []string{"api.example.com"}
+		require.ErrorIs(t, store.InsertUserConnection(ctx, env.ORM, c, nil, event(core.ConnectionEventCreated, "alice")), core.ErrGrantsModeNeedsPastedKey, kind)
+	}
+	var n int
+	require.NoError(t, env.SQL.QueryRow(`SELECT count(*) FROM connections WHERE user_id = 'alice'`).Scan(&n))
+	assert.Zero(t, n, "nothing was stored")
+
+	pinnedConnection(t, env, "alice", "api key")
+	basic := newConnection("alice", "http", "basic")
+	basic.AuthKind, basic.Scopes, basic.Params = core.ConnectionAuthBasic, nil, nil
+	basic.AllowedHosts, basic.AccessMode = []string{"api.example.com"}, core.ConnectionAccessGrants
+	require.NoError(t, store.InsertUserConnection(ctx, env.ORM, basic, nil, event(core.ConnectionEventCreated, "alice")))
+}
