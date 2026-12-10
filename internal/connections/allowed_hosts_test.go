@@ -22,6 +22,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/db/core"
 	ormstore "github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/store/triggertest"
+	"github.com/reliant-labs/reliant/internal/vault"
 )
 
 // pinnedSvc is an any-host integration that requires allowed hosts, like the
@@ -337,8 +338,32 @@ func TestApply_CatalogHostsStillHoldWithoutAList(t *testing.T) {
 // hosts: no list, owner mode.
 func (e *env) unpin(connID string) {
 	e.t.Helper()
+	e.resealPlain(connID)
 	_, err := e.raw.Exec(`UPDATE connections SET allowed_hosts = NULL, access_mode = 'owner' WHERE id = $1`, connID)
 	require.NoError(e.t, err)
+}
+
+// resealPlain re-seals a pinned connection's secrets with the plain AAD, as a
+// row saved before hosts existed has them, so that clearing its host list
+// afterwards leaves a row that still opens.
+func (e *env) resealPlain(connID string) {
+	e.t.Helper()
+	ctx := context.Background()
+	var userID string
+	require.NoError(e.t, e.raw.QueryRow(`SELECT user_id FROM connections WHERE id = $1`, connID).Scan(&userID))
+	conn, err := e.store.GetConnection(ctx, userID, connID)
+	require.NoError(e.t, err)
+	secrets, err := e.store.GetOwnedSecrets(ctx, conn.Owner(), connID)
+	require.NoError(e.t, err)
+	tenant := vault.UserTenant(userID)
+	for field, sec := range secrets {
+		plain, err := e.vault.Open(ctx, tenant, sec.Ciphertext, connections.PinnedSecretAAD(connID, field, conn.AllowedHosts))
+		require.NoError(e.t, err)
+		ct, err := e.vault.Seal(ctx, tenant, plain, connections.SecretAAD(connID, field))
+		require.NoError(e.t, err)
+		_, err = e.raw.Exec(`UPDATE connection_secrets SET ciphertext = $1 WHERE connection_id = $2 AND field = $3`, ct, connID, field)
+		require.NoError(e.t, err)
+	}
 }
 
 // legacyEnv is an env with one legacy connection (no hosts, owner mode), a

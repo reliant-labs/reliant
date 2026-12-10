@@ -207,7 +207,7 @@ func (s *TokenSource) open(ctx context.Context, conn *core.Connection, sec core.
 	if len(sec.Ciphertext) == 0 {
 		return vault.Secret{}, newError(CodeInternal, "connection %q has no stored credential", conn.Name)
 	}
-	secret, err := s.vault.OpenSecret(ctx, tenantOf(conn), sec.Ciphertext, SecretAAD(conn.ID, sec.Field))
+	secret, err := s.vault.OpenSecret(ctx, tenantOf(conn), sec.Ciphertext, PinnedSecretAAD(conn.ID, sec.Field, conn.AllowedHosts))
 	if err != nil {
 		return vault.Secret{}, &Error{Code: CodeInternal, Message: "stored credential could not be opened", Err: err}
 	}

@@ -341,7 +341,7 @@ func (s *Service) CreateAPIKey(ctx context.Context, p CreateAPIKeyParams) (*core
 
 	secrets := make([]core.ConnectionSecret, 0, len(plain))
 	for _, f := range plain {
-		ct, err := s.vault.Seal(ctx, tenantOf(conn), []byte(f.value), SecretAAD(id, f.field))
+		ct, err := s.vault.Seal(ctx, tenantOf(conn), []byte(f.value), PinnedSecretAAD(id, f.field, conn.AllowedHosts))
 		if err != nil {
 			return nil, &Error{Code: CodeInternal, Message: "sealing credential", Err: err}
 		}

@@ -119,10 +119,33 @@ func (e *env) legacy(connID, integration string) {
 	if integration != "http" {
 		return
 	}
+	e.resealPlain(connID)
 	_, err := e.raw.Exec(`UPDATE connections c SET allowed_hosts = NULL, access_mode = 'owner',
 		is_default = NOT EXISTS (SELECT 1 FROM connections o WHERE o.user_id = c.user_id AND o.integration_id = c.integration_id AND o.is_default AND o.id <> c.id)
 		WHERE c.id = $1`, connID)
 	require.NoError(e.t, err)
+}
+
+// resealPlain re-seals a pinned connection's secrets with the plain AAD, as a
+// row saved before hosts existed has them.
+func (e *env) resealPlain(connID string) {
+	e.t.Helper()
+	ctx := context.Background()
+	var userID string
+	require.NoError(e.t, e.raw.QueryRow(`SELECT user_id FROM connections WHERE id = $1`, connID).Scan(&userID))
+	conn, err := e.store.GetConnection(ctx, userID, connID)
+	require.NoError(e.t, err)
+	secrets, err := e.store.GetOwnedSecrets(ctx, conn.Owner(), connID)
+	require.NoError(e.t, err)
+	tenant := vault.UserTenant(userID)
+	for field, sec := range secrets {
+		plain, err := e.vault.Open(ctx, tenant, sec.Ciphertext, connections.PinnedSecretAAD(connID, field, conn.AllowedHosts))
+		require.NoError(e.t, err)
+		ct, err := e.vault.Seal(ctx, tenant, plain, connections.SecretAAD(connID, field))
+		require.NoError(e.t, err)
+		_, err = e.raw.Exec(`UPDATE connection_secrets SET ciphertext = $1 WHERE connection_id = $2 AND field = $3`, ct, connID, field)
+		require.NoError(e.t, err)
+	}
 }
 
 // githubPAT saves a GitHub personal access token: a credential for a different

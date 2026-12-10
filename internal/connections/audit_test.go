@@ -91,7 +91,11 @@ func (e *env) apiKeyConnectionFor(integration, user, orgID, mode, key string) *c
 	if orgID != "" {
 		tenant, kind, org = vault.OrgTenant(orgID), core.ConnectionOwnerOrg, &orgID
 	}
-	ct, err := e.vault.Seal(ctx, tenant, []byte(key), connections.SecretAAD(id, core.SecretFieldAPIKey))
+	var hosts []string
+	if mode == core.ConnectionAccessGrants && !e.noHostList {
+		hosts = []string{"api.example.com"}
+	}
+	ct, err := e.vault.Seal(ctx, tenant, []byte(key), connections.PinnedSecretAAD(id, core.SecretFieldAPIKey, hosts))
 	require.NoError(e.t, err)
 	keyID, err := vault.KeyIDOf(ct)
 	require.NoError(e.t, err)
@@ -100,9 +104,7 @@ func (e *env) apiKeyConnectionFor(integration, user, orgID, mode, key string) *c
 		AuthKind: core.ConnectionAuthAPIKey, Name: "n-" + id, Status: core.ConnectionStatusActive, Scopes: []string{},
 		AccessMode: mode,
 	}
-	if mode == core.ConnectionAccessGrants && !e.noHostList {
-		conn.AllowedHosts = []string{"api.example.com"}
-	}
+	conn.AllowedHosts = hosts
 	if integration != "" {
 		conn.IntegrationID = integration
 	}
