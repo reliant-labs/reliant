@@ -15,6 +15,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/auth"
 	"github.com/reliant-labs/reliant/internal/authz"
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/logging"
 )
 
@@ -101,6 +102,10 @@ type decision struct {
 	// connectionID is the connection the person made to approve a
 	// connection proposal (Approve only).
 	connectionID string
+	// changeGrants is the control plane's grant the person obtained for
+	// each Forge Change approval they approve from the Reliant app, by
+	// approval id (Approve only; changeApprovalGrant).
+	changeGrants map[string]string
 	// engine is set when a Reliant Engine end user decided, through
 	// EngineApprovalService (DecideAsEndUser): the record kept on the
 	// approval and attributed on its update. nil is a person in the app.
@@ -268,6 +273,11 @@ func (s *Service) resolve(ctx context.Context, userID string, ids []string, d de
 					return fmt.Errorf("failed to record the approving connection: %w", err)
 				}
 			}
+			if grant := d.changeGrant(approval); grant != "" {
+				if metadata, err = withChangeApprovalGrant(approval, grant); err != nil {
+					return fmt.Errorf("failed to record the change approval grant: %w", err)
+				}
+			}
 			if d.engine != nil {
 				if metadata, err = withEngineDecision(approval, *d.engine); err != nil {
 					return fmt.Errorf("failed to record the end user's decision: %w", err)
@@ -361,6 +371,15 @@ func (s *Service) resolve(ctx context.Context, userID string, ids []string, d de
 			}
 			proposal["connection_id"] = d.connectionID
 			s.signalApproval(ctx, approval, proposal)
+			continue
+		}
+		if grant := d.changeGrant(approval); grant != "" {
+			withGrant := make(map[string]interface{}, len(signal)+1)
+			for k, v := range signal {
+				withGrant[k] = v
+			}
+			withGrant[core.ApprovalMetadataChangeApprovalGrant] = grant
+			s.signalApproval(ctx, approval, withGrant)
 			continue
 		}
 		s.signalApproval(ctx, approval, signal)

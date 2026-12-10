@@ -44,6 +44,9 @@ func changesServer(t *testing.T, handle func(method string, body map[string]any,
 	var got []map[string]any
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		require.Equal(t, "Bearer user-jwt", r.Header.Get("Authorization"))
+		// Every call is marked as Reliant's server acting for the person, so
+		// the control plane never counts it as their console session.
+		require.Equal(t, "agent", r.Header.Get("Reliant-Acting-For-User"))
 		require.Equal(t, "application/json", r.Header.Get("Content-Type"))
 		raw, _ := io.ReadAll(r.Body)
 		var body map[string]any
@@ -126,23 +129,42 @@ func TestChangeControllerTreatsAMissingServiceAsUnimplemented(t *testing.T) {
 	require.Equal(t, "unimplemented", apiErr.Code)
 }
 
-func TestChangeControllerBlocksExposureWithoutAgentCredentials(t *testing.T) {
+// A widening without the person's grant or code never reaches the control
+// plane: one that predates the acting-for-user marker would take the call for
+// the person's console session.
+func TestChangeControllerBlocksExposureWithoutTheirApproval(t *testing.T) {
 	for _, action := range []string{"launch", "ramp", "roll_out"} {
 		t.Run(action, func(t *testing.T) {
 			// Nil collaborators ensure rejection happens before session lookup,
-			// environment resolution or any RPC, even with human approval input.
+			// environment resolution or any RPC.
 			c := &Controller{}
 			_, err := c.ApplyChange(context.Background(), "owner", tools.ChangeOp{
 				Action: action, ChangeID: "chg-1", ExpectedRevision: 9,
-				PercentBP: 10000, Everyone: true, StepUpCode: "123456",
+				PercentBP: 10000, Everyone: true, StepUpCode: "  ",
 			})
 			var apiErr *tools.ChangeAPIError
 			require.ErrorAs(t, err, &apiErr)
 			require.Equal(t, "permission_denied", apiErr.Code)
 			require.Equal(t, "agent_credential_required", apiErr.Reason)
-			require.Contains(t, apiErr.Message, "Experiments page")
+			require.Contains(t, apiErr.Message, "Reliant app")
+			require.Contains(t, apiErr.Message, "step_up_code")
 		})
 	}
+}
+
+// With the grant from the card or an emailed code, a widening goes out, as
+// the person's agent; the control plane matches the grant itself.
+func TestChangeControllerWidensWithAGrantOrACode(t *testing.T) {
+	srv, got := changesServer(t, func(_ string, _ map[string]any, w http.ResponseWriter) { _, _ = io.WriteString(w, protoChange) })
+	c := testChangeController(srv, &fakeChangeEnvs{})
+
+	_, err := c.ApplyChange(context.Background(), "owner", tools.ChangeOp{Action: "launch", ChangeID: "chg-1", ExpectedRevision: 9, PercentBP: 500, ChangeApprovalGrantID: "grant-1"})
+	require.NoError(t, err)
+	_, err = c.ApplyChange(context.Background(), "owner", tools.ChangeOp{Action: "roll_out", ChangeID: "chg-1", ExpectedRevision: 9, Variant: "treatment", Everyone: true, StepUpCode: "123456"})
+	require.NoError(t, err)
+
+	require.Equal(t, map[string]any{"_method": changesServicePath + "LaunchChange", "changeId": "chg-1", "expectedRevision": "9", "percentBp": float64(500)}, (*got)[0])
+	require.Equal(t, map[string]any{"_method": changesServicePath + "RollOutChange", "changeId": "chg-1", "expectedRevision": "9", "stepUpCode": "123456", "variant": "treatment", "everyone": true}, (*got)[1])
 }
 
 func TestChangeControllerNeedsALiveSession(t *testing.T) {

@@ -10,6 +10,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/automationpolicy"
 	"github.com/reliant-labs/reliant/internal/ctxkeys"
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/rctx"
 )
 
@@ -25,7 +26,7 @@ type fakeChanges struct {
 
 func newFakeChanges() *fakeChanges {
 	return &fakeChanges{change: ChangeSummary{
-		ID: "chg-1", Key: "new-checkout", EnvironmentID: "env-prod", EnvironmentName: "prod",
+		ID: "chg-1", Key: "new-checkout", EnvironmentID: "env-prod", EnvironmentName: "prod", Project: "shop",
 		Mode: "experiment", Unit: "user", PercentBP: 1000, Revision: 7, ApprovalRequired: true,
 		Run:         &ChangeRunSummary{ID: "r_abcdefgh", Kind: "experiment", StartedAt: time.Now().Add(-3 * time.Hour)},
 		Declaration: &ChangeDeclaration{Type: "bool", DefaultVariant: "control", Variants: []ChangeVariant{{Name: "control", ValueJSON: "false"}, {Name: "treatment", ValueJSON: "true"}}},
@@ -94,10 +95,16 @@ func runChange(t *testing.T, tool Tool, input string, exec automationpolicy.Exec
 // launch, roll_out and a ramp up widen who gets a change: each runs only
 // with an approval for exactly that action, change, revision and percentage.
 func TestManageChangeWideningActionsNeedTheirOwnApproval(t *testing.T) {
-	for _, tc := range []struct{ name, input, title string }{
-		{"launch", `{"action":"launch","change_id":"chg-1","percent":25}`, "Launch experiment new-checkout in prod to 25% of users?"},
-		{"ramp up", `{"action":"ramp","change_id":"chg-1","percent":20}`, "Ramp new-checkout in prod from 10% to 20% of users?"},
-		{"roll out", `{"action":"roll_out","change_id":"chg-1","variant":"treatment","everyone":true}`, "Roll out treatment of new-checkout to everyone in prod?"},
+	for _, tc := range []struct {
+		name, input, title string
+		card               core.ChangeApprovalCard
+	}{
+		{"launch", `{"action":"launch","change_id":"chg-1","percent":25}`, "Launch experiment new-checkout in prod to 25% of users?",
+			core.ChangeApprovalCard{ChangeID: "chg-1", Action: "launch", ExpectedRevision: 7, PercentBP: 2500, Project: "shop", Environment: "prod"}},
+		{"ramp up", `{"action":"ramp","change_id":"chg-1","percent":20}`, "Ramp new-checkout in prod from 10% to 20% of users?",
+			core.ChangeApprovalCard{ChangeID: "chg-1", Action: "ramp", ExpectedRevision: 7, PercentBP: 2000, Project: "shop", Environment: "prod"}},
+		{"roll out", `{"action":"roll_out","change_id":"chg-1","variant":"treatment","everyone":true}`, "Roll out treatment of new-checkout to everyone in prod?",
+			core.ChangeApprovalCard{ChangeID: "chg-1", Action: "roll_out", ExpectedRevision: 7, Variant: "treatment", Everyone: true, Project: "shop", Environment: "prod"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f := newFakeChanges()
@@ -106,7 +113,12 @@ func TestManageChangeWideningActionsNeedTheirOwnApproval(t *testing.T) {
 			require.NoError(t, err)
 			require.True(t, ask)
 			require.Contains(t, preview.Title, tc.title)
-			require.Contains(t, preview.Title, "protected environment")
+			require.Contains(t, preview.Title, "protected environment: approving this card in the Reliant app is your approval")
+			require.NotContains(t, preview.Title, "Experiments page")
+			// What the Reliant app asks the control plane to grant: exactly
+			// the call the card's hash binds.
+			require.NotNil(t, preview.ChangeApproval)
+			require.Equal(t, tc.card, *preview.ChangeApproval)
 
 			resp := runChange(t, tool, tc.input, automationpolicy.Execution{})
 			require.True(t, resp.IsError)
@@ -119,8 +131,41 @@ func TestManageChangeWideningActionsNeedTheirOwnApproval(t *testing.T) {
 			require.False(t, resp.IsError, resp.Content)
 			require.Len(t, f.ops, 1)
 			require.Equal(t, int64(7), f.ops[0].ExpectedRevision, "the write is checked against the revision the card showed")
+			require.Empty(t, f.ops[0].ChangeApprovalGrantID, "a card approved without a grant hands none on")
+
+			// Approved in the Reliant app with the control plane's grant: the
+			// call carries it.
+			resp = runChange(t, tool, tc.input, automationpolicy.Execution{
+				Approvals:            map[string]string{"call": preview.Hash},
+				ChangeApprovalGrants: map[string]string{"call": "grant-1", "other": "grant-2"},
+			})
+			require.False(t, resp.IsError, resp.Content)
+			require.Len(t, f.ops, 2)
+			require.Equal(t, "grant-1", f.ops[1].ChangeApprovalGrantID)
 		})
 	}
+}
+
+// Only an environment that needs a person's approval puts the grant on the
+// card; elsewhere the card is as before.
+func TestManageChangeCardOutsideProtectedEnvironmentsHasNoGrant(t *testing.T) {
+	f := newFakeChanges()
+	f.change.ApprovalRequired = false
+	preview, ask, err := prepareChange(t, newTestChangeTool(f), `{"action":"launch","change_id":"chg-1","percent":25}`, false)
+	require.NoError(t, err)
+	require.True(t, ask)
+	require.Nil(t, preview.ChangeApproval)
+	require.NotContains(t, preview.Title, "protected environment")
+}
+
+// A grant recorded for a call that needs no card (a ramp down) is not handed
+// on: only an approved card's grant is.
+func TestManageChangeGrantOnlyWithItsCard(t *testing.T) {
+	f := newFakeChanges()
+	resp := runChange(t, newTestChangeTool(f), `{"action":"ramp","change_id":"chg-1","percent":5}`, automationpolicy.Execution{ChangeApprovalGrants: map[string]string{"call": "grant-1"}})
+	require.False(t, resp.IsError, resp.Content)
+	require.Len(t, f.ops, 1)
+	require.Empty(t, f.ops[0].ChangeApprovalGrantID)
 }
 
 // A card approves the change as it was. One that moved since is not what
@@ -221,7 +266,8 @@ func TestManageChangeExplainsRefusals(t *testing.T) {
 		err  *ChangeAPIError
 		want []string
 	}{
-		{&ChangeAPIError{Code: "permission_denied", Reason: "approval_required"}, []string{"Experiments page", "request_approval", "step_up_code"}},
+		{&ChangeAPIError{Code: "permission_denied", Reason: "approval_required"}, []string{"single use", "request_approval", "step_up_code"}},
+		{&ChangeAPIError{Code: "permission_denied", Reason: "agent_credential_required"}, []string{"Reliant app", "request_approval", "step_up_code"}},
 		{&ChangeAPIError{Code: "failed_precondition", Reason: "change_revision_conflict"}, []string{"get_change", "new revision"}},
 		{&ChangeAPIError{Code: "failed_precondition", Reason: "variant_not_declared"}, []string{"does not declare that variant"}},
 		{&ChangeAPIError{Code: "unimplemented"}, []string{"does not run Forge Changes yet"}},

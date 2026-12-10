@@ -29,6 +29,10 @@ type AutomationApprovalPreview struct {
 	// Connection is set for a propose_connection card: what it asks the
 	// person to connect. The card is approved by making the connection.
 	Connection *core.ConnectionProposal `json:",omitempty"`
+	// ChangeApproval is set for a manage_change card in an environment that
+	// needs a person's approval: recorded on the approval, where the Reliant
+	// app reads what to ask the control plane to grant.
+	ChangeApproval *core.ChangeApprovalCard `json:",omitempty"`
 }
 
 // PreviewKindConnectionProposal is the Kind of a propose_connection card: it

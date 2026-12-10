@@ -2854,6 +2854,11 @@
               "Name": "connection_id",
               "ProtoType": "string",
               "IsOptional": true
+            },
+            {
+              "Name": "change_approval_grant_id",
+              "ProtoType": "string",
+              "IsOptional": true
             }
           ],
           "ApproveResponse": [
@@ -2878,6 +2883,11 @@
               "Name": "action_taken",
               "ProtoType": "string",
               "IsOptional": true
+            },
+            {
+              "Name": "change_approval_grants",
+              "ProtoType": "message",
+              "IsOptional": false
             }
           ],
           "BatchApproveResponse": [
@@ -3080,6 +3090,12 @@
               "name": "body_markdown",
               "kind": "string",
               "optional": true
+            },
+            {
+              "name": "change_approval",
+              "kind": "message",
+              "type_name": "reliant.v1.ChangeApprovalCard",
+              "optional": true
             }
           ],
           "reliant.v1.ApprovalOption": [
@@ -3115,6 +3131,11 @@
               "name": "connection_id",
               "kind": "string",
               "optional": true
+            },
+            {
+              "name": "change_approval_grant_id",
+              "kind": "string",
+              "optional": true
             }
           ],
           "reliant.v1.ApproveResponse": [
@@ -3137,6 +3158,12 @@
               "name": "action_taken",
               "kind": "string",
               "optional": true
+            },
+            {
+              "name": "change_approval_grants",
+              "kind": "map",
+              "map_key_kind": "string",
+              "map_value_kind": "string"
             }
           ],
           "reliant.v1.BatchApproveResponse": [
@@ -3189,6 +3216,40 @@
             },
             {
               "name": "chat_id",
+              "kind": "string"
+            }
+          ],
+          "reliant.v1.ChangeApprovalCard": [
+            {
+              "name": "change_id",
+              "kind": "string"
+            },
+            {
+              "name": "action",
+              "kind": "string"
+            },
+            {
+              "name": "expected_revision",
+              "kind": "int64"
+            },
+            {
+              "name": "percent_bp",
+              "kind": "int32"
+            },
+            {
+              "name": "variant",
+              "kind": "string"
+            },
+            {
+              "name": "everyone",
+              "kind": "bool"
+            },
+            {
+              "name": "project",
+              "kind": "string"
+            },
+            {
+              "name": "environment",
               "kind": "string"
             }
           ],
@@ -3273,6 +3334,7 @@
           "reliant.v1.BatchApproveResponse": "reliant/v1/approval.proto",
           "reliant.v1.BatchDenyRequest": "reliant/v1/approval.proto",
           "reliant.v1.BatchDenyResponse": "reliant/v1/approval.proto",
+          "reliant.v1.ChangeApprovalCard": "reliant/v1/approval.proto",
           "reliant.v1.ConnectionProposal": "reliant/v1/approval.proto",
           "reliant.v1.DenyRequest": "reliant/v1/approval.proto",
           "reliant.v1.DenyResponse": "reliant/v1/approval.proto",

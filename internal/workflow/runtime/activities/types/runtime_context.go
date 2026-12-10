@@ -108,6 +108,11 @@ type RuntimeContext struct {
 	// to the connection id the person made in the connection dialog. Only an
 	// id: the credential never enters the run.
 	ApprovedConnections map[string]string `json:"approved_connections,omitempty"`
+	// ChangeApprovalGrants maps a manage_change call whose card a person
+	// approved from the Reliant app to the control plane's grant id they
+	// obtained for it (ChangesService.GrantChangeApproval). Only an id: the
+	// control plane checks the grant itself.
+	ChangeApprovalGrants map[string]string `json:"change_approval_grants,omitempty"`
 
 	// CollectsInputRequired is set on an execute_tools dispatch whose
 	// workflow pauses on a tool's input_required (toolinput) and replays the

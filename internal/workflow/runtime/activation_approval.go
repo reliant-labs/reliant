@@ -117,6 +117,7 @@ func executeWithActivationApprovalsGated(ctx, activityCtx workflow.Context, rtx 
 		rtx.Unattended = unattended
 		rtx.ActivationApprovals = map[string]string{}
 		rtx.ActivationRefusals = map[string]string{}
+		rtx.ChangeApprovalGrants = nil
 		ask := activationApprovalAsk{rtx: &rtx, capabilities: node.GetExecuteTools().GetCapabilities(), unattended: unattended}
 		ask.proposals = proposalsGate(gctx)
 		if workflow.GetVersion(gctx, activationApprovalBatchChangeID, workflow.DefaultVersion, 1) == workflow.DefaultVersion {
@@ -186,7 +187,7 @@ func (a activationApprovalAsk) preview(gctx workflow.Context, tc *pb.ToolCallMsg
 // it with the other cards of its turn; empty when it is the only one.
 func (a activationApprovalAsk) wait(gctx workflow.Context, card activationCard, batchID string) (map[string]interface{}, error) {
 	rtx := a.rtx
-	return executeApprovalSignalFlow(gctx, approvalExecution{ChatID: rtx.ChatID, WorkflowID: rtx.WorkflowID, ThreadID: rtx.Thread, StepID: rtx.StepID, LoopNodeID: rtx.LoopNodeID, LoopIteration: rtx.LoopIteration, NodePath: rtx.NodePath, Title: card.preview.Title, ToolCallID: card.call.GetId(), ToolName: card.call.GetName(), BatchID: batchID, ConnectionProposal: a.cardProposal(card), Logger: workflow.GetLogger(gctx)})
+	return executeApprovalSignalFlow(gctx, approvalExecution{ChatID: rtx.ChatID, WorkflowID: rtx.WorkflowID, ThreadID: rtx.Thread, StepID: rtx.StepID, LoopNodeID: rtx.LoopNodeID, LoopIteration: rtx.LoopIteration, NodePath: rtx.NodePath, Title: card.preview.Title, ToolCallID: card.call.GetId(), ToolName: card.call.GetName(), BatchID: batchID, ConnectionProposal: a.cardProposal(card), ChangeApproval: card.preview.ChangeApproval, Logger: workflow.GetLogger(gctx)})
 }
 
 // cardProposal is the proposal recorded on card's approval, when this run
@@ -219,6 +220,15 @@ func (a activationApprovalAsk) settle(gctx workflow.Context, card activationCard
 		return
 	}
 	a.rtx.ActivationApprovals[id] = card.preview.Hash
+	// A Forge Change card approved from the Reliant app carries the control
+	// plane's grant; only then may the call widen the change without an
+	// emailed code (changetools.Controller.ApplyChange).
+	if grant, _ := output["change_approval_grant_id"].(string); grant != "" && card.preview.ChangeApproval != nil {
+		if a.rtx.ChangeApprovalGrants == nil {
+			a.rtx.ChangeApprovalGrants = map[string]string{}
+		}
+		a.rtx.ChangeApprovalGrants[id] = grant
+	}
 }
 
 // settleConnection records the person's answer to a propose_connection

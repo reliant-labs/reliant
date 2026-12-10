@@ -81,6 +81,10 @@ type ActivationPreview struct {
 	// Connection is set for a propose_connection card: what it asks the
 	// person to connect. Its approval is decided by making the connection.
 	Connection *core.ConnectionProposal `json:"connection,omitempty"`
+	// ChangeApproval is set for a manage_change card in an environment that
+	// needs a person's approval: the action the Reliant app asks the control
+	// plane to grant before it approves the card.
+	ChangeApproval *core.ChangeApprovalCard `json:"change_approval,omitempty"`
 }
 
 // ApprovalRequiredMessage is the refusal when a change needs a card and none

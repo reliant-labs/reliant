@@ -67,6 +67,10 @@ type ApprovalCreateInput struct {
 	// where ApprovalService reads it to require, and check, the connection
 	// the person made.
 	ConnectionProposal *core.ConnectionProposal `json:"connection_proposal,omitempty" reliant:"-"`
+	// ChangeApproval is set for a manage_change card in an environment that
+	// needs a person's approval: the action the Reliant app asks the control
+	// plane to grant before approving. Recorded in the approval's metadata.
+	ChangeApproval *core.ChangeApprovalCard `json:"change_approval,omitempty" reliant:"-"`
 	// Options and BodyMarkdown are set for the card of a tool call that
 	// paused for a person's input (toolinput.ApprovalMetadata): the choices
 	// it offers and the markdown it shows. They are recorded in the
@@ -94,6 +98,9 @@ type ApprovalCreateOutput struct {
 	// ConnectionID is the connection a person made to approve a connection
 	// proposal. Only set if AlreadyResolved.
 	ConnectionID string `json:"connection_id,omitempty"`
+	// ChangeApprovalGrantID is the control plane's grant a person approved a
+	// Forge Change card with. Only set if AlreadyResolved.
+	ChangeApprovalGrantID string `json:"change_approval_grant_id,omitempty"`
 }
 
 // ApprovalResolveInput is the input for the ApprovalResolve activity.
@@ -180,11 +187,12 @@ func (a *ApprovalCreateActivity) Execute(ctx context.Context, input ApprovalCrea
 				actionTaken = *existingApproval.ActionTaken
 			}
 			return ApprovalCreateOutput{
-				ApprovalID:      existingApproval.ID,
-				AlreadyResolved: true,
-				Status:          status,
-				ActionTaken:     actionTaken,
-				ConnectionID:    existingApproval.ApprovedConnectionID(),
+				ApprovalID:            existingApproval.ID,
+				AlreadyResolved:       true,
+				Status:                status,
+				ActionTaken:           actionTaken,
+				ConnectionID:          existingApproval.ApprovedConnectionID(),
+				ChangeApprovalGrantID: existingApproval.ChangeApprovalGrantID(),
 			}, nil
 		}
 
@@ -213,6 +221,9 @@ func (a *ApprovalCreateActivity) Execute(ctx context.Context, input ApprovalCrea
 	}
 	if input.ConnectionProposal != nil {
 		metadata[core.ApprovalMetadataConnectionProposal] = input.ConnectionProposal
+	}
+	if input.ChangeApproval != nil {
+		metadata[core.ApprovalMetadataChangeApproval] = input.ChangeApproval
 	}
 	// An input card's choices and body (design §5.4): no column of their
 	// own, the approval's JSON metadata holds them.
@@ -334,6 +345,11 @@ func (a *ApprovalCreateActivity) Execute(ctx context.Context, input ApprovalCrea
 		}
 		if input.BodyMarkdown != "" {
 			updateData[approvalMetadataBodyMarkdown] = input.BodyMarkdown
+		}
+		// The live card knows to ask the control plane for a grant before
+		// approving, without a refetch.
+		if input.ChangeApproval != nil {
+			updateData[core.ApprovalMetadataChangeApproval] = input.ChangeApproval
 		}
 
 		updateDataJSON, err := json.Marshal(updateData)

@@ -365,7 +365,7 @@ export function InboxApprovalBatch({ items, showProject, onDismissRow, onDismiss
     setBusy(true);
     try {
       const requestIds = members.map((m) => m.id);
-      if (verb === "approve") await decide.approveMany(requestIds);
+      if (verb === "approve") await decide.approveMany(requestIds, { chatId: first.chatId });
       else await decide.denyMany(requestIds);
       removeInboxItems(
         members.map((m) => m.itemId),
@@ -1005,6 +1005,7 @@ function Expansion({
           <ApprovalRowAction
             approvalId={item.payload.value.approvalId}
             itemId={item.itemId}
+            chatId={item.chatId}
             subject={subject}
             onFailure={onRaceOrError}
           />
@@ -1027,11 +1028,14 @@ function Expansion({
 function ApprovalRowAction({
   approvalId,
   itemId,
+  chatId,
   subject,
   onFailure,
 }: {
   approvalId: string;
   itemId: string;
+  /** The approval's chat: where a Forge Change card's grant is read from. */
+  chatId: string;
   subject: string;
   onFailure: (verb: string) => (error: unknown) => void;
 }) {
@@ -1041,7 +1045,7 @@ function ApprovalRowAction({
   const act = async (verb: "approve" | "deny") => {
     setBusy(true);
     try {
-      if (verb === "approve") await decide.approve(approvalId);
+      if (verb === "approve") await decide.approve(approvalId, { chatId });
       else await decide.deny(approvalId);
       removeInboxItems([itemId], queryClient);
     } catch (error) {
