@@ -5,6 +5,8 @@ package connections
 import (
 	"sync"
 	"time"
+
+	"github.com/reliant-labs/reliant/internal/db/core"
 )
 
 // SetBrokerClock replaces the clock the broker stamps and checks flow expiry
@@ -25,6 +27,14 @@ func SetResolverClock(r *Resolver, now func() time.Time) {
 // connections by (the value of UnpinnedRefuseAfter, or a test's own).
 func SetUnpinnedRefuseAfter(r *Resolver, deadline string) {
 	r.unpinnedAfter = deadline
+}
+
+// OpenGrantGateForAuditTests lets r resolve a grants-mode connection, so a test
+// of what happens AFTER the gate (the use audit, the per-request rows) can run
+// before the grant check exists. The refusal itself is tested through the
+// default gate; this only replaces it in a resolver a test built.
+func OpenGrantGateForAuditTests(r *Resolver) {
+	r.grantGate = func(*core.Connection) error { return nil }
 }
 
 // ResetUnpinnedMeter makes the connections.unpinned_use counter be built again

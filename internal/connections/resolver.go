@@ -122,6 +122,9 @@ type Resolver struct {
 	// unpinnedAfter the deadline itself (UnpinnedRefuseAfter).
 	now           func() time.Time
 	unpinnedAfter string
+	// grantGate decides whether the connection may be used at all, after
+	// ownership. Nil is refuseGrantsMode. Only tests set it.
+	grantGate func(*core.Connection) error
 }
 
 // ResolverDeps is what NewResolver needs.
@@ -690,15 +693,8 @@ func (r *Resolver) lookup(ctx context.Context, a actor, ref Ref, quiet bool) (*u
 		}
 		return nil, noConnection(connRef)
 	}
-	// P5b-REPLACE: until the grant check lands, a grants-mode connection is
-	// used by no one. Every door (ForCall, ForUser, ForTrigger, Usable,
-	// UsableBy) comes through here, and a mode this code does not know is
-	// refused with it. Replace this block with the check of the caller's grant.
-	if conn.AccessMode != core.ConnectionAccessOwner {
-		return nil, &Error{
-			Code: CodeFailedPrecondition, Reason: core.ConnectionReasonNotGranted,
-			Message: fmt.Sprintf("connection %q is used only by workflows an admin has granted it to", conn.Name),
-		}
+	if err := r.gate(conn); err != nil {
+		return nil, err
 	}
 	if connRef.IntegrationID != "" && conn.IntegrationID != connRef.IntegrationID {
 		return nil, newError(CodeFailedPrecondition, "connection %q is for %q, not %q", conn.Name, conn.IntegrationID, connRef.IntegrationID)
@@ -812,6 +808,30 @@ func (r *Resolver) judgeUnpinned(ctx context.Context, prov *Provider, conn *core
 			"connection_id", conn.ID, "integration_id", conn.IntegrationID)
 	}
 	return nil
+}
+
+// refuseGrantsMode is the grant gate until the grant check lands (P5b-REPLACE):
+// a grants-mode connection is used by no one. Every door (ForCall, ForUser,
+// ForTrigger, Usable, UsableBy) comes through lookup, and a mode this code does
+// not know is refused with it. Replace this function with the check of the
+// caller's grant.
+func refuseGrantsMode(conn *core.Connection) error {
+	if conn.AccessMode == core.ConnectionAccessOwner {
+		return nil
+	}
+	return &Error{
+		Code: CodeFailedPrecondition, Reason: core.ConnectionReasonNotGranted,
+		Message: fmt.Sprintf("connection %q is used only by workflows an admin has granted it to", conn.Name),
+	}
+}
+
+// gate is the resolver's grant gate. It is refuseGrantsMode unless a test in
+// this package replaced it, and a resolver with none refuses too.
+func (r *Resolver) gate(conn *core.Connection) error {
+	if r.grantGate == nil {
+		return refuseGrantsMode(conn)
+	}
+	return r.grantGate(conn)
 }
 
 // mayUse is the ownership rule of a use: a personal connection is its owner's
