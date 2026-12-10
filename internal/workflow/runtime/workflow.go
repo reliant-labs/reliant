@@ -1669,6 +1669,15 @@ func DynamicWorkflow(ctx workflow.Context, input WorkflowInput) (result *Workflo
 	}
 	if statusErr != nil && attention.policy != nil {
 		// Do not let a repair run suppress attention without durable ownership.
+		if len(loadedWf.WorkflowSource) > 0 && !isStatusAfterSource(statusErr) {
+			// This "started" carried the run's workflow source, and it failed
+			// for good without the source being known to have landed: the
+			// row may still hold the digest of other definitions, so the
+			// run's own nodes (on_failure, finally) must not run over it, as
+			// on the ending above. A failure after the source was recorded
+			// leaves nothing stale, and the run ends as it always did.
+			onFailureHandler, finallyHandler = nil, nil
+		}
 		return nil, fmt.Errorf("record attention owner: %w", statusErr)
 	}
 
@@ -5875,11 +5884,24 @@ func statusRanOutOfBudget(err error) bool {
 	}
 	switch cause := errors.Unwrap(activityErr).(type) {
 	case *temporal.ApplicationError:
+		// A failure after the source was recorded says nothing about the
+		// digest on the row, whatever its retry state.
+		if isStatusAfterSource(cause) {
+			return false
+		}
 		return !cause.NonRetryable()
 	case *temporal.TimeoutError:
 		return true
 	}
 	return false
+}
+
+// isStatusAfterSource reports whether err is a "started" status that failed
+// after the run's workflow source was recorded (or with nothing to record it
+// on), which says nothing about the digest on the row.
+func isStatusAfterSource(err error) bool {
+	var app *temporal.ApplicationError
+	return errors.As(err, &app) && app.Type() == types.WorkflowStatusAfterSourceErrType
 }
 
 // isWorkflowSourceStale reports whether err is the status activity's refusal

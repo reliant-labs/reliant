@@ -4,6 +4,7 @@ package runtime
 import (
 	"context"
 	"encoding/json"
+	"strings"
 	"testing"
 	"time"
 
@@ -178,6 +179,42 @@ func TestDynamicWorkflow_StartedSourceStatusRidesOutADatabaseOutage(t *testing.T
 		assert.NotEmpty(t, rec.executedNodes, "the run went on once the status landed")
 	})
 
+	t.Run("a failure after the source landed never ends the run, past the deadline too", func(t *testing.T) {
+		old := startedSourceDeadline
+		startedSourceDeadline = 30 * time.Second
+		defer func() { startedSourceDeadline = old }()
+		var suite temporaltest.WorkflowTestSuite
+		env := suite.NewTestWorkflowEnvironment()
+		attempts := 0
+		rec, err := startedWithSource(t, env, handlersYAML, func(context.Context, map[string]interface{}) (interface{}, error) {
+			attempts++
+			// What the activity returns once the source is on the row and
+			// the chat update fails: retryable, for the whole budget.
+			return nil, temporal.NewApplicationError("the workflow's started status could not be written", types.WorkflowStatusAfterSourceErrType)
+		})
+		require.NoError(t, err, "the source landed, so nothing is stale: the run goes on")
+		assert.Greater(t, attempts, 3, "it was retried for the budget, as a started status that carries a source is")
+		assert.NotEmpty(t, rec.executedNodes)
+		assert.Contains(t, rec.executedNodes, "cleanup_note", "its handlers run as they always did")
+	})
+
+	t.Run("a worker with no store keeps today's behaviour: the run goes on after three attempts", func(t *testing.T) {
+		var suite temporaltest.WorkflowTestSuite
+		env := suite.NewTestWorkflowEnvironment()
+		attempts := 0
+		rec, err := startedWithSource(t, env, handlersYAML, func(ctx context.Context, _ map[string]interface{}) (interface{}, error) {
+			attempts++
+			// The activity's answer on a worker with no run-record store:
+			// typed as after-the-source, retried for three attempts only.
+			retry := activity.GetInfo(ctx).Attempt < 3
+			return nil, temporal.NewApplicationErrorWithOptions("the workflow's started status could not be written: the run record store is not configured",
+				types.WorkflowStatusAfterSourceErrType, temporal.ApplicationErrorOptions{NonRetryable: !retry})
+		})
+		require.NoError(t, err, "a store-less worker never ended runs, and still does not")
+		assert.Equal(t, 3, attempts, "no ten-minute wait")
+		assert.Contains(t, rec.executedNodes, "work")
+	})
+
 	t.Run("an outage past the deadline fails the run before any node", func(t *testing.T) {
 		old := startedSourceDeadline
 		startedSourceDeadline = 30 * time.Second
@@ -212,4 +249,63 @@ func TestStatusActivityOptions(t *testing.T) {
 	for _, status := range []string{"completed", "failed", "cancelled", "paused"} {
 		assert.Equal(t, workflowStatusActivityOptions(status), statusActivityOptions(status, withSource), status)
 	}
+}
+
+// The attention-policy branch ends a run whose started status failed for good,
+// so that a repair run never suppresses attention without durable ownership.
+// When that started carried the run's workflow source, the failure may have
+// left the digest of other definitions on the row, and the run's own nodes
+// (on_failure, finally) must not run over it. A failure after the source
+// landed leaves nothing stale, and keeps what it always did.
+func TestDynamicWorkflow_AttentionBranchDisarmsHandlersOverAnUnrecordedSource(t *testing.T) {
+	t.Parallel()
+	definition := strings.Replace(handlersYAML, "entry: [work]", "attention:\n  key: incident\nentry: [work]", 1)
+	run := func(t *testing.T, failure error) (*resumeEnvRecorder, error) {
+		var suite temporaltest.WorkflowTestSuite
+		env := suite.NewTestWorkflowEnvironment()
+		return runUnattendedStartedWithSource(t, env, definition, failure)
+	}
+
+	t.Run("a started that failed for good without the source landing runs no handlers", func(t *testing.T) {
+		t.Parallel()
+		rec, err := run(t, temporal.NewNonRetryableApplicationError("status store unavailable", "PersistenceExhausted", nil))
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "record attention owner")
+		assert.Empty(t, rec.executedNodes, "no node and no handler ran: %v", rec.executedNodes)
+	})
+
+	t.Run("a started that failed after the source landed keeps its handlers", func(t *testing.T) {
+		t.Parallel()
+		rec, err := run(t, temporal.NewNonRetryableApplicationError("the workflow's started status could not be written", types.WorkflowStatusAfterSourceErrType, nil))
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "record attention owner")
+		assert.Contains(t, rec.executedNodes, "cleanup_note", "nothing was stale, so finally ran as it always did")
+	})
+}
+
+// runUnattendedStartedWithSource is startedWithSource for an unattended launch
+// run, which arms the attention policy.
+func runUnattendedStartedWithSource(t *testing.T, env *testsuite.TestWorkflowEnvironment, yaml string, failure error) (*resumeEnvRecorder, error) {
+	t.Helper()
+	source := json.RawMessage(`{"kind":"machine","catalog_pin":"pin-1","root":{"ref":"resume-test","source":"user","closure_digest":"wfc1:new"}}`)
+	rec := setupResumeEnv(t, env, yaml)
+	wf, err := wfyaml.ParseWorkflow([]byte(yaml))
+	require.NoError(t, err)
+	wfJSON, err := protojson.Marshal(wf)
+	require.NoError(t, err)
+	env.OnActivity("ActivityLoadWorkflow", mock.Anything, mock.Anything).Return(func(_ context.Context, _ types.LoadWorkflowInput) (LoadedWorkflow, error) {
+		return LoadedWorkflow{WorkflowJSON: wfJSON, CatalogPin: "pin-1", WorkflowSource: source}, nil
+	})
+	env.OnActivity("WorkflowStatus", mock.Anything, mock.Anything).Return(func(_ context.Context, in map[string]interface{}) (interface{}, error) {
+		rec.statuses = append(rec.statuses, in)
+		if in["status"] == "started" && in["workflow_source"] != nil {
+			return nil, failure
+		}
+		return nil, nil
+	})
+	input := resumeWorkflowInput("chat-attention-source", nil)
+	input.Inputs[InputKeyLaunchRun], input.Inputs[InputKeyUnattended] = true, true
+	env.ExecuteWorkflow(DynamicWorkflow, input)
+	require.True(t, env.IsWorkflowCompleted())
+	return rec, env.GetWorkflowError()
 }

@@ -12,6 +12,7 @@ import (
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/dbconn"
 	"github.com/reliant-labs/reliant/internal/triggers/runevents"
 	"github.com/reliant-labs/reliant/internal/workflow/runtime/activities/types"
 )
@@ -183,4 +184,99 @@ func TestWorkflowStatus_StartedRecordsTheSourceEvenWhenTheStatusWriteFails(t *te
 		require.NoError(t, err)
 		assert.Empty(t, s.row.Root.ClosureDigest)
 	})
+}
+
+// Once the run's source is on its row, a later failure of the same started
+// status says nothing about the digest: it is typed so the workflow never ends
+// the run for it, however many attempts the retry budget (which now rides out
+// a database outage) allowed. It must not be mistaken for an outage either, so
+// it carries none of the failure's text.
+func TestWorkflowStatus_StartedFailureAfterTheSourceLandedIsTyped(t *testing.T) {
+	t.Parallel()
+	workflows := &MockWorkflowRuns{
+		LoadWorkflowFunc: func(context.Context, string) (*core.Workflow, error) {
+			return &core.Workflow{ID: "run", Status: db.Completed()}, nil
+		},
+	}
+	in := WorkflowStatusInput{
+		ChatID: "chat", WorkflowID: "run", WorkflowName: "release", Status: "started", Thread: "run",
+		WorkflowSource: &db.RunWorkflowSource{Root: db.RunRootDefinition{Ref: "release", Source: "user", ClosureDigest: "wfc1:new"}},
+	}
+	outage := errors.New("failed to create chat_update: terminating connection due to administrator command (SQLSTATE 57P01)")
+	build := func(s *sourceStore, chatUpdate error) *WorkflowStatusActivity {
+		s.UpdateWorkflowStatusFunc = func(context.Context, string, db.WorkflowStatus) error { return nil }
+		s.CreateChatUpdateFunc = func(context.Context, string, reliantv1.ChatUpdateType, string, string) error { return chatUpdate }
+		return NewWorkflowStatusActivity(WorkflowStatusDeps{
+			Repo: s, Triggers: &MockStatusTriggers{}, Runs: &MockRunRecords{}, Workflows: workflows, RunEvents: runevents.NewStore(nil),
+		})
+	}
+
+	t.Run("a chat update that fails after the source was recorded", func(t *testing.T) {
+		s := &sourceStore{MockWorkflowStatusStore: &MockWorkflowStatusStore{}}
+		out, err := build(s, outage).Execute(context.Background(), in)
+		require.Error(t, err)
+		assert.False(t, out.Success)
+		require.NotNil(t, s.row, "the source landed before the chat update failed")
+		assert.Equal(t, "wfc1:new", s.row.Root.ClosureDigest)
+
+		var after *statusAfterSourceError
+		require.ErrorAs(t, err, &after)
+		assert.Equal(t, types.WorkflowStatusAfterSourceErrType, after.TemporalErrorType())
+		assert.NotContains(t, err.Error(), "57P01", "the database's text must not make the wrapper hold and retype this attempt as an outage")
+		assert.False(t, dbconn.Unavailable(err))
+		_, retry := after.RetryAfter()
+		assert.True(t, retry, "a first failure is retried")
+	})
+
+	t.Run("a failure of a status that carries no source is reported as it always was", func(t *testing.T) {
+		s := &sourceStore{MockWorkflowStatusStore: &MockWorkflowStatusStore{}}
+		bare := in
+		bare.WorkflowSource = nil
+		_, err := build(s, outage).Execute(context.Background(), bare)
+		require.Error(t, err)
+		var after *statusAfterSourceError
+		assert.False(t, errors.As(err, &after))
+		assert.Contains(t, err.Error(), "failed to create chat_update")
+	})
+
+	t.Run("it gives up after the attempts every started status always had", func(t *testing.T) {
+		assert.Equal(t, 3, statusAfterSourceAttempts)
+		_, retry := (&statusAfterSourceError{why: "x", retry: false}).RetryAfter()
+		assert.False(t, retry)
+	})
+}
+
+// A worker built with no run-record store has nothing to record a source on,
+// so there is no digest of ours to go stale. Its started status has always
+// failed (and the run gone on); that must not turn into ten minutes of retries
+// that end every run. The failure is typed so the workflow never counts it,
+// and it is retried no more than before.
+func TestWorkflowStatus_StartedOnAWorkerWithNoStoreIsNotStaleRisk(t *testing.T) {
+	t.Parallel()
+	in := WorkflowStatusInput{
+		ChatID: "chat", WorkflowID: "run", Status: "started",
+		WorkflowSource: &db.RunWorkflowSource{Root: db.RunRootDefinition{Ref: "release", ClosureDigest: "wfc1:new"}},
+	}
+
+	for name, a := range map[string]*WorkflowStatusActivity{
+		"no deps at all": NewWorkflowStatusActivity(WorkflowStatusDeps{}),
+		"no run events":  NewWorkflowStatusActivity(WorkflowStatusDeps{Repo: &MockWorkflowStatusStore{}, Triggers: &MockStatusTriggers{}, Runs: &MockRunRecords{}, Workflows: &MockWorkflowRuns{}}),
+	} {
+		_, err := a.Execute(context.Background(), in)
+		require.Error(t, err, name)
+		assert.Contains(t, err.Error(), "not configured", name)
+		var after *statusAfterSourceError
+		require.ErrorAs(t, err, &after, name)
+		assert.Equal(t, types.WorkflowStatusAfterSourceErrType, after.TemporalErrorType(), name)
+		var stale *workflowSourceStaleError
+		assert.False(t, errors.As(err, &stale), "%s: nothing was at risk", name)
+	}
+
+	// A status that carries no source keeps the plain error.
+	bare := in
+	bare.WorkflowSource = nil
+	_, err := NewWorkflowStatusActivity(WorkflowStatusDeps{}).Execute(context.Background(), bare)
+	require.ErrorContains(t, err, "not configured")
+	var after *statusAfterSourceError
+	assert.False(t, errors.As(err, &after))
 }
