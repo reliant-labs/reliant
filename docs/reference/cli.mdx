@@ -383,6 +383,8 @@ tools daemon, authenticating, and working with workflows.
 | [`reliant forge ml eval run`](#reliant-forge-ml-eval-run) | Run an eval suite's harness as a Job in the env's cluster against an endpoint, and save its results |
 | [`reliant forge ml model`](#reliant-forge-ml-model) | Models as release artifacts: push a model directory as a ModelPack OCI artifact |
 | [`reliant forge ml model push`](#reliant-forge-ml-model-push) | Pack a model directory as a ModelPack OCI artifact, push it, and print its digest-pinned ref |
+| [`reliant forge ml remediation`](#reliant-forge-ml-remediation) | ML remediation: plan what a forge.Remediation policy would do to a cluster now (read-only) |
+| [`reliant forge ml remediation plan`](#reliant-forge-ml-remediation-plan) | Dry run: read a cluster read-only and print the remediations (cordon, replace, resume) its policy would take now |
 | [`reliant forge obs`](#reliant-forge-obs) | Ask what happened: logs, traces, endpoints, metrics, SQL, profiles and alerts |
 | [`reliant forge obs alerts`](#reliant-forge-obs-alerts) | Alert rules declared for an environment |
 | [`reliant forge obs alerts check`](#reliant-forge-obs-alerts-check) | Evaluate the env's alert rules against the local ClickStack and print what would fire |
@@ -503,6 +505,7 @@ tools daemon, authenticating, and working with workflows.
 | [`reliant forge runbook list`](#reliant-forge-runbook-list) | List the project's runbook pages, one per line |
 | [`reliant forge runbook log`](#reliant-forge-runbook-log) | Print the project's hosted runbook log, newest first |
 | [`reliant forge runbook new`](#reliant-forge-runbook-new) | Create a hosted runbook page (--file, or $EDITOR) |
+| [`reliant forge runbook promote`](#reliant-forge-runbook-promote) | Write a hosted runbook page into docs/runbooks/, to land by pull request |
 | [`reliant forge runbook resolve`](#reliant-forge-runbook-resolve) | List the runbook pages bound to an alert, a service or an issue |
 | [`reliant forge runbook revert`](#reliant-forge-runbook-revert) | Make an earlier revision of a hosted page current again |
 | [`reliant forge runbook review`](#reliant-forge-runbook-review) | Mark a hosted page's revision reviewed: the team vouches for exactly this content |
@@ -5218,7 +5221,11 @@ point-in-time window `cli forge db restore` can reach, as the control plane repo
 For each database: the recent base backups (when, kind, status, size), the
 next scheduled one, the retention, whether WAL archiving is healthy, the
 earliest and latest restorable time, and the `cli forge db restore` command that declares
-a restore into that window. It reads; it changes nothing.
+a restore into that window. Then the env's restored copies (made in the
+Reliant web app, or by the control plane's RestoreManagedDatabase): each one's
+name, source, state, the moment it was restored to and when it expires
+unadopted, with the `cli forge db restore --adopt` command that makes a ready one part
+of the app. It reads; it changes nothing.
 
   --database  one managed database; default every one of the env on Reliant
               hosting
@@ -5236,8 +5243,12 @@ databases[\{name, phase, message, instances, storage_gib, backups_active,
 backups_activity_unknown, retention_days, earliest_restorable_at, latest_restorable_at,
 latest_restorable_basis, wal_archiving_healthy, last_backup_error,
 last_backup, last_successful_backup_at, next_backup_at, backup_bytes,
-backups`[{at, kind, status, size_bytes, error}]`, restore_command\}] and
-skipped`[{name, reason, message}]`. A field is absent when unset.
+backups`[{at, kind, status, size_bytes, error}]`, restore_command\}],
+skipped`[{name, reason, message}]`, and the env's restored copies (of
+--database, when set), newest first: restores[\{id, name, source_database,
+state, restored_to, restored_to_latest, requested_at, ready_at, expires_at,
+latest_expires_at, adopted_at, discarded_at, failure_reason, adopt_command\}]
+(restores_error when they could not be read). A field is absent when unset.
 
 Exit codes: 0 answered (backups or none); 1 the request is wrong (no such
 managed database, one not on Reliant hosting, an env never deployed, a refusal
@@ -15289,6 +15300,7 @@ reliant forge ml [flags]
 | [`discover`](#reliant-forge-ml-discover) | Read a cluster read-only and propose its ml.k: accelerators, what to adopt, what is optional, findings |
 | [`eval`](#reliant-forge-ml-eval) | Judge a model release on an eval suite: run the harness, check candidate against baseline, record the verdict |
 | [`model`](#reliant-forge-ml-model) | Models as release artifacts: push a model directory as a ModelPack OCI artifact |
+| [`remediation`](#reliant-forge-ml-remediation) | ML remediation: plan what a forge.Remediation policy would do to a cluster now (read-only) |
 
 **Flags:**
 
@@ -15629,6 +15641,91 @@ reliant forge ml model push <dir> [flags]
 | `--json` | `bool` | - | Print the result document on stdout and nothing else |
 | `--name` | `string` | - | The forge.Model name this push is for |
 | `--repository` | `string` | - | OCI repository to push to (no tag or digest) |
+
+---
+
+#### reliant forge ml remediation
+
+ML remediation: plan what a forge.Remediation policy would do to a cluster now (read-only)
+
+```
+reliant forge ml remediation [flags]
+```
+
+**Subcommands:**
+
+| Command | Description |
+|---------|-------------|
+| [`plan`](#reliant-forge-ml-remediation-plan) | Dry run: read a cluster read-only and print the remediations (cordon, replace, resume) its policy would take now |
+
+**Flags:**
+
+| Flag | Type | Default | Description |
+|------|------|---------|-------------|
+| `--allow-version-skew` | `bool` | - | Run even though this forge is not the forge_version forge.yaml pins (also FORGE_ALLOW_VERSION_SKEW=1) |
+
+---
+
+#### reliant forge ml remediation plan
+
+Dry run: read a cluster read-only and print the remediations (cordon, replace, resume) its policy would take now
+
+Plan ML remediation for a cluster, read-only: the dry run of
+docs/proposals/ml-remediation.md (section 4.2).
+
+It reads the env's declared forge.Remediation policy (the render's
+output.ml_remediation entry whose cluster is the kube context), reads the
+cluster's nodes and pods through your own kube context, and prints what the
+planner (pkg/mlremediate, the same one the control plane runs) would do now:
+
+  gpu_error  a node condition in gpu_conditions is True (default GPUProblem,
+             NvidiaXid*), EKS's AcceleratedHardwareReady is False, or
+             allocatable accelerators fell below capacity
+  node_lost  the node's Ready condition is False or Unknown
+
+and, per faulty node: cordon_node (never the last schedulable node of a pool,
+never past max_cordoned), and for each selected run on it (a JobSet by its
+UID and restart attempt, or an Indexed Job) replace and resume. Each action
+carries the kubectl commands a person would run (with an explicit --context)
+and the Kubernetes permissions an executor would need. Suppressed actions say why.
+
+When the env declares no forge.Remediation for the context (or with --context
+alone, outside a project or when the env does not render) it plans with the
+defaults and says so.
+
+It never writes to the cluster (get/list only, nodes and pods) and calls no
+control plane: control-plane findings (Xid signals) are not read in this
+release, so only what the cluster itself shows triggers.
+
+  --context  the kube context to read (default: the env's only declared
+             remediation cluster, else the kubeconfig's current-context)
+  --json     print the forge.dev/ml-remediation-plan/v1 document: schema, env,
+             context, policy_source (env|default), policy, read_at,
+             nodes_read, pods_read, proposed, cluster, mode, policy_digest,
+             actions[] \{id, on, do, subject, run, pods, state, suppression,
+             reason, approve, evidence, commands, needs\}, nodes[] \{name, pool,
+             triggers, evidence, cordoned_by\}, not_selected[], notes[],
+             warnings[]. Keys are only ever added.
+
+Exit codes: 0 nothing to do; 1 actions proposed (or bad input: a flag, an
+invalid policy); 2 the cluster could not be read.
+
+Examples:
+  forge ml remediation plan prod
+  forge ml remediation plan prod --context gke_acme_h100 --json
+  forge ml remediation plan --context k3d-dev
+
+```
+reliant forge ml remediation plan [<env>] [flags]
+```
+
+**Flags:**
+
+| Flag | Type | Default | Description |
+|------|------|---------|-------------|
+| `--allow-version-skew` | `bool` | - | Run even though this forge is not the forge_version forge.yaml pins (also FORGE_ALLOW_VERSION_SKEW=1) |
+| `--context` | `string` | - | kube context to read (default: the env's declared remediation cluster, else the current-context) |
+| `--json` | `bool` | - | print the forge.dev/ml-remediation-plan/v1 document on stdout and nothing else |
 
 ---
 
@@ -16217,6 +16314,19 @@ JSON schema forge.obs.check/v1. --fields takes dotted paths of:
   regressed_issues
   retry_at
   rollout_incomplete
+  runs
+  runs.failed
+  runs.running
+  runs.runs
+  runs.runs.finished_at
+  runs.runs.name
+  runs.runs.reason
+  runs.runs.release
+  runs.runs.result
+  runs.runs.started_at
+  runs.runs.workload
+  runs.succeeded
+  runs.workloads
   scope
   scope.backend
   scope.env
@@ -16273,7 +16383,7 @@ reliant forge obs check [env] [flags]
 | `--backend` | `string` | - | local | cloud (default: from the env's declaration) |
 | `--early-pass` | `duration` | `0s` | with --wait: PASS before the after window finishes, once at least this much of it is observed with the new version serving all traffic, enough requests, and nothing found (no finding of any policy, issue, alert or restart); 0 waits for the whole window |
 | `--explain` | `bool` | - | local env only: print the compiled statements instead of running them |
-| `--fail-on` | `string` | - | comma-separated finding codes that fail the release (default: the env's release_health.fail_on): error_rate, latency, new_issue, regressed_issue, alert_firing, workload_restarts, browser_errors, browser_failed_requests, browser_page_load, probe_failed, probe_latency, changed_op_errors, changed_op_latency, seo_regressed, a11y_regressed, ai_error_rate, ai_latency, ai_tool_errors, inference_ttft, inference_itl, inference_e2e_latency, inference_error_rate, inference_throughput, inference_kv_cache |
+| `--fail-on` | `string` | - | comma-separated finding codes that fail the release (default: the env's release_health.fail_on): error_rate, latency, new_issue, regressed_issue, alert_firing, workload_restarts, browser_errors, browser_failed_requests, browser_page_load, probe_failed, probe_latency, changed_op_errors, changed_op_latency, seo_regressed, a11y_regressed, ai_error_rate, ai_latency, ai_tool_errors, inference_ttft, inference_itl, inference_e2e_latency, inference_error_rate, inference_throughput, inference_kv_cache, ai_cost, ai_score, ai_feedback |
 | `--fields` | `string` | - | with --json: keep only these comma-separated dotted fields (the head is always kept) |
 | `--gate-json` | `string` | - | also write the verdict to `FILE` as a gate document, for `cli forge gate record --from FILE` |
 | `--json` | `bool` | - | print one JSON document on stdout (see the schema below; progress goes to stderr) |
@@ -19975,6 +20085,7 @@ JSON schema forge.obs.trace/v1. --fields takes dotted paths of:
   trace_id
   transcript
   transcript.content
+  transcript.content_truncated
   transcript.conventions
   transcript.conversation_id
   transcript.note
@@ -19988,6 +20099,12 @@ JSON schema forge.obs.trace/v1. --fields takes dotted paths of:
   transcript.steps.finish_reasons
   transcript.steps.kind
   transcript.steps.label
+  transcript.steps.messages
+  transcript.steps.messages.body
+  transcript.steps.messages.index
+  transcript.steps.messages.kind
+  transcript.steps.messages.role
+  transcript.steps.messages.truncated
   transcript.steps.model
   transcript.steps.name
   transcript.steps.offset_ms
@@ -23499,6 +23616,7 @@ reliant forge runbook [flags]
 | [`list`](#reliant-forge-runbook-list) | List the project's runbook pages, one per line |
 | [`log`](#reliant-forge-runbook-log) | Print the project's hosted runbook log, newest first |
 | [`new`](#reliant-forge-runbook-new) | Create a hosted runbook page (--file, or $EDITOR) |
+| [`promote`](#reliant-forge-runbook-promote) | Write a hosted runbook page into docs/runbooks/, to land by pull request |
 | [`resolve`](#reliant-forge-runbook-resolve) | List the runbook pages bound to an alert, a service or an issue |
 | [`revert`](#reliant-forge-runbook-revert) | Make an earlier revision of a hosted page current again |
 | [`review`](#reliant-forge-runbook-review) | Mark a hosted page's revision reviewed: the team vouches for exactly this content |
@@ -23738,6 +23856,49 @@ reliant forge runbook new [name] [flags]
 | `--source-issue` | `stringSlice` | `[]` | An issue the revision was written from (repeatable) |
 | `--source-pr` | `stringSlice` | `[]` | A pull request URL the revision was written from (repeatable) |
 | `--source-trace` | `stringSlice` | `[]` | A trace the revision was written from (repeatable) |
+
+---
+
+#### reliant forge runbook promote
+
+Write a hosted runbook page into docs/runbooks/, to land by pull request
+
+Write a hosted runbook page into the repo, as docs/runbooks/`<name>`.md, so it
+becomes part of the reviewed baseline: the pull request that adds it is its
+review. The page is written in the repo's page format; trust, authorship and
+sources stay on the control plane.
+
+A repo page of the same name is never replaced without --force. A generated
+page of that name (`<name>`_gen.md) is taken over: the new file is the project's
+own copy, and the next 'forge generate' retires the generated twin.
+
+With --pr, promote commits the page on its own branch and, when gh is
+installed, pushes it and opens the pull request; without gh it prints the
+commands. Only the page is committed.
+
+The hosted page stays live until the pull request merges. Then, from a checkout
+whose origin default branch has the page, archive it:
+
+  forge runbook promote --archive `<name>`
+
+which archives the hosted page with a note pointing at the repo page.
+
+```
+reliant forge runbook promote <name> [flags]
+```
+
+**Flags:**
+
+| Flag | Type | Default | Description |
+|------|------|---------|-------------|
+| `--allow-version-skew` | `bool` | - | Run even though this forge is not the forge_version forge.yaml pins (also FORGE_ALLOW_VERSION_SKEW=1) |
+| `--archive` | `bool` | - | After the pull request merged: archive the hosted page, pointing at the repo page |
+| `--branch` | `string` | - | The branch --pr commits on (default: forge/runbook-promote/`<name>`) |
+| `--cloud-env` | `string` | - | Env whose declared control plane holds the hosted pages (default: Reliant cloud) |
+| `--force` | `bool` | - | Replace a repo page of the same name |
+| `--json` | `bool` | - | Output JSON: `{name, path, revision, revision_number, trust, content_hash, overwrote, takes_over, pr, next}`; with --archive `{name, path, note, page}` |
+| `--pr` | `bool` | - | Commit the page on a new branch and open a pull request with gh |
+| `--revision` | `string` | - | Promote this revision of the hosted page (default: its current one) |
 
 ---
 
