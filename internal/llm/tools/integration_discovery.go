@@ -520,6 +520,17 @@ func pinnedConnectionsSection(ctx *rctx.ToolContext, lister PinnedConnectionList
 	return sb.String()
 }
 
+// invisibleRune is a printable-class rune that renders as nothing or as blank
+// space: variation selectors, default-ignorable code points, the Hangul fillers
+// and the braille blank, and the combining grapheme joiner.
+func invisibleRune(r rune) bool {
+	switch r {
+	case 0x3164, 0x2800, 0x034F:
+		return true
+	}
+	return unicode.Is(unicode.Variation_Selector, r) || unicode.Is(unicode.Other_Default_Ignorable_Code_Point, r)
+}
+
 // cellText makes s safe to place in a table cell the model reads: one line of
 // printable text, with no markup that could close the cell, start a code span
 // or a tag, or escape a character, and bounded. A connection's name is typed
@@ -530,7 +541,7 @@ func cellText(s string) string {
 		switch {
 		case unicode.IsSpace(r):
 			return ' '
-		case !unicode.IsPrint(r):
+		case !unicode.IsPrint(r), invisibleRune(r):
 			return -1
 		case r == '\\' || r == '|' || r == '<' || r == '>' || r == '`':
 			return -1
