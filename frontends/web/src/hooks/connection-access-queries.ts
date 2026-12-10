@@ -477,7 +477,7 @@ function definitionsOf(proto: PreviewWorkflowDigestResponse, references: readonl
   const rootRef = ordered[0].workflowRef;
   return ordered.map((d, i) => ({
     workflowRef: d.workflowRef,
-    label: i === 0 ? proto.displayName || d.path || d.workflowRef : d.path || d.workflowRef,
+    label: i === 0 ? proto.displayName || d.path || d.workflowRef : d.workflowRef || d.path,
     source: d.source,
     path: d.path,
     yaml: d.yaml,

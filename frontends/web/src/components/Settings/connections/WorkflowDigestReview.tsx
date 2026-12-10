@@ -247,7 +247,8 @@ export function WorkflowDigestReview({
           <DefinitionView
             key={definition.workflowRef || `root-${i}`}
             definition={definition}
-            open={i === 0}
+            // Every definition with a step that uses the connection opens: those are the lines to read.
+            open={i === 0 || definition.references.length > 0}
             connectionName={connectionName}
             allowedHosts={allowedHosts}
             single={preview.definitions.length === 1}
@@ -381,7 +382,7 @@ function DefinitionView({
     <details open={open} className="space-y-2" data-testid={`digest-definition-${definition.workflowRef || "root"}`}>
       <summary className="cursor-pointer text-ui text-foreground">
         {definition.label || definition.workflowRef || "Workflow"}
-        {definition.path && <span className="ml-2 font-mono text-meta text-muted-foreground">{definition.path}</span>}
+        {definition.path && definition.path !== definition.label && <span className="ml-2 font-mono text-meta text-muted-foreground">{definition.path}</span>}
         <span className="ml-2 text-meta text-muted-foreground">
           {definition.references.length === 1 ? "1 step uses it" : `${definition.references.length} steps use it`}
         </span>

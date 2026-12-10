@@ -328,7 +328,7 @@ function referencesOf(yaml: string, workflowRef: string) {
     const llm = /type: call_llm/.test(text);
     // An action names its connection (`connection:`); an LLM step binds one for its http__request tool (`connections: {http: …}`).
     if (llm ? !/connections:\s*\n\s+http:/.test(text) : !/connection:/.test(text)) return;
-    const kind = llm ? "call_llm" : (/uses: (\S+)/.exec(text)?.[1] ?? "action");
+    const kind = llm ? "call_llm" : /type: workflow/.test(text) ? "workflow" : (/uses: (\S+)/.exec(text)?.[1] ?? "action");
     // The model picks an LLM step's URLs at run time: it names no host, as the server reports it.
     const hosts = llm ? [] : [...new Set([...text.matchAll(/https:\/\/([a-z0-9.-]+)/g)].map((m) => m[1]))];
     const mayName = /connection: "\{\{/.test(text);

@@ -180,7 +180,7 @@ describe("connection access helpers", () => {
     );
     expect(preview.definitions.map((d) => [d.workflowRef, d.label, d.references.map((r) => r.nodeId)])).toEqual([
       ["root-wf", "Root", ["a", "c"]],
-      ["project://child", ".reliant/workflows/child.yaml", ["b"]],
+      ["project://child", "project://child", ["b"]],
     ]);
     expect(preview.references.find((r) => r.nodeId === "b")?.mayName).toBe(true);
     expect(preview.presets).toEqual([{ name: "careful", contentHash: "sha256:1234567890", yaml: "" }]);
