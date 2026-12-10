@@ -154,6 +154,32 @@ func TestGtmCrmWorkflowSteps(t *testing.T) {
 	assert.Equal(t, "/objects/deals/attributes/stage/statuses", p.Create[0].Path)
 	assert.Equal(t, []string{}, p.Archived, "lists are never null for a loop")
 
+	// crm_connection travels as given: absent is nil (not checked), empty is
+	// "no connection chosen", and a refusal is the finding's text.
+	var seenConn []*string
+	m.PlanCrmSetupFunc = func(_ context.Context, _ gtm.Actor, in gtm.PlanCrmSetupInput) (gtm.CRMSetupPlan, error) {
+		seenConn = append(seenConn, in.CRMConnection)
+		if in.CRMConnection != nil && *in.CRMConnection == "" {
+			return gtm.CRMSetupPlan{}, gtm.ErrCRMConnectionUnset
+		}
+		if in.CRMConnection != nil && *in.CRMConnection == "ungranted" {
+			return gtm.CRMSetupPlan{}, gtm.ErrCRMConnectionNotGranted
+		}
+		return gtm.CRMSetupPlan{Needed: true}, nil
+	}
+	planTool := newGTMTestTool(ToolPlanGtmCrmSetup, m, nil)
+	runGTM(t, planTool, gtmTestChat, `{"owner_email":"owner@example.com"}`)
+	empty := runGTM(t, planTool, gtmTestChat, `{"owner_email":"owner@example.com","crm_connection":""}`)
+	require.True(t, empty.IsError)
+	assert.Contains(t, empty.Content, "no CRM connection chosen")
+	ungranted := runGTM(t, planTool, gtmTestChat, `{"owner_email":"owner@example.com","crm_connection":"ungranted"}`)
+	require.True(t, ungranted.IsError)
+	assert.Contains(t, ungranted.Content, "not granted yet: ask an org admin to approve the request in Settings → Connections")
+	require.Len(t, seenConn, 3)
+	assert.Nil(t, seenConn[0])
+	require.NotNil(t, seenConn[1])
+	assert.Equal(t, "", *seenConn[1])
+
 	m.ResolveCrmStageFunc = func(_ context.Context, _ gtm.Actor, in gtm.ResolveCrmStageInput) (gtm.CRMStageResolution, error) {
 		assert.Equal(t, "r2", in.ID)
 		return gtm.CRMStageResolution{Row: gtm.CRMOutboxRow{ID: "r2", Status: gtm.CRMSkipped}, Settled: true, Reason: "a person set it"}, nil

@@ -310,7 +310,7 @@ var gtmSafeSentinels = []error{
 	gtm.ErrAssetQuota, gtm.ErrAssetRejected, gtm.ErrAssetNotPending, gtm.ErrAssetNotUploaded,
 	gtm.ErrAssetUploadExpired, gtm.ErrAssetNotReady, gtm.ErrAssetStorageFailed, gtm.ErrObjectNotFound,
 	gtm.ErrCRMAlreadySettled, gtm.ErrCRMNotRetryable,
-	gtm.ErrCRMNoSetup, gtm.ErrCRMOwnerUnset, gtm.ErrCRMOwnerNotFound, gtm.ErrCRMSetupIncomplete, gtm.ErrCRMNotHTTPStage,
+	gtm.ErrCRMNoSetup, gtm.ErrCRMConnectionUnset, gtm.ErrCRMConnectionNotFound, gtm.ErrCRMConnectionNotGranted, gtm.ErrCRMConnectionUnusable, gtm.ErrCRMOwnerUnset, gtm.ErrCRMOwnerNotFound, gtm.ErrCRMSetupIncomplete, gtm.ErrCRMNotHTTPStage,
 	gtm.ErrAutoNotApplied, gtm.ErrRecipientSuppressed, gtm.ErrContactSuppressed, gtm.ErrFromNotSendable,
 }
 

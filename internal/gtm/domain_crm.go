@@ -93,6 +93,18 @@ var (
 	// ErrCRMOwnerUnset is a setup with no owner_email: the CRM sync
 	// workflow's input (InvalidArgument).
 	ErrCRMOwnerUnset = svcerr.InvalidArgument("the deals' owner is not set: a person sets the gtm-crm-sync workflow's owner_email input to the CRM member who owns the deals GTM creates")
+	// ErrCRMConnectionUnset is a setup of a workflow whose crm_connection
+	// input is empty (FailedPrecondition).
+	ErrCRMConnectionUnset = svcerr.FailedPrecondition("no CRM connection chosen: a person sets the gtm-crm-sync workflow's crm_connection input to the id of the org's Attio connection shown in Settings → Connections")
+	// ErrCRMConnectionNotFound is a setup whose crm_connection names no
+	// connection the workflow's owner may use (FailedPrecondition).
+	ErrCRMConnectionNotFound = svcerr.FailedPrecondition("connection not found: the gtm-crm-sync workflow's crm_connection input names no connection of this organization; a person copies the id from Settings → Connections")
+	// ErrCRMConnectionNotGranted is a setup whose connection exists but is
+	// not granted to the workflow yet (FailedPrecondition).
+	ErrCRMConnectionNotGranted = svcerr.FailedPrecondition("not granted yet: ask an org admin to approve the request in Settings → Connections")
+	// ErrCRMConnectionUnusable is a setup whose connection exists but cannot
+	// be used now, for example because it was revoked (FailedPrecondition).
+	ErrCRMConnectionUnusable = svcerr.FailedPrecondition("the CRM connection cannot be used now: a person checks it in Settings → Connections")
 	// ErrCRMOwnerNotFound is a setup whose owner_email is no active member
 	// of the CRM workspace (FailedPrecondition).
 	ErrCRMOwnerNotFound = svcerr.FailedPrecondition("the CRM workspace has no active member with the workflow's owner_email; a person invites them in the CRM, or changes the gtm-crm-sync workflow's owner_email input")
@@ -183,7 +195,11 @@ type CRMSetupState struct {
 // owner's email (the workflow's owner_email input), and the CRM's answers
 // to the setup's reads (none: only say whether a setup is needed).
 type PlanCrmSetupInput struct {
-	OwnerEmail        string
+	OwnerEmail string
+	// CRMConnection is the workflow's crm_connection input. nil means the
+	// workflow does not pass one (a copy tailored before the CRM sync sent
+	// through a connection): it is not checked. "" is no connection chosen.
+	CRMConnection     *string
 	Statuses, Members json.RawMessage
 }
 

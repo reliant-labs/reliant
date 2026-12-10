@@ -72,15 +72,15 @@ var defaultWorkflowTemplates = []DefaultWorkflowTemplate{
 		NeedsMCP:      false,
 		NeedsMachine:  false,
 		RequiredTools: []string{"ack_gtm_crm_sync", "list_gtm_crm_outbox", "plan_gtm_crm_setup", "resolve_gtm_crm_stage"},
-		Version:       5,
+		Version:       6,
 		DescriptionMD: "Every 15 minutes, sets the org's CRM up once (the deal stages its CRM connector's stage map names, and the deals' owner, the workflow's owner_email input) " +
 			"and pushes the org's new contacts and accounts, sent emails, replies and deal stage moves to the CRM's REST API, each as the request the enabled HTTP CRM connector (GTM settings) renders. " +
-			"It runs with no model and no machine (no_machine). The CRM's API key is the hosted secret ATTIO_SECRET (environment control-plane/prod), sent only in the header of the requests this workflow's definition addresses; no step or model sees it. " +
+			"It runs with no model and no machine (no_machine). Every request is sent through the org's CRM connection (the crm_connection input), a saved HTTP API key connection pinned to the host api.attio.com: the key stays in the connection, and no step or model sees it. " +
 			"The key needs the scopes record_permission:read-write, object_configuration:read-write, note:read-write and user_management:read. " +
-			"Only once your organization has approved secret access for this workflow may an org owner or admin run reliant forge env secret allow --env prod --workflow gtm-crm-sync --project <Reliant project id> ATTIO_SECRET — an agent never runs it. " +
-			"Set owner_email when enabling it. The outbox is the org's, so link it to one campaign only. " +
+			"A person sets it up in Settings → Connections: create an HTTP API key connection for the organization with the allowed host api.attio.com, then an org owner or admin grants it to this workflow (Connections → the connection → Access) — an agent never creates the connection or grants it. " +
+			"Set owner_email and crm_connection (the connection's id, shown in Settings → Connections) when tailoring it; changing either is an edit of the workflow, which the org admin approves again. The outbox is the org's, so link it to one campaign only. " +
 			"Before turning it on for good, enable it for one run with a single test contact, then check the person, the note and the deal in the CRM, and that the contact's rows show DONE in GTM. " +
-			"To stop it, turn the workflow and the CRM connector off, and revoke its secret: reliant forge env secret deny --env prod --workflow gtm-crm-sync --project <Reliant project id> ATTIO_SECRET." + enableInProject,
+			"To stop it, turn the workflow and the CRM connector off, and revoke the grant (Connections → the connection → Access) or delete the connection." + enableInProject,
 		Definition: crmSyncYAML,
 	},
 	{
@@ -566,20 +566,21 @@ nodes:
 
 const crmSyncYAML = `name: gtm-crm-sync
 title: GTM CRM sync
-description: Sets the org's CRM up for GTM (its deal stages and the deals' owner) and pushes GTM's contacts, accounts, emails, replies and deal stages to it over its REST API, as the org's HTTP CRM connector renders each request. No model and no machine. The API key is the workflow secret ATTIO_SECRET, which no step or model sees; every request goes to the origin written below.
+description: Sets the org's CRM up for GTM (its deal stages and the deals' owner) and pushes GTM's contacts, accounts, emails, replies and deal stages to it over its REST API, as the org's HTTP CRM connector renders each request. No model and no machine. Every request is sent through the org's CRM connection (inputs.crm_connection), a saved HTTP API key connection pinned to api.attio.com; no step or model sees the key.
 inputs:
 ` + campaignInput + `  owner_email:
     type: string
     default: ""
     description: The CRM member who owns the deals GTM creates, by the email address they sign in to the CRM with. Setup refuses while it is empty.
-# The CRM's API key: a write-only secret of the hosted environment below,
-# sent only in the Authorization header of this workflow's requests.
-# Only once your organization has approved secret access for this workflow
-# may an org owner or admin allow it (by name), once — an agent never runs it:
-#   reliant forge env secret allow --env prod --workflow gtm-crm-sync --project <Reliant project id> ATTIO_SECRET
-secrets:
-  ATTIO_SECRET:
-    environment: control-plane/prod
+  # TAILOR: set crm_connection's default to the id of the org's CRM connection
+  # (Settings -> Connections: an HTTP API key connection whose allowed host is
+  # api.attio.com). A person creates it, and an org admin grants it to this
+  # workflow: an agent never creates a connection or grants access. Changing the
+  # id is an edit of this workflow, so the grant is asked for again.
+  crm_connection:
+    type: string
+    default: ''
+    description: "Id of the org's Attio connection (Settings → Connections)"
 triggers:
   - name: every-15-minutes
     schedule:
@@ -589,8 +590,9 @@ triggers:
     prompt: Sync GTM's outbox to the CRM.
 # Every request's origin is the literal below; GTM supplies only a path
 # relative to it (checked, values escaped: it can name no host). Redirects
-# are not followed. Review a change to these URLs like code: the key goes
-# wherever they point. Every response is read as JSON: a 2xx that is not
+# are not followed. The connection is pinned to its allowed host, so a
+# request to any other host is refused. Review a change to these URLs like
+# code. Every response is read as JSON: a 2xx that is not
 # JSON fails its step, so the row is acknowledged FAILED (an attempt), never
 # DONE with no answer.
 entry: [setup_check]
@@ -602,28 +604,27 @@ nodes:
     tool: plan_gtm_crm_setup
     params:
       owner_email: "{{ inputs.owner_email }}"
+      crm_connection: "{{ inputs.crm_connection }}"
   - id: read_statuses
     type: action
     uses: http/request@1
+    connection: "{{ inputs.crm_connection }}"
     with:
       url: "https://api.attio.com/v2{{ nodes.setup_check.data.statuses_path }}"
       method: GET
       timeout: 30
       follow_redirects: false
       response_format: json
-      headers:
-        Authorization: "Bearer {{ secrets.ATTIO_SECRET }}"
   - id: read_members
     type: action
     uses: http/request@1
+    connection: "{{ inputs.crm_connection }}"
     with:
       url: "https://api.attio.com/v2{{ nodes.setup_check.data.members_path }}"
       method: GET
       timeout: 30
       follow_redirects: false
       response_format: json
-      headers:
-        Authorization: "Bearer {{ secrets.ATTIO_SECRET }}"
   # GTM compares: the stages to create (never an archived one again) and
   # the owner (owner_email among the active members).
   - id: setup_plan
@@ -631,6 +632,7 @@ nodes:
     tool: plan_gtm_crm_setup
     params:
       owner_email: "{{ inputs.owner_email }}"
+      crm_connection: "{{ inputs.crm_connection }}"
       statuses: "{{ nodes.read_statuses.data.json }}"
       members: "{{ nodes.read_members.data.json }}"
   - id: create_stages
@@ -645,6 +647,7 @@ nodes:
         - id: create_stage
           type: action
           uses: http/request@1
+          connection: "{{ inputs.crm_connection }}"
           with:
             url: "https://api.attio.com/v2{{ iter.item.path }}"
             method: "{{ iter.item.method }}"
@@ -652,25 +655,23 @@ nodes:
             timeout: 30
             follow_redirects: false
             response_format: json
-            headers:
-              Authorization: "Bearer {{ secrets.ATTIO_SECRET }}"
   - id: reread_statuses
     type: action
     uses: http/request@1
+    connection: "{{ inputs.crm_connection }}"
     with:
       url: "https://api.attio.com/v2{{ nodes.setup_check.data.statuses_path }}"
       method: GET
       timeout: 30
       follow_redirects: false
       response_format: json
-      headers:
-        Authorization: "Bearer {{ secrets.ATTIO_SECRET }}"
   # With nothing left to create, GTM records the stages and the owner.
   - id: setup_record
     type: invoke_tool
     tool: plan_gtm_crm_setup
     params:
       owner_email: "{{ inputs.owner_email }}"
+      crm_connection: "{{ inputs.crm_connection }}"
       statuses: "{{ nodes.reread_statuses.data.json }}"
       members: "{{ nodes.read_members.data.json }}"
   - id: setup_failed
@@ -706,6 +707,7 @@ nodes:
         - id: call
           type: action
           uses: http/request@1
+          connection: "{{ inputs.crm_connection }}"
           with:
             url: "https://api.attio.com/v2{{ iter.item.call.path }}"
             method: "{{ iter.item.call.method }}"
@@ -713,8 +715,6 @@ nodes:
             timeout: 30
             follow_redirects: false
             response_format: json
-            headers:
-              Authorization: "Bearer {{ secrets.ATTIO_SECRET }}"
         - id: ack_call
           type: invoke_tool
           tool: ack_gtm_crm_sync
@@ -726,6 +726,7 @@ nodes:
         - id: read
           type: action
           uses: http/request@1
+          connection: "{{ inputs.crm_connection }}"
           with:
             url: "https://api.attio.com/v2{{ iter.item.read_call.path }}"
             method: "{{ iter.item.read_call.method }}"
@@ -733,8 +734,6 @@ nodes:
             timeout: 30
             follow_redirects: false
             response_format: json
-            headers:
-              Authorization: "Bearer {{ secrets.ATTIO_SECRET }}"
         # GTM decides: update the open deal, create one, or leave a stage a
         # person set alone (the row is then settled).
         - id: resolve
@@ -747,6 +746,7 @@ nodes:
         - id: write
           type: action
           uses: http/request@1
+          connection: "{{ inputs.crm_connection }}"
           with:
             url: "https://api.attio.com/v2{{ nodes.resolve.data.call.path }}"
             method: "{{ nodes.resolve.data.call.method }}"
@@ -754,8 +754,6 @@ nodes:
             timeout: 30
             follow_redirects: false
             response_format: json
-            headers:
-              Authorization: "Bearer {{ secrets.ATTIO_SECRET }}"
         - id: ack_write
           type: invoke_tool
           tool: ack_gtm_crm_sync

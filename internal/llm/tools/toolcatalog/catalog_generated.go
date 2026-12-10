@@ -1467,9 +1467,10 @@ var generatedToolParams = map[string]ToolParams{
 	},
 	"plan_gtm_crm_setup": {
 		Bindable: map[string]struct{}{
-			"members":     {},
-			"owner_email": {},
-			"statuses":    {},
+			"crm_connection": {},
+			"members":        {},
+			"owner_email":    {},
+			"statuses":       {},
 		},
 		Unbindable: map[string]string{},
 	},

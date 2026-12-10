@@ -484,6 +484,16 @@ type Connections interface {
 	State(ctx context.Context, actor Actor, integrationKind, connectionID string) (ConnectionState, error)
 }
 
+// CRMConnections says whether the connection the CRM sync workflow names
+// (its crm_connection input) can be used for the actor's runs, without using
+// it.
+type CRMConnections interface {
+	// Usable is nil when the connection can be used. Otherwise it is
+	// ErrCRMConnectionNotFound, ErrCRMConnectionNotGranted or
+	// ErrCRMConnectionUnusable; any other error means it could not be read.
+	Usable(ctx context.Context, actor Actor, connectionID string) error
+}
+
 // AssetStore holds asset bytes in the org's bucket (PR-13, over
 // pkg/blobstore). The Service builds every key, and an implementation never
 // takes a key from a client. An asset has two:
@@ -1182,4 +1192,8 @@ type Deps struct {
 	// workflow template available.
 	// forge:optional-dep
 	Tools ToolCatalog
+	// CRMConnections checks the connection the CRM sync workflow sends
+	// through; nil checks only that one is chosen.
+	// forge:optional-dep
+	CRMConnections CRMConnections
 }

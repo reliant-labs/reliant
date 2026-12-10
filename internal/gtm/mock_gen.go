@@ -3384,6 +3384,55 @@ func (m *MockConnections) StateCalls() []MockConnectionsStateCall {
 // Compile-time check.
 var _ Connections = (*MockConnections)(nil)
 
+// forge:section MockCRMConnections
+// forge:hash=0e6375ca16fbc942262e5fc6807db1536c0284e920e8c26a1f6fdfa36bbff80e
+
+// MockCRMConnections is a test mock for the CRMConnections interface.
+//
+// The embedded contractkit.Recorder records every call so tests can
+// assert call counts and captured arguments; each method's <Method>Calls
+// returns its calls with every argument as a named, typed field. Set
+// XxxFunc fields to override per-method behaviour; unset methods return the
+// canonical "MockCRMConnections.<Method>Func not set" error.
+type MockCRMConnections struct {
+	contractkit.Recorder
+	UsableFunc func(context.Context, Actor, string) error
+}
+
+// Usable records the call and delegates to UsableFunc when set.
+func (m *MockCRMConnections) Usable(ctx context.Context, actor Actor, connectionID string) error {
+	m.Recorder.Record("Usable", ctx, actor, connectionID)
+	if m.UsableFunc != nil {
+		return m.UsableFunc(ctx, actor, connectionID)
+	}
+	return contractkit.MockNotSet("MockCRMConnections", "Usable")
+}
+
+// MockCRMConnectionsUsableCall is one recorded call of MockCRMConnections.Usable, one
+// field per parameter.
+type MockCRMConnectionsUsableCall struct {
+	Ctx          context.Context
+	Actor        Actor
+	ConnectionID string
+}
+
+// UsableCalls returns every recorded Usable call, oldest first, with
+// its arguments typed. It reads the same log as Calls("Usable").
+func (m *MockCRMConnections) UsableCalls() []MockCRMConnectionsUsableCall {
+	var out []MockCRMConnectionsUsableCall
+	for _, c := range m.Recorder.Calls("Usable") {
+		var r MockCRMConnectionsUsableCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Actor, _ = c.Args[1].(Actor)
+		r.ConnectionID, _ = c.Args[2].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// Compile-time check.
+var _ CRMConnections = (*MockCRMConnections)(nil)
+
 // forge:section MockAssetStore
 // forge:hash=be88a5e3f8c9291bef809bb06f2e65a8cce000d838fe8fc01963953cc510b8ad
 

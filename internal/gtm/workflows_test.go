@@ -479,13 +479,14 @@ func TestDefaultWorkflowTemplatesShape(t *testing.T) {
 			text := d.Definition + d.DescriptionMD
 			if d.Purpose == WorkflowCRMSync {
 				// The one exception, by decision: the CRM sync calls one CRM's
-				// REST API with one hosted secret, and both are literals of
-				// its definition (the origin must be, so no step can choose
-				// the host the key goes to; a secret reference must be, the
-				// validator refuses an expression). Nothing else vendor- or
-				// org-specific is allowed in it. (http/request@1 is the action it
-				// runs, whose version the "@" check would otherwise refuse.)
-				for _, literal := range []string{"https://api.attio.com/v2", "ATTIO_SECRET", "http/request@1"} {
+				// REST API through one saved connection, and the origin and
+				// the connection's allowed host are literals of its
+				// definition (the origin must be, so no step can choose the
+				// host the key goes to). Nothing else vendor- or
+				// org-specific is allowed in it. (http/request@1 is the
+				// action it runs, whose version the "@" check would
+				// otherwise refuse.)
+				for _, literal := range []string{"https://api.attio.com/v2", "api.attio.com", "Attio connection", "http/request@1"} {
 					require.Contains(t, text, literal)
 					text = strings.ReplaceAll(text, literal, "")
 				}

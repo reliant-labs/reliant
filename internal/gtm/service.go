@@ -44,6 +44,8 @@ type service struct {
 	triggers  TriggerStatus
 	pools     MachinePools
 	tools     ToolCatalog
+	// crmConnections checks the CRM sync's connection (nil: not checked).
+	crmConnections CRMConnections
 	// log is where causes withheld from the caller go.
 	log *slog.Logger
 	// sendTimeout bounds one Email.Send (EmailSendTimeout; tests shorten it).
@@ -74,8 +76,10 @@ func New(deps Deps) Service {
 		triggers:    deps.Triggers,
 		pools:       deps.Pools,
 		tools:       deps.Tools,
-		log:         slog.Default(),
-		sendTimeout: EmailSendTimeout,
+
+		crmConnections: deps.CRMConnections,
+		log:            slog.Default(),
+		sendTimeout:    EmailSendTimeout,
 	}
 }
 

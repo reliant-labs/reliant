@@ -3,7 +3,9 @@
 package gtm
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -146,5 +148,74 @@ func TestPlanCrmSetup(t *testing.T) {
 		require.ErrorIs(t, err, ErrInvalidArgument)
 		_, err = plan(t, PlanCrmSetupInput{OwnerEmail: "owner@example.com", Statuses: json.RawMessage(`{"nope":1}`), Members: members})
 		require.ErrorIs(t, err, ErrInvalidArgument)
+	})
+}
+
+// The setup check reports a crm_connection the sync could not send through
+// as a finding the workflow's setup step shows, never a crash: none chosen,
+// not found, not granted yet, or unusable. A workflow that passes no
+// crm_connection (nil) is not checked, and a usable connection lets the
+// setup go on.
+func TestPlanCrmSetupChecksTheCRMConnection(t *testing.T) {
+	f := newFixture(t)
+	f.enableAttio(t)
+	var asked []string
+	var answer error
+	f.svc.(*service).crmConnections = &MockCRMConnections{UsableFunc: func(_ context.Context, a Actor, id string) error {
+		asked = append(asked, a.OrgID+"/"+id)
+		return answer
+	}}
+	plan := func(conn *string) (CRMSetupPlan, error) {
+		return f.svc.PlanCrmSetup(ctx(), agent, PlanCrmSetupInput{OwnerEmail: "owner@example.com", CRMConnection: conn})
+	}
+	str := func(s string) *string { return &s }
+
+	t.Run("none chosen", func(t *testing.T) {
+		for _, empty := range []string{"", "  "} {
+			_, err := plan(str(empty))
+			require.ErrorIs(t, err, ErrCRMConnectionUnset)
+			assert.Contains(t, err.Error(), "no CRM connection chosen")
+		}
+		assert.Empty(t, asked, "an empty id is never looked up")
+	})
+	t.Run("not found", func(t *testing.T) {
+		answer = ErrCRMConnectionNotFound
+		_, err := plan(str("conn-missing"))
+		require.ErrorIs(t, err, ErrCRMConnectionNotFound)
+		assert.Contains(t, err.Error(), "connection not found")
+	})
+	t.Run("not granted yet", func(t *testing.T) {
+		answer = ErrCRMConnectionNotGranted
+		_, err := plan(str("conn-1"))
+		require.ErrorIs(t, err, ErrCRMConnectionNotGranted)
+		assert.Contains(t, err.Error(), "not granted yet: ask an org admin to approve the request in Settings → Connections")
+	})
+	t.Run("a failed read is not a finding about the connection", func(t *testing.T) {
+		answer = errors.New("db down")
+		_, err := plan(str("conn-1"))
+		require.Error(t, err)
+		assert.NotErrorIs(t, err, ErrCRMConnectionNotFound)
+	})
+	t.Run("usable: the setup goes on", func(t *testing.T) {
+		answer = nil
+		asked = nil
+		p, err := plan(str(" conn-1 "))
+		require.NoError(t, err)
+		assert.True(t, p.Needed)
+		assert.Equal(t, []string{orgA + "/conn-1"}, asked, "the trimmed id, in the actor's org")
+	})
+	t.Run("a workflow with no crm_connection input is not checked", func(t *testing.T) {
+		asked = nil
+		answer = ErrCRMConnectionNotFound
+		_, err := plan(nil)
+		require.NoError(t, err)
+		assert.Empty(t, asked)
+	})
+	t.Run("no checker: only the id being set is checked", func(t *testing.T) {
+		f.svc.(*service).crmConnections = nil
+		_, err := plan(str(""))
+		require.ErrorIs(t, err, ErrCRMConnectionUnset)
+		_, err = plan(str("conn-1"))
+		require.NoError(t, err)
 	})
 }

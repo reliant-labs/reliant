@@ -335,3 +335,50 @@ func TestGtmWorkerThreads_ReadsThroughTheWorkerSource(t *testing.T) {
 	}
 	assert.Nil(t, gtmWorkerThreads(nil, log), "no source, no reader")
 }
+
+type fakeUsableBy struct {
+	err    error
+	userID string
+	orgID  string
+	ref    connections.Ref
+}
+
+func (f *fakeUsableBy) UsableBy(_ context.Context, userID, orgID string, ref connections.Ref) error {
+	f.userID, f.orgID, f.ref = userID, orgID, ref
+	return f.err
+}
+
+// The CRM sync's setup check asks the connection resolver, as the workflow's
+// owner in the org, whether the HTTP connection can be used, and turns what
+// it answers into the finding a person reads.
+func TestGtmCRMConnectionsMapsTheResolversAnswer(t *testing.T) {
+	actor := gtmsvc.Actor{UserID: "u1", OrgID: "o1"}
+	for _, tc := range []struct {
+		name string
+		in   error
+		want error
+	}{
+		{"usable", nil, nil},
+		{"missing", &connections.Error{Code: connections.CodeNotFound, Message: "no such connection"}, gtmsvc.ErrCRMConnectionNotFound},
+		{"not granted", &connections.Error{Code: connections.CodeFailedPrecondition, Reason: core.ConnectionReasonNotGranted, Message: "x"}, gtmsvc.ErrCRMConnectionNotGranted},
+		{"needs reauth", &connections.Error{Code: connections.CodeNeedsReauth, Message: "x"}, gtmsvc.ErrCRMConnectionUnusable},
+		{"unavailable stays an error", &connections.Error{Code: connections.CodeUnavailable, Message: "x"}, nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := &fakeUsableBy{err: tc.in}
+			err := gtmCRMConnections{runs: f}.Usable(context.Background(), actor, "conn-1")
+			assert.Equal(t, connections.Ref{ConnectionID: "conn-1", IntegrationID: "http"}, f.ref)
+			assert.Equal(t, [2]string{"u1", "o1"}, [2]string{f.userID, f.orgID})
+			switch {
+			case tc.in == nil:
+				assert.NoError(t, err)
+			case tc.want == nil:
+				require.Error(t, err)
+				assert.NotErrorIs(t, err, gtmsvc.ErrCRMConnectionNotFound)
+			default:
+				assert.ErrorIs(t, err, tc.want)
+			}
+		})
+	}
+	assert.NoError(t, gtmCRMConnections{}.Usable(context.Background(), actor, "conn-1"), "no resolver: not checked")
+}

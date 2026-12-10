@@ -36,6 +36,9 @@ func (s *service) PlanCrmSetup(ctx context.Context, actor Actor, in PlanCrmSetup
 	if !crmEmailShaped(email) {
 		return CRMSetupPlan{}, invalid("owner_email", "the deals' owner's email address")
 	}
+	if err := s.checkCRMConnection(ctx, actor, in.CRMConnection); err != nil {
+		return CRMSetupPlan{}, err
+	}
 	if (len(in.Statuses) == 0) != (len(in.Members) == 0) {
 		return CRMSetupPlan{}, invalid("statuses", "both reads (statuses and members) or neither")
 	}
@@ -232,4 +235,22 @@ func crmSetupStateJSON(raw []byte) string {
 		return "{}"
 	}
 	return string(raw)
+}
+
+// checkCRMConnection reports, as a finding, a crm_connection the workflow's
+// requests could not be sent through: none chosen, not found, not granted
+// yet, or unusable. It reads only; a deployment with no CRMConnections checks
+// nothing beyond the id being set.
+func (s *service) checkCRMConnection(ctx context.Context, actor Actor, connection *string) error {
+	if connection == nil {
+		return nil
+	}
+	id := strings.TrimSpace(*connection)
+	if id == "" {
+		return ErrCRMConnectionUnset
+	}
+	if s.crmConnections == nil {
+		return nil
+	}
+	return s.crmConnections.Usable(ctx, actor, id)
 }

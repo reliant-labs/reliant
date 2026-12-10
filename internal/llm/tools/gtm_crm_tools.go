@@ -292,9 +292,10 @@ func gtmCRMErrorText(s string) string {
 // --- plan_gtm_crm_setup ---
 
 type PlanGtmCrmSetupParams struct {
-	OwnerEmail string `json:"owner_email" jsonschema:"required,description=The CRM member who owns the deals GTM creates (the gtm-crm-sync workflow's owner_email input)."`
-	Statuses   any    `json:"statuses,omitempty" jsonschema:"description=The CRM's JSON answer to the statuses read (statuses_path). With members; omit both to ask whether a setup is needed."`
-	Members    any    `json:"members,omitempty" jsonschema:"description=The CRM's JSON answer to the members read (members_path)."`
+	OwnerEmail    string  `json:"owner_email" jsonschema:"required,description=The CRM member who owns the deals GTM creates (the gtm-crm-sync workflow's owner_email input)."`
+	CRMConnection *string `json:"crm_connection,omitempty" jsonschema:"description=The gtm-crm-sync workflow's crm_connection input: the id of the org's CRM connection. When given\\, setup reports whether it is chosen\\, found and granted."`
+	Statuses      any     `json:"statuses,omitempty" jsonschema:"description=The CRM's JSON answer to the statuses read (statuses_path). With members; omit both to ask whether a setup is needed."`
+	Members       any     `json:"members,omitempty" jsonschema:"description=The CRM's JSON answer to the members read (members_path)."`
 }
 
 // gtmCRMRequestView is a request a setup makes (method, path relative to
@@ -332,7 +333,7 @@ func planGtmCrmSetup(ctx context.Context, svc GTMService, actor gtm.Actor, p Pla
 	if err != nil {
 		return gtmInvalid("members is not JSON")
 	}
-	plan, err := svc.PlanCrmSetup(ctx, actor, gtm.PlanCrmSetupInput{OwnerEmail: p.OwnerEmail, Statuses: statuses, Members: members})
+	plan, err := svc.PlanCrmSetup(ctx, actor, gtm.PlanCrmSetupInput{OwnerEmail: p.OwnerEmail, CRMConnection: p.CRMConnection, Statuses: statuses, Members: members})
 	if err != nil {
 		return gtmFailure(err, "Not found.", true)
 	}

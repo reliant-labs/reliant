@@ -227,11 +227,55 @@ func NewWorkerGtmDomain(d WorkerGtmDomainDeps) (*WorkerGtmDomain, error) {
 		Triggers:  gtmTriggerStatus{db: d.DB.ORM()},
 		Pools:     gtmMachinePools{db: d.DB.ORM()},
 		Tools:     gtmToolCatalog{},
+
+		CRMConnections: gtmCRMConnections{runs: crmConnectionRuns(d.Credentials)},
 	})
 	return &WorkerGtmDomain{
 		Service: svc,
 		Email:   email.NewApprover(svc, email.NewConnectionAccounts(d.ConnectionVault)),
 	}, nil
+}
+
+// crmConnectionRuns is the resolver the CRM sync's connection is checked
+// with, or nil when the worker has no credential source.
+func crmConnectionRuns(creds *WorkerIntegrationCredentials) crmUsableChecker {
+	if creds == nil || creds.Runs == nil {
+		return nil
+	}
+	return creds.Runs
+}
+
+// crmUsableChecker is the part of *connections.Resolver the CRM sync's
+// setup check reads.
+type crmUsableChecker interface {
+	UsableBy(ctx context.Context, userID, orgID string, ref connections.Ref) error
+}
+
+// gtmCRMConnections is gtm.CRMConnections over the connection resolver: the
+// same rule a run's call applies, asked before it, recording no use.
+type gtmCRMConnections struct{ runs crmUsableChecker }
+
+func (c gtmCRMConnections) Usable(ctx context.Context, actor gtmsvc.Actor, connectionID string) error {
+	if c.runs == nil {
+		return nil
+	}
+	err := c.runs.UsableBy(ctx, actor.UserID, actor.OrgID, connections.Ref{ConnectionID: connectionID, IntegrationID: "http"})
+	if err == nil {
+		return nil
+	}
+	var ce *connections.Error
+	if !errors.As(err, &ce) {
+		return err
+	}
+	switch {
+	case ce.Reason == core.ConnectionReasonNotGranted:
+		return gtmsvc.ErrCRMConnectionNotGranted
+	case ce.Code == connections.CodeNotFound:
+		return gtmsvc.ErrCRMConnectionNotFound
+	case ce.Code == connections.CodeFailedPrecondition, ce.Code == connections.CodeNeedsReauth:
+		return gtmsvc.ErrCRMConnectionUnusable
+	}
+	return err
 }
 
 // gtmWorkerThreads is the reader of a sent email's Gmail thread on the
