@@ -211,17 +211,22 @@ func MatchGrant(ctx context.Context, db orm.Context, connectionID string, p core
 	return grantToCore(&row), nil
 }
 
-// HasLiveWorkflowGrant is whether the connection has a live grant of the
-// workflow p names at any version: p's digest is not compared.
-func HasLiveWorkflowGrant(ctx context.Context, db orm.Context, connectionID string, p core.GrantPrincipal) (bool, error) {
+// HasLiveWorkflowGrantFrom is whether the connection has a live grant of the
+// workflow p names, at any version, that an access request filed by
+// requestedBy led to: the grant's request_id names a request of this connection
+// whose requested_by is requestedBy. A grant an administrator made directly
+// has no request behind it and counts for no one. p's digest is not compared.
+func HasLiveWorkflowGrantFrom(ctx context.Context, db orm.Context, connectionID string, p core.GrantPrincipal, requestedBy string) (bool, error) {
 	return db.Bun().NewSelect().Model((*ConnectionGrant)(nil)).
-		Where("? = ?", bun.Ident(ConnectionGrantFieldConnectionID), connectionID).
-		Where("? IS NULL", bun.Ident(ConnectionGrantFieldRevokedAt)).
-		Where("? = ?", bun.Ident(ConnectionGrantFieldPrincipalKind), core.GrantPrincipalWorkflow).
-		Where("? = ?", bun.Ident(ConnectionGrantFieldWorkflowSource), p.Source).
-		Where("coalesce(?, '') = ?", bun.Ident(ConnectionGrantFieldWorkflowID), p.WorkflowID).
-		Where("coalesce(?, '') = ?", bun.Ident(ConnectionGrantFieldProjectID), p.ProjectID).
-		Where("coalesce(?, '') = ?", bun.Ident(ConnectionGrantFieldPath), p.Path).
+		Join("JOIN connection_grant_requests AS r ON r.id = ?TableAlias.request_id AND r.connection_id = ?TableAlias.connection_id").
+		Where("?TableAlias.connection_id = ?", connectionID).
+		Where("?TableAlias.revoked_at IS NULL").
+		Where("?TableAlias.principal_kind = ?", core.GrantPrincipalWorkflow).
+		Where("?TableAlias.workflow_source = ?", p.Source).
+		Where("coalesce(?TableAlias.workflow_id, '') = ?", p.WorkflowID).
+		Where("coalesce(?TableAlias.project_id, '') = ?", p.ProjectID).
+		Where("coalesce(?TableAlias.path, '') = ?", p.Path).
+		Where("r.requested_by = ?", requestedBy).
 		Exists(ctx)
 }
 

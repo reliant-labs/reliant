@@ -61,17 +61,18 @@ func (s *Service) mayReadWorkflow(ctx context.Context, conn *core.Connection, p 
 	return nil
 }
 
-// requestedOrGranted is whether the workflow's owner has a request for
-// exactly p's workflow (any version) pending on the connection, or a grant of
-// it is live. Only the owner's own request counts: it is the owner who puts
-// the workflow up for review, and no one else's ask opens it to the
-// administrator.
+// requestedOrGranted is whether the workflow's owner has put exactly p's
+// workflow (any version) up for review on the connection: a request of theirs
+// is pending, or a live grant of it came of a request of theirs. Only the
+// owner's own request counts, since it is the owner who puts the workflow up
+// for review: no one else's ask opens it to the administrator, and neither
+// does a grant an administrator made directly, which carries no consent.
 func (s *Service) requestedOrGranted(ctx context.Context, connectionID string, p core.GrantPrincipal, ownerID string) (bool, error) {
 	asked, err := s.deps.Requests.HasPendingGrantRequestBy(ctx, connectionID, p, ownerID)
 	if err != nil || asked {
 		return asked, err
 	}
-	return s.deps.Grants.HasLiveWorkflowGrant(ctx, connectionID, p)
+	return s.deps.Grants.HasLiveWorkflowGrantFrom(ctx, connectionID, p, ownerID)
 }
 
 // gateRoot checks that the workflow p names may be granted on conn by caller,
@@ -154,14 +155,11 @@ func (s *Service) gateChildren(ctx context.Context, caller string, conn *core.Co
 			if derr == nil && access != authz.AccessNone {
 				continue
 			}
-			consented := requestedBy != "" && requestedBy == draft.UserID
-			if !consented && requestedBy == "" {
-				consented, err = s.rootOpenedBy(ctx, conn.ID, cl, draft.UserID)
-				if err != nil {
-					return err
-				}
+			ok, err := s.consented(ctx, conn, cl, requestedBy, draft.UserID)
+			if err != nil {
+				return err
 			}
-			if !consented {
+			if !ok {
 				return errChildNotShared()
 			}
 		case workflowref.SourceProject:
@@ -171,9 +169,32 @@ func (s *Service) gateChildren(ctx context.Context, caller string, conn *core.Co
 					"the workflow runs a workflow of a project that does not belong to this connection's "+ownerWord(conn)+"; it cannot be granted"),
 					ReasonWorkflowNotReadable)
 			}
+			// A project's workflows are its catalog's: read as its presets are
+			// (mayReadCatalog), or under its owner's consent.
+			if s.mayReadCatalog(ctx, caller, conn, cl.ProjectID) {
+				continue
+			}
+			ok, err := s.consented(ctx, conn, cl, requestedBy, proj.UserID)
+			if err != nil {
+				return err
+			}
+			if !ok {
+				return errChildNotShared()
+			}
 		}
 	}
 	return nil
+}
+
+// consented is whether ownerID, whose private workflow the closure runs, has
+// put the closure's root up for review: their request is the one in hand
+// (requestedBy, when a request is being previewed or decided), or, with none
+// in hand, one of theirs is pending or a grant of the root came of one.
+func (s *Service) consented(ctx context.Context, conn *core.Connection, cl *Closure, requestedBy, ownerID string) (bool, error) {
+	if requestedBy != "" {
+		return requestedBy == ownerID, nil
+	}
+	return s.rootOpenedBy(ctx, conn.ID, cl, ownerID)
 }
 
 // errChildNotShared is the refusal of a private workflow that a shared one runs.
@@ -183,9 +204,8 @@ func errChildNotShared() error {
 		ReasonWorkflowNotReadable)
 }
 
-// rootOpenedBy is whether the closure's root was opened to review by ownerID:
-// ownerID has a request for it pending on the connection, or a grant of it
-// is live.
+// rootOpenedBy is whether the closure's root was opened to review by ownerID
+// (requestedOrGranted).
 func (s *Service) rootOpenedBy(ctx context.Context, connectionID string, cl *Closure, ownerID string) (bool, error) {
 	root := cl.Root()
 	p := core.GrantPrincipal{Kind: core.GrantPrincipalWorkflow, Source: core.WorkflowSourceAccount, WorkflowID: ""}

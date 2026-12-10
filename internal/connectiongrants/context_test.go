@@ -11,7 +11,10 @@ import (
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"google.golang.org/protobuf/encoding/protojson"
 
+	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
+	"github.com/reliant-labs/reliant/internal/auth"
 	cfg "github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/connectiongrants"
 	"github.com/reliant-labs/reliant/internal/db"
@@ -501,4 +504,214 @@ func TestPreviewWithholdsPresetYAMLFromAnAdminWhoCannotReadTheProject(t *testing
 	assert.Equal(t, "fast", pv.Closure.Presets[0].Name)
 	assert.NotEmpty(t, pv.Closure.Presets[0].ContentHash)
 	assert.Empty(t, pv.Closure.Presets[0].YAML)
+}
+
+// The reviewer's probe: a grant an administrator made directly carries no
+// consent. A shared parent that ran a shared child is granted by hand; its
+// owner then edits it to run a private child; a preview by the admin must
+// refuse, as the grant says nothing of the owner agreeing to show that child.
+func TestADirectGrantOpensNoPrivateChild(t *testing.T) {
+	f := newFixture(t)
+	conn := f.connection(orgA, "ada", "Attio")
+	f.draft("mel", orgA, "sender", workflowYAML("sender", conn.ID), true)
+	parent := f.draft("mel", orgA, "shared-parent", `name: shared-parent
+description: runs a sender
+nodes:
+  - id: send
+    type: workflow
+    ref: sender
+entry: [send]
+`, true)
+	ctx, a := f.person("ada"), f.access("ada")
+	a.ProjectHint = f.project("ada", orgA)
+	_, pv, err := f.svc.PreviewWorkflow(ctx, a, conn.ID, account(parent.ID), "")
+	require.NoError(t, err)
+	_, err = f.svc.GrantWorkflow(ctx, a, conn.ID, connectiongrants.Grant{Principal: account(parent.ID), ReviewedDigest: pv.Closure.Digest})
+	require.NoError(t, err, "granted directly, with no request behind it")
+
+	f.draft("mel", orgA, "sender2", workflowYAML("sender2", conn.ID), false)
+	f.editDraft(parent.ID, parentRunsPrivateChild2)
+
+	_, _, err = f.svc.PreviewWorkflow(ctx, a, conn.ID, account(parent.ID), "")
+	requireCode(t, err, connect.CodeFailedPrecondition)
+	assert.Equal(t, connectiongrants.ReasonWorkflowNotReadable, reasonOf(err))
+}
+
+const parentRunsPrivateChild2 = `name: shared-parent
+description: runs a private child now
+nodes:
+  - id: send
+    type: workflow
+    ref: sender2
+entry: [send]
+`
+
+// A grant that came of the owner's own request is their consent: it opens the
+// private child it was approved with, until they withdraw it by revoking.
+func TestAGrantOfTheOwnersRequestStillOpensTheirPrivateChild(t *testing.T) {
+	f := newFixture(t)
+	conn := f.connection(orgA, "ada", "Attio")
+	parent, hint, melHint := f.privateChild(conn)
+	req, err := f.svc.RequestAccess(f.person("mel"), connectiongrants.Access{Caller: "mel", ProjectHint: melHint}, conn.ID, account(parent.ID), "")
+	require.NoError(t, err)
+	ctx, a := f.person("ada"), f.access("ada")
+	a.ProjectHint = hint
+	_, pv, err := f.svc.PreviewWorkflow(ctx, a, conn.ID, account(parent.ID), req.ID)
+	require.NoError(t, err)
+	_, _, err = f.svc.Decide(ctx, a, connectiongrants.Decision{RequestID: req.ID, Approve: true, ReviewedDigest: pv.Closure.Digest})
+	require.NoError(t, err)
+	// The request is decided; the grant made of it stands for the owner's consent.
+	_, _, err = f.svc.PreviewWorkflow(ctx, a, conn.ID, account(parent.ID), "")
+	require.NoError(t, err)
+}
+
+// A whole-map call_llm expression whose default map lacks this id may still
+// name it at run time.
+func TestPreviewFlagsAWholeMapExpressionWithoutThisIDInItsDefault(t *testing.T) {
+	f := newFixture(t)
+	conn := f.connection(orgA, "ada", "Attio")
+	d := f.draft("mel", orgA, "whole", `name: whole
+description: takes every connection from the caller
+inputs:
+  connections:
+    type: object
+    default:
+      github: some-other-connection
+nodes:
+  - id: llm
+    type: call_llm
+    args:
+      connections: "{{ inputs.connections }}"
+entry: [llm]
+`, true)
+	_, pv, err := f.svc.PreviewWorkflow(f.person("ada"), f.access("ada"), conn.ID, account(d.ID), "")
+	require.NoError(t, err)
+	require.Len(t, pv.References, 1)
+	assert.True(t, pv.References[0].MayName)
+}
+
+// A project workflow a shared root runs is the project's catalog's: it is
+// shown to an administrator who can read the project, and otherwise only under
+// its owner's consent.
+func TestAProjectChildNeedsTheCatalogToBeReadableOrItsOwnersConsent(t *testing.T) {
+	f := newFixture(t)
+	conn := f.connection(orgA, "ada", "Attio")
+	parent := f.draft("mel", orgA, "shared-parent", `name: shared-parent
+description: runs a project workflow
+nodes:
+  - id: send
+    type: workflow
+    ref: sender
+entry: [send]
+`, true)
+	// The project holding `sender` is mel's; ada reaches it only as the hint a
+	// request of mel's carries, never to read it herself.
+	melProject := f.project("mel", orgA)
+	f.syncProject(melProject, cfg.StoredWorkflow{Slug: "sender", Name: "sender", RelativePath: senderFile, YAMLContent: workflowYAML("sender", conn.ID)})
+
+	mel, err := f.svc.RequestAccess(f.person("mel"), connectiongrants.Access{Caller: "mel", ProjectHint: melProject}, conn.ID, account(parent.ID), "")
+	require.NoError(t, err)
+	wes, err := f.svc.RequestAccess(f.person("wes"), connectiongrants.Access{Caller: "wes", ProjectHint: melProject}, conn.ID, account(parent.ID), "")
+	require.Error(t, err, "wes cannot read mel's project, so it is no context of his")
+	_ = wes
+
+	ctx, a := f.person("ada"), f.access("ada")
+	_, pv, err := f.svc.PreviewWorkflow(ctx, a, conn.ID, account(parent.ID), mel.ID)
+	require.NoError(t, err, "the project's owner filed the request")
+	assert.Len(t, pv.Closure.Defs, 2)
+
+	// The same closure, as a request of someone who owns neither the project
+	// nor the child, is not opened.
+	forged := mel.Workflow
+	req, _, err := store.UpsertGrantRequest(context.Background(), f.repo.ORM(), &core.ConnectionGrantRequest{
+		ConnectionID: conn.ID, Workflow: withDigest(forged, "wfc1:other"), RequestedBy: "wes", Context: mel.Context,
+	})
+	require.NoError(t, err)
+	_, _, err = f.svc.PreviewWorkflow(ctx, a, conn.ID, account(parent.ID), req.ID)
+	require.Error(t, err)
+	assert.Equal(t, connectiongrants.ReasonWorkflowNotReadable, reasonOf(err))
+}
+
+func withDigest(p core.GrantPrincipal, digest string) core.GrantPrincipal {
+	p.Digest = digest
+	return p
+}
+
+// An agent's credential learns nothing of a request it may not decide: a
+// request of a connection its person does not administer is not found, and
+// only a person who does administer it is told human_only.
+func TestAnAgentCredentialFindsNoRequestOfAConnectionItsPersonDoesNotAdminister(t *testing.T) {
+	f := newFixture(t)
+	conn := f.connection(orgA, "ada", "Attio")
+	d := f.draft("mel", orgA, "crm-sync", workflowYAML("crm-sync", conn.ID), true)
+	req, _ := f.requested(conn, d)
+	approve := connectiongrants.Decision{RequestID: req.ID, Approve: true, ReviewedDigest: req.Workflow.Digest}
+
+	// mel is no administrator: with any credential the request is not there.
+	for _, c := range []auth.Credential{auth.CredentialSession, auth.CredentialAccessToken, auth.CredentialOAuthClient, auth.CredentialUnknown} {
+		_, _, err := f.svc.Decide(f.as("mel", c), f.access("mel"), approve)
+		requireCode(t, err, connect.CodeNotFound)
+	}
+	// ada administers it: a person decides, her agent credential is human_only.
+	_, _, err := f.svc.Decide(f.as("ada", auth.CredentialAccessToken), f.access("ada"), approve)
+	requireCode(t, err, connect.CodePermissionDenied)
+	assert.Equal(t, "human_only", reasonOf(err))
+}
+
+// feedOf is the approval updates of chatID's feed, oldest first, as clients
+// receive them.
+func (f *fixture) feedOf(chatID string) []map[string]any {
+	f.t.Helper()
+	heads, err := store.LatestNonMessageUpdatesPerEntity(context.Background(), f.repo.ORM(), chatID)
+	require.NoError(f.t, err)
+	var out []map[string]any
+	for _, u := range heads {
+		if u.UpdateType != reliantv1.ChatUpdateType_CHAT_UPDATE_TYPE_APPROVAL {
+			continue
+		}
+		var m map[string]any
+		require.NoError(f.t, json.Unmarshal(u.Data, &m))
+		out = append(out, m)
+	}
+	return out
+}
+
+// The live update that raises the card, and the one that closes it, carry the
+// card's own fields as ListApprovalsByChat reports them (proto names), so a
+// client renders the card without a reload.
+func TestTheCardsFeedUpdatesCarryItsFields(t *testing.T) {
+	f := newFixture(t)
+	conn := f.connection(orgA, "ada", "Attio")
+	d := f.draft("mel", orgA, "crm-sync", workflowYAML("crm-sync", conn.ID), true)
+	req, chatID := f.requested(conn, d)
+
+	feed := f.feedOf(chatID)
+	require.Len(t, feed, 1)
+	card, ok := feed[0]["connection_grant"].(map[string]any)
+	require.True(t, ok, "the pending update carries the card: %v", feed[0])
+	assert.Equal(t, req.ID, card["request_id"])
+	assert.Equal(t, conn.ID, card["connection_id"])
+	assert.Equal(t, "Attio", card["connection_name"])
+	assert.Equal(t, orgA, card["org_id"])
+	assert.Equal(t, "mel", card["requested_by"])
+	assert.Equal(t, "CONNECTION_GRANT_CARD_STATUS_PENDING", card["status"])
+	wf, _ := card["workflow"].(map[string]any)
+	assert.Equal(t, req.Workflow.Digest, wf["definition_digest"])
+	assert.Equal(t, "crm-sync", wf["display_name"])
+
+	// What the list reports for the same card is the same message.
+	approval := f.cardsOf(chatID)[0]
+	listed, err := protojson.MarshalOptions{UseProtoNames: true}.Marshal(db.ConnectionGrantCardProto(approval))
+	require.NoError(t, err)
+	var want map[string]any
+	require.NoError(t, json.Unmarshal(listed, &want))
+	assert.Equal(t, want, card)
+
+	require.NoError(t, f.svc.DecideFromCard(f.person("ada"), "ada", req.ID, false))
+	feed = f.feedOf(chatID)
+	require.Len(t, feed, 1)
+	closed, _ := feed[0]["connection_grant"].(map[string]any)
+	require.NotNil(t, closed, "the closing update carries it too")
+	assert.Equal(t, "CONNECTION_GRANT_CARD_STATUS_DENIED", closed["status"], "and the state it was closed in")
+	assert.Equal(t, "denied", feed[0]["status"])
 }

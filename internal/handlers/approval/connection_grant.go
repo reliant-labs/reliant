@@ -3,9 +3,7 @@ package approval
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
-	"time"
 
 	"github.com/reliant-labs/forge/pkg/svcerr"
 
@@ -77,44 +75,4 @@ func withoutConnectionGrantCards(ctx context.Context, s *Service, ids []string) 
 		kept = append(kept, id)
 	}
 	return kept, held
-}
-
-// connectionGrantCardToProto is the card an approval carries, or nil. The
-// status is the request's as the card last said it: pending until it is
-// decided, then what decided it.
-func connectionGrantCardToProto(a *db.Approval) *reliantv1.ConnectionGrantCard {
-	c := a.ConnectionGrantCard()
-	if c == nil {
-		return nil
-	}
-	out := &reliantv1.ConnectionGrantCard{
-		RequestId: c.RequestID, ConnectionId: c.ConnectionID, ConnectionName: c.ConnectionName, OrgId: c.OrgID,
-		OwnerUserId: c.OwnerUserID, RequestedBy: c.RequestedBy, RunId: c.RunID,
-		RequestedAt: c.RequestedAt.UTC().Format(time.RFC3339), Status: cardStatus(a),
-		Workflow: &reliantv1.ConnectionGrantWorkflow{
-			Source: c.Workflow.Source, WorkflowId: c.Workflow.WorkflowID, ProjectId: c.Workflow.ProjectID, Path: c.Workflow.Path,
-			DefinitionDigest: c.Workflow.Digest, DisplayName: c.WorkflowName,
-		},
-	}
-	return out
-}
-
-// cardStatus is the request's state a card shows, from the approval row and
-// the outcome closeCard recorded on it.
-func cardStatus(a *db.Approval) reliantv1.ConnectionGrantCardStatus {
-	switch reliantv1.ApprovalStatus(a.Status) {
-	case reliantv1.ApprovalStatus_APPROVAL_STATUS_PENDING:
-		return reliantv1.ConnectionGrantCardStatus_CONNECTION_GRANT_CARD_STATUS_PENDING
-	case reliantv1.ApprovalStatus_APPROVAL_STATUS_APPROVED:
-		return reliantv1.ConnectionGrantCardStatus_CONNECTION_GRANT_CARD_STATUS_APPROVED
-	}
-	if a.Metadata != nil {
-		var m struct {
-			Outcome string `json:"outcome"`
-		}
-		if json.Unmarshal([]byte(*a.Metadata), &m) == nil && m.Outcome == core.GrantRequestStale {
-			return reliantv1.ConnectionGrantCardStatus_CONNECTION_GRANT_CARD_STATUS_STALE
-		}
-	}
-	return reliantv1.ConnectionGrantCardStatus_CONNECTION_GRANT_CARD_STATUS_DENIED
 }

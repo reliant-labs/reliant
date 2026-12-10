@@ -64,7 +64,7 @@ type GrantStore interface {
 	CreateGrant(ctx context.Context, g *core.ConnectionGrant) error
 	ListGrants(ctx context.Context, connectionID string, includeRevoked bool) ([]core.ConnectionGrant, error)
 	MatchGrant(ctx context.Context, connectionID string, p core.GrantPrincipal) (*core.ConnectionGrant, error)
-	HasLiveWorkflowGrant(ctx context.Context, connectionID string, p core.GrantPrincipal) (bool, error)
+	HasLiveWorkflowGrantFrom(ctx context.Context, connectionID string, p core.GrantPrincipal, requestedBy string) (bool, error)
 	RevokeGrant(ctx context.Context, connectionID, grantID, revokedBy string) (*core.ConnectionGrant, error)
 	SupersedeGrant(ctx context.Context, g *core.ConnectionGrant) (*core.ConnectionGrant, error)
 }
@@ -208,6 +208,32 @@ func (s *Service) administered(ctx context.Context, caller, id, orgHint string, 
 		}
 	}
 	return conn, nil
+}
+
+// administeredByRole is administered without the person check: the connection
+// id names, once the caller is shown to hold the administrator's role on it
+// whatever credential they present. Whoever does not is NotFound, so an agent
+// credential learns nothing of a connection (or a request of one) its person
+// does not administer; a caller who does is judged a person next (requirePerson).
+func (s *Service) administeredByRole(ctx context.Context, caller, id, orgHint string) (*core.Connection, error) {
+	conn, err := s.connection(ctx, id, orgHint)
+	if err != nil {
+		return nil, err
+	}
+	if conn.OwnerKind != core.ConnectionOwnerOrg {
+		if caller == "" || conn.UserID != caller {
+			return nil, notFoundConnection()
+		}
+		return conn, nil
+	}
+	switch err := authz.RequireOrgAdminRole(ctx, caller, deref(conn.OrgID)); {
+	case err == nil:
+		return conn, nil
+	case errors.Is(err, authz.ErrMembershipUnavailable):
+		return nil, svcerr.WithCause(svcerr.Unavailable("could not check your role in the organization; try again"), err)
+	default:
+		return nil, notFoundConnection()
+	}
 }
 
 // connection reads the live connection id and checks orgHint, when set,

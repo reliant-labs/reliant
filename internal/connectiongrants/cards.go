@@ -106,6 +106,11 @@ func (s *Service) announce(ctx context.Context, card *core.Approval, status, rea
 		update["action_taken"] = action
 	}
 	db.AttributeApprovalUpdate(update, card)
+	// The card's own fields, as ListApprovalsByChat reports them, so a client
+	// renders it from the live update and not only after a reload.
+	if feed := db.ConnectionGrantCardFeed(card); feed != nil {
+		update["connection_grant"] = feed
+	}
 	data, err := json.Marshal(update)
 	if err != nil {
 		return err
@@ -149,7 +154,7 @@ func (s *Service) closeCard(ctx context.Context, req *core.ConnectionGrantReques
 	if err := s.deps.Cards.UpdateApprovalStatus(ctx, card.ID, int32(status), reason, nil, &metadata); err != nil {
 		return fmt.Errorf("close the access request card: %w", err)
 	}
-	card.Metadata = &metadata
+	card.Metadata, card.Status = &metadata, int32(status)
 	reasonText := ""
 	if reason != nil {
 		reasonText = *reason

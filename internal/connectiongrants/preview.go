@@ -165,8 +165,9 @@ func referencesTo(d Definition, connectionID string) []Reference {
 							return true, false
 						}
 					}
-					continue
 				}
+				// An expression whose default map lacks this id may still
+				// name it at run time, as any expression may.
 				maybe = true
 				continue
 			}

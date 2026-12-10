@@ -10,7 +10,6 @@ import (
 
 	"github.com/reliant-labs/reliant/internal/authz"
 	"github.com/reliant-labs/reliant/internal/db/core"
-	"github.com/reliant-labs/reliant/internal/orgs"
 )
 
 // File records that a run was refused the connection, for the workflow
@@ -274,16 +273,17 @@ func (s *Service) Decide(ctx context.Context, a Access, d Decision) (*core.Conne
 		}
 		return nil, nil, err
 	}
-	conn, err := s.administered(ctx, a.Caller, connectionID, a.OrgHint, true)
+	// The role is judged first, whatever the credential: whoever does not
+	// administer the connection finds no request, an agent's credential
+	// included. Only a person who does is then told human_only.
+	conn, err := s.administeredByRole(ctx, a.Caller, connectionID, a.OrgHint)
 	if err != nil {
-		// A request of a connection the caller does not administer is not
-		// theirs to know exists, however that is found out (the connection
-		// gone, the caller not its administrator): every such refusal reads
-		// as a request that is not there. A credential that may not decide,
-		// and an outage, are still said.
-		if reason, _ := svcerr.ReasonOf(err); (svcerr.IsPermissionDenied(err) && reason != orgs.ReasonHumanOnly) || svcerr.IsNotFound(err) {
+		if svcerr.IsNotFound(err) {
 			return nil, nil, requestNotFound()
 		}
+		return nil, nil, err
+	}
+	if err := requirePerson(ctx, "manage who may use a connection"); err != nil {
 		return nil, nil, err
 	}
 	req, err := s.deps.Requests.GetGrantRequest(ctx, conn.ID, d.RequestID)
