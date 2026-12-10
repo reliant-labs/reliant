@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	configv1 "github.com/reliant-labs/reliant/gen/reliant/config/v1"
 	"github.com/reliant-labs/reliant/internal/gtm"
 	"github.com/reliant-labs/reliant/internal/netguard"
 )
@@ -193,7 +194,7 @@ func TestCheckQuote_Refusals(t *testing.T) {
 // The real checker refuses a private address at the socket, through the
 // deployment's policy.
 func TestNew_GuardsEgress(t *testing.T) {
-	c := New(Deps{})
+	c := New(Deps{Network: &configv1.NetworkConfig{}})
 	_, err := c.CheckQuote(context.Background(), "https://localhost./", "some words to find")
 	assert.Contains(t, reason(t, err), "not public")
 }
