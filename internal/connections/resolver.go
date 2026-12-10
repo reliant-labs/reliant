@@ -205,7 +205,10 @@ func (r *Resolved) Apply(req *http.Request) error {
 		return newError(CodeFailedPrecondition, "a %s credential is only sent over https", r.IntegrationID)
 	}
 	if err := r.allows(req); err != nil {
-		r.audit.denied(req.Context(), req.URL.Hostname(), core.ConnectionReasonHostNotAllowed)
+		var ce *Error
+		if errors.As(err, &ce) && ce.Reason == core.ConnectionReasonHostNotAllowed {
+			r.audit.denied(req.Context(), req.URL.Hostname(), core.ConnectionReasonHostNotAllowed)
+		}
 		return err
 	}
 	if err := r.audit.sent(req); err != nil {
@@ -247,7 +250,9 @@ func (r *Resolved) allows(req *http.Request) error {
 		return newError(CodeFailedPrecondition, "a %s credential is never sent with a Host header that differs from the URL's host", r.IntegrationID)
 	}
 	if len(r.hosts) > 0 && !r.hosts[strings.ToLower(u.Host)] && !r.hosts[strings.ToLower(u.Hostname())] {
-		return newError(CodeFailedPrecondition, "a %s credential is never sent to %q: it is not one of the integration's hosts", r.IntegrationID, u.Host)
+		e := newError(CodeFailedPrecondition, "a %s credential is never sent to %q: it is not one of the integration's hosts", r.IntegrationID, u.Host)
+		e.Reason = core.ConnectionReasonHostNotAllowed
+		return e
 	}
 	return nil
 }
