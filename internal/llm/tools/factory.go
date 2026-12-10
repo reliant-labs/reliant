@@ -140,6 +140,11 @@ type ToolsOptions struct {
 	// manage_change. Optional: nil means they report they are unavailable
 	// here (self-hosted, or the daemon runtime).
 	ChangeController ChangeController
+	// SecretLister lists the hosted secrets the run's owner may use, by
+	// name, for list_secrets. Optional: nil means the deployment has no
+	// control plane (self-hosted, or the daemon runtime), and the tool is
+	// not offered (HasControlPlane).
+	SecretLister SecretLister
 	// GTM is the GTM domain (gtm.Service) behind the GTM tools, which act
 	// on it as an agent for the calling chat's user and org. Optional: nil
 	// means they report GTM is unavailable here. The tools are feature-gated
@@ -154,12 +159,10 @@ type ToolsOptions struct {
 	// back the connection the person made. Optional: nil means the tool
 	// reports it is unavailable here (the daemon runtime).
 	ConnectionProposer ConnectionProposer
-	// SecretUseCatalog, SecretExecMachines and SecretExecResolver are what
-	// run_with_secrets needs: the secrets the owner may use (the control
-	// plane's ListUsableSecrets), the run's own machine pinned by id, and the
-	// one-use ticket and sealed resolve. Optional: any nil makes the tool
-	// refuse (self-hosted, or the daemon runtime).
-	SecretUseCatalog   SecretUseCatalog
+	// SecretExecMachines and SecretExecResolver are, with SecretLister,
+	// what run_with_secrets needs: the run's own machine pinned by id, and
+	// the one-use ticket and sealed resolve. Optional: any nil makes the
+	// tool refuse (self-hosted, or the daemon runtime).
 	SecretExecMachines SecretExecMachines
 	SecretExecResolver secretexec.Resolver
 	// ShellPlatform is the shell family of the DAEMON that will execute shell
@@ -709,7 +712,26 @@ func (f *ToolsFactory) ManageChange() Tool {
 }
 
 func (f *ToolsFactory) RunWithSecrets() Tool {
-	return NewRunWithSecretsTool(f.store(), f.opts.SecretUseCatalog, f.opts.SecretExecMachines, f.opts.SecretExecResolver)
+	var catalog SecretUseCatalog
+	if f.opts.SecretLister != nil {
+		catalog = ListerCatalog{Lister: f.opts.SecretLister}
+	}
+	return NewRunWithSecretsTool(f.store(), catalog, f.opts.SecretExecMachines, f.opts.SecretExecResolver)
+}
+
+func (f *ToolsFactory) ListSecrets() Tool {
+	var projects secretProjects
+	if f.opts.Placement != nil {
+		projects = f.opts.Placement
+	}
+	return NewListSecretsTool(f.store(), projects, f.opts.SecretLister)
+}
+
+// HasControlPlane reports whether this factory reaches a control plane: a
+// worker of a hosted deployment. Without one, the tools that exist only to
+// reach it (NeedsControlPlane) are not offered (CapabilityInputs.NoControlPlane).
+func (f *ToolsFactory) HasControlPlane() bool {
+	return f != nil && f.opts != nil && f.opts.SecretLister != nil
 }
 
 func (f *ToolsFactory) ProposeConnection() Tool {

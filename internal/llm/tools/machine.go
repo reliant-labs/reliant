@@ -117,6 +117,9 @@ var serverSafeTools = map[string]struct{}{
 	ToolProposeConnection: {},
 	// Forge Changes live in the control plane, reached as the user.
 	ToolListChanges: {}, ToolGetChange: {}, ToolManageChange: {}, ToolChangeResults: {},
+	// Hosted secret names come from the control plane, as the user; the
+	// default project is the forge.yaml name the machine already reported.
+	ToolListSecrets: {},
 	// GTM is database reads and writes through internal/gtm; analytics is a
 	// control-plane query and an email goes out through the Gmail API.
 	ToolListGtmStrategies: {}, ToolSaveGtmStrategy: {},

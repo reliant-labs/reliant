@@ -161,8 +161,12 @@ func MinimumPermissionForTool(toolName string) string {
 	// Activation management also creates standing work and needs explicit
 	// interactive approval. The tier alone never authorizes a mutation.
 	// list_triggers and list_trigger_events only read.
+	//
+	// list_secrets only reads, but it reads across every org and project the
+	// user can see, so it belongs to the agent the user talks to, not to
+	// every sub-agent (the agent-secret-use proposal, #4389).
 	switch toolName {
-	case ToolStartRun, ToolControlRun, ToolSendToRun, ToolFireTrigger, ToolCreateTriggerActivation, ToolUpdateTriggerActivation, ToolEnableTrigger, ToolPauseTrigger, ToolDeleteTrigger, ToolManageMachine, ToolManageMachinePool, ToolProposeConnection, ToolManageChange, ToolRunWithSecrets:
+	case ToolStartRun, ToolControlRun, ToolSendToRun, ToolFireTrigger, ToolCreateTriggerActivation, ToolUpdateTriggerActivation, ToolEnableTrigger, ToolPauseTrigger, ToolDeleteTrigger, ToolManageMachine, ToolManageMachinePool, ToolProposeConnection, ToolManageChange, ToolListSecrets, ToolRunWithSecrets:
 		return PermissionOrchestrator
 	}
 

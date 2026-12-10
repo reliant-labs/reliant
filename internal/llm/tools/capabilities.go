@@ -99,6 +99,10 @@ type Capabilities struct {
 	// other feature (FeatureGate) is excluded as if it did not exist. Carried
 	// on the wire, so execute_tools on any worker agrees with call_llm.
 	EntitledFeatures []string
+	// NoControlPlane: the deployment has no control plane (self-hosted), so
+	// a tool that exists only to reach one (NeedsControlPlane) is excluded
+	// as if it did not exist. Carried on the wire like EntitledFeatures.
+	NoControlPlane bool
 }
 
 // BoundParam is one bound parameter as a turn's capability set records it.
@@ -179,6 +183,10 @@ type CapabilityInputs struct {
 	// entitled, and every tool gated behind it is excluded as if it did not
 	// exist.
 	EntitledFeatures map[string]bool
+	// NoControlPlane: the worker reaches no control plane
+	// (ToolsFactory.HasControlPlane is false), so the tools that exist only
+	// to reach one (NeedsControlPlane) are excluded as if they did not exist.
+	NoControlPlane bool
 }
 
 // ResolveCapabilities computes a turn's capability set. Pure: no I/O and no
@@ -203,6 +211,7 @@ func ResolveCapabilities(in CapabilityInputs) *Capabilities {
 
 		SpawnDepthExhausted: in.SpawnDepthExhausted,
 		EntitledFeatures:    entitledFeatureNames(in.EntitledFeatures),
+		NoControlPlane:      in.NoControlPlane,
 	}
 	if in.Unattended {
 		for _, name := range in.Access.Named {
@@ -334,7 +343,8 @@ const (
 	// excludedNotEntitled: a feature-gated tool (FeatureGate) whose feature
 	// the run's owner is not entitled to. Checked before anything else, and
 	// every refusal of it reads exactly as excludedUnknown's: to this caller
-	// the tool does not exist.
+	// the tool does not exist. A tool that needs a control plane
+	// (NeedsControlPlane) on a run without one is excluded the same way.
 	excludedNotEntitled
 	// excludedNotConnected: an MCP tool that is not connected.
 	excludedNotConnected
@@ -355,7 +365,7 @@ const (
 )
 
 func (c *Capabilities) exclusion(registry map[string]ToolDefinition, name string) exclusion {
-	if c.notEntitled(name) {
+	if c.notEntitled(name) || (c.NoControlPlane && NeedsControlPlane(name)) {
 		return excludedNotEntitled
 	}
 	if strings.HasPrefix(name, MCPToolPrefix) {
@@ -644,6 +654,7 @@ func (c *Capabilities) Proto() *reliantv1.ToolCapabilities {
 		UnattendedOptIn:      c.UnattendedOptIn,
 		SpawnDepthExhausted:  c.SpawnDepthExhausted,
 		EntitledFeatures:     c.EntitledFeatures,
+		NoControlPlane:       c.NoControlPlane,
 	}
 }
 
@@ -732,6 +743,7 @@ func CapabilitiesFromProto(p *reliantv1.ToolCapabilities) *Capabilities {
 
 		SpawnDepthExhausted: p.GetSpawnDepthExhausted(),
 		EntitledFeatures:    sortedUnique(p.GetEntitledFeatures()),
+		NoControlPlane:      p.GetNoControlPlane(),
 	}
 	if caps.Unattended {
 		caps.UnattendedOptIn = sortedUnique(p.GetUnattendedOptIn())

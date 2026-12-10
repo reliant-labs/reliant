@@ -45,7 +45,7 @@ Tools are organized by tags for filtering:
 - [Information Retrieval](#information-retrieval) (6 tools)
 - [Workflow Management](#workflow-management) (28 tools)
 - [System & Execution](#system--execution) (4 tools)
-- [Other Tools](#other-tools) (122 tools)
+- [Other Tools](#other-tools) (123 tools)
 
 ---
 
@@ -1919,6 +1919,7 @@ _Miscellaneous tools and utilities._
 | [`list_machines`](#list_machines) | readonly | List the user's machines (Settings -> Machines): each one's id, name, type (managed or connected)... |
 | [`list_pending_questions`](#list_pending_questions) | readonly | List the questions you and your sub-agents have asked the user (ask_user) that are still unanswered. |
 | [`list_runs`](#list_runs) | runs, readonly | List the user's recent top-level runs (chats), most recently active first, with the state of each... |
+| [`list_secrets`](#list_secrets) | readonly | List the stored secrets the user can use — by NAME, never by value — across every org, forge ... |
 | [`load_tool`](#load_tool) | coding:default, coding:core, readonly, coding:plan | Load a tool that isn't loaded yet, or search for one. Loaded tools are available on your next turn. |
 | [`manage_change`](#manage_change) | - | Draft, preview, launch, ramp, roll out or stop one Forge Change (remote config, gradual rollout o... |
 | [`manage_machine`](#manage_machine) | - | Start, stop, resize or label one of the user's own machines (from list_machines), exactly as Sett... |
@@ -2986,6 +2987,18 @@ List the user's recent top-level runs (chats), most recently active first, with 
 These are detached runs — the ones start_run creates and the ones the user starts themselves — not your own sub-agents (spawn_status lists those). Archived chats are not shown.
 
 Each entry has the run id (use it with get_run, control_run and send_to_run), title, workflow, project and state: pending, running, paused, completed, failed or cancelled. The run you are executing in is marked.
+
+---
+
+### list_secrets
+
+**Tags:** `readonly`
+
+List the stored secrets the user can use — by NAME, never by value — across every org, forge project and environment they can read, labelled <project>/<env>/<NAME>. Each shows its org, whether the environment is protected, the store (hosted or self-run), and whether it is orphaned (its environment was deleted). include_metadata adds version and last-updated.
+
+Secret VALUES are never returned, by this tool or any other. To use a secret, for example to run a script that reads CLOUDFLARE_API_TOKEN from its environment, approved use is the path: run_with_secrets, when it is offered to you, runs the command with the secret after the user approves that use. Until then, tell the user which secret (its <project>/<env>/<NAME>) and which command you need; `reliant secret exec` is how they will run it once it is available, or they can run the command themselves.
+
+NEVER look for secret values anywhere else: not in Kubernetes Secrets, GCP Secret Manager or any cloud secret manager, OpenBao directly, .env files, shell history, or other machines, and never ask the user to paste a value or mint a second credential. If the secret is not listed here, say so and ask the user where it is stored.
 
 ---
 
