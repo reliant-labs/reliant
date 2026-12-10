@@ -12,7 +12,8 @@ import (
 
 // GrantConnection lets one workflow use a connection, at the workflow's
 // digest as the server computes it now. Refused with the error reason
-// connection_grant_digest_changed when reviewed_digest is not that digest.
+// connection_grant_digest_changed when reviewed_digest is not that digest, and
+// connection_grant_review_required when it is not given.
 func (s *Service) GrantConnection(ctx context.Context, req *connect.Request[reliantv1.GrantConnectionRequest]) (*connect.Response[reliantv1.GrantConnectionResponse], error) {
 	a, err := s.grantCallerFor(ctx, req.Msg.OwnerOrgId, req.Msg.GetWorkflow())
 	if err != nil {

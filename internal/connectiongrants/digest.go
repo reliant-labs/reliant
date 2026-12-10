@@ -55,6 +55,8 @@ type Closure struct {
 type Preset struct {
 	Name        string
 	ContentHash string
+	// YAML is the definition as the pinned catalog holds it.
+	YAML string
 }
 
 // Root is the workflow itself.
@@ -204,7 +206,7 @@ func (s *Service) closureOf(ctx context.Context, p core.GrantPrincipal, rc core.
 			out.PresetsCovered = true
 			list, err := presets(ctx)
 			for _, p := range list {
-				out.Presets = append(out.Presets, Preset{Name: p.QualifiedName(), ContentHash: cfg.DefinitionHash([]byte(p.YAMLContent))})
+				out.Presets = append(out.Presets, Preset{Name: p.QualifiedName(), ContentHash: cfg.DefinitionHash([]byte(p.YAMLContent)), YAML: p.YAMLContent})
 			}
 			return list, err
 		}

@@ -326,6 +326,20 @@ func (s *Service) Decide(ctx context.Context, a Access, d Decision) (*core.Conne
 	if err != nil {
 		return nil, nil, err
 	}
+	if rc.ProjectID != "" {
+		// The project the digest was computed in is gone: nothing can be
+		// recomputed in it, and a run in it can never be started again.
+		if _, perr := s.deps.Projects.GetProject(ctx, rc.ProjectID); perr != nil {
+			if !svcerr.IsNotFound(perr) {
+				return nil, nil, wrapRead(perr)
+			}
+			if err := s.markStale(ctx, conn.ID, req, a.Caller); err != nil {
+				return nil, nil, err
+			}
+			return nil, nil, svcerr.WithReason(svcerr.FailedPrecondition(
+				"the project this request was made in no longer exists; the next run will file a new one"), ReasonRequestStale)
+		}
+	}
 	cl, err := s.closureOf(ctx, p, rc)
 	if err != nil {
 		return nil, nil, wrapRead(err)
@@ -343,7 +357,7 @@ func (s *Service) Decide(ctx context.Context, a Access, d Decision) (*core.Conne
 		return nil, nil, svcerr.WithReason(svcerr.FailedPrecondition(
 			"the workflow changed since this request; the next run will file a new one"), ReasonRequestStale)
 	}
-	if err := s.gateChildren(ctx, conn, cl); err != nil {
+	if err := s.gateChildren(ctx, a.Caller, conn, cl, req.RequestedBy); err != nil {
 		return nil, nil, err
 	}
 

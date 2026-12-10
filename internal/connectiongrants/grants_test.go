@@ -81,7 +81,7 @@ func TestGrantsAreAdminAndPersonOnly(t *testing.T) {
 	own := f.draft("mel", "", "own", workflowYAML("own", mine.ID), false)
 
 	grant := func(ctx context.Context, user, connID string, p core.GrantPrincipal) error {
-		_, err := f.svc.GrantWorkflow(ctx, f.access(user), connID, connectiongrants.Grant{Principal: p})
+		_, err := f.grantNow(ctx, f.access(user), connID, p)
 		return err
 	}
 	// A member of the org.
@@ -118,7 +118,7 @@ func TestGrantsFailClosedOnAMembershipOutage(t *testing.T) {
 	d := f.draft("ada", orgA, "crm-sync", workflowYAML("crm-sync", conn.ID), true)
 	ctx := f.person("ada")
 	ctx = connectiongrants.WithMembership(ctx, outage{})
-	_, err := f.svc.GrantWorkflow(ctx, f.access("ada"), conn.ID, connectiongrants.Grant{Principal: account(d.ID)})
+	_, err := f.grantNow(ctx, f.access("ada"), conn.ID, account(d.ID))
 	requireCode(t, err, connect.CodeUnavailable)
 	_, err = f.svc.RequestAccess(ctx, f.access("ada"), conn.ID, account(d.ID), "")
 	requireCode(t, err, connect.CodeUnavailable)
@@ -135,7 +135,7 @@ func TestOrganizationScopeComesFromTheConnection(t *testing.T) {
 	connA := f.connection(orgA, "ada", "A's")
 	connB := f.connection(orgB, "bob", "B's")
 	d := f.draft("ada", orgA, "crm-sync", workflowYAML("crm-sync", connA.ID), true)
-	g, err := f.svc.GrantWorkflow(f.person("ada"), f.access("ada"), connA.ID, connectiongrants.Grant{Principal: account(d.ID)})
+	g, err := f.grantNow(f.person("ada"), f.access("ada"), connA.ID, account(d.ID))
 	require.NoError(t, err)
 
 	// bob administers org B only: org A's connection and grant are not his.
@@ -193,10 +193,10 @@ func TestGrantSupersedesTheOldVersionAtomically(t *testing.T) {
 	conn := f.connection(orgA, "ada", "Attio")
 	d := f.draft("ada", orgA, "crm-sync", workflowYAML("crm-sync", conn.ID), true)
 	ctx, a := f.person("ada"), f.access("ada")
-	v1, err := f.svc.GrantWorkflow(ctx, a, conn.ID, connectiongrants.Grant{Principal: account(d.ID)})
+	v1, err := f.grantNow(ctx, a, conn.ID, account(d.ID))
 	require.NoError(t, err)
 	f.editDraft(d.ID, workflowYAML("crm-sync", conn.ID)+"# v2\n")
-	v2, err := f.svc.GrantWorkflow(ctx, a, conn.ID, connectiongrants.Grant{Principal: account(d.ID)})
+	v2, err := f.grantNow(ctx, a, conn.ID, account(d.ID))
 	require.NoError(t, err)
 	require.NotEqual(t, v1.Principal.Digest, v2.Principal.Digest)
 
@@ -217,3 +217,17 @@ func TestGrantSupersedesTheOldVersionAtomically(t *testing.T) {
 }
 
 func svcerrMessage(err error) string { return svcerr.ToConnect(err).Message() }
+
+// A grant needs the digest the administrator reviewed: none is refused with
+// connection_grant_review_required and nothing is granted.
+func TestGrantWorkflowRequiresAReviewedDigest(t *testing.T) {
+	f := newFixture(t)
+	conn := f.connection(orgA, "ada", "Attio")
+	d := f.draft("mel", orgA, "crm-sync", workflowYAML("crm-sync", conn.ID), true)
+	_, err := f.svc.GrantWorkflow(f.person("ada"), f.access("ada"), conn.ID, connectiongrants.Grant{Principal: account(d.ID)})
+	requireCode(t, err, connect.CodeFailedPrecondition)
+	assert.Equal(t, connectiongrants.ReasonReviewRequired, reasonOf(err))
+	all, err := f.svc.ListGrantsForTest(context.Background(), conn.ID)
+	require.NoError(t, err)
+	assert.Empty(t, all)
+}

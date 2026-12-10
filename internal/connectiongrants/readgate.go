@@ -124,12 +124,18 @@ func (s *Service) sameOwner(conn *core.Connection, org *string, userID string) b
 }
 
 // gateChildren checks every definition of the closure but the root, which
-// gateRoot has already passed. A child is the same owner's, so it is shown on
-// the root's gate, but only when it belongs with the connection too: a
-// workflow of another organization, or another account, that the root runs
-// is never shown, and a grant that depends on it is refused rather than
-// approved unseen.
-func (s *Service) gateChildren(ctx context.Context, conn *core.Connection, cl *Closure) error {
+// gateRoot has already passed. A child belongs with the connection, and the
+// administrator may read it: a workflow of another organization, or another
+// account, that the root runs is never shown, and a grant that depends on it
+// is refused rather than approved unseen.
+//
+// A saved workflow of the root's owner is read as any saved workflow is: by
+// its owner, or when shared with the organization. A private one is read only
+// under its owner's consent, which is a request of theirs (requestedBy, when
+// the closure is one a request was made for and is being reviewed or decided)
+// or, with no request in hand, a pending request or live grant of the root
+// by that same owner. Sharing the root shares only the root.
+func (s *Service) gateChildren(ctx context.Context, caller string, conn *core.Connection, cl *Closure, requestedBy string) error {
 	for i := 1; i < len(cl.Defs); i++ {
 		d := cl.Defs[i]
 		switch d.Source {
@@ -144,6 +150,20 @@ func (s *Service) gateChildren(ctx context.Context, conn *core.Connection, cl *C
 					"the workflow runs another workflow that does not belong to this connection's "+ownerWord(conn)+"; it cannot be granted"),
 					ReasonWorkflowNotReadable)
 			}
+			access, derr := authz.ReadWorkflowAccess(authz.WithViewerReads(ctx), caller, draft)
+			if derr == nil && access != authz.AccessNone {
+				continue
+			}
+			consented := requestedBy != "" && requestedBy == draft.UserID
+			if !consented && requestedBy == "" {
+				consented, err = s.rootOpenedBy(ctx, conn.ID, cl, draft.UserID)
+				if err != nil {
+					return err
+				}
+			}
+			if !consented {
+				return errChildNotShared()
+			}
 		case workflowref.SourceProject:
 			proj, err := s.deps.Projects.GetProject(ctx, cl.ProjectID)
 			if err != nil || proj == nil || !s.sameOwner(conn, proj.OrgID, proj.UserID) {
@@ -154,6 +174,27 @@ func (s *Service) gateChildren(ctx context.Context, conn *core.Connection, cl *C
 		}
 	}
 	return nil
+}
+
+// errChildNotShared is the refusal of a private workflow that a shared one runs.
+func errChildNotShared() error {
+	return svcerr.WithReason(svcerr.FailedPrecondition(
+		"it runs a private workflow of its owner; share it, or run the workflow so it files an access request"),
+		ReasonWorkflowNotReadable)
+}
+
+// rootOpenedBy is whether the closure's root was opened to review by ownerID:
+// ownerID has a request for it pending on the connection, or a grant of it
+// is live.
+func (s *Service) rootOpenedBy(ctx context.Context, connectionID string, cl *Closure, ownerID string) (bool, error) {
+	root := cl.Root()
+	p := core.GrantPrincipal{Kind: core.GrantPrincipalWorkflow, Source: core.WorkflowSourceAccount, WorkflowID: ""}
+	if root.Draft != nil {
+		p.WorkflowID = root.Draft.ID
+	} else {
+		p.Source, p.ProjectID, p.Path = core.WorkflowSourceProject, cl.ProjectID, root.Path
+	}
+	return s.requestedOrGranted(ctx, connectionID, p, ownerID)
 }
 
 func ownerWord(conn *core.Connection) string {

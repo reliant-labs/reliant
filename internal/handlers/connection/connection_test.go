@@ -107,7 +107,9 @@ var responseFieldAllowList = map[string]bool{
 	// credential included: unlike the rest of this list it is not safe by
 	// construction. It is allowed only because a preview shows a workflow the
 	// caller can already read, so it must never be served for one they
-	// cannot. next_page_token is an opaque cursor over a list, never a
+	// cannot. PresetDigestEntry.yaml is the same, a project preset as
+	// written, and is served only to a caller who can read the project whose
+	// catalog holds it (connectiongrants mayReadCatalog). next_page_token is an opaque cursor over a list, never a
 	// credential.
 	"google.protobuf.Timestamp.seconds":                                  true,
 	"google.protobuf.Timestamp.nanos":                                    true,
@@ -157,6 +159,7 @@ var responseFieldAllowList = map[string]bool{
 	"reliant.v1.PreviewWorkflowDigestResponse.presets_covered": true,
 	"reliant.v1.PresetDigestEntry.name":                        true,
 	"reliant.v1.PresetDigestEntry.content_hash":                true,
+	"reliant.v1.PresetDigestEntry.yaml":                        true,
 	"reliant.v1.WorkflowDefinition.workflow_ref":               true,
 	"reliant.v1.WorkflowDefinition.source":                     true,
 	"reliant.v1.WorkflowDefinition.path":                       true,

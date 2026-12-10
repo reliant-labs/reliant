@@ -14,6 +14,10 @@ import (
 // lists.
 const connectionGrantItemLimit = 100
 
+// connectionGrantCandidatePage is how many organizations with a pending
+// request are read, and checked for the caller's role, at a time.
+const connectionGrantCandidatePage = 100
+
 // connectionGrantItems returns one item per pending access request of the
 // connections the caller administers: an owner or admin of the connection's
 // organization, and the owner of a personal connection. Nothing is shown to a
@@ -37,14 +41,21 @@ func (s *Service) connectionGrantItems(ctx context.Context, userID string) ([]*r
 	}
 	var orgIDs []string
 	if s.deps.MyOrgs == nil {
-		candidates, err := s.deps.GrantRequests.PendingGrantRequestOrgIDs(ctx, connectionGrantItemLimit)
-		if err != nil {
-			return nil, err
-		}
-		for _, org := range candidates {
-			if authz.RequireOrgAdmin(ctx, userID, org) == nil {
-				orgIDs = append(orgIDs, org)
+		after := ""
+		for {
+			candidates, err := s.deps.GrantRequests.PendingGrantRequestOrgIDs(ctx, after, connectionGrantCandidatePage)
+			if err != nil {
+				return nil, err
 			}
+			for _, org := range candidates {
+				if authz.RequireOrgAdmin(ctx, userID, org) == nil {
+					orgIDs = append(orgIDs, org)
+				}
+			}
+			if len(candidates) < connectionGrantCandidatePage {
+				break
+			}
+			after = candidates[len(candidates)-1]
 		}
 	} else if jwt := callerJWT(ctx); jwt != "" {
 		ids, err := s.adminOrgIDs(ctx, userID, jwt)

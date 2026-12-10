@@ -2957,9 +2957,10 @@ type GrantConnectionRequest struct {
 	// is ignored.
 	Workflow *WorkflowPrincipal `protobuf:"bytes,2,opt,name=workflow,proto3" json:"workflow,omitempty"`
 	// ReviewedDigest is the digest the administrator reviewed
-	// (PreviewWorkflowDigest). When set, the grant is refused if the workflow's
-	// current digest differs, so a workflow edited after review is never
-	// granted unseen.
+	// (PreviewWorkflowDigest). Required: a grant without it is refused with
+	// connection_grant_review_required, and with one that differs from the
+	// workflow's current digest with connection_grant_digest_changed, so a
+	// workflow is never granted unseen.
 	ReviewedDigest *string `protobuf:"bytes,3,opt,name=reviewed_digest,json=reviewedDigest,proto3,oneof" json:"reviewed_digest,omitempty"`
 	OwnerOrgId     *string `protobuf:"bytes,4,opt,name=owner_org_id,json=ownerOrgId,proto3,oneof" json:"owner_org_id,omitempty"`
 	unknownFields  protoimpl.UnknownFields
@@ -3850,7 +3851,11 @@ type PresetDigestEntry struct {
 	// repo's).
 	Name string `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
 	// ContentHash is the hash of the preset's definition.
-	ContentHash   string `protobuf:"bytes,2,opt,name=content_hash,json=contentHash,proto3" json:"content_hash,omitempty"`
+	ContentHash string `protobuf:"bytes,2,opt,name=content_hash,json=contentHash,proto3" json:"content_hash,omitempty"`
+	// Yaml is the preset's definition as the pinned catalog holds it. Empty
+	// when the caller may not read the project the catalog is of: its name
+	// and hash still say what the digest covers.
+	Yaml          string `protobuf:"bytes,3,opt,name=yaml,proto3" json:"yaml,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -3895,6 +3900,13 @@ func (x *PresetDigestEntry) GetName() string {
 func (x *PresetDigestEntry) GetContentHash() string {
 	if x != nil {
 		return x.ContentHash
+	}
+	return ""
+}
+
+func (x *PresetDigestEntry) GetYaml() string {
+	if x != nil {
+		return x.Yaml
 	}
 	return ""
 }
@@ -4409,10 +4421,11 @@ const file_reliant_v1_connection_proto_rawDesc = "" +
 	"\fdisplay_name\x18\x05 \x01(\tR\vdisplayName\x12@\n" +
 	"\vdefinitions\x18\x06 \x03(\v2\x1e.reliant.v1.WorkflowDefinitionR\vdefinitions\x127\n" +
 	"\apresets\x18\a \x03(\v2\x1d.reliant.v1.PresetDigestEntryR\apresets\x12'\n" +
-	"\x0fpresets_covered\x18\b \x01(\bR\x0epresetsCovered\"J\n" +
+	"\x0fpresets_covered\x18\b \x01(\bR\x0epresetsCovered\"^\n" +
 	"\x11PresetDigestEntry\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12!\n" +
-	"\fcontent_hash\x18\x02 \x01(\tR\vcontentHash\"w\n" +
+	"\fcontent_hash\x18\x02 \x01(\tR\vcontentHash\x12\x12\n" +
+	"\x04yaml\x18\x03 \x01(\tR\x04yaml\"w\n" +
 	"\x12WorkflowDefinition\x12!\n" +
 	"\fworkflow_ref\x18\x01 \x01(\tR\vworkflowRef\x12\x16\n" +
 	"\x06source\x18\x02 \x01(\tR\x06source\x12\x12\n" +

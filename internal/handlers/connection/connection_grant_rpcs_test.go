@@ -120,6 +120,12 @@ func TestGrantRPCsEndToEnd(t *testing.T) {
 	assert.Equal(t, int32(5), pv.Msg.References[0].Line, "1-based, in the definition's own yaml")
 	assert.Equal(t, []string{"api.example.com"}, pv.Msg.References[0].UrlHosts)
 
+	// No reviewed_digest: connection_grant_review_required.
+	_, err = f.svc.GrantConnection(admin, connect.NewRequest(&reliantv1.GrantConnectionRequest{ConnectionId: c.ID, Workflow: wfProto(wf), OwnerOrgId: &org}))
+	require.Error(t, err)
+	assert.Equal(t, connect.CodeFailedPrecondition, svcerr.Code(err))
+	assert.Equal(t, "connection_grant_review_required", reasonHeader(t, err))
+
 	// reviewed_digest of something else: connection_grant_digest_changed.
 	stale := "wfc1:00"
 	_, err = f.svc.GrantConnection(admin, connect.NewRequest(&reliantv1.GrantConnectionRequest{ConnectionId: c.ID, Workflow: wfProto(wf), ReviewedDigest: &stale, OwnerOrgId: &org}))

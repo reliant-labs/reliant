@@ -4,6 +4,8 @@ package inbox
 import (
 	"context"
 	"errors"
+	"fmt"
+	"sort"
 	"testing"
 	"time"
 
@@ -26,16 +28,20 @@ type pendingRequests struct {
 	asked [][]string
 }
 
-func (p *pendingRequests) PendingGrantRequestOrgIDs(context.Context, int) ([]string, error) {
+func (p *pendingRequests) PendingGrantRequestOrgIDs(_ context.Context, after string, limit int) ([]string, error) {
 	seen := map[string]bool{}
-	var out []string
+	var all []string
 	for _, r := range p.rows {
-		if r.OrgID != "" && !seen[r.OrgID] {
+		if r.OrgID != "" && r.OrgID > after && !seen[r.OrgID] {
 			seen[r.OrgID] = true
-			out = append(out, r.OrgID)
+			all = append(all, r.OrgID)
 		}
 	}
-	return out, nil
+	sort.Strings(all)
+	if len(all) > limit {
+		all = all[:limit]
+	}
+	return all, nil
 }
 
 func (p *pendingRequests) ListPendingGrantRequestsFor(_ context.Context, userID string, orgIDs []string, _ int) ([]core.PendingGrantRequest, error) {
@@ -205,4 +211,33 @@ func TestListInbox_ConnectionGrantRequestsWithNoControlPlaneUseTheMembership(t *
 	require.Len(t, got, 1)
 	assert.Equal(t, inboxConnectionGrantPrefix+"r-acme", got[0].ItemId)
 	assert.Equal(t, [][]string{{"acme"}}, store.asked)
+}
+
+// With no control plane every org that has a pending request is a candidate,
+// and the candidates are paged: an org past the first page is not dropped.
+func TestListInbox_ConnectionGrantRequestsWithNoControlPlanePageTheCandidates(t *testing.T) {
+	var rows []core.PendingGrantRequest
+	for i := 0; i < connectionGrantCandidatePage+5; i++ {
+		rows = append(rows, pending(fmt.Sprintf("r-%03d", i), fmt.Sprintf("org-%03d", i), "Attio"))
+	}
+	rows = append(rows, pending("r-acme", "zzz-acme", "Attio"))
+	svc, _ := grantRequestEnv(t, nil, rows...)
+	m := adminOf("zzz-acme")
+	got, _ := listGrantRequests(t, svc, authz.WithMembership(sessionCtx(), m), "")
+	require.Len(t, got, 1, "the admin's org sorts after the first page")
+	assert.Equal(t, inboxConnectionGrantPrefix+"r-acme", got[0].ItemId)
+}
+
+// adminOf is a membership in which user-1 administers org.
+type adminOf string
+
+func (a adminOf) IsMember(_ context.Context, userID, orgID string) (bool, bool, error) {
+	return userID == "user-1" && orgID == string(a), true, nil
+}
+
+func (a adminOf) RoleFresh(_ context.Context, userID, orgID string) (string, bool, error) {
+	if userID == "user-1" && orgID == string(a) {
+		return "admin", true, nil
+	}
+	return "member", true, nil
 }

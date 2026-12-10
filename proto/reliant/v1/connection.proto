@@ -138,16 +138,19 @@ service ConnectionService {
     option idempotency_level = NO_SIDE_EFFECTS;
   }
 
-  // GrantConnection lets one workflow use a connection. The server computes
+  // GrantConnection lets one workflow use a connection. reviewed_digest is
+  // required: without it the grant is refused with
+  // connection_grant_review_required. The server computes
   // the workflow's current definition digest and binds the grant to it, so
   // an edited workflow needs a new grant. A workflow that already holds a
   // live grant on the connection has it replaced in one step. Only a person
   // who administers the connection may; an agent credential is refused.
   //
   // It is refused with FAILED_PRECONDITION and the error reason
-  // connection_grant_digest_changed when reviewed_digest is set and the
-  // workflow's current digest differs, and with
-  // connection_grant_digest_unavailable when the workflow has no digest.
+  // connection_grant_review_required when reviewed_digest is not given,
+  // connection_grant_digest_changed when the workflow's current digest differs
+  // from it, and connection_grant_digest_unavailable when the workflow has no
+  // digest.
   rpc GrantConnection(GrantConnectionRequest) returns (GrantConnectionResponse) {
     option (forge.v1.method) = {
       activity: {
@@ -732,9 +735,10 @@ message GrantConnectionRequest {
   // is ignored.
   WorkflowPrincipal workflow = 2 [(buf.validate.field).required = true];
   // ReviewedDigest is the digest the administrator reviewed
-  // (PreviewWorkflowDigest). When set, the grant is refused if the workflow's
-  // current digest differs, so a workflow edited after review is never
-  // granted unseen.
+  // (PreviewWorkflowDigest). Required: a grant without it is refused with
+  // connection_grant_review_required, and with one that differs from the
+  // workflow's current digest with connection_grant_digest_changed, so a
+  // workflow is never granted unseen.
   optional string reviewed_digest = 3;
   optional string owner_org_id = 4;
 }
@@ -856,6 +860,10 @@ message PresetDigestEntry {
   string name = 1;
   // ContentHash is the hash of the preset's definition.
   string content_hash = 2;
+  // Yaml is the preset's definition as the pinned catalog holds it. Empty
+  // when the caller may not read the project the catalog is of: its name
+  // and hash still say what the digest covers.
+  string yaml = 3;
 }
 
 // WorkflowDefinition is one workflow definition of a digest's closure.

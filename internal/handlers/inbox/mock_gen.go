@@ -1969,7 +1969,7 @@ func (m *MockSweeper) GraceForCalls() []MockSweeperGraceForCall {
 var _ Sweeper = (*MockSweeper)(nil)
 
 // forge:section MockGrantRequests
-// forge:hash=06eaea2ec04cf7ba2e572716c6fa65a518879ff1917ebc5622c15ac59227586c
+// forge:hash=ee7de2fdfaf67f2bdd05457b48ec7867a2fca63e7424eb1d65334a091b1b1f13
 
 // MockGrantRequests is a test mock for the GrantRequests interface.
 //
@@ -1981,7 +1981,7 @@ var _ Sweeper = (*MockSweeper)(nil)
 type MockGrantRequests struct {
 	contractkit.Recorder
 	ListPendingGrantRequestsForFunc func(context.Context, string, []string, int) ([]core.PendingGrantRequest, error)
-	PendingGrantRequestOrgIDsFunc   func(context.Context, int) ([]string, error)
+	PendingGrantRequestOrgIDsFunc   func(context.Context, string, int) ([]string, error)
 }
 
 // ListPendingGrantRequestsFor records the call and delegates to ListPendingGrantRequestsForFunc when set.
@@ -1994,10 +1994,10 @@ func (m *MockGrantRequests) ListPendingGrantRequestsFor(ctx context.Context, use
 }
 
 // PendingGrantRequestOrgIDs records the call and delegates to PendingGrantRequestOrgIDsFunc when set.
-func (m *MockGrantRequests) PendingGrantRequestOrgIDs(ctx context.Context, limit int) ([]string, error) {
-	m.Recorder.Record("PendingGrantRequestOrgIDs", ctx, limit)
+func (m *MockGrantRequests) PendingGrantRequestOrgIDs(ctx context.Context, after string, limit int) ([]string, error) {
+	m.Recorder.Record("PendingGrantRequestOrgIDs", ctx, after, limit)
 	if m.PendingGrantRequestOrgIDsFunc != nil {
-		return m.PendingGrantRequestOrgIDsFunc(ctx, limit)
+		return m.PendingGrantRequestOrgIDsFunc(ctx, after, limit)
 	}
 	return nil, contractkit.MockNotSet("MockGrantRequests", "PendingGrantRequestOrgIDs")
 }
@@ -2030,6 +2030,7 @@ func (m *MockGrantRequests) ListPendingGrantRequestsForCalls() []MockGrantReques
 // field per parameter.
 type MockGrantRequestsPendingGrantRequestOrgIDsCall struct {
 	Ctx   context.Context
+	After string
 	Limit int
 }
 
@@ -2040,7 +2041,8 @@ func (m *MockGrantRequests) PendingGrantRequestOrgIDsCalls() []MockGrantRequests
 	for _, c := range m.Recorder.Calls("PendingGrantRequestOrgIDs") {
 		var r MockGrantRequestsPendingGrantRequestOrgIDsCall
 		r.Ctx, _ = c.Args[0].(context.Context)
-		r.Limit, _ = c.Args[1].(int)
+		r.After, _ = c.Args[1].(string)
+		r.Limit, _ = c.Args[2].(int)
 		out = append(out, r)
 	}
 	return out

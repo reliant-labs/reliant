@@ -28,7 +28,10 @@ type Access struct {
 // Grant is the workflow a request grants, as the wire names it.
 type Grant struct {
 	Principal core.GrantPrincipal
-	// ReviewedDigest, when set, must be the workflow's current digest.
+	// ReviewedDigest is the digest the administrator reviewed. A grant is
+	// refused (ReasonReviewRequired) without it, and with one that is not the
+	// workflow's current digest (ReasonDigestChanged): an administrator
+	// grants exactly what they were shown.
 	ReviewedDigest string
 }
 
@@ -43,8 +46,8 @@ func (s *Service) ListGrants(ctx context.Context, a Access, connectionID string,
 }
 
 // GrantWorkflow lets one workflow version use the connection. The digest is
-// computed now, from the workflow the principal names; a ReviewedDigest that
-// is not it refuses the grant. A workflow that already holds a live grant has
+// computed now, from the workflow the principal names; a missing
+// ReviewedDigest, or one that is not it, refuses the grant. A workflow that already holds a live grant has
 // it replaced in one transaction.
 func (s *Service) GrantWorkflow(ctx context.Context, a Access, connectionID string, g Grant) (*core.ConnectionGrant, error) {
 	conn, err := s.administered(ctx, a.Caller, connectionID, a.OrgHint, true)
@@ -59,6 +62,9 @@ func (s *Service) GrantWorkflow(ctx context.Context, a Access, connectionID stri
 	if err := s.gateProjectHint(ctx, a, conn, p); err != nil {
 		return nil, err
 	}
+	if g.ReviewedDigest == "" {
+		return nil, reviewRequired()
+	}
 	rc, err := s.contextFor(ctx, p, "", a.ProjectHint)
 	if err != nil {
 		return nil, err
@@ -67,10 +73,10 @@ func (s *Service) GrantWorkflow(ctx context.Context, a Access, connectionID stri
 	if err != nil {
 		return nil, wrapRead(err)
 	}
-	if err := s.gateClosure(ctx, conn, cl); err != nil {
+	if err := s.gateClosure(ctx, a.Caller, conn, cl, ""); err != nil {
 		return nil, err
 	}
-	if g.ReviewedDigest != "" && g.ReviewedDigest != cl.Digest {
+	if g.ReviewedDigest != cl.Digest {
 		return nil, digestChanged("the workflow changed since you reviewed it; review it again")
 	}
 	p.Digest = cl.Digest
@@ -82,12 +88,12 @@ func (s *Service) GrantWorkflow(ctx context.Context, a Access, connectionID stri
 }
 
 // gateClosure refuses a closure with no digest, and checks its children
-// belong with the connection.
-func (s *Service) gateClosure(ctx context.Context, conn *core.Connection, cl *Closure) error {
+// belong with the connection and may be read (gateChildren).
+func (s *Service) gateClosure(ctx context.Context, caller string, conn *core.Connection, cl *Closure, requestedBy string) error {
 	if cl.Digest == "" {
 		return noDigest(cl.Reason)
 	}
-	return s.gateChildren(ctx, conn, cl)
+	return s.gateChildren(ctx, caller, conn, cl, requestedBy)
 }
 
 // RevokeGrant ends a grant of the connection. A grant id of another

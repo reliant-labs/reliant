@@ -4,6 +4,7 @@ package approval
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"time"
 
 	"github.com/reliant-labs/forge/pkg/svcerr"
@@ -47,10 +48,16 @@ func (s *Service) decideConnectionGrantCard(ctx context.Context, id string, appr
 	if s.deps.ConnectionGrants == nil {
 		return true, svcerr.FailedPrecondition("access requests cannot be decided from a chat on this server; decide it under Settings → Integrations → the connection → Requests")
 	}
-	if approval.Status != int32(reliantv1.ApprovalStatus_APPROVAL_STATUS_PENDING) {
-		return true, notActionable(approval)
-	}
+	// Whether the caller administers the request's connection is judged
+	// first, inside DecideFromCard: what became of a request is no one else's
+	// to learn, so a caller who may not decide it gets NotFound whatever its
+	// state, and only an administrator is told it is already decided.
 	if err := s.deps.ConnectionGrants.DecideFromCard(ctx, userID, card.RequestID, approve); err != nil {
+		if errors.Is(err, core.ErrGrantRequestNotPending) {
+			if now, gerr := s.deps.Approvals.GetApproval(ctx, id); gerr == nil && now != nil && now.Status != int32(reliantv1.ApprovalStatus_APPROVAL_STATUS_PENDING) {
+				return true, notActionable(now)
+			}
+		}
 		return true, svcerr.WrapOr(err, svcerr.Internal("failed to decide the access request"))
 	}
 	return true, nil

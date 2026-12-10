@@ -13,6 +13,7 @@ import (
 	"gopkg.in/yaml.v3"
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
+	"github.com/reliant-labs/reliant/internal/authz"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/workflow/closuredigest"
 	"github.com/reliant-labs/reliant/internal/workflow/model"
@@ -66,6 +67,7 @@ func (s *Service) PreviewWorkflow(ctx context.Context, a Access, connectionID st
 		return nil, nil, err
 	}
 	var rc core.GrantRequestContext
+	requestedBy := ""
 	if requestID != "" {
 		req, err := s.deps.Requests.GetGrantRequest(ctx, conn.ID, requestID)
 		if err != nil {
@@ -77,6 +79,7 @@ func (s *Service) PreviewWorkflow(ctx context.Context, a Access, connectionID st
 		if identityOf(req.Workflow) != identityOf(p) {
 			return nil, nil, requestNotFound()
 		}
+		requestedBy = req.RequestedBy
 		if rc, err = s.requestContext(ctx, req); err != nil {
 			return nil, nil, err
 		}
@@ -98,7 +101,7 @@ func (s *Service) PreviewWorkflow(ctx context.Context, a Access, connectionID st
 		return conn, &Preview{Closure: cl}, nil
 	}
 	if cl.Digest != "" {
-		if err := s.gateChildren(ctx, conn, cl); err != nil {
+		if err := s.gateChildren(ctx, a.Caller, conn, cl, requestedBy); err != nil {
 			return nil, nil, err
 		}
 	} else {
@@ -106,6 +109,13 @@ func (s *Service) PreviewWorkflow(ctx context.Context, a Access, connectionID st
 		// resolve ends the walk): show the root, and no child it was cut
 		// short of.
 		cl.Defs = cl.Defs[:1]
+	}
+	if cl.PresetsCovered && !s.mayReadCatalog(ctx, a.Caller, conn, cl.ProjectID) {
+		// The names and hashes say what the digest covers; the definitions
+		// are the project's to show, to those who can read it.
+		for i := range cl.Presets {
+			cl.Presets[i].YAML = ""
+		}
 	}
 	out := &Preview{Closure: cl}
 	for _, d := range cl.Defs {
@@ -122,115 +132,82 @@ func referencesTo(d Definition, connectionID string) []Reference {
 	lines := nodeLines(d.YAML)
 	inputs := inputDefaults(wf)
 	eval := runtime.NewCELContextBuilder().WithWorkflow("", "").WithInputs(inputs)
-	// unresolved is set when an expression of the step being looked at could
-	// not be evaluated over the input defaults.
-	unresolved := false
-	evalString := func(raw string) (any, bool) {
+	// match classifies one connection value: names when it is, or resolves
+	// over the input defaults to, this connection's id; maybe when it is an
+	// expression that does not (it could name this connection at run time,
+	// whatever its default says). A literal that is another id is neither.
+	match := func(raw string) (names, maybe bool) {
 		if !strings.Contains(raw, "{{") {
-			return raw, true
+			return strings.TrimSpace(raw) == connectionID, false
 		}
 		v, err := eval.EvalString(raw)
-		if err != nil {
-			unresolved = true
-		}
-		return v, err == nil
-	}
-	isID := func(v any) bool {
-		s, ok := v.(string)
-		return ok && strings.TrimSpace(s) == connectionID
-	}
-	resolve := func(raw string) bool {
-		v, ok := evalString(raw)
-		return ok && isID(v)
-	}
-	resolveValue := func(v *structpb.Value) bool {
-		if s, ok := v.GetKind().(*structpb.Value_StringValue); ok {
-			return resolve(s.StringValue)
-		}
-		return false
-	}
-	// wholeMap is a call_llm `connections` given as one expression: it names
-	// the connection when it evaluates to a map holding its id.
-	wholeMap := func(raw string) bool {
-		v, ok := evalString(raw)
-		if !ok {
-			return false
-		}
-		m, isMap := v.(map[string]any)
-		if !isMap {
-			return false
-		}
-		for _, item := range m {
-			if isID(item) {
-				return true
+		if err == nil {
+			if s, ok := v.(string); ok && strings.TrimSpace(s) == connectionID {
+				return true, false
 			}
 		}
-		return false
+		return false, true
+	}
+	// A call_llm `connections` map: per-integration values, or the whole map
+	// as one expression, which names the connection when it evaluates to a
+	// map holding its id.
+	matchMap := func(conns map[string]*structpb.Value) (names, maybe bool) {
+		for key, v := range conns {
+			raw := v.GetStringValue()
+			if key == wfyaml.CELExprSentinelKey {
+				if !strings.Contains(raw, "{{") {
+					continue
+				}
+				val, err := eval.EvalString(raw)
+				if m, isMap := val.(map[string]any); err == nil && isMap {
+					for _, item := range m {
+						if id, ok := item.(string); ok && strings.TrimSpace(id) == connectionID {
+							return true, false
+						}
+					}
+					continue
+				}
+				maybe = true
+				continue
+			}
+			if _, isString := v.GetKind().(*structpb.Value_StringValue); !isString {
+				continue
+			}
+			n, m := match(raw)
+			if n {
+				return true, false
+			}
+			maybe = maybe || m
+		}
+		return false, maybe
 	}
 	var out []Reference
 	closuredigest.WalkNodes(wf, func(path string, node *reliantv1.Node) {
 		var kind string
 		var hosts []string
-		unresolved = false
+		var names, maybe bool
 		switch {
 		case node.GetAction() != nil:
 			a := node.GetAction()
-			names := celNames(a.GetConnection(), resolve)
-			if !names && !unresolved {
-				return
+			if model.CelStringIsSet(a.GetConnection()) {
+				names, maybe = match(model.CelStringRaw(a.GetConnection()))
 			}
-			kind = "action"
-			hosts = actionHosts(a)
-			if names {
-				unresolved = false
-			}
+			kind, hosts = "action", actionHosts(a)
 		case node.GetCallLlm() != nil:
-			conns := node.GetCallLlm().GetConnections()
-			names := callLLMNames(conns, wholeMap, resolveValue)
-			if !names && !unresolved {
-				return
-			}
+			names, maybe = matchMap(node.GetCallLlm().GetConnections())
 			kind = "call_llm"
-			if names {
-				unresolved = false
-			}
 		default:
 			return
 		}
+		if !names && !maybe {
+			return
+		}
 		out = append(out, Reference{
-			WorkflowRef: d.Ref, NodeID: path, NodeKind: kind, URLHosts: hosts, Line: lines[path], MayName: unresolved,
+			WorkflowRef: d.Ref, NodeID: path, NodeKind: kind, URLHosts: hosts, Line: lines[path], MayName: !names,
 		})
 	})
 	sort.SliceStable(out, func(i, j int) bool { return out[i].Line < out[j].Line })
 	return out
-}
-
-// celNames is whether a CelString names the connection: a literal, or an
-// expression resolve says does.
-func celNames(c *reliantv1.CelString, resolve func(string) bool) bool {
-	if !model.CelStringIsSet(c) {
-		return false
-	}
-	return resolve(model.CelStringRaw(c))
-}
-
-// callLLMNames is whether a call_llm's `connections` argument names the
-// connection for any integration: per-integration values, or the whole map
-// supplied as one expression.
-func callLLMNames(conns map[string]*structpb.Value, wholeMap func(string) bool, resolveValue func(*structpb.Value) bool) bool {
-	for key, v := range conns {
-		if key == wfyaml.CELExprSentinelKey {
-			// The whole map is one expression.
-			if wholeMap(v.GetStringValue()) {
-				return true
-			}
-			continue
-		}
-		if resolveValue(v) {
-			return true
-		}
-	}
-	return false
 }
 
 // actionHosts are the literal hosts of an action's request URLs, sorted.
@@ -360,4 +337,19 @@ func nodeLines(src string) map[string]int {
 	}
 	walkWorkflow(doc.Content[0], "")
 	return out
+}
+
+// mayReadCatalog is whether caller may read the synced catalog of projectID,
+// which holds the project's presets: the project belongs with the connection
+// and they can read the project.
+func (s *Service) mayReadCatalog(ctx context.Context, caller string, conn *core.Connection, projectID string) bool {
+	if projectID == "" {
+		return false
+	}
+	proj, err := s.deps.Projects.GetProject(ctx, projectID)
+	if err != nil || proj == nil || !s.sameOwner(conn, proj.OrgID, proj.UserID) {
+		return false
+	}
+	access, err := authz.ReadProjectAccess(authz.WithViewerReads(ctx), caller, proj)
+	return err == nil && access != authz.AccessNone
 }

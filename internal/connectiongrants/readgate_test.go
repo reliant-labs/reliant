@@ -29,7 +29,7 @@ func TestAnAdminReadsAPrivateOrgWorkflowOnlyWhileItIsRequested(t *testing.T) {
 	requireCode(t, err, connect.CodeFailedPrecondition)
 	assert.Equal(t, connectiongrants.ReasonWorkflowNotReadable, reasonOf(err))
 	assert.Contains(t, svcMessage(err), "the workflow's owner must share it with the organization, or run it once so it files an access request")
-	_, err = f.svc.GrantWorkflow(ctx, a, conn.ID, connectiongrants.Grant{Principal: account(private.ID)})
+	_, err = f.grantNow(ctx, a, conn.ID, account(private.ID))
 	requireCode(t, err, connect.CodeFailedPrecondition)
 	assert.Equal(t, connectiongrants.ReasonWorkflowNotReadable, reasonOf(err))
 
@@ -64,7 +64,7 @@ func TestAnAdminReadsASharedWorkflowWithoutARequest(t *testing.T) {
 	require.NoError(t, err)
 	assert.NotEmpty(t, pv.Closure.Digest)
 	assert.Contains(t, pv.Closure.Root().YAML, "crm_connection")
-	_, err = f.svc.GrantWorkflow(f.person("ada"), f.access("ada"), conn.ID, connectiongrants.Grant{Principal: account(shared.ID)})
+	_, err = f.grantNow(f.person("ada"), f.access("ada"), conn.ID, account(shared.ID))
 	require.NoError(t, err)
 }
 
@@ -78,7 +78,7 @@ func TestAWorkflowOfAnotherOrganizationIsNotFound(t *testing.T) {
 	for _, d := range []*core.WorkflowDraft{foreign, orgless} {
 		_, _, err := f.svc.PreviewWorkflow(f.person("ada"), f.access("ada"), conn.ID, account(d.ID), "")
 		requireCode(t, err, connect.CodeNotFound)
-		_, err = f.svc.GrantWorkflow(f.person("ada"), f.access("ada"), conn.ID, connectiongrants.Grant{Principal: account(d.ID)})
+		_, err = f.grantNow(f.person("ada"), f.access("ada"), conn.ID, account(d.ID))
 		requireCode(t, err, connect.CodeNotFound)
 	}
 	// A personal connection takes only its owner's workflows.
@@ -256,7 +256,7 @@ entry: [send]
 	a.ProjectHint = f.project("ada", orgA)
 	_, _, err := f.svc.PreviewWorkflow(f.person("ada"), a, conn.ID, account(parent.ID), "")
 	requireCode(t, err, connect.CodeFailedPrecondition)
-	_, err = f.svc.GrantWorkflow(f.person("ada"), a, conn.ID, connectiongrants.Grant{Principal: account(parent.ID)})
+	_, err = f.svc.GrantWorkflow(f.person("ada"), a, conn.ID, connectiongrants.Grant{Principal: account(parent.ID), ReviewedDigest: "wfc1:reviewed"})
 	requireCode(t, err, connect.CodeFailedPrecondition)
 	// A project hint of another organization looks absent.
 	a.ProjectHint = f.project("bob", orgB)
@@ -286,7 +286,7 @@ entry: [send]
 	require.NoError(t, err)
 	assert.Empty(t, pv.Closure.Digest)
 	assert.Equal(t, "dynamic_ref", pv.Closure.Reason)
-	_, err = f.svc.GrantWorkflow(f.person("ada"), a, conn.ID, connectiongrants.Grant{Principal: account(d.ID)})
+	_, err = f.svc.GrantWorkflow(f.person("ada"), a, conn.ID, connectiongrants.Grant{Principal: account(d.ID), ReviewedDigest: "wfc1:reviewed"})
 	requireCode(t, err, connect.CodeFailedPrecondition)
 	assert.Equal(t, connectiongrants.ReasonDigestUnavailable, reasonOf(err))
 }

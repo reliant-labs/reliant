@@ -13736,7 +13736,7 @@
               "TargetKind": "connection",
               "Writer": "INTERCEPTOR"
             },
-            "Description": "GrantConnection lets one workflow use a connection. The server computes\nthe workflow's current definition digest and binds the grant to it, so\nan edited workflow needs a new grant. A workflow that already holds a\nlive grant on the connection has it replaced in one step. Only a person\nwho administers the connection may; an agent credential is refused.\n\nIt is refused with FAILED_PRECONDITION and the error reason\nconnection_grant_digest_changed when reviewed_digest is set and the\nworkflow's current digest differs, and with\nconnection_grant_digest_unavailable when the workflow has no digest."
+            "Description": "GrantConnection lets one workflow use a connection. reviewed_digest is\nrequired: without it the grant is refused with\nconnection_grant_review_required. The server computes\nthe workflow's current definition digest and binds the grant to it, so\nan edited workflow needs a new grant. A workflow that already holds a\nlive grant on the connection has it replaced in one step. Only a person\nwho administers the connection may; an agent credential is refused.\n\nIt is refused with FAILED_PRECONDITION and the error reason\nconnection_grant_review_required when reviewed_digest is not given,\nconnection_grant_digest_changed when the workflow's current digest differs\nfrom it, and connection_grant_digest_unavailable when the workflow has no\ndigest."
           },
           {
             "Name": "RevokeConnectionGrant",
@@ -15160,6 +15160,10 @@
             },
             {
               "name": "content_hash",
+              "kind": "string"
+            },
+            {
+              "name": "yaml",
               "kind": "string"
             }
           ],

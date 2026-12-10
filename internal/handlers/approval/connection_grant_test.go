@@ -211,3 +211,25 @@ func TestTheStaleSweepLeavesAnAccessRequestCardPending(t *testing.T) {
 	assert.Contains(t, ids, plain, "an approval whose run ended is stale")
 	assert.NotContains(t, ids, card.ID, "the access request card is not")
 }
+
+// A card whose request was decided is NotFound to anyone but the connection's
+// administrator, who is told it was decided: the check of who may decide
+// comes before what became of the request.
+func TestADecidedAccessRequestCardIsNotFoundToANonAdministrator(t *testing.T) {
+	decider := &fakeDecider{err: core.ErrGrantRequestNotPending}
+	svc, repo := grantCardService(t, decider)
+	chatID, _ := createApprovalTestData(t, repo)
+	card := grantCardApproval(t, repo, chatID)
+	require.NoError(t, repo.UpdateApprovalStatus(context.Background(), card.ID, int32(reliantv1.ApprovalStatus_APPROVAL_STATUS_DENIED), nil, nil, nil))
+
+	_, err := svc.Approve(asUser("test-user", auth.CredentialSession), connect.NewRequest(&reliantv1.ApproveRequest{RequestId: card.ID}))
+	assert.Equal(t, connect.CodeNotFound, svcerr.Code(err), "the chat's owner does not administer the connection")
+	_, err = svc.Deny(asUser("admin-ann", auth.CredentialSession), connect.NewRequest(&reliantv1.DenyRequest{RequestId: card.ID}))
+	assert.Equal(t, connect.CodeFailedPrecondition, svcerr.Code(err))
+	assert.Equal(t, ReasonApprovalNotPending, reasonOfErr(err))
+}
+
+func reasonOfErr(err error) string {
+	r, _ := svcerr.ReasonOf(err)
+	return r
+}

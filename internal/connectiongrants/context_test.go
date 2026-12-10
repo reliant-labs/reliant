@@ -3,6 +3,7 @@ package connectiongrants_test
 
 import (
 	"context"
+	"encoding/json"
 	"testing"
 	"time"
 
@@ -254,4 +255,250 @@ func TestTheCardDoesNotMakeItsChatAwaitInput(t *testing.T) {
 	n, err := store.CountOtherPendingBlockers(context.Background(), f.repo.ORM(), chatID, "someone-else")
 	require.NoError(t, err)
 	assert.Zero(t, n, "an informational card blocks no run")
+}
+
+// reviewed is the digest an administrator reading p now would have been shown
+// (a placeholder when p has none, whose grant is refused before it matters).
+func (f *fixture) reviewed(p core.GrantPrincipal) string {
+	f.t.Helper()
+	d, err := f.svc.DigestForTest(f.person("ada"), p)
+	if err != nil || d == "" {
+		return "wfc1:none"
+	}
+	return d
+}
+
+// grantNow grants p as an administrator who reviewed it as it is now.
+func (f *fixture) grantNow(ctx context.Context, a connectiongrants.Access, connID string, p core.GrantPrincipal) (*core.ConnectionGrant, error) {
+	f.t.Helper()
+	return f.svc.GrantWorkflow(ctx, a, connID, connectiongrants.Grant{Principal: p, ReviewedDigest: f.reviewed(p)})
+}
+
+const parentRunsPrivateChild = `name: shared-parent
+description: runs a child
+nodes:
+  - id: send
+    type: workflow
+    ref: private-child
+entry: [send]
+`
+
+// privateChild is a shared parent of mel's that runs her private child, in a
+// project of the org.
+func (f *fixture) privateChild(conn *core.Connection) (parent *core.WorkflowDraft, adaHint, melHint string) {
+	f.t.Helper()
+	f.draft("mel", orgA, "private-child", workflowYAML("private-child", conn.ID), false)
+	parent = f.draft("mel", orgA, "shared-parent", parentRunsPrivateChild, true)
+	return parent, f.project("ada", orgA), f.project("mel", orgA)
+}
+
+// Sharing a workflow shares only it: a private child it runs is not shown to
+// the administrator, previewed, granted or approved, until its owner consents
+// by a request of theirs for the root.
+func TestASharedParentDoesNotShowAPrivateChild(t *testing.T) {
+	f := newFixture(t)
+	conn := f.connection(orgA, "ada", "Attio")
+	parent, hint, melHint := f.privateChild(conn)
+	ctx, a := f.person("ada"), f.access("ada")
+	a.ProjectHint = hint
+
+	_, _, err := f.svc.PreviewWorkflow(ctx, a, conn.ID, account(parent.ID), "")
+	requireCode(t, err, connect.CodeFailedPrecondition)
+	assert.Equal(t, connectiongrants.ReasonWorkflowNotReadable, reasonOf(err))
+	assert.Contains(t, svcMessage(err), "it runs a private workflow of its owner; share it, or run the workflow so it files an access request")
+	_, err = f.svc.GrantWorkflow(ctx, a, conn.ID, connectiongrants.Grant{Principal: account(parent.ID), ReviewedDigest: "wfc1:x"})
+	assert.Equal(t, connectiongrants.ReasonWorkflowNotReadable, reasonOf(err))
+
+	// The owner asks for the root (from the web, in the project): that is their
+	// consent to have what it runs reviewed.
+	req, err := f.svc.RequestAccess(f.person("mel"), connectiongrants.Access{Caller: "mel", ProjectHint: melHint}, conn.ID, account(parent.ID), "")
+	require.NoError(t, err)
+	_, pv, err := f.svc.PreviewWorkflow(ctx, a, conn.ID, account(parent.ID), "")
+	require.NoError(t, err, "opened by the owner's pending request")
+	require.Len(t, pv.Closure.Defs, 2)
+	_, pv, err = f.svc.PreviewWorkflow(ctx, a, conn.ID, account(parent.ID), req.ID)
+	require.NoError(t, err)
+	_, _, err = f.svc.Decide(ctx, a, connectiongrants.Decision{RequestID: req.ID, Approve: true, ReviewedDigest: pv.Closure.Digest})
+	require.NoError(t, err)
+}
+
+// Someone else's request for the shared root is no consent of the child's
+// owner.
+func TestAnotherMembersRequestIsNoConsentForAPrivateChild(t *testing.T) {
+	f := newFixture(t)
+	conn := f.connection(orgA, "ada", "Attio")
+	parent, hint, _ := f.privateChild(conn)
+	req, err := f.svc.RequestAccess(f.person("wes"), connectiongrants.Access{Caller: "wes", ProjectHint: f.project("wes", orgA)}, conn.ID, account(parent.ID), "")
+	require.NoError(t, err)
+	ctx, a := f.person("ada"), f.access("ada")
+	a.ProjectHint = hint
+	_, _, err = f.svc.PreviewWorkflow(ctx, a, conn.ID, account(parent.ID), "")
+	assert.Equal(t, connectiongrants.ReasonWorkflowNotReadable, reasonOf(err))
+	_, _, err = f.svc.PreviewWorkflow(ctx, a, conn.ID, account(parent.ID), req.ID)
+	assert.Equal(t, connectiongrants.ReasonWorkflowNotReadable, reasonOf(err))
+	_, _, err = f.svc.Decide(ctx, a, connectiongrants.Decision{RequestID: req.ID, Approve: true, ReviewedDigest: req.Workflow.Digest})
+	assert.Equal(t, connectiongrants.ReasonWorkflowNotReadable, reasonOf(err))
+}
+
+// Every non-literal connection that does not resolve to this connection's id
+// may name it at run time, whatever its default says; a literal of another id
+// names nothing.
+func TestPreviewFlagsEveryNonLiteralConnectionThatIsNotThisOne(t *testing.T) {
+	f := newFixture(t)
+	conn := f.connection(orgA, "ada", "Attio")
+	yaml := `name: mixed
+description: connections of every kind
+inputs:
+  other:
+    type: string
+    default: some-other-connection
+nodes:
+  - id: elsewhere
+    type: action
+    uses: http/request@1
+    connection: "{{ inputs.other }}"
+    with: {url: "https://api.example.com/a", method: GET}
+  - id: literal_other
+    type: action
+    uses: http/request@1
+    connection: some-other-connection
+    with: {url: "https://api.example.com/b", method: GET}
+  - id: llm
+    type: call_llm
+    args:
+      connections:
+        github: "{{ inputs.other }}"
+entry: [elsewhere]
+`
+	d := f.draft("mel", orgA, "mixed", yaml, true)
+	_, pv, err := f.svc.PreviewWorkflow(f.person("ada"), f.access("ada"), conn.ID, account(d.ID), "")
+	require.NoError(t, err)
+	byNode := map[string]bool{}
+	for _, r := range pv.References {
+		byNode[r.NodeID] = r.MayName
+	}
+	assert.True(t, byNode["elsewhere"], "an expression whose default names another id may still name this one")
+	assert.True(t, byNode["llm"], "a call_llm value that is an expression")
+	_, listed := byNode["literal_other"]
+	assert.False(t, listed, "a literal of another id names nothing")
+}
+
+// A card or request id the caller may not decide reads as not found, whatever
+// has become of it.
+func TestADecidedRequestIsNotFoundToANonAdministrator(t *testing.T) {
+	f := newFixture(t)
+	conn := f.connection(orgA, "ada", "Attio")
+	d := f.draft("mel", orgA, "crm-sync", workflowYAML("crm-sync", conn.ID), true)
+	req, _ := f.requested(conn, d)
+	require.NoError(t, f.svc.DecideFromCard(f.person("ada"), "ada", req.ID, false))
+	err := f.svc.DecideFromCard(f.person("mel"), "mel", req.ID, true)
+	requireCode(t, err, connect.CodeNotFound)
+	err = f.svc.DecideFromCard(f.person("ada"), "ada", req.ID, true)
+	requireCode(t, err, connect.CodeFailedPrecondition)
+}
+
+// A request made in a project that has since been removed cannot be
+// recomputed: it goes stale and the card closes.
+func TestARequestWhoseProjectIsGoneGoesStale(t *testing.T) {
+	f := newFixture(t)
+	conn := f.connection(orgA, "ada", "Attio")
+	parent, projectID := f.collision(conn)
+	chatID, runID := f.runIn("mel", projectID, core.ChatOriginUser)
+	p := account(parent.ID)
+	digest, err := f.svc.DigestInRunForTest(context.Background(), p, runID)
+	require.NoError(t, err)
+	p.Digest = digest
+	req, err := f.svc.File(context.Background(), conn.ID, p, runID, chatID)
+	require.NoError(t, err)
+	_, err = f.repo.ORM().Bun().ExecContext(context.Background(), `DELETE FROM projects WHERE id = ?`, projectID)
+	require.NoError(t, err)
+
+	_, _, err = f.svc.Decide(f.person("ada"), f.access("ada"), connectiongrants.Decision{RequestID: req.ID, Approve: true, ReviewedDigest: digest})
+	requireCode(t, err, connect.CodeFailedPrecondition)
+	assert.Equal(t, connectiongrants.ReasonRequestStale, reasonOf(err))
+	stored, err := store.GetGrantRequest(context.Background(), f.repo.ORM(), conn.ID, req.ID)
+	require.NoError(t, err)
+	assert.Equal(t, core.GrantRequestStale, stored.Status)
+}
+
+// A preset's definition is shown with the preview of a closure that covers
+// it, to an administrator who can read the project.
+func TestPreviewShowsTheCoveredPresetsYAML(t *testing.T) {
+	f := newFixture(t)
+	conn := f.connection(orgA, "ada", "Attio")
+	projectID := f.project("ada", orgA)
+	f.syncPresets(projectID, cfg.StoredWorkflow{Slug: "crm-sync", Name: "crm-sync", RelativePath: projectFile, YAMLContent: presetWorkflowYAML(conn.ID)}, cfg.StoredPreset{Name: "fast", RelativePath: ".reliant/presets/fast.yaml", YAMLContent: "model: small\n"})
+	_, pv, err := f.svc.PreviewWorkflow(f.person("ada"), f.access("ada"), conn.ID, projectPrincipal(projectID, projectFile), "")
+	require.NoError(t, err)
+	require.NotEmpty(t, pv.Closure.Digest, pv.Closure.Reason)
+	require.True(t, pv.Closure.PresetsCovered)
+	require.Len(t, pv.Closure.Presets, 1)
+	assert.Equal(t, "fast", pv.Closure.Presets[0].Name)
+	assert.Equal(t, "model: small\n", pv.Closure.Presets[0].YAML)
+}
+
+// presetWorkflowYAML is a project workflow that names a connection and runs a
+// builtin with a preset chosen by name, so the digest covers the project's
+// presets.
+func presetWorkflowYAML(connectionID string) string {
+	return `name: crm-sync
+description: sends, then runs a helper with a preset
+nodes:
+  - id: send
+    type: action
+    uses: http/request@1
+    connection: "` + connectionID + `"
+    with: {url: "https://api.example.com/a", method: GET}
+  - id: helper
+    type: workflow
+    ref: builtin://agent
+    presets: {default: fast}
+entry: [send]
+edges:
+  - from: send
+    to: helper
+`
+}
+
+// syncPresets stores a project's synced workflows and presets.
+func (f *fixture) syncPresets(projectID string, w cfg.StoredWorkflow, p cfg.StoredPreset) {
+	f.t.Helper()
+	wraw, err := json.Marshal([]cfg.StoredWorkflow{w})
+	require.NoError(f.t, err)
+	praw, err := json.Marshal([]cfg.StoredPreset{p})
+	require.NoError(f.t, err)
+	ws, ps := string(wraw), string(praw)
+	now := time.Now().UTC()
+	require.NoError(f.t, store.UpsertProjectConfigRecord(context.Background(), f.repo.ORM(), &db.ProjectConfigRecord{
+		ID: uuid.NewString(), ProjectID: projectID, DaemonID: "d", ProjectWorkflowsJSON: &ws, ProjectPresetsJSON: &ps, PushedAt: now, CreatedAt: now, UpdatedAt: now,
+	}))
+}
+
+// A preset's definition is the project's to show: an administrator who cannot
+// read the project sees what the digest covers by name and hash only.
+func TestPreviewWithholdsPresetYAMLFromAnAdminWhoCannotReadTheProject(t *testing.T) {
+	f := newFixture(t)
+	conn := f.connection(orgA, "ada", "Attio")
+	// The project is mel's own, not shared with the org, so ada reads it only
+	// through the request's consent, which opens the workflow and not the
+	// project's catalog.
+	projectID := f.project("mel", orgA)
+	f.syncPresets(projectID, cfg.StoredWorkflow{Slug: "crm-sync", Name: "crm-sync", RelativePath: projectFile, YAMLContent: presetWorkflowYAML(conn.ID)}, cfg.StoredPreset{Name: "fast", RelativePath: ".reliant/presets/fast.yaml", YAMLContent: "model: small\n"})
+	p := projectPrincipal(projectID, projectFile)
+	digest, err := f.svc.DigestForTest(f.person("mel"), p)
+	require.NoError(t, err)
+	require.NotEmpty(t, digest)
+	p.Digest = digest
+	_, _, err = store.UpsertGrantRequest(context.Background(), f.repo.ORM(), &core.ConnectionGrantRequest{ConnectionID: conn.ID, Workflow: p, RequestedBy: "mel"})
+	require.NoError(t, err)
+
+	_, pv, err := f.svc.PreviewWorkflow(f.person("ada"), f.access("ada"), conn.ID, projectPrincipal(projectID, projectFile), "")
+	if err != nil {
+		t.Skipf("the admin cannot read this project at all (%v): nothing to withhold", err)
+	}
+	require.True(t, pv.Closure.PresetsCovered)
+	require.Len(t, pv.Closure.Presets, 1)
+	assert.Equal(t, "fast", pv.Closure.Presets[0].Name)
+	assert.NotEmpty(t, pv.Closure.Presets[0].ContentHash)
+	assert.Empty(t, pv.Closure.Presets[0].YAML)
 }

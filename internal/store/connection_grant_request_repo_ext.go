@@ -262,16 +262,17 @@ func ListPendingGrantRequestsFor(ctx context.Context, db orm.Context, userID str
 	return out, nil
 }
 
-// PendingGrantRequestOrgIDs lists, at most limit, the organizations that own a
-// live grants-mode connection with a pending access request. It names
-// candidates only: it says nothing of who may decide their requests, which the
-// caller checks one organization at a time.
-func PendingGrantRequestOrgIDs(ctx context.Context, db orm.Context, limit int) ([]string, error) {
+// PendingGrantRequestOrgIDs lists, in id order and at most limit, the
+// organizations after the id after that own a live grants-mode connection with
+// a pending access request; a caller pages with the last id until it gets
+// fewer than limit. It names candidates only: it says nothing of who may
+// decide their requests, which the caller checks one organization at a time.
+func PendingGrantRequestOrgIDs(ctx context.Context, db orm.Context, after string, limit int) ([]string, error) {
 	var ids []string
 	err := db.Bun().NewSelect().TableExpr("connections AS c").ColumnExpr("DISTINCT c.org_id").
 		Where("c.owner_kind = ?", core.ConnectionOwnerOrg).
 		Where("c.access_mode = ?", core.ConnectionAccessGrants).
-		Where("c.org_id IS NOT NULL").Where("c.deleted_at IS NULL").
+		Where("c.org_id IS NOT NULL").Where("c.deleted_at IS NULL").Where("c.org_id > ?", after).
 		Where("EXISTS (SELECT 1 FROM connection_grant_requests r WHERE r.connection_id = c.id AND r.status = ?)", core.GrantRequestPending).
 		OrderExpr("c.org_id").Limit(int64(limit)).Scan(ctx, &ids)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {

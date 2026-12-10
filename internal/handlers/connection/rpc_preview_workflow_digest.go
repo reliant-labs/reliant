@@ -45,7 +45,7 @@ func (s *Service) PreviewWorkflowDigest(ctx context.Context, req *connect.Reques
 	}
 	resp.PresetsCovered = pv.Closure.PresetsCovered
 	for _, p := range pv.Closure.Presets {
-		resp.Presets = append(resp.Presets, &reliantv1.PresetDigestEntry{Name: p.Name, ContentHash: p.ContentHash})
+		resp.Presets = append(resp.Presets, &reliantv1.PresetDigestEntry{Name: p.Name, ContentHash: p.ContentHash, Yaml: p.YAML})
 	}
 	return connect.NewResponse(resp), nil
 }

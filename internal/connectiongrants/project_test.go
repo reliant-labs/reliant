@@ -87,7 +87,7 @@ func TestAProjectOfAnotherOrganizationIsNotFound(t *testing.T) {
 	f.syncProject(other, cfg.StoredWorkflow{Slug: "crm-sync", Name: "crm-sync", RelativePath: projectFile, YAMLContent: workflowYAML("crm-sync", conn.ID)})
 	_, _, err := f.svc.PreviewWorkflow(f.person("ada"), f.access("ada"), conn.ID, projectPrincipal(other, projectFile), "")
 	requireCode(t, err, connect.CodeNotFound)
-	_, err = f.svc.GrantWorkflow(f.person("ada"), f.access("ada"), conn.ID, connectiongrants.Grant{Principal: projectPrincipal(other, projectFile)})
+	_, err = f.grantNow(f.person("ada"), f.access("ada"), conn.ID, projectPrincipal(other, projectFile))
 	requireCode(t, err, connect.CodeNotFound)
 }
 

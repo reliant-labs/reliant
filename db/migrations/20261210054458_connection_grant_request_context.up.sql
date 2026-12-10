@@ -1,4 +1,4 @@
--- forge:backward-compatible — adds two nullable columns to connection_grant_requests; the previous release neither writes nor reads them, every row it writes still satisfies every constraint, and the pending-request unique index is unchanged.
+-- forge:backward-compatible — adds four nullable columns and one boolean column with a default (false) to connection_grant_requests; the previous release neither writes nor reads them, so every row it inserts still satisfies every constraint, and the pending-request unique index is unchanged.
 
 -- Migration: connection_grant_request_context
 --
