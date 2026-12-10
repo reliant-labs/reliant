@@ -10,9 +10,14 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"strings"
+	"time"
+
+	"golang.org/x/net/idna"
 
 	"github.com/reliant-labs/reliant/internal/authz"
+	"github.com/reliant-labs/reliant/internal/connections/hostlist"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/orgpolicy"
 	"github.com/reliant-labs/reliant/internal/vault"
@@ -111,6 +116,8 @@ type Resolver struct {
 	runs   runLoader
 	store  resolverStore
 	tokens *TokenSource
+	// now is the clock the unpinned-connection deadline is judged by.
+	now func() time.Time
 }
 
 // ResolverDeps is what NewResolver needs.
@@ -126,7 +133,7 @@ type ResolverDeps struct {
 // NewResolver builds the resolver. Credential placement comes from the
 // integrations the token source's registry was compiled from.
 func NewResolver(d ResolverDeps) *Resolver {
-	return &Resolver{owners: d.Owners, runs: d.Runs, store: d.Store, tokens: d.Tokens}
+	return &Resolver{owners: d.Owners, runs: d.Runs, store: d.Store, tokens: d.Tokens, now: time.Now}
 }
 
 // Resolved is a connection ready to authenticate one call. The plaintext is
@@ -154,6 +161,12 @@ type Resolved struct {
 	// takes any public host (the generic HTTP one), where the runtime's
 	// start-host pin is the guard.
 	hosts map[string]bool
+	// name is the connection's name, for a refusal's message.
+	name string
+	// pinned is the host list the connection was saved with (hostlist
+	// form). When non-nil it replaces hosts: only these hosts, https, port
+	// 443. A non-nil empty list matches nothing.
+	pinned []string
 }
 
 // Params are the connection's non-secret settings (a Shopify shop).
@@ -180,14 +193,85 @@ func (r Resolved) LogValue() slog.Value {
 // credential to the host its call started at; this pin is the credential's
 // own, so a Go executor or a poller that builds its own URL cannot send it
 // anywhere the catalog did not name.
+//
+// A request whose Host differs from its URL's host is refused for every
+// credential: a CDN or proxy routes on that header, not on the address that
+// was dialled.
 func (r *Resolved) Apply(req *http.Request) error {
-	if req == nil || req.URL == nil || req.URL.Scheme != "https" || req.URL.Hostname() == "" || req.URL.User != nil {
+	if req == nil || req.URL == nil {
 		return newError(CodeFailedPrecondition, "a %s credential is only sent over https", r.IntegrationID)
 	}
-	if len(r.hosts) > 0 && !r.hosts[strings.ToLower(req.URL.Host)] && !r.hosts[strings.ToLower(req.URL.Hostname())] {
-		return newError(CodeFailedPrecondition, "a %s credential is never sent to %q: it is not one of the integration's hosts", r.IntegrationID, req.URL.Host)
+	if err := r.allows(req); err != nil {
+		return err
 	}
 	return r.auth.Apply(req, r.secret, r.Redactor)
+}
+
+// AllowsURL reports whether a request to u may carry this credential: the
+// same rule Apply enforces, for a caller that must judge a URL before a
+// request exists (a redirect's Location, a pagination link). nil allows.
+func (r *Resolved) AllowsURL(u *url.URL) error {
+	if u == nil {
+		return newError(CodeFailedPrecondition, "a %s credential is only sent over https", r.IntegrationID)
+	}
+	return r.allows(&http.Request{URL: u})
+}
+
+// HostListBound reports whether the connection was saved with a host list,
+// which AllowsURL then enforces exactly.
+func (r *Resolved) HostListBound() bool { return r.pinned != nil }
+
+func (r *Resolved) allows(req *http.Request) error {
+	u := req.URL
+	if u.Scheme != "https" || u.Hostname() == "" || u.User != nil {
+		return newError(CodeFailedPrecondition, "a %s credential is only sent over https", r.IntegrationID)
+	}
+	if r.pinned != nil {
+		if !hostlist.MatchesRequest(r.pinned, req) {
+			return r.refuse(u)
+		}
+		return nil
+	}
+	if req.Host != "" && !strings.EqualFold(req.Host, u.Host) {
+		return newError(CodeFailedPrecondition, "a %s credential is never sent with a Host header that differs from the URL's host", r.IntegrationID)
+	}
+	if len(r.hosts) > 0 && !r.hosts[strings.ToLower(u.Host)] && !r.hosts[strings.ToLower(u.Hostname())] {
+		return newError(CodeFailedPrecondition, "a %s credential is never sent to %q: it is not one of the integration's hosts", r.IntegrationID, u.Host)
+	}
+	return nil
+}
+
+// HostRefusedError is a pinned connection's refusal to send its credential to
+// a host outside its list. It is a FailedPrecondition *Error (errors.As finds
+// either), and carries the connection and the host so a caller can record the
+// refusal. Its message names hosts only, never a value.
+type HostRefusedError struct {
+	ConnectionID string
+	// Host is the URL's host name as requested (no port, userinfo or path).
+	Host string
+	err  *Error
+}
+
+func (e *HostRefusedError) Error() string { return e.err.Error() }
+func (e *HostRefusedError) Unwrap() error { return e.err }
+
+const maxRefusedHostLen = 253
+
+func (r *Resolved) refuse(u *url.URL) error {
+	host := u.Hostname()
+	if len(host) > maxRefusedHostLen {
+		host = host[:maxRefusedHostLen] + "..."
+	}
+	msg := fmt.Sprintf("connection %q may only be sent to %s; refused %s", r.name, strings.Join(r.pinned, ", "), host)
+	for i := 0; i < len(host); i++ {
+		if host[i] >= 0x80 {
+			if ascii, err := idna.Lookup.ToASCII(host); err == nil {
+				msg += fmt.Sprintf(" (a listed host is matched in its xn-- form; this one is %s)", ascii)
+			}
+			break
+		}
+	}
+	return &HostRefusedError{ConnectionID: r.ConnectionID, Host: host, err: &Error{Code: CodeFailedPrecondition, Message: msg, Reason: core.ConnectionReasonHostNotAllowed}}
 }
 
 // RefreshAfterRejection replaces a credential the provider refused (a 401 for
@@ -462,6 +546,8 @@ type usableConnection struct {
 	conn  *core.Connection
 	auth  Authenticator
 	hosts map[string]bool
+	// pinned is the connection's own host list, nil when it has none.
+	pinned []string
 	// integrationID is the integration the use is for: the consumer's id for
 	// a ref resolved through connection.use, else the connection's own.
 	integrationID string
@@ -520,6 +606,12 @@ func (r *Resolver) lookup(ctx context.Context, a actor, ref Ref, quiet bool) (*u
 		}
 	case connRef.IntegrationID != "":
 		conn, err = r.store.DefaultConnection(ctx, a.userID, connRef.IntegrationID)
+		// A host-pinned key is used only where a step names it. Creation never
+		// makes one the default, but a row a release without that rule (or a
+		// hand-run UPDATE) marked default must not make it implicit.
+		if err == nil && conn != nil && conn.AllowedHosts != nil {
+			return nil, noConnection(connRef)
+		}
 	default:
 		return nil, newError(CodeFailedPrecondition, "the action names no connection or integration")
 	}
@@ -534,6 +626,16 @@ func (r *Resolver) lookup(ctx context.Context, a actor, ref Ref, quiet bool) (*u
 			return nil, &Error{Code: CodeUnavailable, Message: "could not check organization membership; try again", Err: err}
 		}
 		return nil, noConnection(connRef)
+	}
+	// P5b-REPLACE: until the grant check lands, a grants-mode connection is
+	// used by no one. Every door (ForCall, ForUser, ForTrigger, Usable,
+	// UsableBy) comes through here, and a mode this code does not know is
+	// refused with it. Replace this block with the check of the caller's grant.
+	if conn.AccessMode != core.ConnectionAccessOwner {
+		return nil, &Error{
+			Code: CodeFailedPrecondition, Reason: core.ConnectionReasonNotGranted,
+			Message: fmt.Sprintf("connection %q is used only by workflows an admin has granted it to", conn.Name),
+		}
 	}
 	if connRef.IntegrationID != "" && conn.IntegrationID != connRef.IntegrationID {
 		return nil, newError(CodeFailedPrecondition, "connection %q is for %q, not %q", conn.Name, conn.IntegrationID, connRef.IntegrationID)
@@ -577,7 +679,62 @@ func (r *Resolver) lookup(ctx context.Context, a actor, ref Ref, quiet bool) (*u
 	if err != nil {
 		return nil, err
 	}
-	return &usableConnection{conn: conn, auth: auth, hosts: hosts, integrationID: integrationID}, nil
+	// A connection saved with hosts is held to exactly those, in place of
+	// whatever the integration's catalog entry allows (nothing, for the
+	// generic HTTP one).
+	var pinned []string
+	if conn.AllowedHosts != nil {
+		pinned = append([]string{}, conn.AllowedHosts...)
+	} else if err := r.judgeUnpinned(ctx, prov, conn, quiet); err != nil {
+		return nil, err
+	}
+	return &usableConnection{conn: conn, auth: auth, hosts: hosts, pinned: pinned, integrationID: integrationID}, nil
+}
+
+// UnpinnedRefuseAfter (RFC 3339) is when a connection of an integration that
+// requires allowed hosts, saved before it did and so carrying none, stops
+// being used. Until then it behaves as it always did (https and the host its
+// call started at) and each use is counted and logged.
+//
+// PLACEHOLDER: 2027-01-20 stands for "about four weeks after Phase 1 ships".
+// The last Phase 1 PR re-sets it to the real date; do not treat this value as
+// a promise made to users.
+const UnpinnedRefuseAfter = "2027-01-20T00:00:00Z"
+
+var unpinnedRefuseAfter = func() time.Time {
+	t, err := time.Parse(time.RFC3339, UnpinnedRefuseAfter)
+	if err != nil {
+		panic("connections: UnpinnedRefuseAfter: " + err.Error())
+	}
+	return t
+}()
+
+// ReasonUnpinnedExpired is the error reason of the refusal after
+// UnpinnedRefuseAfter.
+const ReasonUnpinnedExpired = core.ConnectionReasonUnpinnedExpired
+
+// judgeUnpinned handles a connection with no host list: nil while it is
+// still allowed (counting the use unless quiet), a refusal once it is not.
+func (r *Resolver) judgeUnpinned(ctx context.Context, prov *Provider, conn *core.Connection, quiet bool) error {
+	if !prov.RequiresAllowedHosts() || (conn.AuthKind != core.ConnectionAuthAPIKey && conn.AuthKind != core.ConnectionAuthBasic) {
+		return nil
+	}
+	now := time.Now
+	if r.now != nil {
+		now = r.now
+	}
+	if !now().Before(unpinnedRefuseAfter) {
+		return &Error{
+			Code: CodeFailedPrecondition, Reason: ReasonUnpinnedExpired,
+			Message: "this connection has no allowed hosts; create a new one with allowed hosts",
+		}
+	}
+	if !quiet {
+		unpinnedUses().Add(ctx, 1)
+		slog.WarnContext(ctx, "connection without allowed hosts used; it stops working after "+UnpinnedRefuseAfter,
+			"connection_id", conn.ID, "integration_id", conn.IntegrationID)
+	}
+	return nil
 }
 
 // mayUse is the ownership rule of a use: a personal connection is its owner's
@@ -621,7 +778,7 @@ func (r *Resolver) resolve(ctx context.Context, a actor, ref Ref, use core.Conne
 	return &Resolved{
 		ConnectionID: conn.ID, IntegrationID: found.integrationID, Redactor: NewRedactor(),
 		auth: auth, secret: secret, owner: owner, generation: gen, tokens: r.tokens,
-		params: conn.Params, hosts: hosts,
+		params: conn.Params, hosts: hosts, pinned: found.pinned, name: conn.Name,
 	}, nil
 }
 

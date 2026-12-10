@@ -70,25 +70,25 @@ func TestConnectionGrantRPCsAreNotAvailableYet(t *testing.T) {
 	}
 }
 
-// A key saved with hosts would be believed to be pinned to them, which
-// nothing enforces yet: it is refused, and nothing is created.
-func TestCreateApiKeyConnectionRefusesAllowedHosts(t *testing.T) {
+// The hosts a key is saved with reach the service, which decides whether they
+// are required and normalizes them; the response carries what was stored.
+func TestCreateApiKeyConnectionPassesAllowedHosts(t *testing.T) {
 	t.Parallel()
-	created := false
+	var got connections.CreateAPIKeyParams
 	svc := connection.NewTestConnection(t, connection.WithConnectionDeps(connection.Deps{Logger: slog.Default(), Config: &config.Config{}, Connections: &connection.StubConnections{
-		CreateAPIKeyFunc: func(context.Context, connections.CreateAPIKeyParams) (*core.Connection, error) {
-			created = true
-			return &core.Connection{}, nil
+		CreateAPIKeyFunc: func(_ context.Context, p connections.CreateAPIKeyParams) (*core.Connection, error) {
+			got = p
+			return &core.Connection{ID: "c1", AllowedHosts: []string{"api.example.com"}, AccessMode: core.ConnectionAccessGrants}, nil
 		},
 	}}), connection.WithPlaceholderDeps())
 
-	_, err := svc.CreateApiKeyConnection(connection.AuthedContext(t), connect.NewRequest(&reliantv1.CreateApiKeyConnectionRequest{
-		IntegrationId: "http", Name: "pinned", AllowedHosts: []string{"api.example.com"},
+	resp, err := svc.CreateApiKeyConnection(connection.AuthedContext(t), connect.NewRequest(&reliantv1.CreateApiKeyConnectionRequest{
+		IntegrationId: "http", Name: "pinned", AllowedHosts: []string{"API.example.com."},
 	}))
-	require.Error(t, err)
-	assert.Equal(t, connect.CodeInvalidArgument, svcerr.Code(err))
-	assert.Contains(t, svcerr.ToConnect(err).Message(), "allowed hosts are not supported yet")
-	assert.False(t, created)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"API.example.com."}, got.AllowedHosts)
+	assert.Equal(t, []string{"api.example.com"}, resp.Msg.Connection.AllowedHosts)
+	assert.Equal(t, reliantv1.ConnectionAccessMode_CONNECTION_ACCESS_MODE_GRANTS, resp.Msg.Connection.AccessMode)
 
 	_, err = svc.CreateApiKeyConnection(context.Background(), connect.NewRequest(&reliantv1.CreateApiKeyConnectionRequest{
 		IntegrationId: "http", Name: "pinned", AllowedHosts: []string{"api.example.com"},

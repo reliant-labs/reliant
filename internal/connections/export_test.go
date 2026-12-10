@@ -2,7 +2,10 @@
 
 package connections
 
-import "time"
+import (
+	"sync"
+	"time"
+)
 
 // SetBrokerClock replaces the clock the broker stamps and checks flow expiry
 // with. Expiry is decided in Go (ConsumeOAuthFlow is handed b.now()), so a test
@@ -10,4 +13,16 @@ import "time"
 // database's now() compares two different clocks.
 func SetBrokerClock(b *Broker, now func() time.Time) {
 	b.now = now
+}
+
+// SetResolverClock replaces the clock the unpinned-connection deadline is
+// judged by.
+func SetResolverClock(r *Resolver, now func() time.Time) {
+	r.now = now
+}
+
+// ResetUnpinnedMeter makes the connections.unpinned_use counter be built again
+// from the current global meter provider, so a test can read it.
+func ResetUnpinnedMeter() {
+	unpinnedOnce = sync.Once{}
 }

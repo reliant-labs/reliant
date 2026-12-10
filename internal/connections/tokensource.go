@@ -194,7 +194,7 @@ func (s *TokenSource) open(ctx context.Context, conn *core.Connection, sec core.
 	if len(sec.Ciphertext) == 0 {
 		return vault.Secret{}, newError(CodeInternal, "connection %q has no stored credential", conn.Name)
 	}
-	secret, err := s.vault.OpenSecret(ctx, tenantOf(conn), sec.Ciphertext, SecretAAD(conn.ID, sec.Field))
+	secret, err := s.vault.OpenSecret(ctx, tenantOf(conn), sec.Ciphertext, PinnedSecretAAD(conn.ID, sec.Field, conn.AllowedHosts))
 	if err != nil {
 		return vault.Secret{}, &Error{Code: CodeInternal, Message: "stored credential could not be opened", Err: err}
 	}
@@ -569,6 +569,10 @@ func mapStoreErr(err error) error {
 		return newError(CodeNotFound, "connection not found")
 	case errors.Is(err, core.ErrConnectionNameTaken):
 		return newError(CodeAlreadyExists, "a connection with that name already exists")
+	case errors.Is(err, core.ErrGrantsModeNeedsPastedKey):
+		return newError(CodeFailedPrecondition, "only an api_key or basic connection can be created with grants access")
+	case errors.Is(err, core.ErrConnectionPinnedNotDefault):
+		return newError(CodeFailedPrecondition, "a connection with allowed hosts is used only where a step names it")
 	case errors.Is(err, core.ErrGenerationConflict):
 		return newError(CodeUnavailable, "connection was updated concurrently; retry")
 	case errors.Is(err, context.Canceled), errors.Is(err, context.DeadlineExceeded):

@@ -1,0 +1,11 @@
+package fixture
+
+import (
+	"context"
+
+	"github.com/reliant-labs/forge/pkg/crud"
+)
+
+func ownedUpdate(ctx context.Context, db DB, row *Connection, own crud.Ownership, r crud.OwnerResolver, mask []string) error {
+	return crud.OwnedUpdateMasked[Connection](ctx, r, own, db, row, mask)
+}

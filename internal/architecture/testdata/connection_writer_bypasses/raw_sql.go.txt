@@ -1,0 +1,10 @@
+package fixture
+
+import "context"
+
+func rawUpdate(ctx context.Context, db DB, id string) error {
+	_, err := db.Exec(ctx, `UPDATE connections
+		SET access_mode = 'owner'
+		WHERE id = $1`, id)
+	return err
+}
