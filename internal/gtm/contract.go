@@ -570,8 +570,10 @@ type Clock interface {
 // Anything else, a bare svcerr.InvalidArgument included, is logged and
 // becomes ErrAnalyticsFailed.
 type Analytics interface {
-	// Query runs q over orgID's product events.
-	Query(ctx context.Context, orgID string, q AnalyticsQuery) (AnalyticsResult, error)
+	// Query runs q over orgID's product events, as userID: the actor the
+	// Service admitted (a person, or the person an agent acts for), whose
+	// own rights in orgID bound what the read may see.
+	Query(ctx context.Context, userID, orgID string, q AnalyticsQuery) (AnalyticsResult, error)
 }
 
 // Email sends one email through Gmail as the actor (internal/gtm/email). It

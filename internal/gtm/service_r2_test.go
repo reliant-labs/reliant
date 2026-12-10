@@ -1071,7 +1071,7 @@ func TestAnalyticsErrorsAndHiddenGroups(t *testing.T) {
 			"wrapped bare": {fmt.Errorf("pq 10.0.0.9: %w", ErrInvalidArgument), ErrAnalyticsFailed, ErrAnalyticsFailed.Error()},
 		} {
 			f := newFixture(t)
-			f.analytics.QueryFunc = func(context.Context, string, AnalyticsQuery) (AnalyticsResult, error) {
+			f.analytics.QueryFunc = func(context.Context, string, string, AnalyticsQuery) (AnalyticsResult, error) {
 				return AnalyticsResult{}, tc.err
 			}
 			_, err := f.svc.ReadProductAnalytics(ctx(), agent, AnalyticsQuery{Template: AnalyticsEventCounts})
@@ -1088,7 +1088,7 @@ func TestAnalyticsErrorsAndHiddenGroups(t *testing.T) {
 	})
 	t.Run("the re-cap keeps HiddenGroups", func(t *testing.T) {
 		f := newFixture(t)
-		f.analytics.QueryFunc = func(_ context.Context, _ string, q AnalyticsQuery) (AnalyticsResult, error) {
+		f.analytics.QueryFunc = func(_ context.Context, _, _ string, q AnalyticsQuery) (AnalyticsResult, error) {
 			return AnalyticsResult{Rows: make([]AnalyticsRow, 20), HiddenGroups: 4}, nil
 		}
 		res, err := f.svc.ReadProductAnalytics(ctx(), agent, AnalyticsQuery{Template: AnalyticsPropertyBreakdown, Events: []string{"signup"}, Property: "plan", Limit: 5})
@@ -1102,7 +1102,7 @@ func TestAnalyticsErrorsAndHiddenGroups(t *testing.T) {
 func TestAnalyticsEnvironmentScope(t *testing.T) {
 	f := newFixture(t)
 	var seen AnalyticsQuery
-	f.analytics.QueryFunc = func(_ context.Context, _ string, q AnalyticsQuery) (AnalyticsResult, error) {
+	f.analytics.QueryFunc = func(_ context.Context, _, _ string, q AnalyticsQuery) (AnalyticsResult, error) {
 		seen = q
 		return AnalyticsResult{EnvironmentIDs: []string{"env-1", "env-2"}}, nil
 	}
@@ -1169,7 +1169,7 @@ func TestAnalyticsPeriodWindow(t *testing.T) {
 	t.Run("the service hands Analytics the resolved periods", func(t *testing.T) {
 		f := newFixture(t)
 		var seen AnalyticsQuery
-		f.analytics.QueryFunc = func(_ context.Context, _ string, q AnalyticsQuery) (AnalyticsResult, error) {
+		f.analytics.QueryFunc = func(_ context.Context, _, _ string, q AnalyticsQuery) (AnalyticsResult, error) {
 			seen = q
 			return AnalyticsResult{Rows: make([]AnalyticsRow, q.Periods()), HiddenGroups: 2}, nil
 		}
