@@ -72,6 +72,8 @@ func (m *memItems) store() *gtm.MockStore {
 		// The sent email's follow-ups, dated in its send's transaction: none.
 		ListItemsFunc: func(context.Context, gtm.ItemFilter) ([]*store.GtmItem, error) { return nil, nil },
 		GetItemFunc:   func(_ context.Context, orgID, id string) (*store.GtmItem, error) { return m.get(orgID, id) },
+		// A post's GetItem reads its newest publication: none.
+		ListPublicationsFunc: func(context.Context, string, string, int) ([]*store.GtmPublication, error) { return nil, nil },
 		UpdateItemFunc: func(_ context.Context, row *store.GtmItem, expected int32) error {
 			m.mu.Lock()
 			defer m.mu.Unlock()

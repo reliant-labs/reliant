@@ -68,7 +68,14 @@ func (s *service) GetItem(ctx context.Context, actor Actor, in GetItemInput) (It
 	if err != nil {
 		return Item{}, s.notFound(ctx, err, "item", in.ID)
 	}
-	return itemFromRow(row), nil
+	out := itemFromRow(row)
+	// An email is sent, never published: only a post has publications.
+	if !out.Format.EmailType() {
+		if out.LatestPublication, err = s.latestPublication(ctx, actor.OrgID, row.ID); err != nil {
+			return Item{}, err
+		}
+	}
+	return out, nil
 }
 
 // CreateItem creates a DRAFT or REVIEW item, for a person and an agent

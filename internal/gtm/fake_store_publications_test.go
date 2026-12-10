@@ -31,6 +31,9 @@ func (f *fakeStore) HoldPublication(_ context.Context, row *store.GtmPublication
 	if ch, ok := f.r2().channels[row.ChannelID]; !ok || ch.OrgID != row.OrgID {
 		return &LinkError{Field: "channel_id"}
 	}
+	if row.ConnectionID == "" && row.Source != string(PublicationSourceCompose) {
+		return &ValidationError{Field: store.GtmPublicationConstraintConnectionIDCheck, Reason: "violates a constraint"}
+	}
 	for _, r := range f.publications() {
 		if r.OrgID == row.OrgID && r.ItemID == row.ItemID && r.ChannelID == row.ChannelID && livePublication(r) {
 			return ErrRevisionConflict
@@ -61,7 +64,7 @@ func (f *fakeStore) RecordPublished(_ context.Context, orgID, id, hash string, r
 	if !strings.HasPrefix(rec.PostURL, "https://") {
 		return &ValidationError{Field: store.GtmPublicationConstraintPostURLCheck, Reason: "violates a constraint"}
 	}
-	if rec.ExternalPostID == "" && rec.ResolvedBy == "" {
+	if rec.ExternalPostID == "" && rec.ResolvedBy == "" && r.Source != string(PublicationSourceCompose) {
 		return &ValidationError{Field: store.GtmPublicationConstraintPublishedHasRecord, Reason: "violates a constraint"}
 	}
 	at, url := rec.At, rec.PostURL

@@ -154,6 +154,7 @@ func channelOut(c gtmsvc.Channel) *pb.GtmChannel {
 		CreatedBy:            c.CreatedBy,
 		ChannelTypes:         c.ChannelTypes,
 		FromAddress:          c.FromAddress,
+		ComposeNetwork:       c.ComposeNetwork,
 	}
 }
 
@@ -374,6 +375,33 @@ func itemOut(i gtmsvc.Item) *pb.GtmItem {
 		FollowUpAfterDays:   i.FollowUpAfterDays,
 		InThread:            i.InThread,
 		PublishPrUrl:        i.PublishPRURL,
+		LatestPublication:   publicationOut(i.LatestPublication),
+	}
+}
+
+// publicationOut is nil for nil (an item with none, or a list's).
+func publicationOut(p *gtmsvc.Publication) *pb.GtmPublication {
+	if p == nil {
+		return nil
+	}
+	return &pb.GtmPublication{
+		Id:                   p.ID,
+		ItemId:               p.ItemID,
+		ChannelId:            p.ChannelID,
+		IntegrationKind:      p.IntegrationKind,
+		ExternalAccountLabel: p.ExternalAccountLabel,
+		ItemRevision:         p.ItemRevision,
+		ApprovalHash:         p.ApprovalHash,
+		Status:               enumOut[pb.GtmPublicationStatus](p.Status, pb.GtmPublicationStatus_value),
+		ExternalPostId:       p.ExternalPostID,
+		PostUrl:              p.PostURL,
+		ApprovedBy:           p.ApprovedBy,
+		ResolvedBy:           p.ResolvedBy,
+		Source:               enumOut[pb.GtmPublicationSource](p.Source, pb.GtmPublicationSource_value),
+		FailureCode:          p.FailureCode,
+		HeldAt:               timeOut(p.HeldAt),
+		PublishedAt:          optTimeOut(p.PublishedAt),
+		CreatedAt:            timeOut(p.CreatedAt),
 	}
 }
 

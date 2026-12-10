@@ -20,7 +20,7 @@ import (
 )
 
 // forge:section MockService
-// forge:hash=7afe2114ef034ec7b8873dbcb55fc51aba839febb7ebc7b7efd361f7664c0ce5
+// forge:hash=6f59811005374a304a4193eeaa2691a02055273bd9cbae9eaab82586dee63d41
 
 // MockService is a test mock for the Service interface.
 //
@@ -42,6 +42,7 @@ type MockService struct {
 	UpdateItemFunc                 func(context.Context, Actor, UpdateItemInput) (Item, error)
 	SendItemEmailFunc              func(context.Context, Actor, SendItemEmailInput) (Item, error)
 	ResolveInDoubtSendFunc         func(context.Context, Actor, ResolveInDoubtSendInput) (Item, error)
+	RecordItemPublicationFunc      func(context.Context, Actor, RecordItemPublicationInput) (Item, Publication, error)
 	EvaluateAutoSendFunc           func(context.Context, Actor, EvaluateAutoSendInput) (AutoSendDecision, error)
 	GetAutoSendGrantFunc           func(context.Context, Actor, EmailRun) (AutoSendGrant, error)
 	CheckSuppressionFunc           func(context.Context, Actor, string) error
@@ -231,6 +232,15 @@ func (m *MockService) ResolveInDoubtSend(ctx context.Context, actor Actor, in Re
 		return m.ResolveInDoubtSendFunc(ctx, actor, in)
 	}
 	return Item{}, contractkit.MockNotSet("MockService", "ResolveInDoubtSend")
+}
+
+// RecordItemPublication records the call and delegates to RecordItemPublicationFunc when set.
+func (m *MockService) RecordItemPublication(ctx context.Context, actor Actor, in RecordItemPublicationInput) (Item, Publication, error) {
+	m.Recorder.Record("RecordItemPublication", ctx, actor, in)
+	if m.RecordItemPublicationFunc != nil {
+		return m.RecordItemPublicationFunc(ctx, actor, in)
+	}
+	return Item{}, Publication{}, contractkit.MockNotSet("MockService", "RecordItemPublication")
 }
 
 // EvaluateAutoSend records the call and delegates to EvaluateAutoSendFunc when set.
@@ -1278,6 +1288,28 @@ func (m *MockService) ResolveInDoubtSendCalls() []MockServiceResolveInDoubtSendC
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.Actor, _ = c.Args[1].(Actor)
 		r.In, _ = c.Args[2].(ResolveInDoubtSendInput)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServiceRecordItemPublicationCall is one recorded call of MockService.RecordItemPublication, one
+// field per parameter.
+type MockServiceRecordItemPublicationCall struct {
+	Ctx   context.Context
+	Actor Actor
+	In    RecordItemPublicationInput
+}
+
+// RecordItemPublicationCalls returns every recorded RecordItemPublication call, oldest first, with
+// its arguments typed. It reads the same log as Calls("RecordItemPublication").
+func (m *MockService) RecordItemPublicationCalls() []MockServiceRecordItemPublicationCall {
+	var out []MockServiceRecordItemPublicationCall
+	for _, c := range m.Recorder.Calls("RecordItemPublication") {
+		var r MockServiceRecordItemPublicationCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Actor, _ = c.Args[1].(Actor)
+		r.In, _ = c.Args[2].(RecordItemPublicationInput)
 		out = append(out, r)
 	}
 	return out
