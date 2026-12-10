@@ -339,12 +339,12 @@ export function isReviewRequired(err: unknown): boolean {
 }
 
 /**
- * Whether a preview was refused because the workflow runs another's private
- * workflow (`workflow_not_readable`). Its message says what to do and is
- * shown as the server wrote it.
+ * Whether a preview was refused because the workflow runs a private workflow
+ * of its owner (`connection_grant_workflow_not_readable`). Its message says
+ * what to do and is shown as the server wrote it.
  */
 export function isWorkflowNotReadable(err: unknown): boolean {
-  return hasErrorReason(err, "workflow_not_readable");
+  return hasErrorReason(err, "connection_grant_workflow_not_readable");
 }
 
 // ── Proto mapping ───────────────────────────────────────────────────────────
@@ -450,12 +450,8 @@ export function previewFromProto(proto: PreviewWorkflowDigestResponse): DigestPr
     definitions: definitionsOf(proto, references),
     unavailableReason: proto.digestUnavailableReason,
     displayName: proto.displayName,
-    presets: proto.presets.map((p) => ({
-      name: p.name,
-      contentHash: p.contentHash,
-      // A newer server sends each preset's definition too.
-      yaml: typeof (p as { yaml?: unknown }).yaml === "string" ? (p as unknown as { yaml: string }).yaml : "",
-    })),
+    // A preset's yaml is empty when the caller may not read the project: its name and hash still say what is covered.
+    presets: proto.presets.map((p) => ({ name: p.name, contentHash: p.contentHash, yaml: p.yaml })),
     presetsCovered: proto.presetsCovered,
   };
 }
@@ -498,7 +494,7 @@ export const UNAVAILABLE_MESSAGES: Readonly<Record<string, string>> = {
   builtin_refs_user_workflow: "a builtin workflow it runs runs one of yours",
   presets_unreadable: "the project's presets could not be read",
   shadowed: "another workflow of the same name takes its place when it runs",
-  workflow_not_readable: "it runs a private workflow of its owner; share it, or run the workflow so it files an access request",
+  // The server refuses such a preview (connection_grant_workflow_not_readable); its message is shown as written.
 };
 
 export function unavailableMessage(reason: string): string {

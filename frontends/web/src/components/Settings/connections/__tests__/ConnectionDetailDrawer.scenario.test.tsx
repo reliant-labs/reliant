@@ -294,6 +294,10 @@ describe("connection detail drawer: an admin", () => {
     const presets = within(review).getByTestId("digest-presets");
     expect(presets).toHaveTextContent("upsert-careful");
     expect(presets).toHaveTextContent("sha256:5a1e09…");
+    // Each preset's definition, read-only and collapsed until opened.
+    const careful = within(presets).getByTestId("digest-preset-upsert-careful");
+    await userEvent.click(within(careful).getByText("upsert-careful"));
+    expect(within(careful).getByLabelText("Definition of preset upsert-careful")).toHaveTextContent("dry_run: true");
   });
 
   it("previews an account workflow in the active project, and says why there is no digest without one", async () => {

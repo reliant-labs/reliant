@@ -257,10 +257,14 @@ const CHILDREN: Readonly<Record<string, { workflowRef: string; source: string; p
 };
 
 /** The project presets a version covers, when it chooses one at run time. */
-const PRESETS: Readonly<Record<string, { name: string; contentHash: string }[]>> = {
+const PRESETS: Readonly<Record<string, { name: string; contentHash: string; yaml: string }[]>> = {
   "shop-wfd-lead-enrich": [
-    { name: "upsert-careful", contentHash: `sha256:${hex("5a1e09c7d2b4f6a8")}` },
-    { name: "upsert-fast", contentHash: `sha256:${hex("e4c2a08b19d7f3c5")}` },
+    {
+      name: "upsert-careful",
+      contentHash: `sha256:${hex("5a1e09c7d2b4f6a8")}`,
+      yaml: "name: upsert-careful\ntags: [attio-upsert]\nparams:\n  dry_run: true\n  batch_size: 10\n",
+    },
+    { name: "upsert-fast", contentHash: `sha256:${hex("e4c2a08b19d7f3c5")}`, yaml: "name: upsert-fast\ntags: [attio-upsert]\nparams:\n  batch_size: 200\n" },
   ],
 };
 

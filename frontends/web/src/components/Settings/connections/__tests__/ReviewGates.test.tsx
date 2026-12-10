@@ -243,7 +243,7 @@ describe("the reviewed digest", () => {
 
   it("shows a private workflow's refusal as the server wrote it", async () => {
     const message = "it runs a private workflow of its owner; share it, or run the workflow so it files an access request";
-    mocks.preview.mockRejectedValue(new ConnectError(message, Code.FailedPrecondition, { "x-forge-error-reason": "workflow_not_readable" }));
+    mocks.preview.mockRejectedValue(new ConnectError(message, Code.FailedPrecondition, { "x-forge-error-reason": "connection_grant_workflow_not_readable" }));
     const dialog = await approveDialog(request());
     expect(await within(dialog).findByTestId("digest-error")).toHaveTextContent(new RegExp(`^${message}$`));
   });
