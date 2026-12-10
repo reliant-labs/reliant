@@ -74,7 +74,13 @@ export type GrantWorkflowSource = "account" | "project";
  * project's workflow file by project and path (relative to the project root).
  */
 export type WorkflowTarget =
-  | { source: "account"; workflowId: string }
+  /**
+   * An account workflow. `projectId` is a hint, not part of its identity: the
+   * project whose catalog the workflows it runs resolve against, as a run in
+   * that project would. Without one, a workflow that runs others has no
+   * digest (`unfrozen_catalog`).
+   */
+  | { source: "account"; workflowId: string; projectId?: string }
   | { source: "project"; projectId: string; path: string };
 
 /** One workflow at one version, as a grant, request or event names it. */
@@ -151,6 +157,20 @@ export interface ConnectionReference {
   urlHosts: string[];
   /** 1-based line in its workflow's definition (WorkflowDefinition.yaml); 0 when unknown. */
   line: number;
+  /**
+   * The step takes its connection from an expression that does not resolve
+   * to this connection from the workflow's defaults: it MAY use it at run
+   * time. Read it; the absence of a literal match proves nothing.
+   */
+  mayName: boolean;
+}
+
+/** One project preset the digest covers: an edit to it changes the digest. */
+export interface PresetDigest {
+  name: string;
+  contentHash: string;
+  /** Its definition, when the server sends it; "". */
+  yaml: string;
 }
 
 /** One workflow's definition in a preview: the root, or a workflow it runs. */
@@ -181,9 +201,13 @@ export interface DigestPreview {
    * definition fills one entry per workflow here.
    */
   definitions: WorkflowDefinition[];
-  /** "dynamic_ref" when the workflow runs sub-workflows chosen at run time. */
+  /** Why it has no digest ("dynamic_ref", "unfrozen_catalog", …; see unavailableMessage); "". */
   unavailableReason: string;
   displayName: string;
+  /** The project presets the digest covers, when the closure chooses one at run time. */
+  presets: PresetDigest[];
+  /** Whether the digest includes the project's presets. */
+  presetsCovered: boolean;
 }
 
 /** The connection fields only its detail read carries until the list does. */
@@ -309,6 +333,20 @@ export function isReviewedDigestChanged(err: unknown): boolean {
   return hasErrorReason(err, ["connection_grant_digest_changed", "connection_grant_reviewed_digest_mismatch"]);
 }
 
+/** Whether an approval or grant was refused for naming no reviewed digest (`connection_grant_review_required`): it needs the review. */
+export function isReviewRequired(err: unknown): boolean {
+  return hasErrorReason(err, "connection_grant_review_required");
+}
+
+/**
+ * Whether a preview was refused because the workflow runs another's private
+ * workflow (`workflow_not_readable`). Its message says what to do and is
+ * shown as the server wrote it.
+ */
+export function isWorkflowNotReadable(err: unknown): boolean {
+  return hasErrorReason(err, "workflow_not_readable");
+}
+
 // ── Proto mapping ───────────────────────────────────────────────────────────
 
 const isoOf = (ts: Timestamp | undefined): string => (ts ? timestampDate(ts).toISOString() : "");
@@ -398,36 +436,79 @@ export function logEventFromProto(proto: ProtoConnectionEvent): ConnectionUseEve
 }
 
 export function previewFromProto(proto: PreviewWorkflowDigestResponse): DigestPreview {
-  const references = proto.references.map((r) => ({
+  const references: ConnectionReference[] = proto.references.map((r) => ({
     workflowRef: r.workflowRef,
     nodeId: r.nodeId,
     nodeKind: r.nodeKind,
     urlHosts: [...r.urlHosts],
     line: r.line,
+    mayName: r.mayName,
   }));
-  // The root's definition, with the references whose lines are in it: a
-  // sub-workflow's step carries line 0, its definition not being sent.
-  const root: WorkflowDefinition = {
-    workflowRef: "",
-    label: proto.displayName,
-    source: "",
-    path: "",
-    yaml: proto.yaml,
-    references: references.filter((r) => r.line > 0),
-  };
   return {
     digest: proto.definitionDigest,
     references,
-    definitions: [root],
+    definitions: definitionsOf(proto, references),
     unavailableReason: proto.digestUnavailableReason,
     displayName: proto.displayName,
+    presets: proto.presets.map((p) => ({
+      name: p.name,
+      contentHash: p.contentHash,
+      // A newer server sends each preset's definition too.
+      yaml: typeof (p as { yaml?: unknown }).yaml === "string" ? (p as unknown as { yaml: string }).yaml : "",
+    })),
+    presetsCovered: proto.presetsCovered,
   };
+}
+
+/**
+ * The definitions to show, one per workflow, each with the references whose
+ * lines are in it (keyed by workflow_ref). The root comes first: the
+ * definition whose yaml is the response's own, else the first one. A
+ * reference with no ref is the root's. An older server sends no definitions:
+ * then the root alone, from the response's yaml, with the references that
+ * have a line.
+ */
+function definitionsOf(proto: PreviewWorkflowDigestResponse, references: readonly ConnectionReference[]): WorkflowDefinition[] {
+  if (proto.definitions.length === 0) {
+    return [{ workflowRef: "", label: proto.displayName, source: "", path: "", yaml: proto.yaml, references: references.filter((r) => r.line > 0) }];
+  }
+  const rootIndex = Math.max(0, proto.definitions.findIndex((d) => d.yaml === proto.yaml));
+  const ordered = [proto.definitions[rootIndex], ...proto.definitions.filter((_, i) => i !== rootIndex)];
+  const rootRef = ordered[0].workflowRef;
+  return ordered.map((d, i) => ({
+    workflowRef: d.workflowRef,
+    label: i === 0 ? proto.displayName || d.path || d.workflowRef : d.path || d.workflowRef,
+    source: d.source,
+    path: d.path,
+    yaml: d.yaml,
+    references: references.filter((r) => r.line > 0 && (r.workflowRef || rootRef) === d.workflowRef),
+  }));
+}
+
+/**
+ * Why a workflow has no digest, in words: the server's own wording for each
+ * reason (its refusal of a grant says the same), so the dialog and a refused
+ * grant agree.
+ */
+export const UNAVAILABLE_MESSAGES: Readonly<Record<string, string>> = {
+  dynamic_ref: "it runs workflows chosen at run time, so what it can run is not known",
+  unresolvable_ref: "a workflow it runs cannot be found or does not parse",
+  closure_too_large: "it runs too many workflows, or nests them too deep, to review",
+  unfrozen_catalog: "the workflows it runs are only fixed for a run inside a project: preview or request it with the project it runs in",
+  builtin_refs_user_workflow: "a builtin workflow it runs runs one of yours",
+  presets_unreadable: "the project's presets could not be read",
+  shadowed: "another workflow of the same name takes its place when it runs",
+  workflow_not_readable: "it runs a private workflow of its owner; share it, or run the workflow so it files an access request",
+};
+
+export function unavailableMessage(reason: string): string {
+  return `This workflow cannot be granted a connection: ${UNAVAILABLE_MESSAGES[reason] ?? "its definition cannot be digested"}.`;
 }
 
 /** The request's workflow, as the RPCs name one: the server ignores a digest sent in it. */
 export function workflowPrincipalOf(target: WorkflowTarget) {
   return target.source === "account"
-    ? { source: ProtoWorkflowSource.ACCOUNT, workflowId: target.workflowId }
+    ? { source: ProtoWorkflowSource.ACCOUNT, workflowId: target.workflowId, ...(target.projectId ? { projectId: target.projectId } : {}) }
     : { source: ProtoWorkflowSource.PROJECT, projectId: target.projectId, path: target.path };
 }
 
@@ -612,14 +693,19 @@ export function useConnectionUseLog(connection: ConnectionRef, filters: UseLogFi
  * The digest a grant of `target` would bind to now, with its YAML and the
  * steps that name the connection: what the admin reviews before granting or
  * approving. Not cached for long: the point is that it is current.
+ *
+ * `requestId` reviews an access request: the server previews the workflow as
+ * the request's run had it (its project, machine and precedence), so the
+ * digest is the one approving the request recomputes.
  */
-export function useWorkflowDigestPreview(connection: ConnectionRef, target: WorkflowTarget | null) {
+export function useWorkflowDigestPreview(connection: ConnectionRef, target: WorkflowTarget | null, requestId?: string) {
   return useQuery(
     connectionServiceQueries.previewWorkflowDigest(
       {
         connectionId: connection.id,
         ownerOrgId: ownerOrgIdOf(connection),
         workflow: target ? workflowPrincipalOf(target) : undefined,
+        ...(requestId ? { requestId } : {}),
       },
       // Never refetched behind the admin's back: a digest that changes while they review is a re-review (useReviewedDigest).
       { enabled: !!target, staleTime: 0, gcTime: 30_000, refetchOnWindowFocus: false, select: previewFromProto },
@@ -638,11 +724,7 @@ export interface AccountWorkflowChoice {
 /** A project workflow an admin may grant: its file in the project. */
 export interface ProjectWorkflowChoice {
   name: string;
-  /**
-   * The file, relative to the project root. ListWorkflows does not say it, so
-   * it is the conventional place for the workflow's filename; the dialog lets
-   * the admin correct it, and the preview shows the file the server found.
-   */
+  /** The file, relative to the project root, as ListWorkflows reports it. */
   path: string;
 }
 
@@ -706,10 +788,15 @@ export function useProjectWorkflowChoices(projectId: string | undefined, enabled
   return { choices, isLoading: query.isLoading };
 }
 
+/**
+ * A project's workflow files, by the path ListWorkflows reports: the path a
+ * grant names the workflow by. A workflow listed without one (a server from
+ * before paths) cannot be named, so it is not offered.
+ */
 export function projectChoicesOf(response: ListWorkflowsResponse | undefined): ProjectWorkflowChoice[] {
   return (response?.workflows ?? [])
-    .filter((w) => w.source === "project")
-    .map((w) => ({ name: w.title || w.name, path: `.reliant/workflows/${w.filename || w.name}.yaml` }))
+    .filter((w) => w.source === "project" && !!w.path)
+    .map((w) => ({ name: w.title || w.name, path: w.path! }))
     .sort((a, b) => a.name.localeCompare(b.name));
 }
 
@@ -726,23 +813,24 @@ export function useRevokeConnectionGrant() {
 }
 
 /**
- * A DecideConnectionGrantRequest request. `reviewedDigest` is the digest the
- * admin reviewed before approving: the server is to refuse an approval whose
- * workflow no longer has it (`connection_grant_reviewed_digest_mismatch`).
- * The request does not carry it yet; it joins here, and only here, once the
- * rpc takes it.
+ * A DecideConnectionGrantRequest request. An approval names the digest the
+ * admin reviewed (PreviewWorkflowDigest with this request's id): the server
+ * refuses one without it (`connection_grant_review_required`) and one that is
+ * not both the request's digest and the workflow's current one
+ * (`connection_grant_reviewed_digest_mismatch`). A denial needs none.
  */
 export function decideRequestOf({
   requestId,
   approve,
   connection,
+  reviewedDigest,
 }: {
   requestId: string;
   approve: boolean;
   connection: ConnectionRef;
   reviewedDigest?: string;
 }) {
-  return { id: requestId, approve, ownerOrgId: ownerOrgIdOf(connection) };
+  return { id: requestId, approve, ownerOrgId: ownerOrgIdOf(connection), ...(approve && reviewedDigest ? { reviewedDigest } : {}) };
 }
 
 /** Approve or deny an access request. Approving is refused when the workflow changed since (isStaleGrantRequest). */

@@ -19,8 +19,19 @@
  *
  * Its writes (grant, revoke, the agent-chat switch, decide) are answered in
  * memory, so a harness can walk the flows; each overlay starts fresh when it
- * is built. A grant is refused (`connection_grant_digest_changed`) when its
- * reviewed digest is not the workflow's current one; `connectionAccessWorld`
+ * is built. A grant or an approval names the digest the admin reviewed: one
+ * that names none is refused (`connection_grant_review_required`), a grant
+ * whose digest is not the workflow's current one is refused
+ * (`connection_grant_digest_changed`), and an approval whose digest is not the
+ * request's (`connection_grant_reviewed_digest_mismatch`).
+ *
+ * Maya's "Enrich new leads" runs a project workflow (attio-upsert) whose
+ * upsert step takes its connection from an input (`may_name`), and chooses a
+ * preset at run time, so its preview carries two definitions and the presets
+ * it covers. Previewed as an account workflow with no project, it has no
+ * digest (`unfrozen_catalog`), as the server answers. The Inbox lists the two
+ * pending requests to an admin (not to a member), and the stripe-webhooks
+ * chat carries the card for maya's request. `connectionAccessWorld`
  * hands a test `edit` to change a workflow in the middle of a review. Hosts and
  * methods only, as the real log: no path or query.
  */
@@ -42,13 +53,20 @@ import {
   type WorkflowPrincipalSchema,
 } from "@/gen/reliant/v1/connection_pb";
 import { SharingService } from "@/gen/reliant/v1/sharing_pb";
+import { ApprovalService, ApprovalStatus, ApprovalType, ConnectionGrantCardStatus, type ListApprovalsByChatResponse } from "@/gen/reliant/v1/approval_pb";
+import { InboxCategory, InboxItemKind, InboxService, type ListInboxResponse } from "@/gen/reliant/v1/inbox_pb";
 import { WorkflowDraftStatus, WorkflowService } from "@/gen/reliant/v1/workflow_pb";
 
 import { defineFixturePack, type FixturePack } from "../../transport";
 import { connectionHandlers } from "../handlers/reliant/connections";
+import { chatHandlers } from "../handlers/reliant/chats";
+import { inboxHandlers } from "../handlers/reliant/inbox";
 import { serve } from "../handlers/serve";
 import { DAY, DEMO_ORG, demoNow, HOUR, MINUTE } from "../shopStory";
-import { APP_USER, isoAgo, PROJECT_IDS } from "../workspace";
+import { APP_USER, CHAT_IDS, isoAgo, PROJECT_IDS } from "../workspace";
+
+/** The chat whose run maya's request came from: it carries the request's card. */
+export const GRANT_CARD_CHAT = CHAT_IDS.stripeWebhooks;
 
 export const ATTIO_CONNECTION_ID = "shop-conn-attio";
 const ATTIO_HOST = "api.attio.com";
@@ -59,6 +77,8 @@ export type ConnectionAccessVariant = "full" | "empty" | "member";
 /** A reason the server stamps (x-forge-error-reason), as hooks/connection-access-queries.ts reads it. */
 const STALE_REASON = "connection_grant_request_stale";
 const DIGEST_CHANGED_REASON = "connection_grant_digest_changed";
+const REVIEW_REQUIRED_REASON = "connection_grant_review_required";
+const MISMATCH_REASON = "connection_grant_reviewed_digest_mismatch";
 
 const hex = (seed: string) => seed.padEnd(64, "0").slice(0, 64);
 const DIGESTS = {
@@ -185,6 +205,14 @@ nodes:
       url: https://app.attio.com/api/v1/notes
       method: POST
 
+  - id: upsert
+    type: workflow
+    ref: project://attio-upsert
+    presets:
+      default: "{{ inputs.upsert_preset }}"
+    args:
+      crm_connection: attio
+
   - id: notify
     type: action
     uses: slack/post_message@1
@@ -192,6 +220,49 @@ nodes:
       channel: "#leads"
       text: "{{ nodes.research.output }}"
 `;
+
+/** The project workflow Enrich new leads runs: its upsert step takes its connection from an input. */
+const ATTIO_UPSERT_YAML = `name: attio-upsert
+title: Upsert a company in Attio
+description: Create or update the company record, then add it to the leads list.
+
+inputs:
+  crm_connection:
+    type: string
+    default: ''
+
+entry: [upsert_company]
+
+nodes:
+  - id: upsert_company
+    type: action
+    uses: http/request@1
+    with:
+      connection: "{{ inputs.crm_connection }}"
+      url: https://api.attio.com/v2/objects/companies/records
+      method: PUT
+
+  - id: add_to_list
+    type: action
+    uses: http/request@1
+    with:
+      connection: attio
+      url: https://api.attio.com/v2/lists/leads/entries
+      method: POST
+`;
+
+/** The definitions each version runs (beyond itself), as the server lists them: project workflows by path. */
+const CHILDREN: Readonly<Record<string, { workflowRef: string; source: string; path: string; yaml: string }[]>> = {
+  "shop-wfd-lead-enrich": [{ workflowRef: "project://attio-upsert", source: "project", path: ".reliant/workflows/attio-upsert.yaml", yaml: ATTIO_UPSERT_YAML }],
+};
+
+/** The project presets a version covers, when it chooses one at run time. */
+const PRESETS: Readonly<Record<string, { name: string; contentHash: string }[]>> = {
+  "shop-wfd-lead-enrich": [
+    { name: "upsert-careful", contentHash: `sha256:${hex("5a1e09c7d2b4f6a8")}` },
+    { name: "upsert-fast", contentHash: `sha256:${hex("e4c2a08b19d7f3c5")}` },
+  ],
+};
 
 const CRM_PROJECT_YAML = CRM_SYNC_YAML.replace("title: CRM sync to Attio", "title: CRM sync (project copy)").replace(
   "description: Copy each new paying customer into Attio as a company and a person.",
@@ -237,10 +308,17 @@ function versionOf(w: Principal | undefined): Version | undefined {
   );
 }
 
-/** The steps of `yaml` that name the connection, each at its `- id:` line, with the hosts its URLs name. */
-function referencesOf(v: Version) {
-  const lines = v.yaml.split("\n");
-  const out: { workflowRef: string; nodeId: string; nodeKind: string; urlHosts: string[]; line: number }[] = [];
+/** A version's own ref, as a sub-workflow's references name its definition. */
+const rootRefOf = (v: Version) => (v.source === WorkflowSource.PROJECT ? `project://${/^name: (\S+)/m.exec(v.yaml)?.[1] ?? ""}` : (/^name: (\S+)/m.exec(v.yaml)?.[1] ?? ""));
+
+/**
+ * The steps of `yaml` that name the connection, each at its `- id:` line in
+ * that definition, with the hosts its URLs name. A step whose connection is
+ * an expression may name it at run time (`mayName`), as the server reports.
+ */
+function referencesOf(yaml: string, workflowRef: string) {
+  const lines = yaml.split("\n");
+  const out: { workflowRef: string; nodeId: string; nodeKind: string; urlHosts: string[]; line: number; mayName: boolean }[] = [];
   lines.forEach((line, i) => {
     const id = /^ {2}- id: (\S+)/.exec(line)?.[1];
     if (!id) return;
@@ -253,7 +331,8 @@ function referencesOf(v: Version) {
     const kind = llm ? "call_llm" : (/uses: (\S+)/.exec(text)?.[1] ?? "action");
     // The model picks an LLM step's URLs at run time: it names no host, as the server reports it.
     const hosts = llm ? [] : [...new Set([...text.matchAll(/https:\/\/([a-z0-9.-]+)/g)].map((m) => m[1]))];
-    out.push({ workflowRef: "", nodeId: id, nodeKind: kind, urlHosts: hosts, line: i + 1 });
+    const mayName = /connection: "\{\{/.test(text);
+    out.push({ workflowRef, nodeId: id, nodeKind: kind, urlHosts: hosts, line: i + 1, mayName });
   });
   return out;
 }
@@ -307,13 +386,17 @@ const listedWorkflows = () => {
   const item = (name: string, title: string, source: "user" | "project", draftId?: string) => ({
     name, filename: name, title, description: "", stepCount: 3, source, nodes: [], edges: [], inputs: {}, outputs: {}, isHidden: false,
     hasPresetGroups: false, needsMachine: [], automationOnly: false, status: WorkflowDraftStatus.COMPLETE, validationErrors: [], triggers: [],
-    permissions: [], updatedAt: isoAgo(3 * HOUR), ...(draftId ? { draftId, orgId: DEMO_ORG } : {}),
+    permissions: [], updatedAt: isoAgo(3 * HOUR),
+    ...(draftId ? { draftId, orgId: DEMO_ORG } : {}),
+    // A project workflow's file, as the server reports it: the path a grant names it by.
+    ...(source === "project" ? { path: `.reliant/workflows/${name}.yaml` } : {}),
   });
   return [
     item("crm-sync", "CRM sync to Attio", "user", "shop-wfd-crm-sync"),
     item("nightly-ci-triage", "Nightly CI triage", "user", "shop-wfd-nightly"),
     item("weekly-pipeline-report", "Weekly pipeline report", "project"),
     item("crm-sync", "CRM sync (project copy)", "project"),
+    item("attio-upsert", "Upsert a company in Attio", "project"),
   ];
 };
 
@@ -357,6 +440,24 @@ export function connectionAccessWorld(variant: ConnectionAccessVariant): { pack:
   const notFound = () => new ConnectError("connection not found", Code.NotFound);
   const isAttio = (id: string) => id === ATTIO_CONNECTION_ID;
   const baseList = connectionHandlers()[`${ConnectionService.typeName}/ListConnections`]!;
+  const baseInbox = inboxHandlers()[`${InboxService.typeName}/ListInbox`]!;
+  const baseApprovals = chatHandlers()[`${ApprovalService.typeName}/ListApprovalsByChat`]!;
+  const grantWorkflow = (v: Version) => ({
+    source: v.source === WorkflowSource.ACCOUNT ? "account" : "project",
+    workflowId: v.workflowId ?? "", projectId: v.projectId ?? "", path: v.path ?? "", definitionDigest: v.digest, displayName: v.name,
+  });
+  // The Inbox lists each pending request to the connection's admins (never to a member), newest last.
+  const grantInboxItems = () =>
+    variant === "member"
+      ? []
+      : requests.map((r) => ({
+          kind: InboxItemKind.CONNECTION_GRANT_REQUEST, category: InboxCategory.NEEDS_YOU, itemId: `connection_grant_request:${r.id}`,
+          waitingSince: new Date(r.createdAt).toISOString(),
+          payload: {
+            case: "connectionGrantRequest" as const,
+            value: { requestId: r.id, connectionId: ATTIO_CONNECTION_ID, connectionName: "Attio", orgId: DEMO_ORG, workflow: grantWorkflow(r.version), requestedBy: r.requestedBy },
+          },
+        }));
 
   const listEvents = (req: ListConnectionEventsRequest) => {
     let rows = events;
@@ -424,14 +525,36 @@ export function connectionAccessWorld(variant: ConnectionAccessVariant): { pack:
           return listEvents(req);
         },
         previewWorkflowDigest: (req) => {
-          const v = versionOf(req.workflow);
+          // A request's review previews the workflow as its run had it; a request decided meanwhile is gone.
+          const asked = req.requestId ? requests.find((r) => r.id === req.requestId) : undefined;
+          if (req.requestId && !asked) throw new ConnectError("access request not found", Code.NotFound);
+          const v = asked?.version ?? versionOf(req.workflow);
           if (!v) throw new ConnectError("no workflow at that path in this project", Code.NotFound);
-          return { definitionDigest: digestOf(v), yaml: yamlOf(v), references: referencesOf(v), digestUnavailableReason: "", displayName: v.name };
+          const children = CHILDREN[v.workflowId ?? ""] ?? [];
+          const root = { workflowRef: rootRefOf(v), source: v.source === WorkflowSource.ACCOUNT ? "user" : "project", path: v.path ?? "", yaml: yamlOf(v) };
+          const definitions = [root, ...children];
+          const presets = PRESETS[v.workflowId ?? ""] ?? [];
+          const base = {
+            yaml: root.yaml,
+            references: definitions.flatMap((d) => referencesOf(d.yaml, d.workflowRef)),
+            displayName: v.name,
+            definitions,
+            presets,
+            presetsCovered: presets.length > 0,
+          };
+          // An account workflow that runs others has a digest only inside a project (its run's, or the hint).
+          if (!asked && v.source === WorkflowSource.ACCOUNT && children.length > 0 && !req.workflow?.projectId) {
+            return { ...base, definitionDigest: "", digestUnavailableReason: "unfrozen_catalog" };
+          }
+          return { ...base, definitionDigest: digestOf(v), digestUnavailableReason: "" };
         },
         grantConnection: (req) => {
           const v = versionOf(req.workflow);
           if (!v) throw new ConnectError("no such workflow", Code.NotFound);
-          if (req.reviewedDigest && req.reviewedDigest !== digestOf(v)) {
+          if (!req.reviewedDigest) {
+            throw new ConnectError("a grant names the digest that was reviewed", Code.FailedPrecondition, { "x-forge-error-reason": REVIEW_REQUIRED_REASON });
+          }
+          if (req.reviewedDigest !== digestOf(v)) {
             throw new ConnectError("the workflow changed since it was reviewed", Code.FailedPrecondition, { "x-forge-error-reason": DIGEST_CHANGED_REASON });
           }
           grants = grants.filter((g) => !(g.principal.case === "workflow" && versionOf(g.principal.value) === v));
@@ -454,12 +577,46 @@ export function connectionAccessWorld(variant: ConnectionAccessVariant): { pack:
         decideConnectionGrantRequest: (req) => {
           const request = requests.find((r) => r.id === req.id);
           if (!request) throw new ConnectError("no pending request", Code.NotFound);
+          if (req.approve && !req.reviewedDigest) {
+            throw new ConnectError("review the workflow before approving it", Code.FailedPrecondition, { "x-forge-error-reason": REVIEW_REQUIRED_REASON });
+          }
+          if (req.approve && req.reviewedDigest !== request.version.digest) {
+            throw new ConnectError("the version reviewed is not the one requested", Code.FailedPrecondition, { "x-forge-error-reason": MISMATCH_REASON });
+          }
           requests = requests.filter((r) => r.id !== req.id);
           if (!req.approve) return { request: requestMessage(request, ConnectionGrantRequestStatus.DENIED) };
           if (request.stale) throw decideRefusal();
           const grant: Grant = { id: `shop-grant-new-${nextGrant++}`, principal: { case: "workflow", value: principalOf(request.version) }, grantedBy: APP_USER.id, createdAt: demoNow(), requestId: request.id };
           grants = [...grants, grant];
           return { request: requestMessage(request, ConnectionGrantRequestStatus.APPROVED), grant: grantMessage(grant) };
+        },
+      }),
+      ...serve(InboxService, {
+        listInbox: async (req) => {
+          const base = (await baseInbox(req)) as ListInboxResponse;
+          // Requests name no project: a project-scoped read does not list them, nor a categories read that leaves out NEEDS_YOU.
+          if (req.projectId || (req.categories.length > 0 && !req.categories.includes(InboxCategory.NEEDS_YOU))) return base;
+          const added = grantInboxItems();
+          const limit = req.limit ?? 100;
+          const { $typeName: _type, $unknown: _unknown, items, ...counts } = base;
+          return { ...counts, items: [...added, ...items].slice(0, limit), hasInformational: counts.hasInformational || added.length > 0 };
+        },
+      }),
+      ...serve(ApprovalService, {
+        listApprovalsByChat: async (req) => {
+          const base = (await baseApprovals(req)) as ListApprovalsByChatResponse;
+          const enrich = requests.find((r) => r.id === "shop-req-enrich");
+          if (req.chatId !== GRANT_CARD_CHAT || !enrich) return base;
+          const card = {
+            id: "shop-appr-grant-enrich", chatId: GRANT_CARD_CHAT, approvalType: ApprovalType.TOOL_CALL, entityId: "connection_grant_request:shop-req-enrich",
+            status: ApprovalStatus.PENDING, title: "Waiting for an org admin to grant Attio to Enrich new leads.", createdAt: new Date(enrich.createdAt).toISOString(),
+            connectionGrant: {
+              requestId: enrich.id, connectionId: ATTIO_CONNECTION_ID, connectionName: "Attio", orgId: DEMO_ORG, ownerUserId: "",
+              workflow: grantWorkflow(enrich.version), requestedBy: enrich.requestedBy, runId: enrich.runId,
+              requestedAt: new Date(enrich.createdAt).toISOString(), status: ConnectionGrantCardStatus.PENDING,
+            },
+          };
+          return { approvals: [...base.approvals, card], total: base.total + 1 };
         },
       }),
       ...serve(WorkflowService, {

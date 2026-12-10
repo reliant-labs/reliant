@@ -29,7 +29,7 @@ import { ATTIO_CONNECTION_ID, connectionAccessWorld } from "@/fixtures/shop/over
 import { demoNow, resetDemoNowForTests } from "@/fixtures/shop/shopStory";
 import { APP_USER } from "@/fixtures/shop/workspace";
 
-const mocks = vi.hoisted(() => ({ role: "admin" as string, apiKey: false }));
+const mocks = vi.hoisted(() => ({ role: "admin" as string, apiKey: false, projectId: "shop-proj-shop" as string | null }));
 
 vi.mock("@/hooks/useOrgs", async (importOriginal) => {
   const org = (): MyOrg => ({ id: "org-acme", name: "Acme", slug: "acme", role: mocks.role, isOwner: false, isDefault: true });
@@ -45,7 +45,9 @@ vi.mock("@/lib/auth/use-auth", () => ({ useAuthIdentity: () => ({ id: "00000000-
 vi.mock("@/hooks/project-queries", () => ({
   useProjects: () => ({ projects: [{ id: "shop-proj-shop", name: "shop" }], isLoading: false, error: null, refetch: () => {} }),
 }));
-vi.mock("@/store/projectStore", () => ({ useProjectStore: (select: (s: unknown) => unknown) => select({ currentProject: { id: "shop-proj-shop" } }) }));
+vi.mock("@/store/projectStore", () => ({
+  useProjectStore: (select: (s: unknown) => unknown) => select({ currentProject: mocks.projectId ? { id: mocks.projectId } : null }),
+}));
 vi.mock("@/components/runs/useOpenRun", () => ({ useOpenRun: () => vi.fn() }));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
@@ -110,6 +112,7 @@ beforeEach(() => {
   resetDemoNowForTests(FIXED_NOW);
   mocks.role = "admin";
   mocks.apiKey = false;
+  mocks.projectId = "shop-proj-shop";
 });
 afterEach(() => {
   restore();
@@ -228,7 +231,8 @@ describe("connection detail drawer: an admin", () => {
     const file = within(dialog).getByLabelText("Workflow file");
     await waitFor(() => expect(within(file).getByRole("option", { name: "CRM sync (project copy)" })).toBeInTheDocument());
     await userEvent.selectOptions(file, ".reliant/workflows/crm-sync.yaml");
-    expect(within(dialog).getByLabelText("Path in the project")).toHaveValue(".reliant/workflows/crm-sync.yaml");
+    // The file ListWorkflows reports for it, not a guess.
+    expect(within(dialog).getByTestId("grant-path")).toHaveTextContent(".reliant/workflows/crm-sync.yaml");
     await userEvent.click(within(dialog).getByRole("button", { name: "Review" }));
     expect(await within(dialog).findByTestId("digest-ref-upsert_company")).toHaveTextContent("api.attio.com");
   });
@@ -263,6 +267,48 @@ describe("connection detail drawer: an admin", () => {
     expect(await within(dialog).findByTestId("approve-stale")).toHaveTextContent(/workflow changed since this request/);
     expect(within(dialog).queryByRole("button", { name: "Approve" })).toBeNull();
     await waitFor(() => expect(screen.queryByTestId("request-shop-req-crmp")).toBeNull());
+  });
+
+  it("reviews a request as its run had it: one definition per workflow, each step highlighted in its own, presets, and a step that may use it", async () => {
+    renderDrawer("requests");
+    const request = await screen.findByTestId("request-shop-req-enrich");
+    await userEvent.click(within(request).getByRole("button", { name: "Review and approve Enrich new leads" }));
+    const dialog = await screen.findByRole("dialog", { name: "Approve Enrich new leads?" });
+    const review = await within(dialog).findByTestId("digest-review");
+    // Two definitions, keyed by ref: the root, and the project workflow it runs.
+    expect(within(review).getByTestId("digest-definition-enrich-new-leads")).toBeInTheDocument();
+    const child = within(review).getByTestId("digest-definition-project://attio-upsert");
+    expect(child).toHaveTextContent(".reliant/workflows/attio-upsert.yaml");
+    const linesOf = (testId: string, kind = "true") =>
+      [...within(review).getByTestId(testId).querySelectorAll(`[data-highlighted="${kind}"]`)].map((l) => l.textContent ?? "").join("\n");
+    // The root highlights its own steps, at its own lines, and none of the child's.
+    expect(linesOf("digest-yaml")).toContain("- id: find_company");
+    expect(linesOf("digest-yaml")).not.toContain("add_to_list");
+    // The child highlights its steps at their lines in the child's definition.
+    expect(linesOf("digest-yaml-project://attio-upsert")).toContain("- id: add_to_list");
+    // A step whose connection is an input may use Attio: listed, and highlighted in the warning style.
+    expect(within(review).getByTestId("digest-may-name-upsert_company")).toHaveTextContent("may use Attio (chosen at run time)");
+    expect(linesOf("digest-yaml-project://attio-upsert", "may")).toContain("- id: upsert_company");
+    expect(within(review).getByTestId("digest-ref-upsert_company")).toHaveTextContent("in project://attio-upsert");
+    // The presets it chooses at run time, by name and short hash.
+    const presets = within(review).getByTestId("digest-presets");
+    expect(presets).toHaveTextContent("upsert-careful");
+    expect(presets).toHaveTextContent("sha256:5a1e09…");
+  });
+
+  it("previews an account workflow in the active project, and says why there is no digest without one", async () => {
+    mocks.projectId = null;
+    renderDrawer("access");
+    await userEvent.click(await screen.findByRole("button", { name: "Grant to workflow…" }));
+    const dialog = await screen.findByRole("dialog", { name: "Grant Attio to a workflow" });
+    const picker = within(dialog).getByLabelText("Saved workflow");
+    await waitFor(() => expect(within(picker).getByRole("option", { name: /Enrich new leads/ })).toBeInTheDocument());
+    await userEvent.selectOptions(picker, "shop-wfd-lead-enrich");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Review" }));
+    expect(await within(dialog).findByTestId("digest-unavailable")).toHaveTextContent(
+      "the workflows it runs are only fixed for a run inside a project: preview or request it with the project it runs in",
+    );
+    expect(within(dialog).getByRole("button", { name: "Grant" })).toBeDisabled();
   });
 
   it("denies a request at once", async () => {

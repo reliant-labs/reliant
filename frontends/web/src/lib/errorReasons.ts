@@ -72,6 +72,12 @@ export const ERROR_REASONS = [
   "connection_grant_digest_changed",
   /** DecideConnectionGrantRequest approve (FailedPrecondition): the workflow's digest is no longer the reviewed_digest the admin reviewed. */
   "connection_grant_reviewed_digest_mismatch",
+  /** DecideConnectionGrantRequest approve, GrantConnection (FailedPrecondition): no reviewed_digest named; the admin must review the workflow first. */
+  "connection_grant_review_required",
+  /** GrantConnection, DecideConnectionGrantRequest (FailedPrecondition): the workflow has no digest; the message says why. */
+  "connection_grant_digest_unavailable",
+  /** PreviewWorkflowDigest: the workflow runs another person's private workflow; the message says what to do and is shown as written. */
+  "workflow_not_readable",
   // ── reliant: Files tab downloads (handlers/file_system; api/fileDownload.ts) ──
   /** DownloadFile of a file over its one-response cap, 25 MB (FailedPrecondition). */
   "file_too_large_to_download",

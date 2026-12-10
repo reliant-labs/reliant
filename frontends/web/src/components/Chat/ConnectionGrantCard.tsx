@@ -16,10 +16,12 @@
  * workflow changed since the request, approving is refused and the card says
  * the next run files a new request.
  *
- * Its data is the access request the run filed (ConnectionGrantCardData).
- * The approval that carries it (approval kind `connection_grant`) is the
- * server's to add; this card renders whatever source hands it that data, and
- * so can an Inbox item for the same request.
+ * Its data is the access request the run filed (ConnectionGrantCardData):
+ * from the chat's approval (Approval.connection_grant, lib/connectionGrant.ts
+ * asConnectionGrant) or from the Inbox's item for the same request. Approve
+ * always goes through the review, previewed with the request's id, and sends
+ * the reviewed digest; the card never calls ApprovalService.Approve, which the
+ * server refuses for it without one.
  */
 
 import { useState } from "react";
@@ -68,7 +70,17 @@ export interface ConnectionGrantCardData {
   status: GrantRequestStatus;
 }
 
-export function ConnectionGrantCard({ data }: { data: ConnectionGrantCardData }) {
+export function ConnectionGrantCard({
+  data,
+  variant = "chat",
+  onDecided,
+}: {
+  data: ConnectionGrantCardData;
+  /** "chat": the refused run's chat, which waits on an admin; "inbox": the admin's own list, which asks them. */
+  variant?: "chat" | "inbox";
+  /** Called once the request is decided here (approved, denied, or found stale). */
+  onDecided?: (outcome: "approved" | "denied" | "stale") => void;
+}) {
   const { orgs } = useActiveOrg();
   const identity = useAuthIdentity();
   const me = identity?.id;
@@ -100,7 +112,10 @@ export function ConnectionGrantCard({ data }: { data: ConnectionGrantCardData })
     decide.mutate(
       decideRequestOf({ requestId: data.requestId, approve: false, connection }),
       {
-        onSuccess: () => setDecided("denied"),
+        onSuccess: () => {
+          setDecided("denied");
+          onDecided?.("denied");
+        },
         onError: (error) => toast.error("Could not deny the request", { description: connectionErrorMessage(error) }),
       },
     );
@@ -112,9 +127,11 @@ export function ConnectionGrantCard({ data }: { data: ConnectionGrantCardData })
         ? `Access to ${data.connectionName} was denied for this workflow.`
         : status === "stale"
           ? STALE_REQUEST_MESSAGE
-          : data.orgId
-            ? `Waiting for an org admin to grant ${data.connectionName} to this workflow.`
-            : `Waiting for the owner of ${data.connectionName} to grant it to this workflow.`;
+          : variant === "inbox"
+            ? `${workflowLabel(data.workflow)} was refused ${data.connectionName} and asks to use it.`
+            : data.orgId
+              ? `Waiting for an org admin to grant ${data.connectionName} to this workflow.`
+              : `Waiting for the owner of ${data.connectionName} to grant it to this workflow.`;
 
   return (
     <div className="rounded-lg border border-border bg-card px-4 py-3" data-testid={`connection-grant-card-${data.requestId}`} role="group" aria-label={`Access to ${data.connectionName}`}>
@@ -132,6 +149,7 @@ export function ConnectionGrantCard({ data }: { data: ConnectionGrantCardData })
                 </code>
               </>
             )}
+            {variant === "inbox" && data.requestedBy && ` · asked by ${personName(data.requestedBy) ?? "a member"}`}
           </p>
           {status === "pending" && !canDecide && (
             <p className="text-meta text-muted-foreground">
@@ -160,7 +178,10 @@ export function ConnectionGrantCard({ data }: { data: ConnectionGrantCardData })
           allowedHosts={detail.data?.allowedHosts ?? null}
           allowedHostsError={detail.isError ? detail.error : undefined}
           personName={personName}
-          onDecided={(outcome) => setDecided(outcome)}
+          onDecided={(outcome) => {
+            setDecided(outcome);
+            onDecided?.(outcome);
+          }}
         />
       )}
     </div>

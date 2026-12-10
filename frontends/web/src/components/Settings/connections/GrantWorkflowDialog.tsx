@@ -6,7 +6,12 @@
  *
  *   1. Pick the workflow: an account workflow (the admin's own saved ones in
  *      the connection's organization, and the ones teammates shared with it),
- *      or a project's workflow file (a project, and the file's path).
+ *      or a project's workflow file (a project, and the file ListWorkflows
+ *      reports for it). An account workflow is previewed and granted with the
+ *      active project as its project hint: the workflows it runs resolve in
+ *      that project's catalog, as a run there would. With no active project, a
+ *      workflow that runs others has no digest, and the review says so in the
+ *      server's words (`unfrozen_catalog`).
  *   2. Review: the definition the grant binds to (PreviewWorkflowDigest),
  *      with every step that names the connection and its hosts picked out.
  *      Grant sends the digest the admin reviewed (the first one the preview
@@ -14,7 +19,10 @@
  *      (`connection_grant_digest_changed`): the dialog then reads it again,
  *      and a version that differs from the one reviewed must be reviewed
  *      again before Grant comes back. Grant stays off while the preview is
- *      loading, failed, or the connection's allowed hosts are not known.
+ *      loading, failed, or the connection's allowed hosts are not known. A
+ *      grant always names the reviewed digest: the server refuses one that
+ *      does not (`connection_grant_review_required`), and then the review is
+ *      read again.
  *
  * A grant binds one version: editing the workflow, or any workflow it runs,
  * needs a new grant. A workflow that already holds a grant has it replaced.
@@ -24,6 +32,7 @@ import { useEffect, useId, useMemo, useState } from "react";
 import { toast } from "sonner";
 
 import {
+  isReviewRequired,
   isReviewedDigestChanged,
   ownerOrgIdOf,
   useAccountWorkflowChoices,
@@ -95,9 +104,10 @@ export function GrantWorkflowDialog({
   const grant = useGrantConnection();
 
   const picked = useMemo<WorkflowTarget | null>(() => {
-    if (source === "account") return workflowId ? { source: "account", workflowId } : null;
-    return projectId && path.trim() ? { source: "project", projectId, path: path.trim() } : null;
-  }, [source, workflowId, projectId, path]);
+    // The active project is the account workflow's project hint (its sub-workflows resolve there).
+    if (source === "account") return workflowId ? { source: "account", workflowId, ...(currentProjectId ? { projectId: currentProjectId } : {}) } : null;
+    return projectId && path ? { source: "project", projectId, path } : null;
+  }, [source, workflowId, projectId, path, currentProjectId]);
 
   const startReview = () => {
     if (!picked) return;
@@ -124,7 +134,7 @@ export function GrantWorkflowDialog({
           onClose();
         },
         onError: (err) => {
-          if (isReviewedDigestChanged(err)) {
+          if (isReviewedDigestChanged(err) || isReviewRequired(err)) {
             // Read it again: a new version is a new review (review.changed).
             setRefused(true);
             void preview.refetch();
@@ -262,21 +272,14 @@ export function GrantWorkflowDialog({
                   ))}
                 </select>
               </div>
-              <div className="space-y-1.5 sm:col-span-2">
-                <label htmlFor={`${ids}-path`} className="text-ui text-foreground">
-                  Path in the project
-                </label>
-                <input
-                  id={`${ids}-path`}
-                  className={`${fieldClass} font-mono`}
-                  value={path}
-                  onChange={(e) => setPath(e.target.value)}
-                  placeholder=".reliant/workflows/crm-sync.yaml"
-                  disabled={!projectId}
-                  spellCheck={false}
-                />
-                <p className="text-meta text-muted-foreground">Relative to the project root. The review shows the file it found.</p>
-              </div>
+              {path && (
+                <p className="text-meta text-muted-foreground sm:col-span-2" data-testid="grant-path">
+                  File: <code className="font-mono text-foreground">{path}</code>
+                </p>
+              )}
+              {projectId && !projectFiles.isLoading && projectFiles.choices.length === 0 && (
+                <p className="text-meta text-muted-foreground sm:col-span-2">This project has no workflow files to grant.</p>
+              )}
             </div>
           )}
         </div>

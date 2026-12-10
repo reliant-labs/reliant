@@ -7,9 +7,14 @@
  * The grant dialog and an access request's Approve both show it, so an admin
  * only ever approves what they saw.
  *
- * Each definition the digest covers (the root, and the workflows it runs when
- * the server sends them) is its own collapsible section, its steps
- * highlighted at their own lines.
+ * Each definition the digest covers (the root, and every workflow it runs that
+ * is not a builtin) is its own collapsible section, keyed by its workflow ref,
+ * its steps highlighted at their own lines. A step that takes its connection
+ * from an expression the server could not resolve (`may_name`) MAY use the
+ * connection: it is listed, and highlighted, in the warning style, "may use
+ * Attio (chosen at run time)". When the digest covers the project's presets
+ * (a step chooses one at run time) they are listed, each with its hash and,
+ * when the server sends it, its definition.
  *
  * A host a step names that is not in the connection's allowed hosts is marked:
  * the credential is never sent there, so that step fails at run time. The
@@ -32,7 +37,16 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 
 import { connectionErrorMessage } from "@/hooks/connection-queries";
-import { hostAllowed, shortDigest, type ConnectionReference, type DigestPreview, type WorkflowDefinition } from "@/hooks/connection-access-queries";
+import {
+  hostAllowed,
+  isWorkflowNotReadable,
+  shortDigest,
+  unavailableMessage,
+  type ConnectionReference,
+  type DigestPreview,
+  type PresetDigest,
+  type WorkflowDefinition,
+} from "@/hooks/connection-access-queries";
 import { cn } from "@/lib/utils";
 
 const KIND_LABELS: Record<string, string> = {
@@ -138,13 +152,20 @@ export function WorkflowDigestReview({
   if (error) {
     return (
       <p role="alert" className="text-ui text-destructive-ink" data-testid="digest-error">
-        Could not read the workflow, so it cannot be reviewed: {connectionErrorMessage(error)}
+        {/* A private workflow's refusal says what to do: shown as the server wrote it. */}
+        {isWorkflowNotReadable(error)
+          ? connectionErrorMessage(error)
+          : `Could not read the workflow, so it cannot be reviewed: ${connectionErrorMessage(error)}`}
       </p>
     );
   }
   if (!preview) return null;
 
-  const hidden = hasHiddenCharacters(preview.displayName) || preview.definitions.some((d) => hasHiddenCharacters(d.yaml));
+  const hidden =
+    hasHiddenCharacters(preview.displayName) ||
+    preview.definitions.some((d) => hasHiddenCharacters(d.yaml)) ||
+    preview.presets.some((p) => hasHiddenCharacters(p.yaml) || hasHiddenCharacters(p.name));
+  const rootRef = preview.definitions[0]?.workflowRef ?? "";
   return (
     <div className="space-y-4" data-testid="digest-review">
       <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-ui">
@@ -173,9 +194,7 @@ export function WorkflowDigestReview({
 
       {preview.unavailableReason && (
         <p role="alert" className="rounded-md border border-border px-3 py-2 text-ui text-foreground" data-testid="digest-unavailable">
-          {preview.unavailableReason === "dynamic_ref"
-            ? "This workflow runs sub-workflows chosen at run time, so nobody can review what it would send. It cannot be granted a connection."
-            : `This workflow cannot be granted a connection (${preview.unavailableReason}).`}
+          {unavailableMessage(preview.unavailableReason)}
         </p>
       )}
 
@@ -198,8 +217,13 @@ export function WorkflowDigestReview({
               <li key={`${ref.workflowRef}/${ref.nodeId}`} className="flex flex-wrap items-center gap-x-2 gap-y-1 text-ui" data-testid={`digest-ref-${ref.nodeId}`}>
                 <code className="font-mono text-code text-foreground">{ref.nodeId}</code>
                 <span className="text-muted-foreground">{kindLabel(ref.nodeKind)}</span>
-                {ref.workflowRef && <span className="text-meta text-muted-foreground">in {ref.workflowRef}</span>}
+                {ref.workflowRef && ref.workflowRef !== rootRef && <span className="text-meta text-muted-foreground">in {ref.workflowRef}</span>}
                 {ref.line > 0 && <span className="text-meta text-muted-foreground">line {ref.line}</span>}
+                {ref.mayName && (
+                  <span className="rounded-full border border-warning-border px-2 py-0.5 text-meta text-warning-ink" data-testid={`digest-may-name-${ref.nodeId}`}>
+                    may use {connectionName} (chosen at run time)
+                  </span>
+                )}
                 <span className="flex flex-wrap gap-1">
                   {isModelChosen(ref) ? (
                     <ModelChosenHosts allowedHosts={allowedHosts} />
@@ -221,16 +245,69 @@ export function WorkflowDigestReview({
         </h3>
         {preview.definitions.map((definition, i) => (
           <DefinitionView
-            key={definition.workflowRef || "root"}
+            key={definition.workflowRef || `root-${i}`}
             definition={definition}
             open={i === 0}
             connectionName={connectionName}
             allowedHosts={allowedHosts}
             single={preview.definitions.length === 1}
+            testId={i === 0 ? "digest-yaml" : `digest-yaml-${definition.workflowRef}`}
           />
         ))}
       </section>
+
+      {preview.presetsCovered && <PresetsView presets={preview.presets} />}
     </div>
+  );
+}
+
+/** The project presets the digest covers: an edit to any of them is a new version, so a new grant. */
+function PresetsView({ presets }: { presets: readonly PresetDigest[] }) {
+  return (
+    <section aria-labelledby="digest-review-presets" className="space-y-2" data-testid="digest-presets">
+      <h3 id="digest-review-presets" className="text-ui font-medium text-foreground">
+        Presets
+      </h3>
+      <p className="text-meta text-muted-foreground">
+        A step chooses a project preset at run time, so the version covers {presets.length === 0 ? "the project's presets (it has none)" : "these presets"}: editing one
+        needs a new grant.
+      </p>
+      {presets.length > 0 && (
+        <ul className="space-y-1.5" aria-label="Presets the version covers">
+          {presets.map((preset) => (
+            <li key={preset.name} data-testid={`digest-preset-${preset.name}`}>
+              {preset.yaml ? (
+                <details className="space-y-2">
+                  <summary className="cursor-pointer text-ui text-foreground">
+                    <PresetName preset={preset} />
+                  </summary>
+                  <div className="max-h-64 overflow-y-auto rounded-md border border-border bg-background" tabIndex={0} aria-label={`Definition of preset ${preset.name}`}>
+                    <pre className="whitespace-pre-wrap px-3 py-2 font-mono text-code text-foreground [overflow-wrap:anywhere]">{revealHidden(preset.yaml)}</pre>
+                  </div>
+                </details>
+              ) : (
+                <span className="text-ui text-foreground">
+                  <PresetName preset={preset} />
+                </span>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+function PresetName({ preset }: { preset: PresetDigest }) {
+  return (
+    <>
+      <span className="font-mono text-code">{revealHidden(preset.name)}</span>
+      {preset.contentHash && (
+        <code className="ml-2 font-mono text-meta text-muted-foreground" title={preset.contentHash}>
+          {shortDigest(preset.contentHash)}
+        </code>
+      )}
+    </>
   );
 }
 
@@ -241,12 +318,15 @@ function DefinitionView({
   connectionName,
   allowedHosts,
   single,
+  testId,
 }: {
   definition: WorkflowDefinition;
   open: boolean;
   connectionName: string;
   allowedHosts: readonly string[] | null;
   single: boolean;
+  /** The root's is "digest-yaml"; each workflow it runs, "digest-yaml-<ref>". */
+  testId: string;
 }) {
   const marked = useMemo(() => highlightedLines(definition.yaml, definition.references), [definition]);
   const starts = useMemo(() => new Map(definition.references.filter((r) => r.line > 0).map((r) => [r.line, r])), [definition]);
@@ -254,21 +334,35 @@ function DefinitionView({
   const body = (
     <div className="max-h-96 overflow-y-auto rounded-md border border-border bg-background" tabIndex={0} aria-label={`Definition of ${definition.label || definition.workflowRef || "the workflow"}`}>
       {/* Long lines wrap rather than scroll sideways, so nothing on a line (or its note) is ever cut off. */}
-      <pre className="py-2 font-mono text-code" data-testid="digest-yaml">
+      <pre className="py-2 font-mono text-code" data-testid={testId}>
         {lines.map((line, i) => {
           const ref = marked.get(i + 1);
           const start = starts.get(i + 1);
+          const maybe = !!ref?.mayName;
           return (
-            <div key={i} className={cn(ref && "bg-primary/10")} data-highlighted={ref ? "true" : undefined}>
+            <div
+              key={i}
+              className={cn(ref && (maybe ? "bg-warning/10" : "bg-primary/10"))}
+              data-highlighted={ref ? (maybe ? "may" : "true") : undefined}
+            >
               <div className="flex gap-3 pr-3">
-                <span className={cn("w-10 shrink-0 select-none pr-1 text-right tabular-nums", ref ? "text-primary-ink" : "text-muted-foreground")} aria-hidden="true">
+                <span
+                  className={cn("w-10 shrink-0 select-none pr-1 text-right tabular-nums", ref ? (maybe ? "text-warning-ink" : "text-primary-ink") : "text-muted-foreground")}
+                  aria-hidden="true"
+                >
                   {i + 1}
                 </span>
                 <span className="min-w-0 whitespace-pre-wrap text-foreground [overflow-wrap:anywhere]">{line ? revealHidden(line) : " "}</span>
               </div>
               {start && (
-                <p className="select-none whitespace-normal pb-1 pl-[4.25rem] pr-3 font-sans text-meta text-primary-ink [overflow-wrap:anywhere]" data-testid={`digest-note-${start.nodeId}`}>
-                  uses {connectionName}
+                <p
+                  className={cn(
+                    "select-none whitespace-normal pb-1 pl-[4.25rem] pr-3 font-sans text-meta [overflow-wrap:anywhere]",
+                    start.mayName ? "text-warning-ink" : "text-primary-ink",
+                  )}
+                  data-testid={`digest-note-${start.nodeId}`}
+                >
+                  {start.mayName ? `may use ${connectionName} (chosen at run time)` : `uses ${connectionName}`}
                   {isModelChosen(start)
                     ? ` → the model picks each URL; only ${allowedHosts && allowedHosts.length > 0 ? allowedHosts.join(", ") : "an allowed host"} can receive it`
                     : start.urlHosts.length > 0

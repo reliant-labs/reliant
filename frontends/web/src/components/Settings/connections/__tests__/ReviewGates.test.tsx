@@ -181,3 +181,70 @@ describe("the drawer, when the connection cannot be read", () => {
     expect(await screen.findByRole("tab", { name: /^Access/ })).toBeInTheDocument();
   });
 });
+
+describe("the reviewed digest", () => {
+  it("is what an approval sends, after a preview by the request's id", async () => {
+    const dialog = await approveDialog(request());
+    await waitFor(() => expect(within(dialog).getByRole("button", { name: "Approve" })).toBeEnabled());
+    expect(mocks.preview).toHaveBeenCalledWith(expect.objectContaining({ requestId: "req-1" }));
+    await userEvent.click(within(dialog).getByRole("button", { name: "Approve" }));
+    await waitFor(() => expect(mocks.decide).toHaveBeenCalledWith(expect.objectContaining({ id: "req-1", approve: true, reviewedDigest: DIGEST })));
+  });
+
+  it("is never sent with a denial", async () => {
+    const { ConnectionGrantCard } = await import("@/components/Chat/ConnectionGrantCard");
+    renderIn(
+      <ConnectionGrantCard
+        data={{ requestId: "req-1", connectionId: "conn-attio", connectionName: "Attio", orgId: "", ownerUserId: "u-alex", workflow: request().workflow!, requestedBy: "u-maya", runId: "", requestedAt: "", status: "pending" }}
+      />,
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Deny" }));
+    await waitFor(() => expect(mocks.decide).toHaveBeenCalled());
+    expect(mocks.decide.mock.calls[0][0].reviewedDigest).toBeUndefined();
+  });
+
+  it("refused as missing (review_required) reads the review again and asks for it", async () => {
+    mocks.decide.mockRejectedValueOnce(new ConnectError("review first", Code.FailedPrecondition, { "x-forge-error-reason": "connection_grant_review_required" }));
+    const dialog = await approveDialog(request());
+    await waitFor(() => expect(within(dialog).getByRole("button", { name: "Approve" })).toBeEnabled());
+    const reads = mocks.preview.mock.calls.length;
+    await userEvent.click(within(dialog).getByRole("button", { name: "Approve" }));
+    expect(await within(dialog).findByText("Could not approve: Review the workflow below before approving it.")).toBeInTheDocument();
+    await waitFor(() => expect(mocks.preview.mock.calls.length).toBeGreaterThan(reads));
+    // From the review read again, the approval goes through, with the digest.
+    await waitFor(() => expect(within(dialog).getByRole("button", { name: "Approve" })).toBeEnabled());
+    await userEvent.click(within(dialog).getByRole("button", { name: "Approve" }));
+    await waitFor(() => expect(mocks.decide).toHaveBeenLastCalledWith(expect.objectContaining({ reviewedDigest: DIGEST })));
+  });
+
+  it("refused as missing on a grant asks for the review again", async () => {
+    mocks.grant.mockRejectedValueOnce(new ConnectError("review first", Code.FailedPrecondition, { "x-forge-error-reason": "connection_grant_review_required" }));
+    renderIn(<GrantWorkflowDialog open onClose={() => {}} connection={connection} connectionName="Attio" allowedHosts={["api.attio.com"]} memberName={() => undefined} />);
+    const dialog = await screen.findByRole("dialog", { name: "Grant Attio to a workflow" });
+    const picker = within(dialog).getByLabelText("Saved workflow");
+    await waitFor(() => expect(within(picker).getByRole("option", { name: "Enrich new leads" })).toBeInTheDocument());
+    await userEvent.selectOptions(picker, "wfd-1");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Review" }));
+    await waitFor(() => expect(within(dialog).getByRole("button", { name: "Grant" })).toBeEnabled());
+    await userEvent.click(within(dialog).getByRole("button", { name: "Grant" }));
+    expect(await within(dialog).findByTestId("grant-changed")).toBeInTheDocument();
+    expect(within(dialog).getByRole("button", { name: "Grant" })).toBeDisabled();
+  });
+
+  it("previews an account workflow with the active project as its hint", async () => {
+    renderIn(<GrantWorkflowDialog open onClose={() => {}} connection={connection} connectionName="Attio" allowedHosts={["api.attio.com"]} memberName={() => undefined} />);
+    const dialog = await screen.findByRole("dialog", { name: "Grant Attio to a workflow" });
+    const picker = within(dialog).getByLabelText("Saved workflow");
+    await waitFor(() => expect(within(picker).getByRole("option", { name: "Enrich new leads" })).toBeInTheDocument());
+    await userEvent.selectOptions(picker, "wfd-1");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Review" }));
+    await waitFor(() => expect(mocks.preview).toHaveBeenCalledWith(expect.objectContaining({ workflow: expect.objectContaining({ workflowId: "wfd-1", projectId: "p1" }) })));
+  });
+
+  it("shows a private workflow's refusal as the server wrote it", async () => {
+    const message = "it runs a private workflow of its owner; share it, or run the workflow so it files an access request";
+    mocks.preview.mockRejectedValue(new ConnectError(message, Code.FailedPrecondition, { "x-forge-error-reason": "workflow_not_readable" }));
+    const dialog = await approveDialog(request());
+    expect(await within(dialog).findByTestId("digest-error")).toHaveTextContent(new RegExp(`^${message}$`));
+  });
+});

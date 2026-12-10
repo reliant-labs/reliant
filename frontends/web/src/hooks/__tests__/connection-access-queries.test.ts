@@ -12,10 +12,14 @@ import {
   WorkflowSource,
 } from "@/gen/reliant/v1/connection_pb";
 import { ListWorkflowsResponseSchema } from "@/gen/reliant/v1/workflow_pb";
+import { PreviewWorkflowDigestResponseSchema } from "@/gen/reliant/v1/connection_pb";
+import { CONNECTION_GRANT_REASON, planApprovalBatch } from "@/lib/approvalCard";
 import { ListSharedWorkflowDraftsResponseSchema } from "@/gen/reliant/v1/sharing_pb";
 
 import {
   accountChoicesOf,
+  decideRequestOf,
+  previewFromProto,
   grantFromProto,
   grantRequestFromProto,
   hostAllowed,
@@ -101,7 +105,8 @@ describe("connection access helpers", () => {
         { name: "sync", title: "Sync", source: "user", draftId: "wfd-1", orgId: "org-a" },
         { name: "other-org", source: "user", draftId: "wfd-2", orgId: "org-b" },
         { name: "agent", source: "builtin" },
-        { name: "report", source: "project" },
+        { name: "report", source: "project", path: "workflows/report.yml" },
+        { name: "old", source: "project" },
       ],
     });
     const shared = create(ListSharedWorkflowDraftsResponseSchema, {
@@ -125,11 +130,12 @@ describe("connection access helpers", () => {
     // A personal connection: only workflows in no org.
     const noOrg = create(ListWorkflowsResponseSchema, { workflows: [{ name: "mine", source: "user", draftId: "wfd-3" }, { name: "sync", source: "user", draftId: "wfd-1", orgId: "org-a" }] });
     expect(accountChoicesOf(noOrg, sharedInOrg, undefined)).toEqual([{ workflowId: "wfd-3", name: "mine", ownerUserId: "" }]);
-    expect(projectChoicesOf(own)).toEqual([{ name: "report", path: ".reliant/workflows/report.yaml" }]);
+    // The path ListWorkflows reports, never a guess; a workflow listed without one is not offered.
+    expect(projectChoicesOf(own)).toEqual([{ name: "report", path: "workflows/report.yml" }]);
   });
 
   it("says which steps would be refused at run time, in one line, singular or plural", () => {
-    const ref = (nodeId: string, urlHosts: string[], nodeKind = "http/request@1") => ({ workflowRef: "", nodeId, nodeKind, urlHosts, line: 1 });
+    const ref = (nodeId: string, urlHosts: string[], nodeKind = "http/request@1") => ({ workflowRef: "", nodeId, nodeKind, urlHosts, line: 1, mayName: false });
     const allowed = ["api.attio.com"];
     expect(refusedStepsMessage([ref("a", ["api.attio.com"]), ref("llm", [], "call_llm")], allowed, "Attio")).toBeNull();
     expect(refusedStepsMessage([ref("a", ["app.attio.com"])], allowed, "Attio")).toBe(
@@ -141,6 +147,50 @@ describe("connection access helpers", () => {
     expect(refusedStepsMessage([ref("a", ["x.example"]), ref("b", ["y.example"]), ref("c", ["z.example"])], allowed, "Attio")).toContain("x.example, y.example and z.example aren't");
     // Never claimed while the allowed list is unknown.
     expect(refusedStepsMessage([ref("a", ["app.attio.com"])], null, "Attio")).toBeNull();
+  });
+
+  it("keeps an access request's card out of Approve all and the shortcut", () => {
+    const plan = planApprovalBatch([
+      { id: "a", title: "Run deploy?" },
+      { id: "b", title: "Run tests?" },
+      { id: "g", title: "Waiting for an org admin to grant Attio.", connectionGrant: { requestId: "r" } },
+    ]);
+    expect(plan.together.map((a) => a.id)).toEqual(["a", "b"]);
+    expect(plan.apart).toEqual([{ approval: expect.objectContaining({ id: "g" }), reason: CONNECTION_GRANT_REASON }]);
+  });
+
+  it("maps P6's preview: definitions keyed by ref, references in their own, may_name, presets", () => {
+    const preview = previewFromProto(
+      create(PreviewWorkflowDigestResponseSchema, {
+        definitionDigest: "wfc1:aa",
+        yaml: "root",
+        displayName: "Root",
+        definitions: [
+          { workflowRef: "project://child", source: "project", path: ".reliant/workflows/child.yaml", yaml: "child" },
+          { workflowRef: "root-wf", source: "user", yaml: "root" },
+        ],
+        references: [
+          { workflowRef: "root-wf", nodeId: "a", line: 3 },
+          { workflowRef: "project://child", nodeId: "b", line: 5, mayName: true },
+          { workflowRef: "", nodeId: "c", line: 7 },
+        ],
+        presets: [{ name: "careful", contentHash: "sha256:1234567890" }],
+        presetsCovered: true,
+      }),
+    );
+    expect(preview.definitions.map((d) => [d.workflowRef, d.label, d.references.map((r) => r.nodeId)])).toEqual([
+      ["root-wf", "Root", ["a", "c"]],
+      ["project://child", ".reliant/workflows/child.yaml", ["b"]],
+    ]);
+    expect(preview.references.find((r) => r.nodeId === "b")?.mayName).toBe(true);
+    expect(preview.presets).toEqual([{ name: "careful", contentHash: "sha256:1234567890", yaml: "" }]);
+    expect(preview.presetsCovered).toBe(true);
+  });
+
+  it("names the reviewed digest on an approval only", () => {
+    const connection = { id: "c", ownerKind: "org" as const, orgId: "o" };
+    expect(decideRequestOf({ requestId: "r", approve: true, connection, reviewedDigest: "wfc1:aa" })).toEqual({ id: "r", approve: true, ownerOrgId: "o", reviewedDigest: "wfc1:aa" });
+    expect(decideRequestOf({ requestId: "r", approve: false, connection, reviewedDigest: "wfc1:aa" })).toEqual({ id: "r", approve: false, ownerOrgId: "o" });
   });
 
   it("shows invisible and direction-changing characters as escapes", () => {
@@ -164,7 +214,7 @@ describe("connection access helpers", () => {
 
   it("highlights each referenced step's block in the YAML, and nothing else", () => {
     const yaml = ["nodes:", "  - id: a", "    uses: x", "", "  - id: b", "    with:", "      url: https://h", "  - id: c", "    uses: y"].join("\n");
-    const ref = { workflowRef: "", nodeId: "b", nodeKind: "http/request@1", urlHosts: ["h"], line: 5 };
+    const ref = { workflowRef: "", nodeId: "b", nodeKind: "http/request@1", urlHosts: ["h"], line: 5, mayName: false };
     expect([...highlightedLines(yaml, [ref]).keys()]).toEqual([5, 6, 7]);
     expect(highlightedLines(yaml, [{ ...ref, line: 0 }]).size).toBe(0);
   });

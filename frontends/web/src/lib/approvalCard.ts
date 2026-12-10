@@ -140,6 +140,14 @@ export const DECIDES_APPROVALS_REASON =
 export const CONNECTION_PROPOSAL_REASON =
   "Not in Approve all: the agent asks you to connect an integration. Connect it from its card, or decline it.";
 
+/**
+ * Why a connection's access request is left out of "Approve all": it is
+ * approved only from its own review, by an admin of the connection
+ * (ConnectionGrantCard), never in a batch or by the shortcut.
+ */
+export const CONNECTION_GRANT_REASON =
+  "Not in Approve all: an access request to a connection is approved after reviewing the workflow, from its card.";
+
 /** Why an approval whose choices differ from the batch's is left out of "Approve all", shown beside it. */
 export const OPTIONS_REASON =
   "Not in Approve all: its choices are not the same as the other requests', so pick one for it on its own.";
@@ -229,7 +237,7 @@ export function hasOptions(approval: { options?: readonly ApprovalChoice[] }): b
  * Otherwise each of them stays out and is decided on its own card, since one
  * Approve all can answer only one value.
  */
-export function planApprovalBatch<T extends { title: string; connectionProposal?: unknown; options?: readonly ApprovalChoice[] }>(
+export function planApprovalBatch<T extends { title: string; connectionProposal?: unknown; connectionGrant?: unknown; options?: readonly ApprovalChoice[] }>(
   approvals: readonly T[],
 ): ApprovalBatchPlan<T> {
   const plan: ApprovalBatchPlan<T> = { together: [], grants: [], apart: [] };
@@ -238,6 +246,10 @@ export function planApprovalBatch<T extends { title: string; connectionProposal?
     const card = parseApprovalCard(approval.title);
     if (card.connectionProposal || approval.connectionProposal) {
       plan.apart.push({ approval, reason: CONNECTION_PROPOSAL_REASON });
+      continue;
+    }
+    if (approval.connectionGrant) {
+      plan.apart.push({ approval, reason: CONNECTION_GRANT_REASON });
       continue;
     }
     if (card.legacyActivation) {

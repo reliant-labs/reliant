@@ -6,6 +6,8 @@ import { ApprovalCardView } from './ApprovalCardView';
 import { ApprovalOptionActions } from './ApprovalOptionActions';
 import { ConnectionProposalCard } from './ConnectionProposalCard';
 import { asConnectionProposal, proposalDenial } from '../../lib/connectionProposal';
+import { asConnectionGrant } from '../../lib/connectionGrant';
+import { ConnectionGrantCard } from './ConnectionGrantCard';
 import { useActiveChatId } from '../../store/chatStoreHooks';
 import {
   usePendingApprovals,
@@ -123,6 +125,16 @@ export function PermissionsPanel({ chatId: propsChatId }: PermissionsPanelProps 
         {pendingApprovals.map((approval) => {
           // An agent's connection proposal is approved by making the
           // connection from its card (ConnectionProposalCard).
+          // A connection's access request is decided by the connection's admins,
+          // from its own review (ConnectionGrantCard), never by a plain Approve.
+          const grant = asConnectionGrant(approval);
+          if (grant) {
+            return (
+              <li key={approval.id} className="p-4" data-testid={`approval-${approval.id}`}>
+                <ConnectionGrantCard data={grant} />
+              </li>
+            );
+          }
           const proposal = asConnectionProposal(approval);
           if (proposal) {
             return (

@@ -9,7 +9,11 @@
  *
  * Approve opens the same review the grant dialog shows (ApproveRequestDialog):
  * the workflow's definition as it is now, with the steps that use the
- * connection picked out. Approve comes on only once that review is complete
+ * connection picked out, previewed as the request's run had it (its
+ * `request_id`), so the digest shown is the one approving recomputes. The
+ * approval names that reviewed digest; a server that is sent none refuses
+ * (`connection_grant_review_required`) and the dialog reads the review again.
+ * Approve comes on only once that review is complete
  * and is of the requested version: the preview answered (not loading, not
  * failed), names a digest, and that digest is the request's, and the
  * connection's allowed hosts are known. The server re-computes the digest when
@@ -29,6 +33,7 @@ import { connectionServiceKeys } from "@/hooks/connection-service-hooks_gen";
 import {
   countLabel,
   decideRequestOf,
+  isReviewRequired,
   isReviewedDigestChanged,
   isStaleGrantRequest,
   shortDigest,
@@ -203,7 +208,7 @@ export function ApproveRequestDialog({
   const [stale, setStale] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const target = request?.workflow ? targetOfVersion(request.workflow) : null;
-  const preview = useWorkflowDigestPreview(connection, request ? target : null);
+  const preview = useWorkflowDigestPreview(connection, request ? target : null, request?.id);
   const review = useReviewedDigest(preview.data?.digest, request?.id ?? "");
   const requestedDigest = request?.workflow?.digest ?? "";
   // The definition now is not the one requested: the server would refuse.
@@ -249,6 +254,12 @@ export function ApproveRequestDialog({
             // Read it again: a version other than the one reviewed is a new review.
             void preview.refetch();
             setError("The workflow changed while you were reviewing it. Its new version is below.");
+            return;
+          }
+          if (isReviewRequired(err)) {
+            // The server holds an approval to a review: read it (again) and approve from it.
+            void preview.refetch();
+            setError("Review the workflow below before approving it.");
             return;
           }
           setError(connectionErrorMessage(err));

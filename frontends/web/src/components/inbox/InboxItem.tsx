@@ -36,7 +36,7 @@ import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { Code, ConnectError } from "@connectrpc/connect";
-import { AlertTriangle, CalendarX, CheckCircle2, ChevronDown, FolderX, HardDrive, HelpCircle, ListTodo, MonitorPause, PauseCircle, Settings2, Shield, X } from "lucide-react";
+import { AlertTriangle, CalendarX, CheckCircle2, ChevronDown, FolderX, HardDrive, HelpCircle, KeyRound, ListTodo, MonitorPause, PauseCircle, Settings2, Shield, X } from "lucide-react";
 import { toast } from "sonner";
 
 import {
@@ -79,6 +79,10 @@ import { isUnownedStorage, keepEverythingNote, StorageAction, totalHeldBytes } f
 import { reclaimDetail, WorktreeReclaimAction } from "./WorktreeReclaimAction";
 import { MarkedWorktreeAction, markedDetail, markedTitle } from "./MarkedWorktreeAction";
 import { RecoveryAction } from "./RecoveryAction";
+import { ConnectionGrantCard } from "../Chat/ConnectionGrantCard";
+import { grantCardFromInbox } from "@/lib/connectionGrant";
+import { workflowLabel } from "@/hooks/connection-access-queries";
+import { useAuthIdentity } from "@/lib/auth/use-auth";
 import { mobileChatPath, runPath, settingsPath } from "@/lib/paths";
 
 /** How long "Already handled" shows before the row leaves. */
@@ -173,7 +177,8 @@ export function InboxItem({ item, showProject, onDismiss, nested, apartReason }:
   const [handled, setHandled] = useState<string | null>(null);
   // An approval opens with its whole card showing: what it grants is read
   // before Approve is reachable, and Approve sits under it.
-  const [expanded, setExpanded] = useState(item.payload.case === "approval");
+  // So does a connection's access request: its review and decision are the card.
+  const [expanded, setExpanded] = useState(item.payload.case === "approval" || item.payload.case === "connectionGrantRequest");
   const queryClient = useQueryClient();
 
   // "Already handled": show it, then take the row out (§8.3).
@@ -502,6 +507,8 @@ function KindIcon({ kind, task = false }: { kind: InboxItemKind; task?: boolean 
       return <PauseCircle className={cn(className, "text-warning-ink")} aria-label="Automation paused: no organization AI account" />;
     case InboxItemKind.AUTOMATIONS_ON_PERSONAL_ACCOUNTS:
       return <HelpCircle className={className} aria-label="Automations on your own AI accounts" />;
+    case InboxItemKind.CONNECTION_GRANT_REQUEST:
+      return <KeyRound className={className} aria-label="Connection access request" />;
     default:
       return <CheckCircle2 className={className} aria-hidden="true" />;
   }
@@ -524,6 +531,7 @@ export function subjectName(item: InboxItemData): string {
   if (item.payload.case === "worktreeMarked") return item.payload.value.name || "Worktree";
   if (item.payload.case === "orgProviderKeyRejected") return item.payload.value.label || "Organization AI key";
   if (item.payload.case === "automationsOnPersonalAccounts") return "Automations on your own AI accounts";
+  if (item.payload.case === "connectionGrantRequest") return item.payload.value.connectionName || "Connection access request";
   const incidentKey = item.payload.case === "automationFailing" ? item.payload.value.incidentKey : "";
   return item.chatTitle || item.triggerName || incidentKey || "Untitled run";
 }
@@ -741,6 +749,12 @@ function rowDetail(item: InboxItemData): { node: ReactNode; title: string } | nu
       const text = `${n} ${n === 1 ? "automation still runs" : "automations still run"} on your own AI accounts; new automations here run on the organization's`;
       return { node: text, title: `${text}. Switch each to the organization's accounts in its settings.` };
     }
+    case "connectionGrantRequest": {
+      const { workflow, connectionName } = payload.value;
+      const name = workflow?.displayName || workflow?.path || "A workflow";
+      const text = `${name} asks to use ${connectionName || "the connection"}`;
+      return { node: text, title: `${text}. It was refused at run time; approve it after reviewing the workflow.` };
+    }
     case "automationRunPaused": {
       // Why it paused; while it waits it holds its automation's slot.
       const reason = payload.value.reason;
@@ -836,7 +850,7 @@ export function processesDetail(storage: InboxStorageData): string {
  * answer form, or an approval (which is decided under its full card).
  */
 function hasExpansion(item: InboxItemData): boolean {
-  if (item.payload.case === "approval") return true;
+  if (item.payload.case === "approval" || item.payload.case === "connectionGrantRequest") return true;
   return item.payload.case === "question" && askUserQuestionItems(item.payload.value.metadata) !== null;
 }
 
@@ -862,6 +876,7 @@ function InlineAction({ item, expanded, onToggle }: InlineActionProps) {
   }
   switch (payload.case) {
     case "approval":
+    case "connectionGrantRequest":
       // Approve and Deny are in the expansion, under what is approved.
       return onToggle ? (
         <button type="button" className={actionButtonClass} aria-expanded={expanded} onClick={onToggle}>
@@ -1012,6 +1027,9 @@ function Expansion({
       </CardInset>
     );
   }
+  if (item.payload.case === "connectionGrantRequest") {
+    return <ConnectionGrantRequestExpansion item={item} request={item.payload.value} />;
+  }
   if (item.payload.case !== "question") return null;
   return (
     <QuestionAnswerForm
@@ -1021,6 +1039,24 @@ function Expansion({
       metadata={item.payload.value.metadata}
       onFailure={onRaceOrError(isTaskItem(item) ? "send the update" : "send the answer")}
     />
+  );
+}
+
+/**
+ * A connection's access request: the same card as the refused run's chat
+ * (ConnectionGrantCard), in its Inbox form. The server lists it only to the
+ * connection's administrators; the card offers Approve (through the review,
+ * with the request's id) and Deny only to them, and takes the row out once
+ * it is decided.
+ */
+function ConnectionGrantRequestExpansion({ item, request }: { item: InboxItemData; request: Extract<InboxItemData["payload"], { case: "connectionGrantRequest" }>["value"] }) {
+  const queryClient = useQueryClient();
+  const viewerId = useAuthIdentity()?.id;
+  const data = useMemo(() => grantCardFromInbox(request, item.waitingSince, viewerId), [request, item.waitingSince, viewerId]);
+  return (
+    <div data-testid={`inbox-grant-${request.requestId}`} aria-label={`${workflowLabel(data.workflow)} asks to use ${data.connectionName}`}>
+      <ConnectionGrantCard data={data} variant="inbox" onDecided={() => removeInboxItems([item.itemId], queryClient)} />
+    </div>
   );
 }
 
