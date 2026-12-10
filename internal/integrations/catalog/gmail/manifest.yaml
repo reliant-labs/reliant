@@ -437,6 +437,8 @@ actions:
                 filename: { type: string }
                 mime_type: { type: string }
                 size: { type: integer }
+                part_id: { type: string, description: "The attachment's MIME part id, e.g. \"1\" or \"0.1\": what Download attachment's part_id takes." }
+                attachment_id: { type: string, description: "Gmail's id for the attachment's bytes; empty when they are inline in the message. Gmail changes it on every read, so prefer part_id." }
 
   - id: thread.get
     display_name: Get email thread
@@ -616,6 +618,82 @@ actions:
                 is_default: { type: boolean, description: Whether Gmail uses it as the From by default. }
                 verification_status: { type: string, description: "accepted when it can be sent as; pending while its owner has not confirmed it." }
                 reply_to: { type: string, description: The Reply-To Gmail sets for it, if any. }
+
+  - id: attachment.get
+    display_name: Download attachment
+    summary: Download one attachment of an email into the chat, as a chat attachment.
+    description: >-
+      Download an attachment of a message and save it as a chat attachment;
+      its bytes never pass through the conversation. Name the message by
+      message_id and the attachment by part_id (attachments[].partId from
+      gmail__get_message, part_id from Get email), or by attachment_id
+      (attachments[].id, or Get email's attachment_id); prefer part_id, since
+      Gmail changes attachment ids on every read. Returns the chat
+      attachment_id with the filename, mime_type and size. Pass that
+      attachment_id to read_attachment to read the file, to save_attachment
+      to write it to disk, or as attachments[].attachment_id of
+      gmail__send_message, gmail__create_draft, gmail__update_draft,
+      gmail__reply or gmail__forward to attach it to an email. Use it
+      whenever the content of an attachment is needed: listing a message's
+      attachments returns only their names. Runs only in a chat, and only
+      for attachments up to 25 MiB (Gmail's own limit).
+    keywords: [email, attachment, attachments, download, file, pdf, document, image, save]
+    placement: server
+    # It reads Gmail; the chat attachment it creates is the user's own,
+    # as present_image's is, not a change to the mailbox.
+    mutates: false
+    executor: go:gmail.attachment_get
+    tool:
+      expose: true
+    params:
+      type: object
+      additionalProperties: false
+      required: [message_id]
+      anyOf:
+        - required: [part_id]
+        - required: [attachment_id]
+      properties:
+        message_id:
+          type: string
+          pattern: "^[0-9a-f]{1,32}$"
+          title: Message ID
+          description: The Gmail id of the message the attachment is in (not its Message-ID header), from Get email, Search email or gmail__get_message.
+          examples: ["18c2f4a1b9e3d7f0"]
+        part_id:
+          type: string
+          pattern: "^[0-9]+(\\.[0-9]+)*$"
+          maxLength: 64
+          title: Part ID
+          description: >-
+            The attachment's MIME part id, e.g. "1" or "0.1": attachments[].partId
+            from gmail__get_message, or part_id from Get email. Give this or
+            attachment_id; this one is stable across reads.
+          examples: ["1"]
+        attachment_id:
+          type: string
+          pattern: "^[A-Za-z0-9_-]+$"
+          maxLength: 4096
+          title: Attachment ID
+          description: Gmail's id for the attachment, attachments[].id from gmail__get_message or attachment_id from Get email. Give this or part_id; Gmail changes it on every read, so part_id is the surer of the two.
+          examples: ["ANGjdJ8wq3Xk5bV0yZ"]
+        filename:
+          type: string
+          minLength: 1
+          maxLength: 255
+          title: File name
+          description: Save the file under this name instead of the attachment's own. Without it an attachment the message no longer names is saved as "attachment".
+          examples: ["invoice-october.pdf"]
+        connection: *connection
+    output:
+      schema:
+        type: object
+        properties:
+          attachment_id: { type: string, description: "The chat attachment's id: what read_attachment, save_attachment and an email's attachments[].attachment_id take." }
+          filename: { type: string, description: The name the file was saved under. }
+          mime_type: { type: string, description: "The file's media type, e.g. application/pdf." }
+          size: { type: integer, description: The file's size in bytes. }
+          message_id: { type: string, description: The Gmail message it came from. }
+          part_id: { type: string, description: "The MIME part it came from; empty when only an attachment_id that no part carries any more named it." }
 
 triggers:
   - id: message.received
