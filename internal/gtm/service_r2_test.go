@@ -187,6 +187,10 @@ func TestR2MethodsAreNotFoundWhenTheGateRefuses(t *testing.T) {
 			_, err := s.AttachFromAttachment(ctx(), a, AttachFromAttachmentInput{AttachmentID: "x", ItemID: "y"})
 			return err
 		},
+		"AttachText": func(s Service, a Actor) error {
+			_, err := s.AttachText(ctx(), a, AttachTextInput{Filename: "f.md", Text: "t", ItemID: "y"})
+			return err
+		},
 		"ListStrategyLibrary": func(s Service, a Actor) error {
 			_, err := s.ListStrategyLibrary(ctx(), a, ListStrategyLibraryInput{})
 			return err
@@ -1042,6 +1046,34 @@ func TestAssets(t *testing.T) {
 		_, err = f.svc.AttachFromAttachment(ctx(), agent, AttachFromAttachmentInput{AttachmentID: "att-1", ItemID: it.ID})
 		require.ErrorIs(t, err, ErrAssetStorageFailed)
 		assert.NotContains(t, err.Error(), "10.0.0.1")
+		list, err := f.svc.ListAssets(ctx(), person, ListAssetsInput{ItemID: it.ID})
+		require.NoError(t, err)
+		assert.Len(t, list.Assets, 1, "a failed write leaves no row")
+	})
+	t.Run("attach a text an agent wrote", func(t *testing.T) {
+		f := newFixture(t)
+		it := f.itemAt(t, FormatColdOutreach, ItemReview)
+		text := "# Teardown: Example\n\n1. [hsts] app.example.com does not send a Strict-Transport-Security header.\n"
+		a, err := f.svc.AttachText(ctx(), agent, AttachTextInput{Filename: "../teardown-example.com.md", Text: text, ItemID: it.ID})
+		require.NoError(t, err)
+		assert.Equal(t, AssetReady, a.Status)
+		assert.Equal(t, AssetSourceWorkflow, a.Source, "written by a run, not copied from a chat")
+		assert.Equal(t, "text/plain", a.ContentType)
+		assert.Equal(t, "teardown-example.com.md", a.Filename)
+		assert.Equal(t, []byte(text), f.blobs.objects[a.ObjectKey])
+
+		_, err = f.svc.AttachText(ctx(), agent, AttachTextInput{Filename: "x.html", Text: "<html><script>alert(1)</script></html>", ItemID: it.ID})
+		require.ErrorIs(t, err, ErrAssetRejected, "only plain text")
+		_, err = f.svc.AttachText(ctx(), agent, AttachTextInput{Filename: "big.md", Text: strings.Repeat("a", int(MaxTextAssetBytes)+1), ItemID: it.ID})
+		require.ErrorIs(t, err, ErrInvalidArgument)
+		_, err = f.svc.AttachText(ctx(), agent, AttachTextInput{Filename: "", Text: text, ItemID: it.ID})
+		require.ErrorIs(t, err, ErrInvalidArgument)
+		_, err = f.svc.AttachText(ctx(), agent, AttachTextInput{Filename: "f.md", Text: text})
+		require.ErrorIs(t, err, ErrInvalidArgument, "an item or a campaign")
+
+		f.blobs.failPut = errors.New("bucket down")
+		_, err = f.svc.AttachText(ctx(), agent, AttachTextInput{Filename: "f.md", Text: text, ItemID: it.ID})
+		require.ErrorIs(t, err, ErrAssetStorageFailed)
 		list, err := f.svc.ListAssets(ctx(), person, ListAssetsInput{ItemID: it.ID})
 		require.NoError(t, err)
 		assert.Len(t, list.Assets, 1, "a failed write leaves no row")

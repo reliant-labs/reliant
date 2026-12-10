@@ -98,6 +98,7 @@ type GTMService interface {
 	CheckClaims(ctx context.Context, actor gtm.Actor, in gtm.CheckClaimsInput) (gtm.CheckClaimsResult, error)
 	ReadProductAnalytics(ctx context.Context, actor gtm.Actor, q gtm.AnalyticsQuery) (gtm.AnalyticsResult, error)
 	AttachFromAttachment(ctx context.Context, actor gtm.Actor, in gtm.AttachFromAttachmentInput) (gtm.Asset, error)
+	AttachText(ctx context.Context, actor gtm.Actor, in gtm.AttachTextInput) (gtm.Asset, error)
 
 	// Campaign steps (gtm_outreach_tools.go).
 	ListCampaignSteps(ctx context.Context, actor gtm.Actor, in gtm.ListCampaignStepsInput) ([]gtm.CampaignStep, error)
@@ -1810,21 +1811,36 @@ func readProductAnalytics(ctx context.Context, svc GTMService, actor gtm.Actor, 
 // =============================================================================
 
 type AttachGtmAssetParams struct {
-	AttachmentID string `json:"attachment_id" jsonschema:"required,description=A chat attachment's id: a file the user attached\\, or an image or video generate_image or generate_video made."`
+	AttachmentID string `json:"attachment_id,omitempty" jsonschema:"description=A chat attachment's id: a file the user attached\\, or an image or video generate_image or generate_video made. Give attachment_id or text."`
+	Text         string `json:"text,omitempty" jsonschema:"description=Instead of an attachment: a plain text you wrote (evidence\\, notes)\\, stored as a text file. Give attachment_id or text."`
+	Filename     string `json:"filename,omitempty" jsonschema:"description=With text: the file's name (teardown-example.com.md)."`
 	ItemID       string `json:"item_id,omitempty" jsonschema:"description=The item to attach it to. Give item_id or campaign_id."`
 	CampaignID   string `json:"campaign_id,omitempty" jsonschema:"description=The campaign to attach it to."`
 }
 
-const attachGtmAssetDescription = "Copy a chat attachment (a file the user attached, or media generate_image or generate_video made) onto a GTM item or campaign as an asset, so the person reviewing it sees it there. The file is checked (size and type) and copied; the attachment itself is unchanged. You cannot delete an asset: a person does."
+const attachGtmAssetDescription = "Copy a chat attachment (a file the user attached, or media generate_image or generate_video made) onto a GTM item or campaign as an asset, so the person reviewing it sees it there; or, with text and filename instead of attachment_id, store a plain text you wrote (a teardown's evidence, say) as a text file there. The file is checked (size and type) and copied; the attachment itself is unchanged. You cannot delete an asset: a person does."
 
 func attachGtmAsset(ctx context.Context, svc GTMService, actor gtm.Actor, p AttachGtmAssetParams) ToolResponse {
 	itemID, campaignID := strings.TrimSpace(p.ItemID), strings.TrimSpace(p.CampaignID)
 	if (itemID == "") == (campaignID == "") {
 		return gtmInvalid("Give item_id or campaign_id, exactly one")
 	}
-	a, err := svc.AttachFromAttachment(ctx, actor, gtm.AttachFromAttachmentInput{AttachmentID: strings.TrimSpace(p.AttachmentID), ItemID: itemID, CampaignID: campaignID})
+	attachmentID := strings.TrimSpace(p.AttachmentID)
+	if (attachmentID == "") == (strings.TrimSpace(p.Text) == "") {
+		return gtmInvalid("Give attachment_id or text, exactly one")
+	}
+	var a gtm.Asset
+	var err error
+	if attachmentID != "" {
+		a, err = svc.AttachFromAttachment(ctx, actor, gtm.AttachFromAttachmentInput{AttachmentID: attachmentID, ItemID: itemID, CampaignID: campaignID})
+	} else {
+		a, err = svc.AttachText(ctx, actor, gtm.AttachTextInput{Filename: strings.TrimSpace(p.Filename), Text: p.Text, ItemID: itemID, CampaignID: campaignID})
+	}
 	if err != nil {
-		return gtmFailure(err, fmt.Sprintf("No attachment %q, or no such item or campaign; use ids you were given, never guess them.", strings.TrimSpace(p.AttachmentID)), true)
+		if attachmentID == "" {
+			return gtmFailure(err, "No such item or campaign; use ids you were given, never guess them.", true)
+		}
+		return gtmFailure(err, fmt.Sprintf("No attachment %q, or no such item or campaign; use ids you were given, never guess them.", attachmentID), true)
 	}
 	return gtmJSON(struct {
 		ID          string `json:"id"`
