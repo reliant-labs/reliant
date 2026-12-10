@@ -322,9 +322,14 @@ func (r *Runner) request(ctx context.Context, env callEnv, req *reliantv1.HttpRe
 			return nil, fmt.Errorf("a connection is only sent over https")
 		}
 	}
+	// The list replaces the start-host pin only where it is also enforced: the
+	// credential must have a host policy (HostListBound embeds one; asserting
+	// HostPolicy here as well keeps that true if the interface is ever split).
 	hostListBound := false
 	if hb, ok := cred.(HostListBound); ok {
-		hostListBound = hb.HostListBound()
+		if _, hasPolicy := cred.(HostPolicy); hasPolicy {
+			hostListBound = hb.HostListBound()
+		}
 	}
 	checkPinned := func(u *url.URL) error {
 		if pinnedHost != "" && !hostListBound && strings.ToLower(u.Host) != pinnedHost {

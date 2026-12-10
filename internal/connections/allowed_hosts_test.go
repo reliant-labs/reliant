@@ -19,6 +19,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/connections"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	ormstore "github.com/reliant-labs/reliant/internal/store"
+	"github.com/reliant-labs/reliant/internal/store/triggertest"
 )
 
 // pinnedSvc is an any-host integration that requires allowed hosts, like the
@@ -541,6 +542,19 @@ func TestGrantsModeConnectionIsUsedByNoOne(t *testing.T) {
 	usable, err := e.resolver.Usable(ctx, serverCall(run), []connections.Ref{ref})
 	require.NoError(t, err)
 	check("Usable", usable[ref])
+
+	// A trigger that listens through it: pinsvc is a request integration, but
+	// the trigger names the connection, and that is all ForTrigger resolves.
+	now := fixedNow
+	trigID := "trg-" + conn.ID[len(conn.ID)-8:]
+	connID := conn.ID
+	require.NoError(t, triggertest.Create(ctx, e.repo, &core.Trigger{
+		ID: trigID, UserID: "alice", ProjectID: "test-project", Name: trigID, Kind: core.TriggerKindIntegration,
+		Enabled: true, Workflow: "w", NoMachine: true, ConnectionID: &connID,
+		Config: []byte(`{"integration":"pinsvc"}`), CreatedAt: now, UpdatedAt: now,
+	}))
+	_, err = e.resolver.ForTrigger(ctx, connections.TriggerSite{TriggerID: trigID, Placement: connections.PlacementServer})
+	check("ForTrigger", err)
 	assert.Equal(t, 0, e.count(`SELECT count(*) FROM connection_events WHERE connection_id = $1 AND kind = 'used'`, conn.ID), "a refused use is not recorded as a use")
 
 	// A mode this code does not know is refused too.

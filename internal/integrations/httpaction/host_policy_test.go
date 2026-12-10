@@ -325,3 +325,145 @@ func mustURL(t *testing.T, s string) *url.URL {
 	require.NoError(t, err)
 	return u
 }
+
+// boundCred is pinnedCred that says its list replaces the start-host pin.
+type boundCred struct{ *pinnedCred }
+
+func (boundCred) HostListBound() bool { return true }
+
+// boundNoPolicy reports bound but has no host policy, so nothing would enforce
+// its list: the start-host pin must stay.
+type boundNoPolicy struct{ fakeCred }
+
+func (boundNoPolicy) HostListBound() bool { return true }
+
+var (
+	_ HostListBound = boundCred{}
+	_ HostPolicy    = boundCred{}
+)
+
+func redirectChain(host string) func(*recorder, http.ResponseWriter, *http.Request) {
+	return func(_ *recorder, w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/redirect" {
+			http.Redirect(w, r, "https://"+host+"/landed", http.StatusFound)
+			return
+		}
+		_, _ = w.Write([]byte(`{"ok":true}`))
+	}
+}
+
+// A bound credential's list decides: a hop to another LISTED host is followed,
+// to an unlisted one is refused. (The tests above use an unbound credential,
+// whose start-host pin refuses any second host.)
+func TestHostListBoundCredentialFollowsTheListAcrossHosts(t *testing.T) {
+	cred := boundCred{&pinnedCred{list: []string{"api.example.com", "other.example.com"}}}
+	res, rec, err := runPinned(t, redirectChain("other.example.com"), cred, map[string]any{"url": "https://api.example.com/redirect"})
+	require.NoError(t, err)
+	require.False(t, res.IsError, "%+v", res)
+	assert.Equal(t, []string{"api.example.com/redirect", "other.example.com/landed"}, rec.paths())
+
+	_, rec, err = runPinned(t, redirectChain("evil.example.com"), boundCred{&pinnedCred{list: []string{"api.example.com", "other.example.com"}}},
+		map[string]any{"url": "https://api.example.com/redirect"})
+	require.ErrorContains(t, err, "redirect refused")
+	assert.Equal(t, []string{"api.example.com/redirect"}, rec.paths())
+}
+
+// A credential that reports bound without a host policy keeps the start-host
+// pin: dropping it would leave the hop checked by nothing.
+func TestBoundCredentialWithoutAPolicyKeepsTheStartHostPin(t *testing.T) {
+	var cred Credential = boundNoPolicy{fakeCred{id: "pinned", secret: policySecret}}
+	_, isPolicy := cred.(HostPolicy)
+	require.False(t, isPolicy)
+	_, rec, err := runPinned(t, redirectChain("other.example.com"), cred, map[string]any{"url": "https://api.example.com/redirect"})
+	require.ErrorContains(t, err, "redirect refused")
+	require.ErrorContains(t, err, "a credential is never sent to a second host")
+	assert.Equal(t, []string{"api.example.com/redirect"}, rec.paths())
+}
+
+// A step credential stacked on a bound connection is held to the start host:
+// the stack is not itself bound, so listed-to-listed is refused.
+func TestStackedCredentialOverABoundConnectionKeepsTheStartHostPin(t *testing.T) {
+	conn := boundCred{&pinnedCred{list: []string{"api.example.com", "other.example.com"}}}
+	step := &pinnedCred{list: []string{"api.example.com", "other.example.com"}}
+	stacked := withStepCredential(conn, step)
+	if hb, ok := stacked.(HostListBound); ok {
+		require.False(t, hb.HostListBound(), "a stacked credential is never bound")
+	}
+
+	m, action := builtinHTTPRequest(t)
+	rec := &recorder{}
+	srv := netguardtest.NewTLSServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		rec.add(r)
+		redirectChain("other.example.com")(rec, w, r)
+	}))
+	_, err := tenantRunner(t, srv).RunAuthenticated(context.Background(), m, action,
+		map[string]any{"url": "https://api.example.com/redirect", "connection": "pinned"}, &fixedSource{cred: conn},
+		CallSite{RunID: "run", StepCredential: step})
+	require.ErrorContains(t, err, "redirect refused")
+	require.ErrorContains(t, err, "a credential is never sent to a second host")
+	assert.Equal(t, []string{"api.example.com/redirect"}, rec.paths(), "the second listed host was never requested")
+}
+
+// Pagination follows a link from one listed host to another listed host with
+// a bound credential, and refuses one to an unlisted host.
+func TestPaginationFromOneListedHostToAnotherIsFollowed(t *testing.T) {
+	list := []string{"api.example.com", "other.example.com"}
+	rec := &recorder{}
+	hit := 0
+	srv := netguardtest.NewTLSServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		rec.add(r)
+		w.Header().Set("Content-Type", "application/json")
+		hit++
+		next := ""
+		if hit == 1 {
+			next = "https://other.example.com/list?page=2"
+		}
+		_, _ = w.Write([]byte(`{"items":[` + fmt.Sprint(hit) + `],"next":"` + next + `"}`))
+	}))
+	m, err := manifest.Parse([]byte(paginatedAnyHost), manifest.TrustCurated)
+	require.NoError(t, err)
+	res, err := tenantRunner(t, srv).RunAuthenticated(context.Background(), m, m.GetActions()[0],
+		map[string]any{"url": "https://api.example.com/list", "connection": "pinned"},
+		&fixedSource{cred: boundCred{&pinnedCred{list: list}}}, CallSite{RunID: "run"})
+	require.NoError(t, err)
+	require.False(t, res.IsError, "%+v", res)
+	assert.Equal(t, []string{"api.example.com/list", "other.example.com/list"}, rec.paths())
+	assert.Equal(t, []any{1.0, 2.0}, res.Data["items"])
+
+	// The same link to an unlisted host is refused, and never requested.
+	_, rec2, err := runPaginated(t, "https://evil.example.com/list?page=2", boundCred{&pinnedCred{list: list}})
+	require.ErrorContains(t, err, "pagination link refused")
+	assert.Equal(t, []string{"api.example.com/list"}, rec2.paths())
+}
+
+// Runner.Client never follows a redirect: a 3xx is the answer, and the target
+// is never requested, so a credential an executor applied cannot be replayed
+// onto another host by net/http's default redirect handling.
+func TestRunnerClientReturnsRedirectsWithoutFollowing(t *testing.T) {
+	hits := &recorder{}
+	srv := netguardtest.NewTLSServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hits.add(r)
+		if r.URL.Path == "/old" {
+			http.Redirect(w, r, "/new", http.StatusTemporaryRedirect)
+			return
+		}
+		_, _ = w.Write([]byte("landed"))
+	}))
+	runner := tenantRunner(t, srv)
+	c := runner.Client()
+	require.NotNil(t, c.CheckRedirect)
+
+	req, err := http.NewRequest(http.MethodGet, "https://api.example.com/old", nil)
+	require.NoError(t, err)
+	req.Header.Set("X-Key", policySecret)
+	resp, err := c.Do(req)
+	require.NoError(t, err)
+	defer resp.Body.Close()
+	assert.Equal(t, http.StatusTemporaryRedirect, resp.StatusCode)
+	assert.Equal(t, "/new", resp.Header.Get("Location"))
+	assert.Equal(t, []string{"api.example.com/old"}, hits.paths(), "the target was not requested")
+
+	// The runner's own client is untouched: Client returns a copy.
+	assert.Nil(t, runner.client.CheckRedirect)
+	assert.NotSame(t, runner.client, c)
+}

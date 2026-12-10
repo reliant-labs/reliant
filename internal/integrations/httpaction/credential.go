@@ -37,14 +37,17 @@ type HostPolicy interface {
 	AllowsURL(u *url.URL) error
 }
 
-// HostListBound is an optional capability of a HostPolicy: true when its
-// AllowsURL is an explicit list of hosts the credential may go to (a
-// connection saved with allowed hosts), not merely "https". The runner then
-// lets that list, rather than the host the call started at, decide where a
-// redirect or pagination link may go. A credential that does not say so, and a
-// stacked one (whose step credential is held to the start host), keeps the
-// start-host pin.
+// HostListBound is a HostPolicy whose AllowsURL is an explicit list of hosts
+// the credential may go to (a connection saved with allowed hosts), not merely
+// "https". The runner then lets that list, rather than the host the call
+// started at, decide where a redirect or pagination link may go. It embeds
+// HostPolicy because the list is only enforced through AllowsURL: a credential
+// that reports bound but has no policy would drop the start-host pin and put
+// nothing in its place, so the runner treats it as not bound. A credential that
+// does not say so, and a stacked one (whose step credential is held to the
+// start host), keeps the start-host pin.
 type HostListBound interface {
+	HostPolicy
 	HostListBound() bool
 }
 

@@ -28,9 +28,7 @@ type ExecutorCall struct {
 	Credential Credential
 	// Runner is the guarded runner, for executors that make HTTP calls: its
 	// Client goes through the SSRF guard (private and metadata addresses are
-	// refused). It does NOT hold a redirect to the integration's hosts: it
-	// follows up to ten, copying headers. An executor must apply Credential
-	// only through a copy that sets CheckRedirect (see Client).
+	// refused) and returns every 3xx as the answer rather than following it.
 	Runner *Runner
 	// Site is who the call is for, as RunAuthenticated was given it (zero
 	// for Run). Its ToolCallID keys toolinput.ResumeFor when a paused call
@@ -196,15 +194,21 @@ func callSiteFrom(ctx context.Context) CallSite {
 }
 
 // Client is the guarded HTTP client, for executors: dials go through the SSRF
-// guard. It follows redirects (net/http's default of ten) and copies the
-// request's headers onto each hop, a credential's included, without calling
-// the credential again.
+// guard, and it never follows a redirect. It returns a copy that answers every
+// 3xx with the 3xx itself (http.ErrUseLastResponse), because net/http would
+// otherwise follow up to ten of them and copy the request's headers, a
+// credential's included, onto each hop without calling the credential again.
+// A caller that wants a redirect followed makes that decision itself, on a
+// request it has judged, not through this client.
 //
-// So a credential must never be applied through this client as it is. Copy it
-// and set CheckRedirect first (Gmail returns http.ErrUseLastResponse), or take
-// only its Transport and build a client with its own redirect policy (the MCP
-// executor does). The callers are pinned by a test in internal/architecture.
-func (r *Runner) Client() *http.Client { return r.client }
+// The runner's own request path has its own client and redirect hook (the
+// credential's HostPolicy); this one is for executors that build their own
+// requests. Its callers are pinned by a test in internal/architecture.
+func (r *Runner) Client() *http.Client {
+	c := *r.client
+	c.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	return &c
+}
 
 func (r *Runner) runExecutor(ctx context.Context, m *reliantv1.IntegrationManifest, a *reliantv1.ActionSpec, name string, params map[string]any, cred Credential) (*Result, error) {
 	fn, ok := r.executors.lookup(name)

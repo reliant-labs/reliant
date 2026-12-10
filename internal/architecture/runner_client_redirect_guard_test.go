@@ -10,16 +10,20 @@ import (
 	"testing"
 )
 
-// httpaction.Runner.Client follows redirects and copies request headers, a
-// credential's included, onto each hop without calling the credential again.
-// A host-pinned connection is held to its list by httpaction's redirect hook,
-// which only the runner's own request path installs; a client taken from
-// Runner.Client() has none.
+// httpaction.Runner.Client returns a copy of the runner's client that never
+// follows a redirect, because net/http would otherwise copy a request's
+// headers, a credential's included, onto each hop without calling the
+// credential again. A host-pinned connection is held to its list by httpaction's
+// redirect hook, which only the runner's own request path installs; a client
+// taken from Runner.Client() has none, so it must stay a client that follows
+// nothing.
 //
-// So only code that has been audited to neutralize redirects may call it: it
-// copies the client and sets CheckRedirect, or it takes only the Transport and
-// builds a client with its own policy. Adding a caller means auditing it and
-// naming it here.
+// This test is the second line: only code that has been audited may call
+// Client at all, and each audited caller already neutralizes redirects itself
+// (Gmail copies the client and sets CheckRedirect, the MCP executor takes only
+// the Transport and builds a client with its own policy), so a change to Client
+// cannot widen what they do. Adding a caller means auditing it and naming it
+// here.
 func TestRunnerClientIsOnlyUsedWithoutRedirects(t *testing.T) {
 	t.Parallel()
 
