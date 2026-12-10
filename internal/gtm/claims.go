@@ -119,7 +119,7 @@ func (s *service) UpsertClaim(ctx context.Context, actor Actor, in UpsertClaimIn
 		// Whoever verifies, or re-sources a verified claim, vouches for it
 		// now: a person on their word, an agent on the server's check.
 		if vouches(actor, wasVerified, row, in) {
-			if err := s.stampVerification(actor, row, checked); err != nil {
+			if err := s.stampVerification(actor, row, checked, in); err != nil {
 				return err
 			}
 		}
@@ -184,7 +184,7 @@ func (s *service) createClaim(ctx context.Context, actor Actor, in UpsertClaimIn
 				return UpsertClaimResult{}, err
 			}
 		}
-		if err := s.stampVerification(actor, row, checked); err != nil {
+		if err := s.stampVerification(actor, row, checked, in); err != nil {
 			return UpsertClaimResult{}, err
 		}
 	}

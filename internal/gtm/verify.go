@@ -65,14 +65,15 @@ func agentMayEdit(actor Actor, row *store.GtmClaim) error {
 }
 
 // vouches reports whether the update in makes row (as updated) a new
-// verification: it became VERIFIED, or a VERIFIED row's evidence changed.
+// verification: it explicitly requests VERIFIED, became VERIFIED, or a
+// VERIFIED row's evidence changed.
 // For an agent the excerpt is evidence too: it is what the server checks.
 func vouches(actor Actor, wasVerified bool, row *store.GtmClaim, in UpsertClaimInput) bool {
 	if ClaimStatus(row.Status) != ClaimVerified {
 		return false
 	}
 	evidence := in.SourceURL != nil || in.SourceKind != nil || in.ExpiresOrRecheckAt != nil || in.ClearExpiresOrRecheckAt
-	return !wasVerified || evidence || (!actor.Person() && in.Excerpt != nil)
+	return in.Status != nil || !wasVerified || evidence || (!actor.Person() && in.Excerpt != nil)
 }
 
 // preverify is an agent's verification of an existing claim, checked
@@ -134,8 +135,9 @@ func (s *service) verifyEvidence(ctx context.Context, row *store.GtmClaim) (*ver
 
 // stampVerification records row's new verification as actor's: a person's
 // on their word, an agent's on checked, the server's check of exactly this
-// evidence (with a recheck date when it names none).
-func (s *service) stampVerification(actor Actor, row *store.GtmClaim, checked *verification) error {
+// evidence. Each agent verification renews the automatic recheck date unless
+// this write explicitly supplies an expiry (clearing it restores the default).
+func (s *service) stampVerification(actor Actor, row *store.GtmClaim, checked *verification, in UpsertClaimInput) error {
 	if actor.Person() {
 		now := s.now()
 		row.VerifiedBy, row.VerifiedAt = actor.UserID, &now
@@ -150,7 +152,7 @@ func (s *service) stampVerification(actor Actor, row *store.GtmClaim, checked *v
 	at := checked.at
 	row.VerifiedBy, row.VerifiedAt = actor.UserID, &at
 	row.VerifiedByKind, row.VerificationMethod = string(WrittenByAgent), string(checked.method)
-	if row.ExpiresOrRecheckAt == nil {
+	if in.ExpiresOrRecheckAt == nil || in.ClearExpiresOrRecheckAt {
 		recheck := at.Add(AgentVerificationRecheck)
 		row.ExpiresOrRecheckAt = &recheck
 	}

@@ -411,6 +411,26 @@ func TestFacts_AgentVerifiesOnCheckedEvidence(t *testing.T) {
 		assert.Empty(t, res.Claim.VerifiedByKind)
 		assert.Empty(t, res.Claim.VerificationMethod)
 	})
+	t.Run("an explicit expiry is honored and clearing it restores the automatic deadline", func(t *testing.T) {
+		f := newFixture(t)
+		found(f, VerifiedQuoteFound)
+		expires := f.now.Add(24 * time.Hour)
+		in := verify("Render's Starter plan costs $7 a month", ClaimComparison, ClaimSourcePrimaryThirdParty, quote)
+		in.ExpiresOrRecheckAt = &expires
+		res, err := f.svc.UpsertClaim(ctx(), agent, in)
+		require.NoError(t, err)
+		assert.Equal(t, expires, *res.Claim.ExpiresOrRecheckAt)
+		f.now = f.now.Add(2 * time.Hour)
+		expires = f.now.Add(48 * time.Hour)
+		res, err = f.svc.UpsertClaim(ctx(), agent, UpsertClaimInput{ID: res.Claim.ID, ExpectedRevision: res.Claim.Revision,
+			Status: ptr(ClaimVerified), ExpiresOrRecheckAt: &expires})
+		require.NoError(t, err)
+		assert.Equal(t, expires, *res.Claim.ExpiresOrRecheckAt)
+		res, err = f.svc.UpsertClaim(ctx(), agent, UpsertClaimInput{ID: res.Claim.ID, ExpectedRevision: res.Claim.Revision,
+			ClearExpiresOrRecheckAt: true})
+		require.NoError(t, err)
+		assert.Equal(t, f.now.Add(AgentVerificationRecheck), *res.Claim.ExpiresOrRecheckAt)
+	})
 	t.Run("the server does not find it: refused, saying why, and nothing is written", func(t *testing.T) {
 		f := newFixture(t)
 		res, err := f.svc.UpsertClaim(ctx(), agent, UpsertClaimInput{Text: ptr("Render's Starter plan costs $7 a month"), Category: ptr(ClaimComparison), SourceURL: ptr(page)})

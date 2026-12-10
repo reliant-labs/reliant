@@ -6,6 +6,7 @@ import (
 	"sort"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -29,6 +30,7 @@ type memRegistry struct {
 	firstParty *store.GtmFirstPartySource
 	// evidence is the server's check of an agent's evidence; nil is none.
 	evidence gtm.EvidenceChecker
+	now      func() time.Time
 	seq      int
 }
 
@@ -38,6 +40,10 @@ func newMemRegistry() *memRegistry {
 }
 
 func (m *memRegistry) service() gtm.Service {
+	now := m.now
+	if now == nil {
+		now = gtmNow
+	}
 	st := &gtm.MockStore{
 		InTxFunc: func(ctx context.Context, fn func(context.Context) error) error { return fn(ctx) },
 		ListClaimsFunc: func(_ context.Context, f gtm.ClaimFilter) ([]*store.GtmClaim, error) {
@@ -143,7 +149,7 @@ func (m *memRegistry) service() gtm.Service {
 		Gate: &gtm.MockGate{AllowedFunc: func(_ context.Context, f featuregate.Feature, _, org string) (bool, error) {
 			return f == featuregate.GTM && org == gtmTestOrg, nil
 		}},
-		Clock:    &gtm.MockClock{NowFunc: gtmNow},
+		Clock:    &gtm.MockClock{NowFunc: now},
 		Evidence: m.evidence,
 	})
 }
@@ -521,6 +527,53 @@ func TestGTMGatedTools_AreServerSafe(t *testing.T) {
 // save_gtm_fact verifies a fact on evidence the server checks itself, and
 // says so; when the server cannot confirm it, nothing is saved and the
 // agent is told why.
+func TestSaveGtmFact_Reverification(t *testing.T) {
+	for _, refuses := range []bool{false, true} {
+		name := "renews stale evidence"
+		if refuses {
+			name = "refuses changed source"
+		}
+		t.Run(name, func(t *testing.T) {
+			m := newMemRegistry()
+			now := gtmNow()
+			m.now = func() time.Time { return now }
+			calls := 0
+			m.evidence = &gtm.MockEvidenceChecker{CheckQuoteFunc: func(_ context.Context, url, excerpt string) (gtm.VerificationMethod, error) {
+				calls++
+				assert.Equal(t, "https://render.example/pricing", url)
+				assert.Equal(t, "The Starter plan costs $7 per month", excerpt)
+				if refuses && calls > 1 {
+					return "", &gtm.EvidenceError{Reason: "the excerpt is not on that page"}
+				}
+				return gtm.VerifiedQuoteFound, nil
+			}}
+			svc := m.service()
+			save := newGTMTestTool(ToolSaveGtmFact, svc, nil)
+			out := decodeGTM(t, runGTM(t, save, gtmTestChat, `{"text":"Render's Starter plan costs $7 a month","category":"COMPARISON","status":"VERIFIED","source_url":"https://render.example/pricing","source_kind":"PRIMARY_THIRD_PARTY","excerpt":"The Starter plan costs $7 per month"}`))
+			id := out["id"].(string)
+			before := *m.claims[id]
+			now = now.Add(gtm.AgentVerificationRecheck + time.Hour)
+			check := newGTMTestTool(ToolCheckGtmClaims, svc, nil)
+			const input = `{"text":"Render's Starter plan costs $7 a month."}`
+			assert.Equal(t, true, decodeGTM(t, runGTM(t, check, gtmTestChat, input))["blocking"])
+			resp := runGTM(t, save, gtmTestChat, `{"id":"`+id+`","expected_revision":1,"status":"VERIFIED"}`)
+			require.Equal(t, 2, calls, "status-only re-verification fetches the source again")
+			if refuses {
+				require.True(t, resp.IsError)
+				assert.Contains(t, resp.Content, "the excerpt is not on that page")
+				assert.Equal(t, before, *m.claims[id], "failed verification writes nothing")
+				return
+			}
+			require.False(t, resp.IsError, resp.Content)
+			assert.Equal(t, now, *m.claims[id].VerifiedAt)
+			assert.Equal(t, now.Add(gtm.AgentVerificationRecheck), *m.claims[id].ExpiresOrRecheckAt)
+			checked := decodeGTM(t, runGTM(t, check, gtmTestChat, input))
+			assert.Equal(t, false, checked["blocking"])
+			assert.Equal(t, "MATCHED_VERIFIED", checked["findings"].([]any)[0].(map[string]any)["kind"])
+		})
+	}
+}
+
 func TestSaveGtmFact_AgentVerifies(t *testing.T) {
 	const fact = `{"text":"Render's Starter plan costs $7 a month","category":"COMPARISON","status":"VERIFIED","source_url":"https://render.example/pricing","source_kind":"PRIMARY_THIRD_PARTY","excerpt":"The Starter plan costs $7 per month"}`
 	t.Run("found", func(t *testing.T) {
