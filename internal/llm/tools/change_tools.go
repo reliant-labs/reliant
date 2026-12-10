@@ -205,6 +205,10 @@ type ChangeOp struct {
 	// grant itself; its presence is what lets the call widen the change
 	// without a StepUpCode.
 	ChangeApprovalGrantID string
+	// CardApproved is set when the person approved this call's card (its
+	// hash matched). Outside a protected environment that card is the
+	// approval; the controller reads the change again to know which it is.
+	CardApproved bool
 }
 
 // ChangeApprovalCode is where RequestChangeApproval sent the one-time code.
@@ -470,7 +474,7 @@ const manageChangeDescription = `Draft, preview, launch, ramp, roll out or stop 
 - end_run: conclude an experiment or rollout without shipping a variant (back to preview). Never needs approval.
 - request_approval: email the user a one-time code for one launch, ramp up or roll-out in a protected environment.
 
-Production needs a person: in a protected environment (prod) a launch, ramp up or roll-out runs only with the user's own approval. Approving its card in the Reliant app (web or desktop) is that approval. If the call is refused because the card was approved some other way, or the control plane answers approval_required, run request_approval and retry with the code the user reads to you as step_up_code. Launching or rolling out a variant the environment's current release does not declare is refused until a release that declares it is deployed. Unattended runs may only draft, preview, stop, end_run and ramp down.`
+Once the user approves its card, a launch, ramp up or roll-out runs. In a protected environment (prod) the card must be approved in the Reliant app (web or desktop), which is the user's own approval there; if the call is refused because the card was approved some other way, or the control plane answers approval_required, run request_approval and retry with the code the user reads to you as step_up_code. Launching or rolling out a variant the environment's current release does not declare is refused until a release that declares it is deployed. Unattended runs may only draft, preview, stop, end_run and ramp down.`
 
 type changeTool struct {
 	Tool
@@ -832,7 +836,7 @@ func (t *changeTypedTool) Execute(ctx *rctx.ToolContext, p ManageChangeParams) (
 	if p.ExpectedRevision != 0 && p.ExpectedRevision != current.Revision {
 		return NewTextErrorResponse(fmt.Sprintf("Change %s moved since revision %d (it is at %d now). Read it again with get_change and retry. Nothing changed.", current.Key, p.ExpectedRevision, current.Revision)), nil
 	}
-	grantID := ""
+	grantID, cardApproved := "", false
 	if n.needsCard(current) {
 		callID := ""
 		if call, ok := ctx.Value(ctxkeys.ToolCallContextKey).(*ctxkeys.ToolCallContext); ok && call != nil {
@@ -841,9 +845,9 @@ func (t *changeTypedTool) Execute(ctx *rctx.ToolContext, p ManageChangeParams) (
 		if exec.Approvals[callID] != n.hash(current) {
 			return NewTextErrorResponse(fmt.Sprintf("Change %s (%s) requires the user's approval card in an interactive chat, for exactly this change at its current revision. It was not run.", strings.ReplaceAll(n.action, "_", " "), current.Key)), nil
 		}
-		grantID = exec.ChangeApprovalGrants[callID]
+		grantID, cardApproved = exec.ChangeApprovalGrants[callID], true
 	}
-	op := ChangeOp{Action: n.action, ChangeID: n.changeID, ExpectedRevision: current.Revision, StepUpCode: strings.TrimSpace(p.StepUpCode), ChangeApprovalGrantID: grantID}
+	op := ChangeOp{Action: n.action, ChangeID: n.changeID, ExpectedRevision: current.Revision, StepUpCode: strings.TrimSpace(p.StepUpCode), ChangeApprovalGrantID: grantID, CardApproved: cardApproved}
 	switch n.action {
 	case "preview":
 		op.Action, op.Activate = "set_preview", p.Activate
@@ -954,7 +958,7 @@ func describeChangeError(err error, action string) string {
 		return "this is a protected environment and it needs the user's own approval to " + strings.ReplaceAll(orDefault(action, "do that"), "_", " ") +
 			", and the control plane holds none for exactly this call (an approval from the card is single use and expires). Run manage_change action=request_approval and retry with the code the user reads to you as step_up_code"
 	case "agent_credential_required":
-		return "it needs the user's own approval, and the card was not approved in the Reliant app with the control plane's grant (it was approved some other way, or the control plane cannot grant one yet). Run manage_change action=request_approval and retry with the code the user reads to you as step_up_code"
+		return "this is a protected environment and it needs the user's own approval, and the card was not approved in the Reliant app with the control plane's grant (it was approved some other way, or the control plane cannot grant one yet). Run manage_change action=request_approval and retry with the code the user reads to you as step_up_code"
 	case "approval_unavailable":
 		return "there is no person to send an approval code to for this credential; the user has to approve it in the Experiments page of the Forge console"
 	case "change_revision_conflict":

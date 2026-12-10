@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"connectrpc.com/connect"
@@ -129,11 +130,10 @@ func TestChangeControllerTreatsAMissingServiceAsUnimplemented(t *testing.T) {
 	require.Equal(t, "unimplemented", apiErr.Code)
 }
 
-// A widening without the person's grant or code never reaches the control
-// plane: one that predates the acting-for-user marker would take the call for
-// the person's console session.
+// A launch or roll-out with neither the person's grant, a code nor an
+// approved card never reaches the control plane.
 func TestChangeControllerBlocksExposureWithoutTheirApproval(t *testing.T) {
-	for _, action := range []string{"launch", "ramp", "roll_out"} {
+	for _, action := range []string{"launch", "roll_out"} {
 		t.Run(action, func(t *testing.T) {
 			// Nil collaborators ensure rejection happens before session lookup,
 			// environment resolution or any RPC.
@@ -148,6 +148,55 @@ func TestChangeControllerBlocksExposureWithoutTheirApproval(t *testing.T) {
 			require.Equal(t, "agent_credential_required", apiErr.Reason)
 			require.Contains(t, apiErr.Message, "Reliant app")
 			require.Contains(t, apiErr.Message, "step_up_code")
+		})
+	}
+}
+
+// changeAt is protoChange (at 25%) with approvalRequired as given.
+func changeAt(approvalRequired bool) string {
+	if approvalRequired {
+		return protoChange
+	}
+	return strings.Replace(protoChange, `"approvalRequired":true`, `"approvalRequired":false`, 1)
+}
+
+// What may widen without the person's grant or code is judged on the change
+// read again in the same call, never on what the caller says: in a protected
+// environment nothing, elsewhere the approved card, and a ramp down always.
+func TestChangeControllerWidensOnAnApprovedCardOnlyOutsideProtectedEnvironments(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		protected bool
+		op        tools.ChangeOp
+		sent      string // the rpc it reaches after GetChange, or "" when refused
+	}{
+		{"unprotected launch with its approved card", false, tools.ChangeOp{Action: "launch", PercentBP: 500, CardApproved: true}, "LaunchChange"},
+		{"unprotected roll-out with its approved card", false, tools.ChangeOp{Action: "roll_out", Variant: "treatment", Everyone: true, CardApproved: true}, "RollOutChange"},
+		{"unprotected ramp up with its approved card", false, tools.ChangeOp{Action: "ramp", PercentBP: 5000, CardApproved: true}, "RampChange"},
+		{"unprotected ramp up without a card", false, tools.ChangeOp{Action: "ramp", PercentBP: 5000}, ""},
+		{"unprotected ramp down without a card", false, tools.ChangeOp{Action: "ramp", PercentBP: 1000}, "RampChange"},
+		{"protected launch with an approved card but no grant", true, tools.ChangeOp{Action: "launch", PercentBP: 500, CardApproved: true}, ""},
+		{"protected ramp down without a grant", true, tools.ChangeOp{Action: "ramp", PercentBP: 1000, CardApproved: true}, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			srv, got := changesServer(t, func(_ string, _ map[string]any, w http.ResponseWriter) {
+				_, _ = io.WriteString(w, changeAt(tc.protected))
+			})
+			c := testChangeController(srv, &fakeChangeEnvs{})
+			op := tc.op
+			op.ChangeID, op.ExpectedRevision = "chg-1", 9
+			_, err := c.ApplyChange(context.Background(), "owner", op)
+			require.Equal(t, changesServicePath+"GetChange", (*got)[0]["_method"], "the change is read again first")
+			if tc.sent == "" {
+				var apiErr *tools.ChangeAPIError
+				require.ErrorAs(t, err, &apiErr)
+				require.Equal(t, "agent_credential_required", apiErr.Reason)
+				require.Len(t, *got, 1, "nothing is sent")
+				return
+			}
+			require.NoError(t, err)
+			require.Len(t, *got, 2)
+			require.Equal(t, changesServicePath+tc.sent, (*got)[1]["_method"])
 		})
 	}
 }

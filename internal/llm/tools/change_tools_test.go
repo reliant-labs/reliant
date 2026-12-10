@@ -146,16 +146,63 @@ func TestManageChangeWideningActionsNeedTheirOwnApproval(t *testing.T) {
 	}
 }
 
-// Only an environment that needs a person's approval puts the grant on the
-// card; elsewhere the card is as before.
-func TestManageChangeCardOutsideProtectedEnvironmentsHasNoGrant(t *testing.T) {
+// Outside a protected environment the approved card is the approval: it puts
+// no grant on the card, and the call goes out marked as approved by it (the
+// controller reads the change again before trusting that).
+func TestManageChangeOutsideProtectedEnvironmentsTheApprovedCardIsEnough(t *testing.T) {
+	for _, input := range []string{
+		`{"action":"launch","change_id":"chg-1","percent":25}`,
+		`{"action":"ramp","change_id":"chg-1","percent":20}`,
+		`{"action":"roll_out","change_id":"chg-1","variant":"treatment","everyone":true}`,
+	} {
+		f := newFakeChanges()
+		f.change.ApprovalRequired = false
+		tool := newTestChangeTool(f)
+		preview, ask, err := prepareChange(t, tool, input, false)
+		require.NoError(t, err, input)
+		require.True(t, ask, input)
+		require.Nil(t, preview.ChangeApproval, input)
+		require.NotContains(t, preview.Title, "protected environment", input)
+
+		resp := runChange(t, tool, input, automationpolicy.Execution{Approvals: map[string]string{"call": preview.Hash}})
+		require.False(t, resp.IsError, resp.Content)
+		require.Len(t, f.ops, 1, input)
+		require.True(t, f.ops[0].CardApproved, input)
+		require.Empty(t, f.ops[0].ChangeApprovalGrantID, input)
+		require.Empty(t, f.ops[0].StepUpCode, input)
+	}
+}
+
+// An unattended run cannot widen a change in an unprotected environment
+// either: it has no card to approve.
+func TestManageChangeUnattendedCannotWidenOutsideProtectedEnvironments(t *testing.T) {
 	f := newFakeChanges()
 	f.change.ApprovalRequired = false
-	preview, ask, err := prepareChange(t, newTestChangeTool(f), `{"action":"launch","change_id":"chg-1","percent":25}`, false)
-	require.NoError(t, err)
-	require.True(t, ask)
-	require.Nil(t, preview.ChangeApproval)
-	require.NotContains(t, preview.Title, "protected environment")
+	tool := newTestChangeTool(f)
+	for _, input := range []string{
+		`{"action":"launch","change_id":"chg-1","percent":25}`,
+		`{"action":"ramp","change_id":"chg-1","percent":50}`,
+		`{"action":"roll_out","change_id":"chg-1","variant":"treatment","everyone":true}`,
+	} {
+		_, _, err := prepareChange(t, tool, input, true)
+		require.Error(t, err, input)
+		preview, _, err := prepareChange(t, tool, input, false)
+		require.NoError(t, err, input)
+		// Even with a hash recorded, an unattended run is refused.
+		resp := runChange(t, tool, input, automationpolicy.Execution{Unattended: true, Approvals: map[string]string{"call": preview.Hash}})
+		require.True(t, resp.IsError, input)
+	}
+	require.Empty(t, f.ops)
+}
+
+// A call with no approved card (a ramp down) is not marked as approved by one.
+func TestManageChangeCardApprovedOnlyWithItsCard(t *testing.T) {
+	f := newFakeChanges()
+	f.change.ApprovalRequired = false
+	resp := runChange(t, newTestChangeTool(f), `{"action":"ramp","change_id":"chg-1","percent":5}`, automationpolicy.Execution{})
+	require.False(t, resp.IsError, resp.Content)
+	require.Len(t, f.ops, 1)
+	require.False(t, f.ops[0].CardApproved)
 }
 
 // A grant recorded for a call that needs no card (a ramp down) is not handed
