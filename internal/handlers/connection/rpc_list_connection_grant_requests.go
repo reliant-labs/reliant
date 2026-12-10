@@ -20,7 +20,7 @@ func (s *Service) ListConnectionGrantRequests(ctx context.Context, req *connect.
 		f.Status = requestStatusFromProto(req.Msg.GetStatus())
 	}
 	if tok := req.Msg.GetPageToken(); tok != "" {
-		if f.After, err = decodePageToken(tok); err != nil {
+		if f.After, err = decodeRequestPageToken(tok); err != nil {
 			return nil, err
 		}
 	}
@@ -36,7 +36,7 @@ func (s *Service) ListConnectionGrantRequests(ctx context.Context, req *connect.
 	resp := &reliantv1.ListConnectionGrantRequestsResponse{}
 	if len(reqs) >= f.Limit {
 		reqs = reqs[:f.Limit-1]
-		resp.NextPageToken = encodePageToken(reqs[len(reqs)-1])
+		resp.NextPageToken = encodeRequestPageToken(reqs[len(reqs)-1])
 	}
 	for i := range reqs {
 		resp.Requests = append(resp.Requests, s.requestToProto(ctx, &reqs[i]))

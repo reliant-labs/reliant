@@ -128,11 +128,11 @@ func requestStatusFromProto(s reliantv1.ConnectionGrantRequestStatus) string {
 }
 
 // pageToken is the cursor of a request list: the last request's time and id.
-func encodePageToken(r core.ConnectionGrantRequest) string {
+func encodeRequestPageToken(r core.ConnectionGrantRequest) string {
 	return r.CreatedAt.UTC().Format(time.RFC3339Nano) + "|" + r.ID
 }
 
-func decodePageToken(tok string) (*core.ConnectionGrantRequest, error) {
+func decodeRequestPageToken(tok string) (*core.ConnectionGrantRequest, error) {
 	at, id, ok := strings.Cut(tok, "|")
 	if !ok || id == "" {
 		return nil, svcerr.InvalidArgument("page_token is not one this server issued")
