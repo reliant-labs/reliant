@@ -15,7 +15,7 @@ import (
 	"gopkg.in/yaml.v3"
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
-	"github.com/reliant-labs/reliant/internal/workflow/model"
+	"github.com/reliant-labs/reliant/internal/workflow/closuredigest"
 	"github.com/reliant-labs/reliant/internal/workflow/workflowref"
 	"github.com/reliant-labs/reliant/internal/workflow/workflowsource"
 	wfyaml "github.com/reliant-labs/reliant/internal/workflow/yaml"
@@ -106,7 +106,7 @@ var workflowRequestKey = regexp.MustCompile(`(?i)(url|uri|endpoint|host|hostname
 // and the nodes whose host is built from an expression, both sorted.
 func workflowRequestHosts(wf *reliantv1.Workflow) (hosts, exprNodes []string) {
 	hostSet, exprSet := map[string]bool{}, map[string]bool{}
-	walkWorkflowNodes(wf, func(path string, node *reliantv1.Node) {
+	closuredigest.WalkNodes(wf, func(path string, node *reliantv1.Node) {
 		action := node.GetAction()
 		if action == nil {
 			return
@@ -170,55 +170,6 @@ func requestHost(target string) (host string, expr bool) {
 	return strings.ToLower(flattenLine(authority)), false
 }
 
-// walkWorkflowNodes calls fn for every node of wf, inline bodies,
-// on_failure and finally included, with its dotted path.
-func walkWorkflowNodes(wf *reliantv1.Workflow, fn func(path string, node *reliantv1.Node)) {
-	var walk func(w *reliantv1.Workflow, prefix string)
-	walk = func(w *reliantv1.Workflow, prefix string) {
-		if w == nil {
-			return
-		}
-		for _, node := range w.GetNodes() {
-			path := prefix + node.GetId()
-			fn(path, node)
-			walk(node.GetWorkflow().GetInline(), path+".")
-			walk(node.GetLoop().GetInline(), path+".")
-		}
-		walk(w.GetOnFailure(), prefix+"on_failure.")
-		walk(w.GetFinally(), prefix+"finally.")
-	}
-	walk(wf, "")
-}
-
-// workflowRefSite is one place a definition names another workflow.
-type workflowRefSite struct {
-	node, ref string
-	expr      bool
-}
-
-// workflowRefSites is every ref in wf: a workflow node's, a loop's, and each
-// router candidate's.
-func workflowRefSites(wf *reliantv1.Workflow) []workflowRefSite {
-	var sites []workflowRefSite
-	celRef := func(path string, ref *reliantv1.CelString) {
-		if !model.CelStringIsSet(ref) {
-			return
-		}
-		raw := model.CelStringRaw(ref)
-		sites = append(sites, workflowRefSite{node: path, ref: raw, expr: model.CelStringIsExpr(ref) || strings.Contains(raw, "{{")})
-	}
-	walkWorkflowNodes(wf, func(path string, node *reliantv1.Node) {
-		celRef(path, node.GetWorkflow().GetRef())
-		celRef(path, node.GetLoop().GetRef())
-		for _, candidate := range node.GetRouter().GetWorkflows() {
-			if ref := candidate.GetRef(); ref != "" {
-				sites = append(sites, workflowRefSite{node: path, ref: ref, expr: strings.Contains(ref, "{{")})
-			}
-		}
-	})
-	return sites
-}
-
 // resolveWorkflowRefs follows wf's refs transitively, each workflow once,
 // to workflowRefDepth. One that cannot be followed is recorded unresolved.
 func resolveWorkflowRefs(wf *reliantv1.Workflow, load func(string) (*reliantv1.Workflow, error)) []workflowRefInfo {
@@ -229,14 +180,14 @@ func resolveWorkflowRefs(wf *reliantv1.Workflow, load func(string) (*reliantv1.W
 	var out []workflowRefInfo
 	var walk func(w *reliantv1.Workflow, via string, depth int)
 	walk = func(w *reliantv1.Workflow, via string, depth int) {
-		for _, site := range workflowRefSites(w) {
-			info := workflowRefInfo{Ref: site.ref, Node: via + site.node}
-			if site.expr {
+		for _, site := range closuredigest.RefSites(w) {
+			info := workflowRefInfo{Ref: site.Ref, Node: via + site.Node}
+			if site.Expr {
 				info.Unresolved = "the ref is an expression"
 				out = append(out, info)
 				continue
 			}
-			key := workflowref.RefKey(site.ref)
+			key := workflowref.RefKey(site.Ref)
 			if seen[key] {
 				continue
 			}
@@ -249,7 +200,7 @@ func resolveWorkflowRefs(wf *reliantv1.Workflow, load func(string) (*reliantv1.W
 			var child *reliantv1.Workflow
 			err := errors.New("no workflow loader")
 			if load != nil {
-				child, err = load(site.ref)
+				child, err = load(site.Ref)
 			}
 			if err != nil || child == nil {
 				info.Unresolved = "it could not be resolved"
@@ -262,7 +213,7 @@ func resolveWorkflowRefs(wf *reliantv1.Workflow, load func(string) (*reliantv1.W
 			sort.Strings(info.Secrets)
 			info.Hosts, info.ExprHosts = workflowRequestHosts(child)
 			out = append(out, info)
-			walk(child, info.Node+" → "+site.ref+": ", depth+1)
+			walk(child, info.Node+" → "+site.Ref+": ", depth+1)
 		}
 	}
 	walk(wf, "", 0)
