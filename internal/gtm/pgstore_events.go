@@ -64,7 +64,15 @@ var eventOrder = orm.QueryOption(func(q *bun.SelectQuery) {
 func (p pgStore) PutEventPreferences(ctx context.Context, row *store.GtmOrgSetting, expected int32) error {
 	v := *row
 	if expected == 0 {
-		v.Revision = 1
+		v = store.GtmOrgSetting{
+			OrgID:          row.OrgID,
+			EventHomeLabel: row.EventHomeLabel, EventHomeCities: row.EventHomeCities,
+			EventHomeLat: row.EventHomeLat, EventHomeLon: row.EventHomeLon,
+			EventHomeRadiusKm: row.EventHomeRadiusKm, EventHomeTimeZone: row.EventHomeTimeZone,
+			EventElsewhereRuleMd: row.EventElsewhereRuleMd,
+			EventFlagships:       row.EventFlagships, EventTopics: row.EventTopics,
+			UpdatedBy: row.UpdatedBy, CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt, Revision: 1,
+		}
 		err := store.CreateGtmOrgSetting(ctx, p.db, &v)
 		if orm.IsUniqueViolation(err) {
 			// The org's row appeared since the read: someone else wrote first.
