@@ -55,7 +55,10 @@ func (s *Service) PreviewWorkflow(ctx context.Context, a Access, connectionID st
 	if err := s.gateRoot(ctx, a.Caller, conn, p); err != nil {
 		return nil, nil, err
 	}
-	cl, err := s.closureOf(ctx, p, s.contextFor(ctx, p, "", ""))
+	if err := s.gateProjectHint(ctx, a, conn, p); err != nil {
+		return nil, nil, err
+	}
+	cl, err := s.closureOf(ctx, p, s.contextFor(ctx, p, "", a.ProjectHint))
 	if err != nil {
 		return nil, nil, wrapRead(err)
 	}

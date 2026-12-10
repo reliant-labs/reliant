@@ -642,7 +642,11 @@ type WorkflowPrincipal struct {
 	// its name.
 	WorkflowId string `protobuf:"bytes,2,opt,name=workflow_id,json=workflowId,proto3" json:"workflow_id,omitempty"`
 	// ProjectId and Path identify a PROJECT workflow: the project, and the
-	// file's path relative to the project root.
+	// file's path relative to the project root. On a request that names an
+	// ACCOUNT workflow, project_id is optional and only a hint: the project
+	// whose catalog the workflow's sub-workflows resolve against, as a run in
+	// that project would. An account workflow that runs other workflows has a
+	// digest only inside a project.
 	ProjectId string `protobuf:"bytes,3,opt,name=project_id,json=projectId,proto3" json:"project_id,omitempty"`
 	Path      string `protobuf:"bytes,4,opt,name=path,proto3" json:"path,omitempty"`
 	// DefinitionDigest is the digest of the workflow and the workflows it

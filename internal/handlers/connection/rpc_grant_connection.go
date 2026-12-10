@@ -14,7 +14,7 @@ import (
 // digest as the server computes it now. Refused with the error reason
 // connection_grant_digest_changed when reviewed_digest is not that digest.
 func (s *Service) GrantConnection(ctx context.Context, req *connect.Request[reliantv1.GrantConnectionRequest]) (*connect.Response[reliantv1.GrantConnectionResponse], error) {
-	a, err := s.grantCaller(ctx, req.Msg.OwnerOrgId)
+	a, err := s.grantCallerFor(ctx, req.Msg.OwnerOrgId, req.Msg.GetWorkflow())
 	if err != nil {
 		return nil, err
 	}

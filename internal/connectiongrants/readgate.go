@@ -176,3 +176,25 @@ func ownerWord(conn *core.Connection) string {
 	}
 	return "owner"
 }
+
+// gateProjectHint checks the project an account workflow's digest is to be
+// computed in: it must belong with the connection and be one the caller can
+// read, or it looks absent. A project workflow names its own project, and a
+// hint beside one is ignored.
+func (s *Service) gateProjectHint(ctx context.Context, a Access, conn *core.Connection, p core.GrantPrincipal) error {
+	if a.ProjectHint == "" || p.Source != core.WorkflowSourceAccount {
+		return nil
+	}
+	proj, err := s.deps.Projects.GetProject(ctx, a.ProjectHint)
+	if err != nil || proj == nil {
+		if err == nil || svcerr.IsNotFound(err) {
+			return svcerr.NotFound("project")
+		}
+		return err
+	}
+	access, derr := authz.ReadProjectAccess(authz.WithViewerReads(ctx), a.Caller, proj)
+	if derr != nil || access == authz.AccessNone || !s.sameOwner(conn, proj.OrgID, proj.UserID) {
+		return svcerr.NotFound("project")
+	}
+	return nil
+}

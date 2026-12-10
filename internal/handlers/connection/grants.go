@@ -19,6 +19,12 @@ import (
 // Who may do what is the grants service's to decide against the connection's
 // own organization; this only reads the caller and the (advisory) org hint.
 func (s *Service) grantCaller(ctx context.Context, org *string) (connectiongrants.Access, error) {
+	return s.grantCallerFor(ctx, org, nil)
+}
+
+// grantCallerFor is grantCaller for a request naming a workflow: an account
+// workflow's project_id, when set, is the project its digest is computed in.
+func (s *Service) grantCallerFor(ctx context.Context, org *string, w *reliantv1.WorkflowPrincipal) (connectiongrants.Access, error) {
 	if s.deps.Grants == nil {
 		return connectiongrants.Access{}, svcerr.Unavailable("connection grants are not available on this server")
 	}
@@ -26,7 +32,11 @@ func (s *Service) grantCaller(ctx context.Context, org *string) (connectiongrant
 	if err != nil {
 		return connectiongrants.Access{}, err
 	}
-	return connectiongrants.Access{Caller: userID, OrgHint: strings.TrimSpace(derefStr(org))}, nil
+	a := connectiongrants.Access{Caller: userID, OrgHint: strings.TrimSpace(derefStr(org))}
+	if w.GetSource() == reliantv1.WorkflowSource_WORKFLOW_SOURCE_ACCOUNT {
+		a.ProjectHint = strings.TrimSpace(w.GetProjectId())
+	}
+	return a, nil
 }
 
 func workflowPrincipalFromProto(w *reliantv1.WorkflowPrincipal) (core.GrantPrincipal, error) {
@@ -34,8 +44,10 @@ func workflowPrincipalFromProto(w *reliantv1.WorkflowPrincipal) (core.GrantPrinc
 	switch w.GetSource() {
 	case reliantv1.WorkflowSource_WORKFLOW_SOURCE_ACCOUNT:
 		p.Source, p.WorkflowID = core.WorkflowSourceAccount, strings.TrimSpace(w.GetWorkflowId())
-		if p.WorkflowID == "" || w.GetProjectId() != "" || w.GetPath() != "" {
-			return p, svcerr.InvalidArgument("an account workflow is named by workflow_id alone")
+		// project_id is a hint, not part of the identity: the project whose
+		// catalog the workflow's sub-workflows resolve against.
+		if p.WorkflowID == "" || w.GetPath() != "" {
+			return p, svcerr.InvalidArgument("an account workflow is named by workflow_id (and, optionally, the project_id its sub-workflows resolve in)")
 		}
 	case reliantv1.WorkflowSource_WORKFLOW_SOURCE_PROJECT:
 		p.Source, p.ProjectID, p.Path = core.WorkflowSourceProject, strings.TrimSpace(w.GetProjectId()), w.GetPath()

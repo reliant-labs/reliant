@@ -113,7 +113,10 @@ func (s *Service) RequestAccess(ctx context.Context, a Access, connectionID stri
 			runID = ""
 		}
 	}
-	cl, err := s.closureOf(ctx, p, s.contextFor(ctx, p, runID, ""))
+	if err := s.gateProjectHint(ctx, a, conn, p); err != nil {
+		return nil, err
+	}
+	cl, err := s.closureOf(ctx, p, s.contextFor(ctx, p, runID, a.ProjectHint))
 	if err != nil {
 		return nil, wrapRead(err)
 	}

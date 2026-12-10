@@ -12,7 +12,6 @@ import (
 	"github.com/reliant-labs/reliant/internal/auth"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
-	"github.com/reliant-labs/reliant/internal/logging"
 )
 
 // A connection-grant card is an access request for a host-pinned connection,
@@ -28,6 +27,15 @@ import (
 // card whose request the caller does not administer is NotFound, never
 // PermissionDenied: the check is no existence oracle.
 func (s *Service) decideConnectionGrantCard(ctx context.Context, id string, approve bool) (handled bool, err error) {
+	// The credential and the caller are judged before anything is read, as
+	// resolveApprovals does: a refused caller reads nothing.
+	userID, ok := auth.GetUserIDFromContext(ctx)
+	if !ok || userID == "" {
+		return false, nil
+	}
+	if err := auth.RequireApprovalDecider(ctx, "decide an approval"); err != nil {
+		return false, nil
+	}
 	approval, err := s.deps.Approvals.GetApproval(ctx, id)
 	if err != nil {
 		return false, svcerr.WrapOr(err, svcerr.Internal("failed to get approval"))
@@ -35,15 +43,6 @@ func (s *Service) decideConnectionGrantCard(ctx context.Context, id string, appr
 	card := approval.ConnectionGrantCard()
 	if card == nil {
 		return false, nil
-	}
-	userID, ok := auth.GetUserIDFromContext(ctx)
-	if !ok || userID == "" {
-		return true, svcerr.Unauthenticated("user ID not found in context")
-	}
-	if err := auth.RequireApprovalDecider(ctx, "decide an approval"); err != nil {
-		logging.WarnContext(ctx, "[Approval] Refused a decision of an access request card made with a credential that may not decide",
-			"credential", auth.CredentialFromContext(ctx).String(), "approvalID", id)
-		return true, err
 	}
 	if s.deps.ConnectionGrants == nil {
 		return true, svcerr.FailedPrecondition("access requests cannot be decided from a chat on this server; decide it under Settings → Integrations → the connection → Requests")

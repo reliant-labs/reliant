@@ -97,13 +97,12 @@ func (s *Service) contextFor(ctx context.Context, p core.GrantPrincipal, runID, 
 // digest is "" with a reason when it cannot be computed; err is a failure to
 // READ and says nothing of the closure.
 func (s *Service) closureOf(ctx context.Context, p core.GrantPrincipal, rc runContext) (*Closure, error) {
-	if err := p.Validate(); err != nil && p.Digest == "" {
-		// A principal asked about carries no digest yet: judge the rest.
-		probe := p
-		probe.Digest = "wfc1:probe"
-		if err := probe.Validate(); err != nil {
-			return nil, svcerr.InvalidArgument(err.Error())
-		}
+	// The principal asked about has no digest yet (that is what is computed):
+	// judge the rest of it.
+	probe := p
+	probe.Digest = "wfc1:probe"
+	if err := probe.Validate(); err != nil {
+		return nil, svcerr.InvalidArgument(err.Error())
 	}
 	opts := workflowsource.Options{UserID: rc.userID, ProjectID: rc.projectID, DaemonID: rc.daemonID}
 	var ref string

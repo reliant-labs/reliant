@@ -1250,6 +1250,7 @@ func (g *Graph) newConnection() (*connection.Service, error) {
 		Config:        g.Cfg,
 		Connections:   g.APIConnections().Service,
 		OrgGitHubApps: nil, // optional — no provider
+		Grants:        nil, // optional — no provider
 	}
 	grants, err := connectionGrants(g.Database())
 	if err != nil {

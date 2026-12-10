@@ -13,7 +13,7 @@ import (
 // grant: its digest (or why it has none), its definitions and the steps that
 // name the connection. Only for a workflow the caller can already read.
 func (s *Service) PreviewWorkflowDigest(ctx context.Context, req *connect.Request[reliantv1.PreviewWorkflowDigestRequest]) (*connect.Response[reliantv1.PreviewWorkflowDigestResponse], error) {
-	a, err := s.grantCaller(ctx, req.Msg.OwnerOrgId)
+	a, err := s.grantCallerFor(ctx, req.Msg.OwnerOrgId, req.Msg.GetWorkflow())
 	if err != nil {
 		return nil, err
 	}

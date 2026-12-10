@@ -13,7 +13,7 @@ import (
 // workflow access, for any live member of the connection's organization (or
 // its owner).
 func (s *Service) RequestConnectionGrant(ctx context.Context, req *connect.Request[reliantv1.RequestConnectionGrantRequest]) (*connect.Response[reliantv1.RequestConnectionGrantResponse], error) {
-	a, err := s.grantCaller(ctx, req.Msg.OwnerOrgId)
+	a, err := s.grantCallerFor(ctx, req.Msg.OwnerOrgId, req.Msg.GetWorkflow())
 	if err != nil {
 		return nil, err
 	}

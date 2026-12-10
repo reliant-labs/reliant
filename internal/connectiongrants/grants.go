@@ -17,6 +17,12 @@ type Access struct {
 	// OrgHint is the owner_org_id a request names. It must agree with the
 	// connection's own organization; it decides nothing.
 	OrgHint string
+	// ProjectHint is the project whose catalog an ACCOUNT workflow's
+	// sub-workflows resolve against, as a run in that project would: an
+	// account workflow that runs other workflows has a digest only inside a
+	// project. Optional; it is checked like the workflow itself (it must
+	// belong with the connection and be readable by the caller).
+	ProjectHint string
 }
 
 // Grant is the workflow a request grants, as the wire names it.
@@ -50,7 +56,10 @@ func (s *Service) GrantWorkflow(ctx context.Context, a Access, connectionID stri
 	if err := s.gateRoot(ctx, a.Caller, conn, p); err != nil {
 		return nil, err
 	}
-	cl, err := s.closureOf(ctx, p, s.contextFor(ctx, p, "", ""))
+	if err := s.gateProjectHint(ctx, a, conn, p); err != nil {
+		return nil, err
+	}
+	cl, err := s.closureOf(ctx, p, s.contextFor(ctx, p, "", a.ProjectHint))
 	if err != nil {
 		return nil, wrapRead(err)
 	}

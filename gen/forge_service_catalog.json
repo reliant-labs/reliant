@@ -81393,6 +81393,15 @@
     },
     {
       "consumer": "Approval",
+      "field": "ConnectionGrants",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/approval.ConnectionGrantDecider",
+      "methods": [],
+      "candidates": [],
+      "providers": [],
+      "resolution": "unresolved"
+    },
+    {
+      "consumer": "Approval",
       "field": "Connections",
       "interface": "github.com/reliant-labs/reliant/internal/handlers/approval.ProposalConnections",
       "methods": [],
@@ -82075,6 +82084,15 @@
         "APIConnections"
       ],
       "resolution": "composition_expression"
+    },
+    {
+      "consumer": "Connection",
+      "field": "Grants",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/connection.Grants",
+      "methods": [],
+      "candidates": [],
+      "providers": [],
+      "resolution": "unresolved"
     },
     {
       "consumer": "Connection",
@@ -82871,6 +82889,17 @@
       "consumer": "Inbox",
       "field": "Firings",
       "interface": "github.com/reliant-labs/reliant/internal/handlers/inbox.Firings",
+      "methods": [],
+      "candidates": [],
+      "providers": [
+        "Database"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "Inbox",
+      "field": "GrantRequests",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/inbox.GrantRequests",
       "methods": [],
       "candidates": [],
       "providers": [
@@ -86789,6 +86818,14 @@
     },
     {
       "code": "binding_unresolved",
+      "component": "Approval.ConnectionGrants",
+      "source": {
+        "path": "internal/handlers/approval/service.go",
+        "symbol": "New"
+      }
+    },
+    {
+      "code": "binding_unresolved",
       "component": "Approval.Grants",
       "source": {
         "path": "internal/handlers/approval/service.go",
@@ -86808,6 +86845,14 @@
       "component": "ChatTrace.Spans",
       "source": {
         "path": "internal/handlers/chat_trace/service.go",
+        "symbol": "New"
+      }
+    },
+    {
+      "code": "binding_unresolved",
+      "component": "Connection.Grants",
+      "source": {
+        "path": "internal/handlers/connection/service.go",
         "symbol": "New"
       }
     },
