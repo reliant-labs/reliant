@@ -13,6 +13,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/spf13/cobra"
 
@@ -263,7 +264,11 @@ var closureDigestForm = regexp.MustCompile(`^` + regexp.QuoteMeta(closuredigest.
 func serverMessage(raw []byte) string {
 	text := strings.TrimSpace(string(raw))
 	if len(text) > 200 {
-		text = text[:200]
+		cut := 200
+		for cut > 0 && !utf8.RuneStart(text[cut]) {
+			cut--
+		}
+		text = text[:cut]
 	}
 	for _, r := range text {
 		if r < 0x20 || r == 0x7f {

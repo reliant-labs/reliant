@@ -140,3 +140,27 @@ func TestResolveSecretsRefusesAnAllowedHostsListItCannotHold(t *testing.T) {
 		})
 	}
 }
+
+// One answer per ref. A pinned entry followed by an unpinned duplicate (or the
+// reverse, or two identical ones) would let the later replace the earlier and
+// drop the pin, so the response is refused whole, with nothing handed over and
+// no retry.
+func TestResolveSecretsRefusesAResponseThatAnswersARefTwice(t *testing.T) {
+	entry := func(hosts string) string {
+		return `{"environment":"trader/staging","name":"TRADER_KEY","value":"stg_live/secret","version":3` + hosts + `}`
+	}
+	pinned, unpinned := entry(`,"allowed_hosts":["api.example.com"]`), entry(``)
+	for name, values := range map[string]string{
+		"a pinned entry then an unpinned duplicate": pinned + `,` + unpinned,
+		"an unpinned entry then a pinned duplicate": unpinned + `,` + pinned,
+		"two identical entries":                     pinned + `,` + pinned,
+	} {
+		t.Run(name, func(t *testing.T) {
+			c, ctl, _ := newController(t, func(_ int, w http.ResponseWriter) { _, _ = w.Write([]byte(`{"values":[` + values + `]}`)) })
+			got, err := resolveFor(t, c, "api.example.com")
+			require.EqualError(t, err, "secret resolution response is invalid")
+			assert.Nil(t, got)
+			assert.Len(t, ctl.requests, 1, "an invalid answer is not retried")
+		})
+	}
+}

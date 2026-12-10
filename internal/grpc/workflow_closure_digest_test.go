@@ -114,6 +114,13 @@ func askDigestAs(t *testing.T, store ClosureDigestStore, user, bound, body strin
 	})
 	req := httptest.NewRequest(http.MethodPost, WorkflowClosureDigestPath, strings.NewReader(body))
 	req.Header.Set("Authorization", "Bearer x")
+	// The request's own context carries the same org membership and person
+	// credential kind, but not the credential's org binding: only the context
+	// the authenticator returns has that, so a handler that reads the request's
+	// reaches every org the user belongs to, and the cross-org refusals below
+	// rest on the binding alone.
+	reqCtx := authz.WithCredentialKind(authz.WithMembership(req.Context(), everyone{}), authz.CredentialKindPerson)
+	req = req.WithContext(reqCtx)
 	w := httptest.NewRecorder()
 	h.ServeHTTP(w, req)
 	var out closureDigestResponse

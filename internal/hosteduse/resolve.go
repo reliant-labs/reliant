@@ -210,7 +210,13 @@ func (c *Client) resolveOnce(ctx context.Context, info activity.Info, runID, nod
 				return nil, false, errors.New("secret resolution response is invalid")
 			}
 		}
-		values[stepsecrets.Ref{Environment: v.Environment, Name: v.Name}] = stepsecrets.Secret{Value: v.Value, AllowedHosts: hosts}
+		ref := stepsecrets.Ref{Environment: v.Environment, Name: v.Name}
+		if _, dup := values[ref]; dup {
+			// One answer per ref: a later entry must never replace an earlier
+			// one, least of all a pinned value with an unpinned one.
+			return nil, false, errors.New("secret resolution response is invalid")
+		}
+		values[ref] = stepsecrets.Secret{Value: v.Value, AllowedHosts: hosts}
 	}
 	for _, want := range refs {
 		if _, ok := values[want]; !ok {

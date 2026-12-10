@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"unicode/utf8"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -182,4 +183,13 @@ func TestConnectionClosureDigest(t *testing.T) {
 			require.ErrorContains(t, err, tc.want)
 		})
 	}
+}
+
+func TestServerMessageTruncatesOnARuneBoundary(t *testing.T) {
+	long := strings.Repeat("é", 150)
+	got := serverMessage([]byte(long))
+	assert.True(t, utf8.ValidString(got))
+	assert.LessOrEqual(t, len(got), 200)
+	assert.NotEmpty(t, got)
+	assert.Equal(t, "short", serverMessage([]byte(" short\n")))
 }
