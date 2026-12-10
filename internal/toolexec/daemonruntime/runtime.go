@@ -1898,8 +1898,8 @@ func (d *daemonClient) handleDaemonCommand(s *gatewaySession, req *reliantv1.Dae
 
 	// Admission and the drain transition share a mutex: a command either
 	// contributes to the drain or is refused before it touches the machine.
-	if !d.upgrade.beginCommand() {
-		d.sendCommandFailure(s, req, errors.New("this machine is restarting for an update; retry after the restart"))
+	if !d.upgrade.beginCommand(req.CommandType) {
+		d.sendCommandFailure(s, req, fmt.Errorf("this machine is restarting and does not start %s until it is back; retry after the restart", req.CommandType))
 		return
 	}
 	defer d.upgrade.endCommand()

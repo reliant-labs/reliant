@@ -56,7 +56,9 @@ func TestOwnerRestartDrainsThenExits(t *testing.T) {
 	// A new tool request is refused unrun, with the code a sender re-sends on.
 	require.NoError(t, d.handleServerMessage(ctx, s, toolRequestMessage("new-1")))
 	assert.Equal(t, toolexec.ErrorCodeDaemonUpdating, sentToolResponse(t, s).GetErrorCode())
-	assert.False(t, d.upgrade.beginCommand(), "a new daemon command is refused too")
+	assert.False(t, d.upgrade.beginCommand("exec.run"), "a daemon command that starts work is refused too")
+	require.True(t, d.upgrade.beginCommand("terminal.create"), "a terminal still opens during a drain")
+	d.upgrade.endCommand()
 
 	probe.waitForPolls(t, 5)
 	assert.False(t, d.upgrade.exitRequested(), "a running call holds the restart until the deadline")
