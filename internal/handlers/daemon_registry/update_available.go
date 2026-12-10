@@ -11,9 +11,10 @@ import (
 )
 
 // LatestReleases is the latest reliant release as the server knows it
-// (cliupdate.LatestCache): Latest waits for a first read until ctx ends.
+// (cliupdate.LatestCache): LatestFor is the newest a machine on platform can
+// update to, and waits for a first read until ctx ends.
 type LatestReleases interface {
-	Latest(ctx context.Context) (cliupdate.LatestRelease, bool)
+	LatestFor(ctx context.Context, platform string) (cliupdate.LatestRelease, bool)
 }
 
 // latestWait bounds how long a machine list waits for the server's first
@@ -24,20 +25,24 @@ const latestWait = 2 * time.Second
 
 // withUpdateNotice sets latest_version and update_available on infos: what
 // the Machines list says as "Update available" or "Outdated: v1.9.0, latest
-// v1.52.2". Without Releases, or before the latest release has been read,
-// nothing is set, so no machine is called outdated on a guess.
+// v1.52.2". Each machine is held against the latest release for its platform
+// (LatestFor): one its desktop app's Check for Updates can install, so the
+// notice never names a release the advice it gives cannot reach. Without
+// Releases, or before the latest release has been read, nothing is set, so
+// no machine is called outdated on a guess.
 func (s *Service) withUpdateNotice(ctx context.Context, infos ...*reliantv1.DaemonInfo) {
 	if s.deps.Releases == nil || len(infos) == 0 {
 		return
 	}
 	ctx, cancel := context.WithTimeout(ctx, latestWait)
 	defer cancel()
-	latest, ok := s.deps.Releases.Latest(ctx)
-	if !ok {
-		return
-	}
 	for _, info := range infos {
-		setUpdateNotice(info, latest)
+		if info == nil {
+			continue
+		}
+		if latest, ok := s.deps.Releases.LatestFor(ctx, info.GetPlatform()); ok {
+			setUpdateNotice(info, latest)
+		}
 	}
 }
 

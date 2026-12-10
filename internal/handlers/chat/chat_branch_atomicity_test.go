@@ -249,7 +249,15 @@ func TestBranchChat_SucceedsWithoutInjectedFailure(t *testing.T) {
 			Mailbox:       agentmailbox.New(agentmailbox.Deps{Store: store.NewAgentMessageExtStore(repo.ORM()), Announcer: repo.UpdateWriter()}),
 			AgentMessages: store.NewAgentMessageExtStore(repo.ORM()),
 		},
-		threads: threads.New(threads.Deps{Repo: failingRepo, AmbientMemory: store.NewThreadExtStore(repo.ORM())}),
+		threads: threads.New(threads.Deps{
+			Repo:          failingRepo,
+			Chats:         chataccesstest.For(repo),
+			Messages:      store.NewMessageExtStore(repo.ORM()),
+			Senders:       store.NewThreadExtStore(repo.ORM()),
+			AmbientMemory: store.NewThreadExtStore(repo.ORM()),
+			Signaler:      &threads.MockTemporalSignaler{},
+			ToolCanceler:  &threads.MockToolCanceler{},
+		}),
 	}
 
 	resp, err := service.BranchChat(ctx, connect.NewRequest(&reliantv1.BranchChatRequest{

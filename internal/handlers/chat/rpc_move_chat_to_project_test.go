@@ -211,6 +211,15 @@ func (w noteFailingWriter) SaveMessageToThread(ctx context.Context, chatID, thre
 	return nil, errors.New("note write refused")
 }
 
+func (w noteFailingWriter) SaveMessageToThreadOnce(ctx context.Context, chatID, thread string, role int32, content string, workflowID *string, attachmentIDs []string, displayStyle *int32, messageID string) (*db.Message, bool, error) {
+	if w.saved != nil {
+		if _, _, err := w.saved.SaveMessageToThreadOnce(ctx, chatID, thread, role, content, workflowID, attachmentIDs, displayStyle, messageID); err != nil {
+			return nil, false, err
+		}
+	}
+	return nil, false, errors.New("note write refused")
+}
+
 // The note commits with the move or not at all: a chat moved without it
 // would run its next turn on the old project's paths with no warning.
 func TestMoveChatToProject_NoteFailureLeavesTheChatWhereItWas(t *testing.T) {
