@@ -1,0 +1,11 @@
+package fixture
+
+import "context"
+
+// bun's appendSetExcluded sets every column on conflict and ignores skipupdate.
+func upsert(ctx context.Context, db DB, row *Connection) error {
+	_, err := db.Bun().NewInsert().Model(row).
+		On("CONFLICT (id) DO UPDATE").
+		Exec(ctx)
+	return err
+}

@@ -27,8 +27,10 @@ type ExecutorCall struct {
 	Params     map[string]any
 	Credential Credential
 	// Runner is the guarded runner, for executors that make HTTP calls: its
-	// Client goes through the SSRF guard and never follows a redirect off the
-	// integration's hosts.
+	// Client goes through the SSRF guard (private and metadata addresses are
+	// refused). It does NOT hold a redirect to the integration's hosts: it
+	// follows up to ten, copying headers. An executor must apply Credential
+	// only through a copy that sets CheckRedirect (see Client).
 	Runner *Runner
 	// Site is who the call is for, as RunAuthenticated was given it (zero
 	// for Run). Its ToolCallID keys toolinput.ResumeFor when a paused call
@@ -193,7 +195,15 @@ func callSiteFrom(ctx context.Context) CallSite {
 	return site
 }
 
-// Client is the guarded HTTP client, for executors.
+// Client is the guarded HTTP client, for executors: dials go through the SSRF
+// guard. It follows redirects (net/http's default of ten) and copies the
+// request's headers onto each hop, a credential's included, without calling
+// the credential again.
+//
+// So a credential must never be applied through this client as it is. Copy it
+// and set CheckRedirect first (Gmail returns http.ErrUseLastResponse), or take
+// only its Transport and build a client with its own redirect policy (the MCP
+// executor does). The callers are pinned by a test in internal/architecture.
 func (r *Runner) Client() *http.Client { return r.client }
 
 func (r *Runner) runExecutor(ctx context.Context, m *reliantv1.IntegrationManifest, a *reliantv1.ActionSpec, name string, params map[string]any, cred Credential) (*Result, error) {

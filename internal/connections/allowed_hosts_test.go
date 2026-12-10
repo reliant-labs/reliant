@@ -62,7 +62,19 @@ func (e *env) createPinned(userID, name string, hosts ...string) (*core.Connecti
 	})
 }
 
+// resolvePinned resolves a pinned connection for its owner. A grants-mode row
+// is refused by every door until the grant check exists, so the row is first
+// put in owner mode by hand (its host list untouched), the documented
+// fix-forward; what is under test is the host list.
 func (e *env) resolvePinned(userID, connID string) (*connections.Resolved, error) {
+	e.t.Helper()
+	_, err := e.raw.Exec(`UPDATE connections SET access_mode = 'owner' WHERE id = $1`, connID)
+	require.NoError(e.t, err)
+	return e.resolveGrantsMode(userID, connID)
+}
+
+// resolveGrantsMode resolves a connection as it is.
+func (e *env) resolveGrantsMode(userID, connID string) (*connections.Resolved, error) {
 	return e.resolver.ForCall(context.Background(), serverCall(e.newRun(userID)), connections.Ref{ConnectionID: connID})
 }
 
@@ -498,4 +510,129 @@ func TestGrantsModeIsOnlyForPastedCredentials(t *testing.T) {
 	err = e.store.CreateConnection(context.Background(), bad, nil, core.ConnectionEvent{Kind: core.ConnectionEventCreated, UserID: "alice", Actor: "user:alice"})
 	require.ErrorIs(t, err, core.ErrGrantsModeNeedsPastedKey)
 	assert.Equal(t, 0, e.count(`SELECT count(*) FROM connections WHERE id = 'c-oauth-grants'`))
+}
+
+// Until the grant check exists, a grants-mode connection is used by no one:
+// every door refuses it, whoever asks, and an unknown mode with it.
+func TestGrantsModeConnectionIsUsedByNoOne(t *testing.T) {
+	e := pinnedEnv(t)
+	ctx := context.Background()
+	conn, err := e.createPinned("alice", "pinned", "api.example.com")
+	require.NoError(t, err)
+	require.Equal(t, core.ConnectionAccessGrants, conn.AccessMode)
+
+	check := func(step string, err error) {
+		t.Helper()
+		require.Error(t, err, step)
+		assert.Equal(t, connections.CodeFailedPrecondition, connections.CodeOf(err), step)
+		var ce *connections.Error
+		require.ErrorAs(t, err, &ce, step)
+		assert.Equal(t, "not_granted", ce.Reason, step)
+		assert.Equal(t, `connection "pinned" is used only by workflows an admin has granted it to`, ce.Message, step)
+		assert.NotContains(t, err.Error(), secretCanary, step)
+	}
+	run := e.newRun("alice")
+	ref := connections.Ref{ConnectionID: conn.ID}
+	_, err = e.resolver.ForCall(ctx, serverCall(run), ref)
+	check("ForCall", err)
+	_, err = e.resolver.ForUser(ctx, "alice", ref)
+	check("ForUser", err)
+	check("UsableBy", e.resolver.UsableBy(ctx, "alice", "", ref))
+	usable, err := e.resolver.Usable(ctx, serverCall(run), []connections.Ref{ref})
+	require.NoError(t, err)
+	check("Usable", usable[ref])
+	assert.Equal(t, 0, e.count(`SELECT count(*) FROM connection_events WHERE connection_id = $1 AND kind = 'used'`, conn.ID), "a refused use is not recorded as a use")
+
+	// A mode this code does not know is refused too.
+	_, err = e.raw.Exec(`ALTER TABLE connections DROP CONSTRAINT connections_access_mode_check`)
+	require.NoError(t, err)
+	_, err = e.raw.Exec(`UPDATE connections SET access_mode = 'future' WHERE id = $1`, conn.ID)
+	require.NoError(t, err)
+	_, err = e.resolver.ForCall(ctx, serverCall(run), ref)
+	check("unknown mode", err)
+
+	// The documented fix-forward: owner mode again, and it resolves.
+	_, err = e.raw.Exec(`UPDATE connections SET access_mode = 'owner' WHERE id = $1`, conn.ID)
+	require.NoError(t, err)
+	_, err = e.resolver.ForCall(ctx, serverCall(run), ref)
+	require.NoError(t, err)
+}
+
+// An admin's pinned org connection is not usable by a member's run, whatever
+// the membership: the member is refused for the mode, not for the org.
+func TestPinnedOrgConnectionIsRefusedToAMembersRun(t *testing.T) {
+	e := pinnedEnv(t)
+	e.svc.WithOrgConnections(true)
+	ctx := asIn(acme)
+	org, err := e.svc.CreateAPIKey(ctx, connections.CreateAPIKeyParams{
+		UserID: "ada", OrgID: "org-1", IntegrationID: "pinsvc", Name: "org pinned", Kind: connections.APIKeyKindAPIKey,
+		Fields: map[string]string{"api_key": secretCanary}, AllowedHosts: []string{"api.example.com"},
+	})
+	require.NoError(t, err)
+
+	run := e.newRunInOrg("dana", "org-1")
+	_, err = e.resolver.ForCall(ctx, serverCall(run), connections.Ref{ConnectionID: org.ID})
+	require.Error(t, err)
+	var ce *connections.Error
+	require.ErrorAs(t, err, &ce)
+	assert.Equal(t, "not_granted", ce.Reason)
+	assert.Equal(t, connections.CodeFailedPrecondition, ce.Code)
+
+	// The admin who made it is refused the same way in a run of the org.
+	_, err = e.resolver.ForCall(ctx, serverCall(e.newRunInOrg("ada", "org-1")), connections.Ref{ConnectionID: org.ID})
+	require.ErrorAs(t, err, &ce)
+	assert.Equal(t, "not_granted", ce.Reason)
+}
+
+// The rollback hold: both releases refuse a needs_reauth connection, so a
+// pinned key marked that way is not used, and it stays refused until the hold
+// is lifted by hand.
+func TestHeldPinnedConnectionIsRefused(t *testing.T) {
+	e := pinnedEnv(t)
+	conn, err := e.createPinned("alice", "held", "api.example.com")
+	require.NoError(t, err)
+	_, err = e.raw.Exec(`UPDATE connections SET access_mode = 'owner' WHERE id = $1`, conn.ID)
+	require.NoError(t, err)
+	_, err = e.resolveGrantsMode("alice", conn.ID)
+	require.NoError(t, err, "before the hold")
+
+	n, err := e.raw.Exec(`UPDATE connections SET status = 'needs_reauth', status_reason = 'rollback_hold_pinned'
+		WHERE allowed_hosts IS NOT NULL AND status = 'active' AND deleted_at IS NULL`)
+	require.NoError(t, err)
+	rows, _ := n.RowsAffected()
+	require.EqualValues(t, 1, rows)
+
+	for _, ref := range []connections.Ref{{ConnectionID: conn.ID}} {
+		_, err = e.resolver.ForCall(context.Background(), serverCall(e.newRun("alice")), ref)
+		require.Error(t, err)
+		assert.Equal(t, connections.CodeNeedsReauth, connections.CodeOf(err))
+	}
+	require.Error(t, e.resolver.UsableBy(context.Background(), "alice", "", connections.Ref{ConnectionID: conn.ID}))
+
+	// The token source (the refresh-after-rejection path) refuses it as well.
+	_, _, err = e.tokens.RefreshAfterRejection(context.Background(), "alice", conn.ID, 0)
+	require.Error(t, err)
+
+	_, err = e.raw.Exec(`UPDATE connections SET status = 'active', status_reason = NULL WHERE status_reason = 'rollback_hold_pinned'`)
+	require.NoError(t, err)
+	_, err = e.resolveGrantsMode("alice", conn.ID)
+	require.NoError(t, err, "after the hold is lifted")
+}
+
+// A default row that carries hosts is no default: old-release code or a
+// hand-run UPDATE cannot make a pinned key implicit.
+func TestPinnedDefaultRowIsNotAnImplicitConnection(t *testing.T) {
+	e := pinnedEnv(t)
+	conn, err := e.createPinned("alice", "pinned", "api.example.com")
+	require.NoError(t, err)
+	_, err = e.raw.Exec(`UPDATE connections SET is_default = true, access_mode = 'owner' WHERE id = $1`, conn.ID)
+	require.NoError(t, err)
+
+	_, err = e.resolver.ForCall(context.Background(), serverCall(e.newRun("alice")), connections.Ref{IntegrationID: "pinsvc"})
+	require.Error(t, err, "an integration alone must not pick the pinned default")
+	assert.Equal(t, connections.CodeFailedPrecondition, connections.CodeOf(err))
+	assert.Equal(t, 0, e.count(`SELECT count(*) FROM connection_events WHERE connection_id = $1 AND kind = 'used'`, conn.ID))
+
+	_, err = e.resolver.ForCall(context.Background(), serverCall(e.newRun("alice")), connections.Ref{ConnectionID: conn.ID})
+	require.NoError(t, err, "naming it still works")
 }
