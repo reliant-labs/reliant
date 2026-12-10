@@ -78,6 +78,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/runs"
 	"github.com/reliant-labs/reliant/internal/runstart"
+	"github.com/reliant-labs/reliant/internal/secretexec"
 	"github.com/reliant-labs/reliant/internal/serveraction"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/temporal"
@@ -637,6 +638,11 @@ type WorkerToolsFactoryDeps struct {
 	// manage_machine; nil when self-hosted.
 	// forge:optional-dep
 	MachineController tools.MachineController
+	// SecretExecResolver mints run_with_secrets' one-use tickets and
+	// resolves their values sealed to the machine; nil when self-hosted,
+	// and then the tool refuses.
+	// forge:optional-dep
+	SecretExecResolver secretexec.Resolver
 	// GTM is the worker's GTM domain the GTM tools act on, and the approver
 	// send_gtm_email sends through.
 	GTM *WorkerGtmDomain
@@ -737,6 +743,10 @@ func NewWorkerToolsFactory(d WorkerToolsFactoryDeps) (*WorkerToolsFactory, error
 		ConnectionProposer: connectionproposer.New(connectionproposer.Deps{
 			Approvals: store.NewApprovalExtStore(repo.ORM()), Connections: d.ConnectionVault, Roles: d.Membership,
 		}),
+		// run_with_secrets runs one approved command on the run's own
+		// machine, pinned by id, with values sealed to it.
+		SecretExecMachines: secretExecMachines{router: d.Router.NATSDaemonRouter, daemons: store.NewDaemonExtStore(repo.ORM())},
+		SecretExecResolver: d.SecretExecResolver,
 		// http__request executes here, inside the ExecuteTools activity, and
 		// resolves its `connection` for the run's owner through the same
 		// source the action node uses: saved connections, plus GitHub tokens

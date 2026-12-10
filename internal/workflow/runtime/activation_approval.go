@@ -41,6 +41,15 @@ const activationPreviewBoundedChangeID = "activation-preview-bounded"
 // turn that has such a call, so no other history records the marker.
 const workflowSecretApprovalsChangeID = "workflow-secret-edit-approvals"
 
+// secretUseApprovalsChangeID gates previewing run_with_secrets calls, so
+// each asks for the person's secret_use card (Run once / Deny), and recording
+// an approved card's approval id for its call (RuntimeContext.ApprovalIDs),
+// which the call's one-use ticket is bound to. Histories recorded before it
+// sent such a call straight to ExecuteTools, whose execution refuses a call
+// no card approved. The version is read only for a turn that has such a call,
+// so no other history records the marker.
+const secretUseApprovalsChangeID = "secret-use-approvals"
+
 // activationPreviewAttempts bounds the preview's attempts. A preview that
 // cannot finish fails into a refusal the model sees, instead of blocking it.
 const activationPreviewAttempts = 3
@@ -81,12 +90,20 @@ func executeWithActivationApprovals(ctx, activityCtx workflow.Context, rtx types
 func executeWithActivationApprovalsGated(ctx, activityCtx workflow.Context, rtx types.RuntimeContext, node *pb.Node, unattended bool, proposalsGate func(workflow.Context) bool) workflow.Future {
 	var calls []*pb.ToolCallMsg
 	workflowEdits := -1 // unread: workflowSecretApprovalsChangeID's version
+	secretUses := -1    // unread: secretUseApprovalsChangeID's version
 	for _, tc := range node.GetExecuteTools().GetResolvedToolCalls() {
 		if isWorkflowEditCall(tc.GetName()) {
 			if workflowEdits < 0 {
 				workflowEdits = int(workflow.GetVersion(ctx, workflowSecretApprovalsChangeID, workflow.DefaultVersion, 1))
 			}
 			if workflowEdits < 1 {
+				continue
+			}
+		} else if tc.GetName() == names.ToolRunWithSecrets {
+			if secretUses < 0 {
+				secretUses = int(workflow.GetVersion(ctx, secretUseApprovalsChangeID, workflow.DefaultVersion, 1))
+			}
+			if secretUses < 1 {
 				continue
 			}
 		} else if !isActivationCall(tc.GetName()) {
@@ -160,7 +177,7 @@ type activationCard struct {
 func (a activationApprovalAsk) preview(gctx workflow.Context, tc *pb.ToolCallMsg) (activationCard, bool) {
 	previewCtx := workflow.WithActivityOptions(gctx, previewActivityOptions(gctx))
 	var preview types.AutomationApprovalPreview
-	err := workflow.ExecuteActivity(previewCtx, "AutomationApprovalPreview", types.AutomationApprovalInput{ChatID: a.rtx.ChatID, Thread: a.rtx.Thread, ToolName: tc.GetName(), ToolInput: tc.GetInput(), ToolCallID: tc.GetId(), Unattended: a.unattended, Capabilities: a.capabilities}).Get(gctx, &preview)
+	err := workflow.ExecuteActivity(previewCtx, "AutomationApprovalPreview", types.AutomationApprovalInput{ChatID: a.rtx.ChatID, Thread: a.rtx.Thread, ToolName: tc.GetName(), ToolInput: tc.GetInput(), ToolCallID: tc.GetId(), Unattended: a.unattended, Capabilities: a.capabilities, DaemonSelector: a.rtx.DaemonSelector}).Get(gctx, &preview)
 	switch {
 	case err != nil:
 		a.rtx.ActivationRefusals[tc.GetId()] = "Could not validate the activation for approval; nothing changed."
@@ -169,6 +186,10 @@ func (a activationApprovalAsk) preview(gctx workflow.Context, tc *pb.ToolCallMsg
 	case a.isProposal(preview) && preview.Connection == nil:
 		workflow.GetLogger(gctx).Error("[Approval] connection proposal preview has no proposal; refusing the call", "toolCallID", tc.GetId())
 		a.rtx.ActivationRefusals[tc.GetId()] = missingProposalRefusal
+	case isSecretUse(preview) && (preview.SecretUse == nil || preview.NoApproval):
+		// A secret use always needs its card, with what it shows.
+		workflow.GetLogger(gctx).Error("[Approval] secret use preview has no card; refusing the call", "toolCallID", tc.GetId())
+		a.rtx.ActivationRefusals[tc.GetId()] = missingSecretUseRefusal
 	case preview.NoApproval:
 		// The tool judged this call card-free (manage_machine's stop, an
 		// unattended start of the activation's own machine, a pause, or an
@@ -186,8 +207,38 @@ func (a activationApprovalAsk) preview(gctx workflow.Context, tc *pb.ToolCallMsg
 // it with the other cards of its turn; empty when it is the only one.
 func (a activationApprovalAsk) wait(gctx workflow.Context, card activationCard, batchID string) (map[string]interface{}, error) {
 	rtx := a.rtx
-	return executeApprovalSignalFlow(gctx, approvalExecution{ChatID: rtx.ChatID, WorkflowID: rtx.WorkflowID, ThreadID: rtx.Thread, StepID: rtx.StepID, LoopNodeID: rtx.LoopNodeID, LoopIteration: rtx.LoopIteration, NodePath: rtx.NodePath, Title: card.preview.Title, ToolCallID: card.call.GetId(), ToolName: card.call.GetName(), BatchID: batchID, ConnectionProposal: a.cardProposal(card), Logger: workflow.GetLogger(gctx)})
+	exec := approvalExecution{ChatID: rtx.ChatID, WorkflowID: rtx.WorkflowID, ThreadID: rtx.Thread, StepID: rtx.StepID, LoopNodeID: rtx.LoopNodeID, LoopIteration: rtx.LoopIteration, NodePath: rtx.NodePath, Title: card.preview.Title, ToolCallID: card.call.GetId(), ToolName: card.call.GetName(), BatchID: batchID, ConnectionProposal: a.cardProposal(card), Logger: workflow.GetLogger(gctx)}
+	if isSecretUse(card.preview) {
+		// Run once or Deny, and every field in the body for a client that
+		// does not know the typed payload. Never batched with others on
+		// the server (approval.go), whatever batch id it carries.
+		exec.SecretUse = card.preview.SecretUse
+		exec.InputCard = secretUseCard(card.preview.BodyMarkdown)
+	}
+	return executeApprovalSignalFlow(gctx, exec)
 }
+
+// isSecretUse reports whether preview is a run_with_secrets card: by its
+// kind, never by whether a payload happens to be set.
+func isSecretUse(preview types.AutomationApprovalPreview) bool {
+	return preview.Kind == types.PreviewKindSecretUse
+}
+
+// secretUseCard is a secret_use card's options and body, in
+// toolinput.ApprovalMetadata's shape.
+func secretUseCard(body string) map[string]interface{} {
+	return map[string]interface{}{
+		"options": []interface{}{
+			map[string]interface{}{"value": types.SecretUseOptionRunOnce, "label": "Run once", "description": "Run this exact command once, on this machine, with these secrets.", "denies": false},
+			map[string]interface{}{"value": types.SecretUseOptionDeny, "label": "Deny", "description": "Do not run it; the agent is told you declined.", "denies": true},
+		},
+		"body_markdown": body,
+	}
+}
+
+// missingSecretUseRefusal answers a run_with_secrets call whose preview said
+// it is a secret use but carried no card: a server fault.
+const missingSecretUseRefusal = "run_with_secrets could not raise its card on the server (its preview carried no card), so nothing ran. Report this as a Reliant bug; do not retry."
 
 // cardProposal is the proposal recorded on card's approval, when this run
 // settles it as one.
@@ -217,6 +268,18 @@ func (a activationApprovalAsk) settle(gctx workflow.Context, card activationCard
 	if output["status"] != "approved" {
 		a.rtx.ActivationRefusals[id] = fmt.Sprintf("The user did not approve %s; nothing changed. Do not attempt it another way.", card.call.GetName())
 		return
+	}
+	if isSecretUse(card.preview) {
+		// The call's one-use ticket is bound to this approval.
+		approvalID, _ := output["approval_id"].(string)
+		if approvalID == "" {
+			a.rtx.ActivationRefusals[id] = missingSecretUseRefusal
+			return
+		}
+		if a.rtx.ApprovalIDs == nil {
+			a.rtx.ApprovalIDs = map[string]string{}
+		}
+		a.rtx.ApprovalIDs[id] = approvalID
 	}
 	a.rtx.ActivationApprovals[id] = card.preview.Hash
 }

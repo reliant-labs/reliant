@@ -14,6 +14,10 @@ type AutomationApprovalInput struct {
 	ToolCallID   string
 	Unattended   bool
 	Capabilities *pb.ToolCapabilities
+	// DaemonSelector is the run's own selector (RuntimeContext.DaemonSelector),
+	// so a preview that asks the run's machine (run_with_secrets) reaches the
+	// machine the call will run on.
+	DaemonSelector *DaemonSelector `json:",omitempty"`
 }
 type AutomationApprovalPreview struct {
 	Title   string
@@ -29,8 +33,24 @@ type AutomationApprovalPreview struct {
 	// Connection is set for a propose_connection card: what it asks the
 	// person to connect. The card is approved by making the connection.
 	Connection *core.ConnectionProposal `json:",omitempty"`
+	// SecretUse is set for a run_with_secrets card (PreviewKindSecretUse):
+	// the command, machine and secrets it asks to run with, by name.
+	SecretUse *core.SecretUse `json:",omitempty"`
+	// BodyMarkdown is the card's markdown body, when it has one.
+	BodyMarkdown string `json:",omitempty"`
 }
 
 // PreviewKindConnectionProposal is the Kind of a propose_connection card: it
 // is approved by making a connection, whose id the run records for the call.
 const PreviewKindConnectionProposal = "connection_proposal"
+
+// PreviewKindSecretUse is the Kind of a run_with_secrets card: Run once or
+// Deny, approved only on its own, and its approval id is recorded for the
+// call (RuntimeContext.ApprovalIDs).
+const PreviewKindSecretUse = "secret_use"
+
+// The two options of a secret_use card, sent back as action_taken.
+const (
+	SecretUseOptionRunOnce = "run_once"
+	SecretUseOptionDeny    = "deny"
+)

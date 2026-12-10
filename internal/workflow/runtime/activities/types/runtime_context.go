@@ -108,6 +108,10 @@ type RuntimeContext struct {
 	// to the connection id the person made in the connection dialog. Only an
 	// id: the credential never enters the run.
 	ApprovedConnections map[string]string `json:"approved_connections,omitempty"`
+	// ApprovalIDs maps a run_with_secrets call approved on its card to that
+	// approval's id, which its one-use secret-exec ticket is bound to. Only
+	// an id: no secret enters the run.
+	ApprovalIDs map[string]string `json:"approval_ids,omitempty"`
 
 	// CollectsInputRequired is set on an execute_tools dispatch whose
 	// workflow pauses on a tool's input_required (toolinput) and replays the

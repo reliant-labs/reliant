@@ -469,7 +469,7 @@ func (a *ExecuteToolsActivity) Category() schema.ActivityCategory {
 // Execute contains PURE BUSINESS LOGIC only
 func (a *ExecuteToolsActivity) Execute(ctx context.Context, input ActivityInput) (*reliantv1.ExecuteToolsOutput, error) {
 	rtx := input.Runtime
-	ctx = automationpolicy.WithExecution(ctx, automationpolicy.Execution{Unattended: rtx.Unattended, Approvals: rtx.ActivationApprovals, Connections: rtx.ApprovedConnections})
+	ctx = automationpolicy.WithExecution(ctx, automationpolicy.Execution{Unattended: rtx.Unattended, Approvals: rtx.ActivationApprovals, Connections: rtx.ApprovedConnections, ApprovalIDs: rtx.ApprovalIDs})
 	// The person's decisions on the cards of calls this dispatch replays
 	// after they paused for input (runtime/mcp_input_flow.go); the tool or
 	// its executor reads its own with toolinput.ResumeFor.

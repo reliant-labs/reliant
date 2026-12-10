@@ -230,7 +230,13 @@ type Approval struct {
 	Options []*ApprovalOption `protobuf:"bytes,25,rep,name=options,proto3" json:"options,omitempty"`
 	// BodyMarkdown is the approval's body, rendered as markdown by the card
 	// (an MCP tool's elicitation message, a confirmation's call summary).
-	BodyMarkdown  *string `protobuf:"bytes,26,opt,name=body_markdown,json=bodyMarkdown,proto3,oneof" json:"body_markdown,omitempty"`
+	BodyMarkdown *string `protobuf:"bytes,26,opt,name=body_markdown,json=bodyMarkdown,proto3,oneof" json:"body_markdown,omitempty"`
+	// Set when an agent's run_with_secrets call raised this approval: it asks
+	// the person to run one exact command, on one machine, with stored secrets
+	// in its environment. Approving it allows that one run (Run once), never
+	// with others in a batch. body_markdown carries every field too, for a
+	// client that does not know this one.
+	SecretUse     *SecretUse `protobuf:"bytes,27,opt,name=secret_use,json=secretUse,proto3,oneof" json:"secret_use,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -391,6 +397,13 @@ func (x *Approval) GetBodyMarkdown() string {
 	return ""
 }
 
+func (x *Approval) GetSecretUse() *SecretUse {
+	if x != nil {
+		return x.SecretUse
+	}
+	return nil
+}
+
 // ApprovalOption is one choice an approval card offers in place of plain
 // approve/deny.
 type ApprovalOption struct {
@@ -549,6 +562,344 @@ func (x *ConnectionProposal) GetReason() string {
 	return ""
 }
 
+// SecretUse is an agent's request to run one command with stored secrets
+// injected into its environment (the run_with_secrets tool). It names the
+// secrets, never their values: the values reach only the machine, sealed to
+// a key it made for this one run.
+type SecretUse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The secrets, in environment-variable order.
+	Secrets []*SecretUseRef `protobuf:"bytes,1,rep,name=secrets,proto3" json:"secrets,omitempty"`
+	// The exact command, as an argv (no shell string).
+	Argv       []string `protobuf:"bytes,2,rep,name=argv,proto3" json:"argv,omitempty"`
+	WorkingDir string   `protobuf:"bytes,3,opt,name=working_dir,json=workingDir,proto3" json:"working_dir,omitempty"`
+	// The machine it runs on: the run's own daemon.
+	MachineName string `protobuf:"bytes,4,opt,name=machine_name,json=machineName,proto3" json:"machine_name,omitempty"`
+	DaemonId    string `protobuf:"bytes,5,opt,name=daemon_id,json=daemonId,proto3" json:"daemon_id,omitempty"`
+	// ArgvSHA256 is the digest of argv the run is bound to.
+	ArgvSha256 string `protobuf:"bytes,6,opt,name=argv_sha256,json=argvSha256,proto3" json:"argv_sha256,omitempty"`
+	// ScriptSHA256 is the digest over files: the run is refused if any of them
+	// changes after approval. Empty when no argv element names a file.
+	ScriptSha256 string `protobuf:"bytes,7,opt,name=script_sha256,json=scriptSha256,proto3" json:"script_sha256,omitempty"`
+	// Every argv element that names a regular file, with its sha256.
+	Files []*SecretUseFile `protobuf:"bytes,8,rep,name=files,proto3" json:"files,omitempty"`
+	// The checkout of the first file inside one: its HEAD, whether the file
+	// differs from it, and that diff (bounded; diff_truncated when cut).
+	Head          string `protobuf:"bytes,9,opt,name=head,proto3" json:"head,omitempty"`
+	Dirty         bool   `protobuf:"varint,10,opt,name=dirty,proto3" json:"dirty,omitempty"`
+	Diff          string `protobuf:"bytes,11,opt,name=diff,proto3" json:"diff,omitempty"`
+	DiffTruncated bool   `protobuf:"varint,12,opt,name=diff_truncated,json=diffTruncated,proto3" json:"diff_truncated,omitempty"`
+	// credentials is "none" (the person's other credentials are withheld from
+	// the command) or "inherit".
+	Credentials string `protobuf:"bytes,13,opt,name=credentials,proto3" json:"credentials,omitempty"`
+	// Hosts the agent says the command contacts: declared, not enforced.
+	DeclaredDestinations []string `protobuf:"bytes,14,rep,name=declared_destinations,json=declaredDestinations,proto3" json:"declared_destinations,omitempty"`
+	// Why the agent asks, in its words, flattened to one line.
+	Reason        string `protobuf:"bytes,15,opt,name=reason,proto3" json:"reason,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SecretUse) Reset() {
+	*x = SecretUse{}
+	mi := &file_reliant_v1_approval_proto_msgTypes[3]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SecretUse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SecretUse) ProtoMessage() {}
+
+func (x *SecretUse) ProtoReflect() protoreflect.Message {
+	mi := &file_reliant_v1_approval_proto_msgTypes[3]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SecretUse.ProtoReflect.Descriptor instead.
+func (*SecretUse) Descriptor() ([]byte, []int) {
+	return file_reliant_v1_approval_proto_rawDescGZIP(), []int{3}
+}
+
+func (x *SecretUse) GetSecrets() []*SecretUseRef {
+	if x != nil {
+		return x.Secrets
+	}
+	return nil
+}
+
+func (x *SecretUse) GetArgv() []string {
+	if x != nil {
+		return x.Argv
+	}
+	return nil
+}
+
+func (x *SecretUse) GetWorkingDir() string {
+	if x != nil {
+		return x.WorkingDir
+	}
+	return ""
+}
+
+func (x *SecretUse) GetMachineName() string {
+	if x != nil {
+		return x.MachineName
+	}
+	return ""
+}
+
+func (x *SecretUse) GetDaemonId() string {
+	if x != nil {
+		return x.DaemonId
+	}
+	return ""
+}
+
+func (x *SecretUse) GetArgvSha256() string {
+	if x != nil {
+		return x.ArgvSha256
+	}
+	return ""
+}
+
+func (x *SecretUse) GetScriptSha256() string {
+	if x != nil {
+		return x.ScriptSha256
+	}
+	return ""
+}
+
+func (x *SecretUse) GetFiles() []*SecretUseFile {
+	if x != nil {
+		return x.Files
+	}
+	return nil
+}
+
+func (x *SecretUse) GetHead() string {
+	if x != nil {
+		return x.Head
+	}
+	return ""
+}
+
+func (x *SecretUse) GetDirty() bool {
+	if x != nil {
+		return x.Dirty
+	}
+	return false
+}
+
+func (x *SecretUse) GetDiff() string {
+	if x != nil {
+		return x.Diff
+	}
+	return ""
+}
+
+func (x *SecretUse) GetDiffTruncated() bool {
+	if x != nil {
+		return x.DiffTruncated
+	}
+	return false
+}
+
+func (x *SecretUse) GetCredentials() string {
+	if x != nil {
+		return x.Credentials
+	}
+	return ""
+}
+
+func (x *SecretUse) GetDeclaredDestinations() []string {
+	if x != nil {
+		return x.DeclaredDestinations
+	}
+	return nil
+}
+
+func (x *SecretUse) GetReason() string {
+	if x != nil {
+		return x.Reason
+	}
+	return ""
+}
+
+// SecretUseRef is one secret a SecretUse injects, by name.
+type SecretUseRef struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The environment variable the command reads it from.
+	EnvVar        string `protobuf:"bytes,1,opt,name=env_var,json=envVar,proto3" json:"env_var,omitempty"`
+	Project       string `protobuf:"bytes,2,opt,name=project,proto3" json:"project,omitempty"`
+	Environment   string `protobuf:"bytes,3,opt,name=environment,proto3" json:"environment,omitempty"`
+	EnvironmentId string `protobuf:"bytes,4,opt,name=environment_id,json=environmentId,proto3" json:"environment_id,omitempty"`
+	Name          string `protobuf:"bytes,5,opt,name=name,proto3" json:"name,omitempty"`
+	// The store version current when the card was raised.
+	Version uint32 `protobuf:"varint,6,opt,name=version,proto3" json:"version,omitempty"`
+	// Protected environments need the approver's live step-up window.
+	Protected     bool   `protobuf:"varint,7,opt,name=protected,proto3" json:"protected,omitempty"`
+	OrgName       string `protobuf:"bytes,8,opt,name=org_name,json=orgName,proto3" json:"org_name,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SecretUseRef) Reset() {
+	*x = SecretUseRef{}
+	mi := &file_reliant_v1_approval_proto_msgTypes[4]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SecretUseRef) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SecretUseRef) ProtoMessage() {}
+
+func (x *SecretUseRef) ProtoReflect() protoreflect.Message {
+	mi := &file_reliant_v1_approval_proto_msgTypes[4]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SecretUseRef.ProtoReflect.Descriptor instead.
+func (*SecretUseRef) Descriptor() ([]byte, []int) {
+	return file_reliant_v1_approval_proto_rawDescGZIP(), []int{4}
+}
+
+func (x *SecretUseRef) GetEnvVar() string {
+	if x != nil {
+		return x.EnvVar
+	}
+	return ""
+}
+
+func (x *SecretUseRef) GetProject() string {
+	if x != nil {
+		return x.Project
+	}
+	return ""
+}
+
+func (x *SecretUseRef) GetEnvironment() string {
+	if x != nil {
+		return x.Environment
+	}
+	return ""
+}
+
+func (x *SecretUseRef) GetEnvironmentId() string {
+	if x != nil {
+		return x.EnvironmentId
+	}
+	return ""
+}
+
+func (x *SecretUseRef) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *SecretUseRef) GetVersion() uint32 {
+	if x != nil {
+		return x.Version
+	}
+	return 0
+}
+
+func (x *SecretUseRef) GetProtected() bool {
+	if x != nil {
+		return x.Protected
+	}
+	return false
+}
+
+func (x *SecretUseRef) GetOrgName() string {
+	if x != nil {
+		return x.OrgName
+	}
+	return ""
+}
+
+// SecretUseFile is one argv element that names a regular file.
+type SecretUseFile struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	ArgvIndex     int32                  `protobuf:"varint,1,opt,name=argv_index,json=argvIndex,proto3" json:"argv_index,omitempty"`
+	Path          string                 `protobuf:"bytes,2,opt,name=path,proto3" json:"path,omitempty"`
+	Sha256        string                 `protobuf:"bytes,3,opt,name=sha256,proto3" json:"sha256,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SecretUseFile) Reset() {
+	*x = SecretUseFile{}
+	mi := &file_reliant_v1_approval_proto_msgTypes[5]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SecretUseFile) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SecretUseFile) ProtoMessage() {}
+
+func (x *SecretUseFile) ProtoReflect() protoreflect.Message {
+	mi := &file_reliant_v1_approval_proto_msgTypes[5]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SecretUseFile.ProtoReflect.Descriptor instead.
+func (*SecretUseFile) Descriptor() ([]byte, []int) {
+	return file_reliant_v1_approval_proto_rawDescGZIP(), []int{5}
+}
+
+func (x *SecretUseFile) GetArgvIndex() int32 {
+	if x != nil {
+		return x.ArgvIndex
+	}
+	return 0
+}
+
+func (x *SecretUseFile) GetPath() string {
+	if x != nil {
+		return x.Path
+	}
+	return ""
+}
+
+func (x *SecretUseFile) GetSha256() string {
+	if x != nil {
+		return x.Sha256
+	}
+	return ""
+}
+
 // ListApprovalsByChatRequest lists pending approvals for a chat
 type ListApprovalsByChatRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
@@ -559,7 +910,7 @@ type ListApprovalsByChatRequest struct {
 
 func (x *ListApprovalsByChatRequest) Reset() {
 	*x = ListApprovalsByChatRequest{}
-	mi := &file_reliant_v1_approval_proto_msgTypes[3]
+	mi := &file_reliant_v1_approval_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -571,7 +922,7 @@ func (x *ListApprovalsByChatRequest) String() string {
 func (*ListApprovalsByChatRequest) ProtoMessage() {}
 
 func (x *ListApprovalsByChatRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_approval_proto_msgTypes[3]
+	mi := &file_reliant_v1_approval_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -584,7 +935,7 @@ func (x *ListApprovalsByChatRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListApprovalsByChatRequest.ProtoReflect.Descriptor instead.
 func (*ListApprovalsByChatRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_approval_proto_rawDescGZIP(), []int{3}
+	return file_reliant_v1_approval_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *ListApprovalsByChatRequest) GetChatId() string {
@@ -605,7 +956,7 @@ type ListApprovalsByChatResponse struct {
 
 func (x *ListApprovalsByChatResponse) Reset() {
 	*x = ListApprovalsByChatResponse{}
-	mi := &file_reliant_v1_approval_proto_msgTypes[4]
+	mi := &file_reliant_v1_approval_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -617,7 +968,7 @@ func (x *ListApprovalsByChatResponse) String() string {
 func (*ListApprovalsByChatResponse) ProtoMessage() {}
 
 func (x *ListApprovalsByChatResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_approval_proto_msgTypes[4]
+	mi := &file_reliant_v1_approval_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -630,7 +981,7 @@ func (x *ListApprovalsByChatResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListApprovalsByChatResponse.ProtoReflect.Descriptor instead.
 func (*ListApprovalsByChatResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_approval_proto_rawDescGZIP(), []int{4}
+	return file_reliant_v1_approval_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *ListApprovalsByChatResponse) GetApprovals() []*Approval {
@@ -662,7 +1013,7 @@ type ApproveRequest struct {
 
 func (x *ApproveRequest) Reset() {
 	*x = ApproveRequest{}
-	mi := &file_reliant_v1_approval_proto_msgTypes[5]
+	mi := &file_reliant_v1_approval_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -674,7 +1025,7 @@ func (x *ApproveRequest) String() string {
 func (*ApproveRequest) ProtoMessage() {}
 
 func (x *ApproveRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_approval_proto_msgTypes[5]
+	mi := &file_reliant_v1_approval_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -687,7 +1038,7 @@ func (x *ApproveRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ApproveRequest.ProtoReflect.Descriptor instead.
 func (*ApproveRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_approval_proto_rawDescGZIP(), []int{5}
+	return file_reliant_v1_approval_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *ApproveRequest) GetRequestId() string {
@@ -722,7 +1073,7 @@ type ApproveResponse struct {
 
 func (x *ApproveResponse) Reset() {
 	*x = ApproveResponse{}
-	mi := &file_reliant_v1_approval_proto_msgTypes[6]
+	mi := &file_reliant_v1_approval_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -734,7 +1085,7 @@ func (x *ApproveResponse) String() string {
 func (*ApproveResponse) ProtoMessage() {}
 
 func (x *ApproveResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_approval_proto_msgTypes[6]
+	mi := &file_reliant_v1_approval_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -747,7 +1098,7 @@ func (x *ApproveResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ApproveResponse.ProtoReflect.Descriptor instead.
 func (*ApproveResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_approval_proto_rawDescGZIP(), []int{6}
+	return file_reliant_v1_approval_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *ApproveResponse) GetSuccess() bool {
@@ -776,7 +1127,7 @@ type DenyRequest struct {
 
 func (x *DenyRequest) Reset() {
 	*x = DenyRequest{}
-	mi := &file_reliant_v1_approval_proto_msgTypes[7]
+	mi := &file_reliant_v1_approval_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -788,7 +1139,7 @@ func (x *DenyRequest) String() string {
 func (*DenyRequest) ProtoMessage() {}
 
 func (x *DenyRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_approval_proto_msgTypes[7]
+	mi := &file_reliant_v1_approval_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -801,7 +1152,7 @@ func (x *DenyRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DenyRequest.ProtoReflect.Descriptor instead.
 func (*DenyRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_approval_proto_rawDescGZIP(), []int{7}
+	return file_reliant_v1_approval_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *DenyRequest) GetRequestId() string {
@@ -836,7 +1187,7 @@ type DenyResponse struct {
 
 func (x *DenyResponse) Reset() {
 	*x = DenyResponse{}
-	mi := &file_reliant_v1_approval_proto_msgTypes[8]
+	mi := &file_reliant_v1_approval_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -848,7 +1199,7 @@ func (x *DenyResponse) String() string {
 func (*DenyResponse) ProtoMessage() {}
 
 func (x *DenyResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_approval_proto_msgTypes[8]
+	mi := &file_reliant_v1_approval_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -861,7 +1212,7 @@ func (x *DenyResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DenyResponse.ProtoReflect.Descriptor instead.
 func (*DenyResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_approval_proto_rawDescGZIP(), []int{8}
+	return file_reliant_v1_approval_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *DenyResponse) GetSuccess() bool {
@@ -889,7 +1240,7 @@ type BatchApproveRequest struct {
 
 func (x *BatchApproveRequest) Reset() {
 	*x = BatchApproveRequest{}
-	mi := &file_reliant_v1_approval_proto_msgTypes[9]
+	mi := &file_reliant_v1_approval_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -901,7 +1252,7 @@ func (x *BatchApproveRequest) String() string {
 func (*BatchApproveRequest) ProtoMessage() {}
 
 func (x *BatchApproveRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_approval_proto_msgTypes[9]
+	mi := &file_reliant_v1_approval_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -914,7 +1265,7 @@ func (x *BatchApproveRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BatchApproveRequest.ProtoReflect.Descriptor instead.
 func (*BatchApproveRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_approval_proto_rawDescGZIP(), []int{9}
+	return file_reliant_v1_approval_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *BatchApproveRequest) GetRequestIds() []string {
@@ -946,7 +1297,7 @@ type BatchApproveResponse struct {
 
 func (x *BatchApproveResponse) Reset() {
 	*x = BatchApproveResponse{}
-	mi := &file_reliant_v1_approval_proto_msgTypes[10]
+	mi := &file_reliant_v1_approval_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -958,7 +1309,7 @@ func (x *BatchApproveResponse) String() string {
 func (*BatchApproveResponse) ProtoMessage() {}
 
 func (x *BatchApproveResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_approval_proto_msgTypes[10]
+	mi := &file_reliant_v1_approval_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -971,7 +1322,7 @@ func (x *BatchApproveResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BatchApproveResponse.ProtoReflect.Descriptor instead.
 func (*BatchApproveResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_approval_proto_rawDescGZIP(), []int{10}
+	return file_reliant_v1_approval_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *BatchApproveResponse) GetSuccess() bool {
@@ -1014,7 +1365,7 @@ type BatchDenyRequest struct {
 
 func (x *BatchDenyRequest) Reset() {
 	*x = BatchDenyRequest{}
-	mi := &file_reliant_v1_approval_proto_msgTypes[11]
+	mi := &file_reliant_v1_approval_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1026,7 +1377,7 @@ func (x *BatchDenyRequest) String() string {
 func (*BatchDenyRequest) ProtoMessage() {}
 
 func (x *BatchDenyRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_approval_proto_msgTypes[11]
+	mi := &file_reliant_v1_approval_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1039,7 +1390,7 @@ func (x *BatchDenyRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BatchDenyRequest.ProtoReflect.Descriptor instead.
 func (*BatchDenyRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_approval_proto_rawDescGZIP(), []int{11}
+	return file_reliant_v1_approval_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *BatchDenyRequest) GetRequestIds() []string {
@@ -1078,7 +1429,7 @@ type BatchDenyResponse struct {
 
 func (x *BatchDenyResponse) Reset() {
 	*x = BatchDenyResponse{}
-	mi := &file_reliant_v1_approval_proto_msgTypes[12]
+	mi := &file_reliant_v1_approval_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1090,7 +1441,7 @@ func (x *BatchDenyResponse) String() string {
 func (*BatchDenyResponse) ProtoMessage() {}
 
 func (x *BatchDenyResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_approval_proto_msgTypes[12]
+	mi := &file_reliant_v1_approval_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1103,7 +1454,7 @@ func (x *BatchDenyResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BatchDenyResponse.ProtoReflect.Descriptor instead.
 func (*BatchDenyResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_approval_proto_rawDescGZIP(), []int{12}
+	return file_reliant_v1_approval_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *BatchDenyResponse) GetSuccess() bool {
@@ -1139,7 +1490,7 @@ var File_reliant_v1_approval_proto protoreflect.FileDescriptor
 const file_reliant_v1_approval_proto_rawDesc = "" +
 	"\n" +
 	"\x19reliant/v1/approval.proto\x12\n" +
-	"reliant.v1\x1a\x1bbuf/validate/validate.proto\x1a\x14forge/v1/forge.proto\"\xde\a\n" +
+	"reliant.v1\x1a\x1bbuf/validate/validate.proto\x1a\x14forge/v1/forge.proto\"\xa8\b\n" +
 	"\bApproval\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x17\n" +
 	"\achat_id\x18\x02 \x01(\tR\x06chatId\x12=\n" +
@@ -1162,7 +1513,10 @@ const file_reliant_v1_approval_proto_rawDesc = "" +
 	"\bbatch_id\x18\x17 \x01(\tH\aR\abatchId\x88\x01\x01\x12T\n" +
 	"\x13connection_proposal\x18\x18 \x01(\v2\x1e.reliant.v1.ConnectionProposalH\bR\x12connectionProposal\x88\x01\x01\x124\n" +
 	"\aoptions\x18\x19 \x03(\v2\x1a.reliant.v1.ApprovalOptionR\aoptions\x12(\n" +
-	"\rbody_markdown\x18\x1a \x01(\tH\tR\fbodyMarkdown\x88\x01\x01B\x0e\n" +
+	"\rbody_markdown\x18\x1a \x01(\tH\tR\fbodyMarkdown\x88\x01\x01\x129\n" +
+	"\n" +
+	"secret_use\x18\x1b \x01(\v2\x15.reliant.v1.SecretUseH\n" +
+	"R\tsecretUse\x88\x01\x01B\x0e\n" +
 	"\f_descriptionB\x10\n" +
 	"\x0e_denial_reasonB\x0e\n" +
 	"\f_resolved_atB\r\n" +
@@ -1172,7 +1526,8 @@ const file_reliant_v1_approval_proto_rawDesc = "" +
 	"\r_action_takenB\v\n" +
 	"\t_batch_idB\x16\n" +
 	"\x14_connection_proposalB\x10\n" +
-	"\x0e_body_markdownJ\x04\b\r\x10\x0eJ\x04\b\x0e\x10\x0fJ\x04\b\x14\x10\x15J\x04\b\x15\x10\x16J\x04\b\x16\x10\x17R\ttool_nameR\ftool_call_idR\n" +
+	"\x0e_body_markdownB\r\n" +
+	"\v_secret_useJ\x04\b\r\x10\x0eJ\x04\b\x0e\x10\x0fJ\x04\b\x14\x10\x15J\x04\b\x15\x10\x16J\x04\b\x16\x10\x17R\ttool_nameR\ftool_call_idR\n" +
 	"tool_inputR\x10integration_nameR\x10integration_icon\"\x8b\x01\n" +
 	"\x0eApprovalOption\x12\x14\n" +
 	"\x05value\x18\x01 \x01(\tR\x05value\x12\x14\n" +
@@ -1186,7 +1541,40 @@ const file_reliant_v1_approval_proto_rawDesc = "" +
 	"\x05scope\x18\x03 \x01(\x0e2#.reliant.v1.ConnectionProposalScopeR\x05scope\x12\x1a\n" +
 	"\x06org_id\x18\x04 \x01(\tH\x00R\x05orgId\x88\x01\x01\x12\x16\n" +
 	"\x06reason\x18\x05 \x01(\tR\x06reasonB\t\n" +
-	"\a_org_id\"=\n" +
+	"\a_org_id\"\xff\x03\n" +
+	"\tSecretUse\x122\n" +
+	"\asecrets\x18\x01 \x03(\v2\x18.reliant.v1.SecretUseRefR\asecrets\x12\x12\n" +
+	"\x04argv\x18\x02 \x03(\tR\x04argv\x12\x1f\n" +
+	"\vworking_dir\x18\x03 \x01(\tR\n" +
+	"workingDir\x12!\n" +
+	"\fmachine_name\x18\x04 \x01(\tR\vmachineName\x12\x1b\n" +
+	"\tdaemon_id\x18\x05 \x01(\tR\bdaemonId\x12\x1f\n" +
+	"\vargv_sha256\x18\x06 \x01(\tR\n" +
+	"argvSha256\x12#\n" +
+	"\rscript_sha256\x18\a \x01(\tR\fscriptSha256\x12/\n" +
+	"\x05files\x18\b \x03(\v2\x19.reliant.v1.SecretUseFileR\x05files\x12\x12\n" +
+	"\x04head\x18\t \x01(\tR\x04head\x12\x14\n" +
+	"\x05dirty\x18\n" +
+	" \x01(\bR\x05dirty\x12\x12\n" +
+	"\x04diff\x18\v \x01(\tR\x04diff\x12%\n" +
+	"\x0ediff_truncated\x18\f \x01(\bR\rdiffTruncated\x12 \n" +
+	"\vcredentials\x18\r \x01(\tR\vcredentials\x123\n" +
+	"\x15declared_destinations\x18\x0e \x03(\tR\x14declaredDestinations\x12\x16\n" +
+	"\x06reason\x18\x0f \x01(\tR\x06reason\"\xf1\x01\n" +
+	"\fSecretUseRef\x12\x17\n" +
+	"\aenv_var\x18\x01 \x01(\tR\x06envVar\x12\x18\n" +
+	"\aproject\x18\x02 \x01(\tR\aproject\x12 \n" +
+	"\venvironment\x18\x03 \x01(\tR\venvironment\x12%\n" +
+	"\x0eenvironment_id\x18\x04 \x01(\tR\renvironmentId\x12\x12\n" +
+	"\x04name\x18\x05 \x01(\tR\x04name\x12\x18\n" +
+	"\aversion\x18\x06 \x01(\rR\aversion\x12\x1c\n" +
+	"\tprotected\x18\a \x01(\bR\tprotected\x12\x19\n" +
+	"\borg_name\x18\b \x01(\tR\aorgName\"Z\n" +
+	"\rSecretUseFile\x12\x1d\n" +
+	"\n" +
+	"argv_index\x18\x01 \x01(\x05R\targvIndex\x12\x12\n" +
+	"\x04path\x18\x02 \x01(\tR\x04path\x12\x16\n" +
+	"\x06sha256\x18\x03 \x01(\tR\x06sha256\"=\n" +
 	"\x1aListApprovalsByChatRequest\x12\x1f\n" +
 	"\achat_id\x18\x01 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\x06chatId\"g\n" +
 	"\x1bListApprovalsByChatResponse\x122\n" +
@@ -1280,7 +1668,7 @@ func file_reliant_v1_approval_proto_rawDescGZIP() []byte {
 }
 
 var file_reliant_v1_approval_proto_enumTypes = make([]protoimpl.EnumInfo, 3)
-var file_reliant_v1_approval_proto_msgTypes = make([]protoimpl.MessageInfo, 13)
+var file_reliant_v1_approval_proto_msgTypes = make([]protoimpl.MessageInfo, 16)
 var file_reliant_v1_approval_proto_goTypes = []any{
 	(ApprovalType)(0),                   // 0: reliant.v1.ApprovalType
 	(ApprovalStatus)(0),                 // 1: reliant.v1.ApprovalStatus
@@ -1288,39 +1676,45 @@ var file_reliant_v1_approval_proto_goTypes = []any{
 	(*Approval)(nil),                    // 3: reliant.v1.Approval
 	(*ApprovalOption)(nil),              // 4: reliant.v1.ApprovalOption
 	(*ConnectionProposal)(nil),          // 5: reliant.v1.ConnectionProposal
-	(*ListApprovalsByChatRequest)(nil),  // 6: reliant.v1.ListApprovalsByChatRequest
-	(*ListApprovalsByChatResponse)(nil), // 7: reliant.v1.ListApprovalsByChatResponse
-	(*ApproveRequest)(nil),              // 8: reliant.v1.ApproveRequest
-	(*ApproveResponse)(nil),             // 9: reliant.v1.ApproveResponse
-	(*DenyRequest)(nil),                 // 10: reliant.v1.DenyRequest
-	(*DenyResponse)(nil),                // 11: reliant.v1.DenyResponse
-	(*BatchApproveRequest)(nil),         // 12: reliant.v1.BatchApproveRequest
-	(*BatchApproveResponse)(nil),        // 13: reliant.v1.BatchApproveResponse
-	(*BatchDenyRequest)(nil),            // 14: reliant.v1.BatchDenyRequest
-	(*BatchDenyResponse)(nil),           // 15: reliant.v1.BatchDenyResponse
+	(*SecretUse)(nil),                   // 6: reliant.v1.SecretUse
+	(*SecretUseRef)(nil),                // 7: reliant.v1.SecretUseRef
+	(*SecretUseFile)(nil),               // 8: reliant.v1.SecretUseFile
+	(*ListApprovalsByChatRequest)(nil),  // 9: reliant.v1.ListApprovalsByChatRequest
+	(*ListApprovalsByChatResponse)(nil), // 10: reliant.v1.ListApprovalsByChatResponse
+	(*ApproveRequest)(nil),              // 11: reliant.v1.ApproveRequest
+	(*ApproveResponse)(nil),             // 12: reliant.v1.ApproveResponse
+	(*DenyRequest)(nil),                 // 13: reliant.v1.DenyRequest
+	(*DenyResponse)(nil),                // 14: reliant.v1.DenyResponse
+	(*BatchApproveRequest)(nil),         // 15: reliant.v1.BatchApproveRequest
+	(*BatchApproveResponse)(nil),        // 16: reliant.v1.BatchApproveResponse
+	(*BatchDenyRequest)(nil),            // 17: reliant.v1.BatchDenyRequest
+	(*BatchDenyResponse)(nil),           // 18: reliant.v1.BatchDenyResponse
 }
 var file_reliant_v1_approval_proto_depIdxs = []int32{
 	0,  // 0: reliant.v1.Approval.approval_type:type_name -> reliant.v1.ApprovalType
 	1,  // 1: reliant.v1.Approval.status:type_name -> reliant.v1.ApprovalStatus
 	5,  // 2: reliant.v1.Approval.connection_proposal:type_name -> reliant.v1.ConnectionProposal
 	4,  // 3: reliant.v1.Approval.options:type_name -> reliant.v1.ApprovalOption
-	2,  // 4: reliant.v1.ConnectionProposal.scope:type_name -> reliant.v1.ConnectionProposalScope
-	3,  // 5: reliant.v1.ListApprovalsByChatResponse.approvals:type_name -> reliant.v1.Approval
-	6,  // 6: reliant.v1.ApprovalService.ListApprovalsByChat:input_type -> reliant.v1.ListApprovalsByChatRequest
-	8,  // 7: reliant.v1.ApprovalService.Approve:input_type -> reliant.v1.ApproveRequest
-	10, // 8: reliant.v1.ApprovalService.Deny:input_type -> reliant.v1.DenyRequest
-	12, // 9: reliant.v1.ApprovalService.BatchApprove:input_type -> reliant.v1.BatchApproveRequest
-	14, // 10: reliant.v1.ApprovalService.BatchDeny:input_type -> reliant.v1.BatchDenyRequest
-	7,  // 11: reliant.v1.ApprovalService.ListApprovalsByChat:output_type -> reliant.v1.ListApprovalsByChatResponse
-	9,  // 12: reliant.v1.ApprovalService.Approve:output_type -> reliant.v1.ApproveResponse
-	11, // 13: reliant.v1.ApprovalService.Deny:output_type -> reliant.v1.DenyResponse
-	13, // 14: reliant.v1.ApprovalService.BatchApprove:output_type -> reliant.v1.BatchApproveResponse
-	15, // 15: reliant.v1.ApprovalService.BatchDeny:output_type -> reliant.v1.BatchDenyResponse
-	11, // [11:16] is the sub-list for method output_type
-	6,  // [6:11] is the sub-list for method input_type
-	6,  // [6:6] is the sub-list for extension type_name
-	6,  // [6:6] is the sub-list for extension extendee
-	0,  // [0:6] is the sub-list for field type_name
+	6,  // 4: reliant.v1.Approval.secret_use:type_name -> reliant.v1.SecretUse
+	2,  // 5: reliant.v1.ConnectionProposal.scope:type_name -> reliant.v1.ConnectionProposalScope
+	7,  // 6: reliant.v1.SecretUse.secrets:type_name -> reliant.v1.SecretUseRef
+	8,  // 7: reliant.v1.SecretUse.files:type_name -> reliant.v1.SecretUseFile
+	3,  // 8: reliant.v1.ListApprovalsByChatResponse.approvals:type_name -> reliant.v1.Approval
+	9,  // 9: reliant.v1.ApprovalService.ListApprovalsByChat:input_type -> reliant.v1.ListApprovalsByChatRequest
+	11, // 10: reliant.v1.ApprovalService.Approve:input_type -> reliant.v1.ApproveRequest
+	13, // 11: reliant.v1.ApprovalService.Deny:input_type -> reliant.v1.DenyRequest
+	15, // 12: reliant.v1.ApprovalService.BatchApprove:input_type -> reliant.v1.BatchApproveRequest
+	17, // 13: reliant.v1.ApprovalService.BatchDeny:input_type -> reliant.v1.BatchDenyRequest
+	10, // 14: reliant.v1.ApprovalService.ListApprovalsByChat:output_type -> reliant.v1.ListApprovalsByChatResponse
+	12, // 15: reliant.v1.ApprovalService.Approve:output_type -> reliant.v1.ApproveResponse
+	14, // 16: reliant.v1.ApprovalService.Deny:output_type -> reliant.v1.DenyResponse
+	16, // 17: reliant.v1.ApprovalService.BatchApprove:output_type -> reliant.v1.BatchApproveResponse
+	18, // 18: reliant.v1.ApprovalService.BatchDeny:output_type -> reliant.v1.BatchDenyResponse
+	14, // [14:19] is the sub-list for method output_type
+	9,  // [9:14] is the sub-list for method input_type
+	9,  // [9:9] is the sub-list for extension type_name
+	9,  // [9:9] is the sub-list for extension extendee
+	0,  // [0:9] is the sub-list for field type_name
 }
 
 func init() { file_reliant_v1_approval_proto_init() }
@@ -1331,17 +1725,17 @@ func file_reliant_v1_approval_proto_init() {
 	file_reliant_v1_approval_proto_msgTypes[0].OneofWrappers = []any{}
 	file_reliant_v1_approval_proto_msgTypes[1].OneofWrappers = []any{}
 	file_reliant_v1_approval_proto_msgTypes[2].OneofWrappers = []any{}
-	file_reliant_v1_approval_proto_msgTypes[5].OneofWrappers = []any{}
-	file_reliant_v1_approval_proto_msgTypes[7].OneofWrappers = []any{}
-	file_reliant_v1_approval_proto_msgTypes[9].OneofWrappers = []any{}
-	file_reliant_v1_approval_proto_msgTypes[11].OneofWrappers = []any{}
+	file_reliant_v1_approval_proto_msgTypes[8].OneofWrappers = []any{}
+	file_reliant_v1_approval_proto_msgTypes[10].OneofWrappers = []any{}
+	file_reliant_v1_approval_proto_msgTypes[12].OneofWrappers = []any{}
+	file_reliant_v1_approval_proto_msgTypes[14].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_reliant_v1_approval_proto_rawDesc), len(file_reliant_v1_approval_proto_rawDesc)),
 			NumEnums:      3,
-			NumMessages:   13,
+			NumMessages:   16,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

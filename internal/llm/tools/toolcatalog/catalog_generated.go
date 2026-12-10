@@ -1579,6 +1579,17 @@ var generatedToolParams = map[string]ToolParams{
 		},
 		Unbindable: map[string]string{},
 	},
+	"run_with_secrets": {
+		Bindable: map[string]struct{}{
+			"argv":         {},
+			"credentials":  {},
+			"destinations": {},
+			"reason":       {},
+			"secrets":      {},
+			"working_dir":  {},
+		},
+		Unbindable: map[string]string{},
+	},
 	"save_attachment": {
 		Bindable: map[string]struct{}{
 			"repo": {},

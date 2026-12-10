@@ -32,6 +32,10 @@ type Execution struct {
 	// Connections maps an approved propose_connection call to the id of the
 	// connection the person made on its card (tool call id -> connection id).
 	Connections map[string]string
+	// ApprovalIDs maps an approved run_with_secrets call to the id of the
+	// approval its card was (tool call id -> approval id): the one-use
+	// secret-exec ticket is bound to it.
+	ApprovalIDs map[string]string
 }
 type executionKey struct{}
 
