@@ -1,42 +1,49 @@
 ---
 title: "Call any API from a workflow without exposing the key"
 sidebarTitle: "Call an API with a key"
-description: "Call an API that needs a key from a Reliant workflow while no step, model or log ever holds the value: store it, declare it, allow the workflow, and run it."
-keywords: ["secrets ai agents never see", "api key in ai workflow", "http request with secret", "forge env secret allow", "http/request@1", "secret access list"]
+description: "Call an API that needs a key from a Reliant workflow or agent without any step, model or log holding the key: save it as a connection pinned to the hosts it may go to, grant it to a workflow, and read the audit."
+keywords: ["secrets ai agents never see", "api key in ai workflow", "http request with api key", "host-pinned api key", "allowed hosts", "http/request@1", "connection grant", "attio api key workflow"]
 ---
 
-By the end of this guide a workflow calls an API with a bearer key, and the key is in no step input, run state, log, message or model context. The worker fetches the value for one step attempt and writes it only into the outgoing request header. [HTTP: secrets](/integrations/http#secrets) is the full rule set; this guide walks through one call.
+By the end of this guide a workflow calls an API with your key, and the key is in no step input, run state, log, message or model context. The key lives in a **connection** that Reliant pins to the hosts you list. The worker puts it into the outgoing request, refuses to send it anywhere else, and records every use. An admin approves which workflows may use it, so a workflow someone edits later can't quietly start using it.
+
+[HTTP](/integrations/http) is the reference for `http/request@1`. [How integrations act for you without exposing credentials](/deep-dives/integrations-and-credentials#host-pinned-connections-grants-and-audit) explains why it works this way.
 
 ## Before you begin
 
-- The `reliant` CLI, v1.21 or later, signed in ([Sign in and tokens](/cli/sign-in)), as an organization owner or admin: only they can store a secret or allow a workflow to use it.
-- A forge project with a hosted environment to hold the secret. This guide uses `staging` of a project named `guides-sandbox-webhook` ([Secrets](/hosting/secrets)).
+- Reliant signed in on the web, as an organization **owner or admin** if the key belongs to an organization. Only a person in one of those roles can save an organization's key or grant it to a workflow. For a key that is only yours, you are the admin.
+- The `reliant` CLI, v1.21 or later, signed in ([Sign in and tokens](/cli/sign-in)), to validate and run the workflow.
 - A Reliant project for the repository the workflow lives in, and its ID (`reliant project list`).
+- An API that takes its key in a header, and the exact host name it lives at, such as `api.example.com`. This guide uses that host; the [Attio example](#worked-example-attio) at the end uses a real one.
 
 <Steps>
-  <Step title="Store the key">
-    Run this in the forge project. `secret set` reads the value from stdin, so it stays out of your shell history:
+  <Step title="Save the key as a connection pinned to its hosts">
+    Open **Connectors** under **Agents**, choose the **Integrations** tab, then **Connect** and pick **HTTP**. (The same list is under **Settings → Integrations**.) To save the key for your organization instead of yourself, use the organization's section on that page.
 
-    ```bash terminal
-    reliant forge env secret set --env staging DEMO_API_KEY < key.txt
-    ```
+    The dialog asks for:
 
-    ```text
-    DEMO_API_KEY: created v1 (36 bytes) in hosted env "staging" at https://admin.reliantapi.com
-    ```
+    - **Name**: so you can tell connections apart, such as `Example API`.
+    - **Allowed hosts**: the hosts this key may be sent to. Type or paste them and press Enter, comma or space; each becomes a chip. Entries are bare host names such as `api.example.com`: no `https://`, path, port or wildcard, and no IP addresses. You must list at least one, and at most 20.
+    - **API key**: stored encrypted. Reliant never shows it again.
+    - **Send the key as**: the header the API expects, one of `Authorization: Bearer <key>`, `X-API-Key: <key>`, `Api-Key: <key>` or `X-Auth-Token: <key>`. The API's own docs say which.
+    - **Members' agent chats may use it** (**Your agent chats may use it** for a personal key): leave this **off**. It is covered under [Who may use it](#who-may-use-it).
 
-    Nothing reads a hosted value back, this command included. `reliant forge env secret list --env staging` calls the key "inert", because no workload declares it. A workflow-only secret is meant to look like that.
+    The hosts are fixed when you save. To change them you create a new connection (see [Replace a key that has no hosts](#replace-a-key-that-has-no-hosts)), because a new audience for a key deserves a new approval.
+
+    When the connection is saved, the done screen lists the hosts and says that no workflow can use the key until you grant it to that workflow. Its row in the list shows `Only sent to api.example.com` and its **id**. Open the row's menu and choose **Copy id**: a workflow names a connection by this id.
   </Step>
-  <Step title="Declare the secret and put it in a header">
-    `secrets:` names the environment as `<forge project>/<env>`. The reference `{{ secrets.DEMO_API_KEY }}` is allowed only in a credential slot: an `http/request@1` header, or `credential: { secret: NAME }` on an integration action.
+  <Step title="Use it from a workflow">
+    A step names the connection with `connection:`. The URL stays a literal on the host you listed, and the id comes in as a workflow input so it isn't written into the YAML:
 
-    ```yaml .reliant/workflows/check-api-key.yaml
-    name: check-api-key
-    description: Call an API that needs a bearer key, with the key held by Reliant and never shown to a step or a model.
+    ```yaml .reliant/workflows/check-api.yaml
+    name: check-api
+    description: Call an API that needs a key, with the key held by a host-pinned connection and never shown to a step or a model.
 
-    secrets:
-      DEMO_API_KEY:
-        environment: guides-sandbox-webhook/staging
+    inputs:
+      api_connection:
+        type: string
+        default: ""
+        description: Id of the API's connection (Connectors → Integrations → Copy id)
 
     entry: [call]
 
@@ -44,18 +51,18 @@ By the end of this guide a workflow calls an API with a bearer key, and the key 
       - id: call
         type: action
         uses: http/request@1
+        connection: "{{ inputs.api_connection }}"
         with:
-          url: https://httpbin.org/bearer
+          url: https://api.example.com/v1/me
           method: GET
           timeout: 15
-          headers:
-            Authorization: "Bearer {{ secrets.DEMO_API_KEY }}"
+          follow_redirects: false
 
       - id: report
         type: save_message
         args:
           role: assistant
-          content: "The API answered {{ nodes.call.data.status }}; authenticated: {{ nodes.call.data.json.?authenticated.orValue(false) }}"
+          content: "The API answered {{ nodes.call.data.status }}"
 
       - id: failed
         type: save_message
@@ -73,77 +80,213 @@ By the end of this guide a workflow calls an API with a bearer key, and the key 
         default: report
     ```
 
-    Keep the URL a literal you trust. The key goes to whatever host the request starts at, so never build that origin from an input, a webhook payload or model output. The response is under `nodes.call.data` (`status`, `headers`, `json`, `text`). `nodes.call.is_error` is true when the call failed.
-  </Step>
-  <Step title="Check it locally">
-    ```bash terminal
-    reliant workflow validate .reliant/workflows/check-api-key.yaml
-    reliant workflow lint .reliant/workflows/check-api-key.yaml
-    ```
+    `connection:` takes the id itself or an expression such as `"{{ inputs.api_connection }}"`. Give the input `default: ""` so a trigger without a mapped value doesn't warn. There is no `headers:` block and no `Authorization` line: the worker adds the key's header to the request it sends, and nowhere else. The response is under `nodes.call.data` (`status`, `headers`, `json`, `text`).
 
-    Both pass. Lint warns `[scenario-none]` until you add [scenarios](/guides/workflows/test-workflows-with-scenarios); a scenario mocks the `call` step, so no secret is fetched. A secret anywhere but a credential slot fails validation:
-
-    ```text
-    Error: check-api-key.nodes.call.with.url: secrets.NAME may not be used here: a secret travels only in a credential slot, never in text a step or a model can read, print or return
-    ```
-  </Step>
-  <Step title="Allow the workflow to use it">
-    A secret's access list names the workflows that may use it, by Reliant project and workflow name:
+    A pinned connection is never an integration's default, so a step that doesn't name it gets no credential. Validate the file:
 
     ```bash terminal
-    reliant forge env secret allow --env staging --workflow check-api-key \
-      --project 4c42479e-ef9d-44c3-a4d8-a37a6465d1fb DEMO_API_KEY
-    reliant forge env secret access --env staging DEMO_API_KEY
+    reliant workflow validate .reliant/workflows/check-api.yaml
+    reliant workflow lint .reliant/workflows/check-api.yaml
     ```
 
-    ```text
-    allowed workflow "check-api-key" (Reliant project 4c42479e-ef9d-44c3-a4d8-a37a6465d1fb) to use DEMO_API_KEY in hosted env "staging" at https://admin.reliantapi.com
-    access to DEMO_API_KEY in hosted env "staging" at https://admin.reliantapi.com
+    Both pass; lint warns `[scenario-none]` until you add [scenarios](/guides/workflows/test-workflows-with-scenarios).
 
-      workflow "check-api-key" (project 4c42479e-ef9d-44c3-a4d8-a37a6465d1fb) granted by d84faf93-… at 2026-11-20T10:36:20.782589Z
+    **An agent can use the same connection.** In a `call_llm` node, `connections: {http: <id>}` binds it to the node's `http__request` tool. The model chooses the URL and body, never the connection or the key:
+
+    ```yaml
+    - id: research
+      type: call_llm
+      args:
+        model: "{{ inputs.model }}"
+        system_prompt: |
+          Look the company up with the REST API at https://api.example.com/v1. Never change a record.
+        tools_config:
+          preloaded_tools: [http__request]
+        connections:
+          http: "{{ inputs.api_connection }}"
     ```
 
-    When someone enables an automation of this workflow, its approval card lists the secret too.
+    `http__request` changes things outside Reliant, so an unattended run gets it only because the node names it in `preloaded_tools` ([Unattended by design](/automations/overview#unattended-by-design)). Whatever URL the model picks, the connection still refuses any host that isn't on its list. The workflow's grant covers the node, because the node is part of the workflow that was approved.
   </Step>
-  <Step title="Run it and verify">
-    Commit the workflow, then run it:
+  <Step title="Grant it to the workflow">
+    Commit the workflow and run it:
 
     ```bash terminal
-    reliant workflow run check-api-key --project-id 4c42479e-ef9d-44c3-a4d8-a37a6465d1fb --follow
+    reliant workflow run check-api --project-id 4c42479e-ef9d-44c3-a4d8-a37a6465d1fb \
+      --input api_connection=<the id you copied> --follow
     ```
 
-    The run ends at `report` with `The API answered 200; authenticated: true`. httpbin's `/bearer` echoes the token it received, which makes it a good test of what the run kept. The `call` step's recorded input and output:
+    The first run fails at `call`. A new pinned connection can be used by nothing until an org admin grants it, and the refusal says so: the connection "is not granted to workflow `check-api`", and an org admin has been asked to approve it. The run doesn't wait. It ends, and the same workflow succeeds on its first run after the approval.
 
-    ```json call step (recorded)
-    {"with": {"headers": {"Authorization": "Bearer ⟦ secret:DEMO_API_KEY⟧"}, "url": "https://httpbin.org/bearer"}}
-    {"data": {"status": 200, "json": {"authenticated": true, "token": "[secret]"}}}
-    ```
+    An admin approves in **Connectors → Integrations**: click the connection's name to open its panel, and open **Requests**. (Requests also show as a count on the **Integrations** item in the Settings menu.) **Approve…** opens a review of the exact version of the workflow, who asked, and the workflow's steps with the ones that use this connection highlighted. Approving binds the grant to that version. Admins can also grant ahead of time, on the panel's **Access** tab: **Grant to workflow…**, choose an account workflow or a project file, review, grant.
 
-    The input holds a placeholder, never the value. The worker replaced the echoed value with `[secret]` before anything recorded it. An agent step that reads `nodes.call.data` sees only that.
+    Run it again. It ends at `report` with `The API answered 200`.
   </Step>
-  <Step title="Revoke and clean up">
-    ```bash terminal
-    reliant forge env secret deny --env staging --workflow check-api-key \
-      --project 4c42479e-ef9d-44c3-a4d8-a37a6465d1fb DEMO_API_KEY
-    reliant forge env secret unset --env staging DEMO_API_KEY
-    ```
-
-    `deny` takes effect on the next step that asks for the value: the next run of `check-api-key` failed with the access-list refusal below. `unset` soft-deletes the value and keeps its version history.
+  <Step title="Check who used it">
+    On the same panel, **Activity** lists each use: the time, the method and host, the response status, which workflow version or agent chat used it and the run. See [What Reliant records](#what-reliant-records).
+  </Step>
+  <Step title="Revoke when you are done">
+    On **Access**, choose **Revoke** beside the workflow's grant. It takes effect on the workflow's next step that asks for the key. Removing the connection from its row's menu also ends every grant on it; its audit history is kept for its retention period.
   </Step>
 </Steps>
 
+## Who may use it
+
+A pinned connection has no users until an admin adds them. There are two kinds of user, and the admin decides each.
+
+A **workflow** is granted the connection one version at a time. An organization's saved ("account") workflow is identified by the workflow itself, not by its name, and a project workflow by its project and file path. A project file that happens to share a name with an account workflow is a different workflow and holds no grant of the other's. The grant records a fingerprint of the workflow as it was when the admin approved it, and any edit, including to a workflow it runs by `ref:`, makes the next run fail and ask again. The exact rules for what counts as an edit are in [the deep dive](/deep-dives/integrations-and-credentials#what-counts-as-an-edit-to-a-granted-workflow).
+
+An **agent chat** is the second kind. Someone chatting with an agent can use the connection only if an admin turned on **Members' agent chats may use it** for it. When it is on, any member's own chat, started by that person, can send requests with the connection, to its allowed hosts only. Workflows still need a grant of their own. The setting is off by default, and `http__request` changes things outside Reliant, so in an attended chat it asks permission under your approval mode, the way a shell command does.
+
+Only people approve. An organization admin or owner, signed in as a person, approves access to an organization's connection; the owner approves access to a personal one. An agent can cause a request to be filed by running a workflow that hits the refusal, but it can't approve one, and neither can an API key.
+
+## What the platform enforces
+
+Every request sent with the connection is checked against its host list, whoever sends it and however the request came about:
+
+- **Listed hosts only.** A host that isn't an exact match is refused with a message that names the connection and the host, never the key: `connection "Example API" may only be sent to api.example.com; refused api.evil.com`. There are no wildcards, so `api.example.com` doesn't cover `www.example.com` or `example.com`.
+- **HTTPS on port 443 only.** `http://` and any other port are refused, and so is a request that sets a different `Host` header from its URL.
+- **Every hop.** Redirects and pagination links are checked against the list before they are followed. A redirect to a host that isn't on it fails the step instead of carrying the key along.
+- **No private addresses.** Reliant already refuses requests to private, loopback, link-local and cloud-metadata addresses, after DNS resolution. That still applies when a listed host resolves to one.
+- **A name is the only thing listed.** An internationalized name is compared in its ASCII (`xn--`) form, so a look-alike spelling is a different host and doesn't match unless you list it.
+
+The fingerprint check and the host check do different jobs. The grant says *which workflow versions* may use the key; the host list says *where it may go*. Reviewing a workflow's URLs still matters, because a granted workflow can send the key to any listed host, but it can never send it to an unlisted one.
+
+## What Reliant records
+
+Every use of a pinned connection is written to its audit log before the key is read. If the log can't be written, the key isn't used and the step fails with `could not record the use of the connection; try again`. Each HTTP request, including each redirect hop, adds a row with:
+
+- the **host** and the **method**, and the **response status** once it arrives;
+- who used it: the workflow version or agent chat, the person, the run and the step;
+- the outcome, and for a refusal the reason (`not_granted`, `host_not_allowed`, `dynamic_ref`, and a few others).
+
+It never records a request's **path or query string**, headers or body: a path can hold a record id and a query string can hold a person's data.
+
+Rows are kept for 400 days. An organization's admins see every row of its connections on the **Activity** tab, and can filter by kind, time and run; a member sees only their own. For a personal connection, you see all of it.
+
+## Replace a key that has no hosts
+
+A generic HTTP key saved before allowed hosts existed has none. It still works as it did, sent over HTTPS to the host its request starts at, until **20 January 2027 (subject to change)**. After that date a key with no allowed hosts is refused, and the step fails with `this connection has no allowed hosts; create a new one with allowed hosts`. Until then its row shows an **Unpinned** badge and the deadline.
+
+{/* TODO(release): put the final date here, and in the web app's "Unpinned" label, once the release that enforces it is fixed. 20 January 2027 is the planned date, not a promise. */}
+
+To replace one:
+
+1. In **Connectors → Integrations**, open the unpinned connection's row menu and choose **Duplicate with new hosts**.
+2. The dialog opens with the name filled in (`Example API (new hosts)`). Add the hosts, paste the key again (a saved key is never read back), and save.
+3. Copy the new connection's id, change the workflow's `connection:` (or its input's default) to it, and let the admin approve the workflow again. Grants are per connection and don't carry over.
+4. Remove the old connection once the new one works.
+
+An unpinned key was usable by its owner, or by any member of the organization that owns it. A pinned one is usable by nobody until it is granted, so schedule the swap for a time when an admin can approve, or the first scheduled run will fail and file the request.
+
+Generic `http/request@1` steps with no `connection:` and no key are unaffected: they remain unauthenticated requests to public addresses.
+
+## When to use environment secrets instead
+
+`{{ secrets.NAME }}` is for configuration your own deployed app needs at run time, held in a forge environment ([Secrets](/hosting/secrets)). It isn't the way to call a third-party API from a workflow. A secret in a header has no host list, so the workflow's URL is the only thing deciding where it goes, and its access list names a workflow by name, not by version. A connection pins the key to hosts and approves a specific version of the workflow, and every use is recorded.
+
+If a workflow you own puts a third-party API's key in a `{{ secrets.NAME }}` header, plan to move it to a connection: save the key as above, replace the header with `connection:`, and remove the secret declaration. Secrets that aren't tied to hosts are being phased out on the same schedule as unpinned keys: they warn first, and are planned to be refused from the date above (subject to change).
+
+## Worked example: Attio
+
+Attio's API lives at `api.attio.com` and takes the key as `Authorization: Bearer <key>`. A workflow that keeps a CRM in step with your app can use it like this.
+
+**The connection.** An organization admin opens **Connectors → Integrations → Connect → HTTP** in the organization's section and fills in:
+
+| Field | Value |
+|---|---|
+| Name | `Attio` |
+| Allowed hosts | `api.attio.com` |
+| API key | an Attio API key with only the scopes the workflow needs |
+| Send the key as | `Authorization: Bearer <key>` |
+
+**The workflow.** The connection's id comes in as an input, and the URL names the host literally, so a reviewer sees both where the request goes and which connection carries it:
+
+```yaml .reliant/workflows/attio-upsert-person.yaml
+name: attio-upsert-person
+description: Create or update a person in Attio, with the key held by a host-pinned connection.
+
+inputs:
+  crm_connection:
+    type: string
+    default: ""
+    description: Id of the org's Attio connection (Connectors → Integrations → Copy id)
+  email:
+    type: string
+    default: ""
+    description: Email address of the person to create or update
+
+entry: [upsert]
+
+nodes:
+  - id: upsert
+    type: action
+    uses: http/request@1
+    connection: "{{ inputs.crm_connection }}"
+    with:
+      method: PUT
+      url: https://api.attio.com/v2/objects/people/records?matching_attribute=email_addresses
+      timeout: 30
+      follow_redirects: false
+      body:
+        data:
+          values:
+            email_addresses: ["{{ inputs.email }}"]
+
+  - id: report
+    type: save_message
+    args:
+      role: assistant
+      content: "Attio answered {{ nodes.upsert.data.status }}"
+
+  - id: failed
+    type: save_message
+    outcome: failure
+    args:
+      role: assistant
+      display_style: warning
+      content: "The call failed: {{ nodes.upsert.content }}"
+
+edges:
+  - from: upsert
+    cases:
+      - to: failed
+        condition: nodes.upsert.is_error
+    default: report
+```
+
+Pass the id when you run it (`--input crm_connection=<id>`), or, for a workflow a schedule starts, set the input's `default:` to it once the connection exists. The default is part of the workflow, so changing it is an edit and the admin approves the workflow again. A person who starts a run with a *different* id doesn't gain anything: that other connection has to have granted this workflow version too.
+
+**Granting.** Nothing needs to wait for the first failure. The admin can open **Attio → Access → Grant to workflow…**, pick `attio-upsert-person`, read the steps highlighted as using Attio and grant it. Otherwise the first run fails, files the request, and the admin approves it from **Requests**. After either, the next run succeeds.
+
+**Checking.** Open **Attio → Activity**. A healthy run shows a `used` row and a `sent` row for `PUT api.attio.com` with a `2xx` status. A workflow that had been changed since the approval shows a `denied` row with the reason `not_granted`, and a new request.
+
+**Rolling it back.** Choose **Revoke** on the workflow's grant, or delete the connection. Either takes effect at the next use.
+
 ## What this does not do
 
-- **It does not make the API you call trustworthy.** The remote server receives the key. Only an exact echo is replaced with `[secret]`; an API that returns the key encoded or reworded returns it readable. Send a secret only to the API it belongs to.
-- **Agents and commands never get the value.** A `run` step can't take a secret at all, and text that reaches a step as data, such as a prompt, a model's output or an input, is never treated as a secret reference, even if it contains `{{ secrets.NAME }}`.
-- **The access list names a workflow, not a URL or a step.** Any step of an allowed workflow may put the secret in a header, so the workflow's URLs are the boundary. Review them like code.
-- **Access lists are for hosted environments.** A local `FileSecrets` store has none.
+- **It doesn't make the API you call trustworthy.** The remote server receives the key. The host list limits where Reliant sends it, not what the server does with it. If a server echoes your request headers back, the step's recorded output shows `[secret]` for an exact echo, but an API that returns the key encoded or reworded returns it readable. Send a key only to the API it belongs to.
+- **It isn't a review of the workflow.** An approved workflow can use the key as often as it runs, on any listed host, with any method and body. Read the highlighted steps before approving.
+- **Results aren't secret.** What the API returns goes to the workflow and, in an agent step, to the model.
+- **Shell commands bypass all of this.** A command that runs `curl` with a key in its environment is outside the connection ([the daemon security model](/deep-dives/daemon-security-model)). Use the connection, not a shell.
 
 ## Troubleshooting
 
 <AccordionGroup>
-  <Accordion title={'workflow "check-api-key" may not use secret DEMO_API_KEY in guides-sandbox-webhook/staging'}>
-    The workflow is not on the secret's access list. The message suggests `forge env secret allow DEMO_API_KEY --env staging --workflow check-api-key`. Add `--project <Reliant project id>`, which the command requires. The step reports the refusal as `is_error`, so the run above ended at `failed`.
+  <Accordion title={'connection "Example API" is not granted to workflow check-api'}>
+    No admin has approved this version of the workflow yet, or it was edited since. The run filed an access request, one per workflow version, so a scheduled run won't file a new one each time. An admin approves it under **Requests** and the next run works. If the workflow runs sub-workflows by `ref:`, an edit to any of them also needs a new approval.
+  </Accordion>
+  <Accordion title={'connection "Example API" may only be sent to api.example.com; refused …'}>
+    The step, a redirect or a pagination link points at a host that isn't on the connection's list. Fix the URL, or, if the new host is right, create a new connection that lists it ([Replace a key that has no hosts](#replace-a-key-that-has-no-hosts) shows the dialog) and get it granted. The refusal appears on **Activity** as `denied` with the reason `host_not_allowed`.
+  </Accordion>
+  <Accordion title="this workflow loads sub-workflows chosen at run time; it cannot be granted a connection">
+    A `ref:` built from an expression, or a router candidate with `{{ }}` in it, names no workflow until the run picks one, so there is nothing fixed to approve. Use literal refs in a workflow that uses a pinned connection.
+  </Accordion>
+  <Accordion title="could not record the use of the connection; try again">
+    The audit row couldn't be written, so the key wasn't used. It is temporary: run the step again.
+  </Accordion>
+  <Accordion title="this connection has no allowed hosts; create a new one with allowed hosts">
+    The key was saved before allowed hosts existed, and the deadline has passed. [Replace it](#replace-a-key-that-has-no-hosts) with **Duplicate with new hosts**.
   </Accordion>
   <Accordion title="CEL compilation error: undefined field 'status'">
     An action's result is under `data`: write `nodes.call.data.status`, not `nodes.call.status`.
@@ -153,6 +296,7 @@ By the end of this guide a workflow calls an API with a bearer key, and the key 
 ## Next steps
 
 - [Start an agent from a webhook](/guides/workflows/start-agent-from-webhook): start a run from an incoming request, then call out with the key
-- [HTTP integration](/integrations/http): every `http/request@1` parameter, credential slots and transport rules
-- [Reliant security model](/deep-dives/security-model): how write-only hosted secrets and credential slots fit together
+- [HTTP integration](/integrations/http): every `http/request@1` parameter and transport rule
+- [Integrations and credentials](/deep-dives/integrations-and-credentials): principals, the closure digest, requests and revocation in full
+- [Reliant security model](/deep-dives/security-model): how write-only secrets and credential slots fit together
 - [Secrets reference](/hosting/secrets): hosted secret stores, versions and protected environments
