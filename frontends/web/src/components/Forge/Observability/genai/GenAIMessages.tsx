@@ -90,6 +90,9 @@ export function GenAIMessages({ scope, spans, traceId, span }: { scope: ObsScope
     );
   } else if (content.data?.state === "not-captured") {
     body = <Note testId="genai-messages-not-captured">Content not captured for this trace (not sampled, or past its retention).</Note>;
+  } else if (content.data?.state !== "captured") {
+    // An unspecified or newer state is never read as "captured but empty".
+    body = <Note testId="genai-messages-unavailable">Captured content is unavailable for this trace.</Note>;
   } else if (items.length === 0) {
     body = <Note testId="genai-messages-empty">No content was captured for this step.</Note>;
   } else {

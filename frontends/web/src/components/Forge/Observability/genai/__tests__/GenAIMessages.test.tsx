@@ -115,6 +115,14 @@ describe("GenAI messages", () => {
     );
   });
 
+  it("never reads an unknown state as captured: it says the content is unavailable", async () => {
+    const { api } = agentApi(async () => ({ state: "unknown", items: [], truncated: false }));
+    renderPanel(api, { view: "traces", trace: AGENT_TRACE_ID });
+    const pane = await selectModelStep();
+    expect(await within(pane).findByTestId("genai-messages-unavailable")).toHaveTextContent("Captured content is unavailable for this trace.");
+    expect(within(pane).queryByTestId("genai-messages-empty")).toBeNull();
+  });
+
   it("says the reader lacks obs:content:read, without a retry", async () => {
     const refusal = new ConnectError("missing scope", Code.PermissionDenied, {
       "x-forge-error-reason": "scope_missing",
