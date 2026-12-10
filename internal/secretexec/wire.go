@@ -66,12 +66,17 @@ type PrepareResponse struct {
 	ArgvSHA256 string `json:"argv_sha256"`
 	// Argv0Resolved is argv[0] resolved against WorkingDir when it names a file.
 	Argv0Resolved string `json:"argv0_resolved,omitempty"`
-	// ScriptSHA256 is the lowercase hex sha256 of argv[0]'s file when argv[0]
-	// is a regular file inside a git checkout; empty otherwise (a binary on PATH).
+	// Files are the argv elements that resolve (against WorkingDir) to regular
+	// files, each with its sha256, so `bash scripts/x.sh` binds the script and
+	// not only the interpreter, and a script outside any checkout is bound too.
+	Files []PreparedFile `json:"files,omitempty"`
+	// ScriptSHA256 is FilesDigest(Files): empty when no argv element resolves
+	// to a regular file (a bare binary on PATH with no file arguments).
 	ScriptSHA256 string `json:"script_sha256,omitempty"`
-	InCheckout   bool   `json:"in_checkout,omitempty"`
-	// Head is the checkout's HEAD commit; Dirty reports that the script differs
-	// from HEAD, and Diff is that diff, truncated to a bounded size.
+	// InCheckout, Head, Dirty and Diff describe the first of Files that is
+	// inside a git checkout: its HEAD commit, whether the file differs from
+	// HEAD (or is untracked), and that diff, truncated to a bounded size.
+	InCheckout    bool   `json:"in_checkout,omitempty"`
 	Head          string `json:"head,omitempty"`
 	Dirty         bool   `json:"dirty,omitempty"`
 	Diff          string `json:"diff,omitempty"`
@@ -81,6 +86,26 @@ type PrepareResponse struct {
 	// ExecID and RecipientPublicKey are set only for Keygen.
 	ExecID             string `json:"exec_id,omitempty"`
 	RecipientPublicKey string `json:"recipient_public_key,omitempty"` // base64 std, 32 bytes
+}
+
+// PreparedFile is one argv element that names a regular file.
+type PreparedFile struct {
+	ArgvIndex int    `json:"argv_index"`
+	Path      string `json:"path"` // resolved, absolute
+	SHA256    string `json:"sha256"`
+}
+
+// FilesDigest is the lowercase hex sha256 over files, one line each of
+// "<argv_index>\t<path>\t<sha256>\n" in argv order. Empty for no files.
+func FilesDigest(files []PreparedFile) string {
+	if len(files) == 0 {
+		return ""
+	}
+	h := sha256.New()
+	for _, f := range files {
+		fmt.Fprintf(h, "%d\t%s\t%s\n", f.ArgvIndex, f.Path, f.SHA256)
+	}
+	return hex.EncodeToString(h.Sum(nil))
 }
 
 // SecretRef names one stored secret: an environment (`<project>/<env>` or an
