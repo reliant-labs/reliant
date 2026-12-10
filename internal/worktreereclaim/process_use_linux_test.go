@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func procUseFixture(t *testing.T) (string, string) {
@@ -109,6 +110,8 @@ func TestRecoveryProcessUseUnreadableProcHolds(t *testing.T) {
 // links read ENOENT while it is still listed. That is proof only for a
 // single-threaded task flagged PF_EXITING; anything short of it holds.
 func TestRecoveryProcessUseExitingProcessIsNotUse(t *testing.T) {
+	exitingGroupWait, exitingGroupPoll = 30*time.Millisecond, 5*time.Millisecond
+	t.Cleanup(func() { exitingGroupWait, exitingGroupPoll = 500*time.Millisecond, 25*time.Millisecond })
 	for _, tc := range []struct {
 		name, flags, threads string
 		holds                bool
@@ -132,6 +135,51 @@ func TestRecoveryProcessUseExitingProcessIsNotUse(t *testing.T) {
 			}
 			if !tc.holds && err != nil {
 				t.Fatalf("an exiting process cannot use the workspace: %v", err)
+			}
+		})
+	}
+	// exit_group flags every thread of a multi-threaded tool (a Go compile,
+	// vet or link) as it dies, and the leader is often a zombie before the
+	// rest: once each listed thread carries PF_EXITING the group is inside
+	// exit. One unflagged thread (a leader that exited alone) still holds,
+	// after the bounded wait for exit_group to reach it.
+	for _, tc := range []struct {
+		name    string
+		threads map[string]string // tid -> flags; "" for a thread gone since the listing
+		holds   bool
+	}{
+		{"every thread of the group exiting", map[string]string{"123": "4194564", "124": "4194564"}, false},
+		{"a thread gone since the listing", map[string]string{"123": "4194564", "124": ""}, false},
+		{"a thread not exiting", map[string]string{"123": "4194564", "124": "4194560"}, true},
+		{"no task directory", nil, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			proc, base := procUseFixture(t)
+			stat := func(flags string) []byte {
+				return fmt.Appendf(nil, "123 (compile) R 1 1 1 0 -1 %s 0 0 0 0 0 0 0 0 20 0 2 0\n", flags)
+			}
+			if err := os.WriteFile(filepath.Join(base, "stat"), stat("4194564"), 0600); err != nil {
+				t.Fatal(err)
+			}
+			for tid, flags := range tc.threads {
+				dir := filepath.Join(base, "task", tid)
+				if err := os.MkdirAll(dir, 0700); err != nil {
+					t.Fatal(err)
+				}
+				if flags == "" {
+					continue
+				}
+				if err := os.WriteFile(filepath.Join(dir, "stat"), stat(flags), 0600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			os.Remove(filepath.Join(base, "exe"))
+			err := checkProcessUseAt(context.Background(), proc, os.Geteuid(), []string{t.TempDir()})
+			if tc.holds && err == nil {
+				t.Fatal("a group not proven inside exit must hold")
+			}
+			if !tc.holds && err != nil {
+				t.Fatalf("a thread group inside exit cannot use the workspace: %v", err)
 			}
 		})
 	}
