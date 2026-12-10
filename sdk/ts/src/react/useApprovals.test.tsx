@@ -2,7 +2,7 @@
 import { act, waitFor } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { Code, ConnectError } from "@connectrpc/connect";
-import { ApprovalStatus } from "#gen/reliant/v1/approval_pb.js";
+import { ApprovalStatus, ConnectionGrantCardStatus } from "#gen/reliant/v1/approval_pb.js";
 import { harness, settle } from "../test/react-harness.js";
 import { approvalData, CHAT, caughtUpFrame, snapshotFrame, textMessage, updatesFrame } from "../test/scripted-server.js";
 import { approvalStatusFromFeed, isApprovalNotActionable, notActionableMessage } from "./approvals.js";
@@ -165,6 +165,75 @@ describe("useApprovals", () => {
     });
     await waitFor(() => expect(result.current.pending).toEqual([]));
     expect(result.current.approvals[0]).toMatchObject({ status: ApprovalStatus.APPROVED, title: "Run the migration" });
+  });
+
+  it("reads an access request card off the stream as the list reads it, and its close over the cached one", async () => {
+    const h = harness({ ...approvalServer().handlers, ListApprovalsByChat: () => ({ approvals: [], total: 0 }) });
+    const { result } = h.render(() => useApprovals(CHAT));
+    await settle();
+
+    const card = (status: string) => ({
+      request_id: "req-1",
+      connection_id: "conn-1",
+      connection_name: "Stripe",
+      org_id: "org-1",
+      requested_by: "u-1",
+      requested_at: "2026-01-01T00:00:00Z",
+      status,
+      workflow: { source: "project", project_id: "p-1", path: "deploy.yaml", definition_digest: "sha256:ab", display_name: "Deploy" },
+      added_by_a_newer_server: true,
+    });
+    const update = (seq: number, status: string, cardStatus: string) => ({
+      ...approvalData(seq, status),
+      dataJson: JSON.stringify({
+        id: "appr-1",
+        chat_id: CHAT,
+        entity_id: "connection_grant_request:req-1",
+        title: "Access to Stripe",
+        status,
+        sequence_number: seq,
+        connection_grant: card(cardStatus),
+      }),
+    });
+    const conn = h.server.chatStreams()[0]!;
+    act(() => {
+      conn.push(snapshotFrame(10, [textMessage("m-1", 1, 1, "go")], [update(10, "pending", "CONNECTION_GRANT_CARD_STATUS_PENDING")]));
+      conn.push(caughtUpFrame(10));
+    });
+    await waitFor(() => expect(result.current.pending).toHaveLength(1));
+    expect(result.current.pending[0]!.connectionGrant).toMatchObject({
+      requestId: "req-1",
+      connectionName: "Stripe",
+      status: ConnectionGrantCardStatus.PENDING,
+      workflow: { projectId: "p-1", path: "deploy.yaml", definitionDigest: "sha256:ab", displayName: "Deploy" },
+    });
+
+    act(() => {
+      conn.push(updatesFrame([update(11, "denied", "CONNECTION_GRANT_CARD_STATUS_STALE")], 11));
+    });
+    await waitFor(() => expect(result.current.pending).toEqual([]));
+    expect(result.current.approvals[0]!.connectionGrant).toMatchObject({ requestId: "req-1", status: ConnectionGrantCardStatus.STALE });
+  });
+
+  it("leaves out a card it cannot read, keeping the rest of the update", async () => {
+    const h = harness({ ...approvalServer().handlers, ListApprovalsByChat: () => ({ approvals: [], total: 0 }) });
+    const { result } = h.render(() => useApprovals(CHAT));
+    await settle();
+    const conn = h.server.chatStreams()[0]!;
+    act(() => {
+      conn.push(
+        snapshotFrame(10, [textMessage("m-1", 1, 1, "go")], [
+          {
+            ...approvalData(10, "pending"),
+            dataJson: JSON.stringify({ id: "appr-1", chat_id: CHAT, title: "Access to Stripe", status: "pending", sequence_number: 10, connection_grant: { request_id: 7 } }),
+          },
+        ]),
+      );
+      conn.push(caughtUpFrame(10));
+    });
+    await waitFor(() => expect(result.current.pending).toHaveLength(1));
+    expect(result.current.pending[0]).toMatchObject({ title: "Access to Stripe" });
+    expect(result.current.pending[0]!.connectionGrant).toBeUndefined();
   });
 
   it("shares the chat's stream with the other hooks on it under the same project scope", async () => {

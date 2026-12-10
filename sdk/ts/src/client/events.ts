@@ -43,6 +43,11 @@ export interface ToolApprovalUpdate {
   /** When it was resolved; what every server write sends. */
   resolved_at?: string;
   action_taken?: string;
+  /**
+   * An access request card (Approval.connection_grant) as proto JSON with the
+   * proto field names; on the updates that raise or close such a card.
+   */
+  connection_grant?: Record<string, unknown>;
 }
 
 // RouterDecisionInfo carries routing decision metadata from a router node.

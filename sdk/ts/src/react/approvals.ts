@@ -7,7 +7,7 @@
 // the status at once, rolls back on failure and reads the list again once the
 // server has recorded it.
 
-import { create } from "@bufbuild/protobuf";
+import { create, fromJson, type JsonObject } from "@bufbuild/protobuf";
 import { Code, ConnectError } from "@connectrpc/connect";
 import type { QueryClient } from "@tanstack/react-query";
 import {
@@ -16,8 +16,10 @@ import {
   ApprovalService,
   ApprovalStatus,
   ApprovalType,
+  ConnectionGrantCardSchema,
   ListApprovalsByChatResponseSchema,
   type Approval,
+  type ConnectionGrantCard,
   type ListApprovalsByChatResponse,
 } from "#gen/reliant/v1/approval_pb.js";
 import type { ReliantClient } from "../client/client.js";
@@ -115,7 +117,23 @@ function approvalFieldsOf(update: ToolApprovalUpdate): ApprovalFields {
   if (update.batch_id) fields.batchId = update.batch_id;
   if (update.body_markdown !== undefined) fields.bodyMarkdown = update.body_markdown;
   if (update.options !== undefined) fields.options = update.options.map((option) => create(ApprovalOptionSchema, option));
+  const card = connectionGrantOf(update.connection_grant);
+  if (card) fields.connectionGrant = card;
   return fields;
+}
+
+/**
+ * The access request card an update carries, read as ListApprovalsByChat's
+ * card is. A card this client cannot read is left out rather than failing the
+ * stream: the list read that follows carries it.
+ */
+function connectionGrantOf(raw: Record<string, unknown> | undefined): ConnectionGrantCard | undefined {
+  if (!raw || typeof raw !== "object") return undefined;
+  try {
+    return fromJson(ConnectionGrantCardSchema, raw as JsonObject, { ignoreUnknownFields: true });
+  } catch {
+    return undefined;
+  }
 }
 
 /** Fold one approval event of a chat's stream into the chat's cached list. */
