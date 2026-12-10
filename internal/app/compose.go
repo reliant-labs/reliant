@@ -1097,6 +1097,13 @@ func (g *Graph) newLLMUsageRetention() (*LLMUsageRetention, error) {
 	})
 }
 
+func (g *Graph) newConnectionEventRetention() (*ConnectionEventRetention, error) {
+	return NewConnectionEventRetention(ConnectionEventRetentionDeps{
+		ConnectionVault: g.CredentialsConnectionvault(),
+		DB:              g.Database(),
+	})
+}
+
 func (g *Graph) newPayloadGC() (*PayloadGC, error) {
 	return NewPayloadGC(PayloadGCDeps{
 		Store:    g.PayloadStore(),

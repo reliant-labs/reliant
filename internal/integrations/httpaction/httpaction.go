@@ -344,6 +344,13 @@ func (r *Runner) request(ctx context.Context, env callEnv, req *reliantv1.HttpRe
 		if err := checkPinned(next.URL); err != nil {
 			return fmt.Errorf("redirect refused: %w", err)
 		}
+		// The credential rides this hop without Apply running again: an
+		// audited credential records it, and refuses the hop if it cannot.
+		if a, ok := cred.(redirectAuditor); ok {
+			if err := a.AuditRedirect(next); err != nil {
+				return fmt.Errorf("redirect refused: %w", err)
+			}
+		}
 		return nil
 	}}
 

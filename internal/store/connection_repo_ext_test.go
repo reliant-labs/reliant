@@ -201,7 +201,7 @@ func TestConnectionWrites(t *testing.T) {
 	require.NoError(t, err)
 	assert.Empty(t, left)
 
-	evs, err := twin.ListConnectionEvents(ctx, "alice", a.ID, 0, 0)
+	evs, err := twin.QueryConnectionEvents(ctx, core.ConnectionEventFilter{ConnectionID: a.ID, UserID: "alice"})
 	require.NoError(t, err)
 	kinds := make([]string, 0, len(evs))
 	for _, ev := range evs {
@@ -282,20 +282,20 @@ func TestConnectionEventsPage(t *testing.T) {
 		require.NoError(t, store.AppendConnectionEvent(ctx, env.ORM, ev))
 	}
 
-	page, err := store.ListConnectionEvents(ctx, env.ORM, "alice", c.ID, 2, 0)
+	page, err := store.QueryConnectionEvents(ctx, env.ORM, core.ConnectionEventFilter{ConnectionID: c.ID, UserID: "alice", Limit: 2})
 	require.NoError(t, err)
 	require.Len(t, page, 2)
 	assert.Greater(t, page[0].ID, page[1].ID, "newest first")
 	assert.Equal(t, "run-1", page[0].RunID)
 	assert.Empty(t, page[0].NodeID, "an unset id reads back empty")
-	rest, err := twin.ListConnectionEvents(ctx, "alice", c.ID, 10, page[1].ID)
+	rest, err := twin.QueryConnectionEvents(ctx, core.ConnectionEventFilter{ConnectionID: c.ID, UserID: "alice", Limit: 10, BeforeID: page[1].ID})
 	require.NoError(t, err)
 	require.Len(t, rest, 3)
 	assert.Equal(t, core.ConnectionEventCreated, rest[2].Kind)
-	mine, err := store.ListConnectionEvents(ctx, env.ORM, "alice", c.ID, 10, page[1].ID)
+	mine, err := store.QueryConnectionEvents(ctx, env.ORM, core.ConnectionEventFilter{ConnectionID: c.ID, UserID: "alice", Limit: 10, BeforeID: page[1].ID})
 	require.NoError(t, err)
 	assert.Equal(t, rest, mine)
-	other, err := store.ListConnectionEvents(ctx, env.ORM, "bob", c.ID, 10, 0)
+	other, err := store.QueryConnectionEvents(ctx, env.ORM, core.ConnectionEventFilter{ConnectionID: c.ID, UserID: "bob", Limit: 10})
 	require.NoError(t, err)
 	assert.Empty(t, other, "scoped by user")
 }

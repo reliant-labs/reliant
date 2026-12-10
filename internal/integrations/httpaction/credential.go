@@ -261,6 +261,31 @@ func (c stackedCredential) Apply(req *http.Request) error {
 	return c.step.Apply(req)
 }
 
+// redirectAuditor is a Credential that audits each redirect hop it rides: the
+// client has followed a redirect with the credential's headers (and, for a 307
+// or 308, its body) without Apply running again. AuditRedirect records the
+// hop before the client sends it, and an error refuses the hop.
+type redirectAuditor interface {
+	AuditRedirect(next *http.Request) error
+}
+
+// AuditRedirect passes a redirect hop to the connection's credential, when it
+// audits them.
+func (c stackedCredential) AuditRedirect(next *http.Request) error {
+	if a, ok := c.conn.(redirectAuditor); ok {
+		return a.AuditRedirect(next)
+	}
+	return nil
+}
+
+// Observe tells the connection's credential how the request went, when it
+// wants to know (an audited connection records the response status).
+func (c stackedCredential) Observe(resp *http.Response, err error) {
+	if o, ok := c.conn.(interface{ Observe(*http.Response, error) }); ok {
+		o.Observe(resp, err)
+	}
+}
+
 // connectionVars is the `connection` template variable: the credential's
 // non-secret params with declared defaults filled in.
 func connectionVars(m *reliantv1.IntegrationManifest, cred Credential) (map[string]any, map[string]string) {

@@ -84,6 +84,17 @@ func (c credential) Apply(req *http.Request) error { return c.r.Apply(req) }
 func (c credential) Scrub(s string) string         { return c.r.Redactor.Scrub(s) }
 func (c credential) Params() map[string]string     { return c.r.Params() }
 
+// Audited reports whether the connection is audited fail-closed (a grants-mode
+// connection), so a caller that would copy its plaintext out can refuse it.
+func (c credential) Audited() bool { return c.r.Audited() }
+
+// AuditRedirect passes a redirect hop to the connection's audit
+// (Resolved.AuditRedirect).
+func (c credential) AuditRedirect(next *http.Request) error { return c.r.AuditRedirect(next) }
+
+// Observe passes a response to the connection's audit (Resolved.Observe).
+func (c credential) Observe(resp *http.Response, err error) { c.r.Observe(resp, err) }
+
 // Rejected implements httpaction.RejectableCredential.
 func (c credential) Rejected(ctx context.Context) (httpaction.Credential, error) {
 	next, err := c.r.RefreshAfterRejection(ctx)

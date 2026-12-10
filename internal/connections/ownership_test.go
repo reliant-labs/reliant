@@ -31,7 +31,7 @@ func TestOwnership_OtherUserSeesNotFound(t *testing.T) {
 	require.ErrorIs(t, err, connections.ErrNotFound)
 	_, err = e.svc.Test(ctx, "bob", a.ID)
 	require.ErrorIs(t, err, connections.ErrNotFound)
-	_, err = e.svc.Events(ctx, "bob", a.ID, 10, 0)
+	_, err = e.svc.QueryEvents(ctx, "bob", "", core.ConnectionEventFilter{ConnectionID: a.ID, Limit: 10})
 	require.ErrorIs(t, err, connections.ErrNotFound)
 	require.ErrorIs(t, e.svc.Delete(ctx, "bob", a.ID), connections.ErrNotFound)
 

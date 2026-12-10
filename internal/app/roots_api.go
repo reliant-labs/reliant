@@ -68,6 +68,9 @@ type API struct {
 	SignIn *SignInSessions
 	// LLMUsageRetention prunes per-call LLM usage past its retention period.
 	LLMUsageRetention *LLMUsageRetention
+	// ConnectionEventRetention prunes connection audit rows past their
+	// retention period.
+	ConnectionEventRetention *ConnectionEventRetention
 	// OrgCredentials deletes stale org-account grants and purges gone orgs'
 	// credentials; nil without a control plane.
 	OrgCredentials *OrgCredentialSweep

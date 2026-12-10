@@ -22,7 +22,7 @@ func TestListConnectionEvents_Generated(t *testing.T) {
 
 	// The caller owns no connection.
 	svc := connection.NewTestConnection(t, connection.WithConnectionDeps(connection.Deps{Connections: &connection.StubConnections{
-		EventsFunc: func(context.Context, string, string, int, int64) ([]core.ConnectionEvent, error) {
+		QueryEventsFunc: func(context.Context, string, string, core.ConnectionEventFilter) ([]core.ConnectionEvent, error) {
 			return nil, &connections.Error{Code: connections.CodeNotFound, Message: "connection not found"}
 		},
 	}}))

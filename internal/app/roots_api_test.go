@@ -41,6 +41,7 @@ func TestAPIStopsTakingCallsFirst(t *testing.T) {
 		"payload_gc",
 		"sign_in_sessions",
 		"llm_usage_retention",
+		"connection_event_retention",
 		"org_credential_sweep",
 		"chat_update_heads_backfill",
 		"gtm_asset_sweep",

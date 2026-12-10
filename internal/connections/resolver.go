@@ -89,6 +89,7 @@ type runOwners interface {
 
 type resolverStore interface {
 	tokenStore
+	auditSink
 	// GetConnection and DefaultConnection read the user's PERSONAL
 	// connections; an org's are read through GetOwnedConnection.
 	GetConnection(ctx context.Context, userID, id string) (*core.Connection, error)
@@ -154,6 +155,8 @@ type Resolved struct {
 	// takes any public host (the generic HTTP one), where the runtime's
 	// start-host pin is the guard.
 	hosts map[string]bool
+	// audit writes this connection's "sent" and "denied" rows (audit.go).
+	audit *resolvedAudit
 }
 
 // Params are the connection's non-secret settings (a Shopify shop).
@@ -185,9 +188,17 @@ func (r *Resolved) Apply(req *http.Request) error {
 		return newError(CodeFailedPrecondition, "a %s credential is only sent over https", r.IntegrationID)
 	}
 	if len(r.hosts) > 0 && !r.hosts[strings.ToLower(req.URL.Host)] && !r.hosts[strings.ToLower(req.URL.Hostname())] {
+		r.audit.denied(req.Context(), req.URL.Hostname(), core.ConnectionReasonHostNotAllowed)
 		return newError(CodeFailedPrecondition, "a %s credential is never sent to %q: it is not one of the integration's hosts", r.IntegrationID, req.URL.Host)
 	}
-	return r.auth.Apply(req, r.secret, r.Redactor)
+	if err := r.audit.sent(req); err != nil {
+		return err
+	}
+	if err := r.auth.Apply(req, r.secret, r.Redactor); err != nil {
+		r.audit.sendFailed(req)
+		return err
+	}
+	return nil
 }
 
 // RefreshAfterRejection replaces a credential the provider refused (a 401 for
@@ -389,7 +400,10 @@ func (r *Resolver) Usable(ctx context.Context, call CallSite, refs []Ref) (map[R
 	for _, ref := range refs {
 		// Quiet: asked before every model turn with no use behind it, so it
 		// applies the org's integrations policy without counting it.
-		_, err := r.lookup(ctx, a, ref, true)
+		found, err := r.lookup(ctx, a, ref, true)
+		if err == nil {
+			err = auditPreflight(found.conn)
+		}
 		out[ref] = err
 	}
 	return out, nil
@@ -407,8 +421,11 @@ func (r *Resolver) UsableBy(ctx context.Context, userID, orgID string, ref Ref) 
 	if userID == "" {
 		return newError(CodeFailedPrecondition, "no user to resolve a connection for")
 	}
-	_, err := r.lookup(ctx, actor{userID: userID, orgID: orgID}, ref, true)
-	return err
+	found, err := r.lookup(ctx, actor{userID: userID, orgID: orgID}, ref, true)
+	if err != nil {
+		return err
+	}
+	return auditPreflight(found.conn)
 }
 
 // AdmitIntegration answers whether the org runID belongs to allows
@@ -608,20 +625,25 @@ func (r *Resolver) resolve(ctx context.Context, a actor, ref Ref, use core.Conne
 		return nil, err
 	}
 	conn, auth, hosts := found.conn, found.auth, found.hosts
+	if err := auditPreflight(conn); err != nil {
+		return nil, err
+	}
 	owner := conn.Owner()
+	use.ConnectionID, use.UserID, use.Kind = conn.ID, a.userID, core.ConnectionEventUsed
+	if err := auditUseBeforeToken(ctx, r.store, conn, use); err != nil {
+		return nil, err
+	}
 	secret, gen, err := r.tokens.token(ctx, owner, conn.ID)
 	if err != nil {
 		return nil, err
 	}
-
-	use.ConnectionID, use.UserID, use.Kind = conn.ID, a.userID, core.ConnectionEventUsed
-	appendBestEffort(ctx, r.store, use)
+	auditUseAfterToken(ctx, r.store, conn, use)
 	_ = r.store.TouchOwnedConnectionUsed(context.WithoutCancel(ctx), owner, conn.ID)
 
 	return &Resolved{
 		ConnectionID: conn.ID, IntegrationID: found.integrationID, Redactor: NewRedactor(),
 		auth: auth, secret: secret, owner: owner, generation: gen, tokens: r.tokens,
-		params: conn.Params, hosts: hosts,
+		params: conn.Params, hosts: hosts, audit: newResolvedAudit(r.store, conn, use),
 	}, nil
 }
 
