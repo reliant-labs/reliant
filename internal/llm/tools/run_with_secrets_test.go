@@ -57,9 +57,15 @@ func (f *fakeSecretMachines) Prepare(_ context.Context, _ string, daemonID strin
 	return out, nil
 }
 
-func (f *fakeSecretMachines) Run(_ context.Context, _ string, _ string, req *daemon.RunCommandRequest) (*daemon.CommandResult, error) {
-	f.runs = append(f.runs, req)
-	return f.result, nil
+// fakeRunDaemon is the tool's daemon client: only RunCommand is reached.
+type fakeRunDaemon struct {
+	daemon.Client
+	f *fakeSecretMachines
+}
+
+func (d fakeRunDaemon) RunCommand(_ context.Context, req *daemon.RunCommandRequest) (*daemon.CommandResult, error) {
+	d.f.runs = append(d.f.runs, req)
+	return d.f.result, nil
 }
 
 type fakeSecretResolver struct {
@@ -118,7 +124,8 @@ func (f *secretUseFixture) prepare(t *testing.T, input string, unattended bool) 
 
 func (f *secretUseFixture) run(t *testing.T, input string, exec automationpolicy.Execution) ToolResponse {
 	t.Helper()
-	resp, err := f.tool.Run(secretUseCtx(exec), ToolCall{ID: "call", Name: ToolRunWithSecrets, Input: input})
+	ctx := secretUseCtx(exec).WithDaemon(fakeRunDaemon{f: f.machines})
+	resp, err := f.tool.Run(ctx, ToolCall{ID: "call", Name: ToolRunWithSecrets, Input: input})
 	require.NoError(t, err)
 	return resp
 }
@@ -444,4 +451,29 @@ func TestListerCatalogNarrowsAndMaps(t *testing.T) {
 	_, err = ListerCatalog{Lister: l}.FindSecrets(context.Background(), "owner", SecretUseQuery{Environment: testEnvID, ByID: true, Name: "T"})
 	require.NoError(t, err)
 	require.Equal(t, SecretFilter{Environment: testEnvID, NameContains: "T", IncludeMetadata: true}, l.filters[1])
+}
+
+// A run with no machine client refuses before anything is resolved, and an
+// org's forced `credentials: none` (the wrapped client) holds over inherit
+// without dropping the sealed values.
+func TestRunWithSecretsRunsOnlyThroughTheToolsClient(t *testing.T) {
+	f := newSecretUseFixture()
+	input := strings.Replace(secretUseInput, `"reason"`, `"credentials":"inherit","reason"`, 1)
+	preview, _, err := f.prepare(t, input, false)
+	require.NoError(t, err)
+	require.Equal(t, "inherit", preview.SecretUse.Credentials)
+
+	resp, err := f.tool.Run(secretUseCtx(approvedExec(preview.Hash)), ToolCall{ID: "call", Name: ToolRunWithSecrets, Input: input})
+	require.NoError(t, err)
+	require.True(t, resp.IsError)
+	require.Contains(t, resp.Content, "this run has none")
+	require.Empty(t, f.resolver.tickets)
+
+	ctx := secretUseCtx(approvedExec(preview.Hash)).WithDaemon(daemon.ForceCredentialsNone(fakeRunDaemon{f: f.machines}))
+	resp, err = f.tool.Run(ctx, ToolCall{ID: "call", Name: ToolRunWithSecrets, Input: input})
+	require.NoError(t, err)
+	require.False(t, resp.IsError, resp.Content)
+	require.Len(t, f.machines.runs, 1)
+	require.Equal(t, "none", f.machines.runs[0].Credentials, "the org's rule wins over inherit")
+	require.NotNil(t, f.machines.runs[0].SecretEnv)
 }

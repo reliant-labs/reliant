@@ -3,12 +3,10 @@ package app
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 
 	"github.com/reliant-labs/forge/pkg/svcerr"
 
-	"github.com/reliant-labs/reliant/internal/daemon"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/gitpublish"
 	"github.com/reliant-labs/reliant/internal/llm/tools"
@@ -18,8 +16,9 @@ import (
 
 // secretExecMachines is run_with_secrets' reach to the run's own machine
 // (tools.SecretExecMachines). The machine is resolved once from the call's
-// daemon selector, exactly as the run's other tools are routed, and every
-// command then goes to that daemon id: the secret-exec ticket is bound to it.
+// daemon selector, exactly as the run's other tools are routed (a selector
+// resolves only among the owner's own daemons), and exec.prepare goes to that
+// daemon id: the secret-exec ticket is bound to it.
 type secretExecMachines struct {
 	router  toolexec.DaemonRouter
 	daemons interface {
@@ -27,11 +26,8 @@ type secretExecMachines struct {
 	}
 }
 
-// exec.run's wait: the tool bounds the command itself (RunCommandRequest.TimeoutMs).
-const (
-	secretExecPrepareTimeoutMs = 60_000
-	secretExecRunTimeoutMs     = 600_000
-)
+// secretExecPrepareTimeoutMs bounds exec.prepare (digests, a key).
+const secretExecPrepareTimeoutMs = 60_000
 
 var _ tools.SecretExecMachines = secretExecMachines{}
 
@@ -48,9 +44,6 @@ func (m secretExecMachines) RunMachine(ctx context.Context, userID string) (tool
 	if err != nil {
 		return tools.SecretExecMachine{}, fmt.Errorf("reading the machine's registration: %w", err)
 	}
-	if d.UserID != userID {
-		return tools.SecretExecMachine{}, errors.New("the run's machine is not the chat owner's")
-	}
 	name := d.Name
 	if name == "" && d.Hostname != nil {
 		name = *d.Hostname
@@ -62,14 +55,6 @@ func (m secretExecMachines) Prepare(ctx context.Context, userID, daemonID string
 	var resp secretexec.PrepareResponse
 	err := m.send(ctx, userID, daemonID, secretexec.CommandPrepare, req, &resp, secretExecPrepareTimeoutMs)
 	return resp, err
-}
-
-func (m secretExecMachines) Run(ctx context.Context, userID, daemonID string, req *daemon.RunCommandRequest) (*daemon.CommandResult, error) {
-	var resp daemon.CommandResult
-	if err := m.send(ctx, userID, daemonID, "exec.run", req, &resp, secretExecRunTimeoutMs); err != nil {
-		return nil, err
-	}
-	return &resp, nil
 }
 
 // send marshals req to daemonID and reads its answer. An error carries the

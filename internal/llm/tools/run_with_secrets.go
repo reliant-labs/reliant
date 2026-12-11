@@ -178,16 +178,17 @@ type SecretExecMachine struct {
 }
 
 // SecretExecMachines reaches the run's own machine, pinned by id: the
-// ticket is bound to one daemon, so every command goes to exactly it.
-// internal/app implements it over the daemon router.
+// ticket is bound to one daemon. internal/app implements it over the daemon
+// router. The command itself runs through the tool's daemon client
+// (rctx.ToolContext.Daemon), the one an org's forced `credentials: none`
+// wraps; a machine other than the one that made the exec's key cannot open
+// its values, so a run routed elsewhere fails closed.
 type SecretExecMachines interface {
 	// RunMachine resolves the machine this call runs on, as the run's other
 	// tools are routed.
 	RunMachine(ctx context.Context, userID string) (SecretExecMachine, error)
 	// Prepare sends secretexec.CommandPrepare to daemonID.
 	Prepare(ctx context.Context, userID, daemonID string, req secretexec.PrepareRequest) (secretexec.PrepareResponse, error)
-	// Run sends exec.run to daemonID.
-	Run(ctx context.Context, userID, daemonID string, req *daemon.RunCommandRequest) (*daemon.CommandResult, error)
 }
 
 // RunWithSecretsParams is a run_with_secrets call.
@@ -634,6 +635,9 @@ func (t *runWithSecretsTypedTool) Execute(ctx *rctx.ToolContext, p RunWithSecret
 	if !o.available() {
 		return refuse(secretUseUnavailable + "; nothing ran")
 	}
+	if ctx.Daemon == nil {
+		return refuse("run_with_secrets needs this chat's machine, and this run has none; nothing ran")
+	}
 	r, err := p.validate()
 	if err != nil {
 		return refuse(err.Error() + "; nothing ran")
@@ -684,7 +688,7 @@ func (t *runWithSecretsTypedTool) Execute(ctx *rctx.ToolContext, p RunWithSecret
 	if plan.card.Credentials == "none" {
 		credentials = "none"
 	}
-	result, err := o.machines.Run(ctx.Context, caller.userID, plan.machine.DaemonID, &daemon.RunCommandRequest{
+	result, err := ctx.Daemon.RunCommand(ctx.Context, &daemon.RunCommandRequest{
 		Argv:        r.argv,
 		WorkingDir:  r.workingDir,
 		TimeoutMs:   secretUseTimeoutMs,
@@ -821,7 +825,7 @@ func secretUseRefLine(s core.SecretUseRef) string {
 
 func credentialsLine(c string) string {
 	if c == "inherit" {
-		return "inherit (the command gets the machine's own credentials)"
+		return "inherit (the command gets the machine's own credentials, unless your organization requires none)"
 	}
 	return "none (your other credentials are withheld from the command)"
 }
