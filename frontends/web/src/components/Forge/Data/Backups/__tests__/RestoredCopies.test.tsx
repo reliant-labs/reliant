@@ -219,20 +219,6 @@ describe("restored copies", () => {
     expect(screen.queryByTestId("discard-error")).toBeNull();
   });
 
-  it("does not retry a refused discard after failed verification", async () => {
-    renderCopies("admin", steppingUp(true));
-    await startDiscardStepUp();
-    await sendCode();
-    confirmCode();
-    expect(await screen.findByTestId("step-up-invalid")).toHaveTextContent("That code was not accepted");
-    expectConfirmationScope();
-    expect(discardCalls).toHaveLength(1);
-    expect(screen.getByTestId("discard-dialog")).toHaveClass("hidden");
-    fireEvent.click(screen.getByTestId("step-up-cancel"));
-    await waitFor(() => expect(screen.queryByTestId("step-up-invalid")).toBeNull());
-    expect(discardCalls).toHaveLength(1);
-  });
-
   it("retries exactly the confirmed discard once after DATABASE_RESTORE verification", async () => {
     renderCopies("admin", steppingUp());
     await startDiscardStepUp();

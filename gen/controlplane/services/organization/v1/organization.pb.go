@@ -1387,113 +1387,6 @@ func (x *CreateOrganizationResponse) GetOrganization() *MyOrganization {
 	return nil
 }
 
-type UpdateOrganizationRequest struct {
-	state protoimpl.MessageState `protogen:"open.v1"`
-	OrgId string                 `protobuf:"bytes,1,opt,name=org_id,json=orgId,proto3" json:"org_id,omitempty"`
-	// The new display name: 1-80 characters after trimming.
-	Name          string `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *UpdateOrganizationRequest) Reset() {
-	*x = UpdateOrganizationRequest{}
-	mi := &file_services_organization_v1_organization_proto_msgTypes[22]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *UpdateOrganizationRequest) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*UpdateOrganizationRequest) ProtoMessage() {}
-
-func (x *UpdateOrganizationRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_services_organization_v1_organization_proto_msgTypes[22]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use UpdateOrganizationRequest.ProtoReflect.Descriptor instead.
-func (*UpdateOrganizationRequest) Descriptor() ([]byte, []int) {
-	return file_services_organization_v1_organization_proto_rawDescGZIP(), []int{22}
-}
-
-func (x *UpdateOrganizationRequest) GetOrgId() string {
-	if x != nil {
-		return x.OrgId
-	}
-	return ""
-}
-
-func (x *UpdateOrganizationRequest) GetName() string {
-	if x != nil {
-		return x.Name
-	}
-	return ""
-}
-
-type UpdateOrganizationResponse struct {
-	state protoimpl.MessageState `protogen:"open.v1"`
-	// The org after the call, as the caller sees it.
-	Organization *MyOrganization `protobuf:"bytes,1,opt,name=organization,proto3" json:"organization,omitempty"`
-	// False when the org already had that name: nothing was written.
-	Changed       bool `protobuf:"varint,2,opt,name=changed,proto3" json:"changed,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *UpdateOrganizationResponse) Reset() {
-	*x = UpdateOrganizationResponse{}
-	mi := &file_services_organization_v1_organization_proto_msgTypes[23]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *UpdateOrganizationResponse) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*UpdateOrganizationResponse) ProtoMessage() {}
-
-func (x *UpdateOrganizationResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_services_organization_v1_organization_proto_msgTypes[23]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use UpdateOrganizationResponse.ProtoReflect.Descriptor instead.
-func (*UpdateOrganizationResponse) Descriptor() ([]byte, []int) {
-	return file_services_organization_v1_organization_proto_rawDescGZIP(), []int{23}
-}
-
-func (x *UpdateOrganizationResponse) GetOrganization() *MyOrganization {
-	if x != nil {
-		return x.Organization
-	}
-	return nil
-}
-
-func (x *UpdateOrganizationResponse) GetChanged() bool {
-	if x != nil {
-		return x.Changed
-	}
-	return false
-}
-
 type ListMembersRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	OrgId string                 `protobuf:"bytes,1,opt,name=org_id,json=orgId,proto3" json:"org_id,omitempty"`
@@ -1507,7 +1400,7 @@ type ListMembersRequest struct {
 
 func (x *ListMembersRequest) Reset() {
 	*x = ListMembersRequest{}
-	mi := &file_services_organization_v1_organization_proto_msgTypes[24]
+	mi := &file_services_organization_v1_organization_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1519,7 +1412,7 @@ func (x *ListMembersRequest) String() string {
 func (*ListMembersRequest) ProtoMessage() {}
 
 func (x *ListMembersRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_services_organization_v1_organization_proto_msgTypes[24]
+	mi := &file_services_organization_v1_organization_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1532,7 +1425,7 @@ func (x *ListMembersRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListMembersRequest.ProtoReflect.Descriptor instead.
 func (*ListMembersRequest) Descriptor() ([]byte, []int) {
-	return file_services_organization_v1_organization_proto_rawDescGZIP(), []int{24}
+	return file_services_organization_v1_organization_proto_rawDescGZIP(), []int{22}
 }
 
 func (x *ListMembersRequest) GetOrgId() string {
@@ -1569,7 +1462,7 @@ type ListMembersResponse struct {
 
 func (x *ListMembersResponse) Reset() {
 	*x = ListMembersResponse{}
-	mi := &file_services_organization_v1_organization_proto_msgTypes[25]
+	mi := &file_services_organization_v1_organization_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1581,7 +1474,7 @@ func (x *ListMembersResponse) String() string {
 func (*ListMembersResponse) ProtoMessage() {}
 
 func (x *ListMembersResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_services_organization_v1_organization_proto_msgTypes[25]
+	mi := &file_services_organization_v1_organization_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1594,7 +1487,7 @@ func (x *ListMembersResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListMembersResponse.ProtoReflect.Descriptor instead.
 func (*ListMembersResponse) Descriptor() ([]byte, []int) {
-	return file_services_organization_v1_organization_proto_rawDescGZIP(), []int{25}
+	return file_services_organization_v1_organization_proto_rawDescGZIP(), []int{23}
 }
 
 func (x *ListMembersResponse) GetMembers() []*OrgMember {
@@ -1630,7 +1523,7 @@ type InviteMemberRequest struct {
 
 func (x *InviteMemberRequest) Reset() {
 	*x = InviteMemberRequest{}
-	mi := &file_services_organization_v1_organization_proto_msgTypes[26]
+	mi := &file_services_organization_v1_organization_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1642,7 +1535,7 @@ func (x *InviteMemberRequest) String() string {
 func (*InviteMemberRequest) ProtoMessage() {}
 
 func (x *InviteMemberRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_services_organization_v1_organization_proto_msgTypes[26]
+	mi := &file_services_organization_v1_organization_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1655,7 +1548,7 @@ func (x *InviteMemberRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use InviteMemberRequest.ProtoReflect.Descriptor instead.
 func (*InviteMemberRequest) Descriptor() ([]byte, []int) {
-	return file_services_organization_v1_organization_proto_rawDescGZIP(), []int{26}
+	return file_services_organization_v1_organization_proto_rawDescGZIP(), []int{24}
 }
 
 func (x *InviteMemberRequest) GetOrgId() string {
@@ -1695,7 +1588,7 @@ type InviteMemberResponse struct {
 
 func (x *InviteMemberResponse) Reset() {
 	*x = InviteMemberResponse{}
-	mi := &file_services_organization_v1_organization_proto_msgTypes[27]
+	mi := &file_services_organization_v1_organization_proto_msgTypes[25]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1707,7 +1600,7 @@ func (x *InviteMemberResponse) String() string {
 func (*InviteMemberResponse) ProtoMessage() {}
 
 func (x *InviteMemberResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_services_organization_v1_organization_proto_msgTypes[27]
+	mi := &file_services_organization_v1_organization_proto_msgTypes[25]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1720,7 +1613,7 @@ func (x *InviteMemberResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use InviteMemberResponse.ProtoReflect.Descriptor instead.
 func (*InviteMemberResponse) Descriptor() ([]byte, []int) {
-	return file_services_organization_v1_organization_proto_rawDescGZIP(), []int{27}
+	return file_services_organization_v1_organization_proto_rawDescGZIP(), []int{25}
 }
 
 func (x *InviteMemberResponse) GetInvitation() *OrgInvitation {
@@ -1765,7 +1658,7 @@ type ListInvitationsRequest struct {
 
 func (x *ListInvitationsRequest) Reset() {
 	*x = ListInvitationsRequest{}
-	mi := &file_services_organization_v1_organization_proto_msgTypes[28]
+	mi := &file_services_organization_v1_organization_proto_msgTypes[26]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1777,7 +1670,7 @@ func (x *ListInvitationsRequest) String() string {
 func (*ListInvitationsRequest) ProtoMessage() {}
 
 func (x *ListInvitationsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_services_organization_v1_organization_proto_msgTypes[28]
+	mi := &file_services_organization_v1_organization_proto_msgTypes[26]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1790,7 +1683,7 @@ func (x *ListInvitationsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListInvitationsRequest.ProtoReflect.Descriptor instead.
 func (*ListInvitationsRequest) Descriptor() ([]byte, []int) {
-	return file_services_organization_v1_organization_proto_rawDescGZIP(), []int{28}
+	return file_services_organization_v1_organization_proto_rawDescGZIP(), []int{26}
 }
 
 func (x *ListInvitationsRequest) GetOrgId() string {
@@ -1832,7 +1725,7 @@ type ListInvitationsResponse struct {
 
 func (x *ListInvitationsResponse) Reset() {
 	*x = ListInvitationsResponse{}
-	mi := &file_services_organization_v1_organization_proto_msgTypes[29]
+	mi := &file_services_organization_v1_organization_proto_msgTypes[27]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1844,7 +1737,7 @@ func (x *ListInvitationsResponse) String() string {
 func (*ListInvitationsResponse) ProtoMessage() {}
 
 func (x *ListInvitationsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_services_organization_v1_organization_proto_msgTypes[29]
+	mi := &file_services_organization_v1_organization_proto_msgTypes[27]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1857,7 +1750,7 @@ func (x *ListInvitationsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListInvitationsResponse.ProtoReflect.Descriptor instead.
 func (*ListInvitationsResponse) Descriptor() ([]byte, []int) {
-	return file_services_organization_v1_organization_proto_rawDescGZIP(), []int{29}
+	return file_services_organization_v1_organization_proto_rawDescGZIP(), []int{27}
 }
 
 func (x *ListInvitationsResponse) GetInvitations() []*OrgInvitation {
@@ -1884,7 +1777,7 @@ type RevokeInvitationRequest struct {
 
 func (x *RevokeInvitationRequest) Reset() {
 	*x = RevokeInvitationRequest{}
-	mi := &file_services_organization_v1_organization_proto_msgTypes[30]
+	mi := &file_services_organization_v1_organization_proto_msgTypes[28]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1896,7 +1789,7 @@ func (x *RevokeInvitationRequest) String() string {
 func (*RevokeInvitationRequest) ProtoMessage() {}
 
 func (x *RevokeInvitationRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_services_organization_v1_organization_proto_msgTypes[30]
+	mi := &file_services_organization_v1_organization_proto_msgTypes[28]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1909,7 +1802,7 @@ func (x *RevokeInvitationRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RevokeInvitationRequest.ProtoReflect.Descriptor instead.
 func (*RevokeInvitationRequest) Descriptor() ([]byte, []int) {
-	return file_services_organization_v1_organization_proto_rawDescGZIP(), []int{30}
+	return file_services_organization_v1_organization_proto_rawDescGZIP(), []int{28}
 }
 
 func (x *RevokeInvitationRequest) GetOrgId() string {
@@ -1934,7 +1827,7 @@ type RevokeInvitationResponse struct {
 
 func (x *RevokeInvitationResponse) Reset() {
 	*x = RevokeInvitationResponse{}
-	mi := &file_services_organization_v1_organization_proto_msgTypes[31]
+	mi := &file_services_organization_v1_organization_proto_msgTypes[29]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1946,7 +1839,7 @@ func (x *RevokeInvitationResponse) String() string {
 func (*RevokeInvitationResponse) ProtoMessage() {}
 
 func (x *RevokeInvitationResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_services_organization_v1_organization_proto_msgTypes[31]
+	mi := &file_services_organization_v1_organization_proto_msgTypes[29]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1959,7 +1852,7 @@ func (x *RevokeInvitationResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RevokeInvitationResponse.ProtoReflect.Descriptor instead.
 func (*RevokeInvitationResponse) Descriptor() ([]byte, []int) {
-	return file_services_organization_v1_organization_proto_rawDescGZIP(), []int{31}
+	return file_services_organization_v1_organization_proto_rawDescGZIP(), []int{29}
 }
 
 type GetInvitationRequest struct {
@@ -1972,7 +1865,7 @@ type GetInvitationRequest struct {
 
 func (x *GetInvitationRequest) Reset() {
 	*x = GetInvitationRequest{}
-	mi := &file_services_organization_v1_organization_proto_msgTypes[32]
+	mi := &file_services_organization_v1_organization_proto_msgTypes[30]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1984,7 +1877,7 @@ func (x *GetInvitationRequest) String() string {
 func (*GetInvitationRequest) ProtoMessage() {}
 
 func (x *GetInvitationRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_services_organization_v1_organization_proto_msgTypes[32]
+	mi := &file_services_organization_v1_organization_proto_msgTypes[30]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1997,7 +1890,7 @@ func (x *GetInvitationRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetInvitationRequest.ProtoReflect.Descriptor instead.
 func (*GetInvitationRequest) Descriptor() ([]byte, []int) {
-	return file_services_organization_v1_organization_proto_rawDescGZIP(), []int{32}
+	return file_services_organization_v1_organization_proto_rawDescGZIP(), []int{30}
 }
 
 func (x *GetInvitationRequest) GetToken() string {
@@ -2028,7 +1921,7 @@ type GetInvitationResponse struct {
 
 func (x *GetInvitationResponse) Reset() {
 	*x = GetInvitationResponse{}
-	mi := &file_services_organization_v1_organization_proto_msgTypes[33]
+	mi := &file_services_organization_v1_organization_proto_msgTypes[31]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2040,7 +1933,7 @@ func (x *GetInvitationResponse) String() string {
 func (*GetInvitationResponse) ProtoMessage() {}
 
 func (x *GetInvitationResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_services_organization_v1_organization_proto_msgTypes[33]
+	mi := &file_services_organization_v1_organization_proto_msgTypes[31]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2053,7 +1946,7 @@ func (x *GetInvitationResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetInvitationResponse.ProtoReflect.Descriptor instead.
 func (*GetInvitationResponse) Descriptor() ([]byte, []int) {
-	return file_services_organization_v1_organization_proto_rawDescGZIP(), []int{33}
+	return file_services_organization_v1_organization_proto_rawDescGZIP(), []int{31}
 }
 
 func (x *GetInvitationResponse) GetOrgName() string {
@@ -2121,7 +2014,7 @@ type AcceptInvitationRequest struct {
 
 func (x *AcceptInvitationRequest) Reset() {
 	*x = AcceptInvitationRequest{}
-	mi := &file_services_organization_v1_organization_proto_msgTypes[34]
+	mi := &file_services_organization_v1_organization_proto_msgTypes[32]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2133,7 +2026,7 @@ func (x *AcceptInvitationRequest) String() string {
 func (*AcceptInvitationRequest) ProtoMessage() {}
 
 func (x *AcceptInvitationRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_services_organization_v1_organization_proto_msgTypes[34]
+	mi := &file_services_organization_v1_organization_proto_msgTypes[32]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2146,7 +2039,7 @@ func (x *AcceptInvitationRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AcceptInvitationRequest.ProtoReflect.Descriptor instead.
 func (*AcceptInvitationRequest) Descriptor() ([]byte, []int) {
-	return file_services_organization_v1_organization_proto_rawDescGZIP(), []int{34}
+	return file_services_organization_v1_organization_proto_rawDescGZIP(), []int{32}
 }
 
 func (x *AcceptInvitationRequest) GetToken() string {
@@ -2170,7 +2063,7 @@ type AcceptInvitationResponse struct {
 
 func (x *AcceptInvitationResponse) Reset() {
 	*x = AcceptInvitationResponse{}
-	mi := &file_services_organization_v1_organization_proto_msgTypes[35]
+	mi := &file_services_organization_v1_organization_proto_msgTypes[33]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2182,7 +2075,7 @@ func (x *AcceptInvitationResponse) String() string {
 func (*AcceptInvitationResponse) ProtoMessage() {}
 
 func (x *AcceptInvitationResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_services_organization_v1_organization_proto_msgTypes[35]
+	mi := &file_services_organization_v1_organization_proto_msgTypes[33]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2195,7 +2088,7 @@ func (x *AcceptInvitationResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AcceptInvitationResponse.ProtoReflect.Descriptor instead.
 func (*AcceptInvitationResponse) Descriptor() ([]byte, []int) {
-	return file_services_organization_v1_organization_proto_rawDescGZIP(), []int{35}
+	return file_services_organization_v1_organization_proto_rawDescGZIP(), []int{33}
 }
 
 func (x *AcceptInvitationResponse) GetOrganization() *MyOrganization {
@@ -2229,7 +2122,7 @@ type RemoveMemberRequest struct {
 
 func (x *RemoveMemberRequest) Reset() {
 	*x = RemoveMemberRequest{}
-	mi := &file_services_organization_v1_organization_proto_msgTypes[36]
+	mi := &file_services_organization_v1_organization_proto_msgTypes[34]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2241,7 +2134,7 @@ func (x *RemoveMemberRequest) String() string {
 func (*RemoveMemberRequest) ProtoMessage() {}
 
 func (x *RemoveMemberRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_services_organization_v1_organization_proto_msgTypes[36]
+	mi := &file_services_organization_v1_organization_proto_msgTypes[34]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2254,7 +2147,7 @@ func (x *RemoveMemberRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RemoveMemberRequest.ProtoReflect.Descriptor instead.
 func (*RemoveMemberRequest) Descriptor() ([]byte, []int) {
-	return file_services_organization_v1_organization_proto_rawDescGZIP(), []int{36}
+	return file_services_organization_v1_organization_proto_rawDescGZIP(), []int{34}
 }
 
 func (x *RemoveMemberRequest) GetOrgId() string {
@@ -2282,7 +2175,7 @@ type RemoveMemberResponse struct {
 
 func (x *RemoveMemberResponse) Reset() {
 	*x = RemoveMemberResponse{}
-	mi := &file_services_organization_v1_organization_proto_msgTypes[37]
+	mi := &file_services_organization_v1_organization_proto_msgTypes[35]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2294,7 +2187,7 @@ func (x *RemoveMemberResponse) String() string {
 func (*RemoveMemberResponse) ProtoMessage() {}
 
 func (x *RemoveMemberResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_services_organization_v1_organization_proto_msgTypes[37]
+	mi := &file_services_organization_v1_organization_proto_msgTypes[35]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2307,7 +2200,7 @@ func (x *RemoveMemberResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RemoveMemberResponse.ProtoReflect.Descriptor instead.
 func (*RemoveMemberResponse) Descriptor() ([]byte, []int) {
-	return file_services_organization_v1_organization_proto_rawDescGZIP(), []int{37}
+	return file_services_organization_v1_organization_proto_rawDescGZIP(), []int{35}
 }
 
 func (x *RemoveMemberResponse) GetRevokedTokenCount() int32 {
@@ -2326,7 +2219,7 @@ type LeaveOrganizationRequest struct {
 
 func (x *LeaveOrganizationRequest) Reset() {
 	*x = LeaveOrganizationRequest{}
-	mi := &file_services_organization_v1_organization_proto_msgTypes[38]
+	mi := &file_services_organization_v1_organization_proto_msgTypes[36]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2338,7 +2231,7 @@ func (x *LeaveOrganizationRequest) String() string {
 func (*LeaveOrganizationRequest) ProtoMessage() {}
 
 func (x *LeaveOrganizationRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_services_organization_v1_organization_proto_msgTypes[38]
+	mi := &file_services_organization_v1_organization_proto_msgTypes[36]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2351,7 +2244,7 @@ func (x *LeaveOrganizationRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LeaveOrganizationRequest.ProtoReflect.Descriptor instead.
 func (*LeaveOrganizationRequest) Descriptor() ([]byte, []int) {
-	return file_services_organization_v1_organization_proto_rawDescGZIP(), []int{38}
+	return file_services_organization_v1_organization_proto_rawDescGZIP(), []int{36}
 }
 
 func (x *LeaveOrganizationRequest) GetOrgId() string {
@@ -2375,7 +2268,7 @@ type LeaveOrganizationResponse struct {
 
 func (x *LeaveOrganizationResponse) Reset() {
 	*x = LeaveOrganizationResponse{}
-	mi := &file_services_organization_v1_organization_proto_msgTypes[39]
+	mi := &file_services_organization_v1_organization_proto_msgTypes[37]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2387,7 +2280,7 @@ func (x *LeaveOrganizationResponse) String() string {
 func (*LeaveOrganizationResponse) ProtoMessage() {}
 
 func (x *LeaveOrganizationResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_services_organization_v1_organization_proto_msgTypes[39]
+	mi := &file_services_organization_v1_organization_proto_msgTypes[37]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2400,7 +2293,7 @@ func (x *LeaveOrganizationResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LeaveOrganizationResponse.ProtoReflect.Descriptor instead.
 func (*LeaveOrganizationResponse) Descriptor() ([]byte, []int) {
-	return file_services_organization_v1_organization_proto_rawDescGZIP(), []int{39}
+	return file_services_organization_v1_organization_proto_rawDescGZIP(), []int{37}
 }
 
 func (x *LeaveOrganizationResponse) GetDefaultOrgId() string {
@@ -2436,7 +2329,7 @@ type UpdateMemberRoleRequest struct {
 
 func (x *UpdateMemberRoleRequest) Reset() {
 	*x = UpdateMemberRoleRequest{}
-	mi := &file_services_organization_v1_organization_proto_msgTypes[40]
+	mi := &file_services_organization_v1_organization_proto_msgTypes[38]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2448,7 +2341,7 @@ func (x *UpdateMemberRoleRequest) String() string {
 func (*UpdateMemberRoleRequest) ProtoMessage() {}
 
 func (x *UpdateMemberRoleRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_services_organization_v1_organization_proto_msgTypes[40]
+	mi := &file_services_organization_v1_organization_proto_msgTypes[38]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2461,7 +2354,7 @@ func (x *UpdateMemberRoleRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateMemberRoleRequest.ProtoReflect.Descriptor instead.
 func (*UpdateMemberRoleRequest) Descriptor() ([]byte, []int) {
-	return file_services_organization_v1_organization_proto_rawDescGZIP(), []int{40}
+	return file_services_organization_v1_organization_proto_rawDescGZIP(), []int{38}
 }
 
 func (x *UpdateMemberRoleRequest) GetOrgId() string {
@@ -2496,7 +2389,7 @@ type UpdateMemberRoleResponse struct {
 
 func (x *UpdateMemberRoleResponse) Reset() {
 	*x = UpdateMemberRoleResponse{}
-	mi := &file_services_organization_v1_organization_proto_msgTypes[41]
+	mi := &file_services_organization_v1_organization_proto_msgTypes[39]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2508,7 +2401,7 @@ func (x *UpdateMemberRoleResponse) String() string {
 func (*UpdateMemberRoleResponse) ProtoMessage() {}
 
 func (x *UpdateMemberRoleResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_services_organization_v1_organization_proto_msgTypes[41]
+	mi := &file_services_organization_v1_organization_proto_msgTypes[39]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2521,7 +2414,7 @@ func (x *UpdateMemberRoleResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateMemberRoleResponse.ProtoReflect.Descriptor instead.
 func (*UpdateMemberRoleResponse) Descriptor() ([]byte, []int) {
-	return file_services_organization_v1_organization_proto_rawDescGZIP(), []int{41}
+	return file_services_organization_v1_organization_proto_rawDescGZIP(), []int{39}
 }
 
 func (x *UpdateMemberRoleResponse) GetMember() *OrgMember {
@@ -2568,7 +2461,7 @@ type MyOrganization struct {
 
 func (x *MyOrganization) Reset() {
 	*x = MyOrganization{}
-	mi := &file_services_organization_v1_organization_proto_msgTypes[42]
+	mi := &file_services_organization_v1_organization_proto_msgTypes[40]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2580,7 +2473,7 @@ func (x *MyOrganization) String() string {
 func (*MyOrganization) ProtoMessage() {}
 
 func (x *MyOrganization) ProtoReflect() protoreflect.Message {
-	mi := &file_services_organization_v1_organization_proto_msgTypes[42]
+	mi := &file_services_organization_v1_organization_proto_msgTypes[40]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2593,7 +2486,7 @@ func (x *MyOrganization) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MyOrganization.ProtoReflect.Descriptor instead.
 func (*MyOrganization) Descriptor() ([]byte, []int) {
-	return file_services_organization_v1_organization_proto_rawDescGZIP(), []int{42}
+	return file_services_organization_v1_organization_proto_rawDescGZIP(), []int{40}
 }
 
 func (x *MyOrganization) GetId() string {
@@ -2667,7 +2560,7 @@ type ListMyOrganizationsRequest struct {
 
 func (x *ListMyOrganizationsRequest) Reset() {
 	*x = ListMyOrganizationsRequest{}
-	mi := &file_services_organization_v1_organization_proto_msgTypes[43]
+	mi := &file_services_organization_v1_organization_proto_msgTypes[41]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2679,7 +2572,7 @@ func (x *ListMyOrganizationsRequest) String() string {
 func (*ListMyOrganizationsRequest) ProtoMessage() {}
 
 func (x *ListMyOrganizationsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_services_organization_v1_organization_proto_msgTypes[43]
+	mi := &file_services_organization_v1_organization_proto_msgTypes[41]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2692,7 +2585,7 @@ func (x *ListMyOrganizationsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListMyOrganizationsRequest.ProtoReflect.Descriptor instead.
 func (*ListMyOrganizationsRequest) Descriptor() ([]byte, []int) {
-	return file_services_organization_v1_organization_proto_rawDescGZIP(), []int{43}
+	return file_services_organization_v1_organization_proto_rawDescGZIP(), []int{41}
 }
 
 type ListMyOrganizationsResponse struct {
@@ -2707,7 +2600,7 @@ type ListMyOrganizationsResponse struct {
 
 func (x *ListMyOrganizationsResponse) Reset() {
 	*x = ListMyOrganizationsResponse{}
-	mi := &file_services_organization_v1_organization_proto_msgTypes[44]
+	mi := &file_services_organization_v1_organization_proto_msgTypes[42]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2719,7 +2612,7 @@ func (x *ListMyOrganizationsResponse) String() string {
 func (*ListMyOrganizationsResponse) ProtoMessage() {}
 
 func (x *ListMyOrganizationsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_services_organization_v1_organization_proto_msgTypes[44]
+	mi := &file_services_organization_v1_organization_proto_msgTypes[42]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2732,7 +2625,7 @@ func (x *ListMyOrganizationsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListMyOrganizationsResponse.ProtoReflect.Descriptor instead.
 func (*ListMyOrganizationsResponse) Descriptor() ([]byte, []int) {
-	return file_services_organization_v1_organization_proto_rawDescGZIP(), []int{44}
+	return file_services_organization_v1_organization_proto_rawDescGZIP(), []int{42}
 }
 
 func (x *ListMyOrganizationsResponse) GetOrganizations() []*MyOrganization {
@@ -2758,7 +2651,7 @@ type SetDefaultOrganizationRequest struct {
 
 func (x *SetDefaultOrganizationRequest) Reset() {
 	*x = SetDefaultOrganizationRequest{}
-	mi := &file_services_organization_v1_organization_proto_msgTypes[45]
+	mi := &file_services_organization_v1_organization_proto_msgTypes[43]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2770,7 +2663,7 @@ func (x *SetDefaultOrganizationRequest) String() string {
 func (*SetDefaultOrganizationRequest) ProtoMessage() {}
 
 func (x *SetDefaultOrganizationRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_services_organization_v1_organization_proto_msgTypes[45]
+	mi := &file_services_organization_v1_organization_proto_msgTypes[43]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2783,7 +2676,7 @@ func (x *SetDefaultOrganizationRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetDefaultOrganizationRequest.ProtoReflect.Descriptor instead.
 func (*SetDefaultOrganizationRequest) Descriptor() ([]byte, []int) {
-	return file_services_organization_v1_organization_proto_rawDescGZIP(), []int{45}
+	return file_services_organization_v1_organization_proto_rawDescGZIP(), []int{43}
 }
 
 func (x *SetDefaultOrganizationRequest) GetOrgId() string {
@@ -2802,7 +2695,7 @@ type SetDefaultOrganizationResponse struct {
 
 func (x *SetDefaultOrganizationResponse) Reset() {
 	*x = SetDefaultOrganizationResponse{}
-	mi := &file_services_organization_v1_organization_proto_msgTypes[46]
+	mi := &file_services_organization_v1_organization_proto_msgTypes[44]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2814,7 +2707,7 @@ func (x *SetDefaultOrganizationResponse) String() string {
 func (*SetDefaultOrganizationResponse) ProtoMessage() {}
 
 func (x *SetDefaultOrganizationResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_services_organization_v1_organization_proto_msgTypes[46]
+	mi := &file_services_organization_v1_organization_proto_msgTypes[44]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2827,7 +2720,7 @@ func (x *SetDefaultOrganizationResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetDefaultOrganizationResponse.ProtoReflect.Descriptor instead.
 func (*SetDefaultOrganizationResponse) Descriptor() ([]byte, []int) {
-	return file_services_organization_v1_organization_proto_rawDescGZIP(), []int{46}
+	return file_services_organization_v1_organization_proto_rawDescGZIP(), []int{44}
 }
 
 func (x *SetDefaultOrganizationResponse) GetDefaultOrgId() string {
@@ -2850,7 +2743,7 @@ type MoveFreeHostingDesignationRequest struct {
 
 func (x *MoveFreeHostingDesignationRequest) Reset() {
 	*x = MoveFreeHostingDesignationRequest{}
-	mi := &file_services_organization_v1_organization_proto_msgTypes[47]
+	mi := &file_services_organization_v1_organization_proto_msgTypes[45]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2862,7 +2755,7 @@ func (x *MoveFreeHostingDesignationRequest) String() string {
 func (*MoveFreeHostingDesignationRequest) ProtoMessage() {}
 
 func (x *MoveFreeHostingDesignationRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_services_organization_v1_organization_proto_msgTypes[47]
+	mi := &file_services_organization_v1_organization_proto_msgTypes[45]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2875,7 +2768,7 @@ func (x *MoveFreeHostingDesignationRequest) ProtoReflect() protoreflect.Message 
 
 // Deprecated: Use MoveFreeHostingDesignationRequest.ProtoReflect.Descriptor instead.
 func (*MoveFreeHostingDesignationRequest) Descriptor() ([]byte, []int) {
-	return file_services_organization_v1_organization_proto_rawDescGZIP(), []int{47}
+	return file_services_organization_v1_organization_proto_rawDescGZIP(), []int{45}
 }
 
 func (x *MoveFreeHostingDesignationRequest) GetOrgId() string {
@@ -2920,7 +2813,7 @@ type MoveFreeHostingDesignationResponse struct {
 
 func (x *MoveFreeHostingDesignationResponse) Reset() {
 	*x = MoveFreeHostingDesignationResponse{}
-	mi := &file_services_organization_v1_organization_proto_msgTypes[48]
+	mi := &file_services_organization_v1_organization_proto_msgTypes[46]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2932,7 +2825,7 @@ func (x *MoveFreeHostingDesignationResponse) String() string {
 func (*MoveFreeHostingDesignationResponse) ProtoMessage() {}
 
 func (x *MoveFreeHostingDesignationResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_services_organization_v1_organization_proto_msgTypes[48]
+	mi := &file_services_organization_v1_organization_proto_msgTypes[46]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2945,7 +2838,7 @@ func (x *MoveFreeHostingDesignationResponse) ProtoReflect() protoreflect.Message
 
 // Deprecated: Use MoveFreeHostingDesignationResponse.ProtoReflect.Descriptor instead.
 func (*MoveFreeHostingDesignationResponse) Descriptor() ([]byte, []int) {
-	return file_services_organization_v1_organization_proto_rawDescGZIP(), []int{48}
+	return file_services_organization_v1_organization_proto_rawDescGZIP(), []int{46}
 }
 
 func (x *MoveFreeHostingDesignationResponse) GetFromOrgId() string {
@@ -3021,7 +2914,7 @@ type FreeHostingMoveSite struct {
 
 func (x *FreeHostingMoveSite) Reset() {
 	*x = FreeHostingMoveSite{}
-	mi := &file_services_organization_v1_organization_proto_msgTypes[49]
+	mi := &file_services_organization_v1_organization_proto_msgTypes[47]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3033,7 +2926,7 @@ func (x *FreeHostingMoveSite) String() string {
 func (*FreeHostingMoveSite) ProtoMessage() {}
 
 func (x *FreeHostingMoveSite) ProtoReflect() protoreflect.Message {
-	mi := &file_services_organization_v1_organization_proto_msgTypes[49]
+	mi := &file_services_organization_v1_organization_proto_msgTypes[47]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3046,7 +2939,7 @@ func (x *FreeHostingMoveSite) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FreeHostingMoveSite.ProtoReflect.Descriptor instead.
 func (*FreeHostingMoveSite) Descriptor() ([]byte, []int) {
-	return file_services_organization_v1_organization_proto_rawDescGZIP(), []int{49}
+	return file_services_organization_v1_organization_proto_rawDescGZIP(), []int{47}
 }
 
 func (x *FreeHostingMoveSite) GetDeploymentId() string {
@@ -3192,13 +3085,7 @@ const file_services_organization_v1_organization_proto_rawDesc = "" +
 	"\x04slug\x18\x02 \x01(\tH\x00R\x04slug\x88\x01\x01B\a\n" +
 	"\x05_slug\"a\n" +
 	"\x1aCreateOrganizationResponse\x12C\n" +
-	"\forganization\x18\x01 \x01(\v2\x1f.controlplane.v1.MyOrganizationR\forganization\"F\n" +
-	"\x19UpdateOrganizationRequest\x12\x15\n" +
-	"\x06org_id\x18\x01 \x01(\tR\x05orgId\x12\x12\n" +
-	"\x04name\x18\x02 \x01(\tR\x04name\"{\n" +
-	"\x1aUpdateOrganizationResponse\x12C\n" +
-	"\forganization\x18\x01 \x01(\v2\x1f.controlplane.v1.MyOrganizationR\forganization\x12\x18\n" +
-	"\achanged\x18\x02 \x01(\bR\achanged\"g\n" +
+	"\forganization\x18\x01 \x01(\v2\x1f.controlplane.v1.MyOrganizationR\forganization\"g\n" +
 	"\x12ListMembersRequest\x12\x15\n" +
 	"\x06org_id\x18\x01 \x01(\tR\x05orgId\x12\x1b\n" +
 	"\tpage_size\x18\x02 \x01(\x05R\bpageSize\x12\x1d\n" +
@@ -3310,12 +3197,11 @@ const file_services_organization_v1_organization_proto_rawDesc = "" +
 	"\aproject\x18\x03 \x01(\tR\aproject\x12\x10\n" +
 	"\x03env\x18\x04 \x01(\tR\x03env\x12\x12\n" +
 	"\x04name\x18\x05 \x01(\tR\x04name\x12\x10\n" +
-	"\x03url\x18\x06 \x01(\tR\x03url2\xa4\x13\n" +
+	"\x03url\x18\x06 \x01(\tR\x03url2\xb5\x12\n" +
 	"\x13OrganizationService\x12u\n" +
 	"\x13ListMyOrganizations\x12+.controlplane.v1.ListMyOrganizationsRequest\x1a,.controlplane.v1.ListMyOrganizationsResponse\"\x03\x90\x02\x01\x12y\n" +
 	"\x16SetDefaultOrganization\x12..controlplane.v1.SetDefaultOrganizationRequest\x1a/.controlplane.v1.SetDefaultOrganizationResponse\x12m\n" +
-	"\x12CreateOrganization\x12*.controlplane.v1.CreateOrganizationRequest\x1a+.controlplane.v1.CreateOrganizationResponse\x12m\n" +
-	"\x12UpdateOrganization\x12*.controlplane.v1.UpdateOrganizationRequest\x1a+.controlplane.v1.UpdateOrganizationResponse\x12]\n" +
+	"\x12CreateOrganization\x12*.controlplane.v1.CreateOrganizationRequest\x1a+.controlplane.v1.CreateOrganizationResponse\x12]\n" +
 	"\vListMembers\x12#.controlplane.v1.ListMembersRequest\x1a$.controlplane.v1.ListMembersResponse\"\x03\x90\x02\x01\x12[\n" +
 	"\fInviteMember\x12$.controlplane.v1.InviteMemberRequest\x1a%.controlplane.v1.InviteMemberResponse\x12i\n" +
 	"\x0fListInvitations\x12'.controlplane.v1.ListInvitationsRequest\x1a(.controlplane.v1.ListInvitationsResponse\"\x03\x90\x02\x01\x12g\n" +
@@ -3347,7 +3233,7 @@ func file_services_organization_v1_organization_proto_rawDescGZIP() []byte {
 	return file_services_organization_v1_organization_proto_rawDescData
 }
 
-var file_services_organization_v1_organization_proto_msgTypes = make([]protoimpl.MessageInfo, 50)
+var file_services_organization_v1_organization_proto_msgTypes = make([]protoimpl.MessageInfo, 48)
 var file_services_organization_v1_organization_proto_goTypes = []any{
 	(*GetMyOrgEntitlementsRequest)(nil),                // 0: controlplane.v1.GetMyOrgEntitlementsRequest
 	(*GetMyOrgEntitlementsResponse)(nil),               // 1: controlplane.v1.GetMyOrgEntitlementsResponse
@@ -3371,114 +3257,109 @@ var file_services_organization_v1_organization_proto_goTypes = []any{
 	(*OrgInvitation)(nil),                              // 19: controlplane.v1.OrgInvitation
 	(*CreateOrganizationRequest)(nil),                  // 20: controlplane.v1.CreateOrganizationRequest
 	(*CreateOrganizationResponse)(nil),                 // 21: controlplane.v1.CreateOrganizationResponse
-	(*UpdateOrganizationRequest)(nil),                  // 22: controlplane.v1.UpdateOrganizationRequest
-	(*UpdateOrganizationResponse)(nil),                 // 23: controlplane.v1.UpdateOrganizationResponse
-	(*ListMembersRequest)(nil),                         // 24: controlplane.v1.ListMembersRequest
-	(*ListMembersResponse)(nil),                        // 25: controlplane.v1.ListMembersResponse
-	(*InviteMemberRequest)(nil),                        // 26: controlplane.v1.InviteMemberRequest
-	(*InviteMemberResponse)(nil),                       // 27: controlplane.v1.InviteMemberResponse
-	(*ListInvitationsRequest)(nil),                     // 28: controlplane.v1.ListInvitationsRequest
-	(*ListInvitationsResponse)(nil),                    // 29: controlplane.v1.ListInvitationsResponse
-	(*RevokeInvitationRequest)(nil),                    // 30: controlplane.v1.RevokeInvitationRequest
-	(*RevokeInvitationResponse)(nil),                   // 31: controlplane.v1.RevokeInvitationResponse
-	(*GetInvitationRequest)(nil),                       // 32: controlplane.v1.GetInvitationRequest
-	(*GetInvitationResponse)(nil),                      // 33: controlplane.v1.GetInvitationResponse
-	(*AcceptInvitationRequest)(nil),                    // 34: controlplane.v1.AcceptInvitationRequest
-	(*AcceptInvitationResponse)(nil),                   // 35: controlplane.v1.AcceptInvitationResponse
-	(*RemoveMemberRequest)(nil),                        // 36: controlplane.v1.RemoveMemberRequest
-	(*RemoveMemberResponse)(nil),                       // 37: controlplane.v1.RemoveMemberResponse
-	(*LeaveOrganizationRequest)(nil),                   // 38: controlplane.v1.LeaveOrganizationRequest
-	(*LeaveOrganizationResponse)(nil),                  // 39: controlplane.v1.LeaveOrganizationResponse
-	(*UpdateMemberRoleRequest)(nil),                    // 40: controlplane.v1.UpdateMemberRoleRequest
-	(*UpdateMemberRoleResponse)(nil),                   // 41: controlplane.v1.UpdateMemberRoleResponse
-	(*MyOrganization)(nil),                             // 42: controlplane.v1.MyOrganization
-	(*ListMyOrganizationsRequest)(nil),                 // 43: controlplane.v1.ListMyOrganizationsRequest
-	(*ListMyOrganizationsResponse)(nil),                // 44: controlplane.v1.ListMyOrganizationsResponse
-	(*SetDefaultOrganizationRequest)(nil),              // 45: controlplane.v1.SetDefaultOrganizationRequest
-	(*SetDefaultOrganizationResponse)(nil),             // 46: controlplane.v1.SetDefaultOrganizationResponse
-	(*MoveFreeHostingDesignationRequest)(nil),          // 47: controlplane.v1.MoveFreeHostingDesignationRequest
-	(*MoveFreeHostingDesignationResponse)(nil),         // 48: controlplane.v1.MoveFreeHostingDesignationResponse
-	(*FreeHostingMoveSite)(nil),                        // 49: controlplane.v1.FreeHostingMoveSite
-	(*timestamppb.Timestamp)(nil),                      // 50: google.protobuf.Timestamp
+	(*ListMembersRequest)(nil),                         // 22: controlplane.v1.ListMembersRequest
+	(*ListMembersResponse)(nil),                        // 23: controlplane.v1.ListMembersResponse
+	(*InviteMemberRequest)(nil),                        // 24: controlplane.v1.InviteMemberRequest
+	(*InviteMemberResponse)(nil),                       // 25: controlplane.v1.InviteMemberResponse
+	(*ListInvitationsRequest)(nil),                     // 26: controlplane.v1.ListInvitationsRequest
+	(*ListInvitationsResponse)(nil),                    // 27: controlplane.v1.ListInvitationsResponse
+	(*RevokeInvitationRequest)(nil),                    // 28: controlplane.v1.RevokeInvitationRequest
+	(*RevokeInvitationResponse)(nil),                   // 29: controlplane.v1.RevokeInvitationResponse
+	(*GetInvitationRequest)(nil),                       // 30: controlplane.v1.GetInvitationRequest
+	(*GetInvitationResponse)(nil),                      // 31: controlplane.v1.GetInvitationResponse
+	(*AcceptInvitationRequest)(nil),                    // 32: controlplane.v1.AcceptInvitationRequest
+	(*AcceptInvitationResponse)(nil),                   // 33: controlplane.v1.AcceptInvitationResponse
+	(*RemoveMemberRequest)(nil),                        // 34: controlplane.v1.RemoveMemberRequest
+	(*RemoveMemberResponse)(nil),                       // 35: controlplane.v1.RemoveMemberResponse
+	(*LeaveOrganizationRequest)(nil),                   // 36: controlplane.v1.LeaveOrganizationRequest
+	(*LeaveOrganizationResponse)(nil),                  // 37: controlplane.v1.LeaveOrganizationResponse
+	(*UpdateMemberRoleRequest)(nil),                    // 38: controlplane.v1.UpdateMemberRoleRequest
+	(*UpdateMemberRoleResponse)(nil),                   // 39: controlplane.v1.UpdateMemberRoleResponse
+	(*MyOrganization)(nil),                             // 40: controlplane.v1.MyOrganization
+	(*ListMyOrganizationsRequest)(nil),                 // 41: controlplane.v1.ListMyOrganizationsRequest
+	(*ListMyOrganizationsResponse)(nil),                // 42: controlplane.v1.ListMyOrganizationsResponse
+	(*SetDefaultOrganizationRequest)(nil),              // 43: controlplane.v1.SetDefaultOrganizationRequest
+	(*SetDefaultOrganizationResponse)(nil),             // 44: controlplane.v1.SetDefaultOrganizationResponse
+	(*MoveFreeHostingDesignationRequest)(nil),          // 45: controlplane.v1.MoveFreeHostingDesignationRequest
+	(*MoveFreeHostingDesignationResponse)(nil),         // 46: controlplane.v1.MoveFreeHostingDesignationResponse
+	(*FreeHostingMoveSite)(nil),                        // 47: controlplane.v1.FreeHostingMoveSite
+	(*timestamppb.Timestamp)(nil),                      // 48: google.protobuf.Timestamp
 }
 var file_services_organization_v1_organization_proto_depIdxs = []int32{
 	2,  // 0: controlplane.v1.GetMyOrgEntitlementsResponse.features:type_name -> controlplane.v1.OrgFeatureEntitlement
-	50, // 1: controlplane.v1.OrgFeatureEntitlement.requested_at:type_name -> google.protobuf.Timestamp
-	50, // 2: controlplane.v1.OrgFeatureEntitlement.granted_at:type_name -> google.protobuf.Timestamp
+	48, // 1: controlplane.v1.OrgFeatureEntitlement.requested_at:type_name -> google.protobuf.Timestamp
+	48, // 2: controlplane.v1.OrgFeatureEntitlement.granted_at:type_name -> google.protobuf.Timestamp
 	2,  // 3: controlplane.v1.RequestOrgEntitlementResponse.entitlement:type_name -> controlplane.v1.OrgFeatureEntitlement
-	50, // 4: controlplane.v1.GitHubAppInstallation.linked_at:type_name -> google.protobuf.Timestamp
-	50, // 5: controlplane.v1.GitHubAppInstallation.suspended_at:type_name -> google.protobuf.Timestamp
+	48, // 4: controlplane.v1.GitHubAppInstallation.linked_at:type_name -> google.protobuf.Timestamp
+	48, // 5: controlplane.v1.GitHubAppInstallation.suspended_at:type_name -> google.protobuf.Timestamp
 	5,  // 6: controlplane.v1.LinkGitHubAppInstallationResponse.installation:type_name -> controlplane.v1.GitHubAppInstallation
 	5,  // 7: controlplane.v1.ListGitHubAppInstallationsResponse.installations:type_name -> controlplane.v1.GitHubAppInstallation
-	50, // 8: controlplane.v1.LinkableGitHubAppInstallation.suspended_at:type_name -> google.protobuf.Timestamp
+	48, // 8: controlplane.v1.LinkableGitHubAppInstallation.suspended_at:type_name -> google.protobuf.Timestamp
 	12, // 9: controlplane.v1.ListLinkableGitHubAppInstallationsResponse.installations:type_name -> controlplane.v1.LinkableGitHubAppInstallation
-	50, // 10: controlplane.v1.OrgMember.joined_at:type_name -> google.protobuf.Timestamp
-	50, // 11: controlplane.v1.OrgInvitation.created_at:type_name -> google.protobuf.Timestamp
-	50, // 12: controlplane.v1.OrgInvitation.expires_at:type_name -> google.protobuf.Timestamp
-	50, // 13: controlplane.v1.OrgInvitation.last_sent_at:type_name -> google.protobuf.Timestamp
-	42, // 14: controlplane.v1.CreateOrganizationResponse.organization:type_name -> controlplane.v1.MyOrganization
-	42, // 15: controlplane.v1.UpdateOrganizationResponse.organization:type_name -> controlplane.v1.MyOrganization
-	17, // 16: controlplane.v1.ListMembersResponse.members:type_name -> controlplane.v1.OrgMember
-	18, // 17: controlplane.v1.ListMembersResponse.seats:type_name -> controlplane.v1.SeatUsage
-	19, // 18: controlplane.v1.InviteMemberResponse.invitation:type_name -> controlplane.v1.OrgInvitation
-	19, // 19: controlplane.v1.ListInvitationsResponse.invitations:type_name -> controlplane.v1.OrgInvitation
-	50, // 20: controlplane.v1.GetInvitationResponse.expires_at:type_name -> google.protobuf.Timestamp
-	42, // 21: controlplane.v1.AcceptInvitationResponse.organization:type_name -> controlplane.v1.MyOrganization
-	17, // 22: controlplane.v1.UpdateMemberRoleResponse.member:type_name -> controlplane.v1.OrgMember
-	50, // 23: controlplane.v1.MyOrganization.created_at:type_name -> google.protobuf.Timestamp
-	50, // 24: controlplane.v1.MyOrganization.joined_at:type_name -> google.protobuf.Timestamp
-	42, // 25: controlplane.v1.ListMyOrganizationsResponse.organizations:type_name -> controlplane.v1.MyOrganization
-	49, // 26: controlplane.v1.MoveFreeHostingDesignationResponse.stopping_sites:type_name -> controlplane.v1.FreeHostingMoveSite
-	49, // 27: controlplane.v1.MoveFreeHostingDesignationResponse.served_sites:type_name -> controlplane.v1.FreeHostingMoveSite
-	49, // 28: controlplane.v1.MoveFreeHostingDesignationResponse.unserved_sites:type_name -> controlplane.v1.FreeHostingMoveSite
-	50, // 29: controlplane.v1.MoveFreeHostingDesignationResponse.next_move_allowed_at:type_name -> google.protobuf.Timestamp
-	43, // 30: controlplane.v1.OrganizationService.ListMyOrganizations:input_type -> controlplane.v1.ListMyOrganizationsRequest
-	45, // 31: controlplane.v1.OrganizationService.SetDefaultOrganization:input_type -> controlplane.v1.SetDefaultOrganizationRequest
-	20, // 32: controlplane.v1.OrganizationService.CreateOrganization:input_type -> controlplane.v1.CreateOrganizationRequest
-	22, // 33: controlplane.v1.OrganizationService.UpdateOrganization:input_type -> controlplane.v1.UpdateOrganizationRequest
-	24, // 34: controlplane.v1.OrganizationService.ListMembers:input_type -> controlplane.v1.ListMembersRequest
-	26, // 35: controlplane.v1.OrganizationService.InviteMember:input_type -> controlplane.v1.InviteMemberRequest
-	28, // 36: controlplane.v1.OrganizationService.ListInvitations:input_type -> controlplane.v1.ListInvitationsRequest
-	30, // 37: controlplane.v1.OrganizationService.RevokeInvitation:input_type -> controlplane.v1.RevokeInvitationRequest
-	32, // 38: controlplane.v1.OrganizationService.GetInvitation:input_type -> controlplane.v1.GetInvitationRequest
-	34, // 39: controlplane.v1.OrganizationService.AcceptInvitation:input_type -> controlplane.v1.AcceptInvitationRequest
-	36, // 40: controlplane.v1.OrganizationService.RemoveMember:input_type -> controlplane.v1.RemoveMemberRequest
-	38, // 41: controlplane.v1.OrganizationService.LeaveOrganization:input_type -> controlplane.v1.LeaveOrganizationRequest
-	40, // 42: controlplane.v1.OrganizationService.UpdateMemberRole:input_type -> controlplane.v1.UpdateMemberRoleRequest
-	47, // 43: controlplane.v1.OrganizationService.MoveFreeHostingDesignation:input_type -> controlplane.v1.MoveFreeHostingDesignationRequest
-	6,  // 44: controlplane.v1.OrganizationService.StartGitHubAppInstall:input_type -> controlplane.v1.StartGitHubAppInstallRequest
-	8,  // 45: controlplane.v1.OrganizationService.LinkGitHubAppInstallation:input_type -> controlplane.v1.LinkGitHubAppInstallationRequest
-	10, // 46: controlplane.v1.OrganizationService.ListGitHubAppInstallations:input_type -> controlplane.v1.ListGitHubAppInstallationsRequest
-	13, // 47: controlplane.v1.OrganizationService.ListLinkableGitHubAppInstallations:input_type -> controlplane.v1.ListLinkableGitHubAppInstallationsRequest
-	15, // 48: controlplane.v1.OrganizationService.UnlinkGitHubAppInstallation:input_type -> controlplane.v1.UnlinkGitHubAppInstallationRequest
-	0,  // 49: controlplane.v1.OrganizationService.GetMyOrgEntitlements:input_type -> controlplane.v1.GetMyOrgEntitlementsRequest
-	3,  // 50: controlplane.v1.OrganizationService.RequestOrgEntitlement:input_type -> controlplane.v1.RequestOrgEntitlementRequest
-	44, // 51: controlplane.v1.OrganizationService.ListMyOrganizations:output_type -> controlplane.v1.ListMyOrganizationsResponse
-	46, // 52: controlplane.v1.OrganizationService.SetDefaultOrganization:output_type -> controlplane.v1.SetDefaultOrganizationResponse
-	21, // 53: controlplane.v1.OrganizationService.CreateOrganization:output_type -> controlplane.v1.CreateOrganizationResponse
-	23, // 54: controlplane.v1.OrganizationService.UpdateOrganization:output_type -> controlplane.v1.UpdateOrganizationResponse
-	25, // 55: controlplane.v1.OrganizationService.ListMembers:output_type -> controlplane.v1.ListMembersResponse
-	27, // 56: controlplane.v1.OrganizationService.InviteMember:output_type -> controlplane.v1.InviteMemberResponse
-	29, // 57: controlplane.v1.OrganizationService.ListInvitations:output_type -> controlplane.v1.ListInvitationsResponse
-	31, // 58: controlplane.v1.OrganizationService.RevokeInvitation:output_type -> controlplane.v1.RevokeInvitationResponse
-	33, // 59: controlplane.v1.OrganizationService.GetInvitation:output_type -> controlplane.v1.GetInvitationResponse
-	35, // 60: controlplane.v1.OrganizationService.AcceptInvitation:output_type -> controlplane.v1.AcceptInvitationResponse
-	37, // 61: controlplane.v1.OrganizationService.RemoveMember:output_type -> controlplane.v1.RemoveMemberResponse
-	39, // 62: controlplane.v1.OrganizationService.LeaveOrganization:output_type -> controlplane.v1.LeaveOrganizationResponse
-	41, // 63: controlplane.v1.OrganizationService.UpdateMemberRole:output_type -> controlplane.v1.UpdateMemberRoleResponse
-	48, // 64: controlplane.v1.OrganizationService.MoveFreeHostingDesignation:output_type -> controlplane.v1.MoveFreeHostingDesignationResponse
-	7,  // 65: controlplane.v1.OrganizationService.StartGitHubAppInstall:output_type -> controlplane.v1.StartGitHubAppInstallResponse
-	9,  // 66: controlplane.v1.OrganizationService.LinkGitHubAppInstallation:output_type -> controlplane.v1.LinkGitHubAppInstallationResponse
-	11, // 67: controlplane.v1.OrganizationService.ListGitHubAppInstallations:output_type -> controlplane.v1.ListGitHubAppInstallationsResponse
-	14, // 68: controlplane.v1.OrganizationService.ListLinkableGitHubAppInstallations:output_type -> controlplane.v1.ListLinkableGitHubAppInstallationsResponse
-	16, // 69: controlplane.v1.OrganizationService.UnlinkGitHubAppInstallation:output_type -> controlplane.v1.UnlinkGitHubAppInstallationResponse
-	1,  // 70: controlplane.v1.OrganizationService.GetMyOrgEntitlements:output_type -> controlplane.v1.GetMyOrgEntitlementsResponse
-	4,  // 71: controlplane.v1.OrganizationService.RequestOrgEntitlement:output_type -> controlplane.v1.RequestOrgEntitlementResponse
-	51, // [51:72] is the sub-list for method output_type
-	30, // [30:51] is the sub-list for method input_type
-	30, // [30:30] is the sub-list for extension type_name
-	30, // [30:30] is the sub-list for extension extendee
-	0,  // [0:30] is the sub-list for field type_name
+	48, // 10: controlplane.v1.OrgMember.joined_at:type_name -> google.protobuf.Timestamp
+	48, // 11: controlplane.v1.OrgInvitation.created_at:type_name -> google.protobuf.Timestamp
+	48, // 12: controlplane.v1.OrgInvitation.expires_at:type_name -> google.protobuf.Timestamp
+	48, // 13: controlplane.v1.OrgInvitation.last_sent_at:type_name -> google.protobuf.Timestamp
+	40, // 14: controlplane.v1.CreateOrganizationResponse.organization:type_name -> controlplane.v1.MyOrganization
+	17, // 15: controlplane.v1.ListMembersResponse.members:type_name -> controlplane.v1.OrgMember
+	18, // 16: controlplane.v1.ListMembersResponse.seats:type_name -> controlplane.v1.SeatUsage
+	19, // 17: controlplane.v1.InviteMemberResponse.invitation:type_name -> controlplane.v1.OrgInvitation
+	19, // 18: controlplane.v1.ListInvitationsResponse.invitations:type_name -> controlplane.v1.OrgInvitation
+	48, // 19: controlplane.v1.GetInvitationResponse.expires_at:type_name -> google.protobuf.Timestamp
+	40, // 20: controlplane.v1.AcceptInvitationResponse.organization:type_name -> controlplane.v1.MyOrganization
+	17, // 21: controlplane.v1.UpdateMemberRoleResponse.member:type_name -> controlplane.v1.OrgMember
+	48, // 22: controlplane.v1.MyOrganization.created_at:type_name -> google.protobuf.Timestamp
+	48, // 23: controlplane.v1.MyOrganization.joined_at:type_name -> google.protobuf.Timestamp
+	40, // 24: controlplane.v1.ListMyOrganizationsResponse.organizations:type_name -> controlplane.v1.MyOrganization
+	47, // 25: controlplane.v1.MoveFreeHostingDesignationResponse.stopping_sites:type_name -> controlplane.v1.FreeHostingMoveSite
+	47, // 26: controlplane.v1.MoveFreeHostingDesignationResponse.served_sites:type_name -> controlplane.v1.FreeHostingMoveSite
+	47, // 27: controlplane.v1.MoveFreeHostingDesignationResponse.unserved_sites:type_name -> controlplane.v1.FreeHostingMoveSite
+	48, // 28: controlplane.v1.MoveFreeHostingDesignationResponse.next_move_allowed_at:type_name -> google.protobuf.Timestamp
+	41, // 29: controlplane.v1.OrganizationService.ListMyOrganizations:input_type -> controlplane.v1.ListMyOrganizationsRequest
+	43, // 30: controlplane.v1.OrganizationService.SetDefaultOrganization:input_type -> controlplane.v1.SetDefaultOrganizationRequest
+	20, // 31: controlplane.v1.OrganizationService.CreateOrganization:input_type -> controlplane.v1.CreateOrganizationRequest
+	22, // 32: controlplane.v1.OrganizationService.ListMembers:input_type -> controlplane.v1.ListMembersRequest
+	24, // 33: controlplane.v1.OrganizationService.InviteMember:input_type -> controlplane.v1.InviteMemberRequest
+	26, // 34: controlplane.v1.OrganizationService.ListInvitations:input_type -> controlplane.v1.ListInvitationsRequest
+	28, // 35: controlplane.v1.OrganizationService.RevokeInvitation:input_type -> controlplane.v1.RevokeInvitationRequest
+	30, // 36: controlplane.v1.OrganizationService.GetInvitation:input_type -> controlplane.v1.GetInvitationRequest
+	32, // 37: controlplane.v1.OrganizationService.AcceptInvitation:input_type -> controlplane.v1.AcceptInvitationRequest
+	34, // 38: controlplane.v1.OrganizationService.RemoveMember:input_type -> controlplane.v1.RemoveMemberRequest
+	36, // 39: controlplane.v1.OrganizationService.LeaveOrganization:input_type -> controlplane.v1.LeaveOrganizationRequest
+	38, // 40: controlplane.v1.OrganizationService.UpdateMemberRole:input_type -> controlplane.v1.UpdateMemberRoleRequest
+	45, // 41: controlplane.v1.OrganizationService.MoveFreeHostingDesignation:input_type -> controlplane.v1.MoveFreeHostingDesignationRequest
+	6,  // 42: controlplane.v1.OrganizationService.StartGitHubAppInstall:input_type -> controlplane.v1.StartGitHubAppInstallRequest
+	8,  // 43: controlplane.v1.OrganizationService.LinkGitHubAppInstallation:input_type -> controlplane.v1.LinkGitHubAppInstallationRequest
+	10, // 44: controlplane.v1.OrganizationService.ListGitHubAppInstallations:input_type -> controlplane.v1.ListGitHubAppInstallationsRequest
+	13, // 45: controlplane.v1.OrganizationService.ListLinkableGitHubAppInstallations:input_type -> controlplane.v1.ListLinkableGitHubAppInstallationsRequest
+	15, // 46: controlplane.v1.OrganizationService.UnlinkGitHubAppInstallation:input_type -> controlplane.v1.UnlinkGitHubAppInstallationRequest
+	0,  // 47: controlplane.v1.OrganizationService.GetMyOrgEntitlements:input_type -> controlplane.v1.GetMyOrgEntitlementsRequest
+	3,  // 48: controlplane.v1.OrganizationService.RequestOrgEntitlement:input_type -> controlplane.v1.RequestOrgEntitlementRequest
+	42, // 49: controlplane.v1.OrganizationService.ListMyOrganizations:output_type -> controlplane.v1.ListMyOrganizationsResponse
+	44, // 50: controlplane.v1.OrganizationService.SetDefaultOrganization:output_type -> controlplane.v1.SetDefaultOrganizationResponse
+	21, // 51: controlplane.v1.OrganizationService.CreateOrganization:output_type -> controlplane.v1.CreateOrganizationResponse
+	23, // 52: controlplane.v1.OrganizationService.ListMembers:output_type -> controlplane.v1.ListMembersResponse
+	25, // 53: controlplane.v1.OrganizationService.InviteMember:output_type -> controlplane.v1.InviteMemberResponse
+	27, // 54: controlplane.v1.OrganizationService.ListInvitations:output_type -> controlplane.v1.ListInvitationsResponse
+	29, // 55: controlplane.v1.OrganizationService.RevokeInvitation:output_type -> controlplane.v1.RevokeInvitationResponse
+	31, // 56: controlplane.v1.OrganizationService.GetInvitation:output_type -> controlplane.v1.GetInvitationResponse
+	33, // 57: controlplane.v1.OrganizationService.AcceptInvitation:output_type -> controlplane.v1.AcceptInvitationResponse
+	35, // 58: controlplane.v1.OrganizationService.RemoveMember:output_type -> controlplane.v1.RemoveMemberResponse
+	37, // 59: controlplane.v1.OrganizationService.LeaveOrganization:output_type -> controlplane.v1.LeaveOrganizationResponse
+	39, // 60: controlplane.v1.OrganizationService.UpdateMemberRole:output_type -> controlplane.v1.UpdateMemberRoleResponse
+	46, // 61: controlplane.v1.OrganizationService.MoveFreeHostingDesignation:output_type -> controlplane.v1.MoveFreeHostingDesignationResponse
+	7,  // 62: controlplane.v1.OrganizationService.StartGitHubAppInstall:output_type -> controlplane.v1.StartGitHubAppInstallResponse
+	9,  // 63: controlplane.v1.OrganizationService.LinkGitHubAppInstallation:output_type -> controlplane.v1.LinkGitHubAppInstallationResponse
+	11, // 64: controlplane.v1.OrganizationService.ListGitHubAppInstallations:output_type -> controlplane.v1.ListGitHubAppInstallationsResponse
+	14, // 65: controlplane.v1.OrganizationService.ListLinkableGitHubAppInstallations:output_type -> controlplane.v1.ListLinkableGitHubAppInstallationsResponse
+	16, // 66: controlplane.v1.OrganizationService.UnlinkGitHubAppInstallation:output_type -> controlplane.v1.UnlinkGitHubAppInstallationResponse
+	1,  // 67: controlplane.v1.OrganizationService.GetMyOrgEntitlements:output_type -> controlplane.v1.GetMyOrgEntitlementsResponse
+	4,  // 68: controlplane.v1.OrganizationService.RequestOrgEntitlement:output_type -> controlplane.v1.RequestOrgEntitlementResponse
+	49, // [49:69] is the sub-list for method output_type
+	29, // [29:49] is the sub-list for method input_type
+	29, // [29:29] is the sub-list for extension type_name
+	29, // [29:29] is the sub-list for extension extendee
+	0,  // [0:29] is the sub-list for field type_name
 }
 
 func init() { file_services_organization_v1_organization_proto_init() }
@@ -3488,15 +3369,15 @@ func file_services_organization_v1_organization_proto_init() {
 	}
 	file_services_organization_v1_organization_proto_msgTypes[8].OneofWrappers = []any{}
 	file_services_organization_v1_organization_proto_msgTypes[20].OneofWrappers = []any{}
-	file_services_organization_v1_organization_proto_msgTypes[28].OneofWrappers = []any{}
-	file_services_organization_v1_organization_proto_msgTypes[42].OneofWrappers = []any{}
+	file_services_organization_v1_organization_proto_msgTypes[26].OneofWrappers = []any{}
+	file_services_organization_v1_organization_proto_msgTypes[40].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_services_organization_v1_organization_proto_rawDesc), len(file_services_organization_v1_organization_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   50,
+			NumMessages:   48,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

@@ -55,9 +55,6 @@ const (
 	// OrganizationServiceCreateOrganizationProcedure is the fully-qualified name of the
 	// OrganizationService's CreateOrganization RPC.
 	OrganizationServiceCreateOrganizationProcedure = "/controlplane.v1.OrganizationService/CreateOrganization"
-	// OrganizationServiceUpdateOrganizationProcedure is the fully-qualified name of the
-	// OrganizationService's UpdateOrganization RPC.
-	OrganizationServiceUpdateOrganizationProcedure = "/controlplane.v1.OrganizationService/UpdateOrganization"
 	// OrganizationServiceListMembersProcedure is the fully-qualified name of the OrganizationService's
 	// ListMembers RPC.
 	OrganizationServiceListMembersProcedure = "/controlplane.v1.OrganizationService/ListMembers"
@@ -135,19 +132,6 @@ type OrganizationServiceClient interface {
 	// forge:custom — not the generic CRUD of the shared Organization message:
 	// it creates the owner membership and grant preset in the same transaction.
 	CreateOrganization(context.Context, *connect.Request[v1.CreateOrganizationRequest]) (*connect.Response[v1.CreateOrganizationResponse], error)
-	// UpdateOrganization renames the org: it changes its display name. Admin or
-	// owner, read fresh inside the write (reasons "admin_required",
-	// "not_org_member"); an unclaimed org is refused ("org_unclaimed"). The
-	// name the org already has changes nothing and records nothing (changed
-	// false).
-	//
-	// The slug is NOT changed: it is the org's URL segment (/o/<slug>/…), and
-	// links keep working across a rename. Deployed app hostnames and namespaces
-	// never contain the org's name, so a rename does not touch them.
-	//
-	// forge:custom — not the generic CRUD of the shared Organization message:
-	// an admin-only rename read against the caller's live role.
-	UpdateOrganization(context.Context, *connect.Request[v1.UpdateOrganizationRequest]) (*connect.Response[v1.UpdateOrganizationResponse], error)
 	// ListMembers lists the org's members (roster fields only) and its seat
 	// usage. Any member may call it. Which permissions each member holds stays
 	// on AccessTokenService.ListOrgMemberGrants.
@@ -295,12 +279,6 @@ func NewOrganizationServiceClient(httpClient connect.HTTPClient, baseURL string,
 			connect.WithSchema(organizationServiceMethods.ByName("CreateOrganization")),
 			connect.WithClientOptions(opts...),
 		),
-		updateOrganization: connect.NewClient[v1.UpdateOrganizationRequest, v1.UpdateOrganizationResponse](
-			httpClient,
-			baseURL+OrganizationServiceUpdateOrganizationProcedure,
-			connect.WithSchema(organizationServiceMethods.ByName("UpdateOrganization")),
-			connect.WithClientOptions(opts...),
-		),
 		listMembers: connect.NewClient[v1.ListMembersRequest, v1.ListMembersResponse](
 			httpClient,
 			baseURL+OrganizationServiceListMembersProcedure,
@@ -416,7 +394,6 @@ type organizationServiceClient struct {
 	listMyOrganizations                *connect.Client[v1.ListMyOrganizationsRequest, v1.ListMyOrganizationsResponse]
 	setDefaultOrganization             *connect.Client[v1.SetDefaultOrganizationRequest, v1.SetDefaultOrganizationResponse]
 	createOrganization                 *connect.Client[v1.CreateOrganizationRequest, v1.CreateOrganizationResponse]
-	updateOrganization                 *connect.Client[v1.UpdateOrganizationRequest, v1.UpdateOrganizationResponse]
 	listMembers                        *connect.Client[v1.ListMembersRequest, v1.ListMembersResponse]
 	inviteMember                       *connect.Client[v1.InviteMemberRequest, v1.InviteMemberResponse]
 	listInvitations                    *connect.Client[v1.ListInvitationsRequest, v1.ListInvitationsResponse]
@@ -449,11 +426,6 @@ func (c *organizationServiceClient) SetDefaultOrganization(ctx context.Context, 
 // CreateOrganization calls controlplane.v1.OrganizationService.CreateOrganization.
 func (c *organizationServiceClient) CreateOrganization(ctx context.Context, req *connect.Request[v1.CreateOrganizationRequest]) (*connect.Response[v1.CreateOrganizationResponse], error) {
 	return c.createOrganization.CallUnary(ctx, req)
-}
-
-// UpdateOrganization calls controlplane.v1.OrganizationService.UpdateOrganization.
-func (c *organizationServiceClient) UpdateOrganization(ctx context.Context, req *connect.Request[v1.UpdateOrganizationRequest]) (*connect.Response[v1.UpdateOrganizationResponse], error) {
-	return c.updateOrganization.CallUnary(ctx, req)
 }
 
 // ListMembers calls controlplane.v1.OrganizationService.ListMembers.
@@ -568,19 +540,6 @@ type OrganizationServiceHandler interface {
 	// forge:custom — not the generic CRUD of the shared Organization message:
 	// it creates the owner membership and grant preset in the same transaction.
 	CreateOrganization(context.Context, *connect.Request[v1.CreateOrganizationRequest]) (*connect.Response[v1.CreateOrganizationResponse], error)
-	// UpdateOrganization renames the org: it changes its display name. Admin or
-	// owner, read fresh inside the write (reasons "admin_required",
-	// "not_org_member"); an unclaimed org is refused ("org_unclaimed"). The
-	// name the org already has changes nothing and records nothing (changed
-	// false).
-	//
-	// The slug is NOT changed: it is the org's URL segment (/o/<slug>/…), and
-	// links keep working across a rename. Deployed app hostnames and namespaces
-	// never contain the org's name, so a rename does not touch them.
-	//
-	// forge:custom — not the generic CRUD of the shared Organization message:
-	// an admin-only rename read against the caller's live role.
-	UpdateOrganization(context.Context, *connect.Request[v1.UpdateOrganizationRequest]) (*connect.Response[v1.UpdateOrganizationResponse], error)
 	// ListMembers lists the org's members (roster fields only) and its seat
 	// usage. Any member may call it. Which permissions each member holds stays
 	// on AccessTokenService.ListOrgMemberGrants.
@@ -724,12 +683,6 @@ func NewOrganizationServiceHandler(svc OrganizationServiceHandler, opts ...conne
 		connect.WithSchema(organizationServiceMethods.ByName("CreateOrganization")),
 		connect.WithHandlerOptions(opts...),
 	)
-	organizationServiceUpdateOrganizationHandler := connect.NewUnaryHandler(
-		OrganizationServiceUpdateOrganizationProcedure,
-		svc.UpdateOrganization,
-		connect.WithSchema(organizationServiceMethods.ByName("UpdateOrganization")),
-		connect.WithHandlerOptions(opts...),
-	)
 	organizationServiceListMembersHandler := connect.NewUnaryHandler(
 		OrganizationServiceListMembersProcedure,
 		svc.ListMembers,
@@ -845,8 +798,6 @@ func NewOrganizationServiceHandler(svc OrganizationServiceHandler, opts ...conne
 			organizationServiceSetDefaultOrganizationHandler.ServeHTTP(w, r)
 		case OrganizationServiceCreateOrganizationProcedure:
 			organizationServiceCreateOrganizationHandler.ServeHTTP(w, r)
-		case OrganizationServiceUpdateOrganizationProcedure:
-			organizationServiceUpdateOrganizationHandler.ServeHTTP(w, r)
 		case OrganizationServiceListMembersProcedure:
 			organizationServiceListMembersHandler.ServeHTTP(w, r)
 		case OrganizationServiceInviteMemberProcedure:
@@ -900,10 +851,6 @@ func (UnimplementedOrganizationServiceHandler) SetDefaultOrganization(context.Co
 
 func (UnimplementedOrganizationServiceHandler) CreateOrganization(context.Context, *connect.Request[v1.CreateOrganizationRequest]) (*connect.Response[v1.CreateOrganizationResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("controlplane.v1.OrganizationService.CreateOrganization is not implemented"))
-}
-
-func (UnimplementedOrganizationServiceHandler) UpdateOrganization(context.Context, *connect.Request[v1.UpdateOrganizationRequest]) (*connect.Response[v1.UpdateOrganizationResponse], error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("controlplane.v1.OrganizationService.UpdateOrganization is not implemented"))
 }
 
 func (UnimplementedOrganizationServiceHandler) ListMembers(context.Context, *connect.Request[v1.ListMembersRequest]) (*connect.Response[v1.ListMembersResponse], error) {
