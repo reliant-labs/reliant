@@ -1,0 +1,263 @@
+syntax = "proto3";
+
+package controlplane.v1;
+
+import "buf/validate/validate.proto";
+import "forge/v1/forge.proto";
+import "google/protobuf/timestamp.proto";
+
+option go_package = "github.com/reliant-labs/control-plane/gen/services/ml_remediation/v1;ml_remediationv1";
+
+// === MlRemediationService (controlplane.v1.MlRemediationService) ===
+//
+// EARLY ACCESS, BY REQUEST. The remediation actions the ML remediation
+// planner proposed for an org's fleet (forge docs/proposals/ml-remediation.md
+// §7.3): cordon a node with a failing GPU, replace a run's pods, resume it.
+// Separate from MlEarlyAccessService because a cluster's executor will reach
+// only its own rpcs here.
+//
+// RECOMMEND MODE. Approving records the decision and hands back the exact
+// commands, each with an explicit --context, for a person to run (decision
+// R4). Nothing here executes: execution on approval is act mode's, a later
+// slice.
+//
+// A proposal carries the policy digest it was planned under and an expiry
+// (30 minutes from its latest proposal by default): a PROPOSED action past
+// it reads as EXPIRED and can no longer be approved. A situation that
+// persists is proposed again with fresh evidence, which renews the expiry.
+//
+// ACCESS. Every rpc is gated per org, in order:
+//
+//   - InvalidArgument: no org_id.
+//   - PermissionDenied, reason "not_org_member": the caller is not a member
+//     of org_id. The reads are a person's (a machine credential is refused,
+//     reason "human_only").
+//   - PermissionDenied, reason "FEATURE_NOT_ENTITLED", metadata feature=ml:
+//     the org has no "ml" entitlement.
+//
+// ApproveMlRemediation and DeclineMlRemediation take a member of the org (any
+// role: the same authority that triages a finding), or a token acting for
+// such a member (a personal token of org_id) holding approvals:decide.
+//
+// Every transition is written to the org's activity stream by the store, in
+// the transaction that makes it: verb "remediate", target kind
+// "ml_remediation", target id the action id, detail.event
+// ml.remediation.proposed | approved | declined.
+service MlRemediationService {
+  option (forge.v1.service) = {
+    name: "MlRemediationService"
+    version: "0.1.0"
+    description: "Early access: review the ML remediation actions proposed for an org's fleet (recommend mode)"
+  };
+
+  // ListMlRemediations lists the org's remediation actions, newest first.
+  // Without include_closed it holds the PROPOSED (expired included) and
+  // APPROVED ones.
+  //
+  // forge:custom — the actions are keyed by the planner's action id, not an
+  // entity of the generic CRUD kit.
+  rpc ListMlRemediations(ListMlRemediationsRequest) returns (ListMlRemediationsResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+    option (forge.v1.method) = {
+      auth_required: true
+      idempotent: true
+      errors: [
+        "InvalidArgument",
+        "PermissionDenied",
+        "Unavailable"
+      ]
+      activity: {none: "a read: lists remediation actions and changes nothing"}
+    };
+  }
+
+  // GetMlRemediation reads one action. Another org's action is NotFound.
+  //
+  // forge:custom — see ListMlRemediations.
+  rpc GetMlRemediation(GetMlRemediationRequest) returns (GetMlRemediationResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+    option (forge.v1.method) = {
+      auth_required: true
+      idempotent: true
+      errors: [
+        "InvalidArgument",
+        "PermissionDenied",
+        "NotFound",
+        "Unavailable"
+      ]
+      activity: {none: "a read: reads one remediation action and changes nothing"}
+    };
+  }
+
+  // ApproveMlRemediation approves a PROPOSED action within its expiry: it
+  // becomes APPROVED with the caller and time, and the response carries the
+  // commands to run. Approving an approved action again answers it
+  // unchanged. An expired, declined or otherwise closed action is
+  // FailedPrecondition.
+  //
+  // forge:custom — a decision on a stored action.
+  rpc ApproveMlRemediation(ApproveMlRemediationRequest) returns (ApproveMlRemediationResponse) {
+    option (forge.v1.method) = {
+      auth_required: true
+      errors: [
+        "InvalidArgument",
+        "PermissionDenied",
+        "NotFound",
+        "FailedPrecondition",
+        "Unavailable"
+      ]
+      activity: {none: "the store writes ml.remediation.approved in the decision's transaction, with a deterministic event id"}
+    };
+  }
+
+  // DeclineMlRemediation declines a PROPOSED action (expired included), with
+  // the reason: it becomes DECLINED, and the finding it was proposed for
+  // goes back from FIX_PROPOSED to OPEN (ASSIGNED with an assignee).
+  // Declining a declined action again answers it unchanged; an approved or
+  // otherwise closed action is FailedPrecondition.
+  //
+  // forge:custom — a decision on a stored action.
+  rpc DeclineMlRemediation(DeclineMlRemediationRequest) returns (DeclineMlRemediationResponse) {
+    option (forge.v1.method) = {
+      auth_required: true
+      errors: [
+        "InvalidArgument",
+        "PermissionDenied",
+        "NotFound",
+        "FailedPrecondition",
+        "Unavailable"
+      ]
+      activity: {none: "the store writes ml.remediation.declined in the decision's transaction, with a deterministic event id"}
+    };
+  }
+}
+
+// MlRemediationState is an action's state as read. EXPIRED is a PROPOSED
+// action past its expiry. APPLIED, FAILED and SUPPRESSED are written by the
+// executor and the planner in later slices.
+enum MlRemediationState {
+  ML_REMEDIATION_STATE_UNSPECIFIED = 0;
+  ML_REMEDIATION_STATE_PROPOSED = 1;
+  ML_REMEDIATION_STATE_APPROVED = 2;
+  ML_REMEDIATION_STATE_DECLINED = 3;
+  ML_REMEDIATION_STATE_EXPIRED = 4;
+  ML_REMEDIATION_STATE_APPLIED = 5;
+  ML_REMEDIATION_STATE_FAILED = 6;
+  ML_REMEDIATION_STATE_SUPPRESSED = 7;
+}
+
+// MlRemediationSubject is the object an action acts on: a Node, or a run's
+// JobSet.
+message MlRemediationSubject {
+  // "Node", "JobSet", "Job".
+  string kind = 1;
+  string name = 2;
+  // Empty for a cluster-scoped kind (Node).
+  string namespace = 3;
+}
+
+// MlRemediationRun is the run on the subject.
+message MlRemediationRun {
+  // The JobSet uid (or the Indexed Job's); MlRun.id.
+  string uid = 1;
+  string name = 2;
+  string namespace = 3;
+  // The JobSet restart attempt the action was planned against.
+  int32 attempt = 4;
+}
+
+message MlRemediation {
+  // The planner's deterministic action id.
+  string id = 1;
+  string cluster_id = 2;
+  // The deploy env of the cluster; empty when it reports no single env.
+  string env = 3;
+  // The rule's trigger: "gpu_error", "node_lost".
+  string rule = 4;
+  // The action: "cordon_node", "replace", "resume".
+  string action = 5;
+  MlRemediationSubject subject = 6;
+  MlRemediationRun run = 7;
+  MlRemediationState state = 8;
+  // The declared mode it was planned under: "recommend" or "act".
+  string mode = 9;
+  // The digest of the declared policy it was planned under.
+  string policy_digest = 10;
+  // The MlFinding.id that triggered it, when a finding did.
+  string finding_id = 11;
+  // The commands that carry it out, each kubectl with an explicit --context.
+  repeated string commands = 12;
+  // Why: references to the node condition, the finding, the Kubernetes Event.
+  repeated string evidence = 13;
+  // The RBAC it would need in act: "patch nodes", "delete pods -n research".
+  repeated string needs = 14;
+  // Why the planner proposed it.
+  string reason = 15;
+  google.protobuf.Timestamp created_at = 16;
+  google.protobuf.Timestamp updated_at = 17;
+  // Until when it can be approved.
+  google.protobuf.Timestamp expires_at = 18;
+  // Who decided it (a user id) and when; empty while undecided.
+  string decided_by = 19;
+  google.protobuf.Timestamp decided_at = 20;
+  // The reason given with the decision.
+  string decision_reason = 21;
+}
+
+message ListMlRemediationsRequest {
+  string org_id = 1 [(buf.validate.field).required = true];
+  optional string cluster_id = 2;
+  // The actions proposed for one finding (MlFinding.id).
+  optional string finding_id = 3;
+  // Also return DECLINED, APPLIED, FAILED and SUPPRESSED actions.
+  optional bool include_closed = 4;
+}
+
+message ListMlRemediationsResponse {
+  repeated MlRemediation remediations = 1;
+}
+
+message GetMlRemediationRequest {
+  string org_id = 1 [(buf.validate.field).required = true];
+  string remediation_id = 2 [
+    (buf.validate.field).string.min_len = 1,
+    (buf.validate.field).string.max_len = 128
+  ];
+}
+
+message GetMlRemediationResponse {
+  MlRemediation remediation = 1;
+}
+
+message ApproveMlRemediationRequest {
+  string org_id = 1 [(buf.validate.field).required = true];
+  string remediation_id = 2 [
+    (buf.validate.field).string.min_len = 1,
+    (buf.validate.field).string.max_len = 128
+  ];
+  // Optional: why it was approved.
+  string reason = 3 [(buf.validate.field).string.max_len = 2000];
+}
+
+message ApproveMlRemediationResponse {
+  MlRemediation remediation = 1;
+  // The commands to run now, each with the explicit --context the person
+  // must confirm (remediation.commands, repeated for the caller's
+  // convenience).
+  repeated string commands = 2;
+}
+
+message DeclineMlRemediationRequest {
+  string org_id = 1 [(buf.validate.field).required = true];
+  string remediation_id = 2 [
+    (buf.validate.field).string.min_len = 1,
+    (buf.validate.field).string.max_len = 128
+  ];
+  string reason = 3 [
+    (buf.validate.field).string.min_len = 1,
+    (buf.validate.field).string.max_len = 2000
+  ];
+}
+
+message DeclineMlRemediationResponse {
+  MlRemediation remediation = 1;
+}
