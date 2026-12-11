@@ -16,16 +16,20 @@ import (
 // except validated names, as escaped string literals, and the row limit, as
 // an integer. Every column a template returns is an aggregate or the
 // dimension it groups by (an event name, a day, a property value); none is a
-// user, session, visitor or any other identifier. UserId is read in exactly
-// one expression, peopleExpr's uniqIf(UserId, UserId != ''), for the
-// k-anonymity threshold.
+// user, session, visitor or any other identifier. In event_counts and
+// property_breakdown UserId is read in exactly one expression, peopleExpr's
+// uniqIf(UserId, UserId != ''), for the k-anonymity threshold; active_users
+// and retention count distinct users in inner queries, and their outermost
+// SELECT returns only a period index and counts (periodSQL).
 
 // scope is the window and the environments: forge's product-analytics
 // {scope}. The control plane binds {env_ids} to the environments the
 // credential may read; a sql panel's statement is never narrowed for it, so
 // the predicate is what keeps an environment-bound token inside its binding.
-const scope = "Timestamp >= {from:DateTime64(9)} AND Timestamp < {to:DateTime64(9)}" +
-	" AND (empty({env_ids:Array(String)}) OR has({env_ids:Array(String)}, EnvId))"
+const scope = "Timestamp >= {from:DateTime64(9)} AND Timestamp < {to:DateTime64(9)} AND " + envScope
+
+// envScope is scope's environment predicate alone.
+const envScope = "(empty({env_ids:Array(String)}) OR has({env_ids:Array(String)}, EnvId))"
 
 // MinGroupPeople is the k of event_counts' and property_breakdown's
 // k-anonymity: a group (an event, a property value) is returned only when at
@@ -81,6 +85,8 @@ func buildSQL(q gtm.AnalyticsQuery) string {
 			"\nLIMIT " + strconv.Itoa(q.Limit)
 	case gtm.AnalyticsPropertyBreakdown:
 		return kAnonymous("Props["+lit(q.Property)+"]", valueColumn, scope+" AND EventName = "+lit(q.Events[0]), q.Limit)
+	case gtm.AnalyticsActiveUsers, gtm.AnalyticsRetention:
+		return periodSQL(q)
 	}
 	return ""
 }
