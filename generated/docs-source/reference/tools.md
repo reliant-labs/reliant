@@ -1832,6 +1832,7 @@ _Miscellaneous tools and utilities._
 | Tool | Tags | Description |
 |------|------|-------------|
 | [`ask_user`](#ask_user) | coding:default, coding:core, coding:plan | Ask the user one or more questions (up to 4, related ones in one call): to clarify, get a decisio... |
+| [`attio__self_get`](#attio__self_get) | integration | Read the token's identity (GET /v2/self): whether it is active, the workspace's id, name and slug... |
 | [`change_results`](#change_results) | readonly | Read the results of one Forge Change experiment run, as the control plane computes them: the verd... |
 | [`component_library`](#component_library) | readonly, coding:plan | Component library with 61 production-ready React/TypeScript components for building UIs, dashboar... |
 | [`control_run`](#control_run) | runs | Pause, resume or cancel another top-level run the user owns. |
@@ -1947,7 +1948,6 @@ _Miscellaneous tools and utilities._
 | [`list_machines`](#list_machines) | readonly | List the user's machines (Settings -> Machines): each one's id, name, type (managed or connected)... |
 | [`list_pending_questions`](#list_pending_questions) | readonly | List the questions you and your sub-agents have asked the user (ask_user) that are still unanswered. |
 | [`list_runs`](#list_runs) | runs, readonly | List the user's recent top-level runs (chats), most recently active first, with the state of each... |
-| [`list_secrets`](#list_secrets) | readonly | List the stored secrets the user can use — by NAME, never by value — across every org, forge ... |
 | [`load_tool`](#load_tool) | coding:default, coding:core, readonly, coding:plan | Load a tool that isn't loaded yet, or search for one. Loaded tools are available on your next turn. |
 | [`manage_change`](#manage_change) | - | Draft, preview, launch, ramp, roll out or stop one Forge Change (remote config, gradual rollout o... |
 | [`manage_machine`](#manage_machine) | - | Start, stop, resize or label one of the user's own machines (from list_machines), exactly as Sett... |
@@ -2002,6 +2002,14 @@ Voice: "I" is you, the agent; "you" is the reader. Never write "the user", "they
 - Bad: label "You apply it", description "I add breaking:approved to #4174…" (who acts: the reader or you?)
 
 The user can always answer in free text. List the option you recommend first, with "(Recommended)" in its label. allow_multiple: true when choices are not mutually exclusive.
+
+---
+
+### attio__self_get
+
+**Tags:** `integration`
+
+Read the token's identity (GET /v2/self): whether it is active, the workspace's id, name and slug, and the scopes it was given. A revoked or deleted token is not an error: active is false. Needs no scope.
 
 ---
 
@@ -3351,18 +3359,6 @@ List the user's recent top-level runs (chats), most recently active first, with 
 These are detached runs — the ones start_run creates and the ones the user starts themselves — not your own sub-agents (spawn_status lists those). Archived chats are not shown.
 
 Each entry has the run id (use it with get_run, control_run and send_to_run), title, workflow, project and state: pending, running, paused, completed, failed or cancelled. The run you are executing in is marked.
-
----
-
-### list_secrets
-
-**Tags:** `readonly`
-
-List the stored secrets the user can use — by NAME, never by value — across every org, forge project and environment they can read, labelled <project>/<env>/<NAME>. Each shows its org, whether the environment is protected, the store (hosted or self-run), and whether it is orphaned (its environment was deleted). include_metadata adds version and last-updated.
-
-Secret VALUES are never returned, by this tool or any other. To use a secret, for example to run a script that reads CLOUDFLARE_API_TOKEN from its environment, approved use is the path: run_with_secrets, when it is offered to you, runs the command with the secret after the user approves that use. Until then, tell the user which secret (its <project>/<env>/<NAME>) and which command you need; `reliant secret exec` is how they will run it once it is available, or they can run the command themselves.
-
-NEVER look for secret values anywhere else: not in Kubernetes Secrets, GCP Secret Manager or any cloud secret manager, OpenBao directly, .env files, shell history, or other machines, and never ask the user to paste a value or mint a second credential. If the secret is not listed here, say so and ask the user where it is stored.
 
 ---
 

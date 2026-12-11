@@ -20,8 +20,9 @@
 //  3. A write names the revision it read; a row that moved on is a
 //     *RevisionConflictError carrying the current revision.
 //  4. Only a Person moves a strategy to ACTIVE, REJECTED or DONE, approves,
-//     schedules, publishes or pauses an item, or verifies or retires a
-//     claim. An Agent creates and edits PROPOSED strategies (and may
+//     schedules, publishes or pauses an item, retires a claim, or verifies
+//     one by vouching for it; an Agent verifies a claim only on evidence the
+//     server checks itself (EvidenceChecker). An Agent creates and edits PROPOSED strategies (and may
 //     withdraw an agent's proposal, ARCHIVED), DRAFT / REVIEW items (content, status between
 //     the two, and scheduled_at, which records a date and never publishes)
 //     and UNVERIFIED claims, and touches nothing else. The item lifecycle is
@@ -622,6 +623,38 @@ type Analytics interface {
 	// Service admitted (a person, or the person an agent acts for), whose
 	// own rights in orgID bound what the read may see.
 	Query(ctx context.Context, userID, orgID string, q AnalyticsQuery) (AnalyticsResult, error)
+}
+
+// VerificationMethod is how a VERIFIED claim was verified, as stored
+// (GtmVerificationMethod names); "" on a claim not verified, or verified
+// before the method was recorded (by a person).
+type VerificationMethod string
+
+// VerificationMethod values.
+const (
+	// VerifiedByPerson is a person vouching for the claim.
+	VerifiedByPerson VerificationMethod = "GTM_VERIFICATION_METHOD_PERSON"
+	// VerifiedQuoteFound is the server finding the excerpt on the page at
+	// the claim's source URL.
+	VerifiedQuoteFound VerificationMethod = "GTM_VERIFICATION_METHOD_QUOTE_FOUND"
+	// VerifiedCodePermalink is the server finding the excerpt in the file a
+	// commit-pinned repo permalink names, at that commit.
+	VerifiedCodePermalink VerificationMethod = "GTM_VERIFICATION_METHOD_CODE_PERMALINK"
+)
+
+// EvidenceChecker checks an agent's evidence for a fact itself
+// (internal/gtm/evidence): it reads sourceURL, a public https page or a
+// commit-pinned repo permalink, bounded in size and time and through the
+// deployment's egress guard, and reports how it found excerpt there. It
+// is called outside any transaction, only for an agent's verification.
+//
+// When excerpt is not there, or the source cannot be read, it returns an
+// error wrapping ErrEvidenceNotFound whose CallerDetail (CallerDetailError)
+// says why in fixed words the agent can act on: never the page's text, a
+// header or a dependency's error. Any other error is logged and becomes
+// ErrEvidenceNotFound with a generic reason.
+type EvidenceChecker interface {
+	CheckQuote(ctx context.Context, sourceURL, excerpt string) (VerificationMethod, error)
 }
 
 // Email sends one email through Gmail as the actor (internal/gtm/email). It
@@ -1320,4 +1353,9 @@ type Deps struct {
 	// workflow template available.
 	// forge:optional-dep
 	Tools ToolCatalog
+	// Evidence checks an agent's evidence for a fact itself; nil means an
+	// agent cannot verify a fact (ErrEvidenceUnavailable), and a person
+	// still can.
+	// forge:optional-dep
+	Evidence EvidenceChecker
 }

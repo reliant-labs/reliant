@@ -396,9 +396,14 @@ type Claim struct {
 	Excerpt string
 	// CreatedByKind is who added it, fixed at creation.
 	CreatedByKind WrittenBy
-	Revision      int32
-	CreatedAt     time.Time
-	UpdatedAt     time.Time
+	// VerifiedByKind and VerificationMethod are who verified it and how;
+	// "" when it is not verified, or a person verified it before they were
+	// recorded.
+	VerifiedByKind     WrittenBy
+	VerificationMethod VerificationMethod
+	Revision           int32
+	CreatedAt          time.Time
+	UpdatedAt          time.Time
 	// SourceRevoked, set by ListClaims, marks a SOURCED claim whose source is
 	// no longer one of the org's first-party sources: claim checks treat it as
 	// unverified.
@@ -426,6 +431,9 @@ type ClaimFinding struct {
 	// ClaimClass is the mention's claim class (claimcheck.Class*): only a
 	// first_party claim may rest on a SOURCED fact.
 	ClaimClass string
+	// ClaimVerifiedByKind, on MATCHED_VERIFIED, is who verified the claim
+	// it matched: a person, or an agent on a quote the server found.
+	ClaimVerifiedByKind WrittenBy
 }
 
 // Paging. A page size of 0 is the default; above the maximum is refused.

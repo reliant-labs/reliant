@@ -1,4 +1,4 @@
--- forge:backward-compatible — validates existing rows against the CHECKs 20261211080855_gtm_utm_tagging added NOT VALID; every existing row holds the column defaults, which they admit, and nothing is written.
+-- forge:backward-compatible — validates existing rows against the CHECKs 20261211175804_gtm_utm_tagging added NOT VALID; every existing row holds the column defaults, which they admit, and nothing is written.
 
 -- Migration: gtm_utm_tagging_validate
 -- Created: 2026-12-11T08:09:03Z

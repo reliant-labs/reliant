@@ -1,4 +1,4 @@
--- forge:backward-compatible — new columns with constant defaults (or nullable, with no default), a catalog-only change, one new table, and NOT VALID CHECKs every existing row meets at the defaults (validated in 20261211080903_gtm_utm_tagging_validate); the previous release never names any of them, its inserts get the defaults, and its reads select named columns.
+-- forge:backward-compatible — new columns with constant defaults (or nullable, with no default), a catalog-only change, one new table, and NOT VALID CHECKs every existing row meets at the defaults (validated in 20261211175806_gtm_utm_tagging_validate); the previous release never names any of them, its inserts get the defaults, and its reads select named columns.
 
 -- Migration: gtm_utm_tagging
 -- Created: 2026-12-11T08:08:55Z
@@ -14,7 +14,7 @@
 --                                  an item of the campaign is tagged. The
 --                                  partial unique index is built
 --                                  concurrently in
---                                  20261211080859_gtm_utm_campaign_key_index.
+--                                  20261211175805_gtm_utm_campaign_key_index.
 --   gtm_campaign_utm_keys          every key a campaign has had, so the
 --                                  attribution read still counts links that
 --                                  went out under a key a person renamed
