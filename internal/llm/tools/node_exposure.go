@@ -87,6 +87,23 @@ var nodeExposedTools = []NodeExposure{
 	{Tool: ToolListGtmCrmOutbox, OutputType: reflect.TypeOf(ListGtmCrmOutboxOutput{})},
 	{Tool: ToolResolveGtmCrmStage, OutputType: reflect.TypeOf(ResolveGtmCrmStageOutput{})},
 	{Tool: ToolAckGtmCrmSync, OutputType: reflect.TypeOf(AckGtmCrmSyncOutput{})},
+	// The signal watcher's steps (gtm_signal_tools.go): read the ACTIVE
+	// monitors' queries, drop the candidates already stored, save the
+	// ranked ones, and list and mark the new ones a digest names. No
+	// model: the workflow fetches each source with http/request@1 (the
+	// platform's egress rules), ranks with a tool-less structured agent,
+	// and nothing posts; a reply is a person's, by hand. Outside text in
+	// list_gtm_signals' output is quoted data (untrusted.Text).
+	// get_gtm_drafting_brief: the signal watcher reads the org's voice
+	// once (format OTHER) and hands it to its ranker as data. Read-only,
+	// it stores nothing, and returns only the org's own voice data: its
+	// style guides, positioning and audiences.
+	{Tool: ToolGetGtmDraftingBrief, OutputType: reflect.TypeOf(gtmBriefView{})},
+	{Tool: ToolListGtmSignalMonitors, OutputType: reflect.TypeOf(ListGtmSignalMonitorsOutput{})},
+	{Tool: ToolFilterNewGtmSignals, OutputType: reflect.TypeOf(FilterNewGtmSignalsOutput{})},
+	{Tool: ToolSaveGtmSignals, OutputType: reflect.TypeOf(SaveGtmSignalsOutput{})},
+	{Tool: ToolListGtmSignals, OutputType: reflect.TypeOf(ListGtmSignalsOutput{})},
+	{Tool: ToolMarkGtmSignalsDigested, OutputType: reflect.TypeOf(MarkGtmSignalsDigestedOutput{})},
 }
 
 // NodeExposedTools returns every tool that opted in to node exposure, ordered

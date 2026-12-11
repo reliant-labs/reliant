@@ -118,6 +118,7 @@ var gtmToolNames = []string{
 	ToolGetGtmDraftingBrief, ToolGetGtmCampaignBrief, ToolListGtmAngles, ToolSaveGtmAngle,
 	ToolGetGtmThread, ToolRecordGtmReply,
 	ToolListGtmCrmOutbox, ToolAckGtmCrmSync, ToolPlanGtmCrmSetup, ToolResolveGtmCrmStage,
+	ToolListGtmSignalMonitors, ToolFilterNewGtmSignals, ToolSaveGtmSignals, ToolListGtmSignals, ToolSaveGtmSignalMonitor, ToolMarkGtmSignalsDigested,
 }
 
 var gtmReadTools = map[string]bool{
@@ -127,9 +128,10 @@ var gtmReadTools = map[string]bool{
 	ToolGetGtmWorkflowTemplate: true,
 	ToolListGtmCampaignSteps:   true,
 	ToolGetGtmDraftingBrief:    true, ToolGetGtmCampaignBrief: true, ToolListGtmAngles: true,
-	ToolGetGtmThread:     true,
-	ToolListGtmProspects: true,
-	ToolListGtmCrmOutbox: true,
+	ToolGetGtmThread:          true,
+	ToolListGtmProspects:      true,
+	ToolListGtmCrmOutbox:      true,
+	ToolListGtmSignalMonitors: true, ToolFilterNewGtmSignals: true, ToolListGtmSignals: true,
 }
 
 // gtmChats is the chat store: chat-1 in tenant zero, another chat in an org
@@ -201,6 +203,9 @@ func newGTMTestTool(name string, svc GTMService, sender GTMEmailSender) Tool {
 		ToolGetGtmThread: NewGetGtmThreadTool, ToolRecordGtmReply: NewRecordGtmReplyTool,
 		ToolListGtmCrmOutbox: NewListGtmCrmOutboxTool, ToolAckGtmCrmSync: NewAckGtmCrmSyncTool,
 		ToolPlanGtmCrmSetup: NewPlanGtmCrmSetupTool, ToolResolveGtmCrmStage: NewResolveGtmCrmStageTool,
+		ToolListGtmSignalMonitors: NewListGtmSignalMonitorsTool, ToolFilterNewGtmSignals: NewFilterNewGtmSignalsTool,
+		ToolSaveGtmSignals: NewSaveGtmSignalsTool, ToolListGtmSignals: NewListGtmSignalsTool,
+		ToolSaveGtmSignalMonitor: NewSaveGtmSignalMonitorTool, ToolMarkGtmSignalsDigested: NewMarkGtmSignalsDigestedTool,
 	}[name]
 	if !ok {
 		panic("not a GTM tool: " + name)

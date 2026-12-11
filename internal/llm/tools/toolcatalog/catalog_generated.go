@@ -272,6 +272,13 @@ var generatedToolParams = map[string]ToolParams{
 		},
 		Unbindable: map[string]string{},
 	},
+	"filter_new_gtm_signals": {
+		Bindable: map[string]struct{}{
+			"external_ids": {},
+			"source":       {},
+		},
+		Unbindable: map[string]string{},
+	},
 	"find_replace": {
 		Bindable: map[string]struct{}{
 			"file_glob":    {},
@@ -1286,6 +1293,25 @@ var generatedToolParams = map[string]ToolParams{
 		},
 		Unbindable: map[string]string{},
 	},
+	"list_gtm_signal_monitors": {
+		Bindable: map[string]struct{}{
+			"status": {},
+		},
+		Unbindable: map[string]string{},
+	},
+	"list_gtm_signals": {
+		Bindable: map[string]struct{}{
+			"min_score":  {},
+			"monitor_id": {},
+			"page_size":  {},
+			"page_token": {},
+			"since":      {},
+			"source":     {},
+			"status":     {},
+			"undigested": {},
+		},
+		Unbindable: map[string]string{},
+	},
 	"list_gtm_strategies": {
 		Bindable: map[string]struct{}{
 			"id":         {},
@@ -1422,6 +1448,12 @@ var generatedToolParams = map[string]ToolParams{
 			"reserved_min_priority": {},
 			"reserved_slots":        {},
 			"selector":              {},
+		},
+		Unbindable: map[string]string{},
+	},
+	"mark_gtm_signals_digested": {
+		Bindable: map[string]struct{}{
+			"ids": {},
 		},
 		Unbindable: map[string]string{},
 	},
@@ -1694,6 +1726,27 @@ var generatedToolParams = map[string]ToolParams{
 		Bindable: map[string]struct{}{
 			"campaign_id": {},
 			"prospects":   {},
+		},
+		Unbindable: map[string]string{},
+	},
+	"save_gtm_signal_monitor": {
+		Bindable: map[string]struct{}{
+			"brief_md":          {},
+			"campaign_id":       {},
+			"exclude_terms":     {},
+			"expected_revision": {},
+			"id":                {},
+			"min_score":         {},
+			"name":              {},
+			"queries":           {},
+		},
+		Unbindable: map[string]string{},
+	},
+	"save_gtm_signals": {
+		Bindable: map[string]struct{}{
+			"candidate_ids": {},
+			"monitor_id":    {},
+			"signals":       {},
 		},
 		Unbindable: map[string]string{},
 	},
@@ -2198,6 +2251,7 @@ var generatedFeatureGated = map[string]string{
 	"ack_gtm_crm_sync":             "gtm",
 	"attach_gtm_asset":             "gtm",
 	"check_gtm_claims":             "gtm",
+	"filter_new_gtm_signals":       "gtm",
 	"get_gtm_campaign_brief":       "gtm",
 	"get_gtm_drafting_brief":       "gtm",
 	"get_gtm_positioning":          "gtm",
@@ -2212,8 +2266,11 @@ var generatedFeatureGated = map[string]string{
 	"list_gtm_crm_outbox":          "gtm",
 	"list_gtm_facts":               "gtm",
 	"list_gtm_prospects":           "gtm",
+	"list_gtm_signal_monitors":     "gtm",
+	"list_gtm_signals":             "gtm",
 	"list_gtm_strategies":          "gtm",
 	"list_gtm_strategy_library":    "gtm",
+	"mark_gtm_signals_digested":    "gtm",
 	"plan_gtm_crm_setup":           "gtm",
 	"read_product_analytics":       "gtm",
 	"record_gtm_reply":             "gtm",
@@ -2226,6 +2283,8 @@ var generatedFeatureGated = map[string]string{
 	"save_gtm_item":                "gtm",
 	"save_gtm_positioning":         "gtm",
 	"save_gtm_prospect":            "gtm",
+	"save_gtm_signal_monitor":      "gtm",
+	"save_gtm_signals":             "gtm",
 	"save_gtm_strategy":            "gtm",
 	"send_gtm_email":               "gtm",
 	"set_gtm_prospect_status":      "gtm",

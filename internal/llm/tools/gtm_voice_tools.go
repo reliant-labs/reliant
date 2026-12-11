@@ -173,7 +173,8 @@ func getGtmDraftingBrief(ctx context.Context, svc GTMService, actor gtm.Actor, p
 	if err != nil {
 		return gtmVoiceFailure(err, "No GTM campaign, item or channel with the id you gave. list_gtm_campaigns, list_gtm_calendar and list_gtm_channels list them; never guess ids.", false)
 	}
-	return gtmJSON(gtmBrief(b))
+	// Structured too: the signal watcher reads it as a node (node_exposure.go).
+	return gtmStructured(gtmBrief(b))
 }
 
 // --- get_gtm_campaign_brief ---
