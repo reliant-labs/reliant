@@ -1,0 +1,49 @@
+{
+  "ok": true,
+  "exit_code": 0,
+  "schema": "forge.db.backups/v1",
+  "environment": "prod",
+  "databases": [
+    {
+      "name": "shop",
+      "phase": "ready",
+      "instances": 1,
+      "storage_gib": 10,
+      "backups_active": true,
+      "retention_days": 7,
+      "earliest_restorable_at": "2026-11-23T03:10:00Z",
+      "latest_restorable_at": "2026-11-30T10:04:07Z",
+      "latest_restorable_basis": "continuous",
+      "wal_archiving_healthy": true,
+      "last_backup": {
+        "at": "2026-11-30T03:12:05Z",
+        "kind": "scheduled",
+        "status": "completed",
+        "size_bytes": 432013312
+      },
+      "last_successful_backup_at": "2026-11-30T03:12:05Z",
+      "next_backup_at": "2026-12-01T03:12:00Z",
+      "backups": [
+        {
+          "at": "2026-11-30T03:12:05Z",
+          "kind": "scheduled",
+          "status": "completed",
+          "size_bytes": 432013312
+        },
+        {
+          "at": "2026-11-28T03:12:03Z",
+          "kind": "scheduled",
+          "status": "failed",
+          "error": "no bucket permission"
+        },
+        {
+          "at": "2026-11-23T03:10:00Z",
+          "kind": "first",
+          "status": "completed",
+          "size_bytes": 1048576
+        }
+      ],
+      "restore_command": "forge db restore prod --to \u003ctime\u003e"
+    }
+  ]
+}
