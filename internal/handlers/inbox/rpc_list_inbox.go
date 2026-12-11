@@ -80,7 +80,7 @@ func (s *Service) ListInbox(
 	}
 	// The read may be shared with concurrent calls (sharedRead): this
 	// response gets its own copies.
-	for _, shared := range [][]*reliantv1.InboxItem{read.failing, read.storage, read.declarations, read.recovery, read.orgKeys, read.automationNotices, read.notices} {
+	for _, shared := range [][]*reliantv1.InboxItem{read.failing, read.storage, read.declarations, read.recovery, read.orgKeys, read.automationNotices, read.notices, read.connectionGrants} {
 		for _, it := range shared {
 			items = append(items, proto.CloneOf(it))
 		}
@@ -280,6 +280,15 @@ func (s *Service) readInbox(ctx context.Context, userID string) (*inboxReads, er
 		})
 		// Advisory: an admin also sees a key's state in the org's settings.
 		advisory("Failed to list the rejected keys of the caller's orgs for inbox", err)
+		return nil
+	})
+	g.Go(func() error {
+		err := lim.do(gctx, func() (err error) {
+			out.connectionGrants, err = s.connectionGrantItems(gctx, userID)
+			return err
+		})
+		// Advisory: an administrator also finds them under the connection's Requests.
+		advisory("Failed to list the pending connection access requests of the caller for inbox", err)
 		return nil
 	})
 	g.Go(func() error {

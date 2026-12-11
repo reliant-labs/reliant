@@ -213,6 +213,13 @@ enum InboxItemKind {
   // automation owner only, one item per org; dismissing it holds until
   // another of their automations there joins the set. Informational.
   INBOX_ITEM_KIND_AUTOMATIONS_ON_PERSONAL_ACCOUNTS = 17;
+  // A workflow was refused a grants-mode connection and filed an access
+  // request that waits for an administrator: the owners and admins of the
+  // connection's organization (the connection's owner, for a personal one),
+  // and no one else, as live roles. One item per pending request. It is
+  // decided with ConnectionService.DecideConnectionGrantRequest; nothing
+  // waits on it, since the refused run already failed.
+  INBOX_ITEM_KIND_CONNECTION_GRANT_REQUEST = 18;
   // A notice a workflow put in the person's Inbox (the notify tool, as an
   // invoke_tool node or an agent's call): a digest, a run's result. It is
   // stored, not derived from run state, and read-only: the person reads it
@@ -383,6 +390,7 @@ message InboxItem {
     InboxOrgProviderKeyRejected org_provider_key_rejected = 33;
     InboxAutomationNoOrgAccount automation_no_org_account = 34;
     InboxAutomationsOnPersonalAccounts automations_on_personal_accounts = 35;
+    InboxConnectionGrantRequest connection_grant_request = 36;
     InboxNotice notice = 38;
   }
   // 25 was run_finished (InboxRunFinished); see INBOX_ITEM_KIND 6.
@@ -426,6 +434,21 @@ message InboxOrgProviderKeyRejected {
   string key_hint = 5;
   // Why the provider refused it, as recorded.
   string reason = 6;
+}
+
+// InboxConnectionGrantRequest is a pending access request for a grants-mode
+// connection (INBOX_ITEM_KIND_CONNECTION_GRANT_REQUEST). The item's item_id is
+// "connection_grant_request:" and the request id; waiting_since is when it was
+// filed. The item names no chat, run or project.
+message InboxConnectionGrantRequest {
+  string request_id = 1;
+  string connection_id = 2;
+  string connection_name = 3;
+  // The connection's organization; empty for a personal connection.
+  string org_id = 4;
+  // The workflow version asked for, with its definition digest.
+  ConnectionGrantWorkflow workflow = 5;
+  string requested_by = 6;
 }
 
 // InboxAutomationNoOrgAccount is an automation paused because none of its
