@@ -324,7 +324,11 @@ func scrubResult(cred Credential, res *Result) {
 	res.ConnectionID = cred.ConnectionID()
 	res.Content = cred.Scrub(res.Content)
 	if res.Data != nil {
-		if raw, err := json.Marshal(res.Data); err == nil {
+		data := res.Data
+		// Fail closed: scrubbing an encoded value in a JSON number can make
+		// the JSON invalid. Never retain the original, unscrubbed data.
+		res.Data = nil
+		if raw, err := json.Marshal(data); err == nil {
 			var clean map[string]any
 			if json.Unmarshal([]byte(cred.Scrub(string(raw))), &clean) == nil {
 				res.Data = clean

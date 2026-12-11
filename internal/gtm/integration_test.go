@@ -107,7 +107,7 @@ func newGTMStack(t *testing.T) *gtmStack {
 	cp := &fakeControlPlane{envs: []*cpv1.DeployEnvironment{
 		{Id: "env-prod", Name: "prod"}, {Id: "env-staging", Name: "staging"},
 	}}
-	token := func() string { return analyticsToken }
+	token := analytics.StaticToken(func() string { return analyticsToken })
 	reader := analytics.New(analytics.Deps{
 		CP:    cp,
 		Token: token,
