@@ -4,6 +4,7 @@ package gitpublish
 import (
 	"encoding/json"
 	"slices"
+	"strings"
 )
 
 // The daemon commands a publish is made of. Two, so the credential exists for
@@ -121,6 +122,20 @@ type PushResponse struct {
 	// RemoteSHA is the remote branch's head, read back after a refused lease.
 	// Empty when the branch does not exist or could not be read.
 	RemoteSHA string `json:"remote_sha,omitempty"`
+}
+
+// RefusedForWorkflows reports whether a push Refusal is GitHub refusing a
+// GitHub App token that lacks the `workflows` permission ("refusing to allow a
+// GitHub App to create or update workflow `.github/workflows/ci.yml` without
+// `workflows` permission"): a commit in the push creates or updates a file
+// under .github/workflows/, a merge of main that brings one in included.
+// GitHub refuses the whole push, so nothing was applied and the same push may
+// be sent again with a token that holds the permission. An OAuth token's
+// refusal (the `workflow` scope) is not this one: no token is minted for it.
+func RefusedForWorkflows(refusal string) bool {
+	lo := strings.ToLower(refusal)
+	return strings.Contains(lo, "refusing to allow a github app to create or update workflow") &&
+		strings.Contains(lo, "workflows") && strings.Contains(lo, "permission")
 }
 
 // ValidLeaseSHA reports whether s can be a force_with_lease value: a full,

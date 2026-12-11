@@ -29,6 +29,21 @@ func TestValidLeaseSHA(t *testing.T) {
 	}
 }
 
+func TestRefusedForWorkflows(t *testing.T) {
+	t.Parallel()
+	for v, want := range map[string]bool{
+		// The daemon's refusal of forge#3517's push, as the fixer saw it.
+		"the push failed: ! [remote rejected] HEAD -> feat/ml (refusing to allow a GitHub App to create or update workflow `.github/workflows/release-ml-remediator.yml` without `workflows` permission)": true,
+		"refusing to allow a GitHub App to create or update workflow .github/workflows/ci.yml without workflows permission":                                                                               true,
+		// An OAuth token's: no App token is minted for it.
+		"refusing to allow an OAuth App to create or update workflow `.github/workflows/ci.yml` without `workflow` scope": false,
+		"the remote refused the push: a protection rule applies to this branch":                                           false,
+		"": false,
+	} {
+		assert.Equal(t, want, RefusedForWorkflows(v), "%q", v)
+	}
+}
+
 func TestHasCapability(t *testing.T) {
 	t.Parallel()
 	js := func(s string) *string { return &s }

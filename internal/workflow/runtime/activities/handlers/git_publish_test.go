@@ -47,7 +47,7 @@ type fakeToken struct {
 	actor string
 }
 
-func (f *fakeToken) PushToken(context.Context, httpaction.CallSite, gitpublish.Repo) (string, string, error) {
+func (f *fakeToken) PushToken(context.Context, httpaction.CallSite, gitpublish.Repo, bool) (string, string, error) {
 	f.calls++
 	return activityPushToken, f.actor, f.err
 }
@@ -58,6 +58,8 @@ type publishRouter struct {
 	placementRecordingRouter
 	prepare gitpublish.PrepareResponse
 	push    gitpublish.PushResponse
+	// replies, when set, answer the pushes in order; push answers the rest.
+	replies []gitpublish.PushResponse
 	pushErr error
 	mu      sync.Mutex
 	sent    []sentCommand
@@ -78,6 +80,13 @@ func (r *publishRouter) SendDaemonCommandToDaemon(_ context.Context, _, daemonID
 	case gitpublish.CommandPush:
 		if r.pushErr != nil {
 			return nil, r.pushErr
+		}
+		r.mu.Lock()
+		defer r.mu.Unlock()
+		if len(r.replies) > 0 {
+			reply := r.replies[0]
+			r.replies = r.replies[1:]
+			return json.Marshal(reply)
 		}
 		return json.Marshal(r.push)
 	}
@@ -331,6 +340,8 @@ type pushCredSource struct {
 	reqs     []httpaction.CredentialRequest
 	botErr   error
 	ownerErr error
+	// workflowsErr refuses only the bot token that carries workflows.
+	workflowsErr error
 }
 
 type bearer string
@@ -348,6 +359,12 @@ func (r *pushCredSource) Credential(_ context.Context, req httpaction.Credential
 	if req.ActingIdentity == httpaction.IdentityApp {
 		if r.botErr != nil {
 			return nil, r.botErr
+		}
+		if req.ActionID == writeledger.GitPushWorkflowsAction {
+			if r.workflowsErr != nil {
+				return nil, r.workflowsErr
+			}
+			return bearer("ghs_bot_workflows_push_token"), nil
 		}
 		return bearer("ghs_bot_push_token"), nil
 	}
@@ -456,4 +473,79 @@ func TestGitPublishActivity_OwnerIdentityStillPushesAsTheOwner(t *testing.T) {
 	require.NoError(t, json.Unmarshal(f.router.sent[1].payload, &push))
 	assert.Equal(t, "ghu_owner_push_token", push.Token)
 	assert.Equal(t, core.IntegrationActorOwner, f.ledger.pushes[0].Actor)
+}
+
+// workflowsRefusal is the daemon's reply when GitHub refuses the bot's push of
+// a commit that touches .github/workflows/ (control-plane#4730).
+var workflowsRefusal = gitpublish.PushResponse{Refusal: "the push failed: ! [remote rejected] HEAD -> fix/save (refusing to allow a GitHub App to create or update workflow `.github/workflows/ci.yml` without `workflows` permission)"}
+
+// The bot's push GitHub refused for want of `workflows` is sent once more with
+// a token minted for it with workflows, and both pushes are in the ledger.
+func TestGitPublishActivity_AppPushRefusedForWorkflowsIsSentAgainWithWorkflows(t *testing.T) {
+	t.Parallel()
+
+	f := newPublishActivityFixture(t)
+	f.router.replies = []gitpublish.PushResponse{workflowsRefusal}
+	src := &pushCredSource{}
+	out, err := f.runAs(t, httpaction.IdentityApp, src)
+	require.NoError(t, err)
+	assert.True(t, out.Pushed, out.Refusal)
+	assert.False(t, out.Refused)
+
+	require.Len(t, src.reqs, 2)
+	assert.Equal(t, writeledger.GitPushAction, src.reqs[0].ActionID)
+	assert.Equal(t, writeledger.GitPushWorkflowsAction, src.reqs[1].ActionID, "the second token carries workflows")
+	assert.Equal(t, httpaction.IdentityApp, src.reqs[1].ActingIdentity)
+	assert.False(t, src.ownerAsked())
+
+	assert.Equal(t, []string{gitpublish.CommandPrepare, gitpublish.CommandPush, gitpublish.CommandPush}, f.router.commands(), "prepared once, pushed twice")
+	var push gitpublish.PushRequest
+	require.NoError(t, json.Unmarshal(f.router.sent[2].payload, &push))
+	assert.Equal(t, "ghs_bot_workflows_push_token", push.Token)
+	assert.Equal(t, "abc1234def", push.ExpectSHA, "the same commit")
+	assert.Len(t, f.ledger.pushes, 2, "each push has its intent")
+}
+
+// A control plane or installation that will not mint workflows leaves the
+// push refused, with GitHub's reason and the mint's.
+func TestGitPublishActivity_WorkflowsTokenRefusedKeepsBothReasons(t *testing.T) {
+	t.Parallel()
+
+	f := newPublishActivityFixture(t)
+	f.router.replies = []gitpublish.PushResponse{workflowsRefusal}
+	src := &pushCredSource{workflowsErr: &httpaction.CredentialError{Code: httpaction.CodeFailedPrecondition, Message: "the Reliant GitHub App has not been granted the permissions this action needs"}}
+	out, err := f.runAs(t, httpaction.IdentityApp, src)
+	require.NoError(t, err)
+	assert.True(t, out.Refused)
+	assert.False(t, out.Pushed)
+	assert.Contains(t, out.Refusal, "without `workflows` permission")
+	assert.Contains(t, out.Refusal, "has not been granted the permissions")
+	assert.Equal(t, "autopilot/issue-12", out.Branch)
+	assert.Equal(t, []string{gitpublish.CommandPrepare, gitpublish.CommandPush}, f.router.commands(), "no second push")
+}
+
+// Only the bot's token is widened: the owner's refusal (an OAuth token has no
+// `workflows` permission to mint) and any other refusal are reported as they are.
+func TestGitPublishActivity_OtherRefusalsAreNotSentAgain(t *testing.T) {
+	t.Parallel()
+
+	for name, c := range map[string]struct {
+		identity string
+		reply    gitpublish.PushResponse
+	}{
+		"owner":     {"", workflowsRefusal},
+		"protected": {httpaction.IdentityApp, gitpublish.PushResponse{Refusal: "the remote refused the push: a protection rule applies to this branch"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newPublishActivityFixture(t)
+			f.router.replies = []gitpublish.PushResponse{c.reply}
+			src := &pushCredSource{}
+			out, err := f.runAs(t, c.identity, src)
+			require.NoError(t, err)
+			assert.True(t, out.Refused)
+			assert.Equal(t, c.reply.Refusal, out.Refusal)
+			assert.Len(t, src.reqs, 1)
+			assert.Equal(t, []string{gitpublish.CommandPrepare, gitpublish.CommandPush}, f.router.commands())
+		})
+	}
 }

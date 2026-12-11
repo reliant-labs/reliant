@@ -190,6 +190,11 @@ var actionPermissions = map[string]map[string]string{
 	"release.update": {"contents": "write"},
 	// git_publish's push (writeledger.GitPushAction): a branch is contents.
 	"git.push": {"contents": "write"},
+	// The same push sent again after GitHub refused it for want of
+	// `workflows` (writeledger.GitPushWorkflowsAction): a commit in it
+	// creates or updates a file under .github/workflows/. Only then, never by
+	// default, as the PR pipeline's merge of such a pull request.
+	"git.push.workflows": {"contents": "write", "workflows": "write"},
 }
 
 // issueOrPull is the least for a write to an issue that may be a pull request.

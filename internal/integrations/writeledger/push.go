@@ -19,6 +19,13 @@ import (
 // from the user's machine, so Recorder.Wrap never sees it.
 const GitPushAction = "git.push"
 
+// GitPushWorkflowsAction is the credential request of a git_publish push sent
+// again after GitHub refused the bot's push for want of the `workflows`
+// permission (gitpublish.RefusedForWorkflows): a bot token with contents and
+// workflows at write, minted for that one push. The ledger records the push
+// as GitPushAction all the same: it is the same write.
+const GitPushWorkflowsAction = "git.push.workflows"
+
 // Push is a branch push about to be made.
 type Push struct {
 	// Repo is "owner/name".

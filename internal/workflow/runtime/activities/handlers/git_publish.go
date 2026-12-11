@@ -60,8 +60,10 @@ type GitPublishActivity struct {
 // it is (core.IntegrationActorOwner or core.IntegrationActorApp). A run whose
 // activation chose the Reliant bot pushes with an installation token scoped to
 // repo, or not at all: an error here is never answered with the owner's token.
+// workflows asks the bot's token to carry the `workflows` permission too
+// (writeledger.GitPushWorkflowsAction); an owner's token is the same either way.
 type pushTokenSource interface {
-	PushToken(ctx context.Context, site httpaction.CallSite, repo gitpublish.Repo) (token string, actor string, err error)
+	PushToken(ctx context.Context, site httpaction.CallSite, repo gitpublish.Repo, workflows bool) (token string, actor string, err error)
 }
 
 // NewGitPublishActivity builds the activity. credentials resolves the GitHub
@@ -193,41 +195,77 @@ func (a *GitPublishActivity) Execute(ctx context.Context, input ActivityInput) (
 		return out, nil
 	}
 
-	// 3. Record the intent BEFORE pushing, with the sha the push will end on.
-	// The credential is not yet fetched: a ledger outage costs nothing.
-	token, actor, err := a.token.PushToken(ctx, site, repo)
-	if err != nil {
-		var ce *httpaction.CredentialError
-		if errors.As(err, &ce) {
-			return refuse("%s", ce.Message)
+	// 3 and 4, once per credential: pushWith returns the push's reply, or the
+	// refusal output (stop) when no push was sent.
+	var actor string
+	var intent *writeledger.PushIntent
+	pushWith := func(workflows bool) (push gitpublish.PushResponse, stop *reliantv1.GitPublishOutput, err error) {
+		// 3. Record the intent BEFORE pushing, with the sha the push will end on.
+		// The credential is not yet fetched: a ledger outage costs nothing.
+		token, who, err := a.token.PushToken(ctx, site, repo, workflows)
+		if err != nil {
+			var ce *httpaction.CredentialError
+			if errors.As(err, &ce) {
+				stop, err = refuse("%s", ce.Message)
+				return push, stop, err
+			}
+			return push, nil, fmt.Errorf("git_publish: fetching the credential: %w", err)
 		}
-		return nil, fmt.Errorf("git_publish: fetching the credential: %w", err)
-	}
-	intent, err := a.beginPush(ctx, writeledger.Push{
-		Repo: repo.String(), Branch: decision.Branch, SHA: prep.HeadSHA,
-		PullNumber: model.CelIntValue(args.GetPrHeadOf()),
-		RunID:      rtx.WorkflowID, NodeID: rtx.StepID, Actor: actor,
-	})
-	if err != nil {
-		return refuse("%v", err)
-	}
+		actor = who
+		intent, err = a.beginPush(ctx, writeledger.Push{
+			Repo: repo.String(), Branch: decision.Branch, SHA: prep.HeadSHA,
+			PullNumber: model.CelIntValue(args.GetPrHeadOf()),
+			RunID:      rtx.WorkflowID, NodeID: rtx.StepID, Actor: actor,
+		})
+		if err != nil {
+			stop, err = refuse("%v", err)
+			return push, stop, err
+		}
 
-	// 4. The push. The token lives in this payload and nowhere else.
-	push, err := a.push(ctx, machine, gitpublish.PushRequest{
-		Worktree: worktree, RemoteURL: gitpublish.RemoteURL(repo), Branch: decision.Branch,
-		ExpectSHA: prep.HeadSHA, ForceWithLease: lease, Token: token,
-	})
-	if err != nil {
-		// The machine may have pushed before it went away: ambiguous.
-		intent.Settle(ctx, writeledger.PushOutcome{Ambiguous: true, Error: err.Error()})
-		return nil, fmt.Errorf("git_publish: pushing: %w", err)
+		// 4. The push. The token lives in this payload and nowhere else.
+		push, err = a.push(ctx, machine, gitpublish.PushRequest{
+			Worktree: worktree, RemoteURL: gitpublish.RemoteURL(repo), Branch: decision.Branch,
+			ExpectSHA: prep.HeadSHA, ForceWithLease: lease, Token: token,
+		})
+		if err != nil {
+			// The machine may have pushed before it went away: ambiguous.
+			intent.Settle(ctx, writeledger.PushOutcome{Ambiguous: true, Error: err.Error()})
+			return push, nil, fmt.Errorf("git_publish: pushing: %w", err)
+		}
+		intent.Settle(ctx, writeledger.PushOutcome{Pushed: push.Pushed, Error: push.Refusal})
+		if lease != "" && !push.LeaseChecked {
+			// Cannot happen with an honest registration: the daemon listed the
+			// capability, then answered as one that does not know the field.
+			logging.ErrorContext(ctx, "[GitPublish] The daemon registered force_with_lease but did not report enforcing it",
+				"stepID", rtx.StepID, "daemonID", machine.daemonID, "repo", repo.String(), "branch", decision.Branch, "pushed", push.Pushed)
+		}
+		return push, nil, nil
 	}
-	intent.Settle(ctx, writeledger.PushOutcome{Pushed: push.Pushed, Error: push.Refusal})
-	if lease != "" && !push.LeaseChecked {
-		// Cannot happen with an honest registration: the daemon listed the
-		// capability, then answered as one that does not know the field.
-		logging.ErrorContext(ctx, "[GitPublish] The daemon registered force_with_lease but did not report enforcing it",
-			"stepID", rtx.StepID, "daemonID", machine.daemonID, "repo", repo.String(), "branch", decision.Branch, "pushed", push.Pushed)
+	push, stop, err := pushWith(false)
+	if stop != nil || err != nil {
+		return stop, err
+	}
+	// The bot's token carries no `workflows` by default, and GitHub refuses
+	// any push of a commit that creates or updates .github/workflows/ without
+	// it (control-plane#4730: the PR pipeline's fixer could never push a fix
+	// to such a pull request). The refused push applied nothing, so it is
+	// sent once more with a token minted for it with workflows, never kept.
+	// An installation or control plane that refuses `workflows` leaves the
+	// push refused, with both reasons.
+	if push.Refusal != "" && actor == core.IntegrationActorApp && gitpublish.RefusedForWorkflows(push.Refusal) {
+		first := push.Refusal
+		push, stop, err = pushWith(true)
+		if err != nil {
+			return nil, err
+		}
+		if stop != nil {
+			stop.Branch, stop.Sha = decision.Branch, prep.HeadSHA
+			stop.Refusal = first + "; a token with the workflows permission could not be had: " + stop.Refusal
+			return stop, nil
+		}
+		if push.Refusal != "" {
+			push.Refusal = "with the workflows permission: " + push.Refusal
+		}
 	}
 	if push.Refusal != "" {
 		out.Refused, out.Refusal = true, push.Refusal
@@ -341,7 +379,7 @@ func workflowNameOf(chat *core.Chat) string {
 // any other write the bot makes: there is no second, looser path to the owner.
 type runPushToken struct{ credentials httpaction.CredentialSource }
 
-func (o runPushToken) PushToken(ctx context.Context, site httpaction.CallSite, repo gitpublish.Repo) (string, string, error) {
+func (o runPushToken) PushToken(ctx context.Context, site httpaction.CallSite, repo gitpublish.Repo, workflows bool) (string, string, error) {
 	if o.credentials == nil {
 		return "", "", &httpaction.CredentialError{Code: httpaction.CodeFailedPrecondition, Message: "connections are not available in this process"}
 	}
@@ -359,6 +397,9 @@ func (o runPushToken) PushToken(ctx context.Context, site httpaction.CallSite, r
 	case httpaction.IdentityApp:
 		req.ActingIdentity, req.Automation = site.ActingIdentity, site.Automation
 		req.ActionID, req.Mutates = writeledger.GitPushAction, true
+		if workflows {
+			req.ActionID = writeledger.GitPushWorkflowsAction
+		}
 		req.Params = map[string]any{"owner": repo.Owner, "repo": repo.Name}
 		actor = core.IntegrationActorApp
 	default:

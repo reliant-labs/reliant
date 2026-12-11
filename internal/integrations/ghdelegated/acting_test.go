@@ -142,6 +142,13 @@ func TestReleaseWritesAskForContentsAlone(t *testing.T) {
 	}
 }
 
+// A push GitHub refused for want of `workflows` is sent again with it, beside
+// contents; a plain push never carries it.
+func TestGitPushAsksForWorkflowsOnlyWhenNamed(t *testing.T) {
+	assert.Equal(t, map[string]string{"contents": "write"}, permissionsFor("git.push"))
+	assert.Equal(t, map[string]string{"contents": "write", "workflows": "write"}, permissionsFor("git.push.workflows"))
+}
+
 // A mint that cannot be done must FAIL the write. It never falls through to the
 // owner's token: the activation said the bot makes this write.
 func TestActingAsApp_RefusalsNeverFallBackToTheOwner(t *testing.T) {
