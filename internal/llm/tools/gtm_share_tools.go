@@ -38,7 +38,7 @@ type gtmShareLinkView struct {
 	Note       string `json:"note"`
 }
 
-const gtmShareLinkNote = "This link is a DRAFT: it shows nothing to anyone until a person activates it, in the item's Share by link panel in GTM. The url is shown only now; put it where it is needed (an email draft's body) rather than asking for it again. Opens are recorded (when, and a coarse client); the page tells the reader so."
+const gtmShareLinkNote = "This link is a DRAFT: it shows nothing to anyone until a person activates it, either in the item's Share by link panel in GTM or by approving the send card of an email whose body contains the url (the approval activates it, with the send). The url is shown only now; put it where it is needed (an email draft's body) rather than asking for it again. Opens are recorded (when, and a coarse client); the page tells the reader so."
 
 const createGtmShareLinkDescription = "Make a DRAFT share link to a GTM item (its title and text) or an asset (a file), for a person to activate. Returns the link's url, once: an https address on the org's share site that, once a person activates it, shows the item's text as it was at activation (later edits do not change it) or the file, to whoever has the url. A DRAFT shows nothing. With recipient_contact_id the link is that contact's own, so the org can see when they opened it; make one per recipient. Use share links in investor updates and warm one-to-one email, never in first-contact cold email. Unavailable when share links are not turned on for this server, and for assets when file storage is not set up."
 

@@ -353,6 +353,22 @@ func (s *service) SendItemEmail(ctx context.Context, actor Actor, in SendItemEma
 		if err := s.checkSuppressed(ctx, org, row); err != nil {
 			return err
 		}
+		// The share links the body names (share_email.go): each the org's
+		// and sendable; a DRAFT is activated by a person's card only, here,
+		// in the hold's transaction, so it is live before the email that
+		// names it goes out and a hold that fails activates nothing.
+		links, err := s.shareLinksIn(ctx, org, row.BodyMd, s.now())
+		if err != nil {
+			return err
+		}
+		if draftShareLinks(links) > 0 {
+			if in.Auto != nil {
+				return autoInFlight(shareLinkNote)
+			}
+			if err := s.activateEmailShareLinks(ctx, actor, links, s.now()); err != nil {
+				return err
+			}
+		}
 		msg = EmailMessage{
 			To: slices.Clone(row.EmailTo), Subject: row.EmailSubject, BodyMD: row.BodyMd, From: run.From,
 			ThreadID: thread.ThreadID, InReplyTo: thread.InReplyTo, References: thread.References,
