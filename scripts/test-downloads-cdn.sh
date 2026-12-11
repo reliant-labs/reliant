@@ -208,6 +208,13 @@ strict_with 4 '.result.rules |= (map(select(.ref == "downloads_versioned_immutab
 grep -q '^  CONFLICT feeds_day ' "$fx/out" || fail "the rule between the two is not named: $(cat "$fx/out")"
 strict_with 0 '.result.rules += [$x]' '{"id":"r-app","ref":"app","enabled":true,"action":"set_cache_settings","expression":"(http.host eq \"app.reliantlabs.io\" and http.request.uri.path.extension eq \"js\")","action_parameters":{"cache":true}}'
 strict_with 4 '.result.rules += [$x]' '{"id":"r-or","ref":"app_or","enabled":true,"action":"set_cache_settings","expression":"(http.host eq \"app.reliantlabs.io\") or (http.request.uri.path.extension eq \"dmg\")","action_parameters":{"cache":true}}'
+# XOR can match downloads even though the expression starts with another host.
+for op in xor '^^'; do
+  XOR="$(jq -nc --arg op "$op" '{id:"r-xor",ref:"app_xor",enabled:true,action:"set_cache_settings",expression:("(http.host eq \"app.reliantlabs.io\" and true " + $op + " http.host eq \"downloads.reliantlabs.io\")"),action_parameters:{cache:true,edge_ttl:{mode:"override_origin",default:86400}}}')"
+  strict_with 4 '.result.rules += [$x]' "$XOR"
+  grep -q '^  CONFLICT app_xor ' "$fx/out" || fail "the XOR rule is not named: $(cat "$fx/out")"
+  [ -z "$(writes)" ] || fail "a --strict XOR plan wrote: $(writes)"
+done
 strict_with 0 '.result.rules += [($x | .enabled = false)]' "$ZONEWIDE"
 echo "ok: --strict fails (4) on any enabled rule after the catch-all not provably for another host, named or zone-wide, between or after"
 

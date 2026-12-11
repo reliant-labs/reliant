@@ -223,14 +223,15 @@ if ! skipped cache-rules; then
     # the two, overriding the feeds, or after both) and is not PROVABLY for
     # another host. Naming this host is not required: `true`, or a path match,
     # overrides these as surely. Provably another host means the expression is
-    # `http.host eq "<other>"`, alone or ANDed with more, with no `or` anywhere.
+    # `http.host eq "<other>"`, alone or ANDed with more, with no OR or XOR
+    # anywhere (including their symbolic spellings, || and ^^).
     jq -r --arg host "$HOST" --arg a "$RULE_ALL" --arg v "$RULE_VERSIONED" \
       '(.result.rules // []) as $r | ([$r[].ref] | index($a)) as $ia |
        $r | to_entries[] | select($ia != null and .key > $ia and .value.enabled) |
        select((.value.ref // "") != $a and (.value.ref // "") != $v) |
        (.value.expression // "" | gsub("^\\s+|\\s+$"; "")) as $e |
        ([$e | capture("^\\(?\\s*http\\.host\\s+eq\\s+\"(?<h>[^\"]+)\"\\s*(\\)\\s*$|$|\\s+and\\s)")] | .[0].h) as $other |
-       select(($other != null and $other != $host and ($e | test("\\bor\\b|\\|\\|") | not)) | not) |
+       select(($other != null and $other != $host and ($e | test("\\b(or|xor)\\b|\\|\\||\\^\\^") | not)) | not) |
        "\(.value.ref // .value.id) \"\(.value.description // "")\" runs after \($a) and may override it for \($host): \($e)"' \
       <<< "$RULESET" > "$CONFLICTS_FILE"
     CONFLICTS="$(wc -l < "$CONFLICTS_FILE" | tr -d ' ')"
