@@ -188,6 +188,11 @@ func (s *service) CreateCampaign(ctx context.Context, actor Actor, in CreateCamp
 	); err != nil {
 		return Campaign{}, err
 	}
+	if in.UTMCampaign != "" {
+		if err := checkCampaignKey(in.UTMCampaign); err != nil {
+			return Campaign{}, err
+		}
+	}
 	if in.TemplateKey != "" {
 		if err := checkTemplateKey(in.TemplateKey); err != nil {
 			return Campaign{}, err
@@ -235,7 +240,15 @@ func (s *service) CreateCampaign(ctx context.Context, actor Actor, in CreateCamp
 		if in.DirectionMD != "" {
 			setDirection(row, actor, in.DirectionMD, now)
 		}
+		if in.UTMCampaign != "" {
+			if err := s.renameCampaignKey(ctx, row, in.UTMCampaign); err != nil {
+				return err
+			}
+		}
 		if err := s.store.CreateCampaign(ctx, row); err != nil {
+			return err
+		}
+		if err := s.recordCampaignKey(ctx, row, now); err != nil {
 			return err
 		}
 		if tpl != nil {
@@ -272,6 +285,11 @@ func (s *service) UpdateCampaign(ctx context.Context, actor Actor, in UpdateCamp
 	}
 	if in.DirectionMD != nil {
 		if err := checkDirection(*in.DirectionMD); err != nil {
+			return Campaign{}, err
+		}
+	}
+	if in.UTMCampaign != nil {
+		if err := checkCampaignKey(*in.UTMCampaign); err != nil {
 			return Campaign{}, err
 		}
 	}
@@ -343,6 +361,11 @@ func (s *service) UpdateCampaign(ctx context.Context, actor Actor, in UpdateCamp
 			}
 			row.PlannedChannelIds, row.PlannedFormats = nonNil(channels), formatNames(formats)
 		}
+		if in.UTMCampaign != nil {
+			if err := s.renameCampaignKey(ctx, row, *in.UTMCampaign); err != nil {
+				return err
+			}
+		}
 		row.UpdatedAt = s.now()
 		if err := s.store.UpdateCampaign(ctx, row, in.ExpectedRevision); err != nil {
 			return s.writeErr(err, in.ID, in.ExpectedRevision, func() (int32, error) {
@@ -352,6 +375,9 @@ func (s *service) UpdateCampaign(ctx context.Context, actor Actor, in UpdateCamp
 				}
 				return cur.Revision, nil
 			})
+		}
+		if err := s.recordCampaignKey(ctx, row, row.UpdatedAt); err != nil {
+			return err
 		}
 		stored, err := s.store.GetCampaign(ctx, actor.OrgID, in.ID)
 		if err != nil {
