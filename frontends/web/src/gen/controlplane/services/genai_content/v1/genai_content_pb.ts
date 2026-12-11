@@ -3,19 +3,21 @@
 /* eslint-disable */
 // @ts-nocheck
 
-import type { GenFile, GenMessage, GenService } from "@bufbuild/protobuf/codegenv2";
-import { fileDesc, messageDesc, serviceDesc } from "@bufbuild/protobuf/codegenv2";
+import type { GenEnum, GenFile, GenMessage, GenService } from "@bufbuild/protobuf/codegenv2";
+import { enumDesc, fileDesc, messageDesc, serviceDesc } from "@bufbuild/protobuf/codegenv2";
 import { file_buf_validate_validate } from "../../../buf/validate/validate_pb";
 import { file_forge_v1_forge } from "../../../forge/v1/forge_pb";
 import type { Timestamp } from "@bufbuild/protobuf/wkt";
 import { file_google_protobuf_timestamp } from "@bufbuild/protobuf/wkt";
+import type { QueryScope } from "../../observability/v1/observability_pb";
+import { file_services_observability_v1_observability } from "../../observability/v1/observability_pb";
 import type { Message } from "@bufbuild/protobuf";
 
 /**
  * Describes the file services/genai_content/v1/genai_content.proto.
  */
 export const file_services_genai_content_v1_genai_content: GenFile = /*@__PURE__*/
-  fileDesc("Ci1zZXJ2aWNlcy9nZW5haV9jb250ZW50L3YxL2dlbmFpX2NvbnRlbnQucHJvdG8SD2NvbnRyb2xwbGFuZS52MSI+CiBHZXRDb250ZW50Q2FwdHVyZVNldHRpbmdzUmVxdWVzdBIaCgZvcmdfaWQYASABKAlCCrpIB3IFEAEYgAEizwEKGUNvbnRlbnRDYXB0dXJlRW52aXJvbm1lbnQSDgoGZW52X2lkGAEgASgJEhAKCGVudl9uYW1lGAIgASgJEhAKCG1lc3NhZ2VzGAMgASgIEg8KB3Rvb2xfaW8YBCABKAgSDgoGc2FtcGxlGAUgASgBEhsKE21heF9hdHRyaWJ1dGVfYnl0ZXMYBiABKAUSFgoOcmV0ZW50aW9uX2RheXMYByABKAUSFwoPcmVkYWN0X3BhdHRlcm5zGAggASgFEg8KB2ludmFsaWQYCSABKAgiywEKIUdldENvbnRlbnRDYXB0dXJlU2V0dGluZ3NSZXNwb25zZRIYChBjYXB0dXJlX2Rpc2FibGVkGAEgASgIEg4KBnJlYXNvbhgCIAEoCRISCgp1cGRhdGVkX2J5GAMgASgJEi4KCnVwZGF0ZWRfYXQYBCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEjgKBGVudnMYBSADKAsyKi5jb250cm9scGxhbmUudjEuQ29udGVudENhcHR1cmVFbnZpcm9ubWVudCJtCiNTZXRPcmdDb250ZW50Q2FwdHVyZURpc2FibGVkUmVxdWVzdBIaCgZvcmdfaWQYASABKAlCCrpIB3IFEAEYgAESEAoIZGlzYWJsZWQYAiABKAgSGAoGcmVhc29uGAMgASgJQgi6SAVyAxiACCKUAQokU2V0T3JnQ29udGVudENhcHR1cmVEaXNhYmxlZFJlc3BvbnNlEhgKEGNhcHR1cmVfZGlzYWJsZWQYASABKAgSDgoGcmVhc29uGAIgASgJEhIKCnVwZGF0ZWRfYnkYAyABKAkSLgoKdXBkYXRlZF9hdBgEIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXAy7QQKE0dlbkFJQ29udGVudFNlcnZpY2US1QEKGUdldENvbnRlbnRDYXB0dXJlU2V0dGluZ3MSMS5jb250cm9scGxhbmUudjEuR2V0Q29udGVudENhcHR1cmVTZXR0aW5nc1JlcXVlc3QaMi5jb250cm9scGxhbmUudjEuR2V0Q29udGVudENhcHR1cmVTZXR0aW5nc1Jlc3BvbnNlIlGQAgGiuxhKCAEYATIPSW52YWxpZEFyZ3VtZW50MhBQZXJtaXNzaW9uRGVuaWVkMgtVbmF2YWlsYWJsZToUOhJhIHJlYWQgb2Ygc2V0dGluZ3MSlwIKHFNldE9yZ0NvbnRlbnRDYXB0dXJlRGlzYWJsZWQSNC5jb250cm9scGxhbmUudjEuU2V0T3JnQ29udGVudENhcHR1cmVEaXNhYmxlZFJlcXVlc3QaNS5jb250cm9scGxhbmUudjEuU2V0T3JnQ29udGVudENhcHR1cmVEaXNhYmxlZFJlc3BvbnNlIokBorsYhAEIATIPSW52YWxpZEFyZ3VtZW50MhBQZXJtaXNzaW9uRGVuaWVkMghJbnRlcm5hbDILVW5hdmFpbGFibGU6RjpEcmVjb3JkZWQgaW4gdGhlIG9yZydzIGF1ZGl0IGxvZyAoZ2VuYWlfY29udGVudC5jYXB0dXJlX2Rpc2FibGVkLnNldCkaZIK1GGAKE0dlbkFJQ29udGVudFNlcnZpY2USBTEuMC4wGkJDYXB0dXJlZCBHZW5BSSBjb250ZW50OiB0aGUgb3JnJ3MgY2FwdHVyZSBzZXR0aW5ncyBhbmQga2lsbCBzd2l0Y2hC4AEKE2NvbS5jb250cm9scGxhbmUudjFCEUdlbmFpQ29udGVudFByb3RvUAFaWWdpdGh1Yi5jb20vcmVsaWFudC1sYWJzL3JlbGlhbnQvZ2VuL2NvbnRyb2xwbGFuZS9zZXJ2aWNlcy9nZW5haV9jb250ZW50L3YxO2NvbnRyb2xwbGFuZXYxogIDQ1hYqgIPQ29udHJvbHBsYW5lLlYxygIPQ29udHJvbHBsYW5lXFYx4gIbQ29udHJvbHBsYW5lXFYxXEdQQk1ldGFkYXRh6gIQQ29udHJvbHBsYW5lOjpWMWIGcHJvdG8z", [file_buf_validate_validate, file_forge_v1_forge, file_google_protobuf_timestamp]);
+  fileDesc("Ci1zZXJ2aWNlcy9nZW5haV9jb250ZW50L3YxL2dlbmFpX2NvbnRlbnQucHJvdG8SD2NvbnRyb2xwbGFuZS52MSI+CiBHZXRDb250ZW50Q2FwdHVyZVNldHRpbmdzUmVxdWVzdBIaCgZvcmdfaWQYASABKAlCCrpIB3IFEAEYgAEizwEKGUNvbnRlbnRDYXB0dXJlRW52aXJvbm1lbnQSDgoGZW52X2lkGAEgASgJEhAKCGVudl9uYW1lGAIgASgJEhAKCG1lc3NhZ2VzGAMgASgIEg8KB3Rvb2xfaW8YBCABKAgSDgoGc2FtcGxlGAUgASgBEhsKE21heF9hdHRyaWJ1dGVfYnl0ZXMYBiABKAUSFgoOcmV0ZW50aW9uX2RheXMYByABKAUSFwoPcmVkYWN0X3BhdHRlcm5zGAggASgFEg8KB2ludmFsaWQYCSABKAgiywEKIUdldENvbnRlbnRDYXB0dXJlU2V0dGluZ3NSZXNwb25zZRIYChBjYXB0dXJlX2Rpc2FibGVkGAEgASgIEg4KBnJlYXNvbhgCIAEoCRISCgp1cGRhdGVkX2J5GAMgASgJEi4KCnVwZGF0ZWRfYXQYBCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEjgKBGVudnMYBSADKAsyKi5jb250cm9scGxhbmUudjEuQ29udGVudENhcHR1cmVFbnZpcm9ubWVudCJtCiNTZXRPcmdDb250ZW50Q2FwdHVyZURpc2FibGVkUmVxdWVzdBIaCgZvcmdfaWQYASABKAlCCrpIB3IFEAEYgAESEAoIZGlzYWJsZWQYAiABKAgSGAoGcmVhc29uGAMgASgJQgi6SAVyAxiACCKUAQokU2V0T3JnQ29udGVudENhcHR1cmVEaXNhYmxlZFJlc3BvbnNlEhgKEGNhcHR1cmVfZGlzYWJsZWQYASABKAgSDgoGcmVhc29uGAIgASgJEhIKCnVwZGF0ZWRfYnkYAyABKAkSLgoKdXBkYXRlZF9hdBgEIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXAiwAEKFkdldEdlbkFJQ29udGVudFJlcXVlc3QSMgoFc2NvcGUYASABKAsyGy5jb250cm9scGxhbmUudjEuUXVlcnlTY29wZUIGukgDyAEBEicKCHRyYWNlX2lkGAIgASgJQhW6SBJyEDIOXlswLTlhLWZdezMyfSQSLwoIc3Bhbl9pZHMYAyADKAlCHbpIGpIBFxDoByISchAyDl5bMC05YS1mXXsxNn0kEhgKBnJlYXNvbhgEIAEoCUIIukgFcgMYgAgizQEKEEdlbkFJQ29udGVudEl0ZW0SDwoHc3Bhbl9pZBgBIAEoCRItCgl0aW1lc3RhbXAYAiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEhAKCGNhdGVnb3J5GAMgASgJEgwKBGtpbmQYBCABKAkSCwoDa2V5GAUgASgJEgwKBHJvbGUYBiABKAkSDQoFaW5kZXgYByABKA0SDAoEYm9keRgIIAEoCRIRCgl0cnVuY2F0ZWQYCSABKAgSDgoGc2hhMjU2GAogASgJIqMBChdHZXRHZW5BSUNvbnRlbnRSZXNwb25zZRIxCgVzdGF0ZRgBIAEoDjIiLmNvbnRyb2xwbGFuZS52MS5HZW5BSUNvbnRlbnRTdGF0ZRIwCgVpdGVtcxgCIAMoCzIhLmNvbnRyb2xwbGFuZS52MS5HZW5BSUNvbnRlbnRJdGVtEhEKCXRydW5jYXRlZBgDIAEoCBIQCghhdWRpdF9pZBgEIAEoCSqpAQoRR2VuQUlDb250ZW50U3RhdGUSJAogR0VOX0FJX0NPTlRFTlRfU1RBVEVfVU5TUEVDSUZJRUQQABIhCh1HRU5fQUlfQ09OVEVOVF9TVEFURV9DQVBUVVJFRBABEiQKIEdFTl9BSV9DT05URU5UX1NUQVRFX0NBUFRVUkVfT0ZGEAISJQohR0VOX0FJX0NPTlRFTlRfU1RBVEVfTk9UX0NBUFRVUkVEEAMy0QYKE0dlbkFJQ29udGVudFNlcnZpY2US1QEKGUdldENvbnRlbnRDYXB0dXJlU2V0dGluZ3MSMS5jb250cm9scGxhbmUudjEuR2V0Q29udGVudENhcHR1cmVTZXR0aW5nc1JlcXVlc3QaMi5jb250cm9scGxhbmUudjEuR2V0Q29udGVudENhcHR1cmVTZXR0aW5nc1Jlc3BvbnNlIlGQAgGiuxhKCAEYATIPSW52YWxpZEFyZ3VtZW50MhBQZXJtaXNzaW9uRGVuaWVkMgtVbmF2YWlsYWJsZToUOhJhIHJlYWQgb2Ygc2V0dGluZ3MSlwIKHFNldE9yZ0NvbnRlbnRDYXB0dXJlRGlzYWJsZWQSNC5jb250cm9scGxhbmUudjEuU2V0T3JnQ29udGVudENhcHR1cmVEaXNhYmxlZFJlcXVlc3QaNS5jb250cm9scGxhbmUudjEuU2V0T3JnQ29udGVudENhcHR1cmVEaXNhYmxlZFJlc3BvbnNlIokBorsYhAEIATIPSW52YWxpZEFyZ3VtZW50MhBQZXJtaXNzaW9uRGVuaWVkMghJbnRlcm5hbDILVW5hdmFpbGFibGU6RjpEcmVjb3JkZWQgaW4gdGhlIG9yZydzIGF1ZGl0IGxvZyAoZ2VuYWlfY29udGVudC5jYXB0dXJlX2Rpc2FibGVkLnNldCkS4QEKD0dldEdlbkFJQ29udGVudBInLmNvbnRyb2xwbGFuZS52MS5HZXRHZW5BSUNvbnRlbnRSZXF1ZXN0GiguY29udHJvbHBsYW5lLnYxLkdldEdlbkFJQ29udGVudFJlc3BvbnNlInuQAgGiuxh0CAEyD0ludmFsaWRBcmd1bWVudDIQUGVybWlzc2lvbkRlbmllZDIISW50ZXJuYWwyC1VuYXZhaWxhYmxlOjY6NHJlY29yZGVkIGluIHRoZSBvcmcncyBhdWRpdCBsb2cgKGdlbmFpX2NvbnRlbnQucmVhZCkaZIK1GGAKE0dlbkFJQ29udGVudFNlcnZpY2USBTEuMC4wGkJDYXB0dXJlZCBHZW5BSSBjb250ZW50OiB0aGUgb3JnJ3MgY2FwdHVyZSBzZXR0aW5ncyBhbmQga2lsbCBzd2l0Y2hC4AEKE2NvbS5jb250cm9scGxhbmUudjFCEUdlbmFpQ29udGVudFByb3RvUAFaWWdpdGh1Yi5jb20vcmVsaWFudC1sYWJzL3JlbGlhbnQvZ2VuL2NvbnRyb2xwbGFuZS9zZXJ2aWNlcy9nZW5haV9jb250ZW50L3YxO2NvbnRyb2xwbGFuZXYxogIDQ1hYqgIPQ29udHJvbHBsYW5lLlYxygIPQ29udHJvbHBsYW5lXFYx4gIbQ29udHJvbHBsYW5lXFYxXEdQQk1ldGFkYXRh6gIQQ29udHJvbHBsYW5lOjpWMWIGcHJvdG8z", [file_buf_validate_validate, file_forge_v1_forge, file_google_protobuf_timestamp, file_services_observability_v1_observability]);
 
 /**
  * @generated from message controlplane.v1.GetContentCaptureSettingsRequest
@@ -219,6 +221,202 @@ export const SetOrgContentCaptureDisabledResponseSchema: GenMessage<SetOrgConten
   messageDesc(file_services_genai_content_v1_genai_content, 4);
 
 /**
+ * @generated from message controlplane.v1.GetGenAIContentRequest
+ */
+export type GetGenAIContentRequest = Message<"controlplane.v1.GetGenAIContentRequest"> & {
+  /**
+   * The org and exactly one environment (env_ids). The other QueryScope
+   * fields do not narrow a content read.
+   *
+   * @generated from field: controlplane.v1.QueryScope scope = 1;
+   */
+  scope?: QueryScope | undefined;
+
+  /**
+   * The trace: 32 lower-case hex characters.
+   *
+   * @generated from field: string trace_id = 2;
+   */
+  traceId: string;
+
+  /**
+   * Narrow to these spans (16 lower-case hex each). Empty = the whole trace.
+   *
+   * @generated from field: repeated string span_ids = 3;
+   */
+  spanIds: string[];
+
+  /**
+   * Why the content is read; recorded in the audit.
+   *
+   * @generated from field: string reason = 4;
+   */
+  reason: string;
+};
+
+/**
+ * Describes the message controlplane.v1.GetGenAIContentRequest.
+ * Use `create(GetGenAIContentRequestSchema)` to create a new message.
+ */
+export const GetGenAIContentRequestSchema: GenMessage<GetGenAIContentRequest> = /*@__PURE__*/
+  messageDesc(file_services_genai_content_v1_genai_content, 5);
+
+/**
+ * GenAIContentItem is one captured value of one span.
+ *
+ * @generated from message controlplane.v1.GenAIContentItem
+ */
+export type GenAIContentItem = Message<"controlplane.v1.GenAIContentItem"> & {
+  /**
+   * @generated from field: string span_id = 1;
+   */
+  spanId: string;
+
+  /**
+   * @generated from field: google.protobuf.Timestamp timestamp = 2;
+   */
+  timestamp?: Timestamp | undefined;
+
+  /**
+   * "messages" or "tool_io".
+   *
+   * @generated from field: string category = 3;
+   */
+  category: string;
+
+  /**
+   * input | output | system | tool_arguments | tool_result | other.
+   *
+   * @generated from field: string kind = 4;
+   */
+  kind: string;
+
+  /**
+   * The attribute or event the value came from.
+   *
+   * @generated from field: string key = 5;
+   */
+  key: string;
+
+  /**
+   * @generated from field: string role = 6;
+   */
+  role: string;
+
+  /**
+   * The value's position within its span.
+   *
+   * @generated from field: uint32 index = 7;
+   */
+  index: number;
+
+  /**
+   * The captured (redacted) value.
+   *
+   * @generated from field: string body = 8;
+   */
+  body: string;
+
+  /**
+   * The value was cut at the environment's max_attribute_bytes.
+   *
+   * @generated from field: bool truncated = 9;
+   */
+  truncated: boolean;
+
+  /**
+   * Lower-case hex SHA-256 of body.
+   *
+   * @generated from field: string sha256 = 10;
+   */
+  sha256: string;
+};
+
+/**
+ * Describes the message controlplane.v1.GenAIContentItem.
+ * Use `create(GenAIContentItemSchema)` to create a new message.
+ */
+export const GenAIContentItemSchema: GenMessage<GenAIContentItem> = /*@__PURE__*/
+  messageDesc(file_services_genai_content_v1_genai_content, 6);
+
+/**
+ * @generated from message controlplane.v1.GetGenAIContentResponse
+ */
+export type GetGenAIContentResponse = Message<"controlplane.v1.GetGenAIContentResponse"> & {
+  /**
+   * @generated from field: controlplane.v1.GenAIContentState state = 1;
+   */
+  state: GenAIContentState;
+
+  /**
+   * @generated from field: repeated controlplane.v1.GenAIContentItem items = 2;
+   */
+  items: GenAIContentItem[];
+
+  /**
+   * More items exist than one read returns.
+   *
+   * @generated from field: bool truncated = 3;
+   */
+  truncated: boolean;
+
+  /**
+   * The audit record of this read.
+   *
+   * @generated from field: string audit_id = 4;
+   */
+  auditId: string;
+};
+
+/**
+ * Describes the message controlplane.v1.GetGenAIContentResponse.
+ * Use `create(GetGenAIContentResponseSchema)` to create a new message.
+ */
+export const GetGenAIContentResponseSchema: GenMessage<GetGenAIContentResponse> = /*@__PURE__*/
+  messageDesc(file_services_genai_content_v1_genai_content, 7);
+
+/**
+ * GenAIContentState says why a read returned the items it did.
+ *
+ * @generated from enum controlplane.v1.GenAIContentState
+ */
+export enum GenAIContentState {
+  /**
+   * @generated from enum value: GEN_AI_CONTENT_STATE_UNSPECIFIED = 0;
+   */
+  GEN_AI_CONTENT_STATE_UNSPECIFIED = 0,
+
+  /**
+   * Content is captured for the environment and the trace has some.
+   *
+   * @generated from enum value: GEN_AI_CONTENT_STATE_CAPTURED = 1;
+   */
+  GEN_AI_CONTENT_STATE_CAPTURED = 1,
+
+  /**
+   * The environment does not capture content (its release does not declare
+   * it, the declaration is invalid, or the org's kill switch is on).
+   *
+   * @generated from enum value: GEN_AI_CONTENT_STATE_CAPTURE_OFF = 2;
+   */
+  GEN_AI_CONTENT_STATE_CAPTURE_OFF = 2,
+
+  /**
+   * Capture is on but nothing is kept for this trace: unsampled, older than
+   * the content's retention, or not a GenAI trace.
+   *
+   * @generated from enum value: GEN_AI_CONTENT_STATE_NOT_CAPTURED = 3;
+   */
+  GEN_AI_CONTENT_STATE_NOT_CAPTURED = 3,
+}
+
+/**
+ * Describes the enum controlplane.v1.GenAIContentState.
+ */
+export const GenAIContentStateSchema: GenEnum<GenAIContentState> = /*@__PURE__*/
+  enumDesc(file_services_genai_content_v1_genai_content, 0);
+
+/**
  * === GenAIContentService (controlplane.v1.GenAIContentService) ===
  *
  * Captured GenAI content: the prompts, completions and tool arguments and
@@ -274,6 +472,30 @@ export const GenAIContentService: GenService<{
     methodKind: "unary";
     input: typeof SetOrgContentCaptureDisabledRequestSchema;
     output: typeof SetOrgContentCaptureDisabledResponseSchema;
+  },
+  /**
+   * GetGenAIContent returns the captured content of one trace in ONE
+   * environment (scope.env_ids holds exactly one id). It needs the
+   * obs:content:read scope for that environment: a person's grant (org-wide or
+   * bound to the environment), or a credential acting for a person that
+   * carries it. obs:read, obs:triage, obs:write and db:query never imply it,
+   * and an org automation token (no person) is always refused. Without it:
+   * PermissionDenied, reason scope_missing, x-forge-error-scopes
+   * obs:content:read.
+   *
+   * Every authorized read is audited (genai_content.read, one record, its id
+   * in audit_id) before anything is returned; a read that cannot be audited
+   * fails Internal and returns no content.
+   *
+   * forge:custom — authorization by a sensitive per-env grant, an audit
+   * record and a read of the org's content database.
+   *
+   * @generated from rpc controlplane.v1.GenAIContentService.GetGenAIContent
+   */
+  getGenAIContent: {
+    methodKind: "unary";
+    input: typeof GetGenAIContentRequestSchema;
+    output: typeof GetGenAIContentResponseSchema;
   },
 }> = /*@__PURE__*/
   serviceDesc(file_services_genai_content_v1_genai_content, 0);

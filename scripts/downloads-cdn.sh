@@ -44,6 +44,15 @@
 #       --logpush-dest 'gs://<bucket>/downloads/{DATE}'
 #   ... --skip logpush           # everything but Logpush (repeatable, or a,b)
 #   ... --cache-reserve          # also Cache Reserve (cost: see the doc)
+#   ... --strict                 # an enabled rule after the catch-all, not provably
+#                                # for another host, is a CONFLICT: exit 4
+#
+# --strict is for the drift check (.github/workflows/downloads-cdn.yml): this
+# script never edits or deletes another rule, so --apply cannot fix a conflict;
+# without --strict only a rule naming this host is listed, as a WARNING, and the
+# plan can still say "in sync". A rule needs not name the host to override
+# these (`true` does), so --strict counts every one it cannot prove is for
+# another host: `http.host eq "<other>"`, alone or ANDed, with no `or`.
 #
 # The token needs, on the zone reliantlabs.io: Zone Read, Cache Rules Edit,
 # Zone Settings Edit (Tiered Cache, Cache Reserve) and Logs Edit; a plan needs
@@ -51,6 +60,7 @@
 # someone who can read the bucket (the ownership challenge is a file there).
 #
 # Exit: 0 in sync (plan) or applied · 1 an error · 2 usage · 3 plan: changes pending
+#       4 --strict: another rule overrides these (checked before 3)
 set -euo pipefail
 
 HOST="downloads.reliantlabs.io"
@@ -75,12 +85,17 @@ LOGPUSH_FIELDS=(
 
 APPLY=0
 CACHE_RESERVE=0
+STRICT=0
+CONFLICTS=0
+CONFLICTS_FILE="$(mktemp)"
+trap 'rm -f "$CONFLICTS_FILE"' EXIT
 LOGPUSH_DEST=""
 SKIP=","
 while [ $# -gt 0 ]; do
   case "$1" in
     --apply) APPLY=1; shift ;;
     --cache-reserve) CACHE_RESERVE=1; shift ;;
+    --strict) STRICT=1; shift ;;
     --logpush-dest) LOGPUSH_DEST="${2:?--logpush-dest needs a destination}"; shift 2 ;;
     --skip) SKIP="$SKIP${2:?--skip needs a section},"; shift 2 ;;
     -h|--help) sed -n '2,/^set -euo/p' "$0" | sed 's/^# \{0,1\}//; /^set -euo/d'; exit 0 ;;
@@ -204,6 +219,25 @@ if ! skipped cache-rules; then
        (if $iv != null and .key > $iv then "it runs AFTER these rules and overrides them for what it matches: delete it, or move it before them"
         else "it runs before these rules, which override it: delete it once they are applied" end)' \
       <<< "$RULESET" | while IFS= read -r line; do warn "$line"; done
+    # For --strict: every enabled rule that runs after the catch-all (so between
+    # the two, overriding the feeds, or after both) and is not PROVABLY for
+    # another host. Naming this host is not required: `true`, or a path match,
+    # overrides these as surely. Provably another host means the expression is
+    # `http.host eq "<other>"`, alone or ANDed with more, with no OR or XOR
+    # anywhere (including their symbolic spellings, || and ^^).
+    jq -r --arg host "$HOST" --arg a "$RULE_ALL" --arg v "$RULE_VERSIONED" \
+      '(.result.rules // []) as $r | ([$r[].ref] | index($a)) as $ia |
+       $r | to_entries[] | select($ia != null and .key > $ia and .value.enabled) |
+       select((.value.ref // "") != $a and (.value.ref // "") != $v) |
+       (.value.expression // "" | gsub("^\\s+|\\s+$"; "")) as $e |
+       ([$e | capture("^\\(?\\s*http\\.host\\s+eq\\s+\"(?<h>[^\"]+)\"\\s*(\\)\\s*$|$|\\s+and\\s)")] | .[0].h) as $other |
+       select(($other != null and $other != $host and ($e | test("\\b(or|xor)\\b|\\|\\||\\^\\^") | not)) | not) |
+       "\(.value.ref // .value.id) \"\(.value.description // "")\" runs after \($a) and may override it for \($host): \($e)"' \
+      <<< "$RULESET" > "$CONFLICTS_FILE"
+    CONFLICTS="$(wc -l < "$CONFLICTS_FILE" | tr -d ' ')"
+    if [ "$STRICT" = 1 ]; then
+      while IFS= read -r line; do printf '  CONFLICT %s\n' "$line"; done < "$CONFLICTS_FILE"
+    fi
     for want in "$rule_all" "$rule_versioned"; do
       ref="$(jq -r .ref <<< "$want")"
       have="$(jq -c --arg r "$ref" '[.result.rules[]? | select(.ref == $r)][0] // empty' <<< "$RULESET")"
@@ -312,6 +346,10 @@ if ! skipped logpush; then
   fi
 fi
 
+if [ "$STRICT" = 1 ] && [ "$CONFLICTS" -gt 0 ]; then
+  echo "CONFLICT: $CONFLICTS enabled rule(s) run after $RULE_ALL and may override the rules for $HOST (CONFLICT lines above): delete them, move them before $RULE_ALL, or scope them to another host (http.host eq \"<host>\" ...)"
+  exit 4
+fi
 if [ "$APPLY" = 1 ]; then
   echo "applied: $PENDING change(s). Prove it: scripts/verify-edge-cache.sh <vX.Y.Z> (dev-docs/downloads-cdn.md)"
   exit 0

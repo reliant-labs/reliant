@@ -383,6 +383,243 @@ func TestGrowthReviewTemplate(t *testing.T) {
 	}
 }
 
+// The investor update: monthly on the 1st, in the org's timezone; GitHub
+// read by one search action per repository and nothing else outward; the
+// drafting agents cannot write; the saving agent creates and edits items
+// only in REVIEW and in the campaign.
+func TestInvestorUpdateTemplate(t *testing.T) {
+	seed, nodes := seedNodes(t, "investor-update")
+	assert.False(t, seed.NeedsMachine)
+	var doc struct {
+		Inputs   map[string]map[string]any `yaml:"inputs"`
+		Triggers []map[string]any          `yaml:"triggers"`
+	}
+	require.NoError(t, yaml.Unmarshal([]byte(seed.Definition), &doc))
+	require.Len(t, doc.Triggers, 1)
+	schedule := doc.Triggers[0]["schedule"].(map[string]any)
+	assert.Equal(t, []any{"0 9 1 * *"}, schedule["cron"])
+	assert.Equal(t, "America/New_York", schedule["timezone"])
+	assert.Equal(t, "America/New_York", doc.Inputs["timezone"]["default"])
+	for _, in := range []string{"campaign_id", "email_channel_id", "month", "repos", "recipient_statuses", "signup_event", "activation_event"} {
+		assert.Contains(t, doc.Inputs, in)
+	}
+	assert.Equal(t, []any{}, doc.Inputs["repos"]["default"])
+
+	for _, id := range []string{"draft", "redraft"} {
+		assert.Equal(t, []string{"get_gtm_campaign_brief", "read_product_analytics", "list_gtm_campaigns", "list_gtm_prospects", "list_gtm_calendar", "check_gtm_claims"}, agentTools(t, nodes[id]), id)
+	}
+	assert.Equal(t, []string{"list_gtm_calendar", "save_gtm_item"}, agentTools(t, nodes["save"]))
+	assert.Equal(t, map[string]any{"status": "REVIEW", "campaign_id": "{{ inputs.campaign_id }}"}, boundParams(nodes["save"], "save_gtm_item"))
+
+	search := nodes["merged"]["inline"].(map[string]any)["nodes"].([]any)[0].(map[string]any)
+	assert.Equal(t, "github/issue.search@1", search["uses"])
+	assert.Equal(t, strings.Count(seed.Definition, "uses: "), 1, "the GitHub search is its only action")
+	draft := nodes["draft"]["thread"].(map[string]any)["inject"].(map[string]any)["content"].(string)
+	for _, s := range []string{"template active_users, period month", "template retention, period month", `"not measured this month"`, "Never estimate"} {
+		assert.Contains(t, draft, s)
+	}
+}
+
+// investorEval evaluates one compute output of the investor update.
+func investorEval(t *testing.T, nodes map[string]map[string]any, node, output string, ctx *wfcel.NodeResolutionContext) any {
+	t.Helper()
+	v, err := wfcel.EvaluateTemplate(nodes[node]["outputs"].(map[string]any)[output].(string), ctx)
+	require.NoError(t, err, "%s.%s", node, output)
+	return v
+}
+
+// The month: the one before the run in the org's timezone, or the one
+// asked for, with its window and the GitHub searches over it.
+func TestInvestorUpdatePeriod(t *testing.T) {
+	_, nodes := seedNodes(t, "investor-update")
+	inputs := map[string]any{"campaign_id": "c1", "email_channel_id": "ch1", "month": "", "timezone": "America/New_York", "repos": []any{"acme/app", " acme/app", "bad repo", "acme/site"}}
+	ctx := &wfcel.NodeResolutionContext{Inputs: inputs, Nodes: map[string]any{}}
+	assert.Regexp(t, `^[0-9]{4}-(0[1-9]|1[0-2])$`, investorEval(t, nodes, "start", "month", ctx))
+	assert.Equal(t, true, investorEval(t, nodes, "start", "ok", ctx))
+	assert.Equal(t, []any{"acme/app", "acme/site"}, investorEval(t, nodes, "start", "repos", ctx))
+
+	for _, tc := range []struct{ month, label, from, to, last, prev string }{
+		{"2026-01", "January 2026", "2026-01-01", "2026-02-01", "2026-01-31", "2025-12-01"},
+		{"2026-02", "February 2026", "2026-02-01", "2026-03-01", "2026-02-28", "2026-01-01"},
+		{"2026-09", "September 2026", "2026-09-01", "2026-10-01", "2026-09-30", "2026-08-01"},
+		{"2026-10", "October 2026", "2026-10-01", "2026-11-01", "2026-10-31", "2026-09-01"},
+		{"2026-12", "December 2026", "2026-12-01", "2027-01-01", "2026-12-31", "2026-11-01"},
+	} {
+		t.Run(tc.month, func(t *testing.T) {
+			ctx := &wfcel.NodeResolutionContext{Inputs: inputs, Nodes: map[string]any{"start": map[string]any{"month": tc.month, "repos": []any{"acme/app"}}}}
+			assert.Equal(t, tc.label, investorEval(t, nodes, "period", "label", ctx))
+			assert.Equal(t, tc.from, investorEval(t, nodes, "period", "from", ctx))
+			assert.Equal(t, tc.to, investorEval(t, nodes, "period", "to", ctx))
+			assert.Equal(t, tc.last, investorEval(t, nodes, "period", "last_day", ctx))
+			assert.Equal(t, tc.prev, investorEval(t, nodes, "period", "prev_from", ctx))
+			assert.Equal(t, []any{map[string]any{"repo": "acme/app", "q": "repo:acme/app is:pr is:merged merged:" + tc.from + ".." + tc.last}},
+				investorEval(t, nodes, "period", "searches", ctx))
+		})
+	}
+
+	for name, in := range map[string]map[string]any{
+		"no campaign":  {"campaign_id": "", "email_channel_id": "ch1", "month": ""},
+		"no channel":   {"campaign_id": "c1", "email_channel_id": " ", "month": ""},
+		"a bad month":  {"campaign_id": "c1", "email_channel_id": "ch1", "month": "2026-13"},
+		"a bad format": {"campaign_id": "c1", "email_channel_id": "ch1", "month": "Nov 2026"},
+	} {
+		ctx := &wfcel.NodeResolutionContext{Inputs: in, Nodes: map[string]any{}}
+		assert.Equal(t, false, investorEval(t, nodes, "start", "ok", ctx), name)
+	}
+}
+
+func TestInvestorUpdateAnalyticsWindows(t *testing.T) {
+	_, nodes := seedNodes(t, "investor-update")
+	for _, tc := range []struct{ month, zone, from, to, prev string }{
+		{"2026-11", "America/New_York", "2026-11-01T00:00:00-04:00", "2026-12-01T00:00:00-05:00", "2026-10-01T00:00:00-04:00"},
+		{"2026-03", "America/New_York", "2026-03-01T00:00:00-05:00", "2026-04-01T00:00:00-04:00", "2026-02-01T00:00:00-05:00"},
+		{"2026-01", "Asia/Kolkata", "2026-01-01T00:00:00+05:30", "2026-02-01T00:00:00+05:30", "2025-12-01T00:00:00+05:30"},
+	} {
+		t.Run(tc.month+"/"+tc.zone, func(t *testing.T) {
+			ctx := &wfcel.NodeResolutionContext{Inputs: map[string]any{"timezone": tc.zone}, Nodes: map[string]any{"start": map[string]any{"month": tc.month}}}
+			assert.Equal(t, tc.from, investorEval(t, nodes, "period", "analytics_from", ctx))
+			assert.Equal(t, tc.to, investorEval(t, nodes, "period", "analytics_to", ctx))
+			assert.Equal(t, tc.prev, investorEval(t, nodes, "period", "analytics_prev_from", ctx))
+		})
+	}
+	draft := nodes["draft"]["thread"].(map[string]any)["inject"].(map[string]any)["content"].(string)
+	assert.Contains(t, draft, `from "{{ nodes.period.analytics_from }}" to "{{ nodes.period.analytics_to }}"`)
+	assert.Contains(t, draft, `from "{{ nodes.period.analytics_prev_from }}" to "{{ nodes.period.analytics_from }}"`)
+}
+
+func investorUpdate() map[string]any {
+	metric := func(key, value string, measured bool) map[string]any {
+		return map[string]any{"key": key, "name": key, "measured": measured, "this_month": value, "last_month": "", "definition": "d | e", "source": "read_product_analytics " + key}
+	}
+	return map[string]any{
+		"subject":          "Acme: November 2026 update",
+		"opening_proposal": "A good month.",
+		"highlights_md":    "- 40 active users",
+		"metrics": []any{
+			metric("mau", "40", true), metric("retention", "not measured this month", false),
+			metric("signups", "12", true), metric("activation", "5 of 12", true),
+		},
+		"shipped_md":     "- Faster saves ([#1](https://github.com/acme/app/pull/1))",
+		"gtm_md":         "- Launch campaign: 30 emails sent, 4 replies",
+		"claims_checked": true,
+		"recipients": []any{
+			map[string]any{"contact_id": "p1", "name": "Ann Lee", "email": "ann@example.com", "status": "REPLIED", "suppressed": false, "first_line": "Thanks again for the intro last month."},
+			map[string]any{"contact_id": "p2", "name": "Bo", "email": "bo@example.com", "status": "SENT", "suppressed": false, "first_line": "We met 3 times."},
+			map[string]any{"contact_id": "p3", "name": "Cy", "email": "cy@example.com", "status": "NOT_A_FIT", "suppressed": false, "first_line": "Hi."},
+			map[string]any{"contact_id": "p4", "name": "Di", "email": "di@example.com", "status": "SENT", "suppressed": true, "first_line": "Hi."},
+			map[string]any{"contact_id": "p5", "name": "Ed", "email": "", "status": "SENT", "suppressed": false, "first_line": "Hi."},
+			map[string]any{"contact_id": "p1", "name": "Ann Lee", "email": "ann@example.com", "status": "REPLIED", "suppressed": false, "first_line": "Repeat."},
+		},
+	}
+}
+
+// The workflow, not the model, checks the update: every metric once with
+// its source, "not measured this month" for one not read, the subject's
+// month, the claims check, no em dash.
+func TestInvestorUpdateChecks(t *testing.T) {
+	_, nodes := seedNodes(t, "investor-update")
+	period := map[string]any{"label": "November 2026"}
+	check := func(u map[string]any) []any {
+		ctx := &wfcel.NodeResolutionContext{Inputs: map[string]any{}, Nodes: map[string]any{
+			"period": period, "draft": map[string]any{"completed": true, "response": u}}}
+		return investorEval(t, nodes, "check", "violations", ctx).([]any)
+	}
+	assert.Empty(t, check(investorUpdate()))
+	for name, tc := range map[string]struct {
+		edit func(u map[string]any)
+		want string
+	}{
+		"an invented number": {func(u map[string]any) { u["metrics"].([]any)[1].(map[string]any)["this_month"] = "60%" }, "metric retention not measured"},
+		"a missing metric":   {func(u map[string]any) { u["metrics"] = u["metrics"].([]any)[:3] }, "metric activation not given exactly once"},
+		"no source":          {func(u map[string]any) { u["metrics"].([]any)[0].(map[string]any)["source"] = " " }, "metric mau with no name or no source"},
+		"measured, no value": {func(u map[string]any) { u["metrics"].([]any)[2].(map[string]any)["this_month"] = "" }, "metric signups marked measured with no value"},
+		"another month":      {func(u map[string]any) { u["subject"] = "Acme: October 2026 update" }, "a subject that does not name November 2026"},
+		"an em dash":         {func(u map[string]any) { u["gtm_md"] = "- Launch — 30 emails" }, "an em dash"},
+		"claims not checked": {func(u map[string]any) { u["claims_checked"] = false }, "claims not checked with check_gtm_claims"},
+		"no shipped section": {func(u map[string]any) { u["shipped_md"] = "" }, "no Shipped section"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			u := investorUpdate()
+			tc.edit(u)
+			violations := check(u)
+			require.NotEmpty(t, violations)
+			assert.Contains(t, strings.Join(func() []string {
+				var out []string
+				for _, v := range violations {
+					out = append(out, v.(string))
+				}
+				return out
+			}(), "; "), tc.want)
+		})
+	}
+}
+
+// One EMAIL draft per eligible contact (status allowed, not suppressed,
+// with an address, once), the same body with a personal first line (dropped
+// when it holds a number), the founder's placeholders and the sources; and
+// the record, titled by the month so a rerun finds it.
+func TestInvestorUpdateDrafts(t *testing.T) {
+	_, nodes := seedNodes(t, "investor-update")
+	inputs := map[string]any{"campaign_id": "c1", "email_channel_id": "ch-investors", "recipient_statuses": []any{"NEW", "RESEARCHED", "DRAFTED", "SENT", "REPLIED", "MEETING"}, "max_recipients": 50}
+	ctx := &wfcel.NodeResolutionContext{Inputs: inputs, Nodes: map[string]any{
+		"period":  map[string]any{"label": "November 2026", "from": "2026-11-01", "last_day": "2026-11-30"},
+		"final":   map[string]any{"ok": true, "update": investorUpdate()},
+		"shipped": map[string]any{"repos": []any{map[string]any{"repo": "acme/app", "read": true, "total": 140, "prs": []any{}, "error": ""}, map[string]any{"repo": "acme/site", "read": false, "total": 0, "prs": []any{}, "error": "not_connected"}}},
+	}}
+	compose := map[string]any{}
+	for _, out := range []string{"body", "sources", "eligible", "listed"} {
+		compose[out] = investorEval(t, nodes, "compose", out, ctx)
+	}
+	ctx.Nodes["compose"] = compose
+	body := compose["body"].(string)
+	for _, s := range []string{"[FOUNDER: the one or two sentences", "Proposed: A good month.", "## Highlights", "| Metric | November 2026 | Month before | Definition |",
+		"| mau | 40 | not measured | d / e |", "| retention | not measured this month |", "| Cash in bank / monthly net burn / runway (months) | [FOUNDER] |",
+		"## Shipped", "## Go-to-market", "## Lowlights\n\n[FOUNDER:", "## Asks\n\n[FOUNDER:"} {
+		assert.Contains(t, body, s)
+	}
+	sources := compose["sources"].(string)
+	for _, s := range []string{"## Sources (delete this section before sending)", "- mau: read_product_analytics mau", "- Shipped, acme/app: 140 pull requests merged 2026-11-01 to 2026-11-30 (GitHub issue search; the first 100 were read)", "- Shipped, acme/site: not read (not_connected)"} {
+		assert.Contains(t, sources, s)
+	}
+	assert.EqualValues(t, 5, compose["listed"])
+
+	record := investorEval(t, nodes, "items", "record", ctx).(map[string]any)
+	assert.Equal(t, "LONG_POST", record["format"])
+	assert.Equal(t, "Investor update, November 2026", record["title"])
+	assert.Contains(t, record["body_md"], body+sources)
+	assert.Contains(t, record["body_md"], "Recipients: 2 of 5 contacts")
+
+	emails := investorEval(t, nodes, "items", "emails", ctx).([]any)
+	require.Len(t, emails, 2, "Cy is NOT_A_FIT, Di suppressed, Ed has no address, Ann once")
+	ann, bo := emails[0].(map[string]any), emails[1].(map[string]any)
+	for _, e := range emails {
+		e := e.(map[string]any)
+		assert.Equal(t, "EMAIL", e["format"])
+		assert.Equal(t, "ch-investors", e["channel_id"])
+		assert.Equal(t, "Acme: November 2026 update", e["email_subject"])
+		assert.Contains(t, e["body_md"], body+sources)
+		assert.True(t, strings.HasSuffix(e["body_md"].(string), "<!-- investor-update:c1:2026-11:"+e["contact_id"].(string)+" -->"))
+	}
+	assert.Equal(t, "p1", ann["contact_id"])
+	assert.Equal(t, "Investor update, November 2026: p1", ann["title"])
+	compose["eligible"].([]any)[0].(map[string]any)["name"] = "Anne Corrected"
+	rerun := investorEval(t, nodes, "items", "emails", ctx).([]any)[0].(map[string]any)
+	assert.Equal(t, ann["title"], rerun["title"], "renaming a contact must not change monthly identity")
+	assert.Contains(t, rerun["body_md"], "<!-- investor-update:c1:2026-11:p1 -->")
+	assert.True(t, strings.HasPrefix(rerun["body_md"].(string), "Hi Anne,"))
+	save := nodes["save"]["thread"].(map[string]any)["inject"].(map[string]any)["content"].(string)
+	assert.Contains(t, save, "including SENT")
+	assert.Contains(t, save, "never create another for this identity")
+	assert.Contains(t, save, "regardless of the recipient suffix")
+	assert.Contains(t, save, "or its email_subject names")
+	assert.True(t, strings.HasPrefix(ann["body_md"].(string), "Hi Ann,\n\nThanks again for the intro last month.\n\n[FOUNDER:"))
+	assert.Equal(t, false, bo["personal_line"], "a personal line with a number is dropped")
+	assert.True(t, strings.HasPrefix(bo["body_md"].(string), "Hi Bo,\n\n[FOUNDER:"))
+
+	inputs["max_recipients"] = 1
+	assert.Len(t, investorEval(t, nodes, "compose", "eligible", ctx), 1)
+}
+
 // Teardown outreach: a passive teardown whose header checks are the
 // workflow's (GET only, no redirect followed but one same-origin hop), a web
 // step with only fetch and never the brief, every code or page finding

@@ -349,6 +349,41 @@ describe("the packs' boundaries", () => {
     }
   };
 
+  function runtimeImports(text: string): string[] {
+    const specs: string[] = [];
+    const visit = (node: ts.Node) => {
+      if (ts.isImportDeclaration(node)) {
+        const clause = node.importClause;
+        if (clause?.isTypeOnly) return;
+        if (clause && !clause.name && clause.namedBindings && ts.isNamedImports(clause.namedBindings) && clause.namedBindings.elements.every((e) => e.isTypeOnly)) return;
+        if (ts.isStringLiteral(node.moduleSpecifier)) specs.push(node.moduleSpecifier.text);
+      } else if (ts.isExportDeclaration(node) && !node.isTypeOnly && node.moduleSpecifier) {
+        if (node.exportClause && ts.isNamedExports(node.exportClause) && node.exportClause.elements.every((e) => e.isTypeOnly)) return;
+        if (ts.isStringLiteral(node.moduleSpecifier)) specs.push(node.moduleSpecifier.text);
+      } else if (ts.isCallExpression(node) && node.expression.kind === ts.SyntaxKind.ImportKeyword && node.arguments[0] && ts.isStringLiteral(node.arguments[0])) {
+        specs.push(node.arguments[0].text);
+      }
+      ts.forEachChild(node, visit);
+    };
+    visit(ts.createSourceFile("module.tsx", text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX));
+    return specs;
+  }
+
+  it("walks runtime imports and re-exports, not type-only edges or comments", () => {
+    expect(runtimeImports(`
+      import type { Api } from "./types";
+      import { type Other } from "./other-types";
+      export type { Shape } from "./shapes";
+      export { type Hidden } from "./hidden";
+      // import "./comment";
+      import "./side-effect";
+      import { value, type Metadata } from "./value";
+      export { value } from "./export";
+      export * from "./all";
+      const lazy = import("./lazy");
+    `)).toEqual(["./side-effect", "./value", "./export", "./all", "./lazy"]);
+  });
+
   /** Every module under src/ that `entry` reaches by runtime static or dynamic import. */
   function reach(entry: string): Set<string> {
     const seen = new Set<string>();
@@ -357,26 +392,8 @@ describe("the packs' boundaries", () => {
       seen.add(file);
       // Parse imports without emitting each module (especially the large
       // generated protos). Type-only edges never load the app's providers.
-      const source = ts.createSourceFile(file, readFileSync(file, "utf8"), ts.ScriptTarget.Latest);
-      const imports: string[] = [];
-      const collect = (node: ts.Node) => {
-        if (ts.isImportDeclaration(node)) {
-          const clause = node.importClause;
-          const bindings = clause?.namedBindings;
-          const typeOnly = clause?.isTypeOnly || (bindings && ts.isNamedImports(bindings) && !clause?.name && bindings.elements.length > 0 && bindings.elements.every((e) => e.isTypeOnly));
-          if (!typeOnly && ts.isStringLiteral(node.moduleSpecifier)) imports.push(node.moduleSpecifier.text);
-          return;
-        }
-        if (ts.isExportDeclaration(node)) {
-          const typeOnly = node.isTypeOnly || (node.exportClause && ts.isNamedExports(node.exportClause) && node.exportClause.elements.length > 0 && node.exportClause.elements.every((e) => e.isTypeOnly));
-          if (!typeOnly && node.moduleSpecifier && ts.isStringLiteral(node.moduleSpecifier)) imports.push(node.moduleSpecifier.text);
-          return;
-        }
-        if (ts.isCallExpression(node) && node.expression.kind === ts.SyntaxKind.ImportKeyword && node.arguments[0] && ts.isStringLiteral(node.arguments[0])) imports.push(node.arguments[0].text);
-        ts.forEachChild(node, collect);
-      };
-      collect(source);
-      for (const spec of imports) {
+      const text = readFileSync(file, "utf8");
+      for (const spec of runtimeImports(text)) {
         if (!spec.startsWith(".") && !spec.startsWith("@/")) continue;
         const base = spec.startsWith("@/") ? join(SRC, spec.slice(2)) : resolve(dirname(file), spec);
         const target = [base, `${base}.ts`, `${base}.tsx`, join(base, "index.ts"), join(base, "index.tsx")].find(exists);

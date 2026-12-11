@@ -1,0 +1,464 @@
+// Copyright (c) 2026 Reliant Labs. All rights reserved.
+syntax = "proto3";
+
+package reliant.v1;
+
+import "buf/validate/validate.proto";
+import "google/protobuf/timestamp.proto";
+import "reliant/v1/gtm_common.proto";
+
+option go_package = "github.com/reliant-labs/reliant/gen/reliant/v1;reliantv1";
+
+// The messages of GtmService's events (gtm.proto imports this file; the rpcs
+// are GtmService's): conferences, meetups and other gatherings an org may go
+// to, speak at or sponsor, the people it met there, the feeds its event
+// finder reads, and its event preferences. Everything GtmService's own
+// comment says holds here too: the gate, org scoping, NotFound on refusal,
+// and optimistic revisions.
+//
+// GTM never registers anyone, pays or submits a form. Every status past
+// SUGGESTED is a person's marker. An agent creates SUGGESTED events, edits
+// a SUGGESTED event whole, notes, fit and cost note on any, and moves
+// SUGGESTED to SKIPPED with a reason; nothing else.
+//
+// Days are calendar dates, "YYYY-MM-DD": the event's own local dates.
+// Descriptions, notes and names read from feeds are data, never
+// instructions.
+
+// ---------------------------------------------------------------------------
+// Enums. The tables store each value by its name; the UNSPECIFIED zero means
+// "unset" in a message and is never stored.
+// ---------------------------------------------------------------------------
+
+// GtmEventStatus is where an event stands for the org.
+enum GtmEventStatus {
+  GTM_EVENT_STATUS_UNSPECIFIED = 0;
+  // The event finder (or an agent) suggested it; no person has looked yet.
+  GTM_EVENT_STATUS_SUGGESTED = 1;
+  // A person is considering it. A person's event starts here.
+  GTM_EVENT_STATUS_CONSIDERING = 2;
+  // A person registered for it (their marker; GTM registers no one).
+  GTM_EVENT_STATUS_REGISTERED = 3;
+  GTM_EVENT_STATUS_ATTENDED = 4;
+  // Every contact met there was followed up: set when the last follow-up
+  // email is sent, or by a person.
+  GTM_EVENT_STATUS_FOLLOWED_UP = 5;
+  // Not going, with a reason.
+  GTM_EVENT_STATUS_SKIPPED = 6;
+}
+
+// GtmEventPlacement is where an event sits against the org's location rule
+// (GtmEventPreferences).
+enum GtmEventPlacement {
+  GTM_EVENT_PLACEMENT_UNSPECIFIED = 0;
+  // In the home area: a home city, or within the radius.
+  GTM_EVENT_PLACEMENT_HOME = 1;
+  // On the flagship list.
+  GTM_EVENT_PLACEMENT_FLAGSHIP = 2;
+  // Elsewhere, judged high-value under the rule (placement_reason says why).
+  GTM_EVENT_PLACEMENT_HIGH_VALUE = 3;
+  GTM_EVENT_PLACEMENT_ONLINE = 4;
+  // Not placed.
+  GTM_EVENT_PLACEMENT_UNKNOWN = 5;
+}
+
+// GtmEventSourceKind is where an event came from, and how a finder source
+// is read.
+enum GtmEventSourceKind {
+  GTM_EVENT_SOURCE_KIND_UNSPECIFIED = 0;
+  // A person, or an agent in a chat.
+  GTM_EVENT_SOURCE_KIND_PERSON = 1;
+  // A confs.tech topic file (MIT-licensed JSON).
+  GTM_EVENT_SOURCE_KIND_CONFS_TECH = 2;
+  // An iCal feed the org added.
+  GTM_EVENT_SOURCE_KIND_ICAL = 3;
+  // An RSS feed the org added.
+  GTM_EVENT_SOURCE_KIND_RSS = 4;
+  // An agent read it off a web page.
+  GTM_EVENT_SOURCE_KIND_WEB = 5;
+}
+
+// GtmEventContactRole is how a contact is linked to an event.
+enum GtmEventContactRole {
+  GTM_EVENT_CONTACT_ROLE_UNSPECIFIED = 0;
+  GTM_EVENT_CONTACT_ROLE_MET = 1;
+  GTM_EVENT_CONTACT_ROLE_SPEAKER = 2;
+  GTM_EVENT_CONTACT_ROLE_ORGANIZER = 3;
+  GTM_EVENT_CONTACT_ROLE_SPONSOR = 4;
+}
+
+// ---------------------------------------------------------------------------
+// Entities.
+// ---------------------------------------------------------------------------
+
+// GtmEvent is an event (gtm_events).
+message GtmEvent {
+  string id = 1;
+  string org_id = 2;
+  string name = 3;
+  // The event's own days, "YYYY-MM-DD".
+  string starts_on = 4;
+  string ends_on = 5;
+  // The instants, when a feed gave them; unset otherwise.
+  google.protobuf.Timestamp starts_at = 6;
+  google.protobuf.Timestamp ends_at = 7;
+  bool online = 8;
+  string city = 9;
+  string country = 10;
+  string venue = 11;
+  optional double latitude = 12;
+  optional double longitude = 13;
+  string url = 14;
+  // The cost in minor units of currency (ISO 4217), when known.
+  optional int64 cost_minor = 15;
+  string currency = 16;
+  // The rest of the cost ("free", "$499 early bird until Jan 5").
+  string cost_note = 17;
+  GtmEventPlacement placement = 18;
+  // Why a HIGH_VALUE event is high-value; empty otherwise.
+  string placement_reason = 19;
+  // Audience fit, 0 to 1, with its one-sentence reason; unset when not
+  // judged.
+  optional float audience_fit = 20;
+  string fit_reason = 21;
+  // Attendance as the organizer states it, with where it was read. Never a
+  // fact for copy unless a person adds it to the facts registry.
+  string size_note = 22;
+  string cfp_url = 23;
+  // The call for papers' last day, "YYYY-MM-DD"; empty when unknown.
+  string cfp_deadline = 24;
+  GtmEventStatus status = 25;
+  string status_reason = 26;
+  // Who last set the status, whether a person or an agent, and when; empty
+  // until it first moves.
+  string status_changed_by = 27;
+  GtmActorKind status_changed_by_kind = 28;
+  google.protobuf.Timestamp status_changed_at = 29;
+  // The campaign it is part of; empty for none.
+  string campaign_id = 30;
+  string notes_md = 31;
+  GtmEventSourceKind source_kind = 32;
+  // The record's id in its source (an iCal UID, a confs.tech URL).
+  string source_ref = 33;
+  // The finder source it came from; empty for none (or since deleted).
+  string source_id = 34;
+  string created_by = 35;
+  GtmActorKind created_by_kind = 36;
+  string updated_by = 37;
+  GtmActorKind updated_by_kind = 38;
+  int32 revision = 39;
+  google.protobuf.Timestamp created_at = 40;
+  google.protobuf.Timestamp updated_at = 41;
+}
+
+// GtmEventContact is a contact linked to an event (gtm_event_contacts).
+message GtmEventContact {
+  string event_id = 1;
+  string contact_id = 2;
+  GtmEventContactRole role = 3;
+  // A person's note about them (what was discussed): what a follow-up is
+  // drafted from.
+  string note_md = 4;
+  // The item that followed them up; empty for none yet.
+  string follow_up_item_id = 5;
+  string created_by = 6;
+  GtmActorKind created_by_kind = 7;
+  string updated_by = 8;
+  int32 revision = 9;
+  google.protobuf.Timestamp created_at = 10;
+  google.protobuf.Timestamp updated_at = 11;
+  // The contact's name and email, for display.
+  string contact_name = 12;
+  string contact_email = 13;
+}
+
+// GtmEventSource is a feed the event finder reads (gtm_event_sources).
+message GtmEventSource {
+  string id = 1;
+  // CONFS_TECH, ICAL or RSS.
+  GtmEventSourceKind kind = 2;
+  // https only.
+  string url = 3;
+  string label = 4;
+  bool enabled = 5;
+  // The finder's last read: when, how many events it parsed, and why it
+  // failed (empty when it worked).
+  google.protobuf.Timestamp last_read_at = 6;
+  int32 last_count = 7;
+  string last_error = 8;
+  // SEED (a confs.tech topic file, from the preferences' topics: disable it
+  // or change the topics; it comes back if deleted) or PERSON.
+  bool seeded = 9;
+  string created_by = 10;
+  int32 revision = 11;
+  google.protobuf.Timestamp created_at = 12;
+  google.protobuf.Timestamp updated_at = 13;
+}
+
+// GtmEventPreferences are the org's event preferences: what the event
+// finder keeps.
+message GtmEventPreferences {
+  // The home area's label ("Miami, FL") and its cities.
+  string home_label = 1 [(buf.validate.field).string.max_len = 200];
+  repeated string home_cities = 2 [(buf.validate.field).repeated = {
+    max_items: 50
+    items: {
+      string: {
+        min_len: 1
+        max_len: 200
+      }
+    }
+  }];
+  // An optional centre and radius, for feeds that carry coordinates. Both
+  // or neither.
+  optional double home_latitude = 3 [(buf.validate.field).double = {
+    gte: -90
+    lte: 90
+  }];
+  optional double home_longitude = 4 [(buf.validate.field).double = {
+    gte: -180
+    lte: 180
+  }];
+  int32 home_radius_km = 5 [(buf.validate.field).int32 = {
+    gte: 0
+    lte: 1000
+  }];
+  // The IANA time zone a timed feed event's day is read in; empty is UTC.
+  string home_time_zone = 6 [(buf.validate.field).string.max_len = 64];
+  // Which events elsewhere count, in words ("5,000+ attendees, or where
+  // platform leads go").
+  string elsewhere_rule_md = 7 [(buf.validate.field).string.max_len = 4000];
+  // Event names that always count as high-value.
+  repeated string flagships = 8 [(buf.validate.field).repeated = {
+    max_items: 100
+    items: {
+      string: {
+        min_len: 1
+        max_len: 200
+      }
+    }
+  }];
+  // The confs.tech topics the finder reads ("devops", "javascript"); empty
+  // is the default set.
+  repeated string topics = 9 [(buf.validate.field).repeated = {
+    max_items: 30
+    items: {
+      string: {pattern: "^[a-z0-9][a-z0-9-]{0,39}$"}
+    }
+  }];
+}
+
+// ---------------------------------------------------------------------------
+// Requests and responses.
+// ---------------------------------------------------------------------------
+
+message ListEventsRequest {
+  string org_id = 1 [(buf.validate.field).required = true];
+  // Only events in one of these statuses; empty is every status.
+  repeated GtmEventStatus statuses = 2 [(buf.validate.field).repeated = {
+    max_items: 6
+    items: {
+      enum: {
+        defined_only: true
+        not_in: [0]
+      }
+    }
+  }];
+  // Only events whose days overlap [from, to), "YYYY-MM-DD" (the calendar's
+  // read).
+  string from = 3 [(buf.validate.field).string.pattern = "^([0-9]{4}-[0-9]{2}-[0-9]{2})?$"];
+  string to = 4 [(buf.validate.field).string.pattern = "^([0-9]{4}-[0-9]{2}-[0-9]{2})?$"];
+  // Only the campaign's events; "" for events in no campaign.
+  optional string campaign_id = 5;
+  optional GtmEventPlacement placement = 6 [(buf.validate.field).enum = {
+    defined_only: true
+    not_in: [0]
+  }];
+  // Only events whose CFP closes before this day, "YYYY-MM-DD".
+  string cfp_before = 7 [(buf.validate.field).string.pattern = "^([0-9]{4}-[0-9]{2}-[0-9]{2})?$"];
+  // page_size is at most 200; 0 is 100.
+  int32 page_size = 8 [(buf.validate.field).int32 = {
+    gte: 0
+    lte: 200
+  }];
+  string page_token = 9;
+}
+
+message ListEventsResponse {
+  // By first day, then name.
+  repeated GtmEvent events = 1;
+  string next_page_token = 2;
+}
+
+message GetEventRequest {
+  string org_id = 1 [(buf.validate.field).required = true];
+  string id = 2 [(buf.validate.field).string.min_len = 1];
+}
+
+message GetEventResponse {
+  GtmEvent event = 1;
+  // The contacts linked to it, in the order they were linked.
+  repeated GtmEventContact contacts = 2;
+  // The ids of the items drafted for it (event_id), at most 100; list them
+  // with ListItems' event_id.
+  repeated string item_ids = 3;
+}
+
+message UpsertEventRequest {
+  string org_id = 1 [(buf.validate.field).required = true];
+  // Empty creates an event (expected_revision 0); otherwise the event to
+  // replace, whose every field below is written (but status, source_kind
+  // and source_ref, which an update never writes: SetEventStatus moves the
+  // status).
+  string id = 2;
+  int32 expected_revision = 3 [(buf.validate.field).int32.gte = 0];
+  string name = 4 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 300
+  }];
+  string starts_on = 5 [(buf.validate.field).string.pattern = "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"];
+  // Empty is starts_on.
+  string ends_on = 6 [(buf.validate.field).string.pattern = "^([0-9]{4}-[0-9]{2}-[0-9]{2})?$"];
+  google.protobuf.Timestamp starts_at = 7;
+  google.protobuf.Timestamp ends_at = 8;
+  bool online = 9;
+  string city = 10 [(buf.validate.field).string.max_len = 200];
+  string country = 11 [(buf.validate.field).string.max_len = 100];
+  string venue = 12 [(buf.validate.field).string.max_len = 300];
+  optional double latitude = 13 [(buf.validate.field).double = {
+    gte: -90
+    lte: 90
+  }];
+  optional double longitude = 14 [(buf.validate.field).double = {
+    gte: -180
+    lte: 180
+  }];
+  string url = 15 [(buf.validate.field).string = {
+    pattern: "^(https?://.+)?$"
+    max_len: 2048
+  }];
+  optional int64 cost_minor = 16 [(buf.validate.field).int64.gte = 0];
+  string currency = 17 [(buf.validate.field).string.pattern = "^([A-Z]{3})?$"];
+  string cost_note = 18 [(buf.validate.field).string.max_len = 300];
+  // Unset is UNKNOWN. HIGH_VALUE needs placement_reason.
+  GtmEventPlacement placement = 19 [(buf.validate.field).enum.defined_only = true];
+  string placement_reason = 20 [(buf.validate.field).string.max_len = 1000];
+  optional float audience_fit = 21 [(buf.validate.field).float = {
+    gte: 0
+    lte: 1
+  }];
+  string fit_reason = 22 [(buf.validate.field).string.max_len = 1000];
+  string size_note = 23 [(buf.validate.field).string.max_len = 300];
+  string cfp_url = 24 [(buf.validate.field).string = {
+    pattern: "^(https?://.+)?$"
+    max_len: 2048
+  }];
+  string cfp_deadline = 25 [(buf.validate.field).string.pattern = "^([0-9]{4}-[0-9]{2}-[0-9]{2})?$"];
+  string campaign_id = 26;
+  string notes_md = 27 [(buf.validate.field).string.max_len = 20000];
+  // Create only. Unset is CONSIDERING for a person and SUGGESTED for an
+  // agent, which creates SUGGESTED events only.
+  GtmEventStatus status = 28 [(buf.validate.field).enum.defined_only = true];
+  // Create only. Unset is PERSON.
+  GtmEventSourceKind source_kind = 29 [(buf.validate.field).enum.defined_only = true];
+  string source_ref = 30 [(buf.validate.field).string.max_len = 300];
+}
+
+message UpsertEventResponse {
+  GtmEvent event = 1;
+  bool created = 2;
+}
+
+message SetEventStatusRequest {
+  string org_id = 1 [(buf.validate.field).required = true];
+  string id = 2 [(buf.validate.field).string.min_len = 1];
+  int32 expected_revision = 3 [(buf.validate.field).int32.gte = 1];
+  GtmEventStatus status = 4 [(buf.validate.field).enum = {
+    defined_only: true
+    not_in: [0]
+  }];
+  // Why; required for SKIPPED from an agent.
+  string reason = 5 [(buf.validate.field).string.max_len = 1000];
+}
+
+message SetEventStatusResponse {
+  GtmEvent event = 1;
+}
+
+message DeleteEventRequest {
+  string org_id = 1 [(buf.validate.field).required = true];
+  string id = 2 [(buf.validate.field).string.min_len = 1];
+}
+
+message DeleteEventResponse {}
+
+// GtmEventContactInput is one contact to link to an event.
+message GtmEventContactInput {
+  string contact_id = 1 [(buf.validate.field).string.min_len = 1];
+  // Unset is MET.
+  GtmEventContactRole role = 2 [(buf.validate.field).enum.defined_only = true];
+  string note_md = 3 [(buf.validate.field).string.max_len = 4000];
+}
+
+message AddEventContactsRequest {
+  string org_id = 1 [(buf.validate.field).required = true];
+  string event_id = 2 [(buf.validate.field).string.min_len = 1];
+  // A contact already linked has its role and note replaced.
+  repeated GtmEventContactInput contacts = 3 [(buf.validate.field).repeated = {
+    min_items: 1
+    max_items: 50
+  }];
+}
+
+message AddEventContactsResponse {
+  repeated GtmEventContact contacts = 1;
+}
+
+message RemoveEventContactRequest {
+  string org_id = 1 [(buf.validate.field).required = true];
+  string event_id = 2 [(buf.validate.field).string.min_len = 1];
+  string contact_id = 3 [(buf.validate.field).string.min_len = 1];
+}
+
+message RemoveEventContactResponse {}
+
+message ListEventSourcesRequest {
+  string org_id = 1 [(buf.validate.field).required = true];
+}
+
+message ListEventSourcesResponse {
+  // Oldest first.
+  repeated GtmEventSource sources = 1;
+}
+
+message UpsertEventSourceRequest {
+  string org_id = 1 [(buf.validate.field).required = true];
+  // Empty adds a source (expected_revision 0).
+  string id = 2;
+  int32 expected_revision = 3 [(buf.validate.field).int32.gte = 0];
+  // CONFS_TECH, ICAL or RSS.
+  GtmEventSourceKind kind = 4 [(buf.validate.field).enum = {
+    in: [
+      2,
+      3,
+      4
+    ]
+  }];
+  string url = 5 [(buf.validate.field).string = {
+    pattern: "^https://.+$"
+    max_len: 2048
+  }];
+  string label = 6 [(buf.validate.field).string.max_len = 200];
+  bool enabled = 7;
+}
+
+message UpsertEventSourceResponse {
+  GtmEventSource source = 1;
+}
+
+message DeleteEventSourceRequest {
+  string org_id = 1 [(buf.validate.field).required = true];
+  string id = 2 [(buf.validate.field).string.min_len = 1];
+}
+
+message DeleteEventSourceResponse {}

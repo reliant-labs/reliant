@@ -641,6 +641,7 @@ func (g *Graph) newWorkerToolsFactory() (*WorkerToolsFactory, error) {
 		WorkflowDrafts:    g.Workflowdrafts(),
 		GTM:               g.WorkerGtmDomain(),
 		ControlPlane:      g.ServerProcessConfig.GetControlPlane(),
+		SecretLister:      g.SecretLister(),
 	})
 }
 
@@ -2201,6 +2202,13 @@ func (g *Graph) newChangeController() (tools.ChangeController, error) {
 	}), nil
 }
 
+// newSecretLister constructs the SecretLister provider (NewSecretLister, internal/app/providers_worker.go).
+func (g *Graph) newSecretLister() (tools.SecretLister, error) {
+	return NewSecretLister(SecretListerDeps{
+		ControlPlane: g.ServerProcessConfig.GetControlPlane(),
+	}), nil
+}
+
 // newRecordOnlyChecks constructs the RecordOnlyChecks provider (NewRecordOnlyChecks, internal/app/variant_record_only_checks.go).
 func (g *Graph) newRecordOnlyChecks() (*RecordOnlyChecks, error) {
 	return NewRecordOnlyChecks(RecordOnlyChecksDeps{
@@ -2339,6 +2347,7 @@ func (g *Graph) newWorkerGtmDomain() (*WorkerGtmDomain, error) {
 		Credentials:     g.WorkerIntegrationCredentials(),
 		WriteLedger:     g.IntegrationsWriteledger(),
 		ControlPlane:    g.ServerProcessConfig.GetControlPlane(),
+		Tokens:          g.TokenAuthority(),
 		Gtm:             g.ServerProcessConfig.GetGtm(),
 		Logger:          g.Log,
 		Assets:          g.GtmAssets(),
