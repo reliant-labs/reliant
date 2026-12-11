@@ -5,6 +5,7 @@ package gtm
 import (
 	"math"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -95,6 +96,45 @@ func TestMetricSnapshots_Provenance(t *testing.T) {
 		var po *PersonOnlyError
 		require.ErrorAs(t, err, &po)
 	})
+}
+
+func TestMetricSnapshots_VerifiedContentEdits(t *testing.T) {
+	for name, edit := range map[string]UpsertMetricSnapshotInput{
+		"unit only":   {Unit: ptr("USD")},
+		"source only": {Source: ptr("corrected export")},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newFixture(t)
+			in := mau(100)
+			in.Unit = ptr("users")
+			in.Source = ptr("dashboard")
+			created, err := f.svc.UpsertMetricSnapshot(ctx(), person, in)
+			require.NoError(t, err)
+			require.NotNil(t, created.Snapshot.VerifiedAt)
+
+			f.advance(time.Hour)
+			editor := person
+			editor.UserID = "another-person"
+			edit.ID = created.Snapshot.ID
+			edit.ExpectedRevision = created.Snapshot.Revision
+			updated, err := f.svc.UpsertMetricSnapshot(ctx(), editor, edit)
+			require.NoError(t, err)
+			assert.Equal(t, MetricSnapshotVerified, updated.Snapshot.Status)
+			assert.Equal(t, editor.UserID, updated.Snapshot.VerifiedBy)
+			require.NotNil(t, updated.Snapshot.VerifiedAt)
+			assert.Equal(t, f.now, *updated.Snapshot.VerifiedAt)
+			assert.True(t, updated.Snapshot.VerifiedAt.After(*created.Snapshot.VerifiedAt))
+			assert.Equal(t, created.Snapshot.Value, updated.Snapshot.Value)
+			assert.Equal(t, person.UserID, updated.Snapshot.RecordedBy)
+			if edit.Unit != nil {
+				assert.Equal(t, *edit.Unit, updated.Snapshot.Unit)
+				assert.Equal(t, created.Snapshot.Source, updated.Snapshot.Source)
+			} else {
+				assert.Equal(t, *edit.Source, updated.Snapshot.Source)
+				assert.Equal(t, created.Snapshot.Unit, updated.Snapshot.Unit)
+			}
+		})
+	}
 }
 
 func TestMetricSnapshots_OneLiveValuePerPeriod(t *testing.T) {

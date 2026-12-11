@@ -240,11 +240,13 @@ func (s *service) UpsertMetricSnapshot(ctx context.Context, actor Actor, in Upse
 			return personOnly("change a metric that is " + strings.ToLower(strings.TrimPrefix(row.Status, "GTM_METRIC_SNAPSHOT_STATUS_")))
 		}
 		was := MetricSnapshotStatus(row.Status)
-		valueChanged := in.Value != nil && *in.Value != row.Value
+		contentChanged := (in.Value != nil && *in.Value != row.Value) ||
+			(in.Unit != nil && *in.Unit != row.Unit) ||
+			(in.Source != nil && *in.Source != row.Source)
 		applyMetricSnapshotUpdate(row, in)
-		// A person who verifies, or changes a verified value, vouches for it
-		// now.
-		if MetricSnapshotStatus(row.Status) == MetricSnapshotVerified && (was != MetricSnapshotVerified || valueChanged) {
+		// A person who verifies, or changes a verified value, unit or source,
+		// vouches for it now.
+		if MetricSnapshotStatus(row.Status) == MetricSnapshotVerified && (was != MetricSnapshotVerified || contentChanged) {
 			now := s.now()
 			row.VerifiedBy = actor.UserID
 			row.VerifiedAt = &now
