@@ -43,21 +43,10 @@ export interface GtmChatRouteInput {
   /** The person's machines; undefined when the list could not be read. */
   daemons: readonly { daemonId: string; status: DaemonStatus }[] | undefined;
   /** Which machine has which project (ListProjectDaemons); undefined when it could not be read. */
-  installs:
-    | readonly {
-        projectId: string;
-        daemonId: string;
-        installState: ProjectInstallState;
-      }[]
-    | undefined;
+  installs: readonly { projectId: string; daemonId: string; installState: ProjectInstallState }[] | undefined;
 }
 
-export function gtmChatRoute({
-  handoff,
-  projectId,
-  daemons,
-  installs,
-}: GtmChatRouteInput): GtmChatRoute {
+export function gtmChatRoute({ handoff, projectId, daemons, installs }: GtmChatRouteInput): GtmChatRoute {
   if (handoff || !projectId) return "copy";
   // An unread list is not "no machine": the new-chat view waits for the
   // answer before it picks, so it decides, not this.
@@ -65,20 +54,8 @@ export function gtmChatRoute({
   if (daemons.length === 0) return "no_machine";
   // A workspace is made on a machine at once, so only one that is online now
   // and already has the project; any other case is the new-chat view's to wake or set up.
-  const online = new Set(
-    daemons
-      .filter(
-        (d) =>
-          d.status === DaemonStatus.ACTIVE || d.status === DaemonStatus.IDLE,
-      )
-      .map((d) => d.daemonId),
-  );
-  const holds = installs?.some(
-    (i) =>
-      i.projectId === projectId &&
-      i.installState === ProjectInstallState.INSTALLED &&
-      online.has(i.daemonId),
-  );
+  const online = new Set(daemons.filter((d) => d.status === DaemonStatus.ACTIVE || d.status === DaemonStatus.IDLE).map((d) => d.daemonId));
+  const holds = installs?.some((i) => i.projectId === projectId && i.installState === ProjectInstallState.INSTALLED && online.has(i.daemonId));
   return holds ? "workspace" : "new_chat";
 }
 
@@ -171,8 +148,7 @@ export const CALENDAR_ASK_PROMPT =
   "Where a channel goes a week or more with nothing planned, draft a post or email for a fitting campaign with save_gtm_item and give it a scheduled_at in that gap. " +
   `${CLAIM_CHECK} Scheduling never publishes: leave everything a draft for a person to review, and list what you planned.`;
 
-const READ_CHECKOUT =
-  "Read this project's code and docs in this workspace (the README, docs, the product's pages and copy), and our public website and docs.";
+const READ_CHECKOUT = "Read this project's code and docs in this workspace (the README, docs, the product's pages and copy), and our public website and docs.";
 const READ_GITHUB =
   "Read this project's repository through the GitHub tools (github__repo_get_tree, github__repo_get_content, github__code_search) and our public website and docs. If you have no GitHub tools, say so and work from the public site and docs alone; do not ask me for a token.";
 
