@@ -1519,6 +1519,7 @@ var generatedToolParams = map[string]ToolParams{
 	},
 	"read_product_analytics": {
 		Bindable: map[string]struct{}{
+			"campaign_id": {},
 			"days":        {},
 			"environment": {},
 			"events":      {},

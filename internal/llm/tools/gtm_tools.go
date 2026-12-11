@@ -1791,8 +1791,9 @@ func checkGtmClaims(ctx context.Context, svc GTMService, actor gtm.Actor, p Chec
 // =============================================================================
 
 type ReadProductAnalyticsParams struct {
-	Template    string   `json:"template" jsonschema:"required,enum=event_counts,enum=event_trend,enum=property_breakdown,enum=funnel,enum=active_users,enum=retention,description=Which aggregate to read; see the tool description."`
-	Events      []string `json:"events,omitempty" jsonschema:"description=Event names (letters\\, digits and _ . : - only). event_counts: optional\\, at most 10. event_trend: 1 to 10. property_breakdown: exactly one. funnel: the 2 to 10 steps in order. active_users and retention: optional\\, at most 10: only these events count as activity."`
+	Template    string   `json:"template" jsonschema:"required,enum=event_counts,enum=event_trend,enum=property_breakdown,enum=funnel,enum=active_users,enum=retention,enum=campaign_attribution,description=Which aggregate to read; see the tool description."`
+	Events      []string `json:"events,omitempty" jsonschema:"description=Event names (letters\\, digits and _ . : - only). event_counts: optional\\, at most 10. event_trend: 1 to 10. property_breakdown: exactly one. funnel: the 2 to 10 steps in order. active_users and retention: optional\\, at most 10: only these events count as activity. campaign_attribution: optional\\, the sign-up events that carry utm_* (default user_signed_up)."`
+	CampaignID  string   `json:"campaign_id,omitempty" jsonschema:"description=campaign_attribution only: the GTM campaign whose tagged links to read (list_gtm_campaigns id)."`
 	Property    string   `json:"property,omitempty" jsonschema:"description=property_breakdown only: the property to group the event by."`
 	Period      string   `json:"period,omitempty" jsonschema:"enum=day,enum=week,enum=month,description=active_users (day\\, week or month) and retention (week or month) only: the period length. A month is 30 days. Periods are counted back from to."`
 	From        string   `json:"from,omitempty" jsonschema:"description=Window start (RFC 3339 or YYYY-MM-DD). Default: 7 days before to (active_users and retention: 30 days\\, 12 weeks or 6 months)."`
@@ -1813,6 +1814,7 @@ const readProductAnalyticsDescription = `Read aggregate product analytics for th
 - funnel: how many accounts reached each of 2 to 10 steps in order, with each step's rate of step 1.
 - active_users: distinct signed-in users active in each period (day, week or month: DAU, WAU, MAU), one row per period with users.
 - retention: for each week or month period, users (active in it), retained (active in it and in the period before), churned (active in the period before, not in it) and new (active in it, not in the period before: first seen, or back after a gap).
+- campaign_attribution: what one GTM campaign's tagged links brought (campaign_id): per utm_campaign, utm_content (the item id; an email's step-1, step-2...; (other) for a link GTM did not tag) and utm_source, the visitor-days that arrived on them and the signed-in users whose sign-up carried them. Only links tagged by GTM link tagging count, and only visitors who allowed analytics: the numbers are a floor, not a census. A count under 3 is null and named in hidden; a group with both under 3 is hidden. At most 30 days.
 active_users and retention: periods are whole days, weeks or 30-day months counted back from to; from is moved to the first period's start, each row has period_start and period_end. They exclude internal (staff and test) users and, unless events names them, billing and other events that carry a user id without the user acting. Up to 90 days, 52 weeks or 13 months.
 Limits: event_counts, event_trend and property_breakdown read at most 30 days, a funnel at most 90 days; at most 200 rows (truncated says when rows were cut). Groups seen by fewer than 3 signed-in people are hidden and counted in hidden_groups; in active_users and retention a count of 1 or 2 people is null and named in the row's hidden, and 0 means no one.
 Scope: environment (a deploy environment's name, e.g. "prod") and project_id narrow the read. Without them, results cover all environments and are labelled "all environments": that includes preview and local environments and events with no environment, so name environment "prod" for production numbers. An environment name is matched exactly, across all of the org's projects unless project_id is given; a name that matches nothing is refused with the list of available environment names. Results are aggregates only: there are no user ids or other identifiers. Cite what you read as evidence on a strategy (save_gtm_strategy evidence).`
@@ -1830,6 +1832,7 @@ func readProductAnalytics(ctx context.Context, svc GTMService, actor gtm.Actor, 
 		Template: gtm.AnalyticsTemplate(strings.ToLower(strings.TrimSpace(p.Template))), Events: p.Events, Property: strings.TrimSpace(p.Property), Limit: p.Limit,
 		Period:      gtm.AnalyticsPeriod(strings.ToLower(strings.TrimSpace(p.Period))),
 		Environment: strings.TrimSpace(p.Environment), ProjectID: strings.TrimSpace(p.ProjectID),
+		CampaignID: strings.TrimSpace(p.CampaignID),
 	}
 	if to != nil {
 		q.To = *to
@@ -1875,6 +1878,12 @@ func readProductAnalytics(ctx context.Context, svc GTMService, actor gtm.Actor, 
 	if out.Environment == "" {
 		out.Environment = gtmAllEnvironments
 	}
+	if res.Template == gtm.AnalyticsCampaignAttribution {
+		for _, r := range res.Rows {
+			out.Rows = append(out.Rows, analyticsAttributionRow(r))
+		}
+		return gtmJSON(out)
+	}
 	if res.Template.PeriodTemplate() {
 		out.Period = string(q.Period)
 		for _, r := range res.Rows {
@@ -1894,6 +1903,28 @@ func readProductAnalytics(ctx context.Context, svc GTMService, actor gtm.Actor, 
 		out.Rows = append(out.Rows, v)
 	}
 	return gtmJSON(out)
+}
+
+// analyticsAttributionRow is one campaign_attribution row: its campaign,
+// content and source, and each count, or null and named in hidden when it
+// was withheld (1 or 2).
+func analyticsAttributionRow(r gtm.AnalyticsRow) any {
+	var hidden []string
+	count := func(v int64, flag gtm.HiddenCounts, name string) *int64 {
+		if r.Hidden.Has(flag) {
+			hidden = append(hidden, name)
+			return nil
+		}
+		return &v
+	}
+	return struct {
+		Campaign    string   `json:"utm_campaign"`
+		Content     string   `json:"utm_content"`
+		Source      string   `json:"utm_source"`
+		VisitorDays *int64   `json:"visitor_days"`
+		Signups     *int64   `json:"signups"`
+		Hidden      []string `json:"hidden,omitempty"`
+	}{r.Campaign, r.Content, r.Source, count(r.Visitors, gtm.HiddenVisitors, "visitor_days"), count(r.Signups, gtm.HiddenSignups, "signups"), hidden}
 }
 
 // analyticsPeriodRow is one active_users or retention row: each count, or
