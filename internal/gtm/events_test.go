@@ -3,7 +3,10 @@
 package gtm
 
 import (
+	"fmt"
 	"testing"
+
+	"github.com/reliant-labs/reliant/internal/store"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -183,6 +186,37 @@ func TestEventContactsAndFollowedUp(t *testing.T) {
 	assert.Greater(t, done.Event.Revision, attended.Revision)
 }
 
+func TestEventContactsBeyondFirstPage(t *testing.T) {
+	f := newFixture(t)
+	ev := f.event(t, person, kcdFields())
+	mail := f.itemAt(t, FormatEmail, ItemDraft)
+	row, err := f.store.GetItem(ctx(), person.OrgID, mail.ID)
+	require.NoError(t, err)
+	row.Status = string(ItemSent)
+	require.NoError(t, f.store.UpdateItem(ctx(), row, row.Revision))
+	for i := 0; i <= MaxEventContactsPerEvent; i++ {
+		id := fmt.Sprintf("contact-%04d", i)
+		link := &store.GtmEventContact{OrgID: person.OrgID, EventID: ev.ID, ContactID: id,
+			Role: string(EventRoleMet), FollowUpItemID: &mail.ID, CreatedAt: t0}
+		if i == MaxEventContactsPerEvent {
+			link.FollowUpItemID = nil
+		}
+		f.store.ev().contacts[eventContactKey(person.OrgID, ev.ID, id)] = link
+	}
+	s := f.svc.(*service)
+	done, err := s.everyMetFollowedUp(ctx(), person.OrgID, ev.ID)
+	require.NoError(t, err)
+	assert.False(t, done, "an unfinished MET contact beyond the first page prevents completion")
+	detail, err := f.svc.GetEvent(ctx(), person, ev.ID)
+	require.NoError(t, err)
+	assert.Len(t, detail.Contacts, MaxEventContactsPerEvent+1)
+	last := f.store.ev().contacts[eventContactKey(person.OrgID, ev.ID, fmt.Sprintf("contact-%04d", MaxEventContactsPerEvent))]
+	last.FollowUpItemID = &mail.ID
+	done, err = s.everyMetFollowedUp(ctx(), person.OrgID, ev.ID)
+	require.NoError(t, err)
+	assert.True(t, done)
+}
+
 func TestEventLinkIsNotContent(t *testing.T) {
 	f := newFixture(t)
 	ev := f.event(t, person, kcdFields())
@@ -275,7 +309,8 @@ func TestSaveEvents(t *testing.T) {
 	assert.Equal(t, EventSourceICal, stored.Event.SourceKind)
 	assert.Equal(t, src.ID, stored.Event.SourceID)
 
-	// A re-run: unchanged; a SUGGESTED event moves with its feed.
+	// A re-run with a separately allocated equal fit remains unchanged.
+	home.AudienceFit = ptr(*home.AudienceFit)
 	res, err = f.svc.SaveEvents(ctx(), agent, SaveEventsInput{SourceID: src.ID, Events: []SaveEventInput{home}})
 	require.NoError(t, err)
 	assert.Equal(t, SaveEventUnchanged, res.Results[0].Outcome)

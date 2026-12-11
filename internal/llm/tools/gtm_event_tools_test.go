@@ -85,6 +85,24 @@ func TestGTMEventTools(t *testing.T) {
 		assert.Equal(t, "SKIPPED", out["status"])
 	})
 
+	t.Run("editing a multi-day event preserves an omitted end date", func(t *testing.T) {
+		m := gtmMock(t)
+		multi := kcd
+		multi.EndsOn = gtmToolDay("2027-02-21")
+		m.GetEventFunc = func(context.Context, gtm.Actor, string) (gtm.EventDetail, error) {
+			return gtm.EventDetail{Event: multi}, nil
+		}
+		m.UpsertEventFunc = func(_ context.Context, _ gtm.Actor, in gtm.UpsertEventInput) (gtm.UpsertEventResult, error) {
+			assert.Equal(t, multi.StartsOn, in.StartsOn)
+			require.NotNil(t, in.EndsOn)
+			assert.Equal(t, multi.EndsOn, *in.EndsOn)
+			assert.Equal(t, "Updated note", in.NotesMD)
+			return gtm.UpsertEventResult{Event: multi}, nil
+		}
+		decodeGTM(t, runGTM(t, newGTMTestTool(ToolSaveGtmEvent, m, nil), gtmTestChat,
+			`{"id":"ev-1","expected_revision":2,"starts_on":"2027-02-19","notes_md":"Updated note"}`))
+	})
+
 	t.Run("link_gtm_event_contact records the person met and the follow-up", func(t *testing.T) {
 		m := gtmMock(t)
 		m.AddEventContactsFunc = func(_ context.Context, _ gtm.Actor, in gtm.AddEventContactsInput) ([]gtm.EventContact, error) {

@@ -2,27 +2,11 @@
  * Shared helpers for onboarding completion.
  */
 
-import { ConnectError, Code } from "@connectrpc/connect";
-import { logger } from "@/lib/logger";
-import type { Project } from "@/store/projectStore";
+import { ensureDefaultProject } from "./ensureDefaultProject";
+export { ensureDefaultProject } from "./ensureDefaultProject";
 import { isCloudCompute } from "./types";
 import type { LaunchPlan } from "./types";
 import { homePath, projectChatsPath } from "@/lib/paths";
-
-const DEFAULT_PROJECT_NAME = "my-project";
-const CLOUD_DEFAULT_PROJECT_PATH = `/home/workspace/projects/${DEFAULT_PROJECT_NAME}`;
-
-async function defaultProjectPath(isCloud: boolean): Promise<string> {
-  if (isCloud) return CLOUD_DEFAULT_PROJECT_PATH;
-  try {
-    const { fetchDirectoryListing } = await import("@/hooks/file-system-queries");
-    const result = await fetchDirectoryListing("");
-    const home = result.path || "~";
-    return `${home}/Projects/${DEFAULT_PROJECT_NAME}`;
-  } catch {
-    return CLOUD_DEFAULT_PROJECT_PATH;
-  }
-}
 
 /**
  * Ensure a project exists and is selected. Without a project the main UI
@@ -30,47 +14,7 @@ async function defaultProjectPath(isCloud: boolean): Promise<string> {
  * post-onboarding tour spotlight targets.
  */
 export async function ensureProject(plan: Partial<LaunchPlan>): Promise<string> {
-  const { useProjectStore } = await import("@/store/projectStore");
-  const { fetchProjects } = await import("@/hooks/project-queries");
-  const store = useProjectStore.getState();
-
-  if (store.currentProject) {
-    return store.currentProject.id;
-  }
-
-  const projects = await fetchProjects();
-  if (projects.length > 0) {
-    const first = projects[0];
-    await useProjectStore.getState().selectProject(first);
-    return first.id;
-  }
-
-  const projectPath = await defaultProjectPath(isCloudCompute(plan.compute));
-  const projectName = DEFAULT_PROJECT_NAME;
-
-  logger.info("[OnboardingComplete] Creating default project", { projectName, projectPath });
-
-  let created: Project;
-  try {
-    created = await store.createProject({
-      name: projectName,
-      path: projectPath,
-      description: "",
-      is_git_repo: false,
-      default_branch: "main",
-    });
-  } catch (err) {
-    // The default folder is already registered (an earlier attempt got as far
-    // as creating it, or another client did). Open that one rather than fail.
-    if (!(err instanceof ConnectError && err.code === Code.AlreadyExists)) throw err;
-    const existing = (await fetchProjects({ fresh: true })).find((p) => p.path === projectPath);
-    if (!existing) throw err;
-    created = existing;
-  }
-
-  await useProjectStore.getState().selectProject(created);
-
-  return created.id;
+  return ensureDefaultProject({ cloud: isCloudCompute(plan.compute) });
 }
 
 /**

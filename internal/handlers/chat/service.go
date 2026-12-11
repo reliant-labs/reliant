@@ -81,7 +81,8 @@ type Deps struct {
 	Mailbox Mailbox
 	// AgentMessages reads and removes mailbox rows (AgentMessages, deps.go).
 	AgentMessages AgentMessages
-	// Writer appends model fallback notices (MessageWriter, deps.go).
+	// Writer saves model fallback notices and a send's messages
+	// (MessageWriter, deps.go).
 	Writer MessageWriter
 	// Messages answers the send's idempotency checks (Messages, deps.go).
 	Messages Messages

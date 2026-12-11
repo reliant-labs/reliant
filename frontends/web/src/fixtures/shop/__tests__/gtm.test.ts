@@ -598,7 +598,7 @@ describe("the writes", () => {
     }
     const cleared = (await client.updateFirstPartySources({ ...org, expectedRevision: sources!.revision, domains: [], repos: [] })).sources!;
     const none = await rejection(client.upsertClaim({ ...fact, text: "Sample docs fact.", sourceKind: GtmClaimSourceKind.DOCS, sourceUrl: "https://example.com/docs" }));
-    expect([none.code, none.rawMessage]).toEqual([Code.FailedPrecondition, "a person must set your first-party domains and repos in Positioning & facts first"]);
+    expect([none.code, none.rawMessage]).toEqual([Code.FailedPrecondition, "set your first-party domains and repos in Positioning & facts first"]);
     const set = (await client.updateFirstPartySources({ ...org, expectedRevision: cleared.revision, domains: ["https://Docs.Example.com/"], repos: ["GitHub.com/Example"] })).sources!;
     expect([set.domains, set.repos, set.revision]).toEqual([["docs.example.com"], ["github.com/example/"], cleared.revision + 1]);
     expect((await rejection(client.updateFirstPartySources({ ...org, expectedRevision: set.revision, domains: ["github.com"] }))).code).toBe(Code.InvalidArgument);

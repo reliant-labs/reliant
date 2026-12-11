@@ -262,6 +262,10 @@ func (f *fakeStore) ListEventContacts(_ context.Context, flt EventContactFilter)
 		}
 		return a.ContactID < b.ContactID
 	})
+	if flt.Offset >= len(out) {
+		return nil, nil
+	}
+	out = out[flt.Offset:]
 	if flt.Limit > 0 && len(out) > flt.Limit {
 		out = out[:flt.Limit]
 	}

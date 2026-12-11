@@ -253,9 +253,6 @@ func saveGtmEvent(ctx context.Context, svc GTMService, actor gtm.Actor, p SaveGt
 			return gtmInvalid(err.Error())
 		}
 		f.StartsOn = *d
-		if p.EndsOn == "" && id != "" {
-			f.EndsOn = nil
-		}
 	}
 	if p.EndsOn != "" {
 		d, err := gtmDay("ends_on", p.EndsOn)

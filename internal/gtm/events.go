@@ -147,9 +147,26 @@ func (s *service) GetEvent(ctx context.Context, actor Actor, id string) (EventDe
 	return EventDetail{Event: eventFromRow(row), Contacts: contacts, ItemIDs: ids}, nil
 }
 
+// allEventContacts reads every page, independently of the display batch size.
+func (s *service) allEventContacts(ctx context.Context, f EventContactFilter) ([]*store.GtmEventContact, error) {
+	f.Limit, f.Offset = MaxEventContactsPerEvent, 0
+	var rows []*store.GtmEventContact
+	for {
+		page, err := s.store.ListEventContacts(ctx, f)
+		if err != nil {
+			return nil, err
+		}
+		rows = append(rows, page...)
+		if len(page) < f.Limit {
+			return rows, nil
+		}
+		f.Offset += len(page)
+	}
+}
+
 // eventContacts reads the links f matches with their contacts' names.
 func (s *service) eventContacts(ctx context.Context, orgID string, f EventContactFilter) ([]EventContact, error) {
-	rows, err := s.store.ListEventContacts(ctx, f)
+	rows, err := s.allEventContacts(ctx, f)
 	if err != nil {
 		return nil, err
 	}
@@ -597,7 +614,7 @@ func (s *service) eventFollowedUp(ctx context.Context, actor Actor, row *store.G
 	if row.EventID == nil {
 		return nil
 	}
-	links, err := s.store.ListEventContacts(ctx, EventContactFilter{OrgID: row.OrgID, FollowUpItemID: row.ID, Limit: MaxEventContacts})
+	links, err := s.allEventContacts(ctx, EventContactFilter{OrgID: row.OrgID, FollowUpItemID: row.ID, Limit: MaxEventContacts})
 	if err != nil {
 		return err
 	}
@@ -636,7 +653,7 @@ func (s *service) eventFollowedUp(ctx context.Context, actor Actor, row *store.G
 func EventRole(name string) EventContactRole { return EventContactRole(name) }
 
 func (s *service) everyMetFollowedUp(ctx context.Context, orgID, eventID string) (bool, error) {
-	links, err := s.store.ListEventContacts(ctx, EventContactFilter{OrgID: orgID, EventID: eventID, Limit: MaxEventContactsPerEvent})
+	links, err := s.allEventContacts(ctx, EventContactFilter{OrgID: orgID, EventID: eventID, Limit: MaxEventContactsPerEvent})
 	if err != nil {
 		return false, err
 	}
@@ -1088,7 +1105,7 @@ func (s *service) saveEvent(ctx context.Context, actor Actor, sourceID string, k
 	case EventSkipped:
 		return cur.ID, SaveEventUnchanged, "skipped by a person", nil
 	case EventSuggested:
-		before := eventPersonFields(cur) + "\x00" + fmt.Sprint(cur.AudienceFit) + cur.FitReason + cur.SizeNote
+		before := eventPersonFields(cur) + "\x00" + cur.FitReason + cur.SizeNote
 		// The finder's own fields; a person's or an agent's notes, cost and
 		// campaign stay.
 		keep := *cur
@@ -1097,7 +1114,9 @@ func (s *service) saveEvent(ctx context.Context, actor Actor, sourceID string, k
 		if in.SizeNote == "" {
 			cur.SizeNote = keep.SizeNote
 		}
-		if eventPersonFields(cur)+"\x00"+fmt.Sprint(cur.AudienceFit)+cur.FitReason+cur.SizeNote == before {
+		sameFit := cur.AudienceFit == nil && keep.AudienceFit == nil ||
+			cur.AudienceFit != nil && keep.AudienceFit != nil && *cur.AudienceFit == *keep.AudienceFit
+		if sameFit && eventPersonFields(cur)+"\x00"+cur.FitReason+cur.SizeNote == before {
 			return cur.ID, SaveEventUnchanged, "", nil
 		}
 		cur.SourceID = strPtrOrNil(sourceID)

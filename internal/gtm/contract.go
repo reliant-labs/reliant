@@ -304,6 +304,11 @@ type Service interface {
 	// a READY asset of an item or a campaign (MaxCopiedAssetBytes), with the
 	// same checks as ConfirmAssetUpload. PR-7's attach_gtm_asset calls it.
 	AttachFromAttachment(ctx context.Context, actor Actor, in AttachFromAttachmentInput) (Asset, error)
+	// AttachText stores a plain text an agent wrote (a teardown's evidence,
+	// say) as a READY text/plain asset of an item or a campaign, source
+	// WORKFLOW (at most MaxTextAssetBytes), with ConfirmAssetUpload's checks.
+	// attach_gtm_asset calls it when given text instead of an attachment.
+	AttachText(ctx context.Context, actor Actor, in AttachTextInput) (Asset, error)
 
 	// ListStrategyLibrary lists the strategy library, the embedded idea
 	// bank (internal/gtm/library; read-only, the same for every org): by

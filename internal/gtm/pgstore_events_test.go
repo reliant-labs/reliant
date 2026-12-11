@@ -303,12 +303,15 @@ func testEventStore(t *testing.T, st Store) {
 		prefs := &store.GtmOrgSetting{OrgID: orgB, EventHomeLabel: "Miami, FL",
 			EventHomeCities: []string{"Miami", "Miami Beach"}, EventHomeLat: &lat, EventHomeLon: &lon, EventHomeRadiusKm: 40,
 			EventHomeTimeZone: "America/New_York", EventFlagships: []string{"KubeCon NA"}, EventTopics: []string{"devops"},
-			UpdatedBy: "p", CreatedAt: now, UpdatedAt: now}
+			CrmIncludeBodies: true, UpdatedBy: "p", CreatedAt: now, UpdatedAt: now}
 		require.NoError(t, st.PutEventPreferences(ctx, prefs, 0))
+		got, err := st.GetOrgSettings(ctx, orgB)
+		require.NoError(t, err)
+		assert.False(t, got.CrmIncludeBodies, "initial event preferences leave other settings at their defaults")
 		require.ErrorIs(t, st.PutEventPreferences(ctx, prefs, 0), ErrRevisionConflict)
 		crm := &store.GtmOrgSetting{OrgID: orgB, CrmIncludeBodies: true, UpdatedBy: "p", UpdatedAt: now}
 		require.NoError(t, st.PutOrgSettings(ctx, crm, 1))
-		got, err := st.GetOrgSettings(ctx, orgB)
+		got, err = st.GetOrgSettings(ctx, orgB)
 		require.NoError(t, err)
 		assert.Equal(t, int32(2), got.Revision)
 		assert.True(t, got.CrmIncludeBodies)

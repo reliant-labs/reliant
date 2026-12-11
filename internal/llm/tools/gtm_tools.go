@@ -43,23 +43,24 @@ import (
 // send and is refused in an unattended run.
 
 const (
-	ToolListGtmStrategies      = names.ToolListGtmStrategies
-	ToolSaveGtmStrategy        = names.ToolSaveGtmStrategy
-	ToolListGtmStrategyLibrary = names.ToolListGtmStrategyLibrary
-	ToolListGtmCampaigns       = names.ToolListGtmCampaigns
-	ToolSaveGtmCampaign        = names.ToolSaveGtmCampaign
-	ToolListGtmCalendar        = names.ToolListGtmCalendar
-	ToolSaveGtmItem            = names.ToolSaveGtmItem
-	ToolListGtmChannels        = names.ToolListGtmChannels
-	ToolSaveGtmChannel         = names.ToolSaveGtmChannel
-	ToolGetGtmPositioning      = names.ToolGetGtmPositioning
-	ToolCheckGtmClaims         = names.ToolCheckGtmClaims
-	ToolReadProductAnalytics   = names.ToolReadProductAnalytics
-	ToolAttachGtmAsset         = names.ToolAttachGtmAsset
-	ToolSendGtmEmail           = names.ToolSendGtmEmail
-	ToolSaveGtmPositioning     = names.ToolSaveGtmPositioning
-	ToolListGtmFacts           = names.ToolListGtmFacts
-	ToolSaveGtmFact            = names.ToolSaveGtmFact
+	ToolListGtmStrategies        = names.ToolListGtmStrategies
+	ToolSaveGtmStrategy          = names.ToolSaveGtmStrategy
+	ToolListGtmStrategyLibrary   = names.ToolListGtmStrategyLibrary
+	ToolListGtmCampaigns         = names.ToolListGtmCampaigns
+	ToolSaveGtmCampaign          = names.ToolSaveGtmCampaign
+	ToolListGtmCalendar          = names.ToolListGtmCalendar
+	ToolSaveGtmItem              = names.ToolSaveGtmItem
+	ToolListGtmChannels          = names.ToolListGtmChannels
+	ToolSaveGtmChannel           = names.ToolSaveGtmChannel
+	ToolGetGtmPositioning        = names.ToolGetGtmPositioning
+	ToolCheckGtmClaims           = names.ToolCheckGtmClaims
+	ToolReadProductAnalytics     = names.ToolReadProductAnalytics
+	ToolAttachGtmAsset           = names.ToolAttachGtmAsset
+	ToolSendGtmEmail             = names.ToolSendGtmEmail
+	ToolSaveGtmPositioning       = names.ToolSaveGtmPositioning
+	ToolSaveGtmFirstPartySources = names.ToolSaveGtmFirstPartySources
+	ToolListGtmFacts             = names.ToolListGtmFacts
+	ToolSaveGtmFact              = names.ToolSaveGtmFact
 )
 
 // GTMService is the part of gtm.Service the GTM tools call; gtm.Service
@@ -93,11 +94,13 @@ type GTMService interface {
 	UpdatePositioning(ctx context.Context, actor gtm.Actor, in gtm.UpdatePositioningInput) (gtm.Positioning, error)
 	GetPositioningAuthorship(ctx context.Context, actor gtm.Actor, in gtm.GetPositioningAuthorshipInput) (gtm.PositioningAuthorship, error)
 	GetFirstPartySources(ctx context.Context, actor gtm.Actor) (gtm.FirstPartySources, error)
+	UpdateFirstPartySources(ctx context.Context, actor gtm.Actor, in gtm.UpdateFirstPartySourcesInput) (gtm.FirstPartySources, error)
 	ListClaims(ctx context.Context, actor gtm.Actor, in gtm.ListClaimsInput) (gtm.ListClaimsResult, error)
 	UpsertClaim(ctx context.Context, actor gtm.Actor, in gtm.UpsertClaimInput) (gtm.UpsertClaimResult, error)
 	CheckClaims(ctx context.Context, actor gtm.Actor, in gtm.CheckClaimsInput) (gtm.CheckClaimsResult, error)
 	ReadProductAnalytics(ctx context.Context, actor gtm.Actor, q gtm.AnalyticsQuery) (gtm.AnalyticsResult, error)
 	AttachFromAttachment(ctx context.Context, actor gtm.Actor, in gtm.AttachFromAttachmentInput) (gtm.Asset, error)
+	AttachText(ctx context.Context, actor gtm.Actor, in gtm.AttachTextInput) (gtm.Asset, error)
 
 	// Campaign steps (gtm_outreach_tools.go).
 	ListCampaignSteps(ctx context.Context, actor gtm.Actor, in gtm.ListCampaignStepsInput) ([]gtm.CampaignStep, error)
@@ -274,7 +277,7 @@ func gtmErrorText(err error, notFound string) string {
 	case errors.As(err, &personOnly):
 		return "Only a person can " + personOnly.Action + ", in the GTM pages of the Reliant web app; tell the user what you would like them to do"
 	case errors.Is(err, gtm.ErrNoFirstPartySources):
-		return "A person must set your first-party domains and repos in Positioning & facts first. Until then, save the fact as UNVERIFIED with its source, and ask the user to set them"
+		return "The org's first-party domains and repos are not set, so no evidence is first-party yet. Set them with save_gtm_first_party_sources (the org's own site, docs domain and repos, from the product's repo and site), then save the fact again; or save it as UNVERIFIED with its source"
 	case errors.As(err, &personWrote):
 		fields := make([]string, 0, len(personWrote.Fields))
 		for _, f := range personWrote.Fields {
@@ -1405,18 +1408,28 @@ type gtmFirstPartyOut struct {
 	Domains      []string `json:"domains"`
 	Repos        []string `json:"repos"`
 	ProductNames []string `json:"product_names"`
-	Note         string   `json:"note,omitempty"`
+	// Revision is what save_gtm_first_party_sources needs as
+	// expected_revision; WrittenBy who set the latest (PERSON or AGENT).
+	Revision  int32  `json:"revision"`
+	WrittenBy string `json:"written_by,omitempty"`
+	Note      string `json:"note,omitempty"`
 }
 
 func gtmFirstParty(f gtm.FirstPartySources) gtmFirstPartyOut {
-	out := gtmFirstPartyOut{Domains: append([]string{}, f.Domains...), Repos: append([]string{}, f.Repos...), ProductNames: append([]string{}, f.ProductNames...)}
+	out := gtmFirstPartyOut{
+		Domains: append([]string{}, f.Domains...), Repos: append([]string{}, f.Repos...), ProductNames: append([]string{}, f.ProductNames...),
+		Revision: f.Revision, WrittenBy: strings.TrimPrefix(string(f.UpdatedByKind), gtmActorKind),
+	}
 	if f.Empty() {
-		out.Note = "None set: no fact can be SOURCED until a person sets the org's first-party domains and repos in Positioning & facts. Save facts as UNVERIFIED with their source, and ask the user to set them."
+		out.Note = "None set: no fact can be SOURCED until the org's first-party domains and repos are set. Set them with save_gtm_first_party_sources (the org's own domains and repos, from its repo and site), or save facts as UNVERIFIED with their source."
 	} else {
 		out.Note = "A SOURCED fact's page must be on one of these domains (or a subdomain), and its code permalink under one of these repos."
+		if f.UpdatedByKind != gtm.WrittenByAgent {
+			out.Note += " A person set them: change a non-empty list only after the user says yes in this chat (save_gtm_first_party_sources with confirmed_by_person true)."
+		}
 	}
 	if len(f.ProductNames) == 0 {
-		out.Note += " No product names are set, so check_gtm_claims treats a number in any sentence that names the product as someone else's: write those facts and copy without the name (\"Deploys finish in 2 minutes\"), or ask the user to set the product names."
+		out.Note += " No product names are set, so check_gtm_claims treats a number in any sentence that names the product as someone else's: write those facts and copy without the name (\"Deploys finish in 2 minutes\"), or set the product names with save_gtm_first_party_sources."
 	}
 	return out
 }
@@ -1447,7 +1460,12 @@ const (
 // and a thread that cannot be read or is not this chat's are refused: it
 // fails closed.
 func gtmConfirmGuard(ctx *rctx.ToolContext, d gtmDeps, actor gtm.Actor, p SaveGtmPositioningParams) *ToolResponse {
-	if !p.ConfirmedByPerson {
+	return gtmConfirmedGuard(ctx, d, actor, p.ConfirmedByPerson)
+}
+
+// gtmConfirmedGuard is gtmConfirmGuard for any tool's confirmed_by_person.
+func gtmConfirmedGuard(ctx *rctx.ToolContext, d gtmDeps, actor gtm.Actor, confirmed bool) *ToolResponse {
+	if !confirmed {
 		return nil
 	}
 	refuse := func(msg string) *ToolResponse { r := gtmInvalid(msg); return &r }
@@ -1528,6 +1546,60 @@ func saveGtmPositioning(ctx context.Context, svc GTMService, actor gtm.Actor, p 
 		Note           string   `json:"note"`
 	}{pos.PositioningMD, append([]string{}, pos.Audiences...), gtmShort(gtmBusinessType, string(pos.BusinessType)), gtmShorts(gtmBusinessModel, pos.BusinessModels), pos.Revision,
 		"Saved as a new revision drafted by an agent; a person can review the diff and restore an earlier one on GTM › Positioning & facts."})
+}
+
+type SaveGtmFirstPartySourcesParams struct {
+	ExpectedRevision  int32     `json:"expected_revision" jsonschema:"required,description=The first_party_sources revision get_gtm_positioning or list_gtm_facts returned (0 when none are set). Sources changed since are refused\\, never overwritten."`
+	Domains           *[]string `json:"domains,omitempty" jsonschema:"description=The org's own domains\\, each a bare host (example.com) covering its subdomains; not a code host\\, an IP address or a public suffix such as github.io. At most 50. Replaces the list; omit to keep it."`
+	Repos             *[]string `json:"repos,omitempty" jsonschema:"description=The org's own repos\\, each github.com/<owner>/ or github.com/<owner>/<repo>/ (or on gitlab.com or bitbucket.org). At most 50. Replaces the list; omit to keep it."`
+	ProductNames      *[]string `json:"product_names,omitempty" jsonschema:"description=The org's own product names (Acme\\, Acme Cloud). At most 20. Replaces the list; omit to keep it."`
+	ConfirmedByPerson bool      `json:"confirmed_by_person,omitempty" jsonschema:"description=Set true only when the user said yes in this chat to exactly this change of a list a person set\\, after you showed them the before and after. Never set it on your own judgement\\, and never in an unattended run."`
+}
+
+const saveGtmFirstPartySourcesDescription = "Set the org's first-party sources: its own domains, repos and product names. A SOURCED fact's evidence must be on them (a docs, pricing or product page on one of the domains or a subdomain, a commit-pinned permalink under one of the repos), and check_gtm_claims treats a number said of any name but the product names as someone else's. Read them first (first_party_sources and its revision, in get_gtm_positioning or list_gtm_facts) and pass the revision as expected_revision: sources changed since are refused as a conflict, never overwritten. A list you omit keeps its current entries; a list you send replaces it. List only what the org itself owns and runs, found in its own repo and site (the product's website and docs domain, its GitHub organization or repos): never a third party's, a customer's, a code host, a hosting suffix such as vercel.app, or a domain the org only links to. You may set lists that are empty or that an agent set; a save that changes a non-empty list a person set (written_by PERSON) is refused unless confirmed_by_person is true. Set it only after you showed the user the before and after in this chat and they said yes. Every save records that an agent set them, in this chat: a person sees that on GTM › Positioning & facts and can change or clear them. Tell the user what you set."
+
+func saveGtmFirstPartySources(ctx context.Context, svc GTMService, actor gtm.Actor, p SaveGtmFirstPartySourcesParams) ToolResponse {
+	if p.ExpectedRevision < 0 {
+		return gtmInvalid("expected_revision is 0 or more")
+	}
+	cur, err := svc.GetFirstPartySources(ctx, actor)
+	if err != nil {
+		return gtmFailure(err, "Not found.", true)
+	}
+	if cur.Revision != p.ExpectedRevision {
+		return gtmInvalid(fmt.Sprintf("The first-party sources changed since you read them: they are at revision %d, not %d. Read them again with get_gtm_positioning, fold your change into what is there now, and save with expected_revision %d", cur.Revision, p.ExpectedRevision, cur.Revision))
+	}
+	// UpdateFirstPartySources replaces every list: what the agent did not
+	// send is carried over from the revision it read.
+	in := gtm.UpdateFirstPartySourcesInput{
+		ExpectedRevision: p.ExpectedRevision,
+		Domains:          cur.Domains,
+		Repos:            cur.Repos,
+		ProductNames:     cur.ProductNames,
+		// The domain refuses changing a person's list without it.
+		ConfirmedByPerson: p.ConfirmedByPerson,
+	}
+	if p.Domains != nil {
+		in.Domains = *p.Domains
+	}
+	if p.Repos != nil {
+		in.Repos = *p.Repos
+	}
+	if p.ProductNames != nil {
+		in.ProductNames = *p.ProductNames
+	}
+	got, err := svc.UpdateFirstPartySources(ctx, actor, in)
+	if err != nil {
+		return gtmFailure(err, "Not found.", true)
+	}
+	// The lists before stay in this chat, so a person can put them back.
+	return gtmJSON(struct {
+		FirstParty gtmFirstPartyOut `json:"first_party_sources"`
+		Previous   gtmFirstPartyOut `json:"previous"`
+		Revision   int32            `json:"revision"`
+		Note       string           `json:"note"`
+	}{gtmFirstParty(got), gtmFirstPartyOut{Domains: cur.Domains, Repos: cur.Repos, ProductNames: cur.ProductNames, Revision: cur.Revision, WrittenBy: strings.TrimPrefix(string(cur.UpdatedByKind), gtmActorKind)}, got.Revision,
+		"Saved as a new revision set by an agent in this chat; a person sees that on GTM › Positioning & facts and can change or clear them."})
 }
 
 // =============================================================================
@@ -1625,7 +1697,7 @@ type SaveGtmFactParams struct {
 const saveGtmFactDescription = `Propose a GTM fact for the org's facts registry (what copy may claim: prices, capabilities, integrations, limits, licenses, timings, comparisons), or edit one that is still UNVERIFIED or SOURCED. Research first: read the product's code (the repo, at a pinned commit), its docs and its own site with your fetch and web tools, and the org's positioning (get_gtm_positioning); search list_gtm_facts so you never propose a duplicate.
 Facts have tiers:
 - UNVERIFIED: a proposal. It still needs its source: source_url, or for a source with no URL a citation.
-- SOURCED: backed by concrete first-party evidence: source_url, source_kind and excerpt, the exact words quoted from the source. The evidence is a commit-pinned repo permalink (https://github.com/<owner>/<repo>/blob/<40-hex commit sha>/<path>#L10-L20, source_kind CODE; a branch link such as /blob/main/ is refused), a docs page (DOCS), the pricing page (PRICING_CATALOG) or a product page (PRODUCT_PAGE), all https. The evidence must be on the org's first-party sources, which a person sets (first_party_sources in get_gtm_positioning and list_gtm_facts): a docs, pricing or product page on one of its domains (or a subdomain), or a permalink under one of its repos. Any other repo, gist, blame, wiki or branch link, a third-party site, an IP address or a URL with a user name is refused. With no first-party sources set, SOURCED is refused with "a person must set your first-party domains and repos in Positioning & facts first": save the fact as UNVERIFIED with its source, and ask the user to set them. Prefer reading the repo and the docs and citing a permalink plus an excerpt.
+- SOURCED: backed by concrete first-party evidence: source_url, source_kind and excerpt, the exact words quoted from the source. The evidence is a commit-pinned repo permalink (https://github.com/<owner>/<repo>/blob/<40-hex commit sha>/<path>#L10-L20, source_kind CODE; a branch link such as /blob/main/ is refused), a docs page (DOCS), the pricing page (PRICING_CATALOG) or a product page (PRODUCT_PAGE), all https. The evidence must be on the org's first-party sources (first_party_sources in get_gtm_positioning and list_gtm_facts; set them with save_gtm_first_party_sources): a docs, pricing or product page on one of its domains (or a subdomain), or a permalink under one of its repos. Any other repo, gist, blame, wiki or branch link, a third-party site, an IP address or a URL with a user name is refused. With no first-party sources set, SOURCED is refused: set them first with save_gtm_first_party_sources, or save the fact as UNVERIFIED with its source. Prefer reading the repo and the docs and citing a permalink plus an excerpt.
 - VERIFIED and RETIRED are a person's: you cannot set them, and you cannot edit a VERIFIED or RETIRED fact.
 You may edit only facts an agent added; a fact a person added is theirs (its notes and evidence too): propose the change to the user instead.
 check_gtm_claims accepts a SOURCED fact for first-party product claims only: features, "supports X", "works with Y", licenses, and quantities tied to the product's own unit, limit or price ("up to 10 GB", "the Pro plan costs $20/month", "supports 50 concurrent builds"). Everything else needs a fact a person verified: comparisons (a competitor, a superlative, or "unlike", "compared to", "than" (but not "more than"), "vs", "instead of", "replaces", "faster"), customer counts and outcomes ("10,000 developers", "40% shorter builds", "5x more often"), any number, price or duration in a sentence that names another company or product (or the product itself when the org has set no product names: see first_party_sources), certifications (SOC 2, ISO 27001, HIPAA, GDPR, PCI DSS, FedRAMP), and any bare count, percent or multiplier not tied to the product's own unit, limit or price. Save those as UNVERIFIED with your source, for a person to verify. Facts you save stay UNVERIFIED or SOURCED until a person verifies them on GTM › Positioning & facts: never say or imply a fact is verified, and tell the user which facts you saved and at which tier. A fact's text and category never change; a text the org already holds is refused.`
@@ -1728,13 +1800,14 @@ func checkGtmClaims(ctx context.Context, svc GTMService, actor gtm.Actor, p Chec
 // =============================================================================
 
 type ReadProductAnalyticsParams struct {
-	Template    string   `json:"template" jsonschema:"required,enum=event_counts,enum=event_trend,enum=property_breakdown,enum=funnel,description=Which aggregate to read; see the tool description."`
-	Events      []string `json:"events,omitempty" jsonschema:"description=Event names (letters\\, digits and _ . : - only). event_counts: optional\\, at most 10. event_trend: 1 to 10. property_breakdown: exactly one. funnel: the 2 to 10 steps in order."`
+	Template    string   `json:"template" jsonschema:"required,enum=event_counts,enum=event_trend,enum=property_breakdown,enum=funnel,enum=active_users,enum=retention,description=Which aggregate to read; see the tool description."`
+	Events      []string `json:"events,omitempty" jsonschema:"description=Event names (letters\\, digits and _ . : - only). event_counts: optional\\, at most 10. event_trend: 1 to 10. property_breakdown: exactly one. funnel: the 2 to 10 steps in order. active_users and retention: optional\\, at most 10: only these events count as activity."`
 	Property    string   `json:"property,omitempty" jsonschema:"description=property_breakdown only: the property to group the event by."`
-	From        string   `json:"from,omitempty" jsonschema:"description=Window start (RFC 3339 or YYYY-MM-DD). Default: 7 days before to."`
+	Period      string   `json:"period,omitempty" jsonschema:"enum=day,enum=week,enum=month,description=active_users (day\\, week or month) and retention (week or month) only: the period length. A month is 30 days. Periods are counted back from to."`
+	From        string   `json:"from,omitempty" jsonschema:"description=Window start (RFC 3339 or YYYY-MM-DD). Default: 7 days before to (active_users and retention: 30 days\\, 12 weeks or 6 months)."`
 	To          string   `json:"to,omitempty" jsonschema:"description=Window end\\, exclusive (RFC 3339 or YYYY-MM-DD). Default: now."`
 	Days        int      `json:"days,omitempty" jsonschema:"description=Instead of from: the window is the days before to."`
-	Limit       int      `json:"limit,omitempty" jsonschema:"description=Rows: default 50; at most 200."`
+	Limit       int      `json:"limit,omitempty" jsonschema:"description=Rows: default 50; at most 200 (active_users and retention return every period: leave it unset)."`
 	Environment string   `json:"environment,omitempty" jsonschema:"description=Only this deploy environment\\, by name (e.g. prod)\\, matched exactly. Default: all environments."`
 	ProjectID   string   `json:"project_id,omitempty" jsonschema:"description=Only this project's events (with environment: that project's environment of that name). Default: every project."`
 }
@@ -1747,7 +1820,10 @@ const readProductAnalyticsDescription = `Read aggregate product analytics for th
 - event_trend: daily counts of 1 to 10 events.
 - property_breakdown: one event's count grouped by the values of one property.
 - funnel: how many accounts reached each of 2 to 10 steps in order, with each step's rate of step 1.
-Limits: event_counts, event_trend and property_breakdown read at most 30 days, a funnel at most 90 days; at most 200 rows (truncated says when rows were cut). Groups seen by fewer than 3 signed-in people are hidden and counted in hidden_groups.
+- active_users: distinct signed-in users active in each period (day, week or month: DAU, WAU, MAU), one row per period with users.
+- retention: for each week or month period, users (active in it), retained (active in it and in the period before), churned (active in the period before, not in it) and new (active in it, not in the period before: first seen, or back after a gap).
+active_users and retention: periods are whole days, weeks or 30-day months counted back from to; from is moved to the first period's start, each row has period_start and period_end. They exclude internal (staff and test) users and, unless events names them, billing and other events that carry a user id without the user acting. Up to 90 days, 52 weeks or 13 months.
+Limits: event_counts, event_trend and property_breakdown read at most 30 days, a funnel at most 90 days; at most 200 rows (truncated says when rows were cut). Groups seen by fewer than 3 signed-in people are hidden and counted in hidden_groups; in active_users and retention a count of 1 or 2 people is null and named in the row's hidden, and 0 means no one.
 Scope: environment (a deploy environment's name, e.g. "prod") and project_id narrow the read. Without them, results cover all environments and are labelled "all environments": that includes preview and local environments and events with no environment, so name environment "prod" for production numbers. An environment name is matched exactly, across all of the org's projects unless project_id is given; a name that matches nothing is refused with the list of available environment names. Results are aggregates only: there are no user ids or other identifiers. Cite what you read as evidence on a strategy (save_gtm_strategy evidence).`
 
 func readProductAnalytics(ctx context.Context, svc GTMService, actor gtm.Actor, p ReadProductAnalyticsParams) ToolResponse {
@@ -1761,6 +1837,7 @@ func readProductAnalytics(ctx context.Context, svc GTMService, actor gtm.Actor, 
 	}
 	q := gtm.AnalyticsQuery{
 		Template: gtm.AnalyticsTemplate(strings.ToLower(strings.TrimSpace(p.Template))), Events: p.Events, Property: strings.TrimSpace(p.Property), Limit: p.Limit,
+		Period:      gtm.AnalyticsPeriod(strings.ToLower(strings.TrimSpace(p.Period))),
 		Environment: strings.TrimSpace(p.Environment), ProjectID: strings.TrimSpace(p.ProjectID),
 	}
 	if to != nil {
@@ -1795,16 +1872,24 @@ func readProductAnalytics(ctx context.Context, svc GTMService, actor gtm.Actor, 
 	}
 	out := struct {
 		Template     string `json:"template"`
+		Period       string `json:"period,omitempty"`
 		From         string `json:"from"`
 		To           string `json:"to"`
-		Rows         []row  `json:"rows"`
+		Rows         []any  `json:"rows"`
 		Environment  string `json:"environment"`
 		ProjectID    string `json:"project_id,omitempty"`
 		Truncated    bool   `json:"truncated,omitempty"`
 		HiddenGroups int    `json:"hidden_groups"`
-	}{Template: string(res.Template), From: gtmTimeOut(&res.From), To: gtmTimeOut(&res.To), Rows: []row{}, Environment: res.Environment, ProjectID: res.ProjectID, Truncated: res.Truncated, HiddenGroups: res.HiddenGroups}
+	}{Template: string(res.Template), From: gtmTimeOut(&res.From), To: gtmTimeOut(&res.To), Rows: []any{}, Environment: res.Environment, ProjectID: res.ProjectID, Truncated: res.Truncated, HiddenGroups: res.HiddenGroups}
 	if out.Environment == "" {
 		out.Environment = gtmAllEnvironments
+	}
+	if res.Template.PeriodTemplate() {
+		out.Period = string(q.Period)
+		for _, r := range res.Rows {
+			out.Rows = append(out.Rows, analyticsPeriodRow(res.Template, r))
+		}
+		return gtmJSON(out)
 	}
 	for _, r := range res.Rows {
 		v := row{Event: r.Event, Step: r.Step, Count: r.Count, Rate: r.Rate}
@@ -1820,26 +1905,76 @@ func readProductAnalytics(ctx context.Context, svc GTMService, actor gtm.Actor, 
 	return gtmJSON(out)
 }
 
+// analyticsPeriodRow is one active_users or retention row: each count, or
+// null and named in hidden when it was withheld (1 or 2 people).
+func analyticsPeriodRow(t gtm.AnalyticsTemplate, r gtm.AnalyticsRow) any {
+	var hidden []string
+	count := func(v int64, flag gtm.HiddenCounts, name string) *int64 {
+		if r.Hidden.Has(flag) {
+			hidden = append(hidden, name)
+			return nil
+		}
+		return &v
+	}
+	start, end := r.PeriodStart.UTC().Format(time.RFC3339), r.PeriodEnd.UTC().Format(time.RFC3339)
+	users := count(r.Count, gtm.HiddenCount, "users")
+	if t != gtm.AnalyticsRetention {
+		return struct {
+			PeriodStart string   `json:"period_start"`
+			PeriodEnd   string   `json:"period_end"`
+			Users       *int64   `json:"users"`
+			Hidden      []string `json:"hidden,omitempty"`
+		}{start, end, users, hidden}
+	}
+	retained := count(r.Retained, gtm.HiddenRetained, "retained")
+	churned := count(r.Churned, gtm.HiddenChurned, "churned")
+	fresh := count(r.New, gtm.HiddenNew, "new")
+	return struct {
+		PeriodStart string   `json:"period_start"`
+		PeriodEnd   string   `json:"period_end"`
+		Users       *int64   `json:"users"`
+		Retained    *int64   `json:"retained"`
+		Churned     *int64   `json:"churned"`
+		New         *int64   `json:"new"`
+		Hidden      []string `json:"hidden,omitempty"`
+	}{start, end, users, retained, churned, fresh, hidden}
+}
+
 // =============================================================================
 // Assets
 // =============================================================================
 
 type AttachGtmAssetParams struct {
-	AttachmentID string `json:"attachment_id" jsonschema:"required,description=A chat attachment's id: a file the user attached\\, or an image or video generate_image or generate_video made."`
+	AttachmentID string `json:"attachment_id,omitempty" jsonschema:"description=A chat attachment's id: a file the user attached\\, or an image or video generate_image or generate_video made. Give attachment_id or text."`
+	Text         string `json:"text,omitempty" jsonschema:"description=Instead of an attachment: a plain text you wrote (evidence\\, notes)\\, stored as a text file. Give attachment_id or text."`
+	Filename     string `json:"filename,omitempty" jsonschema:"description=With text: the file's name (teardown-example.com.md)."`
 	ItemID       string `json:"item_id,omitempty" jsonschema:"description=The item to attach it to. Give item_id or campaign_id."`
 	CampaignID   string `json:"campaign_id,omitempty" jsonschema:"description=The campaign to attach it to."`
 }
 
-const attachGtmAssetDescription = "Copy a chat attachment (a file the user attached, or media generate_image or generate_video made) onto a GTM item or campaign as an asset, so the person reviewing it sees it there. The file is checked (size and type) and copied; the attachment itself is unchanged. You cannot delete an asset: a person does."
+const attachGtmAssetDescription = "Copy a chat attachment (a file the user attached, or media generate_image or generate_video made) onto a GTM item or campaign as an asset, so the person reviewing it sees it there; or, with text and filename instead of attachment_id, store a plain text you wrote (a teardown's evidence, say) as a text file there. The file is checked (size and type) and copied; the attachment itself is unchanged. You cannot delete an asset: a person does."
 
 func attachGtmAsset(ctx context.Context, svc GTMService, actor gtm.Actor, p AttachGtmAssetParams) ToolResponse {
 	itemID, campaignID := strings.TrimSpace(p.ItemID), strings.TrimSpace(p.CampaignID)
 	if (itemID == "") == (campaignID == "") {
 		return gtmInvalid("Give item_id or campaign_id, exactly one")
 	}
-	a, err := svc.AttachFromAttachment(ctx, actor, gtm.AttachFromAttachmentInput{AttachmentID: strings.TrimSpace(p.AttachmentID), ItemID: itemID, CampaignID: campaignID})
+	attachmentID := strings.TrimSpace(p.AttachmentID)
+	if (attachmentID == "") == (strings.TrimSpace(p.Text) == "") {
+		return gtmInvalid("Give attachment_id or text, exactly one")
+	}
+	var a gtm.Asset
+	var err error
+	if attachmentID != "" {
+		a, err = svc.AttachFromAttachment(ctx, actor, gtm.AttachFromAttachmentInput{AttachmentID: attachmentID, ItemID: itemID, CampaignID: campaignID})
+	} else {
+		a, err = svc.AttachText(ctx, actor, gtm.AttachTextInput{Filename: strings.TrimSpace(p.Filename), Text: p.Text, ItemID: itemID, CampaignID: campaignID})
+	}
 	if err != nil {
-		return gtmFailure(err, fmt.Sprintf("No attachment %q, or no such item or campaign; use ids you were given, never guess them.", strings.TrimSpace(p.AttachmentID)), true)
+		if attachmentID == "" {
+			return gtmFailure(err, "No such item or campaign; use ids you were given, never guess them.", true)
+		}
+		return gtmFailure(err, fmt.Sprintf("No attachment %q, or no such item or campaign; use ids you were given, never guess them.", attachmentID), true)
 	}
 	return gtmJSON(struct {
 		ID          string `json:"id"`
@@ -2062,6 +2197,16 @@ func NewSaveGtmPositioningTool(repo runCallerStore, svc GTMService) Tool {
 	})
 }
 
+func NewSaveGtmFirstPartySourcesTool(repo runCallerStore, svc GTMService) Tool {
+	return NewToolWrapper[SaveGtmFirstPartySourcesParams, ToolResponse](&gtmTool[SaveGtmFirstPartySourcesParams]{
+		gtmDeps: gtmDeps{repo, svc}, name: ToolSaveGtmFirstPartySources, description: saveGtmFirstPartySourcesDescription,
+		run: saveGtmFirstPartySources,
+		guard: func(ctx *rctx.ToolContext, d gtmDeps, actor gtm.Actor, p SaveGtmFirstPartySourcesParams) *ToolResponse {
+			return gtmConfirmedGuard(ctx, d, actor, p.ConfirmedByPerson)
+		},
+	})
+}
+
 func NewListGtmFactsTool(repo runCallerStore, svc GTMService) Tool {
 	return newGTMTool(gtmDeps{repo, svc}, ToolListGtmFacts, listGtmFactsDescription, listGtmFacts)
 }
@@ -2110,6 +2255,9 @@ func (f *ToolsFactory) SaveGtmChannel() Tool    { return NewSaveGtmChannelTool(f
 func (f *ToolsFactory) GetGtmPositioning() Tool { return NewGetGtmPositioningTool(f.store(), f.gtm()) }
 func (f *ToolsFactory) SaveGtmPositioning() Tool {
 	return NewSaveGtmPositioningTool(f.store(), f.gtm())
+}
+func (f *ToolsFactory) SaveGtmFirstPartySources() Tool {
+	return NewSaveGtmFirstPartySourcesTool(f.store(), f.gtm())
 }
 func (f *ToolsFactory) ListGtmFacts() Tool   { return NewListGtmFactsTool(f.store(), f.gtm()) }
 func (f *ToolsFactory) SaveGtmFact() Tool    { return NewSaveGtmFactTool(f.store(), f.gtm()) }
