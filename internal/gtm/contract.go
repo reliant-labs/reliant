@@ -472,6 +472,49 @@ type Service interface {
 	GetGtmSettings(ctx context.Context, actor Actor) (Settings, error)
 	// UpdateGtmSettings writes them at the revision read. A person's.
 	UpdateGtmSettings(ctx context.Context, actor Actor, in UpdateGtmSettingsInput) (Settings, error)
+	// UpdateEventPreferences writes the event preferences at the settings
+	// revision read, moving it once; the other settings are kept. A
+	// person's.
+	UpdateEventPreferences(ctx context.Context, actor Actor, in UpdateEventPreferencesInput) (Settings, error)
+
+	// Events (events.go). GTM never registers, pays or submits a form:
+	// every status past SUGGESTED is a person's marker.
+	//
+	// ListEvents lists the org's events by first day, then name.
+	ListEvents(ctx context.Context, actor Actor, in ListEventsInput) (ListEventsResult, error)
+	// GetEvent returns an event with its contacts and its items' ids.
+	GetEvent(ctx context.Context, actor Actor, id string) (EventDetail, error)
+	// UpsertEvent creates an event (no ID) or replaces one at the revision
+	// read; its status is never written here. An agent creates SUGGESTED
+	// events, edits a SUGGESTED one whole and on any other only its notes,
+	// fit, fit reason, cost note and size note (*PersonOnlyError).
+	UpsertEvent(ctx context.Context, actor Actor, in UpsertEventInput) (UpsertEventResult, error)
+	// SetEventStatus moves an event's status. An agent only moves
+	// SUGGESTED to SKIPPED, with a reason.
+	SetEventStatus(ctx context.Context, actor Actor, in SetEventStatusInput) (Event, error)
+	// DeleteEvent deletes an event and its contact links; its items stay,
+	// unlinked. A person's.
+	DeleteEvent(ctx context.Context, actor Actor, id string) error
+	// AddEventContacts links contacts to an event, or changes the links
+	// they have (role, note, follow-up item).
+	AddEventContacts(ctx context.Context, actor Actor, in AddEventContactsInput) ([]EventContact, error)
+	// RemoveEventContact unlinks a contact from an event. A person's.
+	RemoveEventContact(ctx context.Context, actor Actor, eventID, contactID string) error
+	// ListEventSources lists the finder's sources, oldest first, seeding
+	// the confs.tech topic files of this year and next the org lacks.
+	ListEventSources(ctx context.Context, actor Actor) ([]EventSource, error)
+	// UpsertEventSource adds or changes a source. A person's: a URL the
+	// finder fetches is an egress decision.
+	UpsertEventSource(ctx context.Context, actor Actor, in UpsertEventSourceInput) (EventSource, error)
+	// DeleteEventSource deletes a source a person added
+	// (ErrEventSourceSeeded for a seeded one). A person's.
+	DeleteEventSource(ctx context.Context, actor Actor, id string) error
+	// GetEventFinderConfig is the preferences, topics and enabled sources
+	// the event finder reads first.
+	GetEventFinderConfig(ctx context.Context, actor Actor) (EventFinderConfig, error)
+	// SaveEvents saves up to MaxSaveEvents events as SUGGESTED, each on
+	// its own, reporting what it did with each (save_gtm_events).
+	SaveEvents(ctx context.Context, actor Actor, in SaveEventsInput) (SaveEventsResult, error)
 }
 
 // BriefLimits is what the drafting brief shows of the org's sending limits:

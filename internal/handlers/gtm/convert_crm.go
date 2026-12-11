@@ -56,6 +56,7 @@ func gtmSettingsOut(s gtmsvc.Settings) *pb.GtmSettings {
 			TaggingEnabled: s.Links.TaggingEnabled, SkipChannelTypes: s.Links.SkipChannelTypes,
 			EmailContent: enumOut[pb.GtmUtmEmailContent](s.Links.EmailContent, pb.GtmUtmEmailContent_value),
 		},
+		EventPreferences: eventPreferencesOut(s.EventPreferences),
 	}
 }
 

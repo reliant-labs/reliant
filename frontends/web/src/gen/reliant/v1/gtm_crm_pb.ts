@@ -10,13 +10,15 @@ import { enumDesc, fileDesc, messageDesc } from "@bufbuild/protobuf/codegenv2";
 import { file_buf_validate_validate } from "../../buf/validate/validate_pb";
 import type { Timestamp } from "@bufbuild/protobuf/wkt";
 import { file_google_protobuf_timestamp } from "@bufbuild/protobuf/wkt";
+import type { GtmEventPreferences } from "./gtm_events_pb";
+import { file_reliant_v1_gtm_events } from "./gtm_events_pb";
 import type { Message } from "@bufbuild/protobuf";
 
 /**
  * Describes the file reliant/v1/gtm_crm.proto.
  */
 export const file_reliant_v1_gtm_crm: GenFile = /*@__PURE__*/
-  fileDesc("ChhyZWxpYW50L3YxL2d0bV9jcm0ucHJvdG8SCnJlbGlhbnQudjEidAoKR3RtQ3JtQ2FsbBIMCgR0b29sGAEgASgJEhYKDmFyZ3VtZW50c19qc29uGAIgASgJEg4KBm1ldGhvZBgDIAEoCRIMCgRwYXRoGAQgASgJEhEKCWJvZHlfanNvbhgFIAEoCRIPCgdpZF9wYXRoGAYgASgJIu8BCg5HdG1Dcm1SZW5kZXJlZBIMCgR2ZXJiGAEgASgJEiQKBGNhbGwYAiABKAsyFi5yZWxpYW50LnYxLkd0bUNybUNhbGwSKQoJcmVhZF9jYWxsGAMgASgLMhYucmVsaWFudC52MS5HdG1Dcm1DYWxsEhEKCWNybV9zdGFnZRgEIAEoCRIXCg9pbnN0cnVjdGlvbnNfbWQYBSABKAkSEwoLc2tpcF9yZWFzb24YBiABKAkSEgoKd2FpdGluZ19vbhgHIAEoCRIWCg5jcm1fc3RhZ2VfZnJvbRgIIAEoCRIRCgljcm1fb3duZXIYCSABKAkiwwMKD0d0bUNybU91dGJveFJvdxIKCgJpZBgBIAEoCRIOCgZvcmdfaWQYAiABKAkSKgoEa2luZBgDIAEoDjIcLnJlbGlhbnQudjEuR3RtQ3JtT3V0Ym94S2luZBIuCgZzdGF0dXMYBCABKA4yHi5yZWxpYW50LnYxLkd0bUNybU91dGJveFN0YXR1cxISCgpjb250YWN0X2lkGAUgASgJEhIKCmFjY291bnRfaWQYBiABKAkSDwoHaXRlbV9pZBgHIAEoCRITCgtjYW1wYWlnbl9pZBgIIAEoCRIUCgxwYXlsb2FkX2pzb24YCSABKAkSEAoIYXR0ZW1wdHMYCiABKAUSEgoKbGFzdF9lcnJvchgLIAEoCRISCgpjcm1fc3lzdGVtGAwgASgJEg8KB2NybV9yZWYYDSABKAkSLgoKY3JlYXRlZF9hdBgOIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASKwoHZG9uZV9hdBgPIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASLAoIcmVuZGVyZWQYECABKAsyGi5yZWxpYW50LnYxLkd0bUNybVJlbmRlcmVkIrADCg9HdG1Dcm1Db25uZWN0b3ISCgoCaWQYASABKAkSDgoGb3JnX2lkGAIgASgJEgwKBG5hbWUYAyABKAkSLQoEa2luZBgEIAEoDjIfLnJlbGlhbnQudjEuR3RtQ3JtQ29ubmVjdG9yS2luZBIdChVzZXJ2ZXJfb3JfaW50ZWdyYXRpb24YBSABKAkSEgoKY3JtX3N5c3RlbRgGIAEoCRIUCgxtYXBwaW5nX2pzb24YByABKAkSFwoPaW5zdHJ1Y3Rpb25zX21kGAggASgJEg8KB2VuYWJsZWQYCSABKAgSMQoGc291cmNlGAogASgOMiEucmVsaWFudC52MS5HdG1Dcm1Db25uZWN0b3JTb3VyY2USEAoIcmV2aXNpb24YCyABKAUSEgoKdXBkYXRlZF9ieRgMIAEoCRIuCgpjcmVhdGVkX2F0GA0gASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIuCgp1cGRhdGVkX2F0GA4gASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIYChBzZXR1cF9zdGF0ZV9qc29uGA8gASgJIrsBCgtHdG1TZXR0aW5ncxIOCgZvcmdfaWQYASABKAkSGgoSY3JtX2luY2x1ZGVfYm9kaWVzGAIgASgIEhAKCHJldmlzaW9uGAMgASgFEhIKCnVwZGF0ZWRfYnkYBCABKAkSLgoKdXBkYXRlZF9hdBgFIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASKgoFbGlua3MYBiABKAsyGy5yZWxpYW50LnYxLkd0bUxpbmtTZXR0aW5ncyJ9Cg9HdG1MaW5rU2V0dGluZ3MSFwoPdGFnZ2luZ19lbmFibGVkGAEgASgIEhoKEnNraXBfY2hhbm5lbF90eXBlcxgCIAMoCRI1Cg1lbWFpbF9jb250ZW50GAMgASgOMh4ucmVsaWFudC52MS5HdG1VdG1FbWFpbENvbnRlbnQiRQoTR3RtU2tpcENoYW5uZWxUeXBlcxIuCgV0eXBlcxgBIAMoCUIfukgckgEZECAiFXITMhFeW2EtejAtOS1dezEsMzJ9JCLgAQoVR3RtTGlua1NldHRpbmdzVXBkYXRlEhwKD3RhZ2dpbmdfZW5hYmxlZBgBIAEoCEgAiAEBEjsKEnNraXBfY2hhbm5lbF90eXBlcxgCIAEoCzIfLnJlbGlhbnQudjEuR3RtU2tpcENoYW5uZWxUeXBlcxJGCg1lbWFpbF9jb250ZW50GAMgASgOMh4ucmVsaWFudC52MS5HdG1VdG1FbWFpbENvbnRlbnRCCrpIB4IBBBABIABIAYgBAUISChBfdGFnZ2luZ19lbmFibGVkQhAKDl9lbWFpbF9jb250ZW50IqoBChRMaXN0Q3JtT3V0Ym94UmVxdWVzdBIWCgZvcmdfaWQYASABKAlCBrpIA8gBARI9CgZzdGF0dXMYAiABKA4yHi5yZWxpYW50LnYxLkd0bUNybU91dGJveFN0YXR1c0IIukgFggECEAFIAIgBARIcCglwYWdlX3NpemUYAyABKAVCCbpIBhoEGGQoABISCgpwYWdlX3Rva2VuGAQgASgJQgkKB19zdGF0dXMiiwEKFUxpc3RDcm1PdXRib3hSZXNwb25zZRIpCgRyb3dzGAEgAygLMhsucmVsaWFudC52MS5HdG1Dcm1PdXRib3hSb3cSFwoPbmV4dF9wYWdlX3Rva2VuGAIgASgJEi4KCWNvbm5lY3RvchgDIAEoCzIbLnJlbGlhbnQudjEuR3RtQ3JtQ29ubmVjdG9yIs8BChFBY2tDcm1TeW5jUmVxdWVzdBIWCgZvcmdfaWQYASABKAlCBrpIA8gBARITCgJpZBgCIAEoCUIHukgEcgIQARI8CgZzdGF0dXMYAyABKA4yHi5yZWxpYW50LnYxLkd0bUNybU91dGJveFN0YXR1c0IMukgJggEGGAIYAxgEEhsKCmNybV9zeXN0ZW0YBCABKAlCB7pIBHICGEASGQoHY3JtX3JlZhgFIAEoCUIIukgFcgMYyAESFwoFZXJyb3IYBiABKAlCCLpIBXIDGNAPIlcKEkFja0NybVN5bmNSZXNwb25zZRIoCgNyb3cYASABKAsyGy5yZWxpYW50LnYxLkd0bUNybU91dGJveFJvdxIXCg9hbHJlYWR5X3NldHRsZWQYAiABKAgiQgoTUmV0cnlDcm1TeW5jUmVxdWVzdBIWCgZvcmdfaWQYASABKAlCBrpIA8gBARITCgJpZBgCIAEoCUIHukgEcgIQASJAChRSZXRyeUNybVN5bmNSZXNwb25zZRIoCgNyb3cYASABKAsyGy5yZWxpYW50LnYxLkd0bUNybU91dGJveFJvdyIyChhMaXN0Q3JtQ29ubmVjdG9yc1JlcXVlc3QSFgoGb3JnX2lkGAEgASgJQga6SAPIAQEiTAoZTGlzdENybUNvbm5lY3RvcnNSZXNwb25zZRIvCgpjb25uZWN0b3JzGAEgAygLMhsucmVsaWFudC52MS5HdG1Dcm1Db25uZWN0b3Ii1gIKGVVwc2VydENybUNvbm5lY3RvclJlcXVlc3QSFgoGb3JnX2lkGAEgASgJQga6SAPIAQESCgoCaWQYAiABKAkSIgoRZXhwZWN0ZWRfcmV2aXNpb24YAyABKAVCB7pIBBoCKAASFwoEbmFtZRgEIAEoCUIJukgGcgQQARhkEjkKBGtpbmQYBSABKA4yHy5yZWxpYW50LnYxLkd0bUNybUNvbm5lY3RvcktpbmRCCrpIB4IBBBgBGAISKAoVc2VydmVyX29yX2ludGVncmF0aW9uGAYgASgJQgm6SAZyBBABGGQSHQoKY3JtX3N5c3RlbRgHIAEoCUIJukgGcgQQARhAEh8KDG1hcHBpbmdfanNvbhgIIAEoCUIJukgGcgQYgIAEEiIKD2luc3RydWN0aW9uc19tZBgJIAEoCUIJukgGcgQYoJwBEg8KB2VuYWJsZWQYCiABKAgiTAoaVXBzZXJ0Q3JtQ29ubmVjdG9yUmVzcG9uc2USLgoJY29ubmVjdG9yGAEgASgLMhsucmVsaWFudC52MS5HdG1Dcm1Db25uZWN0b3IidgoXVGVzdENybUNvbm5lY3RvclJlcXVlc3QSFgoGb3JnX2lkGAEgASgJQga6SAPIAQESHwoMbWFwcGluZ19qc29uGAIgASgJQgm6SAZyBBiAgAQSIgoPaW5zdHJ1Y3Rpb25zX21kGAMgASgJQgm6SAZyBBignAEiggEKEEd0bUNybVRlc3RSZXN1bHQSKgoEa2luZBgBIAEoDjIcLnJlbGlhbnQudjEuR3RtQ3JtT3V0Ym94S2luZBIUCgxwYXlsb2FkX2pzb24YAiABKAkSLAoIcmVuZGVyZWQYAyABKAsyGi5yZWxpYW50LnYxLkd0bUNybVJlbmRlcmVkImAKGFRlc3RDcm1Db25uZWN0b3JSZXNwb25zZRItCgdyZXN1bHRzGAEgAygLMhwucmVsaWFudC52MS5HdG1Dcm1UZXN0UmVzdWx0EhUKDW1hcHBpbmdfZXJyb3IYAiABKAkiLwoVR2V0R3RtU2V0dGluZ3NSZXF1ZXN0EhYKBm9yZ19pZBgBIAEoCUIGukgDyAEBIkMKFkdldEd0bVNldHRpbmdzUmVzcG9uc2USKQoIc2V0dGluZ3MYASABKAsyFy5yZWxpYW50LnYxLkd0bVNldHRpbmdzIqQBChhVcGRhdGVHdG1TZXR0aW5nc1JlcXVlc3QSFgoGb3JnX2lkGAEgASgJQga6SAPIAQESIgoRZXhwZWN0ZWRfcmV2aXNpb24YAiABKAVCB7pIBBoCKAASGgoSY3JtX2luY2x1ZGVfYm9kaWVzGAMgASgIEjAKBWxpbmtzGAQgASgLMiEucmVsaWFudC52MS5HdG1MaW5rU2V0dGluZ3NVcGRhdGUiRgoZVXBkYXRlR3RtU2V0dGluZ3NSZXNwb25zZRIpCghzZXR0aW5ncxgBIAEoCzIXLnJlbGlhbnQudjEuR3RtU2V0dGluZ3MqggIKEEd0bUNybU91dGJveEtpbmQSIwofR1RNX0NSTV9PVVRCT1hfS0lORF9VTlNQRUNJRklFRBAAEiYKIkdUTV9DUk1fT1VUQk9YX0tJTkRfQ09OVEFDVF9VUFNFUlQQARImCiJHVE1fQ1JNX09VVEJPWF9LSU5EX0FDQ09VTlRfVVBTRVJUEAISKwonR1RNX0NSTV9PVVRCT1hfS0lORF9BQ1RJVklUWV9FTUFJTF9TRU5UEAMSJgoiR1RNX0NSTV9PVVRCT1hfS0lORF9BQ1RJVklUWV9SRVBMWRAEEiQKIEdUTV9DUk1fT1VUQk9YX0tJTkRfU1RBR0VfQ0hBTkdFEAUqwwEKEkd0bUNybU91dGJveFN0YXR1cxIlCiFHVE1fQ1JNX09VVEJPWF9TVEFUVVNfVU5TUEVDSUZJRUQQABIhCh1HVE1fQ1JNX09VVEJPWF9TVEFUVVNfUEVORElORxABEh4KGkdUTV9DUk1fT1VUQk9YX1NUQVRVU19ET05FEAISIAocR1RNX0NSTV9PVVRCT1hfU1RBVFVTX0ZBSUxFRBADEiEKHUdUTV9DUk1fT1VUQk9YX1NUQVRVU19TS0lQUEVEEAQqhQEKE0d0bUNybUNvbm5lY3RvcktpbmQSJgoiR1RNX0NSTV9DT05ORUNUT1JfS0lORF9VTlNQRUNJRklFRBAAEh4KGkdUTV9DUk1fQ09OTkVDVE9SX0tJTkRfTUNQEAESJgoiR1RNX0NSTV9DT05ORUNUT1JfS0lORF9JTlRFR1JBVElPThACKokBChVHdG1Dcm1Db25uZWN0b3JTb3VyY2USKAokR1RNX0NSTV9DT05ORUNUT1JfU09VUkNFX1VOU1BFQ0lGSUVEEAASIQodR1RNX0NSTV9DT05ORUNUT1JfU09VUkNFX1NFRUQQARIjCh9HVE1fQ1JNX0NPTk5FQ1RPUl9TT1VSQ0VfUEVSU09OEAIqfgoSR3RtVXRtRW1haWxDb250ZW50EiUKIUdUTV9VVE1fRU1BSUxfQ09OVEVOVF9VTlNQRUNJRklFRBAAEiIKHkdUTV9VVE1fRU1BSUxfQ09OVEVOVF9DQU1QQUlHThABEh0KGUdUTV9VVE1fRU1BSUxfQ09OVEVOVF9PRkYQAkI6WjhnaXRodWIuY29tL3JlbGlhbnQtbGFicy9yZWxpYW50L2dlbi9yZWxpYW50L3YxO3JlbGlhbnR2MWIGcHJvdG8z", [file_buf_validate_validate, file_google_protobuf_timestamp]);
+  fileDesc("ChhyZWxpYW50L3YxL2d0bV9jcm0ucHJvdG8SCnJlbGlhbnQudjEidAoKR3RtQ3JtQ2FsbBIMCgR0b29sGAEgASgJEhYKDmFyZ3VtZW50c19qc29uGAIgASgJEg4KBm1ldGhvZBgDIAEoCRIMCgRwYXRoGAQgASgJEhEKCWJvZHlfanNvbhgFIAEoCRIPCgdpZF9wYXRoGAYgASgJIu8BCg5HdG1Dcm1SZW5kZXJlZBIMCgR2ZXJiGAEgASgJEiQKBGNhbGwYAiABKAsyFi5yZWxpYW50LnYxLkd0bUNybUNhbGwSKQoJcmVhZF9jYWxsGAMgASgLMhYucmVsaWFudC52MS5HdG1Dcm1DYWxsEhEKCWNybV9zdGFnZRgEIAEoCRIXCg9pbnN0cnVjdGlvbnNfbWQYBSABKAkSEwoLc2tpcF9yZWFzb24YBiABKAkSEgoKd2FpdGluZ19vbhgHIAEoCRIWCg5jcm1fc3RhZ2VfZnJvbRgIIAEoCRIRCgljcm1fb3duZXIYCSABKAkiwwMKD0d0bUNybU91dGJveFJvdxIKCgJpZBgBIAEoCRIOCgZvcmdfaWQYAiABKAkSKgoEa2luZBgDIAEoDjIcLnJlbGlhbnQudjEuR3RtQ3JtT3V0Ym94S2luZBIuCgZzdGF0dXMYBCABKA4yHi5yZWxpYW50LnYxLkd0bUNybU91dGJveFN0YXR1cxISCgpjb250YWN0X2lkGAUgASgJEhIKCmFjY291bnRfaWQYBiABKAkSDwoHaXRlbV9pZBgHIAEoCRITCgtjYW1wYWlnbl9pZBgIIAEoCRIUCgxwYXlsb2FkX2pzb24YCSABKAkSEAoIYXR0ZW1wdHMYCiABKAUSEgoKbGFzdF9lcnJvchgLIAEoCRISCgpjcm1fc3lzdGVtGAwgASgJEg8KB2NybV9yZWYYDSABKAkSLgoKY3JlYXRlZF9hdBgOIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASKwoHZG9uZV9hdBgPIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASLAoIcmVuZGVyZWQYECABKAsyGi5yZWxpYW50LnYxLkd0bUNybVJlbmRlcmVkIrADCg9HdG1Dcm1Db25uZWN0b3ISCgoCaWQYASABKAkSDgoGb3JnX2lkGAIgASgJEgwKBG5hbWUYAyABKAkSLQoEa2luZBgEIAEoDjIfLnJlbGlhbnQudjEuR3RtQ3JtQ29ubmVjdG9yS2luZBIdChVzZXJ2ZXJfb3JfaW50ZWdyYXRpb24YBSABKAkSEgoKY3JtX3N5c3RlbRgGIAEoCRIUCgxtYXBwaW5nX2pzb24YByABKAkSFwoPaW5zdHJ1Y3Rpb25zX21kGAggASgJEg8KB2VuYWJsZWQYCSABKAgSMQoGc291cmNlGAogASgOMiEucmVsaWFudC52MS5HdG1Dcm1Db25uZWN0b3JTb3VyY2USEAoIcmV2aXNpb24YCyABKAUSEgoKdXBkYXRlZF9ieRgMIAEoCRIuCgpjcmVhdGVkX2F0GA0gASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIuCgp1cGRhdGVkX2F0GA4gASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIYChBzZXR1cF9zdGF0ZV9qc29uGA8gASgJIvcBCgtHdG1TZXR0aW5ncxIOCgZvcmdfaWQYASABKAkSGgoSY3JtX2luY2x1ZGVfYm9kaWVzGAIgASgIEhAKCHJldmlzaW9uGAMgASgFEhIKCnVwZGF0ZWRfYnkYBCABKAkSLgoKdXBkYXRlZF9hdBgFIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASOgoRZXZlbnRfcHJlZmVyZW5jZXMYBiABKAsyHy5yZWxpYW50LnYxLkd0bUV2ZW50UHJlZmVyZW5jZXMSKgoFbGlua3MYByABKAsyGy5yZWxpYW50LnYxLkd0bUxpbmtTZXR0aW5ncyJ9Cg9HdG1MaW5rU2V0dGluZ3MSFwoPdGFnZ2luZ19lbmFibGVkGAEgASgIEhoKEnNraXBfY2hhbm5lbF90eXBlcxgCIAMoCRI1Cg1lbWFpbF9jb250ZW50GAMgASgOMh4ucmVsaWFudC52MS5HdG1VdG1FbWFpbENvbnRlbnQiRQoTR3RtU2tpcENoYW5uZWxUeXBlcxIuCgV0eXBlcxgBIAMoCUIfukgckgEZECAiFXITMhFeW2EtejAtOS1dezEsMzJ9JCLgAQoVR3RtTGlua1NldHRpbmdzVXBkYXRlEhwKD3RhZ2dpbmdfZW5hYmxlZBgBIAEoCEgAiAEBEjsKEnNraXBfY2hhbm5lbF90eXBlcxgCIAEoCzIfLnJlbGlhbnQudjEuR3RtU2tpcENoYW5uZWxUeXBlcxJGCg1lbWFpbF9jb250ZW50GAMgASgOMh4ucmVsaWFudC52MS5HdG1VdG1FbWFpbENvbnRlbnRCCrpIB4IBBBABIABIAYgBAUISChBfdGFnZ2luZ19lbmFibGVkQhAKDl9lbWFpbF9jb250ZW50IpwBCiBVcGRhdGVHdG1FdmVudFByZWZlcmVuY2VzUmVxdWVzdBIWCgZvcmdfaWQYASABKAlCBrpIA8gBARIiChFleHBlY3RlZF9yZXZpc2lvbhgCIAEoBUIHukgEGgIoABI8CgtwcmVmZXJlbmNlcxgDIAEoCzIfLnJlbGlhbnQudjEuR3RtRXZlbnRQcmVmZXJlbmNlc0IGukgDyAEBIk4KIVVwZGF0ZUd0bUV2ZW50UHJlZmVyZW5jZXNSZXNwb25zZRIpCghzZXR0aW5ncxgBIAEoCzIXLnJlbGlhbnQudjEuR3RtU2V0dGluZ3MiqgEKFExpc3RDcm1PdXRib3hSZXF1ZXN0EhYKBm9yZ19pZBgBIAEoCUIGukgDyAEBEj0KBnN0YXR1cxgCIAEoDjIeLnJlbGlhbnQudjEuR3RtQ3JtT3V0Ym94U3RhdHVzQgi6SAWCAQIQAUgAiAEBEhwKCXBhZ2Vfc2l6ZRgDIAEoBUIJukgGGgQYZCgAEhIKCnBhZ2VfdG9rZW4YBCABKAlCCQoHX3N0YXR1cyKLAQoVTGlzdENybU91dGJveFJlc3BvbnNlEikKBHJvd3MYASADKAsyGy5yZWxpYW50LnYxLkd0bUNybU91dGJveFJvdxIXCg9uZXh0X3BhZ2VfdG9rZW4YAiABKAkSLgoJY29ubmVjdG9yGAMgASgLMhsucmVsaWFudC52MS5HdG1Dcm1Db25uZWN0b3IizwEKEUFja0NybVN5bmNSZXF1ZXN0EhYKBm9yZ19pZBgBIAEoCUIGukgDyAEBEhMKAmlkGAIgASgJQge6SARyAhABEjwKBnN0YXR1cxgDIAEoDjIeLnJlbGlhbnQudjEuR3RtQ3JtT3V0Ym94U3RhdHVzQgy6SAmCAQYYAhgDGAQSGwoKY3JtX3N5c3RlbRgEIAEoCUIHukgEcgIYQBIZCgdjcm1fcmVmGAUgASgJQgi6SAVyAxjIARIXCgVlcnJvchgGIAEoCUIIukgFcgMY0A8iVwoSQWNrQ3JtU3luY1Jlc3BvbnNlEigKA3JvdxgBIAEoCzIbLnJlbGlhbnQudjEuR3RtQ3JtT3V0Ym94Um93EhcKD2FscmVhZHlfc2V0dGxlZBgCIAEoCCJCChNSZXRyeUNybVN5bmNSZXF1ZXN0EhYKBm9yZ19pZBgBIAEoCUIGukgDyAEBEhMKAmlkGAIgASgJQge6SARyAhABIkAKFFJldHJ5Q3JtU3luY1Jlc3BvbnNlEigKA3JvdxgBIAEoCzIbLnJlbGlhbnQudjEuR3RtQ3JtT3V0Ym94Um93IjIKGExpc3RDcm1Db25uZWN0b3JzUmVxdWVzdBIWCgZvcmdfaWQYASABKAlCBrpIA8gBASJMChlMaXN0Q3JtQ29ubmVjdG9yc1Jlc3BvbnNlEi8KCmNvbm5lY3RvcnMYASADKAsyGy5yZWxpYW50LnYxLkd0bUNybUNvbm5lY3RvciLWAgoZVXBzZXJ0Q3JtQ29ubmVjdG9yUmVxdWVzdBIWCgZvcmdfaWQYASABKAlCBrpIA8gBARIKCgJpZBgCIAEoCRIiChFleHBlY3RlZF9yZXZpc2lvbhgDIAEoBUIHukgEGgIoABIXCgRuYW1lGAQgASgJQgm6SAZyBBABGGQSOQoEa2luZBgFIAEoDjIfLnJlbGlhbnQudjEuR3RtQ3JtQ29ubmVjdG9yS2luZEIKukgHggEEGAEYAhIoChVzZXJ2ZXJfb3JfaW50ZWdyYXRpb24YBiABKAlCCbpIBnIEEAEYZBIdCgpjcm1fc3lzdGVtGAcgASgJQgm6SAZyBBABGEASHwoMbWFwcGluZ19qc29uGAggASgJQgm6SAZyBBiAgAQSIgoPaW5zdHJ1Y3Rpb25zX21kGAkgASgJQgm6SAZyBBignAESDwoHZW5hYmxlZBgKIAEoCCJMChpVcHNlcnRDcm1Db25uZWN0b3JSZXNwb25zZRIuCgljb25uZWN0b3IYASABKAsyGy5yZWxpYW50LnYxLkd0bUNybUNvbm5lY3RvciJ2ChdUZXN0Q3JtQ29ubmVjdG9yUmVxdWVzdBIWCgZvcmdfaWQYASABKAlCBrpIA8gBARIfCgxtYXBwaW5nX2pzb24YAiABKAlCCbpIBnIEGICABBIiCg9pbnN0cnVjdGlvbnNfbWQYAyABKAlCCbpIBnIEGKCcASKCAQoQR3RtQ3JtVGVzdFJlc3VsdBIqCgRraW5kGAEgASgOMhwucmVsaWFudC52MS5HdG1Dcm1PdXRib3hLaW5kEhQKDHBheWxvYWRfanNvbhgCIAEoCRIsCghyZW5kZXJlZBgDIAEoCzIaLnJlbGlhbnQudjEuR3RtQ3JtUmVuZGVyZWQiYAoYVGVzdENybUNvbm5lY3RvclJlc3BvbnNlEi0KB3Jlc3VsdHMYASADKAsyHC5yZWxpYW50LnYxLkd0bUNybVRlc3RSZXN1bHQSFQoNbWFwcGluZ19lcnJvchgCIAEoCSIvChVHZXRHdG1TZXR0aW5nc1JlcXVlc3QSFgoGb3JnX2lkGAEgASgJQga6SAPIAQEiQwoWR2V0R3RtU2V0dGluZ3NSZXNwb25zZRIpCghzZXR0aW5ncxgBIAEoCzIXLnJlbGlhbnQudjEuR3RtU2V0dGluZ3MipAEKGFVwZGF0ZUd0bVNldHRpbmdzUmVxdWVzdBIWCgZvcmdfaWQYASABKAlCBrpIA8gBARIiChFleHBlY3RlZF9yZXZpc2lvbhgCIAEoBUIHukgEGgIoABIaChJjcm1faW5jbHVkZV9ib2RpZXMYAyABKAgSMAoFbGlua3MYBCABKAsyIS5yZWxpYW50LnYxLkd0bUxpbmtTZXR0aW5nc1VwZGF0ZSJGChlVcGRhdGVHdG1TZXR0aW5nc1Jlc3BvbnNlEikKCHNldHRpbmdzGAEgASgLMhcucmVsaWFudC52MS5HdG1TZXR0aW5ncyqCAgoQR3RtQ3JtT3V0Ym94S2luZBIjCh9HVE1fQ1JNX09VVEJPWF9LSU5EX1VOU1BFQ0lGSUVEEAASJgoiR1RNX0NSTV9PVVRCT1hfS0lORF9DT05UQUNUX1VQU0VSVBABEiYKIkdUTV9DUk1fT1VUQk9YX0tJTkRfQUNDT1VOVF9VUFNFUlQQAhIrCidHVE1fQ1JNX09VVEJPWF9LSU5EX0FDVElWSVRZX0VNQUlMX1NFTlQQAxImCiJHVE1fQ1JNX09VVEJPWF9LSU5EX0FDVElWSVRZX1JFUExZEAQSJAogR1RNX0NSTV9PVVRCT1hfS0lORF9TVEFHRV9DSEFOR0UQBSrDAQoSR3RtQ3JtT3V0Ym94U3RhdHVzEiUKIUdUTV9DUk1fT1VUQk9YX1NUQVRVU19VTlNQRUNJRklFRBAAEiEKHUdUTV9DUk1fT1VUQk9YX1NUQVRVU19QRU5ESU5HEAESHgoaR1RNX0NSTV9PVVRCT1hfU1RBVFVTX0RPTkUQAhIgChxHVE1fQ1JNX09VVEJPWF9TVEFUVVNfRkFJTEVEEAMSIQodR1RNX0NSTV9PVVRCT1hfU1RBVFVTX1NLSVBQRUQQBCqFAQoTR3RtQ3JtQ29ubmVjdG9yS2luZBImCiJHVE1fQ1JNX0NPTk5FQ1RPUl9LSU5EX1VOU1BFQ0lGSUVEEAASHgoaR1RNX0NSTV9DT05ORUNUT1JfS0lORF9NQ1AQARImCiJHVE1fQ1JNX0NPTk5FQ1RPUl9LSU5EX0lOVEVHUkFUSU9OEAIqiQEKFUd0bUNybUNvbm5lY3RvclNvdXJjZRIoCiRHVE1fQ1JNX0NPTk5FQ1RPUl9TT1VSQ0VfVU5TUEVDSUZJRUQQABIhCh1HVE1fQ1JNX0NPTk5FQ1RPUl9TT1VSQ0VfU0VFRBABEiMKH0dUTV9DUk1fQ09OTkVDVE9SX1NPVVJDRV9QRVJTT04QAip+ChJHdG1VdG1FbWFpbENvbnRlbnQSJQohR1RNX1VUTV9FTUFJTF9DT05URU5UX1VOU1BFQ0lGSUVEEAASIgoeR1RNX1VUTV9FTUFJTF9DT05URU5UX0NBTVBBSUdOEAESHQoZR1RNX1VUTV9FTUFJTF9DT05URU5UX09GRhACQjpaOGdpdGh1Yi5jb20vcmVsaWFudC1sYWJzL3JlbGlhbnQvZ2VuL3JlbGlhbnQvdjE7cmVsaWFudHYxYgZwcm90bzM", [file_buf_validate_validate, file_google_protobuf_timestamp, file_reliant_v1_gtm_events]);
 
 /**
  * GtmCrmCall is one tool call rendered from a connector's mapping.
@@ -425,9 +427,16 @@ export type GtmSettings = Message<"reliant.v1.GtmSettings"> & {
   updatedAt?: Timestamp | undefined;
 
   /**
+   * The event preferences (UpdateGtmEventPreferences writes them).
+   *
+   * @generated from field: reliant.v1.GtmEventPreferences event_preferences = 6;
+   */
+  eventPreferences?: GtmEventPreferences | undefined;
+
+  /**
    * How the org's items' links are tagged with UTM parameters.
    *
-   * @generated from field: reliant.v1.GtmLinkSettings links = 6;
+   * @generated from field: reliant.v1.GtmLinkSettings links = 7;
    */
   links?: GtmLinkSettings | undefined;
 };
@@ -533,6 +542,52 @@ export const GtmLinkSettingsUpdateSchema: GenMessage<GtmLinkSettingsUpdate> = /*
   messageDesc(file_reliant_v1_gtm_crm, 7);
 
 /**
+ * @generated from message reliant.v1.UpdateGtmEventPreferencesRequest
+ */
+export type UpdateGtmEventPreferencesRequest = Message<"reliant.v1.UpdateGtmEventPreferencesRequest"> & {
+  /**
+   * @generated from field: string org_id = 1;
+   */
+  orgId: string;
+
+  /**
+   * The settings revision read (GtmSettings.revision; 0 for none saved).
+   *
+   * @generated from field: int32 expected_revision = 2;
+   */
+  expectedRevision: number;
+
+  /**
+   * @generated from field: reliant.v1.GtmEventPreferences preferences = 3;
+   */
+  preferences?: GtmEventPreferences | undefined;
+};
+
+/**
+ * Describes the message reliant.v1.UpdateGtmEventPreferencesRequest.
+ * Use `create(UpdateGtmEventPreferencesRequestSchema)` to create a new message.
+ */
+export const UpdateGtmEventPreferencesRequestSchema: GenMessage<UpdateGtmEventPreferencesRequest> = /*@__PURE__*/
+  messageDesc(file_reliant_v1_gtm_crm, 8);
+
+/**
+ * @generated from message reliant.v1.UpdateGtmEventPreferencesResponse
+ */
+export type UpdateGtmEventPreferencesResponse = Message<"reliant.v1.UpdateGtmEventPreferencesResponse"> & {
+  /**
+   * @generated from field: reliant.v1.GtmSettings settings = 1;
+   */
+  settings?: GtmSettings | undefined;
+};
+
+/**
+ * Describes the message reliant.v1.UpdateGtmEventPreferencesResponse.
+ * Use `create(UpdateGtmEventPreferencesResponseSchema)` to create a new message.
+ */
+export const UpdateGtmEventPreferencesResponseSchema: GenMessage<UpdateGtmEventPreferencesResponse> = /*@__PURE__*/
+  messageDesc(file_reliant_v1_gtm_crm, 9);
+
+/**
  * @generated from message reliant.v1.ListCrmOutboxRequest
  */
 export type ListCrmOutboxRequest = Message<"reliant.v1.ListCrmOutboxRequest"> & {
@@ -566,7 +621,7 @@ export type ListCrmOutboxRequest = Message<"reliant.v1.ListCrmOutboxRequest"> & 
  * Use `create(ListCrmOutboxRequestSchema)` to create a new message.
  */
 export const ListCrmOutboxRequestSchema: GenMessage<ListCrmOutboxRequest> = /*@__PURE__*/
-  messageDesc(file_reliant_v1_gtm_crm, 8);
+  messageDesc(file_reliant_v1_gtm_crm, 10);
 
 /**
  * @generated from message reliant.v1.ListCrmOutboxResponse
@@ -597,7 +652,7 @@ export type ListCrmOutboxResponse = Message<"reliant.v1.ListCrmOutboxResponse"> 
  * Use `create(ListCrmOutboxResponseSchema)` to create a new message.
  */
 export const ListCrmOutboxResponseSchema: GenMessage<ListCrmOutboxResponse> = /*@__PURE__*/
-  messageDesc(file_reliant_v1_gtm_crm, 9);
+  messageDesc(file_reliant_v1_gtm_crm, 11);
 
 /**
  * @generated from message reliant.v1.AckCrmSyncRequest
@@ -648,7 +703,7 @@ export type AckCrmSyncRequest = Message<"reliant.v1.AckCrmSyncRequest"> & {
  * Use `create(AckCrmSyncRequestSchema)` to create a new message.
  */
 export const AckCrmSyncRequestSchema: GenMessage<AckCrmSyncRequest> = /*@__PURE__*/
-  messageDesc(file_reliant_v1_gtm_crm, 10);
+  messageDesc(file_reliant_v1_gtm_crm, 12);
 
 /**
  * @generated from message reliant.v1.AckCrmSyncResponse
@@ -673,7 +728,7 @@ export type AckCrmSyncResponse = Message<"reliant.v1.AckCrmSyncResponse"> & {
  * Use `create(AckCrmSyncResponseSchema)` to create a new message.
  */
 export const AckCrmSyncResponseSchema: GenMessage<AckCrmSyncResponse> = /*@__PURE__*/
-  messageDesc(file_reliant_v1_gtm_crm, 11);
+  messageDesc(file_reliant_v1_gtm_crm, 13);
 
 /**
  * @generated from message reliant.v1.RetryCrmSyncRequest
@@ -695,7 +750,7 @@ export type RetryCrmSyncRequest = Message<"reliant.v1.RetryCrmSyncRequest"> & {
  * Use `create(RetryCrmSyncRequestSchema)` to create a new message.
  */
 export const RetryCrmSyncRequestSchema: GenMessage<RetryCrmSyncRequest> = /*@__PURE__*/
-  messageDesc(file_reliant_v1_gtm_crm, 12);
+  messageDesc(file_reliant_v1_gtm_crm, 14);
 
 /**
  * @generated from message reliant.v1.RetryCrmSyncResponse
@@ -712,7 +767,7 @@ export type RetryCrmSyncResponse = Message<"reliant.v1.RetryCrmSyncResponse"> & 
  * Use `create(RetryCrmSyncResponseSchema)` to create a new message.
  */
 export const RetryCrmSyncResponseSchema: GenMessage<RetryCrmSyncResponse> = /*@__PURE__*/
-  messageDesc(file_reliant_v1_gtm_crm, 13);
+  messageDesc(file_reliant_v1_gtm_crm, 15);
 
 /**
  * @generated from message reliant.v1.ListCrmConnectorsRequest
@@ -729,7 +784,7 @@ export type ListCrmConnectorsRequest = Message<"reliant.v1.ListCrmConnectorsRequ
  * Use `create(ListCrmConnectorsRequestSchema)` to create a new message.
  */
 export const ListCrmConnectorsRequestSchema: GenMessage<ListCrmConnectorsRequest> = /*@__PURE__*/
-  messageDesc(file_reliant_v1_gtm_crm, 14);
+  messageDesc(file_reliant_v1_gtm_crm, 16);
 
 /**
  * @generated from message reliant.v1.ListCrmConnectorsResponse
@@ -748,7 +803,7 @@ export type ListCrmConnectorsResponse = Message<"reliant.v1.ListCrmConnectorsRes
  * Use `create(ListCrmConnectorsResponseSchema)` to create a new message.
  */
 export const ListCrmConnectorsResponseSchema: GenMessage<ListCrmConnectorsResponse> = /*@__PURE__*/
-  messageDesc(file_reliant_v1_gtm_crm, 15);
+  messageDesc(file_reliant_v1_gtm_crm, 17);
 
 /**
  * @generated from message reliant.v1.UpsertCrmConnectorRequest
@@ -814,7 +869,7 @@ export type UpsertCrmConnectorRequest = Message<"reliant.v1.UpsertCrmConnectorRe
  * Use `create(UpsertCrmConnectorRequestSchema)` to create a new message.
  */
 export const UpsertCrmConnectorRequestSchema: GenMessage<UpsertCrmConnectorRequest> = /*@__PURE__*/
-  messageDesc(file_reliant_v1_gtm_crm, 16);
+  messageDesc(file_reliant_v1_gtm_crm, 18);
 
 /**
  * @generated from message reliant.v1.UpsertCrmConnectorResponse
@@ -831,7 +886,7 @@ export type UpsertCrmConnectorResponse = Message<"reliant.v1.UpsertCrmConnectorR
  * Use `create(UpsertCrmConnectorResponseSchema)` to create a new message.
  */
 export const UpsertCrmConnectorResponseSchema: GenMessage<UpsertCrmConnectorResponse> = /*@__PURE__*/
-  messageDesc(file_reliant_v1_gtm_crm, 17);
+  messageDesc(file_reliant_v1_gtm_crm, 19);
 
 /**
  * @generated from message reliant.v1.TestCrmConnectorRequest
@@ -858,7 +913,7 @@ export type TestCrmConnectorRequest = Message<"reliant.v1.TestCrmConnectorReques
  * Use `create(TestCrmConnectorRequestSchema)` to create a new message.
  */
 export const TestCrmConnectorRequestSchema: GenMessage<TestCrmConnectorRequest> = /*@__PURE__*/
-  messageDesc(file_reliant_v1_gtm_crm, 18);
+  messageDesc(file_reliant_v1_gtm_crm, 20);
 
 /**
  * GtmCrmTestResult is one sample row of a kind, rendered.
@@ -889,7 +944,7 @@ export type GtmCrmTestResult = Message<"reliant.v1.GtmCrmTestResult"> & {
  * Use `create(GtmCrmTestResultSchema)` to create a new message.
  */
 export const GtmCrmTestResultSchema: GenMessage<GtmCrmTestResult> = /*@__PURE__*/
-  messageDesc(file_reliant_v1_gtm_crm, 19);
+  messageDesc(file_reliant_v1_gtm_crm, 21);
 
 /**
  * @generated from message reliant.v1.TestCrmConnectorResponse
@@ -915,7 +970,7 @@ export type TestCrmConnectorResponse = Message<"reliant.v1.TestCrmConnectorRespo
  * Use `create(TestCrmConnectorResponseSchema)` to create a new message.
  */
 export const TestCrmConnectorResponseSchema: GenMessage<TestCrmConnectorResponse> = /*@__PURE__*/
-  messageDesc(file_reliant_v1_gtm_crm, 20);
+  messageDesc(file_reliant_v1_gtm_crm, 22);
 
 /**
  * @generated from message reliant.v1.GetGtmSettingsRequest
@@ -932,7 +987,7 @@ export type GetGtmSettingsRequest = Message<"reliant.v1.GetGtmSettingsRequest"> 
  * Use `create(GetGtmSettingsRequestSchema)` to create a new message.
  */
 export const GetGtmSettingsRequestSchema: GenMessage<GetGtmSettingsRequest> = /*@__PURE__*/
-  messageDesc(file_reliant_v1_gtm_crm, 21);
+  messageDesc(file_reliant_v1_gtm_crm, 23);
 
 /**
  * @generated from message reliant.v1.GetGtmSettingsResponse
@@ -949,7 +1004,7 @@ export type GetGtmSettingsResponse = Message<"reliant.v1.GetGtmSettingsResponse"
  * Use `create(GetGtmSettingsResponseSchema)` to create a new message.
  */
 export const GetGtmSettingsResponseSchema: GenMessage<GetGtmSettingsResponse> = /*@__PURE__*/
-  messageDesc(file_reliant_v1_gtm_crm, 22);
+  messageDesc(file_reliant_v1_gtm_crm, 24);
 
 /**
  * @generated from message reliant.v1.UpdateGtmSettingsRequest
@@ -985,7 +1040,7 @@ export type UpdateGtmSettingsRequest = Message<"reliant.v1.UpdateGtmSettingsRequ
  * Use `create(UpdateGtmSettingsRequestSchema)` to create a new message.
  */
 export const UpdateGtmSettingsRequestSchema: GenMessage<UpdateGtmSettingsRequest> = /*@__PURE__*/
-  messageDesc(file_reliant_v1_gtm_crm, 23);
+  messageDesc(file_reliant_v1_gtm_crm, 25);
 
 /**
  * @generated from message reliant.v1.UpdateGtmSettingsResponse
@@ -1002,7 +1057,7 @@ export type UpdateGtmSettingsResponse = Message<"reliant.v1.UpdateGtmSettingsRes
  * Use `create(UpdateGtmSettingsResponseSchema)` to create a new message.
  */
 export const UpdateGtmSettingsResponseSchema: GenMessage<UpdateGtmSettingsResponse> = /*@__PURE__*/
-  messageDesc(file_reliant_v1_gtm_crm, 24);
+  messageDesc(file_reliant_v1_gtm_crm, 26);
 
 /**
  * GtmCrmOutboxKind is what an outbox row mirrors.

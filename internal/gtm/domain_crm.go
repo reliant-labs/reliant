@@ -232,6 +232,9 @@ type Settings struct {
 	UpdatedAt        time.Time
 	// Links are the org's link tagging settings (links.go).
 	Links LinkSettings
+	// EventPreferences are the org's event preferences
+	// (UpdateEventPreferences writes them).
+	EventPreferences EventPreferences
 }
 
 // ListCrmOutboxInput is the input to Service.ListCrmOutbox. Status ""

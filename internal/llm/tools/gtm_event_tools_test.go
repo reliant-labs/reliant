@@ -1,0 +1,150 @@
+// Copyright (c) 2026 Reliant Labs
+package tools
+
+import (
+	"context"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/reliant-labs/reliant/internal/gtm"
+)
+
+func gtmToolDay(s string) time.Time {
+	d, err := time.Parse(time.DateOnly, s)
+	if err != nil {
+		panic(err)
+	}
+	return d
+}
+
+func TestGTMEventTools(t *testing.T) {
+	kcd := gtm.Event{
+		ID: "ev-1", Name: "KCD Florida", StartsOn: gtmToolDay("2027-02-19"), EndsOn: gtmToolDay("2027-02-19"), City: "Miami",
+		Placement: gtm.EventPlacementHome, Status: gtm.EventSuggested, SourceKind: gtm.EventSourceConfsTech, Revision: 2,
+	}
+
+	t.Run("list and read one whole, in short names", func(t *testing.T) {
+		m := gtmMock(t)
+		m.ListEventsFunc = func(_ context.Context, a gtm.Actor, in gtm.ListEventsInput) (gtm.ListEventsResult, error) {
+			assert.Equal(t, gtmAgent, a)
+			assert.Equal(t, []gtm.EventStatus{gtm.EventRegistered}, in.Statuses)
+			require.NotNil(t, in.From)
+			assert.Equal(t, gtmToolDay("2027-02-01"), *in.From)
+			return gtm.ListEventsResult{Events: []gtm.Event{kcd}}, nil
+		}
+		m.GetEventFunc = func(_ context.Context, _ gtm.Actor, id string) (gtm.EventDetail, error) {
+			assert.Equal(t, "ev-1", id)
+			return gtm.EventDetail{Event: kcd, Contacts: []gtm.EventContact{{EventID: "ev-1", ContactID: "c-1", ContactName: "Ana", Role: gtm.EventRoleMet, NoteMD: "platform"}}}, nil
+		}
+		out := decodeGTM(t, runGTM(t, newGTMTestTool(ToolListGtmEvents, m, nil), gtmTestChat, `{"statuses":["REGISTERED"],"from":"2027-02-01"}`))
+		ev := out["events"].([]any)[0].(map[string]any)
+		assert.Equal(t, "2027-02-19", ev["starts_on"])
+		assert.Equal(t, "HOME", ev["placement"])
+		assert.Equal(t, "SUGGESTED", ev["status"])
+		assert.Equal(t, "CONFS_TECH", ev["source"])
+		one := decodeGTM(t, runGTM(t, newGTMTestTool(ToolListGtmEvents, m, nil), gtmTestChat, `{"id":"ev-1"}`))
+		c := one["contacts"].([]any)[0].(map[string]any)
+		assert.Equal(t, "MET", c["role"])
+		assert.Equal(t, "platform", c["note_md"])
+	})
+
+	t.Run("save_gtm_event creates, edits over the stored fields, and skips with a reason", func(t *testing.T) {
+		m := gtmMock(t)
+		m.UpsertEventFunc = func(_ context.Context, _ gtm.Actor, in gtm.UpsertEventInput) (gtm.UpsertEventResult, error) {
+			e := kcd
+			e.Name, e.NotesMD = in.Name, in.NotesMD
+			return gtm.UpsertEventResult{Event: e, Created: in.ID == ""}, nil
+		}
+		resp := runGTM(t, newGTMTestTool(ToolSaveGtmEvent, m, nil), gtmTestChat, `{"name":"KCD Florida"}`)
+		assert.True(t, resp.IsError, "a new event needs starts_on")
+		decodeGTM(t, runGTM(t, newGTMTestTool(ToolSaveGtmEvent, m, nil), gtmTestChat, `{"name":"KCD Florida","starts_on":"2027-02-19","placement":"HOME"}`))
+		in := m.Calls("UpsertEvent")[0].Args[2].(gtm.UpsertEventInput)
+		assert.Equal(t, gtm.EventPlacementHome, in.Placement)
+		assert.Equal(t, gtmToolDay("2027-02-19"), in.StartsOn)
+
+		m.GetEventFunc = func(context.Context, gtm.Actor, string) (gtm.EventDetail, error) {
+			return gtm.EventDetail{Event: kcd}, nil
+		}
+		decodeGTM(t, runGTM(t, newGTMTestTool(ToolSaveGtmEvent, m, nil), gtmTestChat, `{"id":"ev-1","expected_revision":2,"notes_md":"CFP per the CNCF page, fetched 2026-12-09."}`))
+		in = m.Calls("UpsertEvent")[1].Args[2].(gtm.UpsertEventInput)
+		assert.Equal(t, "KCD Florida", in.Name, "an edit keeps what it does not name")
+		assert.Equal(t, "Miami", in.City)
+		assert.Equal(t, int32(2), in.ExpectedRevision)
+
+		m.SetEventStatusFunc = func(_ context.Context, _ gtm.Actor, in gtm.SetEventStatusInput) (gtm.Event, error) {
+			assert.Equal(t, gtm.EventSkipped, in.Status)
+			assert.Equal(t, "Online only.", in.Reason)
+			e := kcd
+			e.Status = gtm.EventSkipped
+			return e, nil
+		}
+		out := decodeGTM(t, runGTM(t, newGTMTestTool(ToolSaveGtmEvent, m, nil), gtmTestChat, `{"id":"ev-1","expected_revision":2,"skip_reason":"Online only."}`))
+		assert.Equal(t, "SKIPPED", out["status"])
+	})
+
+	t.Run("editing a multi-day event preserves an omitted end date", func(t *testing.T) {
+		m := gtmMock(t)
+		multi := kcd
+		multi.EndsOn = gtmToolDay("2027-02-21")
+		m.GetEventFunc = func(context.Context, gtm.Actor, string) (gtm.EventDetail, error) {
+			return gtm.EventDetail{Event: multi}, nil
+		}
+		m.UpsertEventFunc = func(_ context.Context, _ gtm.Actor, in gtm.UpsertEventInput) (gtm.UpsertEventResult, error) {
+			assert.Equal(t, multi.StartsOn, in.StartsOn)
+			require.NotNil(t, in.EndsOn)
+			assert.Equal(t, multi.EndsOn, *in.EndsOn)
+			assert.Equal(t, "Updated note", in.NotesMD)
+			return gtm.UpsertEventResult{Event: multi}, nil
+		}
+		decodeGTM(t, runGTM(t, newGTMTestTool(ToolSaveGtmEvent, m, nil), gtmTestChat,
+			`{"id":"ev-1","expected_revision":2,"starts_on":"2027-02-19","notes_md":"Updated note"}`))
+	})
+
+	t.Run("link_gtm_event_contact records the person met and the follow-up", func(t *testing.T) {
+		m := gtmMock(t)
+		m.AddEventContactsFunc = func(_ context.Context, _ gtm.Actor, in gtm.AddEventContactsInput) ([]gtm.EventContact, error) {
+			require.Len(t, in.Contacts, 1)
+			c := in.Contacts[0]
+			assert.Equal(t, gtm.EventRoleMet, c.Role)
+			assert.Nil(t, c.NoteMD, "an omitted note is kept")
+			require.NotNil(t, c.FollowUpItemID)
+			return []gtm.EventContact{{EventID: in.EventID, ContactID: c.ContactID, Role: gtm.EventRoleMet, FollowUpItemID: *c.FollowUpItemID}}, nil
+		}
+		out := decodeGTM(t, runGTM(t, newGTMTestTool(ToolLinkGtmEventContact, m, nil), gtmTestChat, `{"event_id":"ev-1","contact_id":"c-1","role":"MET","follow_up_item_id":"it-9"}`))
+		assert.Equal(t, "it-9", out["follow_up_item_id"])
+	})
+
+	t.Run("the finder's config says when preferences are missing", func(t *testing.T) {
+		m := gtmMock(t)
+		m.GetEventFinderConfigFunc = func(context.Context, gtm.Actor) (gtm.EventFinderConfig, error) {
+			return gtm.EventFinderConfig{Topics: gtm.DefaultEventTopics, Sources: []gtm.EventSource{{ID: "s-1", Kind: gtm.EventSourceICal, URL: "https://example.com/a.ics"}}}, nil
+		}
+		out := decodeGTM(t, runGTM(t, newGTMTestTool(ToolGetGtmEventFinderConfig, m, nil), gtmTestChat, `{}`))
+		assert.Equal(t, false, out["ready"])
+		assert.Contains(t, out["note"], "GTM › Settings")
+		assert.Equal(t, "ICAL", out["sources"].([]any)[0].(map[string]any)["kind"])
+	})
+
+	t.Run("save_gtm_events reports each outcome", func(t *testing.T) {
+		m := gtmMock(t)
+		m.SaveEventsFunc = func(_ context.Context, _ gtm.Actor, in gtm.SaveEventsInput) (gtm.SaveEventsResult, error) {
+			assert.Equal(t, "s-1", in.SourceID)
+			require.Len(t, in.Events, 2)
+			assert.True(t, in.Events[1].HighValue)
+			assert.Equal(t, gtm.EventPlacementUnknown, in.Events[1].Placement)
+			return gtm.SaveEventsResult{Results: []gtm.SaveEventResult{
+				{Index: 0, EventID: "ev-1", Outcome: gtm.SaveEventCreated},
+				{Index: 1, Outcome: gtm.SaveEventFailed, Note: "placement: not in the home area"},
+			}}, nil
+		}
+		out := decodeGTM(t, runGTM(t, newGTMTestTool(ToolSaveGtmEvents, m, nil), gtmTestChat,
+			`{"source_id":"s-1","events":[{"ref":"u1","name":"A","starts_on":"2027-01-14","placement":"HOME"},{"ref":"u2","name":"B","starts_on":"2027-06-29","placement":"UNKNOWN","high_value":true,"placement_reason":"On the rule."}]}`))
+		assert.Equal(t, float64(1), out["created"])
+		assert.Equal(t, float64(1), out["failed"])
+		resp := runGTM(t, newGTMTestTool(ToolSaveGtmEvents, m, nil), gtmTestChat, `{"events":[{"name":"A","starts_on":"14 Jan"}]}`)
+		assert.True(t, resp.IsError)
+	})
+}

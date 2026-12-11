@@ -5,6 +5,7 @@ package reliant.v1;
 
 import "buf/validate/validate.proto";
 import "google/protobuf/timestamp.proto";
+import "reliant/v1/gtm_events.proto";
 
 option go_package = "github.com/reliant-labs/reliant/gen/reliant/v1;reliantv1";
 
@@ -200,8 +201,10 @@ message GtmSettings {
   int32 revision = 3;
   string updated_by = 4;
   google.protobuf.Timestamp updated_at = 5;
+  // The event preferences (UpdateGtmEventPreferences writes them).
+  GtmEventPreferences event_preferences = 6;
   // How the org's items' links are tagged with UTM parameters.
-  GtmLinkSettings links = 6;
+  GtmLinkSettings links = 7;
 }
 
 // GtmLinkSettings are the org's link tagging settings. When on, a save of a
@@ -251,6 +254,17 @@ message GtmLinkSettingsUpdate {
     defined_only: true
     not_in: [0]
   }];
+}
+
+message UpdateGtmEventPreferencesRequest {
+  string org_id = 1 [(buf.validate.field).required = true];
+  // The settings revision read (GtmSettings.revision; 0 for none saved).
+  int32 expected_revision = 2 [(buf.validate.field).int32.gte = 0];
+  GtmEventPreferences preferences = 3 [(buf.validate.field).required = true];
+}
+
+message UpdateGtmEventPreferencesResponse {
+  GtmSettings settings = 1;
 }
 
 message ListCrmOutboxRequest {
