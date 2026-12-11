@@ -724,7 +724,7 @@ schema DaemonConfigInstance:
     workspace: str = ""
 
 # forge:section schema DaemonConfig
-# forge:hash=96c0167a9fce4e62ab2b235bdf88a7c02fcf2ce8baff08c05b5ad972a4642a22
+# forge:hash=478000ec17b9796cb2c6625ca793b0ef228396d73ad73055942a9d1e51c7de5e
 schema DaemonConfig:
     # Daemon gateway URL to dial (default: the credential's gateway, else localhost on --port)
     gateway_url: str = ""
@@ -796,7 +796,7 @@ schema DaemonConfig:
     gate_trusted_go_cache: str = ""
     # Window over which an auto-updating daemon spreads its installs of one release, by a per-machine delay (0: install at the first quiet moment)
     auto_update_soak: str = "4h"
-    # Per-tree Go build cache overlays for commands in worktrees and scratch trees when GOCACHEPROG is forge's cache prog: on (default) or off
+    # Per-tree Go build cache overlays for commands in worktrees and scratch trees when GOCACHEPROG is forge's cache prog: on, or off (default)
     go_tree_cache: str = ""
     # instance config block (DaemonInstanceConfig). Set its fields as `instance.<field> = ...`.
     instance: DaemonConfigInstance = DaemonConfigInstance {}

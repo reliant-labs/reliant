@@ -102,7 +102,7 @@ func branchCopyService(probe *storetest.TxProbe) *Service {
 	repo, orm := probe.Repo, probe.ORM
 	return &Service{
 		deps: Deps{
-			Repo: rowreads.WithRepo(repo), Projects: projectaccesstest.For(repo), Chats: chataccesstest.For(repo),
+			Writer: testMessageWriter(repo), Repo: rowreads.WithRepo(repo), Projects: projectaccesstest.For(repo), Chats: chataccesstest.For(repo),
 			Workflows:   store.NewWorkflowExtStore(orm),
 			Worktrees:   store.NewWorktreeExtStore(orm),
 			ProjectRows: store.NewProjectExtStore(orm), TriggerEvents: store.NewTriggerEventExtStore(orm),

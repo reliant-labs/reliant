@@ -220,9 +220,9 @@ type Config struct {
 	// CgroupRoot overrides the detected delegated cgroup directory; tests
 	// use it. "-" turns cgroups off.
 	CgroupRoot string
-	// GoTreeCache is DaemonConfig go_tree_cache: "off" gives no command a
-	// Go build cache overlay of its tree's own (gotreecache.go); "" or "on"
-	// does, in the trees below WorktreeRoots and ScratchRoots.
+	// GoTreeCache is DaemonConfig go_tree_cache: "on" gives each command a
+	// Go build cache overlay of its tree's own (gotreecache.go), in the trees
+	// below WorktreeRoots and ScratchRoots; "" or "off" gives none.
 	GoTreeCache string
 	// WorktreeRoots hold agent worktrees, <root>/<project>/<name>, and
 	// ScratchRoots chats' scratch trees, <root>/<chat>/<agent>. A command
