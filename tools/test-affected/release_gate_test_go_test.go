@@ -14,7 +14,7 @@ import (
 
 // fakeTask is `task test TEST_LANE=<lane> -- [-timeout <d>] <pkg>...` for
 // release-gate.sh's test_go: it logs each invocation and, per package, takes
-// the next outcome (pass, timeout, fail) from $STATE/<n> (packages numbered
+// the next outcome (pass, timeout, kill, fail) from $STATE/<n> (packages numbered
 // in $STATE/names), writing the `go test -json` events forge test capture
 // would store in $FORGE_TEST_RUN/<lane>/results.json.
 const fakeTask = `#!/usr/bin/env bash
@@ -33,6 +33,8 @@ for p in "$@"; do
     pass) echo "{\"Action\":\"pass\",\"Package\":\"$p\",\"Elapsed\":1}" >>"$out" ;;
     timeout) echo "{\"Action\":\"output\",\"Package\":\"$p\",\"Test\":\"TestSlow\",\"Output\":\"panic: test timed out after $to\\n\"}" >>"$out"
              echo "{\"Action\":\"fail\",\"Package\":\"$p\",\"Elapsed\":300}" >>"$out"; rc=1 ;;
+    kill) echo "{\"Action\":\"output\",\"Package\":\"$p\",\"Output\":\"*** Test killed with quit: ran too long (6m0s).\\n\"}" >>"$out"
+          echo "{\"Action\":\"fail\",\"Package\":\"$p\",\"Elapsed\":360}" >>"$out"; rc=1 ;;
     fail) echo "{\"Action\":\"fail\",\"Package\":\"$p\",\"Test\":\"TestBroken\"}" >>"$out"
           echo "{\"Action\":\"fail\",\"Package\":\"$p\"}" >>"$out"; rc=1 ;;
   esac
@@ -88,6 +90,18 @@ func TestReleaseGateTestGoBudgetsAndTimeouts(t *testing.T) {
 			[]string{"lane=unit timeout=300s pkgs=" + a + " " + c, "lane=unit-budget-1 timeout=600s pkgs=" + slow}, "", "", `{"` + a + `":["TestBroken"]}`},
 		{"a timeout whose rerun fails is named with the rerun's failed test",
 			map[string]string{slow: "pass", a: "timeout fail", c: "pass"}, false,
+			[]string{"lane=unit timeout=300s pkgs=" + a + " " + c, "lane=unit-budget-1 timeout=600s pkgs=" + slow, "lane=unit-rerun-1 timeout=300s pkgs=" + a}, "", `{"` + a + `":"FAIL"}`, `{"` + a + `":["TestBroken"]}`},
+		{"a killed test binary whose one rerun passes is green",
+			map[string]string{slow: "pass", a: "kill pass", c: "pass"}, true,
+			[]string{"lane=unit timeout=300s pkgs=" + a + " " + c, "lane=unit-budget-1 timeout=600s pkgs=" + slow, "lane=unit-rerun-1 timeout=300s pkgs=" + a}, "", `{"` + a + `":"PASS"}`, ""},
+		{"a second kill stays red and is named as a timeout",
+			map[string]string{slow: "pass", a: "kill kill", c: "pass"}, false,
+			[]string{"lane=unit timeout=300s pkgs=" + a + " " + c, "lane=unit-budget-1 timeout=600s pkgs=" + slow, "lane=unit-rerun-1 timeout=300s pkgs=" + a}, a, `{"` + a + `":"TIMEOUT"}`, ""},
+		{"a passing rerun of a killed test binary does not hide an unrelated failure",
+			map[string]string{slow: "pass", a: "kill pass", c: "fail"}, false,
+			[]string{"lane=unit timeout=300s pkgs=" + a + " " + c, "lane=unit-budget-1 timeout=600s pkgs=" + slow, "lane=unit-rerun-1 timeout=300s pkgs=" + a}, "", `{"` + a + `":"PASS"}`, `{"` + c + `":["TestBroken"]}`},
+		{"a killed test binary whose rerun fails stays red with its failed test",
+			map[string]string{slow: "pass", a: "kill fail", c: "pass"}, false,
 			[]string{"lane=unit timeout=300s pkgs=" + a + " " + c, "lane=unit-budget-1 timeout=600s pkgs=" + slow, "lane=unit-rerun-1 timeout=300s pkgs=" + a}, "", `{"` + a + `":"FAIL"}`, `{"` + a + `":["TestBroken"]}`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
