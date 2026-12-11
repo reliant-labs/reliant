@@ -31,6 +31,25 @@ RETURNING org_id, feature, enabled, updated_by, created_at, updated_at`,
 	return row, nil
 }
 
+// ListOptedInOrgs returns candidates for a credential-bound live membership
+// check, not authorization to access any of these orgs.
+func ListOptedInOrgs(ctx context.Context, db orm.Context, feature string) ([]string, error) {
+	rows, err := db.Query(ctx, `SELECT org_id FROM org_feature_opt_ins WHERE feature = $1 AND enabled = true ORDER BY org_id`, feature)
+	if err != nil {
+		return nil, fmt.Errorf("list opted-in orgs: %w", err)
+	}
+	defer rows.Close()
+	var orgs []string
+	for rows.Next() {
+		var orgID string
+		if err := rows.Scan(&orgID); err != nil {
+			return nil, err
+		}
+		orgs = append(orgs, orgID)
+	}
+	return orgs, rows.Err()
+}
+
 // OrgFeatureOptInExtra carries fields on OrgFeatureOptIn that are NOT columns — computed
 // values, transient state, anything derived rather than stored. Every field
 // MUST carry the `bun:"-"` tag.

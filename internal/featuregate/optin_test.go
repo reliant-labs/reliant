@@ -10,21 +10,32 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/reliant-labs/reliant/internal/authz"
 	"github.com/reliant-labs/reliant/internal/featuregate"
 )
 
 // optIns is the orgs whose admins turned GTM on; err is an outage.
-func optIns(err error, orgs ...string) *featuregate.MockOptIns {
+type listedOptIns struct {
+	*featuregate.MockOptIns
+	orgs []string
+	err  error
+}
+
+func (s *listedOptIns) OptedInOrgs(context.Context, featuregate.Feature) ([]string, error) {
+	return s.orgs, s.err
+}
+
+func optIns(err error, orgs ...string) *listedOptIns {
 	on := map[string]bool{}
 	for _, o := range orgs {
 		on[o] = true
 	}
-	return &featuregate.MockOptIns{OptedInFunc: func(_ context.Context, f featuregate.Feature, orgID string) (bool, error) {
+	return &listedOptIns{orgs: orgs, err: err, MockOptIns: &featuregate.MockOptIns{OptedInFunc: func(_ context.Context, f featuregate.Feature, orgID string) (bool, error) {
 		if err != nil {
 			return false, err
 		}
 		return f == featuregate.GTM && on[orgID], nil
-	}}
+	}}}
 }
 
 // defaultOrgMembership is fakeMembership that also names each user's default
@@ -78,7 +89,7 @@ func TestOptInGateAsksMembershipFirst(t *testing.T) {
 	assert.Empty(t, src.OptedInCalls())
 }
 
-func TestOptInGateAllowedForUserAsksTheDefaultOrg(t *testing.T) {
+func TestOptInGateAllowedForUserFindsAnyEnabledOrg(t *testing.T) {
 	ctx := context.Background()
 	members := defaultOrgMembership{
 		fakeMembership: &fakeMembership{members: map[string]bool{member + "/" + tenantZero: true, member + "/" + otherOrg: true}},
@@ -88,14 +99,21 @@ func TestOptInGateAllowedForUserAsksTheDefaultOrg(t *testing.T) {
 	require.NoError(t, err)
 	assert.True(t, got)
 
-	// The default org did not turn it on: no, though another of the user's
-	// orgs did (documented: only the default is asked).
-	got, err = featuregate.NewOptIn(optIns(nil, otherOrg), members).AllowedForUser(ctx, featuregate.GTM, member)
+	// The default org is off, but another live membership is enabled.
+	gate := featuregate.NewOptIn(optIns(nil, otherOrg), members)
+	got, err = gate.AllowedForUser(ctx, featuregate.GTM, member)
+	require.NoError(t, err)
+	assert.True(t, got)
+
+	// Discovery must not bypass credential binding or record a candidate's refusal.
+	bound := authz.WithCredentialOrg(ctx, tenantZero)
+	got, err = gate.AllowedForUser(bound, featuregate.GTM, member)
 	require.NoError(t, err)
 	assert.False(t, got)
+	_, refused, _ := authz.CredentialRefusal(bound)
+	assert.Empty(t, refused)
 
-	// A membership that cannot name a default org answers no.
-	got, err = featuregate.NewOptIn(optIns(nil, tenantZero), members.fakeMembership).AllowedForUser(ctx, featuregate.GTM, member)
+	got, err = gate.AllowedForUser(ctx, featuregate.GTM, outsider)
 	require.NoError(t, err)
 	assert.False(t, got)
 }

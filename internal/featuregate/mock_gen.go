@@ -192,6 +192,53 @@ func (m *MockOptIns) OptedInCalls() []MockOptInsOptedInCall {
 // Compile-time check.
 var _ OptIns = (*MockOptIns)(nil)
 
+// forge:section MockOptedInOrgs
+// forge:hash=c78e0f9cc454e7fa0a7090ba880ac85e5e44f737d0217c022ad43137d976b24a
+
+// MockOptedInOrgs is a test mock for the OptedInOrgs interface.
+//
+// The embedded contractkit.Recorder records every call so tests can
+// assert call counts and captured arguments; each method's <Method>Calls
+// returns its calls with every argument as a named, typed field. Set
+// XxxFunc fields to override per-method behaviour; unset methods return the
+// canonical "MockOptedInOrgs.<Method>Func not set" error.
+type MockOptedInOrgs struct {
+	contractkit.Recorder
+	OptedInOrgsFunc func(context.Context, Feature) ([]string, error)
+}
+
+// OptedInOrgs records the call and delegates to OptedInOrgsFunc when set.
+func (m *MockOptedInOrgs) OptedInOrgs(ctx context.Context, f Feature) ([]string, error) {
+	m.Recorder.Record("OptedInOrgs", ctx, f)
+	if m.OptedInOrgsFunc != nil {
+		return m.OptedInOrgsFunc(ctx, f)
+	}
+	return nil, contractkit.MockNotSet("MockOptedInOrgs", "OptedInOrgs")
+}
+
+// MockOptedInOrgsOptedInOrgsCall is one recorded call of MockOptedInOrgs.OptedInOrgs, one
+// field per parameter.
+type MockOptedInOrgsOptedInOrgsCall struct {
+	Ctx context.Context
+	F   Feature
+}
+
+// OptedInOrgsCalls returns every recorded OptedInOrgs call, oldest first, with
+// its arguments typed. It reads the same log as Calls("OptedInOrgs").
+func (m *MockOptedInOrgs) OptedInOrgsCalls() []MockOptedInOrgsOptedInOrgsCall {
+	var out []MockOptedInOrgsOptedInOrgsCall
+	for _, c := range m.Recorder.Calls("OptedInOrgs") {
+		var r MockOptedInOrgsOptedInOrgsCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.F, _ = c.Args[1].(Feature)
+		out = append(out, r)
+	}
+	return out
+}
+
+// Compile-time check.
+var _ OptedInOrgs = (*MockOptedInOrgs)(nil)
+
 // forge:section MockDefaultOrgs
 // forge:hash=168c14aa4ac951f6f49365e95dfb351abfb215abd867fff174ab0433ee9d6112
 

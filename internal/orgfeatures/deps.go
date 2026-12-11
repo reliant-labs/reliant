@@ -20,4 +20,5 @@ type Rows interface {
 // stored comes back). store.OrgFeatureOptInExtStore satisfies it.
 type Writes interface {
 	SetOrgFeatureOptIn(ctx context.Context, orgID, feature string, enabled bool, userID string) (*store.OrgFeatureOptIn, error)
+	ListOptedInOrgs(ctx context.Context, feature string) ([]string, error)
 }

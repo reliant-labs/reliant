@@ -7226,14 +7226,8 @@ type ToolCapabilities struct {
 	// unknown tool. Absent names nothing, so a set that predates the field
 	// reaches no gated tool.
 	EntitledFeatures []string `protobuf:"bytes,14,rep,name=entitled_features,json=entitledFeatures,proto3" json:"entitled_features,omitempty"`
-	// NoControlPlane: the deployment has no control plane (self-hosted), so a
-	// tool that exists only to reach one (tools.NeedsControlPlane:
-	// list_secrets) is excluded as if it did not exist. Absent is false: a set
-	// that predates the field offers such a tool, which then says it is
-	// unavailable.
-	NoControlPlane bool `protobuf:"varint,15,opt,name=no_control_plane,json=noControlPlane,proto3" json:"no_control_plane,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
 }
 
 func (x *ToolCapabilities) Reset() {
@@ -7355,13 +7349,6 @@ func (x *ToolCapabilities) GetEntitledFeatures() []string {
 		return x.EntitledFeatures
 	}
 	return nil
-}
-
-func (x *ToolCapabilities) GetNoControlPlane() bool {
-	if x != nil {
-		return x.NoControlPlane
-	}
-	return false
 }
 
 // ToolBoundParams are one tool's bound parameters, keyed by parameter name.
@@ -11049,7 +11036,7 @@ const file_reliant_v1_workflow_v2_proto_rawDesc = "" +
 	"\x0ethinking_level\x18\x16 \x01(\tB\x0e\x82\xb5\x18\n" +
 	"Z\badvancedR\rthinkingLevel\x122\n" +
 	"\fcontinuation\x18\x17 \x01(\tB\x0e\x82\xb5\x18\n" +
-	"Z\badvancedR\fcontinuation\"\xc1\x06\n" +
+	"Z\badvancedR\fcontinuation\"\x97\x06\n" +
 	"\x10ToolCapabilities\x12\x18\n" +
 	"\aoffered\x18\x01 \x03(\tR\aoffered\x12!\n" +
 	"\floadable_all\x18\x02 \x01(\bR\vloadableAll\x12\x1a\n" +
@@ -11069,8 +11056,7 @@ const file_reliant_v1_workflow_v2_proto_rawDesc = "" +
 	"unattended\x12*\n" +
 	"\x11unattended_opt_in\x18\v \x03(\tR\x0funattendedOptIn\x122\n" +
 	"\x15spawn_depth_exhausted\x18\r \x01(\bR\x13spawnDepthExhausted\x12+\n" +
-	"\x11entitled_features\x18\x0e \x03(\tR\x10entitledFeatures\x12(\n" +
-	"\x10no_control_plane\x18\x0f \x01(\bR\x0enoControlPlane\x1aG\n" +
+	"\x11entitled_features\x18\x0e \x03(\tR\x10entitledFeatures\x1aG\n" +
 	"\x19WithheldIntegrationsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\x1a[\n" +

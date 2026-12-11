@@ -69,9 +69,14 @@ type OptIns interface {
 	OptedIn(ctx context.Context, f Feature, orgID string) (bool, error)
 }
 
+// OptedInOrgs lists the orgs whose self-serve switch is currently on.
+// NewOptIn intersects these candidates with live, credential-bound membership.
+type OptedInOrgs interface {
+	OptedInOrgs(ctx context.Context, f Feature) ([]string, error)
+}
+
 // DefaultOrgs names the org userID acts in when a request names none ("" for
-// none); *orgs.Resolver is one. NewOptIn's AllowedForUser asks it, since the
-// orgs that turned a feature on are not listed per user.
+// none); *orgs.Resolver is one.
 type DefaultOrgs interface {
 	DefaultOrg(ctx context.Context, userID string) (string, error)
 }

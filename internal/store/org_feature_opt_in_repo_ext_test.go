@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/reliant-labs/forge/pkg/svcerr"
+	"github.com/stretchr/testify/require"
 
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/store/storetest"
@@ -41,4 +42,12 @@ func TestSetOrgFeatureOptIn(t *testing.T) {
 	if _, err := store.GetOrgFeatureOptInByPK(ctx, env.ORM, "org-b", "gtm"); !svcerr.IsNotFound(err) {
 		t.Fatalf("another org: got %v, want NotFound", err)
 	}
+	_, err = store.SetOrgFeatureOptIn(ctx, env.ORM, "org-b", "gtm", true, "bea")
+	require.NoError(t, err)
+	orgs, err := store.ListOptedInOrgs(ctx, env.ORM, "gtm")
+	require.NoError(t, err)
+	require.Equal(t, []string{"org-b"}, orgs, "disabled org-a must not be a candidate")
+	orgs, err = store.ListOptedInOrgs(ctx, env.ORM, "engine")
+	require.NoError(t, err)
+	require.Empty(t, orgs, "another feature must not inherit GTM switches")
 }

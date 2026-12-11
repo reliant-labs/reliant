@@ -180,6 +180,18 @@ func (s *service) OptedIn(ctx context.Context, f featuregate.Feature, orgID stri
 	return got.Enabled, nil
 }
 
+// OptedInOrgs returns enabled candidates; the gate still checks live membership
+// and credential binding for each. Listing errors are never cached.
+func (s *service) OptedInOrgs(ctx context.Context, f featuregate.Feature) ([]string, error) {
+	if !slices.Contains(featuregate.SelfServe, f) {
+		return nil, nil
+	}
+	if s.deps.Writes == nil {
+		return nil, ErrUnavailable
+	}
+	return s.deps.Writes.ListOptedInOrgs(ctx, string(f))
+}
+
 func (s *service) remember(f featuregate.Feature, orgID string, on bool) {
 	s.mu.Lock()
 	s.answers[cacheKey{feature: f, orgID: orgID}] = cached{on: on, expires: s.now().Add(CacheTTL)}

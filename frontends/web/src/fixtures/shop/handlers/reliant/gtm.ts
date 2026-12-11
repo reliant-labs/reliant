@@ -124,6 +124,7 @@ import {
   type GtmPositioning,
   type GtmStrategyLibraryEntry,
   type GtmTailorAnswer,
+  GtmVerificationMethod,
 } from "@/gen/reliant/v1/gtm_pb";
 import {
   GtmAngleProofSchema,
@@ -1991,6 +1992,10 @@ export function gtmHandlers({ firstRun = false }: { firstRun?: boolean } = {}) {
         text, textNorm, category, status, sourceUrl, sourceKind, excerpt,
         verifiedAt: status !== GtmClaimStatus.VERIFIED ? undefined : verifying ? nowTs() : existing?.verifiedAt,
         verifiedBy: status !== GtmClaimStatus.VERIFIED ? "" : verifying ? GTM_SAMPLE_PERSON : (existing?.verifiedBy ?? ""),
+        // The shop's verifier is a person, vouching.
+        verifiedByKind: status !== GtmClaimStatus.VERIFIED ? GtmActorKind.UNSPECIFIED : verifying ? GtmActorKind.PERSON : (existing?.verifiedByKind ?? GtmActorKind.UNSPECIFIED),
+        verificationMethod:
+          status !== GtmClaimStatus.VERIFIED ? GtmVerificationMethod.UNSPECIFIED : verifying ? GtmVerificationMethod.PERSON : (existing?.verificationMethod ?? GtmVerificationMethod.UNSPECIFIED),
         expiresOrRecheckAt: req.clearExpiresOrRecheckAt ? undefined : (req.expiresOrRecheckAt ?? existing?.expiresOrRecheckAt),
         notes: req.notes ?? existing?.notes ?? "",
         revision: (existing?.revision ?? 0) + 1,

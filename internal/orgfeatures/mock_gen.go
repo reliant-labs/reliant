@@ -17,7 +17,7 @@ import (
 )
 
 // forge:section MockService
-// forge:hash=43a84354493cc6f10840cc1c618353fa53b068b7a5036620bf0a52dbb9cb920d
+// forge:hash=a0dc0360f1431bfbbe843c311ccda043cef248dd95be71c00ed29882aa742e44
 
 // MockService is a test mock for the Service interface.
 //
@@ -28,9 +28,10 @@ import (
 // canonical "MockService.<Method>Func not set" error.
 type MockService struct {
 	contractkit.Recorder
-	GetFunc     func(context.Context, featuregate.Feature, string) (OptIn, error)
-	SetFunc     func(context.Context, SetInput) (OptIn, error)
-	OptedInFunc func(context.Context, featuregate.Feature, string) (bool, error)
+	GetFunc         func(context.Context, featuregate.Feature, string) (OptIn, error)
+	SetFunc         func(context.Context, SetInput) (OptIn, error)
+	OptedInFunc     func(context.Context, featuregate.Feature, string) (bool, error)
+	OptedInOrgsFunc func(context.Context, featuregate.Feature) ([]string, error)
 }
 
 // Get records the call and delegates to GetFunc when set.
@@ -58,6 +59,15 @@ func (m *MockService) OptedIn(ctx context.Context, f featuregate.Feature, orgID 
 		return m.OptedInFunc(ctx, f, orgID)
 	}
 	return false, contractkit.MockNotSet("MockService", "OptedIn")
+}
+
+// OptedInOrgs records the call and delegates to OptedInOrgsFunc when set.
+func (m *MockService) OptedInOrgs(ctx context.Context, f featuregate.Feature) ([]string, error) {
+	m.Recorder.Record("OptedInOrgs", ctx, f)
+	if m.OptedInOrgsFunc != nil {
+		return m.OptedInOrgsFunc(ctx, f)
+	}
+	return nil, contractkit.MockNotSet("MockService", "OptedInOrgs")
 }
 
 // MockServiceGetCall is one recorded call of MockService.Get, one
@@ -124,6 +134,26 @@ func (m *MockService) OptedInCalls() []MockServiceOptedInCall {
 	return out
 }
 
+// MockServiceOptedInOrgsCall is one recorded call of MockService.OptedInOrgs, one
+// field per parameter.
+type MockServiceOptedInOrgsCall struct {
+	Ctx context.Context
+	F   featuregate.Feature
+}
+
+// OptedInOrgsCalls returns every recorded OptedInOrgs call, oldest first, with
+// its arguments typed. It reads the same log as Calls("OptedInOrgs").
+func (m *MockService) OptedInOrgsCalls() []MockServiceOptedInOrgsCall {
+	var out []MockServiceOptedInOrgsCall
+	for _, c := range m.Recorder.Calls("OptedInOrgs") {
+		var r MockServiceOptedInOrgsCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.F, _ = c.Args[1].(featuregate.Feature)
+		out = append(out, r)
+	}
+	return out
+}
+
 // Compile-time check.
 var _ Service = (*MockService)(nil)
 
@@ -177,7 +207,7 @@ func (m *MockRows) GetOrgFeatureOptInByPKCalls() []MockRowsGetOrgFeatureOptInByP
 var _ Rows = (*MockRows)(nil)
 
 // forge:section MockWrites
-// forge:hash=1c69332b727a2be9f16115ca66bd96db048769fa2a4ce3b2c6d81cde995f3cb3
+// forge:hash=70809a6e1e67482789484ec7a1826f04ba2b494acddc60fe0d5fe2365e50437c
 
 // MockWrites is a test mock for the Writes interface.
 //
@@ -189,6 +219,7 @@ var _ Rows = (*MockRows)(nil)
 type MockWrites struct {
 	contractkit.Recorder
 	SetOrgFeatureOptInFunc func(context.Context, string, string, bool, string) (*store.OrgFeatureOptIn, error)
+	ListOptedInOrgsFunc    func(context.Context, string) ([]string, error)
 }
 
 // SetOrgFeatureOptIn records the call and delegates to SetOrgFeatureOptInFunc when set.
@@ -198,6 +229,15 @@ func (m *MockWrites) SetOrgFeatureOptIn(ctx context.Context, orgID string, featu
 		return m.SetOrgFeatureOptInFunc(ctx, orgID, feature, enabled, userID)
 	}
 	return nil, contractkit.MockNotSet("MockWrites", "SetOrgFeatureOptIn")
+}
+
+// ListOptedInOrgs records the call and delegates to ListOptedInOrgsFunc when set.
+func (m *MockWrites) ListOptedInOrgs(ctx context.Context, feature string) ([]string, error) {
+	m.Recorder.Record("ListOptedInOrgs", ctx, feature)
+	if m.ListOptedInOrgsFunc != nil {
+		return m.ListOptedInOrgsFunc(ctx, feature)
+	}
+	return nil, contractkit.MockNotSet("MockWrites", "ListOptedInOrgs")
 }
 
 // MockWritesSetOrgFeatureOptInCall is one recorded call of MockWrites.SetOrgFeatureOptIn, one
@@ -221,6 +261,26 @@ func (m *MockWrites) SetOrgFeatureOptInCalls() []MockWritesSetOrgFeatureOptInCal
 		r.Feature, _ = c.Args[2].(string)
 		r.Enabled, _ = c.Args[3].(bool)
 		r.UserID, _ = c.Args[4].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockWritesListOptedInOrgsCall is one recorded call of MockWrites.ListOptedInOrgs, one
+// field per parameter.
+type MockWritesListOptedInOrgsCall struct {
+	Ctx     context.Context
+	Feature string
+}
+
+// ListOptedInOrgsCalls returns every recorded ListOptedInOrgs call, oldest first, with
+// its arguments typed. It reads the same log as Calls("ListOptedInOrgs").
+func (m *MockWrites) ListOptedInOrgsCalls() []MockWritesListOptedInOrgsCall {
+	var out []MockWritesListOptedInOrgsCall
+	for _, c := range m.Recorder.Calls("ListOptedInOrgs") {
+		var r MockWritesListOptedInOrgsCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Feature, _ = c.Args[1].(string)
 		out = append(out, r)
 	}
 	return out

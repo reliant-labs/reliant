@@ -19,12 +19,9 @@ var SelfServe = []Feature{GTM}
 // outside SelfServe is never on. A nil optIns or membership gives a Gate
 // that allows nothing.
 //
-// AllowedForUser (CatalogService.ListTools, the one caller with no org) asks
-// only the user's default org, when membership can name it (DefaultOrgs):
-// the orgs that turned a feature on are not listed per user, and asking
-// every one of them is a control-plane round trip each. A member of several
-// orgs whose default one has not turned it on is told "no" there; every
-// check that names an org (Allowed) is exact.
+// AllowedForUser (CatalogService.ListTools, the caller with no org) uses
+// OptedInOrgs when optIns implements it, checking live membership of each
+// candidate without recording refusals of orgs the caller never named.
 func NewOptIn(optIns OptIns, membership Membership) Gate {
 	if optIns == nil || membership == nil {
 		return DenyAll()
@@ -58,25 +55,19 @@ func (g *optInGate) AllowedForUser(ctx context.Context, f Feature, userID string
 	if userID == "" || !slices.Contains(SelfServe, f) {
 		return false, nil
 	}
-	defaults, ok := g.membership.(DefaultOrgs)
+	source, ok := g.optIns.(OptedInOrgs)
 	if !ok {
 		return false, nil
 	}
-	askCtx, cancel := context.WithTimeout(ctx, checkTimeout)
-	orgID, err := defaults.DefaultOrg(askCtx, userID)
-	cancel()
-	if err != nil || orgID == "" {
-		return false, err
-	}
-	// anyMember checks on a fork of the credential binding: a refusal of
-	// an org the caller never named is not recorded on ctx.
-	member, err := anyMember(ctx, g.membership, userID, []string{orgID})
-	if err != nil || !member {
-		return false, err
-	}
-	ctx, cancel = context.WithTimeout(ctx, checkTimeout)
+	ctx, cancel := context.WithTimeout(ctx, allowedForUserTimeout)
 	defer cancel()
-	return g.optIns.OptedIn(ctx, f, orgID)
+	askCtx, askCancel := context.WithTimeout(ctx, checkTimeout)
+	orgs, err := source.OptedInOrgs(askCtx, f)
+	askCancel()
+	if err != nil {
+		return false, err
+	}
+	return anyMember(ctx, g.membership, userID, orgs)
 }
 
 // AnyOf returns the Gate that allows what any of gates allows, asked in

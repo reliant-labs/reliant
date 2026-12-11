@@ -169,7 +169,9 @@ type StaleApproval struct {
 //
 // A capability-grant card (core.ApprovalKindPipelineCapabilityGrant) waits on
 // no run: approving it writes the grant (internal/pipeline/grants), whenever
-// the owner gets to it. So only its chat's deletion or archive closes it.
+// the owner gets to it. So only its chat's deletion or archive closes it. An
+// access request for a connection (core.ApprovalKindConnectionGrantRequest)
+// is the same: the run that asked already failed.
 const listStaleApprovalsSQL = `
 SELECT a.id, a.chat_id,
     CASE
@@ -186,13 +188,20 @@ WHERE a.status = 1
   AND (
       ch.id IS NULL
       OR ch.state = 3
-      OR (COALESCE(a.metadata, '') NOT LIKE '%"kind":"` + core.ApprovalKindPipelineCapabilityGrant + `"%' AND (
+      OR (COALESCE(a.metadata, '') NOT LIKE '%"kind":"` + core.ApprovalKindPipelineCapabilityGrant + `"%'
+          AND NOT ` + InformationalApprovalSQL + ` AND (
           (g.run_state = 3 AND g.run_stop_reason IN (1, 4))
           OR (rw.state = 3 AND rw.stop_reason IN (1, 4))
       ))
   )
 ORDER BY a.created_at, a.id
 LIMIT ?0`
+
+// InformationalApprovalSQL is core.IsInformationalApproval over an approvals
+// row aliased a: a card that waits on no run (core.ConnectionGrantCardEntityPrefix)
+// and blocks no one. Every query that counts or closes approvals by what blocks
+// a run or a person leaves such a card out through it.
+const InformationalApprovalSQL = `starts_with(a.entity_id, '` + core.ConnectionGrantCardEntityPrefix + `')`
 
 // ListStaleApprovals returns up to limit pending approvals whose wait is over
 // (listStaleApprovalsSQL), oldest first.
