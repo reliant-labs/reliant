@@ -55,6 +55,9 @@ import { shouldToolBeCollapsed, TOOL_COLLAPSE_SETTINGS_EVENT } from "../Settings
 import { ApprovalStatus, type Approval } from "../../gen/reliant/v1/approval_pb";
 import { ConnectionProposalCard } from "./ConnectionProposalCard";
 import { SecretRequestCard } from "./SecretRequestCard";
+import { isWorkflowSaveTool, recordSecretRequestIntent } from "../../lib/secretRequestIntents";
+import { useActiveOrg } from "../../hooks/useOrgs";
+import { canAdministerMembers } from "../../services/controlPlane/members";
 import { asConnectionProposal, proposalDenial } from "../../lib/connectionProposal";
 import {
   ContentBlockType,
@@ -653,13 +656,18 @@ function ToolExecutionComponent({
   const spawnThreadId = isSpawnToolFlag ? toolCall.childWorkflowId : resolvedWaitTarget.threadId;
 
   // Handlers
+  // Approving a workflow save that declares secrets also approves the
+  // requests it files, when the viewer can decide them (lib/secretRequestIntents).
+  const { active: activeOrg } = useActiveOrg();
+  const mayDecideSecrets = !activeOrg || canAdministerMembers(activeOrg.role);
   const handleApprove = useCallback(() => {
+    if (mayDecideSecrets && isWorkflowSaveTool(toolBaseName)) recordSecretRequestIntent(toolCall.id);
     if (approval && chatId) {
       approveMutation.mutate({ requestId: approval.id });
     } else if (onApprove) {
       onApprove(toolCall.id);
     }
-  }, [approval, chatId, onApprove, toolCall.id, approveMutation]);
+  }, [approval, chatId, onApprove, toolCall.id, approveMutation, mayDecideSecrets, toolBaseName]);
 
   const handleDeny = useCallback(() => {
     if (approval && chatId) {

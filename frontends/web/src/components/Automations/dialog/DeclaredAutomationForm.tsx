@@ -100,7 +100,7 @@ import { defaultMachine } from "./machineDefault";
 import { useRecentMachine } from "./useRecentMachine";
 import type { AutomationDialogMode } from "./openAutomationDialog";
 import { MachineSelect, WhereSummary } from "./WhereSummary";
-import { outcomeLabel, planEnable, refusalHeadline, summarizeEnable, triggersNeedingPrompt, type EnableVerdict } from "../enableWorkflow";
+import { outcomeLabel, planEnable, refusalHeadline, secretRequestNotices, summarizeEnable, triggersNeedingPrompt, type EnableVerdict } from "../enableWorkflow";
 import { SetupSection } from "../setup/SetupSection";
 import { joinOr, SetupSuccess } from "../setup/SetupSuccess";
 
@@ -476,6 +476,7 @@ export function DeclaredAutomationForm({
     try {
       const outcome = await enableWorkflow.mutateAsync(buildInput());
       setResult(outcome);
+      for (const n of secretRequestNotices(outcome)) (n.tone === "error" ? toast.error : toast.info)(n.text);
       if (outcome.enabled) {
         toast.success(mode === "settings" ? `${title} in ${projectName} is saved` : `${title} is on in ${projectName}`);
         onEnabled?.(outcome);
