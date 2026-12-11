@@ -51,6 +51,11 @@ func (s *Service) PurgeProjectNow(
 			return nil, svcerr.WrapOr(err, svcerr.Internal("failed to list the project's machines"))
 		}
 	}
+	// Its apps, read before the purge takes its repos.
+	appsReq, hasApps, err := s.appDeletionRequest(ctx, project, userID, fmt.Sprintf("project-purge:%s:%d", project.ID, s.now().Unix()))
+	if err != nil {
+		return nil, err
+	}
 	decided := project.Decision()
 	if err := s.deps.Purges.ClaimProjectPurgeNow(ctx, project.ID, decided); err != nil {
 		if svcerr.IsNotFound(err) {
@@ -62,8 +67,19 @@ func (s *Service) PurgeProjectNow(
 	if req.Msg.GetRemoveFromMachines() {
 		removals = s.removeFromMachines(ctx, userID, project, checkouts)
 	}
+	// Its apps are purged now too: the deletion its delete scheduled (else a
+	// new one) is advanced. Recorded before the batches start; a failure to
+	// record is logged, and the apps keep their own grace.
+	var apps []*pb.ProjectAppDeletion
+	if hasApps {
+		results, err := s.deps.AppDeletions.PurgeNow(ctx, appsReq)
+		if err != nil {
+			logging.WarnContext(ctx, "[project] could not record the purge of the project's apps; they keep their grace", "project_id", project.ID, "error", err)
+		}
+		apps = appDeletionsToProto(results)
+	}
 	s.startPurge(ctx, project.ID, decided.OwnerUserID)
-	return connect.NewResponse(&pb.PurgeProjectNowResponse{MachineRemovals: removals}), nil
+	return connect.NewResponse(&pb.PurgeProjectNowResponse{MachineRemovals: removals, AppDeletions: apps}), nil
 }
 
 // purgeNowBudget bounds an immediate purge's detached batches. It is shorter

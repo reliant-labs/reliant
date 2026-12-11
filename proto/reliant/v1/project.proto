@@ -838,6 +838,54 @@ message DeleteProjectResponse {
   // One entry per machine that held a checkout, when remove_from_machines
   // was set.
   repeated ProjectMachineRemoval machine_removals = 4;
+  // The org's hosted apps the project holds, deleted with it: each is
+  // scheduled for deletion on the control plane with its own restore
+  // window, or says why not. Empty from a server that predates it, or one
+  // without a control plane.
+  repeated ProjectAppDeletion app_deletions = 5;
+}
+
+// ProjectAppDeletionStatus is what became of one hosted app when its project
+// was deleted, restored or purged.
+enum ProjectAppDeletionStatus {
+  PROJECT_APP_DELETION_STATUS_UNSPECIFIED = 0;
+  // Scheduled for deletion with the project; restoring the project cancels
+  // it. purge_after says when it is purged.
+  PROJECT_APP_DELETION_STATUS_SCHEDULED = 1;
+  // The control plane could not be reached; the server keeps trying until
+  // it answers.
+  PROJECT_APP_DELETION_STATUS_PENDING = 2;
+  // Kept: deleting an app needs an org owner or admin.
+  PROJECT_APP_DELETION_STATUS_NEEDS_ADMIN = 3;
+  // Kept: the app has a protected environment, which only a confirmed
+  // delete from the app's own page may remove.
+  PROJECT_APP_DELETION_STATUS_NEEDS_STEP_UP = 4;
+  // Kept: another project of the org still holds the app.
+  PROJECT_APP_DELETION_STATUS_HELD_BY_ANOTHER_PROJECT = 5;
+  // Already scheduled for deletion by someone else; left as it was.
+  PROJECT_APP_DELETION_STATUS_ALREADY_SCHEDULED = 6;
+  // Kept: deleting apps is not enabled on this control plane.
+  PROJECT_APP_DELETION_STATUS_NOT_ENABLED = 7;
+  // The deletion the project's delete scheduled was cancelled (restore).
+  PROJECT_APP_DELETION_STATUS_CANCELLED = 8;
+  // The app's purge had begun: it cannot be brought back.
+  PROJECT_APP_DELETION_STATUS_PURGE_STARTED = 9;
+  // Purged now with the project (PurgeProjectNow).
+  PROJECT_APP_DELETION_STATUS_PURGING = 10;
+  // The control plane refused for another reason; message says why.
+  PROJECT_APP_DELETION_STATUS_FAILED = 11;
+}
+
+// ProjectAppDeletion is one hosted app's part in its project's delete,
+// restore or purge.
+message ProjectAppDeletion {
+  // The app's name (forge.yaml `name`).
+  string app = 1;
+  ProjectAppDeletionStatus status = 2;
+  // Why, in words, when it was kept, refused or is pending.
+  string message = 3;
+  // When the app is purged (RFC 3339), while its deletion stands.
+  optional string purge_after = 4;
 }
 
 // ProjectMachineRemovalStatus is how removing a deleted project's checkout
@@ -876,6 +924,9 @@ message RestoreProjectResponse {
   Project project = 1;
   // How many triggers the delete had paused that were turned back on.
   int32 triggers_resumed = 2;
+  // The app deletions the project's delete scheduled, each cancelled (or
+  // why not).
+  repeated ProjectAppDeletion app_deletions = 3;
 }
 
 // PurgeProjectNowRequest deletes a project immediately.
@@ -893,6 +944,8 @@ message PurgeProjectNowRequest {
 // hidden for good, and its rows are deleted after the response.
 message PurgeProjectNowResponse {
   repeated ProjectMachineRemoval machine_removals = 1;
+  // The org's hosted apps the project holds, purged with it (or why not).
+  repeated ProjectAppDeletion app_deletions = 2;
 }
 
 // ListDeletedProjectsRequest lists the caller's restorable projects.

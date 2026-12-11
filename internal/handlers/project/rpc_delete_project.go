@@ -100,7 +100,30 @@ func (s *Service) DeleteProject(
 	if req.Msg.GetRemoveFromMachines() {
 		resp.MachineRemovals = s.removeFromMachines(ctx, userID, project, checkouts)
 	}
+	// Its apps go with it (project_app_deletions.go). Recorded after the
+	// delete committed: a failure to record answers an error, and the delete,
+	// which a repeat finds already scheduled under the same key, records
+	// them then. An app the control plane did not answer is retried.
+	apps, err := s.deleteProjectApps(ctx, project, userID, projectDeleteKey(project.ID, deletion.DeleteAfter))
+	if err != nil {
+		return nil, err
+	}
+	resp.AppDeletions = apps
 	return connect.NewResponse(resp), nil
+}
+
+// deleteProjectApps schedules the deletion of the apps project holds.
+func (s *Service) deleteProjectApps(ctx context.Context, project *db.Project, userID, key string) ([]*reliantv1.ProjectAppDeletion, error) {
+	r, ok, err := s.appDeletionRequest(ctx, project, userID, key)
+	if err != nil || !ok {
+		return nil, err
+	}
+	results, err := s.deps.AppDeletions.Delete(ctx, r)
+	if err != nil {
+		return nil, svcerr.WrapOr(err, svcerr.Unavailable("the project is deleted, but its apps' deletion could not be recorded; delete it again"))
+	}
+	logging.InfoContext(ctx, "[project] deleting the project's apps with it", "project_id", project.ID, "apps", len(results))
+	return appDeletionsToProto(results), nil
 }
 
 // errMachinesAreTheOwners refuses an org admin's request to remove a

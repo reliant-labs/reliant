@@ -247,6 +247,21 @@ type Service interface {
 	// not read the org's apps (or the bearer is refused); any other error is
 	// the control plane being unreachable or failing.
 	ListHostedApps(ctx context.Context, jwt, orgID string) ([]HostedApp, error)
+
+	// ScheduleAppDeletionForProjectDelete, CancelAppDeletionForProjectRestore
+	// and AdvanceAppPurgeForProjectPurge are control-plane's half of deleting
+	// a project's hosted apps with it (ProjectAppDeletionInternalService),
+	// signed with this process's internal-service identity. Schedule deletes
+	// the app as ScheduleAppDeletion does, without the emailed step-up, when
+	// the actor is an owner or admin of the org now; Cancel undoes only what
+	// the request key scheduled; Advance purges it now. Each is idempotent by
+	// the request key. Errors: ErrProjectAppDeletionUnsupported when the
+	// control plane has no such service or this adapter cannot sign;
+	// otherwise a *ProjectOrgMoveError carrying control-plane's code and
+	// reason (ReasonAppDeletion*).
+	ScheduleAppDeletionForProjectDelete(ctx context.Context, call ProjectAppDeletionCall) (ProjectAppDeletionResult, error)
+	CancelAppDeletionForProjectRestore(ctx context.Context, call ProjectAppDeletionCall) (ProjectAppDeletionResult, error)
+	AdvanceAppPurgeForProjectPurge(ctx context.Context, call ProjectAppDeletionCall) (ProjectAppDeletionResult, error)
 }
 
 // Deps configures the adapter.

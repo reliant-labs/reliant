@@ -1,0 +1,228 @@
+// The outbox of a project's delete for the hosted apps it holds
+// (db/migrations/20261211032521_project_app_deletions.up.sql): what the
+// project's delete, restore or immediate purge wants control-plane to do with
+// each app, until control-plane answers. internal/projectappdelete drives it.
+package store
+
+import (
+	"context"
+	"fmt"
+	"strings"
+	"time"
+
+	"github.com/reliant-labs/forge/pkg/orm"
+	"github.com/uptrace/bun/dialect/pgdialect"
+)
+
+// ProjectAppDeletionExtra carries fields on ProjectAppDeletion that are NOT
+// columns. Every field MUST carry the `bun:"-"` tag.
+type ProjectAppDeletionExtra struct {
+}
+
+// What a project's delete, restore or immediate purge wants for an app.
+const (
+	AppDeletionWantDeleted  = "deleted"
+	AppDeletionWantRestored = "restored"
+	AppDeletionWantPurgeNow = "purge_now"
+)
+
+// Whether control-plane has answered: pending until it does; done when it
+// did what was wanted (or there was nothing to do); refused when it would
+// not, for a reason retrying cannot change (Outcome says which).
+const (
+	AppDeletionStatePending = "pending"
+	AppDeletionStateDone    = "done"
+	AppDeletionStateRefused = "refused"
+)
+
+// AppDeletionRow is one (project, app) row as the driver reads it.
+type AppDeletionRow struct {
+	ProjectID   string     `bun:"project_id"`
+	App         string     `bun:"app"`
+	OrgID       string     `bun:"org_id"`
+	RequestKey  string     `bun:"request_key"`
+	ActorUserID string     `bun:"actor_user_id"`
+	ProjectName string     `bun:"project_name"`
+	Want        string     `bun:"want"`
+	State       string     `bun:"state"`
+	Outcome     string     `bun:"outcome"`
+	Message     string     `bun:"message"`
+	PurgeAfter  *time.Time `bun:"purge_after"`
+	Version     int        `bun:"version"`
+	Attempts    int        `bun:"attempts"`
+}
+
+const appDeletionColumns = `project_id, app, org_id, request_key, actor_user_id, project_name, want, state,
+	outcome, message, purge_after, version, attempts`
+
+// AppDeletionRequest is a project's delete (or immediate purge) of its apps.
+type AppDeletionRequest struct {
+	ProjectID, OrgID, ProjectName string
+	RequestKey, ActorUserID       string
+	Apps                          []string
+}
+
+// WantAppsDeleted records that r's project's delete wants each of r.Apps
+// deleted: a new row, or one a restore left, now pending under r's key and
+// actor. A row of the same key that is already wanted deleted is left as it
+// is (a repeated delete), as is one an immediate purge already took further.
+func WantAppsDeleted(ctx context.Context, db orm.Context, r AppDeletionRequest) error {
+	if len(r.Apps) == 0 {
+		return nil
+	}
+	_, err := db.Bun().NewRaw(`
+		INSERT INTO project_app_deletions (project_id, app, org_id, request_key, actor_user_id, project_name, want)
+		SELECT ?0, unnest(?1::text[]), ?2, ?3, ?4, ?5, 'deleted'
+		ON CONFLICT (project_id, app) DO UPDATE SET
+			org_id = EXCLUDED.org_id, request_key = EXCLUDED.request_key, actor_user_id = EXCLUDED.actor_user_id,
+			project_name = EXCLUDED.project_name, want = 'deleted', state = 'pending', outcome = '', message = '',
+			purge_after = NULL, version = project_app_deletions.version + 1, attempts = 0,
+			next_attempt_at = now(), updated_at = now()
+		WHERE project_app_deletions.want = 'restored'
+		   OR (project_app_deletions.want = 'deleted' AND project_app_deletions.request_key <> EXCLUDED.request_key)`,
+		r.ProjectID, pgdialect.Array(r.Apps), r.OrgID, r.RequestKey, r.ActorUserID, r.ProjectName).Exec(ctx)
+	if err != nil {
+		return fmt.Errorf("record the project's app deletions: %w", err)
+	}
+	return nil
+}
+
+// WantAppsRestored records that the project's restore wants the deletions its
+// delete asked for cancelled, by actor: every row wanted deleted whose
+// deletion the control plane may hold (scheduled, or not answered yet), now
+// pending. A row the control plane refused, or answered with someone else's
+// deletion, has nothing of the delete's to cancel and is left as it is.
+func WantAppsRestored(ctx context.Context, db orm.Context, projectID, actorUserID string) error {
+	_, err := db.Bun().NewRaw(`
+		UPDATE project_app_deletions SET want = 'restored', actor_user_id = ?1, state = 'pending', outcome = '',
+			message = '', version = version + 1, attempts = 0, next_attempt_at = now(), updated_at = now()
+		WHERE project_id = ?0 AND want = 'deleted' AND (state = 'pending' OR outcome = 'scheduled')`, projectID, actorUserID).Exec(ctx)
+	if err != nil {
+		return fmt.Errorf("record the project's app restores: %w", err)
+	}
+	return nil
+}
+
+// WantAppsPurgedNow records that the project's immediate purge wants each of
+// r.Apps purged now: a row its delete made keeps that delete's key (the
+// deletion to advance), a new one takes r's.
+func WantAppsPurgedNow(ctx context.Context, db orm.Context, r AppDeletionRequest) error {
+	if len(r.Apps) == 0 {
+		return nil
+	}
+	_, err := db.Bun().NewRaw(`
+		INSERT INTO project_app_deletions (project_id, app, org_id, request_key, actor_user_id, project_name, want)
+		SELECT ?0, unnest(?1::text[]), ?2, ?3, ?4, ?5, 'purge_now'
+		ON CONFLICT (project_id, app) DO UPDATE SET
+			actor_user_id = EXCLUDED.actor_user_id, want = 'purge_now', state = 'pending', outcome = '', message = '',
+			request_key = CASE WHEN project_app_deletions.want = 'deleted' THEN project_app_deletions.request_key ELSE EXCLUDED.request_key END,
+			version = project_app_deletions.version + 1, attempts = 0, next_attempt_at = now(), updated_at = now()
+		WHERE project_app_deletions.want <> 'purge_now'`,
+		r.ProjectID, pgdialect.Array(r.Apps), r.OrgID, r.RequestKey, r.ActorUserID, r.ProjectName).Exec(ctx)
+	if err != nil {
+		return fmt.Errorf("record the project's app purges: %w", err)
+	}
+	return nil
+}
+
+// ClaimAppDeletions claims up to limit pending rows whose attempt is due at
+// now, for lease: each is due again then, so a claim a crashed attempt left
+// is taken again. With projectID set it claims that project's pending rows
+// whatever their due time: the request that just recorded them tries them
+// at once (the calls are idempotent, so one the worker is making meanwhile
+// is harmless). Each claimed row counts an attempt.
+func ClaimAppDeletions(ctx context.Context, db orm.Context, projectID string, now time.Time, lease time.Duration, limit int) ([]AppDeletionRow, error) {
+	var rows []AppDeletionRow
+	err := db.RunTx(ctx, orm.ReadCommitted, func(ctx context.Context) error {
+		return db.Bun().NewRaw(`
+			UPDATE project_app_deletions d SET attempts = d.attempts + 1, next_attempt_at = ?1, updated_at = now()
+			FROM (SELECT project_id, app FROM project_app_deletions
+			       WHERE state = 'pending' AND (CASE WHEN ?2 = '' THEN next_attempt_at <= ?0 ELSE project_id = ?2 END)
+			       ORDER BY next_attempt_at LIMIT ?3 FOR UPDATE SKIP LOCKED) due
+			WHERE d.project_id = due.project_id AND d.app = due.app
+			RETURNING `+qualified("d", appDeletionColumns), now, now.Add(lease), projectID, orm.Arg(limit)).Scan(ctx, &rows)
+	})
+	if err != nil {
+		return nil, fmt.Errorf("claim the due app deletions: %w", err)
+	}
+	return rows, nil
+}
+
+// AppDeletionAnswer is what an attempt learned: the row's next state.
+type AppDeletionAnswer struct {
+	State, Outcome, Message string
+	PurgeAfter              *time.Time
+	// NextAttemptAt is when a row left pending is tried again.
+	NextAttemptAt time.Time
+}
+
+// AnswerAppDeletion writes an attempt's answer to the row it was made for: a
+// row whose want changed since (version) is left for its own attempt.
+func AnswerAppDeletion(ctx context.Context, db orm.Context, projectID, app string, version int, a AppDeletionAnswer) error {
+	_, err := db.Bun().NewRaw(`
+		UPDATE project_app_deletions SET state = ?3, outcome = ?4, message = ?5,
+			purge_after = COALESCE(?6, purge_after), next_attempt_at = ?7, updated_at = now()
+		WHERE project_id = ?0 AND app = ?1 AND version = ?2`,
+		projectID, app, version, a.State, a.Outcome, a.Message, a.PurgeAfter, a.NextAttemptAt).Exec(ctx)
+	if err != nil {
+		return fmt.Errorf("record the app deletion's answer: %w", err)
+	}
+	return nil
+}
+
+// ListAppDeletions is the project's rows, by app.
+func ListAppDeletions(ctx context.Context, db orm.Context, projectID string) ([]AppDeletionRow, error) {
+	var rows []AppDeletionRow
+	if err := db.Bun().NewRaw(`SELECT `+appDeletionColumns+` FROM project_app_deletions WHERE project_id = ?0 ORDER BY app`,
+		projectID).Scan(ctx, &rows); err != nil {
+		return nil, fmt.Errorf("list the project's app deletions: %w", err)
+	}
+	return rows, nil
+}
+
+// PruneSettledAppDeletions deletes up to limit rows control-plane answered
+// (done or refused) before cutoff, answering how many.
+func PruneSettledAppDeletions(ctx context.Context, db orm.Context, cutoff time.Time, limit int) (int64, error) {
+	res, err := db.Bun().NewRaw(`
+		DELETE FROM project_app_deletions WHERE (project_id, app) IN (
+			SELECT project_id, app FROM project_app_deletions
+			 WHERE state <> 'pending' AND updated_at < ?0 LIMIT ?1)`, cutoff, orm.Arg(limit)).Exec(ctx)
+	if err != nil {
+		return 0, fmt.Errorf("prune settled app deletions: %w", err)
+	}
+	return res.RowsAffected()
+}
+
+// AppsHeldByOtherLiveProjects is which of names another project of orgID,
+// not scheduled for deletion and not exceptProjectID, still holds: a
+// forge.yaml of that name in any of its repos, or its root forge.yaml's name
+// (forge_project_name). Any owner's project counts: an app is the org's.
+func AppsHeldByOtherLiveProjects(ctx context.Context, db orm.Context, orgID, exceptProjectID string, names []string) ([]string, error) {
+	if len(names) == 0 || orgID == "" {
+		return nil, nil
+	}
+	var held []string
+	err := db.Bun().NewRaw(`
+		SELECT DISTINCT n FROM (
+			SELECT a.forge_name AS n FROM repo_forge_apps a
+			  JOIN repos r ON r.id = a.repo_id
+			  JOIN projects p ON p.id = r.project_id
+			 WHERE p.org_id = ?0 AND p.id <> ?1 AND p.delete_after IS NULL AND a.forge_name = ANY(?2)
+			UNION
+			SELECT btrim(p.forge_project_name) FROM projects p
+			 WHERE p.org_id = ?0 AND p.id <> ?1 AND p.delete_after IS NULL AND btrim(p.forge_project_name) = ANY(?2)
+		) x ORDER BY n`, orgID, exceptProjectID, pgdialect.Array(names)).Scan(ctx, &held)
+	if err != nil {
+		return nil, fmt.Errorf("read the apps other projects hold: %w", err)
+	}
+	return held, nil
+}
+
+// qualified prefixes each of a comma-separated column list with alias.
+func qualified(alias, columns string) string {
+	cols := strings.Split(columns, ",")
+	for i, c := range cols {
+		cols[i] = alias + "." + strings.TrimSpace(c)
+	}
+	return strings.Join(cols, ", ")
+}
