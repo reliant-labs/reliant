@@ -13,6 +13,86 @@ Regenerate with: task generate:docs:changelog
 
 Track what's new in each Reliant release.
 
+<Update label="v1.55.0" description="December 11, 2026">
+### 25 new features, 18 fixes and 21 other changes
+
+Every pull request merged since v1.54.1, grouped by its conventional-commit type.
+
+#### Added
+
+- **web: restore a hosted database to a point in time** [#4324](https://github.com/reliant-labs/reliant/pull/4324)
+- **web: ML queues show real usage and pod start, and findings show their env** [#4331](https://github.com/reliant-labs/reliant/pull/4331)
+- **web: show a sleeping database and its wake** [#4332](https://github.com/reliant-labs/reliant/pull/4332)
+- **web: show each inference service's release-health verdict and inference checks in the ML tab** [#4322](https://github.com/reliant-labs/reliant/pull/4322)
+- **autopilot: on-call reads the runbook pages bound to an alert** [#4334](https://github.com/reliant-labs/reliant/pull/4334)
+- **connections: hostlist normalizer and matcher** [#4339](https://github.com/reliant-labs/reliant/pull/4339)
+- **gtm: gtm_publications table for social post records** [#4340](https://github.com/reliant-labs/reliant/pull/4340)
+- **autopilot: weekly runbook upkeep** [#4341](https://github.com/reliant-labs/reliant/pull/4341)
+- **web: AI sessions and users, and scores on the GenAI trace lens** [#4343](https://github.com/reliant-labs/reliant/pull/4343)
+- **gitcredentialclient: optional caller assertion on the git user-token fetch** [#4344](https://github.com/reliant-labs/reliant/pull/4344)
+- **gtm: seed templates for founder reminders, fundraising, video shotlists and a weekly growth review** [#4342](https://github.com/reliant-labs/reliant/pull/4342)
+- **autopilot: runbook ingest — resolved issues update their runbooks** [#4338](https://github.com/reliant-labs/reliant/pull/4338)
+- **connections: schema and API for host-pinned keys, grants and use audit (inert)** [#4350](https://github.com/reliant-labs/reliant/pull/4350)
+- **gtm: publish approved posts through each network's compose page and record the URL** [#4345](https://github.com/reliant-labs/reliant/pull/4345)
+- **workflows: runs record a closure digest of their definition** [#4358](https://github.com/reliant-labs/reliant/pull/4358)
+- **web: Observability › Runbooks, with review, history and the issue panel** [#4333](https://github.com/reliant-labs/reliant/pull/4333)
+- **connections: every use is audited (fail-closed), with host and status** [#4354](https://github.com/reliant-labs/reliant/pull/4354)
+- **gtm: eventfeed parses confs.tech JSON, iCal and RSS into event candidates** [#4372](https://github.com/reliant-labs/reliant/pull/4372)
+- **gtm: gtm_events, people met and event sources tables, and gtm_items.event_id** [#4368](https://github.com/reliant-labs/reliant/pull/4368)
+- **gtm: teardown outreach template that drafts a finding-first email per prospect** [#4369](https://github.com/reliant-labs/reliant/pull/4369)
+- **gtm: active-user and retention reads for product analytics** [#4371](https://github.com/reliant-labs/reliant/pull/4371)
+- **gtm: agents can set the org's first-party sources** [#4370](https://github.com/reliant-labs/reliant/pull/4370)
+- **gtm: product analytics mints a short-lived token per caller instead of a standing token** [#4391](https://github.com/reliant-labs/reliant/pull/4391)
+- **gtm: monthly investor update template that drafts one email per investor for approval** [#4367](https://github.com/reliant-labs/reliant/pull/4367)
+- **secretmask: stream-mask secret values and their encodings** [#4394](https://github.com/reliant-labs/reliant/pull/4394)
+
+#### Changed
+
+- **feat(web): restore a hosted database to a point in time (#4324)** [#4325](https://github.com/reliant-labs/reliant/pull/4325)
+- **feat(web): restore a hosted database to a point in time (#4324)** [#4326](https://github.com/reliant-labs/reliant/pull/4326)
+- **pin: forge@1a6754175c6a (newest full-green forge main)** [#4328](https://github.com/reliant-labs/reliant/pull/4328)
+- **web, docs: take Experiments (Forge Changes) out of beta** [#4329](https://github.com/reliant-labs/reliant/pull/4329)
+- **gtm: move approval-card text helpers into internal/gtm/cardtext** [#4336](https://github.com/reliant-labs/reliant/pull/4336)
+- **chat: write model fallback notices via messagewrite** [#4330](https://github.com/reliant-labs/reliant/pull/4330)
+- **web: wait for the binary fallback, not the file name, in FileViewerTab** [#4351](https://github.com/reliant-labs/reliant/pull/4351)
+- **web: read each ML run once in mlWorlds subject walk; remove flaky e2e tests** [#4356](https://github.com/reliant-labs/reliant/pull/4356)
+- **osutil: remove flaky timeout-launcher case of graceful cancel test** [#4360](https://github.com/reliant-labs/reliant/pull/4360)
+- **pin: forge@33c6efda73c7 (newest full-green forge main)** [#4349](https://github.com/reliant-labs/reliant/pull/4349)
+- **fix racy install-stop/inbox assertions and secret-shadow test harness** [#4362](https://github.com/reliant-labs/reliant/pull/4362)
+- **cliauth,web: account for forge's ml:ledger and obs:content:read scopes (main-red cp#4830)** [#4378](https://github.com/reliant-labs/reliant/pull/4378)
+- **chat: write resume notices through message writer** [#4366](https://github.com/reliant-labs/reliant/pull/4366)
+- **chat: send_message writes through messagewrite** [#4388](https://github.com/reliant-labs/reliant/pull/4388)
+- **show the header wordmark once, after the logo only** [#4377](https://github.com/reliant-labs/reliant/pull/4377)
+- **proposal: agents run a command with a stored secret they never see** [#4389](https://github.com/reliant-labs/reliant/pull/4389)
+- **pin: forge@ec6a1009e4c7 (newest full-green forge main)** [#4365](https://github.com/reliant-labs/reliant/pull/4365)
+- **chat: write branch and move notes through message writer** [#4385](https://github.com/reliant-labs/reliant/pull/4385)
+- **web: the token page offers obs:content:read, so the catalog test no longer lists it as not offered** [#4409](https://github.com/reliant-labs/reliant/pull/4409)
+- **daemonruntime: run the approval-path worktree sweeps with auto-capture off** [#4431](https://github.com/reliant-labs/reliant/pull/4431)
+- **downloads-cdn: plan/apply the downloads.reliantlabs.io edge config from Actions; fail daily on drift** [#4408](https://github.com/reliant-labs/reliant/pull/4408)
+
+#### Fixed
+
+- **token: expect forge's runbooks:read and runbooks:write among exchangeable scopes** [#4337](https://github.com/reliant-labs/reliant/pull/4337)
+- **mcp: mask env and header secrets in API responses, keep them on write-back** [#4335](https://github.com/reliant-labs/reliant/pull/4335)
+- **test: exclude runbooks:review from daemon scopes; delete two flaky e2e specs** [#4347](https://github.com/reliant-labs/reliant/pull/4347)
+- **gitcredentialclient: drop naked CallerSubject dep; list connection grant stubs in auth audit** [#4359](https://github.com/reliant-labs/reliant/pull/4359)
+- **workflows: refuse declared secrets to a project workflow that shadows an account workflow** [#4346](https://github.com/reliant-labs/reliant/pull/4346)
+- **worktreereclaim: a thread group inside exit_group no longer blocks a reclaim** [#4381](https://github.com/reliant-labs/reliant/pull/4381)
+- **desktop: Check for Updates answers at once, in the app's update dialog** [#4387](https://github.com/reliant-labs/reliant/pull/4387)
+- **web: keep the Connect Google button's icon inside it, and name the Google connection once** [#4379](https://github.com/reliant-labs/reliant/pull/4379)
+- **web: Build an app with no project yet starts building instead of landing on an identical empty page** [#4382](https://github.com/reliant-labs/reliant/pull/4382)
+- **web: onboarding machine step leads with one path and times the wait from approval** [#4383](https://github.com/reliant-labs/reliant/pull/4383)
+- **call a machine outdated only once its desktop app can install the latest release** [#4386](https://github.com/reliant-labs/reliant/pull/4386)
+- **daemon: per-tree Go cache overlays are off unless go_tree_cache=on** [#4380](https://github.com/reliant-labs/reliant/pull/4380)
+- **auth: stop allowing the deleted Firebase origin reliant-prod.web.app in the OAuth helper** [#4390](https://github.com/reliant-labs/reliant/pull/4390)
+- **release-gate: name the Go packages and tests that failed test-go in the record** [#4395](https://github.com/reliant-labs/reliant/pull/4395)
+- **release-gate: count go test's 'ran too long' kill as a timeout; make two wall-clock tests survive a loaded host** [#4401](https://github.com/reliant-labs/reliant/pull/4401)
+- **web: main red at 510f39f — the shop pack no longer reaches the app's router; delete a flaky claim e2e test** [#4415](https://github.com/reliant-labs/reliant/pull/4415)
+- **worktreereclaim: capture and reclaim every dirty worktree; none waits on an approval** [#4396](https://github.com/reliant-labs/reliant/pull/4396)
+- **deps: Go toolchain go1.27.5 for GO-2026-7037..7052 (stdlib net/http, encoding/json, mime)** [#4414](https://github.com/reliant-labs/reliant/pull/4414)
+
+</Update>
+
 <Update label="v1.53.0" description="December 3, 2026">
 ### 4 new features, 6 fixes and 7 other changes
 
