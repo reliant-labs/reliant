@@ -77,6 +77,7 @@ var (
 		store.GtmClaimFieldStatus, store.GtmClaimFieldSourceURL, store.GtmClaimFieldSourceKind,
 		store.GtmClaimFieldVerifiedAt, store.GtmClaimFieldVerifiedBy, store.GtmClaimFieldExpiresOrRecheckAt,
 		store.GtmClaimFieldNotes, store.GtmClaimFieldExcerpt, store.GtmClaimFieldRevision,
+		store.GtmClaimFieldVerifiedByKind, store.GtmClaimFieldVerificationMethod, store.GtmClaimFieldVerificationRevision,
 	}
 )
 
@@ -341,6 +342,7 @@ func (p pgStore) CreateClaim(ctx context.Context, row *store.GtmClaim) error {
 func (p pgStore) UpdateClaim(ctx context.Context, row *store.GtmClaim, expected int32) error {
 	v := *row
 	v.Revision = expected + 1
+	v.VerificationRevision = v.Revision
 	n, err := store.UpdateGtmClaimWhere(ctx, p.db, &v, claimUpdateCols, atRevision(row.OrgID, row.ID, expected)...)
 	return updated(n, err, "update gtm claim")
 }

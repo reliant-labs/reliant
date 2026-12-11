@@ -72,15 +72,16 @@ var defaultWorkflowTemplates = []DefaultWorkflowTemplate{
 		NeedsMCP:      false,
 		NeedsMachine:  false,
 		RequiredTools: []string{"ack_gtm_crm_sync", "list_gtm_crm_outbox", "plan_gtm_crm_setup", "resolve_gtm_crm_stage"},
-		Version:       5,
+		Version:       6,
 		DescriptionMD: "Every 15 minutes, sets the org's CRM up once (the deal stages its CRM connector's stage map names, and the deals' owner, the workflow's owner_email input) " +
 			"and pushes the org's new contacts and accounts, sent emails, replies and deal stage moves to the CRM's REST API, each as the request the enabled HTTP CRM connector (GTM settings) renders. " +
-			"It runs with no model and no machine (no_machine). The CRM's API key is the hosted secret ATTIO_SECRET (environment control-plane/prod), sent only in the header of the requests this workflow's definition addresses; no step or model sees it. " +
+			"It runs with no model and no machine (no_machine). It sends every request through a saved Attio connection: connect Attio in Settings, Integrations, with an Attio API key; no step or model sees the key, and it is only ever sent to Attio's API. " +
 			"The key needs the scopes record_permission:read-write, object_configuration:read-write, note:read-write and user_management:read. " +
-			"Only once your organization has approved secret access for this workflow may an org owner or admin run reliant forge env secret allow --env prod --workflow gtm-crm-sync --project <Reliant project id> ATTIO_SECRET — an agent never runs it. " +
+			"The enabling person's default Attio connection is used unless attio_connection names another. If the connection is missing or revoked, a run stops before touching the outbox and says so. " +
 			"Set owner_email when enabling it. The outbox is the org's, so link it to one campaign only. " +
 			"Before turning it on for good, enable it for one run with a single test contact, then check the person, the note and the deal in the CRM, and that the contact's rows show DONE in GTM. " +
-			"To stop it, turn the workflow and the CRM connector off, and revoke its secret: reliant forge env secret deny --env prod --workflow gtm-crm-sync --project <Reliant project id> ATTIO_SECRET." + enableInProject,
+			"To stop it, turn the workflow and the CRM connector off, and disconnect Attio if nothing else uses it. " +
+			"A CRM sync made from an earlier version of this template, with the hosted secret ATTIO_SECRET, keeps working unchanged." + enableInProject,
 		Definition: crmSyncYAML,
 	},
 	{
@@ -601,20 +602,16 @@ nodes:
 
 const crmSyncYAML = `name: gtm-crm-sync
 title: GTM CRM sync
-description: Sets the org's CRM up for GTM (its deal stages and the deals' owner) and pushes GTM's contacts, accounts, emails, replies and deal stages to it over its REST API, as the org's HTTP CRM connector renders each request. No model and no machine. The API key is the workflow secret ATTIO_SECRET, which no step or model sees; every request goes to the origin written below.
+description: Sets the org's CRM up for GTM (its deal stages and the deals' owner) and pushes GTM's contacts, accounts, emails, replies and deal stages to it over its REST API, as the org's HTTP CRM connector renders each request. No model and no machine. Every request goes through a saved Attio connection (attio/request@1), whose key no step or model sees and which only ever sends to Attio's API.
 inputs:
 ` + campaignInput + `  owner_email:
     type: string
     default: ""
     description: The CRM member who owns the deals GTM creates, by the email address they sign in to the CRM with. Setup refuses while it is empty.
-# The CRM's API key: a write-only secret of the hosted environment below,
-# sent only in the Authorization header of this workflow's requests.
-# Only once your organization has approved secret access for this workflow
-# may an org owner or admin allow it (by name), once — an agent never runs it:
-#   reliant forge env secret allow --env prod --workflow gtm-crm-sync --project <Reliant project id> ATTIO_SECRET
-secrets:
-  ATTIO_SECRET:
-    environment: control-plane/prod
+  attio_connection:
+    type: string
+    default: ""
+    description: Id of the saved Attio connection to sync through (Settings, Integrations). Empty uses the enabling person's default Attio connection.
 triggers:
   - name: every-15-minutes
     schedule:
@@ -622,14 +619,27 @@ triggers:
       timezone: UTC
       overlap: skip
     prompt: Sync GTM's outbox to the CRM.
-# Every request's origin is the literal below; GTM supplies only a path
-# relative to it (checked, values escaped: it can name no host). Redirects
-# are not followed. Review a change to these URLs like code: the key goes
-# wherever they point. Every response is read as JSON: a 2xx that is not
-# JSON fails its step, so the row is acknowledged FAILED (an attempt), never
-# DONE with no answer.
-entry: [setup_check]
+# Every request goes to Attio's API, https://api.attio.com/v2, which the
+# attio integration fixes; GTM supplies only a path relative to it (checked
+# by GTM when it renders it and again by the action: it can name no host).
+# A redirect is followed only on Attio's own host. Every response is read as
+# JSON: a 2xx that is not JSON fails its step, so the row is acknowledged
+# FAILED (an attempt), never DONE with no answer.
+entry: [attio_check]
 nodes:
+  # 0. The connection: free, needs no scope. With none, or a revoked key,
+  # the run stops here and no outbox row is touched.
+  - id: attio_check
+    type: action
+    uses: attio/self.get@1
+    connection: "{{ inputs.attio_connection }}"
+  - id: connection_failed
+    type: save_message
+    outcome: failure
+    args:
+      role: assistant
+      display_style: warning
+      content: "Nothing was synced: {{ nodes.attio_check.is_error ? 'the Attio connection could not be used (' + untrustedText(string(nodes.attio_check.content), 300) + '). Connect Attio in Settings, Integrations, with an API key, or set attio_connection to a saved Attio connection' : 'the Attio connection is no longer active (its API key was revoked). Reconnect Attio in Settings, Integrations' }}."
   # 1. Setup, once (and again when the stage map or owner_email changes):
   # GTM says whether it is needed and which reads to make.
   - id: setup_check
@@ -639,26 +649,18 @@ nodes:
       owner_email: "{{ inputs.owner_email }}"
   - id: read_statuses
     type: action
-    uses: http/request@1
+    uses: attio/request@1
+    connection: "{{ inputs.attio_connection }}"
     with:
-      url: "https://api.attio.com/v2{{ nodes.setup_check.data.statuses_path }}"
       method: GET
-      timeout: 30
-      follow_redirects: false
-      response_format: json
-      headers:
-        Authorization: "Bearer {{ secrets.ATTIO_SECRET }}"
+      path: "{{ nodes.setup_check.data.statuses_path }}"
   - id: read_members
     type: action
-    uses: http/request@1
+    uses: attio/request@1
+    connection: "{{ inputs.attio_connection }}"
     with:
-      url: "https://api.attio.com/v2{{ nodes.setup_check.data.members_path }}"
       method: GET
-      timeout: 30
-      follow_redirects: false
-      response_format: json
-      headers:
-        Authorization: "Bearer {{ secrets.ATTIO_SECRET }}"
+      path: "{{ nodes.setup_check.data.members_path }}"
   # GTM compares: the stages to create (never an archived one again) and
   # the owner (owner_email among the active members).
   - id: setup_plan
@@ -679,27 +681,19 @@ nodes:
       nodes:
         - id: create_stage
           type: action
-          uses: http/request@1
+          uses: attio/request@1
+          connection: "{{ inputs.attio_connection }}"
           with:
-            url: "https://api.attio.com/v2{{ iter.item.path }}"
             method: "{{ iter.item.method }}"
+            path: "{{ iter.item.path }}"
             body: "{{ iter.item.body }}"
-            timeout: 30
-            follow_redirects: false
-            response_format: json
-            headers:
-              Authorization: "Bearer {{ secrets.ATTIO_SECRET }}"
   - id: reread_statuses
     type: action
-    uses: http/request@1
+    uses: attio/request@1
+    connection: "{{ inputs.attio_connection }}"
     with:
-      url: "https://api.attio.com/v2{{ nodes.setup_check.data.statuses_path }}"
       method: GET
-      timeout: 30
-      follow_redirects: false
-      response_format: json
-      headers:
-        Authorization: "Bearer {{ secrets.ATTIO_SECRET }}"
+      path: "{{ nodes.setup_check.data.statuses_path }}"
   # With nothing left to create, GTM records the stages and the owner.
   - id: setup_record
     type: invoke_tool
@@ -740,16 +734,12 @@ nodes:
             route: "{{ iter.item.route }}"
         - id: call
           type: action
-          uses: http/request@1
+          uses: attio/request@1
+          connection: "{{ inputs.attio_connection }}"
           with:
-            url: "https://api.attio.com/v2{{ iter.item.call.path }}"
             method: "{{ iter.item.call.method }}"
+            path: "{{ iter.item.call.path }}"
             body: "{{ iter.item.call.body }}"
-            timeout: 30
-            follow_redirects: false
-            response_format: json
-            headers:
-              Authorization: "Bearer {{ secrets.ATTIO_SECRET }}"
         - id: ack_call
           type: invoke_tool
           tool: ack_gtm_crm_sync
@@ -760,16 +750,12 @@ nodes:
             response: "{{ nodes.call.is_error ? null : nodes.call.data.json }}"
         - id: read
           type: action
-          uses: http/request@1
+          uses: attio/request@1
+          connection: "{{ inputs.attio_connection }}"
           with:
-            url: "https://api.attio.com/v2{{ iter.item.read_call.path }}"
             method: "{{ iter.item.read_call.method }}"
+            path: "{{ iter.item.read_call.path }}"
             body: "{{ iter.item.read_call.body }}"
-            timeout: 30
-            follow_redirects: false
-            response_format: json
-            headers:
-              Authorization: "Bearer {{ secrets.ATTIO_SECRET }}"
         # GTM decides: update the open deal, create one, or leave a stage a
         # person set alone (the row is then settled).
         - id: resolve
@@ -781,16 +767,12 @@ nodes:
             response: "{{ nodes.read.is_error ? null : nodes.read.data.json }}"
         - id: write
           type: action
-          uses: http/request@1
+          uses: attio/request@1
+          connection: "{{ inputs.attio_connection }}"
           with:
-            url: "https://api.attio.com/v2{{ nodes.resolve.data.call.path }}"
             method: "{{ nodes.resolve.data.call.method }}"
+            path: "{{ nodes.resolve.data.call.path }}"
             body: "{{ nodes.resolve.data.call.body }}"
-            timeout: 30
-            follow_redirects: false
-            response_format: json
-            headers:
-              Authorization: "Bearer {{ secrets.ATTIO_SECRET }}"
         - id: ack_write
           type: invoke_tool
           tool: ack_gtm_crm_sync
@@ -832,6 +814,11 @@ nodes:
         - from: write
           default: ack_write
 edges:
+  - from: attio_check
+    cases:
+      - to: connection_failed
+        condition: nodes.attio_check.is_error || nodes.attio_check.data.?active.orValue(false) != true
+    default: setup_check
   - from: setup_check
     cases:
       - to: setup_failed

@@ -657,8 +657,6 @@ tools daemon, authenticating, and working with workflows.
 | [`reliant project restore`](#reliant-project-restore) | Restore a deleted project, within 7 days of deleting it |
 | [`reliant providers`](#reliant-providers) | Show the AI accounts your chats run on, and who pays for each |
 | [`reliant providers list`](#reliant-providers-list) | List your AI accounts and who pays for each |
-| [`reliant secret`](#reliant-secret) | Find the stored secrets you can use, by name |
-| [`reliant secret list`](#reliant-secret-list) | List the hosted secrets you can use, by name, never by value |
 | [`reliant server`](#reliant-server) | Run cloud server components |
 | [`reliant server api`](#reliant-server-api) | Run the stateless HTTP + gRPC API server |
 | [`reliant server gateway`](#reliant-server-gateway) | Run the daemon connection gateway |
@@ -28746,69 +28744,6 @@ reliant providers list [flags]
 |------|------|---------|-------------|
 | `--json` | `bool` | - | Print JSON |
 | `--org` | `string` | - | An organization's id: also show your choices for it and its own API keys |
-
----
-
-## reliant secret
-
-Find the stored secrets you can use, by name
-
-Find the hosted secrets you can use, across every org you belong to.
-
-Secrets are listed by NAME, never by value: no reliant command prints a
-secret's value. Each is named <project>/<env>/<NAME>, the form a command run
-with a secret will take. To set or rotate one, use 'reliant forge env secret'
-or the Secrets page.
-
-```
-reliant secret
-```
-
-**Subcommands:**
-
-| Command | Description |
-|---------|-------------|
-| [`list`](#reliant-secret-list) | List the hosted secrets you can use, by name, never by value |
-
-**Flags:**
-
-| Flag | Type | Default | Description |
-|------|------|---------|-------------|
-| `--gateway` | `string` | `https://gateway.reliantapi.com` | Daemon gateway URL (a non-default server derives its own gateway unless this is set) [env: RELIANT_GATEWAY_URL] |
-| `--server` | `string` | `https://api.reliantapi.com` | Reliant API server URL [env: RELIANT_SERVER_URL] |
-
----
-
-### reliant secret list
-
-List the hosted secrets you can use, by name, never by value
-
-List the hosted secrets you can use, across every org you belong to,
-named <project>/<env>/<NAME>.
-
-Each row shows the org, the store (hosted, or self-run for a platform
-project's own store), whether the environment is protected, and whether the
-secret is orphaned: kept in the store for an environment that was deleted,
-named <org>/(orphaned env <id>)/<NAME>. --metadata adds the current version
-and when it was last updated (one read per secret, so slower).
-
-An environment that could not be listed is reported on stderr and the rest
-are still printed. The command fails only when nothing could be listed.
-
-```
-reliant secret list [flags]
-```
-
-**Flags:**
-
-| Flag | Type | Default | Description |
-|------|------|---------|-------------|
-| `--env` | `string` | - | only this environment: a name, <project>/<env>, or an environment id |
-| `--json` | `bool` | - | print the listing as JSON |
-| `--metadata` | `bool` | - | also show each secret's current version and last update |
-| `--name` | `string` | - | only secrets whose name contains this (case-insensitive) |
-| `--org` | `string` | - | only this org (an org id); default every org you belong to |
-| `--project` | `string` | - | only this forge project (its forge.yaml name) |
 
 ---
 

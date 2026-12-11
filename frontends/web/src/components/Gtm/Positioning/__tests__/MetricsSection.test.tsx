@@ -43,7 +43,10 @@ describe("MetricsSection", () => {
   });
 
   it("lists the values, an agent's badged with its chat, and verifies one on its revision", async () => {
-    const upsert = vi.fn((req: UpsertMetricSnapshotRequest) => ({ snapshot: { ...agents, status: req.status } }));
+    const upsert = vi.fn((input: unknown) => {
+      const req = input as UpsertMetricSnapshotRequest;
+      return { snapshot: { ...agents, status: req.status } };
+    });
     renderGtm(<MetricsSection />, { "GtmService.ListMetricSnapshots": { response: { snapshots: [agents, persons] } }, "GtmService.UpsertMetricSnapshot": upsert }, { path: "/gtm/positioning" });
     expect(await screen.findByText("1,240 users")).toBeInTheDocument();
     expect(screen.getByText("4,200.5 USD")).toBeInTheDocument();
@@ -60,7 +63,7 @@ describe("MetricsSection", () => {
   });
 
   it("records a value as the person", async () => {
-    const upsert = vi.fn(() => ({ snapshot: persons, created: true }));
+    const upsert = vi.fn((_input: unknown) => ({ snapshot: persons, created: true }));
     renderGtm(<MetricsSection />, { "GtmService.ListMetricSnapshots": { response: { snapshots: [] } }, "GtmService.UpsertMetricSnapshot": upsert }, { path: "/gtm/positioning" });
     expect(await screen.findByText(/No metrics recorded/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Record a value" }));
