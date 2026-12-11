@@ -74495,6 +74495,58 @@
               "name": "environment",
               "kind": "message",
               "type_name": "reliant.v1.CelString"
+            },
+            {
+              "name": "mint",
+              "kind": "message",
+              "type_name": "reliant.v1.SecretDeclarationMint"
+            },
+            {
+              "name": "request",
+              "kind": "message",
+              "type_name": "reliant.v1.SecretDeclarationRequest"
+            }
+          ],
+          "reliant.v1.SecretDeclarationAccessToken": [
+            {
+              "name": "scopes",
+              "kind": "string",
+              "repeated": true
+            },
+            {
+              "name": "ttl_days",
+              "kind": "uint32"
+            }
+          ],
+          "reliant.v1.SecretDeclarationMint": [
+            {
+              "name": "access_token",
+              "kind": "message",
+              "type_name": "reliant.v1.SecretDeclarationAccessToken"
+            },
+            {
+              "name": "hosts",
+              "kind": "string",
+              "repeated": true
+            },
+            {
+              "name": "reason",
+              "kind": "string"
+            }
+          ],
+          "reliant.v1.SecretDeclarationRequest": [
+            {
+              "name": "kind",
+              "kind": "string"
+            },
+            {
+              "name": "hosts",
+              "kind": "string",
+              "repeated": true
+            },
+            {
+              "name": "reason",
+              "kind": "string"
             }
           ],
           "reliant.v1.SetWorkflowStatusRequest": [
@@ -75536,6 +75588,9 @@
           "reliant.v1.SaveWorkflowResponse": "reliant/v1/workflow.proto",
           "reliant.v1.ScheduleSource": "reliant/v1/trigger.proto",
           "reliant.v1.SecretDeclaration": "reliant/v1/workflow_v2.proto",
+          "reliant.v1.SecretDeclarationAccessToken": "reliant/v1/workflow_v2.proto",
+          "reliant.v1.SecretDeclarationMint": "reliant/v1/workflow_v2.proto",
+          "reliant.v1.SecretDeclarationRequest": "reliant/v1/workflow_v2.proto",
           "reliant.v1.SetWorkflowStatusRequest": "reliant/v1/workflow.proto",
           "reliant.v1.SetWorkflowStatusResponse": "reliant/v1/workflow.proto",
           "reliant.v1.SetWorkflowVisibilityRequest": "reliant/v1/workflow.proto",

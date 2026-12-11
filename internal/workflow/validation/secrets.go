@@ -1,6 +1,7 @@
 package validation
 
 import (
+	"errors"
 	"fmt"
 	"net/http"
 	"sort"
@@ -11,6 +12,7 @@ import (
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/integrations/catalog"
 	"github.com/reliant-labs/reliant/internal/integrations/httpaction"
+	"github.com/reliant-labs/reliant/internal/secretasks"
 	"github.com/reliant-labs/reliant/internal/stepsecrets"
 	wfcel "github.com/reliant-labs/reliant/internal/workflow/cel"
 	"github.com/reliant-labs/reliant/internal/workflow/model"
@@ -60,6 +62,14 @@ func validateSecrets(wf *reliantv1.Workflow, result *Result) {
 			result.AddError(CategoryStructure, path, "environment", `required: "<forge project>/<env name>" or an environment id`)
 		case model.CelStringIsExpr(env):
 			validateSecretEnvironmentScope(model.CelStringRaw(env), path, result)
+		}
+		if _, err := secretasks.Of(name, declared[name]); err != nil {
+			var refused *secretasks.Error
+			if errors.As(err, &refused) {
+				result.AddError(CategoryStructure, path, refused.Field, refused.Reason)
+			} else {
+				result.AddError(CategoryStructure, path, "", err.Error())
+			}
 		}
 	}
 

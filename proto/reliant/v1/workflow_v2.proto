@@ -2850,6 +2850,47 @@ message SecretDeclaration {
   // Environment is "<forge project>/<env name>" or an environment id, in the
   // run owner's organization. It may be an expression over inputs.
   CelString environment = 1;
+  // Mint, when set, asks the control plane to mint a control-plane access
+  // token into this secret and keep it rotated, once an owner or admin of
+  // the organization approves. At most one of mint and request is set, and
+  // either needs a literal environment.
+  SecretDeclarationMint mint = 2;
+  // Request, when set, asks an owner or admin of the organization to let
+  // this workflow use the secret (and, for kind "provide", to type its
+  // value when they approve).
+  SecretDeclarationRequest request = 3;
+}
+
+// SecretDeclarationMint is a secret the control plane mints and rotates.
+message SecretDeclarationMint {
+  // AccessToken is the control-plane access token to mint.
+  SecretDeclarationAccessToken access_token = 1;
+  // Hosts are the hosts the token may be sent to, 1 to 20.
+  repeated string hosts = 2;
+  // Reason is shown to the approver. At most 1000 characters.
+  string reason = 3;
+}
+
+// SecretDeclarationAccessToken is a minted control-plane access token.
+message SecretDeclarationAccessToken {
+  // Scopes are the token's scopes, 1 to 64. A scope that acts as a person
+  // cannot be minted.
+  repeated string scopes = 1;
+  // TtlDays is how many days each token lives, 1 to 90; 0 is 30. The control
+  // plane replaces it at two thirds of that. YAML writes it `ttl: 30d`.
+  uint32 ttl_days = 2;
+}
+
+// SecretDeclarationRequest asks for access to a secret.
+message SecretDeclarationRequest {
+  // Kind is "grant" (the default: let the workflow use the secret as it is)
+  // or "provide" (the approver types the secret's value when approving, or
+  // grants the current one).
+  string kind = 1;
+  // Hosts are the hosts the secret may be sent to, 1 to 20.
+  repeated string hosts = 2;
+  // Reason is shown to the approver. At most 1000 characters.
+  string reason = 3;
 }
 
 // NodeSecretRef binds one declared secret to the environment it lives in.
