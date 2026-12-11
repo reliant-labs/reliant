@@ -128,6 +128,8 @@ connection:
 #
 # Refresh the snapshot with `task integrations:mcp-snapshot ID=gmail` (tools/list
 # is served anonymously); a refresh is a reviewed PR.
+# Production OAuth setup, authenticated post-deploy smoke check and REST-default
+# rollback: dev-docs/gmail-mcp-cutover.md.
 mcp:
   url: https://gmailmcp.googleapis.com/mcp/v1
   elicitation: form

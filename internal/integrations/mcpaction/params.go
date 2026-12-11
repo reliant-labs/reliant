@@ -137,7 +137,7 @@ func (r *resolver) resolve(ctx context.Context, obj map[string]any, prop string,
 		return &paramRefusal{fmt.Sprintf("%s: %s must be an attachment id (a non-empty string), so nothing was sent.",
 			provider, joinLoc(loc, param))}
 	}
-	if v, ok := obj[prop]; ok && !isEmpty(v) {
+	if v, ok := obj[prop]; param != prop && ok && !isEmpty(v) {
 		return &paramRefusal{fmt.Sprintf("%s: %s sets both %s and %s; pass %s, not both, so nothing was sent.",
 			provider, orTop(loc), prop, param, param)}
 	}
@@ -175,7 +175,9 @@ func (r *resolver) resolve(ctx context.Context, obj map[string]any, prop string,
 	obj[prop] = encode(manifest.McpAttachmentEncoding(src), f.Content)
 	fillEmpty(obj, src.GetFilename(), f.Filename)
 	fillEmpty(obj, src.GetMimeType(), f.MimeType)
-	delete(obj, param)
+	if param != prop {
+		delete(obj, param)
+	}
 	return nil
 }
 

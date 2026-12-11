@@ -132,6 +132,25 @@ func TestTopLevelAttachmentParam(t *testing.T) {
 	assert.Equal(t, map[string]any{"document_id": "d1", "content": b64(note.Content), "name": "note.txt"}, calls[0].Arguments)
 }
 
+func TestAttachmentParamMatchesVendorProperty(t *testing.T) {
+	srv := mcptest.NewServer(t, mcptest.Tool{Name: "update_doc"})
+	att := chatFiles()
+	overrides := map[string]*reliantv1.McpParamOverride{"attachments[].content": fromAttachment(&reliantv1.McpAttachmentParam{
+		Param: "content", Filename: "filename", MimeType: "mimeType",
+	})}
+	params := map[string]any{"attachments": []any{map[string]any{"content": "att-note"}}}
+	res, err := executeWithParams(context.Background(), t, srv, overrides, att, params)
+	require.NoError(t, err)
+	assert.False(t, res.IsError, res.Content)
+	calls := srv.Calls()
+	require.Len(t, calls, 1)
+	assert.Equal(t, map[string]any{"attachments": []any{map[string]any{
+		"content": b64(note.Content), "filename": "note.txt", "mimeType": "text/plain",
+	}}}, calls[0].Arguments)
+	assert.Equal(t, []string{"att-note"}, att.opened)
+	assert.Equal(t, map[string]any{"content": "att-note"}, params["attachments"].([]any)[0])
+}
+
 func TestAttachmentParamDefaultsToAttachmentID(t *testing.T) {
 	srv := mcptest.NewServer(t, mcptest.Tool{Name: "update_doc"})
 	overrides := map[string]*reliantv1.McpParamOverride{"content": fromAttachment(&reliantv1.McpAttachmentParam{})}
