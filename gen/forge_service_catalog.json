@@ -25111,7 +25111,7 @@
               "TargetKind": "gtm_claim",
               "Writer": "INTERCEPTOR"
             },
-            "Description": "UpsertClaim adds an UNVERIFIED claim (id empty) or changes one (id set,\nwith expected_revision). A claim's text and category are fixed at\ncreation: they are what a verification vouches for. A create whose text\nnormalizes (text_norm) to a claim the org already holds is AlreadyExists.\n\nWho may do what:\n  - Setting status VERIFIED is a person's act and needs the evidence\n    (source_url and source_kind; a COMPARISON needs a PRIMARY_THIRD_PARTY\n    source); the verifier and time are the caller's and now.\n  - Setting status SOURCED needs concrete first-party evidence: a\n    source_url that is https and, for a repo link, a commit-pinned\n    permalink (a full 40-hex SHA, a file and a line range), a source_kind\n    (CODE, DOCS, PRICING_CATALOG or PRODUCT_PAGE) and an excerpt.\n  - An agent creates and edits UNVERIFIED and SOURCED claims only, and\n    every claim it writes carries a source (source_url, or a citation in\n    notes). It never sets VERIFIED or RETIRED, and never changes a\n    VERIFIED or RETIRED claim in any field: PermissionDenied."
+            "Description": "UpsertClaim adds an UNVERIFIED claim (id empty) or changes one (id set,\nwith expected_revision). A claim's text and category are fixed at\ncreation: they are what a verification vouches for. A create whose text\nnormalizes (text_norm) to a claim the org already holds is AlreadyExists.\n\nWho may do what:\n  - Setting status VERIFIED needs the evidence (source_url and\n    source_kind; a COMPARISON needs a PRIMARY_THIRD_PARTY source); the\n    verifier and time are the caller's and now, and verified_by_kind and\n    verification_method say who and how. A person vouches (PERSON).\n  - Setting status SOURCED needs concrete first-party evidence: a\n    source_url that is https and, for a repo link, a commit-pinned\n    permalink (a full 40-hex SHA, a file and a line range), a source_kind\n    (CODE, DOCS, PRICING_CATALOG or PRODUCT_PAGE) and an excerpt.\n  - An agent (an access token too) creates and edits UNVERIFIED and\n    SOURCED claims, and every claim it writes carries a source\n    (source_url, or a citation in notes). It sets VERIFIED only on\n    evidence the server checks itself: an excerpt the server finds at\n    source_url (QUOTE_FOUND), or in the file a commit-pinned repo\n    permalink names (CODE_PERMALINK), with every number of the claim's\n    text in the excerpt; otherwise FailedPrecondition, saying why. It\n    never sets RETIRED, never changes a claim a person added, and never\n    changes one a person verified or retired: PermissionDenied."
           },
           {
             "Name": "CheckClaims",
@@ -33328,6 +33328,16 @@
             {
               "name": "excerpt",
               "kind": "string"
+            },
+            {
+              "name": "verified_by_kind",
+              "kind": "enum",
+              "type_name": "reliant.v1.GtmActorKind"
+            },
+            {
+              "name": "verification_method",
+              "kind": "enum",
+              "type_name": "reliant.v1.GtmVerificationMethod"
             }
           ],
           "reliant.v1.GtmClaimFinding": [
@@ -33367,6 +33377,11 @@
             {
               "name": "claim_class",
               "kind": "string"
+            },
+            {
+              "name": "claim_verified_by_kind",
+              "kind": "enum",
+              "type_name": "reliant.v1.GtmActorKind"
             }
           ],
           "reliant.v1.GtmContact": [
@@ -39043,6 +39058,12 @@
             "GTM_STYLE_SCOPE_FORMAT",
             "GTM_STYLE_SCOPE_ANGLE"
           ],
+          "reliant.v1.GtmVerificationMethod": [
+            "GTM_VERIFICATION_METHOD_UNSPECIFIED",
+            "GTM_VERIFICATION_METHOD_PERSON",
+            "GTM_VERIFICATION_METHOD_QUOTE_FOUND",
+            "GTM_VERIFICATION_METHOD_CODE_PERMALINK"
+          ],
           "reliant.v1.GtmWorkflowPurpose": [
             "GTM_WORKFLOW_PURPOSE_UNSPECIFIED",
             "GTM_WORKFLOW_PURPOSE_PROSPECT_FINDER",
@@ -39408,6 +39429,12 @@
             3,
             4
           ],
+          "reliant.v1.GtmVerificationMethod": [
+            0,
+            1,
+            2,
+            3
+          ],
           "reliant.v1.GtmWorkflowPurpose": [
             0,
             1,
@@ -39618,6 +39645,10 @@
           "reliant.v1.GtmStyleScope": {
             "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
             "GoName": "GtmStyleScope"
+          },
+          "reliant.v1.GtmVerificationMethod": {
+            "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "GoName": "GtmVerificationMethod"
           },
           "reliant.v1.GtmWorkflowPurpose": {
             "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
