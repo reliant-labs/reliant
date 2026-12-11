@@ -2506,14 +2506,14 @@ message GtmItem {
   string event_id = 40;
   // Whether its links are tagged when it is saved. The tags are in body_md:
   // what a person reviews, approves and sends.
-  GtmUtmTagging utm_tagging = 41;
+  GtmUtmTagging utm_tagging = 42;
   // Read-only, GetItem and a save's result only (0 in every list): its links
   // to the org's first-party domains that carry utm_* parameters.
-  int32 tagged_links = 42;
+  int32 tagged_links = 43;
   // Read-only, GetItem and a save's result only: why its links are not
   // tagged (no first-party domain, a skipped channel …), or why a link was
   // left untagged; empty otherwise.
-  string link_note = 43;
+  string link_note = 44;
 }
 
 // GtmPublicationStatus is where one publication of an item to a channel is.
