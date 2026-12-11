@@ -350,9 +350,15 @@ var generatedToolParams = map[string]ToolParams{
 		Bindable: map[string]struct{}{
 			"campaign_id": {},
 			"channel_id":  {},
+			"contact_id":  {},
+			"event_id":    {},
 			"format":      {},
 			"item_id":     {},
 		},
+		Unbindable: map[string]string{},
+	},
+	"get_gtm_event_finder_config": {
+		Bindable:   map[string]struct{}{},
 		Unbindable: map[string]string{},
 	},
 	"get_gtm_positioning": {
@@ -1464,6 +1470,16 @@ var generatedToolParams = map[string]ToolParams{
 		},
 		Unbindable: map[string]string{},
 	},
+	"link_gtm_event_contact": {
+		Bindable: map[string]struct{}{
+			"contact_id":        {},
+			"event_id":          {},
+			"follow_up_item_id": {},
+			"note_md":           {},
+			"role":              {},
+		},
+		Unbindable: map[string]string{},
+	},
 	"link_gtm_workflow": {
 		Bindable: map[string]struct{}{
 			"campaign_id": {},
@@ -1493,6 +1509,7 @@ var generatedToolParams = map[string]ToolParams{
 			"channel_id":     {},
 			"contact_id":     {},
 			"due_before":     {},
+			"event_id":       {},
 			"follow_up_of":   {},
 			"format":         {},
 			"from":           {},
@@ -1532,6 +1549,19 @@ var generatedToolParams = map[string]ToolParams{
 	"list_gtm_crm_outbox": {
 		Bindable: map[string]struct{}{
 			"limit": {},
+		},
+		Unbindable: map[string]string{},
+	},
+	"list_gtm_events": {
+		Bindable: map[string]struct{}{
+			"campaign_id": {},
+			"cfp_before":  {},
+			"from":        {},
+			"id":          {},
+			"page_size":   {},
+			"page_token":  {},
+			"statuses":    {},
+			"to":          {},
 		},
 		Unbindable: map[string]string{},
 	},
@@ -1611,6 +1641,16 @@ var generatedToolParams = map[string]ToolParams{
 	"list_scenarios": {
 		Bindable: map[string]struct{}{
 			"id": {},
+		},
+		Unbindable: map[string]string{},
+	},
+	"list_secrets": {
+		Bindable: map[string]struct{}{
+			"environment":      {},
+			"include_metadata": {},
+			"name_contains":    {},
+			"org_id":           {},
+			"project":          {},
 		},
 		Unbindable: map[string]string{},
 	},
@@ -1904,6 +1944,39 @@ var generatedToolParams = map[string]ToolParams{
 		},
 		Unbindable: map[string]string{},
 	},
+	"save_gtm_event": {
+		Bindable: map[string]struct{}{
+			"audience_fit":      {},
+			"campaign_id":       {},
+			"cfp_deadline":      {},
+			"cfp_url":           {},
+			"city":              {},
+			"cost_note":         {},
+			"country":           {},
+			"ends_on":           {},
+			"expected_revision": {},
+			"fit_reason":        {},
+			"id":                {},
+			"name":              {},
+			"notes_md":          {},
+			"online":            {},
+			"placement":         {},
+			"placement_reason":  {},
+			"size_note":         {},
+			"skip_reason":       {},
+			"starts_on":         {},
+			"url":               {},
+			"venue":             {},
+		},
+		Unbindable: map[string]string{},
+	},
+	"save_gtm_events": {
+		Bindable: map[string]struct{}{
+			"events":    {},
+			"source_id": {},
+		},
+		Unbindable: map[string]string{},
+	},
 	"save_gtm_fact": {
 		Bindable: map[string]struct{}{
 			"category":          {},
@@ -1937,6 +2010,7 @@ var generatedToolParams = map[string]ToolParams{
 			"contact_id":           {},
 			"email_subject":        {},
 			"email_to":             {},
+			"event_id":             {},
 			"expected_revision":    {},
 			"follow_up_after_days": {},
 			"follow_up_of_item_id": {},
@@ -2471,9 +2545,11 @@ var generatedFeatureGated = map[string]string{
 	"check_gtm_claims":             "gtm",
 	"get_gtm_campaign_brief":       "gtm",
 	"get_gtm_drafting_brief":       "gtm",
+	"get_gtm_event_finder_config":  "gtm",
 	"get_gtm_positioning":          "gtm",
 	"get_gtm_thread":               "gtm",
 	"get_gtm_workflow_template":    "gtm",
+	"link_gtm_event_contact":       "gtm",
 	"link_gtm_workflow":            "gtm",
 	"list_gtm_angles":              "gtm",
 	"list_gtm_calendar":            "gtm",
@@ -2481,6 +2557,7 @@ var generatedFeatureGated = map[string]string{
 	"list_gtm_campaigns":           "gtm",
 	"list_gtm_channels":            "gtm",
 	"list_gtm_crm_outbox":          "gtm",
+	"list_gtm_events":              "gtm",
 	"list_gtm_facts":               "gtm",
 	"list_gtm_prospects":           "gtm",
 	"list_gtm_strategies":          "gtm",
@@ -2492,6 +2569,8 @@ var generatedFeatureGated = map[string]string{
 	"save_gtm_angle":               "gtm",
 	"save_gtm_campaign":            "gtm",
 	"save_gtm_channel":             "gtm",
+	"save_gtm_event":               "gtm",
+	"save_gtm_events":              "gtm",
 	"save_gtm_fact":                "gtm",
 	"save_gtm_first_party_sources": "gtm",
 	"save_gtm_item":                "gtm",
