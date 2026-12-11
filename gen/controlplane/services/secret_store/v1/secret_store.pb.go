@@ -1179,10 +1179,12 @@ func (x *CredentialRequest) GetExpiresAt() *timestamppb.Timestamp {
 }
 
 type RequestCredentialRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	EnvironmentId string                 `protobuf:"bytes,1,opt,name=environment_id,json=environmentId,proto3" json:"environment_id,omitempty"`
-	SecretName    string                 `protobuf:"bytes,2,opt,name=secret_name,json=secretName,proto3" json:"secret_name,omitempty"`
-	Kind          CredentialRequestKind  `protobuf:"varint,3,opt,name=kind,proto3,enum=controlplane.v1.CredentialRequestKind" json:"kind,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// environment_id or environment_ref names the environment: exactly one is
+	// set (both, or neither, is INVALID_ARGUMENT).
+	EnvironmentId string                `protobuf:"bytes,1,opt,name=environment_id,json=environmentId,proto3" json:"environment_id,omitempty"`
+	SecretName    string                `protobuf:"bytes,2,opt,name=secret_name,json=secretName,proto3" json:"secret_name,omitempty"`
+	Kind          CredentialRequestKind `protobuf:"varint,3,opt,name=kind,proto3,enum=controlplane.v1.CredentialRequestKind" json:"kind,omitempty"`
 	// principal must name workflow_source and workflow_ref and 1 to 20
 	// allowed_hosts; definition_digest is optional.
 	Principal *SecretPrincipal `protobuf:"bytes,4,opt,name=principal,proto3" json:"principal,omitempty"`
@@ -1190,7 +1192,13 @@ type RequestCredentialRequest struct {
 	Reason string `protobuf:"bytes,5,opt,name=reason,proto3" json:"reason,omitempty"`
 	// run_id is the filing run's id, when a run files. At most 256 characters.
 	RunId string `protobuf:"bytes,6,opt,name=run_id,json=runId,proto3" json:"run_id,omitempty"`
-	// TEMPORARY (re-vendored from control-plane main once its PR merges).
+	// environment_ref names the environment as a workflow's `secrets:
+	// environment:` does: "<project>/<name>", or an environment id. It resolves
+	// only within the caller's own org: an org token's org, or a person's
+	// member orgs. A ref outside them is the NOT_FOUND an unknown environment
+	// id is; a "<project>/<name>" in more than one of a person's orgs is
+	// INVALID_ARGUMENT (use the environment id). The response's
+	// request.environment_id is the environment it resolved to.
 	EnvironmentRef string `protobuf:"bytes,7,opt,name=environment_ref,json=environmentRef,proto3" json:"environment_ref,omitempty"`
 	unknownFields  protoimpl.UnknownFields
 	sizeCache      protoimpl.SizeCache
