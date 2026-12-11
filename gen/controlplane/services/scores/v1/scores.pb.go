@@ -754,6 +754,499 @@ func (x *ListScoresResponse) GetTruncated() bool {
 	return false
 }
 
+type ListEvaluatorsRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	OrgId         string                 `protobuf:"bytes,1,opt,name=org_id,json=orgId,proto3" json:"org_id,omitempty"`
+	EnvironmentId string                 `protobuf:"bytes,2,opt,name=environment_id,json=environmentId,proto3" json:"environment_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListEvaluatorsRequest) Reset() {
+	*x = ListEvaluatorsRequest{}
+	mi := &file_services_scores_v1_scores_proto_msgTypes[7]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListEvaluatorsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListEvaluatorsRequest) ProtoMessage() {}
+
+func (x *ListEvaluatorsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_services_scores_v1_scores_proto_msgTypes[7]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListEvaluatorsRequest.ProtoReflect.Descriptor instead.
+func (*ListEvaluatorsRequest) Descriptor() ([]byte, []int) {
+	return file_services_scores_v1_scores_proto_rawDescGZIP(), []int{7}
+}
+
+func (x *ListEvaluatorsRequest) GetOrgId() string {
+	if x != nil {
+		return x.OrgId
+	}
+	return ""
+}
+
+func (x *ListEvaluatorsRequest) GetEnvironmentId() string {
+	if x != nil {
+		return x.EnvironmentId
+	}
+	return ""
+}
+
+type ListEvaluatorsResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Evaluators    []*Evaluator           `protobuf:"bytes,1,rep,name=evaluators,proto3" json:"evaluators,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListEvaluatorsResponse) Reset() {
+	*x = ListEvaluatorsResponse{}
+	mi := &file_services_scores_v1_scores_proto_msgTypes[8]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListEvaluatorsResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListEvaluatorsResponse) ProtoMessage() {}
+
+func (x *ListEvaluatorsResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_services_scores_v1_scores_proto_msgTypes[8]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListEvaluatorsResponse.ProtoReflect.Descriptor instead.
+func (*ListEvaluatorsResponse) Descriptor() ([]byte, []int) {
+	return file_services_scores_v1_scores_proto_rawDescGZIP(), []int{8}
+}
+
+func (x *ListEvaluatorsResponse) GetEvaluators() []*Evaluator {
+	if x != nil {
+		return x.Evaluators
+	}
+	return nil
+}
+
+// Evaluator is one online evaluator: what the release declares and its live
+// state.
+type Evaluator struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Key   string                 `protobuf:"bytes,1,opt,name=key,proto3" json:"key,omitempty"`
+	// False for a state whose evaluator the current release no longer declares.
+	Declared    bool   `protobuf:"varint,2,opt,name=declared,proto3" json:"declared,omitempty"`
+	Description string `protobuf:"bytes,3,opt,name=description,proto3" json:"description,omitempty"`
+	ScoreName   string `protobuf:"bytes,4,opt,name=score_name,json=scoreName,proto3" json:"score_name,omitempty"`
+	// numeric, boolean or categorical.
+	ScoreType  string   `protobuf:"bytes,5,opt,name=score_type,json=scoreType,proto3" json:"score_type,omitempty"`
+	Categories []string `protobuf:"bytes,6,rep,name=categories,proto3" json:"categories,omitempty"`
+	JudgeModel string   `protobuf:"bytes,7,opt,name=judge_model,json=judgeModel,proto3" json:"judge_model,omitempty"`
+	// The declaration's version ("sha256:<hex>"): every score it writes names it.
+	Version string `protobuf:"bytes,8,opt,name=version,proto3" json:"version,omitempty"`
+	// The release's default sample rate.
+	DeclaredSampleRate float64 `protobuf:"fixed64,9,opt,name=declared_sample_rate,json=declaredSampleRate,proto3" json:"declared_sample_rate,omitempty"`
+	// The filter, as declared: gen_ai.operation.name, forge.ai.workflow.name,
+	// gen_ai.agent.name and gen_ai.request.model ("" matches any).
+	FilterOperation string          `protobuf:"bytes,10,opt,name=filter_operation,json=filterOperation,proto3" json:"filter_operation,omitempty"`
+	FilterWorkflow  string          `protobuf:"bytes,11,opt,name=filter_workflow,json=filterWorkflow,proto3" json:"filter_workflow,omitempty"`
+	FilterAgent     string          `protobuf:"bytes,12,opt,name=filter_agent,json=filterAgent,proto3" json:"filter_agent,omitempty"`
+	FilterModel     string          `protobuf:"bytes,13,opt,name=filter_model,json=filterModel,proto3" json:"filter_model,omitempty"`
+	State           *EvaluatorState `protobuf:"bytes,14,opt,name=state,proto3" json:"state,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
+}
+
+func (x *Evaluator) Reset() {
+	*x = Evaluator{}
+	mi := &file_services_scores_v1_scores_proto_msgTypes[9]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Evaluator) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Evaluator) ProtoMessage() {}
+
+func (x *Evaluator) ProtoReflect() protoreflect.Message {
+	mi := &file_services_scores_v1_scores_proto_msgTypes[9]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Evaluator.ProtoReflect.Descriptor instead.
+func (*Evaluator) Descriptor() ([]byte, []int) {
+	return file_services_scores_v1_scores_proto_rawDescGZIP(), []int{9}
+}
+
+func (x *Evaluator) GetKey() string {
+	if x != nil {
+		return x.Key
+	}
+	return ""
+}
+
+func (x *Evaluator) GetDeclared() bool {
+	if x != nil {
+		return x.Declared
+	}
+	return false
+}
+
+func (x *Evaluator) GetDescription() string {
+	if x != nil {
+		return x.Description
+	}
+	return ""
+}
+
+func (x *Evaluator) GetScoreName() string {
+	if x != nil {
+		return x.ScoreName
+	}
+	return ""
+}
+
+func (x *Evaluator) GetScoreType() string {
+	if x != nil {
+		return x.ScoreType
+	}
+	return ""
+}
+
+func (x *Evaluator) GetCategories() []string {
+	if x != nil {
+		return x.Categories
+	}
+	return nil
+}
+
+func (x *Evaluator) GetJudgeModel() string {
+	if x != nil {
+		return x.JudgeModel
+	}
+	return ""
+}
+
+func (x *Evaluator) GetVersion() string {
+	if x != nil {
+		return x.Version
+	}
+	return ""
+}
+
+func (x *Evaluator) GetDeclaredSampleRate() float64 {
+	if x != nil {
+		return x.DeclaredSampleRate
+	}
+	return 0
+}
+
+func (x *Evaluator) GetFilterOperation() string {
+	if x != nil {
+		return x.FilterOperation
+	}
+	return ""
+}
+
+func (x *Evaluator) GetFilterWorkflow() string {
+	if x != nil {
+		return x.FilterWorkflow
+	}
+	return ""
+}
+
+func (x *Evaluator) GetFilterAgent() string {
+	if x != nil {
+		return x.FilterAgent
+	}
+	return ""
+}
+
+func (x *Evaluator) GetFilterModel() string {
+	if x != nil {
+		return x.FilterModel
+	}
+	return ""
+}
+
+func (x *Evaluator) GetState() *EvaluatorState {
+	if x != nil {
+		return x.State
+	}
+	return nil
+}
+
+// EvaluatorState is an evaluator's live state in one environment.
+type EvaluatorState struct {
+	state   protoimpl.MessageState `protogen:"open.v1"`
+	Enabled bool                   `protobuf:"varint,1,opt,name=enabled,proto3" json:"enabled,omitempty"`
+	// The live sample rate; unset for the release's default.
+	SampleRate       *float64 `protobuf:"fixed64,2,opt,name=sample_rate,json=sampleRate,proto3,oneof" json:"sample_rate,omitempty"`
+	MonthlyBudgetUsd float64  `protobuf:"fixed64,3,opt,name=monthly_budget_usd,json=monthlyBudgetUsd,proto3" json:"monthly_budget_usd,omitempty"`
+	// The judge calls' reported cost in spent_month ("YYYY-MM", UTC).
+	SpentUsd      float64                `protobuf:"fixed64,4,opt,name=spent_usd,json=spentUsd,proto3" json:"spent_usd,omitempty"`
+	SpentMonth    string                 `protobuf:"bytes,5,opt,name=spent_month,json=spentMonth,proto3" json:"spent_month,omitempty"`
+	Judged        int64                  `protobuf:"varint,6,opt,name=judged,proto3" json:"judged,omitempty"`
+	Failed        int64                  `protobuf:"varint,7,opt,name=failed,proto3" json:"failed,omitempty"`
+	UpdatedBy     string                 `protobuf:"bytes,8,opt,name=updated_by,json=updatedBy,proto3" json:"updated_by,omitempty"`
+	UpdatedAt     *timestamppb.Timestamp `protobuf:"bytes,9,opt,name=updated_at,json=updatedAt,proto3" json:"updated_at,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *EvaluatorState) Reset() {
+	*x = EvaluatorState{}
+	mi := &file_services_scores_v1_scores_proto_msgTypes[10]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *EvaluatorState) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*EvaluatorState) ProtoMessage() {}
+
+func (x *EvaluatorState) ProtoReflect() protoreflect.Message {
+	mi := &file_services_scores_v1_scores_proto_msgTypes[10]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use EvaluatorState.ProtoReflect.Descriptor instead.
+func (*EvaluatorState) Descriptor() ([]byte, []int) {
+	return file_services_scores_v1_scores_proto_rawDescGZIP(), []int{10}
+}
+
+func (x *EvaluatorState) GetEnabled() bool {
+	if x != nil {
+		return x.Enabled
+	}
+	return false
+}
+
+func (x *EvaluatorState) GetSampleRate() float64 {
+	if x != nil && x.SampleRate != nil {
+		return *x.SampleRate
+	}
+	return 0
+}
+
+func (x *EvaluatorState) GetMonthlyBudgetUsd() float64 {
+	if x != nil {
+		return x.MonthlyBudgetUsd
+	}
+	return 0
+}
+
+func (x *EvaluatorState) GetSpentUsd() float64 {
+	if x != nil {
+		return x.SpentUsd
+	}
+	return 0
+}
+
+func (x *EvaluatorState) GetSpentMonth() string {
+	if x != nil {
+		return x.SpentMonth
+	}
+	return ""
+}
+
+func (x *EvaluatorState) GetJudged() int64 {
+	if x != nil {
+		return x.Judged
+	}
+	return 0
+}
+
+func (x *EvaluatorState) GetFailed() int64 {
+	if x != nil {
+		return x.Failed
+	}
+	return 0
+}
+
+func (x *EvaluatorState) GetUpdatedBy() string {
+	if x != nil {
+		return x.UpdatedBy
+	}
+	return ""
+}
+
+func (x *EvaluatorState) GetUpdatedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.UpdatedAt
+	}
+	return nil
+}
+
+type SetEvaluatorStateRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	OrgId         string                 `protobuf:"bytes,1,opt,name=org_id,json=orgId,proto3" json:"org_id,omitempty"`
+	EnvironmentId string                 `protobuf:"bytes,2,opt,name=environment_id,json=environmentId,proto3" json:"environment_id,omitempty"`
+	Key           string                 `protobuf:"bytes,3,opt,name=key,proto3" json:"key,omitempty"`
+	Enabled       bool                   `protobuf:"varint,4,opt,name=enabled,proto3" json:"enabled,omitempty"`
+	// Unset keeps the release's default rate.
+	SampleRate *float64 `protobuf:"fixed64,5,opt,name=sample_rate,json=sampleRate,proto3,oneof" json:"sample_rate,omitempty"`
+	// The judge calls' monthly cap in US dollars; 0 judges nothing.
+	MonthlyBudgetUsd float64 `protobuf:"fixed64,6,opt,name=monthly_budget_usd,json=monthlyBudgetUsd,proto3" json:"monthly_budget_usd,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
+}
+
+func (x *SetEvaluatorStateRequest) Reset() {
+	*x = SetEvaluatorStateRequest{}
+	mi := &file_services_scores_v1_scores_proto_msgTypes[11]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SetEvaluatorStateRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SetEvaluatorStateRequest) ProtoMessage() {}
+
+func (x *SetEvaluatorStateRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_services_scores_v1_scores_proto_msgTypes[11]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SetEvaluatorStateRequest.ProtoReflect.Descriptor instead.
+func (*SetEvaluatorStateRequest) Descriptor() ([]byte, []int) {
+	return file_services_scores_v1_scores_proto_rawDescGZIP(), []int{11}
+}
+
+func (x *SetEvaluatorStateRequest) GetOrgId() string {
+	if x != nil {
+		return x.OrgId
+	}
+	return ""
+}
+
+func (x *SetEvaluatorStateRequest) GetEnvironmentId() string {
+	if x != nil {
+		return x.EnvironmentId
+	}
+	return ""
+}
+
+func (x *SetEvaluatorStateRequest) GetKey() string {
+	if x != nil {
+		return x.Key
+	}
+	return ""
+}
+
+func (x *SetEvaluatorStateRequest) GetEnabled() bool {
+	if x != nil {
+		return x.Enabled
+	}
+	return false
+}
+
+func (x *SetEvaluatorStateRequest) GetSampleRate() float64 {
+	if x != nil && x.SampleRate != nil {
+		return *x.SampleRate
+	}
+	return 0
+}
+
+func (x *SetEvaluatorStateRequest) GetMonthlyBudgetUsd() float64 {
+	if x != nil {
+		return x.MonthlyBudgetUsd
+	}
+	return 0
+}
+
+type SetEvaluatorStateResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Evaluator     *Evaluator             `protobuf:"bytes,1,opt,name=evaluator,proto3" json:"evaluator,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SetEvaluatorStateResponse) Reset() {
+	*x = SetEvaluatorStateResponse{}
+	mi := &file_services_scores_v1_scores_proto_msgTypes[12]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SetEvaluatorStateResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SetEvaluatorStateResponse) ProtoMessage() {}
+
+func (x *SetEvaluatorStateResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_services_scores_v1_scores_proto_msgTypes[12]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SetEvaluatorStateResponse.ProtoReflect.Descriptor instead.
+func (*SetEvaluatorStateResponse) Descriptor() ([]byte, []int) {
+	return file_services_scores_v1_scores_proto_rawDescGZIP(), []int{12}
+}
+
+func (x *SetEvaluatorStateResponse) GetEvaluator() *Evaluator {
+	if x != nil {
+		return x.Evaluator
+	}
+	return nil
+}
+
 var File_services_scores_v1_scores_proto protoreflect.FileDescriptor
 
 const file_services_scores_v1_scores_proto_rawDesc = "" +
@@ -818,7 +1311,61 @@ const file_services_scores_v1_scores_proto_rawDesc = "" +
 	"\x05_name\"b\n" +
 	"\x12ListScoresResponse\x12.\n" +
 	"\x06scores\x18\x01 \x03(\v2\x16.controlplane.v1.ScoreR\x06scores\x12\x1c\n" +
-	"\ttruncated\x18\x02 \x01(\bR\ttruncated*\x88\x01\n" +
+	"\ttruncated\x18\x02 \x01(\bR\ttruncated\"U\n" +
+	"\x15ListEvaluatorsRequest\x12\x15\n" +
+	"\x06org_id\x18\x01 \x01(\tR\x05orgId\x12%\n" +
+	"\x0eenvironment_id\x18\x02 \x01(\tR\renvironmentId\"T\n" +
+	"\x16ListEvaluatorsResponse\x12:\n" +
+	"\n" +
+	"evaluators\x18\x01 \x03(\v2\x1a.controlplane.v1.EvaluatorR\n" +
+	"evaluators\"\xf7\x03\n" +
+	"\tEvaluator\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x12\x1a\n" +
+	"\bdeclared\x18\x02 \x01(\bR\bdeclared\x12 \n" +
+	"\vdescription\x18\x03 \x01(\tR\vdescription\x12\x1d\n" +
+	"\n" +
+	"score_name\x18\x04 \x01(\tR\tscoreName\x12\x1d\n" +
+	"\n" +
+	"score_type\x18\x05 \x01(\tR\tscoreType\x12\x1e\n" +
+	"\n" +
+	"categories\x18\x06 \x03(\tR\n" +
+	"categories\x12\x1f\n" +
+	"\vjudge_model\x18\a \x01(\tR\n" +
+	"judgeModel\x12\x18\n" +
+	"\aversion\x18\b \x01(\tR\aversion\x120\n" +
+	"\x14declared_sample_rate\x18\t \x01(\x01R\x12declaredSampleRate\x12)\n" +
+	"\x10filter_operation\x18\n" +
+	" \x01(\tR\x0ffilterOperation\x12'\n" +
+	"\x0ffilter_workflow\x18\v \x01(\tR\x0efilterWorkflow\x12!\n" +
+	"\ffilter_agent\x18\f \x01(\tR\vfilterAgent\x12!\n" +
+	"\ffilter_model\x18\r \x01(\tR\vfilterModel\x125\n" +
+	"\x05state\x18\x0e \x01(\v2\x1f.controlplane.v1.EvaluatorStateR\x05state\"\xd6\x02\n" +
+	"\x0eEvaluatorState\x12\x18\n" +
+	"\aenabled\x18\x01 \x01(\bR\aenabled\x12$\n" +
+	"\vsample_rate\x18\x02 \x01(\x01H\x00R\n" +
+	"sampleRate\x88\x01\x01\x12,\n" +
+	"\x12monthly_budget_usd\x18\x03 \x01(\x01R\x10monthlyBudgetUsd\x12\x1b\n" +
+	"\tspent_usd\x18\x04 \x01(\x01R\bspentUsd\x12\x1f\n" +
+	"\vspent_month\x18\x05 \x01(\tR\n" +
+	"spentMonth\x12\x16\n" +
+	"\x06judged\x18\x06 \x01(\x03R\x06judged\x12\x16\n" +
+	"\x06failed\x18\a \x01(\x03R\x06failed\x12\x1d\n" +
+	"\n" +
+	"updated_by\x18\b \x01(\tR\tupdatedBy\x129\n" +
+	"\n" +
+	"updated_at\x18\t \x01(\v2\x1a.google.protobuf.TimestampR\tupdatedAtB\x0e\n" +
+	"\f_sample_rate\"\xe8\x01\n" +
+	"\x18SetEvaluatorStateRequest\x12\x15\n" +
+	"\x06org_id\x18\x01 \x01(\tR\x05orgId\x12%\n" +
+	"\x0eenvironment_id\x18\x02 \x01(\tR\renvironmentId\x12\x10\n" +
+	"\x03key\x18\x03 \x01(\tR\x03key\x12\x18\n" +
+	"\aenabled\x18\x04 \x01(\bR\aenabled\x12$\n" +
+	"\vsample_rate\x18\x05 \x01(\x01H\x00R\n" +
+	"sampleRate\x88\x01\x01\x12,\n" +
+	"\x12monthly_budget_usd\x18\x06 \x01(\x01R\x10monthlyBudgetUsdB\x0e\n" +
+	"\f_sample_rate\"U\n" +
+	"\x19SetEvaluatorStateResponse\x128\n" +
+	"\tevaluator\x18\x01 \x01(\v2\x1a.controlplane.v1.EvaluatorR\tevaluator*\x88\x01\n" +
 	"\tScoreType\x12\x1a\n" +
 	"\x16SCORE_TYPE_UNSPECIFIED\x10\x00\x12\x16\n" +
 	"\x12SCORE_TYPE_NUMERIC\x10\x01\x12\x16\n" +
@@ -831,11 +1378,13 @@ const file_services_scores_v1_scores_proto_rawDesc = "" +
 	"\x16SCORE_SOURCE_LLM_JUDGE\x10\x02\x12\x15\n" +
 	"\x11SCORE_SOURCE_CODE\x10\x03\x12\x16\n" +
 	"\x12SCORE_SOURCE_HUMAN\x10\x04\x12\x14\n" +
-	"\x10SCORE_SOURCE_API\x10\x052\xc5\x01\n" +
+	"\x10SCORE_SOURCE_API\x10\x052\x99\x03\n" +
 	"\rScoresService\x12X\n" +
 	"\vCreateScore\x12#.controlplane.v1.CreateScoreRequest\x1a$.controlplane.v1.CreateScoreResponse\x12Z\n" +
 	"\n" +
-	"ListScores\x12\".controlplane.v1.ListScoresRequest\x1a#.controlplane.v1.ListScoresResponse\"\x03\x90\x02\x01B\xd3\x01\n" +
+	"ListScores\x12\".controlplane.v1.ListScoresRequest\x1a#.controlplane.v1.ListScoresResponse\"\x03\x90\x02\x01\x12f\n" +
+	"\x0eListEvaluators\x12&.controlplane.v1.ListEvaluatorsRequest\x1a'.controlplane.v1.ListEvaluatorsResponse\"\x03\x90\x02\x01\x12j\n" +
+	"\x11SetEvaluatorState\x12).controlplane.v1.SetEvaluatorStateRequest\x1a*.controlplane.v1.SetEvaluatorStateResponseB\xd3\x01\n" +
 	"\x13com.controlplane.v1B\vScoresProtoP\x01ZRgithub.com/reliant-labs/reliant/gen/controlplane/services/scores/v1;controlplanev1\xa2\x02\x03CXX\xaa\x02\x0fControlplane.V1\xca\x02\x0fControlplane\\V1\xe2\x02\x1bControlplane\\V1\\GPBMetadata\xea\x02\x10Controlplane::V1b\x06proto3"
 
 var (
@@ -851,43 +1400,57 @@ func file_services_scores_v1_scores_proto_rawDescGZIP() []byte {
 }
 
 var file_services_scores_v1_scores_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
-var file_services_scores_v1_scores_proto_msgTypes = make([]protoimpl.MessageInfo, 8)
+var file_services_scores_v1_scores_proto_msgTypes = make([]protoimpl.MessageInfo, 14)
 var file_services_scores_v1_scores_proto_goTypes = []any{
-	(ScoreType)(0),                // 0: controlplane.v1.ScoreType
-	(ScoreSource)(0),              // 1: controlplane.v1.ScoreSource
-	(*Score)(nil),                 // 2: controlplane.v1.Score
-	(*CreateScoreRequest)(nil),    // 3: controlplane.v1.CreateScoreRequest
-	(*CreateScoreResponse)(nil),   // 4: controlplane.v1.CreateScoreResponse
-	(*ScoresTimeRange)(nil),       // 5: controlplane.v1.ScoresTimeRange
-	(*ScoresScope)(nil),           // 6: controlplane.v1.ScoresScope
-	(*ListScoresRequest)(nil),     // 7: controlplane.v1.ListScoresRequest
-	(*ListScoresResponse)(nil),    // 8: controlplane.v1.ListScoresResponse
-	nil,                           // 9: controlplane.v1.Score.AttributesEntry
-	(*timestamppb.Timestamp)(nil), // 10: google.protobuf.Timestamp
-	(*v1.RelativeWindow)(nil),     // 11: controlplane.v1.RelativeWindow
+	(ScoreType)(0),                    // 0: controlplane.v1.ScoreType
+	(ScoreSource)(0),                  // 1: controlplane.v1.ScoreSource
+	(*Score)(nil),                     // 2: controlplane.v1.Score
+	(*CreateScoreRequest)(nil),        // 3: controlplane.v1.CreateScoreRequest
+	(*CreateScoreResponse)(nil),       // 4: controlplane.v1.CreateScoreResponse
+	(*ScoresTimeRange)(nil),           // 5: controlplane.v1.ScoresTimeRange
+	(*ScoresScope)(nil),               // 6: controlplane.v1.ScoresScope
+	(*ListScoresRequest)(nil),         // 7: controlplane.v1.ListScoresRequest
+	(*ListScoresResponse)(nil),        // 8: controlplane.v1.ListScoresResponse
+	(*ListEvaluatorsRequest)(nil),     // 9: controlplane.v1.ListEvaluatorsRequest
+	(*ListEvaluatorsResponse)(nil),    // 10: controlplane.v1.ListEvaluatorsResponse
+	(*Evaluator)(nil),                 // 11: controlplane.v1.Evaluator
+	(*EvaluatorState)(nil),            // 12: controlplane.v1.EvaluatorState
+	(*SetEvaluatorStateRequest)(nil),  // 13: controlplane.v1.SetEvaluatorStateRequest
+	(*SetEvaluatorStateResponse)(nil), // 14: controlplane.v1.SetEvaluatorStateResponse
+	nil,                               // 15: controlplane.v1.Score.AttributesEntry
+	(*timestamppb.Timestamp)(nil),     // 16: google.protobuf.Timestamp
+	(*v1.RelativeWindow)(nil),         // 17: controlplane.v1.RelativeWindow
 }
 var file_services_scores_v1_scores_proto_depIdxs = []int32{
 	0,  // 0: controlplane.v1.Score.type:type_name -> controlplane.v1.ScoreType
 	1,  // 1: controlplane.v1.Score.source:type_name -> controlplane.v1.ScoreSource
-	10, // 2: controlplane.v1.Score.timestamp:type_name -> google.protobuf.Timestamp
-	9,  // 3: controlplane.v1.Score.attributes:type_name -> controlplane.v1.Score.AttributesEntry
+	16, // 2: controlplane.v1.Score.timestamp:type_name -> google.protobuf.Timestamp
+	15, // 3: controlplane.v1.Score.attributes:type_name -> controlplane.v1.Score.AttributesEntry
 	2,  // 4: controlplane.v1.CreateScoreRequest.score:type_name -> controlplane.v1.Score
 	2,  // 5: controlplane.v1.CreateScoreResponse.score:type_name -> controlplane.v1.Score
-	10, // 6: controlplane.v1.ScoresTimeRange.start:type_name -> google.protobuf.Timestamp
-	10, // 7: controlplane.v1.ScoresTimeRange.end:type_name -> google.protobuf.Timestamp
-	11, // 8: controlplane.v1.ScoresTimeRange.relative:type_name -> controlplane.v1.RelativeWindow
+	16, // 6: controlplane.v1.ScoresTimeRange.start:type_name -> google.protobuf.Timestamp
+	16, // 7: controlplane.v1.ScoresTimeRange.end:type_name -> google.protobuf.Timestamp
+	17, // 8: controlplane.v1.ScoresTimeRange.relative:type_name -> controlplane.v1.RelativeWindow
 	5,  // 9: controlplane.v1.ScoresScope.time_range:type_name -> controlplane.v1.ScoresTimeRange
 	6,  // 10: controlplane.v1.ListScoresRequest.scope:type_name -> controlplane.v1.ScoresScope
 	2,  // 11: controlplane.v1.ListScoresResponse.scores:type_name -> controlplane.v1.Score
-	3,  // 12: controlplane.v1.ScoresService.CreateScore:input_type -> controlplane.v1.CreateScoreRequest
-	7,  // 13: controlplane.v1.ScoresService.ListScores:input_type -> controlplane.v1.ListScoresRequest
-	4,  // 14: controlplane.v1.ScoresService.CreateScore:output_type -> controlplane.v1.CreateScoreResponse
-	8,  // 15: controlplane.v1.ScoresService.ListScores:output_type -> controlplane.v1.ListScoresResponse
-	14, // [14:16] is the sub-list for method output_type
-	12, // [12:14] is the sub-list for method input_type
-	12, // [12:12] is the sub-list for extension type_name
-	12, // [12:12] is the sub-list for extension extendee
-	0,  // [0:12] is the sub-list for field type_name
+	11, // 12: controlplane.v1.ListEvaluatorsResponse.evaluators:type_name -> controlplane.v1.Evaluator
+	12, // 13: controlplane.v1.Evaluator.state:type_name -> controlplane.v1.EvaluatorState
+	16, // 14: controlplane.v1.EvaluatorState.updated_at:type_name -> google.protobuf.Timestamp
+	11, // 15: controlplane.v1.SetEvaluatorStateResponse.evaluator:type_name -> controlplane.v1.Evaluator
+	3,  // 16: controlplane.v1.ScoresService.CreateScore:input_type -> controlplane.v1.CreateScoreRequest
+	7,  // 17: controlplane.v1.ScoresService.ListScores:input_type -> controlplane.v1.ListScoresRequest
+	9,  // 18: controlplane.v1.ScoresService.ListEvaluators:input_type -> controlplane.v1.ListEvaluatorsRequest
+	13, // 19: controlplane.v1.ScoresService.SetEvaluatorState:input_type -> controlplane.v1.SetEvaluatorStateRequest
+	4,  // 20: controlplane.v1.ScoresService.CreateScore:output_type -> controlplane.v1.CreateScoreResponse
+	8,  // 21: controlplane.v1.ScoresService.ListScores:output_type -> controlplane.v1.ListScoresResponse
+	10, // 22: controlplane.v1.ScoresService.ListEvaluators:output_type -> controlplane.v1.ListEvaluatorsResponse
+	14, // 23: controlplane.v1.ScoresService.SetEvaluatorState:output_type -> controlplane.v1.SetEvaluatorStateResponse
+	20, // [20:24] is the sub-list for method output_type
+	16, // [16:20] is the sub-list for method input_type
+	16, // [16:16] is the sub-list for extension type_name
+	16, // [16:16] is the sub-list for extension extendee
+	0,  // [0:16] is the sub-list for field type_name
 }
 
 func init() { file_services_scores_v1_scores_proto_init() }
@@ -898,13 +1461,15 @@ func file_services_scores_v1_scores_proto_init() {
 	file_services_scores_v1_scores_proto_msgTypes[0].OneofWrappers = []any{}
 	file_services_scores_v1_scores_proto_msgTypes[4].OneofWrappers = []any{}
 	file_services_scores_v1_scores_proto_msgTypes[5].OneofWrappers = []any{}
+	file_services_scores_v1_scores_proto_msgTypes[10].OneofWrappers = []any{}
+	file_services_scores_v1_scores_proto_msgTypes[11].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_services_scores_v1_scores_proto_rawDesc), len(file_services_scores_v1_scores_proto_rawDesc)),
 			NumEnums:      2,
-			NumMessages:   8,
+			NumMessages:   14,
 			NumExtensions: 0,
 			NumServices:   1,
 		},
