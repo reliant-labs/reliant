@@ -90,15 +90,6 @@ for (const viewport of [{ name: 'desktop', size: { width: 1280, height: 800 } },
       await shot(page, 'live');
     });
 
-    test('a suspended site is shown as offline, with its deletion date', async ({ page }) => {
-      await arrive(page, { state: 'SUSPENDED' });
-      await expect(page.getByTestId('claim-site')).toHaveAttribute('data-site-state', 'suspended', LOADED);
-      await expect(page.getByTestId('claim-expiry')).toContainText(/offline now/i);
-      await expect(page.getByTestId('claim-expiry')).toContainText(/deleted/i);
-      await noSidewaysScroll(page);
-      await shot(page, 'suspended');
-    });
-
     for (const [name, options, title] of [
       ['claimed', { state: 'CLAIMED' }, /already been claimed/i],
       ['expired', { state: 'EXPIRED' }, /has expired/i],

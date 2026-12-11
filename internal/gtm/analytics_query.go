@@ -396,7 +396,7 @@ func (s *service) ReadProductAnalytics(ctx context.Context, actor Actor, q Analy
 	if err := q.Validate(); err != nil {
 		return AnalyticsResult{}, err
 	}
-	res, err := s.analytics.Query(ctx, actor.OrgID, q)
+	res, err := s.analytics.Query(ctx, actor.UserID, actor.OrgID, q)
 	if err != nil {
 		// The domain's own errors carry fixed, actionable messages (a refused
 		// window, name or property is the caller's to fix, not to retry):

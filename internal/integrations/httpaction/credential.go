@@ -152,6 +152,11 @@ type CallSite struct {
 	// enforces) it is applied after the connection's. Either way the call is
 	// held to https and to the host it started at, as with a connection.
 	StepCredential Credential
+	// Attachments is the chat attachments the call may read and store, bound
+	// to the user the call acts for and the chat it runs in. Nil where the
+	// caller has none (a call outside any chat): an executor that needs it
+	// answers with a tool error saying so.
+	Attachments Attachments
 }
 
 // ConnectionParam is the action parameter that names a saved connection.
@@ -319,7 +324,11 @@ func scrubResult(cred Credential, res *Result) {
 	res.ConnectionID = cred.ConnectionID()
 	res.Content = cred.Scrub(res.Content)
 	if res.Data != nil {
-		if raw, err := json.Marshal(res.Data); err == nil {
+		data := res.Data
+		// Fail closed: scrubbing an encoded value in a JSON number can make
+		// the JSON invalid. Never retain the original, unscrubbed data.
+		res.Data = nil
+		if raw, err := json.Marshal(data); err == nil {
 			var clean map[string]any
 			if json.Unmarshal([]byte(cred.Scrub(string(raw))), &clean) == nil {
 				res.Data = clean
