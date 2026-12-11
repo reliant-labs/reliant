@@ -287,6 +287,35 @@ const (
 	// GtmServiceUpdateGtmSettingsProcedure is the fully-qualified name of the GtmService's
 	// UpdateGtmSettings RPC.
 	GtmServiceUpdateGtmSettingsProcedure = "/reliant.v1.GtmService/UpdateGtmSettings"
+	// GtmServiceUpdateGtmEventPreferencesProcedure is the fully-qualified name of the GtmService's
+	// UpdateGtmEventPreferences RPC.
+	GtmServiceUpdateGtmEventPreferencesProcedure = "/reliant.v1.GtmService/UpdateGtmEventPreferences"
+	// GtmServiceListEventsProcedure is the fully-qualified name of the GtmService's ListEvents RPC.
+	GtmServiceListEventsProcedure = "/reliant.v1.GtmService/ListEvents"
+	// GtmServiceGetEventProcedure is the fully-qualified name of the GtmService's GetEvent RPC.
+	GtmServiceGetEventProcedure = "/reliant.v1.GtmService/GetEvent"
+	// GtmServiceUpsertEventProcedure is the fully-qualified name of the GtmService's UpsertEvent RPC.
+	GtmServiceUpsertEventProcedure = "/reliant.v1.GtmService/UpsertEvent"
+	// GtmServiceSetEventStatusProcedure is the fully-qualified name of the GtmService's SetEventStatus
+	// RPC.
+	GtmServiceSetEventStatusProcedure = "/reliant.v1.GtmService/SetEventStatus"
+	// GtmServiceDeleteEventProcedure is the fully-qualified name of the GtmService's DeleteEvent RPC.
+	GtmServiceDeleteEventProcedure = "/reliant.v1.GtmService/DeleteEvent"
+	// GtmServiceAddEventContactsProcedure is the fully-qualified name of the GtmService's
+	// AddEventContacts RPC.
+	GtmServiceAddEventContactsProcedure = "/reliant.v1.GtmService/AddEventContacts"
+	// GtmServiceRemoveEventContactProcedure is the fully-qualified name of the GtmService's
+	// RemoveEventContact RPC.
+	GtmServiceRemoveEventContactProcedure = "/reliant.v1.GtmService/RemoveEventContact"
+	// GtmServiceListEventSourcesProcedure is the fully-qualified name of the GtmService's
+	// ListEventSources RPC.
+	GtmServiceListEventSourcesProcedure = "/reliant.v1.GtmService/ListEventSources"
+	// GtmServiceUpsertEventSourceProcedure is the fully-qualified name of the GtmService's
+	// UpsertEventSource RPC.
+	GtmServiceUpsertEventSourceProcedure = "/reliant.v1.GtmService/UpsertEventSource"
+	// GtmServiceDeleteEventSourceProcedure is the fully-qualified name of the GtmService's
+	// DeleteEventSource RPC.
+	GtmServiceDeleteEventSourceProcedure = "/reliant.v1.GtmService/DeleteEventSource"
 )
 
 // GtmServiceClient is a client for the reliant.v1.GtmService service.
@@ -766,6 +795,51 @@ type GtmServiceClient interface {
 	// (0 for none saved). A person's act: an agent is PermissionDenied.
 	// forge:custom — the org's settings (gtm_org_settings) through the domain service, not CRUD.
 	UpdateGtmSettings(context.Context, *connect.Request[v1.UpdateGtmSettingsRequest]) (*connect.Response[v1.UpdateGtmSettingsResponse], error)
+	// UpdateGtmEventPreferences writes the org's event preferences
+	// (GtmSettings.event_preferences) at the settings revision read (0 for
+	// none saved), moving it once; the other settings are kept. Its own rpc,
+	// so an UpdateGtmSettings from any client never clears them. A person's
+	// act: an agent is PermissionDenied.
+	// forge:custom — the org's settings (gtm_org_settings) through the domain service, not CRUD.
+	UpdateGtmEventPreferences(context.Context, *connect.Request[v1.UpdateGtmEventPreferencesRequest]) (*connect.Response[v1.UpdateGtmEventPreferencesResponse], error)
+	// ListEvents lists the org's events by first day, then name: a date range
+	// is the calendar's read.
+	ListEvents(context.Context, *connect.Request[v1.ListEventsRequest]) (*connect.Response[v1.ListEventsResponse], error)
+	// GetEvent returns an event with the contacts linked to it and the ids of
+	// the items drafted for it.
+	GetEvent(context.Context, *connect.Request[v1.GetEventRequest]) (*connect.Response[v1.GetEventResponse], error)
+	// UpsertEvent creates an event (no id, expected_revision 0) or replaces
+	// one at the revision read. One of the same name on the same first day,
+	// or from the same source record, is AlreadyExists. An agent creates
+	// SUGGESTED events, edits a SUGGESTED event whole, and on any other edits
+	// only notes, fit, cost note and size note (PermissionDenied otherwise).
+	UpsertEvent(context.Context, *connect.Request[v1.UpsertEventRequest]) (*connect.Response[v1.UpsertEventResponse], error)
+	// SetEventStatus moves an event's status: a person's marker (GTM never
+	// registers, pays or submits a form). An agent only moves SUGGESTED to
+	// SKIPPED, with a reason (PermissionDenied otherwise).
+	SetEventStatus(context.Context, *connect.Request[v1.SetEventStatusRequest]) (*connect.Response[v1.SetEventStatusResponse], error)
+	// DeleteEvent deletes an event and its contact links, and unlinks its
+	// items. A person's act: an agent is PermissionDenied.
+	DeleteEvent(context.Context, *connect.Request[v1.DeleteEventRequest]) (*connect.Response[v1.DeleteEventResponse], error)
+	// AddEventContacts links contacts of the org to an event (people met,
+	// speakers, organizers, sponsors), each with a note; one already linked
+	// has its role and note replaced.
+	AddEventContacts(context.Context, *connect.Request[v1.AddEventContactsRequest]) (*connect.Response[v1.AddEventContactsResponse], error)
+	// RemoveEventContact unlinks a contact from an event. A person's act: an
+	// agent is PermissionDenied.
+	RemoveEventContact(context.Context, *connect.Request[v1.RemoveEventContactRequest]) (*connect.Response[v1.RemoveEventContactResponse], error)
+	// ListEventSources lists the feeds the event finder reads, oldest first,
+	// seeding the confs.tech topic files of the preferences' topics (this
+	// year's and next) the org lacks.
+	ListEventSources(context.Context, *connect.Request[v1.ListEventSourcesRequest]) (*connect.Response[v1.ListEventSourcesResponse], error)
+	// UpsertEventSource adds a feed (no id) or changes one at the revision
+	// read. A URL the org reads is AlreadyExists. A person's act: a URL the
+	// finder fetches is an egress decision, so an agent is PermissionDenied.
+	UpsertEventSource(context.Context, *connect.Request[v1.UpsertEventSourceRequest]) (*connect.Response[v1.UpsertEventSourceResponse], error)
+	// DeleteEventSource deletes a feed a person added, unlinking its events
+	// (which stay). A seeded one is FailedPrecondition: disable it instead. A
+	// person's act: an agent is PermissionDenied.
+	DeleteEventSource(context.Context, *connect.Request[v1.DeleteEventSourceRequest]) (*connect.Response[v1.DeleteEventSourceResponse], error)
 }
 
 // NewGtmServiceClient constructs a client for the reliant.v1.GtmService service. By default, it
@@ -1374,6 +1448,75 @@ func NewGtmServiceClient(httpClient connect.HTTPClient, baseURL string, opts ...
 			connect.WithSchema(gtmServiceMethods.ByName("UpdateGtmSettings")),
 			connect.WithClientOptions(opts...),
 		),
+		updateGtmEventPreferences: connect.NewClient[v1.UpdateGtmEventPreferencesRequest, v1.UpdateGtmEventPreferencesResponse](
+			httpClient,
+			baseURL+GtmServiceUpdateGtmEventPreferencesProcedure,
+			connect.WithSchema(gtmServiceMethods.ByName("UpdateGtmEventPreferences")),
+			connect.WithClientOptions(opts...),
+		),
+		listEvents: connect.NewClient[v1.ListEventsRequest, v1.ListEventsResponse](
+			httpClient,
+			baseURL+GtmServiceListEventsProcedure,
+			connect.WithSchema(gtmServiceMethods.ByName("ListEvents")),
+			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+			connect.WithClientOptions(opts...),
+		),
+		getEvent: connect.NewClient[v1.GetEventRequest, v1.GetEventResponse](
+			httpClient,
+			baseURL+GtmServiceGetEventProcedure,
+			connect.WithSchema(gtmServiceMethods.ByName("GetEvent")),
+			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+			connect.WithClientOptions(opts...),
+		),
+		upsertEvent: connect.NewClient[v1.UpsertEventRequest, v1.UpsertEventResponse](
+			httpClient,
+			baseURL+GtmServiceUpsertEventProcedure,
+			connect.WithSchema(gtmServiceMethods.ByName("UpsertEvent")),
+			connect.WithClientOptions(opts...),
+		),
+		setEventStatus: connect.NewClient[v1.SetEventStatusRequest, v1.SetEventStatusResponse](
+			httpClient,
+			baseURL+GtmServiceSetEventStatusProcedure,
+			connect.WithSchema(gtmServiceMethods.ByName("SetEventStatus")),
+			connect.WithClientOptions(opts...),
+		),
+		deleteEvent: connect.NewClient[v1.DeleteEventRequest, v1.DeleteEventResponse](
+			httpClient,
+			baseURL+GtmServiceDeleteEventProcedure,
+			connect.WithSchema(gtmServiceMethods.ByName("DeleteEvent")),
+			connect.WithClientOptions(opts...),
+		),
+		addEventContacts: connect.NewClient[v1.AddEventContactsRequest, v1.AddEventContactsResponse](
+			httpClient,
+			baseURL+GtmServiceAddEventContactsProcedure,
+			connect.WithSchema(gtmServiceMethods.ByName("AddEventContacts")),
+			connect.WithClientOptions(opts...),
+		),
+		removeEventContact: connect.NewClient[v1.RemoveEventContactRequest, v1.RemoveEventContactResponse](
+			httpClient,
+			baseURL+GtmServiceRemoveEventContactProcedure,
+			connect.WithSchema(gtmServiceMethods.ByName("RemoveEventContact")),
+			connect.WithClientOptions(opts...),
+		),
+		listEventSources: connect.NewClient[v1.ListEventSourcesRequest, v1.ListEventSourcesResponse](
+			httpClient,
+			baseURL+GtmServiceListEventSourcesProcedure,
+			connect.WithSchema(gtmServiceMethods.ByName("ListEventSources")),
+			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+			connect.WithClientOptions(opts...),
+		),
+		upsertEventSource: connect.NewClient[v1.UpsertEventSourceRequest, v1.UpsertEventSourceResponse](
+			httpClient,
+			baseURL+GtmServiceUpsertEventSourceProcedure,
+			connect.WithSchema(gtmServiceMethods.ByName("UpsertEventSource")),
+			connect.WithClientOptions(opts...),
+		),
+		deleteEventSource: connect.NewClient[v1.DeleteEventSourceRequest, v1.DeleteEventSourceResponse](
+			httpClient,
+			baseURL+GtmServiceDeleteEventSourceProcedure,
+			connect.WithSchema(gtmServiceMethods.ByName("DeleteEventSource")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
@@ -1472,6 +1615,17 @@ type gtmServiceClient struct {
 	testCrmConnector           *connect.Client[v1.TestCrmConnectorRequest, v1.TestCrmConnectorResponse]
 	getGtmSettings             *connect.Client[v1.GetGtmSettingsRequest, v1.GetGtmSettingsResponse]
 	updateGtmSettings          *connect.Client[v1.UpdateGtmSettingsRequest, v1.UpdateGtmSettingsResponse]
+	updateGtmEventPreferences  *connect.Client[v1.UpdateGtmEventPreferencesRequest, v1.UpdateGtmEventPreferencesResponse]
+	listEvents                 *connect.Client[v1.ListEventsRequest, v1.ListEventsResponse]
+	getEvent                   *connect.Client[v1.GetEventRequest, v1.GetEventResponse]
+	upsertEvent                *connect.Client[v1.UpsertEventRequest, v1.UpsertEventResponse]
+	setEventStatus             *connect.Client[v1.SetEventStatusRequest, v1.SetEventStatusResponse]
+	deleteEvent                *connect.Client[v1.DeleteEventRequest, v1.DeleteEventResponse]
+	addEventContacts           *connect.Client[v1.AddEventContactsRequest, v1.AddEventContactsResponse]
+	removeEventContact         *connect.Client[v1.RemoveEventContactRequest, v1.RemoveEventContactResponse]
+	listEventSources           *connect.Client[v1.ListEventSourcesRequest, v1.ListEventSourcesResponse]
+	upsertEventSource          *connect.Client[v1.UpsertEventSourceRequest, v1.UpsertEventSourceResponse]
+	deleteEventSource          *connect.Client[v1.DeleteEventSourceRequest, v1.DeleteEventSourceResponse]
 }
 
 // GetGtmAccess calls reliant.v1.GtmService.GetGtmAccess.
@@ -1947,6 +2101,61 @@ func (c *gtmServiceClient) GetGtmSettings(ctx context.Context, req *connect.Requ
 // UpdateGtmSettings calls reliant.v1.GtmService.UpdateGtmSettings.
 func (c *gtmServiceClient) UpdateGtmSettings(ctx context.Context, req *connect.Request[v1.UpdateGtmSettingsRequest]) (*connect.Response[v1.UpdateGtmSettingsResponse], error) {
 	return c.updateGtmSettings.CallUnary(ctx, req)
+}
+
+// UpdateGtmEventPreferences calls reliant.v1.GtmService.UpdateGtmEventPreferences.
+func (c *gtmServiceClient) UpdateGtmEventPreferences(ctx context.Context, req *connect.Request[v1.UpdateGtmEventPreferencesRequest]) (*connect.Response[v1.UpdateGtmEventPreferencesResponse], error) {
+	return c.updateGtmEventPreferences.CallUnary(ctx, req)
+}
+
+// ListEvents calls reliant.v1.GtmService.ListEvents.
+func (c *gtmServiceClient) ListEvents(ctx context.Context, req *connect.Request[v1.ListEventsRequest]) (*connect.Response[v1.ListEventsResponse], error) {
+	return c.listEvents.CallUnary(ctx, req)
+}
+
+// GetEvent calls reliant.v1.GtmService.GetEvent.
+func (c *gtmServiceClient) GetEvent(ctx context.Context, req *connect.Request[v1.GetEventRequest]) (*connect.Response[v1.GetEventResponse], error) {
+	return c.getEvent.CallUnary(ctx, req)
+}
+
+// UpsertEvent calls reliant.v1.GtmService.UpsertEvent.
+func (c *gtmServiceClient) UpsertEvent(ctx context.Context, req *connect.Request[v1.UpsertEventRequest]) (*connect.Response[v1.UpsertEventResponse], error) {
+	return c.upsertEvent.CallUnary(ctx, req)
+}
+
+// SetEventStatus calls reliant.v1.GtmService.SetEventStatus.
+func (c *gtmServiceClient) SetEventStatus(ctx context.Context, req *connect.Request[v1.SetEventStatusRequest]) (*connect.Response[v1.SetEventStatusResponse], error) {
+	return c.setEventStatus.CallUnary(ctx, req)
+}
+
+// DeleteEvent calls reliant.v1.GtmService.DeleteEvent.
+func (c *gtmServiceClient) DeleteEvent(ctx context.Context, req *connect.Request[v1.DeleteEventRequest]) (*connect.Response[v1.DeleteEventResponse], error) {
+	return c.deleteEvent.CallUnary(ctx, req)
+}
+
+// AddEventContacts calls reliant.v1.GtmService.AddEventContacts.
+func (c *gtmServiceClient) AddEventContacts(ctx context.Context, req *connect.Request[v1.AddEventContactsRequest]) (*connect.Response[v1.AddEventContactsResponse], error) {
+	return c.addEventContacts.CallUnary(ctx, req)
+}
+
+// RemoveEventContact calls reliant.v1.GtmService.RemoveEventContact.
+func (c *gtmServiceClient) RemoveEventContact(ctx context.Context, req *connect.Request[v1.RemoveEventContactRequest]) (*connect.Response[v1.RemoveEventContactResponse], error) {
+	return c.removeEventContact.CallUnary(ctx, req)
+}
+
+// ListEventSources calls reliant.v1.GtmService.ListEventSources.
+func (c *gtmServiceClient) ListEventSources(ctx context.Context, req *connect.Request[v1.ListEventSourcesRequest]) (*connect.Response[v1.ListEventSourcesResponse], error) {
+	return c.listEventSources.CallUnary(ctx, req)
+}
+
+// UpsertEventSource calls reliant.v1.GtmService.UpsertEventSource.
+func (c *gtmServiceClient) UpsertEventSource(ctx context.Context, req *connect.Request[v1.UpsertEventSourceRequest]) (*connect.Response[v1.UpsertEventSourceResponse], error) {
+	return c.upsertEventSource.CallUnary(ctx, req)
+}
+
+// DeleteEventSource calls reliant.v1.GtmService.DeleteEventSource.
+func (c *gtmServiceClient) DeleteEventSource(ctx context.Context, req *connect.Request[v1.DeleteEventSourceRequest]) (*connect.Response[v1.DeleteEventSourceResponse], error) {
+	return c.deleteEventSource.CallUnary(ctx, req)
 }
 
 // GtmServiceHandler is an implementation of the reliant.v1.GtmService service.
@@ -2426,6 +2635,51 @@ type GtmServiceHandler interface {
 	// (0 for none saved). A person's act: an agent is PermissionDenied.
 	// forge:custom — the org's settings (gtm_org_settings) through the domain service, not CRUD.
 	UpdateGtmSettings(context.Context, *connect.Request[v1.UpdateGtmSettingsRequest]) (*connect.Response[v1.UpdateGtmSettingsResponse], error)
+	// UpdateGtmEventPreferences writes the org's event preferences
+	// (GtmSettings.event_preferences) at the settings revision read (0 for
+	// none saved), moving it once; the other settings are kept. Its own rpc,
+	// so an UpdateGtmSettings from any client never clears them. A person's
+	// act: an agent is PermissionDenied.
+	// forge:custom — the org's settings (gtm_org_settings) through the domain service, not CRUD.
+	UpdateGtmEventPreferences(context.Context, *connect.Request[v1.UpdateGtmEventPreferencesRequest]) (*connect.Response[v1.UpdateGtmEventPreferencesResponse], error)
+	// ListEvents lists the org's events by first day, then name: a date range
+	// is the calendar's read.
+	ListEvents(context.Context, *connect.Request[v1.ListEventsRequest]) (*connect.Response[v1.ListEventsResponse], error)
+	// GetEvent returns an event with the contacts linked to it and the ids of
+	// the items drafted for it.
+	GetEvent(context.Context, *connect.Request[v1.GetEventRequest]) (*connect.Response[v1.GetEventResponse], error)
+	// UpsertEvent creates an event (no id, expected_revision 0) or replaces
+	// one at the revision read. One of the same name on the same first day,
+	// or from the same source record, is AlreadyExists. An agent creates
+	// SUGGESTED events, edits a SUGGESTED event whole, and on any other edits
+	// only notes, fit, cost note and size note (PermissionDenied otherwise).
+	UpsertEvent(context.Context, *connect.Request[v1.UpsertEventRequest]) (*connect.Response[v1.UpsertEventResponse], error)
+	// SetEventStatus moves an event's status: a person's marker (GTM never
+	// registers, pays or submits a form). An agent only moves SUGGESTED to
+	// SKIPPED, with a reason (PermissionDenied otherwise).
+	SetEventStatus(context.Context, *connect.Request[v1.SetEventStatusRequest]) (*connect.Response[v1.SetEventStatusResponse], error)
+	// DeleteEvent deletes an event and its contact links, and unlinks its
+	// items. A person's act: an agent is PermissionDenied.
+	DeleteEvent(context.Context, *connect.Request[v1.DeleteEventRequest]) (*connect.Response[v1.DeleteEventResponse], error)
+	// AddEventContacts links contacts of the org to an event (people met,
+	// speakers, organizers, sponsors), each with a note; one already linked
+	// has its role and note replaced.
+	AddEventContacts(context.Context, *connect.Request[v1.AddEventContactsRequest]) (*connect.Response[v1.AddEventContactsResponse], error)
+	// RemoveEventContact unlinks a contact from an event. A person's act: an
+	// agent is PermissionDenied.
+	RemoveEventContact(context.Context, *connect.Request[v1.RemoveEventContactRequest]) (*connect.Response[v1.RemoveEventContactResponse], error)
+	// ListEventSources lists the feeds the event finder reads, oldest first,
+	// seeding the confs.tech topic files of the preferences' topics (this
+	// year's and next) the org lacks.
+	ListEventSources(context.Context, *connect.Request[v1.ListEventSourcesRequest]) (*connect.Response[v1.ListEventSourcesResponse], error)
+	// UpsertEventSource adds a feed (no id) or changes one at the revision
+	// read. A URL the org reads is AlreadyExists. A person's act: a URL the
+	// finder fetches is an egress decision, so an agent is PermissionDenied.
+	UpsertEventSource(context.Context, *connect.Request[v1.UpsertEventSourceRequest]) (*connect.Response[v1.UpsertEventSourceResponse], error)
+	// DeleteEventSource deletes a feed a person added, unlinking its events
+	// (which stay). A seeded one is FailedPrecondition: disable it instead. A
+	// person's act: an agent is PermissionDenied.
+	DeleteEventSource(context.Context, *connect.Request[v1.DeleteEventSourceRequest]) (*connect.Response[v1.DeleteEventSourceResponse], error)
 }
 
 // NewGtmServiceHandler builds an HTTP handler from the service implementation. It returns the path
@@ -3030,6 +3284,75 @@ func NewGtmServiceHandler(svc GtmServiceHandler, opts ...connect.HandlerOption) 
 		connect.WithSchema(gtmServiceMethods.ByName("UpdateGtmSettings")),
 		connect.WithHandlerOptions(opts...),
 	)
+	gtmServiceUpdateGtmEventPreferencesHandler := connect.NewUnaryHandler(
+		GtmServiceUpdateGtmEventPreferencesProcedure,
+		svc.UpdateGtmEventPreferences,
+		connect.WithSchema(gtmServiceMethods.ByName("UpdateGtmEventPreferences")),
+		connect.WithHandlerOptions(opts...),
+	)
+	gtmServiceListEventsHandler := connect.NewUnaryHandler(
+		GtmServiceListEventsProcedure,
+		svc.ListEvents,
+		connect.WithSchema(gtmServiceMethods.ByName("ListEvents")),
+		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+		connect.WithHandlerOptions(opts...),
+	)
+	gtmServiceGetEventHandler := connect.NewUnaryHandler(
+		GtmServiceGetEventProcedure,
+		svc.GetEvent,
+		connect.WithSchema(gtmServiceMethods.ByName("GetEvent")),
+		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+		connect.WithHandlerOptions(opts...),
+	)
+	gtmServiceUpsertEventHandler := connect.NewUnaryHandler(
+		GtmServiceUpsertEventProcedure,
+		svc.UpsertEvent,
+		connect.WithSchema(gtmServiceMethods.ByName("UpsertEvent")),
+		connect.WithHandlerOptions(opts...),
+	)
+	gtmServiceSetEventStatusHandler := connect.NewUnaryHandler(
+		GtmServiceSetEventStatusProcedure,
+		svc.SetEventStatus,
+		connect.WithSchema(gtmServiceMethods.ByName("SetEventStatus")),
+		connect.WithHandlerOptions(opts...),
+	)
+	gtmServiceDeleteEventHandler := connect.NewUnaryHandler(
+		GtmServiceDeleteEventProcedure,
+		svc.DeleteEvent,
+		connect.WithSchema(gtmServiceMethods.ByName("DeleteEvent")),
+		connect.WithHandlerOptions(opts...),
+	)
+	gtmServiceAddEventContactsHandler := connect.NewUnaryHandler(
+		GtmServiceAddEventContactsProcedure,
+		svc.AddEventContacts,
+		connect.WithSchema(gtmServiceMethods.ByName("AddEventContacts")),
+		connect.WithHandlerOptions(opts...),
+	)
+	gtmServiceRemoveEventContactHandler := connect.NewUnaryHandler(
+		GtmServiceRemoveEventContactProcedure,
+		svc.RemoveEventContact,
+		connect.WithSchema(gtmServiceMethods.ByName("RemoveEventContact")),
+		connect.WithHandlerOptions(opts...),
+	)
+	gtmServiceListEventSourcesHandler := connect.NewUnaryHandler(
+		GtmServiceListEventSourcesProcedure,
+		svc.ListEventSources,
+		connect.WithSchema(gtmServiceMethods.ByName("ListEventSources")),
+		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+		connect.WithHandlerOptions(opts...),
+	)
+	gtmServiceUpsertEventSourceHandler := connect.NewUnaryHandler(
+		GtmServiceUpsertEventSourceProcedure,
+		svc.UpsertEventSource,
+		connect.WithSchema(gtmServiceMethods.ByName("UpsertEventSource")),
+		connect.WithHandlerOptions(opts...),
+	)
+	gtmServiceDeleteEventSourceHandler := connect.NewUnaryHandler(
+		GtmServiceDeleteEventSourceProcedure,
+		svc.DeleteEventSource,
+		connect.WithSchema(gtmServiceMethods.ByName("DeleteEventSource")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/reliant.v1.GtmService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case GtmServiceGetGtmAccessProcedure:
@@ -3218,6 +3541,28 @@ func NewGtmServiceHandler(svc GtmServiceHandler, opts ...connect.HandlerOption) 
 			gtmServiceGetGtmSettingsHandler.ServeHTTP(w, r)
 		case GtmServiceUpdateGtmSettingsProcedure:
 			gtmServiceUpdateGtmSettingsHandler.ServeHTTP(w, r)
+		case GtmServiceUpdateGtmEventPreferencesProcedure:
+			gtmServiceUpdateGtmEventPreferencesHandler.ServeHTTP(w, r)
+		case GtmServiceListEventsProcedure:
+			gtmServiceListEventsHandler.ServeHTTP(w, r)
+		case GtmServiceGetEventProcedure:
+			gtmServiceGetEventHandler.ServeHTTP(w, r)
+		case GtmServiceUpsertEventProcedure:
+			gtmServiceUpsertEventHandler.ServeHTTP(w, r)
+		case GtmServiceSetEventStatusProcedure:
+			gtmServiceSetEventStatusHandler.ServeHTTP(w, r)
+		case GtmServiceDeleteEventProcedure:
+			gtmServiceDeleteEventHandler.ServeHTTP(w, r)
+		case GtmServiceAddEventContactsProcedure:
+			gtmServiceAddEventContactsHandler.ServeHTTP(w, r)
+		case GtmServiceRemoveEventContactProcedure:
+			gtmServiceRemoveEventContactHandler.ServeHTTP(w, r)
+		case GtmServiceListEventSourcesProcedure:
+			gtmServiceListEventSourcesHandler.ServeHTTP(w, r)
+		case GtmServiceUpsertEventSourceProcedure:
+			gtmServiceUpsertEventSourceHandler.ServeHTTP(w, r)
+		case GtmServiceDeleteEventSourceProcedure:
+			gtmServiceDeleteEventSourceHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -3597,4 +3942,48 @@ func (UnimplementedGtmServiceHandler) GetGtmSettings(context.Context, *connect.R
 
 func (UnimplementedGtmServiceHandler) UpdateGtmSettings(context.Context, *connect.Request[v1.UpdateGtmSettingsRequest]) (*connect.Response[v1.UpdateGtmSettingsResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.UpdateGtmSettings is not implemented"))
+}
+
+func (UnimplementedGtmServiceHandler) UpdateGtmEventPreferences(context.Context, *connect.Request[v1.UpdateGtmEventPreferencesRequest]) (*connect.Response[v1.UpdateGtmEventPreferencesResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.UpdateGtmEventPreferences is not implemented"))
+}
+
+func (UnimplementedGtmServiceHandler) ListEvents(context.Context, *connect.Request[v1.ListEventsRequest]) (*connect.Response[v1.ListEventsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.ListEvents is not implemented"))
+}
+
+func (UnimplementedGtmServiceHandler) GetEvent(context.Context, *connect.Request[v1.GetEventRequest]) (*connect.Response[v1.GetEventResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.GetEvent is not implemented"))
+}
+
+func (UnimplementedGtmServiceHandler) UpsertEvent(context.Context, *connect.Request[v1.UpsertEventRequest]) (*connect.Response[v1.UpsertEventResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.UpsertEvent is not implemented"))
+}
+
+func (UnimplementedGtmServiceHandler) SetEventStatus(context.Context, *connect.Request[v1.SetEventStatusRequest]) (*connect.Response[v1.SetEventStatusResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.SetEventStatus is not implemented"))
+}
+
+func (UnimplementedGtmServiceHandler) DeleteEvent(context.Context, *connect.Request[v1.DeleteEventRequest]) (*connect.Response[v1.DeleteEventResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.DeleteEvent is not implemented"))
+}
+
+func (UnimplementedGtmServiceHandler) AddEventContacts(context.Context, *connect.Request[v1.AddEventContactsRequest]) (*connect.Response[v1.AddEventContactsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.AddEventContacts is not implemented"))
+}
+
+func (UnimplementedGtmServiceHandler) RemoveEventContact(context.Context, *connect.Request[v1.RemoveEventContactRequest]) (*connect.Response[v1.RemoveEventContactResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.RemoveEventContact is not implemented"))
+}
+
+func (UnimplementedGtmServiceHandler) ListEventSources(context.Context, *connect.Request[v1.ListEventSourcesRequest]) (*connect.Response[v1.ListEventSourcesResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.ListEventSources is not implemented"))
+}
+
+func (UnimplementedGtmServiceHandler) UpsertEventSource(context.Context, *connect.Request[v1.UpsertEventSourceRequest]) (*connect.Response[v1.UpsertEventSourceResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.UpsertEventSource is not implemented"))
+}
+
+func (UnimplementedGtmServiceHandler) DeleteEventSource(context.Context, *connect.Request[v1.DeleteEventSourceRequest]) (*connect.Response[v1.DeleteEventSourceResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.DeleteEventSource is not implemented"))
 }

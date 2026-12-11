@@ -375,6 +375,7 @@ func itemOut(i gtmsvc.Item) *pb.GtmItem {
 		FollowUpAfterDays:   i.FollowUpAfterDays,
 		InThread:            i.InThread,
 		PublishPrUrl:        i.PublishPRURL,
+		EventId:             i.EventID,
 		LatestPublication:   publicationOut(i.LatestPublication),
 	}
 }

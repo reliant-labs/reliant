@@ -1,4 +1,4 @@
-// Copyright (c) 2025 Reliant Labs
+// Copyright (c) 2026 Reliant Labs
 
 import { ConnectError, Code } from "@connectrpc/connect";
 import { logger } from "@/lib/logger";
@@ -19,11 +19,7 @@ async function defaultProjectPath(isCloud: boolean): Promise<string> {
   }
 }
 
-/**
- * The current project, else the first one, else a new default project (on a
- * cloud machine's disk when `cloud`, else under the machine's home).
- * Shared by onboarding and Build an app without importing the app's router.
- */
+/** Select an existing project, or create the default on the selected machine. */
 export async function ensureDefaultProject({ cloud }: { cloud: boolean }): Promise<string> {
   const { useProjectStore } = await import("@/store/projectStore");
   const { fetchProjects } = await import("@/hooks/project-queries");
@@ -55,8 +51,7 @@ export async function ensureDefaultProject({ cloud }: { cloud: boolean }): Promi
       default_branch: "main",
     });
   } catch (err) {
-    // The default folder is already registered (an earlier attempt got as far
-    // as creating it, or another client did). Open that one rather than fail.
+    // Another client may have registered the default folder first.
     if (!(err instanceof ConnectError && err.code === Code.AlreadyExists)) throw err;
     const existing = (await fetchProjects({ fresh: true })).find((p) => p.path === projectPath);
     if (!existing) throw err;
@@ -64,6 +59,5 @@ export async function ensureDefaultProject({ cloud }: { cloud: boolean }): Promi
   }
 
   await useProjectStore.getState().selectProject(created);
-
   return created.id;
 }

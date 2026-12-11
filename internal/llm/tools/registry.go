@@ -764,6 +764,11 @@ func GetToolRegistry() []ToolDefinition {
 		{ToolGetChange, (*ToolsFactory).GetChange, []ToolTag{TagReadOnly}, PlacementServer, false},
 		{ToolManageChange, (*ToolsFactory).ManageChange, nil, PlacementServer, false},
 		{ToolChangeResults, (*ToolsFactory).ChangeResults, []ToolTag{TagReadOnly}, PlacementServer, false},
+		// The hosted secrets the user may use, by name, never by value,
+		// through the control plane's ListUsableSecrets as the user
+		// (list_secrets.go). Loaded on demand; orchestrator tier; offered
+		// only where there is a control plane (NeedsControlPlane).
+		{ToolListSecrets, (*ToolsFactory).ListSecrets, []ToolTag{TagReadOnly}, PlacementServer, false},
 		// GTM: an org's go-to-market workspace through internal/gtm, as an
 		// agent for the chat's user (gtm_tools.go). Every one is
 		// feature-gated (feature_gated.go): to a caller not entitled to GTM
@@ -815,6 +820,13 @@ func GetToolRegistry() []ToolDefinition {
 		{ToolPlanGtmCrmSetup, (*ToolsFactory).PlanGtmCrmSetup, []ToolTag{TagGTM}, PlacementServer, false},
 		{ToolResolveGtmCrmStage, (*ToolsFactory).ResolveGtmCrmStage, []ToolTag{TagGTM}, PlacementServer, false},
 		{ToolRecordGtmReply, (*ToolsFactory).RecordGtmReply, []ToolTag{TagGTM}, PlacementServer, false},
+		// Events (gtm_event_tools.go): an agent records SUGGESTED events and
+		// people met; every status past that is a person's.
+		{ToolListGtmEvents, (*ToolsFactory).ListGtmEvents, []ToolTag{TagGTM, TagReadOnly}, PlacementServer, false},
+		{ToolSaveGtmEvent, (*ToolsFactory).SaveGtmEvent, []ToolTag{TagGTM}, PlacementServer, false},
+		{ToolLinkGtmEventContact, (*ToolsFactory).LinkGtmEventContact, []ToolTag{TagGTM}, PlacementServer, false},
+		{ToolGetGtmEventFinderConfig, (*ToolsFactory).GetGtmEventFinderConfig, []ToolTag{TagGTM, TagReadOnly}, PlacementServer, false},
+		{ToolSaveGtmEvents, (*ToolsFactory).SaveGtmEvents, []ToolTag{TagGTM}, PlacementServer, false},
 		// Asks a person, on an approval card, to connect an integration in
 		// the connection dialog (connection_proposal_tool.go). Loaded on
 		// demand; the agent never sees the credential.

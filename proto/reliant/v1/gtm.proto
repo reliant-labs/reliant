@@ -8,6 +8,7 @@ import "forge/v1/forge.proto";
 import "google/protobuf/timestamp.proto";
 import "reliant/v1/gtm_common.proto";
 import "reliant/v1/gtm_crm.proto";
+import "reliant/v1/gtm_events.proto";
 import "reliant/v1/gtm_outcomes.proto";
 import "reliant/v1/gtm_prospects.proto";
 import "reliant/v1/gtm_steps.proto";
@@ -1569,6 +1570,182 @@ service GtmService {
       }
     };
   }
+
+  // UpdateGtmEventPreferences writes the org's event preferences
+  // (GtmSettings.event_preferences) at the settings revision read (0 for
+  // none saved), moving it once; the other settings are kept. Its own rpc,
+  // so an UpdateGtmSettings from any client never clears them. A person's
+  // act: an agent is PermissionDenied.
+  // forge:custom — the org's settings (gtm_org_settings) through the domain service, not CRUD.
+  rpc UpdateGtmEventPreferences(UpdateGtmEventPreferencesRequest) returns (UpdateGtmEventPreferencesResponse) {
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {
+        verb: "update"
+        target: {
+          kind: "gtm_settings"
+          id: "org_id"
+        }
+        scope: "org_id"
+      }
+    };
+  }
+
+  // --- Events (messages in gtm_events.proto). ---
+
+  // ListEvents lists the org's events by first day, then name: a date range
+  // is the calendar's read.
+  rpc ListEvents(ListEventsRequest) returns (ListEventsResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {none: "read-only"}
+    };
+  }
+
+  // GetEvent returns an event with the contacts linked to it and the ids of
+  // the items drafted for it.
+  rpc GetEvent(GetEventRequest) returns (GetEventResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {none: "read-only"}
+    };
+  }
+
+  // UpsertEvent creates an event (no id, expected_revision 0) or replaces
+  // one at the revision read. One of the same name on the same first day,
+  // or from the same source record, is AlreadyExists. An agent creates
+  // SUGGESTED events, edits a SUGGESTED event whole, and on any other edits
+  // only notes, fit, cost note and size note (PermissionDenied otherwise).
+  rpc UpsertEvent(UpsertEventRequest) returns (UpsertEventResponse) {
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {
+        verb: "upsert"
+        target: {
+          kind: "gtm_event"
+          id: "response.event.id"
+          label: "response.event.name"
+        }
+        scope: "org_id"
+      }
+    };
+  }
+
+  // SetEventStatus moves an event's status: a person's marker (GTM never
+  // registers, pays or submits a form). An agent only moves SUGGESTED to
+  // SKIPPED, with a reason (PermissionDenied otherwise).
+  rpc SetEventStatus(SetEventStatusRequest) returns (SetEventStatusResponse) {
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {
+        verb: "set_status"
+        target: {
+          kind: "gtm_event"
+          id: "id"
+        }
+        scope: "org_id"
+        detail: ["status"]
+      }
+    };
+  }
+
+  // DeleteEvent deletes an event and its contact links, and unlinks its
+  // items. A person's act: an agent is PermissionDenied.
+  rpc DeleteEvent(DeleteEventRequest) returns (DeleteEventResponse) {
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {
+        verb: "delete"
+        target: {
+          kind: "gtm_event"
+          id: "id"
+        }
+        scope: "org_id"
+      }
+    };
+  }
+
+  // AddEventContacts links contacts of the org to an event (people met,
+  // speakers, organizers, sponsors), each with a note; one already linked
+  // has its role and note replaced.
+  rpc AddEventContacts(AddEventContactsRequest) returns (AddEventContactsResponse) {
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {
+        verb: "add_contacts"
+        target: {
+          kind: "gtm_event"
+          id: "event_id"
+        }
+        scope: "org_id"
+      }
+    };
+  }
+
+  // RemoveEventContact unlinks a contact from an event. A person's act: an
+  // agent is PermissionDenied.
+  rpc RemoveEventContact(RemoveEventContactRequest) returns (RemoveEventContactResponse) {
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {
+        verb: "remove_contact"
+        target: {
+          kind: "gtm_event"
+          id: "event_id"
+        }
+        scope: "org_id"
+        detail: ["contact_id"]
+      }
+    };
+  }
+
+  // ListEventSources lists the feeds the event finder reads, oldest first,
+  // seeding the confs.tech topic files of the preferences' topics (this
+  // year's and next) the org lacks.
+  rpc ListEventSources(ListEventSourcesRequest) returns (ListEventSourcesResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {none: "read-only"}
+    };
+  }
+
+  // UpsertEventSource adds a feed (no id) or changes one at the revision
+  // read. A URL the org reads is AlreadyExists. A person's act: a URL the
+  // finder fetches is an egress decision, so an agent is PermissionDenied.
+  rpc UpsertEventSource(UpsertEventSourceRequest) returns (UpsertEventSourceResponse) {
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {
+        verb: "upsert"
+        target: {
+          kind: "gtm_event_source"
+          id: "response.source.id"
+          label: "response.source.label"
+        }
+        scope: "org_id"
+      }
+    };
+  }
+
+  // DeleteEventSource deletes a feed a person added, unlinking its events
+  // (which stay). A seeded one is FailedPrecondition: disable it instead. A
+  // person's act: an agent is PermissionDenied.
+  rpc DeleteEventSource(DeleteEventSourceRequest) returns (DeleteEventSourceResponse) {
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {
+        verb: "delete"
+        target: {
+          kind: "gtm_event_source"
+          id: "id"
+        }
+        scope: "org_id"
+      }
+    };
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -2312,6 +2489,8 @@ message GtmItem {
   // content. Set by GetItem and RecordItemPublication only; unset there for
   // an item never published through GTM, and unset in every list.
   GtmPublication latest_publication = 39;
+  // The event it was drafted for; empty for none.
+  string event_id = 40;
 }
 
 // GtmPublicationStatus is where one publication of an item to a channel is.
@@ -3286,6 +3465,8 @@ message ListItemsRequest {
   optional bool needs_response = 37;
   // Set: only the contact's items.
   optional string contact_id = 38;
+  // Only the event's items; "" for items for no event.
+  optional string event_id = 39;
 }
 
 message ListItemsResponse {
@@ -3353,6 +3534,9 @@ message CreateItemRequest {
     pattern: "^(https?://.+)?$"
     max_len: 2048
   }];
+  // The event it is drafted for; empty for none. Not content: linking an
+  // item to an event never sends it back to review.
+  string event_id = 17;
 }
 
 message CreateItemResponse {
@@ -3429,6 +3613,8 @@ message UpdateItemRequest {
     pattern: "^(https?://.+)?$"
     max_len: 2048
   }];
+  // When set, links that event; "" unlinks it. Not content.
+  optional string event_id = 35;
 }
 
 message UpdateItemResponse {
