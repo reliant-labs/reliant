@@ -263,6 +263,13 @@ type Harness struct {
 type harnessConfig struct {
 	toolExecutor toolexec.ToolExecutor
 	mcpBinder    toolexec.MCPContextBinder
+	toolsOptions []func(*tools.ToolsOptions)
+}
+
+// WithToolsOptions edits the ToolsOptions the story's ToolsFactory is built
+// from, for the dependencies a story supplies itself (the secret-exec ones).
+func WithToolsOptions(edit func(*tools.ToolsOptions)) HarnessOption {
+	return func(c *harnessConfig) { c.toolsOptions = append(c.toolsOptions, edit) }
 }
 
 // WithMCPBinder swaps the MCP binder call_llm discovers MCP tools through.
@@ -356,7 +363,11 @@ func newHarness(t *testing.T, llmScript *ScriptedLLM, opts ...HarnessOption) *Ha
 		LastActive: now,
 	}), "create story project's main worktree")
 
-	toolsFactory := tools.NewToolsFactory(&tools.ToolsOptions{Repo: s.Repo, Planning: planningtest.New(t, s.Repo)})
+	toolsOpts := &tools.ToolsOptions{Repo: s.Repo, Planning: planningtest.New(t, s.Repo)}
+	for _, edit := range cfg.toolsOptions {
+		edit(toolsOpts)
+	}
+	toolsFactory := tools.NewToolsFactory(toolsOpts)
 
 	executor := cfg.toolExecutor
 	if executor == nil {
