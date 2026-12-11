@@ -16,11 +16,11 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.temporal.io/sdk/activity"
-	temporaltest "go.temporal.io/sdk/testsuite"
 
 	configv1 "github.com/reliant-labs/reliant/gen/reliant/config/v1"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/stepsecrets"
+	"github.com/reliant-labs/reliant/internal/temporal/temporaltest"
 )
 
 const secretValue = "cf_live_TOKEN_value_42"
@@ -383,7 +383,7 @@ func TestNewRequiresVerifiedTransport(t *testing.T) {
 		_, err := New(Deps{Store: &memoryStore{}, Worker: &configv1.WorkerConfig{HostedActionsUrl: u}, Sign: sign})
 		assert.Error(t, err, u)
 	}
-	_, err := New(Deps{Store: &memoryStore{}, Worker: &configv1.WorkerConfig{HostedActionsUrl: "https://controller.example"}})
+	_, err := New(Deps{Store: &memoryStore{}, Worker: &configv1.WorkerConfig{HostedActionsUrl: "https://controller.example"}, Sign: nil})
 	assert.Error(t, err, "a signer is required")
 	_, err = New(Deps{Store: &memoryStore{}, Worker: &configv1.WorkerConfig{HostedActionsUrl: "https://controller.example"}, Sign: sign})
 	assert.NoError(t, err)

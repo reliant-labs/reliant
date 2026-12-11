@@ -82,5 +82,6 @@ type Deps struct {
 	// Sign mints the internal-service JWT the controller authenticates.
 	Sign func() (string, error)
 	// HTTPClient is optional (tests); it is copied and redirects disabled.
+	// forge:optional-dep
 	HTTPClient *http.Client
 }
