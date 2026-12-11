@@ -8,6 +8,7 @@ import { CredentialDecision } from "@/gen/controlplane/services/secret_store/v1/
 import { SecretRequestCardSchema, SecretRequestCardStatus } from "@/gen/reliant/v1/approval_pb";
 import {
   NOT_ADMIN_MESSAGE,
+  NO_VALUE_YET_MESSAGE,
   STALE_REQUEST_NOTICE,
   decideSecretRequest,
   type SecretDecisionDeps,
@@ -132,5 +133,55 @@ describe("decideSecretRequest", () => {
     });
     expect(d.deny).toHaveBeenCalledWith("ap-1");
     expect(d.approve).not.toHaveBeenCalled();
+  });
+
+  describe("provide", () => {
+    const provide = create(SecretRequestCardSchema, { ...card, kind: "provide" });
+
+    it("sends the value only when approving a provide request", async () => {
+      const d = deps();
+      await decideSecretRequest(d, provide, "ap-1", "approve", "v@lue");
+      expect(d.decideCredentialRequest).toHaveBeenCalledWith(expect.objectContaining({ value: "v@lue" }));
+      expect(d.approve).toHaveBeenCalledWith("ap-1");
+    });
+
+    it("sends no value field when it is empty", async () => {
+      const d = deps();
+      await decideSecretRequest(d, provide, "ap-1", "approve", "");
+      expect(d.decideCredentialRequest.mock.calls[0][0]).not.toHaveProperty("value");
+    });
+
+    it("refuses a value on deny or on another kind", async () => {
+      const d = deps();
+      await expect(decideSecretRequest(d, provide, "ap-1", "deny", "x")).rejects.toThrow(/only sent when approving a provide/);
+      await expect(decideSecretRequest(d, card, "ap-1", "approve", "x")).rejects.toThrow(/only sent when approving a provide/);
+      expect(d.decideCredentialRequest).not.toHaveBeenCalled();
+    });
+
+    it("refuses a value over 64 KiB of UTF-8", async () => {
+      const d = deps();
+      await expect(decideSecretRequest(d, provide, "ap-1", "approve", "é".repeat(32 * 1024 + 1))).rejects.toThrow(/64 KiB/);
+      expect(d.decideCredentialRequest).not.toHaveBeenCalled();
+    });
+
+    it("says the secret has no value yet when approving with none is NOT_FOUND", async () => {
+      const d = deps({
+        decideCredentialRequest: vi.fn(async () => {
+          throw new ConnectError("secret not found", Code.NotFound);
+        }),
+      });
+      await expect(decideSecretRequest(d, provide, "ap-1", "approve")).rejects.toThrow(NO_VALUE_YET_MESSAGE);
+      expect(d.approve).not.toHaveBeenCalled();
+    });
+
+    it("never echoes the value in an error", async () => {
+      const d = deps({
+        decideCredentialRequest: vi.fn(async () => {
+          throw new ConnectError("bad value v@lue", Code.InvalidArgument);
+        }),
+      });
+      const err = await decideSecretRequest(d, provide, "ap-1", "approve", "v@lue").catch((e: Error) => e);
+      expect((err as Error).message).not.toContain("v@lue");
+    });
   });
 });

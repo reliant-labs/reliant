@@ -13,16 +13,20 @@
  * A request filed by a workflow save the person just approved (toolCallId
  * with a live intent, lib/secretRequestIntents) is approved once on its own;
  * a provide request never is.
+ *
+ * A provide request's approver may type the value under the hosts. It is
+ * write-only: sent to control-plane's secret store on approve and cleared
+ * from state as the decision starts, never logged, cached or shown again.
  */
 
-import { useEffect, type ReactNode } from "react";
+import { useEffect, useId, useState, type ReactNode } from "react";
 
 import { StepUpDialog } from "@/components/Forge/Secrets/StepUpDialog";
 import { SecretRequestCardStatus, type SecretRequestCard as SecretRequestCardData } from "@/gen/reliant/v1/approval_pb";
 import { useSecretRequestDecision } from "@/hooks/useSecretRequestDecision";
 import { formatAbsoluteTime } from "@/lib/relativeTime";
 import { consumeSecretRequestIntent } from "@/lib/secretRequestIntents";
-import type { SecretDecision } from "@/services/secretRequests";
+import { MAX_PROVIDED_VALUE_BYTES, providedValueBytes, type SecretDecision } from "@/services/secretRequests";
 import { ApprovalActions } from "./ApprovalActions";
 
 export interface SecretRequestCardProps {
@@ -75,8 +79,15 @@ export function SecretRequestCard({ card, approvalId, onDecided, now }: SecretRe
   const status =
     card.status === SecretRequestCardStatus.PENDING && !open ? "Expired" : STATUS_LABEL[card.status];
 
+  const valueId = useId();
+  const [value, setValue] = useState("");
+  const tooLarge = providedValueBytes(value) > MAX_PROVIDED_VALUE_BYTES;
+
   const act = async (decision: SecretDecision, quiet = false) => {
-    if (await decide(decision, { quiet })) onDecided?.(decision);
+    // The value leaves state before the call: it lives only in this frame.
+    const provided = card.kind === "provide" && decision === "approve" && value !== "" ? value : undefined;
+    setValue("");
+    if (await decide(decision, provided === undefined ? { quiet } : { quiet, value: provided })) onDecided?.(decision);
   };
 
   const autoApprove = open && (card.kind === "grant" || card.kind === "mint") && !!card.toolCallId;
@@ -103,7 +114,7 @@ export function SecretRequestCard({ card, approvalId, onDecided, now }: SecretRe
       </p>
       {card.kind === "provide" && (
         <p className="text-ui text-muted-foreground">
-          An approver supplies the value. Approve grants the secret's current value.
+          An approver supplies the value. Approve grants the secret's current value unless you type a new one.
         </p>
       )}
       <dl className="space-y-1.5">
@@ -152,6 +163,31 @@ export function SecretRequestCard({ card, approvalId, onDecided, now }: SecretRe
         {card.requestedAt && <Field label="Requested">{formatAbsoluteTime(card.requestedAt)}</Field>}
         {card.expiresAt && <Field label="Expires">{formatAbsoluteTime(card.expiresAt)}</Field>}
       </dl>
+      {open && card.kind === "provide" && (
+        <div className="space-y-1">
+          <label htmlFor={valueId} className="block text-meta font-medium text-foreground">
+            Value for <span className="font-mono">{card.secretName}</span>
+          </label>
+          <input
+            id={valueId}
+            type="password"
+            value={value}
+            onChange={(e) => setValue(e.target.value)}
+            disabled={busy}
+            /* new-password: browsers never offer to save it into a password manager. */
+            autoComplete="new-password"
+            spellCheck={false}
+            aria-invalid={tooLarge || undefined}
+            aria-describedby={`${valueId}-help`}
+            className="w-full rounded-md border border-border bg-background px-3 py-1.5 font-mono text-ui text-foreground focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:text-muted-foreground"
+          />
+          <p id={`${valueId}-help`} className={tooLarge ? "text-meta text-destructive-ink" : "text-meta text-muted-foreground"}>
+            {tooLarge
+              ? "The value is larger than 64 KiB; control-plane refuses it."
+              : "Sent only to the control plane's secret store; Reliant never stores it. Leave empty to grant the secret's current value."}
+          </p>
+        </div>
+      )}
       {status && (
         <p className="text-ui text-muted-foreground" role="status">
           <span className="font-medium text-foreground">{status}</span>
@@ -174,7 +210,7 @@ export function SecretRequestCard({ card, approvalId, onDecided, now }: SecretRe
             compact
             approveName={`Approve ${workflow} using ${card.secretName}`}
             denyName={`Deny ${workflow} using ${card.secretName}`}
-            disabled={busy}
+            disabled={busy || tooLarge}
             onApprove={() => void act("approve")}
             onDeny={() => void act("deny")}
           />

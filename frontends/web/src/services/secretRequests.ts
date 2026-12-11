@@ -19,6 +19,10 @@
  *   2. reliant ApprovalService approve / deny on the card's approval.
  *      `secret_request_still_pending` means step 1 did not land.
  *
+ * Approving a provide request may carry the value the approver typed. It goes
+ * to control-plane only (the secret's next version, attributed to them), is
+ * never part of an error message, and is not kept here past the call.
+ *
  * Pure of React: the clients come in as `SecretDecisionDeps`.
  */
 
@@ -30,6 +34,16 @@ import { hasErrorReason } from "@/lib/errorReasons";
 
 export const STALE_REQUEST_NOTICE = "The workflow changed since this request; the next run files a new one.";
 export const NOT_ADMIN_MESSAGE = "Only an owner or admin of the organization can decide this.";
+export const NO_VALUE_YET_MESSAGE = "The secret has no value yet: type one to approve.";
+export const VALUE_REJECTED_MESSAGE = "control-plane refused the value.";
+
+/** control-plane's cap on a provided value, in UTF-8 bytes. */
+export const MAX_PROVIDED_VALUE_BYTES = 64 * 1024;
+
+/** The UTF-8 size of a value an approver typed. */
+export function providedValueBytes(value: string): number {
+  return new TextEncoder().encode(value).length;
+}
 
 export interface SecretDecisionDeps {
   /** control-plane SecretStoreService.DecideCredentialRequest, as the signed-in person. */
@@ -38,6 +52,8 @@ export interface SecretDecisionDeps {
     requestId: string;
     decision: CredentialDecision;
     reviewedDigest: string;
+    /** Only on approving a provide request: the secret's next version. */
+    value?: string;
   }): Promise<unknown>;
   /**
    * Run a write behind the environment's step-up: when it is refused with
@@ -75,18 +91,33 @@ function isForbidden(err: unknown): boolean {
   return err instanceof ConnectError && (err.code === Code.PermissionDenied || err.code === Code.NotFound);
 }
 
+function isNotFound(err: unknown): boolean {
+  return err instanceof ConnectError && err.code === Code.NotFound;
+}
+
 export async function decideSecretRequest(
   deps: SecretDecisionDeps,
   card: SecretRequestCard,
   approvalId: string,
   decision: SecretDecision,
+  value?: string,
 ): Promise<SecretDecisionResult> {
+  // A value is only ever the answer to a provide request, and only on approve;
+  // control-plane refuses it anywhere else, so passing one is a caller bug.
+  if (value !== undefined && (decision !== "approve" || card.kind !== "provide")) {
+    throw new Error("decideSecretRequest: a value is only sent when approving a provide request");
+  }
+  const providing = value !== undefined && value !== "";
+  if (providing && providedValueBytes(value) > MAX_PROVIDED_VALUE_BYTES) {
+    throw new SecretDecisionError("The value is larger than 64 KiB.", null);
+  }
   const decide = () =>
     deps.decideCredentialRequest({
       environmentId: card.environmentId,
       requestId: card.requestId,
       decision: decision === "approve" ? CredentialDecision.APPROVE : CredentialDecision.DENY,
       reviewedDigest: decision === "approve" ? (card.workflow?.definitionDigest ?? "") : "",
+      ...(providing ? { value } : {}),
     });
   try {
     // A denial never needs a step-up: refusing a secret cannot leak one.
@@ -95,7 +126,14 @@ export async function decideSecretRequest(
     if (hasErrorReason(err, "credential_request_stale")) {
       return { notice: STALE_REQUEST_NOTICE };
     } else if (!hasErrorReason(err, "credential_request_not_pending")) {
-      throw new SecretDecisionError(isForbidden(err) ? NOT_ADMIN_MESSAGE : messageOf(err), err);
+      // Approving a provide with no value grants the current one: NOT_FOUND
+      // there means the secret has none yet.
+      if (card.kind === "provide" && decision === "approve" && !providing && isNotFound(err)) {
+        throw new SecretDecisionError(NO_VALUE_YET_MESSAGE, err);
+      }
+      const message = isForbidden(err) ? NOT_ADMIN_MESSAGE : messageOf(err);
+      // Never show the value back, even if a server echoed it.
+      throw new SecretDecisionError(providing && message.includes(value) ? VALUE_REJECTED_MESSAGE : message, err);
     }
   }
   try {
