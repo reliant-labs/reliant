@@ -35,6 +35,32 @@ func TestParse(t *testing.T) {
 	assert.Len(t, Parse("a\n  ---\nb"), 1, "an indented --- is not a separator")
 }
 
+func TestParseLongFences(t *testing.T) {
+	for _, marker := range []string{"`", "~"} {
+		for _, close := range []string{strings.Repeat(marker, 4), strings.Repeat(marker, 5) + " \t"} {
+			t.Run(marker+close, func(t *testing.T) {
+				code := strings.Join([]string{
+					strings.Repeat(marker, 4) + "text",
+					strings.Repeat(marker, 3),
+					"---",
+					"Note: code, not notes",
+					"Source: code, not a footnote",
+					strings.Repeat(marker, 4) + " not a closing fence",
+					"---",
+					"Sources: still code",
+					close,
+				}, "\n")
+				slides := Parse(code + "\nSource: real source\nNote: real note\n---\n# Next")
+				require.Len(t, slides, 2)
+				assert.Equal(t, strings.TrimSpace(code), slides[0].BodyMD)
+				assert.Equal(t, []string{"real source"}, slides[0].Sources)
+				assert.Equal(t, "real note", slides[0].Notes)
+				assert.Equal(t, "# Next", slides[1].BodyMD)
+			})
+		}
+	}
+}
+
 func TestRender(t *testing.T) {
 	page, err := Render("Seed deck <draft>", sample, Options{})
 	require.NoError(t, err)

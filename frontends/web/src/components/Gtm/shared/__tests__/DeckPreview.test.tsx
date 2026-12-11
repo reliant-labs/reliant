@@ -21,7 +21,10 @@ afterEach(() => {
 
 describe("DeckPreview", () => {
   it("renders the deck in a sandboxed frame, never same-origin", async () => {
-    const render = vi.fn((req: RenderDeckRequest) => ({ html: `<!doctype html><title>${req.title}</title><p>deck</p>`, slideCount: 3, renderVersion: "gtm-deck-v1" }));
+    const render = vi.fn((input: unknown) => {
+      const req = input as RenderDeckRequest;
+      return { html: `<!doctype html><title>${req.title}</title><p>deck</p>`, slideCount: 3, renderVersion: "gtm-deck-v1" };
+    });
     renderGtm(<DeckPreview orgId={TEST_ORG} title="Seed deck" bodyMd={"# A\n\n---\n\n## B\n\n---\n\n## C"} />, { "GtmService.RenderDeck": render });
     const frame = await screen.findByTitle("Deck preview: Seed deck");
     expect(frame.getAttribute("sandbox")).toBe(DECK_SANDBOX);

@@ -105,12 +105,21 @@ func Parse(md string) []Slide {
 	}
 	for _, line := range strings.Split(md, "\n") {
 		trimmed := strings.TrimSpace(line)
+		// CommonMark fences may be indented by up to three spaces. Keep
+		// the entire opening run: a shorter run is content, not a close.
+		fenceLine := strings.TrimLeft(line, " ")
+		run := 0
+		if len(line)-len(fenceLine) <= 3 && len(fenceLine) > 0 && (fenceLine[0] == '`' || fenceLine[0] == '~') {
+			for run < len(fenceLine) && fenceLine[run] == fenceLine[0] {
+				run++
+			}
+		}
 		if fence != "" {
-			if strings.HasPrefix(trimmed, fence) {
+			if run >= len(fence) && fenceLine[0] == fence[0] && strings.Trim(fenceLine[run:], " \t") == "" {
 				fence = ""
 			}
-		} else if strings.HasPrefix(trimmed, "```") || strings.HasPrefix(trimmed, "~~~") {
-			fence = trimmed[:3]
+		} else if run >= 3 && (fenceLine[0] != '`' || !strings.Contains(fenceLine[run:], "`")) {
+			fence = fenceLine[:run]
 		} else {
 			switch {
 			case trimmed == "---" && line == trimmed:

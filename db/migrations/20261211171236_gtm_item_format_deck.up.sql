@@ -15,7 +15,7 @@
 -- Each DROP and ADD is one ALTER TABLE: one lock, and no instant without the
 -- constraint. The new CHECKs are added NOT VALID, so the ACCESS EXCLUSIVE
 -- lock is held for the catalog change only, never a scan; lock_timeout bounds
--- the wait. 20261211092017_gtm_item_format_deck_validate validates the
+-- the wait. 20261211171237_gtm_item_format_deck_validate validates the
 -- existing rows in its own transaction. Every existing row satisfied the
 -- narrower CHECK each replaces, so validation cannot fail.
 --

@@ -109,6 +109,12 @@ func (a *CleanupActivity) Execute(ctx context.Context, input CleanupInput) (Clea
 	// announces the close on the chat feed.
 	cancelledCount := 0
 	for _, approval := range pendingApprovals {
+		// An access request for a connection waits on no run (the run that
+		// asked already failed): an administrator decides it whenever they
+		// get to it, so the run's end does not close it.
+		if approval.IsInformational() {
+			continue
+		}
 		closed, err := a.approvals.ResolvePendingApproval(ctx, approval.ID,
 			int32(reliantv1.ApprovalStatus_APPROVAL_STATUS_CANCELLED),
 			"The run waiting on this request ended; nothing was approved.", "run_ended")
