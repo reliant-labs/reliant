@@ -196,8 +196,8 @@ func TestGTMEventTools_ParseFeed(t *testing.T) {
 		assert.Equal(t, "BEGIN:VCALENDAR", in.Text)
 		end := gtmToolDay("2027-02-20")
 		return gtm.ParseEventFeedResult{SourceID: "s1", Kind: gtm.EventSourceICal, Parsed: 3, Stored: 1, Candidates: []gtm.EventCandidate{{
-			Key: "s1#0", Ref: "uid-1", Description: "Talks.",
-			EventFields: gtm.EventFields{Name: "KCD Florida", StartsOn: gtmToolDay("2027-02-19"), EndsOn: &end, City: "Miami", Placement: gtm.EventPlacementHome},
+			Key: "s1#0", Ref: "uid-1", Description: "Talks.", AlreadyStored: true, HighValue: true,
+			EventFields: gtm.EventFields{Name: "KCD Florida", StartsOn: gtmToolDay("2027-02-19"), EndsOn: &end, City: "Miami", Placement: gtm.EventPlacementUnknown, PlacementReason: "Stored decision."},
 		}}}, nil
 	}
 	out := decodeGTM(t, runGTM(t, newGTMTestTool(ToolParseGtmEventFeed, m, nil), gtmTestChat, `{"source_id":"s1","text":"BEGIN:VCALENDAR"}`))
@@ -206,6 +206,9 @@ func TestGTMEventTools_ParseFeed(t *testing.T) {
 	assert.Equal(t, "s1#0", c["key"])
 	assert.Equal(t, "s1", c["source_id"])
 	assert.Equal(t, "2027-02-20", c["ends_on"])
-	assert.Equal(t, "HOME", c["placement"])
+	assert.Equal(t, "UNKNOWN", c["placement"])
+	assert.Equal(t, true, c["already_stored"])
+	assert.Equal(t, true, c["high_value"])
+	assert.Equal(t, "Stored decision.", c["placement_reason"])
 	assert.Equal(t, "Talks.", c["description"])
 }

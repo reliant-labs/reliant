@@ -54,6 +54,8 @@ type EventCandidate struct {
 	// AlreadyStored is an event the org holds whose days or URL changed
 	// upstream: saved as it is (a SUGGESTED one moves, another gets a note).
 	AlreadyStored bool
+	// HighValue preserves the stored admission decision for upstream updates.
+	HighValue bool
 	// EventID is the stored event's, when AlreadyStored.
 	EventID string
 }
@@ -127,11 +129,13 @@ func (s *service) ParseEventFeed(ctx context.Context, actor Actor, in ParseEvent
 	if msg := strings.TrimSpace(in.FetchError); msg != "" {
 		// The fetch's own error: the platform's text about the request (a
 		// status, a timeout, a size), never the feed's body.
-		return out, record(0, "fetch failed: "+briefText(msg))
+		err := record(0, "fetch failed: "+briefText(msg))
+		return out, err
 	}
 	fk, ok := feedKindOf[kind]
 	if !ok {
-		return out, record(0, "not a feed kind GTM parses")
+		err := record(0, "not a feed kind GTM parses")
+		return out, err
 	}
 	prefs, err := s.eventPreferences(ctx, actor.OrgID)
 	if err != nil {
@@ -145,7 +149,8 @@ func (s *service) ParseEventFeed(ctx context.Context, actor Actor, in ParseEvent
 	}
 	res, err := eventfeed.Parse(fk, []byte(in.Text), eventfeed.Options{Now: now, Location: loc, MaxEvents: MaxEventFeedCandidates})
 	if err != nil {
-		return out, record(0, feedError(err))
+		err := record(0, feedError(err))
+		return out, err
 	}
 	out.Parsed, out.Invalid, out.Past, out.BeyondHorizon, out.Truncated = len(res.Events), res.Invalid, res.Past, res.BeyondHorizon, res.Truncated
 
@@ -174,10 +179,6 @@ func (s *service) ParseEventFeed(ctx context.Context, actor Actor, in ParseEvent
 	judgeable := strings.TrimSpace(prefs.ElsewhereRuleMD) != ""
 	for i, e := range res.Events {
 		placement := placementOf[eventfeed.Place(e, home)]
-		if (placement == EventPlacementUnknown || placement == EventPlacementOnline) && !judgeable {
-			out.NotPlaced++
-			continue
-		}
 		c := EventCandidate{
 			Key: fmt.Sprintf("%s#%d", src.ID, i), Ref: e.Ref, Description: e.Description,
 			EventFields: EventFields{
@@ -196,10 +197,16 @@ func (s *service) ParseEventFeed(ctx context.Context, actor Actor, in ParseEvent
 				continue
 			}
 			c.AlreadyStored, c.EventID = true, have.ID
+			c.HighValue = have.Placement == EventPlacementHighValue
+			c.PlacementReason = have.PlacementReason
+		} else if (placement == EventPlacementUnknown || placement == EventPlacementOnline) && !judgeable {
+			out.NotPlaced++
+			continue
 		}
 		out.Candidates = append(out.Candidates, c)
 	}
-	return out, record(len(res.Events), "")
+	err = record(len(res.Events), "")
+	return out, err
 }
 
 // nameDayKey is gtm_events' (name_norm, starts_on) key.

@@ -869,13 +869,20 @@ func (s *service) GetEventFinderConfig(ctx context.Context, actor Actor) (EventF
 	}
 	today := asDate(s.now())
 	before := today.Add(CFPClosingWindow + 24*time.Hour)
-	closing, err := s.store.ListEvents(ctx, EventFilter{OrgID: actor.OrgID, Statuses: []EventStatus{EventConsidering, EventRegistered}, CFPBefore: &before, Limit: MaxEventPageSize})
-	if err != nil {
-		return EventFinderConfig{}, err
-	}
-	for _, r := range closing {
-		if r.CfpDeadline != nil && !asDate(*r.CfpDeadline).Before(today) {
-			cfg.CFPsClosing = append(cfg.CFPsClosing, eventFromRow(r))
+	// Exhaust the start-date ordered pages before sorting by deadline: old
+	// CFPs and later-starting events must not hide an imminent deadline.
+	for offset := 0; ; offset += MaxEventPageSize {
+		closing, err := s.store.ListEvents(ctx, EventFilter{OrgID: actor.OrgID, Statuses: []EventStatus{EventConsidering, EventRegistered}, CFPBefore: &before, Limit: MaxEventPageSize, Offset: offset})
+		if err != nil {
+			return EventFinderConfig{}, err
+		}
+		for _, r := range closing {
+			if r.CfpDeadline != nil && !asDate(*r.CfpDeadline).Before(today) {
+				cfg.CFPsClosing = append(cfg.CFPsClosing, eventFromRow(r))
+			}
+		}
+		if len(closing) < MaxEventPageSize {
+			break
 		}
 	}
 	slices.SortStableFunc(cfg.CFPsClosing, func(a, b Event) int { return a.CFPDeadline.Compare(*b.CFPDeadline) })

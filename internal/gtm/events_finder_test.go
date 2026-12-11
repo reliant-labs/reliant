@@ -13,6 +13,43 @@ import (
 // The finder's parse step over a recorded iCal feed: candidates placed by
 // the org's home area, what the org already holds left out, the read (or
 // its error) recorded on the source, and nothing saved.
+func TestParseStoredHighValueChanges(t *testing.T) {
+	for _, status := range []EventStatus{EventSuggested, EventRegistered} {
+		t.Run(string(status), func(t *testing.T) {
+			f := newFixture(t)
+			src, err := f.svc.UpsertEventSource(ctx(), person, UpsertEventSourceInput{Kind: EventSourceICal, URL: "https://example.com/events.ics", Enabled: true})
+			require.NoError(t, err)
+			fields := EventFields{Name: "Remote builders", StartsOn: day("2027-01-14"), Placement: EventPlacementUnknown, PlacementReason: "Builders match the rule."}
+			saved, err := f.svc.SaveEvents(ctx(), agent, SaveEventsInput{SourceID: src.ID, Events: []SaveEventInput{{Ref: "remote", HighValue: true, EventFields: fields}}})
+			require.NoError(t, err)
+			require.Equal(t, SaveEventCreated, saved.Results[0].Outcome)
+			id := saved.Results[0].EventID
+			if status == EventRegistered {
+				ev, err := f.svc.GetEvent(ctx(), person, id)
+				require.NoError(t, err)
+				_, err = f.svc.SetEventStatus(ctx(), person, SetEventStatusInput{ID: id, ExpectedRevision: ev.Event.Revision, Status: status})
+				require.NoError(t, err)
+			}
+			// No elsewhere rule remains: a stored decision must still survive.
+			body := "BEGIN:VCALENDAR\nVERSION:2.0\nBEGIN:VEVENT\nUID:remote\nSUMMARY:Remote builders\nDTSTART;VALUE=DATE:20270115\nURL:https://example.com/changed\nEND:VEVENT\nEND:VCALENDAR"
+			parsed, err := f.svc.ParseEventFeed(ctx(), agent, ParseEventFeedInput{SourceID: src.ID, Text: body})
+			require.NoError(t, err)
+			require.Len(t, parsed.Candidates, 1)
+			c := parsed.Candidates[0]
+			assert.True(t, c.AlreadyStored)
+			assert.True(t, c.HighValue)
+			assert.Equal(t, fields.PlacementReason, c.PlacementReason)
+			updated, err := f.svc.SaveEvents(ctx(), agent, SaveEventsInput{SourceID: src.ID, Events: []SaveEventInput{{Ref: c.Ref, HighValue: c.HighValue, EventFields: c.EventFields}}})
+			require.NoError(t, err)
+			want := SaveEventUpdated
+			if status == EventRegistered {
+				want = SaveEventNoted
+			}
+			assert.Equal(t, want, updated.Results[0].Outcome, updated.Results[0].Note)
+		})
+	}
+}
+
 func TestParseEventFeed(t *testing.T) {
 	f := newFixture(t)
 	body, err := os.ReadFile("eventfeed/testdata/miami.ics")

@@ -682,6 +682,7 @@ func parseGtmEventFeed(ctx context.Context, svc GTMService, actor gtm.Actor, p P
 	for _, c := range res.Candidates {
 		item := SaveGtmEventItem{
 			Key: c.Key, SourceID: res.SourceID, AlreadyStored: c.AlreadyStored, Ref: c.Ref, Name: c.Name,
+			HighValue: c.HighValue, PlacementReason: c.PlacementReason,
 			StartsOn: gtmDate(c.StartsOn), EndsOn: gtmDatePtr(c.EndsOn), StartsAt: gtmTimeOut(c.StartsAt), EndsAt: gtmTimeOut(c.EndsAt),
 			Online: c.Online, City: c.City, Country: c.Country, Venue: c.Venue, Latitude: c.Latitude, Longitude: c.Longitude,
 			URL: c.URL, CFPURL: c.CFPURL, CFPDeadline: gtmDatePtr(c.CFPDeadline), Placement: gtmShort(gtmEventPlacement, string(c.Placement)),
