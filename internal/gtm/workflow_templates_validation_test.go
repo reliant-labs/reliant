@@ -216,15 +216,26 @@ func TestDefaultWorkflowTemplatesSendOnlyInFollowUpSender(t *testing.T) {
 	}
 }
 
-// The founder digest reads GTM with read tools only and posts to Slack only
-// the digest, only when a channel is set.
+// The founder digest reads GTM with read tools only, puts the digest in the
+// enabling person's Inbox by default (no connection needed), and posts it to
+// Slack only when asked to and a channel is set.
 func TestFounderRemindersTemplate(t *testing.T) {
 	seed, nodes := seedNodes(t, "founder-reminders")
 	assert.False(t, seed.NeedsMachine)
+	assert.Equal(t, int32(2), seed.Version, "a SEED row of v1 (Slack only) is refreshed")
+	assert.Contains(t, seed.Definition, "default: inbox")
+	notify := nodes["notify"]
+	assert.Equal(t, "invoke_tool", notify["type"])
+	assert.Equal(t, "notify", notify["tool"])
+	assert.Contains(t, notify["condition"], "inputs.deliver != 'slack'")
+	params := notify["params"].(map[string]any)
+	assert.Contains(t, params["body"], "nodes.digest.response.text")
+	assert.Contains(t, params["dedupe_key"], "gtm-founder-digest:{{ inputs.campaign_id }}:", "a retried run sends one notice")
 	assert.Equal(t, []string{"get_gtm_campaign_brief", "list_gtm_campaigns", "list_gtm_campaign_steps", "list_gtm_calendar", "list_gtm_strategies"}, agentTools(t, nodes["digest"]))
 	post := nodes["post"]
 	assert.Equal(t, "slack/message.post@1", post["uses"])
 	assert.Contains(t, post["condition"], "inputs.slack_channel != ''")
+	assert.Contains(t, post["condition"], "inputs.deliver != 'inbox'")
 	assert.Contains(t, post["with"].(map[string]any)["text"], "nodes.digest.response.text")
 	actions := 0
 	for _, n := range nodes {
@@ -381,6 +392,16 @@ func TestGrowthReviewTemplate(t *testing.T) {
 	for _, s := range []string{"Fix:", "Activation:", "Retention:", "Market:", "Sell:", "Build:", "Small numbers", "Hysteresis"} {
 		assert.Contains(t, seed.Definition, s)
 	}
+	// v2: the review itself reaches the founder's Inbox by default, or a
+	// summary reaches Slack when asked.
+	assert.Equal(t, int32(2), seed.Version)
+	notify := nodes["notify"]
+	assert.Equal(t, "invoke_tool", notify["type"])
+	assert.Equal(t, "notify", notify["tool"])
+	assert.Equal(t, "inputs.deliver != 'slack'", notify["condition"])
+	assert.Contains(t, notify["params"].(map[string]any)["body"], "nodes.review.response.review_md")
+	assert.Equal(t, "slack/message.post@1", nodes["post"]["uses"])
+	assert.Contains(t, nodes["post"]["condition"], "inputs.deliver != 'inbox' && inputs.slack_channel != ''")
 }
 
 // Teardown outreach: a passive teardown whose header checks are the
