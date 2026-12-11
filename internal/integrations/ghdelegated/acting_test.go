@@ -131,10 +131,10 @@ func TestCheckRunWritesAskForChecksAlone(t *testing.T) {
 	assert.Nil(t, permissionsFor("check_run.list"), "a read is the owner's: never a bot token")
 }
 
-// A release is contents alone: the bot's token for it carries no issues or
+// A release, a branch and a file write are contents alone: the bot's token for it carries no issues or
 // pull_requests, which control-plane's default cap would add.
 func TestReleaseWritesAskForContentsAlone(t *testing.T) {
-	for _, action := range []string{"release.create", "release.update"} {
+	for _, action := range []string{"release.create", "release.update", "ref.create", "content.put"} {
 		assert.Equal(t, map[string]string{"contents": "write"}, permissionsFor(action), action)
 	}
 	for _, read := range []string{"branch.rules", "compare", "commit.statuses"} {

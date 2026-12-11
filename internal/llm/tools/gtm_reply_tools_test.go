@@ -105,3 +105,41 @@ func TestRecordGtmReply_NodeExposedAndUnattended(t *testing.T) {
 	assert.Empty(t, UnattendedWithholding(ToolRecordGtmReply))
 	assert.True(t, gtmCaps([]string{ToolRecordGtmReply}, nil, true).Offers(ToolRecordGtmReply))
 }
+
+// record_gtm_publish_pr records the pull request on the item, as the run's
+// agent, at the item's current revision, and nothing else; a repeat with
+// the same URL writes nothing.
+func TestRecordGtmPublishPR(t *testing.T) {
+	const url = "https://github.com/acme/site/pull/7"
+	m := gtmMock(t)
+	m.GetItemFunc = func(_ context.Context, a gtm.Actor, in gtm.GetItemInput) (gtm.Item, error) {
+		assert.Equal(t, gtmAgent, a)
+		assert.Equal(t, "item-1", in.ID)
+		return gtm.Item{ID: "item-1", Revision: 4}, nil
+	}
+	m.UpdateItemFunc = func(_ context.Context, a gtm.Actor, in gtm.UpdateItemInput) (gtm.Item, error) {
+		assert.Equal(t, gtmAgent, a)
+		require.NotNil(t, in.PublishPRURL)
+		assert.Equal(t, gtm.UpdateItemInput{ID: "item-1", ExpectedRevision: 4, PublishPRURL: in.PublishPRURL}, in, "publish_pr_url and nothing else")
+		assert.Equal(t, url, *in.PublishPRURL)
+		return gtm.Item{ID: "item-1", Revision: 5, PublishPRURL: url}, nil
+	}
+	resp := runGTM(t, newGTMTestTool(ToolRecordGtmPublishPR, m, nil), gtmTestChat, `{"item_id":" item-1 ","pr_url":"`+url+`"}`)
+	assert.Equal(t, map[string]any{"item_id": "item-1", "revision": float64(5), "publish_pr_url": url}, decodeGTM(t, resp))
+	var meta RecordGtmPublishPROutput
+	require.NoError(t, json.Unmarshal([]byte(resp.Metadata), &meta), "the structured output a node reads")
+	assert.Equal(t, url, meta.PublishPRURL)
+	require.Len(t, m.UpdateItemCalls(), 1)
+
+	t.Run("already recorded", func(t *testing.T) {
+		m.GetItemFunc = func(context.Context, gtm.Actor, gtm.GetItemInput) (gtm.Item, error) {
+			return gtm.Item{ID: "item-1", Revision: 5, PublishPRURL: url}, nil
+		}
+		decodeGTM(t, runGTM(t, newGTMTestTool(ToolRecordGtmPublishPR, m, nil), gtmTestChat, `{"item_id":"item-1","pr_url":"`+url+`"}`))
+		assert.Len(t, m.UpdateItemCalls(), 1, "no second write")
+	})
+	t.Run("not https", func(t *testing.T) {
+		resp := runGTM(t, newGTMTestTool(ToolRecordGtmPublishPR, m, nil), gtmTestChat, `{"item_id":"item-1","pr_url":"javascript:alert(1)"}`)
+		assert.True(t, resp.IsError)
+	})
+}

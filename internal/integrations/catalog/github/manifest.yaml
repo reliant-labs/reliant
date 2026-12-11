@@ -133,6 +133,8 @@ actions:
   - $ref: actions/commit.statuses.yaml
   - $ref: actions/release.create.yaml
   - $ref: actions/release.update.yaml
+  - $ref: actions/ref.create.yaml
+  - $ref: actions/content.put.yaml
 
 triggers:
   - $ref: events/issue.opened.yaml

@@ -188,6 +188,9 @@ var actionPermissions = map[string]map[string]string{
 	// A release tags a commit and publishes notes: contents alone.
 	"release.create": {"contents": "write"},
 	"release.update": {"contents": "write"},
+	// A branch and a file commit write the repository's contents alone.
+	"ref.create":  {"contents": "write"},
+	"content.put": {"contents": "write"},
 	// git_publish's push (writeledger.GitPushAction): a branch is contents.
 	"git.push": {"contents": "write"},
 }

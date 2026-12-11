@@ -1532,6 +1532,13 @@ var generatedToolParams = map[string]ToolParams{
 		},
 		Unbindable: map[string]string{},
 	},
+	"record_gtm_publish_pr": {
+		Bindable: map[string]struct{}{
+			"item_id": {},
+			"pr_url":  {},
+		},
+		Unbindable: map[string]string{},
+	},
 	"record_gtm_reply": {
 		Bindable: map[string]struct{}{
 			"message_id": {},
@@ -2216,6 +2223,7 @@ var generatedFeatureGated = map[string]string{
 	"list_gtm_strategy_library":    "gtm",
 	"plan_gtm_crm_setup":           "gtm",
 	"read_product_analytics":       "gtm",
+	"record_gtm_publish_pr":        "gtm",
 	"record_gtm_reply":             "gtm",
 	"resolve_gtm_crm_stage":        "gtm",
 	"save_gtm_angle":               "gtm",

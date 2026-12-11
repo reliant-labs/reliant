@@ -87,6 +87,11 @@ var nodeExposedTools = []NodeExposure{
 	{Tool: ToolListGtmCrmOutbox, OutputType: reflect.TypeOf(ListGtmCrmOutboxOutput{})},
 	{Tool: ToolResolveGtmCrmStage, OutputType: reflect.TypeOf(ResolveGtmCrmStageOutput{})},
 	{Tool: ToolAckGtmCrmSync, OutputType: reflect.TypeOf(AckGtmCrmSyncOutput{})},
+	// record_gtm_publish_pr: "open a pull request for each approved post,
+	// then note it on the post" is the gtm-blog-publisher workflow, whose
+	// GitHub writes are its own action steps. The tool records the URL the
+	// step returned as the item's publish_pr_url and changes nothing else.
+	{Tool: ToolRecordGtmPublishPR, OutputType: reflect.TypeOf(RecordGtmPublishPROutput{})},
 }
 
 // NodeExposedTools returns every tool that opted in to node exposure, ordered

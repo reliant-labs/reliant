@@ -64,6 +64,8 @@ On a self-hosted deployment there is no control plane to mint tokens, so Reliant
 | `commit.statuses` | A ref's combined commit status and each context's latest status. Needs the **Commit statuses** permission (see below) | no |
 | `release.create` | Publish a release, or save a draft, for a tag (created from `target_commitish` when it does not exist). **Workflow steps only** | yes |
 | `release.update` | Edit a release's notes, title or tag, or publish a draft. **Workflow steps only** | yes |
+| `ref.create` | Create a branch at a commit, with no checkout. **Workflow steps only** | yes |
+| `content.put` | Create or replace one text file on a branch as one commit, with no checkout. **Workflow steps only** | yes |
 
 The four `app.*`, `users.search` and `user.get_by_id` actions are what the value types below list their options from. The two `app.*` actions need a GitHub App user token (the hosted connection, or an oauth2 connection to a GitHub App), not a personal access token.
 
@@ -166,6 +168,10 @@ GitHub's **Re-run** button re-runs nothing for an App's check: it sends the App 
 `commit.statuses` reads the older Status API that external CI posts to: the combined `state` and each context's latest status. Check runs (GitHub Actions, Apps) are `check_run.list`; a required check may be either. It needs the App's **Commit statuses: Read** permission, which Reliant's hosted App does not request yet, so on the hosted deployment GitHub refuses it with 403 ("Resource not accessible by integration") for now. A personal access token or a self-hosted App with that permission can use it today.
 
 `release.create` and `release.update` publish what was shipped. They are workflow steps, never agent tools, like `pr.merge`. Acting as the Reliant bot, their token carries the `contents` permission alone.
+
+### Opening a pull request with no checkout
+
+A workflow with no machine opens a pull request in three steps: `ref.create` makes a branch at the base branch's head (`branch.get` returns its `sha`), `content.put` commits each file to that branch, and `pr.create` opens the pull request. `content.put` takes the file's text and sends it base64-encoded; to replace a file that exists, pass its current blob `sha` (`repo.get_content` returns it), or GitHub refuses the write. Name the branch after what it publishes: a second run for the same thing then fails at `ref.create` with *Reference already exists* instead of opening a duplicate. Both are workflow steps, never agent tools; acting as the Reliant bot, their token carries the `contents` permission alone.
 
 ### Unattended runs
 
