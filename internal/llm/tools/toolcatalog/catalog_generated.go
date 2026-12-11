@@ -737,6 +737,43 @@ var generatedToolParams = map[string]ToolParams{
 		},
 		Unbindable: map[string]string{},
 	},
+	"gmail__attachment_get": {
+		Bindable: map[string]struct{}{
+			"attachment_id": {},
+			"connection":    {},
+			"filename":      {},
+			"message_id":    {},
+			"part_id":       {},
+		},
+		Unbindable: map[string]string{},
+	},
+	"gmail__create_draft": {
+		Bindable: map[string]struct{}{
+			"attachments":      {},
+			"bcc":              {},
+			"body":             {},
+			"cc":               {},
+			"connection":       {},
+			"htmlBody":         {},
+			"includeSignature": {},
+			"replyToMessageId": {},
+			"subject":          {},
+			"to":               {},
+		},
+		Unbindable: map[string]string{},
+	},
+	"gmail__create_label": {
+		Bindable: map[string]struct{}{
+			"autoCreateParentLabels": {},
+			"color":                  {},
+			"colorPreset":            {},
+			"connection":             {},
+			"displayName":            {},
+			"labelListVisibility":    {},
+			"messageListVisibility":  {},
+		},
+		Unbindable: map[string]string{},
+	},
 	"gmail__draft_create": {
 		Bindable: map[string]struct{}{
 			"bcc":         {},
@@ -753,9 +790,101 @@ var generatedToolParams = map[string]ToolParams{
 		},
 		Unbindable: map[string]string{},
 	},
+	"gmail__forward": {
+		Bindable: map[string]struct{}{
+			"attachments":      {},
+			"bcc":              {},
+			"cc":               {},
+			"connection":       {},
+			"forwardText":      {},
+			"htmlBody":         {},
+			"includeSignature": {},
+			"messageId":        {},
+			"to":               {},
+		},
+		Unbindable: map[string]string{},
+	},
+	"gmail__get_draft": {
+		Bindable: map[string]struct{}{
+			"connection":    {},
+			"draftId":       {},
+			"messageFormat": {},
+		},
+		Unbindable: map[string]string{},
+	},
+	"gmail__get_message": {
+		Bindable: map[string]struct{}{
+			"connection":    {},
+			"messageFormat": {},
+			"messageId":     {},
+		},
+		Unbindable: map[string]string{},
+	},
+	"gmail__get_thread": {
+		Bindable: map[string]struct{}{
+			"connection":    {},
+			"messageFormat": {},
+			"threadId":      {},
+		},
+		Unbindable: map[string]string{},
+	},
 	"gmail__label_list": {
 		Bindable: map[string]struct{}{
 			"connection": {},
+		},
+		Unbindable: map[string]string{},
+	},
+	"gmail__label_message": {
+		Bindable: map[string]struct{}{
+			"connection": {},
+			"labelIds":   {},
+			"messageId":  {},
+		},
+		Unbindable: map[string]string{},
+	},
+	"gmail__label_thread": {
+		Bindable: map[string]struct{}{
+			"connection": {},
+			"labelIds":   {},
+			"threadId":   {},
+		},
+		Unbindable: map[string]string{},
+	},
+	"gmail__list_drafts": {
+		Bindable: map[string]struct{}{
+			"connection": {},
+			"pageSize":   {},
+			"pageToken":  {},
+			"query":      {},
+			"view":       {},
+		},
+		Unbindable: map[string]string{},
+	},
+	"gmail__list_filters": {
+		Bindable: map[string]struct{}{
+			"connection": {},
+			"pageSize":   {},
+			"pageToken":  {},
+		},
+		Unbindable: map[string]string{},
+	},
+	"gmail__list_labels": {
+		Bindable: map[string]struct{}{
+			"connection": {},
+		},
+		Unbindable: map[string]string{},
+	},
+	"gmail__mark_message_spam": {
+		Bindable: map[string]struct{}{
+			"connection": {},
+			"messageId":  {},
+		},
+		Unbindable: map[string]string{},
+	},
+	"gmail__mark_thread_spam": {
+		Bindable: map[string]struct{}{
+			"connection": {},
+			"threadId":   {},
 		},
 		Unbindable: map[string]string{},
 	},
@@ -794,6 +923,49 @@ var generatedToolParams = map[string]ToolParams{
 		},
 		Unbindable: map[string]string{},
 	},
+	"gmail__reply": {
+		Bindable: map[string]struct{}{
+			"attachments":      {},
+			"bcc":              {},
+			"body":             {},
+			"cc":               {},
+			"connection":       {},
+			"htmlBody":         {},
+			"includeSignature": {},
+			"messageId":        {},
+			"replyAll":         {},
+			"to":               {},
+		},
+		Unbindable: map[string]string{},
+	},
+	"gmail__search_threads": {
+		Bindable: map[string]struct{}{
+			"connection":   {},
+			"includeTrash": {},
+			"pageSize":     {},
+			"pageToken":    {},
+			"query":        {},
+			"view":         {},
+		},
+		Unbindable: map[string]string{},
+	},
+	"gmail__send_message": {
+		Bindable: map[string]struct{}{
+			"attachments":      {},
+			"bcc":              {},
+			"body":             {},
+			"cc":               {},
+			"connection":       {},
+			"draftId":          {},
+			"htmlBody":         {},
+			"includeSignature": {},
+			"replyThreadId":    {},
+			"replyToMessageId": {},
+			"subject":          {},
+			"to":               {},
+		},
+		Unbindable: map[string]string{},
+	},
 	"gmail__sendas_list": {
 		Bindable: map[string]struct{}{
 			"connection": {},
@@ -807,6 +979,99 @@ var generatedToolParams = map[string]ToolParams{
 			"id":              {},
 			"max_body_chars":  {},
 			"max_total_chars": {},
+		},
+		Unbindable: map[string]string{},
+	},
+	"gmail__trash_message": {
+		Bindable: map[string]struct{}{
+			"connection": {},
+			"messageId":  {},
+		},
+		Unbindable: map[string]string{},
+	},
+	"gmail__trash_thread": {
+		Bindable: map[string]struct{}{
+			"connection": {},
+			"threadId":   {},
+		},
+		Unbindable: map[string]string{},
+	},
+	"gmail__unlabel_message": {
+		Bindable: map[string]struct{}{
+			"connection": {},
+			"labelIds":   {},
+			"messageId":  {},
+		},
+		Unbindable: map[string]string{},
+	},
+	"gmail__unlabel_thread": {
+		Bindable: map[string]struct{}{
+			"connection": {},
+			"labelIds":   {},
+			"threadId":   {},
+		},
+		Unbindable: map[string]string{},
+	},
+	"gmail__unmark_message_spam": {
+		Bindable: map[string]struct{}{
+			"connection": {},
+			"messageId":  {},
+		},
+		Unbindable: map[string]string{},
+	},
+	"gmail__unmark_thread_spam": {
+		Bindable: map[string]struct{}{
+			"connection": {},
+			"threadId":   {},
+		},
+		Unbindable: map[string]string{},
+	},
+	"gmail__untrash_message": {
+		Bindable: map[string]struct{}{
+			"connection": {},
+			"messageId":  {},
+		},
+		Unbindable: map[string]string{},
+	},
+	"gmail__untrash_thread": {
+		Bindable: map[string]struct{}{
+			"connection": {},
+			"threadId":   {},
+		},
+		Unbindable: map[string]string{},
+	},
+	"gmail__update_draft": {
+		Bindable: map[string]struct{}{
+			"attachments": {},
+			"bcc":         {},
+			"body":        {},
+			"cc":          {},
+			"connection":  {},
+			"draftId":     {},
+			"htmlBody":    {},
+			"subject":     {},
+			"to":          {},
+		},
+		Unbindable: map[string]string{},
+	},
+	"gmail__update_label": {
+		Bindable: map[string]struct{}{
+			"color":                 {},
+			"colorPreset":           {},
+			"connection":            {},
+			"displayName":           {},
+			"labelId":               {},
+			"labelListVisibility":   {},
+			"messageListVisibility": {},
+		},
+		Unbindable: map[string]string{},
+	},
+	"gmail__update_message_labels": {
+		Bindable: map[string]struct{}{
+			"addLabelIds":    {},
+			"connection":     {},
+			"messageId":      {},
+			"removeLabelIds": {},
 		},
 		Unbindable: map[string]string{},
 	},
@@ -1474,14 +1739,6 @@ var generatedToolParams = map[string]ToolParams{
 		},
 		Unbindable: map[string]string{},
 	},
-	"parse_gtm_event_feed": {
-		Bindable: map[string]struct{}{
-			"error":     {},
-			"source_id": {},
-			"text":      {},
-		},
-		Unbindable: map[string]string{},
-	},
 	"pause_trigger": {
 		Bindable: map[string]struct{}{
 			"acting_identity":     {},
@@ -1699,11 +1956,8 @@ var generatedToolParams = map[string]ToolParams{
 	},
 	"save_gtm_events": {
 		Bindable: map[string]struct{}{
-			"events":     {},
-			"judged":     {},
-			"judgements": {},
-			"max_new":    {},
-			"source_id":  {},
+			"events":    {},
+			"source_id": {},
 		},
 		Unbindable: map[string]string{},
 	},
@@ -2292,7 +2546,6 @@ var generatedFeatureGated = map[string]string{
 	"list_gtm_prospects":           "gtm",
 	"list_gtm_strategies":          "gtm",
 	"list_gtm_strategy_library":    "gtm",
-	"parse_gtm_event_feed":         "gtm",
 	"plan_gtm_crm_setup":           "gtm",
 	"read_product_analytics":       "gtm",
 	"record_gtm_reply":             "gtm",
