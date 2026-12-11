@@ -1,4 +1,4 @@
--- forge:backward-compatible — adds defaulted provenance columns and paired CHECKs; legacy verification writes clear agent ownership via a trigger, and empty provenance on a VERIFIED row reads as a person's verification.
+-- forge:backward-compatible — adds defaulted provenance columns and paired CHECKs (NOT VALID; validated in the next file); legacy verification writes clear agent ownership via a trigger, and empty provenance on a VERIFIED row reads as a person's verification.
 
 -- Migration: gtm_claims_verified_by_agent
 -- Created: 2026-12-10T17:46:37Z
@@ -21,27 +21,30 @@
 -- one of the server-checked methods); it names no status or excerpt, so a
 -- previous release that retires or edits a row keeps working.
 --
--- Every ADD COLUMN has a constant default: a catalog change, no rewrite. The
--- CHECKs are validated under the lock against the org registries (small);
--- lock_timeout bounds the wait behind a long transaction, and the next
--- deploy retries.
+-- Every ADD COLUMN has a constant default: a catalog change, no rewrite.
+-- The CHECKs are added NOT VALID, so this file never scans gtm_claims under
+-- its ACCESS EXCLUSIVE lock: new and updated rows are checked from here on,
+-- and 20261211093621_gtm_claims_verified_by_agent_validate validates the
+-- existing rows (all '', which every CHECK admits) under SHARE UPDATE
+-- EXCLUSIVE, which blocks neither reads nor writes. lock_timeout bounds the
+-- wait for the lock behind a long transaction, and the next deploy retries.
 --
 -- Rollback: none needed; the previous release never reads the new columns.
 SET LOCAL lock_timeout = '5s';
 
 ALTER TABLE gtm_claims
     ADD COLUMN verification_revision INTEGER NOT NULL DEFAULT 0,
-    ADD COLUMN verified_by_kind TEXT NOT NULL DEFAULT ''
-        CONSTRAINT gtm_claims_verified_by_kind_known
-        CHECK (verified_by_kind IN ('', 'GTM_ACTOR_KIND_PERSON', 'GTM_ACTOR_KIND_AGENT')),
-    ADD COLUMN verification_method TEXT NOT NULL DEFAULT ''
-        CONSTRAINT gtm_claims_verification_method_known
-        CHECK (verification_method IN ('', 'GTM_VERIFICATION_METHOD_PERSON', 'GTM_VERIFICATION_METHOD_QUOTE_FOUND', 'GTM_VERIFICATION_METHOD_CODE_PERMALINK')),
+    ADD COLUMN verified_by_kind TEXT NOT NULL DEFAULT '',
+    ADD COLUMN verification_method TEXT NOT NULL DEFAULT '',
+    ADD CONSTRAINT gtm_claims_verified_by_kind_known
+        CHECK (verified_by_kind IN ('', 'GTM_ACTOR_KIND_PERSON', 'GTM_ACTOR_KIND_AGENT')) NOT VALID,
+    ADD CONSTRAINT gtm_claims_verification_method_known
+        CHECK (verification_method IN ('', 'GTM_VERIFICATION_METHOD_PERSON', 'GTM_VERIFICATION_METHOD_QUOTE_FOUND', 'GTM_VERIFICATION_METHOD_CODE_PERMALINK')) NOT VALID,
     ADD CONSTRAINT gtm_claims_verification_pairs CHECK (
         (verified_by_kind = '' AND verification_method = '')
         OR (verified_by_kind = 'GTM_ACTOR_KIND_PERSON' AND verification_method = 'GTM_VERIFICATION_METHOD_PERSON')
         OR (verified_by_kind = 'GTM_ACTOR_KIND_AGENT'
-            AND verification_method IN ('GTM_VERIFICATION_METHOD_QUOTE_FOUND', 'GTM_VERIFICATION_METHOD_CODE_PERMALINK')));
+            AND verification_method IN ('GTM_VERIFICATION_METHOD_QUOTE_FOUND', 'GTM_VERIFICATION_METHOD_CODE_PERMALINK'))) NOT VALID;
 
 -- New writers stamp the revision even when the provenance values stay the
 -- same (agent re-verification). Legacy writers cannot supply that stamp.
