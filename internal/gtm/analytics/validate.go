@@ -183,7 +183,8 @@ func words(s string) []string {
 
 // validate checks q again, whatever the caller did: this package's own rules
 // (names, the sql templates' window, distinct funnel steps, no identifier
-// property), then the domain's (gtm.AnalyticsQuery.Validate).
+// property), then the domain's (gtm.AnalyticsQuery.Validate), which also
+// bounds active_users' and retention's periods.
 func validate(orgID string, q gtm.AnalyticsQuery) error {
 	if strings.TrimSpace(orgID) == "" {
 		return errNoOrg
@@ -210,7 +211,10 @@ func validate(orgID string, q gtm.AnalyticsQuery) error {
 			seen[e] = true
 		}
 	}
-	if q.Template != gtm.AnalyticsFunnel && q.To.Sub(q.From) > MaxSQLWindow {
+	// A funnel reads up to gtm.MaxAnalyticsWindow; active_users and
+	// retention split their window into reads of at most MaxSQLWindow
+	// (periodReads), within the periods the domain allows.
+	if q.Template != gtm.AnalyticsFunnel && !q.Template.PeriodTemplate() && q.To.Sub(q.From) > MaxSQLWindow {
 		return errWindowTooLong
 	}
 	// This package's own rules come first, so their fixed errors are what a

@@ -536,11 +536,16 @@ type GtmServiceClient interface {
 	RestorePositioningRevision(context.Context, *connect.Request[v1.RestorePositioningRevisionRequest]) (*connect.Response[v1.RestorePositioningRevisionResponse], error)
 	// GetFirstPartySources returns the org's own domains and repos: where a
 	// SOURCED claim's evidence must be. An org that has none gets empty lists
-	// at revision 0, and nothing can be SOURCED until a person sets them.
+	// at revision 0, and nothing can be SOURCED until a person or an agent
+	// sets them.
 	GetFirstPartySources(context.Context, *connect.Request[v1.GetFirstPartySourcesRequest]) (*connect.Response[v1.GetFirstPartySourcesResponse], error)
-	// UpdateFirstPartySources replaces the org's own domains and repos: a
-	// person's act (an agent or access token is PermissionDenied).
-	// expected_revision 0 creates them; a stale one is Aborted.
+	// UpdateFirstPartySources replaces the org's own domains and repos. A
+	// person or an agent may (an access token acts as an agent), and the
+	// sources record which (updated_by_kind). An agent may set lists that are
+	// empty or that an agent set; changing a list a person set is
+	// FailedPrecondition for it, unless the person said yes in the agent's
+	// chat (the save_gtm_first_party_sources tool). expected_revision 0
+	// creates them; a stale one is Aborted.
 	UpdateFirstPartySources(context.Context, *connect.Request[v1.UpdateFirstPartySourcesRequest]) (*connect.Response[v1.UpdateFirstPartySourcesResponse], error)
 	// ListClaims lists the org's claims registry.
 	ListClaims(context.Context, *connect.Request[v1.ListClaimsRequest]) (*connect.Response[v1.ListClaimsResponse], error)
@@ -2185,11 +2190,16 @@ type GtmServiceHandler interface {
 	RestorePositioningRevision(context.Context, *connect.Request[v1.RestorePositioningRevisionRequest]) (*connect.Response[v1.RestorePositioningRevisionResponse], error)
 	// GetFirstPartySources returns the org's own domains and repos: where a
 	// SOURCED claim's evidence must be. An org that has none gets empty lists
-	// at revision 0, and nothing can be SOURCED until a person sets them.
+	// at revision 0, and nothing can be SOURCED until a person or an agent
+	// sets them.
 	GetFirstPartySources(context.Context, *connect.Request[v1.GetFirstPartySourcesRequest]) (*connect.Response[v1.GetFirstPartySourcesResponse], error)
-	// UpdateFirstPartySources replaces the org's own domains and repos: a
-	// person's act (an agent or access token is PermissionDenied).
-	// expected_revision 0 creates them; a stale one is Aborted.
+	// UpdateFirstPartySources replaces the org's own domains and repos. A
+	// person or an agent may (an access token acts as an agent), and the
+	// sources record which (updated_by_kind). An agent may set lists that are
+	// empty or that an agent set; changing a list a person set is
+	// FailedPrecondition for it, unless the person said yes in the agent's
+	// chat (the save_gtm_first_party_sources tool). expected_revision 0
+	// creates them; a stale one is Aborted.
 	UpdateFirstPartySources(context.Context, *connect.Request[v1.UpdateFirstPartySourcesRequest]) (*connect.Response[v1.UpdateFirstPartySourcesResponse], error)
 	// ListClaims lists the org's claims registry.
 	ListClaims(context.Context, *connect.Request[v1.ListClaimsRequest]) (*connect.Response[v1.ListClaimsResponse], error)

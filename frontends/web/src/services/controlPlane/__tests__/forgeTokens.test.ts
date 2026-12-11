@@ -229,16 +229,15 @@ describe("what the token UI tells a person", () => {
     // and `forge lint --closed-sets` hold equal to AllScopes. A scope forge
     // adds fails this test until it is offered here or listed as not mintable.
     const catalog = forgeScopeCatalog();
-    const bindingOnly = ["proxy:port", "mcp:connector", "daemon:resume"];
+    // ml:ledger is a workload credential requiring one environment; this
+    // page supplies neither an environment binding nor workload credentials.
+    const bindingOnly = ["proxy:port", "mcp:connector", "daemon:resume", "ml:ledger"];
     // accesstoken.OAuthClientScopes: an authorization server issues these to
     // an MCP client, each as a token's only scope; a person never mints one.
     const oauthClientOnly = ["mcp:oauth", "mcp:forge"];
-    // Not offered by this UI yet: ml:ledger must be bound to one environment
-    // (the control plane mints it into an env's secret, or `--bind-env`), and
-    // obs:content:read reads captured GenAI bodies, which this page does not
-    // grant until it asks for that env binding.
-    const notOfferedHere = ["ml:ledger", "obs:content:read"];
-    const notMintable = [...bindingOnly, ...oauthClientOnly, ...notOfferedHere];
+    // obs:content:read is a separate personal grant, offered without an
+    // environment binding; ml:ledger remains in bindingOnly above.
+    const notMintable = [...bindingOnly, ...oauthClientOnly];
     const offered = FORGE_TOKEN_SCOPES.map((s) => s.scope);
 
     expect(catalog).toEqual(expect.arrayContaining(["vuln:read", "tests:read", "tests:write", "changes:write", "changes:launch"]));
@@ -260,6 +259,14 @@ describe("what the token UI tells a person", () => {
     expect(security?.description).toMatch(/not included in deploy:read/i);
     const launch = FORGE_TOKEN_SCOPES.find((s) => s.scope === "changes:launch")?.label ?? "";
     expect(launch).toMatch(/includes changes:write/);
+  });
+
+  it("offers captured LLM content only as a separate personal grant, and omits the environment-bound workload scope", () => {
+    const content = FORGE_TOKEN_SCOPES.find((s) => s.scope === "obs:content:read");
+    expect(content?.label).toMatch(/prompt, completion and tool input\/output bodies/i);
+    expect(content?.label).toMatch(/not included in obs:read/i);
+    expect(isOrgTokenOnlyScope("obs:content:read")).toBe(false);
+    expect(FORGE_TOKEN_SCOPES.map((s) => s.scope)).not.toContain("ml:ledger");
   });
 
   it("describes every scope and titles every group", () => {
