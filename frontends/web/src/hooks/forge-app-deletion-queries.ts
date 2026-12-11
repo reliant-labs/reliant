@@ -12,6 +12,9 @@
  *   useAppDeletionFlow        the emailed code, then the write: Begin and
  *                             CompleteAppStepUp, then Schedule or
  *                             CancelAppDeletion.
+ *   useAppBatchDeletionFlow   one code for several apps (Begin and
+ *                             CompleteAppsStepUp), then the caller's
+ *                             deletions under that batch.
  *
  * ── THE FLOW IS THE SECRETS STEP-UP'S STATE MACHINE ─────────────────────────
  *
@@ -27,6 +30,7 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { timestampDate } from "@bufbuild/protobuf/wkt";
+import { Code, ConnectError } from "@connectrpc/connect";
 
 import { orgQueryEnabled, orgRequest, useOrgScope, withOrgFailure } from "@/lib/orgScope";
 import { useNow } from "@/components/Forge/Secrets/useStepUpGate";
@@ -40,6 +44,7 @@ import {
 import { hasCloudControlPlane } from "@/services/forge/cloudEnvs";
 import {
   STEP_UP_CLOSED,
+  STEP_UP_RESEND_INTERVAL_MS,
   canSend,
   canSubmit,
   stepUpReducer,
@@ -297,4 +302,174 @@ export function useAppDeletionFlow(
   }, [org.orgId, project, clock]);
 
   return { state, now, grantUntil, refusal, proceed, send, submit, reset };
+}
+
+// ── One code for several apps ───────────────────────────────────────────────
+
+/**
+ * The batch step-up as a flow (control-plane BeginAppsStepUp /
+ * CompleteAppsStepUp): one emailed code for deleting every app in
+ * `projects`, then `onVerified(batchId)` runs the deletions (each a
+ * ScheduleAppDeletion naming the batch) while the flow is in `retrying`.
+ *
+ * Its shape is AppDeletionFlow's, so the app page's code step (CodeStep)
+ * renders it unchanged; `refusal` stays null, because a deletion's refusal is
+ * that app's result, not the flow's. What differs from one app's code:
+ *
+ *   - Unimplemented from Begin is a control plane without the batch step-up:
+ *     `onUnsupported`, and the caller asks for one code per app instead.
+ *   - A refusal of the whole batch before any code went out (an app that is
+ *     not the org's, a caller who is not an admin) is `onRefused(err)`.
+ *   - Each Begin makes a NEW batch, so a code in the inbox from another
+ *     batch is no use here: a rate-limited first Begin waits out the minute
+ *     (`waitUntil`) and asks again, rather than asking for that code.
+ */
+export interface AppBatchDeletionFlow extends AppDeletionFlow {
+  /** The batch the code in hand belongs to; null before the first Begin answered. */
+  batchId: string | null;
+  /** A code for another batch went out within the minute: this one can be asked for from then (epoch ms). */
+  waitUntil: number | null;
+}
+
+/** Begin's answers that refuse the whole batch for good. */
+const BATCH_REFUSED: ReadonlySet<Code> = new Set([Code.NotFound, Code.InvalidArgument, Code.FailedPrecondition]);
+
+export function useAppBatchDeletionFlow(
+  projects: readonly string[],
+  options: {
+    onVerified: (batchId: string) => Promise<void>;
+    onUnsupported: () => void;
+    onRefused: (err: unknown) => void;
+    clock?: () => number;
+  }
+): AppBatchDeletionFlow {
+  const { onVerified, onUnsupported, onRefused, clock = Date.now } = options;
+  const queryClient = useQueryClient();
+  const org = useOrgScope();
+  const writes = useMemo(() => deployServiceMutations(queryClient), [queryClient]);
+  const [state, dispatch] = useReducer(stepUpReducer, STEP_UP_CLOSED);
+  const [batchId, setBatchId] = useState<string | null>(null);
+  const [grantUntil, setGrantUntil] = useState<number | null>(null);
+  const [waitUntil, setWaitUntil] = useState<number | null>(null);
+  const generation = useRef(0);
+  const stateRef = useRef(state);
+  useEffect(() => {
+    stateRef.current = state;
+  }, [state]);
+  const batchRef = useRef(batchId);
+  useEffect(() => {
+    batchRef.current = batchId;
+  }, [batchId]);
+
+  const now = useNow(state.phase !== "closed" || waitUntil !== null, clock);
+  useEffect(() => {
+    if (state.phase === "entering") dispatch({ type: "tick", at: now });
+  }, [now, state.phase]);
+
+  const send = useCallback(() => {
+    if (!canSend(stateRef.current, clock())) return;
+    const gen = generation.current;
+    dispatch({ type: "send" });
+    setWaitUntil(null);
+    writes.beginAppsStepUp(orgRequest({ projects: [...projects] }, org.orgId), { invalidate: false }).then(
+      (res) => {
+        if (gen !== generation.current) return;
+        setBatchId(res.batchId);
+        batchRef.current = res.batchId;
+        dispatch({ type: "sent", sentTo: res.sentTo, expiresAt: epochOf(res.expiresAt), at: clock() });
+      },
+      (err) => {
+        if (gen !== generation.current) return;
+        const failure = appSendFailureOf(err);
+        if (err instanceof ConnectError && err.code === Code.Unimplemented) {
+          dispatch({ type: "close" });
+          onUnsupported();
+          return;
+        }
+        if (failure === "rate-limited") {
+          if (batchRef.current !== null) {
+            // This flow's own code from a moment ago is in the inbox, for the batch it holds.
+            dispatch({ type: "send-failed", failure, at: clock() });
+            return;
+          }
+          // Another batch's code: wait the minute out, then ask for this one's.
+          setWaitUntil(clock() + STEP_UP_RESEND_INTERVAL_MS);
+          dispatch({ type: "send-failed", failure: "other", at: clock() });
+          return;
+        }
+        if (failure === "forbidden" || (err instanceof ConnectError && BATCH_REFUSED.has(err.code))) {
+          // Refused as a whole (not an admin, an app not the org's, a bad
+          // list, deletions switched off): nothing was sent, and asking
+          // again changes nothing.
+          dispatch({ type: "close" });
+          onRefused(err);
+          return;
+        }
+        dispatch({ type: "send-failed", failure, at: clock() });
+      }
+    );
+  }, [writes, projects, org.orgId, clock, onUnsupported, onRefused]);
+
+  // The minute is up: ask for this batch's code.
+  useEffect(() => {
+    if (waitUntil !== null && now >= waitUntil && stateRef.current.phase === "intro") send();
+  }, [now, waitUntil, send]);
+
+  const submit = useCallback(
+    (code: string) => {
+      const id = batchRef.current;
+      if (!canSubmit(stateRef.current, code) || id === null) return;
+      const gen = generation.current;
+      dispatch({ type: "submit" });
+      writes.completeAppsStepUp(orgRequest({ batchId: id, code }, org.orgId), { invalidate: false }).then(
+        (res) => {
+          if (gen !== generation.current) return;
+          const until = epochOf(res.validUntil);
+          setGrantUntil(until);
+          dispatch({ type: "verified", validUntil: until, retry: true });
+          void onVerified(id).finally(() => {
+            if (gen === generation.current) dispatch({ type: "retried" });
+          });
+        },
+        (err) => {
+          if (gen !== generation.current) return;
+          dispatch({ type: "verify-failed", failure: appVerifyFailureOf(err), at: clock() });
+        }
+      );
+    },
+    [writes, org.orgId, clock, onVerified]
+  );
+
+  const proceed = useCallback(() => {
+    if (stateRef.current.phase !== "closed") return;
+    dispatch({ type: "open" });
+  }, []);
+
+  const reset = useCallback(() => {
+    generation.current += 1;
+    setBatchId(null);
+    batchRef.current = null;
+    setGrantUntil(null);
+    setWaitUntil(null);
+    dispatch({ type: "close" });
+  }, []);
+
+  return { state, now, grantUntil, refusal: null, proceed, send, submit, reset, batchId, waitUntil };
+}
+
+/**
+ * Schedule one app's deletion under a batch step-up (ScheduleAppDeletion
+ * naming `batchId`). Nothing is refreshed: a batch refreshes once, at its
+ * end (invalidateAfterAppDeletionWrite).
+ */
+export function useScheduleAppDeletionInBatch(): (project: string, batchId: string) => Promise<void> {
+  const queryClient = useQueryClient();
+  const org = useOrgScope();
+  const writes = useMemo(() => deployServiceMutations(queryClient), [queryClient]);
+  return useCallback(
+    async (project: string, batchId: string) => {
+      await writes.scheduleAppDeletion(orgRequest({ project, batchId }, org.orgId), { invalidate: false });
+    },
+    [writes, org.orgId]
+  );
 }

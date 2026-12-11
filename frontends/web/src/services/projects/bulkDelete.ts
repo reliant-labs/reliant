@@ -11,26 +11,36 @@
  *                   once the owner left the org, which the list cannot tell),
  *                   so it can be hidden in bulk but not deleted.
  *   an app-only row a control-plane hosted app: ScheduleAppDeletion stops it
- *                   now and purges it after 7 days. Owner or admin only, and
- *                   each app needs its OWN emailed code: the app step-up's
- *                   grant is per person and per app (control-plane
- *                   internal/appstepup), so a batch of apps is a code each,
- *                   one after another. A protected environment needs its own
- *                   step-up on top, on its Secrets page; such an app is
- *                   reported as failed with that reason, never skipped
- *                   silently.
+ *                   now and purges it after 7 days. Owner or admin only,
+ *                   confirmed with an emailed code. Several apps share ONE
+ *                   code: the batch step-up (control-plane BeginAppsStepUp /
+ *                   CompleteAppsStepUp) grants the person exactly the listed
+ *                   apps, each deletion (ScheduleAppDeletion.batch_id) using
+ *                   it once. A control plane without it answers Unimplemented,
+ *                   and the apps fall back to a code each, one after another
+ *                   (the app step-up, control-plane internal/appstepup). A
+ *                   protected environment needs its own step-up either way,
+ *                   on its Secrets page; such an app is reported as failed
+ *                   with that reason, never skipped silently.
  */
 
 import { ConnectError } from "@connectrpc/connect";
 
 import { SAMPLE_APP } from "@/components/Forge/Sample/sampleApp";
 import type { OrgAuthority } from "@/components/Forge/orgAuthority";
-import { APP_DELETION_GRACE_DAYS, DELETE_APP_NEEDS_ADMIN, type AppDeletionRefusal } from "@/services/forge/appDeletion";
+import { hasErrorReason } from "@/lib/errorReasons";
+import { APP_DELETION_GRACE_DAYS, DELETE_APP_NEEDS_ADMIN, appDeletionRefusalOf, type AppDeletionRefusal } from "@/services/forge/appDeletion";
 
 import { appRowKey, type CatalogRow, type ListedRow } from "./catalog";
 
 /** DeleteProject calls in flight at once. */
 export const PROJECT_DELETE_CONCURRENCY = 4;
+
+/** ScheduleAppDeletion calls in flight at once, under one batch step-up. */
+export const APP_DELETE_CONCURRENCY = 4;
+
+/** The most apps one batch step-up may list (control-plane appbatchstepup.MaxApps). */
+export const APP_BATCH_MAX = 100;
 
 /** How long a deleted project can be restored (reliant core.ProjectDeleteWindow). */
 export const PROJECT_RESTORE_DAYS = 7;
@@ -132,6 +142,31 @@ export function appRefusalReason(refusal: AppDeletionRefusal): string {
     case "message":
       return refusal.text;
   }
+}
+
+/**
+ * Why a deletion under a batch step-up was refused, as one line. The batch
+ * not covering the app (expired, used, not listed) and a protected
+ * environment's own step-up are told apart by their reasons.
+ */
+export function batchDeleteReason(err: unknown): string {
+  if (hasErrorReason(err, "app_batch_step_up_required")) {
+    return "The confirmation no longer covers it (it expired or was used); retry for a new code.";
+  }
+  // The batch grant was live, so a step_up_required is a protected environment's.
+  return appRefusalReason(appDeletionRefusalOf(err, true));
+}
+
+/** Why a whole batch was refused before any code went out (an app not the org's, not an admin), as one line. */
+export function batchBeginReason(err: unknown): string {
+  return appRefusalReason(appDeletionRefusalOf(err, false));
+}
+
+/** The apps in groups a batch step-up can take, in order. */
+export function batchesOf<T>(items: readonly T[], size = APP_BATCH_MAX): T[][] {
+  const out: T[][] = [];
+  for (let i = 0; i < items.length; i += size) out.push(items.slice(i, i + size));
+  return out;
 }
 
 export interface BulkTally {

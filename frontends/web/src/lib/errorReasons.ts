@@ -87,6 +87,8 @@ export const ERROR_REASONS = [
   "upgrade_required",
   /** A protected environment wants a fresh step-up (control-plane secret_store). */
   "step_up_required",
+  /** ScheduleAppDeletion with a batch_id the batch step-up does not cover: not listed, already used, or expired (control-plane deploy, BeginAppsStepUp). FailedPrecondition. */
+  "app_batch_step_up_required",
   // ── control-plane: daemon lifecycle and entitlement (internal/svcdaemon) ──
   /** Resume of a machine that is not suspended — it is already up or coming up. */
   "daemon_not_suspended",

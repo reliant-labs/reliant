@@ -13,6 +13,9 @@ import { HostedAppsState, ProjectSchema } from "@/gen/reliant/v1/project_pb";
 
 import {
   SAMPLE_APP_NOT_DELETABLE,
+  batchBeginReason,
+  batchDeleteReason,
+  batchesOf,
   SHARED_PROJECT_NOT_DELETABLE,
   bulkSelectionOf,
   bulkSummary,
@@ -131,5 +134,25 @@ describe("the results", () => {
     expect(failureReason(new ConnectError("project is not yours", Code.PermissionDenied))).toBe("project is not yours");
     expect(failureReason(new Error("offline"))).toBe("offline");
     expect(failureReason("?")).toBe("The request failed.");
+  });
+});
+
+describe("the batch step-up", () => {
+  const refusal = (reason: string) => new ConnectError("refused", Code.FailedPrecondition, new Headers({ "x-forge-error-reason": reason }));
+
+  it("tells a batch that no longer covers the app from a protected environment", () => {
+    expect(batchDeleteReason(refusal("app_batch_step_up_required"))).toMatch(/no longer covers it/);
+    expect(batchDeleteReason(refusal("step_up_required"))).toMatch(/protected environments/);
+    expect(batchDeleteReason(new ConnectError("nope", Code.PermissionDenied))).toContain(DELETE_APP_NEEDS_ADMIN);
+  });
+
+  it("puts a whole-batch refusal in the server's words", () => {
+    expect(batchBeginReason(new ConnectError("app theirs", Code.NotFound))).toBe("app theirs");
+  });
+
+  it("splits the apps into codes of at most 100", () => {
+    const apps = Array.from({ length: 205 }, (_, i) => i);
+    expect(batchesOf(apps).map((b) => b.length)).toEqual([100, 100, 5]);
+    expect(batchesOf([])).toEqual([]);
   });
 });

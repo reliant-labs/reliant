@@ -7,12 +7,16 @@
  *   confirm   what is deleted, by kind, what can be undone for 7 days, and
  *             the count (or "delete") typed to confirm;
  *   running   projects go out DeleteProject by DeleteProject, at most
- *             PROJECT_DELETE_CONCURRENCY at a time. Apps go one after another:
- *             each needs its own emailed code (the app step-up is per app),
- *             which is sent as its turn comes, and an app grant still live in
- *             this tab writes at once. A refusal (a protected environment, the
- *             grant running out, not an admin) is that app's failure, and the
- *             next app goes on;
+ *             PROJECT_DELETE_CONCURRENCY at a time. Two or more apps share
+ *             ONE emailed code (the batch step-up, BeginAppsStepUp; up to
+ *             APP_BATCH_MAX apps a code), then go out ScheduleAppDeletion by
+ *             ScheduleAppDeletion under it, APP_DELETE_CONCURRENCY at a time.
+ *             A control plane without the batch step-up (Unimplemented) gets
+ *             the per-app flow instead: one code per app, one app after
+ *             another, an app grant still live in this tab writing at once.
+ *             Either way a refusal (a protected environment, the grant
+ *             running out, not an admin) is that app's failure, and the rest
+ *             go on;
  *   done      "52 deleted, 1 failed: <reason>", each row's result, and Retry
  *             for what failed or was skipped.
  *
@@ -30,14 +34,23 @@ import { FormField } from "@/components/forge-ui/form";
 import Input from "@/components/forge-ui/input";
 import Label from "@/components/forge-ui/label";
 import Modal from "@/components/forge-ui/modal";
-import { invalidateAfterAppDeletionWrite, useAppDeletionFlow } from "@/hooks/forge-app-deletion-queries";
+import {
+  invalidateAfterAppDeletionWrite,
+  useAppBatchDeletionFlow,
+  useAppDeletionFlow,
+  useScheduleAppDeletionInBatch,
+} from "@/hooks/forge-app-deletion-queries";
 import { projectGroupServiceKeys } from "@/hooks/project-group-service-hooks_gen";
 import { projectServiceKeys } from "@/hooks/project-service-hooks_gen";
 import { cn } from "@/lib/utils";
 import { DELETE_APP_NEEDS_ADMIN } from "@/services/forge/appDeletion";
 import {
+  APP_DELETE_CONCURRENCY,
   PROJECT_DELETE_CONCURRENCY,
   appRefusalReason,
+  batchBeginReason,
+  batchDeleteReason,
+  batchesOf,
   bulkSummary,
   bulkTally,
   confirmationAccepted,
@@ -65,6 +78,19 @@ export interface BulkDeleteDialogProps {
 
 const STOPPED = "Stopped before its code was entered.";
 const SKIPPED = "Skipped: no code entered.";
+const NO_CODES = "Confirmation codes can't be sent right now.";
+
+/**
+ * Whether this tab learnt the control plane has no batch step-up (an older
+ * one answered Unimplemented): later batches go straight to a code per app.
+ * A reload asks again.
+ */
+let batchStepUpMissing = false;
+
+/** For tests: forget what the control plane answered. */
+export function forgetBatchStepUpSupport(): void {
+  batchStepUpMissing = false;
+}
 
 function countLabel(projects: number, apps: number): string {
   const parts: string[] = [];
@@ -80,6 +106,8 @@ export function BulkDeleteDialog({ open, targets, onClose, onFinished }: BulkDel
   const [typed, setTyped] = useState("");
   const [outcomes, setOutcomes] = useState<Record<string, BulkOutcome>>({});
   const [appQueue, setAppQueue] = useState<BulkTarget[]>([]);
+  // The apps waiting on a batch step-up, a group per code.
+  const [appGroups, setAppGroups] = useState<BulkTarget[][]>([]);
   const [appTotal, setAppTotal] = useState(0);
   const [projectsRunning, setProjectsRunning] = useState(false);
   const [appBusy, setAppBusy] = useState(false);
@@ -97,6 +125,7 @@ export function BulkDeleteDialog({ open, targets, onClose, onFinished }: BulkDel
     setTyped("");
     setOutcomes({});
     setAppQueue([]);
+    setAppGroups([]);
     setAppTotal(0);
     setProjectsRunning(false);
     setAppBusy(false);
@@ -116,7 +145,10 @@ export function BulkDeleteDialog({ open, targets, onClose, onFinished }: BulkDel
         for (const t of batch) next[t.key] = { status: "pending" };
         return next;
       });
-      setAppQueue(batchApps);
+      // One app keeps the per-app flow: it may hold a live grant already.
+      const batched = batchApps.length > 1 && !batchStepUpMissing;
+      setAppGroups(batched ? batchesOf(batchApps) : []);
+      setAppQueue(batched ? [] : batchApps);
       setAppTotal(batchApps.length);
       setProjectsRunning(batchProjects.length > 0);
       setPhase("running");
@@ -139,14 +171,14 @@ export function BulkDeleteDialog({ open, targets, onClose, onFinished }: BulkDel
 
   // The run ends when every project has answered and no app is waiting: refresh once.
   useEffect(() => {
-    if (phase !== "running" || projectsRunning || appQueue.length > 0) return;
+    if (phase !== "running" || projectsRunning || appQueue.length > 0 || appGroups.length > 0) return;
     setPhase("done");
     const done = targets.filter((t) => outcomes[t.key]?.status === "deleted");
     void queryClient.invalidateQueries({ queryKey: projectServiceKeys.all });
     void queryClient.invalidateQueries({ queryKey: projectGroupServiceKeys.all });
     if (done.some((t) => t.kind === "app")) invalidateAfterAppDeletionWrite(queryClient);
     onFinished?.(done.map((t) => t.key));
-  }, [phase, projectsRunning, appQueue.length, targets, outcomes, queryClient, onFinished]);
+  }, [phase, projectsRunning, appQueue.length, appGroups.length, targets, outcomes, queryClient, onFinished]);
 
   const onAppResult = useCallback(
     (key: string, outcome: BulkOutcome) => {
@@ -160,12 +192,26 @@ export function BulkDeleteDialog({ open, targets, onClose, onFinished }: BulkDel
   const stopApps = useCallback(() => {
     setOutcomes((prev) => {
       const next = { ...prev };
-      for (const t of appQueue) next[t.key] = { status: "skipped", reason: STOPPED };
+      for (const t of [...appQueue, ...appGroups.flat()]) next[t.key] = { status: "skipped", reason: STOPPED };
       return next;
     });
     setAppQueue([]);
+    setAppGroups([]);
     setAppBusy(false);
-  }, [appQueue]);
+  }, [appQueue, appGroups]);
+
+  const onGroupDone = useCallback(() => {
+    setAppBusy(false);
+    setAppGroups((groups) => groups.slice(1));
+  }, []);
+
+  // An older control plane: every app still waiting asks for its own code.
+  const onBatchUnsupported = useCallback(() => {
+    batchStepUpMissing = true;
+    setAppBusy(false);
+    setAppQueue((queue) => [...queue, ...appGroups.flat()]);
+    setAppGroups([]);
+  }, [appGroups]);
 
   const busy = projectsRunning || appBusy;
   const close = () => {
@@ -177,6 +223,8 @@ export function BulkDeleteDialog({ open, targets, onClose, onFinished }: BulkDel
   const accepted = confirmationAccepted(typed, targets.length);
   const retry = retryTargets(targets, outcomes);
   const current = appQueue[0];
+  const group = appGroups[0];
+  const appsWaiting = appQueue.length > 0 || appGroups.length > 0;
   const title =
     phase === "confirm" ? `Delete ${countLabel(projects.length, apps.length)}?` : phase === "running" ? "Deleting…" : "Delete finished";
 
@@ -198,7 +246,17 @@ export function BulkDeleteDialog({ open, targets, onClose, onFinished }: BulkDel
             <p role="status" aria-live="polite" className="text-ui font-medium" data-testid="bulk-delete-summary">
               {bulkSummary(targets, outcomes)}
             </p>
-            {current && (
+            {group && (
+              <BatchAppsStep
+                key={`${run.current}:${group[0].key}`}
+                targets={group}
+                onResult={record}
+                onBusy={setAppBusy}
+                onUnsupported={onBatchUnsupported}
+                onDone={onGroupDone}
+              />
+            )}
+            {!group && current && (
               <BatchAppStep
                 key={`${run.current}:${current.key}`}
                 target={current}
@@ -210,7 +268,7 @@ export function BulkDeleteDialog({ open, targets, onClose, onFinished }: BulkDel
             )}
             <Results targets={targets} outcomes={outcomes} />
             <div className="flex flex-wrap justify-end gap-2 border-t border-border pt-4">
-              {phase === "running" && appQueue.length > 0 && (
+              {phase === "running" && appsWaiting && (
                 <Button variant="ghost" size="sm" onClick={stopApps} disabled={appBusy} data-testid="bulk-delete-stop">
                   Stop deleting apps
                 </Button>
@@ -268,10 +326,8 @@ function Confirm({
         <div className="flex gap-2.5 rounded-md border border-border/60 bg-background px-3 py-2.5" data-testid="bulk-delete-codes-note">
           <Mail className="mt-0.5 h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
           <p className="text-meta text-muted-foreground">
-            Each app needs its own confirmation code, emailed to you as its turn comes:{" "}
-            {apps.length === 1 ? "one code" : `${apps.length} codes, one app at a time`}. An app you confirmed in the last 15 minutes
-            needs none. An app with a protected environment also needs that environment confirmed on its Secrets page; it is
-            reported, not skipped.
+            <CodesNote apps={apps.length} /> An app with a protected environment also needs that environment confirmed on its
+            Secrets page; it is reported, not skipped.
           </p>
         </div>
       )}
@@ -314,6 +370,121 @@ function TargetList({ label, icon: Icon, targets, testId }: { label: string; ico
         ))}
       </ul>
     </div>
+  );
+}
+
+/** How many codes the apps will take, as this tab knows the control plane. */
+function CodesNote({ apps }: { apps: number }) {
+  if (apps === 1) return <>The app needs a confirmation code, emailed to you; none if you confirmed it in the last 15 minutes.</>;
+  if (batchStepUpMissing) {
+    return (
+      <>
+        Each app needs its own confirmation code, emailed to you as its turn comes: {apps} codes, one app at a time. An app you
+        confirmed in the last 15 minutes needs none.
+      </>
+    );
+  }
+  const codes = batchesOf(Array.from({ length: apps })).length;
+  return (
+    <>
+      {codes === 1 ? `One confirmation code, emailed to you, covers all ${apps} apps.` : `${codes} confirmation codes, emailed to you, cover the ${apps} apps (up to 100 apps a code).`}
+    </>
+  );
+}
+
+/**
+ * Apps sharing one code: the batch step-up (useAppBatchDeletionFlow), asked
+ * for at once, then every app's deletion under it, APP_DELETE_CONCURRENCY at
+ * a time, each reported as it answers. Begin refusing the whole batch fails
+ * every app with why; Unimplemented hands the apps back to the per-app flow.
+ */
+function BatchAppsStep({
+  targets,
+  onResult,
+  onBusy,
+  onUnsupported,
+  onDone,
+}: {
+  targets: BulkTarget[];
+  onResult: (key: string, outcome: BulkOutcome) => void;
+  onBusy: (busy: boolean) => void;
+  onUnsupported: () => void;
+  onDone: () => void;
+}) {
+  const scheduleInBatch = useScheduleAppDeletionInBatch();
+  const projects = useMemo(() => targets.map((t) => t.id), [targets]);
+  const finished = useRef(false);
+  const finish = useCallback(
+    (outcome?: (t: BulkTarget) => BulkOutcome) => {
+      if (finished.current) return;
+      finished.current = true;
+      if (outcome) for (const t of targets) onResult(t.key, outcome(t));
+      onDone();
+    },
+    [targets, onResult, onDone],
+  );
+  const onVerified = useCallback(
+    async (batchId: string) => {
+      for (const t of targets) onResult(t.key, { status: "running" });
+      await forEachBounded(targets, APP_DELETE_CONCURRENCY, async (t) => {
+        try {
+          await scheduleInBatch(t.id, batchId);
+          onResult(t.key, { status: "deleted" });
+        } catch (err) {
+          onResult(t.key, { status: "failed", reason: batchDeleteReason(err) });
+        }
+      });
+      finish();
+    },
+    [targets, onResult, scheduleInBatch, finish],
+  );
+  const onRefused = useCallback((err: unknown) => finish(() => ({ status: "failed", reason: batchBeginReason(err) })), [finish]);
+  const onMissing = useCallback(() => {
+    if (finished.current) return;
+    finished.current = true;
+    onUnsupported();
+  }, [onUnsupported]);
+  const flow = useAppBatchDeletionFlow(projects, { onVerified, onUnsupported: onMissing, onRefused });
+  const { state, proceed, send, now, waitUntil } = flow;
+
+  const started = useRef(false);
+  useEffect(() => {
+    if (started.current) return;
+    started.current = true;
+    proceed();
+  }, [proceed]);
+  // The code is asked for once, at the start; a resend is the person's.
+  const sent = useRef(false);
+  useEffect(() => {
+    if (state.phase !== "intro" || state.notice !== null || sent.current) return;
+    sent.current = true;
+    send();
+  }, [state, send]);
+  useEffect(() => {
+    if (state.phase === "failed") finish(() => ({ status: "failed", reason: state.reason === "forbidden" ? DELETE_APP_NEEDS_ADMIN : NO_CODES }));
+  }, [state, finish]);
+
+  const busy = state.phase === "sending" || state.phase === "verifying" || state.phase === "retrying";
+  useEffect(() => onBusy(busy), [busy, onBusy]);
+
+  const subject = `these ${targets.length} apps`;
+  return (
+    <section className="space-y-3 rounded-md border border-border/60 bg-background px-3 py-3" aria-label="Confirm deleting the apps" data-testid="bulk-delete-batch-step">
+      <p className="text-ui font-medium">One code for {targets.length} apps</p>
+      {waitUntil !== null && now < waitUntil && (
+        <p className="text-meta text-muted-foreground" data-testid="bulk-delete-batch-wait">
+          A code went out less than a minute ago, for other apps. This one is asked for in {Math.ceil((waitUntil - now) / 1000)}s.
+        </p>
+      )}
+      <CodeStep
+        flow={flow}
+        action="schedule"
+        project={projects[0] ?? ""}
+        subject={subject}
+        onClose={() => finish(() => ({ status: "skipped", reason: SKIPPED }))}
+        cancelLabel="Skip apps"
+      />
+    </section>
   );
 }
 

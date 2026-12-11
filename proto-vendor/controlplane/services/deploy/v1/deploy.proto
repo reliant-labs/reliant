@@ -394,8 +394,57 @@ service DeployService {
     };
   }
 
+  // BeginAppsStepUp starts ONE step-up for scheduling the deletion of several
+  // apps: the server records the batch (the apps listed, each resolved to
+  // the org's app of that name) and emails one code to the caller's verified
+  // address, naming every app. Nothing changes until CompleteAppsStepUp. The
+  // whole request is refused when any name is not an app of the org
+  // (NOT_FOUND), the list is empty, longer than 100 or repeats a name
+  // (INVALID_ARGUMENT), or inside a minute of the caller's last batch in the
+  // org (RESOURCE_EXHAUSTED). Owner or admin, as a person, admitted as
+  // BeginAppStepUp is. The audit trail records the batch with every app it
+  // lists. UNIMPLEMENTED where this deployment has no batch step-up: a client
+  // asks for one code per app (BeginAppStepUp) instead.
+  rpc BeginAppsStepUp(BeginAppsStepUpRequest) returns (BeginAppsStepUpResponse) {
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {
+        verb: "app_batch_step_up_started"
+        target: {
+          kind: "app_step_up_batch"
+          id: "response.batch_id"
+        }
+      }
+    };
+  }
+  // CompleteAppsStepUp redeems the batch's code. On success, until
+  // `valid_until`, the caller may schedule the deletion of each listed app
+  // ONCE, by naming the batch in ScheduleAppDeletionRequest.batch_id. The
+  // grant is the caller's, for exactly the listed apps, and authorizes
+  // nothing else: not cancelling a deletion, not secrets, and not a protected
+  // environment, each of which still needs its own step-up. Owner or admin,
+  // as a person, read again here.
+  rpc CompleteAppsStepUp(CompleteAppsStepUpRequest) returns (CompleteAppsStepUpResponse) {
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {
+        verb: "app_batch_step_up_completed"
+        target: {
+          kind: "app_step_up_batch"
+          id: "batch_id"
+        }
+      }
+    };
+  }
+
   // ScheduleAppDeletion schedules the app's deletion and stops it. Idempotent:
   // scheduling a scheduled app keeps its date and stops anything started since.
+  // With batch_id, the batch's grant (CompleteAppsStepUp) stands in for the
+  // app's own step-up, and is used up for this app; an app the batch does not
+  // cover (not listed, already used, the grant expired or another person's)
+  // is refused FAILED_PRECONDITION with reason app_batch_step_up_required. A
+  // protected environment's step-up is still required, with reason
+  // step_up_required, and is checked before the batch is used.
   rpc ScheduleAppDeletion(ScheduleAppDeletionRequest) returns (ScheduleAppDeletionResponse) {
     option (forge.v1.method) = {
       auth_required: true
@@ -406,7 +455,10 @@ service DeployService {
           id: "project"
           label: "project"
         }
-        detail: ["project"]
+        detail: [
+          "project",
+          "batch_id"
+        ]
       }
     };
   }
@@ -1729,6 +1781,9 @@ message ScheduleAppDeletionRequest {
   // The org this request acts in (docs/orgs.md). Unset: the caller's default
   // org. A person must be a member of it.
   optional string org_id = 2;
+  // The batch step-up (BeginAppsStepUp / CompleteAppsStepUp) this deletion
+  // uses instead of the app's own step-up. Unset: the app's own, as before.
+  optional string batch_id = 3;
 }
 
 message ScheduleAppDeletionResponse {
@@ -1779,6 +1834,47 @@ message CompleteAppStepUpRequest {
 message CompleteAppStepUpResponse {
   // valid_until is when the grant ends.
   google.protobuf.Timestamp valid_until = 1;
+}
+
+message BeginAppsStepUpRequest {
+  // The apps (hosted project names) the one code confirms deleting, in the
+  // order the email lists them. Each must be an app of the org.
+  repeated string projects = 1 [(buf.validate.field).repeated = {
+    min_items: 1
+    max_items: 100
+    unique: true
+    items: {string: {min_len: 1}}
+  }];
+  // The org this request acts in (docs/orgs.md). Unset: the caller's default
+  // org. A person must be a member of it.
+  optional string org_id = 2;
+}
+
+message BeginAppsStepUpResponse {
+  // batch_id names the batch in CompleteAppsStepUp and ScheduleAppDeletion.
+  string batch_id = 1;
+  // sent_to is the destination with its local part masked (j***@example.com).
+  string sent_to = 2;
+  // expires_at is when the code stops being redeemable.
+  google.protobuf.Timestamp expires_at = 3;
+  // projects are the batch's apps, as listed in the email.
+  repeated string projects = 4;
+}
+
+message CompleteAppsStepUpRequest {
+  string batch_id = 1 [(buf.validate.field).string.min_len = 1];
+  // code is the one-time code from the email. Inbound only.
+  string code = 2 [(buf.validate.field).string.min_len = 1];
+  // The org this request acts in (docs/orgs.md). Unset: the caller's default
+  // org. A person must be a member of it.
+  optional string org_id = 3;
+}
+
+message CompleteAppsStepUpResponse {
+  // valid_until is when the batch's grant ends.
+  google.protobuf.Timestamp valid_until = 1;
+  // projects are the apps the grant covers, each usable once.
+  repeated string projects = 2;
 }
 
 message GetAppDeletionRequest {
