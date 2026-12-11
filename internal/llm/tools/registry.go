@@ -763,6 +763,7 @@ func GetToolRegistry() []ToolDefinition {
 		{ToolLinkGtmEventContact, (*ToolsFactory).LinkGtmEventContact, []ToolTag{TagGTM}, PlacementServer, false},
 		{ToolGetGtmEventFinderConfig, (*ToolsFactory).GetGtmEventFinderConfig, []ToolTag{TagGTM, TagReadOnly}, PlacementServer, false},
 		{ToolSaveGtmEvents, (*ToolsFactory).SaveGtmEvents, []ToolTag{TagGTM}, PlacementServer, false},
+		{ToolParseGtmEventFeed, (*ToolsFactory).ParseGtmEventFeed, []ToolTag{TagGTM}, PlacementServer, false},
 		// Asks a person, on an approval card, to connect an integration in
 		// the connection dialog (connection_proposal_tool.go). Loaded on
 		// demand; the agent never sees the credential.

@@ -219,6 +219,7 @@ const (
 	ToolLinkGtmEventContact     = "link_gtm_event_contact"
 	ToolGetGtmEventFinderConfig = "get_gtm_event_finder_config"
 	ToolSaveGtmEvents           = "save_gtm_events"
+	ToolParseGtmEventFeed       = "parse_gtm_event_feed"
 )
 
 // AllToolNames returns all known tool names for validation.
@@ -241,6 +242,7 @@ var AllToolNames = []string{
 	ToolGetGtmThread, ToolRecordGtmReply,
 	ToolListGtmCrmOutbox, ToolAckGtmCrmSync, ToolPlanGtmCrmSetup, ToolResolveGtmCrmStage,
 	ToolListGtmEvents, ToolSaveGtmEvent, ToolLinkGtmEventContact, ToolGetGtmEventFinderConfig, ToolSaveGtmEvents,
+	ToolParseGtmEventFeed,
 	ToolProveTest,
 	ToolFetch, ToolWebSearch,
 	ToolCreatePlan, ToolUpdatePlan, ToolGetPlan,
@@ -337,7 +339,7 @@ var AllToolTags = []string{
 // package holds the two equal; if it fails, node_exposure.go is authoritative.
 var NodeExposedToolNames = []string{
 	ToolAckGtmCrmSync, ToolGenerateImage, ToolGetGtmEventFinderConfig, ToolGetRun, ToolListGtmCrmOutbox, ToolPlanGtmCrmSetup,
-	ToolRecordGtmReply, ToolReportBug, ToolResolveGtmCrmStage, ToolSaveGtmEvents, ToolSendToRun,
+	ToolParseGtmEventFeed, ToolRecordGtmReply, ToolReportBug, ToolResolveGtmCrmStage, ToolSaveGtmEvents, ToolSendToRun,
 }
 
 // IsNodeExposedToolName reports whether an invoke_tool node may name tool.

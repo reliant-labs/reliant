@@ -12,6 +12,7 @@ import (
 	"google.golang.org/protobuf/proto"
 
 	pb "github.com/reliant-labs/reliant/gen/reliant/v1"
+	gtmsvc "github.com/reliant-labs/reliant/internal/gtm"
 )
 
 // The linked-workflow rpcs over the real domain and Postgres: templates seed
@@ -24,7 +25,7 @@ func TestGtmWorkflowRPCs(t *testing.T) {
 
 	list, err := svc.ListWorkflowTemplates(token, connect.NewRequest(&pb.ListWorkflowTemplatesRequest{OrgId: orgA}))
 	require.NoError(t, err)
-	require.Len(t, list.Msg.GetTemplates(), 12)
+	require.Len(t, list.Msg.GetTemplates(), len(gtmsvc.DefaultWorkflowTemplates()))
 	mcp := map[string]bool{}
 	for _, tpl := range list.Msg.GetTemplates() {
 		mcp[tpl.GetKey()] = tpl.GetNeedsMcp()

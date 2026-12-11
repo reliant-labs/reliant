@@ -3,6 +3,7 @@ package tools
 
 import (
 	"context"
+	"fmt"
 	"testing"
 	"time"
 
@@ -147,4 +148,64 @@ func TestGTMEventTools(t *testing.T) {
 		resp := runGTM(t, newGTMTestTool(ToolSaveGtmEvents, m, nil), gtmTestChat, `{"events":[{"name":"A","starts_on":"14 Jan"}]}`)
 		assert.True(t, resp.IsError)
 	})
+}
+
+// The finder's save step applies the judge's decisions: only kept events
+// (and stored ones that changed upstream) are saved, an empty judgement
+// list after a judge ran saves no new one, and max_new keeps the best fit.
+func TestGTMEventTools_SaveWithJudgements(t *testing.T) {
+	var saved []gtm.SaveEventsInput
+	m := gtmMock(t)
+	m.SaveEventsFunc = func(_ context.Context, _ gtm.Actor, in gtm.SaveEventsInput) (gtm.SaveEventsResult, error) {
+		saved = append(saved, in)
+		out := gtm.SaveEventsResult{}
+		for i := range in.Events {
+			out.Results = append(out.Results, gtm.SaveEventResult{Index: i, EventID: fmt.Sprintf("ev-%d", i), Outcome: gtm.SaveEventCreated})
+		}
+		return out, nil
+	}
+	events := `[{"key":"s1#0","source_id":"s1","name":"Home meetup","starts_on":"2027-01-14","placement":"HOME"},` +
+		`{"key":"s1#1","source_id":"s1","name":"Far conf","starts_on":"2027-03-01","placement":"UNKNOWN"},` +
+		`{"key":"s2#0","source_id":"s2","name":"Big conf","starts_on":"2027-06-29","placement":"UNKNOWN"},` +
+		`{"key":"s2#1","source_id":"s2","name":"Moved","starts_on":"2027-02-01","placement":"HOME","already_stored":true}]`
+	judgements := `[{"key":"s1#0","keep":true,"audience_fit":0.6},{"key":"s1#1","keep":false},{"key":"s2#0","keep":true,"high_value":true,"placement_reason":"On the rule.","audience_fit":0.9}]`
+	out := decodeGTM(t, runGTM(t, newGTMTestTool(ToolSaveGtmEvents, m, nil), gtmTestChat,
+		`{"events":`+events+`,"judged":true,"judgements":`+judgements+`,"max_new":1}`))
+	assert.Equal(t, float64(2), out["not_kept"], "the one not kept, and the lower fit past max_new")
+	require.Len(t, saved, 1, "s1 kept nothing within max_new")
+	assert.Equal(t, "s2", saved[0].SourceID)
+	require.Len(t, saved[0].Events, 2)
+	assert.Equal(t, "Big conf", saved[0].Events[0].Name)
+	assert.True(t, saved[0].Events[0].HighValue)
+	assert.Equal(t, "Moved", saved[0].Events[1].Name, "a stored event that changed is saved whatever the judge said")
+	results := out["results"].([]any)
+	assert.Equal(t, "HIGH_VALUE", results[0].(map[string]any)["placement"])
+	assert.Equal(t, float64(2), results[0].(map[string]any)["index"])
+
+	saved = nil
+	out = decodeGTM(t, runGTM(t, newGTMTestTool(ToolSaveGtmEvents, m, nil), gtmTestChat, `{"events":`+events+`,"judged":true,"judgements":[]}`))
+	assert.Equal(t, float64(3), out["not_kept"])
+	require.Len(t, saved, 1)
+	assert.Len(t, saved[0].Events, 1, "only the stored event")
+}
+
+func TestGTMEventTools_ParseFeed(t *testing.T) {
+	m := gtmMock(t)
+	m.ParseEventFeedFunc = func(_ context.Context, _ gtm.Actor, in gtm.ParseEventFeedInput) (gtm.ParseEventFeedResult, error) {
+		assert.Equal(t, "s1", in.SourceID)
+		assert.Equal(t, "BEGIN:VCALENDAR", in.Text)
+		end := gtmToolDay("2027-02-20")
+		return gtm.ParseEventFeedResult{SourceID: "s1", Kind: gtm.EventSourceICal, Parsed: 3, Stored: 1, Candidates: []gtm.EventCandidate{{
+			Key: "s1#0", Ref: "uid-1", Description: "Talks.",
+			EventFields: gtm.EventFields{Name: "KCD Florida", StartsOn: gtmToolDay("2027-02-19"), EndsOn: &end, City: "Miami", Placement: gtm.EventPlacementHome},
+		}}}, nil
+	}
+	out := decodeGTM(t, runGTM(t, newGTMTestTool(ToolParseGtmEventFeed, m, nil), gtmTestChat, `{"source_id":"s1","text":"BEGIN:VCALENDAR"}`))
+	assert.Equal(t, "ICAL", out["kind"])
+	c := out["candidates"].([]any)[0].(map[string]any)
+	assert.Equal(t, "s1#0", c["key"])
+	assert.Equal(t, "s1", c["source_id"])
+	assert.Equal(t, "2027-02-20", c["ends_on"])
+	assert.Equal(t, "HOME", c["placement"])
+	assert.Equal(t, "Talks.", c["description"])
 }

@@ -867,6 +867,24 @@ func (s *service) GetEventFinderConfig(ctx context.Context, actor Actor) (EventF
 		}
 		cfg.Sources = append(cfg.Sources, src)
 	}
+	today := asDate(s.now())
+	before := today.Add(CFPClosingWindow + 24*time.Hour)
+	closing, err := s.store.ListEvents(ctx, EventFilter{OrgID: actor.OrgID, Statuses: []EventStatus{EventConsidering, EventRegistered}, CFPBefore: &before, Limit: MaxEventPageSize})
+	if err != nil {
+		return EventFinderConfig{}, err
+	}
+	for _, r := range closing {
+		if r.CfpDeadline != nil && !asDate(*r.CfpDeadline).Before(today) {
+			cfg.CFPsClosing = append(cfg.CFPsClosing, eventFromRow(r))
+		}
+	}
+	slices.SortStableFunc(cfg.CFPsClosing, func(a, b Event) int { return a.CFPDeadline.Compare(*b.CFPDeadline) })
+	switch pos, err := s.store.GetPositioning(ctx, actor.OrgID); {
+	case err == nil:
+		cfg.Audiences = slices.Clone(pos.Audiences)
+	case !errors.Is(err, ErrNotFound):
+		return EventFinderConfig{}, err
+	}
 	return cfg, nil
 }
 

@@ -6,6 +6,7 @@ import (
 	"context"
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -323,11 +324,13 @@ func TestWorkflowTemplates(t *testing.T) {
 			"prospect-finder": true, "crm-sync": false,
 			"drafter": false, "reply-watcher": false, "follow-up-sender": false, "blog-publisher": false,
 			"founder-reminders": false, "fundraising-research": false, "fundraising-review": false, "growth-review": false, "teardown-outreach": false, "video-shotlist": false,
+			"event-finder": false, "event-follow-up": false,
 		}, mcp)
 		assert.Equal(t, map[string]bool{
 			"prospect-finder": true, "crm-sync": false, "blog-publisher": true,
 			"drafter": false, "reply-watcher": false, "follow-up-sender": false,
 			"founder-reminders": false, "fundraising-research": false, "fundraising-review": false, "growth-review": false, "teardown-outreach": false, "video-shotlist": false,
+			"event-finder": false, "event-follow-up": false,
 		}, machine)
 		assert.Equal(t, map[string][]string{"reply-watcher": {"record_gtm_reply"}, "crm-sync": {"list_gtm_crm_outbox"}}, missing)
 		again, err := f.svc.ListWorkflowTemplates(ctx(), person, ListWorkflowTemplatesInput{Purpose: WorkflowCRMSync})
@@ -465,15 +468,19 @@ func TestDefaultWorkflowTemplatesShape(t *testing.T) {
 			assert.True(t, !d.NeedsMCP || d.NeedsMachine, "MCP needs a machine")
 			assert.Contains(t, d.DescriptionMD, "Enable it in a GTM project you own. Create one if you don't have one; it needs no repo.")
 			assert.NotContains(t, d.Definition, "enabled:")
+			orgWide := slices.Contains(orgWidePurposes, d.Purpose)
 			if d.Purpose == WorkflowReplyWatcher {
 				assert.NotContains(t, d.Definition, "campaign_id", "one per mailbox: no campaign to name")
 				assert.Contains(t, d.DescriptionMD, "stored where every member of the org can read them")
+			} else if orgWide {
+				assert.NotContains(t, d.Definition, "campaign_id", "org-wide: no campaign to name")
+				assert.Contains(t, d.DescriptionMD, "no campaign to set")
 			} else if d.Purpose != WorkflowCRMSync {
 				// The CRM sync drains the org's outbox: it names no campaign.
 				assert.Contains(t, d.Definition, "{{ inputs.campaign_id }}")
 			}
 			// The CRM sync drains the org's outbox: no campaign's brief.
-			if d.Purpose != WorkflowReplyWatcher && d.Purpose != WorkflowCRMSync {
+			if !orgWide && d.Purpose != WorkflowCRMSync {
 				assert.Contains(t, d.Definition, "get_gtm_campaign_brief", "a run reads the brief first")
 			}
 			text := d.Definition + d.DescriptionMD
@@ -501,13 +508,18 @@ func TestDefaultWorkflowTemplatesShape(t *testing.T) {
 		})
 		purposes[d.Purpose] = true
 	}
-	followUp := DefaultWorkflowTemplates()[3]
+	var followUp DefaultWorkflowTemplate
+	for _, d := range DefaultWorkflowTemplates() {
+		if d.Key == "follow-up-sender" {
+			followUp = d
+		}
+	}
 	require.Equal(t, "follow-up-sender", followUp.Key)
 	assert.Equal(t, int32(2), followUp.Version)
 	assert.Contains(t, followUp.Definition, "send_gtm_email")
 	assert.Contains(t, followUp.Definition, "An unattended send that no auto-approve rule covers is refused: leave that follow-up APPROVED for a person to send, and say so in your output.")
 	assert.Contains(t, followUp.DescriptionMD, "unattended only where an auto-approve rule a person made covers the send")
-	for _, p := range []WorkflowPurpose{WorkflowProspectFinder, WorkflowDrafter, WorkflowReplyWatcher, WorkflowFollowUpSender, WorkflowCRMSync, WorkflowBlogPublisher, WorkflowOther} {
+	for _, p := range workflowPurposes {
 		assert.True(t, purposes[p], "no seed for %s", p)
 	}
 }
