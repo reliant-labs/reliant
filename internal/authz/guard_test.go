@@ -293,6 +293,9 @@ var shareGuard = struct {
 		"internal/handlers/sharing/rpc_set_workflow_draft_sharing.go":  "decides who may change a shared saved workflow",
 		"internal/handlers/sharing/rpc_list_shared_workflow_drafts.go": "the shared list of saved workflows (pb.SharedWorkflowDraft: no source path, origin or version)",
 		"internal/handlers/streaming/rpc_stream_chat_updates.go":       "StreamChatUpdates (messageproto.ViewerChatUpdate; re-reads the row every tick)",
+		"internal/connectiongrants/readgate.go":                        "workflow/project reads gate the reviewed closure, never chat content; private definitions require their owner's request on this connection; matrix: TestAnAdminReadsAPrivateOrgWorkflowOnlyWhileItIsRequested, TestAWorkflowOfAnotherOrganizationIsNotFound, TestASharedParentDoesNotShowAPrivateChild",
+		"internal/connectiongrants/requests.go":                        "RequestAccess reads only the requested workflow's principal and digest; no definition or transcript is returned; matrix: TestRequestAccessIsForMembersOfTheConnectionsOrg",
+		"internal/connectiongrants/preview.go":                         "preview returns only the gated workflow closure; preset YAML is withheld without catalog read access or owner consent; matrix: TestAnAdminReadsASharedWorkflowWithoutARequest, TestPreviewWithholdsPresetYAMLFromAnAdminWhoCannotReadTheProject",
 		// GTM linking a teammate's workflow shared with the org.
 		"internal/app/providers_gtm_workflows.go": "gtmWorkflowCatalog.Get: decided once (ReadWorkflowAccess); a viewer gets gtm.WorkflowInfo only (name, slug, owner, org; never the definition) with CallerOwns false, so its link never stamps the org; matrix: TestGtmWorkflowAdapters (owner, viewer, outsider)",
 		// control-plane docs/design/chat-collaboration.md §2.2, §3.2.

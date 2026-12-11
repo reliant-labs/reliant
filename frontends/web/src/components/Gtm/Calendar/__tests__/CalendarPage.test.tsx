@@ -257,6 +257,59 @@ describe("the calendar's events", () => {
     expect(req).toMatchObject({ orgId: TEST_ORG, from: "2026-11-01", to: "2026-12-06" });
   });
 
+  it("pages both event dates and CFP candidates, including a later conference's deadline exactly once", async () => {
+    const later = create(GtmEventSchema, { ...kcd, id: "later", name: "March Conf", startsOn: "2027-03-10", endsOn: "2027-03-11", cfpDeadline: "2026-11-04" });
+    const old = create(GtmEventSchema, { ...later, id: "old", name: "Old deadline", cfpDeadline: "2026-10-01" });
+    const list = vi.fn((input: unknown) => {
+      const req = input as ListEventsRequest;
+      if (req.cfpBefore) {
+        expect(req.from).toBe("");
+        expect(req.to).toBe("");
+        expect(req.cfpBefore).toBe("2026-12-06");
+        return req.pageToken ? { events: [later, kcd] } : { events: [old], nextPageToken: "cfp-page-2" };
+      }
+      expect(req).toMatchObject({ from: "2026-11-01", to: "2026-12-06" });
+      return req.pageToken ? { events: [kcd] } : { events: [], nextPageToken: "events-page-2" };
+    });
+    renderGtm(<GtmCalendarView />, { ...withEvents, "GtmService.ListEvents": list }, { path: "/gtm/calendar" });
+    expect(await screen.findByRole("button", { name: "CFP: March Conf" })).toBeInTheDocument();
+    expect(await screen.findByTestId("chip-event:ev-1:2026-11-12")).toBeInTheDocument();
+    expect(screen.getAllByTestId("chip-cfp:ev-1")).toHaveLength(1);
+    expect(screen.queryByRole("button", { name: "March Conf" })).not.toBeInTheDocument();
+    expect(screen.queryByText("CFP: Old deadline")).not.toBeInTheDocument();
+    expect(list).toHaveBeenCalledWith(expect.objectContaining({ pageToken: "cfp-page-2" }));
+    expect(list).toHaveBeenCalledWith(expect.objectContaining({ pageToken: "events-page-2" }));
+  });
+
+  it("shows events and CFPs in the phone agenda, opens either drawer, and toggles suggestions", async () => {
+    const realMatchMedia = window.matchMedia;
+    window.matchMedia = ((query: string) => ({ matches: query.includes("max-width"), media: query, addEventListener: () => {}, removeEventListener: () => {} })) as never;
+    try {
+      renderGtm(<GtmCalendarView />, { ...withEvents, "GtmService.ListItems": { response: { items: [] } } }, { path: "/gtm/calendar" });
+      const agenda = await screen.findByTestId("gtm-calendar-agenda");
+      const cfp = await within(agenda).findByRole("button", { name: /CFP: KCD Florida/ });
+      expect(within(agenda).getAllByRole("button", { name: /^KCD Florida/ })).toHaveLength(2);
+      expect(within(agenda).getAllByRole("heading", { level: 3 })).toHaveLength(3);
+      expect(within(agenda).queryByText(/Nothing scheduled/)).not.toBeInTheDocument();
+      expect(within(agenda).queryByText("Maybe Conf")).not.toBeInTheDocument();
+      expect(within(agenda).queryByText("Skipped Conf")).not.toBeInTheDocument();
+      fireEvent.click(cfp);
+      expect(await screen.findByTestId("gtm-event-dialog")).toBeInTheDocument();
+      fireEvent.click(screen.getByRole("button", { name: "Close dialog" }));
+      await waitFor(() => expect(screen.queryByTestId("gtm-event-dialog")).not.toBeInTheDocument());
+      fireEvent.click(within(agenda).getAllByRole("button", { name: /^KCD Florida/ })[0]!);
+      expect(await screen.findByTestId("gtm-event-dialog")).toBeInTheDocument();
+      fireEvent.click(screen.getByRole("button", { name: "Close dialog" }));
+      fireEvent.click(screen.getByRole("switch", { name: "Show suggestions" }));
+      expect(await within(agenda).findByRole("button", { name: /Maybe Conf/ })).toBeInTheDocument();
+      expect(within(agenda).getByRole("button", { name: /Skipped Conf/ })).toBeInTheDocument();
+      fireEvent.click(screen.getByRole("switch", { name: "Show suggestions" }));
+      await waitFor(() => expect(within(agenda).queryByText("Maybe Conf")).not.toBeInTheDocument());
+    } finally {
+      window.matchMedia = realMatchMedia;
+    }
+  });
+
   it("hides suggestions and skipped events until Show suggestions is on", async () => {
     renderGtm(<GtmCalendarView />, withEvents, { path: "/gtm/calendar" });
     await screen.findByTestId("chip-event:ev-1:2026-11-12");

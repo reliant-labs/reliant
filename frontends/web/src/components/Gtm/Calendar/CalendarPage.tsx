@@ -15,8 +15,8 @@
  * for titles, so the same range reads as an agenda: day by day, each item's
  * time, title and channel.
  *
- * Events are a second read (ListEvents over the same days, from / to as
- * local "YYYY-MM-DD"): an event is an all-day chip on each of its days and
+ * Events read ListEvents over the same days plus CFP candidates before the
+ * range's end (local "YYYY-MM-DD"): an event is an all-day chip on each of its days and
  * its CFP deadline a chip of its own ("CFP: <name>"), on an "Events" colour.
  * Neither moves: an event's dates are a fact about the world, not something
  * GTM schedules. Suggested and skipped events are left out unless "Show
@@ -27,7 +27,7 @@
 import { timestampFromDate } from "@bufbuild/protobuf/wkt";
 import { type QueryClient, type QueryFilters, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useSearch } from "@tanstack/react-router";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 import Button from "@/components/forge-ui/button";
 import Calendar, { type CalendarItem, type CalendarView } from "@/components/forge-ui/calendar";
@@ -37,7 +37,7 @@ import PageHeader from "@/components/forge-ui/page_header";
 import SkeletonLoader from "@/components/forge-ui/skeleton_loader";
 import { GtmItemFormat, type GtmChannel, type GtmItem, type ListItemsResponse } from "@/gen/reliant/v1/gtm_pb";
 import { GtmEventStatus, type GtmEvent } from "@/gen/reliant/v1/gtm_events_pb";
-import { gtmServiceKeys, useListEvents, useListItems, useUpdateItem } from "@/hooks/gtm-service-hooks_gen";
+import { gtmServiceKeys, useListEventsInfinite, useListItems, useUpdateItem } from "@/hooks/gtm-service-hooks_gen";
 import { useMediaQuery } from "@/hooks/useMediaQuery";
 import { keepPreviousInOrg, keyNamesOrg } from "@/lib/orgScope";
 
@@ -163,10 +163,23 @@ export function GtmCalendarView() {
   const showSuggestions = String(search.suggestions ?? "") === "1";
   const fromDay = localDay(range.from);
   const toDay = localDay(range.to);
-  const eventsQ = useListEvents(
+  const eventsQ = useListEventsInfinite(
     { orgId, from: fromDay, to: toDay, pageSize: EVENTS_PAGE },
     { enabled: !!orgId, placeholderData: keepPreviousInOrg(orgId) },
   );
+  // Event-date filters do not include CFP deadlines for later conferences.
+  const cfpQ = useListEventsInfinite(
+    { orgId, cfpBefore: toDay, pageSize: EVENTS_PAGE },
+    { enabled: !!orgId, placeholderData: keepPreviousInOrg(orgId) },
+  );
+  const { hasNextPage: moreEvents, isFetching: fetchingEvents, fetchNextPage: nextEvents } = eventsQ;
+  const { hasNextPage: moreCfps, isFetching: fetchingCfps, fetchNextPage: nextCfps } = cfpQ;
+  useEffect(() => {
+    if (moreEvents && !fetchingEvents) void nextEvents();
+  }, [moreEvents, fetchingEvents, nextEvents]);
+  useEffect(() => {
+    if (moreCfps && !fetchingCfps) void nextCfps();
+  }, [moreCfps, fetchingCfps, nextCfps]);
   const [openEventId, setOpenEventId] = useState<string | null>(null);
   // A phone (a narrow screen) reads the range as an agenda: the grid has no room for titles.
   const narrow = useMediaQuery("(max-width: 767px)");
@@ -212,10 +225,13 @@ export function GtmCalendarView() {
   );
   const events = useMemo(
     () =>
-      (eventsQ.data?.events ?? []).filter(
+      [...new Map([
+        ...(eventsQ.data?.pages.flatMap((p) => p.events) ?? []),
+        ...(cfpQ.data?.pages.flatMap((p) => p.events).filter((e) => e.cfpDeadline >= fromDay && e.cfpDeadline < toDay) ?? []),
+      ].map((e) => [e.id, e])).values()].filter(
         (e) => showSuggestions || (e.status !== GtmEventStatus.SUGGESTED && e.status !== GtmEventStatus.SKIPPED),
       ),
-    [eventsQ.data, showSuggestions],
+    [eventsQ.data, cfpQ.data, fromDay, toDay, showSuggestions],
   );
   const chips = useMemo(() => eventChips(events, fromDay, toDay), [events, fromDay, toDay]);
   // The legend names the channels something is scheduled on, coloured by channel, and Events when one shows.
@@ -291,6 +307,8 @@ export function GtmCalendarView() {
           {narrow ? (
             <Agenda
               items={items}
+              chips={chips}
+              onOpenEvent={setOpenEventId}
               channels={channels}
               anchor={anchor}
               view={view}
@@ -327,7 +345,7 @@ export function GtmCalendarView() {
           ) : null}
         </>
       )}
-      {eventsQ.isError ? (
+      {eventsQ.isError || cfpQ.isError ? (
         <p className="text-xs text-ink-muted" data-testid="gtm-calendar-events-error">
           Events could not be read; the posts and emails above are complete.
         </p>
@@ -345,6 +363,8 @@ export function GtmCalendarView() {
  */
 function Agenda({
   items,
+  chips,
+  onOpenEvent,
   channels,
   anchor,
   view,
@@ -354,6 +374,8 @@ function Agenda({
   onOpen,
 }: {
   items: GtmItem[];
+  chips: CalendarItem[];
+  onOpenEvent: (id: string) => void;
   channels: GtmChannel[];
   anchor: Date;
   view: CalendarView;
@@ -363,18 +385,26 @@ function Agenda({
   onOpen: (id: string) => void;
 }) {
   const days = useMemo(() => {
-    const byDay = new Map<string, { day: Date; items: GtmItem[] }>();
+    const byDay = new Map<string, { day: Date; items: GtmItem[]; chips: CalendarItem[] }>();
     const inView = (d: Date) => (view === "month" ? d.getMonth() === anchor.getMonth() : d >= range.from && d < range.to);
     for (const i of [...items].filter((i) => i.scheduledAt).sort((a, b) => tsMs(a.scheduledAt) - tsMs(b.scheduledAt))) {
       const at = tsDate(i.scheduledAt)!;
       if (!inView(at)) continue;
       const key = `${at.getFullYear()}-${at.getMonth()}-${at.getDate()}`;
-      const entry = byDay.get(key) ?? { day: new Date(at.getFullYear(), at.getMonth(), at.getDate()), items: [] };
+      const entry = byDay.get(key) ?? { day: new Date(at.getFullYear(), at.getMonth(), at.getDate()), items: [], chips: [] };
       entry.items.push(i);
       byDay.set(key, entry);
     }
-    return [...byDay.values()];
-  }, [items, anchor, view, range]);
+    for (const chip of chips) {
+      const at = chip.date instanceof Date ? chip.date : new Date(`${chip.date}T00:00:00`);
+      if (!inView(at)) continue;
+      const key = `${at.getFullYear()}-${at.getMonth()}-${at.getDate()}`;
+      const entry = byDay.get(key) ?? { day: at, items: [], chips: [] };
+      entry.chips.push(chip);
+      byDay.set(key, entry);
+    }
+    return [...byDay.values()].sort((a, b) => a.day.getTime() - b.day.getTime());
+  }, [items, chips, anchor, view, range]);
   const step = (n: number) => onAnchor(view === "week" ? addDays(anchor, 7 * n) : new Date(anchor.getFullYear(), anchor.getMonth() + n, 1));
   const label = view === "week" ? `${dayFmt.format(range.from)} – ${dayFmt.format(addDays(range.to, -1))}` : monthFmt.format(anchor);
   return (
@@ -404,10 +434,21 @@ function Agenda({
         <p className="text-sm text-ink-muted">Nothing scheduled this {view}.</p>
       ) : (
         <ol className="space-y-4">
-          {days.map(({ day, items: dayItems }) => (
+          {days.map(({ day, items: dayItems, chips: dayChips }) => (
             <li key={day.toISOString()}>
               <h3 className="mb-1.5 text-xs font-medium text-ink-muted">{dayFmt.format(day)}</h3>
               <ul className="divide-y divide-border rounded-lg border border-border bg-surface">
+                {dayChips.map((chip) => (
+                  <li key={chip.id}>
+                    <button type="button" onClick={() => onOpenEvent(eventIdOfChip(chip.id)!)} className="flex w-full items-start gap-3 px-3 py-2.5 text-left hover:bg-ink/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring">
+                      <span aria-hidden="true" className="mt-1.5 size-2 shrink-0 rounded-full" style={{ background: EVENTS_COLOR }} />
+                      <span className="min-w-0 flex-1">
+                        <span className="block text-ui font-medium text-ink">{chip.title}</span>
+                        <span className="mt-0.5 block text-meta text-ink-muted">All day · Events</span>
+                      </span>
+                    </button>
+                  </li>
+                ))}
                 {dayItems.map((i) => {
                   const channel = channels.find((c) => c.id === i.channelId);
                   return (

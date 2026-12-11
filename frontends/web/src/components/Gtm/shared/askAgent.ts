@@ -72,14 +72,15 @@ const UNTRUSTED =
  * What a fact needs before it may be SOURCED, and what stays a person's;
  * shared by the fact prompts. It restates save_gtm_fact's own refusals
  * (gtm_tools.go): SOURCED evidence on the org's first-party sources only,
- * and third-party claims left for a person to verify.
+ * and third-party claims VERIFIED only on a quote the server finds at the
+ * source, or left for a person to verify.
  */
 const FACT_RULES = [
   "Before you save a fact, read first_party_sources (get_gtm_positioning or list_gtm_facts): the domains, repos and product names a person set in Positioning & facts.",
   "Save a fact with save_gtm_fact as SOURCED only when its evidence sits on one of those domains (or a subdomain) or under one of those repos, with a short excerpt quoted from it; a code link must be a commit-pinned permalink.",
   "If no first-party sources are set, set our own domains, repos and product names first with save_gtm_first_party_sources (only what we own and run, from our repo and site), and tell me what you set; until they are set, save each fact as UNVERIFIED with its source.",
-  "Claims about other companies, customer counts, outcomes and certifications need a person to verify them: save those as UNVERIFIED with their source, never SOURCED.",
-  "Never mark a fact VERIFIED: verifying is a person's call.",
+  "Claims about other companies, customer counts, outcomes and certifications are never SOURCED: save one VERIFIED only on the source's own words, with the exact excerpt the server finds at its public URL (a comparison needs the other company's own page), and otherwise as UNVERIFIED with its source, for a person to verify.",
+  "Never vouch for a fact yourself: you set VERIFIED only through save_gtm_fact, which checks the excerpt at the source, and you never edit a fact a person verified.",
   "Never overwrite a person's edit: on a revision conflict, re-read the current version and propose your change instead of saving over it.",
 ].join(" ");
 
