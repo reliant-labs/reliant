@@ -25,6 +25,11 @@ func (s *Service) reconcileSecretRequestCard(ctx context.Context, id string, app
 	if !ok || userID == "" {
 		return false, nil
 	}
+	// The credential is judged before anything is read, as resolveApprovals
+	// does: a refused caller reads nothing.
+	if err := auth.RequireApprovalDecider(ctx, "decide an approval"); err != nil {
+		return false, nil
+	}
 	if s.deps.SecretRequests == nil {
 		a, err := s.deps.Approvals.GetApproval(ctx, id)
 		if err != nil || a == nil || a.SecretRequestCard() == nil {
