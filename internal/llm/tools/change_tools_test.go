@@ -231,6 +231,23 @@ func TestManageChangeApprovalIsBoundToTheRevision(t *testing.T) {
 	require.Empty(t, f.ops)
 }
 
+// Approval for one change cannot authorize an identically configured other
+// change, even when both revisions match.
+func TestManageChangeApprovalIsBoundToTheTarget(t *testing.T) {
+	f := newFakeChanges()
+	tool := newTestChangeTool(f)
+	preview, ask, err := prepareChange(t, tool, `{"action":"launch","change_id":"chg-1","percent":25}`, false)
+	require.NoError(t, err)
+	require.True(t, ask)
+
+	f.change.ID = "chg-2"
+	resp := runChange(t, tool, `{"action":"launch","change_id":"chg-2","percent":25}`,
+		automationpolicy.Execution{Approvals: map[string]string{"call": preview.Hash},
+			ChangeApprovalGrants: map[string]string{"call": "grant-for-chg-1"}})
+	require.True(t, resp.IsError)
+	require.Empty(t, f.ops)
+}
+
 // Reducing exposure never waits for anyone: stop, end_run and a ramp down
 // raise no card, and stop sends no revision (the kill switch never loses a race).
 func TestManageChangeReducingExposureNeedsNoCard(t *testing.T) {

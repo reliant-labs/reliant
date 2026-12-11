@@ -201,10 +201,10 @@ func TestChangeControllerWidensOnAnApprovedCardOnlyOutsideProtectedEnvironments(
 	}
 }
 
-// With the grant from the card or an emailed code, a widening goes out, as
-// the person's agent; the control plane matches the grant itself.
-func TestChangeControllerWidensWithAGrantOrACode(t *testing.T) {
-	srv, got := changesServer(t, func(_ string, _ map[string]any, w http.ResponseWriter) { _, _ = io.WriteString(w, protoChange) })
+// Approval input permits unprotected widening, but does not establish server
+// support for protected widening.
+func TestChangeControllerWidensWithAGrantOrACodeOutsideProtectedEnvironments(t *testing.T) {
+	srv, got := changesServer(t, func(_ string, _ map[string]any, w http.ResponseWriter) { _, _ = io.WriteString(w, changeAt(false)) })
 	c := testChangeController(srv, &fakeChangeEnvs{})
 
 	_, err := c.ApplyChange(context.Background(), "owner", tools.ChangeOp{Action: "launch", ChangeID: "chg-1", ExpectedRevision: 9, PercentBP: 500, ChangeApprovalGrantID: "grant-1"})
@@ -212,8 +212,51 @@ func TestChangeControllerWidensWithAGrantOrACode(t *testing.T) {
 	_, err = c.ApplyChange(context.Background(), "owner", tools.ChangeOp{Action: "roll_out", ChangeID: "chg-1", ExpectedRevision: 9, Variant: "treatment", Everyone: true, StepUpCode: "123456"})
 	require.NoError(t, err)
 
-	require.Equal(t, map[string]any{"_method": changesServicePath + "LaunchChange", "changeId": "chg-1", "expectedRevision": "9", "percentBp": float64(500)}, (*got)[0])
-	require.Equal(t, map[string]any{"_method": changesServicePath + "RollOutChange", "changeId": "chg-1", "expectedRevision": "9", "stepUpCode": "123456", "variant": "treatment", "everyone": true}, (*got)[1])
+	require.Len(t, *got, 4)
+	require.Equal(t, changesServicePath+"GetChange", (*got)[0]["_method"])
+	require.Equal(t, map[string]any{"_method": changesServicePath + "LaunchChange", "changeId": "chg-1", "expectedRevision": "9", "percentBp": float64(500)}, (*got)[1])
+	require.Equal(t, changesServicePath+"GetChange", (*got)[2]["_method"])
+	require.Equal(t, map[string]any{"_method": changesServicePath + "RollOutChange", "changeId": "chg-1", "expectedRevision": "9", "stepUpCode": "123456", "variant": "treatment", "everyone": true}, (*got)[3])
+}
+
+// An old server ignores the acting-for-user header and admits the forwarded
+// browser session before checking the code. Even a card plus invented approval
+// input must not reach that server's widening endpoint.
+func TestChangeControllerRefusesProtectedWideningOnOlderSessionApprovalServer(t *testing.T) {
+	for _, action := range []string{"launch", "ramp", "roll_out"} {
+		for _, approval := range []string{"code", "grant"} {
+			t.Run(action+"/"+approval, func(t *testing.T) {
+				admitted := 0
+				srv, got := changesServer(t, func(method string, _ map[string]any, w http.ResponseWriter) {
+					if method != "GetChange" {
+						// Legacy admission: the helper verifies the bearer session;
+						// neither the agent marker nor approval input is checked.
+						admitted++
+					}
+					_, _ = io.WriteString(w, protoChange)
+				})
+				c := testChangeController(srv, &fakeChangeEnvs{})
+				op := tools.ChangeOp{Action: action, ChangeID: "chg-1", ExpectedRevision: 9,
+					PercentBP: 5000, Variant: "treatment", Everyone: true, CardApproved: true}
+				if approval == "code" {
+					op.StepUpCode = "invented-code"
+				} else {
+					op.ChangeApprovalGrantID = "invented-grant"
+				}
+				// Prove the modeled server would admit this exact unsafe request.
+				require.NoError(t, c.rpc.call(context.Background(), "user-jwt", changeMethods[action], changeOpRequest(op), nil))
+				require.Equal(t, 1, admitted)
+
+				_, err := c.ApplyChange(context.Background(), "owner", op)
+				var apiErr *tools.ChangeAPIError
+				require.ErrorAs(t, err, &apiErr)
+				require.Equal(t, "agent_credential_required", apiErr.Reason)
+				require.Equal(t, 1, admitted, "the controller must not send a widening request")
+				require.Len(t, *got, 2)
+				require.Equal(t, changesServicePath+"GetChange", (*got)[1]["_method"])
+			})
+		}
+	}
 }
 
 func TestChangeControllerNeedsALiveSession(t *testing.T) {
