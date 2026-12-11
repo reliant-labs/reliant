@@ -7,6 +7,7 @@ package stories
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -723,14 +724,30 @@ func sinkData(sinks []leakSink, name string) []byte {
 	return nil
 }
 
-func leakedSinks(leaks []leak) []string {
-	seen := map[string]bool{}
-	var out []string
-	for _, l := range leaks {
-		if !seen[l.Sink] {
-			seen[l.Sink] = true
-			out = append(out, l.Sink)
+// containsDeep reports whether needle is in data or in base64 inside it: how
+// a test proves a sink is not empty of the traffic it is meant to watch.
+func containsDeep(data []byte, needle string) bool {
+	found := false
+	var walk func(b []byte, depth int)
+	walk = func(b []byte, depth int) {
+		if found {
+			return
+		}
+		if bytes.Contains(b, []byte(needle)) {
+			found = true
+			return
+		}
+		if depth >= leakScanDepth {
+			return
+		}
+		for _, tok := range base64Token.FindAll(b, -1) {
+			if dec, err := base64.StdEncoding.DecodeString(string(tok)); err == nil {
+				walk(dec, depth+1)
+			} else if dec, err := base64.RawStdEncoding.DecodeString(string(tok)); err == nil {
+				walk(dec, depth+1)
+			}
 		}
 	}
-	return out
+	walk(data, 0)
+	return found
 }

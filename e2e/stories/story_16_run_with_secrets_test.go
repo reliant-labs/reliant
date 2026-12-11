@@ -76,10 +76,9 @@ func valueSHA256() string {
 
 // secretStory is one chat against the rig.
 type secretStory struct {
-	t    *testing.T
-	rig  *secretRig
-	h    *Harness
-	call string
+	t   *testing.T
+	rig *secretRig
+	h   *Harness
 }
 
 // newSecretStory builds the rig, then the story whose scripted turns come

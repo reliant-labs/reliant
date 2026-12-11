@@ -129,34 +129,6 @@ func (s *leakScanner) scanAll(sinks []leakSink) []leak {
 	return out
 }
 
-// containsDeep reports whether needle is in data or in base64 inside it: how
-// a test proves a sink is not empty of the traffic it is meant to watch.
-func containsDeep(data []byte, needle string) bool {
-	found := false
-	var walk func(b []byte, depth int)
-	walk = func(b []byte, depth int) {
-		if found {
-			return
-		}
-		if bytes.Contains(b, []byte(needle)) {
-			found = true
-			return
-		}
-		if depth >= leakScanDepth {
-			return
-		}
-		for _, tok := range base64Token.FindAll(b, -1) {
-			if dec, err := base64.StdEncoding.DecodeString(string(tok)); err == nil {
-				walk(dec, depth+1)
-			} else if dec, err := base64.RawStdEncoding.DecodeString(string(tok)); err == nil {
-				walk(dec, depth+1)
-			}
-		}
-	}
-	walk(data, 0)
-	return found
-}
-
 const scanTestValue = "cfk_live_e2e/Tok+en=7f3a9&z!"
 
 func TestLeakScannerFindsEveryForm(t *testing.T) {
