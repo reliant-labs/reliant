@@ -2,8 +2,8 @@
  * Shared helpers for onboarding completion.
  */
 
-import { ensureDefaultProject } from "./ensureDefaultProject";
-export { ensureDefaultProject } from "./ensureDefaultProject";
+import { ensureDefaultProject } from "./defaultProject";
+export { ensureDefaultProject } from "./defaultProject";
 import { isCloudCompute } from "./types";
 import type { LaunchPlan } from "./types";
 import { homePath, projectChatsPath } from "@/lib/paths";
