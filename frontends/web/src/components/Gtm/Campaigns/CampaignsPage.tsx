@@ -17,17 +17,19 @@
  */
 
 import { useNavigate, useSearch } from "@tanstack/react-router";
-import { Pencil, Plus } from "lucide-react";
+import { ArrowRight, Pencil, Plus } from "lucide-react";
 import { useMemo, useState } from "react";
 
 import Badge from "@/components/forge-ui/badge";
 import Button from "@/components/forge-ui/button";
 import EmptyState from "@/components/forge-ui/empty_state";
+import Link from "@/components/forge-ui/link";
 import KanbanBoard, { type KanbanColumn } from "@/components/forge-ui/kanban_board";
 import PageHeader from "@/components/forge-ui/page_header";
 import SkeletonLoader from "@/components/forge-ui/skeleton_loader";
 import { GtmCampaignStatus, GtmItemStatus, type GtmCampaign, type GtmChannel, type GtmItem, type GtmStrategy } from "@/gen/reliant/v1/gtm_pb";
 import { useGetCampaign, useListCampaigns, useListItems, useListStrategies, useUpdateItem } from "@/hooks/gtm-service-hooks_gen";
+import { gtmCampaignPath } from "@/lib/paths";
 import { toast } from "@/lib/toast-manager";
 
 import { CAMPAIGNS_ASK_PROMPT } from "../shared/askAgent";
@@ -299,11 +301,12 @@ function CampaignCard({
 }) {
   const status = CAMPAIGN_STATUS[campaign.status];
   return (
+    <div className="relative">
     <button
       type="button"
       aria-pressed={selected}
       onClick={onSelect}
-      className={`rounded-lg border bg-surface p-4 text-left transition-colors hover:bg-ink/[0.02] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring ${
+      className={`h-full w-full rounded-lg border bg-surface p-4 pb-9 text-left transition-colors hover:bg-ink/[0.02] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring ${
         selected ? "border-ink/40 ring-1 ring-ink/20" : "border-border hover:border-border-strong"
       }`}
     >
@@ -330,5 +333,15 @@ function CampaignCard({
         <span className="tabular-nums">{plural(counts.emails, "email")}</span>
       </span>
     </button>
+    {/* A sibling, not inside the button: the card selects, this opens the campaign's page. */}
+    <Link
+      href={gtmCampaignPath(campaign.id)}
+      className="absolute bottom-3 right-4 inline-flex items-center gap-1 rounded-sm text-xs font-medium text-ink underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      aria-label={`Open ${campaign.name}`}
+    >
+      Open
+      <ArrowRight className="size-3" aria-hidden="true" />
+    </Link>
+    </div>
   );
 }
