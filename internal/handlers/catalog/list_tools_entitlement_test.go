@@ -71,3 +71,25 @@ func TestListTools_FeatureGatedToolsAreListedOnlyToEntitledCallers(t *testing.T)
 		})
 	}
 }
+
+// A deprecated tool is still listed — a workflow that names it keeps it — but
+// in its own category, its description leading with what replaces it
+// (tools.DeprecateToolForTest swaps process-wide state: not parallel).
+func TestListTools_DeprecatedToolsAreListedApart(t *testing.T) {
+	tools.DeprecateToolForTest(t, "gmail__message_send", "Use gmail__send_message.")
+
+	svc := catalog.NewTestCatalog(t, catalog.WithCatalogDeps(catalog.Deps{
+		Logger: testkit.Logger(t),
+		Config: &config.Config{},
+	}))
+	resp, err := svc.ListTools(catalog.AuthedContext(t), connect.NewRequest(&pb.ListToolsRequest{}))
+	require.NoError(t, err)
+	byName := map[string]*pb.ToolInfo{}
+	for _, tool := range resp.Msg.GetTools() {
+		byName[tool.GetName()] = tool
+	}
+	require.Contains(t, byName, "gmail__message_send")
+	assert.Equal(t, "Deprecated", byName["gmail__message_send"].GetCategory())
+	assert.Regexp(t, `^Deprecated: Use gmail__send_message\. \S`, byName["gmail__message_send"].GetDescription())
+	assert.NotEqual(t, "Deprecated", byName["gmail__attachment_get"].GetCategory())
+}

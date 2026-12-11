@@ -27,10 +27,11 @@ import (
 
 // Executor names, as the manifest writes them after "go:".
 const (
-	SendExecutor        = "gmail.message_send"
-	GetExecutor         = "gmail.message_get"
-	DraftCreateExecutor = "gmail.draft_create"
-	ThreadGetExecutor   = "gmail.thread_get"
+	SendExecutor          = "gmail.message_send"
+	GetExecutor           = "gmail.message_get"
+	DraftCreateExecutor   = "gmail.draft_create"
+	ThreadGetExecutor     = "gmail.thread_get"
+	AttachmentGetExecutor = "gmail.attachment_get"
 )
 
 func init() {
@@ -38,6 +39,7 @@ func init() {
 	httpaction.Executors().MustRegister(GetExecutor, get)
 	httpaction.Executors().MustRegister(DraftCreateExecutor, draftCreate)
 	httpaction.Executors().MustRegister(ThreadGetExecutor, threadGet)
+	httpaction.Executors().MustRegister(AttachmentGetExecutor, attachmentGet)
 }
 
 // messageResponse is the Message resource messages.send answers with, and
@@ -462,25 +464,17 @@ type bodies struct {
 // walk visits the part tree depth-first. The first text/plain and the first
 // text/html that are not attachments are the bodies (in multipart/alternative
 // they are the same content); a part with a filename or attachmentId is an
-// attachment, listed but never fetched.
+// attachment, listed with the part_id and attachment_id attachment.get takes,
+// and never fetched here.
 func (b *bodies) walk(p *apiPart) {
 	if p == nil {
 		return
 	}
-	mediaType, params, _ := mime.ParseMediaType(p.MimeType)
-	if mediaType == "" {
-		mediaType = strings.ToLower(p.MimeType)
-	}
-	for _, h := range p.Headers {
-		if strings.EqualFold(h.Name, "Content-Type") {
-			if mt, ps, err := mime.ParseMediaType(h.Value); err == nil {
-				mediaType, params = mt, ps
-			}
-		}
-	}
-	if p.Filename != "" || p.Body.AttachmentID != "" {
+	mediaType, params := partMediaType(p)
+	if isAttachment(p) {
 		b.attachments = append(b.attachments, map[string]any{
 			"filename": decodeHeader(p.Filename), "mime_type": mediaType, "size": p.Body.Size,
+			"part_id": p.PartID, "attachment_id": p.Body.AttachmentID,
 		})
 		return
 	}
@@ -498,6 +492,27 @@ func (b *bodies) walk(p *apiPart) {
 			b.walk(child)
 		}
 	}
+}
+
+// isAttachment reports whether a part is an attachment rather than a body:
+// it has a filename, or its bytes are held apart (body.attachmentId).
+func isAttachment(p *apiPart) bool { return p.Filename != "" || p.Body.AttachmentID != "" }
+
+// partMediaType is a part's media type, lower-cased, and its parameters: its
+// Content-Type header when that parses, else Gmail's mimeType.
+func partMediaType(p *apiPart) (string, map[string]string) {
+	mediaType, params, _ := mime.ParseMediaType(p.MimeType)
+	if mediaType == "" {
+		mediaType = strings.ToLower(p.MimeType)
+	}
+	for _, h := range p.Headers {
+		if strings.EqualFold(h.Name, "Content-Type") {
+			if mt, ps, err := mime.ParseMediaType(h.Value); err == nil {
+				mediaType, params = mt, ps
+			}
+		}
+	}
+	return mediaType, params
 }
 
 // decodeBody turns a part's body.data (base64url; Gmail has already undone

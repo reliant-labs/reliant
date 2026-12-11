@@ -2,6 +2,9 @@ package core
 
 import "time"
 
+// InboxNoticesPerRun is the maximum number of notices a run may create.
+const InboxNoticesPerRun = 20
+
 // InboxNotice is a notice a workflow put in a person's Inbox (inbox_notices):
 // a read-only digest or result the notify tool wrote. UserID is the
 // recipient; SenderUserID the owner of the run that sent it. OrgID is that

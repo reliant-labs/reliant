@@ -2318,6 +2318,7 @@ func (g *Graph) newWorkerGtmDomain() (*WorkerGtmDomain, error) {
 		Credentials:     g.WorkerIntegrationCredentials(),
 		WriteLedger:     g.IntegrationsWriteledger(),
 		ControlPlane:    g.ServerProcessConfig.GetControlPlane(),
+		Tokens:          g.TokenAuthority(),
 		Gtm:             g.ServerProcessConfig.GetGtm(),
 		Logger:          g.Log,
 		Assets:          g.GtmAssets(),
