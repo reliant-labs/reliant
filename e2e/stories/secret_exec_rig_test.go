@@ -76,10 +76,11 @@ import (
 // secretexec.Seal to the ticket's key; it enforces no secret:use grant or
 // step-up), the control plane's ListUsableSecrets (fakeSecretLister), the
 // scripted LLM, and rigMachines, a copy of internal/app's unexported
-// secretExecMachines adapter (RunMachine, Prepare, Run over the real router).
-// The story harness's tool executor stays the in-process one: run_with_secrets
-// is server-placed, so it runs in the worker's ExecuteTools activity either
-// way.
+// secretExecMachines adapter (RunMachine, Prepare over the real router).
+// The story harness's tool executor stays the in-process one (run_with_secrets
+// is server-placed, so it runs in the worker's ExecuteTools activity), but
+// its daemon client is a RemoteClient over the rig's NATS router to the real
+// daemon, so exec.run, the command with sealed secrets, travels the bus.
 
 const (
 	rigSecretValue = "cfk_live_e2e/Tok+en=7f3a9&z"
@@ -289,8 +290,8 @@ func (l *logTap) bytes() []byte {
 }
 
 // rigMachines is internal/app's secretExecMachines (run_with_secrets' reach
-// to the run's own machine), copied because it is unexported, with the
-// daemon pinned by id and the commands it sends recorded.
+// to the run's own machine: resolve it, prepare), copied because it is
+// unexported, with the daemon pinned by id and the commands it sends recorded.
 type rigMachines struct {
 	rig *secretRig
 
@@ -344,12 +345,17 @@ func (m *rigMachines) Prepare(ctx context.Context, userID, daemonID string, req 
 	return resp, nil
 }
 
-func (m *rigMachines) Run(ctx context.Context, userID, daemonID string, req *daemon.RunCommandRequest) (*daemon.CommandResult, error) {
-	var resp daemon.CommandResult
-	if err := m.send(ctx, userID, daemonID, "exec.run", req, &resp, 600_000); err != nil {
-		return nil, err
-	}
-	return &resp, nil
+// rigSender is the CommandSender of the tool's daemon client: what
+// run_with_secrets runs its command through (ctx.Daemon). In production that
+// is a RemoteClient over the NATS router; here it is the same over the rig's
+// router, pinned to the real daemon, with each command recorded.
+type rigSender struct{ m *rigMachines }
+
+func (r rigSender) SendDaemonCommand(ctx context.Context, userID, commandType string, payload []byte, timeoutMs int32) ([]byte, error) {
+	r.m.mu.Lock()
+	r.m.sent = append(r.m.sent, commandType)
+	r.m.mu.Unlock()
+	return r.m.rig.router.SendDaemonCommandToDaemon(ctx, r.m.rig.userID, r.m.rig.daemonID, commandType, payload, timeoutMs)
 }
 
 func (m *rigMachines) send(ctx context.Context, userID, daemonID, command string, req, resp any, timeoutMs int32) error {
@@ -388,6 +394,7 @@ type secretRig struct {
 	dataDir  string
 	checkout string
 	daemonID string
+	userID   string
 
 	mu        sync.Mutex
 	chats     []string
@@ -441,6 +448,7 @@ func newSecretRig(t *testing.T) *secretRig {
 		Projects: store.NewProjectExtStore(repo.ORM()), Access: projectaccess.NewFromORM(repo.ORM()), Installs: store.NewProjectDaemonExtStore(repo.ORM()),
 		Attachments: store.NewDaemonAttachmentExtStore(repo.ORM()), LocalModels: store.NewDaemonExtStore(repo.ORM()), Repo: rowreads.WithRepo(repo),
 		Checkouts: store.NewProjectDaemonDetachmentExtStore(repo.ORM()), Pools: store.NewMachinePoolExtStore(repo.ORM()),
+		MachineStats:    tools_daemon.MachineStatsSelection{},
 		ResultPublisher: toolexec.NewToolResultPublisher(rig.nc)})
 	require.NoError(t, err)
 	bridge := toolexec.NewNATSToolBridge(rig.nc, nil, toolsSvc)
@@ -470,6 +478,13 @@ func (r *secretRig) install(o *tools.ToolsOptions) {
 	o.SecretExecResolver = r.resolver
 }
 
+// daemonClient is the client the tool's context carries for this chat: a
+// RemoteClient over the rig's NATS router to the real daemon, as the worker's
+// RemoteExecutor builds one, so an exec.run with sealed secrets travels the bus.
+func (r *secretRig) daemonClient() daemon.Client {
+	return daemon.NewRemoteClient(rigSender{r.machines}, "")
+}
+
 func serveRigGateway(t *testing.T, tokens *tokenauthority.Memory, svc *tools_daemon.Service) string {
 	t.Helper()
 	daemonAuth, err := reliantgrpc.NewDaemonAuth(tokens)
@@ -495,6 +510,7 @@ func serveRigGateway(t *testing.T, tokens *tokenauthority.Memory, svc *tools_dae
 func (r *secretRig) startDaemon(h *Harness) {
 	t := r.t
 	t.Helper()
+	r.userID = h.UserID
 	minted, err := r.tokens.MintForUser(context.Background(), tokenauthority.MintRequest{UserID: h.UserID, Name: "story-16", Scopes: []fat.Scope{fat.ScopeDaemonConnect}})
 	require.NoError(t, err)
 	ctx, cancel := context.WithCancel(context.Background())

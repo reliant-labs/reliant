@@ -90,7 +90,7 @@ func newSecretStory(t *testing.T, scripts map[string]string, turns func(s *secre
 	rig := newSecretRig(t)
 	s := &secretStory{t: t, rig: rig}
 	receipt := filepath.Join(rig.checkout, "receipt.sha256")
-	s.h = newHarness(t, NewScriptedLLM(turns(s, receipt)...), WithToolsOptions(rig.install))
+	s.h = newHarness(t, NewScriptedLLM(turns(s, receipt)...), WithToolsOptions(rig.install), WithDaemonClient(rig.daemonClient()))
 	rig.startDaemon(s.h)
 	rig.gitCheckout(scripts)
 	return s, receipt
