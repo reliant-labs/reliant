@@ -11,7 +11,7 @@ import { describe, expect, it } from "vitest";
 import { DaemonStatus } from "@/gen/reliant/v1/daemon_registry_pb";
 import { ProjectInstallState } from "@/gen/reliant/v1/project_pb";
 
-import { askWorkspaceName, STRATEGIES_ASK_PROMPT, workflowDraftPrompt, CALENDAR_ASK_PROMPT, CAMPAIGNS_ASK_PROMPT, draftPositioningPrompt, gtmChatRoute, POSITIONING_ASK_PROMPT, type GtmChatRoute, type GtmChatRouteInput } from "../askAgent";
+import { askWorkspaceName, tailoredWorkflowPrompt, STRATEGIES_ASK_PROMPT, workflowDraftPrompt, CALENDAR_ASK_PROMPT, CAMPAIGNS_ASK_PROMPT, draftPositioningPrompt, gtmChatRoute, POSITIONING_ASK_PROMPT, type GtmChatRoute, type GtmChatRouteInput } from "../askAgent";
 
 const online = { daemonId: "d1", status: DaemonStatus.ACTIVE };
 const asleep = { daemonId: "d1", status: DaemonStatus.SUSPENDED };
@@ -144,5 +144,50 @@ describe("workflowDraftPrompt", () => {
     expect(prompt).toContain("Leave it as a draft: never enable it");
     expect(prompt).toContain("needs no repository or machine");
     expect(prompt.endsWith("Every Monday, draft a recap of last week's posts.")).toBe(true);
+  });
+});
+
+describe("tailoredWorkflowPrompt", () => {
+  const base = { campaignId: "cmp-1", campaignName: "Weekly Box launch", purpose: "Prospect finder", purposeKey: "PROSPECT_FINDER", templateKey: "prospect-finder", templateName: "Prospect finder", needsMcp: false, needsMachine: false };
+
+  it("reads the template, creates the person's own workflow for this campaign, links it, and never enables it", () => {
+    const prompt = tailoredWorkflowPrompt(base);
+    for (const part of [
+      "Load the workflow-builder skill first.",
+      "get_gtm_workflow_template (key prospect-finder)",
+      "get_gtm_campaign_brief",
+      "create_workflow as my own user workflow",
+      "inputs.campaign_id with the default cmp-1",
+      "link_gtm_workflow: campaign_id cmp-1",
+      "purpose PROSPECT_FINDER",
+      "Never enable it",
+      "in a GTM project I own (it needs no repository)",
+      '"Weekly Box launch"',
+      "It needs no machine",
+    ]) {
+      expect(prompt).toContain(part);
+    }
+    expect(prompt).not.toMatch(/gtm_idea/);
+  });
+
+  it("falls back from the brief to the campaign and its steps both when tailoring and on every run, and declares the trigger without activating it", () => {
+    const prompt = tailoredWorkflowPrompt(base);
+    const fallback = "get_gtm_campaign_brief if it is available, else list_gtm_campaigns and list_gtm_campaign_steps";
+    expect(prompt.split(fallback)).toHaveLength(3);
+    expect(prompt).toContain(`starts each run by reading the campaign (${fallback})`);
+    expect(prompt).toContain("declares the template's trigger but leaves it unactivated");
+    expect(prompt).toContain("Never enable it or run it");
+    // No line may tell it to drop the trigger, nor to keep it live.
+    expect(prompt).not.toMatch(/live trigger|keeps the template's trigger/);
+  });
+
+  it("relays where it can run: MCP or a checkout needs a machine or pool, with the template's pool", () => {
+    const mcp = tailoredWorkflowPrompt({ ...base, needsMcp: true, needsMachine: true, defaultPoolName: "Sales pool" });
+    expect(mcp).toContain("MCP tools, which only a run on a machine reaches");
+    expect(mcp).toContain('the pool "Sales pool"');
+    expect(mcp).toContain("never with no machine");
+    const checkout = tailoredWorkflowPrompt({ ...base, needsMachine: true });
+    expect(checkout).toContain("It needs a machine");
+    expect(checkout).not.toContain("MCP");
   });
 });
