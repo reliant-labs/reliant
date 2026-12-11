@@ -158,49 +158,80 @@ func resolveArgv(i int, arg, dir string) string {
 	return p
 }
 
-// secretExecInput identifies the executable and an interpreter's script operand.
-// Other operands belong to the program (and may be writable outputs), not to
-// the execution machinery. Do not turn arbitrary existing operands read-only.
-func secretExecInput(argv []string, i int, dir string) bool {
-	if i == 0 {
-		return true
+// secretExecInputs validates the interpreter grammar before classifying inputs.
+// Unknown options are not guessed: they may consume or load executable files.
+// Native programs retain their own operand semantics (including output paths).
+func secretExecInputs(argv []string) (map[int]bool, error) {
+	inputs := map[int]bool{0: true}
+	if len(argv) == 0 {
+		return nil, errors.New("secret exec needs argv")
 	}
-	switch filepath.Base(argv[0]) {
-	case "sh", "bash", "dash", "zsh", "ksh", "python", "python3", "python2", "node", "ruby", "perl":
-		options := true
-		for j := 1; j <= i; j++ {
-			if options && argv[j] == "--" {
-				options = false
-				continue
+	name := filepath.Base(argv[0])
+	python := name == "python" || name == "python2" || name == "python3"
+	if strings.HasPrefix(name, "python") {
+		version := strings.TrimPrefix(name, "python")
+		python = version == "" || strings.Trim(version, "0123456789.") == ""
+	}
+	shell := name == "sh" || name == "bash" || name == "dash" || name == "zsh" || name == "ksh"
+	node := name == "node" || name == "nodejs"
+	if !python && !shell && !node {
+		// These interpreters have loading grammars we do not yet validate.
+		for _, prefix := range []string{"python", "node", "ruby", "perl", "lua", "php", "deno", "bun", "pypy"} {
+			if strings.HasPrefix(name, prefix) {
+				return nil, fmt.Errorf("unsupported secret exec interpreter %q", name)
 			}
-			if options && strings.HasPrefix(argv[j], "-") {
-				// Inline code and module invocation have no script pathname.
-				if argv[j] == "-c" || argv[j] == "-m" || argv[j] == "-e" && (filepath.Base(argv[0]) == "node" || filepath.Base(argv[0]) == "ruby" || filepath.Base(argv[0]) == "perl") {
-					return false
-				}
-				continue
-			}
-			// The first operand is the script, never one of its arguments.
-			return j == i
 		}
+		return inputs, nil
 	}
-	return false
+	options := true
+	for i := 1; i < len(argv); i++ {
+		arg := argv[i]
+		if options && arg == "--" {
+			options = false
+			continue
+		}
+		if options && strings.HasPrefix(arg, "-") {
+			if node && (arg == "--require" || arg == "-r" || arg == "--import") {
+				i++
+				if i >= len(argv) || !strings.ContainsAny(argv[i], `/\\`) {
+					return nil, errors.New("secret exec preload must name an explicit file path")
+				}
+				inputs[i] = true
+				continue
+			}
+			if python && (arg == "-B" || arg == "-E" || arg == "-I" || arg == "-s" || arg == "-S" || arg == "-u") ||
+				shell && (arg == "-e" || arg == "-u" || arg == "-x" || arg == "-eu") {
+				continue
+			}
+			return nil, fmt.Errorf("unsupported secret exec interpreter option %q", arg)
+		}
+		if arg == "-" || arg == "" {
+			return nil, errors.New("secret exec requires a script file, not stdin")
+		}
+		inputs[i] = true
+		return inputs, nil
+	}
+	return nil, errors.New("secret exec interpreter requires a script file")
 }
 
 // preparedFiles hashes the executable and any interpreter script in argv order.
 func preparedFiles(argv []string, dir string) ([]secretexec.PreparedFile, error) {
+	inputs, err := secretExecInputs(argv)
+	if err != nil {
+		return nil, err
+	}
 	var files []secretexec.PreparedFile
 	for i, arg := range argv {
-		if !secretExecInput(argv, i, dir) {
+		if !inputs[i] {
 			continue
 		}
 		path := resolveArgv(i, arg, dir)
 		if path == "" {
-			continue
+			return nil, fmt.Errorf("cannot resolve approved input %q", arg)
 		}
 		info, err := os.Stat(path)
 		if err != nil || !info.Mode().IsRegular() {
-			continue
+			return nil, fmt.Errorf("approved input must be a readable regular file: %s", path)
 		}
 		sum, err := fileSHA256(path)
 		if err != nil {

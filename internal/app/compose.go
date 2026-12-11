@@ -876,6 +876,8 @@ func (g *Graph) newHTTPRoutes() (*grpcserver.APIHTTPRoutes, error) {
 		ControlPlane: g.ServerProcessConfig.GetControlPlane(),
 		DB:           g.Database(),
 		Membership:   g.OrgResolver(),
+		GtmAssets:    g.GtmAssets(),
+		Gate:         g.FeatureGate(),
 	})
 }
 
@@ -2329,6 +2331,7 @@ func (g *Graph) newGtmDomain() (*GtmDomain, error) {
 // internal/app/providers_gtm.go): the GTM assets bucket, or none.
 func (g *Graph) newGtmAssets() (*GtmAssets, error) {
 	return NewGtmAssets(GtmAssetsDeps{
+		Ctx:    g.Ctx,
 		Assets: g.ServerProcessConfig.GetGtmAssets(),
 		Logger: g.Log,
 	})
@@ -2346,6 +2349,24 @@ func (g *Graph) newGtmAssetSweep() (*GtmAssetSweep, error) {
 // newWorkerGtmDomain constructs the WorkerGtmDomain provider
 // (NewWorkerGtmDomain, internal/app/providers_gtm.go).
 func (g *Graph) newWorkerGtmDomain() (*WorkerGtmDomain, error) {
+	// Where the worker's GTM domain stores assets: through the API server's
+	// relay when RELIANT_WORKER_GTM_ASSETS_API_URL is set (the worker then
+	// never opens the bucket, so it holds no bucket identity), else the
+	// GTM_ASSETS_* bucket itself (GtmAssets), as before.
+	var assets *GtmAssets
+	if g.WorkerConfig.GetGtmAssetsApiUrl() != "" {
+		relay, err := buildWorkerGtmAssetRelay(WorkerGtmAssetRelayDeps{
+			Worker:       g.WorkerConfig,
+			ControlPlane: g.ServerProcessConfig.GetControlPlane(),
+			Logger:       g.Log,
+		})
+		if err != nil {
+			return nil, err
+		}
+		assets = relay
+	} else {
+		assets = g.GtmAssets()
+	}
 	return NewWorkerGtmDomain(WorkerGtmDomainDeps{
 		DB:              g.Database(),
 		Gate:            g.FeatureGate(),
@@ -2356,7 +2377,7 @@ func (g *Graph) newWorkerGtmDomain() (*WorkerGtmDomain, error) {
 		Tokens:          g.TokenAuthority(),
 		Gtm:             g.ServerProcessConfig.GetGtm(),
 		Logger:          g.Log,
-		Assets:          g.GtmAssets(),
+		Assets:          assets,
 		WorkflowDrafts:  g.Workflowdrafts(),
 		Network:         g.ServerProcessConfig.GetNetwork(),
 	})

@@ -26,9 +26,14 @@ func snapshotSecretExec(req daemon.RunCommandRequest) (argv []string, handles []
 			closeSecretSnapshots(handles)
 		}
 	}()
+	inputs, classifyErr := secretExecInputs(req.Argv)
+	if classifyErr != nil {
+		err = classifyErr
+		return
+	}
 	var files []secretexec.PreparedFile
 	for i, arg := range req.Argv {
-		if !secretExecInput(req.Argv, i, req.WorkingDir) {
+		if !inputs[i] {
 			continue
 		}
 		path := resolveArgv(i, arg, req.WorkingDir)
