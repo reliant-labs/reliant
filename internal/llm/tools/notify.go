@@ -32,7 +32,7 @@ const ToolNotify = names.ToolNotify
 const (
 	// notifyPerRun is how many notices one run may send. A digest workflow
 	// sends one; more is a loop.
-	notifyPerRun = 20
+	notifyPerRun = core.InboxNoticesPerRun
 	// Bounds, as the inbox_notices table holds them.
 	maxNoticeTitleRunes = 200
 	maxNoticeBodyRunes  = 40000
@@ -122,11 +122,6 @@ func (t *notifyTool) Execute(tc *rctx.ToolContext, p NotifyParams) (ToolResponse
 		n.WorkflowName = *chat.WorkflowName
 	}
 
-	if sent, err := t.notices.CountRunInboxNotices(tc.Context, n.RunID); err != nil {
-		return NewTextErrorResponse("Could not send the notice: " + err.Error()), nil
-	} else if sent >= notifyPerRun {
-		return NewTextErrorResponse(fmt.Sprintf("Not sent: this run already sent %d notices, the most one run may send.", notifyPerRun)), nil
-	}
 	id, created, err := t.notices.InsertInboxNotice(tc.Context, n)
 	if err != nil {
 		return NewTextErrorResponse("Could not send the notice: " + err.Error()), nil

@@ -48,7 +48,6 @@ import (
 	"github.com/reliant-labs/reliant/internal/integrations/credwire"
 	"github.com/reliant-labs/reliant/internal/integrations/ghaccess"
 	"github.com/reliant-labs/reliant/internal/integrations/httpaction"
-	"github.com/reliant-labs/reliant/internal/secretlisting"
 
 	// Registers go:mcp, which the boot check below proves.
 	_ "github.com/reliant-labs/reliant/internal/integrations/mcpaction"
@@ -638,11 +637,6 @@ type WorkerToolsFactoryDeps struct {
 	// manage_machine; nil when self-hosted.
 	// forge:optional-dep
 	MachineController tools.MachineController
-	// SecretLister lists the hosted secrets the run's owner may use, by
-	// name, for list_secrets; nil when self-hosted, and then the tool is not
-	// offered.
-	// forge:optional-dep
-	SecretLister tools.SecretLister
 	// GTM is the worker's GTM domain the GTM tools act on, and the approver
 	// send_gtm_email sends through.
 	GTM *WorkerGtmDomain
@@ -667,23 +661,6 @@ func NewChangeController(d ChangeControllerDeps) tools.ChangeController {
 		Projects:     store.NewProjectExtStore(d.DB.ORM()),
 		ControlPlane: d.ControlPlane,
 	})
-}
-
-// SecretListerDeps are what NewSecretLister reads.
-type SecretListerDeps struct {
-	ControlPlane *configv1.ControlPlaneConfig
-}
-
-// NewSecretLister is nil when self-hosted: hosted secrets live in the
-// control plane, and without one list_secrets is not offered.
-//
-//forge:optional-component: hosted secrets live in the control plane; a self-hosted worker has none
-//forge:root-only worker
-func NewSecretLister(d SecretListerDeps) tools.SecretLister {
-	if !ControlPlaneEndpoint(d.ControlPlane).Hosted() {
-		return nil
-	}
-	return secretlisting.New(secretlisting.Deps{ControlPlane: d.ControlPlane})
 }
 
 // NewWorkerToolsFactory builds the factory.
@@ -756,9 +733,6 @@ func NewWorkerToolsFactory(d WorkerToolsFactoryDeps) (*WorkerToolsFactory, error
 		// list_changes / get_change / manage_change run Forge Changes as the
 		// user, through the control plane's ChangesService.
 		ChangeController: d.ChangeController,
-		// list_secrets lists hosted secret names as the user, through the
-		// control plane's ListUsableSecrets.
-		SecretLister: d.SecretLister,
 		// propose_connection raises its card and reads back the connection
 		// the person made (metadata only, never the credential).
 		ConnectionProposer: connectionproposer.New(connectionproposer.Deps{

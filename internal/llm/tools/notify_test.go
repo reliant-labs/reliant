@@ -4,6 +4,7 @@ package tools
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -41,6 +42,9 @@ func newNotifyHarness(t *testing.T) *notifyHarness {
 				if n.DedupeKey != "" && s.DedupeKey == n.DedupeKey {
 					return s.ID, false, nil
 				}
+			}
+			if h.sent >= core.InboxNoticesPerRun {
+				return "", false, fmt.Errorf("this run already sent %d notices", core.InboxNoticesPerRun)
 			}
 			h.stored = append(h.stored, n)
 			h.sent++
@@ -95,6 +99,7 @@ func TestNotify_SendsToTheRunOwner(t *testing.T) {
 // A dedupe_key makes a repeat return the notice already sent.
 func TestNotify_DedupeKeyReturnsTheNoticeAlreadySent(t *testing.T) {
 	h := newNotifyHarness(t)
+	h.sent = notifyPerRun - 1
 	_, first := h.call(t, map[string]any{"title": "Digest", "dedupe_key": "founder-digest:2026-12-14"})
 	resp, again := h.call(t, map[string]any{"title": "Digest", "dedupe_key": "founder-digest:2026-12-14"})
 	require.False(t, resp.IsError, resp.Content)
