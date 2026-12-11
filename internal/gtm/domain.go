@@ -188,6 +188,8 @@ type Item struct {
 	PublishedURL string
 	// ContactID is the contact it is for; "" for none.
 	ContactID string
+	// EventID is the event it was drafted for; "" for none. Not content.
+	EventID string
 	// ContactNote, on a save's result only (never stored), says why the
 	// save did not move the contact's campaign status (the contact is not
 	// one of the recipients); "" otherwise.
@@ -556,6 +558,9 @@ type ListItemsInput struct {
 	NeedsResponse *bool
 	// ContactID, when set, lists only the contact's items.
 	ContactID *string
+	// EventID, when set, lists only the event's items; "" those for no
+	// event.
+	EventID   *string
 	PageSize  int
 	PageToken string
 }
@@ -603,6 +608,8 @@ type CreateItemInput struct {
 	PublishPRURL string
 	// UTMTagging is whether its links are tagged; "" is AUTO.
 	UTMTagging UTMTagging
+	// EventID is an event of the org it is drafted for; "" for none.
+	EventID string
 }
 
 // UpdateItemInput is the input to Service.UpdateItem. A nil field is left
@@ -647,6 +654,9 @@ type UpdateItemInput struct {
 	// UTMTagging, when set, turns tagging its links on (AUTO) or off. Not a
 	// content edit: turning it off strips no tag.
 	UTMTagging *UTMTagging
+	// EventID, when non-nil, links that event; "" unlinks it. Not a
+	// content edit.
+	EventID *string
 }
 
 // ResolveInDoubtSendInput is the input to Service.ResolveInDoubtSend.

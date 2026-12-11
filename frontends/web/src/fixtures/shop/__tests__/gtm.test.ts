@@ -12,6 +12,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 
 import { ChatService } from "@/gen/reliant/v1/chat_pb";
 import { GtmActorKind } from "@/gen/reliant/v1/gtm_common_pb";
+import { GtmEventSourceKind, GtmEventStatus } from "@/gen/reliant/v1/gtm_events_pb";
 import { GtmEmailDirection } from "@/gen/reliant/v1/gtm_outcomes_pb";
 import { GtmAngleStatus, GtmStyleScope } from "@/gen/reliant/v1/gtm_voice_pb";
 import {
@@ -889,6 +890,17 @@ describe("the writes", () => {
       upsertCrmConnector: () => client.upsertCrmConnector({ ...other, name: "x" }), testCrmConnector: () => client.testCrmConnector(other),
       getGtmSettings: () => client.getGtmSettings(other), updateGtmSettings: () => client.updateGtmSettings(other),
       recordItemPublication: () => client.recordItemPublication({ ...other, id: "x", channelId: GTM_CHANNEL_IDS.x, postUrl: "https://x.com/me/status/123" }),
+      // Events (gtm_events.proto).
+      updateGtmEventPreferences: () => client.updateGtmEventPreferences({ ...other, preferences: {} }),
+      listEvents: () => client.listEvents(other), getEvent: () => client.getEvent({ ...other, id: "x" }),
+      upsertEvent: () => client.upsertEvent({ ...other, name: "x", startsOn: "2026-03-05" }),
+      setEventStatus: () => client.setEventStatus({ ...other, id: "x", expectedRevision: 1, status: GtmEventStatus.CONSIDERING }),
+      deleteEvent: () => client.deleteEvent({ ...other, id: "x" }),
+      addEventContacts: () => client.addEventContacts({ ...other, eventId: "x", contacts: [{ contactId: "x" }] }),
+      removeEventContact: () => client.removeEventContact({ ...other, eventId: "x", contactId: "x" }),
+      listEventSources: () => client.listEventSources(other),
+      upsertEventSource: () => client.upsertEventSource({ ...other, kind: GtmEventSourceKind.ICAL, url: "https://x.example/a.ics" }),
+      deleteEventSource: () => client.deleteEventSource({ ...other, id: "x" }),
     };
     for (const [name, call] of Object.entries(calls)) expect((await rejection(call())).code, name).toBe(Code.NotFound);
     // r4 dropped the five import, prune and audit rpcs; N5 added seven
@@ -896,9 +908,10 @@ describe("the writes", () => {
     // wave 5 the positioning's revisions and restore, and the first-party sources;
     // approvals added ten, send-as aliases one, threads two, N4 the eight
     // prospects rpcs (gtm_prospects.proto), and N12 the eight CRM sync and
-    // settings rpcs (gtm_crm.proto), compose added RecordItemPublication, and
+    // settings rpcs (gtm_crm.proto), compose added RecordItemPublication,
+    // events eleven (gtm_events.proto and UpdateGtmEventPreferences), and
     // link tagging GetCampaignAttribution.
-    expect(GtmService.methods.length).toBe(94);
+    expect(GtmService.methods.length).toBe(105);
   });
 
   it("records a compose publication in memory, validates its URL and refuses a second publication", async () => {
