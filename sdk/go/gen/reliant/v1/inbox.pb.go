@@ -126,7 +126,7 @@ const (
 	// and dismisses it. It leaves the list when dismissed or when it expires.
 	// The item's chat_id, run_id, project and workflow are the run that sent
 	// it. Informational: nothing waits on it.
-	InboxItemKind_INBOX_ITEM_KIND_NOTICE InboxItemKind = 18
+	InboxItemKind_INBOX_ITEM_KIND_NOTICE InboxItemKind = 20
 )
 
 // Enum value maps for InboxItemKind.
@@ -150,7 +150,7 @@ var (
 		15: "INBOX_ITEM_KIND_ORG_PROVIDER_KEY_REJECTED",
 		16: "INBOX_ITEM_KIND_AUTOMATION_NO_ORG_ACCOUNT",
 		17: "INBOX_ITEM_KIND_AUTOMATIONS_ON_PERSONAL_ACCOUNTS",
-		18: "INBOX_ITEM_KIND_NOTICE",
+		20: "INBOX_ITEM_KIND_NOTICE",
 	}
 	InboxItemKind_value = map[string]int32{
 		"INBOX_ITEM_KIND_UNSPECIFIED":                      0,
@@ -171,7 +171,7 @@ var (
 		"INBOX_ITEM_KIND_ORG_PROVIDER_KEY_REJECTED":        15,
 		"INBOX_ITEM_KIND_AUTOMATION_NO_ORG_ACCOUNT":        16,
 		"INBOX_ITEM_KIND_AUTOMATIONS_ON_PERSONAL_ACCOUNTS": 17,
-		"INBOX_ITEM_KIND_NOTICE":                           18,
+		"INBOX_ITEM_KIND_NOTICE":                           20,
 	}
 )
 
@@ -937,7 +937,7 @@ type InboxItem_AutomationsOnPersonalAccounts struct {
 }
 
 type InboxItem_Notice struct {
-	Notice *InboxNotice `protobuf:"bytes,36,opt,name=notice,proto3,oneof"`
+	Notice *InboxNotice `protobuf:"bytes,38,opt,name=notice,proto3,oneof"`
 }
 
 func (*InboxItem_Approval) isInboxItem_Payload() {}
@@ -3119,7 +3119,7 @@ const file_reliant_v1_inbox_proto_rawDesc = "" +
 	"\x19org_provider_key_rejected\x18! \x01(\v2'.reliant.v1.InboxOrgProviderKeyRejectedH\x00R\x16orgProviderKeyRejected\x12d\n" +
 	"\x19automation_no_org_account\x18\" \x01(\v2'.reliant.v1.InboxAutomationNoOrgAccountH\x00R\x16automationNoOrgAccount\x12y\n" +
 	" automations_on_personal_accounts\x18# \x01(\v2..reliant.v1.InboxAutomationsOnPersonalAccountsH\x00R\x1dautomationsOnPersonalAccounts\x121\n" +
-	"\x06notice\x18$ \x01(\v2\x17.reliant.v1.InboxNoticeH\x00R\x06noticeB\t\n" +
+	"\x06notice\x18& \x01(\v2\x17.reliant.v1.InboxNoticeH\x00R\x06noticeB\t\n" +
 	"\apayloadJ\x04\b\x19\x10\x1aR\frun_finished\"\xa3\x01\n" +
 	"\vInboxNotice\x12\x1b\n" +
 	"\tnotice_id\x18\x01 \x01(\tR\bnoticeId\x12\x14\n" +
@@ -3307,7 +3307,7 @@ const file_reliant_v1_inbox_proto_rawDesc = "" +
 	")INBOX_ITEM_KIND_ORG_PROVIDER_KEY_REJECTED\x10\x0f\x12-\n" +
 	")INBOX_ITEM_KIND_AUTOMATION_NO_ORG_ACCOUNT\x10\x10\x124\n" +
 	"0INBOX_ITEM_KIND_AUTOMATIONS_ON_PERSONAL_ACCOUNTS\x10\x11\x12\x1a\n" +
-	"\x16INBOX_ITEM_KIND_NOTICE\x10\x12*\xa7\x01\n" +
+	"\x16INBOX_ITEM_KIND_NOTICE\x10\x14*\xa7\x01\n" +
 	"\rInboxCategory\x12\x1e\n" +
 	"\x1aINBOX_CATEGORY_UNSPECIFIED\x10\x00\x12\x1c\n" +
 	"\x18INBOX_CATEGORY_NEEDS_YOU\x10\x01\x12\x18\n" +
