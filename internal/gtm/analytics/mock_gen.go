@@ -16,7 +16,7 @@ import (
 )
 
 // forge:section MockService
-// forge:hash=c4c5376fe97b2369fb8a372552a727ff7f20a772ff027760babe05559780129b
+// forge:hash=d919248549fdacd39476e2c244e26797b43359b328fe8bc63f77e42eb00e9d7e
 
 // MockService is a test mock for the Service interface.
 //
@@ -27,14 +27,14 @@ import (
 // canonical "MockService.<Method>Func not set" error.
 type MockService struct {
 	contractkit.Recorder
-	QueryFunc func(context.Context, string, gtm.AnalyticsQuery) (gtm.AnalyticsResult, error)
+	QueryFunc func(context.Context, string, string, gtm.AnalyticsQuery) (gtm.AnalyticsResult, error)
 }
 
 // Query records the call and delegates to QueryFunc when set.
-func (m *MockService) Query(ctx context.Context, orgID string, q gtm.AnalyticsQuery) (gtm.AnalyticsResult, error) {
-	m.Recorder.Record("Query", ctx, orgID, q)
+func (m *MockService) Query(ctx context.Context, userID string, orgID string, q gtm.AnalyticsQuery) (gtm.AnalyticsResult, error) {
+	m.Recorder.Record("Query", ctx, userID, orgID, q)
 	if m.QueryFunc != nil {
-		return m.QueryFunc(ctx, orgID, q)
+		return m.QueryFunc(ctx, userID, orgID, q)
 	}
 	return *new(gtm.AnalyticsResult), contractkit.MockNotSet("MockService", "Query")
 }
@@ -42,9 +42,10 @@ func (m *MockService) Query(ctx context.Context, orgID string, q gtm.AnalyticsQu
 // MockServiceQueryCall is one recorded call of MockService.Query, one
 // field per parameter.
 type MockServiceQueryCall struct {
-	Ctx   context.Context
-	OrgID string
-	Q     gtm.AnalyticsQuery
+	Ctx    context.Context
+	UserID string
+	OrgID  string
+	Q      gtm.AnalyticsQuery
 }
 
 // QueryCalls returns every recorded Query call, oldest first, with
@@ -54,8 +55,9 @@ func (m *MockService) QueryCalls() []MockServiceQueryCall {
 	for _, c := range m.Recorder.Calls("Query") {
 		var r MockServiceQueryCall
 		r.Ctx, _ = c.Args[0].(context.Context)
-		r.OrgID, _ = c.Args[1].(string)
-		r.Q, _ = c.Args[2].(gtm.AnalyticsQuery)
+		r.UserID, _ = c.Args[1].(string)
+		r.OrgID, _ = c.Args[2].(string)
+		r.Q, _ = c.Args[3].(gtm.AnalyticsQuery)
 		out = append(out, r)
 	}
 	return out
