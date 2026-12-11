@@ -700,11 +700,13 @@ func (s *Service) createNoCheckoutProject(ctx context.Context, userID string, ms
 	if b := strings.TrimSpace(msg.GetDefaultBranch()); b != "" {
 		defaultBranch = b
 	}
+	// Named by the project's id, never a folder: nothing is sent anywhere.
+	path := noCheckoutPathPrefix + id
 	project := &db.Project{
 		ID:            id,
 		UserID:        userID,
 		Name:          name,
-		Path:          noCheckoutPathPrefix + id,
+		Path:          path,
 		Description:   msg.Description,
 		IsGitRepo:     false,
 		DefaultBranch: &defaultBranch,
@@ -723,7 +725,7 @@ func (s *Service) createNoCheckoutProject(ctx context.Context, userID string, ms
 	mainWorktree := &db.Worktree{
 		ID:         uuid.New().String(),
 		Name:       defaultBranch,
-		Path:       project.Path,
+		Path:       path,
 		Branch:     defaultBranch,
 		BaseBranch: defaultBranch,
 		ProjectID:  project.ID,
