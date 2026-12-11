@@ -3536,14 +3536,14 @@ type GtmItem struct {
 	EventId string `protobuf:"bytes,40,opt,name=event_id,json=eventId,proto3" json:"event_id,omitempty"`
 	// Whether its links are tagged when it is saved. The tags are in body_md:
 	// what a person reviews, approves and sends.
-	UtmTagging GtmUtmTagging `protobuf:"varint,41,opt,name=utm_tagging,json=utmTagging,proto3,enum=reliant.v1.GtmUtmTagging" json:"utm_tagging,omitempty"`
+	UtmTagging GtmUtmTagging `protobuf:"varint,42,opt,name=utm_tagging,json=utmTagging,proto3,enum=reliant.v1.GtmUtmTagging" json:"utm_tagging,omitempty"`
 	// Read-only, GetItem and a save's result only (0 in every list): its links
 	// to the org's first-party domains that carry utm_* parameters.
-	TaggedLinks int32 `protobuf:"varint,42,opt,name=tagged_links,json=taggedLinks,proto3" json:"tagged_links,omitempty"`
+	TaggedLinks int32 `protobuf:"varint,43,opt,name=tagged_links,json=taggedLinks,proto3" json:"tagged_links,omitempty"`
 	// Read-only, GetItem and a save's result only: why its links are not
 	// tagged (no first-party domain, a skipped channel …), or why a link was
 	// left untagged; empty otherwise.
-	LinkNote      string `protobuf:"bytes,43,opt,name=link_note,json=linkNote,proto3" json:"link_note,omitempty"`
+	LinkNote      string `protobuf:"bytes,44,opt,name=link_note,json=linkNote,proto3" json:"link_note,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -13357,10 +13357,10 @@ const file_reliant_v1_gtm_proto_rawDesc = "" +
 	"\x0epublish_pr_url\x18& \x01(\tR\fpublishPrUrl\x12I\n" +
 	"\x12latest_publication\x18' \x01(\v2\x1a.reliant.v1.GtmPublicationR\x11latestPublication\x12\x19\n" +
 	"\bevent_id\x18( \x01(\tR\aeventId\x12:\n" +
-	"\vutm_tagging\x18) \x01(\x0e2\x19.reliant.v1.GtmUtmTaggingR\n" +
+	"\vutm_tagging\x18* \x01(\x0e2\x19.reliant.v1.GtmUtmTaggingR\n" +
 	"utmTagging\x12!\n" +
-	"\ftagged_links\x18* \x01(\x05R\vtaggedLinks\x12\x1b\n" +
-	"\tlink_note\x18+ \x01(\tR\blinkNote\"\xd0\x05\n" +
+	"\ftagged_links\x18+ \x01(\x05R\vtaggedLinks\x12\x1b\n" +
+	"\tlink_note\x18, \x01(\tR\blinkNote\"\xd0\x05\n" +
 	"\x0eGtmPublication\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x17\n" +
 	"\aitem_id\x18\x02 \x01(\tR\x06itemId\x12\x1d\n" +
