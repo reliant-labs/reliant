@@ -447,6 +447,9 @@ func runHelper() int {
 	if err := applyPlan(s.Plan, runDir, s.Dir, s.TmpRoot); err != nil {
 		return fail("%v", err)
 	}
+	if err := installSnapshots(s.Plan.Snapshots); err != nil {
+		return fail("installing approved files: %v", err)
+	}
 	if err := dropPrivileges(); err != nil {
 		return fail("dropping privileges: %v", err)
 	}

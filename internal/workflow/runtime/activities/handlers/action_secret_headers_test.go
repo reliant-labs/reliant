@@ -303,6 +303,30 @@ func TestSecretHeaderEchoedBackIsScrubbedInEveryEncoding(t *testing.T) {
 	}
 }
 
+// A numeric hex echo becomes an unquoted replacement in serialized JSON.
+// If that cannot be decoded, the original structured data must not survive.
+func TestSecretHeaderNumericHexEchoFailsClosed(t *testing.T) {
+	const key = "ABCDEFGH"
+	srv := netguardtest.NewTLSServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"hex":4142434445464748,"raw":"ABCDEFGH"}`))
+	}))
+	resolver := &fakeResolver{values: map[stepsecrets.Ref]string{
+		{Environment: "trader/staging", Name: "TRADER_KEY"}: key,
+	}}
+	a := httpActivity(srv, nil, resolver)
+	out, _, logs := runSecretAction(t, a, httpAction(t, map[string]any{
+		"url": srv.URL + "/echo", "method": "GET",
+		"headers": map[string]any{"Authorization": "Bearer " + stepsecrets.Marker("TRADER_KEY")},
+	}))
+	require.False(t, out.GetIsError(), out.GetContent())
+	assert.Empty(t, out.GetData().AsMap(), "invalid scrubbed JSON must discard structured data")
+	for name, text := range map[string]string{"output": outputText(t, out), "content": out.GetContent(), "logs": logs} {
+		assert.NotContains(t, text, key, name)
+		assert.NotContains(t, text, hex.EncodeToString([]byte(key)), name)
+	}
+}
+
 // A value too short for its encodings to be masked safely is still masked raw,
 // as it always was; a step's secret has no minimum length.
 func TestSecretHeaderCredentialScrubsAShortValueRaw(t *testing.T) {
