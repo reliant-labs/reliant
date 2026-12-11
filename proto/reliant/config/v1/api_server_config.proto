@@ -566,6 +566,21 @@ message ApiServerConfig {
     },
     (buf.validate.field).int32 = {gte: 0}
   ];
+
+  // `reliant secret exec` (SecretExecService.ResolveSecretExec) resolves an
+  // approved card's secrets through the control plane's private controller,
+  // the worker's hosted_actions_url hop. Unset leaves the command
+  // unavailable on this server.
+  string hosted_actions_url = 117 [(forge.v1.config) = {
+    env_var: "RELIANT_API_HOSTED_ACTIONS_URL"
+    optional: true
+    description: "Private HTTPS workspace-controller endpoint `reliant secret exec` resolves approved secrets through"
+  }];
+  string hosted_actions_ca_file = 118 [(forge.v1.config) = {
+    env_var: "RELIANT_API_HOSTED_ACTIONS_CA_FILE"
+    optional: true
+    description: "PEM trust bundle for the private controller `reliant secret exec` resolves through; reloaded for each connection"
+  }];
 }
 
 // ChatCollaborationConfig gates chat collaboration (control-plane

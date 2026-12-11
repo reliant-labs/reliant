@@ -429,9 +429,9 @@ func TestExecPrepare_DescribesTheCheckout(t *testing.T) {
 		t.Fatalf("untracked script: %+v", untracked)
 	}
 
-	writeScript(t, repo, "big.sh", strings.Repeat("echo é\n", maxPrepareDiff))
+	writeScript(t, repo, "big.sh", strings.Repeat("echo é\n", secretexec.MaxPrepareDiff))
 	big := prepareExec(t, secretexec.PrepareRequest{Argv: []string{"./big.sh"}, WorkingDir: repo})
-	if !big.DiffTruncated || len(big.Diff) > maxPrepareDiff || !utf8Valid(big.Diff) {
+	if !big.DiffTruncated || len(big.Diff) > secretexec.MaxPrepareDiff || !utf8Valid(big.Diff) {
 		t.Fatalf("big diff: truncated=%v len=%d", big.DiffTruncated, len(big.Diff))
 	}
 }
@@ -456,19 +456,5 @@ func TestExecPrepare_RefusesNoArgv(t *testing.T) {
 	payload, _ := json.Marshal(secretexec.PrepareRequest{WorkingDir: t.TempDir()})
 	if _, err := handleExecPrepare(context.Background(), payload); err == nil {
 		t.Fatal("exec.prepare without argv must be refused")
-	}
-}
-
-func TestBoundedBufferCutsAtACharacter(t *testing.T) {
-	b := &boundedBuffer{limit: 4}
-	_, _ = b.Write([]byte("abé"))  // 4 bytes, fits
-	_, _ = b.Write([]byte("cdef")) // dropped
-	if s, tr := b.text(); s != "abé" || !tr {
-		t.Fatalf("got %q %v", s, tr)
-	}
-	b = &boundedBuffer{limit: 3}
-	_, _ = b.Write([]byte("abé"))
-	if s, tr := b.text(); s != "ab" || !tr {
-		t.Fatalf("got %q %v", s, tr)
 	}
 }

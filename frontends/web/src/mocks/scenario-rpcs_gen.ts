@@ -610,6 +610,15 @@ export type ScenarioRpcHandlers =
     "reliant.v1.ScenarioService/ExportScenario"?: (req: import("@/gen/reliant/v1/scenario_pb").ExportScenarioRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/scenario_pb").ExportScenarioResponseSchema>>;
   }
 
+  // forge:section reliant.v1.SecretExecService
+  // forge:hash=854dca20b99909f02ce574f7446cf0019734a65e6289f2fb7770724d53e6f889
+  & {
+    "reliant.v1.SecretExecService/RequestSecretExec"?: (req: import("@/gen/reliant/v1/secret_exec_pb").RequestSecretExecRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/secret_exec_pb").RequestSecretExecResponseSchema>>;
+    "reliant.v1.SecretExecService/GetSecretExec"?: (req: import("@/gen/reliant/v1/secret_exec_pb").GetSecretExecRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/secret_exec_pb").GetSecretExecResponseSchema>>;
+    "reliant.v1.SecretExecService/ResolveSecretExec"?: (req: import("@/gen/reliant/v1/secret_exec_pb").ResolveSecretExecRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/secret_exec_pb").ResolveSecretExecResponseSchema>>;
+    "reliant.v1.SecretExecService/CancelSecretExec"?: (req: import("@/gen/reliant/v1/secret_exec_pb").CancelSecretExecRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/secret_exec_pb").CancelSecretExecResponseSchema>>;
+  }
+
   // forge:section reliant.v1.SettingsService
   // forge:hash=26c2580f3e7072b7e5dc43a595f4da2a350c4316b5e1355a4b815dc348603f0a
   & {

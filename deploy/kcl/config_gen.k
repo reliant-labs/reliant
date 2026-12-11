@@ -32,7 +32,7 @@ schema ApiServerConfigChatCollaboration:
     enabled: bool = False
 
 # forge:section schema ApiServerConfig
-# forge:hash=d5eaa59cbf2dbdbd8bf92121f4096f71313ff82c8c9c98fcb4a0d13bf4e90870
+# forge:hash=897954105beb96f3e4682eb0f1a4279e5096728f45bd206cd2c2fe74f1993ff2
 schema ApiServerConfig:
     # JWT public key PEM for token validation
     jwt_public_key: str = ""
@@ -150,6 +150,10 @@ schema ApiServerConfig:
     service_account_org_starts_per_minute: int = 60
     # Runs one org's service-account keys together may have pending or active at once (an org's override wins)
     service_account_org_max_active_runs: int = 25
+    # Private HTTPS workspace-controller endpoint `reliant secret exec` resolves approved secrets through
+    hosted_actions_url: str = ""
+    # PEM trust bundle for the private controller `reliant secret exec` resolves through; reloaded for each connection
+    hosted_actions_ca_file: str = ""
     # orgs config block (OrgsConfig). Set its fields as `orgs.<field> = ...`.
     orgs: ApiServerConfigOrgs = ApiServerConfigOrgs {}
     # chat_collaboration config block (ChatCollaborationConfig). Set its fields as `chat_collaboration.<field> = ...`.
@@ -309,11 +313,15 @@ apiServerConfigEnvMap = lambda c: ApiServerConfig, config_secrets: [str] -> {str
         "RELIANT_CHAT_COLLABORATION_ENABLED" = "true" if c.chat_collaboration.enabled else "false"
 
         # forge:section apiServerConfigEnvMap values (root) #2
-        # forge:hash=66d7e0ce975daaf267e907c8cb00d50aea1d2ae8960a51425aa4868cd35a205c
+        # forge:hash=7d6c8837d2757c2f8208c6cb9c8097ed25a4ed813af8966a631671515270614f
         "RELIANT_SERVICE_ACCOUNT_KEY_STARTS_PER_MINUTE" = str(c.service_account_key_starts_per_minute)
         "RELIANT_SERVICE_ACCOUNT_KEY_MAX_ACTIVE_RUNS" = str(c.service_account_key_max_active_runs)
         "RELIANT_SERVICE_ACCOUNT_ORG_STARTS_PER_MINUTE" = str(c.service_account_org_starts_per_minute)
         "RELIANT_SERVICE_ACCOUNT_ORG_MAX_ACTIVE_RUNS" = str(c.service_account_org_max_active_runs)
+        if c.hosted_actions_url != "":
+            "RELIANT_API_HOSTED_ACTIONS_URL" = c.hosted_actions_url
+        if c.hosted_actions_ca_file != "":
+            "RELIANT_API_HOSTED_ACTIONS_CA_FILE" = c.hosted_actions_ca_file
 
         # forge:section apiServerConfigEnvMap values (end)
         # forge:hash=32b348156db484a6bfc9026984d82fa5308a88b0f1b77cb5e31845597dd30b46
@@ -2500,11 +2508,13 @@ ROOTS: {str: Root} = {
             "RELIANT_CHAT_COLLABORATION_ENABLED",
 
             # forge:section root api env (root) #2
-            # forge:hash=0f227bd8ff37e75c112f3c784c08ecc652ebc9fb410dcbf9e71df7730869d409
+            # forge:hash=9c4e6907220dd4614b7cfd8936341edbfc3d4ca3fae1254eb701a9a87e16f1ca
             "RELIANT_SERVICE_ACCOUNT_KEY_STARTS_PER_MINUTE",
             "RELIANT_SERVICE_ACCOUNT_KEY_MAX_ACTIVE_RUNS",
             "RELIANT_SERVICE_ACCOUNT_ORG_STARTS_PER_MINUTE",
             "RELIANT_SERVICE_ACCOUNT_ORG_MAX_ACTIVE_RUNS",
+            "RELIANT_API_HOSTED_ACTIONS_URL",
+            "RELIANT_API_HOSTED_ACTIONS_CA_FILE",
             "DATABASE_DRIVER",
             "RELIANT_DB_MAX_OPEN_CONNS",
             "RELIANT_DB_MAX_IDLE_CONNS",

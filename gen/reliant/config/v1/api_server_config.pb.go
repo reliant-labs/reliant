@@ -240,8 +240,14 @@ type ApiServerConfig struct {
 	ServiceAccountKeyMaxActiveRuns   int32 `protobuf:"varint,113,opt,name=service_account_key_max_active_runs,json=serviceAccountKeyMaxActiveRuns,proto3" json:"service_account_key_max_active_runs,omitempty"`
 	ServiceAccountOrgStartsPerMinute int32 `protobuf:"varint,114,opt,name=service_account_org_starts_per_minute,json=serviceAccountOrgStartsPerMinute,proto3" json:"service_account_org_starts_per_minute,omitempty"`
 	ServiceAccountOrgMaxActiveRuns   int32 `protobuf:"varint,116,opt,name=service_account_org_max_active_runs,json=serviceAccountOrgMaxActiveRuns,proto3" json:"service_account_org_max_active_runs,omitempty"`
-	unknownFields                    protoimpl.UnknownFields
-	sizeCache                        protoimpl.SizeCache
+	// `reliant secret exec` (SecretExecService.ResolveSecretExec) resolves an
+	// approved card's secrets through the control plane's private controller,
+	// the worker's hosted_actions_url hop. Unset leaves the command
+	// unavailable on this server.
+	HostedActionsUrl    string `protobuf:"bytes,117,opt,name=hosted_actions_url,json=hostedActionsUrl,proto3" json:"hosted_actions_url,omitempty"`
+	HostedActionsCaFile string `protobuf:"bytes,118,opt,name=hosted_actions_ca_file,json=hostedActionsCaFile,proto3" json:"hosted_actions_ca_file,omitempty"`
+	unknownFields       protoimpl.UnknownFields
+	sizeCache           protoimpl.SizeCache
 }
 
 func (x *ApiServerConfig) Reset() {
@@ -694,6 +700,20 @@ func (x *ApiServerConfig) GetServiceAccountOrgMaxActiveRuns() int32 {
 	return 0
 }
 
+func (x *ApiServerConfig) GetHostedActionsUrl() string {
+	if x != nil {
+		return x.HostedActionsUrl
+	}
+	return ""
+}
+
+func (x *ApiServerConfig) GetHostedActionsCaFile() string {
+	if x != nil {
+		return x.HostedActionsCaFile
+	}
+	return ""
+}
+
 // ChatCollaborationConfig gates chat collaboration (control-plane
 // docs/design/chat-collaboration.md §12): the per-person grants of
 // chat_members, and later the reply and manage decisions built on them. The
@@ -874,7 +894,7 @@ var File_reliant_config_v1_api_server_config_proto protoreflect.FileDescriptor
 
 const file_reliant_config_v1_api_server_config_proto_rawDesc = "" +
 	"\n" +
-	")reliant/config/v1/api_server_config.proto\x12\x11reliant.config.v1\x1a\x1bbuf/validate/validate.proto\x1a\x14forge/v1/forge.proto\x1a\x1egoogle/protobuf/duration.proto\"\xc0P\n" +
+	")reliant/config/v1/api_server_config.proto\x12\x11reliant.config.v1\x1a\x1bbuf/validate/validate.proto\x1a\x14forge/v1/forge.proto\x1a\x1egoogle/protobuf/duration.proto\"\xd4S\n" +
 	"\x0fApiServerConfig\x12s\n" +
 	"\x0ejwt_public_key\x18\x01 \x01(\tBM\x82\xce\x18I\n" +
 	"\x0eJWT_PUBLIC_KEY\x12\x0ejwt-public-key*'JWT public key PEM for token validationR\fjwtPublicKey\x12~\n" +
@@ -1005,7 +1025,11 @@ const file_reliant_config_v1_api_server_config_proto_rawDesc = "" +
 	"%service_account_org_starts_per_minute\x18r \x01(\x05B\x9b\x01\xbaH\x04\x1a\x02(\x00\x82\xce\x18\x8f\x01\n" +
 	"-RELIANT_SERVICE_ACCOUNT_ORG_STARTS_PER_MINUTE\x1a\x0260*ZRuns one org's service-account keys together may start per minute (an org's override wins)R serviceAccountOrgStartsPerMinute\x12\xf5\x01\n" +
 	"#service_account_org_max_active_runs\x18t \x01(\x05B\xa7\x01\xbaH\x04\x1a\x02(\x00\x82\xce\x18\x9b\x01\n" +
-	"+RELIANT_SERVICE_ACCOUNT_ORG_MAX_ACTIVE_RUNS\x1a\x0225*hRuns one org's service-account keys together may have pending or active at once (an org's override wins)R\x1eserviceAccountOrgMaxActiveRuns:\xa0\x02\xbaH\x82\x02\x1av\n" +
+	"+RELIANT_SERVICE_ACCOUNT_ORG_MAX_ACTIVE_RUNS\x1a\x0225*hRuns one org's service-account keys together may have pending or active at once (an org's override wins)R\x1eserviceAccountOrgMaxActiveRuns\x12\xbb\x01\n" +
+	"\x12hosted_actions_url\x18u \x01(\tB\x8c\x01\x82\xce\x18\x87\x01\n" +
+	"\x1eRELIANT_API_HOSTED_ACTIONS_URL*cPrivate HTTPS workspace-controller endpoint `reliant secret exec` resolves approved secrets throughP\x01R\x10hostedActionsUrl\x12\xd3\x01\n" +
+	"\x16hosted_actions_ca_file\x18v \x01(\tB\x9d\x01\x82\xce\x18\x98\x01\n" +
+	"\"RELIANT_API_HOSTED_ACTIONS_CA_FILE*pPEM trust bundle for the private controller `reliant secret exec` resolves through; reloaded for each connectionP\x01R\x13hostedActionsCaFile:\xa0\x02\xbaH\x82\x02\x1av\n" +
 	"\x15auth_api_key_required\x12&AUTH_MODE=apikey requires AUTH_API_KEY\x1a5this.auth_mode != 'apikey' || this.auth_api_key != ''\x1a\x87\x01\n" +
 	"\x15jwt_audience_required\x12<JWT_ISSUER requires JWT_AUDIENCE (the identity project's id)\x1a0this.jwt_issuer == '' || this.jwt_audience != ''\xca\xc1\x18\x16\n" +
 	"\areliant\x12\x06server\x12\x03apiJ\x04\b\x05\x10\x06J\x04\b\n" +
