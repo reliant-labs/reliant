@@ -130,7 +130,8 @@ func TestOpenWithoutOwnerOrOnReadFailure(t *testing.T) {
 
 // In an org's chat only an attachment stamped with that org opens, and only
 // while the owner is a live member: one from another org, or stamped with
-// none, stays put. A personal chat opens any of the owner's attachments.
+// none, stays put. A personal chat opens only the owner's attachments of no
+// org.
 func TestOpenInAnOrgChatTakesOnlyThatOrgsAttachments(t *testing.T) {
 	t.Parallel()
 	store := newStore(
@@ -155,9 +156,11 @@ func TestOpenInAnOrgChatTakesOnlyThatOrgsAttachments(t *testing.T) {
 	assert.ErrorIs(t, err, httpaction.ErrAttachmentNotFound, "an owner no longer in the org reads none of its files")
 
 	personal := chatattach.ForChat(store, "personal")
-	for _, id := range []string{"acme", "globex", "none"} {
+	_, err = personal.Open(member, "none", 0)
+	assert.NoError(t, err)
+	for _, id := range []string{"acme", "globex"} {
 		_, err := personal.Open(member, id, 0)
-		assert.NoError(t, err, id)
+		assert.ErrorIs(t, err, httpaction.ErrAttachmentNotFound, "a personal chat never sends an org's file: %s", id)
 	}
 }
 

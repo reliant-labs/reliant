@@ -111,13 +111,14 @@ func (a *chatAttachments) Open(ctx context.Context, id string, maxBytes int64) (
 
 // Readable reports whether a call in chat may read att's bytes: it stores
 // bytes (a file reference records only a path), the chat's owner owns it
-// (authz.CanAccessPersonal), and, when the chat is in an org, it is stamped
-// with that org and the owner is a live member of it now (Org). So an agent
-// in one org's chat cannot send a file its owner attached in another org, or
-// one stamped with none (uploaded in a personal chat, or before attachments
-// recorded an org): the same rule as GTM's attach-from-chat
-// (store.GetAttachmentForUserInOrg). A chat in no org reads any of its
-// owner's attachments.
+// (authz.CanAccessPersonal), the owner may still see a row of the
+// attachment's org (authz.CanReadOwn: a live member of it, or no org at
+// all), and the attachment's org is the chat's. So an agent in one org's
+// chat cannot send a file its owner attached in another org, or one stamped
+// with none (uploaded in a personal chat, or before attachments recorded an
+// org): the same rule as GTM's attach-from-chat
+// (store.GetAttachmentForUserInOrg). Likewise a personal chat sends only
+// attachments of no org, never an org's file.
 //
 // It is stricter than read_attachment, which checks no owner at all: an
 // attachment that leaves Reliant (an email to a third party) needs more than
@@ -126,14 +127,17 @@ func Readable(ctx context.Context, chat *db.Chat, att *db.Attachment) bool {
 	if chat == nil || att == nil || len(att.Content) == 0 {
 		return false
 	}
-	if !authz.CanAccessPersonal(ctx, chat.UserID, att.UserID) {
-		return false
+	return authz.CanAccessPersonal(ctx, chat.UserID, att.UserID) &&
+		authz.CanReadOwn(ctx, chat.UserID, att.OrgID) &&
+		orgKey(att.OrgID) == orgKey(chat.OrgID)
+}
+
+// orgKey is an org reference as a comparable value: "" for none.
+func orgKey(org *string) string {
+	if org == nil {
+		return ""
 	}
-	if chat.OrgID == nil || *chat.OrgID == "" {
-		return true
-	}
-	org := Org(ctx, chat.UserID, chat)
-	return org != nil && att.OrgID != nil && *att.OrgID == *org
+	return *org
 }
 
 // Save stores f as a new attachment owned by the chat's owner and stamped
