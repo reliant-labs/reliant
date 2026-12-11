@@ -114,6 +114,9 @@ func (s *Service) DeleteProject(
 
 // deleteProjectApps schedules the deletion of the apps project holds.
 func (s *Service) deleteProjectApps(ctx context.Context, project *db.Project, userID, key string) ([]*reliantv1.ProjectAppDeletion, error) {
+	if s.deps.AppDeletions == nil {
+		return nil, nil
+	}
 	r, ok, err := s.appDeletionRequest(ctx, project, userID, key)
 	if err != nil || !ok {
 		return nil, err

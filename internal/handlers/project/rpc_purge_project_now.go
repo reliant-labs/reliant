@@ -71,7 +71,7 @@ func (s *Service) PurgeProjectNow(
 	// new one) is advanced. Recorded before the batches start; a failure to
 	// record is logged, and the apps keep their own grace.
 	var apps []*pb.ProjectAppDeletion
-	if hasApps {
+	if hasApps && s.deps.AppDeletions != nil {
 		results, err := s.deps.AppDeletions.PurgeNow(ctx, appsReq)
 		if err != nil {
 			logging.WarnContext(ctx, "[project] could not record the purge of the project's apps; they keep their grace", "project_id", project.ID, "error", err)
