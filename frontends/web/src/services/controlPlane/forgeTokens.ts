@@ -53,6 +53,8 @@ export interface ForgeTokenScopeGroup {
  * unbound, so offering them would only offer an error. It also omits
  * mcp:oauth and mcp:forge (accesstoken.OAuthClientScopes), which an
  * authorization server issues to an MCP client and a person never mints.
+ * ml:ledger and obs:content:read are not offered here until this page can ask
+ * for the environment binding those scopes need.
  *
  * The org permissions (deploy, secret, domain, vuln:read, sbom:write, tests, changes,
  * data access, identity, billing, administration, obs:write) are granted per

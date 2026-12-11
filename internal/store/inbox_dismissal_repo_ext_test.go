@@ -64,6 +64,26 @@ func TestInboxQueries(t *testing.T) {
 		t.Fatalf("ListInboxPending(other user) = %+v, %v; want none", other, err)
 	}
 
+	// An access request for a connection, raised in the chat of the run that
+	// asked, is not a blocking approval of the chat's owner: it is decided by
+	// the connection's administrators (their own item), so it is never listed
+	// to the person who happens to own the chat.
+	mustExecConv(t, env, `INSERT INTO approvals (id, chat_id, approval_type, entity_id, status, title, metadata, created_at)
+		VALUES ('ap-grant', 'in-approval', 3, 'connection_grant_request:r-1', 1, 'access request',
+		        '{"kind":"connection_grant_request","request_id":"r-1"}', $1)`, at)
+	again, err := store.ListInboxPending(ctx, env.ORM, storetest.SeedUserID)
+	if err != nil {
+		t.Fatalf("ListInboxPending: %v", err)
+	}
+	if len(again) != len(got) {
+		t.Fatalf("ListInboxPending with an access request card = %v; want the same items as without it (%v)", convInboxKeys(again), convInboxKeys(got))
+	}
+	for _, p := range again {
+		if p.ItemKey == "ap-grant" {
+			t.Fatalf("the access request card is listed as the chat owner's approval: %+v", p)
+		}
+	}
+
 	// Dismissals: written by one layer, read by the other; idempotent; scoped
 	// to the user.
 	keys := convInboxKeys(got)
