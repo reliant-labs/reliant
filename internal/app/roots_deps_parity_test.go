@@ -39,6 +39,7 @@ var rootDepsOnlySomeRoots = map[string]string{
 	"trigger.OrgRollout":           "api-only (NewWorkerTrigger); pre-existing, to review",
 	"trigger.Orgs":                 "api-only (NewWorkerTrigger); pre-existing, to review",
 	"trigger.Senders":              "api-only (NewWorkerTrigger); pre-existing, to review",
+	"trigger.SecretAsks":           "api-only: only EnableWorkflow files a workflow's secret asks, and only the api-server serves it (the worker's activation tools never enable a whole workflow)",
 	"daemon_registry.IdleTimeouts": "pre-existing difference between roots, to review",
 	"daemon_registry.Names":        "pre-existing difference between roots, to review",
 	"daemon_registry.Router":       "pre-existing difference between roots, to review",

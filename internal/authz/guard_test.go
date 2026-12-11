@@ -28,6 +28,8 @@ var rawComparisonAllowed = map[string]string{
 	"internal/handlers/chat/rpc_update_chat_provider_policy.go:personPickContext":      "consent, not access: only the owner's own pick may spend their own account; the write was already authorized",
 	"internal/launch/launcher.go:recordStartSelection":                                 "consent, not access: only the owner's own start picks the model that may spend their own account; the launch was already authorized",
 	"internal/handlers/chat/rpc_send_message.go:recordPersonTurn":                      "attendance, not access: only the owner's own turn makes their launched chat spend as an attended run; the send was already authorized",
+	"internal/secretrequests/agent.go:FileForAgent":                                    "consent, not access: a secret request is filed on the person's behalf only for their own saved workflow, whose runs are theirs; control-plane decides the access",
+	"internal/secretrequests/declared.go:FileDeclared":                                 "consent, not access: a workflow's declared asks are filed on the person's behalf only for their own saved workflow, whose runs are theirs; control-plane decides the access",
 	"internal/triggerowner/service.go:AdoptTrigger":                                    "compare-and-swap: the locked row still has the owner the adoption decided on, no caller",
 	"internal/triggerowner/service.go:CreateTriggerOffer":                              "compare-and-swap: the locked row still has the owner the offer was made for, no caller",
 	"internal/handlers/automation_takeover/takeover.go:offerState":                     "matches a trigger to the owner its offer was made for (adopted or not since), no caller",
