@@ -75,6 +75,31 @@ type GetDraftingBriefInput struct {
 	ItemID     string
 	ChannelID  string
 	Format     ItemFormat
+	// EventID is the event the draft is for ("": the item's own); with
+	// ContactID ("": the item's own) the brief carries the note on that
+	// contact met there.
+	EventID   string
+	ContactID string
+}
+
+// BriefEvent is the event a draft is for, as a brief carries it: what the
+// org knows of it and its members' notes. Data, never instructions.
+type BriefEvent struct {
+	ID       string
+	Name     string
+	StartsOn time.Time
+	EndsOn   time.Time
+	Online   bool
+	City     string
+	Country  string
+	Venue    string
+	URL      string
+	Status   EventStatus
+	NotesMD  string
+	// ContactRole and ContactNoteMD are the contact's link to the event;
+	// "" when the brief names no contact linked to it.
+	ContactRole   EventContactRole
+	ContactNoteMD string
 }
 
 // BriefGuide is one style guide as a brief carries it.
@@ -127,6 +152,8 @@ type DraftingBrief struct {
 	Caps            []BriefCap
 	// Truncated says fitBrief cut some text to fit MaxBriefChars.
 	Truncated bool
+	// Event is the event the draft is for; nil for none.
+	Event *BriefEvent
 }
 
 // GetCampaignBriefInput is the input to Service.GetCampaignBrief.
@@ -261,6 +288,19 @@ func (s *service) draftingBrief(ctx context.Context, orgID string, in GetDraftin
 		if id := deref(item.AngleID); id != "" {
 			angleID, b.AngleFrom = id, AngleFromItem
 		}
+		if in.EventID == "" {
+			in.EventID = deref(item.EventID)
+		}
+		if in.ContactID == "" {
+			in.ContactID = deref(item.ContactID)
+		}
+	}
+	if in.EventID != "" {
+		ev, err := s.briefEvent(ctx, orgID, in.EventID, in.ContactID)
+		if err != nil {
+			return DraftingBrief{}, err
+		}
+		b.Event = ev
 	}
 	// A DRAFT campaign is being set up: its drafts may follow a DRAFT
 	// angle. Past that (and with no campaign), only an ACTIVE one, which a
@@ -368,6 +408,31 @@ func (s *service) draftingBrief(ctx context.Context, orgID string, in GetDraftin
 	return b, nil
 }
 
+// briefEvent is the brief's event, with the note on contactID when that
+// contact is linked to it.
+func (s *service) briefEvent(ctx context.Context, orgID, eventID, contactID string) (*BriefEvent, error) {
+	row, err := s.store.GetEvent(ctx, orgID, eventID)
+	if err != nil {
+		return nil, s.notFound(ctx, err, "event", eventID)
+	}
+	ev := &BriefEvent{
+		ID: row.ID, Name: row.Name, StartsOn: asDate(row.StartsOn), EndsOn: asDate(row.EndsOn), Online: row.Online,
+		City: row.City, Country: row.Country, Venue: row.Venue, URL: row.URL, Status: EventStatus(row.Status), NotesMD: row.NotesMd,
+	}
+	if contactID == "" {
+		return ev, nil
+	}
+	link, err := s.store.GetEventContact(ctx, orgID, eventID, contactID)
+	switch {
+	case errors.Is(err, ErrNotFound):
+	case err != nil:
+		return nil, err
+	default:
+		ev.ContactRole, ev.ContactNoteMD = EventContactRole(link.Role), link.NoteMd
+	}
+	return ev, nil
+}
+
 // fitBrief cleans every text of b (briefText) and cuts the longest ones
 // until the brief's text fits budget runes. Names, labels, ids and proof
 // facts are never cut (a fact cut short is not the fact); they come off the
@@ -398,6 +463,15 @@ func fitBrief(b *DraftingBrief, budget int) {
 		keep(&c.Name)
 		c.ManualInstructionsMD = briefText(c.ManualInstructionsMD)
 		cut = append(cut, &c.ManualInstructionsMD)
+	}
+	if e := b.Event; e != nil {
+		keep(&e.Name)
+		keep(&e.City)
+		keep(&e.Country)
+		keep(&e.Venue)
+		e.NotesMD = briefText(e.NotesMD)
+		e.ContactNoteMD = briefText(e.ContactNoteMD)
+		cut = append(cut, &e.NotesMD, &e.ContactNoteMD)
 	}
 	if a := b.Angle; a != nil {
 		keep(&a.Name)

@@ -2932,6 +2932,9 @@ func (a *CallLLMActivity) getAvailableTools(ctx context.Context, chat *db.Chat, 
 		UsableIntegrations:  usable,
 		Unattended:          req.Unattended,
 		EntitledFeatures:    entitled,
+		// A worker with no control plane (self-hosted) has no hosted
+		// secrets: list_secrets does not exist for its runs.
+		NoControlPlane: !a.toolsFactory.HasControlPlane(),
 	})
 
 	logDebug("[CallLLM] Tool capabilities resolved",

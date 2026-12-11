@@ -52,5 +52,6 @@ func crmConnectorOut(c gtmsvc.CRMConnector) *pb.GtmCrmConnector {
 func gtmSettingsOut(s gtmsvc.Settings) *pb.GtmSettings {
 	return &pb.GtmSettings{
 		OrgId: s.OrgID, CrmIncludeBodies: s.CRMIncludeBodies, Revision: s.Revision, UpdatedBy: s.UpdatedBy, UpdatedAt: timeOut(s.UpdatedAt),
+		EventPreferences: eventPreferencesOut(s.EventPreferences),
 	}
 }

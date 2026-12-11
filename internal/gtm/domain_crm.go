@@ -230,6 +230,9 @@ type Settings struct {
 	Revision         int32
 	UpdatedBy        string
 	UpdatedAt        time.Time
+	// EventPreferences are the org's event preferences
+	// (UpdateEventPreferences writes them).
+	EventPreferences EventPreferences
 }
 
 // ListCrmOutboxInput is the input to Service.ListCrmOutbox. Status ""

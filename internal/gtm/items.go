@@ -4,6 +4,7 @@ package gtm
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"strings"
 
@@ -47,7 +48,7 @@ func (s *service) ListItems(ctx context.Context, actor Actor, in ListItemsInput)
 	rows, err := s.store.ListItems(ctx, ItemFilter{
 		OrgID: actor.OrgID, CampaignID: in.CampaignID, ChannelID: in.ChannelID, Format: in.Format, Status: in.Status,
 		ScheduledFrom: from, ScheduledTo: to, DueBefore: utcPtr(in.DueBefore), FollowUpOf: in.FollowUpOf,
-		NeedsResponse: in.NeedsResponse, ContactID: in.ContactID, Limit: limit, Offset: offset,
+		NeedsResponse: in.NeedsResponse, ContactID: in.ContactID, EventID: in.EventID, Limit: limit, Offset: offset,
 	})
 	if err != nil {
 		return ListItemsResult{}, err
@@ -117,6 +118,7 @@ func (s *service) CreateItem(ctx context.Context, actor Actor, in CreateItemInpu
 		if err := firstErr(
 			s.checkCampaignLink(ctx, actor.OrgID, in.CampaignID),
 			s.checkChannelLink(ctx, actor.OrgID, in.ChannelID),
+			s.checkEventLink(ctx, actor.OrgID, in.EventID),
 		); err != nil {
 			return err
 		}
@@ -136,6 +138,7 @@ func (s *service) CreateItem(ctx context.Context, actor Actor, in CreateItemInpu
 			UpdatedAt:    now,
 			ContactID:    strPtrOrNil(in.ContactID),
 			PublishPrURL: strPtrOrNil(in.PublishPRURL),
+			EventID:      strPtrOrNil(in.EventID),
 		}
 		if err := setFollowUp(row, strPtrOrNil(in.FollowUpOfItemID), &in.FollowUpAfterDays, in.InThread); err != nil {
 			return err
@@ -345,8 +348,8 @@ func checkItemUpdate(in UpdateItemInput) error {
 }
 
 // itemContent is what an approval approves: title, body_md, format,
-// channel_id, email_to and email_subject. A link to a campaign,
-// the date and published_url are not content.
+// channel_id, email_to and email_subject. A link to a campaign or an
+// event, the date and published_url are not content.
 func itemContent(r *store.GtmItem) string {
 	return strings.Join([]string{r.Format, r.Title, r.BodyMd, deref(r.ChannelID), r.EmailSubject, strings.Join(r.EmailTo, "\x00")}, "\x01")
 }
@@ -447,6 +450,12 @@ func (s *service) applyItemUpdate(ctx context.Context, orgID string, row *store.
 	if in.PublishPRURL != nil {
 		row.PublishPrURL = strPtrOrNil(*in.PublishPRURL)
 	}
+	if in.EventID != nil {
+		if err := s.checkEventLink(ctx, orgID, *in.EventID); err != nil {
+			return err
+		}
+		row.EventID = strPtrOrNil(*in.EventID)
+	}
 	link := row.FollowUpOfItemID
 	if in.FollowUpOfItemID != nil {
 		link = strPtrOrNil(*in.FollowUpOfItemID)
@@ -487,7 +496,7 @@ func publishPRURLOnly(in UpdateItemInput) bool {
 	return in.PublishPRURL != nil && in.Format == nil && in.Title == nil && in.BodyMD == nil && in.ChannelID == nil &&
 		in.CampaignID == nil && in.ScheduledAt == nil && !in.ClearScheduledAt && in.EmailTo == nil && in.EmailSubject == nil &&
 		in.Status == nil && in.PublishedURL == nil && in.ContactID == nil && in.FeedbackReason == nil &&
-		in.FollowUpOfItemID == nil && in.FollowUpAfterDays == nil && in.InThread == nil
+		in.FollowUpOfItemID == nil && in.FollowUpAfterDays == nil && in.InThread == nil && in.EventID == nil
 }
 
 // checkPublishPRURL keeps a pull request off emails: it is a blog
@@ -525,6 +534,20 @@ func (s *service) checkPublishedURL(ctx context.Context, orgID string, row *stor
 	if ChannelMode(ch.Mode) == ChannelManual {
 		return &TransitionError{From: from, To: ItemPublished,
 			Reason: "an item on a manual channel needs its published URL: record where it went out"}
+	}
+	return nil
+}
+
+// checkEventLink is a link to an event of the org, or none.
+func (s *service) checkEventLink(ctx context.Context, orgID, id string) error {
+	if id == "" {
+		return nil
+	}
+	if _, err := s.store.GetEvent(ctx, orgID, id); err != nil {
+		if errors.Is(err, ErrNotFound) {
+			return &LinkError{Field: "event_id", ID: id}
+		}
+		return err
 	}
 	return nil
 }
