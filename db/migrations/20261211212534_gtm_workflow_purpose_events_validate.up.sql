@@ -1,4 +1,4 @@
--- forge:backward-compatible — validates the existing rows against the purpose CHECKs 20261211164310_gtm_workflow_purpose_events widened NOT VALID; every existing row holds a value the narrower CHECK admitted, and nothing is written.
+-- forge:backward-compatible — validates the existing rows against the purpose CHECKs 20261211212533_gtm_workflow_purpose_events widened NOT VALID; every existing row holds a value the narrower CHECK admitted, and nothing is written.
 
 -- Migration: gtm_workflow_purpose_events_validate
 -- Created: 2026-12-11T03:24:50Z

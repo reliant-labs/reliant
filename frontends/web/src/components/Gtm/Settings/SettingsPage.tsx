@@ -16,6 +16,7 @@ import { useGetApprovalSettings } from "@/hooks/gtm-service-hooks_gen";
 import { gtmApprovalsPath, gtmPath } from "@/lib/paths";
 
 import { GtmShell, useGtmOrgId } from "../shared/GtmShell";
+import { EventSettingsBody } from "./EventSettings";
 
 export interface GtmSettingsSection {
   id: string;
@@ -71,6 +72,12 @@ export const GTM_SETTINGS_SECTIONS: readonly GtmSettingsSection[] = [
     description: "Rules that approve items or send emails without asking each time, the kill switch, the suppression list and what the rules did.",
     body: ApprovalsSummary,
   },
+  {
+    id: "events",
+    title: "Events",
+    description: "Where you are and which events count, for the event finder, and the feeds it reads.",
+    body: EventSettingsBody,
+  },
   { id: "setup", title: "Channels and facts", description: "Where GTM posts, and what its copy may claim.", body: ElsewhereBody },
 ];
 
@@ -88,7 +95,7 @@ export function GtmSettingsView({ sections }: { sections: readonly GtmSettingsSe
       <PageHeader title="Settings" meta={<span>How GTM works for this org.</span>} className="" />
       <div className="space-y-4">
         {sections.map((s) => (
-          <section key={s.id} aria-labelledby={`gtm-settings-${s.id}`} className="rounded-lg border border-border bg-surface p-5" data-testid={`gtm-settings-${s.id}`}>
+          <section key={s.id} id={s.id} aria-labelledby={`gtm-settings-${s.id}`} className="rounded-lg border border-border bg-surface p-5" data-testid={`gtm-settings-${s.id}`}>
             <h2 id={`gtm-settings-${s.id}`} className="text-base font-semibold text-ink">
               {s.title}
             </h2>

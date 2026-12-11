@@ -1,4 +1,4 @@
--- forge:backward-compatible — widens the purpose CHECKs of gtm_campaign_workflows and gtm_workflow_templates by two values (and the signal watcher's, #4434, so the order of the two migrations does not matter) (NOT VALID, validated in 20261211164311_gtm_workflow_purpose_events_validate); every value the previous release writes is still admitted, and it never writes the new ones.
+-- forge:backward-compatible — widens the purpose CHECKs of gtm_campaign_workflows and gtm_workflow_templates by two values (and the signal watcher's, #4434, so the order of the two migrations does not matter) (NOT VALID, validated in 20261211212534_gtm_workflow_purpose_events_validate); every value the previous release writes is still admitted, and it never writes the new ones.
 
 -- Migration: gtm_workflow_purpose_events
 -- Created: 2026-12-11T03:24:50Z
