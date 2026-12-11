@@ -111,6 +111,42 @@ func TestGrantsAreAdminAndPersonOnly(t *testing.T) {
 	assert.Equal(t, "human_only", reasonOf(err))
 }
 
+func TestPersonalGrantAndRequestListsArePersonOnly(t *testing.T) {
+	f := newFixture(t)
+	conn := f.connection("", "mel", "Mine")
+	a := f.access("mel")
+	ctx := f.person("mel")
+	d := f.draft("mel", "", "own", workflowYAML("own", conn.ID), false)
+	_, err := f.svc.RequestAccess(ctx, a, conn.ID, account(d.ID), "")
+	require.NoError(t, err)
+	_, err = f.svc.SetAttendedAgentAccess(ctx, a, conn.ID, true)
+	require.NoError(t, err)
+
+	for _, c := range []auth.Credential{auth.CredentialAccessToken, auth.CredentialOAuthClient, auth.CredentialUnknown} {
+		_, grants, err := f.svc.ListGrants(f.as("mel", c), a, conn.ID, false)
+		requireCode(t, err, connect.CodePermissionDenied)
+		assert.Equal(t, "human_only", reasonOf(err), "%v", c)
+		assert.Empty(t, grants)
+		for _, id := range []string{conn.ID, ""} {
+			requests, connections, err := f.svc.ListRequests(f.as("mel", c), a, connectiongrants.RequestFilter{ConnectionID: id})
+			requireCode(t, err, connect.CodePermissionDenied)
+			assert.Equal(t, "human_only", reasonOf(err), "%v, connection %q", c, id)
+			assert.Empty(t, requests)
+			assert.Empty(t, connections)
+		}
+	}
+
+	_, grants, err := f.svc.ListGrants(ctx, a, conn.ID, false)
+	require.NoError(t, err)
+	require.Len(t, grants, 1)
+	for _, id := range []string{conn.ID, ""} {
+		requests, connections, err := f.svc.ListRequests(ctx, a, connectiongrants.RequestFilter{ConnectionID: id})
+		require.NoError(t, err)
+		require.Len(t, requests, 1)
+		require.Contains(t, connections, conn.ID)
+	}
+}
+
 // A membership lookup that cannot answer is Unavailable, never an allow.
 func TestGrantsFailClosedOnAMembershipOutage(t *testing.T) {
 	f := newFixture(t)
