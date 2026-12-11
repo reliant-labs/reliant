@@ -75,7 +75,7 @@ func logTo(b *bytes.Buffer) *slog.Logger { return slog.New(slog.NewTextHandler(b
 
 func TestResolverMatchesEveryProject(t *testing.T) {
 	cp := &fakeDeploy{envs: orgEnvs()}
-	ids, err := newTestResolver(cp, &clock{to}).Resolve(context.Background(), tenantZero, "prod", "")
+	ids, err := newTestResolver(cp, &clock{to}).Resolve(context.Background(), testUser, tenantZero, "prod", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -93,7 +93,7 @@ func TestResolverMatchesEveryProject(t *testing.T) {
 
 func TestResolverProjectFilter(t *testing.T) {
 	cp := &fakeDeploy{envs: orgEnvs()}
-	ids, err := newTestResolver(cp, &clock{to}).Resolve(context.Background(), tenantZero, "prod", "web")
+	ids, err := newTestResolver(cp, &clock{to}).Resolve(context.Background(), testUser, tenantZero, "prod", "web")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -105,7 +105,7 @@ func TestResolverProjectFilter(t *testing.T) {
 	}
 	// A control plane that ignored the project filter is held to it.
 	loose := &fakeDeploy{envs: orgEnvs()}
-	ids, err = newTestResolver(ignoreProject{loose}, &clock{to}).Resolve(context.Background(), tenantZero, "prod", "api")
+	ids, err = newTestResolver(ignoreProject{loose}, &clock{to}).Resolve(context.Background(), testUser, tenantZero, "prod", "api")
 	if err != nil || !slices.Equal(ids, []string{"env-api-prod"}) {
 		t.Fatalf("ids = %v, err = %v", ids, err)
 	}
@@ -122,7 +122,7 @@ func (i ignoreProject) ListEnvironments(ctx context.Context, req *connect.Reques
 func TestResolverUnknownName(t *testing.T) {
 	cp := &fakeDeploy{envs: orgEnvs()}
 	r := newTestResolver(cp, &clock{to})
-	_, err := r.Resolve(context.Background(), tenantZero, "production", "")
+	_, err := r.Resolve(context.Background(), testUser, tenantZero, "production", "")
 	var ve *gtm.ValidationError
 	if !errors.As(err, &ve) || ve.Field != "environment" {
 		t.Fatalf("err = %v, want a *gtm.ValidationError on environment", err)
@@ -130,17 +130,17 @@ func TestResolverUnknownName(t *testing.T) {
 	if want := "no environment named production in the org; it has: pr-12, prod, staging"; ve.Reason != want {
 		t.Errorf("reason = %q, want %q", ve.Reason, want)
 	}
-	_, err = r.Resolve(context.Background(), tenantZero, "staging", "api")
+	_, err = r.Resolve(context.Background(), testUser, tenantZero, "staging", "api")
 	if !errors.As(err, &ve) || ve.Reason != "no environment named staging in project api; it has: prod" {
 		t.Fatalf("err = %v", err)
 	}
-	_, err = newTestResolver(&fakeDeploy{}, &clock{to}).Resolve(context.Background(), tenantZero, "prod", "")
+	_, err = newTestResolver(&fakeDeploy{}, &clock{to}).Resolve(context.Background(), testUser, tenantZero, "prod", "")
 	if !errors.As(err, &ve) || !strings.HasSuffix(ve.Reason, "it has no environments") {
 		t.Fatalf("err = %v", err)
 	}
 	// An unknown name is not cached: a new environment shows up at once.
 	cp.envs = append(cp.envs, env("env-new", "production", ""))
-	if ids, err := r.Resolve(context.Background(), tenantZero, "production", ""); err != nil || !slices.Equal(ids, []string{"env-new"}) {
+	if ids, err := r.Resolve(context.Background(), testUser, tenantZero, "production", ""); err != nil || !slices.Equal(ids, []string{"env-new"}) {
 		t.Fatalf("ids = %v, err = %v", ids, err)
 	}
 }
@@ -150,7 +150,7 @@ func TestResolverListsOnlyPlainNames(t *testing.T) {
 	for i := range 25 {
 		envs = append(envs, env("p"+string(rune('a'+i)), "pr-"+string(rune('a'+i)), ""))
 	}
-	_, err := newTestResolver(&fakeDeploy{envs: envs}, &clock{to}).Resolve(context.Background(), tenantZero, "nope", "")
+	_, err := newTestResolver(&fakeDeploy{envs: envs}, &clock{to}).Resolve(context.Background(), testUser, tenantZero, "nope", "")
 	var ve *gtm.ValidationError
 	if !errors.As(err, &ve) || strings.Contains(ve.Reason, "weird") || !strings.HasSuffix(ve.Reason, ", ...") ||
 		strings.Count(ve.Reason, ",") != maxListedEnvNames {
@@ -162,7 +162,7 @@ func TestResolverPermissionDenied(t *testing.T) {
 	var log bytes.Buffer
 	cp := &fakeDeploy{err: connect.NewError(connect.CodePermissionDenied, errors.New("scope deploy:read required"))}
 	r := NewEnvResolver(EnvResolverDeps{CP: cp, Token: token(testToken), Log: logTo(&log)})
-	_, err := r.Resolve(context.Background(), tenantZero, "prod", "")
+	_, err := r.Resolve(context.Background(), testUser, tenantZero, "prod", "")
 	if err != errTokenNeedsDeployRead || !errors.Is(err, gtm.ErrAnalyticsFailed) {
 		t.Fatalf("err = %v", err)
 	}
@@ -177,7 +177,7 @@ func TestResolverPermissionDenied(t *testing.T) {
 		connect.CodeFailedPrecondition: errEnvLookupFailed,
 	} {
 		cp := &fakeDeploy{err: connect.NewError(code, errors.New("ch-0.internal"))}
-		if _, err := newTestResolver(cp, &clock{to}).Resolve(context.Background(), tenantZero, "prod", ""); err != want {
+		if _, err := newTestResolver(cp, &clock{to}).Resolve(context.Background(), testUser, tenantZero, "prod", ""); err != want {
 			t.Errorf("%v: err = %v, want %v", code, err, want)
 		}
 	}
@@ -188,7 +188,7 @@ func TestResolverFailsClosedWithoutTokenOrClient(t *testing.T) {
 		"no token":  NewEnvResolver(EnvResolverDeps{CP: &fakeDeploy{envs: orgEnvs()}, Token: token(" ")}),
 		"no client": NewEnvResolver(EnvResolverDeps{Token: token(testToken)}),
 	} {
-		if _, err := r.Resolve(context.Background(), tenantZero, "prod", ""); err != errEnvFilterUnavailable {
+		if _, err := r.Resolve(context.Background(), testUser, tenantZero, "prod", ""); err != errEnvFilterUnavailable {
 			t.Errorf("%s: err = %v", name, err)
 		}
 	}
@@ -199,36 +199,36 @@ func TestResolverCache(t *testing.T) {
 	c := &clock{to}
 	r := newTestResolver(cp, c)
 	ctx := context.Background()
-	first, _ := r.Resolve(ctx, tenantZero, "prod", "")
+	first, _ := r.Resolve(ctx, testUser, tenantZero, "prod", "")
 	first[0] = "mutated" // a caller's slice is its own
-	again, err := r.Resolve(ctx, tenantZero, "prod", "")
+	again, err := r.Resolve(ctx, testUser, tenantZero, "prod", "")
 	if err != nil || len(cp.reqs) != 1 || again[0] != "env-api-prod" {
 		t.Fatalf("second resolve: ids = %v, err = %v, %d requests", again, err, len(cp.reqs))
 	}
 	// Keys are (org, name, project).
-	_, _ = r.Resolve(ctx, tenantZero, "prod", "web")
-	_, _ = r.Resolve(ctx, "other-org", "prod", "")
-	_, _ = r.Resolve(ctx, tenantZero, "staging", "")
+	_, _ = r.Resolve(ctx, testUser, tenantZero, "prod", "web")
+	_, _ = r.Resolve(ctx, testUser, "other-org", "prod", "")
+	_, _ = r.Resolve(ctx, testUser, tenantZero, "staging", "")
 	if len(cp.reqs) != 4 {
 		t.Fatalf("%d requests, want 4 (one per key)", len(cp.reqs))
 	}
 	// Within the TTL the cached ids stand; after it the control plane is asked again.
 	cp.envs = append(cp.envs, env("env-z-prod", "prod", "z"))
 	c.t = to.Add(DefaultEnvCacheTTL - time.Second)
-	if ids, _ := r.Resolve(ctx, tenantZero, "prod", ""); len(ids) != 3 {
+	if ids, _ := r.Resolve(ctx, testUser, tenantZero, "prod", ""); len(ids) != 3 {
 		t.Fatalf("within TTL: %v", ids)
 	}
 	c.t = to.Add(DefaultEnvCacheTTL)
-	if ids, _ := r.Resolve(ctx, tenantZero, "prod", ""); len(ids) != 4 {
+	if ids, _ := r.Resolve(ctx, testUser, tenantZero, "prod", ""); len(ids) != 4 {
 		t.Fatalf("after TTL: %v", ids)
 	}
 	// Failures are not cached.
 	cp.err = connect.NewError(connect.CodeUnavailable, errors.New("down"))
-	if _, err := r.Resolve(ctx, tenantZero, "pr-12", ""); err == nil {
+	if _, err := r.Resolve(ctx, testUser, tenantZero, "pr-12", ""); err == nil {
 		t.Fatal("no error")
 	}
 	cp.err = nil
-	if ids, err := r.Resolve(ctx, tenantZero, "pr-12", ""); err != nil || len(ids) != 1 {
+	if ids, err := r.Resolve(ctx, testUser, tenantZero, "pr-12", ""); err != nil || len(ids) != 1 {
 		t.Fatalf("after a failure: %v %v", ids, err)
 	}
 }
@@ -238,7 +238,7 @@ func TestResolverTooManyIDs(t *testing.T) {
 	for i := range maxScopeEnvIDs + 1 {
 		envs = append(envs, env("e"+strings.Repeat("x", i+1), "prod", "p"+strings.Repeat("x", i+1)))
 	}
-	_, err := newTestResolver(&fakeDeploy{envs: envs}, &clock{to}).Resolve(context.Background(), tenantZero, "prod", "")
+	_, err := newTestResolver(&fakeDeploy{envs: envs}, &clock{to}).Resolve(context.Background(), testUser, tenantZero, "prod", "")
 	var ve *gtm.ValidationError
 	if !errors.As(err, &ve) {
 		t.Fatalf("err = %v", err)
@@ -252,7 +252,7 @@ type stubEnvs struct {
 	calls []string
 }
 
-func (s *stubEnvs) Resolve(_ context.Context, orgID, name, projectID string) ([]string, error) {
+func (s *stubEnvs) Resolve(_ context.Context, _, orgID, name, projectID string) ([]string, error) {
 	s.calls = append(s.calls, orgID+"|"+name+"|"+projectID)
 	return s.ids, s.err
 }
@@ -279,7 +279,7 @@ func TestScopeWiring(t *testing.T) {
 
 			named := q
 			named.Environment, named.ProjectID = "prod", "web"
-			res, err := c.Query(context.Background(), tenantZero, named)
+			res, err := c.Query(context.Background(), testUser, tenantZero, named)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -295,7 +295,7 @@ func TestScopeWiring(t *testing.T) {
 			}
 
 			all := q
-			res, err = c.Query(context.Background(), tenantZero, all)
+			res, err = c.Query(context.Background(), testUser, tenantZero, all)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -309,7 +309,7 @@ func TestScopeWiring(t *testing.T) {
 
 			project := q
 			project.ProjectID = "web"
-			if _, err := c.Query(context.Background(), tenantZero, project); err != nil {
+			if _, err := c.Query(context.Background(), testUser, tenantZero, project); err != nil {
 				t.Fatal(err)
 			}
 			s = cp.reqs[2].Msg.GetScope()
@@ -344,7 +344,7 @@ func TestEnvironmentFailuresNeverWiden(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			cp := &fakeCP{resp: kRows(0, 0)}
-			_, err := newClient(Deps{CP: cp, Token: token(testToken), Envs: tc.envs}).Query(context.Background(), tenantZero, q)
+			_, err := newClient(Deps{CP: cp, Token: token(testToken), Envs: tc.envs}).Query(context.Background(), testUser, tenantZero, q)
 			if err == nil {
 				t.Fatal("no error")
 			}
@@ -399,13 +399,13 @@ func TestStaleEnvIDIsEvicted(t *testing.T) {
 			q.Environment, q.ProjectID = "prod", "web"
 			ctx := context.Background()
 
-			if _, err := c.Query(ctx, tenantZero, q); err != nil {
+			if _, err := c.Query(ctx, testUser, tenantZero, q); err != nil {
 				t.Fatal(err)
 			}
 			// Recreated: the control plane lists a new id and refuses the old.
 			deploy.envs = []*cpv1.DeployEnvironment{env("env-new", "prod", "web")}
 			cp.err = connect.NewError(code, errors.New("env-old is not a live environment of the org"))
-			_, err := c.Query(ctx, tenantZero, q)
+			_, err := c.Query(ctx, testUser, tenantZero, q)
 			if !IsEnvNotQueryable(err) || !errors.Is(err, gtm.ErrAnalyticsFailed) {
 				t.Fatalf("err = %v", err)
 			}
@@ -421,7 +421,7 @@ func TestStaleEnvIDIsEvicted(t *testing.T) {
 			}
 
 			cp.err = nil
-			if _, err := c.Query(ctx, tenantZero, q); err != nil {
+			if _, err := c.Query(ctx, testUser, tenantZero, q); err != nil {
 				t.Fatal(err)
 			}
 			last := cp.reqs[len(cp.reqs)-1].Msg.GetScope().GetEnvIds()
@@ -433,7 +433,7 @@ func TestStaleEnvIDIsEvicted(t *testing.T) {
 	t.Run("no Environment keeps the credential error", func(t *testing.T) {
 		cp := &fakeCP{err: connect.NewError(connect.CodePermissionDenied, errors.New("no"))}
 		c := newClient(Deps{CP: cp, Token: token(testToken), Envs: &stubEnvs{}, Log: discard()})
-		if _, err := c.Query(context.Background(), tenantZero, sqlQueries["event_counts"]); err != errCredentialRefused {
+		if _, err := c.Query(context.Background(), testUser, tenantZero, sqlQueries["event_counts"]); err != errCredentialRefused {
 			t.Fatalf("err = %v", err)
 		}
 	})
@@ -442,7 +442,7 @@ func TestStaleEnvIDIsEvicted(t *testing.T) {
 		c := newClient(Deps{CP: cp, Token: token(testToken), Envs: &stubEnvs{ids: []string{"e1"}}, Log: discard()})
 		q := sqlQueries["event_counts"]
 		q.Environment = "prod"
-		if _, err := c.Query(context.Background(), tenantZero, q); !IsEnvNotQueryable(err) {
+		if _, err := c.Query(context.Background(), testUser, tenantZero, q); !IsEnvNotQueryable(err) {
 			t.Fatalf("err = %v", err)
 		}
 	})
@@ -461,7 +461,7 @@ func TestResolverCacheIsBounded(t *testing.T) {
 	ctx := context.Background()
 	resolve := func(i int) {
 		t.Helper()
-		if _, err := r.Resolve(ctx, tenantZero, "n"+strconv.Itoa(i), ""); err != nil {
+		if _, err := r.Resolve(ctx, testUser, tenantZero, "n"+strconv.Itoa(i), ""); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -483,7 +483,7 @@ func TestResolverCacheIsBounded(t *testing.T) {
 	if got := size(); got != maxEnvCacheEntries/2+1 {
 		t.Fatalf("after dropping expired: size = %d, want %d", got, maxEnvCacheEntries/2+1)
 	}
-	if _, ok := r.cached(envKey{tenantZero, "n" + strconv.Itoa(maxEnvCacheEntries-1), ""}); !ok {
+	if _, ok := r.cached(envKey{testUser, tenantZero, "n" + strconv.Itoa(maxEnvCacheEntries-1), ""}); !ok {
 		t.Error("a live entry was dropped")
 	}
 	// Fill with live entries only: the store past the bound empties the cache.

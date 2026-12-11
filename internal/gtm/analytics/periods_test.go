@@ -300,7 +300,7 @@ func TestPeriodQueryJoinsReads(t *testing.T) {
 		n := float64(req.GetScope().GetTimeRange().GetEnd().AsTime().YearDay())
 		return periodRows(gtm.AnalyticsActiveUsers, map[string][]float64{"0": {n}}), nil
 	}}
-	res, err := newTestClient(cp, testToken, nil).Query(context.Background(), tenantZero, q)
+	res, err := newTestClient(cp, testToken, nil).Query(context.Background(), testUser, tenantZero, q)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -343,7 +343,7 @@ func TestPeriodQueryFailsWhole(t *testing.T) {
 		return periodRows(gtm.AnalyticsRetention, map[string][]float64{"0": {9, 3, 3, 6}}), nil
 	}}
 	var log bytes.Buffer
-	res, err := newTestClient(cp, testToken, &log).Query(context.Background(), tenantZero, q)
+	res, err := newTestClient(cp, testToken, &log).Query(context.Background(), testUser, tenantZero, q)
 	if !errors.Is(err, errQuotaExhausted) || len(res.Rows) != 0 {
 		t.Fatalf("res = %+v, err = %v", res, err)
 	}
@@ -354,7 +354,7 @@ func TestPeriodQueryFailsWhole(t *testing.T) {
 	cp = &answerCP{answer: func(*obsv1.QueryPanelRequest) (*obsv1.QueryPanelResponse, error) {
 		return periodRows(gtm.AnalyticsRetention, map[string][]float64{"9": {9, 3, 3, 6}}), nil
 	}}
-	if _, err := newTestClient(cp, testToken, &log).Query(context.Background(), tenantZero, q); !errors.Is(err, errBadResponse) {
+	if _, err := newTestClient(cp, testToken, &log).Query(context.Background(), testUser, tenantZero, q); !errors.Is(err, errBadResponse) {
 		t.Fatalf("err = %v", err)
 	}
 }
@@ -364,11 +364,11 @@ func TestPeriodHiddenCountsAddUp(t *testing.T) {
 	cp := &answerCP{answer: func(*obsv1.QueryPanelRequest) (*obsv1.QueryPanelResponse, error) {
 		return periodRows(gtm.AnalyticsRetention, map[string][]float64{"0": {4, -1, 0, -1}, "1": {-1, 0, 0, -1}}), nil
 	}}
-	res, err := newTestClient(cp, testToken, nil).Query(context.Background(), tenantZero, q)
+	res, err := newTestClient(cp, testToken, nil).Query(context.Background(), testUser, tenantZero, q)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if res.HiddenGroups != 8 || len(res.Rows) != 8 {
+	if res.HiddenGroups != 32 || len(res.Rows) != 8 {
 		t.Fatalf("hidden = %d, rows = %d", res.HiddenGroups, len(res.Rows))
 	}
 	for _, r := range res.Rows {
@@ -376,6 +376,53 @@ func TestPeriodHiddenCountsAddUp(t *testing.T) {
 			t.Errorf("a small count reached a row: %+v", r)
 		}
 	}
+}
+
+func TestRetentionComplementarySuppression(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		counts []float64
+	}{
+		{"small new", []float64{10, 9, 3, -1}},
+		{"small retained", []float64{10, -1, 9, 9}},
+		{"small churned", []float64{10, 9, -1, 3}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			// Five weeks requires two reads. Put the small cohort next to
+			// their boundary, with otherwise visible counts on both sides.
+			q := periodQuery(gtm.AnalyticsRetention, gtm.PeriodWeek, 5)
+			calls := 0
+			cp := &answerCP{answer: func(*obsv1.QueryPanelRequest) (*obsv1.QueryPanelResponse, error) {
+				calls++
+				if calls == 1 {
+					return periodRows(q.Template, map[string][]float64{
+						"0": {12, 9, 3, 3}, "1": {12, 9, 3, 3},
+						"2": {12, 9, 3, 3}, "3": tc.counts,
+					}), nil
+				}
+				return periodRows(q.Template, map[string][]float64{"0": {12, 9, 3, 3}}), nil
+			}}
+			res, err := newTestClient(cp, testToken, nil).Query(context.Background(), testUser, tenantZero, q)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if calls != 2 || len(res.Rows) != 5 || res.HiddenGroups != 20 {
+				t.Fatalf("calls=%d, result=%+v", calls, res)
+			}
+			for _, r := range res.Rows {
+				if r.Hidden != gtm.HiddenCount|gtm.HiddenRetained|gtm.HiddenChurned|gtm.HiddenNew ||
+					r.Count != 0 || r.Retained != 0 || r.Churned != 0 || r.New != 0 {
+					t.Fatalf("reconstructing count escaped: %+v", r)
+				}
+			}
+		})
+	}
+	t.Run("visible series stays visible", func(t *testing.T) {
+		rows := []gtm.AnalyticsRow{{Count: 12, Retained: 9, Churned: 3, New: 3}}
+		if added := suppressRetention(rows); added != 0 || rows[0].Count != 12 || rows[0].Hidden != 0 {
+			t.Fatalf("added=%d rows=%+v", added, rows)
+		}
+	})
 }
 
 func TestPeriodWindowCaps(t *testing.T) {
@@ -399,7 +446,7 @@ func TestPeriodWindowCaps(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			cp := &fakeCP{}
-			_, err := newTestClient(cp, testToken, nil).Query(context.Background(), tenantZero, tc.q)
+			_, err := newTestClient(cp, testToken, nil).Query(context.Background(), testUser, tenantZero, tc.q)
 			var ve *gtm.ValidationError
 			if !errors.As(err, &ve) || ve.Field != tc.field {
 				t.Fatalf("err = %v, want a %s ValidationError", err, tc.field)

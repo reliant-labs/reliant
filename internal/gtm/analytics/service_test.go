@@ -44,7 +44,7 @@ func TestFixedErrorsSurviveTheService(t *testing.T) {
 		gtm.ErrAnalyticsFailed, gtm.ErrAnalyticsUnavailable,
 	} {
 		t.Run(want.Error(), func(t *testing.T) {
-			stub := &gtm.MockAnalytics{QueryFunc: func(context.Context, string, gtm.AnalyticsQuery) (gtm.AnalyticsResult, error) {
+			stub := &gtm.MockAnalytics{QueryFunc: func(context.Context, string, string, gtm.AnalyticsQuery) (gtm.AnalyticsResult, error) {
 				return gtm.AnalyticsResult{}, want
 			}}
 			_, err := service(stub).ReadProductAnalytics(context.Background(), agent, q)
@@ -54,7 +54,7 @@ func TestFixedErrorsSurviveTheService(t *testing.T) {
 		})
 	}
 	// A cause that is none of them is flattened, its text dropped.
-	stub := &gtm.MockAnalytics{QueryFunc: func(context.Context, string, gtm.AnalyticsQuery) (gtm.AnalyticsResult, error) {
+	stub := &gtm.MockAnalytics{QueryFunc: func(context.Context, string, string, gtm.AnalyticsQuery) (gtm.AnalyticsResult, error) {
 		return gtm.AnalyticsResult{}, errors.New("clickhouse at ch-0.internal said no")
 	}}
 	if _, err := service(stub).ReadProductAnalytics(context.Background(), agent, q); err != gtm.ErrAnalyticsFailed {
@@ -94,7 +94,7 @@ func TestRealClientErrorsSurviveTheService(t *testing.T) {
 	})
 	t.Run("no token", func(t *testing.T) {
 		_, err := service(newTestClient(&fakeCP{}, "", nil)).ReadProductAnalytics(context.Background(), agent, sqlQueries["event_counts"])
-		if err != gtm.ErrAnalyticsUnavailable {
+		if err != errNoCredential || !errors.Is(err, gtm.ErrAnalyticsUnavailable) {
 			t.Fatalf("err = %v", err)
 		}
 	})

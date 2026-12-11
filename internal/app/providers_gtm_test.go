@@ -103,10 +103,10 @@ func TestGtmDomainsAreGated(t *testing.T) {
 // unavailable); without run records, so is email.
 func TestWorkerGtmDomain_OptionalPartsAreOff(t *testing.T) {
 	discard := slog.New(slog.NewTextHandler(io.Discard, nil))
-	assert.Nil(t, gtmAnalytics(nil, gtmConfig(gtmTestOrg), discard))
-	assert.Nil(t, gtmAnalytics(&configv1.ControlPlaneConfig{Url: "http://cp.example.com"}, gtmConfig(gtmTestOrg), discard),
+	assert.Nil(t, gtmAnalytics(nil, gtmConfig(gtmTestOrg), nil, discard))
+	assert.Nil(t, gtmAnalytics(&configv1.ControlPlaneConfig{Url: "http://cp.example.com"}, gtmConfig(gtmTestOrg), nil, discard),
 		"a plain-http control plane off loopback is refused: the token would travel in the clear")
-	assert.NotNil(t, gtmAnalytics(&configv1.ControlPlaneConfig{Url: "https://cp.example.com"}, gtmConfig(gtmTestOrg), discard))
+	assert.NotNil(t, gtmAnalytics(&configv1.ControlPlaneConfig{Url: "https://cp.example.com"}, gtmConfig(gtmTestOrg), nil, discard))
 	assert.Nil(t, gtmEmail(nil, nil, discard))
 	assert.Nil(t, gtmEmail(&WorkerIntegrationCredentials{}, nil, discard))
 }
