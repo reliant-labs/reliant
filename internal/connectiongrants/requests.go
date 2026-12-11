@@ -40,8 +40,29 @@ func (s *Service) File(ctx context.Context, connectionID string, principal core.
 	if chat == nil {
 		return nil, svcerr.FailedPrecondition("an access request needs the run's chat to name who asked")
 	}
+	// A deduplicated request keeps its original requester. Record the run
+	// owner's consent separately, verified against the workflow's own row.
+	consentBy := ""
+	switch principal.Source {
+	case core.WorkflowSourceAccount:
+		d, err := s.deps.Drafts.LoadWorkflowDraft(ctx, principal.WorkflowID)
+		if err != nil {
+			return nil, err
+		}
+		if authz.CanAccessPersonal(ctx, chat.UserID, d.UserID) {
+			consentBy = chat.UserID
+		}
+	case core.WorkflowSourceProject:
+		p, err := s.deps.Projects.GetProject(ctx, principal.ProjectID)
+		if err != nil {
+			return nil, err
+		}
+		if authz.CanAccessPersonal(ctx, chat.UserID, p.UserID) {
+			consentBy = chat.UserID
+		}
+	}
 	req, _, err := s.deps.Requests.UpsertGrantRequest(ctx, &core.ConnectionGrantRequest{
-		ConnectionID: conn.ID, Workflow: principal, RequestedBy: chat.UserID, RunID: runID, Context: contextOfChat(chat),
+		ConnectionID: conn.ID, Workflow: principal, RequestedBy: chat.UserID, RunID: runID, Context: contextOfChat(chat), OwnerConsentBy: consentBy,
 	})
 	if err != nil {
 		return nil, err
@@ -126,8 +147,12 @@ func (s *Service) RequestAccess(ctx context.Context, a Access, connectionID stri
 		return nil, noDigest(cl.Reason)
 	}
 	p.Digest = cl.Digest
+	consentBy := ""
+	if cl.OwnerID == a.Caller {
+		consentBy = a.Caller
+	}
 	req, _, err := s.deps.Requests.UpsertGrantRequest(ctx, &core.ConnectionGrantRequest{
-		ConnectionID: conn.ID, Workflow: p, RequestedBy: a.Caller, RunID: runID, Context: rc,
+		ConnectionID: conn.ID, Workflow: p, RequestedBy: a.Caller, RunID: runID, Context: rc, OwnerConsentBy: consentBy,
 	})
 	if err != nil {
 		return nil, err
@@ -362,7 +387,7 @@ func (s *Service) Decide(ctx context.Context, a Access, d Decision) (*core.Conne
 		return nil, nil, svcerr.WithReason(svcerr.FailedPrecondition(
 			"the workflow changed since this request; the next run will file a new one"), ReasonRequestStale)
 	}
-	if err := s.gateChildren(ctx, a.Caller, conn, cl, req.RequestedBy); err != nil {
+	if err := s.gateChildren(ctx, a.Caller, conn, cl, requestConsentBy(req)); err != nil {
 		return nil, nil, err
 	}
 

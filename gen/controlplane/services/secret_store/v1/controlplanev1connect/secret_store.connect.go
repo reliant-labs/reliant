@@ -78,6 +78,9 @@ const (
 	// SecretStoreServiceListSecretsProcedure is the fully-qualified name of the SecretStoreService's
 	// ListSecrets RPC.
 	SecretStoreServiceListSecretsProcedure = "/controlplane.v1.SecretStoreService/ListSecrets"
+	// SecretStoreServiceListUsableSecretsProcedure is the fully-qualified name of the
+	// SecretStoreService's ListUsableSecrets RPC.
+	SecretStoreServiceListUsableSecretsProcedure = "/controlplane.v1.SecretStoreService/ListUsableSecrets"
 	// SecretStoreServiceGetSecretVersionsProcedure is the fully-qualified name of the
 	// SecretStoreService's GetSecretVersions RPC.
 	SecretStoreServiceGetSecretVersionsProcedure = "/controlplane.v1.SecretStoreService/GetSecretVersions"
@@ -203,6 +206,13 @@ type SecretStoreServiceClient interface {
 	// environment: name, presence, current version, timestamps, and the
 	// deleted/destroyed state of the current version. Never a value.
 	ListSecrets(context.Context, *connect.Request[v1.ListSecretsRequest]) (*connect.Response[v1.ListSecretsResponse], error)
+	// ListUsableSecrets lists the secret NAMES (never values) the caller may use,
+	// across every org the caller belongs to, labelled with org, project and
+	// environment names. Metadata only; see the service comment.
+	//
+	// forge:custom — a read across the caller's orgs and the store's
+	// directories, not the CRUD of a table.
+	ListUsableSecrets(context.Context, *connect.Request[v1.ListUsableSecretsRequest]) (*connect.Response[v1.ListUsableSecretsResponse], error)
 	// GetSecretVersions returns one secret's full version history —
 	// per-version created_time / deletion_time / destroyed. Never a value.
 	GetSecretVersions(context.Context, *connect.Request[v1.GetSecretVersionsRequest]) (*connect.Response[v1.GetSecretVersionsResponse], error)
@@ -327,6 +337,13 @@ func NewSecretStoreServiceClient(httpClient connect.HTTPClient, baseURL string, 
 			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
 			connect.WithClientOptions(opts...),
 		),
+		listUsableSecrets: connect.NewClient[v1.ListUsableSecretsRequest, v1.ListUsableSecretsResponse](
+			httpClient,
+			baseURL+SecretStoreServiceListUsableSecretsProcedure,
+			connect.WithSchema(secretStoreServiceMethods.ByName("ListUsableSecrets")),
+			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+			connect.WithClientOptions(opts...),
+		),
 		getSecretVersions: connect.NewClient[v1.GetSecretVersionsRequest, v1.GetSecretVersionsResponse](
 			httpClient,
 			baseURL+SecretStoreServiceGetSecretVersionsProcedure,
@@ -388,6 +405,7 @@ type secretStoreServiceClient struct {
 	revokeMintedCredential  *connect.Client[v1.RevokeMintedCredentialRequest, v1.RevokeMintedCredentialResponse]
 	rotateMintedCredential  *connect.Client[v1.RotateMintedCredentialRequest, v1.RotateMintedCredentialResponse]
 	listSecrets             *connect.Client[v1.ListSecretsRequest, v1.ListSecretsResponse]
+	listUsableSecrets       *connect.Client[v1.ListUsableSecretsRequest, v1.ListUsableSecretsResponse]
 	getSecretVersions       *connect.Client[v1.GetSecretVersionsRequest, v1.GetSecretVersionsResponse]
 	setSecret               *connect.Client[v1.SetSecretRequest, v1.SetSecretResponse]
 	deleteSecret            *connect.Client[v1.DeleteSecretRequest, v1.DeleteSecretResponse]
@@ -460,6 +478,11 @@ func (c *secretStoreServiceClient) RotateMintedCredential(ctx context.Context, r
 // ListSecrets calls controlplane.v1.SecretStoreService.ListSecrets.
 func (c *secretStoreServiceClient) ListSecrets(ctx context.Context, req *connect.Request[v1.ListSecretsRequest]) (*connect.Response[v1.ListSecretsResponse], error) {
 	return c.listSecrets.CallUnary(ctx, req)
+}
+
+// ListUsableSecrets calls controlplane.v1.SecretStoreService.ListUsableSecrets.
+func (c *secretStoreServiceClient) ListUsableSecrets(ctx context.Context, req *connect.Request[v1.ListUsableSecretsRequest]) (*connect.Response[v1.ListUsableSecretsResponse], error) {
+	return c.listUsableSecrets.CallUnary(ctx, req)
 }
 
 // GetSecretVersions calls controlplane.v1.SecretStoreService.GetSecretVersions.
@@ -599,6 +622,13 @@ type SecretStoreServiceHandler interface {
 	// environment: name, presence, current version, timestamps, and the
 	// deleted/destroyed state of the current version. Never a value.
 	ListSecrets(context.Context, *connect.Request[v1.ListSecretsRequest]) (*connect.Response[v1.ListSecretsResponse], error)
+	// ListUsableSecrets lists the secret NAMES (never values) the caller may use,
+	// across every org the caller belongs to, labelled with org, project and
+	// environment names. Metadata only; see the service comment.
+	//
+	// forge:custom — a read across the caller's orgs and the store's
+	// directories, not the CRUD of a table.
+	ListUsableSecrets(context.Context, *connect.Request[v1.ListUsableSecretsRequest]) (*connect.Response[v1.ListUsableSecretsResponse], error)
 	// GetSecretVersions returns one secret's full version history —
 	// per-version created_time / deletion_time / destroyed. Never a value.
 	GetSecretVersions(context.Context, *connect.Request[v1.GetSecretVersionsRequest]) (*connect.Response[v1.GetSecretVersionsResponse], error)
@@ -719,6 +749,13 @@ func NewSecretStoreServiceHandler(svc SecretStoreServiceHandler, opts ...connect
 		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
 		connect.WithHandlerOptions(opts...),
 	)
+	secretStoreServiceListUsableSecretsHandler := connect.NewUnaryHandler(
+		SecretStoreServiceListUsableSecretsProcedure,
+		svc.ListUsableSecrets,
+		connect.WithSchema(secretStoreServiceMethods.ByName("ListUsableSecrets")),
+		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+		connect.WithHandlerOptions(opts...),
+	)
 	secretStoreServiceGetSecretVersionsHandler := connect.NewUnaryHandler(
 		SecretStoreServiceGetSecretVersionsProcedure,
 		svc.GetSecretVersions,
@@ -790,6 +827,8 @@ func NewSecretStoreServiceHandler(svc SecretStoreServiceHandler, opts ...connect
 			secretStoreServiceRotateMintedCredentialHandler.ServeHTTP(w, r)
 		case SecretStoreServiceListSecretsProcedure:
 			secretStoreServiceListSecretsHandler.ServeHTTP(w, r)
+		case SecretStoreServiceListUsableSecretsProcedure:
+			secretStoreServiceListUsableSecretsHandler.ServeHTTP(w, r)
 		case SecretStoreServiceGetSecretVersionsProcedure:
 			secretStoreServiceGetSecretVersionsHandler.ServeHTTP(w, r)
 		case SecretStoreServiceSetSecretProcedure:
@@ -863,6 +902,10 @@ func (UnimplementedSecretStoreServiceHandler) RotateMintedCredential(context.Con
 
 func (UnimplementedSecretStoreServiceHandler) ListSecrets(context.Context, *connect.Request[v1.ListSecretsRequest]) (*connect.Response[v1.ListSecretsResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("controlplane.v1.SecretStoreService.ListSecrets is not implemented"))
+}
+
+func (UnimplementedSecretStoreServiceHandler) ListUsableSecrets(context.Context, *connect.Request[v1.ListUsableSecretsRequest]) (*connect.Response[v1.ListUsableSecretsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("controlplane.v1.SecretStoreService.ListUsableSecrets is not implemented"))
 }
 
 func (UnimplementedSecretStoreServiceHandler) GetSecretVersions(context.Context, *connect.Request[v1.GetSecretVersionsRequest]) (*connect.Response[v1.GetSecretVersionsResponse], error) {

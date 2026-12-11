@@ -321,6 +321,107 @@ func (SecretAuthorKind) EnumDescriptor() ([]byte, []int) {
 	return file_services_secret_store_v1_secret_store_proto_rawDescGZIP(), []int{4}
 }
 
+type SecretStoreKind int32
+
+const (
+	SecretStoreKind_SECRET_STORE_KIND_UNSPECIFIED SecretStoreKind = 0
+	SecretStoreKind_SECRET_STORE_KIND_HOSTED      SecretStoreKind = 1 // tenants/<org-uuid>/<env-uuid>/
+	SecretStoreKind_SECRET_STORE_KIND_SELF_RUN    SecretStoreKind = 2 // tenants/<project>/<env name>/ (forge.OpenBaoStore)
+)
+
+// Enum value maps for SecretStoreKind.
+var (
+	SecretStoreKind_name = map[int32]string{
+		0: "SECRET_STORE_KIND_UNSPECIFIED",
+		1: "SECRET_STORE_KIND_HOSTED",
+		2: "SECRET_STORE_KIND_SELF_RUN",
+	}
+	SecretStoreKind_value = map[string]int32{
+		"SECRET_STORE_KIND_UNSPECIFIED": 0,
+		"SECRET_STORE_KIND_HOSTED":      1,
+		"SECRET_STORE_KIND_SELF_RUN":    2,
+	}
+)
+
+func (x SecretStoreKind) Enum() *SecretStoreKind {
+	p := new(SecretStoreKind)
+	*p = x
+	return p
+}
+
+func (x SecretStoreKind) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (SecretStoreKind) Descriptor() protoreflect.EnumDescriptor {
+	return file_services_secret_store_v1_secret_store_proto_enumTypes[5].Descriptor()
+}
+
+func (SecretStoreKind) Type() protoreflect.EnumType {
+	return &file_services_secret_store_v1_secret_store_proto_enumTypes[5]
+}
+
+func (x SecretStoreKind) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use SecretStoreKind.Descriptor instead.
+func (SecretStoreKind) EnumDescriptor() ([]byte, []int) {
+	return file_services_secret_store_v1_secret_store_proto_rawDescGZIP(), []int{5}
+}
+
+type ExecUse int32
+
+const (
+	ExecUse_EXEC_USE_UNSPECIFIED      ExecUse = 0 // server does not evaluate exec yet (Phase 1)
+	ExecUse_EXEC_USE_ALLOWED          ExecUse = 1
+	ExecUse_EXEC_USE_NEEDS_GRANT      ExecUse = 2
+	ExecUse_EXEC_USE_UNSUPPORTED_KIND ExecUse = 3
+)
+
+// Enum value maps for ExecUse.
+var (
+	ExecUse_name = map[int32]string{
+		0: "EXEC_USE_UNSPECIFIED",
+		1: "EXEC_USE_ALLOWED",
+		2: "EXEC_USE_NEEDS_GRANT",
+		3: "EXEC_USE_UNSUPPORTED_KIND",
+	}
+	ExecUse_value = map[string]int32{
+		"EXEC_USE_UNSPECIFIED":      0,
+		"EXEC_USE_ALLOWED":          1,
+		"EXEC_USE_NEEDS_GRANT":      2,
+		"EXEC_USE_UNSUPPORTED_KIND": 3,
+	}
+)
+
+func (x ExecUse) Enum() *ExecUse {
+	p := new(ExecUse)
+	*p = x
+	return p
+}
+
+func (x ExecUse) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (ExecUse) Descriptor() protoreflect.EnumDescriptor {
+	return file_services_secret_store_v1_secret_store_proto_enumTypes[6].Descriptor()
+}
+
+func (ExecUse) Type() protoreflect.EnumType {
+	return &file_services_secret_store_v1_secret_store_proto_enumTypes[6]
+}
+
+func (x ExecUse) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use ExecUse.Descriptor instead.
+func (ExecUse) EnumDescriptor() ([]byte, []int) {
+	return file_services_secret_store_v1_secret_store_proto_rawDescGZIP(), []int{6}
+}
+
 // StepUpPurpose is what a step-up confirms.
 type StepUpPurpose int32
 
@@ -360,11 +461,11 @@ func (x StepUpPurpose) String() string {
 }
 
 func (StepUpPurpose) Descriptor() protoreflect.EnumDescriptor {
-	return file_services_secret_store_v1_secret_store_proto_enumTypes[5].Descriptor()
+	return file_services_secret_store_v1_secret_store_proto_enumTypes[7].Descriptor()
 }
 
 func (StepUpPurpose) Type() protoreflect.EnumType {
-	return &file_services_secret_store_v1_secret_store_proto_enumTypes[5]
+	return &file_services_secret_store_v1_secret_store_proto_enumTypes[7]
 }
 
 func (x StepUpPurpose) Number() protoreflect.EnumNumber {
@@ -373,7 +474,7 @@ func (x StepUpPurpose) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use StepUpPurpose.Descriptor instead.
 func (StepUpPurpose) EnumDescriptor() ([]byte, []int) {
-	return file_services_secret_store_v1_secret_store_proto_rawDescGZIP(), []int{5}
+	return file_services_secret_store_v1_secret_store_proto_rawDescGZIP(), []int{7}
 }
 
 // Reference-only authorization. Header is fixed to X-API-Key; no caller header map.
@@ -1295,8 +1396,6 @@ type RequestCredentialRequest struct {
 	// INVALID_ARGUMENT (use the environment id). The response's
 	// request.environment_id is the environment it resolved to.
 	EnvironmentRef string `protobuf:"bytes,7,opt,name=environment_ref,json=environmentRef,proto3" json:"environment_ref,omitempty"`
-	// Field 7 belongs to environment_ref (control-plane #4894): never reuse it
-	// for anything else.
 	// scopes are the access-token scopes a MINT asks for, 1 to 64; a GRANT
 	// names none.
 	Scopes []string `protobuf:"bytes,8,rep,name=scopes,proto3" json:"scopes,omitempty"`
@@ -2711,6 +2810,385 @@ func (x *ListSecretsResponse) GetStepUpValidUntil() *timestamppb.Timestamp {
 	return nil
 }
 
+type ListUsableSecretsRequest struct {
+	state           protoimpl.MessageState `protogen:"open.v1"`
+	OrgId           *string                `protobuf:"bytes,1,opt,name=org_id,json=orgId,proto3,oneof" json:"org_id,omitempty"`                          // default: every org the caller belongs to
+	Project         *string                `protobuf:"bytes,2,opt,name=project,proto3,oneof" json:"project,omitempty"`                                   // forge project name (forge.yaml name)
+	Environment     *string                `protobuf:"bytes,3,opt,name=environment,proto3,oneof" json:"environment,omitempty"`                           // env name, "<project>/<env>", or an env id
+	IncludeMetadata bool                   `protobuf:"varint,4,opt,name=include_metadata,json=includeMetadata,proto3" json:"include_metadata,omitempty"` // versions and timestamps; one Bao metadata read per name
+	NameContains    *string                `protobuf:"bytes,5,opt,name=name_contains,json=nameContains,proto3,oneof" json:"name_contains,omitempty"`     // case-insensitive substring of the secret name
+	PageToken       string                 `protobuf:"bytes,6,opt,name=page_token,json=pageToken,proto3" json:"page_token,omitempty"`                    // opaque; environments are paged
+	PageSize        int32                  `protobuf:"varint,7,opt,name=page_size,json=pageSize,proto3" json:"page_size,omitempty"`                      // environments per page; default and max 200
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
+}
+
+func (x *ListUsableSecretsRequest) Reset() {
+	*x = ListUsableSecretsRequest{}
+	mi := &file_services_secret_store_v1_secret_store_proto_msgTypes[33]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListUsableSecretsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListUsableSecretsRequest) ProtoMessage() {}
+
+func (x *ListUsableSecretsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_services_secret_store_v1_secret_store_proto_msgTypes[33]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListUsableSecretsRequest.ProtoReflect.Descriptor instead.
+func (*ListUsableSecretsRequest) Descriptor() ([]byte, []int) {
+	return file_services_secret_store_v1_secret_store_proto_rawDescGZIP(), []int{33}
+}
+
+func (x *ListUsableSecretsRequest) GetOrgId() string {
+	if x != nil && x.OrgId != nil {
+		return *x.OrgId
+	}
+	return ""
+}
+
+func (x *ListUsableSecretsRequest) GetProject() string {
+	if x != nil && x.Project != nil {
+		return *x.Project
+	}
+	return ""
+}
+
+func (x *ListUsableSecretsRequest) GetEnvironment() string {
+	if x != nil && x.Environment != nil {
+		return *x.Environment
+	}
+	return ""
+}
+
+func (x *ListUsableSecretsRequest) GetIncludeMetadata() bool {
+	if x != nil {
+		return x.IncludeMetadata
+	}
+	return false
+}
+
+func (x *ListUsableSecretsRequest) GetNameContains() string {
+	if x != nil && x.NameContains != nil {
+		return *x.NameContains
+	}
+	return ""
+}
+
+func (x *ListUsableSecretsRequest) GetPageToken() string {
+	if x != nil {
+		return x.PageToken
+	}
+	return ""
+}
+
+func (x *ListUsableSecretsRequest) GetPageSize() int32 {
+	if x != nil {
+		return x.PageSize
+	}
+	return 0
+}
+
+type ListUsableSecretsResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Secrets       []*UsableSecret        `protobuf:"bytes,1,rep,name=secrets,proto3" json:"secrets,omitempty"`
+	NextPageToken string                 `protobuf:"bytes,2,opt,name=next_page_token,json=nextPageToken,proto3" json:"next_page_token,omitempty"`
+	// environments whose listing failed; the rest are still returned.
+	Errors        []*UsableSecretEnvironmentError `protobuf:"bytes,3,rep,name=errors,proto3" json:"errors,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListUsableSecretsResponse) Reset() {
+	*x = ListUsableSecretsResponse{}
+	mi := &file_services_secret_store_v1_secret_store_proto_msgTypes[34]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListUsableSecretsResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListUsableSecretsResponse) ProtoMessage() {}
+
+func (x *ListUsableSecretsResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_services_secret_store_v1_secret_store_proto_msgTypes[34]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListUsableSecretsResponse.ProtoReflect.Descriptor instead.
+func (*ListUsableSecretsResponse) Descriptor() ([]byte, []int) {
+	return file_services_secret_store_v1_secret_store_proto_rawDescGZIP(), []int{34}
+}
+
+func (x *ListUsableSecretsResponse) GetSecrets() []*UsableSecret {
+	if x != nil {
+		return x.Secrets
+	}
+	return nil
+}
+
+func (x *ListUsableSecretsResponse) GetNextPageToken() string {
+	if x != nil {
+		return x.NextPageToken
+	}
+	return ""
+}
+
+func (x *ListUsableSecretsResponse) GetErrors() []*UsableSecretEnvironmentError {
+	if x != nil {
+		return x.Errors
+	}
+	return nil
+}
+
+type UsableSecretEnvironmentError struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	OrgId         string                 `protobuf:"bytes,1,opt,name=org_id,json=orgId,proto3" json:"org_id,omitempty"`
+	Project       string                 `protobuf:"bytes,2,opt,name=project,proto3" json:"project,omitempty"`
+	Environment   string                 `protobuf:"bytes,3,opt,name=environment,proto3" json:"environment,omitempty"`
+	EnvironmentId string                 `protobuf:"bytes,4,opt,name=environment_id,json=environmentId,proto3" json:"environment_id,omitempty"`
+	Message       string                 `protobuf:"bytes,5,opt,name=message,proto3" json:"message,omitempty"` // never contains a value
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *UsableSecretEnvironmentError) Reset() {
+	*x = UsableSecretEnvironmentError{}
+	mi := &file_services_secret_store_v1_secret_store_proto_msgTypes[35]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *UsableSecretEnvironmentError) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*UsableSecretEnvironmentError) ProtoMessage() {}
+
+func (x *UsableSecretEnvironmentError) ProtoReflect() protoreflect.Message {
+	mi := &file_services_secret_store_v1_secret_store_proto_msgTypes[35]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use UsableSecretEnvironmentError.ProtoReflect.Descriptor instead.
+func (*UsableSecretEnvironmentError) Descriptor() ([]byte, []int) {
+	return file_services_secret_store_v1_secret_store_proto_rawDescGZIP(), []int{35}
+}
+
+func (x *UsableSecretEnvironmentError) GetOrgId() string {
+	if x != nil {
+		return x.OrgId
+	}
+	return ""
+}
+
+func (x *UsableSecretEnvironmentError) GetProject() string {
+	if x != nil {
+		return x.Project
+	}
+	return ""
+}
+
+func (x *UsableSecretEnvironmentError) GetEnvironment() string {
+	if x != nil {
+		return x.Environment
+	}
+	return ""
+}
+
+func (x *UsableSecretEnvironmentError) GetEnvironmentId() string {
+	if x != nil {
+		return x.EnvironmentId
+	}
+	return ""
+}
+
+func (x *UsableSecretEnvironmentError) GetMessage() string {
+	if x != nil {
+		return x.Message
+	}
+	return ""
+}
+
+type UsableSecret struct {
+	state           protoimpl.MessageState `protogen:"open.v1"`
+	OrgId           string                 `protobuf:"bytes,1,opt,name=org_id,json=orgId,proto3" json:"org_id,omitempty"`
+	OrgName         string                 `protobuf:"bytes,2,opt,name=org_name,json=orgName,proto3" json:"org_name,omitempty"`
+	Project         string                 `protobuf:"bytes,3,opt,name=project,proto3" json:"project,omitempty"`                                        // forge project name; for orphaned: empty
+	Environment     string                 `protobuf:"bytes,4,opt,name=environment,proto3" json:"environment,omitempty"`                                // env name; for orphaned: empty
+	EnvironmentId   string                 `protobuf:"bytes,5,opt,name=environment_id,json=environmentId,proto3" json:"environment_id,omitempty"`       // deploy_environments id (hosted) or the env-name segment (self-run)
+	EnvironmentKind string                 `protobuf:"bytes,6,opt,name=environment_kind,json=environmentKind,proto3" json:"environment_kind,omitempty"` // deploy_environments kind, when known
+	Protected       bool                   `protobuf:"varint,7,opt,name=protected,proto3" json:"protected,omitempty"`
+	Name            string                 `protobuf:"bytes,8,opt,name=name,proto3" json:"name,omitempty"`
+	IsSet           bool                   `protobuf:"varint,9,opt,name=is_set,json=isSet,proto3" json:"is_set,omitempty"`                             // current version live (not deleted/destroyed); only with include_metadata
+	CurrentVersion  uint32                 `protobuf:"varint,10,opt,name=current_version,json=currentVersion,proto3" json:"current_version,omitempty"` // only with include_metadata (uint32 to match SecretSummary)
+	UpdatedAt       *timestamppb.Timestamp `protobuf:"bytes,11,opt,name=updated_at,json=updatedAt,proto3" json:"updated_at,omitempty"`                 // only with include_metadata
+	Exec            ExecUse                `protobuf:"varint,12,opt,name=exec,proto3,enum=controlplane.v1.ExecUse" json:"exec,omitempty"`
+	StoreKind       SecretStoreKind        `protobuf:"varint,13,opt,name=store_kind,json=storeKind,proto3,enum=controlplane.v1.SecretStoreKind" json:"store_kind,omitempty"`
+	// orphaned: the store path names an environment with no deploy_environments
+	// row (a deleted environment). Labelled honestly; not usable for exec.
+	Orphaned      bool `protobuf:"varint,14,opt,name=orphaned,proto3" json:"orphaned,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *UsableSecret) Reset() {
+	*x = UsableSecret{}
+	mi := &file_services_secret_store_v1_secret_store_proto_msgTypes[36]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *UsableSecret) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*UsableSecret) ProtoMessage() {}
+
+func (x *UsableSecret) ProtoReflect() protoreflect.Message {
+	mi := &file_services_secret_store_v1_secret_store_proto_msgTypes[36]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use UsableSecret.ProtoReflect.Descriptor instead.
+func (*UsableSecret) Descriptor() ([]byte, []int) {
+	return file_services_secret_store_v1_secret_store_proto_rawDescGZIP(), []int{36}
+}
+
+func (x *UsableSecret) GetOrgId() string {
+	if x != nil {
+		return x.OrgId
+	}
+	return ""
+}
+
+func (x *UsableSecret) GetOrgName() string {
+	if x != nil {
+		return x.OrgName
+	}
+	return ""
+}
+
+func (x *UsableSecret) GetProject() string {
+	if x != nil {
+		return x.Project
+	}
+	return ""
+}
+
+func (x *UsableSecret) GetEnvironment() string {
+	if x != nil {
+		return x.Environment
+	}
+	return ""
+}
+
+func (x *UsableSecret) GetEnvironmentId() string {
+	if x != nil {
+		return x.EnvironmentId
+	}
+	return ""
+}
+
+func (x *UsableSecret) GetEnvironmentKind() string {
+	if x != nil {
+		return x.EnvironmentKind
+	}
+	return ""
+}
+
+func (x *UsableSecret) GetProtected() bool {
+	if x != nil {
+		return x.Protected
+	}
+	return false
+}
+
+func (x *UsableSecret) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *UsableSecret) GetIsSet() bool {
+	if x != nil {
+		return x.IsSet
+	}
+	return false
+}
+
+func (x *UsableSecret) GetCurrentVersion() uint32 {
+	if x != nil {
+		return x.CurrentVersion
+	}
+	return 0
+}
+
+func (x *UsableSecret) GetUpdatedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.UpdatedAt
+	}
+	return nil
+}
+
+func (x *UsableSecret) GetExec() ExecUse {
+	if x != nil {
+		return x.Exec
+	}
+	return ExecUse_EXEC_USE_UNSPECIFIED
+}
+
+func (x *UsableSecret) GetStoreKind() SecretStoreKind {
+	if x != nil {
+		return x.StoreKind
+	}
+	return SecretStoreKind_SECRET_STORE_KIND_UNSPECIFIED
+}
+
+func (x *UsableSecret) GetOrphaned() bool {
+	if x != nil {
+		return x.Orphaned
+	}
+	return false
+}
+
 type GetSecretVersionsRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	EnvironmentId string                 `protobuf:"bytes,1,opt,name=environment_id,json=environmentId,proto3" json:"environment_id,omitempty"`
@@ -2721,7 +3199,7 @@ type GetSecretVersionsRequest struct {
 
 func (x *GetSecretVersionsRequest) Reset() {
 	*x = GetSecretVersionsRequest{}
-	mi := &file_services_secret_store_v1_secret_store_proto_msgTypes[33]
+	mi := &file_services_secret_store_v1_secret_store_proto_msgTypes[37]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2733,7 +3211,7 @@ func (x *GetSecretVersionsRequest) String() string {
 func (*GetSecretVersionsRequest) ProtoMessage() {}
 
 func (x *GetSecretVersionsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_services_secret_store_v1_secret_store_proto_msgTypes[33]
+	mi := &file_services_secret_store_v1_secret_store_proto_msgTypes[37]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2746,7 +3224,7 @@ func (x *GetSecretVersionsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetSecretVersionsRequest.ProtoReflect.Descriptor instead.
 func (*GetSecretVersionsRequest) Descriptor() ([]byte, []int) {
-	return file_services_secret_store_v1_secret_store_proto_rawDescGZIP(), []int{33}
+	return file_services_secret_store_v1_secret_store_proto_rawDescGZIP(), []int{37}
 }
 
 func (x *GetSecretVersionsRequest) GetEnvironmentId() string {
@@ -2774,7 +3252,7 @@ type GetSecretVersionsResponse struct {
 
 func (x *GetSecretVersionsResponse) Reset() {
 	*x = GetSecretVersionsResponse{}
-	mi := &file_services_secret_store_v1_secret_store_proto_msgTypes[34]
+	mi := &file_services_secret_store_v1_secret_store_proto_msgTypes[38]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2786,7 +3264,7 @@ func (x *GetSecretVersionsResponse) String() string {
 func (*GetSecretVersionsResponse) ProtoMessage() {}
 
 func (x *GetSecretVersionsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_services_secret_store_v1_secret_store_proto_msgTypes[34]
+	mi := &file_services_secret_store_v1_secret_store_proto_msgTypes[38]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2799,7 +3277,7 @@ func (x *GetSecretVersionsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetSecretVersionsResponse.ProtoReflect.Descriptor instead.
 func (*GetSecretVersionsResponse) Descriptor() ([]byte, []int) {
-	return file_services_secret_store_v1_secret_store_proto_rawDescGZIP(), []int{34}
+	return file_services_secret_store_v1_secret_store_proto_rawDescGZIP(), []int{38}
 }
 
 func (x *GetSecretVersionsResponse) GetSummary() *SecretSummary {
@@ -2838,7 +3316,7 @@ type SetSecretRequest struct {
 
 func (x *SetSecretRequest) Reset() {
 	*x = SetSecretRequest{}
-	mi := &file_services_secret_store_v1_secret_store_proto_msgTypes[35]
+	mi := &file_services_secret_store_v1_secret_store_proto_msgTypes[39]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2850,7 +3328,7 @@ func (x *SetSecretRequest) String() string {
 func (*SetSecretRequest) ProtoMessage() {}
 
 func (x *SetSecretRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_services_secret_store_v1_secret_store_proto_msgTypes[35]
+	mi := &file_services_secret_store_v1_secret_store_proto_msgTypes[39]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2863,7 +3341,7 @@ func (x *SetSecretRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetSecretRequest.ProtoReflect.Descriptor instead.
 func (*SetSecretRequest) Descriptor() ([]byte, []int) {
-	return file_services_secret_store_v1_secret_store_proto_rawDescGZIP(), []int{35}
+	return file_services_secret_store_v1_secret_store_proto_rawDescGZIP(), []int{39}
 }
 
 func (x *SetSecretRequest) GetEnvironmentId() string {
@@ -2909,7 +3387,7 @@ type BeginStepUpRequest struct {
 
 func (x *BeginStepUpRequest) Reset() {
 	*x = BeginStepUpRequest{}
-	mi := &file_services_secret_store_v1_secret_store_proto_msgTypes[36]
+	mi := &file_services_secret_store_v1_secret_store_proto_msgTypes[40]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2921,7 +3399,7 @@ func (x *BeginStepUpRequest) String() string {
 func (*BeginStepUpRequest) ProtoMessage() {}
 
 func (x *BeginStepUpRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_services_secret_store_v1_secret_store_proto_msgTypes[36]
+	mi := &file_services_secret_store_v1_secret_store_proto_msgTypes[40]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2934,7 +3412,7 @@ func (x *BeginStepUpRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BeginStepUpRequest.ProtoReflect.Descriptor instead.
 func (*BeginStepUpRequest) Descriptor() ([]byte, []int) {
-	return file_services_secret_store_v1_secret_store_proto_rawDescGZIP(), []int{36}
+	return file_services_secret_store_v1_secret_store_proto_rawDescGZIP(), []int{40}
 }
 
 func (x *BeginStepUpRequest) GetEnvironmentId() string {
@@ -2964,7 +3442,7 @@ type BeginStepUpResponse struct {
 
 func (x *BeginStepUpResponse) Reset() {
 	*x = BeginStepUpResponse{}
-	mi := &file_services_secret_store_v1_secret_store_proto_msgTypes[37]
+	mi := &file_services_secret_store_v1_secret_store_proto_msgTypes[41]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2976,7 +3454,7 @@ func (x *BeginStepUpResponse) String() string {
 func (*BeginStepUpResponse) ProtoMessage() {}
 
 func (x *BeginStepUpResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_services_secret_store_v1_secret_store_proto_msgTypes[37]
+	mi := &file_services_secret_store_v1_secret_store_proto_msgTypes[41]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2989,7 +3467,7 @@ func (x *BeginStepUpResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BeginStepUpResponse.ProtoReflect.Descriptor instead.
 func (*BeginStepUpResponse) Descriptor() ([]byte, []int) {
-	return file_services_secret_store_v1_secret_store_proto_rawDescGZIP(), []int{37}
+	return file_services_secret_store_v1_secret_store_proto_rawDescGZIP(), []int{41}
 }
 
 func (x *BeginStepUpResponse) GetSentTo() string {
@@ -3019,7 +3497,7 @@ type CompleteStepUpRequest struct {
 
 func (x *CompleteStepUpRequest) Reset() {
 	*x = CompleteStepUpRequest{}
-	mi := &file_services_secret_store_v1_secret_store_proto_msgTypes[38]
+	mi := &file_services_secret_store_v1_secret_store_proto_msgTypes[42]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3031,7 +3509,7 @@ func (x *CompleteStepUpRequest) String() string {
 func (*CompleteStepUpRequest) ProtoMessage() {}
 
 func (x *CompleteStepUpRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_services_secret_store_v1_secret_store_proto_msgTypes[38]
+	mi := &file_services_secret_store_v1_secret_store_proto_msgTypes[42]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3044,7 +3522,7 @@ func (x *CompleteStepUpRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CompleteStepUpRequest.ProtoReflect.Descriptor instead.
 func (*CompleteStepUpRequest) Descriptor() ([]byte, []int) {
-	return file_services_secret_store_v1_secret_store_proto_rawDescGZIP(), []int{38}
+	return file_services_secret_store_v1_secret_store_proto_rawDescGZIP(), []int{42}
 }
 
 func (x *CompleteStepUpRequest) GetEnvironmentId() string {
@@ -3078,7 +3556,7 @@ type CompleteStepUpResponse struct {
 
 func (x *CompleteStepUpResponse) Reset() {
 	*x = CompleteStepUpResponse{}
-	mi := &file_services_secret_store_v1_secret_store_proto_msgTypes[39]
+	mi := &file_services_secret_store_v1_secret_store_proto_msgTypes[43]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3090,7 +3568,7 @@ func (x *CompleteStepUpResponse) String() string {
 func (*CompleteStepUpResponse) ProtoMessage() {}
 
 func (x *CompleteStepUpResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_services_secret_store_v1_secret_store_proto_msgTypes[39]
+	mi := &file_services_secret_store_v1_secret_store_proto_msgTypes[43]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3103,7 +3581,7 @@ func (x *CompleteStepUpResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CompleteStepUpResponse.ProtoReflect.Descriptor instead.
 func (*CompleteStepUpResponse) Descriptor() ([]byte, []int) {
-	return file_services_secret_store_v1_secret_store_proto_rawDescGZIP(), []int{39}
+	return file_services_secret_store_v1_secret_store_proto_rawDescGZIP(), []int{43}
 }
 
 func (x *CompleteStepUpResponse) GetValidUntil() *timestamppb.Timestamp {
@@ -3124,7 +3602,7 @@ type SetSecretResponse struct {
 
 func (x *SetSecretResponse) Reset() {
 	*x = SetSecretResponse{}
-	mi := &file_services_secret_store_v1_secret_store_proto_msgTypes[40]
+	mi := &file_services_secret_store_v1_secret_store_proto_msgTypes[44]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3136,7 +3614,7 @@ func (x *SetSecretResponse) String() string {
 func (*SetSecretResponse) ProtoMessage() {}
 
 func (x *SetSecretResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_services_secret_store_v1_secret_store_proto_msgTypes[40]
+	mi := &file_services_secret_store_v1_secret_store_proto_msgTypes[44]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3149,7 +3627,7 @@ func (x *SetSecretResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetSecretResponse.ProtoReflect.Descriptor instead.
 func (*SetSecretResponse) Descriptor() ([]byte, []int) {
-	return file_services_secret_store_v1_secret_store_proto_rawDescGZIP(), []int{40}
+	return file_services_secret_store_v1_secret_store_proto_rawDescGZIP(), []int{44}
 }
 
 func (x *SetSecretResponse) GetVersion() uint32 {
@@ -3179,7 +3657,7 @@ type DeleteSecretRequest struct {
 
 func (x *DeleteSecretRequest) Reset() {
 	*x = DeleteSecretRequest{}
-	mi := &file_services_secret_store_v1_secret_store_proto_msgTypes[41]
+	mi := &file_services_secret_store_v1_secret_store_proto_msgTypes[45]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3191,7 +3669,7 @@ func (x *DeleteSecretRequest) String() string {
 func (*DeleteSecretRequest) ProtoMessage() {}
 
 func (x *DeleteSecretRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_services_secret_store_v1_secret_store_proto_msgTypes[41]
+	mi := &file_services_secret_store_v1_secret_store_proto_msgTypes[45]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3204,7 +3682,7 @@ func (x *DeleteSecretRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteSecretRequest.ProtoReflect.Descriptor instead.
 func (*DeleteSecretRequest) Descriptor() ([]byte, []int) {
-	return file_services_secret_store_v1_secret_store_proto_rawDescGZIP(), []int{41}
+	return file_services_secret_store_v1_secret_store_proto_rawDescGZIP(), []int{45}
 }
 
 func (x *DeleteSecretRequest) GetEnvironmentId() string {
@@ -3236,7 +3714,7 @@ type DeleteSecretResponse struct {
 
 func (x *DeleteSecretResponse) Reset() {
 	*x = DeleteSecretResponse{}
-	mi := &file_services_secret_store_v1_secret_store_proto_msgTypes[42]
+	mi := &file_services_secret_store_v1_secret_store_proto_msgTypes[46]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3248,7 +3726,7 @@ func (x *DeleteSecretResponse) String() string {
 func (*DeleteSecretResponse) ProtoMessage() {}
 
 func (x *DeleteSecretResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_services_secret_store_v1_secret_store_proto_msgTypes[42]
+	mi := &file_services_secret_store_v1_secret_store_proto_msgTypes[46]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3261,7 +3739,7 @@ func (x *DeleteSecretResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteSecretResponse.ProtoReflect.Descriptor instead.
 func (*DeleteSecretResponse) Descriptor() ([]byte, []int) {
-	return file_services_secret_store_v1_secret_store_proto_rawDescGZIP(), []int{42}
+	return file_services_secret_store_v1_secret_store_proto_rawDescGZIP(), []int{46}
 }
 
 type UndeleteSecretRequest struct {
@@ -3278,7 +3756,7 @@ type UndeleteSecretRequest struct {
 
 func (x *UndeleteSecretRequest) Reset() {
 	*x = UndeleteSecretRequest{}
-	mi := &file_services_secret_store_v1_secret_store_proto_msgTypes[43]
+	mi := &file_services_secret_store_v1_secret_store_proto_msgTypes[47]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3290,7 +3768,7 @@ func (x *UndeleteSecretRequest) String() string {
 func (*UndeleteSecretRequest) ProtoMessage() {}
 
 func (x *UndeleteSecretRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_services_secret_store_v1_secret_store_proto_msgTypes[43]
+	mi := &file_services_secret_store_v1_secret_store_proto_msgTypes[47]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3303,7 +3781,7 @@ func (x *UndeleteSecretRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UndeleteSecretRequest.ProtoReflect.Descriptor instead.
 func (*UndeleteSecretRequest) Descriptor() ([]byte, []int) {
-	return file_services_secret_store_v1_secret_store_proto_rawDescGZIP(), []int{43}
+	return file_services_secret_store_v1_secret_store_proto_rawDescGZIP(), []int{47}
 }
 
 func (x *UndeleteSecretRequest) GetEnvironmentId() string {
@@ -3335,7 +3813,7 @@ type UndeleteSecretResponse struct {
 
 func (x *UndeleteSecretResponse) Reset() {
 	*x = UndeleteSecretResponse{}
-	mi := &file_services_secret_store_v1_secret_store_proto_msgTypes[44]
+	mi := &file_services_secret_store_v1_secret_store_proto_msgTypes[48]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3347,7 +3825,7 @@ func (x *UndeleteSecretResponse) String() string {
 func (*UndeleteSecretResponse) ProtoMessage() {}
 
 func (x *UndeleteSecretResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_services_secret_store_v1_secret_store_proto_msgTypes[44]
+	mi := &file_services_secret_store_v1_secret_store_proto_msgTypes[48]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3360,7 +3838,7 @@ func (x *UndeleteSecretResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UndeleteSecretResponse.ProtoReflect.Descriptor instead.
 func (*UndeleteSecretResponse) Descriptor() ([]byte, []int) {
-	return file_services_secret_store_v1_secret_store_proto_rawDescGZIP(), []int{44}
+	return file_services_secret_store_v1_secret_store_proto_rawDescGZIP(), []int{48}
 }
 
 type DestroySecretRequest struct {
@@ -3376,7 +3854,7 @@ type DestroySecretRequest struct {
 
 func (x *DestroySecretRequest) Reset() {
 	*x = DestroySecretRequest{}
-	mi := &file_services_secret_store_v1_secret_store_proto_msgTypes[45]
+	mi := &file_services_secret_store_v1_secret_store_proto_msgTypes[49]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3388,7 +3866,7 @@ func (x *DestroySecretRequest) String() string {
 func (*DestroySecretRequest) ProtoMessage() {}
 
 func (x *DestroySecretRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_services_secret_store_v1_secret_store_proto_msgTypes[45]
+	mi := &file_services_secret_store_v1_secret_store_proto_msgTypes[49]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3401,7 +3879,7 @@ func (x *DestroySecretRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DestroySecretRequest.ProtoReflect.Descriptor instead.
 func (*DestroySecretRequest) Descriptor() ([]byte, []int) {
-	return file_services_secret_store_v1_secret_store_proto_rawDescGZIP(), []int{45}
+	return file_services_secret_store_v1_secret_store_proto_rawDescGZIP(), []int{49}
 }
 
 func (x *DestroySecretRequest) GetEnvironmentId() string {
@@ -3433,7 +3911,7 @@ type DestroySecretResponse struct {
 
 func (x *DestroySecretResponse) Reset() {
 	*x = DestroySecretResponse{}
-	mi := &file_services_secret_store_v1_secret_store_proto_msgTypes[46]
+	mi := &file_services_secret_store_v1_secret_store_proto_msgTypes[50]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3445,7 +3923,7 @@ func (x *DestroySecretResponse) String() string {
 func (*DestroySecretResponse) ProtoMessage() {}
 
 func (x *DestroySecretResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_services_secret_store_v1_secret_store_proto_msgTypes[46]
+	mi := &file_services_secret_store_v1_secret_store_proto_msgTypes[50]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3458,7 +3936,7 @@ func (x *DestroySecretResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DestroySecretResponse.ProtoReflect.Descriptor instead.
 func (*DestroySecretResponse) Descriptor() ([]byte, []int) {
-	return file_services_secret_store_v1_secret_store_proto_rawDescGZIP(), []int{46}
+	return file_services_secret_store_v1_secret_store_proto_rawDescGZIP(), []int{50}
 }
 
 var File_services_secret_store_v1_secret_store_proto protoreflect.FileDescriptor
@@ -3653,7 +4131,49 @@ const file_services_secret_store_v1_secret_store_proto_rawDesc = "" +
 	"\x13ListSecretsResponse\x128\n" +
 	"\asecrets\x18\x01 \x03(\v2\x1e.controlplane.v1.SecretSummaryR\asecrets\x12\x1c\n" +
 	"\tprotected\x18\x02 \x01(\bR\tprotected\x12I\n" +
-	"\x13step_up_valid_until\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\x10stepUpValidUntil\"U\n" +
+	"\x13step_up_valid_until\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\x10stepUpValidUntil\"\xc6\x02\n" +
+	"\x18ListUsableSecretsRequest\x12\x1a\n" +
+	"\x06org_id\x18\x01 \x01(\tH\x00R\x05orgId\x88\x01\x01\x12\x1d\n" +
+	"\aproject\x18\x02 \x01(\tH\x01R\aproject\x88\x01\x01\x12%\n" +
+	"\venvironment\x18\x03 \x01(\tH\x02R\venvironment\x88\x01\x01\x12)\n" +
+	"\x10include_metadata\x18\x04 \x01(\bR\x0fincludeMetadata\x12(\n" +
+	"\rname_contains\x18\x05 \x01(\tH\x03R\fnameContains\x88\x01\x01\x12\x1d\n" +
+	"\n" +
+	"page_token\x18\x06 \x01(\tR\tpageToken\x12\x1b\n" +
+	"\tpage_size\x18\a \x01(\x05R\bpageSizeB\t\n" +
+	"\a_org_idB\n" +
+	"\n" +
+	"\b_projectB\x0e\n" +
+	"\f_environmentB\x10\n" +
+	"\x0e_name_contains\"\xc3\x01\n" +
+	"\x19ListUsableSecretsResponse\x127\n" +
+	"\asecrets\x18\x01 \x03(\v2\x1d.controlplane.v1.UsableSecretR\asecrets\x12&\n" +
+	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageToken\x12E\n" +
+	"\x06errors\x18\x03 \x03(\v2-.controlplane.v1.UsableSecretEnvironmentErrorR\x06errors\"\xb2\x01\n" +
+	"\x1cUsableSecretEnvironmentError\x12\x15\n" +
+	"\x06org_id\x18\x01 \x01(\tR\x05orgId\x12\x18\n" +
+	"\aproject\x18\x02 \x01(\tR\aproject\x12 \n" +
+	"\venvironment\x18\x03 \x01(\tR\venvironment\x12%\n" +
+	"\x0eenvironment_id\x18\x04 \x01(\tR\renvironmentId\x12\x18\n" +
+	"\amessage\x18\x05 \x01(\tR\amessage\"\x86\x04\n" +
+	"\fUsableSecret\x12\x15\n" +
+	"\x06org_id\x18\x01 \x01(\tR\x05orgId\x12\x19\n" +
+	"\borg_name\x18\x02 \x01(\tR\aorgName\x12\x18\n" +
+	"\aproject\x18\x03 \x01(\tR\aproject\x12 \n" +
+	"\venvironment\x18\x04 \x01(\tR\venvironment\x12%\n" +
+	"\x0eenvironment_id\x18\x05 \x01(\tR\renvironmentId\x12)\n" +
+	"\x10environment_kind\x18\x06 \x01(\tR\x0fenvironmentKind\x12\x1c\n" +
+	"\tprotected\x18\a \x01(\bR\tprotected\x12\x12\n" +
+	"\x04name\x18\b \x01(\tR\x04name\x12\x15\n" +
+	"\x06is_set\x18\t \x01(\bR\x05isSet\x12'\n" +
+	"\x0fcurrent_version\x18\n" +
+	" \x01(\rR\x0ecurrentVersion\x129\n" +
+	"\n" +
+	"updated_at\x18\v \x01(\v2\x1a.google.protobuf.TimestampR\tupdatedAt\x12,\n" +
+	"\x04exec\x18\f \x01(\x0e2\x18.controlplane.v1.ExecUseR\x04exec\x12?\n" +
+	"\n" +
+	"store_kind\x18\r \x01(\x0e2 .controlplane.v1.SecretStoreKindR\tstoreKind\x12\x1a\n" +
+	"\borphaned\x18\x0e \x01(\bR\borphaned\"U\n" +
 	"\x18GetSecretVersionsRequest\x12%\n" +
 	"\x0eenvironment_id\x18\x01 \x01(\tR\renvironmentId\x12\x12\n" +
 	"\x04name\x18\x03 \x01(\tR\x04name\"\x91\x01\n" +
@@ -3725,11 +4245,20 @@ const file_services_secret_store_v1_secret_store_proto_rawDesc = "" +
 	"\x1eSECRET_AUTHOR_KIND_UNSPECIFIED\x10\x00\x12\x1b\n" +
 	"\x17SECRET_AUTHOR_KIND_USER\x10\x01\x12\x1c\n" +
 	"\x18SECRET_AUTHOR_KIND_TOKEN\x10\x02\x12\x1f\n" +
-	"\x1bSECRET_AUTHOR_KIND_PLATFORM\x10\x03*s\n" +
+	"\x1bSECRET_AUTHOR_KIND_PLATFORM\x10\x03*r\n" +
+	"\x0fSecretStoreKind\x12!\n" +
+	"\x1dSECRET_STORE_KIND_UNSPECIFIED\x10\x00\x12\x1c\n" +
+	"\x18SECRET_STORE_KIND_HOSTED\x10\x01\x12\x1e\n" +
+	"\x1aSECRET_STORE_KIND_SELF_RUN\x10\x02*r\n" +
+	"\aExecUse\x12\x18\n" +
+	"\x14EXEC_USE_UNSPECIFIED\x10\x00\x12\x14\n" +
+	"\x10EXEC_USE_ALLOWED\x10\x01\x12\x18\n" +
+	"\x14EXEC_USE_NEEDS_GRANT\x10\x02\x12\x1d\n" +
+	"\x19EXEC_USE_UNSUPPORTED_KIND\x10\x03*s\n" +
 	"\rStepUpPurpose\x12\x1f\n" +
 	"\x1bSTEP_UP_PURPOSE_UNSPECIFIED\x10\x00\x12\x1b\n" +
 	"\x17STEP_UP_PURPOSE_SECRETS\x10\x01\x12$\n" +
-	" STEP_UP_PURPOSE_DATABASE_RESTORE\x10\x022\x82\x11\n" +
+	" STEP_UP_PURPOSE_DATABASE_RESTORE\x10\x022\xf3\x11\n" +
 	"\x12SecretStoreService\x12m\n" +
 	"\x12GrantHostedHTTPUse\x12*.controlplane.v1.GrantHostedHTTPUseRequest\x1a+.controlplane.v1.GrantHostedHTTPUseResponse\x12p\n" +
 	"\x13RevokeHostedHTTPUse\x12+.controlplane.v1.RevokeHostedHTTPUseRequest\x1a,.controlplane.v1.RevokeHostedHTTPUseResponse\x12a\n" +
@@ -3744,6 +4273,7 @@ const file_services_secret_store_v1_secret_store_proto_rawDesc = "" +
 	"\x16RevokeMintedCredential\x12..controlplane.v1.RevokeMintedCredentialRequest\x1a/.controlplane.v1.RevokeMintedCredentialResponse\x12y\n" +
 	"\x16RotateMintedCredential\x12..controlplane.v1.RotateMintedCredentialRequest\x1a/.controlplane.v1.RotateMintedCredentialResponse\x12]\n" +
 	"\vListSecrets\x12#.controlplane.v1.ListSecretsRequest\x1a$.controlplane.v1.ListSecretsResponse\"\x03\x90\x02\x01\x12o\n" +
+	"\x11ListUsableSecrets\x12).controlplane.v1.ListUsableSecretsRequest\x1a*.controlplane.v1.ListUsableSecretsResponse\"\x03\x90\x02\x01\x12o\n" +
 	"\x11GetSecretVersions\x12).controlplane.v1.GetSecretVersionsRequest\x1a*.controlplane.v1.GetSecretVersionsResponse\"\x03\x90\x02\x01\x12R\n" +
 	"\tSetSecret\x12!.controlplane.v1.SetSecretRequest\x1a\".controlplane.v1.SetSecretResponse\x12[\n" +
 	"\fDeleteSecret\x12$.controlplane.v1.DeleteSecretRequest\x1a%.controlplane.v1.DeleteSecretResponse\x12a\n" +
@@ -3765,156 +4295,169 @@ func file_services_secret_store_v1_secret_store_proto_rawDescGZIP() []byte {
 	return file_services_secret_store_v1_secret_store_proto_rawDescData
 }
 
-var file_services_secret_store_v1_secret_store_proto_enumTypes = make([]protoimpl.EnumInfo, 6)
-var file_services_secret_store_v1_secret_store_proto_msgTypes = make([]protoimpl.MessageInfo, 47)
+var file_services_secret_store_v1_secret_store_proto_enumTypes = make([]protoimpl.EnumInfo, 8)
+var file_services_secret_store_v1_secret_store_proto_msgTypes = make([]protoimpl.MessageInfo, 51)
 var file_services_secret_store_v1_secret_store_proto_goTypes = []any{
 	(CredentialRequestKind)(0),              // 0: controlplane.v1.CredentialRequestKind
 	(CredentialRequestStatus)(0),            // 1: controlplane.v1.CredentialRequestStatus
 	(CredentialDecision)(0),                 // 2: controlplane.v1.CredentialDecision
 	(MintedCredentialStatus)(0),             // 3: controlplane.v1.MintedCredentialStatus
 	(SecretAuthorKind)(0),                   // 4: controlplane.v1.SecretAuthorKind
-	(StepUpPurpose)(0),                      // 5: controlplane.v1.StepUpPurpose
-	(*GrantHostedHTTPUseRequest)(nil),       // 6: controlplane.v1.GrantHostedHTTPUseRequest
-	(*GrantHostedHTTPUseResponse)(nil),      // 7: controlplane.v1.GrantHostedHTTPUseResponse
-	(*RevokeHostedHTTPUseRequest)(nil),      // 8: controlplane.v1.RevokeHostedHTTPUseRequest
-	(*RevokeHostedHTTPUseResponse)(nil),     // 9: controlplane.v1.RevokeHostedHTTPUseResponse
-	(*SecretPrincipal)(nil),                 // 10: controlplane.v1.SecretPrincipal
-	(*AllowSecretUseRequest)(nil),           // 11: controlplane.v1.AllowSecretUseRequest
-	(*AllowSecretUseResponse)(nil),          // 12: controlplane.v1.AllowSecretUseResponse
-	(*DenySecretUseRequest)(nil),            // 13: controlplane.v1.DenySecretUseRequest
-	(*DenySecretUseResponse)(nil),           // 14: controlplane.v1.DenySecretUseResponse
-	(*ListSecretAccessRequest)(nil),         // 15: controlplane.v1.ListSecretAccessRequest
-	(*SecretAccessEntry)(nil),               // 16: controlplane.v1.SecretAccessEntry
-	(*ListSecretAccessResponse)(nil),        // 17: controlplane.v1.ListSecretAccessResponse
-	(*CredentialRequest)(nil),               // 18: controlplane.v1.CredentialRequest
-	(*RequestCredentialRequest)(nil),        // 19: controlplane.v1.RequestCredentialRequest
-	(*RequestCredentialResponse)(nil),       // 20: controlplane.v1.RequestCredentialResponse
-	(*ListCredentialRequestsRequest)(nil),   // 21: controlplane.v1.ListCredentialRequestsRequest
-	(*ListCredentialRequestsResponse)(nil),  // 22: controlplane.v1.ListCredentialRequestsResponse
-	(*DecideCredentialRequestRequest)(nil),  // 23: controlplane.v1.DecideCredentialRequestRequest
-	(*DecideCredentialRequestResponse)(nil), // 24: controlplane.v1.DecideCredentialRequestResponse
-	(*MintedCredential)(nil),                // 25: controlplane.v1.MintedCredential
-	(*ListMintedCredentialsRequest)(nil),    // 26: controlplane.v1.ListMintedCredentialsRequest
-	(*ListMintedCredentialsResponse)(nil),   // 27: controlplane.v1.ListMintedCredentialsResponse
-	(*RevokeMintedCredentialRequest)(nil),   // 28: controlplane.v1.RevokeMintedCredentialRequest
-	(*RevokeMintedCredentialResponse)(nil),  // 29: controlplane.v1.RevokeMintedCredentialResponse
-	(*RotateMintedCredentialRequest)(nil),   // 30: controlplane.v1.RotateMintedCredentialRequest
-	(*RotateMintedCredentialResponse)(nil),  // 31: controlplane.v1.RotateMintedCredentialResponse
-	(*CancelCredentialRequestRequest)(nil),  // 32: controlplane.v1.CancelCredentialRequestRequest
-	(*CancelCredentialRequestResponse)(nil), // 33: controlplane.v1.CancelCredentialRequestResponse
-	(*SecretSummary)(nil),                   // 34: controlplane.v1.SecretSummary
-	(*SecretVersion)(nil),                   // 35: controlplane.v1.SecretVersion
-	(*SecretAuthor)(nil),                    // 36: controlplane.v1.SecretAuthor
-	(*ListSecretsRequest)(nil),              // 37: controlplane.v1.ListSecretsRequest
-	(*ListSecretsResponse)(nil),             // 38: controlplane.v1.ListSecretsResponse
-	(*GetSecretVersionsRequest)(nil),        // 39: controlplane.v1.GetSecretVersionsRequest
-	(*GetSecretVersionsResponse)(nil),       // 40: controlplane.v1.GetSecretVersionsResponse
-	(*SetSecretRequest)(nil),                // 41: controlplane.v1.SetSecretRequest
-	(*BeginStepUpRequest)(nil),              // 42: controlplane.v1.BeginStepUpRequest
-	(*BeginStepUpResponse)(nil),             // 43: controlplane.v1.BeginStepUpResponse
-	(*CompleteStepUpRequest)(nil),           // 44: controlplane.v1.CompleteStepUpRequest
-	(*CompleteStepUpResponse)(nil),          // 45: controlplane.v1.CompleteStepUpResponse
-	(*SetSecretResponse)(nil),               // 46: controlplane.v1.SetSecretResponse
-	(*DeleteSecretRequest)(nil),             // 47: controlplane.v1.DeleteSecretRequest
-	(*DeleteSecretResponse)(nil),            // 48: controlplane.v1.DeleteSecretResponse
-	(*UndeleteSecretRequest)(nil),           // 49: controlplane.v1.UndeleteSecretRequest
-	(*UndeleteSecretResponse)(nil),          // 50: controlplane.v1.UndeleteSecretResponse
-	(*DestroySecretRequest)(nil),            // 51: controlplane.v1.DestroySecretRequest
-	(*DestroySecretResponse)(nil),           // 52: controlplane.v1.DestroySecretResponse
-	(*timestamppb.Timestamp)(nil),           // 53: google.protobuf.Timestamp
+	(SecretStoreKind)(0),                    // 5: controlplane.v1.SecretStoreKind
+	(ExecUse)(0),                            // 6: controlplane.v1.ExecUse
+	(StepUpPurpose)(0),                      // 7: controlplane.v1.StepUpPurpose
+	(*GrantHostedHTTPUseRequest)(nil),       // 8: controlplane.v1.GrantHostedHTTPUseRequest
+	(*GrantHostedHTTPUseResponse)(nil),      // 9: controlplane.v1.GrantHostedHTTPUseResponse
+	(*RevokeHostedHTTPUseRequest)(nil),      // 10: controlplane.v1.RevokeHostedHTTPUseRequest
+	(*RevokeHostedHTTPUseResponse)(nil),     // 11: controlplane.v1.RevokeHostedHTTPUseResponse
+	(*SecretPrincipal)(nil),                 // 12: controlplane.v1.SecretPrincipal
+	(*AllowSecretUseRequest)(nil),           // 13: controlplane.v1.AllowSecretUseRequest
+	(*AllowSecretUseResponse)(nil),          // 14: controlplane.v1.AllowSecretUseResponse
+	(*DenySecretUseRequest)(nil),            // 15: controlplane.v1.DenySecretUseRequest
+	(*DenySecretUseResponse)(nil),           // 16: controlplane.v1.DenySecretUseResponse
+	(*ListSecretAccessRequest)(nil),         // 17: controlplane.v1.ListSecretAccessRequest
+	(*SecretAccessEntry)(nil),               // 18: controlplane.v1.SecretAccessEntry
+	(*ListSecretAccessResponse)(nil),        // 19: controlplane.v1.ListSecretAccessResponse
+	(*CredentialRequest)(nil),               // 20: controlplane.v1.CredentialRequest
+	(*RequestCredentialRequest)(nil),        // 21: controlplane.v1.RequestCredentialRequest
+	(*RequestCredentialResponse)(nil),       // 22: controlplane.v1.RequestCredentialResponse
+	(*ListCredentialRequestsRequest)(nil),   // 23: controlplane.v1.ListCredentialRequestsRequest
+	(*ListCredentialRequestsResponse)(nil),  // 24: controlplane.v1.ListCredentialRequestsResponse
+	(*DecideCredentialRequestRequest)(nil),  // 25: controlplane.v1.DecideCredentialRequestRequest
+	(*DecideCredentialRequestResponse)(nil), // 26: controlplane.v1.DecideCredentialRequestResponse
+	(*MintedCredential)(nil),                // 27: controlplane.v1.MintedCredential
+	(*ListMintedCredentialsRequest)(nil),    // 28: controlplane.v1.ListMintedCredentialsRequest
+	(*ListMintedCredentialsResponse)(nil),   // 29: controlplane.v1.ListMintedCredentialsResponse
+	(*RevokeMintedCredentialRequest)(nil),   // 30: controlplane.v1.RevokeMintedCredentialRequest
+	(*RevokeMintedCredentialResponse)(nil),  // 31: controlplane.v1.RevokeMintedCredentialResponse
+	(*RotateMintedCredentialRequest)(nil),   // 32: controlplane.v1.RotateMintedCredentialRequest
+	(*RotateMintedCredentialResponse)(nil),  // 33: controlplane.v1.RotateMintedCredentialResponse
+	(*CancelCredentialRequestRequest)(nil),  // 34: controlplane.v1.CancelCredentialRequestRequest
+	(*CancelCredentialRequestResponse)(nil), // 35: controlplane.v1.CancelCredentialRequestResponse
+	(*SecretSummary)(nil),                   // 36: controlplane.v1.SecretSummary
+	(*SecretVersion)(nil),                   // 37: controlplane.v1.SecretVersion
+	(*SecretAuthor)(nil),                    // 38: controlplane.v1.SecretAuthor
+	(*ListSecretsRequest)(nil),              // 39: controlplane.v1.ListSecretsRequest
+	(*ListSecretsResponse)(nil),             // 40: controlplane.v1.ListSecretsResponse
+	(*ListUsableSecretsRequest)(nil),        // 41: controlplane.v1.ListUsableSecretsRequest
+	(*ListUsableSecretsResponse)(nil),       // 42: controlplane.v1.ListUsableSecretsResponse
+	(*UsableSecretEnvironmentError)(nil),    // 43: controlplane.v1.UsableSecretEnvironmentError
+	(*UsableSecret)(nil),                    // 44: controlplane.v1.UsableSecret
+	(*GetSecretVersionsRequest)(nil),        // 45: controlplane.v1.GetSecretVersionsRequest
+	(*GetSecretVersionsResponse)(nil),       // 46: controlplane.v1.GetSecretVersionsResponse
+	(*SetSecretRequest)(nil),                // 47: controlplane.v1.SetSecretRequest
+	(*BeginStepUpRequest)(nil),              // 48: controlplane.v1.BeginStepUpRequest
+	(*BeginStepUpResponse)(nil),             // 49: controlplane.v1.BeginStepUpResponse
+	(*CompleteStepUpRequest)(nil),           // 50: controlplane.v1.CompleteStepUpRequest
+	(*CompleteStepUpResponse)(nil),          // 51: controlplane.v1.CompleteStepUpResponse
+	(*SetSecretResponse)(nil),               // 52: controlplane.v1.SetSecretResponse
+	(*DeleteSecretRequest)(nil),             // 53: controlplane.v1.DeleteSecretRequest
+	(*DeleteSecretResponse)(nil),            // 54: controlplane.v1.DeleteSecretResponse
+	(*UndeleteSecretRequest)(nil),           // 55: controlplane.v1.UndeleteSecretRequest
+	(*UndeleteSecretResponse)(nil),          // 56: controlplane.v1.UndeleteSecretResponse
+	(*DestroySecretRequest)(nil),            // 57: controlplane.v1.DestroySecretRequest
+	(*DestroySecretResponse)(nil),           // 58: controlplane.v1.DestroySecretResponse
+	(*timestamppb.Timestamp)(nil),           // 59: google.protobuf.Timestamp
 }
 var file_services_secret_store_v1_secret_store_proto_depIdxs = []int32{
-	10, // 0: controlplane.v1.AllowSecretUseRequest.principal:type_name -> controlplane.v1.SecretPrincipal
-	10, // 1: controlplane.v1.DenySecretUseRequest.principal:type_name -> controlplane.v1.SecretPrincipal
-	10, // 2: controlplane.v1.SecretAccessEntry.principal:type_name -> controlplane.v1.SecretPrincipal
-	53, // 3: controlplane.v1.SecretAccessEntry.created_at:type_name -> google.protobuf.Timestamp
-	16, // 4: controlplane.v1.ListSecretAccessResponse.entries:type_name -> controlplane.v1.SecretAccessEntry
+	12, // 0: controlplane.v1.AllowSecretUseRequest.principal:type_name -> controlplane.v1.SecretPrincipal
+	12, // 1: controlplane.v1.DenySecretUseRequest.principal:type_name -> controlplane.v1.SecretPrincipal
+	12, // 2: controlplane.v1.SecretAccessEntry.principal:type_name -> controlplane.v1.SecretPrincipal
+	59, // 3: controlplane.v1.SecretAccessEntry.created_at:type_name -> google.protobuf.Timestamp
+	18, // 4: controlplane.v1.ListSecretAccessResponse.entries:type_name -> controlplane.v1.SecretAccessEntry
 	0,  // 5: controlplane.v1.CredentialRequest.kind:type_name -> controlplane.v1.CredentialRequestKind
-	10, // 6: controlplane.v1.CredentialRequest.principal:type_name -> controlplane.v1.SecretPrincipal
+	12, // 6: controlplane.v1.CredentialRequest.principal:type_name -> controlplane.v1.SecretPrincipal
 	1,  // 7: controlplane.v1.CredentialRequest.status:type_name -> controlplane.v1.CredentialRequestStatus
-	53, // 8: controlplane.v1.CredentialRequest.decided_at:type_name -> google.protobuf.Timestamp
-	53, // 9: controlplane.v1.CredentialRequest.created_at:type_name -> google.protobuf.Timestamp
-	53, // 10: controlplane.v1.CredentialRequest.expires_at:type_name -> google.protobuf.Timestamp
+	59, // 8: controlplane.v1.CredentialRequest.decided_at:type_name -> google.protobuf.Timestamp
+	59, // 9: controlplane.v1.CredentialRequest.created_at:type_name -> google.protobuf.Timestamp
+	59, // 10: controlplane.v1.CredentialRequest.expires_at:type_name -> google.protobuf.Timestamp
 	0,  // 11: controlplane.v1.RequestCredentialRequest.kind:type_name -> controlplane.v1.CredentialRequestKind
-	10, // 12: controlplane.v1.RequestCredentialRequest.principal:type_name -> controlplane.v1.SecretPrincipal
-	18, // 13: controlplane.v1.RequestCredentialResponse.request:type_name -> controlplane.v1.CredentialRequest
+	12, // 12: controlplane.v1.RequestCredentialRequest.principal:type_name -> controlplane.v1.SecretPrincipal
+	20, // 13: controlplane.v1.RequestCredentialResponse.request:type_name -> controlplane.v1.CredentialRequest
 	1,  // 14: controlplane.v1.ListCredentialRequestsRequest.statuses:type_name -> controlplane.v1.CredentialRequestStatus
-	18, // 15: controlplane.v1.ListCredentialRequestsResponse.requests:type_name -> controlplane.v1.CredentialRequest
+	20, // 15: controlplane.v1.ListCredentialRequestsResponse.requests:type_name -> controlplane.v1.CredentialRequest
 	2,  // 16: controlplane.v1.DecideCredentialRequestRequest.decision:type_name -> controlplane.v1.CredentialDecision
-	18, // 17: controlplane.v1.DecideCredentialRequestResponse.request:type_name -> controlplane.v1.CredentialRequest
-	25, // 18: controlplane.v1.DecideCredentialRequestResponse.minted:type_name -> controlplane.v1.MintedCredential
-	10, // 19: controlplane.v1.MintedCredential.principal:type_name -> controlplane.v1.SecretPrincipal
+	20, // 17: controlplane.v1.DecideCredentialRequestResponse.request:type_name -> controlplane.v1.CredentialRequest
+	27, // 18: controlplane.v1.DecideCredentialRequestResponse.minted:type_name -> controlplane.v1.MintedCredential
+	12, // 19: controlplane.v1.MintedCredential.principal:type_name -> controlplane.v1.SecretPrincipal
 	3,  // 20: controlplane.v1.MintedCredential.status:type_name -> controlplane.v1.MintedCredentialStatus
-	53, // 21: controlplane.v1.MintedCredential.token_expires_at:type_name -> google.protobuf.Timestamp
-	53, // 22: controlplane.v1.MintedCredential.previous_retires_at:type_name -> google.protobuf.Timestamp
-	53, // 23: controlplane.v1.MintedCredential.next_rotation_at:type_name -> google.protobuf.Timestamp
-	53, // 24: controlplane.v1.MintedCredential.last_rotated_at:type_name -> google.protobuf.Timestamp
-	53, // 25: controlplane.v1.MintedCredential.created_at:type_name -> google.protobuf.Timestamp
-	53, // 26: controlplane.v1.MintedCredential.revoked_at:type_name -> google.protobuf.Timestamp
-	25, // 27: controlplane.v1.ListMintedCredentialsResponse.minted:type_name -> controlplane.v1.MintedCredential
-	25, // 28: controlplane.v1.RevokeMintedCredentialResponse.minted:type_name -> controlplane.v1.MintedCredential
-	25, // 29: controlplane.v1.RotateMintedCredentialResponse.minted:type_name -> controlplane.v1.MintedCredential
-	18, // 30: controlplane.v1.CancelCredentialRequestResponse.request:type_name -> controlplane.v1.CredentialRequest
-	53, // 31: controlplane.v1.SecretSummary.created_time:type_name -> google.protobuf.Timestamp
-	53, // 32: controlplane.v1.SecretSummary.updated_time:type_name -> google.protobuf.Timestamp
-	53, // 33: controlplane.v1.SecretVersion.created_time:type_name -> google.protobuf.Timestamp
-	53, // 34: controlplane.v1.SecretVersion.deletion_time:type_name -> google.protobuf.Timestamp
-	36, // 35: controlplane.v1.SecretVersion.set_by:type_name -> controlplane.v1.SecretAuthor
+	59, // 21: controlplane.v1.MintedCredential.token_expires_at:type_name -> google.protobuf.Timestamp
+	59, // 22: controlplane.v1.MintedCredential.previous_retires_at:type_name -> google.protobuf.Timestamp
+	59, // 23: controlplane.v1.MintedCredential.next_rotation_at:type_name -> google.protobuf.Timestamp
+	59, // 24: controlplane.v1.MintedCredential.last_rotated_at:type_name -> google.protobuf.Timestamp
+	59, // 25: controlplane.v1.MintedCredential.created_at:type_name -> google.protobuf.Timestamp
+	59, // 26: controlplane.v1.MintedCredential.revoked_at:type_name -> google.protobuf.Timestamp
+	27, // 27: controlplane.v1.ListMintedCredentialsResponse.minted:type_name -> controlplane.v1.MintedCredential
+	27, // 28: controlplane.v1.RevokeMintedCredentialResponse.minted:type_name -> controlplane.v1.MintedCredential
+	27, // 29: controlplane.v1.RotateMintedCredentialResponse.minted:type_name -> controlplane.v1.MintedCredential
+	20, // 30: controlplane.v1.CancelCredentialRequestResponse.request:type_name -> controlplane.v1.CredentialRequest
+	59, // 31: controlplane.v1.SecretSummary.created_time:type_name -> google.protobuf.Timestamp
+	59, // 32: controlplane.v1.SecretSummary.updated_time:type_name -> google.protobuf.Timestamp
+	59, // 33: controlplane.v1.SecretVersion.created_time:type_name -> google.protobuf.Timestamp
+	59, // 34: controlplane.v1.SecretVersion.deletion_time:type_name -> google.protobuf.Timestamp
+	38, // 35: controlplane.v1.SecretVersion.set_by:type_name -> controlplane.v1.SecretAuthor
 	4,  // 36: controlplane.v1.SecretAuthor.kind:type_name -> controlplane.v1.SecretAuthorKind
-	34, // 37: controlplane.v1.ListSecretsResponse.secrets:type_name -> controlplane.v1.SecretSummary
-	53, // 38: controlplane.v1.ListSecretsResponse.step_up_valid_until:type_name -> google.protobuf.Timestamp
-	34, // 39: controlplane.v1.GetSecretVersionsResponse.summary:type_name -> controlplane.v1.SecretSummary
-	35, // 40: controlplane.v1.GetSecretVersionsResponse.versions:type_name -> controlplane.v1.SecretVersion
-	5,  // 41: controlplane.v1.BeginStepUpRequest.purpose:type_name -> controlplane.v1.StepUpPurpose
-	53, // 42: controlplane.v1.BeginStepUpResponse.expires_at:type_name -> google.protobuf.Timestamp
-	5,  // 43: controlplane.v1.CompleteStepUpRequest.purpose:type_name -> controlplane.v1.StepUpPurpose
-	53, // 44: controlplane.v1.CompleteStepUpResponse.valid_until:type_name -> google.protobuf.Timestamp
-	53, // 45: controlplane.v1.SetSecretResponse.created_time:type_name -> google.protobuf.Timestamp
-	6,  // 46: controlplane.v1.SecretStoreService.GrantHostedHTTPUse:input_type -> controlplane.v1.GrantHostedHTTPUseRequest
-	8,  // 47: controlplane.v1.SecretStoreService.RevokeHostedHTTPUse:input_type -> controlplane.v1.RevokeHostedHTTPUseRequest
-	11, // 48: controlplane.v1.SecretStoreService.AllowSecretUse:input_type -> controlplane.v1.AllowSecretUseRequest
-	13, // 49: controlplane.v1.SecretStoreService.DenySecretUse:input_type -> controlplane.v1.DenySecretUseRequest
-	15, // 50: controlplane.v1.SecretStoreService.ListSecretAccess:input_type -> controlplane.v1.ListSecretAccessRequest
-	19, // 51: controlplane.v1.SecretStoreService.RequestCredential:input_type -> controlplane.v1.RequestCredentialRequest
-	21, // 52: controlplane.v1.SecretStoreService.ListCredentialRequests:input_type -> controlplane.v1.ListCredentialRequestsRequest
-	23, // 53: controlplane.v1.SecretStoreService.DecideCredentialRequest:input_type -> controlplane.v1.DecideCredentialRequestRequest
-	32, // 54: controlplane.v1.SecretStoreService.CancelCredentialRequest:input_type -> controlplane.v1.CancelCredentialRequestRequest
-	26, // 55: controlplane.v1.SecretStoreService.ListMintedCredentials:input_type -> controlplane.v1.ListMintedCredentialsRequest
-	28, // 56: controlplane.v1.SecretStoreService.RevokeMintedCredential:input_type -> controlplane.v1.RevokeMintedCredentialRequest
-	30, // 57: controlplane.v1.SecretStoreService.RotateMintedCredential:input_type -> controlplane.v1.RotateMintedCredentialRequest
-	37, // 58: controlplane.v1.SecretStoreService.ListSecrets:input_type -> controlplane.v1.ListSecretsRequest
-	39, // 59: controlplane.v1.SecretStoreService.GetSecretVersions:input_type -> controlplane.v1.GetSecretVersionsRequest
-	41, // 60: controlplane.v1.SecretStoreService.SetSecret:input_type -> controlplane.v1.SetSecretRequest
-	47, // 61: controlplane.v1.SecretStoreService.DeleteSecret:input_type -> controlplane.v1.DeleteSecretRequest
-	49, // 62: controlplane.v1.SecretStoreService.UndeleteSecret:input_type -> controlplane.v1.UndeleteSecretRequest
-	51, // 63: controlplane.v1.SecretStoreService.DestroySecret:input_type -> controlplane.v1.DestroySecretRequest
-	42, // 64: controlplane.v1.SecretStoreService.BeginStepUp:input_type -> controlplane.v1.BeginStepUpRequest
-	44, // 65: controlplane.v1.SecretStoreService.CompleteStepUp:input_type -> controlplane.v1.CompleteStepUpRequest
-	7,  // 66: controlplane.v1.SecretStoreService.GrantHostedHTTPUse:output_type -> controlplane.v1.GrantHostedHTTPUseResponse
-	9,  // 67: controlplane.v1.SecretStoreService.RevokeHostedHTTPUse:output_type -> controlplane.v1.RevokeHostedHTTPUseResponse
-	12, // 68: controlplane.v1.SecretStoreService.AllowSecretUse:output_type -> controlplane.v1.AllowSecretUseResponse
-	14, // 69: controlplane.v1.SecretStoreService.DenySecretUse:output_type -> controlplane.v1.DenySecretUseResponse
-	17, // 70: controlplane.v1.SecretStoreService.ListSecretAccess:output_type -> controlplane.v1.ListSecretAccessResponse
-	20, // 71: controlplane.v1.SecretStoreService.RequestCredential:output_type -> controlplane.v1.RequestCredentialResponse
-	22, // 72: controlplane.v1.SecretStoreService.ListCredentialRequests:output_type -> controlplane.v1.ListCredentialRequestsResponse
-	24, // 73: controlplane.v1.SecretStoreService.DecideCredentialRequest:output_type -> controlplane.v1.DecideCredentialRequestResponse
-	33, // 74: controlplane.v1.SecretStoreService.CancelCredentialRequest:output_type -> controlplane.v1.CancelCredentialRequestResponse
-	27, // 75: controlplane.v1.SecretStoreService.ListMintedCredentials:output_type -> controlplane.v1.ListMintedCredentialsResponse
-	29, // 76: controlplane.v1.SecretStoreService.RevokeMintedCredential:output_type -> controlplane.v1.RevokeMintedCredentialResponse
-	31, // 77: controlplane.v1.SecretStoreService.RotateMintedCredential:output_type -> controlplane.v1.RotateMintedCredentialResponse
-	38, // 78: controlplane.v1.SecretStoreService.ListSecrets:output_type -> controlplane.v1.ListSecretsResponse
-	40, // 79: controlplane.v1.SecretStoreService.GetSecretVersions:output_type -> controlplane.v1.GetSecretVersionsResponse
-	46, // 80: controlplane.v1.SecretStoreService.SetSecret:output_type -> controlplane.v1.SetSecretResponse
-	48, // 81: controlplane.v1.SecretStoreService.DeleteSecret:output_type -> controlplane.v1.DeleteSecretResponse
-	50, // 82: controlplane.v1.SecretStoreService.UndeleteSecret:output_type -> controlplane.v1.UndeleteSecretResponse
-	52, // 83: controlplane.v1.SecretStoreService.DestroySecret:output_type -> controlplane.v1.DestroySecretResponse
-	43, // 84: controlplane.v1.SecretStoreService.BeginStepUp:output_type -> controlplane.v1.BeginStepUpResponse
-	45, // 85: controlplane.v1.SecretStoreService.CompleteStepUp:output_type -> controlplane.v1.CompleteStepUpResponse
-	66, // [66:86] is the sub-list for method output_type
-	46, // [46:66] is the sub-list for method input_type
-	46, // [46:46] is the sub-list for extension type_name
-	46, // [46:46] is the sub-list for extension extendee
-	0,  // [0:46] is the sub-list for field type_name
+	36, // 37: controlplane.v1.ListSecretsResponse.secrets:type_name -> controlplane.v1.SecretSummary
+	59, // 38: controlplane.v1.ListSecretsResponse.step_up_valid_until:type_name -> google.protobuf.Timestamp
+	44, // 39: controlplane.v1.ListUsableSecretsResponse.secrets:type_name -> controlplane.v1.UsableSecret
+	43, // 40: controlplane.v1.ListUsableSecretsResponse.errors:type_name -> controlplane.v1.UsableSecretEnvironmentError
+	59, // 41: controlplane.v1.UsableSecret.updated_at:type_name -> google.protobuf.Timestamp
+	6,  // 42: controlplane.v1.UsableSecret.exec:type_name -> controlplane.v1.ExecUse
+	5,  // 43: controlplane.v1.UsableSecret.store_kind:type_name -> controlplane.v1.SecretStoreKind
+	36, // 44: controlplane.v1.GetSecretVersionsResponse.summary:type_name -> controlplane.v1.SecretSummary
+	37, // 45: controlplane.v1.GetSecretVersionsResponse.versions:type_name -> controlplane.v1.SecretVersion
+	7,  // 46: controlplane.v1.BeginStepUpRequest.purpose:type_name -> controlplane.v1.StepUpPurpose
+	59, // 47: controlplane.v1.BeginStepUpResponse.expires_at:type_name -> google.protobuf.Timestamp
+	7,  // 48: controlplane.v1.CompleteStepUpRequest.purpose:type_name -> controlplane.v1.StepUpPurpose
+	59, // 49: controlplane.v1.CompleteStepUpResponse.valid_until:type_name -> google.protobuf.Timestamp
+	59, // 50: controlplane.v1.SetSecretResponse.created_time:type_name -> google.protobuf.Timestamp
+	8,  // 51: controlplane.v1.SecretStoreService.GrantHostedHTTPUse:input_type -> controlplane.v1.GrantHostedHTTPUseRequest
+	10, // 52: controlplane.v1.SecretStoreService.RevokeHostedHTTPUse:input_type -> controlplane.v1.RevokeHostedHTTPUseRequest
+	13, // 53: controlplane.v1.SecretStoreService.AllowSecretUse:input_type -> controlplane.v1.AllowSecretUseRequest
+	15, // 54: controlplane.v1.SecretStoreService.DenySecretUse:input_type -> controlplane.v1.DenySecretUseRequest
+	17, // 55: controlplane.v1.SecretStoreService.ListSecretAccess:input_type -> controlplane.v1.ListSecretAccessRequest
+	21, // 56: controlplane.v1.SecretStoreService.RequestCredential:input_type -> controlplane.v1.RequestCredentialRequest
+	23, // 57: controlplane.v1.SecretStoreService.ListCredentialRequests:input_type -> controlplane.v1.ListCredentialRequestsRequest
+	25, // 58: controlplane.v1.SecretStoreService.DecideCredentialRequest:input_type -> controlplane.v1.DecideCredentialRequestRequest
+	34, // 59: controlplane.v1.SecretStoreService.CancelCredentialRequest:input_type -> controlplane.v1.CancelCredentialRequestRequest
+	28, // 60: controlplane.v1.SecretStoreService.ListMintedCredentials:input_type -> controlplane.v1.ListMintedCredentialsRequest
+	30, // 61: controlplane.v1.SecretStoreService.RevokeMintedCredential:input_type -> controlplane.v1.RevokeMintedCredentialRequest
+	32, // 62: controlplane.v1.SecretStoreService.RotateMintedCredential:input_type -> controlplane.v1.RotateMintedCredentialRequest
+	39, // 63: controlplane.v1.SecretStoreService.ListSecrets:input_type -> controlplane.v1.ListSecretsRequest
+	41, // 64: controlplane.v1.SecretStoreService.ListUsableSecrets:input_type -> controlplane.v1.ListUsableSecretsRequest
+	45, // 65: controlplane.v1.SecretStoreService.GetSecretVersions:input_type -> controlplane.v1.GetSecretVersionsRequest
+	47, // 66: controlplane.v1.SecretStoreService.SetSecret:input_type -> controlplane.v1.SetSecretRequest
+	53, // 67: controlplane.v1.SecretStoreService.DeleteSecret:input_type -> controlplane.v1.DeleteSecretRequest
+	55, // 68: controlplane.v1.SecretStoreService.UndeleteSecret:input_type -> controlplane.v1.UndeleteSecretRequest
+	57, // 69: controlplane.v1.SecretStoreService.DestroySecret:input_type -> controlplane.v1.DestroySecretRequest
+	48, // 70: controlplane.v1.SecretStoreService.BeginStepUp:input_type -> controlplane.v1.BeginStepUpRequest
+	50, // 71: controlplane.v1.SecretStoreService.CompleteStepUp:input_type -> controlplane.v1.CompleteStepUpRequest
+	9,  // 72: controlplane.v1.SecretStoreService.GrantHostedHTTPUse:output_type -> controlplane.v1.GrantHostedHTTPUseResponse
+	11, // 73: controlplane.v1.SecretStoreService.RevokeHostedHTTPUse:output_type -> controlplane.v1.RevokeHostedHTTPUseResponse
+	14, // 74: controlplane.v1.SecretStoreService.AllowSecretUse:output_type -> controlplane.v1.AllowSecretUseResponse
+	16, // 75: controlplane.v1.SecretStoreService.DenySecretUse:output_type -> controlplane.v1.DenySecretUseResponse
+	19, // 76: controlplane.v1.SecretStoreService.ListSecretAccess:output_type -> controlplane.v1.ListSecretAccessResponse
+	22, // 77: controlplane.v1.SecretStoreService.RequestCredential:output_type -> controlplane.v1.RequestCredentialResponse
+	24, // 78: controlplane.v1.SecretStoreService.ListCredentialRequests:output_type -> controlplane.v1.ListCredentialRequestsResponse
+	26, // 79: controlplane.v1.SecretStoreService.DecideCredentialRequest:output_type -> controlplane.v1.DecideCredentialRequestResponse
+	35, // 80: controlplane.v1.SecretStoreService.CancelCredentialRequest:output_type -> controlplane.v1.CancelCredentialRequestResponse
+	29, // 81: controlplane.v1.SecretStoreService.ListMintedCredentials:output_type -> controlplane.v1.ListMintedCredentialsResponse
+	31, // 82: controlplane.v1.SecretStoreService.RevokeMintedCredential:output_type -> controlplane.v1.RevokeMintedCredentialResponse
+	33, // 83: controlplane.v1.SecretStoreService.RotateMintedCredential:output_type -> controlplane.v1.RotateMintedCredentialResponse
+	40, // 84: controlplane.v1.SecretStoreService.ListSecrets:output_type -> controlplane.v1.ListSecretsResponse
+	42, // 85: controlplane.v1.SecretStoreService.ListUsableSecrets:output_type -> controlplane.v1.ListUsableSecretsResponse
+	46, // 86: controlplane.v1.SecretStoreService.GetSecretVersions:output_type -> controlplane.v1.GetSecretVersionsResponse
+	52, // 87: controlplane.v1.SecretStoreService.SetSecret:output_type -> controlplane.v1.SetSecretResponse
+	54, // 88: controlplane.v1.SecretStoreService.DeleteSecret:output_type -> controlplane.v1.DeleteSecretResponse
+	56, // 89: controlplane.v1.SecretStoreService.UndeleteSecret:output_type -> controlplane.v1.UndeleteSecretResponse
+	58, // 90: controlplane.v1.SecretStoreService.DestroySecret:output_type -> controlplane.v1.DestroySecretResponse
+	49, // 91: controlplane.v1.SecretStoreService.BeginStepUp:output_type -> controlplane.v1.BeginStepUpResponse
+	51, // 92: controlplane.v1.SecretStoreService.CompleteStepUp:output_type -> controlplane.v1.CompleteStepUpResponse
+	72, // [72:93] is the sub-list for method output_type
+	51, // [51:72] is the sub-list for method input_type
+	51, // [51:51] is the sub-list for extension type_name
+	51, // [51:51] is the sub-list for extension extendee
+	0,  // [0:51] is the sub-list for field type_name
 }
 
 func init() { file_services_secret_store_v1_secret_store_proto_init() }
@@ -3922,14 +4465,15 @@ func file_services_secret_store_v1_secret_store_proto_init() {
 	if File_services_secret_store_v1_secret_store_proto != nil {
 		return
 	}
-	file_services_secret_store_v1_secret_store_proto_msgTypes[35].OneofWrappers = []any{}
+	file_services_secret_store_v1_secret_store_proto_msgTypes[33].OneofWrappers = []any{}
+	file_services_secret_store_v1_secret_store_proto_msgTypes[39].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_services_secret_store_v1_secret_store_proto_rawDesc), len(file_services_secret_store_v1_secret_store_proto_rawDesc)),
-			NumEnums:      6,
-			NumMessages:   47,
+			NumEnums:      8,
+			NumMessages:   51,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

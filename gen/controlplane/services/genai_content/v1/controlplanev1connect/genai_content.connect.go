@@ -39,6 +39,9 @@ const (
 	// GenAIContentServiceSetOrgContentCaptureDisabledProcedure is the fully-qualified name of the
 	// GenAIContentService's SetOrgContentCaptureDisabled RPC.
 	GenAIContentServiceSetOrgContentCaptureDisabledProcedure = "/controlplane.v1.GenAIContentService/SetOrgContentCaptureDisabled"
+	// GenAIContentServiceGetGenAIContentProcedure is the fully-qualified name of the
+	// GenAIContentService's GetGenAIContent RPC.
+	GenAIContentServiceGetGenAIContentProcedure = "/controlplane.v1.GenAIContentService/GetGenAIContent"
 )
 
 // GenAIContentServiceClient is a client for the controlplane.v1.GenAIContentService service.
@@ -57,6 +60,22 @@ type GenAIContentServiceClient interface {
 	//
 	// forge:custom — see GetContentCaptureSettings.
 	SetOrgContentCaptureDisabled(context.Context, *connect.Request[v1.SetOrgContentCaptureDisabledRequest]) (*connect.Response[v1.SetOrgContentCaptureDisabledResponse], error)
+	// GetGenAIContent returns the captured content of one trace in ONE
+	// environment (scope.env_ids holds exactly one id). It needs the
+	// obs:content:read scope for that environment: a person's grant (org-wide or
+	// bound to the environment), or a credential acting for a person that
+	// carries it. obs:read, obs:triage, obs:write and db:query never imply it,
+	// and an org automation token (no person) is always refused. Without it:
+	// PermissionDenied, reason scope_missing, x-forge-error-scopes
+	// obs:content:read.
+	//
+	// Every authorized read is audited (genai_content.read, one record, its id
+	// in audit_id) before anything is returned; a read that cannot be audited
+	// fails Internal and returns no content.
+	//
+	// forge:custom — authorization by a sensitive per-env grant, an audit
+	// record and a read of the org's content database.
+	GetGenAIContent(context.Context, *connect.Request[v1.GetGenAIContentRequest]) (*connect.Response[v1.GetGenAIContentResponse], error)
 }
 
 // NewGenAIContentServiceClient constructs a client for the controlplane.v1.GenAIContentService
@@ -83,6 +102,13 @@ func NewGenAIContentServiceClient(httpClient connect.HTTPClient, baseURL string,
 			connect.WithSchema(genAIContentServiceMethods.ByName("SetOrgContentCaptureDisabled")),
 			connect.WithClientOptions(opts...),
 		),
+		getGenAIContent: connect.NewClient[v1.GetGenAIContentRequest, v1.GetGenAIContentResponse](
+			httpClient,
+			baseURL+GenAIContentServiceGetGenAIContentProcedure,
+			connect.WithSchema(genAIContentServiceMethods.ByName("GetGenAIContent")),
+			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
@@ -90,6 +116,7 @@ func NewGenAIContentServiceClient(httpClient connect.HTTPClient, baseURL string,
 type genAIContentServiceClient struct {
 	getContentCaptureSettings    *connect.Client[v1.GetContentCaptureSettingsRequest, v1.GetContentCaptureSettingsResponse]
 	setOrgContentCaptureDisabled *connect.Client[v1.SetOrgContentCaptureDisabledRequest, v1.SetOrgContentCaptureDisabledResponse]
+	getGenAIContent              *connect.Client[v1.GetGenAIContentRequest, v1.GetGenAIContentResponse]
 }
 
 // GetContentCaptureSettings calls controlplane.v1.GenAIContentService.GetContentCaptureSettings.
@@ -101,6 +128,11 @@ func (c *genAIContentServiceClient) GetContentCaptureSettings(ctx context.Contex
 // controlplane.v1.GenAIContentService.SetOrgContentCaptureDisabled.
 func (c *genAIContentServiceClient) SetOrgContentCaptureDisabled(ctx context.Context, req *connect.Request[v1.SetOrgContentCaptureDisabledRequest]) (*connect.Response[v1.SetOrgContentCaptureDisabledResponse], error) {
 	return c.setOrgContentCaptureDisabled.CallUnary(ctx, req)
+}
+
+// GetGenAIContent calls controlplane.v1.GenAIContentService.GetGenAIContent.
+func (c *genAIContentServiceClient) GetGenAIContent(ctx context.Context, req *connect.Request[v1.GetGenAIContentRequest]) (*connect.Response[v1.GetGenAIContentResponse], error) {
+	return c.getGenAIContent.CallUnary(ctx, req)
 }
 
 // GenAIContentServiceHandler is an implementation of the controlplane.v1.GenAIContentService
@@ -120,6 +152,22 @@ type GenAIContentServiceHandler interface {
 	//
 	// forge:custom — see GetContentCaptureSettings.
 	SetOrgContentCaptureDisabled(context.Context, *connect.Request[v1.SetOrgContentCaptureDisabledRequest]) (*connect.Response[v1.SetOrgContentCaptureDisabledResponse], error)
+	// GetGenAIContent returns the captured content of one trace in ONE
+	// environment (scope.env_ids holds exactly one id). It needs the
+	// obs:content:read scope for that environment: a person's grant (org-wide or
+	// bound to the environment), or a credential acting for a person that
+	// carries it. obs:read, obs:triage, obs:write and db:query never imply it,
+	// and an org automation token (no person) is always refused. Without it:
+	// PermissionDenied, reason scope_missing, x-forge-error-scopes
+	// obs:content:read.
+	//
+	// Every authorized read is audited (genai_content.read, one record, its id
+	// in audit_id) before anything is returned; a read that cannot be audited
+	// fails Internal and returns no content.
+	//
+	// forge:custom — authorization by a sensitive per-env grant, an audit
+	// record and a read of the org's content database.
+	GetGenAIContent(context.Context, *connect.Request[v1.GetGenAIContentRequest]) (*connect.Response[v1.GetGenAIContentResponse], error)
 }
 
 // NewGenAIContentServiceHandler builds an HTTP handler from the service implementation. It returns
@@ -142,12 +190,21 @@ func NewGenAIContentServiceHandler(svc GenAIContentServiceHandler, opts ...conne
 		connect.WithSchema(genAIContentServiceMethods.ByName("SetOrgContentCaptureDisabled")),
 		connect.WithHandlerOptions(opts...),
 	)
+	genAIContentServiceGetGenAIContentHandler := connect.NewUnaryHandler(
+		GenAIContentServiceGetGenAIContentProcedure,
+		svc.GetGenAIContent,
+		connect.WithSchema(genAIContentServiceMethods.ByName("GetGenAIContent")),
+		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/controlplane.v1.GenAIContentService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case GenAIContentServiceGetContentCaptureSettingsProcedure:
 			genAIContentServiceGetContentCaptureSettingsHandler.ServeHTTP(w, r)
 		case GenAIContentServiceSetOrgContentCaptureDisabledProcedure:
 			genAIContentServiceSetOrgContentCaptureDisabledHandler.ServeHTTP(w, r)
+		case GenAIContentServiceGetGenAIContentProcedure:
+			genAIContentServiceGetGenAIContentHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -163,4 +220,8 @@ func (UnimplementedGenAIContentServiceHandler) GetContentCaptureSettings(context
 
 func (UnimplementedGenAIContentServiceHandler) SetOrgContentCaptureDisabled(context.Context, *connect.Request[v1.SetOrgContentCaptureDisabledRequest]) (*connect.Response[v1.SetOrgContentCaptureDisabledResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("controlplane.v1.GenAIContentService.SetOrgContentCaptureDisabled is not implemented"))
+}
+
+func (UnimplementedGenAIContentServiceHandler) GetGenAIContent(context.Context, *connect.Request[v1.GetGenAIContentRequest]) (*connect.Response[v1.GetGenAIContentResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("controlplane.v1.GenAIContentService.GetGenAIContent is not implemented"))
 }

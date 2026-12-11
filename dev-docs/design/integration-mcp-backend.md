@@ -1231,6 +1231,61 @@ implementation. It settles §11, changes manifests only, and does not block the 
 - user-added remote MCP;
 - a Google Picker.
 
+Gmail and "binary content as attachments" since shipped; see §9.1.
+
+### 9.1 Gmail on Google's Gmail MCP server, and attachments by reference
+
+The owner decided to move Gmail's agent tools to Google's hosted Gmail MCP server
+(`gmailmcp.googleapis.com/mcp/v1`). The work added two generic manifest features, each additive
+under semver v1.
+
+**Gmail's manifest has both an `mcp:` block and its REST actions.**
+- The MCP tools run on the existing `gmail` connection, which keeps its own oauth2 grant.
+  - `gmail.modify` was added to its scopes, and `gmailmcp.googleapis.com` to `allowed_hosts`.
+  - The shared `google` connection is not used: a `use` would orphan every saved gmail connection.
+- The REST actions stay for workflow nodes, the polled `message.received` trigger and GTM.
+- Three tools are excluded:
+  - `create_filter`, because it needs `gmail.settings.basic`;
+  - the two `apply_sensitive_*_label` tools, which Google's own descriptions say to avoid.
+- A connection made before `gmail.modify` was requested gets Google's 403 insufficient scope. go:mcp
+  maps that 403 to "Reconnect Gmail and allow access".
+
+**`tool.deprecated` (on `ToolSpec`) retires an agent tool without breaking it.**
+- A deprecated tool is never handed out through a group:
+  - a tag,
+  - a glob,
+  - `loadable_tools: ["*"]`,
+  - load_tool's listing or search.
+- A `tools` / `loadable_tools` list that names it exactly still gets it.
+- The action is unaffected as a workflow node.
+- The seven REST Gmail tools are deprecated, so by default an agent sees one Gmail tool set. A
+  saved workflow naming `gmail__message_send` keeps working, and that is also the way to send as a
+  "Send mail as" alias, which Google's server cannot do.
+- Rejected alternatives:
+  - `tool.expose: false` would unregister names that saved workflows use.
+  - Leaving both sets exposed gives the model two overlapping tool sets.
+  - Removing the tools waits for a major release.
+
+**`mcp.tools.<tool>.params` rewrites a vendor tool's input.**
+- The map is keyed by a path into the inlined input schema, for example `attachments[].content`.
+- Its first source, `from_attachment`, replaces a base64 property with a chat `attachment_id`:
+  - The loader rewrites the agent's schema.
+  - At call time, go:mcp opens the attachment through `httpaction.CallSite.Attachments`, as the
+    chat's owner, under read_attachment's access rule.
+  - go:mcp then writes the encoded bytes and fills the filename and MIME siblings when they are
+    empty.
+- There is a 25 MiB budget per call.
+- The replay hash covers the agent's ids, not the bytes.
+- Rejected alternatives:
+  - Gmail-specific code in mcpaction would not generalise to the next vendor that takes bytes.
+  - A Reliant-side wrapper action per send tool would duplicate the vendor schemas and drift from
+    the snapshot.
+  - Base64 through the model is expensive and corrupts easily.
+
+**Reading attachments.** No Gmail MCP tool downloads bytes. The REST action `gmail/attachment.get`
+(`messages.attachments.get`) stores the file as a chat attachment and returns its `attachment_id`.
+That id can then go to read_attachment, save_attachment, or the send tools above.
+
 ## 10. Recovery (roll forward)
 
 **Schema.** Every proto change is a new field. The only migration (a new table and a nullable

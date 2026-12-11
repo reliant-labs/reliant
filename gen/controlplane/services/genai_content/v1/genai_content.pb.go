@@ -7,6 +7,7 @@
 package controlplanev1
 
 import (
+	v1 "github.com/reliant-labs/reliant/gen/controlplane/services/observability/v1"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
 	timestamppb "google.golang.org/protobuf/types/known/timestamppb"
@@ -21,6 +22,64 @@ const (
 	// Verify that runtime/protoimpl is sufficiently up-to-date.
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
+
+// GenAIContentState says why a read returned the items it did.
+type GenAIContentState int32
+
+const (
+	GenAIContentState_GEN_AI_CONTENT_STATE_UNSPECIFIED GenAIContentState = 0
+	// Content is captured for the environment and the trace has some.
+	GenAIContentState_GEN_AI_CONTENT_STATE_CAPTURED GenAIContentState = 1
+	// The environment does not capture content (its release does not declare
+	// it, the declaration is invalid, or the org's kill switch is on).
+	GenAIContentState_GEN_AI_CONTENT_STATE_CAPTURE_OFF GenAIContentState = 2
+	// Capture is on but nothing is kept for this trace: unsampled, older than
+	// the content's retention, or not a GenAI trace.
+	GenAIContentState_GEN_AI_CONTENT_STATE_NOT_CAPTURED GenAIContentState = 3
+)
+
+// Enum value maps for GenAIContentState.
+var (
+	GenAIContentState_name = map[int32]string{
+		0: "GEN_AI_CONTENT_STATE_UNSPECIFIED",
+		1: "GEN_AI_CONTENT_STATE_CAPTURED",
+		2: "GEN_AI_CONTENT_STATE_CAPTURE_OFF",
+		3: "GEN_AI_CONTENT_STATE_NOT_CAPTURED",
+	}
+	GenAIContentState_value = map[string]int32{
+		"GEN_AI_CONTENT_STATE_UNSPECIFIED":  0,
+		"GEN_AI_CONTENT_STATE_CAPTURED":     1,
+		"GEN_AI_CONTENT_STATE_CAPTURE_OFF":  2,
+		"GEN_AI_CONTENT_STATE_NOT_CAPTURED": 3,
+	}
+)
+
+func (x GenAIContentState) Enum() *GenAIContentState {
+	p := new(GenAIContentState)
+	*p = x
+	return p
+}
+
+func (x GenAIContentState) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (GenAIContentState) Descriptor() protoreflect.EnumDescriptor {
+	return file_services_genai_content_v1_genai_content_proto_enumTypes[0].Descriptor()
+}
+
+func (GenAIContentState) Type() protoreflect.EnumType {
+	return &file_services_genai_content_v1_genai_content_proto_enumTypes[0]
+}
+
+func (x GenAIContentState) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use GenAIContentState.Descriptor instead.
+func (GenAIContentState) EnumDescriptor() ([]byte, []int) {
+	return file_services_genai_content_v1_genai_content_proto_rawDescGZIP(), []int{0}
+}
 
 type GetContentCaptureSettingsRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -395,11 +454,278 @@ func (x *SetOrgContentCaptureDisabledResponse) GetUpdatedAt() *timestamppb.Times
 	return nil
 }
 
+type GetGenAIContentRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The org and exactly one environment (env_ids). The other QueryScope
+	// fields do not narrow a content read.
+	Scope *v1.QueryScope `protobuf:"bytes,1,opt,name=scope,proto3" json:"scope,omitempty"`
+	// The trace: 32 lower-case hex characters.
+	TraceId string `protobuf:"bytes,2,opt,name=trace_id,json=traceId,proto3" json:"trace_id,omitempty"`
+	// Narrow to these spans (16 lower-case hex each). Empty = the whole trace.
+	SpanIds []string `protobuf:"bytes,3,rep,name=span_ids,json=spanIds,proto3" json:"span_ids,omitempty"`
+	// Why the content is read; recorded in the audit.
+	Reason        string `protobuf:"bytes,4,opt,name=reason,proto3" json:"reason,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetGenAIContentRequest) Reset() {
+	*x = GetGenAIContentRequest{}
+	mi := &file_services_genai_content_v1_genai_content_proto_msgTypes[5]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetGenAIContentRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetGenAIContentRequest) ProtoMessage() {}
+
+func (x *GetGenAIContentRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_services_genai_content_v1_genai_content_proto_msgTypes[5]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetGenAIContentRequest.ProtoReflect.Descriptor instead.
+func (*GetGenAIContentRequest) Descriptor() ([]byte, []int) {
+	return file_services_genai_content_v1_genai_content_proto_rawDescGZIP(), []int{5}
+}
+
+func (x *GetGenAIContentRequest) GetScope() *v1.QueryScope {
+	if x != nil {
+		return x.Scope
+	}
+	return nil
+}
+
+func (x *GetGenAIContentRequest) GetTraceId() string {
+	if x != nil {
+		return x.TraceId
+	}
+	return ""
+}
+
+func (x *GetGenAIContentRequest) GetSpanIds() []string {
+	if x != nil {
+		return x.SpanIds
+	}
+	return nil
+}
+
+func (x *GetGenAIContentRequest) GetReason() string {
+	if x != nil {
+		return x.Reason
+	}
+	return ""
+}
+
+// GenAIContentItem is one captured value of one span.
+type GenAIContentItem struct {
+	state     protoimpl.MessageState `protogen:"open.v1"`
+	SpanId    string                 `protobuf:"bytes,1,opt,name=span_id,json=spanId,proto3" json:"span_id,omitempty"`
+	Timestamp *timestamppb.Timestamp `protobuf:"bytes,2,opt,name=timestamp,proto3" json:"timestamp,omitempty"`
+	// "messages" or "tool_io".
+	Category string `protobuf:"bytes,3,opt,name=category,proto3" json:"category,omitempty"`
+	// input | output | system | tool_arguments | tool_result | other.
+	Kind string `protobuf:"bytes,4,opt,name=kind,proto3" json:"kind,omitempty"`
+	// The attribute or event the value came from.
+	Key  string `protobuf:"bytes,5,opt,name=key,proto3" json:"key,omitempty"`
+	Role string `protobuf:"bytes,6,opt,name=role,proto3" json:"role,omitempty"`
+	// The value's position within its span.
+	Index uint32 `protobuf:"varint,7,opt,name=index,proto3" json:"index,omitempty"`
+	// The captured (redacted) value.
+	Body string `protobuf:"bytes,8,opt,name=body,proto3" json:"body,omitempty"`
+	// The value was cut at the environment's max_attribute_bytes.
+	Truncated bool `protobuf:"varint,9,opt,name=truncated,proto3" json:"truncated,omitempty"`
+	// Lower-case hex SHA-256 of body.
+	Sha256        string `protobuf:"bytes,10,opt,name=sha256,proto3" json:"sha256,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GenAIContentItem) Reset() {
+	*x = GenAIContentItem{}
+	mi := &file_services_genai_content_v1_genai_content_proto_msgTypes[6]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GenAIContentItem) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GenAIContentItem) ProtoMessage() {}
+
+func (x *GenAIContentItem) ProtoReflect() protoreflect.Message {
+	mi := &file_services_genai_content_v1_genai_content_proto_msgTypes[6]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GenAIContentItem.ProtoReflect.Descriptor instead.
+func (*GenAIContentItem) Descriptor() ([]byte, []int) {
+	return file_services_genai_content_v1_genai_content_proto_rawDescGZIP(), []int{6}
+}
+
+func (x *GenAIContentItem) GetSpanId() string {
+	if x != nil {
+		return x.SpanId
+	}
+	return ""
+}
+
+func (x *GenAIContentItem) GetTimestamp() *timestamppb.Timestamp {
+	if x != nil {
+		return x.Timestamp
+	}
+	return nil
+}
+
+func (x *GenAIContentItem) GetCategory() string {
+	if x != nil {
+		return x.Category
+	}
+	return ""
+}
+
+func (x *GenAIContentItem) GetKind() string {
+	if x != nil {
+		return x.Kind
+	}
+	return ""
+}
+
+func (x *GenAIContentItem) GetKey() string {
+	if x != nil {
+		return x.Key
+	}
+	return ""
+}
+
+func (x *GenAIContentItem) GetRole() string {
+	if x != nil {
+		return x.Role
+	}
+	return ""
+}
+
+func (x *GenAIContentItem) GetIndex() uint32 {
+	if x != nil {
+		return x.Index
+	}
+	return 0
+}
+
+func (x *GenAIContentItem) GetBody() string {
+	if x != nil {
+		return x.Body
+	}
+	return ""
+}
+
+func (x *GenAIContentItem) GetTruncated() bool {
+	if x != nil {
+		return x.Truncated
+	}
+	return false
+}
+
+func (x *GenAIContentItem) GetSha256() string {
+	if x != nil {
+		return x.Sha256
+	}
+	return ""
+}
+
+type GetGenAIContentResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	State GenAIContentState      `protobuf:"varint,1,opt,name=state,proto3,enum=controlplane.v1.GenAIContentState" json:"state,omitempty"`
+	Items []*GenAIContentItem    `protobuf:"bytes,2,rep,name=items,proto3" json:"items,omitempty"`
+	// More items exist than one read returns.
+	Truncated bool `protobuf:"varint,3,opt,name=truncated,proto3" json:"truncated,omitempty"`
+	// The audit record of this read.
+	AuditId       string `protobuf:"bytes,4,opt,name=audit_id,json=auditId,proto3" json:"audit_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetGenAIContentResponse) Reset() {
+	*x = GetGenAIContentResponse{}
+	mi := &file_services_genai_content_v1_genai_content_proto_msgTypes[7]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetGenAIContentResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetGenAIContentResponse) ProtoMessage() {}
+
+func (x *GetGenAIContentResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_services_genai_content_v1_genai_content_proto_msgTypes[7]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetGenAIContentResponse.ProtoReflect.Descriptor instead.
+func (*GetGenAIContentResponse) Descriptor() ([]byte, []int) {
+	return file_services_genai_content_v1_genai_content_proto_rawDescGZIP(), []int{7}
+}
+
+func (x *GetGenAIContentResponse) GetState() GenAIContentState {
+	if x != nil {
+		return x.State
+	}
+	return GenAIContentState_GEN_AI_CONTENT_STATE_UNSPECIFIED
+}
+
+func (x *GetGenAIContentResponse) GetItems() []*GenAIContentItem {
+	if x != nil {
+		return x.Items
+	}
+	return nil
+}
+
+func (x *GetGenAIContentResponse) GetTruncated() bool {
+	if x != nil {
+		return x.Truncated
+	}
+	return false
+}
+
+func (x *GetGenAIContentResponse) GetAuditId() string {
+	if x != nil {
+		return x.AuditId
+	}
+	return ""
+}
+
 var File_services_genai_content_v1_genai_content_proto protoreflect.FileDescriptor
 
 const file_services_genai_content_v1_genai_content_proto_rawDesc = "" +
 	"\n" +
-	"-services/genai_content/v1/genai_content.proto\x12\x0fcontrolplane.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"9\n" +
+	"-services/genai_content/v1/genai_content.proto\x12\x0fcontrolplane.v1\x1a\x1fgoogle/protobuf/timestamp.proto\x1a-services/observability/v1/observability.proto\"9\n" +
 	" GetContentCaptureSettingsRequest\x12\x15\n" +
 	"\x06org_id\x18\x01 \x01(\tR\x05orgId\"\xb4\x02\n" +
 	"\x19ContentCaptureEnvironment\x12\x15\n" +
@@ -430,10 +756,38 @@ const file_services_genai_content_v1_genai_content_proto_rawDesc = "" +
 	"\n" +
 	"updated_by\x18\x03 \x01(\tR\tupdatedBy\x129\n" +
 	"\n" +
-	"updated_at\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\tupdatedAt2\xad\x02\n" +
+	"updated_at\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\tupdatedAt\"\x99\x01\n" +
+	"\x16GetGenAIContentRequest\x121\n" +
+	"\x05scope\x18\x01 \x01(\v2\x1b.controlplane.v1.QueryScopeR\x05scope\x12\x19\n" +
+	"\btrace_id\x18\x02 \x01(\tR\atraceId\x12\x19\n" +
+	"\bspan_ids\x18\x03 \x03(\tR\aspanIds\x12\x16\n" +
+	"\x06reason\x18\x04 \x01(\tR\x06reason\"\x9b\x02\n" +
+	"\x10GenAIContentItem\x12\x17\n" +
+	"\aspan_id\x18\x01 \x01(\tR\x06spanId\x128\n" +
+	"\ttimestamp\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\ttimestamp\x12\x1a\n" +
+	"\bcategory\x18\x03 \x01(\tR\bcategory\x12\x12\n" +
+	"\x04kind\x18\x04 \x01(\tR\x04kind\x12\x10\n" +
+	"\x03key\x18\x05 \x01(\tR\x03key\x12\x12\n" +
+	"\x04role\x18\x06 \x01(\tR\x04role\x12\x14\n" +
+	"\x05index\x18\a \x01(\rR\x05index\x12\x12\n" +
+	"\x04body\x18\b \x01(\tR\x04body\x12\x1c\n" +
+	"\ttruncated\x18\t \x01(\bR\ttruncated\x12\x16\n" +
+	"\x06sha256\x18\n" +
+	" \x01(\tR\x06sha256\"\xc5\x01\n" +
+	"\x17GetGenAIContentResponse\x128\n" +
+	"\x05state\x18\x01 \x01(\x0e2\".controlplane.v1.GenAIContentStateR\x05state\x127\n" +
+	"\x05items\x18\x02 \x03(\v2!.controlplane.v1.GenAIContentItemR\x05items\x12\x1c\n" +
+	"\ttruncated\x18\x03 \x01(\bR\ttruncated\x12\x19\n" +
+	"\baudit_id\x18\x04 \x01(\tR\aauditId*\xa9\x01\n" +
+	"\x11GenAIContentState\x12$\n" +
+	" GEN_AI_CONTENT_STATE_UNSPECIFIED\x10\x00\x12!\n" +
+	"\x1dGEN_AI_CONTENT_STATE_CAPTURED\x10\x01\x12$\n" +
+	" GEN_AI_CONTENT_STATE_CAPTURE_OFF\x10\x02\x12%\n" +
+	"!GEN_AI_CONTENT_STATE_NOT_CAPTURED\x10\x032\x98\x03\n" +
 	"\x13GenAIContentService\x12\x87\x01\n" +
 	"\x19GetContentCaptureSettings\x121.controlplane.v1.GetContentCaptureSettingsRequest\x1a2.controlplane.v1.GetContentCaptureSettingsResponse\"\x03\x90\x02\x01\x12\x8b\x01\n" +
-	"\x1cSetOrgContentCaptureDisabled\x124.controlplane.v1.SetOrgContentCaptureDisabledRequest\x1a5.controlplane.v1.SetOrgContentCaptureDisabledResponseB\xe0\x01\n" +
+	"\x1cSetOrgContentCaptureDisabled\x124.controlplane.v1.SetOrgContentCaptureDisabledRequest\x1a5.controlplane.v1.SetOrgContentCaptureDisabledResponse\x12i\n" +
+	"\x0fGetGenAIContent\x12'.controlplane.v1.GetGenAIContentRequest\x1a(.controlplane.v1.GetGenAIContentResponse\"\x03\x90\x02\x01B\xe0\x01\n" +
 	"\x13com.controlplane.v1B\x11GenaiContentProtoP\x01ZYgithub.com/reliant-labs/reliant/gen/controlplane/services/genai_content/v1;controlplanev1\xa2\x02\x03CXX\xaa\x02\x0fControlplane.V1\xca\x02\x0fControlplane\\V1\xe2\x02\x1bControlplane\\V1\\GPBMetadata\xea\x02\x10Controlplane::V1b\x06proto3"
 
 var (
@@ -448,28 +802,40 @@ func file_services_genai_content_v1_genai_content_proto_rawDescGZIP() []byte {
 	return file_services_genai_content_v1_genai_content_proto_rawDescData
 }
 
-var file_services_genai_content_v1_genai_content_proto_msgTypes = make([]protoimpl.MessageInfo, 5)
+var file_services_genai_content_v1_genai_content_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
+var file_services_genai_content_v1_genai_content_proto_msgTypes = make([]protoimpl.MessageInfo, 8)
 var file_services_genai_content_v1_genai_content_proto_goTypes = []any{
-	(*GetContentCaptureSettingsRequest)(nil),     // 0: controlplane.v1.GetContentCaptureSettingsRequest
-	(*ContentCaptureEnvironment)(nil),            // 1: controlplane.v1.ContentCaptureEnvironment
-	(*GetContentCaptureSettingsResponse)(nil),    // 2: controlplane.v1.GetContentCaptureSettingsResponse
-	(*SetOrgContentCaptureDisabledRequest)(nil),  // 3: controlplane.v1.SetOrgContentCaptureDisabledRequest
-	(*SetOrgContentCaptureDisabledResponse)(nil), // 4: controlplane.v1.SetOrgContentCaptureDisabledResponse
-	(*timestamppb.Timestamp)(nil),                // 5: google.protobuf.Timestamp
+	(GenAIContentState)(0),                       // 0: controlplane.v1.GenAIContentState
+	(*GetContentCaptureSettingsRequest)(nil),     // 1: controlplane.v1.GetContentCaptureSettingsRequest
+	(*ContentCaptureEnvironment)(nil),            // 2: controlplane.v1.ContentCaptureEnvironment
+	(*GetContentCaptureSettingsResponse)(nil),    // 3: controlplane.v1.GetContentCaptureSettingsResponse
+	(*SetOrgContentCaptureDisabledRequest)(nil),  // 4: controlplane.v1.SetOrgContentCaptureDisabledRequest
+	(*SetOrgContentCaptureDisabledResponse)(nil), // 5: controlplane.v1.SetOrgContentCaptureDisabledResponse
+	(*GetGenAIContentRequest)(nil),               // 6: controlplane.v1.GetGenAIContentRequest
+	(*GenAIContentItem)(nil),                     // 7: controlplane.v1.GenAIContentItem
+	(*GetGenAIContentResponse)(nil),              // 8: controlplane.v1.GetGenAIContentResponse
+	(*timestamppb.Timestamp)(nil),                // 9: google.protobuf.Timestamp
+	(*v1.QueryScope)(nil),                        // 10: controlplane.v1.QueryScope
 }
 var file_services_genai_content_v1_genai_content_proto_depIdxs = []int32{
-	5, // 0: controlplane.v1.GetContentCaptureSettingsResponse.updated_at:type_name -> google.protobuf.Timestamp
-	1, // 1: controlplane.v1.GetContentCaptureSettingsResponse.envs:type_name -> controlplane.v1.ContentCaptureEnvironment
-	5, // 2: controlplane.v1.SetOrgContentCaptureDisabledResponse.updated_at:type_name -> google.protobuf.Timestamp
-	0, // 3: controlplane.v1.GenAIContentService.GetContentCaptureSettings:input_type -> controlplane.v1.GetContentCaptureSettingsRequest
-	3, // 4: controlplane.v1.GenAIContentService.SetOrgContentCaptureDisabled:input_type -> controlplane.v1.SetOrgContentCaptureDisabledRequest
-	2, // 5: controlplane.v1.GenAIContentService.GetContentCaptureSettings:output_type -> controlplane.v1.GetContentCaptureSettingsResponse
-	4, // 6: controlplane.v1.GenAIContentService.SetOrgContentCaptureDisabled:output_type -> controlplane.v1.SetOrgContentCaptureDisabledResponse
-	5, // [5:7] is the sub-list for method output_type
-	3, // [3:5] is the sub-list for method input_type
-	3, // [3:3] is the sub-list for extension type_name
-	3, // [3:3] is the sub-list for extension extendee
-	0, // [0:3] is the sub-list for field type_name
+	9,  // 0: controlplane.v1.GetContentCaptureSettingsResponse.updated_at:type_name -> google.protobuf.Timestamp
+	2,  // 1: controlplane.v1.GetContentCaptureSettingsResponse.envs:type_name -> controlplane.v1.ContentCaptureEnvironment
+	9,  // 2: controlplane.v1.SetOrgContentCaptureDisabledResponse.updated_at:type_name -> google.protobuf.Timestamp
+	10, // 3: controlplane.v1.GetGenAIContentRequest.scope:type_name -> controlplane.v1.QueryScope
+	9,  // 4: controlplane.v1.GenAIContentItem.timestamp:type_name -> google.protobuf.Timestamp
+	0,  // 5: controlplane.v1.GetGenAIContentResponse.state:type_name -> controlplane.v1.GenAIContentState
+	7,  // 6: controlplane.v1.GetGenAIContentResponse.items:type_name -> controlplane.v1.GenAIContentItem
+	1,  // 7: controlplane.v1.GenAIContentService.GetContentCaptureSettings:input_type -> controlplane.v1.GetContentCaptureSettingsRequest
+	4,  // 8: controlplane.v1.GenAIContentService.SetOrgContentCaptureDisabled:input_type -> controlplane.v1.SetOrgContentCaptureDisabledRequest
+	6,  // 9: controlplane.v1.GenAIContentService.GetGenAIContent:input_type -> controlplane.v1.GetGenAIContentRequest
+	3,  // 10: controlplane.v1.GenAIContentService.GetContentCaptureSettings:output_type -> controlplane.v1.GetContentCaptureSettingsResponse
+	5,  // 11: controlplane.v1.GenAIContentService.SetOrgContentCaptureDisabled:output_type -> controlplane.v1.SetOrgContentCaptureDisabledResponse
+	8,  // 12: controlplane.v1.GenAIContentService.GetGenAIContent:output_type -> controlplane.v1.GetGenAIContentResponse
+	10, // [10:13] is the sub-list for method output_type
+	7,  // [7:10] is the sub-list for method input_type
+	7,  // [7:7] is the sub-list for extension type_name
+	7,  // [7:7] is the sub-list for extension extendee
+	0,  // [0:7] is the sub-list for field type_name
 }
 
 func init() { file_services_genai_content_v1_genai_content_proto_init() }
@@ -482,13 +848,14 @@ func file_services_genai_content_v1_genai_content_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_services_genai_content_v1_genai_content_proto_rawDesc), len(file_services_genai_content_v1_genai_content_proto_rawDesc)),
-			NumEnums:      0,
-			NumMessages:   5,
+			NumEnums:      1,
+			NumMessages:   8,
 			NumExtensions: 0,
 			NumServices:   1,
 		},
 		GoTypes:           file_services_genai_content_v1_genai_content_proto_goTypes,
 		DependencyIndexes: file_services_genai_content_v1_genai_content_proto_depIdxs,
+		EnumInfos:         file_services_genai_content_v1_genai_content_proto_enumTypes,
 		MessageInfos:      file_services_genai_content_v1_genai_content_proto_msgTypes,
 	}.Build()
 	File_services_genai_content_v1_genai_content_proto = out.File

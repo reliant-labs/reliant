@@ -5,6 +5,7 @@ package controlplane.v1;
 import "buf/validate/validate.proto";
 import "forge/v1/forge.proto";
 import "google/protobuf/timestamp.proto";
+import "services/observability/v1/observability.proto";
 
 option go_package = "github.com/reliant-labs/control-plane/gen/services/genai_content/v1;genai_contentv1";
 
@@ -75,6 +76,34 @@ service GenAIContentService {
       activity: {none: "recorded in the org's audit log (genai_content.capture_disabled.set)"}
     };
   }
+  // GetGenAIContent returns the captured content of one trace in ONE
+  // environment (scope.env_ids holds exactly one id). It needs the
+  // obs:content:read scope for that environment: a person's grant (org-wide or
+  // bound to the environment), or a credential acting for a person that
+  // carries it. obs:read, obs:triage, obs:write and db:query never imply it,
+  // and an org automation token (no person) is always refused. Without it:
+  // PermissionDenied, reason scope_missing, x-forge-error-scopes
+  // obs:content:read.
+  //
+  // Every authorized read is audited (genai_content.read, one record, its id
+  // in audit_id) before anything is returned; a read that cannot be audited
+  // fails Internal and returns no content.
+  //
+  // forge:custom — authorization by a sensitive per-env grant, an audit
+  // record and a read of the org's content database.
+  rpc GetGenAIContent(GetGenAIContentRequest) returns (GetGenAIContentResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+    option (forge.v1.method) = {
+      auth_required: true
+      errors: [
+        "InvalidArgument",
+        "PermissionDenied",
+        "Internal",
+        "Unavailable"
+      ]
+      activity: {none: "recorded in the org's audit log (genai_content.read)"}
+    };
+  }
 }
 
 message GetContentCaptureSettingsRequest {
@@ -135,4 +164,64 @@ message SetOrgContentCaptureDisabledResponse {
   string reason = 2;
   string updated_by = 3;
   google.protobuf.Timestamp updated_at = 4;
+}
+
+message GetGenAIContentRequest {
+  // The org and exactly one environment (env_ids). The other QueryScope
+  // fields do not narrow a content read.
+  QueryScope scope = 1 [(buf.validate.field).required = true];
+  // The trace: 32 lower-case hex characters.
+  string trace_id = 2 [(buf.validate.field).string.pattern = "^[0-9a-f]{32}$"];
+  // Narrow to these spans (16 lower-case hex each). Empty = the whole trace.
+  repeated string span_ids = 3 [(buf.validate.field).repeated = {
+    max_items: 1000
+    items: {
+      string: {pattern: "^[0-9a-f]{16}$"}
+    }
+  }];
+  // Why the content is read; recorded in the audit.
+  string reason = 4 [(buf.validate.field).string.max_len = 1024];
+}
+
+// GenAIContentState says why a read returned the items it did.
+enum GenAIContentState {
+  GEN_AI_CONTENT_STATE_UNSPECIFIED = 0;
+  // Content is captured for the environment and the trace has some.
+  GEN_AI_CONTENT_STATE_CAPTURED = 1;
+  // The environment does not capture content (its release does not declare
+  // it, the declaration is invalid, or the org's kill switch is on).
+  GEN_AI_CONTENT_STATE_CAPTURE_OFF = 2;
+  // Capture is on but nothing is kept for this trace: unsampled, older than
+  // the content's retention, or not a GenAI trace.
+  GEN_AI_CONTENT_STATE_NOT_CAPTURED = 3;
+}
+
+// GenAIContentItem is one captured value of one span.
+message GenAIContentItem {
+  string span_id = 1;
+  google.protobuf.Timestamp timestamp = 2;
+  // "messages" or "tool_io".
+  string category = 3;
+  // input | output | system | tool_arguments | tool_result | other.
+  string kind = 4;
+  // The attribute or event the value came from.
+  string key = 5;
+  string role = 6;
+  // The value's position within its span.
+  uint32 index = 7;
+  // The captured (redacted) value.
+  string body = 8;
+  // The value was cut at the environment's max_attribute_bytes.
+  bool truncated = 9;
+  // Lower-case hex SHA-256 of body.
+  string sha256 = 10;
+}
+
+message GetGenAIContentResponse {
+  GenAIContentState state = 1;
+  repeated GenAIContentItem items = 2;
+  // More items exist than one read returns.
+  bool truncated = 3;
+  // The audit record of this read.
+  string audit_id = 4;
 }

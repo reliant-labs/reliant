@@ -409,6 +409,7 @@ func CustomFunctions() []cel.EnvOption {
 		celMergeFunction(),
 		celParseDurationFunction(),
 		celNowFunction(),
+		celDateInTimezoneFunction(),
 		celSpawnFunction(),
 		celUntrustedFunctions(),
 	}
@@ -703,6 +704,24 @@ func celParseDurationFunction() cel.EnvOption {
 			}),
 		),
 	)
+}
+
+// celDateInTimezoneFunction resolves a calendar date at local midnight, using
+// the offset at that boundary (not the offset at the time the workflow runs).
+func celDateInTimezoneFunction() cel.EnvOption {
+	return cel.Function("dateInTimezone",
+		cel.Overload("dateInTimezone_string_string", []*cel.Type{cel.StringType, cel.StringType}, cel.StringType,
+			cel.BinaryBinding(func(date, zone ref.Val) ref.Val {
+				loc, err := time.LoadLocation(string(zone.(types.String)))
+				if err != nil {
+					return types.NewErr("dateInTimezone: %v", err)
+				}
+				t, err := time.ParseInLocation("2006-01-02", string(date.(types.String)), loc)
+				if err != nil {
+					return types.NewErr("dateInTimezone: %v", err)
+				}
+				return types.String(t.Format(time.RFC3339))
+			})))
 }
 
 // celNowFunction returns the current time as an RFC3339 string.
