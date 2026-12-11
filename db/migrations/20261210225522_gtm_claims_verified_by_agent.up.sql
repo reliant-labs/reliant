@@ -1,4 +1,4 @@
--- forge:backward-compatible — adds two NOT NULL columns with constant defaults ('') to gtm_claims and a CHECK pairing them; the previous release never names them, its writes leave them as they are, and '' on a VERIFIED row reads as a person's verification.
+-- forge:backward-compatible — adds defaulted provenance columns and paired CHECKs; legacy verification writes clear agent ownership via a trigger, and empty provenance on a VERIFIED row reads as a person's verification.
 
 -- Migration: gtm_claims_verified_by_agent
 -- Created: 2026-12-10T17:46:37Z
@@ -30,6 +30,7 @@
 SET LOCAL lock_timeout = '5s';
 
 ALTER TABLE gtm_claims
+    ADD COLUMN verification_revision INTEGER NOT NULL DEFAULT 0,
     ADD COLUMN verified_by_kind TEXT NOT NULL DEFAULT ''
         CONSTRAINT gtm_claims_verified_by_kind_known
         CHECK (verified_by_kind IN ('', 'GTM_ACTOR_KIND_PERSON', 'GTM_ACTOR_KIND_AGENT')),
@@ -41,3 +42,28 @@ ALTER TABLE gtm_claims
         OR (verified_by_kind = 'GTM_ACTOR_KIND_PERSON' AND verification_method = 'GTM_VERIFICATION_METHOD_PERSON')
         OR (verified_by_kind = 'GTM_ACTOR_KIND_AGENT'
             AND verification_method IN ('GTM_VERIFICATION_METHOD_QUOTE_FOUND', 'GTM_VERIFICATION_METHOD_CODE_PERMALINK')));
+
+-- New writers stamp the revision even when the provenance values stay the
+-- same (agent re-verification). Legacy writers cannot supply that stamp.
+-- Clear inherited provenance when they change verification or its evidence.
+CREATE FUNCTION gtm_claims_legacy_verification() RETURNS trigger
+LANGUAGE plpgsql AS $$
+BEGIN
+    IF NEW.verification_revision <> NEW.revision AND (
+        NEW.verified_by IS DISTINCT FROM OLD.verified_by
+        OR NEW.verified_at IS DISTINCT FROM OLD.verified_at
+        OR NEW.status IS DISTINCT FROM OLD.status
+        OR NEW.source_url IS DISTINCT FROM OLD.source_url
+        OR NEW.source_kind IS DISTINCT FROM OLD.source_kind
+        OR NEW.excerpt IS DISTINCT FROM OLD.excerpt
+    ) THEN
+        NEW.verified_by_kind := '';
+        NEW.verification_method := '';
+    END IF;
+    RETURN NEW;
+END;
+$$;
+
+CREATE TRIGGER gtm_claims_legacy_verification
+BEFORE UPDATE ON gtm_claims
+FOR EACH ROW EXECUTE FUNCTION gtm_claims_legacy_verification();

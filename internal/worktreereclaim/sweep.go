@@ -179,15 +179,21 @@ const (
 	// ClassAutoSafe: clean, HEAD on a remote, idle CleanIdle. Reclaimed in
 	// mode on without asking, after capture.
 	ClassAutoSafe SweepClass = "auto_safe"
-	// ClassAutoCapture: its only work is commits on no remote, reflog-only
-	// tips and changes that are a tool's output (regenerableChange), idle
-	// CaptureIdle. Reclaimed in mode on without asking, through the capture
-	// and fingerprint verification of an approved reclaim; Reason says what
-	// the capture keeps (dirty, unpushed or unreachable_history). A state a
-	// person declined is never reclaimed.
+	// ClassAutoCapture: its work is commits on no remote, reflog-only tips
+	// or uncommitted changes, all of which its capture keeps (tracked and
+	// untracked files, the index, orphan history). Changes that are only a
+	// tool's output (regenerableChange) wait CaptureIdle; any other change
+	// (a hand edit) waits the longer of CaptureIdle and ApprovalIdle.
+	// Reclaimed in mode on without asking (owner, 2026-12-10: a worktree
+	// whose work is fully archived is safe to remove; reclaim never waits on
+	// a person), through the capture and fingerprint verification of an
+	// approved reclaim; Reason says what the capture keeps (dirty, unpushed
+	// or unreachable_history). A state a person declined is never reclaimed.
 	ClassAutoCapture SweepClass = "auto_capture"
 	// ClassNeedsApproval: holds work only it has, idle ApprovalIdle. Never
-	// reclaimed without a person's approval of this exact state.
+	// reclaimed without a person's approval of this exact state. Only a pass
+	// whose auto-capture class is off (CaptureIdle negative,
+	// RELIANT_WORKTREE_RECLAIM_CAPTURE_IDLE=off) proposes any.
 	ClassNeedsApproval SweepClass = "needs_approval"
 	// ClassHeld: not a candidate; Reason says why.
 	ClassHeld SweepClass = "held"
@@ -769,9 +775,10 @@ func (r *Reclaimer) regenerableOnly(ctx context.Context, e *SweepEntry, base str
 	return false, detail
 }
 
-// autoCapturable reports whether a verdict that keeps a checkout lets it be
-// captured and reclaimed without asking (ClassAutoCapture): commits a capture
-// keeps, or changes that are only a tool's output.
+// autoCapturable reports whether a verdict that keeps a checkout is captured
+// and reclaimed after CaptureIdle alone: commits a capture keeps, or changes
+// that are only a tool's output. Any other kept work is captured too, after
+// captureIdle's longer wait.
 func autoCapturable(v cachedVerdict) bool {
 	switch v.Reason {
 	case ReasonUnpushed, ReasonUnreachable:
@@ -780,6 +787,18 @@ func autoCapturable(v cachedVerdict) bool {
 		return v.AutoCapture
 	}
 	return false
+}
+
+// captureIdle is how long a checkout v keeps must be idle before it is
+// captured and reclaimed: CaptureIdle for work a capture keeps without
+// judgement (autoCapturable), the longer of CaptureIdle and ApprovalIdle for
+// a hand edit, which the capture keeps just as well but whose author may
+// still come back to it.
+func captureIdle(v cachedVerdict, opts SweepOptions) time.Duration {
+	if autoCapturable(v) {
+		return opts.CaptureIdle
+	}
+	return max(opts.CaptureIdle, opts.ApprovalIdle)
 }
 
 // hiddenHold marks a cached dirty verdict that came from hidden index flags:
@@ -802,10 +821,11 @@ func (r *Reclaimer) applyVerdict(ctx context.Context, e *SweepEntry, opts SweepO
 			cache.put(e, v)
 			return
 		}
-		capture := opts.CaptureIdle > 0 && autoCapturable(v)
+		capture := opts.CaptureIdle > 0
+		wait := captureIdle(v, opts)
 		switch {
-		case capture && idle < opts.CaptureIdle:
-			e.hold(ReasonRecentlyActive, fmt.Sprintf("%s; captured and reclaimed without asking once idle %s (idle %s)", v.Detail, opts.CaptureIdle.Round(time.Hour), idle.Round(time.Hour)))
+		case capture && idle < wait:
+			e.hold(ReasonRecentlyActive, fmt.Sprintf("%s; captured and reclaimed without asking once idle %s (idle %s)", v.Detail, wait.Round(time.Hour), idle.Round(time.Hour)))
 			cache.put(e, v)
 			return
 		case !capture && idle < opts.ApprovalIdle:
