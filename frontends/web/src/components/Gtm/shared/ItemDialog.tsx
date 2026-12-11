@@ -505,7 +505,7 @@ function ManualPostStep({ item, channel }: { item: GtmItem; channel: GtmChannel 
 function ComposePostStep({ item, channel, network }: { item: GtmItem; channel: GtmChannel; network: ComposeNetwork }) {
   const orgId = useGtmOrgId();
   const [url, setUrl] = useState("");
-  const [copied, setCopied] = useState<MailtoPart | null>(null);
+  const [copied, setCopied] = useState(false);
   const onError = useGtmWriteError();
   const onSaved = useContext(ItemSavedContext);
   const record = useRecordItemPublication({ onSuccess: (res) => onSaved(res.item), onError });
@@ -603,7 +603,7 @@ function ComposePostStep({ item, channel, network }: { item: GtmItem; channel: G
 function MailAppSendStep({ item }: { item: GtmItem }) {
   const orgId = useGtmOrgId();
   const [confirming, setConfirming] = useState(false);
-  const [copied, setCopied] = useState(false);
+  const [copied, setCopied] = useState<MailtoPart | null>(null);
   const onError = useGtmWriteError();
   const onSaved = useContext(ItemSavedContext);
   const mark = useMarkItemEmailSent({
