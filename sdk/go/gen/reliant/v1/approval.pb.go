@@ -778,7 +778,9 @@ type SecretRequestCard struct {
 	Environment   string `protobuf:"bytes,4,opt,name=environment,proto3" json:"environment,omitempty"`
 	SecretName    string `protobuf:"bytes,5,opt,name=secret_name,json=secretName,proto3" json:"secret_name,omitempty"`
 	// Kind is what approving does: "grant" (put the workflow on the secret's
-	// access list). Later kinds ("mint", "provide") are added beside it.
+	// access list), "mint" (the control plane mints a token with scopes into
+	// the secret, rotated every ttl) or "provide" (the approver types the
+	// secret's value, or grants its current one).
 	Kind string `protobuf:"bytes,6,opt,name=kind,proto3" json:"kind,omitempty"`
 	// Scopes and Ttl describe a minted credential's authority (kind "mint");
 	// empty for a grant.
@@ -800,7 +802,12 @@ type SecretRequestCard struct {
 	ExpiresAt   string                  `protobuf:"bytes,15,opt,name=expires_at,json=expiresAt,proto3" json:"expires_at,omitempty"`
 	Status      SecretRequestCardStatus `protobuf:"varint,16,opt,name=status,proto3,enum=reliant.v1.SecretRequestCardStatus" json:"status,omitempty"`
 	// DecidedBy is the person control-plane recorded as deciding it.
-	DecidedBy     string `protobuf:"bytes,17,opt,name=decided_by,json=decidedBy,proto3" json:"decided_by,omitempty"`
+	DecidedBy string `protobuf:"bytes,17,opt,name=decided_by,json=decidedBy,proto3" json:"decided_by,omitempty"`
+	// ToolCallId is the workflow tool call (create_workflow, edit_workflow,
+	// write_workflow) whose approved save filed it, when one did: an owner or
+	// admin who approved that call's card in the app approves this request
+	// with the same press. Empty for a request filed any other way.
+	ToolCallId    string `protobuf:"bytes,18,opt,name=tool_call_id,json=toolCallId,proto3" json:"tool_call_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -950,6 +957,13 @@ func (x *SecretRequestCard) GetStatus() SecretRequestCardStatus {
 func (x *SecretRequestCard) GetDecidedBy() string {
 	if x != nil {
 		return x.DecidedBy
+	}
+	return ""
+}
+
+func (x *SecretRequestCard) GetToolCallId() string {
+	if x != nil {
+		return x.ToolCallId
 	}
 	return ""
 }
@@ -1763,7 +1777,7 @@ const file_reliant_v1_approval_proto_rawDesc = "" +
 	"project_id\x18\x03 \x01(\tR\tprojectId\x12\x12\n" +
 	"\x04path\x18\x04 \x01(\tR\x04path\x12+\n" +
 	"\x11definition_digest\x18\x05 \x01(\tR\x10definitionDigest\x12!\n" +
-	"\fdisplay_name\x18\x06 \x01(\tR\vdisplayName\"\xb8\x04\n" +
+	"\fdisplay_name\x18\x06 \x01(\tR\vdisplayName\"\xda\x04\n" +
 	"\x11SecretRequestCard\x12\x1d\n" +
 	"\n" +
 	"request_id\x18\x01 \x01(\tR\trequestId\x12\x15\n" +
@@ -1786,7 +1800,9 @@ const file_reliant_v1_approval_proto_rawDesc = "" +
 	"expires_at\x18\x0f \x01(\tR\texpiresAt\x12;\n" +
 	"\x06status\x18\x10 \x01(\x0e2#.reliant.v1.SecretRequestCardStatusR\x06status\x12\x1d\n" +
 	"\n" +
-	"decided_by\x18\x11 \x01(\tR\tdecidedBy\"\x8b\x01\n" +
+	"decided_by\x18\x11 \x01(\tR\tdecidedBy\x12 \n" +
+	"\ftool_call_id\x18\x12 \x01(\tR\n" +
+	"toolCallId\"\x8b\x01\n" +
 	"\x0eApprovalOption\x12\x14\n" +
 	"\x05value\x18\x01 \x01(\tR\x05value\x12\x14\n" +
 	"\x05label\x18\x02 \x01(\tR\x05label\x12%\n" +

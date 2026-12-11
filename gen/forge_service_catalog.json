@@ -3417,6 +3417,10 @@
             {
               "name": "decided_by",
               "kind": "string"
+            },
+            {
+              "name": "tool_call_id",
+              "kind": "string"
             }
           ]
         },
@@ -39297,6 +39301,10 @@
             {
               "name": "decided_by",
               "kind": "string"
+            },
+            {
+              "name": "tool_call_id",
+              "kind": "string"
             }
           ],
           "reliant.v1.TriggerEventDefinition": [
@@ -68937,6 +68945,12 @@
               "ProtoType": "[]message",
               "IsOptional": false,
               "MessageType": "reliant.v1.WorkflowTriggerResult"
+            },
+            {
+              "Name": "secret_requests",
+              "ProtoType": "[]message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.WorkflowSecretRequest"
             }
           ],
           "FireTriggerRequest": [
@@ -69418,6 +69432,12 @@
               "name": "results",
               "kind": "message",
               "type_name": "reliant.v1.WorkflowTriggerResult",
+              "repeated": true
+            },
+            {
+              "name": "secret_requests",
+              "kind": "message",
+              "type_name": "reliant.v1.WorkflowSecretRequest",
               "repeated": true
             }
           ],
@@ -70477,6 +70497,32 @@
               "repeated": true
             }
           ],
+          "reliant.v1.WorkflowSecretRequest": [
+            {
+              "name": "secret_name",
+              "kind": "string"
+            },
+            {
+              "name": "environment",
+              "kind": "string"
+            },
+            {
+              "name": "kind",
+              "kind": "string"
+            },
+            {
+              "name": "status",
+              "kind": "string"
+            },
+            {
+              "name": "request_id",
+              "kind": "string"
+            },
+            {
+              "name": "message",
+              "kind": "string"
+            }
+          ],
           "reliant.v1.WorkflowTriggerOverride": [
             {
               "name": "trigger",
@@ -70628,6 +70674,7 @@
           "reliant.v1.WebhookHmac": "reliant/v1/trigger.proto",
           "reliant.v1.WebhookSource": "reliant/v1/trigger.proto",
           "reliant.v1.WorkflowEventSource": "reliant/v1/trigger.proto",
+          "reliant.v1.WorkflowSecretRequest": "reliant/v1/trigger.proto",
           "reliant.v1.WorkflowTriggerOverride": "reliant/v1/trigger.proto",
           "reliant.v1.WorkflowTriggerResult": "reliant/v1/trigger.proto"
         },

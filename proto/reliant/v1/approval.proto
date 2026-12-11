@@ -245,7 +245,9 @@ message SecretRequestCard {
   string environment = 4;
   string secret_name = 5;
   // Kind is what approving does: "grant" (put the workflow on the secret's
-  // access list). Later kinds ("mint", "provide") are added beside it.
+  // access list), "mint" (the control plane mints a token with scopes into
+  // the secret, rotated every ttl) or "provide" (the approver types the
+  // secret's value, or grants its current one).
   string kind = 6;
   // Scopes and Ttl describe a minted credential's authority (kind "mint");
   // empty for a grant.
@@ -268,6 +270,11 @@ message SecretRequestCard {
   SecretRequestCardStatus status = 16;
   // DecidedBy is the person control-plane recorded as deciding it.
   string decided_by = 17;
+  // ToolCallId is the workflow tool call (create_workflow, edit_workflow,
+  // write_workflow) whose approved save filed it, when one did: an owner or
+  // admin who approved that call's card in the app approves this request
+  // with the same press. Empty for a request filed any other way.
+  string tool_call_id = 18;
 }
 
 // SecretRequestCardStatus is control-plane's CredentialRequestStatus as the
