@@ -9,8 +9,8 @@
 --
 --   gtm_signal_monitors  what an org watches for: a name, a brief the scorer
 --                        reads (what a good match is, in the org's words),
---                        per-source queries ({"hn": ["..."], "lobsters":
---                        ["go"]}, keys and sizes checked by the service),
+--                        per-source queries ({"hn": ["\"deploy my app\""]},
+--                        keys and sizes checked by the service),
 --                        excluded words, the
 --                        minimum score and an optional campaign. An agent
 --                        creates PAUSED monitors only; a person makes one

@@ -34,12 +34,12 @@ func TestSignalMonitorRules(t *testing.T) {
 	t.Run("an agent's monitor starts PAUSED; only a person turns it on", func(t *testing.T) {
 		f := newFixture(t)
 		m, err := f.svc.UpsertSignalMonitor(ctx(), agent, UpsertSignalMonitorInput{
-			Name: "  Deploys  ", Queries: map[string][]string{SignalQueryHN: {"deploy", " deploy ", ""}, SignalQueryLobsters: {"Go"}},
+			Name: "  Deploys  ", Queries: map[string][]string{SignalQueryHN: {"deploy", " deploy ", ""}},
 		})
 		require.NoError(t, err)
 		assert.Equal(t, SignalMonitorPaused, m.Status)
 		assert.Equal(t, "Deploys", m.Name)
-		assert.Equal(t, map[string][]string{SignalQueryHN: {"deploy"}, SignalQueryLobsters: {"go"}}, m.Queries)
+		assert.Equal(t, map[string][]string{SignalQueryHN: {"deploy"}}, m.Queries)
 		assert.InDelta(t, DefaultSignalMinScore, m.MinScore, 1e-9)
 		assert.Equal(t, WrittenByAgent, m.CreatedByKind)
 
@@ -86,7 +86,7 @@ func TestSignalMonitorRules(t *testing.T) {
 		for name, in := range map[string]UpsertSignalMonitorInput{
 			"name":         {Name: " "},
 			"source":       {Name: "x", Queries: map[string][]string{"reddit": {"deploy"}}},
-			"tag":          {Name: "x", Queries: map[string][]string{SignalQueryLobsters: {"not a tag"}}},
+			"lobsters":     {Name: "x", Queries: map[string][]string{"lobsters": {"go"}}},
 			"too many":     {Name: "x", Queries: map[string][]string{SignalQueryHN: strings.Split("a b c d e f g h i j k", " ")}},
 			"min score":    {Name: "x", MinScore: ptr(1.5)},
 			"campaign":     {Name: "x", CampaignID: "nope"},

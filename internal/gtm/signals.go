@@ -49,13 +49,13 @@ var (
 	signalDecidable     = []SignalStatus{SignalNew, SignalReplied, SignalDismissed}
 	signalDraftKinds    = []SignalDraftKind{SignalDraftReply, SignalDraftTalkingPoints}
 	signalMonitorStatus = []SignalMonitorStatus{SignalMonitorActive, SignalMonitorPaused}
-	// signalQueryKeys are the sources a watcher searches. Stack Exchange is
-	// a stored source but not searched yet: without an API key every
-	// request from the platform's egress shares one 300-a-day IP quota.
-	signalQueryKeys      = []string{SignalQueryHN, SignalQueryLobsters}
+	// signalQueryKeys are the sources a watcher searches: Hacker News only
+	// (the Algolia search API). Lobsters and Stack Exchange stay stored
+	// sources but are not searched: Lobsters' robots.txt disallows every
+	// automated reader and signals ai-input=no, and Stack Exchange without
+	// an API key shares one 300-a-day quota per egress IP.
+	signalQueryKeys      = []string{SignalQueryHN}
 	signalExternalIDForm = regexp.MustCompile(`^[A-Za-z0-9:_.-]{1,200}$`)
-	// signalTagForm is a Lobsters or Stack Exchange tag.
-	signalTagForm = regexp.MustCompile(`^[a-z0-9][a-z0-9.+#-]{0,34}$`)
 )
 
 // --- monitors ---
@@ -107,13 +107,6 @@ func checkSignalMonitorFields(in *UpsertSignalMonitorInput) error {
 			q = strings.TrimSpace(q)
 			if q == "" || slices.Contains(kept, q) {
 				continue
-			}
-			if key != SignalQueryHN {
-				q = strings.ToLower(q)
-				if !signalTagForm.MatchString(q) {
-					checks = append(checks, invalid("queries."+key, fmt.Sprintf("%q is not a tag", q)))
-					continue
-				}
 			}
 			kept = append(kept, q)
 		}

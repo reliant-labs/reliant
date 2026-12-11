@@ -66,12 +66,9 @@ const (
 	SignalMonitorPaused SignalMonitorStatus = "GTM_SIGNAL_MONITOR_STATUS_PAUSED"
 )
 
-// The keys of a monitor's queries: the sources a watcher searches (Hacker
-// News queries, Lobsters tags).
-const (
-	SignalQueryHN       = "hn"
-	SignalQueryLobsters = "lobsters"
-)
+// SignalQueryHN is the key of a monitor's Hacker News queries, the one
+// source a watcher searches.
+const SignalQueryHN = "hn"
 
 const (
 	// DefaultSignalPageSize and MaxSignalPageSize bound ListSignals.
@@ -126,7 +123,7 @@ type SignalMonitor struct {
 	// reads it.
 	BriefMD string
 	// Queries are the searches per source (SignalQuery* keys): Hacker News
-	// queries, Lobsters tags.
+	// queries.
 	Queries      map[string][]string
 	ExcludeTerms []string
 	MinScore     float64
