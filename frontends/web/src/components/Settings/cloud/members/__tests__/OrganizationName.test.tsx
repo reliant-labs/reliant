@@ -120,6 +120,75 @@ describe("OrganizationName", () => {
     expect(screen.getByTestId("org-name-form")).toBeInTheDocument();
   });
 
+  it("an older server leaves the original name and hides rename without retrying or invalidating reads", async () => {
+    const update = vi.fn(() => {
+      throw new ConnectError("unknown procedure", Code.Unimplemented);
+    });
+    const { queryClient, rerender, unmount } = setup("owner", { "OrganizationService.UpdateOrganization": update });
+    const invalidate = vi.spyOn(queryClient, "invalidateQueries");
+    expect(update).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByTestId("org-name-rename"));
+    const input = screen.getByRole("textbox", { name: "Organization name" });
+    await userEvent.clear(input);
+    await userEvent.type(input, "Team{Enter}");
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("Renaming organizations isn't available on this server yet.");
+    expect(screen.getByTestId("org-name-value")).toHaveTextContent("Acme");
+    expect(screen.queryByTestId("org-name-form")).toBeNull();
+    expect(screen.queryByTestId("org-name-rename")).toBeNull();
+    expect(screen.queryByText(/Try again/)).toBeNull();
+    expect(toastSuccess).not.toHaveBeenCalled();
+    expect(invalidate).not.toHaveBeenCalled();
+
+    rerender(<OrganizationName org={{ ...org("owner") }} />);
+    await userEvent.keyboard("{Enter}");
+    expect(screen.queryByTestId("org-name-rename")).toBeNull();
+    expect(update).toHaveBeenCalledTimes(1);
+
+    // A fresh mount can rename even the same org on a newly supported server.
+    unmount();
+    const supported = setup("owner");
+    await userEvent.click(screen.getByTestId("org-name-rename"));
+    const freshInput = screen.getByRole("textbox", { name: "Organization name" });
+    await userEvent.clear(freshInput);
+    await userEvent.type(freshInput, "Team{Enter}");
+    await waitFor(() => expect(toastSuccess).toHaveBeenCalledWith("Renamed to Team."));
+    expect(supported.calls.update).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not carry unsupported state into another organization", async () => {
+    const { rerender } = setup("owner", {
+      "OrganizationService.UpdateOrganization": { error: new ConnectError("unknown procedure", Code.Unimplemented) },
+    });
+    await userEvent.click(screen.getByTestId("org-name-rename"));
+    await userEvent.type(screen.getByRole("textbox", { name: "Organization name" }), " Labs{Enter}");
+    await screen.findByRole("alert");
+
+    rerender(<OrganizationName org={{ ...org("owner"), id: "org-b", name: "Other" }} />);
+    expect(screen.queryByRole("alert")).toBeNull();
+    await userEvent.click(screen.getByTestId("org-name-rename"));
+    expect(screen.getByRole("textbox", { name: "Organization name" })).toHaveValue("Other");
+  });
+
+  it("a temporary failure keeps editing and allows a user-requested retry", async () => {
+    const update = vi.fn()
+      .mockImplementationOnce(() => { throw new ConnectError("temporarily offline", Code.Unavailable); })
+      .mockImplementation(() => ({ organization: { id: ORG, name: "Team" }, changed: true }));
+    setup("owner", { "OrganizationService.UpdateOrganization": update });
+    await userEvent.click(screen.getByTestId("org-name-rename"));
+    const input = screen.getByRole("textbox", { name: "Organization name" });
+    await userEvent.clear(input);
+    await userEvent.type(input, "Team{Enter}");
+    expect(await screen.findByTestId("org-name-error")).toHaveTextContent("Could not rename the organization. Try again.");
+    expect(screen.getByTestId("org-name-form")).toBeInTheDocument();
+    expect(input).toHaveValue("Team");
+    expect(update).toHaveBeenCalledTimes(1);
+    await userEvent.click(screen.getByTestId("org-name-save"));
+    await waitFor(() => expect(toastSuccess).toHaveBeenCalledWith("Renamed to Team."));
+    expect(update).toHaveBeenCalledTimes(2);
+    expect(screen.getByTestId("org-name-rename")).toBeInTheDocument();
+  });
+
   it("a member sees the name and no way to change it", () => {
     setup("member");
     expect(screen.getByTestId("org-name-value")).toHaveTextContent("Acme");

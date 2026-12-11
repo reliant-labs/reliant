@@ -8,6 +8,8 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	"os"
+	"strings"
 	"time"
 
 	"github.com/reliant-labs/forge/pkg/orm"
@@ -15,6 +17,7 @@ import (
 
 	configv1 "github.com/reliant-labs/reliant/gen/reliant/config/v1"
 	"github.com/reliant-labs/reliant/internal/connections"
+	"github.com/reliant-labs/reliant/internal/controlplane"
 	"github.com/reliant-labs/reliant/internal/credentials/connectionvault"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
@@ -24,6 +27,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/gtm/analytics"
 	"github.com/reliant-labs/reliant/internal/gtm/assetstore"
 	"github.com/reliant-labs/reliant/internal/gtm/email"
+	"github.com/reliant-labs/reliant/internal/gtm/evidence"
 	"github.com/reliant-labs/reliant/internal/integrations/credwire"
 	"github.com/reliant-labs/reliant/internal/integrations/httpaction"
 	"github.com/reliant-labs/reliant/internal/integrations/writeledger"
@@ -31,6 +35,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/netguard"
 	"github.com/reliant-labs/reliant/internal/orgs"
 	"github.com/reliant-labs/reliant/internal/store"
+	"github.com/reliant-labs/reliant/internal/tokenauthority"
 	"github.com/reliant-labs/reliant/internal/workflowdrafts"
 )
 
@@ -119,6 +124,9 @@ type GtmDomainDeps struct {
 	ControlPlane *configv1.ControlPlaneConfig
 	// WorkflowDrafts stamps an org-less workflow's org when GTM links it.
 	WorkflowDrafts workflowdrafts.Service
+	// Network is ServerProcessConfig.network: the egress policy an agent's
+	// evidence for a fact is read under (an access token verifying one).
+	Network *configv1.NetworkConfig
 }
 
 // NewGtmDomain builds the api-server's domain: no email sender and no
@@ -144,7 +152,17 @@ func NewGtmDomain(d GtmDomainDeps) (*GtmDomain, error) {
 		Triggers:  gtmTriggerStatus{db: d.DB.ORM()},
 		Pools:     gtmMachinePools{db: d.DB.ORM()},
 		Tools:     gtmToolCatalog{},
+		Evidence:  gtmEvidence(d.Network),
 	})}, nil
+}
+
+// gtmEvidence is the server's own check of the evidence an agent verifies
+// a fact on, reading public https under the process's egress policy
+// (netguard.ForDeployment: private, loopback, link-local and metadata
+// addresses are refused unless an operator opted a self-hosted deployment
+// in).
+func gtmEvidence(network *configv1.NetworkConfig) gtmsvc.EvidenceChecker {
+	return evidence.NewServiceWithForgeMiddleware(evidence.New(evidence.Deps{Network: network}))
 }
 
 // gtmGmailReaders are the readers of a person's Gmail send-as addresses
@@ -192,13 +210,20 @@ type WorkerGtmDomainDeps struct {
 	Credentials     *WorkerIntegrationCredentials
 	WriteLedger     writeledger.Service
 	ControlPlane    *configv1.ControlPlaneConfig
-	// Gtm is ServerProcessConfig.gtm: the analytics token, and whether the
-	// agent may copy chat attachments (attach_from_chat_enabled).
+	// Tokens is the deployment's token authority: in a hosted deployment,
+	// control-plane's MintForUser, which mints each analytics query's
+	// short-lived token for the caller.
+	Tokens tokenauthority.Authority
+	// Gtm is ServerProcessConfig.gtm: the deprecated analytics token, and
+	// whether the agent may copy chat attachments (attach_from_chat_enabled).
 	Gtm    *configv1.GtmConfig
 	Logger *slog.Logger
 	Assets *GtmAssets
 	// WorkflowDrafts stamps an org-less workflow's org when GTM links it.
 	WorkflowDrafts workflowdrafts.Service
+	// Network is ServerProcessConfig.network: the egress policy an agent's
+	// evidence for a fact is read under (save_gtm_fact status VERIFIED).
+	Network *configv1.NetworkConfig
 }
 
 // NewWorkerGtmDomain builds the worker's domain. Analytics is off without a
@@ -212,7 +237,7 @@ func NewWorkerGtmDomain(d WorkerGtmDomainDeps) (*WorkerGtmDomain, error) {
 	svc := gtmsvc.NewInstrumented(gtmsvc.Deps{
 		Store:       gtmsvc.NewStore(d.DB.ORM()),
 		Gate:        d.Gate,
-		Analytics:   gtmAnalytics(d.ControlPlane, d.Gtm, log),
+		Analytics:   gtmAnalytics(d.ControlPlane, d.Gtm, d.Tokens, log),
 		Email:       gtmEmail(d.Credentials, d.WriteLedger, log),
 		Connections: gtmConnections{store: d.ConnectionVault},
 		Assets:      d.Assets.store(),
@@ -227,6 +252,7 @@ func NewWorkerGtmDomain(d WorkerGtmDomainDeps) (*WorkerGtmDomain, error) {
 		Triggers:  gtmTriggerStatus{db: d.DB.ORM()},
 		Pools:     gtmMachinePools{db: d.DB.ORM()},
 		Tools:     gtmToolCatalog{},
+		Evidence:  gtmEvidence(d.Network),
 	})
 	return &WorkerGtmDomain{
 		Service: svc,
@@ -371,13 +397,14 @@ func (s *GtmAssetSweep) pass(ctx context.Context) {
 }
 
 // gtmAnalytics is the product-analytics read over the control plane's
-// ObservabilityService, authenticated by GTM_ANALYTICS_TOKEN; nil (the read
-// is unavailable) without a control plane or with a URL it refuses. An unset
-// token is refused per query by the client.
-func gtmAnalytics(cp *configv1.ControlPlaneConfig, cfg *configv1.GtmConfig, log *slog.Logger) gtmsvc.Analytics {
+// ObservabilityService. Each query sends a short-lived token minted for the
+// caller (gtmAnalyticsTokens); the deprecated GTM_ANALYTICS_TOKEN, when set,
+// is sent instead, as before. nil (the read is unavailable) without a
+// control plane or with a URL it refuses.
+func gtmAnalytics(cp *configv1.ControlPlaneConfig, cfg *configv1.GtmConfig, minter analytics.Minter, log *slog.Logger) gtmsvc.Analytics {
 	endpoint := ControlPlaneEndpoint(cp)
 	if !endpoint.Hosted() {
-		log.Info("gtm: product analytics unavailable: no control plane")
+		log.Info("gtm: product analytics unavailable: no control plane (RELIANT_CONTROL_PLANE_URL)")
 		return nil
 	}
 	client, err := analytics.NewObservabilityClient(endpoint.URL)
@@ -385,9 +412,10 @@ func gtmAnalytics(cp *configv1.ControlPlaneConfig, cfg *configv1.GtmConfig, log 
 		log.Warn("gtm: product analytics unavailable: the control-plane URL was refused", "error", err)
 		return nil
 	}
-	// One token for the whole analytics read path, the panel query and the
-	// environment lookup alike (obs:read, deploy:read); nothing else sends it.
-	token := func() string { return cfg.GetAnalyticsToken() }
+	// One token per caller for the whole analytics read path, the panel
+	// query and the environment lookup alike (obs:read, deploy:read);
+	// nothing else sends it.
+	token := gtmAnalyticsTokens(endpoint, cfg, minter, log)
 	// The environment filter resolves a name to the org's environment ids
 	// through the control plane's DeployService. Without it a query that
 	// names an environment is refused, never read across every one.
@@ -403,6 +431,44 @@ func gtmAnalytics(cp *configv1.ControlPlaneConfig, cfg *configv1.GtmConfig, log 
 		Envs:  envs,
 		Log:   log,
 	})
+}
+
+// gtmAnalyticsTokens is where each analytics query's token comes from: one
+// minted per caller (user, org) through control-plane's internal
+// MintForUser, which needs the internal-service secret, and cached until
+// near its expiry; GTM_ANALYTICS_TOKEN (deprecated), when set, overrides it
+// for every query. Without a way to mint, a query with no override fails
+// closed, saying what is missing.
+func gtmAnalyticsTokens(endpoint controlplane.Endpoint, cfg *configv1.GtmConfig, minter analytics.Minter, log *slog.Logger) analytics.TokenSource {
+	override := func() string { return cfg.GetAnalyticsToken() } //nolint:staticcheck // SA1019: the deprecated override keeps working within v1
+	if strings.TrimSpace(override()) != "" {
+		log.Warn("gtm: GTM_ANALYTICS_TOKEN is deprecated: product analytics mints a short-lived token per caller without it; unset it")
+	}
+	var minted analytics.TokenSource
+	switch {
+	case endpoint.InternalServiceSecret == "":
+		minted = analytics.UnavailableTokens("no internal service secret (INTERNAL_SERVICE_SECRET) to mint the caller's analytics credential with")
+	case minter == nil:
+		minted = analytics.UnavailableTokens("no control-plane token authority to mint the caller's analytics credential with")
+	default:
+		minted = analytics.NewMintedTokens(analytics.MintedTokensDeps{Minter: minter, Name: gtmAnalyticsTokenName(), Log: log})
+	}
+	return analytics.WithOverride(override, minted)
+}
+
+// gtmAnalyticsTokenName names this process's minted analytics tokens. Each
+// mint rotates the (user, org)'s live token of the same name, so the host
+// (the pod) is in it: two workers never revoke each other's tokens.
+func gtmAnalyticsTokenName() string {
+	host, err := os.Hostname()
+	if host = strings.TrimSpace(host); err != nil || host == "" {
+		return analytics.DefaultMintName
+	}
+	const maxHost = 64
+	if len(host) > maxHost {
+		host = host[:maxHost]
+	}
+	return "Reliant GTM analytics (" + host + ")"
 }
 
 // gtmEmail is the Gmail sender (internal/gtm/email): message.send through

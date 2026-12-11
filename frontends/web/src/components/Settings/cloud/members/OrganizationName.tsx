@@ -1,6 +1,9 @@
 // Copyright (c) 2025 Reliant Labs
 
 import { useId, useState } from "react";
+import { Code, ConnectError } from "@connectrpc/connect";
+
+import { controlPlaneBaseUrl } from "@/lib/connect";
 
 import Button from "@/components/forge-ui/button";
 import Input from "@/components/forge-ui/input";
@@ -20,7 +23,13 @@ import type { MyOrg } from "@/services/controlPlane/orgs";
  * and every page that names the org show the new name on their next render.
  */
 export function OrganizationName({ org }: { org: MyOrg }) {
+  // Keep error recovery local to this mounted organization/server context.
+  return <OrganizationNameEditor key={JSON.stringify([org.id, controlPlaneBaseUrl()])} org={org} />;
+}
+
+function OrganizationNameEditor({ org }: { org: MyOrg }) {
   const canRename = canAdministerMembers(org.role);
+  const [unsupported, setUnsupported] = useState(false);
   const [editing, setEditing] = useState(false);
   const [value, setValue] = useState(org.name);
   const [error, setError] = useState<string | null>(null);
@@ -32,7 +41,14 @@ export function OrganizationName({ org }: { org: MyOrg }) {
       setEditing(false);
       if (res.changed) toast.success(`Renamed to ${res.organization?.name ?? value.trim()}.`);
     },
-    onError: (err) => setError(memberErrorMessage(err, "rename", "Could not rename the organization. Try again.")),
+    onError: (err) => {
+      if (ConnectError.from(err).code === Code.Unimplemented) {
+        setUnsupported(true);
+        setEditing(false);
+        return;
+      }
+      setError(memberErrorMessage(err, "rename", "Could not rename the organization. Try again."));
+    },
   });
 
   const trimmed = value.trim();
@@ -123,7 +139,8 @@ export function OrganizationName({ org }: { org: MyOrg }) {
           <p className="min-w-0 truncate text-sm text-foreground" data-testid="org-name-value">
             {org.name}
           </p>
-          {canRename && (
+          {unsupported && <p role="alert">Renaming organizations isn't available on this server yet.</p>}
+          {canRename && !unsupported && (
             <Button variant="outline" size="sm" onClick={start} data-testid="org-name-rename">
               Rename
             </Button>
