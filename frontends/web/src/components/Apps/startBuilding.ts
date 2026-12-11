@@ -36,7 +36,7 @@ import { useWorktreeStore } from "@/store/worktreeStore";
 
 import { chatSetupNeeded, chatSetupPath } from "../OnboardingFlow/onboardingGatePolicy";
 import { useChatSetup } from "../OnboardingFlow/useChatSetup";
-import { ensureDefaultProject } from "../OnboardingFlow/useOnboardingComplete";
+import { ensureDefaultProject } from "../OnboardingFlow/defaultProject";
 import { START_APP } from "./appStart";
 
 /** Open a new chat in the current project (or the first one, or a new default one) with the app-building composer. */

@@ -71,7 +71,7 @@ func newFixture(t *testing.T) *fixture {
 		now:   t0,
 		store: newFakeStore(),
 		email: &MockEmail{SendFunc: sendsAs("gmail-1")},
-		analytics: &MockAnalytics{QueryFunc: func(_ context.Context, _ string, q AnalyticsQuery) (AnalyticsResult, error) {
+		analytics: &MockAnalytics{QueryFunc: func(_ context.Context, _, _ string, q AnalyticsQuery) (AnalyticsResult, error) {
 			return AnalyticsResult{Template: q.Template, From: q.From, To: q.To}, nil
 		}},
 		blobs: newFakeBlobs(),
@@ -704,8 +704,9 @@ func TestReadProductAnalytics(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, 1, f.analytics.CallCount("Query"))
 	call := f.analytics.Calls("Query")[0]
-	assert.Equal(t, orgA, call.Args[1], "the actor's org, never one the caller names")
-	q := call.Args[2].(AnalyticsQuery)
+	assert.Equal(t, agent.UserID, call.Args[1], "the actor's user: the token is minted for them")
+	assert.Equal(t, orgA, call.Args[2], "the actor's org, never one the caller names")
+	q := call.Args[3].(AnalyticsQuery)
 	assert.Equal(t, t0, q.To)
 	assert.Equal(t, t0.Add(-DefaultAnalyticsWindow), q.From)
 	assert.Equal(t, DefaultAnalyticsRows, q.Limit)
@@ -750,7 +751,7 @@ func TestReadProductAnalytics(t *testing.T) {
 	})
 	t.Run("the client's error text never reaches the caller", func(t *testing.T) {
 		f := newFixture(t)
-		f.analytics.QueryFunc = func(context.Context, string, AnalyticsQuery) (AnalyticsResult, error) {
+		f.analytics.QueryFunc = func(context.Context, string, string, AnalyticsQuery) (AnalyticsResult, error) {
 			return AnalyticsResult{}, errors.New(`control-plane 10.1.2.3: SELECT secret FROM product_events failed`)
 		}
 		_, err := f.svc.ReadProductAnalytics(ctx(), agent, AnalyticsQuery{Template: AnalyticsEventCounts})
@@ -760,7 +761,7 @@ func TestReadProductAnalytics(t *testing.T) {
 	})
 	t.Run("rows are capped at the limit in the domain", func(t *testing.T) {
 		f := newFixture(t)
-		f.analytics.QueryFunc = func(_ context.Context, _ string, q AnalyticsQuery) (AnalyticsResult, error) {
+		f.analytics.QueryFunc = func(_ context.Context, _, _ string, q AnalyticsQuery) (AnalyticsResult, error) {
 			rows := make([]AnalyticsRow, 30)
 			return AnalyticsResult{Template: "other", Rows: rows}, nil
 		}

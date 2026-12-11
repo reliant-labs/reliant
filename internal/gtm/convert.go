@@ -123,6 +123,7 @@ func itemFromRow(r *store.GtmItem) Item {
 		FollowUpAfterDays:   followUpDays(r),
 		InThread:            inThread(r),
 		PublishPRURL:        deref(r.PublishPrURL),
+		EventID:             deref(r.EventID),
 	}
 }
 
