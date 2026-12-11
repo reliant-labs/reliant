@@ -20,7 +20,7 @@ import (
 )
 
 // forge:section MockService
-// forge:hash=6f59811005374a304a4193eeaa2691a02055273bd9cbae9eaab82586dee63d41
+// forge:hash=cc96cbbe5ca98409b087b576bcd100a9978272368f504c5a26d81132c0b8dab8
 
 // MockService is a test mock for the Service interface.
 //
@@ -87,6 +87,7 @@ type MockService struct {
 	GetAssetDownloadFunc           func(context.Context, Actor, GetAssetDownloadInput) (AssetDownload, error)
 	DeleteAssetFunc                func(context.Context, Actor, DeleteAssetInput) error
 	AttachFromAttachmentFunc       func(context.Context, Actor, AttachFromAttachmentInput) (Asset, error)
+	AttachTextFunc                 func(context.Context, Actor, AttachTextInput) (Asset, error)
 	ListStrategyLibraryFunc        func(context.Context, Actor, ListStrategyLibraryInput) (ListStrategyLibraryResult, error)
 	GetStrategyLibraryEntryFunc    func(context.Context, Actor, GetStrategyLibraryEntryInput) (LibraryEntry, error)
 	UseLibraryStrategyFunc         func(context.Context, Actor, UseLibraryStrategyInput) (UseLibraryStrategyResult, error)
@@ -133,6 +134,19 @@ type MockService struct {
 	ResolveCrmStageFunc            func(context.Context, Actor, ResolveCrmStageInput) (CRMStageResolution, error)
 	GetGtmSettingsFunc             func(context.Context, Actor) (Settings, error)
 	UpdateGtmSettingsFunc          func(context.Context, Actor, UpdateGtmSettingsInput) (Settings, error)
+	UpdateEventPreferencesFunc     func(context.Context, Actor, UpdateEventPreferencesInput) (Settings, error)
+	ListEventsFunc                 func(context.Context, Actor, ListEventsInput) (ListEventsResult, error)
+	GetEventFunc                   func(context.Context, Actor, string) (EventDetail, error)
+	UpsertEventFunc                func(context.Context, Actor, UpsertEventInput) (UpsertEventResult, error)
+	SetEventStatusFunc             func(context.Context, Actor, SetEventStatusInput) (Event, error)
+	DeleteEventFunc                func(context.Context, Actor, string) error
+	AddEventContactsFunc           func(context.Context, Actor, AddEventContactsInput) ([]EventContact, error)
+	RemoveEventContactFunc         func(context.Context, Actor, string, string) error
+	ListEventSourcesFunc           func(context.Context, Actor) ([]EventSource, error)
+	UpsertEventSourceFunc          func(context.Context, Actor, UpsertEventSourceInput) (EventSource, error)
+	DeleteEventSourceFunc          func(context.Context, Actor, string) error
+	GetEventFinderConfigFunc       func(context.Context, Actor) (EventFinderConfig, error)
+	SaveEventsFunc                 func(context.Context, Actor, SaveEventsInput) (SaveEventsResult, error)
 }
 
 // GetAccess records the call and delegates to GetAccessFunc when set.
@@ -639,6 +653,15 @@ func (m *MockService) AttachFromAttachment(ctx context.Context, actor Actor, in 
 	return Asset{}, contractkit.MockNotSet("MockService", "AttachFromAttachment")
 }
 
+// AttachText records the call and delegates to AttachTextFunc when set.
+func (m *MockService) AttachText(ctx context.Context, actor Actor, in AttachTextInput) (Asset, error) {
+	m.Recorder.Record("AttachText", ctx, actor, in)
+	if m.AttachTextFunc != nil {
+		return m.AttachTextFunc(ctx, actor, in)
+	}
+	return Asset{}, contractkit.MockNotSet("MockService", "AttachText")
+}
+
 // ListStrategyLibrary records the call and delegates to ListStrategyLibraryFunc when set.
 func (m *MockService) ListStrategyLibrary(ctx context.Context, actor Actor, in ListStrategyLibraryInput) (ListStrategyLibraryResult, error) {
 	m.Recorder.Record("ListStrategyLibrary", ctx, actor, in)
@@ -1051,6 +1074,123 @@ func (m *MockService) UpdateGtmSettings(ctx context.Context, actor Actor, in Upd
 		return m.UpdateGtmSettingsFunc(ctx, actor, in)
 	}
 	return Settings{}, contractkit.MockNotSet("MockService", "UpdateGtmSettings")
+}
+
+// UpdateEventPreferences records the call and delegates to UpdateEventPreferencesFunc when set.
+func (m *MockService) UpdateEventPreferences(ctx context.Context, actor Actor, in UpdateEventPreferencesInput) (Settings, error) {
+	m.Recorder.Record("UpdateEventPreferences", ctx, actor, in)
+	if m.UpdateEventPreferencesFunc != nil {
+		return m.UpdateEventPreferencesFunc(ctx, actor, in)
+	}
+	return Settings{}, contractkit.MockNotSet("MockService", "UpdateEventPreferences")
+}
+
+// ListEvents records the call and delegates to ListEventsFunc when set.
+func (m *MockService) ListEvents(ctx context.Context, actor Actor, in ListEventsInput) (ListEventsResult, error) {
+	m.Recorder.Record("ListEvents", ctx, actor, in)
+	if m.ListEventsFunc != nil {
+		return m.ListEventsFunc(ctx, actor, in)
+	}
+	return ListEventsResult{}, contractkit.MockNotSet("MockService", "ListEvents")
+}
+
+// GetEvent records the call and delegates to GetEventFunc when set.
+func (m *MockService) GetEvent(ctx context.Context, actor Actor, id string) (EventDetail, error) {
+	m.Recorder.Record("GetEvent", ctx, actor, id)
+	if m.GetEventFunc != nil {
+		return m.GetEventFunc(ctx, actor, id)
+	}
+	return EventDetail{}, contractkit.MockNotSet("MockService", "GetEvent")
+}
+
+// UpsertEvent records the call and delegates to UpsertEventFunc when set.
+func (m *MockService) UpsertEvent(ctx context.Context, actor Actor, in UpsertEventInput) (UpsertEventResult, error) {
+	m.Recorder.Record("UpsertEvent", ctx, actor, in)
+	if m.UpsertEventFunc != nil {
+		return m.UpsertEventFunc(ctx, actor, in)
+	}
+	return UpsertEventResult{}, contractkit.MockNotSet("MockService", "UpsertEvent")
+}
+
+// SetEventStatus records the call and delegates to SetEventStatusFunc when set.
+func (m *MockService) SetEventStatus(ctx context.Context, actor Actor, in SetEventStatusInput) (Event, error) {
+	m.Recorder.Record("SetEventStatus", ctx, actor, in)
+	if m.SetEventStatusFunc != nil {
+		return m.SetEventStatusFunc(ctx, actor, in)
+	}
+	return Event{}, contractkit.MockNotSet("MockService", "SetEventStatus")
+}
+
+// DeleteEvent records the call and delegates to DeleteEventFunc when set.
+func (m *MockService) DeleteEvent(ctx context.Context, actor Actor, id string) error {
+	m.Recorder.Record("DeleteEvent", ctx, actor, id)
+	if m.DeleteEventFunc != nil {
+		return m.DeleteEventFunc(ctx, actor, id)
+	}
+	return contractkit.MockNotSet("MockService", "DeleteEvent")
+}
+
+// AddEventContacts records the call and delegates to AddEventContactsFunc when set.
+func (m *MockService) AddEventContacts(ctx context.Context, actor Actor, in AddEventContactsInput) ([]EventContact, error) {
+	m.Recorder.Record("AddEventContacts", ctx, actor, in)
+	if m.AddEventContactsFunc != nil {
+		return m.AddEventContactsFunc(ctx, actor, in)
+	}
+	return nil, contractkit.MockNotSet("MockService", "AddEventContacts")
+}
+
+// RemoveEventContact records the call and delegates to RemoveEventContactFunc when set.
+func (m *MockService) RemoveEventContact(ctx context.Context, actor Actor, eventID string, contactID string) error {
+	m.Recorder.Record("RemoveEventContact", ctx, actor, eventID, contactID)
+	if m.RemoveEventContactFunc != nil {
+		return m.RemoveEventContactFunc(ctx, actor, eventID, contactID)
+	}
+	return contractkit.MockNotSet("MockService", "RemoveEventContact")
+}
+
+// ListEventSources records the call and delegates to ListEventSourcesFunc when set.
+func (m *MockService) ListEventSources(ctx context.Context, actor Actor) ([]EventSource, error) {
+	m.Recorder.Record("ListEventSources", ctx, actor)
+	if m.ListEventSourcesFunc != nil {
+		return m.ListEventSourcesFunc(ctx, actor)
+	}
+	return nil, contractkit.MockNotSet("MockService", "ListEventSources")
+}
+
+// UpsertEventSource records the call and delegates to UpsertEventSourceFunc when set.
+func (m *MockService) UpsertEventSource(ctx context.Context, actor Actor, in UpsertEventSourceInput) (EventSource, error) {
+	m.Recorder.Record("UpsertEventSource", ctx, actor, in)
+	if m.UpsertEventSourceFunc != nil {
+		return m.UpsertEventSourceFunc(ctx, actor, in)
+	}
+	return EventSource{}, contractkit.MockNotSet("MockService", "UpsertEventSource")
+}
+
+// DeleteEventSource records the call and delegates to DeleteEventSourceFunc when set.
+func (m *MockService) DeleteEventSource(ctx context.Context, actor Actor, id string) error {
+	m.Recorder.Record("DeleteEventSource", ctx, actor, id)
+	if m.DeleteEventSourceFunc != nil {
+		return m.DeleteEventSourceFunc(ctx, actor, id)
+	}
+	return contractkit.MockNotSet("MockService", "DeleteEventSource")
+}
+
+// GetEventFinderConfig records the call and delegates to GetEventFinderConfigFunc when set.
+func (m *MockService) GetEventFinderConfig(ctx context.Context, actor Actor) (EventFinderConfig, error) {
+	m.Recorder.Record("GetEventFinderConfig", ctx, actor)
+	if m.GetEventFinderConfigFunc != nil {
+		return m.GetEventFinderConfigFunc(ctx, actor)
+	}
+	return EventFinderConfig{}, contractkit.MockNotSet("MockService", "GetEventFinderConfig")
+}
+
+// SaveEvents records the call and delegates to SaveEventsFunc when set.
+func (m *MockService) SaveEvents(ctx context.Context, actor Actor, in SaveEventsInput) (SaveEventsResult, error) {
+	m.Recorder.Record("SaveEvents", ctx, actor, in)
+	if m.SaveEventsFunc != nil {
+		return m.SaveEventsFunc(ctx, actor, in)
+	}
+	return SaveEventsResult{}, contractkit.MockNotSet("MockService", "SaveEvents")
 }
 
 // MockServiceGetAccessCall is one recorded call of MockService.GetAccess, one
@@ -2277,6 +2417,28 @@ func (m *MockService) AttachFromAttachmentCalls() []MockServiceAttachFromAttachm
 	return out
 }
 
+// MockServiceAttachTextCall is one recorded call of MockService.AttachText, one
+// field per parameter.
+type MockServiceAttachTextCall struct {
+	Ctx   context.Context
+	Actor Actor
+	In    AttachTextInput
+}
+
+// AttachTextCalls returns every recorded AttachText call, oldest first, with
+// its arguments typed. It reads the same log as Calls("AttachText").
+func (m *MockService) AttachTextCalls() []MockServiceAttachTextCall {
+	var out []MockServiceAttachTextCall
+	for _, c := range m.Recorder.Calls("AttachText") {
+		var r MockServiceAttachTextCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Actor, _ = c.Args[1].(Actor)
+		r.In, _ = c.Args[2].(AttachTextInput)
+		out = append(out, r)
+	}
+	return out
+}
+
 // MockServiceListStrategyLibraryCall is one recorded call of MockService.ListStrategyLibrary, one
 // field per parameter.
 type MockServiceListStrategyLibraryCall struct {
@@ -3283,6 +3445,290 @@ func (m *MockService) UpdateGtmSettingsCalls() []MockServiceUpdateGtmSettingsCal
 	return out
 }
 
+// MockServiceUpdateEventPreferencesCall is one recorded call of MockService.UpdateEventPreferences, one
+// field per parameter.
+type MockServiceUpdateEventPreferencesCall struct {
+	Ctx   context.Context
+	Actor Actor
+	In    UpdateEventPreferencesInput
+}
+
+// UpdateEventPreferencesCalls returns every recorded UpdateEventPreferences call, oldest first, with
+// its arguments typed. It reads the same log as Calls("UpdateEventPreferences").
+func (m *MockService) UpdateEventPreferencesCalls() []MockServiceUpdateEventPreferencesCall {
+	var out []MockServiceUpdateEventPreferencesCall
+	for _, c := range m.Recorder.Calls("UpdateEventPreferences") {
+		var r MockServiceUpdateEventPreferencesCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Actor, _ = c.Args[1].(Actor)
+		r.In, _ = c.Args[2].(UpdateEventPreferencesInput)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServiceListEventsCall is one recorded call of MockService.ListEvents, one
+// field per parameter.
+type MockServiceListEventsCall struct {
+	Ctx   context.Context
+	Actor Actor
+	In    ListEventsInput
+}
+
+// ListEventsCalls returns every recorded ListEvents call, oldest first, with
+// its arguments typed. It reads the same log as Calls("ListEvents").
+func (m *MockService) ListEventsCalls() []MockServiceListEventsCall {
+	var out []MockServiceListEventsCall
+	for _, c := range m.Recorder.Calls("ListEvents") {
+		var r MockServiceListEventsCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Actor, _ = c.Args[1].(Actor)
+		r.In, _ = c.Args[2].(ListEventsInput)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServiceGetEventCall is one recorded call of MockService.GetEvent, one
+// field per parameter.
+type MockServiceGetEventCall struct {
+	Ctx   context.Context
+	Actor Actor
+	ID    string
+}
+
+// GetEventCalls returns every recorded GetEvent call, oldest first, with
+// its arguments typed. It reads the same log as Calls("GetEvent").
+func (m *MockService) GetEventCalls() []MockServiceGetEventCall {
+	var out []MockServiceGetEventCall
+	for _, c := range m.Recorder.Calls("GetEvent") {
+		var r MockServiceGetEventCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Actor, _ = c.Args[1].(Actor)
+		r.ID, _ = c.Args[2].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServiceUpsertEventCall is one recorded call of MockService.UpsertEvent, one
+// field per parameter.
+type MockServiceUpsertEventCall struct {
+	Ctx   context.Context
+	Actor Actor
+	In    UpsertEventInput
+}
+
+// UpsertEventCalls returns every recorded UpsertEvent call, oldest first, with
+// its arguments typed. It reads the same log as Calls("UpsertEvent").
+func (m *MockService) UpsertEventCalls() []MockServiceUpsertEventCall {
+	var out []MockServiceUpsertEventCall
+	for _, c := range m.Recorder.Calls("UpsertEvent") {
+		var r MockServiceUpsertEventCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Actor, _ = c.Args[1].(Actor)
+		r.In, _ = c.Args[2].(UpsertEventInput)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServiceSetEventStatusCall is one recorded call of MockService.SetEventStatus, one
+// field per parameter.
+type MockServiceSetEventStatusCall struct {
+	Ctx   context.Context
+	Actor Actor
+	In    SetEventStatusInput
+}
+
+// SetEventStatusCalls returns every recorded SetEventStatus call, oldest first, with
+// its arguments typed. It reads the same log as Calls("SetEventStatus").
+func (m *MockService) SetEventStatusCalls() []MockServiceSetEventStatusCall {
+	var out []MockServiceSetEventStatusCall
+	for _, c := range m.Recorder.Calls("SetEventStatus") {
+		var r MockServiceSetEventStatusCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Actor, _ = c.Args[1].(Actor)
+		r.In, _ = c.Args[2].(SetEventStatusInput)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServiceDeleteEventCall is one recorded call of MockService.DeleteEvent, one
+// field per parameter.
+type MockServiceDeleteEventCall struct {
+	Ctx   context.Context
+	Actor Actor
+	ID    string
+}
+
+// DeleteEventCalls returns every recorded DeleteEvent call, oldest first, with
+// its arguments typed. It reads the same log as Calls("DeleteEvent").
+func (m *MockService) DeleteEventCalls() []MockServiceDeleteEventCall {
+	var out []MockServiceDeleteEventCall
+	for _, c := range m.Recorder.Calls("DeleteEvent") {
+		var r MockServiceDeleteEventCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Actor, _ = c.Args[1].(Actor)
+		r.ID, _ = c.Args[2].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServiceAddEventContactsCall is one recorded call of MockService.AddEventContacts, one
+// field per parameter.
+type MockServiceAddEventContactsCall struct {
+	Ctx   context.Context
+	Actor Actor
+	In    AddEventContactsInput
+}
+
+// AddEventContactsCalls returns every recorded AddEventContacts call, oldest first, with
+// its arguments typed. It reads the same log as Calls("AddEventContacts").
+func (m *MockService) AddEventContactsCalls() []MockServiceAddEventContactsCall {
+	var out []MockServiceAddEventContactsCall
+	for _, c := range m.Recorder.Calls("AddEventContacts") {
+		var r MockServiceAddEventContactsCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Actor, _ = c.Args[1].(Actor)
+		r.In, _ = c.Args[2].(AddEventContactsInput)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServiceRemoveEventContactCall is one recorded call of MockService.RemoveEventContact, one
+// field per parameter.
+type MockServiceRemoveEventContactCall struct {
+	Ctx       context.Context
+	Actor     Actor
+	EventID   string
+	ContactID string
+}
+
+// RemoveEventContactCalls returns every recorded RemoveEventContact call, oldest first, with
+// its arguments typed. It reads the same log as Calls("RemoveEventContact").
+func (m *MockService) RemoveEventContactCalls() []MockServiceRemoveEventContactCall {
+	var out []MockServiceRemoveEventContactCall
+	for _, c := range m.Recorder.Calls("RemoveEventContact") {
+		var r MockServiceRemoveEventContactCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Actor, _ = c.Args[1].(Actor)
+		r.EventID, _ = c.Args[2].(string)
+		r.ContactID, _ = c.Args[3].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServiceListEventSourcesCall is one recorded call of MockService.ListEventSources, one
+// field per parameter.
+type MockServiceListEventSourcesCall struct {
+	Ctx   context.Context
+	Actor Actor
+}
+
+// ListEventSourcesCalls returns every recorded ListEventSources call, oldest first, with
+// its arguments typed. It reads the same log as Calls("ListEventSources").
+func (m *MockService) ListEventSourcesCalls() []MockServiceListEventSourcesCall {
+	var out []MockServiceListEventSourcesCall
+	for _, c := range m.Recorder.Calls("ListEventSources") {
+		var r MockServiceListEventSourcesCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Actor, _ = c.Args[1].(Actor)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServiceUpsertEventSourceCall is one recorded call of MockService.UpsertEventSource, one
+// field per parameter.
+type MockServiceUpsertEventSourceCall struct {
+	Ctx   context.Context
+	Actor Actor
+	In    UpsertEventSourceInput
+}
+
+// UpsertEventSourceCalls returns every recorded UpsertEventSource call, oldest first, with
+// its arguments typed. It reads the same log as Calls("UpsertEventSource").
+func (m *MockService) UpsertEventSourceCalls() []MockServiceUpsertEventSourceCall {
+	var out []MockServiceUpsertEventSourceCall
+	for _, c := range m.Recorder.Calls("UpsertEventSource") {
+		var r MockServiceUpsertEventSourceCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Actor, _ = c.Args[1].(Actor)
+		r.In, _ = c.Args[2].(UpsertEventSourceInput)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServiceDeleteEventSourceCall is one recorded call of MockService.DeleteEventSource, one
+// field per parameter.
+type MockServiceDeleteEventSourceCall struct {
+	Ctx   context.Context
+	Actor Actor
+	ID    string
+}
+
+// DeleteEventSourceCalls returns every recorded DeleteEventSource call, oldest first, with
+// its arguments typed. It reads the same log as Calls("DeleteEventSource").
+func (m *MockService) DeleteEventSourceCalls() []MockServiceDeleteEventSourceCall {
+	var out []MockServiceDeleteEventSourceCall
+	for _, c := range m.Recorder.Calls("DeleteEventSource") {
+		var r MockServiceDeleteEventSourceCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Actor, _ = c.Args[1].(Actor)
+		r.ID, _ = c.Args[2].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServiceGetEventFinderConfigCall is one recorded call of MockService.GetEventFinderConfig, one
+// field per parameter.
+type MockServiceGetEventFinderConfigCall struct {
+	Ctx   context.Context
+	Actor Actor
+}
+
+// GetEventFinderConfigCalls returns every recorded GetEventFinderConfig call, oldest first, with
+// its arguments typed. It reads the same log as Calls("GetEventFinderConfig").
+func (m *MockService) GetEventFinderConfigCalls() []MockServiceGetEventFinderConfigCall {
+	var out []MockServiceGetEventFinderConfigCall
+	for _, c := range m.Recorder.Calls("GetEventFinderConfig") {
+		var r MockServiceGetEventFinderConfigCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Actor, _ = c.Args[1].(Actor)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServiceSaveEventsCall is one recorded call of MockService.SaveEvents, one
+// field per parameter.
+type MockServiceSaveEventsCall struct {
+	Ctx   context.Context
+	Actor Actor
+	In    SaveEventsInput
+}
+
+// SaveEventsCalls returns every recorded SaveEvents call, oldest first, with
+// its arguments typed. It reads the same log as Calls("SaveEvents").
+func (m *MockService) SaveEventsCalls() []MockServiceSaveEventsCall {
+	var out []MockServiceSaveEventsCall
+	for _, c := range m.Recorder.Calls("SaveEvents") {
+		var r MockServiceSaveEventsCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Actor, _ = c.Args[1].(Actor)
+		r.In, _ = c.Args[2].(SaveEventsInput)
+		out = append(out, r)
+	}
+	return out
+}
+
 // Compile-time check.
 var _ Service = (*MockService)(nil)
 
@@ -3765,7 +4211,7 @@ func (m *MockClock) NowCalls() []MockClockNowCall {
 var _ Clock = (*MockClock)(nil)
 
 // forge:section MockAnalytics
-// forge:hash=5e5d810abea07dcf85843e8862e7361c4f7edda217715cd4eda73bd737cc09c9
+// forge:hash=d6072135b235dd7603041e405f4145ed03ca21c5cb10bafd1254fc15a9c5c809
 
 // MockAnalytics is a test mock for the Analytics interface.
 //
@@ -3776,14 +4222,14 @@ var _ Clock = (*MockClock)(nil)
 // canonical "MockAnalytics.<Method>Func not set" error.
 type MockAnalytics struct {
 	contractkit.Recorder
-	QueryFunc func(context.Context, string, AnalyticsQuery) (AnalyticsResult, error)
+	QueryFunc func(context.Context, string, string, AnalyticsQuery) (AnalyticsResult, error)
 }
 
 // Query records the call and delegates to QueryFunc when set.
-func (m *MockAnalytics) Query(ctx context.Context, orgID string, q AnalyticsQuery) (AnalyticsResult, error) {
-	m.Recorder.Record("Query", ctx, orgID, q)
+func (m *MockAnalytics) Query(ctx context.Context, userID string, orgID string, q AnalyticsQuery) (AnalyticsResult, error) {
+	m.Recorder.Record("Query", ctx, userID, orgID, q)
 	if m.QueryFunc != nil {
-		return m.QueryFunc(ctx, orgID, q)
+		return m.QueryFunc(ctx, userID, orgID, q)
 	}
 	return AnalyticsResult{}, contractkit.MockNotSet("MockAnalytics", "Query")
 }
@@ -3791,9 +4237,10 @@ func (m *MockAnalytics) Query(ctx context.Context, orgID string, q AnalyticsQuer
 // MockAnalyticsQueryCall is one recorded call of MockAnalytics.Query, one
 // field per parameter.
 type MockAnalyticsQueryCall struct {
-	Ctx   context.Context
-	OrgID string
-	Q     AnalyticsQuery
+	Ctx    context.Context
+	UserID string
+	OrgID  string
+	Q      AnalyticsQuery
 }
 
 // QueryCalls returns every recorded Query call, oldest first, with
@@ -3803,8 +4250,9 @@ func (m *MockAnalytics) QueryCalls() []MockAnalyticsQueryCall {
 	for _, c := range m.Recorder.Calls("Query") {
 		var r MockAnalyticsQueryCall
 		r.Ctx, _ = c.Args[0].(context.Context)
-		r.OrgID, _ = c.Args[1].(string)
-		r.Q, _ = c.Args[2].(AnalyticsQuery)
+		r.UserID, _ = c.Args[1].(string)
+		r.OrgID, _ = c.Args[2].(string)
+		r.Q, _ = c.Args[3].(AnalyticsQuery)
 		out = append(out, r)
 	}
 	return out
@@ -4084,7 +4532,7 @@ func (m *MockSentHeadersReader) SentHeadersCalls() []MockSentHeadersReaderSentHe
 var _ SentHeadersReader = (*MockSentHeadersReader)(nil)
 
 // forge:section MockStore
-// forge:hash=f8fadd050cdc2000bec4ac34e8ac71ed62eb0a032f51c1898199ce8b0f4241f6
+// forge:hash=b6e3dacf09df610f3a67b4ec7eb99dfad0157224e28c43f17ae8b52e09532675
 
 // MockStore is a test mock for the Store interface.
 //
@@ -4256,6 +4704,28 @@ type MockStore struct {
 	SetCRMConnectorSetupStateFunc     func(context.Context, string, string, json.RawMessage) error
 	GetOrgSettingsFunc                func(context.Context, string) (*store.GtmOrgSetting, error)
 	PutOrgSettingsFunc                func(context.Context, *store.GtmOrgSetting, int32) error
+	PutEventPreferencesFunc           func(context.Context, *store.GtmOrgSetting, int32) error
+	ListEventsFunc                    func(context.Context, EventFilter) ([]*store.GtmEvent, error)
+	GetEventFunc                      func(context.Context, string, string) (*store.GtmEvent, error)
+	GetEventsByIDFunc                 func(context.Context, string, []string) ([]*store.GtmEvent, error)
+	FindEventBySourceRefFunc          func(context.Context, string, EventSourceKind, string) (*store.GtmEvent, error)
+	FindEventByNameDayFunc            func(context.Context, string, string, time.Time) (*store.GtmEvent, error)
+	CreateEventFunc                   func(context.Context, *store.GtmEvent) error
+	UpdateEventFunc                   func(context.Context, *store.GtmEvent, int32) error
+	DeleteEventFunc                   func(context.Context, string, string) error
+	ListEventContactsFunc             func(context.Context, EventContactFilter) ([]*store.GtmEventContact, error)
+	GetEventContactFunc               func(context.Context, string, string, string) (*store.GtmEventContact, error)
+	CreateEventContactFunc            func(context.Context, *store.GtmEventContact) error
+	UpdateEventContactFunc            func(context.Context, *store.GtmEventContact, int32) error
+	DeleteEventContactFunc            func(context.Context, string, string, string) (bool, error)
+	ListEventSourcesFunc              func(context.Context, string) ([]*store.GtmEventSource, error)
+	GetEventSourceFunc                func(context.Context, string, string) (*store.GtmEventSource, error)
+	CountEventSourcesFunc             func(context.Context, string) (int64, error)
+	SeedEventSourcesFunc              func(context.Context, []*store.GtmEventSource) error
+	CreateEventSourceFunc             func(context.Context, *store.GtmEventSource) error
+	UpdateEventSourceFunc             func(context.Context, *store.GtmEventSource, int32) error
+	RecordEventSourceReadFunc         func(context.Context, string, string, EventSourceRead) error
+	DeleteEventSourceFunc             func(context.Context, string, string) error
 }
 
 // InTx records the call and delegates to InTxFunc when set.
@@ -5705,6 +6175,204 @@ func (m *MockStore) PutOrgSettings(ctx context.Context, row *store.GtmOrgSetting
 		return m.PutOrgSettingsFunc(ctx, row, expected)
 	}
 	return contractkit.MockNotSet("MockStore", "PutOrgSettings")
+}
+
+// PutEventPreferences records the call and delegates to PutEventPreferencesFunc when set.
+func (m *MockStore) PutEventPreferences(ctx context.Context, row *store.GtmOrgSetting, expected int32) error {
+	m.Recorder.Record("PutEventPreferences", ctx, row, expected)
+	if m.PutEventPreferencesFunc != nil {
+		return m.PutEventPreferencesFunc(ctx, row, expected)
+	}
+	return contractkit.MockNotSet("MockStore", "PutEventPreferences")
+}
+
+// ListEvents records the call and delegates to ListEventsFunc when set.
+func (m *MockStore) ListEvents(ctx context.Context, f EventFilter) ([]*store.GtmEvent, error) {
+	m.Recorder.Record("ListEvents", ctx, f)
+	if m.ListEventsFunc != nil {
+		return m.ListEventsFunc(ctx, f)
+	}
+	return nil, contractkit.MockNotSet("MockStore", "ListEvents")
+}
+
+// GetEvent records the call and delegates to GetEventFunc when set.
+func (m *MockStore) GetEvent(ctx context.Context, orgID string, id string) (*store.GtmEvent, error) {
+	m.Recorder.Record("GetEvent", ctx, orgID, id)
+	if m.GetEventFunc != nil {
+		return m.GetEventFunc(ctx, orgID, id)
+	}
+	return nil, contractkit.MockNotSet("MockStore", "GetEvent")
+}
+
+// GetEventsByID records the call and delegates to GetEventsByIDFunc when set.
+func (m *MockStore) GetEventsByID(ctx context.Context, orgID string, ids []string) ([]*store.GtmEvent, error) {
+	m.Recorder.Record("GetEventsByID", ctx, orgID, ids)
+	if m.GetEventsByIDFunc != nil {
+		return m.GetEventsByIDFunc(ctx, orgID, ids)
+	}
+	return nil, contractkit.MockNotSet("MockStore", "GetEventsByID")
+}
+
+// FindEventBySourceRef records the call and delegates to FindEventBySourceRefFunc when set.
+func (m *MockStore) FindEventBySourceRef(ctx context.Context, orgID string, kind EventSourceKind, ref string) (*store.GtmEvent, error) {
+	m.Recorder.Record("FindEventBySourceRef", ctx, orgID, kind, ref)
+	if m.FindEventBySourceRefFunc != nil {
+		return m.FindEventBySourceRefFunc(ctx, orgID, kind, ref)
+	}
+	return nil, contractkit.MockNotSet("MockStore", "FindEventBySourceRef")
+}
+
+// FindEventByNameDay records the call and delegates to FindEventByNameDayFunc when set.
+func (m *MockStore) FindEventByNameDay(ctx context.Context, orgID string, name string, day time.Time) (*store.GtmEvent, error) {
+	m.Recorder.Record("FindEventByNameDay", ctx, orgID, name, day)
+	if m.FindEventByNameDayFunc != nil {
+		return m.FindEventByNameDayFunc(ctx, orgID, name, day)
+	}
+	return nil, contractkit.MockNotSet("MockStore", "FindEventByNameDay")
+}
+
+// CreateEvent records the call and delegates to CreateEventFunc when set.
+func (m *MockStore) CreateEvent(ctx context.Context, row *store.GtmEvent) error {
+	m.Recorder.Record("CreateEvent", ctx, row)
+	if m.CreateEventFunc != nil {
+		return m.CreateEventFunc(ctx, row)
+	}
+	return contractkit.MockNotSet("MockStore", "CreateEvent")
+}
+
+// UpdateEvent records the call and delegates to UpdateEventFunc when set.
+func (m *MockStore) UpdateEvent(ctx context.Context, row *store.GtmEvent, expected int32) error {
+	m.Recorder.Record("UpdateEvent", ctx, row, expected)
+	if m.UpdateEventFunc != nil {
+		return m.UpdateEventFunc(ctx, row, expected)
+	}
+	return contractkit.MockNotSet("MockStore", "UpdateEvent")
+}
+
+// DeleteEvent records the call and delegates to DeleteEventFunc when set.
+func (m *MockStore) DeleteEvent(ctx context.Context, orgID string, id string) error {
+	m.Recorder.Record("DeleteEvent", ctx, orgID, id)
+	if m.DeleteEventFunc != nil {
+		return m.DeleteEventFunc(ctx, orgID, id)
+	}
+	return contractkit.MockNotSet("MockStore", "DeleteEvent")
+}
+
+// ListEventContacts records the call and delegates to ListEventContactsFunc when set.
+func (m *MockStore) ListEventContacts(ctx context.Context, f EventContactFilter) ([]*store.GtmEventContact, error) {
+	m.Recorder.Record("ListEventContacts", ctx, f)
+	if m.ListEventContactsFunc != nil {
+		return m.ListEventContactsFunc(ctx, f)
+	}
+	return nil, contractkit.MockNotSet("MockStore", "ListEventContacts")
+}
+
+// GetEventContact records the call and delegates to GetEventContactFunc when set.
+func (m *MockStore) GetEventContact(ctx context.Context, orgID string, eventID string, contactID string) (*store.GtmEventContact, error) {
+	m.Recorder.Record("GetEventContact", ctx, orgID, eventID, contactID)
+	if m.GetEventContactFunc != nil {
+		return m.GetEventContactFunc(ctx, orgID, eventID, contactID)
+	}
+	return nil, contractkit.MockNotSet("MockStore", "GetEventContact")
+}
+
+// CreateEventContact records the call and delegates to CreateEventContactFunc when set.
+func (m *MockStore) CreateEventContact(ctx context.Context, row *store.GtmEventContact) error {
+	m.Recorder.Record("CreateEventContact", ctx, row)
+	if m.CreateEventContactFunc != nil {
+		return m.CreateEventContactFunc(ctx, row)
+	}
+	return contractkit.MockNotSet("MockStore", "CreateEventContact")
+}
+
+// UpdateEventContact records the call and delegates to UpdateEventContactFunc when set.
+func (m *MockStore) UpdateEventContact(ctx context.Context, row *store.GtmEventContact, expected int32) error {
+	m.Recorder.Record("UpdateEventContact", ctx, row, expected)
+	if m.UpdateEventContactFunc != nil {
+		return m.UpdateEventContactFunc(ctx, row, expected)
+	}
+	return contractkit.MockNotSet("MockStore", "UpdateEventContact")
+}
+
+// DeleteEventContact records the call and delegates to DeleteEventContactFunc when set.
+func (m *MockStore) DeleteEventContact(ctx context.Context, orgID string, eventID string, contactID string) (bool, error) {
+	m.Recorder.Record("DeleteEventContact", ctx, orgID, eventID, contactID)
+	if m.DeleteEventContactFunc != nil {
+		return m.DeleteEventContactFunc(ctx, orgID, eventID, contactID)
+	}
+	return false, contractkit.MockNotSet("MockStore", "DeleteEventContact")
+}
+
+// ListEventSources records the call and delegates to ListEventSourcesFunc when set.
+func (m *MockStore) ListEventSources(ctx context.Context, orgID string) ([]*store.GtmEventSource, error) {
+	m.Recorder.Record("ListEventSources", ctx, orgID)
+	if m.ListEventSourcesFunc != nil {
+		return m.ListEventSourcesFunc(ctx, orgID)
+	}
+	return nil, contractkit.MockNotSet("MockStore", "ListEventSources")
+}
+
+// GetEventSource records the call and delegates to GetEventSourceFunc when set.
+func (m *MockStore) GetEventSource(ctx context.Context, orgID string, id string) (*store.GtmEventSource, error) {
+	m.Recorder.Record("GetEventSource", ctx, orgID, id)
+	if m.GetEventSourceFunc != nil {
+		return m.GetEventSourceFunc(ctx, orgID, id)
+	}
+	return nil, contractkit.MockNotSet("MockStore", "GetEventSource")
+}
+
+// CountEventSources records the call and delegates to CountEventSourcesFunc when set.
+func (m *MockStore) CountEventSources(ctx context.Context, orgID string) (int64, error) {
+	m.Recorder.Record("CountEventSources", ctx, orgID)
+	if m.CountEventSourcesFunc != nil {
+		return m.CountEventSourcesFunc(ctx, orgID)
+	}
+	return 0, contractkit.MockNotSet("MockStore", "CountEventSources")
+}
+
+// SeedEventSources records the call and delegates to SeedEventSourcesFunc when set.
+func (m *MockStore) SeedEventSources(ctx context.Context, rows []*store.GtmEventSource) error {
+	m.Recorder.Record("SeedEventSources", ctx, rows)
+	if m.SeedEventSourcesFunc != nil {
+		return m.SeedEventSourcesFunc(ctx, rows)
+	}
+	return contractkit.MockNotSet("MockStore", "SeedEventSources")
+}
+
+// CreateEventSource records the call and delegates to CreateEventSourceFunc when set.
+func (m *MockStore) CreateEventSource(ctx context.Context, row *store.GtmEventSource) error {
+	m.Recorder.Record("CreateEventSource", ctx, row)
+	if m.CreateEventSourceFunc != nil {
+		return m.CreateEventSourceFunc(ctx, row)
+	}
+	return contractkit.MockNotSet("MockStore", "CreateEventSource")
+}
+
+// UpdateEventSource records the call and delegates to UpdateEventSourceFunc when set.
+func (m *MockStore) UpdateEventSource(ctx context.Context, row *store.GtmEventSource, expected int32) error {
+	m.Recorder.Record("UpdateEventSource", ctx, row, expected)
+	if m.UpdateEventSourceFunc != nil {
+		return m.UpdateEventSourceFunc(ctx, row, expected)
+	}
+	return contractkit.MockNotSet("MockStore", "UpdateEventSource")
+}
+
+// RecordEventSourceRead records the call and delegates to RecordEventSourceReadFunc when set.
+func (m *MockStore) RecordEventSourceRead(ctx context.Context, orgID string, id string, read EventSourceRead) error {
+	m.Recorder.Record("RecordEventSourceRead", ctx, orgID, id, read)
+	if m.RecordEventSourceReadFunc != nil {
+		return m.RecordEventSourceReadFunc(ctx, orgID, id, read)
+	}
+	return contractkit.MockNotSet("MockStore", "RecordEventSourceRead")
+}
+
+// DeleteEventSource records the call and delegates to DeleteEventSourceFunc when set.
+func (m *MockStore) DeleteEventSource(ctx context.Context, orgID string, id string) error {
+	m.Recorder.Record("DeleteEventSource", ctx, orgID, id)
+	if m.DeleteEventSourceFunc != nil {
+		return m.DeleteEventSourceFunc(ctx, orgID, id)
+	}
+	return contractkit.MockNotSet("MockStore", "DeleteEventSource")
 }
 
 // MockStoreInTxCall is one recorded call of MockStore.InTx, one
@@ -9280,6 +9948,484 @@ func (m *MockStore) PutOrgSettingsCalls() []MockStorePutOrgSettingsCall {
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.Row, _ = c.Args[1].(*store.GtmOrgSetting)
 		r.Expected, _ = c.Args[2].(int32)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockStorePutEventPreferencesCall is one recorded call of MockStore.PutEventPreferences, one
+// field per parameter.
+type MockStorePutEventPreferencesCall struct {
+	Ctx      context.Context
+	Row      *store.GtmOrgSetting
+	Expected int32
+}
+
+// PutEventPreferencesCalls returns every recorded PutEventPreferences call, oldest first, with
+// its arguments typed. It reads the same log as Calls("PutEventPreferences").
+func (m *MockStore) PutEventPreferencesCalls() []MockStorePutEventPreferencesCall {
+	var out []MockStorePutEventPreferencesCall
+	for _, c := range m.Recorder.Calls("PutEventPreferences") {
+		var r MockStorePutEventPreferencesCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Row, _ = c.Args[1].(*store.GtmOrgSetting)
+		r.Expected, _ = c.Args[2].(int32)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockStoreListEventsCall is one recorded call of MockStore.ListEvents, one
+// field per parameter.
+type MockStoreListEventsCall struct {
+	Ctx context.Context
+	F   EventFilter
+}
+
+// ListEventsCalls returns every recorded ListEvents call, oldest first, with
+// its arguments typed. It reads the same log as Calls("ListEvents").
+func (m *MockStore) ListEventsCalls() []MockStoreListEventsCall {
+	var out []MockStoreListEventsCall
+	for _, c := range m.Recorder.Calls("ListEvents") {
+		var r MockStoreListEventsCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.F, _ = c.Args[1].(EventFilter)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockStoreGetEventCall is one recorded call of MockStore.GetEvent, one
+// field per parameter.
+type MockStoreGetEventCall struct {
+	Ctx   context.Context
+	OrgID string
+	ID    string
+}
+
+// GetEventCalls returns every recorded GetEvent call, oldest first, with
+// its arguments typed. It reads the same log as Calls("GetEvent").
+func (m *MockStore) GetEventCalls() []MockStoreGetEventCall {
+	var out []MockStoreGetEventCall
+	for _, c := range m.Recorder.Calls("GetEvent") {
+		var r MockStoreGetEventCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.OrgID, _ = c.Args[1].(string)
+		r.ID, _ = c.Args[2].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockStoreGetEventsByIDCall is one recorded call of MockStore.GetEventsByID, one
+// field per parameter.
+type MockStoreGetEventsByIDCall struct {
+	Ctx   context.Context
+	OrgID string
+	Ids   []string
+}
+
+// GetEventsByIDCalls returns every recorded GetEventsByID call, oldest first, with
+// its arguments typed. It reads the same log as Calls("GetEventsByID").
+func (m *MockStore) GetEventsByIDCalls() []MockStoreGetEventsByIDCall {
+	var out []MockStoreGetEventsByIDCall
+	for _, c := range m.Recorder.Calls("GetEventsByID") {
+		var r MockStoreGetEventsByIDCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.OrgID, _ = c.Args[1].(string)
+		r.Ids, _ = c.Args[2].([]string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockStoreFindEventBySourceRefCall is one recorded call of MockStore.FindEventBySourceRef, one
+// field per parameter.
+type MockStoreFindEventBySourceRefCall struct {
+	Ctx   context.Context
+	OrgID string
+	Kind  EventSourceKind
+	Ref   string
+}
+
+// FindEventBySourceRefCalls returns every recorded FindEventBySourceRef call, oldest first, with
+// its arguments typed. It reads the same log as Calls("FindEventBySourceRef").
+func (m *MockStore) FindEventBySourceRefCalls() []MockStoreFindEventBySourceRefCall {
+	var out []MockStoreFindEventBySourceRefCall
+	for _, c := range m.Recorder.Calls("FindEventBySourceRef") {
+		var r MockStoreFindEventBySourceRefCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.OrgID, _ = c.Args[1].(string)
+		r.Kind, _ = c.Args[2].(EventSourceKind)
+		r.Ref, _ = c.Args[3].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockStoreFindEventByNameDayCall is one recorded call of MockStore.FindEventByNameDay, one
+// field per parameter.
+type MockStoreFindEventByNameDayCall struct {
+	Ctx   context.Context
+	OrgID string
+	Name  string
+	Day   time.Time
+}
+
+// FindEventByNameDayCalls returns every recorded FindEventByNameDay call, oldest first, with
+// its arguments typed. It reads the same log as Calls("FindEventByNameDay").
+func (m *MockStore) FindEventByNameDayCalls() []MockStoreFindEventByNameDayCall {
+	var out []MockStoreFindEventByNameDayCall
+	for _, c := range m.Recorder.Calls("FindEventByNameDay") {
+		var r MockStoreFindEventByNameDayCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.OrgID, _ = c.Args[1].(string)
+		r.Name, _ = c.Args[2].(string)
+		r.Day, _ = c.Args[3].(time.Time)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockStoreCreateEventCall is one recorded call of MockStore.CreateEvent, one
+// field per parameter.
+type MockStoreCreateEventCall struct {
+	Ctx context.Context
+	Row *store.GtmEvent
+}
+
+// CreateEventCalls returns every recorded CreateEvent call, oldest first, with
+// its arguments typed. It reads the same log as Calls("CreateEvent").
+func (m *MockStore) CreateEventCalls() []MockStoreCreateEventCall {
+	var out []MockStoreCreateEventCall
+	for _, c := range m.Recorder.Calls("CreateEvent") {
+		var r MockStoreCreateEventCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Row, _ = c.Args[1].(*store.GtmEvent)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockStoreUpdateEventCall is one recorded call of MockStore.UpdateEvent, one
+// field per parameter.
+type MockStoreUpdateEventCall struct {
+	Ctx      context.Context
+	Row      *store.GtmEvent
+	Expected int32
+}
+
+// UpdateEventCalls returns every recorded UpdateEvent call, oldest first, with
+// its arguments typed. It reads the same log as Calls("UpdateEvent").
+func (m *MockStore) UpdateEventCalls() []MockStoreUpdateEventCall {
+	var out []MockStoreUpdateEventCall
+	for _, c := range m.Recorder.Calls("UpdateEvent") {
+		var r MockStoreUpdateEventCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Row, _ = c.Args[1].(*store.GtmEvent)
+		r.Expected, _ = c.Args[2].(int32)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockStoreDeleteEventCall is one recorded call of MockStore.DeleteEvent, one
+// field per parameter.
+type MockStoreDeleteEventCall struct {
+	Ctx   context.Context
+	OrgID string
+	ID    string
+}
+
+// DeleteEventCalls returns every recorded DeleteEvent call, oldest first, with
+// its arguments typed. It reads the same log as Calls("DeleteEvent").
+func (m *MockStore) DeleteEventCalls() []MockStoreDeleteEventCall {
+	var out []MockStoreDeleteEventCall
+	for _, c := range m.Recorder.Calls("DeleteEvent") {
+		var r MockStoreDeleteEventCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.OrgID, _ = c.Args[1].(string)
+		r.ID, _ = c.Args[2].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockStoreListEventContactsCall is one recorded call of MockStore.ListEventContacts, one
+// field per parameter.
+type MockStoreListEventContactsCall struct {
+	Ctx context.Context
+	F   EventContactFilter
+}
+
+// ListEventContactsCalls returns every recorded ListEventContacts call, oldest first, with
+// its arguments typed. It reads the same log as Calls("ListEventContacts").
+func (m *MockStore) ListEventContactsCalls() []MockStoreListEventContactsCall {
+	var out []MockStoreListEventContactsCall
+	for _, c := range m.Recorder.Calls("ListEventContacts") {
+		var r MockStoreListEventContactsCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.F, _ = c.Args[1].(EventContactFilter)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockStoreGetEventContactCall is one recorded call of MockStore.GetEventContact, one
+// field per parameter.
+type MockStoreGetEventContactCall struct {
+	Ctx       context.Context
+	OrgID     string
+	EventID   string
+	ContactID string
+}
+
+// GetEventContactCalls returns every recorded GetEventContact call, oldest first, with
+// its arguments typed. It reads the same log as Calls("GetEventContact").
+func (m *MockStore) GetEventContactCalls() []MockStoreGetEventContactCall {
+	var out []MockStoreGetEventContactCall
+	for _, c := range m.Recorder.Calls("GetEventContact") {
+		var r MockStoreGetEventContactCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.OrgID, _ = c.Args[1].(string)
+		r.EventID, _ = c.Args[2].(string)
+		r.ContactID, _ = c.Args[3].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockStoreCreateEventContactCall is one recorded call of MockStore.CreateEventContact, one
+// field per parameter.
+type MockStoreCreateEventContactCall struct {
+	Ctx context.Context
+	Row *store.GtmEventContact
+}
+
+// CreateEventContactCalls returns every recorded CreateEventContact call, oldest first, with
+// its arguments typed. It reads the same log as Calls("CreateEventContact").
+func (m *MockStore) CreateEventContactCalls() []MockStoreCreateEventContactCall {
+	var out []MockStoreCreateEventContactCall
+	for _, c := range m.Recorder.Calls("CreateEventContact") {
+		var r MockStoreCreateEventContactCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Row, _ = c.Args[1].(*store.GtmEventContact)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockStoreUpdateEventContactCall is one recorded call of MockStore.UpdateEventContact, one
+// field per parameter.
+type MockStoreUpdateEventContactCall struct {
+	Ctx      context.Context
+	Row      *store.GtmEventContact
+	Expected int32
+}
+
+// UpdateEventContactCalls returns every recorded UpdateEventContact call, oldest first, with
+// its arguments typed. It reads the same log as Calls("UpdateEventContact").
+func (m *MockStore) UpdateEventContactCalls() []MockStoreUpdateEventContactCall {
+	var out []MockStoreUpdateEventContactCall
+	for _, c := range m.Recorder.Calls("UpdateEventContact") {
+		var r MockStoreUpdateEventContactCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Row, _ = c.Args[1].(*store.GtmEventContact)
+		r.Expected, _ = c.Args[2].(int32)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockStoreDeleteEventContactCall is one recorded call of MockStore.DeleteEventContact, one
+// field per parameter.
+type MockStoreDeleteEventContactCall struct {
+	Ctx       context.Context
+	OrgID     string
+	EventID   string
+	ContactID string
+}
+
+// DeleteEventContactCalls returns every recorded DeleteEventContact call, oldest first, with
+// its arguments typed. It reads the same log as Calls("DeleteEventContact").
+func (m *MockStore) DeleteEventContactCalls() []MockStoreDeleteEventContactCall {
+	var out []MockStoreDeleteEventContactCall
+	for _, c := range m.Recorder.Calls("DeleteEventContact") {
+		var r MockStoreDeleteEventContactCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.OrgID, _ = c.Args[1].(string)
+		r.EventID, _ = c.Args[2].(string)
+		r.ContactID, _ = c.Args[3].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockStoreListEventSourcesCall is one recorded call of MockStore.ListEventSources, one
+// field per parameter.
+type MockStoreListEventSourcesCall struct {
+	Ctx   context.Context
+	OrgID string
+}
+
+// ListEventSourcesCalls returns every recorded ListEventSources call, oldest first, with
+// its arguments typed. It reads the same log as Calls("ListEventSources").
+func (m *MockStore) ListEventSourcesCalls() []MockStoreListEventSourcesCall {
+	var out []MockStoreListEventSourcesCall
+	for _, c := range m.Recorder.Calls("ListEventSources") {
+		var r MockStoreListEventSourcesCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.OrgID, _ = c.Args[1].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockStoreGetEventSourceCall is one recorded call of MockStore.GetEventSource, one
+// field per parameter.
+type MockStoreGetEventSourceCall struct {
+	Ctx   context.Context
+	OrgID string
+	ID    string
+}
+
+// GetEventSourceCalls returns every recorded GetEventSource call, oldest first, with
+// its arguments typed. It reads the same log as Calls("GetEventSource").
+func (m *MockStore) GetEventSourceCalls() []MockStoreGetEventSourceCall {
+	var out []MockStoreGetEventSourceCall
+	for _, c := range m.Recorder.Calls("GetEventSource") {
+		var r MockStoreGetEventSourceCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.OrgID, _ = c.Args[1].(string)
+		r.ID, _ = c.Args[2].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockStoreCountEventSourcesCall is one recorded call of MockStore.CountEventSources, one
+// field per parameter.
+type MockStoreCountEventSourcesCall struct {
+	Ctx   context.Context
+	OrgID string
+}
+
+// CountEventSourcesCalls returns every recorded CountEventSources call, oldest first, with
+// its arguments typed. It reads the same log as Calls("CountEventSources").
+func (m *MockStore) CountEventSourcesCalls() []MockStoreCountEventSourcesCall {
+	var out []MockStoreCountEventSourcesCall
+	for _, c := range m.Recorder.Calls("CountEventSources") {
+		var r MockStoreCountEventSourcesCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.OrgID, _ = c.Args[1].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockStoreSeedEventSourcesCall is one recorded call of MockStore.SeedEventSources, one
+// field per parameter.
+type MockStoreSeedEventSourcesCall struct {
+	Ctx  context.Context
+	Rows []*store.GtmEventSource
+}
+
+// SeedEventSourcesCalls returns every recorded SeedEventSources call, oldest first, with
+// its arguments typed. It reads the same log as Calls("SeedEventSources").
+func (m *MockStore) SeedEventSourcesCalls() []MockStoreSeedEventSourcesCall {
+	var out []MockStoreSeedEventSourcesCall
+	for _, c := range m.Recorder.Calls("SeedEventSources") {
+		var r MockStoreSeedEventSourcesCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Rows, _ = c.Args[1].([]*store.GtmEventSource)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockStoreCreateEventSourceCall is one recorded call of MockStore.CreateEventSource, one
+// field per parameter.
+type MockStoreCreateEventSourceCall struct {
+	Ctx context.Context
+	Row *store.GtmEventSource
+}
+
+// CreateEventSourceCalls returns every recorded CreateEventSource call, oldest first, with
+// its arguments typed. It reads the same log as Calls("CreateEventSource").
+func (m *MockStore) CreateEventSourceCalls() []MockStoreCreateEventSourceCall {
+	var out []MockStoreCreateEventSourceCall
+	for _, c := range m.Recorder.Calls("CreateEventSource") {
+		var r MockStoreCreateEventSourceCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Row, _ = c.Args[1].(*store.GtmEventSource)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockStoreUpdateEventSourceCall is one recorded call of MockStore.UpdateEventSource, one
+// field per parameter.
+type MockStoreUpdateEventSourceCall struct {
+	Ctx      context.Context
+	Row      *store.GtmEventSource
+	Expected int32
+}
+
+// UpdateEventSourceCalls returns every recorded UpdateEventSource call, oldest first, with
+// its arguments typed. It reads the same log as Calls("UpdateEventSource").
+func (m *MockStore) UpdateEventSourceCalls() []MockStoreUpdateEventSourceCall {
+	var out []MockStoreUpdateEventSourceCall
+	for _, c := range m.Recorder.Calls("UpdateEventSource") {
+		var r MockStoreUpdateEventSourceCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Row, _ = c.Args[1].(*store.GtmEventSource)
+		r.Expected, _ = c.Args[2].(int32)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockStoreRecordEventSourceReadCall is one recorded call of MockStore.RecordEventSourceRead, one
+// field per parameter.
+type MockStoreRecordEventSourceReadCall struct {
+	Ctx   context.Context
+	OrgID string
+	ID    string
+	Read  EventSourceRead
+}
+
+// RecordEventSourceReadCalls returns every recorded RecordEventSourceRead call, oldest first, with
+// its arguments typed. It reads the same log as Calls("RecordEventSourceRead").
+func (m *MockStore) RecordEventSourceReadCalls() []MockStoreRecordEventSourceReadCall {
+	var out []MockStoreRecordEventSourceReadCall
+	for _, c := range m.Recorder.Calls("RecordEventSourceRead") {
+		var r MockStoreRecordEventSourceReadCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.OrgID, _ = c.Args[1].(string)
+		r.ID, _ = c.Args[2].(string)
+		r.Read, _ = c.Args[3].(EventSourceRead)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockStoreDeleteEventSourceCall is one recorded call of MockStore.DeleteEventSource, one
+// field per parameter.
+type MockStoreDeleteEventSourceCall struct {
+	Ctx   context.Context
+	OrgID string
+	ID    string
+}
+
+// DeleteEventSourceCalls returns every recorded DeleteEventSource call, oldest first, with
+// its arguments typed. It reads the same log as Calls("DeleteEventSource").
+func (m *MockStore) DeleteEventSourceCalls() []MockStoreDeleteEventSourceCall {
+	var out []MockStoreDeleteEventSourceCall
+	for _, c := range m.Recorder.Calls("DeleteEventSource") {
+		var r MockStoreDeleteEventSourceCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.OrgID, _ = c.Args[1].(string)
+		r.ID, _ = c.Args[2].(string)
 		out = append(out, r)
 	}
 	return out

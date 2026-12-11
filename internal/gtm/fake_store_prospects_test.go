@@ -238,6 +238,7 @@ func (f *fakeStore) DeleteContact(_ context.Context, orgID, id string) error {
 			it.ContactID = nil
 		}
 	}
+	f.unlinkEventContact(orgID, id)
 	return nil
 }
 

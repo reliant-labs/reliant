@@ -45,6 +45,8 @@ type fakeStore struct {
 	crmS *fakeCRM
 	// pubs are gtm_publications, by id (fake_store_publications_test.go).
 	pubs map[string]*store.GtmPublication
+	// eventsS holds the event tables (fake_store_events_test.go).
+	eventsS *fakeEvents
 	// failUpdateItem, when set, is returned by the next UpdateItem.
 	failUpdateItem error
 	// failRelease, when set, is returned by the next ReleaseItemSend.
@@ -174,7 +176,7 @@ func (f *fakeStore) ListItems(_ context.Context, flt ItemFilter) ([]*store.GtmIt
 		if flt.GmailThreadID != "" && r.GmailThreadID != flt.GmailThreadID {
 			return false
 		}
-		return true
+		return linkMatches(flt.EventID, r.EventID)
 	}, func(r *store.GtmItem) string { return r.ID }, flt.Limit, flt.Offset), nil
 }
 

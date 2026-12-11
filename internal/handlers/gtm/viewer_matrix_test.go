@@ -466,6 +466,59 @@ func everyRPC() map[string]rpcCall {
 			_, err := s.GetDraftingBrief(ctx, connect.NewRequest(&pb.GetDraftingBriefRequest{OrgId: org, CampaignId: id}))
 			return err
 		},
+		// Events (gtm_events.proto).
+		"UpdateGtmEventPreferences": func(ctx context.Context, s *gtm.Service, org, _ string) error {
+			_, err := s.UpdateGtmEventPreferences(ctx, connect.NewRequest(&pb.UpdateGtmEventPreferencesRequest{
+				OrgId: org, Preferences: &pb.GtmEventPreferences{HomeLabel: "Miami, FL", HomeCities: []string{"Miami"}},
+			}))
+			return err
+		},
+		"ListEvents": func(ctx context.Context, s *gtm.Service, org, id string) error {
+			_, err := s.ListEvents(ctx, connect.NewRequest(&pb.ListEventsRequest{OrgId: org, CampaignId: proto.String(id)}))
+			return err
+		},
+		"GetEvent": func(ctx context.Context, s *gtm.Service, org, id string) error {
+			_, err := s.GetEvent(ctx, connect.NewRequest(&pb.GetEventRequest{OrgId: org, Id: id}))
+			return err
+		},
+		"UpsertEvent": func(ctx context.Context, s *gtm.Service, org, _ string) error {
+			_, err := s.UpsertEvent(ctx, connect.NewRequest(&pb.UpsertEventRequest{OrgId: org, Name: "KCD Florida", StartsOn: "2027-02-19"}))
+			return err
+		},
+		"SetEventStatus": func(ctx context.Context, s *gtm.Service, org, id string) error {
+			_, err := s.SetEventStatus(ctx, connect.NewRequest(&pb.SetEventStatusRequest{
+				OrgId: org, Id: id, ExpectedRevision: 1, Status: pb.GtmEventStatus_GTM_EVENT_STATUS_REGISTERED,
+			}))
+			return err
+		},
+		"DeleteEvent": func(ctx context.Context, s *gtm.Service, org, id string) error {
+			_, err := s.DeleteEvent(ctx, connect.NewRequest(&pb.DeleteEventRequest{OrgId: org, Id: id}))
+			return err
+		},
+		"AddEventContacts": func(ctx context.Context, s *gtm.Service, org, id string) error {
+			_, err := s.AddEventContacts(ctx, connect.NewRequest(&pb.AddEventContactsRequest{
+				OrgId: org, EventId: id, Contacts: []*pb.GtmEventContactInput{{ContactId: id}},
+			}))
+			return err
+		},
+		"RemoveEventContact": func(ctx context.Context, s *gtm.Service, org, id string) error {
+			_, err := s.RemoveEventContact(ctx, connect.NewRequest(&pb.RemoveEventContactRequest{OrgId: org, EventId: id, ContactId: id}))
+			return err
+		},
+		"ListEventSources": func(ctx context.Context, s *gtm.Service, org, _ string) error {
+			_, err := s.ListEventSources(ctx, connect.NewRequest(&pb.ListEventSourcesRequest{OrgId: org}))
+			return err
+		},
+		"UpsertEventSource": func(ctx context.Context, s *gtm.Service, org, _ string) error {
+			_, err := s.UpsertEventSource(ctx, connect.NewRequest(&pb.UpsertEventSourceRequest{
+				OrgId: org, Kind: pb.GtmEventSourceKind_GTM_EVENT_SOURCE_KIND_ICAL, Url: "https://example.com/miami.ics", Enabled: true,
+			}))
+			return err
+		},
+		"DeleteEventSource": func(ctx context.Context, s *gtm.Service, org, id string) error {
+			_, err := s.DeleteEventSource(ctx, connect.NewRequest(&pb.DeleteEventSourceRequest{OrgId: org, Id: id}))
+			return err
+		},
 	}
 }
 
@@ -904,8 +957,16 @@ func TestGtmViewerMatrix(t *testing.T) {
 			Status: pb.GtmStrategyStatus_GTM_STRATEGY_STATUS_ACTIVE.Enum(),
 		}))
 		assert.Equal(t, connect.CodePermissionDenied, svcerr.Code(err), "a token may not activate a strategy")
-		_, err = svc.UpdateFirstPartySources(token, connect.NewRequest(&pb.UpdateFirstPartySourcesRequest{OrgId: orgA, Domains: []string{"evil.example"}}))
-		assert.Equal(t, connect.CodePermissionDenied, svcerr.Code(err), "a token may not name the org's first-party sources")
+		// A token names the org's first-party sources as an agent: recorded
+		// as one, and a list a person set it may not change.
+		set, err := svc.UpdateFirstPartySources(token, connect.NewRequest(&pb.UpdateFirstPartySourcesRequest{OrgId: orgA, Domains: []string{"acme.dev"}}))
+		require.NoError(t, err)
+		assert.Equal(t, pb.GtmActorKind_GTM_ACTOR_KIND_AGENT, set.Msg.GetSources().GetUpdatedByKind())
+		assert.Empty(t, set.Msg.GetSources().GetUpdatedChatId(), "a token has no chat")
+		_, err = svc.UpdateFirstPartySources(alice, connect.NewRequest(&pb.UpdateFirstPartySourcesRequest{OrgId: orgA, ExpectedRevision: 1, Domains: []string{"acme.dev"}}))
+		require.NoError(t, err)
+		_, err = svc.UpdateFirstPartySources(token, connect.NewRequest(&pb.UpdateFirstPartySourcesRequest{OrgId: orgA, ExpectedRevision: 2, Domains: []string{"evil.example"}}))
+		assert.Equal(t, connect.CodeFailedPrecondition, svcerr.Code(err), "a token may not change a list a person set")
 		_, err = svc.UpdatePositioning(token, connect.NewRequest(&pb.UpdatePositioningRequest{OrgId: orgA, ExpectedRevision: 1, ConfirmedByPerson: true}))
 		assert.Equal(t, connect.CodeInvalidArgument, svcerr.Code(err), "no person is behind a token to confirm")
 		assert.Contains(t, svcerr.ToConnect(err).Message(), "confirmed_by_person")

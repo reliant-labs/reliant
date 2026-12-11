@@ -11,6 +11,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"regexp"
 	"sort"
 	"strings"
 	"time"
@@ -36,13 +37,14 @@ type Deps struct {
 	// nil is ErrAnalyticsUnavailable.
 	// forge:optional-dep
 	CP ObservabilityClient
-	// Token returns the analytics access token (GtmConfig.analytics_token),
-	// read on every query. nil, or an empty token, is
-	// gtm.ErrAnalyticsUnavailable: the read fails closed.
+	// Token is where each query's control-plane access token comes from:
+	// one minted for the caller (NewMintedTokens), or the deprecated
+	// GtmConfig.analytics_token (StaticToken, WithOverride). nil, or an
+	// empty token, is gtm.ErrAnalyticsUnavailable: the read fails closed.
 	// forge:optional-dep
-	Token func() string
+	Token TokenSource
 	// Envs resolves AnalyticsQuery.Environment to environment ids
-	// (NewEnvResolver over the same token). nil: a query naming an
+	// (NewEnvResolver over the same TokenSource). nil: a query naming an
 	// environment is refused (ErrEnvFilterUnavailable), never read across
 	// every environment.
 	// forge:optional-dep
@@ -56,7 +58,7 @@ type Deps struct {
 // client is Service over QueryPanel.
 type client struct {
 	cp    ObservabilityClient
-	token func() string
+	token TokenSource
 	envs  EnvResolver
 	log   *slog.Logger
 }
@@ -77,8 +79,10 @@ func newClient(d Deps) *client {
 // NewObservabilityClient is the control plane's ObservabilityService at
 // baseURL (ControlPlaneConfig.url), over an instrumented HTTP client. The
 // bearer token rides on every request, so baseURL must be https, or http to
-// a loopback host (a local control plane); anything else is
-// errInsecureControlPlaneURL.
+// a loopback host (a local control plane) or to a Kubernetes service in the
+// same cluster (inClusterService: how every hosted deployment reaches its
+// control plane, over the URL the internal-service secret already travels);
+// anything else is errInsecureControlPlaneURL.
 func NewObservabilityClient(baseURL string) (ObservabilityClient, error) {
 	return NewObservabilityClientWith(observe.NewHTTPClient(observe.HTTPClientOptions{Timeout: 30 * time.Second}), baseURL)
 }
@@ -115,7 +119,7 @@ func checkRedirect(req *http.Request, via []*http.Request) error {
 }
 
 // checkControlPlaneURL refuses a base URL that is not https, except http to
-// localhost or a loopback IP.
+// localhost, a loopback IP or an in-cluster service name.
 func checkControlPlaneURL(base string) error {
 	u, err := url.Parse(base)
 	if err != nil || u.Host == "" || u.User != nil {
@@ -132,44 +136,119 @@ func checkControlPlaneURL(base string) error {
 		if ip := net.ParseIP(host); ip != nil && ip.IsLoopback() {
 			return nil
 		}
+		if inClusterService(host) {
+			return nil
+		}
 	}
 	return errInsecureControlPlaneURL
 }
 
-// Query runs q over orgID's product events.
-func (c *client) Query(ctx context.Context, orgID string, q gtm.AnalyticsQuery) (gtm.AnalyticsResult, error) {
-	token := ""
-	if c.token != nil {
-		token = strings.TrimSpace(c.token())
+// inClusterService reports whether host is a Kubernetes service's cluster
+// DNS name, <service>.<namespace>.svc or <service>.<namespace>.svc.cluster.local:
+// a name that resolves only inside the cluster, to a ClusterIP whose traffic
+// never leaves it. Hosted reliant reaches its control plane at
+// http://admin-server.<namespace>.svc.cluster.local:8090, so refusing it left
+// the analytics read unavailable in every hosted deployment.
+func inClusterService(host string) bool {
+	host = strings.ToLower(strings.TrimSuffix(host, "."))
+	rest, ok := strings.CutSuffix(host, ".svc.cluster.local")
+	if !ok {
+		if rest, ok = strings.CutSuffix(host, ".svc"); !ok {
+			return false
+		}
 	}
-	if c.cp == nil || token == "" {
-		return gtm.AnalyticsResult{}, gtm.ErrAnalyticsUnavailable
+	labels := strings.Split(rest, ".")
+	if len(labels) != 2 {
+		return false
+	}
+	for _, l := range labels {
+		if !dnsLabel.MatchString(l) {
+			return false
+		}
+	}
+	return true
+}
+
+// dnsLabel is one RFC 1123 label, as Kubernetes names services and
+// namespaces.
+var dnsLabel = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$`)
+
+// Query runs q over orgID's product events with a token acting as userID.
+// When the control plane refuses a token the source cached (revoked, or
+// rotated by another process), it is forgotten and the query runs once more
+// with a fresh one.
+func (c *client) Query(ctx context.Context, userID, orgID string, q gtm.AnalyticsQuery) (gtm.AnalyticsResult, error) {
+	res, token, err := c.query(ctx, userID, orgID, q)
+	if token != "" && errors.Is(err, errCredentialRefused) {
+		if f, ok := c.token.(TokenForgetter); ok && f.Forget(userID, orgID, token) {
+			res, _, err = c.query(ctx, userID, orgID, q)
+		}
+	}
+	return res, err
+}
+
+// query is one attempt at Query, and the token it sent ("" if none).
+func (c *client) query(ctx context.Context, userID, orgID string, q gtm.AnalyticsQuery) (gtm.AnalyticsResult, string, error) {
+	if c.cp == nil || c.token == nil {
+		return gtm.AnalyticsResult{}, "", gtm.ErrAnalyticsUnavailable
 	}
 	if err := validate(orgID, q); err != nil {
-		return gtm.AnalyticsResult{}, err
+		return gtm.AnalyticsResult{}, "", err
+	}
+	token, err := c.token.Token(ctx, userID, orgID)
+	if err != nil {
+		return gtm.AnalyticsResult{}, "", err
+	}
+	if token = strings.TrimSpace(token); token == "" {
+		return gtm.AnalyticsResult{}, "", gtm.ErrAnalyticsUnavailable
 	}
 	// An Environment narrows the read to the ids it resolves to; a lookup
 	// that fails fails the read, never widening it to every environment.
 	var envIDs []string
 	if q.Environment != "" {
 		if c.envs == nil {
-			return gtm.AnalyticsResult{}, errEnvFilterUnavailable
+			return gtm.AnalyticsResult{}, token, errEnvFilterUnavailable
 		}
-		ids, err := c.envs.Resolve(ctx, orgID, q.Environment, q.ProjectID)
+		ids, err := c.envs.Resolve(ctx, userID, orgID, q.Environment, q.ProjectID)
 		if err != nil {
-			return gtm.AnalyticsResult{}, err
+			return gtm.AnalyticsResult{}, token, err
 		}
 		if len(ids) == 0 {
-			return gtm.AnalyticsResult{}, errEnvLookupFailed
+			return gtm.AnalyticsResult{}, token, errEnvLookupFailed
 		}
 		envIDs = ids
 	}
+	var res gtm.AnalyticsResult
+	if q.Template.PeriodTemplate() {
+		r, err := c.queryPeriods(ctx, token, orgID, q, envIDs)
+		if err != nil {
+			return gtm.AnalyticsResult{}, token, err
+		}
+		res = r
+	} else {
+		resp, err := c.read(ctx, token, orgID, q, envIDs)
+		if err != nil {
+			return gtm.AnalyticsResult{}, token, err
+		}
+		if res, err = decode(q, resp); err != nil {
+			c.log.WarnContext(ctx, "gtm analytics: QueryPanel answer not understood",
+				"template", string(q.Template), "error", err)
+			return gtm.AnalyticsResult{}, token, errBadResponse
+		}
+	}
+	res.Environment, res.ProjectID, res.EnvironmentIDs = q.Environment, q.ProjectID, envIDs
+	return res, token, nil
+}
+
+// read is one QueryPanel call for q over envIDs, its failure mapped to a
+// fixed-message error.
+func (c *client) read(ctx context.Context, token, orgID string, q gtm.AnalyticsQuery, envIDs []string) (*obsv1.QueryPanelResponse, error) {
 	req := connect.NewRequest(buildRequest(orgID, q, envIDs))
 	req.Header().Set("Authorization", "Bearer "+token)
 	resp, err := c.cp.QueryPanel(ctx, req)
 	if err != nil {
 		if ctxErr := ctx.Err(); ctxErr != nil {
-			return gtm.AnalyticsResult{}, ctxErr
+			return nil, ctxErr
 		}
 		mapped := mapCPError(err)
 		c.log.WarnContext(ctx, "gtm analytics: QueryPanel failed",
@@ -184,18 +263,38 @@ func (c *client) Query(ctx context.Context, orgID string, q gtm.AnalyticsQuery) 
 				if inv, ok := c.envs.(EnvInvalidator); ok {
 					inv.Invalidate(orgID, q.Environment, q.ProjectID)
 				}
-				return gtm.AnalyticsResult{}, ErrEnvNotQueryable(q.Environment)
+				return nil, ErrEnvNotQueryable(q.Environment)
 			}
 		}
-		return gtm.AnalyticsResult{}, mapped
+		return nil, mapped
 	}
-	res, err := decode(q, resp.Msg)
-	if err != nil {
-		c.log.WarnContext(ctx, "gtm analytics: QueryPanel answer not understood",
-			"template", string(q.Template), "error", err)
-		return gtm.AnalyticsResult{}, errBadResponse
+	return resp.Msg, nil
+}
+
+// queryPeriods runs active_users or retention as reads of whole periods
+// (periodReads), one after another, and joins their rows oldest first. Any
+// read that fails fails the query: a partial series is never returned.
+func (c *client) queryPeriods(ctx context.Context, token, orgID string, q gtm.AnalyticsQuery, envIDs []string) (gtm.AnalyticsResult, error) {
+	res := gtm.AnalyticsResult{Template: q.Template, From: q.From, To: q.To}
+	for _, r := range periodReads(q) {
+		resp, err := c.read(ctx, token, orgID, r, envIDs)
+		if err != nil {
+			return gtm.AnalyticsResult{}, err
+		}
+		rows, hidden, err := decodePeriods(r, resp)
+		if err != nil {
+			c.log.WarnContext(ctx, "gtm analytics: QueryPanel answer not understood",
+				"template", string(q.Template), "error", err)
+			return gtm.AnalyticsResult{}, errBadResponse
+		}
+		res.Rows = append(res.Rows, rows...)
+		res.HiddenGroups += hidden
+		res.Truncated = res.Truncated || resp.GetTruncated()
 	}
-	res.Environment, res.ProjectID, res.EnvironmentIDs = q.Environment, q.ProjectID, envIDs
+	sortPeriods(res.Rows)
+	if q.Template == gtm.AnalyticsRetention {
+		res.HiddenGroups += suppressRetention(res.Rows)
+	}
 	return res, nil
 }
 

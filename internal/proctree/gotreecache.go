@@ -39,8 +39,8 @@ import (
 // plain toolchain an overlay would be a cold cache, every first build a full
 // one. A command whose environment chose its own GOCACHE keeps it, and so
 // does a credentials-none command (credsandbox), whose sandbox decides what it
-// may write. RELIANT_GO_TREE_CACHE=off (DaemonConfig go_tree_cache) turns it
-// off. Like the GOTMPDIR roots it never stops a command from starting: any
+// may write. It is off by default; RELIANT_GO_TREE_CACHE=on (DaemonConfig
+// go_tree_cache) turns it on. Like the GOTMPDIR roots it never stops a command from starting: any
 // failure leaves it on the shared cache.
 //
 // The file TREE in an overlay names its tree, and its mtime is the overlay's
@@ -55,8 +55,13 @@ const (
 	GoTreeCacheStamp    = "TREE"
 )
 
-// goTreeCacheOff is the go_tree_cache value that turns the overlays off.
-const goTreeCacheOff = "off"
+// goTreeCacheOn is the go_tree_cache value that turns the overlays on. They
+// are off unless it is set (2026-12-10): with forge's in-process test
+// typecheck and the merge gate's deduplicated compiles, the shared cache
+// alone fills ~12 GiB an hour, well inside what forge's trim holds to its
+// budget, while the overlays held ~98 GiB on ovh-build-1 that their reaper
+// could not prove unused. One shared cache also hits better.
+const goTreeCacheOn = "on"
 
 // goTreeMu orders preparing an overlay against retiring one
 // (WithGoTreeCachesLocked): a command prepared while the reclaim judges its
@@ -84,7 +89,7 @@ type goTreePolicy struct {
 // newGoTreePolicy is cfg's overlay policy: nil when it is off or names no
 // tree roots.
 func newGoTreePolicy(cfg Config) *goTreePolicy {
-	if strings.EqualFold(strings.TrimSpace(cfg.GoTreeCache), goTreeCacheOff) {
+	if !strings.EqualFold(strings.TrimSpace(cfg.GoTreeCache), goTreeCacheOn) {
 		return nil
 	}
 	p := &goTreePolicy{worktrees: rootForms(cfg.WorktreeRoots), scratch: rootForms(cfg.ScratchRoots)}

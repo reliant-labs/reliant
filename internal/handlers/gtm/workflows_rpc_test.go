@@ -24,7 +24,7 @@ func TestGtmWorkflowRPCs(t *testing.T) {
 
 	list, err := svc.ListWorkflowTemplates(token, connect.NewRequest(&pb.ListWorkflowTemplatesRequest{OrgId: orgA}))
 	require.NoError(t, err)
-	require.Len(t, list.Msg.GetTemplates(), 11)
+	require.Len(t, list.Msg.GetTemplates(), 13)
 	mcp := map[string]bool{}
 	for _, tpl := range list.Msg.GetTemplates() {
 		mcp[tpl.GetKey()] = tpl.GetNeedsMcp()

@@ -115,14 +115,14 @@ func (s *Service) saveIncomingMessages(
 		}
 
 		for _, sysMsg := range systemMessages {
-			if _, err := s.deps.Repo.SaveMessageToThread(txCtx, req.Msg.ChatId, thread, int32(reliantv1.MessageRole_MESSAGE_ROLE_SYSTEM), sysMsg.Content, &workflowID, nil, displayStyleProtoToInt32Ptr(sysMsg.DisplayStyle)); err != nil {
+			if _, err := s.deps.Writer.SaveMessageToThread(txCtx, req.Msg.ChatId, thread, int32(reliantv1.MessageRole_MESSAGE_ROLE_SYSTEM), sysMsg.Content, &workflowID, nil, displayStyleProtoToInt32Ptr(sysMsg.DisplayStyle)); err != nil {
 				return fmt.Errorf("failed to save system message: %w", err)
 			}
 		}
 
 		if hasMessage {
 			if clientID == "" {
-				savedMsg, err := s.deps.Repo.SaveMessageToThread(txCtx, req.Msg.ChatId, thread, int32(reliantv1.MessageRole_MESSAGE_ROLE_USER), userContent, &workflowID, req.Msg.Attachments, nil)
+				savedMsg, err := s.deps.Writer.SaveMessageToThread(txCtx, req.Msg.ChatId, thread, int32(reliantv1.MessageRole_MESSAGE_ROLE_USER), userContent, &workflowID, req.Msg.Attachments, nil)
 				if err != nil {
 					return fmt.Errorf("failed to save message: %w", err)
 				}
@@ -132,7 +132,7 @@ func (s *Service) saveIncomingMessages(
 			// The id is the row's id, so of two repeats racing past the check
 			// above exactly one inserts. The other rolls back the notes it
 			// wrote and answers with the winner's message.
-			savedMsg, created, err := s.deps.Repo.SaveMessageToThreadOnce(txCtx, req.Msg.ChatId, thread, int32(reliantv1.MessageRole_MESSAGE_ROLE_USER), userContent, &workflowID, req.Msg.Attachments, nil, clientID)
+			savedMsg, created, err := s.deps.Writer.SaveMessageToThreadOnce(txCtx, req.Msg.ChatId, thread, int32(reliantv1.MessageRole_MESSAGE_ROLE_USER), userContent, &workflowID, req.Msg.Attachments, nil, clientID)
 			if err != nil {
 				return fmt.Errorf("failed to save message: %w", err)
 			}
@@ -207,7 +207,7 @@ func (s *Service) queueIncomingMessage(
 			return nil
 		}
 		for _, sysMsg := range systemMessages {
-			if _, err := s.deps.Repo.SaveMessageToThread(txCtx, req.Msg.ChatId, thread, int32(reliantv1.MessageRole_MESSAGE_ROLE_SYSTEM), sysMsg.Content, &workflowID, nil, displayStyleProtoToInt32Ptr(sysMsg.DisplayStyle)); err != nil {
+			if _, err := s.deps.Writer.SaveMessageToThread(txCtx, req.Msg.ChatId, thread, int32(reliantv1.MessageRole_MESSAGE_ROLE_SYSTEM), sysMsg.Content, &workflowID, nil, displayStyleProtoToInt32Ptr(sysMsg.DisplayStyle)); err != nil {
 				return fmt.Errorf("failed to save system message: %w", err)
 			}
 		}
@@ -771,7 +771,7 @@ func (s *Service) SendMessage(
 					// Only add "params changed" message if params actually changed from current workflow state
 					if s.checkParamsActuallyChanged(ctx, workflowID, stateUpdate) {
 						hiddenStyle := int32(reliantv1.DisplayStyle_DISPLAY_STYLE_HIDDEN)
-						_, err := s.deps.Repo.SaveMessageToThread(ctx, req.Msg.ChatId, targetThread, int32(reliantv1.MessageRole_MESSAGE_ROLE_SYSTEM), "Some of your params have changed, which may include mode, tools, temperature, or something else. Please continue as planned.", &workflowID, nil, &hiddenStyle)
+						_, err := s.deps.Writer.SaveMessageToThread(ctx, req.Msg.ChatId, targetThread, int32(reliantv1.MessageRole_MESSAGE_ROLE_SYSTEM), "Some of your params have changed, which may include mode, tools, temperature, or something else. Please continue as planned.", &workflowID, nil, &hiddenStyle)
 						if err != nil {
 							logging.ErrorContext(ctx, "Failed to save system message about param changes", "error", err, "chatID", req.Msg.ChatId)
 							// Non-fatal, continue to signal

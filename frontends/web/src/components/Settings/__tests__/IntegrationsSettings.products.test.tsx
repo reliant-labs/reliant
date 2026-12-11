@@ -83,7 +83,14 @@ describe("IntegrationsSettings: products of the Google connection", () => {
     expect(products).toHaveTextContent("Uses your Google connection");
     expect(within(products).getByTestId("product-google_drive")).toHaveAttribute("data-access", "connect");
     expect(within(products).getByTestId("product-google_docs")).toHaveAttribute("data-access", "connect");
+    expect(within(products).getAllByText(/Uses your Google connection/)).toHaveLength(1);
     expect(within(products).queryByRole("link", { name: /permissions/ })).not.toBeInTheDocument();
+    // The external-link icon sits in the button's own icon slot, beside the
+    // label, never inside the truncating label span where it wraps out.
+    const connectDocs = within(products).getByRole("button", { name: "Connect Google for Google Docs" });
+    const label = within(connectDocs).getByText("Connect Google");
+    expect(label.querySelector("svg")).toBeNull();
+    expect(connectDocs.querySelector(":scope > span[aria-hidden='true'] > svg")).not.toBeNull();
 
     await userEvent.click(within(products).getByRole("button", { name: "Connect Google for Google Docs" }));
     await waitFor(() => expect(mocks.connect).toHaveBeenCalledTimes(1));
@@ -105,9 +112,14 @@ describe("IntegrationsSettings: products of the Google connection", () => {
     expect(drive).toHaveAttribute("data-access", "enabled");
     expect(within(drive).getByText("Enabled")).toBeInTheDocument();
     expect(within(drive).queryByRole("button")).not.toBeInTheDocument();
-    expect(drive).toHaveTextContent("Uses your Google connection (ada@acme.test).");
+    // The connection is named once, for the group, not on every row.
+    const products = screen.getByTestId("products-google");
+    expect(within(products).getByTestId("products-google-uses")).toHaveTextContent("Uses your Google connection (ada@acme.test)");
+    expect(within(products).getAllByText(/Uses your Google connection/)).toHaveLength(1);
+    expect(drive).not.toHaveTextContent("Uses your Google connection");
     expect(docs).toHaveAttribute("data-access", "needs_access");
     expect(within(docs).getByText("Needs access")).toBeInTheDocument();
+    expect(docs).toHaveTextContent("Your Google connection hasn't been given Google Docs access yet.");
     expect(screen.getByRole("link", { name: /permissions/ })).toHaveAttribute("href", "https://myaccount.google.com/permissions");
 
     await userEvent.click(within(docs).getByRole("button", { name: "Allow access for Google Docs" }));

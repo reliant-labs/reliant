@@ -74,7 +74,7 @@ func prepare(t *testing.T, l *Limiter, dir string, env []string) string {
 
 func TestPrepare_GivesTransientTreesTheirOwnGoCacheOverlay(t *testing.T) {
 	m := newGoTreeMachine(t)
-	l := m.limiter(t, "")
+	l := m.limiter(t, "on")
 	env := m.env("GOCACHEPROG=" + forgeProg)
 	trees := filepath.Join(filepath.Dir(m.shared), GoTreeCachesDirName)
 	for _, tc := range []struct{ name, dir, tree string }{
@@ -101,7 +101,7 @@ func TestPrepare_GivesTransientTreesTheirOwnGoCacheOverlay(t *testing.T) {
 
 func TestPrepare_GoCacheOverlayStampIsTouchedOnEveryCommand(t *testing.T) {
 	m := newGoTreeMachine(t)
-	l := m.limiter(t, "")
+	l := m.limiter(t, "on")
 	at := time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)
 	t.Cleanup(func() { goTreeNow = time.Now })
 	goTreeNow = func() time.Time { return at }
@@ -125,13 +125,14 @@ func TestPrepare_NoGoCacheOverlay(t *testing.T) {
 		name, setting, dir string
 		env                []string
 	}{
-		{"outside any tree", "", filepath.Join(filepath.Dir(m.home), "elsewhere"), m.env("GOCACHEPROG=" + forgeProg)},
-		{"the worktree root's project dir", "", filepath.Join(m.worktrees, "reliant-labs"), m.env("GOCACHEPROG=" + forgeProg)},
-		{"no GOCACHEPROG", "", inTree, m.env()},
-		{"another GOCACHEPROG", "", inTree, m.env("GOCACHEPROG=/usr/bin/gocacheprog --dir /x")},
-		{"forge's cache prog with its own overlay", "", inTree, m.env("GOCACHEPROG=" + forgeProg + " --overlay /x")},
-		{"the caller's own GOCACHE", "", inTree, m.env("GOCACHEPROG="+forgeProg, "GOCACHE=/w/mine")},
+		{"outside any tree", "on", filepath.Join(filepath.Dir(m.home), "elsewhere"), m.env("GOCACHEPROG=" + forgeProg)},
+		{"the worktree root's project dir", "on", filepath.Join(m.worktrees, "reliant-labs"), m.env("GOCACHEPROG=" + forgeProg)},
+		{"no GOCACHEPROG", "on", inTree, m.env()},
+		{"another GOCACHEPROG", "on", inTree, m.env("GOCACHEPROG=/usr/bin/gocacheprog --dir /x")},
+		{"forge's cache prog with its own overlay", "on", inTree, m.env("GOCACHEPROG=" + forgeProg + " --overlay /x")},
+		{"the caller's own GOCACHE", "on", inTree, m.env("GOCACHEPROG="+forgeProg, "GOCACHE=/w/mine")},
 		{"switched off", "off", inTree, m.env("GOCACHEPROG=" + forgeProg)},
+		{"unset: off by default", "", inTree, m.env("GOCACHEPROG=" + forgeProg)},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if got := prepare(t, m.limiter(t, tc.setting), tc.dir, tc.env); got != "" {
@@ -153,7 +154,7 @@ func TestPrepare_NoGoCacheOverlayForACredsandboxInit(t *testing.T) {
 	cmd.Dir = filepath.Join(m.worktrees, "reliant-labs", "wt-one", "reliant")
 	cmd.Env = m.env("GOCACHEPROG=" + forgeProg)
 	n := len(cmd.Env)
-	m.limiter(t, "").Prepare(cmd, Owner{})
+	m.limiter(t, "on").Prepare(cmd, Owner{})
 	if got := lastEnv(cmd.Env[n:], "GOCACHE"); got != "" {
 		t.Fatalf("a credsandbox init got GOCACHE %q", got)
 	}
@@ -170,7 +171,7 @@ func TestPrepare_GoCacheOverlayFromTheGoEnvFile(t *testing.T) {
 	if err := os.WriteFile(file, []byte("GOCACHEPROG="+forgeProg+"\nGOFLAGS=-trimpath\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	l := m.limiter(t, "")
+	l := m.limiter(t, "on")
 	dir := filepath.Join(m.worktrees, "reliant-labs", "wt-two", "reliant")
 	env := []string{"HOME=" + m.home, "GOTMPDIR=" + m.home, "GOCACHE=" + m.shared}
 	if got := prepare(t, l, dir, env); got == "" {
@@ -228,7 +229,7 @@ func TestPrepare_RejectsUnsafeGoCacheOverlays(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			if got := prepare(t, m.limiter(t, ""), filepath.Join(tree, "reliant"), m.env("GOCACHEPROG="+forgeProg)); got != "" {
+			if got := prepare(t, m.limiter(t, "on"), filepath.Join(tree, "reliant"), m.env("GOCACHEPROG="+forgeProg)); got != "" {
 				t.Fatalf("unsafe overlay assigned: %q", got)
 			}
 			if b, err := os.ReadFile(target); err != nil || string(b) != contents {

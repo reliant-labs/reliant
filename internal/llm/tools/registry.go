@@ -2,8 +2,11 @@
 package tools
 
 import (
+	"maps"
 	"regexp"
 	"strings"
+	"sync/atomic"
+	"testing"
 )
 
 // Tool name constants
@@ -350,6 +353,50 @@ type ToolDefinition struct {
 	Preemptable bool
 }
 
+// DeprecatedTool is a registry tool's deprecation: the text that names what
+// replaces it ("Use gmail__send_message."), or "" when it is not deprecated.
+// An integration manifest sets it per action (ToolSpec.deprecated).
+//
+// A DEPRECATED TOOL LEAVES EVERY GROUP AND KEEPS EVERY NAME. A tag, a glob or
+// "*" in a tools or loadable_tools list does not reach it (ExpandToolFilter,
+// ResolveToolAccess), and neither do load_tool's advertised list
+// (Capabilities.Deferred), its search (SearchTools) or load_tool(name="tag:X").
+// A list that names it exactly still gets it — preloaded, or loadable by that
+// name — so a workflow written before the deprecation keeps the tool it chose
+// (semver v1), while an agent that reaches tools by group is shown only the
+// replacement. It is a lookup rather than a ToolDefinition field because the
+// registry's rows are positional.
+func DeprecatedTool(name string) string {
+	return deprecatedTools()[name]
+}
+
+// deprecatedOverride replaces the catalog's deprecated tools for the length
+// of a test (DeprecateToolForTest); nil uses the catalog's.
+var deprecatedOverride atomic.Pointer[map[string]string]
+
+func deprecatedTools() map[string]string {
+	if m := deprecatedOverride.Load(); m != nil {
+		return *m
+	}
+	return deprecatedIntegrationTools()
+}
+
+// DeprecateToolForTest deprecates the registry tool name with text for the
+// length of a test, so the deprecation rules can be tested on a tool the test
+// picks before any manifest deprecates one. It swaps process-wide state, so
+// the test that calls it must not run in parallel.
+func DeprecateToolForTest(tb testing.TB, name, text string) {
+	tb.Helper()
+	next := maps.Clone(deprecatedTools())
+	if next == nil {
+		next = map[string]string{}
+	}
+	next[name] = text
+	prev := deprecatedOverride.Load()
+	deprecatedOverride.Store(&next)
+	tb.Cleanup(func() { deprecatedOverride.Store(prev) })
+}
+
 // SpawnFilterConfig represents a spawn tool configuration parsed from tool_filter.
 // Syntax: spawn:workflow(preset1,preset2)
 // Example: spawn:builtin://agent(general,researcher)
@@ -477,6 +524,9 @@ func parseSpawnFilter(spec string) *SpawnFilterConfig {
 //   - !name - Excludes a specific tool (must come after inclusions)
 //   - plain names - Direct tool names (e.g., "shell", "view")
 //
+// A tag or glob does not include a deprecated tool (DeprecatedTool); its
+// plain name does.
+//
 // Examples:
 //   - ["tag:coding:default"] -> All default tools
 //   - ["tag:file", "tag:shell"] -> File tools + shell (platform-specific)
@@ -491,16 +541,25 @@ func ExpandToolFilter(filter []string, mcpToolNames []string) []string {
 
 	registry := GetToolRegistry()
 
-	// Build tag index
+	// Build tag indexes. A tag or glob that INCLUDES never reaches a
+	// deprecated tool (DeprecatedTool); only its exact name does. An
+	// exclusion still removes it — `!tag:integration` beside its name drops
+	// it, as it did before the deprecation — so excludeIndex keeps every tool.
 	tagIndex := make(map[ToolTag][]string)
+	excludeIndex := make(map[ToolTag][]string)
 	for _, def := range registry {
+		deprecated := DeprecatedTool(def.Name) != ""
 		for _, tag := range def.Tags {
-			tagIndex[tag] = append(tagIndex[tag], def.Name)
+			excludeIndex[tag] = append(excludeIndex[tag], def.Name)
+			if !deprecated {
+				tagIndex[tag] = append(tagIndex[tag], def.Name)
+			}
 		}
 	}
 
 	// Special handling for tag:mcp - use actual MCP tool names
 	tagIndex[TagMCP] = mcpToolNames
+	excludeIndex[TagMCP] = mcpToolNames
 
 	included := make(map[string]bool)
 	excluded := make(map[string]bool)
@@ -518,7 +577,7 @@ func ExpandToolFilter(filter []string, mcpToolNames []string) []string {
 			// Handle !tag:X syntax - expand tag to tool names
 			if len(excludeName) > 4 && excludeName[:4] == "tag:" {
 				tagName := ToolTag(excludeName[4:])
-				if tools, ok := tagIndex[tagName]; ok {
+				if tools, ok := excludeIndex[tagName]; ok {
 					for _, name := range tools {
 						excluded[name] = true
 					}
@@ -542,9 +601,9 @@ func ExpandToolFilter(filter []string, mcpToolNames []string) []string {
 
 		// Handle glob patterns
 		if containsGlobChars(spec) {
-			// Match against registry tools
+			// Match against registry tools, but for deprecated ones
 			for _, def := range registry {
-				if matchGlob(spec, def.Name) {
+				if matchGlob(spec, def.Name) && DeprecatedTool(def.Name) == "" {
 					included[def.Name] = true
 				}
 			}
@@ -705,6 +764,11 @@ func GetToolRegistry() []ToolDefinition {
 		{ToolGetChange, (*ToolsFactory).GetChange, []ToolTag{TagReadOnly}, PlacementServer, false},
 		{ToolManageChange, (*ToolsFactory).ManageChange, nil, PlacementServer, false},
 		{ToolChangeResults, (*ToolsFactory).ChangeResults, []ToolTag{TagReadOnly}, PlacementServer, false},
+		// The hosted secrets the user may use, by name, never by value,
+		// through the control plane's ListUsableSecrets as the user
+		// (list_secrets.go). Loaded on demand; orchestrator tier; offered
+		// only where there is a control plane (NeedsControlPlane).
+		{ToolListSecrets, (*ToolsFactory).ListSecrets, []ToolTag{TagReadOnly}, PlacementServer, false},
 		// GTM: an org's go-to-market workspace through internal/gtm, as an
 		// agent for the chat's user (gtm_tools.go). Every one is
 		// feature-gated (feature_gated.go): to a caller not entitled to GTM
@@ -727,6 +791,7 @@ func GetToolRegistry() []ToolDefinition {
 		{ToolSaveGtmPositioning, (*ToolsFactory).SaveGtmPositioning, []ToolTag{TagGTM}, PlacementServer, false},
 		{ToolListGtmFacts, (*ToolsFactory).ListGtmFacts, []ToolTag{TagGTM, TagReadOnly}, PlacementServer, false},
 		{ToolSaveGtmFact, (*ToolsFactory).SaveGtmFact, []ToolTag{TagGTM}, PlacementServer, false},
+		{ToolSaveGtmFirstPartySources, (*ToolsFactory).SaveGtmFirstPartySources, []ToolTag{TagGTM}, PlacementServer, false},
 		{ToolReadProductAnalytics, (*ToolsFactory).ReadProductAnalytics, []ToolTag{TagGTM, TagReadOnly}, PlacementServer, false},
 		{ToolAttachGtmAsset, (*ToolsFactory).AttachGtmAsset, []ToolTag{TagGTM}, PlacementServer, false},
 		{ToolSendGtmEmail, (*ToolsFactory).SendGtmEmail, []ToolTag{TagGTM}, PlacementServer, false},
@@ -755,6 +820,13 @@ func GetToolRegistry() []ToolDefinition {
 		{ToolPlanGtmCrmSetup, (*ToolsFactory).PlanGtmCrmSetup, []ToolTag{TagGTM}, PlacementServer, false},
 		{ToolResolveGtmCrmStage, (*ToolsFactory).ResolveGtmCrmStage, []ToolTag{TagGTM}, PlacementServer, false},
 		{ToolRecordGtmReply, (*ToolsFactory).RecordGtmReply, []ToolTag{TagGTM}, PlacementServer, false},
+		// Events (gtm_event_tools.go): an agent records SUGGESTED events and
+		// people met; every status past that is a person's.
+		{ToolListGtmEvents, (*ToolsFactory).ListGtmEvents, []ToolTag{TagGTM, TagReadOnly}, PlacementServer, false},
+		{ToolSaveGtmEvent, (*ToolsFactory).SaveGtmEvent, []ToolTag{TagGTM}, PlacementServer, false},
+		{ToolLinkGtmEventContact, (*ToolsFactory).LinkGtmEventContact, []ToolTag{TagGTM}, PlacementServer, false},
+		{ToolGetGtmEventFinderConfig, (*ToolsFactory).GetGtmEventFinderConfig, []ToolTag{TagGTM, TagReadOnly}, PlacementServer, false},
+		{ToolSaveGtmEvents, (*ToolsFactory).SaveGtmEvents, []ToolTag{TagGTM}, PlacementServer, false},
 		// Asks a person, on an approval card, to connect an integration in
 		// the connection dialog (connection_proposal_tool.go). Loaded on
 		// demand; the agent never sees the credential.

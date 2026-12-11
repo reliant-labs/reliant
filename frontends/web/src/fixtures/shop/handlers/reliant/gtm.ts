@@ -178,6 +178,18 @@ import {
   type GtmContact,
 } from "@/gen/reliant/v1/gtm_prospects_pb";
 import { GtmSettingsSchema, type GtmSettings } from "@/gen/reliant/v1/gtm_crm_pb";
+import {
+  GtmEventContactRole,
+  GtmEventContactSchema,
+  GtmEventPlacement,
+  GtmEventSchema,
+  GtmEventSourceKind,
+  GtmEventSourceSchema,
+  GtmEventStatus,
+  type GtmEvent,
+  type GtmEventContact,
+  type GtmEventSource,
+} from "@/gen/reliant/v1/gtm_events_pb";
 
 import { gtmAssetImageUrl, gtmSampleData, GTM_SAMPLE_PERSON } from "../../data/gtm";
 import { DEMO_ORG, demoNow, MINUTE } from "../../shopStory";
@@ -250,6 +262,15 @@ export const GTM_ANSWERS = [
   "reliant.v1.GtmService/ListCrmConnectors",
   "reliant.v1.GtmService/UpsertCrmConnector",
   "reliant.v1.GtmService/UpdateGtmSettings",
+  // Events (gtm_events.proto).
+  "reliant.v1.GtmService/UpdateGtmEventPreferences",
+  "reliant.v1.GtmService/UpsertEvent",
+  "reliant.v1.GtmService/SetEventStatus",
+  "reliant.v1.GtmService/DeleteEvent",
+  "reliant.v1.GtmService/AddEventContacts",
+  "reliant.v1.GtmService/RemoveEventContact",
+  "reliant.v1.GtmService/UpsertEventSource",
+  "reliant.v1.GtmService/DeleteEventSource",
 ] as const;
 
 /** The services GTM_ANSWERS names, for the app pack's check of its answers (../../app.ts). */
@@ -398,7 +419,7 @@ const ideasRemoved = () => new ConnectError("ideas are folded into strategies: u
 const SOURCED_KINDS = [GtmClaimSourceKind.CODE, GtmClaimSourceKind.DOCS, GtmClaimSourceKind.PRICING_CATALOG, GtmClaimSourceKind.PRODUCT_PAGE];
 const SHA = /^[0-9a-f]{40}$/;
 const MAX_EXCERPT_LEN = 2000;
-const NO_FIRST_PARTY = "a person must set your first-party domains and repos in Positioning & facts first";
+const NO_FIRST_PARTY = "set your first-party domains and repos in Positioning & facts first";
 
 const isCodeHost = (h: string) =>
   ["github.com", "githubusercontent.com", "bitbucket.org", "gitlab.com"].some((c) => h === c || h.endsWith(`.${c}`)) || h.split(".")[0] === "gitlab" || h.includes(".gitlab.");
@@ -547,6 +568,14 @@ export function gtmHandlers({ firstRun = false }: { firstRun?: boolean } = {}) {
   const nextId = (prefix: string) => `${prefix}-new-${++seq}`;
   /** The org's GTM settings once a person saved them (none: the defaults). */
   let gtmSettings: GtmSettings | null = null;
+  /** The org's events, the people met there and the finder's feeds: none until a person adds them. */
+  const events: GtmEvent[] = [];
+  const eventContacts: GtmEventContact[] = [];
+  const eventSources: GtmEventSource[] = [];
+  const gtmEvent = (orgId: string, id: string) => {
+    org(orgId);
+    return find(events, id, "event");
+  };
 
   /** The org the call names: the shop user's, or NotFound (never PermissionDenied: GTM cannot be probed). */
   const org = (orgId: string) => {
@@ -1745,9 +1774,130 @@ export function gtmHandlers({ firstRun = false }: { firstRun?: boolean } = {}) {
       checkRevision("settings", req.expectedRevision, gtmSettings?.revision ?? 0);
       gtmSettings = create(GtmSettingsSchema, {
         orgId: req.orgId, crmIncludeBodies: req.crmIncludeBodies, revision: (gtmSettings?.revision ?? 0) + 1,
-        updatedBy: GTM_SAMPLE_PERSON, updatedAt: nowTs(),
+        updatedBy: GTM_SAMPLE_PERSON, updatedAt: nowTs(), eventPreferences: gtmSettings?.eventPreferences,
       });
       return { settings: gtmSettings };
+    },
+    // ── Events ───────────────────────────────────────────────────────────────
+    // A person's calls only: no seeded confs.tech sources, no finder.
+    updateGtmEventPreferences: (req) => {
+      org(req.orgId);
+      checkRevision("settings", req.expectedRevision, gtmSettings?.revision ?? 0);
+      if ((req.preferences?.homeLatitude === undefined) !== (req.preferences?.homeLongitude === undefined)) throw invalid("preferences", "both a latitude and a longitude, or neither");
+      gtmSettings = create(GtmSettingsSchema, {
+        orgId: req.orgId, crmIncludeBodies: gtmSettings?.crmIncludeBodies ?? false, revision: (gtmSettings?.revision ?? 0) + 1,
+        updatedBy: GTM_SAMPLE_PERSON, updatedAt: nowTs(), eventPreferences: req.preferences,
+      });
+      return { settings: gtmSettings };
+    },
+    listEvents: (req) => {
+      org(req.orgId);
+      const rows = events
+        .filter((e) => {
+          if (req.statuses.length && !req.statuses.includes(e.status)) return false;
+          if (req.placement !== undefined && e.placement !== req.placement) return false;
+          if (req.campaignId !== undefined && e.campaignId !== req.campaignId) return false;
+          if (req.cfpBefore && !(e.cfpDeadline && e.cfpDeadline < req.cfpBefore)) return false;
+          const last = e.endsOn || e.startsOn;
+          if (req.from && last < req.from) return false;
+          if (req.to && e.startsOn >= req.to) return false;
+          return true;
+        })
+        .sort((a, b) => a.startsOn.localeCompare(b.startsOn) || a.name.localeCompare(b.name));
+      const { rows: out, next } = page(rows, req.pageSize, 100, req.pageToken);
+      return { events: out, nextPageToken: next };
+    },
+    getEvent: (req) => {
+      const event = gtmEvent(req.orgId, req.id);
+      return {
+        event,
+        contacts: eventContacts.filter((c) => c.eventId === event.id),
+        itemIds: org(req.orgId).items.filter((i) => i.eventId === event.id).map((i) => i.id),
+      };
+    },
+    upsertEvent: (req) => {
+      org(req.orgId);
+      checkDate("starts_on", req.startsOn);
+      checkDate("ends_on", req.endsOn);
+      checkDate("cfp_deadline", req.cfpDeadline);
+      if (req.endsOn && req.endsOn < req.startsOn) throw invalid("ends_on", "before starts_on");
+      const cur = req.id ? gtmEvent(req.orgId, req.id) : null;
+      checkRevision(req.id || "event", req.expectedRevision, cur?.revision ?? 0);
+      const { $typeName: _t, $unknown: _u, orgId: _o, id: _i, expectedRevision: _r, status, sourceKind, sourceRef, ...fields } = req;
+      const next = create(GtmEventSchema, {
+        ...(cur ?? { id: nextId("event"), orgId: req.orgId, status: status || GtmEventStatus.CONSIDERING, sourceKind: sourceKind || GtmEventSourceKind.PERSON, sourceRef, createdBy: GTM_SAMPLE_PERSON, createdByKind: GtmActorKind.PERSON, createdAt: nowTs() }),
+        ...fields,
+        endsOn: fields.endsOn || fields.startsOn,
+        placement: fields.placement || GtmEventPlacement.UNKNOWN,
+        updatedBy: GTM_SAMPLE_PERSON, updatedByKind: GtmActorKind.PERSON, revision: (cur?.revision ?? 0) + 1, updatedAt: nowTs(),
+      });
+      put(events, next);
+      return { event: next, created: !cur };
+    },
+    setEventStatus: (req) => {
+      const cur = gtmEvent(req.orgId, req.id);
+      checkRevision(req.id, req.expectedRevision, cur.revision);
+      const next = create(GtmEventSchema, {
+        ...cur, status: req.status, statusReason: req.reason, statusChangedBy: GTM_SAMPLE_PERSON, statusChangedByKind: GtmActorKind.PERSON,
+        statusChangedAt: nowTs(), revision: cur.revision + 1, updatedAt: nowTs(),
+      });
+      put(events, next);
+      return { event: next };
+    },
+    deleteEvent: (req) => {
+      const cur = gtmEvent(req.orgId, req.id);
+      events.splice(events.indexOf(cur), 1);
+      for (let i = eventContacts.length - 1; i >= 0; i--) if (eventContacts[i]!.eventId === cur.id) eventContacts.splice(i, 1);
+      return {};
+    },
+    addEventContacts: (req) => {
+      const event = gtmEvent(req.orgId, req.eventId);
+      const all = pros(req.orgId);
+      const out = req.contacts.map((input) => {
+        const contact = find(all.contacts, input.contactId, "contact");
+        const at = eventContacts.findIndex((c) => c.eventId === event.id && c.contactId === contact.id);
+        const cur = at >= 0 ? eventContacts[at] : undefined;
+        const next = create(GtmEventContactSchema, {
+          ...(cur ?? { eventId: event.id, contactId: contact.id, createdBy: GTM_SAMPLE_PERSON, createdByKind: GtmActorKind.PERSON, createdAt: nowTs() }),
+          role: input.role || GtmEventContactRole.MET, noteMd: input.noteMd, updatedBy: GTM_SAMPLE_PERSON, revision: (cur?.revision ?? 0) + 1, updatedAt: nowTs(),
+          contactName: contact.name, contactEmail: contact.email,
+        });
+        if (at >= 0) eventContacts[at] = next;
+        else eventContacts.push(next);
+        return next;
+      });
+      return { contacts: out };
+    },
+    removeEventContact: (req) => {
+      gtmEvent(req.orgId, req.eventId);
+      const at = eventContacts.findIndex((c) => c.eventId === req.eventId && c.contactId === req.contactId);
+      if (at < 0) throw notFound("event contact");
+      eventContacts.splice(at, 1);
+      return {};
+    },
+    listEventSources: (req) => {
+      org(req.orgId);
+      return { sources: [...eventSources] };
+    },
+    upsertEventSource: (req) => {
+      org(req.orgId);
+      if (![GtmEventSourceKind.CONFS_TECH, GtmEventSourceKind.ICAL, GtmEventSourceKind.RSS].includes(req.kind)) throw invalid("kind", "CONFS_TECH, ICAL or RSS");
+      if (!/^https:\/\/.+$/.test(req.url)) throw invalid("url", "an https URL");
+      const cur = req.id ? find(eventSources, req.id, "event source") : null;
+      checkRevision(req.id || "event source", req.expectedRevision, cur?.revision ?? 0);
+      const next = create(GtmEventSourceSchema, {
+        ...(cur ?? { id: nextId("event-source"), createdBy: GTM_SAMPLE_PERSON, createdAt: nowTs() }),
+        kind: req.kind, url: req.url, label: req.label, enabled: req.enabled, revision: (cur?.revision ?? 0) + 1, updatedAt: nowTs(),
+      });
+      if (cur) eventSources[eventSources.indexOf(cur)] = next;
+      else eventSources.push(next);
+      return { source: next };
+    },
+    deleteEventSource: (req) => {
+      org(req.orgId);
+      const cur = find(eventSources, req.id, "event source");
+      eventSources.splice(eventSources.indexOf(cur), 1);
+      return {};
     },
     // ── Positioning ──────────────────────────────────────────────────────────
     getPositioning: (req) => ({ positioning: org(req.orgId).positioning }),
@@ -1779,7 +1929,7 @@ export function gtmHandlers({ firstRun = false }: { firstRun?: boolean } = {}) {
       const names = [...new Map(req.productNames.map((n) => n.trim().replace(/\s+/g, " ")).filter(Boolean).map((n) => [n.toLowerCase(), n] as const)).values()];
       all.firstPartySources = create(GtmFirstPartySourcesSchema, {
         orgId: req.orgId, domains: norm("domains", req.domains), repos: norm("repos", req.repos), productNames: names,
-        revision: all.firstPartySources.revision + 1, updatedBy: GTM_SAMPLE_PERSON, updatedAt: nowTs(),
+        revision: all.firstPartySources.revision + 1, updatedBy: GTM_SAMPLE_PERSON, updatedByKind: GtmActorKind.PERSON, updatedAt: nowTs(),
       });
       return { sources: all.firstPartySources };
     },
