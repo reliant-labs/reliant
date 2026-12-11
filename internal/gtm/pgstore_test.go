@@ -75,6 +75,56 @@ func TestFirstPartySources_LegacyPersonWrite(t *testing.T) {
 	}
 }
 
+// Legacy verification updates must not inherit an agent's ownership, even
+// when the person is the same user the agent acted for.
+func TestClaim_LegacyPersonVerification(t *testing.T) {
+	env := storetest.New(t)
+	st := NewStore(env.ORM)
+	svc := New(Deps{Store: st, Gate: allowGate(orgA)})
+	ctx := context.Background()
+	now := time.Now().UTC().Truncate(time.Microsecond)
+	c := &store.GtmClaim{
+		OrgID: orgA, Text: "Supports SAML single sign-on", Category: string(ClaimCapability),
+		Status: string(ClaimVerified), SourceURL: "https://docs.example.com/sso",
+		SourceKind: string(ClaimSourceDocs), Excerpt: "Supports SAML single sign-on",
+		CreatedByKind: string(WrittenByAgent), VerifiedBy: agent.UserID, VerifiedAt: &now,
+		VerifiedByKind: string(WrittenByAgent), VerificationMethod: string(VerifiedQuoteFound),
+		Revision: 1, CreatedAt: now, UpdatedAt: now,
+	}
+	require.NoError(t, st.CreateClaim(ctx, c))
+	// Explicit new-version re-verification retains ownership even when both
+	// provenance values are unchanged.
+	later := now.Add(time.Hour)
+	c.VerifiedAt = &later
+	require.NoError(t, st.UpdateClaim(ctx, c, 1))
+	row, err := st.GetClaim(ctx, orgA, c.ID)
+	require.NoError(t, err)
+	require.Equal(t, string(WrittenByAgent), row.VerifiedByKind)
+	require.NoError(t, agentMayEdit(agent, row))
+
+	// BASE's full update column set: no new provenance or revision stamp.
+	_, err = env.ORM.Exec(ctx, `UPDATE gtm_claims SET
+		status = $1, source_url = $2, source_kind = $3,
+		verified_at = $4, verified_by = $5, expires_or_recheck_at = NULL,
+		notes = '', excerpt = $6, revision = revision + 1, updated_at = $4
+		WHERE org_id = $7 AND id = $8 AND revision = $9`,
+		string(ClaimVerified), "https://docs.example.com/new-sso", string(ClaimSourceDocs),
+		later.Add(time.Hour), agent.UserID, c.Excerpt, orgA, c.ID, row.Revision)
+	require.NoError(t, err)
+	row, err = st.GetClaim(ctx, orgA, c.ID)
+	require.NoError(t, err)
+	require.Empty(t, row.VerifiedByKind)
+	require.Empty(t, row.VerificationMethod)
+	require.ErrorIs(t, agentMayEdit(agent, row), ErrPersonOnly)
+	notes := "agent edit must be refused"
+	_, err = svc.UpsertClaim(ctx, agent, UpsertClaimInput{ID: c.ID, ExpectedRevision: row.Revision, Notes: &notes})
+	require.ErrorIs(t, err, ErrPersonOnly)
+	unchanged, err := st.GetClaim(ctx, orgA, c.ID)
+	require.NoError(t, err)
+	require.Equal(t, row.Revision, unchanged.Revision)
+	require.Empty(t, unchanged.Notes)
+}
+
 // The store over a migrated Postgres: the composite foreign keys and CHECKs
 // come back as the package's errors, writes are revision-checked, and the
 // service's email path writes a SENT row the table accepts.
@@ -307,6 +357,27 @@ func TestPGStore(t *testing.T) {
 		require.NoError(t, err)
 		assert.Equal(t, "edited", got.Notes)
 		assert.Equal(t, string(WrittenByAgent), got.CreatedByKind, "created_by_kind is not an update column")
+	})
+
+	t.Run("who verified a claim and how round-trip, paired", func(t *testing.T) {
+		c := &store.GtmClaim{
+			OrgID: orgB, Text: "verified by an agent", Category: string(ClaimCapability), Status: string(ClaimUnverified),
+			SourceKind: string(ClaimSourceNone), CreatedByKind: string(WrittenByAgent), Revision: 1, CreatedAt: now, UpdatedAt: now,
+		}
+		require.NoError(t, st.CreateClaim(ctx, c))
+		upd := *c
+		upd.Status, upd.SourceURL, upd.SourceKind, upd.Excerpt = string(ClaimVerified), "https://docs.example.com/sso", string(ClaimSourceDocs), "Supports SAML single sign-on"
+		upd.VerifiedBy, upd.VerifiedAt = "u", &now
+		upd.VerifiedByKind, upd.VerificationMethod = string(WrittenByAgent), string(VerifiedQuoteFound)
+		require.NoError(t, st.UpdateClaim(ctx, &upd, 1))
+		got, err := st.GetClaim(ctx, orgB, c.ID)
+		require.NoError(t, err)
+		assert.Equal(t, string(WrittenByAgent), got.VerifiedByKind)
+		assert.Equal(t, string(VerifiedQuoteFound), got.VerificationMethod)
+
+		bad := *got
+		bad.VerificationMethod = string(VerifiedByPerson)
+		require.Error(t, st.UpdateClaim(ctx, &bad, got.Revision), "an agent's verification is never PERSON")
 	})
 
 	t.Run("first-party sources round-trip, revision-checked", func(t *testing.T) {

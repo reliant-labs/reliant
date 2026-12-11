@@ -169,6 +169,7 @@ describe("ItemDialog", () => {
         { mention: "your own machine", blocking: false, claimText: "Runs on the user's machine" },
         { mention: "SOC 2", blocking: true, reason: "unverified" },
         { mention: "free", blocking: true, reason: "ambiguous negation" },
+        { mention: "$7", kind: 1, blocking: false, claimText: "Render's Starter plan costs $7 a month", claimVerifiedByKind: 2 },
       ],
       blocking: true,
     }));
@@ -177,6 +178,8 @@ describe("ItemDialog", () => {
     expect(screen.getByText("SOC 2")).toBeInTheDocument();
     // The reason shows as written, so it is plain words.
     expect(screen.getByText(": ambiguous negation")).toBeInTheDocument();
+    // A fact an agent verified says so: the server found its quote at the source.
+    expect(screen.getByText(": supported by “Render's Starter plan costs $7 a month”, verified by an agent on a quote the server found at its source")).toBeInTheDocument();
     expect(check).toHaveBeenCalledWith(expect.objectContaining({ orgId: TEST_ORG, text: post.bodyMd }));
   });
 
@@ -246,6 +249,43 @@ describe("ItemDialog", () => {
     fireEvent.click(within(step).getByRole("button", { name: /Copy body|Copied/ }));
     if (flow !== "manual") fireEvent.click(within(step).getByRole("button", { name: "Mark as sent" }));
     fireEvent.click(within(step).getByRole("button", { name: "I sent it" }));
+    await waitFor(() => expect(mark).toHaveBeenCalledWith(expect.objectContaining({ expectedRevision: server.revision })));
+  });
+
+  it.each(["mail app", "copy", "manual"])("retains the %s send revision through review and reapproval", async (flow) => {
+    const approved = create(GtmItemSchema, { ...email, status: GtmItemStatus.APPROVED });
+    let server = approved;
+    const mark = vi.fn(() => ({ item: { ...server, status: GtmItemStatus.SENT, revision: server.revision + 1 } }));
+    const { queryClient } = renderGtm(<ItemDialog item={approved} onClose={() => {}} />, {
+      ...reads,
+      "GtmService.GetItem": () => ({ item: server }),
+      "GtmService.MarkItemEmailSent": mark,
+    });
+    const step = await screen.findByTestId("gtm-mail-app-step");
+    if (flow === "mail app") {
+      const link = within(step).getByRole("link", { name: /Open in mail app/ });
+      link.addEventListener("click", (event) => event.preventDefault());
+      fireEvent.click(link);
+    } else {
+      fireEvent.click(within(step).getByRole("button", { name: flow === "copy" ? "Copy body" : "Mark as sent" }));
+    }
+
+    server = create(GtmItemSchema, { ...approved, status: GtmItemStatus.REVIEW, bodyMd: "Edited elsewhere", revision: approved.revision + 1 });
+    await queryClient.invalidateQueries();
+    await waitFor(() => expect(screen.queryByTestId("gtm-mail-app-step")).not.toBeInTheDocument());
+    server = create(GtmItemSchema, { ...server, status: GtmItemStatus.APPROVED, revision: server.revision + 1 });
+    await queryClient.invalidateQueries();
+    const reopened = await screen.findByTestId("gtm-mail-app-step");
+    expect(within(reopened).getByText(/This email changed/)).toBeInTheDocument();
+    const confirm = within(reopened).getByRole("button", { name: "Mark as sent" });
+    expect(confirm).toBeDisabled();
+    fireEvent.click(confirm);
+    expect(within(reopened).queryByRole("button", { name: "I sent it" })).not.toBeInTheDocument();
+    expect(mark).not.toHaveBeenCalled();
+
+    fireEvent.click(within(reopened).getByRole("button", { name: "Copy body" }));
+    fireEvent.click(confirm);
+    fireEvent.click(within(reopened).getByRole("button", { name: "I sent it" }));
     await waitFor(() => expect(mark).toHaveBeenCalledWith(expect.objectContaining({ expectedRevision: server.revision })));
   });
 

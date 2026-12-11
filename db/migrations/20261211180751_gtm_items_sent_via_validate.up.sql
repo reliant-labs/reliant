@@ -1,4 +1,4 @@
--- forge:backward-compatible — validates existing rows against the CHECKs 20261211045905_gtm_items_sent_via added NOT VALID; every existing row holds the column default and satisfied the stricter CHECK they replace, and nothing is written.
+-- forge:backward-compatible — validates existing rows against the CHECKs 20261211180750_gtm_items_sent_via added NOT VALID; every existing row holds the column default and satisfied the stricter CHECK they replace, and nothing is written.
 
 -- Migration: gtm_items_sent_via_validate
 -- Created: 2026-12-11T04:59:11Z

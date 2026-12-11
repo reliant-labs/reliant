@@ -70,3 +70,10 @@ type CapabilityGrants interface {
 type RunDeciders interface {
 	RunApprovalDeciders(ctx context.Context, ids []string, chatID string) ([]string, int, error)
 }
+
+// ConnectionGrantDecider decides the access request a connection-grant card
+// stands for, as the person who administers its connection (not as the
+// chat's owner). *connectiongrants.Service implements it.
+type ConnectionGrantDecider interface {
+	DecideFromCard(ctx context.Context, caller, requestID string, approve bool) error
+}

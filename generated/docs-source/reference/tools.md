@@ -45,7 +45,7 @@ Tools are organized by tags for filtering:
 - [Information Retrieval](#information-retrieval) (6 tools)
 - [Workflow Management](#workflow-management) (28 tools)
 - [System & Execution](#system--execution) (4 tools)
-- [Other Tools](#other-tools) (150 tools)
+- [Other Tools](#other-tools) (151 tools)
 
 ---
 
@@ -1832,6 +1832,7 @@ _Miscellaneous tools and utilities._
 | Tool | Tags | Description |
 |------|------|-------------|
 | [`ask_user`](#ask_user) | coding:default, coding:core, coding:plan | Ask the user one or more questions (up to 4, related ones in one call): to clarify, get a decisio... |
+| [`attio__self_get`](#attio__self_get) | integration | Read the token's identity (GET /v2/self): whether it is active, the workspace's id, name and slug... |
 | [`change_results`](#change_results) | readonly | Read the results of one Forge Change experiment run, as the control plane computes them: the verd... |
 | [`component_library`](#component_library) | readonly, coding:plan | Component library with 61 production-ready React/TypeScript components for building UIs, dashboar... |
 | [`control_run`](#control_run) | runs | Pause, resume or cancel another top-level run the user owns. |
@@ -2001,6 +2002,14 @@ Voice: "I" is you, the agent; "you" is the reader. Never write "the user", "they
 - Bad: label "You apply it", description "I add breaking:approved to #4174…" (who acts: the reader or you?)
 
 The user can always answer in free text. List the option you recommend first, with "(Recommended)" in its label. allow_multiple: true when choices are not mutually exclusive.
+
+---
+
+### attio__self_get
+
+**Tags:** `integration`
+
+Read the token's identity (GET /v2/self): whether it is active, the workspace's id, name and slug, and the scopes it was given. A revoked or deleted token is not an error: active is false. Needs no scope.
 
 ---
 

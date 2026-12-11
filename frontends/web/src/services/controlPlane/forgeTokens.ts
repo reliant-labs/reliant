@@ -49,10 +49,12 @@ export interface ForgeTokenScopeGroup {
  * and in display order. It is forge's catalog (forge pkg/accesstoken/scope.go
  * AllScopes) minus those that require a binding this page does not supply:
  * proxy:port (one port), mcp:connector (one connector grant), daemon:resume
- * (one daemon) and ml:ledger (one environment). The server refuses those
+ * (one daemon) and ml:ledger (one training environment). The server refuses those
  * unbound, so offering them would only offer an error. It also omits
  * mcp:oauth and mcp:forge (accesstoken.OAuthClientScopes), which an
  * authorization server issues to an MCP client and a person never mints.
+ * ml:ledger and obs:content:read are not offered here until this page can ask
+ * for the environment binding those scopes need.
  *
  * The org permissions (deploy, secret, domain, vuln:read, sbom:write, tests, changes,
  * data access, identity, billing, administration, obs:write) are granted per
@@ -98,7 +100,7 @@ export const FORGE_TOKEN_SCOPE_GROUPS: readonly ForgeTokenScopeGroup[] = [
   {
     id: "observability",
     title: "Observability",
-    description: "Every member may grant obs:read and obs:triage; obs:write must be granted to you.",
+    description: "Every member may grant obs:read and obs:triage; obs:write and obs:content:read must be granted to you.",
     scopes: [
       {
         scope: "obs:read",
@@ -106,7 +108,7 @@ export const FORGE_TOKEN_SCOPE_GROUPS: readonly ForgeTokenScopeGroup[] = [
       },
       {
         scope: "obs:content:read",
-        label: "Read captured LLM prompt, completion and tool input/output bodies using your grant (not included in obs:read)",
+        label: "Read captured LLM prompt, completion and tool input/output bodies using your grant: prompts, completions and tool inputs/outputs (not included in obs:read)",
       },
       { scope: "obs:triage", label: "Resolve, ignore and reopen issues" },
       { scope: "obs:write", label: "Save, restore and archive the organization's dashboards" },

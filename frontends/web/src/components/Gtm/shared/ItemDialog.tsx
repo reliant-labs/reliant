@@ -52,6 +52,7 @@ import Modal from "@/components/forge-ui/modal";
 import SkeletonLoader from "@/components/forge-ui/skeleton_loader";
 import Tag from "@/components/forge-ui/tag";
 import Textarea from "@/components/forge-ui/textarea";
+import { GtmActorKind } from "@/gen/reliant/v1/gtm_common_pb";
 import {
   GtmChannelMode,
   GtmChannelStatus,
@@ -190,6 +191,8 @@ function OpenItemDialog({
   // The revision the open editor edits (null: not editing). It follows the item only while the editor holds nothing
   // the person typed, or after a conflict; otherwise their text stays, on the revision it started from.
   const [base, setBase] = useState<GtmItem | null>(null);
+  // Survives the send step unmounting while an edit awaits reapproval.
+  const [sendRevision, setSendRevision] = useState<number | null>(null);
   const [dirty, setDirty] = useState(false);
   const [rebase, setRebase] = useState(false);
   const editing = base !== null;
@@ -277,7 +280,7 @@ function OpenItemDialog({
             <ManualPostStep item={item} channel={channel} />
           ))}
 
-        {canSendFromMailApp(item) && <MailAppSendStep item={item} />}
+        {canSendFromMailApp(item) && <MailAppSendStep item={item} sendRevision={sendRevision} setSendRevision={setSendRevision} />}
 
         <section aria-labelledby="gtm-item-body">
           <div className="mb-2 flex items-center justify-between gap-2">
@@ -600,11 +603,13 @@ function ComposePostStep({ item, channel, network }: { item: GtmItem; channel: G
  * which marks it SENT (MarkItemEmailSent) at the revision they opened.
  * Nothing is sent from Reliant, and replies to it are not tracked.
  */
-function MailAppSendStep({ item }: { item: GtmItem }) {
+function MailAppSendStep({ item, sendRevision, setSendRevision }: {
+  item: GtmItem;
+  sendRevision: number | null;
+  setSendRevision: (revision: number) => void;
+}) {
   const orgId = useGtmOrgId();
   const [confirming, setConfirming] = useState(false);
-  // Keep the revision handed to the mail app (or copied for a manual send), not the live read's latest revision.
-  const [sendRevision, setSendRevision] = useState<number | null>(null);
   const sendChanged = sendRevision !== null && sendRevision !== item.revision;
   const [copied, setCopied] = useState<MailtoPart | null>(null);
   const onError = useGtmWriteError();
@@ -656,7 +661,7 @@ function MailAppSendStep({ item }: { item: GtmItem }) {
         ))}
         {!confirming && (
           <Button variant="outline" size="sm" leftIcon={<MailCheck />} disabled={sendChanged} onClick={() => {
-            setSendRevision((revision) => revision ?? item.revision);
+            setSendRevision(sendRevision ?? item.revision);
             setConfirming(true);
           }}>
             Mark as sent
@@ -925,6 +930,9 @@ export function ClaimCheck({ orgId, text }: { orgId: string; text: string }) {
 function findingNote(f: GtmClaimFinding): string {
   if (f.reason) return f.reason;
   if (f.kind === GtmClaimFindingKind.MATCHED_SOURCED) return `supported by “${f.claimText}”, a sourced fact a person has not verified yet`;
+  if (f.kind === GtmClaimFindingKind.MATCHED_VERIFIED && f.claimVerifiedByKind === GtmActorKind.AGENT) {
+    return `supported by “${f.claimText}”, verified by an agent on a quote the server found at its source`;
+  }
   if (f.claimText) return `supported by “${f.claimText}”`;
   return "";
 }
