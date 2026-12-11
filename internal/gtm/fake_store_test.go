@@ -50,6 +50,9 @@ type fakeStore struct {
 	// blogs are gtm_blogs, by org (fake_store_blog_test.go).
 	blogs         map[string]*store.GtmBlog
 	blogSnapshots map[string]BlogPost
+	// utmKeyRows are gtm_campaign_utm_keys, by (org, key)
+	// (fake_store_links_test.go).
+	utmKeyRows map[[2]string]*store.GtmCampaignUtmKey
 	// failUpdateItem, when set, is returned by the next UpdateItem.
 	failUpdateItem error
 	// failRelease, when set, is returned by the next ReleaseItemSend.

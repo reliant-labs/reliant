@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"os"
@@ -16,6 +17,7 @@ import (
 	"github.com/reliant-labs/forge/pkg/svcerr"
 
 	configv1 "github.com/reliant-labs/reliant/gen/reliant/config/v1"
+	"github.com/reliant-labs/reliant/internal/auth"
 	"github.com/reliant-labs/reliant/internal/connections"
 	"github.com/reliant-labs/reliant/internal/controlplane"
 	"github.com/reliant-labs/reliant/internal/credentials/connectionvault"
@@ -25,6 +27,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/featuregate"
 	gtmsvc "github.com/reliant-labs/reliant/internal/gtm"
 	"github.com/reliant-labs/reliant/internal/gtm/analytics"
+	"github.com/reliant-labs/reliant/internal/gtm/assetrelay"
 	"github.com/reliant-labs/reliant/internal/gtm/assetstore"
 	"github.com/reliant-labs/reliant/internal/gtm/email"
 	"github.com/reliant-labs/reliant/internal/gtm/evidence"
@@ -292,8 +295,10 @@ type GtmAssets struct {
 	Store gtmsvc.AssetStore
 }
 
-// GtmAssetsDeps is the config the bucket is read from.
+// GtmAssetsDeps is the config the bucket is read from, and the boot context
+// its client is built under.
 type GtmAssetsDeps struct {
+	Ctx context.Context
 	// Assets is ServerProcessConfig.gtm_assets (GTM_ASSETS_*); nil is
 	// assets off.
 	Assets *configv1.GtmAssetsConfig
@@ -302,10 +307,11 @@ type GtmAssetsDeps struct {
 }
 
 // NewGtmAssets opens the bucket. No GTM_ASSETS_BUCKET is assets off, never
-// an error; a bucket without its endpoint or credentials fails boot (the
-// config's own validation refuses it at load too).
+// an error; a bucket its backend cannot use (an s3 one without its endpoint or
+// credentials, a gcs one with them) fails boot (the config's own validation
+// refuses it at load too).
 func NewGtmAssets(d GtmAssetsDeps) (*GtmAssets, error) {
-	blobs, err := assetstore.StoreFromConfig(d.Assets)
+	blobs, err := assetstore.StoreFromConfig(d.Ctx, d.Assets)
 	if err != nil {
 		return nil, err
 	}
@@ -313,6 +319,71 @@ func NewGtmAssets(d GtmAssetsDeps) (*GtmAssets, error) {
 		orDefaultLogger(d.Logger).Info("gtm: assets off: GTM_ASSETS_BUCKET is not set")
 	}
 	return &GtmAssets{Store: assetstore.New(blobs)}, nil
+}
+
+// WorkerGtmAssetRelayDeps are what the worker's relayed asset store reads:
+// the API server's URL and the internal-service secret its calls are signed
+// with.
+type WorkerGtmAssetRelayDeps struct {
+	Worker       *configv1.WorkerConfig
+	ControlPlane *configv1.ControlPlaneConfig
+	Logger       *slog.Logger
+}
+
+// buildWorkerGtmAssetRelay is the worker's GTM assets as a relay to the API
+// server (internal/gtm/assetrelay): RELIANT_WORKER_GTM_ASSETS_API_URL names
+// the API server, and each call is signed with INTERNAL_SERVICE_SECRET. The
+// worker opens no bucket. A URL the client refuses, or no secret to sign
+// with, fails boot: a worker told to relay must never fall back to holding
+// the bucket itself.
+func buildWorkerGtmAssetRelay(d WorkerGtmAssetRelayDeps) (*GtmAssets, error) {
+	secret := ControlPlaneEndpoint(d.ControlPlane).InternalServiceSecret
+	if secret == "" {
+		return nil, errors.New("gtm: RELIANT_WORKER_GTM_ASSETS_API_URL needs INTERNAL_SERVICE_SECRET to sign the asset relay's calls")
+	}
+	relay, err := assetrelay.NewInstrumented(assetrelay.Deps{
+		Worker: d.Worker,
+		Sign:   func() (string, error) { return auth.SignInternalServiceToken(secret) },
+	})
+	if err != nil {
+		return nil, fmt.Errorf("gtm: RELIANT_WORKER_GTM_ASSETS_API_URL: %w", err)
+	}
+	orDefaultLogger(d.Logger).Info("gtm: assets are stored through the API server's relay; this worker opens no bucket", "api_url", d.Worker.GetGtmAssetsApiUrl())
+	return &GtmAssets{Store: relayedGtmAssets{relay: relay}}, nil
+}
+
+// errGtmAssetNotRelayed is a gtm.AssetStore call the worker's relay does not
+// carry: only Put and Delete cross it, the only calls the worker's GTM
+// domain makes (it attaches; it never presigns, opens or stats an object).
+var errGtmAssetNotRelayed = errors.New("gtm: only Put and Delete are relayed to the API server")
+
+// relayedGtmAssets is the worker's gtmsvc.AssetStore over the relay.
+type relayedGtmAssets struct{ relay assetrelay.Service }
+
+var _ gtmsvc.AssetStore = relayedGtmAssets{}
+
+func (a relayedGtmAssets) Put(ctx context.Context, key string, r io.Reader, opts gtmsvc.PutOptions) error {
+	return a.relay.Put(ctx, key, r, opts)
+}
+
+func (a relayedGtmAssets) Delete(ctx context.Context, key string) error {
+	return a.relay.Delete(ctx, key)
+}
+
+func (relayedGtmAssets) PresignPut(context.Context, string, gtmsvc.PutOptions) (gtmsvc.PresignedRequest, error) {
+	return gtmsvc.PresignedRequest{}, errGtmAssetNotRelayed
+}
+
+func (relayedGtmAssets) Open(context.Context, string) (io.ReadCloser, error) {
+	return nil, errGtmAssetNotRelayed
+}
+
+func (relayedGtmAssets) Stat(context.Context, string) (int64, error) {
+	return 0, errGtmAssetNotRelayed
+}
+
+func (relayedGtmAssets) PresignGet(context.Context, string, gtmsvc.GetOptions) (gtmsvc.PresignedRequest, error) {
+	return gtmsvc.PresignedRequest{}, errGtmAssetNotRelayed
 }
 
 // store is a's AssetStore, nil (assets off) for a nil a.

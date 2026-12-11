@@ -173,7 +173,15 @@ func (s *service) CreateChannel(ctx context.Context, actor Actor, in CreateChann
 		checkLen("name", in.Name, 1, maxChannelNameLen),
 		checkLen("manual_instructions_md", in.ManualInstructionsMD, 0, MaxShortTextLen),
 		checkChannelTypes(in.ChannelTypes),
+		checkUTMOverride("utm_source", in.UTMSource),
+		checkUTMOverride("utm_medium", in.UTMMedium),
 	); err != nil {
+		return Channel{}, err
+	}
+	if in.LinkTagging == "" {
+		in.LinkTagging = ChannelLinkTaggingDefault
+	}
+	if err := checkChannelLinkTagging(in.LinkTagging); err != nil {
 		return Channel{}, err
 	}
 	if !slices.Contains(channelModes, in.Mode) {
@@ -215,8 +223,11 @@ func (s *service) CreateChannel(ctx context.Context, actor Actor, in CreateChann
 		CreatedBy:            actor.UserID,
 		CreatedAt:            now,
 		UpdatedAt:            now,
+		UtmSource:            in.UTMSource,
+		UtmMedium:            in.UTMMedium,
 	}
 	setChannelTypes(row, in.ChannelTypes)
+	setLinkTagging(row, in.LinkTagging)
 	var out Channel
 	err = s.store.InTx(ctx, func(ctx context.Context) error {
 		// The defaults first, so a key they take is AlreadyExists now rather
@@ -272,6 +283,15 @@ func (s *service) UpdateChannel(ctx context.Context, actor Actor, in UpdateChann
 	}
 	if in.ChannelTypes != nil {
 		checks = append(checks, checkChannelTypes(*in.ChannelTypes))
+	}
+	if in.UTMSource != nil {
+		checks = append(checks, checkUTMOverride("utm_source", *in.UTMSource))
+	}
+	if in.UTMMedium != nil {
+		checks = append(checks, checkUTMOverride("utm_medium", *in.UTMMedium))
+	}
+	if in.LinkTagging != nil {
+		checks = append(checks, checkChannelLinkTagging(*in.LinkTagging))
 	}
 	if err := firstErr(checks...); err != nil {
 		return Channel{}, err
@@ -332,6 +352,15 @@ func (s *service) UpdateChannel(ctx context.Context, actor Actor, in UpdateChann
 		}
 		if in.ChannelTypes != nil {
 			setChannelTypes(row, *in.ChannelTypes)
+		}
+		if in.UTMSource != nil {
+			row.UtmSource = *in.UTMSource
+		}
+		if in.UTMMedium != nil {
+			row.UtmMedium = *in.UTMMedium
+		}
+		if in.LinkTagging != nil {
+			setLinkTagging(row, *in.LinkTagging)
 		}
 		row.UpdatedAt = s.now()
 		if err := s.store.UpdateChannel(ctx, row, in.ExpectedRevision); err != nil {

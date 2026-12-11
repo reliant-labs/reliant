@@ -278,6 +278,7 @@ type Deps struct {
 	// every other call presents the caller's own token.
 	Sign func() (string, error)
 	// HTTPClient carries every call. Nil uses a client with a 30s timeout.
+	// forge:optional-dep
 	HTTPClient *http.Client
 }
 

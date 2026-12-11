@@ -313,6 +313,7 @@ var AllToolNames = []string{
 	"twilio__message_send", "twilio__message_get", "twilio__message_list", "twilio__phone_number_list",
 	"sentry__project_list", "sentry__issue_list", "sentry__issue_get", "sentry__event_get", "sentry__issue_update",
 	"growth__inbox_status", "growth__agent_run_list", "growth__agent_run_create",
+	"apollo__people_search", "apollo__organizations_search", "apollo__people_enrich", "apollo__profile_get",
 	"attio__self_get",
 	// Scenarios
 	ToolListScenarios, ToolViewScenario, ToolEditScenario, ToolWriteScenario, ToolDeleteScenario, ToolRunScenario,

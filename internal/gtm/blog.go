@@ -229,7 +229,12 @@ func (s *service) SaveBlog(ctx context.Context, actor Actor, in SaveBlogInput) (
 		return Blog{}, err
 	}
 	// Recorded on the blog when it does not go live; the save stands.
-	_, _ = s.publishSite(ctx, actor.OrgID, nil)
+	if _, err := s.publishSite(ctx, actor.OrgID, nil); err != nil {
+		var failure *blogHostingFailure
+		if !errors.As(err, &failure) {
+			return Blog{}, err
+		}
+	}
 	row, err := s.store.GetBlog(ctx, actor.OrgID)
 	if err != nil {
 		return Blog{}, err
@@ -366,19 +371,31 @@ func (s *service) freeSlug(ctx context.Context, orgID, want string) (string, err
 // is returned: nothing is recorded as published that is not.
 type blogPublishLockKey struct{}
 
+// Only hosting refusals deliberately commit their failure records. Business
+// errors must escape the lock transaction and roll back all lifecycle writes.
+type blogHostingFailure struct{ error }
+
+func (e *blogHostingFailure) Unwrap() error { return e.error }
+
 func (s *service) withBlogPublishLock(ctx context.Context, orgID string, fn func(context.Context) error) error {
 	if locked, _ := ctx.Value(blogPublishLockKey{}).(string); locked == orgID {
 		return fn(ctx)
 	}
-	var result error
+	var failure *blogHostingFailure
 	err := s.store.WithBlogPublishLock(ctx, orgID, func(ctx context.Context) error {
-		result = fn(context.WithValue(ctx, blogPublishLockKey{}, orgID))
-		return nil // Commit failure bookkeeping too; never retry an external write.
+		err := fn(context.WithValue(ctx, blogPublishLockKey{}, orgID))
+		if errors.As(err, &failure) {
+			return nil // Deliberately persist hosting failure bookkeeping only.
+		}
+		return err
 	})
 	if err != nil {
 		return err
 	}
-	return result
+	if failure != nil {
+		return failure
+	}
+	return nil
 }
 
 func (s *service) goLive(ctx context.Context, orgID string, holds []*store.GtmPublication) error {
@@ -394,6 +411,10 @@ func (s *service) goLiveLocked(ctx context.Context, orgID string, holds []*store
 	}
 	rendered, err := s.publishSite(ctx, orgID, ids)
 	if err != nil {
+		var failure *blogHostingFailure
+		if !errors.As(err, &failure) {
+			return err
+		}
 		code := publishErrCode(err)
 		for _, h := range holds {
 			// Scheduled approvals survive outages; permanent refusals require a new press.
@@ -495,16 +516,16 @@ func (s *service) publishSiteLocked(ctx context.Context, orgID string, also []st
 		}
 		if err != nil {
 			s.recordPublishError(ctx, orgID, err)
-			return 0, fmt.Errorf("%w: %w", ErrBlogPublishFailed, err)
+			return 0, &blogHostingFailure{fmt.Errorf("%w: %w", ErrBlogPublishFailed, err)}
 		}
 		site, _, err := s.blogHost.Publish(ctx, orgID, tgz)
 		if err != nil {
 			s.recordPublishError(ctx, orgID, err)
 			if errors.Is(err, ErrBlogHeld) || errors.Is(err, ErrBlogUnavailable) {
-				return 0, err
+				return 0, &blogHostingFailure{err}
 			}
 			s.log.WarnContext(ctx, "gtm: blog publish failed", "org_id", orgID, "error", err)
-			return 0, ErrBlogPublishFailed
+			return 0, &blogHostingFailure{ErrBlogPublishFailed}
 		}
 		if err := s.store.RecordBlogPublish(ctx, orgID, version, site, s.now()); err != nil {
 			return 0, err
@@ -614,7 +635,12 @@ func (s *service) UnpublishItemFromBlog(ctx context.Context, actor Actor, itemID
 	if err != nil {
 		return Item{}, Publication{}, Blog{}, err
 	}
-	_, _ = s.publishSite(ctx, actor.OrgID, nil)
+	if _, err := s.publishSite(ctx, actor.OrgID, nil); err != nil {
+		var failure *blogHostingFailure
+		if !errors.As(err, &failure) {
+			return Item{}, Publication{}, Blog{}, err
+		}
+	}
 	return s.blogAnswer(ctx, actor.OrgID, itemID, pubID)
 }
 
@@ -674,12 +700,20 @@ func (s *service) RunBlogPublisher(ctx context.Context, actor Actor) (BlogPublis
 	switch {
 	case len(live) > 0:
 		if err := s.goLive(ctx, actor.OrgID, live); err != nil {
+			var failure *blogHostingFailure
+			if !errors.As(err, &failure) {
+				return out, err
+			}
 			out.Published, out.PublishError = nil, publishErrCode(err)
 		} else {
 			out.Republished = true
 		}
 	case blog.PublishedVersion < blog.ContentVersion:
 		if _, err := s.publishSite(ctx, actor.OrgID, nil); err != nil {
+			var failure *blogHostingFailure
+			if !errors.As(err, &failure) {
+				return out, err
+			}
 			out.PublishError = publishErrCode(err)
 		} else {
 			out.Republished = true

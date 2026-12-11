@@ -216,7 +216,7 @@ func TestFounderRemindersTemplate(t *testing.T) {
 // redrafts once; the saving agent can only create items, in REVIEW.
 func TestDrafterTemplate(t *testing.T) {
 	seed, nodes := seedNodes(t, "drafter")
-	assert.Equal(t, int32(2), seed.Version, "a SEED row of v1 is refreshed")
+	assert.Equal(t, int32(3), seed.Version, "a SEED row of v1 or v2 is refreshed")
 	for _, id := range []string{"draft", "redraft"} {
 		for _, tool := range agentTools(t, nodes[id]) {
 			assert.False(t, strings.HasPrefix(tool, "save_") || strings.HasPrefix(tool, "update_") || strings.HasPrefix(tool, "send_"), "%s may not write: %s", id, tool)
@@ -231,6 +231,36 @@ func TestDrafterTemplate(t *testing.T) {
 	assert.Contains(t, nodes["select"]["outputs"].(map[string]any)["drafts"], "inputs.channel_keys", "the workflow, not the model, keeps the channels asked for")
 	assert.Contains(t, nodes["redraft"]["condition"], "size(r.violations) > 0")
 	assert.Equal(t, nodes["redraft"]["condition"], nodes["recheck"]["condition"])
+}
+
+// Drafter v3's link checks: a draft's own utm_ parameters and an http://
+// link fail it (the save tags https links to the org's sites); a plain
+// https link passes.
+func TestDrafterLinkChecks(t *testing.T) {
+	_, nodes := seedNodes(t, "drafter")
+	for _, tc := range []struct {
+		body string
+		want []any
+	}{
+		{"Read https://acme.dev/forge and https://example.com/a?b=1.", []any{}},
+		{"Read [it](https://acme.dev/forge?utm_source=x).", []any{"a link with its own utm_ parameters (leave them out: GTM tags links to your own sites when it saves the draft, per channel and campaign)"}},
+		{"Read https://acme.dev/?a=1&UTM_campaign=mine", []any{"a link with its own utm_ parameters (leave them out: GTM tags links to your own sites when it saves the draft, per channel and campaign)"}},
+		{"Read (http://acme.dev).", []any{"an http:// link (use https://: only an https link to your own sites is tagged)"}},
+	} {
+		t.Run(tc.body, func(t *testing.T) {
+			draft := map[string]any{"key": "d", "channel_key": "linkedin", "channel_id": "c", "title": "Title", "body_md": tc.body, "claims_checked": true}
+			ctx := &wfcel.NodeResolutionContext{
+				Inputs: map[string]any{"channel_keys": []string{}, "hashtag_channels": []string{}},
+				Nodes:  map[string]any{"select": map[string]any{"drafts": []any{draft}}},
+			}
+			checked, err := wfcel.EvaluateTemplate(nodes["check"]["outputs"].(map[string]any)["results"].(string), ctx)
+			require.NoError(t, err)
+			rows, ok := checked.([]any)
+			require.True(t, ok, "%T", checked)
+			require.Len(t, rows, 1)
+			assert.ElementsMatch(t, tc.want, rows[0].(map[string]any)["violations"])
+		})
+	}
 }
 
 func TestDrafterRedraftChannelIdentity(t *testing.T) {
