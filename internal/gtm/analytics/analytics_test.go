@@ -42,7 +42,10 @@ func (f *fakeCP) QueryPanel(_ context.Context, req *connect.Request[obsv1.QueryP
 	return connect.NewResponse(resp), nil
 }
 
-func token(s string) func() string { return func() string { return s } }
+func token(s string) TokenSource { return StaticToken(func() string { return s }) }
+
+// testUser is the caller every test query runs as.
+const testUser = "user-analytics-1"
 
 // testToken is distinctive, so a test can tell it leaked.
 const testToken = "rlat_TESTTOKEN_7f3a9c_do-not-log"
@@ -100,7 +103,7 @@ func TestEmptyTokenFailsClosed(t *testing.T) {
 		"nil cp":      newClient(Deps{Token: token(testToken)}),
 	} {
 		t.Run(name, func(t *testing.T) {
-			_, err := c.Query(context.Background(), tenantZero, q)
+			_, err := c.Query(context.Background(), testUser, tenantZero, q)
 			if !errors.Is(err, gtm.ErrAnalyticsUnavailable) {
 				t.Fatalf("err = %v, want ErrAnalyticsUnavailable", err)
 			}
@@ -115,7 +118,7 @@ func TestQueryScopesToTheOrgWithTheToken(t *testing.T) {
 	for name, q := range sqlQueries {
 		t.Run(name, func(t *testing.T) {
 			cp := &fakeCP{resp: emptyFor(q)}
-			if _, err := newTestClient(cp, testToken, nil).Query(context.Background(), tenantZero, q); err != nil {
+			if _, err := newTestClient(cp, testToken, nil).Query(context.Background(), testUser, tenantZero, q); err != nil {
 				t.Fatal(err)
 			}
 			if len(cp.reqs) != 1 {
@@ -150,14 +153,14 @@ func TestOrgIsThePassedOrg(t *testing.T) {
 	cp := &fakeCP{resp: kRows(0, 0)}
 	c := newTestClient(cp, testToken, nil)
 	for _, org := range []string{tenantZero, "0b7f3c1e-0000-4000-8000-000000000001"} {
-		if _, err := c.Query(context.Background(), org, sqlQueries["event_counts"]); err != nil {
+		if _, err := c.Query(context.Background(), testUser, org, sqlQueries["event_counts"]); err != nil {
 			t.Fatal(err)
 		}
 		if got := cp.reqs[len(cp.reqs)-1].Msg.GetScope().GetOrgId(); got != org {
 			t.Errorf("scope org = %q, want %q", got, org)
 		}
 	}
-	if _, err := c.Query(context.Background(), "", sqlQueries["event_counts"]); !errors.Is(err, errNoOrg) {
+	if _, err := c.Query(context.Background(), testUser, "", sqlQueries["event_counts"]); !errors.Is(err, errNoOrg) {
 		t.Errorf("no org: err = %v", err)
 	}
 }
@@ -170,7 +173,7 @@ func TestFunnelRequestAndResult(t *testing.T) {
 		{Event: "signup_completed", Count: 120, RateFromFirst: 0.6, RateFromPrevious: 0.6},
 		{Event: "project_created", Count: 30, RateFromFirst: 0.15, RateFromPrevious: 0.25},
 	}}}
-	res, err := newTestClient(cp, testToken, nil).Query(context.Background(), tenantZero, q)
+	res, err := newTestClient(cp, testToken, nil).Query(context.Background(), testUser, tenantZero, q)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -230,7 +233,7 @@ func TestFunnelBadResponses(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			cp := &fakeCP{resp: &obsv1.QueryPanelResponse{FunnelSteps: steps}}
-			_, err := newTestClient(cp, testToken, &bytes.Buffer{}).Query(context.Background(), tenantZero, q)
+			_, err := newTestClient(cp, testToken, &bytes.Buffer{}).Query(context.Background(), testUser, tenantZero, q)
 			if !errors.Is(err, errBadResponse) || !errors.Is(err, gtm.ErrAnalyticsFailed) {
 				t.Fatalf("err = %v", err)
 			}
@@ -241,7 +244,7 @@ func TestFunnelBadResponses(t *testing.T) {
 func TestSQLResults(t *testing.T) {
 	t.Run("event_counts", func(t *testing.T) {
 		cp := &fakeCP{resp: kRows(2, 0, ev("page_viewed"), ev("chat.started"))}
-		res, err := newTestClient(cp, testToken, nil).Query(context.Background(), tenantZero, sqlQueries["event_counts"])
+		res, err := newTestClient(cp, testToken, nil).Query(context.Background(), testUser, tenantZero, sqlQueries["event_counts"])
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -255,7 +258,7 @@ func TestSQLResults(t *testing.T) {
 		// The summary first and the groups shuffled, as a union may return
 		// them.
 		resp.Rows = []*obsv1.PanelTableRow{resp.Rows[3], resp.Rows[2], resp.Rows[0], resp.Rows[1]}
-		res, err := newTestClient(&fakeCP{resp: resp}, testToken, nil).Query(context.Background(), tenantZero, sqlQueries["event_counts"])
+		res, err := newTestClient(&fakeCP{resp: resp}, testToken, nil).Query(context.Background(), testUser, tenantZero, sqlQueries["event_counts"])
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -265,7 +268,7 @@ func TestSQLResults(t *testing.T) {
 	})
 	t.Run("event_trend", func(t *testing.T) {
 		cp := &fakeCP{resp: trendRows(1, map[string]string{dayColumn: "2026-11-03", eventColumn: "page_viewed"})}
-		res, err := newTestClient(cp, testToken, nil).Query(context.Background(), tenantZero, sqlQueries["event_trend"])
+		res, err := newTestClient(cp, testToken, nil).Query(context.Background(), testUser, tenantZero, sqlQueries["event_trend"])
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -276,13 +279,13 @@ func TestSQLResults(t *testing.T) {
 	})
 	t.Run("event_trend bad day", func(t *testing.T) {
 		cp := &fakeCP{resp: trendRows(1, map[string]string{dayColumn: "yesterday", eventColumn: "page_viewed"})}
-		if _, err := newTestClient(cp, testToken, &bytes.Buffer{}).Query(context.Background(), tenantZero, sqlQueries["event_trend"]); !errors.Is(err, errBadResponse) {
+		if _, err := newTestClient(cp, testToken, &bytes.Buffer{}).Query(context.Background(), testUser, tenantZero, sqlQueries["event_trend"]); !errors.Is(err, errBadResponse) {
 			t.Fatalf("err = %v", err)
 		}
 	})
 	t.Run("property_breakdown", func(t *testing.T) {
 		cp := &fakeCP{resp: kRows(2, 0, map[string]string{valueColumn: "/pricing"}, map[string]string{valueColumn: ""})}
-		res, err := newTestClient(cp, testToken, nil).Query(context.Background(), tenantZero, sqlQueries["property_breakdown"])
+		res, err := newTestClient(cp, testToken, nil).Query(context.Background(), testUser, tenantZero, sqlQueries["property_breakdown"])
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -294,7 +297,7 @@ func TestSQLResults(t *testing.T) {
 	t.Run("missing value is zero", func(t *testing.T) {
 		resp := kRows(1, 0, ev("x"))
 		resp.Rows[0].MissingValueIndexes = []uint32{0}
-		res, err := newTestClient(&fakeCP{resp: resp}, testToken, nil).Query(context.Background(), tenantZero, sqlQueries["event_counts"])
+		res, err := newTestClient(&fakeCP{resp: resp}, testToken, nil).Query(context.Background(), testUser, tenantZero, sqlQueries["event_counts"])
 		if err != nil || res.Rows[0].Count != 0 {
 			t.Fatalf("res = %+v, err = %v", res, err)
 		}
@@ -309,7 +312,7 @@ func TestSQLResults(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			resp := kRows(1, 0, ev("x"))
 			mangle(resp)
-			if _, err := newTestClient(&fakeCP{resp: resp}, testToken, &bytes.Buffer{}).Query(context.Background(), tenantZero, sqlQueries["event_counts"]); !errors.Is(err, errBadResponse) {
+			if _, err := newTestClient(&fakeCP{resp: resp}, testToken, &bytes.Buffer{}).Query(context.Background(), testUser, tenantZero, sqlQueries["event_counts"]); !errors.Is(err, errBadResponse) {
 				t.Fatalf("err = %v", err)
 			}
 		})
@@ -321,7 +324,7 @@ func TestHiddenGroups(t *testing.T) {
 		q := sqlQueries[name]
 		t.Run(name+" some hidden", func(t *testing.T) {
 			res, err := newTestClient(&fakeCP{resp: kRows(1, 4, map[string]string{eventColumn: "a", valueColumn: "a"})}, testToken, nil).
-				Query(context.Background(), tenantZero, q)
+				Query(context.Background(), testUser, tenantZero, q)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -330,7 +333,7 @@ func TestHiddenGroups(t *testing.T) {
 			}
 		})
 		t.Run(name+" all hidden", func(t *testing.T) {
-			res, err := newTestClient(&fakeCP{resp: kRows(0, 7)}, testToken, nil).Query(context.Background(), tenantZero, q)
+			res, err := newTestClient(&fakeCP{resp: kRows(0, 7)}, testToken, nil).Query(context.Background(), testUser, tenantZero, q)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -341,7 +344,7 @@ func TestHiddenGroups(t *testing.T) {
 	}
 	t.Run("trend hides nothing", func(t *testing.T) {
 		res, err := newTestClient(&fakeCP{resp: trendRows(1, map[string]string{dayColumn: "2026-11-03", eventColumn: "a"})}, testToken, nil).
-			Query(context.Background(), tenantZero, sqlQueries["event_trend"])
+			Query(context.Background(), testUser, tenantZero, sqlQueries["event_trend"])
 		if err != nil || res.HiddenGroups != 0 {
 			t.Fatalf("res = %+v, err = %v", res, err)
 		}
@@ -354,7 +357,7 @@ func TestValuesShapedLikeIdentifiersAreRedacted(t *testing.T) {
 		map[string]string{valueColumn: "jane.doe@example.com"},
 		map[string]string{valueColumn: "10.1.2.3"},
 	)
-	res, err := newTestClient(&fakeCP{resp: resp}, testToken, nil).Query(context.Background(), tenantZero, sqlQueries["property_breakdown"])
+	res, err := newTestClient(&fakeCP{resp: resp}, testToken, nil).Query(context.Background(), testUser, tenantZero, sqlQueries["property_breakdown"])
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -366,7 +369,7 @@ func TestValuesShapedLikeIdentifiersAreRedacted(t *testing.T) {
 	}
 	// Event names event_counts reads from the data go through it too.
 	resp = kRows(2, 0, ev("page_viewed"), ev("123e4567-e89b-12d3-a456-426614174000"))
-	res, err = newTestClient(&fakeCP{resp: resp}, testToken, nil).Query(context.Background(), tenantZero, sqlQueries["event_counts"])
+	res, err = newTestClient(&fakeCP{resp: resp}, testToken, nil).Query(context.Background(), testUser, tenantZero, sqlQueries["event_counts"])
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -380,7 +383,7 @@ func TestRowCapAndTruncation(t *testing.T) {
 	q.Limit = 2
 	t.Run("more groups than the limit", func(t *testing.T) {
 		cp := &fakeCP{resp: kRows(9, 0, ev("a"), ev("b"))}
-		res, err := newTestClient(cp, testToken, nil).Query(context.Background(), tenantZero, q)
+		res, err := newTestClient(cp, testToken, nil).Query(context.Background(), testUser, tenantZero, q)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -393,7 +396,7 @@ func TestRowCapAndTruncation(t *testing.T) {
 	})
 	t.Run("a control plane that returns too many rows", func(t *testing.T) {
 		cp := &fakeCP{resp: kRows(0, 0, ev("a"), ev("b"), ev("c"))}
-		res, err := newTestClient(cp, testToken, nil).Query(context.Background(), tenantZero, q)
+		res, err := newTestClient(cp, testToken, nil).Query(context.Background(), testUser, tenantZero, q)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -403,7 +406,7 @@ func TestRowCapAndTruncation(t *testing.T) {
 	})
 	t.Run("exactly the limit", func(t *testing.T) {
 		cp := &fakeCP{resp: kRows(2, 5, ev("a"), ev("b"))}
-		res, err := newTestClient(cp, testToken, nil).Query(context.Background(), tenantZero, q)
+		res, err := newTestClient(cp, testToken, nil).Query(context.Background(), testUser, tenantZero, q)
 		if err != nil || len(res.Rows) != 2 || res.Truncated {
 			t.Fatalf("res = %+v, err = %v", res, err)
 		}
@@ -412,7 +415,7 @@ func TestRowCapAndTruncation(t *testing.T) {
 		cp := &fakeCP{}
 		q := q
 		q.Limit = gtm.MaxAnalyticsRows + 1
-		if _, err := newTestClient(cp, testToken, nil).Query(context.Background(), tenantZero, q); !errors.Is(err, gtm.ErrInvalidArgument) || len(cp.reqs) != 0 {
+		if _, err := newTestClient(cp, testToken, nil).Query(context.Background(), testUser, tenantZero, q); !errors.Is(err, gtm.ErrInvalidArgument) || len(cp.reqs) != 0 {
 			t.Fatalf("err = %v, %d requests", err, len(cp.reqs))
 		}
 	})
@@ -430,7 +433,7 @@ func TestTrendKeepsTheNewestDays(t *testing.T) {
 	day := func(d string) map[string]string { return map[string]string{dayColumn: d, eventColumn: "page_viewed"} }
 	t.Run("newest first in, oldest first out", func(t *testing.T) {
 		cp := &fakeCP{resp: trendRows(5, day("2026-11-14"), day("2026-11-13"))}
-		res, err := newTestClient(cp, testToken, nil).Query(context.Background(), tenantZero, q)
+		res, err := newTestClient(cp, testToken, nil).Query(context.Background(), testUser, tenantZero, q)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -440,7 +443,7 @@ func TestTrendKeepsTheNewestDays(t *testing.T) {
 	})
 	t.Run("too many rows drops the oldest", func(t *testing.T) {
 		cp := &fakeCP{resp: trendRows(0, day("2026-11-12"), day("2026-11-14"), day("2026-11-13"))}
-		res, err := newTestClient(cp, testToken, nil).Query(context.Background(), tenantZero, q)
+		res, err := newTestClient(cp, testToken, nil).Query(context.Background(), testUser, tenantZero, q)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -462,7 +465,7 @@ func TestWindowCapsBeforeTheControlPlane(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			cp := &fakeCP{}
-			if _, err := newTestClient(cp, testToken, nil).Query(context.Background(), tenantZero, tc.q); !errors.Is(err, tc.want) {
+			if _, err := newTestClient(cp, testToken, nil).Query(context.Background(), testUser, tenantZero, tc.q); !errors.Is(err, tc.want) {
 				t.Fatalf("err = %v, want %v", err, tc.want)
 			}
 			if len(cp.reqs) != 0 {
@@ -516,7 +519,7 @@ func TestTokenIsNeverLoggedOrReturned(t *testing.T) {
 	q := sqlQueries["event_counts"]
 	t.Run("success", func(t *testing.T) {
 		var log bytes.Buffer
-		_, err := newTestClient(&fakeCP{resp: kRows(1, 0, ev("a"))}, testToken, &log).Query(context.Background(), tenantZero, q)
+		_, err := newTestClient(&fakeCP{resp: kRows(1, 0, ev("a"))}, testToken, &log).Query(context.Background(), testUser, tenantZero, q)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -525,7 +528,7 @@ func TestTokenIsNeverLoggedOrReturned(t *testing.T) {
 	t.Run("control-plane error", func(t *testing.T) {
 		var log bytes.Buffer
 		cp := &fakeCP{err: connect.NewError(connect.CodeUnauthenticated, errors.New("bad credential"))}
-		_, err := newTestClient(cp, testToken, &log).Query(context.Background(), tenantZero, q)
+		_, err := newTestClient(cp, testToken, &log).Query(context.Background(), testUser, tenantZero, q)
 		if err == nil {
 			t.Fatal("no error")
 		}
@@ -537,7 +540,7 @@ func TestTokenIsNeverLoggedOrReturned(t *testing.T) {
 	t.Run("bad response", func(t *testing.T) {
 		var log bytes.Buffer
 		resp := &obsv1.QueryPanelResponse{Columns: []string{countColumn, groupsColumn, hiddenColumn}}
-		_, err := newTestClient(&fakeCP{resp: resp}, testToken, &log).Query(context.Background(), tenantZero, q)
+		_, err := newTestClient(&fakeCP{resp: resp}, testToken, &log).Query(context.Background(), testUser, tenantZero, q)
 		if !errors.Is(err, errBadResponse) {
 			t.Fatalf("err = %v", err)
 		}
@@ -568,7 +571,7 @@ func TestControlPlaneErrorsAreFixedMessages(t *testing.T) {
 		t.Run(code.String(), func(t *testing.T) {
 			var log bytes.Buffer
 			cp := &fakeCP{err: connect.NewError(code, errors.New(secret))}
-			_, err := newTestClient(cp, testToken, &log).Query(context.Background(), tenantZero, sqlQueries["event_counts"])
+			_, err := newTestClient(cp, testToken, &log).Query(context.Background(), testUser, tenantZero, sqlQueries["event_counts"])
 			if err != want {
 				t.Fatalf("err = %v, want %v", err, want)
 			}
@@ -586,7 +589,7 @@ func TestControlPlaneErrorsAreFixedMessages(t *testing.T) {
 	}
 	t.Run("a plain transport error", func(t *testing.T) {
 		cp := &fakeCP{err: errors.New("dial tcp 10.0.0.7:443: connection refused")}
-		_, err := newTestClient(cp, testToken, &bytes.Buffer{}).Query(context.Background(), tenantZero, sqlQueries["event_counts"])
+		_, err := newTestClient(cp, testToken, &bytes.Buffer{}).Query(context.Background(), testUser, tenantZero, sqlQueries["event_counts"])
 		if err != gtm.ErrAnalyticsFailed {
 			t.Fatalf("err = %v", err)
 		}
@@ -595,7 +598,7 @@ func TestControlPlaneErrorsAreFixedMessages(t *testing.T) {
 		ctx, cancel := context.WithCancel(context.Background())
 		cancel()
 		cp := &fakeCP{err: connect.NewError(connect.CodeCanceled, errors.New(secret))}
-		_, err := newTestClient(cp, testToken, &bytes.Buffer{}).Query(ctx, tenantZero, sqlQueries["event_counts"])
+		_, err := newTestClient(cp, testToken, &bytes.Buffer{}).Query(ctx, testUser, tenantZero, sqlQueries["event_counts"])
 		if !errors.Is(err, context.Canceled) || strings.Contains(err.Error(), "clickhouse") {
 			t.Fatalf("err = %v", err)
 		}
@@ -606,7 +609,7 @@ func TestControlPlaneErrorsAreFixedMessages(t *testing.T) {
 // group, only the template's own dimension reaches a result row.
 func TestResultsCarryNoIdentifiers(t *testing.T) {
 	resp := kRows(1, 0, map[string]string{eventColumn: "page_viewed", "UserId": "u-123", "SessionId": "s-9"})
-	res, err := newTestClient(&fakeCP{resp: resp}, testToken, nil).Query(context.Background(), tenantZero, sqlQueries["event_counts"])
+	res, err := newTestClient(&fakeCP{resp: resp}, testToken, nil).Query(context.Background(), testUser, tenantZero, sqlQueries["event_counts"])
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -775,7 +778,7 @@ func TestFixedErrorMessages(t *testing.T) {
 		connect.NewError(connect.CodeInternal, errors.New("dsn=clickhouse://u:pw@ch-0.internal")),
 		errors.New("dial tcp 10.0.0.7:443"),
 	} {
-		_, err := newTestClient(&fakeCP{err: cause}, testToken, &bytes.Buffer{}).Query(context.Background(), tenantZero, sqlQueries["event_counts"])
+		_, err := newTestClient(&fakeCP{err: cause}, testToken, &bytes.Buffer{}).Query(context.Background(), testUser, tenantZero, sqlQueries["event_counts"])
 		if err != errQueryRefused && err != gtm.ErrAnalyticsFailed {
 			t.Errorf("cause %v: err = %v, want a fixed sentinel", cause, err)
 		}
@@ -787,7 +790,7 @@ func TestRedactedTrendRowsFoldPerDay(t *testing.T) {
 	resp := trendRows(4,
 		day("2026-11-03", "jane@example.com"), day("2026-11-03", "bob@example.com"),
 		day("2026-11-04", "jane@example.com"), day("2026-11-03", "page_viewed"))
-	res, err := newTestClient(&fakeCP{resp: resp}, testToken, nil).Query(context.Background(), tenantZero, sqlQueries["event_trend"])
+	res, err := newTestClient(&fakeCP{resp: resp}, testToken, nil).Query(context.Background(), testUser, tenantZero, sqlQueries["event_trend"])
 	if err != nil {
 		t.Fatal(err)
 	}

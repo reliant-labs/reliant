@@ -75,6 +75,11 @@ type Deps struct {
 	// nil (self-hosted, no control plane) lists none.
 	// forge:optional-dep
 	MlRemediations MlRemediations
+	// GrantRequests lists the pending access requests of host-pinned
+	// connections: the caller's own, and those of the orgs they administer.
+	// nil lists none.
+	// forge:optional-dep
+	GrantRequests GrantRequests
 }
 
 // validateDeps returns an error if any required Deps field is nil. The

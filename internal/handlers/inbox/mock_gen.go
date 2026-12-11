@@ -2019,6 +2019,89 @@ func (m *MockSweeper) GraceForCalls() []MockSweeperGraceForCall {
 // Compile-time check.
 var _ Sweeper = (*MockSweeper)(nil)
 
+// forge:section MockGrantRequests
+// forge:hash=ee7de2fdfaf67f2bdd05457b48ec7867a2fca63e7424eb1d65334a091b1b1f13
+
+// MockGrantRequests is a test mock for the GrantRequests interface.
+//
+// The embedded contractkit.Recorder records every call so tests can
+// assert call counts and captured arguments; each method's <Method>Calls
+// returns its calls with every argument as a named, typed field. Set
+// XxxFunc fields to override per-method behaviour; unset methods return the
+// canonical "MockGrantRequests.<Method>Func not set" error.
+type MockGrantRequests struct {
+	contractkit.Recorder
+	ListPendingGrantRequestsForFunc func(context.Context, string, []string, int) ([]core.PendingGrantRequest, error)
+	PendingGrantRequestOrgIDsFunc   func(context.Context, string, int) ([]string, error)
+}
+
+// ListPendingGrantRequestsFor records the call and delegates to ListPendingGrantRequestsForFunc when set.
+func (m *MockGrantRequests) ListPendingGrantRequestsFor(ctx context.Context, userID string, orgIDs []string, limit int) ([]core.PendingGrantRequest, error) {
+	m.Recorder.Record("ListPendingGrantRequestsFor", ctx, userID, orgIDs, limit)
+	if m.ListPendingGrantRequestsForFunc != nil {
+		return m.ListPendingGrantRequestsForFunc(ctx, userID, orgIDs, limit)
+	}
+	return nil, contractkit.MockNotSet("MockGrantRequests", "ListPendingGrantRequestsFor")
+}
+
+// PendingGrantRequestOrgIDs records the call and delegates to PendingGrantRequestOrgIDsFunc when set.
+func (m *MockGrantRequests) PendingGrantRequestOrgIDs(ctx context.Context, after string, limit int) ([]string, error) {
+	m.Recorder.Record("PendingGrantRequestOrgIDs", ctx, after, limit)
+	if m.PendingGrantRequestOrgIDsFunc != nil {
+		return m.PendingGrantRequestOrgIDsFunc(ctx, after, limit)
+	}
+	return nil, contractkit.MockNotSet("MockGrantRequests", "PendingGrantRequestOrgIDs")
+}
+
+// MockGrantRequestsListPendingGrantRequestsForCall is one recorded call of MockGrantRequests.ListPendingGrantRequestsFor, one
+// field per parameter.
+type MockGrantRequestsListPendingGrantRequestsForCall struct {
+	Ctx    context.Context
+	UserID string
+	OrgIDs []string
+	Limit  int
+}
+
+// ListPendingGrantRequestsForCalls returns every recorded ListPendingGrantRequestsFor call, oldest first, with
+// its arguments typed. It reads the same log as Calls("ListPendingGrantRequestsFor").
+func (m *MockGrantRequests) ListPendingGrantRequestsForCalls() []MockGrantRequestsListPendingGrantRequestsForCall {
+	var out []MockGrantRequestsListPendingGrantRequestsForCall
+	for _, c := range m.Recorder.Calls("ListPendingGrantRequestsFor") {
+		var r MockGrantRequestsListPendingGrantRequestsForCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.UserID, _ = c.Args[1].(string)
+		r.OrgIDs, _ = c.Args[2].([]string)
+		r.Limit, _ = c.Args[3].(int)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockGrantRequestsPendingGrantRequestOrgIDsCall is one recorded call of MockGrantRequests.PendingGrantRequestOrgIDs, one
+// field per parameter.
+type MockGrantRequestsPendingGrantRequestOrgIDsCall struct {
+	Ctx   context.Context
+	After string
+	Limit int
+}
+
+// PendingGrantRequestOrgIDsCalls returns every recorded PendingGrantRequestOrgIDs call, oldest first, with
+// its arguments typed. It reads the same log as Calls("PendingGrantRequestOrgIDs").
+func (m *MockGrantRequests) PendingGrantRequestOrgIDsCalls() []MockGrantRequestsPendingGrantRequestOrgIDsCall {
+	var out []MockGrantRequestsPendingGrantRequestOrgIDsCall
+	for _, c := range m.Recorder.Calls("PendingGrantRequestOrgIDs") {
+		var r MockGrantRequestsPendingGrantRequestOrgIDsCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.After, _ = c.Args[1].(string)
+		r.Limit, _ = c.Args[2].(int)
+		out = append(out, r)
+	}
+	return out
+}
+
+// Compile-time check.
+var _ GrantRequests = (*MockGrantRequests)(nil)
+
 // forge:section MockMarkDecisionStore
 // forge:hash=48269a71d75437a91c1cc8943a5b9ccf44307730ba0240ff85f3dbc1310c8a67
 

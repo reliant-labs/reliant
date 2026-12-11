@@ -267,6 +267,10 @@ message WorkflowListItem {
   // creation. Unset for builtin and project workflows, and for a saved
   // workflow with no org, which cannot be shared.
   optional string org_id = 25;
+  // The file a project workflow (source "project") is defined in, relative to
+  // the project root (".reliant/workflows/deploy.yaml"): the path a connection
+  // grant names it by. Unset for builtin and saved workflows.
+  optional string path = 26;
 }
 
 // ============================================

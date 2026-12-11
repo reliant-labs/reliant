@@ -229,8 +229,8 @@ describe("what the token UI tells a person", () => {
     // and `forge lint --closed-sets` hold equal to AllScopes. A scope forge
     // adds fails this test until it is offered here or listed as not mintable.
     const catalog = forgeScopeCatalog();
-    // ml:ledger is a workload credential requiring one environment; this
-    // page supplies neither an environment binding nor workload credentials.
+    // ml:ledger is a training workload credential requiring one environment;
+    // this page supplies neither an environment binding nor workload credentials.
     const bindingOnly = ["proxy:port", "mcp:connector", "daemon:resume", "ml:ledger"];
     // accesstoken.OAuthClientScopes: an authorization server issues these to
     // an MCP client, each as a token's only scope; a person never mints one.
@@ -244,6 +244,14 @@ describe("what the token UI tells a person", () => {
     expect(catalog).toEqual(expect.arrayContaining(["vuln:read", "tests:read", "tests:write", "changes:write", "changes:launch"]));
     expect(new Set(offered).size).toBe(offered.length);
     expect([...offered].sort()).toEqual(catalog.filter((s) => !notMintable.includes(s)).sort());
+  });
+
+  it("offers captured LLM content separately from telemetry, but not an unbound training workload credential", () => {
+    const content = FORGE_TOKEN_SCOPES.find((s) => s.scope === "obs:content:read");
+    expect(content?.label).toMatch(/prompts, completions and tool inputs\/outputs/i);
+    expect(content?.label).toMatch(/not included in obs:read/i);
+    expect(isOrgTokenOnlyScope("obs:content:read")).toBe(false);
+    expect(FORGE_TOKEN_SCOPES.map((s) => s.scope)).not.toContain("ml:ledger");
   });
 
   it("mints tests:write and sourcemaps:write as org tokens only, and never vuln:read or tests:read", () => {

@@ -95,6 +95,48 @@ message McpToolOverride {
   repeated string tags = 8;
   // Confirm is "" (inherit mcp.confirm), "never" or "always".
   string confirm = 9;
+  // Params rewrites properties of the tool's input, keyed by a path into its
+  // input schema: property names joined by ".", with "[]" stepping into an
+  // array's items ("attachments[].content"). The agent sees the rewritten
+  // schema, and the go:mcp executor turns what the agent sent back into what
+  // the vendor takes before calling it.
+  map<string, McpParamOverride> params = 10;
+}
+
+// McpParamOverride rewrites one property of an MCP tool's input. Exactly one
+// source is set.
+message McpParamOverride {
+  oneof source {
+    // FromAttachment has the agent pass a chat attachment's id instead of
+    // the property's bytes, which Reliant reads and encodes server-side.
+    McpAttachmentParam from_attachment = 1;
+  }
+}
+
+// McpAttachmentParam replaces a property that carries encoded file bytes (a
+// base64 `content`) with a reference to a chat attachment. In the agent's
+// schema the vendor property is removed and `param` takes its place, beside
+// it and required where it was; at call time the executor opens the
+// attachment as the run's owner, writes its bytes into the vendor property in
+// `encoding`, fills the `filename` and `mime_type` siblings from the
+// attachment when the agent left them empty, and drops `param`.
+message McpAttachmentParam {
+  // Param is the agent-facing property that names the attachment. Default
+  // "attachment_id".
+  string param = 1;
+  // Filename names the sibling vendor property that takes the attachment's
+  // filename when the agent leaves it empty, if any.
+  string filename = 2;
+  // MimeType names the sibling vendor property that takes the attachment's
+  // MIME type when the agent leaves it empty, if any.
+  string mime_type = 3;
+  // Encoding is how the vendor property carries the bytes: "base64" (the
+  // default; RFC 4648 standard alphabet, padded, as JSON Schema's
+  // format: byte) or "base64url".
+  string encoding = 4;
+  // MaxBytes caps one attachment's size before encoding: 1..26214400
+  // (25 MiB), default 26214400.
+  int64 max_bytes = 5;
 }
 
 // McpToolSnapshot is one tool as the vendor's tools/list described it.
@@ -507,6 +549,14 @@ message ToolSpec {
   // in the action id turned into underscores).
   string name = 2;
   repeated string tags = 3;
+  // Deprecated, when set, retires the tool from agents' default reach and
+  // keeps it working. A deprecated tool is left out of every group a tools or
+  // loadable_tools list can name (a tag such as tag:integration, a glob, or
+  // "*") and out of load_tool's listing and search; a list that names it
+  // exactly still gets it, so a workflow written before keeps working. The
+  // action itself is unaffected: a workflow action node still runs it. The
+  // text says what replaces the tool, e.g. "Use gmail__send_message.".
+  string deprecated = 4;
 }
 
 // HttpRequestSpec is the declarative request template. String values may embed
