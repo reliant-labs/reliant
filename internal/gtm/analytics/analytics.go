@@ -11,6 +11,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"regexp"
 	"sort"
 	"strings"
 	"time"
@@ -77,8 +78,10 @@ func newClient(d Deps) *client {
 // NewObservabilityClient is the control plane's ObservabilityService at
 // baseURL (ControlPlaneConfig.url), over an instrumented HTTP client. The
 // bearer token rides on every request, so baseURL must be https, or http to
-// a loopback host (a local control plane); anything else is
-// errInsecureControlPlaneURL.
+// a loopback host (a local control plane) or to a Kubernetes service in the
+// same cluster (inClusterService: how every hosted deployment reaches its
+// control plane, over the URL the internal-service secret already travels);
+// anything else is errInsecureControlPlaneURL.
 func NewObservabilityClient(baseURL string) (ObservabilityClient, error) {
 	return NewObservabilityClientWith(observe.NewHTTPClient(observe.HTTPClientOptions{Timeout: 30 * time.Second}), baseURL)
 }
@@ -115,7 +118,7 @@ func checkRedirect(req *http.Request, via []*http.Request) error {
 }
 
 // checkControlPlaneURL refuses a base URL that is not https, except http to
-// localhost or a loopback IP.
+// localhost, a loopback IP or an in-cluster service name.
 func checkControlPlaneURL(base string) error {
 	u, err := url.Parse(base)
 	if err != nil || u.Host == "" || u.User != nil {
@@ -132,9 +135,42 @@ func checkControlPlaneURL(base string) error {
 		if ip := net.ParseIP(host); ip != nil && ip.IsLoopback() {
 			return nil
 		}
+		if inClusterService(host) {
+			return nil
+		}
 	}
 	return errInsecureControlPlaneURL
 }
+
+// inClusterService reports whether host is a Kubernetes service's cluster
+// DNS name, <service>.<namespace>.svc or <service>.<namespace>.svc.cluster.local:
+// a name that resolves only inside the cluster, to a ClusterIP whose traffic
+// never leaves it. Hosted reliant reaches its control plane at
+// http://admin-server.<namespace>.svc.cluster.local:8090, so refusing it left
+// the analytics read unavailable in every hosted deployment.
+func inClusterService(host string) bool {
+	host = strings.ToLower(strings.TrimSuffix(host, "."))
+	rest, ok := strings.CutSuffix(host, ".svc.cluster.local")
+	if !ok {
+		if rest, ok = strings.CutSuffix(host, ".svc"); !ok {
+			return false
+		}
+	}
+	labels := strings.Split(rest, ".")
+	if len(labels) != 2 {
+		return false
+	}
+	for _, l := range labels {
+		if !dnsLabel.MatchString(l) {
+			return false
+		}
+	}
+	return true
+}
+
+// dnsLabel is one RFC 1123 label, as Kubernetes names services and
+// namespaces.
+var dnsLabel = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$`)
 
 // Query runs q over orgID's product events.
 func (c *client) Query(ctx context.Context, orgID string, q gtm.AnalyticsQuery) (gtm.AnalyticsResult, error) {
@@ -164,12 +200,37 @@ func (c *client) Query(ctx context.Context, orgID string, q gtm.AnalyticsQuery) 
 		}
 		envIDs = ids
 	}
+	var res gtm.AnalyticsResult
+	if q.Template.PeriodTemplate() {
+		r, err := c.queryPeriods(ctx, token, orgID, q, envIDs)
+		if err != nil {
+			return gtm.AnalyticsResult{}, err
+		}
+		res = r
+	} else {
+		resp, err := c.read(ctx, token, orgID, q, envIDs)
+		if err != nil {
+			return gtm.AnalyticsResult{}, err
+		}
+		if res, err = decode(q, resp); err != nil {
+			c.log.WarnContext(ctx, "gtm analytics: QueryPanel answer not understood",
+				"template", string(q.Template), "error", err)
+			return gtm.AnalyticsResult{}, errBadResponse
+		}
+	}
+	res.Environment, res.ProjectID, res.EnvironmentIDs = q.Environment, q.ProjectID, envIDs
+	return res, nil
+}
+
+// read is one QueryPanel call for q over envIDs, its failure mapped to a
+// fixed-message error.
+func (c *client) read(ctx context.Context, token, orgID string, q gtm.AnalyticsQuery, envIDs []string) (*obsv1.QueryPanelResponse, error) {
 	req := connect.NewRequest(buildRequest(orgID, q, envIDs))
 	req.Header().Set("Authorization", "Bearer "+token)
 	resp, err := c.cp.QueryPanel(ctx, req)
 	if err != nil {
 		if ctxErr := ctx.Err(); ctxErr != nil {
-			return gtm.AnalyticsResult{}, ctxErr
+			return nil, ctxErr
 		}
 		mapped := mapCPError(err)
 		c.log.WarnContext(ctx, "gtm analytics: QueryPanel failed",
@@ -184,18 +245,35 @@ func (c *client) Query(ctx context.Context, orgID string, q gtm.AnalyticsQuery) 
 				if inv, ok := c.envs.(EnvInvalidator); ok {
 					inv.Invalidate(orgID, q.Environment, q.ProjectID)
 				}
-				return gtm.AnalyticsResult{}, ErrEnvNotQueryable(q.Environment)
+				return nil, ErrEnvNotQueryable(q.Environment)
 			}
 		}
-		return gtm.AnalyticsResult{}, mapped
+		return nil, mapped
 	}
-	res, err := decode(q, resp.Msg)
-	if err != nil {
-		c.log.WarnContext(ctx, "gtm analytics: QueryPanel answer not understood",
-			"template", string(q.Template), "error", err)
-		return gtm.AnalyticsResult{}, errBadResponse
+	return resp.Msg, nil
+}
+
+// queryPeriods runs active_users or retention as reads of whole periods
+// (periodReads), one after another, and joins their rows oldest first. Any
+// read that fails fails the query: a partial series is never returned.
+func (c *client) queryPeriods(ctx context.Context, token, orgID string, q gtm.AnalyticsQuery, envIDs []string) (gtm.AnalyticsResult, error) {
+	res := gtm.AnalyticsResult{Template: q.Template, From: q.From, To: q.To}
+	for _, r := range periodReads(q) {
+		resp, err := c.read(ctx, token, orgID, r, envIDs)
+		if err != nil {
+			return gtm.AnalyticsResult{}, err
+		}
+		rows, hidden, err := decodePeriods(r, resp)
+		if err != nil {
+			c.log.WarnContext(ctx, "gtm analytics: QueryPanel answer not understood",
+				"template", string(q.Template), "error", err)
+			return gtm.AnalyticsResult{}, errBadResponse
+		}
+		res.Rows = append(res.Rows, rows...)
+		res.HiddenGroups += hidden
+		res.Truncated = res.Truncated || resp.GetTruncated()
 	}
-	res.Environment, res.ProjectID, res.EnvironmentIDs = q.Environment, q.ProjectID, envIDs
+	sortPeriods(res.Rows)
 	return res, nil
 }
 

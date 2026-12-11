@@ -20,7 +20,7 @@ import (
 )
 
 // forge:section MockService
-// forge:hash=6f59811005374a304a4193eeaa2691a02055273bd9cbae9eaab82586dee63d41
+// forge:hash=81f2dfdaa24807bcf46e915ec29a10fb29307b6c8f65a8569f7fcdd77327b5d1
 
 // MockService is a test mock for the Service interface.
 //
@@ -87,6 +87,7 @@ type MockService struct {
 	GetAssetDownloadFunc           func(context.Context, Actor, GetAssetDownloadInput) (AssetDownload, error)
 	DeleteAssetFunc                func(context.Context, Actor, DeleteAssetInput) error
 	AttachFromAttachmentFunc       func(context.Context, Actor, AttachFromAttachmentInput) (Asset, error)
+	AttachTextFunc                 func(context.Context, Actor, AttachTextInput) (Asset, error)
 	ListStrategyLibraryFunc        func(context.Context, Actor, ListStrategyLibraryInput) (ListStrategyLibraryResult, error)
 	GetStrategyLibraryEntryFunc    func(context.Context, Actor, GetStrategyLibraryEntryInput) (LibraryEntry, error)
 	UseLibraryStrategyFunc         func(context.Context, Actor, UseLibraryStrategyInput) (UseLibraryStrategyResult, error)
@@ -637,6 +638,15 @@ func (m *MockService) AttachFromAttachment(ctx context.Context, actor Actor, in 
 		return m.AttachFromAttachmentFunc(ctx, actor, in)
 	}
 	return Asset{}, contractkit.MockNotSet("MockService", "AttachFromAttachment")
+}
+
+// AttachText records the call and delegates to AttachTextFunc when set.
+func (m *MockService) AttachText(ctx context.Context, actor Actor, in AttachTextInput) (Asset, error) {
+	m.Recorder.Record("AttachText", ctx, actor, in)
+	if m.AttachTextFunc != nil {
+		return m.AttachTextFunc(ctx, actor, in)
+	}
+	return Asset{}, contractkit.MockNotSet("MockService", "AttachText")
 }
 
 // ListStrategyLibrary records the call and delegates to ListStrategyLibraryFunc when set.
@@ -2272,6 +2282,28 @@ func (m *MockService) AttachFromAttachmentCalls() []MockServiceAttachFromAttachm
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.Actor, _ = c.Args[1].(Actor)
 		r.In, _ = c.Args[2].(AttachFromAttachmentInput)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServiceAttachTextCall is one recorded call of MockService.AttachText, one
+// field per parameter.
+type MockServiceAttachTextCall struct {
+	Ctx   context.Context
+	Actor Actor
+	In    AttachTextInput
+}
+
+// AttachTextCalls returns every recorded AttachText call, oldest first, with
+// its arguments typed. It reads the same log as Calls("AttachText").
+func (m *MockService) AttachTextCalls() []MockServiceAttachTextCall {
+	var out []MockServiceAttachTextCall
+	for _, c := range m.Recorder.Calls("AttachText") {
+		var r MockServiceAttachTextCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Actor, _ = c.Args[1].(Actor)
+		r.In, _ = c.Args[2].(AttachTextInput)
 		out = append(out, r)
 	}
 	return out

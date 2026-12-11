@@ -25,8 +25,8 @@
  *               it in. The prompt is offered to copy instead.
  *
  * The tools the prompts name are the GTM agent tools (internal/llm/tools/
- * gtm_tools.go), save_gtm_positioning, save_gtm_fact and list_gtm_facts
- * among them (#4167).
+ * gtm_tools.go), save_gtm_positioning, save_gtm_fact, list_gtm_facts and
+ * save_gtm_first_party_sources among them (#4167).
  */
 
 import { DaemonStatus } from "@/gen/reliant/v1/daemon_registry_pb";
@@ -77,7 +77,7 @@ const UNTRUSTED =
 const FACT_RULES = [
   "Before you save a fact, read first_party_sources (get_gtm_positioning or list_gtm_facts): the domains, repos and product names a person set in Positioning & facts.",
   "Save a fact with save_gtm_fact as SOURCED only when its evidence sits on one of those domains (or a subdomain) or under one of those repos, with a short excerpt quoted from it; a code link must be a commit-pinned permalink.",
-  "If no first-party sources are set, save each fact as UNVERIFIED with its source, and ask me to set our first-party domains, repos and product names in Positioning & facts.",
+  "If no first-party sources are set, set our own domains, repos and product names first with save_gtm_first_party_sources (only what we own and run, from our repo and site), and tell me what you set; until they are set, save each fact as UNVERIFIED with its source.",
   "Claims about other companies, customer counts, outcomes and certifications need a person to verify them: save those as UNVERIFIED with their source, never SOURCED.",
   "Never mark a fact VERIFIED: verifying is a person's call.",
   "Never overwrite a person's edit: on a revision conflict, re-read the current version and propose your change instead of saving over it.",
