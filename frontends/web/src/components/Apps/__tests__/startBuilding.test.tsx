@@ -24,7 +24,7 @@ const state = vi.hoisted(() => ({
 
 vi.mock("@tanstack/react-router", () => ({ useNavigate: () => state.navigate }));
 vi.mock("../../OnboardingFlow/useChatSetup", () => ({ useChatSetup: () => state.setup }));
-vi.mock("../../OnboardingFlow/useOnboardingComplete", () => ({ ensureDefaultProject: state.ensureDefaultProject }));
+vi.mock("../../OnboardingFlow/defaultProject", () => ({ ensureDefaultProject: state.ensureDefaultProject }));
 vi.mock("@/hooks/useDaemonStatus", () => ({ useDaemonStatus: () => ({ activeDaemon: state.activeDaemon }) }));
 vi.mock("@/hooks/project-queries", () => ({ getCachedProjects: () => state.cached }));
 vi.mock("@/store/projectStore", () => ({ useProjectStore: { getState: () => ({ currentProject: state.currentProject }) } }));

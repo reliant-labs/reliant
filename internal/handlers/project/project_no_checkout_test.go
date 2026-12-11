@@ -76,6 +76,48 @@ func TestCreateProjectNoCheckoutRefusesAFolderOrAMachine(t *testing.T) {
 	}
 }
 
+// Checkout mutations must refuse before any machine or config-sync command.
+func TestNoCheckoutRefusesInstallation(t *testing.T) {
+	repo, cleanup := db.SetupTestDB(t)
+	defer cleanup()
+	userID := "user-install-nocheckout-" + uuid.NewString()
+	ctx := context.WithValue(context.Background(), auth.UserIDContextKey, userID)
+	router := &noCheckoutCommandRouter{t: t}
+	s := newProjectService(t, rowreads.WithRepo(repo), router)
+	created, err := s.CreateProject(ctx, connect.NewRequest(&reliantv1.CreateProjectRequest{Name: "GTM", NoCheckout: true}))
+	require.NoError(t, err)
+	id := created.Msg.Project.Id
+	for _, rpc := range []string{"attach", "installed"} {
+		t.Run(rpc, func(t *testing.T) {
+			var err error
+			if rpc == "attach" {
+				_, err = s.AttachProjectToDaemon(ctx, connect.NewRequest(&reliantv1.AttachProjectToDaemonRequest{ProjectId: id, DaemonId: "daemon-1", Path: "/tmp/project"}))
+			} else {
+				_, err = s.MarkProjectInstalled(ctx, connect.NewRequest(&reliantv1.MarkProjectInstalledRequest{ProjectId: id, DaemonId: "daemon-1", Path: "/tmp/project"}))
+			}
+			require.Equal(t, connect.CodeFailedPrecondition, connect.CodeOf(svcerr.ToConnect(err)))
+			checkouts, err := repo.ListProjectDaemonsForProject(ctx, id)
+			require.NoError(t, err)
+			assert.Empty(t, checkouts)
+		})
+	}
+}
+
+type noCheckoutCommandRouter struct {
+	mkdirRecordingRouter
+	t *testing.T
+}
+
+func (r *noCheckoutCommandRouter) SendDaemonCommandToDaemon(context.Context, string, string, string, []byte, int32) ([]byte, error) {
+	r.t.Error("no-checkout project sent a machine command")
+	return nil, nil
+}
+
+func (r *noCheckoutCommandRouter) SendDaemonCommand(context.Context, string, string, []byte, int32) ([]byte, error) {
+	r.t.Error("no-checkout project sent an unpinned machine command")
+	return nil, nil
+}
+
 // Connecting a machine never makes a folder for a project with no checkout.
 func TestProjectDirHeal_SkipsAProjectWithNoCheckout(t *testing.T) {
 	repo, cleanup := db.SetupTestDB(t)
