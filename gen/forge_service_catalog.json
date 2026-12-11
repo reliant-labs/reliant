@@ -616,6 +616,7 @@
         "RunLauncher",
         "RunLifecycle",
         "RunRetention",
+        "SecretExecResolver",
         "SecretLister",
         "StoredConfigProvider",
         "StreamingHub",
@@ -80470,6 +80471,18 @@
       ]
     },
     {
+      "id": "SecretExecResolver",
+      "name": "SecretExecResolver",
+      "kind": "provider",
+      "type": "github.com/reliant-labs/reliant/internal/secretexec.Resolver",
+      "source": {
+        "path": "internal/app/providers_secret_exec.go",
+        "symbol": "NewSecretExecResolver"
+      },
+      "methods": [],
+      "implementation_candidates": []
+    },
+    {
       "id": "SecretLister",
       "name": "SecretLister",
       "kind": "provider",
@@ -86194,6 +86207,19 @@
       ],
       "providers": [
         "MachineController"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "WorkerToolsFactory",
+      "field": "SecretExecResolver",
+      "interface": "github.com/reliant-labs/reliant/internal/secretexec.Resolver",
+      "methods": [],
+      "candidates": [
+        "SecretExecResolver"
+      ],
+      "providers": [
+        "SecretExecResolver"
       ],
       "resolution": "composition_expression"
     },
