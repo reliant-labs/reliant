@@ -24,6 +24,10 @@
  *               (AskAgentModeProvider mode="handoff"), or no project to start
  *               it in. The prompt is offered to copy instead.
  *
+ * A project with no checkout (Project.no_checkout, the GTM project GTM makes
+ * for someone with none: gtmProject.ts) is always no_machine: it is on no
+ * machine, and its chats run with none.
+ *
  * The tools the prompts name are the GTM agent tools (internal/llm/tools/
  * gtm_tools.go), save_gtm_positioning, save_gtm_fact, list_gtm_facts and
  * save_gtm_first_party_sources among them (#4167).
@@ -44,10 +48,13 @@ export interface GtmChatRouteInput {
   daemons: readonly { daemonId: string; status: DaemonStatus }[] | undefined;
   /** Which machine has which project (ListProjectDaemons); undefined when it could not be read. */
   installs: readonly { projectId: string; daemonId: string; installState: ProjectInstallState }[] | undefined;
+  /** The project has no checkout: on no machine, so its chats run with none. */
+  noCheckout?: boolean;
 }
 
-export function gtmChatRoute({ handoff, projectId, daemons, installs }: GtmChatRouteInput): GtmChatRoute {
+export function gtmChatRoute({ handoff, projectId, daemons, installs, noCheckout }: GtmChatRouteInput): GtmChatRoute {
   if (handoff || !projectId) return "copy";
+  if (noCheckout) return "no_machine";
   // An unread list is not "no machine": the new-chat view waits for the
   // answer before it picks, so it decides, not this.
   if (!daemons) return "new_chat";
