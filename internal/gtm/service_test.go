@@ -55,6 +55,9 @@ type fixture struct {
 	blobs     *fakeBlobs
 	files     *fakeAttachments
 	conns     *MockConnections
+	// evidence is the server's check of an agent's evidence: by default it
+	// finds nothing.
+	evidence *MockEvidenceChecker
 	// now is the service's clock; advance moves it.
 	now time.Time
 }
@@ -79,6 +82,9 @@ func newFixture(t *testing.T) *fixture {
 		conns: &MockConnections{StateFunc: func(context.Context, Actor, string, string) (ConnectionState, error) {
 			return ConnectionConnected, nil
 		}},
+		evidence: &MockEvidenceChecker{CheckQuoteFunc: func(context.Context, string, string) (VerificationMethod, error) {
+			return "", &EvidenceError{Reason: "the excerpt is not on that page"}
+		}},
 	}
 	f.blobs.now = func() time.Time { return f.now }
 	// orgA's own domains and repos, so its SOURCED facts can be.
@@ -95,6 +101,7 @@ func newFixture(t *testing.T) *fixture {
 		Connections: f.conns,
 		Assets:      f.blobs,
 		Attachments: f.files,
+		Evidence:    f.evidence,
 		// Aliases on: the alias tests configure them; the gate itself is
 		// TestSendAsAliasGate's.
 		Cfg: aliasesOn,
@@ -584,13 +591,13 @@ func TestAgentLimits(t *testing.T) {
 		require.NoError(t, err)
 		assert.Equal(t, ItemDraft, it.Status)
 	})
-	t.Run("only a person verifies a claim or changes a verified one's evidence", func(t *testing.T) {
+	t.Run("an agent verifies only on checked evidence, and never changes a person's verification", func(t *testing.T) {
 		f := newFixture(t)
 		_, err := f.svc.UpsertClaim(ctx(), agent, UpsertClaimInput{
 			Text: ptr("Hosting costs $5 a month."), Category: ptr(ClaimPricing), Status: ptr(ClaimVerified),
 			SourceURL: ptr("https://example.com/pricing"), SourceKind: ptr(ClaimSourcePricingCatalog),
 		})
-		require.ErrorIs(t, err, ErrPersonOnly)
+		require.ErrorIs(t, err, ErrInvalidArgument, "no excerpt: nothing for the server to check")
 
 		res, err := f.svc.UpsertClaim(ctx(), person, UpsertClaimInput{
 			Text: ptr("Hosting costs $5 a month."), Category: ptr(ClaimPricing), Status: ptr(ClaimVerified),

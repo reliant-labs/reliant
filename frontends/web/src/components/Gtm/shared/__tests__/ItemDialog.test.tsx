@@ -168,6 +168,7 @@ describe("ItemDialog", () => {
         { mention: "your own machine", blocking: false, claimText: "Runs on the user's machine" },
         { mention: "SOC 2", blocking: true, reason: "unverified" },
         { mention: "free", blocking: true, reason: "ambiguous negation" },
+        { mention: "$7", kind: 1, blocking: false, claimText: "Render's Starter plan costs $7 a month", claimVerifiedByKind: 2 },
       ],
       blocking: true,
     }));
@@ -176,6 +177,8 @@ describe("ItemDialog", () => {
     expect(screen.getByText("SOC 2")).toBeInTheDocument();
     // The reason shows as written, so it is plain words.
     expect(screen.getByText(": ambiguous negation")).toBeInTheDocument();
+    // A fact an agent verified says so: the server found its quote at the source.
+    expect(screen.getByText(": supported by “Render's Starter plan costs $7 a month”, verified by an agent on a quote the server found at its source")).toBeInTheDocument();
     expect(check).toHaveBeenCalledWith(expect.objectContaining({ orgId: TEST_ORG, text: post.bodyMd }));
   });
 

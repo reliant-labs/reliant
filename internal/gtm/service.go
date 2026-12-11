@@ -49,6 +49,9 @@ type service struct {
 	// creator it was first opened (nil: recorded only).
 	shareOrigin  string
 	shareNotices ShareNotices
+	// evidence checks an agent's evidence for a fact (nil: an agent cannot
+	// verify one).
+	evidence EvidenceChecker
 	// log is where causes withheld from the caller go.
 	log *slog.Logger
 	// sendTimeout bounds one Email.Send (EmailSendTimeout; tests shorten it).
@@ -88,6 +91,7 @@ func New(deps Deps) Service {
 		triggers:     deps.Triggers,
 		pools:        deps.Pools,
 		tools:        deps.Tools,
+		evidence:     deps.Evidence,
 		log:          slog.Default(),
 		sendTimeout:  EmailSendTimeout,
 	}

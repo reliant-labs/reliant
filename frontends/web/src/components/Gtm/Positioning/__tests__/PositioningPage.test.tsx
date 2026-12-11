@@ -22,6 +22,7 @@ import {
   GtmFirstPartySourcesSchema,
   GtmPositioningRevisionSchema,
   GtmPositioningSchema,
+  GtmVerificationMethod,
   type UpdateFirstPartySourcesRequest,
   type UpdatePositioningRequest,
 } from "@/gen/reliant/v1/gtm_pb";
@@ -147,6 +148,24 @@ describe("PositioningView", () => {
     fireEvent.change(await screen.findByLabelText("Source you checked it against"), { target: { value: "https://them.example/benchmarks" } });
     fireEvent.click(screen.getByRole("button", { name: "Mark verified" }));
     await waitFor(() => expect(upsert).toHaveBeenCalledWith(expect.objectContaining({ sourceKind: GtmClaimSourceKind.PRIMARY_THIRD_PARTY })));
+  });
+
+  it("badges a fact an agent verified, says how the server checked it, and lets a person verify it or mark it unverified", async () => {
+    const byAgent = create(GtmClaimSchema, {
+      id: "c-5", orgId: TEST_ORG, text: "Render's Starter plan costs $7 a month", category: GtmClaimCategory.COMPARISON, status: GtmClaimStatus.VERIFIED, revision: 2,
+      sourceUrl: "https://render.example/pricing", sourceKind: GtmClaimSourceKind.PRIMARY_THIRD_PARTY, excerpt: "The Starter plan costs $7 per month",
+      createdByKind: GtmActorKind.AGENT, verifiedBy: "Ada", verifiedByKind: GtmActorKind.AGENT, verificationMethod: GtmVerificationMethod.QUOTE_FOUND,
+    });
+    const upsert = vi.fn((_input: unknown) => ({ claim: create(GtmClaimSchema, { ...byAgent, status: GtmClaimStatus.UNVERIFIED, revision: 3 }) }));
+    renderGtm(<PositioningView />, { ...reads, "GtmService.ListClaims": { response: { claims: [verified, byAgent] } }, "GtmService.UpsertClaim": upsert }, { path: "/gtm/positioning" });
+    const badge = await screen.findByTestId("gtm-fact-agent-verified");
+    expect(within(badge).getByText("Verified by agent")).toBeInTheDocument();
+    expect(badge).toHaveTextContent("Quote found on render.example");
+    expect(screen.getByText(/2 of 2 verified \(1 by an agent/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Verify: Render's Starter plan costs $7 a month" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Mark unverified: Deploys finish in a minute" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Mark unverified: Render's Starter plan costs $7 a month" }));
+    await waitFor(() => expect(upsert).toHaveBeenCalledWith(expect.objectContaining({ orgId: TEST_ORG, id: "c-5", expectedRevision: 2, status: GtmClaimStatus.UNVERIFIED })));
   });
 
   it("shows a sourced fact's evidence and excerpt, badges the agent's fact, and lets a person verify it", async () => {
