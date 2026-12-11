@@ -226,7 +226,7 @@ func HasLiveWorkflowGrantFrom(ctx context.Context, db orm.Context, connectionID 
 		Where("coalesce(?TableAlias.workflow_id, '') = ?", p.WorkflowID).
 		Where("coalesce(?TableAlias.project_id, '') = ?", p.ProjectID).
 		Where("coalesce(?TableAlias.path, '') = ?", p.Path).
-		Where("r.requested_by = ?", requestedBy).
+		Where("(r.requested_by = ? OR r.owner_consent_by = ?)", requestedBy, requestedBy).
 		Exists(ctx)
 }
 

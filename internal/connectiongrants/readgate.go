@@ -201,6 +201,15 @@ func (s *Service) consented(ctx context.Context, conn *core.Connection, cl *Clos
 	return s.rootOpenedBy(ctx, conn.ID, cl, ownerID)
 }
 
+// requestConsentBy preserves the original requester's implicit consent for
+// older requests, but prefers an owner's later explicit ask.
+func requestConsentBy(req *core.ConnectionGrantRequest) string {
+	if req.OwnerConsentBy != "" {
+		return req.OwnerConsentBy
+	}
+	return req.RequestedBy
+}
+
 // errChildNotShared is the refusal of a private workflow that a shared one runs.
 func errChildNotShared() error {
 	return svcerr.WithReason(svcerr.FailedPrecondition(
