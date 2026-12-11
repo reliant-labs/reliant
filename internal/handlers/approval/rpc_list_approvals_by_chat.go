@@ -57,6 +57,7 @@ func approvalToProto(a *db.Approval) *reliantv1.Approval {
 		proto.SecretUse = secretUseToProto(u)
 	}
 	fillCard(proto, a)
+	proto.ConnectionGrant = db.ConnectionGrantCardProto(a)
 
 	return proto
 }

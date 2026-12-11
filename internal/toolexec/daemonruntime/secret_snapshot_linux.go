@@ -9,7 +9,6 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"strconv"
 
 	"golang.org/x/sys/unix"
 
@@ -29,6 +28,9 @@ func snapshotSecretExec(req daemon.RunCommandRequest) (argv []string, handles []
 	}()
 	var files []secretexec.PreparedFile
 	for i, arg := range req.Argv {
+		if !secretExecInput(req.Argv, i, req.WorkingDir) {
+			continue
+		}
 		path := resolveArgv(i, arg, req.WorkingDir)
 		if path == "" {
 			continue
@@ -64,9 +66,7 @@ func snapshotSecretExec(req daemon.RunCommandRequest) (argv []string, handles []
 			return
 		}
 		files = append(files, secretexec.PreparedFile{ArgvIndex: i, Path: path, SHA256: hex.EncodeToString(h.Sum(nil))})
-		target := "/tmp/reliant-secret-approved/" + strconv.Itoa(len(snapshots))
-		snapshots = append(snapshots, credsandbox.Snapshot{FD: 3 + len(snapshots), Path: target})
-		argv[i] = target
+		snapshots = append(snapshots, credsandbox.Snapshot{FD: 3 + len(snapshots), Path: path})
 	}
 	if len(files) == 0 || files[0].ArgvIndex != 0 || secretexec.FilesDigest(files) != req.SecretEnv.ScriptSHA256 {
 		err = fmt.Errorf("a file the command runs changed after approval: approve again")

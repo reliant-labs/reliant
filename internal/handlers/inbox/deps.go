@@ -154,3 +154,15 @@ type Sweeper interface {
 	// GraceFor is when a marked worktree will be reclaimed.
 	GraceFor(wt *core.Worktree) time.Time
 }
+
+// GrantRequests lists the pending access requests of the grants-mode
+// connections userID owns personally and of those the organizations orgIDs
+// own (the orgs the caller has been shown to administer), newest first.
+// store.ConnectionGrantRequestExtStore satisfies it.
+type GrantRequests interface {
+	ListPendingGrantRequestsFor(ctx context.Context, userID string, orgIDs []string, limit int) ([]core.PendingGrantRequest, error)
+	// PendingGrantRequestOrgIDs names, in id order, the orgs after the id
+	// after that have a pending request: the candidates to check one by one
+	// when no control plane lists the caller's, paged until fewer than limit.
+	PendingGrantRequestOrgIDs(ctx context.Context, after string, limit int) ([]string, error)
+}

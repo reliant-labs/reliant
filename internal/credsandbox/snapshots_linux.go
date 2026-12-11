@@ -27,16 +27,21 @@ func installSnapshots(files []Snapshot) error {
 		return err
 	}
 	for i, s := range files {
-		if s.Path != filepath.Join(dir, strconv.Itoa(i)) || s.FD < 3 {
+		if !filepath.IsAbs(s.Path) || filepath.Clean(s.Path) != s.Path || s.FD < 3 {
 			return fmt.Errorf("invalid approved file")
 		}
+		target, err := filepath.EvalSymlinks(s.Path)
+		if err != nil {
+			return err
+		}
+		staged := filepath.Join(dir, strconv.Itoa(i))
 		seals, err := unix.FcntlInt(uintptr(s.FD), unix.F_GET_SEALS, 0)
 		required := unix.F_SEAL_WRITE | unix.F_SEAL_GROW | unix.F_SEAL_SHRINK | unix.F_SEAL_SEAL
 		if err != nil || seals&required != required {
 			return fmt.Errorf("approved file is not sealed")
 		}
 		src := os.NewFile(uintptr(s.FD), "approved")
-		dst, err := os.OpenFile(s.Path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o500)
+		dst, err := os.OpenFile(staged, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o500)
 		if err != nil {
 			_ = src.Close()
 			return err
@@ -49,6 +54,14 @@ func installSnapshots(files []Snapshot) error {
 		}
 		if closeErr != nil {
 			return closeErr
+		}
+		// Overlay only this input, at its original path. argv, $0, adjacent
+		// imports and the program's writable operands retain their meaning.
+		if err := unix.Mount(staged, target, "", unix.MS_BIND, ""); err != nil {
+			return err
+		}
+		if err := unix.Mount("", target, "", unix.MS_BIND|unix.MS_REMOUNT|unix.MS_RDONLY|unix.MS_NOSUID|unix.MS_NODEV, ""); err != nil {
+			return err
 		}
 	}
 	return unix.Mount("", dir, "", unix.MS_REMOUNT|unix.MS_RDONLY|unix.MS_NOSUID|unix.MS_NODEV, "")

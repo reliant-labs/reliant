@@ -182,6 +182,41 @@ run || fail "plan with a rule after these: $(cat "$fx/out")"
 grep -qF 'dash_downloads "old dashboard rule"' "$fx/out" && grep -qF 'it runs AFTER these rules and overrides them' "$fx/out" ||
   fail "a rule that overrides these is not called out: $(cat "$fx/out")"
 echo "ok: another rule on the host that runs after these is called out as overriding them"
+rc=0; run --strict || rc=$?
+[ "$rc" = 4 ] || fail "--strict with an overriding rule exited $rc, want 4: $(cat "$fx/out")"
+grep -q '^CONFLICT: 1 enabled rule(s) run after downloads_all_cacheable' "$fx/out" && grep -q '^  CONFLICT dash_downloads ' "$fx/out" ||
+  fail "--strict does not name the conflict: $(cat "$fx/out")"
+[ -z "$(writes)" ] || fail "a --strict plan wrote: $(writes)"
+put GET "$RS" "$(jq -c '(.result.rules[] | select(.ref == "dash_downloads") | .enabled) = false' "$fx/api/$(printf 'GET %s' "$RS" | tr '/' '_').json")"
+run --strict || fail "--strict with only a disabled overriding rule: $(cat "$fx/out")"
+synced "$w"
+put GET "$RS" "$(jq -c --argjson f "$FOREIGN" '.result.rules |= [$f] + .' "$fx/api/$(printf 'GET %s' "$RS" | tr '/' '_').json")"
+run --strict || fail "--strict with a rule BEFORE these (which they override): $(cat "$fx/out")"
+# A zone-wide rule after both, and a feed override BETWEEN the two, name no host.
+strict_with() { # strict_with <want exit> <jq placing $x in .result.rules> <rule json>
+  local rc=0
+  synced "$w"
+  put GET "$RS" "$(jq -c --argjson x "$3" "$2" "$fx/api/$(printf 'GET %s' "$RS" | tr '/' '_').json")"
+  run --strict || rc=$?
+  [ "$rc" = "$1" ] || fail "--strict with $3 placed by '$2': exit $rc, want $1: $(cat "$fx/out")"
+}
+ZONEWIDE='{"id":"r-zw","ref":"zone_wide","enabled":true,"action":"set_cache_settings","expression":"true","action_parameters":{"cache":true,"edge_ttl":{"mode":"override_origin","default":86400}}}'
+FEEDS='{"id":"r-feeds","ref":"feeds_day","enabled":true,"action":"set_cache_settings","expression":"(http.request.uri.path.extension eq \"yml\")","action_parameters":{"cache":true,"edge_ttl":{"mode":"override_origin","default":86400}}}'
+strict_with 4 '.result.rules += [$x]' "$ZONEWIDE"
+grep -q '^  CONFLICT zone_wide .*: true$' "$fx/out" || fail "the zone-wide rule is not named: $(cat "$fx/out")"
+strict_with 4 '.result.rules |= (map(select(.ref == "downloads_versioned_immutable" | not)) + [$x] + map(select(.ref == "downloads_versioned_immutable")))' "$FEEDS"
+grep -q '^  CONFLICT feeds_day ' "$fx/out" || fail "the rule between the two is not named: $(cat "$fx/out")"
+strict_with 0 '.result.rules += [$x]' '{"id":"r-app","ref":"app","enabled":true,"action":"set_cache_settings","expression":"(http.host eq \"app.reliantlabs.io\" and http.request.uri.path.extension eq \"js\")","action_parameters":{"cache":true}}'
+strict_with 4 '.result.rules += [$x]' '{"id":"r-or","ref":"app_or","enabled":true,"action":"set_cache_settings","expression":"(http.host eq \"app.reliantlabs.io\") or (http.request.uri.path.extension eq \"dmg\")","action_parameters":{"cache":true}}'
+# XOR can match downloads even though the expression starts with another host.
+for op in xor '^^'; do
+  XOR="$(jq -nc --arg op "$op" '{id:"r-xor",ref:"app_xor",enabled:true,action:"set_cache_settings",expression:("(http.host eq \"app.reliantlabs.io\" and true " + $op + " http.host eq \"downloads.reliantlabs.io\")"),action_parameters:{cache:true,edge_ttl:{mode:"override_origin",default:86400}}}')"
+  strict_with 4 '.result.rules += [$x]' "$XOR"
+  grep -q '^  CONFLICT app_xor ' "$fx/out" || fail "the XOR rule is not named: $(cat "$fx/out")"
+  [ -z "$(writes)" ] || fail "a --strict XOR plan wrote: $(writes)"
+done
+strict_with 0 '.result.rules += [($x | .enabled = false)]' "$ZONEWIDE"
+echo "ok: --strict fails (4) on any enabled rule after the catch-all not provably for another host, named or zone-wide, between or after"
 
 # 8. --cache-reserve: the zone setting, and the versioned rule's eligibility.
 synced "$w"

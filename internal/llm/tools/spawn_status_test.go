@@ -312,20 +312,36 @@ func TestSpawnStatus_Wait_TimeoutIsNotAnError(t *testing.T) {
 // is not an error, says it stopped early, and leaves the agent alone.
 func TestSpawnStatus_Wait_CutShortSaysItStoppedEarly(t *testing.T) {
 	t.Parallel()
-	repo, cleanup := setupTestDB(t)
-	defer cleanup()
 	ctx := context.Background()
-	chatID := uuid.New().String()
-	createTestChat(t, repo, chatID)
-
-	callerID, childID, _ := seedSpawnRelationship(t, repo, ctx, chatID, db.ThreadStatusRunning)
-
 	callCtx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	time.AfterFunc(200*time.Millisecond, cancel)
-	rc := rctx.NewToolContext(callCtx, chatID, callerID, nil, nil)
+	childID := "child"
+	thread := &db.Thread{ID: childID, Status: db.ThreadStatusRunning}
+	reads := 0
+	repo := &MockspawnStatusStore{
+		GetThreadFunc: func(ctx context.Context, id string) (*db.Thread, error) {
+			require.Equal(t, childID, id)
+			reads++
+			if reads == 1 {
+				// Cancel only after ownership verification, at the initial
+				// status read. A timer could instead cancel the ownership query.
+				cancel()
+				return thread, nil
+			}
+			require.NoError(t, ctx.Err(), "the final status check needs a live context")
+			return thread, nil
+		},
+	}
+	tree := &MockSpawnTree{
+		ListSpawnChildrenFunc: func(ctx context.Context, parentID string) ([]*core.SpawnChild, error) {
+			require.NoError(t, ctx.Err())
+			require.Equal(t, "parent", parentID)
+			return []*core.SpawnChild{{ChildThreadID: &childID}}, nil
+		},
+	}
+	rc := rctx.NewToolContext(callCtx, "chat", "parent", nil, nil)
 
-	resp, meta := runSpawnStatus(t, NewSpawnStatusTool(SpawnStatusDeps{Store: WithChats(repo), Backoff: providerbackofftest.New(t, repo), Questions: &MockSpawnQuestions{PendingQuestionsByThreadFunc: func(context.Context, string) (map[string]*db.Question, error) { return nil, nil }}, Tree: store.NewToolCallExtStore(repo.ORM())}), rc, SpawnStatusParams{AgentID: childID, Wait: true, TimeoutSeconds: 60})
+	resp, meta := runSpawnStatus(t, NewSpawnStatusTool(SpawnStatusDeps{Store: repo, Questions: &MockSpawnQuestions{PendingQuestionsByThreadFunc: func(context.Context, string) (map[string]*db.Question, error) { return nil, nil }}, Tree: tree}), rc, SpawnStatusParams{AgentID: childID, Wait: true, TimeoutSeconds: 60})
 
 	require.False(t, resp.IsError, "response: %+v", resp)
 	require.True(t, meta.StoppedEarly, "metadata: %+v", meta)
@@ -334,8 +350,7 @@ func TestSpawnStatus_Wait_CutShortSaysItStoppedEarly(t *testing.T) {
 	require.Contains(t, resp.Content, "Stopped waiting")
 	require.Contains(t, resp.Content, "has not been stopped")
 
-	thread, err := store.GetThread(ctx, repo.ORM(), childID)
-	require.NoError(t, err)
+	require.GreaterOrEqual(t, reads, 2, "must recheck the agent after cancellation")
 	require.Equal(t, db.ThreadStatusRunning, thread.Status, "cutting the wait short must not touch the agent")
 }
 

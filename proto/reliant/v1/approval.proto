@@ -156,12 +156,74 @@ message Approval {
   // in its environment. Approving it allows that one run (Run once), never
   // with others in a batch. body_markdown carries every field too, for a
   // client that does not know this one.
-  optional SecretUse secret_use = 27;
+  optional SecretUse secret_use = 28;
+
+  // Set when a run was refused a grants-mode connection and filed an access
+  // request: the card is informational for the run's chat and is decided by
+  // an owner or admin of the connection's organization (the connection's
+  // owner, for a personal one), never by the chat's owner as such. It is
+  // decided on its own: never by BatchApprove or BatchDeny.
+  optional ConnectionGrantCard connection_grant = 27;
 
   // Tool approvals (the removed APPROVAL_TYPE_TOOL) asked about one call to an
   // integration action, and described it with these.
   reserved 13, 14, 20, 21, 22;
   reserved "tool_name", "tool_call_id", "tool_input", "integration_name", "integration_icon";
+}
+
+// ConnectionGrantCard is an access request for a grants-mode connection, as
+// the chat that raised it shows it. It carries no credential and no
+// definition: the administrator reviews the workflow with
+// ConnectionService.PreviewWorkflowDigest.
+message ConnectionGrantCard {
+  // RequestId is the access request (ConnectionGrantRequest.id) this card
+  // stands for; decide it with ConnectionService.DecideConnectionGrantRequest
+  // or Approve / Deny on this approval.
+  string request_id = 1;
+  string connection_id = 2;
+  string connection_name = 3;
+  // OrgId is the connection's organization; empty for a personal connection.
+  string org_id = 4;
+  // OwnerUserId is the owner of a personal connection; empty for an org's.
+  string owner_user_id = 5;
+  // Workflow is the workflow version the request is for.
+  ConnectionGrantWorkflow workflow = 6;
+  // RequestedBy is the user id of the person whose run asked.
+  string requested_by = 7;
+  string run_id = 8;
+  // RequestedAt is RFC 3339.
+  string requested_at = 9;
+  // Status is the request's state now.
+  ConnectionGrantCardStatus status = 10;
+}
+
+// ConnectionGrantCardStatus is the state of the access request a card stands
+// for: ConnectionService's ConnectionGrantRequestStatus.
+enum ConnectionGrantCardStatus {
+  CONNECTION_GRANT_CARD_STATUS_UNSPECIFIED = 0;
+  CONNECTION_GRANT_CARD_STATUS_PENDING = 1;
+  CONNECTION_GRANT_CARD_STATUS_APPROVED = 2;
+  CONNECTION_GRANT_CARD_STATUS_DENIED = 3;
+  // The workflow changed after the request was made.
+  CONNECTION_GRANT_CARD_STATUS_STALE = 4;
+}
+
+// ConnectionGrantWorkflow is one workflow version an access request names:
+// the same identity as ConnectionService's WorkflowPrincipal, spelled with
+// plain fields so this file stands alone.
+message ConnectionGrantWorkflow {
+  // Source is "account" (a saved workflow, workflow_id) or "project" (a
+  // project's workflow file, project_id and path).
+  string source = 1;
+  string workflow_id = 2;
+  string project_id = 3;
+  // Path is the file, relative to the project root.
+  string path = 4;
+  // DefinitionDigest is the digest of the workflow and the workflows it runs
+  // ("wfc1:" and hex).
+  string definition_digest = 5;
+  // DisplayName is the workflow's name when the request was made.
+  string display_name = 6;
 }
 
 // ApprovalOption is one choice an approval card offers in place of plain

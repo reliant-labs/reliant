@@ -121,7 +121,7 @@ func (s *Service) decideAsEndUser(ctx context.Context, approvalID string, approv
 	if approval.Status != int32(reliantv1.ApprovalStatus_APPROVAL_STATUS_PENDING) {
 		return replayDecision(approval, want)
 	}
-	if approval.ConnectionProposal() != nil || approval.CapabilityGrantRequest() != nil || approval.SecretUse() != nil {
+	if approval.ConnectionProposal() != nil || approval.CapabilityGrantRequest() != nil || approval.SecretUse() != nil || approval.ConnectionGrantCard() != nil {
 		return EngineDecision{}, false, svcerr.WithReason(svcerr.FailedPrecondition(
 			"This approval is completed by a person in the Reliant app, not through Reliant Engine."), ReasonDecidedInApp)
 	}

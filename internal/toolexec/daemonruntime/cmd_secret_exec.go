@@ -158,12 +158,42 @@ func resolveArgv(i int, arg, dir string) string {
 	return p
 }
 
-// preparedFiles are the argv elements that resolve to regular files, each
-// hashed, in argv order: the program and any script or file it is handed, so
-// `bash scripts/x.sh` binds the script and not only the interpreter.
+// secretExecInput identifies the executable and an interpreter's script operand.
+// Other operands belong to the program (and may be writable outputs), not to
+// the execution machinery. Do not turn arbitrary existing operands read-only.
+func secretExecInput(argv []string, i int, dir string) bool {
+	if i == 0 {
+		return true
+	}
+	switch filepath.Base(argv[0]) {
+	case "sh", "bash", "dash", "zsh", "ksh", "python", "python3", "python2", "node", "ruby", "perl":
+		options := true
+		for j := 1; j <= i; j++ {
+			if options && argv[j] == "--" {
+				options = false
+				continue
+			}
+			if options && strings.HasPrefix(argv[j], "-") {
+				// Inline code and module invocation have no script pathname.
+				if argv[j] == "-c" || argv[j] == "-m" || argv[j] == "-e" && (filepath.Base(argv[0]) == "node" || filepath.Base(argv[0]) == "ruby" || filepath.Base(argv[0]) == "perl") {
+					return false
+				}
+				continue
+			}
+			// The first operand is the script, never one of its arguments.
+			return j == i
+		}
+	}
+	return false
+}
+
+// preparedFiles hashes the executable and any interpreter script in argv order.
 func preparedFiles(argv []string, dir string) ([]secretexec.PreparedFile, error) {
 	var files []secretexec.PreparedFile
 	for i, arg := range argv {
+		if !secretExecInput(argv, i, dir) {
+			continue
+		}
 		path := resolveArgv(i, arg, dir)
 		if path == "" {
 			continue

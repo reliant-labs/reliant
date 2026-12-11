@@ -15,6 +15,8 @@ import (
 
 	"golang.org/x/sys/unix"
 
+	"github.com/reliant-labs/forge/pkg/testkit"
+
 	"github.com/reliant-labs/reliant/internal/credsandbox"
 	"github.com/reliant-labs/reliant/internal/daemon"
 	"github.com/reliant-labs/reliant/internal/heavyjob"
@@ -35,13 +37,54 @@ func requireSecretContainment(t *testing.T) {
 	}
 }
 
+func TestSecretSnapshotPreservesOperands(t *testing.T) {
+	dir := t.TempDir()
+	script := writeScript(t, dir, "script.sh", "true")
+	output := filepath.Join(dir, "output")
+	if err := os.WriteFile(output, []byte("old"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, argv := range [][]string{{script, output}, {"/bin/sh", script, output}, {"/bin/sh", "-e", script, output}} {
+		prep := prepareExec(t, secretexec.PrepareRequest{Argv: argv, WorkingDir: dir, Keygen: true})
+		req := daemon.RunCommandRequest{Argv: argv, WorkingDir: dir, SecretEnv: sealedEnv(t, prep, "TOKEN", testSecretRef, testSecretValue)}
+		bound, files, snapshots, err := snapshotSecretExec(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		closeSecretSnapshots(files)
+		for i := range argv {
+			if bound[i] != argv[i] {
+				t.Fatalf("operand rewritten: %q != %q", bound, argv)
+			}
+		}
+		for _, snapshot := range snapshots {
+			if snapshot.Path == output {
+				t.Fatal("writable output snapshotted")
+			}
+		}
+		if snapshots[len(snapshots)-1].Path != script {
+			t.Fatal("script not snapshotted at original path")
+		}
+	}
+}
+
 func TestSecretSnapshotReplacementAfterVerification(t *testing.T) {
+	testkit.Slow(t, "starts namespace and heavy-slot subprocess wrappers")
 	requireSecretContainment(t)
 	for _, heavy := range []bool{false, true} {
 		t.Run(map[bool]string{false: "direct", true: "heavy"}[heavy], func(t *testing.T) {
 			dir := t.TempDir()
-			script := writeScript(t, dir, "approved.sh", `printf 'approved:%s' "$TOKEN"`)
-			argv := []string{"/bin/sh", script}
+			if err := os.WriteFile(filepath.Join(dir, "resource"), []byte("adjacent"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			output := filepath.Join(dir, "output")
+			if err := os.WriteFile(output, []byte("old"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			script := writeScript(t, dir, "approved.sh", `printf 'approved:%s:' "$TOKEN"
+cat "$(dirname "$0")/resource"
+printf updated > "$1"`)
+			argv := []string{"/bin/sh", script, output}
 			prep := prepareExec(t, secretexec.PrepareRequest{Argv: argv, WorkingDir: dir, Keygen: true})
 			req := daemon.RunCommandRequest{Argv: argv, WorkingDir: dir, SecretEnv: sealedEnv(t, prep, "TOKEN", testSecretRef, testSecretValue)}
 			if err := checkSecretExec(context.Background(), req); err != nil {
@@ -81,8 +124,11 @@ func TestSecretSnapshotReplacementAfterVerification(t *testing.T) {
 			if err != nil {
 				t.Fatalf("%v: %s", err, out)
 			}
-			if !strings.Contains(string(out), "approved:"+testSecretValue) || strings.Contains(string(out), "replacement:") {
-				t.Fatalf("unapproved bytes ran: %s", out)
+			if !strings.Contains(string(out), "approved:"+testSecretValue+":adjacent") || strings.Contains(string(out), "replacement:") {
+				t.Fatalf("unapproved bytes ran or adjacent resource lost: %s", out)
+			}
+			if got, err := os.ReadFile(output); err != nil || string(got) != "updated" {
+				t.Fatalf("original output not updated: %q, %v", got, err)
 			}
 		})
 	}
