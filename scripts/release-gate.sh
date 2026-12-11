@@ -818,8 +818,11 @@ lane_packages() {
     jq -rR "fromjson? | select(type == \"object\") | $filter | .Package // empty" "$d/results.json" 2>/dev/null
   done | sort -u
 }
-# A package whose test binary hit -timeout (Go prints this, then the goroutines).
-timed_out_packages() { lane_packages 'select(.Action == "output" and ((.Output // "") | startswith("panic: test timed out after")))' "$@"; }
+# A package whose test binary hit -timeout (Go prints this, then the goroutines),
+# or that go test killed itself a minute past -timeout because the binary was
+# too starved to reach its own panic (main at 5c63cf9db: internal/db,
+# handlers/chat and runtime/activities/handlers, read as test failures).
+timed_out_packages() { lane_packages 'select(.Action == "output" and ((.Output // "") | startswith("panic: test timed out after") or startswith("*** Test killed with quit: ran too long")))' "$@"; }
 # A package that failed (a test, its binary, its build).
 failed_packages() { lane_packages 'select(.Action == "fail" and (.Test // "") == "")' "$@"; }
 
