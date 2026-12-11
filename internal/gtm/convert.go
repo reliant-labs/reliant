@@ -357,5 +357,6 @@ func publicationFromRow(r *store.GtmPublication) Publication {
 		HeldAt:               r.HeldAt,
 		PublishedAt:          r.PublishedAt,
 		CreatedAt:            r.CreatedAt,
+		PublishAt:            r.PublishAt,
 	}
 }

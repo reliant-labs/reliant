@@ -120,6 +120,25 @@ type Service interface {
 	// posted from here.
 	RecordItemPublication(ctx context.Context, actor Actor, in RecordItemPublicationInput) (Item, Publication, error)
 
+	// GetBlog returns the org's hosted blog (Blog nil when none is set up)
+	// and whether this deployment can host one, recording the blog's
+	// address once the platform has minted it (blog.go).
+	GetBlog(ctx context.Context, actor Actor) (BlogStatus, error)
+	// SaveBlog sets the org's hosted blog up (ExpectedRevision 0) or edits
+	// it, makes its channel INTEGRATED with kind hosted_blog, and publishes
+	// the site again. A person's act; ErrBlogUnavailable without a
+	// BlogHost.
+	SaveBlog(ctx context.Context, actor Actor, in SaveBlogInput) (Blog, error)
+	// PublishItemToBlog is a person's press publishing an approved long
+	// post to the blog (held until its scheduled_at when that is later).
+	PublishItemToBlog(ctx context.Context, actor Actor, in PublishItemToBlogInput) (Item, Publication, Blog, error)
+	// UnpublishItemFromBlog takes a post off the blog: a person's act.
+	UnpublishItemFromBlog(ctx context.Context, actor Actor, itemID string) (Item, Publication, Blog, error)
+	// RunBlogPublisher is the blog publisher workflow's step: held posts
+	// whose time came go live, a stale blog is republished, and the
+	// approved posts waiting for a press are listed.
+	RunBlogPublisher(ctx context.Context, actor Actor) (BlogPublisherRun, error)
+
 	// EvaluateAutoSend reports the auto-send rule that covers sending the
 	// item at the revision named from the account named, and records what it
 	// bound (the rule and its revision, the item revision and the card hash)
@@ -881,6 +900,43 @@ type Store interface {
 	// for limit 0).
 	ListPublications(ctx context.Context, orgID, itemID string, limit int) ([]*store.GtmPublication, error)
 
+	// GetBlog returns orgID's hosted blog; ErrNotFound when none.
+	GetBlog(ctx context.Context, orgID string) (*store.GtmBlog, error)
+	// CreateBlog inserts orgID's blog; one that exists is
+	// ErrRevisionConflict, a channel the org does not have a *LinkError.
+	CreateBlog(ctx context.Context, row *store.GtmBlog) error
+	// UpdateBlog writes the blog's settings at expected (its revision moves
+	// on); ErrRevisionConflict when it is not at expected.
+	UpdateBlog(ctx context.Context, row *store.GtmBlog, expected int32) error
+	// BumpBlogContent moves orgID's blog's content_version on and answers
+	// it.
+	BumpBlogContent(ctx context.Context, orgID string, at time.Time) (int64, error)
+	// RecordBlogPublish records a publish of the content at version: where
+	// the site lives, published_version raised to version (never lowered,
+	// never past content_version), and no publish error.
+	RecordBlogPublish(ctx context.Context, orgID string, version int64, site BlogSite, at time.Time) error
+	// RecordBlogPublishError records why the last publish did not go live.
+	RecordBlogPublishError(ctx context.Context, orgID, code string, at time.Time) error
+	// SetBlogAddress records site's hostname and custom domain, moving the
+	// content on when either changed; changed reports a change.
+	SetBlogAddress(ctx context.Context, orgID string, site BlogSite, at time.Time) (changed bool, err error)
+	// ListBlogPosts returns orgID's PUBLISHED hosted blog posts and the held
+	// ones named in also, with their items' text, newest first.
+	ListBlogPosts(ctx context.Context, orgID string, also []string) ([]BlogPost, error)
+	// BlogSlugTaken reports whether a live (HELD or PUBLISHED) post of
+	// orgID's blog holds slug.
+	BlogSlugTaken(ctx context.Context, orgID, slug string) (bool, error)
+	// ListDueBlogHolds returns orgID's held blog posts whose publish_at is
+	// at or before now.
+	ListDueBlogHolds(ctx context.Context, orgID string, now time.Time) ([]*store.GtmPublication, error)
+	// WithdrawPublication moves orgID's HELD or PUBLISHED publication id to
+	// WITHDRAWN; ErrRevisionConflict when it is neither.
+	WithdrawPublication(ctx context.Context, orgID, id string, at time.Time) error
+	// ListBlogReady returns the APPROVED and SCHEDULED long posts on
+	// channelID with no live publication there, soonest scheduled first, at
+	// most limit.
+	ListBlogReady(ctx context.Context, orgID, channelID string, limit int) ([]BlogReadyPost, error)
+
 	// GetPositioning returns orgID's positioning.
 	GetPositioning(ctx context.Context, orgID string) (*store.GtmPositioning, error)
 	// CreatePositioning inserts orgID's first positioning; one that exists is
@@ -1309,4 +1365,9 @@ type Deps struct {
 	// workflow template available.
 	// forge:optional-dep
 	Tools ToolCatalog
+	// BlogHost publishes the org's hosted blog site (control-plane); nil
+	// means this deployment cannot host a blog, and every blog write is
+	// ErrBlogUnavailable.
+	// forge:optional-dep
+	BlogHost BlogHost
 }

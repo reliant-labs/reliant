@@ -403,6 +403,7 @@ func publicationOut(p *gtmsvc.Publication) *pb.GtmPublication {
 		HeldAt:               timeOut(p.HeldAt),
 		PublishedAt:          optTimeOut(p.PublishedAt),
 		CreatedAt:            timeOut(p.CreatedAt),
+		PublishAt:            optTimeOut(p.PublishAt),
 	}
 }
 

@@ -240,6 +240,8 @@ var nodeExposedGatedTools = map[string]bool{
 	ToolPlanGtmCrmSetup: true, ToolListGtmCrmOutbox: true, ToolResolveGtmCrmStage: true, ToolAckGtmCrmSync: true,
 	// The event finder's first and last steps (node_exposure.go).
 	ToolGetGtmEventFinderConfig: true, ToolSaveGtmEvents: true,
+	// The blog publisher's step (node_exposure.go).
+	ToolRunGtmBlogPublisher: true,
 }
 
 // A node-exposed gated tool runs only behind the gate check: an invoke_tool

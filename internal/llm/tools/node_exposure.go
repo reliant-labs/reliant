@@ -94,6 +94,12 @@ var nodeExposedTools = []NodeExposure{
 	// every status past SUGGESTED, and nothing leaves Reliant.
 	{Tool: ToolGetGtmEventFinderConfig, OutputType: reflect.TypeOf(GetGtmEventFinderConfigOutput{})},
 	{Tool: ToolSaveGtmEvents, OutputType: reflect.TypeOf(SaveGtmEventsOutput{})},
+	// run_gtm_blog_publisher: "every morning, put the posts whose time has
+	// come on the blog, and ask me about the ones waiting" is the hosted
+	// blog publisher. It publishes only held posts a person pressed
+	// Publish to blog on (their approval of the exact text, D6), and
+	// otherwise reads.
+	{Tool: ToolRunGtmBlogPublisher, OutputType: reflect.TypeOf(RunGtmBlogPublisherOutput{})},
 }
 
 // NodeExposedTools returns every tool that opted in to node exposure, ordered

@@ -58,12 +58,12 @@ var defaultWorkflowTemplates = []DefaultWorkflowTemplate{
 		Name:          "Blog publisher",
 		Purpose:       WorkflowBlogPublisher,
 		NeedsMCP:      false,
-		NeedsMachine:  true,
-		RequiredTools: []string{"get_gtm_campaign_brief", "list_gtm_calendar", "save_gtm_item"},
-		Version:       1,
-		DescriptionMD: "Turns the campaign's APPROVED long posts into a pull request on the org's site repository, and records the PR on the item. " +
-			"It needs a machine with the site repository checked out (no MCP). A person reviews and merges the PR." + enableInProject,
-		Definition: blogPublisherYAML,
+		NeedsMachine:  false,
+		RequiredTools: []string{"run_gtm_blog_publisher"},
+		// 3, not 2: v2 is the repo-write publisher of #4432 (not on main).
+		Version:       3,
+		DescriptionMD: "Publishes the campaign's APPROVED long posts to the org's hosted blog, with no machine (set it up in GTM settings > Blog): every morning the posts a person pressed Publish to blog on for a later date go live at that time, and each approved post still waiting for a press is asked about once in the Inbox; nothing goes live without that press." + enableInProject,
+		Definition:    blogPublisherYAML,
 	},
 	{
 		Key:           "crm-sync",
@@ -865,9 +865,16 @@ edges:
     default: sync
 `
 
+// blogPublisherYAML publishes the campaign's approved long posts to the
+// org's hosted blog, with no machine and no model: one node,
+// run_gtm_blog_publisher, puts the held posts whose scheduled time has come
+// on the blog (each under the press of the person who approved its text)
+// and lists the approved posts waiting for a press; each gets one async
+// question in the run owner's Inbox, asked once per revision. Nothing goes
+// live without a person's Publish to blog press.
 const blogPublisherYAML = `name: gtm-blog-publisher
 title: GTM blog publisher
-description: Opens a pull request on the org's site for each APPROVED long post of one GTM campaign. Needs a machine with the site repository checked out.
+description: Publishes the APPROVED long posts of one GTM campaign to the org's hosted blog with no machine; each post goes live only by a person's Publish to blog press.
 inputs:
 ` + campaignInput + `triggers:
   - name: daily
@@ -875,24 +882,66 @@ inputs:
       cron: ["0 10 * * 1-5"]
       timezone: UTC
       overlap: skip
-    prompt: Publish the approved posts as pull requests.
-entry: [agent]
+    prompt: Publish the approved posts.
+entry: [hosted]
 nodes:
-  - id: agent
-    type: workflow
-    ref: builtin://agent
+  # Hosted: no model. Due held posts go live, a stale blog is republished,
+  # and the posts waiting for a press are listed.
+  - id: hosted
+    type: invoke_tool
+    tool: run_gtm_blog_publisher
+    params: {}
+  # One async question per waiting post and revision, in the run owner's
+  # Inbox: asked once (the key), never waited on. The press itself is the
+  # item's Publish to blog, in GTM.
+  - id: remind
+    type: loop
+    parallel: true
+    items: "{{ nodes.hosted.data.ready }}"
+    key: "{{ iter.item.item_id }}"
+    on_failure: continue
+    inline:
+      entry: [ask]
+      nodes:
+        - id: ask
+          type: ask_question
+          args:
+            async: true
+            key: "gtm-blog-publish:{{ iter.item.item_id }}:{{ string(iter.item.revision) }}"
+            metadata: >-
+              {{ toJson({'type': 'ask_user', 'questions': [{
+                'question': 'Blog post ready: "' + untrustedText(string(iter.item.title), 200) + '" is approved and not on the blog. Open GTM item ' + untrustedText(string(iter.item.item_id), 80) + ' and press Publish to blog' + (string(iter.item.scheduled_at) != '' ? ' (it goes live at its scheduled time, ' + untrustedText(string(iter.item.scheduled_at), 40) + ')' : '') + '. Nothing is published without that press.',
+                'options': [
+                  {'label': 'I will publish it', 'description': 'You open the item in GTM and press Publish to blog.'},
+                  {'label': 'Not this one', 'description': 'You leave it off the blog; this question is not asked again for this version.'}]}]}) }}
+  - id: hosted_done
+    type: save_message
+    outcome: success
     args:
-      tools: ["tag:coding:default", get_gtm_campaign_brief, list_gtm_calendar, save_gtm_item]
-    thread:
-      mode: fork
-      inject:
-        role: user
-        content: |
-          You publish blog posts for GTM campaign {{ inputs.campaign_id }}.
-          ` + briefFirst + `
-          TAILOR: the site repository and its post format (path, front matter) are the org's: ask the person, and write them here.
-          For each APPROVED long post with no pull request yet: write it in the site's post format, open a pull request, and record its URL on the item with save_gtm_item.
-          Never merge: a person reviews and merges.
+      role: assistant
+      display_style: success
+      content: |
+        ## Hosted blog{{ nodes.hosted.data.url != '' ? ': ' + untrustedText(string(nodes.hosted.data.url), 300) : '' }}
+
+        {{ size(nodes.hosted.data.published) > 0 ? 'Went live at their scheduled time: ' + nodes.hosted.data.published.map(p, untrustedText(string(p.title), 200)).join(', ') + '.' : 'No scheduled post was due.' }}
+        {{ size(nodes.hosted.data.released) > 0 ? 'Not published, their text changed after the press: ' + nodes.hosted.data.released.map(p, untrustedText(string(p.title), 200)).join(', ') + '. A person presses Publish to blog again.' : '' }}
+        {{ nodes.hosted.data.publish_error != '' ? 'The blog did not go live (' + untrustedText(string(nodes.hosted.data.publish_error), 60) + '); the next run tries again.' : (nodes.hosted.data.republished ? 'The blog is up to date.' : '') }}
+        {{ size(nodes.hosted.data.ready) > 0 ? string(size(nodes.hosted.data.ready)) + ' approved post(s) wait for a person to press Publish to blog; each is asked about once in the Inbox.' : 'No approved post waits for a press.' }}
+  - id: hosted_failed
+    type: save_message
+    outcome: failure
+    args:
+      role: assistant
+      display_style: warning
+      content: "The hosted blog was not published: {{ untrustedText(string(nodes.hosted.content), 300) }}. Set the blog up in GTM settings > Blog. Nothing was published."
+edges:
+  - from: hosted
+    cases:
+      - to: hosted_failed
+        condition: nodes.hosted.is_error
+    default: remind
+  - from: remind
+    default: hosted_done
 `
 
 const founderRemindersYAML = `name: gtm-founder-reminders

@@ -22,7 +22,7 @@
  * resolves the send (ResolveItemSend). Nothing here publishes or sends.
  */
 
-import { GtmItemFormat, GtmItemStatus, type GtmChannel, type GtmItem } from "@/gen/reliant/v1/gtm_pb";
+import { GtmChannelMode, GtmItemFormat, GtmItemStatus, type GtmChannel, type GtmItem } from "@/gen/reliant/v1/gtm_pb";
 
 import { isComposeNetwork, type ComposeNetwork } from "./compose";
 import { isEmailFormat, isManualChannel } from "./ui";
@@ -65,3 +65,12 @@ export function composeNetworkFor(item: GtmItem, channel: GtmChannel | undefined
   if (item.format !== GtmItemFormat.SHORT_POST && item.format !== GtmItemFormat.LONG_POST) return null;
   return isComposeNetwork(channel.composeNetwork) ? channel.composeNetwork : null;
 }
+
+/** The integration kind of a channel that publishes to the org's hosted blog. */
+export const HOSTED_BLOG = "hosted_blog";
+
+/** The channel publishes to the org's hosted blog. */
+export const isHostedBlogChannel = (channel: GtmChannel | undefined) => channel?.mode === GtmChannelMode.INTEGRATED && channel.integrationKind === HOSTED_BLOG;
+
+/** The hosted blog's step applies: a long post on a channel that publishes to the blog. */
+export const blogStepApplies = (item: GtmItem, channel: GtmChannel | undefined) => isHostedBlogChannel(channel) && item.format === GtmItemFormat.LONG_POST;

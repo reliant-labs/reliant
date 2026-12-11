@@ -16,6 +16,7 @@ import { useGetApprovalSettings } from "@/hooks/gtm-service-hooks_gen";
 import { gtmApprovalsPath, gtmPath } from "@/lib/paths";
 
 import { GtmShell, useGtmOrgId } from "../shared/GtmShell";
+import { BlogSettings } from "./BlogSettings";
 
 export interface GtmSettingsSection {
   id: string;
@@ -70,6 +71,12 @@ export const GTM_SETTINGS_SECTIONS: readonly GtmSettingsSection[] = [
     title: "Approvals",
     description: "Rules that approve items or send emails without asking each time, the kill switch, the suppression list and what the rules did.",
     body: ApprovalsSummary,
+  },
+  {
+    id: "blog",
+    title: "Blog",
+    description: "A blog Reliant hosts for the org: approved long posts go on it when a person presses Publish to blog. It gets a platform address, and an org admin can bind a custom domain.",
+    body: BlogSettings,
   },
   { id: "setup", title: "Channels and facts", description: "Where GTM posts, and what its copy may claim.", body: ElsewhereBody },
 ];

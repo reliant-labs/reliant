@@ -16,7 +16,7 @@ import (
 )
 
 // forge:section MockServiceService
-// forge:hash=4fe1b40bc76032c43d85d623f9e3ff5fb2dce4c333f225e6fdd9e19ee9235093
+// forge:hash=d73364320bdf2866417dba8e6064f7adc2c977c57c6e056209f34d8ed3ee9c8b
 
 // MockServiceService is a test mock for the ServiceService interface.
 //
@@ -72,6 +72,10 @@ type MockServiceService struct {
 	ListWorkflowTemplatesFunc      func(context.Context, gtm.Actor, gtm.ListWorkflowTemplatesInput) (gtm.ListWorkflowTemplatesResult, error)
 	ResolveInDoubtSendFunc         func(context.Context, gtm.Actor, gtm.ResolveInDoubtSendInput) (gtm.Item, error)
 	RecordItemPublicationFunc      func(context.Context, gtm.Actor, gtm.RecordItemPublicationInput) (gtm.Item, gtm.Publication, error)
+	GetBlogFunc                    func(context.Context, gtm.Actor) (gtm.BlogStatus, error)
+	SaveBlogFunc                   func(context.Context, gtm.Actor, gtm.SaveBlogInput) (gtm.Blog, error)
+	PublishItemToBlogFunc          func(context.Context, gtm.Actor, gtm.PublishItemToBlogInput) (gtm.Item, gtm.Publication, gtm.Blog, error)
+	UnpublishItemFromBlogFunc      func(context.Context, gtm.Actor, string) (gtm.Item, gtm.Publication, gtm.Blog, error)
 	GetApprovalSettingsFunc        func(context.Context, gtm.Actor) (gtm.ApprovalSettings, error)
 	SetAutoRulesPausedFunc         func(context.Context, gtm.Actor, bool) (gtm.ApprovalSettings, error)
 	SetAutoSendCapsFunc            func(context.Context, gtm.Actor, int32, int32) (gtm.ApprovalSettings, error)
@@ -531,6 +535,42 @@ func (m *MockServiceService) RecordItemPublication(ctx context.Context, actor gt
 		return m.RecordItemPublicationFunc(ctx, actor, in)
 	}
 	return *new(gtm.Item), *new(gtm.Publication), contractkit.MockNotSet("MockServiceService", "RecordItemPublication")
+}
+
+// GetBlog records the call and delegates to GetBlogFunc when set.
+func (m *MockServiceService) GetBlog(ctx context.Context, actor gtm.Actor) (gtm.BlogStatus, error) {
+	m.Recorder.Record("GetBlog", ctx, actor)
+	if m.GetBlogFunc != nil {
+		return m.GetBlogFunc(ctx, actor)
+	}
+	return *new(gtm.BlogStatus), contractkit.MockNotSet("MockServiceService", "GetBlog")
+}
+
+// SaveBlog records the call and delegates to SaveBlogFunc when set.
+func (m *MockServiceService) SaveBlog(ctx context.Context, actor gtm.Actor, in gtm.SaveBlogInput) (gtm.Blog, error) {
+	m.Recorder.Record("SaveBlog", ctx, actor, in)
+	if m.SaveBlogFunc != nil {
+		return m.SaveBlogFunc(ctx, actor, in)
+	}
+	return *new(gtm.Blog), contractkit.MockNotSet("MockServiceService", "SaveBlog")
+}
+
+// PublishItemToBlog records the call and delegates to PublishItemToBlogFunc when set.
+func (m *MockServiceService) PublishItemToBlog(ctx context.Context, actor gtm.Actor, in gtm.PublishItemToBlogInput) (gtm.Item, gtm.Publication, gtm.Blog, error) {
+	m.Recorder.Record("PublishItemToBlog", ctx, actor, in)
+	if m.PublishItemToBlogFunc != nil {
+		return m.PublishItemToBlogFunc(ctx, actor, in)
+	}
+	return *new(gtm.Item), *new(gtm.Publication), *new(gtm.Blog), contractkit.MockNotSet("MockServiceService", "PublishItemToBlog")
+}
+
+// UnpublishItemFromBlog records the call and delegates to UnpublishItemFromBlogFunc when set.
+func (m *MockServiceService) UnpublishItemFromBlog(ctx context.Context, actor gtm.Actor, itemID string) (gtm.Item, gtm.Publication, gtm.Blog, error) {
+	m.Recorder.Record("UnpublishItemFromBlog", ctx, actor, itemID)
+	if m.UnpublishItemFromBlogFunc != nil {
+		return m.UnpublishItemFromBlogFunc(ctx, actor, itemID)
+	}
+	return *new(gtm.Item), *new(gtm.Publication), *new(gtm.Blog), contractkit.MockNotSet("MockServiceService", "UnpublishItemFromBlog")
 }
 
 // GetApprovalSettings records the call and delegates to GetApprovalSettingsFunc when set.
@@ -1998,6 +2038,92 @@ func (m *MockServiceService) RecordItemPublicationCalls() []MockServiceServiceRe
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.Actor, _ = c.Args[1].(gtm.Actor)
 		r.In, _ = c.Args[2].(gtm.RecordItemPublicationInput)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServiceServiceGetBlogCall is one recorded call of MockServiceService.GetBlog, one
+// field per parameter.
+type MockServiceServiceGetBlogCall struct {
+	Ctx   context.Context
+	Actor gtm.Actor
+}
+
+// GetBlogCalls returns every recorded GetBlog call, oldest first, with
+// its arguments typed. It reads the same log as Calls("GetBlog").
+func (m *MockServiceService) GetBlogCalls() []MockServiceServiceGetBlogCall {
+	var out []MockServiceServiceGetBlogCall
+	for _, c := range m.Recorder.Calls("GetBlog") {
+		var r MockServiceServiceGetBlogCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Actor, _ = c.Args[1].(gtm.Actor)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServiceServiceSaveBlogCall is one recorded call of MockServiceService.SaveBlog, one
+// field per parameter.
+type MockServiceServiceSaveBlogCall struct {
+	Ctx   context.Context
+	Actor gtm.Actor
+	In    gtm.SaveBlogInput
+}
+
+// SaveBlogCalls returns every recorded SaveBlog call, oldest first, with
+// its arguments typed. It reads the same log as Calls("SaveBlog").
+func (m *MockServiceService) SaveBlogCalls() []MockServiceServiceSaveBlogCall {
+	var out []MockServiceServiceSaveBlogCall
+	for _, c := range m.Recorder.Calls("SaveBlog") {
+		var r MockServiceServiceSaveBlogCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Actor, _ = c.Args[1].(gtm.Actor)
+		r.In, _ = c.Args[2].(gtm.SaveBlogInput)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServiceServicePublishItemToBlogCall is one recorded call of MockServiceService.PublishItemToBlog, one
+// field per parameter.
+type MockServiceServicePublishItemToBlogCall struct {
+	Ctx   context.Context
+	Actor gtm.Actor
+	In    gtm.PublishItemToBlogInput
+}
+
+// PublishItemToBlogCalls returns every recorded PublishItemToBlog call, oldest first, with
+// its arguments typed. It reads the same log as Calls("PublishItemToBlog").
+func (m *MockServiceService) PublishItemToBlogCalls() []MockServiceServicePublishItemToBlogCall {
+	var out []MockServiceServicePublishItemToBlogCall
+	for _, c := range m.Recorder.Calls("PublishItemToBlog") {
+		var r MockServiceServicePublishItemToBlogCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Actor, _ = c.Args[1].(gtm.Actor)
+		r.In, _ = c.Args[2].(gtm.PublishItemToBlogInput)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServiceServiceUnpublishItemFromBlogCall is one recorded call of MockServiceService.UnpublishItemFromBlog, one
+// field per parameter.
+type MockServiceServiceUnpublishItemFromBlogCall struct {
+	Ctx    context.Context
+	Actor  gtm.Actor
+	ItemID string
+}
+
+// UnpublishItemFromBlogCalls returns every recorded UnpublishItemFromBlog call, oldest first, with
+// its arguments typed. It reads the same log as Calls("UnpublishItemFromBlog").
+func (m *MockServiceService) UnpublishItemFromBlogCalls() []MockServiceServiceUnpublishItemFromBlogCall {
+	var out []MockServiceServiceUnpublishItemFromBlogCall
+	for _, c := range m.Recorder.Calls("UnpublishItemFromBlog") {
+		var r MockServiceServiceUnpublishItemFromBlogCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Actor, _ = c.Args[1].(gtm.Actor)
+		r.ItemID, _ = c.Args[2].(string)
 		out = append(out, r)
 	}
 	return out
