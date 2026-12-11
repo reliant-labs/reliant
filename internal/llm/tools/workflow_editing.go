@@ -36,9 +36,10 @@ type CreateWorkflowResult struct {
 }
 
 type createWorkflowTool struct {
-	repo   createWorkflowStore
-	drafts createWorkflowDrafts
-	slugs  WorkflowSlugChecker
+	repo    createWorkflowStore
+	drafts  createWorkflowDrafts
+	slugs   WorkflowSlugChecker
+	secrets DeclaredSecretFiler
 }
 
 const (
@@ -71,8 +72,8 @@ JSON with id, name, slug, and status.
 }`
 )
 
-func NewCreateWorkflowTool(repo createWorkflowStore, drafts createWorkflowDrafts, slugs WorkflowSlugChecker) Tool {
-	tool := &createWorkflowTool{repo: repo, drafts: drafts, slugs: slugs}
+func NewCreateWorkflowTool(repo createWorkflowStore, drafts createWorkflowDrafts, slugs WorkflowSlugChecker, opts ...WorkflowToolOption) Tool {
+	tool := &createWorkflowTool{repo: repo, drafts: drafts, slugs: slugs, secrets: workflowToolOptionsOf(opts).secrets}
 	var callers runCallerStore
 	if repo != nil {
 		callers = repo
@@ -135,6 +136,7 @@ func (t *createWorkflowTool) Execute(ctx *rctx.ToolContext, args CreateWorkflowP
 		"Workflow '%s' created successfully.\n\nID: %s\nSlug: %s\n\nPass this `id` (%[2]s) to every subsequent call: `get_workflow` to view the definition, `edit_workflow`/`write_workflow` to modify it, and the scenario tools. Nothing remembers which workflow this chat is working on.",
 		workflowName, draftID, slug,
 	), status)
+	responseText += fileWorkflowSecretAsks(ctx, runCallers(t.repo), t.secrets, draftID, change.NewDef, status)
 
 	return WithResponseMetadata(NewTextResponse(responseText), result), nil
 }
@@ -253,8 +255,9 @@ type EditWorkflowParams struct {
 }
 
 type editWorkflowTool struct {
-	repo   workflowWriteStore
-	drafts writeWorkflowDrafts
+	repo    workflowWriteStore
+	drafts  writeWorkflowDrafts
+	secrets DeclaredSecretFiler
 }
 
 const (
@@ -294,8 +297,8 @@ every current error and warning.
 }`
 )
 
-func NewEditWorkflowTool(repo workflowWriteStore, drafts writeWorkflowDrafts) Tool {
-	tool := &editWorkflowTool{repo: repo, drafts: drafts}
+func NewEditWorkflowTool(repo workflowWriteStore, drafts writeWorkflowDrafts, opts ...WorkflowToolOption) Tool {
+	tool := &editWorkflowTool{repo: repo, drafts: drafts, secrets: workflowToolOptionsOf(opts).secrets}
 	// The store also reads chats (toolStore); the approval preview resolves
 	// the calling chat's user with it.
 	callers, _ := repo.(runCallerStore)
@@ -364,7 +367,9 @@ func (t *editWorkflowTool) editOnce(ctx *rctx.ToolContext, args EditWorkflowPara
 		return NewTextErrorResponse(fmt.Sprintf("Failed to save workflow: %v", err)), false
 	}
 
-	return NewTextResponse(change.check.outcome("Workflow updated successfully.\n\nUse `get_workflow` to see the full result.", status)), false
+	text := change.check.outcome("Workflow updated successfully.\n\nUse `get_workflow` to see the full result.", status)
+	text += fileWorkflowSecretAsks(ctx, runCallers(t.repo), t.secrets, draft.ID, change.NewDef, status)
+	return NewTextResponse(text), false
 }
 
 // plan is what an edit_workflow call would save over the draft as it is
@@ -482,8 +487,9 @@ type WriteWorkflowResult struct {
 }
 
 type writeWorkflowTool struct {
-	repo   workflowWriteStore
-	drafts writeWorkflowDrafts
+	repo    workflowWriteStore
+	drafts  writeWorkflowDrafts
+	secrets DeclaredSecretFiler
 }
 
 const (
@@ -520,8 +526,8 @@ JSON with id, name, slug, status, and created (false for updates).
 The slug can be used in ref: fields to reference this workflow.`
 )
 
-func NewWriteWorkflowTool(repo workflowWriteStore, drafts writeWorkflowDrafts) Tool {
-	tool := &writeWorkflowTool{repo: repo, drafts: drafts}
+func NewWriteWorkflowTool(repo workflowWriteStore, drafts writeWorkflowDrafts, opts ...WorkflowToolOption) Tool {
+	tool := &writeWorkflowTool{repo: repo, drafts: drafts, secrets: workflowToolOptionsOf(opts).secrets}
 	// The store also reads chats (toolStore); the approval preview resolves
 	// the calling chat's user with it.
 	callers, _ := repo.(runCallerStore)
@@ -604,6 +610,7 @@ func (t *writeWorkflowTool) Execute(ctx *rctx.ToolContext, args WriteWorkflowPar
 		"Workflow '%s' %s successfully.\n\nID: %s\nSlug: %s (use in ref: fields)\n\nUse `get_workflow` to see the full result.",
 		draft.Name, action, draft.ID, draft.Slug,
 	), status)
+	responseText += fileWorkflowSecretAsks(ctx, runCallers(t.repo), t.secrets, draft.ID, args.Content, status)
 
 	return WithResponseMetadata(NewTextResponse(responseText), result), nil
 }
@@ -692,4 +699,12 @@ func workflowSlugTakenMessage(slug string) string {
 	return fmt.Sprintf(
 		"A workflow with slug %q already exists. Choose a different name, or call `list_workflows` to find the existing one and pass its `id` to the editing tools.",
 		slug)
+}
+
+// runCallers is repo as the store the calling chat is read with, or nil.
+func runCallers(repo any) runCallerStore {
+	if r, ok := repo.(runCallerStore); ok && r != nil {
+		return r
+	}
+	return nil
 }

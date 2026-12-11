@@ -483,6 +483,7 @@ type (
 	WorkflowEventSource                      = sdk.WorkflowEventSource
 	WorkflowExecution                        = sdk.WorkflowExecution
 	WorkflowExecutionView                    = sdk.WorkflowExecutionView
+	WorkflowSecretRequest                    = sdk.WorkflowSecretRequest
 	WorkflowState                            = sdk.WorkflowState
 	WorkflowStopReason                       = sdk.WorkflowStopReason
 	WorkflowTrigger                          = sdk.WorkflowTrigger

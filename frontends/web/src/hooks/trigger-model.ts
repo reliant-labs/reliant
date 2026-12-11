@@ -690,6 +690,17 @@ export interface EnableWorkflowResult {
   /** True only when every declared trigger is now running. */
   enabled: boolean;
   results: WorkflowTriggerResult[];
+  /** The workflow's mint: / request: secrets and where their requests stand. */
+  secretRequests?: WorkflowSecretRequestResult[];
+}
+
+export interface WorkflowSecretRequestResult {
+  secretName: string;
+  environment: string;
+  kind: string;
+  status: "pending" | "satisfied" | "failed";
+  requestId: string;
+  message: string;
 }
 
 export interface WorkflowTriggerOverrideInput {
@@ -837,6 +848,14 @@ export function enableWorkflowResultFromProto(response: EnableWorkflowResponse):
       message: r.message,
       activation: r.activation ? triggerFromProto(r.activation) : undefined,
       webhook: credentialFromProto(r.webhook),
+    })),
+    secretRequests: (response.secretRequests ?? []).map((r) => ({
+      secretName: r.secretName,
+      environment: r.environment,
+      kind: r.kind,
+      status: r.status === "satisfied" || r.status === "failed" ? r.status : "pending",
+      requestId: r.requestId,
+      message: r.message,
     })),
   };
 }

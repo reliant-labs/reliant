@@ -115,3 +115,24 @@ export function workflowEnableState(
   if (running.length === 0) return "paused";
   return running.length === declaredNames.length ? "on" : "partial";
 }
+
+/**
+ * What the enable asked of the org's admins for the workflow's mint: /
+ * request: secrets: one line per open or failed request; satisfied ones say
+ * nothing.
+ */
+export interface SecretRequestNotice {
+  tone: "info" | "error";
+  text: string;
+}
+
+export function secretRequestNotices(result: EnableWorkflowResult): SecretRequestNotice[] {
+  return (result.secretRequests ?? []).flatMap((r): SecretRequestNotice[] => {
+    if (r.status === "pending") {
+      const env = r.environment ? ` (${r.environment})` : "";
+      return [{ tone: "info", text: `Asked your organization's admins for ${r.secretName}${env}` }];
+    }
+    if (r.status === "failed") return [{ tone: "error", text: r.message || `Could not request ${r.secretName}` }];
+    return [];
+  });
+}

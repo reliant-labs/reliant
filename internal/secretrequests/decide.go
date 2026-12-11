@@ -18,6 +18,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/authz"
 	"github.com/reliant-labs/reliant/internal/controlplane"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/secretasks"
 )
 
 // txOptions is the isolation a card's write and close run at.
@@ -156,14 +157,33 @@ func cardTitle(c core.SecretRequestCard) string {
 	if c.WorkflowName != "" {
 		what = "the workflow " + quote(c.WorkflowName)
 	}
-	lines := []string{
-		flatten("Waiting for an owner or admin of the organization to let " + what + " use the secret " + c.SecretName + "."),
-		"Sent only to: " + flatten(strings.Join(c.Hosts, ", ")),
-		"Secret: " + flatten(c.SecretName),
-		"Environment: " + flatten(c.Environment),
-		"Workflow: " + flatten(firstNonEmpty(c.WorkflowName, c.Workflow.Path, c.Workflow.WorkflowID)),
-		"Version: " + flatten(shortDigest(c.Workflow.Digest)),
+	lead := "Waiting for an owner or admin of the organization to let " + what + " use the secret " + c.SecretName + "."
+	switch c.RequestKind {
+	case secretasks.KindMint:
+		lead = "Waiting for an owner or admin of the organization to mint a control-plane token into the secret " + c.SecretName + " for " + what + "."
+	case secretasks.KindProvide:
+		lead = "Waiting for an owner or admin of the organization to supply the secret " + c.SecretName + " for " + what + "."
 	}
+	lines := []string{
+		flatten(lead),
+		"Sent only to: " + flatten(strings.Join(c.Hosts, ", ")),
+	}
+	switch c.RequestKind {
+	case secretasks.KindMint:
+		mints := "a token with " + strings.Join(c.Scopes, ", ")
+		if c.TTL != "" {
+			mints += ", replaced every " + c.TTL
+		}
+		lines = append(lines, "Mints: "+flatten(mints))
+	case secretasks.KindProvide:
+		lines = append(lines, "Value: typed by the approver, or the secret's current one")
+	}
+	lines = append(lines,
+		"Secret: "+flatten(c.SecretName),
+		"Environment: "+flatten(c.Environment),
+		"Workflow: "+flatten(firstNonEmpty(c.WorkflowName, c.Workflow.Path, c.Workflow.WorkflowID)),
+		"Version: "+flatten(shortDigest(c.Workflow.Digest)),
+	)
 	if c.Reason != "" {
 		lines = append(lines, "Reason: "+flatten(c.Reason))
 	}

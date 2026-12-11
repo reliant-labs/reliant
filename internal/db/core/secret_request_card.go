@@ -42,7 +42,8 @@ type SecretRequestCard struct {
 	EnvironmentID string `json:"environment_id"`
 	Environment   string `json:"environment,omitempty"`
 	SecretName    string `json:"secret_name"`
-	// RequestKind is control-plane's request kind, lower case: "grant".
+	// RequestKind is control-plane's request kind, lower case: "grant",
+	// "mint" or "provide".
 	RequestKind string   `json:"request_kind"`
 	Scopes      []string `json:"scopes,omitempty"`
 	TTL         string   `json:"ttl,omitempty"`
@@ -60,6 +61,8 @@ type SecretRequestCard struct {
 	// SecretRequest* outcomes, and the person control-plane recorded.
 	Outcome   string `json:"outcome,omitempty"`
 	DecidedBy string `json:"decided_by,omitempty"`
+	// ToolCallID is the workflow tool call whose approved save filed it.
+	ToolCallID string `json:"tool_call_id,omitempty"`
 }
 
 // SecretRequestCard returns the credential request a card carries, or nil

@@ -1397,6 +1397,7 @@ func (g *Graph) newTrigger() (*trigger.Service, error) {
 		Fires:          fires,
 		ControlPlane:   g.CallerControlPlane().Client(),
 		AutomationKeys: g.CredentialsAutomationtokens(),
+		SecretAsks:     triggerSecretAsks(secretRequests(g.Database(), g.TokenAuthority(), g.InternalControlPlane().Client())),
 		Integrations:   g.IntegrationSettings().Config,
 		Sealer:         in.Vault,
 		Catalog:        in.Registry,

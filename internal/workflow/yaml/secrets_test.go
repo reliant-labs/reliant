@@ -5,6 +5,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"google.golang.org/protobuf/proto"
 )
 
 const secretsYAML = `
@@ -106,6 +107,76 @@ func TestSecretsBlockRejectsMalformedDeclarations(t *testing.T) {
 			src := "name: s\nentry: [a]\n" + block + "\nnodes:\n  - id: a\n    type: run\n    command: ls\n"
 			_, err := ParseWorkflow([]byte(src))
 			require.Error(t, err)
+		})
+	}
+}
+
+const secretAsksYAML = `
+name: asks
+secrets:
+  CP_READ:
+    environment: reliant/prod
+    mint:
+      access_token: {scopes: [obs:read, deploy:read], ttl: 20d}
+      hosts: [api.reliantlabs.io]
+      reason: Read product analytics
+  ATTIO_KEY:
+    environment: reliant/prod
+    request: {kind: provide, hosts: [api.attio.com], reason: "CRM sync"}
+  PLAIN:
+    environment: ops/prod
+entry: [a]
+nodes:
+  - id: a
+    type: run
+    command: ls
+`
+
+// mint: and request: are read, and written back, beside environment:; a
+// declaration with neither is unchanged.
+func TestSecretsMintAndRequestRoundTrip(t *testing.T) {
+	wf, err := ParseWorkflow([]byte(secretAsksYAML))
+	require.NoError(t, err)
+	cp := wf.GetSecrets()["CP_READ"].GetMint()
+	require.NotNil(t, cp)
+	assert.Equal(t, []string{"obs:read", "deploy:read"}, cp.GetAccessToken().GetScopes())
+	assert.EqualValues(t, 20, cp.GetAccessToken().GetTtlDays())
+	assert.Equal(t, []string{"api.reliantlabs.io"}, cp.GetHosts())
+	assert.Equal(t, "Read product analytics", cp.GetReason())
+	attio := wf.GetSecrets()["ATTIO_KEY"].GetRequest()
+	require.NotNil(t, attio)
+	assert.Equal(t, "provide", attio.GetKind())
+	assert.Equal(t, []string{"api.attio.com"}, attio.GetHosts())
+	assert.Nil(t, wf.GetSecrets()["PLAIN"].GetMint())
+	assert.Nil(t, wf.GetSecrets()["PLAIN"].GetRequest())
+
+	out, err := MarshalWorkflow(wf)
+	require.NoError(t, err)
+	assert.Contains(t, string(out), "ttl: 20d")
+	again, err := ParseWorkflow(out)
+	require.NoError(t, err)
+	assert.True(t, proto.Equal(wf.GetSecrets()["CP_READ"], again.GetSecrets()["CP_READ"]), "mint round-trips:\n%s", out)
+	assert.True(t, proto.Equal(wf.GetSecrets()["ATTIO_KEY"], again.GetSecrets()["ATTIO_KEY"]), "request round-trips:\n%s", out)
+	assert.True(t, proto.Equal(wf.GetSecrets()["PLAIN"], again.GetSecrets()["PLAIN"]))
+}
+
+func TestSecretsMintAndRequestRejectMalformedShapes(t *testing.T) {
+	for name, entry := range map[string]string{
+		"mint scalar":            "mint: yes",
+		"mint unknown field":     "mint: {access_token: {scopes: [obs:read]}, value: x}",
+		"token unknown field":    "mint: {access_token: {scopes: [obs:read], secret: x}}",
+		"ttl not days":           "mint: {access_token: {scopes: [obs:read], ttl: 30h}}",
+		"ttl number":             "mint: {access_token: {scopes: [obs:read], ttl: 30}}",
+		"scopes scalar":          "mint: {access_token: {scopes: obs:read}}",
+		"request unknown field":  "request: {hosts: [api.attio.com], value: hunter2}",
+		"request hosts mapping":  "request: {hosts: {a: b}}",
+		"request kind not a str": "request: {kind: [grant]}",
+	} {
+		t.Run(name, func(t *testing.T) {
+			src := "name: s\nentry: [a]\nsecrets:\n  A:\n    environment: ops/prod\n    " + entry + "\nnodes:\n  - id: a\n    type: run\n    command: ls\n"
+			_, err := ParseWorkflow([]byte(src))
+			require.Error(t, err)
+			assert.NotContains(t, err.Error(), "hunter2", "a refusal never echoes a value")
 		})
 	}
 }
