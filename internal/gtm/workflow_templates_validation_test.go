@@ -369,8 +369,10 @@ func TestFundraisingReviewTemplate(t *testing.T) {
 // of the founder asynchronously, last week's answer read by its key.
 func TestGrowthReviewTemplate(t *testing.T) {
 	seed, nodes := seedNodes(t, "growth-review")
-	assert.Equal(t, []string{"get_gtm_campaign_brief", "read_product_analytics", "list_gtm_calendar", "save_gtm_item"}, agentTools(t, nodes["review"]))
+	assert.Equal(t, []string{"get_gtm_campaign_brief", "read_product_analytics", "list_gtm_metrics", "list_gtm_calendar", "save_gtm_item"}, agentTools(t, nodes["review"]))
 	assert.Equal(t, map[string]any{"id": "", "status": "REVIEW", "format": "OTHER"}, boundParams(nodes["review"], "save_gtm_item"))
+	assert.Contains(t, seed.Definition, "list_gtm_metrics (from and to", "falls back to the metrics recorded by hand")
+	assert.Contains(t, seed.Definition, `"(recorded by a person|an agent, <source>)"`, "and labels where each number came from")
 	for _, id := range []string{"last_week", "ask"} {
 		assert.Equal(t, "ask_question", nodes[id]["type"])
 		args := nodes[id]["args"].(map[string]any)

@@ -728,6 +728,8 @@ func GetToolRegistry() []ToolDefinition {
 		{ToolListGtmFacts, (*ToolsFactory).ListGtmFacts, []ToolTag{TagGTM, TagReadOnly}, PlacementServer, false},
 		{ToolSaveGtmFact, (*ToolsFactory).SaveGtmFact, []ToolTag{TagGTM}, PlacementServer, false},
 		{ToolSaveGtmFirstPartySources, (*ToolsFactory).SaveGtmFirstPartySources, []ToolTag{TagGTM}, PlacementServer, false},
+		{ToolListGtmMetrics, (*ToolsFactory).ListGtmMetrics, []ToolTag{TagGTM, TagReadOnly}, PlacementServer, false},
+		{ToolSaveGtmMetric, (*ToolsFactory).SaveGtmMetric, []ToolTag{TagGTM}, PlacementServer, false},
 		{ToolReadProductAnalytics, (*ToolsFactory).ReadProductAnalytics, []ToolTag{TagGTM, TagReadOnly}, PlacementServer, false},
 		{ToolAttachGtmAsset, (*ToolsFactory).AttachGtmAsset, []ToolTag{TagGTM}, PlacementServer, false},
 		{ToolSendGtmEmail, (*ToolsFactory).SendGtmEmail, []ToolTag{TagGTM}, PlacementServer, false},

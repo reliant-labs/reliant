@@ -14,6 +14,7 @@
  * agent sets the org's first-party sources (its own domains and repos), which
  * a sourced fact's evidence must be on; an agent's are marked with its chat,
  * and a person changes or clears them. With none set, nothing can be sourced.
+ * Below the facts, the metrics an org records by hand (MetricsSection).
  */
 
 import { Code } from "@connectrpc/connect";
@@ -55,6 +56,7 @@ import { chatPath } from "@/lib/paths";
 import { draftPositioningPrompt, POSITIONING_ASK_PROMPT } from "../shared/askAgent";
 import { AskAgentButton } from "../shared/AskAgentButton";
 import { GtmShell, useGtmOrgId } from "../shared/GtmShell";
+import { MetricsSection } from "./MetricsSection";
 import { DraftedByAgentTag, PositioningHistory } from "./PositioningHistory";
 import { PersonActionButton, PersonActionDialog } from "../shared/PersonAction";
 import { BUSINESS_MODELS, BUSINESS_TYPES, businessModelLabel, businessTypeLabel, ClaimStatusBadge, formatDay, OutboundLink } from "../shared/ui";
@@ -232,6 +234,8 @@ export function PositioningView() {
           </p>
         ) : null}
       </section>
+
+      <MetricsSection />
       {verifying && <VerifyDialog key={verifying.id} claim={verifying} onClose={() => setVerifying(null)} />}
     </>
   );

@@ -23641,6 +23641,16 @@
           "auth_required": true
         },
         {
+          "id": "reliant.v1.GtmService/ListMetricSnapshots",
+          "name": "ListMetricSnapshots",
+          "input": "reliant.v1.ListMetricSnapshotsRequest",
+          "output": "reliant.v1.ListMetricSnapshotsResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "NO_SIDE_EFFECTS",
+          "auth_required": true
+        },
+        {
           "id": "reliant.v1.GtmService/ListPositioningRevisions",
           "name": "ListPositioningRevisions",
           "input": "reliant.v1.ListPositioningRevisionsRequest",
@@ -23985,6 +23995,16 @@
           "name": "UpsertCrmConnector",
           "input": "reliant.v1.UpsertCrmConnectorRequest",
           "output": "reliant.v1.UpsertCrmConnectorResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "UNKNOWN",
+          "auth_required": true
+        },
+        {
+          "id": "reliant.v1.GtmService/UpsertMetricSnapshot",
+          "name": "UpsertMetricSnapshot",
+          "input": "reliant.v1.UpsertMetricSnapshotRequest",
+          "output": "reliant.v1.UpsertMetricSnapshotResponse",
           "client_streaming": false,
           "server_streaming": false,
           "idempotency": "UNKNOWN",
@@ -25025,6 +25045,53 @@
               "None": "read-only check: stores nothing"
             },
             "Description": "CheckClaims finds the candidate claims in a text (markdown) and matches\neach against the org's registry. Nothing is stored."
+          },
+          {
+            "Name": "ListMetricSnapshots",
+            "InputType": "ListMetricSnapshotsRequest",
+            "OutputType": "ListMetricSnapshotsResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "NoSideEffects": true,
+            "Idempotency": "NO_SIDE_EFFECTS",
+            "InputTypeFQ": "reliant.v1.ListMetricSnapshotsRequest",
+            "OutputTypeFQ": "reliant.v1.ListMetricSnapshotsResponse",
+            "InputProtoFile": "reliant/v1/gtm_metrics.proto",
+            "OutputProtoFile": "reliant/v1/gtm_metrics.proto",
+            "InputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "OutputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "Activity": {
+              "Mutating": false,
+              "Declared": true,
+              "None": "read-only"
+            },
+            "Description": "ListMetricSnapshots lists the org's manually recorded metric values\n(gtm_metrics.proto), latest period first. Retired values are left out\nunless asked for."
+          },
+          {
+            "Name": "UpsertMetricSnapshot",
+            "InputType": "UpsertMetricSnapshotRequest",
+            "OutputType": "UpsertMetricSnapshotResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "Idempotency": "IDEMPOTENCY_UNKNOWN",
+            "InputTypeFQ": "reliant.v1.UpsertMetricSnapshotRequest",
+            "OutputTypeFQ": "reliant.v1.UpsertMetricSnapshotResponse",
+            "InputProtoFile": "reliant/v1/gtm_metrics.proto",
+            "OutputProtoFile": "reliant/v1/gtm_metrics.proto",
+            "InputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "OutputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "Activity": {
+              "Mutating": true,
+              "Declared": true,
+              "Verb": "upsert",
+              "TargetKind": "gtm_metric_snapshot",
+              "Writer": "INTERCEPTOR"
+            },
+            "Description": "UpsertMetricSnapshot records a metric's value for a period (id empty) or\nchanges one (id set, with expected_revision). The metric and period are\nfixed at creation; a second live value for the same metric and period is\nAlreadyExists (change that one, or retire it first).\n\nWho may do what:\n  - A person's record is VERIFIED, with them as verifier, unless they set\n    UNVERIFIED. A person verifies (or, changing a verified value, vouches\n    again) and retires.\n  - An agent (an agent tool or an access token) records UNVERIFIED values\n    only, each with its source, and edits only an UNVERIFIED value an\n    agent recorded. It never sets VERIFIED or RETIRED: PermissionDenied."
           },
           {
             "Name": "ListCampaignWorkflows",
@@ -28096,6 +28163,61 @@
               "IsOptional": false
             }
           ],
+          "ListMetricSnapshotsRequest": [
+            {
+              "Name": "org_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "metric_key",
+              "ProtoType": "string",
+              "IsOptional": true
+            },
+            {
+              "Name": "from",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "to",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "status",
+              "ProtoType": "enum",
+              "IsOptional": true
+            },
+            {
+              "Name": "include_retired",
+              "ProtoType": "bool",
+              "IsOptional": false
+            },
+            {
+              "Name": "page_size",
+              "ProtoType": "int32",
+              "IsOptional": false
+            },
+            {
+              "Name": "page_token",
+              "ProtoType": "string",
+              "IsOptional": false
+            }
+          ],
+          "ListMetricSnapshotsResponse": [
+            {
+              "Name": "snapshots",
+              "ProtoType": "[]message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.GtmMetricSnapshot"
+            },
+            {
+              "Name": "next_page_token",
+              "ProtoType": "string",
+              "IsOptional": false
+            }
+          ],
           "ListPositioningRevisionsRequest": [
             {
               "Name": "org_id",
@@ -29713,6 +29835,76 @@
               "ProtoType": "message",
               "IsOptional": false,
               "MessageType": "reliant.v1.GtmCrmConnector"
+            }
+          ],
+          "UpsertMetricSnapshotRequest": [
+            {
+              "Name": "org_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "expected_revision",
+              "ProtoType": "int32",
+              "IsOptional": false
+            },
+            {
+              "Name": "metric_key",
+              "ProtoType": "string",
+              "IsOptional": true
+            },
+            {
+              "Name": "period_start",
+              "ProtoType": "string",
+              "IsOptional": true
+            },
+            {
+              "Name": "period_end",
+              "ProtoType": "string",
+              "IsOptional": true
+            },
+            {
+              "Name": "value",
+              "ProtoType": "double",
+              "IsOptional": true
+            },
+            {
+              "Name": "unit",
+              "ProtoType": "string",
+              "IsOptional": true
+            },
+            {
+              "Name": "source",
+              "ProtoType": "string",
+              "IsOptional": true
+            },
+            {
+              "Name": "notes",
+              "ProtoType": "string",
+              "IsOptional": true
+            },
+            {
+              "Name": "status",
+              "ProtoType": "enum",
+              "IsOptional": true
+            }
+          ],
+          "UpsertMetricSnapshotResponse": [
+            {
+              "Name": "snapshot",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.GtmMetricSnapshot"
+            },
+            {
+              "Name": "created",
+              "ProtoType": "bool",
+              "IsOptional": false
             }
           ],
           "UpsertWorkflowTemplateRequest": [
@@ -33197,6 +33389,85 @@
               "kind": "string"
             }
           ],
+          "reliant.v1.GtmMetricSnapshot": [
+            {
+              "name": "id",
+              "kind": "string"
+            },
+            {
+              "name": "org_id",
+              "kind": "string"
+            },
+            {
+              "name": "metric_key",
+              "kind": "string"
+            },
+            {
+              "name": "period_start",
+              "kind": "string"
+            },
+            {
+              "name": "period_end",
+              "kind": "string"
+            },
+            {
+              "name": "value",
+              "kind": "double"
+            },
+            {
+              "name": "unit",
+              "kind": "string"
+            },
+            {
+              "name": "source",
+              "kind": "string"
+            },
+            {
+              "name": "notes",
+              "kind": "string"
+            },
+            {
+              "name": "status",
+              "kind": "enum",
+              "type_name": "reliant.v1.GtmMetricSnapshotStatus"
+            },
+            {
+              "name": "recorded_by",
+              "kind": "string"
+            },
+            {
+              "name": "recorded_by_kind",
+              "kind": "enum",
+              "type_name": "reliant.v1.GtmActorKind"
+            },
+            {
+              "name": "recorded_chat_id",
+              "kind": "string"
+            },
+            {
+              "name": "verified_by",
+              "kind": "string"
+            },
+            {
+              "name": "verified_at",
+              "kind": "message",
+              "type_name": "google.protobuf.Timestamp"
+            },
+            {
+              "name": "revision",
+              "kind": "int32"
+            },
+            {
+              "name": "created_at",
+              "kind": "message",
+              "type_name": "google.protobuf.Timestamp"
+            },
+            {
+              "name": "updated_at",
+              "kind": "message",
+              "type_name": "google.protobuf.Timestamp"
+            }
+          ],
           "reliant.v1.GtmPositioning": [
             {
               "name": "org_id",
@@ -34503,6 +34774,71 @@
               "name": "items",
               "kind": "message",
               "type_name": "reliant.v1.GtmItem",
+              "repeated": true
+            },
+            {
+              "name": "next_page_token",
+              "kind": "string"
+            }
+          ],
+          "reliant.v1.ListMetricSnapshotsRequest": [
+            {
+              "name": "org_id",
+              "kind": "string",
+              "validate": {
+                "required": true
+              }
+            },
+            {
+              "name": "metric_key",
+              "kind": "string",
+              "optional": true,
+              "validate": {
+                "max_len": 64
+              }
+            },
+            {
+              "name": "from",
+              "kind": "string",
+              "validate": {
+                "pattern": "^([0-9]{4}-[0-9]{2}-[0-9]{2})?$"
+              }
+            },
+            {
+              "name": "to",
+              "kind": "string",
+              "validate": {
+                "pattern": "^([0-9]{4}-[0-9]{2}-[0-9]{2})?$"
+              }
+            },
+            {
+              "name": "status",
+              "kind": "enum",
+              "type_name": "reliant.v1.GtmMetricSnapshotStatus",
+              "optional": true
+            },
+            {
+              "name": "include_retired",
+              "kind": "bool"
+            },
+            {
+              "name": "page_size",
+              "kind": "int32",
+              "validate": {
+                "gte": "0",
+                "lte": "500"
+              }
+            },
+            {
+              "name": "page_token",
+              "kind": "string"
+            }
+          ],
+          "reliant.v1.ListMetricSnapshotsResponse": [
+            {
+              "name": "snapshots",
+              "kind": "message",
+              "type_name": "reliant.v1.GtmMetricSnapshot",
               "repeated": true
             },
             {
@@ -36432,6 +36768,97 @@
               "type_name": "reliant.v1.GtmCrmConnector"
             }
           ],
+          "reliant.v1.UpsertMetricSnapshotRequest": [
+            {
+              "name": "org_id",
+              "kind": "string",
+              "validate": {
+                "required": true
+              }
+            },
+            {
+              "name": "id",
+              "kind": "string"
+            },
+            {
+              "name": "expected_revision",
+              "kind": "int32",
+              "validate": {
+                "gte": "0"
+              }
+            },
+            {
+              "name": "metric_key",
+              "kind": "string",
+              "optional": true,
+              "validate": {
+                "min_len": 1,
+                "max_len": 64
+              }
+            },
+            {
+              "name": "period_start",
+              "kind": "string",
+              "optional": true,
+              "validate": {
+                "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+              }
+            },
+            {
+              "name": "period_end",
+              "kind": "string",
+              "optional": true,
+              "validate": {
+                "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+              }
+            },
+            {
+              "name": "value",
+              "kind": "double",
+              "optional": true
+            },
+            {
+              "name": "unit",
+              "kind": "string",
+              "optional": true,
+              "validate": {
+                "max_len": 32
+              }
+            },
+            {
+              "name": "source",
+              "kind": "string",
+              "optional": true,
+              "validate": {
+                "max_len": 2000
+              }
+            },
+            {
+              "name": "notes",
+              "kind": "string",
+              "optional": true,
+              "validate": {
+                "max_len": 2000
+              }
+            },
+            {
+              "name": "status",
+              "kind": "enum",
+              "type_name": "reliant.v1.GtmMetricSnapshotStatus",
+              "optional": true
+            }
+          ],
+          "reliant.v1.UpsertMetricSnapshotResponse": [
+            {
+              "name": "snapshot",
+              "kind": "message",
+              "type_name": "reliant.v1.GtmMetricSnapshot"
+            },
+            {
+              "name": "created",
+              "kind": "bool"
+            }
+          ],
           "reliant.v1.UpsertWorkflowTemplateRequest": [
             {
               "name": "org_id",
@@ -36685,6 +37112,7 @@
           "reliant.v1.GtmItemFormatList": "reliant/v1/gtm.proto",
           "reliant.v1.GtmItemStatusCount": "reliant/v1/gtm.proto",
           "reliant.v1.GtmItemThreadState": "reliant/v1/gtm_outcomes.proto",
+          "reliant.v1.GtmMetricSnapshot": "reliant/v1/gtm_metrics.proto",
           "reliant.v1.GtmPositioning": "reliant/v1/gtm.proto",
           "reliant.v1.GtmPositioningRevision": "reliant/v1/gtm.proto",
           "reliant.v1.GtmProspectImportRow": "reliant/v1/gtm_prospects.proto",
@@ -36735,6 +37163,8 @@
           "reliant.v1.ListIdeasResponse": "reliant/v1/gtm.proto",
           "reliant.v1.ListItemsRequest": "reliant/v1/gtm.proto",
           "reliant.v1.ListItemsResponse": "reliant/v1/gtm.proto",
+          "reliant.v1.ListMetricSnapshotsRequest": "reliant/v1/gtm_metrics.proto",
+          "reliant.v1.ListMetricSnapshotsResponse": "reliant/v1/gtm_metrics.proto",
           "reliant.v1.ListPositioningRevisionsRequest": "reliant/v1/gtm.proto",
           "reliant.v1.ListPositioningRevisionsResponse": "reliant/v1/gtm.proto",
           "reliant.v1.ListStrategiesRequest": "reliant/v1/gtm.proto",
@@ -36805,6 +37235,8 @@
           "reliant.v1.UpsertContactResponse": "reliant/v1/gtm_prospects.proto",
           "reliant.v1.UpsertCrmConnectorRequest": "reliant/v1/gtm_crm.proto",
           "reliant.v1.UpsertCrmConnectorResponse": "reliant/v1/gtm_crm.proto",
+          "reliant.v1.UpsertMetricSnapshotRequest": "reliant/v1/gtm_metrics.proto",
+          "reliant.v1.UpsertMetricSnapshotResponse": "reliant/v1/gtm_metrics.proto",
           "reliant.v1.UpsertWorkflowTemplateRequest": "reliant/v1/gtm_workflows.proto",
           "reliant.v1.UpsertWorkflowTemplateResponse": "reliant/v1/gtm_workflows.proto",
           "reliant.v1.UseLibraryStrategyRequest": "reliant/v1/gtm.proto",
@@ -37041,6 +37473,12 @@
             "GTM_ITEM_STATUS_SENT",
             "GTM_ITEM_STATUS_PUBLISHED",
             "GTM_ITEM_STATUS_PAUSED"
+          ],
+          "reliant.v1.GtmMetricSnapshotStatus": [
+            "GTM_METRIC_SNAPSHOT_STATUS_UNSPECIFIED",
+            "GTM_METRIC_SNAPSHOT_STATUS_VERIFIED",
+            "GTM_METRIC_SNAPSHOT_STATUS_UNVERIFIED",
+            "GTM_METRIC_SNAPSHOT_STATUS_RETIRED"
           ],
           "reliant.v1.GtmProspectOutcome": [
             "GTM_PROSPECT_OUTCOME_UNSPECIFIED",
@@ -37375,6 +37813,12 @@
             6,
             7
           ],
+          "reliant.v1.GtmMetricSnapshotStatus": [
+            0,
+            1,
+            2,
+            3
+          ],
           "reliant.v1.GtmProspectOutcome": [
             0,
             1,
@@ -37608,6 +38052,10 @@
           "reliant.v1.GtmItemStatus": {
             "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
             "GoName": "GtmItemStatus"
+          },
+          "reliant.v1.GtmMetricSnapshotStatus": {
+            "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "GoName": "GtmMetricSnapshotStatus"
           },
           "reliant.v1.GtmProspectOutcome": {
             "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",

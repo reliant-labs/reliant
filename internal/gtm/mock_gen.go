@@ -20,7 +20,7 @@ import (
 )
 
 // forge:section MockService
-// forge:hash=81f2dfdaa24807bcf46e915ec29a10fb29307b6c8f65a8569f7fcdd77327b5d1
+// forge:hash=8520c4c8f08c340491062a0ea38b104cfa68e10c5f178af92a889a422e293894
 
 // MockService is a test mock for the Service interface.
 //
@@ -71,6 +71,8 @@ type MockService struct {
 	ListClaimsFunc                 func(context.Context, Actor, ListClaimsInput) (ListClaimsResult, error)
 	UpsertClaimFunc                func(context.Context, Actor, UpsertClaimInput) (UpsertClaimResult, error)
 	CheckClaimsFunc                func(context.Context, Actor, CheckClaimsInput) (CheckClaimsResult, error)
+	ListMetricSnapshotsFunc        func(context.Context, Actor, ListMetricSnapshotsInput) (ListMetricSnapshotsResult, error)
+	UpsertMetricSnapshotFunc       func(context.Context, Actor, UpsertMetricSnapshotInput) (UpsertMetricSnapshotResult, error)
 	ReadProductAnalyticsFunc       func(context.Context, Actor, AnalyticsQuery) (AnalyticsResult, error)
 	ListStrategiesFunc             func(context.Context, Actor, ListStrategiesInput) (ListStrategiesResult, error)
 	GetStrategyFunc                func(context.Context, Actor, GetStrategyInput) (StrategyDetail, error)
@@ -494,6 +496,24 @@ func (m *MockService) CheckClaims(ctx context.Context, actor Actor, in CheckClai
 		return m.CheckClaimsFunc(ctx, actor, in)
 	}
 	return CheckClaimsResult{}, contractkit.MockNotSet("MockService", "CheckClaims")
+}
+
+// ListMetricSnapshots records the call and delegates to ListMetricSnapshotsFunc when set.
+func (m *MockService) ListMetricSnapshots(ctx context.Context, actor Actor, in ListMetricSnapshotsInput) (ListMetricSnapshotsResult, error) {
+	m.Recorder.Record("ListMetricSnapshots", ctx, actor, in)
+	if m.ListMetricSnapshotsFunc != nil {
+		return m.ListMetricSnapshotsFunc(ctx, actor, in)
+	}
+	return ListMetricSnapshotsResult{}, contractkit.MockNotSet("MockService", "ListMetricSnapshots")
+}
+
+// UpsertMetricSnapshot records the call and delegates to UpsertMetricSnapshotFunc when set.
+func (m *MockService) UpsertMetricSnapshot(ctx context.Context, actor Actor, in UpsertMetricSnapshotInput) (UpsertMetricSnapshotResult, error) {
+	m.Recorder.Record("UpsertMetricSnapshot", ctx, actor, in)
+	if m.UpsertMetricSnapshotFunc != nil {
+		return m.UpsertMetricSnapshotFunc(ctx, actor, in)
+	}
+	return UpsertMetricSnapshotResult{}, contractkit.MockNotSet("MockService", "UpsertMetricSnapshot")
 }
 
 // ReadProductAnalytics records the call and delegates to ReadProductAnalyticsFunc when set.
@@ -1930,6 +1950,50 @@ func (m *MockService) CheckClaimsCalls() []MockServiceCheckClaimsCall {
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.Actor, _ = c.Args[1].(Actor)
 		r.In, _ = c.Args[2].(CheckClaimsInput)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServiceListMetricSnapshotsCall is one recorded call of MockService.ListMetricSnapshots, one
+// field per parameter.
+type MockServiceListMetricSnapshotsCall struct {
+	Ctx   context.Context
+	Actor Actor
+	In    ListMetricSnapshotsInput
+}
+
+// ListMetricSnapshotsCalls returns every recorded ListMetricSnapshots call, oldest first, with
+// its arguments typed. It reads the same log as Calls("ListMetricSnapshots").
+func (m *MockService) ListMetricSnapshotsCalls() []MockServiceListMetricSnapshotsCall {
+	var out []MockServiceListMetricSnapshotsCall
+	for _, c := range m.Recorder.Calls("ListMetricSnapshots") {
+		var r MockServiceListMetricSnapshotsCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Actor, _ = c.Args[1].(Actor)
+		r.In, _ = c.Args[2].(ListMetricSnapshotsInput)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServiceUpsertMetricSnapshotCall is one recorded call of MockService.UpsertMetricSnapshot, one
+// field per parameter.
+type MockServiceUpsertMetricSnapshotCall struct {
+	Ctx   context.Context
+	Actor Actor
+	In    UpsertMetricSnapshotInput
+}
+
+// UpsertMetricSnapshotCalls returns every recorded UpsertMetricSnapshot call, oldest first, with
+// its arguments typed. It reads the same log as Calls("UpsertMetricSnapshot").
+func (m *MockService) UpsertMetricSnapshotCalls() []MockServiceUpsertMetricSnapshotCall {
+	var out []MockServiceUpsertMetricSnapshotCall
+	for _, c := range m.Recorder.Calls("UpsertMetricSnapshot") {
+		var r MockServiceUpsertMetricSnapshotCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Actor, _ = c.Args[1].(Actor)
+		r.In, _ = c.Args[2].(UpsertMetricSnapshotInput)
 		out = append(out, r)
 	}
 	return out
@@ -4118,7 +4182,7 @@ func (m *MockSentHeadersReader) SentHeadersCalls() []MockSentHeadersReaderSentHe
 var _ SentHeadersReader = (*MockSentHeadersReader)(nil)
 
 // forge:section MockStore
-// forge:hash=b6e3dacf09df610f3a67b4ec7eb99dfad0157224e28c43f17ae8b52e09532675
+// forge:hash=aa87025b36f8aaa6f3a088bd6405224ba3f36439e276844baa372be6b197bd19
 
 // MockStore is a test mock for the Store interface.
 //
@@ -4191,6 +4255,10 @@ type MockStore struct {
 	GetClaimFunc                      func(context.Context, string, string) (*store.GtmClaim, error)
 	CreateClaimFunc                   func(context.Context, *store.GtmClaim) error
 	UpdateClaimFunc                   func(context.Context, *store.GtmClaim, int32) error
+	ListMetricSnapshotsFunc           func(context.Context, MetricSnapshotFilter) ([]*store.GtmMetricSnapshot, error)
+	GetMetricSnapshotFunc             func(context.Context, string, string) (*store.GtmMetricSnapshot, error)
+	CreateMetricSnapshotFunc          func(context.Context, *store.GtmMetricSnapshot) error
+	UpdateMetricSnapshotFunc          func(context.Context, *store.GtmMetricSnapshot, int32) error
 	ListStrategiesFunc                func(context.Context, StrategyFilter) ([]*store.GtmStrategy, error)
 	GetStrategyFunc                   func(context.Context, string, string) (*store.GtmStrategy, error)
 	CreateStrategyFunc                func(context.Context, *store.GtmStrategy) error
@@ -4870,6 +4938,42 @@ func (m *MockStore) UpdateClaim(ctx context.Context, row *store.GtmClaim, expect
 		return m.UpdateClaimFunc(ctx, row, expected)
 	}
 	return contractkit.MockNotSet("MockStore", "UpdateClaim")
+}
+
+// ListMetricSnapshots records the call and delegates to ListMetricSnapshotsFunc when set.
+func (m *MockStore) ListMetricSnapshots(ctx context.Context, f MetricSnapshotFilter) ([]*store.GtmMetricSnapshot, error) {
+	m.Recorder.Record("ListMetricSnapshots", ctx, f)
+	if m.ListMetricSnapshotsFunc != nil {
+		return m.ListMetricSnapshotsFunc(ctx, f)
+	}
+	return nil, contractkit.MockNotSet("MockStore", "ListMetricSnapshots")
+}
+
+// GetMetricSnapshot records the call and delegates to GetMetricSnapshotFunc when set.
+func (m *MockStore) GetMetricSnapshot(ctx context.Context, orgID string, id string) (*store.GtmMetricSnapshot, error) {
+	m.Recorder.Record("GetMetricSnapshot", ctx, orgID, id)
+	if m.GetMetricSnapshotFunc != nil {
+		return m.GetMetricSnapshotFunc(ctx, orgID, id)
+	}
+	return nil, contractkit.MockNotSet("MockStore", "GetMetricSnapshot")
+}
+
+// CreateMetricSnapshot records the call and delegates to CreateMetricSnapshotFunc when set.
+func (m *MockStore) CreateMetricSnapshot(ctx context.Context, row *store.GtmMetricSnapshot) error {
+	m.Recorder.Record("CreateMetricSnapshot", ctx, row)
+	if m.CreateMetricSnapshotFunc != nil {
+		return m.CreateMetricSnapshotFunc(ctx, row)
+	}
+	return contractkit.MockNotSet("MockStore", "CreateMetricSnapshot")
+}
+
+// UpdateMetricSnapshot records the call and delegates to UpdateMetricSnapshotFunc when set.
+func (m *MockStore) UpdateMetricSnapshot(ctx context.Context, row *store.GtmMetricSnapshot, expected int32) error {
+	m.Recorder.Record("UpdateMetricSnapshot", ctx, row, expected)
+	if m.UpdateMetricSnapshotFunc != nil {
+		return m.UpdateMetricSnapshotFunc(ctx, row, expected)
+	}
+	return contractkit.MockNotSet("MockStore", "UpdateMetricSnapshot")
 }
 
 // ListStrategies records the call and delegates to ListStrategiesFunc when set.
@@ -7361,6 +7465,90 @@ func (m *MockStore) UpdateClaimCalls() []MockStoreUpdateClaimCall {
 		var r MockStoreUpdateClaimCall
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.Row, _ = c.Args[1].(*store.GtmClaim)
+		r.Expected, _ = c.Args[2].(int32)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockStoreListMetricSnapshotsCall is one recorded call of MockStore.ListMetricSnapshots, one
+// field per parameter.
+type MockStoreListMetricSnapshotsCall struct {
+	Ctx context.Context
+	F   MetricSnapshotFilter
+}
+
+// ListMetricSnapshotsCalls returns every recorded ListMetricSnapshots call, oldest first, with
+// its arguments typed. It reads the same log as Calls("ListMetricSnapshots").
+func (m *MockStore) ListMetricSnapshotsCalls() []MockStoreListMetricSnapshotsCall {
+	var out []MockStoreListMetricSnapshotsCall
+	for _, c := range m.Recorder.Calls("ListMetricSnapshots") {
+		var r MockStoreListMetricSnapshotsCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.F, _ = c.Args[1].(MetricSnapshotFilter)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockStoreGetMetricSnapshotCall is one recorded call of MockStore.GetMetricSnapshot, one
+// field per parameter.
+type MockStoreGetMetricSnapshotCall struct {
+	Ctx   context.Context
+	OrgID string
+	ID    string
+}
+
+// GetMetricSnapshotCalls returns every recorded GetMetricSnapshot call, oldest first, with
+// its arguments typed. It reads the same log as Calls("GetMetricSnapshot").
+func (m *MockStore) GetMetricSnapshotCalls() []MockStoreGetMetricSnapshotCall {
+	var out []MockStoreGetMetricSnapshotCall
+	for _, c := range m.Recorder.Calls("GetMetricSnapshot") {
+		var r MockStoreGetMetricSnapshotCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.OrgID, _ = c.Args[1].(string)
+		r.ID, _ = c.Args[2].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockStoreCreateMetricSnapshotCall is one recorded call of MockStore.CreateMetricSnapshot, one
+// field per parameter.
+type MockStoreCreateMetricSnapshotCall struct {
+	Ctx context.Context
+	Row *store.GtmMetricSnapshot
+}
+
+// CreateMetricSnapshotCalls returns every recorded CreateMetricSnapshot call, oldest first, with
+// its arguments typed. It reads the same log as Calls("CreateMetricSnapshot").
+func (m *MockStore) CreateMetricSnapshotCalls() []MockStoreCreateMetricSnapshotCall {
+	var out []MockStoreCreateMetricSnapshotCall
+	for _, c := range m.Recorder.Calls("CreateMetricSnapshot") {
+		var r MockStoreCreateMetricSnapshotCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Row, _ = c.Args[1].(*store.GtmMetricSnapshot)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockStoreUpdateMetricSnapshotCall is one recorded call of MockStore.UpdateMetricSnapshot, one
+// field per parameter.
+type MockStoreUpdateMetricSnapshotCall struct {
+	Ctx      context.Context
+	Row      *store.GtmMetricSnapshot
+	Expected int32
+}
+
+// UpdateMetricSnapshotCalls returns every recorded UpdateMetricSnapshot call, oldest first, with
+// its arguments typed. It reads the same log as Calls("UpdateMetricSnapshot").
+func (m *MockStore) UpdateMetricSnapshotCalls() []MockStoreUpdateMetricSnapshotCall {
+	var out []MockStoreUpdateMetricSnapshotCall
+	for _, c := range m.Recorder.Calls("UpdateMetricSnapshot") {
+		var r MockStoreUpdateMetricSnapshotCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Row, _ = c.Args[1].(*store.GtmMetricSnapshot)
 		r.Expected, _ = c.Args[2].(int32)
 		out = append(out, r)
 	}

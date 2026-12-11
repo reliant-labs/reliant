@@ -47,6 +47,8 @@ type fakeStore struct {
 	pubs map[string]*store.GtmPublication
 	// eventsS holds the event tables (fake_store_events_test.go).
 	eventsS *fakeEvents
+	// metrics are gtm_metric_snapshots, by id (fake_store_metrics_test.go).
+	metrics map[string]*store.GtmMetricSnapshot
 	// failUpdateItem, when set, is returned by the next UpdateItem.
 	failUpdateItem error
 	// failRelease, when set, is returned by the next ReleaseItemSend.
