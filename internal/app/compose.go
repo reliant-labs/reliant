@@ -1476,6 +1476,7 @@ func (g *Graph) newInbox() (*inbox.Service, error) {
 		Items:         store.NewInboxDismissalExtStore(g.Database().ORM()),
 		Firings:       store.NewTriggerEventExtStore(g.Database().ORM()),
 		Notices:       store.NewTriggerExtStore(g.Database().ORM()),
+		InboxNotices:  store.NewInboxNoticeExtStore(g.Database().ORM()),
 		Registrations: store.NewTriggerRegistrationExtStore(g.Database().ORM()),
 		Recoveries:    store.NewWorktreeRecoveryExtStore(g.Database().ORM()),
 		Marks:         store.NewWorktreeExtStore(g.Database().ORM()),

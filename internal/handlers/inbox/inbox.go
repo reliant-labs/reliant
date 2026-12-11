@@ -57,7 +57,7 @@ var inboxItemPrefixes = []string{
 	inboxFailingPrefix, inboxLaunchFailedPrefix, inboxStoragePrefix,
 	inboxNeedsSetupPrefix, inboxRecoveryPrefix, inboxRunPausedPrefix, inboxDefinitionBrokenPrefix,
 	inboxWorktreeReclaimPrefix, inboxWorktreeMarkedPrefix, inboxPersonalFundingPrefix, inboxOrgKeyRejectedPrefix,
-	inboxNoOrgAccountPrefix, inboxOnPersonalAccountsPrefix,
+	inboxNoOrgAccountPrefix, inboxOnPersonalAccountsPrefix, inboxNoticePrefix,
 }
 
 // maxInboxDismissBatch bounds one Dismiss/Restore call ("Dismiss all" on a
@@ -106,6 +106,8 @@ type inboxReads struct {
 	// paused for want of an org account, and the caller's automations still
 	// on their own accounts in a team org.
 	automationNotices []*reliantv1.InboxItem
+	// notices are what workflows sent the caller (notify).
+	notices []*reliantv1.InboxItem
 	// orgs is the org of each chat, project ("chat:<id>", "project:<id>")
 	// and trigger ("trigger:<id>") the items are about, nil for one with no
 	// org yet: what ListInbox's org scope decides an item by (itemOrg).

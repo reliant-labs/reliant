@@ -498,6 +498,57 @@ func (m *MockItems) AttentionManagedChatsCalls() []MockItemsAttentionManagedChat
 // Compile-time check.
 var _ Items = (*MockItems)(nil)
 
+// forge:section MockInboxNotices
+// forge:hash=6ee29f8a24cc3b86ee3f11d5a926c2bcf5211aed86a9364a8cc79a1b42ac41d2
+
+// MockInboxNotices is a test mock for the InboxNotices interface.
+//
+// The embedded contractkit.Recorder records every call so tests can
+// assert call counts and captured arguments; each method's <Method>Calls
+// returns its calls with every argument as a named, typed field. Set
+// XxxFunc fields to override per-method behaviour; unset methods return the
+// canonical "MockInboxNotices.<Method>Func not set" error.
+type MockInboxNotices struct {
+	contractkit.Recorder
+	ListInboxNoticesFunc func(context.Context, string, time.Time, int) ([]*core.InboxNotice, error)
+}
+
+// ListInboxNotices records the call and delegates to ListInboxNoticesFunc when set.
+func (m *MockInboxNotices) ListInboxNotices(ctx context.Context, userID string, now time.Time, limit int) ([]*core.InboxNotice, error) {
+	m.Recorder.Record("ListInboxNotices", ctx, userID, now, limit)
+	if m.ListInboxNoticesFunc != nil {
+		return m.ListInboxNoticesFunc(ctx, userID, now, limit)
+	}
+	return nil, contractkit.MockNotSet("MockInboxNotices", "ListInboxNotices")
+}
+
+// MockInboxNoticesListInboxNoticesCall is one recorded call of MockInboxNotices.ListInboxNotices, one
+// field per parameter.
+type MockInboxNoticesListInboxNoticesCall struct {
+	Ctx    context.Context
+	UserID string
+	Now    time.Time
+	Limit  int
+}
+
+// ListInboxNoticesCalls returns every recorded ListInboxNotices call, oldest first, with
+// its arguments typed. It reads the same log as Calls("ListInboxNotices").
+func (m *MockInboxNotices) ListInboxNoticesCalls() []MockInboxNoticesListInboxNoticesCall {
+	var out []MockInboxNoticesListInboxNoticesCall
+	for _, c := range m.Recorder.Calls("ListInboxNotices") {
+		var r MockInboxNoticesListInboxNoticesCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.UserID, _ = c.Args[1].(string)
+		r.Now, _ = c.Args[2].(time.Time)
+		r.Limit, _ = c.Args[3].(int)
+		out = append(out, r)
+	}
+	return out
+}
+
+// Compile-time check.
+var _ InboxNotices = (*MockInboxNotices)(nil)
+
 // forge:section MockFirings
 // forge:hash=8af942dfa9b609b401fd77f416613abb323dbc2b243b688c5f6216b87d8fe4c2
 

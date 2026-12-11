@@ -869,6 +869,11 @@ func GetToolRegistry() []ToolDefinition {
 		// needs no filesystem, and the worker is where the Sentry DSN is.
 		{ToolReportBug, (*ToolsFactory).ReportBug, []ToolTag{TagReadOnly, TagCodingPlan, TagCodingDefault}, PlacementServer, false},
 
+		// Inbox notices. In no bundle: a workflow names it (an invoke_tool
+		// node, or an agent's tools: list). Server-placed: it writes one row
+		// for the run's owner.
+		{ToolNotify, (*ToolsFactory).Notify, []ToolTag{}, PlacementServer, false},
+
 		// Component tools
 		{ToolComponentLibrary, (*ToolsFactory).ComponentLibrary, []ToolTag{TagReadOnly, TagCodingPlan}, PlacementAny, false},
 

@@ -45,7 +45,7 @@ Tools are organized by tags for filtering:
 - [Information Retrieval](#information-retrieval) (6 tools)
 - [Workflow Management](#workflow-management) (28 tools)
 - [System & Execution](#system--execution) (4 tools)
-- [Other Tools](#other-tools) (122 tools)
+- [Other Tools](#other-tools) (123 tools)
 
 ---
 
@@ -1950,6 +1950,7 @@ _Miscellaneous tools and utilities._
 | [`manage_machine`](#manage_machine) | - | Start, stop, resize or label one of the user's own machines (from list_machines), exactly as Sett... |
 | [`manage_machine_pool`](#manage_machine_pool) | - | Define or delete one of the user's machine pools: a named set of their machines (those whose labe... |
 | [`metadata_writer`](#metadata_writer) | - | Writes and updates project metadata YAML file |
+| [`notify`](#notify) | - | Put a notice in the Inbox of the person who owns this run: a digest, a summary or a result they s... |
 | [`propose_connection`](#propose_connection) | - | Ask the person to connect an integration you need: GitHub, Slack, Gmail, Twilio, or an HTTP API (... |
 | [`report_bug`](#report_bug) | readonly, coding:plan, coding:default | Report a defect in Reliant itself, or in forge, to the Reliant engineering team. One call files i... |
 | [`request_machine`](#request_machine) | - | Offer the user the choice to connect a machine, when the task genuinely needs their computer. |
@@ -3054,6 +3055,16 @@ Both change where runs execute, so an interactive call raises an approval card s
 ### metadata_writer
 
 Writes and updates project metadata YAML file
+
+---
+
+### notify
+
+Put a notice in the Inbox of the person who owns this run: a digest, a summary or a result they should read. It is read-only for them (they read it and dismiss it) and expires on its own (30 days unless expires_in_days says otherwise, 90 at most). Nothing leaves Reliant and nobody else is told.
+
+title is one line (200 characters at most). body is Markdown (40,000 characters at most; a longer one is cut and says so); write it as text for a person, with no raw HTML. link, optional, is an https URL or a path in the app starting with "/". dedupe_key, optional, names the notice: a second call with the same key returns the notice already sent instead of sending another (use one per period, e.g. "founder-digest:2026-12-14"). A run may send at most 20 notices.
+
+In a workflow, call it as a node with no model: type: invoke_tool, tool: notify, params: `{title, body}.`
 
 ---
 

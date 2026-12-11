@@ -70,7 +70,8 @@ func inboxCategory(it *reliantv1.InboxItem) reliantv1.InboxCategory {
 	case reliantv1.InboxItemKind_INBOX_ITEM_KIND_AUTOMATION_FAILING,
 		reliantv1.InboxItemKind_INBOX_ITEM_KIND_AUTOMATION_LAUNCH_FAILED,
 		reliantv1.InboxItemKind_INBOX_ITEM_KIND_RUN_FINISHED,
-		reliantv1.InboxItemKind_INBOX_ITEM_KIND_AUTOMATION_RUN_PAUSED:
+		reliantv1.InboxItemKind_INBOX_ITEM_KIND_AUTOMATION_RUN_PAUSED,
+		reliantv1.InboxItemKind_INBOX_ITEM_KIND_NOTICE:
 		return reliantv1.InboxCategory_INBOX_CATEGORY_AUTOMATION
 	case reliantv1.InboxItemKind_INBOX_ITEM_KIND_STORAGE,
 		reliantv1.InboxItemKind_INBOX_ITEM_KIND_WORKTREE_RECLAIM,

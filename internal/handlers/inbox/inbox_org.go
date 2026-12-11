@@ -75,6 +75,11 @@ func (r *inboxReads) itemOrg(it *reliantv1.InboxItem) (*string, itemPlacement) {
 		org := orgKeyItemOrg(it)
 		return &org, placedInOrg
 	}
+	if org, ok := noticeOrg(it); ok {
+		// Sent by a run of that org; stored with it, so it stays in that
+		// org's scope after the run is gone.
+		return org, placedInOrg
+	}
 	if org, ok := automationNoticeOrg(it); ok {
 		// Named by its org (an admin's item is about an automation not
 		// theirs, whose org this read never looked up).

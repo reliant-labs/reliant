@@ -90,6 +90,9 @@ const (
 	// Defect reporting: an agent files a Reliant or forge bug with engineering
 	ToolReportBug = "report_bug"
 
+	// Inbox notices: a workflow tells the run's owner something in the Inbox
+	ToolNotify = "notify"
+
 	// Media tools
 	ToolGenerateImage = "generate_image"
 
@@ -251,6 +254,7 @@ var AllToolNames = []string{
 	ToolSaveRecommendations,
 	ToolMetadataWriter,
 	ToolReportBug,
+	ToolNotify,
 	ToolComponentLibrary,
 	// Workflow editing
 	ToolCreateWorkflow, ToolEditWorkflow, ToolWriteWorkflow,
@@ -327,7 +331,7 @@ var AllToolTags = []string{
 // cannot be imported here. TestNodeExposedToolNamesMatchTable in the tools
 // package holds the two equal; if it fails, node_exposure.go is authoritative.
 var NodeExposedToolNames = []string{
-	ToolAckGtmCrmSync, ToolGenerateImage, ToolGetRun, ToolListGtmCrmOutbox, ToolPlanGtmCrmSetup, ToolRecordGtmReply,
+	ToolAckGtmCrmSync, ToolGenerateImage, ToolGetRun, ToolListGtmCrmOutbox, ToolNotify, ToolPlanGtmCrmSetup, ToolRecordGtmReply,
 	ToolReportBug, ToolResolveGtmCrmStage, ToolSendToRun,
 }
 

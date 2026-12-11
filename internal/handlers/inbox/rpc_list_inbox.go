@@ -80,7 +80,7 @@ func (s *Service) ListInbox(
 	}
 	// The read may be shared with concurrent calls (sharedRead): this
 	// response gets its own copies.
-	for _, shared := range [][]*reliantv1.InboxItem{read.failing, read.storage, read.declarations, read.recovery, read.orgKeys, read.automationNotices} {
+	for _, shared := range [][]*reliantv1.InboxItem{read.failing, read.storage, read.declarations, read.recovery, read.orgKeys, read.automationNotices, read.notices} {
 		for _, it := range shared {
 			items = append(items, proto.CloneOf(it))
 		}
@@ -289,6 +289,16 @@ func (s *Service) readInbox(ctx context.Context, userID string) (*inboxReads, er
 		})
 		// Advisory: each automation shows its own pause and funding.
 		advisory("Failed to list the org account notices of the caller's automations for inbox", err)
+		return nil
+	})
+	g.Go(func() error {
+		err := lim.do(gctx, func() (err error) {
+			out.notices, err = s.noticeItems(gctx, userID)
+			return err
+		})
+		// Advisory: a notice is informational, and the run that sent it
+		// keeps its result.
+		advisory("Failed to list the caller's notices for inbox", err)
 		return nil
 	})
 	// Recoveries are durable catalog entries, NOT machine storage observations.
