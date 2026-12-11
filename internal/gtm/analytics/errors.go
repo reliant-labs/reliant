@@ -42,7 +42,7 @@ var (
 	// with no environment resolver (or no token for it).
 	errEnvFilterUnavailable = unavailableError{detail: "filtering by environment is not configured"}
 
-	errInsecureControlPlaneURL = clientError("analytics: the control-plane URL must be https (http only to a loopback host)")
+	errInsecureControlPlaneURL = clientError("analytics: the control-plane URL must be https (http only to a loopback host or an in-cluster service)")
 	errUnsafeRedirect          = clientError("analytics: refused a control-plane redirect off https or to another host")
 )
 
@@ -119,7 +119,8 @@ func ErrEnvLookupFailed() error { return errEnvLookupFailed }
 func ErrEnvFilterUnavailable() error { return errEnvFilterUnavailable }
 
 // ErrInsecureControlPlaneURL is a control-plane URL the analytics token
-// would cross in the clear: anything but https, or http to a loopback host.
+// would cross in the clear: anything but https, or http to a loopback host or
+// an in-cluster service.
 func ErrInsecureControlPlaneURL() error { return errInsecureControlPlaneURL }
 
 // ErrUnsafeRedirect is a control-plane redirect the client refuses to follow.

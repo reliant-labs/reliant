@@ -43,15 +43,32 @@ func TestUpdateFirstPartySources_Generated(t *testing.T) {
 			},
 		},
 		{
-			Name: "an agent is PermissionDenied",
+			Name: "who wrote them goes out with them",
 			Req:  connect.NewRequest(&pb.UpdateFirstPartySourcesRequest{OrgId: testOrg, Domains: []string{"acme.dev"}}),
 			Ctx:  gtm.AuthedContext(t),
 			Setup: func(t *testing.T) {
 				m.UpdateFirstPartySourcesFunc = func(context.Context, gtmsvc.Actor, gtmsvc.UpdateFirstPartySourcesInput) (gtmsvc.FirstPartySources, error) {
-					return gtmsvc.FirstPartySources{}, &gtmsvc.PersonOnlyError{Action: "set the org's first-party domains and repos"}
+					return gtmsvc.FirstPartySources{OrgID: testOrg, Domains: []string{"acme.dev"}, Revision: 3, UpdatedBy: "test-user",
+						UpdatedByKind: gtmsvc.WrittenByAgent, UpdatedChatID: "chat-1", ConfirmedByPerson: true}, nil
 				}
 			},
-			WantErr: connect.CodePermissionDenied,
+			Check: func(t *testing.T, resp *connect.Response[pb.UpdateFirstPartySourcesResponse]) {
+				src := resp.Msg.GetSources()
+				assert.Equal(t, pb.GtmActorKind_GTM_ACTOR_KIND_AGENT, src.GetUpdatedByKind())
+				assert.Equal(t, "chat-1", src.GetUpdatedChatId())
+				assert.True(t, src.GetConfirmedByPerson())
+			},
+		},
+		{
+			Name: "an agent's change to a list a person set is FailedPrecondition",
+			Req:  connect.NewRequest(&pb.UpdateFirstPartySourcesRequest{OrgId: testOrg, ExpectedRevision: 1, Domains: []string{"acme.io"}}),
+			Ctx:  gtm.AuthedContext(t),
+			Setup: func(t *testing.T) {
+				m.UpdateFirstPartySourcesFunc = func(context.Context, gtmsvc.Actor, gtmsvc.UpdateFirstPartySourcesInput) (gtmsvc.FirstPartySources, error) {
+					return gtmsvc.FirstPartySources{}, &gtmsvc.PersonWrittenError{Fields: []gtmsvc.PositioningField{gtmsvc.FieldDomains}}
+				}
+			},
+			WantErr: connect.CodeFailedPrecondition,
 		},
 		{
 			Name: "a bad entry is InvalidArgument",

@@ -180,6 +180,9 @@ const (
 	ToolSaveGtmPositioning = "save_gtm_positioning"
 	ToolListGtmFacts       = "list_gtm_facts"
 	ToolSaveGtmFact        = "save_gtm_fact"
+	// Set the org's first-party domains, repos and product names: where a
+	// SOURCED fact's evidence must be.
+	ToolSaveGtmFirstPartySources = "save_gtm_first_party_sources"
 	// GTM linked workflows (gtm_workflow_tools.go).
 	ToolLinkGtmWorkflow        = "link_gtm_workflow"
 	ToolGetGtmWorkflowTemplate = "get_gtm_workflow_template"
@@ -227,7 +230,7 @@ var AllToolNames = []string{
 	ToolListGtmCampaigns, ToolSaveGtmCampaign, ToolListGtmCalendar, ToolSaveGtmItem,
 	ToolListGtmChannels, ToolSaveGtmChannel, ToolGetGtmPositioning, ToolCheckGtmClaims,
 	ToolReadProductAnalytics, ToolAttachGtmAsset, ToolSendGtmEmail,
-	ToolSaveGtmPositioning, ToolListGtmFacts, ToolSaveGtmFact,
+	ToolSaveGtmPositioning, ToolListGtmFacts, ToolSaveGtmFact, ToolSaveGtmFirstPartySources,
 	ToolLinkGtmWorkflow, ToolGetGtmWorkflowTemplate,
 	ToolListGtmCampaignSteps, ToolUpdateGtmCampaignStep,
 	ToolSaveGtmProspect, ToolListGtmProspects, ToolSetGtmProspectStatus,

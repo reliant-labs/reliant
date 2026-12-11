@@ -85,7 +85,9 @@
 #                it. A package that times out is named as a host/budget
 #                failure (the step's reason, the record's go_timeouts) and
 #                rerun once, alone; the step passes when timeouts were its
-#                only failures and every rerun passed (go_reruns)
+#                only failures and every rerun passed (go_reruns). A package
+#                that failed otherwise is named with its failed tests (the
+#                step's reason, the record's go_failures)
 #   test-web     task test:web  (every vitest file)
 #   test-electron task test:electron
 #   integration  task test:integration  (packages with integration-tagged
@@ -444,7 +446,8 @@ cmd_run() {
     res=FAIL reason=""
     [ "$rc" = 0 ] && res=PASS
     [ "$step" = coverage ] && [ "$rc" = 3 ] && res=UNJUDGED reason="a Go package timed out: no whole run to judge"
-    [ "$step" = test-go ] && [ -s "$L/go-timeouts" ] && reason="timed out (host/budget): $(paste -sd, "$L/go-timeouts")"
+    [ "$step" = test-go ] && [ -s "$L/go-failures" ] && reason="failed: $(go_failures_text <"$L/go-failures")"
+    [ "$step" = test-go ] && [ -s "$L/go-timeouts" ] && reason="${reason:+$reason; }timed out (host/budget): $(paste -sd, "$L/go-timeouts")"
     [ "$res" = PASS ] || fail=1
     echo "release-gate: $step $([ "$res" = PASS ] && echo PASS || echo "$res (rc $rc; $L/$step.log)")${reason:+: $reason} in $((e - s))s"
     # What failed, in this log too (a CI job log shows only this output).
@@ -465,6 +468,12 @@ cmd_run() {
   fi
   if [ -s "$L/go-reruns" ]; then
     go_extra=$(jq -c --slurpfile r "$L/go-reruns" '. + {go_reruns: $r[0]}' <<<"$go_extra")
+  fi
+  # test_go's failures that were not timeouts, with their failed tests: the
+  # step log stays on the gate's host, so without these a red record names
+  # nothing a fixer elsewhere can act on (control-plane#4817).
+  if [ -s "$L/go-failures" ]; then
+    go_extra=$(jq -c --slurpfile f "$L/go-failures" '. + {go_failures: $f[0]}' <<<"$go_extra")
   fi
   # The coverage step's measurement (run_step coverage), for `release-gate.sh coverage`.
   if [ -s "$L/coverage.json" ]; then
@@ -608,7 +617,8 @@ cmd_assemble() {
          + ([.[].reason // empty] | unique | if length > 0 then {reason: join("; ")} else {} end)]}
       + (if $coverage then {coverage: $coverage} else {} end)
       + ([$parts[].go_timeouts // [] | .[]] | unique | if length > 0 then {go_timeouts: .} else {} end)
-      + ([$parts[].go_reruns // {}] | add | if length > 0 then {go_reruns: .} else {} end)' <<<"$parts") || die "cannot assemble the parts (above)"
+      + ([$parts[].go_reruns // {}] | add | if length > 0 then {go_reruns: .} else {} end)
+      + ([$parts[].go_failures // {}] | add | if length > 0 then {go_failures: .} else {} end)' <<<"$parts") || die "cannot assemble the parts (above)"
   md=$( {
     echo "### release-gate: $(git rev-parse --short "$sha") $([ "$(jq -r .result <<<"$json")" = PASS ] && echo PASSED || echo FAILED) (assembled from $(jq '.parts | length' <<<"$json") parallel parts)"
     echo
@@ -808,10 +818,33 @@ lane_packages() {
     jq -rR "fromjson? | select(type == \"object\") | $filter | .Package // empty" "$d/results.json" 2>/dev/null
   done | sort -u
 }
-# A package whose test binary hit -timeout (Go prints this, then the goroutines).
-timed_out_packages() { lane_packages 'select(.Action == "output" and ((.Output // "") | startswith("panic: test timed out after")))' "$@"; }
+# A package whose test binary hit -timeout (Go prints this, then the goroutines),
+# or that go test killed itself a minute past -timeout because the binary was
+# too starved to reach its own panic (main at 5c63cf9db: internal/db,
+# handlers/chat and runtime/activities/handlers, read as test failures).
+timed_out_packages() { lane_packages 'select(.Action == "output" and ((.Output // "") | startswith("panic: test timed out after") or startswith("*** Test killed with quit: ran too long")))' "$@"; }
 # A package that failed (a test, its binary, its build).
 failed_packages() { lane_packages 'select(.Action == "fail" and (.Test // "") == "")' "$@"; }
+
+# go_failures <packages, one per line> <lane dir>...: the record's
+# go_failures, {package: [its failed top-level tests]}, for the given
+# packages. A package that failed with no failed test (its build, its test
+# binary) maps to [].
+go_failures() {
+  local pkgs=$1 d; shift
+  for d in "$@"; do
+    [ -s "$d/results.json" ] && cat "$d/results.json"
+  done | jq -cnR --arg pkgs "$pkgs" '
+    ($pkgs | split("\n") | map(select(. != ""))) as $p
+    | [inputs | fromjson? | select(type == "object" and .Action == "fail" and (.Test // "") != "")
+       | select(.Test | contains("/") | not) | {Package, Test}] as $failed
+    | reduce $p[] as $k ({}; .[$k] = ([$failed[] | select(.Package == $k) | .Test] | unique))'
+}
+# go_failures_text: a go_failures document (stdin) as one line, for the
+# step's reason: "pkg (TestA, TestB); pkg2", at most 10 tests a package.
+go_failures_text() {
+  jq -r 'to_entries | map(.key + (if (.value | length) > 0 then " (" + (.value[:10] | join(", ")) + (if (.value | length) > 10 then ", …" else "" end) + ")" else "" end)) | join("; ")'
+}
 
 # go_test_lane <lane> <timeout or ""> <package>...: `task test` into lane
 # <lane> of this run's test record. -vet=off (GO_TEST_VET, Taskfile.yml): the
@@ -865,9 +898,12 @@ test_go() {
   local -a dirs=() timed=() failed=() unexplained=()
   for p in "${lanes[@]}"; do dirs+=("$FORGE_TEST_RUN/$p"); done
   mapfile -t timed < <(timed_out_packages "${dirs[@]}")
-  [ "${#timed[@]}" -gt 0 ] || return 1
   mapfile -t failed < <(failed_packages "${dirs[@]}")
   mapfile -t unexplained < <(comm -23 <(printf '%s\n' "${failed[@]}") <(printf '%s\n' "${timed[@]}") | grep -v '^$')
+  if [ "${#timed[@]}" -eq 0 ]; then
+    test_go_failed "${dirs[@]}"
+    return 1
+  fi
   echo "test-go: TIMED OUT (host/budget, not a test failure): ${timed[*]}"
   local reruns='{}' r to left=()
   i=0
@@ -879,17 +915,26 @@ test_go() {
     elif [ -n "$(timed_out_packages "$FORGE_TEST_RUN/unit-rerun-$i")" ]; then
       r=TIMEOUT; left+=("$p"); echo "test-go: $p timed out again on its rerun: give it a budget in scripts/go-test-budgets.txt or make it fast"
     else
-      r=FAIL; unexplained+=("$p"); echo "test-go: $p FAILED on its rerun (a test failure, not only a timeout)"
+      r=FAIL; unexplained+=("$p"); dirs+=("$FORGE_TEST_RUN/unit-rerun-$i"); echo "test-go: $p FAILED on its rerun (a test failure, not only a timeout)"
     fi
     reruns=$(jq -c --arg p "$p" --arg r "$r" '. + {($p): $r}' <<<"$reruns")
   done
   echo "$reruns" >"$L/go-reruns"
   [ "${#left[@]}" -eq 0 ] || printf '%s\n' "${left[@]}" >"$L/go-timeouts"
   if [ "${#unexplained[@]}" -gt 0 ]; then
-    echo "test-go: FAILED (not a timeout): ${unexplained[*]}"
+    test_go_failed "${dirs[@]}"
     return 1
   fi
   [ "${#left[@]}" -eq 0 ]
+}
+
+# test_go_failed <lane dir>...: names test_go's $unexplained packages (failed,
+# not by a timeout) with their failed tests, in the log and in $L/go-failures
+# (the record's go_failures).
+test_go_failed() {
+  [ "${#unexplained[@]}" -gt 0 ] || return 0
+  go_failures "$(printf '%s\n' "${unexplained[@]}")" "$@" >"$L/go-failures"
+  echo "test-go: FAILED (not a timeout): $(go_failures_text <"$L/go-failures")"
 }
 
 # pinned_forge_bin builds the forge go.mod pins ONCE, before the Go tests, and
