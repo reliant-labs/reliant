@@ -1260,5 +1260,5 @@ func crmConnectorFromRow(r *store.GtmCrmConnector) CRMConnector {
 
 func settingsFromRow(r *store.GtmOrgSetting) Settings {
 	return Settings{OrgID: r.OrgID, CRMIncludeBodies: r.CrmIncludeBodies, Revision: r.Revision, UpdatedBy: r.UpdatedBy, UpdatedAt: r.UpdatedAt,
-		Links: linkSettingsFromRow(r)}
+		Links: linkSettingsFromRow(r), EventPreferences: eventPreferencesFromRow(r)}
 }
