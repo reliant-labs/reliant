@@ -33,6 +33,11 @@ enum GtmWorkflowPurpose {
   // Publishes approved long posts to the org's site.
   GTM_WORKFLOW_PURPOSE_BLOG_PUBLISHER = 6;
   GTM_WORKFLOW_PURPOSE_OTHER = 7;
+  // 8 and 9 are held for the event workflows (EVENT_FINDER,
+  // EVENT_FOLLOW_UP).
+  // Searches public forums (Hacker News) for the org's signal monitors and
+  // stores the matches as signals, org-wide: no campaign.
+  GTM_WORKFLOW_PURPOSE_SIGNAL_WATCH = 10;
 }
 
 // GtmWorkflowTemplateSource is who wrote a workflow template.

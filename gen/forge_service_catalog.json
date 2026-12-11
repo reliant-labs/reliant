@@ -37125,7 +37125,8 @@
             "GTM_WORKFLOW_PURPOSE_FOLLOW_UP_SENDER",
             "GTM_WORKFLOW_PURPOSE_CRM_SYNC",
             "GTM_WORKFLOW_PURPOSE_BLOG_PUBLISHER",
-            "GTM_WORKFLOW_PURPOSE_OTHER"
+            "GTM_WORKFLOW_PURPOSE_OTHER",
+            "GTM_WORKFLOW_PURPOSE_SIGNAL_WATCH"
           ],
           "reliant.v1.GtmWorkflowRunState": [
             "GTM_WORKFLOW_RUN_STATE_UNSPECIFIED",
@@ -37458,7 +37459,8 @@
             4,
             5,
             6,
-            7
+            7,
+            10
           ],
           "reliant.v1.GtmWorkflowRunState": [
             0,

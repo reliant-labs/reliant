@@ -999,3 +999,68 @@ func toStrings(v any) []string {
 	}
 	return out
 }
+
+// The signal watcher: org-wide (no campaign), no machine, Hacker News only;
+// the ranker has no tools; the only actions are the Algolia GET and the
+// optional Slack post; the digest goes to the Inbox by default and a
+// listed signal is marked only once its digest was delivered.
+func TestSignalWatchTemplate(t *testing.T) {
+	seed, nodes := seedNodes(t, "signal-watch")
+	assert.Equal(t, gtm.WorkflowSignalWatch, seed.Purpose)
+	assert.False(t, seed.NeedsMachine)
+	assert.False(t, seed.NeedsMCP)
+	assert.NotContains(t, seed.Definition, "campaign_id")
+	assert.Contains(t, seed.Definition, "default: inbox")
+	assert.NotContains(t, strings.ToLower(seed.Definition), "reddit", "Reddit is not read")
+	assert.NotContains(t, strings.ToLower(seed.Definition), "lobste.rs")
+	require.NoError(t, gtm.CheckWorkflowTemplateDefinition(seed.Purpose, seed.Definition))
+
+	rank := nodes["rank"]
+	assert.Equal(t, "builtin://structured-agent", rank["ref"])
+	assert.Empty(t, rank["args"].(map[string]any)["tools"], "the ranker has no tools")
+	assert.Contains(t, rank["args"].(map[string]any)["system_prompt"], "no generated or AI-edited text")
+
+	// Every action, the loop's inline body included.
+	var actions []map[string]any
+	for _, n := range nodes {
+		if n["type"] == "action" {
+			actions = append(actions, n)
+		}
+		if inline, ok := n["inline"].(map[string]any); ok {
+			for _, in := range inline["nodes"].([]any) {
+				if m := in.(map[string]any); m["type"] == "action" {
+					actions = append(actions, m)
+				}
+			}
+		}
+	}
+	require.Len(t, actions, 2)
+	for _, a := range actions {
+		switch a["uses"] {
+		case "http/request@1":
+			with := a["with"].(map[string]any)
+			assert.Equal(t, "https://hn.algolia.com/api/v1/search_by_date", with["url"], "a literal origin")
+			assert.Equal(t, "GET", with["method"])
+			assert.Equal(t, false, with["follow_redirects"])
+		case "slack/message.post@1":
+			assert.Contains(t, a["condition"], "inputs.deliver != 'inbox'")
+			assert.Contains(t, a["condition"], "inputs.slack_channel != ''")
+		default:
+			t.Errorf("unexpected action %v", a["uses"])
+		}
+	}
+
+	save := nodes["save"]
+	assert.Equal(t, "save_gtm_signals", save["tool"])
+	params := save["params"].(map[string]any)
+	assert.Contains(t, params["candidate_ids"], "nodes.batch.to_rank")
+	assert.Contains(t, params["signals"], "'draft_kind': 'talking_points'")
+
+	notify := nodes["notify"]
+	assert.Equal(t, "notify", notify["tool"])
+	assert.Contains(t, notify["condition"], "inputs.deliver != 'slack'")
+	assert.Equal(t, "/gtm/signals", notify["params"].(map[string]any)["link"])
+	assert.Contains(t, notify["params"].(map[string]any)["dedupe_key"], "gtm-signal-watch:")
+	assert.Contains(t, nodes["mark"]["condition"], "is_error.orValue(true) == false", "marked only once delivered")
+	assert.Equal(t, true, nodes["pending"]["params"].(map[string]any)["undigested"])
+}
