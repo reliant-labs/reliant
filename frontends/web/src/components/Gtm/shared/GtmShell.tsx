@@ -35,6 +35,7 @@ export const GTM_PAGE_LABELS: Record<GtmShellPage, string> = {
   calendar: "Calendar",
   channels: "Channels",
   positioning: "Positioning & facts",
+  signals: "Signals",
   settings: "Settings",
 };
 

@@ -24,6 +24,7 @@ import {
   CalendarDays,
   Compass,
   Megaphone,
+  Radar,
   Radio,
   SquareKanban,
   Bell,
@@ -662,6 +663,7 @@ export const gtmArea: NavArea = {
     gtmRow("calendar", "Calendar", CalendarDays),
     gtmRow("channels", "Channels", Radio),
     gtmRow("positioning", "Positioning & facts", BadgeCheck),
+    gtmRow("signals", "Signals", Radar),
     gtmRow("settings", "Settings", Settings),
   ],
 };

@@ -148,7 +148,7 @@ export function inboxPath(ctx?: PathContext): string {
 }
 
 /** A GTM page (components/Gtm): Strategies (with the strategy library), Campaigns, Calendar, Channels, Positioning & facts, Settings. */
-export type GtmPage = "strategy" | "campaigns" | "calendar" | "channels" | "positioning" | "settings";
+export type GtmPage = "strategy" | "campaigns" | "calendar" | "channels" | "positioning" | "signals" | "settings";
 
 /** The GTM area (`/gtm` is its Overview); `page` one of its pages. Gated per org (components/Gtm/shared/access.ts). */
 export function gtmPath(page?: GtmPage, ctx?: PathContext): string {
