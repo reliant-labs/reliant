@@ -65,7 +65,8 @@ var featureGatedTools = map[string]featuregate.Feature{
 	ToolPlanGtmCrmSetup:    featuregate.GTM,
 	ToolResolveGtmCrmStage: featuregate.GTM,
 	// The reply watcher's step (gtm_reply_tools.go).
-	ToolRecordGtmReply: featuregate.GTM,
+	ToolRecordGtmReply:     featuregate.GTM,
+	ToolCreateGtmShareLink: featuregate.GTM,
 }
 
 // featureGatedOverride replaces featureGatedTools for the length of a test

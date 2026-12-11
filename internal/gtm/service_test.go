@@ -205,6 +205,30 @@ func TestEveryMethodIsNotFoundWhenTheGateRefuses(t *testing.T) {
 			_, err := s.ReadProductAnalytics(ctx(), a, AnalyticsQuery{Template: AnalyticsEventCounts})
 			return err
 		},
+		"CreateShareLink": func(s Service, a Actor) error {
+			_, err := s.CreateShareLink(ctx(), a, CreateShareLinkInput{ItemID: "x"})
+			return err
+		},
+		"ActivateShareLink": func(s Service, a Actor) error {
+			_, err := s.ActivateShareLink(ctx(), a, ShareLinkRef{ID: "x", ExpectedRevision: 1})
+			return err
+		},
+		"RevokeShareLink": func(s Service, a Actor) error {
+			_, err := s.RevokeShareLink(ctx(), a, ShareLinkRef{ID: "x", ExpectedRevision: 1})
+			return err
+		},
+		"UpdateShareLink": func(s Service, a Actor) error {
+			_, err := s.UpdateShareLink(ctx(), a, UpdateShareLinkInput{ID: "x", ExpectedRevision: 1})
+			return err
+		},
+		"ListShareLinks": func(s Service, a Actor) error {
+			_, err := s.ListShareLinks(ctx(), a, ListShareLinksInput{ItemID: "x"})
+			return err
+		},
+		"ListShareViews": func(s Service, a Actor) error {
+			_, err := s.ListShareViews(ctx(), a, ListShareViewsInput{LinkID: "x"})
+			return err
+		},
 	}
 	gateErr := errors.New("membership outage")
 	refusals := map[string]struct {

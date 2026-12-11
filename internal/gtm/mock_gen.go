@@ -20,7 +20,7 @@ import (
 )
 
 // forge:section MockService
-// forge:hash=81f2dfdaa24807bcf46e915ec29a10fb29307b6c8f65a8569f7fcdd77327b5d1
+// forge:hash=e06fea7078e00eaea9493887728be1bfe2cc0aeb7a30556e5315b476f3171770
 
 // MockService is a test mock for the Service interface.
 //
@@ -84,6 +84,13 @@ type MockService struct {
 	GetAssetFunc                   func(context.Context, Actor, GetAssetInput) (Asset, error)
 	CreateAssetUploadFunc          func(context.Context, Actor, CreateAssetUploadInput) (AssetUpload, error)
 	ConfirmAssetUploadFunc         func(context.Context, Actor, ConfirmAssetUploadInput) (Asset, error)
+	CreateShareLinkFunc            func(context.Context, Actor, CreateShareLinkInput) (ShareLink, error)
+	ActivateShareLinkFunc          func(context.Context, Actor, ShareLinkRef) (ShareLink, error)
+	RevokeShareLinkFunc            func(context.Context, Actor, ShareLinkRef) (ShareLink, error)
+	UpdateShareLinkFunc            func(context.Context, Actor, UpdateShareLinkInput) (ShareLink, error)
+	ListShareLinksFunc             func(context.Context, Actor, ListShareLinksInput) (ListShareLinksResult, error)
+	ListShareViewsFunc             func(context.Context, Actor, ListShareViewsInput) (ListShareViewsResult, error)
+	OpenShareFunc                  func(context.Context, OpenShareInput) (SharedContent, error)
 	GetAssetDownloadFunc           func(context.Context, Actor, GetAssetDownloadInput) (AssetDownload, error)
 	DeleteAssetFunc                func(context.Context, Actor, DeleteAssetInput) error
 	AttachFromAttachmentFunc       func(context.Context, Actor, AttachFromAttachmentInput) (Asset, error)
@@ -611,6 +618,69 @@ func (m *MockService) ConfirmAssetUpload(ctx context.Context, actor Actor, in Co
 		return m.ConfirmAssetUploadFunc(ctx, actor, in)
 	}
 	return Asset{}, contractkit.MockNotSet("MockService", "ConfirmAssetUpload")
+}
+
+// CreateShareLink records the call and delegates to CreateShareLinkFunc when set.
+func (m *MockService) CreateShareLink(ctx context.Context, actor Actor, in CreateShareLinkInput) (ShareLink, error) {
+	m.Recorder.Record("CreateShareLink", ctx, actor, in)
+	if m.CreateShareLinkFunc != nil {
+		return m.CreateShareLinkFunc(ctx, actor, in)
+	}
+	return ShareLink{}, contractkit.MockNotSet("MockService", "CreateShareLink")
+}
+
+// ActivateShareLink records the call and delegates to ActivateShareLinkFunc when set.
+func (m *MockService) ActivateShareLink(ctx context.Context, actor Actor, in ShareLinkRef) (ShareLink, error) {
+	m.Recorder.Record("ActivateShareLink", ctx, actor, in)
+	if m.ActivateShareLinkFunc != nil {
+		return m.ActivateShareLinkFunc(ctx, actor, in)
+	}
+	return ShareLink{}, contractkit.MockNotSet("MockService", "ActivateShareLink")
+}
+
+// RevokeShareLink records the call and delegates to RevokeShareLinkFunc when set.
+func (m *MockService) RevokeShareLink(ctx context.Context, actor Actor, in ShareLinkRef) (ShareLink, error) {
+	m.Recorder.Record("RevokeShareLink", ctx, actor, in)
+	if m.RevokeShareLinkFunc != nil {
+		return m.RevokeShareLinkFunc(ctx, actor, in)
+	}
+	return ShareLink{}, contractkit.MockNotSet("MockService", "RevokeShareLink")
+}
+
+// UpdateShareLink records the call and delegates to UpdateShareLinkFunc when set.
+func (m *MockService) UpdateShareLink(ctx context.Context, actor Actor, in UpdateShareLinkInput) (ShareLink, error) {
+	m.Recorder.Record("UpdateShareLink", ctx, actor, in)
+	if m.UpdateShareLinkFunc != nil {
+		return m.UpdateShareLinkFunc(ctx, actor, in)
+	}
+	return ShareLink{}, contractkit.MockNotSet("MockService", "UpdateShareLink")
+}
+
+// ListShareLinks records the call and delegates to ListShareLinksFunc when set.
+func (m *MockService) ListShareLinks(ctx context.Context, actor Actor, in ListShareLinksInput) (ListShareLinksResult, error) {
+	m.Recorder.Record("ListShareLinks", ctx, actor, in)
+	if m.ListShareLinksFunc != nil {
+		return m.ListShareLinksFunc(ctx, actor, in)
+	}
+	return ListShareLinksResult{}, contractkit.MockNotSet("MockService", "ListShareLinks")
+}
+
+// ListShareViews records the call and delegates to ListShareViewsFunc when set.
+func (m *MockService) ListShareViews(ctx context.Context, actor Actor, in ListShareViewsInput) (ListShareViewsResult, error) {
+	m.Recorder.Record("ListShareViews", ctx, actor, in)
+	if m.ListShareViewsFunc != nil {
+		return m.ListShareViewsFunc(ctx, actor, in)
+	}
+	return ListShareViewsResult{}, contractkit.MockNotSet("MockService", "ListShareViews")
+}
+
+// OpenShare records the call and delegates to OpenShareFunc when set.
+func (m *MockService) OpenShare(ctx context.Context, in OpenShareInput) (SharedContent, error) {
+	m.Recorder.Record("OpenShare", ctx, in)
+	if m.OpenShareFunc != nil {
+		return m.OpenShareFunc(ctx, in)
+	}
+	return SharedContent{}, contractkit.MockNotSet("MockService", "OpenShare")
 }
 
 // GetAssetDownload records the call and delegates to GetAssetDownloadFunc when set.
@@ -2216,6 +2286,158 @@ func (m *MockService) ConfirmAssetUploadCalls() []MockServiceConfirmAssetUploadC
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.Actor, _ = c.Args[1].(Actor)
 		r.In, _ = c.Args[2].(ConfirmAssetUploadInput)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServiceCreateShareLinkCall is one recorded call of MockService.CreateShareLink, one
+// field per parameter.
+type MockServiceCreateShareLinkCall struct {
+	Ctx   context.Context
+	Actor Actor
+	In    CreateShareLinkInput
+}
+
+// CreateShareLinkCalls returns every recorded CreateShareLink call, oldest first, with
+// its arguments typed. It reads the same log as Calls("CreateShareLink").
+func (m *MockService) CreateShareLinkCalls() []MockServiceCreateShareLinkCall {
+	var out []MockServiceCreateShareLinkCall
+	for _, c := range m.Recorder.Calls("CreateShareLink") {
+		var r MockServiceCreateShareLinkCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Actor, _ = c.Args[1].(Actor)
+		r.In, _ = c.Args[2].(CreateShareLinkInput)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServiceActivateShareLinkCall is one recorded call of MockService.ActivateShareLink, one
+// field per parameter.
+type MockServiceActivateShareLinkCall struct {
+	Ctx   context.Context
+	Actor Actor
+	In    ShareLinkRef
+}
+
+// ActivateShareLinkCalls returns every recorded ActivateShareLink call, oldest first, with
+// its arguments typed. It reads the same log as Calls("ActivateShareLink").
+func (m *MockService) ActivateShareLinkCalls() []MockServiceActivateShareLinkCall {
+	var out []MockServiceActivateShareLinkCall
+	for _, c := range m.Recorder.Calls("ActivateShareLink") {
+		var r MockServiceActivateShareLinkCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Actor, _ = c.Args[1].(Actor)
+		r.In, _ = c.Args[2].(ShareLinkRef)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServiceRevokeShareLinkCall is one recorded call of MockService.RevokeShareLink, one
+// field per parameter.
+type MockServiceRevokeShareLinkCall struct {
+	Ctx   context.Context
+	Actor Actor
+	In    ShareLinkRef
+}
+
+// RevokeShareLinkCalls returns every recorded RevokeShareLink call, oldest first, with
+// its arguments typed. It reads the same log as Calls("RevokeShareLink").
+func (m *MockService) RevokeShareLinkCalls() []MockServiceRevokeShareLinkCall {
+	var out []MockServiceRevokeShareLinkCall
+	for _, c := range m.Recorder.Calls("RevokeShareLink") {
+		var r MockServiceRevokeShareLinkCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Actor, _ = c.Args[1].(Actor)
+		r.In, _ = c.Args[2].(ShareLinkRef)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServiceUpdateShareLinkCall is one recorded call of MockService.UpdateShareLink, one
+// field per parameter.
+type MockServiceUpdateShareLinkCall struct {
+	Ctx   context.Context
+	Actor Actor
+	In    UpdateShareLinkInput
+}
+
+// UpdateShareLinkCalls returns every recorded UpdateShareLink call, oldest first, with
+// its arguments typed. It reads the same log as Calls("UpdateShareLink").
+func (m *MockService) UpdateShareLinkCalls() []MockServiceUpdateShareLinkCall {
+	var out []MockServiceUpdateShareLinkCall
+	for _, c := range m.Recorder.Calls("UpdateShareLink") {
+		var r MockServiceUpdateShareLinkCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Actor, _ = c.Args[1].(Actor)
+		r.In, _ = c.Args[2].(UpdateShareLinkInput)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServiceListShareLinksCall is one recorded call of MockService.ListShareLinks, one
+// field per parameter.
+type MockServiceListShareLinksCall struct {
+	Ctx   context.Context
+	Actor Actor
+	In    ListShareLinksInput
+}
+
+// ListShareLinksCalls returns every recorded ListShareLinks call, oldest first, with
+// its arguments typed. It reads the same log as Calls("ListShareLinks").
+func (m *MockService) ListShareLinksCalls() []MockServiceListShareLinksCall {
+	var out []MockServiceListShareLinksCall
+	for _, c := range m.Recorder.Calls("ListShareLinks") {
+		var r MockServiceListShareLinksCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Actor, _ = c.Args[1].(Actor)
+		r.In, _ = c.Args[2].(ListShareLinksInput)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServiceListShareViewsCall is one recorded call of MockService.ListShareViews, one
+// field per parameter.
+type MockServiceListShareViewsCall struct {
+	Ctx   context.Context
+	Actor Actor
+	In    ListShareViewsInput
+}
+
+// ListShareViewsCalls returns every recorded ListShareViews call, oldest first, with
+// its arguments typed. It reads the same log as Calls("ListShareViews").
+func (m *MockService) ListShareViewsCalls() []MockServiceListShareViewsCall {
+	var out []MockServiceListShareViewsCall
+	for _, c := range m.Recorder.Calls("ListShareViews") {
+		var r MockServiceListShareViewsCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Actor, _ = c.Args[1].(Actor)
+		r.In, _ = c.Args[2].(ListShareViewsInput)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServiceOpenShareCall is one recorded call of MockService.OpenShare, one
+// field per parameter.
+type MockServiceOpenShareCall struct {
+	Ctx context.Context
+	In  OpenShareInput
+}
+
+// OpenShareCalls returns every recorded OpenShare call, oldest first, with
+// its arguments typed. It reads the same log as Calls("OpenShare").
+func (m *MockService) OpenShareCalls() []MockServiceOpenShareCall {
+	var out []MockServiceOpenShareCall
+	for _, c := range m.Recorder.Calls("OpenShare") {
+		var r MockServiceOpenShareCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.In, _ = c.Args[1].(OpenShareInput)
 		out = append(out, r)
 	}
 	return out
@@ -4116,7 +4338,7 @@ func (m *MockSentHeadersReader) SentHeadersCalls() []MockSentHeadersReaderSentHe
 var _ SentHeadersReader = (*MockSentHeadersReader)(nil)
 
 // forge:section MockStore
-// forge:hash=b6e3dacf09df610f3a67b4ec7eb99dfad0157224e28c43f17ae8b52e09532675
+// forge:hash=5eb08e11db493d194f50ab472fca6cfd6750d47c88bd4c2bed1f2a68df9e07e7
 
 // MockStore is a test mock for the Store interface.
 //
@@ -4174,6 +4396,13 @@ type MockStore struct {
 	RecordPublishedFunc               func(context.Context, string, string, string, PublicationRecord) error
 	ReleasePublicationFunc            func(context.Context, string, string, string, PublicationRelease) error
 	LivePublicationFunc               func(context.Context, string, string, string) (*store.GtmPublication, error)
+	CreateShareLinkFunc               func(context.Context, *store.GtmShareLink) error
+	GetShareLinkFunc                  func(context.Context, string, string) (*store.GtmShareLink, error)
+	ShareLinkByTokenHashFunc          func(context.Context, string) (*store.GtmShareLink, error)
+	UpdateShareLinkFunc               func(context.Context, *store.GtmShareLink, int32) error
+	ListShareLinksFunc                func(context.Context, ShareLinkFilter) ([]*store.GtmShareLink, error)
+	RecordShareViewFunc               func(context.Context, *store.GtmShareView, bool, int) (bool, error)
+	ListShareViewsFunc                func(context.Context, string, string, int, int) ([]*store.GtmShareView, error)
 	ListPublicationsFunc              func(context.Context, string, string, int) ([]*store.GtmPublication, error)
 	GetPositioningFunc                func(context.Context, string) (*store.GtmPositioning, error)
 	CreatePositioningFunc             func(context.Context, *store.GtmPositioning) error
@@ -4733,6 +4962,69 @@ func (m *MockStore) LivePublication(ctx context.Context, orgID string, itemID st
 		return m.LivePublicationFunc(ctx, orgID, itemID, channelID)
 	}
 	return nil, contractkit.MockNotSet("MockStore", "LivePublication")
+}
+
+// CreateShareLink records the call and delegates to CreateShareLinkFunc when set.
+func (m *MockStore) CreateShareLink(ctx context.Context, row *store.GtmShareLink) error {
+	m.Recorder.Record("CreateShareLink", ctx, row)
+	if m.CreateShareLinkFunc != nil {
+		return m.CreateShareLinkFunc(ctx, row)
+	}
+	return contractkit.MockNotSet("MockStore", "CreateShareLink")
+}
+
+// GetShareLink records the call and delegates to GetShareLinkFunc when set.
+func (m *MockStore) GetShareLink(ctx context.Context, orgID string, id string) (*store.GtmShareLink, error) {
+	m.Recorder.Record("GetShareLink", ctx, orgID, id)
+	if m.GetShareLinkFunc != nil {
+		return m.GetShareLinkFunc(ctx, orgID, id)
+	}
+	return nil, contractkit.MockNotSet("MockStore", "GetShareLink")
+}
+
+// ShareLinkByTokenHash records the call and delegates to ShareLinkByTokenHashFunc when set.
+func (m *MockStore) ShareLinkByTokenHash(ctx context.Context, hash string) (*store.GtmShareLink, error) {
+	m.Recorder.Record("ShareLinkByTokenHash", ctx, hash)
+	if m.ShareLinkByTokenHashFunc != nil {
+		return m.ShareLinkByTokenHashFunc(ctx, hash)
+	}
+	return nil, contractkit.MockNotSet("MockStore", "ShareLinkByTokenHash")
+}
+
+// UpdateShareLink records the call and delegates to UpdateShareLinkFunc when set.
+func (m *MockStore) UpdateShareLink(ctx context.Context, row *store.GtmShareLink, expected int32) error {
+	m.Recorder.Record("UpdateShareLink", ctx, row, expected)
+	if m.UpdateShareLinkFunc != nil {
+		return m.UpdateShareLinkFunc(ctx, row, expected)
+	}
+	return contractkit.MockNotSet("MockStore", "UpdateShareLink")
+}
+
+// ListShareLinks records the call and delegates to ListShareLinksFunc when set.
+func (m *MockStore) ListShareLinks(ctx context.Context, f ShareLinkFilter) ([]*store.GtmShareLink, error) {
+	m.Recorder.Record("ListShareLinks", ctx, f)
+	if m.ListShareLinksFunc != nil {
+		return m.ListShareLinksFunc(ctx, f)
+	}
+	return nil, contractkit.MockNotSet("MockStore", "ListShareLinks")
+}
+
+// RecordShareView records the call and delegates to RecordShareViewFunc when set.
+func (m *MockStore) RecordShareView(ctx context.Context, view *store.GtmShareView, counted bool, maxStored int) (bool, error) {
+	m.Recorder.Record("RecordShareView", ctx, view, counted, maxStored)
+	if m.RecordShareViewFunc != nil {
+		return m.RecordShareViewFunc(ctx, view, counted, maxStored)
+	}
+	return false, contractkit.MockNotSet("MockStore", "RecordShareView")
+}
+
+// ListShareViews records the call and delegates to ListShareViewsFunc when set.
+func (m *MockStore) ListShareViews(ctx context.Context, orgID string, linkID string, limit int, offset int) ([]*store.GtmShareView, error) {
+	m.Recorder.Record("ListShareViews", ctx, orgID, linkID, limit, offset)
+	if m.ListShareViewsFunc != nil {
+		return m.ListShareViewsFunc(ctx, orgID, linkID, limit, offset)
+	}
+	return nil, contractkit.MockNotSet("MockStore", "ListShareViews")
 }
 
 // ListPublications records the call and delegates to ListPublicationsFunc when set.
@@ -7040,6 +7332,160 @@ func (m *MockStore) LivePublicationCalls() []MockStoreLivePublicationCall {
 		r.OrgID, _ = c.Args[1].(string)
 		r.ItemID, _ = c.Args[2].(string)
 		r.ChannelID, _ = c.Args[3].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockStoreCreateShareLinkCall is one recorded call of MockStore.CreateShareLink, one
+// field per parameter.
+type MockStoreCreateShareLinkCall struct {
+	Ctx context.Context
+	Row *store.GtmShareLink
+}
+
+// CreateShareLinkCalls returns every recorded CreateShareLink call, oldest first, with
+// its arguments typed. It reads the same log as Calls("CreateShareLink").
+func (m *MockStore) CreateShareLinkCalls() []MockStoreCreateShareLinkCall {
+	var out []MockStoreCreateShareLinkCall
+	for _, c := range m.Recorder.Calls("CreateShareLink") {
+		var r MockStoreCreateShareLinkCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Row, _ = c.Args[1].(*store.GtmShareLink)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockStoreGetShareLinkCall is one recorded call of MockStore.GetShareLink, one
+// field per parameter.
+type MockStoreGetShareLinkCall struct {
+	Ctx   context.Context
+	OrgID string
+	ID    string
+}
+
+// GetShareLinkCalls returns every recorded GetShareLink call, oldest first, with
+// its arguments typed. It reads the same log as Calls("GetShareLink").
+func (m *MockStore) GetShareLinkCalls() []MockStoreGetShareLinkCall {
+	var out []MockStoreGetShareLinkCall
+	for _, c := range m.Recorder.Calls("GetShareLink") {
+		var r MockStoreGetShareLinkCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.OrgID, _ = c.Args[1].(string)
+		r.ID, _ = c.Args[2].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockStoreShareLinkByTokenHashCall is one recorded call of MockStore.ShareLinkByTokenHash, one
+// field per parameter.
+type MockStoreShareLinkByTokenHashCall struct {
+	Ctx  context.Context
+	Hash string
+}
+
+// ShareLinkByTokenHashCalls returns every recorded ShareLinkByTokenHash call, oldest first, with
+// its arguments typed. It reads the same log as Calls("ShareLinkByTokenHash").
+func (m *MockStore) ShareLinkByTokenHashCalls() []MockStoreShareLinkByTokenHashCall {
+	var out []MockStoreShareLinkByTokenHashCall
+	for _, c := range m.Recorder.Calls("ShareLinkByTokenHash") {
+		var r MockStoreShareLinkByTokenHashCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Hash, _ = c.Args[1].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockStoreUpdateShareLinkCall is one recorded call of MockStore.UpdateShareLink, one
+// field per parameter.
+type MockStoreUpdateShareLinkCall struct {
+	Ctx      context.Context
+	Row      *store.GtmShareLink
+	Expected int32
+}
+
+// UpdateShareLinkCalls returns every recorded UpdateShareLink call, oldest first, with
+// its arguments typed. It reads the same log as Calls("UpdateShareLink").
+func (m *MockStore) UpdateShareLinkCalls() []MockStoreUpdateShareLinkCall {
+	var out []MockStoreUpdateShareLinkCall
+	for _, c := range m.Recorder.Calls("UpdateShareLink") {
+		var r MockStoreUpdateShareLinkCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Row, _ = c.Args[1].(*store.GtmShareLink)
+		r.Expected, _ = c.Args[2].(int32)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockStoreListShareLinksCall is one recorded call of MockStore.ListShareLinks, one
+// field per parameter.
+type MockStoreListShareLinksCall struct {
+	Ctx context.Context
+	F   ShareLinkFilter
+}
+
+// ListShareLinksCalls returns every recorded ListShareLinks call, oldest first, with
+// its arguments typed. It reads the same log as Calls("ListShareLinks").
+func (m *MockStore) ListShareLinksCalls() []MockStoreListShareLinksCall {
+	var out []MockStoreListShareLinksCall
+	for _, c := range m.Recorder.Calls("ListShareLinks") {
+		var r MockStoreListShareLinksCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.F, _ = c.Args[1].(ShareLinkFilter)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockStoreRecordShareViewCall is one recorded call of MockStore.RecordShareView, one
+// field per parameter.
+type MockStoreRecordShareViewCall struct {
+	Ctx       context.Context
+	View      *store.GtmShareView
+	Counted   bool
+	MaxStored int
+}
+
+// RecordShareViewCalls returns every recorded RecordShareView call, oldest first, with
+// its arguments typed. It reads the same log as Calls("RecordShareView").
+func (m *MockStore) RecordShareViewCalls() []MockStoreRecordShareViewCall {
+	var out []MockStoreRecordShareViewCall
+	for _, c := range m.Recorder.Calls("RecordShareView") {
+		var r MockStoreRecordShareViewCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.View, _ = c.Args[1].(*store.GtmShareView)
+		r.Counted, _ = c.Args[2].(bool)
+		r.MaxStored, _ = c.Args[3].(int)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockStoreListShareViewsCall is one recorded call of MockStore.ListShareViews, one
+// field per parameter.
+type MockStoreListShareViewsCall struct {
+	Ctx    context.Context
+	OrgID  string
+	LinkID string
+	Limit  int
+	Offset int
+}
+
+// ListShareViewsCalls returns every recorded ListShareViews call, oldest first, with
+// its arguments typed. It reads the same log as Calls("ListShareViews").
+func (m *MockStore) ListShareViewsCalls() []MockStoreListShareViewsCall {
+	var out []MockStoreListShareViewsCall
+	for _, c := range m.Recorder.Calls("ListShareViews") {
+		var r MockStoreListShareViewsCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.OrgID, _ = c.Args[1].(string)
+		r.LinkID, _ = c.Args[2].(string)
+		r.Limit, _ = c.Args[3].(int)
+		r.Offset, _ = c.Args[4].(int)
 		out = append(out, r)
 	}
 	return out

@@ -79,6 +79,7 @@ const reads = {
   "GtmService.ListCampaigns": { response: { campaigns: [] } },
   "GtmService.ListChannels": { response: { channels: [blog, gmail] } },
   "GtmService.ListAssets": { response: { assets: [] } },
+  "GtmService.ListShareLinks": { response: { links: [] } },
   "GtmService.CheckClaims": { response: { findings: [] } },
 };
 

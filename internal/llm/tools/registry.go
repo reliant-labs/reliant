@@ -756,6 +756,8 @@ func GetToolRegistry() []ToolDefinition {
 		{ToolPlanGtmCrmSetup, (*ToolsFactory).PlanGtmCrmSetup, []ToolTag{TagGTM}, PlacementServer, false},
 		{ToolResolveGtmCrmStage, (*ToolsFactory).ResolveGtmCrmStage, []ToolTag{TagGTM}, PlacementServer, false},
 		{ToolRecordGtmReply, (*ToolsFactory).RecordGtmReply, []ToolTag{TagGTM}, PlacementServer, false},
+		// A DRAFT share link for a person to activate (gtm_share_tools.go).
+		{ToolCreateGtmShareLink, (*ToolsFactory).CreateGtmShareLink, []ToolTag{TagGTM}, PlacementServer, false},
 		// Asks a person, on an approval card, to connect an integration in
 		// the connection dialog (connection_proposal_tool.go). Loaded on
 		// demand; the agent never sees the credential.

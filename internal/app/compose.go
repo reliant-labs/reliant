@@ -2348,9 +2348,21 @@ func (g *Graph) newPipeline() (*pipeline.Service, error) {
 // newSvcGtm constructs the gtm handler (internal/handlers/gtm).
 func (g *Graph) newSvcGtm() (*svcGtm.Service, error) {
 	return svcGtm.New(svcGtm.Deps{
-		Logger:  g.Log,
-		Config:  g.Cfg,
-		Service: g.GtmDomain().Service,
+		Logger:    g.Log,
+		Config:    g.Cfg,
+		Service:   g.GtmDomain().Service,
+		SharePage: g.GtmSharePage(),
+	})
+}
+
+// newGtmSharePage constructs the GtmSharePage provider (NewGtmSharePage,
+// internal/app/providers_gtm.go): the public share-link page.
+func (g *Graph) newGtmSharePage() (*GtmSharePage, error) {
+	return NewGtmSharePage(GtmSharePageDeps{
+		Domain: g.GtmDomain(),
+		Gtm:    g.ServerProcessConfig.GetGtm(),
+		API:    g.ApiServerConfig,
+		Logger: g.Log,
 	})
 }
 

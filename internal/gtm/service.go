@@ -44,6 +44,11 @@ type service struct {
 	triggers  TriggerStatus
 	pools     MachinePools
 	tools     ToolCatalog
+	// shareOrigin is where share links are served (Deps.Cfg share_origin,
+	// canonical; "" is share links off), and shareNotices tells a link's
+	// creator it was first opened (nil: recorded only).
+	shareOrigin  string
+	shareNotices ShareNotices
 	// log is where causes withheld from the caller go.
 	log *slog.Logger
 	// sendTimeout bounds one Email.Send (EmailSendTimeout; tests shorten it).
@@ -57,25 +62,34 @@ func New(deps Deps) Service {
 	if clock == nil {
 		clock = wallClock{}
 	}
+	shareOrigin, err := ShareOrigin(deps.Cfg.GetShareOrigin())
+	if err != nil {
+		// A malformed origin turns share links off rather than serving
+		// them from somewhere unintended.
+		slog.Default().Error("gtm: share links off: the share origin is invalid", "error", err)
+		shareOrigin = ""
+	}
 	return &service{
-		store:       deps.Store,
-		gate:        deps.Gate,
-		clock:       clock,
-		analytics:   deps.Analytics,
-		email:       deps.Email,
-		connections: deps.Connections,
-		assets:      deps.Assets,
-		attachments: deps.Attachments,
-		sendAs:      deps.SendAs,
-		threads:     deps.Threads,
-		aliases:     deps.Cfg.GetSendAsAliasEnabled(),
-		limits:      deps.BriefLimits,
-		workflows:   deps.Workflows,
-		triggers:    deps.Triggers,
-		pools:       deps.Pools,
-		tools:       deps.Tools,
-		log:         slog.Default(),
-		sendTimeout: EmailSendTimeout,
+		shareOrigin:  shareOrigin,
+		shareNotices: deps.ShareNotices,
+		store:        deps.Store,
+		gate:         deps.Gate,
+		clock:        clock,
+		analytics:    deps.Analytics,
+		email:        deps.Email,
+		connections:  deps.Connections,
+		assets:       deps.Assets,
+		attachments:  deps.Attachments,
+		sendAs:       deps.SendAs,
+		threads:      deps.Threads,
+		aliases:      deps.Cfg.GetSendAsAliasEnabled(),
+		limits:       deps.BriefLimits,
+		workflows:    deps.Workflows,
+		triggers:     deps.Triggers,
+		pools:        deps.Pools,
+		tools:        deps.Tools,
+		log:          slog.Default(),
+		sendTimeout:  EmailSendTimeout,
 	}
 }
 

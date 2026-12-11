@@ -211,6 +211,9 @@ const (
 	// The reply watcher's step: record a new Gmail message as a reply to a
 	// sent GTM email (node-exposed; node_exposure.go).
 	ToolRecordGtmReply = "record_gtm_reply"
+	// A DRAFT share link to an item or asset, for a person to activate
+	// (gtm_share_tools.go).
+	ToolCreateGtmShareLink = "create_gtm_share_link"
 )
 
 // AllToolNames returns all known tool names for validation.
@@ -232,6 +235,7 @@ var AllToolNames = []string{
 	ToolGetGtmDraftingBrief, ToolGetGtmCampaignBrief, ToolListGtmAngles, ToolSaveGtmAngle,
 	ToolGetGtmThread, ToolRecordGtmReply,
 	ToolListGtmCrmOutbox, ToolAckGtmCrmSync, ToolPlanGtmCrmSetup, ToolResolveGtmCrmStage,
+	ToolCreateGtmShareLink,
 	ToolProveTest,
 	ToolFetch, ToolWebSearch,
 	ToolCreatePlan, ToolUpdatePlan, ToolGetPlan,

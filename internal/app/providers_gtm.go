@@ -24,6 +24,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/gtm/analytics"
 	"github.com/reliant-labs/reliant/internal/gtm/assetstore"
 	"github.com/reliant-labs/reliant/internal/gtm/email"
+	"github.com/reliant-labs/reliant/internal/gtm/sharepage"
 	"github.com/reliant-labs/reliant/internal/integrations/credwire"
 	"github.com/reliant-labs/reliant/internal/integrations/httpaction"
 	"github.com/reliant-labs/reliant/internal/integrations/writeledger"
@@ -254,6 +255,45 @@ func gtmWorkerThreads(creds *WorkerIntegrationCredentials, log *slog.Logger) gtm
 		return nil
 	}
 	return threads
+}
+
+// GtmSharePage is the public share-link page (internal/gtm/sharepage),
+// mounted by GtmService's RegisterHTTP. Its Handler is nil with no share
+// origin (GTM_SHARE_ORIGIN): share links off, nothing mounted.
+type GtmSharePage struct{ *sharepage.Handler }
+
+// GtmSharePageDeps is the domain a page reads through, the share origin and
+// the proxies a client address is read behind.
+type GtmSharePageDeps struct {
+	Domain *GtmDomain
+	// Gtm is ServerProcessConfig.gtm: share_origin.
+	Gtm *configv1.GtmConfig
+	// API is the api server's config: trusted_proxy_hops.
+	API    *configv1.ApiServerConfig
+	Logger *slog.Logger
+}
+
+// NewGtmSharePage builds the page, off without a share origin. An origin
+// that does not parse is off too, and said so at boot.
+//
+//forge:root-only api
+func NewGtmSharePage(d GtmSharePageDeps) (*GtmSharePage, error) {
+	log := orDefaultLogger(d.Logger)
+	origin, err := gtmsvc.ShareOrigin(d.Gtm.GetShareOrigin())
+	if err != nil {
+		log.Error("gtm: share links off: GTM_SHARE_ORIGIN is invalid", "error", err)
+		return &GtmSharePage{}, nil
+	}
+	if origin == "" || d.Domain == nil {
+		log.Info("gtm: share links off: GTM_SHARE_ORIGIN is not set")
+		return &GtmSharePage{}, nil
+	}
+	log.Info("gtm: share links served", "origin", origin)
+	return &GtmSharePage{sharepage.New(d.Domain, sharepage.Config{
+		Origin:           origin,
+		TrustedProxyHops: int(d.API.GetTrustedProxyHops()),
+		Logger:           log,
+	})}, nil
 }
 
 // GtmAssets is the GTM assets bucket (internal/gtm/assetstore over forge
