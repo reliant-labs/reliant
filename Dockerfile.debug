@@ -31,12 +31,12 @@
 # so the pod becomes Ready without a debugger attached first.
 
 # ── Build (debug symbols preserved) ──────────────────────────────────────────
-# The same builder as Dockerfile — golang:1.27.4-bookworm by digest — for the
+# The same builder as Dockerfile — golang:1.27.5-bookworm by digest — for the
 # same two reasons its header gives: the toolchain go.mod requires, and a glibc
 # builder so the binary's interpreter matches the debian runtime on every arch.
 # (This file had stayed on an alpine go1.26 builder, whose GOTOOLCHAIN=local
 # refused go.mod at `go mod download`.)
-FROM --platform=$BUILDPLATFORM us-docker.pkg.dev/reliant-nonprod-490701/dockerhub/library/golang@sha256:4fa7c968ba93f1635670522dbb01a2c78150443e1385746924566079f36570ea AS builder
+FROM --platform=$BUILDPLATFORM us-docker.pkg.dev/reliant-nonprod-490701/dockerhub/library/golang@sha256:d4287285014a0f2664e06158c254c19ac707abbdc2120e66cf6a5b6b6d29ed8f AS builder
 ARG TARGETARCH
 RUN apt-get update && apt-get install -y --no-install-recommends git && rm -rf /var/lib/apt/lists/*
 WORKDIR /app

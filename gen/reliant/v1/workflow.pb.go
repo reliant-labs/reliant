@@ -258,7 +258,11 @@ type WorkflowListItem struct {
 	// The organization a saved workflow (source "user") belongs to, fixed at
 	// creation. Unset for builtin and project workflows, and for a saved
 	// workflow with no org, which cannot be shared.
-	OrgId         *string `protobuf:"bytes,25,opt,name=org_id,json=orgId,proto3,oneof" json:"org_id,omitempty"`
+	OrgId *string `protobuf:"bytes,25,opt,name=org_id,json=orgId,proto3,oneof" json:"org_id,omitempty"`
+	// The file a project workflow (source "project") is defined in, relative to
+	// the project root (".reliant/workflows/deploy.yaml"): the path a connection
+	// grant names it by. Unset for builtin and saved workflows.
+	Path          *string `protobuf:"bytes,26,opt,name=path,proto3,oneof" json:"path,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -443,6 +447,13 @@ func (x *WorkflowListItem) GetVisibility() v1.ResourceVisibility {
 func (x *WorkflowListItem) GetOrgId() string {
 	if x != nil && x.OrgId != nil {
 		return *x.OrgId
+	}
+	return ""
+}
+
+func (x *WorkflowListItem) GetPath() string {
+	if x != nil && x.Path != nil {
+		return *x.Path
 	}
 	return ""
 }
@@ -2453,7 +2464,7 @@ const file_reliant_v1_workflow_proto_rawDesc = "" +
 	"\x1cForkOrphanedWorkflowResponse\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04slug\x18\x02 \x01(\tR\x04slug\x12\x12\n" +
-	"\x04name\x18\x03 \x01(\tR\x04name\"\xce\b\n" +
+	"\x04name\x18\x03 \x01(\tR\x04name\"\xf0\b\n" +
 	"\x10WorkflowListItem\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x1a\n" +
 	"\bfilename\x18\x02 \x01(\tR\bfilename\x12 \n" +
@@ -2481,7 +2492,8 @@ const file_reliant_v1_workflow_proto_rawDesc = "" +
 	"\n" +
 	"visibility\x18\x18 \x01(\x0e2\x1e.reliant.v1.ResourceVisibilityR\n" +
 	"visibility\x12\x1a\n" +
-	"\x06org_id\x18\x19 \x01(\tH\x02R\x05orgId\x88\x01\x01\x1aL\n" +
+	"\x06org_id\x18\x19 \x01(\tH\x02R\x05orgId\x88\x01\x01\x12\x17\n" +
+	"\x04path\x18\x1a \x01(\tH\x03R\x04path\x88\x01\x01\x1aL\n" +
 	"\vInputsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12'\n" +
 	"\x05value\x18\x02 \x01(\v2\x11.reliant.v1.InputR\x05value:\x028\x01\x1a:\n" +
@@ -2490,7 +2502,8 @@ const file_reliant_v1_workflow_proto_rawDesc = "" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01B\r\n" +
 	"\v_updated_atB\v\n" +
 	"\t_draft_idB\t\n" +
-	"\a_org_id\"O\n" +
+	"\a_org_idB\a\n" +
+	"\x05_path\"O\n" +
 	"\rHighlightSpan\x12\x14\n" +
 	"\x05start\x18\x01 \x01(\x05R\x05start\x12\x10\n" +
 	"\x03end\x18\x02 \x01(\x05R\x03end\x12\x16\n" +

@@ -32,15 +32,22 @@ message GtmConfig {
     }
   ];
 
-  // The control-plane access token GTM's product-analytics read sends: an
-  // org-bound token with obs:read only, minted by the owner. Unset, the
-  // analytics read reports itself unavailable.
-  string analytics_token = 2 [(forge.v1.config) = {
-    env_var: "GTM_ANALYTICS_TOKEN"
-    sensitive: true
-    optional: true
-    description: "Control-plane access token (obs:read, org-bound) for GTM's product-analytics read (unset: unavailable)"
-  }];
+  // Deprecated: leave unset. GTM's product-analytics read mints a
+  // short-lived control-plane token for each caller (the user, in the org
+  // read; obs:read and deploy:read, clipped to what the user holds) through
+  // control-plane's internal MintForUser, so no standing token is needed.
+  // It keeps working until a future major removes it: when set, it is sent
+  // for every analytics query instead of the caller's minted token, as
+  // before minting existed.
+  string analytics_token = 2 [
+    deprecated = true,
+    (forge.v1.config) = {
+      env_var: "GTM_ANALYTICS_TOKEN"
+      sensitive: true
+      optional: true
+      description: "Deprecated: leave unset; GTM mints a short-lived token per caller. When set, this control-plane access token is sent for every product-analytics read instead"
+    }
+  ];
 
   // Whether GTM's agent may copy a chat attachment into the asset library
   // (attach_gtm_asset from an attachment id). Off by default. When on, it
