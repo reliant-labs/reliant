@@ -1,0 +1,272 @@
+package mlremediate
+
+import (
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"regexp"
+	"strconv"
+	"strings"
+	"time"
+)
+
+// Schema is the schema of a [Policy] document.
+const Schema = "forge.dev/ml-remediation/v1"
+
+// The modes of a [Policy]. The planner only ever proposes, whatever the mode;
+// ModeOff plans nothing.
+const (
+	ModeOff       = "off"
+	ModeRecommend = "recommend"
+	ModeAct       = "act"
+)
+
+// The triggers a [Rule] reacts to (its `on`).
+const (
+	// TriggerGPUError is a node whose accelerator is faulty: a listed GPU
+	// condition is bad, EKS's AcceleratedHardwareReady is False, allocatable
+	// accelerators fell below capacity, or a fresh control-plane finding
+	// names the node.
+	TriggerGPUError = "gpu_error"
+	// TriggerNodeLost is a node whose Ready condition is False or Unknown.
+	TriggerNodeLost = "node_lost"
+)
+
+// The actions a [Rule] takes (its `do`).
+const (
+	// DoCordonNode marks the node unschedulable.
+	DoCordonNode = "cordon_node"
+	// DoReplace deletes the run's pods on the node, so the orchestrator
+	// restarts the gang elsewhere.
+	DoReplace = "replace"
+	// DoResume checks the run's next attempt started; nothing changes on
+	// the cluster.
+	DoResume = "resume"
+)
+
+// laterTriggers and laterActions are the values the design names whose
+// slice has not landed: refused naming the slice, so relaxing one later is
+// additive.
+var (
+	laterTriggers = map[string]int{"hang": 6, "straggler": 6, "loss_spike": 7}
+	laterActions  = map[string]int{"restart_workers": 6, "dump": 6, "rewind": 7}
+)
+
+// Rule is one `forge.RemediationRule`: on a trigger, the actions to take.
+type Rule struct {
+	// On is the trigger: [TriggerGPUError] or [TriggerNodeLost].
+	On string `json:"on"`
+	// Do are the actions, in order: [DoCordonNode], [DoReplace], [DoResume].
+	Do []string `json:"do"`
+	// After is how long the trigger must hold ("90s", "5m", "1h"); "" is at
+	// once.
+	After string `json:"after"`
+	// Approve asks for a person's approval before an executor acts; carried
+	// onto every [Action] of the rule.
+	Approve bool `json:"approve"`
+}
+
+// Policy is the forge.dev/ml-remediation/v1 document: one
+// `forge.Remediation` block of one `forge.MLStack`, as KCL renders it into
+// `output.ml_remediation`. Every key is always present (empty when unset) and
+// keys are only ever added.
+type Policy struct {
+	// Schema is always [Schema].
+	Schema string `json:"schema"`
+	// Cluster is the kube context of the MLStack's cluster.
+	Cluster string `json:"cluster"`
+	// Mode is [ModeOff], [ModeRecommend] or [ModeAct].
+	Mode string `json:"mode"`
+	// Namespaces are the namespaces whose runs may be acted on; empty is
+	// every namespace.
+	Namespaces []string `json:"namespaces"`
+	// Queues narrow the runs by their kueue.x-k8s.io/queue-name label;
+	// empty is every queue (and no queue).
+	Queues []string `json:"queues"`
+	// GPUConditions are the node condition types that are bad when "True".
+	// A trailing "*" is a prefix match.
+	GPUConditions []string `json:"gpu_conditions"`
+	// Rules are the triggers and their actions.
+	Rules []Rule `json:"rules"`
+	// MaxActionsPerHour caps the actions taken in a sliding hour; 0 means
+	// propose only (no budget is ever spent).
+	MaxActionsPerHour int `json:"max_actions_per_hour"`
+	// MaxCordoned caps the cordoned nodes of a pool: "N%" of its nodes (at
+	// least one) or an integer.
+	MaxCordoned string `json:"max_cordoned"`
+	// SignalMaxAge is how old a control-plane finding may be and still
+	// trigger.
+	SignalMaxAge string `json:"signal_max_age"`
+	// Notify are alert receiver names, never URLs or keys.
+	Notify []string `json:"notify"`
+}
+
+// DefaultPolicy is the policy of a `forge.Remediation` block declared with
+// nothing but its cluster.
+func DefaultPolicy(cluster string) Policy {
+	return Policy{
+		Schema:        Schema,
+		Cluster:       cluster,
+		Mode:          ModeRecommend,
+		Namespaces:    []string{},
+		Queues:        []string{},
+		GPUConditions: []string{"GPUProblem", "NvidiaXid*"},
+		Rules: []Rule{
+			{On: TriggerGPUError, Do: []string{DoCordonNode, DoReplace, DoResume}},
+			{On: TriggerNodeLost, Do: []string{DoReplace, DoResume}},
+		},
+		MaxActionsPerHour: 6,
+		MaxCordoned:       "10%",
+		SignalMaxAge:      "10m",
+		Notify:            []string{},
+	}
+}
+
+var (
+	durationRE    = regexp.MustCompile(`^[0-9]+(s|m|h)$`)
+	maxCordonedRE = regexp.MustCompile(`^[0-9]+%?$`)
+	namespaceRE   = regexp.MustCompile(`^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$`)
+	receiverRE    = regexp.MustCompile(`^[a-z][a-z0-9_-]{0,62}$`)
+)
+
+// Validate refuses a policy the planner cannot honour: an unknown schema or
+// mode, a trigger or action outside the closed sets (one whose slice has not
+// landed is named with its slice), a malformed duration or max_cordoned, a
+// negative budget, or a notify entry that is not a receiver name. It accepts
+// mode "act" (the document is forward compatible); the planner still only
+// proposes.
+func (p Policy) Validate() error {
+	var errs []error
+	bad := func(format string, args ...any) { errs = append(errs, fmt.Errorf(format, args...)) }
+	if p.Schema != Schema {
+		bad("schema %q: want %q", p.Schema, Schema)
+	}
+	if p.Cluster == "" {
+		bad("cluster is empty: name the kube context")
+	}
+	switch p.Mode {
+	case ModeOff, ModeRecommend, ModeAct:
+	default:
+		bad("mode %q: want off, recommend or act", p.Mode)
+	}
+	for _, ns := range p.Namespaces {
+		if !namespaceRE.MatchString(ns) {
+			bad("namespaces entry %q is not a namespace name (an RFC 1123 label)", ns)
+		}
+	}
+	for _, c := range p.GPUConditions {
+		if strings.TrimSuffix(c, "*") == "" {
+			bad("gpu_conditions entry %q names no condition", c)
+		}
+	}
+	for i, r := range p.Rules {
+		switch r.On {
+		case TriggerGPUError, TriggerNodeLost:
+		default:
+			if s, ok := laterTriggers[r.On]; ok {
+				bad("rules[%d].on %q ships in slice %d of docs/proposals/ml-remediation.md", i, r.On, s)
+			} else {
+				bad("rules[%d].on %q: want gpu_error or node_lost", i, r.On)
+			}
+		}
+		if len(r.Do) == 0 {
+			bad("rules[%d] (%s) has no do", i, r.On)
+		}
+		for _, d := range r.Do {
+			switch d {
+			case DoCordonNode, DoReplace, DoResume:
+			default:
+				if s, ok := laterActions[d]; ok {
+					bad("rules[%d].do %q ships in slice %d of docs/proposals/ml-remediation.md", i, d, s)
+				} else {
+					bad("rules[%d].do %q: want cordon_node, replace or resume", i, d)
+				}
+			}
+		}
+		if r.After != "" && !durationRE.MatchString(r.After) {
+			bad("rules[%d].after %q: want a duration like 90s, 5m or 1h", i, r.After)
+		}
+	}
+	if p.MaxActionsPerHour < 0 {
+		bad("max_actions_per_hour %d is negative", p.MaxActionsPerHour)
+	}
+	if !maxCordonedRE.MatchString(p.MaxCordoned) {
+		bad("max_cordoned %q: want \"N%%\" or an integer", p.MaxCordoned)
+	} else if pct, ok := strings.CutSuffix(p.MaxCordoned, "%"); ok {
+		if n, _ := strconv.Atoi(pct); n > 100 {
+			bad("max_cordoned %q is over 100%%", p.MaxCordoned)
+		}
+	}
+	if !durationRE.MatchString(p.SignalMaxAge) {
+		bad("signal_max_age %q: want a duration like 10m", p.SignalMaxAge)
+	}
+	for _, n := range p.Notify {
+		if !receiverRE.MatchString(n) {
+			bad("notify %q is not a receiver name (lowercase letters, digits, '-' and '_'): name a receiver, never a URL or a key", n)
+		}
+	}
+	return errors.Join(errs...)
+}
+
+// Digest is the hex sha256 of the policy's canonical JSON (every key
+// present, nil lists as []), so two hosts holding the same policy agree on
+// its digest.
+func (p Policy) Digest() string {
+	b, err := json.Marshal(p)
+	if err != nil {
+		// A Policy holds only strings, ints and bools: it always marshals.
+		panic(err)
+	}
+	sum := sha256.Sum256(b)
+	return hex.EncodeToString(sum[:])
+}
+
+// MarshalJSON writes every key, with nil lists as [] (the document's
+// "every key always present" rule).
+func (p Policy) MarshalJSON() ([]byte, error) {
+	type plain Policy
+	q := plain(p)
+	q.Namespaces = nonNil(q.Namespaces)
+	q.Queues = nonNil(q.Queues)
+	q.GPUConditions = nonNil(q.GPUConditions)
+	q.Notify = nonNil(q.Notify)
+	q.Rules = append([]Rule{}, q.Rules...)
+	for i := range q.Rules {
+		q.Rules[i].Do = nonNil(q.Rules[i].Do)
+	}
+	return json.Marshal(q)
+}
+
+func nonNil(s []string) []string {
+	if s == nil {
+		return []string{}
+	}
+	return s
+}
+
+// parseDuration reads a validated duration; "" is zero.
+func parseDuration(s string) time.Duration {
+	if s == "" {
+		return 0
+	}
+	d, err := time.ParseDuration(s)
+	if err != nil {
+		return 0
+	}
+	return d
+}
+
+// cordonLimit is the most nodes of a pool of n that may be cordoned.
+func (p Policy) cordonLimit(n int) int {
+	if pct, ok := strings.CutSuffix(p.MaxCordoned, "%"); ok {
+		v, _ := strconv.Atoi(pct)
+		return max(1, n*v/100)
+	}
+	v, err := strconv.Atoi(p.MaxCordoned)
+	if err != nil {
+		return 1
+	}
+	return max(1, v)
+}
