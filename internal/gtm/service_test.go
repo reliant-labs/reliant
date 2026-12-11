@@ -365,9 +365,10 @@ func TestCrossOrgLinksAreRefused(t *testing.T) {
 
 	t.Run("the foreign key's refusal is the same LinkError", func(t *testing.T) {
 		st := &MockStore{
-			InTxFunc:        func(ctx context.Context, fn func(context.Context) error) error { return fn(ctx) },
-			GetCampaignFunc: func(context.Context, string, string) (*store.GtmCampaign, error) { return &store.GtmCampaign{}, nil },
-			CreateItemFunc:  func(context.Context, *store.GtmItem) error { return &LinkError{Field: "campaign_id"} },
+			InTxFunc:           func(ctx context.Context, fn func(context.Context) error) error { return fn(ctx) },
+			GetCampaignFunc:    func(context.Context, string, string) (*store.GtmCampaign, error) { return &store.GtmCampaign{}, nil },
+			CreateItemFunc:     func(context.Context, *store.GtmItem) error { return &LinkError{Field: "campaign_id"} },
+			GetOrgSettingsFunc: func(context.Context, string) (*store.GtmOrgSetting, error) { return nil, ErrNotFound },
 		}
 		svc := New(Deps{Store: st, Gate: allowGate(orgA)})
 		_, err := svc.CreateItem(ctx(), person, CreateItemInput{Format: FormatLongPost, Title: "t", CampaignID: "c"})
