@@ -49,6 +49,7 @@ var enums = map[string][]string{
 	"McpToolOverride.confirm":          manifest.ActionConfirms,
 	"McpOAuthAuth.resource":            manifest.McpOAuthResources,
 	"McpOAuthAuth.client_registration": manifest.McpOAuthClientRegistrations,
+	"McpAttachmentParam.encoding":      manifest.McpEncodings,
 }
 
 // templatable enum fields also accept a {{ template }}.
@@ -76,6 +77,7 @@ var patterns = map[string]string{
 	"McpToolOverride.id":        manifest.ActionIDPattern.String(),
 	"McpToolOverride.tool_name": manifest.ToolNamePattern.String(),
 	"ConnectionUse.integration": manifest.IDPattern.String(),
+	"McpAttachmentParam.param":  manifest.McpParamNamePattern.String(),
 }
 
 var maxLength = map[string]int{
@@ -84,6 +86,7 @@ var maxLength = map[string]int{
 	"TypeSpec.summary":            200,
 	"McpToolOverride.summary":     200,
 	"McpToolOverride.description": manifest.MaxMcpToolDescription,
+	"ToolSpec.deprecated":         manifest.MaxToolDeprecated,
 }
 
 var maxItems = map[string]int{
@@ -108,6 +111,7 @@ var bounds = map[string][2]int64{
 	"FanOutSpec.max_items":               {0, manifest.MaxFanOutItems},
 	"McpBackend.timeout_seconds":         {0, manifest.MaxTimeoutSeconds},
 	"McpBackend.max_response_bytes":      {0, manifest.MaxResponseBytesLimit},
+	"McpAttachmentParam.max_bytes":       {0, manifest.McpAttachmentDefaultMaxBytes},
 }
 
 var keywordItems = map[string]bool{
