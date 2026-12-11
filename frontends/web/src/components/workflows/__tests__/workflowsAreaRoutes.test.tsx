@@ -47,8 +47,6 @@ vi.mock("@/hooks/project-queries", () => ({
   useProjects: () => ({ projects: [{ id: "proj-1", name: "Reliant" }] }),
   fetchProjects: vi.fn(async () => [{ id: "proj-1", name: "Reliant" }]),
 }));
-// The project menu's Build an app reads the machine list (Apps/startBuilding.ts).
-vi.mock("@/components/Apps/startBuilding", () => ({ useStartBuildingApp: () => () => {} }));
 
 // The shell resolves a project on mount; here one is already current.
 vi.mock("@/store/projectStore", () => {

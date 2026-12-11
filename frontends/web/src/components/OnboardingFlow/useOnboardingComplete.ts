@@ -30,16 +30,6 @@ async function defaultProjectPath(isCloud: boolean): Promise<string> {
  * post-onboarding tour spotlight targets.
  */
 export async function ensureProject(plan: Partial<LaunchPlan>): Promise<string> {
-  return ensureDefaultProject({ cloud: isCloudCompute(plan.compute) });
-}
-
-/**
- * ensureProject outside onboarding: the current project, else the first one,
- * else a new default project (on a cloud machine's disk when `cloud`, else
- * under the machine's home). "Build an app" with no project yet starts here,
- * as onboarding's Build an app does (Apps/startBuilding.ts).
- */
-export async function ensureDefaultProject({ cloud }: { cloud: boolean }): Promise<string> {
   const { useProjectStore } = await import("@/store/projectStore");
   const { fetchProjects } = await import("@/hooks/project-queries");
   const store = useProjectStore.getState();
@@ -55,7 +45,7 @@ export async function ensureDefaultProject({ cloud }: { cloud: boolean }): Promi
     return first.id;
   }
 
-  const projectPath = await defaultProjectPath(cloud);
+  const projectPath = await defaultProjectPath(isCloudCompute(plan.compute));
   const projectName = DEFAULT_PROJECT_NAME;
 
   logger.info("[OnboardingComplete] Creating default project", { projectName, projectPath });
