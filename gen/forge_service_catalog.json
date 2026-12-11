@@ -82647,6 +82647,20 @@
     },
     {
       "consumer": "HTTPRoutes",
+      "field": "Gate",
+      "interface": "github.com/reliant-labs/reliant/internal/featuregate.Gate",
+      "methods": [],
+      "candidates": [
+        "EngineGate",
+        "FeatureGate"
+      ],
+      "providers": [
+        "FeatureGate"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "HTTPRoutes",
       "field": "Grants",
       "interface": "github.com/reliant-labs/reliant/internal/connectorgrant.Store",
       "methods": [],

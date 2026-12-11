@@ -6,9 +6,12 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
+	"github.com/reliant-labs/forge/pkg/blobstore"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -20,6 +23,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/dblock"
 	"github.com/reliant-labs/reliant/internal/featuregate"
 	gtmsvc "github.com/reliant-labs/reliant/internal/gtm"
+	"github.com/reliant-labs/reliant/internal/gtm/assetstore"
 	"github.com/reliant-labs/reliant/internal/integrations/httpaction"
 	"github.com/reliant-labs/reliant/internal/integrations/writeledger"
 	"github.com/reliant-labs/reliant/internal/orgs"
@@ -334,4 +338,76 @@ func TestGtmWorkerThreads_ReadsThroughTheWorkerSource(t *testing.T) {
 		assert.NotNil(t, gtmWorkerThreads(&WorkerIntegrationCredentials{Source: src}, log), name)
 	}
 	assert.Nil(t, gtmWorkerThreads(nil, log), "no source, no reader")
+}
+
+// The worker's relayed asset store needs the internal-service secret and an
+// API server base URL; anything less fails boot rather than leaving the
+// worker to open the bucket itself.
+func TestNewWorkerGtmAssetRelay(t *testing.T) {
+	url := &configv1.WorkerConfig{GtmAssetsApiUrl: "http://reliant-api-server.ns.svc.cluster.local:9090"}
+	_, err := NewWorkerGtmAssetRelay(WorkerGtmAssetRelayDeps{Worker: url, ControlPlane: &configv1.ControlPlaneConfig{}})
+	require.ErrorContains(t, err, "INTERNAL_SERVICE_SECRET")
+	_, err = NewWorkerGtmAssetRelay(WorkerGtmAssetRelayDeps{
+		Worker: &configv1.WorkerConfig{GtmAssetsApiUrl: "reliant-api-server:9090"}, ControlPlane: &configv1.ControlPlaneConfig{InternalServiceSecret: "s"},
+	})
+	require.Error(t, err)
+	relay, err := NewWorkerGtmAssetRelay(WorkerGtmAssetRelayDeps{Worker: url, ControlPlane: &configv1.ControlPlaneConfig{InternalServiceSecret: "s"}})
+	require.NoError(t, err)
+	require.IsType(t, relayedGtmAssets{}, relay.Store, "the worker's store is the relay, never a bucket client")
+	_, err = relay.Store.Open(context.Background(), "gtm/"+gtmTestOrg+"/x")
+	require.ErrorIs(t, err, errGtmAssetNotRelayed, "the worker only attaches: nothing but Put and Delete crosses the relay")
+}
+
+// End to end: an agent's attach on the worker, whose asset store is the
+// relay, lands in the API server's bucket through the API server's relay
+// route, checked against the row the worker's domain wrote in the actor's
+// org; the same relay refuses the worker a key of another org.
+func TestWorkerGtmAttachGoesThroughTheAPIServer(t *testing.T) {
+	env := storetest.New(t)
+	ctx := context.Background()
+	const secret = "internal-service-secret"
+	gate, err := NewFeatureGate(FeatureGateDeps{Gtm: gtmConfig(gtmTestOrg), Membership: orgs.New(gtmMembers{})})
+	require.NoError(t, err)
+
+	mem := blobstore.NewMemory()
+	bucket := &GtmAssets{Store: assetstore.New(mem)}
+	relay := gtmAssetRelayHandler(HTTPRoutesDeps{DB: env.Repo, Gate: gate, GtmAssets: bucket}, secret)
+	require.NotNil(t, relay)
+	srv := httptest.NewServer(relay)
+	t.Cleanup(srv.Close)
+
+	api, err := NewGtmDomain(GtmDomainDeps{DB: env.Repo, Gate: gate, ConnectionVault: &connectionvault.MockService{}, Assets: bucket})
+	require.NoError(t, err)
+	viaAPI, err := NewWorkerGtmAssetRelay(WorkerGtmAssetRelayDeps{
+		Worker: &configv1.WorkerConfig{GtmAssetsApiUrl: srv.URL}, ControlPlane: &configv1.ControlPlaneConfig{InternalServiceSecret: secret},
+	})
+	require.NoError(t, err)
+	worker, err := NewWorkerGtmDomain(WorkerGtmDomainDeps{DB: env.Repo, Gate: gate, ConnectionVault: &connectionvault.MockService{}, Gtm: gtmConfig(gtmTestOrg), Assets: viaAPI})
+	require.NoError(t, err)
+
+	person := gtmsvc.Actor{Kind: gtmsvc.ActorPerson, UserID: gtmTestUser, OrgID: gtmTestOrg}
+	campaign, err := api.CreateCampaign(ctx, person, gtmsvc.CreateCampaignInput{Name: "Launch"})
+	require.NoError(t, err)
+
+	agent := gtmsvc.Actor{Kind: gtmsvc.ActorAgent, UserID: gtmTestUser, OrgID: gtmTestOrg, ChatID: "chat-1"}
+	text := "# Evidence\n\nThe launch page loads in 1.2s.\n"
+	asset, err := worker.AttachText(ctx, agent, gtmsvc.AttachTextInput{Filename: "evidence.md", Text: text, CampaignID: campaign.ID})
+	require.NoError(t, err)
+	assert.Equal(t, gtmsvc.AssetReady, asset.Status)
+	rc, err := bucket.Store.Open(ctx, asset.ObjectKey)
+	require.NoError(t, err)
+	got, _ := io.ReadAll(rc)
+	_ = rc.Close()
+	assert.Equal(t, text, string(got), "the bytes reached the API server's bucket")
+
+	// The relay writes nothing its row does not account for: overwriting
+	// the READY asset, or the same id under another org, is refused.
+	err = viaAPI.Store.Put(ctx, asset.ObjectKey, strings.NewReader("x"), gtmsvc.PutOptions{ContentType: "text/plain", Size: 1})
+	require.Error(t, err)
+	other := "gtm/00000000-0000-0000-0000-000000000000/" + asset.ID
+	err = viaAPI.Store.Put(ctx, other, strings.NewReader(text), gtmsvc.PutOptions{ContentType: "text/plain", Size: int64(len(text))})
+	require.Error(t, err)
+	_, err = mem.Stat(ctx, other)
+	require.Error(t, err, "nothing was written under another org")
+	require.Error(t, viaAPI.Store.Delete(ctx, asset.ObjectKey), "a READY asset's bytes are never deleted through the relay")
 }

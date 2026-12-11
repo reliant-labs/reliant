@@ -2154,7 +2154,7 @@ vaultMaintenanceConfigEnvMap = lambda c: VaultMaintenanceConfig, config_secrets:
 }
 
 # forge:section schema WorkerConfig
-# forge:hash=85be63e6235bb18dc08fa82b43c4b779d58c4f16d2c9c12423dedde5861104d6
+# forge:hash=8a99dc8e766e9c0e7d876979f320c9bafbf4f5e8a01ca383a7204ddcb99c1879
 schema WorkerConfig:
     # Private HTTPS workspace-controller endpoint for fixed hosted actions
     hosted_actions_url: str = ""
@@ -2198,6 +2198,8 @@ schema WorkerConfig:
     node_observation_retention: str = "0s"
     # Age past which a finished run's event log (run_event_log) is deleted; its seq counter is kept (0: never)
     run_event_log_retention: str = "2160h"
+    # API server base URL the worker stores GTM assets through (the internal asset relay) instead of opening GTM_ASSETS_BUCKET itself; needs INTERNAL_SERVICE_SECRET (unset: the worker opens the bucket)
+    gtm_assets_api_url: str = ""
 
     check:
         pre_stop_delay != "", "pre_stop_delay = \"\" cannot reach the process: an empty PRE_STOP_DELAY counts as unset, so it would load the default \"5s\" — set a value"
@@ -2255,7 +2257,7 @@ workerConfigEnvMap = lambda c: WorkerConfig, config_secrets: [str] -> {str: str 
         "workerConfigEnvMap: config_secrets names ${[_n for _n in config_secrets if _n not in _sensitive]}, which is not a `sensitive` field of WorkerConfig. Sensitive fields: ${sorted([_k for _k in _sensitive])}. Add `sensitive: true` to the field's (forge.v1.config) annotation in its config proto, or drop the name from this workload's config_secrets."
     {
         # forge:section workerConfigEnvMap values (root)
-        # forge:hash=8a10ddd133b84708e76050358481acd5e09f7428da15744c9142382e11f043ef
+        # forge:hash=58ca6da1a95e191df96705ed8c5349d8f28657027a0c1b34591cf9a4ac72b2e5
         if c.hosted_actions_url != "":
             "RELIANT_WORKER_HOSTED_ACTIONS_URL" = c.hosted_actions_url
         if c.hosted_actions_ca_file != "":
@@ -2279,6 +2281,8 @@ workerConfigEnvMap = lambda c: WorkerConfig, config_secrets: [str] -> {str: str 
         "RELIANT_WORKER_LEDGER_RETENTION_START_DELAY" = c.ledger_retention_start_delay
         "RELIANT_WORKER_NODE_OBSERVATION_RETENTION" = c.node_observation_retention
         "RELIANT_WORKER_RUN_EVENT_LOG_RETENTION" = c.run_event_log_retention
+        if c.gtm_assets_api_url != "":
+            "RELIANT_WORKER_GTM_ASSETS_API_URL" = c.gtm_assets_api_url
 
         # forge:section workerConfigEnvMap values (end)
         # forge:hash=fa178fe4044cdbd75d3e720bd63a7af32e878a5551d581a0f83e855bb2cb706b
@@ -2996,7 +3000,7 @@ ROOTS: {str: Root} = {
             "GTM_ASSETS_BACKEND",
 
             # forge:section root worker env (root) #3
-            # forge:hash=bcdfb8d0175c465282d1b9707bf93fe3c7d220099a68fce1586ade7ced152023
+            # forge:hash=ac34e8338e4853dcff88b819b3cb25b4b24e4460684ffcc623ae5b89797dac32
             "RELIANT_WORKER_HOSTED_ACTIONS_URL",
             "RELIANT_WORKER_HOSTED_ACTIONS_CA_FILE",
             "HEALTH_PORT",
@@ -3018,6 +3022,7 @@ ROOTS: {str: Root} = {
             "RELIANT_WORKER_LEDGER_RETENTION_START_DELAY",
             "RELIANT_WORKER_NODE_OBSERVATION_RETENTION",
             "RELIANT_WORKER_RUN_EVENT_LOG_RETENTION",
+            "RELIANT_WORKER_GTM_ASSETS_API_URL",
 
             # forge:section root worker env (end)
             # forge:hash=870d2e1cb19ff2c9d8d3359b10e1fe506b0ea907940a4ad023f3f6bc6b0cdf3d

@@ -109,6 +109,7 @@ RELIANT_WORKER_EGRESS_TURN_MAX_PARALLEL kind=int32 flag="" default="4" required=
 RELIANT_WORKER_EGRESS_USER_BURST kind=int32 flag="" default="20" required=false optional=false sensitive=false allowed=[] aliases=[]
 RELIANT_WORKER_EGRESS_USER_MAX_CONCURRENT kind=int32 flag="" default="6" required=false optional=false sensitive=false allowed=[] aliases=[]
 RELIANT_WORKER_EGRESS_USER_PER_MINUTE kind=int32 flag="" default="60" required=false optional=false sensitive=false allowed=[] aliases=[]
+RELIANT_WORKER_GTM_ASSETS_API_URL kind=string flag="" default="" required=false optional=true sensitive=false allowed=[] aliases=[]
 RELIANT_WORKER_HOSTED_ACTIONS_CA_FILE kind=string flag="" default="" required=false optional=true sensitive=false allowed=[] aliases=[]
 RELIANT_WORKER_HOSTED_ACTIONS_URL kind=string flag="" default="" required=false optional=true sensitive=false allowed=[] aliases=[]
 RELIANT_WORKER_LEDGER_RETENTION_START_DELAY kind=google.protobuf.Duration flag="" default="1h" required=false optional=false sensitive=false allowed=[] aliases=[]

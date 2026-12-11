@@ -77,7 +77,10 @@ message GtmConfig {
 // role loads, but only the roles whose graph reads it (the API server and the
 // worker) reach it, so no other role's env carries the bucket's credentials
 // (pkg/config's gateway reach test). internal/gtm/assetstore opens it
-// (assetstore.StoreFromConfig).
+// (assetstore.StoreFromConfig). A worker given
+// RELIANT_WORKER_GTM_ASSETS_API_URL (WorkerConfig.gtm_assets_api_url) never
+// opens it: it stores assets through the API server's internal relay
+// (internal/gtm/assetrelay), so only the API server holds the bucket.
 //
 // Its leaves are forge/pkg/blobstore's S3Config, named as
 // `forge.bucket_env("GTM_ASSETS", "gtm-assets")` names them, so a workload
