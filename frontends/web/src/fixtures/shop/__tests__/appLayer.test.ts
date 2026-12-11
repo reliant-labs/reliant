@@ -349,35 +349,39 @@ describe("the packs' boundaries", () => {
     }
   };
 
+  /** Follow runtime imports without compiling the entire graph. */
+  function runtimeImports(text: string): string[] {
+    const source = ts.createSourceFile("module.tsx", text, ts.ScriptTarget.Latest);
+    const imports: string[] = [];
+    const collect = (node: ts.Node) => {
+      if (ts.isImportDeclaration(node)) {
+        const clause = node.importClause;
+        if (clause?.isTypeOnly) return;
+        const bindings = clause?.namedBindings;
+        if (!clause?.name && bindings && ts.isNamedImports(bindings) && bindings.elements.length > 0 && bindings.elements.every((e) => e.isTypeOnly)) return;
+        if (ts.isStringLiteral(node.moduleSpecifier)) imports.push(node.moduleSpecifier.text);
+      } else if (ts.isExportDeclaration(node)) {
+        if (node.isTypeOnly) return;
+        if (node.exportClause && ts.isNamedExports(node.exportClause) && node.exportClause.elements.length > 0 && node.exportClause.elements.every((e) => e.isTypeOnly)) return;
+        if (node.moduleSpecifier && ts.isStringLiteral(node.moduleSpecifier)) imports.push(node.moduleSpecifier.text);
+      } else if (ts.isCallExpression(node) && node.expression.kind === ts.SyntaxKind.ImportKeyword) {
+        const spec = node.arguments[0];
+        if (spec && ts.isStringLiteral(spec)) imports.push(spec.text);
+      }
+      ts.forEachChild(node, collect);
+    };
+    collect(source);
+    return imports;
+  }
+
   /** Every module under src/ that `entry` reaches by a runtime static or dynamic import. */
   function reach(entry: string): Set<string> {
     const seen = new Set<string>();
     const visit = (file: string) => {
       if (seen.has(file)) return;
       seen.add(file);
-      // Parse rather than emit every module: only runtime edges matter, and
-      // compiling the entire graph makes this check needlessly slow.
-      const source = ts.createSourceFile(file, readFileSync(file, "utf8"), ts.ScriptTarget.Latest);
-      const imports: string[] = [];
-      const collect = (node: ts.Node) => {
-        if (ts.isImportDeclaration(node)) {
-          const clause = node.importClause;
-          if (clause?.isTypeOnly) return;
-          const bindings = clause?.namedBindings;
-          if (!clause?.name && bindings && ts.isNamedImports(bindings) && bindings.elements.length > 0 && bindings.elements.every((e) => e.isTypeOnly)) return;
-          if (ts.isStringLiteral(node.moduleSpecifier)) imports.push(node.moduleSpecifier.text);
-        } else if (ts.isExportDeclaration(node)) {
-          if (node.isTypeOnly) return;
-          if (node.exportClause && ts.isNamedExports(node.exportClause) && node.exportClause.elements.length > 0 && node.exportClause.elements.every((e) => e.isTypeOnly)) return;
-          if (node.moduleSpecifier && ts.isStringLiteral(node.moduleSpecifier)) imports.push(node.moduleSpecifier.text);
-        } else if (ts.isCallExpression(node) && node.expression.kind === ts.SyntaxKind.ImportKeyword) {
-          const spec = node.arguments[0];
-          if (spec && ts.isStringLiteral(spec)) imports.push(spec.text);
-        }
-        ts.forEachChild(node, collect);
-      };
-      collect(source);
-      for (const spec of imports) {
+      // Type-only edges never load the app's providers.
+      for (const spec of runtimeImports(readFileSync(file, "utf8"))) {
         if (!spec.startsWith(".") && !spec.startsWith("@/")) continue;
         const base = spec.startsWith("@/") ? join(SRC, spec.slice(2)) : resolve(dirname(file), spec);
         const target = [base, `${base}.ts`, `${base}.tsx`, join(base, "index.ts"), join(base, "index.tsx")].find(exists);
@@ -387,6 +391,19 @@ describe("the packs' boundaries", () => {
     visit(entry);
     return seen;
   }
+
+  it("follows runtime imports and re-exports, but not erased type imports", () => {
+    expect(runtimeImports(`
+      import type { A } from "./type-only";
+      import { type B } from "./inline-type";
+      export type { C } from "./export-type";
+      import { value } from "./runtime";
+      import "./side-effect";
+      export { other } from "./re-export";
+      export const result = value;
+      export const load = () => import("./dynamic");
+    `)).toEqual(["./runtime", "./side-effect", "./re-export", "./dynamic"]);
+  });
 
   it("the console's pack (index.ts, the forge tour's sample in the app) reaches nothing of the app layer", () => {
     const reached = [...reach(join(SRC, "fixtures/shop/index.ts"))];
