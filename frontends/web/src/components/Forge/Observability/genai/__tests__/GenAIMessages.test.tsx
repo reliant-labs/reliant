@@ -137,6 +137,22 @@ describe("GenAI messages", () => {
       "You don't have permission to read this environment's captured content (obs:content:read)",
     );
     expect(within(pane).queryByTestId("genai-messages-retry")).not.toBeInTheDocument();
+    expect(within(pane).queryByTestId("genai-message")).toBeNull();
+    // Denied content is never replaced by what the span's attributes carry.
+    expect(document.body).not.toHaveTextContent("SSN");
+  });
+
+  it("says any other refusal (another org's environment, no membership) is a denial, without content or a retry", async () => {
+    const { api } = agentApi(async () => {
+      throw new ConnectError("not a member of this environment's org", Code.PermissionDenied);
+    });
+    renderPanel(api, { view: "traces", trace: AGENT_TRACE_ID });
+    const pane = await selectModelStep();
+    const error = await within(pane).findByTestId("genai-messages-error");
+    expect(error).toHaveTextContent("You can't read this environment's captured content.");
+    expect(within(pane).queryByTestId("genai-messages-retry")).not.toBeInTheDocument();
+    expect(within(pane).queryByTestId("genai-message")).toBeNull();
+    expect(document.body).not.toHaveTextContent("SSN");
   });
 
   it("never claims a step captured nothing when the trace's read was truncated", async () => {
