@@ -61,7 +61,7 @@ func TestChatService_CreateChat_RootRunCarriesOwner(t *testing.T) {
 	temporal := &atomicityTestTemporalClient{}
 	service := &Service{
 		deps: Deps{
-			Repo: rowreads.WithRepo(repo), Projects: projectaccesstest.For(repo),
+			Writer: testMessageWriter(repo), Repo: rowreads.WithRepo(repo), Projects: projectaccesstest.For(repo),
 			Workflows:   store.NewWorkflowExtStore(repo.ORM()),
 			Worktrees:   store.NewWorktreeExtStore(repo.ORM()),
 			ProjectRows: store.NewProjectExtStore(repo.ORM()), TriggerEvents: store.NewTriggerEventExtStore(repo.ORM()),
@@ -103,7 +103,7 @@ func TestChatService_BranchChat_RootRunCarriesOwner(t *testing.T) {
 
 	service := &Service{
 		deps: Deps{
-			Repo: rowreads.WithRepo(repo), Projects: projectaccesstest.For(repo),
+			Writer: testMessageWriter(repo), Repo: rowreads.WithRepo(repo), Projects: projectaccesstest.For(repo),
 			Workflows:   store.NewWorkflowExtStore(repo.ORM()),
 			Worktrees:   store.NewWorktreeExtStore(repo.ORM()),
 			ProjectRows: store.NewProjectExtStore(repo.ORM()), TriggerEvents: store.NewTriggerEventExtStore(repo.ORM()),
