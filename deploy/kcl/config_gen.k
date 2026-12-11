@@ -1753,7 +1753,7 @@ schema ServerProcessConfigGtm:
     send_as_alias_enabled: bool = True
 
 # forge:section schema ServerProcessConfigGtmAssets
-# forge:hash=4d3fb463bfc540a7b6133aeeccbdc3bd5c4a6c91f0c85f99dcb5b0f42097ee49
+# forge:hash=37af1821b6a86617e992faaf75ff5c04c67a40cc1d4ac8d62f2c7335f9fe878d
 # ServerProcessConfigGtmAssets is the gtm_assets block (GtmAssetsConfig) — author its values in config.k as `gtm_assets.<field> = ...`.
 schema ServerProcessConfigGtmAssets:
     # GTM assets bucket: the S3 API base URL this process dials (forge.bucket_env)
@@ -1770,6 +1770,11 @@ schema ServerProcessConfigGtmAssets:
     secret_access_key: ConfigSecretRef = ConfigSecretRef { name = "reliant-secrets", key = "gtm_assets_secret_access_key" }
     # GTM assets bucket: path-style addressing (forge.bucket_env; MinIO needs it)
     path_style: bool = False
+    # GTM assets bucket: s3 (the S3 API with the GTM_ASSETS_* leaves) or gcs (Cloud Storage's native API as the process's own identity, Workload Identity on GKE; takes only GTM_ASSETS_BUCKET)
+    backend: str = "s3"
+
+    check:
+        backend != "", "backend = \"\" cannot reach the process: an empty GTM_ASSETS_BACKEND counts as unset, so it would load the default \"s3\" — set a value, or change its default in the proto"
 
 # forge:section schema ServerProcessConfig
 # forge:hash=faafae8be566b68e3665fac112df004556b2c84eff31936bd43f99f537b77a79
@@ -2075,12 +2080,13 @@ serverProcessConfigEnvMap = lambda c: ServerProcessConfig, config_secrets: [str]
         "GTM_SEND_AS_ALIAS_ENABLED" = "true" if c.gtm.send_as_alias_enabled else "false"
 
         # forge:section serverProcessConfigEnvMap values gtm_assets
-        # forge:hash=e0a1fd9b5cf3ed33f5da0fa3f5f95c8911c82e7b9d696ccec2a6317575d840fb
+        # forge:hash=924b6f1b5a1590cd2ab728806430e280f851b56bc2c9740c158dddcbc09ced8b
         "GTM_ASSETS_ENDPOINT" = c.gtm_assets.endpoint
         "GTM_ASSETS_PUBLIC_ENDPOINT" = c.gtm_assets.public_endpoint
         "GTM_ASSETS_REGION" = c.gtm_assets.region
         "GTM_ASSETS_BUCKET" = c.gtm_assets.bucket
         "GTM_ASSETS_PATH_STYLE" = "true" if c.gtm_assets.path_style else "false"
+        "GTM_ASSETS_BACKEND" = c.gtm_assets.backend
 
         # forge:section serverProcessConfigEnvMap values (end)
         # forge:hash=6e40ebe66a4bd1160f079d94eae59be0c27a98446b351e00c478d59941a3fc6d
@@ -2627,12 +2633,13 @@ ROOTS: {str: Root} = {
             "GTM_SEND_AS_ALIAS_ENABLED",
 
             # forge:section root api env gtm_assets
-            # forge:hash=6b1496425e12ca8e6f61500f352f08cccd51b0c9e9576febbec6b2d4ca0c293d
+            # forge:hash=93a3872467b1b819191fc3c880dca76dfad4bd617b7837969dd1deca0fac88be
             "GTM_ASSETS_ENDPOINT",
             "GTM_ASSETS_PUBLIC_ENDPOINT",
             "GTM_ASSETS_REGION",
             "GTM_ASSETS_BUCKET",
             "GTM_ASSETS_PATH_STYLE",
+            "GTM_ASSETS_BACKEND",
 
             # forge:section root api env (end)
             # forge:hash=7cce70f80c7f09e7d6d0f6dadef2f51be26ee5e885d6331fc33ef3bad4a54a1a
@@ -2980,12 +2987,13 @@ ROOTS: {str: Root} = {
             "GTM_SEND_AS_ALIAS_ENABLED",
 
             # forge:section root worker env gtm_assets
-            # forge:hash=d3c6fca485848e343e54c716d63812e5bb9df072cf921db1395585df3f36a559
+            # forge:hash=269133367adca97ed5c45e70f643ef31ade24856f5309b77ce6d882cdd3bc2a1
             "GTM_ASSETS_ENDPOINT",
             "GTM_ASSETS_PUBLIC_ENDPOINT",
             "GTM_ASSETS_REGION",
             "GTM_ASSETS_BUCKET",
             "GTM_ASSETS_PATH_STYLE",
+            "GTM_ASSETS_BACKEND",
 
             # forge:section root worker env (root) #3
             # forge:hash=bcdfb8d0175c465282d1b9707bf93fe3c7d220099a68fce1586ade7ced152023

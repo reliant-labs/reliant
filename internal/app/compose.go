@@ -2293,6 +2293,7 @@ func (g *Graph) newGtmDomain() (*GtmDomain, error) {
 // internal/app/providers_gtm.go): the GTM assets bucket, or none.
 func (g *Graph) newGtmAssets() (*GtmAssets, error) {
 	return NewGtmAssets(GtmAssetsDeps{
+		Ctx:    g.Ctx,
 		Assets: g.ServerProcessConfig.GetGtmAssets(),
 		Logger: g.Log,
 	})

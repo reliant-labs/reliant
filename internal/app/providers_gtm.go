@@ -263,8 +263,10 @@ type GtmAssets struct {
 	Store gtmsvc.AssetStore
 }
 
-// GtmAssetsDeps is the config the bucket is read from.
+// GtmAssetsDeps is the config the bucket is read from, and the boot context
+// its client is built under.
 type GtmAssetsDeps struct {
+	Ctx context.Context
 	// Assets is ServerProcessConfig.gtm_assets (GTM_ASSETS_*); nil is
 	// assets off.
 	Assets *configv1.GtmAssetsConfig
@@ -273,10 +275,11 @@ type GtmAssetsDeps struct {
 }
 
 // NewGtmAssets opens the bucket. No GTM_ASSETS_BUCKET is assets off, never
-// an error; a bucket without its endpoint or credentials fails boot (the
-// config's own validation refuses it at load too).
+// an error; a bucket its backend cannot use (an s3 one without its endpoint or
+// credentials, a gcs one with them) fails boot (the config's own validation
+// refuses it at load too).
 func NewGtmAssets(d GtmAssetsDeps) (*GtmAssets, error) {
-	blobs, err := assetstore.StoreFromConfig(d.Assets)
+	blobs, err := assetstore.StoreFromConfig(d.Ctx, d.Assets)
 	if err != nil {
 		return nil, err
 	}
