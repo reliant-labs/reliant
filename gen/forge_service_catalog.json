@@ -84875,6 +84875,15 @@
       "resolution": "composition_expression"
     },
     {
+      "consumer": "GtmAssets",
+      "field": "Ctx",
+      "interface": "context.Context",
+      "methods": [],
+      "candidates": [],
+      "providers": [],
+      "resolution": "unresolved"
+    },
+    {
       "consumer": "GtmDomain",
       "field": "ConnectionVault",
       "interface": "github.com/reliant-labs/reliant/internal/credentials/connectionvault.Service",
@@ -84911,6 +84920,20 @@
       ],
       "providers": [
         "Workflowdrafts"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "HTTPRoutes",
+      "field": "Gate",
+      "interface": "github.com/reliant-labs/reliant/internal/featuregate.Gate",
+      "methods": [],
+      "candidates": [
+        "EngineGate",
+        "FeatureGate"
+      ],
+      "providers": [
+        "FeatureGate"
       ],
       "resolution": "composition_expression"
     },
@@ -88983,6 +89006,14 @@
       "source": {
         "path": "internal/handlers/engine_end_user/service.go",
         "symbol": "New"
+      }
+    },
+    {
+      "code": "binding_unresolved",
+      "component": "GtmAssets.Ctx",
+      "source": {
+        "path": "internal/app/providers_gtm.go",
+        "symbol": "NewGtmAssets"
       }
     },
     {
