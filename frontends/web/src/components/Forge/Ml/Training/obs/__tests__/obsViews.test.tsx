@@ -72,32 +72,40 @@ afterEach(() => {
   resetDemoNowForTests();
 });
 
+// A metrics tab renders every tile of the run's telemetry from the fixture
+// world: honest CPU work that takes ~1.5s in a lone run and took over 7s on the loaded
+// release gate (main red at 4c3a786f7, the tile still loading at the scaled
+// wait). Like the other fixture-backed console views (testsSecurityDataScope),
+// each wait gets 15s and the test 30s per mount.
+const HEAVY_VIEW = { timeout: 15_000 };
+const HEAVY_TEST = 30_000;
+
 describe("training observability tabs", () => {
   it("metrics: sections of tiles, not-applicable families named, search filters", async () => {
     mount(() => <Scoped tab={MetricsTab} phase="sft" />);
-    expect(await screen.findByTestId("ml-metric-train/loss")).toBeInTheDocument();
+    expect(await screen.findByTestId("ml-metric-train/loss", {}, HEAVY_VIEW)).toBeInTheDocument();
     expect(screen.getByTestId("ml-metrics-legend")).toHaveTextContent("attempt 3");
     expect(screen.getByTestId("ml-metrics-section-moe-absent")).toHaveTextContent("Dense model");
     expect(screen.getByTestId("ml-metric-eval/gsm8k")).toBeInTheDocument();
-  });
+  }, HEAVY_TEST);
 
   it("metrics: on the step axis by default, the redone steps shaded; ?axis=time plots wall time", async () => {
     mount(() => <Scoped tab={MetricsTab} phase="sft" />);
-    expect(await screen.findByTestId("ml-metric-train/loss")).toBeInTheDocument();
+    expect(await screen.findByTestId("ml-metric-train/loss", {}, HEAVY_VIEW)).toBeInTheDocument();
     expect(screen.getByTestId("ml-metrics-axis-step")).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByTestId("ml-metrics-legend")).toHaveTextContent("steps redone after a failure");
     cleanup();
     mount(() => <Scoped tab={MetricsTab} phase="sft" />, "?axis=time");
-    expect(await screen.findByTestId("ml-metric-train/loss")).toBeInTheDocument();
+    expect(await screen.findByTestId("ml-metric-train/loss", {}, HEAVY_VIEW)).toBeInTheDocument();
     expect(screen.getByTestId("ml-metrics-axis-time")).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByTestId("ml-metrics-legend")).not.toHaveTextContent("steps redone");
-  });
+  }, 2 * HEAVY_TEST);
 
   it("metrics: ?q keeps only matching tiles", async () => {
     mount(() => <Scoped tab={MetricsTab} phase="sft" />, "?q=mfu");
-    expect(await screen.findByTestId("ml-metric-throughput/mfu")).toBeInTheDocument();
+    expect(await screen.findByTestId("ml-metric-throughput/mfu", {}, HEAVY_VIEW)).toBeInTheDocument();
     expect(screen.queryByTestId("ml-metric-train/loss")).toBeNull();
-  });
+  }, HEAVY_TEST);
 
   it("logs: Observability's logs explorer over the phase's pods", async () => {
     mount(() => <Scoped tab={LogsTab} phase="sft" />);

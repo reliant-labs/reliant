@@ -18,6 +18,12 @@ func (s *Service) Deny(
 	if req.Msg.RequestId == "" {
 		return nil, svcerr.InvalidArgument("request_id is required")
 	}
+	if handled, err := s.decideConnectionGrantCard(ctx, req.Msg.RequestId, false); handled || err != nil {
+		if err != nil {
+			return nil, err
+		}
+		return connect.NewResponse(&reliantv1.DenyResponse{Success: true, Message: "Request denied"}), nil
+	}
 	if _, _, _, err := s.resolveApprovals(ctx, []string{req.Msg.RequestId}, decision{denialReason: denialReasonOr(req.Msg.DenialReason, "User denied this approval"), actionTaken: req.Msg.ActionTaken}); err != nil {
 		return nil, err
 	}
