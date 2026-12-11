@@ -18,9 +18,11 @@ import (
 	"github.com/reliant-labs/forge/pkg/svcerr"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"gopkg.in/yaml.v3"
 
 	"github.com/reliant-labs/reliant/internal/featuregate"
 	"github.com/reliant-labs/reliant/internal/store"
+	wfcel "github.com/reliant-labs/reliant/internal/workflow/cel"
 )
 
 // fakeBlobs is an in-memory AssetStore.
@@ -185,6 +187,10 @@ func TestR2MethodsAreNotFoundWhenTheGateRefuses(t *testing.T) {
 		"DeleteAsset": func(s Service, a Actor) error { return s.DeleteAsset(ctx(), a, DeleteAssetInput{AssetID: "x"}) },
 		"AttachFromAttachment": func(s Service, a Actor) error {
 			_, err := s.AttachFromAttachment(ctx(), a, AttachFromAttachmentInput{AttachmentID: "x", ItemID: "y"})
+			return err
+		},
+		"AttachText": func(s Service, a Actor) error {
+			_, err := s.AttachText(ctx(), a, AttachTextInput{Filename: "f.md", Text: "t", ItemID: "y"})
 			return err
 		},
 		"ListStrategyLibrary": func(s Service, a Actor) error {
@@ -1046,6 +1052,77 @@ func TestAssets(t *testing.T) {
 		require.NoError(t, err)
 		assert.Len(t, list.Assets, 1, "a failed write leaves no row")
 	})
+	t.Run("attach a text an agent wrote", func(t *testing.T) {
+		f := newFixture(t)
+		it := f.itemAt(t, FormatColdOutreach, ItemReview)
+		text := "# Teardown: Example\n\n1. [hsts] app.example.com does not send a Strict-Transport-Security header.\n"
+		a, err := f.svc.AttachText(ctx(), agent, AttachTextInput{Filename: "../teardown-example.com.md", Text: text, ItemID: it.ID})
+		require.NoError(t, err)
+		assert.Equal(t, AssetReady, a.Status)
+		assert.Equal(t, AssetSourceWorkflow, a.Source, "written by a run, not copied from a chat")
+		assert.Equal(t, "text/plain", a.ContentType)
+		assert.Equal(t, "teardown-example.com.md", a.Filename)
+		assert.Equal(t, []byte(text), f.blobs.objects[a.ObjectKey])
+
+		_, err = f.svc.AttachText(ctx(), agent, AttachTextInput{Filename: "x.html", Text: "<html><script>alert(1)</script></html>", ItemID: it.ID})
+		require.ErrorIs(t, err, ErrAssetRejected, "only plain text")
+		_, err = f.svc.AttachText(ctx(), agent, AttachTextInput{Filename: "big.md", Text: strings.Repeat("a", int(MaxTextAssetBytes)+1), ItemID: it.ID})
+		require.ErrorIs(t, err, ErrInvalidArgument)
+		_, err = f.svc.AttachText(ctx(), agent, AttachTextInput{Filename: "", Text: text, ItemID: it.ID})
+		require.ErrorIs(t, err, ErrInvalidArgument)
+		_, err = f.svc.AttachText(ctx(), agent, AttachTextInput{Filename: "f.md", Text: text})
+		require.ErrorIs(t, err, ErrInvalidArgument, "an item or a campaign")
+
+		f.blobs.failPut = errors.New("bucket down")
+		_, err = f.svc.AttachText(ctx(), agent, AttachTextInput{Filename: "f.md", Text: text, ItemID: it.ID})
+		require.ErrorIs(t, err, ErrAssetStorageFailed)
+		list, err := f.svc.ListAssets(ctx(), person, ListAssetsInput{ItemID: it.ID})
+		require.NoError(t, err)
+		assert.Len(t, list.Assets, 1, "a failed write leaves no row")
+	})
+}
+
+func TestTeardownHTMLPageEvidenceAttachment(t *testing.T) {
+	var doc map[string]any
+	for _, template := range DefaultWorkflowTemplates() {
+		if template.Key == "teardown-outreach" {
+			require.NoError(t, yaml.Unmarshal([]byte(template.Definition), &doc))
+		}
+	}
+	require.NotNil(t, doc)
+	nodes := map[string]map[string]any{}
+	for _, n := range doc["nodes"].([]any) {
+		node := n.(map[string]any)
+		nodes[node["id"].(string)] = node
+	}
+	excerpt := "<!doctype html><html><script>const x = a < b && c > d;</script></html>"
+	finding := map[string]any{"contact_id": "C0", "kind": "page", "url": "https://example.com/docs", "anchor": "example.com/docs", "excerpt": excerpt, "statement": "The page embeds a script.", "fix": "Review it."}
+	var gate string
+	for _, n := range nodes["verify"]["inline"].(map[string]any)["nodes"].([]any) {
+		node := n.(map[string]any)
+		if node["id"] == "gate" {
+			gate = node["outputs"].(map[string]any)["valid"].(string)
+		}
+	}
+	valid, err := wfcel.EvaluateTemplate(strings.ReplaceAll(gate, "iter.item", "inputs.item"), &wfcel.NodeResolutionContext{
+		Inputs: map[string]any{"item": finding}, Nodes: map[string]any{"get": map[string]any{"is_error": false, "data": map[string]any{"status": 200, "text": excerpt}}},
+	})
+	require.NoError(t, err)
+	require.Equal(t, true, valid)
+	result, err := wfcel.EvaluateTemplate(nodes["findings"]["outputs"].(map[string]any)["targets"].(string), &wfcel.NodeResolutionContext{Nodes: map[string]any{
+		"targets": map[string]any{"targets": []any{map[string]any{"contact_id": "C0", "account": "Example", "domain": "example.com", "repo": "", "context": "", "variant": "finding-first"}}},
+		"probe":   map[string]any{}, "verify": map[string]any{"_results": map[string]any{"page": map[string]any{"valid": valid, "finding": finding}}},
+	}})
+	require.NoError(t, err)
+	text := result.([]any)[0].(map[string]any)["evidence_md"].(string)
+	assert.Contains(t, text, "&lt;!doctype html&gt;&lt;html&gt;&lt;script&gt;")
+	assert.Contains(t, text, "a &lt; b &amp;&amp; c &gt; d;")
+	f := newFixture(t)
+	it := f.itemAt(t, FormatColdOutreach, ItemReview)
+	a, err := f.svc.AttachText(ctx(), agent, AttachTextInput{Filename: "evidence.md", Text: text, ItemID: it.ID})
+	require.NoError(t, err)
+	assert.Equal(t, AssetReady, a.Status)
+	assert.Equal(t, []byte(text), f.blobs.objects[a.ObjectKey])
 }
 
 func TestAnalyticsErrorsAndHiddenGroups(t *testing.T) {

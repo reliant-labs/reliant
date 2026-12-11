@@ -54,10 +54,15 @@ type Questions interface {
 	ListPendingQuestionsByChat(ctx context.Context, chatID string) ([]*db.Question, error)
 }
 
-// MessageWriter appends a system notice to an already authorized chat thread.
-// messagewrite.Service satisfies it.
+// MessageWriter saves messages to an already authorized chat thread: system
+// notices, and a send's user message. Both join a transaction ctx already
+// carries. messagewrite.Service satisfies it.
 type MessageWriter interface {
 	SaveMessageToThread(ctx context.Context, chatID, thread string, role int32, content string, workflowID *string, attachmentIDs []string, displayStyle *int32) (*core.Message, error)
+	// SaveMessageToThreadOnce saves under a caller-chosen id at most once:
+	// when a row already holds messageID it writes nothing and returns
+	// created=false with a nil message.
+	SaveMessageToThreadOnce(ctx context.Context, chatID, thread string, role int32, content string, workflowID *string, attachmentIDs []string, displayStyle *int32, messageID string) (*core.Message, bool, error)
 }
 
 // Messages reads one message by id and a thread's newest turn: the send's

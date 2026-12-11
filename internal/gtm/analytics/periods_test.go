@@ -368,7 +368,7 @@ func TestPeriodHiddenCountsAddUp(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if res.HiddenGroups != 8 || len(res.Rows) != 8 {
+	if res.HiddenGroups != 32 || len(res.Rows) != 8 {
 		t.Fatalf("hidden = %d, rows = %d", res.HiddenGroups, len(res.Rows))
 	}
 	for _, r := range res.Rows {
@@ -376,6 +376,53 @@ func TestPeriodHiddenCountsAddUp(t *testing.T) {
 			t.Errorf("a small count reached a row: %+v", r)
 		}
 	}
+}
+
+func TestRetentionComplementarySuppression(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		counts []float64
+	}{
+		{"small new", []float64{10, 9, 3, -1}},
+		{"small retained", []float64{10, -1, 9, 9}},
+		{"small churned", []float64{10, 9, -1, 3}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			// Five weeks requires two reads. Put the small cohort next to
+			// their boundary, with otherwise visible counts on both sides.
+			q := periodQuery(gtm.AnalyticsRetention, gtm.PeriodWeek, 5)
+			calls := 0
+			cp := &answerCP{answer: func(*obsv1.QueryPanelRequest) (*obsv1.QueryPanelResponse, error) {
+				calls++
+				if calls == 1 {
+					return periodRows(q.Template, map[string][]float64{
+						"0": {12, 9, 3, 3}, "1": {12, 9, 3, 3},
+						"2": {12, 9, 3, 3}, "3": tc.counts,
+					}), nil
+				}
+				return periodRows(q.Template, map[string][]float64{"0": {12, 9, 3, 3}}), nil
+			}}
+			res, err := newTestClient(cp, testToken, nil).Query(context.Background(), testUser, tenantZero, q)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if calls != 2 || len(res.Rows) != 5 || res.HiddenGroups != 20 {
+				t.Fatalf("calls=%d, result=%+v", calls, res)
+			}
+			for _, r := range res.Rows {
+				if r.Hidden != gtm.HiddenCount|gtm.HiddenRetained|gtm.HiddenChurned|gtm.HiddenNew ||
+					r.Count != 0 || r.Retained != 0 || r.Churned != 0 || r.New != 0 {
+					t.Fatalf("reconstructing count escaped: %+v", r)
+				}
+			}
+		})
+	}
+	t.Run("visible series stays visible", func(t *testing.T) {
+		rows := []gtm.AnalyticsRow{{Count: 12, Retained: 9, Churned: 3, New: 3}}
+		if added := suppressRetention(rows); added != 0 || rows[0].Count != 12 || rows[0].Hidden != 0 {
+			t.Fatalf("added=%d rows=%+v", added, rows)
+		}
+	})
 }
 
 func TestPeriodWindowCaps(t *testing.T) {

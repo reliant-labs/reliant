@@ -111,7 +111,7 @@ var gtmToolNames = []string{
 	ToolListGtmStrategies, ToolSaveGtmStrategy, ToolListGtmStrategyLibrary,
 	ToolListGtmCampaigns, ToolSaveGtmCampaign, ToolListGtmCalendar, ToolSaveGtmItem, ToolListGtmChannels,
 	ToolSaveGtmChannel, ToolGetGtmPositioning, ToolCheckGtmClaims, ToolReadProductAnalytics, ToolAttachGtmAsset,
-	ToolSendGtmEmail, ToolSaveGtmPositioning, ToolListGtmFacts, ToolSaveGtmFact,
+	ToolSendGtmEmail, ToolSaveGtmPositioning, ToolListGtmFacts, ToolSaveGtmFact, ToolSaveGtmFirstPartySources,
 	ToolLinkGtmWorkflow, ToolGetGtmWorkflowTemplate,
 	ToolListGtmCampaignSteps, ToolUpdateGtmCampaignStep,
 	ToolSaveGtmProspect, ToolListGtmProspects, ToolSetGtmProspectStatus,
@@ -190,9 +190,10 @@ func newGTMTestTool(name string, svc GTMService, sender GTMEmailSender) Tool {
 		ToolCheckGtmClaims: NewCheckGtmClaimsTool, ToolReadProductAnalytics: NewReadProductAnalyticsTool,
 		ToolAttachGtmAsset: NewAttachGtmAssetTool, ToolSaveGtmPositioning: NewSaveGtmPositioningTool,
 		ToolListGtmFacts: NewListGtmFactsTool, ToolSaveGtmFact: NewSaveGtmFactTool,
-		ToolLinkGtmWorkflow:        NewLinkGtmWorkflowTool,
-		ToolGetGtmWorkflowTemplate: NewGetGtmWorkflowTemplateTool,
-		ToolListGtmCampaignSteps:   NewListGtmCampaignStepsTool, ToolUpdateGtmCampaignStep: NewUpdateGtmCampaignStepTool,
+		ToolSaveGtmFirstPartySources: NewSaveGtmFirstPartySourcesTool,
+		ToolLinkGtmWorkflow:          NewLinkGtmWorkflowTool,
+		ToolGetGtmWorkflowTemplate:   NewGetGtmWorkflowTemplateTool,
+		ToolListGtmCampaignSteps:     NewListGtmCampaignStepsTool, ToolUpdateGtmCampaignStep: NewUpdateGtmCampaignStepTool,
 		ToolSaveGtmProspect: NewSaveGtmProspectTool, ToolListGtmProspects: NewListGtmProspectsTool,
 		ToolSetGtmProspectStatus: NewSetGtmProspectStatusTool,
 		ToolGetGtmDraftingBrief:  NewGetGtmDraftingBriefTool, ToolGetGtmCampaignBrief: NewGetGtmCampaignBriefTool,
@@ -435,6 +436,10 @@ func gtmMock(t *testing.T) *gtm.MockService {
 		AttachFromAttachmentFunc: func(_ context.Context, a gtm.Actor, in gtm.AttachFromAttachmentInput) (gtm.Asset, error) {
 			agent(a)
 			return gtm.Asset{ID: "asset-1", ItemID: in.ItemID, Filename: "hero.png", ContentType: "image/png", SizeBytes: 10, Status: gtm.AssetReady, Source: gtm.AssetSourceChat}, nil
+		},
+		AttachTextFunc: func(_ context.Context, a gtm.Actor, in gtm.AttachTextInput) (gtm.Asset, error) {
+			agent(a)
+			return gtm.Asset{ID: "asset-2", ItemID: in.ItemID, Filename: in.Filename, ContentType: "text/plain", SizeBytes: int64(len(in.Text)), Status: gtm.AssetReady, Source: gtm.AssetSourceWorkflow}, nil
 		},
 	}
 }
@@ -680,6 +685,11 @@ func TestGTMTools_HappyPaths(t *testing.T) {
 		{ToolAttachGtmAsset, `{"attachment_id":"att-1","item_id":"item-1"}`, func(t *testing.T, m *gtm.MockService, out map[string]any) {
 			assert.Equal(t, gtm.AttachFromAttachmentInput{AttachmentID: "att-1", ItemID: "item-1"}, lastInput[gtm.AttachFromAttachmentInput](t, m, "AttachFromAttachment"))
 			assert.Equal(t, "READY", out["status"])
+		}},
+		{ToolAttachGtmAsset, `{"text":"# Teardown\n","filename":" teardown.md ","item_id":"item-1"}`, func(t *testing.T, m *gtm.MockService, out map[string]any) {
+			assert.Equal(t, gtm.AttachTextInput{Filename: "teardown.md", Text: "# Teardown\n", ItemID: "item-1"}, lastInput[gtm.AttachTextInput](t, m, "AttachText"))
+			assert.Empty(t, m.Calls("AttachFromAttachment"))
+			assert.Equal(t, "WORKFLOW", out["source"])
 		}},
 	} {
 		t.Run(tc.tool+" "+tc.input, func(t *testing.T) {

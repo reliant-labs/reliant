@@ -292,6 +292,9 @@ func (c *client) queryPeriods(ctx context.Context, token, orgID string, q gtm.An
 		res.Truncated = res.Truncated || resp.GetTruncated()
 	}
 	sortPeriods(res.Rows)
+	if q.Template == gtm.AnalyticsRetention {
+		res.HiddenGroups += suppressRetention(res.Rows)
+	}
 	return res, nil
 }
 
