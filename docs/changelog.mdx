@@ -13,6 +13,35 @@ Regenerate with: task generate:docs:changelog
 
 Track what's new in each Reliant release.
 
+<Update label="v1.56.0" description="December 11, 2026">
+### 6 new features, 1 fix and 6 other changes
+
+Every pull request merged since v1.55.0, grouped by its conventional-commit type.
+
+#### Added
+
+- **gmail: agent tools on Google's Gmail MCP server, with attachments both ways** [#4397](https://github.com/reliant-labs/reliant/pull/4397)
+- **gtm: events rpcs, domain rules, people met, preferences and agent tools** [#4375](https://github.com/reliant-labs/reliant/pull/4375)
+- **secret: list usable hosted secrets from the CLI and an agent tool** [#4398](https://github.com/reliant-labs/reliant/pull/4398)
+- **integrations: attio catalog manifest + crm-sync v6 connection input** [#4425](https://github.com/reliant-labs/reliant/pull/4425)
+- **gtm: agents verify facts whose evidence the server checks itself** [#4373](https://github.com/reliant-labs/reliant/pull/4373)
+- **connections: grant, request and approve RPCs (org admins, person only)** [#4364](https://github.com/reliant-labs/reliant/pull/4364)
+
+#### Changed
+
+- **trigger: expect the gmail.modify scope in the Gmail OAuth e2e** [#4439](https://github.com/reliant-labs/reliant/pull/4439)
+- **feat(secret): list usable hosted secrets from the CLI and an agent tool (#4398)** [#4447](https://github.com/reliant-labs/reliant/pull/4447)
+- **web: remove the flaky forge revisit-root e2e** [#4452](https://github.com/reliant-labs/reliant/pull/4452)
+- **web: remove the intermittent shell-scope deep-link and Back/Forward e2e tests** [#4455](https://github.com/reliant-labs/reliant/pull/4455)
+- **web: make the immediate-send reset test and the ML metrics tab tests survive a loaded release gate** [#4457](https://github.com/reliant-labs/reliant/pull/4457)
+- **forgetest: take the implemented connection grant rpcs off the auth audits stub list** [#4459](https://github.com/reliant-labs/reliant/pull/4459)
+
+#### Fixed
+
+- **rc: carry the v1.55.0-rc.5 pins and drop the flaky subscribe-and-return claim e2e** [#4399](https://github.com/reliant-labs/reliant/pull/4399)
+
+</Update>
+
 <Update label="v1.53.0" description="December 3, 2026">
 ### 4 new features, 6 fixes and 7 other changes
 
