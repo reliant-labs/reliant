@@ -28,6 +28,7 @@ import (
 
 const ToolRequestCredential = "request_credential"
 
+//nolint:gosec // G101: a tool description that mentions secrets, holding none
 const requestCredentialDescription = `Ask an owner or admin of this chat's organization to let a workflow use a secret from the hosted secret store. This only FILES a request: it never returns, creates or changes a secret, and grants nothing by itself. The request appears in the admins' Inbox (and they are emailed); one of them approves or denies it as themselves. Do not wait for the answer: tell the person the request is pending, and run the workflow again once it is approved.
 
 Use it when a workflow step that uses a declared secret (secrets: in the workflow YAML, used in an http/request@1 header or credential: {secret: NAME}) is refused because the workflow is not allowed to use it, or before a new workflow's first run. A refused run files the same request by itself.

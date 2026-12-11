@@ -5,7 +5,6 @@ package secretrequests
 import (
 	"context"
 	"encoding/json"
-	"sync"
 	"testing"
 	"time"
 
@@ -31,7 +30,6 @@ const digest = "wfc1:0123456789abcdef0123456789abcdef0123456789abcdef0123456789a
 
 // fake is every collaborator, in memory.
 type fake struct {
-	mu       sync.Mutex
 	mints    []accesstokenclient.MintRequest
 	filed    []controlplane.CredentialRequestInput
 	tokens   []string
