@@ -10,7 +10,7 @@
 
 import { create } from "@bufbuild/protobuf";
 import { timestampDate, timestampFromDate } from "@bufbuild/protobuf/wkt";
-import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { Code, ConnectError } from "@connectrpc/connect";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -279,6 +279,37 @@ describe("the calendar's events", () => {
     expect(screen.queryByText("CFP: Old deadline")).not.toBeInTheDocument();
     expect(list).toHaveBeenCalledWith(expect.objectContaining({ pageToken: "cfp-page-2" }));
     expect(list).toHaveBeenCalledWith(expect.objectContaining({ pageToken: "events-page-2" }));
+  });
+
+  it.each(["events", "CFPs"] as const)("stops paging %s after the retry budget and allows an explicit retry", async (listing) => {
+    let failing = true;
+    const list = vi.fn((input: unknown) => {
+      const req = input as ListEventsRequest;
+      if (!!req.cfpBefore !== (listing === "CFPs")) return { events: [] };
+      if (!req.pageToken) return { events: [kcd], nextPageToken: "page-2" };
+      if (failing) throw new ConnectError("down", Code.Unavailable);
+      return { events: [suggestion] };
+    });
+    // renderGtm configures retry: false: one failed request exhausts the budget.
+    renderGtm(<GtmCalendarView />, { ...withEvents, "GtmService.ListEvents": list }, { path: "/gtm/calendar" });
+    const retry = await screen.findByRole("button", { name: `Retry ${listing}` });
+    expect(screen.getByTestId("chip-event:ev-1:2026-11-12")).toBeInTheDocument();
+    const pageRequests = () => list.mock.calls.filter(([input]) => (input as ListEventsRequest).pageToken);
+    expect(pageRequests()).toHaveLength(1);
+    vi.useFakeTimers();
+    try {
+      // Leave the calendar mounted well beyond another automatic retry cycle.
+      await act(async () => { await vi.advanceTimersByTimeAsync(10_000); });
+      expect(pageRequests()).toHaveLength(1);
+      failing = false;
+      fireEvent.click(retry);
+      await act(async () => { await vi.advanceTimersByTimeAsync(100); });
+      expect(pageRequests()).toHaveLength(2);
+      expect(screen.queryByRole("button", { name: `Retry ${listing}` })).not.toBeInTheDocument();
+      expect(screen.getByTestId("chip-event:ev-1:2026-11-12")).toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("shows events and CFPs in the phone agenda, opens either drawer, and toggles suggestions", async () => {

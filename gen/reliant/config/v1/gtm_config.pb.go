@@ -143,14 +143,20 @@ func (x *GtmConfig) GetSendAsAliasEnabled() bool {
 // role loads, but only the roles whose graph reads it (the API server and the
 // worker) reach it, so no other role's env carries the bucket's credentials
 // (pkg/config's gateway reach test). internal/gtm/assetstore opens it
-// (assetstore.StoreFromConfig).
+// (assetstore.StoreFromConfig). A worker given
+// RELIANT_WORKER_GTM_ASSETS_API_URL (WorkerConfig.gtm_assets_api_url) never
+// opens it: it stores assets through the API server's internal relay
+// (internal/gtm/assetrelay), so only the API server holds the bucket.
 //
 // Its leaves are forge/pkg/blobstore's S3Config, named as
 // `forge.bucket_env("GTM_ASSETS", "gtm-assets")` names them, so a workload
 // that binds that env reads the bucket with no other wiring: the dev MinIO,
-// or in prod an S3-compatible bucket (GCS through an HMAC key). With no
-// bucket, assets are off: every byte-touching GTM asset call fails closed
-// (Unavailable), and nothing else changes.
+// or any S3-compatible bucket. backend "gcs" reads a Cloud Storage bucket
+// through its native API instead (forge/pkg/blobstore's GCS), as the
+// process's own identity, Application Default Credentials (Workload Identity
+// on GKE): no key exists to mint, store or rotate, so it takes only the
+// bucket. With no bucket, assets are off: every byte-touching GTM asset call
+// fails closed (Unavailable), and nothing else changes.
 type GtmAssetsConfig struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The S3 API's base URL as this process reaches it, scheme included.
@@ -162,11 +168,19 @@ type GtmAssetsConfig struct {
 	Region string `protobuf:"bytes,3,opt,name=region,proto3" json:"region,omitempty"`
 	// The bucket's real name. Unset: GTM assets are off.
 	Bucket string `protobuf:"bytes,4,opt,name=bucket,proto3" json:"bucket,omitempty"`
-	// The S3 credentials (an HMAC key for GCS). Both are needed with a bucket.
+	// The S3 credentials (an HMAC key for GCS over the S3 API). Both are
+	// needed with an s3 bucket; a gcs one takes neither.
 	AccessKeyId     string `protobuf:"bytes,5,opt,name=access_key_id,json=accessKeyId,proto3" json:"access_key_id,omitempty"`
 	SecretAccessKey string `protobuf:"bytes,6,opt,name=secret_access_key,json=secretAccessKey,proto3" json:"secret_access_key,omitempty"`
 	// Address the bucket as <endpoint>/<bucket>/<key>; MinIO needs it.
-	PathStyle     bool `protobuf:"varint,7,opt,name=path_style,json=pathStyle,proto3" json:"path_style,omitempty"`
+	PathStyle bool `protobuf:"varint,7,opt,name=path_style,json=pathStyle,proto3" json:"path_style,omitempty"`
+	// How the bucket is reached. "s3" (the default) is the S3 API with the
+	// leaves above. "gcs" is a Cloud Storage bucket through its native API, as
+	// the process's Application Default Credentials (Workload Identity on GKE):
+	// no key, so only bucket is set, and presigned URLs are V4 URLs on
+	// https://storage.googleapis.com signed through IAM signBlob as the same
+	// account (it needs roles/iam.serviceAccountTokenCreator on itself).
+	Backend       string `protobuf:"bytes,11,opt,name=backend,proto3" json:"backend,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -250,6 +264,13 @@ func (x *GtmAssetsConfig) GetPathStyle() bool {
 	return false
 }
 
+func (x *GtmAssetsConfig) GetBackend() string {
+	if x != nil {
+		return x.Backend
+	}
+	return ""
+}
+
 var File_reliant_config_v1_gtm_config_proto protoreflect.FileDescriptor
 
 const file_reliant_config_v1_gtm_config_proto_rawDesc = "" +
@@ -263,8 +284,7 @@ const file_reliant_config_v1_gtm_config_proto_rawDesc = "" +
 	"\x18attach_from_chat_enabled\x18\x03 \x01(\bB\x87\x01\x82\xce\x18\x82\x01\n" +
 	"\x1cGTM_ATTACH_FROM_CHAT_ENABLED*bLet GTM's agent copy an attachment stamped with the GTM org into the asset library (default false)R\x15attachFromChatEnabled\x12\xcf\x01\n" +
 	"\x15send_as_alias_enabled\x18\x04 \x01(\bB\x9b\x01\x82\xce\x18\x96\x01\n" +
-	"\x19GTM_SEND_AS_ALIAS_ENABLED\x1a\x04true*sLet a person set a Gmail send-as alias on a GTM channel or auto-send rule (default true; false refuses a new alias)R\x12sendAsAliasEnabled\"\xa2\n" +
-	"\n" +
+	"\x19GTM_SEND_AS_ALIAS_ENABLED\x1a\x04true*sLet a person set a Gmail send-as alias on a GTM channel or auto-send rule (default true; false refuses a new alias)R\x12sendAsAliasEnabled\"\xeb\x0f\n" +
 	"\x0fGtmAssetsConfig\x12\x83\x01\n" +
 	"\bendpoint\x18\x01 \x01(\tBg\x82\xce\x18c\n" +
 	"\x13GTM_ASSETS_ENDPOINT*LGTM assets bucket: the S3 API base URL this process dials (forge.bucket_env)R\bendpoint\x12\xbb\x01\n" +
@@ -280,8 +300,11 @@ const file_reliant_config_v1_gtm_config_proto_rawDesc = "" +
 	"\x1cGTM_ASSETS_SECRET_ACCESS_KEY*:GTM assets bucket: S3 secret access key (forge.bucket_env)0\x01P\x01R\x0fsecretAccessKey\x12\x87\x01\n" +
 	"\n" +
 	"path_style\x18\a \x01(\bBh\x82\xce\x18d\n" +
-	"\x15GTM_ASSETS_PATH_STYLE*KGTM assets bucket: path-style addressing (forge.bucket_env; MinIO needs it)R\tpathStyle:\xf6\x01\xbaH\xf2\x01\x1a\xef\x01\n" +
-	"\x1agtm_assets_bucket_complete\x12iGTM_ASSETS_BUCKET requires GTM_ASSETS_ENDPOINT, GTM_ASSETS_ACCESS_KEY_ID and GTM_ASSETS_SECRET_ACCESS_KEY\x1afthis.bucket == '' || (this.endpoint != '' && this.access_key_id != '' && this.secret_access_key != '')J\x04\b\b\x10\tJ\x04\b\t\x10\n" +
+	"\x15GTM_ASSETS_PATH_STYLE*KGTM assets bucket: path-style addressing (forge.bucket_env; MinIO needs it)R\tpathStyle\x12\xfd\x01\n" +
+	"\abackend\x18\v \x01(\tB\xe2\x01\x82\xce\x18\xdd\x01\n" +
+	"\x12GTM_ASSETS_BACKEND\x1a\x02s3*\xb9\x01GTM assets bucket: s3 (the S3 API with the GTM_ASSETS_* leaves) or gcs (Cloud Storage's native API as the process's own identity, Workload Identity on GKE; takes only GTM_ASSETS_BUCKET)J\x02s3J\x03gcsR\abackend:\xbf\x05\xbaH\xbb\x05\x1a\xac\x02\n" +
+	"\x1agtm_assets_bucket_complete\x12\x8c\x01GTM_ASSETS_BUCKET requires GTM_ASSETS_ENDPOINT, GTM_ASSETS_ACCESS_KEY_ID and GTM_ASSETS_SECRET_ACCESS_KEY (unless GTM_ASSETS_BACKEND is gcs)\x1a\x7fthis.bucket == '' || this.backend == 'gcs' || (this.endpoint != '' && this.access_key_id != '' && this.secret_access_key != '')\x1a\x89\x03\n" +
+	"\x16gtm_assets_gcs_keyless\x12\xe3\x01GTM_ASSETS_BACKEND=gcs takes only GTM_ASSETS_BUCKET: it reads the bucket as the process's own identity, so GTM_ASSETS_ENDPOINT, GTM_ASSETS_PUBLIC_ENDPOINT, GTM_ASSETS_ACCESS_KEY_ID and GTM_ASSETS_SECRET_ACCESS_KEY must be unset\x1a\x88\x01this.backend != 'gcs' || (this.endpoint == '' && this.public_endpoint == '' && this.access_key_id == '' && this.secret_access_key == '')J\x04\b\b\x10\tJ\x04\b\t\x10\n" +
 	"J\x04\b\n" +
 	"\x10\vR\x0fmax_asset_bytesR\x16max_copied_asset_bytesR\x0forg_quota_bytesB@Z>github.com/reliant-labs/reliant/gen/reliant/config/v1;configv1b\x06proto3"
 

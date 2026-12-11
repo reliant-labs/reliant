@@ -172,14 +172,14 @@ export function GtmCalendarView() {
     { orgId, cfpBefore: toDay, pageSize: EVENTS_PAGE },
     { enabled: !!orgId, placeholderData: keepPreviousInOrg(orgId) },
   );
-  const { hasNextPage: moreEvents, isFetching: fetchingEvents, fetchNextPage: nextEvents } = eventsQ;
-  const { hasNextPage: moreCfps, isFetching: fetchingCfps, fetchNextPage: nextCfps } = cfpQ;
+  const { hasNextPage: moreEvents, isFetching: fetchingEvents, isFetchNextPageError: eventsPageError, fetchNextPage: nextEvents } = eventsQ;
+  const { hasNextPage: moreCfps, isFetching: fetchingCfps, isFetchNextPageError: cfpPageError, fetchNextPage: nextCfps } = cfpQ;
   useEffect(() => {
-    if (moreEvents && !fetchingEvents) void nextEvents();
-  }, [moreEvents, fetchingEvents, nextEvents]);
+    if (moreEvents && !fetchingEvents && !eventsPageError) void nextEvents();
+  }, [moreEvents, fetchingEvents, eventsPageError, nextEvents]);
   useEffect(() => {
-    if (moreCfps && !fetchingCfps) void nextCfps();
-  }, [moreCfps, fetchingCfps, nextCfps]);
+    if (moreCfps && !fetchingCfps && !cfpPageError) void nextCfps();
+  }, [moreCfps, fetchingCfps, cfpPageError, nextCfps]);
   const [openEventId, setOpenEventId] = useState<string | null>(null);
   // A phone (a narrow screen) reads the range as an agenda: the grid has no room for titles.
   const narrow = useMediaQuery("(max-width: 767px)");
@@ -348,6 +348,16 @@ export function GtmCalendarView() {
       {eventsQ.isError || cfpQ.isError ? (
         <p className="text-xs text-ink-muted" data-testid="gtm-calendar-events-error">
           Events could not be read; the posts and emails above are complete.
+          {eventsQ.isError ? (
+            <Button variant="ghost" size="sm" disabled={fetchingEvents} onClick={() => void (eventsPageError ? nextEvents() : eventsQ.refetch())}>
+              Retry events
+            </Button>
+          ) : null}
+          {cfpQ.isError ? (
+            <Button variant="ghost" size="sm" disabled={fetchingCfps} onClick={() => void (cfpPageError ? nextCfps() : cfpQ.refetch())}>
+              Retry CFPs
+            </Button>
+          ) : null}
         </p>
       ) : null}
       <EventDialog eventId={openEventId} event={events.find((e) => e.id === openEventId)} onClose={() => setOpenEventId(null)} />
