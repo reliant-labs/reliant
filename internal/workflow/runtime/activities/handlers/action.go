@@ -14,6 +14,7 @@ import (
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/integrations/catalog"
+	"github.com/reliant-labs/reliant/internal/integrations/chatattach"
 	"github.com/reliant-labs/reliant/internal/integrations/httpaction"
 	"github.com/reliant-labs/reliant/internal/integrations/manifest"
 	"github.com/reliant-labs/reliant/internal/integrations/writeledger"
@@ -48,6 +49,18 @@ type ActionActivity struct {
 	// server runs the reliant/ server actions (action_server.go); nil
 	// refuses them as switched off.
 	server *serveraction.Dispatcher
+	// attachments is the store a run's chat attachments are read from and
+	// saved to (CallSite.Attachments); nil leaves every call without them.
+	attachments chatattach.Store
+}
+
+// WithAttachments lets the actions a run in a chat makes read and store that
+// chat's attachments, as its owner (chatattach.ForChat). A nil store, or a
+// run with no chat, leaves the call without attachments.
+func (a *ActionActivity) WithAttachments(store chatattach.Store) *ActionActivity {
+	clone := *a
+	clone.attachments = store
+	return &clone
 }
 
 // WithSecretResolver lets an action's credential slots (an http/request header,
@@ -188,6 +201,7 @@ func (a *ActionActivity) Execute(ctx context.Context, input ActivityInput) (*rel
 	site := httpaction.CallSite{
 		RunID: rtx.WorkflowID, NodeID: rtx.StepID, ToolCallID: invokeToolCallID(rtx.WorkflowID, rtx.StepID, rtx.LoopNodeID, rtx.LoopIteration),
 		ActingIdentity: rtx.ActingIdentity, Automation: rtx.Automation,
+		Attachments: chatattach.ForChat(a.attachments, rtx.ChatID),
 	}
 	if len(slots) > 0 {
 		cred, failure := a.secretHeaderCredential(ctx, input, uses, slots)

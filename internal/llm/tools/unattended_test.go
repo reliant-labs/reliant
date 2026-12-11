@@ -39,7 +39,9 @@ func mutatingActionTools(t *testing.T) (mutating, readOnly []string) {
 	require.NoError(t, err)
 	for _, m := range cat.Manifests() {
 		for _, a := range m.GetActions() {
-			if !a.GetTool().GetExpose() {
+			// A deprecated tool is reached by name only, never through
+			// tag:integration or "*" (deprecated_tools_test.go).
+			if !a.GetTool().GetExpose() || a.GetTool().GetDeprecated() != "" {
 				continue
 			}
 			if a.GetMutates() {
