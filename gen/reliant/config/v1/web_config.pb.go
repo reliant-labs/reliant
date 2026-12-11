@@ -359,7 +359,7 @@ var File_reliant_config_v1_web_config_proto protoreflect.FileDescriptor
 
 const file_reliant_config_v1_web_config_proto_rawDesc = "" +
 	"\n" +
-	"\"reliant/config/v1/web_config.proto\x12\x11reliant.config.v1\x1a\x14forge/v1/forge.proto\"\xd8T\n" +
+	"\"reliant/config/v1/web_config.proto\x12\x11reliant.config.v1\x1a\x14forge/v1/forge.proto\"\xaaU\n" +
 	"\x10ReliantWebConfig\x12\xa0\x03\n" +
 	"\aapi_url\x18\x01 \x01(\tB\x86\x03\x82\xce\x18\x81\x03\n" +
 	"\aAPI_URL*\xe1\x02Origin of the reliant api-server (Connect RPCs, the terminal WebSocket). Also what the onboarding's `reliant daemon start` command tells a daemon to dial. Unset: the generated dev floor (src/lib/apiurl_gen.ts). Under the Vite dev server the browser calls its own origin and the dev proxy forwards to the API, so this is only the CLI-command value there.r\x12\n" +
@@ -371,9 +371,9 @@ const file_reliant_config_v1_web_config_proto_rawDesc = "" +
 	"\vGATEWAY_URL*\xbf\x01Origin of the daemon gateway (ToolsDaemonService). The browser never dials it; the onboarding renders it into the `reliant daemon start` command, which cannot derive it for a loopback server.R\n" +
 	"gatewayUrl\x12\x98\x02\n" +
 	"\aapp_url\x18\x04 \x01(\tB\xfe\x01\x82\xce\x18\xf9\x01\n" +
-	"\aAPP_URL*\xed\x01This app's own public origin: the base of every URL that leaves the process and comes back (the OAuth redirectTo). Unset: the document origin in a browser; in the desktop app, whose origin no system browser can reach, the hosted default.R\x06appUrl\x12\xfa\x04\n" +
-	"\x11gtm_assets_origin\x18\" \x01(\tB\xcd\x04\x82\xce\x18\xc8\x04\n" +
-	"\x11GTM_ASSETS_ORIGIN*\xb2\x04The origin (scheme://host[:port]) the GTM assets bucket's presigned URLs name, which a browser PUTs uploads to and loads previews from. With path-style addressing (GTM_ASSETS_PATH_STYLE) it is GTM_ASSETS_PUBLIC_ENDPOINT's origin; with virtual-hosted S3 it is https://<bucket>.s3.<region>.amazonaws.com. Set to an https origin, or loopback http: the runtime Content-Security-Policy allows it for connect-src and media-src (vite-plugin-csp.ts). Unset, or plain http off loopback: GTM uploads and video previews to a bucket off this origin and loopback are blocked.R\x0fgtmAssetsOrigin\x12\xd9\x04\n" +
+	"\aAPP_URL*\xed\x01This app's own public origin: the base of every URL that leaves the process and comes back (the OAuth redirectTo). Unset: the document origin in a browser; in the desktop app, whose origin no system browser can reach, the hosted default.R\x06appUrl\x12\xcc\x05\n" +
+	"\x11gtm_assets_origin\x18\" \x01(\tB\x9f\x05\x82\xce\x18\x9a\x05\n" +
+	"\x11GTM_ASSETS_ORIGIN*\x84\x05The origin (scheme://host[:port]) the GTM assets bucket's presigned URLs name, which a browser PUTs uploads to and loads previews from. With path-style addressing (GTM_ASSETS_PATH_STYLE) it is GTM_ASSETS_PUBLIC_ENDPOINT's origin; with virtual-hosted S3 it is https://<bucket>.s3.<region>.amazonaws.com; with Cloud Storage (GTM_ASSETS_BACKEND=gcs) it is https://storage.googleapis.com. Set to an https origin, or loopback http: the runtime Content-Security-Policy allows it for connect-src and media-src (vite-plugin-csp.ts). Unset, or plain http off loopback: GTM uploads and video previews to a bucket off this origin and loopback are blocked.R\x0fgtmAssetsOrigin\x12\xd9\x04\n" +
 	"\x0eforge_app_host\x18\x17 \x01(\tB\xb2\x04\x82\xce\x18\xad\x04\n" +
 	"\x0eFORGE_APP_HOST\x1a\x14forge.reliantlabs.io*\x84\x04A second host serving this same bundle. Defaults to forge.reliantlabs.io for existing configurations; deployments retiring that host must explicitly set this to an empty string. When configured, an OAuth or magic-link sign-in started on that host returns to it, a GitHub connect started there lands back there, and CANONICAL_APP_HOST redirects page loads away from it. It never picks the brand (the forge journey does: ?journey=forge, a /claim entry, a held landing journey or a forge tour in progress, on any host).R\fforgeAppHost\x12\xa4\x03\n" +
 	"\x12canonical_app_host\x18% \x01(\tB\xf5\x02\x82\xce\x18\xf0\x02\n" +

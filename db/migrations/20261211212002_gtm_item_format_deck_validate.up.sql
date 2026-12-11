@@ -1,4 +1,4 @@
--- forge:backward-compatible — validates existing rows against the widened format CHECKs 20261211171236_gtm_item_format_deck added NOT VALID; every existing row satisfied the narrower CHECK each replaced, and nothing is written.
+-- forge:backward-compatible — validates existing rows against the widened format CHECKs 20261211212001_gtm_item_format_deck added NOT VALID; every existing row satisfied the narrower CHECK each replaced, and nothing is written.
 
 -- Migration: gtm_item_format_deck_validate
 -- Created: 2026-12-11T09:20:17Z

@@ -241,6 +241,12 @@ type Channel struct {
 	// ComposeNetwork is the network whose compose page an approved post on
 	// it opens in (ComposeNetworkOf its key); "" for none.
 	ComposeNetwork string
+	// UTMSource and UTMMedium override the utm_source (its key) and
+	// utm_medium (derived from its types) its items' links are tagged with;
+	// "" derives them. LinkTagging is its own say on tagging.
+	UTMSource   string
+	UTMMedium   string
+	LinkTagging ChannelLinkTagging
 	// ConnectionState is computed per read for the caller.
 	ConnectionState ConnectionState
 	Source          ChannelSource
@@ -479,6 +485,11 @@ type CreateChannelInput struct {
 	// FromAddress is the send-as alias, INTEGRATED gmail only and a
 	// person's to set; "" is the primary address.
 	FromAddress string
+	// UTMSource and UTMMedium override the derived utm_source and
+	// utm_medium; "" derives them. LinkTagging "" is DEFAULT.
+	UTMSource   string
+	UTMMedium   string
+	LinkTagging ChannelLinkTagging
 }
 
 // UpdateChannelInput is the input to Service.UpdateChannel. A nil field is
@@ -500,6 +511,10 @@ type UpdateChannelInput struct {
 	// FromAddress, when set, replaces the send-as alias ("" clears it: the
 	// primary address). A person's to set.
 	FromAddress *string
+	// UTMSource, UTMMedium and LinkTagging, when set, replace them.
+	UTMSource   *string
+	UTMMedium   *string
+	LinkTagging *ChannelLinkTagging
 }
 
 // ListAssetsInput is the input to Service.ListAssets: exactly one of ItemID
