@@ -67,6 +67,12 @@ var featureGatedTools = map[string]featuregate.Feature{
 	// The reply watcher's step (gtm_reply_tools.go).
 	ToolRecordGtmReply:     featuregate.GTM,
 	ToolCreateGtmShareLink: featuregate.GTM,
+	// Events (gtm_event_tools.go).
+	ToolListGtmEvents:           featuregate.GTM,
+	ToolSaveGtmEvent:            featuregate.GTM,
+	ToolLinkGtmEventContact:     featuregate.GTM,
+	ToolGetGtmEventFinderConfig: featuregate.GTM,
+	ToolSaveGtmEvents:           featuregate.GTM,
 }
 
 // featureGatedOverride replaces featureGatedTools for the length of a test

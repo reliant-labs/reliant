@@ -133,8 +133,25 @@ func (h *Handler) Register(mux *http.ServeMux, stack func(http.Handler) http.Han
 	if stack == nil {
 		stack = func(next http.Handler) http.Handler { return next }
 	}
-	mux.Handle(PagePattern, stack(http.HandlerFunc(h.page)))
-	mux.Handle(FilePattern, stack(http.HandlerFunc(h.file)))
+	mux.Handle(PagePattern, privateStack(stack, http.HandlerFunc(h.page), "/s/[redacted]"))
+	mux.Handle(FilePattern, privateStack(stack, http.HandlerFunc(h.file), "/s/[redacted]/file"))
+}
+
+// Only the endpoint sees the original request. Request, audit and recovery
+// middleware see a separate, sanitized copy even while unwinding a panic.
+// Keeping the original intact also preserves proxy-aware rate limiting.
+func privateStack(stack func(http.Handler) http.Handler, next http.Handler, path string) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		safe := r.Clone(r.Context())
+		safe.URL = &url.URL{Path: path}
+		safe.RequestURI = path
+		safe.RemoteAddr = "[redacted]"
+		safe.Header = make(http.Header)
+		safe.SetPathValue("token", "[redacted]")
+		stack(http.HandlerFunc(func(w http.ResponseWriter, logged *http.Request) {
+			next.ServeHTTP(w, r.WithContext(logged.Context()))
+		})).ServeHTTP(w, safe)
+	})
 }
 
 // admit is every request's first step: the share host, and the client's
