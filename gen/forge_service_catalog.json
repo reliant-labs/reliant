@@ -23111,6 +23111,16 @@
           "auth_required": true
         },
         {
+          "id": "reliant.v1.GtmService/AddEventContacts",
+          "name": "AddEventContacts",
+          "input": "reliant.v1.AddEventContactsRequest",
+          "output": "reliant.v1.AddEventContactsResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "UNKNOWN",
+          "auth_required": true
+        },
+        {
           "id": "reliant.v1.GtmService/AddSuppression",
           "name": "AddSuppression",
           "input": "reliant.v1.AddSuppressionRequest",
@@ -23261,6 +23271,26 @@
           "auth_required": true
         },
         {
+          "id": "reliant.v1.GtmService/DeleteEvent",
+          "name": "DeleteEvent",
+          "input": "reliant.v1.DeleteEventRequest",
+          "output": "reliant.v1.DeleteEventResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "UNKNOWN",
+          "auth_required": true
+        },
+        {
+          "id": "reliant.v1.GtmService/DeleteEventSource",
+          "name": "DeleteEventSource",
+          "input": "reliant.v1.DeleteEventSourceRequest",
+          "output": "reliant.v1.DeleteEventSourceResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "UNKNOWN",
+          "auth_required": true
+        },
+        {
           "id": "reliant.v1.GtmService/DismissItemResponse",
           "name": "DismissItemResponse",
           "input": "reliant.v1.DismissItemResponseRequest",
@@ -23345,6 +23375,16 @@
           "name": "GetDraftingBrief",
           "input": "reliant.v1.GetDraftingBriefRequest",
           "output": "reliant.v1.GetDraftingBriefResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "NO_SIDE_EFFECTS",
+          "auth_required": true
+        },
+        {
+          "id": "reliant.v1.GtmService/GetEvent",
+          "name": "GetEvent",
+          "input": "reliant.v1.GetEventRequest",
+          "output": "reliant.v1.GetEventResponse",
           "client_streaming": false,
           "server_streaming": false,
           "idempotency": "NO_SIDE_EFFECTS",
@@ -23611,6 +23651,26 @@
           "auth_required": true
         },
         {
+          "id": "reliant.v1.GtmService/ListEventSources",
+          "name": "ListEventSources",
+          "input": "reliant.v1.ListEventSourcesRequest",
+          "output": "reliant.v1.ListEventSourcesResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "NO_SIDE_EFFECTS",
+          "auth_required": true
+        },
+        {
+          "id": "reliant.v1.GtmService/ListEvents",
+          "name": "ListEvents",
+          "input": "reliant.v1.ListEventsRequest",
+          "output": "reliant.v1.ListEventsResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "NO_SIDE_EFFECTS",
+          "auth_required": true
+        },
+        {
           "id": "reliant.v1.GtmService/ListGmailSendAs",
           "name": "ListGmailSendAs",
           "input": "reliant.v1.ListGmailSendAsRequest",
@@ -23695,6 +23755,16 @@
           "name": "RecordItemPublication",
           "input": "reliant.v1.RecordItemPublicationRequest",
           "output": "reliant.v1.RecordItemPublicationResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "UNKNOWN",
+          "auth_required": true
+        },
+        {
+          "id": "reliant.v1.GtmService/RemoveEventContact",
+          "name": "RemoveEventContact",
+          "input": "reliant.v1.RemoveEventContactRequest",
+          "output": "reliant.v1.RemoveEventContactResponse",
           "client_streaming": false,
           "server_streaming": false,
           "idempotency": "UNKNOWN",
@@ -23791,6 +23861,16 @@
           "auth_required": true
         },
         {
+          "id": "reliant.v1.GtmService/SetEventStatus",
+          "name": "SetEventStatus",
+          "input": "reliant.v1.SetEventStatusRequest",
+          "output": "reliant.v1.SetEventStatusResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "UNKNOWN",
+          "auth_required": true
+        },
+        {
           "id": "reliant.v1.GtmService/SetIdeaStatus",
           "name": "SetIdeaStatus",
           "input": "reliant.v1.SetIdeaStatusRequest",
@@ -23875,6 +23955,16 @@
           "name": "UpdateFirstPartySources",
           "input": "reliant.v1.UpdateFirstPartySourcesRequest",
           "output": "reliant.v1.UpdateFirstPartySourcesResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "UNKNOWN",
+          "auth_required": true
+        },
+        {
+          "id": "reliant.v1.GtmService/UpdateGtmEventPreferences",
+          "name": "UpdateGtmEventPreferences",
+          "input": "reliant.v1.UpdateGtmEventPreferencesRequest",
+          "output": "reliant.v1.UpdateGtmEventPreferencesResponse",
           "client_streaming": false,
           "server_streaming": false,
           "idempotency": "UNKNOWN",
@@ -23985,6 +24075,26 @@
           "name": "UpsertCrmConnector",
           "input": "reliant.v1.UpsertCrmConnectorRequest",
           "output": "reliant.v1.UpsertCrmConnectorResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "UNKNOWN",
+          "auth_required": true
+        },
+        {
+          "id": "reliant.v1.GtmService/UpsertEvent",
+          "name": "UpsertEvent",
+          "input": "reliant.v1.UpsertEventRequest",
+          "output": "reliant.v1.UpsertEventResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "UNKNOWN",
+          "auth_required": true
+        },
+        {
+          "id": "reliant.v1.GtmService/UpsertEventSource",
+          "name": "UpsertEventSource",
+          "input": "reliant.v1.UpsertEventSourceRequest",
+          "output": "reliant.v1.UpsertEventSourceResponse",
           "client_streaming": false,
           "server_streaming": false,
           "idempotency": "UNKNOWN",
@@ -26203,6 +26313,268 @@
               "Writer": "INTERCEPTOR"
             },
             "Description": "UpdateGtmSettings writes the org's GTM settings at the revision read\n(0 for none saved). A person's act: an agent is PermissionDenied."
+          },
+          {
+            "Name": "UpdateGtmEventPreferences",
+            "InputType": "UpdateGtmEventPreferencesRequest",
+            "OutputType": "UpdateGtmEventPreferencesResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "Custom": true,
+            "Idempotency": "IDEMPOTENCY_UNKNOWN",
+            "InputTypeFQ": "reliant.v1.UpdateGtmEventPreferencesRequest",
+            "OutputTypeFQ": "reliant.v1.UpdateGtmEventPreferencesResponse",
+            "InputProtoFile": "reliant/v1/gtm_crm.proto",
+            "OutputProtoFile": "reliant/v1/gtm_crm.proto",
+            "InputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "OutputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "Activity": {
+              "Mutating": true,
+              "Declared": true,
+              "Verb": "update",
+              "TargetKind": "gtm_settings",
+              "Writer": "INTERCEPTOR"
+            },
+            "Description": "UpdateGtmEventPreferences writes the org's event preferences\n(GtmSettings.event_preferences) at the settings revision read (0 for\nnone saved), moving it once; the other settings are kept. Its own rpc,\nso an UpdateGtmSettings from any client never clears them. A person's\nact: an agent is PermissionDenied."
+          },
+          {
+            "Name": "ListEvents",
+            "InputType": "ListEventsRequest",
+            "OutputType": "ListEventsResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "NoSideEffects": true,
+            "Idempotency": "NO_SIDE_EFFECTS",
+            "InputTypeFQ": "reliant.v1.ListEventsRequest",
+            "OutputTypeFQ": "reliant.v1.ListEventsResponse",
+            "InputProtoFile": "reliant/v1/gtm_events.proto",
+            "OutputProtoFile": "reliant/v1/gtm_events.proto",
+            "InputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "OutputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "Activity": {
+              "Mutating": false,
+              "Declared": true,
+              "None": "read-only"
+            },
+            "Description": "ListEvents lists the org's events by first day, then name: a date range\nis the calendar's read."
+          },
+          {
+            "Name": "GetEvent",
+            "InputType": "GetEventRequest",
+            "OutputType": "GetEventResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "NoSideEffects": true,
+            "Idempotency": "NO_SIDE_EFFECTS",
+            "InputTypeFQ": "reliant.v1.GetEventRequest",
+            "OutputTypeFQ": "reliant.v1.GetEventResponse",
+            "InputProtoFile": "reliant/v1/gtm_events.proto",
+            "OutputProtoFile": "reliant/v1/gtm_events.proto",
+            "InputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "OutputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "Activity": {
+              "Mutating": false,
+              "Declared": true,
+              "None": "read-only"
+            },
+            "Description": "GetEvent returns an event with the contacts linked to it and the ids of\nthe items drafted for it."
+          },
+          {
+            "Name": "UpsertEvent",
+            "InputType": "UpsertEventRequest",
+            "OutputType": "UpsertEventResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "Idempotency": "IDEMPOTENCY_UNKNOWN",
+            "InputTypeFQ": "reliant.v1.UpsertEventRequest",
+            "OutputTypeFQ": "reliant.v1.UpsertEventResponse",
+            "InputProtoFile": "reliant/v1/gtm_events.proto",
+            "OutputProtoFile": "reliant/v1/gtm_events.proto",
+            "InputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "OutputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "Activity": {
+              "Mutating": true,
+              "Declared": true,
+              "Verb": "upsert",
+              "TargetKind": "gtm_event",
+              "Writer": "INTERCEPTOR"
+            },
+            "Description": "UpsertEvent creates an event (no id, expected_revision 0) or replaces\none at the revision read. One of the same name on the same first day,\nor from the same source record, is AlreadyExists. An agent creates\nSUGGESTED events, edits a SUGGESTED event whole, and on any other edits\nonly notes, fit, cost note and size note (PermissionDenied otherwise)."
+          },
+          {
+            "Name": "SetEventStatus",
+            "InputType": "SetEventStatusRequest",
+            "OutputType": "SetEventStatusResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "Idempotency": "IDEMPOTENCY_UNKNOWN",
+            "InputTypeFQ": "reliant.v1.SetEventStatusRequest",
+            "OutputTypeFQ": "reliant.v1.SetEventStatusResponse",
+            "InputProtoFile": "reliant/v1/gtm_events.proto",
+            "OutputProtoFile": "reliant/v1/gtm_events.proto",
+            "InputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "OutputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "Activity": {
+              "Mutating": true,
+              "Declared": true,
+              "Verb": "set_status",
+              "TargetKind": "gtm_event",
+              "Writer": "INTERCEPTOR"
+            },
+            "Description": "SetEventStatus moves an event's status: a person's marker (GTM never\nregisters, pays or submits a form). An agent only moves SUGGESTED to\nSKIPPED, with a reason (PermissionDenied otherwise)."
+          },
+          {
+            "Name": "DeleteEvent",
+            "InputType": "DeleteEventRequest",
+            "OutputType": "DeleteEventResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "Idempotency": "IDEMPOTENCY_UNKNOWN",
+            "InputTypeFQ": "reliant.v1.DeleteEventRequest",
+            "OutputTypeFQ": "reliant.v1.DeleteEventResponse",
+            "InputProtoFile": "reliant/v1/gtm_events.proto",
+            "OutputProtoFile": "reliant/v1/gtm_events.proto",
+            "InputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "OutputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "Activity": {
+              "Mutating": true,
+              "Declared": true,
+              "Verb": "delete",
+              "TargetKind": "gtm_event",
+              "Writer": "INTERCEPTOR"
+            },
+            "Description": "DeleteEvent deletes an event and its contact links, and unlinks its\nitems. A person's act: an agent is PermissionDenied."
+          },
+          {
+            "Name": "AddEventContacts",
+            "InputType": "AddEventContactsRequest",
+            "OutputType": "AddEventContactsResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "Idempotency": "IDEMPOTENCY_UNKNOWN",
+            "InputTypeFQ": "reliant.v1.AddEventContactsRequest",
+            "OutputTypeFQ": "reliant.v1.AddEventContactsResponse",
+            "InputProtoFile": "reliant/v1/gtm_events.proto",
+            "OutputProtoFile": "reliant/v1/gtm_events.proto",
+            "InputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "OutputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "Activity": {
+              "Mutating": true,
+              "Declared": true,
+              "Verb": "add_contacts",
+              "TargetKind": "gtm_event",
+              "Writer": "INTERCEPTOR"
+            },
+            "Description": "AddEventContacts links contacts of the org to an event (people met,\nspeakers, organizers, sponsors), each with a note; one already linked\nhas its role and note replaced."
+          },
+          {
+            "Name": "RemoveEventContact",
+            "InputType": "RemoveEventContactRequest",
+            "OutputType": "RemoveEventContactResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "Idempotency": "IDEMPOTENCY_UNKNOWN",
+            "InputTypeFQ": "reliant.v1.RemoveEventContactRequest",
+            "OutputTypeFQ": "reliant.v1.RemoveEventContactResponse",
+            "InputProtoFile": "reliant/v1/gtm_events.proto",
+            "OutputProtoFile": "reliant/v1/gtm_events.proto",
+            "InputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "OutputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "Activity": {
+              "Mutating": true,
+              "Declared": true,
+              "Verb": "remove_contact",
+              "TargetKind": "gtm_event",
+              "Writer": "INTERCEPTOR"
+            },
+            "Description": "RemoveEventContact unlinks a contact from an event. A person's act: an\nagent is PermissionDenied."
+          },
+          {
+            "Name": "ListEventSources",
+            "InputType": "ListEventSourcesRequest",
+            "OutputType": "ListEventSourcesResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "NoSideEffects": true,
+            "Idempotency": "NO_SIDE_EFFECTS",
+            "InputTypeFQ": "reliant.v1.ListEventSourcesRequest",
+            "OutputTypeFQ": "reliant.v1.ListEventSourcesResponse",
+            "InputProtoFile": "reliant/v1/gtm_events.proto",
+            "OutputProtoFile": "reliant/v1/gtm_events.proto",
+            "InputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "OutputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "Activity": {
+              "Mutating": false,
+              "Declared": true,
+              "None": "read-only"
+            },
+            "Description": "ListEventSources lists the feeds the event finder reads, oldest first,\nseeding the confs.tech topic files of the preferences' topics (this\nyear's and next) the org lacks."
+          },
+          {
+            "Name": "UpsertEventSource",
+            "InputType": "UpsertEventSourceRequest",
+            "OutputType": "UpsertEventSourceResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "Idempotency": "IDEMPOTENCY_UNKNOWN",
+            "InputTypeFQ": "reliant.v1.UpsertEventSourceRequest",
+            "OutputTypeFQ": "reliant.v1.UpsertEventSourceResponse",
+            "InputProtoFile": "reliant/v1/gtm_events.proto",
+            "OutputProtoFile": "reliant/v1/gtm_events.proto",
+            "InputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "OutputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "Activity": {
+              "Mutating": true,
+              "Declared": true,
+              "Verb": "upsert",
+              "TargetKind": "gtm_event_source",
+              "Writer": "INTERCEPTOR"
+            },
+            "Description": "UpsertEventSource adds a feed (no id) or changes one at the revision\nread. A URL the org reads is AlreadyExists. A person's act: a URL the\nfinder fetches is an egress decision, so an agent is PermissionDenied."
+          },
+          {
+            "Name": "DeleteEventSource",
+            "InputType": "DeleteEventSourceRequest",
+            "OutputType": "DeleteEventSourceResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "Idempotency": "IDEMPOTENCY_UNKNOWN",
+            "InputTypeFQ": "reliant.v1.DeleteEventSourceRequest",
+            "OutputTypeFQ": "reliant.v1.DeleteEventSourceResponse",
+            "InputProtoFile": "reliant/v1/gtm_events.proto",
+            "OutputProtoFile": "reliant/v1/gtm_events.proto",
+            "InputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "OutputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "Activity": {
+              "Mutating": true,
+              "Declared": true,
+              "Verb": "delete",
+              "TargetKind": "gtm_event_source",
+              "Writer": "INTERCEPTOR"
+            },
+            "Description": "DeleteEventSource deletes a feed a person added, unlinking its events\n(which stay). A seeded one is FailedPrecondition: disable it instead. A\nperson's act: an agent is PermissionDenied."
           }
         ],
         "ProtoFile": "reliant/v1/gtm.proto",
@@ -26316,6 +26688,32 @@
               "Name": "already_in_campaign",
               "ProtoType": "int32",
               "IsOptional": false
+            }
+          ],
+          "AddEventContactsRequest": [
+            {
+              "Name": "org_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "event_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "contacts",
+              "ProtoType": "[]message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.GtmEventContactInput"
+            }
+          ],
+          "AddEventContactsResponse": [
+            {
+              "Name": "contacts",
+              "ProtoType": "[]message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.GtmEventContact"
             }
           ],
           "AddSuppressionRequest": [
@@ -26815,6 +27213,11 @@
               "Name": "publish_pr_url",
               "ProtoType": "string",
               "IsOptional": false
+            },
+            {
+              "Name": "event_id",
+              "ProtoType": "string",
+              "IsOptional": false
             }
           ],
           "CreateItemResponse": [
@@ -26957,6 +27360,32 @@
               "IsOptional": false
             }
           ],
+          "DeleteEventRequest": [
+            {
+              "Name": "org_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "id",
+              "ProtoType": "string",
+              "IsOptional": false
+            }
+          ],
+          "DeleteEventResponse": null,
+          "DeleteEventSourceRequest": [
+            {
+              "Name": "org_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "id",
+              "ProtoType": "string",
+              "IsOptional": false
+            }
+          ],
+          "DeleteEventSourceResponse": null,
           "DismissItemResponseRequest": [
             {
               "Name": "org_id",
@@ -27201,6 +27630,16 @@
               "Name": "format",
               "ProtoType": "string",
               "IsOptional": false
+            },
+            {
+              "Name": "event_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "contact_id",
+              "ProtoType": "string",
+              "IsOptional": false
             }
           ],
           "GetDraftingBriefResponse": [
@@ -27209,6 +27648,37 @@
               "ProtoType": "message",
               "IsOptional": false,
               "MessageType": "reliant.v1.GtmDraftingBrief"
+            }
+          ],
+          "GetEventRequest": [
+            {
+              "Name": "org_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "id",
+              "ProtoType": "string",
+              "IsOptional": false
+            }
+          ],
+          "GetEventResponse": [
+            {
+              "Name": "event",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.GtmEvent"
+            },
+            {
+              "Name": "contacts",
+              "ProtoType": "[]message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.GtmEventContact"
+            },
+            {
+              "Name": "item_ids",
+              "ProtoType": "[]string",
+              "IsOptional": false
             }
           ],
           "GetFirstPartySourcesRequest": [
@@ -27938,6 +28408,81 @@
               "MessageType": "reliant.v1.GtmCrmConnector"
             }
           ],
+          "ListEventSourcesRequest": [
+            {
+              "Name": "org_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            }
+          ],
+          "ListEventSourcesResponse": [
+            {
+              "Name": "sources",
+              "ProtoType": "[]message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.GtmEventSource"
+            }
+          ],
+          "ListEventsRequest": [
+            {
+              "Name": "org_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "statuses",
+              "ProtoType": "[]enum",
+              "IsOptional": false
+            },
+            {
+              "Name": "from",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "to",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "campaign_id",
+              "ProtoType": "string",
+              "IsOptional": true
+            },
+            {
+              "Name": "placement",
+              "ProtoType": "enum",
+              "IsOptional": true
+            },
+            {
+              "Name": "cfp_before",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "page_size",
+              "ProtoType": "int32",
+              "IsOptional": false
+            },
+            {
+              "Name": "page_token",
+              "ProtoType": "string",
+              "IsOptional": false
+            }
+          ],
+          "ListEventsResponse": [
+            {
+              "Name": "events",
+              "ProtoType": "[]message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.GtmEvent"
+            },
+            {
+              "Name": "next_page_token",
+              "ProtoType": "string",
+              "IsOptional": false
+            }
+          ],
           "ListGmailSendAsRequest": [
             {
               "Name": "org_id",
@@ -28079,6 +28624,11 @@
             },
             {
               "Name": "contact_id",
+              "ProtoType": "string",
+              "IsOptional": true
+            },
+            {
+              "Name": "event_id",
               "ProtoType": "string",
               "IsOptional": true
             }
@@ -28317,6 +28867,24 @@
               "MessageType": "reliant.v1.GtmPublication"
             }
           ],
+          "RemoveEventContactRequest": [
+            {
+              "Name": "org_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "event_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "contact_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            }
+          ],
+          "RemoveEventContactResponse": null,
           "RemoveSuppressionRequest": [
             {
               "Name": "org_id",
@@ -28557,6 +29125,41 @@
               "Name": "revision",
               "ProtoType": "int32",
               "IsOptional": false
+            }
+          ],
+          "SetEventStatusRequest": [
+            {
+              "Name": "org_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "expected_revision",
+              "ProtoType": "int32",
+              "IsOptional": false
+            },
+            {
+              "Name": "status",
+              "ProtoType": "enum",
+              "IsOptional": false
+            },
+            {
+              "Name": "reason",
+              "ProtoType": "string",
+              "IsOptional": false
+            }
+          ],
+          "SetEventStatusResponse": [
+            {
+              "Name": "event",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.GtmEvent"
             }
           ],
           "SetIdeaStatusRequest": [
@@ -28972,6 +29575,32 @@
               "MessageType": "reliant.v1.GtmFirstPartySources"
             }
           ],
+          "UpdateGtmEventPreferencesRequest": [
+            {
+              "Name": "org_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "expected_revision",
+              "ProtoType": "int32",
+              "IsOptional": false
+            },
+            {
+              "Name": "preferences",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.GtmEventPreferences"
+            }
+          ],
+          "UpdateGtmEventPreferencesResponse": [
+            {
+              "Name": "settings",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.GtmSettings"
+            }
+          ],
           "UpdateGtmSettingsRequest": [
             {
               "Name": "org_id",
@@ -29169,6 +29798,11 @@
             },
             {
               "Name": "publish_pr_url",
+              "ProtoType": "string",
+              "IsOptional": true
+            },
+            {
+              "Name": "event_id",
               "ProtoType": "string",
               "IsOptional": true
             }
@@ -29715,6 +30349,218 @@
               "MessageType": "reliant.v1.GtmCrmConnector"
             }
           ],
+          "UpsertEventRequest": [
+            {
+              "Name": "org_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "expected_revision",
+              "ProtoType": "int32",
+              "IsOptional": false
+            },
+            {
+              "Name": "name",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "starts_on",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "ends_on",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "starts_at",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "google.protobuf.Timestamp"
+            },
+            {
+              "Name": "ends_at",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "google.protobuf.Timestamp"
+            },
+            {
+              "Name": "online",
+              "ProtoType": "bool",
+              "IsOptional": false
+            },
+            {
+              "Name": "city",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "country",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "venue",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "latitude",
+              "ProtoType": "double",
+              "IsOptional": true
+            },
+            {
+              "Name": "longitude",
+              "ProtoType": "double",
+              "IsOptional": true
+            },
+            {
+              "Name": "url",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "cost_minor",
+              "ProtoType": "int64",
+              "IsOptional": true
+            },
+            {
+              "Name": "currency",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "cost_note",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "placement",
+              "ProtoType": "enum",
+              "IsOptional": false
+            },
+            {
+              "Name": "placement_reason",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "audience_fit",
+              "ProtoType": "float",
+              "IsOptional": true
+            },
+            {
+              "Name": "fit_reason",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "size_note",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "cfp_url",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "cfp_deadline",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "campaign_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "notes_md",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "status",
+              "ProtoType": "enum",
+              "IsOptional": false
+            },
+            {
+              "Name": "source_kind",
+              "ProtoType": "enum",
+              "IsOptional": false
+            },
+            {
+              "Name": "source_ref",
+              "ProtoType": "string",
+              "IsOptional": false
+            }
+          ],
+          "UpsertEventResponse": [
+            {
+              "Name": "event",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.GtmEvent"
+            },
+            {
+              "Name": "created",
+              "ProtoType": "bool",
+              "IsOptional": false
+            }
+          ],
+          "UpsertEventSourceRequest": [
+            {
+              "Name": "org_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "expected_revision",
+              "ProtoType": "int32",
+              "IsOptional": false
+            },
+            {
+              "Name": "kind",
+              "ProtoType": "enum",
+              "IsOptional": false
+            },
+            {
+              "Name": "url",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "label",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "enabled",
+              "ProtoType": "bool",
+              "IsOptional": false
+            }
+          ],
+          "UpsertEventSourceResponse": [
+            {
+              "Name": "source",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.GtmEventSource"
+            }
+          ],
           "UpsertWorkflowTemplateRequest": [
             {
               "Name": "org_id",
@@ -29958,6 +30804,36 @@
             {
               "name": "already_in_campaign",
               "kind": "int32"
+            }
+          ],
+          "reliant.v1.AddEventContactsRequest": [
+            {
+              "name": "org_id",
+              "kind": "string",
+              "validate": {
+                "required": true
+              }
+            },
+            {
+              "name": "event_id",
+              "kind": "string",
+              "validate": {
+                "min_len": 1
+              }
+            },
+            {
+              "name": "contacts",
+              "kind": "message",
+              "type_name": "reliant.v1.GtmEventContactInput",
+              "repeated": true
+            }
+          ],
+          "reliant.v1.AddEventContactsResponse": [
+            {
+              "name": "contacts",
+              "kind": "message",
+              "type_name": "reliant.v1.GtmEventContact",
+              "repeated": true
             }
           ],
           "reliant.v1.AddSuppressionRequest": [
@@ -30521,6 +31397,10 @@
                 "max_len": 2048,
                 "pattern": "^(https?://.+)?$"
               }
+            },
+            {
+              "name": "event_id",
+              "kind": "string"
             }
           ],
           "reliant.v1.CreateItemResponse": [
@@ -30689,6 +31569,40 @@
               "repeated": true
             }
           ],
+          "reliant.v1.DeleteEventRequest": [
+            {
+              "name": "org_id",
+              "kind": "string",
+              "validate": {
+                "required": true
+              }
+            },
+            {
+              "name": "id",
+              "kind": "string",
+              "validate": {
+                "min_len": 1
+              }
+            }
+          ],
+          "reliant.v1.DeleteEventResponse": [],
+          "reliant.v1.DeleteEventSourceRequest": [
+            {
+              "name": "org_id",
+              "kind": "string",
+              "validate": {
+                "required": true
+              }
+            },
+            {
+              "name": "id",
+              "kind": "string",
+              "validate": {
+                "min_len": 1
+              }
+            }
+          ],
+          "reliant.v1.DeleteEventSourceResponse": [],
           "reliant.v1.DismissItemResponseRequest": [
             {
               "name": "org_id",
@@ -30948,6 +31862,14 @@
               "validate": {
                 "pattern": "^(GTM_ITEM_FORMAT_[A-Z_]+)?$"
               }
+            },
+            {
+              "name": "event_id",
+              "kind": "string"
+            },
+            {
+              "name": "contact_id",
+              "kind": "string"
             }
           ],
           "reliant.v1.GetDraftingBriefResponse": [
@@ -30955,6 +31877,40 @@
               "name": "brief",
               "kind": "message",
               "type_name": "reliant.v1.GtmDraftingBrief"
+            }
+          ],
+          "reliant.v1.GetEventRequest": [
+            {
+              "name": "org_id",
+              "kind": "string",
+              "validate": {
+                "required": true
+              }
+            },
+            {
+              "name": "id",
+              "kind": "string",
+              "validate": {
+                "min_len": 1
+              }
+            }
+          ],
+          "reliant.v1.GetEventResponse": [
+            {
+              "name": "event",
+              "kind": "message",
+              "type_name": "reliant.v1.GtmEvent"
+            },
+            {
+              "name": "contacts",
+              "kind": "message",
+              "type_name": "reliant.v1.GtmEventContact",
+              "repeated": true
+            },
+            {
+              "name": "item_ids",
+              "kind": "string",
+              "repeated": true
             }
           ],
           "reliant.v1.GetFirstPartySourcesRequest": [
@@ -31716,6 +32672,60 @@
             },
             {
               "name": "manual_instructions_md",
+              "kind": "string"
+            }
+          ],
+          "reliant.v1.GtmBriefEvent": [
+            {
+              "name": "id",
+              "kind": "string"
+            },
+            {
+              "name": "name",
+              "kind": "string"
+            },
+            {
+              "name": "starts_on",
+              "kind": "string"
+            },
+            {
+              "name": "ends_on",
+              "kind": "string"
+            },
+            {
+              "name": "online",
+              "kind": "bool"
+            },
+            {
+              "name": "city",
+              "kind": "string"
+            },
+            {
+              "name": "country",
+              "kind": "string"
+            },
+            {
+              "name": "venue",
+              "kind": "string"
+            },
+            {
+              "name": "url",
+              "kind": "string"
+            },
+            {
+              "name": "status",
+              "kind": "string"
+            },
+            {
+              "name": "notes_md",
+              "kind": "string"
+            },
+            {
+              "name": "contact_role",
+              "kind": "string"
+            },
+            {
+              "name": "contact_note_md",
               "kind": "string"
             }
           ],
@@ -32761,6 +33771,11 @@
             {
               "name": "angle_note",
               "kind": "string"
+            },
+            {
+              "name": "event",
+              "kind": "message",
+              "type_name": "reliant.v1.GtmBriefEvent"
             }
           ],
           "reliant.v1.GtmEmailMessage": [
@@ -32843,6 +33858,388 @@
               "name": "addresses",
               "kind": "string",
               "repeated": true
+            }
+          ],
+          "reliant.v1.GtmEvent": [
+            {
+              "name": "id",
+              "kind": "string"
+            },
+            {
+              "name": "org_id",
+              "kind": "string"
+            },
+            {
+              "name": "name",
+              "kind": "string"
+            },
+            {
+              "name": "starts_on",
+              "kind": "string"
+            },
+            {
+              "name": "ends_on",
+              "kind": "string"
+            },
+            {
+              "name": "starts_at",
+              "kind": "message",
+              "type_name": "google.protobuf.Timestamp"
+            },
+            {
+              "name": "ends_at",
+              "kind": "message",
+              "type_name": "google.protobuf.Timestamp"
+            },
+            {
+              "name": "online",
+              "kind": "bool"
+            },
+            {
+              "name": "city",
+              "kind": "string"
+            },
+            {
+              "name": "country",
+              "kind": "string"
+            },
+            {
+              "name": "venue",
+              "kind": "string"
+            },
+            {
+              "name": "latitude",
+              "kind": "double",
+              "optional": true
+            },
+            {
+              "name": "longitude",
+              "kind": "double",
+              "optional": true
+            },
+            {
+              "name": "url",
+              "kind": "string"
+            },
+            {
+              "name": "cost_minor",
+              "kind": "int64",
+              "optional": true
+            },
+            {
+              "name": "currency",
+              "kind": "string"
+            },
+            {
+              "name": "cost_note",
+              "kind": "string"
+            },
+            {
+              "name": "placement",
+              "kind": "enum",
+              "type_name": "reliant.v1.GtmEventPlacement"
+            },
+            {
+              "name": "placement_reason",
+              "kind": "string"
+            },
+            {
+              "name": "audience_fit",
+              "kind": "float",
+              "optional": true
+            },
+            {
+              "name": "fit_reason",
+              "kind": "string"
+            },
+            {
+              "name": "size_note",
+              "kind": "string"
+            },
+            {
+              "name": "cfp_url",
+              "kind": "string"
+            },
+            {
+              "name": "cfp_deadline",
+              "kind": "string"
+            },
+            {
+              "name": "status",
+              "kind": "enum",
+              "type_name": "reliant.v1.GtmEventStatus"
+            },
+            {
+              "name": "status_reason",
+              "kind": "string"
+            },
+            {
+              "name": "status_changed_by",
+              "kind": "string"
+            },
+            {
+              "name": "status_changed_by_kind",
+              "kind": "enum",
+              "type_name": "reliant.v1.GtmActorKind"
+            },
+            {
+              "name": "status_changed_at",
+              "kind": "message",
+              "type_name": "google.protobuf.Timestamp"
+            },
+            {
+              "name": "campaign_id",
+              "kind": "string"
+            },
+            {
+              "name": "notes_md",
+              "kind": "string"
+            },
+            {
+              "name": "source_kind",
+              "kind": "enum",
+              "type_name": "reliant.v1.GtmEventSourceKind"
+            },
+            {
+              "name": "source_ref",
+              "kind": "string"
+            },
+            {
+              "name": "source_id",
+              "kind": "string"
+            },
+            {
+              "name": "created_by",
+              "kind": "string"
+            },
+            {
+              "name": "created_by_kind",
+              "kind": "enum",
+              "type_name": "reliant.v1.GtmActorKind"
+            },
+            {
+              "name": "updated_by",
+              "kind": "string"
+            },
+            {
+              "name": "updated_by_kind",
+              "kind": "enum",
+              "type_name": "reliant.v1.GtmActorKind"
+            },
+            {
+              "name": "revision",
+              "kind": "int32"
+            },
+            {
+              "name": "created_at",
+              "kind": "message",
+              "type_name": "google.protobuf.Timestamp"
+            },
+            {
+              "name": "updated_at",
+              "kind": "message",
+              "type_name": "google.protobuf.Timestamp"
+            }
+          ],
+          "reliant.v1.GtmEventContact": [
+            {
+              "name": "event_id",
+              "kind": "string"
+            },
+            {
+              "name": "contact_id",
+              "kind": "string"
+            },
+            {
+              "name": "role",
+              "kind": "enum",
+              "type_name": "reliant.v1.GtmEventContactRole"
+            },
+            {
+              "name": "note_md",
+              "kind": "string"
+            },
+            {
+              "name": "follow_up_item_id",
+              "kind": "string"
+            },
+            {
+              "name": "created_by",
+              "kind": "string"
+            },
+            {
+              "name": "created_by_kind",
+              "kind": "enum",
+              "type_name": "reliant.v1.GtmActorKind"
+            },
+            {
+              "name": "updated_by",
+              "kind": "string"
+            },
+            {
+              "name": "revision",
+              "kind": "int32"
+            },
+            {
+              "name": "created_at",
+              "kind": "message",
+              "type_name": "google.protobuf.Timestamp"
+            },
+            {
+              "name": "updated_at",
+              "kind": "message",
+              "type_name": "google.protobuf.Timestamp"
+            },
+            {
+              "name": "contact_name",
+              "kind": "string"
+            },
+            {
+              "name": "contact_email",
+              "kind": "string"
+            }
+          ],
+          "reliant.v1.GtmEventContactInput": [
+            {
+              "name": "contact_id",
+              "kind": "string",
+              "validate": {
+                "min_len": 1
+              }
+            },
+            {
+              "name": "role",
+              "kind": "enum",
+              "type_name": "reliant.v1.GtmEventContactRole"
+            },
+            {
+              "name": "note_md",
+              "kind": "string",
+              "validate": {
+                "max_len": 4000
+              }
+            }
+          ],
+          "reliant.v1.GtmEventPreferences": [
+            {
+              "name": "home_label",
+              "kind": "string",
+              "validate": {
+                "max_len": 200
+              }
+            },
+            {
+              "name": "home_cities",
+              "kind": "string",
+              "repeated": true
+            },
+            {
+              "name": "home_latitude",
+              "kind": "double",
+              "optional": true,
+              "validate": {
+                "gte": "-90",
+                "lte": "90"
+              }
+            },
+            {
+              "name": "home_longitude",
+              "kind": "double",
+              "optional": true,
+              "validate": {
+                "gte": "-180",
+                "lte": "180"
+              }
+            },
+            {
+              "name": "home_radius_km",
+              "kind": "int32",
+              "validate": {
+                "gte": "0",
+                "lte": "1000"
+              }
+            },
+            {
+              "name": "home_time_zone",
+              "kind": "string",
+              "validate": {
+                "max_len": 64
+              }
+            },
+            {
+              "name": "elsewhere_rule_md",
+              "kind": "string",
+              "validate": {
+                "max_len": 4000
+              }
+            },
+            {
+              "name": "flagships",
+              "kind": "string",
+              "repeated": true
+            },
+            {
+              "name": "topics",
+              "kind": "string",
+              "repeated": true
+            }
+          ],
+          "reliant.v1.GtmEventSource": [
+            {
+              "name": "id",
+              "kind": "string"
+            },
+            {
+              "name": "kind",
+              "kind": "enum",
+              "type_name": "reliant.v1.GtmEventSourceKind"
+            },
+            {
+              "name": "url",
+              "kind": "string"
+            },
+            {
+              "name": "label",
+              "kind": "string"
+            },
+            {
+              "name": "enabled",
+              "kind": "bool"
+            },
+            {
+              "name": "last_read_at",
+              "kind": "message",
+              "type_name": "google.protobuf.Timestamp"
+            },
+            {
+              "name": "last_count",
+              "kind": "int32"
+            },
+            {
+              "name": "last_error",
+              "kind": "string"
+            },
+            {
+              "name": "seeded",
+              "kind": "bool"
+            },
+            {
+              "name": "created_by",
+              "kind": "string"
+            },
+            {
+              "name": "revision",
+              "kind": "int32"
+            },
+            {
+              "name": "created_at",
+              "kind": "message",
+              "type_name": "google.protobuf.Timestamp"
+            },
+            {
+              "name": "updated_at",
+              "kind": "message",
+              "type_name": "google.protobuf.Timestamp"
             }
           ],
           "reliant.v1.GtmEvidence": [
@@ -33144,6 +34541,10 @@
               "name": "latest_publication",
               "kind": "message",
               "type_name": "reliant.v1.GtmPublication"
+            },
+            {
+              "name": "event_id",
+              "kind": "string"
             }
           ],
           "reliant.v1.GtmItemFormatList": [
@@ -33442,6 +34843,11 @@
               "name": "updated_at",
               "kind": "message",
               "type_name": "google.protobuf.Timestamp"
+            },
+            {
+              "name": "event_preferences",
+              "kind": "message",
+              "type_name": "reliant.v1.GtmEventPreferences"
             }
           ],
           "reliant.v1.GtmStrategy": [
@@ -34346,6 +35752,94 @@
               "type_name": "reliant.v1.GtmCrmConnector"
             }
           ],
+          "reliant.v1.ListEventSourcesRequest": [
+            {
+              "name": "org_id",
+              "kind": "string",
+              "validate": {
+                "required": true
+              }
+            }
+          ],
+          "reliant.v1.ListEventSourcesResponse": [
+            {
+              "name": "sources",
+              "kind": "message",
+              "type_name": "reliant.v1.GtmEventSource",
+              "repeated": true
+            }
+          ],
+          "reliant.v1.ListEventsRequest": [
+            {
+              "name": "org_id",
+              "kind": "string",
+              "validate": {
+                "required": true
+              }
+            },
+            {
+              "name": "statuses",
+              "kind": "enum",
+              "type_name": "reliant.v1.GtmEventStatus",
+              "repeated": true
+            },
+            {
+              "name": "from",
+              "kind": "string",
+              "validate": {
+                "pattern": "^([0-9]{4}-[0-9]{2}-[0-9]{2})?$"
+              }
+            },
+            {
+              "name": "to",
+              "kind": "string",
+              "validate": {
+                "pattern": "^([0-9]{4}-[0-9]{2}-[0-9]{2})?$"
+              }
+            },
+            {
+              "name": "campaign_id",
+              "kind": "string",
+              "optional": true
+            },
+            {
+              "name": "placement",
+              "kind": "enum",
+              "type_name": "reliant.v1.GtmEventPlacement",
+              "optional": true
+            },
+            {
+              "name": "cfp_before",
+              "kind": "string",
+              "validate": {
+                "pattern": "^([0-9]{4}-[0-9]{2}-[0-9]{2})?$"
+              }
+            },
+            {
+              "name": "page_size",
+              "kind": "int32",
+              "validate": {
+                "gte": "0",
+                "lte": "200"
+              }
+            },
+            {
+              "name": "page_token",
+              "kind": "string"
+            }
+          ],
+          "reliant.v1.ListEventsResponse": [
+            {
+              "name": "events",
+              "kind": "message",
+              "type_name": "reliant.v1.GtmEvent",
+              "repeated": true
+            },
+            {
+              "name": "next_page_token",
+              "kind": "string"
+            }
+          ],
           "reliant.v1.ListGmailSendAsRequest": [
             {
               "name": "org_id",
@@ -34494,6 +35988,11 @@
             },
             {
               "name": "contact_id",
+              "kind": "string",
+              "optional": true
+            },
+            {
+              "name": "event_id",
               "kind": "string",
               "optional": true
             }
@@ -34762,6 +36261,30 @@
               "type_name": "reliant.v1.GtmPublication"
             }
           ],
+          "reliant.v1.RemoveEventContactRequest": [
+            {
+              "name": "org_id",
+              "kind": "string",
+              "validate": {
+                "required": true
+              }
+            },
+            {
+              "name": "event_id",
+              "kind": "string",
+              "validate": {
+                "min_len": 1
+              }
+            },
+            {
+              "name": "contact_id",
+              "kind": "string",
+              "validate": {
+                "min_len": 1
+              }
+            }
+          ],
+          "reliant.v1.RemoveEventContactResponse": [],
           "reliant.v1.RemoveSuppressionRequest": [
             {
               "name": "org_id",
@@ -35043,6 +36566,48 @@
             {
               "name": "revision",
               "kind": "int32"
+            }
+          ],
+          "reliant.v1.SetEventStatusRequest": [
+            {
+              "name": "org_id",
+              "kind": "string",
+              "validate": {
+                "required": true
+              }
+            },
+            {
+              "name": "id",
+              "kind": "string",
+              "validate": {
+                "min_len": 1
+              }
+            },
+            {
+              "name": "expected_revision",
+              "kind": "int32",
+              "validate": {
+                "gte": "1"
+              }
+            },
+            {
+              "name": "status",
+              "kind": "enum",
+              "type_name": "reliant.v1.GtmEventStatus"
+            },
+            {
+              "name": "reason",
+              "kind": "string",
+              "validate": {
+                "max_len": 1000
+              }
+            }
+          ],
+          "reliant.v1.SetEventStatusResponse": [
+            {
+              "name": "event",
+              "kind": "message",
+              "type_name": "reliant.v1.GtmEvent"
             }
           ],
           "reliant.v1.SetIdeaStatusRequest": [
@@ -35533,6 +37098,37 @@
               "type_name": "reliant.v1.GtmFirstPartySources"
             }
           ],
+          "reliant.v1.UpdateGtmEventPreferencesRequest": [
+            {
+              "name": "org_id",
+              "kind": "string",
+              "validate": {
+                "required": true
+              }
+            },
+            {
+              "name": "expected_revision",
+              "kind": "int32",
+              "validate": {
+                "gte": "0"
+              }
+            },
+            {
+              "name": "preferences",
+              "kind": "message",
+              "type_name": "reliant.v1.GtmEventPreferences",
+              "validate": {
+                "required": true
+              }
+            }
+          ],
+          "reliant.v1.UpdateGtmEventPreferencesResponse": [
+            {
+              "name": "settings",
+              "kind": "message",
+              "type_name": "reliant.v1.GtmSettings"
+            }
+          ],
           "reliant.v1.UpdateGtmSettingsRequest": [
             {
               "name": "org_id",
@@ -35772,6 +37368,11 @@
                 "max_len": 2048,
                 "pattern": "^(https?://.+)?$"
               }
+            },
+            {
+              "name": "event_id",
+              "kind": "string",
+              "optional": true
             }
           ],
           "reliant.v1.UpdateItemResponse": [
@@ -36432,6 +38033,271 @@
               "type_name": "reliant.v1.GtmCrmConnector"
             }
           ],
+          "reliant.v1.UpsertEventRequest": [
+            {
+              "name": "org_id",
+              "kind": "string",
+              "validate": {
+                "required": true
+              }
+            },
+            {
+              "name": "id",
+              "kind": "string"
+            },
+            {
+              "name": "expected_revision",
+              "kind": "int32",
+              "validate": {
+                "gte": "0"
+              }
+            },
+            {
+              "name": "name",
+              "kind": "string",
+              "validate": {
+                "min_len": 1,
+                "max_len": 300
+              }
+            },
+            {
+              "name": "starts_on",
+              "kind": "string",
+              "validate": {
+                "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+              }
+            },
+            {
+              "name": "ends_on",
+              "kind": "string",
+              "validate": {
+                "pattern": "^([0-9]{4}-[0-9]{2}-[0-9]{2})?$"
+              }
+            },
+            {
+              "name": "starts_at",
+              "kind": "message",
+              "type_name": "google.protobuf.Timestamp"
+            },
+            {
+              "name": "ends_at",
+              "kind": "message",
+              "type_name": "google.protobuf.Timestamp"
+            },
+            {
+              "name": "online",
+              "kind": "bool"
+            },
+            {
+              "name": "city",
+              "kind": "string",
+              "validate": {
+                "max_len": 200
+              }
+            },
+            {
+              "name": "country",
+              "kind": "string",
+              "validate": {
+                "max_len": 100
+              }
+            },
+            {
+              "name": "venue",
+              "kind": "string",
+              "validate": {
+                "max_len": 300
+              }
+            },
+            {
+              "name": "latitude",
+              "kind": "double",
+              "optional": true,
+              "validate": {
+                "gte": "-90",
+                "lte": "90"
+              }
+            },
+            {
+              "name": "longitude",
+              "kind": "double",
+              "optional": true,
+              "validate": {
+                "gte": "-180",
+                "lte": "180"
+              }
+            },
+            {
+              "name": "url",
+              "kind": "string",
+              "validate": {
+                "max_len": 2048,
+                "pattern": "^(https?://.+)?$"
+              }
+            },
+            {
+              "name": "cost_minor",
+              "kind": "int64",
+              "optional": true,
+              "validate": {
+                "gte": "0"
+              }
+            },
+            {
+              "name": "currency",
+              "kind": "string",
+              "validate": {
+                "pattern": "^([A-Z]{3})?$"
+              }
+            },
+            {
+              "name": "cost_note",
+              "kind": "string",
+              "validate": {
+                "max_len": 300
+              }
+            },
+            {
+              "name": "placement",
+              "kind": "enum",
+              "type_name": "reliant.v1.GtmEventPlacement"
+            },
+            {
+              "name": "placement_reason",
+              "kind": "string",
+              "validate": {
+                "max_len": 1000
+              }
+            },
+            {
+              "name": "audience_fit",
+              "kind": "float",
+              "optional": true,
+              "validate": {
+                "gte": "0",
+                "lte": "1"
+              }
+            },
+            {
+              "name": "fit_reason",
+              "kind": "string",
+              "validate": {
+                "max_len": 1000
+              }
+            },
+            {
+              "name": "size_note",
+              "kind": "string",
+              "validate": {
+                "max_len": 300
+              }
+            },
+            {
+              "name": "cfp_url",
+              "kind": "string",
+              "validate": {
+                "max_len": 2048,
+                "pattern": "^(https?://.+)?$"
+              }
+            },
+            {
+              "name": "cfp_deadline",
+              "kind": "string",
+              "validate": {
+                "pattern": "^([0-9]{4}-[0-9]{2}-[0-9]{2})?$"
+              }
+            },
+            {
+              "name": "campaign_id",
+              "kind": "string"
+            },
+            {
+              "name": "notes_md",
+              "kind": "string",
+              "validate": {
+                "max_len": 20000
+              }
+            },
+            {
+              "name": "status",
+              "kind": "enum",
+              "type_name": "reliant.v1.GtmEventStatus"
+            },
+            {
+              "name": "source_kind",
+              "kind": "enum",
+              "type_name": "reliant.v1.GtmEventSourceKind"
+            },
+            {
+              "name": "source_ref",
+              "kind": "string",
+              "validate": {
+                "max_len": 300
+              }
+            }
+          ],
+          "reliant.v1.UpsertEventResponse": [
+            {
+              "name": "event",
+              "kind": "message",
+              "type_name": "reliant.v1.GtmEvent"
+            },
+            {
+              "name": "created",
+              "kind": "bool"
+            }
+          ],
+          "reliant.v1.UpsertEventSourceRequest": [
+            {
+              "name": "org_id",
+              "kind": "string",
+              "validate": {
+                "required": true
+              }
+            },
+            {
+              "name": "id",
+              "kind": "string"
+            },
+            {
+              "name": "expected_revision",
+              "kind": "int32",
+              "validate": {
+                "gte": "0"
+              }
+            },
+            {
+              "name": "kind",
+              "kind": "enum",
+              "type_name": "reliant.v1.GtmEventSourceKind"
+            },
+            {
+              "name": "url",
+              "kind": "string",
+              "validate": {
+                "max_len": 2048,
+                "pattern": "^https://.+$"
+              }
+            },
+            {
+              "name": "label",
+              "kind": "string",
+              "validate": {
+                "max_len": 200
+              }
+            },
+            {
+              "name": "enabled",
+              "kind": "bool"
+            }
+          ],
+          "reliant.v1.UpsertEventSourceResponse": [
+            {
+              "name": "source",
+              "kind": "message",
+              "type_name": "reliant.v1.GtmEventSource"
+            }
+          ],
           "reliant.v1.UpsertWorkflowTemplateRequest": [
             {
               "name": "org_id",
@@ -36574,6 +38440,8 @@
           "reliant.v1.AddCampaignStepResponse": "reliant/v1/gtm_steps.proto",
           "reliant.v1.AddContactsToCampaignRequest": "reliant/v1/gtm_prospects.proto",
           "reliant.v1.AddContactsToCampaignResponse": "reliant/v1/gtm_prospects.proto",
+          "reliant.v1.AddEventContactsRequest": "reliant/v1/gtm_events.proto",
+          "reliant.v1.AddEventContactsResponse": "reliant/v1/gtm_events.proto",
           "reliant.v1.AddSuppressionRequest": "reliant/v1/gtm.proto",
           "reliant.v1.AddSuppressionResponse": "reliant/v1/gtm.proto",
           "reliant.v1.ApplyCampaignTemplateRequest": "reliant/v1/gtm_steps.proto",
@@ -36604,6 +38472,10 @@
           "reliant.v1.DeleteAutoRuleResponse": "reliant/v1/gtm.proto",
           "reliant.v1.DeleteContactRequest": "reliant/v1/gtm_prospects.proto",
           "reliant.v1.DeleteContactResponse": "reliant/v1/gtm_prospects.proto",
+          "reliant.v1.DeleteEventRequest": "reliant/v1/gtm_events.proto",
+          "reliant.v1.DeleteEventResponse": "reliant/v1/gtm_events.proto",
+          "reliant.v1.DeleteEventSourceRequest": "reliant/v1/gtm_events.proto",
+          "reliant.v1.DeleteEventSourceResponse": "reliant/v1/gtm_events.proto",
           "reliant.v1.DismissItemResponseRequest": "reliant/v1/gtm_outcomes.proto",
           "reliant.v1.DismissItemResponseResponse": "reliant/v1/gtm_outcomes.proto",
           "reliant.v1.GetAngleRequest": "reliant/v1/gtm_voice.proto",
@@ -36622,6 +38494,8 @@
           "reliant.v1.GetChannelResponse": "reliant/v1/gtm.proto",
           "reliant.v1.GetDraftingBriefRequest": "reliant/v1/gtm_voice.proto",
           "reliant.v1.GetDraftingBriefResponse": "reliant/v1/gtm_voice.proto",
+          "reliant.v1.GetEventRequest": "reliant/v1/gtm_events.proto",
+          "reliant.v1.GetEventResponse": "reliant/v1/gtm_events.proto",
           "reliant.v1.GetFirstPartySourcesRequest": "reliant/v1/gtm.proto",
           "reliant.v1.GetFirstPartySourcesResponse": "reliant/v1/gtm.proto",
           "reliant.v1.GetGtmAccessRequest": "reliant/v1/gtm.proto",
@@ -36653,6 +38527,7 @@
           "reliant.v1.GtmAutoRuleSettings": "reliant/v1/gtm.proto",
           "reliant.v1.GtmBriefCap": "reliant/v1/gtm_voice.proto",
           "reliant.v1.GtmBriefChannel": "reliant/v1/gtm_voice.proto",
+          "reliant.v1.GtmBriefEvent": "reliant/v1/gtm_voice.proto",
           "reliant.v1.GtmBriefGuide": "reliant/v1/gtm_voice.proto",
           "reliant.v1.GtmCampaign": "reliant/v1/gtm.proto",
           "reliant.v1.GtmCampaignContact": "reliant/v1/gtm_prospects.proto",
@@ -36677,6 +38552,11 @@
           "reliant.v1.GtmDraftingBrief": "reliant/v1/gtm_voice.proto",
           "reliant.v1.GtmEmailMessage": "reliant/v1/gtm_outcomes.proto",
           "reliant.v1.GtmEmailRecipients": "reliant/v1/gtm.proto",
+          "reliant.v1.GtmEvent": "reliant/v1/gtm_events.proto",
+          "reliant.v1.GtmEventContact": "reliant/v1/gtm_events.proto",
+          "reliant.v1.GtmEventContactInput": "reliant/v1/gtm_events.proto",
+          "reliant.v1.GtmEventPreferences": "reliant/v1/gtm_events.proto",
+          "reliant.v1.GtmEventSource": "reliant/v1/gtm_events.proto",
           "reliant.v1.GtmEvidence": "reliant/v1/gtm.proto",
           "reliant.v1.GtmEvidenceList": "reliant/v1/gtm.proto",
           "reliant.v1.GtmFirstPartySources": "reliant/v1/gtm.proto",
@@ -36729,6 +38609,10 @@
           "reliant.v1.ListCrmConnectorsResponse": "reliant/v1/gtm_crm.proto",
           "reliant.v1.ListCrmOutboxRequest": "reliant/v1/gtm_crm.proto",
           "reliant.v1.ListCrmOutboxResponse": "reliant/v1/gtm_crm.proto",
+          "reliant.v1.ListEventSourcesRequest": "reliant/v1/gtm_events.proto",
+          "reliant.v1.ListEventSourcesResponse": "reliant/v1/gtm_events.proto",
+          "reliant.v1.ListEventsRequest": "reliant/v1/gtm_events.proto",
+          "reliant.v1.ListEventsResponse": "reliant/v1/gtm_events.proto",
           "reliant.v1.ListGmailSendAsRequest": "reliant/v1/gtm.proto",
           "reliant.v1.ListGmailSendAsResponse": "reliant/v1/gtm.proto",
           "reliant.v1.ListIdeasRequest": "reliant/v1/gtm.proto",
@@ -36747,6 +38631,8 @@
           "reliant.v1.ListWorkflowTemplatesResponse": "reliant/v1/gtm_workflows.proto",
           "reliant.v1.RecordItemPublicationRequest": "reliant/v1/gtm.proto",
           "reliant.v1.RecordItemPublicationResponse": "reliant/v1/gtm.proto",
+          "reliant.v1.RemoveEventContactRequest": "reliant/v1/gtm_events.proto",
+          "reliant.v1.RemoveEventContactResponse": "reliant/v1/gtm_events.proto",
           "reliant.v1.RemoveSuppressionRequest": "reliant/v1/gtm.proto",
           "reliant.v1.RemoveSuppressionResponse": "reliant/v1/gtm.proto",
           "reliant.v1.ReorderCampaignStepsRequest": "reliant/v1/gtm_steps.proto",
@@ -36765,6 +38651,8 @@
           "reliant.v1.SetCampaignContactStatusResponse": "reliant/v1/gtm_prospects.proto",
           "reliant.v1.SetCampaignDefaultAngleRequest": "reliant/v1/gtm_voice.proto",
           "reliant.v1.SetCampaignDefaultAngleResponse": "reliant/v1/gtm_voice.proto",
+          "reliant.v1.SetEventStatusRequest": "reliant/v1/gtm_events.proto",
+          "reliant.v1.SetEventStatusResponse": "reliant/v1/gtm_events.proto",
           "reliant.v1.SetIdeaStatusRequest": "reliant/v1/gtm.proto",
           "reliant.v1.SetIdeaStatusResponse": "reliant/v1/gtm.proto",
           "reliant.v1.TestCrmConnectorRequest": "reliant/v1/gtm_crm.proto",
@@ -36783,6 +38671,8 @@
           "reliant.v1.UpdateChannelResponse": "reliant/v1/gtm.proto",
           "reliant.v1.UpdateFirstPartySourcesRequest": "reliant/v1/gtm.proto",
           "reliant.v1.UpdateFirstPartySourcesResponse": "reliant/v1/gtm.proto",
+          "reliant.v1.UpdateGtmEventPreferencesRequest": "reliant/v1/gtm_crm.proto",
+          "reliant.v1.UpdateGtmEventPreferencesResponse": "reliant/v1/gtm_crm.proto",
           "reliant.v1.UpdateGtmSettingsRequest": "reliant/v1/gtm_crm.proto",
           "reliant.v1.UpdateGtmSettingsResponse": "reliant/v1/gtm_crm.proto",
           "reliant.v1.UpdateIdeaRequest": "reliant/v1/gtm.proto",
@@ -36805,6 +38695,10 @@
           "reliant.v1.UpsertContactResponse": "reliant/v1/gtm_prospects.proto",
           "reliant.v1.UpsertCrmConnectorRequest": "reliant/v1/gtm_crm.proto",
           "reliant.v1.UpsertCrmConnectorResponse": "reliant/v1/gtm_crm.proto",
+          "reliant.v1.UpsertEventRequest": "reliant/v1/gtm_events.proto",
+          "reliant.v1.UpsertEventResponse": "reliant/v1/gtm_events.proto",
+          "reliant.v1.UpsertEventSourceRequest": "reliant/v1/gtm_events.proto",
+          "reliant.v1.UpsertEventSourceResponse": "reliant/v1/gtm_events.proto",
           "reliant.v1.UpsertWorkflowTemplateRequest": "reliant/v1/gtm_workflows.proto",
           "reliant.v1.UpsertWorkflowTemplateResponse": "reliant/v1/gtm_workflows.proto",
           "reliant.v1.UseLibraryStrategyRequest": "reliant/v1/gtm.proto",
@@ -37002,6 +38896,38 @@
             "GTM_EMAIL_INGESTED_VIA_SEND",
             "GTM_EMAIL_INGESTED_VIA_TRIGGER",
             "GTM_EMAIL_INGESTED_VIA_FETCH"
+          ],
+          "reliant.v1.GtmEventContactRole": [
+            "GTM_EVENT_CONTACT_ROLE_UNSPECIFIED",
+            "GTM_EVENT_CONTACT_ROLE_MET",
+            "GTM_EVENT_CONTACT_ROLE_SPEAKER",
+            "GTM_EVENT_CONTACT_ROLE_ORGANIZER",
+            "GTM_EVENT_CONTACT_ROLE_SPONSOR"
+          ],
+          "reliant.v1.GtmEventPlacement": [
+            "GTM_EVENT_PLACEMENT_UNSPECIFIED",
+            "GTM_EVENT_PLACEMENT_HOME",
+            "GTM_EVENT_PLACEMENT_FLAGSHIP",
+            "GTM_EVENT_PLACEMENT_HIGH_VALUE",
+            "GTM_EVENT_PLACEMENT_ONLINE",
+            "GTM_EVENT_PLACEMENT_UNKNOWN"
+          ],
+          "reliant.v1.GtmEventSourceKind": [
+            "GTM_EVENT_SOURCE_KIND_UNSPECIFIED",
+            "GTM_EVENT_SOURCE_KIND_PERSON",
+            "GTM_EVENT_SOURCE_KIND_CONFS_TECH",
+            "GTM_EVENT_SOURCE_KIND_ICAL",
+            "GTM_EVENT_SOURCE_KIND_RSS",
+            "GTM_EVENT_SOURCE_KIND_WEB"
+          ],
+          "reliant.v1.GtmEventStatus": [
+            "GTM_EVENT_STATUS_UNSPECIFIED",
+            "GTM_EVENT_STATUS_SUGGESTED",
+            "GTM_EVENT_STATUS_CONSIDERING",
+            "GTM_EVENT_STATUS_REGISTERED",
+            "GTM_EVENT_STATUS_ATTENDED",
+            "GTM_EVENT_STATUS_FOLLOWED_UP",
+            "GTM_EVENT_STATUS_SKIPPED"
           ],
           "reliant.v1.GtmIdeaKind": [
             "GTM_IDEA_KIND_UNSPECIFIED",
@@ -37336,6 +39262,38 @@
             2,
             3
           ],
+          "reliant.v1.GtmEventContactRole": [
+            0,
+            1,
+            2,
+            3,
+            4
+          ],
+          "reliant.v1.GtmEventPlacement": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "reliant.v1.GtmEventSourceKind": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "reliant.v1.GtmEventStatus": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6
+          ],
           "reliant.v1.GtmIdeaKind": [
             0,
             1,
@@ -37588,6 +39546,22 @@
           "reliant.v1.GtmEmailIngestedVia": {
             "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
             "GoName": "GtmEmailIngestedVia"
+          },
+          "reliant.v1.GtmEventContactRole": {
+            "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "GoName": "GtmEventContactRole"
+          },
+          "reliant.v1.GtmEventPlacement": {
+            "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "GoName": "GtmEventPlacement"
+          },
+          "reliant.v1.GtmEventSourceKind": {
+            "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "GoName": "GtmEventSourceKind"
+          },
+          "reliant.v1.GtmEventStatus": {
+            "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "GoName": "GtmEventStatus"
           },
           "reliant.v1.GtmIdeaKind": {
             "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
