@@ -38568,6 +38568,10 @@
             {
               "name": "mode",
               "kind": "string"
+            },
+            {
+              "name": "org_slug",
+              "kind": "string"
             }
           ],
           "reliant.v1.InboxOrgProviderKeyRejected": [

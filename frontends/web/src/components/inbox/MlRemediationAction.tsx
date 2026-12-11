@@ -70,9 +70,13 @@ export function commandContext(command: string): string {
   return /--context(?:=|\s+)(\S+)/.exec(command)?.[1] ?? "";
 }
 
-/** The finding the proposal was made for, in ML Recommendations. */
-export function mlFindingHref(findingId: string): string {
-  const base = orgPath({ kind: "ml", view: "recommendations" });
+/**
+ * The finding the proposal was made for, in ML Recommendations of the
+ * proposal's own org (its slug), whatever org the Inbox is showing. An older
+ * server sends no slug: the tab's org, as before.
+ */
+export function mlFindingHref(findingId: string, orgSlug = ""): string {
+  const base = orgPath({ kind: "ml", view: "recommendations" }, orgSlug ? { org: orgSlug } : undefined);
   return findingId ? `${base}?sel=${encodeURIComponent(findingId)}` : base;
 }
 
@@ -205,7 +209,7 @@ export function MlRemediationAction({ itemId, proposal }: { itemId: string; prop
             Decline…
           </Button>
           <a
-            href={mlFindingHref(proposal.findingId)}
+            href={mlFindingHref(proposal.findingId, proposal.orgSlug)}
             className="rounded-sm font-medium text-foreground underline-offset-2 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             {proposal.findingId ? "View finding" : "Open ML Recommendations"}

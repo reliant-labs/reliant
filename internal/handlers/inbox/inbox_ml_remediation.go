@@ -58,7 +58,7 @@ func (s *Service) mlRemediationItems(ctx context.Context, userID string) []*reli
 	if jwt == "" {
 		return nil
 	}
-	orgIDs, err := s.memberOrgIDs(ctx, userID, jwt)
+	mine, err := s.memberOrgs(ctx, userID, jwt)
 	if err != nil {
 		if ctx.Err() == nil {
 			logging.WarnContext(ctx, "Failed to list the caller's orgs for ML remediation inbox items", "error", err)
@@ -72,7 +72,8 @@ func (s *Service) mlRemediationItems(ctx context.Context, userID string) []*reli
 		wg    sync.WaitGroup
 		sem   = make(chan struct{}, mlRemediationConcurrency)
 	)
-	for _, orgID := range orgIDs {
+	for _, org := range mine {
+		orgID, slug := org.ID, org.Slug
 		if s.mlOffFor(orgID, now) {
 			continue
 		}
@@ -81,7 +82,7 @@ func (s *Service) mlRemediationItems(ctx context.Context, userID string) []*reli
 		go func() {
 			defer wg.Done()
 			defer func() { <-sem }()
-			got := s.orgMlRemediations(ctx, jwt, orgID, now)
+			got := s.orgMlRemediations(ctx, jwt, orgID, slug, now)
 			mu.Lock()
 			items = append(items, got...)
 			mu.Unlock()
@@ -93,7 +94,10 @@ func (s *Service) mlRemediationItems(ctx context.Context, userID string) []*reli
 
 // orgMlRemediations is one org's pending proposals as inbox items; none on
 // any failure, remembering an org that has nothing to ask about.
-func (s *Service) orgMlRemediations(ctx context.Context, jwt, orgID string, now time.Time) []*reliantv1.InboxItem {
+func (s *Service) orgMlRemediations(ctx context.Context, jwt, orgID, slug string, now time.Time) []*reliantv1.InboxItem {
+	if s.deps.MlRemediations == nil {
+		return nil
+	}
 	cctx, cancel := context.WithTimeout(ctx, mlRemediationTimeout)
 	defer cancel()
 	actions, err := s.deps.MlRemediations.ListPendingMlRemediations(cctx, jwt, orgID, now)
@@ -112,7 +116,7 @@ func (s *Service) orgMlRemediations(ctx context.Context, jwt, orgID string, now 
 	}
 	items := make([]*reliantv1.InboxItem, 0, len(actions))
 	for _, a := range actions {
-		items = append(items, mlRemediationItem(a))
+		items = append(items, mlRemediationItem(a, slug))
 	}
 	return items
 }
@@ -123,28 +127,32 @@ func (s *Service) mlOffFor(orgID string, now time.Time) bool {
 	return ok && now.Before(v.(time.Time))
 }
 
-// memberOrgIDs is every org userID is a live member of, per control-plane,
-// cached for adminOrgsTTL.
-func (s *Service) memberOrgIDs(ctx context.Context, userID, jwt string) ([]string, error) {
-	if v, ok := s.memberOrgs.Load(userID); ok {
-		if e := v.(adminOrgsEntry); time.Now().Before(e.expires) {
-			return e.ids, nil
+type memberOrgsEntry struct {
+	orgs    []controlplane.MyOrganization
+	expires time.Time
+}
+
+// memberOrgs is every org userID is a live member of (with its slug), per
+// control-plane, cached for adminOrgsTTL.
+func (s *Service) memberOrgs(ctx context.Context, userID, jwt string) ([]controlplane.MyOrganization, error) {
+	if v, ok := s.memberOrgCache.Load(userID); ok {
+		if e := v.(memberOrgsEntry); time.Now().Before(e.expires) {
+			return e.orgs, nil
 		}
+	}
+	if s.deps.MyOrgs == nil {
+		return nil, nil
 	}
 	mine, err := s.deps.MyOrgs.ListMyOrganizations(ctx, jwt)
 	if err != nil {
 		return nil, err
 	}
-	ids := make([]string, 0, len(mine))
-	for _, o := range mine {
-		ids = append(ids, o.ID)
-	}
-	s.memberOrgs.Store(userID, adminOrgsEntry{ids: ids, expires: time.Now().Add(adminOrgsTTL)})
-	return ids, nil
+	s.memberOrgCache.Store(userID, memberOrgsEntry{orgs: mine, expires: time.Now().Add(adminOrgsTTL)})
+	return mine, nil
 }
 
 // mlRemediationItem is the inbox item of one pending proposal.
-func mlRemediationItem(a controlplane.MlRemediation) *reliantv1.InboxItem {
+func mlRemediationItem(a controlplane.MlRemediation, orgSlug string) *reliantv1.InboxItem {
 	var expires string
 	if !a.ExpiresAt.IsZero() {
 		expires = a.ExpiresAt.UTC().Format(time.RFC3339Nano)
@@ -159,6 +167,7 @@ func mlRemediationItem(a controlplane.MlRemediation) *reliantv1.InboxItem {
 			SubjectKind: a.SubjectKind, SubjectName: a.SubjectName, SubjectNamespace: a.SubjectNamespace,
 			RunName: a.RunName, RunNamespace: a.RunNamespace,
 			FindingId: a.FindingID, Reason: a.Reason, ExpiresAt: expires, State: a.State, Mode: a.Mode,
+			OrgSlug: orgSlug,
 		}},
 	}
 }

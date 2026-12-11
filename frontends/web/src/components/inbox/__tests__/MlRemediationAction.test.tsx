@@ -13,6 +13,8 @@ vi.mock("@/services/controlPlane/ml/remediationApi", () => ({
   declineMlRemediation: api.decline,
 }));
 vi.mock("@/hooks/inbox-queries", () => ({ removeInboxItems: api.remove }));
+const flag = vi.hoisted(() => ({ on: false }));
+vi.mock("@/lib/orgRoutesFlag", async (orig) => ({ ...(await orig<object>()), orgLinksEnabled: () => flag.on }));
 
 const now = Date.parse("2026-11-20T08:10:00Z");
 const proposal = () =>
@@ -114,5 +116,26 @@ describe("MlRemediationAction", () => {
     fireEvent.click(screen.getByRole("button", { name: "Approve" }));
     expect((await screen.findByRole("alert")).textContent).toContain("Could not approve");
     expect(screen.getByRole("button", { name: "Approve" })).toBeTruthy();
+  });
+});
+
+describe("cross-org finding link and badge text", () => {
+  it("links into the proposal's own org when it names one", async () => {
+    const { mlFindingHref } = await import("../MlRemediationAction");
+    flag.on = true;
+    try {
+      expect(mlFindingHref("f-1", "beta")).toBe("/o/beta/ml/recommendations?sel=f-1");
+    } finally {
+      flag.on = false;
+    }
+    expect(mlFindingHref("f-1", "beta")).toMatch(/recommendations\?sel=f-1$/);
+  });
+
+  it("names ML proposals in the badge's screen-reader text", async () => {
+    const { badgeAnnouncement } = await import("../InboxNavItem");
+    expect(badgeAnnouncement(0, true, true)).toBe("ML remediation proposals or other items waiting");
+    expect(badgeAnnouncement(0, true, false)).toBe("Automation problems");
+    expect(badgeAnnouncement(2, true, true)).toBe("2 items need you");
+    expect(badgeAnnouncement(0, false, false)).toBe("");
   });
 });
