@@ -12,6 +12,7 @@ import (
 	"sort"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -177,4 +178,54 @@ func TestNotifyOrgKeyRejected_ASuppressedAnswerIsASuccess(t *testing.T) {
 	dedup, err := c.NotifyOrgKeyRejected(context.Background(), OrgKeyRejectedNotice{OrgID: "o", IncidentKey: "i", AccountID: "a", Provider: "p"})
 	require.NoError(t, err)
 	assert.False(t, dedup)
+}
+
+// The member nudge (decision D8): the request's fields by their protojson
+// names, and every answer decoded.
+func TestNotifyMemberUnreadNotices_SpeaksTheVendoredContract(t *testing.T) {
+	raw, err := os.ReadFile("testdata/org_notify_internal.proto")
+	require.NoError(t, err)
+	src := string(raw)
+	require.Contains(t, src, "rpc NotifyMemberUnreadNotices(NotifyMemberUnreadNoticesRequest)")
+
+	var path string
+	var body map[string]any
+	answer := `{"optedOut":true}`
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		path = r.URL.Path
+		b, _ := io.ReadAll(r.Body)
+		_ = json.Unmarshal(b, &body)
+		_, _ = w.Write([]byte(answer))
+	}))
+	defer srv.Close()
+	c := New(Deps{ControlPlane: &configv1.ControlPlaneConfig{Url: srv.URL}, Sign: signWith("s")})
+
+	got, err := c.NotifyMemberUnreadNotices(context.Background(), MemberUnreadNotice{
+		OrgID: "org-acme", UserID: "user-7", Unread: 3, Day: time.Date(2030, 1, 2, 23, 0, 0, 0, time.FixedZone("x", -5*3600)),
+	})
+	require.NoError(t, err)
+	assert.Equal(t, MemberUnreadAnswer{OptedOut: true}, got)
+	assert.Equal(t, "/controlplane.v1.OrgNotifyInternalService/NotifyMemberUnreadNotices", path)
+	assert.Equal(t, vendoredFields(t, src, "NotifyMemberUnreadNoticesRequest"), keys(body))
+	assert.Equal(t, map[string]any{"orgId": "org-acme", "userId": "user-7", "unread": float64(3), "day": "2030-01-03"}, body, "the day is the UTC day")
+
+	for answer, want := range map[string]MemberUnreadAnswer{
+		`{"sent":true}`: {Sent: true}, `{"deduplicated":true}`: {Deduplicated: true}, `{"suppressed":true}`: {Suppressed: true},
+		`{"notAMember":true}`: {NotAMember: true}, `{}`: {},
+	} {
+		srv.Config.Handler = http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte(answer)) })
+		got, err := c.NotifyMemberUnreadNotices(context.Background(), MemberUnreadNotice{OrgID: "o", UserID: "u", Unread: 1, Day: time.Now()})
+		require.NoError(t, err)
+		assert.Equal(t, want, got, answer)
+	}
+	for _, f := range []string{"sent", "deduplicated", "suppressed", "opted_out", "not_a_member"} {
+		assert.Contains(t, src, "bool "+f+" = ", "the response field %s is in the contract", f)
+	}
+
+	srv.Config.Handler = http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusNotFound)
+		_, _ = w.Write([]byte(`{"code":"unimplemented"}`))
+	})
+	_, err = c.NotifyMemberUnreadNotices(context.Background(), MemberUnreadNotice{OrgID: "o", UserID: "u", Unread: 1, Day: time.Now()})
+	assert.ErrorIs(t, err, ErrOrgNotifyUnsupported, "a control plane without the rpc")
 }

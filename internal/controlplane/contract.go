@@ -206,6 +206,15 @@ type Service interface {
 	// answers invalid_argument, a permanent refusal.
 	NotifyOrgAutomationNoOrgAccount(ctx context.Context, n OrgAutomationNoOrgAccountNotice) (deduplicated bool, err error)
 
+	// NotifyMemberUnreadNotices asks control-plane to email one org member,
+	// at most daily, how many notices wait unread in their Inbox
+	// (OrgNotifyInternalService.NotifyMemberUnreadNotices; a fixed template
+	// with a count and a link, decision D8). Control-plane resolves the
+	// address, honours the member's opt-out and deduplicates per day.
+	// Errors: ErrOrgNotifyUnsupported when the control plane has no such rpc
+	// or this adapter cannot sign; otherwise a *ProjectOrgMoveError.
+	NotifyMemberUnreadNotices(ctx context.Context, n MemberUnreadNotice) (MemberUnreadAnswer, error)
+
 	// GetModelListPrices reads the list price of each model from
 	// control-plane's LLMPriceInternalService (LiteLLM's model catalog;
 	// docs/design/org-provider-accounts.md §5, P9), one per ref in order, and
