@@ -6,8 +6,17 @@ package gtm
 import (
 	"context"
 
+	"github.com/reliant-labs/reliant/internal/featuregate"
 	"github.com/reliant-labs/reliant/internal/gtm"
+	"github.com/reliant-labs/reliant/internal/orgfeatures"
 )
+
+// OrgFeatures is the part of orgfeatures.Service this package uses through
+// Deps.OrgFeatures: an org's GTM switch.
+type OrgFeatures interface {
+	Get(ctx context.Context, f featuregate.Feature, orgID string) (orgfeatures.OptIn, error)
+	Set(ctx context.Context, in orgfeatures.SetInput) (orgfeatures.OptIn, error)
+}
 
 // ServiceService is the part of gtm.Service that this package uses through Deps.Service:
 // declared here, by its consumer, so the package knows only what it uses

@@ -61,6 +61,21 @@ type EntitledOrgs interface {
 	ResolveEntitledOrgs(ctx context.Context, feature string) ([]string, error)
 }
 
+// OptIns answers whether an org's owners or admins turned a self-serve
+// feature on for it themselves (internal/orgfeatures over
+// org_feature_opt_ins). An error is an outage, never "no": the Gate that asks
+// reads it as "no" and returns it.
+type OptIns interface {
+	OptedIn(ctx context.Context, f Feature, orgID string) (bool, error)
+}
+
+// DefaultOrgs names the org userID acts in when a request names none ("" for
+// none); *orgs.Resolver is one. NewOptIn's AllowedForUser asks it, since the
+// orgs that turned a feature on are not listed per user.
+type DefaultOrgs interface {
+	DefaultOrg(ctx context.Context, userID string) (string, error)
+}
+
 // Membership answers whether userID is a live member of orgID: the check
 // behind authz.OrgMemberDenial (authz.Membership; *orgs.Resolver is one). ok
 // is false when the deployment has no answer (no orgs); err is an outage.

@@ -124,6 +124,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/llm/providerusage"
 	"github.com/reliant-labs/reliant/internal/llm/tools"
 	"github.com/reliant-labs/reliant/internal/llmusage"
+	"github.com/reliant-labs/reliant/internal/orgfeatures"
 	"github.com/reliant-labs/reliant/internal/orgmove"
 	"github.com/reliant-labs/reliant/internal/orgpolicy"
 	"github.com/reliant-labs/reliant/internal/orgs"
@@ -1793,6 +1794,21 @@ func (g *Graph) newToolCall() (*tool_call.Service, error) {
 	})
 }
 
+// newOrgfeatures constructs the orgfeatures package (internal/orgfeatures):
+// each org's own switch for a self-serve feature, which the FeatureGate asks
+// (with GTM_ALL_ORGS) and GtmService's org switch rpcs read and write. One
+// per process, so a switch set in the api is seen by its gate at once.
+func (g *Graph) newOrgfeatures() (orgfeatures.Service, error) {
+	s := store.NewStore(g.Database().ORM())
+	return orgfeatures.NewInstrumented(orgfeatures.Deps{
+		Logger: g.Log,
+		Config: g.Cfg,
+		Rows:   s.OrgFeatureOptIns(),
+		Writes: s.OrgFeatureOptInsExt(),
+		Now:    time.Now, // framework clock
+	})
+}
+
 // newWorkflowdrafts constructs the workflowdrafts package
 // (internal/workflowdrafts): the one writer of saved workflows, which reads
 // them scoped to what a caller may see. The Repo is its transaction runner,
@@ -2269,6 +2285,7 @@ func (g *Graph) newInternalControlPlane() (*InternalControlPlane, error) {
 func (g *Graph) newFeatureGate() (featuregate.Gate, error) {
 	return NewFeatureGate(FeatureGateDeps{
 		Gtm:        g.ServerProcessConfig.GetGtm(),
+		OptIns:     g.Orgfeatures(),
 		Membership: g.OrgResolver(),
 		Logger:     g.Log,
 	})
@@ -2348,9 +2365,11 @@ func (g *Graph) newPipeline() (*pipeline.Service, error) {
 // newSvcGtm constructs the gtm handler (internal/handlers/gtm).
 func (g *Graph) newSvcGtm() (*svcGtm.Service, error) {
 	return svcGtm.New(svcGtm.Deps{
-		Logger:  g.Log,
-		Config:  g.Cfg,
-		Service: g.GtmDomain().Service,
+		Logger:      g.Log,
+		Config:      g.Cfg,
+		Service:     g.GtmDomain().Service,
+		OrgFeatures: g.Orgfeatures(),
+		Gtm:         g.ServerProcessConfig.GetGtm(),
 	})
 }
 

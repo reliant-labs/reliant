@@ -30,6 +30,7 @@ vi.mock("../cloud/policies/PoliciesPage", () => ({ PoliciesPage: () => <div data
 vi.mock("../cloud/aiAccounts/OrgAIAccountsPage", () => ({ OrgAIAccountsPage: () => <div data-testid="section">org-ai-accounts</div> }));
 vi.mock("../cloud/github/OrgGitHubPage", () => ({ OrgGitHubPage: () => <div data-testid="section">org-github</div> }));
 vi.mock("../cloud/orgUsage/OrgAIUsagePage", () => ({ OrgAIUsagePage: () => <div data-testid="section">org-ai-usage</div> }));
+vi.mock("../cloud/orgFeatures/OrgFeaturesPage", () => ({ OrgFeaturesPage: () => <div data-testid="section">org-features</div> }));
 vi.mock("../cloud/engineApps/EngineAppsPage", () => ({ EngineAppsPage: () => <div data-testid="section">engine-apps</div> }));
 vi.mock("../GitConnectionsSettings", () => ({ GitConnectionsSettings: () => <div data-testid="section">git-connections</div> }));
 vi.mock("../IntegrationsSettings", () => ({ IntegrationsSettings: () => <div data-testid="section">integrations</div> }));

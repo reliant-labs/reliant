@@ -52,7 +52,7 @@ const groupIcon = <SlidersHorizontal className="size-4" aria-hidden="true" />;
  * context says the server allows it (`ctx.features`, fail-closed).
  */
 function settingsChildren(ctx: NavCtx): readonly NavItem[] {
-  const { groups, about } = settingsNavGroups({ engineApps: ctx.features?.engineApps === true });
+  const { groups, about } = settingsNavGroups({ engineApps: ctx.features?.engineApps === true, gtmSwitch: ctx.features?.gtmSwitch === true });
   const items: NavItem[] = [];
   for (const group of groups) {
     const rows = group.items.map(settingsRow);

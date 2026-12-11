@@ -41,8 +41,9 @@ import (
 // agent's GTM tools (call_llm's entitlements, the domain's own re-check),
 // CatalogService.ListTools and the trigger activation cards, so they cannot
 // disagree. It is GTM_ALLOWED_ORG_IDS over the org resolver authz decides
-// with; an empty list, or a deployment with no orgs, is a Gate that allows
-// nothing.
+// with, and, with GTM_ALL_ORGS, each org's own switch (internal/orgfeatures,
+// set by its owners or admins in Settings); an empty list and no switch, or a
+// deployment with no orgs, is a Gate that allows nothing.
 //
 // The api-server's domain serves GtmService and sends nothing: no rpc sends
 // an email or reads analytics. The worker's domain is the agent's: it reads
@@ -63,10 +64,15 @@ import (
 // here as compose.go hands them over, so only the api and the worker, whose
 // graphs read them, are given the GTM_* variables; the gateway never is.
 
-// FeatureGateDeps is the allowlist the gate reads and the membership it asks.
+// FeatureGateDeps is the allowlist the gate reads, the org switches it asks
+// with GTM_ALL_ORGS, and the membership it asks.
 type FeatureGateDeps struct {
-	// Gtm is ServerProcessConfig.gtm (GTM_ALLOWED_ORG_IDS); nil is GTM off.
+	// Gtm is ServerProcessConfig.gtm (GTM_ALLOWED_ORG_IDS, GTM_ALL_ORGS);
+	// nil is GTM off.
 	Gtm *configv1.GtmConfig
+	// OptIns is each org's own switch (internal/orgfeatures), asked only
+	// with GTM_ALL_ORGS.
+	OptIns featuregate.OptIns
 	// Logger receives whether GTM is on; nil is slog.Default().
 	Logger *slog.Logger
 	// Membership is the org resolver authz decides org resources with; nil
@@ -74,10 +80,13 @@ type FeatureGateDeps struct {
 	Membership *orgs.Resolver
 }
 
-// NewFeatureGate is the deployment's featuregate.Gate (featuregate.NewStatic):
-// GTM is on for the orgs in GTM_ALLOWED_ORG_IDS, for their live members only.
-// It fails closed: no list, an empty one, or no orgs is a Gate that allows
-// nothing, and the list is read once (a change takes a restart).
+// NewFeatureGate is the deployment's featuregate.Gate: GTM is on for the
+// orgs in GTM_ALLOWED_ORG_IDS (featuregate.NewStatic) and, with GTM_ALL_ORGS,
+// for every org whose owners or admins turned it on (featuregate.NewOptIn
+// over internal/orgfeatures), for their live members only. It fails closed:
+// no list and no GTM_ALL_ORGS, or no orgs, is a Gate that allows nothing.
+// The list is read once (a change takes a restart); an org's switch is read
+// through orgfeatures' cache, so it takes effect without one.
 func NewFeatureGate(d FeatureGateDeps) (featuregate.Gate, error) {
 	cfg := d.Gtm
 	log := orDefaultLogger(d.Logger)
@@ -87,15 +96,25 @@ func NewFeatureGate(d FeatureGateDeps) (featuregate.Gate, error) {
 	if d.Membership != nil {
 		membership = d.Membership
 	}
-	switch n := len(featuregate.ParseOrgIDs(cfg.GetAllowedOrgIds())); {
-	case n == 0:
-		log.Info("gtm: off: GTM_ALLOWED_ORG_IDS names no organization")
+	n := len(featuregate.ParseOrgIDs(cfg.GetAllowedOrgIds()))
+	allOrgs := cfg.GetAllOrgs()
+	switch {
+	case n == 0 && !allOrgs:
+		log.Info("gtm: off: GTM_ALLOWED_ORG_IDS names no organization and GTM_ALL_ORGS is off")
 	case membership == nil:
-		log.Warn("gtm: off: GTM_ALLOWED_ORG_IDS is set but this deployment has no organizations (no control plane)")
+		log.Warn("gtm: off: GTM is configured but this deployment has no organizations (no control plane)")
+	case allOrgs && d.OptIns == nil:
+		log.Warn("gtm: GTM_ALL_ORGS is set but no organization switches are wired; only GTM_ALLOWED_ORG_IDS has GTM", "orgs", n)
+	case allOrgs:
+		log.Info("gtm: on for the organizations in GTM_ALLOWED_ORG_IDS and every organization whose admins turn it on", "orgs", n)
 	default:
 		log.Info("gtm: on for the organizations in GTM_ALLOWED_ORG_IDS", "orgs", n)
 	}
-	return featuregate.NewStatic(cfg, membership), nil
+	static := featuregate.NewStatic(cfg, membership)
+	if !allOrgs || d.OptIns == nil {
+		return static, nil
+	}
+	return featuregate.AnyOf(static, featuregate.NewOptIn(d.OptIns, membership)), nil
 }
 
 // GtmDomain is the api-server's GTM domain, which GtmService serves.

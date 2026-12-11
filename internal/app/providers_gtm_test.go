@@ -22,6 +22,7 @@ import (
 	gtmsvc "github.com/reliant-labs/reliant/internal/gtm"
 	"github.com/reliant-labs/reliant/internal/integrations/httpaction"
 	"github.com/reliant-labs/reliant/internal/integrations/writeledger"
+	"github.com/reliant-labs/reliant/internal/orgfeatures"
 	"github.com/reliant-labs/reliant/internal/orgs"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/store/storetest"
@@ -75,6 +76,45 @@ func TestNewFeatureGate(t *testing.T) {
 			assert.False(t, ok, "a non-member is never allowed")
 		})
 	}
+}
+
+// With GTM_ALL_ORGS, an org whose admins turned GTM on has it, read from
+// org_feature_opt_ins with no restart; without it the switch counts for
+// nothing, and the allowlist keeps working either way.
+func TestNewFeatureGateAllOrgs(t *testing.T) {
+	env := storetest.New(t)
+	ctx := context.Background()
+	s := store.NewStore(env.ORM)
+	switches, err := orgfeatures.New(orgfeatures.Deps{Rows: s.OrgFeatureOptIns(), Writes: s.OrgFeatureOptInsExt()})
+	require.NoError(t, err)
+	resolver := orgs.New(gtmMembers{})
+
+	allOrgs, err := NewFeatureGate(FeatureGateDeps{Gtm: &configv1.GtmConfig{AllOrgs: true}, OptIns: switches, Membership: resolver})
+	require.NoError(t, err)
+	listedOnly, err := NewFeatureGate(FeatureGateDeps{Gtm: gtmConfig(gtmTestOrg), OptIns: switches, Membership: resolver})
+	require.NoError(t, err)
+	off, err := NewFeatureGate(FeatureGateDeps{Gtm: &configv1.GtmConfig{}, OptIns: switches, Membership: resolver})
+	require.NoError(t, err)
+
+	allowed := func(g featuregate.Gate, user string) bool {
+		t.Helper()
+		ok, err := g.Allowed(ctx, featuregate.GTM, user, gtmTestOrg)
+		require.NoError(t, err)
+		return ok
+	}
+	assert.False(t, allowed(allOrgs, gtmTestUser), "not turned on yet")
+	assert.True(t, allowed(listedOnly, gtmTestUser), "the allowlist needs no switch")
+
+	_, err = switches.Set(ctx, orgfeatures.SetInput{OrgID: gtmTestOrg, Feature: featuregate.GTM, Enabled: true, UserID: gtmTestUser})
+	require.NoError(t, err)
+	assert.True(t, allowed(allOrgs, gtmTestUser), "on at once, no restart")
+	assert.False(t, allowed(allOrgs, gtmOtherUser), "a non-member is never allowed")
+	assert.False(t, allowed(off, gtmTestUser), "without GTM_ALL_ORGS the switch counts for nothing")
+
+	_, err = switches.Set(ctx, orgfeatures.SetInput{OrgID: gtmTestOrg, Feature: featuregate.GTM, Enabled: false, UserID: gtmTestUser})
+	require.NoError(t, err)
+	assert.False(t, allowed(allOrgs, gtmTestUser), "off again")
+	assert.True(t, allowed(listedOnly, gtmTestUser), "a listed org keeps GTM whatever its switch says")
 }
 
 // Each root's domain is gated by the gate it was built with.

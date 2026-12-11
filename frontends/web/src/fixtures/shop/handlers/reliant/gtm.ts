@@ -250,6 +250,8 @@ export const GTM_ANSWERS = [
   "reliant.v1.GtmService/ListCrmConnectors",
   "reliant.v1.GtmService/UpsertCrmConnector",
   "reliant.v1.GtmService/UpdateGtmSettings",
+  // The org switch (GtmService.SetGtmOrgEnabled): refused, the preview offers no switch.
+  "reliant.v1.GtmService/SetGtmOrgEnabled",
 ] as const;
 
 /** The services GTM_ANSWERS names, for the app pack's check of its answers (../../app.ts). */
@@ -966,6 +968,16 @@ export function gtmHandlers({ firstRun = false }: { firstRun?: boolean } = {}) {
 
   return serve(GtmService, {
     getGtmAccess: gtmAccess(false),
+    // The org switch: like the default deployment, the preview does not offer it
+    // (self_serve false), so Settings › Features is not listed.
+    getGtmOrgEnablement: (req) => {
+      org(req.orgId);
+      return { enablement: { orgId: req.orgId, selfServe: false, enabled: false, onByDeployment: false, updatedBy: "" } };
+    },
+    setGtmOrgEnabled: (req) => {
+      org(req.orgId);
+      throw precondition("this deployment does not let an organization turn GTM on itself");
+    },
 
     // ── Approvals ────────────────────────────────────────────────────────────
     getApprovalSettings: (req) => {
