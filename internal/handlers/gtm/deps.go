@@ -75,6 +75,7 @@ type ServiceService interface {
 	UpdatePositioning(ctx context.Context, actor gtm.Actor, in gtm.UpdatePositioningInput) (gtm.Positioning, error)
 	UpdateStrategy(ctx context.Context, actor gtm.Actor, in gtm.UpdateStrategyInput) (gtm.Strategy, error)
 	UpsertClaim(ctx context.Context, actor gtm.Actor, in gtm.UpsertClaimInput) (gtm.UpsertClaimResult, error)
+	RenderDeck(ctx context.Context, actor gtm.Actor, in gtm.RenderDeckInput) (gtm.RenderedDeck, error)
 	UpsertWorkflowTemplate(ctx context.Context, actor gtm.Actor, in gtm.UpsertWorkflowTemplateInput) (gtm.UpsertWorkflowTemplateResult, error)
 	UseLibraryStrategy(ctx context.Context, actor gtm.Actor, in gtm.UseLibraryStrategyInput) (gtm.UseLibraryStrategyResult, error)
 	ListCampaignTemplates(ctx context.Context, actor gtm.Actor) (gtm.ListCampaignTemplatesResult, error)

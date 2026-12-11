@@ -233,6 +233,10 @@ func everyRPC() map[string]rpcCall {
 			_, err := s.ListCampaignWorkflows(ctx, connect.NewRequest(&pb.ListCampaignWorkflowsRequest{OrgId: org, CampaignId: id}))
 			return err
 		},
+		"RenderDeck": func(ctx context.Context, s *gtm.Service, org, _ string) error {
+			_, err := s.RenderDeck(ctx, connect.NewRequest(&pb.RenderDeckRequest{OrgId: org, Title: "Seed", BodyMd: "# One\n\n---\n\n## Two"}))
+			return err
+		},
 		"LinkCampaignWorkflow": func(ctx context.Context, s *gtm.Service, org, id string) error {
 			_, err := s.LinkCampaignWorkflow(ctx, connect.NewRequest(&pb.LinkCampaignWorkflowRequest{
 				OrgId: org, CampaignId: id, WorkflowId: id, Purpose: pb.GtmWorkflowPurpose_GTM_WORKFLOW_PURPOSE_DRAFTER,
@@ -799,6 +803,23 @@ func TestGtmViewerMatrix(t *testing.T) {
 		assert.Equal(t, "alice", verified.Msg.GetClaim().GetVerifiedBy())
 		_, err = svc.ResolveItemSend(alice, connect.NewRequest(&pb.ResolveItemSendRequest{OrgId: orgA, Id: itemID, ApprovalHash: "h"}))
 		assert.Equal(t, connect.CodeFailedPrecondition, svcerr.Code(err), "a person gets past the person check; the item is not held")
+	})
+
+	t.Run("a DECK item is stored (the widened format CHECKs) and renders for a token", func(t *testing.T) {
+		token := tokenCtx("alice", orgA)
+		body := "# Seed\n\nNote: open with it\n\n---\n\n## Traction\n\nSource: analytics"
+		item, err := svc.CreateItem(token, connect.NewRequest(&pb.CreateItemRequest{OrgId: orgA, Format: pb.GtmItemFormat_GTM_ITEM_FORMAT_DECK, Title: "Seed deck", BodyMd: body}))
+		require.NoError(t, err)
+		assert.Equal(t, pb.GtmItemFormat_GTM_ITEM_FORMAT_DECK, item.Msg.GetItem().GetFormat())
+		got, err := svc.GetItem(alice, connect.NewRequest(&pb.GetItemRequest{OrgId: orgA, Id: item.Msg.GetItem().GetId()}))
+		require.NoError(t, err)
+		assert.Equal(t, pb.GtmItemFormat_GTM_ITEM_FORMAT_DECK, got.Msg.GetItem().GetFormat())
+		page, err := svc.RenderDeck(token, connect.NewRequest(&pb.RenderDeckRequest{OrgId: orgA, Title: "Seed deck", BodyMd: body, OmitNotes: true}))
+		require.NoError(t, err)
+		assert.EqualValues(t, 2, page.Msg.GetSlideCount())
+		assert.NotContains(t, page.Msg.GetHtml(), "open with it")
+		_, err = svc.RenderDeck(alice, connect.NewRequest(&pb.RenderDeckRequest{OrgId: orgA, BodyMd: "\n---\n"}))
+		assert.Equal(t, connect.CodeInvalidArgument, svcerr.Code(err))
 	})
 
 	t.Run("the strategy library, positioning and a strategy from it, mapped both ways", func(t *testing.T) {

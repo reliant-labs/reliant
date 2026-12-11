@@ -20,6 +20,9 @@ const (
 	FormatMediaPitch   ItemFormat = "GTM_ITEM_FORMAT_MEDIA_PITCH"
 	FormatAd           ItemFormat = "GTM_ITEM_FORMAT_AD"
 	FormatOther        ItemFormat = "GTM_ITEM_FORMAT_OTHER"
+	// FormatDeck is a slide deck in markdown, one slide per section
+	// (internal/gtm/deck): RenderDeck shows it as a presentation.
+	FormatDeck ItemFormat = "GTM_ITEM_FORMAT_DECK"
 )
 
 // EmailType reports whether f is sent through the email send path: never
