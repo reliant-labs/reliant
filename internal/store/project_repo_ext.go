@@ -407,7 +407,8 @@ func projectFromCore(p *core.Project) *Project {
 		LastActive:       p.LastActive,
 		// Never nil: bun writes a nil slice as NULL, and the column is NOT
 		// NULL (an insert stores the project with no tags).
-		Tags: append([]string{}, p.Tags...),
+		Tags:       append([]string{}, p.Tags...),
+		NoCheckout: p.NoCheckout,
 	}
 }
 
@@ -434,5 +435,6 @@ func projectToCore(row *Project) *core.Project {
 		DeletedBy:        row.DeletedBy,
 		PurgeStartedAt:   row.PurgeStartedAt,
 		Tags:             append([]string(nil), row.Tags...),
+		NoCheckout:       row.NoCheckout,
 	}
 }

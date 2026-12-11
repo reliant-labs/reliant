@@ -47027,6 +47027,10 @@
               "name": "tags",
               "kind": "string",
               "repeated": true
+            },
+            {
+              "name": "no_checkout",
+              "kind": "bool"
             }
           ],
           "reliant.v1.ProjectGroup": [
@@ -48609,6 +48613,11 @@
               "Name": "org_id",
               "ProtoType": "string",
               "IsOptional": true
+            },
+            {
+              "Name": "no_checkout",
+              "ProtoType": "bool",
+              "IsOptional": false
             }
           ],
           "CreateProjectResponse": [
@@ -49688,6 +49697,10 @@
               "name": "org_id",
               "kind": "string",
               "optional": true
+            },
+            {
+              "name": "no_checkout",
+              "kind": "bool"
             }
           ],
           "reliant.v1.CreateProjectResponse": [
@@ -50631,6 +50644,10 @@
               "name": "tags",
               "kind": "string",
               "repeated": true
+            },
+            {
+              "name": "no_checkout",
+              "kind": "bool"
             }
           ],
           "reliant.v1.ProjectApp": [
@@ -60895,6 +60912,10 @@
               "name": "tags",
               "kind": "string",
               "repeated": true
+            },
+            {
+              "name": "no_checkout",
+              "kind": "bool"
             }
           ],
           "reliant.v1.ProviderPolicy": [
