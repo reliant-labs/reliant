@@ -139,11 +139,6 @@ type ToolsOptions struct {
 	// manage_change. Optional: nil means they report they are unavailable
 	// here (self-hosted, or the daemon runtime).
 	ChangeController ChangeController
-	// SecretLister lists the hosted secrets the run's owner may use, by
-	// name, for list_secrets. Optional: nil means the deployment has no
-	// control plane (self-hosted, or the daemon runtime), and the tool is
-	// not offered (HasControlPlane).
-	SecretLister SecretLister
 	// GTM is the GTM domain (gtm.Service) behind the GTM tools, which act
 	// on it as an agent for the calling chat's user and org. Optional: nil
 	// means they report GTM is unavailable here. The tools are feature-gated
@@ -707,21 +702,6 @@ func (f *ToolsFactory) ChangeResults() Tool {
 
 func (f *ToolsFactory) ManageChange() Tool {
 	return NewManageChangeTool(f.store(), f.opts.ChangeController)
-}
-
-func (f *ToolsFactory) ListSecrets() Tool {
-	var projects secretProjects
-	if f.opts.Placement != nil {
-		projects = f.opts.Placement
-	}
-	return NewListSecretsTool(f.store(), projects, f.opts.SecretLister)
-}
-
-// HasControlPlane reports whether this factory reaches a control plane: a
-// worker of a hosted deployment. Without one, the tools that exist only to
-// reach it (NeedsControlPlane) are not offered (CapabilityInputs.NoControlPlane).
-func (f *ToolsFactory) HasControlPlane() bool {
-	return f != nil && f.opts != nil && f.opts.SecretLister != nil
 }
 
 func (f *ToolsFactory) ProposeConnection() Tool {
