@@ -109,6 +109,60 @@ func TestProspectFinderEnrichmentCap(t *testing.T) {
 	assert.Empty(t, evalOut(t, nodes["budget"], "to_enrich", ctx), "no Apollo: nothing is enriched")
 }
 
+func TestProspectFinderRowsNullableEnrichment(t *testing.T) {
+	_, nodes := seedNodes(t, "prospect-finder")
+	for _, person := range []map[string]any{
+		{"email": nil, "name": nil, "title": nil, "linkedin_url": nil, "email_status": nil},
+		{},
+	} {
+		shortlist := []any{map[string]any{"key": "a1", "apollo_person_id": "a1", "name": "Ann", "title": "Lead", "linkedin_url": "https://linkedin.com/in/ann", "company_name": "Acme", "why": "Fits."}}
+		ctx := prospectCtx("apollo", 25, 1, shortlist)
+		ctx.Nodes["select"] = map[string]any{"mode": "apollo", "shortlist": shortlist}
+		ctx.Nodes["enrich"] = map[string]any{"_results": map[string]any{
+			"a1": map[string]any{"person": person, "error": ""},
+		}}
+		rows := evalOut(t, nodes["rows"], "rows", ctx).([]any)
+		require.Len(t, rows, 1)
+		assert.Equal(t, map[string]any{
+			"name": "Ann", "title": "Lead", "email": "", "linkedin_url": "https://linkedin.com/in/ann",
+			"segment": "ml-leads", "research_md": "Why they fit: Fits.",
+		}, rows[0].(map[string]any)["contact"])
+		assert.EqualValues(t, 1, evalOut(t, nodes["rows"], "enriched", ctx))
+		assert.Empty(t, evalOut(t, nodes["rows"], "enrich_errors", ctx))
+	}
+}
+
+func TestProspectFinderRowsFailedEnrichment(t *testing.T) {
+	_, nodes := seedNodes(t, "prospect-finder")
+	for _, tc := range []struct {
+		name   string
+		result map[string]any
+		error  string
+	}{
+		{"action error", map[string]any{"person": nil, "error": "Temporary failure"}, "a1: Temporary failure"},
+		{"no match", map[string]any{"person": nil, "error": ""}, "a1: No matching person returned by Apollo"},
+		{"person with error", map[string]any{"person": map[string]any{"email": "ann@acme.example"}, "error": "Temporary failure"}, "a1: Temporary failure"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			shortlist := []any{
+				map[string]any{"key": "a1", "apollo_person_id": "a1", "company_name": "Acme", "why": "Fits."},
+				map[string]any{"key": "a2", "apollo_person_id": "a2", "company_name": "Beta", "why": "Also fits."},
+			}
+			ctx := prospectCtx("apollo", 25, 2, shortlist)
+			ctx.Nodes["select"] = map[string]any{"mode": "apollo", "shortlist": shortlist}
+			ctx.Nodes["enrich"] = map[string]any{"_results": map[string]any{
+				"a1": tc.result,
+				"a2": map[string]any{"person": map[string]any{"name": "Bo"}, "error": ""},
+			}}
+			rows := evalOut(t, nodes["rows"], "rows", ctx).([]any)
+			require.Len(t, rows, 1, "failed candidates remain unrecorded for a later run")
+			assert.Equal(t, "a2", rows[0].(map[string]any)["source"].(map[string]any)["ref"])
+			assert.EqualValues(t, 1, evalOut(t, nodes["rows"], "enriched", ctx))
+			assert.Equal(t, []any{tc.error}, evalOut(t, nodes["rows"], "enrich_errors", ctx))
+		})
+	}
+}
+
 // The rows saved: an enriched person's details from Apollo, the rest from the
 // shortlist; with Apollo only the people enriched are recorded (unless
 // max_enrichments is 0); on the web, every shortlisted person, source kind web.

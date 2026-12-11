@@ -78,6 +78,7 @@ func campaignFromRow(r *store.GtmCampaign) Campaign {
 		DirectionUpdatedBy:     r.DirectionUpdatedBy,
 		DirectionUpdatedByKind: ActorKindName(r.DirectionUpdatedByKind),
 		DirectionUpdatedAt:     r.DirectionUpdatedAt,
+		UTMCampaign:            r.UtmCampaign,
 	}
 }
 
@@ -122,8 +123,18 @@ func itemFromRow(r *store.GtmItem) Item {
 		FollowUpAfterDays:   followUpDays(r),
 		InThread:            inThread(r),
 		PublishPRURL:        deref(r.PublishPrURL),
+		UTMTagging:          utmTaggingOf(r),
 		EventID:             deref(r.EventID),
 	}
+}
+
+// utmTaggingOf reads an item's utm_tagging; a row the previous release
+// wrote holds the column default, AUTO.
+func utmTaggingOf(r *store.GtmItem) UTMTagging {
+	if r.UtmTagging == "" {
+		return UTMTaggingAuto
+	}
+	return UTMTagging(r.UtmTagging)
 }
 
 func itemsFromRows(rows []*store.GtmItem) []Item {
@@ -296,6 +307,9 @@ func channelFromRow(r *store.GtmChannel) Channel {
 		Status:               ChannelStatus(r.Status),
 		FromAddress:          deref(r.FromAddress),
 		ComposeNetwork:       ComposeNetworkOf(r.Key),
+		UTMSource:            r.UtmSource,
+		UTMMedium:            r.UtmMedium,
+		LinkTagging:          linkTaggingOf(r),
 		Source:               ChannelSource(r.Source),
 		CreatedBy:            r.CreatedBy,
 		Revision:             r.Revision,
