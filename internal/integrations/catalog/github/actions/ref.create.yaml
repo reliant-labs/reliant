@@ -1,0 +1,66 @@
+# yaml-language-server: $schema=../../../manifest/schema/action.schema.json
+#
+# Creating a branch with no checkout: the first of the three steps a run with
+# no machine opens a pull request with (ref.create, content.put, pr.create).
+# Needs Contents (write). Workflow-only, like release.create: no `tool:`
+# block, so no agent can call it as a tool. Exposing it later is additive;
+# withdrawing an exposed tool would not be.
+#
+# Only branches: the ref GitHub creates is always refs/heads/<branch>, so a
+# step can never create or move a tag through it.
+id: ref.create
+display_name: Create branch
+summary: Create a branch at a commit, through GitHub, with no checkout.
+description: >-
+  Create the branch named branch, pointing at the commit sha (usually the
+  head of the base branch, from branch.get). GitHub answers 422 "Reference
+  already exists" when the branch is already there: a publishing step that
+  names its branch after what it publishes reads that as already done, never
+  as a reason to pick another name. Returns the branch, its full ref, the commit
+  it points at, its node id and its URL.
+keywords: [branch, create, ref, git, new branch, publish]
+placement: server
+mutates: true
+params:
+  type: object
+  additionalProperties: false
+  required: [owner, repo, branch, sha]
+  properties:
+    owner: { $ref: ../schemas/owner.yaml }
+    repo: { $ref: ../schemas/repo.yaml }
+    branch:
+      type: string
+      # A git branch name a ref can hold: no leading or trailing slash, no
+      # empty, "." or ".." segment, nothing git refuses (space, ~ ^ : ? * [ \).
+      pattern: "^[A-Za-z0-9_-][A-Za-z0-9._-]*(/[A-Za-z0-9_-][A-Za-z0-9._-]*)*$"
+      maxLength: 255
+      title: Branch
+      description: The new branch's name, without refs/heads/.
+      examples: ["blog/launch-week"]
+    sha:
+      type: string
+      pattern: "^[0-9a-f]{40}([0-9a-f]{24})?$"
+      title: Commit
+      description: The full sha of the commit the branch starts at, usually the base branch's head (branch.get's sha).
+      examples: ["6dcb09b5b57875f334f61aebed695e2e4193db5e"]
+    connection: { $ref: ../schemas/connection.yaml }
+request:
+  method: POST
+  path: /repos/{{ params.owner }}/{{ params.repo }}/git/refs
+  body_expr: '{"ref": "refs/heads/" + params.branch, "sha": params.sha}'
+  errors: { $ref: ../schemas/github_errors.yaml }
+output:
+  select: >-
+    {"branch": params.branch,
+     "ref": response.?ref.orValue("refs/heads/" + params.branch),
+     "sha": response.?object.?sha.orValue(params.sha),
+     "node_id": response.?node_id.orValue(null),
+     "html_url": "https://github.com/" + params.owner + "/" + params.repo + "/tree/" + params.branch}
+  schema:
+    type: object
+    properties:
+      branch: { type: string }
+      ref: { type: string, description: "The full ref, refs/heads/<branch>." }
+      sha: { type: string, description: The commit the branch points at. }
+      node_id: { type: [string, "null"] }
+      html_url: { type: string, description: The branch on GitHub. }

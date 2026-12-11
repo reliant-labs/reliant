@@ -29,7 +29,12 @@ func TestWritesReturnIDNodeIDAndURL(t *testing.T) {
 			continue
 		}
 		props, _ := a.GetOutput().GetSchema().AsMap()["properties"].(map[string]any)
-		for _, k := range []string{"id", "node_id", "html_url"} {
+		keys := []string{"id", "node_id", "html_url"}
+		if a.GetId() == "ref.create" || a.GetId() == "content.put" {
+			// A branch and a commit have no numeric id: their sha names them.
+			keys = []string{"sha", "node_id", "html_url"}
+		}
+		for _, k := range keys {
 			assert.Contains(t, props, k, "%s output must declare %s", a.GetId(), k)
 		}
 	}

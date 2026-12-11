@@ -211,6 +211,9 @@ const (
 	// The reply watcher's step: record a new Gmail message as a reply to a
 	// sent GTM email (node-exposed; node_exposure.go).
 	ToolRecordGtmReply = "record_gtm_reply"
+	// The blog publisher's step: record the pull request it opened for an
+	// approved post (node-exposed; node_exposure.go).
+	ToolRecordGtmPublishPR = "record_gtm_publish_pr"
 )
 
 // AllToolNames returns all known tool names for validation.
@@ -230,7 +233,7 @@ var AllToolNames = []string{
 	ToolListGtmCampaignSteps, ToolUpdateGtmCampaignStep,
 	ToolSaveGtmProspect, ToolListGtmProspects, ToolSetGtmProspectStatus,
 	ToolGetGtmDraftingBrief, ToolGetGtmCampaignBrief, ToolListGtmAngles, ToolSaveGtmAngle,
-	ToolGetGtmThread, ToolRecordGtmReply,
+	ToolGetGtmThread, ToolRecordGtmReply, ToolRecordGtmPublishPR,
 	ToolListGtmCrmOutbox, ToolAckGtmCrmSync, ToolPlanGtmCrmSetup, ToolResolveGtmCrmStage,
 	ToolProveTest,
 	ToolFetch, ToolWebSearch,
@@ -327,8 +330,8 @@ var AllToolTags = []string{
 // cannot be imported here. TestNodeExposedToolNamesMatchTable in the tools
 // package holds the two equal; if it fails, node_exposure.go is authoritative.
 var NodeExposedToolNames = []string{
-	ToolAckGtmCrmSync, ToolGenerateImage, ToolGetRun, ToolListGtmCrmOutbox, ToolPlanGtmCrmSetup, ToolRecordGtmReply,
-	ToolReportBug, ToolResolveGtmCrmStage, ToolSendToRun,
+	ToolAckGtmCrmSync, ToolGenerateImage, ToolGetRun, ToolListGtmCrmOutbox, ToolPlanGtmCrmSetup, ToolRecordGtmPublishPR,
+	ToolRecordGtmReply, ToolReportBug, ToolResolveGtmCrmStage, ToolSendToRun,
 }
 
 // IsNodeExposedToolName reports whether an invoke_tool node may name tool.

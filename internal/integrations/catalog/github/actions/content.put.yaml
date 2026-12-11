@@ -1,0 +1,136 @@
+# yaml-language-server: $schema=../../../manifest/schema/action.schema.json
+#
+# Writing one file as one commit, with no checkout: the second of the three
+# steps a run with no machine opens a pull request with (ref.create,
+# content.put, pr.create). Needs Contents (write). Workflow-only, like
+# release.create: no `tool:` block, so no agent can call it as a tool.
+#
+# `path` is interpolated into the URL path as ONE percent-escaped segment
+# (GitHub decodes the %2F), so its pattern refuses empty, "." and ".."
+# segments, as repo.get_content's does. The text is sent base64-encoded, as
+# the contents API requires.
+id: content.put
+display_name: Write repository file
+summary: Create or replace one text file on a branch, as one commit, with no checkout.
+description: >-
+  Write content (UTF-8 text) to path as one commit with message. branch is
+  where the commit goes; omit it only to commit to the default branch
+  directly. To replace a file that exists, sha must be the blob sha it has
+  now (repo.get_content's sha): GitHub answers 422 when it is missing for an
+  existing file, and 409 when it no longer matches. Returns the file's path,
+  its new blob sha and URL, the commit's sha and URL, and created (false
+  when an existing file was replaced).
+keywords: [file, write, commit, create, update, put, contents, publish, post]
+placement: server
+mutates: true
+params:
+  type: object
+  additionalProperties: false
+  required: [owner, repo, path, content, message]
+  properties:
+    owner: { $ref: ../schemas/owner.yaml }
+    repo: { $ref: ../schemas/repo.yaml }
+    path:
+      type: string
+      pattern: "^[^/]*[^/.][^/]*(/[^/]*[^/.][^/]*)*$"
+      maxLength: 4096
+      title: Path
+      description: The file, from the repository root, with no leading slash.
+      examples: ["content/blog/launch-week.md"]
+    content:
+      type: string
+      maxLength: 1000000
+      title: Content
+      description: The file's whole text, UTF-8.
+      examples: ["---\ntitle: Launch week\n---\n\nToday we…\n"]
+    message:
+      type: string
+      minLength: 1
+      maxLength: 4096
+      title: Commit message
+      description: The commit's message.
+      examples: ["Add the launch week post"]
+    branch:
+      type: string
+      pattern: "^[A-Za-z0-9_-][A-Za-z0-9._-]*(/[A-Za-z0-9_-][A-Za-z0-9._-]*)*$"
+      maxLength: 255
+      title: Branch
+      description: The branch the commit goes on, without refs/heads/. Omit for the default branch.
+      examples: ["blog/launch-week"]
+    sha:
+      type: string
+      pattern: "^[0-9a-f]{40}([0-9a-f]{24})?$"
+      title: Current blob sha
+      description: The blob sha of the file being replaced. Omit when creating a new file.
+      examples: ["95b966ae1c166bd92f8ae7d1c313e738c731dfc3"]
+    connection: { $ref: ../schemas/connection.yaml }
+request:
+  method: PUT
+  path: /repos/{{ params.owner }}/{{ params.repo }}/contents/{{ params.path }}
+  body_expr: >-
+    {"message": params.message,
+     "content": base64.encode(bytes(params.content)),
+     ?"branch": params.?branch,
+     ?"sha": params.?sha}
+  errors:
+    - status: 401
+      retryable: false
+      message: "GitHub rejected the credential ({{ response.?message.orValue('bad credentials') }}): reconnect GitHub in Settings."
+    - status: 403
+      when: >-
+        headers[?'x-ratelimit-remaining'].orValue('') == '0' ||
+        headers[?'retry-after'].hasValue() ||
+        (type(response) == map && type(response.?message.orValue(null)) == string &&
+         response.message.matches('(?i)rate limit'))
+      retryable: true
+      message: { $ref: ../schemas/github_rate_limited.yaml }
+    - status: 429
+      retryable: true
+      message: { $ref: ../schemas/github_rate_limited.yaml }
+    - status: 403
+      retryable: false
+      message: >-
+        GitHub refused the request: {{ response.?message.orValue('forbidden') }}.
+        The connection lacks permission for this action (the GitHub App's
+        permissions, its installation, or your role on the repository).
+    - status: 404
+      retryable: false
+      message: >-
+        GitHub returned not found: the repository or branch does not exist, or
+        this connection cannot see it (is the Reliant GitHub App installed on
+        the repository?).
+    # The file changed since its sha was read, or the branch moved: read it
+    # again; retrying the same request cannot succeed.
+    - status: 409
+      retryable: false
+      message: >-
+        GitHub refused the write as a conflict: {{ response.?message.orValue('the file or branch changed') }}.
+        Read the file again for its current sha.
+    - status: 422
+      retryable: false
+      message: >-
+        GitHub validation failed: {{ response.?message.orValue('Validation Failed') }}.
+        Errors: {{ type(response) == map && type(response.?errors.orValue(null)) == list ?
+          response.errors.map(e, type(e) == string ? e :
+            (type(e.?field.orValue(null)) == string ? e.field + ': ' : '') +
+            (type(e.?message.orValue(null)) == string ? e.message :
+             type(e.?code.orValue(null)) == string ? e.code : 'invalid')) : [] }}
+output:
+  select: >-
+    {"path": response.?content.?path.orValue(params.path),
+     "sha": response.?content.?sha.orValue(null),
+     "html_url": response.?content.?html_url.orValue(null),
+     "commit_sha": response.?commit.?sha.orValue(null),
+     "commit_url": response.?commit.?html_url.orValue(null),
+     "node_id": response.?commit.?node_id.orValue(null),
+     "created": status == 201}
+  schema:
+    type: object
+    properties:
+      path: { type: string }
+      sha: { type: [string, "null"], description: The file's new blob sha. }
+      html_url: { type: [string, "null"] }
+      commit_sha: { type: [string, "null"] }
+      commit_url: { type: [string, "null"] }
+      node_id: { type: [string, "null"], description: The commit's node id. }
+      created: { type: boolean, description: "False when an existing file was replaced." }

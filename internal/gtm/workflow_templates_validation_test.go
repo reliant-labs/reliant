@@ -999,3 +999,82 @@ func toStrings(v any) []string {
 	}
 	return out
 }
+
+// Blog publisher v2: no machine. The agent only reads, and only the site's
+// repository; the workflow's own steps make the branch (named after the
+// item), the file (only directly under posts_dir) and the pull request, and
+// record it on the item. No step merges.
+func TestBlogPublisherTemplate(t *testing.T) {
+	seed, nodes := seedNodes(t, "blog-publisher")
+	assert.Equal(t, int32(2), seed.Version, "a SEED row of v1 is refreshed")
+	assert.False(t, seed.NeedsMachine)
+	assert.False(t, seed.NeedsMCP)
+	assert.Equal(t, []string{"get_gtm_campaign_brief", "list_gtm_calendar", "github__repo_get_tree", "github__repo_get_content"}, agentTools(t, nodes["write"]))
+	for _, tool := range []string{"github__repo_get_tree", "github__repo_get_content"} {
+		assert.Equal(t, map[string]any{"owner": "{{ nodes.check.owner }}", "repo": "{{ nodes.check.repo }}"}, boundParams(nodes["write"], tool), tool)
+	}
+	assert.NotContains(t, seed.Definition, "tag:coding", "no machine tools")
+	assert.NotContains(t, seed.Definition, "pr.merge")
+
+	inline := nodes["publish"]["inline"].(map[string]any)
+	var uses []string
+	for _, n := range inline["nodes"].([]any) {
+		if u, ok := n.(map[string]any)["uses"].(string); ok {
+			uses = append(uses, u)
+		}
+	}
+	assert.Equal(t, []string{"github/ref.create@1", "github/content.put@1", "github/pr.create@1"}, uses)
+
+	// The setup check: a repository as owner/name and a safe posts_dir.
+	check := nodes["check"]["outputs"].(map[string]any)
+	for _, tc := range []struct {
+		repository, postsDir, owner, repo, dir string
+	}{
+		{"acme/site", "content/blog/", "acme", "site", "content/blog"},
+		{"acme/site", "/posts", "acme", "site", "posts"},
+		{"acme", "posts", "", "", "posts"},
+		{"acme/site/x", "posts", "", "", "posts"},
+		{"acme/site", "../etc", "acme", "site", ""},
+		{"acme/site", "a//b", "acme", "site", ""},
+		{"acme/site", "", "acme", "site", ""},
+	} {
+		ctx := &wfcel.NodeResolutionContext{Inputs: map[string]any{"repository": tc.repository, "posts_dir": tc.postsDir}}
+		for key, want := range map[string]string{"owner": tc.owner, "repo": tc.repo, "dir": tc.dir} {
+			got, err := wfcel.EvaluateTemplate(check[key].(string), ctx)
+			require.NoError(t, err)
+			assert.Equal(t, want, got, "%s for %q %q", key, tc.repository, tc.postsDir)
+		}
+	}
+
+	// What the loop publishes: only new files directly under posts_dir, at
+	// most max_posts, each on a branch named after its item.
+	post := func(id, path string) map[string]any {
+		return map[string]any{"item_id": id, "revision": 3, "path": path, "content": "x", "title": "T", "summary": "S"}
+	}
+	ctx := &wfcel.NodeResolutionContext{
+		Inputs: map[string]any{"max_posts": 2, "base_branch": "main"},
+		Nodes: map[string]any{
+			"check": map[string]any{"owner": "acme", "repo": "site", "dir": "content/blog"},
+			"base":  map[string]any{"data": map[string]any{"sha": "6dcb09b5b57875f334f61aebed695e2e4193db5e"}},
+			"write": map[string]any{"response": map[string]any{"posts": []any{
+				post("01ABC", "content/blog/one.md"),
+				post("02DEF", "content/blog/nested/two.md"),
+				post("03GHI", "content/blog/../../.github/workflows/x.yml"),
+				post("04JKL", "README.md"),
+				post("05MNO", "content/blog/three.md"),
+				post("06PQR", "content/blog/four.md"),
+			}}},
+		},
+	}
+	items, err := wfcel.EvaluateTemplate(nodes["publish"]["items"].(string), ctx)
+	require.NoError(t, err)
+	var got []string
+	for _, it := range items.([]any) {
+		m := it.(map[string]any)
+		assert.Equal(t, "acme", m["owner"])
+		assert.Equal(t, "main", m["base"])
+		assert.Equal(t, "6dcb09b5b57875f334f61aebed695e2e4193db5e", m["sha"])
+		got = append(got, m["branch"].(string)+" "+m["post"].(map[string]any)["path"].(string))
+	}
+	assert.Equal(t, []string{"gtm/blog-01abc content/blog/one.md", "gtm/blog-05mno content/blog/three.md"}, got)
+}

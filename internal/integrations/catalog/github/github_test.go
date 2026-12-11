@@ -1114,6 +1114,9 @@ var minimal = map[string]map[string]any{
 	"commit.statuses": {"owner": "acme", "repo": "app", "ref": "main"},
 	"release.create":  {"owner": "acme", "repo": "app", "tag_name": "v1.5.0"},
 	"release.update":  {"owner": "acme", "repo": "app", "release_id": 1, "draft": false},
+
+	"ref.create":  {"owner": "acme", "repo": "app", "branch": "blog/post", "sha": "6dcb09b5b57875f334f61aebed695e2e4193db5e"},
+	"content.put": {"owner": "acme", "repo": "app", "path": "blog/post.md", "content": "# Post\n", "message": "Add post"},
 }
 
 // Every action in the manifest is covered by these tests: adding one without
