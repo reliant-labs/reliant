@@ -256,9 +256,11 @@ Nothing in this change writes to Cloudflare or GCP. These steps do, in order.
 
    Without the token in hand, the `Downloads CDN config` workflow
    (`.github/workflows/downloads-cdn.yml`) runs the same three steps with the
-   repo's `CLOUDFLARE_API_TOKEN` secret: `gh workflow run downloads-cdn.yml`
-   plans, and `-f apply=true` applies and re-plans. It also plans daily and
-   fails on drift, so a dashboard edit that undoes this config turns it red.
+   repo's `CLOUDFLARE_API_TOKEN` secret, from main only
+   (`scripts/downloads-cdn-ci.sh`): `gh workflow run downloads-cdn.yml` plans,
+   and `-f apply=true` applies and re-plans. It also plans daily with
+   `--strict` and fails on drift, so a dashboard edit that undoes this config,
+   or a rule added after these that overrides them, turns it red.
 
    Then delete the dashboard rule the plan's WARNING names, the one setting
    `edge_ttl 86400`.
