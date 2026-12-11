@@ -3,7 +3,7 @@
 // The custom-query seam for InboxNotice (inbox_notices): the notices a
 // workflow puts in a person's Inbox with the notify tool. The Inbox handler
 // lists them (ListInboxNotices); the notify tool writes them
-// (InsertInboxNotice) under a per-run cap (CountRunInboxNotices). Every read
+// (InsertInboxNotice) under an atomic per-run cap. Every read
 // takes the recipient and fails closed on an empty one.
 package store
 
@@ -41,6 +41,38 @@ func InsertInboxNotice(ctx context.Context, db orm.Context, n *core.InboxNotice)
 	if n == nil || n.UserID == "" {
 		return "", false, errEmptyNoticeRecipient
 	}
+	err = db.RunTx(ctx, orm.ReadCommitted, func(ctx context.Context) error {
+		// Serialize all writers for this run across server processes. Read
+		// committed gives each query a fresh snapshot after acquiring the lock.
+		if _, err := db.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`, "inbox-notices:"+n.RunID); err != nil {
+			return fmt.Errorf("failed to lock the run's inbox notices: %w", err)
+		}
+		if n.DedupeKey != "" {
+			err := db.Bun().NewRaw(`SELECT id FROM inbox_notices WHERE user_id = ?0 AND dedupe_key = ?1`, n.UserID, n.DedupeKey).Scan(ctx, &id)
+			if err == nil {
+				return nil
+			}
+			if !errors.Is(err, sql.ErrNoRows) {
+				return fmt.Errorf("failed to read the existing inbox notice: %w", err)
+			}
+		}
+		sent, err := CountRunInboxNotices(ctx, db, n.RunID)
+		if err != nil {
+			return err
+		}
+		if sent >= core.InboxNoticesPerRun {
+			return fmt.Errorf("this run already sent %d notices, the most one run may send", core.InboxNoticesPerRun)
+		}
+		id, created, err = insertInboxNotice(ctx, db, n)
+		return err
+	})
+	if err != nil {
+		return "", false, err
+	}
+	return id, created, nil
+}
+
+func insertInboxNotice(ctx context.Context, db orm.Context, n *core.InboxNotice) (string, bool, error) {
 	row := &InboxNotice{
 		ID: n.ID, UserID: n.UserID, SenderUserID: n.SenderUserID, OrgID: n.OrgID,
 		ChatID: n.ChatID, RunID: n.RunID, ProjectID: n.ProjectID, WorkflowName: n.WorkflowName,
@@ -79,8 +111,8 @@ type inboxNoticeRow struct {
 
 // ListInboxNotices is userID's notices that have not expired at now, newest
 // first, at most limit, with the name of their project and the title of their
-// chat while those exist. Dismissal is the Inbox's (inbox_dismissals), applied
-// by the caller like every other kind's.
+// chat while those exist. The recipient's dismissals are excluded before the
+// limit so dismissing newer notices reveals older ones.
 func ListInboxNotices(ctx context.Context, db orm.Context, userID string, now time.Time, limit int) ([]*core.InboxNotice, error) {
 	if userID == "" {
 		return nil, errEmptyNoticeRecipient
@@ -95,6 +127,10 @@ FROM inbox_notices n
 LEFT JOIN projects p ON p.id = n.project_id AND n.project_id <> ''
 LEFT JOIN chats c ON c.id = n.chat_id AND n.chat_id <> ''
 WHERE n.user_id = ?0 AND n.expires_at > ?1
+  AND NOT EXISTS (
+    SELECT 1 FROM inbox_dismissals d
+    WHERE d.user_id = n.user_id AND d.item_id = 'notice:' || n.id
+  )
 ORDER BY n.created_at DESC, n.id
 LIMIT ?2`, userID, now, limit).Scan(ctx, &rows)
 	if err != nil {

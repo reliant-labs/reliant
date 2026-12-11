@@ -616,7 +616,6 @@
         "RunLauncher",
         "RunLifecycle",
         "RunRetention",
-        "SecretLister",
         "StoredConfigProvider",
         "StreamingHub",
         "SyncingChecks",
@@ -76352,10 +76351,6 @@
               "name": "entitled_features",
               "kind": "string",
               "repeated": true
-            },
-            {
-              "name": "no_control_plane",
-              "kind": "bool"
             }
           ],
           "reliant.v1.ToolResultMsg": [
@@ -82367,18 +82362,6 @@
       ]
     },
     {
-      "id": "SecretLister",
-      "name": "SecretLister",
-      "kind": "provider",
-      "type": "github.com/reliant-labs/reliant/internal/llm/tools.SecretLister",
-      "source": {
-        "path": "internal/app/providers_worker.go",
-        "symbol": "NewSecretLister"
-      },
-      "methods": [],
-      "implementation_candidates": []
-    },
-    {
       "id": "Settings",
       "name": "Settings",
       "kind": "component",
@@ -88115,19 +88098,6 @@
       ],
       "providers": [
         "MachineController"
-      ],
-      "resolution": "composition_expression"
-    },
-    {
-      "consumer": "WorkerToolsFactory",
-      "field": "SecretLister",
-      "interface": "github.com/reliant-labs/reliant/internal/llm/tools.SecretLister",
-      "methods": [],
-      "candidates": [
-        "SecretLister"
-      ],
-      "providers": [
-        "SecretLister"
       ],
       "resolution": "composition_expression"
     },
