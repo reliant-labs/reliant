@@ -21,6 +21,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/controlplane"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/secretasks"
 	"github.com/reliant-labs/reliant/internal/stepsecrets"
 	"github.com/reliant-labs/reliant/internal/workflow/workflowref"
 )
@@ -54,21 +55,36 @@ type FileInput struct {
 	// Hosts are the hosts the secret may be sent to, 1 to 20.
 	Hosts  []string
 	Reason string
+	// Kind is "grant" ("" is grant), "provide" or "mint"; Scopes and
+	// TTLDays are a mint's.
+	Kind    string
+	Scopes  []string
+	TTLDays uint32
+	// OnlyIfMissing files nothing when the workflow already has what it
+	// asks for (Filed.Satisfied).
+	OnlyIfMissing bool
+	// ToolCallID is the workflow tool call whose approved save files it,
+	// recorded on the card (SecretRequestCard.tool_call_id).
+	ToolCallID string
 }
 
 // Filed is a filed request.
 type Filed struct {
 	RequestID string
+	// Satisfied is true when OnlyIfMissing found the workflow already has
+	// what it asks for: nothing was filed and RequestID is empty.
+	Satisfied bool
 	// Created is false when an identical request was already pending.
 	Created   bool
 	Status    string
 	ExpiresAt time.Time
 }
 
-// File files in at control-plane, raises its card in in.ChatID (once per
-// request) and, for a new request, asks control-plane to email the
-// organization's owners and admins. The card and the email are best effort:
-// the request stands, and the Inbox lists it, without them.
+// File files in at control-plane, raises its card (once per request: in
+// in.ChatID, or with no chat when it is empty, which only the Inbox lists)
+// and, for a new request, asks control-plane to email the organization's
+// owners and admins. The card and the email are best effort: the request
+// stands without them.
 func (s *Service) File(ctx context.Context, in FileInput) (*Filed, error) {
 	in.Environment = strings.TrimSpace(in.Environment)
 	in.Reason = strings.TrimSpace(in.Reason)
@@ -83,6 +99,15 @@ func (s *Service) File(ctx context.Context, in FileInput) (*Filed, error) {
 		return nil, svcerr.InvalidArgument(fmt.Sprintf("reason must be at most %d characters", maxReason))
 	case in.WorkflowName == "" || in.ProjectID == "":
 		return nil, svcerr.InvalidArgument("a secret request names the workflow that will use it, in a project")
+	case in.Kind != "" && in.Kind != secretasks.KindGrant && in.Kind != secretasks.KindProvide && in.Kind != secretasks.KindMint:
+		return nil, svcerr.InvalidArgument(`kind must be "grant", "provide" or "mint"`)
+	case in.Kind == secretasks.KindMint && len(in.Scopes) == 0:
+		return nil, svcerr.InvalidArgument("a minted secret names at least one scope")
+	case in.Kind != secretasks.KindMint && (len(in.Scopes) > 0 || in.TTLDays != 0):
+		return nil, svcerr.InvalidArgument("only a minted secret names scopes and a lifetime")
+	}
+	if in.Kind == "" {
+		in.Kind = secretasks.KindGrant
 	}
 	hosts, err := hostlist.Normalize(in.Hosts)
 	if err != nil {
@@ -108,19 +133,24 @@ func (s *Service) File(ctx context.Context, in FileInput) (*Filed, error) {
 			ProjectID: in.ProjectID, WorkflowName: in.WorkflowName, Source: source, Ref: ref,
 			Digest: in.Workflow.Digest, Hosts: in.Hosts,
 		},
-		Reason: in.Reason,
-		RunID:  in.RunID,
+		Reason:        in.Reason,
+		RunID:         in.RunID,
+		Kind:          in.Kind,
+		Scopes:        in.Scopes,
+		TTLDays:       in.TTLDays,
+		OnlyIfMissing: in.OnlyIfMissing,
 	})
+	if errors.Is(err, controlplane.ErrCredentialSatisfied) {
+		return &Filed{Satisfied: true}, nil
+	}
 	if err != nil {
 		// control-plane's refusal is the caller's to read (an unknown
 		// environment is NotFound, a malformed ask InvalidArgument).
 		return nil, err
 	}
 	filed := &Filed{RequestID: req.ID, Created: created, Status: req.Status, ExpiresAt: req.ExpiresAt}
-	if in.ChatID != "" {
-		if err := s.raiseCard(ctx, in, req); err != nil {
-			s.log.WarnContext(ctx, "could not raise the card of a secret request", "request_id", req.ID, "error", err)
-		}
+	if err := s.raiseCard(ctx, in, req); err != nil {
+		s.log.WarnContext(ctx, "could not raise the card of a secret request", "request_id", req.ID, "error", err)
 	}
 	if created {
 		if _, err := s.deps.ControlPlane.NotifyOrgCredentialRequested(ctx, controlplane.OrgCredentialRequestedNotice{
@@ -146,13 +176,23 @@ func principalRef(p core.GrantPrincipal) (source, ref string) {
 
 // raiseCard puts the request's card in in.ChatID, once per request: a card
 // that is already there (this request was filed before) is left as it is.
+// With no chat (a workflow enabled from its page) the card has none: only
+// the Inbox of the organization's owners and admins lists it, which reads
+// cards by organization, not by chat.
 func (s *Service) raiseCard(ctx context.Context, in FileInput, req controlplane.CredentialRequest) error {
 	entity := core.SecretRequestCardEntityPrefix + req.ID
 	meta := core.SecretRequestCard{
 		Kind: core.ApprovalKindSecretRequest, RequestID: req.ID, OrgID: in.OrgID,
 		EnvironmentID: req.EnvironmentID, Environment: in.Environment, SecretName: in.SecretName,
-		RequestKind: req.Kind, Workflow: in.Workflow, WorkflowName: in.WorkflowName, Hosts: in.Hosts,
+		RequestKind: firstNonEmpty(req.Kind, in.Kind), Workflow: in.Workflow, WorkflowName: in.WorkflowName, Hosts: in.Hosts,
 		Reason: in.Reason, RequestedBy: in.UserID, RunID: in.RunID, RequestedAt: req.CreatedAt, ExpiresAt: req.ExpiresAt,
+		ToolCallID: in.ToolCallID,
+	}
+	if meta.RequestKind == secretasks.KindMint {
+		meta.Scopes = in.Scopes
+		if in.TTLDays > 0 {
+			meta.TTL = fmt.Sprintf("%dd", in.TTLDays)
+		}
 	}
 	if meta.RequestedAt.IsZero() {
 		meta.RequestedAt = s.now()
@@ -187,6 +227,9 @@ func (s *Service) raiseCard(ctx context.Context, in FileInput, req controlplane.
 		if err := s.deps.Cards.CreateApproval(ctx, card); err != nil {
 			return fmt.Errorf("create the secret request card: %w", err)
 		}
+		if in.ChatID == "" {
+			return nil
+		}
 		if err := s.deps.Cards.UpdateChatUnread(ctx, in.ChatID, true, "approval_required"); err != nil {
 			return fmt.Errorf("mark the chat unread: %w", err)
 		}
@@ -194,8 +237,12 @@ func (s *Service) raiseCard(ctx context.Context, in FileInput, req controlplane.
 	})
 }
 
-// announce tells the chat's feed the card's state.
+// announce tells the chat's feed the card's state; a card with no chat has
+// no feed.
 func (s *Service) announce(ctx context.Context, card *core.Approval, status, reason string) error {
+	if card.ChatID == "" {
+		return nil
+	}
 	update := map[string]any{
 		"update_type": "approval", "id": card.ID, "approval_type": "tool_call", "entity_id": card.EntityID,
 		"status": status, "title": card.Title, "created_at": card.CreatedAt.Format(time.RFC3339),

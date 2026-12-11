@@ -12,6 +12,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/handlers/approval"
 	"github.com/reliant-labs/reliant/internal/handlers/inbox"
+	"github.com/reliant-labs/reliant/internal/handlers/trigger"
 	"github.com/reliant-labs/reliant/internal/llm/tools"
 	"github.com/reliant-labs/reliant/internal/secretrequests"
 	"github.com/reliant-labs/reliant/internal/store"
@@ -87,6 +88,27 @@ func (r secretRequester) RequestSecret(ctx context.Context, in tools.SecretReque
 	return tools.SecretRequestFiled{RequestID: f.RequestID, Created: f.Created, Status: f.Status, ExpiresAt: f.ExpiresAt}, nil
 }
 
+// FileDeclaredSecrets files a saved workflow's mint: and request: asks
+// (tools.DeclaredSecretFiler).
+func (r secretRequester) FileDeclaredSecrets(ctx context.Context, in tools.DeclaredSecrets) ([]tools.DeclaredSecretFiled, error) {
+	results, err := r.svc.FileDeclared(ctx, secretrequests.DeclaredInput{
+		UserID: in.UserID, OrgID: in.OrgID, ChatID: in.ChatID, ProjectID: in.ProjectID,
+		WorkflowID: in.WorkflowID, ToolCallID: in.ToolCallID, Asks: in.Asks,
+	})
+	if err != nil {
+		return nil, err
+	}
+	out := make([]tools.DeclaredSecretFiled, 0, len(results))
+	for _, res := range results {
+		f := tools.DeclaredSecretFiled{Name: res.Ask.Name, Err: res.Err}
+		if res.Filed != nil {
+			f.RequestID, f.Satisfied, f.Created = res.Filed.RequestID, res.Filed.Satisfied, res.Filed.Created
+		}
+		out = append(out, f)
+	}
+	return out, nil
+}
+
 // toolSecretRequester is svc as request_credential's requester: an untyped
 // nil when there is none.
 func toolSecretRequester(svc *secretrequests.Service) tools.SecretRequester {
@@ -117,6 +139,15 @@ func approvalSecretRequests(svc *secretrequests.Service) approval.SecretRequestR
 // inboxSecretRequests is svc as the Inbox's lister: an untyped nil when
 // there is none.
 func inboxSecretRequests(svc *secretrequests.Service) inbox.SecretRequests {
+	if svc == nil {
+		return nil
+	}
+	return svc
+}
+
+// triggerSecretAsks is svc as EnableWorkflow's filer: an untyped nil when
+// there is none.
+func triggerSecretAsks(svc *secretrequests.Service) trigger.SecretAskFiler {
 	if svc == nil {
 		return nil
 	}

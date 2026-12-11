@@ -786,15 +786,27 @@ func (f *ToolsFactory) MoveCode() Tool {
 
 // Workflow editing tools
 func (f *ToolsFactory) CreateWorkflow() Tool {
-	return NewCreateWorkflowTool(f.store(), f.drafts(), f.opts.WorkflowSlugs)
+	return NewCreateWorkflowTool(f.store(), f.drafts(), f.opts.WorkflowSlugs, f.workflowToolOptions()...)
 }
 
 func (f *ToolsFactory) EditWorkflow() Tool {
-	return NewEditWorkflowTool(f.store(), f.drafts())
+	return NewEditWorkflowTool(f.store(), f.drafts(), f.workflowToolOptions()...)
 }
 
 func (f *ToolsFactory) WriteWorkflow() Tool {
-	return NewWriteWorkflowTool(f.store(), f.drafts())
+	return NewWriteWorkflowTool(f.store(), f.drafts(), f.workflowToolOptions()...)
+}
+
+// workflowToolOptions files a saved workflow's secret asks through the
+// secret requester, when it can.
+func (f *ToolsFactory) workflowToolOptions() []WorkflowToolOption {
+	if f.opts == nil {
+		return nil
+	}
+	if filer, ok := f.opts.SecretRequester.(DeclaredSecretFiler); ok && filer != nil {
+		return []WorkflowToolOption{WithDeclaredSecretFiler(filer)}
+	}
+	return nil
 }
 
 // Workflow discovery tools

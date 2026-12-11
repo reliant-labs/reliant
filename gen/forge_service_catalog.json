@@ -86293,6 +86293,19 @@
     },
     {
       "consumer": "Trigger",
+      "field": "SecretAsks",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/trigger.SecretAskFiler",
+      "methods": [],
+      "candidates": [],
+      "providers": [
+        "Database",
+        "InternalControlPlane",
+        "TokenAuthority"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "Trigger",
       "field": "Syncer",
       "interface": "github.com/reliant-labs/reliant/internal/handlers/trigger.Syncer",
       "methods": [],

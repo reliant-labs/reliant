@@ -80,6 +80,12 @@ type Deps struct {
 	// forge:optional-dep
 	ControlPlane AutomationTokens
 
+	// SecretAsks files the secrets an enabled workflow asks for (mint: and
+	// request: in its secrets:) at control-plane. Without it (self-hosted)
+	// enabling reports them as not filed.
+	// forge:optional-dep
+	SecretAsks SecretAskFiler
+
 	// AutomationKeys holds each daemon's delegated token the minted one is
 	// stored in (credentials/automationtokens). Required with ControlPlane.
 	// forge:optional-dep

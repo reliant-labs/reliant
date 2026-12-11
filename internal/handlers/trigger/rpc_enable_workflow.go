@@ -21,6 +21,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/launch"
 	"github.com/reliant-labs/reliant/internal/logging"
+	"github.com/reliant-labs/reliant/internal/ptr"
 	"github.com/reliant-labs/reliant/internal/triggers"
 	"github.com/reliant-labs/reliant/internal/workflow/model"
 )
@@ -68,7 +69,8 @@ func (s *Service) EnableWorkflow(
 	// The activations are the project's, in its org: a caller who may not
 	// work in the project (authz: another owner, an org they left, a
 	// credential of another org) enables nothing, before anything is read.
-	if _, err := s.deps.Projects.GetProjectWithUserCheck(ctx, msg.ProjectId, userID); err != nil {
+	project, err := s.deps.Projects.GetProjectWithUserCheck(ctx, msg.ProjectId, userID)
+	if err != nil {
 		return nil, triggerDBError("get project", err)
 	}
 
@@ -222,7 +224,9 @@ func (s *Service) EnableWorkflow(
 			}
 		}
 	}
-	return connect.NewResponse(&reliantv1.EnableWorkflowResponse{Enabled: true, Results: results}), nil
+	asks := s.fileEnabledSecretAsks(ctx, userID, msg.ProjectId, ptr.From(project.OrgID),
+		launch.AutomationScope(userID, msg.ProjectId, msg.GetDaemonId()), msg.Workflow, wf)
+	return connect.NewResponse(&reliantv1.EnableWorkflowResponse{Enabled: true, Results: results, SecretRequests: asks}), nil
 }
 
 // existingActivationStep decides what enabling does to an activation the user
