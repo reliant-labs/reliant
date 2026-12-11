@@ -2279,12 +2279,6 @@ message ToolCapabilities {
   // unknown tool. Absent names nothing, so a set that predates the field
   // reaches no gated tool.
   repeated string entitled_features = 14;
-  // NoControlPlane: the deployment has no control plane (self-hosted), so a
-  // tool that exists only to reach one (tools.NeedsControlPlane:
-  // list_secrets) is excluded as if it did not exist. Absent is false: a set
-  // that predates the field offers such a tool, which then says it is
-  // unavailable.
-  bool no_control_plane = 15;
 }
 
 // ToolBoundParams are one tool's bound parameters, keyed by parameter name.

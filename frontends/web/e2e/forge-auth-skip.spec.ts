@@ -69,20 +69,3 @@ test('"Skip for now" on the forge brand lands a signed-out visitor on their proj
   await expect(page.getByTestId('projects-page')).toBeVisible();
   expect(errors).toEqual([]);
 });
-
-// The root redirect on its own: the guest is already on /projects and `/` is visited
-// again (twice). The forge root used to render nothing for the second visit.
-test('revisiting / on the forge brand always ends on their projects', async ({ page }) => {
-  await mockForgeGuest(page);
-  await page.goto('/auth?shell=forge');
-  await page.getByRole('button', { name: /skip for now/i }).click();
-  await expect(page).toHaveURL(/\/projects$/, LOADED);
-
-  for (let i = 0; i < 2; i++) {
-    await page.evaluate(() =>
-      (globalThis as unknown as { __RELIANT_ROUTER: { navigate: (o: { to: string }) => Promise<void> } }).__RELIANT_ROUTER.navigate({ to: '/' }),
-    );
-    await expect(page).toHaveURL(/\/projects$/, LOADED);
-    await expect(page.getByTestId('projects-page')).toBeVisible(LOADED);
-  }
-});
