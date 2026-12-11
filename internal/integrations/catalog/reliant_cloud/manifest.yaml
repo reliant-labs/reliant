@@ -1,0 +1,108 @@
+# yaml-language-server: $schema=../../manifest/schema/manifest.schema.json
+# Reliant Cloud: the managed control plane forge projects deploy to. Authored
+# from control-plane's controlplane.v1.VulnerabilityService
+# (proto/services/vulnerability/v1/vulnerability.proto, ListVulnerabilityEvents),
+# vendored here under proto-vendor/controlplane/.
+#
+# One trigger, polled: vulnerability.found, from the feed of new findings the
+# control plane's daily rescan appends for each deployed environment
+# (internal/integrations/reliantcloud). No actions: everything else about
+# findings is `reliant forge vuln ...` on a machine.
+#
+# FIXED BASE URL, like growth: the credential is a Reliant Cloud access token,
+# and this integration exists so that it is only ever sent to Reliant Cloud's
+# public API. The origin is a literal here, the poller reads it from this
+# manifest, and the connection's host pin refuses any other.
+#
+# The credential is an access token carrying the vuln:read scope (Settings >
+# Access tokens, or `reliant forge` with the scope), optionally bound to one
+# environment, in which case only that environment's events are read. No
+# identity probe: the API has no "who am I" a vuln:read token may call, so a
+# connection is checked on its first poll (a refused token pauses the trigger
+# for a reconnect).
+id: reliant_cloud
+version: 1
+display_name: Reliant Cloud
+description: Start runs when Reliant Cloud's daily rescan finds a new vulnerability in a deployed forge environment.
+icon: reliant
+category: engineering
+keywords: [reliant cloud, forge, vulnerabilities, cve, security, rescan, sbom, patch, deploy, advisories]
+
+connection:
+  base_url: https://admin.reliantapi.com
+  auth:
+    - api_key:
+        in: header
+        name: Authorization
+        prefix: "Bearer "
+        label: Reliant Cloud access token with vuln:read
+
+# The value type a workflow input scoping the trigger is typed as: the forge
+# projects it follows (`type: reliant_cloud.project, multi: true`). No picker:
+# Reliant Cloud's list of projects needs a scope a vuln:read token does not
+# carry, so the name is typed.
+types:
+  - id: project
+    display_name: Forge project
+    summary: A forge project on Reliant Cloud, by the name in its forge.yaml.
+    description: >-
+      A forge project as Reliant Cloud records it: the name in the project's
+      forge.yaml, which is the project `reliant forge vuln list` and the
+      Security pages show.
+    keywords: [project, forge, app, service]
+    value:
+      type: string
+      minLength: 1
+      maxLength: 256
+      examples: [shop]
+    free_text: true
+
+triggers:
+  - id: vulnerability.found
+    display_name: New vulnerability in a deployed environment
+    summary: The daily rescan found an advisory in a package a deployed environment runs, which it did not before.
+    description: >-
+      Fires once per environment and advisory when Reliant Cloud's daily rescan finds a new
+      vulnerability in what an environment of a forge project runs: a new advisory for a
+      package already deployed, or a release that brought the package. An environment's
+      first rescan is its baseline and fires nothing, and a finding that goes and comes back
+      does not fire again. Every severity and fix state fires: match on project and
+      environment, and filter on trigger.payload.data.fixable and .severity. Polled about
+      every five minutes; the rescan itself runs hourly against a database rebuilt daily.
+      The trigger's source must name the forge project (match project), because the feed is
+      read per project.
+    keywords: [vulnerability, cve, advisory, new, found, rescan, security, deployed, patch]
+    events: [vulnerability.found]
+    attributes:
+      - { name: project, type: project, description: The forge project (its forge.yaml name)., example: shop }
+      - { name: environment, description: "The environment's name.", example: prod }
+      - { name: environment_id, description: "The environment's id on Reliant Cloud.", example: env-3f2a }
+      - { name: advisory_id, description: The advisory the scanner matched., example: CVE-2026-1234 }
+      - { name: severity, description: "critical, high, medium, low, negligible or unknown.", example: high }
+      - { name: kev, description: "\"true\" when the advisory is on CISA's Known Exploited Vulnerabilities list.", example: "false" }
+      - { name: fixable, description: "\"true\" when a fixed version exists.", example: "true" }
+    data:
+      type: object
+      required: [project, environment, environment_id, advisory_id, severity, kev, fixable, packages, observed_at]
+      properties:
+        project: { type: string }
+        environment: { type: string }
+        environment_id: { type: string }
+        release_id: { type: string, description: The release the environment ran when the rescan found it. }
+        advisory_id: { type: string }
+        severity: { type: string, enum: [critical, high, medium, low, negligible, unknown] }
+        kev: { type: boolean }
+        fixable: { type: boolean, description: True when at least one affected package has a fixed version. }
+        fixed_versions: { type: array, items: { type: string }, description: Every version that fixes it, across the packages. }
+        packages:
+          type: array
+          description: The affected packages (one advisory can affect several).
+          items:
+            type: object
+            properties:
+              name: { type: string }
+              version: { type: string }
+              purl: { type: string }
+              fixed_versions: { type: array, items: { type: string } }
+        observed_at: { type: string, description: When the rescan pass that found it ran, RFC 3339. }
+        cursor: { type: string, description: "The feed position of the event's first package; opaque." }

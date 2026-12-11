@@ -16,6 +16,11 @@ description: |
   patch` itself accepts: the findings are then a fresh scan of that tree (`reliant forge vuln scan <dir>
   --json`), for a project with no deployed env whose findings forge records.
 
+  The new-vulnerability trigger (opt-in: it runs nothing until you enable it with a Reliant Cloud connection)
+  starts it when Reliant Cloud's daily rescan finds a new vulnerability with a fix, at or above min_severity, in a
+  deployed env of one of forge_projects: once per env and advisory, one run per env at a time, and not while a
+  pull request this workflow opened for that env is still open (skip_if_open).
+
 inputs:
   project:
     type: string
@@ -76,17 +81,78 @@ inputs:
     description: >-
       Ask a person to approve before the pull request opens when the agent changed files other than dependency
       manifests and lockfiles (go.mod, package.json, a Dockerfile, …). Off: the verify gate alone decides.
+  skip_if_open:
+    type: boolean
+    default: false
+    description: >-
+      Before patching, look in the repository for an open pull request this workflow opened for the same env, and
+      stop without patching (the run is skipped) when there is one, so a second finding never opens a second pull
+      request beside it. The new-vulnerability trigger sets it.
+  forge_projects:
+    type: reliant_cloud.project
+    multi: true
+    default: []
+    description: >-
+      The new-vulnerability trigger's scope: the forge projects, by the name in their forge.yaml, whose new
+      vulnerabilities start a run. Empty: the trigger follows none. Only the trigger reads it.
+  min_severity:
+    type: enum
+    enum: [low, medium, high, critical]
+    default: high
+    description: >-
+      The new-vulnerability trigger's floor: a new finding below this severity starts no run. A finding whose
+      severity nobody rated (unknown) passes, as Reliant Cloud's own severity filters treat it. Only the trigger
+      reads it.
+
+# Opt-in: a trigger starts nothing until you enable it, choosing a Reliant Cloud connection (an access token
+# carrying vuln:read) and the projects to follow.
+triggers:
+  - name: new-vulnerability
+    description: >-
+      Reliant Cloud's daily rescan found a new vulnerability with a fixed version, at or above min_severity, in a
+      deployed env of one of forge_projects. One run per env and advisory (a finding in several packages is one);
+      a run stops without patching while a pull request this workflow opened for that env is open.
+    integration:
+      integration: reliant_cloud
+      events: [vulnerability.found]
+      match: {project: {input: forge_projects}}
+      # The rescan runs hourly against a database rebuilt daily: polling faster finds nothing sooner.
+      poll_interval: 15m
+    filter: >-
+      trigger.payload.data.fixable == true
+      && cel.bind(rank, {'negligible': 1, 'low': 2, 'medium': 3, 'high': 4, 'critical': 5},
+           !(string(trigger.payload.data.severity) in rank)
+           || rank[string(trigger.payload.data.severity)] >= rank[string(trigger.activation.params.min_severity)])
+    inputs:
+      env: "{{ trigger.payload.attributes.environment }}"
+      advisories: "{{ [trigger.payload.data.advisory_id] }}"
+      skip_if_open: true
+    prompt: >-
+      Patch {{ trigger.payload.data.advisory_id }} ({{ trigger.payload.data.severity }}) in env
+      {{ trigger.payload.attributes.environment }} of {{ trigger.payload.attributes.project }}.
+
+# One triggered run per env at a time: a second finding of the same env waits, then finds the first one's pull
+# request open and skips. Runs started by hand are not keyed (no trigger), so nothing here holds them.
+concurrency:
+  key: "{{ trigger.payload.attributes.environment_id }}"
+  max_running_per_key: 1
 
 # What a workflow that starts this one by ref routes on. Every ending that opens no pull request,
 # but nothing-to-patch, declares outcome: failure, which fails a run of this workflow but not the
 # parent of a `workflow:` node that runs it: a parent reads result instead.
 outputs:
   # opened: the pull request is open (pr_url). nothing: no finding to patch, no pull request.
+  # skipped: skip_if_open found an open pull request for the env (pr_url is it); nothing was patched.
   # failed: no pull request; the run's last message says why.
   result: >-
     {{ nodes.?pr.?is_error.orValue(true) == false ? 'opened'
-       : (nodes.?route.?kind.orValue('') == 'nothing' ? 'nothing' : 'failed') }}
-  pr_url: "{{ nodes.?pr.?is_error.orValue(true) == false ? string(nodes.?pr.?data.?html_url.orValue('')) : '' }}"
+       : (nodes.?route.?kind.orValue('') == 'nothing' ? 'nothing'
+          : (nodes.?open_prs.?is_error.orValue(true) == false && size(nodes.?open_prs.?data.?items.orValue([])) > 0
+             ? 'skipped' : 'failed')) }}
+  pr_url: >-
+    {{ nodes.?pr.?is_error.orValue(true) == false ? string(nodes.?pr.?data.?html_url.orValue(''))
+       : cel.bind(open, nodes.?open_prs.?data.?items.orValue([]),
+           nodes.?open_prs.?is_error.orValue(true) == false && size(open) > 0 ? string(open[0].html_url) : '') }}
 
 entry: [check]
 
@@ -192,6 +258,35 @@ nodes:
     with:
       owner: "{{ nodes.where.repo.split('/')[0] }}"
       repo: "{{ nodes.where.repo.split('/')[1] }}"
+
+  # skip_if_open: a pull request this workflow opened for the same env and still open stops the run. Every such
+  # pull request carries the marker below in its body, which is what issue.search finds.
+  - id: open_prs
+    type: action
+    uses: github/issue.search@1
+    with:
+      q: "repo:{{ nodes.where.repo }} is:pr is:open in:body \"vuln-patch:env:{{ inputs.env }}\""
+      per_page: 5
+
+  - id: already_open
+    type: save_message
+    outcome: skipped
+    args:
+      role: assistant
+      content: >-
+        Not patching {{ nodes.check.subject }} now: {{ nodes.open_prs.data.items[0].html_url }}
+        ({{ untrustedText(string(nodes.open_prs.data.items[0].title), 200) }}) is an open vuln-patch pull request for
+        it. Merge or close it; a later new finding then opens the next one.
+
+  - id: open_unknown
+    type: save_message
+    outcome: failure
+    args:
+      role: assistant
+      display_style: warning
+      content: >-
+        Not patching: could not check {{ nodes.where.repo }} for an open vuln-patch pull request for
+        {{ nodes.check.subject }} ({{ untrustedText(string(nodes.open_prs.content), 300) }}).
 
   - id: no_repo
     type: save_message
@@ -432,6 +527,7 @@ nodes:
 
         ---
         🤖 Opened by the **vuln-patch** workflow ({{ nodes.publish.files_changed }} files, +{{ nodes.publish.insertions }} -{{ nodes.publish.deletions }}). It never merges; a person reviews and merges.
+        <sub>vuln-patch:env:{{ inputs.env }}</sub>
 
   - id: pr_failed
     type: save_message
@@ -472,12 +568,26 @@ edges:
         label: missing
   - from: repo_info
     cases:
+      - to: [open_prs]
+        condition: "!nodes.repo_info.is_error && nodes.repo_info.data.default_branch != '' && inputs.skip_if_open == true"
+        label: check_open
       - to: [patch]
         condition: "!nodes.repo_info.is_error && nodes.repo_info.data.default_branch != ''"
         label: readable
       - to: [no_repo]
         condition: "true"
         label: unreadable
+  - from: open_prs
+    cases:
+      - to: [open_unknown]
+        condition: "nodes.open_prs.is_error"
+        label: search_failed
+      - to: [already_open]
+        condition: "size(nodes.open_prs.data.items) > 0"
+        label: open
+      - to: [patch]
+        condition: "true"
+        label: none_open
   - from: patch
     default: listing
   - from: listing

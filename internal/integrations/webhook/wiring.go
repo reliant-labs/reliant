@@ -17,6 +17,7 @@ import (
 	_ "github.com/reliant-labs/reliant/internal/integrations/ghmerge"
 	"github.com/reliant-labs/reliant/internal/integrations/gmail"
 	"github.com/reliant-labs/reliant/internal/integrations/httpaction"
+	"github.com/reliant-labs/reliant/internal/integrations/reliantcloud"
 	"github.com/reliant-labs/reliant/internal/netguard"
 	"github.com/reliant-labs/reliant/internal/triggers"
 	"github.com/reliant-labs/reliant/internal/vault"
@@ -122,7 +123,8 @@ type RegistryConfig struct {
 // RegistryFor builds the provider registry this deployment receives for.
 // Wave-1 providers (GitHub, Slack, Twilio) register here, each gated on its
 // own deployment secret; polled integrations (Gmail) on the OAuth client their
-// connections need. The test provider is registered only when
+// connections need, and Reliant Cloud always (its connections hold a token
+// the user pastes, and it polls only the manifest's fixed origin). The test provider is registered only when
 // cfg.TestIntegrationSecret is set — an e2e stack, never production.
 //
 // The api-server and the worker both build it, so they agree on which
@@ -156,6 +158,22 @@ func RegistryFor(cfg RegistryConfig) (*Registry, error) {
 			return nil, err
 		}
 		if err := r.RegisterPoller(gmail.ID, p); err != nil {
+			return nil, err
+		}
+	}
+	// Reliant Cloud's vulnerability feed is polled with the user's own access
+	// token, sent only to the manifest's fixed origin: nothing of the
+	// deployment's is needed, so every deployment can run it.
+	{
+		m, err := catalog.MustBuiltin().Manifest(reliantcloud.ID, 1)
+		if err != nil {
+			return nil, err
+		}
+		p, err := reliantcloud.New(reliantcloud.Deps{BaseURL: m.GetConnection().GetBaseUrl(), Runner: httpaction.NewRunner(netguard.New())})
+		if err != nil {
+			return nil, err
+		}
+		if err := r.RegisterPoller(reliantcloud.ID, p); err != nil {
 			return nil, err
 		}
 	}

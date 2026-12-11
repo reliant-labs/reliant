@@ -47,8 +47,33 @@ The page never shows "no vulnerabilities" unless that is proven: every artifact 
 | `provenance_sbom` and `vuln_gate` (`forge.DeliveryPolicy` in an environment's KCL) | Live. `enforce` is forge's default from v1.15.0, and a project on v1.14.0 saw "would block" while nothing was refused. forge judges at the cut and at a self-hosted promote, and a hosted control plane judges at promote, as the paragraph below describes. |
 | The Security pages in the Reliant app | Live: **Security** in the project sidebar, with **Vulnerabilities** and **SBOMs**. A control plane that serves no findings says so on the page, and that is never a clean result. |
 | **Patch** and **Patch with agent** | Live. They start the built-in `vuln-patch` workflow for the selected findings. Patch bumps each vulnerable package to its fix and verifies the result, and an agent takes over only when the bump breaks the build or tests. Both open one pull request and never merge, and need a linked repository, a GitHub connection and write access. |
+| Patching new vulnerabilities automatically | Opt-in. The `vuln-patch` workflow's **new-vulnerability** trigger opens a patch pull request when the daily rescan finds a new fixable vulnerability in a deployed environment. See [Patch new vulnerabilities automatically](#patch-new-vulnerabilities-automatically). |
 
 **What a hosted control plane refuses.** forge's default for both controls is `enforce` from v1.15.0, but the control plane doesn't read it that way. It judges a control at the mode the release's recorded policy names, and it grades a release by the forge that cut it, so a release cut by a forge older than v1.15.0 isn't refused for a rule that forge didn't enforce. forge records a delivery policy in the release only when some value of it differs from forge's defaults, and where the recorded policy names no mode for `vuln_gate` or `provenance_sbom`, the control plane judges that control as `audit`: it records "would refuse" on the promotion and refuses nothing. So today an environment on Reliant Cloud that declares no delivery policy is audited, not gated, and a promotion is refused only where the release's recorded policy names `enforce`. SBOMs are generated at every cut either way, with no setup.
+
+## Patch new vulnerabilities automatically
+
+When the daily rescan finds a vulnerability in a deployed environment that wasn't there before, either a new advisory for a package already running or a release that brought the package, Reliant Cloud records it as an event. The built-in `vuln-patch` workflow has a trigger, **new-vulnerability**, that follows those events and opens a patch pull request for you. Nothing runs until you enable it.
+
+To enable it:
+
+1. Create a Reliant Cloud access token with the `vuln:read` scope. A token bound to one environment follows only that environment.
+2. Add a **Reliant Cloud** connection with that token.
+3. In the Reliant project that holds the forge project's repository, enable the `vuln-patch` workflow's **new-vulnerability** trigger with that connection. Set `forge_projects` to the forge projects to follow, by the name in their `forge.yaml`, and `min_severity` to the lowest severity worth a pull request (`high` by default). If the forge project isn't at the repository root, set `project` to its path.
+
+What it does:
+
+- It starts a run only for a finding that has a fixed version, at or above `min_severity`. A finding whose severity was never rated passes the floor.
+- It starts one run per environment and advisory. One advisory in several packages is one run, and the same advisory in the same environment never starts a second run.
+- Runs for one environment go one at a time. A run first looks for an open pull request that `vuln-patch` opened for the same environment and, if there is one, stops without patching and links it. Merge or close that pull request, and the next new finding opens another.
+- The run is the same `vuln-patch` you start from **Patch**: a deterministic bump first, an agent only when the bump breaks the build or tests, the project's gate before the pull request opens, and it never merges.
+
+What it doesn't do:
+
+- An environment's first rescan is its baseline and starts nothing, and enabling the trigger never acts on findings that were already there. A finding that goes away and comes back doesn't start a run again.
+- It checks for new events about every 15 minutes, and the rescan runs hourly against a database rebuilt daily, so expect a delay of hours after an advisory is published.
+- A token that Reliant Cloud refuses (revoked, expired or without `vuln:read`) pauses the trigger until you reconnect it.
+- Only pull requests `vuln-patch` opens from this release on carry the marker the open-pull-request check looks for, so one opened earlier, or by hand, doesn't hold a run back.
 
 ## Run the scan you have today
 
