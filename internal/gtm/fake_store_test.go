@@ -49,6 +49,9 @@ type fakeStore struct {
 	eventsS *fakeEvents
 	// signalsS holds the signal tables (fake_store_signals_test.go).
 	signalsS *fakeSignals
+	// utmKeyRows are gtm_campaign_utm_keys, by (org, key)
+	// (fake_store_links_test.go).
+	utmKeyRows map[[2]string]*store.GtmCampaignUtmKey
 	// failUpdateItem, when set, is returned by the next UpdateItem.
 	failUpdateItem error
 	// failRelease, when set, is returned by the next ReleaseItemSend.
