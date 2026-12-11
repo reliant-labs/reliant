@@ -9,6 +9,7 @@
 import { readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import ts from "typescript";
 
 import { create, equals, fromBinary, isMessage, toBinary, type DescMessage, type DescMethod, type DescMethodStreaming, type DescMethodUnary, type DescService } from "@bufbuild/protobuf";
 import { MethodOptions_IdempotencyLevel, timestampMs } from "@bufbuild/protobuf/wkt";
@@ -354,8 +355,27 @@ describe("the packs' boundaries", () => {
     const visit = (file: string) => {
       if (seen.has(file)) return;
       seen.add(file);
-      const text = readFileSync(file, "utf8");
-      for (const [, spec] of text.matchAll(/(?:from|import)\s*\(?\s*["']([^"']+)["']/g)) {
+      // Parse dependencies without transpiling the entire graph: ignore erased
+      // type imports and examples in comments, but follow dynamic imports too.
+      const source = ts.createSourceFile(file, readFileSync(file, "utf8"), ts.ScriptTarget.Latest);
+      const imports: string[] = [];
+      const collect = (node: ts.Node) => {
+        if (ts.isImportDeclaration(node)) {
+          const clause = node.importClause;
+          if (clause?.isTypeOnly) return;
+          const bindings = clause?.namedBindings;
+          if (!clause?.name && bindings && ts.isNamedImports(bindings) && bindings.elements.length > 0 && bindings.elements.every((e) => e.isTypeOnly)) return;
+          if (ts.isStringLiteral(node.moduleSpecifier)) imports.push(node.moduleSpecifier.text);
+        } else if (ts.isExportDeclaration(node) && !node.isTypeOnly && node.moduleSpecifier && ts.isStringLiteral(node.moduleSpecifier)) {
+          const bindings = node.exportClause;
+          if (!bindings || !ts.isNamedExports(bindings) || bindings.elements.some((e) => !e.isTypeOnly)) imports.push(node.moduleSpecifier.text);
+        } else if (ts.isCallExpression(node) && node.expression.kind === ts.SyntaxKind.ImportKeyword && node.arguments[0] && ts.isStringLiteral(node.arguments[0])) {
+          imports.push(node.arguments[0].text);
+        }
+        ts.forEachChild(node, collect);
+      };
+      collect(source);
+      for (const spec of imports) {
         if (!spec.startsWith(".") && !spec.startsWith("@/")) continue;
         const base = spec.startsWith("@/") ? join(SRC, spec.slice(2)) : resolve(dirname(file), spec);
         const target = [base, `${base}.ts`, `${base}.tsx`, join(base, "index.ts"), join(base, "index.tsx")].find(exists);

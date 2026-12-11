@@ -2,7 +2,7 @@
 import { beforeEach, afterEach, describe, expect, it } from "vitest";
 import { ApprovalStatus, type ListApprovalsByChatResponse } from "../../gen/reliant/v1/approval_pb";
 import { queryClient } from "../../lib/query-client";
-import { approvalStatusFromFeed, patchApprovalsCache, upsertApprovalInCache, type ApprovalFields } from "../approval-queries";
+import { applyApprovalUpdate, approvalStatusFromFeed, patchApprovalsCache, upsertApprovalInCache, type ApprovalFields } from "../approval-queries";
 import { approvalServiceKeys } from "../approval-service-hooks_gen";
 import { create } from "@bufbuild/protobuf";
 import { ApprovalSchema } from "../../gen/reliant/v1/approval_pb";
@@ -50,6 +50,20 @@ describe("approval cache patching", () => {
     expect(merged.title).toBe("Post message in #general?");
     expect(merged.description).toBe("to #general");
     expect(merged.createdAt).toBe(now);
+  });
+
+  it("a streamed Forge Change card carries what to grant, and its resolution keeps it", () => {
+    const base = { update_type: "approval" as const, id: "a1", chat_id: "c1", approval_type: "tool_call" as const, entity_id: "e1", sequence_number: 1, created_at: now };
+    applyApprovalUpdate("c1", {
+      ...base,
+      title: "Launch?",
+      status: "pending",
+      change_approval: { change_id: "chg-1", action: "roll_out", expected_revision: 7, percent_bp: 0, variant: "treatment", everyone: true, environment: "prod" },
+    });
+    applyApprovalUpdate("c1", { ...base, title: "", status: "approved" });
+    const [card] = list("c1") ?? [];
+    expect(card.status).toBe(ApprovalStatus.APPROVED);
+    expect(card.changeApproval).toMatchObject({ changeId: "chg-1", action: "roll_out", expectedRevision: 7n, variant: "treatment", everyone: true, environment: "prod" });
   });
 
   it("patchApprovalsCache seeds an absent cache rather than dropping the event", () => {

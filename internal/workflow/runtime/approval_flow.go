@@ -50,6 +50,12 @@ type approvalExecution struct {
 	// approval, and a person approves it by making the connection, whose id
 	// comes back as the output's connection_id.
 	ConnectionProposal *core.ConnectionProposal
+	// ChangeApproval is set when the approval is a manage_change card in an
+	// environment that needs a person's approval: the action the Reliant app
+	// asks the control plane to grant. A person who approves it with the
+	// grant in hand has its id come back as the output's
+	// change_approval_grant_id.
+	ChangeApproval *core.ChangeApprovalCard
 	// InputCard is set when the approval is the card of a tool call that
 	// paused for a person's input: toolinput.ApprovalMetadata, its options
 	// and markdown body. Never the paused call's request state.
@@ -210,6 +216,9 @@ func executeApprovalSignalFlow(ctx workflow.Context, input approvalExecution) (m
 	if input.ConnectionProposal != nil {
 		createInput["connection_proposal"] = input.ConnectionProposal
 	}
+	if input.ChangeApproval != nil {
+		createInput["change_approval"] = input.ChangeApproval
+	}
 	// ApprovalCreate records these keys in the approval's metadata
 	// (handlers.ApprovalCreateInput.Options / BodyMarkdown).
 	for _, key := range []string{"options", "body_markdown"} {
@@ -224,6 +233,7 @@ func executeApprovalSignalFlow(ctx workflow.Context, input approvalExecution) (m
 		Status          string `json:"status"`
 		ActionTaken     string `json:"action_taken"`
 		ConnectionID    string `json:"connection_id,omitempty"`
+		ChangeGrantID   string `json:"change_approval_grant_id,omitempty"`
 	}
 	if err := workflow.ExecuteActivity(createCtx, "ApprovalCreate", createInput).Get(ctx, &createOutput); err != nil {
 		return nil, fmt.Errorf("ApprovalCreate activity failed: %w", err)
@@ -239,6 +249,9 @@ func executeApprovalSignalFlow(ctx workflow.Context, input approvalExecution) (m
 		if createOutput.ConnectionID != "" {
 			output["connection_id"] = createOutput.ConnectionID
 		}
+		if createOutput.ChangeGrantID != "" {
+			output["change_approval_grant_id"] = createOutput.ChangeGrantID
+		}
 		return output, nil
 	}
 
@@ -250,7 +263,7 @@ func executeApprovalSignalFlow(ctx workflow.Context, input approvalExecution) (m
 
 	selector := workflow.NewSelector(ctx)
 
-	var status, actionTaken, denialReason, connectionID string
+	var status, actionTaken, denialReason, connectionID, changeGrantID string
 
 	selector.AddReceive(signalCh, func(ch workflow.ReceiveChannel, more bool) {
 		var signalData map[string]interface{}
@@ -268,6 +281,9 @@ func executeApprovalSignalFlow(ctx workflow.Context, input approvalExecution) (m
 		}
 		if id, ok := signalData["connection_id"].(string); ok {
 			connectionID = id
+		}
+		if id, ok := signalData["change_approval_grant_id"].(string); ok {
+			changeGrantID = id
 		}
 		cancelTimer()
 	})
@@ -309,6 +325,9 @@ func executeApprovalSignalFlow(ctx workflow.Context, input approvalExecution) (m
 	}
 	if connectionID != "" {
 		output["connection_id"] = connectionID
+	}
+	if changeGrantID != "" {
+		output["change_approval_grant_id"] = changeGrantID
 	}
 
 	return output, nil

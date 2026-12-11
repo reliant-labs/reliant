@@ -27,9 +27,15 @@ import (
 )
 
 // Controller is tools.ChangeController for the worker: Forge Changes
-// through the control plane's ChangesService. Browser sessions are not agent
-// credentials: until a scoped agent credential contract is wired here, launch,
-// ramp and roll-out fail closed. Other operations use the owner's session.
+// through the control plane's ChangesService, with the owner's session,
+// every call marked as Reliant's server acting for them (actingForUserHeader)
+// so the control plane never counts it as the person's own console session.
+// A launch, ramp or roll-out goes out only with the person's approval: in a
+// protected environment in a form a control plane checks itself (the grant
+// they obtained approving its card in the Reliant app, or an emailed step-up
+// code), elsewhere their approved card for exactly that call
+// (mayWidenWithoutPerson). Without it, it fails closed here, whatever the
+// control plane's version.
 //
 // ── WHY HAND-WRITTEN JSON, FOR NOW ──────────────────────────────────────────
 // ChangesService (control-plane proto/services/changes/v1/changes.proto) is
@@ -95,6 +101,16 @@ func New(d Deps) Service {
 
 const changesServicePath = "/controlplane.v1.ChangesService/"
 
+// actingForUserHeader marks a ChangesService call as made by Reliant's server
+// on a person's behalf (an agent's tool call), not by that person in a
+// browser: the control plane treats the call as no console session, so a
+// widening needs the person's grant or step-up code. A control plane that
+// predates the marker ignores it.
+const (
+	actingForUserHeader = "Reliant-Acting-For-User"
+	actingForUserAgent  = "agent"
+)
+
 // changesHTTP is changeRPC over the Connect protocol's unary JSON form.
 type changesHTTP struct {
 	client  *http.Client
@@ -113,6 +129,7 @@ func (h *changesHTTP) call(ctx context.Context, jwt, method string, in, out any)
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Connect-Protocol-Version", "1")
 	req.Header.Set("Authorization", "Bearer "+jwt)
+	req.Header.Set(actingForUserHeader, actingForUserAgent)
 	resp, err := h.client.Do(req)
 	if err != nil {
 		return fmt.Errorf("controlplane: %s: %w", method, err)
@@ -352,23 +369,26 @@ var changeMethods = map[string]string{
 }
 
 func (c *Controller) ApplyChange(ctx context.Context, userID string, op tools.ChangeOp) (tools.ChangeSummary, error) {
-	// Never send an exposure-increasing agent action as a human console
-	// session, even with a step-up code or a prior interactive confirmation.
-	// Block every ramp: deciding whether it increases exposure requires state.
-	switch op.Action {
-	case "launch", "ramp", "roll_out":
-		return tools.ChangeSummary{}, &tools.ChangeAPIError{
-			Code: "permission_denied", Reason: "agent_credential_required",
-			Message: "agent launch, ramp and roll-out are unavailable until scoped agent credentials are supported; use the Experiments page of the Forge console",
-		}
-	}
 	method, ok := changeMethods[op.Action]
 	if !ok {
 		return tools.ChangeSummary{}, fmt.Errorf("unknown change action %q", op.Action)
 	}
+	widening := op.Action == "launch" || op.Action == "ramp" || op.Action == "roll_out"
+	personApproved := strings.TrimSpace(op.ChangeApprovalGrantID) != "" || strings.TrimSpace(op.StepUpCode) != ""
+	// Refused before anything is read: no grant, no code, and no approved
+	// card to fall back on (a ramp may still be a ramp down, which needs
+	// the change read).
+	if widening && !personApproved && !op.CardApproved && op.Action != "ramp" {
+		return tools.ChangeSummary{}, widenRefusal()
+	}
 	jwt, err := c.asUserSession(userID)
 	if err != nil {
 		return tools.ChangeSummary{}, err
+	}
+	if widening && !personApproved {
+		if err := c.mayWidenWithoutPerson(ctx, jwt, op); err != nil {
+			return tools.ChangeSummary{}, err
+		}
 	}
 	var resp struct {
 		Change changeJSON `json:"change"`
@@ -381,6 +401,48 @@ func (c *Controller) ApplyChange(ctx context.Context, userID string, op tools.Ch
 		out.EnvironmentName = envs[out.EnvironmentID]
 	}
 	return out, nil
+}
+
+// mayWidenWithoutPerson is nil when a launch, ramp or roll-out may go out
+// with neither the person's grant nor a step-up code, judged on the change as
+// the control plane holds it now (read again here, never taken from the card
+// or the caller):
+//
+//   - its environment needs a person's approval (prod): never. The grant or
+//     the code is the approval the control plane checks itself; a card
+//     approved without a grant is not, and a control plane that predates the
+//     acting-for-user marker would take this call for the person's console
+//     session.
+//   - otherwise, a ramp that does not raise the percentage reduces exposure
+//     and never waits for anyone;
+//   - otherwise, only with the person's approved card for exactly this call
+//     (op.CardApproved): the control plane requires no person there, and the
+//     card's hash binds the action, change, revision and percentage.
+func (c *Controller) mayWidenWithoutPerson(ctx context.Context, jwt string, op tools.ChangeOp) error {
+	var resp struct {
+		Change changeJSON `json:"change"`
+	}
+	if err := c.rpc.call(ctx, jwt, "GetChange", map[string]any{"changeId": op.ChangeID}, &resp); err != nil {
+		return err
+	}
+	switch {
+	case resp.Change.ApprovalRequired:
+		return widenRefusal()
+	case op.Action == "ramp" && op.PercentBP <= resp.Change.PercentBP:
+		return nil
+	case op.CardApproved:
+		return nil
+	}
+	return widenRefusal()
+}
+
+// widenRefusal is the refusal of a launch, ramp or roll-out without the
+// person's approval.
+func widenRefusal() error {
+	return &tools.ChangeAPIError{
+		Code: "permission_denied", Reason: "agent_credential_required",
+		Message: "an agent's launch, ramp or roll-out needs the user's approval: approve its card in the Reliant app, or in a protected environment use request_approval and retry with step_up_code",
+	}
 }
 
 // changeOpRequest is op as its rpc's protojson request.
@@ -606,6 +668,7 @@ type changeJSON struct {
 	ID              string                `json:"id"`
 	OrgID           string                `json:"orgId"`
 	EnvironmentID   string                `json:"environmentId"`
+	Project         string                `json:"project"`
 	Key             string                `json:"key"`
 	Description     string                `json:"description"`
 	Mode            string                `json:"mode"`
@@ -673,7 +736,7 @@ type changeEventJSON struct {
 
 func (c changeJSON) summary() tools.ChangeSummary {
 	out := tools.ChangeSummary{
-		ID: c.ID, Key: c.Key, EnvironmentID: c.EnvironmentID, Description: c.Description,
+		ID: c.ID, Key: c.Key, EnvironmentID: c.EnvironmentID, Project: c.Project, Description: c.Description,
 		Mode: enumWord(c.Mode, "CHANGE_MODE_"), Unit: enumWord(c.Unit, "CHANGE_UNIT_"),
 		Audience: c.Audience, PercentBP: c.PercentBP, EveryoneVariant: c.EveryoneVariant, RolloutVariant: c.RolloutVariant,
 		Revision: int64(c.Revision), ApprovalRequired: c.ApprovalRequired, UpdatedAt: c.UpdatedAt,

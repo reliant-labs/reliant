@@ -32,6 +32,10 @@ type Execution struct {
 	// Connections maps an approved propose_connection call to the id of the
 	// connection the person made on its card (tool call id -> connection id).
 	Connections map[string]string
+	// ChangeApprovalGrants maps an approved manage_change call whose card a
+	// person approved from the Reliant app to the control plane's grant id
+	// (tool call id -> grant id).
+	ChangeApprovalGrants map[string]string
 }
 type executionKey struct{}
 

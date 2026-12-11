@@ -105,7 +105,7 @@ func (a *AutomationApprovalActivity) Execute(ctx context.Context, in types.Autom
 	if err != nil {
 		return refuse(err)
 	}
-	out := types.AutomationApprovalPreview{Title: preview.Title, Hash: preview.Hash, NoApproval: !needsApproval, Connection: preview.Connection}
+	out := types.AutomationApprovalPreview{Title: preview.Title, Hash: preview.Hash, NoApproval: !needsApproval, Connection: preview.Connection, ChangeApproval: preview.ChangeApproval}
 	if preview.Kind == tools.PreviewKindConnectionProposal {
 		out.Kind = types.PreviewKindConnectionProposal
 	}

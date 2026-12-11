@@ -151,6 +151,16 @@ message Approval {
   // (an MCP tool's elicitation message, a confirmation's call summary).
   optional string body_markdown = 26;
 
+  // Set when an agent's manage_change call raised this approval to widen a
+  // Forge Change (launch, ramp up, roll out) in an environment that needs a
+  // person's approval (prod). The Reliant app approves it by first asking
+  // the control plane, with the person's own session, for a single-use grant
+  // of exactly this action (controlplane.v1.ChangesService.GrantChangeApproval),
+  // then sending the grant's id with Approve (change_approval_grant_id). An
+  // approval without a grant still resumes the run, but the agent's call is
+  // refused until the person approves it with an emailed code.
+  optional ChangeApprovalCard change_approval = 27;
+
   // Tool approvals (the removed APPROVAL_TYPE_TOOL) asked about one call to an
   // integration action, and described it with these.
   reserved 13, 14, 20, 21, 22;
@@ -198,6 +208,28 @@ message ConnectionProposal {
   string reason = 5;
 }
 
+// ChangeApprovalCard is the one widening action a manage_change approval
+// asks about, in the terms of controlplane.v1.GrantChangeApprovalRequest:
+// what the Reliant app asks the control plane to grant before it approves.
+message ChangeApprovalCard {
+  string change_id = 1;
+  // launch, ramp or roll_out.
+  string action = 2;
+  // The change's revision the card was built against.
+  int64 expected_revision = 3;
+  // The share of the audience in basis points (0-10000); 0 when everyone.
+  int32 percent_bp = 4;
+  // roll_out only: the variant given.
+  string variant = 5;
+  // roll_out only: the variant goes to everyone.
+  bool everyone = 6;
+  // The forge project (forge.yaml name) of the change's environment; "" for
+  // a project-less environment.
+  string project = 7;
+  // The environment's name (its id when the name could not be read).
+  string environment = 8;
+}
+
 // ListApprovalsByChatRequest lists pending approvals for a chat
 message ListApprovalsByChatRequest {
   string chat_id = 1 [(buf.validate.field).required = true];
@@ -217,6 +249,12 @@ message ApproveRequest {
   // (Approval.connection_proposal): required to approve one, and checked
   // against it (integration, owner, scope). Ignored for any other approval.
   optional string connection_id = 3;
+  // The control plane's grant for a Forge Change approval
+  // (Approval.change_approval): the id GrantChangeApproval returned to the
+  // approver's browser session. Recorded on the approval and handed to the
+  // agent's call, which may then widen the change; the control plane checks
+  // the grant itself. Ignored for any other approval.
+  optional string change_approval_grant_id = 4;
 }
 
 // ApproveResponse confirms the approval
@@ -242,6 +280,9 @@ message DenyResponse {
 message BatchApproveRequest {
   repeated string request_ids = 1;
   optional string action_taken = 2; // Which action button was clicked
+  // ApproveRequest.change_approval_grant_id for each Forge Change approval of
+  // the batch, by request id.
+  map<string, string> change_approval_grants = 3;
 }
 
 // BatchApproveResponse confirms the batch approval

@@ -18,6 +18,7 @@ import (
 
 	"github.com/reliant-labs/reliant/internal/automationpolicy"
 	"github.com/reliant-labs/reliant/internal/ctxkeys"
+	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/rctx"
 )
 
@@ -31,10 +32,15 @@ import (
 // interactive chat and runs only once the user approves exactly that action,
 // change, revision and percentage. The control plane enforces a person's
 // approval for production on its own as well: a token acting for the user
-// (what this tool holds) is refused there with reason approval_required,
-// which the tool turns into "ask the user to approve it in the Experiments
-// page, or for the emailed code". Reducing exposure — stop, end_run, a ramp
-// down — never waits for anyone.
+// (what this tool holds, marked as Reliant's server acting for them) is
+// refused there with reason approval_required unless the person approved
+// exactly this action. In a protected environment the card carries what to
+// approve (ActivationPreview.ChangeApproval); the Reliant app asks the
+// control plane, with the person's own session, for a single-use grant of it
+// before approving the card, and the call runs with that grant or an emailed
+// code (request_approval, step_up_code), never with neither
+// (changetools.Controller.ApplyChange). Reducing exposure — stop, end_run, a
+// ramp down — never waits for anyone.
 //
 // An unattended run is handed manage_change only when its step names it
 // (unattended.go), and may then only reduce exposure, draft and preview.
@@ -114,7 +120,10 @@ type ChangeSummary struct {
 	Key             string `json:"key"`
 	EnvironmentID   string `json:"environment_id"`
 	EnvironmentName string `json:"environment_name,omitempty"`
-	Description     string `json:"description,omitempty"`
+	// Project is the forge project (forge.yaml name) of the change's
+	// environment; "" for a project-less environment.
+	Project     string `json:"project,omitempty"`
+	Description string `json:"description,omitempty"`
 	// Mode is off, preview, everyone, rollout or experiment.
 	Mode string `json:"mode"`
 	// Unit is user, account or visitor.
@@ -190,6 +199,16 @@ type ChangeOp struct {
 	Variant    string
 	Everyone   bool
 	StepUpCode string
+	// ChangeApprovalGrantID is set when a person approved this call's card
+	// in the Reliant app with the control plane's grant in hand
+	// (ChangesService.GrantChangeApproval). The control plane matches the
+	// grant itself; its presence is what lets the call widen the change
+	// without a StepUpCode.
+	ChangeApprovalGrantID string
+	// CardApproved is set when the person approved this call's card (its
+	// hash matched). Outside a protected environment that card is the
+	// approval; the controller reads the change again to know which it is.
+	CardApproved bool
 }
 
 // ChangeApprovalCode is where RequestChangeApproval sent the one-time code.
@@ -455,7 +474,7 @@ const manageChangeDescription = `Draft, preview, launch, ramp, roll out or stop 
 - end_run: conclude an experiment or rollout without shipping a variant (back to preview). Never needs approval.
 - request_approval: email the user a one-time code for one launch, ramp up or roll-out in a protected environment.
 
-Production needs a person: in a protected environment (prod) the control plane refuses a launch, ramp up or roll-out from an agent with approval_required even after the card. Then ask the user to approve it in the Experiments page of the Forge console, or run request_approval and retry with the code they read to you as step_up_code. Launching or rolling out a variant the environment's current release does not declare is refused until a release that declares it is deployed. Unattended runs may only draft, preview, stop, end_run and ramp down.`
+Once the user approves its card, a launch, ramp up or roll-out runs. In a protected environment (prod) the card must be approved in the Reliant app (web or desktop), which is the user's own approval there; if the call is refused because the card was approved some other way, or the control plane answers approval_required, run request_approval and retry with the code the user reads to you as step_up_code. Launching or rolling out a variant the environment's current release does not declare is refused until a release that declares it is deployed. Unattended runs may only draft, preview, stop, end_run and ramp down.`
 
 type changeTool struct {
 	Tool
@@ -645,7 +664,7 @@ func (n normalizedChange) cardTitle(c ChangeSummary) string {
 	unit := orDefault(c.Unit, "user")
 	prod := ""
 	if c.ApprovalRequired {
-		prod = " This is a protected environment: the control plane also needs your approval in the Experiments page or an emailed code."
+		prod = " This is a protected environment: approving this card in the Reliant app is your approval to change it."
 	}
 	switch n.action {
 	case "launch":
@@ -742,7 +761,28 @@ func (t *changeTool) PrepareAutomation(ctx *rctx.ToolContext, call ToolCall, una
 	if !n.needsCard(c) {
 		return ActivationPreview{}, false, nil
 	}
-	return ActivationPreview{Title: n.cardTitle(c), Hash: n.hash(c)}, true, nil
+	return ActivationPreview{Title: n.cardTitle(c), Hash: n.hash(c), ChangeApproval: n.approvalCard(c)}, true, nil
+}
+
+// approvalCard is the action the Reliant app asks the control plane to grant
+// before it approves the card, when c's environment needs a person's
+// approval: exactly what Execute sends (the revision the card hashes, no
+// percentage for everyone). nil when it needs none.
+func (n normalizedChange) approvalCard(c ChangeSummary) *core.ChangeApprovalCard {
+	if !c.ApprovalRequired {
+		return nil
+	}
+	card := &core.ChangeApprovalCard{
+		ChangeID: c.ID, Action: n.action, ExpectedRevision: c.Revision, PercentBP: n.percentBP,
+		Project: c.Project, Environment: orDefault(c.EnvironmentName, c.EnvironmentID),
+	}
+	if n.action == "roll_out" {
+		card.Variant, card.Everyone = n.variant, n.everyone
+		if n.everyone {
+			card.PercentBP = 0
+		}
+	}
+	return card
 }
 
 func (t *changeTypedTool) Execute(ctx *rctx.ToolContext, p ManageChangeParams) (ToolResponse, error) {
@@ -796,6 +836,7 @@ func (t *changeTypedTool) Execute(ctx *rctx.ToolContext, p ManageChangeParams) (
 	if p.ExpectedRevision != 0 && p.ExpectedRevision != current.Revision {
 		return NewTextErrorResponse(fmt.Sprintf("Change %s moved since revision %d (it is at %d now). Read it again with get_change and retry. Nothing changed.", current.Key, p.ExpectedRevision, current.Revision)), nil
 	}
+	grantID, cardApproved := "", false
 	if n.needsCard(current) {
 		callID := ""
 		if call, ok := ctx.Value(ctxkeys.ToolCallContextKey).(*ctxkeys.ToolCallContext); ok && call != nil {
@@ -804,8 +845,9 @@ func (t *changeTypedTool) Execute(ctx *rctx.ToolContext, p ManageChangeParams) (
 		if exec.Approvals[callID] != n.hash(current) {
 			return NewTextErrorResponse(fmt.Sprintf("Change %s (%s) requires the user's approval card in an interactive chat, for exactly this change at its current revision. It was not run.", strings.ReplaceAll(n.action, "_", " "), current.Key)), nil
 		}
+		grantID, cardApproved = exec.ChangeApprovalGrants[callID], true
 	}
-	op := ChangeOp{Action: n.action, ChangeID: n.changeID, ExpectedRevision: current.Revision, StepUpCode: strings.TrimSpace(p.StepUpCode)}
+	op := ChangeOp{Action: n.action, ChangeID: n.changeID, ExpectedRevision: current.Revision, StepUpCode: strings.TrimSpace(p.StepUpCode), ChangeApprovalGrantID: grantID, CardApproved: cardApproved}
 	switch n.action {
 	case "preview":
 		op.Action, op.Activate = "set_preview", p.Activate
@@ -913,8 +955,10 @@ func describeChangeError(err error, action string) string {
 	}
 	switch apiErr.Reason {
 	case "approval_required":
-		return "this is a protected environment and it needs a person's approval to " + strings.ReplaceAll(orDefault(action, "do that"), "_", " ") +
-			". Ask the user to approve it in the Experiments page of the Forge console, or run manage_change action=request_approval and retry with the code they read to you as step_up_code"
+		return "this is a protected environment and it needs the user's own approval to " + strings.ReplaceAll(orDefault(action, "do that"), "_", " ") +
+			", and the control plane holds none for exactly this call (an approval from the card is single use and expires). Run manage_change action=request_approval and retry with the code the user reads to you as step_up_code"
+	case "agent_credential_required":
+		return "this is a protected environment and it needs the user's own approval, and the card was not approved in the Reliant app with the control plane's grant (it was approved some other way, or the control plane cannot grant one yet). Run manage_change action=request_approval and retry with the code the user reads to you as step_up_code"
 	case "approval_unavailable":
 		return "there is no person to send an approval code to for this credential; the user has to approve it in the Experiments page of the Forge console"
 	case "change_revision_conflict":
