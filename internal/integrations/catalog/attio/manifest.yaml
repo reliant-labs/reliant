@@ -1,0 +1,181 @@
+# yaml-language-server: $schema=../../manifest/schema/manifest.schema.json
+# Attio: the CRM GTM's CRM sync writes to. Authored from Attio's REST docs
+# (docs.attio.com/rest-api/guides/authentication.md, rate-limiting.md,
+# endpoint-reference/meta/identify.md), fetched 2026-12-11.
+#
+# Why this exists: the gtm-crm-sync workflow (v5 and earlier) read Attio's key
+# from the hosted secret ATTIO_SECRET, which only an org owner could grant,
+# from a terminal (reliant forge env secret allow). A saved Attio connection
+# is made in Settings like any other, so a person with only a Reliant
+# account can sync (design-repo-free-gtm.md G9). Workflows made from the v5
+# template keep reading the secret: nothing here changes them.
+#
+# A connection is ONE Attio workspace. Its credential is an access token: an
+# API key generated in Attio (Workspace settings > Developers), which Attio
+# sends as "Authorization: Bearer <token>". Attio's OAuth flow needs an
+# Attio app registered to Reliant (an unpublished one reaches at most 25
+# workspaces); it is not offered until one is. Scopes GTM's CRM sync needs:
+# record_permission:read-write, object_configuration:read-write,
+# note:read-write and user_management:read.
+#
+# FIXED BASE URL, as the growth manifest: the token is only ever sent to
+# api.attio.com. The request action takes a path relative to /v2 (what the
+# CRM sync renders), which its Go executor checks before anything is sent:
+# no host, scheme, userinfo, "//", dot segment, escaped slash or fragment can
+# move the request off the origin (internal/integrations/attio).
+#
+# Errors are JSON {"status_code", "type", "code", "message"}:
+#   400  validation (type invalid_request_error): permanent.
+#   401  bad or revoked token: reconnect.
+#   403  the token lacks a scope.
+#   404  not found in this workspace.
+#   409  conflict (a uniqueness rule).
+#   429  rate limited (100 reads/s, 25 writes/s; Retry-After): retryable.
+#   5xx  retryable.
+id: attio
+version: 1
+display_name: Attio
+description: >-
+  Your Attio CRM workspace: GTM's CRM sync records contacts, companies, notes
+  and deal stages there through it.
+icon: attio
+category: crm
+keywords: [attio, crm, contacts, companies, deals, pipeline, notes, records, sales, gtm]
+
+connection:
+  base_url: https://api.attio.com/v2
+  default_headers:
+    Accept: application/json
+  auth:
+    - api_key:
+        in: header
+        name: Authorization
+        prefix: "Bearer "
+        label: >-
+          Attio API key (Workspace settings > Developers). For GTM's CRM sync give it
+          record_permission:read-write, object_configuration:read-write,
+          note:read-write and user_management:read.
+  # Identify: GET /v2/self, needs no scope. A revoked or unknown token answers
+  # 200 {"active": false} with no workspace_id, which fails the probe.
+  probe:
+    path: /self
+    external_id: response.workspace_id
+    label: response.?workspace_name.orValue(response.workspace_id)
+
+actions:
+  - id: self.get
+    display_name: Identify the connection
+    summary: Which Attio workspace the connection's token belongs to, its scopes, and whether it is still active.
+    description: >-
+      Read the token's identity (GET /v2/self): whether it is active, the
+      workspace's id, name and slug, and the scopes it was given. A revoked or
+      deleted token is not an error: active is false. Needs no scope.
+    keywords: [whoami, identify, token, workspace, scopes, active]
+    placement: server
+    mutates: false
+    tool:
+      expose: true
+    params:
+      type: object
+      additionalProperties: false
+      properties:
+        connection: &connection
+          type: string
+          description: >-
+            Id of a saved Attio connection to use. Omit to use your default
+            Attio connection.
+    request:
+      method: GET
+      path: /self
+      errors: &attio_errors
+        - status: 429
+          retryable: true
+          message: "Attio rate limit reached; retry after the Retry-After time (usually the next second)."
+        - status: 401
+          retryable: false
+          message: >-
+            Attio rejected the token ({{ type(response) == map ? response.?message.orValue('unauthorized') : 'unauthorized' }}):
+            it was revoked or mistyped. Reconnect Attio in Settings with a current API key.
+        - status: 403
+          retryable: false
+          message: >-
+            Attio refused the request ({{ type(response) == map ? response.?message.orValue('forbidden') : 'forbidden' }}).
+            The API key lacks a scope this call needs: give it the scopes in Attio's developer settings.
+        - status: 404
+          retryable: false
+          message: "Attio returned not found ({{ type(response) == map ? response.?message.orValue('not found') : 'not found' }}): the record or attribute does not exist in this workspace."
+        - status_min: 400
+          status_max: 499
+          retryable: false
+          message: "Attio refused the request (HTTP {{ status }}): {{ type(response) == map ? response.?message.orValue('bad request') : 'bad request' }}."
+        - status_min: 500
+          status_max: 599
+          retryable: true
+          message: "Attio failed on its side (HTTP {{ status }}); retry."
+      response_format: json
+      max_response_bytes: 1048576
+    output:
+      select: >-
+        {"active": response.?active.orValue(false),
+         "workspace_id": response.?workspace_id.orValue(''),
+         "workspace_name": response.?workspace_name.orValue(''),
+         "workspace_slug": response.?workspace_slug.orValue(''),
+         "scope": response.?scope.orValue('')}
+      schema:
+        type: object
+        properties:
+          active: { type: boolean, description: False when the token was revoked or deleted. }
+          workspace_id: { type: string }
+          workspace_name: { type: string }
+          workspace_slug: { type: string }
+          scope: { type: string, description: The token's scopes, space-separated. }
+
+  - id: request
+    display_name: Attio API request
+    summary: Send one request to Attio's REST API (a path under /v2), as GTM's CRM sync renders it.
+    description: >-
+      For workflows only (an action node), never an agent tool: one request
+      to Attio's REST API at a path relative to https://api.attio.com/v2, with
+      a JSON body. GTM's CRM sync sends the requests its CRM connector renders
+      through it. The path is checked before anything is sent: it starts with
+      /, has no //, . or .. segment, escaped slash, backslash, fragment or
+      scheme, and its query string is plain, so it can never leave Attio's
+      API. Returns the response status and its JSON body.
+    keywords: [attio, api, request, rest, crm sync, records, notes, deals]
+    placement: server
+    mutates: true
+    executor: go:attio.request
+    tool:
+      expose: false
+    params:
+      type: object
+      additionalProperties: false
+      required: [method, path]
+      properties:
+        method:
+          type: string
+          enum: [GET, POST, PUT, PATCH]
+          title: Method
+          description: The HTTP method.
+        path:
+          type: string
+          minLength: 2
+          maxLength: 2000
+          pattern: "^/[A-Za-z0-9._~!$&'()*+,;=:@/%?-]*$"
+          title: Path
+          description: >-
+            The path under https://api.attio.com/v2, starting with /, with an
+            optional plain query string, already escaped.
+          examples: ["/objects/people/records?matching_attribute=email_addresses"]
+        body:
+          type: [object, array, "null"]
+          title: Body
+          description: The JSON body of a POST, PUT or PATCH. Not sent with GET.
+          examples: [{"data": {"values": {"email_addresses": ["jordan@example.com"]}}}]
+        connection: *connection
+    output:
+      schema:
+        type: object
+        properties:
+          status: { type: integer, description: The response status code. }
+          json: { description: The parsed JSON body of the response. }

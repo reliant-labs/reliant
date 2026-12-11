@@ -46,6 +46,12 @@ type Deps struct {
 	//
 	// forge:optional-dep
 	Deciders RunDeciders
+	// ConnectionGrants decides a connection-grant card (an access request
+	// for a host-pinned connection). Optional: without it such a card can be
+	// decided only from Settings → Integrations → the connection → Requests.
+	//
+	// forge:optional-dep
+	ConnectionGrants ConnectionGrantDecider
 }
 
 // validateDeps returns an error if any required Deps field is nil. The

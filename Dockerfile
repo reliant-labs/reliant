@@ -12,7 +12,7 @@
 # deploy time: `user: root` in compose or securityContext in k8s.
 
 # ── Build ────────────────────────────────────────────────────────────────────
-# golang:1.27.4-BOOKWORM (glibc), pinned by digest, pulled via the GCP Artifact
+# golang:1.27.5-BOOKWORM (glibc), pinned by digest, pulled via the GCP Artifact
 # Registry pull-through cache (dodges Docker Hub's per-IP rate limit).
 #
 # The builder's libc is load-bearing, not incidental. CGO_ENABLED=0 does NOT
@@ -35,7 +35,7 @@
 # /usr/lib/aarch64-linux-gnu/. scripts/check-image-interp.sh enforces this in
 # CI, because a build-only check cannot see it — the image builds fine and
 # only fails at exec.
-FROM --platform=$BUILDPLATFORM us-docker.pkg.dev/reliant-nonprod-490701/dockerhub/library/golang@sha256:4fa7c968ba93f1635670522dbb01a2c78150443e1385746924566079f36570ea AS builder
+FROM --platform=$BUILDPLATFORM us-docker.pkg.dev/reliant-nonprod-490701/dockerhub/library/golang@sha256:d4287285014a0f2664e06158c254c19ac707abbdc2120e66cf6a5b6b6d29ed8f AS builder
 ARG TARGETARCH
 RUN apt-get update && apt-get install -y --no-install-recommends git && rm -rf /var/lib/apt/lists/*
 WORKDIR /app

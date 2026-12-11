@@ -17,7 +17,6 @@ import (
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	cfg "github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/db"
-	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/logging"
 	"github.com/reliant-labs/reliant/internal/preset"
 	"github.com/reliant-labs/reliant/internal/telemetry"
@@ -397,18 +396,9 @@ func (a *LoadWorkflowActivity) resolveWorkflowContext(ctx context.Context, chatI
 		return nil, fmt.Errorf("failed to get chat: %w", err)
 	}
 
+	o := workflowsource.ChatOptions(chat)
 	wfCtx := &workflowContext{
-		userID:    chat.UserID,
-		projectID: chat.ProjectID,
-		// The chat's origin, not its trigger id: deleting the trigger clears
-		// the id, and must not switch a running automation to account-first.
-		projectFirst: chat.Origin == core.ChatOriginAutomation,
-	}
-	if chat.LaunchKind == string(core.TriggerEventKindBuilderTest) && chat.WorkflowName != nil {
-		wfCtx.draftRoot = *chat.WorkflowName
-	}
-	if !chat.NoMachine && chat.ActiveDaemonID != nil {
-		wfCtx.daemonID = *chat.ActiveDaemonID
+		userID: o.UserID, projectID: o.ProjectID, projectFirst: o.ProjectFirst, draftRoot: o.DraftRoot, daemonID: o.DaemonID,
 	}
 
 	return wfCtx, nil

@@ -37,13 +37,14 @@ type Deps struct {
 	// nil is ErrAnalyticsUnavailable.
 	// forge:optional-dep
 	CP ObservabilityClient
-	// Token returns the analytics access token (GtmConfig.analytics_token),
-	// read on every query. nil, or an empty token, is
-	// gtm.ErrAnalyticsUnavailable: the read fails closed.
+	// Token is where each query's control-plane access token comes from:
+	// one minted for the caller (NewMintedTokens), or the deprecated
+	// GtmConfig.analytics_token (StaticToken, WithOverride). nil, or an
+	// empty token, is gtm.ErrAnalyticsUnavailable: the read fails closed.
 	// forge:optional-dep
-	Token func() string
+	Token TokenSource
 	// Envs resolves AnalyticsQuery.Environment to environment ids
-	// (NewEnvResolver over the same token). nil: a query naming an
+	// (NewEnvResolver over the same TokenSource). nil: a query naming an
 	// environment is refused (ErrEnvFilterUnavailable), never read across
 	// every environment.
 	// forge:optional-dep
@@ -57,7 +58,7 @@ type Deps struct {
 // client is Service over QueryPanel.
 type client struct {
 	cp    ObservabilityClient
-	token func() string
+	token TokenSource
 	envs  EnvResolver
 	log   *slog.Logger
 }
@@ -172,31 +173,48 @@ func inClusterService(host string) bool {
 // namespaces.
 var dnsLabel = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$`)
 
-// Query runs q over orgID's product events.
-func (c *client) Query(ctx context.Context, orgID string, q gtm.AnalyticsQuery) (gtm.AnalyticsResult, error) {
-	token := ""
-	if c.token != nil {
-		token = strings.TrimSpace(c.token())
+// Query runs q over orgID's product events with a token acting as userID.
+// When the control plane refuses a token the source cached (revoked, or
+// rotated by another process), it is forgotten and the query runs once more
+// with a fresh one.
+func (c *client) Query(ctx context.Context, userID, orgID string, q gtm.AnalyticsQuery) (gtm.AnalyticsResult, error) {
+	res, token, err := c.query(ctx, userID, orgID, q)
+	if token != "" && errors.Is(err, errCredentialRefused) {
+		if f, ok := c.token.(TokenForgetter); ok && f.Forget(userID, orgID, token) {
+			res, _, err = c.query(ctx, userID, orgID, q)
+		}
 	}
-	if c.cp == nil || token == "" {
-		return gtm.AnalyticsResult{}, gtm.ErrAnalyticsUnavailable
+	return res, err
+}
+
+// query is one attempt at Query, and the token it sent ("" if none).
+func (c *client) query(ctx context.Context, userID, orgID string, q gtm.AnalyticsQuery) (gtm.AnalyticsResult, string, error) {
+	if c.cp == nil || c.token == nil {
+		return gtm.AnalyticsResult{}, "", gtm.ErrAnalyticsUnavailable
 	}
 	if err := validate(orgID, q); err != nil {
-		return gtm.AnalyticsResult{}, err
+		return gtm.AnalyticsResult{}, "", err
+	}
+	token, err := c.token.Token(ctx, userID, orgID)
+	if err != nil {
+		return gtm.AnalyticsResult{}, "", err
+	}
+	if token = strings.TrimSpace(token); token == "" {
+		return gtm.AnalyticsResult{}, "", gtm.ErrAnalyticsUnavailable
 	}
 	// An Environment narrows the read to the ids it resolves to; a lookup
 	// that fails fails the read, never widening it to every environment.
 	var envIDs []string
 	if q.Environment != "" {
 		if c.envs == nil {
-			return gtm.AnalyticsResult{}, errEnvFilterUnavailable
+			return gtm.AnalyticsResult{}, token, errEnvFilterUnavailable
 		}
-		ids, err := c.envs.Resolve(ctx, orgID, q.Environment, q.ProjectID)
+		ids, err := c.envs.Resolve(ctx, userID, orgID, q.Environment, q.ProjectID)
 		if err != nil {
-			return gtm.AnalyticsResult{}, err
+			return gtm.AnalyticsResult{}, token, err
 		}
 		if len(ids) == 0 {
-			return gtm.AnalyticsResult{}, errEnvLookupFailed
+			return gtm.AnalyticsResult{}, token, errEnvLookupFailed
 		}
 		envIDs = ids
 	}
@@ -204,22 +222,22 @@ func (c *client) Query(ctx context.Context, orgID string, q gtm.AnalyticsQuery) 
 	if q.Template.PeriodTemplate() {
 		r, err := c.queryPeriods(ctx, token, orgID, q, envIDs)
 		if err != nil {
-			return gtm.AnalyticsResult{}, err
+			return gtm.AnalyticsResult{}, token, err
 		}
 		res = r
 	} else {
 		resp, err := c.read(ctx, token, orgID, q, envIDs)
 		if err != nil {
-			return gtm.AnalyticsResult{}, err
+			return gtm.AnalyticsResult{}, token, err
 		}
 		if res, err = decode(q, resp); err != nil {
 			c.log.WarnContext(ctx, "gtm analytics: QueryPanel answer not understood",
 				"template", string(q.Template), "error", err)
-			return gtm.AnalyticsResult{}, errBadResponse
+			return gtm.AnalyticsResult{}, token, errBadResponse
 		}
 	}
 	res.Environment, res.ProjectID, res.EnvironmentIDs = q.Environment, q.ProjectID, envIDs
-	return res, nil
+	return res, token, nil
 }
 
 // read is one QueryPanel call for q over envIDs, its failure mapped to a
@@ -274,6 +292,9 @@ func (c *client) queryPeriods(ctx context.Context, token, orgID string, q gtm.An
 		res.Truncated = res.Truncated || resp.GetTruncated()
 	}
 	sortPeriods(res.Rows)
+	if q.Template == gtm.AnalyticsRetention {
+		res.HiddenGroups += suppressRetention(res.Rows)
+	}
 	return res, nil
 }
 
