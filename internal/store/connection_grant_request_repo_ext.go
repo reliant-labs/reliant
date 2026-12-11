@@ -134,6 +134,20 @@ func UpsertGrantRequest(ctx context.Context, db orm.Context, r *core.ConnectionG
 			if err != nil {
 				return err
 			}
+			if r.OwnerConsentBy != "" {
+				// Lock/update the still-pending row so a concurrent decision
+				// cannot acquire consent after it has been decided.
+				err = db.Bun().NewUpdate().Model(&existing).
+					Set("owner_consent_by = ?", r.OwnerConsentBy).
+					Where("id = ? AND status = ?", existing.ID, core.GrantRequestPending).
+					Returning("?TableColumns").Scan(ctx)
+				if errors.Is(err, sql.ErrNoRows) {
+					return nil
+				}
+				if err != nil {
+					return err
+				}
+			}
 			out = grantRequestToCore(&existing)
 			return nil
 		})
@@ -198,7 +212,7 @@ func HasPendingGrantRequestBy(ctx context.Context, db orm.Context, connectionID 
 		Where("coalesce(?, '') = ?", bun.Ident(ConnectionGrantRequestFieldWorkflowID), p.WorkflowID).
 		Where("coalesce(?, '') = ?", bun.Ident(ConnectionGrantRequestFieldProjectID), p.ProjectID).
 		Where("coalesce(?, '') = ?", bun.Ident(ConnectionGrantRequestFieldPath), p.Path).
-		Where("? = ?", bun.Ident(ConnectionGrantRequestFieldRequestedBy), requestedBy).
+		Where("(requested_by = ? OR owner_consent_by = ?)", requestedBy, requestedBy).
 		Exists(ctx)
 }
 
@@ -368,7 +382,8 @@ func grantRequestFromCore(r *core.ConnectionGrantRequest) *ConnectionGrantReques
 		ID: r.ID, ConnectionID: r.ConnectionID, WorkflowSource: w.Source,
 		WorkflowID: emptyToNil(w.WorkflowID), ProjectID: emptyToNil(w.ProjectID), Path: emptyToNil(w.Path),
 		DefinitionDigest: w.Digest, RequestedBy: r.RequestedBy, RunID: emptyToNil(r.RunID), Status: r.Status,
-		ContextUserID: emptyToNil(r.Context.UserID), ContextProjectID: emptyToNil(r.Context.ProjectID),
+		OwnerConsentBy: emptyToNil(r.OwnerConsentBy),
+		ContextUserID:  emptyToNil(r.Context.UserID), ContextProjectID: emptyToNil(r.Context.ProjectID),
 		ContextDaemonID: emptyToNil(r.Context.DaemonID), ContextProjectFirst: r.Context.ProjectFirst,
 		ContextDraftRoot: emptyToNil(r.Context.DraftRoot),
 	}
@@ -382,6 +397,7 @@ func grantRequestToCore(row *ConnectionGrantRequest) *core.ConnectionGrantReques
 			ProjectID: deref(row.ProjectID), Path: deref(row.Path), Digest: row.DefinitionDigest,
 		},
 		RequestedBy: row.RequestedBy, RunID: deref(row.RunID), Status: row.Status,
+		OwnerConsentBy: deref(row.OwnerConsentBy),
 		Context: core.GrantRequestContext{
 			UserID: deref(row.ContextUserID), ProjectID: deref(row.ContextProjectID), DaemonID: deref(row.ContextDaemonID),
 			ProjectFirst: row.ContextProjectFirst, DraftRoot: deref(row.ContextDraftRoot),

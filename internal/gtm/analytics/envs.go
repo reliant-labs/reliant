@@ -4,6 +4,7 @@ package analytics
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"net/http"
 	"sort"
@@ -26,12 +27,14 @@ import (
 const AllEnvironments = "all environments"
 
 // EnvResolver maps a deploy environment name to the ids of the org's live
-// environments that carry it. Names are unique per project, not per org, so
-// with no projectID every project's match comes back (project-less ones
-// included); with one, only that project's. An unknown name is a
-// *gtm.ValidationError that lists the names there are.
+// environments that carry it, as userID sees them (the lookup runs with a
+// token acting as userID, which needs deploy:read in the org). Names are
+// unique per project, not per org, so with no projectID every project's
+// match comes back (project-less ones included); with one, only that
+// project's. An unknown name is a *gtm.ValidationError that lists the names
+// there are.
 type EnvResolver interface {
-	Resolve(ctx context.Context, orgID, name, projectID string) ([]string, error)
+	Resolve(ctx context.Context, userID, orgID, name, projectID string) ([]string, error)
 }
 
 // DeployClient is the one DeployService rpc the resolver calls.
@@ -75,10 +78,10 @@ const maxScopeEnvIDs = 50
 type EnvResolverDeps struct {
 	// CP is the control plane's DeployService (NewDeployClient).
 	CP DeployClient
-	// Token returns the analytics access token: the same one the reader
-	// sends (GtmConfig.analytics_token), minted with obs:read and
-	// deploy:read and used only by the analytics read path.
-	Token func() string
+	// Token is the reader's TokenSource: the lookup sends the same token
+	// the panel query does (obs:read and deploy:read), and nothing but the
+	// analytics read path uses it.
+	Token TokenSource
 	// TTL is how long a resolution is cached; 0 is DefaultEnvCacheTTL.
 	TTL time.Duration
 	// Now is the clock; nil is time.Now.
@@ -104,7 +107,10 @@ func NewEnvResolver(d EnvResolverDeps) EnvResolver {
 	return r
 }
 
-type envKey struct{ org, name, project string }
+// envKey is one resolution: per user, because whether the lookup is allowed
+// at all (deploy:read) is the user's, and a resolution one user may make is
+// never handed to another who may not.
+type envKey struct{ user, org, name, project string }
 
 type envEntry struct {
 	ids     []string
@@ -123,7 +129,7 @@ var _ EnvInvalidator = (*envResolver)(nil)
 
 type envResolver struct {
 	cp    DeployClient
-	token func() string
+	token TokenSource
 	ttl   time.Duration
 	now   func() time.Time
 	log   *slog.Logger
@@ -134,16 +140,25 @@ type envResolver struct {
 
 // Resolve implements EnvResolver. Only a resolution is cached; an unknown
 // name or a failure asks the control plane again next time.
-func (r *envResolver) Resolve(ctx context.Context, orgID, name, projectID string) ([]string, error) {
-	key := envKey{orgID, name, projectID}
+func (r *envResolver) Resolve(ctx context.Context, userID, orgID, name, projectID string) ([]string, error) {
+	key := envKey{userID, orgID, name, projectID}
 	if ids, ok := r.cached(key); ok {
 		return ids, nil
 	}
-	token := ""
-	if r.token != nil {
-		token = strings.TrimSpace(r.token())
+	if r.cp == nil || r.token == nil {
+		return nil, errEnvFilterUnavailable
 	}
-	if r.cp == nil || token == "" {
+	token, err := r.token.Token(ctx, userID, orgID)
+	if err != nil {
+		// A source with nothing configured is this filter not being
+		// configured; any other failure (a refused or failed mint) says
+		// what it is.
+		if errors.Is(err, gtm.ErrAnalyticsUnavailable) {
+			return nil, errEnvFilterUnavailable
+		}
+		return nil, err
+	}
+	if token = strings.TrimSpace(token); token == "" {
 		return nil, errEnvFilterUnavailable
 	}
 	in := &deployv1.ListDeployEnvironmentsRequest{OrgId: &orgID}
@@ -201,11 +216,16 @@ func (r *envResolver) Resolve(ctx context.Context, orgID, name, projectID string
 	return append([]string(nil), ids...), nil
 }
 
-// Invalidate implements EnvInvalidator.
+// Invalidate implements EnvInvalidator: it forgets the resolution for every
+// user, since the ids are stale for all of them.
 func (r *envResolver) Invalidate(orgID, name, projectID string) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	delete(r.cache, envKey{orgID, name, projectID})
+	for k := range r.cache {
+		if k.org == orgID && k.name == name && k.project == projectID {
+			delete(r.cache, k)
+		}
+	}
 }
 
 func (r *envResolver) cached(key envKey) ([]string, bool) {

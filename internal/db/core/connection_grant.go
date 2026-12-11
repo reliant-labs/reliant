@@ -152,6 +152,9 @@ type ConnectionGrantRequest struct {
 	Workflow    GrantPrincipal
 	RequestedBy string
 	RunID       string
+	// OwnerConsentBy records the owner's explicit ask without replacing the
+	// original requester, run or resolution context on a deduplicated request.
+	OwnerConsentBy string
 	// Context is what the request's digest was computed in; an approval
 	// recomputes in it. It is not part of the request's identity.
 	Context   GrantRequestContext
