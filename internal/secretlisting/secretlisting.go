@@ -155,11 +155,15 @@ func ExecUseName(e secretstorev1.ExecUse) string {
 // Deps are what the worker's Controller reaches the control plane through.
 type Deps struct {
 	// ControlPlane names the control plane; it must be hosted (the caller
-	// builds no Controller when self-hosted).
+	// builds no Controller when self-hosted). Unused when Client is set.
+	// forge:optional-dep
 	ControlPlane *configv1.ControlPlaneConfig
 	// Session is the user's live session token; nil means auth.GetUserJWT.
+	// forge:optional-dep
 	Session func(userID string) (string, bool)
-	// Client overrides the rpc client (tests).
+	// Client overrides the rpc client (tests); nil builds one for
+	// ControlPlane.
+	// forge:optional-dep
 	Client Client
 }
 
