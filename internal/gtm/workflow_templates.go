@@ -62,7 +62,7 @@ var defaultWorkflowTemplates = []DefaultWorkflowTemplate{
 		RequiredTools: []string{"run_gtm_blog_publisher"},
 		// 3, not 2: v2 is the repo-write publisher of #4432 (not on main).
 		Version:       3,
-		DescriptionMD: "Publishes the campaign's APPROVED long posts to the org's hosted blog, with no machine (set it up in GTM settings > Blog): every morning the posts a person pressed Publish to blog on for a later date go live at that time, and each approved post still waiting for a press is asked about once in the Inbox; nothing goes live without that press." + enableInProject,
+		DescriptionMD: "Publishes the org's APPROVED long posts to its hosted blog, with no machine (set it up in GTM settings > Blog): every morning the posts a person pressed Publish to blog on for a later date go live at that time, and each approved post still waiting for a press is asked about once in the Inbox; nothing goes live without that press." + enableInProject,
 		Definition:    blogPublisherYAML,
 	},
 	{
@@ -865,8 +865,8 @@ edges:
     default: sync
 `
 
-// blogPublisherYAML publishes the campaign's approved long posts to the
-// org's hosted blog, with no machine and no model: one node,
+// blogPublisherYAML publishes the org's approved long posts to its hosted
+// blog, org-wide (no campaign), with no machine and no model: one node,
 // run_gtm_blog_publisher, puts the held posts whose scheduled time has come
 // on the blog (each under the press of the person who approved its text)
 // and lists the approved posts waiting for a press; each gets one async
@@ -874,7 +874,7 @@ edges:
 // live without a person's Publish to blog press.
 const blogPublisherYAML = `name: gtm-blog-publisher
 title: GTM blog publisher
-description: Publishes the APPROVED long posts of one GTM campaign to the org's hosted blog with no machine; each post goes live only by a person's Publish to blog press.
+description: Publishes the org's APPROVED long posts to its hosted blog with no machine; each post goes live only by a person's Publish to blog press.
 inputs:
 ` + campaignInput + `triggers:
   - name: daily

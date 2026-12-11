@@ -325,7 +325,7 @@ func TestWorkflowTemplates(t *testing.T) {
 			"founder-reminders": false, "fundraising-research": false, "fundraising-review": false, "growth-review": false, "investor-update": false, "teardown-outreach": false, "video-shotlist": false,
 		}, mcp)
 		assert.Equal(t, map[string]bool{
-			"prospect-finder": true, "crm-sync": false, "blog-publisher": true,
+			"prospect-finder": true, "crm-sync": false, "blog-publisher": false,
 			"drafter": false, "reply-watcher": false, "follow-up-sender": false,
 			"founder-reminders": false, "fundraising-research": false, "fundraising-review": false, "growth-review": false, "investor-update": false, "teardown-outreach": false, "video-shotlist": false,
 		}, machine)
@@ -468,12 +468,14 @@ func TestDefaultWorkflowTemplatesShape(t *testing.T) {
 			if d.Purpose == WorkflowReplyWatcher {
 				assert.NotContains(t, d.Definition, "campaign_id", "one per mailbox: no campaign to name")
 				assert.Contains(t, d.DescriptionMD, "stored where every member of the org can read them")
-			} else if d.Purpose != WorkflowCRMSync {
-				// The CRM sync drains the org's outbox: it names no campaign.
+			} else if d.Purpose != WorkflowCRMSync && d.Purpose != WorkflowBlogPublisher {
+				// The CRM sync drains the org's outbox and the blog publisher
+				// the org's hosted blog: they name no campaign.
 				assert.Contains(t, d.Definition, "{{ inputs.campaign_id }}")
 			}
-			// The CRM sync drains the org's outbox: no campaign's brief.
-			if d.Purpose != WorkflowReplyWatcher && d.Purpose != WorkflowCRMSync {
+			// The CRM sync drains the org's outbox and the blog publisher
+			// publishes texts a person approved: no campaign's brief.
+			if d.Purpose != WorkflowReplyWatcher && d.Purpose != WorkflowCRMSync && d.Purpose != WorkflowBlogPublisher {
 				assert.Contains(t, d.Definition, "get_gtm_campaign_brief", "a run reads the brief first")
 			}
 			text := d.Definition + d.DescriptionMD
