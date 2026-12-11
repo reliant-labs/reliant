@@ -34,6 +34,7 @@ func (s *Service) CreateItem(
 		EmailTo:           m.GetEmailTo(),
 		EmailSubject:      m.GetEmailSubject(),
 		ContactID:         m.GetContactId(),
+		EventID:           m.GetEventId(),
 		FollowUpOfItemID:  m.GetFollowUpOfItemId(),
 		FollowUpAfterDays: m.GetFollowUpAfterDays(),
 		InThread:          m.InThread,

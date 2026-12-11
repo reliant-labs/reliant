@@ -124,6 +124,7 @@ func itemFromRow(r *store.GtmItem) Item {
 		InThread:            inThread(r),
 		PublishPRURL:        deref(r.PublishPrURL),
 		UTMTagging:          utmTaggingOf(r),
+		EventID:             deref(r.EventID),
 	}
 }
 

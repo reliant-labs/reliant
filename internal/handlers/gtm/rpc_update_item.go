@@ -39,6 +39,7 @@ func (s *Service) UpdateItem(
 		Status:            optEnumIn[gtmsvc.ItemStatus](m.Status),
 		PublishedURL:      m.PublishedUrl,
 		ContactID:         m.ContactId,
+		EventID:           m.EventId,
 		FeedbackReason:    m.FeedbackReason,
 		FollowUpOfItemID:  m.FollowUpOfItemId,
 		FollowUpAfterDays: m.FollowUpAfterDays,
