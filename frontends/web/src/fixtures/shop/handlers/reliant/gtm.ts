@@ -399,7 +399,7 @@ const ideasRemoved = () => new ConnectError("ideas are folded into strategies: u
 const SOURCED_KINDS = [GtmClaimSourceKind.CODE, GtmClaimSourceKind.DOCS, GtmClaimSourceKind.PRICING_CATALOG, GtmClaimSourceKind.PRODUCT_PAGE];
 const SHA = /^[0-9a-f]{40}$/;
 const MAX_EXCERPT_LEN = 2000;
-const NO_FIRST_PARTY = "a person must set your first-party domains and repos in Positioning & facts first";
+const NO_FIRST_PARTY = "set your first-party domains and repos in Positioning & facts first";
 
 const isCodeHost = (h: string) =>
   ["github.com", "githubusercontent.com", "bitbucket.org", "gitlab.com"].some((c) => h === c || h.endsWith(`.${c}`)) || h.split(".")[0] === "gitlab" || h.includes(".gitlab.");
@@ -1780,7 +1780,7 @@ export function gtmHandlers({ firstRun = false }: { firstRun?: boolean } = {}) {
       const names = [...new Map(req.productNames.map((n) => n.trim().replace(/\s+/g, " ")).filter(Boolean).map((n) => [n.toLowerCase(), n] as const)).values()];
       all.firstPartySources = create(GtmFirstPartySourcesSchema, {
         orgId: req.orgId, domains: norm("domains", req.domains), repos: norm("repos", req.repos), productNames: names,
-        revision: all.firstPartySources.revision + 1, updatedBy: GTM_SAMPLE_PERSON, updatedAt: nowTs(),
+        revision: all.firstPartySources.revision + 1, updatedBy: GTM_SAMPLE_PERSON, updatedByKind: GtmActorKind.PERSON, updatedAt: nowTs(),
       });
       return { sources: all.firstPartySources };
     },

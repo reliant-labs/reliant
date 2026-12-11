@@ -66,7 +66,7 @@ function expectFactRules(prompt: string) {
     "Save a fact with save_gtm_fact as SOURCED only when its evidence sits on one of those domains (or a subdomain) or under one of those repos, with a short excerpt quoted from it; a code link must be a commit-pinned permalink.",
   );
   expect(prompt).toContain(
-    "If no first-party sources are set, save each fact as UNVERIFIED with its source, and ask me to set our first-party domains, repos and product names in Positioning & facts.",
+    "If no first-party sources are set, set our own domains, repos and product names first with save_gtm_first_party_sources (only what we own and run, from our repo and site), and tell me what you set; until they are set, save each fact as UNVERIFIED with its source.",
   );
   expect(prompt).toContain("Claims about other companies, customer counts, outcomes and certifications are never SOURCED: save one VERIFIED only on the source's own words, with the exact excerpt the server finds at its public URL (a comparison needs the other company's own page), and otherwise as UNVERIFIED with its source, for a person to verify.");
   expect(prompt).toContain("Never vouch for a fact yourself: you set VERIFIED only through save_gtm_fact, which checks the excerpt at the source, and you never edit a fact a person verified.");

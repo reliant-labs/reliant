@@ -24930,7 +24930,7 @@
               "Declared": true,
               "None": "read-only"
             },
-            "Description": "GetFirstPartySources returns the org's own domains and repos: where a\nSOURCED claim's evidence must be. An org that has none gets empty lists\nat revision 0, and nothing can be SOURCED until a person sets them."
+            "Description": "GetFirstPartySources returns the org's own domains and repos: where a\nSOURCED claim's evidence must be. An org that has none gets empty lists\nat revision 0, and nothing can be SOURCED until a person or an agent\nsets them."
           },
           {
             "Name": "UpdateFirstPartySources",
@@ -24954,7 +24954,7 @@
               "TargetKind": "gtm_first_party_sources",
               "Writer": "INTERCEPTOR"
             },
-            "Description": "UpdateFirstPartySources replaces the org's own domains and repos: a\nperson's act (an agent or access token is PermissionDenied).\nexpected_revision 0 creates them; a stale one is Aborted."
+            "Description": "UpdateFirstPartySources replaces the org's own domains and repos. A\nperson or an agent may (an access token acts as an agent), and the\nsources record which (updated_by_kind). An agent may set lists that are\nempty or that an agent set; changing a list a person set is\nFailedPrecondition for it, unless the person said yes in the agent's\nchat (the save_gtm_first_party_sources tool). expected_revision 0\ncreates them; a stale one is Aborted."
           },
           {
             "Name": "ListClaims",
@@ -32923,6 +32923,19 @@
               "name": "product_names",
               "kind": "string",
               "repeated": true
+            },
+            {
+              "name": "updated_by_kind",
+              "kind": "enum",
+              "type_name": "reliant.v1.GtmActorKind"
+            },
+            {
+              "name": "updated_chat_id",
+              "kind": "string"
+            },
+            {
+              "name": "confirmed_by_person",
+              "kind": "bool"
             }
           ],
           "reliant.v1.GtmIdea": [

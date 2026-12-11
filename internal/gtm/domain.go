@@ -803,8 +803,11 @@ type ItemFilter struct {
 	NeedsResponse *bool
 	// GmailThreadID, when not "", keeps the items sent in that thread.
 	GmailThreadID string
-	Limit         int
-	Offset        int
+	// EventID is a nil link (any), a pointer to "" (no event) or an
+	// event's id: the items drafted for it.
+	EventID *string
+	Limit   int
+	Offset  int
 }
 
 // ClaimFilter selects claims for Store.ListClaims.

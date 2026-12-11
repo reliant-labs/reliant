@@ -14,6 +14,67 @@ import (
 	"github.com/reliant-labs/reliant/internal/store/storetest"
 )
 
+// Legacy servers know only the lists, revision, user and timestamp. Their
+// person writes must invalidate agent ownership, including after rollback.
+func TestFirstPartySources_LegacyPersonWrite(t *testing.T) {
+	for _, field := range []string{"domains", "repos", "product_names"} {
+		t.Run(field, func(t *testing.T) {
+			env := storetest.New(t)
+			st := NewStore(env.ORM)
+			svc := New(Deps{Store: st, Gate: allowGate(orgA)})
+			ctx := context.Background()
+			in := UpdateFirstPartySourcesInput{
+				Domains: []string{"acme.dev"}, Repos: []string{"github.com/acme/"}, ProductNames: []string{"Acme"},
+			}
+			set, err := svc.UpdateFirstPartySources(ctx, agent, in)
+			require.NoError(t, err)
+			// A second explicit agent write must not be mistaken for legacy SQL
+			// merely because its ownership values are unchanged.
+			in.ExpectedRevision = set.Revision
+			in.Domains = []string{"acme.io"}
+			set, err = svc.UpdateFirstPartySources(ctx, agent, in)
+			require.NoError(t, err)
+			row, err := st.GetFirstPartySources(ctx, orgA)
+			require.NoError(t, err)
+			require.Equal(t, string(WrittenByAgent), row.DomainsWrittenBy)
+
+			_, err = env.ORM.Exec(ctx, `UPDATE gtm_first_party_sources SET
+				domains = ARRAY['acme.io'], repos = ARRAY['github.com/acme/'], product_names = ARRAY['Acme'], revision = revision + 1,
+				updated_by = $1, updated_at = $2 WHERE org_id = $3 AND revision = $4`,
+				"legacy-person", time.Now(), orgA, set.Revision)
+			require.NoError(t, err)
+			// Change exactly one list using BASE's column set.
+			value := "person.example"
+			switch field {
+			case "repos":
+				value = "github.com/person/"
+			case "product_names":
+				value = "Person Product"
+			}
+			_, err = env.ORM.Exec(ctx, `UPDATE gtm_first_party_sources SET `+field+` = ARRAY[$1]::text[],
+				revision = revision + 1, updated_by = $2, updated_at = $3 WHERE org_id = $4`,
+				value, "legacy-person", time.Now(), orgA)
+			require.NoError(t, err)
+			row, err = st.GetFirstPartySources(ctx, orgA)
+			require.NoError(t, err)
+			owners := map[string]string{"domains": row.DomainsWrittenBy, "repos": row.ReposWrittenBy, "product_names": row.ProductNamesWrittenBy}
+			for name, owner := range owners {
+				want := WrittenByAgent
+				if name == field {
+					want = WrittenByPerson
+				}
+				require.Equal(t, string(want), owner, name)
+			}
+			require.Equal(t, string(WrittenByPerson), row.UpdatedByKind)
+			require.Empty(t, row.UpdatedChatID)
+			require.False(t, row.ConfirmedByPerson)
+			in.ExpectedRevision = row.Revision
+			_, err = svc.UpdateFirstPartySources(ctx, agent, in)
+			require.ErrorIs(t, err, ErrPersonWritten)
+		})
+	}
+}
+
 // The store over a migrated Postgres: the composite foreign keys and CHECKs
 // come back as the package's errors, writes are revision-checked, and the
 // service's email path writes a SENT row the table accepts.
@@ -272,10 +333,14 @@ func TestPGStore(t *testing.T) {
 	t.Run("first-party sources round-trip, revision-checked", func(t *testing.T) {
 		_, err := st.GetFirstPartySources(ctx, orgB)
 		require.ErrorIs(t, err, ErrNotFound)
-		row := &store.GtmFirstPartySource{OrgID: orgB, Domains: []string{"acme.dev"}, Repos: []string{"github.com/acme/"}, UpdatedBy: "u", Revision: 1, UpdatedAt: now}
+		row := &store.GtmFirstPartySource{OrgID: orgB, Domains: []string{"acme.dev"}, Repos: []string{"github.com/acme/"}, UpdatedBy: "u", UpdatedByKind: string(WrittenByPerson), Revision: 1, UpdatedAt: now}
 		require.NoError(t, st.CreateFirstPartySources(ctx, row))
 		require.ErrorIs(t, st.CreateFirstPartySources(ctx, row), ErrRevisionConflict, "one row per org")
 		row.Domains = []string{"acme.dev", "acme.io"}
+		row.UpdatedByKind, row.UpdatedChatID, row.ConfirmedByPerson = string(WrittenByAgent), "chat-1", true
+		row.DomainsWrittenBy = string(WrittenByAgent)
+		row.ReposWrittenBy = string(WrittenByPerson)
+		row.ProductNamesWrittenBy = string(WrittenByAgent)
 		require.NoError(t, st.UpdateFirstPartySources(ctx, row, 1))
 		require.ErrorIs(t, st.UpdateFirstPartySources(ctx, row, 1), ErrRevisionConflict)
 		got, err := st.GetFirstPartySources(ctx, orgB)
@@ -283,6 +348,16 @@ func TestPGStore(t *testing.T) {
 		assert.Equal(t, int32(2), got.Revision)
 		assert.Equal(t, []string{"acme.dev", "acme.io"}, got.Domains)
 		assert.Equal(t, []string{"github.com/acme/"}, got.Repos)
+		assert.Equal(t, string(WrittenByAgent), got.DomainsWrittenBy)
+		assert.Equal(t, string(WrittenByPerson), got.ReposWrittenBy)
+		assert.Equal(t, string(WrittenByAgent), got.ProductNamesWrittenBy)
+		assert.Equal(t, string(WrittenByAgent), got.UpdatedByKind, "who wrote it is an update column")
+		assert.Equal(t, "chat-1", got.UpdatedChatID)
+		assert.True(t, got.ConfirmedByPerson)
+
+		person := *got
+		person.UpdatedByKind, person.ConfirmedByPerson = string(WrittenByPerson), false
+		require.Error(t, st.UpdateFirstPartySources(ctx, &person, 2), "a person's row names no agent chat")
 	})
 
 	t.Run("pruning keeps the latest revisions and any a kept one restored", func(t *testing.T) {

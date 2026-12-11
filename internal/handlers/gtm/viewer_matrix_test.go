@@ -906,8 +906,16 @@ func TestGtmViewerMatrix(t *testing.T) {
 			Status: pb.GtmStrategyStatus_GTM_STRATEGY_STATUS_ACTIVE.Enum(),
 		}))
 		assert.Equal(t, connect.CodePermissionDenied, svcerr.Code(err), "a token may not activate a strategy")
-		_, err = svc.UpdateFirstPartySources(token, connect.NewRequest(&pb.UpdateFirstPartySourcesRequest{OrgId: orgA, Domains: []string{"evil.example"}}))
-		assert.Equal(t, connect.CodePermissionDenied, svcerr.Code(err), "a token may not name the org's first-party sources")
+		// A token names the org's first-party sources as an agent: recorded
+		// as one, and a list a person set it may not change.
+		set, err := svc.UpdateFirstPartySources(token, connect.NewRequest(&pb.UpdateFirstPartySourcesRequest{OrgId: orgA, Domains: []string{"acme.dev"}}))
+		require.NoError(t, err)
+		assert.Equal(t, pb.GtmActorKind_GTM_ACTOR_KIND_AGENT, set.Msg.GetSources().GetUpdatedByKind())
+		assert.Empty(t, set.Msg.GetSources().GetUpdatedChatId(), "a token has no chat")
+		_, err = svc.UpdateFirstPartySources(alice, connect.NewRequest(&pb.UpdateFirstPartySourcesRequest{OrgId: orgA, ExpectedRevision: 1, Domains: []string{"acme.dev"}}))
+		require.NoError(t, err)
+		_, err = svc.UpdateFirstPartySources(token, connect.NewRequest(&pb.UpdateFirstPartySourcesRequest{OrgId: orgA, ExpectedRevision: 2, Domains: []string{"evil.example"}}))
+		assert.Equal(t, connect.CodeFailedPrecondition, svcerr.Code(err), "a token may not change a list a person set")
 		_, err = svc.UpdatePositioning(token, connect.NewRequest(&pb.UpdatePositioningRequest{OrgId: orgA, ExpectedRevision: 1, ConfirmedByPerson: true}))
 		assert.Equal(t, connect.CodeInvalidArgument, svcerr.Code(err), "no person is behind a token to confirm")
 		assert.Contains(t, svcerr.ToConnect(err).Message(), "confirmed_by_person")

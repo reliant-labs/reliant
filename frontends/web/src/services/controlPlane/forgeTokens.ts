@@ -47,10 +47,9 @@ export interface ForgeTokenScopeGroup {
 /**
  * Every scope a person can put on a token from this page, grouped by product
  * and in display order. It is forge's catalog (forge pkg/accesstoken/scope.go
- * AllScopes) minus those that only mean something bound to one resource
- * this page does not bind: proxy:port (one port), mcp:connector (one
- * connector grant), daemon:resume (one daemon) and ml:ledger (one training
- * environment). The server refuses those
+ * AllScopes) minus those that require a binding this page does not supply:
+ * proxy:port (one port), mcp:connector (one connector grant), daemon:resume
+ * (one daemon) and ml:ledger (one training environment). The server refuses those
  * unbound, so offering them would only offer an error. It also omits
  * mcp:oauth and mcp:forge (accesstoken.OAuthClientScopes), which an
  * authorization server issues to an MCP client and a person never mints.
@@ -105,7 +104,10 @@ export const FORGE_TOKEN_SCOPE_GROUPS: readonly ForgeTokenScopeGroup[] = [
         scope: "obs:read",
         label: "Read telemetry, issues and release health (forge obs check, forge obs status)",
       },
-      { scope: "obs:content:read", label: "Read captured LLM prompts, completions and tool inputs/outputs (not included in obs:read)" },
+      {
+        scope: "obs:content:read",
+        label: "Read captured LLM prompt, completion and tool input/output bodies using your grant: prompts, completions and tool inputs/outputs (not included in obs:read)",
+      },
       { scope: "obs:triage", label: "Resolve, ignore and reopen issues" },
       { scope: "obs:write", label: "Save, restore and archive the organization's dashboards" },
     ],
