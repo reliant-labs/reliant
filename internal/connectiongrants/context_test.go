@@ -422,6 +422,57 @@ func TestOwnerRetryConsentsToAnotherMembersPendingRequest(t *testing.T) {
 	assert.Equal(t, connectiongrants.ReasonWorkflowNotReadable, reasonOf(err))
 }
 
+func TestOwnerRunRetryConsentsToAnotherMembersPendingRequest(t *testing.T) {
+	for _, useFiler := range []bool{false, true} {
+		name := "File"
+		if useFiler {
+			name = "Filer"
+		}
+		t.Run(name, func(t *testing.T) {
+			f := newFixture(t)
+			conn := f.connection(orgA, "ada", "Attio")
+			parent, hint, melHint := f.privateChild(conn)
+			first, err := f.svc.RequestAccess(f.person("wes"), connectiongrants.Access{Caller: "wes", ProjectHint: f.project("wes", orgA)}, conn.ID, account(parent.ID), "")
+			require.NoError(t, err)
+			ctx, a := f.person("ada"), f.access("ada")
+			a.ProjectHint = hint
+			_, _, err = f.svc.PreviewWorkflow(ctx, a, conn.ID, account(parent.ID), first.ID)
+			assert.Equal(t, connectiongrants.ReasonWorkflowNotReadable, reasonOf(err))
+
+			// A non-owner run cannot supply the owner's consent either.
+			chatID, runID := f.runIn("wes", first.Context.ProjectID, core.ChatOriginAutomation)
+			retry, err := f.svc.File(context.Background(), conn.ID, first.Workflow, runID, chatID)
+			require.NoError(t, err)
+			assert.Empty(t, retry.OwnerConsentBy)
+			_, _, err = f.svc.PreviewWorkflow(ctx, a, conn.ID, account(parent.ID), first.ID)
+			assert.Equal(t, connectiongrants.ReasonWorkflowNotReadable, reasonOf(err))
+
+			chatID, runID = f.runIn("mel", melHint, core.ChatOriginAutomation)
+			if useFiler {
+				require.NoError(t, f.svc.Filer().File(context.Background(), conn.ID, first.Workflow, runID, chatID))
+				retry, err = store.GetGrantRequest(context.Background(), f.repo.ORM(), conn.ID, first.ID)
+			} else {
+				retry, err = f.svc.File(context.Background(), conn.ID, first.Workflow, runID, chatID)
+			}
+			require.NoError(t, err)
+			require.Equal(t, first.ID, retry.ID, "the identical digest deduplicates")
+			assert.Equal(t, "wes", retry.RequestedBy)
+			assert.Equal(t, first.Context, retry.Context)
+			assert.Equal(t, first.RunID, retry.RunID)
+			assert.Equal(t, first.CreatedAt, retry.CreatedAt)
+			assert.Equal(t, "mel", retry.OwnerConsentBy)
+			for _, requestID := range []string{"", first.ID} {
+				_, pv, err := f.svc.PreviewWorkflow(ctx, a, conn.ID, account(parent.ID), requestID)
+				require.NoError(t, err)
+				require.Equal(t, first.Workflow.Digest, pv.Closure.Digest)
+				require.Len(t, pv.Closure.Defs, 2)
+			}
+			_, _, err = f.svc.Decide(ctx, a, connectiongrants.Decision{RequestID: first.ID, Approve: true, ReviewedDigest: first.Workflow.Digest})
+			require.NoError(t, err)
+		})
+	}
+}
+
 // Every non-literal connection that does not resolve to this connection's id
 // may name it at run time, whatever its default says; a literal of another id
 // names nothing.

@@ -40,8 +40,29 @@ func (s *Service) File(ctx context.Context, connectionID string, principal core.
 	if chat == nil {
 		return nil, svcerr.FailedPrecondition("an access request needs the run's chat to name who asked")
 	}
+	// A deduplicated request keeps its original requester. Record the run
+	// owner's consent separately, verified against the workflow's own row.
+	consentBy := ""
+	switch principal.Source {
+	case core.WorkflowSourceAccount:
+		d, err := s.deps.Drafts.LoadWorkflowDraft(ctx, principal.WorkflowID)
+		if err != nil {
+			return nil, err
+		}
+		if authz.CanAccessPersonal(ctx, chat.UserID, d.UserID) {
+			consentBy = chat.UserID
+		}
+	case core.WorkflowSourceProject:
+		p, err := s.deps.Projects.GetProject(ctx, principal.ProjectID)
+		if err != nil {
+			return nil, err
+		}
+		if authz.CanAccessPersonal(ctx, chat.UserID, p.UserID) {
+			consentBy = chat.UserID
+		}
+	}
 	req, _, err := s.deps.Requests.UpsertGrantRequest(ctx, &core.ConnectionGrantRequest{
-		ConnectionID: conn.ID, Workflow: principal, RequestedBy: chat.UserID, RunID: runID, Context: contextOfChat(chat),
+		ConnectionID: conn.ID, Workflow: principal, RequestedBy: chat.UserID, RunID: runID, Context: contextOfChat(chat), OwnerConsentBy: consentBy,
 	})
 	if err != nil {
 		return nil, err
