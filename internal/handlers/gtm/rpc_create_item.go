@@ -38,6 +38,7 @@ func (s *Service) CreateItem(
 		FollowUpAfterDays: m.GetFollowUpAfterDays(),
 		InThread:          m.InThread,
 		PublishPRURL:      m.GetPublishPrUrl(),
+		UTMTagging:        enumIn[gtmsvc.UTMTagging](m.GetUtmTagging()),
 	})
 	if err != nil {
 		return nil, wireErr(err)

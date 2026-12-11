@@ -200,6 +200,57 @@ message GtmSettings {
   int32 revision = 3;
   string updated_by = 4;
   google.protobuf.Timestamp updated_at = 5;
+  // How the org's items' links are tagged with UTM parameters.
+  GtmLinkSettings links = 6;
+}
+
+// GtmLinkSettings are the org's link tagging settings. When on, a save of a
+// DRAFT or REVIEW item appends utm_source, utm_medium, utm_campaign and
+// utm_content to every https link to the org's first-party domains in its
+// body (a link that already carries utm_* is left as written), so a person
+// approves the tags with the rest of the text.
+message GtmLinkSettings {
+  // Off until a person turns it on; turning it on needs first-party
+  // domains.
+  bool tagging_enabled = 1;
+  // Channel types whose items are never tagged unless the channel says TAG
+  // (GtmChannel.link_tagging). Default: forum, community.
+  repeated string skip_channel_types = 2;
+  // What an email's utm_content is: its step in the sequence (CAMPAIGN), or
+  // OFF for no tags on emails.
+  GtmUtmEmailContent email_content = 3;
+}
+
+// GtmUtmEmailContent is how an email-type item's links are tagged.
+enum GtmUtmEmailContent {
+  GTM_UTM_EMAIL_CONTENT_UNSPECIFIED = 0;
+  // utm_content is the email's step in its sequence (step-1 for the first
+  // email, step-2 for its follow-up …), never an item or person id.
+  GTM_UTM_EMAIL_CONTENT_CAMPAIGN = 1;
+  // Emails are never tagged.
+  GTM_UTM_EMAIL_CONTENT_OFF = 2;
+}
+
+// GtmSkipChannelTypes is a whole skipped channel types list, so an update
+// can tell "replace with this list" (set, possibly empty) from "keep" (unset).
+message GtmSkipChannelTypes {
+  repeated string types = 1 [(buf.validate.field).repeated = {
+    max_items: 32
+    items: {
+      string: {pattern: "^[a-z0-9-]{1,32}$"}
+    }
+  }];
+}
+
+// GtmLinkSettingsUpdate changes the link settings: an unset field is kept.
+message GtmLinkSettingsUpdate {
+  optional bool tagging_enabled = 1;
+  // Set: replaces the list (possibly empty).
+  GtmSkipChannelTypes skip_channel_types = 2;
+  optional GtmUtmEmailContent email_content = 3 [(buf.validate.field).enum = {
+    defined_only: true
+    not_in: [0]
+  }];
 }
 
 message ListCrmOutboxRequest {
@@ -334,6 +385,8 @@ message UpdateGtmSettingsRequest {
   // 0 for none saved yet.
   int32 expected_revision = 2 [(buf.validate.field).int32.gte = 0];
   bool crm_include_bodies = 3;
+  // Set: changes the link settings; unset keeps them.
+  GtmLinkSettingsUpdate links = 4;
 }
 
 message UpdateGtmSettingsResponse {
