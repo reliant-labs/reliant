@@ -230,6 +230,8 @@ type Settings struct {
 	Revision         int32
 	UpdatedBy        string
 	UpdatedAt        time.Time
+	// Links are the org's link tagging settings (links.go).
+	Links LinkSettings
 	// EventPreferences are the org's event preferences
 	// (UpdateEventPreferences writes them).
 	EventPreferences EventPreferences
@@ -322,6 +324,8 @@ type TestCrmConnectorResult struct {
 type UpdateGtmSettingsInput struct {
 	ExpectedRevision int32
 	CRMIncludeBodies bool
+	// Links, when set, changes the link settings; nil keeps them.
+	Links *LinkSettingsInput
 }
 
 // CRMPayload is an outbox row's event: structured and minimal. Item.Body
