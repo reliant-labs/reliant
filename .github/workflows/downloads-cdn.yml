@@ -14,15 +14,22 @@
 # WHAT IT DOES
 # ============
 #
-#   dispatch, apply=false  plan: print what differs, write nothing
-#   dispatch, apply=true   plan, apply exactly that, then plan again and fail
-#                          unless the zone is now in sync
-#   daily schedule         plan, and FAIL on drift: a hand edit in the dashboard
-#                          or a rule someone deleted turns this red instead of
-#                          silently re-breaking the release check
+#   dispatch, apply=false  plan: print what differs, write nothing; red on any
+#                          difference
+#   dispatch, apply=true   plan, apply only what it shows, then plan again and
+#                          fail unless the zone is now in sync
+#   daily schedule         plan, and FAIL on drift: a dashboard edit or deleted
+#                          rule, or a rule added after ours that overrides them,
+#                          turns this red instead of silently re-breaking the
+#                          release check
 #
 #   gh workflow run downloads-cdn.yml                 # plan
 #   gh workflow run downloads-cdn.yml -f apply=true   # apply
+#
+# The logic, and its verdicts, are scripts/downloads-cdn-ci.sh (self-test:
+# scripts/test-downloads-cdn-ci.sh); this file only picks the mode. It runs
+# from main only: the job's `if` skips any other ref before a step sees the
+# token, and the script refuses one again.
 #
 # Logpush is skipped: creating its job needs gcloud to read Cloudflare's
 # ownership challenge from the bucket, which this runner cannot (see the doc's
@@ -53,6 +60,7 @@ concurrency:
 jobs:
   cdn:
     name: ${{ inputs.apply && 'Apply' || 'Plan' }} downloads.reliantlabs.io edge config
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -62,43 +70,13 @@ jobs:
           fetch-depth: 1
 
       - name: Plan
-        id: plan
+        if: ${{ !inputs.apply }}
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          APPLY: ${{ inputs.apply && 'true' || 'false' }}
-        run: |
-          # Not -e: exit 3 (changes pending) is an answer, read below.
-          set +e -uo pipefail
-          scripts/downloads-cdn.sh --skip logpush | tee plan.txt
-          code=${PIPESTATUS[0]}
-          { echo '### Plan'; echo '```'; cat plan.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
-          case "$code" in
-            0) echo "pending=false" >> "$GITHUB_OUTPUT" ;;
-            3) echo "pending=true" >> "$GITHUB_OUTPUT"
-               # A plan-only run with changes pending is drift: fail it. An
-               # apply goes on to write them.
-               if [ "$APPLY" != true ]; then
-                 echo "::error::downloads.reliantlabs.io's edge config differs from scripts/downloads-cdn.sh (CHANGE lines above). Apply: gh workflow run downloads-cdn.yml -f apply=true"
-                 exit 1
-               fi ;;
-            *) echo "::error::downloads-cdn.sh plan failed (exit $code)"; exit "$code" ;;
-          esac
+        run: scripts/downloads-cdn-ci.sh plan
 
       - name: Apply
-        if: inputs.apply && steps.plan.outputs.pending == 'true'
+        if: ${{ inputs.apply }}
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-        run: |
-          set -o pipefail
-          scripts/downloads-cdn.sh --skip logpush --apply | tee apply.txt
-          { echo '### Apply'; echo '```'; cat apply.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
-
-      - name: Plan again (in sync)
-        if: inputs.apply && steps.plan.outputs.pending == 'true'
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-        run: |
-          set -o pipefail
-          scripts/downloads-cdn.sh --skip logpush | tee replan.txt \
-            || { echo "::error::still not in sync after --apply"; exit 1; }
-          { echo '### Plan after apply'; echo '```'; cat replan.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+        run: scripts/downloads-cdn-ci.sh apply

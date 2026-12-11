@@ -182,6 +182,16 @@ run || fail "plan with a rule after these: $(cat "$fx/out")"
 grep -qF 'dash_downloads "old dashboard rule"' "$fx/out" && grep -qF 'it runs AFTER these rules and overrides them' "$fx/out" ||
   fail "a rule that overrides these is not called out: $(cat "$fx/out")"
 echo "ok: another rule on the host that runs after these is called out as overriding them"
+rc=0; run --strict || rc=$?
+[ "$rc" = 4 ] || fail "--strict with an overriding rule exited $rc, want 4: $(cat "$fx/out")"
+grep -q '^CONFLICT: 1 enabled rule(s) on downloads.reliantlabs.io' "$fx/out" || fail "--strict does not name the conflict: $(cat "$fx/out")"
+[ -z "$(writes)" ] || fail "a --strict plan wrote: $(writes)"
+put GET "$RS" "$(jq -c '(.result.rules[] | select(.ref == "dash_downloads") | .enabled) = false' "$fx/api/$(printf 'GET %s' "$RS" | tr '/' '_').json")"
+run --strict || fail "--strict with only a disabled overriding rule: $(cat "$fx/out")"
+synced "$w"
+put GET "$RS" "$(jq -c --argjson f "$FOREIGN" '.result.rules |= [$f] + .' "$fx/api/$(printf 'GET %s' "$RS" | tr '/' '_').json")"
+run --strict || fail "--strict with a rule BEFORE these (which they override): $(cat "$fx/out")"
+echo "ok: --strict fails (4) on an enabled rule that overrides these, and only on that"
 
 # 8. --cache-reserve: the zone setting, and the versioned rule's eligibility.
 synced "$w"

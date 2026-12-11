@@ -44,6 +44,12 @@
 #       --logpush-dest 'gs://<bucket>/downloads/{DATE}'
 #   ... --skip logpush           # everything but Logpush (repeatable, or a,b)
 #   ... --cache-reserve          # also Cache Reserve (cost: see the doc)
+#   ... --strict                 # an enabled rule on the host that runs AFTER the
+#                                # two (so overrides them) is a CONFLICT: exit 4
+#
+# --strict is for the drift check (.github/workflows/downloads-cdn.yml): this
+# script never edits or deletes another rule, so --apply cannot fix a conflict;
+# without --strict it is a WARNING and the plan can still say "in sync".
 #
 # The token needs, on the zone reliantlabs.io: Zone Read, Cache Rules Edit,
 # Zone Settings Edit (Tiered Cache, Cache Reserve) and Logs Edit; a plan needs
@@ -51,6 +57,7 @@
 # someone who can read the bucket (the ownership challenge is a file there).
 #
 # Exit: 0 in sync (plan) or applied · 1 an error · 2 usage · 3 plan: changes pending
+#       4 --strict: another rule overrides these (checked before 3)
 set -euo pipefail
 
 HOST="downloads.reliantlabs.io"
@@ -75,12 +82,15 @@ LOGPUSH_FIELDS=(
 
 APPLY=0
 CACHE_RESERVE=0
+STRICT=0
+CONFLICTS=0
 LOGPUSH_DEST=""
 SKIP=","
 while [ $# -gt 0 ]; do
   case "$1" in
     --apply) APPLY=1; shift ;;
     --cache-reserve) CACHE_RESERVE=1; shift ;;
+    --strict) STRICT=1; shift ;;
     --logpush-dest) LOGPUSH_DEST="${2:?--logpush-dest needs a destination}"; shift 2 ;;
     --skip) SKIP="$SKIP${2:?--skip needs a section},"; shift 2 ;;
     -h|--help) sed -n '2,/^set -euo/p' "$0" | sed 's/^# \{0,1\}//; /^set -euo/d'; exit 0 ;;
@@ -204,6 +214,12 @@ if ! skipped cache-rules; then
        (if $iv != null and .key > $iv then "it runs AFTER these rules and overrides them for what it matches: delete it, or move it before them"
         else "it runs before these rules, which override it: delete it once they are applied" end)' \
       <<< "$RULESET" | while IFS= read -r line; do warn "$line"; done
+    # The enabled ones of those after the versioned rule, counted for --strict.
+    CONFLICTS="$(jq -r --arg host "$HOST" --arg a "$RULE_ALL" --arg v "$RULE_VERSIONED" \
+      '(.result.rules // []) as $r | ([$r[].ref] | index($v)) as $iv |
+       [$r | to_entries[] | select($iv != null and .key > $iv and .value.enabled) |
+        select((.value.ref // "") != $a and (.value.ref // "") != $v) |
+        select(.value.expression | contains($host))] | length' <<< "$RULESET")"
     for want in "$rule_all" "$rule_versioned"; do
       ref="$(jq -r .ref <<< "$want")"
       have="$(jq -c --arg r "$ref" '[.result.rules[]? | select(.ref == $r)][0] // empty' <<< "$RULESET")"
@@ -312,6 +328,10 @@ if ! skipped logpush; then
   fi
 fi
 
+if [ "$STRICT" = 1 ] && [ "$CONFLICTS" -gt 0 ]; then
+  echo "CONFLICT: $CONFLICTS enabled rule(s) on $HOST run after $RULE_VERSIONED and override it (WARNING above): delete or move them by hand"
+  exit 4
+fi
 if [ "$APPLY" = 1 ]; then
   echo "applied: $PENDING change(s). Prove it: scripts/verify-edge-cache.sh <vX.Y.Z> (dev-docs/downloads-cdn.md)"
   exit 0
