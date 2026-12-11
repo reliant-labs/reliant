@@ -4211,7 +4211,7 @@ func (m *MockClock) NowCalls() []MockClockNowCall {
 var _ Clock = (*MockClock)(nil)
 
 // forge:section MockAnalytics
-// forge:hash=5e5d810abea07dcf85843e8862e7361c4f7edda217715cd4eda73bd737cc09c9
+// forge:hash=d6072135b235dd7603041e405f4145ed03ca21c5cb10bafd1254fc15a9c5c809
 
 // MockAnalytics is a test mock for the Analytics interface.
 //
@@ -4222,14 +4222,14 @@ var _ Clock = (*MockClock)(nil)
 // canonical "MockAnalytics.<Method>Func not set" error.
 type MockAnalytics struct {
 	contractkit.Recorder
-	QueryFunc func(context.Context, string, AnalyticsQuery) (AnalyticsResult, error)
+	QueryFunc func(context.Context, string, string, AnalyticsQuery) (AnalyticsResult, error)
 }
 
 // Query records the call and delegates to QueryFunc when set.
-func (m *MockAnalytics) Query(ctx context.Context, orgID string, q AnalyticsQuery) (AnalyticsResult, error) {
-	m.Recorder.Record("Query", ctx, orgID, q)
+func (m *MockAnalytics) Query(ctx context.Context, userID string, orgID string, q AnalyticsQuery) (AnalyticsResult, error) {
+	m.Recorder.Record("Query", ctx, userID, orgID, q)
 	if m.QueryFunc != nil {
-		return m.QueryFunc(ctx, orgID, q)
+		return m.QueryFunc(ctx, userID, orgID, q)
 	}
 	return AnalyticsResult{}, contractkit.MockNotSet("MockAnalytics", "Query")
 }
@@ -4237,9 +4237,10 @@ func (m *MockAnalytics) Query(ctx context.Context, orgID string, q AnalyticsQuer
 // MockAnalyticsQueryCall is one recorded call of MockAnalytics.Query, one
 // field per parameter.
 type MockAnalyticsQueryCall struct {
-	Ctx   context.Context
-	OrgID string
-	Q     AnalyticsQuery
+	Ctx    context.Context
+	UserID string
+	OrgID  string
+	Q      AnalyticsQuery
 }
 
 // QueryCalls returns every recorded Query call, oldest first, with
@@ -4249,8 +4250,9 @@ func (m *MockAnalytics) QueryCalls() []MockAnalyticsQueryCall {
 	for _, c := range m.Recorder.Calls("Query") {
 		var r MockAnalyticsQueryCall
 		r.Ctx, _ = c.Args[0].(context.Context)
-		r.OrgID, _ = c.Args[1].(string)
-		r.Q, _ = c.Args[2].(AnalyticsQuery)
+		r.UserID, _ = c.Args[1].(string)
+		r.OrgID, _ = c.Args[2].(string)
+		r.Q, _ = c.Args[3].(AnalyticsQuery)
 		out = append(out, r)
 	}
 	return out
