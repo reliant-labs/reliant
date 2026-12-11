@@ -84,16 +84,35 @@ func run(ctx context.Context, call httpaction.ExecutorCall) (*httpaction.Result,
 		ep:       endpoint(backend),
 		creds:    []httpaction.Credential{call.Credential},
 	}
-	args := arguments(call.Params)
-	req := serverclient.CallRequest{Tool: tool, Arguments: args}
+	// The hash binds a vendor's requestState to the call (bindState). It is
+	// of the agent's params, attachment ids and all, not of the arguments
+	// resolveParams expands: those carry every attachment's bytes, so hashing
+	// them would cost a pass over megabytes per call for no stronger binding
+	// (an attachment's bytes never change under its id).
 	hash := toolinput.ArgsHash(tool, call.Params)
-
-	if resume, ok := vendorResume(ctx, call.Site.ToolCallID); ok {
-		state, ok := unbindState(resume.RequestState, hash)
-		if !ok {
+	var resume *toolinput.Resume
+	var state string
+	if r, ok := vendorResume(ctx, call.Site.ToolCallID); ok {
+		if state, ok = unbindState(r.RequestState, hash); !ok {
 			return x.toolError(fmt.Sprintf("%s: the confirmation was given for a different call, so this one was not made. "+
 				"Call the tool again to ask the user afresh.", x.provider)), nil
 		}
+		resume = r
+	}
+
+	// Resolved after the replay check, so a refused replay reads no
+	// attachment, and on every call, the replay included: the vendor is sent
+	// the arguments it paused on again.
+	args, err := x.resolveParams(ctx, backend.GetTools()[tool].GetParams(), call.Site.Attachments, arguments(call.Params))
+	if err != nil {
+		var refusal *paramRefusal
+		if errors.As(err, &refusal) {
+			return x.toolError(refusal.msg), nil
+		}
+		return nil, errors.New(x.scrub(err.Error()))
+	}
+	req := serverclient.CallRequest{Tool: tool, Arguments: args}
+	if resume != nil {
 		req.RequestState = state
 		req.InputResponses = map[string]serverclient.InputResponse{resume.Key: inputResponse(resume)}
 	}

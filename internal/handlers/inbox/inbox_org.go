@@ -75,6 +75,14 @@ func (r *inboxReads) itemOrg(it *reliantv1.InboxItem) (*string, itemPlacement) {
 		org := orgKeyItemOrg(it)
 		return &org, placedInOrg
 	}
+	if it.Kind == reliantv1.InboxItemKind_INBOX_ITEM_KIND_CONNECTION_GRANT_REQUEST {
+		// About the connection's organization; a personal connection's
+		// request is its owner's, in every scope.
+		if org := it.GetConnectionGrantRequest().GetOrgId(); org != "" {
+			return &org, placedInOrg
+		}
+		return nil, placedEveryOrg
+	}
 	if org, ok := automationNoticeOrg(it); ok {
 		// Named by its org (an admin's item is about an automation not
 		// theirs, whose org this read never looked up).

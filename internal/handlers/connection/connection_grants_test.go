@@ -18,9 +18,9 @@ import (
 	"github.com/reliant-labs/reliant/pkg/config"
 )
 
-// The grants API is declared ahead of its behaviour: every rpc of it is
-// refused the same way, for any caller.
-func TestConnectionGrantRPCsAreNotAvailableYet(t *testing.T) {
+// Without the grants service every rpc of the grants API says so, for any
+// caller: nothing is granted, listed or decided by a server that has none.
+func TestConnectionGrantRPCsAreUnavailableWithoutTheGrantsService(t *testing.T) {
 	t.Parallel()
 	svc := connection.NewTestConnection(t, connection.WithPlaceholderDeps())
 	ctx := connection.AuthedContext(t)
@@ -64,7 +64,7 @@ func TestConnectionGrantRPCsAreNotAvailableYet(t *testing.T) {
 			t.Parallel()
 			err := call()
 			require.Error(t, err)
-			assert.Equal(t, connect.CodeUnimplemented, svcerr.Code(err))
+			assert.Equal(t, connect.CodeUnavailable, svcerr.Code(err))
 		})
 	}
 }

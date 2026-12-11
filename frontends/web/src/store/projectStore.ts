@@ -269,7 +269,9 @@ interface ProjectStore {
   createProject: (data: Partial<Project>, options?: Pick<SelectProjectOptions, "isCurrent">) => Promise<Project>;
   updateProject: (id: string, data: Partial<Project>) => Promise<void>;
   /** Delete a project; deleting the current one moves to the most recent other one. */
-  deleteProject: (id: string, options?: DeleteProjectOptions) => Promise<void>;
+  deleteProject: (id: string, options?: DeleteProjectOptions & { deferReplacement?: boolean }) => Promise<void>;
+  /** Own current-project replacement until all batch deletions have settled. */
+  beginProjectDeletionBatch: (ids: string[]) => () => Promise<void>;
   /**
    * The active org changed (components/Orgs/followActiveOrg.ts): a filter or
    * context project of another org is left for the new org's most recent
@@ -499,9 +501,28 @@ export const useProjectStore = create<ProjectStore>((set, get) => ({
     });
   },
 
-  deleteProject: async (id: string, options?: DeleteProjectOptions) => {
+  beginProjectDeletionBatch: (ids) => {
+    const targets = new Set(ids);
+    const replacesCurrent = targets.has(get().currentProject?.id ?? "");
+    const isCurrent = replacesCurrent ? beginWorkspaceOpen() : () => false;
+    return async () => {
+      // A failed delete keeps its current project. A newer workspace open
+      // (the person's choice while this ran) also wins over the batch.
+      if (get().currentProject || !isCurrent()) return;
+      let remaining: Project[] = [];
+      try {
+        remaining = (await fetchProjects()).filter((p) => !targets.has(p.id));
+      } catch (error) {
+        logger.warn("[ProjectStore] Could not load projects after a delete", { error });
+      }
+      const next = mostRecentProject(remaining);
+      if (next && isCurrent()) await get().selectProject(next, { isCurrent });
+    };
+  },
+
+  deleteProject: async (id, options) => {
     const wasCurrent = get().currentProject?.id === id;
-    const isCurrent = wasCurrent ? beginWorkspaceOpen() : () => false;
+    const isCurrent = wasCurrent && !options?.deferReplacement ? beginWorkspaceOpen() : () => false;
     await deleteProjectRpc(id, options);
 
     // Clean up workspace state for deleted project (drops a filter on it too)
@@ -519,6 +540,7 @@ export const useProjectStore = create<ProjectStore>((set, get) => ({
       // the deleted project too, rather than recreating its persisted entry.
       useWorkspaceStateStore.getState().removeProjectState(id);
       set({ currentProject: null });
+      if (options?.deferReplacement) return;
       let remaining: Project[] = [];
       try {
         remaining = (await fetchProjects()).filter((p) => p.id !== id);

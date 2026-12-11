@@ -102,6 +102,7 @@ function countLabel(projects: number, apps: number): string {
 export function BulkDeleteDialog({ open, targets, onClose, onFinished }: BulkDeleteDialogProps) {
   const queryClient = useQueryClient();
   const deleteProject = useProjectStore((state) => state.deleteProject);
+  const beginProjectDeletionBatch = useProjectStore((state) => state.beginProjectDeletionBatch);
   const [phase, setPhase] = useState<Phase>("confirm");
   const [typed, setTyped] = useState("");
   const [outcomes, setOutcomes] = useState<Record<string, BulkOutcome>>({});
@@ -153,20 +154,22 @@ export function BulkDeleteDialog({ open, targets, onClose, onFinished }: BulkDel
       setProjectsRunning(batchProjects.length > 0);
       setPhase("running");
       if (batchProjects.length === 0) return;
+      const finishBatch = beginProjectDeletionBatch(batchProjects.map((t) => t.id));
       void forEachBounded(batchProjects, PROJECT_DELETE_CONCURRENCY, async (t) => {
         if (id !== run.current) return;
         record(t.key, { status: "running" });
         try {
-          await deleteProject(t.id, { quiet: true });
+          await deleteProject(t.id, { quiet: true, deferReplacement: true });
           record(t.key, { status: "deleted" });
         } catch (err) {
           record(t.key, { status: "failed", reason: failureReason(err) });
         }
-      }).then(() => {
+      }).then(async () => {
+        await finishBatch();
         if (id === run.current) setProjectsRunning(false);
       });
     },
-    [deleteProject, record],
+    [deleteProject, beginProjectDeletionBatch, record],
   );
 
   // The run ends when every project has answered and no app is waiting: refresh once.

@@ -19,7 +19,9 @@ import { Code, ConnectError } from "@connectrpc/connect";
 import type { BulkTarget } from "@/services/projects/bulkDelete";
 
 const state = vi.hoisted(() => ({
-  deleteProject: vi.fn<(id: string, options?: { quiet?: boolean }) => Promise<void>>(),
+  deleteProject: vi.fn<(id: string, options?: { quiet?: boolean; deferReplacement?: boolean }) => Promise<void>>(),
+  finishBatch: vi.fn(async () => {}),
+  beginProjectDeletionBatch: vi.fn<(ids: string[]) => () => Promise<void>>(),
   /** How each app's flow behaves once it is started. */
   apps: {} as Record<string, "grant" | "protected" | "code">,
   invalidateApps: vi.fn(),
@@ -31,7 +33,7 @@ const state = vi.hoisted(() => ({
 }));
 
 vi.mock("@/store/projectStore", () => ({
-  useProjectStore: (select: (s: { deleteProject: typeof state.deleteProject }) => unknown) => select({ deleteProject: state.deleteProject }),
+  useProjectStore: (select: (s: Pick<typeof state, "deleteProject" | "beginProjectDeletionBatch">) => unknown) => select(state),
 }));
 
 // The app flow and its code step have their own tests (AppDeletion.test.tsx);
@@ -147,6 +149,7 @@ beforeEach(() => {
   state.scheduleInBatch.mockReset();
   state.scheduleInBatch.mockResolvedValue(undefined);
   forgetBatchStepUpSupport();
+  state.beginProjectDeletionBatch.mockReturnValue(state.finishBatch);
 });
 
 describe("BulkDeleteDialog", () => {
@@ -190,6 +193,8 @@ describe("BulkDeleteDialog", () => {
     const { invalidate } = renderDialog(targets, { onFinished });
     confirm("9");
     await waitFor(() => expect(state.deleteProject).toHaveBeenCalledTimes(4));
+    expect(state.beginProjectDeletionBatch).toHaveBeenCalledWith(targets.map((t) => t.id));
+    expect(state.finishBatch).not.toHaveBeenCalled();
     while (release.length > 0 || state.deleteProject.mock.calls.length < 9) {
       await act(async () => {
         release.shift()?.();
@@ -198,7 +203,8 @@ describe("BulkDeleteDialog", () => {
     }
     await waitFor(() => expect(screen.getByTestId("bulk-delete-dialog")).toHaveAttribute("data-phase", "done"));
     expect(peak).toBe(4);
-    expect(state.deleteProject.mock.calls.every(([, options]) => options?.quiet === true)).toBe(true);
+    expect(state.deleteProject.mock.calls.every(([, options]) => options?.quiet === true && options.deferReplacement === true)).toBe(true);
+    expect(state.finishBatch).toHaveBeenCalledTimes(1);
     expect(screen.getByTestId("bulk-delete-summary")).toHaveTextContent("9 deleted");
     // One refresh for the whole batch: the project reads (catalog, projects, tags) and the groups.
     expect(invalidate).toHaveBeenCalledTimes(2);
