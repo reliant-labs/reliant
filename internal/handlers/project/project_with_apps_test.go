@@ -14,6 +14,8 @@ import (
 
 	"connectrpc.com/connect"
 	"github.com/reliant-labs/forge/pkg/svcerr"
+	"github.com/reliant-labs/forge/pkg/testkit"
+	"github.com/reliant-labs/reliant/pkg/config"
 	"google.golang.org/protobuf/encoding/protojson"
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
@@ -355,7 +357,20 @@ func TestListProjectsWithApps_HostedAppsUnreadable(t *testing.T) {
 		{"no control plane", nil, reliantv1.HostedAppsState_HOSTED_APPS_STATE_UNAVAILABLE},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			svc := NewTestProject(t, WithProjectDeps(withStores(Deps{Merges: &MockProjectMerges{}, Repo: rowreads.WithRepo(repo), Projects: projectaccesstest.For(repo), Shared: store.NewShareEventExtStore(repo.ORM()), Orgs: f.Membership, Apps: tc.apps})))
+			svc := NewTestProject(t, WithProjectDeps(withStores(Deps{
+				Logger: testkit.Logger(t), Config: &config.Config{},
+				Merges: &MockProjectMerges{}, Repo: rowreads.WithRepo(repo),
+				ProjectRows:    store.NewProjectExtStore(repo.ORM()),
+				Machines:       store.NewDaemonExtStore(repo.ORM()),
+				Repos:          store.NewRepoExtStore(repo.ORM()),
+				Lookups:        store.NewProjectExtStore(repo.ORM()),
+				Installs:       store.NewProjectDaemonExtStore(repo.ORM()),
+				Detachments:    store.NewProjectDaemonDetachmentExtStore(repo.ORM()),
+				ProjectConfigs: &MockProjectConfigs{}, Ledger: &MockMoveLedger{},
+				Purges:   &MockProjectPurges{},
+				Projects: projectaccesstest.For(repo), Shared: store.NewShareEventExtStore(repo.ORM()),
+				Orgs: f.Membership, Apps: tc.apps,
+			})))
 			resp, err := listWithApps(t, svc, f.Viewer, "viewer-token", &org)
 			if err != nil {
 				t.Fatal(err)

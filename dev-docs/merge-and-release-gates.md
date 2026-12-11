@@ -477,6 +477,10 @@ timing out on a loaded runner. Now `test-go` (`test_go` in
 - reruns it **once**, alone, under its budget. When every failure of the step
   was a timeout and every rerun passed, the step passes, and the record keeps
   what was rerun (`go_reruns`). A real failure is never rerun;
+- names a package that failed otherwise (or failed its rerun) with its failed
+  top-level tests (the step's `reason`, the record's `go_failures`,
+  `{package: [tests]}`). The step log stays on the gate's host, so without
+  them a red record told a fixer elsewhere nothing (control-plane#4817);
 - leaves the `coverage` step **UNJUDGED** while any package is still timed
   out: the profiles are partial, so there is no whole run to hold to the
   floor. The record is red on `test-go`, never on a coverage drop.

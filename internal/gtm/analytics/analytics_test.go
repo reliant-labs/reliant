@@ -619,6 +619,10 @@ func TestObservabilityClientURL(t *testing.T) {
 	for _, u := range []string{
 		"https://cp.example.test", "https://cp.example.test/", " https://cp.example.test:8443/base/ ",
 		"http://localhost:8080", "http://127.0.0.1:9000", "http://[::1]:9000", "http://127.0.0.2",
+		// How hosted reliant reaches its control plane (control-plane's
+		// lib/reliant_process.k in_cluster).
+		"http://admin-server.control-plane-prod.svc.cluster.local:8090", "http://admin-server.ns.svc:8090",
+		"http://Admin-Server.NS.svc.cluster.local.",
 	} {
 		if c, err := NewObservabilityClient(u); err != nil || c == nil {
 			t.Errorf("%q: refused: %v", u, err)
@@ -628,6 +632,11 @@ func TestObservabilityClientURL(t *testing.T) {
 		"", "cp.example.test", "http://cp.example.test", "http://10.0.0.1", "http://localhost.example.test",
 		"ftp://cp.example.test", "ws://localhost", "https://", "https://user:pw@cp.example.test", "//cp.example.test",
 		"http://0.0.0.0:8080",
+		// Not a cluster service name: another domain, a bare service, too
+		// many labels, an invalid label, or a name that only ends alike.
+		"http://admin.svc.cluster.local.example.test", "http://svc.cluster.local", "http://admin-server.svc.cluster.local",
+		"http://a.b.ns.svc.cluster.local", "http://-bad.ns.svc", "http://admin_server.ns.svc", "http://cluster.local",
+		"http://admin-server.ns.svcx", "http://user:pw@admin-server.ns.svc",
 	} {
 		if _, err := NewObservabilityClient(u); !errors.Is(err, errInsecureControlPlaneURL) {
 			t.Errorf("%q: err = %v, want errInsecureControlPlaneURL", u, err)
@@ -748,7 +757,7 @@ func TestFixedErrorMessages(t *testing.T) {
 		errTimedOut:                failed + ": the query timed out",
 		errQueryRefused:            failed + ": the control plane refused the query",
 		errBadResponse:             failed + ": the control plane's answer was not understood",
-		errInsecureControlPlaneURL: "analytics: the control-plane URL must be https (http only to a loopback host)",
+		errInsecureControlPlaneURL: "analytics: the control-plane URL must be https (http only to a loopback host or an in-cluster service)",
 		errUnsafeRedirect:          "analytics: refused a control-plane redirect off https or to another host",
 		errTokenNeedsDeployRead:    failed + ": the analytics token needs the deploy:read scope to filter by environment",
 		errEnvLookupFailed:         failed + ": the control plane's environments could not be listed",

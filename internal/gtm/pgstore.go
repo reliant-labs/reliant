@@ -44,6 +44,7 @@ var (
 		store.GtmItemFieldContactID,
 		store.GtmItemFieldAgentBodyMd, store.GtmItemFieldAgentSubject, store.GtmItemFieldAgentSavedAt, store.GtmItemFieldStyleVersion,
 		store.GtmItemFieldFollowUpOfItemID, store.GtmItemFieldFollowUpAfterDays, store.GtmItemFieldInThread, store.GtmItemFieldPublishPrURL,
+		store.GtmItemFieldEventID,
 	}
 	strategyUpdateCols = []string{
 		store.GtmStrategyFieldName, store.GtmStrategyFieldGoalMd, store.GtmStrategyFieldTargetMetric,
@@ -61,7 +62,10 @@ var (
 	firstPartySourceUpdateCols = []string{
 		store.GtmFirstPartySourceFieldDomains, store.GtmFirstPartySourceFieldRepos, store.GtmFirstPartySourceFieldProductNames,
 		store.GtmFirstPartySourceFieldUpdatedBy, store.GtmFirstPartySourceFieldRevision,
-		store.GtmFirstPartySourceFieldUpdatedAt,
+		store.GtmFirstPartySourceFieldUpdatedAt, store.GtmFirstPartySourceFieldUpdatedByKind,
+		store.GtmFirstPartySourceFieldUpdatedChatID, store.GtmFirstPartySourceFieldConfirmedByPerson,
+		store.GtmFirstPartySourceFieldDomainsWrittenBy, store.GtmFirstPartySourceFieldReposWrittenBy,
+		store.GtmFirstPartySourceFieldProductNamesWrittenBy, store.GtmFirstPartySourceFieldAuthorshipRevision,
 	}
 	positioningUpdateCols = []string{
 		store.GtmPositioningFieldPositioningMd, store.GtmPositioningFieldAudiences,
@@ -163,6 +167,7 @@ func (p pgStore) ListItems(ctx context.Context, f ItemFilter) ([]*store.GtmItem,
 	if f.GmailThreadID != "" {
 		opts = append(opts, orm.WhereEq(store.GtmItemFieldGmailThreadID, f.GmailThreadID))
 	}
+	opts = append(opts, linkFilter(store.GtmItemFieldEventID, f.EventID)...)
 	opts = append(opts, calendarOrder, pageOpts(f.Limit, f.Offset))
 	rows, err := store.ListGtmItem(ctx, p.db, opts...)
 	if err != nil {
@@ -296,6 +301,7 @@ func (p pgStore) CreateFirstPartySources(ctx context.Context, row *store.GtmFirs
 func (p pgStore) UpdateFirstPartySources(ctx context.Context, row *store.GtmFirstPartySource, expected int32) error {
 	v := *row
 	v.Revision = expected + 1
+	v.AuthorshipRevision = v.Revision
 	n, err := store.UpdateGtmFirstPartySourceWhere(ctx, p.db, &v, firstPartySourceUpdateCols,
 		orm.WhereEq(store.GtmFirstPartySourceFieldOrgID, row.OrgID),
 		orm.WhereEq(store.GtmFirstPartySourceFieldRevision, expected))
@@ -425,6 +431,8 @@ func classify(err error, op string) error {
 		return &LinkError{Field: "channel_id"}
 	case store.GtmItemConstraintContactSameOrgFkey:
 		return &LinkError{Field: "contact_id"}
+	case store.GtmItemConstraintEventSameOrgFkey:
+		return &LinkError{Field: "event_id"}
 	case store.GtmChannelConstraintOrgIDKeyKey:
 		return ErrChannelExists
 	case store.GtmClaimConstraintOrgIDTextNormKey:
