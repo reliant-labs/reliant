@@ -217,6 +217,17 @@ describe("ItemDialog", () => {
     expect(within(step).getByTestId("gtm-mail-app-no-body")).toBeInTheDocument();
     expect(within(step).getByRole("link", { name: /Open in mail app/ })).toHaveAttribute("href", "mailto:ada@example.com?subject=You're%20in");
     expect(within(step).getByRole("button", { name: "Copy body" })).toBeInTheDocument();
+    expect(within(step).getByTestId("gtm-mail-app-no-body")).toHaveTextContent("opens without its body");
+  });
+
+  it("names a subject too long for a mail link, with Copy subject", async () => {
+    const approved = create(GtmItemSchema, { ...email, status: GtmItemStatus.APPROVED, emailSubject: "🚀".repeat(500) });
+    renderGtm(<ItemDialog item={approved} onClose={() => {}} />, reads);
+    const step = await screen.findByTestId("gtm-mail-app-step");
+    expect(within(step).getByTestId("gtm-mail-app-no-body")).toHaveTextContent("opens without its subject and body");
+    expect(within(step).getByRole("link", { name: /Open in mail app/ })).toHaveAttribute("href", "mailto:ada@example.com");
+    expect(within(step).getByRole("button", { name: "Copy subject" })).toBeInTheDocument();
+    expect(within(step).queryByRole("button", { name: "Copy recipients" })).not.toBeInTheDocument();
   });
 
   it("offers no mail app for an email that is not approved, or has no recipients", async () => {

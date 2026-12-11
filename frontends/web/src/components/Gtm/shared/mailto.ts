@@ -13,9 +13,10 @@
  *
  * Length: RFC 6068 sets no limit, but clients and operating systems do
  * (Outlook on Windows and some browsers drop or refuse a link past about
- * 2,000 characters). A link longer than MAILTO_MAX leaves the body out and
- * says so, so the person copies the body and pastes it in: the body is never
- * cut silently.
+ * 2,000 characters). A link longer than MAILTO_MAX leaves whole parts out,
+ * the body first, then the subject, then the recipients, until it fits, and
+ * says which, so the person copies each and pastes it in: nothing is ever cut
+ * silently.
  */
 
 /** The longest mailto: link we hand a mail client. */
@@ -28,13 +29,22 @@ export interface MailtoEmail {
   body: string;
 }
 
+/** A part of an email a mailto: link can leave out for length. */
+export type MailtoPart = "body" | "subject" | "recipients";
+
 export interface MailtoTarget {
-  /** The mailto: link. */
+  /** The mailto: link, never longer than MAILTO_MAX. */
   url: string;
   /** False when the body was left out of url for length: copy it in. */
   withBody: boolean;
+  /** Every part left out of url for length, in the order body, subject, recipients. */
+  omitted: MailtoPart[];
   /** The body, as the link carries it, for Copy. */
   body: string;
+  /** The subject, for Copy. */
+  subject: string;
+  /** The recipients, comma-separated, for Copy. */
+  recipients: string;
 }
 
 /** RFC 6068 percent-encoding: encodeURIComponent, keeping "@" readable in an address. */
@@ -47,12 +57,30 @@ function encodeField(value: string): string {
   return encodeURIComponent(value.replace(/\r?\n/g, "\r\n"));
 }
 
-/** The mailto: link for an email, with its body when the link stays under MAILTO_MAX. */
+/**
+ * The mailto: link for an email, as whole as fits under MAILTO_MAX: the body
+ * goes first, then the subject, then the recipients (keeping the subject when
+ * it fits without them).
+ */
 export function mailtoTarget(email: MailtoEmail): MailtoTarget {
-  const to = email.to.map((a) => a.trim()).filter(Boolean).map(encodeAddress).join(",");
+  const addresses = email.to.map((a) => a.trim()).filter(Boolean);
   const body = email.body.trim();
-  const head = `mailto:${to}?subject=${encodeField(email.subject.trim())}`;
-  const full = body ? `${head}&body=${encodeField(body)}` : head;
-  if (full.length <= MAILTO_MAX) return { url: full, withBody: true, body };
-  return { url: head, withBody: false, body };
+  const subject = email.subject.trim();
+  const to = addresses.map(encodeAddress).join(",");
+  const subjectQ = subject ? `subject=${encodeField(subject)}` : "";
+  const bodyQ = body ? `body=${encodeField(body)}` : "";
+  const link = (path: string, ...query: string[]) => {
+    const q = query.filter(Boolean).join("&");
+    return `mailto:${path}${q ? `?${q}` : ""}`;
+  };
+  const candidates: [string, MailtoPart[]][] = [
+    [link(to, subjectQ, bodyQ), []],
+    [link(to, subjectQ), ["body"]],
+    [link(to), ["body", "subject"]],
+    [link("", subjectQ), ["body", "recipients"]],
+  ];
+  const [url, omitted] = candidates.find(([u]) => u.length <= MAILTO_MAX) ?? ["mailto:", ["body", "subject", "recipients"] as MailtoPart[]];
+  // An empty part is never "left out": there was nothing to carry.
+  const present = omitted.filter((p) => (p === "body" ? body : p === "subject" ? subject : addresses.length));
+  return { url, withBody: !present.includes("body"), omitted: present, body, subject, recipients: addresses.join(", ") };
 }

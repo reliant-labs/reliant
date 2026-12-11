@@ -39,3 +39,32 @@ describe("mailtoTarget", () => {
     expect(mailtoTarget({ to: ["ada@example.com"], subject: "S", body: "  " }).url).toBe("mailto:ada@example.com?subject=S");
   });
 });
+
+describe("mailtoTarget over MAILTO_MAX", () => {
+  it("leaves out a subject too long on its own, and says so", () => {
+    const subject = "🚀".repeat(500);
+    const t = mailtoTarget({ to: ["ada@example.com"], subject, body: "Hi" });
+    expect(t.url.length).toBeLessThanOrEqual(MAILTO_MAX);
+    expect(t.url).toBe("mailto:ada@example.com");
+    expect(t.omitted).toEqual(["body", "subject"]);
+    expect(t.subject).toBe(subject);
+    expect(t.body).toBe("Hi");
+  });
+
+  it("leaves out a recipient list too long on its own, keeping the subject", () => {
+    const to = Array.from({ length: 120 }, (_, i) => `person${i}@example.com`);
+    const t = mailtoTarget({ to, subject: "News", body: "Hi" });
+    expect(t.url.length).toBeLessThanOrEqual(MAILTO_MAX);
+    expect(t.url).toBe("mailto:?subject=News");
+    expect(t.omitted).toEqual(["body", "recipients"]);
+    expect(t.recipients).toBe(to.join(", "));
+  });
+
+  it("leaves everything out when the recipients and subject are each too long", () => {
+    const to = Array.from({ length: 120 }, (_, i) => `person${i}@example.com`);
+    const t = mailtoTarget({ to, subject: "🚀".repeat(500), body: "" });
+    expect(t.url).toBe("mailto:");
+    expect(t.omitted).toEqual(["subject", "recipients"]);
+    expect(t.withBody).toBe(true);
+  });
+});

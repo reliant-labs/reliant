@@ -92,7 +92,7 @@ import {
   isHeld,
   postsByHand,
 } from "./lifecycle";
-import { mailtoTarget } from "./mailto";
+import { type MailtoPart, mailtoTarget } from "./mailto";
 import { EmailSendNote, PersonActionButton, PersonActionDialog, PersonOnlyTag } from "./PersonAction";
 import { Fields, formatAndChannel, formatLabel, formatWhen, ITEM_FORMATS, ItemStatusBadge, OutboundLink } from "./ui";
 import { isRevisionConflict, useGtmWriteError } from "./writes";
@@ -505,7 +505,7 @@ function ManualPostStep({ item, channel }: { item: GtmItem; channel: GtmChannel 
 function ComposePostStep({ item, channel, network }: { item: GtmItem; channel: GtmChannel; network: ComposeNetwork }) {
   const orgId = useGtmOrgId();
   const [url, setUrl] = useState("");
-  const [copied, setCopied] = useState(false);
+  const [copied, setCopied] = useState<MailtoPart | null>(null);
   const onError = useGtmWriteError();
   const onSaved = useContext(ItemSavedContext);
   const record = useRecordItemPublication({ onSuccess: (res) => onSaved(res.item), onError });
@@ -595,8 +595,8 @@ function ComposePostStep({ item, channel, network }: { item: GtmItem; channel: G
 /**
  * An approved email, sent from the person's own mail app: Open in mail app
  * hands their mail client a mailto: link with the recipients, subject and
- * body filled in (mailto.ts; a body too long for a link is left out, with
- * Copy body to paste it in). They send it there, then confirm "I sent it",
+ * body filled in (mailto.ts; a part too long for a link is left out, named,
+ * with a Copy control to paste it in). They send it there, then confirm "I sent it",
  * which marks it SENT (MarkItemEmailSent) at the revision they opened.
  * Nothing is sent from Reliant, and replies to it are not tracked.
  */
@@ -614,11 +614,13 @@ function MailAppSendStep({ item }: { item: GtmItem }) {
     onError: (e) => (setConfirming(false), onError(e)),
   });
   const target = mailtoTarget({ to: item.emailTo, subject: item.emailSubject, body: item.bodyMd });
-  const copy = () =>
-    void navigator.clipboard?.writeText(target.body).then(
-      () => setCopied(true),
-      () => setCopied(false),
+  const copy = (part: MailtoPart) =>
+    void navigator.clipboard?.writeText(part === "body" ? target.body : part === "subject" ? target.subject : target.recipients).then(
+      () => setCopied(part),
+      () => setCopied(null),
     );
+  // Copy body always; the subject and recipients when the link left them out.
+  const copyable: MailtoPart[] = ["body", ...target.omitted.filter((p) => p !== "body")];
   return (
     <section aria-labelledby="gtm-mail-app-step" className="rounded-lg border border-border bg-surface-muted p-4" data-testid="gtm-mail-app-step">
       <div className="mb-2 flex flex-wrap items-center gap-2">
@@ -632,19 +634,21 @@ function MailAppSendStep({ item }: { item: GtmItem }) {
         Opens your own mail app with these recipients, this subject and this body. Send it there, then mark it sent here. Nothing is sent from
         Reliant, and replies to it are not tracked.
       </p>
-      {!target.withBody && (
+      {target.omitted.length > 0 && (
         <p className="mt-3 flex items-start gap-2 rounded-lg border border-warning/40 bg-warning-surface px-3 py-2 text-warning-ink" role="status" data-testid="gtm-mail-app-no-body">
           <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-          This email is too long for a mail link: it opens with the recipients and subject only. Copy the body and paste it in.
+          {mailtoOmittedNote(target.omitted)}
         </p>
       )}
       <div className="mt-3 flex flex-wrap items-center gap-2">
         <Button variant="primary" size="sm" href={target.url} rightIcon={<ExternalLink />}>
           Open in mail app
         </Button>
-        <Button variant="ghost" size="sm" leftIcon={<Copy />} onClick={copy}>
-          {copied ? "Copied" : "Copy body"}
-        </Button>
+        {copyable.map((part) => (
+          <Button key={part} variant="ghost" size="sm" leftIcon={<Copy />} onClick={() => copy(part)}>
+            {copied === part ? "Copied" : `Copy ${part}`}
+          </Button>
+        ))}
         {!confirming && (
           <Button variant="outline" size="sm" leftIcon={<MailCheck />} onClick={() => setConfirming(true)}>
             Mark as sent
@@ -669,6 +673,13 @@ function MailAppSendStep({ item }: { item: GtmItem }) {
       )}
     </section>
   );
+}
+
+/** Which parts a mail link left out, and what to do: e.g. "…opens without its subject and body. Copy each and paste it in." */
+function mailtoOmittedNote(omitted: MailtoPart[]): string {
+  const parts = [...omitted].reverse();
+  const list = parts.length > 1 ? `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}` : parts[0];
+  return `This email is too long for a mail link: it opens without its ${list}. Copy ${parts.length > 1 ? "each" : "it"} below and paste it in.`;
 }
 
 /** Where a PUBLISHED item went out, in words: its network's compose page, or outside GTM. */
