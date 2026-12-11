@@ -518,8 +518,9 @@ func (s *service) FilterNewSignals(ctx context.Context, actor Actor, in FilterNe
 // minimum score. One the org already has is left as it is (Duplicates), so
 // a retried save changes nothing. A signal that names an id the run never
 // fetched, a source a save does not take, or a bad id, URL or score is
-// refused on its own; the others are stored. It sweeps the org's retention
-// first.
+// refused on its own; the others are stored. A NEW draft is claims-checked:
+// one with a blocking finding is blanked, and its why says so. It sweeps
+// the org's retention first.
 func (s *service) SaveSignals(ctx context.Context, actor Actor, in SaveSignalsInput) (SaveSignalsResult, error) {
 	if err := s.admit(ctx, actor); err != nil {
 		return SaveSignalsResult{}, err
@@ -579,6 +580,9 @@ func (s *service) SaveSignals(ctx context.Context, actor Actor, in SaveSignalsIn
 	}
 	if len(rows) == 0 {
 		return out, nil
+	}
+	for _, r := range rows {
+		s.checkSignalDraft(ctx, actor, r)
 	}
 	ids, err := s.store.InsertSignals(ctx, rows)
 	if err != nil {
@@ -640,6 +644,29 @@ func (s *service) signalRow(actor Actor, in SaveSignalsInput, sig SignalInput, m
 	row.Title, row.Excerpt = signalText(sig.Title, maxSignalTitle), signalText(sig.Excerpt, maxSignalExcerpt)
 	row.Fit, row.Why, row.DraftMd = sig.Fit, signalText(sig.Why, maxSignalWhy), signalText(sig.DraftMD, maxSignalDraft)
 	return row, ""
+}
+
+// signalDraftBlocked is what a draft the claims check refused leaves in
+// its signal's why.
+const signalDraftBlocked = "Draft removed: it states a claim the facts registry does not back."
+
+// checkSignalDraft runs the claims check on a NEW row's draft: a draft with
+// a blocking finding, or one the check could not read, is blanked and its
+// why says so. A reply to a stranger states nothing about the product that
+// is not a fact the org holds.
+func (s *service) checkSignalDraft(ctx context.Context, actor Actor, r *store.GtmSignal) {
+	if r.Status != string(SignalNew) || r.DraftMd == "" {
+		return
+	}
+	res, err := s.CheckClaims(ctx, actor, CheckClaimsInput{Text: r.DraftMd})
+	if err == nil && !res.Blocking {
+		return
+	}
+	if err != nil {
+		s.log.WarnContext(ctx, "gtm: a signal draft's claims check failed; the draft is dropped", "error", err)
+	}
+	r.DraftMd = ""
+	r.Why = signalText(strings.TrimSpace(r.Why+" "+signalDraftBlocked), maxSignalWhy)
 }
 
 // signalText is third-party or model text as a column holds it

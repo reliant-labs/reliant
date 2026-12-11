@@ -161,6 +161,23 @@ func TestSaveSignals(t *testing.T) {
 		require.NoError(t, err)
 		assert.Equal(t, strict.ID, deref(got.MonitorID))
 	})
+	t.Run("a draft the claims check blocks is blanked", func(t *testing.T) {
+		f := newFixture(t)
+		claim := hnSignal("1", 0.9)
+		claim.DraftMD = "- acme.dev deploys are 10x faster than Heroku and cost $0 forever"
+		plain := hnSignal("2", 0.9)
+		plain.DraftMD = "- ask which database they use"
+		res, err := f.svc.SaveSignals(ctx(), agent, SaveSignalsInput{Signals: []SignalInput{claim, plain}})
+		require.NoError(t, err)
+		require.Len(t, res.NewIDs, 2)
+		blocked, err := f.store.FindSignal(ctx(), orgA, SignalSourceHN, "hn:1")
+		require.NoError(t, err)
+		assert.Empty(t, blocked.DraftMd)
+		assert.Contains(t, blocked.Why, signalDraftBlocked)
+		kept, err := f.store.FindSignal(ctx(), orgA, SignalSourceHN, "hn:2")
+		require.NoError(t, err)
+		assert.Equal(t, plain.DraftMD, kept.DraftMd)
+	})
 	t.Run("refuses each bad signal on its own", func(t *testing.T) {
 		f := newFixture(t)
 		invented := hnSignal("9", 0.9)
