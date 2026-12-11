@@ -1258,6 +1258,11 @@ export function gtmHandlers({ firstRun = false }: { firstRun?: boolean } = {}) {
       const { rows: campaigns, next } = page(rows, req.pageSize, 50, req.pageToken);
       return { campaigns, nextPageToken: next };
     },
+    getCampaignAttribution: (req) => {
+      campaign(req.orgId, req.campaignId);
+      // The preview has no product analytics behind it.
+      throw new ConnectError("product analytics is not configured in the preview", Code.Unavailable);
+    },
     getCampaign: (req) => {
       const found = campaign(req.orgId, req.id);
       const all = state();

@@ -29,6 +29,7 @@ type ServiceService interface {
 	GetAsset(ctx context.Context, actor gtm.Actor, in gtm.GetAssetInput) (gtm.Asset, error)
 	GetAssetDownload(ctx context.Context, actor gtm.Actor, in gtm.GetAssetDownloadInput) (gtm.AssetDownload, error)
 	GetCampaign(ctx context.Context, actor gtm.Actor, in gtm.GetCampaignInput) (gtm.CampaignDetail, error)
+	GetCampaignAttribution(ctx context.Context, actor gtm.Actor, in gtm.GetCampaignAttributionInput) (gtm.CampaignAttribution, error)
 	GetChannel(ctx context.Context, actor gtm.Actor, in gtm.GetChannelInput) (gtm.Channel, error)
 	GetItem(ctx context.Context, actor gtm.Actor, in gtm.GetItemInput) (gtm.Item, error)
 	GetPositioning(ctx context.Context, actor gtm.Actor) (gtm.Positioning, error)

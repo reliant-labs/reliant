@@ -23321,6 +23321,16 @@
           "auth_required": true
         },
         {
+          "id": "reliant.v1.GtmService/GetCampaignAttribution",
+          "name": "GetCampaignAttribution",
+          "input": "reliant.v1.GetCampaignAttributionRequest",
+          "output": "reliant.v1.GetCampaignAttributionResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "NO_SIDE_EFFECTS",
+          "auth_required": true
+        },
+        {
           "id": "reliant.v1.GtmService/GetCampaignDefaultAngle",
           "name": "GetCampaignDefaultAngle",
           "input": "reliant.v1.GetCampaignDefaultAngleRequest",
@@ -24624,6 +24634,29 @@
               "None": "read-only"
             },
             "Description": "GetCampaign returns one campaign with the items linked to it, at most 200\n(truncated says when the list was cut; ListItems with campaign_id pages\nthrough all of them), and its\ncoverage: what it planned (planned_channel_ids x planned_formats) against\nwhat its items are, counted by status, over ALL its items."
+          },
+          {
+            "Name": "GetCampaignAttribution",
+            "InputType": "GetCampaignAttributionRequest",
+            "OutputType": "GetCampaignAttributionResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "NoSideEffects": true,
+            "Idempotency": "NO_SIDE_EFFECTS",
+            "InputTypeFQ": "reliant.v1.GetCampaignAttributionRequest",
+            "OutputTypeFQ": "reliant.v1.GetCampaignAttributionResponse",
+            "InputProtoFile": "reliant/v1/gtm.proto",
+            "OutputProtoFile": "reliant/v1/gtm.proto",
+            "InputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "OutputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "Activity": {
+              "Mutating": false,
+              "Declared": true,
+              "None": "read-only"
+            },
+            "Description": "GetCampaignAttribution returns what a campaign's tagged links brought\n(GTM link tagging, GtmSettings.links): per utm_content (a post, an\nemail's step) and utm_source, the visitor-days that arrived on them and\nthe signed-in users whose sign-up carried them, over at most 30 days of\nproduct analytics, joined to the campaign's items and the org's\nchannels. Aggregates only: a count under 3 is withheld, a group with\nboth under 3 hidden and counted. A campaign none of whose links was\ntagged answers not_tagged. Unavailable when product analytics is not\nconfigured."
           },
           {
             "Name": "CreateCampaign",
@@ -27106,6 +27139,86 @@
               "ProtoType": "message",
               "IsOptional": false,
               "MessageType": "reliant.v1.GtmAsset"
+            }
+          ],
+          "GetCampaignAttributionRequest": [
+            {
+              "Name": "org_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "campaign_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "from",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "google.protobuf.Timestamp"
+            },
+            {
+              "Name": "to",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "google.protobuf.Timestamp"
+            },
+            {
+              "Name": "environment",
+              "ProtoType": "string",
+              "IsOptional": false
+            }
+          ],
+          "GetCampaignAttributionResponse": [
+            {
+              "Name": "rows",
+              "ProtoType": "[]message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.GtmAttributionRow"
+            },
+            {
+              "Name": "channels",
+              "ProtoType": "[]message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.GtmAttributionChannel"
+            },
+            {
+              "Name": "hidden_groups",
+              "ProtoType": "int32",
+              "IsOptional": false
+            },
+            {
+              "Name": "truncated",
+              "ProtoType": "bool",
+              "IsOptional": false
+            },
+            {
+              "Name": "caveat",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "from",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "google.protobuf.Timestamp"
+            },
+            {
+              "Name": "to",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "google.protobuf.Timestamp"
+            },
+            {
+              "Name": "environment",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "not_tagged",
+              "ProtoType": "bool",
+              "IsOptional": false
             }
           ],
           "GetCampaignDefaultAngleRequest": [
@@ -30912,6 +31025,83 @@
               "type_name": "reliant.v1.GtmAsset"
             }
           ],
+          "reliant.v1.GetCampaignAttributionRequest": [
+            {
+              "name": "org_id",
+              "kind": "string",
+              "validate": {
+                "required": true
+              }
+            },
+            {
+              "name": "campaign_id",
+              "kind": "string",
+              "validate": {
+                "required": true
+              }
+            },
+            {
+              "name": "from",
+              "kind": "message",
+              "type_name": "google.protobuf.Timestamp"
+            },
+            {
+              "name": "to",
+              "kind": "message",
+              "type_name": "google.protobuf.Timestamp"
+            },
+            {
+              "name": "environment",
+              "kind": "string",
+              "validate": {
+                "max_len": 64
+              }
+            }
+          ],
+          "reliant.v1.GetCampaignAttributionResponse": [
+            {
+              "name": "rows",
+              "kind": "message",
+              "type_name": "reliant.v1.GtmAttributionRow",
+              "repeated": true
+            },
+            {
+              "name": "channels",
+              "kind": "message",
+              "type_name": "reliant.v1.GtmAttributionChannel",
+              "repeated": true
+            },
+            {
+              "name": "hidden_groups",
+              "kind": "int32"
+            },
+            {
+              "name": "truncated",
+              "kind": "bool"
+            },
+            {
+              "name": "caveat",
+              "kind": "string"
+            },
+            {
+              "name": "from",
+              "kind": "message",
+              "type_name": "google.protobuf.Timestamp"
+            },
+            {
+              "name": "to",
+              "kind": "message",
+              "type_name": "google.protobuf.Timestamp"
+            },
+            {
+              "name": "environment",
+              "kind": "string"
+            },
+            {
+              "name": "not_tagged",
+              "kind": "bool"
+            }
+          ],
           "reliant.v1.GetCampaignDefaultAngleRequest": [
             {
               "name": "org_id",
@@ -31519,6 +31709,79 @@
               "name": "status",
               "kind": "enum",
               "type_name": "reliant.v1.GtmAssetStatus"
+            }
+          ],
+          "reliant.v1.GtmAttributionChannel": [
+            {
+              "name": "utm_source",
+              "kind": "string"
+            },
+            {
+              "name": "channel_id",
+              "kind": "string"
+            },
+            {
+              "name": "visitor_days",
+              "kind": "int64"
+            },
+            {
+              "name": "signups",
+              "kind": "int64"
+            },
+            {
+              "name": "partial",
+              "kind": "bool"
+            }
+          ],
+          "reliant.v1.GtmAttributionRow": [
+            {
+              "name": "utm_campaign",
+              "kind": "string"
+            },
+            {
+              "name": "utm_content",
+              "kind": "string"
+            },
+            {
+              "name": "utm_source",
+              "kind": "string"
+            },
+            {
+              "name": "item_id",
+              "kind": "string"
+            },
+            {
+              "name": "item_title",
+              "kind": "string"
+            },
+            {
+              "name": "item_format",
+              "kind": "enum",
+              "type_name": "reliant.v1.GtmItemFormat"
+            },
+            {
+              "name": "email_step",
+              "kind": "int32"
+            },
+            {
+              "name": "channel_id",
+              "kind": "string"
+            },
+            {
+              "name": "visitor_days",
+              "kind": "int64"
+            },
+            {
+              "name": "visitor_days_hidden",
+              "kind": "bool"
+            },
+            {
+              "name": "signups",
+              "kind": "int64"
+            },
+            {
+              "name": "signups_hidden",
+              "kind": "bool"
             }
           ],
           "reliant.v1.GtmAutoAction": [
@@ -36820,6 +37083,8 @@
           "reliant.v1.GetAssetDownloadResponse": "reliant/v1/gtm.proto",
           "reliant.v1.GetAssetRequest": "reliant/v1/gtm.proto",
           "reliant.v1.GetAssetResponse": "reliant/v1/gtm.proto",
+          "reliant.v1.GetCampaignAttributionRequest": "reliant/v1/gtm.proto",
+          "reliant.v1.GetCampaignAttributionResponse": "reliant/v1/gtm.proto",
           "reliant.v1.GetCampaignDefaultAngleRequest": "reliant/v1/gtm_voice.proto",
           "reliant.v1.GetCampaignDefaultAngleResponse": "reliant/v1/gtm_voice.proto",
           "reliant.v1.GetCampaignRequest": "reliant/v1/gtm.proto",
@@ -36854,6 +37119,8 @@
           "reliant.v1.GtmAngle": "reliant/v1/gtm_voice.proto",
           "reliant.v1.GtmAngleProof": "reliant/v1/gtm_voice.proto",
           "reliant.v1.GtmAsset": "reliant/v1/gtm.proto",
+          "reliant.v1.GtmAttributionChannel": "reliant/v1/gtm.proto",
+          "reliant.v1.GtmAttributionRow": "reliant/v1/gtm.proto",
           "reliant.v1.GtmAutoAction": "reliant/v1/gtm.proto",
           "reliant.v1.GtmAutoRule": "reliant/v1/gtm.proto",
           "reliant.v1.GtmAutoRuleSettings": "reliant/v1/gtm.proto",

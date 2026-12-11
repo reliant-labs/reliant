@@ -477,6 +477,23 @@ service GtmService {
     };
   }
 
+  // GetCampaignAttribution returns what a campaign's tagged links brought
+  // (GTM link tagging, GtmSettings.links): per utm_content (a post, an
+  // email's step) and utm_source, the visitor-days that arrived on them and
+  // the signed-in users whose sign-up carried them, over at most 30 days of
+  // product analytics, joined to the campaign's items and the org's
+  // channels. Aggregates only: a count under 3 is withheld, a group with
+  // both under 3 hidden and counted. A campaign none of whose links was
+  // tagged answers not_tagged. Unavailable when product analytics is not
+  // configured.
+  rpc GetCampaignAttribution(GetCampaignAttributionRequest) returns (GetCampaignAttributionResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {none: "read-only"}
+    };
+  }
+
   // CreateCampaign adds a campaign, under a strategy of the org or none, DRAFT
   // unless the request says otherwise. Every planned channel id must be a channel of
   // the org (NotFound otherwise). An agent creates DRAFT campaigns only
@@ -3278,6 +3295,69 @@ message UpdateCampaignRequest {
   // When set, renames its utm_campaign key. A key another campaign of the
   // org has, or had, is InvalidArgument.
   optional string utm_campaign = 15 [(buf.validate.field).string.pattern = "^[a-z0-9][a-z0-9-]{0,63}$"];
+}
+
+message GetCampaignAttributionRequest {
+  string org_id = 1 [(buf.validate.field).required = true];
+  string campaign_id = 2 [(buf.validate.field).required = true];
+  // The window, half-open. Unset to: now. Unset from: 30 days before to.
+  // At most 30 days.
+  google.protobuf.Timestamp from = 3;
+  google.protobuf.Timestamp to = 4;
+  // A deploy environment's name ("prod"); empty reads every environment.
+  string environment = 5 [(buf.validate.field).string.max_len = 64];
+}
+
+// GtmAttributionRow is one (utm_campaign, utm_content, utm_source) group of
+// a campaign's results.
+message GtmAttributionRow {
+  string utm_campaign = 1;
+  string utm_content = 2;
+  string utm_source = 3;
+  // The post utm_content names (GtmItem.id), its title and format; empty
+  // for an email's step, "(other)" (a link GTM did not tag) or none.
+  string item_id = 4;
+  string item_title = 5;
+  GtmItemFormat item_format = 6;
+  // An email's step in its sequence (utm_content step-<n>); 0 otherwise.
+  int32 email_step = 7;
+  // The org's channel whose utm_source this is; empty for none.
+  string channel_id = 8;
+  // Visitor-days; 0 and visitor_days_hidden when 1 or 2 (withheld).
+  int64 visitor_days = 9;
+  bool visitor_days_hidden = 10;
+  // Signed-in users who signed up; 0 and signups_hidden when 1 or 2.
+  int64 signups = 11;
+  bool signups_hidden = 12;
+}
+
+// GtmAttributionChannel is a campaign's results summed per utm_source, over
+// the counts shown.
+message GtmAttributionChannel {
+  string utm_source = 1;
+  string channel_id = 2;
+  int64 visitor_days = 3;
+  int64 signups = 4;
+  // Some of its groups' counts were withheld: the sums leave them out.
+  bool partial = 5;
+}
+
+message GetCampaignAttributionResponse {
+  // Heaviest first.
+  repeated GtmAttributionRow rows = 1;
+  repeated GtmAttributionChannel channels = 2;
+  // The groups hidden and the counts withheld (under 3).
+  int32 hidden_groups = 3;
+  // Rows beyond the read's 200 were cut.
+  bool truncated = 4;
+  // What the numbers cannot say, to show with them.
+  string caveat = 5;
+  // The window read, and the environment ("" every environment).
+  google.protobuf.Timestamp from = 6;
+  google.protobuf.Timestamp to = 7;
+  string environment = 8;
+  // None of the campaign's links has been tagged yet: nothing was read.
+  bool not_tagged = 9;
 }
 
 message UpdateCampaignResponse {
