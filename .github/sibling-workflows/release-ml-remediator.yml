@@ -1,0 +1,127 @@
+# Publishes the ML remediation executor's image for a forge release:
+# ghcr.io/reliant-labs/forge-ml-remediator:vX.Y.Z, multi-arch (linux/amd64,
+# linux/arm64), distroless static, non-root (docs/proposals/ml-remediation.md
+# §2.2, R2: forge's first runtime image in customer clusters).
+#
+# WHAT IT DOES, on the release's `published` event (or a dispatch, to publish a
+# release that predates this file):
+#   1. checks out the TAG and builds the image there
+#      (scripts/build-ml-remediator-image.sh --push), so the image is built
+#      from the released commit, in Actions;
+#   2. signs the pushed digest keyless with cosign (Fulcio certifies this
+#      workflow's identity, release-ml-remediator.yml@refs/tags/vX.Y.Z, and
+#      Rekor records it), and attests its build provenance (SLSA, through
+#      actions/attest-build-provenance, pushed to the registry beside it);
+#   3. verifies both as a consumer would;
+#   4. attaches forge-ml-remediator.digest to the GitHub release and opens the
+#      pin pull request that writes the digest into kcl/base.k
+#      (ML_REMEDIATOR_IMAGE). That PR is a `fix(ml)` title, so the next
+#      release carries it. A release that changes no executor input since
+#      the pinned tag (the pin's own release) opens no pin, so a pin never
+#      causes another. docs/releasing.md, "The ML remediation executor
+#      image", records why the pin trails by one release.
+#
+# A digest is never replaced: a tag already pushed is reported and left as is.
+#
+# Every step's logic is scripts/release-ml-remediator.sh, taken from this
+# workflow's own commit (so a dispatch for an older tag runs today's steps)
+# and tested by scripts/test-release-ml-remediator.sh: tag rejection, digest
+# reuse, verification before any attachment or pin, stable-only pins, and a
+# push whose token is in no command's arguments.
+name: Release ML remediator image
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "forge release whose executor image to publish (vX.Y.Z; its tag must exist)"
+        required: true
+        type: string
+
+permissions:
+  contents: write
+  packages: write
+  id-token: write
+  attestations: write
+  pull-requests: write
+
+concurrency:
+  group: release-ml-remediator-${{ github.event.release.tag_name || inputs.version }}
+  cancel-in-progress: false
+
+env:
+  IMAGE: ghcr.io/reliant-labs/forge-ml-remediator
+  SIGNER_IDENTITY: '^https://github\.com/reliant-labs/forge/\.github/workflows/release-ml-remediator\.yml@refs/(heads/main|tags/v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?)$'
+
+jobs:
+  image:
+    name: Build, sign and attest the executor image
+    runs-on: ubuntu-latest
+    steps:
+      # The release steps from this workflow's commit, before the tag's
+      # checkout replaces the workspace.
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts/release-ml-remediator.sh
+          sparse-checkout-cone-mode: false
+
+      - name: Install the release steps
+        run: install -m 0755 scripts/release-ml-remediator.sh "$RUNNER_TEMP/release-ml-remediator.sh"
+
+      - name: Resolve tag
+        id: tag
+        env:
+          RAW: ${{ github.event.release.tag_name || inputs.version }}
+        run: '"$RUNNER_TEMP/release-ml-remediator.sh" tag "$RAW"'
+
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ steps.tag.outputs.tag }}
+          persist-credentials: false
+
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+
+      - uses: docker/setup-buildx-action@v4
+
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+
+      - name: Build and push
+        id: push
+        env:
+          TAG: ${{ steps.tag.outputs.tag }}
+        run: '"$RUNNER_TEMP/release-ml-remediator.sh" push "$TAG"'
+
+      - uses: sigstore/cosign-installer@v4
+
+      - name: Sign
+        env:
+          DIGEST: ${{ steps.push.outputs.digest }}
+        run: '"$RUNNER_TEMP/release-ml-remediator.sh" sign "$DIGEST"'
+
+      - name: Attest build provenance
+        uses: actions/attest-build-provenance@v3
+        with:
+          subject-name: ${{ env.IMAGE }}
+          subject-digest: ${{ steps.push.outputs.digest }}
+          push-to-registry: true
+
+      # Verifies the signature and provenance as a consumer would; only then
+      # attaches the digest to the release and, for a stable tag, opens the
+      # pin pull request (its push authenticates through a credential helper
+      # reading GH_TOKEN from the environment).
+      - name: Verify, attach and pin
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.tag.outputs.tag }}
+          REF: ${{ steps.push.outputs.ref }}
+          PRERELEASE: ${{ steps.tag.outputs.prerelease }}
+        run: '"$RUNNER_TEMP/release-ml-remediator.sh" finish "$TAG" "$REF" "$PRERELEASE"'

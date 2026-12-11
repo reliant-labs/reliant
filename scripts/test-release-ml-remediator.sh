@@ -1,0 +1,257 @@
+#!/usr/bin/env bash
+# Hermetic test of scripts/release-ml-remediator.sh, the steps of
+# .github/workflows/release-ml-remediator.yml: tag rejection, existing-digest
+# reuse, signing and provenance verified before anything is attached or
+# pinned, the pin pull request for a stable tag only, and a push whose token
+# is in no command's arguments. Stub docker, cosign, gh and image build, a
+# throwaway git remote, and a git wrapper that records every argv; no network.
+# shellcheck disable=SC2015 # `a && b || fail`: fail runs when either is false, as meant
+set -euo pipefail
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+src="$here/release-ml-remediator.sh"
+workflow="$here/../.github/workflows/release-ml-remediator.yml"
+command -v jq > /dev/null || { echo "SKIP: jq is not on PATH" >&2; exit 0; }
+fx="$(mktemp -d)"
+trap 'rm -rf "$fx"' EXIT
+
+token="ghs_forgeTestTokenDoNotLeak0123456789"
+image="ghcr.io/reliant-labs/forge-ml-remediator"
+d_old="sha256:$(printf 'a%.0s' $(seq 1 64))"
+d_new="sha256:$(printf 'b%.0s' $(seq 1 64))"
+export GH_TOKEN="$token" GITHUB_REPOSITORY=reliant-labs/forge IMAGE="$image" RUNNER_TEMP="$fx/runner"
+export GIT_CONFIG_GLOBAL="$fx/gitconfig" GIT_CONFIG_NOSYSTEM=1 GIT_TERMINAL_PROMPT=0
+export GIT_AUTHOR_NAME=F GIT_AUTHOR_EMAIL=f@x.invalid GIT_COMMITTER_NAME=F GIT_COMMITTER_EMAIL=f@x.invalid
+: > "$GIT_CONFIG_GLOBAL"
+mkdir -p "$fx/bin" "$RUNNER_TEMP"
+export REAL_GIT
+REAL_GIT="$(command -v git)"
+export CALLS="$fx/calls" CREDENTIAL_OUT="$fx/credential"
+
+# Every stub appends "<tool> <argv joined by spaces>" to $CALLS.
+cat > "$fx/bin/docker" << 'EOF'
+#!/usr/bin/env bash
+echo "docker $*" >> "$CALLS"
+case "$*" in
+  "buildx imagetools inspect "*"--format"*)
+    archs=""
+    for a in ${STUB_ARCHS:-amd64 arm64}; do archs="${archs:+$archs,}{\"platform\":{\"architecture\":\"$a\",\"os\":\"linux\"}}"; done
+    echo "{\"digest\":\"${STUB_EXISTING:-$STUB_DIGEST}\",\"manifests\":[$archs]}" ;;
+  "buildx imagetools inspect "*) [ -n "${STUB_EXISTING:-}" ] ;;
+  *) echo "unexpected docker: $*" >&2; exit 90 ;;
+esac
+EOF
+cat > "$fx/bin/cosign" << 'EOF'
+#!/usr/bin/env bash
+echo "cosign $*" >> "$CALLS"
+case "$1" in
+  sign) exit "${STUB_SIGN_RC:-0}" ;;
+  verify) exit "${STUB_VERIFY_RC:-0}" ;;
+  *) echo "unexpected cosign: $*" >&2; exit 90 ;;
+esac
+EOF
+cat > "$fx/bin/gh" << 'EOF'
+#!/usr/bin/env bash
+echo "gh $*" >> "$CALLS"
+case "$1 $2" in
+  "attestation verify") exit "${STUB_ATTEST_RC:-0}" ;;
+  "release upload" | "pr create") ;;
+  *) echo "unexpected gh: $*" >&2; exit 90 ;;
+esac
+EOF
+cat > "$fx/bin/build" << 'EOF'
+#!/usr/bin/env bash
+echo "build $*" >> "$CALLS"
+echo "building..." >&2
+echo "${STUB_BUILD_OUT:-$STUB_DIGEST}"
+EOF
+# git: record the argv, and for a push ask git, with the same -c options,
+# for the credential it would send, so the test sees what the helper yields.
+cat > "$fx/bin/git" << 'EOF'
+#!/usr/bin/env bash
+echo "git $*" >> "$CALLS"
+args=("$@")
+pre=()
+i=0
+while [ "$i" -lt "${#args[@]}" ]; do
+  case "${args[$i]}" in
+    -c | -C) pre+=("${args[$i]}" "${args[$((i + 1))]}"); i=$((i + 2)) ;;
+    *) break ;;
+  esac
+done
+if [ "${args[$i]:-}" = push ]; then
+  printf 'protocol=https\nhost=github.com\n\n' | "$REAL_GIT" "${pre[@]}" credential fill >> "$CREDENTIAL_OUT" 2>&1 || true
+fi
+exec "$REAL_GIT" "$@"
+EOF
+chmod +x "$fx/bin/"*
+export PATH="$fx/bin:$PATH" ML_REMEDIATOR_BUILD="$fx/bin/build" STUB_DIGEST="$d_new"
+# The executor's inputs in the throwaway remote: its sources under src/.
+export ML_REMEDIATOR_INPUTS="src/*.go"
+
+fails=0
+fail() { echo "FAIL: $*" >&2; fails=$((fails + 1)); }
+# run <want exit: 0 or nonzero> <subcommand args...>: a fresh $GITHUB_OUTPUT
+# and call log per run; stderr to $fx/err.
+run() {
+  local want="$1" rc=0
+  shift
+  : > "$CALLS"
+  : > "$CREDENTIAL_OUT"
+  export GITHUB_OUTPUT="$fx/output"
+  : > "$GITHUB_OUTPUT"
+  (cd "$fx/work" && bash "$src" "$@") > "$fx/out" 2> "$fx/err" || rc=$?
+  if [ "$want" = 0 ] && [ "$rc" != 0 ]; then fail "$* exited $rc: $(cat "$fx/err")"; fi
+  if [ "$want" != 0 ] && [ "$rc" = 0 ]; then fail "$* succeeded, want a refusal"; fi
+  return 0
+}
+called() { grep -q -- "$1" "$CALLS"; }
+output() { grep -qxF -- "$1" "$GITHUB_OUTPUT"; }
+
+# A remote whose main holds an unpinned kcl/base.k and the executor's
+# source, tagged v1.2.3, and the release's checkout.
+"$REAL_GIT" init -q --bare "$fx/origin.git"
+"$REAL_GIT" -C "$fx/origin.git" symbolic-ref HEAD refs/heads/main
+"$REAL_GIT" init -q -b main "$fx/seed"
+mkdir -p "$fx/seed/kcl" "$fx/seed/src"
+printf '# base\nML_REMEDIATOR_IMAGE: str = ""\n' > "$fx/seed/kcl/base.k"
+printf 'package main\n' > "$fx/seed/src/main.go"
+echo v1.2.3 > "$fx/seed/VERSION"
+"$REAL_GIT" -C "$fx/seed" add -A
+"$REAL_GIT" -C "$fx/seed" commit -q -m base
+"$REAL_GIT" -C "$fx/seed" push -q "$fx/origin.git" main
+# release <tag> [<file> <content>]: commit the change (if any) on the seed's
+# main, push it, and tag it as a release.
+release() {
+  if [ $# -ge 3 ]; then
+    printf '%s\n' "$3" > "$fx/seed/$2"
+    "$REAL_GIT" -C "$fx/seed" commit -q -am "change $2 for $1"
+    "$REAL_GIT" -C "$fx/seed" push -q "$fx/origin.git" HEAD:main
+  fi
+  "$REAL_GIT" -C "$fx/seed" tag "$1"
+  "$REAL_GIT" -C "$fx/seed" push -q "$fx/origin.git" "refs/tags/$1"
+}
+release v1.2.3
+"$REAL_GIT" clone -q "file://$fx/origin.git" "$fx/work"
+origin_has() { "$REAL_GIT" -C "$fx/origin.git" rev-parse -q --verify "refs/heads/$1" > /dev/null; }
+
+# 1. tag: vX.Y.Z[-pre], the v optional; anything else is refused.
+run 0 tag 1.2.3
+output tag=v1.2.3 && output prerelease=false || fail "tag 1.2.3: $(cat "$fx/output")"
+run 0 tag v1.2.3-rc.1
+output tag=v1.2.3-rc.1 && output prerelease=true || fail "tag v1.2.3-rc.1: $(cat "$fx/output")"
+for bad in "" "v" "v1.2" "latest" "v1.2.3 " "v1.2.3; touch $fx/pwned" $'v1.2.3\nv9.9.9' "v1.2.3-" "refs/tags/v1.2.3"; do
+  run 1 tag "$bad"
+  [ ! -s "$GITHUB_OUTPUT" ] || fail "tag '$bad' wrote outputs: $(cat "$GITHUB_OUTPUT")"
+  grep -q 'version must look like vX.Y.Z' "$fx/err" || fail "tag '$bad' refusal does not say why: $(cat "$fx/err")"
+done
+[ ! -e "$fx/pwned" ] || fail "a tag ran a command"
+
+# 2. push: an existing tag's digest is reused, never rebuilt; a new one is
+#    built and its digest printed; a non-digest is refused; a bad tag is
+#    refused before anything runs.
+STUB_EXISTING="$d_old" run 0 push v1.2.3
+output "digest=$d_old" && output "ref=$image:v1.2.3@$d_old" || fail "existing digest not reused: $(cat "$fx/output")"
+! called '^build' || fail "an existing image was rebuilt"
+grep -q 'never replaced' "$fx/err" || fail "reuse is not reported"
+run 0 push v1.2.3
+output "digest=$d_new" && output "ref=$image:v1.2.3@$d_new" || fail "built digest not printed: $(cat "$fx/output")"
+called "^build --push v1.2.3 $image\$" || fail "build not called with the tag and image: $(cat "$CALLS")"
+STUB_BUILD_OUT="pushed!" run 1 push v1.2.3
+grep -q 'no digest' "$fx/err" || fail "a build without a digest is not refused"
+[ ! -s "$GITHUB_OUTPUT" ] || fail "a build without a digest wrote outputs"
+run 1 push "v1.2.3;x"
+[ ! -s "$CALLS" ] || fail "an invalid tag reached docker or the build: $(cat "$CALLS")"
+
+# 3. sign: cosign signs the digest; a bad digest or a failed signature fails.
+run 0 sign "$d_new"
+called "^cosign sign --yes $image@$d_new\$" || fail "sign: $(cat "$CALLS")"
+run 1 sign "latest"
+[ ! -s "$CALLS" ] || fail "a non-digest reached cosign"
+STUB_SIGN_RC=1 run 1 sign "$d_new"
+
+# 4. finish: no signature, no provenance or a missing platform attaches and
+#    pins nothing.
+ref="$image:v1.2.3@$d_new"
+nothing_published() {
+  ! called '^gh release upload' || fail "$1: the digest was attached"
+  ! called '^gh pr create' || fail "$1: a pin pull request was opened"
+  ! called '^git .*push' || fail "$1: a pin branch was pushed"
+  ! origin_has release/ml-remediator-v1.2.3 || fail "$1: the pin branch exists"
+}
+STUB_VERIFY_RC=1 run 1 finish v1.2.3 "$ref" false
+nothing_published "an unsigned image"
+grep -q 'no signature' "$fx/err" || fail "unsigned: $(cat "$fx/err")"
+called "^cosign verify $image@$d_new --certificate-identity-regexp .*release-ml-remediator" || fail "verify did not pin the signer identity: $(cat "$CALLS")"
+STUB_ATTEST_RC=1 run 1 finish v1.2.3 "$ref" false
+nothing_published "an image without provenance"
+grep -q 'build provenance' "$fx/err" || fail "no provenance: $(cat "$fx/err")"
+called "^gh attestation verify oci://$image@$d_new --repo reliant-labs/forge --deny-self-hosted-runners" || fail "attestation verify: $(cat "$CALLS")"
+STUB_ARCHS=amd64 run 1 finish v1.2.3 "$ref" false
+nothing_published "an image without arm64"
+# A ref for another tag or image is refused before anything runs.
+run 1 finish v1.2.3 "$image:v9.9.9@$d_new" false
+[ ! -s "$CALLS" ] || fail "a mismatched ref reached a tool"
+run 1 finish v1.2.3 "evil.io/x:v1.2.3@$d_new" false
+run 1 finish v1.2.3 "$ref" maybe
+
+# 5. A prerelease is verified and attached, never pinned.
+run 0 finish v1.2.3-rc.1 "$image:v1.2.3-rc.1@$d_new" true
+called "^gh release upload v1.2.3-rc.1 --repo reliant-labs/forge $RUNNER_TEMP/forge-ml-remediator.digest\$" || fail "prerelease not attached: $(cat "$CALLS")"
+[ "$(cat "$RUNNER_TEMP/forge-ml-remediator.digest")" = "$image:v1.2.3-rc.1@$d_new" ] || fail "digest file"
+! called '^gh pr create' && ! called '^git ' || fail "a prerelease was pinned: $(cat "$CALLS")"
+
+# 6. A stable tag is verified, attached, then pinned: the pin branch carries
+#    the digest in kcl/base.k and a fix(ml) pull request is opened. The push
+#    URL holds no credential, the token is in no command's arguments, and the
+#    credential helper hands git the token from the environment.
+ML_REMEDIATOR_REMOTE="file://$fx/origin.git" run 0 finish v1.2.3 "$ref" false
+called '^gh release upload v1.2.3 ' || fail "stable not attached"
+origin_has release/ml-remediator-v1.2.3 || fail "the pin branch was not pushed"
+pinned="$("$REAL_GIT" -C "$fx/origin.git" show release/ml-remediator-v1.2.3:kcl/base.k)"
+grep -qxF "ML_REMEDIATOR_IMAGE: str = \"$ref\"" <<< "$pinned" || fail "kcl/base.k not pinned: $pinned"
+called '^gh pr create --repo reliant-labs/forge --base main --head release/ml-remediator-v1.2.3 --title fix(ml): pin the forge-ml-remediator image of v1.2.3' || fail "pin PR: $(cat "$CALLS")"
+[ "$(grep -n '^gh ' "$CALLS" | grep -m1 'release upload' | cut -d: -f1)" -lt "$(grep -n '^gh ' "$CALLS" | grep -m1 'pr create' | cut -d: -f1)" ] || fail "pinned before attaching"
+grep -E '^git .* push ' "$CALLS" | grep -qE " file://$fx/origin.git HEAD:refs/heads/release/ml-remediator-v1.2.3\$" || fail "push URL: $(grep push "$CALLS")"
+! grep -qF "$token" "$CALLS" || fail "the token is in a command's arguments: $(grep -F "$token" "$CALLS")"
+! grep -E '^git .* push ' "$CALLS" | grep -q '@github.com' || fail "the push URL carries credentials"
+grep -qxF "password=$token" "$CREDENTIAL_OUT" && grep -qxF "username=x-access-token" "$CREDENTIAL_OUT" \
+  || fail "the credential helper does not supply the token: $(cat "$CREDENTIAL_OUT")"
+# The helper is the token's only way in: without GH_TOKEN the pin is refused.
+GH_TOKEN="" ML_REMEDIATOR_REMOTE="file://$fx/origin.git" run 1 finish v1.2.4 "$image:v1.2.4@$d_new" false
+! origin_has release/ml-remediator-v1.2.4 || fail "pinned without GH_TOKEN"
+
+# 7. A re-run against a main that already pins the digest opens nothing.
+"$REAL_GIT" -C "$fx/seed" pull -q "$fx/origin.git" release/ml-remediator-v1.2.3
+"$REAL_GIT" -C "$fx/seed" push -q "$fx/origin.git" HEAD:main
+ML_REMEDIATOR_REMOTE="file://$fx/origin.git" run 0 finish v1.2.3 "$ref" false
+grep -q 'already pins' "$fx/err" || fail "re-run: $(cat "$fx/err")"
+! called '^gh pr create' || fail "a re-run opened a second pin PR"
+
+# 9. Two successive pin-only releases open no pin: v1.2.4 is main once the
+#    v1.2.3 pin merged plus its version stamp, v1.2.5 the next stamp; neither
+#    changes an executor input, so merging a pin never causes another. Both
+#    still attach their digest. v1.2.6 changes the executor and is pinned.
+release v1.2.4 VERSION v1.2.4
+ML_REMEDIATOR_REMOTE="file://$fx/origin.git" run 0 finish v1.2.4 "$image:v1.2.4@$d_new" false
+grep -q 'v1.2.4 changes no executor input since v1.2.3' "$fx/err" || fail "pin-only v1.2.4: $(cat "$fx/err")"
+called '^gh release upload v1.2.4 ' || fail "pin-only v1.2.4 was not attached"
+! called '^gh pr create' && ! origin_has release/ml-remediator-v1.2.4 || fail "pin-only v1.2.4 opened a pin: $(cat "$CALLS")"
+release v1.2.5 VERSION v1.2.5
+ML_REMEDIATOR_REMOTE="file://$fx/origin.git" run 0 finish v1.2.5 "$image:v1.2.5@$d_new" false
+grep -q 'v1.2.5 changes no executor input since v1.2.3' "$fx/err" || fail "pin-only v1.2.5: $(cat "$fx/err")"
+! called '^gh pr create' && ! origin_has release/ml-remediator-v1.2.5 || fail "pin-only v1.2.5 opened a pin: $(cat "$CALLS")"
+release v1.2.6 src/main.go 'package main // changed'
+ML_REMEDIATOR_REMOTE="file://$fx/origin.git" run 0 finish v1.2.6 "$image:v1.2.6@$d_new" false
+origin_has release/ml-remediator-v1.2.6 || fail "an executor change was not pinned: $(cat "$fx/err")"
+called '^gh pr create --repo reliant-labs/forge --base main --head release/ml-remediator-v1.2.6 ' || fail "v1.2.6 pin PR: $(cat "$CALLS")"
+
+# 8. The workflow runs these steps, in this order, and nothing inline: sign,
+#    then the provenance attestation, then finish (verify, attach, pin). No
+#    run line names a token-bearing URL.
+order="$(grep -vE '^ *#' "$workflow" | grep -E 'release-ml-remediator\.sh" (tag|push|sign|finish)|attest-build-provenance' | sed -E 's/.*(tag|push|sign|finish) ".*/\1/; s/.*attest-build-provenance.*/attest/' | tr '\n' ' ')"
+[ "$order" = "tag push sign attest finish " ] || fail "workflow step order: '$order'"
+! grep -nE 'x-access-token|@github\.com|GH_TOKEN\}?@|cosign (sign|verify)|gh (release|pr|attestation)|git push' "$workflow" | grep -v '^[0-9]*: *#' \
+  || fail "the workflow runs a release step inline instead of through scripts/release-ml-remediator.sh"
+
+[ "$fails" = 0 ] || { echo "$fails failure(s)" >&2; exit 1; }
+echo "ok: release-ml-remediator.sh"
