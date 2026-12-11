@@ -49,10 +49,42 @@ export type PairMachineMode = "bootstrap" | "add" | "reference";
 interface PairMachinePanelProps {
   /** Fired once, with the machine's id, when the awaited machine connects. */
   onConnected?: (daemonId: string) => void;
+  /**
+   * Fired when the person approves a machine here. From then on the wait is
+   * on the machine, not on the person, so a caller timing the wait restarts
+   * its clock and names the machine (onboarding's ConnectWait).
+   */
+  onApproved?: (machine: PendingMachine) => void;
   /** See PairMachineMode. Defaults to "add". */
   mode?: PairMachineMode;
   /** A code to start from: the CLI's printed link carries one. */
   initialCode?: string;
+}
+
+/**
+ * How often the machine list is re-read between approving a machine and
+ * seeing it connect, and for how long.
+ *
+ * The list is otherwise kept fresh by push on the app shell's update stream
+ * plus a 60s safety poll (useDaemonStatus). Onboarding runs outside the shell,
+ * so it has no stream: an approved machine that connected within seconds sat
+ * unseen until the next 60s poll, behind a "taking longer than usual" warning
+ * (2026-12-04 onboarding report). The CLI polls for its credential every 5s
+ * (RFC 8628 interval) and connects at once, so a short poll bounded to this
+ * one wait finds it within seconds and costs nothing once it has.
+ */
+export const APPROVED_MACHINE_POLL_MS = 3_000;
+export const APPROVED_MACHINE_POLL_FOR_MS = 5 * 60_000;
+
+/**
+ * The words for a pairing call that failed. A PairingError already speaks to
+ * the person; anything else (a dropped connection, a transport error) gets a
+ * plain sentence rather than its raw text, which can be as bare as
+ * "[unimplemented] HTTP 404".
+ */
+function pairingFailure(err: unknown, action: string): string {
+  if (err instanceof PairingError) return err.message;
+  return `Could not ${action}. Check your connection and try again.`;
 }
 
 function StepHeading({ index, title, tone = "neutral" }: { index: number; title: string; tone?: "accent" | "neutral" }) {
@@ -100,8 +132,8 @@ type Approval =
  * The CLI also prints a link that approves the same code; whichever the
  * person uses, the machine connecting is what this panel waits for.
  */
-export function PairMachinePanel({ onConnected, mode = "add", initialCode = "" }: PairMachinePanelProps) {
-  const { activeDaemon, daemons, loading: daemonLoading } = useDaemonStatus();
+export function PairMachinePanel({ onConnected, onApproved, mode = "add", initialCode = "" }: PairMachinePanelProps) {
+  const { activeDaemon, daemons, loading: daemonLoading, refresh: refreshDaemons } = useDaemonStatus();
   const detectedOS = useDetectedOS();
   const events = useEventBus();
   const notifiedRef = useRef(false);
@@ -132,6 +164,23 @@ export function PairMachinePanel({ onConnected, mode = "add", initialCode = "" }
     notifiedRef.current = true;
     onConnected?.(connected.daemonId);
   }, [connected, onConnected]);
+
+  // Approved, not yet connected: look for the machine every few seconds
+  // (APPROVED_MACHINE_POLL_MS says why), and stop once it is here.
+  const awaitingApproved = approval.kind === "approved" && !connected;
+  useEffect(() => {
+    if (!awaitingApproved || !refreshDaemons) return;
+    refreshDaemons();
+    const startedAt = Date.now();
+    const id = setInterval(() => {
+      if (Date.now() - startedAt >= APPROVED_MACHINE_POLL_FOR_MS) {
+        clearInterval(id);
+        return;
+      }
+      refreshDaemons();
+    }, APPROVED_MACHINE_POLL_MS);
+    return () => clearInterval(id);
+  }, [awaitingApproved, refreshDaemons]);
 
   // ── Electron: is the `reliant` CLI on PATH on this machine? ──────────────
   const isElectron = typeof window !== "undefined" && !!window.electronAPI;
@@ -170,8 +219,8 @@ export function PairMachinePanel({ onConnected, mode = "add", initialCode = "" }
       } else {
         setError(result.error || "Failed to install the CLI");
       }
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to install the CLI");
+    } catch {
+      setError("Could not install the CLI. Try again.");
     } finally {
       setInstallingCli(false);
     }
@@ -195,9 +244,7 @@ export function PairMachinePanel({ onConnected, mode = "add", initialCode = "" }
       setError(
         err instanceof PairingError && err.notFound
           ? "No computer is waiting with that code. Check it against your terminal — a code lasts ten minutes."
-          : err instanceof Error
-            ? err.message
-            : "Could not look up the code",
+          : pairingFailure(err, "look up the code"),
       );
     }
   };
@@ -208,21 +255,26 @@ export function PairMachinePanel({ onConnected, mode = "add", initialCode = "" }
     try {
       await decidePendingMachine(machine.userCode, approved, approved ? authorizeOrg.orgId : null);
       setApproval(approved ? { kind: "approved", machine } : { kind: "declined" });
+      if (approved) onApproved?.(machine);
     } catch (err) {
       setApproval({ kind: "confirm", machine });
-      setError(err instanceof Error ? err.message : "Could not record your answer");
+      setError(pairingFailure(err, "record your answer"));
     }
   };
 
-  // Is Reliant already installed SOMEWHERE? Folds (never removes) step 1.
+  // Is Reliant already installed SOMEWHERE? Then installing is not a step:
+  // the panel leads with the command, and the downloads fold (never vanish)
+  // into "Install Reliant on another computer" under the steps.
   const installLikelyDone = cliInstalled === true || isElectron || daemons.length > 0;
+  const runStep = installLikelyDone ? 1 : 2;
+  const codeStep = runStep + 1;
   const installEvidenceNote =
     cliInstalled === true
       ? "The reliant CLI is already installed on this computer."
       : isElectron
         ? "You are running the Reliant desktop app, so it is already installed here."
         : daemons.length > 0
-          ? "You already have a sandbox connected. Open this if you are setting up another one."
+          ? "You already have a sandbox connected. To set up another computer, install Reliant on it first."
           : undefined;
   const terminal = describeTerminal(detectedOS);
 
@@ -242,18 +294,20 @@ export function PairMachinePanel({ onConnected, mode = "add", initialCode = "" }
 
   return (
     <div className="space-y-4">
-      {/* Both steps are the same inset well (bg-background + border-border/60,
+      {/* Every step is the same inset well (bg-background + border-border/60,
           the web-styling elevation rule); step 1's number carries the accent
           as "start here" rather than a tinted box competing with the selection
           above it. */}
-      <section className="space-y-3 rounded-lg border border-border/60 bg-background p-4">
-        <StepHeading index={1} title="Download / install" tone="accent" />
-        <ReliantDownloadOptions defaultCollapsed={installLikelyDone} hideHelp />
-      </section>
+      {!installLikelyDone && (
+        <section className="space-y-3 rounded-lg border border-border/60 bg-background p-4">
+          <StepHeading index={1} title="Download / install" tone="accent" />
+          <ReliantDownloadOptions hideHelp />
+        </section>
+      )}
 
       <section className="space-y-4 rounded-lg border border-border/60 bg-background p-4">
         <div className="space-y-2">
-          <StepHeading index={2} title="Run the command" />
+          <StepHeading index={runStep} title="Run the command" tone={runStep === 1 ? "accent" : "neutral"} />
           <p className="text-xs text-muted-foreground">On the computer you want to connect. It prints a pairing code.</p>
           {isElectron && cliInstalled === false && (
             <div className="space-y-2 rounded border border-warning/30 bg-warning/5 p-2.5">
@@ -279,7 +333,7 @@ export function PairMachinePanel({ onConnected, mode = "add", initialCode = "" }
         </div>
 
         <div className="space-y-2 border-t border-border/50 pt-4">
-          <StepHeading index={3} title={getControlPlaneURL() ? "Enter pairing code" : "Connect with a token"} />
+          <StepHeading index={codeStep} title={getControlPlaneURL() ? "Enter pairing code" : "Connect with a token"} />
           {!getControlPlaneURL() ? (
             // A deployment with no Reliant control plane has nothing to pair
             // through: the machine connects with an access token instead.
@@ -370,6 +424,12 @@ export function PairMachinePanel({ onConnected, mode = "add", initialCode = "" }
       </section>
 
       {error && <p className="text-center text-xs text-destructive-ink">{error}</p>}
+
+      {installLikelyDone && (
+        <SetupHelp label="Install Reliant on another computer">
+          <ReliantDownloadOptions hideHelp />
+        </SetupHelp>
+      )}
 
       <SetupHelp>
         <p>The installer includes the CLI and adds it to your PATH when you first open the app. The desktop app connects automatically on this computer.</p>

@@ -49,6 +49,13 @@ func TestForgeScopes_IsEveryControlPlaneCapability(t *testing.T) {
 		// Marking a hosted runbook revision reviewed (forge #3431): a
 		// person's sign-off, so forge never binds it to a daemon.
 		fat.ScopeRunbooksReview,
+		// Reading captured GenAI content (forge obs:content:read): it acts
+		// as a person (RequiresActingUser), so it never rides a daemon.
+		fat.ScopeObsContentRead,
+		// A training workload's ledger credential (forge ml:ledger): its
+		// binding to one environment is required, so forge refuses it on a
+		// daemon binding.
+		fat.ScopeMLLedger,
 	)
 	requested, err := fat.NewSet(ForgeScopes())
 	if err != nil {

@@ -6,7 +6,7 @@
  * source scan below keeps a bare command from coming back in any surface of
  * the inventory.
  */
-import { render } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -26,7 +26,9 @@ describe("setup surfaces: every command is copyable", () => {
   it.each(["MacIntel", "Win32", "Linux x86_64", ""])("ReliantDownloadOptions on %s", (platform) => {
     setPlatform(platform);
     const { container } = render(<ReliantDownloadOptions />);
-    // macOS and unknown platforms show the Homebrew command; the others none.
+    // macOS folds the Homebrew command under "Other platforms or Homebrew";
+    // an unknown platform shows it as the macOS alternative; the others none.
+    if (platform === "MacIntel") fireEvent.click(screen.getByRole("button", { name: /Homebrew/ }));
     expectEveryCommandCopyable(container, { atLeast: platform === "MacIntel" ? 1 : 0 });
   });
 
@@ -35,7 +37,8 @@ describe("setup surfaces: every command is copyable", () => {
     const { container } = render(
       <OAuthHelperPanel providerName="Claude" available={false} loading={false} connecting={false} onRetry={vi.fn()} onConnect={vi.fn()} />,
     );
-    // The Homebrew install and `reliant auth serve`.
+    // The Homebrew install (folded with the other builds) and `reliant auth serve`.
+    fireEvent.click(screen.getByRole("button", { name: /Homebrew/ }));
     expectEveryCommandCopyable(container, { atLeast: 2 });
   });
 });

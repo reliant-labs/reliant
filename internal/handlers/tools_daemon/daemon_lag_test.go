@@ -31,6 +31,12 @@ func (f fixedReleases) Latest(context.Context) (cliupdate.LatestRelease, bool) {
 	return f.latest, f.known
 }
 
+// LatestFor makes it the registry's LatestReleases too: every platform's
+// desktop feed carries latest.
+func (f fixedReleases) LatestFor(context.Context, string) (cliupdate.LatestRelease, bool) {
+	return f.latest, f.known
+}
+
 // warnRecorder captures the far-behind warnings.
 type warnRecorder struct {
 	mu    sync.Mutex

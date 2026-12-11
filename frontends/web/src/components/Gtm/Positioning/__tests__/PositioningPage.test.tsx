@@ -215,9 +215,35 @@ describe("PositioningView", () => {
     );
   });
 
-  it("says nothing can be sourced until a person sets the first-party sources", async () => {
+  it("says nothing can be sourced until the first-party sources are set", async () => {
     renderGtm(<PositioningView />, { ...reads, "GtmService.GetFirstPartySources": { response: { sources: create(GtmFirstPartySourcesSchema, { orgId: TEST_ORG }) } } }, { path: "/gtm/positioning" });
     expect(await screen.findByTestId("gtm-first-party-empty")).toHaveTextContent("no fact can be sourced");
+    expect(screen.queryByTestId("gtm-first-party-set-by")).toBeNull();
+  });
+
+  it("says who set the first-party sources: a person", async () => {
+    const byPerson = create(GtmFirstPartySourcesSchema, { ...sources, updatedBy: "Ada", updatedByKind: GtmActorKind.PERSON });
+    renderGtm(<PositioningView />, { ...reads, "GtmService.GetFirstPartySources": { response: { sources: byPerson } } }, { path: "/gtm/positioning" });
+    expect(await screen.findByTestId("gtm-first-party-set-by")).toHaveTextContent("Set by Ada");
+    expect(screen.queryByText("Set by an agent")).toBeNull();
+  });
+
+  it("marks first-party sources an agent set, with its chat, and a person can still edit them", async () => {
+    const byAgent = create(GtmFirstPartySourcesSchema, { ...sources, updatedBy: "Ada", updatedByKind: GtmActorKind.AGENT, updatedChatId: "chat-7", confirmedByPerson: true });
+    renderGtm(<PositioningView />, { ...reads, "GtmService.GetFirstPartySources": { response: { sources: byAgent } } }, { path: "/gtm/positioning" });
+    const setBy = await screen.findByTestId("gtm-first-party-set-by");
+    expect(within(setBy).getByText("Set by an agent")).toBeInTheDocument();
+    expect(within(setBy).getByRole("link", { name: "in a chat for Ada" })).toHaveAttribute("href", expect.stringContaining("chat-7"));
+    expect(setBy).toHaveTextContent("confirmed by Ada");
+    expect(screen.getByRole("button", { name: "Edit first-party sources" })).toBeEnabled();
+  });
+
+  it("says an agent with an access token set them when there is no chat", async () => {
+    const byToken = create(GtmFirstPartySourcesSchema, { ...sources, updatedBy: "Ada", updatedByKind: GtmActorKind.AGENT });
+    renderGtm(<PositioningView />, { ...reads, "GtmService.GetFirstPartySources": { response: { sources: byToken } } }, { path: "/gtm/positioning" });
+    const setBy = await screen.findByTestId("gtm-first-party-set-by");
+    expect(setBy).toHaveTextContent("with Ada's access token");
+    expect(within(setBy).queryByRole("link")).toBeNull();
   });
 
   it("shows no agent badge or diff for a person's positioning with no recorded history", async () => {

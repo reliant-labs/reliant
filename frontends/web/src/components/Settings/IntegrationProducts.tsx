@@ -64,11 +64,15 @@ export function IntegrationProducts({
   const { owner, products } = group;
   const connection = ownerConnection(connections, owner.id);
   const permissionsUrl = PROVIDER_PERMISSIONS_URL[owner.id];
+  const account = connection?.accountLabel ? ` (${connection.accountLabel})` : "";
 
   return (
     <section aria-label={`${owner.displayName} products`} className="space-y-2" data-testid={`products-${owner.id}`}>
       {showHeading && <h2 className="text-sm font-semibold text-foreground">{owner.displayName}</h2>}
-      <p className="text-xs text-muted-foreground">Uses your {owner.displayName} connection</p>
+      {/* Said once for the group; each row says only what its own state needs. */}
+      <p className="text-xs text-muted-foreground" data-testid={`products-${owner.id}-uses`}>
+        Uses your {owner.displayName} connection{account}
+      </p>
       <Card padding="none">
         <ul className="divide-y divide-border-subtle" aria-label={`Products that use your ${owner.displayName} connection`}>
           {products.map((product) => (
@@ -125,12 +129,12 @@ function ProductRow({ product, owner, connection }: { product: Integration; owne
     setPending(false);
   };
 
-  const account = connection?.accountLabel ? ` (${connection.accountLabel})` : "";
-  const detail: Record<ProductAccess, string> = {
-    enabled: `Uses your ${owner.displayName} connection${account}.`,
-    needs_access: `Uses your ${owner.displayName} connection${account}, which hasn't been given ${product.displayName} access yet.`,
-    reauth: `Uses your ${owner.displayName} connection${account}, which needs signing in to again.`,
-    connect: `Uses your ${owner.displayName} connection. Connect ${owner.displayName} to use ${product.displayName}.`,
+  // The group's caption already says which connection; the badge says Enabled.
+  const detail: Record<ProductAccess, string | null> = {
+    enabled: null,
+    needs_access: `Your ${owner.displayName} connection hasn't been given ${product.displayName} access yet.`,
+    reauth: `Sign in to ${owner.displayName} again to keep using ${product.displayName}.`,
+    connect: `Connect ${owner.displayName} to use ${product.displayName}.`,
     unavailable: unavailableMethodMessage("oauth2", owner.displayName),
   };
   const action: Partial<Record<ProductAccess, { label: string; ariaLabel: string }>> = {
@@ -148,7 +152,7 @@ function ProductRow({ product, owner, connection }: { product: Integration; owne
           <span className="truncate text-sm font-medium text-foreground">{product.displayName}</span>
           {badge && <WorkflowBadge label={badge.label} variant={badge.variant} />}
         </div>
-        <p className="mt-0.5 text-xs text-muted-foreground">{detail[access]}</p>
+        {detail[access] && <p className="mt-0.5 text-xs text-muted-foreground">{detail[access]}</p>}
         {pending && inSystemBrowser && (
           <p role="status" className="mt-0.5 text-xs text-muted-foreground">
             Finish signing in to {owner.displayName} in your browser. This will update when you&apos;re done.
@@ -162,9 +166,18 @@ function ProductRow({ product, owner, connection }: { product: Integration; owne
               Cancel
             </Button>
           )}
-          <Button variant="outline" size="sm" onClick={() => void start()} disabled={pending} aria-label={fix.ariaLabel}>
+          {/* The icon goes in Button's rightIcon slot, not its label: the label
+              is a `truncate` span, where an svg (display: block) drops to a
+              second line and spills out of the fixed-height button. */}
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => void start()}
+            disabled={pending}
+            aria-label={fix.ariaLabel}
+            rightIcon={<ExternalLink />}
+          >
             {pending ? (inSystemBrowser ? "Waiting for browser…" : "Opening…") : fix.label}
-            <ExternalLink className="ml-1.5 h-3.5 w-3.5" aria-hidden />
           </Button>
         </div>
       )}

@@ -363,6 +363,9 @@ const (
 	MaxAssetBytes       int64 = 25 << 20
 	MaxCopiedAssetBytes int64 = 64 << 20
 	MaxOrgAssetBytes    int64 = 2 << 30
+	// MaxTextAssetBytes caps a text an agent writes as an asset
+	// (AttachText).
+	MaxTextAssetBytes int64 = 256 << 10
 
 	// AssetUploadTTL is the longest an upload's presigned PUT stays valid.
 	// A PENDING asset counts against the quota, and can be confirmed, until
@@ -548,6 +551,16 @@ type AttachFromAttachmentInput struct {
 	AttachmentID string
 	ItemID       string
 	CampaignID   string
+}
+
+// AttachTextInput is the input to Service.AttachText: a plain text an agent
+// wrote (a teardown's evidence, say), the filename it is stored under, and
+// exactly one of ItemID and CampaignID.
+type AttachTextInput struct {
+	Filename   string
+	Text       string
+	ItemID     string
+	CampaignID string
 }
 
 // ListStrategyLibraryInput is the input to Service.ListStrategyLibrary.
