@@ -107,10 +107,10 @@ func TestGtmDomainsAreGated(t *testing.T) {
 // unavailable); without run records, so is email.
 func TestWorkerGtmDomain_OptionalPartsAreOff(t *testing.T) {
 	discard := slog.New(slog.NewTextHandler(io.Discard, nil))
-	assert.Nil(t, gtmAnalytics(nil, gtmConfig(gtmTestOrg), discard))
-	assert.Nil(t, gtmAnalytics(&configv1.ControlPlaneConfig{Url: "http://cp.example.com"}, gtmConfig(gtmTestOrg), discard),
+	assert.Nil(t, gtmAnalytics(nil, gtmConfig(gtmTestOrg), nil, discard))
+	assert.Nil(t, gtmAnalytics(&configv1.ControlPlaneConfig{Url: "http://cp.example.com"}, gtmConfig(gtmTestOrg), nil, discard),
 		"a plain-http control plane off loopback is refused: the token would travel in the clear")
-	assert.NotNil(t, gtmAnalytics(&configv1.ControlPlaneConfig{Url: "https://cp.example.com"}, gtmConfig(gtmTestOrg), discard))
+	assert.NotNil(t, gtmAnalytics(&configv1.ControlPlaneConfig{Url: "https://cp.example.com"}, gtmConfig(gtmTestOrg), nil, discard))
 	assert.Nil(t, gtmEmail(nil, nil, discard))
 	assert.Nil(t, gtmEmail(&WorkerIntegrationCredentials{}, nil, discard))
 }
@@ -343,15 +343,15 @@ func TestGtmWorkerThreads_ReadsThroughTheWorkerSource(t *testing.T) {
 // The worker's relayed asset store needs the internal-service secret and an
 // API server base URL; anything less fails boot rather than leaving the
 // worker to open the bucket itself.
-func TestNewWorkerGtmAssetRelay(t *testing.T) {
+func TestBuildWorkerGtmAssetRelay(t *testing.T) {
 	url := &configv1.WorkerConfig{GtmAssetsApiUrl: "http://reliant-api-server.ns.svc.cluster.local:9090"}
-	_, err := NewWorkerGtmAssetRelay(WorkerGtmAssetRelayDeps{Worker: url, ControlPlane: &configv1.ControlPlaneConfig{}})
+	_, err := buildWorkerGtmAssetRelay(WorkerGtmAssetRelayDeps{Worker: url, ControlPlane: &configv1.ControlPlaneConfig{}})
 	require.ErrorContains(t, err, "INTERNAL_SERVICE_SECRET")
-	_, err = NewWorkerGtmAssetRelay(WorkerGtmAssetRelayDeps{
+	_, err = buildWorkerGtmAssetRelay(WorkerGtmAssetRelayDeps{
 		Worker: &configv1.WorkerConfig{GtmAssetsApiUrl: "reliant-api-server:9090"}, ControlPlane: &configv1.ControlPlaneConfig{InternalServiceSecret: "s"},
 	})
 	require.Error(t, err)
-	relay, err := NewWorkerGtmAssetRelay(WorkerGtmAssetRelayDeps{Worker: url, ControlPlane: &configv1.ControlPlaneConfig{InternalServiceSecret: "s"}})
+	relay, err := buildWorkerGtmAssetRelay(WorkerGtmAssetRelayDeps{Worker: url, ControlPlane: &configv1.ControlPlaneConfig{InternalServiceSecret: "s"}})
 	require.NoError(t, err)
 	require.IsType(t, relayedGtmAssets{}, relay.Store, "the worker's store is the relay, never a bucket client")
 	_, err = relay.Store.Open(context.Background(), "gtm/"+gtmTestOrg+"/x")
@@ -378,7 +378,7 @@ func TestWorkerGtmAttachGoesThroughTheAPIServer(t *testing.T) {
 
 	api, err := NewGtmDomain(GtmDomainDeps{DB: env.Repo, Gate: gate, ConnectionVault: &connectionvault.MockService{}, Assets: bucket})
 	require.NoError(t, err)
-	viaAPI, err := NewWorkerGtmAssetRelay(WorkerGtmAssetRelayDeps{
+	viaAPI, err := buildWorkerGtmAssetRelay(WorkerGtmAssetRelayDeps{
 		Worker: &configv1.WorkerConfig{GtmAssetsApiUrl: srv.URL}, ControlPlane: &configv1.ControlPlaneConfig{InternalServiceSecret: secret},
 	})
 	require.NoError(t, err)

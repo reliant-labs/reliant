@@ -81,7 +81,7 @@ func TestNewRefusesWhatIsNotAnAPIServerBaseURL(t *testing.T) {
 		assert.Error(t, err, "%q", u)
 	}
 	ok := &configv1.WorkerConfig{GtmAssetsApiUrl: "http://reliant-api-server.ns.svc.cluster.local:9090"}
-	_, err := assetrelay.New(assetrelay.Deps{Worker: ok})
+	_, err := assetrelay.New(assetrelay.Deps{Worker: ok, Sign: nil})
 	require.Error(t, err, "no signer")
 	_, err = assetrelay.New(assetrelay.Deps{Worker: ok, Sign: sign})
 	require.NoError(t, err)

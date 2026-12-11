@@ -11,7 +11,7 @@
 // on PutPath and DeletePath, which authenticates the internal-service bearer
 // and checks each call against the asset's gtm_assets row in its org.
 //
-// Built by internal/app's worker providers (NewWorkerGtmAssetRelay) when
+// Built by internal/app's worker composition when
 // RELIANT_WORKER_GTM_ASSETS_API_URL is set.
 //
 //forge:provided
@@ -66,6 +66,6 @@ type Deps struct {
 	// (auth.SignInternalServiceToken over INTERNAL_SERVICE_SECRET).
 	Sign func() (string, error)
 	// HTTPClient is optional; the client is copied and redirects disabled.
-	//forge:optional-dep
+	// forge:optional-dep
 	HTTPClient *http.Client
 }

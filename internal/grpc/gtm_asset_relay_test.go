@@ -69,9 +69,22 @@ type relayEnv struct {
 func newRelayEnv(t *testing.T) *relayEnv {
 	t.Helper()
 	e := &relayEnv{bucket: assetstore.New(blobstore.NewMemory()), rows: relayRows{}, gate: relayGate{{relayUploader, relayOrgA}: true}}
-	e.srv = httptest.NewServer(NewGtmAssetRelayHandler(GtmAssetRelayDeps{Assets: e.bucket, Rows: e.rows, Gate: e.gate, Secret: relaySecret}))
+	e.srv = httptest.NewServer(NewGtmAssetRelayHandler(e.deps()))
 	t.Cleanup(e.srv.Close)
 	return e
+}
+
+func (e *relayEnv) deps() GtmAssetRelayDeps {
+	return GtmAssetRelayDeps{
+		Assets: e.bucket, Rows: e.rows, Gate: e.gate, Secret: relaySecret,
+		Mutate: func(ctx context.Context, orgID, id string, fn func(context.Context, *store.GtmAsset) error) error {
+			row, err := e.rows.GetAsset(ctx, orgID, id)
+			if err != nil {
+				return err
+			}
+			return fn(ctx, row)
+		},
+	}
 }
 
 // client is the worker's real relay client (internal/gtm/assetrelay),
@@ -214,6 +227,82 @@ func TestGtmAssetRelay_DeleteNeverRemovesAReadyAssetsObject(t *testing.T) {
 	require.NoError(t, c.Delete(ctx, relayKey))
 	assert.False(t, e.stored(relayKey))
 	require.Error(t, c.Delete(ctx, "gtm/org-a/x/y"))
+}
+
+// relayReadHook pauses a request at its first body read, after its initial
+// authorization snapshot. The hook completes the competing operation first.
+type relayReadHook struct {
+	io.Reader
+	onRead func()
+}
+
+func (r *relayReadHook) Read(p []byte) (int, error) {
+	if r.onRead != nil {
+		fn := r.onRead
+		r.onRead = nil
+		fn()
+	}
+	return r.Reader.Read(p)
+}
+
+func TestGtmAssetRelay_DelayedPutCannotReplaceTheWinningPut(t *testing.T) {
+	for _, ready := range []bool{false, true} {
+		t.Run(strconv.FormatBool(ready), func(t *testing.T) {
+			e := newRelayEnv(t)
+			row := relayPending(relayOrgA, relayAssetID, int64(len(relayBody)))
+			e.rows[[2]string{relayOrgA, relayAssetID}] = row
+			tok, err := auth.SignInternalServiceToken(relaySecret)
+			require.NoError(t, err)
+			q := url.Values{"org_id": {relayOrgA}, "key": {relayKey}, "content_type": {"text/plain"}, "size": {strconv.Itoa(len(relayBody))}}
+			body := &relayReadHook{Reader: strings.NewReader(strings.Repeat("x", len(relayBody))), onRead: func() {
+				// The second request commits while the first is still reading.
+				require.NoError(t, relayPut(e.client(t, relaySecret), relayKey, relayBody))
+				if ready {
+					row.Status = string(gtm.AssetReady)
+				}
+			}}
+			req := httptest.NewRequest(http.MethodPost, assetrelay.PutPath+"?"+q.Encode(), body)
+			req.Header.Set("Authorization", "Bearer "+tok)
+			res := httptest.NewRecorder()
+			NewGtmAssetRelayHandler(e.deps()).ServeHTTP(res, req)
+			require.Equal(t, http.StatusForbidden, res.Code)
+			rc, err := e.bucket.Open(context.Background(), relayKey)
+			require.NoError(t, err)
+			defer func() { _ = rc.Close() }()
+			got, err := io.ReadAll(rc)
+			require.NoError(t, err)
+			assert.Equal(t, relayBody, got)
+		})
+	}
+}
+
+// relaySnapshotRows returns the PENDING snapshot, but finalizes the live row
+// before the caller can act on it, reproducing Delete versus MarkAssetReady.
+type relaySnapshotRows struct {
+	row *store.GtmAsset
+}
+
+func (r relaySnapshotRows) GetAsset(context.Context, string, string) (*store.GtmAsset, error) {
+	snapshot := *r.row
+	r.row.Status = string(gtm.AssetReady)
+	return &snapshot, nil
+}
+
+func TestGtmAssetRelay_DeletePendingSnapshotCannotDeleteFinalizedObject(t *testing.T) {
+	e := newRelayEnv(t)
+	require.NoError(t, e.bucket.Put(context.Background(), relayKey, bytes.NewReader(relayBody), gtm.PutOptions{ContentType: "text/plain", Size: int64(len(relayBody))}))
+	row := relayPending(relayOrgA, relayAssetID, int64(len(relayBody)))
+	d := e.deps()
+	d.Rows = relaySnapshotRows{row: row}
+	tok, err := auth.SignInternalServiceToken(relaySecret)
+	require.NoError(t, err)
+	req := httptest.NewRequest(http.MethodPost, assetrelay.DeletePath, strings.NewReader(`{"org_id":"org-a","key":"gtm/org-a/01ASSET"}`))
+	req.Header.Set("Authorization", "Bearer "+tok)
+	res := httptest.NewRecorder()
+	NewGtmAssetRelayHandler(d).ServeHTTP(res, req)
+	require.Equal(t, http.StatusForbidden, res.Code)
+	assert.Equal(t, string(gtm.AssetReady), row.Status)
+	assert.True(t, e.stored(relayKey))
 }
 
 func TestGtmAssetRelay_NoBucketIsAssetsUnavailable(t *testing.T) {

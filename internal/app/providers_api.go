@@ -386,6 +386,9 @@ func gtmAssetRelayHandler(d HTTPRoutesDeps, secret string) http.Handler {
 	return grpcserver.NewGtmAssetRelayHandler(grpcserver.GtmAssetRelayDeps{
 		Assets: objects,
 		Rows:   gtmsvc.NewStore(d.DB.ORM()),
+		Mutate: func(ctx context.Context, orgID, id string, fn func(context.Context, *store.GtmAsset) error) error {
+			return gtmsvc.WithAssetMutation(ctx, d.DB.ORM(), orgID, id, fn)
+		},
 		Gate:   d.Gate,
 		Secret: secret,
 	})

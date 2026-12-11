@@ -23,6 +23,7 @@ import (
 type GtmAssetObjects interface {
 	Put(ctx context.Context, key string, r io.Reader, opts gtm.PutOptions) error
 	Delete(ctx context.Context, key string) error
+	Stat(ctx context.Context, key string) (int64, error)
 }
 
 // GtmAssetRows reads one gtm_assets row, scoped to its org (gtm.Store's
@@ -37,6 +38,9 @@ type GtmAssetRelayDeps struct {
 	Assets GtmAssetObjects
 	// Rows reads the asset rows each call is checked against.
 	Rows GtmAssetRows
+	// Mutate locks the row against finalization and deletion across processes,
+	// reads it again, and holds that lock until fn returns.
+	Mutate func(context.Context, string, string, func(context.Context, *store.GtmAsset) error) error
 	// Gate decides whether a Put's uploader may still use GTM in its org.
 	Gate gtm.Gate
 	// Secret is INTERNAL_SERVICE_SECRET; empty refuses every call.
@@ -64,8 +68,8 @@ const gtmAssetStagingSuffix = ".upload"
 //     GTM-entitled member of org_id (featuregate.GTM), with a body of exactly
 //     that size: a READY asset's bytes are never overwritten, and nothing is
 //     written that no row accounts for;
-//   - Delete removes nothing a READY row of org_id still serves (a discarded
-//     asset's row is deleted before its objects, so no row is the usual case).
+//   - Delete refuses every existing row, including PENDING (a discarded
+//     asset's row is deleted before its objects). Asset IDs are never reused.
 func NewGtmAssetRelayHandler(d GtmAssetRelayDeps) http.Handler {
 	if d.Logger == nil {
 		d.Logger = slog.Default()
@@ -152,7 +156,33 @@ func (h *gtmAssetRelay) put(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "the body is not the declared size", http.StatusBadRequest)
 		return
 	}
-	if err := h.d.Assets.Put(ctx, key, bytes.NewReader(data), gtm.PutOptions{ContentType: contentType, Size: size}); err != nil {
+	if h.d.Mutate == nil {
+		http.Error(w, "unavailable", http.StatusServiceUnavailable)
+		return
+	}
+	var refused bool
+	err = h.d.Mutate(ctx, orgID, id, func(ctx context.Context, row *store.GtmAsset) error {
+		if row.OrgID != orgID || row.ObjectKey != key || row.Status != string(gtm.AssetPending) ||
+			row.ContentType != contentType || row.SizeBytes == nil || *row.SizeBytes != size {
+			refused = true
+			return nil
+		}
+		// The row lock serializes duplicate puts, and protects this check and
+		// write against READY and deletion. Never replace an existing object:
+		// even while PENDING, another finalizer may already have inspected it.
+		if _, err := h.d.Assets.Stat(ctx, key); err == nil {
+			refused = true
+			return nil
+		} else if !errors.Is(err, gtm.ErrObjectNotFound) {
+			return err
+		}
+		return h.d.Assets.Put(ctx, key, bytes.NewReader(data), gtm.PutOptions{ContentType: contentType, Size: size})
+	})
+	if refused || errors.Is(err, gtm.ErrNotFound) {
+		h.refuse(ctx, w, "put", orgID, key, "the row changed or the object already exists")
+		return
+	}
+	if err != nil {
 		h.d.Logger.ErrorContext(ctx, "gtm asset relay: writing the object failed", "org_id", orgID, "key", key, "error", err)
 		http.Error(w, "storage failed", http.StatusBadGateway)
 		return
@@ -177,7 +207,7 @@ func (h *gtmAssetRelay) delete(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "invalid request", http.StatusBadRequest)
 		return
 	}
-	row, err := h.d.Rows.GetAsset(ctx, req.OrgID, id)
+	_, err := h.d.Rows.GetAsset(ctx, req.OrgID, id)
 	switch {
 	case errors.Is(err, gtm.ErrNotFound):
 		// The domain deletes a discarded asset's row first, then its
@@ -186,8 +216,8 @@ func (h *gtmAssetRelay) delete(w http.ResponseWriter, r *http.Request) {
 		h.d.Logger.WarnContext(ctx, "gtm asset relay: reading the asset row failed", "org_id", req.OrgID, "key", req.Key, "error", err)
 		http.Error(w, "unavailable", http.StatusServiceUnavailable)
 		return
-	case row.Status == string(gtm.AssetReady):
-		h.refuse(ctx, w, "delete", req.OrgID, req.Key, "a READY asset still serves the key")
+	default:
+		h.refuse(ctx, w, "delete", req.OrgID, req.Key, "an asset row still owns the key")
 		return
 	}
 	if err := h.d.Assets.Delete(ctx, req.Key); err != nil {
