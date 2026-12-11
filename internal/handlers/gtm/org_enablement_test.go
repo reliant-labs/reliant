@@ -7,6 +7,7 @@ import (
 
 	"connectrpc.com/connect"
 	"github.com/reliant-labs/forge/pkg/svcerr"
+	"github.com/reliant-labs/forge/pkg/testkit"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -18,6 +19,7 @@ import (
 	gtm "github.com/reliant-labs/reliant/internal/handlers/gtm"
 	"github.com/reliant-labs/reliant/internal/orgfeatures"
 	"github.com/reliant-labs/reliant/internal/orgs"
+	"github.com/reliant-labs/reliant/pkg/config"
 )
 
 const switchOrg = "org-switch"
@@ -61,7 +63,7 @@ func memFeatures() *gtm.MockOrgFeatures {
 
 func switchService(t *testing.T, cfg *configv1.GtmConfig, f gtm.OrgFeatures) *gtm.Service {
 	t.Helper()
-	return gtm.NewTestGtm(t, gtm.WithGtmDeps(gtm.Deps{OrgFeatures: f, Gtm: cfg}))
+	return gtm.NewTestGtm(t, gtm.WithGtmDeps(gtm.Deps{Logger: testkit.Logger(t), Config: config.Defaults(), OrgFeatures: f, Gtm: cfg}))
 }
 
 // An admin turns GTM on with GTM_ALL_ORGS, and any member reads it back.

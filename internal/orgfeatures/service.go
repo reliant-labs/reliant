@@ -14,7 +14,6 @@ package orgfeatures
 
 import (
 	"context"
-	"errors"
 	"log/slog"
 	"slices"
 	"strings"
@@ -33,18 +32,29 @@ import (
 // seeing it. Errors are never cached.
 const CacheTTL = 15 * time.Second
 
+// ErrUnavailable answers every call of a service built with no Rows or
+// Writes.
+var ErrUnavailable = svcerr.Unavailable("organization features are not available on this server")
+
 // ErrNotSelfServe refuses a switch for a feature outside
 // featuregate.SelfServe.
 var ErrNotSelfServe = svcerr.InvalidArgument("not a feature an organization can turn on itself")
 
 // Deps holds dependencies for the orgfeatures package.
 type Deps struct {
+	// forge:optional-dep
 	Logger *slog.Logger
+	// forge:optional-dep
 	Config *config.Config
 
-	Rows   Rows
+	// Rows and Writes are org_feature_opt_ins. nil: every read and write
+	// answers ErrUnavailable (a server with no database).
+	// forge:optional-dep
+	Rows Rows
+	// forge:optional-dep
 	Writes Writes
 	// Now is the clock the cache reads; nil is time.Now.
+	// forge:optional-dep
 	Now func() time.Time
 }
 
@@ -89,9 +99,6 @@ type cached struct {
 //
 // forge:constructor
 func New(deps Deps) (Service, error) {
-	if deps.Rows == nil || deps.Writes == nil {
-		return nil, errors.New("orgfeatures: Deps.Rows and Deps.Writes are required")
-	}
 	now := deps.Now
 	if now == nil {
 		now = time.Now
@@ -115,6 +122,9 @@ func (s *service) Get(ctx context.Context, f featuregate.Feature, orgID string) 
 	if err := check(f, orgID); err != nil {
 		return OptIn{}, err
 	}
+	if s.deps.Rows == nil {
+		return OptIn{}, ErrUnavailable
+	}
 	row, err := s.deps.Rows.GetOrgFeatureOptInByPK(ctx, orgID, string(f))
 	switch {
 	case svcerr.IsNotFound(err):
@@ -136,6 +146,9 @@ func (s *service) Set(ctx context.Context, in SetInput) (OptIn, error) {
 	}
 	if strings.TrimSpace(in.UserID) == "" {
 		return OptIn{}, svcerr.InvalidArgument("user_id is required")
+	}
+	if s.deps.Writes == nil {
+		return OptIn{}, ErrUnavailable
 	}
 	row, err := s.deps.Writes.SetOrgFeatureOptIn(ctx, in.OrgID, string(in.Feature), in.Enabled, in.UserID)
 	if err != nil {

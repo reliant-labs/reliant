@@ -37,6 +37,7 @@ type Deps struct {
 	// Gtm is ServerProcessConfig.gtm: whether the switch is offered
 	// (all_orgs) and which orgs have GTM whatever it says
 	// (allowed_org_ids). nil is neither.
+	// forge:optional-dep
 	Gtm *configv1.GtmConfig
 }
 
