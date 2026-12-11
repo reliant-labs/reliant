@@ -47,6 +47,8 @@ type fakeStore struct {
 	pubs map[string]*store.GtmPublication
 	// eventsS holds the event tables (fake_store_events_test.go).
 	eventsS *fakeEvents
+	// signalsS holds the signal tables (fake_store_signals_test.go).
+	signalsS *fakeSignals
 	// failUpdateItem, when set, is returned by the next UpdateItem.
 	failUpdateItem error
 	// failRelease, when set, is returned by the next ReleaseItemSend.
