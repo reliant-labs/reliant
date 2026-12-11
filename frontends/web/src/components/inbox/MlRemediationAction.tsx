@@ -28,6 +28,7 @@ import { orgPath } from "@/components/Forge/Console/paths";
 import { CopyButton } from "@/components/Forge/Ml/Recommendations/CopyCommand";
 import Button from "@/components/forge-ui/button";
 import { formatRelativeTime } from "@/lib/relativeTime";
+import { currentSessionOwner, isCurrentSessionOwner } from "@/lib/auth/sessionOwner";
 
 const ACTION_LABEL: Record<string, string> = {
   cordon_node: "Cordon node",
@@ -121,12 +122,15 @@ export function MlRemediationAction({ itemId, proposal }: { itemId: string; prop
   };
 
   async function approve() {
+    const owner = currentSessionOwner();
     setBusy(true);
     setError("");
     try {
       const { commands } = await approveMlRemediation(proposal.orgId, proposal.actionId);
+      if (!isCurrentSessionOwner(owner)) return;
       retainApprovedMl(itemId, proposal, commands, queryClient);
     } catch (err) {
+      if (!isCurrentSessionOwner(owner)) return;
       if (!lost(err)) setError(`Could not approve: ${errorText(err)}`);
     } finally {
       setBusy(false);

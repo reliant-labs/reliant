@@ -5,6 +5,7 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { InboxMlRemediationSchema } from "@/gen/reliant/v1/inbox_pb";
+import { resetSessionOwnerForTests, setSessionOwner } from "@/lib/auth/sessionOwner";
 import { commandContext, MlRemediationAction, mlRemediationDetail, mlRemediationSubject } from "../MlRemediationAction";
 
 const api = vi.hoisted(() => ({ approve: vi.fn(), decline: vi.fn(), remove: vi.fn() }));
@@ -65,6 +66,8 @@ describe("ML remediation row text", () => {
 
 describe("MlRemediationAction", () => {
   beforeEach(() => {
+    resetSessionOwnerForTests();
+    setSessionOwner("user-a");
     api.approve.mockReset();
     api.decline.mockReset();
     api.remove.mockReset();

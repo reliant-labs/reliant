@@ -24,6 +24,7 @@ import {
 import { UserUpdateType } from "@/gen/reliant/v1/streaming_pb";
 
 import { setTransport } from "@/lib/connect";
+import { beginSessionTransition, resetSessionOwnerForTests, setSessionOwner } from "@/lib/auth/sessionOwner";
 import { mockTransport } from "@/lib/test-utils";
 import { serviceHandlers } from "@/test/serviceTransport";
 import { inboxServiceKeys } from "../inbox-service-hooks_gen";
@@ -62,6 +63,9 @@ const failing = create(InboxItemSchema, {
 });
 
 beforeEach(() => {
+  resetSessionOwnerForTests();
+  setSessionOwner("user-a");
+  approveMl.mockReset();
   listInbox.mockReset();
   dismissInboxItem.mockReset();
   restoreInboxItem.mockReset();
@@ -107,6 +111,40 @@ it("retains approved commands after ListInbox omits the proposal, until Done", a
   for (const command of commands) expect(await screen.findByText(command)).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: "Done" }));
   await waitFor(() => expect(screen.queryByTestId("ml-remediation-commands")).toBeNull());
+});
+
+it.each(["user-b", null, "user-a"])("discards a late approval after a session transition to %s", async (nextUser) => {
+  const item = create(InboxItemSchema, {
+    itemId: "ml_remediation:acme:a",
+    kind: InboxItemKind.ML_REMEDIATION,
+    payload: { case: "mlRemediation", value: { orgId: "acme", actionId: "a", reason: "A's private reason" } },
+  });
+  listInbox.mockResolvedValue(create(ListInboxResponseSchema, { items: [item] }));
+  let resolveApproval!: (result: { commands: string[] }) => void;
+  const approval = new Promise<{ commands: string[] }>((resolve) => { resolveApproval = resolve; });
+  approveMl.mockReturnValue(approval);
+  const client = newClient();
+  const wrapper = wrapperFor(client);
+  const view = render(
+    item.payload.case === "mlRemediation" && <MlRemediationAction itemId={item.itemId} proposal={item.payload.value} />,
+    { wrapper },
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Approve" }));
+  expect(approveMl).toHaveBeenCalledWith("acme", "a");
+  view.unmount();
+  beginSessionTransition();
+  client.clear();
+  setSessionOwner(nextUser);
+  listInbox.mockResolvedValue(create(ListInboxResponseSchema));
+  const inbox = renderHook(() => useInbox(), { wrapper });
+  await waitFor(() => expect(inbox.result.current.isSuccess).toBe(true));
+  await act(async () => {
+    resolveApproval({ commands: ["kubectl --context private cordon node-1"] });
+    await approval;
+  });
+  // No retained proposal, reason or commands may be published into the new session.
+  expect(client.getQueryData(["approved-ml-remediations"])).toEqual({});
+  expect(inbox.result.current.data?.items).toEqual([]);
 });
 
 describe("useInboxCounts", () => {
