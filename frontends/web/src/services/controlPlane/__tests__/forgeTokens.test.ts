@@ -236,7 +236,8 @@ describe("what the token UI tells a person", () => {
     // an MCP client, each as a token's only scope; a person never mints one.
     const oauthClientOnly = ["mcp:oauth", "mcp:forge"];
     // obs:content:read is a separate personal grant, not an environment-bound
-    // workload credential, so it remains in the offered catalog.
+    // workload credential, so it remains in the offered catalog. ml:ledger
+    // requires an environment binding and is excluded by bindingOnly above.
     const notMintable = [...bindingOnly, ...oauthClientOnly];
     const offered = FORGE_TOKEN_SCOPES.map((s) => s.scope);
 

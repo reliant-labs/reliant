@@ -103,10 +103,12 @@ func (s *Service) orgMlRemediations(ctx context.Context, jwt, orgID, slug string
 	actions, err := s.deps.MlRemediations.ListPendingMlRemediations(cctx, jwt, orgID, now)
 	if err != nil {
 		switch connect.CodeOf(err) {
-		case connect.CodePermissionDenied, connect.CodeUnimplemented:
-			// Not entitled to "ml" (FEATURE_NOT_ENTITLED), no longer a
-			// member, or a control plane without the service.
+		case connect.CodeUnimplemented:
+			// Service absence applies to everyone; permission denials may
+			// instead be specific to this caller's membership or credential.
 			s.mlOff.Store(orgID, now.Add(mlOffTTL))
+		case connect.CodePermissionDenied:
+			// Never turn a caller's denial into an org-wide capability decision.
 		default:
 			if ctx.Err() == nil {
 				logging.WarnContext(ctx, "Failed to list ML remediation proposals for inbox", "org_id", orgID, "error", err)

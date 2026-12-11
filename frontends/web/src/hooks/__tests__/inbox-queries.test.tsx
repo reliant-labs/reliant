@@ -8,7 +8,11 @@
 
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, renderHook, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, renderHook, screen, waitFor } from "@testing-library/react";
+import { MlRemediationAction } from "@/components/inbox/MlRemediationAction";
+
+const approveMl = vi.hoisted(() => vi.fn());
+vi.mock("@/services/controlPlane/ml/remediationApi", () => ({ approveMlRemediation: approveMl }));
 import { QueryClient, QueryClientProvider, focusManager } from "@tanstack/react-query";
 import { create } from "@bufbuild/protobuf";
 
@@ -73,6 +77,37 @@ beforeEach(() => {
 });
 
 afterEach(() => setTransport(null));
+
+it("retains approved commands after ListInbox omits the proposal, until Done", async () => {
+  const item = create(InboxItemSchema, {
+    itemId: "ml_remediation:acme:a",
+    kind: InboxItemKind.ML_REMEDIATION,
+    payload: { case: "mlRemediation", value: { orgId: "acme", actionId: "a" } },
+  });
+  listInbox.mockResolvedValue(create(ListInboxResponseSchema, { items: [item] }));
+  const commands = ["kubectl --context prod cordon node-1", "kubectl --context prod get nodes"];
+  approveMl.mockResolvedValue({ commands });
+  const client = newClient();
+  function List() {
+    const inbox = useInbox();
+    return <>{inbox.data?.items.map((entry) => entry.payload.case === "mlRemediation" && (
+      <MlRemediationAction key={entry.itemId} itemId={entry.itemId} proposal={entry.payload.value} />
+    ))}</>;
+  }
+  const view = render(<List />, { wrapper: wrapperFor(client) });
+  fireEvent.click(await screen.findByRole("button", { name: "Approve" }));
+  await screen.findByTestId("ml-remediation-commands");
+  listInbox.mockResolvedValue(create(ListInboxResponseSchema));
+  await act(() => client.invalidateQueries({ queryKey: inboxServiceKeys.listInbox.all }));
+  expect(listInbox).toHaveBeenCalledTimes(2);
+  for (const command of commands) expect(screen.getByText(command)).toBeTruthy();
+  // Returning to the Inbox also recreates the row, without losing the result.
+  view.unmount();
+  render(<List />, { wrapper: wrapperFor(client) });
+  for (const command of commands) expect(await screen.findByText(command)).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Done" }));
+  await waitFor(() => expect(screen.queryByTestId("ml-remediation-commands")).toBeNull());
+});
 
 describe("useInboxCounts", () => {
   it("reads the counts from the list query, so the badge and the list are one request", async () => {

@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
+	"github.com/reliant-labs/reliant/internal/auth"
 	"github.com/reliant-labs/reliant/internal/controlplane"
 )
 
@@ -125,7 +126,7 @@ func TestListInbox_MlRemediationScopes(t *testing.T) {
 
 // Recover gracefully: an outage, a slow control plane, an org without the
 // "ml" entitlement, or no control plane at all lists no ML items and never
-// fails the Inbox. An org that answered "not entitled" is not asked again
+// fails the Inbox. A server without the service is not asked again
 // for a while; an outage is asked again at the next read.
 func TestListInbox_MlRemediationDegrades(t *testing.T) {
 	prev := mlRemediationTimeout
@@ -142,7 +143,7 @@ func TestListInbox_MlRemediationDegrades(t *testing.T) {
 		case "down":
 			return nil, connect.NewError(connect.CodeUnavailable, errors.New("control plane unavailable"))
 		case "nope":
-			return nil, connect.NewError(connect.CodePermissionDenied, errors.New("FEATURE_NOT_ENTITLED"))
+			return nil, connect.NewError(connect.CodeUnimplemented, errors.New("service unavailable"))
 		case "slow":
 			<-ctx.Done() // a control plane that does not answer in time
 			return nil, ctx.Err()
@@ -156,8 +157,42 @@ func TestListInbox_MlRemediationDegrades(t *testing.T) {
 	_, _ = listML(t, svc, &reliantv1.ListInboxRequest{})
 	mu.Lock()
 	defer mu.Unlock()
-	assert.Equal(t, 1, calls["nope"], "not entitled: not asked again within mlOffTTL")
+	assert.Equal(t, 1, calls["nope"], "unimplemented: not asked again within mlOffTTL")
 	assert.Equal(t, 2, calls["down"], "an outage is asked again")
+}
+
+func TestListInbox_MlRemediationDenialDoesNotSuppressOtherMembers(t *testing.T) {
+	denied := false
+	svc, _, ml := mlEnv(t, []string{"acme"}, func(_ context.Context, org string) ([]controlplane.MlRemediation, error) {
+		if denied {
+			return nil, connect.NewError(connect.CodePermissionDenied, errors.New("membership revoked"))
+		}
+		return []controlplane.MlRemediation{mlAction("a", org)}, nil
+	})
+	got, _ := listML(t, svc, &reliantv1.ListInboxRequest{})
+	require.Len(t, got, 1, "warm the removed member's memberships")
+	denied = true
+	got, _ = listML(t, svc, &reliantv1.ListInboxRequest{})
+	require.Empty(t, got)
+	denied = false
+	ctx := auth.WithCredential(context.WithValue(context.Background(), auth.UserIDContextKey, "user-2"), auth.CredentialSession)
+	got = listKinds(t, svc, ctx, "session-jwt", reliantv1.InboxItemKind_INBOX_ITEM_KIND_ML_REMEDIATION)
+	require.Len(t, got, 1, "the other member still sees the org's proposals")
+	assert.Equal(t, 3, ml.CallCount("ListPendingMlRemediations"))
+}
+
+func TestListInbox_MlRemediationIsPersonOnly(t *testing.T) {
+	svc, lister, ml := mlEnv(t, []string{"acme"}, func(_ context.Context, org string) ([]controlplane.MlRemediation, error) {
+		return []controlplane.MlRemediation{mlAction("a", org)}, nil
+	})
+	got, _ := listML(t, svc, &reliantv1.ListInboxRequest{})
+	require.Len(t, got, 1, "a session warms the membership cache")
+	for _, credential := range []auth.Credential{auth.CredentialAccessToken, auth.CredentialOAuthClient, auth.CredentialUnknown} {
+		got = listKinds(t, svc, auth.WithCredential(userCtx(), credential), "software-bearer", reliantv1.InboxItemKind_INBOX_ITEM_KIND_ML_REMEDIATION)
+		assert.Empty(t, got, "%s must not see ML proposals", credential)
+		assert.Equal(t, 1, ml.CallCount("ListPendingMlRemediations"))
+		assert.Equal(t, 1, lister.CallCount("ListMyOrganizations"))
+	}
 }
 
 // Nothing is asked without a person's session, or with no control plane.

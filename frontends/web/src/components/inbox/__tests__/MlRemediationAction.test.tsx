@@ -12,7 +12,10 @@ vi.mock("@/services/controlPlane/ml/remediationApi", () => ({
   approveMlRemediation: api.approve,
   declineMlRemediation: api.decline,
 }));
-vi.mock("@/hooks/inbox-queries", () => ({ removeInboxItems: api.remove }));
+vi.mock("@/hooks/inbox-queries", async (original) => ({
+  ...(await original<object>()),
+  removeInboxItems: api.remove,
+}));
 const flag = vi.hoisted(() => ({ on: false }));
 vi.mock("@/lib/orgRoutesFlag", async (orig) => ({ ...(await orig<object>()), orgLinksEnabled: () => flag.on }));
 

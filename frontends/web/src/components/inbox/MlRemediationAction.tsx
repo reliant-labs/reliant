@@ -22,7 +22,7 @@ import { Code, ConnectError } from "@connectrpc/connect";
 import { useQueryClient } from "@tanstack/react-query";
 
 import type { InboxMlRemediation } from "@/gen/reliant/v1/inbox_pb";
-import { removeInboxItems } from "@/hooks/inbox-queries";
+import { forgetApprovedMl, retainApprovedMl, useApprovedMlRemediations, removeInboxItems } from "@/hooks/inbox-queries";
 import { approveMlRemediation, declineMlRemediation } from "@/services/controlPlane/ml/remediationApi";
 import { orgPath } from "@/components/Forge/Console/paths";
 import { CopyButton } from "@/components/Forge/Ml/Recommendations/CopyCommand";
@@ -100,12 +100,17 @@ type Phase =
 export function MlRemediationAction({ itemId, proposal }: { itemId: string; proposal: InboxMlRemediation }) {
   const queryClient = useQueryClient();
   const reasonId = useId();
-  const [phase, setPhase] = useState<Phase>({ kind: "idle" });
+  const approved = useApprovedMlRemediations()[itemId];
+  const [localPhase, setPhase] = useState<Phase>({ kind: "idle" });
+  const phase: Phase = approved ? { kind: "approved", commands: approved.commands } : localPhase;
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
-  const leave = () => removeInboxItems([itemId], queryClient);
+  const leave = () => {
+    forgetApprovedMl(itemId, queryClient);
+    removeInboxItems([itemId], queryClient);
+  };
   const lost = (err: unknown) => {
     if (alreadyDecided(err)) {
       setPhase({ kind: "handled", text: `Already decided or expired: ${errorText(err)}` });
@@ -120,7 +125,7 @@ export function MlRemediationAction({ itemId, proposal }: { itemId: string; prop
     setError("");
     try {
       const { commands } = await approveMlRemediation(proposal.orgId, proposal.actionId);
-      setPhase({ kind: "approved", commands });
+      retainApprovedMl(itemId, proposal, commands, queryClient);
     } catch (err) {
       if (!lost(err)) setError(`Could not approve: ${errorText(err)}`);
     } finally {
