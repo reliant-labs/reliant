@@ -9,7 +9,6 @@
 import { readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import ts from "typescript";
 
 import { create, equals, fromBinary, isMessage, toBinary, type DescMessage, type DescMethod, type DescMethodStreaming, type DescMethodUnary, type DescService } from "@bufbuild/protobuf";
 import { MethodOptions_IdempotencyLevel, timestampMs } from "@bufbuild/protobuf/wkt";
@@ -349,42 +348,7 @@ describe("the packs' boundaries", () => {
     }
   };
 
-  function runtimeImports(text: string): string[] {
-    const specs: string[] = [];
-    const visit = (node: ts.Node) => {
-      if (ts.isImportDeclaration(node)) {
-        const clause = node.importClause;
-        if (clause?.isTypeOnly) return;
-        if (clause && !clause.name && clause.namedBindings && ts.isNamedImports(clause.namedBindings) && clause.namedBindings.elements.every((e) => e.isTypeOnly)) return;
-        if (ts.isStringLiteral(node.moduleSpecifier)) specs.push(node.moduleSpecifier.text);
-      } else if (ts.isExportDeclaration(node) && !node.isTypeOnly && node.moduleSpecifier) {
-        if (node.exportClause && ts.isNamedExports(node.exportClause) && node.exportClause.elements.every((e) => e.isTypeOnly)) return;
-        if (ts.isStringLiteral(node.moduleSpecifier)) specs.push(node.moduleSpecifier.text);
-      } else if (ts.isCallExpression(node) && node.expression.kind === ts.SyntaxKind.ImportKeyword && node.arguments[0] && ts.isStringLiteral(node.arguments[0])) {
-        specs.push(node.arguments[0].text);
-      }
-      ts.forEachChild(node, visit);
-    };
-    visit(ts.createSourceFile("module.tsx", text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX));
-    return specs;
-  }
-
-  it("walks runtime imports and re-exports, not type-only edges or comments", () => {
-    expect(runtimeImports(`
-      import type { Api } from "./types";
-      import { type Other } from "./other-types";
-      export type { Shape } from "./shapes";
-      export { type Hidden } from "./hidden";
-      // import "./comment";
-      import "./side-effect";
-      import { value, type Metadata } from "./value";
-      export { value } from "./export";
-      export * from "./all";
-      const lazy = import("./lazy");
-    `)).toEqual(["./side-effect", "./value", "./export", "./all", "./lazy"]);
-  });
-
-  /** Every module under src/ that `entry` reaches by runtime static or dynamic import. */
+  /** Every module under src/ that `entry` reaches by static or dynamic import. */
   function reach(entry: string): Set<string> {
     const seen = new Set<string>();
     const visit = (file: string) => {
@@ -393,7 +357,7 @@ describe("the packs' boundaries", () => {
       // Parse imports without emitting each module (especially the large
       // generated protos). Type-only edges never load the app's providers.
       const text = readFileSync(file, "utf8");
-      for (const spec of runtimeImports(text)) {
+      for (const [, spec] of text.matchAll(/(?:from|import)\s*\(?\s*["']([^"']+)["']/g)) {
         if (!spec.startsWith(".") && !spec.startsWith("@/")) continue;
         const base = spec.startsWith("@/") ? join(SRC, spec.slice(2)) : resolve(dirname(file), spec);
         const target = [base, `${base}.ts`, `${base}.tsx`, join(base, "index.ts"), join(base, "index.tsx")].find(exists);
