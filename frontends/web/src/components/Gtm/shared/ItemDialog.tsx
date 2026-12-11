@@ -50,6 +50,7 @@ import Modal from "@/components/forge-ui/modal";
 import SkeletonLoader from "@/components/forge-ui/skeleton_loader";
 import Tag from "@/components/forge-ui/tag";
 import Textarea from "@/components/forge-ui/textarea";
+import { GtmActorKind } from "@/gen/reliant/v1/gtm_common_pb";
 import {
   GtmChannelMode,
   GtmChannelStatus,
@@ -803,6 +804,9 @@ export function ClaimCheck({ orgId, text }: { orgId: string; text: string }) {
 function findingNote(f: GtmClaimFinding): string {
   if (f.reason) return f.reason;
   if (f.kind === GtmClaimFindingKind.MATCHED_SOURCED) return `supported by “${f.claimText}”, a sourced fact a person has not verified yet`;
+  if (f.kind === GtmClaimFindingKind.MATCHED_VERIFIED && f.claimVerifiedByKind === GtmActorKind.AGENT) {
+    return `supported by “${f.claimText}”, verified by an agent on a quote the server found at its source`;
+  }
   if (f.claimText) return `supported by “${f.claimText}”`;
   return "";
 }

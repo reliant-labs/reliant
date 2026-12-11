@@ -23,6 +23,7 @@ type fakeBlogHost struct {
 	hostname string
 	custom   string
 	failWith error
+	probeErr error
 	calls    int
 }
 
@@ -59,6 +60,9 @@ func (h *fakeBlogHost) site() BlogSite {
 }
 
 func (h *fakeBlogHost) Site(_ context.Context, orgID string) (BlogSite, error) {
+	if h.probeErr != nil {
+		return BlogSite{}, h.probeErr
+	}
 	if _, ok := h.sites[orgID]; !ok {
 		return BlogSite{}, ErrNotFound
 	}

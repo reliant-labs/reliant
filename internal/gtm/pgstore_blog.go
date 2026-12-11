@@ -14,6 +14,22 @@ import (
 
 // --- hosted blog ---
 
+func (p pgStore) WithBlogPublishLock(ctx context.Context, orgID string, fn func(context.Context) error) error {
+	// READ COMMITTED sees the preceding publisher's commit after waiting.
+	// One attempt only: hosting replacement must never be replayed by RunTx.
+	return p.db.RunTx(ctx, orm.ReadCommitted, func(ctx context.Context) error {
+		if _, err := p.db.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`, "gtm-blog:"+orgID); err != nil {
+			return err
+		}
+		return fn(ctx)
+	})
+}
+
+func (p pgStore) SnapshotBlogPost(ctx context.Context, pub *store.GtmPublication, title, body string) error {
+	_, err := p.db.Exec(ctx, `INSERT INTO gtm_blog_post_snapshots (publication_id, org_id, title, body_md) VALUES ($1, $2, $3, $4)`, pub.ID, pub.OrgID, title, body)
+	return err
+}
+
 var blogSettingsCols = []string{
 	store.GtmBlogFieldTitle, store.GtmBlogFieldDescription, store.GtmBlogFieldAuthor, store.GtmBlogFieldChannelID,
 	store.GtmBlogFieldContentVersion, store.GtmBlogFieldUpdatedBy, store.GtmBlogFieldRevision,
@@ -90,9 +106,10 @@ func (p pgStore) ListBlogPosts(ctx context.Context, orgID string, also []string)
 	if also == nil {
 		also = []string{}
 	}
-	rows, err := p.db.Query(ctx, `SELECT p.id, p.item_id, p.external_post_id, i.title, i.body_md,
+	rows, err := p.db.Query(ctx, `SELECT p.id, p.item_id, p.external_post_id, snapshot.title, snapshot.body_md,
 			COALESCE(p.published_at, p.publish_at, p.held_at)
-		FROM gtm_publications p JOIN gtm_items i ON i.org_id = p.org_id AND i.id = p.item_id
+		FROM gtm_publications p JOIN gtm_blog_post_snapshots snapshot
+		  ON snapshot.org_id = p.org_id AND snapshot.publication_id = p.id
 		WHERE p.org_id = $1 AND p.integration_kind = $2
 		  AND (p.status = $3 OR (p.status = $4 AND p.id = ANY($5)))
 		ORDER BY 6 DESC, p.id`,

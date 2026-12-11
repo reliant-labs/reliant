@@ -14,6 +14,18 @@ import (
 // The hosted blog half of fakeStore: gtm_blogs by org, and the hosted blog
 // reads of gtm_publications.
 
+func (f *fakeStore) WithBlogPublishLock(ctx context.Context, _ string, fn func(context.Context) error) error {
+	return fn(ctx)
+}
+
+func (f *fakeStore) SnapshotBlogPost(_ context.Context, p *store.GtmPublication, title, body string) error {
+	if f.blogSnapshots == nil {
+		f.blogSnapshots = map[string]BlogPost{}
+	}
+	f.blogSnapshots[p.ID] = BlogPost{Title: title, BodyMD: body}
+	return nil
+}
+
 func (f *fakeStore) blogRows() map[string]*store.GtmBlog {
 	if f.blogs == nil {
 		f.blogs = map[string]*store.GtmBlog{}
@@ -107,7 +119,10 @@ func (f *fakeStore) ListBlogPosts(_ context.Context, orgID string, also []string
 		if p.Status != string(PublicationPublished) && (p.Status != string(PublicationHeld) || !slices.Contains(also, p.ID)) {
 			continue
 		}
-		it := f.items[p.ItemID]
+		snapshot, ok := f.blogSnapshots[p.ID]
+		if !ok {
+			continue
+		}
 		at := p.HeldAt
 		switch {
 		case p.PublishedAt != nil:
@@ -115,7 +130,7 @@ func (f *fakeStore) ListBlogPosts(_ context.Context, orgID string, also []string
 		case p.PublishAt != nil:
 			at = *p.PublishAt
 		}
-		out = append(out, BlogPost{PublicationID: p.ID, ItemID: p.ItemID, Slug: p.ExternalPostID, Title: it.Title, BodyMD: it.BodyMd, PublishedAt: at})
+		out = append(out, BlogPost{PublicationID: p.ID, ItemID: p.ItemID, Slug: p.ExternalPostID, Title: snapshot.Title, BodyMD: snapshot.BodyMD, PublishedAt: at})
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].PublishedAt.After(out[j].PublishedAt) })
 	return out, nil

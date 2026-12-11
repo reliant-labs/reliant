@@ -27,6 +27,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/gtm/analytics"
 	"github.com/reliant-labs/reliant/internal/gtm/assetstore"
 	"github.com/reliant-labs/reliant/internal/gtm/email"
+	"github.com/reliant-labs/reliant/internal/gtm/evidence"
 	"github.com/reliant-labs/reliant/internal/integrations/credwire"
 	"github.com/reliant-labs/reliant/internal/integrations/httpaction"
 	"github.com/reliant-labs/reliant/internal/integrations/writeledger"
@@ -123,6 +124,9 @@ type GtmDomainDeps struct {
 	ControlPlane *configv1.ControlPlaneConfig
 	// WorkflowDrafts stamps an org-less workflow's org when GTM links it.
 	WorkflowDrafts workflowdrafts.Service
+	// Network is ServerProcessConfig.network: the egress policy an agent's
+	// evidence for a fact is read under (an access token verifying one).
+	Network *configv1.NetworkConfig
 }
 
 // NewGtmDomain builds the api-server's domain: no email sender and no
@@ -149,7 +153,17 @@ func NewGtmDomain(d GtmDomainDeps) (*GtmDomain, error) {
 		Pools:     gtmMachinePools{db: d.DB.ORM()},
 		Tools:     gtmToolCatalog{},
 		BlogHost:  gtmBlogHost(d.ControlPlane),
+		Evidence:  gtmEvidence(d.Network),
 	})}, nil
+}
+
+// gtmEvidence is the server's own check of the evidence an agent verifies
+// a fact on, reading public https under the process's egress policy
+// (netguard.ForDeployment: private, loopback, link-local and metadata
+// addresses are refused unless an operator opted a self-hosted deployment
+// in).
+func gtmEvidence(network *configv1.NetworkConfig) gtmsvc.EvidenceChecker {
+	return evidence.NewServiceWithForgeMiddleware(evidence.New(evidence.Deps{Network: network}))
 }
 
 // gtmGmailReaders are the readers of a person's Gmail send-as addresses
@@ -208,6 +222,9 @@ type WorkerGtmDomainDeps struct {
 	Assets *GtmAssets
 	// WorkflowDrafts stamps an org-less workflow's org when GTM links it.
 	WorkflowDrafts workflowdrafts.Service
+	// Network is ServerProcessConfig.network: the egress policy an agent's
+	// evidence for a fact is read under (save_gtm_fact status VERIFIED).
+	Network *configv1.NetworkConfig
 }
 
 // NewWorkerGtmDomain builds the worker's domain. Analytics is off without a
@@ -238,6 +255,7 @@ func NewWorkerGtmDomain(d WorkerGtmDomainDeps) (*WorkerGtmDomain, error) {
 		Tools:     gtmToolCatalog{},
 		// The blog publisher's run publishes held posts as the worker.
 		BlogHost: gtmBlogHost(d.ControlPlane),
+		Evidence: gtmEvidence(d.Network),
 	})
 	return &WorkerGtmDomain{
 		Service: svc,

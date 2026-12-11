@@ -48,7 +48,8 @@ type fakeStore struct {
 	// eventsS holds the event tables (fake_store_events_test.go).
 	eventsS *fakeEvents
 	// blogs are gtm_blogs, by org (fake_store_blog_test.go).
-	blogs map[string]*store.GtmBlog
+	blogs         map[string]*store.GtmBlog
+	blogSnapshots map[string]BlogPost
 	// failUpdateItem, when set, is returned by the next UpdateItem.
 	failUpdateItem error
 	// failRelease, when set, is returned by the next ReleaseItemSend.

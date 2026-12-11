@@ -4417,6 +4417,55 @@ func (m *MockAnalytics) QueryCalls() []MockAnalyticsQueryCall {
 // Compile-time check.
 var _ Analytics = (*MockAnalytics)(nil)
 
+// forge:section MockEvidenceChecker
+// forge:hash=9fd743894b7c5b86aacdb4ba8347c7ef5af275643955b8c45d80c6ac166fd529
+
+// MockEvidenceChecker is a test mock for the EvidenceChecker interface.
+//
+// The embedded contractkit.Recorder records every call so tests can
+// assert call counts and captured arguments; each method's <Method>Calls
+// returns its calls with every argument as a named, typed field. Set
+// XxxFunc fields to override per-method behaviour; unset methods return the
+// canonical "MockEvidenceChecker.<Method>Func not set" error.
+type MockEvidenceChecker struct {
+	contractkit.Recorder
+	CheckQuoteFunc func(context.Context, string, string) (VerificationMethod, error)
+}
+
+// CheckQuote records the call and delegates to CheckQuoteFunc when set.
+func (m *MockEvidenceChecker) CheckQuote(ctx context.Context, sourceURL string, excerpt string) (VerificationMethod, error) {
+	m.Recorder.Record("CheckQuote", ctx, sourceURL, excerpt)
+	if m.CheckQuoteFunc != nil {
+		return m.CheckQuoteFunc(ctx, sourceURL, excerpt)
+	}
+	return "", contractkit.MockNotSet("MockEvidenceChecker", "CheckQuote")
+}
+
+// MockEvidenceCheckerCheckQuoteCall is one recorded call of MockEvidenceChecker.CheckQuote, one
+// field per parameter.
+type MockEvidenceCheckerCheckQuoteCall struct {
+	Ctx       context.Context
+	SourceURL string
+	Excerpt   string
+}
+
+// CheckQuoteCalls returns every recorded CheckQuote call, oldest first, with
+// its arguments typed. It reads the same log as Calls("CheckQuote").
+func (m *MockEvidenceChecker) CheckQuoteCalls() []MockEvidenceCheckerCheckQuoteCall {
+	var out []MockEvidenceCheckerCheckQuoteCall
+	for _, c := range m.Recorder.Calls("CheckQuote") {
+		var r MockEvidenceCheckerCheckQuoteCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.SourceURL, _ = c.Args[1].(string)
+		r.Excerpt, _ = c.Args[2].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// Compile-time check.
+var _ EvidenceChecker = (*MockEvidenceChecker)(nil)
+
 // forge:section MockEmail
 // forge:hash=c9cd9962de136071a27a7c8e151a95818978c65004035edfb36ad0db67a80ad3
 
@@ -4688,7 +4737,7 @@ func (m *MockSentHeadersReader) SentHeadersCalls() []MockSentHeadersReaderSentHe
 var _ SentHeadersReader = (*MockSentHeadersReader)(nil)
 
 // forge:section MockStore
-// forge:hash=a884d5804a087dc4822891a391deb769924e3b015ae3f39beed574fcbcf1689f
+// forge:hash=f853ee3950a7d6f2a0631691f04eca612c7394a57913e05418a6525437fe8a43
 
 // MockStore is a test mock for the Store interface.
 //
@@ -4700,6 +4749,8 @@ var _ SentHeadersReader = (*MockSentHeadersReader)(nil)
 type MockStore struct {
 	contractkit.Recorder
 	InTxFunc                          func(context.Context, func(ctx context.Context) error) error
+	WithBlogPublishLockFunc           func(context.Context, string, func(context.Context) error) error
+	SnapshotBlogPostFunc              func(context.Context, *store.GtmPublication, string, string) error
 	ListCampaignsFunc                 func(context.Context, CampaignFilter) ([]*store.GtmCampaign, error)
 	GetCampaignFunc                   func(context.Context, string, string) (*store.GtmCampaign, error)
 	CreateCampaignFunc                func(context.Context, *store.GtmCampaign) error
@@ -4903,6 +4954,24 @@ func (m *MockStore) InTx(p0 context.Context, fn func(ctx context.Context) error)
 		return m.InTxFunc(p0, fn)
 	}
 	return contractkit.MockNotSet("MockStore", "InTx")
+}
+
+// WithBlogPublishLock records the call and delegates to WithBlogPublishLockFunc when set.
+func (m *MockStore) WithBlogPublishLock(ctx context.Context, orgID string, fn func(context.Context) error) error {
+	m.Recorder.Record("WithBlogPublishLock", ctx, orgID, fn)
+	if m.WithBlogPublishLockFunc != nil {
+		return m.WithBlogPublishLockFunc(ctx, orgID, fn)
+	}
+	return contractkit.MockNotSet("MockStore", "WithBlogPublishLock")
+}
+
+// SnapshotBlogPost records the call and delegates to SnapshotBlogPostFunc when set.
+func (m *MockStore) SnapshotBlogPost(ctx context.Context, publication *store.GtmPublication, title string, body string) error {
+	m.Recorder.Record("SnapshotBlogPost", ctx, publication, title, body)
+	if m.SnapshotBlogPostFunc != nil {
+		return m.SnapshotBlogPostFunc(ctx, publication, title, body)
+	}
+	return contractkit.MockNotSet("MockStore", "SnapshotBlogPost")
 }
 
 // ListCampaigns records the call and delegates to ListCampaignsFunc when set.
@@ -6666,6 +6735,52 @@ func (m *MockStore) InTxCalls() []MockStoreInTxCall {
 		var r MockStoreInTxCall
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.Fn, _ = c.Args[1].(func(ctx context.Context) error)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockStoreWithBlogPublishLockCall is one recorded call of MockStore.WithBlogPublishLock, one
+// field per parameter.
+type MockStoreWithBlogPublishLockCall struct {
+	Ctx   context.Context
+	OrgID string
+	Fn    func(context.Context) error
+}
+
+// WithBlogPublishLockCalls returns every recorded WithBlogPublishLock call, oldest first, with
+// its arguments typed. It reads the same log as Calls("WithBlogPublishLock").
+func (m *MockStore) WithBlogPublishLockCalls() []MockStoreWithBlogPublishLockCall {
+	var out []MockStoreWithBlogPublishLockCall
+	for _, c := range m.Recorder.Calls("WithBlogPublishLock") {
+		var r MockStoreWithBlogPublishLockCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.OrgID, _ = c.Args[1].(string)
+		r.Fn, _ = c.Args[2].(func(context.Context) error)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockStoreSnapshotBlogPostCall is one recorded call of MockStore.SnapshotBlogPost, one
+// field per parameter.
+type MockStoreSnapshotBlogPostCall struct {
+	Ctx         context.Context
+	Publication *store.GtmPublication
+	Title       string
+	Body        string
+}
+
+// SnapshotBlogPostCalls returns every recorded SnapshotBlogPost call, oldest first, with
+// its arguments typed. It reads the same log as Calls("SnapshotBlogPost").
+func (m *MockStore) SnapshotBlogPostCalls() []MockStoreSnapshotBlogPostCall {
+	var out []MockStoreSnapshotBlogPostCall
+	for _, c := range m.Recorder.Calls("SnapshotBlogPost") {
+		var r MockStoreSnapshotBlogPostCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Publication, _ = c.Args[1].(*store.GtmPublication)
+		r.Title, _ = c.Args[2].(string)
+		r.Body, _ = c.Args[3].(string)
 		out = append(out, r)
 	}
 	return out

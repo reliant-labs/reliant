@@ -192,6 +192,8 @@ func claimFromRow(r *store.GtmClaim) Claim {
 		Notes:              r.Notes,
 		Excerpt:            r.Excerpt,
 		CreatedByKind:      WrittenBy(r.CreatedByKind),
+		VerifiedByKind:     WrittenBy(r.VerifiedByKind),
+		VerificationMethod: VerificationMethod(r.VerificationMethod),
 		Revision:           r.Revision,
 		CreatedAt:          r.CreatedAt,
 		UpdatedAt:          r.UpdatedAt,

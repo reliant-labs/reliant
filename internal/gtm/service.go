@@ -46,6 +46,9 @@ type service struct {
 	tools     ToolCatalog
 	// blogHost publishes the hosted blog (nil: unavailable).
 	blogHost BlogHost
+	// evidence checks an agent's evidence for a fact (nil: an agent cannot
+	// verify one).
+	evidence EvidenceChecker
 	// log is where causes withheld from the caller go.
 	log *slog.Logger
 	// sendTimeout bounds one Email.Send (EmailSendTimeout; tests shorten it).
@@ -77,6 +80,7 @@ func New(deps Deps) Service {
 		pools:       deps.Pools,
 		tools:       deps.Tools,
 		blogHost:    deps.BlogHost,
+		evidence:    deps.Evidence,
 		log:         slog.Default(),
 		sendTimeout: EmailSendTimeout,
 	}

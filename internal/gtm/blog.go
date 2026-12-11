@@ -89,7 +89,11 @@ func (s *service) GetBlog(ctx context.Context, actor Actor) (BlogStatus, error) 
 	if err := s.admit(ctx, actor); err != nil {
 		return BlogStatus{}, err
 	}
-	out := BlogStatus{Available: s.blogHost != nil}
+	supported, err := s.blogHostingAvailable(ctx, actor.OrgID)
+	if err != nil {
+		return BlogStatus{}, err
+	}
+	out := BlogStatus{Available: supported}
 	row, err := s.store.GetBlog(ctx, actor.OrgID)
 	if errors.Is(err, ErrNotFound) {
 		return out, nil
@@ -130,6 +134,22 @@ func (s *service) refreshBlogAddress(ctx context.Context, row *store.GtmBlog) *s
 // and publishes the site again (on setup, the first, empty one, which is how
 // the platform mints the blog's address). A publish that does not go live
 // leaves the settings saved and records why.
+// Site is a read-only capability probe even before the org has created a site.
+func (s *service) blogHostingAvailable(ctx context.Context, orgID string) (bool, error) {
+	if s.blogHost == nil {
+		return false, nil
+	}
+	_, err := s.blogHost.Site(ctx, orgID)
+	switch {
+	case errors.Is(err, ErrBlogUnavailable):
+		return false, nil
+	case err == nil, errors.Is(err, ErrNotFound):
+		return true, nil
+	default:
+		return false, err
+	}
+}
+
 func (s *service) SaveBlog(ctx context.Context, actor Actor, in SaveBlogInput) (Blog, error) {
 	if err := s.admit(ctx, actor); err != nil {
 		return Blog{}, err
@@ -137,8 +157,21 @@ func (s *service) SaveBlog(ctx context.Context, actor Actor, in SaveBlogInput) (
 	if !actor.Person() {
 		return Blog{}, personOnly("set up or edit the blog")
 	}
-	if s.blogHost == nil {
+	supported, probeErr := s.blogHostingAvailable(ctx, actor.OrgID)
+	if probeErr != nil {
+		return Blog{}, probeErr
+	}
+	if !supported {
 		return Blog{}, ErrBlogUnavailable
+	}
+	if locked, _ := ctx.Value(blogPublishLockKey{}).(string); locked != actor.OrgID {
+		var blog Blog
+		err := s.withBlogPublishLock(ctx, actor.OrgID, func(ctx context.Context) error {
+			var err error
+			blog, err = s.SaveBlog(ctx, actor, in)
+			return err
+		})
+		return blog, err
 	}
 	in.Title, in.Description, in.Author = strings.TrimSpace(in.Title), strings.TrimSpace(in.Description), strings.TrimSpace(in.Author)
 	if err := firstErr(
@@ -290,6 +323,9 @@ func (s *service) PublishItemToBlog(ctx context.Context, actor Actor, in Publish
 			}
 			return err
 		}
+		if err := s.store.SnapshotBlogPost(ctx, p, row.Title, row.BodyMd); err != nil {
+			return err
+		}
 		held = p
 		return nil
 	})
@@ -328,7 +364,30 @@ func (s *service) freeSlug(ctx context.Context, orgID, want string) (string, err
 // each PUBLISHED and its item PUBLISHED at its URL. When the site does not go
 // live they are released (NOT_PUBLISHED, with the failure code) and the error
 // is returned: nothing is recorded as published that is not.
+type blogPublishLockKey struct{}
+
+func (s *service) withBlogPublishLock(ctx context.Context, orgID string, fn func(context.Context) error) error {
+	if locked, _ := ctx.Value(blogPublishLockKey{}).(string); locked == orgID {
+		return fn(ctx)
+	}
+	var result error
+	err := s.store.WithBlogPublishLock(ctx, orgID, func(ctx context.Context) error {
+		result = fn(context.WithValue(ctx, blogPublishLockKey{}, orgID))
+		return nil // Commit failure bookkeeping too; never retry an external write.
+	})
+	if err != nil {
+		return err
+	}
+	return result
+}
+
 func (s *service) goLive(ctx context.Context, orgID string, holds []*store.GtmPublication) error {
+	return s.withBlogPublishLock(ctx, orgID, func(ctx context.Context) error {
+		return s.goLiveLocked(ctx, orgID, holds)
+	})
+}
+
+func (s *service) goLiveLocked(ctx context.Context, orgID string, holds []*store.GtmPublication) error {
 	ids := make([]string, 0, len(holds))
 	for _, h := range holds {
 		ids = append(ids, h.ID)
@@ -337,6 +396,10 @@ func (s *service) goLive(ctx context.Context, orgID string, holds []*store.GtmPu
 	if err != nil {
 		code := publishErrCode(err)
 		for _, h := range holds {
+			// Scheduled approvals survive outages; permanent refusals require a new press.
+			if h.PublishAt != nil && !errors.Is(err, ErrBlogHeld) && !errors.Is(err, ErrBlogUnavailable) && !errors.Is(err, blogsite.ErrNotRenderable) {
+				continue
+			}
 			if rerr := s.store.ReleasePublication(ctx, orgID, h.ID, h.ApprovalHash, PublicationRelease{FailureCode: code, At: s.now()}); rerr != nil {
 				s.log.WarnContext(ctx, "gtm: a blog post that did not go live stays held", "publication_id", h.ID, "error", rerr)
 			}
@@ -397,6 +460,16 @@ func publishErrCode(err error) string {
 // answers the content version it last rendered. Its error is recorded on the
 // blog as a fixed code.
 func (s *service) publishSite(ctx context.Context, orgID string, also []string) (int64, error) {
+	var version int64
+	err := s.withBlogPublishLock(ctx, orgID, func(ctx context.Context) error {
+		var err error
+		version, err = s.publishSiteLocked(ctx, orgID, also)
+		return err
+	})
+	return version, err
+}
+
+func (s *service) publishSiteLocked(ctx context.Context, orgID string, also []string) (int64, error) {
 	if s.blogHost == nil {
 		return 0, ErrBlogUnavailable
 	}
@@ -497,6 +570,17 @@ func (s *service) UnpublishItemFromBlog(ctx context.Context, actor Actor, itemID
 	if err := checkID("item_id", itemID); err != nil {
 		return Item{}, Publication{}, Blog{}, err
 	}
+	if locked, _ := ctx.Value(blogPublishLockKey{}).(string); locked != actor.OrgID {
+		var item Item
+		var pub Publication
+		var blog Blog
+		err := s.withBlogPublishLock(ctx, actor.OrgID, func(ctx context.Context) error {
+			var err error
+			item, pub, blog, err = s.UnpublishItemFromBlog(ctx, actor, itemID)
+			return err
+		})
+		return item, pub, blog, err
+	}
 	now := s.now()
 	var pubID string
 	err := s.store.InTx(ctx, func(ctx context.Context) error {
@@ -542,6 +626,15 @@ func (s *service) UnpublishItemFromBlog(ctx context.Context, actor Actor, itemID
 func (s *service) RunBlogPublisher(ctx context.Context, actor Actor) (BlogPublisherRun, error) {
 	if err := s.admit(ctx, actor); err != nil {
 		return BlogPublisherRun{}, err
+	}
+	if locked, _ := ctx.Value(blogPublishLockKey{}).(string); locked != actor.OrgID {
+		var out BlogPublisherRun
+		err := s.withBlogPublishLock(ctx, actor.OrgID, func(ctx context.Context) error {
+			var err error
+			out, err = s.RunBlogPublisher(ctx, actor)
+			return err
+		})
+		return out, err
 	}
 	var out BlogPublisherRun
 	blog, err := s.store.GetBlog(ctx, actor.OrgID)

@@ -85,6 +85,7 @@ func testBlogStore(t *testing.T, st Store) {
 			ItemRevision: 1, ApprovalHash: "h-" + slug, ApprovedBy: "u", Source: string(PublicationSourceHostedBlog),
 			ExternalPostID: slug, PostURL: &url, PublishAt: at, HeldAt: now, CreatedAt: now, UpdatedAt: now}
 		require.NoError(t, st.HoldPublication(ctx, p), "a hosted blog post needs no connection")
+		require.NoError(t, st.SnapshotBlogPost(ctx, p, it.Title, it.BodyMd))
 		return p
 	}
 	pa := hold(a, "a", nil)
