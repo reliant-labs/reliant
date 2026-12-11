@@ -154,6 +154,20 @@ Daemon restarted: PID 5120 → 5187 (systemd:reliant-daemon.service)
 
 The daemon exits with status 75, and whatever started it starts it again, on the binary installed by then: a systemd service with `Restart=on-failure` (as in step 3) or `Restart=always`, or the desktop app. So `restart` refuses, and stops nothing, when nothing would start the daemon again: one run in a terminal, `tmux` or `nohup`. Stop and start that one yourself. If another supervisor (runit, a container restart policy) restarts the daemon when it exits non-zero, declare it with `RELIANT_SUPERVISOR=<name>` in the daemon's environment. Run `restart` as the user the daemon runs as. Like `stop`, it refuses the daemon it runs under and a cloud machine's daemon, and a daemon older than the command is refused with nothing stopped: restart that one with `systemctl --user restart reliant-daemon`, which interrupts running commands.
 
+While the daemon drains, the app shows the machine as **Restarting** (with when it is back at the latest), and a chat waiting on it says so rather than that the machine is gone. Reading files, git status and terminals keep working during the drain; only new work (tool calls, commands, clones, deploys) waits for the restart.
+
+A restart pauses every chat with a tool call running on the machine, so the daemon refuses one that would pause chats other than the one asking, and `restart` lists them, with nothing stopped:
+
+```text
+$ reliant daemon restart --drain
+Error: refusing to restart daemon PID 5120: 2 other chat(s) have 3 tool call(s) running here.
+  chat 4d6e6e12-…: 2 tool call(s)
+  chat 9a1f03c7-…: 1 tool call(s)
+Nothing was stopped. A restart pauses these chats' tool calls until the daemon is back (up to the drain's limit); to do that anyway, run it again with --interrupting-chats
+```
+
+At a terminal, `restart` asks instead. Inside a Reliant chat it never asks, and that chat's own calls do not count: an agent restarts a machine other chats are using only by passing `--interrupting-chats`. The daemon makes the check, so it holds however the request reaches it, through `sudo`, `systemd-run` or a bare `SIGUSR2`. A daemon older than the check cannot say whose work it would pause, and `restart` asks for `--interrupting-chats` before sending it anything.
+
 `restart` exits 0 once the new daemon is running, 1 when it refused or failed without stopping anything, 3 when the daemon exited but nothing started a new one within a minute (check `systemctl --user status reliant-daemon`), and 4 when the daemon did not exit by its drain deadline.
 
 ## 7. Keep it up to date

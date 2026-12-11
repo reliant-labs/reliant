@@ -121,6 +121,9 @@ type daemonClient struct {
 	// results holds each tool result until a gateway acknowledges it, so a
 	// result finished while the daemon was between streams still arrives.
 	results resultOutbox
+	// chatCalls counts the running tool calls per chat, for the owner's
+	// restart guard (chat_calls.go, upgrade_owner.go).
+	chatCalls chatCalls
 
 	cancelMu    sync.Mutex
 	cancelByReq map[string]context.CancelFunc
@@ -2332,6 +2335,9 @@ func (d *daemonClient) executeTool(s *gatewaySession, req *reliantv1.ToolRequest
 	// while it is still working (idle_reclaim.go).
 	if chatID, ok := contextMap["chat_id"].(string); ok {
 		noteChatActivity(chatID)
+		// Counted while it runs: an owner's restart that would pause it
+		// is refused unless it says so (upgrade_owner.go).
+		defer d.chatCalls.begin(chatID)()
 	}
 	// Admitted where the call works, before it does anything: it holds only
 	// that worktree, and a worktree being retired refuses it.
