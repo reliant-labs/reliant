@@ -54,6 +54,18 @@ const (
 	// SecretStoreServiceListSecretAccessProcedure is the fully-qualified name of the
 	// SecretStoreService's ListSecretAccess RPC.
 	SecretStoreServiceListSecretAccessProcedure = "/controlplane.v1.SecretStoreService/ListSecretAccess"
+	// SecretStoreServiceRequestCredentialProcedure is the fully-qualified name of the
+	// SecretStoreService's RequestCredential RPC.
+	SecretStoreServiceRequestCredentialProcedure = "/controlplane.v1.SecretStoreService/RequestCredential"
+	// SecretStoreServiceListCredentialRequestsProcedure is the fully-qualified name of the
+	// SecretStoreService's ListCredentialRequests RPC.
+	SecretStoreServiceListCredentialRequestsProcedure = "/controlplane.v1.SecretStoreService/ListCredentialRequests"
+	// SecretStoreServiceDecideCredentialRequestProcedure is the fully-qualified name of the
+	// SecretStoreService's DecideCredentialRequest RPC.
+	SecretStoreServiceDecideCredentialRequestProcedure = "/controlplane.v1.SecretStoreService/DecideCredentialRequest"
+	// SecretStoreServiceCancelCredentialRequestProcedure is the fully-qualified name of the
+	// SecretStoreService's CancelCredentialRequest RPC.
+	SecretStoreServiceCancelCredentialRequestProcedure = "/controlplane.v1.SecretStoreService/CancelCredentialRequest"
 	// SecretStoreServiceListSecretsProcedure is the fully-qualified name of the SecretStoreService's
 	// ListSecrets RPC.
 	SecretStoreServiceListSecretsProcedure = "/controlplane.v1.SecretStoreService/ListSecrets"
@@ -97,6 +109,33 @@ type SecretStoreServiceClient interface {
 	// every secret in the environment when secret_name is empty. Same
 	// authorization as AllowSecretUse, without the step-up gate (read-only).
 	ListSecretAccess(context.Context, *connect.Request[v1.ListSecretAccessRequest]) (*connect.Response[v1.ListSecretAccessResponse], error)
+	// RequestCredential files a request for authority over one secret, which
+	// only a person may grant (DecideCredentialRequest). Anyone in the
+	// environment's org may file: a member, a member's personal token, or an
+	// org automation token, so an agent, a workflow or a service can ask. A
+	// request is inert: it carries no value and grants nothing until approved.
+	// Idempotent: filing an ask identical to a pending request (secret, kind,
+	// principal, digest and hosts) returns that request with created false. An
+	// org has at most 100 pending requests; a pending request expires after 7
+	// days. kind GRANT is the only kind: approving it writes the access entry
+	// the principal describes, which must bind a source and ref and pin hosts.
+	RequestCredential(context.Context, *connect.Request[v1.RequestCredentialRequest]) (*connect.Response[v1.RequestCredentialResponse], error)
+	// ListCredentialRequests returns an environment's requests, newest first
+	// (at most 200): every request to a caller holding secret:write for the
+	// environment, and to anyone else the requests they filed.
+	ListCredentialRequests(context.Context, *connect.Request[v1.ListCredentialRequestsRequest]) (*connect.Response[v1.ListCredentialRequestsResponse], error)
+	// DecideCredentialRequest approves or denies a pending request. A PERSON
+	// only: a signed-in session holding secret:write for the environment (org
+	// owners and admins hold it by preset). Every access token is refused,
+	// personal ones included, because an agent may hold one. Approving needs a
+	// fresh step-up on a protected environment and the digest the approver
+	// reviewed; approving a GRANT writes its access entry in the same
+	// transaction, attributed to the approver.
+	DecideCredentialRequest(context.Context, *connect.Request[v1.DecideCredentialRequestRequest]) (*connect.Response[v1.DecideCredentialRequestResponse], error)
+	// CancelCredentialRequest withdraws a pending request: its filer's own
+	// (the same token, or the same person), or any of the environment's for a
+	// caller holding secret:write.
+	CancelCredentialRequest(context.Context, *connect.Request[v1.CancelCredentialRequestRequest]) (*connect.Response[v1.CancelCredentialRequestResponse], error)
 	// ListSecrets returns METADATA ONLY for every secret in one deploy
 	// environment: name, presence, current version, timestamps, and the
 	// deleted/destroyed state of the current version. Never a value.
@@ -174,6 +213,31 @@ func NewSecretStoreServiceClient(httpClient connect.HTTPClient, baseURL string, 
 			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
 			connect.WithClientOptions(opts...),
 		),
+		requestCredential: connect.NewClient[v1.RequestCredentialRequest, v1.RequestCredentialResponse](
+			httpClient,
+			baseURL+SecretStoreServiceRequestCredentialProcedure,
+			connect.WithSchema(secretStoreServiceMethods.ByName("RequestCredential")),
+			connect.WithClientOptions(opts...),
+		),
+		listCredentialRequests: connect.NewClient[v1.ListCredentialRequestsRequest, v1.ListCredentialRequestsResponse](
+			httpClient,
+			baseURL+SecretStoreServiceListCredentialRequestsProcedure,
+			connect.WithSchema(secretStoreServiceMethods.ByName("ListCredentialRequests")),
+			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+			connect.WithClientOptions(opts...),
+		),
+		decideCredentialRequest: connect.NewClient[v1.DecideCredentialRequestRequest, v1.DecideCredentialRequestResponse](
+			httpClient,
+			baseURL+SecretStoreServiceDecideCredentialRequestProcedure,
+			connect.WithSchema(secretStoreServiceMethods.ByName("DecideCredentialRequest")),
+			connect.WithClientOptions(opts...),
+		),
+		cancelCredentialRequest: connect.NewClient[v1.CancelCredentialRequestRequest, v1.CancelCredentialRequestResponse](
+			httpClient,
+			baseURL+SecretStoreServiceCancelCredentialRequestProcedure,
+			connect.WithSchema(secretStoreServiceMethods.ByName("CancelCredentialRequest")),
+			connect.WithClientOptions(opts...),
+		),
 		listSecrets: connect.NewClient[v1.ListSecretsRequest, v1.ListSecretsResponse](
 			httpClient,
 			baseURL+SecretStoreServiceListSecretsProcedure,
@@ -229,19 +293,23 @@ func NewSecretStoreServiceClient(httpClient connect.HTTPClient, baseURL string, 
 
 // secretStoreServiceClient implements SecretStoreServiceClient.
 type secretStoreServiceClient struct {
-	grantHostedHTTPUse  *connect.Client[v1.GrantHostedHTTPUseRequest, v1.GrantHostedHTTPUseResponse]
-	revokeHostedHTTPUse *connect.Client[v1.RevokeHostedHTTPUseRequest, v1.RevokeHostedHTTPUseResponse]
-	allowSecretUse      *connect.Client[v1.AllowSecretUseRequest, v1.AllowSecretUseResponse]
-	denySecretUse       *connect.Client[v1.DenySecretUseRequest, v1.DenySecretUseResponse]
-	listSecretAccess    *connect.Client[v1.ListSecretAccessRequest, v1.ListSecretAccessResponse]
-	listSecrets         *connect.Client[v1.ListSecretsRequest, v1.ListSecretsResponse]
-	getSecretVersions   *connect.Client[v1.GetSecretVersionsRequest, v1.GetSecretVersionsResponse]
-	setSecret           *connect.Client[v1.SetSecretRequest, v1.SetSecretResponse]
-	deleteSecret        *connect.Client[v1.DeleteSecretRequest, v1.DeleteSecretResponse]
-	undeleteSecret      *connect.Client[v1.UndeleteSecretRequest, v1.UndeleteSecretResponse]
-	destroySecret       *connect.Client[v1.DestroySecretRequest, v1.DestroySecretResponse]
-	beginStepUp         *connect.Client[v1.BeginStepUpRequest, v1.BeginStepUpResponse]
-	completeStepUp      *connect.Client[v1.CompleteStepUpRequest, v1.CompleteStepUpResponse]
+	grantHostedHTTPUse      *connect.Client[v1.GrantHostedHTTPUseRequest, v1.GrantHostedHTTPUseResponse]
+	revokeHostedHTTPUse     *connect.Client[v1.RevokeHostedHTTPUseRequest, v1.RevokeHostedHTTPUseResponse]
+	allowSecretUse          *connect.Client[v1.AllowSecretUseRequest, v1.AllowSecretUseResponse]
+	denySecretUse           *connect.Client[v1.DenySecretUseRequest, v1.DenySecretUseResponse]
+	listSecretAccess        *connect.Client[v1.ListSecretAccessRequest, v1.ListSecretAccessResponse]
+	requestCredential       *connect.Client[v1.RequestCredentialRequest, v1.RequestCredentialResponse]
+	listCredentialRequests  *connect.Client[v1.ListCredentialRequestsRequest, v1.ListCredentialRequestsResponse]
+	decideCredentialRequest *connect.Client[v1.DecideCredentialRequestRequest, v1.DecideCredentialRequestResponse]
+	cancelCredentialRequest *connect.Client[v1.CancelCredentialRequestRequest, v1.CancelCredentialRequestResponse]
+	listSecrets             *connect.Client[v1.ListSecretsRequest, v1.ListSecretsResponse]
+	getSecretVersions       *connect.Client[v1.GetSecretVersionsRequest, v1.GetSecretVersionsResponse]
+	setSecret               *connect.Client[v1.SetSecretRequest, v1.SetSecretResponse]
+	deleteSecret            *connect.Client[v1.DeleteSecretRequest, v1.DeleteSecretResponse]
+	undeleteSecret          *connect.Client[v1.UndeleteSecretRequest, v1.UndeleteSecretResponse]
+	destroySecret           *connect.Client[v1.DestroySecretRequest, v1.DestroySecretResponse]
+	beginStepUp             *connect.Client[v1.BeginStepUpRequest, v1.BeginStepUpResponse]
+	completeStepUp          *connect.Client[v1.CompleteStepUpRequest, v1.CompleteStepUpResponse]
 }
 
 // GrantHostedHTTPUse calls controlplane.v1.SecretStoreService.GrantHostedHTTPUse.
@@ -267,6 +335,26 @@ func (c *secretStoreServiceClient) DenySecretUse(ctx context.Context, req *conne
 // ListSecretAccess calls controlplane.v1.SecretStoreService.ListSecretAccess.
 func (c *secretStoreServiceClient) ListSecretAccess(ctx context.Context, req *connect.Request[v1.ListSecretAccessRequest]) (*connect.Response[v1.ListSecretAccessResponse], error) {
 	return c.listSecretAccess.CallUnary(ctx, req)
+}
+
+// RequestCredential calls controlplane.v1.SecretStoreService.RequestCredential.
+func (c *secretStoreServiceClient) RequestCredential(ctx context.Context, req *connect.Request[v1.RequestCredentialRequest]) (*connect.Response[v1.RequestCredentialResponse], error) {
+	return c.requestCredential.CallUnary(ctx, req)
+}
+
+// ListCredentialRequests calls controlplane.v1.SecretStoreService.ListCredentialRequests.
+func (c *secretStoreServiceClient) ListCredentialRequests(ctx context.Context, req *connect.Request[v1.ListCredentialRequestsRequest]) (*connect.Response[v1.ListCredentialRequestsResponse], error) {
+	return c.listCredentialRequests.CallUnary(ctx, req)
+}
+
+// DecideCredentialRequest calls controlplane.v1.SecretStoreService.DecideCredentialRequest.
+func (c *secretStoreServiceClient) DecideCredentialRequest(ctx context.Context, req *connect.Request[v1.DecideCredentialRequestRequest]) (*connect.Response[v1.DecideCredentialRequestResponse], error) {
+	return c.decideCredentialRequest.CallUnary(ctx, req)
+}
+
+// CancelCredentialRequest calls controlplane.v1.SecretStoreService.CancelCredentialRequest.
+func (c *secretStoreServiceClient) CancelCredentialRequest(ctx context.Context, req *connect.Request[v1.CancelCredentialRequestRequest]) (*connect.Response[v1.CancelCredentialRequestResponse], error) {
+	return c.cancelCredentialRequest.CallUnary(ctx, req)
 }
 
 // ListSecrets calls controlplane.v1.SecretStoreService.ListSecrets.
@@ -326,6 +414,33 @@ type SecretStoreServiceHandler interface {
 	// every secret in the environment when secret_name is empty. Same
 	// authorization as AllowSecretUse, without the step-up gate (read-only).
 	ListSecretAccess(context.Context, *connect.Request[v1.ListSecretAccessRequest]) (*connect.Response[v1.ListSecretAccessResponse], error)
+	// RequestCredential files a request for authority over one secret, which
+	// only a person may grant (DecideCredentialRequest). Anyone in the
+	// environment's org may file: a member, a member's personal token, or an
+	// org automation token, so an agent, a workflow or a service can ask. A
+	// request is inert: it carries no value and grants nothing until approved.
+	// Idempotent: filing an ask identical to a pending request (secret, kind,
+	// principal, digest and hosts) returns that request with created false. An
+	// org has at most 100 pending requests; a pending request expires after 7
+	// days. kind GRANT is the only kind: approving it writes the access entry
+	// the principal describes, which must bind a source and ref and pin hosts.
+	RequestCredential(context.Context, *connect.Request[v1.RequestCredentialRequest]) (*connect.Response[v1.RequestCredentialResponse], error)
+	// ListCredentialRequests returns an environment's requests, newest first
+	// (at most 200): every request to a caller holding secret:write for the
+	// environment, and to anyone else the requests they filed.
+	ListCredentialRequests(context.Context, *connect.Request[v1.ListCredentialRequestsRequest]) (*connect.Response[v1.ListCredentialRequestsResponse], error)
+	// DecideCredentialRequest approves or denies a pending request. A PERSON
+	// only: a signed-in session holding secret:write for the environment (org
+	// owners and admins hold it by preset). Every access token is refused,
+	// personal ones included, because an agent may hold one. Approving needs a
+	// fresh step-up on a protected environment and the digest the approver
+	// reviewed; approving a GRANT writes its access entry in the same
+	// transaction, attributed to the approver.
+	DecideCredentialRequest(context.Context, *connect.Request[v1.DecideCredentialRequestRequest]) (*connect.Response[v1.DecideCredentialRequestResponse], error)
+	// CancelCredentialRequest withdraws a pending request: its filer's own
+	// (the same token, or the same person), or any of the environment's for a
+	// caller holding secret:write.
+	CancelCredentialRequest(context.Context, *connect.Request[v1.CancelCredentialRequestRequest]) (*connect.Response[v1.CancelCredentialRequestResponse], error)
 	// ListSecrets returns METADATA ONLY for every secret in one deploy
 	// environment: name, presence, current version, timestamps, and the
 	// deleted/destroyed state of the current version. Never a value.
@@ -399,6 +514,31 @@ func NewSecretStoreServiceHandler(svc SecretStoreServiceHandler, opts ...connect
 		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
 		connect.WithHandlerOptions(opts...),
 	)
+	secretStoreServiceRequestCredentialHandler := connect.NewUnaryHandler(
+		SecretStoreServiceRequestCredentialProcedure,
+		svc.RequestCredential,
+		connect.WithSchema(secretStoreServiceMethods.ByName("RequestCredential")),
+		connect.WithHandlerOptions(opts...),
+	)
+	secretStoreServiceListCredentialRequestsHandler := connect.NewUnaryHandler(
+		SecretStoreServiceListCredentialRequestsProcedure,
+		svc.ListCredentialRequests,
+		connect.WithSchema(secretStoreServiceMethods.ByName("ListCredentialRequests")),
+		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+		connect.WithHandlerOptions(opts...),
+	)
+	secretStoreServiceDecideCredentialRequestHandler := connect.NewUnaryHandler(
+		SecretStoreServiceDecideCredentialRequestProcedure,
+		svc.DecideCredentialRequest,
+		connect.WithSchema(secretStoreServiceMethods.ByName("DecideCredentialRequest")),
+		connect.WithHandlerOptions(opts...),
+	)
+	secretStoreServiceCancelCredentialRequestHandler := connect.NewUnaryHandler(
+		SecretStoreServiceCancelCredentialRequestProcedure,
+		svc.CancelCredentialRequest,
+		connect.WithSchema(secretStoreServiceMethods.ByName("CancelCredentialRequest")),
+		connect.WithHandlerOptions(opts...),
+	)
 	secretStoreServiceListSecretsHandler := connect.NewUnaryHandler(
 		SecretStoreServiceListSecretsProcedure,
 		svc.ListSecrets,
@@ -461,6 +601,14 @@ func NewSecretStoreServiceHandler(svc SecretStoreServiceHandler, opts ...connect
 			secretStoreServiceDenySecretUseHandler.ServeHTTP(w, r)
 		case SecretStoreServiceListSecretAccessProcedure:
 			secretStoreServiceListSecretAccessHandler.ServeHTTP(w, r)
+		case SecretStoreServiceRequestCredentialProcedure:
+			secretStoreServiceRequestCredentialHandler.ServeHTTP(w, r)
+		case SecretStoreServiceListCredentialRequestsProcedure:
+			secretStoreServiceListCredentialRequestsHandler.ServeHTTP(w, r)
+		case SecretStoreServiceDecideCredentialRequestProcedure:
+			secretStoreServiceDecideCredentialRequestHandler.ServeHTTP(w, r)
+		case SecretStoreServiceCancelCredentialRequestProcedure:
+			secretStoreServiceCancelCredentialRequestHandler.ServeHTTP(w, r)
 		case SecretStoreServiceListSecretsProcedure:
 			secretStoreServiceListSecretsHandler.ServeHTTP(w, r)
 		case SecretStoreServiceGetSecretVersionsProcedure:
@@ -504,6 +652,22 @@ func (UnimplementedSecretStoreServiceHandler) DenySecretUse(context.Context, *co
 
 func (UnimplementedSecretStoreServiceHandler) ListSecretAccess(context.Context, *connect.Request[v1.ListSecretAccessRequest]) (*connect.Response[v1.ListSecretAccessResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("controlplane.v1.SecretStoreService.ListSecretAccess is not implemented"))
+}
+
+func (UnimplementedSecretStoreServiceHandler) RequestCredential(context.Context, *connect.Request[v1.RequestCredentialRequest]) (*connect.Response[v1.RequestCredentialResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("controlplane.v1.SecretStoreService.RequestCredential is not implemented"))
+}
+
+func (UnimplementedSecretStoreServiceHandler) ListCredentialRequests(context.Context, *connect.Request[v1.ListCredentialRequestsRequest]) (*connect.Response[v1.ListCredentialRequestsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("controlplane.v1.SecretStoreService.ListCredentialRequests is not implemented"))
+}
+
+func (UnimplementedSecretStoreServiceHandler) DecideCredentialRequest(context.Context, *connect.Request[v1.DecideCredentialRequestRequest]) (*connect.Response[v1.DecideCredentialRequestResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("controlplane.v1.SecretStoreService.DecideCredentialRequest is not implemented"))
+}
+
+func (UnimplementedSecretStoreServiceHandler) CancelCredentialRequest(context.Context, *connect.Request[v1.CancelCredentialRequestRequest]) (*connect.Response[v1.CancelCredentialRequestResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("controlplane.v1.SecretStoreService.CancelCredentialRequest is not implemented"))
 }
 
 func (UnimplementedSecretStoreServiceHandler) ListSecrets(context.Context, *connect.Request[v1.ListSecretsRequest]) (*connect.Response[v1.ListSecretsResponse], error) {

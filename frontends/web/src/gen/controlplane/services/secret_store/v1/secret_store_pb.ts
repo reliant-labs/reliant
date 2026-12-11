@@ -20,7 +20,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file services/secret_store/v1/secret_store.proto.
  */
 export const file_services_secret_store_v1_secret_store: GenFile = /*@__PURE__*/
-  fileDesc("CitzZXJ2aWNlcy9zZWNyZXRfc3RvcmUvdjEvc2VjcmV0X3N0b3JlLnByb3RvEg9jb250cm9scGxhbmUudjEi/wEKGUdyYW50SG9zdGVkSFRUUFVzZVJlcXVlc3QSFgoOZW52aXJvbm1lbnRfaWQYASABKAkSEwoLc2VjcmV0X25hbWUYAiABKAkSEgoKcHJvamVjdF9pZBgDIAEoCRIVCg13b3JrZmxvd19uYW1lGAQgASgJEhAKCG5vZGVfaWRzGAcgAygJEg4KBm9yaWdpbhgIIAEoCRIOCgZtZXRob2QYCSABKAkSDAoEcGF0aBgKIAEoCRIcChR3b3JrZmxvd19wZXJtaXNzaW9ucxgLIAMoCUoECAUQBkoECAYQB1IRd29ya2Zsb3dfcmV2aXNpb25SDXdvcmtmbG93X2hhc2giLgoaR3JhbnRIb3N0ZWRIVFRQVXNlUmVzcG9uc2USEAoIZ3JhbnRfaWQYASABKAkiRgoaUmV2b2tlSG9zdGVkSFRUUFVzZVJlcXVlc3QSFgoOZW52aXJvbm1lbnRfaWQYASABKAkSEAoIZ3JhbnRfaWQYAiABKAkiHQobUmV2b2tlSG9zdGVkSFRUUFVzZVJlc3BvbnNlIqsBCg9TZWNyZXRQcmluY2lwYWwSDAoEa2luZBgBIAEoCRISCgpwcm9qZWN0X2lkGAIgASgJEhUKDXdvcmtmbG93X25hbWUYAyABKAkSFwoPd29ya2Zsb3dfc291cmNlGAQgASgJEhQKDHdvcmtmbG93X3JlZhgFIAEoCRIZChFkZWZpbml0aW9uX2RpZ2VzdBgGIAEoCRIVCg1hbGxvd2VkX2hvc3RzGAcgAygJInkKFUFsbG93U2VjcmV0VXNlUmVxdWVzdBIWCg5lbnZpcm9ubWVudF9pZBgBIAEoCRITCgtzZWNyZXRfbmFtZRgCIAEoCRIzCglwcmluY2lwYWwYAyABKAsyIC5jb250cm9scGxhbmUudjEuU2VjcmV0UHJpbmNpcGFsIhgKFkFsbG93U2VjcmV0VXNlUmVzcG9uc2UieAoURGVueVNlY3JldFVzZVJlcXVlc3QSFgoOZW52aXJvbm1lbnRfaWQYASABKAkSEwoLc2VjcmV0X25hbWUYAiABKAkSMwoJcHJpbmNpcGFsGAMgASgLMiAuY29udHJvbHBsYW5lLnYxLlNlY3JldFByaW5jaXBhbCIXChVEZW55U2VjcmV0VXNlUmVzcG9uc2UiRgoXTGlzdFNlY3JldEFjY2Vzc1JlcXVlc3QSFgoOZW52aXJvbm1lbnRfaWQYASABKAkSEwoLc2VjcmV0X25hbWUYAiABKAkioQEKEVNlY3JldEFjY2Vzc0VudHJ5EhMKC3NlY3JldF9uYW1lGAEgASgJEjMKCXByaW5jaXBhbBgCIAEoCzIgLmNvbnRyb2xwbGFuZS52MS5TZWNyZXRQcmluY2lwYWwSEgoKY3JlYXRlZF9ieRgDIAEoCRIuCgpjcmVhdGVkX2F0GAQgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcCJPChhMaXN0U2VjcmV0QWNjZXNzUmVzcG9uc2USMwoHZW50cmllcxgBIAMoCzIiLmNvbnRyb2xwbGFuZS52MS5TZWNyZXRBY2Nlc3NFbnRyeSKMAgoNU2VjcmV0U3VtbWFyeRIMCgRuYW1lGAEgASgJEhcKD2N1cnJlbnRfdmVyc2lvbhgCIAEoDRIWCg5vbGRlc3RfdmVyc2lvbhgDIAEoDRIUCgxtYXhfdmVyc2lvbnMYBCABKA0SMAoMY3JlYXRlZF90aW1lGAUgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIwCgx1cGRhdGVkX3RpbWUYBiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEh8KF2N1cnJlbnRfdmVyc2lvbl9kZWxldGVkGAcgASgIEiEKGWN1cnJlbnRfdmVyc2lvbl9kZXN0cm95ZWQYCCABKAgixwEKDVNlY3JldFZlcnNpb24SDwoHdmVyc2lvbhgBIAEoDRIwCgxjcmVhdGVkX3RpbWUYAiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEjEKDWRlbGV0aW9uX3RpbWUYAyABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEhEKCWRlc3Ryb3llZBgEIAEoCBItCgZzZXRfYnkYBSABKAsyHS5jb250cm9scGxhbmUudjEuU2VjcmV0QXV0aG9yIk4KDFNlY3JldEF1dGhvchIvCgRraW5kGAEgASgOMiEuY29udHJvbHBsYW5lLnYxLlNlY3JldEF1dGhvcktpbmQSDQoFZW1haWwYAiABKAkiLAoSTGlzdFNlY3JldHNSZXF1ZXN0EhYKDmVudmlyb25tZW50X2lkGAEgASgJIpIBChNMaXN0U2VjcmV0c1Jlc3BvbnNlEi8KB3NlY3JldHMYASADKAsyHi5jb250cm9scGxhbmUudjEuU2VjcmV0U3VtbWFyeRIRCglwcm90ZWN0ZWQYAiABKAgSNwoTc3RlcF91cF92YWxpZF91bnRpbBgDIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXAiQAoYR2V0U2VjcmV0VmVyc2lvbnNSZXF1ZXN0EhYKDmVudmlyb25tZW50X2lkGAEgASgJEgwKBG5hbWUYAyABKAkifgoZR2V0U2VjcmV0VmVyc2lvbnNSZXNwb25zZRIvCgdzdW1tYXJ5GAEgASgLMh4uY29udHJvbHBsYW5lLnYxLlNlY3JldFN1bW1hcnkSMAoIdmVyc2lvbnMYAiADKAsyHi5jb250cm9scGxhbmUudjEuU2VjcmV0VmVyc2lvbiJoChBTZXRTZWNyZXRSZXF1ZXN0EhYKDmVudmlyb25tZW50X2lkGAEgASgJEgwKBG5hbWUYAyABKAkSFAoMc2VjcmV0X3ZhbHVlGAQgASgJEhAKA2NhcxgFIAEoDUgAiAEBQgYKBF9jYXMiXQoSQmVnaW5TdGVwVXBSZXF1ZXN0EhYKDmVudmlyb25tZW50X2lkGAEgASgJEi8KB3B1cnBvc2UYAiABKA4yHi5jb250cm9scGxhbmUudjEuU3RlcFVwUHVycG9zZSJWChNCZWdpblN0ZXBVcFJlc3BvbnNlEg8KB3NlbnRfdG8YASABKAkSLgoKZXhwaXJlc19hdBgCIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXAibgoVQ29tcGxldGVTdGVwVXBSZXF1ZXN0EhYKDmVudmlyb25tZW50X2lkGAEgASgJEgwKBGNvZGUYAiABKAkSLwoHcHVycG9zZRgDIAEoDjIeLmNvbnRyb2xwbGFuZS52MS5TdGVwVXBQdXJwb3NlIkkKFkNvbXBsZXRlU3RlcFVwUmVzcG9uc2USLwoLdmFsaWRfdW50aWwYASABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wIlYKEVNldFNlY3JldFJlc3BvbnNlEg8KB3ZlcnNpb24YASABKA0SMAoMY3JlYXRlZF90aW1lGAIgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcCJNChNEZWxldGVTZWNyZXRSZXF1ZXN0EhYKDmVudmlyb25tZW50X2lkGAEgASgJEgwKBG5hbWUYAyABKAkSEAoIdmVyc2lvbnMYBCADKA0iFgoURGVsZXRlU2VjcmV0UmVzcG9uc2UiTwoVVW5kZWxldGVTZWNyZXRSZXF1ZXN0EhYKDmVudmlyb25tZW50X2lkGAEgASgJEgwKBG5hbWUYAyABKAkSEAoIdmVyc2lvbnMYBCADKA0iGAoWVW5kZWxldGVTZWNyZXRSZXNwb25zZSJOChREZXN0cm95U2VjcmV0UmVxdWVzdBIWCg5lbnZpcm9ubWVudF9pZBgBIAEoCRIMCgRuYW1lGAMgASgJEhAKCHZlcnNpb25zGAQgAygNIhcKFURlc3Ryb3lTZWNyZXRSZXNwb25zZSqSAQoQU2VjcmV0QXV0aG9yS2luZBIiCh5TRUNSRVRfQVVUSE9SX0tJTkRfVU5TUEVDSUZJRUQQABIbChdTRUNSRVRfQVVUSE9SX0tJTkRfVVNFUhABEhwKGFNFQ1JFVF9BVVRIT1JfS0lORF9UT0tFThACEh8KG1NFQ1JFVF9BVVRIT1JfS0lORF9QTEFURk9STRADKnMKDVN0ZXBVcFB1cnBvc2USHwobU1RFUF9VUF9QVVJQT1NFX1VOU1BFQ0lGSUVEEAASGwoXU1RFUF9VUF9QVVJQT1NFX1NFQ1JFVFMQARIkCiBTVEVQX1VQX1BVUlBPU0VfREFUQUJBU0VfUkVTVE9SRRACMt4PChJTZWNyZXRTdG9yZVNlcnZpY2USrwEKEkdyYW50SG9zdGVkSFRUUFVzZRIqLmNvbnRyb2xwbGFuZS52MS5HcmFudEhvc3RlZEhUVFBVc2VSZXF1ZXN0GisuY29udHJvbHBsYW5lLnYxLkdyYW50SG9zdGVkSFRUUFVzZVJlc3BvbnNlIkCiuxg8CAE6OAoFZ3JhbnQSHwoKc2VjcmV0X3VzZRIRcmVzcG9uc2UuZ3JhbnRfaWQaDmVudmlyb25tZW50X2lkEqoBChNSZXZva2VIb3N0ZWRIVFRQVXNlEisuY29udHJvbHBsYW5lLnYxLlJldm9rZUhvc3RlZEhUVFBVc2VSZXF1ZXN0GiwuY29udHJvbHBsYW5lLnYxLlJldm9rZUhvc3RlZEhUVFBVc2VSZXNwb25zZSI4orsYNAgBOjAKBnJldm9rZRIWCgpzZWNyZXRfdXNlEghncmFudF9pZBoOZW52aXJvbm1lbnRfaWQSnQEKDkFsbG93U2VjcmV0VXNlEiYuY29udHJvbHBsYW5lLnYxLkFsbG93U2VjcmV0VXNlUmVxdWVzdBonLmNvbnRyb2xwbGFuZS52MS5BbGxvd1NlY3JldFVzZVJlc3BvbnNlIjqiuxg2CAE6MgoFYWxsb3cSGQoKc2VjcmV0X3VzZRILc2VjcmV0X25hbWUaDmVudmlyb25tZW50X2lkEpkBCg1EZW55U2VjcmV0VXNlEiUuY29udHJvbHBsYW5lLnYxLkRlbnlTZWNyZXRVc2VSZXF1ZXN0GiYuY29udHJvbHBsYW5lLnYxLkRlbnlTZWNyZXRVc2VSZXNwb25zZSI5orsYNQgBOjEKBGRlbnkSGQoKc2VjcmV0X3VzZRILc2VjcmV0X25hbWUaDmVudmlyb25tZW50X2lkEnIKEExpc3RTZWNyZXRBY2Nlc3MSKC5jb250cm9scGxhbmUudjEuTGlzdFNlY3JldEFjY2Vzc1JlcXVlc3QaKS5jb250cm9scGxhbmUudjEuTGlzdFNlY3JldEFjY2Vzc1Jlc3BvbnNlIgmQAgGiuxgCCAESYwoLTGlzdFNlY3JldHMSIy5jb250cm9scGxhbmUudjEuTGlzdFNlY3JldHNSZXF1ZXN0GiQuY29udHJvbHBsYW5lLnYxLkxpc3RTZWNyZXRzUmVzcG9uc2UiCZACAaK7GAIIARJ1ChFHZXRTZWNyZXRWZXJzaW9ucxIpLmNvbnRyb2xwbGFuZS52MS5HZXRTZWNyZXRWZXJzaW9uc1JlcXVlc3QaKi5jb250cm9scGxhbmUudjEuR2V0U2VjcmV0VmVyc2lvbnNSZXNwb25zZSIJkAIBorsYAggBEpkBCglTZXRTZWNyZXQSIS5jb250cm9scGxhbmUudjEuU2V0U2VjcmV0UmVxdWVzdBoiLmNvbnRyb2xwbGFuZS52MS5TZXRTZWNyZXRSZXNwb25zZSJForsYQQgBOj0KA3NldBIUCgZzZWNyZXQSBG5hbWUaBG5hbWUaDmVudmlyb25tZW50X2lkKhByZXNwb25zZS52ZXJzaW9uEpMBCgxEZWxldGVTZWNyZXQSJC5jb250cm9scGxhbmUudjEuRGVsZXRlU2VjcmV0UmVxdWVzdBolLmNvbnRyb2xwbGFuZS52MS5EZWxldGVTZWNyZXRSZXNwb25zZSI2orsYMggBOi4KBmRlbGV0ZRIUCgZzZWNyZXQSBG5hbWUaBG5hbWUaDmVudmlyb25tZW50X2lkEpoBCg5VbmRlbGV0ZVNlY3JldBImLmNvbnRyb2xwbGFuZS52MS5VbmRlbGV0ZVNlY3JldFJlcXVlc3QaJy5jb250cm9scGxhbmUudjEuVW5kZWxldGVTZWNyZXRSZXNwb25zZSI3orsYMwgBOi8KB3Jlc3RvcmUSFAoGc2VjcmV0EgRuYW1lGgRuYW1lGg5lbnZpcm9ubWVudF9pZBKXAQoNRGVzdHJveVNlY3JldBIlLmNvbnRyb2xwbGFuZS52MS5EZXN0cm95U2VjcmV0UmVxdWVzdBomLmNvbnRyb2xwbGFuZS52MS5EZXN0cm95U2VjcmV0UmVzcG9uc2UiN6K7GDMIATovCgdkZXN0cm95EhQKBnNlY3JldBIEbmFtZRoEbmFtZRoOZW52aXJvbm1lbnRfaWQSvQEKC0JlZ2luU3RlcFVwEiMuY29udHJvbHBsYW5lLnYxLkJlZ2luU3RlcFVwUmVxdWVzdBokLmNvbnRyb2xwbGFuZS52MS5CZWdpblN0ZXBVcFJlc3BvbnNlImOiuxhfCAE6WzpZaXNzdWVzIGEgb25lLXRpbWUgY29kZSB0byB0aGUgY2FsbGVyJ3Mgb3duIGFkZHJlc3M7IG5vdGhpbmcgY2hhbmdlcyB1bnRpbCBpdCBpcyBjb21wbGV0ZWQSswEKDkNvbXBsZXRlU3RlcFVwEiYuY29udHJvbHBsYW5lLnYxLkNvbXBsZXRlU3RlcFVwUmVxdWVzdBonLmNvbnRyb2xwbGFuZS52MS5Db21wbGV0ZVN0ZXBVcFJlc3BvbnNlIlCiuxhMCAE6SAoHc3RlcF91cBItCgtlbnZpcm9ubWVudBIOZW52aXJvbm1lbnRfaWQaDmVudmlyb25tZW50X2lkGg5lbnZpcm9ubWVudF9pZELeAQoTY29tLmNvbnRyb2xwbGFuZS52MUIQU2VjcmV0U3RvcmVQcm90b1ABWlhnaXRodWIuY29tL3JlbGlhbnQtbGFicy9yZWxpYW50L2dlbi9jb250cm9scGxhbmUvc2VydmljZXMvc2VjcmV0X3N0b3JlL3YxO2NvbnRyb2xwbGFuZXYxogIDQ1hYqgIPQ29udHJvbHBsYW5lLlYxygIPQ29udHJvbHBsYW5lXFYx4gIbQ29udHJvbHBsYW5lXFYxXEdQQk1ldGFkYXRh6gIQQ29udHJvbHBsYW5lOjpWMWIGcHJvdG8z", [file_forge_v1_forge, file_google_protobuf_timestamp]);
+  fileDesc("CitzZXJ2aWNlcy9zZWNyZXRfc3RvcmUvdjEvc2VjcmV0X3N0b3JlLnByb3RvEg9jb250cm9scGxhbmUudjEi/wEKGUdyYW50SG9zdGVkSFRUUFVzZVJlcXVlc3QSFgoOZW52aXJvbm1lbnRfaWQYASABKAkSEwoLc2VjcmV0X25hbWUYAiABKAkSEgoKcHJvamVjdF9pZBgDIAEoCRIVCg13b3JrZmxvd19uYW1lGAQgASgJEhAKCG5vZGVfaWRzGAcgAygJEg4KBm9yaWdpbhgIIAEoCRIOCgZtZXRob2QYCSABKAkSDAoEcGF0aBgKIAEoCRIcChR3b3JrZmxvd19wZXJtaXNzaW9ucxgLIAMoCUoECAUQBkoECAYQB1IRd29ya2Zsb3dfcmV2aXNpb25SDXdvcmtmbG93X2hhc2giLgoaR3JhbnRIb3N0ZWRIVFRQVXNlUmVzcG9uc2USEAoIZ3JhbnRfaWQYASABKAkiRgoaUmV2b2tlSG9zdGVkSFRUUFVzZVJlcXVlc3QSFgoOZW52aXJvbm1lbnRfaWQYASABKAkSEAoIZ3JhbnRfaWQYAiABKAkiHQobUmV2b2tlSG9zdGVkSFRUUFVzZVJlc3BvbnNlIqsBCg9TZWNyZXRQcmluY2lwYWwSDAoEa2luZBgBIAEoCRISCgpwcm9qZWN0X2lkGAIgASgJEhUKDXdvcmtmbG93X25hbWUYAyABKAkSFwoPd29ya2Zsb3dfc291cmNlGAQgASgJEhQKDHdvcmtmbG93X3JlZhgFIAEoCRIZChFkZWZpbml0aW9uX2RpZ2VzdBgGIAEoCRIVCg1hbGxvd2VkX2hvc3RzGAcgAygJInkKFUFsbG93U2VjcmV0VXNlUmVxdWVzdBIWCg5lbnZpcm9ubWVudF9pZBgBIAEoCRITCgtzZWNyZXRfbmFtZRgCIAEoCRIzCglwcmluY2lwYWwYAyABKAsyIC5jb250cm9scGxhbmUudjEuU2VjcmV0UHJpbmNpcGFsIhgKFkFsbG93U2VjcmV0VXNlUmVzcG9uc2UieAoURGVueVNlY3JldFVzZVJlcXVlc3QSFgoOZW52aXJvbm1lbnRfaWQYASABKAkSEwoLc2VjcmV0X25hbWUYAiABKAkSMwoJcHJpbmNpcGFsGAMgASgLMiAuY29udHJvbHBsYW5lLnYxLlNlY3JldFByaW5jaXBhbCIXChVEZW55U2VjcmV0VXNlUmVzcG9uc2UiRgoXTGlzdFNlY3JldEFjY2Vzc1JlcXVlc3QSFgoOZW52aXJvbm1lbnRfaWQYASABKAkSEwoLc2VjcmV0X25hbWUYAiABKAkioQEKEVNlY3JldEFjY2Vzc0VudHJ5EhMKC3NlY3JldF9uYW1lGAEgASgJEjMKCXByaW5jaXBhbBgCIAEoCzIgLmNvbnRyb2xwbGFuZS52MS5TZWNyZXRQcmluY2lwYWwSEgoKY3JlYXRlZF9ieRgDIAEoCRIuCgpjcmVhdGVkX2F0GAQgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcCJPChhMaXN0U2VjcmV0QWNjZXNzUmVzcG9uc2USMwoHZW50cmllcxgBIAMoCzIiLmNvbnRyb2xwbGFuZS52MS5TZWNyZXRBY2Nlc3NFbnRyeSKJBAoRQ3JlZGVudGlhbFJlcXVlc3QSCgoCaWQYASABKAkSFgoOZW52aXJvbm1lbnRfaWQYAiABKAkSEwoLc2VjcmV0X25hbWUYAyABKAkSNAoEa2luZBgEIAEoDjImLmNvbnRyb2xwbGFuZS52MS5DcmVkZW50aWFsUmVxdWVzdEtpbmQSMwoJcHJpbmNpcGFsGAUgASgLMiAuY29udHJvbHBsYW5lLnYxLlNlY3JldFByaW5jaXBhbBIOCgZyZWFzb24YBiABKAkSDgoGcnVuX2lkGAcgASgJEhwKFHJlcXVlc3RlZF9ieV91c2VyX2lkGAggASgJEh0KFXJlcXVlc3RlZF9ieV90b2tlbl9pZBgJIAEoCRI4CgZzdGF0dXMYCiABKA4yKC5jb250cm9scGxhbmUudjEuQ3JlZGVudGlhbFJlcXVlc3RTdGF0dXMSEgoKZGVjaWRlZF9ieRgLIAEoCRIuCgpkZWNpZGVkX2F0GAwgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIVCg1kZWNpc2lvbl9ub3RlGA0gASgJEi4KCmNyZWF0ZWRfYXQYDiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEi4KCmV4cGlyZXNfYXQYDyABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wItIBChhSZXF1ZXN0Q3JlZGVudGlhbFJlcXVlc3QSFgoOZW52aXJvbm1lbnRfaWQYASABKAkSEwoLc2VjcmV0X25hbWUYAiABKAkSNAoEa2luZBgDIAEoDjImLmNvbnRyb2xwbGFuZS52MS5DcmVkZW50aWFsUmVxdWVzdEtpbmQSMwoJcHJpbmNpcGFsGAQgASgLMiAuY29udHJvbHBsYW5lLnYxLlNlY3JldFByaW5jaXBhbBIOCgZyZWFzb24YBSABKAkSDgoGcnVuX2lkGAYgASgJImEKGVJlcXVlc3RDcmVkZW50aWFsUmVzcG9uc2USMwoHcmVxdWVzdBgBIAEoCzIiLmNvbnRyb2xwbGFuZS52MS5DcmVkZW50aWFsUmVxdWVzdBIPCgdjcmVhdGVkGAIgASgIIocBCh1MaXN0Q3JlZGVudGlhbFJlcXVlc3RzUmVxdWVzdBIWCg5lbnZpcm9ubWVudF9pZBgBIAEoCRI6CghzdGF0dXNlcxgCIAMoDjIoLmNvbnRyb2xwbGFuZS52MS5DcmVkZW50aWFsUmVxdWVzdFN0YXR1cxISCgpyZXF1ZXN0X2lkGAMgASgJIlYKHkxpc3RDcmVkZW50aWFsUmVxdWVzdHNSZXNwb25zZRI0CghyZXF1ZXN0cxgBIAMoCzIiLmNvbnRyb2xwbGFuZS52MS5DcmVkZW50aWFsUmVxdWVzdCKqAQoeRGVjaWRlQ3JlZGVudGlhbFJlcXVlc3RSZXF1ZXN0EhYKDmVudmlyb25tZW50X2lkGAEgASgJEhIKCnJlcXVlc3RfaWQYAiABKAkSNQoIZGVjaXNpb24YAyABKA4yIy5jb250cm9scGxhbmUudjEuQ3JlZGVudGlhbERlY2lzaW9uEhcKD3Jldmlld2VkX2RpZ2VzdBgEIAEoCRIMCgRub3RlGAUgASgJIlYKH0RlY2lkZUNyZWRlbnRpYWxSZXF1ZXN0UmVzcG9uc2USMwoHcmVxdWVzdBgBIAEoCzIiLmNvbnRyb2xwbGFuZS52MS5DcmVkZW50aWFsUmVxdWVzdCJMCh5DYW5jZWxDcmVkZW50aWFsUmVxdWVzdFJlcXVlc3QSFgoOZW52aXJvbm1lbnRfaWQYASABKAkSEgoKcmVxdWVzdF9pZBgCIAEoCSJWCh9DYW5jZWxDcmVkZW50aWFsUmVxdWVzdFJlc3BvbnNlEjMKB3JlcXVlc3QYASABKAsyIi5jb250cm9scGxhbmUudjEuQ3JlZGVudGlhbFJlcXVlc3QijAIKDVNlY3JldFN1bW1hcnkSDAoEbmFtZRgBIAEoCRIXCg9jdXJyZW50X3ZlcnNpb24YAiABKA0SFgoOb2xkZXN0X3ZlcnNpb24YAyABKA0SFAoMbWF4X3ZlcnNpb25zGAQgASgNEjAKDGNyZWF0ZWRfdGltZRgFIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASMAoMdXBkYXRlZF90aW1lGAYgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIfChdjdXJyZW50X3ZlcnNpb25fZGVsZXRlZBgHIAEoCBIhChljdXJyZW50X3ZlcnNpb25fZGVzdHJveWVkGAggASgIIscBCg1TZWNyZXRWZXJzaW9uEg8KB3ZlcnNpb24YASABKA0SMAoMY3JlYXRlZF90aW1lGAIgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIxCg1kZWxldGlvbl90aW1lGAMgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIRCglkZXN0cm95ZWQYBCABKAgSLQoGc2V0X2J5GAUgASgLMh0uY29udHJvbHBsYW5lLnYxLlNlY3JldEF1dGhvciJOCgxTZWNyZXRBdXRob3ISLwoEa2luZBgBIAEoDjIhLmNvbnRyb2xwbGFuZS52MS5TZWNyZXRBdXRob3JLaW5kEg0KBWVtYWlsGAIgASgJIiwKEkxpc3RTZWNyZXRzUmVxdWVzdBIWCg5lbnZpcm9ubWVudF9pZBgBIAEoCSKSAQoTTGlzdFNlY3JldHNSZXNwb25zZRIvCgdzZWNyZXRzGAEgAygLMh4uY29udHJvbHBsYW5lLnYxLlNlY3JldFN1bW1hcnkSEQoJcHJvdGVjdGVkGAIgASgIEjcKE3N0ZXBfdXBfdmFsaWRfdW50aWwYAyABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wIkAKGEdldFNlY3JldFZlcnNpb25zUmVxdWVzdBIWCg5lbnZpcm9ubWVudF9pZBgBIAEoCRIMCgRuYW1lGAMgASgJIn4KGUdldFNlY3JldFZlcnNpb25zUmVzcG9uc2USLwoHc3VtbWFyeRgBIAEoCzIeLmNvbnRyb2xwbGFuZS52MS5TZWNyZXRTdW1tYXJ5EjAKCHZlcnNpb25zGAIgAygLMh4uY29udHJvbHBsYW5lLnYxLlNlY3JldFZlcnNpb24iaAoQU2V0U2VjcmV0UmVxdWVzdBIWCg5lbnZpcm9ubWVudF9pZBgBIAEoCRIMCgRuYW1lGAMgASgJEhQKDHNlY3JldF92YWx1ZRgEIAEoCRIQCgNjYXMYBSABKA1IAIgBAUIGCgRfY2FzIl0KEkJlZ2luU3RlcFVwUmVxdWVzdBIWCg5lbnZpcm9ubWVudF9pZBgBIAEoCRIvCgdwdXJwb3NlGAIgASgOMh4uY29udHJvbHBsYW5lLnYxLlN0ZXBVcFB1cnBvc2UiVgoTQmVnaW5TdGVwVXBSZXNwb25zZRIPCgdzZW50X3RvGAEgASgJEi4KCmV4cGlyZXNfYXQYAiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wIm4KFUNvbXBsZXRlU3RlcFVwUmVxdWVzdBIWCg5lbnZpcm9ubWVudF9pZBgBIAEoCRIMCgRjb2RlGAIgASgJEi8KB3B1cnBvc2UYAyABKA4yHi5jb250cm9scGxhbmUudjEuU3RlcFVwUHVycG9zZSJJChZDb21wbGV0ZVN0ZXBVcFJlc3BvbnNlEi8KC3ZhbGlkX3VudGlsGAEgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcCJWChFTZXRTZWNyZXRSZXNwb25zZRIPCgd2ZXJzaW9uGAEgASgNEjAKDGNyZWF0ZWRfdGltZRgCIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXAiTQoTRGVsZXRlU2VjcmV0UmVxdWVzdBIWCg5lbnZpcm9ubWVudF9pZBgBIAEoCRIMCgRuYW1lGAMgASgJEhAKCHZlcnNpb25zGAQgAygNIhYKFERlbGV0ZVNlY3JldFJlc3BvbnNlIk8KFVVuZGVsZXRlU2VjcmV0UmVxdWVzdBIWCg5lbnZpcm9ubWVudF9pZBgBIAEoCRIMCgRuYW1lGAMgASgJEhAKCHZlcnNpb25zGAQgAygNIhgKFlVuZGVsZXRlU2VjcmV0UmVzcG9uc2UiTgoURGVzdHJveVNlY3JldFJlcXVlc3QSFgoOZW52aXJvbm1lbnRfaWQYASABKAkSDAoEbmFtZRgDIAEoCRIQCgh2ZXJzaW9ucxgEIAMoDSIXChVEZXN0cm95U2VjcmV0UmVzcG9uc2UqYwoVQ3JlZGVudGlhbFJlcXVlc3RLaW5kEicKI0NSRURFTlRJQUxfUkVRVUVTVF9LSU5EX1VOU1BFQ0lGSUVEEAASIQodQ1JFREVOVElBTF9SRVFVRVNUX0tJTkRfR1JBTlQQASqJAgoXQ3JlZGVudGlhbFJlcXVlc3RTdGF0dXMSKQolQ1JFREVOVElBTF9SRVFVRVNUX1NUQVRVU19VTlNQRUNJRklFRBAAEiUKIUNSRURFTlRJQUxfUkVRVUVTVF9TVEFUVVNfUEVORElORxABEiYKIkNSRURFTlRJQUxfUkVRVUVTVF9TVEFUVVNfQVBQUk9WRUQQAhIkCiBDUkVERU5USUFMX1JFUVVFU1RfU1RBVFVTX0RFTklFRBADEiUKIUNSRURFTlRJQUxfUkVRVUVTVF9TVEFUVVNfRVhQSVJFRBAEEicKI0NSRURFTlRJQUxfUkVRVUVTVF9TVEFUVVNfQ0FOQ0VMTEVEEAUqeAoSQ3JlZGVudGlhbERlY2lzaW9uEiMKH0NSRURFTlRJQUxfREVDSVNJT05fVU5TUEVDSUZJRUQQABIfChtDUkVERU5USUFMX0RFQ0lTSU9OX0FQUFJPVkUQARIcChhDUkVERU5USUFMX0RFQ0lTSU9OX0RFTlkQAiqSAQoQU2VjcmV0QXV0aG9yS2luZBIiCh5TRUNSRVRfQVVUSE9SX0tJTkRfVU5TUEVDSUZJRUQQABIbChdTRUNSRVRfQVVUSE9SX0tJTkRfVVNFUhABEhwKGFNFQ1JFVF9BVVRIT1JfS0lORF9UT0tFThACEh8KG1NFQ1JFVF9BVVRIT1JfS0lORF9QTEFURk9STRADKnMKDVN0ZXBVcFB1cnBvc2USHwobU1RFUF9VUF9QVVJQT1NFX1VOU1BFQ0lGSUVEEAASGwoXU1RFUF9VUF9QVVJQT1NFX1NFQ1JFVFMQARIkCiBTVEVQX1VQX1BVUlBPU0VfREFUQUJBU0VfUkVTVE9SRRACMosWChJTZWNyZXRTdG9yZVNlcnZpY2USrwEKEkdyYW50SG9zdGVkSFRUUFVzZRIqLmNvbnRyb2xwbGFuZS52MS5HcmFudEhvc3RlZEhUVFBVc2VSZXF1ZXN0GisuY29udHJvbHBsYW5lLnYxLkdyYW50SG9zdGVkSFRUUFVzZVJlc3BvbnNlIkCiuxg8CAE6OAoFZ3JhbnQSHwoKc2VjcmV0X3VzZRIRcmVzcG9uc2UuZ3JhbnRfaWQaDmVudmlyb25tZW50X2lkEqoBChNSZXZva2VIb3N0ZWRIVFRQVXNlEisuY29udHJvbHBsYW5lLnYxLlJldm9rZUhvc3RlZEhUVFBVc2VSZXF1ZXN0GiwuY29udHJvbHBsYW5lLnYxLlJldm9rZUhvc3RlZEhUVFBVc2VSZXNwb25zZSI4orsYNAgBOjAKBnJldm9rZRIWCgpzZWNyZXRfdXNlEghncmFudF9pZBoOZW52aXJvbm1lbnRfaWQSnQEKDkFsbG93U2VjcmV0VXNlEiYuY29udHJvbHBsYW5lLnYxLkFsbG93U2VjcmV0VXNlUmVxdWVzdBonLmNvbnRyb2xwbGFuZS52MS5BbGxvd1NlY3JldFVzZVJlc3BvbnNlIjqiuxg2CAE6MgoFYWxsb3cSGQoKc2VjcmV0X3VzZRILc2VjcmV0X25hbWUaDmVudmlyb25tZW50X2lkEpkBCg1EZW55U2VjcmV0VXNlEiUuY29udHJvbHBsYW5lLnYxLkRlbnlTZWNyZXRVc2VSZXF1ZXN0GiYuY29udHJvbHBsYW5lLnYxLkRlbnlTZWNyZXRVc2VSZXNwb25zZSI5orsYNQgBOjEKBGRlbnkSGQoKc2VjcmV0X3VzZRILc2VjcmV0X25hbWUaDmVudmlyb25tZW50X2lkEnIKEExpc3RTZWNyZXRBY2Nlc3MSKC5jb250cm9scGxhbmUudjEuTGlzdFNlY3JldEFjY2Vzc1JlcXVlc3QaKS5jb250cm9scGxhbmUudjEuTGlzdFNlY3JldEFjY2Vzc1Jlc3BvbnNlIgmQAgGiuxgCCAES1wEKEVJlcXVlc3RDcmVkZW50aWFsEikuY29udHJvbHBsYW5lLnYxLlJlcXVlc3RDcmVkZW50aWFsUmVxdWVzdBoqLmNvbnRyb2xwbGFuZS52MS5SZXF1ZXN0Q3JlZGVudGlhbFJlc3BvbnNlImuiuxhnCAE6YwoHcmVxdWVzdBI2ChJjcmVkZW50aWFsX3JlcXVlc3QSE3Jlc3BvbnNlLnJlcXVlc3QuaWQaC3NlY3JldF9uYW1lGg5lbnZpcm9ubWVudF9pZCoQcmVzcG9uc2UuY3JlYXRlZBKEAQoWTGlzdENyZWRlbnRpYWxSZXF1ZXN0cxIuLmNvbnRyb2xwbGFuZS52MS5MaXN0Q3JlZGVudGlhbFJlcXVlc3RzUmVxdWVzdBovLmNvbnRyb2xwbGFuZS52MS5MaXN0Q3JlZGVudGlhbFJlcXVlc3RzUmVzcG9uc2UiCZACAaK7GAIIARLoAQoXRGVjaWRlQ3JlZGVudGlhbFJlcXVlc3QSLy5jb250cm9scGxhbmUudjEuRGVjaWRlQ3JlZGVudGlhbFJlcXVlc3RSZXF1ZXN0GjAuY29udHJvbHBsYW5lLnYxLkRlY2lkZUNyZWRlbnRpYWxSZXF1ZXN0UmVzcG9uc2UiaqK7GGYIATpiCgZkZWNpZGUSPgoSY3JlZGVudGlhbF9yZXF1ZXN0EgpyZXF1ZXN0X2lkGhxyZXNwb25zZS5yZXF1ZXN0LnNlY3JldF9uYW1lGg5lbnZpcm9ubWVudF9pZCoIZGVjaXNpb24S3gEKF0NhbmNlbENyZWRlbnRpYWxSZXF1ZXN0Ei8uY29udHJvbHBsYW5lLnYxLkNhbmNlbENyZWRlbnRpYWxSZXF1ZXN0UmVxdWVzdBowLmNvbnRyb2xwbGFuZS52MS5DYW5jZWxDcmVkZW50aWFsUmVxdWVzdFJlc3BvbnNlImCiuxhcCAE6WAoGY2FuY2VsEj4KEmNyZWRlbnRpYWxfcmVxdWVzdBIKcmVxdWVzdF9pZBoccmVzcG9uc2UucmVxdWVzdC5zZWNyZXRfbmFtZRoOZW52aXJvbm1lbnRfaWQSYwoLTGlzdFNlY3JldHMSIy5jb250cm9scGxhbmUudjEuTGlzdFNlY3JldHNSZXF1ZXN0GiQuY29udHJvbHBsYW5lLnYxLkxpc3RTZWNyZXRzUmVzcG9uc2UiCZACAaK7GAIIARJ1ChFHZXRTZWNyZXRWZXJzaW9ucxIpLmNvbnRyb2xwbGFuZS52MS5HZXRTZWNyZXRWZXJzaW9uc1JlcXVlc3QaKi5jb250cm9scGxhbmUudjEuR2V0U2VjcmV0VmVyc2lvbnNSZXNwb25zZSIJkAIBorsYAggBEpkBCglTZXRTZWNyZXQSIS5jb250cm9scGxhbmUudjEuU2V0U2VjcmV0UmVxdWVzdBoiLmNvbnRyb2xwbGFuZS52MS5TZXRTZWNyZXRSZXNwb25zZSJForsYQQgBOj0KA3NldBIUCgZzZWNyZXQSBG5hbWUaBG5hbWUaDmVudmlyb25tZW50X2lkKhByZXNwb25zZS52ZXJzaW9uEpMBCgxEZWxldGVTZWNyZXQSJC5jb250cm9scGxhbmUudjEuRGVsZXRlU2VjcmV0UmVxdWVzdBolLmNvbnRyb2xwbGFuZS52MS5EZWxldGVTZWNyZXRSZXNwb25zZSI2orsYMggBOi4KBmRlbGV0ZRIUCgZzZWNyZXQSBG5hbWUaBG5hbWUaDmVudmlyb25tZW50X2lkEpoBCg5VbmRlbGV0ZVNlY3JldBImLmNvbnRyb2xwbGFuZS52MS5VbmRlbGV0ZVNlY3JldFJlcXVlc3QaJy5jb250cm9scGxhbmUudjEuVW5kZWxldGVTZWNyZXRSZXNwb25zZSI3orsYMwgBOi8KB3Jlc3RvcmUSFAoGc2VjcmV0EgRuYW1lGgRuYW1lGg5lbnZpcm9ubWVudF9pZBKXAQoNRGVzdHJveVNlY3JldBIlLmNvbnRyb2xwbGFuZS52MS5EZXN0cm95U2VjcmV0UmVxdWVzdBomLmNvbnRyb2xwbGFuZS52MS5EZXN0cm95U2VjcmV0UmVzcG9uc2UiN6K7GDMIATovCgdkZXN0cm95EhQKBnNlY3JldBIEbmFtZRoEbmFtZRoOZW52aXJvbm1lbnRfaWQSvQEKC0JlZ2luU3RlcFVwEiMuY29udHJvbHBsYW5lLnYxLkJlZ2luU3RlcFVwUmVxdWVzdBokLmNvbnRyb2xwbGFuZS52MS5CZWdpblN0ZXBVcFJlc3BvbnNlImOiuxhfCAE6WzpZaXNzdWVzIGEgb25lLXRpbWUgY29kZSB0byB0aGUgY2FsbGVyJ3Mgb3duIGFkZHJlc3M7IG5vdGhpbmcgY2hhbmdlcyB1bnRpbCBpdCBpcyBjb21wbGV0ZWQSswEKDkNvbXBsZXRlU3RlcFVwEiYuY29udHJvbHBsYW5lLnYxLkNvbXBsZXRlU3RlcFVwUmVxdWVzdBonLmNvbnRyb2xwbGFuZS52MS5Db21wbGV0ZVN0ZXBVcFJlc3BvbnNlIlCiuxhMCAE6SAoHc3RlcF91cBItCgtlbnZpcm9ubWVudBIOZW52aXJvbm1lbnRfaWQaDmVudmlyb25tZW50X2lkGg5lbnZpcm9ubWVudF9pZELeAQoTY29tLmNvbnRyb2xwbGFuZS52MUIQU2VjcmV0U3RvcmVQcm90b1ABWlhnaXRodWIuY29tL3JlbGlhbnQtbGFicy9yZWxpYW50L2dlbi9jb250cm9scGxhbmUvc2VydmljZXMvc2VjcmV0X3N0b3JlL3YxO2NvbnRyb2xwbGFuZXYxogIDQ1hYqgIPQ29udHJvbHBsYW5lLlYxygIPQ29udHJvbHBsYW5lXFYx4gIbQ29udHJvbHBsYW5lXFYxXEdQQk1ldGFkYXRh6gIQQ29udHJvbHBsYW5lOjpWMWIGcHJvdG8z", [file_forge_v1_forge, file_google_protobuf_timestamp]);
 
 /**
  * Reference-only authorization. Header is fixed to X-API-Key; no caller header map.
@@ -358,6 +358,330 @@ export const ListSecretAccessResponseSchema: GenMessage<ListSecretAccessResponse
   messageDesc(file_services_secret_store_v1_secret_store, 11);
 
 /**
+ * CredentialRequest is one request.
+ *
+ * @generated from message controlplane.v1.CredentialRequest
+ */
+export type CredentialRequest = Message<"controlplane.v1.CredentialRequest"> & {
+  /**
+   * @generated from field: string id = 1;
+   */
+  id: string;
+
+  /**
+   * @generated from field: string environment_id = 2;
+   */
+  environmentId: string;
+
+  /**
+   * @generated from field: string secret_name = 3;
+   */
+  secretName: string;
+
+  /**
+   * @generated from field: controlplane.v1.CredentialRequestKind kind = 4;
+   */
+  kind: CredentialRequestKind;
+
+  /**
+   * principal is who the request asks authority for, with the source, ref,
+   * digest and hosts the access entry will carry.
+   *
+   * @generated from field: controlplane.v1.SecretPrincipal principal = 5;
+   */
+  principal?: SecretPrincipal | undefined;
+
+  /**
+   * @generated from field: string reason = 6;
+   */
+  reason: string;
+
+  /**
+   * run_id is the run that filed it, when one did. Informational.
+   *
+   * @generated from field: string run_id = 7;
+   */
+  runId: string;
+
+  /**
+   * requested_by_user_id is the person who filed it (a session, or a personal
+   * token's acting user); empty for an org automation token.
+   *
+   * @generated from field: string requested_by_user_id = 8;
+   */
+  requestedByUserId: string;
+
+  /**
+   * requested_by_token_id is the token that filed it; empty for a session.
+   *
+   * @generated from field: string requested_by_token_id = 9;
+   */
+  requestedByTokenId: string;
+
+  /**
+   * @generated from field: controlplane.v1.CredentialRequestStatus status = 10;
+   */
+  status: CredentialRequestStatus;
+
+  /**
+   * decided_by is the person who approved, denied or cancelled it; empty
+   * when a token cancelled it or nobody decided.
+   *
+   * @generated from field: string decided_by = 11;
+   */
+  decidedBy: string;
+
+  /**
+   * @generated from field: google.protobuf.Timestamp decided_at = 12;
+   */
+  decidedAt?: Timestamp | undefined;
+
+  /**
+   * @generated from field: string decision_note = 13;
+   */
+  decisionNote: string;
+
+  /**
+   * @generated from field: google.protobuf.Timestamp created_at = 14;
+   */
+  createdAt?: Timestamp | undefined;
+
+  /**
+   * expires_at is when a pending request expires.
+   *
+   * @generated from field: google.protobuf.Timestamp expires_at = 15;
+   */
+  expiresAt?: Timestamp | undefined;
+};
+
+/**
+ * Describes the message controlplane.v1.CredentialRequest.
+ * Use `create(CredentialRequestSchema)` to create a new message.
+ */
+export const CredentialRequestSchema: GenMessage<CredentialRequest> = /*@__PURE__*/
+  messageDesc(file_services_secret_store_v1_secret_store, 12);
+
+/**
+ * @generated from message controlplane.v1.RequestCredentialRequest
+ */
+export type RequestCredentialRequest = Message<"controlplane.v1.RequestCredentialRequest"> & {
+  /**
+   * @generated from field: string environment_id = 1;
+   */
+  environmentId: string;
+
+  /**
+   * @generated from field: string secret_name = 2;
+   */
+  secretName: string;
+
+  /**
+   * @generated from field: controlplane.v1.CredentialRequestKind kind = 3;
+   */
+  kind: CredentialRequestKind;
+
+  /**
+   * principal must name workflow_source and workflow_ref and 1 to 20
+   * allowed_hosts; definition_digest is optional.
+   *
+   * @generated from field: controlplane.v1.SecretPrincipal principal = 4;
+   */
+  principal?: SecretPrincipal | undefined;
+
+  /**
+   * reason is shown to the decider. At most 1000 characters.
+   *
+   * @generated from field: string reason = 5;
+   */
+  reason: string;
+
+  /**
+   * run_id is the filing run's id, when a run files. At most 256 characters.
+   *
+   * @generated from field: string run_id = 6;
+   */
+  runId: string;
+};
+
+/**
+ * Describes the message controlplane.v1.RequestCredentialRequest.
+ * Use `create(RequestCredentialRequestSchema)` to create a new message.
+ */
+export const RequestCredentialRequestSchema: GenMessage<RequestCredentialRequest> = /*@__PURE__*/
+  messageDesc(file_services_secret_store_v1_secret_store, 13);
+
+/**
+ * @generated from message controlplane.v1.RequestCredentialResponse
+ */
+export type RequestCredentialResponse = Message<"controlplane.v1.RequestCredentialResponse"> & {
+  /**
+   * @generated from field: controlplane.v1.CredentialRequest request = 1;
+   */
+  request?: CredentialRequest | undefined;
+
+  /**
+   * created is false when an identical request was already pending.
+   *
+   * @generated from field: bool created = 2;
+   */
+  created: boolean;
+};
+
+/**
+ * Describes the message controlplane.v1.RequestCredentialResponse.
+ * Use `create(RequestCredentialResponseSchema)` to create a new message.
+ */
+export const RequestCredentialResponseSchema: GenMessage<RequestCredentialResponse> = /*@__PURE__*/
+  messageDesc(file_services_secret_store_v1_secret_store, 14);
+
+/**
+ * @generated from message controlplane.v1.ListCredentialRequestsRequest
+ */
+export type ListCredentialRequestsRequest = Message<"controlplane.v1.ListCredentialRequestsRequest"> & {
+  /**
+   * @generated from field: string environment_id = 1;
+   */
+  environmentId: string;
+
+  /**
+   * statuses keeps requests in one of these statuses; empty keeps all.
+   *
+   * @generated from field: repeated controlplane.v1.CredentialRequestStatus statuses = 2;
+   */
+  statuses: CredentialRequestStatus[];
+
+  /**
+   * request_id keeps the one request with this id; empty keeps all.
+   *
+   * @generated from field: string request_id = 3;
+   */
+  requestId: string;
+};
+
+/**
+ * Describes the message controlplane.v1.ListCredentialRequestsRequest.
+ * Use `create(ListCredentialRequestsRequestSchema)` to create a new message.
+ */
+export const ListCredentialRequestsRequestSchema: GenMessage<ListCredentialRequestsRequest> = /*@__PURE__*/
+  messageDesc(file_services_secret_store_v1_secret_store, 15);
+
+/**
+ * @generated from message controlplane.v1.ListCredentialRequestsResponse
+ */
+export type ListCredentialRequestsResponse = Message<"controlplane.v1.ListCredentialRequestsResponse"> & {
+  /**
+   * @generated from field: repeated controlplane.v1.CredentialRequest requests = 1;
+   */
+  requests: CredentialRequest[];
+};
+
+/**
+ * Describes the message controlplane.v1.ListCredentialRequestsResponse.
+ * Use `create(ListCredentialRequestsResponseSchema)` to create a new message.
+ */
+export const ListCredentialRequestsResponseSchema: GenMessage<ListCredentialRequestsResponse> = /*@__PURE__*/
+  messageDesc(file_services_secret_store_v1_secret_store, 16);
+
+/**
+ * @generated from message controlplane.v1.DecideCredentialRequestRequest
+ */
+export type DecideCredentialRequestRequest = Message<"controlplane.v1.DecideCredentialRequestRequest"> & {
+  /**
+   * @generated from field: string environment_id = 1;
+   */
+  environmentId: string;
+
+  /**
+   * @generated from field: string request_id = 2;
+   */
+  requestId: string;
+
+  /**
+   * @generated from field: controlplane.v1.CredentialDecision decision = 3;
+   */
+  decision: CredentialDecision;
+
+  /**
+   * reviewed_digest is the definition_digest the approver was shown. To
+   * approve it must equal the request's (empty when the request has none);
+   * otherwise the approval is refused as stale. Ignored when denying.
+   *
+   * @generated from field: string reviewed_digest = 4;
+   */
+  reviewedDigest: string;
+
+  /**
+   * note is the decider's comment. At most 1000 characters.
+   *
+   * @generated from field: string note = 5;
+   */
+  note: string;
+};
+
+/**
+ * Describes the message controlplane.v1.DecideCredentialRequestRequest.
+ * Use `create(DecideCredentialRequestRequestSchema)` to create a new message.
+ */
+export const DecideCredentialRequestRequestSchema: GenMessage<DecideCredentialRequestRequest> = /*@__PURE__*/
+  messageDesc(file_services_secret_store_v1_secret_store, 17);
+
+/**
+ * @generated from message controlplane.v1.DecideCredentialRequestResponse
+ */
+export type DecideCredentialRequestResponse = Message<"controlplane.v1.DecideCredentialRequestResponse"> & {
+  /**
+   * @generated from field: controlplane.v1.CredentialRequest request = 1;
+   */
+  request?: CredentialRequest | undefined;
+};
+
+/**
+ * Describes the message controlplane.v1.DecideCredentialRequestResponse.
+ * Use `create(DecideCredentialRequestResponseSchema)` to create a new message.
+ */
+export const DecideCredentialRequestResponseSchema: GenMessage<DecideCredentialRequestResponse> = /*@__PURE__*/
+  messageDesc(file_services_secret_store_v1_secret_store, 18);
+
+/**
+ * @generated from message controlplane.v1.CancelCredentialRequestRequest
+ */
+export type CancelCredentialRequestRequest = Message<"controlplane.v1.CancelCredentialRequestRequest"> & {
+  /**
+   * @generated from field: string environment_id = 1;
+   */
+  environmentId: string;
+
+  /**
+   * @generated from field: string request_id = 2;
+   */
+  requestId: string;
+};
+
+/**
+ * Describes the message controlplane.v1.CancelCredentialRequestRequest.
+ * Use `create(CancelCredentialRequestRequestSchema)` to create a new message.
+ */
+export const CancelCredentialRequestRequestSchema: GenMessage<CancelCredentialRequestRequest> = /*@__PURE__*/
+  messageDesc(file_services_secret_store_v1_secret_store, 19);
+
+/**
+ * @generated from message controlplane.v1.CancelCredentialRequestResponse
+ */
+export type CancelCredentialRequestResponse = Message<"controlplane.v1.CancelCredentialRequestResponse"> & {
+  /**
+   * @generated from field: controlplane.v1.CredentialRequest request = 1;
+   */
+  request?: CredentialRequest | undefined;
+};
+
+/**
+ * Describes the message controlplane.v1.CancelCredentialRequestResponse.
+ * Use `create(CancelCredentialRequestResponseSchema)` to create a new message.
+ */
+export const CancelCredentialRequestResponseSchema: GenMessage<CancelCredentialRequestResponse> = /*@__PURE__*/
+  messageDesc(file_services_secret_store_v1_secret_store, 20);
+
+/**
  * SecretSummary is one secret's list-view metadata. It answers "does this
  * secret exist, how many times has it been set, and when" — the whole
  * Secret-Manager-style list surface — with nothing on the wire that could be
@@ -430,7 +754,7 @@ export type SecretSummary = Message<"controlplane.v1.SecretSummary"> & {
  * Use `create(SecretSummarySchema)` to create a new message.
  */
 export const SecretSummarySchema: GenMessage<SecretSummary> = /*@__PURE__*/
-  messageDesc(file_services_secret_store_v1_secret_store, 12);
+  messageDesc(file_services_secret_store_v1_secret_store, 21);
 
 /**
  * SecretVersion is one immutable version's metadata.
@@ -478,7 +802,7 @@ export type SecretVersion = Message<"controlplane.v1.SecretVersion"> & {
  * Use `create(SecretVersionSchema)` to create a new message.
  */
 export const SecretVersionSchema: GenMessage<SecretVersion> = /*@__PURE__*/
-  messageDesc(file_services_secret_store_v1_secret_store, 13);
+  messageDesc(file_services_secret_store_v1_secret_store, 22);
 
 /**
  * SecretAuthor names who wrote a secret version. An identity, never a value.
@@ -505,7 +829,7 @@ export type SecretAuthor = Message<"controlplane.v1.SecretAuthor"> & {
  * Use `create(SecretAuthorSchema)` to create a new message.
  */
 export const SecretAuthorSchema: GenMessage<SecretAuthor> = /*@__PURE__*/
-  messageDesc(file_services_secret_store_v1_secret_store, 14);
+  messageDesc(file_services_secret_store_v1_secret_store, 23);
 
 /**
  * @generated from message controlplane.v1.ListSecretsRequest
@@ -522,7 +846,7 @@ export type ListSecretsRequest = Message<"controlplane.v1.ListSecretsRequest"> &
  * Use `create(ListSecretsRequestSchema)` to create a new message.
  */
 export const ListSecretsRequestSchema: GenMessage<ListSecretsRequest> = /*@__PURE__*/
-  messageDesc(file_services_secret_store_v1_secret_store, 15);
+  messageDesc(file_services_secret_store_v1_secret_store, 24);
 
 /**
  * @generated from message controlplane.v1.ListSecretsResponse
@@ -556,7 +880,7 @@ export type ListSecretsResponse = Message<"controlplane.v1.ListSecretsResponse">
  * Use `create(ListSecretsResponseSchema)` to create a new message.
  */
 export const ListSecretsResponseSchema: GenMessage<ListSecretsResponse> = /*@__PURE__*/
-  messageDesc(file_services_secret_store_v1_secret_store, 16);
+  messageDesc(file_services_secret_store_v1_secret_store, 25);
 
 /**
  * @generated from message controlplane.v1.GetSecretVersionsRequest
@@ -578,7 +902,7 @@ export type GetSecretVersionsRequest = Message<"controlplane.v1.GetSecretVersion
  * Use `create(GetSecretVersionsRequestSchema)` to create a new message.
  */
 export const GetSecretVersionsRequestSchema: GenMessage<GetSecretVersionsRequest> = /*@__PURE__*/
-  messageDesc(file_services_secret_store_v1_secret_store, 17);
+  messageDesc(file_services_secret_store_v1_secret_store, 26);
 
 /**
  * @generated from message controlplane.v1.GetSecretVersionsResponse
@@ -602,7 +926,7 @@ export type GetSecretVersionsResponse = Message<"controlplane.v1.GetSecretVersio
  * Use `create(GetSecretVersionsResponseSchema)` to create a new message.
  */
 export const GetSecretVersionsResponseSchema: GenMessage<GetSecretVersionsResponse> = /*@__PURE__*/
-  messageDesc(file_services_secret_store_v1_secret_store, 18);
+  messageDesc(file_services_secret_store_v1_secret_store, 27);
 
 /**
  * @generated from message controlplane.v1.SetSecretRequest
@@ -646,7 +970,7 @@ export type SetSecretRequest = Message<"controlplane.v1.SetSecretRequest"> & {
  * Use `create(SetSecretRequestSchema)` to create a new message.
  */
 export const SetSecretRequestSchema: GenMessage<SetSecretRequest> = /*@__PURE__*/
-  messageDesc(file_services_secret_store_v1_secret_store, 19);
+  messageDesc(file_services_secret_store_v1_secret_store, 28);
 
 /**
  * @generated from message controlplane.v1.BeginStepUpRequest
@@ -674,7 +998,7 @@ export type BeginStepUpRequest = Message<"controlplane.v1.BeginStepUpRequest"> &
  * Use `create(BeginStepUpRequestSchema)` to create a new message.
  */
 export const BeginStepUpRequestSchema: GenMessage<BeginStepUpRequest> = /*@__PURE__*/
-  messageDesc(file_services_secret_store_v1_secret_store, 20);
+  messageDesc(file_services_secret_store_v1_secret_store, 29);
 
 /**
  * @generated from message controlplane.v1.BeginStepUpResponse
@@ -701,7 +1025,7 @@ export type BeginStepUpResponse = Message<"controlplane.v1.BeginStepUpResponse">
  * Use `create(BeginStepUpResponseSchema)` to create a new message.
  */
 export const BeginStepUpResponseSchema: GenMessage<BeginStepUpResponse> = /*@__PURE__*/
-  messageDesc(file_services_secret_store_v1_secret_store, 21);
+  messageDesc(file_services_secret_store_v1_secret_store, 30);
 
 /**
  * @generated from message controlplane.v1.CompleteStepUpRequest
@@ -732,7 +1056,7 @@ export type CompleteStepUpRequest = Message<"controlplane.v1.CompleteStepUpReque
  * Use `create(CompleteStepUpRequestSchema)` to create a new message.
  */
 export const CompleteStepUpRequestSchema: GenMessage<CompleteStepUpRequest> = /*@__PURE__*/
-  messageDesc(file_services_secret_store_v1_secret_store, 22);
+  messageDesc(file_services_secret_store_v1_secret_store, 31);
 
 /**
  * @generated from message controlplane.v1.CompleteStepUpResponse
@@ -751,7 +1075,7 @@ export type CompleteStepUpResponse = Message<"controlplane.v1.CompleteStepUpResp
  * Use `create(CompleteStepUpResponseSchema)` to create a new message.
  */
 export const CompleteStepUpResponseSchema: GenMessage<CompleteStepUpResponse> = /*@__PURE__*/
-  messageDesc(file_services_secret_store_v1_secret_store, 23);
+  messageDesc(file_services_secret_store_v1_secret_store, 32);
 
 /**
  * @generated from message controlplane.v1.SetSecretResponse
@@ -775,7 +1099,7 @@ export type SetSecretResponse = Message<"controlplane.v1.SetSecretResponse"> & {
  * Use `create(SetSecretResponseSchema)` to create a new message.
  */
 export const SetSecretResponseSchema: GenMessage<SetSecretResponse> = /*@__PURE__*/
-  messageDesc(file_services_secret_store_v1_secret_store, 24);
+  messageDesc(file_services_secret_store_v1_secret_store, 33);
 
 /**
  * @generated from message controlplane.v1.DeleteSecretRequest
@@ -805,7 +1129,7 @@ export type DeleteSecretRequest = Message<"controlplane.v1.DeleteSecretRequest">
  * Use `create(DeleteSecretRequestSchema)` to create a new message.
  */
 export const DeleteSecretRequestSchema: GenMessage<DeleteSecretRequest> = /*@__PURE__*/
-  messageDesc(file_services_secret_store_v1_secret_store, 25);
+  messageDesc(file_services_secret_store_v1_secret_store, 34);
 
 /**
  * @generated from message controlplane.v1.DeleteSecretResponse
@@ -818,7 +1142,7 @@ export type DeleteSecretResponse = Message<"controlplane.v1.DeleteSecretResponse
  * Use `create(DeleteSecretResponseSchema)` to create a new message.
  */
 export const DeleteSecretResponseSchema: GenMessage<DeleteSecretResponse> = /*@__PURE__*/
-  messageDesc(file_services_secret_store_v1_secret_store, 26);
+  messageDesc(file_services_secret_store_v1_secret_store, 35);
 
 /**
  * @generated from message controlplane.v1.UndeleteSecretRequest
@@ -849,7 +1173,7 @@ export type UndeleteSecretRequest = Message<"controlplane.v1.UndeleteSecretReque
  * Use `create(UndeleteSecretRequestSchema)` to create a new message.
  */
 export const UndeleteSecretRequestSchema: GenMessage<UndeleteSecretRequest> = /*@__PURE__*/
-  messageDesc(file_services_secret_store_v1_secret_store, 27);
+  messageDesc(file_services_secret_store_v1_secret_store, 36);
 
 /**
  * @generated from message controlplane.v1.UndeleteSecretResponse
@@ -862,7 +1186,7 @@ export type UndeleteSecretResponse = Message<"controlplane.v1.UndeleteSecretResp
  * Use `create(UndeleteSecretResponseSchema)` to create a new message.
  */
 export const UndeleteSecretResponseSchema: GenMessage<UndeleteSecretResponse> = /*@__PURE__*/
-  messageDesc(file_services_secret_store_v1_secret_store, 28);
+  messageDesc(file_services_secret_store_v1_secret_store, 37);
 
 /**
  * @generated from message controlplane.v1.DestroySecretRequest
@@ -892,7 +1216,7 @@ export type DestroySecretRequest = Message<"controlplane.v1.DestroySecretRequest
  * Use `create(DestroySecretRequestSchema)` to create a new message.
  */
 export const DestroySecretRequestSchema: GenMessage<DestroySecretRequest> = /*@__PURE__*/
-  messageDesc(file_services_secret_store_v1_secret_store, 29);
+  messageDesc(file_services_secret_store_v1_secret_store, 38);
 
 /**
  * @generated from message controlplane.v1.DestroySecretResponse
@@ -905,7 +1229,107 @@ export type DestroySecretResponse = Message<"controlplane.v1.DestroySecretRespon
  * Use `create(DestroySecretResponseSchema)` to create a new message.
  */
 export const DestroySecretResponseSchema: GenMessage<DestroySecretResponse> = /*@__PURE__*/
-  messageDesc(file_services_secret_store_v1_secret_store, 30);
+  messageDesc(file_services_secret_store_v1_secret_store, 39);
+
+/**
+ * CredentialRequestKind is what approving a request does.
+ *
+ * @generated from enum controlplane.v1.CredentialRequestKind
+ */
+export enum CredentialRequestKind {
+  /**
+   * @generated from enum value: CREDENTIAL_REQUEST_KIND_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * Put the principal on the secret's access list (AllowSecretUse), bound to
+   * its source, ref, digest and hosts.
+   *
+   * @generated from enum value: CREDENTIAL_REQUEST_KIND_GRANT = 1;
+   */
+  GRANT = 1,
+}
+
+/**
+ * Describes the enum controlplane.v1.CredentialRequestKind.
+ */
+export const CredentialRequestKindSchema: GenEnum<CredentialRequestKind> = /*@__PURE__*/
+  enumDesc(file_services_secret_store_v1_secret_store, 0);
+
+/**
+ * CredentialRequestStatus is a request's place in its lifecycle. Only
+ * PENDING moves; every other status is final.
+ *
+ * @generated from enum controlplane.v1.CredentialRequestStatus
+ */
+export enum CredentialRequestStatus {
+  /**
+   * @generated from enum value: CREDENTIAL_REQUEST_STATUS_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * @generated from enum value: CREDENTIAL_REQUEST_STATUS_PENDING = 1;
+   */
+  PENDING = 1,
+
+  /**
+   * @generated from enum value: CREDENTIAL_REQUEST_STATUS_APPROVED = 2;
+   */
+  APPROVED = 2,
+
+  /**
+   * @generated from enum value: CREDENTIAL_REQUEST_STATUS_DENIED = 3;
+   */
+  DENIED = 3,
+
+  /**
+   * Nobody decided within 7 days.
+   *
+   * @generated from enum value: CREDENTIAL_REQUEST_STATUS_EXPIRED = 4;
+   */
+  EXPIRED = 4,
+
+  /**
+   * @generated from enum value: CREDENTIAL_REQUEST_STATUS_CANCELLED = 5;
+   */
+  CANCELLED = 5,
+}
+
+/**
+ * Describes the enum controlplane.v1.CredentialRequestStatus.
+ */
+export const CredentialRequestStatusSchema: GenEnum<CredentialRequestStatus> = /*@__PURE__*/
+  enumDesc(file_services_secret_store_v1_secret_store, 1);
+
+/**
+ * CredentialDecision is what a decider does with a pending request.
+ *
+ * @generated from enum controlplane.v1.CredentialDecision
+ */
+export enum CredentialDecision {
+  /**
+   * @generated from enum value: CREDENTIAL_DECISION_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * @generated from enum value: CREDENTIAL_DECISION_APPROVE = 1;
+   */
+  APPROVE = 1,
+
+  /**
+   * @generated from enum value: CREDENTIAL_DECISION_DENY = 2;
+   */
+  DENY = 2,
+}
+
+/**
+ * Describes the enum controlplane.v1.CredentialDecision.
+ */
+export const CredentialDecisionSchema: GenEnum<CredentialDecision> = /*@__PURE__*/
+  enumDesc(file_services_secret_store_v1_secret_store, 2);
 
 /**
  * SecretAuthorKind is the kind of actor that wrote a version.
@@ -944,7 +1368,7 @@ export enum SecretAuthorKind {
  * Describes the enum controlplane.v1.SecretAuthorKind.
  */
 export const SecretAuthorKindSchema: GenEnum<SecretAuthorKind> = /*@__PURE__*/
-  enumDesc(file_services_secret_store_v1_secret_store, 0);
+  enumDesc(file_services_secret_store_v1_secret_store, 3);
 
 /**
  * StepUpPurpose is what a step-up confirms.
@@ -980,7 +1404,7 @@ export enum StepUpPurpose {
  * Describes the enum controlplane.v1.StepUpPurpose.
  */
 export const StepUpPurposeSchema: GenEnum<StepUpPurpose> = /*@__PURE__*/
-  enumDesc(file_services_secret_store_v1_secret_store, 1);
+  enumDesc(file_services_secret_store_v1_secret_store, 4);
 
 /**
  * === SecretStoreService ===
@@ -1078,6 +1502,65 @@ export const SecretStoreService: GenService<{
     methodKind: "unary";
     input: typeof ListSecretAccessRequestSchema;
     output: typeof ListSecretAccessResponseSchema;
+  },
+  /**
+   * RequestCredential files a request for authority over one secret, which
+   * only a person may grant (DecideCredentialRequest). Anyone in the
+   * environment's org may file: a member, a member's personal token, or an
+   * org automation token, so an agent, a workflow or a service can ask. A
+   * request is inert: it carries no value and grants nothing until approved.
+   * Idempotent: filing an ask identical to a pending request (secret, kind,
+   * principal, digest and hosts) returns that request with created false. An
+   * org has at most 100 pending requests; a pending request expires after 7
+   * days. kind GRANT is the only kind: approving it writes the access entry
+   * the principal describes, which must bind a source and ref and pin hosts.
+   *
+   * @generated from rpc controlplane.v1.SecretStoreService.RequestCredential
+   */
+  requestCredential: {
+    methodKind: "unary";
+    input: typeof RequestCredentialRequestSchema;
+    output: typeof RequestCredentialResponseSchema;
+  },
+  /**
+   * ListCredentialRequests returns an environment's requests, newest first
+   * (at most 200): every request to a caller holding secret:write for the
+   * environment, and to anyone else the requests they filed.
+   *
+   * @generated from rpc controlplane.v1.SecretStoreService.ListCredentialRequests
+   */
+  listCredentialRequests: {
+    methodKind: "unary";
+    input: typeof ListCredentialRequestsRequestSchema;
+    output: typeof ListCredentialRequestsResponseSchema;
+  },
+  /**
+   * DecideCredentialRequest approves or denies a pending request. A PERSON
+   * only: a signed-in session holding secret:write for the environment (org
+   * owners and admins hold it by preset). Every access token is refused,
+   * personal ones included, because an agent may hold one. Approving needs a
+   * fresh step-up on a protected environment and the digest the approver
+   * reviewed; approving a GRANT writes its access entry in the same
+   * transaction, attributed to the approver.
+   *
+   * @generated from rpc controlplane.v1.SecretStoreService.DecideCredentialRequest
+   */
+  decideCredentialRequest: {
+    methodKind: "unary";
+    input: typeof DecideCredentialRequestRequestSchema;
+    output: typeof DecideCredentialRequestResponseSchema;
+  },
+  /**
+   * CancelCredentialRequest withdraws a pending request: its filer's own
+   * (the same token, or the same person), or any of the environment's for a
+   * caller holding secret:write.
+   *
+   * @generated from rpc controlplane.v1.SecretStoreService.CancelCredentialRequest
+   */
+  cancelCredentialRequest: {
+    methodKind: "unary";
+    input: typeof CancelCredentialRequestRequestSchema;
+    output: typeof CancelCredentialRequestResponseSchema;
   },
   /**
    * ListSecrets returns METADATA ONLY for every secret in one deploy
