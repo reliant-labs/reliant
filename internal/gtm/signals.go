@@ -43,13 +43,16 @@ import (
 // text).
 
 var (
-	signalSources        = []SignalSource{SignalSourceHN, SignalSourceLobsters, SignalSourceStackExchange, SignalSourceEmailAlert, SignalSourceManual, SignalSourceProduct, SignalSourceIntegration}
-	signalSavedSources   = []SignalSource{SignalSourceHN, SignalSourceLobsters, SignalSourceStackExchange, SignalSourceEmailAlert, SignalSourceProduct, SignalSourceIntegration}
-	signalStatuses       = []SignalStatus{SignalNew, SignalReplied, SignalDismissed, SignalBelowThreshold}
-	signalDecidable      = []SignalStatus{SignalNew, SignalReplied, SignalDismissed}
-	signalDraftKinds     = []SignalDraftKind{SignalDraftReply, SignalDraftTalkingPoints}
-	signalMonitorStatus  = []SignalMonitorStatus{SignalMonitorActive, SignalMonitorPaused}
-	signalQueryKeys      = []string{SignalQueryHN, SignalQueryLobsters, SignalQueryStackExchange}
+	signalSources       = []SignalSource{SignalSourceHN, SignalSourceLobsters, SignalSourceStackExchange, SignalSourceEmailAlert, SignalSourceManual, SignalSourceProduct, SignalSourceIntegration}
+	signalSavedSources  = []SignalSource{SignalSourceHN, SignalSourceLobsters, SignalSourceStackExchange, SignalSourceEmailAlert, SignalSourceProduct, SignalSourceIntegration}
+	signalStatuses      = []SignalStatus{SignalNew, SignalReplied, SignalDismissed, SignalBelowThreshold}
+	signalDecidable     = []SignalStatus{SignalNew, SignalReplied, SignalDismissed}
+	signalDraftKinds    = []SignalDraftKind{SignalDraftReply, SignalDraftTalkingPoints}
+	signalMonitorStatus = []SignalMonitorStatus{SignalMonitorActive, SignalMonitorPaused}
+	// signalQueryKeys are the sources a watcher searches. Stack Exchange is
+	// a stored source but not searched yet: without an API key every
+	// request from the platform's egress shares one 300-a-day IP quota.
+	signalQueryKeys      = []string{SignalQueryHN, SignalQueryLobsters}
 	signalExternalIDForm = regexp.MustCompile(`^[A-Za-z0-9:_.-]{1,200}$`)
 	// signalTagForm is a Lobsters or Stack Exchange tag.
 	signalTagForm = regexp.MustCompile(`^[a-z0-9][a-z0-9.+#-]{0,34}$`)

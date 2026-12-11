@@ -66,11 +66,11 @@ const (
 	SignalMonitorPaused SignalMonitorStatus = "GTM_SIGNAL_MONITOR_STATUS_PAUSED"
 )
 
-// The keys of a monitor's queries: the sources a watcher fetches.
+// The keys of a monitor's queries: the sources a watcher searches (Hacker
+// News queries, Lobsters tags).
 const (
-	SignalQueryHN            = "hn"
-	SignalQueryLobsters      = "lobsters"
-	SignalQueryStackExchange = "stackexchange"
+	SignalQueryHN       = "hn"
+	SignalQueryLobsters = "lobsters"
 )
 
 const (
@@ -126,7 +126,7 @@ type SignalMonitor struct {
 	// reads it.
 	BriefMD string
 	// Queries are the searches per source (SignalQuery* keys): Hacker News
-	// queries, Lobsters tags, Stack Exchange tags.
+	// queries, Lobsters tags.
 	Queries      map[string][]string
 	ExcludeTerms []string
 	MinScore     float64
