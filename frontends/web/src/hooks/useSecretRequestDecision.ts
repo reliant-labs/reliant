@@ -26,8 +26,10 @@ export interface SecretRequestDecision {
   /**
    * Resolves true when the card was closed by this decision. `quiet` keeps a
    * failure off the card (an automatic attempt leaves it open for others).
+   * `value` answers a provide request on approve; it is passed straight to
+   * control-plane and never held in state, a query or the MutationCache.
    */
-  decide(decision: SecretDecision, options?: { quiet?: boolean }): Promise<boolean>;
+  decide(decision: SecretDecision, options?: { quiet?: boolean; value?: string }): Promise<boolean>;
 }
 
 export function useSecretRequestDecision(card: SecretRequestCard, approvalId: string): SecretRequestDecision {
@@ -40,7 +42,7 @@ export function useSecretRequestDecision(card: SecretRequestCard, approvalId: st
   const [notice, setNotice] = useState<string | null>(null);
 
   const decide = useCallback(
-    async (decision: SecretDecision, options?: { quiet?: boolean }) => {
+    async (decision: SecretDecision, options?: { quiet?: boolean; value?: string }) => {
       setBusy(true);
       setError(null);
       setNotice(null);
@@ -55,12 +57,14 @@ export function useSecretRequestDecision(card: SecretRequestCard, approvalId: st
           card,
           approvalId,
           decision,
+          options?.value,
         );
         setNotice(result.notice);
         void queryClient.invalidateQueries({ queryKey: inboxServiceKeys.all });
         return true;
       } catch (err) {
         const cause = err instanceof SecretDecisionError ? err.cause : err;
+        // The message is ours (SecretDecisionError) and never holds the value.
         // Closing the step-up dialog is a choice, not a failure.
         if (!isStepUpCancelled(cause) && !options?.quiet) setError(err instanceof Error ? err.message : String(err));
         return false;
