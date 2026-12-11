@@ -388,13 +388,32 @@ func (*RevokeHostedHTTPUseResponse) Descriptor() ([]byte, []int) {
 
 // SecretPrincipal is one entry's subject. kind "workflow" is that Reliant
 // project's workflow of that name, any run or trigger of it.
+//
+// The optional binding fields narrow the entry. All are empty on a legacy entry
+// and on a request from a client that predates them:
+//   - workflow_source ("account" | "project") and workflow_ref (the workflow
+//     draft id, or the repo-relative path) bind the entry to ONE definition of
+//     the name, so a project file that shadows an account workflow of the same
+//     name does not inherit it. workflow_ref is required with workflow_source.
+//   - definition_digest ("wfc1:" + 64 hex) binds it to one version of the
+//     workflow and its sub-workflows. It needs workflow_source.
+//   - allowed_hosts (1 to 20 exact hosts, port 443, no wildcards) are the only
+//     hosts the secret may be sent to.
+//
+// On Allow, an empty binding field leaves the existing entry's value as it is;
+// to remove a binding, Deny the entry and Allow it again. On Deny, an empty
+// workflow_source revokes every entry of the workflow name.
 type SecretPrincipal struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Kind          string                 `protobuf:"bytes,1,opt,name=kind,proto3" json:"kind,omitempty"`
-	ProjectId     string                 `protobuf:"bytes,2,opt,name=project_id,json=projectId,proto3" json:"project_id,omitempty"`
-	WorkflowName  string                 `protobuf:"bytes,3,opt,name=workflow_name,json=workflowName,proto3" json:"workflow_name,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state            protoimpl.MessageState `protogen:"open.v1"`
+	Kind             string                 `protobuf:"bytes,1,opt,name=kind,proto3" json:"kind,omitempty"`
+	ProjectId        string                 `protobuf:"bytes,2,opt,name=project_id,json=projectId,proto3" json:"project_id,omitempty"`
+	WorkflowName     string                 `protobuf:"bytes,3,opt,name=workflow_name,json=workflowName,proto3" json:"workflow_name,omitempty"`
+	WorkflowSource   string                 `protobuf:"bytes,4,opt,name=workflow_source,json=workflowSource,proto3" json:"workflow_source,omitempty"`
+	WorkflowRef      string                 `protobuf:"bytes,5,opt,name=workflow_ref,json=workflowRef,proto3" json:"workflow_ref,omitempty"`
+	DefinitionDigest string                 `protobuf:"bytes,6,opt,name=definition_digest,json=definitionDigest,proto3" json:"definition_digest,omitempty"`
+	AllowedHosts     []string               `protobuf:"bytes,7,rep,name=allowed_hosts,json=allowedHosts,proto3" json:"allowed_hosts,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
 }
 
 func (x *SecretPrincipal) Reset() {
@@ -446,6 +465,34 @@ func (x *SecretPrincipal) GetWorkflowName() string {
 		return x.WorkflowName
 	}
 	return ""
+}
+
+func (x *SecretPrincipal) GetWorkflowSource() string {
+	if x != nil {
+		return x.WorkflowSource
+	}
+	return ""
+}
+
+func (x *SecretPrincipal) GetWorkflowRef() string {
+	if x != nil {
+		return x.WorkflowRef
+	}
+	return ""
+}
+
+func (x *SecretPrincipal) GetDefinitionDigest() string {
+	if x != nil {
+		return x.DefinitionDigest
+	}
+	return ""
+}
+
+func (x *SecretPrincipal) GetAllowedHosts() []string {
+	if x != nil {
+		return x.AllowedHosts
+	}
+	return nil
 }
 
 type AllowSecretUseRequest struct {
@@ -1941,12 +1988,16 @@ const file_services_secret_store_v1_secret_store_proto_rawDesc = "" +
 	"\x1aRevokeHostedHTTPUseRequest\x12%\n" +
 	"\x0eenvironment_id\x18\x01 \x01(\tR\renvironmentId\x12\x19\n" +
 	"\bgrant_id\x18\x02 \x01(\tR\agrantId\"\x1d\n" +
-	"\x1bRevokeHostedHTTPUseResponse\"i\n" +
+	"\x1bRevokeHostedHTTPUseResponse\"\x87\x02\n" +
 	"\x0fSecretPrincipal\x12\x12\n" +
 	"\x04kind\x18\x01 \x01(\tR\x04kind\x12\x1d\n" +
 	"\n" +
 	"project_id\x18\x02 \x01(\tR\tprojectId\x12#\n" +
-	"\rworkflow_name\x18\x03 \x01(\tR\fworkflowName\"\x9f\x01\n" +
+	"\rworkflow_name\x18\x03 \x01(\tR\fworkflowName\x12'\n" +
+	"\x0fworkflow_source\x18\x04 \x01(\tR\x0eworkflowSource\x12!\n" +
+	"\fworkflow_ref\x18\x05 \x01(\tR\vworkflowRef\x12+\n" +
+	"\x11definition_digest\x18\x06 \x01(\tR\x10definitionDigest\x12#\n" +
+	"\rallowed_hosts\x18\a \x03(\tR\fallowedHosts\"\x9f\x01\n" +
 	"\x15AllowSecretUseRequest\x12%\n" +
 	"\x0eenvironment_id\x18\x01 \x01(\tR\renvironmentId\x12\x1f\n" +
 	"\vsecret_name\x18\x02 \x01(\tR\n" +

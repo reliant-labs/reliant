@@ -1246,7 +1246,10 @@ type InboxMlRemediation struct {
 	// server may list others; a client shows what it does not know as is.
 	State string `protobuf:"bytes,15,opt,name=state,proto3" json:"state,omitempty"`
 	// The declared mode it was planned under: "recommend" or "act".
-	Mode          string `protobuf:"bytes,16,opt,name=mode,proto3" json:"mode,omitempty"`
+	Mode string `protobuf:"bytes,16,opt,name=mode,proto3" json:"mode,omitempty"`
+	// The org's URL slug, for a link into that org (its ML Recommendations)
+	// whatever org the Inbox is showing. Empty when the control plane gave none.
+	OrgSlug       string `protobuf:"bytes,17,opt,name=org_slug,json=orgSlug,proto3" json:"org_slug,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1389,6 +1392,13 @@ func (x *InboxMlRemediation) GetState() string {
 func (x *InboxMlRemediation) GetMode() string {
 	if x != nil {
 		return x.Mode
+	}
+	return ""
+}
+
+func (x *InboxMlRemediation) GetOrgSlug() string {
+	if x != nil {
+		return x.OrgSlug
 	}
 	return ""
 }
@@ -3230,7 +3240,7 @@ const file_reliant_v1_inbox_proto_rawDesc = "" +
 	"\x06org_id\x18\x01 \x01(\tR\x05orgId\x12\x14\n" +
 	"\x05count\x18\x02 \x01(\x05R\x05count\x12\x1f\n" +
 	"\vtrigger_ids\x18\x03 \x03(\tR\n" +
-	"triggerIds\"\xd8\x03\n" +
+	"triggerIds\"\xf3\x03\n" +
 	"\x12InboxMlRemediation\x12\x15\n" +
 	"\x06org_id\x18\x01 \x01(\tR\x05orgId\x12\x1b\n" +
 	"\taction_id\x18\x02 \x01(\tR\bactionId\x12\x1d\n" +
@@ -3251,7 +3261,8 @@ const file_reliant_v1_inbox_proto_rawDesc = "" +
 	"\n" +
 	"expires_at\x18\x0e \x01(\tR\texpiresAt\x12\x14\n" +
 	"\x05state\x18\x0f \x01(\tR\x05state\x12\x12\n" +
-	"\x04mode\x18\x10 \x01(\tR\x04mode\"2\n" +
+	"\x04mode\x18\x10 \x01(\tR\x04mode\x12\x19\n" +
+	"\borg_slug\x18\x11 \x01(\tR\aorgSlug\"2\n" +
 	"\x18InboxAutomationRunPaused\x12\x16\n" +
 	"\x06reason\x18\x01 \x01(\tR\x06reason\"\x9f\x03\n" +
 	"\x11RecoveryInboxItem\x12\x1f\n" +

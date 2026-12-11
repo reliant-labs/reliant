@@ -119,6 +119,8 @@ export interface InboxCounts {
    * their "housekeeping" filter is on.
    */
   hasHousekeeping: boolean;
+  /** An ML remediation proposal waits for a decision (informational, like a failure). */
+  hasMlRemediation: boolean;
 }
 
 // ── Query hooks ─────────────────────────────────────────────────────────────
@@ -162,6 +164,7 @@ function countsOf(response: ListInboxResponse): InboxCounts {
     hasInformational: response.hasInformational,
     hasHousekeeping:
       response.housekeepingCount > 0 || response.items.some((item) => item.category === InboxCategory.HOUSEKEEPING),
+    hasMlRemediation: response.items.some((item) => item.kind === InboxItemKind.ML_REMEDIATION),
   };
 }
 

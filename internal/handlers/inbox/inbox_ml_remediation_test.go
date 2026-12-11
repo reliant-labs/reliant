@@ -35,7 +35,7 @@ func mlEnv(t *testing.T, orgIDs []string, byOrg func(ctx context.Context, orgID 
 	lister := &MockOrgLister{ListMyOrganizationsFunc: func(context.Context, string) ([]controlplane.MyOrganization, error) {
 		out := make([]controlplane.MyOrganization, 0, len(orgIDs))
 		for _, id := range orgIDs {
-			out = append(out, controlplane.MyOrganization{ID: id, Role: "member"})
+			out = append(out, controlplane.MyOrganization{ID: id, Role: "member", Slug: id + "-slug"})
 		}
 		return out, nil
 	}}
@@ -43,7 +43,9 @@ func mlEnv(t *testing.T, orgIDs []string, byOrg func(ctx context.Context, orgID 
 		require.Equal(t, "session-jwt", jwt, "asked as the caller")
 		return byOrg(ctx, orgID)
 	}}
-	svc := NewTestInbox(t, withDeps(Deps{Repo: repo, Registrations: repo.regs, MyOrgs: lister, MlRemediations: ml}))
+	deps := mockDeps(repo)
+	deps.Registrations, deps.MyOrgs, deps.MlRemediations = repo.regs, lister, ml
+	svc := NewTestInbox(t, withDeps(deps))
 	return svc, lister, ml
 }
 
@@ -94,6 +96,7 @@ func TestListInbox_MlRemediationProposalsListed(t *testing.T) {
 	assert.Equal(t, "gpu_error", p.GetRule())
 	assert.Equal(t, "f-1", p.GetFindingId())
 	assert.Equal(t, "proposed", p.GetState())
+	assert.Equal(t, "acme-slug", p.GetOrgSlug(), "links open the item's own org")
 
 	zero := int32(0)
 	got, counts := listML(t, svc, &reliantv1.ListInboxRequest{Limit: &zero})
@@ -109,7 +112,7 @@ func TestListInbox_MlRemediationScopes(t *testing.T) {
 		return []controlplane.MlRemediation{mlAction("a-"+org, org)}, nil
 	})
 	var reads inboxReads
-	org, placed := reads.itemOrg(mlRemediationItem(mlAction("x", "acme")))
+	org, placed := reads.itemOrg(mlRemediationItem(mlAction("x", "acme"), "acme"))
 	assert.Equal(t, placedInOrg, placed)
 	require.NotNil(t, org)
 	assert.Equal(t, "acme", *org)
@@ -169,7 +172,9 @@ func TestListInbox_MlRemediationNeedsSession(t *testing.T) {
 	assert.Zero(t, lister.CallCount("ListMyOrganizations"))
 
 	repo := newInflightRepo(0)
-	selfHosted := NewTestInbox(t, withDeps(Deps{Repo: repo, Registrations: repo.regs}))
+	deps := mockDeps(repo)
+	deps.Registrations = repo.regs
+	selfHosted := NewTestInbox(t, withDeps(deps))
 	got, _ := listML(t, selfHosted, &reliantv1.ListInboxRequest{})
 	assert.Empty(t, got)
 }

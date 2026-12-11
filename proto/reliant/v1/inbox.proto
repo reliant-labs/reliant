@@ -481,6 +481,9 @@ message InboxMlRemediation {
   string state = 15;
   // The declared mode it was planned under: "recommend" or "act".
   string mode = 16;
+  // The org's URL slug, for a link into that org (its ML Recommendations)
+  // whatever org the Inbox is showing. Empty when the control plane gave none.
+  string org_slug = 17;
 }
 
 // InboxAutomationRunPaused is a paused run of an automation. The item's

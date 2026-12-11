@@ -277,6 +277,8 @@ type Deps struct {
 // "member").
 type MyOrganization struct {
 	ID, Role string
+	// Slug is the org's URL slug (MyOrganization.slug), for links into it.
+	Slug string
 }
 
 // MlRemediation is one ML remediation action the control plane holds

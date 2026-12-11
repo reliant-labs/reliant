@@ -247,7 +247,7 @@ func (c *client) ListMyOrganizations(ctx context.Context, jwt string) ([]MyOrgan
 	}
 	out := make([]MyOrganization, 0, len(resp.Msg.GetOrganizations()))
 	for _, o := range resp.Msg.GetOrganizations() {
-		out = append(out, MyOrganization{ID: o.GetId(), Role: o.GetRole()})
+		out = append(out, MyOrganization{ID: o.GetId(), Role: o.GetRole(), Slug: o.GetSlug()})
 	}
 	return out, nil
 }
