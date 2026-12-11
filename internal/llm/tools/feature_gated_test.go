@@ -241,6 +241,8 @@ var nodeExposedGatedTools = map[string]bool{
 	// The signal watcher's steps (node_exposure.go).
 	ToolListGtmSignalMonitors: true, ToolFilterNewGtmSignals: true, ToolSaveGtmSignals: true, ToolListGtmSignals: true,
 	ToolMarkGtmSignalsDigested: true, ToolGetGtmDraftingBrief: true,
+	// The event finder's first and last steps (node_exposure.go).
+	ToolGetGtmEventFinderConfig: true, ToolSaveGtmEvents: true,
 }
 
 // A node-exposed gated tool runs only behind the gate check: an invoke_tool

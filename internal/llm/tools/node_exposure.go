@@ -109,6 +109,13 @@ var nodeExposedTools = []NodeExposure{
 	{Tool: ToolSaveGtmSignals, OutputType: reflect.TypeOf(SaveGtmSignalsOutput{})},
 	{Tool: ToolListGtmSignals, OutputType: reflect.TypeOf(ListGtmSignalsOutput{})},
 	{Tool: ToolMarkGtmSignalsDigested, OutputType: reflect.TypeOf(MarkGtmSignalsDigestedOutput{})},
+	// The event finder's first and last steps (gtm_event_tools.go): read
+	// the org's preferences and enabled sources, and save the judged
+	// candidates as SUGGESTED. No model: the workflow fetches each source
+	// with http/request@1 (the platform's egress rules), a person decides
+	// every status past SUGGESTED, and nothing leaves Reliant.
+	{Tool: ToolGetGtmEventFinderConfig, OutputType: reflect.TypeOf(GetGtmEventFinderConfigOutput{})},
+	{Tool: ToolSaveGtmEvents, OutputType: reflect.TypeOf(SaveGtmEventsOutput{})},
 }
 
 // NodeExposedTools returns every tool that opted in to node exposure, ordered

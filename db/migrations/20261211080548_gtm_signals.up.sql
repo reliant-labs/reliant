@@ -64,7 +64,7 @@ CREATE TABLE gtm_signal_monitors (
     -- sources and each list's size.
     queries JSONB NOT NULL DEFAULT '{}' CHECK (jsonb_typeof(queries) = 'object'),
     exclude_terms TEXT[] NOT NULL DEFAULT '{}' CHECK (cardinality(exclude_terms) <= 50),
-    min_score REAL NOT NULL DEFAULT 0.6 CHECK (min_score BETWEEN 0 AND 1),
+    min_score DOUBLE PRECISION NOT NULL DEFAULT 0.6 CHECK (min_score BETWEEN 0 AND 1),
     campaign_id TEXT,
     status TEXT NOT NULL DEFAULT 'GTM_SIGNAL_MONITOR_STATUS_PAUSED'
         CONSTRAINT gtm_signal_monitors_status_known CHECK (status IN ('GTM_SIGNAL_MONITOR_STATUS_ACTIVE', 'GTM_SIGNAL_MONITOR_STATUS_PAUSED')),
@@ -109,7 +109,7 @@ CREATE TABLE gtm_signals (
     excerpt TEXT NOT NULL DEFAULT '' CHECK (length(excerpt) <= 600),
     posted_at TIMESTAMPTZ,
     -- The scorer's relevance (0 to 1), its fit judgment and why.
-    score REAL CHECK (score BETWEEN 0 AND 1),
+    score DOUBLE PRECISION CHECK (score BETWEEN 0 AND 1),
     fit BOOLEAN NOT NULL DEFAULT false,
     why TEXT NOT NULL DEFAULT '' CHECK (length(why) <= 400),
     -- The drafted reply, which a person posts by hand if at all: prose, or
