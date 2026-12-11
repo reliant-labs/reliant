@@ -52,6 +52,12 @@ var generatedToolParams = map[string]ToolParams{
 		},
 		Unbindable: map[string]string{},
 	},
+	"attio__self_get": {
+		Bindable: map[string]struct{}{
+			"connection": {},
+		},
+		Unbindable: map[string]string{},
+	},
 	"cel_eval": {
 		Bindable: map[string]struct{}{
 			"activation_params": {},
