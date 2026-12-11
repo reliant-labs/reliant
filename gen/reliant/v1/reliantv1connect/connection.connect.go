@@ -137,11 +137,19 @@ type ConnectionServiceClient interface {
 	// owner or admin of its organization.
 	// forge:custom — the grants of one connection, served by connections.Service
 	ListConnectionGrants(context.Context, *connect.Request[v1.ListConnectionGrantsRequest]) (*connect.Response[v1.ListConnectionGrantsResponse], error)
-	// GrantConnection lets one workflow use a connection. The server computes
+	// GrantConnection lets one workflow use a connection. reviewed_digest is
+	// required: without it the grant is refused with
+	// connection_grant_review_required. The server computes
 	// the workflow's current definition digest and binds the grant to it, so
 	// an edited workflow needs a new grant. A workflow that already holds a
 	// live grant on the connection has it replaced in one step. Only a person
 	// who administers the connection may; an agent credential is refused.
+	//
+	// It is refused with FAILED_PRECONDITION and the error reason
+	// connection_grant_review_required when reviewed_digest is not given,
+	// connection_grant_digest_changed when the workflow's current digest differs
+	// from it, and connection_grant_digest_unavailable when the workflow has no
+	// digest.
 	GrantConnection(context.Context, *connect.Request[v1.GrantConnectionRequest]) (*connect.Response[v1.GrantConnectionResponse], error)
 	// RevokeConnectionGrant ends a grant. It takes effect on the next use of
 	// the connection. Revoking a grant that is already revoked succeeds.
@@ -161,6 +169,13 @@ type ConnectionServiceClient interface {
 	// Approving re-computes the workflow's digest and refuses when the
 	// workflow changed since it was requested. Only a person who administers
 	// the connection may; an agent credential is refused.
+	//
+	// Refusals carry an error reason: connection_grant_request_stale (the
+	// workflow changed since the request; the request is marked STALE and the
+	// next run files a new one), connection_grant_reviewed_digest_mismatch
+	// (reviewed_digest is not the request's digest, or not the workflow's
+	// current one), connection_grant_digest_unavailable and
+	// connection_grant_review_required (an approval names no reviewed digest).
 	DecideConnectionGrantRequest(context.Context, *connect.Request[v1.DecideConnectionGrantRequestRequest]) (*connect.Response[v1.DecideConnectionGrantRequestResponse], error)
 	// PreviewWorkflowDigest returns the digest a grant of this workflow would
 	// bind to now, with the workflow's YAML and the steps that name the
@@ -466,11 +481,19 @@ type ConnectionServiceHandler interface {
 	// owner or admin of its organization.
 	// forge:custom — the grants of one connection, served by connections.Service
 	ListConnectionGrants(context.Context, *connect.Request[v1.ListConnectionGrantsRequest]) (*connect.Response[v1.ListConnectionGrantsResponse], error)
-	// GrantConnection lets one workflow use a connection. The server computes
+	// GrantConnection lets one workflow use a connection. reviewed_digest is
+	// required: without it the grant is refused with
+	// connection_grant_review_required. The server computes
 	// the workflow's current definition digest and binds the grant to it, so
 	// an edited workflow needs a new grant. A workflow that already holds a
 	// live grant on the connection has it replaced in one step. Only a person
 	// who administers the connection may; an agent credential is refused.
+	//
+	// It is refused with FAILED_PRECONDITION and the error reason
+	// connection_grant_review_required when reviewed_digest is not given,
+	// connection_grant_digest_changed when the workflow's current digest differs
+	// from it, and connection_grant_digest_unavailable when the workflow has no
+	// digest.
 	GrantConnection(context.Context, *connect.Request[v1.GrantConnectionRequest]) (*connect.Response[v1.GrantConnectionResponse], error)
 	// RevokeConnectionGrant ends a grant. It takes effect on the next use of
 	// the connection. Revoking a grant that is already revoked succeeds.
@@ -490,6 +513,13 @@ type ConnectionServiceHandler interface {
 	// Approving re-computes the workflow's digest and refuses when the
 	// workflow changed since it was requested. Only a person who administers
 	// the connection may; an agent credential is refused.
+	//
+	// Refusals carry an error reason: connection_grant_request_stale (the
+	// workflow changed since the request; the request is marked STALE and the
+	// next run files a new one), connection_grant_reviewed_digest_mismatch
+	// (reviewed_digest is not the request's digest, or not the workflow's
+	// current one), connection_grant_digest_unavailable and
+	// connection_grant_review_required (an approval names no reviewed digest).
 	DecideConnectionGrantRequest(context.Context, *connect.Request[v1.DecideConnectionGrantRequestRequest]) (*connect.Response[v1.DecideConnectionGrantRequestResponse], error)
 	// PreviewWorkflowDigest returns the digest a grant of this workflow would
 	// bind to now, with the workflow's YAML and the steps that name the

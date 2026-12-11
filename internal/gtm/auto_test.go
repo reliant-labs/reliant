@@ -578,7 +578,7 @@ func TestAutoRules_NeverCoverClaimsOrStrategies(t *testing.T) {
 	require.NoError(t, err)
 	_, err = f.svc.UpsertClaim(ctx(), agent, UpsertClaimInput{ID: claim.Claim.ID, ExpectedRevision: claim.Claim.Revision,
 		Status: ptr(ClaimVerified), SourceURL: ptr("https://docs.example/deploy"), SourceKind: ptr(ClaimSourceDocs)})
-	require.ErrorIs(t, err, ErrPersonOnly, "a fact is verified by a person only")
+	require.ErrorIs(t, err, ErrInvalidArgument, "no rule verifies a fact: an agent only on an excerpt the server checks")
 	got, err := f.svc.ListClaims(ctx(), person, ListClaimsInput{})
 	require.NoError(t, err)
 	assert.Equal(t, ClaimUnverified, got.Claims[0].Status)

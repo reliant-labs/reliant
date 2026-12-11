@@ -134,6 +134,20 @@ func UpsertGrantRequest(ctx context.Context, db orm.Context, r *core.ConnectionG
 			if err != nil {
 				return err
 			}
+			if r.OwnerConsentBy != "" {
+				// Lock/update the still-pending row so a concurrent decision
+				// cannot acquire consent after it has been decided.
+				err = db.Bun().NewUpdate().Model(&existing).
+					Set("owner_consent_by = ?", r.OwnerConsentBy).
+					Where("id = ? AND status = ?", existing.ID, core.GrantRequestPending).
+					Returning("?TableColumns").Scan(ctx)
+				if errors.Is(err, sql.ErrNoRows) {
+					return nil
+				}
+				if err != nil {
+					return err
+				}
+			}
 			out = grantRequestToCore(&existing)
 			return nil
 		})
@@ -164,6 +178,121 @@ func GetGrantRequest(ctx context.Context, db orm.Context, connectionID, id strin
 		return nil, core.ErrGrantRequestNotFound
 	}
 	return grantRequestToCore(rows[0]), nil
+}
+
+// LockPendingGrantRequest reads the request with a row lock, held to the end of
+// the ambient transaction, and reports whether it is still pending. A deciding
+// transaction's update waits behind the lock and the lock waits behind a
+// decision, so a card raised under it is never left open for a request decided
+// in between. A request that is gone is core.ErrGrantRequestNotFound.
+func LockPendingGrantRequest(ctx context.Context, db orm.Context, connectionID, id string) (bool, error) {
+	var status string
+	err := db.Bun().NewSelect().Model((*ConnectionGrantRequest)(nil)).
+		Column(ConnectionGrantRequestFieldStatus).
+		Where("? = ?", bun.Ident(ConnectionGrantRequestFieldID), id).
+		Where("? = ?", bun.Ident(ConnectionGrantRequestFieldConnectionID), connectionID).
+		For("UPDATE").Limit(1).Scan(ctx, &status)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, core.ErrGrantRequestNotFound
+	}
+	if err != nil {
+		return false, err
+	}
+	return status == core.GrantRequestPending, nil
+}
+
+// HasPendingGrantRequestBy is whether requestedBy has a pending request on the
+// connection for the workflow p names, at any version. p's digest is not
+// compared.
+func HasPendingGrantRequestBy(ctx context.Context, db orm.Context, connectionID string, p core.GrantPrincipal, requestedBy string) (bool, error) {
+	return db.Bun().NewSelect().Model((*ConnectionGrantRequest)(nil)).
+		Where("? = ?", bun.Ident(ConnectionGrantRequestFieldConnectionID), connectionID).
+		Where("? = ?", bun.Ident(ConnectionGrantRequestFieldStatus), core.GrantRequestPending).
+		Where("? = ?", bun.Ident(ConnectionGrantRequestFieldWorkflowSource), p.Source).
+		Where("coalesce(?, '') = ?", bun.Ident(ConnectionGrantRequestFieldWorkflowID), p.WorkflowID).
+		Where("coalesce(?, '') = ?", bun.Ident(ConnectionGrantRequestFieldProjectID), p.ProjectID).
+		Where("coalesce(?, '') = ?", bun.Ident(ConnectionGrantRequestFieldPath), p.Path).
+		Where("(requested_by = ? OR owner_consent_by = ?)", requestedBy, requestedBy).
+		Exists(ctx)
+}
+
+// GrantRequestConnectionID is the connection an access request is for, or
+// core.ErrGrantRequestNotFound. It only routes a request id to the connection
+// whose administrators may decide it: it says nothing of who may read or
+// decide the request, which is the connection's to answer.
+func GrantRequestConnectionID(ctx context.Context, db orm.Context, id string) (string, error) {
+	row, err := GetConnectionGrantRequestByID(ctx, db, id)
+	if err != nil {
+		if errors.Is(err, orm.ErrNoRows) {
+			return "", core.ErrGrantRequestNotFound
+		}
+		return "", err
+	}
+	return row.ConnectionID, nil
+}
+
+// ListPendingGrantRequestsFor lists, newest first and at most limit, the
+// pending access requests of the live grants-mode connections userID owns
+// personally and of those the organizations orgIDs own. orgIDs are the orgs
+// the caller has established it administers; none lists only the person's
+// own.
+func ListPendingGrantRequestsFor(ctx context.Context, db orm.Context, userID string, orgIDs []string, limit int) ([]core.PendingGrantRequest, error) {
+	if userID == "" {
+		return nil, errors.New("a user is required")
+	}
+	var conns []Connection
+	q := db.Bun().NewSelect().Model(&conns).Where("access_mode = ?", core.ConnectionAccessGrants).
+		WhereGroup(" AND ", func(q *bun.SelectQuery) *bun.SelectQuery {
+			q = q.WhereOr("(owner_kind = ? AND user_id = ?)", core.ConnectionOwnerUser, userID)
+			if len(orgIDs) > 0 {
+				q = q.WhereOr("(owner_kind = ? AND org_id IN (?))", core.ConnectionOwnerOrg, bun.List(orgIDs))
+			}
+			return q
+		})
+	if err := q.Scan(ctx); err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return nil, err
+	}
+	if len(conns) == 0 {
+		return nil, nil
+	}
+	byID := make(map[string]*Connection, len(conns))
+	ids := make([]string, 0, len(conns))
+	for i := range conns {
+		byID[conns[i].ID] = &conns[i]
+		ids = append(ids, conns[i].ID)
+	}
+	reqs, err := ListGrantRequests(ctx, db, core.GrantRequestFilter{ConnectionIDs: ids, Status: core.GrantRequestPending, Limit: limit})
+	if err != nil {
+		return nil, err
+	}
+	out := make([]core.PendingGrantRequest, 0, len(reqs))
+	for _, r := range reqs {
+		c := byID[r.ConnectionID]
+		if c == nil {
+			continue
+		}
+		out = append(out, core.PendingGrantRequest{Request: r, ConnectionName: c.Name, OrgID: deref(c.OrgID)})
+	}
+	return out, nil
+}
+
+// PendingGrantRequestOrgIDs lists, in id order and at most limit, the
+// organizations after the id after that own a live grants-mode connection with
+// a pending access request; a caller pages with the last id until it gets
+// fewer than limit. It names candidates only: it says nothing of who may
+// decide their requests, which the caller checks one organization at a time.
+func PendingGrantRequestOrgIDs(ctx context.Context, db orm.Context, after string, limit int) ([]string, error) {
+	var ids []string
+	err := db.Bun().NewSelect().TableExpr("connections AS c").ColumnExpr("DISTINCT c.org_id").
+		Where("c.owner_kind = ?", core.ConnectionOwnerOrg).
+		Where("c.access_mode = ?", core.ConnectionAccessGrants).
+		Where("c.org_id IS NOT NULL").Where("c.deleted_at IS NULL").Where("c.org_id > ?", after).
+		Where("EXISTS (SELECT 1 FROM connection_grant_requests r WHERE r.connection_id = c.id AND r.status = ?)", core.GrantRequestPending).
+		OrderExpr("c.org_id").Limit(int64(limit)).Scan(ctx, &ids)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return nil, err
+	}
+	return ids, nil
 }
 
 // ListGrantRequests lists access requests, newest first, narrowed by the
@@ -253,6 +382,10 @@ func grantRequestFromCore(r *core.ConnectionGrantRequest) *ConnectionGrantReques
 		ID: r.ID, ConnectionID: r.ConnectionID, WorkflowSource: w.Source,
 		WorkflowID: emptyToNil(w.WorkflowID), ProjectID: emptyToNil(w.ProjectID), Path: emptyToNil(w.Path),
 		DefinitionDigest: w.Digest, RequestedBy: r.RequestedBy, RunID: emptyToNil(r.RunID), Status: r.Status,
+		OwnerConsentBy: emptyToNil(r.OwnerConsentBy),
+		ContextUserID:  emptyToNil(r.Context.UserID), ContextProjectID: emptyToNil(r.Context.ProjectID),
+		ContextDaemonID: emptyToNil(r.Context.DaemonID), ContextProjectFirst: r.Context.ProjectFirst,
+		ContextDraftRoot: emptyToNil(r.Context.DraftRoot),
 	}
 }
 
@@ -264,6 +397,11 @@ func grantRequestToCore(row *ConnectionGrantRequest) *core.ConnectionGrantReques
 			ProjectID: deref(row.ProjectID), Path: deref(row.Path), Digest: row.DefinitionDigest,
 		},
 		RequestedBy: row.RequestedBy, RunID: deref(row.RunID), Status: row.Status,
+		OwnerConsentBy: deref(row.OwnerConsentBy),
+		Context: core.GrantRequestContext{
+			UserID: deref(row.ContextUserID), ProjectID: deref(row.ContextProjectID), DaemonID: deref(row.ContextDaemonID),
+			ProjectFirst: row.ContextProjectFirst, DraftRoot: deref(row.ContextDraftRoot),
+		},
 		DecidedBy: deref(row.DecidedBy), DecidedAt: row.DecidedAt, CreatedAt: row.CreatedAt,
 	}
 }
