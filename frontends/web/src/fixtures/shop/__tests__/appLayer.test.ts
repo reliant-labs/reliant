@@ -390,6 +390,8 @@ describe("the packs' boundaries", () => {
     const visit = (file: string) => {
       if (seen.has(file)) return;
       seen.add(file);
+      // Parse imports without emitting each module (especially the large
+      // generated protos). Type-only edges never load the app's providers.
       const text = readFileSync(file, "utf8");
       for (const spec of runtimeImports(text)) {
         if (!spec.startsWith(".") && !spec.startsWith("@/")) continue;
