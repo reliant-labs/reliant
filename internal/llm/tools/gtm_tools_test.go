@@ -119,6 +119,7 @@ var gtmToolNames = []string{
 	ToolGetGtmThread, ToolRecordGtmReply,
 	ToolListGtmCrmOutbox, ToolAckGtmCrmSync, ToolPlanGtmCrmSetup, ToolResolveGtmCrmStage,
 	ToolListGtmSignalMonitors, ToolFilterNewGtmSignals, ToolSaveGtmSignals, ToolListGtmSignals, ToolSaveGtmSignalMonitor, ToolMarkGtmSignalsDigested,
+	ToolListGtmEvents, ToolSaveGtmEvent, ToolLinkGtmEventContact, ToolGetGtmEventFinderConfig, ToolSaveGtmEvents,
 }
 
 var gtmReadTools = map[string]bool{
@@ -128,9 +129,10 @@ var gtmReadTools = map[string]bool{
 	ToolGetGtmWorkflowTemplate: true,
 	ToolListGtmCampaignSteps:   true,
 	ToolGetGtmDraftingBrief:    true, ToolGetGtmCampaignBrief: true, ToolListGtmAngles: true,
-	ToolGetGtmThread:          true,
-	ToolListGtmProspects:      true,
-	ToolListGtmCrmOutbox:      true,
+	ToolGetGtmThread:     true,
+	ToolListGtmProspects: true,
+	ToolListGtmCrmOutbox: true,
+	ToolListGtmEvents:    true, ToolGetGtmEventFinderConfig: true,
 	ToolListGtmSignalMonitors: true, ToolFilterNewGtmSignals: true, ToolListGtmSignals: true,
 }
 
@@ -206,6 +208,9 @@ func newGTMTestTool(name string, svc GTMService, sender GTMEmailSender) Tool {
 		ToolListGtmSignalMonitors: NewListGtmSignalMonitorsTool, ToolFilterNewGtmSignals: NewFilterNewGtmSignalsTool,
 		ToolSaveGtmSignals: NewSaveGtmSignalsTool, ToolListGtmSignals: NewListGtmSignalsTool,
 		ToolSaveGtmSignalMonitor: NewSaveGtmSignalMonitorTool, ToolMarkGtmSignalsDigested: NewMarkGtmSignalsDigestedTool,
+		ToolListGtmEvents: NewListGtmEventsTool, ToolSaveGtmEvent: NewSaveGtmEventTool,
+		ToolLinkGtmEventContact: NewLinkGtmEventContactTool, ToolGetGtmEventFinderConfig: NewGetGtmEventFinderConfigTool,
+		ToolSaveGtmEvents: NewSaveGtmEventsTool,
 	}[name]
 	if !ok {
 		panic("not a GTM tool: " + name)

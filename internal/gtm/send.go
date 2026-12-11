@@ -173,6 +173,11 @@ func (s *service) markSent(ctx context.Context, actor Actor, row *store.GtmItem,
 	if err := s.crmEmailSent(ctx, row); err != nil {
 		return Item{}, err
 	}
+	// The event it followed someone up from is FOLLOWED_UP once every
+	// contact met there has been (events.go).
+	if err := s.eventFollowedUp(ctx, actor, row); err != nil {
+		return Item{}, err
+	}
 	return out, nil
 }
 

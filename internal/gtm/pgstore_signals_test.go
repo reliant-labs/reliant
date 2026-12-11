@@ -23,6 +23,36 @@ func TestPGStoreSignals(t *testing.T) {
 	testSignalStore(t, NewStore(storetest.New(t).ORM))
 }
 
+// Decimal score boundaries must survive a round trip through Postgres,
+// both when comparing against a monitor and when filtering the saved score.
+func TestPGSignalScoreBoundaries(t *testing.T) {
+	svc := New(Deps{Store: NewStore(storetest.New(t).ORM), Gate: allowGate(orgA)})
+	monitor, err := svc.UpsertSignalMonitor(ctx(), person, UpsertSignalMonitorInput{
+		Name: "Deploys", MinScore: ptr(0.6), Status: SignalMonitorActive,
+	})
+	require.NoError(t, err)
+
+	saved, err := svc.SaveSignals(ctx(), agent, SaveSignalsInput{
+		MonitorID: monitor.ID,
+		Signals:   []SignalInput{hnSignal("1", 0.6), hnSignal("2", 0.7), hnSignal("3", 0.69)},
+	})
+	require.NoError(t, err)
+	require.Empty(t, saved.Refused)
+	require.Len(t, saved.NewIDs, 3)
+	assert.Zero(t, saved.BelowThreshold, "a score equal to the monitor minimum is NEW")
+
+	atThreshold, err := svc.GetSignal(ctx(), person, saved.NewIDs[0])
+	require.NoError(t, err)
+	assert.Equal(t, SignalNew, atThreshold.Status)
+	assert.Equal(t, ptr(0.6), atThreshold.Score)
+
+	listed, err := svc.ListSignals(ctx(), person, ListSignalsInput{MinScore: ptr(0.7)})
+	require.NoError(t, err)
+	require.Len(t, listed.Signals, 1, "MinScore includes equality and excludes smaller scores")
+	assert.Equal(t, "hn:2", listed.Signals[0].ExternalID)
+	assert.Equal(t, ptr(0.7), listed.Signals[0].Score)
+}
+
 // The fake store keeps the same rules, so the service's tests over it see
 // what the database would do.
 func TestFakeStoreSignals(t *testing.T) {
