@@ -603,6 +603,9 @@ function ComposePostStep({ item, channel, network }: { item: GtmItem; channel: G
 function MailAppSendStep({ item }: { item: GtmItem }) {
   const orgId = useGtmOrgId();
   const [confirming, setConfirming] = useState(false);
+  // Keep the revision handed to the mail app (or copied for a manual send), not the live read's latest revision.
+  const [sendRevision, setSendRevision] = useState<number | null>(null);
+  const sendChanged = sendRevision !== null && sendRevision !== item.revision;
   const [copied, setCopied] = useState<MailtoPart | null>(null);
   const onError = useGtmWriteError();
   const onSaved = useContext(ItemSavedContext);
@@ -614,11 +617,13 @@ function MailAppSendStep({ item }: { item: GtmItem }) {
     onError: (e) => (setConfirming(false), onError(e)),
   });
   const target = mailtoTarget({ to: item.emailTo, subject: item.emailSubject, body: item.bodyMd });
-  const copy = (part: MailtoPart) =>
+  const copy = (part: MailtoPart) => {
+    setSendRevision(item.revision);
     void navigator.clipboard?.writeText(part === "body" ? target.body : part === "subject" ? target.subject : target.recipients).then(
       () => setCopied(part),
       () => setCopied(null),
     );
+  };
   // Copy body always; the subject and recipients when the link left them out.
   const copyable: MailtoPart[] = ["body", ...target.omitted.filter((p) => p !== "body")];
   return (
@@ -641,7 +646,7 @@ function MailAppSendStep({ item }: { item: GtmItem }) {
         </p>
       )}
       <div className="mt-3 flex flex-wrap items-center gap-2">
-        <Button variant="primary" size="sm" href={target.url} rightIcon={<ExternalLink />}>
+        <Button variant="primary" size="sm" href={target.url} rightIcon={<ExternalLink />} onClick={() => setSendRevision(item.revision)}>
           Open in mail app
         </Button>
         {copyable.map((part) => (
@@ -650,11 +655,19 @@ function MailAppSendStep({ item }: { item: GtmItem }) {
           </Button>
         ))}
         {!confirming && (
-          <Button variant="outline" size="sm" leftIcon={<MailCheck />} onClick={() => setConfirming(true)}>
+          <Button variant="outline" size="sm" leftIcon={<MailCheck />} disabled={sendChanged} onClick={() => {
+            setSendRevision((revision) => revision ?? item.revision);
+            setConfirming(true);
+          }}>
             Mark as sent
           </Button>
         )}
       </div>
+      {sendChanged && (
+        <p className="mt-3 text-ink-muted" role="status">
+          This email changed. Open it in your mail app again or copy the updated text before marking it sent.
+        </p>
+      )}
       {confirming && (
         <div className="mt-3 flex flex-wrap items-center gap-2" role="group" aria-label="Confirm it was sent" data-testid="gtm-mail-app-confirm">
           <p className="text-ink">Did you send it? It becomes Sent: its follow-ups fall due and its contact moves to Sent.</p>
@@ -662,7 +675,10 @@ function MailAppSendStep({ item }: { item: GtmItem }) {
             variant="secondary"
             size="sm"
             loading={mark.isPending}
-            onClick={() => mark.mutate({ orgId, id: item.id, expectedRevision: item.revision })}
+            disabled={sendChanged || sendRevision === null}
+            onClick={() => {
+              if (sendRevision !== null && !sendChanged) mark.mutate({ orgId, id: item.id, expectedRevision: sendRevision });
+            }}
           >
             I sent it
           </Button>
