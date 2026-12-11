@@ -1740,12 +1740,12 @@ schema ServerProcessConfigReconciler:
         stall_watchdog != "", "stall_watchdog = \"\" cannot reach the process: an empty RELIANT_RECONCILER_STALL_WATCHDOG counts as unset, so it would load the default \"off\" — set a value, or change its default in the proto"
 
 # forge:section schema ServerProcessConfigGtm
-# forge:hash=75a6932313021426cef498fa9da3ad953cb7cd2954c3b39c57a5320b9a613e25
+# forge:hash=7b8017d9b93aaa435577311d98bf67e04ec941dd907780f74b9018ababd03cf3
 # ServerProcessConfigGtm is the gtm block (GtmConfig) — author its values in config.k as `gtm.<field> = ...`.
 schema ServerProcessConfigGtm:
     # Deprecated: grant the gtm org entitlement at control-plane instead. Comma-separated organization ids GTM is also enabled for
     allowed_org_ids: str = ""
-    # Control-plane access token (obs:read, org-bound) for GTM's product-analytics read (unset: unavailable)
+    # Deprecated: leave unset; GTM mints a short-lived token per caller. When set, this control-plane access token is sent for every product-analytics read instead
     analytics_token: ConfigSecretRef = ConfigSecretRef { name = "reliant-secrets", key = "gtm_analytics_token" }
     # Let GTM's agent copy an attachment stamped with the GTM org into the asset library (default false)
     attach_from_chat_enabled: bool = False
