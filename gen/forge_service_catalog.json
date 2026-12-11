@@ -81725,6 +81725,19 @@
     },
     {
       "consumer": "Approval",
+      "field": "SecretRequests",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/approval.SecretRequestReconciler",
+      "methods": [],
+      "candidates": [],
+      "providers": [
+        "Database",
+        "InternalControlPlane",
+        "TokenAuthority"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "Approval",
       "field": "Signals",
       "interface": "github.com/reliant-labs/reliant/internal/handlers/approval.Signaler",
       "methods": [],
@@ -83340,6 +83353,19 @@
       ],
       "providers": [
         "Database"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "Inbox",
+      "field": "SecretRequests",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/inbox.SecretRequests",
+      "methods": [],
+      "candidates": [],
+      "providers": [
+        "Database",
+        "InternalControlPlane",
+        "TokenAuthority"
       ],
       "resolution": "composition_expression"
     },

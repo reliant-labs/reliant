@@ -162,6 +162,9 @@ type Config struct {
 	// SecretResolver resolves declared secrets for the step activities (a
 	// command, a request); nil refuses every step that uses one.
 	SecretResolver handlers.SecretResolver
+	// SecretRequests files a request to use a refused secret (a
+	// control-plane credential request). nil files none.
+	SecretRequests handlers.SecretRequestFiler
 
 	// ServerActions is the Reliant server actions (uses: reliant/...) this
 	// worker runs: Enabled is ServerProcessConfig.pipeline.enabled, Handlers
@@ -328,6 +331,7 @@ func NewWorker(cfg *Config) (*Worker, *v2.ActivityRegistry, error) {
 	activityDeps.Connections = cfg.IntegrationCredentials
 	activityDeps.HostedActions = cfg.HostedActions
 	activityDeps.SecretResolver = cfg.SecretResolver
+	activityDeps.SecretRequests = cfg.SecretRequests
 	serverActions := cfg.ServerActions
 	if serverActions.Resolver == nil && cfg.Database != nil {
 		serverActions.Resolver = handlers.NewServerActionResolver(cfg.Database, store.NewWorkflowExtStore(cfg.Database.ORM()))

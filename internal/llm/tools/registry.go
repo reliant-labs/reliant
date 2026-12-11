@@ -760,6 +760,7 @@ func GetToolRegistry() []ToolDefinition {
 		// the connection dialog (connection_proposal_tool.go). Loaded on
 		// demand; the agent never sees the credential.
 		{ToolProposeConnection, (*ToolsFactory).ProposeConnection, nil, PlacementServer, false},
+		{ToolRequestCredential, (*ToolsFactory).RequestCredential, nil, PlacementServer, false},
 		{ToolShellKill, (*ToolsFactory).ShellKill, []ToolTag{TagExecution, TagShell, TagCodingDefault, TagCodingCore}, PlacementDaemon, false},
 
 		// prove_test reverts the fix, runs a test expecting failure, restores,

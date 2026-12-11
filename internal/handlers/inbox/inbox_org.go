@@ -83,6 +83,11 @@ func (r *inboxReads) itemOrg(it *reliantv1.InboxItem) (*string, itemPlacement) {
 		}
 		return nil, placedEveryOrg
 	}
+	if it.Kind == reliantv1.InboxItemKind_INBOX_ITEM_KIND_SECRET_REQUEST {
+		// About the request's organization, whichever chat filed it.
+		org := it.GetSecretRequest().GetCard().GetOrgId()
+		return &org, placedInOrg
+	}
 	if org, ok := automationNoticeOrg(it); ok {
 		// Named by its org (an admin's item is about an automation not
 		// theirs, whose org this read never looked up).

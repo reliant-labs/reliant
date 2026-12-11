@@ -85,6 +85,7 @@ func (s *Service) ListInbox(
 			items = append(items, proto.CloneOf(it))
 		}
 	}
+	items = append(items, s.secretRequestItems(readCtx, userID, scope)...)
 	items = dropSupersededByBroken(items)
 
 	items, err = s.dropDismissed(ctx, userID, items)

@@ -127,29 +127,23 @@ func (s *Service) closeCard(ctx context.Context, card *core.Approval, meta *core
 	return s.announce(ctx, card, feed, reason)
 }
 
-// PendingCard is a pending request's card as the Inbox lists it.
-type PendingCard struct {
-	Approval *core.Approval
-	Card     *core.SecretRequestCard
-}
-
 // Pending is the pending secret-request cards of orgIDs (the organizations
 // the caller administers, as the caller's Inbox read decided), newest first,
 // without those past their expiry: control-plane holds such a request as
 // expired, and nothing can approve it.
-func (s *Service) Pending(ctx context.Context, orgIDs []string) ([]PendingCard, error) {
+func (s *Service) Pending(ctx context.Context, orgIDs []string) ([]*core.Approval, error) {
 	rows, err := s.deps.Approvals.ListPendingSecretRequestCards(ctx, orgIDs, pendingCardLimit)
 	if err != nil {
 		return nil, err
 	}
 	now := s.now()
-	out := make([]PendingCard, 0, len(rows))
+	out := rows[:0]
 	for _, a := range rows {
 		c := a.SecretRequestCard()
 		if c == nil || (!c.ExpiresAt.IsZero() && !now.Before(c.ExpiresAt)) {
 			continue
 		}
-		out = append(out, PendingCard{Approval: a, Card: c})
+		out = append(out, a)
 	}
 	return out, nil
 }

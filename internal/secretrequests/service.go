@@ -113,9 +113,9 @@ type Sources interface {
 	GetRunWorkflowSource(ctx context.Context, workflowID string) (*db.RunWorkflowSource, error)
 }
 
-// Drafts finds a saved workflow by its slug. store.WorkflowDraftExtStore
-// satisfies it.
+// Drafts reads saved workflows. store.WorkflowDraftExtStore satisfies it.
 type Drafts interface {
+	LoadWorkflowDraft(ctx context.Context, id string) (*core.WorkflowDraft, error)
 	FindWorkflowDraftBySlug(ctx context.Context, userID, slug string) (*core.WorkflowDraft, error)
 }
 

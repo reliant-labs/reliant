@@ -41,6 +41,9 @@ type FileInput struct {
 	// ChatID is where the card is raised; RunID the run that asked, if any.
 	ChatID string
 	RunID  string
+	// ProjectID is the project the workflow's runs are in: the access
+	// list's principal project.
+	ProjectID string
 	// Environment is "project/name" or a control-plane environment id.
 	Environment string
 	SecretName  string
@@ -78,8 +81,8 @@ func (s *Service) File(ctx context.Context, in FileInput) (*Filed, error) {
 		return nil, svcerr.InvalidArgument("secret_name must be a secret name (letters, digits and underscores)")
 	case utf8.RuneCountInString(in.Reason) > maxReason:
 		return nil, svcerr.InvalidArgument(fmt.Sprintf("reason must be at most %d characters", maxReason))
-	case in.WorkflowName == "":
-		return nil, svcerr.InvalidArgument("a secret request names the workflow that will use it")
+	case in.WorkflowName == "" || in.ProjectID == "":
+		return nil, svcerr.InvalidArgument("a secret request names the workflow that will use it, in a project")
 	}
 	hosts, err := hostlist.Normalize(in.Hosts)
 	if err != nil {
@@ -102,7 +105,7 @@ func (s *Service) File(ctx context.Context, in FileInput) (*Filed, error) {
 		EnvironmentRef: in.Environment,
 		SecretName:     in.SecretName,
 		Principal: controlplane.CredentialPrincipal{
-			ProjectID: in.Workflow.ProjectID, WorkflowName: in.WorkflowName, Source: source, Ref: ref,
+			ProjectID: in.ProjectID, WorkflowName: in.WorkflowName, Source: source, Ref: ref,
 			Digest: in.Workflow.Digest, Hosts: in.Hosts,
 		},
 		Reason: in.Reason,
@@ -258,13 +261,13 @@ func (s *Service) FileRefusal(ctx context.Context, in RefusalInput) (*Filed, err
 		return nil, ErrNotRequestable
 	}
 	owner := *run.OwnerUserID
-	p := core.GrantPrincipal{Kind: core.GrantPrincipalWorkflow, ProjectID: chat.ProjectID, Digest: src.Root.ClosureDigest}
+	p := core.GrantPrincipal{Kind: core.GrantPrincipalWorkflow, Digest: src.Root.ClosureDigest}
 	switch workflowref.Source(src.Root.Source) {
 	case workflowref.SourceProject:
 		if src.Root.Path == "" {
 			return nil, ErrNotRequestable
 		}
-		p.Source, p.Path = core.WorkflowSourceProject, workflowref.ProjectRelative(src.Root.Path)
+		p.Source, p.ProjectID, p.Path = core.WorkflowSourceProject, chat.ProjectID, workflowref.ProjectRelative(src.Root.Path)
 	case workflowref.SourceUser:
 		if s.deps.Drafts == nil {
 			return nil, ErrNotRequestable
@@ -281,7 +284,7 @@ func (s *Service) FileRefusal(ctx context.Context, in RefusalInput) (*Filed, err
 		return nil, ErrNotRequestable
 	}
 	return s.File(ctx, FileInput{
-		UserID: owner, OrgID: *run.OrgID, ChatID: run.ChatID, RunID: in.RunID,
+		UserID: owner, OrgID: *run.OrgID, ChatID: run.ChatID, RunID: in.RunID, ProjectID: chat.ProjectID,
 		Environment: in.Ref.Environment, SecretName: in.Ref.Name,
 		Workflow: p, WorkflowName: run.WorkflowName, Hosts: []string{in.Host},
 		Reason: "Filed by the workflow when the secret was refused to its step: the workflow is not on the secret's access list.",
