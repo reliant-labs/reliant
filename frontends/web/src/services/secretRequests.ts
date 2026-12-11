@@ -12,7 +12,9 @@
  *   1. control-plane DecideCredentialRequest (step-up for a protected
  *      environment, through the caller's gate, then retried once).
  *      - `credential_request_stale`: the workflow changed since the request.
- *        Not decided, but the card still closes; the next run files anew.
+ *        Nothing was decided and control-plane still holds it as pending, so
+ *        the card stays open (it expires, or a person denies it); the next
+ *        run files a request for the new version. Stop with a notice.
  *      - `credential_request_not_pending`: decided elsewhere. Go on.
  *   2. reliant ApprovalService approve / deny on the card's approval.
  *      `secret_request_still_pending` means step 1 did not land.
@@ -52,7 +54,7 @@ export interface SecretDecisionDeps {
 export type SecretDecision = "approve" | "deny";
 
 export interface SecretDecisionResult {
-  /** Something the person should read although the card closed (a stale request). */
+  /** Something the person should read instead of a closed card (a stale request). */
   notice: string | null;
 }
 
@@ -79,7 +81,6 @@ export async function decideSecretRequest(
   approvalId: string,
   decision: SecretDecision,
 ): Promise<SecretDecisionResult> {
-  let notice: string | null = null;
   const decide = () =>
     deps.decideCredentialRequest({
       environmentId: card.environmentId,
@@ -92,7 +93,7 @@ export async function decideSecretRequest(
     await (decision === "approve" ? deps.withStepUp(decide) : decide());
   } catch (err) {
     if (hasErrorReason(err, "credential_request_stale")) {
-      notice = STALE_REQUEST_NOTICE;
+      return { notice: STALE_REQUEST_NOTICE };
     } else if (!hasErrorReason(err, "credential_request_not_pending")) {
       throw new SecretDecisionError(isForbidden(err) ? NOT_ADMIN_MESSAGE : messageOf(err), err);
     }
@@ -103,5 +104,5 @@ export async function decideSecretRequest(
   } catch (err) {
     throw new SecretDecisionError(messageOf(err), err);
   }
-  return { notice };
+  return { notice: null };
 }

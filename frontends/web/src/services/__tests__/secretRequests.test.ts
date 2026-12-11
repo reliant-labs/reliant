@@ -88,7 +88,7 @@ describe("decideSecretRequest", () => {
     expect(d.approve).toHaveBeenCalledWith("ap-1");
   });
 
-  it("says a stale request will be filed again, and still reconciles", async () => {
+  it("says a stale request will be filed again, and leaves the card open", async () => {
     const d = deps({
       decideCredentialRequest: vi.fn(async () => {
         throw reasoned(Code.FailedPrecondition, "credential_request_stale");
@@ -96,7 +96,8 @@ describe("decideSecretRequest", () => {
       withStepUp: vi.fn((write: () => Promise<unknown>) => write()),
     });
     await expect(decideSecretRequest(d, card, "ap-1", "approve")).resolves.toEqual({ notice: STALE_REQUEST_NOTICE });
-    expect(d.approve).toHaveBeenCalled();
+    // control-plane still holds it as pending: closing the card would be refused.
+    expect(d.approve).not.toHaveBeenCalled();
   });
 
   it("surfaces reliant's still-pending refusal", async () => {
