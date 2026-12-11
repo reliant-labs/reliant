@@ -85982,6 +85982,19 @@
     },
     {
       "consumer": "WorkerGtmDomain",
+      "field": "Tokens",
+      "interface": "github.com/reliant-labs/reliant/internal/tokenauthority.Authority",
+      "methods": [],
+      "candidates": [
+        "TokenAuthority"
+      ],
+      "providers": [
+        "TokenAuthority"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "WorkerGtmDomain",
       "field": "WorkflowDrafts",
       "interface": "github.com/reliant-labs/reliant/internal/workflowdrafts.Service",
       "methods": [],
