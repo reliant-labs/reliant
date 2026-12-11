@@ -43,6 +43,7 @@ import (
 
 	"github.com/reliant-labs/forge/pkg/orm"
 	"github.com/reliant-labs/forge/pkg/svcerr"
+	"github.com/uptrace/bun/dialect/pgdialect"
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/db/core"
@@ -198,10 +199,41 @@ ORDER BY a.created_at, a.id
 LIMIT ?0`
 
 // InformationalApprovalSQL is core.IsInformationalApproval over an approvals
-// row aliased a: a card that waits on no run (core.ConnectionGrantCardEntityPrefix)
-// and blocks no one. Every query that counts or closes approvals by what blocks
-// a run or a person leaves such a card out through it.
-const InformationalApprovalSQL = `starts_with(a.entity_id, '` + core.ConnectionGrantCardEntityPrefix + `')`
+// row aliased a: a card that waits on no run (core.ConnectionGrantCardEntityPrefix,
+// core.SecretRequestCardEntityPrefix) and blocks no one. Every query that
+// counts or closes approvals by what blocks a run or a person leaves such a
+// card out through it.
+const InformationalApprovalSQL = `(starts_with(a.entity_id, '` + core.ConnectionGrantCardEntityPrefix + `')` +
+	` OR starts_with(a.entity_id, '` + core.SecretRequestCardEntityPrefix + `'))`
+
+// listPendingSecretRequestCardsSQL is the pending secret-request cards
+// (core.SecretRequestCardEntityPrefix) of the organizations ?0, newest first.
+// The organization is the card's own (metadata org_id, written when the
+// request was filed); a card of a deleted or archived chat is still listed,
+// since the request it stands for waits on an administrator, not the chat.
+const listPendingSecretRequestCardsSQL = `
+SELECT a.id, a.chat_id, a.approval_type, a.entity_id, a.status, a.denial_reason, a.title, a.metadata,
+    a.created_at, a.resolved_at, a.action_taken, a.temporal_workflow_id, a.thread_id, a.batch_id, a.decided_by, a.min_role
+FROM approvals a
+WHERE a.status = 1
+  AND starts_with(a.entity_id, '` + core.SecretRequestCardEntityPrefix + `')
+  AND a.metadata IS NOT NULL
+  AND (a.metadata::jsonb ->> 'org_id') = ANY(?0::text[])
+ORDER BY a.created_at DESC, a.id
+LIMIT ?1`
+
+// ListPendingSecretRequestCards returns up to limit pending secret-request
+// cards of orgIDs (listPendingSecretRequestCardsSQL). None for no orgs.
+func ListPendingSecretRequestCards(ctx context.Context, db orm.Context, orgIDs []string, limit int) ([]*core.Approval, error) {
+	if len(orgIDs) == 0 || limit <= 0 {
+		return nil, nil
+	}
+	var rows []*Approval
+	if err := db.Bun().NewRaw(listPendingSecretRequestCardsSQL, pgdialect.Array(orgIDs), limit).Scan(ctx, &rows); err != nil {
+		return nil, fmt.Errorf("list pending secret request cards: %w", err)
+	}
+	return approvalsToCore(rows), nil
+}
 
 // ListStaleApprovals returns up to limit pending approvals whose wait is over
 // (listStaleApprovalsSQL), oldest first.

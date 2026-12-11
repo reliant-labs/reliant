@@ -34,6 +34,14 @@ const (
 	// Only the chat's owner may decide it: the machine, a Forge Change, a
 	// connection proposal, and anything unclassified.
 	Owner Role = "owner"
+	// OrgAdmin: no chat level decides it, the chat's owner included. It is
+	// decided by an owner or admin of an organization through a path of its
+	// own, which judges that role live: a control-plane credential request
+	// (internal/secretrequests). Stored on such a card, it keeps every
+	// chat-level resolve path from deciding it; a server that predates this
+	// level reads it as Owner (Stored), which still refuses every chat
+	// member but the owner, and no such server has the request's path.
+	OrgAdmin Role = "org_admin"
 )
 
 // The tools that raise an approval card (every llm/tools type implementing
@@ -128,14 +136,15 @@ func Stored(minRole *string) Role {
 		return Owner
 	}
 	switch r := Role(*minRole); r {
-	case Reply, Manage, Owner:
+	case Reply, Manage, Owner, OrgAdmin:
 		return r
 	}
 	return Owner
 }
 
 // Allows reports whether a holder of level r may decide an approval whose
-// min_role is need. An unknown level allows nothing.
+// min_role is need. An unknown level allows nothing, and no chat level
+// (Reply, Manage, Owner) allows OrgAdmin.
 func (r Role) Allows(need Role) bool {
 	have, ok := rank(r)
 	if !ok {
@@ -159,6 +168,9 @@ func rank(r Role) (int, bool) {
 		return 2, true
 	case Owner:
 		return 3, true
+	case OrgAdmin:
+		// Above every chat level: a chat role never allows it.
+		return 4, true
 	}
 	return 0, false
 }

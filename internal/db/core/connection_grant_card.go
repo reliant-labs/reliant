@@ -44,7 +44,8 @@ type ConnectionGrantCard struct {
 // one Go predicate; InformationalApprovalSQL is its SQL twin, and a change to
 // one is a change to the other.
 func IsInformationalApproval(entityID string) bool {
-	return strings.HasPrefix(entityID, ConnectionGrantCardEntityPrefix)
+	return strings.HasPrefix(entityID, ConnectionGrantCardEntityPrefix) ||
+		strings.HasPrefix(entityID, SecretRequestCardEntityPrefix)
 }
 
 // IsInformational is IsInformationalApproval of the approval's entity id.

@@ -1189,9 +1189,11 @@ type RequestCredentialRequest struct {
 	// reason is shown to the decider. At most 1000 characters.
 	Reason string `protobuf:"bytes,5,opt,name=reason,proto3" json:"reason,omitempty"`
 	// run_id is the filing run's id, when a run files. At most 256 characters.
-	RunId         string `protobuf:"bytes,6,opt,name=run_id,json=runId,proto3" json:"run_id,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	RunId string `protobuf:"bytes,6,opt,name=run_id,json=runId,proto3" json:"run_id,omitempty"`
+	// TEMPORARY (re-vendored from control-plane main once its PR merges).
+	EnvironmentRef string `protobuf:"bytes,7,opt,name=environment_ref,json=environmentRef,proto3" json:"environment_ref,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *RequestCredentialRequest) Reset() {
@@ -1262,6 +1264,13 @@ func (x *RequestCredentialRequest) GetReason() string {
 func (x *RequestCredentialRequest) GetRunId() string {
 	if x != nil {
 		return x.RunId
+	}
+	return ""
+}
+
+func (x *RequestCredentialRequest) GetEnvironmentRef() string {
+	if x != nil {
+		return x.EnvironmentRef
 	}
 	return ""
 }
@@ -2838,7 +2847,7 @@ const file_services_secret_store_v1_secret_store_proto_rawDesc = "" +
 	"\n" +
 	"created_at\x18\x0e \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\x129\n" +
 	"\n" +
-	"expires_at\x18\x0f \x01(\v2\x1a.google.protobuf.TimestampR\texpiresAt\"\x8d\x02\n" +
+	"expires_at\x18\x0f \x01(\v2\x1a.google.protobuf.TimestampR\texpiresAt\"\xb6\x02\n" +
 	"\x18RequestCredentialRequest\x12%\n" +
 	"\x0eenvironment_id\x18\x01 \x01(\tR\renvironmentId\x12\x1f\n" +
 	"\vsecret_name\x18\x02 \x01(\tR\n" +
@@ -2846,7 +2855,8 @@ const file_services_secret_store_v1_secret_store_proto_rawDesc = "" +
 	"\x04kind\x18\x03 \x01(\x0e2&.controlplane.v1.CredentialRequestKindR\x04kind\x12>\n" +
 	"\tprincipal\x18\x04 \x01(\v2 .controlplane.v1.SecretPrincipalR\tprincipal\x12\x16\n" +
 	"\x06reason\x18\x05 \x01(\tR\x06reason\x12\x15\n" +
-	"\x06run_id\x18\x06 \x01(\tR\x05runId\"s\n" +
+	"\x06run_id\x18\x06 \x01(\tR\x05runId\x12'\n" +
+	"\x0fenvironment_ref\x18\a \x01(\tR\x0eenvironmentRef\"s\n" +
 	"\x19RequestCredentialResponse\x12<\n" +
 	"\arequest\x18\x01 \x01(\v2\".controlplane.v1.CredentialRequestR\arequest\x12\x18\n" +
 	"\acreated\x18\x02 \x01(\bR\acreated\"\xab\x01\n" +

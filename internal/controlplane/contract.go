@@ -206,6 +206,25 @@ type Service interface {
 	// answers invalid_argument, a permanent refusal.
 	NotifyOrgAutomationNoOrgAccount(ctx context.Context, n OrgAutomationNoOrgAccountNotice) (deduplicated bool, err error)
 
+	// NotifyOrgCredentialRequested emails orgID's owners and admins that a
+	// workflow asks to use a secret (NotifyOrgAdmins' OrgCredentialRequested
+	// notice), once per request. control-plane reads what it says from the
+	// request; a request no longer pending is answered OK and emails no one.
+	// ErrOrgNotifyUnsupported as for NotifyOrgKeyRejected; a control plane
+	// that predates the notice kind refuses it.
+	NotifyOrgCredentialRequested(ctx context.Context, n OrgCredentialRequestedNotice) (deduplicated bool, err error)
+
+	// RequestCredential files a credential request with token, a credential
+	// of the filer's organization acting as the filing person
+	// (SecretStoreService.RequestCredential). created is false when an
+	// identical request was already pending, which it returns.
+	RequestCredential(ctx context.Context, token string, in CredentialRequestInput) (req CredentialRequest, created bool, err error)
+
+	// GetCredentialRequest reads one request of environmentID as token's
+	// holder sees it (ListCredentialRequests: a filer sees their own).
+	// ErrCredentialRequestNotFound when it is not shown.
+	GetCredentialRequest(ctx context.Context, token, environmentID, id string) (CredentialRequest, error)
+
 	// GetModelListPrices reads the list price of each model from
 	// control-plane's LLMPriceInternalService (LiteLLM's model catalog;
 	// docs/design/org-provider-accounts.md §5, P9), one per ref in order, and
