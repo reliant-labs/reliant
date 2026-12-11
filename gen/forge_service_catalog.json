@@ -23221,6 +23221,16 @@
           "auth_required": true
         },
         {
+          "id": "reliant.v1.GtmService/CreateSignal",
+          "name": "CreateSignal",
+          "input": "reliant.v1.CreateSignalRequest",
+          "output": "reliant.v1.CreateSignalResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "UNKNOWN",
+          "auth_required": true
+        },
+        {
           "id": "reliant.v1.GtmService/CreateStrategy",
           "name": "CreateStrategy",
           "input": "reliant.v1.CreateStrategyRequest",
@@ -23255,6 +23265,16 @@
           "name": "DeleteContact",
           "input": "reliant.v1.DeleteContactRequest",
           "output": "reliant.v1.DeleteContactResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "UNKNOWN",
+          "auth_required": true
+        },
+        {
+          "id": "reliant.v1.GtmService/DeleteSignalMonitor",
+          "name": "DeleteSignalMonitor",
+          "input": "reliant.v1.DeleteSignalMonitorRequest",
+          "output": "reliant.v1.DeleteSignalMonitorResponse",
           "client_streaming": false,
           "server_streaming": false,
           "idempotency": "UNKNOWN",
@@ -23415,6 +23435,16 @@
           "name": "GetPositioning",
           "input": "reliant.v1.GetPositioningRequest",
           "output": "reliant.v1.GetPositioningResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "NO_SIDE_EFFECTS",
+          "auth_required": true
+        },
+        {
+          "id": "reliant.v1.GtmService/GetSignal",
+          "name": "GetSignal",
+          "input": "reliant.v1.GetSignalRequest",
+          "output": "reliant.v1.GetSignalResponse",
           "client_streaming": false,
           "server_streaming": false,
           "idempotency": "NO_SIDE_EFFECTS",
@@ -23645,6 +23675,26 @@
           "name": "ListPositioningRevisions",
           "input": "reliant.v1.ListPositioningRevisionsRequest",
           "output": "reliant.v1.ListPositioningRevisionsResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "NO_SIDE_EFFECTS",
+          "auth_required": true
+        },
+        {
+          "id": "reliant.v1.GtmService/ListSignalMonitors",
+          "name": "ListSignalMonitors",
+          "input": "reliant.v1.ListSignalMonitorsRequest",
+          "output": "reliant.v1.ListSignalMonitorsResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "NO_SIDE_EFFECTS",
+          "auth_required": true
+        },
+        {
+          "id": "reliant.v1.GtmService/ListSignals",
+          "name": "ListSignals",
+          "input": "reliant.v1.ListSignalsRequest",
+          "output": "reliant.v1.ListSignalsResponse",
           "client_streaming": false,
           "server_streaming": false,
           "idempotency": "NO_SIDE_EFFECTS",
@@ -23921,6 +23971,16 @@
           "auth_required": true
         },
         {
+          "id": "reliant.v1.GtmService/UpdateSignal",
+          "name": "UpdateSignal",
+          "input": "reliant.v1.UpdateSignalRequest",
+          "output": "reliant.v1.UpdateSignalResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "UNKNOWN",
+          "auth_required": true
+        },
+        {
           "id": "reliant.v1.GtmService/UpdateStrategy",
           "name": "UpdateStrategy",
           "input": "reliant.v1.UpdateStrategyRequest",
@@ -23985,6 +24045,16 @@
           "name": "UpsertCrmConnector",
           "input": "reliant.v1.UpsertCrmConnectorRequest",
           "output": "reliant.v1.UpsertCrmConnectorResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "UNKNOWN",
+          "auth_required": true
+        },
+        {
+          "id": "reliant.v1.GtmService/UpsertSignalMonitor",
+          "name": "UpsertSignalMonitor",
+          "input": "reliant.v1.UpsertSignalMonitorRequest",
+          "output": "reliant.v1.UpsertSignalMonitorResponse",
           "client_streaming": false,
           "server_streaming": false,
           "idempotency": "UNKNOWN",
@@ -26203,6 +26273,171 @@
               "Writer": "INTERCEPTOR"
             },
             "Description": "UpdateGtmSettings writes the org's GTM settings at the revision read\n(0 for none saved). A person's act: an agent is PermissionDenied."
+          },
+          {
+            "Name": "ListSignalMonitors",
+            "InputType": "ListSignalMonitorsRequest",
+            "OutputType": "ListSignalMonitorsResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "NoSideEffects": true,
+            "Idempotency": "NO_SIDE_EFFECTS",
+            "InputTypeFQ": "reliant.v1.ListSignalMonitorsRequest",
+            "OutputTypeFQ": "reliant.v1.ListSignalMonitorsResponse",
+            "InputProtoFile": "reliant/v1/gtm_signals.proto",
+            "OutputProtoFile": "reliant/v1/gtm_signals.proto",
+            "InputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "OutputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "Activity": {
+              "Mutating": false,
+              "Declared": true,
+              "None": "read-only"
+            },
+            "Description": "ListSignalMonitors lists the org's monitors, oldest first."
+          },
+          {
+            "Name": "UpsertSignalMonitor",
+            "InputType": "UpsertSignalMonitorRequest",
+            "OutputType": "UpsertSignalMonitorResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "Idempotency": "IDEMPOTENCY_UNKNOWN",
+            "InputTypeFQ": "reliant.v1.UpsertSignalMonitorRequest",
+            "OutputTypeFQ": "reliant.v1.UpsertSignalMonitorResponse",
+            "InputProtoFile": "reliant/v1/gtm_signals.proto",
+            "OutputProtoFile": "reliant/v1/gtm_signals.proto",
+            "InputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "OutputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "Activity": {
+              "Mutating": true,
+              "Declared": true,
+              "Verb": "upsert",
+              "TargetKind": "gtm_signal_monitor",
+              "Writer": "INTERCEPTOR"
+            },
+            "Description": "UpsertSignalMonitor creates a monitor (no id, expected_revision 0;\nPAUSED unless a status is given) or replaces one at the revision read.\nAn agent creates PAUSED monitors and edits PAUSED ones it made; only a\nperson makes a monitor ACTIVE (PermissionDenied otherwise)."
+          },
+          {
+            "Name": "DeleteSignalMonitor",
+            "InputType": "DeleteSignalMonitorRequest",
+            "OutputType": "DeleteSignalMonitorResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "Idempotency": "IDEMPOTENCY_UNKNOWN",
+            "InputTypeFQ": "reliant.v1.DeleteSignalMonitorRequest",
+            "OutputTypeFQ": "reliant.v1.DeleteSignalMonitorResponse",
+            "InputProtoFile": "reliant/v1/gtm_signals.proto",
+            "OutputProtoFile": "reliant/v1/gtm_signals.proto",
+            "InputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "OutputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "Activity": {
+              "Mutating": true,
+              "Declared": true,
+              "Verb": "delete",
+              "TargetKind": "gtm_signal_monitor",
+              "Writer": "INTERCEPTOR"
+            },
+            "Description": "DeleteSignalMonitor deletes a monitor; its signals stay, unlinked. A\nperson's act: an agent is PermissionDenied."
+          },
+          {
+            "Name": "ListSignals",
+            "InputType": "ListSignalsRequest",
+            "OutputType": "ListSignalsResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "NoSideEffects": true,
+            "Idempotency": "NO_SIDE_EFFECTS",
+            "InputTypeFQ": "reliant.v1.ListSignalsRequest",
+            "OutputTypeFQ": "reliant.v1.ListSignalsResponse",
+            "InputProtoFile": "reliant/v1/gtm_signals.proto",
+            "OutputProtoFile": "reliant/v1/gtm_signals.proto",
+            "InputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "OutputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "Activity": {
+              "Mutating": false,
+              "Declared": true,
+              "None": "read-only"
+            },
+            "Description": "ListSignals lists the org's signals, best score first (unscored last),\nthen newest, with how many are NEW."
+          },
+          {
+            "Name": "GetSignal",
+            "InputType": "GetSignalRequest",
+            "OutputType": "GetSignalResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "NoSideEffects": true,
+            "Idempotency": "NO_SIDE_EFFECTS",
+            "InputTypeFQ": "reliant.v1.GetSignalRequest",
+            "OutputTypeFQ": "reliant.v1.GetSignalResponse",
+            "InputProtoFile": "reliant/v1/gtm_signals.proto",
+            "OutputProtoFile": "reliant/v1/gtm_signals.proto",
+            "InputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "OutputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "Activity": {
+              "Mutating": false,
+              "Declared": true,
+              "None": "read-only"
+            },
+            "Description": "GetSignal returns one signal."
+          },
+          {
+            "Name": "UpdateSignal",
+            "InputType": "UpdateSignalRequest",
+            "OutputType": "UpdateSignalResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "Idempotency": "IDEMPOTENCY_UNKNOWN",
+            "InputTypeFQ": "reliant.v1.UpdateSignalRequest",
+            "OutputTypeFQ": "reliant.v1.UpdateSignalResponse",
+            "InputProtoFile": "reliant/v1/gtm_signals.proto",
+            "OutputProtoFile": "reliant/v1/gtm_signals.proto",
+            "InputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "OutputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "Activity": {
+              "Mutating": true,
+              "Declared": true,
+              "Verb": "update",
+              "TargetKind": "gtm_signal",
+              "Writer": "INTERCEPTOR"
+            },
+            "Description": "UpdateSignal records a person's decision on a signal at the revision\nread: REPLIED (with the reply's URL), DISMISSED (with a reason) or back\nto NEW, and its contact and item links."
+          },
+          {
+            "Name": "CreateSignal",
+            "InputType": "CreateSignalRequest",
+            "OutputType": "CreateSignalResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "Idempotency": "IDEMPOTENCY_UNKNOWN",
+            "InputTypeFQ": "reliant.v1.CreateSignalRequest",
+            "OutputTypeFQ": "reliant.v1.CreateSignalResponse",
+            "InputProtoFile": "reliant/v1/gtm_signals.proto",
+            "OutputProtoFile": "reliant/v1/gtm_signals.proto",
+            "InputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "OutputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "Activity": {
+              "Mutating": true,
+              "Declared": true,
+              "Verb": "create",
+              "TargetKind": "gtm_signal",
+              "Writer": "INTERCEPTOR"
+            },
+            "Description": "CreateSignal stores a thread a person pasted as a NEW MANUAL signal (the\nReddit path while Reddit is not read); the one the org already has for\nthat URL comes back with created false."
           }
         ],
         "ProtoFile": "reliant/v1/gtm.proto",
@@ -26825,6 +27060,62 @@
               "MessageType": "reliant.v1.GtmItem"
             }
           ],
+          "CreateSignalRequest": [
+            {
+              "Name": "org_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "url",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "title",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "where_label",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "author",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "excerpt",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "kind",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "posted_at",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "google.protobuf.Timestamp"
+            }
+          ],
+          "CreateSignalResponse": [
+            {
+              "Name": "signal",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.GtmSignal"
+            },
+            {
+              "Name": "created",
+              "ProtoType": "bool",
+              "IsOptional": false
+            }
+          ],
           "CreateStrategyRequest": [
             {
               "Name": "org_id",
@@ -26957,6 +27248,19 @@
               "IsOptional": false
             }
           ],
+          "DeleteSignalMonitorRequest": [
+            {
+              "Name": "org_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "id",
+              "ProtoType": "string",
+              "IsOptional": false
+            }
+          ],
+          "DeleteSignalMonitorResponse": null,
           "DismissItemResponseRequest": [
             {
               "Name": "org_id",
@@ -27354,6 +27658,26 @@
               "ProtoType": "message",
               "IsOptional": false,
               "MessageType": "reliant.v1.GtmPositioning"
+            }
+          ],
+          "GetSignalRequest": [
+            {
+              "Name": "org_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "id",
+              "ProtoType": "string",
+              "IsOptional": false
+            }
+          ],
+          "GetSignalResponse": [
+            {
+              "Name": "signal",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.GtmSignal"
             }
           ],
           "GetStrategyLibraryEntryRequest": [
@@ -28123,6 +28447,87 @@
             {
               "Name": "next_page_token",
               "ProtoType": "string",
+              "IsOptional": false
+            }
+          ],
+          "ListSignalMonitorsRequest": [
+            {
+              "Name": "org_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "statuses",
+              "ProtoType": "[]enum",
+              "IsOptional": false
+            }
+          ],
+          "ListSignalMonitorsResponse": [
+            {
+              "Name": "monitors",
+              "ProtoType": "[]message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.GtmSignalMonitor"
+            }
+          ],
+          "ListSignalsRequest": [
+            {
+              "Name": "org_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "statuses",
+              "ProtoType": "[]enum",
+              "IsOptional": false
+            },
+            {
+              "Name": "sources",
+              "ProtoType": "[]enum",
+              "IsOptional": false
+            },
+            {
+              "Name": "monitor_id",
+              "ProtoType": "string",
+              "IsOptional": true
+            },
+            {
+              "Name": "min_score",
+              "ProtoType": "double",
+              "IsOptional": true
+            },
+            {
+              "Name": "since",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "google.protobuf.Timestamp"
+            },
+            {
+              "Name": "page_size",
+              "ProtoType": "int32",
+              "IsOptional": false
+            },
+            {
+              "Name": "page_token",
+              "ProtoType": "string",
+              "IsOptional": false
+            }
+          ],
+          "ListSignalsResponse": [
+            {
+              "Name": "signals",
+              "ProtoType": "[]message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.GtmSignal"
+            },
+            {
+              "Name": "next_page_token",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "new_count",
+              "ProtoType": "int64",
               "IsOptional": false
             }
           ],
@@ -29226,6 +29631,56 @@
               "MessageType": "reliant.v1.GtmPositioning"
             }
           ],
+          "UpdateSignalRequest": [
+            {
+              "Name": "org_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "expected_revision",
+              "ProtoType": "int32",
+              "IsOptional": false
+            },
+            {
+              "Name": "status",
+              "ProtoType": "enum",
+              "IsOptional": true
+            },
+            {
+              "Name": "replied_url",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "dismiss_reason",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "contact_id",
+              "ProtoType": "string",
+              "IsOptional": true
+            },
+            {
+              "Name": "item_id",
+              "ProtoType": "string",
+              "IsOptional": true
+            }
+          ],
+          "UpdateSignalResponse": [
+            {
+              "Name": "signal",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.GtmSignal"
+            }
+          ],
           "UpdateStrategyRequest": [
             {
               "Name": "org_id",
@@ -29713,6 +30168,66 @@
               "ProtoType": "message",
               "IsOptional": false,
               "MessageType": "reliant.v1.GtmCrmConnector"
+            }
+          ],
+          "UpsertSignalMonitorRequest": [
+            {
+              "Name": "org_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "expected_revision",
+              "ProtoType": "int32",
+              "IsOptional": false
+            },
+            {
+              "Name": "name",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "brief_md",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "queries",
+              "ProtoType": "message",
+              "IsOptional": false
+            },
+            {
+              "Name": "exclude_terms",
+              "ProtoType": "[]string",
+              "IsOptional": false
+            },
+            {
+              "Name": "min_score",
+              "ProtoType": "double",
+              "IsOptional": true
+            },
+            {
+              "Name": "campaign_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "status",
+              "ProtoType": "enum",
+              "IsOptional": false
+            }
+          ],
+          "UpsertSignalMonitorResponse": [
+            {
+              "Name": "monitor",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.GtmSignalMonitor"
             }
           ],
           "UpsertWorkflowTemplateRequest": [
@@ -30530,6 +31045,74 @@
               "type_name": "reliant.v1.GtmItem"
             }
           ],
+          "reliant.v1.CreateSignalRequest": [
+            {
+              "name": "org_id",
+              "kind": "string",
+              "validate": {
+                "required": true
+              }
+            },
+            {
+              "name": "url",
+              "kind": "string",
+              "validate": {
+                "max_len": 2048,
+                "pattern": "^https://.+$"
+              }
+            },
+            {
+              "name": "title",
+              "kind": "string",
+              "validate": {
+                "max_len": 300
+              }
+            },
+            {
+              "name": "where_label",
+              "kind": "string",
+              "validate": {
+                "max_len": 200
+              }
+            },
+            {
+              "name": "author",
+              "kind": "string",
+              "validate": {
+                "max_len": 200
+              }
+            },
+            {
+              "name": "excerpt",
+              "kind": "string",
+              "validate": {
+                "max_len": 600
+              }
+            },
+            {
+              "name": "kind",
+              "kind": "string",
+              "validate": {
+                "max_len": 64
+              }
+            },
+            {
+              "name": "posted_at",
+              "kind": "message",
+              "type_name": "google.protobuf.Timestamp"
+            }
+          ],
+          "reliant.v1.CreateSignalResponse": [
+            {
+              "name": "signal",
+              "kind": "message",
+              "type_name": "reliant.v1.GtmSignal"
+            },
+            {
+              "name": "created",
+              "kind": "bool"
+            }
+          ],
           "reliant.v1.CreateStrategyRequest": [
             {
               "name": "org_id",
@@ -30689,6 +31272,23 @@
               "repeated": true
             }
           ],
+          "reliant.v1.DeleteSignalMonitorRequest": [
+            {
+              "name": "org_id",
+              "kind": "string",
+              "validate": {
+                "required": true
+              }
+            },
+            {
+              "name": "id",
+              "kind": "string",
+              "validate": {
+                "min_len": 1
+              }
+            }
+          ],
+          "reliant.v1.DeleteSignalMonitorResponse": [],
           "reliant.v1.DismissItemResponseRequest": [
             {
               "name": "org_id",
@@ -31109,6 +31709,29 @@
               "name": "positioning",
               "kind": "message",
               "type_name": "reliant.v1.GtmPositioning"
+            }
+          ],
+          "reliant.v1.GetSignalRequest": [
+            {
+              "name": "org_id",
+              "kind": "string",
+              "validate": {
+                "required": true
+              }
+            },
+            {
+              "name": "id",
+              "kind": "string",
+              "validate": {
+                "min_len": 1
+              }
+            }
+          ],
+          "reliant.v1.GetSignalResponse": [
+            {
+              "name": "signal",
+              "kind": "message",
+              "type_name": "reliant.v1.GtmSignal"
             }
           ],
           "reliant.v1.GetStrategyLibraryEntryRequest": [
@@ -33444,6 +34067,216 @@
               "type_name": "google.protobuf.Timestamp"
             }
           ],
+          "reliant.v1.GtmSignal": [
+            {
+              "name": "id",
+              "kind": "string"
+            },
+            {
+              "name": "monitor_id",
+              "kind": "string"
+            },
+            {
+              "name": "source",
+              "kind": "enum",
+              "type_name": "reliant.v1.GtmSignalSource"
+            },
+            {
+              "name": "external_id",
+              "kind": "string"
+            },
+            {
+              "name": "url",
+              "kind": "string"
+            },
+            {
+              "name": "kind",
+              "kind": "string"
+            },
+            {
+              "name": "where_label",
+              "kind": "string"
+            },
+            {
+              "name": "author",
+              "kind": "string"
+            },
+            {
+              "name": "title",
+              "kind": "string"
+            },
+            {
+              "name": "excerpt",
+              "kind": "string"
+            },
+            {
+              "name": "posted_at",
+              "kind": "message",
+              "type_name": "google.protobuf.Timestamp"
+            },
+            {
+              "name": "score",
+              "kind": "double",
+              "optional": true
+            },
+            {
+              "name": "fit",
+              "kind": "bool"
+            },
+            {
+              "name": "why",
+              "kind": "string"
+            },
+            {
+              "name": "draft_md",
+              "kind": "string"
+            },
+            {
+              "name": "draft_kind",
+              "kind": "enum",
+              "type_name": "reliant.v1.GtmSignalDraftKind"
+            },
+            {
+              "name": "status",
+              "kind": "enum",
+              "type_name": "reliant.v1.GtmSignalStatus"
+            },
+            {
+              "name": "replied_url",
+              "kind": "string"
+            },
+            {
+              "name": "decided_by",
+              "kind": "string"
+            },
+            {
+              "name": "decided_at",
+              "kind": "message",
+              "type_name": "google.protobuf.Timestamp"
+            },
+            {
+              "name": "dismiss_reason",
+              "kind": "string"
+            },
+            {
+              "name": "contact_id",
+              "kind": "string"
+            },
+            {
+              "name": "item_id",
+              "kind": "string"
+            },
+            {
+              "name": "run_id",
+              "kind": "string"
+            },
+            {
+              "name": "created_by",
+              "kind": "string"
+            },
+            {
+              "name": "created_by_kind",
+              "kind": "enum",
+              "type_name": "reliant.v1.GtmActorKind"
+            },
+            {
+              "name": "digested_at",
+              "kind": "message",
+              "type_name": "google.protobuf.Timestamp"
+            },
+            {
+              "name": "revision",
+              "kind": "int32"
+            },
+            {
+              "name": "created_at",
+              "kind": "message",
+              "type_name": "google.protobuf.Timestamp"
+            },
+            {
+              "name": "updated_at",
+              "kind": "message",
+              "type_name": "google.protobuf.Timestamp"
+            }
+          ],
+          "reliant.v1.GtmSignalMonitor": [
+            {
+              "name": "id",
+              "kind": "string"
+            },
+            {
+              "name": "name",
+              "kind": "string"
+            },
+            {
+              "name": "brief_md",
+              "kind": "string"
+            },
+            {
+              "name": "queries",
+              "kind": "map",
+              "map_key_kind": "string",
+              "map_value_kind": "message",
+              "map_value_type_name": "reliant.v1.GtmSignalQueryList"
+            },
+            {
+              "name": "exclude_terms",
+              "kind": "string",
+              "repeated": true
+            },
+            {
+              "name": "min_score",
+              "kind": "double"
+            },
+            {
+              "name": "campaign_id",
+              "kind": "string"
+            },
+            {
+              "name": "status",
+              "kind": "enum",
+              "type_name": "reliant.v1.GtmSignalMonitorStatus"
+            },
+            {
+              "name": "created_by",
+              "kind": "string"
+            },
+            {
+              "name": "created_by_kind",
+              "kind": "enum",
+              "type_name": "reliant.v1.GtmActorKind"
+            },
+            {
+              "name": "updated_by",
+              "kind": "string"
+            },
+            {
+              "name": "updated_by_kind",
+              "kind": "enum",
+              "type_name": "reliant.v1.GtmActorKind"
+            },
+            {
+              "name": "revision",
+              "kind": "int32"
+            },
+            {
+              "name": "created_at",
+              "kind": "message",
+              "type_name": "google.protobuf.Timestamp"
+            },
+            {
+              "name": "updated_at",
+              "kind": "message",
+              "type_name": "google.protobuf.Timestamp"
+            }
+          ],
+          "reliant.v1.GtmSignalQueryList": [
+            {
+              "name": "queries",
+              "kind": "string",
+              "repeated": true
+            }
+          ],
           "reliant.v1.GtmStrategy": [
             {
               "name": "id",
@@ -34541,6 +35374,97 @@
             {
               "name": "next_page_token",
               "kind": "string"
+            }
+          ],
+          "reliant.v1.ListSignalMonitorsRequest": [
+            {
+              "name": "org_id",
+              "kind": "string",
+              "validate": {
+                "required": true
+              }
+            },
+            {
+              "name": "statuses",
+              "kind": "enum",
+              "type_name": "reliant.v1.GtmSignalMonitorStatus",
+              "repeated": true
+            }
+          ],
+          "reliant.v1.ListSignalMonitorsResponse": [
+            {
+              "name": "monitors",
+              "kind": "message",
+              "type_name": "reliant.v1.GtmSignalMonitor",
+              "repeated": true
+            }
+          ],
+          "reliant.v1.ListSignalsRequest": [
+            {
+              "name": "org_id",
+              "kind": "string",
+              "validate": {
+                "required": true
+              }
+            },
+            {
+              "name": "statuses",
+              "kind": "enum",
+              "type_name": "reliant.v1.GtmSignalStatus",
+              "repeated": true
+            },
+            {
+              "name": "sources",
+              "kind": "enum",
+              "type_name": "reliant.v1.GtmSignalSource",
+              "repeated": true
+            },
+            {
+              "name": "monitor_id",
+              "kind": "string",
+              "optional": true
+            },
+            {
+              "name": "min_score",
+              "kind": "double",
+              "optional": true,
+              "validate": {
+                "gte": "0",
+                "lte": "1"
+              }
+            },
+            {
+              "name": "since",
+              "kind": "message",
+              "type_name": "google.protobuf.Timestamp"
+            },
+            {
+              "name": "page_size",
+              "kind": "int32",
+              "validate": {
+                "gte": "0",
+                "lte": "200"
+              }
+            },
+            {
+              "name": "page_token",
+              "kind": "string"
+            }
+          ],
+          "reliant.v1.ListSignalsResponse": [
+            {
+              "name": "signals",
+              "kind": "message",
+              "type_name": "reliant.v1.GtmSignal",
+              "repeated": true
+            },
+            {
+              "name": "next_page_token",
+              "kind": "string"
+            },
+            {
+              "name": "new_count",
+              "kind": "int64"
             }
           ],
           "reliant.v1.ListStrategiesRequest": [
@@ -35828,6 +36752,67 @@
               "type_name": "reliant.v1.GtmPositioning"
             }
           ],
+          "reliant.v1.UpdateSignalRequest": [
+            {
+              "name": "org_id",
+              "kind": "string",
+              "validate": {
+                "required": true
+              }
+            },
+            {
+              "name": "id",
+              "kind": "string",
+              "validate": {
+                "min_len": 1
+              }
+            },
+            {
+              "name": "expected_revision",
+              "kind": "int32",
+              "validate": {
+                "gte": "1"
+              }
+            },
+            {
+              "name": "status",
+              "kind": "enum",
+              "type_name": "reliant.v1.GtmSignalStatus",
+              "optional": true
+            },
+            {
+              "name": "replied_url",
+              "kind": "string",
+              "validate": {
+                "max_len": 2048,
+                "pattern": "^(https://.+)?$"
+              }
+            },
+            {
+              "name": "dismiss_reason",
+              "kind": "string",
+              "validate": {
+                "max_len": 500
+              }
+            },
+            {
+              "name": "contact_id",
+              "kind": "string",
+              "optional": true
+            },
+            {
+              "name": "item_id",
+              "kind": "string",
+              "optional": true
+            }
+          ],
+          "reliant.v1.UpdateSignalResponse": [
+            {
+              "name": "signal",
+              "kind": "message",
+              "type_name": "reliant.v1.GtmSignal"
+            }
+          ],
           "reliant.v1.UpdateStrategyRequest": [
             {
               "name": "org_id",
@@ -36432,6 +37417,78 @@
               "type_name": "reliant.v1.GtmCrmConnector"
             }
           ],
+          "reliant.v1.UpsertSignalMonitorRequest": [
+            {
+              "name": "org_id",
+              "kind": "string",
+              "validate": {
+                "required": true
+              }
+            },
+            {
+              "name": "id",
+              "kind": "string"
+            },
+            {
+              "name": "expected_revision",
+              "kind": "int32",
+              "validate": {
+                "gte": "0"
+              }
+            },
+            {
+              "name": "name",
+              "kind": "string",
+              "validate": {
+                "min_len": 1,
+                "max_len": 200
+              }
+            },
+            {
+              "name": "brief_md",
+              "kind": "string",
+              "validate": {
+                "max_len": 4000
+              }
+            },
+            {
+              "name": "queries",
+              "kind": "map",
+              "map_key_kind": "string",
+              "map_value_kind": "message",
+              "map_value_type_name": "reliant.v1.GtmSignalQueryList"
+            },
+            {
+              "name": "exclude_terms",
+              "kind": "string",
+              "repeated": true
+            },
+            {
+              "name": "min_score",
+              "kind": "double",
+              "optional": true,
+              "validate": {
+                "gte": "0",
+                "lte": "1"
+              }
+            },
+            {
+              "name": "campaign_id",
+              "kind": "string"
+            },
+            {
+              "name": "status",
+              "kind": "enum",
+              "type_name": "reliant.v1.GtmSignalMonitorStatus"
+            }
+          ],
+          "reliant.v1.UpsertSignalMonitorResponse": [
+            {
+              "name": "monitor",
+              "kind": "message",
+              "type_name": "reliant.v1.GtmSignalMonitor"
+            }
+          ],
           "reliant.v1.UpsertWorkflowTemplateRequest": [
             {
               "name": "org_id",
@@ -36596,6 +37653,8 @@
           "reliant.v1.CreateIdeaResponse": "reliant/v1/gtm.proto",
           "reliant.v1.CreateItemRequest": "reliant/v1/gtm.proto",
           "reliant.v1.CreateItemResponse": "reliant/v1/gtm.proto",
+          "reliant.v1.CreateSignalRequest": "reliant/v1/gtm_signals.proto",
+          "reliant.v1.CreateSignalResponse": "reliant/v1/gtm_signals.proto",
           "reliant.v1.CreateStrategyRequest": "reliant/v1/gtm.proto",
           "reliant.v1.CreateStrategyResponse": "reliant/v1/gtm.proto",
           "reliant.v1.DeleteAssetRequest": "reliant/v1/gtm.proto",
@@ -36604,6 +37663,8 @@
           "reliant.v1.DeleteAutoRuleResponse": "reliant/v1/gtm.proto",
           "reliant.v1.DeleteContactRequest": "reliant/v1/gtm_prospects.proto",
           "reliant.v1.DeleteContactResponse": "reliant/v1/gtm_prospects.proto",
+          "reliant.v1.DeleteSignalMonitorRequest": "reliant/v1/gtm_signals.proto",
+          "reliant.v1.DeleteSignalMonitorResponse": "reliant/v1/gtm_signals.proto",
           "reliant.v1.DismissItemResponseRequest": "reliant/v1/gtm_outcomes.proto",
           "reliant.v1.DismissItemResponseResponse": "reliant/v1/gtm_outcomes.proto",
           "reliant.v1.GetAngleRequest": "reliant/v1/gtm_voice.proto",
@@ -36636,6 +37697,8 @@
           "reliant.v1.GetItemThreadResponse": "reliant/v1/gtm_outcomes.proto",
           "reliant.v1.GetPositioningRequest": "reliant/v1/gtm.proto",
           "reliant.v1.GetPositioningResponse": "reliant/v1/gtm.proto",
+          "reliant.v1.GetSignalRequest": "reliant/v1/gtm_signals.proto",
+          "reliant.v1.GetSignalResponse": "reliant/v1/gtm_signals.proto",
           "reliant.v1.GetStrategyLibraryEntryRequest": "reliant/v1/gtm.proto",
           "reliant.v1.GetStrategyLibraryEntryResponse": "reliant/v1/gtm.proto",
           "reliant.v1.GetStrategyRequest": "reliant/v1/gtm.proto",
@@ -36691,6 +37754,9 @@
           "reliant.v1.GtmPublication": "reliant/v1/gtm.proto",
           "reliant.v1.GtmSendAs": "reliant/v1/gtm.proto",
           "reliant.v1.GtmSettings": "reliant/v1/gtm_crm.proto",
+          "reliant.v1.GtmSignal": "reliant/v1/gtm_signals.proto",
+          "reliant.v1.GtmSignalMonitor": "reliant/v1/gtm_signals.proto",
+          "reliant.v1.GtmSignalQueryList": "reliant/v1/gtm_signals.proto",
           "reliant.v1.GtmStrategy": "reliant/v1/gtm.proto",
           "reliant.v1.GtmStrategyLibraryEntry": "reliant/v1/gtm.proto",
           "reliant.v1.GtmStyleGuide": "reliant/v1/gtm_voice.proto",
@@ -36737,6 +37803,10 @@
           "reliant.v1.ListItemsResponse": "reliant/v1/gtm.proto",
           "reliant.v1.ListPositioningRevisionsRequest": "reliant/v1/gtm.proto",
           "reliant.v1.ListPositioningRevisionsResponse": "reliant/v1/gtm.proto",
+          "reliant.v1.ListSignalMonitorsRequest": "reliant/v1/gtm_signals.proto",
+          "reliant.v1.ListSignalMonitorsResponse": "reliant/v1/gtm_signals.proto",
+          "reliant.v1.ListSignalsRequest": "reliant/v1/gtm_signals.proto",
+          "reliant.v1.ListSignalsResponse": "reliant/v1/gtm_signals.proto",
           "reliant.v1.ListStrategiesRequest": "reliant/v1/gtm.proto",
           "reliant.v1.ListStrategiesResponse": "reliant/v1/gtm.proto",
           "reliant.v1.ListStrategyLibraryRequest": "reliant/v1/gtm.proto",
@@ -36791,6 +37861,8 @@
           "reliant.v1.UpdateItemResponse": "reliant/v1/gtm.proto",
           "reliant.v1.UpdatePositioningRequest": "reliant/v1/gtm.proto",
           "reliant.v1.UpdatePositioningResponse": "reliant/v1/gtm.proto",
+          "reliant.v1.UpdateSignalRequest": "reliant/v1/gtm_signals.proto",
+          "reliant.v1.UpdateSignalResponse": "reliant/v1/gtm_signals.proto",
           "reliant.v1.UpdateStrategyRequest": "reliant/v1/gtm.proto",
           "reliant.v1.UpdateStrategyResponse": "reliant/v1/gtm.proto",
           "reliant.v1.UpdateStyleGuideRequest": "reliant/v1/gtm_voice.proto",
@@ -36805,6 +37877,8 @@
           "reliant.v1.UpsertContactResponse": "reliant/v1/gtm_prospects.proto",
           "reliant.v1.UpsertCrmConnectorRequest": "reliant/v1/gtm_crm.proto",
           "reliant.v1.UpsertCrmConnectorResponse": "reliant/v1/gtm_crm.proto",
+          "reliant.v1.UpsertSignalMonitorRequest": "reliant/v1/gtm_signals.proto",
+          "reliant.v1.UpsertSignalMonitorResponse": "reliant/v1/gtm_signals.proto",
           "reliant.v1.UpsertWorkflowTemplateRequest": "reliant/v1/gtm_workflows.proto",
           "reliant.v1.UpsertWorkflowTemplateResponse": "reliant/v1/gtm_workflows.proto",
           "reliant.v1.UseLibraryStrategyRequest": "reliant/v1/gtm.proto",
@@ -37079,6 +38153,33 @@
             "GTM_PUBLICATION_STATUS_HELD",
             "GTM_PUBLICATION_STATUS_PUBLISHED",
             "GTM_PUBLICATION_STATUS_NOT_PUBLISHED"
+          ],
+          "reliant.v1.GtmSignalDraftKind": [
+            "GTM_SIGNAL_DRAFT_KIND_UNSPECIFIED",
+            "GTM_SIGNAL_DRAFT_KIND_REPLY",
+            "GTM_SIGNAL_DRAFT_KIND_TALKING_POINTS"
+          ],
+          "reliant.v1.GtmSignalMonitorStatus": [
+            "GTM_SIGNAL_MONITOR_STATUS_UNSPECIFIED",
+            "GTM_SIGNAL_MONITOR_STATUS_ACTIVE",
+            "GTM_SIGNAL_MONITOR_STATUS_PAUSED"
+          ],
+          "reliant.v1.GtmSignalSource": [
+            "GTM_SIGNAL_SOURCE_UNSPECIFIED",
+            "GTM_SIGNAL_SOURCE_HN",
+            "GTM_SIGNAL_SOURCE_LOBSTERS",
+            "GTM_SIGNAL_SOURCE_STACKEXCHANGE",
+            "GTM_SIGNAL_SOURCE_EMAIL_ALERT",
+            "GTM_SIGNAL_SOURCE_MANUAL",
+            "GTM_SIGNAL_SOURCE_PRODUCT",
+            "GTM_SIGNAL_SOURCE_INTEGRATION"
+          ],
+          "reliant.v1.GtmSignalStatus": [
+            "GTM_SIGNAL_STATUS_UNSPECIFIED",
+            "GTM_SIGNAL_STATUS_NEW",
+            "GTM_SIGNAL_STATUS_REPLIED",
+            "GTM_SIGNAL_STATUS_DISMISSED",
+            "GTM_SIGNAL_STATUS_BELOW_THRESHOLD"
           ],
           "reliant.v1.GtmStrategyCategory": [
             "GTM_STRATEGY_CATEGORY_UNSPECIFIED",
@@ -37413,6 +38514,33 @@
             2,
             3
           ],
+          "reliant.v1.GtmSignalDraftKind": [
+            0,
+            1,
+            2
+          ],
+          "reliant.v1.GtmSignalMonitorStatus": [
+            0,
+            1,
+            2
+          ],
+          "reliant.v1.GtmSignalSource": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7
+          ],
+          "reliant.v1.GtmSignalStatus": [
+            0,
+            1,
+            2,
+            3,
+            4
+          ],
           "reliant.v1.GtmStrategyCategory": [
             0,
             1,
@@ -37628,6 +38756,22 @@
           "reliant.v1.GtmPublicationStatus": {
             "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
             "GoName": "GtmPublicationStatus"
+          },
+          "reliant.v1.GtmSignalDraftKind": {
+            "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "GoName": "GtmSignalDraftKind"
+          },
+          "reliant.v1.GtmSignalMonitorStatus": {
+            "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "GoName": "GtmSignalMonitorStatus"
+          },
+          "reliant.v1.GtmSignalSource": {
+            "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "GoName": "GtmSignalSource"
+          },
+          "reliant.v1.GtmSignalStatus": {
+            "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "GoName": "GtmSignalStatus"
           },
           "reliant.v1.GtmStrategyCategory": {
             "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",

@@ -274,7 +274,7 @@ export type ScenarioRpcHandlers =
   }
 
   // forge:section reliant.v1.GtmService
-  // forge:hash=3a97d3e9b3a4374d499e647b808ec9b757f4c32a72450b8a76ccf41a3e3cc313
+  // forge:hash=81bcf70de31145424efc152e5a071747fc2079436202a35ce0ca77b1755b6e74
   & {
     "reliant.v1.GtmService/GetGtmAccess"?: (req: import("@/gen/reliant/v1/gtm_pb").GetGtmAccessRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_pb").GetGtmAccessResponseSchema>>;
     "reliant.v1.GtmService/ListStrategies"?: (req: import("@/gen/reliant/v1/gtm_pb").ListStrategiesRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_pb").ListStrategiesResponseSchema>>;
@@ -369,6 +369,13 @@ export type ScenarioRpcHandlers =
     "reliant.v1.GtmService/TestCrmConnector"?: (req: import("@/gen/reliant/v1/gtm_crm_pb").TestCrmConnectorRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_crm_pb").TestCrmConnectorResponseSchema>>;
     "reliant.v1.GtmService/GetGtmSettings"?: (req: import("@/gen/reliant/v1/gtm_crm_pb").GetGtmSettingsRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_crm_pb").GetGtmSettingsResponseSchema>>;
     "reliant.v1.GtmService/UpdateGtmSettings"?: (req: import("@/gen/reliant/v1/gtm_crm_pb").UpdateGtmSettingsRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_crm_pb").UpdateGtmSettingsResponseSchema>>;
+    "reliant.v1.GtmService/ListSignalMonitors"?: (req: import("@/gen/reliant/v1/gtm_signals_pb").ListSignalMonitorsRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_signals_pb").ListSignalMonitorsResponseSchema>>;
+    "reliant.v1.GtmService/UpsertSignalMonitor"?: (req: import("@/gen/reliant/v1/gtm_signals_pb").UpsertSignalMonitorRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_signals_pb").UpsertSignalMonitorResponseSchema>>;
+    "reliant.v1.GtmService/DeleteSignalMonitor"?: (req: import("@/gen/reliant/v1/gtm_signals_pb").DeleteSignalMonitorRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_signals_pb").DeleteSignalMonitorResponseSchema>>;
+    "reliant.v1.GtmService/ListSignals"?: (req: import("@/gen/reliant/v1/gtm_signals_pb").ListSignalsRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_signals_pb").ListSignalsResponseSchema>>;
+    "reliant.v1.GtmService/GetSignal"?: (req: import("@/gen/reliant/v1/gtm_signals_pb").GetSignalRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_signals_pb").GetSignalResponseSchema>>;
+    "reliant.v1.GtmService/UpdateSignal"?: (req: import("@/gen/reliant/v1/gtm_signals_pb").UpdateSignalRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_signals_pb").UpdateSignalResponseSchema>>;
+    "reliant.v1.GtmService/CreateSignal"?: (req: import("@/gen/reliant/v1/gtm_signals_pb").CreateSignalRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_signals_pb").CreateSignalResponseSchema>>;
   }
 
   // forge:section reliant.v1.InboxService

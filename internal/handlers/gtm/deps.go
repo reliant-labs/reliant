@@ -13,6 +13,13 @@ import (
 // declared here, by its consumer, so the package knows only what it uses
 // (forge fix narrow-deps). Add a method when the package calls one.
 type ServiceService interface {
+	ListSignalMonitors(ctx context.Context, actor gtm.Actor, in gtm.ListSignalMonitorsInput) ([]gtm.SignalMonitor, error)
+	UpsertSignalMonitor(ctx context.Context, actor gtm.Actor, in gtm.UpsertSignalMonitorInput) (gtm.SignalMonitor, error)
+	DeleteSignalMonitor(ctx context.Context, actor gtm.Actor, id string) error
+	ListSignals(ctx context.Context, actor gtm.Actor, in gtm.ListSignalsInput) (gtm.ListSignalsResult, error)
+	GetSignal(ctx context.Context, actor gtm.Actor, id string) (gtm.Signal, error)
+	UpdateSignal(ctx context.Context, actor gtm.Actor, in gtm.UpdateSignalInput) (gtm.Signal, error)
+	CreateSignal(ctx context.Context, actor gtm.Actor, in gtm.CreateSignalInput) (gtm.CreateSignalResult, error)
 	CheckClaims(ctx context.Context, actor gtm.Actor, in gtm.CheckClaimsInput) (gtm.CheckClaimsResult, error)
 	ListPositioningRevisions(ctx context.Context, actor gtm.Actor, in gtm.ListPositioningRevisionsInput) (gtm.ListPositioningRevisionsResult, error)
 	RestorePositioningRevision(ctx context.Context, actor gtm.Actor, in gtm.RestorePositioningRevisionInput) (gtm.Positioning, error)

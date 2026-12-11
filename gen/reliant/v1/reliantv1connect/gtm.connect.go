@@ -287,6 +287,23 @@ const (
 	// GtmServiceUpdateGtmSettingsProcedure is the fully-qualified name of the GtmService's
 	// UpdateGtmSettings RPC.
 	GtmServiceUpdateGtmSettingsProcedure = "/reliant.v1.GtmService/UpdateGtmSettings"
+	// GtmServiceListSignalMonitorsProcedure is the fully-qualified name of the GtmService's
+	// ListSignalMonitors RPC.
+	GtmServiceListSignalMonitorsProcedure = "/reliant.v1.GtmService/ListSignalMonitors"
+	// GtmServiceUpsertSignalMonitorProcedure is the fully-qualified name of the GtmService's
+	// UpsertSignalMonitor RPC.
+	GtmServiceUpsertSignalMonitorProcedure = "/reliant.v1.GtmService/UpsertSignalMonitor"
+	// GtmServiceDeleteSignalMonitorProcedure is the fully-qualified name of the GtmService's
+	// DeleteSignalMonitor RPC.
+	GtmServiceDeleteSignalMonitorProcedure = "/reliant.v1.GtmService/DeleteSignalMonitor"
+	// GtmServiceListSignalsProcedure is the fully-qualified name of the GtmService's ListSignals RPC.
+	GtmServiceListSignalsProcedure = "/reliant.v1.GtmService/ListSignals"
+	// GtmServiceGetSignalProcedure is the fully-qualified name of the GtmService's GetSignal RPC.
+	GtmServiceGetSignalProcedure = "/reliant.v1.GtmService/GetSignal"
+	// GtmServiceUpdateSignalProcedure is the fully-qualified name of the GtmService's UpdateSignal RPC.
+	GtmServiceUpdateSignalProcedure = "/reliant.v1.GtmService/UpdateSignal"
+	// GtmServiceCreateSignalProcedure is the fully-qualified name of the GtmService's CreateSignal RPC.
+	GtmServiceCreateSignalProcedure = "/reliant.v1.GtmService/CreateSignal"
 )
 
 // GtmServiceClient is a client for the reliant.v1.GtmService service.
@@ -760,6 +777,29 @@ type GtmServiceClient interface {
 	// (0 for none saved). A person's act: an agent is PermissionDenied.
 	// forge:custom — the org's settings (gtm_org_settings) through the domain service, not CRUD.
 	UpdateGtmSettings(context.Context, *connect.Request[v1.UpdateGtmSettingsRequest]) (*connect.Response[v1.UpdateGtmSettingsResponse], error)
+	// ListSignalMonitors lists the org's monitors, oldest first.
+	ListSignalMonitors(context.Context, *connect.Request[v1.ListSignalMonitorsRequest]) (*connect.Response[v1.ListSignalMonitorsResponse], error)
+	// UpsertSignalMonitor creates a monitor (no id, expected_revision 0;
+	// PAUSED unless a status is given) or replaces one at the revision read.
+	// An agent creates PAUSED monitors and edits PAUSED ones it made; only a
+	// person makes a monitor ACTIVE (PermissionDenied otherwise).
+	UpsertSignalMonitor(context.Context, *connect.Request[v1.UpsertSignalMonitorRequest]) (*connect.Response[v1.UpsertSignalMonitorResponse], error)
+	// DeleteSignalMonitor deletes a monitor; its signals stay, unlinked. A
+	// person's act: an agent is PermissionDenied.
+	DeleteSignalMonitor(context.Context, *connect.Request[v1.DeleteSignalMonitorRequest]) (*connect.Response[v1.DeleteSignalMonitorResponse], error)
+	// ListSignals lists the org's signals, best score first (unscored last),
+	// then newest, with how many are NEW.
+	ListSignals(context.Context, *connect.Request[v1.ListSignalsRequest]) (*connect.Response[v1.ListSignalsResponse], error)
+	// GetSignal returns one signal.
+	GetSignal(context.Context, *connect.Request[v1.GetSignalRequest]) (*connect.Response[v1.GetSignalResponse], error)
+	// UpdateSignal records a person's decision on a signal at the revision
+	// read: REPLIED (with the reply's URL), DISMISSED (with a reason) or back
+	// to NEW, and its contact and item links.
+	UpdateSignal(context.Context, *connect.Request[v1.UpdateSignalRequest]) (*connect.Response[v1.UpdateSignalResponse], error)
+	// CreateSignal stores a thread a person pasted as a NEW MANUAL signal (the
+	// Reddit path while Reddit is not read); the one the org already has for
+	// that URL comes back with created false.
+	CreateSignal(context.Context, *connect.Request[v1.CreateSignalRequest]) (*connect.Response[v1.CreateSignalResponse], error)
 }
 
 // NewGtmServiceClient constructs a client for the reliant.v1.GtmService service. By default, it
@@ -1368,6 +1408,51 @@ func NewGtmServiceClient(httpClient connect.HTTPClient, baseURL string, opts ...
 			connect.WithSchema(gtmServiceMethods.ByName("UpdateGtmSettings")),
 			connect.WithClientOptions(opts...),
 		),
+		listSignalMonitors: connect.NewClient[v1.ListSignalMonitorsRequest, v1.ListSignalMonitorsResponse](
+			httpClient,
+			baseURL+GtmServiceListSignalMonitorsProcedure,
+			connect.WithSchema(gtmServiceMethods.ByName("ListSignalMonitors")),
+			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+			connect.WithClientOptions(opts...),
+		),
+		upsertSignalMonitor: connect.NewClient[v1.UpsertSignalMonitorRequest, v1.UpsertSignalMonitorResponse](
+			httpClient,
+			baseURL+GtmServiceUpsertSignalMonitorProcedure,
+			connect.WithSchema(gtmServiceMethods.ByName("UpsertSignalMonitor")),
+			connect.WithClientOptions(opts...),
+		),
+		deleteSignalMonitor: connect.NewClient[v1.DeleteSignalMonitorRequest, v1.DeleteSignalMonitorResponse](
+			httpClient,
+			baseURL+GtmServiceDeleteSignalMonitorProcedure,
+			connect.WithSchema(gtmServiceMethods.ByName("DeleteSignalMonitor")),
+			connect.WithClientOptions(opts...),
+		),
+		listSignals: connect.NewClient[v1.ListSignalsRequest, v1.ListSignalsResponse](
+			httpClient,
+			baseURL+GtmServiceListSignalsProcedure,
+			connect.WithSchema(gtmServiceMethods.ByName("ListSignals")),
+			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+			connect.WithClientOptions(opts...),
+		),
+		getSignal: connect.NewClient[v1.GetSignalRequest, v1.GetSignalResponse](
+			httpClient,
+			baseURL+GtmServiceGetSignalProcedure,
+			connect.WithSchema(gtmServiceMethods.ByName("GetSignal")),
+			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+			connect.WithClientOptions(opts...),
+		),
+		updateSignal: connect.NewClient[v1.UpdateSignalRequest, v1.UpdateSignalResponse](
+			httpClient,
+			baseURL+GtmServiceUpdateSignalProcedure,
+			connect.WithSchema(gtmServiceMethods.ByName("UpdateSignal")),
+			connect.WithClientOptions(opts...),
+		),
+		createSignal: connect.NewClient[v1.CreateSignalRequest, v1.CreateSignalResponse](
+			httpClient,
+			baseURL+GtmServiceCreateSignalProcedure,
+			connect.WithSchema(gtmServiceMethods.ByName("CreateSignal")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
@@ -1466,6 +1551,13 @@ type gtmServiceClient struct {
 	testCrmConnector           *connect.Client[v1.TestCrmConnectorRequest, v1.TestCrmConnectorResponse]
 	getGtmSettings             *connect.Client[v1.GetGtmSettingsRequest, v1.GetGtmSettingsResponse]
 	updateGtmSettings          *connect.Client[v1.UpdateGtmSettingsRequest, v1.UpdateGtmSettingsResponse]
+	listSignalMonitors         *connect.Client[v1.ListSignalMonitorsRequest, v1.ListSignalMonitorsResponse]
+	upsertSignalMonitor        *connect.Client[v1.UpsertSignalMonitorRequest, v1.UpsertSignalMonitorResponse]
+	deleteSignalMonitor        *connect.Client[v1.DeleteSignalMonitorRequest, v1.DeleteSignalMonitorResponse]
+	listSignals                *connect.Client[v1.ListSignalsRequest, v1.ListSignalsResponse]
+	getSignal                  *connect.Client[v1.GetSignalRequest, v1.GetSignalResponse]
+	updateSignal               *connect.Client[v1.UpdateSignalRequest, v1.UpdateSignalResponse]
+	createSignal               *connect.Client[v1.CreateSignalRequest, v1.CreateSignalResponse]
 }
 
 // GetGtmAccess calls reliant.v1.GtmService.GetGtmAccess.
@@ -1943,6 +2035,41 @@ func (c *gtmServiceClient) UpdateGtmSettings(ctx context.Context, req *connect.R
 	return c.updateGtmSettings.CallUnary(ctx, req)
 }
 
+// ListSignalMonitors calls reliant.v1.GtmService.ListSignalMonitors.
+func (c *gtmServiceClient) ListSignalMonitors(ctx context.Context, req *connect.Request[v1.ListSignalMonitorsRequest]) (*connect.Response[v1.ListSignalMonitorsResponse], error) {
+	return c.listSignalMonitors.CallUnary(ctx, req)
+}
+
+// UpsertSignalMonitor calls reliant.v1.GtmService.UpsertSignalMonitor.
+func (c *gtmServiceClient) UpsertSignalMonitor(ctx context.Context, req *connect.Request[v1.UpsertSignalMonitorRequest]) (*connect.Response[v1.UpsertSignalMonitorResponse], error) {
+	return c.upsertSignalMonitor.CallUnary(ctx, req)
+}
+
+// DeleteSignalMonitor calls reliant.v1.GtmService.DeleteSignalMonitor.
+func (c *gtmServiceClient) DeleteSignalMonitor(ctx context.Context, req *connect.Request[v1.DeleteSignalMonitorRequest]) (*connect.Response[v1.DeleteSignalMonitorResponse], error) {
+	return c.deleteSignalMonitor.CallUnary(ctx, req)
+}
+
+// ListSignals calls reliant.v1.GtmService.ListSignals.
+func (c *gtmServiceClient) ListSignals(ctx context.Context, req *connect.Request[v1.ListSignalsRequest]) (*connect.Response[v1.ListSignalsResponse], error) {
+	return c.listSignals.CallUnary(ctx, req)
+}
+
+// GetSignal calls reliant.v1.GtmService.GetSignal.
+func (c *gtmServiceClient) GetSignal(ctx context.Context, req *connect.Request[v1.GetSignalRequest]) (*connect.Response[v1.GetSignalResponse], error) {
+	return c.getSignal.CallUnary(ctx, req)
+}
+
+// UpdateSignal calls reliant.v1.GtmService.UpdateSignal.
+func (c *gtmServiceClient) UpdateSignal(ctx context.Context, req *connect.Request[v1.UpdateSignalRequest]) (*connect.Response[v1.UpdateSignalResponse], error) {
+	return c.updateSignal.CallUnary(ctx, req)
+}
+
+// CreateSignal calls reliant.v1.GtmService.CreateSignal.
+func (c *gtmServiceClient) CreateSignal(ctx context.Context, req *connect.Request[v1.CreateSignalRequest]) (*connect.Response[v1.CreateSignalResponse], error) {
+	return c.createSignal.CallUnary(ctx, req)
+}
+
 // GtmServiceHandler is an implementation of the reliant.v1.GtmService service.
 type GtmServiceHandler interface {
 	// GetGtmAccess reports whether GTM is enabled for the org. It is the one
@@ -2414,6 +2541,29 @@ type GtmServiceHandler interface {
 	// (0 for none saved). A person's act: an agent is PermissionDenied.
 	// forge:custom — the org's settings (gtm_org_settings) through the domain service, not CRUD.
 	UpdateGtmSettings(context.Context, *connect.Request[v1.UpdateGtmSettingsRequest]) (*connect.Response[v1.UpdateGtmSettingsResponse], error)
+	// ListSignalMonitors lists the org's monitors, oldest first.
+	ListSignalMonitors(context.Context, *connect.Request[v1.ListSignalMonitorsRequest]) (*connect.Response[v1.ListSignalMonitorsResponse], error)
+	// UpsertSignalMonitor creates a monitor (no id, expected_revision 0;
+	// PAUSED unless a status is given) or replaces one at the revision read.
+	// An agent creates PAUSED monitors and edits PAUSED ones it made; only a
+	// person makes a monitor ACTIVE (PermissionDenied otherwise).
+	UpsertSignalMonitor(context.Context, *connect.Request[v1.UpsertSignalMonitorRequest]) (*connect.Response[v1.UpsertSignalMonitorResponse], error)
+	// DeleteSignalMonitor deletes a monitor; its signals stay, unlinked. A
+	// person's act: an agent is PermissionDenied.
+	DeleteSignalMonitor(context.Context, *connect.Request[v1.DeleteSignalMonitorRequest]) (*connect.Response[v1.DeleteSignalMonitorResponse], error)
+	// ListSignals lists the org's signals, best score first (unscored last),
+	// then newest, with how many are NEW.
+	ListSignals(context.Context, *connect.Request[v1.ListSignalsRequest]) (*connect.Response[v1.ListSignalsResponse], error)
+	// GetSignal returns one signal.
+	GetSignal(context.Context, *connect.Request[v1.GetSignalRequest]) (*connect.Response[v1.GetSignalResponse], error)
+	// UpdateSignal records a person's decision on a signal at the revision
+	// read: REPLIED (with the reply's URL), DISMISSED (with a reason) or back
+	// to NEW, and its contact and item links.
+	UpdateSignal(context.Context, *connect.Request[v1.UpdateSignalRequest]) (*connect.Response[v1.UpdateSignalResponse], error)
+	// CreateSignal stores a thread a person pasted as a NEW MANUAL signal (the
+	// Reddit path while Reddit is not read); the one the org already has for
+	// that URL comes back with created false.
+	CreateSignal(context.Context, *connect.Request[v1.CreateSignalRequest]) (*connect.Response[v1.CreateSignalResponse], error)
 }
 
 // NewGtmServiceHandler builds an HTTP handler from the service implementation. It returns the path
@@ -3018,6 +3168,51 @@ func NewGtmServiceHandler(svc GtmServiceHandler, opts ...connect.HandlerOption) 
 		connect.WithSchema(gtmServiceMethods.ByName("UpdateGtmSettings")),
 		connect.WithHandlerOptions(opts...),
 	)
+	gtmServiceListSignalMonitorsHandler := connect.NewUnaryHandler(
+		GtmServiceListSignalMonitorsProcedure,
+		svc.ListSignalMonitors,
+		connect.WithSchema(gtmServiceMethods.ByName("ListSignalMonitors")),
+		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+		connect.WithHandlerOptions(opts...),
+	)
+	gtmServiceUpsertSignalMonitorHandler := connect.NewUnaryHandler(
+		GtmServiceUpsertSignalMonitorProcedure,
+		svc.UpsertSignalMonitor,
+		connect.WithSchema(gtmServiceMethods.ByName("UpsertSignalMonitor")),
+		connect.WithHandlerOptions(opts...),
+	)
+	gtmServiceDeleteSignalMonitorHandler := connect.NewUnaryHandler(
+		GtmServiceDeleteSignalMonitorProcedure,
+		svc.DeleteSignalMonitor,
+		connect.WithSchema(gtmServiceMethods.ByName("DeleteSignalMonitor")),
+		connect.WithHandlerOptions(opts...),
+	)
+	gtmServiceListSignalsHandler := connect.NewUnaryHandler(
+		GtmServiceListSignalsProcedure,
+		svc.ListSignals,
+		connect.WithSchema(gtmServiceMethods.ByName("ListSignals")),
+		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+		connect.WithHandlerOptions(opts...),
+	)
+	gtmServiceGetSignalHandler := connect.NewUnaryHandler(
+		GtmServiceGetSignalProcedure,
+		svc.GetSignal,
+		connect.WithSchema(gtmServiceMethods.ByName("GetSignal")),
+		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+		connect.WithHandlerOptions(opts...),
+	)
+	gtmServiceUpdateSignalHandler := connect.NewUnaryHandler(
+		GtmServiceUpdateSignalProcedure,
+		svc.UpdateSignal,
+		connect.WithSchema(gtmServiceMethods.ByName("UpdateSignal")),
+		connect.WithHandlerOptions(opts...),
+	)
+	gtmServiceCreateSignalHandler := connect.NewUnaryHandler(
+		GtmServiceCreateSignalProcedure,
+		svc.CreateSignal,
+		connect.WithSchema(gtmServiceMethods.ByName("CreateSignal")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/reliant.v1.GtmService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case GtmServiceGetGtmAccessProcedure:
@@ -3206,6 +3401,20 @@ func NewGtmServiceHandler(svc GtmServiceHandler, opts ...connect.HandlerOption) 
 			gtmServiceGetGtmSettingsHandler.ServeHTTP(w, r)
 		case GtmServiceUpdateGtmSettingsProcedure:
 			gtmServiceUpdateGtmSettingsHandler.ServeHTTP(w, r)
+		case GtmServiceListSignalMonitorsProcedure:
+			gtmServiceListSignalMonitorsHandler.ServeHTTP(w, r)
+		case GtmServiceUpsertSignalMonitorProcedure:
+			gtmServiceUpsertSignalMonitorHandler.ServeHTTP(w, r)
+		case GtmServiceDeleteSignalMonitorProcedure:
+			gtmServiceDeleteSignalMonitorHandler.ServeHTTP(w, r)
+		case GtmServiceListSignalsProcedure:
+			gtmServiceListSignalsHandler.ServeHTTP(w, r)
+		case GtmServiceGetSignalProcedure:
+			gtmServiceGetSignalHandler.ServeHTTP(w, r)
+		case GtmServiceUpdateSignalProcedure:
+			gtmServiceUpdateSignalHandler.ServeHTTP(w, r)
+		case GtmServiceCreateSignalProcedure:
+			gtmServiceCreateSignalHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -3585,4 +3794,32 @@ func (UnimplementedGtmServiceHandler) GetGtmSettings(context.Context, *connect.R
 
 func (UnimplementedGtmServiceHandler) UpdateGtmSettings(context.Context, *connect.Request[v1.UpdateGtmSettingsRequest]) (*connect.Response[v1.UpdateGtmSettingsResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.UpdateGtmSettings is not implemented"))
+}
+
+func (UnimplementedGtmServiceHandler) ListSignalMonitors(context.Context, *connect.Request[v1.ListSignalMonitorsRequest]) (*connect.Response[v1.ListSignalMonitorsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.ListSignalMonitors is not implemented"))
+}
+
+func (UnimplementedGtmServiceHandler) UpsertSignalMonitor(context.Context, *connect.Request[v1.UpsertSignalMonitorRequest]) (*connect.Response[v1.UpsertSignalMonitorResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.UpsertSignalMonitor is not implemented"))
+}
+
+func (UnimplementedGtmServiceHandler) DeleteSignalMonitor(context.Context, *connect.Request[v1.DeleteSignalMonitorRequest]) (*connect.Response[v1.DeleteSignalMonitorResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.DeleteSignalMonitor is not implemented"))
+}
+
+func (UnimplementedGtmServiceHandler) ListSignals(context.Context, *connect.Request[v1.ListSignalsRequest]) (*connect.Response[v1.ListSignalsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.ListSignals is not implemented"))
+}
+
+func (UnimplementedGtmServiceHandler) GetSignal(context.Context, *connect.Request[v1.GetSignalRequest]) (*connect.Response[v1.GetSignalResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.GetSignal is not implemented"))
+}
+
+func (UnimplementedGtmServiceHandler) UpdateSignal(context.Context, *connect.Request[v1.UpdateSignalRequest]) (*connect.Response[v1.UpdateSignalResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.UpdateSignal is not implemented"))
+}
+
+func (UnimplementedGtmServiceHandler) CreateSignal(context.Context, *connect.Request[v1.CreateSignalRequest]) (*connect.Response[v1.CreateSignalResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.CreateSignal is not implemented"))
 }
