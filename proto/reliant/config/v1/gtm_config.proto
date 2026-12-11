@@ -84,7 +84,7 @@ message GtmConfig {
   // (FailedPrecondition). An org the list names has GTM whatever its switch
   // says. Turning this off again hides GTM from every org that only had the
   // switch; their rows are kept and count again once it is back on.
-  bool all_orgs = 5 [(forge.v1.config) = {
+  bool all_orgs = 6 [(forge.v1.config) = {
     env_var: "GTM_ALL_ORGS"
     description: "Let an owner or admin of any organization turn GTM on for it in Settings (default false: only GTM_ALLOWED_ORG_IDS)"
   }];

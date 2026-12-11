@@ -80,7 +80,7 @@ type GtmConfig struct {
 	// (FailedPrecondition). An org the list names has GTM whatever its switch
 	// says. Turning this off again hides GTM from every org that only had the
 	// switch; their rows are kept and count again once it is back on.
-	AllOrgs       bool `protobuf:"varint,5,opt,name=all_orgs,json=allOrgs,proto3" json:"all_orgs,omitempty"`
+	AllOrgs       bool `protobuf:"varint,6,opt,name=all_orgs,json=allOrgs,proto3" json:"all_orgs,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -281,7 +281,7 @@ const file_reliant_config_v1_gtm_config_proto_rawDesc = "" +
 	"\x1cGTM_ATTACH_FROM_CHAT_ENABLED*bLet GTM's agent copy an attachment stamped with the GTM org into the asset library (default false)R\x15attachFromChatEnabled\x12\xcf\x01\n" +
 	"\x15send_as_alias_enabled\x18\x04 \x01(\bB\x9b\x01\x82\xce\x18\x96\x01\n" +
 	"\x19GTM_SEND_AS_ALIAS_ENABLED\x1a\x04true*sLet a person set a Gmail send-as alias on a GTM channel or auto-send rule (default true; false refuses a new alias)R\x12sendAsAliasEnabled\x12\xa3\x01\n" +
-	"\ball_orgs\x18\x05 \x01(\bB\x87\x01\x82\xce\x18\x82\x01\n" +
+	"\ball_orgs\x18\x06 \x01(\bB\x87\x01\x82\xce\x18\x82\x01\n" +
 	"\fGTM_ALL_ORGS*rLet an owner or admin of any organization turn GTM on for it in Settings (default false: only GTM_ALLOWED_ORG_IDS)R\aallOrgs\"\xa2\n" +
 	"\n" +
 	"\x0fGtmAssetsConfig\x12\x83\x01\n" +
