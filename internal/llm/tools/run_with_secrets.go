@@ -285,7 +285,7 @@ func (p RunWithSecretsParams) validate() (secretUseRequest, error) {
 	if len(p.Argv) >= 3 && isShellName(p.Argv[0]) && p.Argv[1] == "-c" {
 		return r, errors.New("argv must not be a shell string (" + filepath.Base(p.Argv[0]) + " -c): run the program directly, or write a script and run that")
 	}
-	if !filepath.IsAbs(p.WorkingDir) && !strings.HasPrefix(p.WorkingDir, `\\`) && !(len(p.WorkingDir) > 2 && p.WorkingDir[1] == ':') {
+	if !isAbsAnyOS(p.WorkingDir) {
 		return r, errors.New("working_dir must be an absolute path (the checkout the command runs in)")
 	}
 	if len(p.Secrets) == 0 {
@@ -340,6 +340,15 @@ func (p RunWithSecretsParams) validate() (secretUseRequest, error) {
 	r.argv = append([]string(nil), p.Argv...)
 	r.workingDir = p.WorkingDir
 	return r, nil
+}
+
+// isAbsAnyOS reports whether dir is absolute on the daemon's OS, which may
+// not be the worker's: a POSIX path, a UNC path, or a drive path (C:\…).
+func isAbsAnyOS(dir string) bool {
+	if filepath.IsAbs(dir) || strings.HasPrefix(dir, "/") || strings.HasPrefix(dir, `\\`) {
+		return true
+	}
+	return len(dir) > 2 && dir[1] == ':' && (dir[2] == '\\' || dir[2] == '/')
 }
 
 // isShellName reports whether argv0 names a shell, whose -c would turn an
@@ -919,13 +928,21 @@ func ShellJoin(argv []string) string {
 	return strings.Join(out, " ")
 }
 
+func shellSafe(r rune) bool {
+	switch {
+	case r >= 'a' && r <= 'z', r >= 'A' && r <= 'Z', r >= '0' && r <= '9':
+		return true
+	}
+	return strings.ContainsRune("-_./=:,+@%", r)
+}
+
 func shellQuote(s string) string {
 	if s == "" {
 		return "''"
 	}
 	safe := true
 	for _, r := range s {
-		if !(r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || strings.ContainsRune("-_./=:,+@%", r)) {
+		if !shellSafe(r) {
 			safe = false
 			break
 		}
