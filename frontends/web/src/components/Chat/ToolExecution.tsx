@@ -54,6 +54,7 @@ import { useTasksForChat, type TaskItem } from "../../hooks/task-queries";
 import { shouldToolBeCollapsed, TOOL_COLLAPSE_SETTINGS_EVENT } from "../Settings/ToolCallSettings";
 import { ApprovalStatus, type Approval } from "../../gen/reliant/v1/approval_pb";
 import { ConnectionProposalCard } from "./ConnectionProposalCard";
+import { SecretRequestCard } from "./SecretRequestCard";
 import { asConnectionProposal, proposalDenial } from "../../lib/connectionProposal";
 import {
   ContentBlockType,
@@ -1008,7 +1009,11 @@ function ToolExecutionComponent({
         <div className="mt-1 flex min-w-0 items-center gap-2 text-ui text-muted-foreground">
           {rowLine}
         </div>
-        {proposal ? (
+        {approval.secretRequest ? (
+          <div className="mt-4">
+            <SecretRequestCard card={approval.secretRequest} approvalId={approval.id} />
+          </div>
+        ) : proposal ? (
           <div className="mt-4">
             <ConnectionProposalCard
               approval={proposal}

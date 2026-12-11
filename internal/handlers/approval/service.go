@@ -52,6 +52,12 @@ type Deps struct {
 	//
 	// forge:optional-dep
 	ConnectionGrants ConnectionGrantDecider
+	// SecretRequests closes a secret-request card (a control-plane
+	// credential request) to the state control-plane holds it in: a person
+	// decided it there, as themselves. Without it such a card is refused.
+	//
+	// forge:optional-dep
+	SecretRequests SecretRequestReconciler
 }
 
 // validateDeps returns an error if any required Deps field is nil. The

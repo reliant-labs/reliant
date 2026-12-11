@@ -114,6 +114,8 @@ var serverSafeTools = map[string]struct{}{
 	ToolListMachines: {}, ToolManageMachine: {}, ToolManageMachinePool: {},
 	// Raises an approval card and reads the connection the person made.
 	ToolProposeConnection: {},
+	// Files a request at the control plane and raises a card.
+	ToolRequestCredential: {},
 	// Forge Changes live in the control plane, reached as the user.
 	ToolListChanges: {}, ToolGetChange: {}, ToolManageChange: {}, ToolChangeResults: {},
 	// GTM is database reads and writes through internal/gtm; analytics is a

@@ -3086,6 +3086,12 @@
               "kind": "message",
               "type_name": "reliant.v1.ConnectionGrantCard",
               "optional": true
+            },
+            {
+              "name": "secret_request",
+              "kind": "message",
+              "type_name": "reliant.v1.SecretRequestCard",
+              "optional": true
             }
           ],
           "reliant.v1.ApprovalOption": [
@@ -3338,6 +3344,80 @@
               "name": "total",
               "kind": "int32"
             }
+          ],
+          "reliant.v1.SecretRequestCard": [
+            {
+              "name": "request_id",
+              "kind": "string"
+            },
+            {
+              "name": "org_id",
+              "kind": "string"
+            },
+            {
+              "name": "environment_id",
+              "kind": "string"
+            },
+            {
+              "name": "environment",
+              "kind": "string"
+            },
+            {
+              "name": "secret_name",
+              "kind": "string"
+            },
+            {
+              "name": "kind",
+              "kind": "string"
+            },
+            {
+              "name": "scopes",
+              "kind": "string",
+              "repeated": true
+            },
+            {
+              "name": "ttl",
+              "kind": "string"
+            },
+            {
+              "name": "workflow",
+              "kind": "message",
+              "type_name": "reliant.v1.ConnectionGrantWorkflow"
+            },
+            {
+              "name": "hosts",
+              "kind": "string",
+              "repeated": true
+            },
+            {
+              "name": "reason",
+              "kind": "string"
+            },
+            {
+              "name": "requested_by",
+              "kind": "string"
+            },
+            {
+              "name": "run_id",
+              "kind": "string"
+            },
+            {
+              "name": "requested_at",
+              "kind": "string"
+            },
+            {
+              "name": "expires_at",
+              "kind": "string"
+            },
+            {
+              "name": "status",
+              "kind": "enum",
+              "type_name": "reliant.v1.SecretRequestCardStatus"
+            },
+            {
+              "name": "decided_by",
+              "kind": "string"
+            }
           ]
         },
         "SchemaFiles": {
@@ -3355,7 +3435,8 @@
           "reliant.v1.DenyRequest": "reliant/v1/approval.proto",
           "reliant.v1.DenyResponse": "reliant/v1/approval.proto",
           "reliant.v1.ListApprovalsByChatRequest": "reliant/v1/approval.proto",
-          "reliant.v1.ListApprovalsByChatResponse": "reliant/v1/approval.proto"
+          "reliant.v1.ListApprovalsByChatResponse": "reliant/v1/approval.proto",
+          "reliant.v1.SecretRequestCard": "reliant/v1/approval.proto"
         },
         "Enums": {
           "reliant.v1.ApprovalStatus": [
@@ -3382,6 +3463,14 @@
             "CONNECTION_PROPOSAL_SCOPE_UNSPECIFIED",
             "CONNECTION_PROPOSAL_SCOPE_PERSONAL",
             "CONNECTION_PROPOSAL_SCOPE_ORG"
+          ],
+          "reliant.v1.SecretRequestCardStatus": [
+            "SECRET_REQUEST_CARD_STATUS_UNSPECIFIED",
+            "SECRET_REQUEST_CARD_STATUS_PENDING",
+            "SECRET_REQUEST_CARD_STATUS_APPROVED",
+            "SECRET_REQUEST_CARD_STATUS_DENIED",
+            "SECRET_REQUEST_CARD_STATUS_EXPIRED",
+            "SECRET_REQUEST_CARD_STATUS_CANCELLED"
           ]
         },
         "EnumNumbers": {
@@ -3409,6 +3498,14 @@
             0,
             1,
             2
+          ],
+          "reliant.v1.SecretRequestCardStatus": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5
           ]
         },
         "EnumGoRefs": {
@@ -3427,6 +3524,10 @@
           "reliant.v1.ConnectionProposalScope": {
             "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
             "GoName": "ConnectionProposalScope"
+          },
+          "reliant.v1.SecretRequestCardStatus": {
+            "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "GoName": "SecretRequestCardStatus"
           }
         }
       }
@@ -40747,6 +40848,12 @@
               "kind": "message",
               "type_name": "reliant.v1.InboxConnectionGrantRequest",
               "oneof": "payload"
+            },
+            {
+              "name": "secret_request",
+              "kind": "message",
+              "type_name": "reliant.v1.InboxSecretRequest",
+              "oneof": "payload"
             }
           ],
           "reliant.v1.InboxOrgProviderKeyRejected": [
@@ -40805,6 +40912,17 @@
             },
             {
               "name": "trigger_name",
+              "kind": "string"
+            }
+          ],
+          "reliant.v1.InboxSecretRequest": [
+            {
+              "name": "card",
+              "kind": "message",
+              "type_name": "reliant.v1.SecretRequestCard"
+            },
+            {
+              "name": "approval_id",
               "kind": "string"
             }
           ],
@@ -41112,6 +41230,80 @@
             }
           ],
           "reliant.v1.RestoreInboxItemResponse": [],
+          "reliant.v1.SecretRequestCard": [
+            {
+              "name": "request_id",
+              "kind": "string"
+            },
+            {
+              "name": "org_id",
+              "kind": "string"
+            },
+            {
+              "name": "environment_id",
+              "kind": "string"
+            },
+            {
+              "name": "environment",
+              "kind": "string"
+            },
+            {
+              "name": "secret_name",
+              "kind": "string"
+            },
+            {
+              "name": "kind",
+              "kind": "string"
+            },
+            {
+              "name": "scopes",
+              "kind": "string",
+              "repeated": true
+            },
+            {
+              "name": "ttl",
+              "kind": "string"
+            },
+            {
+              "name": "workflow",
+              "kind": "message",
+              "type_name": "reliant.v1.ConnectionGrantWorkflow"
+            },
+            {
+              "name": "hosts",
+              "kind": "string",
+              "repeated": true
+            },
+            {
+              "name": "reason",
+              "kind": "string"
+            },
+            {
+              "name": "requested_by",
+              "kind": "string"
+            },
+            {
+              "name": "run_id",
+              "kind": "string"
+            },
+            {
+              "name": "requested_at",
+              "kind": "string"
+            },
+            {
+              "name": "expires_at",
+              "kind": "string"
+            },
+            {
+              "name": "status",
+              "kind": "enum",
+              "type_name": "reliant.v1.SecretRequestCardStatus"
+            },
+            {
+              "name": "decided_by",
+              "kind": "string"
+            }
+          ],
           "reliant.v1.TriggerEventDefinition": [
             {
               "name": "workflow",
@@ -41301,6 +41493,7 @@
           "reliant.v1.InboxOrgProviderKeyRejected": "reliant/v1/inbox.proto",
           "reliant.v1.InboxQuestion": "reliant/v1/inbox.proto",
           "reliant.v1.InboxRefusedAutomation": "reliant/v1/inbox.proto",
+          "reliant.v1.InboxSecretRequest": "reliant/v1/inbox.proto",
           "reliant.v1.InboxStorage": "reliant/v1/inbox.proto",
           "reliant.v1.InboxWaitingForMachine": "reliant/v1/inbox.proto",
           "reliant.v1.InboxWorktreeMarked": "reliant/v1/inbox.proto",
@@ -41316,6 +41509,7 @@
           "reliant.v1.RecoveryInboxItem": "reliant/v1/inbox.proto",
           "reliant.v1.RestoreInboxItemRequest": "reliant/v1/inbox.proto",
           "reliant.v1.RestoreInboxItemResponse": "reliant/v1/inbox.proto",
+          "reliant.v1.SecretRequestCard": "reliant/v1/approval.proto",
           "reliant.v1.TriggerEventDefinition": "reliant/v1/trigger.proto",
           "reliant.v1.TriggerHealth": "reliant/v1/trigger.proto",
           "reliant.v1.TriggerSetupIssue": "reliant/v1/trigger.proto",
@@ -41363,7 +41557,16 @@
             "INBOX_ITEM_KIND_ORG_PROVIDER_KEY_REJECTED",
             "INBOX_ITEM_KIND_AUTOMATION_NO_ORG_ACCOUNT",
             "INBOX_ITEM_KIND_AUTOMATIONS_ON_PERSONAL_ACCOUNTS",
-            "INBOX_ITEM_KIND_CONNECTION_GRANT_REQUEST"
+            "INBOX_ITEM_KIND_CONNECTION_GRANT_REQUEST",
+            "INBOX_ITEM_KIND_SECRET_REQUEST"
+          ],
+          "reliant.v1.SecretRequestCardStatus": [
+            "SECRET_REQUEST_CARD_STATUS_UNSPECIFIED",
+            "SECRET_REQUEST_CARD_STATUS_PENDING",
+            "SECRET_REQUEST_CARD_STATUS_APPROVED",
+            "SECRET_REQUEST_CARD_STATUS_DENIED",
+            "SECRET_REQUEST_CARD_STATUS_EXPIRED",
+            "SECRET_REQUEST_CARD_STATUS_CANCELLED"
           ],
           "reliant.v1.TriggerHealthStatus": [
             "TRIGGER_HEALTH_STATUS_UNSPECIFIED",
@@ -41417,7 +41620,16 @@
             15,
             16,
             17,
-            18
+            18,
+            19
+          ],
+          "reliant.v1.SecretRequestCardStatus": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5
           ],
           "reliant.v1.TriggerHealthStatus": [
             0,
@@ -41449,6 +41661,10 @@
           "reliant.v1.InboxItemKind": {
             "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
             "GoName": "InboxItemKind"
+          },
+          "reliant.v1.SecretRequestCardStatus": {
+            "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "GoName": "SecretRequestCardStatus"
           },
           "reliant.v1.TriggerHealthStatus": {
             "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
@@ -83514,6 +83730,19 @@
     },
     {
       "consumer": "Approval",
+      "field": "SecretRequests",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/approval.SecretRequestReconciler",
+      "methods": [],
+      "candidates": [],
+      "providers": [
+        "Database",
+        "InternalControlPlane",
+        "TokenAuthority"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "Approval",
       "field": "Signals",
       "interface": "github.com/reliant-labs/reliant/internal/handlers/approval.Signaler",
       "methods": [],
@@ -85129,6 +85358,19 @@
       ],
       "providers": [
         "Database"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "Inbox",
+      "field": "SecretRequests",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/inbox.SecretRequests",
+      "methods": [],
+      "candidates": [],
+      "providers": [
+        "Database",
+        "InternalControlPlane",
+        "TokenAuthority"
       ],
       "resolution": "composition_expression"
     },

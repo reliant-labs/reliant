@@ -1860,6 +1860,17 @@ var generatedToolParams = map[string]ToolParams{
 		},
 		Unbindable: map[string]string{},
 	},
+	"request_credential": {
+		Bindable: map[string]struct{}{
+			"environment":   {},
+			"hosts":         {},
+			"reason":        {},
+			"secret_name":   {},
+			"workflow_id":   {},
+			"workflow_path": {},
+		},
+		Unbindable: map[string]string{},
+	},
 	"request_machine": {
 		Bindable: map[string]struct{}{
 			"reason": {},

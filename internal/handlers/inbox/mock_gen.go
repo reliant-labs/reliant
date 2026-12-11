@@ -2051,6 +2051,53 @@ func (m *MockGrantRequests) PendingGrantRequestOrgIDsCalls() []MockGrantRequests
 // Compile-time check.
 var _ GrantRequests = (*MockGrantRequests)(nil)
 
+// forge:section MockSecretRequests
+// forge:hash=82d77a7a2d1d5f39f816d92541d99e59a5b7f473c82d829711900d790e19055e
+
+// MockSecretRequests is a test mock for the SecretRequests interface.
+//
+// The embedded contractkit.Recorder records every call so tests can
+// assert call counts and captured arguments; each method's <Method>Calls
+// returns its calls with every argument as a named, typed field. Set
+// XxxFunc fields to override per-method behaviour; unset methods return the
+// canonical "MockSecretRequests.<Method>Func not set" error.
+type MockSecretRequests struct {
+	contractkit.Recorder
+	PendingFunc func(context.Context, []string) ([]*core.Approval, error)
+}
+
+// Pending records the call and delegates to PendingFunc when set.
+func (m *MockSecretRequests) Pending(ctx context.Context, orgIDs []string) ([]*core.Approval, error) {
+	m.Recorder.Record("Pending", ctx, orgIDs)
+	if m.PendingFunc != nil {
+		return m.PendingFunc(ctx, orgIDs)
+	}
+	return nil, contractkit.MockNotSet("MockSecretRequests", "Pending")
+}
+
+// MockSecretRequestsPendingCall is one recorded call of MockSecretRequests.Pending, one
+// field per parameter.
+type MockSecretRequestsPendingCall struct {
+	Ctx    context.Context
+	OrgIDs []string
+}
+
+// PendingCalls returns every recorded Pending call, oldest first, with
+// its arguments typed. It reads the same log as Calls("Pending").
+func (m *MockSecretRequests) PendingCalls() []MockSecretRequestsPendingCall {
+	var out []MockSecretRequestsPendingCall
+	for _, c := range m.Recorder.Calls("Pending") {
+		var r MockSecretRequestsPendingCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.OrgIDs, _ = c.Args[1].([]string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// Compile-time check.
+var _ SecretRequests = (*MockSecretRequests)(nil)
+
 // forge:section MockMarkDecisionStore
 // forge:hash=48269a71d75437a91c1cc8943a5b9ccf44307730ba0240ff85f3dbc1310c8a67
 

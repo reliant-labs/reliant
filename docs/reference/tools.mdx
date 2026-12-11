@@ -45,7 +45,7 @@ Tools are organized by tags for filtering:
 - [Information Retrieval](#information-retrieval) (6 tools)
 - [Workflow Management](#workflow-management) (28 tools)
 - [System & Execution](#system--execution) (4 tools)
-- [Other Tools](#other-tools) (151 tools)
+- [Other Tools](#other-tools) (152 tools)
 
 ---
 
@@ -1981,6 +1981,7 @@ _Miscellaneous tools and utilities._
 | [`metadata_writer`](#metadata_writer) | - | Writes and updates project metadata YAML file |
 | [`propose_connection`](#propose_connection) | - | Ask the person to connect an integration you need: GitHub, Slack, Gmail, Twilio, or an HTTP API (... |
 | [`report_bug`](#report_bug) | readonly, coding:plan, coding:default | Report a defect in Reliant itself, or in forge, to the Reliant engineering team. One call files i... |
+| [`request_credential`](#request_credential) | - | Ask an owner or admin of this chat's organization to let a workflow use a secret from the hosted ... |
 | [`request_machine`](#request_machine) | - | Offer the user the choice to connect a machine, when the task genuinely needs their computer. |
 | [`send_to_run`](#send_to_run) | runs | Send a message to another top-level run that is still going, as if the user had typed it into tha... |
 | [`sentry__event_get`](#sentry__event_get) | integration | Fetch one event of an issue: by default the latest; "recommended" is Sentry's pick of the most us... |
@@ -3430,6 +3431,16 @@ Use it when the product misbehaves, not the user's code:
 Do not use it for bugs in the user's own application, for test or build failures in their code, or for your own mistakes.
 
 File each defect once: a repeat in this chat returns the first report's id. Put what you observed in evidence — exact commands, error text, file paths, ids — never credentials or the user's file contents. Then carry on with your task, and still tell the user when the defect blocks them.
+
+---
+
+### request_credential
+
+Ask an owner or admin of this chat's organization to let a workflow use a secret from the hosted secret store. This only FILES a request: it never returns, creates or changes a secret, and grants nothing by itself. The request appears in the admins' Inbox (and they are emailed); one of them approves or denies it as themselves. Do not wait for the answer: tell the person the request is pending, and run the workflow again once it is approved.
+
+Use it when a workflow step that uses a declared secret (secrets: in the workflow YAML, used in an http/request@1 header or credential: `{secret: NAME}`) is refused because the workflow is not allowed to use it, or before a new workflow's first run. A refused run files the same request by itself.
+
+Name exactly one workflow: workflow_id for a saved (account) workflow, or workflow_path for a project workflow file (relative to the project root). The request is for the workflow's current version: an edit after approval needs a new request. hosts are the only hosts the secret may be sent to (exact host names, https on port 443, no wildcards): name only the API hosts the workflow calls with it.
 
 ---
 

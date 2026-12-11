@@ -682,7 +682,14 @@ type AccessToken struct {
 	// snapshot of a set that follows the person's grants. A UI shows it as "all
 	// permissions". Saving scopes back unchanged (UpdateMyToken) keeps the
 	// wildcard; removing any scope turns it into exactly the list submitted.
-	AllScopes     bool `protobuf:"varint,14,opt,name=all_scopes,json=allScopes,proto3" json:"all_scopes,omitempty"`
+	AllScopes bool `protobuf:"varint,14,opt,name=all_scopes,json=allScopes,proto3" json:"all_scopes,omitempty"`
+	// minted_by names the platform service that minted this token for its
+	// acting user (for example "reliant:gtm-analytics"), rather than the user
+	// themselves; empty for a token the user, an admin or a device minted, and
+	// for every token minted before it was recorded. A client may show such a
+	// token as "minted by Reliant for ..." and keep it out of a device list.
+	// Attribution only: it says nothing about what the token may do.
+	MintedBy      string `protobuf:"bytes,15,opt,name=minted_by,json=mintedBy,proto3" json:"minted_by,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -813,6 +820,13 @@ func (x *AccessToken) GetAllScopes() bool {
 		return x.AllScopes
 	}
 	return false
+}
+
+func (x *AccessToken) GetMintedBy() string {
+	if x != nil {
+		return x.MintedBy
+	}
+	return ""
 }
 
 type CreateTokenRequest struct {
@@ -2297,7 +2311,7 @@ const file_services_access_token_v1_access_token_proto_rawDesc = "" +
 	"\x06member\x18\x01 \x01(\v2 .controlplane.v1.OrgMemberGrantsR\x06member\"5\n" +
 	"\x0fResourceBinding\x12\x12\n" +
 	"\x04kind\x18\x01 \x01(\tR\x04kind\x12\x0e\n" +
-	"\x02id\x18\x02 \x01(\tR\x02id\"\xc4\x04\n" +
+	"\x02id\x18\x02 \x01(\tR\x02id\"\xe1\x04\n" +
 	"\vAccessToken\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12%\n" +
@@ -2318,7 +2332,8 @@ const file_services_access_token_v1_access_token_proto_rawDesc = "" +
 	"\bresource\x18\f \x01(\v2 .controlplane.v1.ResourceBindingR\bresource\x12\x1c\n" +
 	"\tephemeral\x18\r \x01(\bR\tephemeral\x12\x1d\n" +
 	"\n" +
-	"all_scopes\x18\x0e \x01(\bR\tallScopes\"\xe0\x01\n" +
+	"all_scopes\x18\x0e \x01(\bR\tallScopes\x12\x1b\n" +
+	"\tminted_by\x18\x0f \x01(\tR\bmintedBy\"\xe0\x01\n" +
 	"\x12CreateTokenRequest\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x16\n" +
 	"\x06scopes\x18\x02 \x03(\tR\x06scopes\x129\n" +

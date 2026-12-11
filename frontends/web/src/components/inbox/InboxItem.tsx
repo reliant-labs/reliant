@@ -36,7 +36,7 @@ import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { Code, ConnectError } from "@connectrpc/connect";
-import { AlertTriangle, CalendarX, CheckCircle2, ChevronDown, FolderX, HardDrive, HelpCircle, ListTodo, MonitorPause, PauseCircle, Settings2, Shield, X } from "lucide-react";
+import { AlertTriangle, CalendarX, CheckCircle2, ChevronDown, FolderX, HardDrive, HelpCircle, KeyRound, ListTodo, MonitorPause, PauseCircle, Settings2, Shield, X } from "lucide-react";
 import { toast } from "sonner";
 
 import {
@@ -69,6 +69,7 @@ import { ApprovalBatchConfirm } from "../Chat/ApprovalBatchConfirm";
 import { ApprovalCardView } from "../Chat/ApprovalCardView";
 import { parseApprovalCard, planApprovalBatch, type ApprovalBatchPlan } from "@/lib/approvalCard";
 import { LinkifiedText } from "../Chat/LinkifiedText";
+import { SecretRequestCard } from "../Chat/SecretRequestCard";
 import { QuestionPrompt, type QuestionAnswer } from "../Chat/QuestionPrompt";
 import { askUserQuestionItems, isTaskAskUserMetadata } from "../Chat/askUserUtils";
 import { TaskPrompt } from "../Chat/TaskPrompt";
@@ -173,7 +174,7 @@ export function InboxItem({ item, showProject, onDismiss, nested, apartReason }:
   const [handled, setHandled] = useState<string | null>(null);
   // An approval opens with its whole card showing: what it grants is read
   // before Approve is reachable, and Approve sits under it.
-  const [expanded, setExpanded] = useState(item.payload.case === "approval");
+  const [expanded, setExpanded] = useState(item.payload.case === "approval" || item.payload.case === "secretRequest");
   const queryClient = useQueryClient();
 
   // "Already handled": show it, then take the row out (§8.3).
@@ -468,6 +469,8 @@ function KindIcon({ kind, task = false }: { kind: InboxItemKind; task?: boolean 
   switch (kind) {
     case InboxItemKind.APPROVAL:
       return <Shield className={className} aria-label="Approval" />;
+    case InboxItemKind.SECRET_REQUEST:
+      return <KeyRound className={className} aria-label="Secret request" />;
     case InboxItemKind.QUESTION:
       return task ? (
         <ListTodo className={className} aria-label="To-do" />
@@ -648,6 +651,12 @@ export function automationFailureDetail(failure: InboxAutomationFailing): string
 function rowDetail(item: InboxItemData): { node: ReactNode; title: string } | null {
   const { payload } = item;
   switch (payload.case) {
+    case "secretRequest": {
+      const card = payload.value.card;
+      if (!card) return null;
+      const text = `${card.secretName} · sent to ${card.hosts.join(", ") || "no hosts"}`;
+      return { node: text, title: text };
+    }
     case "approval": {
       // The lead sentence; the rest of the card is the expansion.
       const lead = parseApprovalCard(payload.value.title).lead;
@@ -836,7 +845,7 @@ export function processesDetail(storage: InboxStorageData): string {
  * answer form, or an approval (which is decided under its full card).
  */
 function hasExpansion(item: InboxItemData): boolean {
-  if (item.payload.case === "approval") return true;
+  if (item.payload.case === "approval" || item.payload.case === "secretRequest") return true;
   return item.payload.case === "question" && askUserQuestionItems(item.payload.value.metadata) !== null;
 }
 
@@ -862,6 +871,7 @@ function InlineAction({ item, expanded, onToggle }: InlineActionProps) {
   }
   switch (payload.case) {
     case "approval":
+    case "secretRequest":
       // Approve and Deny are in the expansion, under what is approved.
       return onToggle ? (
         <button type="button" className={actionButtonClass} aria-expanded={expanded} onClick={onToggle}>
@@ -1009,6 +1019,20 @@ function Expansion({
             onFailure={onRaceOrError}
           />
         )}
+      </CardInset>
+    );
+  }
+  if (item.payload.case === "secretRequest") {
+    const { card, approvalId } = item.payload.value;
+    if (!card) return null;
+    return (
+      <CardInset padding="sm">
+        <SecretRequestCard
+          card={card}
+          approvalId={approvalId}
+          // The card says what happened; the row leaves after a moment.
+          onDecided={() => window.setTimeout(() => removeInboxItems([item.itemId]), ALREADY_HANDLED_MS)}
+        />
       </CardInset>
     );
   }

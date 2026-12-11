@@ -81,6 +81,7 @@ func TestStored(t *testing.T) {
 		{"reply", ptr("reply"), approvalkind.Reply},
 		{"manage", ptr("manage"), approvalkind.Manage},
 		{"owner", ptr("owner"), approvalkind.Owner},
+		{"org admin", ptr("org_admin"), approvalkind.OrgAdmin},
 		{"unknown", ptr("view"), approvalkind.Owner},
 		{"case matters", ptr("Reply"), approvalkind.Owner},
 	}
@@ -92,7 +93,7 @@ func TestStored(t *testing.T) {
 		})
 	}
 	// What For writes, Stored reads back unchanged.
-	for _, r := range []approvalkind.Role{approvalkind.Reply, approvalkind.Manage, approvalkind.Owner} {
+	for _, r := range []approvalkind.Role{approvalkind.Reply, approvalkind.Manage, approvalkind.Owner, approvalkind.OrgAdmin} {
 		s := r.String()
 		if got := approvalkind.Stored(&s); got != r {
 			t.Fatalf("Stored(%q) = %q, want it back", s, got)
@@ -102,7 +103,7 @@ func TestStored(t *testing.T) {
 
 // Levels nest, and an unknown level or requirement fails closed.
 func TestAllows(t *testing.T) {
-	levels := []approvalkind.Role{approvalkind.Reply, approvalkind.Manage, approvalkind.Owner, "view", ""}
+	levels := []approvalkind.Role{approvalkind.Reply, approvalkind.Manage, approvalkind.Owner, approvalkind.OrgAdmin, "view", ""}
 	want := map[[2]approvalkind.Role]bool{
 		{approvalkind.Reply, approvalkind.Reply}:   true,
 		{approvalkind.Manage, approvalkind.Reply}:  true,
@@ -113,6 +114,15 @@ func TestAllows(t *testing.T) {
 		// An unknown requirement is owner's.
 		{approvalkind.Owner, "view"}: true,
 		{approvalkind.Owner, ""}:     true,
+		// OrgAdmin is decided off the chat: no chat level allows it. Held,
+		// it allows everything a chat level needs; nothing grants it as a
+		// chat level.
+		{approvalkind.OrgAdmin, approvalkind.Reply}:    true,
+		{approvalkind.OrgAdmin, approvalkind.Manage}:   true,
+		{approvalkind.OrgAdmin, approvalkind.Owner}:    true,
+		{approvalkind.OrgAdmin, approvalkind.OrgAdmin}: true,
+		{approvalkind.OrgAdmin, "view"}:                true,
+		{approvalkind.OrgAdmin, ""}:                    true,
 	}
 	for _, have := range levels {
 		for _, need := range levels {
