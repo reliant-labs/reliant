@@ -23,6 +23,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/workflow/builtin"
 	v2 "github.com/reliant-labs/reliant/internal/workflow/runtime"
 	"github.com/reliant-labs/reliant/internal/workflow/workflowcatalog"
+	"github.com/reliant-labs/reliant/internal/workflow/workflowref"
 	"github.com/reliant-labs/reliant/internal/workflow/workflowsource"
 )
 
@@ -385,6 +386,7 @@ func discoverProjectWorkflowsFromDB(repo workflowsource.ProjectStore, ctx contex
 		if entry.Address != entry.Slug {
 			listedName = entry.Address
 		}
+		projectPath := workflowref.ProjectRelative(entry.Location())
 		items = append(items, &reliantv1.WorkflowListItem{
 			ValidationErrors: addressWarnings,
 			Name:             listedName,
@@ -405,6 +407,8 @@ func discoverProjectWorkflowsFromDB(repo workflowsource.ProjectStore, ctx contex
 			AutomationOnly:  protoWf.AutomationOnly,
 			Permissions:     protoWf.Permissions,
 			Triggers:        protoWf.Triggers,
+			// The file a connection grant names this workflow by.
+			Path: &projectPath,
 		})
 	}
 

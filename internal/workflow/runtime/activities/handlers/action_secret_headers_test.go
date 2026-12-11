@@ -3,12 +3,15 @@ package handlers
 import (
 	"context"
 	"crypto/x509"
+	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -256,6 +259,80 @@ func TestSecretHeaderFailureCarriesNoValue(t *testing.T) {
 	for name, text := range map[string]string{"output": outputText(t, out), "ledger": ledger.dump(t), "logs": logs} {
 		assert.NotContains(t, text, stagingKey, name)
 	}
+}
+
+// A server that echoes the key back has it replaced with [secret] in what the
+// step records, raw or encoded. The JSON case matters on its own: encoding/json
+// writes the key's & as \u0026, so the raw value never appears in the body.
+func TestSecretHeaderEchoedBackIsScrubbedInEveryEncoding(t *testing.T) {
+	srv := netguardtest.NewTLSServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		auth := r.Header.Get("Authorization")
+		key := strings.TrimPrefix(auth, "Bearer ")
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]string{
+			"json":   key,
+			"base64": base64.StdEncoding.EncodeToString([]byte(key)),
+			"hex":    hex.EncodeToString([]byte(key)),
+			"query":  url.QueryEscape(key),
+			"header": base64.StdEncoding.EncodeToString([]byte(auth)),
+		})
+	}))
+	a := httpActivity(srv, nil, traderResolver())
+	out, _, logs := runSecretAction(t, a, httpAction(t, map[string]any{
+		"url": srv.URL + "/echo", "method": "GET",
+		"headers": map[string]any{"Authorization": "Bearer " + stepsecrets.Marker("TRADER_KEY")},
+	}))
+	require.False(t, out.GetIsError(), out.GetContent())
+
+	echoed, ok := out.GetData().AsMap()["json"].(map[string]any)
+	require.True(t, ok, "the response is decoded: %v", out.GetData().AsMap())
+	for _, field := range []string{"json", "base64", "hex", "query"} {
+		assert.Equal(t, "[secret]", echoed[field], field)
+	}
+	header, _ := echoed["header"].(string)
+	assert.Contains(t, header, "[secret]", "the key inside a longer base64 stream")
+
+	key := []byte(stagingKey)
+	for name, text := range map[string]string{"output": outputText(t, out), "content": out.GetContent(), "logs": logs} {
+		for _, form := range []string{
+			stagingKey, `stg_live/secret+value\u0026k=1`, base64.StdEncoding.EncodeToString(key),
+			hex.EncodeToString(key), url.QueryEscape(stagingKey), base64.StdEncoding.EncodeToString([]byte("Bearer " + stagingKey)),
+		} {
+			assert.NotContains(t, text, form, name)
+		}
+	}
+}
+
+// A numeric hex echo becomes an unquoted replacement in serialized JSON.
+// If that cannot be decoded, the original structured data must not survive.
+func TestSecretHeaderNumericHexEchoFailsClosed(t *testing.T) {
+	const key = "ABCDEFGH"
+	srv := netguardtest.NewTLSServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"hex":4142434445464748,"raw":"ABCDEFGH"}`))
+	}))
+	resolver := &fakeResolver{values: map[stepsecrets.Ref]string{
+		{Environment: "trader/staging", Name: "TRADER_KEY"}: key,
+	}}
+	a := httpActivity(srv, nil, resolver)
+	out, _, logs := runSecretAction(t, a, httpAction(t, map[string]any{
+		"url": srv.URL + "/echo", "method": "GET",
+		"headers": map[string]any{"Authorization": "Bearer " + stepsecrets.Marker("TRADER_KEY")},
+	}))
+	require.False(t, out.GetIsError(), out.GetContent())
+	assert.Empty(t, out.GetData().AsMap(), "invalid scrubbed JSON must discard structured data")
+	for name, text := range map[string]string{"output": outputText(t, out), "content": out.GetContent(), "logs": logs} {
+		assert.NotContains(t, text, key, name)
+		assert.NotContains(t, text, hex.EncodeToString([]byte(key)), name)
+	}
+}
+
+// A value too short for its encodings to be masked safely is still masked raw,
+// as it always was; a step's secret has no minimum length.
+func TestSecretHeaderCredentialScrubsAShortValueRaw(t *testing.T) {
+	cred, err := newSecretHeaderCredential([]secretHeader{{name: "X-Pin", secret: "PIN"}}, stepsecrets.Values{"PIN": "4242"})
+	require.NoError(t, err)
+	assert.Equal(t, "pin [secret], hex 34323432", cred.Scrub("pin 4242, hex 34323432"))
 }
 
 // A step cannot echo a secret: a marker anywhere but a header slot — even one
