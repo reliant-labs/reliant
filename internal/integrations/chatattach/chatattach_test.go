@@ -1,0 +1,218 @@
+// Copyright (c) 2025 Reliant Labs
+
+package chatattach_test
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"strings"
+	"sync"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/reliant-labs/reliant/internal/attachment"
+	"github.com/reliant-labs/reliant/internal/authz"
+	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/integrations/chatattach"
+	"github.com/reliant-labs/reliant/internal/integrations/httpaction"
+)
+
+// fakeStore is chatattach.Store over maps.
+type fakeStore struct {
+	mu          sync.Mutex
+	chats       map[string]*db.Chat
+	attachments map[string]*db.Attachment
+	getErr      error
+}
+
+func newStore(chats ...*db.Chat) *fakeStore {
+	s := &fakeStore{chats: map[string]*db.Chat{}, attachments: map[string]*db.Attachment{}}
+	for _, c := range chats {
+		s.chats[c.ID] = c
+	}
+	return s
+}
+
+func (s *fakeStore) GetChat(_ context.Context, id string) (*db.Chat, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.chats[id], nil
+}
+
+func (s *fakeStore) GetAttachment(_ context.Context, id string) (*db.Attachment, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.getErr != nil {
+		return nil, s.getErr
+	}
+	return s.attachments[id], nil
+}
+
+func (s *fakeStore) CreateAttachment(_ context.Context, a *db.Attachment) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.attachments[a.ID] = a
+	return nil
+}
+
+func (s *fakeStore) put(a *db.Attachment) { s.attachments[a.ID] = a }
+
+// members is an authz.Membership: member[user+"/"+org] is a live membership.
+type members map[string]bool
+
+func (m members) IsMember(_ context.Context, userID, orgID string) (bool, bool, error) {
+	return m[userID+"/"+orgID], true, nil
+}
+
+func strp(s string) *string { return &s }
+
+func TestForChatWithoutChatOrStoreIsNil(t *testing.T) {
+	t.Parallel()
+	assert.Nil(t, chatattach.ForChat(newStore(), ""), "no chat: no attachments here")
+	assert.Nil(t, chatattach.ForChat(nil, "chat-1"), "no store: no attachments here")
+}
+
+// The chat's owner opens their own attachment; another user's id, a file
+// reference with no bytes, and an id that does not exist are all the same
+// not-found, so an id is never an oracle.
+func TestOpenOnlyTheChatOwnersAttachmentWithBytes(t *testing.T) {
+	t.Parallel()
+	store := newStore(&db.Chat{ID: "chat-1", UserID: "alice"})
+	store.put(&db.Attachment{ID: "mine", UserID: "alice", Filename: "q3.pdf", MimeType: "application/pdf", Content: []byte("%PDF-1")})
+	store.put(&db.Attachment{ID: "bobs", UserID: "bob", Filename: "salary.pdf", MimeType: "application/pdf", Content: []byte("%PDF-2")})
+	store.put(&db.Attachment{ID: "ref", UserID: "alice", Filename: "main.go", FilePath: "alice/main.go"})
+	att := chatattach.ForChat(store, "chat-1")
+	ctx := context.Background()
+
+	f, err := att.Open(ctx, "mine", 0)
+	require.NoError(t, err)
+	assert.Equal(t, &httpaction.AttachmentFile{Filename: "q3.pdf", MimeType: "application/pdf", Content: []byte("%PDF-1")}, f)
+
+	for _, id := range []string{"bobs", "ref", "missing", " "} {
+		_, err := att.Open(ctx, id, 0)
+		assert.ErrorIs(t, err, httpaction.ErrAttachmentNotFound, id)
+	}
+}
+
+func TestOpenCapsByMaxBytes(t *testing.T) {
+	t.Parallel()
+	store := newStore(&db.Chat{ID: "chat-1", UserID: "alice"})
+	store.put(&db.Attachment{ID: "big", UserID: "alice", Filename: "big.bin", Content: make([]byte, 11)})
+	att := chatattach.ForChat(store, "chat-1")
+
+	_, err := att.Open(context.Background(), "big", 10)
+	assert.ErrorIs(t, err, httpaction.ErrAttachmentTooLarge)
+	_, err = att.Open(context.Background(), "big", 11)
+	assert.NoError(t, err, "exactly maxBytes fits")
+	_, err = att.Open(context.Background(), "big", 0)
+	assert.NoError(t, err, "maxBytes <= 0 is no cap")
+}
+
+// A chat whose owner is gone (or never existed) opens nothing, and a read
+// failure is an error, not a not-found that would hide an outage.
+func TestOpenWithoutOwnerOrOnReadFailure(t *testing.T) {
+	t.Parallel()
+	store := newStore()
+	store.put(&db.Attachment{ID: "a", UserID: "alice", Content: []byte("x")})
+	_, err := chatattach.ForChat(store, "gone").Open(context.Background(), "a", 0)
+	assert.ErrorIs(t, err, httpaction.ErrAttachmentNotFound)
+
+	broken := newStore(&db.Chat{ID: "chat-1", UserID: "alice"})
+	broken.getErr = errors.New("db down")
+	_, err = chatattach.ForChat(broken, "chat-1").Open(context.Background(), "a", 0)
+	require.Error(t, err)
+	assert.NotErrorIs(t, err, httpaction.ErrAttachmentNotFound)
+}
+
+// In an org's chat only an attachment stamped with that org opens, and only
+// while the owner is a live member: one from another org, or stamped with
+// none, stays put. A personal chat opens only the owner's attachments of no
+// org.
+func TestOpenInAnOrgChatTakesOnlyThatOrgsAttachments(t *testing.T) {
+	t.Parallel()
+	store := newStore(
+		&db.Chat{ID: "org-chat", UserID: "alice", OrgID: strp("acme")},
+		&db.Chat{ID: "personal", UserID: "alice"},
+	)
+	store.put(&db.Attachment{ID: "acme", UserID: "alice", OrgID: strp("acme"), Content: []byte("a")})
+	store.put(&db.Attachment{ID: "globex", UserID: "alice", OrgID: strp("globex"), Content: []byte("g")})
+	store.put(&db.Attachment{ID: "none", UserID: "alice", Content: []byte("n")})
+	member := authz.WithMembership(context.Background(), members{"alice/acme": true, "alice/globex": true})
+
+	org := chatattach.ForChat(store, "org-chat")
+	_, err := org.Open(member, "acme", 0)
+	assert.NoError(t, err)
+	for _, id := range []string{"globex", "none"} {
+		_, err := org.Open(member, id, 0)
+		assert.ErrorIs(t, err, httpaction.ErrAttachmentNotFound, id)
+	}
+
+	left := authz.WithMembership(context.Background(), members{})
+	_, err = org.Open(left, "acme", 0)
+	assert.ErrorIs(t, err, httpaction.ErrAttachmentNotFound, "an owner no longer in the org reads none of its files")
+
+	personal := chatattach.ForChat(store, "personal")
+	_, err = personal.Open(member, "none", 0)
+	assert.NoError(t, err)
+	for _, id := range []string{"acme", "globex"} {
+		_, err := personal.Open(member, id, 0)
+		assert.ErrorIs(t, err, httpaction.ErrAttachmentNotFound, "a personal chat never sends an org's file: %s", id)
+	}
+}
+
+// Save stores a row owned by the chat's owner, stamped with the chat's org,
+// with its hash and size, and the id it returns opens in the same chat.
+func TestSaveStampsOwnerOrgAndOpensAgain(t *testing.T) {
+	t.Parallel()
+	store := newStore(&db.Chat{ID: "chat-1", UserID: "alice", OrgID: strp("acme")})
+	ctx := authz.WithMembership(context.Background(), members{"alice/acme": true})
+	att := chatattach.ForChat(store, "chat-1")
+	content := []byte("%PDF-1.7 invoice")
+
+	id, err := att.Save(ctx, httpaction.AttachmentFile{Filename: "../../invoice.pdf", Content: content})
+	require.NoError(t, err)
+	row := store.attachments[id]
+	require.NotNil(t, row)
+	sum := sha256.Sum256(content)
+	assert.Equal(t, "alice", row.UserID)
+	assert.Equal(t, strp("acme"), row.OrgID)
+	assert.Equal(t, int64(len(content)), row.Size)
+	assert.Equal(t, hex.EncodeToString(sum[:]), *row.FileHash)
+	assert.Equal(t, "invoice.pdf", row.Filename, "a vendor's name cannot climb out of the attachment's directory")
+	assert.Equal(t, "alice/"+id+"/invoice.pdf", row.FilePath)
+	assert.Equal(t, "application/pdf", row.MimeType, "an empty MIME type comes from the extension")
+	assert.Equal(t, string(attachment.TypeDocument), row.AttachmentType, "typed as an upload of the same name")
+
+	f, err := att.Open(ctx, id, 0)
+	require.NoError(t, err)
+	assert.Equal(t, content, f.Content)
+}
+
+func TestSaveTypesAFileNoUploadAcceptsAsAReference(t *testing.T) {
+	t.Parallel()
+	store := newStore(&db.Chat{ID: "chat-1", UserID: "alice"})
+	id, err := chatattach.ForChat(store, "chat-1").Save(context.Background(),
+		httpaction.AttachmentFile{Filename: "data.zip", MimeType: "application/zip", Content: []byte("PK")})
+	require.NoError(t, err)
+	assert.Equal(t, string(attachment.TypeFileReference), store.attachments[id].AttachmentType)
+	assert.Equal(t, "application/zip", store.attachments[id].MimeType)
+}
+
+func TestSaveRefusesEmptyOversizedAndOwnerless(t *testing.T) {
+	t.Parallel()
+	store := newStore(&db.Chat{ID: "chat-1", UserID: "alice"})
+	att := chatattach.ForChat(store, "chat-1")
+
+	_, err := att.Save(context.Background(), httpaction.AttachmentFile{Filename: "empty.txt"})
+	require.Error(t, err)
+	_, err = att.Save(context.Background(), httpaction.AttachmentFile{Filename: "huge.bin", Content: make([]byte, chatattach.MaxSaveBytes+1)})
+	assert.ErrorIs(t, err, httpaction.ErrAttachmentTooLarge)
+	_, err = chatattach.ForChat(store, "gone").Save(context.Background(), httpaction.AttachmentFile{Filename: "a.txt", Content: []byte("a")})
+	require.Error(t, err)
+	assert.True(t, strings.Contains(err.Error(), "owner"), err.Error())
+	assert.Empty(t, store.attachments, "nothing refused is stored")
+}

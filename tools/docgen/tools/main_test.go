@@ -43,3 +43,18 @@ func TestReferenceSkipsFeatureGatedTags(t *testing.T) {
 		t.Fatalf("the rendered reference names the gated tag")
 	}
 }
+
+// A deprecated tool stays in the reference, marked deprecated with its
+// replacement in its row and its section.
+func TestReferenceMarksDeprecatedTools(t *testing.T) {
+	tools.DeprecateToolForTest(t, "gmail__message_send", "Use gmail__send_message.")
+
+	toolInfos, tagInfos := extractFromRegistry()
+	markdown := generateMarkdown(toolInfos, tagInfos, true)
+	if !strings.Contains(markdown, "| [`gmail__message_send`](#gmail__message_send) | integration | **Deprecated.** Use gmail__send_message. |") {
+		t.Fatalf("the deprecated tool's row does not say it is deprecated")
+	}
+	if !strings.Contains(markdown, "### gmail__message_send\n\n**Tags:** `integration`\n\n**Deprecated:** Use gmail__send_message.") {
+		t.Fatalf("the deprecated tool's section does not say it is deprecated")
+	}
+}
