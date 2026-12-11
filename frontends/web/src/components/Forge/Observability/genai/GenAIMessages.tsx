@@ -93,6 +93,14 @@ export function GenAIMessages({ scope, spans, traceId, span }: { scope: ObsScope
   } else if (content.data?.state !== "captured") {
     // An unspecified or newer state is never read as "captured but empty".
     body = <Note testId="genai-messages-unavailable">Captured content is unavailable for this trace.</Note>;
+  } else if (items.length === 0 && content.data.truncated) {
+    // The read stopped at its limit: other steps' content may have filled it,
+    // so an absence here is unknown, never "nothing captured".
+    body = (
+      <Note testId="genai-messages-incomplete">
+        This step&apos;s content is not in this read: the trace captured more than one read returns, and other steps filled it.
+      </Note>
+    );
   } else if (items.length === 0) {
     body = <Note testId="genai-messages-empty">No content was captured for this step.</Note>;
   } else {
@@ -109,7 +117,7 @@ export function GenAIMessages({ scope, spans, traceId, span }: { scope: ObsScope
     <section aria-label="Messages" className="space-y-2" data-testid="genai-messages">
       <h4 className="text-xs font-semibold text-ink-muted">Messages</h4>
       {body}
-      {content.data?.truncated && items.length > 0 && <Note testId="genai-messages-truncated">More content was captured than one read returns.</Note>}
+      {content.data?.truncated && <Note testId="genai-messages-truncated">More content was captured than one read returns.</Note>}
       <p className="text-xs text-ink-muted">Content reads are audited.</p>
     </section>
   );

@@ -139,6 +139,15 @@ describe("GenAI messages", () => {
     expect(within(pane).queryByTestId("genai-messages-retry")).not.toBeInTheDocument();
   });
 
+  it("never claims a step captured nothing when the trace's read was truncated", async () => {
+    const { api } = agentApi(async () => ({ state: "captured", truncated: true, items: [item("m2", 0, "user", "input", "a later turn's prompt")] }));
+    renderPanel(api, { view: "traces", trace: AGENT_TRACE_ID });
+    const pane = await selectModelStep();
+    expect(await within(pane).findByTestId("genai-messages-incomplete")).toHaveTextContent("This step's content is not in this read");
+    expect(within(pane).queryByTestId("genai-messages-empty")).toBeNull();
+    expect(within(pane).getByTestId("genai-messages-truncated")).toHaveTextContent("More content was captured than one read returns.");
+  });
+
   it("offers a retry for any other failure", async () => {
     let calls = 0;
     const { api, getContent } = agentApi(async () => {
