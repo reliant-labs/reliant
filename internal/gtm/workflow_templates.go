@@ -157,9 +157,9 @@ var defaultWorkflowTemplates = []DefaultWorkflowTemplate{
 		Name:          "Monthly investor update",
 		Purpose:       WorkflowOther,
 		NeedsMCP:      false,
-		RequiredTools: []string{"check_gtm_claims", "get_gtm_campaign_brief", "list_gtm_calendar", "list_gtm_campaigns", "list_gtm_prospects", "read_product_analytics", "save_gtm_item"},
-		Version:       1,
-		DescriptionMD: "On the 1st of every month (or by hand), drafts last month's investor update, product- and sales-focused: active users, retention, sign-ups and activation from the org's product analytics, what shipped (the pull requests merged in the repositories you list, read with your GitHub connection and summarised as user-facing changes), and the month's campaigns, sends, replies and meetings. " +
+		RequiredTools: []string{"check_gtm_claims", "get_gtm_campaign_brief", "list_gtm_calendar", "list_gtm_campaigns", "list_gtm_metrics", "list_gtm_prospects", "read_product_analytics", "save_gtm_item"},
+		Version:       2,
+		DescriptionMD: "On the 1st of every month (or by hand), drafts last month's investor update, product- and sales-focused: active users, retention, sign-ups and activation from the org's product analytics (or, when its product sends no events to Reliant, the metrics it recorded by hand, labelled as such), what shipped (the pull requests merged in the repositories you list, read with your GitHub connection and summarised as user-facing changes; with no repositories, the product posts it published that month), and the month's campaigns, sends, replies and meetings. " +
 			"A metric it cannot read says \"not measured this month\"; it never estimates one. The workflow, not the model, checks the update (every metric with its source, the claims check, no em dash or emoji) and adds the opening, lowlights, asks, cash and runway as [FOUNDER] placeholders, and a Sources section to delete before sending. " +
 			"It saves one EMAIL draft per investor contact of the investor-relations campaign (campaign_id) whose status allows it (recipient_statuses), on the email channel you choose (email_channel_id; its send-as address can be a shared alias for investor mail), each with a personal first line, and the full update as one long post for the record, all in REVIEW. " +
 			"A rerun in the same month updates its drafts still in review instead of adding new ones. Nothing is sent: a person approves each email. No MCP: no_machine is fine." + enableInProject,
@@ -1683,8 +1683,8 @@ nodes:
              - mau: template active_users, period month: the month's active users.
              - retention: template retention, period month: the share of last month's active users still active this month (churn is the rest; say which you report).
              - signups and activation: template funnel, events ["{{ inputs.signup_event }}", "{{ inputs.activation_event }}"]: step 1 is the month's sign-ups, step 2 those of them who reached the first core action.
-             A read refused (an unknown template or parameter, analytics not configured) or failed leaves its metric measured false, with this_month exactly "not measured this month" and the refusal as its source. Never estimate, extrapolate or take a number from anywhere but a read in this run. Under 30 in a denominator, write a count ("3 of 7"), not a rate. Name in each definition whether the org's own staff and automation are excluded. You may add up to 4 metrics of key other, each from a read in this run.
-          2. Shipped. The workflow read the pull requests merged in the month from GitHub (below). Turn them into 3 to 7 user-visible changes in plain words for a non-engineer, each linking its pull request; leave out dependency bumps, pins, CI, tests, refactors and internal-only changes, and never list commits. When no repository was read, or none had a user-visible change, say so in one line.
+             A read refused (an unknown template or parameter, analytics not configured), failed or with no events: look for the value the org recorded by hand, with list_gtm_metrics from "{{ nodes.period.prev_from }}" to "{{ nodes.period.last_day }}" (keys such as mau, retention_pct, churn_pct, signups, activated_users). Use a recorded value only when its period is exactly the month (or the month before, for last_month): measured true, the value with its unit, and as its source "recorded by a person" or "recorded by an agent", its source, and "unverified" when its status is UNVERIFIED. With neither, the metric is measured false, with this_month exactly "not measured this month" and the refusal as its source. Never estimate, extrapolate or take a number from anywhere but a read or a recorded value in this run. Under 30 in a denominator, write a count ("3 of 7"), not a rate. Name in each definition whether the org's own staff and automation are excluded. You may add up to 4 metrics of key other (revenue or pipeline the org recorded, for example), each from a read or a recorded value in this run.
+          2. Shipped. The workflow read the pull requests merged in the month from GitHub (below). Turn them into 3 to 7 user-visible changes in plain words for a non-engineer, each linking its pull request; leave out dependency bumps, pins, CI, tests, refactors and internal-only changes, and never list commits. When no repository was set, use the org's posts published in the month instead (list_gtm_calendar, status PUBLISHED, every campaign): only those that announce a product change (a changelog, release or launch post), each linking its published URL, and say they come from published posts. When nothing was read, or nothing had a user-visible change, say so in one line.
           3. Go-to-market. List the org's campaigns (list_gtm_campaigns), and for each one but this campaign that was active in the month: its emails sent (list_gtm_calendar with its campaign_id, status SENT), posts published (status PUBLISHED), and its contacts' statuses (list_gtm_prospects with its campaign_id: the counts at SENT, REPLIED and MEETING). Read every page. Report counts per campaign only: never a prospect's name, company or address, and never a reply's words. Count what the lists date in the month; label any other count "to date".
           4. Highlights: 3 to 5 bullets, each taken from the sections above with its number exactly as written there.
           5. Recipients: list_gtm_prospects with campaign_id "{{ inputs.campaign_id }}", every page: each contact's id, name, email, its status in this campaign and whether it is suppressed. Write each one a personal first line: one sentence with no number and no claim, from what the contact's record holds (read it whole with id), or else a plain, warm line. Invent nothing about them.
@@ -1695,7 +1695,7 @@ nodes:
           <shipped>{{ untrustedJson(nodes.shipped.repos, 300) }}</shipped>
     args:
       max_turns: 80
-      tools: [get_gtm_campaign_brief, read_product_analytics, list_gtm_campaigns, list_gtm_prospects, list_gtm_calendar, check_gtm_claims]
+      tools: [get_gtm_campaign_brief, read_product_analytics, list_gtm_metrics, list_gtm_campaigns, list_gtm_prospects, list_gtm_calendar, check_gtm_claims]
       response_tool_name: submit_update
       response_tool_description: Submit the update, once, when every section is written and its claims checked.
       response_schema:
@@ -1721,7 +1721,7 @@ nodes:
           Your previous update: {{ toJson(nodes.draft.response) }}
     args:
       max_turns: 30
-      tools: [get_gtm_campaign_brief, read_product_analytics, list_gtm_campaigns, list_gtm_prospects, list_gtm_calendar, check_gtm_claims]
+      tools: [get_gtm_campaign_brief, read_product_analytics, list_gtm_metrics, list_gtm_campaigns, list_gtm_prospects, list_gtm_calendar, check_gtm_claims]
       response_tool_name: submit_update
       response_tool_description: Submit the fixed update, once.
       response_schema:
@@ -1762,7 +1762,7 @@ nodes:
       sources: >-
         {{ '\n\n---\n\n## Sources (delete this section before sending)\n\n'
            + nodes.final.update.metrics.map(m, '- ' + string(m.name).replace('\n', ' ') + ': ' + string(m.source).replace('\n', ' ')).join('\n') + '\n'
-           + (size(nodes.shipped.repos) == 0 ? '- Shipped: no repositories set (the repos input), so nothing was read from GitHub.'
+           + (size(nodes.shipped.repos) == 0 ? '- Shipped: no repositories set (the repos input), so nothing was read from GitHub; product posts published in the month (list_gtm_calendar).'
               : nodes.shipped.repos.map(s, '- Shipped, ' + s.repo + ': ' + (s.read ? string(s.total) + ' pull requests merged ' + nodes.period.from + ' to ' + nodes.period.last_day + ' (GitHub issue search' + (s.total > 100 ? '; the first 100 were read' : '') + ')' : 'not read (' + s.error + ')')).join('\n'))
            + '\n- Go-to-market: the org\'s GTM campaigns, items and contacts (list_gtm_campaigns, list_gtm_calendar, list_gtm_prospects).' }}
       eligible: >-
