@@ -45,8 +45,6 @@ func nameNorm(name string) string {
 	return strings.ToLower(spaceRun.ReplaceAllString(strings.TrimSpace(name), " "))
 }
 
-func sameDay(a, b time.Time) bool { return dateOf(a) == dateOf(b) }
-
 func (f *fakeStore) PutEventPreferences(_ context.Context, row *store.GtmOrgSetting, expected int32) error {
 	cur, ok := f.crm().settings[row.OrgID]
 	switch {
@@ -264,6 +262,10 @@ func (f *fakeStore) ListEventContacts(_ context.Context, flt EventContactFilter)
 		}
 		return a.ContactID < b.ContactID
 	})
+	if flt.Offset >= len(out) {
+		return nil, nil
+	}
+	out = out[flt.Offset:]
 	if flt.Limit > 0 && len(out) > flt.Limit {
 		out = out[:flt.Limit]
 	}

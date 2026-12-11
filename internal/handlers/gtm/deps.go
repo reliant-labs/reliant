@@ -20,6 +20,17 @@ type ServiceService interface {
 	GetSignal(ctx context.Context, actor gtm.Actor, id string) (gtm.Signal, error)
 	UpdateSignal(ctx context.Context, actor gtm.Actor, in gtm.UpdateSignalInput) (gtm.Signal, error)
 	CreateSignal(ctx context.Context, actor gtm.Actor, in gtm.CreateSignalInput) (gtm.CreateSignalResult, error)
+	UpdateEventPreferences(ctx context.Context, actor gtm.Actor, in gtm.UpdateEventPreferencesInput) (gtm.Settings, error)
+	ListEvents(ctx context.Context, actor gtm.Actor, in gtm.ListEventsInput) (gtm.ListEventsResult, error)
+	GetEvent(ctx context.Context, actor gtm.Actor, id string) (gtm.EventDetail, error)
+	UpsertEvent(ctx context.Context, actor gtm.Actor, in gtm.UpsertEventInput) (gtm.UpsertEventResult, error)
+	SetEventStatus(ctx context.Context, actor gtm.Actor, in gtm.SetEventStatusInput) (gtm.Event, error)
+	DeleteEvent(ctx context.Context, actor gtm.Actor, id string) error
+	AddEventContacts(ctx context.Context, actor gtm.Actor, in gtm.AddEventContactsInput) ([]gtm.EventContact, error)
+	RemoveEventContact(ctx context.Context, actor gtm.Actor, eventID, contactID string) error
+	ListEventSources(ctx context.Context, actor gtm.Actor) ([]gtm.EventSource, error)
+	UpsertEventSource(ctx context.Context, actor gtm.Actor, in gtm.UpsertEventSourceInput) (gtm.EventSource, error)
+	DeleteEventSource(ctx context.Context, actor gtm.Actor, id string) error
 	CheckClaims(ctx context.Context, actor gtm.Actor, in gtm.CheckClaimsInput) (gtm.CheckClaimsResult, error)
 	ListPositioningRevisions(ctx context.Context, actor gtm.Actor, in gtm.ListPositioningRevisionsInput) (gtm.ListPositioningRevisionsResult, error)
 	RestorePositioningRevision(ctx context.Context, actor gtm.Actor, in gtm.RestorePositioningRevisionInput) (gtm.Positioning, error)

@@ -12,6 +12,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 
 import { ChatService } from "@/gen/reliant/v1/chat_pb";
 import { GtmActorKind } from "@/gen/reliant/v1/gtm_common_pb";
+import { GtmEventSourceKind, GtmEventStatus } from "@/gen/reliant/v1/gtm_events_pb";
 import { GtmEmailDirection } from "@/gen/reliant/v1/gtm_outcomes_pb";
 import { GtmSignalDraftKind, GtmSignalMonitorStatus, GtmSignalSource, GtmSignalStatus } from "@/gen/reliant/v1/gtm_signals_pb";
 import { GtmAngleStatus, GtmStyleScope } from "@/gen/reliant/v1/gtm_voice_pb";
@@ -894,6 +895,17 @@ describe("the writes", () => {
       deleteSignalMonitor: () => client.deleteSignalMonitor({ ...other, id: "x" }), listSignals: () => client.listSignals(other),
       getSignal: () => client.getSignal({ ...other, id: "x" }), updateSignal: () => client.updateSignal({ ...other, id: "x", expectedRevision: 1 }),
       createSignal: () => client.createSignal({ ...other, url: "https://example.com/t/1" }),
+      // Events (gtm_events.proto).
+      updateGtmEventPreferences: () => client.updateGtmEventPreferences({ ...other, preferences: {} }),
+      listEvents: () => client.listEvents(other), getEvent: () => client.getEvent({ ...other, id: "x" }),
+      upsertEvent: () => client.upsertEvent({ ...other, name: "x", startsOn: "2026-03-05" }),
+      setEventStatus: () => client.setEventStatus({ ...other, id: "x", expectedRevision: 1, status: GtmEventStatus.CONSIDERING }),
+      deleteEvent: () => client.deleteEvent({ ...other, id: "x" }),
+      addEventContacts: () => client.addEventContacts({ ...other, eventId: "x", contacts: [{ contactId: "x" }] }),
+      removeEventContact: () => client.removeEventContact({ ...other, eventId: "x", contactId: "x" }),
+      listEventSources: () => client.listEventSources(other),
+      upsertEventSource: () => client.upsertEventSource({ ...other, kind: GtmEventSourceKind.ICAL, url: "https://x.example/a.ics" }),
+      deleteEventSource: () => client.deleteEventSource({ ...other, id: "x" }),
     };
     for (const [name, call] of Object.entries(calls)) expect((await rejection(call())).code, name).toBe(Code.NotFound);
     // r4 dropped the five import, prune and audit rpcs; N5 added seven
@@ -902,8 +914,9 @@ describe("the writes", () => {
     // approvals added ten, send-as aliases one, threads two, N4 the eight
     // prospects rpcs (gtm_prospects.proto), and N12 the eight CRM sync and
     // settings rpcs (gtm_crm.proto), compose added RecordItemPublication,
-    // and the signal inbox seven (gtm_signals.proto).
-    expect(GtmService.methods.length).toBe(100);
+    // events eleven (gtm_events.proto and UpdateGtmEventPreferences), and the
+    // signal inbox seven (gtm_signals.proto).
+    expect(GtmService.methods.length).toBe(111);
   });
 
   it("serves a signal inbox: best score first, a paste stored once, and a person's decisions", async () => {
