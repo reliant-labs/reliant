@@ -42,7 +42,7 @@ func TestProjectAppDeletion_SpeaksTheVendoredContract(t *testing.T) {
 		_, _ = w.Write([]byte(answer))
 	}))
 	defer srv.Close()
-	c := New(Deps{ControlPlane: &configv1.ControlPlaneConfig{Url: srv.URL}, Sign: signWith("s")})
+	c := New(Deps{ControlPlane: &configv1.ControlPlaneConfig{Url: srv.URL}, Sign: signWith("s"), HTTPClient: srv.Client()})
 	call := ProjectAppDeletionCall{OrgID: "org", App: "shop", ProjectID: "p1", RequestKey: "project-delete:p1:1", ActorUserID: "u1", ProjectName: "Shop"}
 
 	for _, rpc := range []struct {
@@ -91,7 +91,7 @@ func TestProjectAppDeletion_Refusals(t *testing.T) {
 		_, _ = w.Write([]byte(`{"code":"` + code + `","message":"no"}`))
 	}))
 	defer srv.Close()
-	c := New(Deps{ControlPlane: &configv1.ControlPlaneConfig{Url: srv.URL}, Sign: signWith("s")})
+	c := New(Deps{ControlPlane: &configv1.ControlPlaneConfig{Url: srv.URL}, Sign: signWith("s"), HTTPClient: srv.Client()})
 
 	_, err := c.ScheduleAppDeletionForProjectDelete(context.Background(), ProjectAppDeletionCall{App: "shop"})
 	var refused *ProjectOrgMoveError

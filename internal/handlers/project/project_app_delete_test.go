@@ -2,6 +2,7 @@ package project
 
 import (
 	"context"
+	"log/slog"
 	"strings"
 	"sync"
 	"testing"
@@ -19,6 +20,8 @@ import (
 	"github.com/reliant-labs/reliant/internal/projectaccess/projectaccesstest"
 	"github.com/reliant-labs/reliant/internal/projectappdelete"
 	"github.com/reliant-labs/reliant/internal/rowreads"
+	"github.com/reliant-labs/reliant/internal/store"
+	"github.com/reliant-labs/reliant/pkg/config"
 )
 
 // Deleting a project deletes the org apps it holds (owner, 2026-12-10): its
@@ -90,8 +93,13 @@ func (f *deleteAuthFixture) appsService(cp *appsCP) (*Service, *orgs.Resolver) {
 	m := orgs.New(f.members)
 	clock := func() time.Time { return deleteNow }
 	apps := projectappdelete.New(projectappdelete.Deps{DB: f.repo.ORM(), ControlPlane: cp, Now: clock})
-	return NewTestProject(f.t, WithProjectDeps(withStores(Deps{Merges: &MockProjectMerges{}, Repo: rowreads.WithRepo(f.repo), Projects: projectaccesstest.For(f.repo),
-		Purges: f.purges, Orgs: m, Schedules: f.schedules, Now: clock, AppDeletions: apps}))), m
+	o := f.repo.ORM()
+	return NewTestProject(f.t, WithProjectDeps(Deps{Logger: slog.Default(), Config: &config.Config{}, Merges: &MockProjectMerges{},
+		Repo: rowreads.WithRepo(f.repo), Projects: projectaccesstest.For(f.repo),
+		Purges: f.purges, Orgs: m, Schedules: f.schedules, Now: clock, AppDeletions: apps,
+		ProjectRows: store.NewProjectExtStore(o), Machines: store.NewDaemonExtStore(o), Repos: store.NewRepoExtStore(o),
+		Lookups: store.NewProjectExtStore(o), Installs: store.NewProjectDaemonExtStore(o), Detachments: store.NewProjectDaemonDetachmentExtStore(o),
+		ProjectConfigs: store.NewProjectConfigExtStore(o), Ledger: store.NewProjectOrgMoveExtStore(o), Shared: store.NewShareEventExtStore(o)})), m
 }
 
 func appStatuses(ds []*reliantv1.ProjectAppDeletion) string {
