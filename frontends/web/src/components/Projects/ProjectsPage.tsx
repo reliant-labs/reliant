@@ -24,6 +24,11 @@
  * repository that became two of the person's own projects (one remote_key)
  * offers "Merge into …" in each of their row menus (MergeProjectsDialog).
  *
+ * Each row has a checkbox, and Select all takes the rows the filter and
+ * search list now. A selection can be hidden in one write, or deleted
+ * (BulkDeleteDialog): your own projects, and app-only apps for an org owner
+ * or admin. A row Delete leaves out says why, and can still be hidden.
+ *
  * In the one shell (U6) this is the nav's Projects entry. With several
  * projects chosen it is their Home, the summary rows alone (ProjectsOverview),
  * and this list is one click away at `?browse=1`. A person who cannot run a
@@ -39,9 +44,9 @@
  * highlights the app's row once, and drops the params.
  */
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
-import { Activity, AppWindow, Download, Eye, EyeOff, FolderGit2, FolderPlus, GitMerge, Laptop, MessageSquare, MoreHorizontal, Pin, PinOff, Plus, Settings2 } from "lucide-react";
+import { Activity, AppWindow, Download, Eye, EyeOff, FolderGit2, FolderPlus, GitMerge, Laptop, MessageSquare, MoreHorizontal, Pin, PinOff, Plus, Settings2, Trash2 } from "lucide-react";
 
 import AlertBanner from "@/components/forge-ui/alert_banner";
 import Button from "@/components/forge-ui/button";
@@ -49,6 +54,7 @@ import DropdownMenu, { type MenuItem } from "@/components/forge-ui/dropdown_menu
 import { FilterBar, FilterChip, FilterSearch } from "@/components/forge-ui/filter_bar";
 import PageHeader, { type PageHeaderAction } from "@/components/forge-ui/page_header";
 import SkeletonLoader from "@/components/forge-ui/skeleton_loader";
+import Tooltip from "@/components/forge-ui/tooltip";
 import { isCloudDaemon } from "@/components/Projects/picker/format";
 import { useProjectCatalog } from "@/hooks/project-catalog-queries";
 import { useSidebarProjectPrefs } from "@/hooks/sidebar-project-queries";
@@ -68,6 +74,7 @@ import {
   type ListedRow,
   type ProjectCatalogRow,
 } from "@/services/projects/catalog";
+import { bulkSelectionOf, deleteBlockOf, type BulkTarget } from "@/services/projects/bulkDelete";
 import { mergeTargetLabel, mergeTargets } from "@/services/projects/projectMerge";
 import { appCount, appSourceRemote, cloneUrlOf, projectsPageSections, type ProjectsSection } from "@/services/projects/projectsPage";
 import { openAddProject } from "@/store/addProjectDialogStore";
@@ -75,6 +82,7 @@ import { openAddProject } from "@/store/addProjectDialogStore";
 import { ClaimedBanner, useClaimedApp } from "../Apps/ClaimedBanner";
 import { useStartBuildingApp } from "../Apps/startBuilding";
 import { orgPath } from "../Forge/Console/paths";
+import { useOrgAuthority, type OrgAuthority } from "../Forge/orgAuthority";
 import { ProjectsOverview } from "../Forge/Console/ProjectsOverview";
 import { AreaShell } from "../Layout/AreaShell";
 import { useShellSeveral } from "../Layout/sidebar/shellProject";
@@ -84,6 +92,7 @@ import { SetUpChatsCard } from "../OnboardingFlow/SetUpChatsCard";
 import { useChatSetup } from "../OnboardingFlow/useChatSetup";
 import { TourOfferCard } from "../Onboarding/TourOffer";
 import { AppChip } from "./AppChip";
+import { BulkDeleteDialog } from "./BulkDeleteDialog";
 import { MergeProjectsDialog } from "./MergeProjectsDialog";
 import { ProjectRowSummary } from "./ProjectRowSummary";
 import { ADD_PROJECT_LABEL, CLONE_REPOSITORY_LABEL, CONNECT_MACHINE_LABEL, OPEN_FOLDER_LABEL, PROJECT_NEEDS_MACHINE_COPY } from "./projectCopy";
@@ -124,7 +133,8 @@ export function filterOfShow(show: unknown): CatalogFilter {
 
 export function ProjectsBody() {
   const { catalog, isLoading, error, refetch } = useProjectCatalog();
-  const { prefs, writable, setPinned, setHidden } = useSidebarProjectPrefs();
+  const { prefs, writable, setPinned, setHidden, setHiddenMany } = useSidebarProjectPrefs();
+  const authority = useOrgAuthority();
   const { show, browse } = useSearch({ strict: false }) as { show?: unknown; browse?: unknown };
   // Several projects in the shell: this page is their Home, the summary rows alone (U6b).
   const { mode: several } = useShellSeveral();
@@ -163,6 +173,32 @@ export function ProjectsBody() {
   const merges = useMemo(() => mergeTargets(catalog), [catalog]);
   const [merging, setMerging] = useState<{ source: ProjectCatalogRow; target: ProjectCatalogRow } | null>(null);
   const onMerge = (source: ProjectCatalogRow, target: ProjectCatalogRow) => setMerging({ source, target });
+
+  // Bulk selection: always a subset of the rows listed now, so Hide and
+  // Delete never act on a row the filter or search has put out of sight.
+  const [selected, setSelected] = useState<ReadonlySet<string>>(() => new Set());
+  useEffect(() => {
+    const listedKeys = new Set(listed.map((l) => l.row.key));
+    setSelected((prev) => {
+      const next = new Set([...prev].filter((key) => listedKeys.has(key)));
+      return next.size === prev.size ? prev : next;
+    });
+  }, [listed]);
+  const toggleSelected = useCallback((key: string, on: boolean) => {
+    setSelected((prev) => {
+      const next = new Set(prev);
+      if (on) next.add(key);
+      else next.delete(key);
+      return next;
+    });
+  }, []);
+  // The dialog's rows are fixed when it opens; it stays mounted after its
+  // first open so a run's end still refreshes after it closes.
+  const [deleteTargets, setDeleteTargets] = useState<BulkTarget[] | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  const onDeleteFinished = useCallback((keys: string[]) => {
+    setSelected((prev) => new Set([...prev].filter((key) => !keys.includes(key))));
+  }, []);
 
   const projectTotal = everything.filter((l) => l.row.kind === "project").length;
   const apps = appCount(everything);
@@ -312,6 +348,21 @@ export function ProjectsBody() {
             </div>
           </FilterBar>
 
+          {listed.length > 0 && (
+            <BulkBar
+              listed={listed}
+              selected={selected}
+              authority={authority}
+              writable={writable}
+              onSelectAll={(on) => setSelected(on ? new Set(listed.map((l) => l.row.key)) : new Set())}
+              onHide={(keys, on) => setHiddenMany(keys, on)}
+              onDelete={(targets) => {
+                setDeleteTargets(targets);
+                setDeleting(true);
+              }}
+            />
+          )}
+
           {sections.length === 0 ? (
             <div className="flex flex-col items-center gap-3 rounded-xl border border-dashed border-border px-4 py-10 text-center" data-testid="projects-no-match">
               <p className="text-ui text-muted-foreground">
@@ -343,12 +394,18 @@ export function ProjectsBody() {
                 onGetTheCode={getTheCode}
                 merges={merges}
                 onMerge={onMerge}
+                selected={selected}
+                onSelect={toggleSelected}
+                authority={authority}
               />
             ))
           )}
         </>
       ) : null}
       {merging && <MergeProjectsDialog source={merging.source} target={merging.target} onClose={() => setMerging(null)} />}
+      {deleteTargets && (
+        <BulkDeleteDialog open={deleting} targets={deleteTargets} onClose={() => setDeleting(false)} onFinished={onDeleteFinished} />
+      )}
     </div>
   );
 }
@@ -468,9 +525,13 @@ interface SectionListProps {
   /** The projects each of the person's projects can be merged into (mergeTargets). */
   merges: ReadonlyMap<string, ProjectCatalogRow[]>;
   onMerge: (source: ProjectCatalogRow, target: ProjectCatalogRow) => void;
+  /** The bulk selection, by row key. */
+  selected: ReadonlySet<string>;
+  onSelect: (key: string, on: boolean) => void;
+  authority: OrgAuthority;
 }
 
-function ProjectsSectionList({ section, highlighted, writable, onPin, onHide, onGetTheCode, merges, onMerge }: SectionListProps) {
+function ProjectsSectionList({ section, highlighted, writable, onPin, onHide, onGetTheCode, merges, onMerge, selected, onSelect, authority }: SectionListProps) {
   const headingId = `projects-section-${section.id}`;
   return (
     <section aria-labelledby={headingId} className="flex flex-col gap-2" data-testid={headingId}>
@@ -490,6 +551,7 @@ function ProjectsSectionList({ section, highlighted, writable, onPin, onHide, on
             onGetTheCode={onGetTheCode}
             mergeInto={merges.get(entry.row.key)}
             onMerge={onMerge}
+            selection={{ selected: selected.has(entry.row.key), onSelect, deleteBlock: deleteBlockOf(entry.row, authority) }}
           />
         ))}
       </ul>
@@ -511,9 +573,18 @@ interface RowProps {
   /** The projects this row's project can be merged into; absent when it has no duplicate. */
   mergeInto?: ProjectCatalogRow[];
   onMerge: (source: ProjectCatalogRow, target: ProjectCatalogRow) => void;
+  /** The row's bulk checkbox; absent, the row has none. */
+  selection?: RowSelection;
 }
 
-function CatalogRowItem({ entry, highlighted = false, writable, onPin, onHide, onGetTheCode, mergeInto, onMerge }: RowProps) {
+interface RowSelection {
+  selected: boolean;
+  onSelect: (key: string, on: boolean) => void;
+  /** Why Delete leaves this row out (it can still be hidden); null when it can be deleted. */
+  deleteBlock: string | null;
+}
+
+function CatalogRowItem({ entry, highlighted = false, writable, onPin, onHide, onGetTheCode, mergeInto, onMerge, selection }: RowProps) {
   const { row, pinned, hidden } = entry;
   const href = row.kind === "project" ? projectPath(row.key) : appPath(row.name);
   const activity = activityText(row.activityAt);
@@ -525,15 +596,25 @@ function CatalogRowItem({ entry, highlighted = false, writable, onPin, onHide, o
   return (
     <li
       ref={ref}
-      className={cn("group flex min-h-14 items-center gap-1 pr-2 hover:bg-foreground/5", hidden && "opacity-60", highlighted && "bg-accent-surface")}
+      className={cn(
+        "group flex min-h-14 items-center gap-1 pr-2 hover:bg-foreground/5",
+        hidden && "opacity-60",
+        highlighted && "bg-accent-surface",
+        selection?.selected && "bg-foreground/5",
+      )}
       data-testid="projects-row"
       data-row-key={row.key}
       data-hidden={hidden || undefined}
       data-highlighted={highlighted ? "true" : undefined}
+      data-selected={selection?.selected ? "true" : undefined}
     >
+      {selection && <RowCheckbox name={row.name} rowKey={row.key} selection={selection} />}
       <Link
         to={href}
-        className="no-color flex min-w-0 flex-1 items-center gap-3 self-stretch rounded-md py-2.5 pl-4 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+        className={cn(
+          "no-color flex min-w-0 flex-1 items-center gap-3 self-stretch rounded-md py-2.5 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+          selection ? "pl-1" : "pl-4",
+        )}
         aria-label={row.kind === "project" ? `Open ${row.name}` : `Open the ${row.name} app`}
       >
         <div className="flex min-w-0 flex-1 flex-col gap-1.5">
@@ -562,6 +643,117 @@ function CatalogRowItem({ entry, highlighted = false, writable, onPin, onHide, o
       )}
       <RowMenu entry={entry} writable={writable} onPin={onPin} onHide={onHide} onGetTheCode={onGetTheCode} mergeInto={mergeInto} onMerge={onMerge} />
     </li>
+  );
+}
+
+/** A row's bulk checkbox. A row Delete leaves out says why, and is still selectable to hide. */
+function RowCheckbox({ name, rowKey, selection }: { name: string; rowKey: string; selection: RowSelection }) {
+  const box = (
+    <label className="flex cursor-pointer items-center self-stretch pl-4 pr-2" data-testid="projects-row-select-target">
+      <input
+        type="checkbox"
+        checked={selection.selected}
+        onChange={(event) => selection.onSelect(rowKey, event.target.checked)}
+        aria-label={`Select ${name}`}
+        data-testid="projects-row-select"
+        data-delete-blocked={selection.deleteBlock ? "true" : undefined}
+        className="h-4 w-4 shrink-0 rounded border-border accent-primary"
+      />
+    </label>
+  );
+  if (!selection.deleteBlock) return box;
+  return (
+    <Tooltip content={`Hide only: ${selection.deleteBlock}`} side="right" triggerClassName="flex self-stretch">
+      {box}
+    </Tooltip>
+  );
+}
+
+interface BulkBarProps {
+  listed: ListedRow[];
+  selected: ReadonlySet<string>;
+  authority: OrgAuthority;
+  writable: boolean;
+  onSelectAll: (on: boolean) => void;
+  onHide: (keys: string[], on: boolean) => void;
+  onDelete: (targets: BulkTarget[]) => void;
+}
+
+/**
+ * Select all of the rows listed now (the filter and search applied), and
+ * what to do with the selection: Hide (the `sidebar.projects` hide, one
+ * write) and Delete (BulkDeleteDialog). Delete counts only the rows this
+ * person can delete; the rest are named, and can still be hidden.
+ */
+function BulkBar({ listed, selected, authority, writable, onSelectAll, onHide, onDelete }: BulkBarProps) {
+  const chosen = listed.filter((l) => selected.has(l.row.key));
+  const all = chosen.length > 0 && chosen.length === listed.length;
+  const some = chosen.length > 0 && !all;
+  const selectAll = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (selectAll.current) selectAll.current.indeterminate = some;
+  }, [some]);
+  const { deletable, blocked } = bulkSelectionOf(chosen, authority);
+  const toHide = chosen.filter((l) => !l.hidden).map((l) => l.row.key);
+  // Every selected row is already hidden (Show hidden is on): the action is Unhide.
+  const unhide = chosen.length > 0 && toHide.length === 0;
+  const reasons = [...new Set(blocked.map((b) => b.reason))];
+  return (
+    <div role="toolbar" aria-label="Selected projects and apps" className="flex min-h-9 flex-wrap items-center gap-2 px-4" data-testid="projects-bulk-bar">
+      <label className="inline-flex cursor-pointer items-center gap-2 text-ui text-muted-foreground">
+        <input
+          ref={selectAll}
+          type="checkbox"
+          checked={all}
+          onChange={(event) => onSelectAll(event.target.checked)}
+          aria-label={`Select all ${listed.length} shown`}
+          data-testid="projects-select-all"
+          className="h-4 w-4 shrink-0 rounded border-border accent-primary"
+        />
+        <span data-testid="projects-selected-count">{chosen.length > 0 ? `${chosen.length} selected` : `Select all ${listed.length}`}</span>
+      </label>
+      {chosen.length > 0 && (
+        <>
+          <button
+            type="button"
+            onClick={() => onSelectAll(false)}
+            className="rounded-md px-1 text-meta text-muted-foreground hover:text-foreground hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            data-testid="projects-select-clear"
+          >
+            Clear
+          </button>
+          <span className="flex-1" />
+          {blocked.length > 0 && (
+            <Tooltip content={reasons.join(" ")}>
+              <span className="text-meta text-muted-foreground" data-testid="projects-bulk-blocked">
+                {blocked.length} can only be hidden
+              </span>
+            </Tooltip>
+          )}
+          <Button
+            variant="outline"
+            size="sm"
+            leftIcon={unhide ? <Eye className="h-4 w-4" /> : <EyeOff className="h-4 w-4" />}
+            disabled={!writable}
+            onClick={() => (unhide ? onHide(chosen.map((l) => l.row.key), false) : onHide(toHide, true))}
+            data-testid="projects-bulk-hide"
+          >
+            {unhide ? `Unhide ${chosen.length}` : `Hide ${toHide.length}`}
+          </Button>
+          <Button
+            variant="danger"
+            size="sm"
+            leftIcon={<Trash2 className="h-4 w-4" />}
+            disabled={deletable.length === 0}
+            title={deletable.length === 0 ? reasons.join(" ") : undefined}
+            onClick={() => onDelete(deletable)}
+            data-testid="projects-bulk-delete"
+          >
+            Delete {deletable.length}
+          </Button>
+        </>
+      )}
+    </div>
   );
 }
 

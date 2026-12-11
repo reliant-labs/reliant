@@ -115,7 +115,7 @@ export interface AppDeletionFlow {
 }
 
 /** After a schedule or a cancel: the deletion, and the environments it stopped. */
-function invalidateAfterAppDeletionWrite(queryClient: QueryClient) {
+export function invalidateAfterAppDeletionWrite(queryClient: QueryClient) {
   void queryClient.invalidateQueries({ queryKey: deployServiceKeys.getAppDeletion.all });
   void queryClient.invalidateQueries({ queryKey: deployServiceKeys.getStatus.all });
   void queryClient.invalidateQueries({ queryKey: forgeCloudKeys.liveView.all });
@@ -169,9 +169,17 @@ function epochOf(ts: Parameters<typeof timestampDate>[0] | undefined): number | 
 export function useAppDeletionFlow(
   project: string,
   action: AppDeletionAction,
-  options: { onDone?: () => void; clock?: () => number } = {}
+  options: {
+    onDone?: () => void;
+    clock?: () => number;
+    /**
+     * Refresh the app's deletion reads after the write (the default). A
+     * batch (the Projects page's bulk delete) refreshes once, at its end.
+     */
+    invalidate?: boolean;
+  } = {}
 ): AppDeletionFlow {
-  const { onDone, clock = Date.now } = options;
+  const { onDone, clock = Date.now, invalidate = true } = options;
   const queryClient = useQueryClient();
   const org = useOrgScope();
   const writes = useMemo(() => deployServiceMutations(queryClient), [queryClient]);
@@ -203,10 +211,11 @@ export function useAppDeletionFlow(
   const act = useCallback(() => {
     const gen = generation.current;
     setRefusal(null);
+    const refresh = invalidate ? invalidateAfterAppDeletionWrite : false;
     const write =
       action === "schedule"
-        ? writes.scheduleAppDeletion(request, { invalidate: invalidateAfterAppDeletionWrite })
-        : writes.cancelAppDeletion(request, { invalidate: invalidateAfterAppDeletionWrite });
+        ? writes.scheduleAppDeletion(request, { invalidate: refresh })
+        : writes.cancelAppDeletion(request, { invalidate: refresh });
     write.then(
       () => {
         if (gen !== generation.current) return;
@@ -220,7 +229,7 @@ export function useAppDeletionFlow(
         dispatch({ type: "retried" });
       }
     );
-  }, [action, writes, request, onDone, clock]);
+  }, [action, writes, request, onDone, clock, invalidate]);
 
   const send = useCallback(() => {
     if (!canSend(stateRef.current, clock())) return;

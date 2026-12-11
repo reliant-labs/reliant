@@ -12,6 +12,7 @@ import {
   subscribeToProjectRows,
   touchProject,
   updateProject as updateProjectRpc,
+  type DeleteProjectOptions,
   type Project,
 } from "../hooks/project-queries";
 import { useWorktreeStore } from "./worktreeStore";
@@ -268,7 +269,7 @@ interface ProjectStore {
   createProject: (data: Partial<Project>, options?: Pick<SelectProjectOptions, "isCurrent">) => Promise<Project>;
   updateProject: (id: string, data: Partial<Project>) => Promise<void>;
   /** Delete a project; deleting the current one moves to the most recent other one. */
-  deleteProject: (id: string) => Promise<void>;
+  deleteProject: (id: string, options?: DeleteProjectOptions) => Promise<void>;
   /**
    * The active org changed (components/Orgs/followActiveOrg.ts): a filter or
    * context project of another org is left for the new org's most recent
@@ -498,10 +499,10 @@ export const useProjectStore = create<ProjectStore>((set, get) => ({
     });
   },
 
-  deleteProject: async (id: string) => {
+  deleteProject: async (id: string, options?: DeleteProjectOptions) => {
     const wasCurrent = get().currentProject?.id === id;
     const isCurrent = wasCurrent ? beginWorkspaceOpen() : () => false;
-    await deleteProjectRpc(id);
+    await deleteProjectRpc(id, options);
 
     // Clean up workspace state for deleted project (drops a filter on it too)
     useWorkspaceStateStore.getState().removeProjectState(id);

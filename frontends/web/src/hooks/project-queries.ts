@@ -564,7 +564,15 @@ export async function updateProject(projectId: string, input: UpdateProjectInput
   return projectFromProto(updated);
 }
 
-export async function deleteProject(projectId: string): Promise<void> {
+export interface DeleteProjectOptions {
+  /**
+   * One of a batch (the Projects page's bulk delete): no toast and no
+   * refetch here; the batch reports and invalidates once, at its end.
+   */
+  quiet?: boolean;
+}
+
+export async function deleteProject(projectId: string, options: DeleteProjectOptions = {}): Promise<void> {
   await client.deleteProject({ projectId });
   // From whichever org's list holds it, not only the tab's current one.
   queryClient.setQueriesData<ListProjectsResponse>({ queryKey: projectServiceKeys.listProjects.all }, (prev) =>
@@ -572,6 +580,7 @@ export async function deleteProject(projectId: string): Promise<void> {
       ? { ...prev, projects: prev.projects.filter((row) => row.id !== projectId), total: Math.max(0, prev.total - 1) }
       : prev,
   );
+  if (options.quiet) return;
   await invalidateProjects();
   toast.success("Project deleted successfully");
 }

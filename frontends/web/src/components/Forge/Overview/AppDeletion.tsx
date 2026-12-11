@@ -370,19 +370,25 @@ function GrantNote({ flow }: { flow: AppDeletionFlow }) {
   );
 }
 
-/** The code, then the write, then (when the server refuses) what to do. */
-function CodeStep({
+/**
+ * The code, then the write, then (when the server refuses) what to do. The
+ * Projects page's bulk delete runs one per app (`cancelLabel` "Skip app").
+ */
+export function CodeStep({
   flow,
   action,
   project,
   secretsHref,
   onClose,
+  cancelLabel = "Cancel",
 }: {
   flow: AppDeletionFlow;
   action: AppDeletionAction;
   project: string;
   secretsHref?: SecretsHref;
   onClose: () => void;
+  /** The close button's label while the code is open. */
+  cancelLabel?: string;
 }) {
   const { state, now } = flow;
   const codeId = useId();
@@ -445,7 +451,7 @@ function CodeStep({
         <span className="flex-1" />
         {state.phase !== "retrying" && (
           <Button variant="outline" size="sm" onClick={onClose} disabled={busy} data-testid="app-step-up-close">
-            {state.phase === "failed" ? "Close" : "Cancel"}
+            {state.phase === "failed" ? "Close" : cancelLabel}
           </Button>
         )}
         {(state.phase === "intro" || state.phase === "sending") && (

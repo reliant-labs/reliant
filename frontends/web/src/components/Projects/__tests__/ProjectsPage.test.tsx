@@ -63,6 +63,8 @@ vi.mock("@/hooks/sidebar-project-queries", () => ({
     setShowAll: vi.fn(),
   }),
 }));
+// Bulk selection's role check (ProjectsPage.bulk.test.tsx covers what it changes).
+vi.mock("../../Forge/orgAuthority", () => ({ useOrgAuthority: () => "admin" }));
 vi.mock("@/hooks/useDaemonStatus", () => ({ useDaemonStatus: () => ({ daemons: state.daemons }) }));
 vi.mock("@/store/addProjectDialogStore", () => ({ openAddProject: state.openAddProject }));
 vi.mock("../../Layout/AreaShell", () => ({ AreaShell: ({ children }: { children: ReactNode }) => <>{children}</> }));
