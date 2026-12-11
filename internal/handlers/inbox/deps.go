@@ -62,6 +62,13 @@ type Items interface {
 	AttentionManagedChats(ctx context.Context, userID string, chatIDs []string) (map[string]bool, error)
 }
 
+// InboxNotices lists the notices workflows sent a person (inbox_notices) that
+// have not expired at now, newest first. store.InboxNoticeExtStore satisfies
+// it.
+type InboxNotices interface {
+	ListInboxNotices(ctx context.Context, userID string, now time.Time, limit int) ([]*core.InboxNotice, error)
+}
+
 // Firings is what an automation's health is judged from. store.TriggerEventExtStore
 // satisfies it.
 type Firings interface {
