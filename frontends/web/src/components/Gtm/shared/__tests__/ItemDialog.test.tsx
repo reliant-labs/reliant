@@ -32,6 +32,8 @@ import {
   GtmPublicationSchema,
   GtmPublicationSource,
   GtmPublicationStatus,
+  GtmSendMethod,
+  type MarkItemEmailSentRequest,
   type RecordItemPublicationRequest,
   type UpdateItemRequest,
 } from "@/gen/reliant/v1/gtm_pb";
@@ -185,6 +187,42 @@ describe("ItemDialog", () => {
     expect(screen.getByTestId("gtm-email-send-note")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /send/i })).not.toBeInTheDocument();
     expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
+  });
+
+  it("opens an approved email in the mail app and marks it sent from there, on the revision opened", async () => {
+    const approved = create(GtmItemSchema, { ...email, status: GtmItemStatus.APPROVED, bodyMd: "Hi Ada,\nWelcome." });
+    const mark = vi.fn((req: MarkItemEmailSentRequest) => ({
+      item: { ...approved, status: GtmItemStatus.SENT, sentVia: GtmSendMethod.MAIL_APP, revision: req.expectedRevision + 1 },
+    }));
+    renderGtm(<ItemDialog item={approved} onClose={() => {}} />, { ...reads, "GtmService.MarkItemEmailSent": (req: unknown) => mark(req as MarkItemEmailSentRequest) });
+    const step = await screen.findByTestId("gtm-mail-app-step");
+    expect(within(step).getByRole("link", { name: /Open in mail app/ })).toHaveAttribute(
+      "href",
+      "mailto:ada@example.com?subject=You're%20in&body=Hi%20Ada%2C%0D%0AWelcome.",
+    );
+    expect(within(step).queryByTestId("gtm-mail-app-no-body")).not.toBeInTheDocument();
+    fireEvent.click(within(step).getByRole("button", { name: "Mark as sent" }));
+    expect(mark).not.toHaveBeenCalled();
+    fireEvent.click(within(step).getByRole("button", { name: "I sent it" }));
+    await waitFor(() => expect(mark).toHaveBeenCalled());
+    expect(mark).toHaveBeenCalledWith(expect.objectContaining({ orgId: TEST_ORG, id: "item-2", expectedRevision: 3 }));
+    expect(await screen.findByText(/Sent from your mail app/)).toBeInTheDocument();
+    expect(screen.queryByTestId("gtm-mail-app-step")).not.toBeInTheDocument();
+  });
+
+  it("opens a long approved email without its body, saying to paste it", async () => {
+    const approved = create(GtmItemSchema, { ...email, status: GtmItemStatus.APPROVED, bodyMd: "word ".repeat(800) });
+    renderGtm(<ItemDialog item={approved} onClose={() => {}} />, reads);
+    const step = await screen.findByTestId("gtm-mail-app-step");
+    expect(within(step).getByTestId("gtm-mail-app-no-body")).toBeInTheDocument();
+    expect(within(step).getByRole("link", { name: /Open in mail app/ })).toHaveAttribute("href", "mailto:ada@example.com?subject=You're%20in");
+    expect(within(step).getByRole("button", { name: "Copy body" })).toBeInTheDocument();
+  });
+
+  it("offers no mail app for an email that is not approved, or has no recipients", async () => {
+    renderGtm(<ItemDialog item={create(GtmItemSchema, { ...email, status: GtmItemStatus.APPROVED, emailTo: [] })} onClose={() => {}} />, reads);
+    expect(await screen.findByTestId("gtm-item-dialog")).toBeInTheDocument();
+    expect(screen.queryByTestId("gtm-mail-app-step")).not.toBeInTheDocument();
   });
 
   it("edits an approved item, saying it goes back to review", async () => {

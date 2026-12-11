@@ -20,8 +20,10 @@
  *     link back, which records a publication and marks it PUBLISHED
  *     (RecordItemPublication).
  *   - An email (EMAIL or COLD_OUTREACH) shows its recipients and subject
- *     read-only and goes out only through the agent, behind an approval card
- *     in the chat (EmailSendNote).
+ *     read-only and goes out through the agent, behind an approval card in
+ *     the chat (EmailSendNote), or, once approved, from the person's own mail
+ *     app: it opens there prefilled (mailto.ts), they send it, and mark it
+ *     sent here (MarkItemEmailSent).
  *   - A HELD email (a send started, its outcome unknown) is frozen until a
  *     person resolves it: it went out (its Gmail id), or it did not (the hold
  *     is released) — ResolveItemSend.
@@ -41,7 +43,7 @@
  */
 
 import { Code, ConnectError } from "@connectrpc/connect";
-import { AlertTriangle, CalendarCheck, CheckCircle2, Copy, ExternalLink, Hand, Pause, Pencil, Play, Send } from "lucide-react";
+import { AlertTriangle, CalendarCheck, CheckCircle2, Copy, ExternalLink, Hand, Mail, MailCheck, Pause, Pencil, Play, Send } from "lucide-react";
 import { createContext, useCallback, useContext, useEffect, useState } from "react";
 
 import Button from "@/components/forge-ui/button";
@@ -57,16 +59,40 @@ import {
   GtmItemFormat,
   GtmItemStatus,
   GtmPublicationSource,
+  GtmSendMethod,
   type GtmChannel,
   type GtmClaimFinding,
   type GtmItem,
 } from "@/gen/reliant/v1/gtm_pb";
-import { useCheckClaims, useGetItem, useListCampaigns, useListChannels, useRecordItemPublication, useResolveItemSend, useUpdateItem } from "@/hooks/gtm-service-hooks_gen";
+import {
+  useCheckClaims,
+  useGetItem,
+  useListCampaigns,
+  useListChannels,
+  useMarkItemEmailSent,
+  useRecordItemPublication,
+  useResolveItemSend,
+  useUpdateItem,
+} from "@/hooks/gtm-service-hooks_gen";
 
 import { AssetPanel } from "./Assets";
 import { useGtmOrgId } from "./GtmShell";
 import { composeLabel, composeTarget, isComposeNetwork, isPostUrlFor, postHosts, type ComposeNetwork } from "./compose";
-import { canApprove, canEdit, canMarkPublished, canPause, canResume, canSchedule, composeNetworkFor, editReturnsToReview, isEmailItem, isHeld, postsByHand } from "./lifecycle";
+import {
+  canApprove,
+  canEdit,
+  canMarkPublished,
+  canPause,
+  canResume,
+  canSchedule,
+  canSendFromMailApp,
+  composeNetworkFor,
+  editReturnsToReview,
+  isEmailItem,
+  isHeld,
+  postsByHand,
+} from "./lifecycle";
+import { mailtoTarget } from "./mailto";
 import { EmailSendNote, PersonActionButton, PersonActionDialog, PersonOnlyTag } from "./PersonAction";
 import { Fields, formatAndChannel, formatLabel, formatWhen, ITEM_FORMATS, ItemStatusBadge, OutboundLink } from "./ui";
 import { isRevisionConflict, useGtmWriteError } from "./writes";
@@ -250,6 +276,8 @@ function OpenItemDialog({
           ) : (
             <ManualPostStep item={item} channel={channel} />
           ))}
+
+        {canSendFromMailApp(item) && <MailAppSendStep item={item} />}
 
         <section aria-labelledby="gtm-item-body">
           <div className="mb-2 flex items-center justify-between gap-2">
@@ -564,6 +592,85 @@ function ComposePostStep({ item, channel, network }: { item: GtmItem; channel: G
   );
 }
 
+/**
+ * An approved email, sent from the person's own mail app: Open in mail app
+ * hands their mail client a mailto: link with the recipients, subject and
+ * body filled in (mailto.ts; a body too long for a link is left out, with
+ * Copy body to paste it in). They send it there, then confirm "I sent it",
+ * which marks it SENT (MarkItemEmailSent) at the revision they opened.
+ * Nothing is sent from Reliant, and replies to it are not tracked.
+ */
+function MailAppSendStep({ item }: { item: GtmItem }) {
+  const orgId = useGtmOrgId();
+  const [confirming, setConfirming] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const onError = useGtmWriteError();
+  const onSaved = useContext(ItemSavedContext);
+  const mark = useMarkItemEmailSent({
+    onSuccess: (res) => {
+      onSaved(res.item);
+      setConfirming(false);
+    },
+    onError: (e) => (setConfirming(false), onError(e)),
+  });
+  const target = mailtoTarget({ to: item.emailTo, subject: item.emailSubject, body: item.bodyMd });
+  const copy = () =>
+    void navigator.clipboard?.writeText(target.body).then(
+      () => setCopied(true),
+      () => setCopied(false),
+    );
+  return (
+    <section aria-labelledby="gtm-mail-app-step" className="rounded-lg border border-border bg-surface-muted p-4" data-testid="gtm-mail-app-step">
+      <div className="mb-2 flex flex-wrap items-center gap-2">
+        <Mail className="size-4 text-ink-muted" aria-hidden="true" />
+        <h3 id="gtm-mail-app-step" className="text-sm font-medium text-ink">
+          Send from your mail app
+        </h3>
+        <PersonOnlyTag />
+      </div>
+      <p className="text-ink-muted">
+        Opens your own mail app with these recipients, this subject and this body. Send it there, then mark it sent here. Nothing is sent from
+        Reliant, and replies to it are not tracked.
+      </p>
+      {!target.withBody && (
+        <p className="mt-3 flex items-start gap-2 rounded-lg border border-warning/40 bg-warning-surface px-3 py-2 text-warning-ink" role="status" data-testid="gtm-mail-app-no-body">
+          <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+          This email is too long for a mail link: it opens with the recipients and subject only. Copy the body and paste it in.
+        </p>
+      )}
+      <div className="mt-3 flex flex-wrap items-center gap-2">
+        <Button variant="primary" size="sm" href={target.url} rightIcon={<ExternalLink />}>
+          Open in mail app
+        </Button>
+        <Button variant="ghost" size="sm" leftIcon={<Copy />} onClick={copy}>
+          {copied ? "Copied" : "Copy body"}
+        </Button>
+        {!confirming && (
+          <Button variant="outline" size="sm" leftIcon={<MailCheck />} onClick={() => setConfirming(true)}>
+            Mark as sent
+          </Button>
+        )}
+      </div>
+      {confirming && (
+        <div className="mt-3 flex flex-wrap items-center gap-2" role="group" aria-label="Confirm it was sent" data-testid="gtm-mail-app-confirm">
+          <p className="text-ink">Did you send it? It becomes Sent: its follow-ups fall due and its contact moves to Sent.</p>
+          <Button
+            variant="secondary"
+            size="sm"
+            loading={mark.isPending}
+            onClick={() => mark.mutate({ orgId, id: item.id, expectedRevision: item.revision })}
+          >
+            I sent it
+          </Button>
+          <Button variant="ghost" size="sm" onClick={() => setConfirming(false)} disabled={mark.isPending}>
+            Cancel
+          </Button>
+        </div>
+      )}
+    </section>
+  );
+}
+
 /** Where a PUBLISHED item went out, in words: its network's compose page, or outside GTM. */
 function publishedNote(item: GtmItem): string {
   const pub = item.latestPublication;
@@ -703,7 +810,13 @@ function ItemActions({ item }: { item: GtmItem }) {
   const pending = update.isPending ? update.variables?.status : undefined;
 
   if (item.status === GtmItemStatus.SENT) {
-    return <p className="border-t border-border pt-4 text-ink-muted">Sent. A sent email is read-only.</p>;
+    return (
+      <p className="border-t border-border pt-4 text-ink-muted">
+        {item.sentVia === GtmSendMethod.MAIL_APP
+          ? "Sent from your mail app. A sent email is read-only, and replies to it are not tracked."
+          : "Sent. A sent email is read-only."}
+      </p>
+    );
   }
   if (isHeld(item)) return null;
   const approved = item.status === GtmItemStatus.APPROVED || item.status === GtmItemStatus.SCHEDULED;

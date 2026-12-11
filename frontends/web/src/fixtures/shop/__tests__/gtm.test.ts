@@ -888,6 +888,7 @@ describe("the writes", () => {
       upsertCrmConnector: () => client.upsertCrmConnector({ ...other, name: "x" }), testCrmConnector: () => client.testCrmConnector(other),
       getGtmSettings: () => client.getGtmSettings(other), updateGtmSettings: () => client.updateGtmSettings(other),
       recordItemPublication: () => client.recordItemPublication({ ...other, id: "x", channelId: GTM_CHANNEL_IDS.x, postUrl: "https://x.com/me/status/123" }),
+      markItemEmailSent: () => client.markItemEmailSent({ ...other, id: "x", expectedRevision: 1 }),
     };
     for (const [name, call] of Object.entries(calls)) expect((await rejection(call())).code, name).toBe(Code.NotFound);
     // r4 dropped the five import, prune and audit rpcs; N5 added seven
@@ -895,8 +896,9 @@ describe("the writes", () => {
     // wave 5 the positioning's revisions and restore, and the first-party sources;
     // approvals added ten, send-as aliases one, threads two, N4 the eight
     // prospects rpcs (gtm_prospects.proto), and N12 the eight CRM sync and
-    // settings rpcs (gtm_crm.proto), and compose added RecordItemPublication.
-    expect(GtmService.methods.length).toBe(93);
+    // settings rpcs (gtm_crm.proto), compose added RecordItemPublication, and
+    // the mail app MarkItemEmailSent.
+    expect(GtmService.methods.length).toBe(94);
   });
 
   it("records a compose publication in memory, validates its URL and refuses a second publication", async () => {

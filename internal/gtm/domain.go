@@ -33,6 +33,16 @@ const (
 	ItemPaused    ItemStatus = "GTM_ITEM_STATUS_PAUSED"
 )
 
+// SendMethod is how a SENT email went out (gtm_items.sent_via): "" for an
+// item not sent, or one a release before the column sent (through Gmail).
+type SendMethod string
+
+// SendMethod values.
+const (
+	SendGmail   SendMethod = "GTM_SEND_METHOD_GMAIL"
+	SendMailApp SendMethod = "GTM_SEND_METHOD_MAIL_APP"
+)
+
 // ClaimCategory is what a claim states.
 type ClaimCategory string
 
@@ -194,6 +204,10 @@ type Item struct {
 	// address, not the channel's alias). Both "" until SENT.
 	SentFrom string
 	SentNote string
+	// SentVia is how a SENT email went out: Gmail, or the sender's own mail
+	// app (MarkItemEmailSent); "" until SENT, and for a Gmail send made
+	// before the field existed.
+	SentVia SendMethod
 	// The reply state of a SENT email (ThreadState): its Gmail thread ("" until
 	// known), whether it waits on a response, the newest reply, and a
 	// person's "no response needed".

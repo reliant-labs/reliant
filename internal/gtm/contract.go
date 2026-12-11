@@ -119,6 +119,16 @@ type Service interface {
 	// publication per item and channel (ErrPublicationLive). Nothing is
 	// posted from here.
 	RecordItemPublication(ctx context.Context, actor Actor, in RecordItemPublicationInput) (Item, Publication, error)
+	// MarkItemEmailSent records an approved email a person sent from their
+	// own mail app (a mailto: link with its recipients, subject and body):
+	// the item SENT, sent_via MAIL_APP, under the approved text's
+	// ApprovalHash, with every effect of a Gmail send (the contact SENT in
+	// its campaign, follow-ups due, the CRM outbox) but no Gmail message or
+	// thread. A person's act only. The item is EMAIL or COLD_OUTREACH,
+	// APPROVED, at ExpectedRevision, with recipients and a subject, and not
+	// held (a Gmail send in doubt is resolved with ResolveInDoubtSend).
+	// Nothing is sent from here.
+	MarkItemEmailSent(ctx context.Context, actor Actor, in MarkItemEmailSentInput) (Item, error)
 
 	// EvaluateAutoSend reports the auto-send rule that covers sending the
 	// item at the revision named from the account named, and records what it

@@ -134,8 +134,9 @@ export function EmailSendNote() {
     <p className="flex items-start gap-2 text-ink-muted" data-testid="gtm-email-send-note">
       <Mail className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
       <span>
-        Sending happens through the agent: it raises an approval card in the chat with exactly these recipients, this
-        subject and this body, and sends from your Gmail only after you approve it there. Nothing sends from this page.
+        Sending through Gmail happens through the agent: it raises an approval card in the chat with exactly these
+        recipients, this subject and this body, and sends from your Gmail only after you approve it there. Without Gmail,
+        open the approved email in your own mail app and mark it sent here. Nothing sends from this page.
       </span>
     </p>
   );

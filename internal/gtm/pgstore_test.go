@@ -109,7 +109,7 @@ func TestPGStore(t *testing.T) {
 		})
 		var ve *ValidationError
 		require.ErrorAs(t, err, &ve)
-		assert.Equal(t, store.GtmItemConstraintSentHasRecord, ve.Field)
+		assert.Equal(t, store.GtmItemConstraintSentHasRecordV2, ve.Field)
 	})
 
 	t.Run("an org holds a claim text once", func(t *testing.T) {
