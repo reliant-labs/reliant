@@ -1,11 +1,7 @@
 // Copyright (c) 2025 Reliant Labs
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
-<<<<<<< HEAD
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-=======
-import { render, screen, waitFor } from "@testing-library/react";
->>>>>>> refs/remotes/origin/main
 import { create } from "@bufbuild/protobuf";
 
 import { SecretRequestCardSchema, SecretRequestCardStatus } from "@/gen/reliant/v1/approval_pb";
@@ -74,7 +70,6 @@ describe("SecretRequestCard", () => {
     await new Promise((r) => setTimeout(r, 0));
     expect(decide).not.toHaveBeenCalled();
   });
-<<<<<<< HEAD
 
   it("sends a provide value on approve and clears it from the card", async () => {
     const { container } = render(<SecretRequestCard approvalId="a1" card={card({ kind: "provide" })} />);
@@ -110,6 +105,4 @@ describe("SecretRequestCard", () => {
     render(<SecretRequestCard approvalId="a1" card={card()} />);
     expect(screen.queryByLabelText(/Value for/)).toBeNull();
   });
-=======
->>>>>>> refs/remotes/origin/main
 });

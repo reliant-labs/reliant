@@ -8,10 +8,7 @@ import { CredentialDecision } from "@/gen/controlplane/services/secret_store/v1/
 import { SecretRequestCardSchema, SecretRequestCardStatus } from "@/gen/reliant/v1/approval_pb";
 import {
   NOT_ADMIN_MESSAGE,
-<<<<<<< HEAD
   NO_VALUE_YET_MESSAGE,
-=======
->>>>>>> refs/remotes/origin/main
   STALE_REQUEST_NOTICE,
   decideSecretRequest,
   type SecretDecisionDeps,
@@ -137,7 +134,6 @@ describe("decideSecretRequest", () => {
     expect(d.deny).toHaveBeenCalledWith("ap-1");
     expect(d.approve).not.toHaveBeenCalled();
   });
-<<<<<<< HEAD
 
   describe("provide", () => {
     const provide = create(SecretRequestCardSchema, { ...card, kind: "provide" });
@@ -188,6 +184,4 @@ describe("decideSecretRequest", () => {
       expect((err as Error).message).not.toContain("v@lue");
     });
   });
-=======
->>>>>>> refs/remotes/origin/main
 });

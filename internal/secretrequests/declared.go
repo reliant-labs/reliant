@@ -95,12 +95,9 @@ func (s *Service) FileDeclared(ctx context.Context, in DeclaredInput) ([]Declare
 		if d == nil || d.UserID != in.UserID {
 			return nil, svcerr.NotFound("workflow")
 		}
-<<<<<<< HEAD
-=======
 		if in.SavedVersion > 0 && d.Version != in.SavedVersion {
 			return nil, svcerr.FailedPrecondition("the workflow changed after the approved save; review it again before requesting secrets")
 		}
->>>>>>> refs/remotes/origin/main
 		p.Source, p.WorkflowID = core.WorkflowSourceAccount, in.WorkflowID
 	case in.WorkflowPath != "" && in.WorkflowID == "" && in.ProjectID != "":
 		p.Source, p.ProjectID, p.Path = core.WorkflowSourceProject, in.ProjectID, workflowref.ProjectRelative(strings.TrimSpace(in.WorkflowPath))
@@ -114,8 +111,6 @@ func (s *Service) FileDeclared(ctx context.Context, in DeclaredInput) ([]Declare
 	if v.Ref == "" {
 		return nil, svcerr.FailedPrecondition("this workflow has no name its runs record, so it cannot be granted a secret")
 	}
-<<<<<<< HEAD
-=======
 	// Version resolution reads the draft again. Check after it too, so an
 	// update during that read cannot attach this approval to a newer digest.
 	if in.SavedVersion > 0 {
@@ -130,7 +125,6 @@ func (s *Service) FileDeclared(ctx context.Context, in DeclaredInput) ([]Declare
 			return nil, svcerr.FailedPrecondition("the workflow changed after the approved save; review it again before requesting secrets")
 		}
 	}
->>>>>>> refs/remotes/origin/main
 	p.Digest = v.Digest
 	out := make([]DeclaredResult, 0, len(in.Asks))
 	for _, a := range in.Asks {

@@ -847,13 +847,10 @@ func GetToolRegistry() []ToolDefinition {
 		// demand; the agent never sees the credential.
 		{ToolProposeConnection, (*ToolsFactory).ProposeConnection, nil, PlacementServer, false},
 		{ToolRequestCredential, (*ToolsFactory).RequestCredential, nil, PlacementServer, false},
-<<<<<<< HEAD
-=======
 		// One command with stored secrets in its environment, after the
 		// person approves that exact use on its card (run_with_secrets.go).
 		// Loaded on demand; orchestrator tier; refused unattended.
 		{ToolRunWithSecrets, (*ToolsFactory).RunWithSecrets, nil, PlacementServer, false},
->>>>>>> refs/remotes/origin/main
 		{ToolShellKill, (*ToolsFactory).ShellKill, []ToolTag{TagExecution, TagShell, TagCodingDefault, TagCodingCore}, PlacementDaemon, false},
 
 		// prove_test reverts the fix, runs a test expecting failure, restores,

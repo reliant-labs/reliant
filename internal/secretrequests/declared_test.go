@@ -14,12 +14,6 @@ import (
 	"github.com/reliant-labs/reliant/internal/secretasks"
 )
 
-<<<<<<< HEAD
-type fakeVersions struct{ asked []core.GrantPrincipal }
-
-func (v *fakeVersions) WorkflowVersionOf(_ context.Context, p core.GrantPrincipal, _ string) (connectiongrants.WorkflowVersion, error) {
-	v.asked = append(v.asked, p)
-=======
 type fakeVersions struct {
 	asked  []core.GrantPrincipal
 	onRead func()
@@ -30,7 +24,6 @@ func (v *fakeVersions) WorkflowVersionOf(_ context.Context, p core.GrantPrincipa
 	if v.onRead != nil {
 		v.onRead()
 	}
->>>>>>> refs/remotes/origin/main
 	return connectiongrants.WorkflowVersion{Digest: digest, Ref: "crm-sync", Name: "CRM sync"}, nil
 }
 
@@ -55,21 +48,13 @@ func declaredAsks() []secretasks.Ask {
 // name the tool call whose save filed them.
 func TestFileDeclaredFilesEveryAskForTheCurrentVersion(t *testing.T) {
 	f := newFake()
-<<<<<<< HEAD
-	f.drafts["wf-1"] = &core.WorkflowDraft{ID: "wf-1", UserID: "alice", Slug: "crm-sync"}
-=======
 	f.drafts["wf-1"] = &core.WorkflowDraft{ID: "wf-1", UserID: "alice", Slug: "crm-sync", Version: 1}
->>>>>>> refs/remotes/origin/main
 	f.satisfied = map[string]bool{"SLACK": true}
 	svc, v := declaredService(t, f)
 
 	results, err := svc.FileDeclared(context.Background(), DeclaredInput{
 		UserID: "alice", OrgID: "acme", ChatID: "chat-1", ProjectID: "proj-1",
-<<<<<<< HEAD
-		WorkflowID: "wf-1", ToolCallID: "toolu_1", Asks: declaredAsks(),
-=======
 		WorkflowID: "wf-1", SavedVersion: 1, ToolCallID: "toolu_1", Asks: declaredAsks(),
->>>>>>> refs/remotes/origin/main
 	})
 	require.NoError(t, err)
 	require.Len(t, results, 3)
@@ -111,8 +96,6 @@ func TestFileDeclaredFilesEveryAskForTheCurrentVersion(t *testing.T) {
 	}
 }
 
-<<<<<<< HEAD
-=======
 // An update after the approved save must not inherit that save's tool-call
 // approval, whether it lands before filing or during version resolution.
 func TestFileDeclaredRefusesAnUpdateAfterTheApprovedSave(t *testing.T) {
@@ -149,7 +132,6 @@ func TestFileDeclaredRequiresTheApprovedSavedVersion(t *testing.T) {
 	assert.Empty(t, f.filed)
 }
 
->>>>>>> refs/remotes/origin/main
 // Another person's saved workflow is not found before anything is filed.
 func TestFileDeclaredOnlyForTheCallersOwnWorkflow(t *testing.T) {
 	f := newFake()
@@ -164,11 +146,7 @@ func TestFileDeclaredOnlyForTheCallersOwnWorkflow(t *testing.T) {
 // lists them by organization), and no chat feed is written.
 func TestFileDeclaredWithNoChatRaisesChatlessCards(t *testing.T) {
 	f := newFake()
-<<<<<<< HEAD
-	f.drafts["wf-1"] = &core.WorkflowDraft{ID: "wf-1", UserID: "alice", Slug: "crm-sync"}
-=======
 	f.drafts["wf-1"] = &core.WorkflowDraft{ID: "wf-1", UserID: "alice", Slug: "crm-sync", Version: 1}
->>>>>>> refs/remotes/origin/main
 	svc, _ := declaredService(t, f)
 	results, err := svc.FileDeclared(context.Background(), DeclaredInput{
 		UserID: "alice", OrgID: "acme", ProjectID: "proj-1", WorkflowSlug: "crm-sync", Asks: declaredAsks()[:1],

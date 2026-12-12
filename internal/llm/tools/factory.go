@@ -168,15 +168,12 @@ type ToolsOptions struct {
 	// nil means the tool reports secret requests are unavailable here
 	// (self-hosted, or the daemon runtime).
 	SecretRequester SecretRequester
-<<<<<<< HEAD
-=======
 	// SecretExecMachines and SecretExecResolver are, with SecretLister,
 	// what run_with_secrets needs: the run's own machine pinned by id, and
 	// the one-use ticket and sealed resolve. Optional: any nil makes the
 	// tool refuse (self-hosted, or the daemon runtime).
 	SecretExecMachines SecretExecMachines
 	SecretExecResolver secretexec.Resolver
->>>>>>> refs/remotes/origin/main
 	// ShellPlatform is the shell family of the DAEMON that will execute shell
 	// commands, which is frequently not this process's own platform: the
 	// server and worker run Linux while the daemon may be Windows. The shell

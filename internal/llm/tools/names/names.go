@@ -149,13 +149,10 @@ const (
 	// Ask an organization's owners and admins to let a workflow use a
 	// secret of the hosted secret store (files a control-plane request).
 	ToolRequestCredential = "request_credential"
-<<<<<<< HEAD
-=======
 
 	// Run one command with stored secrets in its environment, after the
 	// person approves that exact use on a card.
 	ToolRunWithSecrets = "run_with_secrets"
->>>>>>> refs/remotes/origin/main
 
 	// Forge Changes: list them, read one, and draft, preview, launch, ramp,
 	// roll out or stop one.
@@ -263,10 +260,7 @@ var AllToolNames = []string{
 	ToolShell, ToolShellList, ToolShellOutput, ToolShellWait, ToolShellKill,
 	ToolWaitForMachine, ToolListMachines, ToolManageMachine, ToolManageMachinePool,
 	ToolProposeConnection, ToolRequestCredential,
-<<<<<<< HEAD
-=======
 	ToolRunWithSecrets,
->>>>>>> refs/remotes/origin/main
 	ToolListChanges, ToolGetChange, ToolManageChange, ToolChangeResults,
 	// GTM (feature-gated)
 	ToolListGtmStrategies, ToolSaveGtmStrategy, ToolListGtmStrategyLibrary,
