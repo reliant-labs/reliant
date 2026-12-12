@@ -66,6 +66,15 @@ const (
 	// SecretStoreServiceCancelCredentialRequestProcedure is the fully-qualified name of the
 	// SecretStoreService's CancelCredentialRequest RPC.
 	SecretStoreServiceCancelCredentialRequestProcedure = "/controlplane.v1.SecretStoreService/CancelCredentialRequest"
+	// SecretStoreServiceListMintedCredentialsProcedure is the fully-qualified name of the
+	// SecretStoreService's ListMintedCredentials RPC.
+	SecretStoreServiceListMintedCredentialsProcedure = "/controlplane.v1.SecretStoreService/ListMintedCredentials"
+	// SecretStoreServiceRevokeMintedCredentialProcedure is the fully-qualified name of the
+	// SecretStoreService's RevokeMintedCredential RPC.
+	SecretStoreServiceRevokeMintedCredentialProcedure = "/controlplane.v1.SecretStoreService/RevokeMintedCredential"
+	// SecretStoreServiceRotateMintedCredentialProcedure is the fully-qualified name of the
+	// SecretStoreService's RotateMintedCredential RPC.
+	SecretStoreServiceRotateMintedCredentialProcedure = "/controlplane.v1.SecretStoreService/RotateMintedCredential"
 	// SecretStoreServiceListSecretsProcedure is the fully-qualified name of the SecretStoreService's
 	// ListSecrets RPC.
 	SecretStoreServiceListSecretsProcedure = "/controlplane.v1.SecretStoreService/ListSecrets"
@@ -120,8 +129,21 @@ type SecretStoreServiceClient interface {
 	// Idempotent: filing an ask identical to a pending request (secret, kind,
 	// principal, digest and hosts) returns that request with created false. An
 	// org has at most 100 pending requests; a pending request expires after 7
-	// days. kind GRANT is the only kind: approving it writes the access entry
-	// the principal describes, which must bind a source and ref and pin hosts.
+	// days. Approving a GRANT writes the access entry the principal describes,
+	// which must bind a source and ref and pin hosts. A MINT also names scopes
+	// and ttl_days (and joins scopes and ttl_days to what makes two asks
+	// identical): approving it mints a control-plane token with those scopes
+	// into the secret and writes the same access entry. A scope that acts as a
+	// person, a registry-only or MCP client scope, and token:write cannot be
+	// minted (INVALID_ARGUMENT); a deployment with no secret store cannot mint
+	// (FAILED_PRECONDITION). A PROVIDE asks a person to supply the secret's
+	// value when they approve (a third-party key the control plane cannot
+	// mint); like every request it carries no value itself.
+	//
+	// only_if_missing files nothing when the principal already has what it
+	// asks for (RequestCredentialResponse.satisfied), so a workflow can ask
+	// every time it is enabled without filing a request a person already
+	// answered.
 	RequestCredential(context.Context, *connect.Request[v1.RequestCredentialRequest]) (*connect.Response[v1.RequestCredentialResponse], error)
 	// ListCredentialRequests returns an environment's requests, newest first
 	// (at most 200): every request to a caller holding secret:write for the
@@ -134,11 +156,52 @@ type SecretStoreServiceClient interface {
 	// fresh step-up on a protected environment and the digest the approver
 	// reviewed; approving a GRANT writes its access entry in the same
 	// transaction, attributed to the approver.
+	//
+	// Approving a MINT also needs the org's owner or admin role and every scope
+	// it names held by the approver (PERMISSION_DENIED naming the missing ones
+	// otherwise): nobody approves more than they hold. In the same transaction
+	// it creates the secret's minted credential (or re-points the secret's live
+	// one, which must be the same workflow's: FAILED_PRECONDITION otherwise),
+	// then mints an ORG automation token (no acting user, attributed to the
+	// approver) and writes it into the secret as its next version. The response
+	// carries the credential: ACTIVE when the token is in the store, or
+	// PROVISIONING / FAILING when that step failed, which the control plane
+	// retries on its own; the decision stands either way. From then on the
+	// control plane rotates it with no new approval (MintedCredential).
+	//
+	// Approving a PROVIDE takes the value the approver typed (value): it is
+	// written as the secret's next version, attributed to the approver and
+	// audited as their write, and then the access entry is written as for a
+	// GRANT. With no value, the secret's current value is granted, so the
+	// secret must exist (NOT_FOUND otherwise). The value is never stored
+	// outside the secret store, logged, or returned. A value on any other
+	// decision (a denial, or another kind) is INVALID_ARGUMENT.
 	DecideCredentialRequest(context.Context, *connect.Request[v1.DecideCredentialRequestRequest]) (*connect.Response[v1.DecideCredentialRequestResponse], error)
 	// CancelCredentialRequest withdraws a pending request: its filer's own
 	// (the same token, or the same person), or any of the environment's for a
 	// caller holding secret:write.
 	CancelCredentialRequest(context.Context, *connect.Request[v1.CancelCredentialRequestRequest]) (*connect.Response[v1.CancelCredentialRequestResponse], error)
+	// ListMintedCredentials returns an environment's minted credentials, live
+	// first, then newest first (at most 200), to a caller holding secret:write
+	// for the environment (PERMISSION_DENIED otherwise). Never a value.
+	ListMintedCredentials(context.Context, *connect.Request[v1.ListMintedCredentialsRequest]) (*connect.Response[v1.ListMintedCredentialsResponse], error)
+	// RevokeMintedCredential revokes a minted credential at once: every token
+	// it minted is revoked, its workflow's access entry is denied, and the
+	// store version it wrote is soft-deleted (a person may undelete it). A
+	// PERSON only, as DecideCredentialRequest, holding secret:write for the
+	// environment; no step-up, because it takes authority away. Revoking a
+	// revoked credential answers it as it is. The control plane also revokes a
+	// credential on its own when its environment or org is deleted.
+	RevokeMintedCredential(context.Context, *connect.Request[v1.RevokeMintedCredentialRequest]) (*connect.Response[v1.RevokeMintedCredentialResponse], error)
+	// RotateMintedCredential mints a credential's next token now instead of at
+	// its scheduled time, with no new approval (the scopes are the approved
+	// ones). A PERSON only, holding secret:write for the environment, with a
+	// fresh step-up on a protected one. It writes over whatever version the
+	// secret holds, so it also clears a STORE_CONFLICT a person's own write
+	// caused. ABORTED while another rotation of it runs; FAILED_PRECONDITION
+	// for a revoked credential. A failed step is answered in the credential
+	// (FAILING), not as an error.
+	RotateMintedCredential(context.Context, *connect.Request[v1.RotateMintedCredentialRequest]) (*connect.Response[v1.RotateMintedCredentialResponse], error)
 	// ListSecrets returns METADATA ONLY for every secret in one deploy
 	// environment: name, presence, current version, timestamps, and the
 	// deleted/destroyed state of the current version. Never a value.
@@ -248,6 +311,25 @@ func NewSecretStoreServiceClient(httpClient connect.HTTPClient, baseURL string, 
 			connect.WithSchema(secretStoreServiceMethods.ByName("CancelCredentialRequest")),
 			connect.WithClientOptions(opts...),
 		),
+		listMintedCredentials: connect.NewClient[v1.ListMintedCredentialsRequest, v1.ListMintedCredentialsResponse](
+			httpClient,
+			baseURL+SecretStoreServiceListMintedCredentialsProcedure,
+			connect.WithSchema(secretStoreServiceMethods.ByName("ListMintedCredentials")),
+			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+			connect.WithClientOptions(opts...),
+		),
+		revokeMintedCredential: connect.NewClient[v1.RevokeMintedCredentialRequest, v1.RevokeMintedCredentialResponse](
+			httpClient,
+			baseURL+SecretStoreServiceRevokeMintedCredentialProcedure,
+			connect.WithSchema(secretStoreServiceMethods.ByName("RevokeMintedCredential")),
+			connect.WithClientOptions(opts...),
+		),
+		rotateMintedCredential: connect.NewClient[v1.RotateMintedCredentialRequest, v1.RotateMintedCredentialResponse](
+			httpClient,
+			baseURL+SecretStoreServiceRotateMintedCredentialProcedure,
+			connect.WithSchema(secretStoreServiceMethods.ByName("RotateMintedCredential")),
+			connect.WithClientOptions(opts...),
+		),
 		listSecrets: connect.NewClient[v1.ListSecretsRequest, v1.ListSecretsResponse](
 			httpClient,
 			baseURL+SecretStoreServiceListSecretsProcedure,
@@ -319,6 +401,9 @@ type secretStoreServiceClient struct {
 	listCredentialRequests  *connect.Client[v1.ListCredentialRequestsRequest, v1.ListCredentialRequestsResponse]
 	decideCredentialRequest *connect.Client[v1.DecideCredentialRequestRequest, v1.DecideCredentialRequestResponse]
 	cancelCredentialRequest *connect.Client[v1.CancelCredentialRequestRequest, v1.CancelCredentialRequestResponse]
+	listMintedCredentials   *connect.Client[v1.ListMintedCredentialsRequest, v1.ListMintedCredentialsResponse]
+	revokeMintedCredential  *connect.Client[v1.RevokeMintedCredentialRequest, v1.RevokeMintedCredentialResponse]
+	rotateMintedCredential  *connect.Client[v1.RotateMintedCredentialRequest, v1.RotateMintedCredentialResponse]
 	listSecrets             *connect.Client[v1.ListSecretsRequest, v1.ListSecretsResponse]
 	listUsableSecrets       *connect.Client[v1.ListUsableSecretsRequest, v1.ListUsableSecretsResponse]
 	getSecretVersions       *connect.Client[v1.GetSecretVersionsRequest, v1.GetSecretVersionsResponse]
@@ -373,6 +458,21 @@ func (c *secretStoreServiceClient) DecideCredentialRequest(ctx context.Context, 
 // CancelCredentialRequest calls controlplane.v1.SecretStoreService.CancelCredentialRequest.
 func (c *secretStoreServiceClient) CancelCredentialRequest(ctx context.Context, req *connect.Request[v1.CancelCredentialRequestRequest]) (*connect.Response[v1.CancelCredentialRequestResponse], error) {
 	return c.cancelCredentialRequest.CallUnary(ctx, req)
+}
+
+// ListMintedCredentials calls controlplane.v1.SecretStoreService.ListMintedCredentials.
+func (c *secretStoreServiceClient) ListMintedCredentials(ctx context.Context, req *connect.Request[v1.ListMintedCredentialsRequest]) (*connect.Response[v1.ListMintedCredentialsResponse], error) {
+	return c.listMintedCredentials.CallUnary(ctx, req)
+}
+
+// RevokeMintedCredential calls controlplane.v1.SecretStoreService.RevokeMintedCredential.
+func (c *secretStoreServiceClient) RevokeMintedCredential(ctx context.Context, req *connect.Request[v1.RevokeMintedCredentialRequest]) (*connect.Response[v1.RevokeMintedCredentialResponse], error) {
+	return c.revokeMintedCredential.CallUnary(ctx, req)
+}
+
+// RotateMintedCredential calls controlplane.v1.SecretStoreService.RotateMintedCredential.
+func (c *secretStoreServiceClient) RotateMintedCredential(ctx context.Context, req *connect.Request[v1.RotateMintedCredentialRequest]) (*connect.Response[v1.RotateMintedCredentialResponse], error) {
+	return c.rotateMintedCredential.CallUnary(ctx, req)
 }
 
 // ListSecrets calls controlplane.v1.SecretStoreService.ListSecrets.
@@ -445,8 +545,21 @@ type SecretStoreServiceHandler interface {
 	// Idempotent: filing an ask identical to a pending request (secret, kind,
 	// principal, digest and hosts) returns that request with created false. An
 	// org has at most 100 pending requests; a pending request expires after 7
-	// days. kind GRANT is the only kind: approving it writes the access entry
-	// the principal describes, which must bind a source and ref and pin hosts.
+	// days. Approving a GRANT writes the access entry the principal describes,
+	// which must bind a source and ref and pin hosts. A MINT also names scopes
+	// and ttl_days (and joins scopes and ttl_days to what makes two asks
+	// identical): approving it mints a control-plane token with those scopes
+	// into the secret and writes the same access entry. A scope that acts as a
+	// person, a registry-only or MCP client scope, and token:write cannot be
+	// minted (INVALID_ARGUMENT); a deployment with no secret store cannot mint
+	// (FAILED_PRECONDITION). A PROVIDE asks a person to supply the secret's
+	// value when they approve (a third-party key the control plane cannot
+	// mint); like every request it carries no value itself.
+	//
+	// only_if_missing files nothing when the principal already has what it
+	// asks for (RequestCredentialResponse.satisfied), so a workflow can ask
+	// every time it is enabled without filing a request a person already
+	// answered.
 	RequestCredential(context.Context, *connect.Request[v1.RequestCredentialRequest]) (*connect.Response[v1.RequestCredentialResponse], error)
 	// ListCredentialRequests returns an environment's requests, newest first
 	// (at most 200): every request to a caller holding secret:write for the
@@ -459,11 +572,52 @@ type SecretStoreServiceHandler interface {
 	// fresh step-up on a protected environment and the digest the approver
 	// reviewed; approving a GRANT writes its access entry in the same
 	// transaction, attributed to the approver.
+	//
+	// Approving a MINT also needs the org's owner or admin role and every scope
+	// it names held by the approver (PERMISSION_DENIED naming the missing ones
+	// otherwise): nobody approves more than they hold. In the same transaction
+	// it creates the secret's minted credential (or re-points the secret's live
+	// one, which must be the same workflow's: FAILED_PRECONDITION otherwise),
+	// then mints an ORG automation token (no acting user, attributed to the
+	// approver) and writes it into the secret as its next version. The response
+	// carries the credential: ACTIVE when the token is in the store, or
+	// PROVISIONING / FAILING when that step failed, which the control plane
+	// retries on its own; the decision stands either way. From then on the
+	// control plane rotates it with no new approval (MintedCredential).
+	//
+	// Approving a PROVIDE takes the value the approver typed (value): it is
+	// written as the secret's next version, attributed to the approver and
+	// audited as their write, and then the access entry is written as for a
+	// GRANT. With no value, the secret's current value is granted, so the
+	// secret must exist (NOT_FOUND otherwise). The value is never stored
+	// outside the secret store, logged, or returned. A value on any other
+	// decision (a denial, or another kind) is INVALID_ARGUMENT.
 	DecideCredentialRequest(context.Context, *connect.Request[v1.DecideCredentialRequestRequest]) (*connect.Response[v1.DecideCredentialRequestResponse], error)
 	// CancelCredentialRequest withdraws a pending request: its filer's own
 	// (the same token, or the same person), or any of the environment's for a
 	// caller holding secret:write.
 	CancelCredentialRequest(context.Context, *connect.Request[v1.CancelCredentialRequestRequest]) (*connect.Response[v1.CancelCredentialRequestResponse], error)
+	// ListMintedCredentials returns an environment's minted credentials, live
+	// first, then newest first (at most 200), to a caller holding secret:write
+	// for the environment (PERMISSION_DENIED otherwise). Never a value.
+	ListMintedCredentials(context.Context, *connect.Request[v1.ListMintedCredentialsRequest]) (*connect.Response[v1.ListMintedCredentialsResponse], error)
+	// RevokeMintedCredential revokes a minted credential at once: every token
+	// it minted is revoked, its workflow's access entry is denied, and the
+	// store version it wrote is soft-deleted (a person may undelete it). A
+	// PERSON only, as DecideCredentialRequest, holding secret:write for the
+	// environment; no step-up, because it takes authority away. Revoking a
+	// revoked credential answers it as it is. The control plane also revokes a
+	// credential on its own when its environment or org is deleted.
+	RevokeMintedCredential(context.Context, *connect.Request[v1.RevokeMintedCredentialRequest]) (*connect.Response[v1.RevokeMintedCredentialResponse], error)
+	// RotateMintedCredential mints a credential's next token now instead of at
+	// its scheduled time, with no new approval (the scopes are the approved
+	// ones). A PERSON only, holding secret:write for the environment, with a
+	// fresh step-up on a protected one. It writes over whatever version the
+	// secret holds, so it also clears a STORE_CONFLICT a person's own write
+	// caused. ABORTED while another rotation of it runs; FAILED_PRECONDITION
+	// for a revoked credential. A failed step is answered in the credential
+	// (FAILING), not as an error.
+	RotateMintedCredential(context.Context, *connect.Request[v1.RotateMintedCredentialRequest]) (*connect.Response[v1.RotateMintedCredentialResponse], error)
 	// ListSecrets returns METADATA ONLY for every secret in one deploy
 	// environment: name, presence, current version, timestamps, and the
 	// deleted/destroyed state of the current version. Never a value.
@@ -569,6 +723,25 @@ func NewSecretStoreServiceHandler(svc SecretStoreServiceHandler, opts ...connect
 		connect.WithSchema(secretStoreServiceMethods.ByName("CancelCredentialRequest")),
 		connect.WithHandlerOptions(opts...),
 	)
+	secretStoreServiceListMintedCredentialsHandler := connect.NewUnaryHandler(
+		SecretStoreServiceListMintedCredentialsProcedure,
+		svc.ListMintedCredentials,
+		connect.WithSchema(secretStoreServiceMethods.ByName("ListMintedCredentials")),
+		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+		connect.WithHandlerOptions(opts...),
+	)
+	secretStoreServiceRevokeMintedCredentialHandler := connect.NewUnaryHandler(
+		SecretStoreServiceRevokeMintedCredentialProcedure,
+		svc.RevokeMintedCredential,
+		connect.WithSchema(secretStoreServiceMethods.ByName("RevokeMintedCredential")),
+		connect.WithHandlerOptions(opts...),
+	)
+	secretStoreServiceRotateMintedCredentialHandler := connect.NewUnaryHandler(
+		SecretStoreServiceRotateMintedCredentialProcedure,
+		svc.RotateMintedCredential,
+		connect.WithSchema(secretStoreServiceMethods.ByName("RotateMintedCredential")),
+		connect.WithHandlerOptions(opts...),
+	)
 	secretStoreServiceListSecretsHandler := connect.NewUnaryHandler(
 		SecretStoreServiceListSecretsProcedure,
 		svc.ListSecrets,
@@ -646,6 +819,12 @@ func NewSecretStoreServiceHandler(svc SecretStoreServiceHandler, opts ...connect
 			secretStoreServiceDecideCredentialRequestHandler.ServeHTTP(w, r)
 		case SecretStoreServiceCancelCredentialRequestProcedure:
 			secretStoreServiceCancelCredentialRequestHandler.ServeHTTP(w, r)
+		case SecretStoreServiceListMintedCredentialsProcedure:
+			secretStoreServiceListMintedCredentialsHandler.ServeHTTP(w, r)
+		case SecretStoreServiceRevokeMintedCredentialProcedure:
+			secretStoreServiceRevokeMintedCredentialHandler.ServeHTTP(w, r)
+		case SecretStoreServiceRotateMintedCredentialProcedure:
+			secretStoreServiceRotateMintedCredentialHandler.ServeHTTP(w, r)
 		case SecretStoreServiceListSecretsProcedure:
 			secretStoreServiceListSecretsHandler.ServeHTTP(w, r)
 		case SecretStoreServiceListUsableSecretsProcedure:
@@ -707,6 +886,18 @@ func (UnimplementedSecretStoreServiceHandler) DecideCredentialRequest(context.Co
 
 func (UnimplementedSecretStoreServiceHandler) CancelCredentialRequest(context.Context, *connect.Request[v1.CancelCredentialRequestRequest]) (*connect.Response[v1.CancelCredentialRequestResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("controlplane.v1.SecretStoreService.CancelCredentialRequest is not implemented"))
+}
+
+func (UnimplementedSecretStoreServiceHandler) ListMintedCredentials(context.Context, *connect.Request[v1.ListMintedCredentialsRequest]) (*connect.Response[v1.ListMintedCredentialsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("controlplane.v1.SecretStoreService.ListMintedCredentials is not implemented"))
+}
+
+func (UnimplementedSecretStoreServiceHandler) RevokeMintedCredential(context.Context, *connect.Request[v1.RevokeMintedCredentialRequest]) (*connect.Response[v1.RevokeMintedCredentialResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("controlplane.v1.SecretStoreService.RevokeMintedCredential is not implemented"))
+}
+
+func (UnimplementedSecretStoreServiceHandler) RotateMintedCredential(context.Context, *connect.Request[v1.RotateMintedCredentialRequest]) (*connect.Response[v1.RotateMintedCredentialResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("controlplane.v1.SecretStoreService.RotateMintedCredential is not implemented"))
 }
 
 func (UnimplementedSecretStoreServiceHandler) ListSecrets(context.Context, *connect.Request[v1.ListSecretsRequest]) (*connect.Response[v1.ListSecretsResponse], error) {

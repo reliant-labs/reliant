@@ -239,7 +239,7 @@ var nodeExposedGatedTools = map[string]bool{
 	// The CRM sync workflow's steps (node_exposure.go).
 	ToolPlanGtmCrmSetup: true, ToolListGtmCrmOutbox: true, ToolResolveGtmCrmStage: true, ToolAckGtmCrmSync: true,
 	// The event finder's first and last steps (node_exposure.go).
-	ToolGetGtmEventFinderConfig: true, ToolSaveGtmEvents: true,
+	ToolGetGtmEventFinderConfig: true, ToolSaveGtmEvents: true, ToolParseGtmEventFeed: true,
 }
 
 // A node-exposed gated tool runs only behind the gate check: an invoke_tool

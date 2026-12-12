@@ -80,6 +80,10 @@ type Project struct {
 	// Tags are the project's key:value labels (projects.tags), normalized
 	// (NormalizeProjectTags). A project group's tag rule selects by them.
 	Tags []string `json:"tags,omitempty"`
+	// NoCheckout marks a project with no checkout (projects.no_checkout):
+	// on no machine, with a Path that names no folder. Its chats and runs
+	// run with no machine; nothing makes a folder for it. Fixed at creation.
+	NoCheckout bool `json:"no_checkout,omitempty"`
 }
 
 // ProjectDeleteWindow is how long a deleted project can be restored before

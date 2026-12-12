@@ -500,6 +500,11 @@ func deleteProjectRow(ctx context.Context, db orm.Context, id, userID string) (b
 		if arrived {
 			return nil
 		}
+		// The folders stay on the machines, which keep reporting them:
+		// remembered here, a report never brings the project back.
+		if err := dismissDeletedProjectPaths(ctx, db, id); err != nil {
+			return err
+		}
 		if _, err := db.Bun().NewRaw(`DELETE FROM projects WHERE id = ?0 AND user_id = ?1`, id, userID).Exec(ctx); err != nil {
 			return err
 		}

@@ -26,6 +26,7 @@ export function NoProjectsState() {
   const { actions } = useAddProject({
     onChooseClone: () => openAddProject("clone"),
     onChooseFolderInBrowser: () => openAddProject("folder"),
+    onChooseNew: () => openAddProject("new"),
   });
   // A machine matters here only when its absence blocks something: in the
   // browser, a folder can only be opened on an attached machine.

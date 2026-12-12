@@ -383,6 +383,18 @@ func (l *Launcher) launchNew(ctx context.Context, ev Event, spec Spec, seed seed
 		chat.TriggerID = &triggerID
 	}
 
+	// A project with no checkout (projects.no_checkout) is on no machine:
+	// every chat and run in it runs with no machine, whether or not the
+	// caller said so, and one naming a machine is refused.
+	if project.NoCheckout {
+		if spec.DaemonID != "" || spec.MachinePool != nil {
+			return nil, &ValidationError{
+				Kind:   ValidationFailedPrecondition,
+				Reason: "this project has no checkout on any machine, so its chats run with no machine: omit daemon_id",
+			}
+		}
+		spec.NoMachine = true
+	}
 	chat.NoMachine = spec.NoMachine
 	if spec.MachinePool != nil {
 		if spec.NoMachine || spec.DaemonID == "" {

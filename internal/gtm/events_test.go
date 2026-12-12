@@ -288,6 +288,30 @@ func TestEventSourcesAndPreferences(t *testing.T) {
 		"only the topics in force, and enabled sources")
 }
 
+func TestEventFinderCFPsAcrossPages(t *testing.T) {
+	f := newFixture(t)
+	today := asDate(t0)
+	for i := range MaxEventPageSize + 2 {
+		fields := kcdFields()
+		fields.Name = fmt.Sprintf("CFP %d", i)
+		fields.StartsOn = today.AddDate(0, 0, i+30)
+		deadline := today.AddDate(0, 0, -1)
+		switch i {
+		case MaxEventPageSize:
+			deadline = today.AddDate(0, 0, 5)
+		case MaxEventPageSize + 1:
+			deadline = today
+		}
+		fields.CFPDeadline = &deadline
+		f.event(t, person, fields)
+	}
+	cfg, err := f.svc.GetEventFinderConfig(ctx(), agent)
+	require.NoError(t, err)
+	require.Len(t, cfg.CFPsClosing, 2)
+	assert.Equal(t, today, *cfg.CFPsClosing[0].CFPDeadline)
+	assert.Equal(t, today.AddDate(0, 0, 5), *cfg.CFPsClosing[1].CFPDeadline)
+}
+
 func TestSaveEvents(t *testing.T) {
 	f := newFixture(t)
 	src, err := f.svc.UpsertEventSource(ctx(), person, UpsertEventSourceInput{Kind: EventSourceICal, URL: "https://example.com/miami.ics", Label: "Luma Miami", Enabled: true})

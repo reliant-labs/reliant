@@ -118,6 +118,57 @@ func (m *MockOrgLister) ListMyOrganizationsCalls() []MockOrgListerListMyOrganiza
 // Compile-time check.
 var _ OrgLister = (*MockOrgLister)(nil)
 
+// forge:section MockMlRemediations
+// forge:hash=8c309e1477c239bac155c7eff17c4133f6dcd30d9a2597dc41b2c94b6286f64d
+
+// MockMlRemediations is a test mock for the MlRemediations interface.
+//
+// The embedded contractkit.Recorder records every call so tests can
+// assert call counts and captured arguments; each method's <Method>Calls
+// returns its calls with every argument as a named, typed field. Set
+// XxxFunc fields to override per-method behaviour; unset methods return the
+// canonical "MockMlRemediations.<Method>Func not set" error.
+type MockMlRemediations struct {
+	contractkit.Recorder
+	ListPendingMlRemediationsFunc func(context.Context, string, string, time.Time) ([]controlplane.MlRemediation, error)
+}
+
+// ListPendingMlRemediations records the call and delegates to ListPendingMlRemediationsFunc when set.
+func (m *MockMlRemediations) ListPendingMlRemediations(ctx context.Context, jwt string, orgID string, now time.Time) ([]controlplane.MlRemediation, error) {
+	m.Recorder.Record("ListPendingMlRemediations", ctx, jwt, orgID, now)
+	if m.ListPendingMlRemediationsFunc != nil {
+		return m.ListPendingMlRemediationsFunc(ctx, jwt, orgID, now)
+	}
+	return nil, contractkit.MockNotSet("MockMlRemediations", "ListPendingMlRemediations")
+}
+
+// MockMlRemediationsListPendingMlRemediationsCall is one recorded call of MockMlRemediations.ListPendingMlRemediations, one
+// field per parameter.
+type MockMlRemediationsListPendingMlRemediationsCall struct {
+	Ctx   context.Context
+	Jwt   string
+	OrgID string
+	Now   time.Time
+}
+
+// ListPendingMlRemediationsCalls returns every recorded ListPendingMlRemediations call, oldest first, with
+// its arguments typed. It reads the same log as Calls("ListPendingMlRemediations").
+func (m *MockMlRemediations) ListPendingMlRemediationsCalls() []MockMlRemediationsListPendingMlRemediationsCall {
+	var out []MockMlRemediationsListPendingMlRemediationsCall
+	for _, c := range m.Recorder.Calls("ListPendingMlRemediations") {
+		var r MockMlRemediationsListPendingMlRemediationsCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Jwt, _ = c.Args[1].(string)
+		r.OrgID, _ = c.Args[2].(string)
+		r.Now, _ = c.Args[3].(time.Time)
+		out = append(out, r)
+	}
+	return out
+}
+
+// Compile-time check.
+var _ MlRemediations = (*MockMlRemediations)(nil)
+
 // forge:section MockOrgMemberCounter
 // forge:hash=4f9aca51fded440dcc6436a3f5ea9aa90c204d63018ddeeb535c582f085d0cf7
 

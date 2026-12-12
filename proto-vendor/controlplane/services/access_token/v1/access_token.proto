@@ -570,6 +570,14 @@ enum FederationProvider {
   FEDERATION_PROVIDER_UNSPECIFIED = 0;
   // GitHub Actions: an OIDC ID token from token.actions.githubusercontent.com.
   FEDERATION_PROVIDER_GITHUB_ACTIONS = 1;
+  // A Kubernetes cluster's workload identity: a projected ServiceAccount
+  // token of the ML remediation executor
+  // (system:serviceaccount:<namespace>:forge-ml-remediator), verified against
+  // the issuer `forge cluster connect --issuer` registered for cluster_id,
+  // with an audience among oidc_exchange.audiences. It is exchanged for a
+  // token holding only ml:remediate, bound to (org_id, cluster_id), for at
+  // most 15 minutes. scopes is ignored.
+  FEDERATION_PROVIDER_KUBERNETES_SERVICE_ACCOUNT = 2;
 }
 
 message ExchangeFederatedTokenRequest {
@@ -581,6 +589,11 @@ message ExchangeFederatedTokenRequest {
   // anything not federatable is dropped, and the response says what was
   // granted.
   repeated string scopes = 3;
+  // FEDERATION_PROVIDER_KUBERNETES_SERVICE_ACCOUNT only: the organization
+  // and the cluster (as `forge cluster connect` registered it) whose issuer
+  // signed id_token. Both required for that provider, ignored otherwise.
+  string org_id = 4;
+  string cluster_id = 5;
 }
 
 message ExchangeFederatedTokenResponse {
@@ -594,4 +607,7 @@ message ExchangeFederatedTokenResponse {
   // subject names the run the token was minted for, for display:
   // "github:owner/repo@refs/heads/main run 123/1".
   string subject = 5;
+  // The cluster the token is bound to; set for
+  // FEDERATION_PROVIDER_KUBERNETES_SERVICE_ACCOUNT only.
+  string cluster_id = 6;
 }
