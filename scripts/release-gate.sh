@@ -823,6 +823,33 @@ lane_packages() {
 # too starved to reach its own panic (main at 5c63cf9db: internal/db,
 # handlers/chat and runtime/activities/handlers, read as test failures).
 timed_out_packages() { lane_packages 'select(.Action == "output" and ((.Output // "") | startswith("panic: test timed out after") or startswith("*** Test killed with quit: ran too long")))' "$@"; }
+# A package whose output shows the shared test Postgres going away under it:
+# the server refusing connections as it shuts down (SQLSTATE 57P01
+# admin_shutdown, 57P03 "the database system is shutting down"), or
+# tools/pgtest-check finding no server that can serve a database. The server
+# is forge pgtest's, shared by every test process of the user on the host;
+# v1.57.0-rc.1's lane lost it at 02:06 and every DB-backed test still running
+# failed on it, in 51 packages, while the 38 of them rerun alone (for a
+# timeout) all passed.
+pg_lost_packages() {
+  local d
+  for d in "$@"; do
+    [ -s "$d/results.json" ] || continue
+    # Only retry when every failed test has attributable shutdown evidence.
+    # Parent failures may inherit evidence from failed descendants, but output
+    # from passing tests or the package itself cannot explain a test failure.
+    jq -srR '
+      [split("\n")[] | fromjson? | select(type == "object")]
+      | group_by(.Package)[]
+      | . as $events
+      | [ .[] | select(.Action == "fail" and (.Test // "") != "") | .Test ] | unique as $failed
+      | [$events[] | select(.Action == "output" and ((.Output // "") | test("SQLSTATE 57P0[13]|pgtest-check: FAILED")))
+         | .Test as $t | select($failed | index($t)) | $t] as $lost
+      | select(($failed | length) > 0)
+      | select(all($failed[]; . as $t | any($lost[]; . == $t or startswith($t + "/"))))
+      | $events[0].Package' "$d/results.json" 2>/dev/null
+  done | sort -u
+}
 # A package that failed (a test, its binary, its build).
 failed_packages() { lane_packages 'select(.Action == "fail" and (.Test // "") == "")' "$@"; }
 
@@ -868,6 +895,10 @@ go_test_lane() {
 #      rerun ONCE, alone, under its budget. When every failure of the step was
 #      a timeout and every rerun passed, the step passes; the record keeps
 #      what was rerun (go_reruns). A real failure is never rerun.
+#   3. A package whose failed tests all report the shared test Postgres
+#      going away (pg_lost_packages) is a host failure too: it is rerun once,
+#      alone, like a timeout, on a server that answers. Its rerun must pass.
+#      Mixed or unattributable failures are retained without a rerun.
 # Without a test record (FORGE_TESTS=off) there is no event stream to tell a
 # timeout from a failure, so a failure stays a failure.
 test_go() {
@@ -895,19 +926,22 @@ test_go() {
   done
   [ "$rc" != 0 ] || return 0
   [ -n "${FORGE_TEST_RUN:-}" ] || return 1
-  local -a dirs=() timed=() failed=() unexplained=()
+  local -a dirs=() timed=() lost=() failed=() rerun=() unexplained=()
   for p in "${lanes[@]}"; do dirs+=("$FORGE_TEST_RUN/$p"); done
   mapfile -t timed < <(timed_out_packages "${dirs[@]}")
   mapfile -t failed < <(failed_packages "${dirs[@]}")
-  mapfile -t unexplained < <(comm -23 <(printf '%s\n' "${failed[@]}") <(printf '%s\n' "${timed[@]}") | grep -v '^$')
-  if [ "${#timed[@]}" -eq 0 ]; then
+  mapfile -t lost < <(comm -12 <(printf '%s\n' "${failed[@]}") <(pg_lost_packages "${dirs[@]}") | comm -23 - <(printf '%s\n' "${timed[@]}") | grep -v '^$')
+  mapfile -t rerun < <(printf '%s\n' "${timed[@]}" "${lost[@]}" | grep -v '^$' | sort -u)
+  mapfile -t unexplained < <(comm -23 <(printf '%s\n' "${failed[@]}") <(printf '%s\n' "${rerun[@]}") | grep -v '^$')
+  if [ "${#rerun[@]}" -eq 0 ]; then
     test_go_failed "${dirs[@]}"
     return 1
   fi
-  echo "test-go: TIMED OUT (host/budget, not a test failure): ${timed[*]}"
+  [ "${#timed[@]}" -eq 0 ] || echo "test-go: TIMED OUT (host/budget, not a test failure): ${timed[*]}"
+  [ "${#lost[@]}" -eq 0 ] || echo "test-go: LOST THE SHARED TEST POSTGRES (host, not a test failure): ${lost[*]}"
   local reruns='{}' r to left=()
   i=0
-  for p in "${timed[@]}"; do
+  for p in "${rerun[@]}"; do
     i=$((i + 1)); to="${budget[$p]:-300}s"
     echo "test-go: rerunning $p once, alone, under ${to}"
     if go_test_lane "unit-rerun-$i" "$to" "$p"; then

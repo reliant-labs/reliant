@@ -14,7 +14,7 @@ import (
 
 // fakeTask is `task test TEST_LANE=<lane> -- [-timeout <d>] <pkg>...` for
 // release-gate.sh's test_go: it logs each invocation and, per package, takes
-// the next outcome (pass, timeout, kill, fail) from $STATE/<n> (packages numbered
+// the next outcome (pass, timeout, kill, pglost, fail) from $STATE/<n> (packages numbered
 // in $STATE/names), writing the `go test -json` events forge test capture
 // would store in $FORGE_TEST_RUN/<lane>/results.json.
 const fakeTask = `#!/usr/bin/env bash
@@ -35,6 +35,24 @@ for p in "$@"; do
              echo "{\"Action\":\"fail\",\"Package\":\"$p\",\"Elapsed\":300}" >>"$out"; rc=1 ;;
     kill) echo "{\"Action\":\"output\",\"Package\":\"$p\",\"Output\":\"*** Test killed with quit: ran too long (6m0s).\\n\"}" >>"$out"
           echo "{\"Action\":\"fail\",\"Package\":\"$p\",\"Elapsed\":360}" >>"$out"; rc=1 ;;
+    pglost) echo "{\"Action\":\"output\",\"Package\":\"$p\",\"Test\":\"TestDB\",\"Output\":\"    db_test.go:9: pgtest: ping forge_test_1: server error: FATAL: the database system is shutting down (SQLSTATE 57P03)\\n\"}" >>"$out"
+            echo "{\"Action\":\"fail\",\"Package\":\"$p\",\"Test\":\"TestDB\"}" >>"$out"
+            echo "{\"Action\":\"fail\",\"Package\":\"$p\"}" >>"$out"; rc=1 ;;
+    mixed|passing-signature|package-signature|subtest|passing-sibling)
+          test=TestDB; action=fail
+          [ "$o" != passing-signature ] || action=pass
+          [ "$o" != package-signature ] || test=
+          case "$o" in subtest|passing-sibling) test=TestDB/connection ;; esac
+          [ "$o" != passing-sibling ] || action=pass
+          echo "{\"Action\":\"output\",\"Package\":\"$p\",\"Test\":\"$test\",\"Output\":\"SQLSTATE 57P03\"}" >>"$out"
+          [ -z "$test" ] || echo "{\"Action\":\"$action\",\"Package\":\"$p\",\"Test\":\"$test\"}" >>"$out"
+          case "$o" in
+            subtest) echo "{\"Action\":\"fail\",\"Package\":\"$p\",\"Test\":\"TestDB\"}" >>"$out" ;;
+            passing-sibling) echo "{\"Action\":\"fail\",\"Package\":\"$p\",\"Test\":\"TestDB/assertion\"}" >>"$out"
+                             echo "{\"Action\":\"fail\",\"Package\":\"$p\",\"Test\":\"TestDB\"}" >>"$out" ;;
+            *) echo "{\"Action\":\"fail\",\"Package\":\"$p\",\"Test\":\"TestBroken\"}" >>"$out" ;;
+          esac
+          echo "{\"Action\":\"fail\",\"Package\":\"$p\"}" >>"$out"; rc=1 ;;
     fail) echo "{\"Action\":\"fail\",\"Package\":\"$p\",\"Test\":\"TestBroken\"}" >>"$out"
           echo "{\"Action\":\"fail\",\"Package\":\"$p\"}" >>"$out"; rc=1 ;;
   esac
@@ -56,7 +74,7 @@ func TestReleaseGateTestGoBudgetsAndTimeouts(t *testing.T) {
 		t.Fatal(err)
 	}
 	var fns []string
-	for _, name := range []string{"go_budgets", "lane_packages", "timed_out_packages", "failed_packages", "go_failures", "go_failures_text", "go_test_lane", "test_go_failed", "test_go"} {
+	for _, name := range []string{"go_budgets", "lane_packages", "timed_out_packages", "pg_lost_packages", "failed_packages", "go_failures", "go_failures_text", "go_test_lane", "test_go_failed", "test_go"} {
 		fn := regexp.MustCompile(`(?s)\n` + name + `\(\) \{[^\n]*\}\n|\n` + name + `\(\) \{\n.*?\n\}\n`).FindString(string(b))
 		if fn == "" {
 			t.Fatalf("release-gate.sh has no %s function", name)
@@ -100,6 +118,30 @@ func TestReleaseGateTestGoBudgetsAndTimeouts(t *testing.T) {
 		{"a passing rerun of a killed test binary does not hide an unrelated failure",
 			map[string]string{slow: "pass", a: "kill pass", c: "fail"}, false,
 			[]string{"lane=unit timeout=300s pkgs=" + a + " " + c, "lane=unit-budget-1 timeout=600s pkgs=" + slow, "lane=unit-rerun-1 timeout=300s pkgs=" + a}, "", `{"` + a + `":"PASS"}`, `{"` + c + `":["TestBroken"]}`},
+		{"a package that lost the shared test Postgres is rerun once, and its passing rerun is green",
+			map[string]string{slow: "pass", a: "pglost pass", c: "pass"}, true,
+			[]string{"lane=unit timeout=300s pkgs=" + a + " " + c, "lane=unit-budget-1 timeout=600s pkgs=" + slow, "lane=unit-rerun-1 timeout=300s pkgs=" + a}, "", `{"` + a + `":"PASS"}`, ""},
+		{"mixed failures in one package are never rerun, even if a rerun would pass",
+			map[string]string{slow: "pass", a: "mixed pass", c: "pass"}, false,
+			[]string{"lane=unit timeout=300s pkgs=" + a + " " + c, "lane=unit-budget-1 timeout=600s pkgs=" + slow}, "", "", `{"` + a + `":["TestBroken","TestDB"]}`},
+		{"a passing test's shutdown output cannot explain another test's failure",
+			map[string]string{slow: "pass", a: "passing-signature pass", c: "pass"}, false,
+			[]string{"lane=unit timeout=300s pkgs=" + a + " " + c, "lane=unit-budget-1 timeout=600s pkgs=" + slow}, "", "", `{"` + a + `":["TestBroken"]}`},
+		{"package output cannot explain a failed test",
+			map[string]string{slow: "pass", a: "package-signature pass", c: "pass"}, false,
+			[]string{"lane=unit timeout=300s pkgs=" + a + " " + c, "lane=unit-budget-1 timeout=600s pkgs=" + slow}, "", "", `{"` + a + `":["TestBroken"]}`},
+		{"a failed subtest's shutdown output explains its parent failure",
+			map[string]string{slow: "pass", a: "subtest pass", c: "pass"}, true,
+			[]string{"lane=unit timeout=300s pkgs=" + a + " " + c, "lane=unit-budget-1 timeout=600s pkgs=" + slow, "lane=unit-rerun-1 timeout=300s pkgs=" + a}, "", `{"` + a + `":"PASS"}`, ""},
+		{"a passing subtest's shutdown output cannot explain a failed sibling",
+			map[string]string{slow: "pass", a: "passing-sibling pass", c: "pass"}, false,
+			[]string{"lane=unit timeout=300s pkgs=" + a + " " + c, "lane=unit-budget-1 timeout=600s pkgs=" + slow}, "", "", `{"` + a + `":["TestDB"]}`},
+		{"a package that lost the shared test Postgres and fails its rerun stays red",
+			map[string]string{slow: "pass", a: "pglost fail", c: "pass"}, false,
+			[]string{"lane=unit timeout=300s pkgs=" + a + " " + c, "lane=unit-budget-1 timeout=600s pkgs=" + slow, "lane=unit-rerun-1 timeout=300s pkgs=" + a}, "", `{"` + a + `":"FAIL"}`, `{"` + a + `":["TestBroken","TestDB"]}`},
+		{"a lost shared test Postgres does not hide an unrelated failure",
+			map[string]string{slow: "pglost pass", a: "pass", c: "fail"}, false,
+			[]string{"lane=unit timeout=300s pkgs=" + a + " " + c, "lane=unit-budget-1 timeout=600s pkgs=" + slow, "lane=unit-rerun-1 timeout=600s pkgs=" + slow}, "", `{"` + slow + `":"PASS"}`, `{"` + c + `":["TestBroken"]}`},
 		{"a killed test binary whose rerun fails stays red with its failed test",
 			map[string]string{slow: "pass", a: "kill fail", c: "pass"}, false,
 			[]string{"lane=unit timeout=300s pkgs=" + a + " " + c, "lane=unit-budget-1 timeout=600s pkgs=" + slow, "lane=unit-rerun-1 timeout=300s pkgs=" + a}, "", `{"` + a + `":"FAIL"}`, `{"` + a + `":["TestBroken"]}`},
