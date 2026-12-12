@@ -161,15 +161,7 @@ func handleExecRun(ctx context.Context, payload []byte) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	cmd.Env = daemonpolicy.ChildEnv(ctx, req.Env, credentials)
-	// A chat's command finds the gh shim first on PATH, so a pull request it
-	// opens with `gh pr create` names the chat (internal/ghshim).
-	cmd.Env = ghshim.Default().Env(cmd.Env)
-	// The secrets go last, after credentials were stripped above, so
-	// `credentials: none` cannot strip them; os/exec uses a key's last value.
-	if secrets != nil {
-		cmd.Env = append(cmd.Env, secrets.env...)
-	}
+	cmd.Env = execChildEnv(ctx, req.Env, credentials, secrets)
 
 	// A heavy command runs under the slot wrapper, waiting for one of the
 	// machine's heavy slots first; its timeout counts the wait. On a nearly
@@ -328,6 +320,21 @@ func handleExecRun(ctx context.Context, payload []byte) ([]byte, error) {
 	}
 
 	return json.Marshal(resp)
+}
+
+// execChildEnv is exec.run's child environment: the daemon's, constructed for
+// the credentials mode, then the gh shim, then the stored secrets.
+func execChildEnv(ctx context.Context, reqEnv map[string]string, credentials string, secrets *openedSecrets) []string {
+	env := daemonpolicy.ChildEnv(ctx, reqEnv, credentials)
+	// A chat's command finds the gh shim first on PATH, so a pull request it
+	// opens with `gh pr create` names the chat (internal/ghshim).
+	env = ghshim.Default().Env(env)
+	// The secrets go last, after credentials were stripped above, so
+	// `credentials: none` cannot strip them; os/exec uses a key's last value.
+	if secrets != nil {
+		env = append(env, secrets.env...)
+	}
+	return env
 }
 
 // =============================================================================
