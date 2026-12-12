@@ -1,0 +1,4 @@
+package fixture
+
+// Naming the column constant at all, outside the row builder.
+var masked = []string{ConnectionFieldAllowedHosts}

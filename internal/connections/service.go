@@ -61,6 +61,9 @@ type Service struct {
 	// orgConnections lets an org's owners and admins create and reconnect
 	// org-owned connections (WithOrgConnections, org.go).
 	orgConnections bool
+	// testGate decides whether Test may read a connection's secret at all.
+	// Nil is refuseTest. Only tests in this package set it.
+	testGate func(*core.Connection) error
 }
 
 // NewService wires the service.
@@ -94,6 +97,9 @@ type Integration struct {
 	ConnectsThrough string
 	// RequiredScopes are the scopes it needs on ConnectsThrough's grant.
 	RequiredScopes []string
+	// RequiresAllowedHosts is true when a pasted-credential connection must
+	// name the hosts its credential may be sent to (CreateAPIKeyParams.AllowedHosts).
+	RequiresAllowedHosts bool
 }
 
 // ListIntegrations returns every integration that declares auth, with each
@@ -104,7 +110,7 @@ type Integration struct {
 func (s *Service) ListIntegrations() []Integration {
 	var out []Integration
 	for _, p := range s.providers.List() {
-		in := Integration{ID: p.ID, DisplayName: p.DisplayName, Params: p.spec.GetConnectionParams()}
+		in := Integration{ID: p.ID, DisplayName: p.DisplayName, Params: p.spec.GetConnectionParams(), RequiresAllowedHosts: p.RequiresAllowedHosts()}
 		for _, a := range p.spec.GetAuth() {
 			in.Methods = append(in.Methods, p.methodStatus(manifest.AuthKind(a), s.delegated))
 		}
@@ -205,6 +211,10 @@ type CreateAPIKeyParams struct {
 	// OrgID, when set, makes it a connection of that organization, which
 	// UserID must be an owner or admin of (org.go); "" is UserID's own.
 	OrgID string
+	// AllowedHosts are the hosts the credential may be sent to. Required
+	// (and normalized, see hostlist) for an integration that requires them,
+	// refused for any other.
+	AllowedHosts []string
 }
 
 // CreateAPIKey saves an api_key or basic connection for a catalog integration
@@ -222,11 +232,19 @@ func (s *Service) CreateAPIKey(ctx context.Context, p CreateAPIKeyParams) (*core
 	if err != nil {
 		return nil, err
 	}
+	hosts, err := prov.checkAllowedHosts(p.AllowedHosts)
+	if err != nil {
+		return nil, err
+	}
 
 	id := uuidConnID()
 	conn := &core.Connection{
 		ID: id, OwnerKind: core.ConnectionOwnerUser, UserID: p.UserID, IntegrationID: p.IntegrationID,
 		Name: name, Status: core.ConnectionStatusActive, Scopes: []string{}, Params: params,
+		AccessMode: core.ConnectionAccessOwner,
+	}
+	if hosts != nil {
+		conn.AllowedHosts, conn.AccessMode = hosts, core.ConnectionAccessGrants
 	}
 	if p.OrgID != "" {
 		if !s.orgConnections {
@@ -315,9 +333,15 @@ func (s *Service) CreateAPIKey(ctx context.Context, p CreateAPIKeyParams) (*core
 		}
 	}
 
+	// Only a pasted credential is ever grants-mode: an OAuth connection's
+	// refreshes are not audited. CreateAPIKey is the one place that sets it.
+	if conn.AccessMode == core.ConnectionAccessGrants && conn.AuthKind != core.ConnectionAuthAPIKey && conn.AuthKind != core.ConnectionAuthBasic {
+		return nil, &Error{Code: CodeInternal, Message: "grants access is for api_key and basic connections only"}
+	}
+
 	secrets := make([]core.ConnectionSecret, 0, len(plain))
 	for _, f := range plain {
-		ct, err := s.vault.Seal(ctx, tenantOf(conn), []byte(f.value), SecretAAD(id, f.field))
+		ct, err := s.vault.Seal(ctx, tenantOf(conn), []byte(f.value), PinnedSecretAAD(id, f.field, conn.AllowedHosts))
 		if err != nil {
 			return nil, &Error{Code: CodeInternal, Message: "sealing credential", Err: err}
 		}
@@ -395,6 +419,15 @@ func (s *Service) test(ctx context.Context, userID string, owner core.Connection
 	conn, err := s.store.GetOwnedConnection(ctx, owner, id)
 	if err != nil {
 		return nil, mapStoreErr(err)
+	}
+	// First, before the audit and before the secret is read: a grants-mode or
+	// host-pinned connection is not tested until the grant check exists.
+	gate := refuseTest
+	if s.testGate != nil {
+		gate = s.testGate
+	}
+	if err := gate(conn); err != nil {
+		return nil, err
 	}
 	if err := auditPreflight(conn); err != nil {
 		return nil, err

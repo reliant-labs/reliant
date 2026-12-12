@@ -16,8 +16,10 @@ connection:
   allow_any_public_host: true
   # A saved api_key or basic connection for integration `http` may be named per
   # call; without one the request is unauthenticated. The credential is only
-  # ever sent to the host the call started at. This integration knows no
-  # particular API, so an api_key connection picks its header from a fixed list.
+  # ever sent to the hosts the connection was saved with. This integration
+  # knows no particular API, so an api_key connection picks its header from a
+  # fixed list and names the hosts its key may be sent to.
+  requires_allowed_hosts: true
   auth_optional: true
   auth:
     - api_key: { label: API key }

@@ -125,7 +125,47 @@ func TestConnectionHostsAndModeAreImmutable(t *testing.T) {
 	assert.Equal(t, "renamed through the generated update", got.Name, "the update did write")
 	assert.Equal(t, []string{"api.example.com"}, got.AllowedHosts)
 	assert.Equal(t, core.ConnectionAccessGrants, got.AccessMode)
+}
 
+// Every other writer of the connections row (rename, default, test result,
+// last-used, secrets, status, soft delete) leaves both columns as created.
+func TestEveryConnectionWriterLeavesHostsAndModeAlone(t *testing.T) {
+	t.Parallel()
+	env := storetest.New(t)
+	vaultKey(t, env)
+	ctx := context.Background()
+	owner := core.UserConnectionOwner("alice")
+	pinned := pinnedConnection(t, env, "alice", "pinned")
+	assertPinned := func(step string) {
+		t.Helper()
+		var hosts string
+		var mode string
+		require.NoError(t, env.SQL.QueryRow(`SELECT allowed_hosts::text, access_mode FROM connections WHERE id = $1`, pinned.ID).Scan(&hosts, &mode), step)
+		assert.Equal(t, "{api.example.com}", hosts, step)
+		assert.Equal(t, core.ConnectionAccessGrants, mode, step)
+	}
+
+	require.NoError(t, store.RenameOwnedConnection(ctx, env.ORM, owner, pinned.ID, "renamed", event(core.ConnectionEventRenamed, "alice")))
+	assertPinned("rename")
+	require.ErrorIs(t, store.SetDefaultOwnedConnection(ctx, env.ORM, owner, pinned.ID, event(core.ConnectionEventDefaultChanged, "alice")), core.ErrConnectionPinnedNotDefault)
+	assertPinned("refused set default")
+	// Setting another connection as the default clears the flag on the others
+	// through the same writer; the pinned row's columns stay as created.
+	plain := newConnection("alice", "http", "plain")
+	plain.AuthKind = core.ConnectionAuthAPIKey
+	require.NoError(t, store.InsertUserConnection(ctx, env.ORM, plain, nil, event(core.ConnectionEventCreated, "alice")))
+	require.NoError(t, store.SetDefaultOwnedConnection(ctx, env.ORM, owner, plain.ID, event(core.ConnectionEventDefaultChanged, "alice")))
+	assertPinned("another connection made the default")
+	require.NoError(t, store.RecordOwnedConnectionTestResult(ctx, env.ORM, owner, pinned.ID, "label", "sender"))
+	assertPinned("test result")
+	require.NoError(t, store.TouchOwnedConnectionUsed(ctx, env.ORM, owner, pinned.ID))
+	assertPinned("touch used")
+	require.NoError(t, store.ReplaceConnectionSecrets(ctx, env.ORM, pinned.ID, []core.ConnectionSecret{secret(core.SecretFieldAPIKey, "sealed")}, nil))
+	assertPinned("replace secrets")
+	require.NoError(t, store.MarkConnectionStatus(ctx, env.ORM, pinned.ID, core.ConnectionStatusNeedsReauth, "why"))
+	assertPinned("mark status")
+	require.NoError(t, store.SoftDeleteOwnedConnection(ctx, env.ORM, owner, pinned.ID, event(core.ConnectionEventDeleted, "alice")))
+	assertPinned("soft delete")
 }
 
 func TestGrantCreateMatchAndList(t *testing.T) {
@@ -792,4 +832,59 @@ func TestUpdateConnectionEventStatusOnlyFillsASentRow(t *testing.T) {
 	assert.Equal(t, 201, *status(sent))
 	require.NoError(t, store.UpdateConnectionEventStatus(ctx, env.ORM, sent, 500))
 	assert.Equal(t, 201, *status(sent), "a recorded status is final")
+}
+
+// A connection with allowed hosts is never an integration's default: not by
+// being the first of its kind, and not when asked for.
+func TestPinnedConnectionIsNeverTheDefault(t *testing.T) {
+	t.Parallel()
+	env := storetest.New(t)
+	vaultKey(t, env)
+	ctx := context.Background()
+	owner := core.UserConnectionOwner("alice")
+
+	pinned := pinnedConnection(t, env, "alice", "pinned")
+	assert.False(t, pinned.IsDefault, "a pinned first connection is not the default")
+	require.ErrorIs(t, store.SetDefaultOwnedConnection(ctx, env.ORM, owner, pinned.ID, event(core.ConnectionEventDefaultChanged, "alice")), core.ErrConnectionPinnedNotDefault)
+
+	plain := newConnection("alice", "http", "plain")
+	plain.AuthKind = core.ConnectionAuthAPIKey
+	require.NoError(t, store.InsertUserConnection(ctx, env.ORM, plain, nil, event(core.ConnectionEventCreated, "alice")))
+	assert.True(t, plain.IsDefault, "an unpinned connection is still the default when there is none")
+
+	again := pinnedConnection(t, env, "alice", "pinned again")
+	assert.False(t, again.IsDefault)
+	require.ErrorIs(t, store.SetDefaultOwnedConnection(ctx, env.ORM, owner, again.ID, event(core.ConnectionEventDefaultChanged, "alice")), core.ErrConnectionPinnedNotDefault)
+
+	var n int
+	require.NoError(t, env.SQL.QueryRow(`SELECT count(*) FROM connections WHERE user_id = 'alice' AND is_default AND id = $1`, plain.ID).Scan(&n))
+	assert.Equal(t, 1, n, "the unpinned default stayed the default")
+	evs := eventKinds(t, env, pinned.ID)
+	assert.NotContains(t, evs, core.ConnectionEventDefaultChanged, "a refused change records nothing")
+}
+
+// Only a pasted credential can be grants-mode: an OAuth connection's refreshes
+// are not audited, so inserting one with the mode is refused and stores nothing.
+func TestGrantsModeIsOnlyForPastedKeys(t *testing.T) {
+	t.Parallel()
+	env := storetest.New(t)
+	vaultKey(t, env)
+	ctx := context.Background()
+
+	for _, kind := range []string{core.ConnectionAuthOAuth2, core.ConnectionAuthNone} {
+		c := newConnection("alice", "github", "oauth-"+kind)
+		c.AuthKind = kind
+		c.AccessMode = core.ConnectionAccessGrants
+		c.AllowedHosts = []string{"api.example.com"}
+		require.ErrorIs(t, store.InsertUserConnection(ctx, env.ORM, c, nil, event(core.ConnectionEventCreated, "alice")), core.ErrGrantsModeNeedsPastedKey, kind)
+	}
+	var n int
+	require.NoError(t, env.SQL.QueryRow(`SELECT count(*) FROM connections WHERE user_id = 'alice'`).Scan(&n))
+	assert.Zero(t, n, "nothing was stored")
+
+	pinnedConnection(t, env, "alice", "api key")
+	basic := newConnection("alice", "http", "basic")
+	basic.AuthKind, basic.Scopes, basic.Params = core.ConnectionAuthBasic, nil, nil
+	basic.AllowedHosts, basic.AccessMode = []string{"api.example.com"}, core.ConnectionAccessGrants
+	require.NoError(t, store.InsertUserConnection(ctx, env.ORM, basic, nil, event(core.ConnectionEventCreated, "alice")))
 }

@@ -68,6 +68,10 @@ func newAuditEnv(t *testing.T) (*env, *auditedStore) {
 	e.resolver = connections.NewResolver(connections.ResolverDeps{
 		Owners: connections.NewOwners(e.repo.ORM()), Runs: ormstore.NewWorkflowExtStore(e.repo.ORM()), Store: st, Tokens: tokens,
 	})
+	// These tests are of what happens AFTER the grant gate: the use audit and
+	// the per-request rows. The gate itself (a grants-mode connection is used by
+	// no one until a grant is held) is tested through the default resolver.
+	connections.OpenGrantGateForAuditTests(e.resolver)
 	return e, st
 }
 
@@ -87,7 +91,11 @@ func (e *env) apiKeyConnectionFor(integration, user, orgID, mode, key string) *c
 	if orgID != "" {
 		tenant, kind, org = vault.OrgTenant(orgID), core.ConnectionOwnerOrg, &orgID
 	}
-	ct, err := e.vault.Seal(ctx, tenant, []byte(key), connections.SecretAAD(id, core.SecretFieldAPIKey))
+	var hosts []string
+	if mode == core.ConnectionAccessGrants && !e.noHostList {
+		hosts = []string{"api.example.com"}
+	}
+	ct, err := e.vault.Seal(ctx, tenant, []byte(key), connections.PinnedSecretAAD(id, core.SecretFieldAPIKey, hosts))
 	require.NoError(e.t, err)
 	keyID, err := vault.KeyIDOf(ct)
 	require.NoError(e.t, err)
@@ -96,9 +104,7 @@ func (e *env) apiKeyConnectionFor(integration, user, orgID, mode, key string) *c
 		AuthKind: core.ConnectionAuthAPIKey, Name: "n-" + id, Status: core.ConnectionStatusActive, Scopes: []string{},
 		AccessMode: mode,
 	}
-	if mode == core.ConnectionAccessGrants {
-		conn.AllowedHosts = []string{"api.example.com"}
-	}
+	conn.AllowedHosts = hosts
 	if integration != "" {
 		conn.IntegrationID = integration
 	}
@@ -178,6 +184,7 @@ func TestAudit_OwnerModeStaysBestEffort(t *testing.T) {
 
 func TestAudit_SentRowFailureSendsNothing(t *testing.T) {
 	e, st := newAuditEnv(t)
+	e.noHostList = true
 	conn := e.apiKeyConnection("alice", "", core.ConnectionAccessGrants, "key-canary-3")
 	got, err := e.forCall(e.newRun("alice"), connections.Ref{ConnectionID: conn.ID})
 	require.NoError(t, err)
@@ -200,6 +207,7 @@ func TestAudit_SentRowFailureSendsNothing(t *testing.T) {
 
 func TestAudit_SentRowsHoldHostAndMethodAndStatusFillsInAfterTheResponse(t *testing.T) {
 	e, _ := newAuditEnv(t)
+	e.noHostList = true
 	conn := e.apiKeyConnection("alice", "", core.ConnectionAccessGrants, "key-canary-4")
 	got, err := e.forCall(e.newRun("alice"), connections.Ref{ConnectionID: conn.ID})
 	require.NoError(t, err)
@@ -243,6 +251,7 @@ func TestAudit_SentRowsHoldHostAndMethodAndStatusFillsInAfterTheResponse(t *test
 
 func TestAudit_FailedRequestLeavesTheStatusEmpty(t *testing.T) {
 	e, _ := newAuditEnv(t)
+	e.noHostList = true
 	conn := e.apiKeyConnection("alice", "", core.ConnectionAccessGrants, "key-canary-5")
 	got, err := e.forCall(e.newRun("alice"), connections.Ref{ConnectionID: conn.ID})
 	require.NoError(t, err)
@@ -259,6 +268,7 @@ func TestAudit_FailedRequestLeavesTheStatusEmpty(t *testing.T) {
 
 func TestAudit_PlainHTTPIsRefusedWithNoRowAndNoCredential(t *testing.T) {
 	e, _ := newAuditEnv(t)
+	e.noHostList = true
 	conn := e.apiKeyConnection("alice", "", core.ConnectionAccessGrants, "key-canary-6")
 	got, err := e.forCall(e.newRun("alice"), connections.Ref{ConnectionID: conn.ID})
 	require.NoError(t, err)
@@ -409,7 +419,9 @@ func TestQueryEvents_FiltersAndKeysetPaging(t *testing.T) {
 // sent.
 func TestAudit_ConnectionTestIsAuditedAndFailsClosed(t *testing.T) {
 	e, st := newAuditEnv(t)
+	e.noHostList = true
 	svc := connections.NewService(st, e.vault, e.providers, connections.NewTokenSource(st, e.vault, e.providers, redirectingDoer{target: e.gh.srv}), nil, redirectingDoer{target: e.gh.srv})
+	connections.OpenTestGateForAuditTests(svc)
 	conn := e.apiKeyConnectionFor("github", "alice", "", core.ConnectionAccessGrants, "ghp_probe_canary")
 
 	st.failInserts.Store(true)
@@ -436,6 +448,7 @@ func TestAudit_ConnectionTestIsAuditedAndFailsClosed(t *testing.T) {
 
 func TestAudit_ConnectionTestFailedSentInsertSendsNothing(t *testing.T) {
 	e, st := newAuditEnv(t)
+	e.noHostList = true
 	conn := e.apiKeyConnectionFor("github", "alice", "", core.ConnectionAccessGrants, "ghp_probe_canary")
 	e.gh.mu.Lock()
 	e.gh.probeAuth = "untouched"
@@ -443,6 +456,7 @@ func TestAudit_ConnectionTestFailedSentInsertSendsNothing(t *testing.T) {
 
 	failing := &failOnKind{auditedStore: st, kind: core.ConnectionEventSent}
 	svc := connections.NewService(failing, e.vault, e.providers, connections.NewTokenSource(failing, e.vault, e.providers, redirectingDoer{target: e.gh.srv}), nil, redirectingDoer{target: e.gh.srv})
+	connections.OpenTestGateForAuditTests(svc)
 	_, err := svc.Test(context.Background(), "alice", conn.ID)
 	require.Error(t, err)
 	require.Equal(t, connections.CodeUnavailable, connections.CodeOf(err))
@@ -507,6 +521,7 @@ func TestAudit_ResolveRefusesAGrantGatedConnectionThatIsNotAnAPIKey(t *testing.T
 // the hop, and each hop is its own row with its own status.
 func TestAudit_RedirectHopsEachGetARow(t *testing.T) {
 	e, st := newAuditEnv(t)
+	e.noHostList = true
 	conn := e.apiKeyConnection("alice", "", core.ConnectionAccessGrants, "key-canary-13")
 	got, err := e.forCall(e.newRun("alice"), connections.Ref{ConnectionID: conn.ID})
 	require.NoError(t, err)
@@ -543,10 +558,12 @@ func TestAudit_RedirectHopsEachGetARow(t *testing.T) {
 	hits.Store(0)
 	st.failInserts.Store(false)
 	failing := &failOnNthSent{auditedStore: st, failAt: 2}
-	res2, err := connections.NewResolver(connections.ResolverDeps{
+	failingResolver := connections.NewResolver(connections.ResolverDeps{
 		Owners: connections.NewOwners(e.repo.ORM()), Runs: ormstore.NewWorkflowExtStore(e.repo.ORM()), Store: failing,
 		Tokens: connections.NewTokenSource(failing, e.vault, e.providers, nil),
-	}).ForCall(context.Background(), connections.CallSite{RunID: e.newRun("alice"), Placement: connections.PlacementServer}, connections.Ref{ConnectionID: conn.ID})
+	})
+	connections.OpenGrantGateForAuditTests(failingResolver)
+	res2, err := failingResolver.ForCall(context.Background(), connections.CallSite{RunID: e.newRun("alice"), Placement: connections.PlacementServer}, connections.Ref{ConnectionID: conn.ID})
 	require.NoError(t, err)
 	client.CheckRedirect = func(next *http.Request, _ []*http.Request) error { return res2.AuditRedirect(next) }
 	_, err = guardedhttp.Do(context.Background(), client, http.MethodPost, mustURL(t, srv.URL+"/a"), http.Header{}, []byte("body"), 1<<20, res2)

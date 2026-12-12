@@ -28,6 +28,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"strings"
 
 	"github.com/reliant-labs/forge/pkg/svcerr"
 	"github.com/reliant-labs/reliant/internal/orgpolicy"
@@ -196,6 +197,22 @@ type Authenticator interface {
 // another connection's row, or into another field, does not open.
 func SecretAAD(connectionID, field string) []byte {
 	return []byte("connection_secrets\x00" + connectionID + "\x00" + field)
+}
+
+// PinnedSecretAAD is SecretAAD for a connection saved with allowed hosts: it
+// also binds the host list, so the ciphertext opens only while the row still
+// names the hosts it was sealed for. A release that does not know the list
+// opens it with SecretAAD alone and is refused, and so is one that reads a row
+// whose allowed_hosts was changed or cleared by hand. access_mode is NOT bound:
+// moving a row back to owner mode by hand must keep working.
+//
+// hosts is the stored (normalized, sorted) list. A nil list is not pinned and
+// gets SecretAAD as it always did.
+func PinnedSecretAAD(connectionID, field string, hosts []string) []byte {
+	if hosts == nil {
+		return SecretAAD(connectionID, field)
+	}
+	return append(SecretAAD(connectionID, field), []byte("\x00hosts="+strings.Join(hosts, ","))...)
 }
 
 // flowAAD binds a sealed PKCE verifier to its oauth_flows row.

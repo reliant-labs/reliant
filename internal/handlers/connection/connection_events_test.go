@@ -145,7 +145,7 @@ func TestListConnectionEvents_OrgVisibilityThroughTheHandler(t *testing.T) {
 	org := "org-1"
 	made, err := f.svc.CreateApiKeyConnection(as("ada", auth.CredentialSession), connect.NewRequest(&reliantv1.CreateApiKeyConnectionRequest{
 		IntegrationId: "http", Name: "org-bot", Kind: reliantv1.ApiKeyConnectionKind_API_KEY_CONNECTION_KIND_API_KEY,
-		Fields: map[string]string{"api_key": "sk-org-secret-2"}, OwnerOrgId: &org,
+		Fields: map[string]string{"api_key": "sk-org-secret-2"}, OwnerOrgId: &org, AllowedHosts: []string{"api.example.com"},
 	}))
 	require.NoError(t, err)
 	id := made.Msg.Connection.Id
@@ -219,7 +219,7 @@ func TestListConnectionEvents_AMemberOfTheOrgGetsTheirOwnRows(t *testing.T) {
 	org := "org-1"
 	made, err := f.svc.CreateApiKeyConnection(as("ada", roles), connect.NewRequest(&reliantv1.CreateApiKeyConnectionRequest{
 		IntegrationId: "http", Name: "org-bot", Kind: reliantv1.ApiKeyConnectionKind_API_KEY_CONNECTION_KIND_API_KEY,
-		Fields: map[string]string{"api_key": "sk-org-secret-3"}, OwnerOrgId: &org,
+		Fields: map[string]string{"api_key": "sk-org-secret-3"}, OwnerOrgId: &org, AllowedHosts: []string{"api.example.com"},
 	}))
 	require.NoError(t, err)
 	id := made.Msg.Connection.Id
