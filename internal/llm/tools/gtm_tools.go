@@ -130,6 +130,13 @@ type GTMService interface {
 	ResolveCrmStage(ctx context.Context, actor gtm.Actor, in gtm.ResolveCrmStageInput) (gtm.CRMStageResolution, error)
 	// The reply watcher's step (gtm_reply_tools.go).
 	RecordReply(ctx context.Context, actor gtm.Actor, in gtm.RecordReplyInput) (gtm.RecordReplyResult, error)
+	// Signals (gtm_signal_tools.go).
+	ListSignalMonitors(ctx context.Context, actor gtm.Actor, in gtm.ListSignalMonitorsInput) ([]gtm.SignalMonitor, error)
+	UpsertSignalMonitor(ctx context.Context, actor gtm.Actor, in gtm.UpsertSignalMonitorInput) (gtm.SignalMonitor, error)
+	ListSignals(ctx context.Context, actor gtm.Actor, in gtm.ListSignalsInput) (gtm.ListSignalsResult, error)
+	FilterNewSignals(ctx context.Context, actor gtm.Actor, in gtm.FilterNewSignalsInput) ([]string, error)
+	SaveSignals(ctx context.Context, actor gtm.Actor, in gtm.SaveSignalsInput) (gtm.SaveSignalsResult, error)
+	MarkSignalsDigested(ctx context.Context, actor gtm.Actor, ids []string) (int64, error)
 	// Events (gtm_event_tools.go).
 	ListEvents(ctx context.Context, actor gtm.Actor, in gtm.ListEventsInput) (gtm.ListEventsResult, error)
 	GetEvent(ctx context.Context, actor gtm.Actor, id string) (gtm.EventDetail, error)
@@ -209,6 +216,9 @@ type gtmTool[P any] struct {
 	// guard, when set, may refuse a call before run, from the call's own
 	// context (its run and thread), which run does not see.
 	guard func(ctx *rctx.ToolContext, d gtmDeps, actor gtm.Actor, p P) *ToolResponse
+	// exec, when set, runs instead of run, for a call that needs its own
+	// context (save_gtm_signals records the run it executes in).
+	exec func(ctx *rctx.ToolContext, svc GTMService, actor gtm.Actor, p P) ToolResponse
 }
 
 func newGTMTool[P any](d gtmDeps, name, description string, run func(context.Context, GTMService, gtm.Actor, P) ToolResponse) Tool {
@@ -234,6 +244,9 @@ func (t *gtmTool[P]) Execute(ctx *rctx.ToolContext, p P) (ToolResponse, error) {
 		if refused := t.guard(ctx, t.gtmDeps, actor, p); refused != nil {
 			return *refused, nil
 		}
+	}
+	if t.exec != nil {
+		return t.exec(ctx, t.svc, actor, p), nil
 	}
 	return t.run(ctx.Context, t.svc, actor, p), nil
 }

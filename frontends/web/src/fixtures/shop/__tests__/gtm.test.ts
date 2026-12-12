@@ -892,6 +892,8 @@ describe("the writes", () => {
       upsertCrmConnector: () => client.upsertCrmConnector({ ...other, name: "x" }), testCrmConnector: () => client.testCrmConnector(other),
       getGtmSettings: () => client.getGtmSettings(other), updateGtmSettings: () => client.updateGtmSettings(other),
       recordItemPublication: () => client.recordItemPublication({ ...other, id: "x", channelId: GTM_CHANNEL_IDS.x, postUrl: "https://x.com/me/status/123" }),
+      // The org switch.
+      getGtmOrgEnablement: () => client.getGtmOrgEnablement(other), setGtmOrgEnabled: () => client.setGtmOrgEnabled({ ...other, enabled: true }),
       markItemEmailSent: () => client.markItemEmailSent({ ...other, id: "x", expectedRevision: 1 }),
       // Events (gtm_events.proto).
       updateGtmEventPreferences: () => client.updateGtmEventPreferences({ ...other, preferences: {} }),
@@ -916,11 +918,11 @@ describe("the writes", () => {
     // prospects rpcs (gtm_prospects.proto), and N12 the eight CRM sync and
     // settings rpcs (gtm_crm.proto), compose added RecordItemPublication,
     // events eleven (gtm_events.proto and UpdateGtmEventPreferences),
-    // the hosted blog its four (gtm_blog.proto), the mail app MarkItemEmailSent,
-    // recorded metrics their list and upsert (gtm_metrics.proto),
-    // RenderDeck renders a DECK item's preview (gtm_deck.proto),
+    // the org switch its read and its write, the hosted blog its four (gtm_blog.proto),
+    // the mail app MarkItemEmailSent, recorded metrics their list and upsert
+    // (gtm_metrics.proto), RenderDeck renders a DECK item's preview (gtm_deck.proto),
     // and link tagging GetCampaignAttribution.
-    expect(GtmService.methods.length).toBe(113);
+    expect(GtmService.methods.length).toBe(115);
   });
 
   it("records a compose publication in memory, validates its URL and refuses a second publication", async () => {
