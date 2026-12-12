@@ -322,12 +322,12 @@ func TestWorkflowTemplates(t *testing.T) {
 		assert.Equal(t, map[string]bool{
 			"prospect-finder": true, "crm-sync": false,
 			"drafter": false, "reply-watcher": false, "follow-up-sender": false, "blog-publisher": false,
-			"founder-reminders": false, "fundraising-research": false, "fundraising-review": false, "growth-review": false, "investor-update": false, "teardown-outreach": false, "video-shotlist": false,
+			"founder-reminders": false, "fundraising-research": false, "fundraising-review": false, "growth-review": false, "investor-update": false, "teardown-outreach": false, "video-shotlist": false, "deck-writer": false,
 		}, mcp)
 		assert.Equal(t, map[string]bool{
 			"prospect-finder": true, "crm-sync": false, "blog-publisher": true,
 			"drafter": false, "reply-watcher": false, "follow-up-sender": false,
-			"founder-reminders": false, "fundraising-research": false, "fundraising-review": false, "growth-review": false, "investor-update": false, "teardown-outreach": false, "video-shotlist": false,
+			"founder-reminders": false, "fundraising-research": false, "fundraising-review": false, "growth-review": false, "investor-update": false, "teardown-outreach": false, "video-shotlist": false, "deck-writer": false,
 		}, machine)
 		assert.Equal(t, map[string][]string{"reply-watcher": {"record_gtm_reply"}, "crm-sync": {"list_gtm_crm_outbox"}}, missing)
 		again, err := f.svc.ListWorkflowTemplates(ctx(), person, ListWorkflowTemplatesInput{Purpose: WorkflowCRMSync})
@@ -502,7 +502,7 @@ func TestDefaultWorkflowTemplatesShape(t *testing.T) {
 		})
 		purposes[d.Purpose] = true
 	}
-	followUp := DefaultWorkflowTemplates()[3]
+	followUp := DefaultWorkflowTemplates()[4]
 	require.Equal(t, "follow-up-sender", followUp.Key)
 	assert.Equal(t, int32(2), followUp.Version)
 	assert.Contains(t, followUp.Definition, "send_gtm_email")
