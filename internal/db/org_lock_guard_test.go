@@ -70,7 +70,7 @@ var orgWritingDecls = map[string]string{
 	// The outbox of a project delete's app deletions: the org the deleted
 	// project was in, as the control plane's call names it. Nothing is
 	// scoped by it in reliant, and the project is already hidden.
-	"WantAppsDeleted": "records the deleted project's org on its app-deletion outbox rows (project_app_deletions); no org lock: it scopes nothing, the control plane re-checks the org",
+	"wantAppsDeleted": "records the deleted project's org on its app-deletion outbox rows (project_app_deletions); no org lock: it scopes nothing, the control plane re-checks the org",
 }
 
 var writesOrgID = regexp.MustCompile(`(?i)\bSET\s+org_id\b|\borg_id\s*=\s*COALESCE\(`)

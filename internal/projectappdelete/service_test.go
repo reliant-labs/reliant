@@ -127,7 +127,10 @@ func newFixture(t *testing.T, apps ...string) *fixture {
 	repo, cleanup := db.SetupTestDB(t)
 	t.Cleanup(cleanup)
 	f := &fixture{repo: repo, ctx: context.Background(), org: "org-" + uuid.NewString()[:8], project: uuid.NewString(),
-		cp: newFakeCP(apps...), now: time.Date(2030, 1, 1, 0, 0, 0, 0, time.UTC)}
+		cp: newFakeCP(apps...)}
+	// Match the database clock used for outbox updated_at: an unrelated future
+	// clock would make Converge prune a just-settled compensation row.
+	require.NoError(t, repo.ORM().Bun().NewRaw(`SELECT now()`).Scan(f.ctx, &f.now))
 	f.svc = projectappdelete.New(projectappdelete.Deps{DB: repo.ORM(), ControlPlane: f.cp, Now: func() time.Time { return f.now }})
 	return f
 }
@@ -203,8 +206,9 @@ func TestDeleteKeepsUnansweredCompensationKey(t *testing.T) {
 	_, err = f.svc.Delete(f.ctx, f.request("k2", "shop"))
 	require.NoError(t, err)
 	f.cp.down = false
-	_, err = f.svc.Converge(f.ctx, f.now.Add(time.Hour), 50)
+	pass, err := f.svc.Converge(f.ctx, f.now.Add(time.Hour), 50)
 	require.NoError(t, err)
+	assert.Zero(t, pass.Pruned, "the settled deletion is still needed for compensation")
 	_, err = f.svc.Restore(f.ctx, f.project, "owner-1")
 	require.NoError(t, err)
 	assert.Empty(t, f.cp.sched, "the second restore still owns k1's compensation")
