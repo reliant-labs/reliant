@@ -4,6 +4,7 @@ package controlplane.v1;
 
 import "buf/validate/validate.proto";
 import "forge/v1/forge.proto";
+import "google/protobuf/struct.proto";
 import "google/protobuf/timestamp.proto";
 
 option go_package = "github.com/reliant-labs/control-plane/gen/services/ml_remediation/v1;ml_remediationv1";
@@ -30,8 +31,11 @@ option go_package = "github.com/reliant-labs/control-plane/gen/services/ml_remed
 //
 //   - InvalidArgument: no org_id.
 //   - PermissionDenied, reason "not_org_member": the caller is not a member
-//     of org_id. The reads are a person's (a machine credential is refused,
-//     reason "human_only").
+//     of org_id. The reads take a person (a forge CLI login needs
+//     deploy:read), or a token of org_id permitting deploy:read; any other
+//     machine credential is refused, reason "human_only" or scope_missing.
+//   - PullMlRemediationWork and ReportMlRemediation take only a cluster
+//     executor's ml:remediate token bound to (org_id, cluster_id).
 //   - PermissionDenied, reason "FEATURE_NOT_ENTITLED", metadata feature=ml:
 //     the org has no "ml" entitlement.
 //
@@ -127,6 +131,72 @@ service MlRemediationService {
         "Unavailable"
       ]
       activity: {none: "the store writes ml.remediation.declined in the decision's transaction, with a deterministic event id"}
+    };
+  }
+  // ResumeMlRemediation lifts a cluster executor's budget halt (decision
+  // R7): the next pull answers halted false. Resuming an executor that is
+  // not halted answers it unchanged. The same callers as
+  // ApproveMlRemediation: a member of the org, or a personal token of org_id
+  // holding approvals:decide.
+  //
+  // forge:custom — a decision on a cluster's executor, not an entity.
+  rpc ResumeMlRemediation(ResumeMlRemediationRequest) returns (ResumeMlRemediationResponse) {
+    option (forge.v1.method) = {
+      auth_required: true
+      errors: [
+        "InvalidArgument",
+        "PermissionDenied",
+        "NotFound",
+        "Unavailable"
+      ]
+      activity: {none: "the store writes ml.remediation.resumed in the resume's transaction"}
+    };
+  }
+
+  // PullMlRemediationWork is a cluster executor's long poll (up to 25 s; it
+  // answers early when its work changed): the approved, unexpired actions of
+  // its cluster not yet reported applied or failed, the cluster's open
+  // findings as signals, and whether it is halted. Each pull records the
+  // executor's state (version, policy digest, mode, leader, RBAC
+  // self-check). An approval planned under another policy digest than the
+  // executor reports is withheld (§4.6, config skew).
+  //
+  // CALLER: only an ml:remediate token bound to (org_id, cluster_id), the
+  // one ExchangeFederatedToken mints for the cluster's executor.
+  //
+  // forge:custom — the executor's work queue, not an entity.
+  rpc PullMlRemediationWork(PullMlRemediationWorkRequest) returns (PullMlRemediationWorkResponse) {
+    option (forge.v1.method) = {
+      auth_required: true
+      errors: [
+        "InvalidArgument",
+        "Unauthenticated",
+        "PermissionDenied",
+        "Unavailable"
+      ]
+      activity: {none: "a machine heartbeat: upserts the executor's state row and changes no action"}
+    };
+  }
+
+  // ReportMlRemediation records what a cluster executor did: an action it
+  // proposed (as the control-plane planner's proposal), applied, failed or
+  // suppressed. Each transition occurrence is one activity event with a
+  // deterministic id, so a retried report is a no-op. suppressed with
+  // reason "budget" halts the executor until a person resumes it.
+  //
+  // CALLER: as PullMlRemediationWork.
+  //
+  // forge:custom — the executor's reports on stored actions.
+  rpc ReportMlRemediation(ReportMlRemediationRequest) returns (ReportMlRemediationResponse) {
+    option (forge.v1.method) = {
+      auth_required: true
+      errors: [
+        "InvalidArgument",
+        "Unauthenticated",
+        "PermissionDenied",
+        "Unavailable"
+      ]
+      activity: {none: "the store writes ml.remediation.proposed | applied | failed | suppressed in the report's transaction, with a deterministic event id"}
     };
   }
 }
@@ -260,4 +330,144 @@ message DeclineMlRemediationRequest {
 
 message DeclineMlRemediationResponse {
   MlRemediation remediation = 1;
+}
+
+message ResumeMlRemediationRequest {
+  string org_id = 1 [(buf.validate.field).required = true];
+  string cluster_id = 2 [
+    (buf.validate.field).string.min_len = 1,
+    (buf.validate.field).string.max_len = 128
+  ];
+  string reason = 3 [(buf.validate.field).string.max_len = 2000];
+}
+
+message ResumeMlRemediationResponse {
+  // Whether the executor was halted before this call.
+  bool was_halted = 1;
+}
+
+// MlRemediationExecutor is what a cluster executor reports about itself on
+// each pull.
+message MlRemediationExecutor {
+  // The executor's version (its image tag or forge version).
+  string version = 1 [(buf.validate.field).string.max_len = 128];
+  // The digest of the policy it runs (the forge.dev/ml-remediation/v1
+  // document in its cluster).
+  string policy_digest = 2 [(buf.validate.field).string.max_len = 256];
+  // The declared mode: "recommend" or "act".
+  string mode = 3 [(buf.validate.field).string.max_len = 32];
+  // The leader identity (its Lease holder).
+  string leader = 4 [(buf.validate.field).string.max_len = 256];
+  // Its RBAC self-check: what a SelfSubjectRulesReview says it holds, one
+  // rule per entry ("patch nodes").
+  repeated string rbac = 5 [(buf.validate.field).repeated.max_items = 256];
+}
+
+message PullMlRemediationWorkRequest {
+  string org_id = 1 [(buf.validate.field).required = true];
+  string cluster_id = 2 [
+    (buf.validate.field).string.min_len = 1,
+    (buf.validate.field).string.max_len = 128
+  ];
+  // The cursor of the previous response; empty on the first pull. A pull
+  // whose cursor matches the current work waits (up to 25 s) for a change.
+  string cursor = 3 [(buf.validate.field).string.max_len = 256];
+  MlRemediationExecutor executor = 4; // The cluster the executor's policy declares: its kube context, the name
+  // findings, the control plane's planner and stored actions key the cluster
+  // by. cluster_id is the connected cluster the token is bound to; when the
+  // two differ, the cluster registry's env bindings must bind this context to
+  // that connected cluster with no conflicting owner, including registered
+  // cluster names reserved by the registry. Unbound alternate keys are refused.
+  // Empty (an older executor): the
+  // connected cluster's one bound context, else cluster_id.
+  string policy_cluster = 5 [(buf.validate.field).string.max_len = 253];
+}
+
+// MlRemediationApproval is an approved action handed to the executor.
+message MlRemediationApproval {
+  string action_id = 1;
+  // The approving person's user id.
+  string approved_by = 2;
+  google.protobuf.Timestamp approved_at = 3;
+  // Past this the executor must refuse it (reported failed, reason stale).
+  google.protobuf.Timestamp expires_at = 4;
+  // The policy digest the action was planned under.
+  string policy_digest = 5;
+}
+
+// MlRemediationSignal is an open control-plane finding on the cluster: act
+// mode's evidence (decision R5), judged by the executor's own policy.
+message MlRemediationSignal {
+  string finding_id = 1;
+  string rule_id = 2;
+  // The node the finding is about; empty for a finding about no node.
+  string node = 3;
+  // When the finding was last seen.
+  google.protobuf.Timestamp observed_at = 4;
+}
+
+message PullMlRemediationWorkResponse {
+  // Pass it on the next pull.
+  string cursor = 1;
+  // Halted until a person resumes (ResumeMlRemediation).
+  bool halted = 2;
+  // Why: "budget".
+  string halt_reason = 3;
+  repeated MlRemediationApproval approved = 4;
+  repeated MlRemediationSignal signals = 5;
+}
+
+// MlRemediationReport is one transition of one action.
+message MlRemediationReport {
+  // The action as forge pkg/mlremediate encodes it (Action's JSON: id, on,
+  // do, subject, run, pods, state, suppression, reason, approve, evidence,
+  // commands, needs).
+  google.protobuf.Struct action = 1;
+  // "proposed", "applied", "failed" or "suppressed".
+  string transition = 2 [(buf.validate.field).string = {
+    in: [
+      "proposed",
+      "applied",
+      "failed",
+      "suppressed"
+    ]
+  }];
+  // Distinguishes repeated occurrences of one transition (a second failed
+  // attempt); empty for a transition that happens once. A retry of one
+  // occurrence reuses it, and is recorded once.
+  string occurrence_id = 3 [(buf.validate.field).string.max_len = 128];
+  // Why: the failure, or the suppression ("budget").
+  string reason = 4 [(buf.validate.field).string.max_len = 2000];
+  // For applied: how long the run took to resume, in seconds; 0 when not
+  // measured.
+  int64 time_to_resume_seconds = 5;
+  // When it happened, by the executor's clock.
+  google.protobuf.Timestamp at = 6;
+}
+
+message ReportMlRemediationRequest {
+  string org_id = 1 [(buf.validate.field).required = true];
+  string cluster_id = 2 [
+    (buf.validate.field).string.min_len = 1,
+    (buf.validate.field).string.max_len = 128
+  ];
+  // The digest of the policy the executor runs.
+  string policy_digest = 3 [(buf.validate.field).string.max_len = 256];
+  // The declared mode: "recommend" or "act".
+  string mode = 4 [(buf.validate.field).string.max_len = 32];
+  repeated MlRemediationReport reports = 5 [(buf.validate.field).repeated.max_items = 100]; // The cluster the executor's policy declares: its kube context, the name
+  // findings, the control plane's planner and stored actions key the cluster
+  // by. cluster_id is the connected cluster the token is bound to; when the
+  // two differ, the cluster registry's env bindings must bind this context to
+  // that connected cluster with no conflicting owner, including registered
+  // cluster names reserved by the registry. Unbound alternate keys are refused.
+  // Empty (an older executor): the
+  // connected cluster's one bound context, else cluster_id.
+  string policy_cluster = 6 [(buf.validate.field).string.max_len = 253];
+}
+
+message ReportMlRemediationResponse {
+  // How many reports were recorded (a retried occurrence counts: it is
+  // accepted, and recorded once).
+  int32 accepted = 1;
 }
