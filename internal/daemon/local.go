@@ -3,6 +3,7 @@ package daemon
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -785,8 +786,15 @@ func (c *LocalClient) DeletePath(ctx context.Context, path string) error {
 // Executor implementation
 // ---------------------------------------------------------------------------
 
+// errLocalSecretEnv refuses a command with secrets in-process: only a daemon
+// advertising secretexec.Capability opens and masks them.
+var errLocalSecretEnv = errors.New("this machine runs commands in-process, which cannot run a command with secrets yet; use a machine with a Reliant daemon")
+
 // RunCommand executes a command synchronously using the system shell.
 func (c *LocalClient) RunCommand(ctx context.Context, req *RunCommandRequest) (*CommandResult, error) {
+	if req.SecretEnv != nil {
+		return nil, errLocalSecretEnv
+	}
 	if req.Command == "" {
 		return nil, fmt.Errorf("command is required")
 	}
@@ -963,6 +971,9 @@ func (c *LocalClient) RunCommand(ctx context.Context, req *RunCommandRequest) (*
 
 // StartBackground starts a command in the background via the BackgroundManager.
 func (c *LocalClient) StartBackground(ctx context.Context, req *RunCommandRequest) (string, error) {
+	if req.SecretEnv != nil {
+		return "", errLocalSecretEnv
+	}
 	if req.Command == "" {
 		return "", fmt.Errorf("command is required")
 	}

@@ -623,6 +623,7 @@
         "RunLauncher",
         "RunLifecycle",
         "RunRetention",
+        "SecretExecResolver",
         "SecretLister",
         "StoredConfigProvider",
         "StreamingHub",
@@ -3090,6 +3091,12 @@
               "optional": true
             },
             {
+              "name": "secret_use",
+              "kind": "message",
+              "type_name": "reliant.v1.SecretUse",
+              "optional": true
+            },
+            {
               "name": "connection_grant",
               "kind": "message",
               "type_name": "reliant.v1.ConnectionGrantCard",
@@ -3346,6 +3353,122 @@
               "name": "total",
               "kind": "int32"
             }
+          ],
+          "reliant.v1.SecretUse": [
+            {
+              "name": "secrets",
+              "kind": "message",
+              "type_name": "reliant.v1.SecretUseRef",
+              "repeated": true
+            },
+            {
+              "name": "argv",
+              "kind": "string",
+              "repeated": true
+            },
+            {
+              "name": "working_dir",
+              "kind": "string"
+            },
+            {
+              "name": "machine_name",
+              "kind": "string"
+            },
+            {
+              "name": "daemon_id",
+              "kind": "string"
+            },
+            {
+              "name": "argv_sha256",
+              "kind": "string"
+            },
+            {
+              "name": "script_sha256",
+              "kind": "string"
+            },
+            {
+              "name": "files",
+              "kind": "message",
+              "type_name": "reliant.v1.SecretUseFile",
+              "repeated": true
+            },
+            {
+              "name": "head",
+              "kind": "string"
+            },
+            {
+              "name": "dirty",
+              "kind": "bool"
+            },
+            {
+              "name": "diff",
+              "kind": "string"
+            },
+            {
+              "name": "diff_truncated",
+              "kind": "bool"
+            },
+            {
+              "name": "credentials",
+              "kind": "string"
+            },
+            {
+              "name": "declared_destinations",
+              "kind": "string",
+              "repeated": true
+            },
+            {
+              "name": "reason",
+              "kind": "string"
+            }
+          ],
+          "reliant.v1.SecretUseFile": [
+            {
+              "name": "argv_index",
+              "kind": "int32"
+            },
+            {
+              "name": "path",
+              "kind": "string"
+            },
+            {
+              "name": "sha256",
+              "kind": "string"
+            }
+          ],
+          "reliant.v1.SecretUseRef": [
+            {
+              "name": "env_var",
+              "kind": "string"
+            },
+            {
+              "name": "project",
+              "kind": "string"
+            },
+            {
+              "name": "environment",
+              "kind": "string"
+            },
+            {
+              "name": "environment_id",
+              "kind": "string"
+            },
+            {
+              "name": "name",
+              "kind": "string"
+            },
+            {
+              "name": "version",
+              "kind": "uint32"
+            },
+            {
+              "name": "protected",
+              "kind": "bool"
+            },
+            {
+              "name": "org_name",
+              "kind": "string"
+            }
           ]
         },
         "SchemaFiles": {
@@ -3363,7 +3486,10 @@
           "reliant.v1.DenyRequest": "reliant/v1/approval.proto",
           "reliant.v1.DenyResponse": "reliant/v1/approval.proto",
           "reliant.v1.ListApprovalsByChatRequest": "reliant/v1/approval.proto",
-          "reliant.v1.ListApprovalsByChatResponse": "reliant/v1/approval.proto"
+          "reliant.v1.ListApprovalsByChatResponse": "reliant/v1/approval.proto",
+          "reliant.v1.SecretUse": "reliant/v1/approval.proto",
+          "reliant.v1.SecretUseFile": "reliant/v1/approval.proto",
+          "reliant.v1.SecretUseRef": "reliant/v1/approval.proto"
         },
         "Enums": {
           "reliant.v1.ApprovalStatus": [
@@ -85451,6 +85577,18 @@
       ]
     },
     {
+      "id": "SecretExecResolver",
+      "name": "SecretExecResolver",
+      "kind": "provider",
+      "type": "github.com/reliant-labs/reliant/internal/secretexec.Resolver",
+      "source": {
+        "path": "internal/app/providers_secret_exec.go",
+        "symbol": "NewSecretExecResolver"
+      },
+      "methods": [],
+      "implementation_candidates": []
+    },
+    {
       "id": "SecretLister",
       "name": "SecretLister",
       "kind": "provider",
@@ -91386,6 +91524,19 @@
       ],
       "providers": [
         "MachineController"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "WorkerToolsFactory",
+      "field": "SecretExecResolver",
+      "interface": "github.com/reliant-labs/reliant/internal/secretexec.Resolver",
+      "methods": [],
+      "candidates": [
+        "SecretExecResolver"
+      ],
+      "providers": [
+        "SecretExecResolver"
       ],
       "resolution": "composition_expression"
     },

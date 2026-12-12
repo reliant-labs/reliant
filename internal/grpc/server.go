@@ -26,6 +26,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/integrations/webhook"
 	"github.com/reliant-labs/reliant/internal/logging"
 	"github.com/reliant-labs/reliant/internal/mcpserver"
+	"github.com/reliant-labs/reliant/internal/secretexec"
 	"github.com/reliant-labs/reliant/internal/toolexec"
 	"github.com/reliant-labs/reliant/internal/toolexec/transport"
 )
@@ -96,6 +97,9 @@ type APIHTTPRoutesDeps struct {
 	// HostedHTTPRedeem is the internally authenticated controller ticket route.
 	// Optional on deployments without hosted execution; no public auth fallback.
 	HostedHTTPRedeem http.Handler
+	// SecretExecRedeem is the internally authenticated run_with_secrets
+	// ticket route (secretexec.RedeemPath). Optional; no public auth fallback.
+	SecretExecRedeem http.Handler
 	// OrgKeyUsage is control-plane's internally authenticated read of an
 	// org's org-key usage (OrgKeyUsagePath). Optional; no public auth
 	// fallback.
@@ -161,6 +165,9 @@ func NewAPIHTTPRoutes(deps APIHTTPRoutesDeps) (*APIHTTPRoutes, error) {
 	deps.Inbound.Register(handle)
 	if deps.HostedHTTPRedeem != nil {
 		handle("/internal/hosted-http/redeem", deps.HostedHTTPRedeem)
+	}
+	if deps.SecretExecRedeem != nil {
+		handle(secretexec.RedeemPath, deps.SecretExecRedeem)
 	}
 	if deps.OrgKeyUsage != nil {
 		handle(OrgKeyUsagePath, deps.OrgKeyUsage)

@@ -11,7 +11,7 @@ import { create, equals, fromBinary, isMessage, toBinary, type DescMessage, type
 import { MethodOptions_IdempotencyLevel, timestampMs } from "@bufbuild/protobuf/wkt";
 import { createClient, createRouterTransport, type Transport } from "@connectrpc/connect";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import ts from "typescript";
+import { createSourceFile, isCallExpression, isExportDeclaration, isImportDeclaration, isStringLiteral, ScriptTarget, SyntaxKind, type Node } from "typescript";
 
 import { BillingService } from "@/gen/controlplane/services/billing/v1/billing_pb";
 import { GitCredentialService } from "@/gen/controlplane/services/git_credential/v1/git_credential_pb";
@@ -336,33 +336,29 @@ describe("the app layer's data/*.json", () => {
 });
 
 describe("the packs' boundaries", () => {
-  /**
-   * Follow runtime imports, not type-only dependencies that disappear at
-   * runtime (`import type`, `import { type X }`, `export type`). It parses
-   * the module's top-level statements and never transforms or emits it: a
-   * transpile of every reached module (the large generated protos included)
-   * took 28-42s in the loaded release gate, past the test's timeout.
-   */
-  function runtimeImports(source: string, fileName = "module.ts"): string[] {
-    const sf = ts.createSourceFile(fileName, source, ts.ScriptTarget.ESNext, false);
-    const allTypeOnly = (els: ts.NodeArray<ts.ImportSpecifier | ts.ExportSpecifier>) =>
-      els.length > 0 && els.every((el) => el.isTypeOnly);
-    const out: string[] = [];
-    for (const st of sf.statements) {
-      if (ts.isImportDeclaration(st) && ts.isStringLiteral(st.moduleSpecifier)) {
-        const clause = st.importClause;
-        const named = clause?.namedBindings;
-        const typeOnly = clause?.isTypeOnly || (clause && !clause.name && named && ts.isNamedImports(named) && allTypeOnly(named.elements));
-        if (!typeOnly) out.push(st.moduleSpecifier.text);
-      } else if (ts.isExportDeclaration(st) && st.moduleSpecifier && ts.isStringLiteral(st.moduleSpecifier)) {
-        const clause = st.exportClause;
-        const typeOnly = st.isTypeOnly || (clause && ts.isNamedExports(clause) && allTypeOnly(clause.elements));
-        if (!typeOnly) out.push(st.moduleSpecifier.text);
+  function runtimeImports(text: string, file = "module.ts"): string[] {
+    // Parse without emitting modules; type-only imports are erased, and
+    // comments are not dependency edges.
+    const source = createSourceFile(file, text, ScriptTarget.Latest);
+    const specs: string[] = [];
+    const hasDynamicImports = /\bimport\s*\(/.test(text);
+    const collect = (node: Node) => {
+      if (isImportDeclaration(node) && !node.importClause?.isTypeOnly && isStringLiteral(node.moduleSpecifier)) {
+        const bindings = node.importClause?.namedBindings;
+        if (!bindings || !("elements" in bindings) || node.importClause?.name || bindings.elements.some((e) => !e.isTypeOnly)) specs.push(node.moduleSpecifier.text);
+      } else if (isExportDeclaration(node) && !node.isTypeOnly && node.moduleSpecifier && isStringLiteral(node.moduleSpecifier)) {
+        const clause = node.exportClause;
+        if (!clause || !("elements" in clause) || clause.elements.length === 0 || clause.elements.some((e) => !e.isTypeOnly)) specs.push(node.moduleSpecifier.text);
+      } else if (isCallExpression(node) && node.expression.kind === SyntaxKind.ImportKeyword && node.arguments[0] && isStringLiteral(node.arguments[0])) {
+        specs.push(node.arguments[0].text);
       }
-    }
-    // Dynamic imports are always runtime edges.
-    for (const [, spec] of source.matchAll(/\bimport\s*\(\s*["']([^"']+)["']\s*\)/g)) out.push(spec);
-    return out;
+      // Only declarations and dynamic import expressions can add edges.
+      // Generated protobuf descriptors have enormous expression trees but
+      // no dynamic imports: do not walk every descriptor node for them.
+      if (hasDynamicImports) node.forEachChild(collect);
+    };
+    for (const statement of source.statements) collect(statement);
+    return specs;
   }
 
   it("walks runtime imports and re-exports, not type-only edges or comments", () => {

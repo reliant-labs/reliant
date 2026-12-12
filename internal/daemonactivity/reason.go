@@ -121,6 +121,9 @@ var userActionCommands = map[string]bool{
 	"exec.bg_kill":  true,
 	"exec.bg_start": true,
 	"exec.run":      true,
+	// An agent asked to run a command with secrets: digests for its card,
+	// and a key for the exec that follows.
+	"exec.prepare": true,
 
 	"forge.deploy_plan_start": true,
 	"forge.deploy_start":      true,

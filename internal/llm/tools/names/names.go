@@ -147,6 +147,10 @@ const (
 	// Ask a person to connect an integration, on an approval card.
 	ToolProposeConnection = "propose_connection"
 
+	// Run one command with stored secrets in its environment, after the
+	// person approves that exact use on a card.
+	ToolRunWithSecrets = "run_with_secrets"
+
 	// Forge Changes: list them, read one, and draft, preview, launch, ramp,
 	// roll out or stop one.
 	ToolListChanges  = "list_changes"
@@ -253,6 +257,7 @@ var AllToolNames = []string{
 	ToolShell, ToolShellList, ToolShellOutput, ToolShellWait, ToolShellKill,
 	ToolWaitForMachine, ToolListMachines, ToolManageMachine, ToolManageMachinePool,
 	ToolProposeConnection,
+	ToolRunWithSecrets,
 	ToolListChanges, ToolGetChange, ToolManageChange, ToolChangeResults,
 	// GTM (feature-gated)
 	ToolListGtmStrategies, ToolSaveGtmStrategy, ToolListGtmStrategyLibrary,

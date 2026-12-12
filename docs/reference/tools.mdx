@@ -45,7 +45,7 @@ Tools are organized by tags for filtering:
 - [Information Retrieval](#information-retrieval) (6 tools)
 - [Workflow Management](#workflow-management) (28 tools)
 - [System & Execution](#system--execution) (4 tools)
-- [Other Tools](#other-tools) (157 tools)
+- [Other Tools](#other-tools) (158 tools)
 
 ---
 
@@ -1988,6 +1988,7 @@ _Miscellaneous tools and utilities._
 | [`propose_connection`](#propose_connection) | - | Ask the person to connect an integration you need: GitHub, Slack, Gmail, Twilio, or an HTTP API (... |
 | [`report_bug`](#report_bug) | readonly, coding:plan, coding:default | Report a defect in Reliant itself, or in forge, to the Reliant engineering team. One call files i... |
 | [`request_machine`](#request_machine) | - | Offer the user the choice to connect a machine, when the task genuinely needs their computer. |
+| [`run_with_secrets`](#run_with_secrets) | - | Run one command on this chat's machine with stored secrets in its environment, after the person a... |
 | [`send_to_run`](#send_to_run) | runs | Send a message to another top-level run that is still going, as if the user had typed it into tha... |
 | [`sentry__event_get`](#sentry__event_get) | integration | Fetch one event of an issue: by default the latest; "recommended" is Sentry's pick of the most us... |
 | [`sentry__issue_get`](#sentry__issue_get) | integration | Fetch an issue by its numeric id: title, culprit, level, status, priority, event and user counts,... |
@@ -3500,6 +3501,21 @@ Offer the user the choice to connect a machine, when the task genuinely needs th
 This chat has no machine: there is no checkout, filesystem, shell or local MCP server. Call this when part of the task cannot be done without one — editing or running code in their project, reading local files, running a command. The user sees your reason with a "Connect a machine" button. Connecting moves this chat onto that machine, and your next turn has the full tool set.
 
 It returns at once. After calling it, stop: end your turn with a short note of what you will do once a machine is connected, and wait for the user. Do not call it again in the same turn, and do not call it for work the tools you already have can do (web access, integrations, planning).
+
+---
+
+### run_with_secrets
+
+Run one command on this chat's machine with stored secrets in its environment, after the person approves that exact use. Use it when the person asked you to run something that needs a stored secret — for example a repo script that reads CLOUDFLARE_API_TOKEN from its environment. Where they fit, prefer a workflow's http/request@1 credential slot or a typed integration action: they never put a value in a process at all.
+
+How:
+1. Call list_secrets first to find the secret's exact `<project>`/`<env>`/`<NAME>`.
+2. Call run_with_secrets with the argv (no shell string: write a script for a pipeline), the working directory, secrets `{ENV_VAR: "<project>/<env>/<NAME>"}`, the hosts it will contact (destinations) and your reason.
+3. The person sees a card naming each secret and its version, the exact command, the machine, every file the command names with its sha256, the checkout's HEAD and any uncommitted diff, and approves Run once or denies. Each use needs its own approval; an unattended run cannot use this tool.
+
+You never see a value: it is injected into the command's environment only, and masked out of its output. The result is the exit code, the masked output and an "injected: NAME (project/env, vN)" line per secret. If the script changes after approval, the run is refused: approve again. credentials defaults to none, which withholds the person's other credentials from the command.
+
+NEVER look for secret values anywhere else: not in Kubernetes Secrets, GCP Secret Manager or any cloud secret manager, OpenBao directly, .env files, shell history or other machines, and never ask the person to paste a value or mint a second credential. If run_with_secrets refuses, tell the person what it said (for example that an org admin must grant secret:use), and stop.
 
 ---
 
