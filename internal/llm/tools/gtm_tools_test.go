@@ -120,6 +120,7 @@ var gtmToolNames = []string{
 	ToolGetGtmThread, ToolRecordGtmReply,
 	ToolListGtmCrmOutbox, ToolAckGtmCrmSync, ToolPlanGtmCrmSetup, ToolResolveGtmCrmStage,
 	ToolListGtmEvents, ToolSaveGtmEvent, ToolLinkGtmEventContact, ToolGetGtmEventFinderConfig, ToolSaveGtmEvents,
+	ToolRunGtmBlogPublisher,
 	ToolParseGtmEventFeed,
 }
 
@@ -208,7 +209,9 @@ func newGTMTestTool(name string, svc GTMService, sender GTMEmailSender) Tool {
 		ToolPlanGtmCrmSetup: NewPlanGtmCrmSetupTool, ToolResolveGtmCrmStage: NewResolveGtmCrmStageTool,
 		ToolListGtmEvents: NewListGtmEventsTool, ToolSaveGtmEvent: NewSaveGtmEventTool,
 		ToolLinkGtmEventContact: NewLinkGtmEventContactTool, ToolGetGtmEventFinderConfig: NewGetGtmEventFinderConfigTool,
-		ToolSaveGtmEvents: NewSaveGtmEventsTool, ToolParseGtmEventFeed: NewParseGtmEventFeedTool,
+		ToolSaveGtmEvents:       NewSaveGtmEventsTool,
+		ToolRunGtmBlogPublisher: NewRunGtmBlogPublisherTool,
+		ToolParseGtmEventFeed:   NewParseGtmEventFeedTool,
 	}[name]
 	if !ok {
 		panic("not a GTM tool: " + name)

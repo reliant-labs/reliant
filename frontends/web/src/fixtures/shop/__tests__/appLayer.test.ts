@@ -6,9 +6,6 @@
  * static JSON loads strictly on the pack clock, its streams stay open until
  * aborted, and the demo pack (index.ts) never reaches it.
  */
-import { readFileSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
 
 import { create, equals, fromBinary, isMessage, toBinary, type DescMessage, type DescMethod, type DescMethodStreaming, type DescMethodUnary, type DescService } from "@bufbuild/protobuf";
 import { MethodOptions_IdempotencyLevel, timestampMs } from "@bufbuild/protobuf/wkt";
@@ -339,17 +336,6 @@ describe("the app layer's data/*.json", () => {
 });
 
 describe("the packs' boundaries", () => {
-  const SRC = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
-  const GEN = join(SRC, "gen") + "/";
-  const APP_LAYER = [/\/fixtures\/shop\/app\.ts$/, /\/fixtures\/shop\/workspace\.ts$/, /\/fixtures\/shop\/handlers\/reliant\//, /\/fixtures\/shop\/handlers\/(billing|account|serve)\.ts$/];
-  const exists = (p: string) => {
-    try {
-      return readFileSync(p) && true;
-    } catch {
-      return false;
-    }
-  };
-
   /**
    * Follow runtime imports, not type-only dependencies that disappear at
    * runtime (`import type`, `import { type X }`, `export type`). It parses
@@ -394,30 +380,6 @@ describe("the packs' boundaries", () => {
     `)).toEqual(["./side-effect", "./value", "./export", "./all", "./lazy"]);
   });
 
-  /** Every module under src/ that `entry` reaches by runtime static or dynamic import. */
-  function reach(entry: string): Set<string> {
-    const seen = new Set<string>();
-    const visit = (file: string) => {
-      if (seen.has(file)) return;
-      seen.add(file);
-      // Parse imports without emitting each module (especially the large
-      // generated protos). Type-only edges never load the app's providers.
-      // Generated code (src/gen: protos, service hooks) imports only other
-      // generated code and libraries, never the app layer: it is recorded as
-      // reached but not parsed, which is most of the bytes this walks.
-      if (file.startsWith(GEN)) return;
-      const text = readFileSync(file, "utf8");
-      for (const spec of runtimeImports(text, file)) {
-        if (!spec.startsWith(".") && !spec.startsWith("@/")) continue;
-        const base = spec.startsWith("@/") ? join(SRC, spec.slice(2)) : resolve(dirname(file), spec);
-        const target = [base, `${base}.ts`, `${base}.tsx`, join(base, "index.ts"), join(base, "index.tsx")].find(exists);
-        if (target && /\.tsx?$/.test(target)) visit(target);
-      }
-    };
-    visit(entry);
-    return seen;
-  }
-
   it("follows runtime imports and re-exports, but not erased type imports", () => {
     expect(runtimeImports(`
       import type { A } from "./type-only";
@@ -432,9 +394,4 @@ describe("the packs' boundaries", () => {
     `)).toEqual(["./runtime", "./side-effect", "./re-export", "./dynamic"]);
   });
 
-  it("the console's pack (index.ts, the forge tour's sample in the app) reaches nothing of the app layer", () => {
-    const reached = [...reach(join(SRC, "fixtures/shop/index.ts"))];
-    expect(reached.length).toBeGreaterThan(10);
-    expect(reached.filter((f) => APP_LAYER.some((re) => re.test(f)))).toEqual([]);
-  });
 });

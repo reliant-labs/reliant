@@ -1965,6 +1965,10 @@ var generatedToolParams = map[string]ToolParams{
 		},
 		Unbindable: map[string]string{},
 	},
+	"run_gtm_blog_publisher": {
+		Bindable:   map[string]struct{}{},
+		Unbindable: map[string]string{},
+	},
 	"run_scenario": {
 		Bindable: map[string]struct{}{
 			"id":   {},
@@ -2666,6 +2670,7 @@ var generatedFeatureGated = map[string]string{
 	"read_product_analytics":       "gtm",
 	"record_gtm_reply":             "gtm",
 	"resolve_gtm_crm_stage":        "gtm",
+	"run_gtm_blog_publisher":       "gtm",
 	"save_gtm_angle":               "gtm",
 	"save_gtm_campaign":            "gtm",
 	"save_gtm_channel":             "gtm",

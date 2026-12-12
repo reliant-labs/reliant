@@ -155,6 +155,7 @@ func NewGtmDomain(d GtmDomainDeps) (*GtmDomain, error) {
 		Triggers:  gtmTriggerStatus{db: d.DB.ORM()},
 		Pools:     gtmMachinePools{db: d.DB.ORM()},
 		Tools:     gtmToolCatalog{},
+		BlogHost:  gtmBlogHost(d.ControlPlane),
 		Evidence:  gtmEvidence(d.Network),
 	})}, nil
 }
@@ -255,7 +256,9 @@ func NewWorkerGtmDomain(d WorkerGtmDomainDeps) (*WorkerGtmDomain, error) {
 		Triggers:  gtmTriggerStatus{db: d.DB.ORM()},
 		Pools:     gtmMachinePools{db: d.DB.ORM()},
 		Tools:     gtmToolCatalog{},
-		Evidence:  gtmEvidence(d.Network),
+		// The blog publisher's run publishes held posts as the worker.
+		BlogHost: gtmBlogHost(d.ControlPlane),
+		Evidence: gtmEvidence(d.Network),
 	})
 	return &WorkerGtmDomain{
 		Service: svc,

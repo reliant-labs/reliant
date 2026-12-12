@@ -360,6 +360,9 @@ var purgeSteps = []step{
 	// The folders of the projects the person deleted (keyed by them, no
 	// foreign key): what keeps a machine from re-creating those projects.
 	{"project_path_dismissals", `DELETE FROM project_path_dismissals WHERE user_id = $1`},
+	// The app deletions the person's project deletes asked for: they name
+	// the person, and the control plane refuses a departed actor anyway.
+	{"project_app_deletions", `DELETE FROM project_app_deletions WHERE actor_user_id = $1`},
 	{"attachments", `DELETE FROM attachments WHERE user_id = $1`},
 
 	// The LLM usage ledger and its daily rollup: counts keyed by the user. Both

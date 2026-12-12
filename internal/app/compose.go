@@ -33,6 +33,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/credentials/provideraccounts"
 	"github.com/reliant-labs/reliant/internal/daemonmirror"
 	"github.com/reliant-labs/reliant/internal/messagewrite"
+	"github.com/reliant-labs/reliant/internal/projectappdelete"
 	"github.com/reliant-labs/reliant/internal/questions"
 	"github.com/reliant-labs/reliant/internal/runlog"
 
@@ -790,6 +791,10 @@ func (g *Graph) newWriteLedgerPrune() (*WriteLedgerPrune, error) {
 
 func (g *Graph) newProjectPurge() (*ProjectPurge, error) {
 	return NewProjectPurge(ProjectPurgeDeps{Purges: g.Projectpurge()})
+}
+
+func (g *Graph) newProjectAppDeletions() (*ProjectAppDeletions, error) {
+	return NewProjectAppDeletions(ProjectAppDeletionsDeps{Deletions: g.Projectappdelete()})
 }
 
 func (g *Graph) newLedgerRetention() (*LedgerRetention, error) {
@@ -1643,7 +1648,9 @@ func (g *Graph) newProject() (*project.Service, error) {
 		// The Projects list reads the org's hosted apps as the caller; nil
 		// self-hosted, where it lists them as unavailable.
 		Apps: g.CallerControlPlane().Client(),
-		Orgs: g.OrgResolver(),
+		// A project's delete, restore and purge take its hosted apps along.
+		AppDeletions: g.Projectappdelete(),
+		Orgs:         g.OrgResolver(),
 		// Moving a project is off until control-plane's half is in prod and
 		// in the rollback target (orgs.project_moves_enabled).
 		OrgRollout: ProjectOrgRollout(g.ApiServerConfig),
@@ -2222,6 +2229,22 @@ func (g *Graph) newSyncingChecks() (*SyncingChecks, error) {
 		DB:          g.Database(),
 		Credentials: g.WorkerIntegrationCredentials(),
 	})
+}
+
+// newProjectappdelete is the deletion of a deleted project's hosted apps,
+// over the control plane signed as this process (its internal service): the
+// control plane re-checks the acting person's role itself. Self-hosted (no
+// control plane) deletes no apps.
+func (g *Graph) newProjectappdelete() (projectappdelete.Service, error) {
+	d := projectappdelete.Deps{
+		DB:           g.Database().ORM(),
+		ControlPlane: nil, // set below when this process can sign as the internal service
+		Now:          nil, // optional — no provider
+	}
+	if cp := g.InternalControlPlane().Client(); cp != nil {
+		d.ControlPlane = cp
+	}
+	return projectappdelete.NewServiceWithForgeMiddleware(projectappdelete.New(d)), nil
 }
 
 // newProjectpurge constructs the projectpurge package (internal/projectpurge).

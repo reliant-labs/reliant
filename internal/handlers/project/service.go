@@ -65,6 +65,12 @@ type Deps struct {
 	// apps unlinked and the hosted apps UNAVAILABLE.
 	// forge:optional-dep
 	Apps HostedApps
+	// AppDeletions deletes the org apps a project holds with it, and
+	// cancels or purges them with its restore or immediate purge
+	// (projectappdelete). Nil (self-hosted: no control plane) deletes the
+	// project alone.
+	// forge:optional-dep
+	AppDeletions ProjectAppDeletions
 	// Orgs says which organization a create acts in and verifies the org a
 	// list names (internal/orgs). Nil, or a nil *orgs.Resolver, is a
 	// deployment with no orgs: projects are created with none and lists

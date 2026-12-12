@@ -71,6 +71,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/pipeline/practions"
 	"github.com/reliant-labs/reliant/internal/planning"
 	"github.com/reliant-labs/reliant/internal/projectaccess"
+	"github.com/reliant-labs/reliant/internal/projectappdelete"
 	"github.com/reliant-labs/reliant/internal/projectgroups"
 	"github.com/reliant-labs/reliant/internal/projectpurge"
 	"github.com/reliant-labs/reliant/internal/providerbackoff"
@@ -1691,6 +1692,61 @@ func (p *ProjectPurge) Run(ctx context.Context) error {
 		})
 		if err != nil && ctx.Err() == nil {
 			logging.WarnContext(ctx, "project purge: the pass could not list the projects due; the next pass retries", "error", err)
+		}
+		select {
+		case <-ctx.Done():
+			return nil
+		case <-ticker.C:
+		}
+	}
+}
+
+// The deletion of a deleted project's hosted apps (internal/projectappdelete):
+// a project's delete, restore or immediate purge records what it wants for
+// each app and tries it once; this retries what the control plane did not
+// answer, until it does, and prunes rows answered long ago.
+const (
+	// projectAppDeletionInterval is how often a pass runs.
+	projectAppDeletionInterval = time.Minute
+	// projectAppDeletionBatch bounds the rows a pass attempts.
+	projectAppDeletionBatch = 50
+)
+
+// ProjectAppDeletions retries the app deletions of deleted projects every
+// projectAppDeletionInterval, until its context ends.
+type ProjectAppDeletions struct {
+	deletions projectappdelete.Service
+}
+
+// ProjectAppDeletionsDeps is the app-deletion service.
+type ProjectAppDeletionsDeps struct {
+	Deletions projectappdelete.Service
+}
+
+// NewProjectAppDeletions builds the retry loop.
+//
+//forge:root-only worker
+func NewProjectAppDeletions(d ProjectAppDeletionsDeps) (*ProjectAppDeletions, error) {
+	return &ProjectAppDeletions{deletions: d.Deletions}, nil
+}
+
+// Run runs a pass, then one every projectAppDeletionInterval, until ctx ends.
+// Each row is claimed before its call, so replicas do not make one call at
+// once.
+func (p *ProjectAppDeletions) Run(ctx context.Context) error {
+	ticker := time.NewTicker(projectAppDeletionInterval)
+	defer ticker.Stop()
+	for {
+		err := observe.RunRoot(ctx, "worker.project_app_deletions", func(ctx context.Context) error {
+			pass, err := p.deletions.Converge(ctx, time.Now(), projectAppDeletionBatch)
+			if pass.Attempted > 0 || pass.Pruned > 0 {
+				logging.InfoContext(ctx, "project app deletions: pass done", "attempted", pass.Attempted,
+					"still_pending", pass.StillPending, "pruned", pass.Pruned)
+			}
+			return err
+		})
+		if err != nil && ctx.Err() == nil {
+			logging.WarnContext(ctx, "project app deletions: the pass failed; the next pass retries", "error", err)
 		}
 		select {
 		case <-ctx.Done():

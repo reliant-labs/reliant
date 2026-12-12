@@ -20,7 +20,7 @@ import (
 )
 
 // forge:section MockService
-// forge:hash=5bb6d141f205e634460a278feb858246c66893af07844b65b21b6521913a2517
+// forge:hash=47aa56b6c366e475c19f4ebb0e6ac5fc5e6f9715951ceabf7c36e7a54fa14147
 
 // MockService is a test mock for the Service interface.
 //
@@ -44,6 +44,11 @@ type MockService struct {
 	ResolveInDoubtSendFunc         func(context.Context, Actor, ResolveInDoubtSendInput) (Item, error)
 	RecordItemPublicationFunc      func(context.Context, Actor, RecordItemPublicationInput) (Item, Publication, error)
 	MarkItemEmailSentFunc          func(context.Context, Actor, MarkItemEmailSentInput) (Item, error)
+	GetBlogFunc                    func(context.Context, Actor) (BlogStatus, error)
+	SaveBlogFunc                   func(context.Context, Actor, SaveBlogInput) (Blog, error)
+	PublishItemToBlogFunc          func(context.Context, Actor, PublishItemToBlogInput) (Item, Publication, Blog, error)
+	UnpublishItemFromBlogFunc      func(context.Context, Actor, string) (Item, Publication, Blog, error)
+	RunBlogPublisherFunc           func(context.Context, Actor) (BlogPublisherRun, error)
 	EvaluateAutoSendFunc           func(context.Context, Actor, EvaluateAutoSendInput) (AutoSendDecision, error)
 	GetAutoSendGrantFunc           func(context.Context, Actor, EmailRun) (AutoSendGrant, error)
 	CheckSuppressionFunc           func(context.Context, Actor, string) error
@@ -138,6 +143,16 @@ type MockService struct {
 	ResolveCrmStageFunc            func(context.Context, Actor, ResolveCrmStageInput) (CRMStageResolution, error)
 	GetGtmSettingsFunc             func(context.Context, Actor) (Settings, error)
 	UpdateGtmSettingsFunc          func(context.Context, Actor, UpdateGtmSettingsInput) (Settings, error)
+	ListSignalMonitorsFunc         func(context.Context, Actor, ListSignalMonitorsInput) ([]SignalMonitor, error)
+	UpsertSignalMonitorFunc        func(context.Context, Actor, UpsertSignalMonitorInput) (SignalMonitor, error)
+	DeleteSignalMonitorFunc        func(context.Context, Actor, string) error
+	ListSignalsFunc                func(context.Context, Actor, ListSignalsInput) (ListSignalsResult, error)
+	GetSignalFunc                  func(context.Context, Actor, string) (Signal, error)
+	UpdateSignalFunc               func(context.Context, Actor, UpdateSignalInput) (Signal, error)
+	CreateSignalFunc               func(context.Context, Actor, CreateSignalInput) (CreateSignalResult, error)
+	FilterNewSignalsFunc           func(context.Context, Actor, FilterNewSignalsInput) ([]string, error)
+	SaveSignalsFunc                func(context.Context, Actor, SaveSignalsInput) (SaveSignalsResult, error)
+	MarkSignalsDigestedFunc        func(context.Context, Actor, []string) (int64, error)
 	UpdateEventPreferencesFunc     func(context.Context, Actor, UpdateEventPreferencesInput) (Settings, error)
 	ListEventsFunc                 func(context.Context, Actor, ListEventsInput) (ListEventsResult, error)
 	GetEventFunc                   func(context.Context, Actor, string) (EventDetail, error)
@@ -269,6 +284,51 @@ func (m *MockService) MarkItemEmailSent(ctx context.Context, actor Actor, in Mar
 		return m.MarkItemEmailSentFunc(ctx, actor, in)
 	}
 	return Item{}, contractkit.MockNotSet("MockService", "MarkItemEmailSent")
+}
+
+// GetBlog records the call and delegates to GetBlogFunc when set.
+func (m *MockService) GetBlog(ctx context.Context, actor Actor) (BlogStatus, error) {
+	m.Recorder.Record("GetBlog", ctx, actor)
+	if m.GetBlogFunc != nil {
+		return m.GetBlogFunc(ctx, actor)
+	}
+	return BlogStatus{}, contractkit.MockNotSet("MockService", "GetBlog")
+}
+
+// SaveBlog records the call and delegates to SaveBlogFunc when set.
+func (m *MockService) SaveBlog(ctx context.Context, actor Actor, in SaveBlogInput) (Blog, error) {
+	m.Recorder.Record("SaveBlog", ctx, actor, in)
+	if m.SaveBlogFunc != nil {
+		return m.SaveBlogFunc(ctx, actor, in)
+	}
+	return Blog{}, contractkit.MockNotSet("MockService", "SaveBlog")
+}
+
+// PublishItemToBlog records the call and delegates to PublishItemToBlogFunc when set.
+func (m *MockService) PublishItemToBlog(ctx context.Context, actor Actor, in PublishItemToBlogInput) (Item, Publication, Blog, error) {
+	m.Recorder.Record("PublishItemToBlog", ctx, actor, in)
+	if m.PublishItemToBlogFunc != nil {
+		return m.PublishItemToBlogFunc(ctx, actor, in)
+	}
+	return Item{}, Publication{}, Blog{}, contractkit.MockNotSet("MockService", "PublishItemToBlog")
+}
+
+// UnpublishItemFromBlog records the call and delegates to UnpublishItemFromBlogFunc when set.
+func (m *MockService) UnpublishItemFromBlog(ctx context.Context, actor Actor, itemID string) (Item, Publication, Blog, error) {
+	m.Recorder.Record("UnpublishItemFromBlog", ctx, actor, itemID)
+	if m.UnpublishItemFromBlogFunc != nil {
+		return m.UnpublishItemFromBlogFunc(ctx, actor, itemID)
+	}
+	return Item{}, Publication{}, Blog{}, contractkit.MockNotSet("MockService", "UnpublishItemFromBlog")
+}
+
+// RunBlogPublisher records the call and delegates to RunBlogPublisherFunc when set.
+func (m *MockService) RunBlogPublisher(ctx context.Context, actor Actor) (BlogPublisherRun, error) {
+	m.Recorder.Record("RunBlogPublisher", ctx, actor)
+	if m.RunBlogPublisherFunc != nil {
+		return m.RunBlogPublisherFunc(ctx, actor)
+	}
+	return BlogPublisherRun{}, contractkit.MockNotSet("MockService", "RunBlogPublisher")
 }
 
 // EvaluateAutoSend records the call and delegates to EvaluateAutoSendFunc when set.
@@ -1117,6 +1177,96 @@ func (m *MockService) UpdateGtmSettings(ctx context.Context, actor Actor, in Upd
 	return Settings{}, contractkit.MockNotSet("MockService", "UpdateGtmSettings")
 }
 
+// ListSignalMonitors records the call and delegates to ListSignalMonitorsFunc when set.
+func (m *MockService) ListSignalMonitors(ctx context.Context, actor Actor, in ListSignalMonitorsInput) ([]SignalMonitor, error) {
+	m.Recorder.Record("ListSignalMonitors", ctx, actor, in)
+	if m.ListSignalMonitorsFunc != nil {
+		return m.ListSignalMonitorsFunc(ctx, actor, in)
+	}
+	return nil, contractkit.MockNotSet("MockService", "ListSignalMonitors")
+}
+
+// UpsertSignalMonitor records the call and delegates to UpsertSignalMonitorFunc when set.
+func (m *MockService) UpsertSignalMonitor(ctx context.Context, actor Actor, in UpsertSignalMonitorInput) (SignalMonitor, error) {
+	m.Recorder.Record("UpsertSignalMonitor", ctx, actor, in)
+	if m.UpsertSignalMonitorFunc != nil {
+		return m.UpsertSignalMonitorFunc(ctx, actor, in)
+	}
+	return SignalMonitor{}, contractkit.MockNotSet("MockService", "UpsertSignalMonitor")
+}
+
+// DeleteSignalMonitor records the call and delegates to DeleteSignalMonitorFunc when set.
+func (m *MockService) DeleteSignalMonitor(ctx context.Context, actor Actor, id string) error {
+	m.Recorder.Record("DeleteSignalMonitor", ctx, actor, id)
+	if m.DeleteSignalMonitorFunc != nil {
+		return m.DeleteSignalMonitorFunc(ctx, actor, id)
+	}
+	return contractkit.MockNotSet("MockService", "DeleteSignalMonitor")
+}
+
+// ListSignals records the call and delegates to ListSignalsFunc when set.
+func (m *MockService) ListSignals(ctx context.Context, actor Actor, in ListSignalsInput) (ListSignalsResult, error) {
+	m.Recorder.Record("ListSignals", ctx, actor, in)
+	if m.ListSignalsFunc != nil {
+		return m.ListSignalsFunc(ctx, actor, in)
+	}
+	return ListSignalsResult{}, contractkit.MockNotSet("MockService", "ListSignals")
+}
+
+// GetSignal records the call and delegates to GetSignalFunc when set.
+func (m *MockService) GetSignal(ctx context.Context, actor Actor, id string) (Signal, error) {
+	m.Recorder.Record("GetSignal", ctx, actor, id)
+	if m.GetSignalFunc != nil {
+		return m.GetSignalFunc(ctx, actor, id)
+	}
+	return Signal{}, contractkit.MockNotSet("MockService", "GetSignal")
+}
+
+// UpdateSignal records the call and delegates to UpdateSignalFunc when set.
+func (m *MockService) UpdateSignal(ctx context.Context, actor Actor, in UpdateSignalInput) (Signal, error) {
+	m.Recorder.Record("UpdateSignal", ctx, actor, in)
+	if m.UpdateSignalFunc != nil {
+		return m.UpdateSignalFunc(ctx, actor, in)
+	}
+	return Signal{}, contractkit.MockNotSet("MockService", "UpdateSignal")
+}
+
+// CreateSignal records the call and delegates to CreateSignalFunc when set.
+func (m *MockService) CreateSignal(ctx context.Context, actor Actor, in CreateSignalInput) (CreateSignalResult, error) {
+	m.Recorder.Record("CreateSignal", ctx, actor, in)
+	if m.CreateSignalFunc != nil {
+		return m.CreateSignalFunc(ctx, actor, in)
+	}
+	return CreateSignalResult{}, contractkit.MockNotSet("MockService", "CreateSignal")
+}
+
+// FilterNewSignals records the call and delegates to FilterNewSignalsFunc when set.
+func (m *MockService) FilterNewSignals(ctx context.Context, actor Actor, in FilterNewSignalsInput) ([]string, error) {
+	m.Recorder.Record("FilterNewSignals", ctx, actor, in)
+	if m.FilterNewSignalsFunc != nil {
+		return m.FilterNewSignalsFunc(ctx, actor, in)
+	}
+	return nil, contractkit.MockNotSet("MockService", "FilterNewSignals")
+}
+
+// SaveSignals records the call and delegates to SaveSignalsFunc when set.
+func (m *MockService) SaveSignals(ctx context.Context, actor Actor, in SaveSignalsInput) (SaveSignalsResult, error) {
+	m.Recorder.Record("SaveSignals", ctx, actor, in)
+	if m.SaveSignalsFunc != nil {
+		return m.SaveSignalsFunc(ctx, actor, in)
+	}
+	return SaveSignalsResult{}, contractkit.MockNotSet("MockService", "SaveSignals")
+}
+
+// MarkSignalsDigested records the call and delegates to MarkSignalsDigestedFunc when set.
+func (m *MockService) MarkSignalsDigested(ctx context.Context, actor Actor, ids []string) (int64, error) {
+	m.Recorder.Record("MarkSignalsDigested", ctx, actor, ids)
+	if m.MarkSignalsDigestedFunc != nil {
+		return m.MarkSignalsDigestedFunc(ctx, actor, ids)
+	}
+	return 0, contractkit.MockNotSet("MockService", "MarkSignalsDigested")
+}
+
 // UpdateEventPreferences records the call and delegates to UpdateEventPreferencesFunc when set.
 func (m *MockService) UpdateEventPreferences(ctx context.Context, actor Actor, in UpdateEventPreferencesInput) (Settings, error) {
 	m.Recorder.Record("UpdateEventPreferences", ctx, actor, in)
@@ -1522,6 +1672,112 @@ func (m *MockService) MarkItemEmailSentCalls() []MockServiceMarkItemEmailSentCal
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.Actor, _ = c.Args[1].(Actor)
 		r.In, _ = c.Args[2].(MarkItemEmailSentInput)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServiceGetBlogCall is one recorded call of MockService.GetBlog, one
+// field per parameter.
+type MockServiceGetBlogCall struct {
+	Ctx   context.Context
+	Actor Actor
+}
+
+// GetBlogCalls returns every recorded GetBlog call, oldest first, with
+// its arguments typed. It reads the same log as Calls("GetBlog").
+func (m *MockService) GetBlogCalls() []MockServiceGetBlogCall {
+	var out []MockServiceGetBlogCall
+	for _, c := range m.Recorder.Calls("GetBlog") {
+		var r MockServiceGetBlogCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Actor, _ = c.Args[1].(Actor)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServiceSaveBlogCall is one recorded call of MockService.SaveBlog, one
+// field per parameter.
+type MockServiceSaveBlogCall struct {
+	Ctx   context.Context
+	Actor Actor
+	In    SaveBlogInput
+}
+
+// SaveBlogCalls returns every recorded SaveBlog call, oldest first, with
+// its arguments typed. It reads the same log as Calls("SaveBlog").
+func (m *MockService) SaveBlogCalls() []MockServiceSaveBlogCall {
+	var out []MockServiceSaveBlogCall
+	for _, c := range m.Recorder.Calls("SaveBlog") {
+		var r MockServiceSaveBlogCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Actor, _ = c.Args[1].(Actor)
+		r.In, _ = c.Args[2].(SaveBlogInput)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServicePublishItemToBlogCall is one recorded call of MockService.PublishItemToBlog, one
+// field per parameter.
+type MockServicePublishItemToBlogCall struct {
+	Ctx   context.Context
+	Actor Actor
+	In    PublishItemToBlogInput
+}
+
+// PublishItemToBlogCalls returns every recorded PublishItemToBlog call, oldest first, with
+// its arguments typed. It reads the same log as Calls("PublishItemToBlog").
+func (m *MockService) PublishItemToBlogCalls() []MockServicePublishItemToBlogCall {
+	var out []MockServicePublishItemToBlogCall
+	for _, c := range m.Recorder.Calls("PublishItemToBlog") {
+		var r MockServicePublishItemToBlogCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Actor, _ = c.Args[1].(Actor)
+		r.In, _ = c.Args[2].(PublishItemToBlogInput)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServiceUnpublishItemFromBlogCall is one recorded call of MockService.UnpublishItemFromBlog, one
+// field per parameter.
+type MockServiceUnpublishItemFromBlogCall struct {
+	Ctx    context.Context
+	Actor  Actor
+	ItemID string
+}
+
+// UnpublishItemFromBlogCalls returns every recorded UnpublishItemFromBlog call, oldest first, with
+// its arguments typed. It reads the same log as Calls("UnpublishItemFromBlog").
+func (m *MockService) UnpublishItemFromBlogCalls() []MockServiceUnpublishItemFromBlogCall {
+	var out []MockServiceUnpublishItemFromBlogCall
+	for _, c := range m.Recorder.Calls("UnpublishItemFromBlog") {
+		var r MockServiceUnpublishItemFromBlogCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Actor, _ = c.Args[1].(Actor)
+		r.ItemID, _ = c.Args[2].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServiceRunBlogPublisherCall is one recorded call of MockService.RunBlogPublisher, one
+// field per parameter.
+type MockServiceRunBlogPublisherCall struct {
+	Ctx   context.Context
+	Actor Actor
+}
+
+// RunBlogPublisherCalls returns every recorded RunBlogPublisher call, oldest first, with
+// its arguments typed. It reads the same log as Calls("RunBlogPublisher").
+func (m *MockService) RunBlogPublisherCalls() []MockServiceRunBlogPublisherCall {
+	var out []MockServiceRunBlogPublisherCall
+	for _, c := range m.Recorder.Calls("RunBlogPublisher") {
+		var r MockServiceRunBlogPublisherCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Actor, _ = c.Args[1].(Actor)
 		out = append(out, r)
 	}
 	return out
@@ -3583,6 +3839,226 @@ func (m *MockService) UpdateGtmSettingsCalls() []MockServiceUpdateGtmSettingsCal
 	return out
 }
 
+// MockServiceListSignalMonitorsCall is one recorded call of MockService.ListSignalMonitors, one
+// field per parameter.
+type MockServiceListSignalMonitorsCall struct {
+	Ctx   context.Context
+	Actor Actor
+	In    ListSignalMonitorsInput
+}
+
+// ListSignalMonitorsCalls returns every recorded ListSignalMonitors call, oldest first, with
+// its arguments typed. It reads the same log as Calls("ListSignalMonitors").
+func (m *MockService) ListSignalMonitorsCalls() []MockServiceListSignalMonitorsCall {
+	var out []MockServiceListSignalMonitorsCall
+	for _, c := range m.Recorder.Calls("ListSignalMonitors") {
+		var r MockServiceListSignalMonitorsCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Actor, _ = c.Args[1].(Actor)
+		r.In, _ = c.Args[2].(ListSignalMonitorsInput)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServiceUpsertSignalMonitorCall is one recorded call of MockService.UpsertSignalMonitor, one
+// field per parameter.
+type MockServiceUpsertSignalMonitorCall struct {
+	Ctx   context.Context
+	Actor Actor
+	In    UpsertSignalMonitorInput
+}
+
+// UpsertSignalMonitorCalls returns every recorded UpsertSignalMonitor call, oldest first, with
+// its arguments typed. It reads the same log as Calls("UpsertSignalMonitor").
+func (m *MockService) UpsertSignalMonitorCalls() []MockServiceUpsertSignalMonitorCall {
+	var out []MockServiceUpsertSignalMonitorCall
+	for _, c := range m.Recorder.Calls("UpsertSignalMonitor") {
+		var r MockServiceUpsertSignalMonitorCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Actor, _ = c.Args[1].(Actor)
+		r.In, _ = c.Args[2].(UpsertSignalMonitorInput)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServiceDeleteSignalMonitorCall is one recorded call of MockService.DeleteSignalMonitor, one
+// field per parameter.
+type MockServiceDeleteSignalMonitorCall struct {
+	Ctx   context.Context
+	Actor Actor
+	ID    string
+}
+
+// DeleteSignalMonitorCalls returns every recorded DeleteSignalMonitor call, oldest first, with
+// its arguments typed. It reads the same log as Calls("DeleteSignalMonitor").
+func (m *MockService) DeleteSignalMonitorCalls() []MockServiceDeleteSignalMonitorCall {
+	var out []MockServiceDeleteSignalMonitorCall
+	for _, c := range m.Recorder.Calls("DeleteSignalMonitor") {
+		var r MockServiceDeleteSignalMonitorCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Actor, _ = c.Args[1].(Actor)
+		r.ID, _ = c.Args[2].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServiceListSignalsCall is one recorded call of MockService.ListSignals, one
+// field per parameter.
+type MockServiceListSignalsCall struct {
+	Ctx   context.Context
+	Actor Actor
+	In    ListSignalsInput
+}
+
+// ListSignalsCalls returns every recorded ListSignals call, oldest first, with
+// its arguments typed. It reads the same log as Calls("ListSignals").
+func (m *MockService) ListSignalsCalls() []MockServiceListSignalsCall {
+	var out []MockServiceListSignalsCall
+	for _, c := range m.Recorder.Calls("ListSignals") {
+		var r MockServiceListSignalsCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Actor, _ = c.Args[1].(Actor)
+		r.In, _ = c.Args[2].(ListSignalsInput)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServiceGetSignalCall is one recorded call of MockService.GetSignal, one
+// field per parameter.
+type MockServiceGetSignalCall struct {
+	Ctx   context.Context
+	Actor Actor
+	ID    string
+}
+
+// GetSignalCalls returns every recorded GetSignal call, oldest first, with
+// its arguments typed. It reads the same log as Calls("GetSignal").
+func (m *MockService) GetSignalCalls() []MockServiceGetSignalCall {
+	var out []MockServiceGetSignalCall
+	for _, c := range m.Recorder.Calls("GetSignal") {
+		var r MockServiceGetSignalCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Actor, _ = c.Args[1].(Actor)
+		r.ID, _ = c.Args[2].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServiceUpdateSignalCall is one recorded call of MockService.UpdateSignal, one
+// field per parameter.
+type MockServiceUpdateSignalCall struct {
+	Ctx   context.Context
+	Actor Actor
+	In    UpdateSignalInput
+}
+
+// UpdateSignalCalls returns every recorded UpdateSignal call, oldest first, with
+// its arguments typed. It reads the same log as Calls("UpdateSignal").
+func (m *MockService) UpdateSignalCalls() []MockServiceUpdateSignalCall {
+	var out []MockServiceUpdateSignalCall
+	for _, c := range m.Recorder.Calls("UpdateSignal") {
+		var r MockServiceUpdateSignalCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Actor, _ = c.Args[1].(Actor)
+		r.In, _ = c.Args[2].(UpdateSignalInput)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServiceCreateSignalCall is one recorded call of MockService.CreateSignal, one
+// field per parameter.
+type MockServiceCreateSignalCall struct {
+	Ctx   context.Context
+	Actor Actor
+	In    CreateSignalInput
+}
+
+// CreateSignalCalls returns every recorded CreateSignal call, oldest first, with
+// its arguments typed. It reads the same log as Calls("CreateSignal").
+func (m *MockService) CreateSignalCalls() []MockServiceCreateSignalCall {
+	var out []MockServiceCreateSignalCall
+	for _, c := range m.Recorder.Calls("CreateSignal") {
+		var r MockServiceCreateSignalCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Actor, _ = c.Args[1].(Actor)
+		r.In, _ = c.Args[2].(CreateSignalInput)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServiceFilterNewSignalsCall is one recorded call of MockService.FilterNewSignals, one
+// field per parameter.
+type MockServiceFilterNewSignalsCall struct {
+	Ctx   context.Context
+	Actor Actor
+	In    FilterNewSignalsInput
+}
+
+// FilterNewSignalsCalls returns every recorded FilterNewSignals call, oldest first, with
+// its arguments typed. It reads the same log as Calls("FilterNewSignals").
+func (m *MockService) FilterNewSignalsCalls() []MockServiceFilterNewSignalsCall {
+	var out []MockServiceFilterNewSignalsCall
+	for _, c := range m.Recorder.Calls("FilterNewSignals") {
+		var r MockServiceFilterNewSignalsCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Actor, _ = c.Args[1].(Actor)
+		r.In, _ = c.Args[2].(FilterNewSignalsInput)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServiceSaveSignalsCall is one recorded call of MockService.SaveSignals, one
+// field per parameter.
+type MockServiceSaveSignalsCall struct {
+	Ctx   context.Context
+	Actor Actor
+	In    SaveSignalsInput
+}
+
+// SaveSignalsCalls returns every recorded SaveSignals call, oldest first, with
+// its arguments typed. It reads the same log as Calls("SaveSignals").
+func (m *MockService) SaveSignalsCalls() []MockServiceSaveSignalsCall {
+	var out []MockServiceSaveSignalsCall
+	for _, c := range m.Recorder.Calls("SaveSignals") {
+		var r MockServiceSaveSignalsCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Actor, _ = c.Args[1].(Actor)
+		r.In, _ = c.Args[2].(SaveSignalsInput)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServiceMarkSignalsDigestedCall is one recorded call of MockService.MarkSignalsDigested, one
+// field per parameter.
+type MockServiceMarkSignalsDigestedCall struct {
+	Ctx   context.Context
+	Actor Actor
+	Ids   []string
+}
+
+// MarkSignalsDigestedCalls returns every recorded MarkSignalsDigested call, oldest first, with
+// its arguments typed. It reads the same log as Calls("MarkSignalsDigested").
+func (m *MockService) MarkSignalsDigestedCalls() []MockServiceMarkSignalsDigestedCall {
+	var out []MockServiceMarkSignalsDigestedCall
+	for _, c := range m.Recorder.Calls("MarkSignalsDigested") {
+		var r MockServiceMarkSignalsDigestedCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Actor, _ = c.Args[1].(Actor)
+		r.Ids, _ = c.Args[2].([]string)
+		out = append(out, r)
+	}
+	return out
+}
+
 // MockServiceUpdateEventPreferencesCall is one recorded call of MockService.UpdateEventPreferences, one
 // field per parameter.
 type MockServiceUpdateEventPreferencesCall struct {
@@ -4741,7 +5217,7 @@ func (m *MockSentHeadersReader) SentHeadersCalls() []MockSentHeadersReaderSentHe
 var _ SentHeadersReader = (*MockSentHeadersReader)(nil)
 
 // forge:section MockStore
-// forge:hash=39f65cd16b84bee7a701e61dbb7736355b862c6495ce0097a11e00bd2487e688
+// forge:hash=0dc452451707ddd40b9b6040fe6a7b88ac0e28b3fdc4f37a8847558bb5736b0b
 
 // MockStore is a test mock for the Store interface.
 //
@@ -4753,6 +5229,8 @@ var _ SentHeadersReader = (*MockSentHeadersReader)(nil)
 type MockStore struct {
 	contractkit.Recorder
 	InTxFunc                          func(context.Context, func(ctx context.Context) error) error
+	WithBlogPublishLockFunc           func(context.Context, string, func(context.Context) error) error
+	SnapshotBlogPostFunc              func(context.Context, *store.GtmPublication, string, string) error
 	ListCampaignsFunc                 func(context.Context, CampaignFilter) ([]*store.GtmCampaign, error)
 	GetCampaignFunc                   func(context.Context, string, string) (*store.GtmCampaign, error)
 	CreateCampaignFunc                func(context.Context, *store.GtmCampaign) error
@@ -4804,6 +5282,18 @@ type MockStore struct {
 	ReleasePublicationFunc            func(context.Context, string, string, string, PublicationRelease) error
 	LivePublicationFunc               func(context.Context, string, string, string) (*store.GtmPublication, error)
 	ListPublicationsFunc              func(context.Context, string, string, int) ([]*store.GtmPublication, error)
+	GetBlogFunc                       func(context.Context, string) (*store.GtmBlog, error)
+	CreateBlogFunc                    func(context.Context, *store.GtmBlog) error
+	UpdateBlogFunc                    func(context.Context, *store.GtmBlog, int32) error
+	BumpBlogContentFunc               func(context.Context, string, time.Time) (int64, error)
+	RecordBlogPublishFunc             func(context.Context, string, int64, BlogSite, time.Time) error
+	RecordBlogPublishErrorFunc        func(context.Context, string, string, time.Time) error
+	SetBlogAddressFunc                func(context.Context, string, BlogSite, time.Time) (bool, error)
+	ListBlogPostsFunc                 func(context.Context, string, []string) ([]BlogPost, error)
+	BlogSlugTakenFunc                 func(context.Context, string, string) (bool, error)
+	ListDueBlogHoldsFunc              func(context.Context, string, time.Time) ([]*store.GtmPublication, error)
+	WithdrawPublicationFunc           func(context.Context, string, string, time.Time) error
+	ListBlogReadyFunc                 func(context.Context, string, string, int) ([]BlogReadyPost, error)
 	GetPositioningFunc                func(context.Context, string) (*store.GtmPositioning, error)
 	CreatePositioningFunc             func(context.Context, *store.GtmPositioning) error
 	UpdatePositioningFunc             func(context.Context, *store.GtmPositioning, int32) error
@@ -4943,6 +5433,21 @@ type MockStore struct {
 	UpdateEventSourceFunc             func(context.Context, *store.GtmEventSource, int32) error
 	RecordEventSourceReadFunc         func(context.Context, string, string, EventSourceRead) error
 	DeleteEventSourceFunc             func(context.Context, string, string) error
+	ListSignalMonitorsFunc            func(context.Context, string, []SignalMonitorStatus) ([]*store.GtmSignalMonitor, error)
+	CountSignalMonitorsFunc           func(context.Context, string) (int64, error)
+	GetSignalMonitorFunc              func(context.Context, string, string) (*store.GtmSignalMonitor, error)
+	CreateSignalMonitorFunc           func(context.Context, *store.GtmSignalMonitor) error
+	UpdateSignalMonitorFunc           func(context.Context, *store.GtmSignalMonitor, int32) error
+	DeleteSignalMonitorFunc           func(context.Context, string, string) error
+	ListSignalsFunc                   func(context.Context, SignalFilter) ([]*store.GtmSignal, error)
+	CountSignalsFunc                  func(context.Context, string, SignalStatus) (int64, error)
+	GetSignalFunc                     func(context.Context, string, string) (*store.GtmSignal, error)
+	FindSignalFunc                    func(context.Context, string, SignalSource, string) (*store.GtmSignal, error)
+	StoredSignalIDsFunc               func(context.Context, string, SignalSource, []string) ([]string, error)
+	InsertSignalsFunc                 func(context.Context, []*store.GtmSignal) ([]string, error)
+	UpdateSignalFunc                  func(context.Context, *store.GtmSignal, int32) error
+	MarkSignalsDigestedFunc           func(context.Context, string, []string, time.Time) (int64, error)
+	SweepSignalsFunc                  func(context.Context, string, time.Time) (SignalSweep, error)
 }
 
 // InTx records the call and delegates to InTxFunc when set.
@@ -4952,6 +5457,24 @@ func (m *MockStore) InTx(p0 context.Context, fn func(ctx context.Context) error)
 		return m.InTxFunc(p0, fn)
 	}
 	return contractkit.MockNotSet("MockStore", "InTx")
+}
+
+// WithBlogPublishLock records the call and delegates to WithBlogPublishLockFunc when set.
+func (m *MockStore) WithBlogPublishLock(ctx context.Context, orgID string, fn func(context.Context) error) error {
+	m.Recorder.Record("WithBlogPublishLock", ctx, orgID, fn)
+	if m.WithBlogPublishLockFunc != nil {
+		return m.WithBlogPublishLockFunc(ctx, orgID, fn)
+	}
+	return contractkit.MockNotSet("MockStore", "WithBlogPublishLock")
+}
+
+// SnapshotBlogPost records the call and delegates to SnapshotBlogPostFunc when set.
+func (m *MockStore) SnapshotBlogPost(ctx context.Context, publication *store.GtmPublication, title string, body string) error {
+	m.Recorder.Record("SnapshotBlogPost", ctx, publication, title, body)
+	if m.SnapshotBlogPostFunc != nil {
+		return m.SnapshotBlogPostFunc(ctx, publication, title, body)
+	}
+	return contractkit.MockNotSet("MockStore", "SnapshotBlogPost")
 }
 
 // ListCampaigns records the call and delegates to ListCampaignsFunc when set.
@@ -5411,6 +5934,114 @@ func (m *MockStore) ListPublications(ctx context.Context, orgID string, itemID s
 		return m.ListPublicationsFunc(ctx, orgID, itemID, limit)
 	}
 	return nil, contractkit.MockNotSet("MockStore", "ListPublications")
+}
+
+// GetBlog records the call and delegates to GetBlogFunc when set.
+func (m *MockStore) GetBlog(ctx context.Context, orgID string) (*store.GtmBlog, error) {
+	m.Recorder.Record("GetBlog", ctx, orgID)
+	if m.GetBlogFunc != nil {
+		return m.GetBlogFunc(ctx, orgID)
+	}
+	return nil, contractkit.MockNotSet("MockStore", "GetBlog")
+}
+
+// CreateBlog records the call and delegates to CreateBlogFunc when set.
+func (m *MockStore) CreateBlog(ctx context.Context, row *store.GtmBlog) error {
+	m.Recorder.Record("CreateBlog", ctx, row)
+	if m.CreateBlogFunc != nil {
+		return m.CreateBlogFunc(ctx, row)
+	}
+	return contractkit.MockNotSet("MockStore", "CreateBlog")
+}
+
+// UpdateBlog records the call and delegates to UpdateBlogFunc when set.
+func (m *MockStore) UpdateBlog(ctx context.Context, row *store.GtmBlog, expected int32) error {
+	m.Recorder.Record("UpdateBlog", ctx, row, expected)
+	if m.UpdateBlogFunc != nil {
+		return m.UpdateBlogFunc(ctx, row, expected)
+	}
+	return contractkit.MockNotSet("MockStore", "UpdateBlog")
+}
+
+// BumpBlogContent records the call and delegates to BumpBlogContentFunc when set.
+func (m *MockStore) BumpBlogContent(ctx context.Context, orgID string, at time.Time) (int64, error) {
+	m.Recorder.Record("BumpBlogContent", ctx, orgID, at)
+	if m.BumpBlogContentFunc != nil {
+		return m.BumpBlogContentFunc(ctx, orgID, at)
+	}
+	return 0, contractkit.MockNotSet("MockStore", "BumpBlogContent")
+}
+
+// RecordBlogPublish records the call and delegates to RecordBlogPublishFunc when set.
+func (m *MockStore) RecordBlogPublish(ctx context.Context, orgID string, version int64, site BlogSite, at time.Time) error {
+	m.Recorder.Record("RecordBlogPublish", ctx, orgID, version, site, at)
+	if m.RecordBlogPublishFunc != nil {
+		return m.RecordBlogPublishFunc(ctx, orgID, version, site, at)
+	}
+	return contractkit.MockNotSet("MockStore", "RecordBlogPublish")
+}
+
+// RecordBlogPublishError records the call and delegates to RecordBlogPublishErrorFunc when set.
+func (m *MockStore) RecordBlogPublishError(ctx context.Context, orgID string, code string, at time.Time) error {
+	m.Recorder.Record("RecordBlogPublishError", ctx, orgID, code, at)
+	if m.RecordBlogPublishErrorFunc != nil {
+		return m.RecordBlogPublishErrorFunc(ctx, orgID, code, at)
+	}
+	return contractkit.MockNotSet("MockStore", "RecordBlogPublishError")
+}
+
+// SetBlogAddress records the call and delegates to SetBlogAddressFunc when set.
+func (m *MockStore) SetBlogAddress(ctx context.Context, orgID string, site BlogSite, at time.Time) (bool, error) {
+	m.Recorder.Record("SetBlogAddress", ctx, orgID, site, at)
+	if m.SetBlogAddressFunc != nil {
+		return m.SetBlogAddressFunc(ctx, orgID, site, at)
+	}
+	return false, contractkit.MockNotSet("MockStore", "SetBlogAddress")
+}
+
+// ListBlogPosts records the call and delegates to ListBlogPostsFunc when set.
+func (m *MockStore) ListBlogPosts(ctx context.Context, orgID string, also []string) ([]BlogPost, error) {
+	m.Recorder.Record("ListBlogPosts", ctx, orgID, also)
+	if m.ListBlogPostsFunc != nil {
+		return m.ListBlogPostsFunc(ctx, orgID, also)
+	}
+	return nil, contractkit.MockNotSet("MockStore", "ListBlogPosts")
+}
+
+// BlogSlugTaken records the call and delegates to BlogSlugTakenFunc when set.
+func (m *MockStore) BlogSlugTaken(ctx context.Context, orgID string, slug string) (bool, error) {
+	m.Recorder.Record("BlogSlugTaken", ctx, orgID, slug)
+	if m.BlogSlugTakenFunc != nil {
+		return m.BlogSlugTakenFunc(ctx, orgID, slug)
+	}
+	return false, contractkit.MockNotSet("MockStore", "BlogSlugTaken")
+}
+
+// ListDueBlogHolds records the call and delegates to ListDueBlogHoldsFunc when set.
+func (m *MockStore) ListDueBlogHolds(ctx context.Context, orgID string, now time.Time) ([]*store.GtmPublication, error) {
+	m.Recorder.Record("ListDueBlogHolds", ctx, orgID, now)
+	if m.ListDueBlogHoldsFunc != nil {
+		return m.ListDueBlogHoldsFunc(ctx, orgID, now)
+	}
+	return nil, contractkit.MockNotSet("MockStore", "ListDueBlogHolds")
+}
+
+// WithdrawPublication records the call and delegates to WithdrawPublicationFunc when set.
+func (m *MockStore) WithdrawPublication(ctx context.Context, orgID string, id string, at time.Time) error {
+	m.Recorder.Record("WithdrawPublication", ctx, orgID, id, at)
+	if m.WithdrawPublicationFunc != nil {
+		return m.WithdrawPublicationFunc(ctx, orgID, id, at)
+	}
+	return contractkit.MockNotSet("MockStore", "WithdrawPublication")
+}
+
+// ListBlogReady records the call and delegates to ListBlogReadyFunc when set.
+func (m *MockStore) ListBlogReady(ctx context.Context, orgID string, channelID string, limit int) ([]BlogReadyPost, error) {
+	m.Recorder.Record("ListBlogReady", ctx, orgID, channelID, limit)
+	if m.ListBlogReadyFunc != nil {
+		return m.ListBlogReadyFunc(ctx, orgID, channelID, limit)
+	}
+	return nil, contractkit.MockNotSet("MockStore", "ListBlogReady")
 }
 
 // GetPositioning records the call and delegates to GetPositioningFunc when set.
@@ -6664,6 +7295,141 @@ func (m *MockStore) DeleteEventSource(ctx context.Context, orgID string, id stri
 	return contractkit.MockNotSet("MockStore", "DeleteEventSource")
 }
 
+// ListSignalMonitors records the call and delegates to ListSignalMonitorsFunc when set.
+func (m *MockStore) ListSignalMonitors(ctx context.Context, orgID string, statuses []SignalMonitorStatus) ([]*store.GtmSignalMonitor, error) {
+	m.Recorder.Record("ListSignalMonitors", ctx, orgID, statuses)
+	if m.ListSignalMonitorsFunc != nil {
+		return m.ListSignalMonitorsFunc(ctx, orgID, statuses)
+	}
+	return nil, contractkit.MockNotSet("MockStore", "ListSignalMonitors")
+}
+
+// CountSignalMonitors records the call and delegates to CountSignalMonitorsFunc when set.
+func (m *MockStore) CountSignalMonitors(ctx context.Context, orgID string) (int64, error) {
+	m.Recorder.Record("CountSignalMonitors", ctx, orgID)
+	if m.CountSignalMonitorsFunc != nil {
+		return m.CountSignalMonitorsFunc(ctx, orgID)
+	}
+	return 0, contractkit.MockNotSet("MockStore", "CountSignalMonitors")
+}
+
+// GetSignalMonitor records the call and delegates to GetSignalMonitorFunc when set.
+func (m *MockStore) GetSignalMonitor(ctx context.Context, orgID string, id string) (*store.GtmSignalMonitor, error) {
+	m.Recorder.Record("GetSignalMonitor", ctx, orgID, id)
+	if m.GetSignalMonitorFunc != nil {
+		return m.GetSignalMonitorFunc(ctx, orgID, id)
+	}
+	return nil, contractkit.MockNotSet("MockStore", "GetSignalMonitor")
+}
+
+// CreateSignalMonitor records the call and delegates to CreateSignalMonitorFunc when set.
+func (m *MockStore) CreateSignalMonitor(ctx context.Context, row *store.GtmSignalMonitor) error {
+	m.Recorder.Record("CreateSignalMonitor", ctx, row)
+	if m.CreateSignalMonitorFunc != nil {
+		return m.CreateSignalMonitorFunc(ctx, row)
+	}
+	return contractkit.MockNotSet("MockStore", "CreateSignalMonitor")
+}
+
+// UpdateSignalMonitor records the call and delegates to UpdateSignalMonitorFunc when set.
+func (m *MockStore) UpdateSignalMonitor(ctx context.Context, row *store.GtmSignalMonitor, expected int32) error {
+	m.Recorder.Record("UpdateSignalMonitor", ctx, row, expected)
+	if m.UpdateSignalMonitorFunc != nil {
+		return m.UpdateSignalMonitorFunc(ctx, row, expected)
+	}
+	return contractkit.MockNotSet("MockStore", "UpdateSignalMonitor")
+}
+
+// DeleteSignalMonitor records the call and delegates to DeleteSignalMonitorFunc when set.
+func (m *MockStore) DeleteSignalMonitor(ctx context.Context, orgID string, id string) error {
+	m.Recorder.Record("DeleteSignalMonitor", ctx, orgID, id)
+	if m.DeleteSignalMonitorFunc != nil {
+		return m.DeleteSignalMonitorFunc(ctx, orgID, id)
+	}
+	return contractkit.MockNotSet("MockStore", "DeleteSignalMonitor")
+}
+
+// ListSignals records the call and delegates to ListSignalsFunc when set.
+func (m *MockStore) ListSignals(ctx context.Context, f SignalFilter) ([]*store.GtmSignal, error) {
+	m.Recorder.Record("ListSignals", ctx, f)
+	if m.ListSignalsFunc != nil {
+		return m.ListSignalsFunc(ctx, f)
+	}
+	return nil, contractkit.MockNotSet("MockStore", "ListSignals")
+}
+
+// CountSignals records the call and delegates to CountSignalsFunc when set.
+func (m *MockStore) CountSignals(ctx context.Context, orgID string, status SignalStatus) (int64, error) {
+	m.Recorder.Record("CountSignals", ctx, orgID, status)
+	if m.CountSignalsFunc != nil {
+		return m.CountSignalsFunc(ctx, orgID, status)
+	}
+	return 0, contractkit.MockNotSet("MockStore", "CountSignals")
+}
+
+// GetSignal records the call and delegates to GetSignalFunc when set.
+func (m *MockStore) GetSignal(ctx context.Context, orgID string, id string) (*store.GtmSignal, error) {
+	m.Recorder.Record("GetSignal", ctx, orgID, id)
+	if m.GetSignalFunc != nil {
+		return m.GetSignalFunc(ctx, orgID, id)
+	}
+	return nil, contractkit.MockNotSet("MockStore", "GetSignal")
+}
+
+// FindSignal records the call and delegates to FindSignalFunc when set.
+func (m *MockStore) FindSignal(ctx context.Context, orgID string, source SignalSource, externalID string) (*store.GtmSignal, error) {
+	m.Recorder.Record("FindSignal", ctx, orgID, source, externalID)
+	if m.FindSignalFunc != nil {
+		return m.FindSignalFunc(ctx, orgID, source, externalID)
+	}
+	return nil, contractkit.MockNotSet("MockStore", "FindSignal")
+}
+
+// StoredSignalIDs records the call and delegates to StoredSignalIDsFunc when set.
+func (m *MockStore) StoredSignalIDs(ctx context.Context, orgID string, source SignalSource, externalIDs []string) ([]string, error) {
+	m.Recorder.Record("StoredSignalIDs", ctx, orgID, source, externalIDs)
+	if m.StoredSignalIDsFunc != nil {
+		return m.StoredSignalIDsFunc(ctx, orgID, source, externalIDs)
+	}
+	return nil, contractkit.MockNotSet("MockStore", "StoredSignalIDs")
+}
+
+// InsertSignals records the call and delegates to InsertSignalsFunc when set.
+func (m *MockStore) InsertSignals(ctx context.Context, rows []*store.GtmSignal) ([]string, error) {
+	m.Recorder.Record("InsertSignals", ctx, rows)
+	if m.InsertSignalsFunc != nil {
+		return m.InsertSignalsFunc(ctx, rows)
+	}
+	return nil, contractkit.MockNotSet("MockStore", "InsertSignals")
+}
+
+// UpdateSignal records the call and delegates to UpdateSignalFunc when set.
+func (m *MockStore) UpdateSignal(ctx context.Context, row *store.GtmSignal, expected int32) error {
+	m.Recorder.Record("UpdateSignal", ctx, row, expected)
+	if m.UpdateSignalFunc != nil {
+		return m.UpdateSignalFunc(ctx, row, expected)
+	}
+	return contractkit.MockNotSet("MockStore", "UpdateSignal")
+}
+
+// MarkSignalsDigested records the call and delegates to MarkSignalsDigestedFunc when set.
+func (m *MockStore) MarkSignalsDigested(ctx context.Context, orgID string, ids []string, at time.Time) (int64, error) {
+	m.Recorder.Record("MarkSignalsDigested", ctx, orgID, ids, at)
+	if m.MarkSignalsDigestedFunc != nil {
+		return m.MarkSignalsDigestedFunc(ctx, orgID, ids, at)
+	}
+	return 0, contractkit.MockNotSet("MockStore", "MarkSignalsDigested")
+}
+
+// SweepSignals records the call and delegates to SweepSignalsFunc when set.
+func (m *MockStore) SweepSignals(ctx context.Context, orgID string, now time.Time) (SignalSweep, error) {
+	m.Recorder.Record("SweepSignals", ctx, orgID, now)
+	if m.SweepSignalsFunc != nil {
+		return m.SweepSignalsFunc(ctx, orgID, now)
+	}
+	return SignalSweep{}, contractkit.MockNotSet("MockStore", "SweepSignals")
+}
+
 // MockStoreInTxCall is one recorded call of MockStore.InTx, one
 // field per parameter.
 type MockStoreInTxCall struct {
@@ -6679,6 +7445,52 @@ func (m *MockStore) InTxCalls() []MockStoreInTxCall {
 		var r MockStoreInTxCall
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.Fn, _ = c.Args[1].(func(ctx context.Context) error)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockStoreWithBlogPublishLockCall is one recorded call of MockStore.WithBlogPublishLock, one
+// field per parameter.
+type MockStoreWithBlogPublishLockCall struct {
+	Ctx   context.Context
+	OrgID string
+	Fn    func(context.Context) error
+}
+
+// WithBlogPublishLockCalls returns every recorded WithBlogPublishLock call, oldest first, with
+// its arguments typed. It reads the same log as Calls("WithBlogPublishLock").
+func (m *MockStore) WithBlogPublishLockCalls() []MockStoreWithBlogPublishLockCall {
+	var out []MockStoreWithBlogPublishLockCall
+	for _, c := range m.Recorder.Calls("WithBlogPublishLock") {
+		var r MockStoreWithBlogPublishLockCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.OrgID, _ = c.Args[1].(string)
+		r.Fn, _ = c.Args[2].(func(context.Context) error)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockStoreSnapshotBlogPostCall is one recorded call of MockStore.SnapshotBlogPost, one
+// field per parameter.
+type MockStoreSnapshotBlogPostCall struct {
+	Ctx         context.Context
+	Publication *store.GtmPublication
+	Title       string
+	Body        string
+}
+
+// SnapshotBlogPostCalls returns every recorded SnapshotBlogPost call, oldest first, with
+// its arguments typed. It reads the same log as Calls("SnapshotBlogPost").
+func (m *MockStore) SnapshotBlogPostCalls() []MockStoreSnapshotBlogPostCall {
+	var out []MockStoreSnapshotBlogPostCall
+	for _, c := range m.Recorder.Calls("SnapshotBlogPost") {
+		var r MockStoreSnapshotBlogPostCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Publication, _ = c.Args[1].(*store.GtmPublication)
+		r.Title, _ = c.Args[2].(string)
+		r.Body, _ = c.Args[3].(string)
 		out = append(out, r)
 	}
 	return out
@@ -7858,6 +8670,278 @@ func (m *MockStore) ListPublicationsCalls() []MockStoreListPublicationsCall {
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.OrgID, _ = c.Args[1].(string)
 		r.ItemID, _ = c.Args[2].(string)
+		r.Limit, _ = c.Args[3].(int)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockStoreGetBlogCall is one recorded call of MockStore.GetBlog, one
+// field per parameter.
+type MockStoreGetBlogCall struct {
+	Ctx   context.Context
+	OrgID string
+}
+
+// GetBlogCalls returns every recorded GetBlog call, oldest first, with
+// its arguments typed. It reads the same log as Calls("GetBlog").
+func (m *MockStore) GetBlogCalls() []MockStoreGetBlogCall {
+	var out []MockStoreGetBlogCall
+	for _, c := range m.Recorder.Calls("GetBlog") {
+		var r MockStoreGetBlogCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.OrgID, _ = c.Args[1].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockStoreCreateBlogCall is one recorded call of MockStore.CreateBlog, one
+// field per parameter.
+type MockStoreCreateBlogCall struct {
+	Ctx context.Context
+	Row *store.GtmBlog
+}
+
+// CreateBlogCalls returns every recorded CreateBlog call, oldest first, with
+// its arguments typed. It reads the same log as Calls("CreateBlog").
+func (m *MockStore) CreateBlogCalls() []MockStoreCreateBlogCall {
+	var out []MockStoreCreateBlogCall
+	for _, c := range m.Recorder.Calls("CreateBlog") {
+		var r MockStoreCreateBlogCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Row, _ = c.Args[1].(*store.GtmBlog)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockStoreUpdateBlogCall is one recorded call of MockStore.UpdateBlog, one
+// field per parameter.
+type MockStoreUpdateBlogCall struct {
+	Ctx      context.Context
+	Row      *store.GtmBlog
+	Expected int32
+}
+
+// UpdateBlogCalls returns every recorded UpdateBlog call, oldest first, with
+// its arguments typed. It reads the same log as Calls("UpdateBlog").
+func (m *MockStore) UpdateBlogCalls() []MockStoreUpdateBlogCall {
+	var out []MockStoreUpdateBlogCall
+	for _, c := range m.Recorder.Calls("UpdateBlog") {
+		var r MockStoreUpdateBlogCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Row, _ = c.Args[1].(*store.GtmBlog)
+		r.Expected, _ = c.Args[2].(int32)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockStoreBumpBlogContentCall is one recorded call of MockStore.BumpBlogContent, one
+// field per parameter.
+type MockStoreBumpBlogContentCall struct {
+	Ctx   context.Context
+	OrgID string
+	At    time.Time
+}
+
+// BumpBlogContentCalls returns every recorded BumpBlogContent call, oldest first, with
+// its arguments typed. It reads the same log as Calls("BumpBlogContent").
+func (m *MockStore) BumpBlogContentCalls() []MockStoreBumpBlogContentCall {
+	var out []MockStoreBumpBlogContentCall
+	for _, c := range m.Recorder.Calls("BumpBlogContent") {
+		var r MockStoreBumpBlogContentCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.OrgID, _ = c.Args[1].(string)
+		r.At, _ = c.Args[2].(time.Time)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockStoreRecordBlogPublishCall is one recorded call of MockStore.RecordBlogPublish, one
+// field per parameter.
+type MockStoreRecordBlogPublishCall struct {
+	Ctx     context.Context
+	OrgID   string
+	Version int64
+	Site    BlogSite
+	At      time.Time
+}
+
+// RecordBlogPublishCalls returns every recorded RecordBlogPublish call, oldest first, with
+// its arguments typed. It reads the same log as Calls("RecordBlogPublish").
+func (m *MockStore) RecordBlogPublishCalls() []MockStoreRecordBlogPublishCall {
+	var out []MockStoreRecordBlogPublishCall
+	for _, c := range m.Recorder.Calls("RecordBlogPublish") {
+		var r MockStoreRecordBlogPublishCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.OrgID, _ = c.Args[1].(string)
+		r.Version, _ = c.Args[2].(int64)
+		r.Site, _ = c.Args[3].(BlogSite)
+		r.At, _ = c.Args[4].(time.Time)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockStoreRecordBlogPublishErrorCall is one recorded call of MockStore.RecordBlogPublishError, one
+// field per parameter.
+type MockStoreRecordBlogPublishErrorCall struct {
+	Ctx   context.Context
+	OrgID string
+	Code  string
+	At    time.Time
+}
+
+// RecordBlogPublishErrorCalls returns every recorded RecordBlogPublishError call, oldest first, with
+// its arguments typed. It reads the same log as Calls("RecordBlogPublishError").
+func (m *MockStore) RecordBlogPublishErrorCalls() []MockStoreRecordBlogPublishErrorCall {
+	var out []MockStoreRecordBlogPublishErrorCall
+	for _, c := range m.Recorder.Calls("RecordBlogPublishError") {
+		var r MockStoreRecordBlogPublishErrorCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.OrgID, _ = c.Args[1].(string)
+		r.Code, _ = c.Args[2].(string)
+		r.At, _ = c.Args[3].(time.Time)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockStoreSetBlogAddressCall is one recorded call of MockStore.SetBlogAddress, one
+// field per parameter.
+type MockStoreSetBlogAddressCall struct {
+	Ctx   context.Context
+	OrgID string
+	Site  BlogSite
+	At    time.Time
+}
+
+// SetBlogAddressCalls returns every recorded SetBlogAddress call, oldest first, with
+// its arguments typed. It reads the same log as Calls("SetBlogAddress").
+func (m *MockStore) SetBlogAddressCalls() []MockStoreSetBlogAddressCall {
+	var out []MockStoreSetBlogAddressCall
+	for _, c := range m.Recorder.Calls("SetBlogAddress") {
+		var r MockStoreSetBlogAddressCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.OrgID, _ = c.Args[1].(string)
+		r.Site, _ = c.Args[2].(BlogSite)
+		r.At, _ = c.Args[3].(time.Time)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockStoreListBlogPostsCall is one recorded call of MockStore.ListBlogPosts, one
+// field per parameter.
+type MockStoreListBlogPostsCall struct {
+	Ctx   context.Context
+	OrgID string
+	Also  []string
+}
+
+// ListBlogPostsCalls returns every recorded ListBlogPosts call, oldest first, with
+// its arguments typed. It reads the same log as Calls("ListBlogPosts").
+func (m *MockStore) ListBlogPostsCalls() []MockStoreListBlogPostsCall {
+	var out []MockStoreListBlogPostsCall
+	for _, c := range m.Recorder.Calls("ListBlogPosts") {
+		var r MockStoreListBlogPostsCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.OrgID, _ = c.Args[1].(string)
+		r.Also, _ = c.Args[2].([]string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockStoreBlogSlugTakenCall is one recorded call of MockStore.BlogSlugTaken, one
+// field per parameter.
+type MockStoreBlogSlugTakenCall struct {
+	Ctx   context.Context
+	OrgID string
+	Slug  string
+}
+
+// BlogSlugTakenCalls returns every recorded BlogSlugTaken call, oldest first, with
+// its arguments typed. It reads the same log as Calls("BlogSlugTaken").
+func (m *MockStore) BlogSlugTakenCalls() []MockStoreBlogSlugTakenCall {
+	var out []MockStoreBlogSlugTakenCall
+	for _, c := range m.Recorder.Calls("BlogSlugTaken") {
+		var r MockStoreBlogSlugTakenCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.OrgID, _ = c.Args[1].(string)
+		r.Slug, _ = c.Args[2].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockStoreListDueBlogHoldsCall is one recorded call of MockStore.ListDueBlogHolds, one
+// field per parameter.
+type MockStoreListDueBlogHoldsCall struct {
+	Ctx   context.Context
+	OrgID string
+	Now   time.Time
+}
+
+// ListDueBlogHoldsCalls returns every recorded ListDueBlogHolds call, oldest first, with
+// its arguments typed. It reads the same log as Calls("ListDueBlogHolds").
+func (m *MockStore) ListDueBlogHoldsCalls() []MockStoreListDueBlogHoldsCall {
+	var out []MockStoreListDueBlogHoldsCall
+	for _, c := range m.Recorder.Calls("ListDueBlogHolds") {
+		var r MockStoreListDueBlogHoldsCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.OrgID, _ = c.Args[1].(string)
+		r.Now, _ = c.Args[2].(time.Time)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockStoreWithdrawPublicationCall is one recorded call of MockStore.WithdrawPublication, one
+// field per parameter.
+type MockStoreWithdrawPublicationCall struct {
+	Ctx   context.Context
+	OrgID string
+	ID    string
+	At    time.Time
+}
+
+// WithdrawPublicationCalls returns every recorded WithdrawPublication call, oldest first, with
+// its arguments typed. It reads the same log as Calls("WithdrawPublication").
+func (m *MockStore) WithdrawPublicationCalls() []MockStoreWithdrawPublicationCall {
+	var out []MockStoreWithdrawPublicationCall
+	for _, c := range m.Recorder.Calls("WithdrawPublication") {
+		var r MockStoreWithdrawPublicationCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.OrgID, _ = c.Args[1].(string)
+		r.ID, _ = c.Args[2].(string)
+		r.At, _ = c.Args[3].(time.Time)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockStoreListBlogReadyCall is one recorded call of MockStore.ListBlogReady, one
+// field per parameter.
+type MockStoreListBlogReadyCall struct {
+	Ctx       context.Context
+	OrgID     string
+	ChannelID string
+	Limit     int
+}
+
+// ListBlogReadyCalls returns every recorded ListBlogReady call, oldest first, with
+// its arguments typed. It reads the same log as Calls("ListBlogReady").
+func (m *MockStore) ListBlogReadyCalls() []MockStoreListBlogReadyCall {
+	var out []MockStoreListBlogReadyCall
+	for _, c := range m.Recorder.Calls("ListBlogReady") {
+		var r MockStoreListBlogReadyCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.OrgID, _ = c.Args[1].(string)
+		r.ChannelID, _ = c.Args[2].(string)
 		r.Limit, _ = c.Args[3].(int)
 		out = append(out, r)
 	}
@@ -10889,6 +11973,334 @@ func (m *MockStore) DeleteEventSourceCalls() []MockStoreDeleteEventSourceCall {
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.OrgID, _ = c.Args[1].(string)
 		r.ID, _ = c.Args[2].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockStoreListSignalMonitorsCall is one recorded call of MockStore.ListSignalMonitors, one
+// field per parameter.
+type MockStoreListSignalMonitorsCall struct {
+	Ctx      context.Context
+	OrgID    string
+	Statuses []SignalMonitorStatus
+}
+
+// ListSignalMonitorsCalls returns every recorded ListSignalMonitors call, oldest first, with
+// its arguments typed. It reads the same log as Calls("ListSignalMonitors").
+func (m *MockStore) ListSignalMonitorsCalls() []MockStoreListSignalMonitorsCall {
+	var out []MockStoreListSignalMonitorsCall
+	for _, c := range m.Recorder.Calls("ListSignalMonitors") {
+		var r MockStoreListSignalMonitorsCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.OrgID, _ = c.Args[1].(string)
+		r.Statuses, _ = c.Args[2].([]SignalMonitorStatus)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockStoreCountSignalMonitorsCall is one recorded call of MockStore.CountSignalMonitors, one
+// field per parameter.
+type MockStoreCountSignalMonitorsCall struct {
+	Ctx   context.Context
+	OrgID string
+}
+
+// CountSignalMonitorsCalls returns every recorded CountSignalMonitors call, oldest first, with
+// its arguments typed. It reads the same log as Calls("CountSignalMonitors").
+func (m *MockStore) CountSignalMonitorsCalls() []MockStoreCountSignalMonitorsCall {
+	var out []MockStoreCountSignalMonitorsCall
+	for _, c := range m.Recorder.Calls("CountSignalMonitors") {
+		var r MockStoreCountSignalMonitorsCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.OrgID, _ = c.Args[1].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockStoreGetSignalMonitorCall is one recorded call of MockStore.GetSignalMonitor, one
+// field per parameter.
+type MockStoreGetSignalMonitorCall struct {
+	Ctx   context.Context
+	OrgID string
+	ID    string
+}
+
+// GetSignalMonitorCalls returns every recorded GetSignalMonitor call, oldest first, with
+// its arguments typed. It reads the same log as Calls("GetSignalMonitor").
+func (m *MockStore) GetSignalMonitorCalls() []MockStoreGetSignalMonitorCall {
+	var out []MockStoreGetSignalMonitorCall
+	for _, c := range m.Recorder.Calls("GetSignalMonitor") {
+		var r MockStoreGetSignalMonitorCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.OrgID, _ = c.Args[1].(string)
+		r.ID, _ = c.Args[2].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockStoreCreateSignalMonitorCall is one recorded call of MockStore.CreateSignalMonitor, one
+// field per parameter.
+type MockStoreCreateSignalMonitorCall struct {
+	Ctx context.Context
+	Row *store.GtmSignalMonitor
+}
+
+// CreateSignalMonitorCalls returns every recorded CreateSignalMonitor call, oldest first, with
+// its arguments typed. It reads the same log as Calls("CreateSignalMonitor").
+func (m *MockStore) CreateSignalMonitorCalls() []MockStoreCreateSignalMonitorCall {
+	var out []MockStoreCreateSignalMonitorCall
+	for _, c := range m.Recorder.Calls("CreateSignalMonitor") {
+		var r MockStoreCreateSignalMonitorCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Row, _ = c.Args[1].(*store.GtmSignalMonitor)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockStoreUpdateSignalMonitorCall is one recorded call of MockStore.UpdateSignalMonitor, one
+// field per parameter.
+type MockStoreUpdateSignalMonitorCall struct {
+	Ctx      context.Context
+	Row      *store.GtmSignalMonitor
+	Expected int32
+}
+
+// UpdateSignalMonitorCalls returns every recorded UpdateSignalMonitor call, oldest first, with
+// its arguments typed. It reads the same log as Calls("UpdateSignalMonitor").
+func (m *MockStore) UpdateSignalMonitorCalls() []MockStoreUpdateSignalMonitorCall {
+	var out []MockStoreUpdateSignalMonitorCall
+	for _, c := range m.Recorder.Calls("UpdateSignalMonitor") {
+		var r MockStoreUpdateSignalMonitorCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Row, _ = c.Args[1].(*store.GtmSignalMonitor)
+		r.Expected, _ = c.Args[2].(int32)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockStoreDeleteSignalMonitorCall is one recorded call of MockStore.DeleteSignalMonitor, one
+// field per parameter.
+type MockStoreDeleteSignalMonitorCall struct {
+	Ctx   context.Context
+	OrgID string
+	ID    string
+}
+
+// DeleteSignalMonitorCalls returns every recorded DeleteSignalMonitor call, oldest first, with
+// its arguments typed. It reads the same log as Calls("DeleteSignalMonitor").
+func (m *MockStore) DeleteSignalMonitorCalls() []MockStoreDeleteSignalMonitorCall {
+	var out []MockStoreDeleteSignalMonitorCall
+	for _, c := range m.Recorder.Calls("DeleteSignalMonitor") {
+		var r MockStoreDeleteSignalMonitorCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.OrgID, _ = c.Args[1].(string)
+		r.ID, _ = c.Args[2].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockStoreListSignalsCall is one recorded call of MockStore.ListSignals, one
+// field per parameter.
+type MockStoreListSignalsCall struct {
+	Ctx context.Context
+	F   SignalFilter
+}
+
+// ListSignalsCalls returns every recorded ListSignals call, oldest first, with
+// its arguments typed. It reads the same log as Calls("ListSignals").
+func (m *MockStore) ListSignalsCalls() []MockStoreListSignalsCall {
+	var out []MockStoreListSignalsCall
+	for _, c := range m.Recorder.Calls("ListSignals") {
+		var r MockStoreListSignalsCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.F, _ = c.Args[1].(SignalFilter)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockStoreCountSignalsCall is one recorded call of MockStore.CountSignals, one
+// field per parameter.
+type MockStoreCountSignalsCall struct {
+	Ctx    context.Context
+	OrgID  string
+	Status SignalStatus
+}
+
+// CountSignalsCalls returns every recorded CountSignals call, oldest first, with
+// its arguments typed. It reads the same log as Calls("CountSignals").
+func (m *MockStore) CountSignalsCalls() []MockStoreCountSignalsCall {
+	var out []MockStoreCountSignalsCall
+	for _, c := range m.Recorder.Calls("CountSignals") {
+		var r MockStoreCountSignalsCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.OrgID, _ = c.Args[1].(string)
+		r.Status, _ = c.Args[2].(SignalStatus)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockStoreGetSignalCall is one recorded call of MockStore.GetSignal, one
+// field per parameter.
+type MockStoreGetSignalCall struct {
+	Ctx   context.Context
+	OrgID string
+	ID    string
+}
+
+// GetSignalCalls returns every recorded GetSignal call, oldest first, with
+// its arguments typed. It reads the same log as Calls("GetSignal").
+func (m *MockStore) GetSignalCalls() []MockStoreGetSignalCall {
+	var out []MockStoreGetSignalCall
+	for _, c := range m.Recorder.Calls("GetSignal") {
+		var r MockStoreGetSignalCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.OrgID, _ = c.Args[1].(string)
+		r.ID, _ = c.Args[2].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockStoreFindSignalCall is one recorded call of MockStore.FindSignal, one
+// field per parameter.
+type MockStoreFindSignalCall struct {
+	Ctx        context.Context
+	OrgID      string
+	Source     SignalSource
+	ExternalID string
+}
+
+// FindSignalCalls returns every recorded FindSignal call, oldest first, with
+// its arguments typed. It reads the same log as Calls("FindSignal").
+func (m *MockStore) FindSignalCalls() []MockStoreFindSignalCall {
+	var out []MockStoreFindSignalCall
+	for _, c := range m.Recorder.Calls("FindSignal") {
+		var r MockStoreFindSignalCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.OrgID, _ = c.Args[1].(string)
+		r.Source, _ = c.Args[2].(SignalSource)
+		r.ExternalID, _ = c.Args[3].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockStoreStoredSignalIDsCall is one recorded call of MockStore.StoredSignalIDs, one
+// field per parameter.
+type MockStoreStoredSignalIDsCall struct {
+	Ctx         context.Context
+	OrgID       string
+	Source      SignalSource
+	ExternalIDs []string
+}
+
+// StoredSignalIDsCalls returns every recorded StoredSignalIDs call, oldest first, with
+// its arguments typed. It reads the same log as Calls("StoredSignalIDs").
+func (m *MockStore) StoredSignalIDsCalls() []MockStoreStoredSignalIDsCall {
+	var out []MockStoreStoredSignalIDsCall
+	for _, c := range m.Recorder.Calls("StoredSignalIDs") {
+		var r MockStoreStoredSignalIDsCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.OrgID, _ = c.Args[1].(string)
+		r.Source, _ = c.Args[2].(SignalSource)
+		r.ExternalIDs, _ = c.Args[3].([]string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockStoreInsertSignalsCall is one recorded call of MockStore.InsertSignals, one
+// field per parameter.
+type MockStoreInsertSignalsCall struct {
+	Ctx  context.Context
+	Rows []*store.GtmSignal
+}
+
+// InsertSignalsCalls returns every recorded InsertSignals call, oldest first, with
+// its arguments typed. It reads the same log as Calls("InsertSignals").
+func (m *MockStore) InsertSignalsCalls() []MockStoreInsertSignalsCall {
+	var out []MockStoreInsertSignalsCall
+	for _, c := range m.Recorder.Calls("InsertSignals") {
+		var r MockStoreInsertSignalsCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Rows, _ = c.Args[1].([]*store.GtmSignal)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockStoreUpdateSignalCall is one recorded call of MockStore.UpdateSignal, one
+// field per parameter.
+type MockStoreUpdateSignalCall struct {
+	Ctx      context.Context
+	Row      *store.GtmSignal
+	Expected int32
+}
+
+// UpdateSignalCalls returns every recorded UpdateSignal call, oldest first, with
+// its arguments typed. It reads the same log as Calls("UpdateSignal").
+func (m *MockStore) UpdateSignalCalls() []MockStoreUpdateSignalCall {
+	var out []MockStoreUpdateSignalCall
+	for _, c := range m.Recorder.Calls("UpdateSignal") {
+		var r MockStoreUpdateSignalCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Row, _ = c.Args[1].(*store.GtmSignal)
+		r.Expected, _ = c.Args[2].(int32)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockStoreMarkSignalsDigestedCall is one recorded call of MockStore.MarkSignalsDigested, one
+// field per parameter.
+type MockStoreMarkSignalsDigestedCall struct {
+	Ctx   context.Context
+	OrgID string
+	Ids   []string
+	At    time.Time
+}
+
+// MarkSignalsDigestedCalls returns every recorded MarkSignalsDigested call, oldest first, with
+// its arguments typed. It reads the same log as Calls("MarkSignalsDigested").
+func (m *MockStore) MarkSignalsDigestedCalls() []MockStoreMarkSignalsDigestedCall {
+	var out []MockStoreMarkSignalsDigestedCall
+	for _, c := range m.Recorder.Calls("MarkSignalsDigested") {
+		var r MockStoreMarkSignalsDigestedCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.OrgID, _ = c.Args[1].(string)
+		r.Ids, _ = c.Args[2].([]string)
+		r.At, _ = c.Args[3].(time.Time)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockStoreSweepSignalsCall is one recorded call of MockStore.SweepSignals, one
+// field per parameter.
+type MockStoreSweepSignalsCall struct {
+	Ctx   context.Context
+	OrgID string
+	Now   time.Time
+}
+
+// SweepSignalsCalls returns every recorded SweepSignals call, oldest first, with
+// its arguments typed. It reads the same log as Calls("SweepSignals").
+func (m *MockStore) SweepSignalsCalls() []MockStoreSweepSignalsCall {
+	var out []MockStoreSweepSignalsCall
+	for _, c := range m.Recorder.Calls("SweepSignals") {
+		var r MockStoreSweepSignalsCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.OrgID, _ = c.Args[1].(string)
+		r.Now, _ = c.Args[2].(time.Time)
 		out = append(out, r)
 	}
 	return out

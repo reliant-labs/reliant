@@ -92,6 +92,7 @@
         "Project",
         "ProjectGroup",
         "Projectaccess",
+        "Projectappdelete",
         "Projectpurge",
         "ProviderAccount",
         "Providerbackoff",
@@ -590,6 +591,7 @@
         "GtmAssets",
         "IntegrationSettings",
         "IntegrationsWriteledger",
+        "InternalControlPlane",
         "LedgerRetention",
         "MachineController",
         "MergeQueue",
@@ -605,8 +607,10 @@
         "Privacy",
         "ProcessRuntime",
         "ProcessSettings",
+        "ProjectAppDeletions",
         "ProjectPurge",
         "Projectaccess",
+        "Projectappdelete",
         "Projectpurge",
         "Providerbackoff",
         "RecordDueScanner",
@@ -23599,6 +23603,16 @@
           "auth_required": true
         },
         {
+          "id": "reliant.v1.GtmService/GetGtmBlog",
+          "name": "GetGtmBlog",
+          "input": "reliant.v1.GetGtmBlogRequest",
+          "output": "reliant.v1.GetGtmBlogResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "NO_SIDE_EFFECTS",
+          "auth_required": true
+        },
+        {
           "id": "reliant.v1.GtmService/GetGtmSettings",
           "name": "GetGtmSettings",
           "input": "reliant.v1.GetGtmSettingsRequest",
@@ -23959,6 +23973,16 @@
           "auth_required": true
         },
         {
+          "id": "reliant.v1.GtmService/PublishItemToBlog",
+          "name": "PublishItemToBlog",
+          "input": "reliant.v1.PublishItemToBlogRequest",
+          "output": "reliant.v1.PublishItemToBlogResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "UNKNOWN",
+          "auth_required": true
+        },
+        {
           "id": "reliant.v1.GtmService/RecordItemPublication",
           "name": "RecordItemPublication",
           "input": "reliant.v1.RecordItemPublicationRequest",
@@ -24039,6 +24063,16 @@
           "auth_required": true
         },
         {
+          "id": "reliant.v1.GtmService/SaveGtmBlog",
+          "name": "SaveGtmBlog",
+          "input": "reliant.v1.SaveGtmBlogRequest",
+          "output": "reliant.v1.SaveGtmBlogResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "UNKNOWN",
+          "auth_required": true
+        },
+        {
           "id": "reliant.v1.GtmService/SetAutoRulesPaused",
           "name": "SetAutoRulesPaused",
           "input": "reliant.v1.SetAutoRulesPausedRequest",
@@ -24113,6 +24147,16 @@
           "name": "UnlinkCampaignWorkflow",
           "input": "reliant.v1.UnlinkCampaignWorkflowRequest",
           "output": "reliant.v1.UnlinkCampaignWorkflowResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "UNKNOWN",
+          "auth_required": true
+        },
+        {
+          "id": "reliant.v1.GtmService/UnpublishItemFromBlog",
+          "name": "UnpublishItemFromBlog",
+          "input": "reliant.v1.UnpublishItemFromBlogRequest",
+          "output": "reliant.v1.UnpublishItemFromBlogResponse",
           "client_streaming": false,
           "server_streaming": false,
           "idempotency": "UNKNOWN",
@@ -26897,6 +26941,103 @@
               "Writer": "INTERCEPTOR"
             },
             "Description": "DeleteEventSource deletes a feed a person added, unlinking its events\n(which stay). A seeded one is FailedPrecondition: disable it instead. A\nperson's act: an agent is PermissionDenied."
+          },
+          {
+            "Name": "GetGtmBlog",
+            "InputType": "GetGtmBlogRequest",
+            "OutputType": "GetGtmBlogResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "Custom": true,
+            "NoSideEffects": true,
+            "Idempotency": "NO_SIDE_EFFECTS",
+            "InputTypeFQ": "reliant.v1.GetGtmBlogRequest",
+            "OutputTypeFQ": "reliant.v1.GetGtmBlogResponse",
+            "InputProtoFile": "reliant/v1/gtm_blog.proto",
+            "OutputProtoFile": "reliant/v1/gtm_blog.proto",
+            "InputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "OutputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "Activity": {
+              "Mutating": false,
+              "Declared": true,
+              "None": "read-only"
+            },
+            "Description": "GetGtmBlog returns the org's hosted blog, unset when none is set up, and\nwhether this deployment can host one."
+          },
+          {
+            "Name": "SaveGtmBlog",
+            "InputType": "SaveGtmBlogRequest",
+            "OutputType": "SaveGtmBlogResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "Custom": true,
+            "Idempotency": "IDEMPOTENCY_UNKNOWN",
+            "InputTypeFQ": "reliant.v1.SaveGtmBlogRequest",
+            "OutputTypeFQ": "reliant.v1.SaveGtmBlogResponse",
+            "InputProtoFile": "reliant/v1/gtm_blog.proto",
+            "OutputProtoFile": "reliant/v1/gtm_blog.proto",
+            "InputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "OutputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "Activity": {
+              "Mutating": true,
+              "Declared": true,
+              "Verb": "update",
+              "TargetKind": "gtm_blog",
+              "Writer": "INTERCEPTOR"
+            },
+            "Description": "SaveGtmBlog sets the org's hosted blog up (expected_revision 0) or edits\nit: its title, description, author line and the channel it publishes.\nThat channel becomes INTEGRATED with integration kind hosted_blog. When\nposts are already on the blog, the site is published again with the new\nsettings; a publish that does not go live leaves the settings saved and\nsays why in last_publish_error. A person's act: an agent is\nPermissionDenied. FailedPrecondition when this deployment cannot host a\nblog."
+          },
+          {
+            "Name": "PublishItemToBlog",
+            "InputType": "PublishItemToBlogRequest",
+            "OutputType": "PublishItemToBlogResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "Idempotency": "IDEMPOTENCY_UNKNOWN",
+            "InputTypeFQ": "reliant.v1.PublishItemToBlogRequest",
+            "OutputTypeFQ": "reliant.v1.PublishItemToBlogResponse",
+            "InputProtoFile": "reliant/v1/gtm.proto",
+            "OutputProtoFile": "reliant/v1/gtm.proto",
+            "InputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "OutputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "Activity": {
+              "Mutating": true,
+              "Declared": true,
+              "Verb": "publish_to_blog",
+              "TargetKind": "gtm_item",
+              "Writer": "INTERCEPTOR"
+            },
+            "Description": "PublishItemToBlog publishes an approved long post to the org's hosted\nblog: a person's press, which approves exactly the post's text at its\nrevision. A post scheduled for later is held (a HOSTED_BLOG publication,\nHELD, publish_at = its scheduled_at) and goes live at that time under the\nsame approval (the blog publisher workflow publishes it); anything else\ngoes live now, and the item becomes PUBLISHED with published_url = the\npost's address on the blog.\n\n  - The item is a LONG_POST, APPROVED or SCHEDULED, on the blog's\n    channel; FailedPrecondition otherwise, and when no blog is set up.\n  - expected_revision, when set, must be the item's revision (Aborted).\n  - A post already on the blog (or held for it) is FailedPrecondition.\n  - The site not going live (the org's hosting holds it, the platform\n    failed) is FailedPrecondition or Unavailable, and nothing is\n    recorded as published.\nA person's act only; an agent is PermissionDenied."
+          },
+          {
+            "Name": "UnpublishItemFromBlog",
+            "InputType": "UnpublishItemFromBlogRequest",
+            "OutputType": "UnpublishItemFromBlogResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "Idempotency": "IDEMPOTENCY_UNKNOWN",
+            "InputTypeFQ": "reliant.v1.UnpublishItemFromBlogRequest",
+            "OutputTypeFQ": "reliant.v1.UnpublishItemFromBlogResponse",
+            "InputProtoFile": "reliant/v1/gtm.proto",
+            "OutputProtoFile": "reliant/v1/gtm.proto",
+            "InputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "OutputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "Activity": {
+              "Mutating": true,
+              "Declared": true,
+              "Verb": "unpublish_from_blog",
+              "TargetKind": "gtm_item",
+              "Writer": "INTERCEPTOR"
+            },
+            "Description": "UnpublishItemFromBlog takes a post off the org's hosted blog (or cancels\na held one): its publication becomes WITHDRAWN, a published item goes\nback to APPROVED with no published_url, and the site is published again\nwithout it. FailedPrecondition when the post is not on the blog. A\nperson's act only; an agent is PermissionDenied."
           }
         ],
         "ProtoFile": "reliant/v1/gtm.proto",
@@ -28053,6 +28194,26 @@
           "GetGtmAccessResponse": [
             {
               "Name": "enabled",
+              "ProtoType": "bool",
+              "IsOptional": false
+            }
+          ],
+          "GetGtmBlogRequest": [
+            {
+              "Name": "org_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            }
+          ],
+          "GetGtmBlogResponse": [
+            {
+              "Name": "blog",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.GtmBlog"
+            },
+            {
+              "Name": "available",
               "ProtoType": "bool",
               "IsOptional": false
             }
@@ -29253,6 +29414,43 @@
               "MessageType": "reliant.v1.GtmItem"
             }
           ],
+          "PublishItemToBlogRequest": [
+            {
+              "Name": "org_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "expected_revision",
+              "ProtoType": "int32",
+              "IsOptional": true
+            }
+          ],
+          "PublishItemToBlogResponse": [
+            {
+              "Name": "item",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.GtmItem"
+            },
+            {
+              "Name": "publication",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.GtmPublication"
+            },
+            {
+              "Name": "blog",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.GtmBlog"
+            }
+          ],
           "RecordItemPublicationRequest": [
             {
               "Name": "org_id",
@@ -29463,6 +29661,46 @@
               "ProtoType": "message",
               "IsOptional": false,
               "MessageType": "reliant.v1.GtmCrmOutboxRow"
+            }
+          ],
+          "SaveGtmBlogRequest": [
+            {
+              "Name": "org_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "expected_revision",
+              "ProtoType": "int32",
+              "IsOptional": false
+            },
+            {
+              "Name": "title",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "description",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "author",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "channel_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            }
+          ],
+          "SaveGtmBlogResponse": [
+            {
+              "Name": "blog",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.GtmBlog"
             }
           ],
           "SetAutoRulesPausedRequest": [
@@ -29706,6 +29944,38 @@
             }
           ],
           "UnlinkCampaignWorkflowResponse": null,
+          "UnpublishItemFromBlogRequest": [
+            {
+              "Name": "org_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "id",
+              "ProtoType": "string",
+              "IsOptional": false
+            }
+          ],
+          "UnpublishItemFromBlogResponse": [
+            {
+              "Name": "item",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.GtmItem"
+            },
+            {
+              "Name": "publication",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.GtmPublication"
+            },
+            {
+              "Name": "blog",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.GtmBlog"
+            }
+          ],
           "UpdateAngleRequest": [
             {
               "Name": "org_id",
@@ -32544,6 +32814,26 @@
               "kind": "bool"
             }
           ],
+          "reliant.v1.GetGtmBlogRequest": [
+            {
+              "name": "org_id",
+              "kind": "string",
+              "validate": {
+                "required": true
+              }
+            }
+          ],
+          "reliant.v1.GetGtmBlogResponse": [
+            {
+              "name": "blog",
+              "kind": "message",
+              "type_name": "reliant.v1.GtmBlog"
+            },
+            {
+              "name": "available",
+              "kind": "bool"
+            }
+          ],
           "reliant.v1.GetGtmSettingsRequest": [
             {
               "name": "org_id",
@@ -33245,6 +33535,65 @@
               "validate": {
                 "max_len": 320
               }
+            }
+          ],
+          "reliant.v1.GtmBlog": [
+            {
+              "name": "id",
+              "kind": "string"
+            },
+            {
+              "name": "title",
+              "kind": "string"
+            },
+            {
+              "name": "description",
+              "kind": "string"
+            },
+            {
+              "name": "author",
+              "kind": "string"
+            },
+            {
+              "name": "channel_id",
+              "kind": "string"
+            },
+            {
+              "name": "url",
+              "kind": "string"
+            },
+            {
+              "name": "hostname",
+              "kind": "string"
+            },
+            {
+              "name": "custom_domain",
+              "kind": "string"
+            },
+            {
+              "name": "site_project",
+              "kind": "string"
+            },
+            {
+              "name": "last_publish_error",
+              "kind": "string"
+            },
+            {
+              "name": "last_published_at",
+              "kind": "message",
+              "type_name": "google.protobuf.Timestamp"
+            },
+            {
+              "name": "post_count",
+              "kind": "int32"
+            },
+            {
+              "name": "stale",
+              "kind": "bool"
+            },
+            {
+              "name": "revision",
+              "kind": "int32"
             }
           ],
           "reliant.v1.GtmBriefCap": [
@@ -35557,6 +35906,11 @@
               "name": "created_at",
               "kind": "message",
               "type_name": "google.protobuf.Timestamp"
+            },
+            {
+              "name": "publish_at",
+              "kind": "message",
+              "type_name": "google.protobuf.Timestamp"
             }
           ],
           "reliant.v1.GtmSendAs": [
@@ -37080,6 +37434,47 @@
               "type_name": "reliant.v1.GtmItem"
             }
           ],
+          "reliant.v1.PublishItemToBlogRequest": [
+            {
+              "name": "org_id",
+              "kind": "string",
+              "validate": {
+                "required": true
+              }
+            },
+            {
+              "name": "id",
+              "kind": "string",
+              "validate": {
+                "required": true
+              }
+            },
+            {
+              "name": "expected_revision",
+              "kind": "int32",
+              "optional": true,
+              "validate": {
+                "gt": "0"
+              }
+            }
+          ],
+          "reliant.v1.PublishItemToBlogResponse": [
+            {
+              "name": "item",
+              "kind": "message",
+              "type_name": "reliant.v1.GtmItem"
+            },
+            {
+              "name": "publication",
+              "kind": "message",
+              "type_name": "reliant.v1.GtmPublication"
+            },
+            {
+              "name": "blog",
+              "kind": "message",
+              "type_name": "reliant.v1.GtmBlog"
+            }
+          ],
           "reliant.v1.RecordItemPublicationRequest": [
             {
               "name": "org_id",
@@ -37332,6 +37727,58 @@
               "name": "row",
               "kind": "message",
               "type_name": "reliant.v1.GtmCrmOutboxRow"
+            }
+          ],
+          "reliant.v1.SaveGtmBlogRequest": [
+            {
+              "name": "org_id",
+              "kind": "string",
+              "validate": {
+                "required": true
+              }
+            },
+            {
+              "name": "expected_revision",
+              "kind": "int32",
+              "validate": {
+                "gte": "0"
+              }
+            },
+            {
+              "name": "title",
+              "kind": "string",
+              "validate": {
+                "min_len": 1,
+                "max_len": 120
+              }
+            },
+            {
+              "name": "description",
+              "kind": "string",
+              "validate": {
+                "max_len": 500
+              }
+            },
+            {
+              "name": "author",
+              "kind": "string",
+              "validate": {
+                "max_len": 120
+              }
+            },
+            {
+              "name": "channel_id",
+              "kind": "string",
+              "validate": {
+                "required": true
+              }
+            }
+          ],
+          "reliant.v1.SaveGtmBlogResponse": [
+            {
+              "name": "blog",
+              "kind": "message",
+              "type_name": "reliant.v1.GtmBlog"
             }
           ],
           "reliant.v1.SetAutoRulesPausedRequest": [
@@ -37615,6 +38062,39 @@
             }
           ],
           "reliant.v1.UnlinkCampaignWorkflowResponse": [],
+          "reliant.v1.UnpublishItemFromBlogRequest": [
+            {
+              "name": "org_id",
+              "kind": "string",
+              "validate": {
+                "required": true
+              }
+            },
+            {
+              "name": "id",
+              "kind": "string",
+              "validate": {
+                "required": true
+              }
+            }
+          ],
+          "reliant.v1.UnpublishItemFromBlogResponse": [
+            {
+              "name": "item",
+              "kind": "message",
+              "type_name": "reliant.v1.GtmItem"
+            },
+            {
+              "name": "publication",
+              "kind": "message",
+              "type_name": "reliant.v1.GtmPublication"
+            },
+            {
+              "name": "blog",
+              "kind": "message",
+              "type_name": "reliant.v1.GtmBlog"
+            }
+          ],
           "reliant.v1.UpdateAngleRequest": [
             {
               "name": "org_id",
@@ -39543,6 +40023,8 @@
           "reliant.v1.GetFirstPartySourcesResponse": "reliant/v1/gtm.proto",
           "reliant.v1.GetGtmAccessRequest": "reliant/v1/gtm.proto",
           "reliant.v1.GetGtmAccessResponse": "reliant/v1/gtm.proto",
+          "reliant.v1.GetGtmBlogRequest": "reliant/v1/gtm_blog.proto",
+          "reliant.v1.GetGtmBlogResponse": "reliant/v1/gtm_blog.proto",
           "reliant.v1.GetGtmSettingsRequest": "reliant/v1/gtm_crm.proto",
           "reliant.v1.GetGtmSettingsResponse": "reliant/v1/gtm_crm.proto",
           "reliant.v1.GetIdeaRequest": "reliant/v1/gtm.proto",
@@ -39568,6 +40050,7 @@
           "reliant.v1.GtmAutoAction": "reliant/v1/gtm.proto",
           "reliant.v1.GtmAutoRule": "reliant/v1/gtm.proto",
           "reliant.v1.GtmAutoRuleSettings": "reliant/v1/gtm.proto",
+          "reliant.v1.GtmBlog": "reliant/v1/gtm_blog.proto",
           "reliant.v1.GtmBriefCap": "reliant/v1/gtm_voice.proto",
           "reliant.v1.GtmBriefChannel": "reliant/v1/gtm_voice.proto",
           "reliant.v1.GtmBriefEvent": "reliant/v1/gtm_voice.proto",
@@ -39680,6 +40163,8 @@
           "reliant.v1.ListWorkflowTemplatesResponse": "reliant/v1/gtm_workflows.proto",
           "reliant.v1.MarkItemEmailSentRequest": "reliant/v1/gtm.proto",
           "reliant.v1.MarkItemEmailSentResponse": "reliant/v1/gtm.proto",
+          "reliant.v1.PublishItemToBlogRequest": "reliant/v1/gtm.proto",
+          "reliant.v1.PublishItemToBlogResponse": "reliant/v1/gtm.proto",
           "reliant.v1.RecordItemPublicationRequest": "reliant/v1/gtm.proto",
           "reliant.v1.RecordItemPublicationResponse": "reliant/v1/gtm.proto",
           "reliant.v1.RemoveEventContactRequest": "reliant/v1/gtm_events.proto",
@@ -39696,6 +40181,8 @@
           "reliant.v1.RestorePositioningRevisionResponse": "reliant/v1/gtm.proto",
           "reliant.v1.RetryCrmSyncRequest": "reliant/v1/gtm_crm.proto",
           "reliant.v1.RetryCrmSyncResponse": "reliant/v1/gtm_crm.proto",
+          "reliant.v1.SaveGtmBlogRequest": "reliant/v1/gtm_blog.proto",
+          "reliant.v1.SaveGtmBlogResponse": "reliant/v1/gtm_blog.proto",
           "reliant.v1.SetAutoRulesPausedRequest": "reliant/v1/gtm.proto",
           "reliant.v1.SetAutoRulesPausedResponse": "reliant/v1/gtm.proto",
           "reliant.v1.SetAutoSendCapsRequest": "reliant/v1/gtm.proto",
@@ -39712,6 +40199,8 @@
           "reliant.v1.TestCrmConnectorResponse": "reliant/v1/gtm_crm.proto",
           "reliant.v1.UnlinkCampaignWorkflowRequest": "reliant/v1/gtm_workflows.proto",
           "reliant.v1.UnlinkCampaignWorkflowResponse": "reliant/v1/gtm_workflows.proto",
+          "reliant.v1.UnpublishItemFromBlogRequest": "reliant/v1/gtm.proto",
+          "reliant.v1.UnpublishItemFromBlogResponse": "reliant/v1/gtm.proto",
           "reliant.v1.UpdateAngleRequest": "reliant/v1/gtm_voice.proto",
           "reliant.v1.UpdateAngleResponse": "reliant/v1/gtm_voice.proto",
           "reliant.v1.UpdateAutoRuleRequest": "reliant/v1/gtm.proto",
@@ -40066,13 +40555,15 @@
             "GTM_PUBLICATION_SOURCE_DIALOG",
             "GTM_PUBLICATION_SOURCE_AGENT_CARD",
             "GTM_PUBLICATION_SOURCE_RESOLVED",
-            "GTM_PUBLICATION_SOURCE_COMPOSE"
+            "GTM_PUBLICATION_SOURCE_COMPOSE",
+            "GTM_PUBLICATION_SOURCE_HOSTED_BLOG"
           ],
           "reliant.v1.GtmPublicationStatus": [
             "GTM_PUBLICATION_STATUS_UNSPECIFIED",
             "GTM_PUBLICATION_STATUS_HELD",
             "GTM_PUBLICATION_STATUS_PUBLISHED",
-            "GTM_PUBLICATION_STATUS_NOT_PUBLISHED"
+            "GTM_PUBLICATION_STATUS_NOT_PUBLISHED",
+            "GTM_PUBLICATION_STATUS_WITHDRAWN"
           ],
           "reliant.v1.GtmSendMethod": [
             "GTM_SEND_METHOD_UNSPECIFIED",
@@ -40467,13 +40958,15 @@
             1,
             2,
             3,
-            4
+            4,
+            5
           ],
           "reliant.v1.GtmPublicationStatus": [
             0,
             1,
             2,
-            3
+            3,
+            4
           ],
           "reliant.v1.GtmSendMethod": [
             0,
@@ -51974,6 +52467,12 @@
               "ProtoType": "[]message",
               "IsOptional": false,
               "MessageType": "reliant.v1.ProjectMachineRemoval"
+            },
+            {
+              "Name": "app_deletions",
+              "ProtoType": "[]message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.ProjectAppDeletion"
             }
           ],
           "DetachProjectFromDaemonRequest": [
@@ -52710,6 +53209,12 @@
               "ProtoType": "[]message",
               "IsOptional": false,
               "MessageType": "reliant.v1.ProjectMachineRemoval"
+            },
+            {
+              "Name": "app_deletions",
+              "ProtoType": "[]message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.ProjectAppDeletion"
             }
           ],
           "RecloneProjectOnDaemonRequest": [
@@ -52762,6 +53267,12 @@
               "Name": "triggers_resumed",
               "ProtoType": "int32",
               "IsOptional": false
+            },
+            {
+              "Name": "app_deletions",
+              "ProtoType": "[]message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.ProjectAppDeletion"
             }
           ],
           "SaveProjectPromptsRequest": [
@@ -53075,6 +53586,12 @@
               "name": "machine_removals",
               "kind": "message",
               "type_name": "reliant.v1.ProjectMachineRemoval",
+              "repeated": true
+            },
+            {
+              "name": "app_deletions",
+              "kind": "message",
+              "type_name": "reliant.v1.ProjectAppDeletion",
               "repeated": true
             }
           ],
@@ -53976,6 +54493,26 @@
               "type_name": "reliant.v1.HostedApp"
             }
           ],
+          "reliant.v1.ProjectAppDeletion": [
+            {
+              "name": "app",
+              "kind": "string"
+            },
+            {
+              "name": "status",
+              "kind": "enum",
+              "type_name": "reliant.v1.ProjectAppDeletionStatus"
+            },
+            {
+              "name": "message",
+              "kind": "string"
+            },
+            {
+              "name": "purge_after",
+              "kind": "string",
+              "optional": true
+            }
+          ],
           "reliant.v1.ProjectCheckout": [
             {
               "name": "daemon_id",
@@ -54544,6 +55081,12 @@
               "kind": "message",
               "type_name": "reliant.v1.ProjectMachineRemoval",
               "repeated": true
+            },
+            {
+              "name": "app_deletions",
+              "kind": "message",
+              "type_name": "reliant.v1.ProjectAppDeletion",
+              "repeated": true
             }
           ],
           "reliant.v1.RecloneProjectOnDaemonRequest": [
@@ -54588,6 +55131,12 @@
             {
               "name": "triggers_resumed",
               "kind": "int32"
+            },
+            {
+              "name": "app_deletions",
+              "kind": "message",
+              "type_name": "reliant.v1.ProjectAppDeletion",
+              "repeated": true
             }
           ],
           "reliant.v1.SaveProjectPromptsRequest": [
@@ -54764,6 +55313,7 @@
           "reliant.v1.PreviewProjectOrgMoveResponse": "reliant/v1/project.proto",
           "reliant.v1.Project": "reliant/v1/project.proto",
           "reliant.v1.ProjectApp": "reliant/v1/project.proto",
+          "reliant.v1.ProjectAppDeletion": "reliant/v1/project.proto",
           "reliant.v1.ProjectCheckout": "reliant/v1/project.proto",
           "reliant.v1.ProjectDaemon": "reliant/v1/project.proto",
           "reliant.v1.ProjectDaemonNestedRepo": "reliant/v1/project.proto",
@@ -54829,6 +55379,20 @@
             "HOSTED_APPS_STATE_OK",
             "HOSTED_APPS_STATE_NO_ACCESS",
             "HOSTED_APPS_STATE_UNAVAILABLE"
+          ],
+          "reliant.v1.ProjectAppDeletionStatus": [
+            "PROJECT_APP_DELETION_STATUS_UNSPECIFIED",
+            "PROJECT_APP_DELETION_STATUS_SCHEDULED",
+            "PROJECT_APP_DELETION_STATUS_PENDING",
+            "PROJECT_APP_DELETION_STATUS_NEEDS_ADMIN",
+            "PROJECT_APP_DELETION_STATUS_NEEDS_STEP_UP",
+            "PROJECT_APP_DELETION_STATUS_HELD_BY_ANOTHER_PROJECT",
+            "PROJECT_APP_DELETION_STATUS_ALREADY_SCHEDULED",
+            "PROJECT_APP_DELETION_STATUS_NOT_ENABLED",
+            "PROJECT_APP_DELETION_STATUS_CANCELLED",
+            "PROJECT_APP_DELETION_STATUS_PURGE_STARTED",
+            "PROJECT_APP_DELETION_STATUS_PURGING",
+            "PROJECT_APP_DELETION_STATUS_FAILED"
           ],
           "reliant.v1.ProjectAppLink": [
             "PROJECT_APP_LINK_UNSPECIFIED",
@@ -54900,6 +55464,20 @@
             2,
             3
           ],
+          "reliant.v1.ProjectAppDeletionStatus": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11
+          ],
           "reliant.v1.ProjectAppLink": [
             0,
             1,
@@ -54958,6 +55536,10 @@
           "reliant.v1.HostedAppsState": {
             "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
             "GoName": "HostedAppsState"
+          },
+          "reliant.v1.ProjectAppDeletionStatus": {
+            "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "GoName": "ProjectAppDeletionStatus"
           },
           "reliant.v1.ProjectAppLink": {
             "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
@@ -83252,6 +83834,18 @@
       "implementation_candidates": []
     },
     {
+      "id": "ProjectAppDeletions",
+      "name": "ProjectAppDeletions",
+      "kind": "provider",
+      "type": "*github.com/reliant-labs/reliant/internal/app.ProjectAppDeletions",
+      "source": {
+        "path": "internal/app/providers_worker.go",
+        "symbol": "NewProjectAppDeletions"
+      },
+      "methods": [],
+      "implementation_candidates": []
+    },
+    {
       "id": "ProjectGroup",
       "name": "ProjectGroup",
       "kind": "component",
@@ -83314,6 +83908,43 @@
           "type": "*github.com/reliant-labs/reliant/internal/projectaccess.service",
           "source": {
             "path": "internal/projectaccess/service.go",
+            "symbol": "service"
+          },
+          "methods": []
+        }
+      ]
+    },
+    {
+      "id": "Projectappdelete",
+      "name": "Projectappdelete",
+      "kind": "component",
+      "type": "github.com/reliant-labs/reliant/internal/projectappdelete.Service",
+      "source": {
+        "path": "internal/projectappdelete/contract.go",
+        "symbol": "New"
+      },
+      "methods": [],
+      "implementation_candidates": [
+        {
+          "type": "*github.com/reliant-labs/reliant/internal/projectappdelete.MockService",
+          "source": {
+            "path": "internal/projectappdelete/mock_gen.go",
+            "symbol": "MockService"
+          },
+          "methods": []
+        },
+        {
+          "type": "*github.com/reliant-labs/reliant/internal/projectappdelete.forgeMiddlewareService",
+          "source": {
+            "path": "internal/projectappdelete/middleware_gen.go",
+            "symbol": "forgeMiddlewareService"
+          },
+          "methods": []
+        },
+        {
+          "type": "*github.com/reliant-labs/reliant/internal/projectappdelete.service",
+          "source": {
+            "path": "internal/projectappdelete/service.go",
             "symbol": "service"
           },
           "methods": []
@@ -87105,6 +87736,19 @@
     },
     {
       "consumer": "Project",
+      "field": "AppDeletions",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/project.ProjectAppDeletions",
+      "methods": [],
+      "candidates": [
+        "Projectappdelete"
+      ],
+      "providers": [
+        "Projectappdelete"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "Project",
       "field": "Apps",
       "interface": "github.com/reliant-labs/reliant/internal/handlers/project.HostedApps",
       "methods": [],
@@ -87345,6 +87989,19 @@
       "resolution": "unresolved"
     },
     {
+      "consumer": "ProjectAppDeletions",
+      "field": "Deletions",
+      "interface": "github.com/reliant-labs/reliant/internal/projectappdelete.Service",
+      "methods": [],
+      "candidates": [
+        "Projectappdelete"
+      ],
+      "providers": [
+        "Projectappdelete"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
       "consumer": "ProjectGroup",
       "field": "Groups",
       "interface": "github.com/reliant-labs/reliant/internal/handlers/project_group.Groups",
@@ -87406,6 +88063,32 @@
       "interface": "github.com/reliant-labs/reliant/internal/projectaccess.Store",
       "methods": [],
       "candidates": [],
+      "providers": [
+        "Database"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "Projectappdelete",
+      "field": "ControlPlane",
+      "interface": "github.com/reliant-labs/reliant/internal/projectappdelete.ControlPlane",
+      "methods": [],
+      "candidates": [
+        "CallerControlPlane",
+        "ControlPlaneAccounts",
+        "InternalControlPlane"
+      ],
+      "providers": [],
+      "resolution": "unresolved"
+    },
+    {
+      "consumer": "Projectappdelete",
+      "field": "DB",
+      "interface": "github.com/reliant-labs/forge/pkg/orm.Context",
+      "methods": [],
+      "candidates": [
+        "ORM"
+      ],
       "providers": [
         "Database"
       ],
@@ -90435,6 +91118,14 @@
       "component": "ProjectGroup.Tx",
       "source": {
         "path": "internal/handlers/project_group/service.go",
+        "symbol": "New"
+      }
+    },
+    {
+      "code": "binding_unresolved",
+      "component": "Projectappdelete.ControlPlane",
+      "source": {
+        "path": "internal/projectappdelete/contract.go",
         "symbol": "New"
       }
     },
