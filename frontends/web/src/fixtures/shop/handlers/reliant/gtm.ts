@@ -102,6 +102,7 @@ import {
   GtmPublicationSchema,
   GtmPublicationSource,
   GtmPublicationStatus,
+  GtmSendMethod,
   GtmItemStatus,
   GtmItemStatusCountSchema,
   GtmFirstPartySourcesSchema,
@@ -228,6 +229,7 @@ export const GTM_ANSWERS = [
   "reliant.v1.GtmService/UpdateItem",
   "reliant.v1.GtmService/ResolveItemSend",
   "reliant.v1.GtmService/RecordItemPublication",
+  "reliant.v1.GtmService/MarkItemEmailSent",
   "reliant.v1.GtmService/UpdatePositioning",
   "reliant.v1.GtmService/RestorePositioningRevision",
   "reliant.v1.GtmService/UpdateFirstPartySources",
@@ -1723,6 +1725,22 @@ export function gtmHandlers({ firstRun = false }: { firstRun?: boolean } = {}) {
       });
       const next = create(GtmItemSchema, { ...current, status: GtmItemStatus.PUBLISHED, publishedUrl: postUrl, revision: current.revision + 1, updatedAt: nowTs() });
       return { item: put(state().items, next), publication };
+    },
+    // Sent from the person's own mail app: SENT with no Gmail message.
+    markItemEmailSent: (req) => {
+      const current = item(req.orgId, req.id);
+      if (!isEmailType(current.format)) throw invalid("id", "only an email is sent from a mail app");
+      if (current.status === GtmItemStatus.SENT) throw precondition("the item was already sent");
+      if (isHeld(current)) throw precondition("the item has a send in doubt; resolve it first");
+      checkRevision(req.id, req.expectedRevision, current.revision);
+      if (current.status !== GtmItemStatus.APPROVED) throw precondition("the item is not an approved email");
+      if (current.emailTo.length === 0) throw invalid("email_to", "the email has no recipients");
+      if (!current.emailSubject.trim()) throw invalid("email_subject", "the email has no subject");
+      const next = create(GtmItemSchema, {
+        ...current, status: GtmItemStatus.SENT, sentVia: GtmSendMethod.MAIL_APP, sentAt: nowTs(), sentBy: GTM_SAMPLE_PERSON,
+        approvalHash: `mail-app-${current.id}-${current.revision}`, revision: current.revision + 1, updatedAt: nowTs(),
+      });
+      return { item: put(state().items, next) };
     },
     resolveItemSend: (req) => {
       const current = item(req.orgId, req.id);

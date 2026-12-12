@@ -1706,6 +1706,16 @@ var generatedToolParams = map[string]ToolParams{
 		},
 		Unbindable: map[string]string{},
 	},
+	"list_secrets": {
+		Bindable: map[string]struct{}{
+			"environment":      {},
+			"include_metadata": {},
+			"name_contains":    {},
+			"org_id":           {},
+			"project":          {},
+		},
+		Unbindable: map[string]string{},
+	},
 	"list_tasks": {
 		Bindable:   map[string]struct{}{},
 		Unbindable: map[string]string{},
@@ -1890,6 +1900,7 @@ var generatedToolParams = map[string]ToolParams{
 	},
 	"read_product_analytics": {
 		Bindable: map[string]struct{}{
+			"campaign_id": {},
 			"days":        {},
 			"environment": {},
 			"events":      {},

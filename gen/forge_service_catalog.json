@@ -618,6 +618,7 @@
         "RunLauncher",
         "RunLifecycle",
         "RunRetention",
+        "SecretLister",
         "StoredConfigProvider",
         "StreamingHub",
         "SyncingChecks",
@@ -23960,6 +23961,16 @@
           "auth_required": true
         },
         {
+          "id": "reliant.v1.GtmService/MarkItemEmailSent",
+          "name": "MarkItemEmailSent",
+          "input": "reliant.v1.MarkItemEmailSentRequest",
+          "output": "reliant.v1.MarkItemEmailSentResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "UNKNOWN",
+          "auth_required": true
+        },
+        {
           "id": "reliant.v1.GtmService/RecordItemPublication",
           "name": "RecordItemPublication",
           "input": "reliant.v1.RecordItemPublicationRequest",
@@ -25211,6 +25222,30 @@
               "Writer": "INTERCEPTOR"
             },
             "Description": "RecordItemPublication records that a person published an approved post\nthrough its network's compose page (GtmChannel.compose_network): they\nopened the page with the post's text prefilled, pressed Post there, and\npasted the post's URL back. Nothing is posted from Reliant.\n\nIn one write it records a publication (GtmPublication, source COMPOSE)\nand marks the item PUBLISHED with published_url = post_url. A person's\nact only; an agent is PermissionDenied.\n\n  - The item is a SHORT_POST or LONG_POST, APPROVED or SCHEDULED, on\n    channel_id (its own channel), and that channel has a compose_network;\n    anything else is FailedPrecondition (status, channel moved) or\n    InvalidArgument (format, no compose network).\n  - post_url is https on the network's own host (linkedin.com, x.com or\n    twitter.com, bsky.app, reddit.com or redd.it, news.ycombinator.com),\n    else InvalidArgument.\n  - expected_revision, when set, must be the item's revision (Aborted\n    otherwise).\n  - An item already published (or being published) on the channel is\n    FailedPrecondition: one live publication per item and channel."
+          },
+          {
+            "Name": "MarkItemEmailSent",
+            "InputType": "MarkItemEmailSentRequest",
+            "OutputType": "MarkItemEmailSentResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "Idempotency": "IDEMPOTENCY_UNKNOWN",
+            "InputTypeFQ": "reliant.v1.MarkItemEmailSentRequest",
+            "OutputTypeFQ": "reliant.v1.MarkItemEmailSentResponse",
+            "InputProtoFile": "reliant/v1/gtm.proto",
+            "OutputProtoFile": "reliant/v1/gtm.proto",
+            "InputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "OutputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "Activity": {
+              "Mutating": true,
+              "Declared": true,
+              "Verb": "mark_email_sent",
+              "TargetKind": "gtm_item",
+              "Writer": "INTERCEPTOR"
+            },
+            "Description": "MarkItemEmailSent records that a person sent an approved email from\ntheir own mail app: they opened it there with its recipients, subject\nand body filled in (a mailto: link), sent it, and pressed \"Mark as sent\".\nNothing is sent from Reliant. It is the way out for a person with no\nGmail connection; SendItemEmail stays the Gmail path.\n\nThe item becomes SENT, sent_via MAIL_APP, sent by the caller now, under\nthe hash of the approved text (approval_hash): as a Gmail send, its\ncontact moves to SENT in its campaign, its follow-ups fall due and the\nCRM outbox records it. It has no Gmail message or thread, so no reply is\nrecorded for it. A person's act only; an agent is PermissionDenied.\n\n  - The item is EMAIL or COLD_OUTREACH and APPROVED, with recipients\n    and a subject; anything else is FailedPrecondition (status) or\n    InvalidArgument (format, no recipients or subject).\n  - expected_revision must be the item's revision: the approved text the\n    person opened in their mail app (Aborted otherwise).\n  - A HELD item (a Gmail send in doubt) is FailedPrecondition: resolve it\n    with ResolveItemSend. A SENT one is FailedPrecondition."
           },
           {
             "Name": "GetPositioning",
@@ -29276,6 +29311,31 @@
               "ProtoType": "[]message",
               "IsOptional": false,
               "MessageType": "reliant.v1.GtmWorkflowTemplate"
+            }
+          ],
+          "MarkItemEmailSentRequest": [
+            {
+              "Name": "org_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "expected_revision",
+              "ProtoType": "int32",
+              "IsOptional": false
+            }
+          ],
+          "MarkItemEmailSentResponse": [
+            {
+              "Name": "item",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.GtmItem"
             }
           ],
           "RecordItemPublicationRequest": [
@@ -35240,6 +35300,11 @@
               "kind": "string"
             },
             {
+              "name": "sent_via",
+              "kind": "enum",
+              "type_name": "reliant.v1.GtmSendMethod"
+            },
+            {
               "name": "utm_tagging",
               "kind": "enum",
               "type_name": "reliant.v1.GtmUtmTagging"
@@ -37131,6 +37196,36 @@
               "kind": "message",
               "type_name": "reliant.v1.GtmWorkflowTemplate",
               "repeated": true
+            }
+          ],
+          "reliant.v1.MarkItemEmailSentRequest": [
+            {
+              "name": "org_id",
+              "kind": "string",
+              "validate": {
+                "required": true
+              }
+            },
+            {
+              "name": "id",
+              "kind": "string",
+              "validate": {
+                "required": true
+              }
+            },
+            {
+              "name": "expected_revision",
+              "kind": "int32",
+              "validate": {
+                "gt": "0"
+              }
+            }
+          ],
+          "reliant.v1.MarkItemEmailSentResponse": [
+            {
+              "name": "item",
+              "kind": "message",
+              "type_name": "reliant.v1.GtmItem"
             }
           ],
           "reliant.v1.RecordItemPublicationRequest": [
@@ -39754,6 +39849,8 @@
           "reliant.v1.ListSuppressionsResponse": "reliant/v1/gtm.proto",
           "reliant.v1.ListWorkflowTemplatesRequest": "reliant/v1/gtm_workflows.proto",
           "reliant.v1.ListWorkflowTemplatesResponse": "reliant/v1/gtm_workflows.proto",
+          "reliant.v1.MarkItemEmailSentRequest": "reliant/v1/gtm.proto",
+          "reliant.v1.MarkItemEmailSentResponse": "reliant/v1/gtm.proto",
           "reliant.v1.RecordItemPublicationRequest": "reliant/v1/gtm.proto",
           "reliant.v1.RecordItemPublicationResponse": "reliant/v1/gtm.proto",
           "reliant.v1.RemoveEventContactRequest": "reliant/v1/gtm_events.proto",
@@ -40149,6 +40246,11 @@
             "GTM_PUBLICATION_STATUS_HELD",
             "GTM_PUBLICATION_STATUS_PUBLISHED",
             "GTM_PUBLICATION_STATUS_NOT_PUBLISHED"
+          ],
+          "reliant.v1.GtmSendMethod": [
+            "GTM_SEND_METHOD_UNSPECIFIED",
+            "GTM_SEND_METHOD_GMAIL",
+            "GTM_SEND_METHOD_MAIL_APP"
           ],
           "reliant.v1.GtmStrategyCategory": [
             "GTM_STRATEGY_CATEGORY_UNSPECIFIED",
@@ -40546,6 +40648,11 @@
             2,
             3
           ],
+          "reliant.v1.GtmSendMethod": [
+            0,
+            1,
+            2
+          ],
           "reliant.v1.GtmStrategyCategory": [
             0,
             1,
@@ -40803,6 +40910,10 @@
           "reliant.v1.GtmPublicationStatus": {
             "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
             "GoName": "GtmPublicationStatus"
+          },
+          "reliant.v1.GtmSendMethod": {
+            "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "GoName": "GtmSendMethod"
           },
           "reliant.v1.GtmStrategyCategory": {
             "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
@@ -77692,6 +77803,10 @@
               "name": "entitled_features",
               "kind": "string",
               "repeated": true
+            },
+            {
+              "name": "no_control_plane",
+              "kind": "bool"
             }
           ],
           "reliant.v1.ToolResultMsg": [
@@ -83745,6 +83860,18 @@
       ]
     },
     {
+      "id": "SecretLister",
+      "name": "SecretLister",
+      "kind": "provider",
+      "type": "github.com/reliant-labs/reliant/internal/llm/tools.SecretLister",
+      "source": {
+        "path": "internal/app/providers_worker.go",
+        "symbol": "NewSecretLister"
+      },
+      "methods": [],
+      "implementation_candidates": []
+    },
+    {
       "id": "Settings",
       "name": "Settings",
       "kind": "component",
@@ -89592,6 +89719,19 @@
       ],
       "providers": [
         "MachineController"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "WorkerToolsFactory",
+      "field": "SecretLister",
+      "interface": "github.com/reliant-labs/reliant/internal/llm/tools.SecretLister",
+      "methods": [],
+      "candidates": [
+        "SecretLister"
+      ],
+      "providers": [
+        "SecretLister"
       ],
       "resolution": "composition_expression"
     },
