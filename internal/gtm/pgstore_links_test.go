@@ -75,6 +75,12 @@ func TestPGStoreLinks(t *testing.T) {
 		k, err = st.GetCampaignUTMKey(ctx, orgA, "spring")
 		require.NoError(t, err)
 		assert.Equal(t, c.ID, k.CampaignID)
+		keys, err := st.ListCampaignUTMKeys(ctx, orgA, c.ID)
+		require.NoError(t, err)
+		assert.ElementsMatch(t, []string{"launch", "spring"}, keys, "every key it has had")
+		none, err := st.ListCampaignUTMKeys(ctx, orgB, c.ID)
+		require.NoError(t, err)
+		assert.Empty(t, none, "keys are per org")
 	})
 
 	t.Run("a tagged item is stored tagged, with its id assigned up front", func(t *testing.T) {

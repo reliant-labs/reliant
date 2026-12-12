@@ -45,7 +45,7 @@ var (
 		store.GtmItemFieldContactID, store.GtmItemFieldUtmTagging,
 		store.GtmItemFieldAgentBodyMd, store.GtmItemFieldAgentSubject, store.GtmItemFieldAgentSavedAt, store.GtmItemFieldStyleVersion,
 		store.GtmItemFieldFollowUpOfItemID, store.GtmItemFieldFollowUpAfterDays, store.GtmItemFieldInThread, store.GtmItemFieldPublishPrURL,
-		store.GtmItemFieldEventID,
+		store.GtmItemFieldEventID, store.GtmItemFieldSentVia,
 	}
 	strategyUpdateCols = []string{
 		store.GtmStrategyFieldName, store.GtmStrategyFieldGoalMd, store.GtmStrategyFieldTargetMetric,
@@ -156,6 +156,20 @@ func (p pgStore) RecordCampaignUTMKey(ctx context.Context, row *store.GtmCampaig
 		VALUES ($1, $2, $3, $4) ON CONFLICT (org_id, utm_campaign) DO NOTHING`,
 		row.OrgID, row.UtmCampaign, row.CampaignID, row.CreatedAt)
 	return classify(err, "record gtm campaign utm key")
+}
+
+func (p pgStore) ListCampaignUTMKeys(ctx context.Context, orgID, campaignID string) ([]string, error) {
+	rows, err := store.ListGtmCampaignUtmKey(ctx, p.db,
+		orm.WhereEq(store.GtmCampaignUtmKeyFieldOrgID, orgID), orm.WhereEq(store.GtmCampaignUtmKeyFieldCampaignID, campaignID),
+		orm.WithOrderBy("created_at ASC, utm_campaign ASC", orm.Asc))
+	if err != nil {
+		return nil, classify(err, "list gtm campaign utm keys")
+	}
+	out := make([]string, 0, len(rows))
+	for _, r := range rows {
+		out = append(out, r.UtmCampaign)
+	}
+	return out, nil
 }
 
 // --- items ---

@@ -20,7 +20,7 @@ import (
 )
 
 // forge:section MockService
-// forge:hash=f71448aa0abdf286569d5ca4416484d6b496c02b34245633631baaa97354b78f
+// forge:hash=c4018e19317527ddb2d62b676d83d88b99c17a6ab561d7b060b817220afec612
 
 // MockService is a test mock for the Service interface.
 //
@@ -43,6 +43,7 @@ type MockService struct {
 	SendItemEmailFunc              func(context.Context, Actor, SendItemEmailInput) (Item, error)
 	ResolveInDoubtSendFunc         func(context.Context, Actor, ResolveInDoubtSendInput) (Item, error)
 	RecordItemPublicationFunc      func(context.Context, Actor, RecordItemPublicationInput) (Item, Publication, error)
+	MarkItemEmailSentFunc          func(context.Context, Actor, MarkItemEmailSentInput) (Item, error)
 	EvaluateAutoSendFunc           func(context.Context, Actor, EvaluateAutoSendInput) (AutoSendDecision, error)
 	GetAutoSendGrantFunc           func(context.Context, Actor, EmailRun) (AutoSendGrant, error)
 	CheckSuppressionFunc           func(context.Context, Actor, string) error
@@ -269,6 +270,15 @@ func (m *MockService) RecordItemPublication(ctx context.Context, actor Actor, in
 		return m.RecordItemPublicationFunc(ctx, actor, in)
 	}
 	return Item{}, Publication{}, contractkit.MockNotSet("MockService", "RecordItemPublication")
+}
+
+// MarkItemEmailSent records the call and delegates to MarkItemEmailSentFunc when set.
+func (m *MockService) MarkItemEmailSent(ctx context.Context, actor Actor, in MarkItemEmailSentInput) (Item, error) {
+	m.Recorder.Record("MarkItemEmailSent", ctx, actor, in)
+	if m.MarkItemEmailSentFunc != nil {
+		return m.MarkItemEmailSentFunc(ctx, actor, in)
+	}
+	return Item{}, contractkit.MockNotSet("MockService", "MarkItemEmailSent")
 }
 
 // EvaluateAutoSend records the call and delegates to EvaluateAutoSendFunc when set.
@@ -1590,6 +1600,28 @@ func (m *MockService) RecordItemPublicationCalls() []MockServiceRecordItemPublic
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.Actor, _ = c.Args[1].(Actor)
 		r.In, _ = c.Args[2].(RecordItemPublicationInput)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServiceMarkItemEmailSentCall is one recorded call of MockService.MarkItemEmailSent, one
+// field per parameter.
+type MockServiceMarkItemEmailSentCall struct {
+	Ctx   context.Context
+	Actor Actor
+	In    MarkItemEmailSentInput
+}
+
+// MarkItemEmailSentCalls returns every recorded MarkItemEmailSent call, oldest first, with
+// its arguments typed. It reads the same log as Calls("MarkItemEmailSent").
+func (m *MockService) MarkItemEmailSentCalls() []MockServiceMarkItemEmailSentCall {
+	var out []MockServiceMarkItemEmailSentCall
+	for _, c := range m.Recorder.Calls("MarkItemEmailSent") {
+		var r MockServiceMarkItemEmailSentCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Actor, _ = c.Args[1].(Actor)
+		r.In, _ = c.Args[2].(MarkItemEmailSentInput)
 		out = append(out, r)
 	}
 	return out
@@ -5029,7 +5061,7 @@ func (m *MockSentHeadersReader) SentHeadersCalls() []MockSentHeadersReaderSentHe
 var _ SentHeadersReader = (*MockSentHeadersReader)(nil)
 
 // forge:section MockStore
-// forge:hash=15ac52e64d126d3ec0f5c631603fe5e391aba6fc53632f540d9d7a441904470c
+// forge:hash=3f4d5cc0a7e251938d95394b4bec4d98d82b32d52f6fc5d04f3cd6b8b7c25730
 
 // MockStore is a test mock for the Store interface.
 //
@@ -5048,6 +5080,7 @@ type MockStore struct {
 	GetCampaignUTMKeyFunc             func(context.Context, string, string) (*store.GtmCampaignUtmKey, error)
 	SetCampaignUTMKeyFunc             func(context.Context, string, string, string, time.Time) error
 	RecordCampaignUTMKeyFunc          func(context.Context, *store.GtmCampaignUtmKey) error
+	ListCampaignUTMKeysFunc           func(context.Context, string, string) ([]string, error)
 	ListItemsFunc                     func(context.Context, ItemFilter) ([]*store.GtmItem, error)
 	GetItemFunc                       func(context.Context, string, string) (*store.GtmItem, error)
 	HoldItemSendFunc                  func(context.Context, string, string, int32, string, time.Time) error
@@ -5317,6 +5350,15 @@ func (m *MockStore) RecordCampaignUTMKey(ctx context.Context, row *store.GtmCamp
 		return m.RecordCampaignUTMKeyFunc(ctx, row)
 	}
 	return contractkit.MockNotSet("MockStore", "RecordCampaignUTMKey")
+}
+
+// ListCampaignUTMKeys records the call and delegates to ListCampaignUTMKeysFunc when set.
+func (m *MockStore) ListCampaignUTMKeys(ctx context.Context, orgID string, campaignID string) ([]string, error) {
+	m.Recorder.Record("ListCampaignUTMKeys", ctx, orgID, campaignID)
+	if m.ListCampaignUTMKeysFunc != nil {
+		return m.ListCampaignUTMKeysFunc(ctx, orgID, campaignID)
+	}
+	return nil, contractkit.MockNotSet("MockStore", "ListCampaignUTMKeys")
 }
 
 // ListItems records the call and delegates to ListItemsFunc when set.
@@ -7259,6 +7301,28 @@ func (m *MockStore) RecordCampaignUTMKeyCalls() []MockStoreRecordCampaignUTMKeyC
 		var r MockStoreRecordCampaignUTMKeyCall
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.Row, _ = c.Args[1].(*store.GtmCampaignUtmKey)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockStoreListCampaignUTMKeysCall is one recorded call of MockStore.ListCampaignUTMKeys, one
+// field per parameter.
+type MockStoreListCampaignUTMKeysCall struct {
+	Ctx        context.Context
+	OrgID      string
+	CampaignID string
+}
+
+// ListCampaignUTMKeysCalls returns every recorded ListCampaignUTMKeys call, oldest first, with
+// its arguments typed. It reads the same log as Calls("ListCampaignUTMKeys").
+func (m *MockStore) ListCampaignUTMKeysCalls() []MockStoreListCampaignUTMKeysCall {
+	var out []MockStoreListCampaignUTMKeysCall
+	for _, c := range m.Recorder.Calls("ListCampaignUTMKeys") {
+		var r MockStoreListCampaignUTMKeysCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.OrgID, _ = c.Args[1].(string)
+		r.CampaignID, _ = c.Args[2].(string)
 		out = append(out, r)
 	}
 	return out
