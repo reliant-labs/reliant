@@ -103,6 +103,9 @@ const RefusedExitCode = 126
 
 // Plan says what the sandbox takes away from a command and what it freezes.
 type Plan struct {
+	// Snapshots are sealed approved file descriptors copied into the private
+	// mount namespace before execution. They are never reopened by host path.
+	Snapshots []Snapshot `json:",omitempty"`
 	// Hide are absolute paths made absent: files, sockets and directories.
 	Hide []string
 	// ReadOnly are absolute paths made read-only, under every path the disk
@@ -166,6 +169,40 @@ func DeprecatedReadableNotice(existing []string) string {
 	}
 	return "reliant: " + strings.Join(existing, ", ") + " will be hidden from credentials: none steps in the next minor release; " +
 		"use credentials: inherit\n"
+}
+
+// Snapshot is a sealed file inherited by the namespace init, and the private
+// path at which its approved bytes will be executed or read.
+type Snapshot struct {
+	FD   int
+	Path string
+}
+
+// WrapSecret contains even credential-inheriting commands in a PID namespace.
+// Unlike ordinary execution, secret execution may never degrade to no sandbox.
+func WrapSecret(cmd *exec.Cmd, credentials string, writable Writable, snapshots []Snapshot) string {
+	self, err := os.Executable()
+	if err != nil || !Enabled() {
+		return Refusal(errors.New("secret exec requires namespace containment"))
+	}
+	if err := Available(self); err != nil {
+		return Refusal(err)
+	}
+	plan := Plan{Snapshots: snapshots}
+	if credentials == daemonpolicy.CredentialsNone {
+		plan = PlanFor(cmd.Dir, cmd.Env, writable)
+		plan.Snapshots = snapshots
+		if len(plan.Rejected) > 0 || len(plan.Conflicts) > 0 {
+			return Refusal(errors.New("secret exec has conflicting writable paths"))
+		}
+	}
+	if refusal := Apply(cmd, self, plan); refusal != "" {
+		return refusal
+	}
+	if !IsInit(cmd) {
+		return Refusal(errors.New("secret exec was not contained"))
+	}
+	return ""
 }
 
 // Overlay is one directory the command sees through a private overlay.

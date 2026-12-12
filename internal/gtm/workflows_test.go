@@ -324,13 +324,13 @@ func TestWorkflowTemplates(t *testing.T) {
 			"prospect-finder": false, "crm-sync": false,
 			"drafter": false, "reply-watcher": false, "follow-up-sender": false, "blog-publisher": false,
 			"founder-reminders": false, "fundraising-research": false, "fundraising-review": false, "growth-review": false, "investor-update": false, "teardown-outreach": false, "video-shotlist": false, "deck-writer": false,
-			"event-finder": false, "event-follow-up": false,
+			"event-finder": false, "event-follow-up": false, "signal-watch": false,
 		}, mcp)
 		assert.Equal(t, map[string]bool{
 			"prospect-finder": false, "crm-sync": false, "blog-publisher": false,
 			"drafter": false, "reply-watcher": false, "follow-up-sender": false,
 			"founder-reminders": false, "fundraising-research": false, "fundraising-review": false, "growth-review": false, "investor-update": false, "teardown-outreach": false, "video-shotlist": false, "deck-writer": false,
-			"event-finder": false, "event-follow-up": false,
+			"event-finder": false, "event-follow-up": false, "signal-watch": false,
 		}, machine)
 		assert.Equal(t, map[string][]string{"reply-watcher": {"record_gtm_reply"}, "crm-sync": {"list_gtm_crm_outbox"}}, missing)
 		again, err := f.svc.ListWorkflowTemplates(ctx(), person, ListWorkflowTemplatesInput{Purpose: WorkflowCRMSync})
@@ -474,7 +474,9 @@ func TestDefaultWorkflowTemplatesShape(t *testing.T) {
 				assert.Contains(t, d.DescriptionMD, "stored where every member of the org can read them")
 			} else if orgWide {
 				assert.NotContains(t, d.Definition, "campaign_id", "org-wide: no campaign to name")
-				assert.Contains(t, d.DescriptionMD, "no campaign to set")
+				if d.Purpose != WorkflowSignalWatch {
+					assert.Contains(t, d.DescriptionMD, "no campaign to set")
+				}
 			} else if d.Purpose != WorkflowCRMSync && d.Purpose != WorkflowBlogPublisher {
 				// The CRM sync drains the org's outbox and the blog publisher
 				// the org's hosted blog: they name no campaign.

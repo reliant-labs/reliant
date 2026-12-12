@@ -98,7 +98,7 @@ func (m *MockOrgFeatures) SetCalls() []MockOrgFeaturesSetCall {
 var _ OrgFeatures = (*MockOrgFeatures)(nil)
 
 // forge:section MockServiceService
-// forge:hash=6e92e0865a20027f1bfba5ad3a56f14765a07fa9b14b64e12ff8cb5917648390
+// forge:hash=38137571100935d5dbd6df86a025a77af36688656eeccc66a3b16115978dd2fd
 
 // MockServiceService is a test mock for the ServiceService interface.
 //
@@ -109,6 +109,13 @@ var _ OrgFeatures = (*MockOrgFeatures)(nil)
 // canonical "MockServiceService.<Method>Func not set" error.
 type MockServiceService struct {
 	contractkit.Recorder
+	ListSignalMonitorsFunc         func(context.Context, gtm.Actor, gtm.ListSignalMonitorsInput) ([]gtm.SignalMonitor, error)
+	UpsertSignalMonitorFunc        func(context.Context, gtm.Actor, gtm.UpsertSignalMonitorInput) (gtm.SignalMonitor, error)
+	DeleteSignalMonitorFunc        func(context.Context, gtm.Actor, string) error
+	ListSignalsFunc                func(context.Context, gtm.Actor, gtm.ListSignalsInput) (gtm.ListSignalsResult, error)
+	GetSignalFunc                  func(context.Context, gtm.Actor, string) (gtm.Signal, error)
+	UpdateSignalFunc               func(context.Context, gtm.Actor, gtm.UpdateSignalInput) (gtm.Signal, error)
+	CreateSignalFunc               func(context.Context, gtm.Actor, gtm.CreateSignalInput) (gtm.CreateSignalResult, error)
 	UpdateEventPreferencesFunc     func(context.Context, gtm.Actor, gtm.UpdateEventPreferencesInput) (gtm.Settings, error)
 	ListEventsFunc                 func(context.Context, gtm.Actor, gtm.ListEventsInput) (gtm.ListEventsResult, error)
 	GetEventFunc                   func(context.Context, gtm.Actor, string) (gtm.EventDetail, error)
@@ -223,6 +230,69 @@ type MockServiceService struct {
 	SetCampaignDefaultAngleFunc    func(context.Context, gtm.Actor, gtm.SetCampaignDefaultAngleInput) (gtm.CampaignDefaultAngle, error)
 	GetCampaignDefaultAngleFunc    func(context.Context, gtm.Actor, gtm.GetCampaignDefaultAngleInput) (gtm.CampaignDefaultAngle, error)
 	GetDraftingBriefFunc           func(context.Context, gtm.Actor, gtm.GetDraftingBriefInput) (gtm.DraftingBrief, error)
+}
+
+// ListSignalMonitors records the call and delegates to ListSignalMonitorsFunc when set.
+func (m *MockServiceService) ListSignalMonitors(ctx context.Context, actor gtm.Actor, in gtm.ListSignalMonitorsInput) ([]gtm.SignalMonitor, error) {
+	m.Recorder.Record("ListSignalMonitors", ctx, actor, in)
+	if m.ListSignalMonitorsFunc != nil {
+		return m.ListSignalMonitorsFunc(ctx, actor, in)
+	}
+	return nil, contractkit.MockNotSet("MockServiceService", "ListSignalMonitors")
+}
+
+// UpsertSignalMonitor records the call and delegates to UpsertSignalMonitorFunc when set.
+func (m *MockServiceService) UpsertSignalMonitor(ctx context.Context, actor gtm.Actor, in gtm.UpsertSignalMonitorInput) (gtm.SignalMonitor, error) {
+	m.Recorder.Record("UpsertSignalMonitor", ctx, actor, in)
+	if m.UpsertSignalMonitorFunc != nil {
+		return m.UpsertSignalMonitorFunc(ctx, actor, in)
+	}
+	return *new(gtm.SignalMonitor), contractkit.MockNotSet("MockServiceService", "UpsertSignalMonitor")
+}
+
+// DeleteSignalMonitor records the call and delegates to DeleteSignalMonitorFunc when set.
+func (m *MockServiceService) DeleteSignalMonitor(ctx context.Context, actor gtm.Actor, id string) error {
+	m.Recorder.Record("DeleteSignalMonitor", ctx, actor, id)
+	if m.DeleteSignalMonitorFunc != nil {
+		return m.DeleteSignalMonitorFunc(ctx, actor, id)
+	}
+	return contractkit.MockNotSet("MockServiceService", "DeleteSignalMonitor")
+}
+
+// ListSignals records the call and delegates to ListSignalsFunc when set.
+func (m *MockServiceService) ListSignals(ctx context.Context, actor gtm.Actor, in gtm.ListSignalsInput) (gtm.ListSignalsResult, error) {
+	m.Recorder.Record("ListSignals", ctx, actor, in)
+	if m.ListSignalsFunc != nil {
+		return m.ListSignalsFunc(ctx, actor, in)
+	}
+	return *new(gtm.ListSignalsResult), contractkit.MockNotSet("MockServiceService", "ListSignals")
+}
+
+// GetSignal records the call and delegates to GetSignalFunc when set.
+func (m *MockServiceService) GetSignal(ctx context.Context, actor gtm.Actor, id string) (gtm.Signal, error) {
+	m.Recorder.Record("GetSignal", ctx, actor, id)
+	if m.GetSignalFunc != nil {
+		return m.GetSignalFunc(ctx, actor, id)
+	}
+	return *new(gtm.Signal), contractkit.MockNotSet("MockServiceService", "GetSignal")
+}
+
+// UpdateSignal records the call and delegates to UpdateSignalFunc when set.
+func (m *MockServiceService) UpdateSignal(ctx context.Context, actor gtm.Actor, in gtm.UpdateSignalInput) (gtm.Signal, error) {
+	m.Recorder.Record("UpdateSignal", ctx, actor, in)
+	if m.UpdateSignalFunc != nil {
+		return m.UpdateSignalFunc(ctx, actor, in)
+	}
+	return *new(gtm.Signal), contractkit.MockNotSet("MockServiceService", "UpdateSignal")
+}
+
+// CreateSignal records the call and delegates to CreateSignalFunc when set.
+func (m *MockServiceService) CreateSignal(ctx context.Context, actor gtm.Actor, in gtm.CreateSignalInput) (gtm.CreateSignalResult, error) {
+	m.Recorder.Record("CreateSignal", ctx, actor, in)
+	if m.CreateSignalFunc != nil {
+		return m.CreateSignalFunc(ctx, actor, in)
+	}
+	return *new(gtm.CreateSignalResult), contractkit.MockNotSet("MockServiceService", "CreateSignal")
 }
 
 // UpdateEventPreferences records the call and delegates to UpdateEventPreferencesFunc when set.
@@ -1249,6 +1319,160 @@ func (m *MockServiceService) GetDraftingBrief(ctx context.Context, actor gtm.Act
 		return m.GetDraftingBriefFunc(ctx, actor, in)
 	}
 	return *new(gtm.DraftingBrief), contractkit.MockNotSet("MockServiceService", "GetDraftingBrief")
+}
+
+// MockServiceServiceListSignalMonitorsCall is one recorded call of MockServiceService.ListSignalMonitors, one
+// field per parameter.
+type MockServiceServiceListSignalMonitorsCall struct {
+	Ctx   context.Context
+	Actor gtm.Actor
+	In    gtm.ListSignalMonitorsInput
+}
+
+// ListSignalMonitorsCalls returns every recorded ListSignalMonitors call, oldest first, with
+// its arguments typed. It reads the same log as Calls("ListSignalMonitors").
+func (m *MockServiceService) ListSignalMonitorsCalls() []MockServiceServiceListSignalMonitorsCall {
+	var out []MockServiceServiceListSignalMonitorsCall
+	for _, c := range m.Recorder.Calls("ListSignalMonitors") {
+		var r MockServiceServiceListSignalMonitorsCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Actor, _ = c.Args[1].(gtm.Actor)
+		r.In, _ = c.Args[2].(gtm.ListSignalMonitorsInput)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServiceServiceUpsertSignalMonitorCall is one recorded call of MockServiceService.UpsertSignalMonitor, one
+// field per parameter.
+type MockServiceServiceUpsertSignalMonitorCall struct {
+	Ctx   context.Context
+	Actor gtm.Actor
+	In    gtm.UpsertSignalMonitorInput
+}
+
+// UpsertSignalMonitorCalls returns every recorded UpsertSignalMonitor call, oldest first, with
+// its arguments typed. It reads the same log as Calls("UpsertSignalMonitor").
+func (m *MockServiceService) UpsertSignalMonitorCalls() []MockServiceServiceUpsertSignalMonitorCall {
+	var out []MockServiceServiceUpsertSignalMonitorCall
+	for _, c := range m.Recorder.Calls("UpsertSignalMonitor") {
+		var r MockServiceServiceUpsertSignalMonitorCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Actor, _ = c.Args[1].(gtm.Actor)
+		r.In, _ = c.Args[2].(gtm.UpsertSignalMonitorInput)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServiceServiceDeleteSignalMonitorCall is one recorded call of MockServiceService.DeleteSignalMonitor, one
+// field per parameter.
+type MockServiceServiceDeleteSignalMonitorCall struct {
+	Ctx   context.Context
+	Actor gtm.Actor
+	ID    string
+}
+
+// DeleteSignalMonitorCalls returns every recorded DeleteSignalMonitor call, oldest first, with
+// its arguments typed. It reads the same log as Calls("DeleteSignalMonitor").
+func (m *MockServiceService) DeleteSignalMonitorCalls() []MockServiceServiceDeleteSignalMonitorCall {
+	var out []MockServiceServiceDeleteSignalMonitorCall
+	for _, c := range m.Recorder.Calls("DeleteSignalMonitor") {
+		var r MockServiceServiceDeleteSignalMonitorCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Actor, _ = c.Args[1].(gtm.Actor)
+		r.ID, _ = c.Args[2].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServiceServiceListSignalsCall is one recorded call of MockServiceService.ListSignals, one
+// field per parameter.
+type MockServiceServiceListSignalsCall struct {
+	Ctx   context.Context
+	Actor gtm.Actor
+	In    gtm.ListSignalsInput
+}
+
+// ListSignalsCalls returns every recorded ListSignals call, oldest first, with
+// its arguments typed. It reads the same log as Calls("ListSignals").
+func (m *MockServiceService) ListSignalsCalls() []MockServiceServiceListSignalsCall {
+	var out []MockServiceServiceListSignalsCall
+	for _, c := range m.Recorder.Calls("ListSignals") {
+		var r MockServiceServiceListSignalsCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Actor, _ = c.Args[1].(gtm.Actor)
+		r.In, _ = c.Args[2].(gtm.ListSignalsInput)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServiceServiceGetSignalCall is one recorded call of MockServiceService.GetSignal, one
+// field per parameter.
+type MockServiceServiceGetSignalCall struct {
+	Ctx   context.Context
+	Actor gtm.Actor
+	ID    string
+}
+
+// GetSignalCalls returns every recorded GetSignal call, oldest first, with
+// its arguments typed. It reads the same log as Calls("GetSignal").
+func (m *MockServiceService) GetSignalCalls() []MockServiceServiceGetSignalCall {
+	var out []MockServiceServiceGetSignalCall
+	for _, c := range m.Recorder.Calls("GetSignal") {
+		var r MockServiceServiceGetSignalCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Actor, _ = c.Args[1].(gtm.Actor)
+		r.ID, _ = c.Args[2].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServiceServiceUpdateSignalCall is one recorded call of MockServiceService.UpdateSignal, one
+// field per parameter.
+type MockServiceServiceUpdateSignalCall struct {
+	Ctx   context.Context
+	Actor gtm.Actor
+	In    gtm.UpdateSignalInput
+}
+
+// UpdateSignalCalls returns every recorded UpdateSignal call, oldest first, with
+// its arguments typed. It reads the same log as Calls("UpdateSignal").
+func (m *MockServiceService) UpdateSignalCalls() []MockServiceServiceUpdateSignalCall {
+	var out []MockServiceServiceUpdateSignalCall
+	for _, c := range m.Recorder.Calls("UpdateSignal") {
+		var r MockServiceServiceUpdateSignalCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Actor, _ = c.Args[1].(gtm.Actor)
+		r.In, _ = c.Args[2].(gtm.UpdateSignalInput)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServiceServiceCreateSignalCall is one recorded call of MockServiceService.CreateSignal, one
+// field per parameter.
+type MockServiceServiceCreateSignalCall struct {
+	Ctx   context.Context
+	Actor gtm.Actor
+	In    gtm.CreateSignalInput
+}
+
+// CreateSignalCalls returns every recorded CreateSignal call, oldest first, with
+// its arguments typed. It reads the same log as Calls("CreateSignal").
+func (m *MockServiceService) CreateSignalCalls() []MockServiceServiceCreateSignalCall {
+	var out []MockServiceServiceCreateSignalCall
+	for _, c := range m.Recorder.Calls("CreateSignal") {
+		var r MockServiceServiceCreateSignalCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Actor, _ = c.Args[1].(gtm.Actor)
+		r.In, _ = c.Args[2].(gtm.CreateSignalInput)
+		out = append(out, r)
+	}
+	return out
 }
 
 // MockServiceServiceUpdateEventPreferencesCall is one recorded call of MockServiceService.UpdateEventPreferences, one
