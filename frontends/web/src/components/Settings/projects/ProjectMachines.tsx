@@ -69,13 +69,19 @@ export function ProjectMachines({ project }: { project: Project }) {
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 className="text-sm font-semibold">{project.name} · Agent sandboxes</h3>
         <div className="flex gap-2">
-          <button className={button} onClick={() => setAttaching(true)}>Add machine · use a folder</button>
+          {!project.no_checkout && <button className={button} onClick={() => setAttaching(true)}>Add machine · use a folder</button>}
           {project.remote_url && <button className={button} onClick={() => { setCloning(true); setTarget(available[0]?.daemonId ?? null); setPath(""); }}>Clone onto a machine…</button>}
         </div>
       </div>
       {rows.isLoading && <p role="status" className="text-sm text-muted-foreground">Loading machines…</p>}
       {rows.error && <p role="alert">Could not load machines. <button onClick={() => void rows.refetch()}>Try again</button></p>}
-      {!rows.isLoading && !rows.error && installs.length === 0 && <p className="text-sm text-muted-foreground">No recorded machines. Add a machine to choose its folder.</p>}
+      {!rows.isLoading && !rows.error && installs.length === 0 && (
+        <p className="text-sm text-muted-foreground">
+          {project.no_checkout
+            ? "This project has no checkout: it lives in Reliant only, and its chats run with no machine."
+            : "No recorded machines. Add a machine to choose its folder."}
+        </p>
+      )}
       {installs.map((row) => {
         const daemon = daemons.find((d) => d.daemonId === row.daemonId);
         const name = row.daemonName || machineDisplayName(daemon ?? { daemonId: row.daemonId });

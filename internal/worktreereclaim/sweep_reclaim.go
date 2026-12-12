@@ -363,7 +363,7 @@ func (r *Reclaimer) reclaimEntry(ctx context.Context, e *SweepEntry, opts SweepO
 			return
 		}
 	}
-	gitState, err := inspectRetirementGitState(ctx, q)
+	gitState, err := inspectRetirementGitState(ctx, q, e.Key)
 	if err != nil {
 		putBack(ReasonUnverified, err.Error())
 		return
@@ -405,7 +405,7 @@ func (r *Reclaimer) reclaimEntry(ctx context.Context, e *SweepEntry, opts SweepO
 		if err != nil || !info.Locked || info.Reason != reclaimingLock(e.Key, fence) {
 			return errors.New("the reclaim lock changed")
 		}
-		if s, err := inspectRetirementGitState(ctx, q); err != nil || s != gitState {
+		if s, err := inspectRetirementGitState(ctx, q, e.Key); err != nil || s != gitState {
 			return errors.New("its git state changed")
 		}
 		return nil

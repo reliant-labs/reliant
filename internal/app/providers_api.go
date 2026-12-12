@@ -13,6 +13,8 @@ import (
 	"time"
 
 	"github.com/reliant-labs/reliant/internal/credentials/connectionvault"
+	"github.com/reliant-labs/reliant/internal/featuregate"
+	gtmsvc "github.com/reliant-labs/reliant/internal/gtm"
 	"github.com/reliant-labs/reliant/internal/messagewrite"
 	"github.com/reliant-labs/reliant/internal/rowreads"
 
@@ -328,6 +330,11 @@ type HTTPRoutesDeps struct {
 	// Membership checks the user control-plane names on an internal
 	// ensure-for-app call; nil on a deployment with no orgs.
 	Membership *orgs.Resolver
+	// GtmAssets is this process's GTM assets bucket, which the worker's
+	// asset relay writes through (nil or no bucket: the relay answers 503).
+	GtmAssets *GtmAssets
+	// Gate is the GTM entitlement a relayed write's uploader must hold.
+	Gate featuregate.Gate
 }
 
 // NewHTTPRoutes is the API's plain-HTTP routes (grpcserver.APIHTTPRoutes):
@@ -355,8 +362,36 @@ func NewHTTPRoutes(d HTTPRoutesDeps) (*grpcserver.APIHTTPRoutes, error) {
 		AuthorizationServer: d.Settings.AuthorizationServer,
 		ControlPlaneURL:     cp.URL,
 		HostedHTTPRedeem:    grpcserver.NewHostedHTTPRedeemHandler(store.NewHostedHttpActionTicketExtStore(d.DB.ORM()), cp.InternalServiceSecret),
+		SecretExecRedeem:    grpcserver.NewSecretExecRedeemHandler(store.NewSecretExecTicketExtStore(d.DB.ORM()), cp.InternalServiceSecret),
 		OrgKeyUsage:         grpcserver.NewOrgKeyUsageHandler(store.NewLlmOrgUsageDailyExtStore(d.DB.ORM()), cp.InternalServiceSecret),
 		EnsureProjectForApp: grpcserver.NewEnsureProjectForAppHandler(store.NewProjectAppEnsureExtStore(d.DB.ORM()), httpRoutesMembership(d.Membership), cp.InternalServiceSecret),
+		GtmAssetRelay:       gtmAssetRelayHandler(d, cp.InternalServiceSecret),
+	})
+}
+
+// gtmAssetRelayHandler is the API server's half of the worker's GTM asset
+// relay (grpcserver.NewGtmAssetRelayHandler, internal/gtm/assetrelay): writes
+// and deletes of asset objects through this process's bucket, for a worker
+// that holds no bucket identity (RELIANT_WORKER_GTM_ASSETS_API_URL).
+// Internal-service authenticated, and each call checked against the asset's
+// row in its org. With no gate it is not mounted; with no bucket it answers
+// 503.
+func gtmAssetRelayHandler(d HTTPRoutesDeps, secret string) http.Handler {
+	if d.Gate == nil || d.DB == nil {
+		return nil
+	}
+	var objects grpcserver.GtmAssetObjects
+	if s := d.GtmAssets.store(); s != nil {
+		objects = s
+	}
+	return grpcserver.NewGtmAssetRelayHandler(grpcserver.GtmAssetRelayDeps{
+		Assets: objects,
+		Rows:   gtmsvc.NewStore(d.DB.ORM()),
+		Mutate: func(ctx context.Context, orgID, id string, fn func(context.Context, *store.GtmAsset) error) error {
+			return gtmsvc.WithAssetMutation(ctx, d.DB.ORM(), orgID, id, fn)
+		},
+		Gate:   d.Gate,
+		Secret: secret,
 	})
 }
 

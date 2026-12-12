@@ -59,7 +59,12 @@ func inboxCategory(it *reliantv1.InboxItem) reliantv1.InboxCategory {
 		reliantv1.InboxItemKind_INBOX_ITEM_KIND_QUESTION,
 		reliantv1.InboxItemKind_INBOX_ITEM_KIND_WAITING_FOR_MACHINE,
 		reliantv1.InboxItemKind_INBOX_ITEM_KIND_PERSONAL_FUNDING,
+<<<<<<< HEAD
 		reliantv1.InboxItemKind_INBOX_ITEM_KIND_SECRET_REQUEST:
+=======
+		reliantv1.InboxItemKind_INBOX_ITEM_KIND_SECRET_REQUEST,
+		reliantv1.InboxItemKind_INBOX_ITEM_KIND_ML_REMEDIATION:
+>>>>>>> refs/remotes/origin/main
 		return reliantv1.InboxCategory_INBOX_CATEGORY_NEEDS_YOU
 	case reliantv1.InboxItemKind_INBOX_ITEM_KIND_RECOVERY,
 		reliantv1.InboxItemKind_INBOX_ITEM_KIND_AUTOMATION_DEFINITION_BROKEN,
@@ -72,7 +77,8 @@ func inboxCategory(it *reliantv1.InboxItem) reliantv1.InboxCategory {
 	case reliantv1.InboxItemKind_INBOX_ITEM_KIND_AUTOMATION_FAILING,
 		reliantv1.InboxItemKind_INBOX_ITEM_KIND_AUTOMATION_LAUNCH_FAILED,
 		reliantv1.InboxItemKind_INBOX_ITEM_KIND_RUN_FINISHED,
-		reliantv1.InboxItemKind_INBOX_ITEM_KIND_AUTOMATION_RUN_PAUSED:
+		reliantv1.InboxItemKind_INBOX_ITEM_KIND_AUTOMATION_RUN_PAUSED,
+		reliantv1.InboxItemKind_INBOX_ITEM_KIND_NOTICE:
 		return reliantv1.InboxCategory_INBOX_CATEGORY_AUTOMATION
 	case reliantv1.InboxItemKind_INBOX_ITEM_KIND_STORAGE,
 		reliantv1.InboxItemKind_INBOX_ITEM_KIND_WORKTREE_RECLAIM,

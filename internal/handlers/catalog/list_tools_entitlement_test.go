@@ -15,8 +15,19 @@ import (
 	"github.com/reliant-labs/reliant/internal/featuregate"
 	catalog "github.com/reliant-labs/reliant/internal/handlers/catalog"
 	"github.com/reliant-labs/reliant/internal/llm/tools"
+	"github.com/reliant-labs/reliant/internal/orgfeatures"
 	"github.com/reliant-labs/reliant/pkg/config"
 )
+
+type catalogMembership struct{}
+
+func (*catalogMembership) DefaultOrg(context.Context, string) (string, error) {
+	return "default-off", nil
+}
+
+func (*catalogMembership) IsMember(_ context.Context, _, orgID string) (bool, bool, error) {
+	return orgID == "default-off" || orgID == "second", true, nil
+}
 
 // A feature-gated tool is listed only to a member of some org entitled to its
 // feature: the shipped gated tools (GTM's), and websearch, gated for the
@@ -47,6 +58,18 @@ func TestListTools_FeatureGatedToolsAreListedOnlyToEntitledCallers(t *testing.T)
 			return answer, err
 		}}
 	}
+
+	t.Run("non-default opted-in org", func(t *testing.T) {
+		switches, err := orgfeatures.New(orgfeatures.Deps{Writes: &orgfeatures.MockWrites{
+			ListOptedInOrgsFunc: func(context.Context, string) ([]string, error) { return []string{"second"}, nil },
+		}})
+		require.NoError(t, err)
+		members := &catalogMembership{}
+		names := listed(t, featuregate.NewOptIn(switches, members))
+		for name := range tools.FeatureGatedTools() {
+			assert.True(t, names[name], "GTM tool %q is missing", name)
+		}
+	})
 
 	t.Run("entitled caller", func(t *testing.T) {
 		gate := allowFor(true, nil)

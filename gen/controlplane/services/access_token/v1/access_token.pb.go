@@ -46,6 +46,14 @@ const (
 	FederationProvider_FEDERATION_PROVIDER_UNSPECIFIED FederationProvider = 0
 	// GitHub Actions: an OIDC ID token from token.actions.githubusercontent.com.
 	FederationProvider_FEDERATION_PROVIDER_GITHUB_ACTIONS FederationProvider = 1
+	// A Kubernetes cluster's workload identity: a projected ServiceAccount
+	// token of the ML remediation executor
+	// (system:serviceaccount:<namespace>:forge-ml-remediator), verified against
+	// the issuer `forge cluster connect --issuer` registered for cluster_id,
+	// with an audience among oidc_exchange.audiences. It is exchanged for a
+	// token holding only ml:remediate, bound to (org_id, cluster_id), for at
+	// most 15 minutes. scopes is ignored.
+	FederationProvider_FEDERATION_PROVIDER_KUBERNETES_SERVICE_ACCOUNT FederationProvider = 2
 )
 
 // Enum value maps for FederationProvider.
@@ -53,10 +61,12 @@ var (
 	FederationProvider_name = map[int32]string{
 		0: "FEDERATION_PROVIDER_UNSPECIFIED",
 		1: "FEDERATION_PROVIDER_GITHUB_ACTIONS",
+		2: "FEDERATION_PROVIDER_KUBERNETES_SERVICE_ACCOUNT",
 	}
 	FederationProvider_value = map[string]int32{
-		"FEDERATION_PROVIDER_UNSPECIFIED":    0,
-		"FEDERATION_PROVIDER_GITHUB_ACTIONS": 1,
+		"FEDERATION_PROVIDER_UNSPECIFIED":                0,
+		"FEDERATION_PROVIDER_GITHUB_ACTIONS":             1,
+		"FEDERATION_PROVIDER_KUBERNETES_SERVICE_ACCOUNT": 2,
 	}
 )
 
@@ -2135,7 +2145,12 @@ type ExchangeFederatedTokenRequest struct {
 	// scopes requested. Empty asks for every scope federatable in this context;
 	// anything not federatable is dropped, and the response says what was
 	// granted.
-	Scopes        []string `protobuf:"bytes,3,rep,name=scopes,proto3" json:"scopes,omitempty"`
+	Scopes []string `protobuf:"bytes,3,rep,name=scopes,proto3" json:"scopes,omitempty"`
+	// FEDERATION_PROVIDER_KUBERNETES_SERVICE_ACCOUNT only: the organization
+	// and the cluster (as `forge cluster connect` registered it) whose issuer
+	// signed id_token. Both required for that provider, ignored otherwise.
+	OrgId         string `protobuf:"bytes,4,opt,name=org_id,json=orgId,proto3" json:"org_id,omitempty"`
+	ClusterId     string `protobuf:"bytes,5,opt,name=cluster_id,json=clusterId,proto3" json:"cluster_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2191,6 +2206,20 @@ func (x *ExchangeFederatedTokenRequest) GetScopes() []string {
 	return nil
 }
 
+func (x *ExchangeFederatedTokenRequest) GetOrgId() string {
+	if x != nil {
+		return x.OrgId
+	}
+	return ""
+}
+
+func (x *ExchangeFederatedTokenRequest) GetClusterId() string {
+	if x != nil {
+		return x.ClusterId
+	}
+	return ""
+}
+
 type ExchangeFederatedTokenResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// token is the rlat_ plaintext, returned exactly once.
@@ -2202,7 +2231,10 @@ type ExchangeFederatedTokenResponse struct {
 	OrgId string `protobuf:"bytes,4,opt,name=org_id,json=orgId,proto3" json:"org_id,omitempty"`
 	// subject names the run the token was minted for, for display:
 	// "github:owner/repo@refs/heads/main run 123/1".
-	Subject       string `protobuf:"bytes,5,opt,name=subject,proto3" json:"subject,omitempty"`
+	Subject string `protobuf:"bytes,5,opt,name=subject,proto3" json:"subject,omitempty"`
+	// The cluster the token is bound to; set for
+	// FEDERATION_PROVIDER_KUBERNETES_SERVICE_ACCOUNT only.
+	ClusterId     string `protobuf:"bytes,6,opt,name=cluster_id,json=clusterId,proto3" json:"cluster_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2268,6 +2300,13 @@ func (x *ExchangeFederatedTokenResponse) GetOrgId() string {
 func (x *ExchangeFederatedTokenResponse) GetSubject() string {
 	if x != nil {
 		return x.Subject
+	}
+	return ""
+}
+
+func (x *ExchangeFederatedTokenResponse) GetClusterId() string {
+	if x != nil {
+		return x.ClusterId
 	}
 	return ""
 }
@@ -2426,21 +2465,27 @@ const file_services_access_token_v1_access_token_proto_rawDesc = "" +
 	"\x06scopes\x18\x01 \x03(\tR\x06scopes\"c\n" +
 	"\x15ExchangeTokenResponse\x122\n" +
 	"\x05token\x18\x01 \x01(\v2\x1c.controlplane.v1.AccessTokenR\x05token\x12\x16\n" +
-	"\x06secret\x18\x02 \x01(\tR\x06secret\"\x98\x01\n" +
+	"\x06secret\x18\x02 \x01(\tR\x06secret\"\xce\x01\n" +
 	"\x1dExchangeFederatedTokenRequest\x12?\n" +
 	"\bprovider\x18\x01 \x01(\x0e2#.controlplane.v1.FederationProviderR\bprovider\x12\x1e\n" +
 	"\bid_token\x18\x02 \x01(\tB\x03\x80\x01\x01R\aidToken\x12\x16\n" +
-	"\x06scopes\x18\x03 \x03(\tR\x06scopes\"\xbf\x01\n" +
+	"\x06scopes\x18\x03 \x03(\tR\x06scopes\x12\x15\n" +
+	"\x06org_id\x18\x04 \x01(\tR\x05orgId\x12\x1d\n" +
+	"\n" +
+	"cluster_id\x18\x05 \x01(\tR\tclusterId\"\xde\x01\n" +
 	"\x1eExchangeFederatedTokenResponse\x12\x19\n" +
 	"\x05token\x18\x01 \x01(\tB\x03\x80\x01\x01R\x05token\x129\n" +
 	"\n" +
 	"expires_at\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\texpiresAt\x12\x16\n" +
 	"\x06scopes\x18\x03 \x03(\tR\x06scopes\x12\x15\n" +
 	"\x06org_id\x18\x04 \x01(\tR\x05orgId\x12\x18\n" +
-	"\asubject\x18\x05 \x01(\tR\asubject*a\n" +
+	"\asubject\x18\x05 \x01(\tR\asubject\x12\x1d\n" +
+	"\n" +
+	"cluster_id\x18\x06 \x01(\tR\tclusterId*\x95\x01\n" +
 	"\x12FederationProvider\x12#\n" +
 	"\x1fFEDERATION_PROVIDER_UNSPECIFIED\x10\x00\x12&\n" +
-	"\"FEDERATION_PROVIDER_GITHUB_ACTIONS\x10\x012\xbf\v\n" +
+	"\"FEDERATION_PROVIDER_GITHUB_ACTIONS\x10\x01\x122\n" +
+	".FEDERATION_PROVIDER_KUBERNETES_SERVICE_ACCOUNT\x10\x022\xbf\v\n" +
 	"\x12AccessTokenService\x12X\n" +
 	"\vCreateToken\x12#.controlplane.v1.CreateTokenRequest\x1a$.controlplane.v1.CreateTokenResponse\x12Z\n" +
 	"\n" +

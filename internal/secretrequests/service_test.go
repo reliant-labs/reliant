@@ -43,8 +43,11 @@ type fake struct {
 	sources  map[string]*db.RunWorkflowSource
 	drafts   map[string]*core.WorkflowDraft
 	admins   map[string]bool // user\x00org
+<<<<<<< HEAD
 	// satisfied names the secrets an OnlyIfMissing ask already has.
 	satisfied map[string]bool
+=======
+>>>>>>> refs/remotes/origin/main
 }
 
 func newFake() *fake {
@@ -63,16 +66,23 @@ func (f *fake) MintForUser(_ context.Context, r accesstokenclient.MintRequest) (
 func (f *fake) RequestCredential(_ context.Context, token string, in controlplane.CredentialRequestInput) (controlplane.CredentialRequest, bool, error) {
 	f.filed = append(f.filed, in)
 	f.tokens = append(f.tokens, token)
+<<<<<<< HEAD
 	if in.OnlyIfMissing && f.satisfied[in.SecretName] {
 		return controlplane.CredentialRequest{}, false, controlplane.ErrCredentialSatisfied
 	}
+=======
+>>>>>>> refs/remotes/origin/main
 	key := in.EnvironmentRef + "|" + in.SecretName + "|" + in.Principal.Source + "|" + in.Principal.Ref + "|" + in.Principal.Digest
 	if r, ok := f.requests[key]; ok {
 		return r, false, nil
 	}
 	r := controlplane.CredentialRequest{
+<<<<<<< HEAD
 		ID: "cr-" + string(rune('a'+len(f.requests))), EnvironmentID: "env-1", SecretName: in.SecretName, Kind: kindOr(in.Kind),
 		Scopes: in.Scopes, TTLDays: in.TTLDays,
+=======
+		ID: "cr-" + string(rune('a'+len(f.requests))), EnvironmentID: "env-1", SecretName: in.SecretName, Kind: "grant",
+>>>>>>> refs/remotes/origin/main
 		Principal: in.Principal, Reason: in.Reason, Status: "pending", CreatedAt: now, ExpiresAt: now.Add(7 * 24 * time.Hour),
 	}
 	f.requests[key], f.byID[r.ID] = r, r
@@ -442,6 +452,7 @@ func TestPendingLeavesOutExpiredCards(t *testing.T) {
 }
 
 func connectCode(err error) string { return svcerr.Code(err).String() }
+<<<<<<< HEAD
 
 func kindOr(k string) string {
 	if k == "" {
@@ -449,3 +460,5 @@ func kindOr(k string) string {
 	}
 	return k
 }
+=======
+>>>>>>> refs/remotes/origin/main

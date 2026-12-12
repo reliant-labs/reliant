@@ -4,10 +4,7 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
-	"strings"
-	"time"
 
-	"github.com/golang-jwt/jwt/v5"
 	"github.com/reliant-labs/reliant/internal/auth"
 	"github.com/reliant-labs/reliant/internal/hosteduse"
 )
@@ -50,21 +47,5 @@ func NewHostedHTTPRedeemHandler(store hosteduse.Store, secret string) http.Handl
 }
 
 func validHostedRedeemBearer(header, secret string) bool {
-	if !strings.HasPrefix(header, "Bearer ") {
-		return false
-	}
-	claims := jwt.MapClaims{}
-	token, err := jwt.ParseWithClaims(strings.TrimPrefix(header, "Bearer "), claims, func(*jwt.Token) (any, error) { return []byte(secret), nil }, jwt.WithValidMethods([]string{"HS256"}), jwt.WithIssuer("control-plane"), jwt.WithAudience("authenticated"), jwt.WithExpirationRequired(), jwt.WithIssuedAt())
-	if err != nil || !token.Valid || claims["sub"] != auth.InternalServiceSubject || claims["role"] != auth.InternalServiceRole {
-		return false
-	}
-	iat, err := claims.GetIssuedAt()
-	if err != nil || iat == nil {
-		return false
-	}
-	exp, err := claims.GetExpirationTime()
-	if err != nil || exp == nil {
-		return false
-	}
-	return exp.After(iat.Time) && exp.Sub(iat.Time) <= auth.InternalServiceTokenTTL && time.Since(iat.Time) <= auth.InternalServiceTokenTTL
+	return auth.ValidInternalServiceBearer(header, secret)
 }

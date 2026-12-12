@@ -124,8 +124,18 @@ type WorkerConfig struct {
 	// run_start_idempotency_keys past their 24-hour window (runstart.TTL),
 	// which a claim already treats as dead.
 	RunEventLogRetention *durationpb.Duration `protobuf:"bytes,36,opt,name=run_event_log_retention,json=runEventLogRetention,proto3" json:"run_event_log_retention,omitempty"`
-	unknownFields        protoimpl.UnknownFields
-	sizeCache            protoimpl.SizeCache
+	// Where the worker stores GTM assets when it must not hold the bucket's
+	// identity itself: the API server's base URL as the worker reaches it
+	// (an in-cluster http://reliant-api-server...:9090). Set, the worker's GTM
+	// domain writes and deletes asset objects through the API server's
+	// internal-service relay (internal/gtm/assetrelay, authenticated with
+	// INTERNAL_SERVICE_SECRET and checked against the asset's org and row) and
+	// never opens GTM_ASSETS_BUCKET, so the process that runs model-chosen
+	// fetch and HTTP requests holds no bucket credential. Unset (the default):
+	// the worker opens the GTM_ASSETS_* bucket itself, as before.
+	GtmAssetsApiUrl string `protobuf:"bytes,37,opt,name=gtm_assets_api_url,json=gtmAssetsApiUrl,proto3" json:"gtm_assets_api_url,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
 }
 
 func (x *WorkerConfig) Reset() {
@@ -305,11 +315,18 @@ func (x *WorkerConfig) GetRunEventLogRetention() *durationpb.Duration {
 	return nil
 }
 
+func (x *WorkerConfig) GetGtmAssetsApiUrl() string {
+	if x != nil {
+		return x.GtmAssetsApiUrl
+	}
+	return ""
+}
+
 var File_reliant_config_v1_worker_config_proto protoreflect.FileDescriptor
 
 const file_reliant_config_v1_worker_config_proto_rawDesc = "" +
 	"\n" +
-	"%reliant/config/v1/worker_config.proto\x12\x11reliant.config.v1\x1a\x1bbuf/validate/validate.proto\x1a\x14forge/v1/forge.proto\x1a\x1egoogle/protobuf/duration.proto\"\xf5\x1f\n" +
+	"%reliant/config/v1/worker_config.proto\x12\x11reliant.config.v1\x1a\x1bbuf/validate/validate.proto\x1a\x14forge/v1/forge.proto\x1a\x1egoogle/protobuf/duration.proto\"\x96\"\n" +
 	"\fWorkerConfig\x12\x9d\x01\n" +
 	"\x12hosted_actions_url\x18\x1e \x01(\tBo\x82\xce\x18k\n" +
 	"!RELIANT_WORKER_HOSTED_ACTIONS_URL*DPrivate HTTPS workspace-controller endpoint for fixed hosted actionsP\x01R\x10hostedActionsUrl\x12\xbd\x01\n" +
@@ -356,7 +373,9 @@ const file_reliant_config_v1_worker_config_proto_rawDesc = "" +
 	"\x1anode_observation_retention\x18# \x01(\v2\x19.google.protobuf.DurationB\xa8\x01\x82\xce\x18\xa3\x01\n" +
 	")RELIANT_WORKER_NODE_OBSERVATION_RETENTION\x1a\x020s*rAge past which a finished run's recorded node observations (observe: attributes and events) are deleted (0: never)R\x18nodeObservationRetention\x12\xf1\x01\n" +
 	"\x17run_event_log_retention\x18$ \x01(\v2\x19.google.protobuf.DurationB\x9e\x01\x82\xce\x18\x99\x01\n" +
-	"&RELIANT_WORKER_RUN_EVENT_LOG_RETENTION\x1a\x052160h*hAge past which a finished run's event log (run_event_log) is deleted; its seq counter is kept (0: never)R\x14runEventLogRetention:\x1d\xca\xc1\x18\x19\n" +
+	"&RELIANT_WORKER_RUN_EVENT_LOG_RETENTION\x1a\x052160h*hAge past which a finished run's event log (run_event_log) is deleted; its seq counter is kept (0: never)R\x14runEventLogRetention\x12\x9e\x02\n" +
+	"\x12gtm_assets_api_url\x18% \x01(\tB\xf0\x01\x82\xce\x18\xeb\x01\n" +
+	"!RELIANT_WORKER_GTM_ASSETS_API_URL*\xc3\x01API server base URL the worker stores GTM assets through (the internal asset relay) instead of opening GTM_ASSETS_BUCKET itself; needs INTERNAL_SERVICE_SECRET (unset: the worker opens the bucket)P\x01R\x0fgtmAssetsApiUrl:\x1d\xca\xc1\x18\x19\n" +
 	"\areliant\x12\x06server\x12\x06workerJ\x04\b\x01\x10\x02J\x04\b\n" +
 	"\x10\vJ\x04\b\v\x10\fJ\x04\b\f\x10\rJ\x04\b\r\x10\x0eJ\x04\b\x10\x10\x11J\x04\b\x11\x10\x12J\x04\b(\x10)J\x04\b2\x103J\x04\b3\x104J\x04\b<\x10=J\x04\bF\x10GJ\x04\bZ\x10[R\rcontrol_planeR\bdatabaseR\x04natsR\btemporalR\x05drainR\bdata_dirR\x10streaming_driverR\fintegrationsR\robservabilityR\x06sentryR\tanalyticsR\x03llmR\apreviewB@Z>github.com/reliant-labs/reliant/gen/reliant/config/v1;configv1b\x06proto3"
 

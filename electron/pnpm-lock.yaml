@@ -173,8 +173,8 @@ importers:
         specifier: ^1.9.0
         version: 1.9.1
       '@reliantlabs/forge-web-runtime':
-        specifier: ^0.14.3
-        version: 0.14.3(@opentelemetry/api@1.9.1)
+        specifier: ^0.14.4
+        version: 0.14.4(@opentelemetry/api@1.9.1)
       dotenv:
         specifier: ^17.4.1
         version: 17.4.1
@@ -283,8 +283,8 @@ packages:
     resolution: {integrity: sha512-ODOov0sGMJMf3jPonOkgGqPknTsu+DdQ7kD++gz8aI+aFMOMHFbWAA2taqXXVTdP+OTOQR/znGvSpmkeI0WTYQ==}
     engines: {node: '>=14.18.0'}
 
-  '@reliantlabs/forge-web-runtime@0.14.3':
-    resolution: {integrity: sha512-cy0lSrkzM4n70YoWfyeUBlJsxK9j6WqoLPQyY5dq868PRGIk4nmlho0kEWF6snrgsTF+4JJcbKmhuDyN5A3AVw==}
+  '@reliantlabs/forge-web-runtime@0.14.4':
+    resolution: {integrity: sha512-SQvPE4+bgwHTMDe4K7qUM/Fi28Qb0REvHCoaOvzFWxxWm3WJckP855F+A9GcHasMfnv+iNy6O56l/wlyTFM6sQ==}
     engines: {node: '>=22'}
     peerDependencies:
       '@bufbuild/protobuf': ^2.5.0
@@ -1413,7 +1413,7 @@ snapshots:
       tslib: 2.8.1
       webcrypto-core: 1.9.2
 
-  '@reliantlabs/forge-web-runtime@0.14.3(@opentelemetry/api@1.9.1)':
+  '@reliantlabs/forge-web-runtime@0.14.4(@opentelemetry/api@1.9.1)':
     dependencies:
       '@opentelemetry/api': 1.9.1
 

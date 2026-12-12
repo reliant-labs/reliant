@@ -9,6 +9,7 @@
  * Approve / Deny run the one-press decision (services/secretRequests.ts): the
  * person's own browser decides at control-plane, then reliant closes the
  * card. The reason is the requester's text and is shown as plain text only.
+<<<<<<< HEAD
  *
  * A request filed by a workflow save the person just approved (toolCallId
  * with a live intent, lib/secretRequestIntents) is approved once on its own;
@@ -16,12 +17,20 @@
  */
 
 import { useEffect, type ReactNode } from "react";
+=======
+ */
+
+import type { ReactNode } from "react";
+>>>>>>> refs/remotes/origin/main
 
 import { StepUpDialog } from "@/components/Forge/Secrets/StepUpDialog";
 import { SecretRequestCardStatus, type SecretRequestCard as SecretRequestCardData } from "@/gen/reliant/v1/approval_pb";
 import { useSecretRequestDecision } from "@/hooks/useSecretRequestDecision";
 import { formatAbsoluteTime } from "@/lib/relativeTime";
+<<<<<<< HEAD
 import { consumeSecretRequestIntent } from "@/lib/secretRequestIntents";
+=======
+>>>>>>> refs/remotes/origin/main
 import type { SecretDecision } from "@/services/secretRequests";
 import { ApprovalActions } from "./ApprovalActions";
 
@@ -75,6 +84,7 @@ export function SecretRequestCard({ card, approvalId, onDecided, now }: SecretRe
   const status =
     card.status === SecretRequestCardStatus.PENDING && !open ? "Expired" : STATUS_LABEL[card.status];
 
+<<<<<<< HEAD
   const act = async (decision: SecretDecision, quiet = false) => {
     if (await decide(decision, { quiet })) onDecided?.(decision);
   };
@@ -106,6 +116,17 @@ export function SecretRequestCard({ card, approvalId, onDecided, now }: SecretRe
           An approver supplies the value. Approve grants the secret's current value.
         </p>
       )}
+=======
+  const act = async (decision: SecretDecision) => {
+    if (await decide(decision)) onDecided?.(decision);
+  };
+
+  return (
+    <div className="space-y-3" data-testid={`secret-request-${card.requestId}`}>
+      <p className="text-ui text-foreground">
+        {workflow} asks to use the secret <span className="font-mono">{card.secretName}</span>.
+      </p>
+>>>>>>> refs/remotes/origin/main
       <dl className="space-y-1.5">
         <Field label="Sent only to">
           {card.hosts.length > 0 ? (
@@ -120,6 +141,7 @@ export function SecretRequestCard({ card, approvalId, onDecided, now }: SecretRe
             <span className="text-muted-foreground">No hosts named</span>
           )}
         </Field>
+<<<<<<< HEAD
         {card.kind === "mint" && (
           <Field label="Mints">
             {card.scopes.length > 0 ? (
@@ -130,6 +152,8 @@ export function SecretRequestCard({ card, approvalId, onDecided, now }: SecretRe
             {card.ttl && <span className="text-muted-foreground">, replaced every {card.ttl}</span>}
           </Field>
         )}
+=======
+>>>>>>> refs/remotes/origin/main
         <Field label="Secret">
           <span className="font-mono">{card.secretName}</span>
         </Field>

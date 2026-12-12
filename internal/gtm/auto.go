@@ -270,6 +270,10 @@ func normalizeAutoSettings(kind AutoRuleKind, in AutoRuleSettings) (AutoRuleSett
 		if !slices.Contains(itemFormats, f) {
 			return out, invalid("formats", "unknown format")
 		}
+		// A deck is investor and sales material: a person approves each one.
+		if f == FormatDeck {
+			return out, invalid("formats", "a deck is approved by a person; no rule covers it")
+		}
 		if (kind == AutoRuleEmailSend) != f.EmailType() {
 			if kind == AutoRuleEmailSend {
 				return out, invalid("formats", "an email-send rule covers EMAIL and COLD_OUTREACH only")
@@ -798,6 +802,13 @@ func (s *service) EvaluateAutoSend(ctx context.Context, actor Actor, in Evaluate
 	// The card hash binds this very content: its item part is this row's.
 	if !strings.HasPrefix(in.CardHash, ApprovalHash(itemFromRow(row))+".") {
 		return AutoSendDecision{}, ErrApprovalMismatch
+	}
+	// A share link the email would activate needs a person's card.
+	if why, err := s.emailShareLinksBlockAuto(ctx, org, row.BodyMd); err != nil || why != "" {
+		if err != nil {
+			return AutoSendDecision{}, err
+		}
+		return AutoSendDecision{}, autoRefused(why)
 	}
 	rules, err := s.store.ListAutoRules(ctx, org, AutoRuleEmailSend)
 	if err != nil {

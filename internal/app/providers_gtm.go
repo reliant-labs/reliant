@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"os"
@@ -16,6 +17,7 @@ import (
 	"github.com/reliant-labs/forge/pkg/svcerr"
 
 	configv1 "github.com/reliant-labs/reliant/gen/reliant/config/v1"
+	"github.com/reliant-labs/reliant/internal/auth"
 	"github.com/reliant-labs/reliant/internal/connections"
 	"github.com/reliant-labs/reliant/internal/controlplane"
 	"github.com/reliant-labs/reliant/internal/credentials/connectionvault"
@@ -25,8 +27,11 @@ import (
 	"github.com/reliant-labs/reliant/internal/featuregate"
 	gtmsvc "github.com/reliant-labs/reliant/internal/gtm"
 	"github.com/reliant-labs/reliant/internal/gtm/analytics"
+	"github.com/reliant-labs/reliant/internal/gtm/assetrelay"
 	"github.com/reliant-labs/reliant/internal/gtm/assetstore"
 	"github.com/reliant-labs/reliant/internal/gtm/email"
+	"github.com/reliant-labs/reliant/internal/gtm/evidence"
+	"github.com/reliant-labs/reliant/internal/gtm/sharepage"
 	"github.com/reliant-labs/reliant/internal/integrations/credwire"
 	"github.com/reliant-labs/reliant/internal/integrations/httpaction"
 	"github.com/reliant-labs/reliant/internal/integrations/writeledger"
@@ -45,8 +50,9 @@ import (
 // agent's GTM tools (call_llm's entitlements, the domain's own re-check),
 // CatalogService.ListTools and the trigger activation cards, so they cannot
 // disagree. It is GTM_ALLOWED_ORG_IDS over the org resolver authz decides
-// with; an empty list, or a deployment with no orgs, is a Gate that allows
-// nothing.
+// with, and, with GTM_ALL_ORGS, each org's own switch (internal/orgfeatures,
+// set by its owners or admins in Settings); an empty list and no switch, or a
+// deployment with no orgs, is a Gate that allows nothing.
 //
 // The api-server's domain serves GtmService and sends nothing: no rpc sends
 // an email or reads analytics. The worker's domain is the agent's: it reads
@@ -67,10 +73,15 @@ import (
 // here as compose.go hands them over, so only the api and the worker, whose
 // graphs read them, are given the GTM_* variables; the gateway never is.
 
-// FeatureGateDeps is the allowlist the gate reads and the membership it asks.
+// FeatureGateDeps is the allowlist the gate reads, the org switches it asks
+// with GTM_ALL_ORGS, and the membership it asks.
 type FeatureGateDeps struct {
-	// Gtm is ServerProcessConfig.gtm (GTM_ALLOWED_ORG_IDS); nil is GTM off.
+	// Gtm is ServerProcessConfig.gtm (GTM_ALLOWED_ORG_IDS, GTM_ALL_ORGS);
+	// nil is GTM off.
 	Gtm *configv1.GtmConfig
+	// OptIns is each org's own switch (internal/orgfeatures), asked only
+	// with GTM_ALL_ORGS.
+	OptIns featuregate.OptIns
 	// Logger receives whether GTM is on; nil is slog.Default().
 	Logger *slog.Logger
 	// Membership is the org resolver authz decides org resources with; nil
@@ -78,10 +89,13 @@ type FeatureGateDeps struct {
 	Membership *orgs.Resolver
 }
 
-// NewFeatureGate is the deployment's featuregate.Gate (featuregate.NewStatic):
-// GTM is on for the orgs in GTM_ALLOWED_ORG_IDS, for their live members only.
-// It fails closed: no list, an empty one, or no orgs is a Gate that allows
-// nothing, and the list is read once (a change takes a restart).
+// NewFeatureGate is the deployment's featuregate.Gate: GTM is on for the
+// orgs in GTM_ALLOWED_ORG_IDS (featuregate.NewStatic) and, with GTM_ALL_ORGS,
+// for every org whose owners or admins turned it on (featuregate.NewOptIn
+// over internal/orgfeatures), for their live members only. It fails closed:
+// no list and no GTM_ALL_ORGS, or no orgs, is a Gate that allows nothing.
+// The list is read once (a change takes a restart); an org's switch is read
+// through orgfeatures' cache, so it takes effect without one.
 func NewFeatureGate(d FeatureGateDeps) (featuregate.Gate, error) {
 	cfg := d.Gtm
 	log := orDefaultLogger(d.Logger)
@@ -91,15 +105,25 @@ func NewFeatureGate(d FeatureGateDeps) (featuregate.Gate, error) {
 	if d.Membership != nil {
 		membership = d.Membership
 	}
-	switch n := len(featuregate.ParseOrgIDs(cfg.GetAllowedOrgIds())); {
-	case n == 0:
-		log.Info("gtm: off: GTM_ALLOWED_ORG_IDS names no organization")
+	n := len(featuregate.ParseOrgIDs(cfg.GetAllowedOrgIds()))
+	allOrgs := cfg.GetAllOrgs()
+	switch {
+	case n == 0 && !allOrgs:
+		log.Info("gtm: off: GTM_ALLOWED_ORG_IDS names no organization and GTM_ALL_ORGS is off")
 	case membership == nil:
-		log.Warn("gtm: off: GTM_ALLOWED_ORG_IDS is set but this deployment has no organizations (no control plane)")
+		log.Warn("gtm: off: GTM is configured but this deployment has no organizations (no control plane)")
+	case allOrgs && d.OptIns == nil:
+		log.Warn("gtm: GTM_ALL_ORGS is set but no organization switches are wired; only GTM_ALLOWED_ORG_IDS has GTM", "orgs", n)
+	case allOrgs:
+		log.Info("gtm: on for the organizations in GTM_ALLOWED_ORG_IDS and every organization whose admins turn it on", "orgs", n)
 	default:
 		log.Info("gtm: on for the organizations in GTM_ALLOWED_ORG_IDS", "orgs", n)
 	}
-	return featuregate.NewStatic(cfg, membership), nil
+	static := featuregate.NewStatic(cfg, membership)
+	if !allOrgs || d.OptIns == nil {
+		return static, nil
+	}
+	return featuregate.AnyOf(static, featuregate.NewOptIn(d.OptIns, membership)), nil
 }
 
 // GtmDomain is the api-server's GTM domain, which GtmService serves.
@@ -123,6 +147,9 @@ type GtmDomainDeps struct {
 	ControlPlane *configv1.ControlPlaneConfig
 	// WorkflowDrafts stamps an org-less workflow's org when GTM links it.
 	WorkflowDrafts workflowdrafts.Service
+	// Network is ServerProcessConfig.network: the egress policy an agent's
+	// evidence for a fact is read under (an access token verifying one).
+	Network *configv1.NetworkConfig
 }
 
 // NewGtmDomain builds the api-server's domain: no email sender and no
@@ -148,7 +175,18 @@ func NewGtmDomain(d GtmDomainDeps) (*GtmDomain, error) {
 		Triggers:  gtmTriggerStatus{db: d.DB.ORM()},
 		Pools:     gtmMachinePools{db: d.DB.ORM()},
 		Tools:     gtmToolCatalog{},
+		BlogHost:  gtmBlogHost(d.ControlPlane),
+		Evidence:  gtmEvidence(d.Network),
 	})}, nil
+}
+
+// gtmEvidence is the server's own check of the evidence an agent verifies
+// a fact on, reading public https under the process's egress policy
+// (netguard.ForDeployment: private, loopback, link-local and metadata
+// addresses are refused unless an operator opted a self-hosted deployment
+// in).
+func gtmEvidence(network *configv1.NetworkConfig) gtmsvc.EvidenceChecker {
+	return evidence.NewServiceWithForgeMiddleware(evidence.New(evidence.Deps{Network: network}))
 }
 
 // gtmGmailReaders are the readers of a person's Gmail send-as addresses
@@ -207,6 +245,9 @@ type WorkerGtmDomainDeps struct {
 	Assets *GtmAssets
 	// WorkflowDrafts stamps an org-less workflow's org when GTM links it.
 	WorkflowDrafts workflowdrafts.Service
+	// Network is ServerProcessConfig.network: the egress policy an agent's
+	// evidence for a fact is read under (save_gtm_fact status VERIFIED).
+	Network *configv1.NetworkConfig
 }
 
 // NewWorkerGtmDomain builds the worker's domain. Analytics is off without a
@@ -235,6 +276,9 @@ func NewWorkerGtmDomain(d WorkerGtmDomainDeps) (*WorkerGtmDomain, error) {
 		Triggers:  gtmTriggerStatus{db: d.DB.ORM()},
 		Pools:     gtmMachinePools{db: d.DB.ORM()},
 		Tools:     gtmToolCatalog{},
+		// The blog publisher's run publishes held posts as the worker.
+		BlogHost: gtmBlogHost(d.ControlPlane),
+		Evidence: gtmEvidence(d.Network),
 	})
 	return &WorkerGtmDomain{
 		Service: svc,
@@ -264,6 +308,45 @@ func gtmWorkerThreads(creds *WorkerIntegrationCredentials, log *slog.Logger) gtm
 	return threads
 }
 
+// GtmSharePage is the public share-link page (internal/gtm/sharepage),
+// mounted by GtmService's RegisterHTTP. Its Handler is nil with no share
+// origin (GTM_SHARE_ORIGIN): share links off, nothing mounted.
+type GtmSharePage struct{ *sharepage.Handler }
+
+// GtmSharePageDeps is the domain a page reads through, the share origin and
+// the proxies a client address is read behind.
+type GtmSharePageDeps struct {
+	Domain *GtmDomain
+	// Gtm is ServerProcessConfig.gtm: share_origin.
+	Gtm *configv1.GtmConfig
+	// API is the api server's config: trusted_proxy_hops.
+	API    *configv1.ApiServerConfig
+	Logger *slog.Logger
+}
+
+// NewGtmSharePage builds the page, off without a share origin. An origin
+// that does not parse is off too, and said so at boot.
+//
+//forge:root-only api
+func NewGtmSharePage(d GtmSharePageDeps) (*GtmSharePage, error) {
+	log := orDefaultLogger(d.Logger)
+	origin, err := gtmsvc.ShareOrigin(d.Gtm.GetShareOrigin())
+	if err != nil {
+		log.Error("gtm: share links off: GTM_SHARE_ORIGIN is invalid", "error", err)
+		return &GtmSharePage{}, nil
+	}
+	if origin == "" || d.Domain == nil {
+		log.Info("gtm: share links off: GTM_SHARE_ORIGIN is not set")
+		return &GtmSharePage{}, nil
+	}
+	log.Info("gtm: share links served", "origin", origin)
+	return &GtmSharePage{sharepage.New(d.Domain, sharepage.Config{
+		Origin:           origin,
+		TrustedProxyHops: int(d.API.GetTrustedProxyHops()),
+		Logger:           log,
+	})}, nil
+}
+
 // GtmAssets is the GTM assets bucket (internal/gtm/assetstore over forge
 // blobstore), shared by the process's GTM domain and its sweep.
 type GtmAssets struct {
@@ -271,8 +354,10 @@ type GtmAssets struct {
 	Store gtmsvc.AssetStore
 }
 
-// GtmAssetsDeps is the config the bucket is read from.
+// GtmAssetsDeps is the config the bucket is read from, and the boot context
+// its client is built under.
 type GtmAssetsDeps struct {
+	Ctx context.Context
 	// Assets is ServerProcessConfig.gtm_assets (GTM_ASSETS_*); nil is
 	// assets off.
 	Assets *configv1.GtmAssetsConfig
@@ -281,10 +366,11 @@ type GtmAssetsDeps struct {
 }
 
 // NewGtmAssets opens the bucket. No GTM_ASSETS_BUCKET is assets off, never
-// an error; a bucket without its endpoint or credentials fails boot (the
-// config's own validation refuses it at load too).
+// an error; a bucket its backend cannot use (an s3 one without its endpoint or
+// credentials, a gcs one with them) fails boot (the config's own validation
+// refuses it at load too).
 func NewGtmAssets(d GtmAssetsDeps) (*GtmAssets, error) {
-	blobs, err := assetstore.StoreFromConfig(d.Assets)
+	blobs, err := assetstore.StoreFromConfig(d.Ctx, d.Assets)
 	if err != nil {
 		return nil, err
 	}
@@ -292,6 +378,71 @@ func NewGtmAssets(d GtmAssetsDeps) (*GtmAssets, error) {
 		orDefaultLogger(d.Logger).Info("gtm: assets off: GTM_ASSETS_BUCKET is not set")
 	}
 	return &GtmAssets{Store: assetstore.New(blobs)}, nil
+}
+
+// WorkerGtmAssetRelayDeps are what the worker's relayed asset store reads:
+// the API server's URL and the internal-service secret its calls are signed
+// with.
+type WorkerGtmAssetRelayDeps struct {
+	Worker       *configv1.WorkerConfig
+	ControlPlane *configv1.ControlPlaneConfig
+	Logger       *slog.Logger
+}
+
+// buildWorkerGtmAssetRelay is the worker's GTM assets as a relay to the API
+// server (internal/gtm/assetrelay): RELIANT_WORKER_GTM_ASSETS_API_URL names
+// the API server, and each call is signed with INTERNAL_SERVICE_SECRET. The
+// worker opens no bucket. A URL the client refuses, or no secret to sign
+// with, fails boot: a worker told to relay must never fall back to holding
+// the bucket itself.
+func buildWorkerGtmAssetRelay(d WorkerGtmAssetRelayDeps) (*GtmAssets, error) {
+	secret := ControlPlaneEndpoint(d.ControlPlane).InternalServiceSecret
+	if secret == "" {
+		return nil, errors.New("gtm: RELIANT_WORKER_GTM_ASSETS_API_URL needs INTERNAL_SERVICE_SECRET to sign the asset relay's calls")
+	}
+	relay, err := assetrelay.NewInstrumented(assetrelay.Deps{
+		Worker: d.Worker,
+		Sign:   func() (string, error) { return auth.SignInternalServiceToken(secret) },
+	})
+	if err != nil {
+		return nil, fmt.Errorf("gtm: RELIANT_WORKER_GTM_ASSETS_API_URL: %w", err)
+	}
+	orDefaultLogger(d.Logger).Info("gtm: assets are stored through the API server's relay; this worker opens no bucket", "api_url", d.Worker.GetGtmAssetsApiUrl())
+	return &GtmAssets{Store: relayedGtmAssets{relay: relay}}, nil
+}
+
+// errGtmAssetNotRelayed is a gtm.AssetStore call the worker's relay does not
+// carry: only Put and Delete cross it, the only calls the worker's GTM
+// domain makes (it attaches; it never presigns, opens or stats an object).
+var errGtmAssetNotRelayed = errors.New("gtm: only Put and Delete are relayed to the API server")
+
+// relayedGtmAssets is the worker's gtmsvc.AssetStore over the relay.
+type relayedGtmAssets struct{ relay assetrelay.Service }
+
+var _ gtmsvc.AssetStore = relayedGtmAssets{}
+
+func (a relayedGtmAssets) Put(ctx context.Context, key string, r io.Reader, opts gtmsvc.PutOptions) error {
+	return a.relay.Put(ctx, key, r, opts)
+}
+
+func (a relayedGtmAssets) Delete(ctx context.Context, key string) error {
+	return a.relay.Delete(ctx, key)
+}
+
+func (relayedGtmAssets) PresignPut(context.Context, string, gtmsvc.PutOptions) (gtmsvc.PresignedRequest, error) {
+	return gtmsvc.PresignedRequest{}, errGtmAssetNotRelayed
+}
+
+func (relayedGtmAssets) Open(context.Context, string) (io.ReadCloser, error) {
+	return nil, errGtmAssetNotRelayed
+}
+
+func (relayedGtmAssets) Stat(context.Context, string) (int64, error) {
+	return 0, errGtmAssetNotRelayed
+}
+
+func (relayedGtmAssets) PresignGet(context.Context, string, gtmsvc.GetOptions) (gtmsvc.PresignedRequest, error) {
+	return gtmsvc.PresignedRequest{}, errGtmAssetNotRelayed
 }
 
 // store is a's AssetStore, nil (assets off) for a nil a.

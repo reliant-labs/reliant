@@ -3,7 +3,10 @@ package controlplane
 import (
 	"context"
 	"errors"
+<<<<<<< HEAD
 	"strconv"
+=======
+>>>>>>> refs/remotes/origin/main
 	"strings"
 	"time"
 
@@ -44,6 +47,7 @@ type CredentialRequestInput struct {
 	Principal      CredentialPrincipal
 	Reason         string
 	RunID          string
+<<<<<<< HEAD
 	// Kind is "grant" ("" is grant), "provide" or "mint".
 	Kind string
 	// Scopes and TTLDays are a mint's; empty and 0 otherwise.
@@ -52,6 +56,8 @@ type CredentialRequestInput struct {
 	// OnlyIfMissing files nothing when the workflow already has what it
 	// asks for: RequestCredential then answers with Satisfied set.
 	OnlyIfMissing bool
+=======
+>>>>>>> refs/remotes/origin/main
 }
 
 // CredentialRequest is control-plane's CredentialRequest, as reliant shows it.
@@ -59,11 +65,16 @@ type CredentialRequest struct {
 	ID            string
 	EnvironmentID string
 	SecretName    string
+<<<<<<< HEAD
 	// Kind is "grant", "mint" or "provide".
 	Kind string
 	// Scopes and TTLDays are a mint's.
 	Scopes    []string
 	TTLDays   uint32
+=======
+	// Kind is "grant".
+	Kind      string
+>>>>>>> refs/remotes/origin/main
 	Principal CredentialPrincipal
 	Reason    string
 	RunID     string
@@ -80,6 +91,7 @@ type CredentialRequest struct {
 // caller: unknown, or not theirs to see.
 var ErrCredentialRequestNotFound = errors.New("controlplane: credential request not found")
 
+<<<<<<< HEAD
 // ErrCredentialSatisfied is RequestCredential's answer to an OnlyIfMissing
 // ask the workflow already has: nothing was filed.
 var ErrCredentialSatisfied = errors.New("controlplane: the workflow already has this credential")
@@ -99,6 +111,15 @@ func (c *client) RequestCredential(ctx context.Context, token string, in Credent
 		Scopes:         in.Scopes,
 		TtlDays:        in.TTLDays,
 		OnlyIfMissing:  in.OnlyIfMissing,
+=======
+// RequestCredential is Service.RequestCredential.
+func (c *client) RequestCredential(ctx context.Context, token string, in CredentialRequestInput) (CredentialRequest, bool, error) {
+	p := in.Principal
+	req := connect.NewRequest(&secretstorev1.RequestCredentialRequest{
+		EnvironmentRef: in.EnvironmentRef,
+		SecretName:     in.SecretName,
+		Kind:           secretstorev1.CredentialRequestKind_CREDENTIAL_REQUEST_KIND_GRANT,
+>>>>>>> refs/remotes/origin/main
 		Principal: &secretstorev1.SecretPrincipal{
 			Kind: "workflow", ProjectId: p.ProjectID, WorkflowName: p.WorkflowName,
 			WorkflowSource: p.Source, WorkflowRef: p.Ref, DefinitionDigest: p.Digest, AllowedHosts: p.Hosts,
@@ -111,9 +132,12 @@ func (c *client) RequestCredential(ctx context.Context, token string, in Credent
 	if err != nil {
 		return CredentialRequest{}, false, err
 	}
+<<<<<<< HEAD
 	if resp.Msg.GetSatisfied() {
 		return CredentialRequest{}, false, ErrCredentialSatisfied
 	}
+=======
+>>>>>>> refs/remotes/origin/main
 	if resp.Msg.GetRequest() == nil {
 		return CredentialRequest{}, false, errors.New("controlplane: RequestCredential returned no request")
 	}
@@ -140,8 +164,12 @@ func credentialRequestFrom(r *secretstorev1.CredentialRequest) CredentialRequest
 	p := r.GetPrincipal()
 	out := CredentialRequest{
 		ID: r.GetId(), EnvironmentID: r.GetEnvironmentId(), SecretName: r.GetSecretName(),
+<<<<<<< HEAD
 		Kind: credentialRequestKind(r.GetKind()), Scopes: r.GetScopes(), TTLDays: r.GetTtlDays(),
 		Reason: r.GetReason(), RunID: r.GetRunId(),
+=======
+		Kind: credentialRequestKind(r.GetKind()), Reason: r.GetReason(), RunID: r.GetRunId(),
+>>>>>>> refs/remotes/origin/main
 		RequestedBy: r.GetRequestedByUserId(), Status: credentialRequestStatus(r.GetStatus()), DecidedBy: r.GetDecidedBy(),
 		Principal: CredentialPrincipal{
 			ProjectID: p.GetProjectId(), WorkflowName: p.GetWorkflowName(), Source: p.GetWorkflowSource(),
@@ -158,6 +186,7 @@ func credentialRequestFrom(r *secretstorev1.CredentialRequest) CredentialRequest
 }
 
 func credentialRequestKind(k secretstorev1.CredentialRequestKind) string {
+<<<<<<< HEAD
 	switch k {
 	case secretstorev1.CredentialRequestKind_CREDENTIAL_REQUEST_KIND_GRANT:
 		return "grant"
@@ -165,10 +194,15 @@ func credentialRequestKind(k secretstorev1.CredentialRequestKind) string {
 		return "mint"
 	case secretstorev1.CredentialRequestKind_CREDENTIAL_REQUEST_KIND_PROVIDE:
 		return "provide"
+=======
+	if k == secretstorev1.CredentialRequestKind_CREDENTIAL_REQUEST_KIND_GRANT {
+		return "grant"
+>>>>>>> refs/remotes/origin/main
 	}
 	return ""
 }
 
+<<<<<<< HEAD
 func credentialRequestKindOf(kind string) (secretstorev1.CredentialRequestKind, bool) {
 	switch kind {
 	case "", "grant":
@@ -181,6 +215,8 @@ func credentialRequestKindOf(kind string) (secretstorev1.CredentialRequestKind, 
 	return 0, false
 }
 
+=======
+>>>>>>> refs/remotes/origin/main
 // credentialRequestStatus is control-plane's status, lower case; "" for one
 // this reliant does not know (a newer control plane), which no caller takes
 // for a decision.

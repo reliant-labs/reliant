@@ -226,7 +226,7 @@ func (s *Service) ListRequests(ctx context.Context, a Access, f RequestFilter) (
 	var conns []*core.Connection
 	switch {
 	case f.ConnectionID != "":
-		c, err := s.administered(ctx, a.Caller, f.ConnectionID, a.OrgHint, false)
+		c, err := s.administered(ctx, a.Caller, f.ConnectionID, a.OrgHint, true)
 		if err != nil {
 			return nil, nil, err
 		}
@@ -244,6 +244,12 @@ func (s *Service) ListRequests(ctx context.Context, a Access, f RequestFilter) (
 		if a.Caller == "" {
 			return nil, nil, svcerr.Unauthenticated("user ID not found in context")
 		}
+<<<<<<< HEAD
+=======
+		if err := requirePerson(ctx, "list connection access requests"); err != nil {
+			return nil, nil, err
+		}
+>>>>>>> refs/remotes/origin/main
 		all, err := s.deps.Connections.ListOwnedConnections(ctx, core.UserConnectionOwner(a.Caller), "")
 		if err != nil {
 			return nil, nil, err

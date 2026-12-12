@@ -93,6 +93,30 @@ func TestProjectMergeNamesEveryProjectColumn(t *testing.T) {
 	})
 }
 
+func TestProjectMergeRefusesMixedCheckoutModes(t *testing.T) {
+	for _, noCheckoutID := range []string{mergeSource, mergeTarget} {
+		t.Run(noCheckoutID, func(t *testing.T) {
+			f := newMergeFixture(t, nil, nil)
+			f.exec(`DELETE FROM project_daemons WHERE project_id = $1`, noCheckoutID)
+			f.exec(`UPDATE projects SET no_checkout = true WHERE id = $1`, noCheckoutID)
+			_, err := store.PreviewProjectMerge(context.Background(), f.env.ORM, mergeSource, mergeTarget)
+			if !errors.Is(err, core.ErrProjectMergeCheckoutMode) {
+				t.Fatalf("preview: got %v, want checkout-mode refusal", err)
+			}
+			_, err = f.merge()
+			if !errors.Is(err, core.ErrProjectMergeCheckoutMode) {
+				t.Fatalf("locked merge: got %v, want checkout-mode refusal", err)
+			}
+			if n := f.count(`SELECT count(*) FROM project_daemons WHERE project_id = $1`, noCheckoutID); n != 0 {
+				t.Fatalf("no-checkout project acquired %d checkouts", n)
+			}
+			if n := f.count(`SELECT count(*) FROM projects WHERE delete_after IS NOT NULL`); n != 0 {
+				t.Fatal("refused merge scheduled a project for deletion")
+			}
+		})
+	}
+}
+
 func TestProjectMergeExplicitGroupMemberships(t *testing.T) {
 	f := newMergeFixture(t, nil, nil)
 	for _, group := range []string{"source-only", "both", "target-only"} {

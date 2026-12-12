@@ -8475,3 +8475,80 @@ func (m *MockRefetcher) EmitUserRefetchCalls() []MockRefetcherEmitUserRefetchCal
 
 // Compile-time check.
 var _ Refetcher = (*MockRefetcher)(nil)
+
+// forge:section MockInboxNoticeWriter
+// forge:hash=f2398965ab8aff0b0e83aed341a01bd1eeec18b0e6d91f00c1819b7764d43774
+
+// MockInboxNoticeWriter is a test mock for the InboxNoticeWriter interface.
+//
+// The embedded contractkit.Recorder records every call so tests can
+// assert call counts and captured arguments; each method's <Method>Calls
+// returns its calls with every argument as a named, typed field. Set
+// XxxFunc fields to override per-method behaviour; unset methods return the
+// canonical "MockInboxNoticeWriter.<Method>Func not set" error.
+type MockInboxNoticeWriter struct {
+	contractkit.Recorder
+	InsertInboxNoticeFunc    func(context.Context, *core.InboxNotice) (string, bool, error)
+	CountRunInboxNoticesFunc func(context.Context, string) (int, error)
+}
+
+// InsertInboxNotice records the call and delegates to InsertInboxNoticeFunc when set.
+func (m *MockInboxNoticeWriter) InsertInboxNotice(ctx context.Context, n *core.InboxNotice) (string, bool, error) {
+	m.Recorder.Record("InsertInboxNotice", ctx, n)
+	if m.InsertInboxNoticeFunc != nil {
+		return m.InsertInboxNoticeFunc(ctx, n)
+	}
+	return "", false, contractkit.MockNotSet("MockInboxNoticeWriter", "InsertInboxNotice")
+}
+
+// CountRunInboxNotices records the call and delegates to CountRunInboxNoticesFunc when set.
+func (m *MockInboxNoticeWriter) CountRunInboxNotices(ctx context.Context, runID string) (int, error) {
+	m.Recorder.Record("CountRunInboxNotices", ctx, runID)
+	if m.CountRunInboxNoticesFunc != nil {
+		return m.CountRunInboxNoticesFunc(ctx, runID)
+	}
+	return 0, contractkit.MockNotSet("MockInboxNoticeWriter", "CountRunInboxNotices")
+}
+
+// MockInboxNoticeWriterInsertInboxNoticeCall is one recorded call of MockInboxNoticeWriter.InsertInboxNotice, one
+// field per parameter.
+type MockInboxNoticeWriterInsertInboxNoticeCall struct {
+	Ctx context.Context
+	N   *core.InboxNotice
+}
+
+// InsertInboxNoticeCalls returns every recorded InsertInboxNotice call, oldest first, with
+// its arguments typed. It reads the same log as Calls("InsertInboxNotice").
+func (m *MockInboxNoticeWriter) InsertInboxNoticeCalls() []MockInboxNoticeWriterInsertInboxNoticeCall {
+	var out []MockInboxNoticeWriterInsertInboxNoticeCall
+	for _, c := range m.Recorder.Calls("InsertInboxNotice") {
+		var r MockInboxNoticeWriterInsertInboxNoticeCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.N, _ = c.Args[1].(*core.InboxNotice)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockInboxNoticeWriterCountRunInboxNoticesCall is one recorded call of MockInboxNoticeWriter.CountRunInboxNotices, one
+// field per parameter.
+type MockInboxNoticeWriterCountRunInboxNoticesCall struct {
+	Ctx   context.Context
+	RunID string
+}
+
+// CountRunInboxNoticesCalls returns every recorded CountRunInboxNotices call, oldest first, with
+// its arguments typed. It reads the same log as Calls("CountRunInboxNotices").
+func (m *MockInboxNoticeWriter) CountRunInboxNoticesCalls() []MockInboxNoticeWriterCountRunInboxNoticesCall {
+	var out []MockInboxNoticeWriterCountRunInboxNoticesCall
+	for _, c := range m.Recorder.Calls("CountRunInboxNotices") {
+		var r MockInboxNoticeWriterCountRunInboxNoticesCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.RunID, _ = c.Args[1].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// Compile-time check.
+var _ InboxNoticeWriter = (*MockInboxNoticeWriter)(nil)

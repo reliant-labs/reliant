@@ -18,7 +18,10 @@ import (
 	"github.com/reliant-labs/reliant/internal/authz"
 	"github.com/reliant-labs/reliant/internal/controlplane"
 	"github.com/reliant-labs/reliant/internal/db/core"
+<<<<<<< HEAD
 	"github.com/reliant-labs/reliant/internal/secretasks"
+=======
+>>>>>>> refs/remotes/origin/main
 )
 
 // txOptions is the isolation a card's write and close run at.
@@ -157,6 +160,7 @@ func cardTitle(c core.SecretRequestCard) string {
 	if c.WorkflowName != "" {
 		what = "the workflow " + quote(c.WorkflowName)
 	}
+<<<<<<< HEAD
 	lead := "Waiting for an owner or admin of the organization to let " + what + " use the secret " + c.SecretName + "."
 	switch c.RequestKind {
 	case secretasks.KindMint:
@@ -184,6 +188,16 @@ func cardTitle(c core.SecretRequestCard) string {
 		"Workflow: "+flatten(firstNonEmpty(c.WorkflowName, c.Workflow.Path, c.Workflow.WorkflowID)),
 		"Version: "+flatten(shortDigest(c.Workflow.Digest)),
 	)
+=======
+	lines := []string{
+		flatten("Waiting for an owner or admin of the organization to let " + what + " use the secret " + c.SecretName + "."),
+		"Sent only to: " + flatten(strings.Join(c.Hosts, ", ")),
+		"Secret: " + flatten(c.SecretName),
+		"Environment: " + flatten(c.Environment),
+		"Workflow: " + flatten(firstNonEmpty(c.WorkflowName, c.Workflow.Path, c.Workflow.WorkflowID)),
+		"Version: " + flatten(shortDigest(c.Workflow.Digest)),
+	}
+>>>>>>> refs/remotes/origin/main
 	if c.Reason != "" {
 		lines = append(lines, "Reason: "+flatten(c.Reason))
 	}

@@ -173,11 +173,16 @@ type StaleApproval struct {
 // the owner gets to it. So only its chat's deletion or archive closes it. An
 // access request for a connection (core.ApprovalKindConnectionGrantRequest)
 // is the same: the run that asked already failed.
+//
+// A `reliant secret exec` card (core.ApprovalMetadataSecretExecCLI) waits on
+// the CLI that raised it, not on a run: the chat's run may well have
+// finished. It closes when its chat goes, or when its own deadline passes.
 const listStaleApprovalsSQL = `
 SELECT a.id, a.chat_id,
     CASE
         WHEN ch.id IS NULL THEN 'its chat was deleted'
         WHEN ch.state = 3 THEN 'its chat was archived'
+        WHEN COALESCE(a.metadata, '') LIKE '%"` + core.ApprovalMetadataSecretExecCLI + `"%' THEN 'no one answered before its time limit'
         WHEN g.run_stop_reason = 4 OR rw.stop_reason = 4 THEN 'the run waiting on it was cancelled'
         ELSE 'the run waiting on it finished'
     END AS why
@@ -187,10 +192,14 @@ LEFT JOIN workflows rw ON rw.id = ch.workflow_id
 LEFT JOIN pending_input_gates g ON g.kind = 'approval' AND g.id = a.id
 WHERE a.status = 1
   AND (
-      ch.id IS NULL
-      OR ch.state = 3
+      ((ch.id IS NULL OR ch.state = 3)
+          AND a.entity_id NOT LIKE 'secret_request:%')
+      OR CASE WHEN COALESCE(a.metadata, '') LIKE '%"` + core.ApprovalMetadataSecretExecCLI + `"%'
+          THEN (a.metadata::jsonb -> '` + core.ApprovalMetadataSecretExecCLI + `' ->> 'expires_at')::timestamptz < CURRENT_TIMESTAMP
+          ELSE false END
       OR (COALESCE(a.metadata, '') NOT LIKE '%"kind":"` + core.ApprovalKindPipelineCapabilityGrant + `"%'
-          AND NOT ` + InformationalApprovalSQL + ` AND (
+          AND NOT ` + InformationalApprovalSQL + `
+          AND COALESCE(a.metadata, '') NOT LIKE '%"` + core.ApprovalMetadataSecretExecCLI + `"%' AND (
           (g.run_state = 3 AND g.run_stop_reason IN (1, 4))
           OR (rw.state = 3 AND rw.stop_reason IN (1, 4))
       ))

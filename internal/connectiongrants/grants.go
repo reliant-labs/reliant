@@ -37,7 +37,7 @@ type Grant struct {
 
 // ListGrants lists the connection's grants. Only a person who administers it.
 func (s *Service) ListGrants(ctx context.Context, a Access, connectionID string, includeRevoked bool) (*core.Connection, []core.ConnectionGrant, error) {
-	conn, err := s.administered(ctx, a.Caller, connectionID, a.OrgHint, false)
+	conn, err := s.administered(ctx, a.Caller, connectionID, a.OrgHint, true)
 	if err != nil {
 		return nil, nil, err
 	}
