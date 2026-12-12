@@ -36,6 +36,7 @@ func TestMergeProjects_Generated(t *testing.T) {
 		"p-a":       {ID: "p-a", UserID: "test-user", Name: "shop"},
 		"p-b":       {ID: "p-b", UserID: "test-user", Name: "shop-2"},
 		"p-busy":    {ID: "p-busy", UserID: "test-user", Name: "busy"},
+		"p-free":    {ID: "p-free", UserID: "test-user", NoCheckout: true},
 		"p-theirs":  {ID: "p-theirs", UserID: "someone-else"},
 		"p-deleted": {ID: "p-deleted", UserID: "test-user", DeleteAfter: &deleted},
 	}
@@ -102,6 +103,8 @@ func TestMergeProjects_Generated(t *testing.T) {
 				}
 			},
 		},
+		{Name: "no-checkout source", Req: req("p-free", "p-b"), Ctx: project.AuthedContext(t), WantErr: connect.CodeFailedPrecondition, Setup: refusedBeforeTheStore},
+		{Name: "no-checkout target", Req: req("p-a", "p-free"), Ctx: project.AuthedContext(t), WantErr: connect.CodeFailedPrecondition, Setup: refusedBeforeTheStore},
 		{Name: "work running in the source", Req: req("p-busy", "p-b"), Ctx: project.AuthedContext(t), WantErr: connect.CodeFailedPrecondition},
 		{Name: "another user's target", Req: req("p-a", "p-theirs"), Ctx: project.AuthedContext(t), WantErr: connect.CodeNotFound, Setup: refusedBeforeTheStore},
 		{Name: "a source scheduled for deletion", Req: req("p-deleted", "p-b"), Ctx: project.AuthedContext(t), WantErr: connect.CodeNotFound, Setup: refusedBeforeTheStore},
