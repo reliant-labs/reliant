@@ -26,7 +26,7 @@ func builtin(t *testing.T) *Index {
 func TestTypeEntriesAreIndexedUnderTheirOwnKind(t *testing.T) {
 	idx := builtin(t)
 	r := search(t, idx, Query{Kinds: []Kind{KindType}, PageSize: MaxPageSize})
-	assert.ElementsMatch(t, []string{"github.repository", "github.label", "github.user", "github.installation"}, refs(r))
+	assert.ElementsMatch(t, []string{"github.repository", "github.label", "github.user", "github.installation", "reliant_cloud.project"}, refs(r))
 	for _, h := range r.Hits {
 		e := h.Entry
 		assert.Equal(t, KindType, e.Kind)
@@ -91,7 +91,7 @@ func TestValueTypesResolveFromTheIndex(t *testing.T) {
 	_, ok = idx.ValueSchema("github/user.get@1")
 	assert.False(t, ok)
 
-	assert.Equal(t, []string{"github.installation", "github.label", "github.repository", "github.user"}, idx.TypeRefs())
+	assert.Equal(t, []string{"github.installation", "github.label", "github.repository", "github.user", "reliant_cloud.project"}, idx.TypeRefs())
 
 	assert.Equal(t, map[string]string{"installation": "github.installation"}, idx.ScopeTypes("github.repository"),
 		"a scope is reported by its qualified ref")

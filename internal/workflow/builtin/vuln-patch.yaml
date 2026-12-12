@@ -156,6 +156,19 @@ outputs:
 
 entry: [check]
 
+# A run the new-vulnerability trigger started has nobody watching it: a failure says why in the run, where the
+# automation's run list and Inbox show it.
+on_failure:
+  sequence:
+    - id: failed_note
+      type: save_message
+      args:
+        role: assistant
+        display_style: warning
+        content: >-
+          vuln-patch failed{{ failure.node_id != '' ? ' at ' + failure.node_id : '' }} for env
+          '{{ untrustedText(inputs.env, 80) }}': {{ untrustedText(failure.error, 400) }}
+
 nodes:
   # The env, the project path and every advisory id reach a shell command, so each must be a plain token.
   # env names a directory exactly when forge's own patch reads it as one (`.`, or it holds a `/`); a
@@ -216,6 +229,7 @@ nodes:
       path: "{{ inputs.project == '' ? nodes.wt.path : nodes.wt.path + '/' + inputs.project }}"
 
   # The forge project inside the worktree, its git checkout, and the GitHub repository its origin names.
+  # lint:allow requires-undeclared-tool — git reads the checkout's origin: without it no checkout is found, and no_checkout fails the run with a message naming why before anything is patched
   - id: dir
     type: run
     timeout: 2m
@@ -299,6 +313,7 @@ nodes:
   # The deterministic bump. It reads the env's findings, which may live on the control plane, so it keeps
   # the machine's credentials: the command is fixed, nothing a model wrote. Every command after the agent
   # touches the tree runs with none.
+  # lint:allow requires-undeclared-tool — reliant is the daemon's own binary, so every machine that can run this workflow has it
   - id: patch
     type: run
     condition: "inputs.patch_mode == 'deterministic'"
@@ -310,6 +325,7 @@ nodes:
 
   # In agent mode the patcher never ran: the findings to target come from the env's list instead, or from
   # a scan of the directory.
+  # lint:allow requires-undeclared-tool — reliant is the daemon's own binary, so every machine that can run this workflow has it
   - id: listing
     type: run
     condition: "inputs.patch_mode == 'agent'"

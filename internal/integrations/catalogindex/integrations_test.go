@@ -179,13 +179,38 @@ func TestEmbeddedCatalogListsEveryIntegration(t *testing.T) {
 	require.NoError(t, err)
 	connectionOnly := connectionOnlyIDs(cat.Manifests())
 	assert.True(t, connectionOnly["google"], "google holds the grant Drive and Docs use")
+	// A trigger-only manifest (reliant_cloud: a polled feed, no actions) is
+	// left out of an action browse too, and listed in a trigger browse.
+	triggerOnly := triggerOnlyIDs(cat.Manifests())
+	assert.True(t, triggerOnly["reliant_cloud"], "reliant_cloud only delivers vulnerability.found")
 	var want []string
 	for id := range idx.integrations {
-		if !connectionOnly[id] {
+		if !connectionOnly[id] && !triggerOnly[id] {
 			want = append(want, id)
 		}
 	}
-	assert.ElementsMatch(t, want, ids, "every embedded integration but a connection-only one has an action")
+	assert.ElementsMatch(t, want, ids, "every embedded integration but a connection-only or trigger-only one has an action")
+	triggers := integrationIDs(listIntegrations(t, idx, IntegrationQuery{Kinds: []Kind{KindTrigger}, PageSize: MaxPageSize}))
+	for id := range triggerOnly {
+		assert.Contains(t, triggers, id)
+	}
+}
+
+// triggerOnlyIDs names the manifests with triggers and no actions in any
+// version.
+func triggerOnlyIDs(ms []*reliantv1.IntegrationManifest) map[string]bool {
+	actions, triggers := map[string]int{}, map[string]int{}
+	for _, m := range ms {
+		actions[m.GetId()] += len(m.GetActions())
+		triggers[m.GetId()] += len(m.GetTriggers())
+	}
+	out := map[string]bool{}
+	for id, n := range actions {
+		if n == 0 && triggers[id] > 0 {
+			out[id] = true
+		}
+	}
+	return out
 }
 
 // connectionOnlyIDs names the manifests with no actions in any version that

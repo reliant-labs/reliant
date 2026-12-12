@@ -169,7 +169,7 @@ func RegistryFor(cfg RegistryConfig) (*Registry, error) {
 		if err != nil {
 			return nil, err
 		}
-		p, err := reliantcloud.New(reliantcloud.Deps{BaseURL: m.GetConnection().GetBaseUrl(), Runner: httpaction.NewRunner(netguard.New())})
+		p, err := reliantcloud.NewInstrumented(reliantcloud.Deps{BaseURL: m.GetConnection().GetBaseUrl(), Runner: httpaction.NewRunner(netguard.New())})
 		if err != nil {
 			return nil, err
 		}
