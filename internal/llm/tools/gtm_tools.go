@@ -130,6 +130,8 @@ type GTMService interface {
 	ResolveCrmStage(ctx context.Context, actor gtm.Actor, in gtm.ResolveCrmStageInput) (gtm.CRMStageResolution, error)
 	// The reply watcher's step (gtm_reply_tools.go).
 	RecordReply(ctx context.Context, actor gtm.Actor, in gtm.RecordReplyInput) (gtm.RecordReplyResult, error)
+	// A DRAFT share link (gtm_share_tools.go).
+	CreateShareLink(ctx context.Context, actor gtm.Actor, in gtm.CreateShareLinkInput) (gtm.ShareLink, error)
 	// Signals (gtm_signal_tools.go).
 	ListSignalMonitors(ctx context.Context, actor gtm.Actor, in gtm.ListSignalMonitorsInput) ([]gtm.SignalMonitor, error)
 	UpsertSignalMonitor(ctx context.Context, actor gtm.Actor, in gtm.UpsertSignalMonitorInput) (gtm.SignalMonitor, error)
@@ -341,6 +343,7 @@ var gtmSafeSentinels = []error{
 	gtm.ErrCRMAlreadySettled, gtm.ErrCRMNotRetryable,
 	gtm.ErrCRMNoSetup, gtm.ErrCRMOwnerUnset, gtm.ErrCRMOwnerNotFound, gtm.ErrCRMSetupIncomplete, gtm.ErrCRMNotHTTPStage,
 	gtm.ErrAutoNotApplied, gtm.ErrRecipientSuppressed, gtm.ErrContactSuppressed, gtm.ErrFromNotSendable,
+	gtm.ErrShareLinksUnavailable, gtm.ErrShareLinkNotDraft, gtm.ErrShareLinkRevoked, gtm.ErrShareLinkNotActive, gtm.ErrShareLinkExpired,
 }
 
 func gtmNotFound(entity, id, lister string) string {

@@ -75,6 +75,21 @@ message GtmConfig {
     description: "Let a person set a Gmail send-as alias on a GTM channel or auto-send rule (default true; false refuses a new alias)"
   }];
 
+  // The origin GTM share links are served from (https://<host>, no path):
+  // a link is <share_origin>/s/<token>, and the API serves /s/ only to a
+  // request for this host. It must be a hostname of its own, never the
+  // app's or the API's: a shared page is content anyone with the link can
+  // read, kept off the origins a session lives on. The deployment routes
+  // the host to the API (in Reliant Cloud, control-plane's ingress; the
+  // owner names the host, proposed share.reliantlabs.io). Unset, share
+  // links are off: making or activating one is Unavailable, and no /s/
+  // page is served.
+  string share_origin = 5 [(forge.v1.config) = {
+    env_var: "GTM_SHARE_ORIGIN"
+    optional: true
+    description: "Origin GTM share links are served from, e.g. https://share.reliantlabs.io (unset: share links off)"
+  }];
+
   // Whether GTM is self-serve: an owner or admin of ANY org may turn GTM on
   // for it in Settings (GtmService.SetGtmOrgEnabled, stored in
   // org_feature_opt_ins), and the Gate then lets that org's live members in,

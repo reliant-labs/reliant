@@ -135,6 +135,7 @@ var serverSafeTools = map[string]struct{}{
 	ToolSaveGtmProspect: {}, ToolListGtmProspects: {}, ToolSetGtmProspectStatus: {},
 	ToolGetGtmDraftingBrief: {}, ToolGetGtmCampaignBrief: {}, ToolListGtmAngles: {}, ToolSaveGtmAngle: {},
 	ToolGetGtmThread: {}, ToolRecordGtmReply: {}, ToolListGtmCrmOutbox: {}, ToolAckGtmCrmSync: {}, ToolPlanGtmCrmSetup: {}, ToolResolveGtmCrmStage: {},
+	ToolCreateGtmShareLink:    {},
 	ToolListGtmSignalMonitors: {}, ToolFilterNewGtmSignals: {}, ToolSaveGtmSignals: {}, ToolListGtmSignals: {}, ToolSaveGtmSignalMonitor: {}, ToolMarkGtmSignalsDigested: {},
 	ToolListGtmEvents: {}, ToolSaveGtmEvent: {}, ToolLinkGtmEventContact: {}, ToolGetGtmEventFinderConfig: {}, ToolSaveGtmEvents: {},
 	ToolRunGtmBlogPublisher: {},

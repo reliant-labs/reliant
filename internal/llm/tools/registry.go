@@ -822,6 +822,8 @@ func GetToolRegistry() []ToolDefinition {
 		{ToolPlanGtmCrmSetup, (*ToolsFactory).PlanGtmCrmSetup, []ToolTag{TagGTM}, PlacementServer, false},
 		{ToolResolveGtmCrmStage, (*ToolsFactory).ResolveGtmCrmStage, []ToolTag{TagGTM}, PlacementServer, false},
 		{ToolRecordGtmReply, (*ToolsFactory).RecordGtmReply, []ToolTag{TagGTM}, PlacementServer, false},
+		// A DRAFT share link for a person to activate (gtm_share_tools.go).
+		{ToolCreateGtmShareLink, (*ToolsFactory).CreateGtmShareLink, []ToolTag{TagGTM}, PlacementServer, false},
 		// Signals (gtm_signal_tools.go): an agent saves signals and PAUSED
 		// monitors; turning a monitor on, replying and dismissing are a
 		// person's.

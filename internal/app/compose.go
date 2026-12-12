@@ -2455,8 +2455,20 @@ func (g *Graph) newSvcGtm() (*svcGtm.Service, error) {
 		Logger:      g.Log,
 		Config:      g.Cfg,
 		Service:     g.GtmDomain().Service,
+		SharePage:   g.GtmSharePage(),
 		OrgFeatures: g.Orgfeatures(),
 		Gtm:         g.ServerProcessConfig.GetGtm(),
+	})
+}
+
+// newGtmSharePage constructs the GtmSharePage provider (NewGtmSharePage,
+// internal/app/providers_gtm.go): the public share-link page.
+func (g *Graph) newGtmSharePage() (*GtmSharePage, error) {
+	return NewGtmSharePage(GtmSharePageDeps{
+		Domain: g.GtmDomain(),
+		Gtm:    g.ServerProcessConfig.GetGtm(),
+		API:    g.ApiServerConfig,
+		Logger: g.Log,
 	})
 }
 
