@@ -42179,6 +42179,12 @@
               "kind": "message",
               "type_name": "reliant.v1.InboxMlRemediation",
               "oneof": "payload"
+            },
+            {
+              "name": "notice",
+              "kind": "message",
+              "type_name": "reliant.v1.InboxNotice",
+              "oneof": "payload"
             }
           ],
           "reliant.v1.InboxMlRemediation": [
@@ -42248,6 +42254,32 @@
             },
             {
               "name": "org_slug",
+              "kind": "string"
+            }
+          ],
+          "reliant.v1.InboxNotice": [
+            {
+              "name": "notice_id",
+              "kind": "string"
+            },
+            {
+              "name": "title",
+              "kind": "string"
+            },
+            {
+              "name": "body_md",
+              "kind": "string"
+            },
+            {
+              "name": "link",
+              "kind": "string"
+            },
+            {
+              "name": "expires_at",
+              "kind": "string"
+            },
+            {
+              "name": "org_id",
               "kind": "string"
             }
           ],
@@ -42801,6 +42833,7 @@
           "reliant.v1.InboxConnectionGrantRequest": "reliant/v1/inbox.proto",
           "reliant.v1.InboxItem": "reliant/v1/inbox.proto",
           "reliant.v1.InboxMlRemediation": "reliant/v1/inbox.proto",
+          "reliant.v1.InboxNotice": "reliant/v1/inbox.proto",
           "reliant.v1.InboxOrgProviderKeyRejected": "reliant/v1/inbox.proto",
           "reliant.v1.InboxQuestion": "reliant/v1/inbox.proto",
           "reliant.v1.InboxRefusedAutomation": "reliant/v1/inbox.proto",
@@ -42867,7 +42900,8 @@
             "INBOX_ITEM_KIND_AUTOMATION_NO_ORG_ACCOUNT",
             "INBOX_ITEM_KIND_AUTOMATIONS_ON_PERSONAL_ACCOUNTS",
             "INBOX_ITEM_KIND_ML_REMEDIATION",
-            "INBOX_ITEM_KIND_CONNECTION_GRANT_REQUEST"
+            "INBOX_ITEM_KIND_CONNECTION_GRANT_REQUEST",
+            "INBOX_ITEM_KIND_NOTICE"
           ],
           "reliant.v1.TriggerHealthStatus": [
             "TRIGGER_HEALTH_STATUS_UNSPECIFIED",
@@ -42922,7 +42956,8 @@
             16,
             17,
             19,
-            18
+            18,
+            20
           ],
           "reliant.v1.TriggerHealthStatus": [
             0,
@@ -86671,6 +86706,17 @@
       "consumer": "Inbox",
       "field": "GrantRequests",
       "interface": "github.com/reliant-labs/reliant/internal/handlers/inbox.GrantRequests",
+      "methods": [],
+      "candidates": [],
+      "providers": [
+        "Database"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "Inbox",
+      "field": "InboxNotices",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/inbox.InboxNotices",
       "methods": [],
       "candidates": [],
       "providers": [

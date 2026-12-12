@@ -65,6 +65,11 @@ var nodeExposedTools = []NodeExposure{
 	// on every attempt and the unattended run held its automation for 33
 	// minutes of self-resumes before giving up (prod 23295ad3, 2026-11-18).
 	{Tool: ToolReportBug, OutputType: reflect.TypeOf(ReportBugMetadata{})},
+	// notify: "put this week's digest in my Inbox" is the last step of a
+	// digest workflow (founder-reminders, growth-review), and it needs no
+	// model. It writes one read-only notice for the run's owner, in Reliant,
+	// under a per-run cap; a dedupe_key makes a retried node a no-op.
+	{Tool: ToolNotify, OutputType: reflect.TypeOf(NotifyOutput{})},
 	// record_gtm_reply: "on each new email, record it if it replies to one
 	// of my sent GTM emails" is the reply watcher, a step an automation
 	// draws on the Gmail new-mail trigger (the owner's opt-in, decision 3 of

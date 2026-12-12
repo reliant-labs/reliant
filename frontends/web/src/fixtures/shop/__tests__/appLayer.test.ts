@@ -385,6 +385,7 @@ describe("the packs' boundaries", () => {
       import type { A } from "./type-only";
       import { type B } from "./inline-type";
       export type { C } from "./export-type";
+      export { type D } from "./inline-export-type";
       import { value } from "./runtime";
       import "./side-effect";
       export { other } from "./re-export";
