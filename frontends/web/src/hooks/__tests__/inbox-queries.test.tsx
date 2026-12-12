@@ -8,7 +8,11 @@
 
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, renderHook, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, renderHook, screen, waitFor } from "@testing-library/react";
+import { MlRemediationAction } from "@/components/inbox/MlRemediationAction";
+
+const approveMl = vi.hoisted(() => vi.fn());
+vi.mock("@/services/controlPlane/ml/remediationApi", () => ({ approveMlRemediation: approveMl }));
 import { QueryClient, QueryClientProvider, focusManager } from "@tanstack/react-query";
 import { create } from "@bufbuild/protobuf";
 
@@ -20,6 +24,7 @@ import {
 import { UserUpdateType } from "@/gen/reliant/v1/streaming_pb";
 
 import { setTransport } from "@/lib/connect";
+import { beginSessionTransition, resetSessionOwnerForTests, setSessionOwner } from "@/lib/auth/sessionOwner";
 import { mockTransport } from "@/lib/test-utils";
 import { serviceHandlers } from "@/test/serviceTransport";
 import { inboxServiceKeys } from "../inbox-service-hooks_gen";
@@ -58,6 +63,9 @@ const failing = create(InboxItemSchema, {
 });
 
 beforeEach(() => {
+  resetSessionOwnerForTests();
+  setSessionOwner("user-a");
+  approveMl.mockReset();
   listInbox.mockReset();
   dismissInboxItem.mockReset();
   restoreInboxItem.mockReset();
@@ -74,6 +82,71 @@ beforeEach(() => {
 
 afterEach(() => setTransport(null));
 
+it("retains approved commands after ListInbox omits the proposal, until Done", async () => {
+  const item = create(InboxItemSchema, {
+    itemId: "ml_remediation:acme:a",
+    kind: InboxItemKind.ML_REMEDIATION,
+    payload: { case: "mlRemediation", value: { orgId: "acme", actionId: "a" } },
+  });
+  listInbox.mockResolvedValue(create(ListInboxResponseSchema, { items: [item] }));
+  const commands = ["kubectl --context prod cordon node-1", "kubectl --context prod get nodes"];
+  approveMl.mockResolvedValue({ commands });
+  const client = newClient();
+  function List() {
+    const inbox = useInbox();
+    return <>{inbox.data?.items.map((entry) => entry.payload.case === "mlRemediation" && (
+      <MlRemediationAction key={entry.itemId} itemId={entry.itemId} proposal={entry.payload.value} />
+    ))}</>;
+  }
+  const view = render(<List />, { wrapper: wrapperFor(client) });
+  fireEvent.click(await screen.findByRole("button", { name: "Approve" }));
+  await screen.findByTestId("ml-remediation-commands");
+  listInbox.mockResolvedValue(create(ListInboxResponseSchema));
+  await act(() => client.invalidateQueries({ queryKey: inboxServiceKeys.listInbox.all }));
+  expect(listInbox).toHaveBeenCalledTimes(2);
+  for (const command of commands) expect(screen.getByText(command)).toBeTruthy();
+  // Returning to the Inbox also recreates the row, without losing the result.
+  view.unmount();
+  render(<List />, { wrapper: wrapperFor(client) });
+  for (const command of commands) expect(await screen.findByText(command)).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Done" }));
+  await waitFor(() => expect(screen.queryByTestId("ml-remediation-commands")).toBeNull());
+});
+
+it.each(["user-b", null, "user-a"])("discards a late approval after a session transition to %s", async (nextUser) => {
+  const item = create(InboxItemSchema, {
+    itemId: "ml_remediation:acme:a",
+    kind: InboxItemKind.ML_REMEDIATION,
+    payload: { case: "mlRemediation", value: { orgId: "acme", actionId: "a", reason: "A's private reason" } },
+  });
+  listInbox.mockResolvedValue(create(ListInboxResponseSchema, { items: [item] }));
+  let resolveApproval!: (result: { commands: string[] }) => void;
+  const approval = new Promise<{ commands: string[] }>((resolve) => { resolveApproval = resolve; });
+  approveMl.mockReturnValue(approval);
+  const client = newClient();
+  const wrapper = wrapperFor(client);
+  const view = render(
+    item.payload.case === "mlRemediation" && <MlRemediationAction itemId={item.itemId} proposal={item.payload.value} />,
+    { wrapper },
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Approve" }));
+  expect(approveMl).toHaveBeenCalledWith("acme", "a");
+  view.unmount();
+  beginSessionTransition();
+  client.clear();
+  setSessionOwner(nextUser);
+  listInbox.mockResolvedValue(create(ListInboxResponseSchema));
+  const inbox = renderHook(() => useInbox(), { wrapper });
+  await waitFor(() => expect(inbox.result.current.isSuccess).toBe(true));
+  await act(async () => {
+    resolveApproval({ commands: ["kubectl --context private cordon node-1"] });
+    await approval;
+  });
+  // No retained proposal, reason or commands may be published into the new session.
+  expect(client.getQueryData(["approved-ml-remediations"])).toEqual({});
+  expect(inbox.result.current.data?.items).toEqual([]);
+});
+
 describe("useInboxCounts", () => {
   it("reads the counts from the list query, so the badge and the list are one request", async () => {
     listInbox.mockResolvedValue(
@@ -82,7 +155,7 @@ describe("useInboxCounts", () => {
     const queryClient = newClient();
     const wrapper = wrapperFor(queryClient);
     const { result } = renderHook(() => ({ counts: useInboxCounts(), list: useInbox() }), { wrapper });
-    await waitFor(() => expect(result.current.counts.data).toEqual({ blockingCount: 3, hasInformational: true, hasHousekeeping: false }));
+    await waitFor(() => expect(result.current.counts.data).toEqual({ blockingCount: 3, hasInformational: true, hasHousekeeping: false, hasMlRemediation: false }));
     expect(result.current.list.data?.items).toHaveLength(1);
     expect(listInbox).toHaveBeenCalledTimes(1);
     expect(listInbox.mock.calls[0]![0].limit).toBeUndefined();

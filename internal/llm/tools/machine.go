@@ -123,6 +123,7 @@ var serverSafeTools = map[string]struct{}{
 	ToolSaveGtmItem: {}, ToolListGtmChannels: {}, ToolSaveGtmChannel: {}, ToolGetGtmPositioning: {},
 	ToolCheckGtmClaims: {}, ToolReadProductAnalytics: {}, ToolAttachGtmAsset: {}, ToolSendGtmEmail: {},
 	ToolSaveGtmPositioning: {}, ToolListGtmFacts: {}, ToolSaveGtmFact: {}, ToolSaveGtmFirstPartySources: {},
+	ToolListGtmMetrics: {}, ToolSaveGtmMetric: {},
 	ToolLinkGtmWorkflow: {}, ToolGetGtmWorkflowTemplate: {},
 	ToolListGtmCampaignSteps: {}, ToolUpdateGtmCampaignStep: {},
 	ToolSaveGtmProspect: {}, ToolListGtmProspects: {}, ToolSetGtmProspectStatus: {},

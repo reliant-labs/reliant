@@ -15,7 +15,7 @@ import (
 )
 
 // forge:section MockService
-// forge:hash=8a6d52a0ba939a87e1fcb546ffab692e18c044245c95d1426f52373685226b11
+// forge:hash=4e0f1f26cfb6f64c000f160eff661d6ead0238929e6bf8a03d5dd91a71b45034
 
 // MockService is a test mock for the Service interface.
 //
@@ -31,6 +31,7 @@ type MockService struct {
 	RevokeDaemonResumeTokensFunc        func(context.Context, string, string) error
 	ListMyOrganizationsFunc             func(context.Context, string) ([]MyOrganization, error)
 	GetCurrentAccountFunc               func(context.Context, string) (*Account, error)
+	ListPendingMlRemediationsFunc       func(context.Context, string, string, time.Time) ([]MlRemediation, error)
 	PreviewAccountDeletionWalletFunc    func(context.Context, string) (*AccountDeletionWalletQuote, error)
 	DeleteCurrentUserAccountFunc        func(context.Context, string) (*AccountDeletionResult, error)
 	CloneRepoOntoDaemonFunc             func(context.Context, string, CloneRepoRequest) (CloneRepoResult, error)
@@ -98,6 +99,15 @@ func (m *MockService) GetCurrentAccount(ctx context.Context, jwt string) (*Accou
 		return m.GetCurrentAccountFunc(ctx, jwt)
 	}
 	return nil, contractkit.MockNotSet("MockService", "GetCurrentAccount")
+}
+
+// ListPendingMlRemediations records the call and delegates to ListPendingMlRemediationsFunc when set.
+func (m *MockService) ListPendingMlRemediations(ctx context.Context, jwt string, orgID string, now time.Time) ([]MlRemediation, error) {
+	m.Recorder.Record("ListPendingMlRemediations", ctx, jwt, orgID, now)
+	if m.ListPendingMlRemediationsFunc != nil {
+		return m.ListPendingMlRemediationsFunc(ctx, jwt, orgID, now)
+	}
+	return nil, contractkit.MockNotSet("MockService", "ListPendingMlRemediations")
 }
 
 // PreviewAccountDeletionWallet records the call and delegates to PreviewAccountDeletionWalletFunc when set.
@@ -401,6 +411,30 @@ func (m *MockService) GetCurrentAccountCalls() []MockServiceGetCurrentAccountCal
 		var r MockServiceGetCurrentAccountCall
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.Jwt, _ = c.Args[1].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServiceListPendingMlRemediationsCall is one recorded call of MockService.ListPendingMlRemediations, one
+// field per parameter.
+type MockServiceListPendingMlRemediationsCall struct {
+	Ctx   context.Context
+	Jwt   string
+	OrgID string
+	Now   time.Time
+}
+
+// ListPendingMlRemediationsCalls returns every recorded ListPendingMlRemediations call, oldest first, with
+// its arguments typed. It reads the same log as Calls("ListPendingMlRemediations").
+func (m *MockService) ListPendingMlRemediationsCalls() []MockServiceListPendingMlRemediationsCall {
+	var out []MockServiceListPendingMlRemediationsCall
+	for _, c := range m.Recorder.Calls("ListPendingMlRemediations") {
+		var r MockServiceListPendingMlRemediationsCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Jwt, _ = c.Args[1].(string)
+		r.OrgID, _ = c.Args[2].(string)
+		r.Now, _ = c.Args[3].(time.Time)
 		out = append(out, r)
 	}
 	return out

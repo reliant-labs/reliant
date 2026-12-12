@@ -840,6 +840,7 @@ describe("the writes", () => {
       getStrategyLibraryEntry: () => client.getStrategyLibraryEntry({ ...other, key: "x" }), listIdeas: () => client.listIdeas(other), getIdea: () => client.getIdea({ ...other, id: "x" }),
       listCampaigns: () => client.listCampaigns(other), getCampaign: () => client.getCampaign({ ...other, id: "x" }), listItems: () => client.listItems(other),
       getItem: () => client.getItem({ ...other, id: "x" }), getPositioning: () => client.getPositioning(other), listClaims: () => client.listClaims(other),
+      listMetricSnapshots: () => client.listMetricSnapshots(other), upsertMetricSnapshot: () => client.upsertMetricSnapshot({ ...other, metricKey: "mau", periodStart: "2026-11-01", periodEnd: "2026-11-30", value: 1 }),
       renderDeck: () => client.renderDeck({ ...other, bodyMd: "# x" }),
       checkClaims: () => client.checkClaims({ ...other, text: "x" }), createStrategy: () => client.createStrategy({ ...other, name: "x" }),
       updateItem: () => client.updateItem({ ...other, id: "x", expectedRevision: 1 }), resolveItemSend: () => client.resolveItemSend({ ...other, id: "x", approvalHash: "x" }),
@@ -918,8 +919,9 @@ describe("the writes", () => {
     // settings rpcs (gtm_crm.proto), compose added RecordItemPublication,
     // share links six (gtm_share.proto), events eleven
     // (gtm_events.proto and UpdateGtmEventPreferences), and
+    // recorded metrics their list and upsert (gtm_metrics.proto), and
     // RenderDeck renders a DECK item's preview (gtm_deck.proto).
-    expect(GtmService.methods.length).toBe(111);
+    expect(GtmService.methods.length).toBe(113);
   });
 
   it("records a compose publication in memory, validates its URL and refuses a second publication", async () => {

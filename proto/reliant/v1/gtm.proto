@@ -10,6 +10,7 @@ import "reliant/v1/gtm_common.proto";
 import "reliant/v1/gtm_crm.proto";
 import "reliant/v1/gtm_deck.proto";
 import "reliant/v1/gtm_events.proto";
+import "reliant/v1/gtm_metrics.proto";
 import "reliant/v1/gtm_outcomes.proto";
 import "reliant/v1/gtm_prospects.proto";
 import "reliant/v1/gtm_share.proto";
@@ -795,6 +796,45 @@ service GtmService {
     option (forge.v1.method) = {
       auth_required: true
       activity: {none: "read-only check: stores nothing"}
+    };
+  }
+
+  // ListMetricSnapshots lists the org's manually recorded metric values
+  // (gtm_metrics.proto), latest period first. Retired values are left out
+  // unless asked for.
+  rpc ListMetricSnapshots(ListMetricSnapshotsRequest) returns (ListMetricSnapshotsResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {none: "read-only"}
+    };
+  }
+
+  // UpsertMetricSnapshot records a metric's value for a period (id empty) or
+  // changes one (id set, with expected_revision). The metric and period are
+  // fixed at creation; a second live value for the same metric and period is
+  // AlreadyExists (change that one, or retire it first).
+  //
+  // Who may do what:
+  //   - A person's record is VERIFIED, with them as verifier, unless they set
+  //     UNVERIFIED. A person verifies (or, changing a verified value, vouches
+  //     again) and retires.
+  //   - An agent (an agent tool or an access token) records UNVERIFIED values
+  //     only, each with its source, and edits only an UNVERIFIED value an
+  //     agent recorded. It never sets VERIFIED or RETIRED: PermissionDenied.
+  rpc UpsertMetricSnapshot(UpsertMetricSnapshotRequest) returns (UpsertMetricSnapshotResponse) {
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {
+        verb: "upsert"
+        target: {
+          kind: "gtm_metric_snapshot"
+          id: "response.snapshot.id"
+          label: "response.snapshot.metric_key"
+        }
+        scope: "org_id"
+        detail: ["status"]
+      }
     };
   }
 

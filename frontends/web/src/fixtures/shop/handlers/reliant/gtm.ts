@@ -75,6 +75,7 @@ import { timestampFromMs, timestampMs, type Timestamp } from "@bufbuild/protobuf
 import { Code, ConnectError } from "@connectrpc/connect";
 
 import { GtmActorKind } from "@/gen/reliant/v1/gtm_common_pb";
+import { GtmMetricSnapshotSchema, GtmMetricSnapshotStatus, type GtmMetricSnapshot } from "@/gen/reliant/v1/gtm_metrics_pb";
 import {
   GtmBusinessModel,
   GtmBusinessType,
@@ -226,6 +227,7 @@ export const GTM_ANSWERS = [
   "reliant.v1.GtmService/RestorePositioningRevision",
   "reliant.v1.GtmService/UpdateFirstPartySources",
   "reliant.v1.GtmService/UpsertClaim",
+  "reliant.v1.GtmService/UpsertMetricSnapshot",
   "reliant.v1.GtmService/SetAutoRulesPaused",
   "reliant.v1.GtmService/SetAutoSendCaps",
   "reliant.v1.GtmService/CreateAutoRule",
@@ -2040,6 +2042,52 @@ export function gtmHandlers({ firstRun = false }: { firstRun?: boolean } = {}) {
     checkClaims: (req) => {
       const findings = checkClaims(req.text, org(req.orgId).claims, demoNow());
       return { findings, blocking: findings.some((f) => f.blocking) };
+    },
+
+    // ── Recorded metrics (gtm_metrics.proto) ─────────────────────────────────
+    listMetricSnapshots: (req) => {
+      const key = req.metricKey?.trim().toLowerCase();
+      const rows = org(req.orgId).metrics
+        .filter((m) => (!key || m.metricKey === key) && (req.status !== undefined ? m.status === req.status : req.includeRetired || m.status !== GtmMetricSnapshotStatus.RETIRED))
+        .filter((m) => (!req.from || m.periodEnd >= req.from) && (!req.to || m.periodStart <= req.to))
+        .sort((a, b) => b.periodEnd.localeCompare(a.periodEnd) || a.metricKey.localeCompare(b.metricKey));
+      const { rows: snapshots, next } = page(rows, req.pageSize, 200, req.pageToken);
+      return { snapshots, nextPageToken: next };
+    },
+    upsertMetricSnapshot: (req) => {
+      const all = org(req.orgId);
+      const existing = req.id ? all.metrics.find((m) => m.id === req.id) : undefined;
+      if (req.id && !existing) throw notFound("metric snapshot");
+      if (existing) checkRevision(req.id, req.expectedRevision, existing.revision);
+      const metricKey = existing?.metricKey ?? (req.metricKey ?? "").trim().toLowerCase().split(/[\s-]+/).join("_");
+      const periodStart = existing?.periodStart ?? req.periodStart ?? "";
+      const periodEnd = existing?.periodEnd ?? req.periodEnd ?? "";
+      if (!existing && (!/^[a-z][a-z0-9_]{0,63}$/.test(metricKey) || !periodStart || !periodEnd || req.value === undefined)) {
+        throw new ConnectError("a new value needs its metric, period and value", Code.InvalidArgument);
+      }
+      if (periodEnd < periodStart) throw invalid("period_end", "must not be before period_start");
+      if (!existing && req.status === GtmMetricSnapshotStatus.RETIRED) throw invalid("status", "a new snapshot cannot be retired");
+      // The shop's writer is a person: their record is verified unless they say otherwise.
+      const status = req.status ?? existing?.status ?? GtmMetricSnapshotStatus.VERIFIED;
+      const live = (m: GtmMetricSnapshot) => m.status !== GtmMetricSnapshotStatus.RETIRED;
+      if (status !== GtmMetricSnapshotStatus.RETIRED && all.metrics.some((m) => m.id !== existing?.id && live(m) && m.metricKey === metricKey && m.periodStart === periodStart && m.periodEnd === periodEnd)) {
+        throw new ConnectError("this metric already has a value for this period; change that one or retire it first", Code.AlreadyExists);
+      }
+      const value = req.value ?? existing?.value ?? 0;
+      const verifying = status === GtmMetricSnapshotStatus.VERIFIED && (existing?.status !== GtmMetricSnapshotStatus.VERIFIED || value !== existing?.value);
+      const next = create(GtmMetricSnapshotSchema, {
+        ...(existing ?? { id: nextId("gtm-metric"), orgId: req.orgId, metricKey, periodStart, periodEnd, recordedBy: GTM_SAMPLE_PERSON, recordedByKind: GtmActorKind.PERSON, createdAt: nowTs() }),
+        value, status,
+        unit: req.unit ?? existing?.unit ?? "",
+        source: req.source ?? existing?.source ?? "",
+        notes: req.notes ?? existing?.notes ?? "",
+        verifiedBy: status !== GtmMetricSnapshotStatus.VERIFIED ? "" : verifying ? GTM_SAMPLE_PERSON : (existing?.verifiedBy ?? ""),
+        verifiedAt: status !== GtmMetricSnapshotStatus.VERIFIED ? undefined : verifying ? nowTs() : existing?.verifiedAt,
+        revision: (existing?.revision ?? 0) + 1,
+        updatedAt: nowTs(),
+      });
+      put(all.metrics, next);
+      return { snapshot: next, created: !existing };
     },
 
     // ── Voice and messaging ──────────────────────────────────────────────────
