@@ -481,6 +481,8 @@ func classify(err error, op string) error {
 		return ErrChannelExists
 	case store.GtmClaimConstraintOrgIDTextNormKey:
 		return ErrClaimExists
+	case store.GtmMetricSnapshotConstraintOneLiveIdx:
+		return ErrMetricSnapshotExists
 	default:
 		if orm.IsCheckViolation(err) {
 			return &ValidationError{Field: name, Reason: "violates a constraint"}

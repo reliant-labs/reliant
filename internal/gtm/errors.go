@@ -164,6 +164,10 @@ var (
 	// ErrClaimExists is a claim text the org already holds (AlreadyExists).
 	ErrClaimExists = svcerr.AlreadyExists("a claim with this text already exists")
 
+	// ErrMetricSnapshotExists is a second live value for a metric and period
+	// (AlreadyExists): change the one there is, or retire it first.
+	ErrMetricSnapshotExists = svcerr.AlreadyExists("this metric already has a value for this period; change that one or retire it first")
+
 	// ErrAnalyticsUnavailable is ReadProductAnalytics in a process with no
 	// analytics client (Unavailable).
 	ErrAnalyticsUnavailable = svcerr.Unavailable("product analytics is not configured")
