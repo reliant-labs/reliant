@@ -8,7 +8,9 @@ import "forge/v1/forge.proto";
 import "google/protobuf/timestamp.proto";
 import "reliant/v1/gtm_common.proto";
 import "reliant/v1/gtm_crm.proto";
+import "reliant/v1/gtm_deck.proto";
 import "reliant/v1/gtm_events.proto";
+import "reliant/v1/gtm_metrics.proto";
 import "reliant/v1/gtm_outcomes.proto";
 import "reliant/v1/gtm_prospects.proto";
 import "reliant/v1/gtm_steps.proto";
@@ -791,6 +793,59 @@ service GtmService {
     option (forge.v1.method) = {
       auth_required: true
       activity: {none: "read-only check: stores nothing"}
+    };
+  }
+
+  // ListMetricSnapshots lists the org's manually recorded metric values
+  // (gtm_metrics.proto), latest period first. Retired values are left out
+  // unless asked for.
+  rpc ListMetricSnapshots(ListMetricSnapshotsRequest) returns (ListMetricSnapshotsResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {none: "read-only"}
+    };
+  }
+
+  // UpsertMetricSnapshot records a metric's value for a period (id empty) or
+  // changes one (id set, with expected_revision). The metric and period are
+  // fixed at creation; a second live value for the same metric and period is
+  // AlreadyExists (change that one, or retire it first).
+  //
+  // Who may do what:
+  //   - A person's record is VERIFIED, with them as verifier, unless they set
+  //     UNVERIFIED. A person verifies (or, changing a verified value, vouches
+  //     again) and retires.
+  //   - An agent (an agent tool or an access token) records UNVERIFIED values
+  //     only, each with its source, and edits only an UNVERIFIED value an
+  //     agent recorded. It never sets VERIFIED or RETIRED: PermissionDenied.
+  rpc UpsertMetricSnapshot(UpsertMetricSnapshotRequest) returns (UpsertMetricSnapshotResponse) {
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {
+        verb: "upsert"
+        target: {
+          kind: "gtm_metric_snapshot"
+          id: "response.snapshot.id"
+          label: "response.snapshot.metric_key"
+        }
+        scope: "org_id"
+        detail: ["status"]
+      }
+    };
+  }
+
+  // RenderDeck renders DECK markdown (gtm_deck.proto) as one self-contained
+  // HTML slide deck: keyboard navigation, speaker notes, and a print
+  // stylesheet with one slide per page (the browser's "Save as PDF" is the
+  // deck's PDF). It renders the text given, saved or not, and stores
+  // nothing. The page carries its own Content-Security-Policy; show it in a
+  // sandboxed frame (allow-scripts, never allow-same-origin).
+  rpc RenderDeck(RenderDeckRequest) returns (RenderDeckResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {none: "read-only render: stores nothing"}
     };
   }
 
@@ -1880,6 +1935,11 @@ enum GtmItemFormat {
   GTM_ITEM_FORMAT_MEDIA_PITCH = 6;
   GTM_ITEM_FORMAT_AD = 7;
   GTM_ITEM_FORMAT_OTHER = 8;
+  // A slide deck: markdown, one slide per section separated by a "---"
+  // line; a "Note:" line starts the slide's speaker notes and a "Source:"
+  // line is its footnote (internal/gtm/deck). RenderDeck shows it as a
+  // presentation. No auto-approve rule covers a deck.
+  GTM_ITEM_FORMAT_DECK = 9;
 }
 
 // GtmAssetStatus is whether an asset's bytes are in place.
@@ -2195,6 +2255,34 @@ message GtmChannel {
   // known from the channel's key; empty for none. Read-only: a person
   // publishes there and records the post with RecordItemPublication.
   string compose_network = 18;
+  // The utm_source and utm_medium its items' links are tagged with, when the
+  // org tags links (GtmSettings.links); empty derives them: the source is
+  // its key, the medium a standard one from its channel_types and the
+  // item's format (email, social, paid_social, cpc, pr or referral).
+  string utm_source = 19;
+  string utm_medium = 20;
+  // Its own say on tagging; DEFAULT follows the org's skipped channel types.
+  GtmChannelLinkTagging link_tagging = 21;
+}
+
+// GtmChannelLinkTagging is whether a channel's items' links are tagged.
+enum GtmChannelLinkTagging {
+  GTM_CHANNEL_LINK_TAGGING_UNSPECIFIED = 0;
+  // As the org's skipped channel types say (GtmLinkSettings).
+  GTM_CHANNEL_LINK_TAGGING_DEFAULT = 1;
+  // Always tagged, whatever its types.
+  GTM_CHANNEL_LINK_TAGGING_TAG = 2;
+  // Never tagged.
+  GTM_CHANNEL_LINK_TAGGING_SKIP = 3;
+}
+
+// GtmUtmTagging is whether an item's links are tagged when it is saved.
+enum GtmUtmTagging {
+  GTM_UTM_TAGGING_UNSPECIFIED = 0;
+  // Tagged when the org tags links.
+  GTM_UTM_TAGGING_AUTO = 1;
+  // Never tagged. Turning it off strips no tag already in the body.
+  GTM_UTM_TAGGING_OFF = 2;
 }
 
 // GtmChannelTypeList is a whole channel_types list, so an update can tell
@@ -2371,6 +2459,11 @@ message GtmCampaign {
   string direction_updated_by = 15;
   GtmActorKind direction_updated_by_kind = 16;
   google.protobuf.Timestamp direction_updated_at = 17;
+  // The utm_campaign its items' links are tagged with: a slug unique in the
+  // org, assigned from its name the first time a link needs it; empty until
+  // then. A person may rename it; links already out keep the old key, which
+  // stays the campaign's for its results.
+  string utm_campaign = 18;
 }
 
 // GtmChannelIdList is a whole list of channel ids, so an update can tell
@@ -2491,6 +2584,16 @@ message GtmItem {
   GtmPublication latest_publication = 39;
   // The event it was drafted for; empty for none.
   string event_id = 40;
+  // Whether its links are tagged when it is saved. The tags are in body_md:
+  // what a person reviews, approves and sends.
+  GtmUtmTagging utm_tagging = 42;
+  // Read-only, GetItem and a save's result only (0 in every list): its links
+  // to the org's first-party domains that carry utm_* parameters.
+  int32 tagged_links = 43;
+  // Read-only, GetItem and a save's result only: why its links are not
+  // tagged (no first-party domain, a skipped channel …), or why a link was
+  // left untagged; empty otherwise.
+  string link_note = 44;
 }
 
 // GtmPublicationStatus is where one publication of an item to a channel is.
@@ -2890,6 +2993,14 @@ message CreateChannelRequest {
   // INTEGRATED gmail only: the send-as alias (a person's to set); empty is
   // the primary address.
   string from_address = 10 [(buf.validate.field).string.max_len = 320];
+  // Overrides of the derived utm_source and utm_medium; empty derives them.
+  string utm_source = 11 [(buf.validate.field).string.pattern = "^$|^[a-z0-9][a-z0-9_-]{0,63}$"];
+  string utm_medium = 12 [(buf.validate.field).string.pattern = "^$|^[a-z0-9][a-z0-9_-]{0,63}$"];
+  // Unset: DEFAULT.
+  optional GtmChannelLinkTagging link_tagging = 13 [(buf.validate.field).enum = {
+    defined_only: true
+    not_in: [0]
+  }];
 }
 
 message ListGmailSendAsRequest {
@@ -2958,6 +3069,14 @@ message UpdateChannelRequest {
   // the channel sends from the primary address. A change voids every
   // approval card issued for the channel's emails.
   optional string from_address = 12 [(buf.validate.field).string.max_len = 320];
+  // When set, replace the overrides (empty derives them again) and the
+  // channel's say on tagging.
+  optional string utm_source = 13 [(buf.validate.field).string.pattern = "^$|^[a-z0-9][a-z0-9_-]{0,63}$"];
+  optional string utm_medium = 14 [(buf.validate.field).string.pattern = "^$|^[a-z0-9][a-z0-9_-]{0,63}$"];
+  optional GtmChannelLinkTagging link_tagging = 15 [(buf.validate.field).enum = {
+    defined_only: true
+    not_in: [0]
+  }];
 }
 
 message UpdateChannelResponse {
@@ -3388,6 +3507,9 @@ message CreateCampaignRequest {
   // The agent direction (GtmCampaign.direction_md). An agent may set it only
   // on a DRAFT campaign (PermissionDenied otherwise).
   string direction_md = 11 [(buf.validate.field).string.max_len = 20000];
+  // Its utm_campaign key; empty assigns one from its name when a link first
+  // needs it.
+  string utm_campaign = 12 [(buf.validate.field).string.pattern = "^$|^[a-z0-9][a-z0-9-]{0,63}$"];
 }
 
 message CreateCampaignResponse {
@@ -3423,6 +3545,9 @@ message UpdateCampaignRequest {
   // proposes the direction in the chat for a person to apply); a person
   // always may.
   optional string direction_md = 14 [(buf.validate.field).string.max_len = 20000];
+  // When set, renames its utm_campaign key. A key another campaign of the
+  // org has, or had, is InvalidArgument.
+  optional string utm_campaign = 15 [(buf.validate.field).string.pattern = "^[a-z0-9][a-z0-9-]{0,63}$"];
 }
 
 message UpdateCampaignResponse {
@@ -3537,6 +3662,11 @@ message CreateItemRequest {
   // The event it is drafted for; empty for none. Not content: linking an
   // item to an event never sends it back to review.
   string event_id = 17;
+  // Whether its links are tagged when the org tags links; unset is AUTO.
+  optional GtmUtmTagging utm_tagging = 18 [(buf.validate.field).enum = {
+    defined_only: true
+    not_in: [0]
+  }];
 }
 
 message CreateItemResponse {
@@ -3615,6 +3745,12 @@ message UpdateItemRequest {
   }];
   // When set, links that event; "" unlinks it. Not content.
   optional string event_id = 35;
+  // Set: tags its links on its saves (AUTO) or not (OFF). Not a content
+  // edit: OFF strips no tag; the person edits them out.
+  optional GtmUtmTagging utm_tagging = 36 [(buf.validate.field).enum = {
+    defined_only: true
+    not_in: [0]
+  }];
 }
 
 message UpdateItemResponse {

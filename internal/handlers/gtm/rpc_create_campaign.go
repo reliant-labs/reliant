@@ -38,6 +38,7 @@ func (s *Service) CreateCampaign(
 		PlannedFormats:    formatsIn(m.GetPlannedFormats()),
 		TemplateKey:       m.GetTemplateKey(),
 		DirectionMD:       m.GetDirectionMd(),
+		UTMCampaign:       m.GetUtmCampaign(),
 	})
 	if err != nil {
 		return nil, wireErr(err)

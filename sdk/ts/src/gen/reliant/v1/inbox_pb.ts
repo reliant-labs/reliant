@@ -20,7 +20,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file reliant/v1/inbox.proto.
  */
 export const file_reliant_v1_inbox: GenFile = /*@__PURE__*/
-  fileDesc("ChZyZWxpYW50L3YxL2luYm94LnByb3RvEgpyZWxpYW50LnYxIqcBChBMaXN0SW5ib3hSZXF1ZXN0EhIKBWxpbWl0GAEgASgFSACIAQESFwoKcHJvamVjdF9pZBgCIAEoCUgBiAEBEhMKBm9yZ19pZBgDIAEoCUgCiAEBEi0KCmNhdGVnb3JpZXMYBCADKA4yGS5yZWxpYW50LnYxLkluYm94Q2F0ZWdvcnlCCAoGX2xpbWl0Qg0KC19wcm9qZWN0X2lkQgkKB19vcmdfaWQi0QEKEUxpc3RJbmJveFJlc3BvbnNlEiQKBWl0ZW1zGAEgAygLMhUucmVsaWFudC52MS5JbmJveEl0ZW0SFgoOYmxvY2tpbmdfY291bnQYAiABKAUSGQoRaGFzX2luZm9ybWF0aW9uYWwYAyABKAgSEQoJdHJ1bmNhdGVkGAQgASgIEhwKFG90aGVyX3Byb2plY3RzX2NvdW50GAUgASgFEhoKEmhvdXNla2VlcGluZ19jb3VudBgGIAEoBRIWCg5oYWJpdHVhbF9jb3VudBgHIAEoBSLICwoJSW5ib3hJdGVtEicKBGtpbmQYASABKA4yGS5yZWxpYW50LnYxLkluYm94SXRlbUtpbmQSDwoHaXRlbV9pZBgCIAEoCRIPCgdjaGF0X2lkGAMgASgJEg4KBnJ1bl9pZBgEIAEoCRISCgp0cmlnZ2VyX2lkGAUgASgJEhQKDHRyaWdnZXJfbmFtZRgGIAEoCRISCgpwcm9qZWN0X2lkGAcgASgJEhQKDHByb2plY3RfbmFtZRgIIAEoCRIVCg13b3JrZmxvd19uYW1lGAkgASgJEhIKCmNoYXRfdGl0bGUYCiABKAkSFQoNd2FpdGluZ19zaW5jZRgLIAEoCRIrCghjYXRlZ29yeRgMIAEoDjIZLnJlbGlhbnQudjEuSW5ib3hDYXRlZ29yeRIQCghoYWJpdHVhbBgNIAEoCBItCghhcHByb3ZhbBgUIAEoCzIZLnJlbGlhbnQudjEuSW5ib3hBcHByb3ZhbEgAEi0KCHF1ZXN0aW9uGBUgASgLMhkucmVsaWFudC52MS5JbmJveFF1ZXN0aW9uSAASQQoTd2FpdGluZ19mb3JfbWFjaGluZRgWIAEoCzIiLnJlbGlhbnQudjEuSW5ib3hXYWl0aW5nRm9yTWFjaGluZUgAEkAKEmF1dG9tYXRpb25fZmFpbGluZxgXIAEoCzIiLnJlbGlhbnQudjEuSW5ib3hBdXRvbWF0aW9uRmFpbGluZ0gAEksKGGF1dG9tYXRpb25fbGF1bmNoX2ZhaWxlZBgYIAEoCzInLnJlbGlhbnQudjEuSW5ib3hBdXRvbWF0aW9uTGF1bmNoRmFpbGVkSAASKwoHc3RvcmFnZRgaIAEoCzIYLnJlbGlhbnQudjEuSW5ib3hTdG9yYWdlSAASRwoWYXV0b21hdGlvbl9uZWVkc19zZXR1cBgbIAEoCzIlLnJlbGlhbnQudjEuSW5ib3hBdXRvbWF0aW9uTmVlZHNTZXR1cEgAEjEKCHJlY292ZXJ5GBwgASgLMh0ucmVsaWFudC52MS5SZWNvdmVyeUluYm94SXRlbUgAEkUKFWF1dG9tYXRpb25fcnVuX3BhdXNlZBgdIAEoCzIkLnJlbGlhbnQudjEuSW5ib3hBdXRvbWF0aW9uUnVuUGF1c2VkSAASUwocYXV0b21hdGlvbl9kZWZpbml0aW9uX2Jyb2tlbhgeIAEoCzIrLnJlbGlhbnQudjEuSW5ib3hBdXRvbWF0aW9uRGVmaW5pdGlvbkJyb2tlbkgAEjwKEHdvcmt0cmVlX3JlY2xhaW0YHyABKAsyIC5yZWxpYW50LnYxLkluYm94V29ya3RyZWVSZWNsYWltSAASOgoPd29ya3RyZWVfbWFya2VkGCAgASgLMh8ucmVsaWFudC52MS5JbmJveFdvcmt0cmVlTWFya2VkSAASTAoZb3JnX3Byb3ZpZGVyX2tleV9yZWplY3RlZBghIAEoCzInLnJlbGlhbnQudjEuSW5ib3hPcmdQcm92aWRlcktleVJlamVjdGVkSAASTAoZYXV0b21hdGlvbl9ub19vcmdfYWNjb3VudBgiIAEoCzInLnJlbGlhbnQudjEuSW5ib3hBdXRvbWF0aW9uTm9PcmdBY2NvdW50SAASWgogYXV0b21hdGlvbnNfb25fcGVyc29uYWxfYWNjb3VudHMYIyABKAsyLi5yZWxpYW50LnYxLkluYm94QXV0b21hdGlvbnNPblBlcnNvbmFsQWNjb3VudHNIABJLChhjb25uZWN0aW9uX2dyYW50X3JlcXVlc3QYJCABKAsyJy5yZWxpYW50LnYxLkluYm94Q29ubmVjdGlvbkdyYW50UmVxdWVzdEgAEjgKDnNlY3JldF9yZXF1ZXN0GCUgASgLMh4ucmVsaWFudC52MS5JbmJveFNlY3JldFJlcXVlc3RIAEIJCgdwYXlsb2FkSgQIGRAaUgxydW5fZmluaXNoZWQihAEKG0luYm94T3JnUHJvdmlkZXJLZXlSZWplY3RlZBIOCgZvcmdfaWQYASABKAkSEgoKYWNjb3VudF9pZBgCIAEoCRIQCghwcm92aWRlchgDIAEoCRINCgVsYWJlbBgEIAEoCRIQCghrZXlfaGludBgFIAEoCRIOCgZyZWFzb24YBiABKAkiVgoSSW5ib3hTZWNyZXRSZXF1ZXN0EisKBGNhcmQYASABKAsyHS5yZWxpYW50LnYxLlNlY3JldFJlcXVlc3RDYXJkEhMKC2FwcHJvdmFsX2lkGAIgASgJIr4BChtJbmJveENvbm5lY3Rpb25HcmFudFJlcXVlc3QSEgoKcmVxdWVzdF9pZBgBIAEoCRIVCg1jb25uZWN0aW9uX2lkGAIgASgJEhcKD2Nvbm5lY3Rpb25fbmFtZRgDIAEoCRIOCgZvcmdfaWQYBCABKAkSNQoId29ya2Zsb3cYBSABKAsyIy5yZWxpYW50LnYxLkNvbm5lY3Rpb25HcmFudFdvcmtmbG93EhQKDHJlcXVlc3RlZF9ieRgGIAEoCSJUChtJbmJveEF1dG9tYXRpb25Ob09yZ0FjY291bnQSDgoGb3JnX2lkGAEgASgJEhUKDW93bmVyX3VzZXJfaWQYAiABKAkSDgoGZGV0YWlsGAMgASgJIlgKIkluYm94QXV0b21hdGlvbnNPblBlcnNvbmFsQWNjb3VudHMSDgoGb3JnX2lkGAEgASgJEg0KBWNvdW50GAIgASgFEhMKC3RyaWdnZXJfaWRzGAMgAygJIioKGEluYm94QXV0b21hdGlvblJ1blBhdXNlZBIOCgZyZWFzb24YASABKAkiiwIKEVJlY292ZXJ5SW5ib3hJdGVtEhMKC3JlY292ZXJ5X2lkGAEgASgJEhoKEnNvdXJjZV93b3JrdHJlZV9pZBgCIAEoCRIcChRzb3VyY2Vfd29ya3RyZWVfbmFtZRgDIAEoCRISCgpwcm9qZWN0X2lkGAQgASgJEhQKDHByb2plY3RfbmFtZRgFIAEoCRINCgVwaGFzZRgGIAEoCRIWCg5jaGVja291dF9jb3VudBgHIAEoBRISCgpsYXN0X2Vycm9yGAggASgJEhEKCW9wZXJhdGlvbhgJIAEoCRIVCg1vcGVyYXRpb25fa2V5GAogASgJEhgKEHRhcmdldF9kYWVtb25faWQYCyABKAkiswEKDUluYm94QXBwcm92YWwSEwoLYXBwcm92YWxfaWQYASABKAkSLwoNYXBwcm92YWxfdHlwZRgCIAEoDjIYLnJlbGlhbnQudjEuQXBwcm92YWxUeXBlEg0KBXRpdGxlGAMgASgJEhAKCGJhdGNoX2lkGAcgASgJSgQIBBAFSgQIBRAGSgQIBhAHUgl0b29sX25hbWVSDHRvb2xfY2FsbF9pZFIQYXJndW1lbnRfc3VtbWFyeSJ6Cg1JbmJveFF1ZXN0aW9uEhMKC3F1ZXN0aW9uX2lkGAEgASgJEhEKCXRocmVhZF9pZBgCIAEoCRIOCgZwcm9tcHQYAyABKAkSFQoIbWV0YWRhdGEYBCABKAlIAIgBARINCgVhc3luYxgFIAEoCEILCglfbWV0YWRhdGEiQAoWSW5ib3hXYWl0aW5nRm9yTWFjaGluZRIRCglkYWVtb25faWQYASABKAkSEwoLZGFlbW9uX25hbWUYAiABKAkizQEKFkluYm94QXV0b21hdGlvbkZhaWxpbmcSKQoGaGVhbHRoGAEgASgLMhkucmVsaWFudC52MS5UcmlnZ2VySGVhbHRoEh0KEGxhc3RfcnVuX2NoYXRfaWQYAiABKAlIAIgBARIUCgxpbmNpZGVudF9rZXkYAyABKAkSFwoPYXR0ZW50aW9uX3N0YXRlGAQgASgJEhUKDWZhaWx1cmVfY2xhc3MYBSABKAkSDgoGZGV0YWlsGAYgASgJQhMKEV9sYXN0X3J1bl9jaGF0X2lkIpIBCh9JbmJveEF1dG9tYXRpb25EZWZpbml0aW9uQnJva2VuEjYKCmRlZmluaXRpb24YASABKAsyIi5yZWxpYW50LnYxLlRyaWdnZXJFdmVudERlZmluaXRpb24SNwoLYXV0b21hdGlvbnMYAiADKAsyIi5yZWxpYW50LnYxLkluYm94UmVmdXNlZEF1dG9tYXRpb24iQgoWSW5ib3hSZWZ1c2VkQXV0b21hdGlvbhISCgp0cmlnZ2VyX2lkGAEgASgJEhQKDHRyaWdnZXJfbmFtZRgCIAEoCSJKChlJbmJveEF1dG9tYXRpb25OZWVkc1NldHVwEi0KBmlzc3VlcxgBIAMoCzIdLnJlbGlhbnQudjEuVHJpZ2dlclNldHVwSXNzdWUiXQobSW5ib3hBdXRvbWF0aW9uTGF1bmNoRmFpbGVkEg4KBnJlYXNvbhgBIAEoCRIQCghldmVudF9pZBgCIAEoCRIcChRjb25zZWN1dGl2ZV9mYWlsdXJlcxgDIAEoBSIrChdEaXNtaXNzSW5ib3hJdGVtUmVxdWVzdBIQCghpdGVtX2lkcxgCIAMoCSIaChhEaXNtaXNzSW5ib3hJdGVtUmVzcG9uc2UiKwoXUmVzdG9yZUluYm94SXRlbVJlcXVlc3QSEAoIaXRlbV9pZHMYASADKAkiGgoYUmVzdG9yZUluYm94SXRlbVJlc3BvbnNlIpsCCgxJbmJveFN0b3JhZ2USEQoJZGFlbW9uX2lkGAEgASgJEhMKC2RhZW1vbl9uYW1lGAIgASgJEhAKCGRpc2tfbG93GAUgASgIEhMKC3JlcG9ydGVkX2F0GAYgASgJEiYKBGhlbGQYByADKAsyGC5yZWxpYW50LnYxLkhlbGRXb3JrdHJlZRIOCgZvbmxpbmUYCCABKAgSJwoHdm9sdW1lcxgJIAMoCzIWLnJlbGlhbnQudjEuRGlza1ZvbHVtZRIsCglwcm9jZXNzZXMYCiABKAsyGS5yZWxpYW50LnYxLlByb2Nlc3NSZXBvcnRKBAgDEARKBAgEEAVSD2Rpc2tfZnJlZV9ieXRlc1IQZGlza190b3RhbF9ieXRlcyLDAQoMSGVsZFdvcmt0cmVlEhMKC3dvcmt0cmVlX2lkGAEgASgJEgwKBG5hbWUYAiABKAkSFAoMcHJvamVjdF9uYW1lGAMgASgJEgwKBHBhdGgYBCABKAkSDgoGcmVhc29uGAUgASgJEg4KBmRldGFpbBgGIAEoCRISCgpzaXplX2J5dGVzGAcgASgDEhEKCXJlbW92YWJsZRgIIAEoCBIQCghjbGVhbmluZxgJIAEoCBITCgtmb3JnZXR0YWJsZRgKIAEoCCK4AQoUSW5ib3hXb3JrdHJlZVJlY2xhaW0SEQoJZGFlbW9uX2lkGAEgASgJEhMKC2RhZW1vbl9uYW1lGAIgASgJEg4KBm9ubGluZRgDIAEoCBITCgtyZXBvcnRlZF9hdBgEIAEoCRIMCgRtb2RlGAUgASgJEjYKCXByb3Bvc2FscxgGIAMoCzIjLnJlbGlhbnQudjEuV29ya3RyZWVSZWNsYWltUHJvcG9zYWwSDQoFdG90YWwYByABKAUi2AEKE0luYm94V29ya3RyZWVNYXJrZWQSEwoLd29ya3RyZWVfaWQYASABKAkSDAoEbmFtZRgCIAEoCRIMCgRwYXRoGAMgASgJEg4KBmJyYW5jaBgEIAEoCRIRCglkYWVtb25faWQYBSABKAkSEwoLZGFlbW9uX25hbWUYBiABKAkSDwoHbWFya19pZBgHIAEoCRIRCgltYXJrZWRfYXQYCCABKAkSEgoKcmVjbGFpbV9hdBgJIAEoCRIOCgZyZWFzb24YCiABKAkSEAoIYXBwcm92ZWQYCyABKAgqrAYKDUluYm94SXRlbUtpbmQSHwobSU5CT1hfSVRFTV9LSU5EX1VOU1BFQ0lGSUVEEAASHAoYSU5CT1hfSVRFTV9LSU5EX0FQUFJPVkFMEAESHAoYSU5CT1hfSVRFTV9LSU5EX1FVRVNUSU9OEAISJwojSU5CT1hfSVRFTV9LSU5EX1dBSVRJTkdfRk9SX01BQ0hJTkUQAxImCiJJTkJPWF9JVEVNX0tJTkRfQVVUT01BVElPTl9GQUlMSU5HEAQSLAooSU5CT1hfSVRFTV9LSU5EX0FVVE9NQVRJT05fTEFVTkNIX0ZBSUxFRBAFEiQKHElOQk9YX0lURU1fS0lORF9SVU5fRklOSVNIRUQQBhoCCAESGwoXSU5CT1hfSVRFTV9LSU5EX1NUT1JBR0UQBxIqCiZJTkJPWF9JVEVNX0tJTkRfQVVUT01BVElPTl9ORUVEU19TRVRVUBAIEhwKGElOQk9YX0lURU1fS0lORF9SRUNPVkVSWRAJEikKJUlOQk9YX0lURU1fS0lORF9BVVRPTUFUSU9OX1JVTl9QQVVTRUQQChIwCixJTkJPWF9JVEVNX0tJTkRfQVVUT01BVElPTl9ERUZJTklUSU9OX0JST0tFThALEiQKIElOQk9YX0lURU1fS0lORF9XT1JLVFJFRV9SRUNMQUlNEAwSIwofSU5CT1hfSVRFTV9LSU5EX1dPUktUUkVFX01BUktFRBANEiQKIElOQk9YX0lURU1fS0lORF9QRVJTT05BTF9GVU5ESU5HEA4SLQopSU5CT1hfSVRFTV9LSU5EX09SR19QUk9WSURFUl9LRVlfUkVKRUNURUQQDxItCilJTkJPWF9JVEVNX0tJTkRfQVVUT01BVElPTl9OT19PUkdfQUNDT1VOVBAQEjQKMElOQk9YX0lURU1fS0lORF9BVVRPTUFUSU9OU19PTl9QRVJTT05BTF9BQ0NPVU5UUxAREiwKKElOQk9YX0lURU1fS0lORF9DT05ORUNUSU9OX0dSQU5UX1JFUVVFU1QQEhIiCh5JTkJPWF9JVEVNX0tJTkRfU0VDUkVUX1JFUVVFU1QQEyqnAQoNSW5ib3hDYXRlZ29yeRIeChpJTkJPWF9DQVRFR09SWV9VTlNQRUNJRklFRBAAEhwKGElOQk9YX0NBVEVHT1JZX05FRURTX1lPVRABEhgKFElOQk9YX0NBVEVHT1JZX0FMRVJUEAISHQoZSU5CT1hfQ0FURUdPUllfQVVUT01BVElPThADEh8KG0lOQk9YX0NBVEVHT1JZX0hPVVNFS0VFUElORxAEMpkDCgxJbmJveFNlcnZpY2USTQoJTGlzdEluYm94EhwucmVsaWFudC52MS5MaXN0SW5ib3hSZXF1ZXN0Gh0ucmVsaWFudC52MS5MaXN0SW5ib3hSZXNwb25zZSIDkAIBEqQBChBEaXNtaXNzSW5ib3hJdGVtEiMucmVsaWFudC52MS5EaXNtaXNzSW5ib3hJdGVtUmVxdWVzdBokLnJlbGlhbnQudjEuRGlzbWlzc0luYm94SXRlbVJlc3BvbnNlIkWiuxhBOj86PXBlci11c2VyIGluYm94IHJlYWQgc3RhdGU6IGhpZGVzIGl0ZW1zIHdpdGhvdXQgcmVzb2x2aW5nIHRoZW0SkgEKEFJlc3RvcmVJbmJveEl0ZW0SIy5yZWxpYW50LnYxLlJlc3RvcmVJbmJveEl0ZW1SZXF1ZXN0GiQucmVsaWFudC52MS5SZXN0b3JlSW5ib3hJdGVtUmVzcG9uc2UiM6K7GC86LTorcGVyLXVzZXIgaW5ib3ggcmVhZCBzdGF0ZTogdW5kb2VzIGEgZGlzbWlzc0I6WjhnaXRodWIuY29tL3JlbGlhbnQtbGFicy9yZWxpYW50L2dlbi9yZWxpYW50L3YxO3JlbGlhbnR2MWIGcHJvdG8z", [file_forge_v1_forge, file_reliant_v1_approval, file_reliant_v1_tools_daemon, file_reliant_v1_trigger]);
+  fileDesc("ChZyZWxpYW50L3YxL2luYm94LnByb3RvEgpyZWxpYW50LnYxIqcBChBMaXN0SW5ib3hSZXF1ZXN0EhIKBWxpbWl0GAEgASgFSACIAQESFwoKcHJvamVjdF9pZBgCIAEoCUgBiAEBEhMKBm9yZ19pZBgDIAEoCUgCiAEBEi0KCmNhdGVnb3JpZXMYBCADKA4yGS5yZWxpYW50LnYxLkluYm94Q2F0ZWdvcnlCCAoGX2xpbWl0Qg0KC19wcm9qZWN0X2lkQgkKB19vcmdfaWQi0QEKEUxpc3RJbmJveFJlc3BvbnNlEiQKBWl0ZW1zGAEgAygLMhUucmVsaWFudC52MS5JbmJveEl0ZW0SFgoOYmxvY2tpbmdfY291bnQYAiABKAUSGQoRaGFzX2luZm9ybWF0aW9uYWwYAyABKAgSEQoJdHJ1bmNhdGVkGAQgASgIEhwKFG90aGVyX3Byb2plY3RzX2NvdW50GAUgASgFEhoKEmhvdXNla2VlcGluZ19jb3VudBgGIAEoBRIWCg5oYWJpdHVhbF9jb3VudBgHIAEoBSKCDAoJSW5ib3hJdGVtEicKBGtpbmQYASABKA4yGS5yZWxpYW50LnYxLkluYm94SXRlbUtpbmQSDwoHaXRlbV9pZBgCIAEoCRIPCgdjaGF0X2lkGAMgASgJEg4KBnJ1bl9pZBgEIAEoCRISCgp0cmlnZ2VyX2lkGAUgASgJEhQKDHRyaWdnZXJfbmFtZRgGIAEoCRISCgpwcm9qZWN0X2lkGAcgASgJEhQKDHByb2plY3RfbmFtZRgIIAEoCRIVCg13b3JrZmxvd19uYW1lGAkgASgJEhIKCmNoYXRfdGl0bGUYCiABKAkSFQoNd2FpdGluZ19zaW5jZRgLIAEoCRIrCghjYXRlZ29yeRgMIAEoDjIZLnJlbGlhbnQudjEuSW5ib3hDYXRlZ29yeRIQCghoYWJpdHVhbBgNIAEoCBItCghhcHByb3ZhbBgUIAEoCzIZLnJlbGlhbnQudjEuSW5ib3hBcHByb3ZhbEgAEi0KCHF1ZXN0aW9uGBUgASgLMhkucmVsaWFudC52MS5JbmJveFF1ZXN0aW9uSAASQQoTd2FpdGluZ19mb3JfbWFjaGluZRgWIAEoCzIiLnJlbGlhbnQudjEuSW5ib3hXYWl0aW5nRm9yTWFjaGluZUgAEkAKEmF1dG9tYXRpb25fZmFpbGluZxgXIAEoCzIiLnJlbGlhbnQudjEuSW5ib3hBdXRvbWF0aW9uRmFpbGluZ0gAEksKGGF1dG9tYXRpb25fbGF1bmNoX2ZhaWxlZBgYIAEoCzInLnJlbGlhbnQudjEuSW5ib3hBdXRvbWF0aW9uTGF1bmNoRmFpbGVkSAASKwoHc3RvcmFnZRgaIAEoCzIYLnJlbGlhbnQudjEuSW5ib3hTdG9yYWdlSAASRwoWYXV0b21hdGlvbl9uZWVkc19zZXR1cBgbIAEoCzIlLnJlbGlhbnQudjEuSW5ib3hBdXRvbWF0aW9uTmVlZHNTZXR1cEgAEjEKCHJlY292ZXJ5GBwgASgLMh0ucmVsaWFudC52MS5SZWNvdmVyeUluYm94SXRlbUgAEkUKFWF1dG9tYXRpb25fcnVuX3BhdXNlZBgdIAEoCzIkLnJlbGlhbnQudjEuSW5ib3hBdXRvbWF0aW9uUnVuUGF1c2VkSAASUwocYXV0b21hdGlvbl9kZWZpbml0aW9uX2Jyb2tlbhgeIAEoCzIrLnJlbGlhbnQudjEuSW5ib3hBdXRvbWF0aW9uRGVmaW5pdGlvbkJyb2tlbkgAEjwKEHdvcmt0cmVlX3JlY2xhaW0YHyABKAsyIC5yZWxpYW50LnYxLkluYm94V29ya3RyZWVSZWNsYWltSAASOgoPd29ya3RyZWVfbWFya2VkGCAgASgLMh8ucmVsaWFudC52MS5JbmJveFdvcmt0cmVlTWFya2VkSAASTAoZb3JnX3Byb3ZpZGVyX2tleV9yZWplY3RlZBghIAEoCzInLnJlbGlhbnQudjEuSW5ib3hPcmdQcm92aWRlcktleVJlamVjdGVkSAASTAoZYXV0b21hdGlvbl9ub19vcmdfYWNjb3VudBgiIAEoCzInLnJlbGlhbnQudjEuSW5ib3hBdXRvbWF0aW9uTm9PcmdBY2NvdW50SAASWgogYXV0b21hdGlvbnNfb25fcGVyc29uYWxfYWNjb3VudHMYIyABKAsyLi5yZWxpYW50LnYxLkluYm94QXV0b21hdGlvbnNPblBlcnNvbmFsQWNjb3VudHNIABJLChhjb25uZWN0aW9uX2dyYW50X3JlcXVlc3QYJCABKAsyJy5yZWxpYW50LnYxLkluYm94Q29ubmVjdGlvbkdyYW50UmVxdWVzdEgAEjgKDm1sX3JlbWVkaWF0aW9uGCUgASgLMh4ucmVsaWFudC52MS5JbmJveE1sUmVtZWRpYXRpb25IABI4Cg5zZWNyZXRfcmVxdWVzdBgmIAEoCzIeLnJlbGlhbnQudjEuSW5ib3hTZWNyZXRSZXF1ZXN0SABCCQoHcGF5bG9hZEoECBkQGlIMcnVuX2ZpbmlzaGVkIoQBChtJbmJveE9yZ1Byb3ZpZGVyS2V5UmVqZWN0ZWQSDgoGb3JnX2lkGAEgASgJEhIKCmFjY291bnRfaWQYAiABKAkSEAoIcHJvdmlkZXIYAyABKAkSDQoFbGFiZWwYBCABKAkSEAoIa2V5X2hpbnQYBSABKAkSDgoGcmVhc29uGAYgASgJIlYKEkluYm94U2VjcmV0UmVxdWVzdBIrCgRjYXJkGAEgASgLMh0ucmVsaWFudC52MS5TZWNyZXRSZXF1ZXN0Q2FyZBITCgthcHByb3ZhbF9pZBgCIAEoCSK+AQobSW5ib3hDb25uZWN0aW9uR3JhbnRSZXF1ZXN0EhIKCnJlcXVlc3RfaWQYASABKAkSFQoNY29ubmVjdGlvbl9pZBgCIAEoCRIXCg9jb25uZWN0aW9uX25hbWUYAyABKAkSDgoGb3JnX2lkGAQgASgJEjUKCHdvcmtmbG93GAUgASgLMiMucmVsaWFudC52MS5Db25uZWN0aW9uR3JhbnRXb3JrZmxvdxIUCgxyZXF1ZXN0ZWRfYnkYBiABKAkiVAobSW5ib3hBdXRvbWF0aW9uTm9PcmdBY2NvdW50Eg4KBm9yZ19pZBgBIAEoCRIVCg1vd25lcl91c2VyX2lkGAIgASgJEg4KBmRldGFpbBgDIAEoCSJYCiJJbmJveEF1dG9tYXRpb25zT25QZXJzb25hbEFjY291bnRzEg4KBm9yZ19pZBgBIAEoCRINCgVjb3VudBgCIAEoBRITCgt0cmlnZ2VyX2lkcxgDIAMoCSLNAgoSSW5ib3hNbFJlbWVkaWF0aW9uEg4KBm9yZ19pZBgBIAEoCRIRCglhY3Rpb25faWQYAiABKAkSEgoKY2x1c3Rlcl9pZBgDIAEoCRILCgNlbnYYBCABKAkSDAoEcnVsZRgFIAEoCRIOCgZhY3Rpb24YBiABKAkSFAoMc3ViamVjdF9raW5kGAcgASgJEhQKDHN1YmplY3RfbmFtZRgIIAEoCRIZChFzdWJqZWN0X25hbWVzcGFjZRgJIAEoCRIQCghydW5fbmFtZRgKIAEoCRIVCg1ydW5fbmFtZXNwYWNlGAsgASgJEhIKCmZpbmRpbmdfaWQYDCABKAkSDgoGcmVhc29uGA0gASgJEhIKCmV4cGlyZXNfYXQYDiABKAkSDQoFc3RhdGUYDyABKAkSDAoEbW9kZRgQIAEoCRIQCghvcmdfc2x1ZxgRIAEoCSIqChhJbmJveEF1dG9tYXRpb25SdW5QYXVzZWQSDgoGcmVhc29uGAEgASgJIosCChFSZWNvdmVyeUluYm94SXRlbRITCgtyZWNvdmVyeV9pZBgBIAEoCRIaChJzb3VyY2Vfd29ya3RyZWVfaWQYAiABKAkSHAoUc291cmNlX3dvcmt0cmVlX25hbWUYAyABKAkSEgoKcHJvamVjdF9pZBgEIAEoCRIUCgxwcm9qZWN0X25hbWUYBSABKAkSDQoFcGhhc2UYBiABKAkSFgoOY2hlY2tvdXRfY291bnQYByABKAUSEgoKbGFzdF9lcnJvchgIIAEoCRIRCglvcGVyYXRpb24YCSABKAkSFQoNb3BlcmF0aW9uX2tleRgKIAEoCRIYChB0YXJnZXRfZGFlbW9uX2lkGAsgASgJIrMBCg1JbmJveEFwcHJvdmFsEhMKC2FwcHJvdmFsX2lkGAEgASgJEi8KDWFwcHJvdmFsX3R5cGUYAiABKA4yGC5yZWxpYW50LnYxLkFwcHJvdmFsVHlwZRINCgV0aXRsZRgDIAEoCRIQCghiYXRjaF9pZBgHIAEoCUoECAQQBUoECAUQBkoECAYQB1IJdG9vbF9uYW1lUgx0b29sX2NhbGxfaWRSEGFyZ3VtZW50X3N1bW1hcnkiegoNSW5ib3hRdWVzdGlvbhITCgtxdWVzdGlvbl9pZBgBIAEoCRIRCgl0aHJlYWRfaWQYAiABKAkSDgoGcHJvbXB0GAMgASgJEhUKCG1ldGFkYXRhGAQgASgJSACIAQESDQoFYXN5bmMYBSABKAhCCwoJX21ldGFkYXRhIkAKFkluYm94V2FpdGluZ0Zvck1hY2hpbmUSEQoJZGFlbW9uX2lkGAEgASgJEhMKC2RhZW1vbl9uYW1lGAIgASgJIs0BChZJbmJveEF1dG9tYXRpb25GYWlsaW5nEikKBmhlYWx0aBgBIAEoCzIZLnJlbGlhbnQudjEuVHJpZ2dlckhlYWx0aBIdChBsYXN0X3J1bl9jaGF0X2lkGAIgASgJSACIAQESFAoMaW5jaWRlbnRfa2V5GAMgASgJEhcKD2F0dGVudGlvbl9zdGF0ZRgEIAEoCRIVCg1mYWlsdXJlX2NsYXNzGAUgASgJEg4KBmRldGFpbBgGIAEoCUITChFfbGFzdF9ydW5fY2hhdF9pZCKSAQofSW5ib3hBdXRvbWF0aW9uRGVmaW5pdGlvbkJyb2tlbhI2CgpkZWZpbml0aW9uGAEgASgLMiIucmVsaWFudC52MS5UcmlnZ2VyRXZlbnREZWZpbml0aW9uEjcKC2F1dG9tYXRpb25zGAIgAygLMiIucmVsaWFudC52MS5JbmJveFJlZnVzZWRBdXRvbWF0aW9uIkIKFkluYm94UmVmdXNlZEF1dG9tYXRpb24SEgoKdHJpZ2dlcl9pZBgBIAEoCRIUCgx0cmlnZ2VyX25hbWUYAiABKAkiSgoZSW5ib3hBdXRvbWF0aW9uTmVlZHNTZXR1cBItCgZpc3N1ZXMYASADKAsyHS5yZWxpYW50LnYxLlRyaWdnZXJTZXR1cElzc3VlIl0KG0luYm94QXV0b21hdGlvbkxhdW5jaEZhaWxlZBIOCgZyZWFzb24YASABKAkSEAoIZXZlbnRfaWQYAiABKAkSHAoUY29uc2VjdXRpdmVfZmFpbHVyZXMYAyABKAUiKwoXRGlzbWlzc0luYm94SXRlbVJlcXVlc3QSEAoIaXRlbV9pZHMYAiADKAkiGgoYRGlzbWlzc0luYm94SXRlbVJlc3BvbnNlIisKF1Jlc3RvcmVJbmJveEl0ZW1SZXF1ZXN0EhAKCGl0ZW1faWRzGAEgAygJIhoKGFJlc3RvcmVJbmJveEl0ZW1SZXNwb25zZSKbAgoMSW5ib3hTdG9yYWdlEhEKCWRhZW1vbl9pZBgBIAEoCRITCgtkYWVtb25fbmFtZRgCIAEoCRIQCghkaXNrX2xvdxgFIAEoCBITCgtyZXBvcnRlZF9hdBgGIAEoCRImCgRoZWxkGAcgAygLMhgucmVsaWFudC52MS5IZWxkV29ya3RyZWUSDgoGb25saW5lGAggASgIEicKB3ZvbHVtZXMYCSADKAsyFi5yZWxpYW50LnYxLkRpc2tWb2x1bWUSLAoJcHJvY2Vzc2VzGAogASgLMhkucmVsaWFudC52MS5Qcm9jZXNzUmVwb3J0SgQIAxAESgQIBBAFUg9kaXNrX2ZyZWVfYnl0ZXNSEGRpc2tfdG90YWxfYnl0ZXMiwwEKDEhlbGRXb3JrdHJlZRITCgt3b3JrdHJlZV9pZBgBIAEoCRIMCgRuYW1lGAIgASgJEhQKDHByb2plY3RfbmFtZRgDIAEoCRIMCgRwYXRoGAQgASgJEg4KBnJlYXNvbhgFIAEoCRIOCgZkZXRhaWwYBiABKAkSEgoKc2l6ZV9ieXRlcxgHIAEoAxIRCglyZW1vdmFibGUYCCABKAgSEAoIY2xlYW5pbmcYCSABKAgSEwoLZm9yZ2V0dGFibGUYCiABKAgiuAEKFEluYm94V29ya3RyZWVSZWNsYWltEhEKCWRhZW1vbl9pZBgBIAEoCRITCgtkYWVtb25fbmFtZRgCIAEoCRIOCgZvbmxpbmUYAyABKAgSEwoLcmVwb3J0ZWRfYXQYBCABKAkSDAoEbW9kZRgFIAEoCRI2Cglwcm9wb3NhbHMYBiADKAsyIy5yZWxpYW50LnYxLldvcmt0cmVlUmVjbGFpbVByb3Bvc2FsEg0KBXRvdGFsGAcgASgFItgBChNJbmJveFdvcmt0cmVlTWFya2VkEhMKC3dvcmt0cmVlX2lkGAEgASgJEgwKBG5hbWUYAiABKAkSDAoEcGF0aBgDIAEoCRIOCgZicmFuY2gYBCABKAkSEQoJZGFlbW9uX2lkGAUgASgJEhMKC2RhZW1vbl9uYW1lGAYgASgJEg8KB21hcmtfaWQYByABKAkSEQoJbWFya2VkX2F0GAggASgJEhIKCnJlY2xhaW1fYXQYCSABKAkSDgoGcmVhc29uGAogASgJEhAKCGFwcHJvdmVkGAsgASgIKtAGCg1JbmJveEl0ZW1LaW5kEh8KG0lOQk9YX0lURU1fS0lORF9VTlNQRUNJRklFRBAAEhwKGElOQk9YX0lURU1fS0lORF9BUFBST1ZBTBABEhwKGElOQk9YX0lURU1fS0lORF9RVUVTVElPThACEicKI0lOQk9YX0lURU1fS0lORF9XQUlUSU5HX0ZPUl9NQUNISU5FEAMSJgoiSU5CT1hfSVRFTV9LSU5EX0FVVE9NQVRJT05fRkFJTElORxAEEiwKKElOQk9YX0lURU1fS0lORF9BVVRPTUFUSU9OX0xBVU5DSF9GQUlMRUQQBRIkChxJTkJPWF9JVEVNX0tJTkRfUlVOX0ZJTklTSEVEEAYaAggBEhsKF0lOQk9YX0lURU1fS0lORF9TVE9SQUdFEAcSKgomSU5CT1hfSVRFTV9LSU5EX0FVVE9NQVRJT05fTkVFRFNfU0VUVVAQCBIcChhJTkJPWF9JVEVNX0tJTkRfUkVDT1ZFUlkQCRIpCiVJTkJPWF9JVEVNX0tJTkRfQVVUT01BVElPTl9SVU5fUEFVU0VEEAoSMAosSU5CT1hfSVRFTV9LSU5EX0FVVE9NQVRJT05fREVGSU5JVElPTl9CUk9LRU4QCxIkCiBJTkJPWF9JVEVNX0tJTkRfV09SS1RSRUVfUkVDTEFJTRAMEiMKH0lOQk9YX0lURU1fS0lORF9XT1JLVFJFRV9NQVJLRUQQDRIkCiBJTkJPWF9JVEVNX0tJTkRfUEVSU09OQUxfRlVORElORxAOEi0KKUlOQk9YX0lURU1fS0lORF9PUkdfUFJPVklERVJfS0VZX1JFSkVDVEVEEA8SLQopSU5CT1hfSVRFTV9LSU5EX0FVVE9NQVRJT05fTk9fT1JHX0FDQ09VTlQQEBI0CjBJTkJPWF9JVEVNX0tJTkRfQVVUT01BVElPTlNfT05fUEVSU09OQUxfQUNDT1VOVFMQERIiCh5JTkJPWF9JVEVNX0tJTkRfTUxfUkVNRURJQVRJT04QExIsCihJTkJPWF9JVEVNX0tJTkRfQ09OTkVDVElPTl9HUkFOVF9SRVFVRVNUEBISIgoeSU5CT1hfSVRFTV9LSU5EX1NFQ1JFVF9SRVFVRVNUEBQqpwEKDUluYm94Q2F0ZWdvcnkSHgoaSU5CT1hfQ0FURUdPUllfVU5TUEVDSUZJRUQQABIcChhJTkJPWF9DQVRFR09SWV9ORUVEU19ZT1UQARIYChRJTkJPWF9DQVRFR09SWV9BTEVSVBACEh0KGUlOQk9YX0NBVEVHT1JZX0FVVE9NQVRJT04QAxIfChtJTkJPWF9DQVRFR09SWV9IT1VTRUtFRVBJTkcQBDKZAwoMSW5ib3hTZXJ2aWNlEk0KCUxpc3RJbmJveBIcLnJlbGlhbnQudjEuTGlzdEluYm94UmVxdWVzdBodLnJlbGlhbnQudjEuTGlzdEluYm94UmVzcG9uc2UiA5ACARKkAQoQRGlzbWlzc0luYm94SXRlbRIjLnJlbGlhbnQudjEuRGlzbWlzc0luYm94SXRlbVJlcXVlc3QaJC5yZWxpYW50LnYxLkRpc21pc3NJbmJveEl0ZW1SZXNwb25zZSJForsYQTo/Oj1wZXItdXNlciBpbmJveCByZWFkIHN0YXRlOiBoaWRlcyBpdGVtcyB3aXRob3V0IHJlc29sdmluZyB0aGVtEpIBChBSZXN0b3JlSW5ib3hJdGVtEiMucmVsaWFudC52MS5SZXN0b3JlSW5ib3hJdGVtUmVxdWVzdBokLnJlbGlhbnQudjEuUmVzdG9yZUluYm94SXRlbVJlc3BvbnNlIjOiuxgvOi06K3Blci11c2VyIGluYm94IHJlYWQgc3RhdGU6IHVuZG9lcyBhIGRpc21pc3NCOlo4Z2l0aHViLmNvbS9yZWxpYW50LWxhYnMvcmVsaWFudC9nZW4vcmVsaWFudC92MTtyZWxpYW50djFiBnByb3RvMw", [file_forge_v1_forge, file_reliant_v1_approval, file_reliant_v1_tools_daemon, file_reliant_v1_trigger]);
 
 /**
  * @generated from message reliant.v1.ListInboxRequest
@@ -360,7 +360,13 @@ export type InboxItem = Message<"reliant.v1.InboxItem"> & {
     case: "connectionGrantRequest";
   } | {
     /**
-     * @generated from field: reliant.v1.InboxSecretRequest secret_request = 37;
+     * @generated from field: reliant.v1.InboxMlRemediation ml_remediation = 37;
+     */
+    value: InboxMlRemediation;
+    case: "mlRemediation";
+  } | {
+    /**
+     * @generated from field: reliant.v1.InboxSecretRequest secret_request = 38;
      */
     value: InboxSecretRequest;
     case: "secretRequest";
@@ -596,6 +602,139 @@ export const InboxAutomationsOnPersonalAccountsSchema: GenMessage<InboxAutomatio
   messageDesc(file_reliant_v1_inbox, 7);
 
 /**
+ * InboxMlRemediation is one remediation action the ML remediation planner
+ * proposed (INBOX_ITEM_KIND_ML_REMEDIATION), as the control plane's
+ * MlRemediationService holds it (controlplane.v1.MlRemediation). The item's
+ * waiting_since is when it was proposed; it names no chat or project. The
+ * client decides it with ApproveMlRemediation / DeclineMlRemediation on the
+ * control plane, naming org_id and action_id.
+ *
+ * @generated from message reliant.v1.InboxMlRemediation
+ */
+export type InboxMlRemediation = Message<"reliant.v1.InboxMlRemediation"> & {
+  /**
+   * The org whose fleet it acts on.
+   *
+   * @generated from field: string org_id = 1;
+   */
+  orgId: string;
+
+  /**
+   * The planner's action id (MlRemediation.id).
+   *
+   * @generated from field: string action_id = 2;
+   */
+  actionId: string;
+
+  /**
+   * @generated from field: string cluster_id = 3;
+   */
+  clusterId: string;
+
+  /**
+   * The deploy env of the cluster; empty when it reports no single env.
+   *
+   * @generated from field: string env = 4;
+   */
+  env: string;
+
+  /**
+   * The rule's trigger: "gpu_error", "node_lost".
+   *
+   * @generated from field: string rule = 5;
+   */
+  rule: string;
+
+  /**
+   * The action: "cordon_node", "replace", "resume".
+   *
+   * @generated from field: string action = 6;
+   */
+  action: string;
+
+  /**
+   * What it acts on: "Node", "JobSet", "Job"; its name, and namespace
+   * (empty for a Node).
+   *
+   * @generated from field: string subject_kind = 7;
+   */
+  subjectKind: string;
+
+  /**
+   * @generated from field: string subject_name = 8;
+   */
+  subjectName: string;
+
+  /**
+   * @generated from field: string subject_namespace = 9;
+   */
+  subjectNamespace: string;
+
+  /**
+   * The run on the subject, when there is one.
+   *
+   * @generated from field: string run_name = 10;
+   */
+  runName: string;
+
+  /**
+   * @generated from field: string run_namespace = 11;
+   */
+  runNamespace: string;
+
+  /**
+   * The MlFinding.id that triggered it, when a finding did.
+   *
+   * @generated from field: string finding_id = 12;
+   */
+  findingId: string;
+
+  /**
+   * Why the planner proposed it.
+   *
+   * @generated from field: string reason = 13;
+   */
+  reason: string;
+
+  /**
+   * RFC 3339. Until when it can be approved.
+   *
+   * @generated from field: string expires_at = 14;
+   */
+  expiresAt: string;
+
+  /**
+   * The action's state as the control plane read it: "proposed". A later
+   * server may list others; a client shows what it does not know as is.
+   *
+   * @generated from field: string state = 15;
+   */
+  state: string;
+
+  /**
+   * The declared mode it was planned under: "recommend" or "act".
+   *
+   * @generated from field: string mode = 16;
+   */
+  mode: string;
+
+  /**
+   * The org's URL slug, for a link into that org (its ML Recommendations)
+   * whatever org the Inbox is showing. Empty when the control plane gave none.
+   *
+   * @generated from field: string org_slug = 17;
+   */
+  orgSlug: string;
+};
+
+/**
+ * Describes the message reliant.v1.InboxMlRemediation.
+ * Use `create(InboxMlRemediationSchema)` to create a new message.
+ */
+export const InboxMlRemediationSchema: GenMessage<InboxMlRemediation> = /*@__PURE__*/
+  messageDesc(file_reliant_v1_inbox, 8);
+
+/**
  * InboxAutomationRunPaused is a paused run of an automation. The item's
  * chat_id is the run to open; waiting_since is when the step that paused it
  * failed.
@@ -617,7 +756,7 @@ export type InboxAutomationRunPaused = Message<"reliant.v1.InboxAutomationRunPau
  * Use `create(InboxAutomationRunPausedSchema)` to create a new message.
  */
 export const InboxAutomationRunPausedSchema: GenMessage<InboxAutomationRunPaused> = /*@__PURE__*/
-  messageDesc(file_reliant_v1_inbox, 8);
+  messageDesc(file_reliant_v1_inbox, 9);
 
 /**
  * Catalog-backed information; RestoreInboxItem still only undismisses.
@@ -688,7 +827,7 @@ export type RecoveryInboxItem = Message<"reliant.v1.RecoveryInboxItem"> & {
  * Use `create(RecoveryInboxItemSchema)` to create a new message.
  */
 export const RecoveryInboxItemSchema: GenMessage<RecoveryInboxItem> = /*@__PURE__*/
-  messageDesc(file_reliant_v1_inbox, 9);
+  messageDesc(file_reliant_v1_inbox, 10);
 
 /**
  * @generated from message reliant.v1.InboxApproval
@@ -725,7 +864,7 @@ export type InboxApproval = Message<"reliant.v1.InboxApproval"> & {
  * Use `create(InboxApprovalSchema)` to create a new message.
  */
 export const InboxApprovalSchema: GenMessage<InboxApproval> = /*@__PURE__*/
-  messageDesc(file_reliant_v1_inbox, 10);
+  messageDesc(file_reliant_v1_inbox, 11);
 
 /**
  * @generated from message reliant.v1.InboxQuestion
@@ -770,7 +909,7 @@ export type InboxQuestion = Message<"reliant.v1.InboxQuestion"> & {
  * Use `create(InboxQuestionSchema)` to create a new message.
  */
 export const InboxQuestionSchema: GenMessage<InboxQuestion> = /*@__PURE__*/
-  messageDesc(file_reliant_v1_inbox, 11);
+  messageDesc(file_reliant_v1_inbox, 12);
 
 /**
  * @generated from message reliant.v1.InboxWaitingForMachine
@@ -794,7 +933,7 @@ export type InboxWaitingForMachine = Message<"reliant.v1.InboxWaitingForMachine"
  * Use `create(InboxWaitingForMachineSchema)` to create a new message.
  */
 export const InboxWaitingForMachineSchema: GenMessage<InboxWaitingForMachine> = /*@__PURE__*/
-  messageDesc(file_reliant_v1_inbox, 12);
+  messageDesc(file_reliant_v1_inbox, 13);
 
 /**
  * @generated from message reliant.v1.InboxAutomationFailing
@@ -842,7 +981,7 @@ export type InboxAutomationFailing = Message<"reliant.v1.InboxAutomationFailing"
  * Use `create(InboxAutomationFailingSchema)` to create a new message.
  */
 export const InboxAutomationFailingSchema: GenMessage<InboxAutomationFailing> = /*@__PURE__*/
-  messageDesc(file_reliant_v1_inbox, 13);
+  messageDesc(file_reliant_v1_inbox, 14);
 
 /**
  * InboxAutomationNeedsSetup is an automation waiting for its owner to finish
@@ -875,7 +1014,7 @@ export type InboxAutomationDefinitionBroken = Message<"reliant.v1.InboxAutomatio
  * Use `create(InboxAutomationDefinitionBrokenSchema)` to create a new message.
  */
 export const InboxAutomationDefinitionBrokenSchema: GenMessage<InboxAutomationDefinitionBroken> = /*@__PURE__*/
-  messageDesc(file_reliant_v1_inbox, 14);
+  messageDesc(file_reliant_v1_inbox, 15);
 
 /**
  * InboxRefusedAutomation is one automation a broken definition refuses.
@@ -899,7 +1038,7 @@ export type InboxRefusedAutomation = Message<"reliant.v1.InboxRefusedAutomation"
  * Use `create(InboxRefusedAutomationSchema)` to create a new message.
  */
 export const InboxRefusedAutomationSchema: GenMessage<InboxRefusedAutomation> = /*@__PURE__*/
-  messageDesc(file_reliant_v1_inbox, 15);
+  messageDesc(file_reliant_v1_inbox, 16);
 
 /**
  * @generated from message reliant.v1.InboxAutomationNeedsSetup
@@ -918,7 +1057,7 @@ export type InboxAutomationNeedsSetup = Message<"reliant.v1.InboxAutomationNeeds
  * Use `create(InboxAutomationNeedsSetupSchema)` to create a new message.
  */
 export const InboxAutomationNeedsSetupSchema: GenMessage<InboxAutomationNeedsSetup> = /*@__PURE__*/
-  messageDesc(file_reliant_v1_inbox, 16);
+  messageDesc(file_reliant_v1_inbox, 17);
 
 /**
  * @generated from message reliant.v1.InboxAutomationLaunchFailed
@@ -952,7 +1091,7 @@ export type InboxAutomationLaunchFailed = Message<"reliant.v1.InboxAutomationLau
  * Use `create(InboxAutomationLaunchFailedSchema)` to create a new message.
  */
 export const InboxAutomationLaunchFailedSchema: GenMessage<InboxAutomationLaunchFailed> = /*@__PURE__*/
-  messageDesc(file_reliant_v1_inbox, 17);
+  messageDesc(file_reliant_v1_inbox, 18);
 
 /**
  * @generated from message reliant.v1.DismissInboxItemRequest
@@ -971,7 +1110,7 @@ export type DismissInboxItemRequest = Message<"reliant.v1.DismissInboxItemReques
  * Use `create(DismissInboxItemRequestSchema)` to create a new message.
  */
 export const DismissInboxItemRequestSchema: GenMessage<DismissInboxItemRequest> = /*@__PURE__*/
-  messageDesc(file_reliant_v1_inbox, 18);
+  messageDesc(file_reliant_v1_inbox, 19);
 
 /**
  * @generated from message reliant.v1.DismissInboxItemResponse
@@ -984,7 +1123,7 @@ export type DismissInboxItemResponse = Message<"reliant.v1.DismissInboxItemRespo
  * Use `create(DismissInboxItemResponseSchema)` to create a new message.
  */
 export const DismissInboxItemResponseSchema: GenMessage<DismissInboxItemResponse> = /*@__PURE__*/
-  messageDesc(file_reliant_v1_inbox, 19);
+  messageDesc(file_reliant_v1_inbox, 20);
 
 /**
  * @generated from message reliant.v1.RestoreInboxItemRequest
@@ -1001,7 +1140,7 @@ export type RestoreInboxItemRequest = Message<"reliant.v1.RestoreInboxItemReques
  * Use `create(RestoreInboxItemRequestSchema)` to create a new message.
  */
 export const RestoreInboxItemRequestSchema: GenMessage<RestoreInboxItemRequest> = /*@__PURE__*/
-  messageDesc(file_reliant_v1_inbox, 20);
+  messageDesc(file_reliant_v1_inbox, 21);
 
 /**
  * @generated from message reliant.v1.RestoreInboxItemResponse
@@ -1014,7 +1153,7 @@ export type RestoreInboxItemResponse = Message<"reliant.v1.RestoreInboxItemRespo
  * Use `create(RestoreInboxItemResponseSchema)` to create a new message.
  */
 export const RestoreInboxItemResponseSchema: GenMessage<RestoreInboxItemResponse> = /*@__PURE__*/
-  messageDesc(file_reliant_v1_inbox, 21);
+  messageDesc(file_reliant_v1_inbox, 22);
 
 /**
  * InboxStorage describes one machine's disk and the archived worktrees it is
@@ -1093,7 +1232,7 @@ export type InboxStorage = Message<"reliant.v1.InboxStorage"> & {
  * Use `create(InboxStorageSchema)` to create a new message.
  */
 export const InboxStorageSchema: GenMessage<InboxStorage> = /*@__PURE__*/
-  messageDesc(file_reliant_v1_inbox, 22);
+  messageDesc(file_reliant_v1_inbox, 23);
 
 /**
  * HeldWorktree is one archived workspace kept on a machine, and why.
@@ -1178,7 +1317,7 @@ export type HeldWorktree = Message<"reliant.v1.HeldWorktree"> & {
  * Use `create(HeldWorktreeSchema)` to create a new message.
  */
 export const HeldWorktreeSchema: GenMessage<HeldWorktree> = /*@__PURE__*/
-  messageDesc(file_reliant_v1_inbox, 23);
+  messageDesc(file_reliant_v1_inbox, 24);
 
 /**
  * InboxWorktreeReclaim is one machine's pending worktree-reclaim proposals,
@@ -1241,7 +1380,7 @@ export type InboxWorktreeReclaim = Message<"reliant.v1.InboxWorktreeReclaim"> & 
  * Use `create(InboxWorktreeReclaimSchema)` to create a new message.
  */
 export const InboxWorktreeReclaimSchema: GenMessage<InboxWorktreeReclaim> = /*@__PURE__*/
-  messageDesc(file_reliant_v1_inbox, 24);
+  messageDesc(file_reliant_v1_inbox, 25);
 
 /**
  * InboxWorktreeMarked is a live worktree marked to be reclaimed. The item's
@@ -1324,7 +1463,7 @@ export type InboxWorktreeMarked = Message<"reliant.v1.InboxWorktreeMarked"> & {
  * Use `create(InboxWorktreeMarkedSchema)` to create a new message.
  */
 export const InboxWorktreeMarkedSchema: GenMessage<InboxWorktreeMarked> = /*@__PURE__*/
-  messageDesc(file_reliant_v1_inbox, 25);
+  messageDesc(file_reliant_v1_inbox, 26);
 
 /**
  * InboxItemKind identifies the item's payload. Within an InboxCategory, lower
@@ -1514,6 +1653,22 @@ export enum InboxItemKind {
   AUTOMATIONS_ON_PERSONAL_ACCOUNTS = 17,
 
   /**
+   * The ML remediation planner proposed an action for the org's fleet
+   * (cordon a node with a failing GPU, replace a run's pods, resume it;
+   * forge docs/proposals/ml-remediation.md §7.4), and it waits for a
+   * decision. Read live from the control plane (MlRemediationService), as
+   * the caller, for each org they are a member of that has the "ml"
+   * entitlement: only PROPOSED actions within their expiry. Recommend mode:
+   * approving it (ApproveMlRemediation, on the control plane) records the
+   * decision and answers the commands to run; nothing runs in the cluster.
+   * It leaves the list once it is decided or expires. Category NEEDS_YOU;
+   * it blocks no run, so the badge shows a dot, not a count.
+   *
+   * @generated from enum value: INBOX_ITEM_KIND_ML_REMEDIATION = 19;
+   */
+  ML_REMEDIATION = 19,
+
+  /**
    * A workflow was refused a grants-mode connection and filed an access
    * request that waits for an administrator: the owners and admins of the
    * connection's organization (the connection's owner, for a personal one),
@@ -1534,9 +1689,9 @@ export enum InboxItemKind {
    * control-plane SecretStoreService.DecideCredentialRequest, then Approve or
    * Deny on its approval records the outcome.
    *
-   * @generated from enum value: INBOX_ITEM_KIND_SECRET_REQUEST = 19;
+   * @generated from enum value: INBOX_ITEM_KIND_SECRET_REQUEST = 20;
    */
-  SECRET_REQUEST = 19,
+  SECRET_REQUEST = 20,
 }
 
 /**

@@ -158,6 +158,20 @@ func (p pgStore) RecordCampaignUTMKey(ctx context.Context, row *store.GtmCampaig
 	return classify(err, "record gtm campaign utm key")
 }
 
+func (p pgStore) ListCampaignUTMKeys(ctx context.Context, orgID, campaignID string) ([]string, error) {
+	rows, err := store.ListGtmCampaignUtmKey(ctx, p.db,
+		orm.WhereEq(store.GtmCampaignUtmKeyFieldOrgID, orgID), orm.WhereEq(store.GtmCampaignUtmKeyFieldCampaignID, campaignID),
+		orm.WithOrderBy("created_at ASC, utm_campaign ASC", orm.Asc))
+	if err != nil {
+		return nil, classify(err, "list gtm campaign utm keys")
+	}
+	out := make([]string, 0, len(rows))
+	for _, r := range rows {
+		out = append(out, r.UtmCampaign)
+	}
+	return out, nil
+}
+
 // --- items ---
 
 func (p pgStore) ListItems(ctx context.Context, f ItemFilter) ([]*store.GtmItem, error) {
@@ -465,6 +479,8 @@ func classify(err error, op string) error {
 		return ErrChannelExists
 	case store.GtmClaimConstraintOrgIDTextNormKey:
 		return ErrClaimExists
+	case store.GtmMetricSnapshotConstraintOneLiveIdx:
+		return ErrMetricSnapshotExists
 	default:
 		if orm.IsCheckViolation(err) {
 			return &ValidationError{Field: name, Reason: "violates a constraint"}

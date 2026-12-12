@@ -11,9 +11,14 @@
  * Nothing ends at an error toast: a workspace that cannot be made falls back
  * to the new-chat view, and a new chat that cannot open falls back to the
  * prompt to copy. The copy dialog is also what the forge shell or a demo
- * gets, and someone with no project yet (with Add a project); a projects
- * read that failed says so rather than claiming there are none. When the
- * clipboard refuses, the prompt is selected in its box for a manual copy.
+ * gets; a projects read that failed says so rather than claiming there are
+ * none. When the clipboard refuses, the prompt is selected in its box for a
+ * manual copy.
+ *
+ * Someone with no project gets one: their GTM project with no checkout
+ * (gtmProject.ts), made on that first click, so the ask needs no repository
+ * or machine. Only if it cannot be made is the prompt offered to copy (with
+ * Add a project).
  */
 
 import { useQueryClient, type QueryClient } from "@tanstack/react-query";
@@ -38,6 +43,7 @@ import { mostRecentProject, useProjectStore, type Project } from "@/store/projec
 import { useAskAgentMode } from "../../Forge/Observability/AskReliant/askAgentMode";
 import { startAskReliantChat } from "../../Forge/Observability/AskReliant/startAskReliantChat";
 import { askWorkspaceName, gtmChatRoute, type GtmChatRoute, type GtmChatRouteInput } from "./askAgent";
+import { createGtmProject, GTM_PROJECT_CREATED, pickAskProject } from "./gtmProject";
 
 export const PROMPT_COPIED = "Prompt copied, paste it into a new chat";
 export const PROMPT_COPY_FAILED = "Couldn't copy the prompt. It is selected below: copy it, then paste it into a new chat.";
@@ -131,14 +137,26 @@ export function AskAgentButton({ label = "Ask the agent", slug, prompt: promptFo
           offerCopy("projects_unreadable");
           return;
         }
-        project = mostRecentProject(projects);
+        project = pickAskProject(undefined, projects, mostRecentProject);
       }
       if (!project) {
-        offerCopy("no_project");
-        return;
+        // None yet: their GTM project, which needs no repository or machine.
+        try {
+          project = await createGtmProject();
+          toast.success(GTM_PROJECT_CREATED);
+        } catch (error) {
+          logger.warn("[GTM] could not create the GTM project for an ask", { error });
+          offerCopy("no_project");
+          return;
+        }
       }
+      // A project with no checkout is on no machine: nothing to read.
       // No checkout wanted: no machine reads either, the new chat picks its own.
-      const route = preferWorkspace ? gtmChatRoute({ handoff: false, projectId: project.id, ...(await readMachines(queryClient)) }) : "new_chat";
+      const route = project.no_checkout
+        ? "no_machine"
+        : preferWorkspace
+          ? gtmChatRoute({ handoff: false, projectId: project.id, ...(await readMachines(queryClient)) })
+          : "new_chat";
       if (route === "workspace") {
         let worktreeId: string | undefined;
         try {
@@ -183,7 +201,7 @@ export function AskAgentButton({ label = "Ask the agent", slug, prompt: promptFo
 
 const COPY_DESCRIPTION: Record<CopyReason, string> = {
   handoff: "Paste this prompt into your agent.",
-  no_project: "A chat here starts in one of your projects, and you have none yet. Copy this prompt into a chat of your own, or add a project first.",
+  no_project: "A chat here starts in one of your projects, and yours could not be made just now. Copy this prompt into a chat of your own, or add a project first.",
   projects_unreadable: "Copy this prompt into a chat of your own, or close this and try again.",
   start_failed: "Copy this prompt into a new chat, or close this and try again.",
 };

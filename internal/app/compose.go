@@ -244,6 +244,7 @@ func (g *Graph) newToolsDaemon() (*tools_daemon.Service, error) {
 		Attachments:     store.NewDaemonAttachmentExtStore(g.Database().ORM()),
 		LocalModels:     store.NewDaemonExtStore(g.Database().ORM()),
 		Checkouts:       store.NewProjectDaemonDetachmentExtStore(g.Database().ORM()),
+		Dismissals:      store.NewProjectPathDismissalExtStore(g.Database().ORM()),
 		Pools:           store.NewMachinePoolExtStore(g.Database().ORM()),
 		UserUpdateHub:   g.UserUpdateHub(),
 		StatePublisher:  g.DaemonStatePublisher(),
@@ -641,6 +642,7 @@ func (g *Graph) newWorkerToolsFactory() (*WorkerToolsFactory, error) {
 		WorkflowDrafts:    g.Workflowdrafts(),
 		GTM:               g.WorkerGtmDomain(),
 		ControlPlane:      g.ServerProcessConfig.GetControlPlane(),
+		SecretLister:      g.SecretLister(),
 	})
 }
 
@@ -1504,6 +1506,9 @@ func (g *Graph) newInbox() (*inbox.Service, error) {
 		// The caller's live orgs, asked of the control plane as the caller;
 		// nil when self-hosted. A nil Service converts to a nil OrgLister.
 		MyOrgs: g.CallerControlPlane().Client(),
+		// The ML remediation proposals of the caller's orgs, asked of the
+		// control plane as the caller; nil when self-hosted.
+		MlRemediations: g.CallerControlPlane().Client(),
 		// Which of the caller's orgs are teams, for the notice of their
 		// automations still on their own accounts; nil without orgs.
 		Members: inboxMembers(g.OrgResolver()),
@@ -2198,6 +2203,13 @@ func (g *Graph) newConnectorGrants() (connectorgrant.Store, error) {
 func (g *Graph) newChangeController() (tools.ChangeController, error) {
 	return NewChangeController(ChangeControllerDeps{
 		DB:           g.Database(),
+		ControlPlane: g.ServerProcessConfig.GetControlPlane(),
+	}), nil
+}
+
+// newSecretLister constructs the SecretLister provider (NewSecretLister, internal/app/providers_worker.go).
+func (g *Graph) newSecretLister() (tools.SecretLister, error) {
+	return NewSecretLister(SecretListerDeps{
 		ControlPlane: g.ServerProcessConfig.GetControlPlane(),
 	}), nil
 }

@@ -36,7 +36,7 @@ import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { Code, ConnectError } from "@connectrpc/connect";
-import { AlertTriangle, CalendarX, CheckCircle2, ChevronDown, FolderX, HardDrive, HelpCircle, KeyRound, ListTodo, MonitorPause, PauseCircle, Settings2, Shield, X } from "lucide-react";
+import { AlertTriangle, CalendarX, CheckCircle2, ChevronDown, Cpu, FolderX, HardDrive, HelpCircle, KeyRound, ListTodo, MonitorPause, PauseCircle, Settings2, Shield, X } from "lucide-react";
 import { toast } from "sonner";
 
 import {
@@ -80,6 +80,7 @@ import { isUnownedStorage, keepEverythingNote, StorageAction, totalHeldBytes } f
 import { reclaimDetail, WorktreeReclaimAction } from "./WorktreeReclaimAction";
 import { MarkedWorktreeAction, markedDetail, markedTitle } from "./MarkedWorktreeAction";
 import { RecoveryAction } from "./RecoveryAction";
+import { MlRemediationAction, mlRemediationDetail, mlRemediationSubject } from "./MlRemediationAction";
 import { mobileChatPath, runPath, settingsPath } from "@/lib/paths";
 
 /** How long "Already handled" shows before the row leaves. */
@@ -260,6 +261,11 @@ export function InboxItem({ item, showProject, onDismiss, nested, apartReason }:
       {item.payload.case === "recovery" && !handled && (
         <div className="mt-2 pl-7 max-sm:pl-0">
           <RecoveryAction key={item.payload.value.recoveryId} recovery={item.payload.value} />
+        </div>
+      )}
+      {item.payload.case === "mlRemediation" && !handled && (
+        <div className="mt-2 pl-7 max-sm:pl-0">
+          <MlRemediationAction key={item.itemId} itemId={item.itemId} proposal={item.payload.value} />
         </div>
       )}
       {expanded && !handled && (
@@ -505,6 +511,8 @@ function KindIcon({ kind, task = false }: { kind: InboxItemKind; task?: boolean 
       return <PauseCircle className={cn(className, "text-warning-ink")} aria-label="Automation paused: no organization AI account" />;
     case InboxItemKind.AUTOMATIONS_ON_PERSONAL_ACCOUNTS:
       return <HelpCircle className={className} aria-label="Automations on your own AI accounts" />;
+    case InboxItemKind.ML_REMEDIATION:
+      return <Cpu className={cn(className, "text-warning-ink")} aria-label="ML remediation proposal" />;
     default:
       return <CheckCircle2 className={className} aria-hidden="true" />;
   }
@@ -527,6 +535,7 @@ export function subjectName(item: InboxItemData): string {
   if (item.payload.case === "worktreeMarked") return item.payload.value.name || "Worktree";
   if (item.payload.case === "orgProviderKeyRejected") return item.payload.value.label || "Organization AI key";
   if (item.payload.case === "automationsOnPersonalAccounts") return "Automations on your own AI accounts";
+  if (item.payload.case === "mlRemediation") return mlRemediationSubject(item.payload.value) || "ML remediation";
   const incidentKey = item.payload.case === "automationFailing" ? item.payload.value.incidentKey : "";
   return item.chatTitle || item.triggerName || incidentKey || "Untitled run";
 }
@@ -750,6 +759,10 @@ function rowDetail(item: InboxItemData): { node: ReactNode; title: string } | nu
       const text = `${n} ${n === 1 ? "automation still runs" : "automations still run"} on your own AI accounts; new automations here run on the organization's`;
       return { node: text, title: `${text}. Switch each to the organization's accounts in its settings.` };
     }
+    case "mlRemediation": {
+      const text = mlRemediationDetail(payload.value);
+      return text ? { node: text, title: payload.value.reason ? `${text}. ${payload.value.reason}` : text } : null;
+    }
     case "automationRunPaused": {
       // Why it paused; while it waits it holds its automation's slot.
       const reason = payload.value.reason;
@@ -936,6 +949,7 @@ function InlineAction({ item, expanded, onToggle }: InlineActionProps) {
         </a>
       );
     case "recovery":
+    case "mlRemediation":
       // The full-width action lives below the row, not inside its nonwrapping controls.
       return null;
     case "storage":

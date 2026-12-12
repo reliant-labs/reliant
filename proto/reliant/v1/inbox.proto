@@ -213,6 +213,17 @@ enum InboxItemKind {
   // automation owner only, one item per org; dismissing it holds until
   // another of their automations there joins the set. Informational.
   INBOX_ITEM_KIND_AUTOMATIONS_ON_PERSONAL_ACCOUNTS = 17;
+  // The ML remediation planner proposed an action for the org's fleet
+  // (cordon a node with a failing GPU, replace a run's pods, resume it;
+  // forge docs/proposals/ml-remediation.md §7.4), and it waits for a
+  // decision. Read live from the control plane (MlRemediationService), as
+  // the caller, for each org they are a member of that has the "ml"
+  // entitlement: only PROPOSED actions within their expiry. Recommend mode:
+  // approving it (ApproveMlRemediation, on the control plane) records the
+  // decision and answers the commands to run; nothing runs in the cluster.
+  // It leaves the list once it is decided or expires. Category NEEDS_YOU;
+  // it blocks no run, so the badge shows a dot, not a count.
+  INBOX_ITEM_KIND_ML_REMEDIATION = 19;
   // A workflow was refused a grants-mode connection and filed an access
   // request that waits for an administrator: the owners and admins of the
   // connection's organization (the connection's owner, for a personal one),
@@ -227,7 +238,7 @@ enum InboxItemKind {
   // to no one else; one item per pending request. A person decides it with
   // control-plane SecretStoreService.DecideCredentialRequest, then Approve or
   // Deny on its approval records the outcome.
-  INBOX_ITEM_KIND_SECRET_REQUEST = 19;
+  INBOX_ITEM_KIND_SECRET_REQUEST = 20;
 }
 
 // InboxCategory is what an item is about, and so whether the Inbox lists it
@@ -391,7 +402,8 @@ message InboxItem {
     InboxAutomationNoOrgAccount automation_no_org_account = 34;
     InboxAutomationsOnPersonalAccounts automations_on_personal_accounts = 35;
     InboxConnectionGrantRequest connection_grant_request = 36;
-    InboxSecretRequest secret_request = 37;
+    InboxMlRemediation ml_remediation = 37;
+    InboxSecretRequest secret_request = 38;
   }
   // 25 was run_finished (InboxRunFinished); see INBOX_ITEM_KIND 6.
   reserved 25;
@@ -473,6 +485,48 @@ message InboxAutomationsOnPersonalAccounts {
   int32 count = 2;
   // Their ids (triggers.id), at most 50, oldest first.
   repeated string trigger_ids = 3;
+}
+
+// InboxMlRemediation is one remediation action the ML remediation planner
+// proposed (INBOX_ITEM_KIND_ML_REMEDIATION), as the control plane's
+// MlRemediationService holds it (controlplane.v1.MlRemediation). The item's
+// waiting_since is when it was proposed; it names no chat or project. The
+// client decides it with ApproveMlRemediation / DeclineMlRemediation on the
+// control plane, naming org_id and action_id.
+message InboxMlRemediation {
+  // The org whose fleet it acts on.
+  string org_id = 1;
+  // The planner's action id (MlRemediation.id).
+  string action_id = 2;
+  string cluster_id = 3;
+  // The deploy env of the cluster; empty when it reports no single env.
+  string env = 4;
+  // The rule's trigger: "gpu_error", "node_lost".
+  string rule = 5;
+  // The action: "cordon_node", "replace", "resume".
+  string action = 6;
+  // What it acts on: "Node", "JobSet", "Job"; its name, and namespace
+  // (empty for a Node).
+  string subject_kind = 7;
+  string subject_name = 8;
+  string subject_namespace = 9;
+  // The run on the subject, when there is one.
+  string run_name = 10;
+  string run_namespace = 11;
+  // The MlFinding.id that triggered it, when a finding did.
+  string finding_id = 12;
+  // Why the planner proposed it.
+  string reason = 13;
+  // RFC 3339. Until when it can be approved.
+  string expires_at = 14;
+  // The action's state as the control plane read it: "proposed". A later
+  // server may list others; a client shows what it does not know as is.
+  string state = 15;
+  // The declared mode it was planned under: "recommend" or "act".
+  string mode = 16;
+  // The org's URL slug, for a link into that org (its ML Recommendations)
+  // whatever org the Inbox is showing. Empty when the control plane gave none.
+  string org_slug = 17;
 }
 
 // InboxAutomationRunPaused is a paused run of an automation. The item's

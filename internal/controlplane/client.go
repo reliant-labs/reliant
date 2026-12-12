@@ -17,6 +17,7 @@ import (
 	deployv1connect "github.com/reliant-labs/reliant/gen/controlplane/services/deploy/v1/controlplanev1connect"
 	gitcredentialv1 "github.com/reliant-labs/reliant/gen/controlplane/services/git_credential/v1"
 	gitcredentialv1connect "github.com/reliant-labs/reliant/gen/controlplane/services/git_credential/v1/controlplanev1connect"
+	mlremediationv1connect "github.com/reliant-labs/reliant/gen/controlplane/services/ml_remediation/v1/controlplanev1connect"
 	organizationv1 "github.com/reliant-labs/reliant/gen/controlplane/services/organization/v1"
 	organizationv1connect "github.com/reliant-labs/reliant/gen/controlplane/services/organization/v1/controlplanev1connect"
 	secretstorev1connect "github.com/reliant-labs/reliant/gen/controlplane/services/secret_store/v1/controlplanev1connect"
@@ -154,6 +155,7 @@ type client struct {
 	organizations  organizationv1connect.OrganizationServiceClient
 	deploy         deployv1connect.DeployServiceClient
 	secretStore    secretstorev1connect.SecretStoreServiceClient
+	mlRemediations mlremediationv1connect.MlRemediationServiceClient
 }
 
 // New returns the adapter for the control plane deps.ControlPlane names.
@@ -188,6 +190,7 @@ func New(deps Deps) Service {
 		organizations:  organizationv1connect.NewOrganizationServiceClient(rpcClient, baseURL, rpcOpts...),
 		deploy:         deployv1connect.NewDeployServiceClient(rpcClient, baseURL, rpcOpts...),
 		secretStore:    secretstorev1connect.NewSecretStoreServiceClient(rpcClient, baseURL, rpcOpts...),
+		mlRemediations: mlremediationv1connect.NewMlRemediationServiceClient(rpcClient, baseURL, rpcOpts...),
 	}
 }
 
@@ -247,7 +250,7 @@ func (c *client) ListMyOrganizations(ctx context.Context, jwt string) ([]MyOrgan
 	}
 	out := make([]MyOrganization, 0, len(resp.Msg.GetOrganizations()))
 	for _, o := range resp.Msg.GetOrganizations() {
-		out = append(out, MyOrganization{ID: o.GetId(), Role: o.GetRole()})
+		out = append(out, MyOrganization{ID: o.GetId(), Role: o.GetRole(), Slug: o.GetSlug()})
 	}
 	return out, nil
 }
