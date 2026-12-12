@@ -27515,6 +27515,11 @@
               "Name": "direction_md",
               "ProtoType": "string",
               "IsOptional": false
+            },
+            {
+              "Name": "utm_campaign",
+              "ProtoType": "string",
+              "IsOptional": false
             }
           ],
           "CreateCampaignResponse": [
@@ -27575,6 +27580,21 @@
               "Name": "from_address",
               "ProtoType": "string",
               "IsOptional": false
+            },
+            {
+              "Name": "utm_source",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "utm_medium",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "link_tagging",
+              "ProtoType": "enum",
+              "IsOptional": true
             }
           ],
           "CreateChannelResponse": [
@@ -27733,6 +27753,11 @@
               "Name": "event_id",
               "ProtoType": "string",
               "IsOptional": false
+            },
+            {
+              "Name": "utm_tagging",
+              "ProtoType": "enum",
+              "IsOptional": true
             }
           ],
           "CreateItemResponse": [
@@ -30174,6 +30199,11 @@
               "Name": "direction_md",
               "ProtoType": "string",
               "IsOptional": true
+            },
+            {
+              "Name": "utm_campaign",
+              "ProtoType": "string",
+              "IsOptional": true
             }
           ],
           "UpdateCampaignResponse": [
@@ -30295,6 +30325,21 @@
               "Name": "from_address",
               "ProtoType": "string",
               "IsOptional": true
+            },
+            {
+              "Name": "utm_source",
+              "ProtoType": "string",
+              "IsOptional": true
+            },
+            {
+              "Name": "utm_medium",
+              "ProtoType": "string",
+              "IsOptional": true
+            },
+            {
+              "Name": "link_tagging",
+              "ProtoType": "enum",
+              "IsOptional": true
             }
           ],
           "UpdateChannelResponse": [
@@ -30381,6 +30426,12 @@
               "Name": "crm_include_bodies",
               "ProtoType": "bool",
               "IsOptional": false
+            },
+            {
+              "Name": "links",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.GtmLinkSettingsUpdate"
             }
           ],
           "UpdateGtmSettingsResponse": [
@@ -30569,6 +30620,11 @@
             {
               "Name": "event_id",
               "ProtoType": "string",
+              "IsOptional": true
+            },
+            {
+              "Name": "utm_tagging",
+              "ProtoType": "enum",
               "IsOptional": true
             }
           ],
@@ -32081,6 +32137,13 @@
               "validate": {
                 "max_len": 20000
               }
+            },
+            {
+              "name": "utm_campaign",
+              "kind": "string",
+              "validate": {
+                "pattern": "^$|^[a-z0-9][a-z0-9-]{0,63}$"
+              }
             }
           ],
           "reliant.v1.CreateCampaignResponse": [
@@ -32147,6 +32210,26 @@
               "validate": {
                 "max_len": 320
               }
+            },
+            {
+              "name": "utm_source",
+              "kind": "string",
+              "validate": {
+                "pattern": "^$|^[a-z0-9][a-z0-9_-]{0,63}$"
+              }
+            },
+            {
+              "name": "utm_medium",
+              "kind": "string",
+              "validate": {
+                "pattern": "^$|^[a-z0-9][a-z0-9_-]{0,63}$"
+              }
+            },
+            {
+              "name": "link_tagging",
+              "kind": "enum",
+              "type_name": "reliant.v1.GtmChannelLinkTagging",
+              "optional": true
             }
           ],
           "reliant.v1.CreateChannelResponse": [
@@ -32312,6 +32395,12 @@
             {
               "name": "event_id",
               "kind": "string"
+            },
+            {
+              "name": "utm_tagging",
+              "kind": "enum",
+              "type_name": "reliant.v1.GtmUtmTagging",
+              "optional": true
             }
           ],
           "reliant.v1.CreateItemResponse": [
@@ -33803,6 +33892,10 @@
               "name": "direction_updated_at",
               "kind": "message",
               "type_name": "google.protobuf.Timestamp"
+            },
+            {
+              "name": "utm_campaign",
+              "kind": "string"
             }
           ],
           "reliant.v1.GtmCampaignContact": [
@@ -34209,6 +34302,19 @@
             {
               "name": "compose_network",
               "kind": "string"
+            },
+            {
+              "name": "utm_source",
+              "kind": "string"
+            },
+            {
+              "name": "utm_medium",
+              "kind": "string"
+            },
+            {
+              "name": "link_tagging",
+              "kind": "enum",
+              "type_name": "reliant.v1.GtmChannelLinkTagging"
             }
           ],
           "reliant.v1.GtmChannelIdList": [
@@ -35533,6 +35639,19 @@
             {
               "name": "event_id",
               "kind": "string"
+            },
+            {
+              "name": "utm_tagging",
+              "kind": "enum",
+              "type_name": "reliant.v1.GtmUtmTagging"
+            },
+            {
+              "name": "tagged_links",
+              "kind": "int32"
+            },
+            {
+              "name": "link_note",
+              "kind": "string"
             }
           ],
           "reliant.v1.GtmItemFormatList": [
@@ -35584,6 +35703,40 @@
             {
               "name": "sent_by",
               "kind": "string"
+            }
+          ],
+          "reliant.v1.GtmLinkSettings": [
+            {
+              "name": "tagging_enabled",
+              "kind": "bool"
+            },
+            {
+              "name": "skip_channel_types",
+              "kind": "string",
+              "repeated": true
+            },
+            {
+              "name": "email_content",
+              "kind": "enum",
+              "type_name": "reliant.v1.GtmUtmEmailContent"
+            }
+          ],
+          "reliant.v1.GtmLinkSettingsUpdate": [
+            {
+              "name": "tagging_enabled",
+              "kind": "bool",
+              "optional": true
+            },
+            {
+              "name": "skip_channel_types",
+              "kind": "message",
+              "type_name": "reliant.v1.GtmSkipChannelTypes"
+            },
+            {
+              "name": "email_content",
+              "kind": "enum",
+              "type_name": "reliant.v1.GtmUtmEmailContent",
+              "optional": true
             }
           ],
           "reliant.v1.GtmMetricSnapshot": [
@@ -35915,6 +36068,11 @@
               "name": "event_preferences",
               "kind": "message",
               "type_name": "reliant.v1.GtmEventPreferences"
+            },
+            {
+              "name": "links",
+              "kind": "message",
+              "type_name": "reliant.v1.GtmLinkSettings"
             }
           ],
           "reliant.v1.GtmShareLink": [
@@ -36060,6 +36218,13 @@
               "name": "client",
               "kind": "enum",
               "type_name": "reliant.v1.GtmShareClient"
+            }
+          ],
+          "reliant.v1.GtmSkipChannelTypes": [
+            {
+              "name": "types",
+              "kind": "string",
+              "repeated": true
             }
           ],
           "reliant.v1.GtmStrategy": [
@@ -38334,6 +38499,14 @@
               "validate": {
                 "max_len": 20000
               }
+            },
+            {
+              "name": "utm_campaign",
+              "kind": "string",
+              "optional": true,
+              "validate": {
+                "pattern": "^[a-z0-9][a-z0-9-]{0,63}$"
+              }
             }
           ],
           "reliant.v1.UpdateCampaignResponse": [
@@ -38488,6 +38661,28 @@
               "validate": {
                 "max_len": 320
               }
+            },
+            {
+              "name": "utm_source",
+              "kind": "string",
+              "optional": true,
+              "validate": {
+                "pattern": "^$|^[a-z0-9][a-z0-9_-]{0,63}$"
+              }
+            },
+            {
+              "name": "utm_medium",
+              "kind": "string",
+              "optional": true,
+              "validate": {
+                "pattern": "^$|^[a-z0-9][a-z0-9_-]{0,63}$"
+              }
+            },
+            {
+              "name": "link_tagging",
+              "kind": "enum",
+              "type_name": "reliant.v1.GtmChannelLinkTagging",
+              "optional": true
             }
           ],
           "reliant.v1.UpdateChannelResponse": [
@@ -38584,6 +38779,11 @@
             {
               "name": "crm_include_bodies",
               "kind": "bool"
+            },
+            {
+              "name": "links",
+              "kind": "message",
+              "type_name": "reliant.v1.GtmLinkSettingsUpdate"
             }
           ],
           "reliant.v1.UpdateGtmSettingsResponse": [
@@ -38809,6 +39009,12 @@
             {
               "name": "event_id",
               "kind": "string",
+              "optional": true
+            },
+            {
+              "name": "utm_tagging",
+              "kind": "enum",
+              "type_name": "reliant.v1.GtmUtmTagging",
               "optional": true
             }
           ],
@@ -40148,6 +40354,8 @@
           "reliant.v1.GtmItemFormatList": "reliant/v1/gtm.proto",
           "reliant.v1.GtmItemStatusCount": "reliant/v1/gtm.proto",
           "reliant.v1.GtmItemThreadState": "reliant/v1/gtm_outcomes.proto",
+          "reliant.v1.GtmLinkSettings": "reliant/v1/gtm_crm.proto",
+          "reliant.v1.GtmLinkSettingsUpdate": "reliant/v1/gtm_crm.proto",
           "reliant.v1.GtmMetricSnapshot": "reliant/v1/gtm_metrics.proto",
           "reliant.v1.GtmPositioning": "reliant/v1/gtm.proto",
           "reliant.v1.GtmPositioningRevision": "reliant/v1/gtm.proto",
@@ -40157,6 +40365,7 @@
           "reliant.v1.GtmSettings": "reliant/v1/gtm_crm.proto",
           "reliant.v1.GtmShareLink": "reliant/v1/gtm_share.proto",
           "reliant.v1.GtmShareView": "reliant/v1/gtm_share.proto",
+          "reliant.v1.GtmSkipChannelTypes": "reliant/v1/gtm_crm.proto",
           "reliant.v1.GtmStrategy": "reliant/v1/gtm.proto",
           "reliant.v1.GtmStrategyLibraryEntry": "reliant/v1/gtm.proto",
           "reliant.v1.GtmStyleGuide": "reliant/v1/gtm_voice.proto",
@@ -40406,6 +40615,12 @@
             "GTM_CAMPAIGN_TEMPLATE_SOURCE_UNSPECIFIED",
             "GTM_CAMPAIGN_TEMPLATE_SOURCE_SEED",
             "GTM_CAMPAIGN_TEMPLATE_SOURCE_PERSON"
+          ],
+          "reliant.v1.GtmChannelLinkTagging": [
+            "GTM_CHANNEL_LINK_TAGGING_UNSPECIFIED",
+            "GTM_CHANNEL_LINK_TAGGING_DEFAULT",
+            "GTM_CHANNEL_LINK_TAGGING_TAG",
+            "GTM_CHANNEL_LINK_TAGGING_SKIP"
           ],
           "reliant.v1.GtmChannelMode": [
             "GTM_CHANNEL_MODE_UNSPECIFIED",
@@ -40673,6 +40888,16 @@
             "GTM_STYLE_SCOPE_FORMAT",
             "GTM_STYLE_SCOPE_ANGLE"
           ],
+          "reliant.v1.GtmUtmEmailContent": [
+            "GTM_UTM_EMAIL_CONTENT_UNSPECIFIED",
+            "GTM_UTM_EMAIL_CONTENT_CAMPAIGN",
+            "GTM_UTM_EMAIL_CONTENT_OFF"
+          ],
+          "reliant.v1.GtmUtmTagging": [
+            "GTM_UTM_TAGGING_UNSPECIFIED",
+            "GTM_UTM_TAGGING_AUTO",
+            "GTM_UTM_TAGGING_OFF"
+          ],
           "reliant.v1.GtmVerificationMethod": [
             "GTM_VERIFICATION_METHOD_UNSPECIFIED",
             "GTM_VERIFICATION_METHOD_PERSON",
@@ -40687,7 +40912,9 @@
             "GTM_WORKFLOW_PURPOSE_FOLLOW_UP_SENDER",
             "GTM_WORKFLOW_PURPOSE_CRM_SYNC",
             "GTM_WORKFLOW_PURPOSE_BLOG_PUBLISHER",
-            "GTM_WORKFLOW_PURPOSE_OTHER"
+            "GTM_WORKFLOW_PURPOSE_OTHER",
+            "GTM_WORKFLOW_PURPOSE_EVENT_FINDER",
+            "GTM_WORKFLOW_PURPOSE_EVENT_FOLLOW_UP"
           ],
           "reliant.v1.GtmWorkflowRunState": [
             "GTM_WORKFLOW_RUN_STATE_UNSPECIFIED",
@@ -40807,6 +41034,12 @@
             0,
             1,
             2
+          ],
+          "reliant.v1.GtmChannelLinkTagging": [
+            0,
+            1,
+            2,
+            3
           ],
           "reliant.v1.GtmChannelMode": [
             0,
@@ -41074,6 +41307,16 @@
             3,
             4
           ],
+          "reliant.v1.GtmUtmEmailContent": [
+            0,
+            1,
+            2
+          ],
+          "reliant.v1.GtmUtmTagging": [
+            0,
+            1,
+            2
+          ],
           "reliant.v1.GtmVerificationMethod": [
             0,
             1,
@@ -41088,7 +41331,9 @@
             4,
             5,
             6,
-            7
+            7,
+            8,
+            9
           ],
           "reliant.v1.GtmWorkflowRunState": [
             0,
@@ -41162,6 +41407,10 @@
           "reliant.v1.GtmCampaignTemplateSource": {
             "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
             "GoName": "GtmCampaignTemplateSource"
+          },
+          "reliant.v1.GtmChannelLinkTagging": {
+            "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "GoName": "GtmChannelLinkTagging"
           },
           "reliant.v1.GtmChannelMode": {
             "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
@@ -41310,6 +41559,14 @@
           "reliant.v1.GtmStyleScope": {
             "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
             "GoName": "GtmStyleScope"
+          },
+          "reliant.v1.GtmUtmEmailContent": {
+            "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "GoName": "GtmUtmEmailContent"
+          },
+          "reliant.v1.GtmUtmTagging": {
+            "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "GoName": "GtmUtmTagging"
           },
           "reliant.v1.GtmVerificationMethod": {
             "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
@@ -50839,6 +51096,10 @@
               "name": "tags",
               "kind": "string",
               "repeated": true
+            },
+            {
+              "name": "no_checkout",
+              "kind": "bool"
             }
           ],
           "reliant.v1.ProjectGroup": [
@@ -52421,6 +52682,11 @@
               "Name": "org_id",
               "ProtoType": "string",
               "IsOptional": true
+            },
+            {
+              "Name": "no_checkout",
+              "ProtoType": "bool",
+              "IsOptional": false
             }
           ],
           "CreateProjectResponse": [
@@ -53500,6 +53766,10 @@
               "name": "org_id",
               "kind": "string",
               "optional": true
+            },
+            {
+              "name": "no_checkout",
+              "kind": "bool"
             }
           ],
           "reliant.v1.CreateProjectResponse": [
@@ -54443,6 +54713,10 @@
               "name": "tags",
               "kind": "string",
               "repeated": true
+            },
+            {
+              "name": "no_checkout",
+              "kind": "bool"
             }
           ],
           "reliant.v1.ProjectApp": [
@@ -64707,6 +64981,10 @@
               "name": "tags",
               "kind": "string",
               "repeated": true
+            },
+            {
+              "name": "no_checkout",
+              "kind": "bool"
             }
           ],
           "reliant.v1.ProviderPolicy": [

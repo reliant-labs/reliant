@@ -75,6 +75,7 @@ var featureGatedTools = map[string]featuregate.Feature{
 	ToolLinkGtmEventContact:     featuregate.GTM,
 	ToolGetGtmEventFinderConfig: featuregate.GTM,
 	ToolSaveGtmEvents:           featuregate.GTM,
+	ToolParseGtmEventFeed:       featuregate.GTM,
 }
 
 // featureGatedOverride replaces featureGatedTools for the length of a test

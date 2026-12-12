@@ -458,8 +458,9 @@ func (m *projectMergeTx) exec(ctx context.Context, query string, args ...any) er
 
 // projectMergeSide is one project of a merge, as the blockers name it.
 type projectMergeSide struct {
-	ID   string `bun:"id"`
-	Name string `bun:"name"`
+	ID         string `bun:"id"`
+	Name       string `bun:"name"`
+	NoCheckout bool   `bun:"no_checkout"`
 }
 
 // PreviewProjectMerge reads what merging sourceID into targetID would move
@@ -535,13 +536,14 @@ func mergeProjects(ctx context.Context, db orm.Context, m core.ProjectMerge) (*c
 	// FOR UPDATE, not FOR NO KEY UPDATE: it must conflict with the key share
 	// each write that adds to a project holds (project_schedule.go).
 	var locked []struct {
-		ID        string  `bun:"id"`
-		Name      string  `bun:"name"`
-		UserID    string  `bun:"user_id"`
-		OrgID     *string `bun:"org_id"`
-		Scheduled bool    `bun:"scheduled"`
+		ID         string  `bun:"id"`
+		Name       string  `bun:"name"`
+		UserID     string  `bun:"user_id"`
+		OrgID      *string `bun:"org_id"`
+		Scheduled  bool    `bun:"scheduled"`
+		NoCheckout bool    `bun:"no_checkout"`
 	}
-	if err := db.Bun().NewRaw(`SELECT id, name, user_id, org_id, delete_after IS NOT NULL AS scheduled
+	if err := db.Bun().NewRaw(`SELECT id, name, user_id, org_id, no_checkout, delete_after IS NOT NULL AS scheduled
 		FROM projects WHERE id IN (?0, ?1) ORDER BY id FOR UPDATE`, m.SourceID, m.TargetID).
 		Scan(ctx, &locked); err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return nil, fmt.Errorf("lock the projects: %w", err)
@@ -562,6 +564,9 @@ func mergeProjects(ctx context.Context, db orm.Context, m core.ProjectMerge) (*c
 	}
 	if !sameOrg(locked[0].OrgID, locked[1].OrgID) {
 		return nil, core.ErrProjectMergeOtherOrg
+	}
+	if locked[0].NoCheckout != locked[1].NoCheckout {
+		return nil, core.ErrProjectMergeCheckoutMode
 	}
 
 	// Every chat of both, in id order: the lock a run's admission takes
@@ -636,7 +641,7 @@ func mergeProjects(ctx context.Context, db orm.Context, m core.ProjectMerge) (*c
 // sentences. A missing project is core.ErrProjectNotFound.
 func readProjectMergeSides(ctx context.Context, db orm.Context, sourceID, targetID string) (source, target projectMergeSide, err error) {
 	var rows []projectMergeSide
-	if err := db.Bun().NewRaw(`SELECT id, name FROM projects WHERE id IN (?0, ?1)`, sourceID, targetID).
+	if err := db.Bun().NewRaw(`SELECT id, name, no_checkout FROM projects WHERE id IN (?0, ?1)`, sourceID, targetID).
 		Scan(ctx, &rows); err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return source, target, fmt.Errorf("read the projects: %w", err)
 	}
@@ -649,6 +654,9 @@ func readProjectMergeSides(ctx context.Context, db orm.Context, sourceID, target
 	}
 	if source.ID == "" || target.ID == "" {
 		return source, target, core.ErrProjectNotFound
+	}
+	if source.NoCheckout != target.NoCheckout {
+		return source, target, core.ErrProjectMergeCheckoutMode
 	}
 	return source, target, nil
 }

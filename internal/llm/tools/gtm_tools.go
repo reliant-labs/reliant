@@ -139,6 +139,7 @@ type GTMService interface {
 	AddEventContacts(ctx context.Context, actor gtm.Actor, in gtm.AddEventContactsInput) ([]gtm.EventContact, error)
 	GetEventFinderConfig(ctx context.Context, actor gtm.Actor) (gtm.EventFinderConfig, error)
 	SaveEvents(ctx context.Context, actor gtm.Actor, in gtm.SaveEventsInput) (gtm.SaveEventsResult, error)
+	ParseEventFeed(ctx context.Context, actor gtm.Actor, in gtm.ParseEventFeedInput) (gtm.ParseEventFeedResult, error)
 }
 
 // GTMEmailSender is send_gtm_email's logic: internal/gtm/email's *Approver,
@@ -541,7 +542,12 @@ type gtmItemView struct {
 	InThread          *bool  `json:"in_thread,omitempty"`
 	NeedsResponse     bool   `json:"needs_response,omitempty"`
 	PublishPRURL      string `json:"publish_pr_url,omitempty"`
-	EventID           string `json:"event_id,omitempty"`
+	// TaggedLinks and LinkNote are a save's (and get's) link tagging: how
+	// many links to the org's sites carry utm_* parameters, and why its
+	// links are not tagged.
+	TaggedLinks int    `json:"tagged_links,omitempty"`
+	LinkNote    string `json:"link_note,omitempty"`
+	EventID     string `json:"event_id,omitempty"`
 }
 
 func gtmItem(i gtm.Item, full bool) gtmItemView {
@@ -552,6 +558,7 @@ func gtmItem(i gtm.Item, full bool) gtmItemView {
 		PublishedURL: i.PublishedURL, SentAt: gtmTimeOut(i.SentAt), Revision: i.Revision, ContactID: i.ContactID,
 		ContactNote: i.ContactNote, FollowUpOfItemID: i.FollowUpOfItemID, FollowUpAfterDays: i.FollowUpAfterDays,
 		NeedsResponse: i.NeedsResponse, PublishPRURL: i.PublishPRURL, EventID: i.EventID,
+		TaggedLinks: i.TaggedLinks, LinkNote: i.LinkNote,
 	}
 	if i.FollowUpOfItemID != "" {
 		v.InThread = &i.InThread
@@ -1135,7 +1142,7 @@ type SaveGtmItemParams struct {
 	EventID           *string   `json:"event_id,omitempty" jsonschema:"description=The event it is drafted for (list_gtm_events id): a CFP proposal\\, a see-you-there post\\, a follow-up to someone met there. Not content: it never sends an item back to review. On an edit an empty string unlinks it."`
 }
 
-const saveGtmItemDescription = "Draft a GTM item (a post, email, video script, media pitch or ad) or edit one: format, channel_id, title, body_md, scheduled_at, its campaign link, and for an email (EMAIL or COLD_OUTREACH) email_to and email_subject, or contact_id for a prospect (its address becomes email_to when you give none). An item you save is DRAFT or REVIEW, and you edit only DRAFT and REVIEW items; set REVIEW when it is ready for a person. scheduled_at puts it on the calendar and never publishes it. This never publishes or sends anything: a person approves an item, posts it and records where it went out; an approved email goes out only through send_gtm_email with their approval card. An email may follow up another (follow_up_of_item_id and follow_up_after_days): it falls due that many days after the first one is sent, replies in its Gmail thread unless in_thread is false, and is paused when the recipient replies. A blog publisher records the pull request it opened with publish_pr_url. Check claims first with check_gtm_claims. Edit with id and expected_revision; fields you omit are left alone."
+const saveGtmItemDescription = "Draft a GTM item (a post, email, video script, media pitch or ad) or edit one: format, channel_id, title, body_md, scheduled_at, its campaign link, and for an email (EMAIL or COLD_OUTREACH) email_to and email_subject, or contact_id for a prospect (its address becomes email_to when you give none). An item you save is DRAFT or REVIEW, and you edit only DRAFT and REVIEW items; set REVIEW when it is ready for a person. scheduled_at puts it on the calendar and never publishes it. This never publishes or sends anything: a person approves an item, posts it and records where it went out; an approved email goes out only through send_gtm_email with their approval card. An email may follow up another (follow_up_of_item_id and follow_up_after_days): it falls due that many days after the first one is sent, replies in its Gmail thread unless in_thread is false, and is paused when the recipient replies. A blog publisher records the pull request it opened with publish_pr_url. Link to the organization's own pages with plain https URLs and no utm_ parameters: when the organization tags links, the save adds them (tagged_links and link_note in the result say what it did). Check claims first with check_gtm_claims. Edit with id and expected_revision; fields you omit are left alone."
 
 func saveGtmItem(ctx context.Context, svc GTMService, actor gtm.Actor, p SaveGtmItemParams) ToolResponse {
 	var status *gtm.ItemStatus

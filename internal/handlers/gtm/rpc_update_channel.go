@@ -31,6 +31,9 @@ func (s *Service) UpdateChannel(
 		ManualInstructionsMD: m.ManualInstructionsMd,
 		Status:               optEnumIn[gtmsvc.ChannelStatus](m.Status),
 		FromAddress:          m.FromAddress,
+		UTMSource:            m.UtmSource,
+		UTMMedium:            m.UtmMedium,
+		LinkTagging:          optEnumIn[gtmsvc.ChannelLinkTagging](m.LinkTagging),
 	}
 	if m.GetChannelTypes() != nil {
 		types := append([]string{}, m.GetChannelTypes().GetTypes()...)

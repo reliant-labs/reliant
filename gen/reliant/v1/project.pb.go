@@ -504,7 +504,12 @@ type Project struct {
 	// The project's tags: `key:value` labels (team:mobile, kind:site), lower
 	// case, sorted, each once (SetProjectTags). A project group's tag rule
 	// selects projects by them.
-	Tags          []string `protobuf:"bytes,22,rep,name=tags,proto3" json:"tags,omitempty"`
+	Tags []string `protobuf:"bytes,22,rep,name=tags,proto3" json:"tags,omitempty"`
+	// True for a project with no checkout: it lives only in Reliant, on no
+	// machine (CreateProjectRequest.no_checkout). Its chats, runs and
+	// automations run with no machine (server tools only), path names no
+	// folder, and nothing ever makes one for it. Fixed at creation.
+	NoCheckout    bool `protobuf:"varint,23,opt,name=no_checkout,json=noCheckout,proto3" json:"no_checkout,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -691,6 +696,13 @@ func (x *Project) GetTags() []string {
 		return x.Tags
 	}
 	return nil
+}
+
+func (x *Project) GetNoCheckout() bool {
+	if x != nil {
+		return x.NoCheckout
+	}
+	return false
 }
 
 // ProjectDaemon records that a daemon has a local clone of a project.
@@ -1393,7 +1405,14 @@ type CreateProjectRequest struct {
 	// of (PERMISSION_DENIED otherwise), and a machine credential may name only
 	// its own org. Unset is the caller's default org. An existing project that is
 	// attached keeps its own org.
-	OrgId         *string `protobuf:"bytes,6,opt,name=org_id,json=orgId,proto3,oneof" json:"org_id,omitempty"`
+	OrgId *string `protobuf:"bytes,6,opt,name=org_id,json=orgId,proto3,oneof" json:"org_id,omitempty"`
+	// Create a project with no checkout: no machine, no folder, no repository
+	// (Project.no_checkout). Its chats, runs and automations run with no
+	// machine. Only name is needed: path must be empty (the server names the
+	// project's path, which is never a folder) and daemon_id unset, or the
+	// request is INVALID_ARGUMENT. No machine is contacted. Unset or false
+	// creates a project on a machine, as before this field existed.
+	NoCheckout    bool `protobuf:"varint,7,opt,name=no_checkout,json=noCheckout,proto3" json:"no_checkout,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1468,6 +1487,13 @@ func (x *CreateProjectRequest) GetOrgId() string {
 		return *x.OrgId
 	}
 	return ""
+}
+
+func (x *CreateProjectRequest) GetNoCheckout() bool {
+	if x != nil {
+		return x.NoCheckout
+	}
+	return false
 }
 
 // CreateProjectResponse returns the created project
@@ -7423,7 +7449,7 @@ var File_reliant_v1_project_proto protoreflect.FileDescriptor
 const file_reliant_v1_project_proto_rawDesc = "" +
 	"\n" +
 	"\x18reliant/v1/project.proto\x12\n" +
-	"reliant.v1\x1a\x1bbuf/validate/validate.proto\x1a\x14forge/v1/forge.proto\x1a\x15reliant/v1/chat.proto\x1a\x17reliant/v1/common.proto\"\xb0\a\n" +
+	"reliant.v1\x1a\x1bbuf/validate/validate.proto\x1a\x14forge/v1/forge.proto\x1a\x15reliant/v1/chat.proto\x1a\x17reliant/v1/common.proto\"\xd1\a\n" +
 	"\aProject\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x17\n" +
 	"\auser_id\x18\x02 \x01(\tR\x06userId\x12\x12\n" +
@@ -7454,7 +7480,9 @@ const file_reliant_v1_project_proto_rawDesc = "" +
 	"\x10purge_started_at\x18\x14 \x01(\tH\bR\x0epurgeStartedAt\x88\x01\x01\x12\"\n" +
 	"\n" +
 	"remote_key\x18\x15 \x01(\tH\tR\tremoteKey\x88\x01\x01\x12\x12\n" +
-	"\x04tags\x18\x16 \x03(\tR\x04tagsB\x0e\n" +
+	"\x04tags\x18\x16 \x03(\tR\x04tags\x12\x1f\n" +
+	"\vno_checkout\x18\x17 \x01(\bR\n" +
+	"noCheckoutB\x0e\n" +
 	"\f_descriptionB\x11\n" +
 	"\x0f_default_branchB\r\n" +
 	"\v_remote_urlB\x15\n" +
@@ -7529,14 +7557,16 @@ const file_reliant_v1_project_proto_rawDesc = "" +
 	"\vworktree_id\x18\x01 \x01(\tR\n" +
 	"worktreeId\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x16\n" +
-	"\x06branch\x18\x03 \x01(\tR\x06branch\"\x8b\x02\n" +
+	"\x06branch\x18\x03 \x01(\tR\x06branch\"\xac\x02\n" +
 	"\x14CreateProjectRequest\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x12\n" +
 	"\x04path\x18\x02 \x01(\tR\x04path\x12%\n" +
 	"\vdescription\x18\x03 \x01(\tH\x00R\vdescription\x88\x01\x01\x12*\n" +
 	"\x0edefault_branch\x18\x04 \x01(\tH\x01R\rdefaultBranch\x88\x01\x01\x12 \n" +
 	"\tdaemon_id\x18\x05 \x01(\tH\x02R\bdaemonId\x88\x01\x01\x12\x1a\n" +
-	"\x06org_id\x18\x06 \x01(\tH\x03R\x05orgId\x88\x01\x01B\x0e\n" +
+	"\x06org_id\x18\x06 \x01(\tH\x03R\x05orgId\x88\x01\x01\x12\x1f\n" +
+	"\vno_checkout\x18\a \x01(\bR\n" +
+	"noCheckoutB\x0e\n" +
 	"\f_descriptionB\x11\n" +
 	"\x0f_default_branchB\f\n" +
 	"\n" +

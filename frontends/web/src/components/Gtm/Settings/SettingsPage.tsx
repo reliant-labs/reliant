@@ -17,6 +17,7 @@ import { gtmApprovalsPath, gtmPath } from "@/lib/paths";
 
 import { GtmShell, useGtmOrgId } from "../shared/GtmShell";
 import { EventSettingsBody } from "./EventSettings";
+import { LinksSettings } from "./LinksSettings";
 
 export interface GtmSettingsSection {
   id: string;
@@ -71,6 +72,12 @@ export const GTM_SETTINGS_SECTIONS: readonly GtmSettingsSection[] = [
     title: "Approvals",
     description: "Rules that approve items or send emails without asking each time, the kill switch, the suppression list and what the rules did.",
     body: ApprovalsSummary,
+  },
+  {
+    id: "links",
+    title: "Links",
+    description: "Tag links to your own sites with UTM parameters, so a campaign's visits and sign-ups can be counted. Off until you turn it on.",
+    body: LinksSettings,
   },
   {
     id: "events",

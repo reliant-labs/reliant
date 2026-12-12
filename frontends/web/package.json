@@ -65,6 +65,7 @@
           "controlplane.v1.DashboardService",
           "controlplane.v1.DeliveryInsightsService",
           "controlplane.v1.DeployService",
+          "controlplane.v1.GenAIContentService",
           "controlplane.v1.GitCredentialService",
           "controlplane.v1.IdentityService",
           "controlplane.v1.IssuesService",

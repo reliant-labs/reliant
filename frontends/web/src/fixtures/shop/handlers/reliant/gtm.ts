@@ -179,7 +179,7 @@ import {
   type GtmCampaignContact,
   type GtmContact,
 } from "@/gen/reliant/v1/gtm_prospects_pb";
-import { GtmSettingsSchema, type GtmSettings } from "@/gen/reliant/v1/gtm_crm_pb";
+import { GtmLinkSettingsSchema, GtmSettingsSchema, GtmUtmEmailContent, type GtmSettings } from "@/gen/reliant/v1/gtm_crm_pb";
 import {
   GtmEventContactRole,
   GtmEventContactSchema,
@@ -197,6 +197,11 @@ import { gtmAssetImageUrl, gtmSampleData, GTM_SAMPLE_PERSON } from "../../data/g
 import { DEMO_ORG, demoNow, MINUTE } from "../../shopStory";
 import { serve } from "../serve";
 import { isComposeNetwork, isPostUrlFor } from "@/components/Gtm/shared/compose";
+
+/** The org's link settings before any is saved: off, forum and community skipped, emails by step. */
+function defaultLinkSettings() {
+  return create(GtmLinkSettingsSchema, { taggingEnabled: false, skipChannelTypes: ["forum", "community"], emailContent: GtmUtmEmailContent.CAMPAIGN });
+}
 
 /**
  * The GtmService rpcs the pack answers although its transport is read-only:
@@ -1803,14 +1808,19 @@ export function gtmHandlers({ firstRun = false }: { firstRun?: boolean } = {}) {
     },
     getGtmSettings: (req) => {
       org(req.orgId);
-      return { settings: gtmSettings ?? create(GtmSettingsSchema, { orgId: req.orgId }) };
+      return { settings: gtmSettings ?? create(GtmSettingsSchema, { orgId: req.orgId, links: defaultLinkSettings() }) };
     },
     updateGtmSettings: (req) => {
       org(req.orgId);
       checkRevision("settings", req.expectedRevision, gtmSettings?.revision ?? 0);
+      // The link settings a write leaves out are kept, as the server keeps them.
+      const links = create(GtmLinkSettingsSchema, gtmSettings?.links ?? defaultLinkSettings());
+      if (req.links?.taggingEnabled !== undefined) links.taggingEnabled = req.links.taggingEnabled;
+      if (req.links?.skipChannelTypes) links.skipChannelTypes = [...req.links.skipChannelTypes.types];
+      if (req.links?.emailContent !== undefined) links.emailContent = req.links.emailContent;
       gtmSettings = create(GtmSettingsSchema, {
         orgId: req.orgId, crmIncludeBodies: req.crmIncludeBodies, revision: (gtmSettings?.revision ?? 0) + 1,
-        updatedBy: GTM_SAMPLE_PERSON, updatedAt: nowTs(), eventPreferences: gtmSettings?.eventPreferences,
+        updatedBy: GTM_SAMPLE_PERSON, updatedAt: nowTs(), links, eventPreferences: gtmSettings?.eventPreferences,
       });
       return { settings: gtmSettings };
     },
@@ -1822,7 +1832,7 @@ export function gtmHandlers({ firstRun = false }: { firstRun?: boolean } = {}) {
       if ((req.preferences?.homeLatitude === undefined) !== (req.preferences?.homeLongitude === undefined)) throw invalid("preferences", "both a latitude and a longitude, or neither");
       gtmSettings = create(GtmSettingsSchema, {
         orgId: req.orgId, crmIncludeBodies: gtmSettings?.crmIncludeBodies ?? false, revision: (gtmSettings?.revision ?? 0) + 1,
-        updatedBy: GTM_SAMPLE_PERSON, updatedAt: nowTs(), eventPreferences: req.preferences,
+        updatedBy: GTM_SAMPLE_PERSON, updatedAt: nowTs(), links: gtmSettings?.links, eventPreferences: req.preferences,
       });
       return { settings: gtmSettings };
     },

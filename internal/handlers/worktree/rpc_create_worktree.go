@@ -66,6 +66,9 @@ func (s *Service) CreateWorktree(
 	if err != nil {
 		return nil, svcerr.WrapOr(err, svcerr.Internal("failed to get project"))
 	}
+	if project.NoCheckout {
+		return nil, svcerr.FailedPrecondition("this project has no checkout on any machine, so it has no workspaces to branch")
+	}
 
 	globalBase := ""
 	if req.Msg.BaseBranch != nil {
