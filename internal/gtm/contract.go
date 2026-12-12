@@ -551,6 +551,10 @@ type Service interface {
 	// SaveEvents saves up to MaxSaveEvents events as SUGGESTED, each on
 	// its own, reporting what it did with each (save_gtm_events).
 	SaveEvents(ctx context.Context, actor Actor, in SaveEventsInput) (SaveEventsResult, error)
+	// ParseEventFeed parses a source's fetched body into placed candidates
+	// (events_finder.go), dropping what the org holds unchanged, and
+	// records the source's read. It saves no event.
+	ParseEventFeed(ctx context.Context, actor Actor, in ParseEventFeedInput) (ParseEventFeedResult, error)
 }
 
 // BriefLimits is what the drafting brief shows of the org's sending limits:

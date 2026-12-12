@@ -74,6 +74,7 @@ var featureGatedTools = map[string]featuregate.Feature{
 	ToolLinkGtmEventContact:     featuregate.GTM,
 	ToolGetGtmEventFinderConfig: featuregate.GTM,
 	ToolSaveGtmEvents:           featuregate.GTM,
+	ToolParseGtmEventFeed:       featuregate.GTM,
 	// The hosted blog publisher's step (gtm_blog_tools.go).
 	ToolRunGtmBlogPublisher: featuregate.GTM,
 }

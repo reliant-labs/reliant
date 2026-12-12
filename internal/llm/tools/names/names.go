@@ -224,6 +224,7 @@ const (
 	ToolLinkGtmEventContact     = "link_gtm_event_contact"
 	ToolGetGtmEventFinderConfig = "get_gtm_event_finder_config"
 	ToolSaveGtmEvents           = "save_gtm_events"
+	ToolParseGtmEventFeed       = "parse_gtm_event_feed"
 	// The hosted blog publisher's step: publish due held posts, republish
 	// a stale blog, list posts awaiting a press (node-exposed).
 	ToolRunGtmBlogPublisher = "run_gtm_blog_publisher"
@@ -250,6 +251,7 @@ var AllToolNames = []string{
 	ToolGetGtmThread, ToolRecordGtmReply, ToolRunGtmBlogPublisher,
 	ToolListGtmCrmOutbox, ToolAckGtmCrmSync, ToolPlanGtmCrmSetup, ToolResolveGtmCrmStage,
 	ToolListGtmEvents, ToolSaveGtmEvent, ToolLinkGtmEventContact, ToolGetGtmEventFinderConfig, ToolSaveGtmEvents,
+	ToolParseGtmEventFeed,
 	ToolProveTest,
 	ToolFetch, ToolWebSearch,
 	ToolCreatePlan, ToolUpdatePlan, ToolGetPlan,
@@ -355,7 +357,7 @@ var AllToolTags = []string{
 // package holds the two equal; if it fails, node_exposure.go is authoritative.
 var NodeExposedToolNames = []string{
 	ToolAckGtmCrmSync, ToolGenerateImage, ToolGetGtmEventFinderConfig, ToolGetRun, ToolListGtmCrmOutbox, ToolPlanGtmCrmSetup,
-	ToolRecordGtmReply, ToolReportBug, ToolResolveGtmCrmStage, ToolRunGtmBlogPublisher, ToolSaveGtmEvents, ToolSendToRun,
+	ToolParseGtmEventFeed, ToolRecordGtmReply, ToolReportBug, ToolResolveGtmCrmStage, ToolRunGtmBlogPublisher, ToolSaveGtmEvents, ToolSendToRun,
 }
 
 // IsNodeExposedToolName reports whether an invoke_tool node may name tool.

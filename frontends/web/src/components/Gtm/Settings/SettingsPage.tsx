@@ -18,6 +18,7 @@ import { gtmApprovalsPath, gtmPath } from "@/lib/paths";
 import { GtmShell, useGtmOrgId } from "../shared/GtmShell";
 import { BlogSettings } from "./BlogSettings";
 import { EventSettingsBody } from "./EventSettings";
+import { LinksSettings } from "./LinksSettings";
 
 export interface GtmSettingsSection {
   id: string;
@@ -78,6 +79,12 @@ export const GTM_SETTINGS_SECTIONS: readonly GtmSettingsSection[] = [
     title: "Blog",
     description: "A blog Reliant hosts for the org: approved long posts go on it when a person presses Publish to blog. It gets a platform address, and an org admin can bind a custom domain.",
     body: BlogSettings,
+  },
+  {
+    id: "links",
+    title: "Links",
+    description: "Tag links to your own sites with UTM parameters, so a campaign's visits and sign-ups can be counted. Off until you turn it on.",
+    body: LinksSettings,
   },
   {
     id: "events",

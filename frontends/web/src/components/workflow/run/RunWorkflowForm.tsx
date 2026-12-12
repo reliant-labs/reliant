@@ -27,6 +27,7 @@ import { useWorktreeById, useWorktreeList } from "@/hooks/worktree-queries";
 import { buildDaemonChoices, daemonLabel, NO_MACHINE } from "@/components/Automations/daemonChoices";
 import { useDaemonStatus } from "@/hooks/useDaemonStatus";
 import { useProjectDaemonInstalls } from "@/hooks/trigger-queries";
+import { useProject } from "@/hooks/project-queries";
 import { CardInset } from "@/components/forge-ui/card";
 import { inputDefToSchema } from "@/lib/nodeFieldAdapter";
 import type { InputDef } from "@/lib/inputHelpers";
@@ -449,6 +450,11 @@ function MachineField({ id, projectId, daemonId, disabled, offerNoMachine, noMac
   const { daemons, loading: daemonsLoading } = useDaemonStatus();
   const installsQuery = useProjectDaemonInstalls();
   const ready = !daemonsLoading && !installsQuery.isLoading;
+  // A project with no checkout runs with no machine only: the server refuses any other.
+  const noCheckout = Boolean(useProject(projectId)?.no_checkout);
+  useEffect(() => {
+    if (noCheckout && daemonId !== NO_MACHINE) onChange(NO_MACHINE);
+  }, [noCheckout, daemonId, onChange]);
 
   // Only machines the server would accept. Unlike an automation, a manual run
   // has a sensible default (the runtime's own resolution), so nothing is
@@ -478,22 +484,24 @@ function MachineField({ id, projectId, daemonId, disabled, offerNoMachine, noMac
         onChange={(e) => onChange(e.target.value || undefined)}
         aria-describedby={`${id}-hint`}
       >
-        <option value="">Default machine</option>
-        {storedLabel && <option value={daemonId}>{storedLabel}</option>}
-        {choices.map((choice) => (
+        {!noCheckout && <option value="">Default machine</option>}
+        {!noCheckout && storedLabel && <option value={daemonId}>{storedLabel}</option>}
+        {!noCheckout && choices.map((choice) => (
           <option key={choice.daemonId} value={choice.daemonId}>
             {choice.label} ({choice.statusLabel}
             {choice.installed ? ", project installed" : ""})
           </option>
         ))}
-        {offerNoMachine && (
+        {(offerNoMachine || noCheckout) && (
           <option value={NO_MACHINE} disabled={!!noMachineBlocker}>
             {noMachineBlocker ? `No machine (unavailable: ${noMachineBlocker})` : "No machine (server tools only)"}
           </option>
         )}
       </select>
       <p id={`${id}-hint`} className={hintClass}>
-        {daemonId === NO_MACHINE
+        {noCheckout
+          ? "This project has no checkout: its runs use only web, integration and planning tools."
+          : daemonId === NO_MACHINE
           ? "The run uses only web, integration and planning tools; nothing touches files."
           : !ready
             ? "Loading your machines…"
