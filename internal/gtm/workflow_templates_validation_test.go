@@ -192,15 +192,26 @@ func TestDefaultWorkflowTemplatesSendOnlyInFollowUpSender(t *testing.T) {
 	}
 }
 
-// The founder digest reads GTM with read tools only and posts to Slack only
-// the digest, only when a channel is set.
+// The founder digest reads GTM with read tools only, puts the digest in the
+// enabling person's Inbox by default (no connection needed), and posts it to
+// Slack only when asked to and a channel is set.
 func TestFounderRemindersTemplate(t *testing.T) {
 	seed, nodes := seedNodes(t, "founder-reminders")
 	assert.False(t, seed.NeedsMachine)
+	assert.Equal(t, int32(2), seed.Version, "a SEED row of v1 (Slack only) is refreshed")
+	assert.Contains(t, seed.Definition, "default: inbox")
+	notify := nodes["notify"]
+	assert.Equal(t, "invoke_tool", notify["type"])
+	assert.Equal(t, "notify", notify["tool"])
+	assert.Contains(t, notify["condition"], "inputs.deliver != 'slack'")
+	params := notify["params"].(map[string]any)
+	assert.Contains(t, params["body"], "nodes.digest.response.text")
+	assert.Contains(t, params["dedupe_key"], "gtm-founder-digest:{{ inputs.campaign_id }}:", "a retried run sends one notice")
 	assert.Equal(t, []string{"get_gtm_campaign_brief", "list_gtm_campaigns", "list_gtm_campaign_steps", "list_gtm_calendar", "list_gtm_strategies"}, agentTools(t, nodes["digest"]))
 	post := nodes["post"]
 	assert.Equal(t, "slack/message.post@1", post["uses"])
 	assert.Contains(t, post["condition"], "inputs.slack_channel != ''")
+	assert.Contains(t, post["condition"], "inputs.deliver != 'inbox'")
 	assert.Contains(t, post["with"].(map[string]any)["text"], "nodes.digest.response.text")
 	actions := 0
 	for _, n := range nodes {
@@ -389,6 +400,16 @@ func TestGrowthReviewTemplate(t *testing.T) {
 	for _, s := range []string{"Fix:", "Activation:", "Retention:", "Market:", "Sell:", "Build:", "Small numbers", "Hysteresis"} {
 		assert.Contains(t, seed.Definition, s)
 	}
+	// v2: the review itself reaches the founder's Inbox by default, or a
+	// summary reaches Slack when asked.
+	assert.Equal(t, int32(2), seed.Version)
+	notify := nodes["notify"]
+	assert.Equal(t, "invoke_tool", notify["type"])
+	assert.Equal(t, "notify", notify["tool"])
+	assert.Equal(t, "inputs.deliver != 'slack'", notify["condition"])
+	assert.Contains(t, notify["params"].(map[string]any)["body"], "nodes.review.response.review_md")
+	assert.Equal(t, "slack/message.post@1", nodes["post"]["uses"])
+	assert.Contains(t, nodes["post"]["condition"], "inputs.deliver != 'inbox' && inputs.slack_channel != ''")
 }
 
 // The investor update: monthly on the 1st, in the org's timezone; GitHub
@@ -1181,4 +1202,65 @@ func TestDeckWriterChecks(t *testing.T) {
 			assert.Equal(t, tc.want, investorEval(t, nodes, "check", "violations", ctx))
 		})
 	}
+}
+
+func TestSignalWatchTemplate(t *testing.T) {
+	seed, nodes := seedNodes(t, "signal-watch")
+	assert.Equal(t, gtm.WorkflowSignalWatch, seed.Purpose)
+	assert.False(t, seed.NeedsMachine)
+	assert.False(t, seed.NeedsMCP)
+	assert.NotContains(t, seed.Definition, "campaign_id")
+	assert.Contains(t, seed.Definition, "default: inbox")
+	assert.NotContains(t, strings.ToLower(seed.Definition), "reddit", "Reddit is not read")
+	assert.NotContains(t, strings.ToLower(seed.Definition), "lobste.rs")
+	require.NoError(t, gtm.CheckWorkflowTemplateDefinition(seed.Purpose, seed.Definition))
+
+	rank := nodes["rank"]
+	assert.Equal(t, "builtin://structured-agent", rank["ref"])
+	assert.Empty(t, rank["args"].(map[string]any)["tools"], "the ranker has no tools")
+	assert.Contains(t, rank["args"].(map[string]any)["system_prompt"], "no generated or AI-edited text")
+
+	// Every action, the loop's inline body included.
+	var actions []map[string]any
+	for _, n := range nodes {
+		if n["type"] == "action" {
+			actions = append(actions, n)
+		}
+		if inline, ok := n["inline"].(map[string]any); ok {
+			for _, in := range inline["nodes"].([]any) {
+				if m := in.(map[string]any); m["type"] == "action" {
+					actions = append(actions, m)
+				}
+			}
+		}
+	}
+	require.Len(t, actions, 2)
+	for _, a := range actions {
+		switch a["uses"] {
+		case "http/request@1":
+			with := a["with"].(map[string]any)
+			assert.Equal(t, "https://hn.algolia.com/api/v1/search_by_date", with["url"], "a literal origin")
+			assert.Equal(t, "GET", with["method"])
+			assert.Equal(t, false, with["follow_redirects"])
+		case "slack/message.post@1":
+			assert.Contains(t, a["condition"], "inputs.deliver != 'inbox'")
+			assert.Contains(t, a["condition"], "inputs.slack_channel != ''")
+		default:
+			t.Errorf("unexpected action %v", a["uses"])
+		}
+	}
+
+	save := nodes["save"]
+	assert.Equal(t, "save_gtm_signals", save["tool"])
+	params := save["params"].(map[string]any)
+	assert.Contains(t, params["candidate_ids"], "nodes.batch.to_rank")
+	assert.Contains(t, params["signals"], "'draft_kind': 'talking_points'")
+
+	notify := nodes["notify"]
+	assert.Equal(t, "notify", notify["tool"])
+	assert.Contains(t, notify["condition"], "inputs.deliver != 'slack'")
+	assert.Equal(t, "/gtm/signals", notify["params"].(map[string]any)["link"])
+	assert.Contains(t, notify["params"].(map[string]any)["dedupe_key"], "gtm-signal-watch:")
+	assert.Contains(t, nodes["mark"]["condition"], "is_error.orValue(true) == false", "marked only once delivered")
+	assert.Equal(t, true, nodes["pending"]["params"].(map[string]any)["undigested"])
 }

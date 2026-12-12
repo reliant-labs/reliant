@@ -151,6 +151,13 @@ message Approval {
   // (an MCP tool's elicitation message, a confirmation's call summary).
   optional string body_markdown = 26;
 
+  // Set when an agent's run_with_secrets call raised this approval: it asks
+  // the person to run one exact command, on one machine, with stored secrets
+  // in its environment. Approving it allows that one run (Run once), never
+  // with others in a batch. body_markdown carries every field too, for a
+  // client that does not know this one.
+  optional SecretUse secret_use = 28;
+
   // Set when a run was refused a grants-mode connection and filed an access
   // request: the card is informational for the run's chat and is decided by
   // an owner or admin of the connection's organization (the connection's
@@ -258,6 +265,63 @@ message ConnectionProposal {
   optional string org_id = 4;
   // Why the agent asks, in its words, flattened to one line.
   string reason = 5;
+}
+
+// SecretUse is an agent's request to run one command with stored secrets
+// injected into its environment (the run_with_secrets tool). It names the
+// secrets, never their values: the values reach only the machine, sealed to
+// a key it made for this one run.
+message SecretUse {
+  // The secrets, in environment-variable order.
+  repeated SecretUseRef secrets = 1;
+  // The exact command, as an argv (no shell string).
+  repeated string argv = 2;
+  string working_dir = 3;
+  // The machine it runs on: the run's own daemon.
+  string machine_name = 4;
+  string daemon_id = 5;
+  // ArgvSHA256 is the digest of argv the run is bound to.
+  string argv_sha256 = 6;
+  // ScriptSHA256 is the digest over files: the run is refused if any of them
+  // changes after approval. Empty when no argv element names a file.
+  string script_sha256 = 7;
+  // Every argv element that names a regular file, with its sha256.
+  repeated SecretUseFile files = 8;
+  // The checkout of the first file inside one: its HEAD, whether the file
+  // differs from it, and that diff (bounded; diff_truncated when cut).
+  string head = 9;
+  bool dirty = 10;
+  string diff = 11;
+  bool diff_truncated = 12;
+  // credentials is "none" (the person's other credentials are withheld from
+  // the command) or "inherit".
+  string credentials = 13;
+  // Hosts the agent says the command contacts: declared, not enforced.
+  repeated string declared_destinations = 14;
+  // Why the agent asks, in its words, flattened to one line.
+  string reason = 15;
+}
+
+// SecretUseRef is one secret a SecretUse injects, by name.
+message SecretUseRef {
+  // The environment variable the command reads it from.
+  string env_var = 1;
+  string project = 2;
+  string environment = 3;
+  string environment_id = 4;
+  string name = 5;
+  // The store version current when the card was raised.
+  uint32 version = 6;
+  // Protected environments need the approver's live step-up window.
+  bool protected = 7;
+  string org_name = 8;
+}
+
+// SecretUseFile is one argv element that names a regular file.
+message SecretUseFile {
+  int32 argv_index = 1;
+  string path = 2;
+  string sha256 = 3;
 }
 
 // ListApprovalsByChatRequest lists pending approvals for a chat

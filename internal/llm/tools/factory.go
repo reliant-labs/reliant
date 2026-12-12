@@ -8,6 +8,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/integrations/writeledger"
 	"github.com/reliant-labs/reliant/internal/netguard"
 	"github.com/reliant-labs/reliant/internal/planning"
+	"github.com/reliant-labs/reliant/internal/secretexec"
 
 	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/db"
@@ -162,6 +163,12 @@ type ToolsOptions struct {
 	// back the connection the person made. Optional: nil means the tool
 	// reports it is unavailable here (the daemon runtime).
 	ConnectionProposer ConnectionProposer
+	// SecretExecMachines and SecretExecResolver are, with SecretLister,
+	// what run_with_secrets needs: the run's own machine pinned by id, and
+	// the one-use ticket and sealed resolve. Optional: any nil makes the
+	// tool refuse (self-hosted, or the daemon runtime).
+	SecretExecMachines SecretExecMachines
+	SecretExecResolver secretexec.Resolver
 	// ShellPlatform is the shell family of the DAEMON that will execute shell
 	// commands, which is frequently not this process's own platform: the
 	// server and worker run Linux while the daemon may be Windows. The shell
@@ -714,6 +721,14 @@ func (f *ToolsFactory) ChangeResults() Tool {
 
 func (f *ToolsFactory) ManageChange() Tool {
 	return NewManageChangeTool(f.store(), f.opts.ChangeController)
+}
+
+func (f *ToolsFactory) RunWithSecrets() Tool {
+	var catalog SecretUseCatalog
+	if f.opts.SecretLister != nil {
+		catalog = ListerCatalog{Lister: f.opts.SecretLister}
+	}
+	return NewRunWithSecretsTool(f.store(), catalog, f.opts.SecretExecMachines, f.opts.SecretExecResolver)
 }
 
 func (f *ToolsFactory) ListSecrets() Tool {

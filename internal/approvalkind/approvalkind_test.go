@@ -53,6 +53,9 @@ func TestFor(t *testing.T) {
 		{tools.ToolProposeConnection, approvalkind.Source{ToolCall: true, ToolName: tools.ToolProposeConnection, ConnectionProposal: true}, approvalkind.Owner},
 		{"a connection proposal under any tool name", approvalkind.Source{ToolCall: true, ToolName: tools.ToolEnableTrigger, ConnectionProposal: true}, approvalkind.Owner},
 		{"a connection proposal on a step", approvalkind.Source{ConnectionProposal: true}, approvalkind.Owner},
+		// A secret use: owner, forced.
+		{tools.ToolRunWithSecrets, approvalkind.Source{ToolCall: true, ToolName: tools.ToolRunWithSecrets, SecretUse: true}, approvalkind.Owner},
+		{"a secret use under any tool name", approvalkind.Source{ToolCall: true, ToolName: tools.ToolEnableTrigger, SecretUse: true}, approvalkind.Owner},
 
 		// Fail closed.
 		{"an unclassified tool", approvalkind.Source{ToolCall: true, ToolName: "some_new_tool"}, approvalkind.Owner},
@@ -155,6 +158,7 @@ func TestEveryCardRaisingToolIsClassified(t *testing.T) {
 		"machinePoolTool",       // manage_machine_pool: owner
 		"machineTool",           // manage_machine: owner
 		"proposeConnectionTool", // propose_connection: owner
+		"runWithSecretsTool",    // run_with_secrets: owner
 		"sendGtmEmailTool",      // send_gtm_email: owner
 		"workflowApprovalTool",  // create/edit/write_workflow: owner
 	}

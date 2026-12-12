@@ -298,6 +298,24 @@ const (
 	// GtmServiceTestCrmConnectorProcedure is the fully-qualified name of the GtmService's
 	// TestCrmConnector RPC.
 	GtmServiceTestCrmConnectorProcedure = "/reliant.v1.GtmService/TestCrmConnector"
+	// GtmServiceCreateShareLinkProcedure is the fully-qualified name of the GtmService's
+	// CreateShareLink RPC.
+	GtmServiceCreateShareLinkProcedure = "/reliant.v1.GtmService/CreateShareLink"
+	// GtmServiceActivateShareLinkProcedure is the fully-qualified name of the GtmService's
+	// ActivateShareLink RPC.
+	GtmServiceActivateShareLinkProcedure = "/reliant.v1.GtmService/ActivateShareLink"
+	// GtmServiceRevokeShareLinkProcedure is the fully-qualified name of the GtmService's
+	// RevokeShareLink RPC.
+	GtmServiceRevokeShareLinkProcedure = "/reliant.v1.GtmService/RevokeShareLink"
+	// GtmServiceUpdateShareLinkProcedure is the fully-qualified name of the GtmService's
+	// UpdateShareLink RPC.
+	GtmServiceUpdateShareLinkProcedure = "/reliant.v1.GtmService/UpdateShareLink"
+	// GtmServiceListShareLinksProcedure is the fully-qualified name of the GtmService's ListShareLinks
+	// RPC.
+	GtmServiceListShareLinksProcedure = "/reliant.v1.GtmService/ListShareLinks"
+	// GtmServiceListShareViewsProcedure is the fully-qualified name of the GtmService's ListShareViews
+	// RPC.
+	GtmServiceListShareViewsProcedure = "/reliant.v1.GtmService/ListShareViews"
 	// GtmServiceGetGtmSettingsProcedure is the fully-qualified name of the GtmService's GetGtmSettings
 	// RPC.
 	GtmServiceGetGtmSettingsProcedure = "/reliant.v1.GtmService/GetGtmSettings"
@@ -875,6 +893,32 @@ type GtmServiceClient interface {
 	// mapping, stored or not, so a person sees the calls it would make. A
 	// person's act: an agent is PermissionDenied.
 	TestCrmConnector(context.Context, *connect.Request[v1.TestCrmConnectorRequest]) (*connect.Response[v1.TestCrmConnectorResponse], error)
+	// CreateShareLink makes a share link to an item or a READY asset of the
+	// org (gtm_share.proto), and returns its url once. An agent makes DRAFT
+	// links only (activate is PermissionDenied for one); a person may make
+	// and activate one in the same call. A per-recipient link names a contact
+	// of the org. Share links off on this server (no share origin) is
+	// Unavailable; an asset link with storage not configured is Unavailable.
+	CreateShareLink(context.Context, *connect.Request[v1.CreateShareLinkRequest]) (*connect.Response[v1.CreateShareLinkResponse], error)
+	// ActivateShareLink makes a DRAFT link serve: an item link snapshots the
+	// item as it is now. A person's act (PermissionDenied for an agent). A
+	// link that is not DRAFT is FailedPrecondition; a stale
+	// expected_revision is Aborted.
+	ActivateShareLink(context.Context, *connect.Request[v1.ActivateShareLinkRequest]) (*connect.Response[v1.ActivateShareLinkResponse], error)
+	// RevokeShareLink stops a DRAFT or ACTIVE link for good: from then on it
+	// answers the same 404 an unknown link does. A person's act
+	// (PermissionDenied for an agent). Revoking a revoked link is
+	// FailedPrecondition.
+	RevokeShareLink(context.Context, *connect.Request[v1.RevokeShareLinkRequest]) (*connect.Response[v1.RevokeShareLinkResponse], error)
+	// UpdateShareLink changes a link that is not revoked: its label, its
+	// expiry, and (an active item link) re-snapshots the item. A person's act
+	// (PermissionDenied for an agent).
+	UpdateShareLink(context.Context, *connect.Request[v1.UpdateShareLinkRequest]) (*connect.Response[v1.UpdateShareLinkResponse], error)
+	// ListShareLinks lists the links to an item or an asset (exactly one),
+	// newest first, without their urls.
+	ListShareLinks(context.Context, *connect.Request[v1.ListShareLinksRequest]) (*connect.Response[v1.ListShareLinksResponse], error)
+	// ListShareViews lists a link's recorded opens, newest first.
+	ListShareViews(context.Context, *connect.Request[v1.ListShareViewsRequest]) (*connect.Response[v1.ListShareViewsResponse], error)
 	// GetGtmSettings returns the org's GTM settings (the defaults, revision
 	// 0, when none is saved).
 	// forge:custom — the org's settings (gtm_org_settings) through the domain service, not CRUD.
@@ -1600,6 +1644,44 @@ func NewGtmServiceClient(httpClient connect.HTTPClient, baseURL string, opts ...
 			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
 			connect.WithClientOptions(opts...),
 		),
+		createShareLink: connect.NewClient[v1.CreateShareLinkRequest, v1.CreateShareLinkResponse](
+			httpClient,
+			baseURL+GtmServiceCreateShareLinkProcedure,
+			connect.WithSchema(gtmServiceMethods.ByName("CreateShareLink")),
+			connect.WithClientOptions(opts...),
+		),
+		activateShareLink: connect.NewClient[v1.ActivateShareLinkRequest, v1.ActivateShareLinkResponse](
+			httpClient,
+			baseURL+GtmServiceActivateShareLinkProcedure,
+			connect.WithSchema(gtmServiceMethods.ByName("ActivateShareLink")),
+			connect.WithClientOptions(opts...),
+		),
+		revokeShareLink: connect.NewClient[v1.RevokeShareLinkRequest, v1.RevokeShareLinkResponse](
+			httpClient,
+			baseURL+GtmServiceRevokeShareLinkProcedure,
+			connect.WithSchema(gtmServiceMethods.ByName("RevokeShareLink")),
+			connect.WithClientOptions(opts...),
+		),
+		updateShareLink: connect.NewClient[v1.UpdateShareLinkRequest, v1.UpdateShareLinkResponse](
+			httpClient,
+			baseURL+GtmServiceUpdateShareLinkProcedure,
+			connect.WithSchema(gtmServiceMethods.ByName("UpdateShareLink")),
+			connect.WithClientOptions(opts...),
+		),
+		listShareLinks: connect.NewClient[v1.ListShareLinksRequest, v1.ListShareLinksResponse](
+			httpClient,
+			baseURL+GtmServiceListShareLinksProcedure,
+			connect.WithSchema(gtmServiceMethods.ByName("ListShareLinks")),
+			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+			connect.WithClientOptions(opts...),
+		),
+		listShareViews: connect.NewClient[v1.ListShareViewsRequest, v1.ListShareViewsResponse](
+			httpClient,
+			baseURL+GtmServiceListShareViewsProcedure,
+			connect.WithSchema(gtmServiceMethods.ByName("ListShareViews")),
+			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+			connect.WithClientOptions(opts...),
+		),
 		getGtmSettings: connect.NewClient[v1.GetGtmSettingsRequest, v1.GetGtmSettingsResponse](
 			httpClient,
 			baseURL+GtmServiceGetGtmSettingsProcedure,
@@ -1809,6 +1891,12 @@ type gtmServiceClient struct {
 	listCrmConnectors          *connect.Client[v1.ListCrmConnectorsRequest, v1.ListCrmConnectorsResponse]
 	upsertCrmConnector         *connect.Client[v1.UpsertCrmConnectorRequest, v1.UpsertCrmConnectorResponse]
 	testCrmConnector           *connect.Client[v1.TestCrmConnectorRequest, v1.TestCrmConnectorResponse]
+	createShareLink            *connect.Client[v1.CreateShareLinkRequest, v1.CreateShareLinkResponse]
+	activateShareLink          *connect.Client[v1.ActivateShareLinkRequest, v1.ActivateShareLinkResponse]
+	revokeShareLink            *connect.Client[v1.RevokeShareLinkRequest, v1.RevokeShareLinkResponse]
+	updateShareLink            *connect.Client[v1.UpdateShareLinkRequest, v1.UpdateShareLinkResponse]
+	listShareLinks             *connect.Client[v1.ListShareLinksRequest, v1.ListShareLinksResponse]
+	listShareViews             *connect.Client[v1.ListShareViewsRequest, v1.ListShareViewsResponse]
 	getGtmSettings             *connect.Client[v1.GetGtmSettingsRequest, v1.GetGtmSettingsResponse]
 	updateGtmSettings          *connect.Client[v1.UpdateGtmSettingsRequest, v1.UpdateGtmSettingsResponse]
 	updateGtmEventPreferences  *connect.Client[v1.UpdateGtmEventPreferencesRequest, v1.UpdateGtmEventPreferencesResponse]
@@ -2321,6 +2409,36 @@ func (c *gtmServiceClient) UpsertCrmConnector(ctx context.Context, req *connect.
 // TestCrmConnector calls reliant.v1.GtmService.TestCrmConnector.
 func (c *gtmServiceClient) TestCrmConnector(ctx context.Context, req *connect.Request[v1.TestCrmConnectorRequest]) (*connect.Response[v1.TestCrmConnectorResponse], error) {
 	return c.testCrmConnector.CallUnary(ctx, req)
+}
+
+// CreateShareLink calls reliant.v1.GtmService.CreateShareLink.
+func (c *gtmServiceClient) CreateShareLink(ctx context.Context, req *connect.Request[v1.CreateShareLinkRequest]) (*connect.Response[v1.CreateShareLinkResponse], error) {
+	return c.createShareLink.CallUnary(ctx, req)
+}
+
+// ActivateShareLink calls reliant.v1.GtmService.ActivateShareLink.
+func (c *gtmServiceClient) ActivateShareLink(ctx context.Context, req *connect.Request[v1.ActivateShareLinkRequest]) (*connect.Response[v1.ActivateShareLinkResponse], error) {
+	return c.activateShareLink.CallUnary(ctx, req)
+}
+
+// RevokeShareLink calls reliant.v1.GtmService.RevokeShareLink.
+func (c *gtmServiceClient) RevokeShareLink(ctx context.Context, req *connect.Request[v1.RevokeShareLinkRequest]) (*connect.Response[v1.RevokeShareLinkResponse], error) {
+	return c.revokeShareLink.CallUnary(ctx, req)
+}
+
+// UpdateShareLink calls reliant.v1.GtmService.UpdateShareLink.
+func (c *gtmServiceClient) UpdateShareLink(ctx context.Context, req *connect.Request[v1.UpdateShareLinkRequest]) (*connect.Response[v1.UpdateShareLinkResponse], error) {
+	return c.updateShareLink.CallUnary(ctx, req)
+}
+
+// ListShareLinks calls reliant.v1.GtmService.ListShareLinks.
+func (c *gtmServiceClient) ListShareLinks(ctx context.Context, req *connect.Request[v1.ListShareLinksRequest]) (*connect.Response[v1.ListShareLinksResponse], error) {
+	return c.listShareLinks.CallUnary(ctx, req)
+}
+
+// ListShareViews calls reliant.v1.GtmService.ListShareViews.
+func (c *gtmServiceClient) ListShareViews(ctx context.Context, req *connect.Request[v1.ListShareViewsRequest]) (*connect.Response[v1.ListShareViewsResponse], error) {
+	return c.listShareViews.CallUnary(ctx, req)
 }
 
 // GetGtmSettings calls reliant.v1.GtmService.GetGtmSettings.
@@ -2938,6 +3056,32 @@ type GtmServiceHandler interface {
 	// mapping, stored or not, so a person sees the calls it would make. A
 	// person's act: an agent is PermissionDenied.
 	TestCrmConnector(context.Context, *connect.Request[v1.TestCrmConnectorRequest]) (*connect.Response[v1.TestCrmConnectorResponse], error)
+	// CreateShareLink makes a share link to an item or a READY asset of the
+	// org (gtm_share.proto), and returns its url once. An agent makes DRAFT
+	// links only (activate is PermissionDenied for one); a person may make
+	// and activate one in the same call. A per-recipient link names a contact
+	// of the org. Share links off on this server (no share origin) is
+	// Unavailable; an asset link with storage not configured is Unavailable.
+	CreateShareLink(context.Context, *connect.Request[v1.CreateShareLinkRequest]) (*connect.Response[v1.CreateShareLinkResponse], error)
+	// ActivateShareLink makes a DRAFT link serve: an item link snapshots the
+	// item as it is now. A person's act (PermissionDenied for an agent). A
+	// link that is not DRAFT is FailedPrecondition; a stale
+	// expected_revision is Aborted.
+	ActivateShareLink(context.Context, *connect.Request[v1.ActivateShareLinkRequest]) (*connect.Response[v1.ActivateShareLinkResponse], error)
+	// RevokeShareLink stops a DRAFT or ACTIVE link for good: from then on it
+	// answers the same 404 an unknown link does. A person's act
+	// (PermissionDenied for an agent). Revoking a revoked link is
+	// FailedPrecondition.
+	RevokeShareLink(context.Context, *connect.Request[v1.RevokeShareLinkRequest]) (*connect.Response[v1.RevokeShareLinkResponse], error)
+	// UpdateShareLink changes a link that is not revoked: its label, its
+	// expiry, and (an active item link) re-snapshots the item. A person's act
+	// (PermissionDenied for an agent).
+	UpdateShareLink(context.Context, *connect.Request[v1.UpdateShareLinkRequest]) (*connect.Response[v1.UpdateShareLinkResponse], error)
+	// ListShareLinks lists the links to an item or an asset (exactly one),
+	// newest first, without their urls.
+	ListShareLinks(context.Context, *connect.Request[v1.ListShareLinksRequest]) (*connect.Response[v1.ListShareLinksResponse], error)
+	// ListShareViews lists a link's recorded opens, newest first.
+	ListShareViews(context.Context, *connect.Request[v1.ListShareViewsRequest]) (*connect.Response[v1.ListShareViewsResponse], error)
 	// GetGtmSettings returns the org's GTM settings (the defaults, revision
 	// 0, when none is saved).
 	// forge:custom — the org's settings (gtm_org_settings) through the domain service, not CRUD.
@@ -3659,6 +3803,44 @@ func NewGtmServiceHandler(svc GtmServiceHandler, opts ...connect.HandlerOption) 
 		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
 		connect.WithHandlerOptions(opts...),
 	)
+	gtmServiceCreateShareLinkHandler := connect.NewUnaryHandler(
+		GtmServiceCreateShareLinkProcedure,
+		svc.CreateShareLink,
+		connect.WithSchema(gtmServiceMethods.ByName("CreateShareLink")),
+		connect.WithHandlerOptions(opts...),
+	)
+	gtmServiceActivateShareLinkHandler := connect.NewUnaryHandler(
+		GtmServiceActivateShareLinkProcedure,
+		svc.ActivateShareLink,
+		connect.WithSchema(gtmServiceMethods.ByName("ActivateShareLink")),
+		connect.WithHandlerOptions(opts...),
+	)
+	gtmServiceRevokeShareLinkHandler := connect.NewUnaryHandler(
+		GtmServiceRevokeShareLinkProcedure,
+		svc.RevokeShareLink,
+		connect.WithSchema(gtmServiceMethods.ByName("RevokeShareLink")),
+		connect.WithHandlerOptions(opts...),
+	)
+	gtmServiceUpdateShareLinkHandler := connect.NewUnaryHandler(
+		GtmServiceUpdateShareLinkProcedure,
+		svc.UpdateShareLink,
+		connect.WithSchema(gtmServiceMethods.ByName("UpdateShareLink")),
+		connect.WithHandlerOptions(opts...),
+	)
+	gtmServiceListShareLinksHandler := connect.NewUnaryHandler(
+		GtmServiceListShareLinksProcedure,
+		svc.ListShareLinks,
+		connect.WithSchema(gtmServiceMethods.ByName("ListShareLinks")),
+		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+		connect.WithHandlerOptions(opts...),
+	)
+	gtmServiceListShareViewsHandler := connect.NewUnaryHandler(
+		GtmServiceListShareViewsProcedure,
+		svc.ListShareViews,
+		connect.WithSchema(gtmServiceMethods.ByName("ListShareViews")),
+		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+		connect.WithHandlerOptions(opts...),
+	)
 	gtmServiceGetGtmSettingsHandler := connect.NewUnaryHandler(
 		GtmServiceGetGtmSettingsProcedure,
 		svc.GetGtmSettings,
@@ -3962,6 +4144,18 @@ func NewGtmServiceHandler(svc GtmServiceHandler, opts ...connect.HandlerOption) 
 			gtmServiceUpsertCrmConnectorHandler.ServeHTTP(w, r)
 		case GtmServiceTestCrmConnectorProcedure:
 			gtmServiceTestCrmConnectorHandler.ServeHTTP(w, r)
+		case GtmServiceCreateShareLinkProcedure:
+			gtmServiceCreateShareLinkHandler.ServeHTTP(w, r)
+		case GtmServiceActivateShareLinkProcedure:
+			gtmServiceActivateShareLinkHandler.ServeHTTP(w, r)
+		case GtmServiceRevokeShareLinkProcedure:
+			gtmServiceRevokeShareLinkHandler.ServeHTTP(w, r)
+		case GtmServiceUpdateShareLinkProcedure:
+			gtmServiceUpdateShareLinkHandler.ServeHTTP(w, r)
+		case GtmServiceListShareLinksProcedure:
+			gtmServiceListShareLinksHandler.ServeHTTP(w, r)
+		case GtmServiceListShareViewsProcedure:
+			gtmServiceListShareViewsHandler.ServeHTTP(w, r)
 		case GtmServiceGetGtmSettingsProcedure:
 			gtmServiceGetGtmSettingsHandler.ServeHTTP(w, r)
 		case GtmServiceUpdateGtmSettingsProcedure:
@@ -4391,6 +4585,30 @@ func (UnimplementedGtmServiceHandler) UpsertCrmConnector(context.Context, *conne
 
 func (UnimplementedGtmServiceHandler) TestCrmConnector(context.Context, *connect.Request[v1.TestCrmConnectorRequest]) (*connect.Response[v1.TestCrmConnectorResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.TestCrmConnector is not implemented"))
+}
+
+func (UnimplementedGtmServiceHandler) CreateShareLink(context.Context, *connect.Request[v1.CreateShareLinkRequest]) (*connect.Response[v1.CreateShareLinkResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.CreateShareLink is not implemented"))
+}
+
+func (UnimplementedGtmServiceHandler) ActivateShareLink(context.Context, *connect.Request[v1.ActivateShareLinkRequest]) (*connect.Response[v1.ActivateShareLinkResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.ActivateShareLink is not implemented"))
+}
+
+func (UnimplementedGtmServiceHandler) RevokeShareLink(context.Context, *connect.Request[v1.RevokeShareLinkRequest]) (*connect.Response[v1.RevokeShareLinkResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.RevokeShareLink is not implemented"))
+}
+
+func (UnimplementedGtmServiceHandler) UpdateShareLink(context.Context, *connect.Request[v1.UpdateShareLinkRequest]) (*connect.Response[v1.UpdateShareLinkResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.UpdateShareLink is not implemented"))
+}
+
+func (UnimplementedGtmServiceHandler) ListShareLinks(context.Context, *connect.Request[v1.ListShareLinksRequest]) (*connect.Response[v1.ListShareLinksResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.ListShareLinks is not implemented"))
+}
+
+func (UnimplementedGtmServiceHandler) ListShareViews(context.Context, *connect.Request[v1.ListShareViewsRequest]) (*connect.Response[v1.ListShareViewsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.ListShareViews is not implemented"))
 }
 
 func (UnimplementedGtmServiceHandler) GetGtmSettings(context.Context, *connect.Request[v1.GetGtmSettingsRequest]) (*connect.Response[v1.GetGtmSettingsResponse], error) {

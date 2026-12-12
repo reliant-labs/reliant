@@ -147,6 +147,10 @@ const (
 	// Ask a person to connect an integration, on an approval card.
 	ToolProposeConnection = "propose_connection"
 
+	// Run one command with stored secrets in its environment, after the
+	// person approves that exact use on a card.
+	ToolRunWithSecrets = "run_with_secrets"
+
 	// Forge Changes: list them, read one, and draft, preview, launch, ramp,
 	// roll out or stop one.
 	ToolListChanges  = "list_changes"
@@ -219,6 +223,9 @@ const (
 	// The reply watcher's step: record a new Gmail message as a reply to a
 	// sent GTM email (node-exposed; node_exposure.go).
 	ToolRecordGtmReply = "record_gtm_reply"
+	// A DRAFT share link to an item or asset, for a person to activate
+	// (gtm_share_tools.go).
+	ToolCreateGtmShareLink = "create_gtm_share_link"
 	// GTM signals: the signal watcher's steps (list_gtm_signal_monitors,
 	// filter_new_gtm_signals, save_gtm_signals, list_gtm_signals,
 	// mark_gtm_signals_digested; node-exposed, node_exposure.go) and a
@@ -250,6 +257,7 @@ var AllToolNames = []string{
 	ToolShell, ToolShellList, ToolShellOutput, ToolShellWait, ToolShellKill,
 	ToolWaitForMachine, ToolListMachines, ToolManageMachine, ToolManageMachinePool,
 	ToolProposeConnection,
+	ToolRunWithSecrets,
 	ToolListChanges, ToolGetChange, ToolManageChange, ToolChangeResults,
 	// GTM (feature-gated)
 	ToolListGtmStrategies, ToolSaveGtmStrategy, ToolListGtmStrategyLibrary,
@@ -265,6 +273,7 @@ var AllToolNames = []string{
 	ToolGetGtmThread, ToolRecordGtmReply, ToolRunGtmBlogPublisher,
 	ToolListGtmSignalMonitors, ToolFilterNewGtmSignals, ToolSaveGtmSignals, ToolListGtmSignals, ToolSaveGtmSignalMonitor, ToolMarkGtmSignalsDigested,
 	ToolListGtmCrmOutbox, ToolAckGtmCrmSync, ToolPlanGtmCrmSetup, ToolResolveGtmCrmStage,
+	ToolCreateGtmShareLink,
 	ToolListGtmEvents, ToolSaveGtmEvent, ToolLinkGtmEventContact, ToolGetGtmEventFinderConfig, ToolSaveGtmEvents,
 	ToolParseGtmEventFeed,
 	ToolProveTest,

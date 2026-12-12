@@ -71,6 +71,16 @@ type GtmConfig struct {
 	// then setting an alias is refused (FailedPrecondition); clearing one,
 	// and sending as one already set, still work.
 	SendAsAliasEnabled bool `protobuf:"varint,4,opt,name=send_as_alias_enabled,json=sendAsAliasEnabled,proto3" json:"send_as_alias_enabled,omitempty"`
+	// The origin GTM share links are served from (https://<host>, no path):
+	// a link is <share_origin>/s/<token>, and the API serves /s/ only to a
+	// request for this host. It must be a hostname of its own, never the
+	// app's or the API's: a shared page is content anyone with the link can
+	// read, kept off the origins a session lives on. The deployment routes
+	// the host to the API (in Reliant Cloud, control-plane's ingress; the
+	// owner names the host, proposed share.reliantlabs.io). Unset, share
+	// links are off: making or activating one is Unavailable, and no /s/
+	// page is served.
+	ShareOrigin string `protobuf:"bytes,5,opt,name=share_origin,json=shareOrigin,proto3" json:"share_origin,omitempty"`
 	// Whether GTM is self-serve: an owner or admin of ANY org may turn GTM on
 	// for it in Settings (GtmService.SetGtmOrgEnabled, stored in
 	// org_feature_opt_ins), and the Gate then lets that org's live members in,
@@ -143,6 +153,13 @@ func (x *GtmConfig) GetSendAsAliasEnabled() bool {
 		return x.SendAsAliasEnabled
 	}
 	return false
+}
+
+func (x *GtmConfig) GetShareOrigin() string {
+	if x != nil {
+		return x.ShareOrigin
+	}
+	return ""
 }
 
 func (x *GtmConfig) GetAllOrgs() bool {
@@ -292,7 +309,7 @@ var File_reliant_config_v1_gtm_config_proto protoreflect.FileDescriptor
 
 const file_reliant_config_v1_gtm_config_proto_rawDesc = "" +
 	"\n" +
-	"\"reliant/config/v1/gtm_config.proto\x12\x11reliant.config.v1\x1a\x1bbuf/validate/validate.proto\x1a\x14forge/v1/forge.proto\"\xfa\a\n" +
+	"\"reliant/config/v1/gtm_config.proto\x12\x11reliant.config.v1\x1a\x1bbuf/validate/validate.proto\x1a\x14forge/v1/forge.proto\"\x9c\t\n" +
 	"\tGtmConfig\x12\xc3\x01\n" +
 	"\x0fallowed_org_ids\x18\x01 \x03(\tB\x9a\x01\x82\xce\x18\x93\x01\n" +
 	"\x13GTM_ALLOWED_ORG_IDS*|Deprecated: grant the gtm org entitlement at control-plane instead. Comma-separated organization ids GTM is also enabled for\x18\x01R\rallowedOrgIds\x12\xea\x01\n" +
@@ -301,7 +318,9 @@ const file_reliant_config_v1_gtm_config_proto_rawDesc = "" +
 	"\x18attach_from_chat_enabled\x18\x03 \x01(\bB\x87\x01\x82\xce\x18\x82\x01\n" +
 	"\x1cGTM_ATTACH_FROM_CHAT_ENABLED*bLet GTM's agent copy an attachment stamped with the GTM org into the asset library (default false)R\x15attachFromChatEnabled\x12\xcf\x01\n" +
 	"\x15send_as_alias_enabled\x18\x04 \x01(\bB\x9b\x01\x82\xce\x18\x96\x01\n" +
-	"\x19GTM_SEND_AS_ALIAS_ENABLED\x1a\x04true*sLet a person set a Gmail send-as alias on a GTM channel or auto-send rule (default true; false refuses a new alias)R\x12sendAsAliasEnabled\x12\xa3\x01\n" +
+	"\x19GTM_SEND_AS_ALIAS_ENABLED\x1a\x04true*sLet a person set a Gmail send-as alias on a GTM channel or auto-send rule (default true; false refuses a new alias)R\x12sendAsAliasEnabled\x12\x9f\x01\n" +
+	"\fshare_origin\x18\x05 \x01(\tB|\x82\xce\x18x\n" +
+	"\x10GTM_SHARE_ORIGIN*bOrigin GTM share links are served from, e.g. https://share.reliantlabs.io (unset: share links off)P\x01R\vshareOrigin\x12\xa3\x01\n" +
 	"\ball_orgs\x18\x06 \x01(\bB\x87\x01\x82\xce\x18\x82\x01\n" +
 	"\fGTM_ALL_ORGS*rLet an owner or admin of any organization turn GTM on for it in Settings (default false: only GTM_ALLOWED_ORG_IDS)R\aallOrgs\"\xeb\x0f\n" +
 	"\x0fGtmAssetsConfig\x12\x83\x01\n" +

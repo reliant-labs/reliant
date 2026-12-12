@@ -140,6 +140,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/runs"
 	"github.com/reliant-labs/reliant/internal/runstart"
 	"github.com/reliant-labs/reliant/internal/seatmatch"
+	"github.com/reliant-labs/reliant/internal/secretexec"
 	"github.com/reliant-labs/reliant/internal/servergateway"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/temporal/claimcheck"
@@ -624,26 +625,27 @@ func (g *Graph) newWorkerTrigger() (*WorkerTrigger, error) {
 
 func (g *Graph) newWorkerToolsFactory() (*WorkerToolsFactory, error) {
 	return NewWorkerToolsFactory(WorkerToolsFactoryDeps{
-		Updates:           g.chatUpdates(),
-		ConnectionVault:   g.CredentialsConnectionvault(),
-		Network:           g.ServerProcessConfig.GetNetwork(),
-		Temporal:          g.TemporalClient(),
-		AgentRuns:         g.AgentRuns(),
-		Triggers:          g.WorkerTrigger(),
-		Credentials:       g.WorkerIntegrationCredentials(),
-		WriteLedger:       g.IntegrationsWriteledger(),
-		CatalogSearch:     g.WorkerCatalogSearch(),
-		Router:            g.WorkerDaemonRouter(),
-		DB:                g.Database(),
-		Membership:        g.OrgResolver(),
-		Logger:            g.Log,
-		Config:            g.Cfg,
-		Backoff:           g.Providerbackoff(),
-		ChangeController:  g.ChangeController(),
-		MachineController: g.MachineController(),
-		WorkflowDrafts:    g.Workflowdrafts(),
-		GTM:               g.WorkerGtmDomain(),
-		SecretLister:      g.SecretLister(),
+		Updates:            g.chatUpdates(),
+		ConnectionVault:    g.CredentialsConnectionvault(),
+		Network:            g.ServerProcessConfig.GetNetwork(),
+		Temporal:           g.TemporalClient(),
+		AgentRuns:          g.AgentRuns(),
+		Triggers:           g.WorkerTrigger(),
+		Credentials:        g.WorkerIntegrationCredentials(),
+		WriteLedger:        g.IntegrationsWriteledger(),
+		CatalogSearch:      g.WorkerCatalogSearch(),
+		Router:             g.WorkerDaemonRouter(),
+		DB:                 g.Database(),
+		Membership:         g.OrgResolver(),
+		Logger:             g.Log,
+		Config:             g.Cfg,
+		Backoff:            g.Providerbackoff(),
+		ChangeController:   g.ChangeController(),
+		MachineController:  g.MachineController(),
+		WorkflowDrafts:     g.Workflowdrafts(),
+		GTM:                g.WorkerGtmDomain(),
+		SecretLister:       g.SecretLister(),
+		SecretExecResolver: g.SecretExecResolver(),
 	})
 }
 
@@ -2232,6 +2234,16 @@ func (g *Graph) newSecretLister() (tools.SecretLister, error) {
 	}), nil
 }
 
+// newSecretExecResolver constructs the SecretExecResolver provider (NewSecretExecResolver, internal/app/providers_secret_exec.go).
+func (g *Graph) newSecretExecResolver() (secretexec.Resolver, error) {
+	return NewSecretExecResolver(SecretExecResolverDeps{
+		DB:           g.Database(),
+		ControlPlane: g.ServerProcessConfig.GetControlPlane(),
+		Worker:       g.WorkerConfig,
+		Logger:       g.Log,
+	}), nil
+}
+
 // newRecordOnlyChecks constructs the RecordOnlyChecks provider (NewRecordOnlyChecks, internal/app/variant_record_only_checks.go).
 func (g *Graph) newRecordOnlyChecks() (*RecordOnlyChecks, error) {
 	return NewRecordOnlyChecks(RecordOnlyChecksDeps{
@@ -2443,8 +2455,20 @@ func (g *Graph) newSvcGtm() (*svcGtm.Service, error) {
 		Logger:      g.Log,
 		Config:      g.Cfg,
 		Service:     g.GtmDomain().Service,
+		SharePage:   g.GtmSharePage(),
 		OrgFeatures: g.Orgfeatures(),
 		Gtm:         g.ServerProcessConfig.GetGtm(),
+	})
+}
+
+// newGtmSharePage constructs the GtmSharePage provider (NewGtmSharePage,
+// internal/app/providers_gtm.go): the public share-link page.
+func (g *Graph) newGtmSharePage() (*GtmSharePage, error) {
+	return NewGtmSharePage(GtmSharePageDeps{
+		Domain: g.GtmDomain(),
+		Gtm:    g.ServerProcessConfig.GetGtm(),
+		API:    g.ApiServerConfig,
+		Logger: g.Log,
 	})
 }
 

@@ -188,6 +188,30 @@ func everyRPC() map[string]rpcCall {
 			_, err := s.UpdateItem(ctx, connect.NewRequest(&pb.UpdateItemRequest{OrgId: org, Id: id, ExpectedRevision: 1, Title: proto.String("T2")}))
 			return err
 		},
+		"CreateShareLink": func(ctx context.Context, s *gtm.Service, org, id string) error {
+			_, err := s.CreateShareLink(ctx, connect.NewRequest(&pb.CreateShareLinkRequest{OrgId: org, Target: &pb.CreateShareLinkRequest_ItemId{ItemId: id}}))
+			return err
+		},
+		"ActivateShareLink": func(ctx context.Context, s *gtm.Service, org, id string) error {
+			_, err := s.ActivateShareLink(ctx, connect.NewRequest(&pb.ActivateShareLinkRequest{OrgId: org, Id: id, ExpectedRevision: 1}))
+			return err
+		},
+		"RevokeShareLink": func(ctx context.Context, s *gtm.Service, org, id string) error {
+			_, err := s.RevokeShareLink(ctx, connect.NewRequest(&pb.RevokeShareLinkRequest{OrgId: org, Id: id, ExpectedRevision: 1}))
+			return err
+		},
+		"UpdateShareLink": func(ctx context.Context, s *gtm.Service, org, id string) error {
+			_, err := s.UpdateShareLink(ctx, connect.NewRequest(&pb.UpdateShareLinkRequest{OrgId: org, Id: id, ExpectedRevision: 1}))
+			return err
+		},
+		"ListShareLinks": func(ctx context.Context, s *gtm.Service, org, id string) error {
+			_, err := s.ListShareLinks(ctx, connect.NewRequest(&pb.ListShareLinksRequest{OrgId: org, ItemId: proto.String(id)}))
+			return err
+		},
+		"ListShareViews": func(ctx context.Context, s *gtm.Service, org, id string) error {
+			_, err := s.ListShareViews(ctx, connect.NewRequest(&pb.ListShareViewsRequest{OrgId: org, LinkId: id}))
+			return err
+		},
 		"RecordItemPublication": func(ctx context.Context, s *gtm.Service, org, id string) error {
 			_, err := s.RecordItemPublication(ctx, connect.NewRequest(&pb.RecordItemPublicationRequest{OrgId: org, Id: id, ChannelId: id, PostUrl: "https://x.com/a/status/1"}))
 			return err

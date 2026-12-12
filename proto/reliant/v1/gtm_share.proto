@@ -1,0 +1,236 @@
+// Copyright (c) 2026 Reliant Labs. All rights reserved.
+syntax = "proto3";
+
+package reliant.v1;
+
+import "buf/validate/validate.proto";
+import "google/protobuf/timestamp.proto";
+import "reliant/v1/gtm_common.proto";
+
+option go_package = "github.com/reliant-labs/reliant/gen/reliant/v1;reliantv1";
+
+// GtmService's share links (gtm.proto imports this file; the rpcs are
+// GtmService's): a link that publishes one GTM item or one asset to
+// whoever holds its URL, <share origin>/s/<token>, served by the API on a
+// host of its own (GtmConfig.share_origin). The token is 128 random bits,
+// stored only as its SHA-256, and returned once, by the call that makes
+// the link (GtmShareLink.url).
+//
+// An agent makes links in DRAFT, which serve nothing. Only a person
+// activates a link (it serves from then on) or revokes it (final). An item
+// link serves the item's title and markdown as they were when the link was
+// activated, never the live item; UpdateShareLink with resnapshot takes the
+// item as it is now. Unknown, DRAFT, revoked and expired links all answer
+// the same 404.
+//
+// Each open of an active link is a view: when, a page view or a file
+// download, and a coarse client class read from the user agent. Nothing
+// else is recorded: no address, cookie or user agent string. A shared page
+// says that the sender can see when it is opened.
+
+// GtmShareTargetKind is what a link shares.
+enum GtmShareTargetKind {
+  GTM_SHARE_TARGET_KIND_UNSPECIFIED = 0;
+  // A GTM item: its title and markdown, rendered as a page.
+  GTM_SHARE_TARGET_KIND_ITEM = 1;
+  // A READY asset: a page naming the file, and the file itself.
+  GTM_SHARE_TARGET_KIND_ASSET = 2;
+}
+
+// GtmShareLinkStatus is where a link is.
+enum GtmShareLinkStatus {
+  GTM_SHARE_LINK_STATUS_UNSPECIFIED = 0;
+  // Made, not serving: a person has not activated it.
+  GTM_SHARE_LINK_STATUS_DRAFT = 1;
+  // Serving, until it expires or is revoked.
+  GTM_SHARE_LINK_STATUS_ACTIVE = 2;
+  // Revoked by a person: it never serves again.
+  GTM_SHARE_LINK_STATUS_REVOKED = 3;
+}
+
+// GtmShareViewKind is what an open fetched.
+enum GtmShareViewKind {
+  GTM_SHARE_VIEW_KIND_UNSPECIFIED = 0;
+  // The page.
+  GTM_SHARE_VIEW_KIND_VIEW = 1;
+  // An asset link's file.
+  GTM_SHARE_VIEW_KIND_DOWNLOAD = 2;
+}
+
+// GtmShareClient is a coarse class of what opened a link, read from its
+// user agent. Only a BROWSER open counts as the link being opened
+// (view_count, first_viewed_at).
+enum GtmShareClient {
+  GTM_SHARE_CLIENT_UNSPECIFIED = 0;
+  GTM_SHARE_CLIENT_BROWSER = 1;
+  // A mail provider's or security gateway's link scanner.
+  GTM_SHARE_CLIENT_MAIL_SCANNER = 2;
+  // A chat or social app fetching a link preview.
+  GTM_SHARE_CLIENT_LINK_PREVIEW = 3;
+  // Anything else (a script, a crawler).
+  GTM_SHARE_CLIENT_OTHER = 4;
+}
+
+// GtmShareLink is one share link. Its token is never returned again after
+// the call that made it.
+message GtmShareLink {
+  string id = 1;
+  GtmShareTargetKind target_kind = 2;
+  // The item (ITEM) or the asset (ASSET) it shares.
+  string item_id = 3;
+  string asset_id = 4;
+  GtmShareLinkStatus status = 5;
+  // A per-recipient link's contact ("" for none, or once the contact is
+  // deleted), and the contact's name and company as they were when the
+  // link was made.
+  string recipient_contact_id = 6;
+  string recipient_label = 7;
+  // The person's own note on the link ("Acme partners, November update").
+  string label = 8;
+  // An active item link's snapshot: the title it shows and the item
+  // revision it was taken from (0 before activation).
+  string snapshot_title = 9;
+  int32 snapshot_revision = 10;
+  // When it stops serving; unset is never.
+  google.protobuf.Timestamp expires_at = 11;
+  // An asset link: whether the file may be downloaded, or is shown inline
+  // only (images and video).
+  bool allow_download = 12;
+  // Whether its first open puts a notice in its creator's Inbox.
+  bool notify_on_view = 13;
+  string created_by = 14;
+  GtmActorKind created_by_kind = 15;
+  string activated_by = 16;
+  google.protobuf.Timestamp activated_at = 17;
+  string revoked_by = 18;
+  google.protobuf.Timestamp revoked_at = 19;
+  // Opens by a browser, and the first and the latest of them.
+  int32 view_count = 20;
+  google.protobuf.Timestamp first_viewed_at = 21;
+  google.protobuf.Timestamp last_viewed_at = 22;
+  int32 revision = 23;
+  google.protobuf.Timestamp created_at = 24;
+  google.protobuf.Timestamp updated_at = 25;
+  // The link's URL. Set only in CreateShareLink's response: the token is
+  // not stored, so no later read can return it.
+  string url = 26;
+  // Whether it serves now: ACTIVE and not expired.
+  bool live = 27;
+}
+
+// GtmShareView is one open of a link.
+message GtmShareView {
+  string id = 1;
+  string link_id = 2;
+  google.protobuf.Timestamp viewed_at = 3;
+  GtmShareViewKind kind = 4;
+  GtmShareClient client = 5;
+}
+
+message CreateShareLinkRequest {
+  string org_id = 1 [(buf.validate.field).required = true];
+  // What it shares: exactly one.
+  oneof target {
+    option (buf.validate.oneof).required = true;
+    string item_id = 2 [(buf.validate.field).string.min_len = 1];
+    string asset_id = 3 [(buf.validate.field).string.min_len = 1];
+  }
+  // A per-recipient link: the contact it is made for.
+  string recipient_contact_id = 4;
+  string label = 5 [(buf.validate.field).string.max_len = 200];
+  // When it stops serving: in the future, at most a year away. Unset is
+  // never.
+  google.protobuf.Timestamp expires_at = 6;
+  // An asset link: unset is true. False serves images and video inline
+  // only; any other file type is InvalidArgument.
+  optional bool allow_download = 7;
+  // Unset is true.
+  optional bool notify_on_view = 8;
+  // Activate it at once: a person's act (PermissionDenied for an agent),
+  // the "Share by link" press. Unset, the link is a DRAFT.
+  bool activate = 9;
+}
+
+message CreateShareLinkResponse {
+  // The link, with its url (the only time the url is returned).
+  GtmShareLink link = 1;
+}
+
+message ActivateShareLinkRequest {
+  string org_id = 1 [(buf.validate.field).required = true];
+  string id = 2 [(buf.validate.field).required = true];
+  int32 expected_revision = 3 [(buf.validate.field).int32.gt = 0];
+}
+
+message ActivateShareLinkResponse {
+  GtmShareLink link = 1;
+}
+
+message RevokeShareLinkRequest {
+  string org_id = 1 [(buf.validate.field).required = true];
+  string id = 2 [(buf.validate.field).required = true];
+  int32 expected_revision = 3 [(buf.validate.field).int32.gt = 0];
+}
+
+message RevokeShareLinkResponse {
+  GtmShareLink link = 1;
+}
+
+message UpdateShareLinkRequest {
+  string org_id = 1 [(buf.validate.field).required = true];
+  string id = 2 [(buf.validate.field).required = true];
+  int32 expected_revision = 3 [(buf.validate.field).int32.gt = 0];
+  // Set: the link's new label.
+  optional string label = 4 [(buf.validate.field).string.max_len = 200];
+  // Set: when it stops serving (in the future, at most a year away).
+  google.protobuf.Timestamp expires_at = 5;
+  // Clear the expiry: it serves until revoked. Not with expires_at.
+  bool clear_expires_at = 6;
+  // An active item link: take the item as it is now (title, markdown,
+  // revision) as what the link serves.
+  bool resnapshot = 7;
+}
+
+message UpdateShareLinkResponse {
+  GtmShareLink link = 1;
+}
+
+message ListShareLinksRequest {
+  option (buf.validate.message).cel = {
+    id: "share_links_of_one"
+    message: "exactly one of item_id and asset_id"
+    expression: "has(this.item_id) != has(this.asset_id)"
+  };
+  string org_id = 1 [(buf.validate.field).required = true];
+  optional string item_id = 2 [(buf.validate.field).string.min_len = 1];
+  optional string asset_id = 3 [(buf.validate.field).string.min_len = 1];
+  // page_size is at most 200; 0 is 50.
+  int32 page_size = 4 [(buf.validate.field).int32 = {
+    gte: 0
+    lte: 200
+  }];
+  string page_token = 5;
+}
+
+message ListShareLinksResponse {
+  // Newest first, without their urls.
+  repeated GtmShareLink links = 1;
+  string next_page_token = 2;
+}
+
+message ListShareViewsRequest {
+  string org_id = 1 [(buf.validate.field).required = true];
+  string link_id = 2 [(buf.validate.field).required = true];
+  // page_size is at most 200; 0 is 50.
+  int32 page_size = 3 [(buf.validate.field).int32 = {
+    gte: 0
+    lte: 200
+  }];
+  string page_token = 4;
+}
+
+message ListShareViewsResponse {
+  // Newest first.
+  repeated GtmShareView views = 1;
+  string next_page_token = 2;
+}
