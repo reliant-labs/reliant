@@ -652,6 +652,41 @@ service GtmService {
     };
   }
 
+  // MarkItemEmailSent records that a person sent an approved email from
+  // their own mail app: they opened it there with its recipients, subject
+  // and body filled in (a mailto: link), sent it, and pressed "Mark as sent".
+  // Nothing is sent from Reliant. It is the way out for a person with no
+  // Gmail connection; SendItemEmail stays the Gmail path.
+  //
+  // The item becomes SENT, sent_via MAIL_APP, sent by the caller now, under
+  // the hash of the approved text (approval_hash): as a Gmail send, its
+  // contact moves to SENT in its campaign, its follow-ups fall due and the
+  // CRM outbox records it. It has no Gmail message or thread, so no reply is
+  // recorded for it. A person's act only; an agent is PermissionDenied.
+  //
+  //   - The item is EMAIL or COLD_OUTREACH and APPROVED, with recipients
+  //     and a subject; anything else is FailedPrecondition (status) or
+  //     InvalidArgument (format, no recipients or subject).
+  //   - expected_revision must be the item's revision: the approved text the
+  //     person opened in their mail app (Aborted otherwise).
+  //   - A HELD item (a Gmail send in doubt) is FailedPrecondition: resolve it
+  //     with ResolveItemSend. A SENT one is FailedPrecondition.
+  rpc MarkItemEmailSent(MarkItemEmailSentRequest) returns (MarkItemEmailSentResponse) {
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {
+        verb: "mark_email_sent"
+        target: {
+          kind: "gtm_item"
+          id: "id"
+          label: "response.item.title"
+        }
+        scope: "org_id"
+        detail: ["response.item.sent_via"]
+      }
+    };
+  }
+
   // GetPositioning returns the org's positioning. An org that has none yet
   // gets an empty one at revision 0.
   rpc GetPositioning(GetPositioningRequest) returns (GetPositioningResponse) {
@@ -2680,6 +2715,12 @@ message GtmItem {
   GtmPublication latest_publication = 39;
   // The event it was drafted for; empty for none.
   string event_id = 40;
+  // Email-type, once SENT: how it went out. GMAIL through the sender's Gmail
+  // connection (gmail_message_id is set); MAIL_APP from the sender's own
+  // mail app, marked sent with MarkItemEmailSent (no gmail_message_id, no
+  // thread, so no reply is recorded for it). UNSPECIFIED for an item not
+  // sent, and for one a server before this field sent, through Gmail.
+  GtmSendMethod sent_via = 41;
   // Whether its links are tagged when it is saved. The tags are in body_md:
   // what a person reviews, approves and sends.
   GtmUtmTagging utm_tagging = 42;
@@ -2690,6 +2731,18 @@ message GtmItem {
   // tagged (no first-party domain, a skipped channel …), or why a link was
   // left untagged; empty otherwise.
   string link_note = 44;
+}
+
+// GtmSendMethod is how a SENT email went out (GtmItem.sent_via).
+enum GtmSendMethod {
+  GTM_SEND_METHOD_UNSPECIFIED = 0;
+  // Through the sender's Gmail connection (SendItemEmail, an auto-send, or
+  // a held send resolved with its Gmail id).
+  GTM_SEND_METHOD_GMAIL = 1;
+  // From the sender's own mail app: they opened the approved email there
+  // (a mailto: link), sent it, and marked it sent (MarkItemEmailSent).
+  // Reliant sent nothing.
+  GTM_SEND_METHOD_MAIL_APP = 2;
 }
 
 // GtmPublicationStatus is where one publication of an item to a channel is.
@@ -3888,6 +3941,19 @@ message RecordItemPublicationResponse {
   GtmItem item = 1;
   // The publication recorded (source COMPOSE, PUBLISHED).
   GtmPublication publication = 2;
+}
+
+message MarkItemEmailSentRequest {
+  string org_id = 1 [(buf.validate.field).required = true];
+  // The item (GtmItem.id).
+  string id = 2 [(buf.validate.field).required = true];
+  // The item's revision the person opened in their mail app and sent.
+  int32 expected_revision = 3 [(buf.validate.field).int32.gt = 0];
+}
+
+message MarkItemEmailSentResponse {
+  // The item, SENT, sent_via MAIL_APP.
+  GtmItem item = 1;
 }
 
 // ---------------------------------------------------------------------------

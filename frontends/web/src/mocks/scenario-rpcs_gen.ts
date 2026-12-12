@@ -274,7 +274,7 @@ export type ScenarioRpcHandlers =
   }
 
   // forge:section reliant.v1.GtmService
-  // forge:hash=2bbd5adc020e66ff022b0b214fe3e80e199ac8d06930b72db733a2ddbc86760a
+  // forge:hash=cf79d2a6aac2153c9f3ea6ebddb25ac60293fc2e8a1db1cb52daef3de664ea93
   & {
     "reliant.v1.GtmService/GetGtmAccess"?: (req: import("@/gen/reliant/v1/gtm_pb").GetGtmAccessRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_pb").GetGtmAccessResponseSchema>>;
     "reliant.v1.GtmService/ListStrategies"?: (req: import("@/gen/reliant/v1/gtm_pb").ListStrategiesRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_pb").ListStrategiesResponseSchema>>;
@@ -310,6 +310,7 @@ export type ScenarioRpcHandlers =
     "reliant.v1.GtmService/UpdateItem"?: (req: import("@/gen/reliant/v1/gtm_pb").UpdateItemRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_pb").UpdateItemResponseSchema>>;
     "reliant.v1.GtmService/ResolveItemSend"?: (req: import("@/gen/reliant/v1/gtm_pb").ResolveItemSendRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_pb").ResolveItemSendResponseSchema>>;
     "reliant.v1.GtmService/RecordItemPublication"?: (req: import("@/gen/reliant/v1/gtm_pb").RecordItemPublicationRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_pb").RecordItemPublicationResponseSchema>>;
+    "reliant.v1.GtmService/MarkItemEmailSent"?: (req: import("@/gen/reliant/v1/gtm_pb").MarkItemEmailSentRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_pb").MarkItemEmailSentResponseSchema>>;
     "reliant.v1.GtmService/GetPositioning"?: (req: import("@/gen/reliant/v1/gtm_pb").GetPositioningRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_pb").GetPositioningResponseSchema>>;
     "reliant.v1.GtmService/UpdatePositioning"?: (req: import("@/gen/reliant/v1/gtm_pb").UpdatePositioningRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_pb").UpdatePositioningResponseSchema>>;
     "reliant.v1.GtmService/ListPositioningRevisions"?: (req: import("@/gen/reliant/v1/gtm_pb").ListPositioningRevisionsRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_pb").ListPositioningRevisionsResponseSchema>>;

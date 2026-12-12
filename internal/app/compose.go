@@ -641,6 +641,7 @@ func (g *Graph) newWorkerToolsFactory() (*WorkerToolsFactory, error) {
 		MachineController: g.MachineController(),
 		WorkflowDrafts:    g.Workflowdrafts(),
 		GTM:               g.WorkerGtmDomain(),
+		SecretLister:      g.SecretLister(),
 	})
 }
 
@@ -2196,6 +2197,13 @@ func (g *Graph) newConnectorGrants() (connectorgrant.Store, error) {
 func (g *Graph) newChangeController() (tools.ChangeController, error) {
 	return NewChangeController(ChangeControllerDeps{
 		DB:           g.Database(),
+		ControlPlane: g.ServerProcessConfig.GetControlPlane(),
+	}), nil
+}
+
+// newSecretLister constructs the SecretLister provider (NewSecretLister, internal/app/providers_worker.go).
+func (g *Graph) newSecretLister() (tools.SecretLister, error) {
+	return NewSecretLister(SecretListerDeps{
 		ControlPlane: g.ServerProcessConfig.GetControlPlane(),
 	}), nil
 }

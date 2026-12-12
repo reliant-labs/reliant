@@ -215,6 +215,10 @@ func everyRPC() map[string]rpcCall {
 			_, err := s.RecordItemPublication(ctx, connect.NewRequest(&pb.RecordItemPublicationRequest{OrgId: org, Id: id, ChannelId: id, PostUrl: "https://x.com/a/status/1"}))
 			return err
 		},
+		"MarkItemEmailSent": func(ctx context.Context, s *gtm.Service, org, id string) error {
+			_, err := s.MarkItemEmailSent(ctx, connect.NewRequest(&pb.MarkItemEmailSentRequest{OrgId: org, Id: id, ExpectedRevision: 1}))
+			return err
+		},
 		"ResolveItemSend": func(ctx context.Context, s *gtm.Service, org, id string) error {
 			_, err := s.ResolveItemSend(ctx, connect.NewRequest(&pb.ResolveItemSendRequest{OrgId: org, Id: id, ApprovalHash: "h"}))
 			return err

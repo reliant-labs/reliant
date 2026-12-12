@@ -17,7 +17,7 @@ import (
 )
 
 // forge:section MockServiceService
-// forge:hash=b53d8f15dac137514005e5f687cc59b029fd3469ba2add5888a53e9e56f37b1c
+// forge:hash=aa7ecf45e1ac86e7dedcfb2e9650c4e44ede837f27def59adaad3f3432443f2a
 
 // MockServiceService is a test mock for the ServiceService interface.
 //
@@ -79,6 +79,7 @@ type MockServiceService struct {
 	UpdateShareLinkFunc            func(context.Context, gtm.Actor, gtm.UpdateShareLinkInput) (gtm.ShareLink, error)
 	ListShareLinksFunc             func(context.Context, gtm.Actor, gtm.ListShareLinksInput) (gtm.ListShareLinksResult, error)
 	ListShareViewsFunc             func(context.Context, gtm.Actor, gtm.ListShareViewsInput) (gtm.ListShareViewsResult, error)
+	MarkItemEmailSentFunc          func(context.Context, gtm.Actor, gtm.MarkItemEmailSentInput) (gtm.Item, error)
 	GetApprovalSettingsFunc        func(context.Context, gtm.Actor) (gtm.ApprovalSettings, error)
 	SetAutoRulesPausedFunc         func(context.Context, gtm.Actor, bool) (gtm.ApprovalSettings, error)
 	SetAutoSendCapsFunc            func(context.Context, gtm.Actor, int32, int32) (gtm.ApprovalSettings, error)
@@ -595,6 +596,15 @@ func (m *MockServiceService) ListShareViews(ctx context.Context, actor gtm.Actor
 		return m.ListShareViewsFunc(ctx, actor, in)
 	}
 	return *new(gtm.ListShareViewsResult), contractkit.MockNotSet("MockServiceService", "ListShareViews")
+}
+
+// MarkItemEmailSent records the call and delegates to MarkItemEmailSentFunc when set.
+func (m *MockServiceService) MarkItemEmailSent(ctx context.Context, actor gtm.Actor, in gtm.MarkItemEmailSentInput) (gtm.Item, error) {
+	m.Recorder.Record("MarkItemEmailSent", ctx, actor, in)
+	if m.MarkItemEmailSentFunc != nil {
+		return m.MarkItemEmailSentFunc(ctx, actor, in)
+	}
+	return *new(gtm.Item), contractkit.MockNotSet("MockServiceService", "MarkItemEmailSent")
 }
 
 // GetApprovalSettings records the call and delegates to GetApprovalSettingsFunc when set.
@@ -2221,6 +2231,28 @@ func (m *MockServiceService) ListShareViewsCalls() []MockServiceServiceListShare
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.Actor, _ = c.Args[1].(gtm.Actor)
 		r.In, _ = c.Args[2].(gtm.ListShareViewsInput)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServiceServiceMarkItemEmailSentCall is one recorded call of MockServiceService.MarkItemEmailSent, one
+// field per parameter.
+type MockServiceServiceMarkItemEmailSentCall struct {
+	Ctx   context.Context
+	Actor gtm.Actor
+	In    gtm.MarkItemEmailSentInput
+}
+
+// MarkItemEmailSentCalls returns every recorded MarkItemEmailSent call, oldest first, with
+// its arguments typed. It reads the same log as Calls("MarkItemEmailSent").
+func (m *MockServiceService) MarkItemEmailSentCalls() []MockServiceServiceMarkItemEmailSentCall {
+	var out []MockServiceServiceMarkItemEmailSentCall
+	for _, c := range m.Recorder.Calls("MarkItemEmailSent") {
+		var r MockServiceServiceMarkItemEmailSentCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Actor, _ = c.Args[1].(gtm.Actor)
+		r.In, _ = c.Args[2].(gtm.MarkItemEmailSentInput)
 		out = append(out, r)
 	}
 	return out

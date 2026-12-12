@@ -65,6 +65,7 @@ type ServiceService interface {
 	UpdateShareLink(ctx context.Context, actor gtm.Actor, in gtm.UpdateShareLinkInput) (gtm.ShareLink, error)
 	ListShareLinks(ctx context.Context, actor gtm.Actor, in gtm.ListShareLinksInput) (gtm.ListShareLinksResult, error)
 	ListShareViews(ctx context.Context, actor gtm.Actor, in gtm.ListShareViewsInput) (gtm.ListShareViewsResult, error)
+	MarkItemEmailSent(ctx context.Context, actor gtm.Actor, in gtm.MarkItemEmailSentInput) (gtm.Item, error)
 	GetApprovalSettings(ctx context.Context, actor gtm.Actor) (gtm.ApprovalSettings, error)
 	SetAutoRulesPaused(ctx context.Context, actor gtm.Actor, paused bool) (gtm.ApprovalSettings, error)
 	SetAutoSendCaps(ctx context.Context, actor gtm.Actor, hourly, daily int32) (gtm.ApprovalSettings, error)
