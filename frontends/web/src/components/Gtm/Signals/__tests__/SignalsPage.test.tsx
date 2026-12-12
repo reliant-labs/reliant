@@ -84,6 +84,52 @@ const reads = (
 });
 
 describe("the inbox", () => {
+  it.each([
+    ["New", GtmSignalStatus.NEW],
+    ["Replied", GtmSignalStatus.REPLIED],
+    ["Dismissed", GtmSignalStatus.DISMISSED],
+  ])("paginates %s signals and resets pagination when filters change", async (_, status) => {
+    const list = vi.fn((req: unknown) => {
+      const { pageToken } = req as { pageToken?: string };
+      return {
+        signals: pageToken
+          ? [{ ...hnSignal, id: "later", title: "Beyond the first hundred", status }]
+          : Array.from({ length: 100 }, (_, i) => ({
+              ...hnSignal, id: `first-${i}`, title: `First page ${i}`, status,
+              draftMd: "", excerpt: "", why: "",
+            })),
+        nextPageToken: pageToken ? "" : "page-two",
+        newCount: 0n,
+      };
+    });
+    renderGtm(<SignalsView />, { "GtmService.ListSignals": list }, { path: "/gtm/signals" });
+    fireEvent.change(await screen.findByLabelText("Status"), { target: { value: status } });
+    await screen.findByText("First page 99");
+    fireEvent.click(screen.getByText("Next page").closest("button")!);
+    expect(await screen.findByText("Beyond the first hundred")).toBeInTheDocument();
+    expect(list).toHaveBeenCalledWith(expect.objectContaining({
+      statuses: [status], pageToken: "page-two", pageSize: 100,
+    }));
+    expect(screen.queryByRole("button", { name: "Next page" })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Previous page" }));
+    await screen.findByText("First page 99");
+    fireEvent.click(screen.getByText("Next page").closest("button")!);
+    await screen.findByText("Beyond the first hundred");
+    fireEvent.change(screen.getByLabelText("Source"), { target: { value: GtmSignalSource.HN } });
+    await screen.findByText("First page 99");
+    expect(list).toHaveBeenLastCalledWith(expect.objectContaining({
+      sources: [GtmSignalSource.HN], pageToken: "",
+    }));
+    expect(screen.queryByRole("button", { name: "Previous page" })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByText("Next page").closest("button")!);
+    await screen.findByText("Beyond the first hundred");
+    fireEvent.change(screen.getByLabelText("Status"), {
+      target: { value: status === GtmSignalStatus.NEW ? GtmSignalStatus.REPLIED : GtmSignalStatus.NEW },
+    });
+    await screen.findByText("First page 99");
+    expect(screen.queryByRole("button", { name: "Previous page" })).not.toBeInTheDocument();
+  });
+
   it("lists signals with their score, why and draft; HN drafts are talking points", async () => {
     renderGtm(<SignalsView />, reads(), { path: "/gtm/signals" });
     expect(

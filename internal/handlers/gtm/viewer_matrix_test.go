@@ -5,6 +5,7 @@ package gtm_test
 import (
 	"context"
 	"errors"
+	"slices"
 	"sort"
 	"testing"
 
@@ -61,7 +62,7 @@ func matrixService(t *testing.T) (*gtm.Service, gtmsvc.Service) {
 // and, where it takes one, the row id.
 type rpcCall func(ctx context.Context, s *gtm.Service, org, id string) error
 
-// everyRPC is every GtmService rpc but GetGtmAccess (which never errors).
+// everyRPC is every GtmService rpc but the ungated ones (ungatedRPCs).
 // TestGtmViewerMatrixCoversEveryRPC holds it to the proto.
 func everyRPC() map[string]rpcCall {
 	return map[string]rpcCall{
@@ -187,8 +188,36 @@ func everyRPC() map[string]rpcCall {
 			_, err := s.UpdateItem(ctx, connect.NewRequest(&pb.UpdateItemRequest{OrgId: org, Id: id, ExpectedRevision: 1, Title: proto.String("T2")}))
 			return err
 		},
+		"CreateShareLink": func(ctx context.Context, s *gtm.Service, org, id string) error {
+			_, err := s.CreateShareLink(ctx, connect.NewRequest(&pb.CreateShareLinkRequest{OrgId: org, Target: &pb.CreateShareLinkRequest_ItemId{ItemId: id}}))
+			return err
+		},
+		"ActivateShareLink": func(ctx context.Context, s *gtm.Service, org, id string) error {
+			_, err := s.ActivateShareLink(ctx, connect.NewRequest(&pb.ActivateShareLinkRequest{OrgId: org, Id: id, ExpectedRevision: 1}))
+			return err
+		},
+		"RevokeShareLink": func(ctx context.Context, s *gtm.Service, org, id string) error {
+			_, err := s.RevokeShareLink(ctx, connect.NewRequest(&pb.RevokeShareLinkRequest{OrgId: org, Id: id, ExpectedRevision: 1}))
+			return err
+		},
+		"UpdateShareLink": func(ctx context.Context, s *gtm.Service, org, id string) error {
+			_, err := s.UpdateShareLink(ctx, connect.NewRequest(&pb.UpdateShareLinkRequest{OrgId: org, Id: id, ExpectedRevision: 1}))
+			return err
+		},
+		"ListShareLinks": func(ctx context.Context, s *gtm.Service, org, id string) error {
+			_, err := s.ListShareLinks(ctx, connect.NewRequest(&pb.ListShareLinksRequest{OrgId: org, ItemId: proto.String(id)}))
+			return err
+		},
+		"ListShareViews": func(ctx context.Context, s *gtm.Service, org, id string) error {
+			_, err := s.ListShareViews(ctx, connect.NewRequest(&pb.ListShareViewsRequest{OrgId: org, LinkId: id}))
+			return err
+		},
 		"RecordItemPublication": func(ctx context.Context, s *gtm.Service, org, id string) error {
 			_, err := s.RecordItemPublication(ctx, connect.NewRequest(&pb.RecordItemPublicationRequest{OrgId: org, Id: id, ChannelId: id, PostUrl: "https://x.com/a/status/1"}))
+			return err
+		},
+		"MarkItemEmailSent": func(ctx context.Context, s *gtm.Service, org, id string) error {
+			_, err := s.MarkItemEmailSent(ctx, connect.NewRequest(&pb.MarkItemEmailSentRequest{OrgId: org, Id: id, ExpectedRevision: 1}))
 			return err
 		},
 		"ResolveItemSend": func(ctx context.Context, s *gtm.Service, org, id string) error {
@@ -231,6 +260,20 @@ func everyRPC() map[string]rpcCall {
 		},
 		"ListCampaignWorkflows": func(ctx context.Context, s *gtm.Service, org, id string) error {
 			_, err := s.ListCampaignWorkflows(ctx, connect.NewRequest(&pb.ListCampaignWorkflowsRequest{OrgId: org, CampaignId: id}))
+			return err
+		},
+		"ListMetricSnapshots": func(ctx context.Context, s *gtm.Service, org, _ string) error {
+			_, err := s.ListMetricSnapshots(ctx, connect.NewRequest(&pb.ListMetricSnapshotsRequest{OrgId: org}))
+			return err
+		},
+		"UpsertMetricSnapshot": func(ctx context.Context, s *gtm.Service, org, _ string) error {
+			_, err := s.UpsertMetricSnapshot(ctx, connect.NewRequest(&pb.UpsertMetricSnapshotRequest{
+				OrgId: org, MetricKey: proto.String("mau"), PeriodStart: proto.String("2026-11-01"), PeriodEnd: proto.String("2026-11-30"), Value: proto.Float64(120),
+			}))
+			return err
+		},
+		"RenderDeck": func(ctx context.Context, s *gtm.Service, org, _ string) error {
+			_, err := s.RenderDeck(ctx, connect.NewRequest(&pb.RenderDeckRequest{OrgId: org, Title: "Seed", BodyMd: "# One\n\n---\n\n## Two"}))
 			return err
 		},
 		"LinkCampaignWorkflow": func(ctx context.Context, s *gtm.Service, org, id string) error {
@@ -427,6 +470,22 @@ func everyRPC() map[string]rpcCall {
 			_, err := s.UpdateGtmSettings(ctx, connect.NewRequest(&pb.UpdateGtmSettingsRequest{OrgId: org, ExpectedRevision: 0}))
 			return err
 		},
+		"GetGtmBlog": func(ctx context.Context, s *gtm.Service, org, _ string) error {
+			_, err := s.GetGtmBlog(ctx, connect.NewRequest(&pb.GetGtmBlogRequest{OrgId: org}))
+			return err
+		},
+		"SaveGtmBlog": func(ctx context.Context, s *gtm.Service, org, id string) error {
+			_, err := s.SaveGtmBlog(ctx, connect.NewRequest(&pb.SaveGtmBlogRequest{OrgId: org, Title: "Blog", ChannelId: id}))
+			return err
+		},
+		"PublishItemToBlog": func(ctx context.Context, s *gtm.Service, org, id string) error {
+			_, err := s.PublishItemToBlog(ctx, connect.NewRequest(&pb.PublishItemToBlogRequest{OrgId: org, Id: id}))
+			return err
+		},
+		"UnpublishItemFromBlog": func(ctx context.Context, s *gtm.Service, org, id string) error {
+			_, err := s.UnpublishItemFromBlog(ctx, connect.NewRequest(&pb.UnpublishItemFromBlogRequest{OrgId: org, Id: id}))
+			return err
+		},
 		// Voice and messaging (gtm_voice.proto).
 		"GetStyleGuides": func(ctx context.Context, s *gtm.Service, org, _ string) error {
 			_, err := s.GetStyleGuides(ctx, connect.NewRequest(&pb.GetStyleGuidesRequest{OrgId: org}))
@@ -616,6 +675,11 @@ func withBadTimestamp() map[string]rpcCall {
 	}
 }
 
+// ungatedRPCs are the GtmService rpcs outside the GTM gate: GetGtmAccess
+// (which never errors) and the org switch, which a member of an org without
+// GTM must reach (org_enablement_test.go covers who may).
+var ungatedRPCs = []string{"GetGtmAccess", "GetGtmOrgEnablement", "SetGtmOrgEnabled"}
+
 // deprecatedIdeaRPCs are the idea rpcs ideas-into-strategies deprecated: each
 // answers Unimplemented to a caller GTM admits, and the bare NotFound to
 // anyone else (removed in the gtm_ideas cleanup PR).
@@ -631,7 +695,7 @@ func TestGtmViewerMatrixCoversEveryRPC(t *testing.T) {
 	var want []string
 	methods := pb.File_reliant_v1_gtm_proto.Services().ByName("GtmService").Methods()
 	for i := 0; i < methods.Len(); i++ {
-		if name := string(methods.Get(i).Name()); name != "GetGtmAccess" {
+		if name := string(methods.Get(i).Name()); !slices.Contains(ungatedRPCs, name) {
 			want = append(want, name)
 		}
 	}
@@ -876,7 +940,7 @@ func TestGtmViewerMatrix(t *testing.T) {
 			SourceUrl: proto.String("https://example.com/pricing"), SourceKind: pb.GtmClaimSourceKind_GTM_CLAIM_SOURCE_KIND_PRICING_CATALOG.Enum(),
 		}
 		_, err = svc.UpsertClaim(token, connect.NewRequest(verify))
-		assert.Equal(t, connect.CodePermissionDenied, svcerr.Code(err), "a token may not verify")
+		assert.Equal(t, connect.CodePermissionDenied, svcerr.Code(err), "a token may not verify a fact a person added")
 
 		_, err = svc.ResolveItemSend(token, connect.NewRequest(&pb.ResolveItemSendRequest{OrgId: orgA, Id: itemID, ApprovalHash: "h"}))
 		assert.Equal(t, connect.CodePermissionDenied, svcerr.Code(err), "a token may not resolve a send")
@@ -889,8 +953,69 @@ func TestGtmViewerMatrix(t *testing.T) {
 		require.NoError(t, err)
 		assert.Equal(t, pb.GtmClaimStatus_GTM_CLAIM_STATUS_VERIFIED, verified.Msg.GetClaim().GetStatus())
 		assert.Equal(t, "alice", verified.Msg.GetClaim().GetVerifiedBy())
+		assert.Equal(t, pb.GtmActorKind_GTM_ACTOR_KIND_PERSON, verified.Msg.GetClaim().GetVerifiedByKind())
+		assert.Equal(t, pb.GtmVerificationMethod_GTM_VERIFICATION_METHOD_PERSON, verified.Msg.GetClaim().GetVerificationMethod())
 		_, err = svc.ResolveItemSend(alice, connect.NewRequest(&pb.ResolveItemSendRequest{OrgId: orgA, Id: itemID, ApprovalHash: "h"}))
 		assert.Equal(t, connect.CodeFailedPrecondition, svcerr.Code(err), "a person gets past the person check; the item is not held")
+	})
+
+	t.Run("metric snapshots: a token records unverified values with a source, a session verifies", func(t *testing.T) {
+		token := tokenCtx("alice", orgA)
+		record := &pb.UpsertMetricSnapshotRequest{
+			OrgId: orgA, MetricKey: proto.String("Revenue USD"), PeriodStart: proto.String("2026-11-01"), PeriodEnd: proto.String("2026-11-30"),
+			Value: proto.Float64(4200.5), Unit: proto.String("USD"),
+		}
+		_, err := svc.UpsertMetricSnapshot(token, connect.NewRequest(record))
+		assert.Equal(t, connect.CodeInvalidArgument, svcerr.Code(err), "an agent's value names its source")
+		record.Source = proto.String("Stripe export, 2026-12-01")
+		rec, err := svc.UpsertMetricSnapshot(token, connect.NewRequest(record))
+		require.NoError(t, err)
+		got := rec.Msg.GetSnapshot()
+		assert.True(t, rec.Msg.GetCreated())
+		assert.Equal(t, "revenue_usd", got.GetMetricKey())
+		assert.Equal(t, "2026-11-01", got.GetPeriodStart(), "a DATE round-trips as the day it was")
+		assert.Equal(t, "2026-11-30", got.GetPeriodEnd())
+		assert.InDelta(t, 4200.5, got.GetValue(), 0)
+		assert.Equal(t, pb.GtmMetricSnapshotStatus_GTM_METRIC_SNAPSHOT_STATUS_UNVERIFIED, got.GetStatus())
+		assert.Equal(t, pb.GtmActorKind_GTM_ACTOR_KIND_AGENT, got.GetRecordedByKind())
+
+		_, err = svc.UpsertMetricSnapshot(alice, connect.NewRequest(record))
+		assert.Equal(t, connect.CodeAlreadyExists, svcerr.Code(err), "one live value per metric and period")
+
+		verify := &pb.UpsertMetricSnapshotRequest{OrgId: orgA, Id: got.GetId(), ExpectedRevision: 1, Status: pb.GtmMetricSnapshotStatus_GTM_METRIC_SNAPSHOT_STATUS_VERIFIED.Enum()}
+		_, err = svc.UpsertMetricSnapshot(token, connect.NewRequest(verify))
+		assert.Equal(t, connect.CodePermissionDenied, svcerr.Code(err), "a token may not verify")
+		verified, err := svc.UpsertMetricSnapshot(alice, connect.NewRequest(verify))
+		require.NoError(t, err)
+		assert.Equal(t, pb.GtmMetricSnapshotStatus_GTM_METRIC_SNAPSHOT_STATUS_VERIFIED, verified.Msg.GetSnapshot().GetStatus())
+		assert.Equal(t, "alice", verified.Msg.GetSnapshot().GetVerifiedBy())
+
+		list, err := svc.ListMetricSnapshots(alice, connect.NewRequest(&pb.ListMetricSnapshotsRequest{OrgId: orgA, From: "2026-11-30", To: "2026-12-31"}))
+		require.NoError(t, err)
+		require.Len(t, list.Msg.GetSnapshots(), 1, "a period ending on from overlaps the window")
+		none, err := svc.ListMetricSnapshots(alice, connect.NewRequest(&pb.ListMetricSnapshotsRequest{OrgId: orgA, From: "2026-12-01"}))
+		require.NoError(t, err)
+		assert.Empty(t, none.Msg.GetSnapshots())
+		other, err := svc.ListMetricSnapshots(sessionCtx(t, "bob"), connect.NewRequest(&pb.ListMetricSnapshotsRequest{OrgId: orgB}))
+		require.NoError(t, err)
+		assert.Empty(t, other.Msg.GetSnapshots(), "org A's values are never org B's")
+	})
+
+	t.Run("a DECK item is stored (the widened format CHECKs) and renders for a token", func(t *testing.T) {
+		token := tokenCtx("alice", orgA)
+		body := "# Seed\n\nNote: open with it\n\n---\n\n## Traction\n\nSource: analytics"
+		item, err := svc.CreateItem(token, connect.NewRequest(&pb.CreateItemRequest{OrgId: orgA, Format: pb.GtmItemFormat_GTM_ITEM_FORMAT_DECK, Title: "Seed deck", BodyMd: body}))
+		require.NoError(t, err)
+		assert.Equal(t, pb.GtmItemFormat_GTM_ITEM_FORMAT_DECK, item.Msg.GetItem().GetFormat())
+		got, err := svc.GetItem(alice, connect.NewRequest(&pb.GetItemRequest{OrgId: orgA, Id: item.Msg.GetItem().GetId()}))
+		require.NoError(t, err)
+		assert.Equal(t, pb.GtmItemFormat_GTM_ITEM_FORMAT_DECK, got.Msg.GetItem().GetFormat())
+		page, err := svc.RenderDeck(token, connect.NewRequest(&pb.RenderDeckRequest{OrgId: orgA, Title: "Seed deck", BodyMd: body, OmitNotes: true}))
+		require.NoError(t, err)
+		assert.EqualValues(t, 2, page.Msg.GetSlideCount())
+		assert.NotContains(t, page.Msg.GetHtml(), "open with it")
+		_, err = svc.RenderDeck(alice, connect.NewRequest(&pb.RenderDeckRequest{OrgId: orgA, BodyMd: "\n---\n"}))
+		assert.Equal(t, connect.CodeInvalidArgument, svcerr.Code(err))
 	})
 
 	t.Run("the strategy library, positioning and a strategy from it, mapped both ways", func(t *testing.T) {

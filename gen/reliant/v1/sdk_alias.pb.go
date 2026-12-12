@@ -57,6 +57,9 @@ type (
 	CompactChatRequest                       = sdk.CompactChatRequest
 	CompactChatResponse                      = sdk.CompactChatResponse
 	ConfigScope                              = sdk.ConfigScope
+	ConnectionGrantCard                      = sdk.ConnectionGrantCard
+	ConnectionGrantCardStatus                = sdk.ConnectionGrantCardStatus
+	ConnectionGrantWorkflow                  = sdk.ConnectionGrantWorkflow
 	ConnectionProposal                       = sdk.ConnectionProposal
 	ConnectionProposalScope                  = sdk.ConnectionProposalScope
 	ConnectorPolicy                          = sdk.ConnectorPolicy
@@ -182,6 +185,7 @@ type (
 	InboxAutomationRunPaused                 = sdk.InboxAutomationRunPaused
 	InboxAutomationsOnPersonalAccounts       = sdk.InboxAutomationsOnPersonalAccounts
 	InboxCategory                            = sdk.InboxCategory
+	InboxConnectionGrantRequest              = sdk.InboxConnectionGrantRequest
 	InboxItem                                = sdk.InboxItem
 	InboxItemKind                            = sdk.InboxItemKind
 	InboxItem_Approval                       = sdk.InboxItem_Approval
@@ -192,6 +196,9 @@ type (
 	InboxItem_AutomationNoOrgAccount         = sdk.InboxItem_AutomationNoOrgAccount
 	InboxItem_AutomationRunPaused            = sdk.InboxItem_AutomationRunPaused
 	InboxItem_AutomationsOnPersonalAccounts  = sdk.InboxItem_AutomationsOnPersonalAccounts
+	InboxItem_ConnectionGrantRequest         = sdk.InboxItem_ConnectionGrantRequest
+	InboxItem_MlRemediation                  = sdk.InboxItem_MlRemediation
+	InboxItem_Notice                         = sdk.InboxItem_Notice
 	InboxItem_OrgProviderKeyRejected         = sdk.InboxItem_OrgProviderKeyRejected
 	InboxItem_Question                       = sdk.InboxItem_Question
 	InboxItem_Recovery                       = sdk.InboxItem_Recovery
@@ -199,6 +206,8 @@ type (
 	InboxItem_WaitingForMachine              = sdk.InboxItem_WaitingForMachine
 	InboxItem_WorktreeMarked                 = sdk.InboxItem_WorktreeMarked
 	InboxItem_WorktreeReclaim                = sdk.InboxItem_WorktreeReclaim
+	InboxMlRemediation                       = sdk.InboxMlRemediation
+	InboxNotice                              = sdk.InboxNotice
 	InboxOrgProviderKeyRejected              = sdk.InboxOrgProviderKeyRejected
 	InboxQuestion                            = sdk.InboxQuestion
 	InboxRefusedAutomation                   = sdk.InboxRefusedAutomation
@@ -350,6 +359,9 @@ type (
 	ScheduleSource                           = sdk.ScheduleSource
 	SearchChatsRequest                       = sdk.SearchChatsRequest
 	SearchChatsResponse                      = sdk.SearchChatsResponse
+	SecretUse                                = sdk.SecretUse
+	SecretUseFile                            = sdk.SecretUseFile
+	SecretUseRef                             = sdk.SecretUseRef
 	SendAgentMessageRequest                  = sdk.SendAgentMessageRequest
 	SendAgentMessageResponse                 = sdk.SendAgentMessageResponse
 	SendMessageRequest                       = sdk.SendMessageRequest
@@ -549,6 +561,11 @@ const (
 	ConfigScope_CONFIG_SCOPE_PROJECT                                           = sdk.ConfigScope_CONFIG_SCOPE_PROJECT
 	ConfigScope_CONFIG_SCOPE_PROJECT_LOCAL                                     = sdk.ConfigScope_CONFIG_SCOPE_PROJECT_LOCAL
 	ConfigScope_CONFIG_SCOPE_UNSPECIFIED                                       = sdk.ConfigScope_CONFIG_SCOPE_UNSPECIFIED
+	ConnectionGrantCardStatus_CONNECTION_GRANT_CARD_STATUS_APPROVED            = sdk.ConnectionGrantCardStatus_CONNECTION_GRANT_CARD_STATUS_APPROVED
+	ConnectionGrantCardStatus_CONNECTION_GRANT_CARD_STATUS_DENIED              = sdk.ConnectionGrantCardStatus_CONNECTION_GRANT_CARD_STATUS_DENIED
+	ConnectionGrantCardStatus_CONNECTION_GRANT_CARD_STATUS_PENDING             = sdk.ConnectionGrantCardStatus_CONNECTION_GRANT_CARD_STATUS_PENDING
+	ConnectionGrantCardStatus_CONNECTION_GRANT_CARD_STATUS_STALE               = sdk.ConnectionGrantCardStatus_CONNECTION_GRANT_CARD_STATUS_STALE
+	ConnectionGrantCardStatus_CONNECTION_GRANT_CARD_STATUS_UNSPECIFIED         = sdk.ConnectionGrantCardStatus_CONNECTION_GRANT_CARD_STATUS_UNSPECIFIED
 	ConnectionProposalScope_CONNECTION_PROPOSAL_SCOPE_ORG                      = sdk.ConnectionProposalScope_CONNECTION_PROPOSAL_SCOPE_ORG
 	ConnectionProposalScope_CONNECTION_PROPOSAL_SCOPE_PERSONAL                 = sdk.ConnectionProposalScope_CONNECTION_PROPOSAL_SCOPE_PERSONAL
 	ConnectionProposalScope_CONNECTION_PROPOSAL_SCOPE_UNSPECIFIED              = sdk.ConnectionProposalScope_CONNECTION_PROPOSAL_SCOPE_UNSPECIFIED
@@ -598,6 +615,9 @@ const (
 	InboxItemKind_INBOX_ITEM_KIND_AUTOMATION_NEEDS_SETUP                       = sdk.InboxItemKind_INBOX_ITEM_KIND_AUTOMATION_NEEDS_SETUP
 	InboxItemKind_INBOX_ITEM_KIND_AUTOMATION_NO_ORG_ACCOUNT                    = sdk.InboxItemKind_INBOX_ITEM_KIND_AUTOMATION_NO_ORG_ACCOUNT
 	InboxItemKind_INBOX_ITEM_KIND_AUTOMATION_RUN_PAUSED                        = sdk.InboxItemKind_INBOX_ITEM_KIND_AUTOMATION_RUN_PAUSED
+	InboxItemKind_INBOX_ITEM_KIND_CONNECTION_GRANT_REQUEST                     = sdk.InboxItemKind_INBOX_ITEM_KIND_CONNECTION_GRANT_REQUEST
+	InboxItemKind_INBOX_ITEM_KIND_ML_REMEDIATION                               = sdk.InboxItemKind_INBOX_ITEM_KIND_ML_REMEDIATION
+	InboxItemKind_INBOX_ITEM_KIND_NOTICE                                       = sdk.InboxItemKind_INBOX_ITEM_KIND_NOTICE
 	InboxItemKind_INBOX_ITEM_KIND_ORG_PROVIDER_KEY_REJECTED                    = sdk.InboxItemKind_INBOX_ITEM_KIND_ORG_PROVIDER_KEY_REJECTED
 	InboxItemKind_INBOX_ITEM_KIND_PERSONAL_FUNDING                             = sdk.InboxItemKind_INBOX_ITEM_KIND_PERSONAL_FUNDING
 	InboxItemKind_INBOX_ITEM_KIND_QUESTION                                     = sdk.InboxItemKind_INBOX_ITEM_KIND_QUESTION
@@ -770,6 +790,8 @@ var (
 	CleanupStorageOutcome_value          = sdk.CleanupStorageOutcome_value
 	ConfigScope_name                     = sdk.ConfigScope_name
 	ConfigScope_value                    = sdk.ConfigScope_value
+	ConnectionGrantCardStatus_name       = sdk.ConnectionGrantCardStatus_name
+	ConnectionGrantCardStatus_value      = sdk.ConnectionGrantCardStatus_value
 	ConnectionProposalScope_name         = sdk.ConnectionProposalScope_name
 	ConnectionProposalScope_value        = sdk.ConnectionProposalScope_value
 	ContentBlockType_name                = sdk.ContentBlockType_name

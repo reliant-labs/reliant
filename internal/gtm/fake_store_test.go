@@ -47,8 +47,16 @@ type fakeStore struct {
 	pubs map[string]*store.GtmPublication
 	// eventsS holds the event tables (fake_store_events_test.go).
 	eventsS *fakeEvents
+	// blogs are gtm_blogs, by org (fake_store_blog_test.go).
+	blogs         map[string]*store.GtmBlog
+	blogSnapshots map[string]BlogPost
 	// signalsS holds the signal tables (fake_store_signals_test.go).
 	signalsS *fakeSignals
+	// metrics are gtm_metric_snapshots, by id (fake_store_metrics_test.go).
+	metrics map[string]*store.GtmMetricSnapshot
+	// utmKeyRows are gtm_campaign_utm_keys, by (org, key)
+	// (fake_store_links_test.go).
+	utmKeyRows map[[2]string]*store.GtmCampaignUtmKey
 	// failUpdateItem, when set, is returned by the next UpdateItem.
 	failUpdateItem error
 	// failRelease, when set, is returned by the next ReleaseItemSend.

@@ -7,6 +7,7 @@ import (
 
 	"connectrpc.com/connect"
 
+	configv1 "github.com/reliant-labs/reliant/gen/reliant/config/v1"
 	pb "github.com/reliant-labs/reliant/gen/reliant/v1"
 	reliantv1connect "github.com/reliant-labs/reliant/gen/reliant/v1/reliantv1connect"
 	"github.com/reliant-labs/reliant/pkg/config"
@@ -26,6 +27,23 @@ type Deps struct {
 	// NotFound a refusal gets, and GetGtmAccess answers enabled = false.
 	// forge:optional-dep
 	Service ServiceService
+
+	// SharePage serves the public share-link page (GET /s/{token}) on the
+	// share origin; nil, or one with no share origin, mounts nothing.
+	// forge:optional-dep
+	SharePage SharePageRoutes
+
+	// OrgFeatures is each org's own switch for GTM (internal/orgfeatures),
+	// which GetGtmOrgEnablement reads and SetGtmOrgEnabled writes. nil:
+	// both answer Unavailable.
+	// forge:optional-dep
+	OrgFeatures OrgFeatures
+
+	// Gtm is ServerProcessConfig.gtm: whether the switch is offered
+	// (all_orgs) and which orgs have GTM whatever it says
+	// (allowed_org_ids). nil is neither.
+	// forge:optional-dep
+	Gtm *configv1.GtmConfig
 }
 
 // validateDeps returns an error if any required Deps field is nil. The
@@ -71,9 +89,12 @@ func (s *Service) Register(mux *http.ServeMux, opts ...connect.HandlerOption) {
 // per-route. Override to add endpoints — forge.yaml webhooks are wired
 // automatically (do not call RegisterWebhookRoutes here). See the forge
 // `api` skill.
-func (s *Service) RegisterHTTP(_ *http.ServeMux, _ func(http.Handler) http.Handler) {
-	// No HTTP endpoints by default. Example:
-	//   mux.Handle("POST /api/callbacks/oauth", stack(http.HandlerFunc(s.HandleOAuthCallback)))
+func (s *Service) RegisterHTTP(mux *http.ServeMux, stack func(http.Handler) http.Handler) {
+	// The share-link page: public by design (the token is the credential),
+	// answering only on the share origin (internal/gtm/sharepage).
+	if s.deps.SharePage != nil {
+		s.deps.SharePage.Register(mux, stack)
+	}
 }
 
 // Ensure the generated protobuf package import remains referenced even before methods exist.

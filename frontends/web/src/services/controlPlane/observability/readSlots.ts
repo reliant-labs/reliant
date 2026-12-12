@@ -6,6 +6,10 @@
  * (api/transport.ts) read the one list without an import cycle.
  */
 
+/**
+ * GenAIContentService (GetGenAIContent, captured GenAI content) is deliberately
+ * not here: control-plane reads it from Postgres without opening a read slot.
+ */
 /** The services whose reads spend the org's ClickHouse query quota. */
 export const READ_SLOT_SERVICES: ReadonlySet<string> = new Set([
   "controlplane.v1.ObservabilityService",

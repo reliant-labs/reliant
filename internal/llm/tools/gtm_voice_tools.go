@@ -185,7 +185,7 @@ type GetGtmDraftingBriefParams struct {
 	CampaignID string `json:"campaign_id,omitempty" jsonschema:"description=The campaign the draft is for (list_gtm_campaigns): brings its default angle. With item_id omit it (the item's own campaign is used; another is refused)."`
 	ItemID     string `json:"item_id,omitempty" jsonschema:"description=The item being drafted or rewritten (list_gtm_calendar): brings its campaign\\, channel\\, format and angle."`
 	ChannelID  string `json:"channel_id,omitempty" jsonschema:"description=The channel it goes out on (list_gtm_channels). Wins over the item's."`
-	Format     string `json:"format,omitempty" jsonschema:"description=Its format: SHORT_POST LONG_POST EMAIL COLD_OUTREACH VIDEO MEDIA_PITCH AD or OTHER. Wins over the item's."`
+	Format     string `json:"format,omitempty" jsonschema:"description=Its format: SHORT_POST LONG_POST EMAIL COLD_OUTREACH VIDEO MEDIA_PITCH AD OTHER or DECK. Wins over the item's."`
 	EventID    string `json:"event_id,omitempty" jsonschema:"description=The event the draft is for (list_gtm_events): brings its name\\, days\\, place and notes. Defaults to the item's event."`
 	ContactID  string `json:"contact_id,omitempty" jsonschema:"description=With event_id: the contact met there (brings the person's note about them). Defaults to the item's contact."`
 }
@@ -201,7 +201,8 @@ func getGtmDraftingBrief(ctx context.Context, svc GTMService, actor gtm.Actor, p
 	if err != nil {
 		return gtmVoiceFailure(err, "No GTM campaign, item or channel with the id you gave. list_gtm_campaigns, list_gtm_calendar and list_gtm_channels list them; never guess ids.", false)
 	}
-	return gtmJSON(gtmBrief(b))
+	// Structured too: the signal watcher reads it as a node (node_exposure.go).
+	return gtmStructured(gtmBrief(b))
 }
 
 // --- get_gtm_campaign_brief ---

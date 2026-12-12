@@ -205,7 +205,7 @@ func gtmWorkflowRunOn(t gtm.WorkflowTemplate) string {
 type LinkGtmWorkflowParams struct {
 	CampaignID string `json:"campaign_id" jsonschema:"required,description=The campaign (list_gtm_campaigns)."`
 	WorkflowID string `json:"workflow_id" jsonschema:"required,description=The workflow's id, as create_workflow returned it."`
-	Purpose    string `json:"purpose" jsonschema:"required,enum=PROSPECT_FINDER,enum=DRAFTER,enum=REPLY_WATCHER,enum=FOLLOW_UP_SENDER,enum=CRM_SYNC,enum=BLOG_PUBLISHER,enum=OTHER,description=What the workflow does for the campaign."`
+	Purpose    string `json:"purpose" jsonschema:"required,enum=PROSPECT_FINDER,enum=DRAFTER,enum=REPLY_WATCHER,enum=FOLLOW_UP_SENDER,enum=CRM_SYNC,enum=BLOG_PUBLISHER,enum=OTHER,enum=SIGNAL_WATCH,description=What the workflow does for the campaign."`
 	Label      string `json:"label,omitempty" jsonschema:"description=A short label shown with the link (at most 100 characters)."`
 }
 

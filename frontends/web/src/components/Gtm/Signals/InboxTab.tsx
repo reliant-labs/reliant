@@ -68,19 +68,21 @@ import {
 const SELECT =
   "h-9 rounded-md border border-border-strong bg-surface px-2.5 text-sm text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
 
-/** The most signals one view reads; past it the page says there are more. */
+/** The most signals one page reads. */
 const PAGE_SIZE = 100;
 
 export function InboxTab({ onSetUpMonitor }: { onSetUpMonitor: () => void }) {
   const orgId = useGtmOrgId();
   const [status, setStatus] = useState<GtmSignalStatus>(GtmSignalStatus.NEW);
   const [source, setSource] = useState<GtmSignalSource | 0>(0);
+  const [pageTokens, setPageTokens] = useState<string[]>([]);
   const signalsQ = useListSignals(
     {
       orgId,
       statuses: [status],
       sources: source ? [source] : [],
       pageSize: PAGE_SIZE,
+      pageToken: pageTokens.at(-1) ?? "",
     },
     { enabled: !!orgId },
   );
@@ -100,9 +102,10 @@ export function InboxTab({ onSetUpMonitor }: { onSetUpMonitor: () => void }) {
           <select
             className={SELECT}
             value={status}
-            onChange={(e) =>
-              setStatus(Number(e.target.value) as GtmSignalStatus)
-            }
+            onChange={(e) => {
+              setStatus(Number(e.target.value) as GtmSignalStatus);
+              setPageTokens([]);
+            }}
           >
             {INBOX_STATUSES.map((s) => (
               <option key={s.id} value={s.id}>
@@ -116,9 +119,10 @@ export function InboxTab({ onSetUpMonitor }: { onSetUpMonitor: () => void }) {
           <select
             className={SELECT}
             value={source}
-            onChange={(e) =>
-              setSource(Number(e.target.value) as GtmSignalSource | 0)
-            }
+            onChange={(e) => {
+              setSource(Number(e.target.value) as GtmSignalSource | 0);
+              setPageTokens([]);
+            }}
           >
             <option value={0}>All sources</option>
             {INBOX_SOURCES.map((s) => (
@@ -163,13 +167,30 @@ export function InboxTab({ onSetUpMonitor }: { onSetUpMonitor: () => void }) {
               onOpenItem={setOpenItemId}
             />
           ))}
-          {signalsQ.data?.nextPageToken && (
-            <li className="px-1 text-xs text-ink-muted">
-              Showing the best {signals.length}. Decide these and more come in.
-            </li>
-          )}
         </ul>
       )}
+
+      <div className="flex gap-2">
+        {pageTokens.length > 0 && (
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={() => setPageTokens((tokens) => tokens.slice(0, -1))}
+          >
+            Previous page
+          </Button>
+        )}
+        {signalsQ.data?.nextPageToken && (
+          <Button
+            variant="secondary"
+            size="sm"
+            disabled={signalsQ.isFetching}
+            onClick={() => setPageTokens((tokens) => [...tokens, signalsQ.data!.nextPageToken])}
+          >
+            Next page
+          </Button>
+        )}
+      </div>
 
       {replying && (
         <ReplyDialog

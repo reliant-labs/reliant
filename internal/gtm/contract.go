@@ -20,8 +20,9 @@
 //  3. A write names the revision it read; a row that moved on is a
 //     *RevisionConflictError carrying the current revision.
 //  4. Only a Person moves a strategy to ACTIVE, REJECTED or DONE, approves,
-//     schedules, publishes or pauses an item, or verifies or retires a
-//     claim. An Agent creates and edits PROPOSED strategies (and may
+//     schedules, publishes or pauses an item, retires a claim, or verifies
+//     one by vouching for it; an Agent verifies a claim only on evidence the
+//     server checks itself (EvidenceChecker). An Agent creates and edits PROPOSED strategies (and may
 //     withdraw an agent's proposal, ARCHIVED), DRAFT / REVIEW items (content, status between
 //     the two, and scheduled_at, which records a date and never publishes)
 //     and UNVERIFIED claims, and touches nothing else. The item lifecycle is
@@ -119,6 +120,35 @@ type Service interface {
 	// publication per item and channel (ErrPublicationLive). Nothing is
 	// posted from here.
 	RecordItemPublication(ctx context.Context, actor Actor, in RecordItemPublicationInput) (Item, Publication, error)
+	// MarkItemEmailSent records an approved email a person sent from their
+	// own mail app (a mailto: link with its recipients, subject and body):
+	// the item SENT, sent_via MAIL_APP, under the approved text's
+	// ApprovalHash, with every effect of a Gmail send (the contact SENT in
+	// its campaign, follow-ups due, the CRM outbox) but no Gmail message or
+	// thread. A person's act only. The item is EMAIL or COLD_OUTREACH,
+	// APPROVED, at ExpectedRevision, with recipients and a subject, and not
+	// held (a Gmail send in doubt is resolved with ResolveInDoubtSend).
+	// Nothing is sent from here.
+	MarkItemEmailSent(ctx context.Context, actor Actor, in MarkItemEmailSentInput) (Item, error)
+
+	// GetBlog returns the org's hosted blog (Blog nil when none is set up)
+	// and whether this deployment can host one, recording the blog's
+	// address once the platform has minted it (blog.go).
+	GetBlog(ctx context.Context, actor Actor) (BlogStatus, error)
+	// SaveBlog sets the org's hosted blog up (ExpectedRevision 0) or edits
+	// it, makes its channel INTEGRATED with kind hosted_blog, and publishes
+	// the site again. A person's act; ErrBlogUnavailable without a
+	// BlogHost.
+	SaveBlog(ctx context.Context, actor Actor, in SaveBlogInput) (Blog, error)
+	// PublishItemToBlog is a person's press publishing an approved long
+	// post to the blog (held until its scheduled_at when that is later).
+	PublishItemToBlog(ctx context.Context, actor Actor, in PublishItemToBlogInput) (Item, Publication, Blog, error)
+	// UnpublishItemFromBlog takes a post off the blog: a person's act.
+	UnpublishItemFromBlog(ctx context.Context, actor Actor, itemID string) (Item, Publication, Blog, error)
+	// RunBlogPublisher is the blog publisher workflow's step: held posts
+	// whose time came go live, a stale blog is republished, and the
+	// approved posts waiting for a press are listed.
+	RunBlogPublisher(ctx context.Context, actor Actor) (BlogPublisherRun, error)
 
 	// EvaluateAutoSend reports the auto-send rule that covers sending the
 	// item at the revision named from the account named, and records what it
@@ -246,9 +276,25 @@ type Service interface {
 	// stores nothing.
 	CheckClaims(ctx context.Context, actor Actor, in CheckClaimsInput) (CheckClaimsResult, error)
 
+	// ListMetricSnapshots lists the org's manually recorded metric values,
+	// latest period first (metrics.go).
+	ListMetricSnapshots(ctx context.Context, actor Actor, in ListMetricSnapshotsInput) (ListMetricSnapshotsResult, error)
+	// UpsertMetricSnapshot records a metric's value for a period (no ID) or
+	// changes one. A person's record is VERIFIED unless they say otherwise;
+	// an agent's is UNVERIFIED and names its source. VERIFIED and RETIRED
+	// are a person's call; an agent edits only an UNVERIFIED value an agent
+	// recorded. The metric and period never change, and a second live value
+	// for the same metric and period is ErrMetricSnapshotExists.
+	UpsertMetricSnapshot(ctx context.Context, actor Actor, in UpsertMetricSnapshotInput) (UpsertMetricSnapshotResult, error)
+
 	// ReadProductAnalytics runs one aggregate product-analytics template over
 	// the actor's org's product events, through Analytics.
 	ReadProductAnalytics(ctx context.Context, actor Actor, q AnalyticsQuery) (AnalyticsResult, error)
+
+	// RenderDeck renders DECK markdown as a self-contained HTML slide deck
+	// (internal/gtm/deck), for a preview: the text given, saved or not. It
+	// stores nothing.
+	RenderDeck(ctx context.Context, actor Actor, in RenderDeckInput) (RenderedDeck, error)
 
 	// ListStrategies lists the org's strategies, newest first.
 	ListStrategies(ctx context.Context, actor Actor, in ListStrategiesInput) (ListStrategiesResult, error)
@@ -293,6 +339,27 @@ type Service interface {
 	// them to the asset's own key; a refusal deletes both objects and the
 	// row. An expired PENDING asset is ErrAssetUploadExpired, and deleted.
 	ConfirmAssetUpload(ctx context.Context, actor Actor, in ConfirmAssetUploadInput) (Asset, error)
+	// CreateShareLink makes a share link to an item or a READY asset of the
+	// org, and returns its URL (the only time it is returned). An agent
+	// makes DRAFT links only; Activate is a person's. No share origin is
+	// ErrShareLinksUnavailable.
+	CreateShareLink(ctx context.Context, actor Actor, in CreateShareLinkInput) (ShareLink, error)
+	// ActivateShareLink makes a DRAFT link serve, snapshotting its item. A
+	// person's act.
+	ActivateShareLink(ctx context.Context, actor Actor, in ShareLinkRef) (ShareLink, error)
+	// RevokeShareLink stops a link for good. A person's act.
+	RevokeShareLink(ctx context.Context, actor Actor, in ShareLinkRef) (ShareLink, error)
+	// UpdateShareLink changes a link's label or expiry, or re-snapshots an
+	// active item link. A person's act.
+	UpdateShareLink(ctx context.Context, actor Actor, in UpdateShareLinkInput) (ShareLink, error)
+	// ListShareLinks lists the links to one item or one asset.
+	ListShareLinks(ctx context.Context, actor Actor, in ListShareLinksInput) (ListShareLinksResult, error)
+	// ListShareViews lists a link's recorded opens.
+	ListShareViews(ctx context.Context, actor Actor, in ListShareViewsInput) (ListShareViewsResult, error)
+	// OpenShare is the public share page's read of a token, recording the
+	// open: no actor. Every refusal is the bare ErrNotFound.
+	OpenShare(ctx context.Context, in OpenShareInput) (SharedContent, error)
+
 	// GetAssetDownload returns a short-lived URL for a READY asset: inline
 	// for raster images and mp4/webm, an attachment otherwise. A READY row
 	// whose object is missing is ErrAssetNotReady.
@@ -551,6 +618,10 @@ type Service interface {
 	// SaveEvents saves up to MaxSaveEvents events as SUGGESTED, each on
 	// its own, reporting what it did with each (save_gtm_events).
 	SaveEvents(ctx context.Context, actor Actor, in SaveEventsInput) (SaveEventsResult, error)
+	// ParseEventFeed parses a source's fetched body into placed candidates
+	// (events_finder.go), dropping what the org holds unchanged, and
+	// records the source's read. It saves no event.
+	ParseEventFeed(ctx context.Context, actor Actor, in ParseEventFeedInput) (ParseEventFeedResult, error)
 }
 
 // BriefLimits is what the drafting brief shows of the org's sending limits:
@@ -660,6 +731,38 @@ type Analytics interface {
 	Query(ctx context.Context, userID, orgID string, q AnalyticsQuery) (AnalyticsResult, error)
 }
 
+// VerificationMethod is how a VERIFIED claim was verified, as stored
+// (GtmVerificationMethod names); "" on a claim not verified, or verified
+// before the method was recorded (by a person).
+type VerificationMethod string
+
+// VerificationMethod values.
+const (
+	// VerifiedByPerson is a person vouching for the claim.
+	VerifiedByPerson VerificationMethod = "GTM_VERIFICATION_METHOD_PERSON"
+	// VerifiedQuoteFound is the server finding the excerpt on the page at
+	// the claim's source URL.
+	VerifiedQuoteFound VerificationMethod = "GTM_VERIFICATION_METHOD_QUOTE_FOUND"
+	// VerifiedCodePermalink is the server finding the excerpt in the file a
+	// commit-pinned repo permalink names, at that commit.
+	VerifiedCodePermalink VerificationMethod = "GTM_VERIFICATION_METHOD_CODE_PERMALINK"
+)
+
+// EvidenceChecker checks an agent's evidence for a fact itself
+// (internal/gtm/evidence): it reads sourceURL, a public https page or a
+// commit-pinned repo permalink, bounded in size and time and through the
+// deployment's egress guard, and reports how it found excerpt there. It
+// is called outside any transaction, only for an agent's verification.
+//
+// When excerpt is not there, or the source cannot be read, it returns an
+// error wrapping ErrEvidenceNotFound whose CallerDetail (CallerDetailError)
+// says why in fixed words the agent can act on: never the page's text, a
+// header or a dependency's error. Any other error is logged and becomes
+// ErrEvidenceNotFound with a generic reason.
+type EvidenceChecker interface {
+	CheckQuote(ctx context.Context, sourceURL, excerpt string) (VerificationMethod, error)
+}
+
 // Email sends one email through Gmail as the actor (internal/gtm/email). It
 // is called only by SendItemEmail, for an approved item, with the actor the
 // Service admitted.
@@ -753,6 +856,11 @@ type Store interface {
 	// conflict: fn may run more than once and must do nothing outside the
 	// database. Store calls with the ctx fn receives join it.
 	InTx(ctx context.Context, fn func(ctx context.Context) error) error
+	// WithBlogPublishLock serializes an org's rendering, hosting replacement and
+	// bookkeeping across processes. It must never replay fn after an external write.
+	WithBlogPublishLock(ctx context.Context, orgID string, fn func(context.Context) error) error
+	// SnapshotBlogPost persists the exact text approved by this publication.
+	SnapshotBlogPost(ctx context.Context, publication *store.GtmPublication, title, body string) error
 
 	// ListCampaigns returns the campaigns f matches, newest first.
 	ListCampaigns(ctx context.Context, f CampaignFilter) ([]*store.GtmCampaign, error)
@@ -762,6 +870,20 @@ type Store interface {
 	CreateCampaign(ctx context.Context, row *store.GtmCampaign) error
 	// UpdateCampaign is UpdateStrategy for a campaign.
 	UpdateCampaign(ctx context.Context, row *store.GtmCampaign, expected int32) error
+	// GetCampaignUTMKey returns the org's record of utm_campaign key: the
+	// campaign that has, or had, it. ErrNotFound when no campaign has.
+	GetCampaignUTMKey(ctx context.Context, orgID, key string) (*store.GtmCampaignUtmKey, error)
+	// SetCampaignUTMKey assigns key to orgID's campaign campaignID while it
+	// has none, without moving its revision (no person changed it), and
+	// records the key (RecordCampaignUTMKey). A campaign that has a key by
+	// then is ErrRevisionConflict.
+	SetCampaignUTMKey(ctx context.Context, orgID, campaignID, key string, at time.Time) error
+	// RecordCampaignUTMKey records that row's campaign has row's key; a key
+	// already recorded is left as it is.
+	RecordCampaignUTMKey(ctx context.Context, row *store.GtmCampaignUtmKey) error
+	// ListCampaignUTMKeys returns every utm_campaign key orgID's campaign
+	// has had, oldest first.
+	ListCampaignUTMKeys(ctx context.Context, orgID, campaignID string) ([]string, error)
 
 	// ListItems returns the items f matches: scheduled ones soonest first,
 	// then the rest newest first.
@@ -912,10 +1034,67 @@ type Store interface {
 	// LivePublication returns orgID's HELD or PUBLISHED publication of item
 	// itemID to channel channelID; ErrNotFound when none.
 	LivePublication(ctx context.Context, orgID, itemID, channelID string) (*store.GtmPublication, error)
+	// CreateShareLink inserts row (its ID and token hash set by the caller).
+	CreateShareLink(ctx context.Context, row *store.GtmShareLink) error
+	// GetShareLink returns orgID's share link id.
+	GetShareLink(ctx context.Context, orgID, id string) (*store.GtmShareLink, error)
+	// ShareLinkByTokenHash returns the share link whose token hashes to
+	// hash, in any org; none is ErrNotFound.
+	ShareLinkByTokenHash(ctx context.Context, hash string) (*store.GtmShareLink, error)
+	// UpdateShareLink writes row's status, label, expiry, snapshot,
+	// activation and revocation at revision expected
+	// (ErrRevisionConflict otherwise), stamping revision expected+1.
+	UpdateShareLink(ctx context.Context, row *store.GtmShareLink, expected int32) error
+	// ListShareLinks returns the links f matches, newest first.
+	ListShareLinks(ctx context.Context, f ShareLinkFilter) ([]*store.GtmShareLink, error)
+	// RecordShareView records view on its ACTIVE link: counted moves the
+	// link's view_count, first_viewed_at and last_viewed_at; the view row
+	// is stored while the link has stored fewer than maxStored. first
+	// reports that this was the link's first counted view.
+	RecordShareView(ctx context.Context, view *store.GtmShareView, counted bool, maxStored int) (first bool, err error)
+	// ListShareViews returns orgID's views of link linkID, newest first.
+	ListShareViews(ctx context.Context, orgID, linkID string, limit, offset int) ([]*store.GtmShareView, error)
 	// ListPublications returns orgID's publications of item itemID, every
 	// channel and status, newest first: the newest limit of them (every one
 	// for limit 0).
 	ListPublications(ctx context.Context, orgID, itemID string, limit int) ([]*store.GtmPublication, error)
+
+	// GetBlog returns orgID's hosted blog; ErrNotFound when none.
+	GetBlog(ctx context.Context, orgID string) (*store.GtmBlog, error)
+	// CreateBlog inserts orgID's blog; one that exists is
+	// ErrRevisionConflict, a channel the org does not have a *LinkError.
+	CreateBlog(ctx context.Context, row *store.GtmBlog) error
+	// UpdateBlog writes the blog's settings at expected (its revision moves
+	// on); ErrRevisionConflict when it is not at expected.
+	UpdateBlog(ctx context.Context, row *store.GtmBlog, expected int32) error
+	// BumpBlogContent moves orgID's blog's content_version on and answers
+	// it.
+	BumpBlogContent(ctx context.Context, orgID string, at time.Time) (int64, error)
+	// RecordBlogPublish records a publish of the content at version: where
+	// the site lives, published_version raised to version (never lowered,
+	// never past content_version), and no publish error.
+	RecordBlogPublish(ctx context.Context, orgID string, version int64, site BlogSite, at time.Time) error
+	// RecordBlogPublishError records why the last publish did not go live.
+	RecordBlogPublishError(ctx context.Context, orgID, code string, at time.Time) error
+	// SetBlogAddress records site's hostname and custom domain, moving the
+	// content on when either changed; changed reports a change.
+	SetBlogAddress(ctx context.Context, orgID string, site BlogSite, at time.Time) (changed bool, err error)
+	// ListBlogPosts returns orgID's PUBLISHED hosted blog posts and the held
+	// ones named in also, with their items' text, newest first.
+	ListBlogPosts(ctx context.Context, orgID string, also []string) ([]BlogPost, error)
+	// BlogSlugTaken reports whether a live (HELD or PUBLISHED) post of
+	// orgID's blog holds slug.
+	BlogSlugTaken(ctx context.Context, orgID, slug string) (bool, error)
+	// ListDueBlogHolds returns orgID's held blog posts whose publish_at is
+	// at or before now.
+	ListDueBlogHolds(ctx context.Context, orgID string, now time.Time) ([]*store.GtmPublication, error)
+	// WithdrawPublication moves orgID's HELD or PUBLISHED publication id to
+	// WITHDRAWN; ErrRevisionConflict when it is neither.
+	WithdrawPublication(ctx context.Context, orgID, id string, at time.Time) error
+	// ListBlogReady returns the APPROVED and SCHEDULED long posts on
+	// channelID with no live publication there, soonest scheduled first, at
+	// most limit.
+	ListBlogReady(ctx context.Context, orgID, channelID string, limit int) ([]BlogReadyPost, error)
 
 	// GetPositioning returns orgID's positioning.
 	GetPositioning(ctx context.Context, orgID string) (*store.GtmPositioning, error)
@@ -955,6 +1134,20 @@ type Store interface {
 	// UpdateClaim is UpdateStrategy for a claim; text and category are never
 	// written.
 	UpdateClaim(ctx context.Context, row *store.GtmClaim, expected int32) error
+
+	// ListMetricSnapshots returns the metric snapshots f matches, latest
+	// period first (pgstore_metrics.go).
+	ListMetricSnapshots(ctx context.Context, f MetricSnapshotFilter) ([]*store.GtmMetricSnapshot, error)
+	// GetMetricSnapshot returns orgID's metric snapshot id.
+	GetMetricSnapshot(ctx context.Context, orgID, id string) (*store.GtmMetricSnapshot, error)
+	// CreateMetricSnapshot inserts row, assigning its ID when empty. A live
+	// value the org holds for the same metric and period is
+	// ErrMetricSnapshotExists.
+	CreateMetricSnapshot(ctx context.Context, row *store.GtmMetricSnapshot) error
+	// UpdateMetricSnapshot is UpdateStrategy for a metric snapshot; its
+	// metric and period are never written. Un-retiring onto a period that
+	// has a live value is ErrMetricSnapshotExists.
+	UpdateMetricSnapshot(ctx context.Context, row *store.GtmMetricSnapshot, expected int32) error
 
 	// ListStrategies returns the strategies f matches, newest first.
 	ListStrategies(ctx context.Context, f StrategyFilter) ([]*store.GtmStrategy, error)
@@ -1387,4 +1580,18 @@ type Deps struct {
 	// workflow template available.
 	// forge:optional-dep
 	Tools ToolCatalog
+	// ShareNotices tells a share link's creator of its first open (the
+	// Inbox notice); nil records the open only.
+	// forge:optional-dep
+	ShareNotices ShareNotices
+	// BlogHost publishes the org's hosted blog site (control-plane); nil
+	// means this deployment cannot host a blog, and every blog write is
+	// ErrBlogUnavailable.
+	// forge:optional-dep
+	BlogHost BlogHost
+	// Evidence checks an agent's evidence for a fact itself; nil means an
+	// agent cannot verify a fact (ErrEvidenceUnavailable), and a person
+	// still can.
+	// forge:optional-dep
+	Evidence EvidenceChecker
 }

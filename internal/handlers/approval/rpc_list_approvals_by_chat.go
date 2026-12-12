@@ -53,7 +53,11 @@ func approvalToProto(a *db.Approval) *reliantv1.Approval {
 	if p := a.ConnectionProposal(); p != nil {
 		proto.ConnectionProposal = proposalToProto(p)
 	}
+	if u := a.SecretUse(); u != nil {
+		proto.SecretUse = secretUseToProto(u)
+	}
 	fillCard(proto, a)
+	proto.ConnectionGrant = db.ConnectionGrantCardProto(a)
 
 	return proto
 }

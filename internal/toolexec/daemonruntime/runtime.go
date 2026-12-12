@@ -834,6 +834,7 @@ func newDaemonClient(bootCfg bootstrap.DaemonBootstrapConfig, host Host, guards 
 	if daemonName == "" {
 		daemonName = instanceid.Label()
 	}
+	SetDaemonDisplayName(daemonName)
 
 	// Seed the process-wide identity from persisted creds so exec.bg_list can
 	// stamp ProcessInfo.DaemonID even before the RegistrationAck re-asserts it.

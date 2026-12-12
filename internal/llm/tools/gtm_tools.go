@@ -67,6 +67,7 @@ const (
 // satisfies it. Optional on the factory: nil makes every GTM tool report
 // that GTM is unavailable here.
 type GTMService interface {
+	RunBlogPublisher(ctx context.Context, actor gtm.Actor) (gtm.BlogPublisherRun, error)
 	ListStrategies(ctx context.Context, actor gtm.Actor, in gtm.ListStrategiesInput) (gtm.ListStrategiesResult, error)
 	GetStrategy(ctx context.Context, actor gtm.Actor, in gtm.GetStrategyInput) (gtm.StrategyDetail, error)
 	CreateStrategy(ctx context.Context, actor gtm.Actor, in gtm.CreateStrategyInput) (gtm.Strategy, error)
@@ -99,6 +100,9 @@ type GTMService interface {
 	UpsertClaim(ctx context.Context, actor gtm.Actor, in gtm.UpsertClaimInput) (gtm.UpsertClaimResult, error)
 	CheckClaims(ctx context.Context, actor gtm.Actor, in gtm.CheckClaimsInput) (gtm.CheckClaimsResult, error)
 	ReadProductAnalytics(ctx context.Context, actor gtm.Actor, q gtm.AnalyticsQuery) (gtm.AnalyticsResult, error)
+	// Manual metric snapshots (gtm_metric_tools.go).
+	ListMetricSnapshots(ctx context.Context, actor gtm.Actor, in gtm.ListMetricSnapshotsInput) (gtm.ListMetricSnapshotsResult, error)
+	UpsertMetricSnapshot(ctx context.Context, actor gtm.Actor, in gtm.UpsertMetricSnapshotInput) (gtm.UpsertMetricSnapshotResult, error)
 	AttachFromAttachment(ctx context.Context, actor gtm.Actor, in gtm.AttachFromAttachmentInput) (gtm.Asset, error)
 	AttachText(ctx context.Context, actor gtm.Actor, in gtm.AttachTextInput) (gtm.Asset, error)
 
@@ -126,6 +130,15 @@ type GTMService interface {
 	ResolveCrmStage(ctx context.Context, actor gtm.Actor, in gtm.ResolveCrmStageInput) (gtm.CRMStageResolution, error)
 	// The reply watcher's step (gtm_reply_tools.go).
 	RecordReply(ctx context.Context, actor gtm.Actor, in gtm.RecordReplyInput) (gtm.RecordReplyResult, error)
+	// A DRAFT share link (gtm_share_tools.go).
+	CreateShareLink(ctx context.Context, actor gtm.Actor, in gtm.CreateShareLinkInput) (gtm.ShareLink, error)
+	// Signals (gtm_signal_tools.go).
+	ListSignalMonitors(ctx context.Context, actor gtm.Actor, in gtm.ListSignalMonitorsInput) ([]gtm.SignalMonitor, error)
+	UpsertSignalMonitor(ctx context.Context, actor gtm.Actor, in gtm.UpsertSignalMonitorInput) (gtm.SignalMonitor, error)
+	ListSignals(ctx context.Context, actor gtm.Actor, in gtm.ListSignalsInput) (gtm.ListSignalsResult, error)
+	FilterNewSignals(ctx context.Context, actor gtm.Actor, in gtm.FilterNewSignalsInput) ([]string, error)
+	SaveSignals(ctx context.Context, actor gtm.Actor, in gtm.SaveSignalsInput) (gtm.SaveSignalsResult, error)
+	MarkSignalsDigested(ctx context.Context, actor gtm.Actor, ids []string) (int64, error)
 	// Events (gtm_event_tools.go).
 	ListEvents(ctx context.Context, actor gtm.Actor, in gtm.ListEventsInput) (gtm.ListEventsResult, error)
 	GetEvent(ctx context.Context, actor gtm.Actor, id string) (gtm.EventDetail, error)
@@ -134,6 +147,7 @@ type GTMService interface {
 	AddEventContacts(ctx context.Context, actor gtm.Actor, in gtm.AddEventContactsInput) ([]gtm.EventContact, error)
 	GetEventFinderConfig(ctx context.Context, actor gtm.Actor) (gtm.EventFinderConfig, error)
 	SaveEvents(ctx context.Context, actor gtm.Actor, in gtm.SaveEventsInput) (gtm.SaveEventsResult, error)
+	ParseEventFeed(ctx context.Context, actor gtm.Actor, in gtm.ParseEventFeedInput) (gtm.ParseEventFeedResult, error)
 }
 
 // GTMEmailSender is send_gtm_email's logic: internal/gtm/email's *Approver,
@@ -158,7 +172,7 @@ type GTMEmailSender interface {
 
 // gtmAgentLimits ends every GTM tool's description: what an agent cannot do,
 // so it says so instead of trying.
-const gtmAgentLimits = " You can't approve or publish anything, mark an item scheduled or published, verify a claim, activate, reject or finish a strategy, or connect an integration or set one up on a channel: those are a person's, in the GTM pages of the Reliant web app."
+const gtmAgentLimits = " You can't approve or publish anything, mark an item scheduled or published, vouch for a claim (you verify one only on evidence the server checks itself: save_gtm_fact), activate, reject or finish a strategy, or connect an integration or set one up on a channel: those are a person's, in the GTM pages of the Reliant web app."
 
 const gtmUnavailable = "GTM is not available on this server."
 
@@ -204,6 +218,9 @@ type gtmTool[P any] struct {
 	// guard, when set, may refuse a call before run, from the call's own
 	// context (its run and thread), which run does not see.
 	guard func(ctx *rctx.ToolContext, d gtmDeps, actor gtm.Actor, p P) *ToolResponse
+	// exec, when set, runs instead of run, for a call that needs its own
+	// context (save_gtm_signals records the run it executes in).
+	exec func(ctx *rctx.ToolContext, svc GTMService, actor gtm.Actor, p P) ToolResponse
 }
 
 func newGTMTool[P any](d gtmDeps, name, description string, run func(context.Context, GTMService, gtm.Actor, P) ToolResponse) Tool {
@@ -229,6 +246,9 @@ func (t *gtmTool[P]) Execute(ctx *rctx.ToolContext, p P) (ToolResponse, error) {
 		if refused := t.guard(ctx, t.gtmDeps, actor, p); refused != nil {
 			return *refused, nil
 		}
+	}
+	if t.exec != nil {
+		return t.exec(ctx, t.svc, actor, p), nil
 	}
 	return t.run(ctx.Context, t.svc, actor, p), nil
 }
@@ -314,7 +334,7 @@ var gtmSafeSentinels = []error{
 	gtm.ErrNotApproved, gtm.ErrAlreadySent, gtm.ErrSendInDoubt, gtm.ErrSendMayBeInFlight,
 	gtm.ErrNotHeld, gtm.ErrApprovalMismatch, gtm.ErrSentUnrecorded, gtm.ErrEmailNotSent,
 	gtm.ErrEmailNotNormalized, gtm.ErrAnalyticsFailed, gtm.ErrInvalidTransition, gtm.ErrSentIsFinal,
-	gtm.ErrClaimExists, gtm.ErrPersonWritten, gtm.ErrNoFirstPartySources, gtm.ErrAnalyticsUnavailable, gtm.ErrEmailUnavailable, gtm.ErrNoGmailAccount,
+	gtm.ErrClaimExists, gtm.ErrMetricSnapshotExists, gtm.ErrPersonWritten, gtm.ErrEvidenceNotFound, gtm.ErrEvidenceUnavailable, gtm.ErrNoFirstPartySources, gtm.ErrAnalyticsUnavailable, gtm.ErrEmailUnavailable, gtm.ErrNoGmailAccount,
 	gtm.ErrChannelExists, gtm.ErrTooManyChannels, gtm.ErrChannelNotSendable,
 	gtm.ErrThreadsUnavailable, gtm.ErrReplyReadFailed,
 	gtm.ErrAssetsUnavailable, gtm.ErrAttachmentsUnavailable, gtm.ErrAssetTooLarge,
@@ -323,6 +343,7 @@ var gtmSafeSentinels = []error{
 	gtm.ErrCRMAlreadySettled, gtm.ErrCRMNotRetryable,
 	gtm.ErrCRMNoSetup, gtm.ErrCRMOwnerUnset, gtm.ErrCRMOwnerNotFound, gtm.ErrCRMSetupIncomplete, gtm.ErrCRMNotHTTPStage,
 	gtm.ErrAutoNotApplied, gtm.ErrRecipientSuppressed, gtm.ErrContactSuppressed, gtm.ErrFromNotSendable,
+	gtm.ErrShareLinksUnavailable, gtm.ErrShareLinkNotDraft, gtm.ErrShareLinkRevoked, gtm.ErrShareLinkNotActive, gtm.ErrShareLinkExpired, gtm.ErrShareLinkNotSendable,
 }
 
 func gtmNotFound(entity, id, lister string) string {
@@ -535,7 +556,12 @@ type gtmItemView struct {
 	InThread          *bool  `json:"in_thread,omitempty"`
 	NeedsResponse     bool   `json:"needs_response,omitempty"`
 	PublishPRURL      string `json:"publish_pr_url,omitempty"`
-	EventID           string `json:"event_id,omitempty"`
+	// TaggedLinks and LinkNote are a save's (and get's) link tagging: how
+	// many links to the org's sites carry utm_* parameters, and why its
+	// links are not tagged.
+	TaggedLinks int    `json:"tagged_links,omitempty"`
+	LinkNote    string `json:"link_note,omitempty"`
+	EventID     string `json:"event_id,omitempty"`
 }
 
 func gtmItem(i gtm.Item, full bool) gtmItemView {
@@ -546,6 +572,7 @@ func gtmItem(i gtm.Item, full bool) gtmItemView {
 		PublishedURL: i.PublishedURL, SentAt: gtmTimeOut(i.SentAt), Revision: i.Revision, ContactID: i.ContactID,
 		ContactNote: i.ContactNote, FollowUpOfItemID: i.FollowUpOfItemID, FollowUpAfterDays: i.FollowUpAfterDays,
 		NeedsResponse: i.NeedsResponse, PublishPRURL: i.PublishPRURL, EventID: i.EventID,
+		TaggedLinks: i.TaggedLinks, LinkNote: i.LinkNote,
 	}
 	if i.FollowUpOfItemID != "" {
 		v.InThread = &i.InThread
@@ -963,7 +990,7 @@ type SaveGtmCampaignParams struct {
 	ClearPeriodStart  bool      `json:"clear_period_start,omitempty"`
 	ClearPeriodEnd    bool      `json:"clear_period_end,omitempty"`
 	PlannedChannelIDs *[]string `json:"planned_channel_ids,omitempty" jsonschema:"description=The channels it plans to use (list_gtm_channels ids). On an edit it replaces the list."`
-	PlannedFormats    *[]string `json:"planned_formats,omitempty" jsonschema:"description=The formats it plans: SHORT_POST LONG_POST EMAIL COLD_OUTREACH VIDEO MEDIA_PITCH AD or OTHER. On an edit it replaces the list."`
+	PlannedFormats    *[]string `json:"planned_formats,omitempty" jsonschema:"description=The formats it plans: SHORT_POST LONG_POST EMAIL COLD_OUTREACH VIDEO MEDIA_PITCH AD OTHER or DECK. On an edit it replaces the list."`
 	DirectionMD       *string   `json:"direction_md,omitempty" jsonschema:"description=The agent direction (markdown): what the campaign's agents and linked workflows should do now. You may set it only while the campaign is DRAFT; on an edit it replaces it and empty clears it."`
 	TemplateKey       string    `json:"template_key,omitempty" jsonschema:"description=Create only: start the campaign with this template's steps (outreach or blog-post\\, or another template of the org) and its default formats when planned_formats is omitted."`
 }
@@ -1038,7 +1065,7 @@ type ListGtmCalendarParams struct {
 	ID         string `json:"id,omitempty" jsonschema:"description=One item's id: returns it whole. Omit to list."`
 	From       string `json:"from,omitempty" jsonschema:"description=Only items scheduled at or after this (YYYY-MM-DD or RFC 3339)."`
 	To         string `json:"to,omitempty" jsonschema:"description=Only items scheduled before this (YYYY-MM-DD or RFC 3339)."`
-	Format     string `json:"format,omitempty" jsonschema:"enum=SHORT_POST,enum=LONG_POST,enum=EMAIL,enum=COLD_OUTREACH,enum=VIDEO,enum=MEDIA_PITCH,enum=AD,enum=OTHER,description=Only items of this format."`
+	Format     string `json:"format,omitempty" jsonschema:"enum=SHORT_POST,enum=LONG_POST,enum=EMAIL,enum=COLD_OUTREACH,enum=VIDEO,enum=MEDIA_PITCH,enum=AD,enum=OTHER,enum=DECK,description=Only items of this format."`
 	ChannelID  string `json:"channel_id,omitempty" jsonschema:"description=Only items on this channel."`
 	CampaignID string `json:"campaign_id,omitempty" jsonschema:"description=Only this campaign's items."`
 	Status     string `json:"status,omitempty" jsonschema:"enum=DRAFT,enum=REVIEW,enum=APPROVED,enum=SCHEDULED,enum=SENT,enum=PUBLISHED,enum=PAUSED,description=Only items in this status."`
@@ -1112,7 +1139,7 @@ type SaveGtmItemParams struct {
 	ID                string    `json:"id,omitempty" jsonschema:"description=The item to edit. Omit to create one."`
 	ExpectedRevision  int32     `json:"expected_revision,omitempty" jsonschema:"description=The revision you read. Required to edit."`
 	Status            string    `json:"status,omitempty" jsonschema:"enum=DRAFT,enum=REVIEW,description=DRAFT (the default) or REVIEW: ready for a person to review. Nothing else."`
-	Format            string    `json:"format,omitempty" jsonschema:"enum=SHORT_POST,enum=LONG_POST,enum=EMAIL,enum=COLD_OUTREACH,enum=VIDEO,enum=MEDIA_PITCH,enum=AD,enum=OTHER,description=What it is. Required to create. EMAIL and COLD_OUTREACH are emails: they need email_to and email_subject and are sent only with send_gtm_email."`
+	Format            string    `json:"format,omitempty" jsonschema:"enum=SHORT_POST,enum=LONG_POST,enum=EMAIL,enum=COLD_OUTREACH,enum=VIDEO,enum=MEDIA_PITCH,enum=AD,enum=OTHER,enum=DECK,description=What it is. Required to create. EMAIL and COLD_OUTREACH are emails: they need email_to and email_subject and are sent only with send_gtm_email. DECK is a slide deck: body_md is one slide per section\\, separated by a line that is exactly ---; a line Note: starts the slide's speaker notes; a line Source: is its footnote (where its numbers come from)."`
 	Title             *string   `json:"title,omitempty" jsonschema:"description=Required to create."`
 	BodyMD            *string   `json:"body_md,omitempty" jsonschema:"description=The content in markdown: the post\\, the email body\\, the script."`
 	ChannelID         *string   `json:"channel_id,omitempty" jsonschema:"description=Where it goes out (list_gtm_channels id). On an edit an empty string takes it off its channel."`
@@ -1129,7 +1156,7 @@ type SaveGtmItemParams struct {
 	EventID           *string   `json:"event_id,omitempty" jsonschema:"description=The event it is drafted for (list_gtm_events id): a CFP proposal\\, a see-you-there post\\, a follow-up to someone met there. Not content: it never sends an item back to review. On an edit an empty string unlinks it."`
 }
 
-const saveGtmItemDescription = "Draft a GTM item (a post, email, video script, media pitch or ad) or edit one: format, channel_id, title, body_md, scheduled_at, its campaign link, and for an email (EMAIL or COLD_OUTREACH) email_to and email_subject, or contact_id for a prospect (its address becomes email_to when you give none). An item you save is DRAFT or REVIEW, and you edit only DRAFT and REVIEW items; set REVIEW when it is ready for a person. scheduled_at puts it on the calendar and never publishes it. This never publishes or sends anything: a person approves an item, posts it and records where it went out; an approved email goes out only through send_gtm_email with their approval card. An email may follow up another (follow_up_of_item_id and follow_up_after_days): it falls due that many days after the first one is sent, replies in its Gmail thread unless in_thread is false, and is paused when the recipient replies. A blog publisher records the pull request it opened with publish_pr_url. Check claims first with check_gtm_claims. Edit with id and expected_revision; fields you omit are left alone."
+const saveGtmItemDescription = "Draft a GTM item (a post, email, video script, media pitch or ad) or edit one: format, channel_id, title, body_md, scheduled_at, its campaign link, and for an email (EMAIL or COLD_OUTREACH) email_to and email_subject, or contact_id for a prospect (its address becomes email_to when you give none). An item you save is DRAFT or REVIEW, and you edit only DRAFT and REVIEW items; set REVIEW when it is ready for a person. scheduled_at puts it on the calendar and never publishes it. This never publishes or sends anything: a person approves an item, posts it and records where it went out; an approved email goes out only through send_gtm_email with their approval card. An email may follow up another (follow_up_of_item_id and follow_up_after_days): it falls due that many days after the first one is sent, replies in its Gmail thread unless in_thread is false, and is paused when the recipient replies. A blog publisher records the pull request it opened with publish_pr_url. Link to the organization's own pages with plain https URLs and no utm_ parameters: when the organization tags links, the save adds them (tagged_links and link_note in the result say what it did). Check claims first with check_gtm_claims. Edit with id and expected_revision; fields you omit are left alone."
 
 func saveGtmItem(ctx context.Context, svc GTMService, actor gtm.Actor, p SaveGtmItemParams) ToolResponse {
 	var status *gtm.ItemStatus
@@ -1400,7 +1427,10 @@ func getGtmPositioning(ctx context.Context, svc GTMService, actor gtm.Actor, p G
 	return gtmJSON(out)
 }
 
-const gtmActorKind = "GTM_ACTOR_KIND_"
+const (
+	gtmActorKind          = "GTM_ACTOR_KIND_"
+	gtmVerificationMethod = "GTM_VERIFICATION_METHOD_"
+)
 
 // gtmFirstPartyOut is the org's first-party sources, for the model: where a
 // SOURCED fact's evidence must be.
@@ -1635,7 +1665,11 @@ type gtmFactView struct {
 	NotesTruncated   bool   `json:"notes_truncated,omitempty"`
 	CreatedByKind    string `json:"created_by_kind,omitempty"`
 	VerifiedBy       string `json:"verified_by,omitempty"`
-	Revision         int32  `json:"revision"`
+	// VerifiedByKind and VerificationMethod say who verified it (PERSON or
+	// AGENT) and how (PERSON, QUOTE_FOUND or CODE_PERMALINK).
+	VerifiedByKind     string `json:"verified_by_kind,omitempty"`
+	VerificationMethod string `json:"verification_method,omitempty"`
+	Revision           int32  `json:"revision"`
 	// SourceNote says a SOURCED fact no longer backs anything.
 	SourceNote string `json:"source_note,omitempty"`
 }
@@ -1645,6 +1679,11 @@ func gtmFact(c gtm.Claim, full bool) gtmFactView {
 		ID: c.ID, Text: c.Text, Category: gtmShort(gtmClaimCategory, string(c.Category)), Status: gtmShort(gtmClaimStatus, string(c.Status)),
 		SourceURL: c.SourceURL, Excerpt: c.Excerpt, Notes: c.Notes, CreatedByKind: gtmShort(gtmActorKind, string(c.CreatedByKind)),
 		VerifiedBy: c.VerifiedBy, Revision: c.Revision,
+		VerifiedByKind: gtmShort(gtmActorKind, string(c.VerifiedByKind)), VerificationMethod: gtmShort(gtmVerificationMethod, string(c.VerificationMethod)),
+	}
+	if c.Status == gtm.ClaimVerified && c.VerifiedByKind == "" {
+		// Verified before who and how were recorded: a person's.
+		v.VerifiedByKind, v.VerificationMethod = "PERSON", "PERSON"
 	}
 	if c.SourceKind != gtm.ClaimSourceNone {
 		v.SourceKind = gtmShort(gtmClaimSourceKind, string(c.SourceKind))
@@ -1687,27 +1726,28 @@ type SaveGtmFactParams struct {
 	ExpectedRevision int32   `json:"expected_revision,omitempty" jsonschema:"description=The revision you read. Required to edit."`
 	Text             *string `json:"text,omitempty" jsonschema:"description=The fact\\, one plain sentence (at most 500 characters)\\, e.g. Hosting costs $5 a month. Required to create; it never changes."`
 	Category         string  `json:"category,omitempty" jsonschema:"enum=PRICING,enum=CAPABILITY,enum=LIMIT,enum=LICENSE,enum=TIMING,enum=COMPARISON,description=Required to create; it never changes."`
-	Status           string  `json:"status,omitempty" jsonschema:"enum=UNVERIFIED,enum=SOURCED,description=UNVERIFIED (the default for a new fact) or SOURCED (needs source_url\\, source_kind and excerpt). Nothing else: VERIFIED and RETIRED are a person's."`
+	Status           string  `json:"status,omitempty" jsonschema:"enum=UNVERIFIED,enum=SOURCED,enum=VERIFIED,description=UNVERIFIED (the default for a new fact)\\, SOURCED (needs source_url\\, source_kind and excerpt)\\, or VERIFIED (needs source_url\\, source_kind and an excerpt the server finds at source_url itself). RETIRED is a person's."`
 	SourceURL        *string `json:"source_url,omitempty" jsonschema:"description=Where the fact comes from. For SOURCED: https\\, and a repo link must be a commit-pinned permalink with a line range (https://github.com/<owner>/<repo>/blob/<40-hex commit sha>/<path>#L10-L20)."`
-	SourceKind       string  `json:"source_kind,omitempty" jsonschema:"enum=CODE,enum=DOCS,enum=PRICING_CATALOG,enum=PRODUCT_PAGE,description=What source_url is: CODE (a repo permalink)\\, DOCS\\, PRICING_CATALOG (the pricing page) or PRODUCT_PAGE. Required for SOURCED."`
-	Excerpt          *string `json:"excerpt,omitempty" jsonschema:"description=The exact words quoted from source_url that state the fact (at most 2000 characters). Required for SOURCED."`
+	SourceKind       string  `json:"source_kind,omitempty" jsonschema:"enum=CODE,enum=DOCS,enum=PRICING_CATALOG,enum=PRODUCT_PAGE,enum=PRIMARY_THIRD_PARTY,description=What source_url is: CODE (a repo permalink)\\, DOCS\\, PRICING_CATALOG (the pricing page)\\, PRODUCT_PAGE\\, or PRIMARY_THIRD_PARTY (another company's own page\\, for VERIFIED only: a comparison needs it). Required for SOURCED and VERIFIED."`
+	Excerpt          *string `json:"excerpt,omitempty" jsonschema:"description=The exact words quoted from source_url that state the fact (at most 2000 characters): plain words as the page shows them\\, no markdown or link syntax. Required for SOURCED and VERIFIED; for VERIFIED at least 12 characters\\, with every number the fact states."`
 	Citation         *string `json:"citation,omitempty" jsonschema:"description=For a source with no URL: where it comes from (a document\\, a talk\\, a page and section). Stored as the fact's notes."`
 }
 
-const saveGtmFactDescription = `Propose a GTM fact for the org's facts registry (what copy may claim: prices, capabilities, integrations, limits, licenses, timings, comparisons), or edit one that is still UNVERIFIED or SOURCED. Research first: read the product's code (the repo, at a pinned commit), its docs and its own site with your fetch and web tools, and the org's positioning (get_gtm_positioning); search list_gtm_facts so you never propose a duplicate.
+const saveGtmFactDescription = `Propose a GTM fact for the org's facts registry (what copy may claim: prices, capabilities, integrations, limits, licenses, timings, comparisons), or edit one an agent added that is still UNVERIFIED or SOURCED, or that an agent verified. Research first: read the product's code (the repo, at a pinned commit), its docs and its own site with your fetch and web tools, and the org's positioning (get_gtm_positioning); search list_gtm_facts so you never propose a duplicate.
 Facts have tiers:
 - UNVERIFIED: a proposal. It still needs its source: source_url, or for a source with no URL a citation.
 - SOURCED: backed by concrete first-party evidence: source_url, source_kind and excerpt, the exact words quoted from the source. The evidence is a commit-pinned repo permalink (https://github.com/<owner>/<repo>/blob/<40-hex commit sha>/<path>#L10-L20, source_kind CODE; a branch link such as /blob/main/ is refused), a docs page (DOCS), the pricing page (PRICING_CATALOG) or a product page (PRODUCT_PAGE), all https. The evidence must be on the org's first-party sources (first_party_sources in get_gtm_positioning and list_gtm_facts; set them with save_gtm_first_party_sources): a docs, pricing or product page on one of its domains (or a subdomain), or a permalink under one of its repos. Any other repo, gist, blame, wiki or branch link, a third-party site, an IP address or a URL with a user name is refused. With no first-party sources set, SOURCED is refused: set them first with save_gtm_first_party_sources, or save the fact as UNVERIFIED with its source. Prefer reading the repo and the docs and citing a permalink plus an excerpt.
-- VERIFIED and RETIRED are a person's: you cannot set them, and you cannot edit a VERIFIED or RETIRED fact.
+- VERIFIED: you may set it only on evidence the server checks itself. Give source_url (public https), source_kind (a COMPARISON needs PRIMARY_THIRD_PARTY: the other company's own page) and excerpt: the exact words on that page that state the fact, at least 12 characters, holding every number the fact states. The server fetches the page and saves the fact VERIFIED only if it finds the excerpt there (spacing aside; case counts); a repo permalink pinned to a full commit SHA (…/blob/<40-hex sha>/path#L10-L20) is checked in that file at that commit. A page that renders its text with JavaScript, needs a sign-in or is not public cannot be checked: the refusal says why, and nothing is saved; save the fact as UNVERIFIED (or SOURCED) for a person instead. The fact records that an agent verified it and how, and is due for a recheck in 90 days (verify it again then). The server checks that the words are at the source, not that your fact follows from them: write the fact to say only what the excerpt says.
+- RETIRED is a person's, and so is a fact a person verified: you cannot edit either.
 You may edit only facts an agent added; a fact a person added is theirs (its notes and evidence too): propose the change to the user instead.
-check_gtm_claims accepts a SOURCED fact for first-party product claims only: features, "supports X", "works with Y", licenses, and quantities tied to the product's own unit, limit or price ("up to 10 GB", "the Pro plan costs $20/month", "supports 50 concurrent builds"). Everything else needs a fact a person verified: comparisons (a competitor, a superlative, or "unlike", "compared to", "than" (but not "more than"), "vs", "instead of", "replaces", "faster"), customer counts and outcomes ("10,000 developers", "40% shorter builds", "5x more often"), any number, price or duration in a sentence that names another company or product (or the product itself when the org has set no product names: see first_party_sources), certifications (SOC 2, ISO 27001, HIPAA, GDPR, PCI DSS, FedRAMP), and any bare count, percent or multiplier not tied to the product's own unit, limit or price. Save those as UNVERIFIED with your source, for a person to verify. Facts you save stay UNVERIFIED or SOURCED until a person verifies them on GTM › Positioning & facts: never say or imply a fact is verified, and tell the user which facts you saved and at which tier. A fact's text and category never change; a text the org already holds is refused.`
+check_gtm_claims accepts a SOURCED fact for first-party product claims only: features, "supports X", "works with Y", licenses, and quantities tied to the product's own unit, limit or price ("up to 10 GB", "the Pro plan costs $20/month", "supports 50 concurrent builds"). Everything else needs a VERIFIED fact: comparisons (a competitor, a superlative, or "unlike", "compared to", "than" (but not "more than"), "vs", "instead of", "replaces", "faster"), customer counts and outcomes ("10,000 developers", "40% shorter builds", "5x more often"), any number, price or duration in a sentence that names another company or product (or the product itself when the org has set no product names: see first_party_sources), certifications (SOC 2, ISO 27001, HIPAA, GDPR, PCI DSS, FedRAMP), and any bare count, percent or multiplier not tied to the product's own unit, limit or price. Verify those on the source's own words (VERIFIED, above), or save them as UNVERIFIED with your source, for a person to verify. Never say or imply a fact is verified unless the server verified it, and tell the user which facts you saved and at which tier. A fact's text and category never change; a text the org already holds is refused.`
 
 func saveGtmFact(ctx context.Context, svc GTMService, actor gtm.Actor, p SaveGtmFactParams) ToolResponse {
 	var status *gtm.ClaimStatus
 	if v := gtmLong(gtmClaimStatus, p.Status); v != "" {
 		st := gtm.ClaimStatus(v)
-		if st != gtm.ClaimUnverified && st != gtm.ClaimSourced {
-			return gtmInvalid(fmt.Sprintf("status %s is a person's to set; an agent saves facts as UNVERIFIED or SOURCED", gtmShort(gtmClaimStatus, v)))
+		if st != gtm.ClaimUnverified && st != gtm.ClaimSourced && st != gtm.ClaimVerified {
+			return gtmInvalid(fmt.Sprintf("status %s is a person's to set; an agent saves facts as UNVERIFIED, SOURCED or (on evidence the server checks) VERIFIED", gtmShort(gtmClaimStatus, v)))
 		}
 		status = &st
 	}
@@ -1735,11 +1775,15 @@ func saveGtmFact(ctx context.Context, svc GTMService, actor gtm.Actor, p SaveGtm
 	if err != nil {
 		return gtmFailure(err, gtmNotFound("fact", in.ID, ToolListGtmFacts), true)
 	}
+	note := "This fact is " + gtmShort(gtmClaimStatus, string(res.Claim.Status)) + ", not verified: verify it on the source's own words (status VERIFIED), or a person verifies it on GTM › Positioning & facts."
+	if res.Claim.Status == gtm.ClaimVerified && res.Claim.VerifiedByKind == gtm.WrittenByAgent {
+		note = "The server found the excerpt at the source, so this fact is VERIFIED, marked as an agent's verification (" + gtmShort(gtmVerificationMethod, string(res.Claim.VerificationMethod)) + "): a person sees that on GTM › Positioning & facts and can demote or retire it."
+	}
 	return gtmJSON(struct {
 		Created bool `json:"created"`
 		gtmFactView
 		Note string `json:"note"`
-	}{res.Created, gtmFact(res.Claim, true), "This fact is " + gtmShort(gtmClaimStatus, string(res.Claim.Status)) + ", not verified: a person verifies it on GTM › Positioning & facts."})
+	}{res.Created, gtmFact(res.Claim, true), note})
 }
 
 type CheckGtmClaimsParams struct {
@@ -1747,7 +1791,7 @@ type CheckGtmClaimsParams struct {
 	ItemID string `json:"item_id,omitempty" jsonschema:"description=Check this item's title and body instead."`
 }
 
-const checkGtmClaimsDescription = "Check a draft's factual claims (prices, capabilities, limits, licenses, timings, comparisons) against the org's claims registry before it goes to review. Each finding is MATCHED_VERIFIED (backed by a verified claim), MATCHED_SOURCED (a first-party product claim backed by a SOURCED fact), MATCHED_UNVERIFIED (matches a fact nobody verified yet, or a SOURCED fact whose claim class needs a person's verification: comparisons, superlatives, customer counts and outcomes, third-party numbers; reason says which) or UNMATCHED_RISKY (no fact backs it); every finding but MATCHED_VERIFIED and MATCHED_SOURCED blocks approval. Propose a missing fact with save_gtm_fact. Fix or soften each blocking claim, or flag it for the person reviewing. It stores nothing, and it cannot make a claim verified: only a person verifies a claim."
+const checkGtmClaimsDescription = "Check a draft's factual claims (prices, capabilities, limits, licenses, timings, comparisons) against the org's claims registry before it goes to review. Each finding is MATCHED_VERIFIED (backed by a verified claim), MATCHED_SOURCED (a first-party product claim backed by a SOURCED fact), MATCHED_UNVERIFIED (matches a fact nobody verified yet, or a SOURCED fact whose claim class needs a person's verification: comparisons, superlatives, customer counts and outcomes, third-party numbers; reason says which) or UNMATCHED_RISKY (no fact backs it); every finding but MATCHED_VERIFIED and MATCHED_SOURCED blocks approval. Propose a missing fact with save_gtm_fact. Fix or soften each blocking claim, or flag it for the person reviewing. It stores nothing, and it cannot make a claim verified: verify a fact with save_gtm_fact (on evidence the server checks), or a person verifies it."
 
 func checkGtmClaims(ctx context.Context, svc GTMService, actor gtm.Actor, p CheckGtmClaimsParams) ToolResponse {
 	text, itemID := p.Text, strings.TrimSpace(p.ItemID)
@@ -1775,7 +1819,10 @@ func checkGtmClaims(ctx context.Context, svc GTMService, actor gtm.Actor, p Chec
 		ClaimText string `json:"claim_text,omitempty"`
 		Reason    string `json:"reason,omitempty"`
 		Class     string `json:"claim_class,omitempty"`
-		Blocking  bool   `json:"blocking"`
+		// VerifiedBy, on MATCHED_VERIFIED, is who verified the fact: PERSON,
+		// or AGENT (a quote the server found at its source).
+		VerifiedBy string `json:"claim_verified_by,omitempty"`
+		Blocking   bool   `json:"blocking"`
 	}
 	out := struct {
 		Blocking  bool      `json:"blocking"`
@@ -1790,6 +1837,7 @@ func checkGtmClaims(ctx context.Context, svc GTMService, actor gtm.Actor, p Chec
 		out.Findings = append(out.Findings, finding{
 			Kind: gtmShort(gtmFindingKind, string(f.Kind)), Mention: f.Mention, Context: f.Context,
 			ClaimID: f.ClaimID, ClaimText: f.ClaimText, Reason: f.Reason, Class: f.ClaimClass, Blocking: f.Blocking,
+			VerifiedBy: gtmShort(gtmActorKind, string(f.ClaimVerifiedByKind)),
 		})
 	}
 	return gtmJSON(out)
@@ -1800,8 +1848,9 @@ func checkGtmClaims(ctx context.Context, svc GTMService, actor gtm.Actor, p Chec
 // =============================================================================
 
 type ReadProductAnalyticsParams struct {
-	Template    string   `json:"template" jsonschema:"required,enum=event_counts,enum=event_trend,enum=property_breakdown,enum=funnel,enum=active_users,enum=retention,description=Which aggregate to read; see the tool description."`
-	Events      []string `json:"events,omitempty" jsonschema:"description=Event names (letters\\, digits and _ . : - only). event_counts: optional\\, at most 10. event_trend: 1 to 10. property_breakdown: exactly one. funnel: the 2 to 10 steps in order. active_users and retention: optional\\, at most 10: only these events count as activity."`
+	Template    string   `json:"template" jsonschema:"required,enum=event_counts,enum=event_trend,enum=property_breakdown,enum=funnel,enum=active_users,enum=retention,enum=campaign_attribution,description=Which aggregate to read; see the tool description."`
+	Events      []string `json:"events,omitempty" jsonschema:"description=Event names (letters\\, digits and _ . : - only). event_counts: optional\\, at most 10. event_trend: 1 to 10. property_breakdown: exactly one. funnel: the 2 to 10 steps in order. active_users and retention: optional\\, at most 10: only these events count as activity. campaign_attribution: optional\\, the sign-up events that carry utm_* (default user_signed_up)."`
+	CampaignID  string   `json:"campaign_id,omitempty" jsonschema:"description=campaign_attribution only: the GTM campaign whose tagged links to read (list_gtm_campaigns id)."`
 	Property    string   `json:"property,omitempty" jsonschema:"description=property_breakdown only: the property to group the event by."`
 	Period      string   `json:"period,omitempty" jsonschema:"enum=day,enum=week,enum=month,description=active_users (day\\, week or month) and retention (week or month) only: the period length. A month is 30 days. Periods are counted back from to."`
 	From        string   `json:"from,omitempty" jsonschema:"description=Window start (RFC 3339 or YYYY-MM-DD). Default: 7 days before to (active_users and retention: 30 days\\, 12 weeks or 6 months)."`
@@ -1822,9 +1871,11 @@ const readProductAnalyticsDescription = `Read aggregate product analytics for th
 - funnel: how many accounts reached each of 2 to 10 steps in order, with each step's rate of step 1.
 - active_users: distinct signed-in users active in each period (day, week or month: DAU, WAU, MAU), one row per period with users.
 - retention: for each week or month period, users (active in it), retained (active in it and in the period before), churned (active in the period before, not in it) and new (active in it, not in the period before: first seen, or back after a gap).
+- campaign_attribution: what one GTM campaign's tagged links brought (campaign_id): per utm_campaign, utm_content (the item id; an email's step-1, step-2...; (other) for a link GTM did not tag) and utm_source, the visitor-days that arrived on them and the signed-in users whose sign-up carried them. Only links tagged by GTM link tagging count, and only visitors who allowed analytics: the numbers are a floor, not a census. A count under 3 is null and named in hidden; a group with both under 3 is hidden. At most 30 days.
 active_users and retention: periods are whole days, weeks or 30-day months counted back from to; from is moved to the first period's start, each row has period_start and period_end. They exclude internal (staff and test) users and, unless events names them, billing and other events that carry a user id without the user acting. Up to 90 days, 52 weeks or 13 months.
 Limits: event_counts, event_trend and property_breakdown read at most 30 days, a funnel at most 90 days; at most 200 rows (truncated says when rows were cut). Groups seen by fewer than 3 signed-in people are hidden and counted in hidden_groups; in active_users and retention a count of 1 or 2 people is null and named in the row's hidden, and 0 means no one.
-Scope: environment (a deploy environment's name, e.g. "prod") and project_id narrow the read. Without them, results cover all environments and are labelled "all environments": that includes preview and local environments and events with no environment, so name environment "prod" for production numbers. An environment name is matched exactly, across all of the org's projects unless project_id is given; a name that matches nothing is refused with the list of available environment names. Results are aggregates only: there are no user ids or other identifiers. Cite what you read as evidence on a strategy (save_gtm_strategy evidence).`
+Scope: environment (a deploy environment's name, e.g. "prod") and project_id narrow the read. Without them, results cover all environments and are labelled "all environments": that includes preview and local environments and events with no environment, so name environment "prod" for production numbers. An environment name is matched exactly, across all of the org's projects unless project_id is given; a name that matches nothing is refused with the list of available environment names. Results are aggregates only: there are no user ids or other identifiers. Cite what you read as evidence on a strategy (save_gtm_strategy evidence).
+When it is unavailable (not configured) or the product sends no events, the org may have recorded its numbers by hand: read them with list_gtm_metrics, and label each as recorded, not measured.`
 
 func readProductAnalytics(ctx context.Context, svc GTMService, actor gtm.Actor, p ReadProductAnalyticsParams) ToolResponse {
 	from, err := gtmTime("from", p.From)
@@ -1839,6 +1890,7 @@ func readProductAnalytics(ctx context.Context, svc GTMService, actor gtm.Actor, 
 		Template: gtm.AnalyticsTemplate(strings.ToLower(strings.TrimSpace(p.Template))), Events: p.Events, Property: strings.TrimSpace(p.Property), Limit: p.Limit,
 		Period:      gtm.AnalyticsPeriod(strings.ToLower(strings.TrimSpace(p.Period))),
 		Environment: strings.TrimSpace(p.Environment), ProjectID: strings.TrimSpace(p.ProjectID),
+		CampaignID: strings.TrimSpace(p.CampaignID),
 	}
 	if to != nil {
 		q.To = *to
@@ -1859,6 +1911,9 @@ func readProductAnalytics(ctx context.Context, svc GTMService, actor gtm.Actor, 
 		q.From = *from
 	}
 	res, err := svc.ReadProductAnalytics(ctx, actor, q)
+	if errors.Is(err, gtm.ErrAnalyticsUnavailable) {
+		return NewTextErrorResponse(gtmErrorText(err, "Not found.") + ". Numbers the org recorded by hand may be in list_gtm_metrics: label any you use as recorded, not measured.")
+	}
 	if err != nil {
 		return gtmFailure(err, "Not found.", false)
 	}
@@ -1884,6 +1939,12 @@ func readProductAnalytics(ctx context.Context, svc GTMService, actor gtm.Actor, 
 	if out.Environment == "" {
 		out.Environment = gtmAllEnvironments
 	}
+	if res.Template == gtm.AnalyticsCampaignAttribution {
+		for _, r := range res.Rows {
+			out.Rows = append(out.Rows, analyticsAttributionRow(r))
+		}
+		return gtmJSON(out)
+	}
 	if res.Template.PeriodTemplate() {
 		out.Period = string(q.Period)
 		for _, r := range res.Rows {
@@ -1903,6 +1964,28 @@ func readProductAnalytics(ctx context.Context, svc GTMService, actor gtm.Actor, 
 		out.Rows = append(out.Rows, v)
 	}
 	return gtmJSON(out)
+}
+
+// analyticsAttributionRow is one campaign_attribution row: its campaign,
+// content and source, and each count, or null and named in hidden when it
+// was withheld (1 or 2).
+func analyticsAttributionRow(r gtm.AnalyticsRow) any {
+	var hidden []string
+	count := func(v int64, flag gtm.HiddenCounts, name string) *int64 {
+		if r.Hidden.Has(flag) {
+			hidden = append(hidden, name)
+			return nil
+		}
+		return &v
+	}
+	return struct {
+		Campaign    string   `json:"utm_campaign"`
+		Content     string   `json:"utm_content"`
+		Source      string   `json:"utm_source"`
+		VisitorDays *int64   `json:"visitor_days"`
+		Signups     *int64   `json:"signups"`
+		Hidden      []string `json:"hidden,omitempty"`
+	}{r.Campaign, r.Content, r.Source, count(r.Visitors, gtm.HiddenVisitors, "visitor_days"), count(r.Signups, gtm.HiddenSignups, "signups"), hidden}
 }
 
 // analyticsPeriodRow is one active_users or retention row: each count, or
@@ -1997,7 +2080,7 @@ type SendGtmEmailParams struct {
 	ExpectedRevision int32  `json:"expected_revision" jsonschema:"required,description=The item's revision as you read it: the one the owner approved."`
 }
 
-const sendGtmEmailDescription = "Send an APPROVED GTM email item (format EMAIL or COLD_OUTREACH) through the owner's Gmail, once. A send shows the owner an approval card with exactly what goes out: recipients, subject, body and the sending account. It is sent only if they approve that card and the item has not changed since. When an auto-send rule a person set in GTM Settings > Approvals covers the email (its campaign, format, recipients, caps, sending account, claims and suppression list), it goes out without a card, and the result says which rule approved it; such a rule can also cover an email still in review. You cannot approve the item yourself: a person sets it to APPROVED in the GTM pages of the Reliant web app. The email is built from the stored item, so edit it with save_gtm_item (which takes it back to review) rather than here. Refused in an unattended run, for an item that is not APPROVED, already SENT, or at another revision, and when no Gmail account is connected; you cannot connect one. A send that may have gone out without being recorded holds the item until a person checks the sent mail."
+const sendGtmEmailDescription = "Send an APPROVED GTM email item (format EMAIL or COLD_OUTREACH) through the owner's Gmail, once. A send shows the owner an approval card with exactly what goes out: recipients, subject, body and the sending account. It is sent only if they approve that card and the item has not changed since. When an auto-send rule a person set in GTM Settings > Approvals covers the email (its campaign, format, recipients, caps, sending account, claims and suppression list), it goes out without a card, and the result says which rule approved it; such a rule can also cover an email still in review. You cannot approve the item yourself: a person sets it to APPROVED in the GTM pages of the Reliant web app. The email is built from the stored item, so edit it with save_gtm_item (which takes it back to review) rather than here. Refused in an unattended run, for an item that is not APPROVED, already SENT, or at another revision, and when no Gmail account is connected; you cannot connect one. A send that may have gone out without being recorded holds the item until a person checks the sent mail. A share link in the body (create_gtm_share_link) is activated by the owner's approval of the card, with the send: an email naming a DRAFT link always needs the card (no auto-send rule covers it), and one naming a revoked, expired or unknown link is refused."
 
 // gtmUnattendedSend is send_gtm_email's refusal in an unattended run that
 // no auto-send rule covers.
