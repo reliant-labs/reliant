@@ -1406,6 +1406,10 @@ enum MlFindingEventKind {
   ML_FINDING_EVENT_KIND_REOPENED = 8;
   // A snooze ended and the finding reads as open again.
   ML_FINDING_EVENT_KIND_SNOOZE_ENDED = 9;
+  // A remediation was proposed for it (MlRemediationService): FIX_PROPOSED.
+  ML_FINDING_EVENT_KIND_FIX_PROPOSED = 10;
+  // Its remediation was declined: back to OPEN, or ASSIGNED with an assignee.
+  ML_FINDING_EVENT_KIND_FIX_WITHDRAWN = 11;
 }
 
 // MlFindingEvent is one entry of a finding's history.
@@ -1468,6 +1472,9 @@ enum MlFixKind {
   ML_FIX_KIND_COMMAND = 2;
   // An explanation; the agent drafts the rest.
   ML_FIX_KIND_EXPLAIN = 3;
+  // A remediation action (MlRemediationService), named by
+  // MlFinding.remediation_id.
+  ML_FIX_KIND_REMEDIATION = 4;
 }
 
 message MlFix {
@@ -1554,6 +1561,10 @@ message MlFinding {
   // The deploy env of the finding's cluster (MlCluster.env) when it was
   // last seen; empty when the cluster reports no single env.
   string env = 35;
+  // The id of the open remediation proposed for this finding
+  // (MlRemediationService), when one is: PROPOSED or APPROVED and not
+  // expired. Empty otherwise.
+  string remediation_id = 36;
   // Deprecated: fields of the first early-access shape, kept for wire compatibility.
   string cluster_id = 6 [deprecated = true];
   string subject = 7 [deprecated = true];
