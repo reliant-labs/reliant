@@ -34,6 +34,56 @@ var generatedToolParams = map[string]ToolParams{
 		},
 		Unbindable: map[string]string{},
 	},
+	"apollo__organizations_search": {
+		Bindable: map[string]struct{}{
+			"connection":           {},
+			"domains":              {},
+			"exclude_domains":      {},
+			"keyword_tags":         {},
+			"locations":            {},
+			"name":                 {},
+			"num_employees_ranges": {},
+			"page":                 {},
+			"per_page":             {},
+		},
+		Unbindable: map[string]string{},
+	},
+	"apollo__people_enrich": {
+		Bindable: map[string]struct{}{
+			"connection":        {},
+			"domain":            {},
+			"first_name":        {},
+			"id":                {},
+			"last_name":         {},
+			"linkedin_url":      {},
+			"organization_name": {},
+		},
+		Unbindable: map[string]string{},
+	},
+	"apollo__people_search": {
+		Bindable: map[string]struct{}{
+			"connection":                        {},
+			"email_status":                      {},
+			"include_similar_titles":            {},
+			"keywords":                          {},
+			"organization_domains":              {},
+			"organization_ids":                  {},
+			"organization_locations":            {},
+			"organization_num_employees_ranges": {},
+			"page":                              {},
+			"per_page":                          {},
+			"person_locations":                  {},
+			"person_seniorities":                {},
+			"person_titles":                     {},
+		},
+		Unbindable: map[string]string{},
+	},
+	"apollo__profile_get": {
+		Bindable: map[string]struct{}{
+			"connection": {},
+		},
+		Unbindable: map[string]string{},
+	},
 	"ask_user": {
 		Bindable: map[string]struct{}{
 			"blocking":  {},
