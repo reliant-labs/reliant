@@ -520,6 +520,42 @@ type Service interface {
 	GetGtmSettings(ctx context.Context, actor Actor) (Settings, error)
 	// UpdateGtmSettings writes them at the revision read. A person's.
 	UpdateGtmSettings(ctx context.Context, actor Actor, in UpdateGtmSettingsInput) (Settings, error)
+
+	// Signals (signals.go). Nothing here posts: a person replies by hand
+	// and records it.
+	//
+	// ListSignalMonitors lists the org's monitors, oldest first.
+	ListSignalMonitors(ctx context.Context, actor Actor, in ListSignalMonitorsInput) ([]SignalMonitor, error)
+	// UpsertSignalMonitor creates a monitor (PAUSED unless a status is
+	// given) or replaces one at the revision read. An agent creates PAUSED
+	// monitors and edits only PAUSED ones an agent created; only a person
+	// makes one ACTIVE.
+	UpsertSignalMonitor(ctx context.Context, actor Actor, in UpsertSignalMonitorInput) (SignalMonitor, error)
+	// DeleteSignalMonitor deletes a monitor; its signals stay, unlinked. A
+	// person's.
+	DeleteSignalMonitor(ctx context.Context, actor Actor, id string) error
+	// ListSignals lists the org's signals, best score first, then newest,
+	// with the org's count of NEW ones.
+	ListSignals(ctx context.Context, actor Actor, in ListSignalsInput) (ListSignalsResult, error)
+	// GetSignal returns one signal.
+	GetSignal(ctx context.Context, actor Actor, id string) (Signal, error)
+	// UpdateSignal records a person's decision on a signal (REPLIED with
+	// the URL of their reply, DISMISSED, or NEW again) and sets its contact
+	// and item links. An agent sets only the links.
+	UpdateSignal(ctx context.Context, actor Actor, in UpdateSignalInput) (Signal, error)
+	// CreateSignal stores a pasted thread as a NEW MANUAL signal; the org's
+	// signal for the same URL comes back unchanged (Created false).
+	CreateSignal(ctx context.Context, actor Actor, in CreateSignalInput) (CreateSignalResult, error)
+	// FilterNewSignals returns the source's ids the org has not stored:
+	// what a watcher still has to rank.
+	FilterNewSignals(ctx context.Context, actor Actor, in FilterNewSignalsInput) ([]string, error)
+	// SaveSignals stores up to MaxSaveSignals ranked matches (NEW, or
+	// BELOW_THRESHOLD and stripped under the monitor's minimum score),
+	// leaving the ones the org has, refusing each bad one on its own.
+	SaveSignals(ctx context.Context, actor Actor, in SaveSignalsInput) (SaveSignalsResult, error)
+	// MarkSignalsDigested records that a digest listed the org's ids.
+	MarkSignalsDigested(ctx context.Context, actor Actor, ids []string) (int64, error)
+
 	// UpdateEventPreferences writes the event preferences at the settings
 	// revision read, moving it once; the other settings are kept. A
 	// person's.
@@ -1375,6 +1411,48 @@ type Store interface {
 	// DeleteEventSource deletes orgID's source id, unlinking its events; a
 	// missing one is ErrNotFound.
 	DeleteEventSource(ctx context.Context, orgID, id string) error
+
+	// Signals (pgstore_signals.go). ListSignalMonitors returns orgID's
+	// monitors in one of statuses (any, when none), oldest first.
+	ListSignalMonitors(ctx context.Context, orgID string, statuses []SignalMonitorStatus) ([]*store.GtmSignalMonitor, error)
+	// CountSignalMonitors counts orgID's monitors.
+	CountSignalMonitors(ctx context.Context, orgID string) (int64, error)
+	// GetSignalMonitor returns orgID's monitor id.
+	GetSignalMonitor(ctx context.Context, orgID, id string) (*store.GtmSignalMonitor, error)
+	// CreateSignalMonitor inserts row (its ID set by the caller); a
+	// campaign the org does not have is a *LinkError.
+	CreateSignalMonitor(ctx context.Context, row *store.GtmSignalMonitor) error
+	// UpdateSignalMonitor is UpdateStrategy for a monitor.
+	UpdateSignalMonitor(ctx context.Context, row *store.GtmSignalMonitor, expected int32) error
+	// DeleteSignalMonitor deletes orgID's monitor id, unlinking its
+	// signals; a missing one is ErrNotFound.
+	DeleteSignalMonitor(ctx context.Context, orgID, id string) error
+	// ListSignals returns the signals f matches.
+	ListSignals(ctx context.Context, f SignalFilter) ([]*store.GtmSignal, error)
+	// CountSignals counts orgID's signals in status.
+	CountSignals(ctx context.Context, orgID string, status SignalStatus) (int64, error)
+	// GetSignal returns orgID's signal id.
+	GetSignal(ctx context.Context, orgID, id string) (*store.GtmSignal, error)
+	// FindSignal returns orgID's signal from source with externalID.
+	FindSignal(ctx context.Context, orgID string, source SignalSource, externalID string) (*store.GtmSignal, error)
+	// StoredSignalIDs returns those of externalIDs orgID has a signal for
+	// from source.
+	StoredSignalIDs(ctx context.Context, orgID string, source SignalSource, externalIDs []string) ([]string, error)
+	// InsertSignals inserts rows (their IDs set by the caller) in one
+	// statement, skipping each the org already has from its source (the
+	// unique index), and returns the IDs it inserted. A monitor, contact or
+	// item the org does not have is a *LinkError.
+	InsertSignals(ctx context.Context, rows []*store.GtmSignal) ([]string, error)
+	// UpdateSignal writes row's status, reply URL, decision, dismiss
+	// reason and links at revision expected, moving it on; a row that moved
+	// on is ErrRevisionConflict.
+	UpdateSignal(ctx context.Context, row *store.GtmSignal, expected int32) error
+	// MarkSignalsDigested stamps digested_at on those of orgID's ids not
+	// stamped yet, writing no revision, and returns how many it stamped.
+	MarkSignalsDigested(ctx context.Context, orgID string, ids []string, at time.Time) (int64, error)
+	// SweepSignals applies the retention rules to orgID's signals as of
+	// now (SignalBelowThresholdTTL, SignalDismissedTextTTL, SignalNewTTL).
+	SweepSignals(ctx context.Context, orgID string, now time.Time) (SignalSweep, error)
 }
 
 // Deps are the service's collaborators.
