@@ -71,12 +71,8 @@ func (f *fake) RequestCredential(_ context.Context, token string, in controlplan
 		return r, false, nil
 	}
 	r := controlplane.CredentialRequest{
-<<<<<<< HEAD
 		ID: "cr-" + string(rune('a'+len(f.requests))), EnvironmentID: "env-1", SecretName: in.SecretName, Kind: kindOr(in.Kind),
 		Scopes: in.Scopes, TTLDays: in.TTLDays,
-=======
-		ID: "cr-" + string(rune('a'+len(f.requests))), EnvironmentID: "env-1", SecretName: in.SecretName, Kind: "grant",
->>>>>>> refs/remotes/origin/main
 		Principal: in.Principal, Reason: in.Reason, Status: "pending", CreatedAt: now, ExpiresAt: now.Add(7 * 24 * time.Hour),
 	}
 	f.requests[key], f.byID[r.ID] = r, r
@@ -446,7 +442,6 @@ func TestPendingLeavesOutExpiredCards(t *testing.T) {
 }
 
 func connectCode(err error) string { return svcerr.Code(err).String() }
-<<<<<<< HEAD
 
 func kindOr(k string) string {
 	if k == "" {
@@ -454,5 +449,3 @@ func kindOr(k string) string {
 	}
 	return k
 }
-=======
->>>>>>> refs/remotes/origin/main

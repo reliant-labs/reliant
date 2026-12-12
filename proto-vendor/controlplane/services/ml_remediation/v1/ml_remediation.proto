@@ -4,10 +4,7 @@ package controlplane.v1;
 
 import "buf/validate/validate.proto";
 import "forge/v1/forge.proto";
-<<<<<<< HEAD
-=======
 import "google/protobuf/struct.proto";
->>>>>>> refs/remotes/origin/main
 import "google/protobuf/timestamp.proto";
 
 option go_package = "github.com/reliant-labs/control-plane/gen/services/ml_remediation/v1;ml_remediationv1";
@@ -34,16 +31,11 @@ option go_package = "github.com/reliant-labs/control-plane/gen/services/ml_remed
 //
 //   - InvalidArgument: no org_id.
 //   - PermissionDenied, reason "not_org_member": the caller is not a member
-<<<<<<< HEAD
-//     of org_id. The reads are a person's (a machine credential is refused,
-//     reason "human_only").
-=======
 //     of org_id. The reads take a person (a forge CLI login needs
 //     deploy:read), or a token of org_id permitting deploy:read; any other
 //     machine credential is refused, reason "human_only" or scope_missing.
 //   - PullMlRemediationWork and ReportMlRemediation take only a cluster
 //     executor's ml:remediate token bound to (org_id, cluster_id).
->>>>>>> refs/remotes/origin/main
 //   - PermissionDenied, reason "FEATURE_NOT_ENTITLED", metadata feature=ml:
 //     the org has no "ml" entitlement.
 //
@@ -141,8 +133,6 @@ service MlRemediationService {
       activity: {none: "the store writes ml.remediation.declined in the decision's transaction, with a deterministic event id"}
     };
   }
-<<<<<<< HEAD
-=======
   // ResumeMlRemediation lifts a cluster executor's budget halt (decision
   // R7): the next pull answers halted false. Resuming an executor that is
   // not halted answers it unchanged. The same callers as
@@ -209,7 +199,6 @@ service MlRemediationService {
       activity: {none: "the store writes ml.remediation.proposed | applied | failed | suppressed in the report's transaction, with a deterministic event id"}
     };
   }
->>>>>>> refs/remotes/origin/main
 }
 
 // MlRemediationState is an action's state as read. EXPIRED is a PROPOSED
@@ -342,8 +331,6 @@ message DeclineMlRemediationRequest {
 message DeclineMlRemediationResponse {
   MlRemediation remediation = 1;
 }
-<<<<<<< HEAD
-=======
 
 message ResumeMlRemediationRequest {
   string org_id = 1 [(buf.validate.field).required = true];
@@ -484,4 +471,3 @@ message ReportMlRemediationResponse {
   // accepted, and recorded once).
   int32 accepted = 1;
 }
->>>>>>> refs/remotes/origin/main
