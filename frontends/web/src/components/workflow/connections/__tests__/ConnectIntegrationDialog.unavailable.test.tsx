@@ -30,6 +30,7 @@ vi.mock('@/hooks/catalog-queries', () => ({
 vi.mock('@/hooks/connection-queries', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/hooks/connection-queries')>()),
   useCreateApiKeyConnection: () => ({ mutateAsync: vi.fn(), isPending: false }),
+  useIntegrations: () => ({ data: [] }),
   invalidateConnectionQueries: vi.fn(),
 }))
 
