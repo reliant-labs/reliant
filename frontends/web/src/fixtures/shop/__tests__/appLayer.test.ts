@@ -365,6 +365,21 @@ describe("the packs' boundaries", () => {
     return out;
   }
 
+  it("walks runtime imports and re-exports, not type-only edges or comments", () => {
+    expect(runtimeImports(`
+      import type { Api } from "./types";
+      import { type Other } from "./other-types";
+      export type { Shape } from "./shapes";
+      export { type Hidden } from "./hidden";
+      // import "./comment";
+      import "./side-effect";
+      import { value, type Metadata } from "./value";
+      export { value } from "./export";
+      export * from "./all";
+      const lazy = import("./lazy");
+    `)).toEqual(["./side-effect", "./value", "./export", "./all", "./lazy"]);
+  });
+
   it("follows runtime imports and re-exports, but not erased type imports", () => {
     expect(runtimeImports(`
       import type { A } from "./type-only";

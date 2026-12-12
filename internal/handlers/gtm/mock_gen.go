@@ -16,7 +16,7 @@ import (
 )
 
 // forge:section MockServiceService
-// forge:hash=bf9e2bd51f61cfad0757d9eff5d427c862ac9a425f03017f902e5fbf1a17d630
+// forge:hash=66775395a4453c7c956662c8f6f9d54577f454de725650ccb4f587b52cf866aa
 
 // MockServiceService is a test mock for the ServiceService interface.
 //
@@ -76,6 +76,7 @@ type MockServiceService struct {
 	SaveBlogFunc                   func(context.Context, gtm.Actor, gtm.SaveBlogInput) (gtm.Blog, error)
 	PublishItemToBlogFunc          func(context.Context, gtm.Actor, gtm.PublishItemToBlogInput) (gtm.Item, gtm.Publication, gtm.Blog, error)
 	UnpublishItemFromBlogFunc      func(context.Context, gtm.Actor, string) (gtm.Item, gtm.Publication, gtm.Blog, error)
+	MarkItemEmailSentFunc          func(context.Context, gtm.Actor, gtm.MarkItemEmailSentInput) (gtm.Item, error)
 	GetApprovalSettingsFunc        func(context.Context, gtm.Actor) (gtm.ApprovalSettings, error)
 	SetAutoRulesPausedFunc         func(context.Context, gtm.Actor, bool) (gtm.ApprovalSettings, error)
 	SetAutoSendCapsFunc            func(context.Context, gtm.Actor, int32, int32) (gtm.ApprovalSettings, error)
@@ -574,6 +575,15 @@ func (m *MockServiceService) UnpublishItemFromBlog(ctx context.Context, actor gt
 		return m.UnpublishItemFromBlogFunc(ctx, actor, itemID)
 	}
 	return *new(gtm.Item), *new(gtm.Publication), *new(gtm.Blog), contractkit.MockNotSet("MockServiceService", "UnpublishItemFromBlog")
+}
+
+// MarkItemEmailSent records the call and delegates to MarkItemEmailSentFunc when set.
+func (m *MockServiceService) MarkItemEmailSent(ctx context.Context, actor gtm.Actor, in gtm.MarkItemEmailSentInput) (gtm.Item, error) {
+	m.Recorder.Record("MarkItemEmailSent", ctx, actor, in)
+	if m.MarkItemEmailSentFunc != nil {
+		return m.MarkItemEmailSentFunc(ctx, actor, in)
+	}
+	return *new(gtm.Item), contractkit.MockNotSet("MockServiceService", "MarkItemEmailSent")
 }
 
 // GetApprovalSettings records the call and delegates to GetApprovalSettingsFunc when set.
@@ -2154,6 +2164,28 @@ func (m *MockServiceService) UnpublishItemFromBlogCalls() []MockServiceServiceUn
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.Actor, _ = c.Args[1].(gtm.Actor)
 		r.ItemID, _ = c.Args[2].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServiceServiceMarkItemEmailSentCall is one recorded call of MockServiceService.MarkItemEmailSent, one
+// field per parameter.
+type MockServiceServiceMarkItemEmailSentCall struct {
+	Ctx   context.Context
+	Actor gtm.Actor
+	In    gtm.MarkItemEmailSentInput
+}
+
+// MarkItemEmailSentCalls returns every recorded MarkItemEmailSent call, oldest first, with
+// its arguments typed. It reads the same log as Calls("MarkItemEmailSent").
+func (m *MockServiceService) MarkItemEmailSentCalls() []MockServiceServiceMarkItemEmailSentCall {
+	var out []MockServiceServiceMarkItemEmailSentCall
+	for _, c := range m.Recorder.Calls("MarkItemEmailSent") {
+		var r MockServiceServiceMarkItemEmailSentCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Actor, _ = c.Args[1].(gtm.Actor)
+		r.In, _ = c.Args[2].(gtm.MarkItemEmailSentInput)
 		out = append(out, r)
 	}
 	return out

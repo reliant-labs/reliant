@@ -369,6 +369,7 @@ func itemOut(i gtmsvc.Item) *pb.GtmItem {
 		PublishedUrl:        i.PublishedURL,
 		SentFrom:            i.SentFrom,
 		SentNote:            i.SentNote,
+		SentVia:             enumOut[pb.GtmSendMethod](i.SentVia, pb.GtmSendMethod_value),
 		GmailThreadId:       i.GmailThreadID,
 		NeedsResponse:       i.NeedsResponse,
 		LastInboundAt:       optTimeOut(i.LastInboundAt),

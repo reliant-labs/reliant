@@ -121,6 +121,9 @@ const (
 	// GtmServiceRecordItemPublicationProcedure is the fully-qualified name of the GtmService's
 	// RecordItemPublication RPC.
 	GtmServiceRecordItemPublicationProcedure = "/reliant.v1.GtmService/RecordItemPublication"
+	// GtmServiceMarkItemEmailSentProcedure is the fully-qualified name of the GtmService's
+	// MarkItemEmailSent RPC.
+	GtmServiceMarkItemEmailSentProcedure = "/reliant.v1.GtmService/MarkItemEmailSent"
 	// GtmServiceGetPositioningProcedure is the fully-qualified name of the GtmService's GetPositioning
 	// RPC.
 	GtmServiceGetPositioningProcedure = "/reliant.v1.GtmService/GetPositioning"
@@ -566,6 +569,26 @@ type GtmServiceClient interface {
 	//   - An item already published (or being published) on the channel is
 	//     FailedPrecondition: one live publication per item and channel.
 	RecordItemPublication(context.Context, *connect.Request[v1.RecordItemPublicationRequest]) (*connect.Response[v1.RecordItemPublicationResponse], error)
+	// MarkItemEmailSent records that a person sent an approved email from
+	// their own mail app: they opened it there with its recipients, subject
+	// and body filled in (a mailto: link), sent it, and pressed "Mark as sent".
+	// Nothing is sent from Reliant. It is the way out for a person with no
+	// Gmail connection; SendItemEmail stays the Gmail path.
+	//
+	// The item becomes SENT, sent_via MAIL_APP, sent by the caller now, under
+	// the hash of the approved text (approval_hash): as a Gmail send, its
+	// contact moves to SENT in its campaign, its follow-ups fall due and the
+	// CRM outbox records it. It has no Gmail message or thread, so no reply is
+	// recorded for it. A person's act only; an agent is PermissionDenied.
+	//
+	//   - The item is EMAIL or COLD_OUTREACH and APPROVED, with recipients
+	//     and a subject; anything else is FailedPrecondition (status) or
+	//     InvalidArgument (format, no recipients or subject).
+	//   - expected_revision must be the item's revision: the approved text the
+	//     person opened in their mail app (Aborted otherwise).
+	//   - A HELD item (a Gmail send in doubt) is FailedPrecondition: resolve it
+	//     with ResolveItemSend. A SENT one is FailedPrecondition.
+	MarkItemEmailSent(context.Context, *connect.Request[v1.MarkItemEmailSentRequest]) (*connect.Response[v1.MarkItemEmailSentResponse], error)
 	// GetPositioning returns the org's positioning. An org that has none yet
 	// gets an empty one at revision 0.
 	GetPositioning(context.Context, *connect.Request[v1.GetPositioningRequest]) (*connect.Response[v1.GetPositioningResponse], error)
@@ -1152,6 +1175,12 @@ func NewGtmServiceClient(httpClient connect.HTTPClient, baseURL string, opts ...
 			connect.WithSchema(gtmServiceMethods.ByName("RecordItemPublication")),
 			connect.WithClientOptions(opts...),
 		),
+		markItemEmailSent: connect.NewClient[v1.MarkItemEmailSentRequest, v1.MarkItemEmailSentResponse](
+			httpClient,
+			baseURL+GtmServiceMarkItemEmailSentProcedure,
+			connect.WithSchema(gtmServiceMethods.ByName("MarkItemEmailSent")),
+			connect.WithClientOptions(opts...),
+		),
 		getPositioning: connect.NewClient[v1.GetPositioningRequest, v1.GetPositioningResponse](
 			httpClient,
 			baseURL+GtmServiceGetPositioningProcedure,
@@ -1680,6 +1709,7 @@ type gtmServiceClient struct {
 	updateItem                 *connect.Client[v1.UpdateItemRequest, v1.UpdateItemResponse]
 	resolveItemSend            *connect.Client[v1.ResolveItemSendRequest, v1.ResolveItemSendResponse]
 	recordItemPublication      *connect.Client[v1.RecordItemPublicationRequest, v1.RecordItemPublicationResponse]
+	markItemEmailSent          *connect.Client[v1.MarkItemEmailSentRequest, v1.MarkItemEmailSentResponse]
 	getPositioning             *connect.Client[v1.GetPositioningRequest, v1.GetPositioningResponse]
 	updatePositioning          *connect.Client[v1.UpdatePositioningRequest, v1.UpdatePositioningResponse]
 	listPositioningRevisions   *connect.Client[v1.ListPositioningRevisionsRequest, v1.ListPositioningRevisionsResponse]
@@ -1937,6 +1967,11 @@ func (c *gtmServiceClient) ResolveItemSend(ctx context.Context, req *connect.Req
 // RecordItemPublication calls reliant.v1.GtmService.RecordItemPublication.
 func (c *gtmServiceClient) RecordItemPublication(ctx context.Context, req *connect.Request[v1.RecordItemPublicationRequest]) (*connect.Response[v1.RecordItemPublicationResponse], error) {
 	return c.recordItemPublication.CallUnary(ctx, req)
+}
+
+// MarkItemEmailSent calls reliant.v1.GtmService.MarkItemEmailSent.
+func (c *gtmServiceClient) MarkItemEmailSent(ctx context.Context, req *connect.Request[v1.MarkItemEmailSentRequest]) (*connect.Response[v1.MarkItemEmailSentResponse], error) {
+	return c.markItemEmailSent.CallUnary(ctx, req)
 }
 
 // GetPositioning calls reliant.v1.GtmService.GetPositioning.
@@ -2554,6 +2589,26 @@ type GtmServiceHandler interface {
 	//   - An item already published (or being published) on the channel is
 	//     FailedPrecondition: one live publication per item and channel.
 	RecordItemPublication(context.Context, *connect.Request[v1.RecordItemPublicationRequest]) (*connect.Response[v1.RecordItemPublicationResponse], error)
+	// MarkItemEmailSent records that a person sent an approved email from
+	// their own mail app: they opened it there with its recipients, subject
+	// and body filled in (a mailto: link), sent it, and pressed "Mark as sent".
+	// Nothing is sent from Reliant. It is the way out for a person with no
+	// Gmail connection; SendItemEmail stays the Gmail path.
+	//
+	// The item becomes SENT, sent_via MAIL_APP, sent by the caller now, under
+	// the hash of the approved text (approval_hash): as a Gmail send, its
+	// contact moves to SENT in its campaign, its follow-ups fall due and the
+	// CRM outbox records it. It has no Gmail message or thread, so no reply is
+	// recorded for it. A person's act only; an agent is PermissionDenied.
+	//
+	//   - The item is EMAIL or COLD_OUTREACH and APPROVED, with recipients
+	//     and a subject; anything else is FailedPrecondition (status) or
+	//     InvalidArgument (format, no recipients or subject).
+	//   - expected_revision must be the item's revision: the approved text the
+	//     person opened in their mail app (Aborted otherwise).
+	//   - A HELD item (a Gmail send in doubt) is FailedPrecondition: resolve it
+	//     with ResolveItemSend. A SENT one is FailedPrecondition.
+	MarkItemEmailSent(context.Context, *connect.Request[v1.MarkItemEmailSentRequest]) (*connect.Response[v1.MarkItemEmailSentResponse], error)
 	// GetPositioning returns the org's positioning. An org that has none yet
 	// gets an empty one at revision 0.
 	GetPositioning(context.Context, *connect.Request[v1.GetPositioningRequest]) (*connect.Response[v1.GetPositioningResponse], error)
@@ -3136,6 +3191,12 @@ func NewGtmServiceHandler(svc GtmServiceHandler, opts ...connect.HandlerOption) 
 		connect.WithSchema(gtmServiceMethods.ByName("RecordItemPublication")),
 		connect.WithHandlerOptions(opts...),
 	)
+	gtmServiceMarkItemEmailSentHandler := connect.NewUnaryHandler(
+		GtmServiceMarkItemEmailSentProcedure,
+		svc.MarkItemEmailSent,
+		connect.WithSchema(gtmServiceMethods.ByName("MarkItemEmailSent")),
+		connect.WithHandlerOptions(opts...),
+	)
 	gtmServiceGetPositioningHandler := connect.NewUnaryHandler(
 		GtmServiceGetPositioningProcedure,
 		svc.GetPositioning,
@@ -3695,6 +3756,8 @@ func NewGtmServiceHandler(svc GtmServiceHandler, opts ...connect.HandlerOption) 
 			gtmServiceResolveItemSendHandler.ServeHTTP(w, r)
 		case GtmServiceRecordItemPublicationProcedure:
 			gtmServiceRecordItemPublicationHandler.ServeHTTP(w, r)
+		case GtmServiceMarkItemEmailSentProcedure:
+			gtmServiceMarkItemEmailSentHandler.ServeHTTP(w, r)
 		case GtmServiceGetPositioningProcedure:
 			gtmServiceGetPositioningHandler.ServeHTTP(w, r)
 		case GtmServiceUpdatePositioningProcedure:
@@ -3992,6 +4055,10 @@ func (UnimplementedGtmServiceHandler) ResolveItemSend(context.Context, *connect.
 
 func (UnimplementedGtmServiceHandler) RecordItemPublication(context.Context, *connect.Request[v1.RecordItemPublicationRequest]) (*connect.Response[v1.RecordItemPublicationResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.RecordItemPublication is not implemented"))
+}
+
+func (UnimplementedGtmServiceHandler) MarkItemEmailSent(context.Context, *connect.Request[v1.MarkItemEmailSentRequest]) (*connect.Response[v1.MarkItemEmailSentResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.MarkItemEmailSent is not implemented"))
 }
 
 func (UnimplementedGtmServiceHandler) GetPositioning(context.Context, *connect.Request[v1.GetPositioningRequest]) (*connect.Response[v1.GetPositioningResponse], error) {

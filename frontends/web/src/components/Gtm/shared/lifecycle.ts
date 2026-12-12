@@ -14,7 +14,9 @@
  *     with a compose network is posted on that network's compose page and
  *     recorded with RecordItemPublication (compose.ts);
  *   - a content edit of an APPROVED or SCHEDULED item returns it to REVIEW;
- *   - SENT is the email send path's alone, and a SENT item is read-only.
+ *   - SENT is the email send path's alone, and a SENT item is read-only. An
+ *     APPROVED email may also be opened in the person's own mail app
+ *     (mailto.ts), sent there, and marked SENT (MarkItemEmailSent);
  *
  * Email-type means format EMAIL or COLD_OUTREACH: never SCHEDULED or
  * PUBLISHED. A HELD email (approval_hash set while it is not SENT: a send
@@ -47,6 +49,14 @@ export const canEdit = (item: GtmItem) => !isHeld(item) && !out(item);
 
 /** A content edit here sends it back to review (it must be approved again). */
 export const editReturnsToReview = (item: GtmItem) => item.status === GtmItemStatus.APPROVED || item.status === GtmItemStatus.SCHEDULED;
+
+/**
+ * An approved email, not held, with recipients and a subject: a person may
+ * open it in their own mail app, send it there, and mark it sent
+ * (MarkItemEmailSent).
+ */
+export const canSendFromMailApp = (item: GtmItem) =>
+  isEmailItem(item) && !isHeld(item) && item.status === GtmItemStatus.APPROVED && item.emailTo.length > 0 && item.emailSubject.trim() !== "";
 
 /** The manual channel's step applies: a non-email item on a MANUAL channel, not out yet. */
 export const postsByHand = (item: GtmItem, channel: GtmChannel | undefined) => isManualChannel(channel) && !isEmailItem(item) && !out(item) && !isHeld(item);

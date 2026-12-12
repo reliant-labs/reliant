@@ -74,6 +74,14 @@ type RecordItemPublicationInput struct {
 	ExpectedRevision *int32
 }
 
+// MarkItemEmailSentInput is the input to Service.MarkItemEmailSent.
+type MarkItemEmailSentInput struct {
+	ItemID string
+	// ExpectedRevision is the approved revision the person opened in their
+	// mail app and sent.
+	ExpectedRevision int32
+}
+
 // PublicationRecord is what Store.RecordPublished writes on a HELD
 // publication.
 type PublicationRecord struct {
