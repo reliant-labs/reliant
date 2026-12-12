@@ -77,6 +77,7 @@ export const ITEM_FORMAT: Partial<Record<GtmItemFormat, string>> = {
   [GtmItemFormat.MEDIA_PITCH]: "Media pitch",
   [GtmItemFormat.AD]: "Ad",
   [GtmItemFormat.OTHER]: "Other",
+  [GtmItemFormat.DECK]: "Deck",
 };
 
 /** Every format, in the order a picker lists them. */
@@ -88,6 +89,7 @@ export const ITEM_FORMATS: GtmItemFormat[] = [
   GtmItemFormat.VIDEO,
   GtmItemFormat.MEDIA_PITCH,
   GtmItemFormat.AD,
+  GtmItemFormat.DECK,
   GtmItemFormat.OTHER,
 ];
 
