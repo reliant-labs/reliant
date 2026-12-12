@@ -811,6 +811,9 @@ type Store interface {
 	// RecordCampaignUTMKey records that row's campaign has row's key; a key
 	// already recorded is left as it is.
 	RecordCampaignUTMKey(ctx context.Context, row *store.GtmCampaignUtmKey) error
+	// ListCampaignUTMKeys returns every utm_campaign key orgID's campaign
+	// has had, oldest first.
+	ListCampaignUTMKeys(ctx context.Context, orgID, campaignID string) ([]string, error)
 
 	// ListItems returns the items f matches: scheduled ones soonest first,
 	// then the rest newest first.

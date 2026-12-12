@@ -470,14 +470,14 @@ func (r *Reclaimer) retireWorkspace(ctx context.Context, w Worktree, checkouts [
 		}
 		// Bind BEFORE the first clean/index/history predicate. Snapshotting
 		// after classification would legitimize mutations in its late seams.
-		before, err := inspectRetirementGitState(ctx, p.path)
+		before, err := inspectRetirementGitState(ctx, p.path, "")
 		if err != nil {
 			return rollback(ReasonUnverified, err.Error())
 		}
 		if v := classifyCheckout(ctx, p.path, baseFor(w, p.original), nil, w.ID, r.probe()); !v.safe() {
 			return rollback(v.Reason, v.Detail)
 		}
-		after, err := inspectRetirementGitState(ctx, p.path)
+		after, err := inspectRetirementGitState(ctx, p.path, "")
 		if err != nil || before != after {
 			return rollback(ReasonUnverified, "Git state changed during classification")
 		}
@@ -536,7 +536,7 @@ func (r *Reclaimer) disposeParked(ctx context.Context, w Worktree, parked []park
 			if err != nil || !info.Locked || info.Reason != ArchivedLockReason(w.ID, w.Fence) {
 				return errors.New("archive lock changed during retirement")
 			}
-			state, err := inspectRetirementGitState(ctx, p.path)
+			state, err := inspectRetirementGitState(ctx, p.path, "")
 			if err != nil {
 				return err
 			}
@@ -675,7 +675,7 @@ func (r *Reclaimer) resumeRetirement(ctx context.Context, w Worktree, parked []s
 		}
 		cos = append(cos, parkedCheckout{path: q, common: info.CommonDir, tree: tree})
 		pin(tree.inspectionFiles()...)
-		before, err := inspectRetirementGitState(ctx, q)
+		before, err := inspectRetirementGitState(ctx, q, "")
 		if err != nil {
 			return r.heldQuarantined(w, parked, err.Error())
 		}
@@ -683,7 +683,7 @@ func (r *Reclaimer) resumeRetirement(ctx context.Context, w Worktree, parked []s
 		if !v.safe() {
 			return r.heldQuarantined(w, parked, fmt.Sprintf("its interrupted retirement cannot resume: %s: %s", v.Reason, v.Detail))
 		}
-		after, err := inspectRetirementGitState(ctx, q)
+		after, err := inspectRetirementGitState(ctx, q, "")
 		if err != nil || before != after {
 			return r.heldQuarantined(w, parked, "Git state changed during verification")
 		}

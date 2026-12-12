@@ -4931,7 +4931,7 @@ func (m *MockSentHeadersReader) SentHeadersCalls() []MockSentHeadersReaderSentHe
 var _ SentHeadersReader = (*MockSentHeadersReader)(nil)
 
 // forge:section MockStore
-// forge:hash=9a230914d92fd8f0b66910d3aa3dcf6131a897a608bba35fda3698333c0510da
+// forge:hash=cd01b558c284cc406d582e985aec9aa377e7498607aa460419de29455475c077
 
 // MockStore is a test mock for the Store interface.
 //
@@ -4950,6 +4950,7 @@ type MockStore struct {
 	GetCampaignUTMKeyFunc             func(context.Context, string, string) (*store.GtmCampaignUtmKey, error)
 	SetCampaignUTMKeyFunc             func(context.Context, string, string, string, time.Time) error
 	RecordCampaignUTMKeyFunc          func(context.Context, *store.GtmCampaignUtmKey) error
+	ListCampaignUTMKeysFunc           func(context.Context, string, string) ([]string, error)
 	ListItemsFunc                     func(context.Context, ItemFilter) ([]*store.GtmItem, error)
 	GetItemFunc                       func(context.Context, string, string) (*store.GtmItem, error)
 	HoldItemSendFunc                  func(context.Context, string, string, int32, string, time.Time) error
@@ -5211,6 +5212,15 @@ func (m *MockStore) RecordCampaignUTMKey(ctx context.Context, row *store.GtmCamp
 		return m.RecordCampaignUTMKeyFunc(ctx, row)
 	}
 	return contractkit.MockNotSet("MockStore", "RecordCampaignUTMKey")
+}
+
+// ListCampaignUTMKeys records the call and delegates to ListCampaignUTMKeysFunc when set.
+func (m *MockStore) ListCampaignUTMKeys(ctx context.Context, orgID string, campaignID string) ([]string, error) {
+	m.Recorder.Record("ListCampaignUTMKeys", ctx, orgID, campaignID)
+	if m.ListCampaignUTMKeysFunc != nil {
+		return m.ListCampaignUTMKeysFunc(ctx, orgID, campaignID)
+	}
+	return nil, contractkit.MockNotSet("MockStore", "ListCampaignUTMKeys")
 }
 
 // ListItems records the call and delegates to ListItemsFunc when set.
@@ -7081,6 +7091,28 @@ func (m *MockStore) RecordCampaignUTMKeyCalls() []MockStoreRecordCampaignUTMKeyC
 		var r MockStoreRecordCampaignUTMKeyCall
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.Row, _ = c.Args[1].(*store.GtmCampaignUtmKey)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockStoreListCampaignUTMKeysCall is one recorded call of MockStore.ListCampaignUTMKeys, one
+// field per parameter.
+type MockStoreListCampaignUTMKeysCall struct {
+	Ctx        context.Context
+	OrgID      string
+	CampaignID string
+}
+
+// ListCampaignUTMKeysCalls returns every recorded ListCampaignUTMKeys call, oldest first, with
+// its arguments typed. It reads the same log as Calls("ListCampaignUTMKeys").
+func (m *MockStore) ListCampaignUTMKeysCalls() []MockStoreListCampaignUTMKeysCall {
+	var out []MockStoreListCampaignUTMKeysCall
+	for _, c := range m.Recorder.Calls("ListCampaignUTMKeys") {
+		var r MockStoreListCampaignUTMKeysCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.OrgID, _ = c.Args[1].(string)
+		r.CampaignID, _ = c.Args[2].(string)
 		out = append(out, r)
 	}
 	return out
