@@ -320,12 +320,12 @@ func TestWorkflowTemplates(t *testing.T) {
 			assert.Empty(t, tpl.DefaultMachinePoolID)
 		}
 		assert.Equal(t, map[string]bool{
-			"prospect-finder": true, "crm-sync": false,
+			"prospect-finder": false, "crm-sync": false,
 			"drafter": false, "reply-watcher": false, "follow-up-sender": false, "blog-publisher": false,
 			"founder-reminders": false, "fundraising-research": false, "fundraising-review": false, "growth-review": false, "investor-update": false, "teardown-outreach": false, "video-shotlist": false, "deck-writer": false,
 		}, mcp)
 		assert.Equal(t, map[string]bool{
-			"prospect-finder": true, "crm-sync": false, "blog-publisher": true,
+			"prospect-finder": false, "crm-sync": false, "blog-publisher": true,
 			"drafter": false, "reply-watcher": false, "follow-up-sender": false,
 			"founder-reminders": false, "fundraising-research": false, "fundraising-review": false, "growth-review": false, "investor-update": false, "teardown-outreach": false, "video-shotlist": false, "deck-writer": false,
 		}, machine)
@@ -353,7 +353,7 @@ func TestWorkflowTemplates(t *testing.T) {
 		assert.Equal(t, "pool-1", res.Template.DefaultMachinePoolID)
 		assert.Equal(t, "pool pool-1", res.Template.DefaultMachinePoolName, "named for its owner")
 		assert.Equal(t, WorkflowTemplateSeed, res.Template.Source)
-		assert.True(t, res.Template.NeedsMCP)
+		assert.False(t, res.Template.NeedsMCP, "prospect-finder v2 runs with no machine")
 
 		mate := Actor{UserID: "u-mate", OrgID: orgA, Kind: ActorAgent}
 		got, err := f.svc.GetWorkflowTemplate(ctx(), mate, GetWorkflowTemplateInput{Key: "prospect-finder"})
@@ -361,13 +361,13 @@ func TestWorkflowTemplates(t *testing.T) {
 		assert.Equal(t, "pool-1", got.DefaultMachinePoolID)
 		assert.Empty(t, got.DefaultMachinePoolName, "another user's pool is not named")
 
-		_, err = f.svc.UpsertWorkflowTemplate(ctx(), person, UpsertWorkflowTemplateInput{ID: tpl.ID, ExpectedRevision: tpl.Revision, NeedsMCP: ptr(false)})
+		_, err = f.svc.UpsertWorkflowTemplate(ctx(), person, UpsertWorkflowTemplateInput{ID: tpl.ID, ExpectedRevision: tpl.Revision, NeedsMCP: ptr(true)})
 		var conflict *RevisionConflictError
 		require.ErrorAs(t, err, &conflict)
 
-		res, err = f.svc.UpsertWorkflowTemplate(ctx(), person, UpsertWorkflowTemplateInput{ID: tpl.ID, ExpectedRevision: res.Template.Revision, NeedsMCP: ptr(false)})
+		res, err = f.svc.UpsertWorkflowTemplate(ctx(), person, UpsertWorkflowTemplateInput{ID: tpl.ID, ExpectedRevision: res.Template.Revision, NeedsMCP: ptr(true)})
 		require.NoError(t, err)
-		assert.False(t, res.Template.NeedsMCP)
+		assert.True(t, res.Template.NeedsMCP)
 		assert.Equal(t, WorkflowTemplatePerson, res.Template.Source, "a content edit makes it the person's")
 	})
 
