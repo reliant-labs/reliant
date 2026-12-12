@@ -1740,7 +1740,7 @@ schema ServerProcessConfigReconciler:
         stall_watchdog != "", "stall_watchdog = \"\" cannot reach the process: an empty RELIANT_RECONCILER_STALL_WATCHDOG counts as unset, so it would load the default \"off\" — set a value, or change its default in the proto"
 
 # forge:section schema ServerProcessConfigGtm
-# forge:hash=7b8017d9b93aaa435577311d98bf67e04ec941dd907780f74b9018ababd03cf3
+# forge:hash=39d85e4d49615fc4ffa6ede94eb8b171090bc434bab7c013e57d55cf0abf86ac
 # ServerProcessConfigGtm is the gtm block (GtmConfig) — author its values in config.k as `gtm.<field> = ...`.
 schema ServerProcessConfigGtm:
     # Deprecated: grant the gtm org entitlement at control-plane instead. Comma-separated organization ids GTM is also enabled for
@@ -1751,6 +1751,8 @@ schema ServerProcessConfigGtm:
     attach_from_chat_enabled: bool = False
     # Let a person set a Gmail send-as alias on a GTM channel or auto-send rule (default true; false refuses a new alias)
     send_as_alias_enabled: bool = True
+    # Origin GTM share links are served from, e.g. https://share.reliantlabs.io (unset: share links off)
+    share_origin: str = ""
     # Let an owner or admin of any organization turn GTM on for it in Settings (default false: only GTM_ALLOWED_ORG_IDS)
     all_orgs: bool = False
 
@@ -2076,10 +2078,12 @@ serverProcessConfigEnvMap = lambda c: ServerProcessConfig, config_secrets: [str]
         "RELIANT_RECONCILER_STALL_WATCHDOG" = c.reconciler.stall_watchdog
 
         # forge:section serverProcessConfigEnvMap values gtm
-        # forge:hash=3b6a16c390b48af23d11d5755b086af1aae680083bd1336fc4e3ef9b0a38460f
+        # forge:hash=03475a4c2416ec955ba45c841a5e25844552f770c250a4984e60235e719baf07
         "GTM_ALLOWED_ORG_IDS" = c.gtm.allowed_org_ids
         "GTM_ATTACH_FROM_CHAT_ENABLED" = "true" if c.gtm.attach_from_chat_enabled else "false"
         "GTM_SEND_AS_ALIAS_ENABLED" = "true" if c.gtm.send_as_alias_enabled else "false"
+        if c.gtm.share_origin != "":
+            "GTM_SHARE_ORIGIN" = c.gtm.share_origin
         "GTM_ALL_ORGS" = "true" if c.gtm.all_orgs else "false"
 
         # forge:section serverProcessConfigEnvMap values gtm_assets
@@ -2634,10 +2638,11 @@ ROOTS: {str: Root} = {
             "RELIANT_RECONCILER_STALL_WATCHDOG",
 
             # forge:section root api env gtm
-            # forge:hash=15c18551f6fce5197523fe1c02fd0b754721a6c80ee10f8f14392773108aa57f
+            # forge:hash=a3576397d9a2386d166f04c9c10c55af3f08c10a0a5a1fd617e8d12a1814e880
             "GTM_ALLOWED_ORG_IDS",
             "GTM_ATTACH_FROM_CHAT_ENABLED",
             "GTM_SEND_AS_ALIAS_ENABLED",
+            "GTM_SHARE_ORIGIN",
             "GTM_ALL_ORGS",
 
             # forge:section root api env gtm_assets
@@ -2989,10 +2994,11 @@ ROOTS: {str: Root} = {
             "RELIANT_PIPELINE_ENABLED",
 
             # forge:section root worker env gtm
-            # forge:hash=e180418d42e3fb75daefd37c1a48c47c42115d9156fe93258767712d244d0faa
+            # forge:hash=ab8ff6fe03524e0a4a9e17365ba3059c1140d211382b5d66ff9a07f6670bc305
             "GTM_ALLOWED_ORG_IDS",
             "GTM_ATTACH_FROM_CHAT_ENABLED",
             "GTM_SEND_AS_ALIAS_ENABLED",
+            "GTM_SHARE_ORIGIN",
             "GTM_ALL_ORGS",
 
             # forge:section root worker env gtm_assets

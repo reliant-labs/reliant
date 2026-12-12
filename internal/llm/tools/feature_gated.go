@@ -67,7 +67,8 @@ var featureGatedTools = map[string]featuregate.Feature{
 	ToolPlanGtmCrmSetup:    featuregate.GTM,
 	ToolResolveGtmCrmStage: featuregate.GTM,
 	// The reply watcher's step (gtm_reply_tools.go).
-	ToolRecordGtmReply: featuregate.GTM,
+	ToolCreateGtmShareLink: featuregate.GTM,
+	ToolRecordGtmReply:     featuregate.GTM,
 	// Signals (gtm_signal_tools.go).
 	ToolListGtmSignalMonitors:  featuregate.GTM,
 	ToolFilterNewGtmSignals:    featuregate.GTM,

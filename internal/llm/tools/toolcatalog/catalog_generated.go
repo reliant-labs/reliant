@@ -173,6 +173,16 @@ var generatedToolParams = map[string]ToolParams{
 			"run_id": "identifies one run, which is chosen per call and cannot be known in advance",
 		},
 	},
+	"create_gtm_share_link": {
+		Bindable: map[string]struct{}{
+			"asset_id":             {},
+			"expires_in_days":      {},
+			"item_id":              {},
+			"label":                {},
+			"recipient_contact_id": {},
+		},
+		Unbindable: map[string]string{},
+	},
 	"create_plan": {
 		Bindable: map[string]struct{}{
 			"complexity":  {},
@@ -2698,6 +2708,7 @@ var generatedFeatureGated = map[string]string{
 	"ack_gtm_crm_sync":             "gtm",
 	"attach_gtm_asset":             "gtm",
 	"check_gtm_claims":             "gtm",
+	"create_gtm_share_link":        "gtm",
 	"filter_new_gtm_signals":       "gtm",
 	"get_gtm_campaign_brief":       "gtm",
 	"get_gtm_drafting_brief":       "gtm",

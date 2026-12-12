@@ -11,7 +11,9 @@
  * text while editing) against the org's facts: nothing stores them, so they
  * are never stale against a fact verified since.
  *
- * Nothing here publishes or sends.
+ * Nothing here publishes or sends, except a share link a person makes or
+ * activates in "Share by link" (SharePanel), which shows the item's text to
+ * whoever has its URL.
  *   - On a MANUAL channel a person posts by hand, then records where it went
  *     out and marks it PUBLISHED in one write (published_url).
  *   - A short or long post on a channel with a compose network (LinkedIn, X,
@@ -102,6 +104,7 @@ import {
 } from "./lifecycle";
 import { type MailtoPart, mailtoTarget } from "./mailto";
 import { EmailSendNote, PersonActionButton, PersonActionDialog, PersonOnlyTag } from "./PersonAction";
+import { SharePanel } from "./SharePanel";
 import { Fields, formatAndChannel, formatLabel, formatWhen, ITEM_FORMATS, ItemStatusBadge, OutboundLink } from "./ui";
 import { isRevisionConflict, useGtmWriteError } from "./writes";
 
@@ -333,6 +336,8 @@ function OpenItemDialog({
         {item.format === GtmItemFormat.DECK && <DeckPreview orgId={orgId} title={item.title} bodyMd={checked} />}
 
         <AssetPanel owner={{ itemId: item.id }} />
+
+        <SharePanel itemId={item.id} itemTitle={item.title} />
 
         <ClaimCheck orgId={orgId} text={checked} />
 
