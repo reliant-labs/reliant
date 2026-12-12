@@ -1843,7 +1843,9 @@ message BeginAppsStepUpRequest {
     min_items: 1
     max_items: 100
     unique: true
-    items: {string: {min_len: 1}}
+    items: {
+      string: {min_len: 1}
+    }
   }];
   // The org this request acts in (docs/orgs.md). Unset: the caller's default
   // org. A person must be a member of it.

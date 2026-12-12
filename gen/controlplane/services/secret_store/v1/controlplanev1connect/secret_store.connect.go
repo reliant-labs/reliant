@@ -136,7 +136,14 @@ type SecretStoreServiceClient interface {
 	// into the secret and writes the same access entry. A scope that acts as a
 	// person, a registry-only or MCP client scope, and token:write cannot be
 	// minted (INVALID_ARGUMENT); a deployment with no secret store cannot mint
-	// (FAILED_PRECONDITION).
+	// (FAILED_PRECONDITION). A PROVIDE asks a person to supply the secret's
+	// value when they approve (a third-party key the control plane cannot
+	// mint); like every request it carries no value itself.
+	//
+	// only_if_missing files nothing when the principal already has what it
+	// asks for (RequestCredentialResponse.satisfied), so a workflow can ask
+	// every time it is enabled without filing a request a person already
+	// answered.
 	RequestCredential(context.Context, *connect.Request[v1.RequestCredentialRequest]) (*connect.Response[v1.RequestCredentialResponse], error)
 	// ListCredentialRequests returns an environment's requests, newest first
 	// (at most 200): every request to a caller holding secret:write for the
@@ -161,6 +168,14 @@ type SecretStoreServiceClient interface {
 	// PROVISIONING / FAILING when that step failed, which the control plane
 	// retries on its own; the decision stands either way. From then on the
 	// control plane rotates it with no new approval (MintedCredential).
+	//
+	// Approving a PROVIDE takes the value the approver typed (value): it is
+	// written as the secret's next version, attributed to the approver and
+	// audited as their write, and then the access entry is written as for a
+	// GRANT. With no value, the secret's current value is granted, so the
+	// secret must exist (NOT_FOUND otherwise). The value is never stored
+	// outside the secret store, logged, or returned. A value on any other
+	// decision (a denial, or another kind) is INVALID_ARGUMENT.
 	DecideCredentialRequest(context.Context, *connect.Request[v1.DecideCredentialRequestRequest]) (*connect.Response[v1.DecideCredentialRequestResponse], error)
 	// CancelCredentialRequest withdraws a pending request: its filer's own
 	// (the same token, or the same person), or any of the environment's for a
@@ -537,7 +552,14 @@ type SecretStoreServiceHandler interface {
 	// into the secret and writes the same access entry. A scope that acts as a
 	// person, a registry-only or MCP client scope, and token:write cannot be
 	// minted (INVALID_ARGUMENT); a deployment with no secret store cannot mint
-	// (FAILED_PRECONDITION).
+	// (FAILED_PRECONDITION). A PROVIDE asks a person to supply the secret's
+	// value when they approve (a third-party key the control plane cannot
+	// mint); like every request it carries no value itself.
+	//
+	// only_if_missing files nothing when the principal already has what it
+	// asks for (RequestCredentialResponse.satisfied), so a workflow can ask
+	// every time it is enabled without filing a request a person already
+	// answered.
 	RequestCredential(context.Context, *connect.Request[v1.RequestCredentialRequest]) (*connect.Response[v1.RequestCredentialResponse], error)
 	// ListCredentialRequests returns an environment's requests, newest first
 	// (at most 200): every request to a caller holding secret:write for the
@@ -562,6 +584,14 @@ type SecretStoreServiceHandler interface {
 	// PROVISIONING / FAILING when that step failed, which the control plane
 	// retries on its own; the decision stands either way. From then on the
 	// control plane rotates it with no new approval (MintedCredential).
+	//
+	// Approving a PROVIDE takes the value the approver typed (value): it is
+	// written as the secret's next version, attributed to the approver and
+	// audited as their write, and then the access entry is written as for a
+	// GRANT. With no value, the secret's current value is granted, so the
+	// secret must exist (NOT_FOUND otherwise). The value is never stored
+	// outside the secret store, logged, or returned. A value on any other
+	// decision (a denial, or another kind) is INVALID_ARGUMENT.
 	DecideCredentialRequest(context.Context, *connect.Request[v1.DecideCredentialRequestRequest]) (*connect.Response[v1.DecideCredentialRequestResponse], error)
 	// CancelCredentialRequest withdraws a pending request: its filer's own
 	// (the same token, or the same person), or any of the environment's for a
