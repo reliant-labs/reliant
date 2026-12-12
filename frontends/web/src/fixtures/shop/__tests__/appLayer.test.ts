@@ -404,6 +404,19 @@ describe("the packs' boundaries", () => {
     return seen;
   }
 
+  it("follows runtime imports and re-exports, but not erased type imports", () => {
+    expect(runtimeImports(`
+      import type { A } from "./type-only";
+      import { type B } from "./inline-type";
+      export type { C } from "./export-type";
+      import { value } from "./runtime";
+      import "./side-effect";
+      export { other } from "./re-export";
+      export const result = value;
+      export const load = () => import("./dynamic");
+    `)).toEqual(["./runtime", "./side-effect", "./re-export", "./dynamic"]);
+  });
+
   it("the console's pack (index.ts, the forge tour's sample in the app) reaches nothing of the app layer", () => {
     const reached = [...reach(join(SRC, "fixtures/shop/index.ts"))];
     expect(reached.length).toBeGreaterThan(10);

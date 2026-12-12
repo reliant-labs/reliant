@@ -130,6 +130,20 @@ func (p pgStore) CampaignItemCounts(ctx context.Context, orgID, campaignID strin
 
 // --- assets ---
 
+// WithAssetMutation holds the asset row lock through an object mutation.
+// READY updates and row deletion acquire the same PostgreSQL row lock, across
+// API replicas and workers. The callback must not finalize the row itself.
+func WithAssetMutation(ctx context.Context, db orm.Context, orgID, id string, fn func(context.Context, *store.GtmAsset) error) error {
+	return db.RunTx(ctx, orm.ReadCommitted, func(ctx context.Context) error {
+		rows, err := store.ListGtmAsset(ctx, db, append(byOrgID(orgID, id), func(q *bun.SelectQuery) { q.For("UPDATE") })...)
+		row, err := one(rows, err, "gtm asset")
+		if err != nil {
+			return err
+		}
+		return fn(ctx, row)
+	})
+}
+
 func (p pgStore) ListAssets(ctx context.Context, f AssetFilter) ([]*store.GtmAsset, error) {
 	opts := []orm.QueryOption{orm.WhereEq(store.GtmAssetFieldOrgID, f.OrgID)}
 	if f.ItemID != "" {
