@@ -107,6 +107,9 @@ const (
 	GtmServiceListCampaignsProcedure = "/reliant.v1.GtmService/ListCampaigns"
 	// GtmServiceGetCampaignProcedure is the fully-qualified name of the GtmService's GetCampaign RPC.
 	GtmServiceGetCampaignProcedure = "/reliant.v1.GtmService/GetCampaign"
+	// GtmServiceGetCampaignAttributionProcedure is the fully-qualified name of the GtmService's
+	// GetCampaignAttribution RPC.
+	GtmServiceGetCampaignAttributionProcedure = "/reliant.v1.GtmService/GetCampaignAttribution"
 	// GtmServiceCreateCampaignProcedure is the fully-qualified name of the GtmService's CreateCampaign
 	// RPC.
 	GtmServiceCreateCampaignProcedure = "/reliant.v1.GtmService/CreateCampaign"
@@ -559,6 +562,16 @@ type GtmServiceClient interface {
 	// coverage: what it planned (planned_channel_ids x planned_formats) against
 	// what its items are, counted by status, over ALL its items.
 	GetCampaign(context.Context, *connect.Request[v1.GetCampaignRequest]) (*connect.Response[v1.GetCampaignResponse], error)
+	// GetCampaignAttribution returns what a campaign's tagged links brought
+	// (GTM link tagging, GtmSettings.links): per utm_content (a post, an
+	// email's step) and utm_source, the visitor-days that arrived on them and
+	// the signed-in users whose sign-up carried them, over at most 30 days of
+	// product analytics, joined to the campaign's items and the org's
+	// channels. Aggregates only: a count under 3 is withheld, a group with
+	// both under 3 hidden and counted. A campaign none of whose links was
+	// tagged answers not_tagged. Unavailable when product analytics is not
+	// configured.
+	GetCampaignAttribution(context.Context, *connect.Request[v1.GetCampaignAttributionRequest]) (*connect.Response[v1.GetCampaignAttributionResponse], error)
 	// CreateCampaign adds a campaign, under a strategy of the org or none, DRAFT
 	// unless the request says otherwise. Every planned channel id must be a channel of
 	// the org (NotFound otherwise). An agent creates DRAFT campaigns only
@@ -1246,6 +1259,13 @@ func NewGtmServiceClient(httpClient connect.HTTPClient, baseURL string, opts ...
 			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
 			connect.WithClientOptions(opts...),
 		),
+		getCampaignAttribution: connect.NewClient[v1.GetCampaignAttributionRequest, v1.GetCampaignAttributionResponse](
+			httpClient,
+			baseURL+GtmServiceGetCampaignAttributionProcedure,
+			connect.WithSchema(gtmServiceMethods.ByName("GetCampaignAttribution")),
+			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+			connect.WithClientOptions(opts...),
+		),
 		createCampaign: connect.NewClient[v1.CreateCampaignRequest, v1.CreateCampaignResponse](
 			httpClient,
 			baseURL+GtmServiceCreateCampaignProcedure,
@@ -1907,6 +1927,7 @@ type gtmServiceClient struct {
 	setIdeaStatus              *connect.Client[v1.SetIdeaStatusRequest, v1.SetIdeaStatusResponse]
 	listCampaigns              *connect.Client[v1.ListCampaignsRequest, v1.ListCampaignsResponse]
 	getCampaign                *connect.Client[v1.GetCampaignRequest, v1.GetCampaignResponse]
+	getCampaignAttribution     *connect.Client[v1.GetCampaignAttributionRequest, v1.GetCampaignAttributionResponse]
 	createCampaign             *connect.Client[v1.CreateCampaignRequest, v1.CreateCampaignResponse]
 	updateCampaign             *connect.Client[v1.UpdateCampaignRequest, v1.UpdateCampaignResponse]
 	listItems                  *connect.Client[v1.ListItemsRequest, v1.ListItemsResponse]
@@ -2156,6 +2177,11 @@ func (c *gtmServiceClient) ListCampaigns(ctx context.Context, req *connect.Reque
 // GetCampaign calls reliant.v1.GtmService.GetCampaign.
 func (c *gtmServiceClient) GetCampaign(ctx context.Context, req *connect.Request[v1.GetCampaignRequest]) (*connect.Response[v1.GetCampaignResponse], error) {
 	return c.getCampaign.CallUnary(ctx, req)
+}
+
+// GetCampaignAttribution calls reliant.v1.GtmService.GetCampaignAttribution.
+func (c *gtmServiceClient) GetCampaignAttribution(ctx context.Context, req *connect.Request[v1.GetCampaignAttributionRequest]) (*connect.Response[v1.GetCampaignAttributionResponse], error) {
+	return c.getCampaignAttribution.CallUnary(ctx, req)
 }
 
 // CreateCampaign calls reliant.v1.GtmService.CreateCampaign.
@@ -2832,6 +2858,16 @@ type GtmServiceHandler interface {
 	// coverage: what it planned (planned_channel_ids x planned_formats) against
 	// what its items are, counted by status, over ALL its items.
 	GetCampaign(context.Context, *connect.Request[v1.GetCampaignRequest]) (*connect.Response[v1.GetCampaignResponse], error)
+	// GetCampaignAttribution returns what a campaign's tagged links brought
+	// (GTM link tagging, GtmSettings.links): per utm_content (a post, an
+	// email's step) and utm_source, the visitor-days that arrived on them and
+	// the signed-in users whose sign-up carried them, over at most 30 days of
+	// product analytics, joined to the campaign's items and the org's
+	// channels. Aggregates only: a count under 3 is withheld, a group with
+	// both under 3 hidden and counted. A campaign none of whose links was
+	// tagged answers not_tagged. Unavailable when product analytics is not
+	// configured.
+	GetCampaignAttribution(context.Context, *connect.Request[v1.GetCampaignAttributionRequest]) (*connect.Response[v1.GetCampaignAttributionResponse], error)
 	// CreateCampaign adds a campaign, under a strategy of the org or none, DRAFT
 	// unless the request says otherwise. Every planned channel id must be a channel of
 	// the org (NotFound otherwise). An agent creates DRAFT campaigns only
@@ -3512,6 +3548,13 @@ func NewGtmServiceHandler(svc GtmServiceHandler, opts ...connect.HandlerOption) 
 		GtmServiceGetCampaignProcedure,
 		svc.GetCampaign,
 		connect.WithSchema(gtmServiceMethods.ByName("GetCampaign")),
+		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+		connect.WithHandlerOptions(opts...),
+	)
+	gtmServiceGetCampaignAttributionHandler := connect.NewUnaryHandler(
+		GtmServiceGetCampaignAttributionProcedure,
+		svc.GetCampaignAttribution,
+		connect.WithSchema(gtmServiceMethods.ByName("GetCampaignAttribution")),
 		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
 		connect.WithHandlerOptions(opts...),
 	)
@@ -4201,6 +4244,8 @@ func NewGtmServiceHandler(svc GtmServiceHandler, opts ...connect.HandlerOption) 
 			gtmServiceListCampaignsHandler.ServeHTTP(w, r)
 		case GtmServiceGetCampaignProcedure:
 			gtmServiceGetCampaignHandler.ServeHTTP(w, r)
+		case GtmServiceGetCampaignAttributionProcedure:
+			gtmServiceGetCampaignAttributionHandler.ServeHTTP(w, r)
 		case GtmServiceCreateCampaignProcedure:
 			gtmServiceCreateCampaignHandler.ServeHTTP(w, r)
 		case GtmServiceUpdateCampaignProcedure:
@@ -4518,6 +4563,10 @@ func (UnimplementedGtmServiceHandler) ListCampaigns(context.Context, *connect.Re
 
 func (UnimplementedGtmServiceHandler) GetCampaign(context.Context, *connect.Request[v1.GetCampaignRequest]) (*connect.Response[v1.GetCampaignResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.GetCampaign is not implemented"))
+}
+
+func (UnimplementedGtmServiceHandler) GetCampaignAttribution(context.Context, *connect.Request[v1.GetCampaignAttributionRequest]) (*connect.Response[v1.GetCampaignAttributionResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.GetCampaignAttribution is not implemented"))
 }
 
 func (UnimplementedGtmServiceHandler) CreateCampaign(context.Context, *connect.Request[v1.CreateCampaignRequest]) (*connect.Response[v1.CreateCampaignResponse], error) {

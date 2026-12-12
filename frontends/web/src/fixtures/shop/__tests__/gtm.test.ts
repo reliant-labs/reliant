@@ -839,7 +839,8 @@ describe("the writes", () => {
       getChannel: () => client.getChannel({ ...other, id: "x" }), listAssets: () => client.listAssets({ ...other, itemId: "x" }), getAsset: () => client.getAsset({ ...other, id: "x" }),
       getAssetDownload: () => client.getAssetDownload({ ...other, assetId: "x" }), listStrategyLibrary: () => client.listStrategyLibrary(other),
       getStrategyLibraryEntry: () => client.getStrategyLibraryEntry({ ...other, key: "x" }), listIdeas: () => client.listIdeas(other), getIdea: () => client.getIdea({ ...other, id: "x" }),
-      listCampaigns: () => client.listCampaigns(other), getCampaign: () => client.getCampaign({ ...other, id: "x" }), listItems: () => client.listItems(other),
+      listCampaigns: () => client.listCampaigns(other), getCampaign: () => client.getCampaign({ ...other, id: "x" }),
+      getCampaignAttribution: () => client.getCampaignAttribution({ ...other, campaignId: "x" }), listItems: () => client.listItems(other),
       getItem: () => client.getItem({ ...other, id: "x" }), getPositioning: () => client.getPositioning(other), listClaims: () => client.listClaims(other),
       listMetricSnapshots: () => client.listMetricSnapshots(other), upsertMetricSnapshot: () => client.upsertMetricSnapshot({ ...other, metricKey: "mau", periodStart: "2026-11-01", periodEnd: "2026-11-30", value: 1 }),
       renderDeck: () => client.renderDeck({ ...other, bodyMd: "# x" }),
@@ -933,9 +934,10 @@ describe("the writes", () => {
     // (gtm_events.proto and UpdateGtmEventPreferences), the
     // signal inbox seven (gtm_signals.proto), the org switch its read and its write,
     // the hosted blog four (gtm_blog.proto), the mail app MarkItemEmailSent,
-    // recorded metrics their list and upsert (gtm_metrics.proto), and
-    // RenderDeck renders a DECK item's preview (gtm_deck.proto).
-    expect(GtmService.methods.length).toBe(127);
+    // recorded metrics their list and upsert (gtm_metrics.proto),
+    // RenderDeck renders a DECK item's preview (gtm_deck.proto),
+    // and link tagging GetCampaignAttribution.
+    expect(GtmService.methods.length).toBe(128);
   });
 
   it("serves a signal inbox: best score first, a paste stored once, and a person's decisions", async () => {

@@ -41,6 +41,7 @@ import { CAMPAIGN_STATUS, CategoryIcon, formatAndChannel, formatDay, formatLabel
 import { useGtmWriteError } from "../shared/writes";
 import { CampaignForm } from "./CampaignForm";
 import { CoveragePanel } from "./Coverage";
+import { ResultsPanel } from "./Results";
 
 type Stage = "drafting" | "review" | "approved" | "out";
 
@@ -244,6 +245,7 @@ export function CampaignsView() {
         <CoveragePanel name={selected.name} rows={detailQ.data.coverage} channels={channels} />
       ) : null}
       {detailQ.data?.truncated && <p className="text-xs text-ink-muted">This campaign's items are shown up to the first 200.</p>}
+      <ResultsPanel key={`results-${selected.id}`} campaignId={selected.id} name={selected.name} channels={channels} />
       <AssetPanel key={selected.id} owner={{ campaignId: selected.id }} label="Campaign files" />
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-ink-muted">
         <span>Drag a card between Drafting and In review, or focus it and press Alt+Arrow.</span>

@@ -98,7 +98,7 @@ func (m *MockOrgFeatures) SetCalls() []MockOrgFeaturesSetCall {
 var _ OrgFeatures = (*MockOrgFeatures)(nil)
 
 // forge:section MockServiceService
-// forge:hash=f97e23f7ad93c5296bf706187d427f5b76fe6f97506d998b49f5e4c5c474b8a2
+// forge:hash=38137571100935d5dbd6df86a025a77af36688656eeccc66a3b16115978dd2fd
 
 // MockServiceService is a test mock for the ServiceService interface.
 //
@@ -143,6 +143,7 @@ type MockServiceService struct {
 	GetAssetFunc                   func(context.Context, gtm.Actor, gtm.GetAssetInput) (gtm.Asset, error)
 	GetAssetDownloadFunc           func(context.Context, gtm.Actor, gtm.GetAssetDownloadInput) (gtm.AssetDownload, error)
 	GetCampaignFunc                func(context.Context, gtm.Actor, gtm.GetCampaignInput) (gtm.CampaignDetail, error)
+	GetCampaignAttributionFunc     func(context.Context, gtm.Actor, gtm.GetCampaignAttributionInput) (gtm.CampaignAttribution, error)
 	GetChannelFunc                 func(context.Context, gtm.Actor, gtm.GetChannelInput) (gtm.Channel, error)
 	GetItemFunc                    func(context.Context, gtm.Actor, gtm.GetItemInput) (gtm.Item, error)
 	GetPositioningFunc             func(context.Context, gtm.Actor) (gtm.Positioning, error)
@@ -535,6 +536,15 @@ func (m *MockServiceService) GetCampaign(ctx context.Context, actor gtm.Actor, i
 		return m.GetCampaignFunc(ctx, actor, in)
 	}
 	return *new(gtm.CampaignDetail), contractkit.MockNotSet("MockServiceService", "GetCampaign")
+}
+
+// GetCampaignAttribution records the call and delegates to GetCampaignAttributionFunc when set.
+func (m *MockServiceService) GetCampaignAttribution(ctx context.Context, actor gtm.Actor, in gtm.GetCampaignAttributionInput) (gtm.CampaignAttribution, error) {
+	m.Recorder.Record("GetCampaignAttribution", ctx, actor, in)
+	if m.GetCampaignAttributionFunc != nil {
+		return m.GetCampaignAttributionFunc(ctx, actor, in)
+	}
+	return *new(gtm.CampaignAttribution), contractkit.MockNotSet("MockServiceService", "GetCampaignAttribution")
 }
 
 // GetChannel records the call and delegates to GetChannelFunc when set.
@@ -2050,6 +2060,28 @@ func (m *MockServiceService) GetCampaignCalls() []MockServiceServiceGetCampaignC
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.Actor, _ = c.Args[1].(gtm.Actor)
 		r.In, _ = c.Args[2].(gtm.GetCampaignInput)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServiceServiceGetCampaignAttributionCall is one recorded call of MockServiceService.GetCampaignAttribution, one
+// field per parameter.
+type MockServiceServiceGetCampaignAttributionCall struct {
+	Ctx   context.Context
+	Actor gtm.Actor
+	In    gtm.GetCampaignAttributionInput
+}
+
+// GetCampaignAttributionCalls returns every recorded GetCampaignAttribution call, oldest first, with
+// its arguments typed. It reads the same log as Calls("GetCampaignAttribution").
+func (m *MockServiceService) GetCampaignAttributionCalls() []MockServiceServiceGetCampaignAttributionCall {
+	var out []MockServiceServiceGetCampaignAttributionCall
+	for _, c := range m.Recorder.Calls("GetCampaignAttribution") {
+		var r MockServiceServiceGetCampaignAttributionCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Actor, _ = c.Args[1].(gtm.Actor)
+		r.In, _ = c.Args[2].(gtm.GetCampaignAttributionInput)
 		out = append(out, r)
 	}
 	return out
