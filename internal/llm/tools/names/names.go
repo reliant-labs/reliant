@@ -172,13 +172,18 @@ const (
 	// Sends an APPROVED GTM email item, behind the owner's approval card.
 	ToolSendGtmEmail = "send_gtm_email"
 	// Write the positioning, and list and propose facts (the claims
-	// registry); a person verifies.
+	// registry); a person verifies, an agent only on evidence the server
+	// checks.
 	ToolSaveGtmPositioning = "save_gtm_positioning"
 	ToolListGtmFacts       = "list_gtm_facts"
 	ToolSaveGtmFact        = "save_gtm_fact"
 	// Set the org's first-party domains, repos and product names: where a
 	// SOURCED fact's evidence must be.
 	ToolSaveGtmFirstPartySources = "save_gtm_first_party_sources"
+	// Read and record an org's metric values by hand, for orgs whose product
+	// sends no product events (gtm_metric_tools.go); a person verifies.
+	ToolListGtmMetrics = "list_gtm_metrics"
+	ToolSaveGtmMetric  = "save_gtm_metric"
 	// GTM linked workflows (gtm_workflow_tools.go).
 	ToolLinkGtmWorkflow        = "link_gtm_workflow"
 	ToolGetGtmWorkflowTemplate = "get_gtm_workflow_template"
@@ -211,6 +216,15 @@ const (
 	// The reply watcher's step: record a new Gmail message as a reply to a
 	// sent GTM email (node-exposed; node_exposure.go).
 	ToolRecordGtmReply = "record_gtm_reply"
+	// GTM events: read them, record a chat's (SUGGESTED) and the people
+	// met there, and the event finder's first and last steps
+	// (node-exposed; node_exposure.go).
+	ToolListGtmEvents           = "list_gtm_events"
+	ToolSaveGtmEvent            = "save_gtm_event"
+	ToolLinkGtmEventContact     = "link_gtm_event_contact"
+	ToolGetGtmEventFinderConfig = "get_gtm_event_finder_config"
+	ToolSaveGtmEvents           = "save_gtm_events"
+	ToolParseGtmEventFeed       = "parse_gtm_event_feed"
 )
 
 // AllToolNames returns all known tool names for validation.
@@ -226,12 +240,15 @@ var AllToolNames = []string{
 	ToolListGtmChannels, ToolSaveGtmChannel, ToolGetGtmPositioning, ToolCheckGtmClaims,
 	ToolReadProductAnalytics, ToolAttachGtmAsset, ToolSendGtmEmail,
 	ToolSaveGtmPositioning, ToolListGtmFacts, ToolSaveGtmFact, ToolSaveGtmFirstPartySources,
+	ToolListGtmMetrics, ToolSaveGtmMetric,
 	ToolLinkGtmWorkflow, ToolGetGtmWorkflowTemplate,
 	ToolListGtmCampaignSteps, ToolUpdateGtmCampaignStep,
 	ToolSaveGtmProspect, ToolListGtmProspects, ToolSetGtmProspectStatus,
 	ToolGetGtmDraftingBrief, ToolGetGtmCampaignBrief, ToolListGtmAngles, ToolSaveGtmAngle,
 	ToolGetGtmThread, ToolRecordGtmReply,
 	ToolListGtmCrmOutbox, ToolAckGtmCrmSync, ToolPlanGtmCrmSetup, ToolResolveGtmCrmStage,
+	ToolListGtmEvents, ToolSaveGtmEvent, ToolLinkGtmEventContact, ToolGetGtmEventFinderConfig, ToolSaveGtmEvents,
+	ToolParseGtmEventFeed,
 	ToolProveTest,
 	ToolFetch, ToolWebSearch,
 	ToolCreatePlan, ToolUpdatePlan, ToolGetPlan,
@@ -273,7 +290,7 @@ var AllToolNames = []string{
 	"github__code_search", "github__workflow_dispatch", "github__check_run_list",
 	"github__branch_rules", "github__compare", "github__commit_statuses",
 	"gmail__message_send", "gmail__draft_create", "gmail__message_list", "gmail__message_get", "gmail__thread_get", "gmail__label_list",
-	"gmail__sendas_list",
+	"gmail__sendas_list", "gmail__attachment_get",
 	"google_calendar__calendar_list", "google_calendar__event_list", "google_calendar__event_get", "google_calendar__event_create",
 	"google_calendar__event_update", "google_calendar__event_delete",
 	"google_sheets__spreadsheet_create", "google_sheets__spreadsheet_get", "google_sheets__values_get", "google_sheets__values_batch_get",
@@ -287,12 +304,21 @@ var AllToolNames = []string{
 	"google_drive__resolve_comment_thread", "google_drive__search_files", "google_drive__share_file",
 	"google_drive__trash_file", "google_drive__update_file", "google_drive__upload_file_revision",
 	"google_docs__read_doc", "google_docs__update_doc",
+	// Derived from the gmail MCP snapshot (agent tools only, as above).
+	"gmail__create_draft", "gmail__create_label", "gmail__forward", "gmail__get_draft", "gmail__get_message",
+	"gmail__get_thread", "gmail__label_message", "gmail__label_thread", "gmail__list_drafts", "gmail__list_filters",
+	"gmail__list_labels", "gmail__mark_message_spam", "gmail__mark_thread_spam", "gmail__reply", "gmail__search_threads",
+	"gmail__send_message", "gmail__trash_message", "gmail__trash_thread", "gmail__unlabel_message", "gmail__unlabel_thread",
+	"gmail__unmark_message_spam", "gmail__unmark_thread_spam", "gmail__untrash_message", "gmail__untrash_thread",
+	"gmail__update_draft", "gmail__update_label", "gmail__update_message_labels",
 	"slack__message_post", "slack__message_reply", "slack__message_update", "slack__reaction_add",
 	"slack__user_lookup_by_email", "slack__conversations_list", "slack__conversations_history",
 	"slack__conversations_replies",
 	"twilio__message_send", "twilio__message_get", "twilio__message_list", "twilio__phone_number_list",
 	"sentry__project_list", "sentry__issue_list", "sentry__issue_get", "sentry__event_get", "sentry__issue_update",
 	"growth__inbox_status", "growth__agent_run_list", "growth__agent_run_create",
+	"apollo__people_search", "apollo__organizations_search", "apollo__people_enrich", "apollo__profile_get",
+	"attio__self_get",
 	// Scenarios
 	ToolListScenarios, ToolViewScenario, ToolEditScenario, ToolWriteScenario, ToolDeleteScenario, ToolRunScenario,
 }
@@ -327,8 +353,8 @@ var AllToolTags = []string{
 // cannot be imported here. TestNodeExposedToolNamesMatchTable in the tools
 // package holds the two equal; if it fails, node_exposure.go is authoritative.
 var NodeExposedToolNames = []string{
-	ToolAckGtmCrmSync, ToolGenerateImage, ToolGetRun, ToolListGtmCrmOutbox, ToolPlanGtmCrmSetup, ToolRecordGtmReply,
-	ToolReportBug, ToolResolveGtmCrmStage, ToolSendToRun,
+	ToolAckGtmCrmSync, ToolGenerateImage, ToolGetGtmEventFinderConfig, ToolGetRun, ToolListGtmCrmOutbox, ToolPlanGtmCrmSetup,
+	ToolParseGtmEventFeed, ToolRecordGtmReply, ToolReportBug, ToolResolveGtmCrmStage, ToolSaveGtmEvents, ToolSendToRun,
 }
 
 // IsNodeExposedToolName reports whether an invoke_tool node may name tool.

@@ -233,6 +233,20 @@ func everyRPC() map[string]rpcCall {
 			_, err := s.ListCampaignWorkflows(ctx, connect.NewRequest(&pb.ListCampaignWorkflowsRequest{OrgId: org, CampaignId: id}))
 			return err
 		},
+		"ListMetricSnapshots": func(ctx context.Context, s *gtm.Service, org, _ string) error {
+			_, err := s.ListMetricSnapshots(ctx, connect.NewRequest(&pb.ListMetricSnapshotsRequest{OrgId: org}))
+			return err
+		},
+		"UpsertMetricSnapshot": func(ctx context.Context, s *gtm.Service, org, _ string) error {
+			_, err := s.UpsertMetricSnapshot(ctx, connect.NewRequest(&pb.UpsertMetricSnapshotRequest{
+				OrgId: org, MetricKey: proto.String("mau"), PeriodStart: proto.String("2026-11-01"), PeriodEnd: proto.String("2026-11-30"), Value: proto.Float64(120),
+			}))
+			return err
+		},
+		"RenderDeck": func(ctx context.Context, s *gtm.Service, org, _ string) error {
+			_, err := s.RenderDeck(ctx, connect.NewRequest(&pb.RenderDeckRequest{OrgId: org, Title: "Seed", BodyMd: "# One\n\n---\n\n## Two"}))
+			return err
+		},
 		"LinkCampaignWorkflow": func(ctx context.Context, s *gtm.Service, org, id string) error {
 			_, err := s.LinkCampaignWorkflow(ctx, connect.NewRequest(&pb.LinkCampaignWorkflowRequest{
 				OrgId: org, CampaignId: id, WorkflowId: id, Purpose: pb.GtmWorkflowPurpose_GTM_WORKFLOW_PURPOSE_DRAFTER,
@@ -464,6 +478,59 @@ func everyRPC() map[string]rpcCall {
 		},
 		"GetDraftingBrief": func(ctx context.Context, s *gtm.Service, org, id string) error {
 			_, err := s.GetDraftingBrief(ctx, connect.NewRequest(&pb.GetDraftingBriefRequest{OrgId: org, CampaignId: id}))
+			return err
+		},
+		// Events (gtm_events.proto).
+		"UpdateGtmEventPreferences": func(ctx context.Context, s *gtm.Service, org, _ string) error {
+			_, err := s.UpdateGtmEventPreferences(ctx, connect.NewRequest(&pb.UpdateGtmEventPreferencesRequest{
+				OrgId: org, Preferences: &pb.GtmEventPreferences{HomeLabel: "Miami, FL", HomeCities: []string{"Miami"}},
+			}))
+			return err
+		},
+		"ListEvents": func(ctx context.Context, s *gtm.Service, org, id string) error {
+			_, err := s.ListEvents(ctx, connect.NewRequest(&pb.ListEventsRequest{OrgId: org, CampaignId: proto.String(id)}))
+			return err
+		},
+		"GetEvent": func(ctx context.Context, s *gtm.Service, org, id string) error {
+			_, err := s.GetEvent(ctx, connect.NewRequest(&pb.GetEventRequest{OrgId: org, Id: id}))
+			return err
+		},
+		"UpsertEvent": func(ctx context.Context, s *gtm.Service, org, _ string) error {
+			_, err := s.UpsertEvent(ctx, connect.NewRequest(&pb.UpsertEventRequest{OrgId: org, Name: "KCD Florida", StartsOn: "2027-02-19"}))
+			return err
+		},
+		"SetEventStatus": func(ctx context.Context, s *gtm.Service, org, id string) error {
+			_, err := s.SetEventStatus(ctx, connect.NewRequest(&pb.SetEventStatusRequest{
+				OrgId: org, Id: id, ExpectedRevision: 1, Status: pb.GtmEventStatus_GTM_EVENT_STATUS_REGISTERED,
+			}))
+			return err
+		},
+		"DeleteEvent": func(ctx context.Context, s *gtm.Service, org, id string) error {
+			_, err := s.DeleteEvent(ctx, connect.NewRequest(&pb.DeleteEventRequest{OrgId: org, Id: id}))
+			return err
+		},
+		"AddEventContacts": func(ctx context.Context, s *gtm.Service, org, id string) error {
+			_, err := s.AddEventContacts(ctx, connect.NewRequest(&pb.AddEventContactsRequest{
+				OrgId: org, EventId: id, Contacts: []*pb.GtmEventContactInput{{ContactId: id}},
+			}))
+			return err
+		},
+		"RemoveEventContact": func(ctx context.Context, s *gtm.Service, org, id string) error {
+			_, err := s.RemoveEventContact(ctx, connect.NewRequest(&pb.RemoveEventContactRequest{OrgId: org, EventId: id, ContactId: id}))
+			return err
+		},
+		"ListEventSources": func(ctx context.Context, s *gtm.Service, org, _ string) error {
+			_, err := s.ListEventSources(ctx, connect.NewRequest(&pb.ListEventSourcesRequest{OrgId: org}))
+			return err
+		},
+		"UpsertEventSource": func(ctx context.Context, s *gtm.Service, org, _ string) error {
+			_, err := s.UpsertEventSource(ctx, connect.NewRequest(&pb.UpsertEventSourceRequest{
+				OrgId: org, Kind: pb.GtmEventSourceKind_GTM_EVENT_SOURCE_KIND_ICAL, Url: "https://example.com/miami.ics", Enabled: true,
+			}))
+			return err
+		},
+		"DeleteEventSource": func(ctx context.Context, s *gtm.Service, org, id string) error {
+			_, err := s.DeleteEventSource(ctx, connect.NewRequest(&pb.DeleteEventSourceRequest{OrgId: org, Id: id}))
 			return err
 		},
 	}
@@ -784,7 +851,7 @@ func TestGtmViewerMatrix(t *testing.T) {
 			SourceUrl: proto.String("https://example.com/pricing"), SourceKind: pb.GtmClaimSourceKind_GTM_CLAIM_SOURCE_KIND_PRICING_CATALOG.Enum(),
 		}
 		_, err = svc.UpsertClaim(token, connect.NewRequest(verify))
-		assert.Equal(t, connect.CodePermissionDenied, svcerr.Code(err), "a token may not verify")
+		assert.Equal(t, connect.CodePermissionDenied, svcerr.Code(err), "a token may not verify a fact a person added")
 
 		_, err = svc.ResolveItemSend(token, connect.NewRequest(&pb.ResolveItemSendRequest{OrgId: orgA, Id: itemID, ApprovalHash: "h"}))
 		assert.Equal(t, connect.CodePermissionDenied, svcerr.Code(err), "a token may not resolve a send")
@@ -797,8 +864,69 @@ func TestGtmViewerMatrix(t *testing.T) {
 		require.NoError(t, err)
 		assert.Equal(t, pb.GtmClaimStatus_GTM_CLAIM_STATUS_VERIFIED, verified.Msg.GetClaim().GetStatus())
 		assert.Equal(t, "alice", verified.Msg.GetClaim().GetVerifiedBy())
+		assert.Equal(t, pb.GtmActorKind_GTM_ACTOR_KIND_PERSON, verified.Msg.GetClaim().GetVerifiedByKind())
+		assert.Equal(t, pb.GtmVerificationMethod_GTM_VERIFICATION_METHOD_PERSON, verified.Msg.GetClaim().GetVerificationMethod())
 		_, err = svc.ResolveItemSend(alice, connect.NewRequest(&pb.ResolveItemSendRequest{OrgId: orgA, Id: itemID, ApprovalHash: "h"}))
 		assert.Equal(t, connect.CodeFailedPrecondition, svcerr.Code(err), "a person gets past the person check; the item is not held")
+	})
+
+	t.Run("metric snapshots: a token records unverified values with a source, a session verifies", func(t *testing.T) {
+		token := tokenCtx("alice", orgA)
+		record := &pb.UpsertMetricSnapshotRequest{
+			OrgId: orgA, MetricKey: proto.String("Revenue USD"), PeriodStart: proto.String("2026-11-01"), PeriodEnd: proto.String("2026-11-30"),
+			Value: proto.Float64(4200.5), Unit: proto.String("USD"),
+		}
+		_, err := svc.UpsertMetricSnapshot(token, connect.NewRequest(record))
+		assert.Equal(t, connect.CodeInvalidArgument, svcerr.Code(err), "an agent's value names its source")
+		record.Source = proto.String("Stripe export, 2026-12-01")
+		rec, err := svc.UpsertMetricSnapshot(token, connect.NewRequest(record))
+		require.NoError(t, err)
+		got := rec.Msg.GetSnapshot()
+		assert.True(t, rec.Msg.GetCreated())
+		assert.Equal(t, "revenue_usd", got.GetMetricKey())
+		assert.Equal(t, "2026-11-01", got.GetPeriodStart(), "a DATE round-trips as the day it was")
+		assert.Equal(t, "2026-11-30", got.GetPeriodEnd())
+		assert.InDelta(t, 4200.5, got.GetValue(), 0)
+		assert.Equal(t, pb.GtmMetricSnapshotStatus_GTM_METRIC_SNAPSHOT_STATUS_UNVERIFIED, got.GetStatus())
+		assert.Equal(t, pb.GtmActorKind_GTM_ACTOR_KIND_AGENT, got.GetRecordedByKind())
+
+		_, err = svc.UpsertMetricSnapshot(alice, connect.NewRequest(record))
+		assert.Equal(t, connect.CodeAlreadyExists, svcerr.Code(err), "one live value per metric and period")
+
+		verify := &pb.UpsertMetricSnapshotRequest{OrgId: orgA, Id: got.GetId(), ExpectedRevision: 1, Status: pb.GtmMetricSnapshotStatus_GTM_METRIC_SNAPSHOT_STATUS_VERIFIED.Enum()}
+		_, err = svc.UpsertMetricSnapshot(token, connect.NewRequest(verify))
+		assert.Equal(t, connect.CodePermissionDenied, svcerr.Code(err), "a token may not verify")
+		verified, err := svc.UpsertMetricSnapshot(alice, connect.NewRequest(verify))
+		require.NoError(t, err)
+		assert.Equal(t, pb.GtmMetricSnapshotStatus_GTM_METRIC_SNAPSHOT_STATUS_VERIFIED, verified.Msg.GetSnapshot().GetStatus())
+		assert.Equal(t, "alice", verified.Msg.GetSnapshot().GetVerifiedBy())
+
+		list, err := svc.ListMetricSnapshots(alice, connect.NewRequest(&pb.ListMetricSnapshotsRequest{OrgId: orgA, From: "2026-11-30", To: "2026-12-31"}))
+		require.NoError(t, err)
+		require.Len(t, list.Msg.GetSnapshots(), 1, "a period ending on from overlaps the window")
+		none, err := svc.ListMetricSnapshots(alice, connect.NewRequest(&pb.ListMetricSnapshotsRequest{OrgId: orgA, From: "2026-12-01"}))
+		require.NoError(t, err)
+		assert.Empty(t, none.Msg.GetSnapshots())
+		other, err := svc.ListMetricSnapshots(sessionCtx(t, "bob"), connect.NewRequest(&pb.ListMetricSnapshotsRequest{OrgId: orgB}))
+		require.NoError(t, err)
+		assert.Empty(t, other.Msg.GetSnapshots(), "org A's values are never org B's")
+	})
+
+	t.Run("a DECK item is stored (the widened format CHECKs) and renders for a token", func(t *testing.T) {
+		token := tokenCtx("alice", orgA)
+		body := "# Seed\n\nNote: open with it\n\n---\n\n## Traction\n\nSource: analytics"
+		item, err := svc.CreateItem(token, connect.NewRequest(&pb.CreateItemRequest{OrgId: orgA, Format: pb.GtmItemFormat_GTM_ITEM_FORMAT_DECK, Title: "Seed deck", BodyMd: body}))
+		require.NoError(t, err)
+		assert.Equal(t, pb.GtmItemFormat_GTM_ITEM_FORMAT_DECK, item.Msg.GetItem().GetFormat())
+		got, err := svc.GetItem(alice, connect.NewRequest(&pb.GetItemRequest{OrgId: orgA, Id: item.Msg.GetItem().GetId()}))
+		require.NoError(t, err)
+		assert.Equal(t, pb.GtmItemFormat_GTM_ITEM_FORMAT_DECK, got.Msg.GetItem().GetFormat())
+		page, err := svc.RenderDeck(token, connect.NewRequest(&pb.RenderDeckRequest{OrgId: orgA, Title: "Seed deck", BodyMd: body, OmitNotes: true}))
+		require.NoError(t, err)
+		assert.EqualValues(t, 2, page.Msg.GetSlideCount())
+		assert.NotContains(t, page.Msg.GetHtml(), "open with it")
+		_, err = svc.RenderDeck(alice, connect.NewRequest(&pb.RenderDeckRequest{OrgId: orgA, BodyMd: "\n---\n"}))
+		assert.Equal(t, connect.CodeInvalidArgument, svcerr.Code(err))
 	})
 
 	t.Run("the strategy library, positioning and a strategy from it, mapped both ways", func(t *testing.T) {

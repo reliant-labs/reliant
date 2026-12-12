@@ -9,8 +9,18 @@ import (
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 )
 
-// ListConnectionGrants lists a connection's grants. The grants API is declared on the wire ahead of its
-// behaviour; until the behaviour lands every call is refused the same way.
-func (s *Service) ListConnectionGrants(_ context.Context, _ *connect.Request[reliantv1.ListConnectionGrantsRequest]) (*connect.Response[reliantv1.ListConnectionGrantsResponse], error) {
-	return nil, svcerr.Unimplemented("connection grants are not available yet")
+func (s *Service) ListConnectionGrants(ctx context.Context, req *connect.Request[reliantv1.ListConnectionGrantsRequest]) (*connect.Response[reliantv1.ListConnectionGrantsResponse], error) {
+	a, err := s.grantCaller(ctx, req.Msg.OwnerOrgId)
+	if err != nil {
+		return nil, err
+	}
+	_, grants, err := s.deps.Grants.ListGrants(ctx, a, req.Msg.GetConnectionId(), req.Msg.GetIncludeRevoked())
+	if err != nil {
+		return nil, svcerr.WrapOr(err, svcerr.Internal("connection service error"))
+	}
+	out := make([]*reliantv1.ConnectionGrant, 0, len(grants))
+	for i := range grants {
+		out = append(out, s.grantToProto(ctx, &grants[i]))
+	}
+	return connect.NewResponse(&reliantv1.ListConnectionGrantsResponse{Grants: out}), nil
 }

@@ -34,10 +34,12 @@ func (s *Service) CreateItem(
 		EmailTo:           m.GetEmailTo(),
 		EmailSubject:      m.GetEmailSubject(),
 		ContactID:         m.GetContactId(),
+		EventID:           m.GetEventId(),
 		FollowUpOfItemID:  m.GetFollowUpOfItemId(),
 		FollowUpAfterDays: m.GetFollowUpAfterDays(),
 		InThread:          m.InThread,
 		PublishPRURL:      m.GetPublishPrUrl(),
+		UTMTagging:        enumIn[gtmsvc.UTMTagging](m.GetUtmTagging()),
 	})
 	if err != nil {
 		return nil, wireErr(err)

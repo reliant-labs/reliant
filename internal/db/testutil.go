@@ -6,8 +6,10 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"database/sql"
+	"database/sql/driver"
 	"encoding/base64"
 	"encoding/hex"
+	"errors"
 	"flag"
 	"fmt"
 	"io/fs"
@@ -17,7 +19,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/reliant-labs/forge/pkg/crypto"
+	"github.com/reliant-labs/forge/pkg/observe/dbtrace"
 	"github.com/reliant-labs/forge/pkg/pgtest"
 	forgedb "github.com/reliant-labs/reliant/db"
 	"github.com/reliant-labs/reliant/internal/credentials/connectionvault"
@@ -450,13 +454,87 @@ func newTestDatabase(tb testing.TB) (*sql.DB, string, func()) {
 	}
 	s := currentTestDBSupply()
 	if s == nil {
-		return cloneTestTemplate(tb, key, buildMigratedTemplate)
+		raw, dsn, cleanup := cloneTestTemplate(tb, key, buildMigratedTemplate)
+		return waitForTestConnections(tb, raw, dsn, cleanup)
 	}
 	if d, ok := s.take(); ok {
-		return d.raw, d.dsn, s.dropLater(d.cleanup)
+		return waitForTestConnections(tb, d.raw, d.dsn, s.dropLater(d.cleanup))
 	}
 	raw, dsn, cleanup := cloneTestTemplate(tb, key, buildMigratedTemplate)
-	return raw, dsn, s.dropLater(cleanup)
+	return waitForTestConnections(tb, raw, dsn, s.dropLater(cleanup))
+}
+
+// testConnectWait bounds how long a test database's pool keeps retrying a
+// connection the server refused for want of a slot (tooManyClientsConnector).
+const testConnectWait = 30 * time.Second
+
+// waitForTestConnections replaces pgtest's pool on a test database with one
+// whose new connections wait out a full server instead of failing.
+//
+// The pgtest server is shared by every test process of the user on the
+// machine, under one max_connections (200). A merge gate's full `go test`
+// fan-out can fill it for a moment, and the test that opens a connection then
+// failed with "FATAL: sorry, too many clients already" (SQLSTATE 53300) — in
+// whichever package happened to be dialing, at a commit that changed nothing
+// it ran (TestConcurrentChatUpdatesAreContiguous and
+// TestPRRecordConcurrentFirstDeliveries at reliant 620229b2e). A slot frees as
+// soon as another test's connection closes, so the new pool retries that one
+// refusal with backoff, for up to testConnectWait; every other connect error
+// fails as before. The handle is a different pool on the same database with
+// the same driver: nothing a test can observe changes.
+func waitForTestConnections(tb testing.TB, raw *sql.DB, dsn string, cleanup func()) (*sql.DB, string, func()) {
+	tb.Helper()
+	base, err := driverConnector(raw.Driver(), dsn)
+	if err != nil {
+		cleanup()
+		tb.Fatalf("test database connector: %v", err)
+	}
+	// pgtest's pool holds a connection from its ping; the new pool replaces it.
+	_ = raw.Close()
+	pool := dbtrace.OpenDB(tooManyClientsConnector{Connector: base})
+	return pool, dsn, func() {
+		_ = pool.Close()
+		cleanup()
+	}
+}
+
+func driverConnector(drv driver.Driver, dsn string) (driver.Connector, error) {
+	if dc, ok := drv.(driver.DriverContext); ok {
+		return dc.OpenConnector(dsn)
+	}
+	return dsnConnector{dsn: dsn, drv: drv}, nil
+}
+
+type dsnConnector struct {
+	dsn string
+	drv driver.Driver
+}
+
+func (c dsnConnector) Connect(context.Context) (driver.Conn, error) { return c.drv.Open(c.dsn) }
+func (c dsnConnector) Driver() driver.Driver                        { return c.drv }
+
+// tooManyClientsConnector retries a connect the server refused with SQLSTATE
+// 53300 (too_many_connections), for up to testConnectWait.
+type tooManyClientsConnector struct {
+	driver.Connector
+}
+
+func (c tooManyClientsConnector) Connect(ctx context.Context) (driver.Conn, error) {
+	deadline := time.Now().Add(testConnectWait)
+	delay := 20 * time.Millisecond
+	for {
+		conn, err := c.Connector.Connect(ctx)
+		var pgErr *pgconn.PgError
+		if err == nil || !errors.As(err, &pgErr) || pgErr.Code != "53300" || time.Now().Add(delay).After(deadline) {
+			return conn, err
+		}
+		select {
+		case <-ctx.Done():
+			return nil, err
+		case <-time.After(delay):
+		}
+		delay = min(2*delay, time.Second)
+	}
 }
 
 // buildMigratedTemplate migrates and seeds the empty template database at dsn.

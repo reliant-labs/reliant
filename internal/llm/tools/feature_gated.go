@@ -44,6 +44,8 @@ var featureGatedTools = map[string]featuregate.Feature{
 	ToolListGtmFacts:             featuregate.GTM,
 	ToolSaveGtmFact:              featuregate.GTM,
 	ToolSaveGtmFirstPartySources: featuregate.GTM,
+	ToolListGtmMetrics:           featuregate.GTM,
+	ToolSaveGtmMetric:            featuregate.GTM,
 	ToolLinkGtmWorkflow:          featuregate.GTM,
 	ToolGetGtmWorkflowTemplate:   featuregate.GTM,
 	// GTM outreach (gtm_outreach_tools.go).
@@ -66,6 +68,13 @@ var featureGatedTools = map[string]featuregate.Feature{
 	ToolResolveGtmCrmStage: featuregate.GTM,
 	// The reply watcher's step (gtm_reply_tools.go).
 	ToolRecordGtmReply: featuregate.GTM,
+	// Events (gtm_event_tools.go).
+	ToolListGtmEvents:           featuregate.GTM,
+	ToolSaveGtmEvent:            featuregate.GTM,
+	ToolLinkGtmEventContact:     featuregate.GTM,
+	ToolGetGtmEventFinderConfig: featuregate.GTM,
+	ToolSaveGtmEvents:           featuregate.GTM,
+	ToolParseGtmEventFeed:       featuregate.GTM,
 }
 
 // featureGatedOverride replaces featureGatedTools for the length of a test

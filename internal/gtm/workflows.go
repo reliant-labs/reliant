@@ -40,12 +40,20 @@ const (
 	WorkflowCRMSync        WorkflowPurpose = "GTM_WORKFLOW_PURPOSE_CRM_SYNC"
 	WorkflowBlogPublisher  WorkflowPurpose = "GTM_WORKFLOW_PURPOSE_BLOG_PUBLISHER"
 	WorkflowOther          WorkflowPurpose = "GTM_WORKFLOW_PURPOSE_OTHER"
+	// WorkflowEventFinder and WorkflowEventFollowUp are org-wide, like the
+	// reply watcher: their templates declare no campaign_id.
+	WorkflowEventFinder   WorkflowPurpose = "GTM_WORKFLOW_PURPOSE_EVENT_FINDER"
+	WorkflowEventFollowUp WorkflowPurpose = "GTM_WORKFLOW_PURPOSE_EVENT_FOLLOW_UP"
 )
 
 var workflowPurposes = []WorkflowPurpose{
 	WorkflowProspectFinder, WorkflowDrafter, WorkflowReplyWatcher, WorkflowFollowUpSender,
-	WorkflowCRMSync, WorkflowBlogPublisher, WorkflowOther,
+	WorkflowCRMSync, WorkflowBlogPublisher, WorkflowOther, WorkflowEventFinder, WorkflowEventFollowUp,
 }
+
+// orgWidePurposes are the purposes whose templates work for no one
+// campaign, so declare no inputs.campaign_id.
+var orgWidePurposes = []WorkflowPurpose{WorkflowReplyWatcher, WorkflowEventFinder, WorkflowEventFollowUp}
 
 // WorkflowTemplateSource is who wrote a workflow template.
 type WorkflowTemplateSource string
@@ -790,8 +798,9 @@ func checkMachinePoolID(id string) error {
 
 // CheckWorkflowTemplateDefinition is a template definition's rule, for a
 // template of purpose: workflow YAML (a mapping) with a name, that declares
-// inputs.campaign_id (but a reply watcher's: one per mailbox covers every
-// campaign its owner sends for, so it works for no one campaign) and never
+// inputs.campaign_id (but an org-wide one's, orgWidePurposes: one reply
+// watcher per mailbox covers every campaign its owner sends for, and the
+// event workflows work for the org, so none works for one campaign) and never
 // says enabled, at its top level or on a trigger: a person enables the
 // workflow made from it. It does not run the workflow validator, which the
 // workflow's own save does.
@@ -814,7 +823,7 @@ func CheckWorkflowTemplateDefinition(purpose WorkflowPurpose, def string) error 
 	case doc.Enabled != nil:
 		return invalid("definition", "no enabled: a person enables the workflow")
 	}
-	if _, ok := doc.Inputs["campaign_id"]; !ok && purpose != WorkflowReplyWatcher {
+	if _, ok := doc.Inputs["campaign_id"]; !ok && !slices.Contains(orgWidePurposes, purpose) {
 		return invalid("definition", "inputs.campaign_id: the campaign the workflow works for")
 	}
 	for _, t := range doc.Triggers {

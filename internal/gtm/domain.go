@@ -142,6 +142,9 @@ type Campaign struct {
 	DirectionUpdatedBy     string
 	DirectionUpdatedByKind ActorKindName
 	DirectionUpdatedAt     *time.Time
+	// UTMCampaign is the utm_campaign its items' links are tagged with
+	// (links.go); "" until the first tag assigns one from its name.
+	UTMCampaign string
 }
 
 // CampaignDetail is a campaign with the items linked to it, capped at
@@ -185,6 +188,8 @@ type Item struct {
 	PublishedURL string
 	// ContactID is the contact it is for; "" for none.
 	ContactID string
+	// EventID is the event it was drafted for; "" for none. Not content.
+	EventID string
 	// ContactNote, on a save's result only (never stored), says why the
 	// save did not move the contact's campaign status (the contact is not
 	// one of the recipients); "" otherwise.
@@ -218,6 +223,16 @@ type Item struct {
 	Revision          int32
 	CreatedAt         time.Time
 	UpdatedAt         time.Time
+	// UTMTagging is whether its links are tagged when it is saved
+	// (links.go); OFF strips no tag already there.
+	UTMTagging UTMTagging
+	// TaggedLinks counts its links to the org's first-party domains that
+	// carry utm_* parameters (GetItem and a save's result only; 0 in every
+	// list).
+	TaggedLinks int
+	// LinkNote, on a save's result and GetItem only (never stored), says why
+	// its links are not tagged, or why one was left untagged; "" otherwise.
+	LinkNote string
 }
 
 // Positioning is the org's positioning and audiences. Revision 0 is "none yet".
@@ -381,9 +396,14 @@ type Claim struct {
 	Excerpt string
 	// CreatedByKind is who added it, fixed at creation.
 	CreatedByKind WrittenBy
-	Revision      int32
-	CreatedAt     time.Time
-	UpdatedAt     time.Time
+	// VerifiedByKind and VerificationMethod are who verified it and how;
+	// "" when it is not verified, or a person verified it before they were
+	// recorded.
+	VerifiedByKind     WrittenBy
+	VerificationMethod VerificationMethod
+	Revision           int32
+	CreatedAt          time.Time
+	UpdatedAt          time.Time
 	// SourceRevoked, set by ListClaims, marks a SOURCED claim whose source is
 	// no longer one of the org's first-party sources: claim checks treat it as
 	// unverified.
@@ -411,6 +431,9 @@ type ClaimFinding struct {
 	// ClaimClass is the mention's claim class (claimcheck.Class*): only a
 	// first_party claim may rest on a SOURCED fact.
 	ClaimClass string
+	// ClaimVerifiedByKind, on MATCHED_VERIFIED, is who verified the claim
+	// it matched: a person, or an agent on a quote the server found.
+	ClaimVerifiedByKind WrittenBy
 }
 
 // Paging. A page size of 0 is the default; above the maximum is refused.
@@ -489,6 +512,9 @@ type CreateCampaignInput struct {
 	TemplateKey string
 	// DirectionMD is the agent direction (MaxDirectionLen).
 	DirectionMD string
+	// UTMCampaign is its utm_campaign key; "" assigns one from its name
+	// when an item's link first needs it.
+	UTMCampaign string
 }
 
 // UpdateCampaignInput is the input to Service.UpdateCampaign. A nil field is
@@ -512,6 +538,9 @@ type UpdateCampaignInput struct {
 	PlannedFormats    *[]ItemFormat
 	// DirectionMD, when set, replaces the agent direction ("" clears it).
 	DirectionMD *string
+	// UTMCampaign, when set, renames its utm_campaign key. Links already
+	// out keep the old key, which stays the campaign's for attribution.
+	UTMCampaign *string
 }
 
 // ListItemsInput is the input to Service.ListItems.
@@ -537,6 +566,9 @@ type ListItemsInput struct {
 	NeedsResponse *bool
 	// ContactID, when set, lists only the contact's items.
 	ContactID *string
+	// EventID, when set, lists only the event's items; "" those for no
+	// event.
+	EventID   *string
 	PageSize  int
 	PageToken string
 }
@@ -582,6 +614,10 @@ type CreateItemInput struct {
 	// PublishPRURL is the pull request opened for it (http or https); ""
 	// for none.
 	PublishPRURL string
+	// UTMTagging is whether its links are tagged; "" is AUTO.
+	UTMTagging UTMTagging
+	// EventID is an event of the org it is drafted for; "" for none.
+	EventID string
 }
 
 // UpdateItemInput is the input to Service.UpdateItem. A nil field is left
@@ -623,6 +659,12 @@ type UpdateItemInput struct {
 	// (http or https; "" clears it). Not a content edit: an agent may
 	// record it on an item it may not otherwise edit, alone.
 	PublishPRURL *string
+	// UTMTagging, when set, turns tagging its links on (AUTO) or off. Not a
+	// content edit: turning it off strips no tag.
+	UTMTagging *UTMTagging
+	// EventID, when non-nil, links that event; "" unlinks it. Not a
+	// content edit.
+	EventID *string
 }
 
 // ResolveInDoubtSendInput is the input to Service.ResolveInDoubtSend.

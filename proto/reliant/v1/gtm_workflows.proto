@@ -33,6 +33,12 @@ enum GtmWorkflowPurpose {
   // Publishes approved long posts to the org's site.
   GTM_WORKFLOW_PURPOSE_BLOG_PUBLISHER = 6;
   GTM_WORKFLOW_PURPOSE_OTHER = 7;
+  // Suggests events (conferences, meetups) under the org's location rule,
+  // org-wide: no campaign.
+  GTM_WORKFLOW_PURPOSE_EVENT_FINDER = 8;
+  // Drafts follow-ups to the people met at an attended event, org-wide: no
+  // campaign.
+  GTM_WORKFLOW_PURPOSE_EVENT_FOLLOW_UP = 9;
 }
 
 // GtmWorkflowTemplateSource is who wrote a workflow template.

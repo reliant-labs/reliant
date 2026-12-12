@@ -43,6 +43,12 @@ const (
 	// Publishes approved long posts to the org's site.
 	GtmWorkflowPurpose_GTM_WORKFLOW_PURPOSE_BLOG_PUBLISHER GtmWorkflowPurpose = 6
 	GtmWorkflowPurpose_GTM_WORKFLOW_PURPOSE_OTHER          GtmWorkflowPurpose = 7
+	// Suggests events (conferences, meetups) under the org's location rule,
+	// org-wide: no campaign.
+	GtmWorkflowPurpose_GTM_WORKFLOW_PURPOSE_EVENT_FINDER GtmWorkflowPurpose = 8
+	// Drafts follow-ups to the people met at an attended event, org-wide: no
+	// campaign.
+	GtmWorkflowPurpose_GTM_WORKFLOW_PURPOSE_EVENT_FOLLOW_UP GtmWorkflowPurpose = 9
 )
 
 // Enum value maps for GtmWorkflowPurpose.
@@ -56,6 +62,8 @@ var (
 		5: "GTM_WORKFLOW_PURPOSE_CRM_SYNC",
 		6: "GTM_WORKFLOW_PURPOSE_BLOG_PUBLISHER",
 		7: "GTM_WORKFLOW_PURPOSE_OTHER",
+		8: "GTM_WORKFLOW_PURPOSE_EVENT_FINDER",
+		9: "GTM_WORKFLOW_PURPOSE_EVENT_FOLLOW_UP",
 	}
 	GtmWorkflowPurpose_value = map[string]int32{
 		"GTM_WORKFLOW_PURPOSE_UNSPECIFIED":      0,
@@ -66,6 +74,8 @@ var (
 		"GTM_WORKFLOW_PURPOSE_CRM_SYNC":         5,
 		"GTM_WORKFLOW_PURPOSE_BLOG_PUBLISHER":   6,
 		"GTM_WORKFLOW_PURPOSE_OTHER":            7,
+		"GTM_WORKFLOW_PURPOSE_EVENT_FINDER":     8,
+		"GTM_WORKFLOW_PURPOSE_EVENT_FOLLOW_UP":  9,
 	}
 )
 
@@ -1429,7 +1439,7 @@ const file_reliant_v1_gtm_workflows_proto_rawDesc = "" +
 	"\x0e_needs_machine\"w\n" +
 	"\x1eUpsertWorkflowTemplateResponse\x12;\n" +
 	"\btemplate\x18\x01 \x01(\v2\x1f.reliant.v1.GtmWorkflowTemplateR\btemplate\x12\x18\n" +
-	"\acreated\x18\x02 \x01(\bR\acreated*\xc5\x02\n" +
+	"\acreated\x18\x02 \x01(\bR\acreated*\x96\x03\n" +
 	"\x12GtmWorkflowPurpose\x12$\n" +
 	" GTM_WORKFLOW_PURPOSE_UNSPECIFIED\x10\x00\x12(\n" +
 	"$GTM_WORKFLOW_PURPOSE_PROSPECT_FINDER\x10\x01\x12 \n" +
@@ -1438,7 +1448,9 @@ const file_reliant_v1_gtm_workflows_proto_rawDesc = "" +
 	"%GTM_WORKFLOW_PURPOSE_FOLLOW_UP_SENDER\x10\x04\x12!\n" +
 	"\x1dGTM_WORKFLOW_PURPOSE_CRM_SYNC\x10\x05\x12'\n" +
 	"#GTM_WORKFLOW_PURPOSE_BLOG_PUBLISHER\x10\x06\x12\x1e\n" +
-	"\x1aGTM_WORKFLOW_PURPOSE_OTHER\x10\a*\x99\x01\n" +
+	"\x1aGTM_WORKFLOW_PURPOSE_OTHER\x10\a\x12%\n" +
+	"!GTM_WORKFLOW_PURPOSE_EVENT_FINDER\x10\b\x12(\n" +
+	"$GTM_WORKFLOW_PURPOSE_EVENT_FOLLOW_UP\x10\t*\x99\x01\n" +
 	"\x19GtmWorkflowTemplateSource\x12,\n" +
 	"(GTM_WORKFLOW_TEMPLATE_SOURCE_UNSPECIFIED\x10\x00\x12%\n" +
 	"!GTM_WORKFLOW_TEMPLATE_SOURCE_SEED\x10\x01\x12'\n" +

@@ -1740,12 +1740,12 @@ schema ServerProcessConfigReconciler:
         stall_watchdog != "", "stall_watchdog = \"\" cannot reach the process: an empty RELIANT_RECONCILER_STALL_WATCHDOG counts as unset, so it would load the default \"off\" — set a value, or change its default in the proto"
 
 # forge:section schema ServerProcessConfigGtm
-# forge:hash=c99b9e2f77c2d3bd0fdffb5fcd155d91608185a1ffb6a90514413720cb7a6fd0
+# forge:hash=dc00a6f4ad3909640be7e028b42963e884c6ab9845c95e1a3f43004f15406230
 # ServerProcessConfigGtm is the gtm block (GtmConfig) — author its values in config.k as `gtm.<field> = ...`.
 schema ServerProcessConfigGtm:
     # Deprecated: grant the gtm org entitlement at control-plane instead. Comma-separated organization ids GTM is also enabled for
     allowed_org_ids: str = ""
-    # Control-plane access token (obs:read, org-bound) for GTM's product-analytics read (unset: unavailable)
+    # Deprecated: leave unset; GTM mints a short-lived token per caller. When set, this control-plane access token is sent for every product-analytics read instead
     analytics_token: ConfigSecretRef = ConfigSecretRef { name = "reliant-secrets", key = "gtm_analytics_token" }
     # Let GTM's agent copy an attachment stamped with the GTM org into the asset library (default false)
     attach_from_chat_enabled: bool = False
@@ -1753,7 +1753,7 @@ schema ServerProcessConfigGtm:
     send_as_alias_enabled: bool = True
 
 # forge:section schema ServerProcessConfigGtmAssets
-# forge:hash=4d3fb463bfc540a7b6133aeeccbdc3bd5c4a6c91f0c85f99dcb5b0f42097ee49
+# forge:hash=37af1821b6a86617e992faaf75ff5c04c67a40cc1d4ac8d62f2c7335f9fe878d
 # ServerProcessConfigGtmAssets is the gtm_assets block (GtmAssetsConfig) — author its values in config.k as `gtm_assets.<field> = ...`.
 schema ServerProcessConfigGtmAssets:
     # GTM assets bucket: the S3 API base URL this process dials (forge.bucket_env)
@@ -1770,6 +1770,11 @@ schema ServerProcessConfigGtmAssets:
     secret_access_key: ConfigSecretRef = ConfigSecretRef { name = "reliant-secrets", key = "gtm_assets_secret_access_key" }
     # GTM assets bucket: path-style addressing (forge.bucket_env; MinIO needs it)
     path_style: bool = False
+    # GTM assets bucket: s3 (the S3 API with the GTM_ASSETS_* leaves) or gcs (Cloud Storage's native API as the process's own identity, Workload Identity on GKE; takes only GTM_ASSETS_BUCKET)
+    backend: str = "s3"
+
+    check:
+        backend != "", "backend = \"\" cannot reach the process: an empty GTM_ASSETS_BACKEND counts as unset, so it would load the default \"s3\" — set a value, or change its default in the proto"
 
 # forge:section schema ServerProcessConfig
 # forge:hash=faafae8be566b68e3665fac112df004556b2c84eff31936bd43f99f537b77a79
@@ -2075,12 +2080,13 @@ serverProcessConfigEnvMap = lambda c: ServerProcessConfig, config_secrets: [str]
         "GTM_SEND_AS_ALIAS_ENABLED" = "true" if c.gtm.send_as_alias_enabled else "false"
 
         # forge:section serverProcessConfigEnvMap values gtm_assets
-        # forge:hash=e0a1fd9b5cf3ed33f5da0fa3f5f95c8911c82e7b9d696ccec2a6317575d840fb
+        # forge:hash=924b6f1b5a1590cd2ab728806430e280f851b56bc2c9740c158dddcbc09ced8b
         "GTM_ASSETS_ENDPOINT" = c.gtm_assets.endpoint
         "GTM_ASSETS_PUBLIC_ENDPOINT" = c.gtm_assets.public_endpoint
         "GTM_ASSETS_REGION" = c.gtm_assets.region
         "GTM_ASSETS_BUCKET" = c.gtm_assets.bucket
         "GTM_ASSETS_PATH_STYLE" = "true" if c.gtm_assets.path_style else "false"
+        "GTM_ASSETS_BACKEND" = c.gtm_assets.backend
 
         # forge:section serverProcessConfigEnvMap values (end)
         # forge:hash=6e40ebe66a4bd1160f079d94eae59be0c27a98446b351e00c478d59941a3fc6d
@@ -2148,7 +2154,7 @@ vaultMaintenanceConfigEnvMap = lambda c: VaultMaintenanceConfig, config_secrets:
 }
 
 # forge:section schema WorkerConfig
-# forge:hash=85be63e6235bb18dc08fa82b43c4b779d58c4f16d2c9c12423dedde5861104d6
+# forge:hash=8a99dc8e766e9c0e7d876979f320c9bafbf4f5e8a01ca383a7204ddcb99c1879
 schema WorkerConfig:
     # Private HTTPS workspace-controller endpoint for fixed hosted actions
     hosted_actions_url: str = ""
@@ -2192,6 +2198,8 @@ schema WorkerConfig:
     node_observation_retention: str = "0s"
     # Age past which a finished run's event log (run_event_log) is deleted; its seq counter is kept (0: never)
     run_event_log_retention: str = "2160h"
+    # API server base URL the worker stores GTM assets through (the internal asset relay) instead of opening GTM_ASSETS_BUCKET itself; needs INTERNAL_SERVICE_SECRET (unset: the worker opens the bucket)
+    gtm_assets_api_url: str = ""
 
     check:
         pre_stop_delay != "", "pre_stop_delay = \"\" cannot reach the process: an empty PRE_STOP_DELAY counts as unset, so it would load the default \"5s\" — set a value"
@@ -2249,7 +2257,7 @@ workerConfigEnvMap = lambda c: WorkerConfig, config_secrets: [str] -> {str: str 
         "workerConfigEnvMap: config_secrets names ${[_n for _n in config_secrets if _n not in _sensitive]}, which is not a `sensitive` field of WorkerConfig. Sensitive fields: ${sorted([_k for _k in _sensitive])}. Add `sensitive: true` to the field's (forge.v1.config) annotation in its config proto, or drop the name from this workload's config_secrets."
     {
         # forge:section workerConfigEnvMap values (root)
-        # forge:hash=8a10ddd133b84708e76050358481acd5e09f7428da15744c9142382e11f043ef
+        # forge:hash=58ca6da1a95e191df96705ed8c5349d8f28657027a0c1b34591cf9a4ac72b2e5
         if c.hosted_actions_url != "":
             "RELIANT_WORKER_HOSTED_ACTIONS_URL" = c.hosted_actions_url
         if c.hosted_actions_ca_file != "":
@@ -2273,6 +2281,8 @@ workerConfigEnvMap = lambda c: WorkerConfig, config_secrets: [str] -> {str: str 
         "RELIANT_WORKER_LEDGER_RETENTION_START_DELAY" = c.ledger_retention_start_delay
         "RELIANT_WORKER_NODE_OBSERVATION_RETENTION" = c.node_observation_retention
         "RELIANT_WORKER_RUN_EVENT_LOG_RETENTION" = c.run_event_log_retention
+        if c.gtm_assets_api_url != "":
+            "RELIANT_WORKER_GTM_ASSETS_API_URL" = c.gtm_assets_api_url
 
         # forge:section workerConfigEnvMap values (end)
         # forge:hash=fa178fe4044cdbd75d3e720bd63a7af32e878a5551d581a0f83e855bb2cb706b
@@ -2627,12 +2637,13 @@ ROOTS: {str: Root} = {
             "GTM_SEND_AS_ALIAS_ENABLED",
 
             # forge:section root api env gtm_assets
-            # forge:hash=6b1496425e12ca8e6f61500f352f08cccd51b0c9e9576febbec6b2d4ca0c293d
+            # forge:hash=93a3872467b1b819191fc3c880dca76dfad4bd617b7837969dd1deca0fac88be
             "GTM_ASSETS_ENDPOINT",
             "GTM_ASSETS_PUBLIC_ENDPOINT",
             "GTM_ASSETS_REGION",
             "GTM_ASSETS_BUCKET",
             "GTM_ASSETS_PATH_STYLE",
+            "GTM_ASSETS_BACKEND",
 
             # forge:section root api env (end)
             # forge:hash=7cce70f80c7f09e7d6d0f6dadef2f51be26ee5e885d6331fc33ef3bad4a54a1a
@@ -2980,15 +2991,16 @@ ROOTS: {str: Root} = {
             "GTM_SEND_AS_ALIAS_ENABLED",
 
             # forge:section root worker env gtm_assets
-            # forge:hash=d3c6fca485848e343e54c716d63812e5bb9df072cf921db1395585df3f36a559
+            # forge:hash=269133367adca97ed5c45e70f643ef31ade24856f5309b77ce6d882cdd3bc2a1
             "GTM_ASSETS_ENDPOINT",
             "GTM_ASSETS_PUBLIC_ENDPOINT",
             "GTM_ASSETS_REGION",
             "GTM_ASSETS_BUCKET",
             "GTM_ASSETS_PATH_STYLE",
+            "GTM_ASSETS_BACKEND",
 
             # forge:section root worker env (root) #3
-            # forge:hash=bcdfb8d0175c465282d1b9707bf93fe3c7d220099a68fce1586ade7ced152023
+            # forge:hash=ac34e8338e4853dcff88b819b3cb25b4b24e4460684ffcc623ae5b89797dac32
             "RELIANT_WORKER_HOSTED_ACTIONS_URL",
             "RELIANT_WORKER_HOSTED_ACTIONS_CA_FILE",
             "HEALTH_PORT",
@@ -3010,6 +3022,7 @@ ROOTS: {str: Root} = {
             "RELIANT_WORKER_LEDGER_RETENTION_START_DELAY",
             "RELIANT_WORKER_NODE_OBSERVATION_RETENTION",
             "RELIANT_WORKER_RUN_EVENT_LOG_RETENTION",
+            "RELIANT_WORKER_GTM_ASSETS_API_URL",
 
             # forge:section root worker env (end)
             # forge:hash=870d2e1cb19ff2c9d8d3359b10e1fe506b0ea907940a4ad023f3f6bc6b0cdf3d
