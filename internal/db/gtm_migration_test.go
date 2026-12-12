@@ -71,7 +71,12 @@ func TestMigrate_GtmTablesHoldTheirInvariants(t *testing.T) {
 
 	t.Run("a sent item is an email with its send record", func(t *testing.T) {
 		require.NoError(t, exec(`INSERT INTO gtm_items (id, org_id, title, format, status) VALUES ('e1', 'org-a', 'Mail', 'GTM_ITEM_FORMAT_EMAIL', 'GTM_ITEM_STATUS_APPROVED')`))
-		refused(t, "gtm_items_sent_has_record", `UPDATE gtm_items SET status = 'GTM_ITEM_STATUS_SENT' WHERE id = 'e1'`)
+		refused(t, "gtm_items_sent_has_record_v2", `UPDATE gtm_items SET status = 'GTM_ITEM_STATUS_SENT' WHERE id = 'e1'`)
+		// A Gmail send needs its Gmail id; only a mail-app send has none.
+		refused(t, "gtm_items_sent_has_record_v2", `UPDATE gtm_items SET status = 'GTM_ITEM_STATUS_SENT', sent_at = '2026-01-02T03:04:05Z', sent_by = 'u1', approval_hash = 'h', sent_via = 'GTM_SEND_METHOD_GMAIL' WHERE id = 'e1'`)
+		refused(t, "gtm_items_sent_via_known", `UPDATE gtm_items SET sent_via = 'GTM_SEND_METHOD_UNSPECIFIED' WHERE id = 'e1'`)
+		require.NoError(t, exec(`INSERT INTO gtm_items (id, org_id, title, format, status, sent_at, sent_by, approval_hash, sent_via) VALUES ('e-app', 'org-a', 'Mail', 'GTM_ITEM_FORMAT_EMAIL', 'GTM_ITEM_STATUS_SENT', '2026-01-02T03:04:05Z', 'u1', 'h', 'GTM_SEND_METHOD_MAIL_APP')`))
+		refused(t, "gtm_items_sent_has_record_v2", `INSERT INTO gtm_items (id, org_id, title, format, status, sent_by, approval_hash, sent_via) VALUES ('e-app2', 'org-a', 'Mail', 'GTM_ITEM_FORMAT_EMAIL', 'GTM_ITEM_STATUS_SENT', 'u1', 'h', 'GTM_SEND_METHOD_MAIL_APP')`)
 		// (Its send record's approval hash already marks it: the approval-hash
 		// backstop answers before gtm_items_sent_is_email.)
 		refused(t, "gtm_items_approval_hash_is_email", `UPDATE gtm_items SET status = 'GTM_ITEM_STATUS_SENT', gmail_message_id = 'm', sent_at = now(), sent_by = 'u1', approval_hash = 'h' WHERE id = 't3'`)

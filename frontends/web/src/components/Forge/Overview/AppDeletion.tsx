@@ -370,19 +370,28 @@ function GrantNote({ flow }: { flow: AppDeletionFlow }) {
   );
 }
 
-/** The code, then the write, then (when the server refuses) what to do. */
-function CodeStep({
+/**
+ * The code, then the write, then (when the server refuses) what to do. The
+ * Projects page's bulk delete runs one per app (`cancelLabel` "Skip app").
+ */
+export function CodeStep({
   flow,
   action,
   project,
   secretsHref,
   onClose,
+  cancelLabel = "Cancel",
+  subject,
 }: {
   flow: AppDeletionFlow;
   action: AppDeletionAction;
   project: string;
   secretsHref?: SecretsHref;
   onClose: () => void;
+  /** The close button's label while the code is open. */
+  cancelLabel?: string;
+  /** What the code is for, in words ("these 12 apps"); the project's name by default. */
+  subject?: React.ReactNode;
 }) {
   const { state, now } = flow;
   const codeId = useId();
@@ -401,7 +410,7 @@ function CodeStep({
 
   return (
     <div className="space-y-4" data-testid="app-step-up">
-      <Lead state={state} action={action} project={project} now={now} />
+      <Lead state={state} action={action} project={project} now={now} subject={subject} />
 
       {(state.phase === "entering" || state.phase === "verifying") && (
         <form
@@ -445,7 +454,7 @@ function CodeStep({
         <span className="flex-1" />
         {state.phase !== "retrying" && (
           <Button variant="outline" size="sm" onClick={onClose} disabled={busy} data-testid="app-step-up-close">
-            {state.phase === "failed" ? "Close" : "Cancel"}
+            {state.phase === "failed" ? "Close" : cancelLabel}
           </Button>
         )}
         {(state.phase === "intro" || state.phase === "sending") && (
@@ -479,8 +488,21 @@ function CodeStep({
 }
 
 /** The sentence at the top of the code step, for its phase. */
-function Lead({ state, action, project, now }: { state: StepUpState; action: AppDeletionAction; project: string; now: number }) {
+function Lead({
+  state,
+  action,
+  project,
+  now,
+  subject,
+}: {
+  state: StepUpState;
+  action: AppDeletionAction;
+  project: string;
+  now: number;
+  subject?: React.ReactNode;
+}) {
   const code = codeOf(state);
+  const name = subject ?? <span className="font-mono text-ink">{project}</span>;
   if (state.phase === "failed") {
     return (
       <Inset icon={Lock} testId="app-step-up-failed">
@@ -488,8 +510,7 @@ function Lead({ state, action, project, now }: { state: StepUpState; action: App
           <>{DELETE_APP_NEEDS_ADMIN} No code was sent, and nothing changed.</>
         ) : (
           <>
-            This deployment can&apos;t send confirmation codes right now, so{" "}
-            <span className="font-mono text-ink">{project}</span>{" "}
+            This deployment can&apos;t send confirmation codes right now, so {name}{" "}
             {action === "schedule" ? "can't be deleted" : "can't have its deletion cancelled"} here. Nothing changed.
           </>
         )}
@@ -507,8 +528,7 @@ function Lead({ state, action, project, now }: { state: StepUpState; action: App
   if (state.phase === "intro" || (state.phase === "sending" && !code)) {
     return (
       <Inset icon={Lock} testId="app-step-up-intro">
-        {action === "schedule" ? "Deleting" : "Cancelling the deletion of"} <span className="font-mono text-ink">{project}</span>{" "}
-        needs a one-time code, sent to the email on your account. Nothing changes until you enter it.
+        {action === "schedule" ? "Deleting" : "Cancelling the deletion of"} {name} needs a one-time code, sent to the email on your account. Nothing changes until you enter it.
       </Inset>
     );
   }
