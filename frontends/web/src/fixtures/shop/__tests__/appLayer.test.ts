@@ -9,12 +9,12 @@
 import { readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import ts from "typescript";
 
 import { create, equals, fromBinary, isMessage, toBinary, type DescMessage, type DescMethod, type DescMethodStreaming, type DescMethodUnary, type DescService } from "@bufbuild/protobuf";
 import { MethodOptions_IdempotencyLevel, timestampMs } from "@bufbuild/protobuf/wkt";
 import { createClient, createRouterTransport, type Transport } from "@connectrpc/connect";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import ts from "typescript";
 
 import { BillingService } from "@/gen/controlplane/services/billing/v1/billing_pb";
 import { GitCredentialService } from "@/gen/controlplane/services/git_credential/v1/git_credential_pb";
@@ -340,6 +340,7 @@ describe("the app layer's data/*.json", () => {
 
 describe("the packs' boundaries", () => {
   const SRC = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
+  const GEN = join(SRC, "gen") + "/";
   const APP_LAYER = [/\/fixtures\/shop\/app\.ts$/, /\/fixtures\/shop\/workspace\.ts$/, /\/fixtures\/shop\/handlers\/reliant\//, /\/fixtures\/shop\/handlers\/(billing|account|serve)\.ts$/];
   const exists = (p: string) => {
     try {
@@ -349,39 +350,49 @@ describe("the packs' boundaries", () => {
     }
   };
 
-  /** Follow runtime imports without compiling the entire graph. */
-  function runtimeImports(text: string): string[] {
-    const source = ts.createSourceFile("module.tsx", text, ts.ScriptTarget.Latest);
-    const imports: string[] = [];
-    const collect = (node: ts.Node) => {
-      if (ts.isImportDeclaration(node)) {
-        const clause = node.importClause;
-        if (clause?.isTypeOnly) return;
-        const bindings = clause?.namedBindings;
-        if (!clause?.name && bindings && ts.isNamedImports(bindings) && bindings.elements.length > 0 && bindings.elements.every((e) => e.isTypeOnly)) return;
-        if (ts.isStringLiteral(node.moduleSpecifier)) imports.push(node.moduleSpecifier.text);
-      } else if (ts.isExportDeclaration(node)) {
-        if (node.isTypeOnly) return;
-        if (node.exportClause && ts.isNamedExports(node.exportClause) && node.exportClause.elements.length > 0 && node.exportClause.elements.every((e) => e.isTypeOnly)) return;
-        if (node.moduleSpecifier && ts.isStringLiteral(node.moduleSpecifier)) imports.push(node.moduleSpecifier.text);
-      } else if (ts.isCallExpression(node) && node.expression.kind === ts.SyntaxKind.ImportKeyword) {
-        const spec = node.arguments[0];
-        if (spec && ts.isStringLiteral(spec)) imports.push(spec.text);
+  /**
+   * Follow runtime imports, not type-only dependencies that disappear at
+   * runtime (`import type`, `import { type X }`, `export type`). It parses
+   * the module's top-level statements and never transforms or emits it: a
+   * transpile of every reached module (the large generated protos included)
+   * took 28-42s in the loaded release gate, past the test's timeout.
+   */
+  function runtimeImports(source: string, fileName = "module.ts"): string[] {
+    const sf = ts.createSourceFile(fileName, source, ts.ScriptTarget.ESNext, false);
+    const allTypeOnly = (els: ts.NodeArray<ts.ImportSpecifier | ts.ExportSpecifier>) =>
+      els.length > 0 && els.every((el) => el.isTypeOnly);
+    const out: string[] = [];
+    for (const st of sf.statements) {
+      if (ts.isImportDeclaration(st) && ts.isStringLiteral(st.moduleSpecifier)) {
+        const clause = st.importClause;
+        const named = clause?.namedBindings;
+        const typeOnly = clause?.isTypeOnly || (clause && !clause.name && named && ts.isNamedImports(named) && allTypeOnly(named.elements));
+        if (!typeOnly) out.push(st.moduleSpecifier.text);
+      } else if (ts.isExportDeclaration(st) && st.moduleSpecifier && ts.isStringLiteral(st.moduleSpecifier)) {
+        const clause = st.exportClause;
+        const typeOnly = st.isTypeOnly || (clause && ts.isNamedExports(clause) && allTypeOnly(clause.elements));
+        if (!typeOnly) out.push(st.moduleSpecifier.text);
       }
-      ts.forEachChild(node, collect);
-    };
-    collect(source);
-    return imports;
+    }
+    // Dynamic imports are always runtime edges.
+    for (const [, spec] of source.matchAll(/\bimport\s*\(\s*["']([^"']+)["']\s*\)/g)) out.push(spec);
+    return out;
   }
 
-  /** Every module under src/ that `entry` reaches by a runtime static or dynamic import. */
+  /** Every module under src/ that `entry` reaches by static or dynamic runtime import. */
   function reach(entry: string): Set<string> {
     const seen = new Set<string>();
     const visit = (file: string) => {
       if (seen.has(file)) return;
       seen.add(file);
-      // Type-only edges never load the app's providers.
-      for (const spec of runtimeImports(readFileSync(file, "utf8"))) {
+      // Parse imports without emitting each module (especially the large
+      // generated protos). Type-only edges never load the app's providers.
+      // Generated code (src/gen: protos, service hooks) imports only other
+      // generated code and libraries, never the app layer: it is recorded as
+      // reached but not parsed, which is most of the bytes this walks.
+      if (file.startsWith(GEN)) return;
+      const text = readFileSync(file, "utf8");
+      for (const spec of runtimeImports(text, file)) {
         if (!spec.startsWith(".") && !spec.startsWith("@/")) continue;
         const base = spec.startsWith("@/") ? join(SRC, spec.slice(2)) : resolve(dirname(file), spec);
         const target = [base, `${base}.ts`, `${base}.tsx`, join(base, "index.ts"), join(base, "index.tsx")].find(exists);
