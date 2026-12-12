@@ -498,6 +498,22 @@ func waitForTestConnections(tb testing.TB, raw *sql.DB, dsn string, cleanup func
 	}
 }
 
+// openWaitingTestDSN opens a pgx pool on a test database whose new
+// connections wait out a full server (tooManyClientsConnector), for the tests
+// that dial a DSN themselves rather than take newTestDatabase's pool.
+func openWaitingTestDSN(dsn string) (*sql.DB, error) {
+	raw, err := sql.Open("pgx", dsn)
+	if err != nil {
+		return nil, err
+	}
+	base, err := driverConnector(raw.Driver(), dsn)
+	_ = raw.Close()
+	if err != nil {
+		return nil, err
+	}
+	return dbtrace.OpenDB(tooManyClientsConnector{Connector: base}), nil
+}
+
 func driverConnector(drv driver.Driver, dsn string) (driver.Connector, error) {
 	if dc, ok := drv.(driver.DriverContext); ok {
 		return dc.OpenConnector(dsn)
