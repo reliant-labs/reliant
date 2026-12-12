@@ -1,0 +1,8 @@
+description: An env that is not a forge env name never reaches a shell.
+inputs:
+  repository: acme/shop
+  env: "prod'; rm -rf /"
+expect:
+  outcome: failed
+  completed: [invalid]
+  not_reached: [digest]

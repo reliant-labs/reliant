@@ -1,0 +1,444 @@
+[
+  {
+    "name": "genai: a chat span's input, output and system instructions are messages",
+    "convention": "genai",
+    "input": {
+      "gen_ai.operation.name": "chat",
+      "gen_ai.request.model": "gpt-4.1-mini",
+      "gen_ai.prompt.name": "support-v2",
+      "gen_ai.input.messages": "[{\"role\":\"user\",\"parts\":[{\"type\":\"text\",\"content\":\"hi\"}]}]",
+      "gen_ai.output.messages": "[{\"role\":\"assistant\",\"parts\":[{\"type\":\"text\",\"content\":\"hello\"}]}]",
+      "gen_ai.system_instructions": "[{\"type\":\"text\",\"content\":\"be brief\"}]"
+    },
+    "want": {
+      "off": {
+        "gen_ai.operation.name": "chat",
+        "gen_ai.request.model": "gpt-4.1-mini",
+        "gen_ai.prompt.name": "support-v2"
+      },
+      "messages": {
+        "gen_ai.operation.name": "chat",
+        "gen_ai.request.model": "gpt-4.1-mini",
+        "gen_ai.prompt.name": "support-v2",
+        "gen_ai.input.messages": "[{\"role\":\"user\",\"parts\":[{\"type\":\"text\",\"content\":\"hi\"}]}]",
+        "gen_ai.output.messages": "[{\"role\":\"assistant\",\"parts\":[{\"type\":\"text\",\"content\":\"hello\"}]}]",
+        "gen_ai.system_instructions": "[{\"type\":\"text\",\"content\":\"be brief\"}]"
+      },
+      "tool_io": {
+        "gen_ai.operation.name": "chat",
+        "gen_ai.request.model": "gpt-4.1-mini",
+        "gen_ai.prompt.name": "support-v2"
+      },
+      "both": {
+        "gen_ai.operation.name": "chat",
+        "gen_ai.request.model": "gpt-4.1-mini",
+        "gen_ai.prompt.name": "support-v2",
+        "gen_ai.input.messages": "[{\"role\":\"user\",\"parts\":[{\"type\":\"text\",\"content\":\"hi\"}]}]",
+        "gen_ai.output.messages": "[{\"role\":\"assistant\",\"parts\":[{\"type\":\"text\",\"content\":\"hello\"}]}]",
+        "gen_ai.system_instructions": "[{\"type\":\"text\",\"content\":\"be brief\"}]"
+      }
+    }
+  },
+  {
+    "name": "genai: a tool span's arguments and result are tool I/O",
+    "convention": "genai",
+    "input": {
+      "gen_ai.operation.name": "execute_tool",
+      "gen_ai.tool.name": "grep",
+      "gen_ai.tool.call.id": "call-1",
+      "gen_ai.tool.call.arguments": "{\"pattern\":\"TODO\"}",
+      "gen_ai.tool.call.result": "3 matches"
+    },
+    "want": {
+      "off": {
+        "gen_ai.operation.name": "execute_tool",
+        "gen_ai.tool.name": "grep",
+        "gen_ai.tool.call.id": "call-1"
+      },
+      "messages": {
+        "gen_ai.operation.name": "execute_tool",
+        "gen_ai.tool.name": "grep",
+        "gen_ai.tool.call.id": "call-1"
+      },
+      "tool_io": {
+        "gen_ai.operation.name": "execute_tool",
+        "gen_ai.tool.name": "grep",
+        "gen_ai.tool.call.id": "call-1",
+        "gen_ai.tool.call.arguments": "{\"pattern\":\"TODO\"}",
+        "gen_ai.tool.call.result": "3 matches"
+      },
+      "both": {
+        "gen_ai.operation.name": "execute_tool",
+        "gen_ai.tool.name": "grep",
+        "gen_ai.tool.call.id": "call-1",
+        "gen_ai.tool.call.arguments": "{\"pattern\":\"TODO\"}",
+        "gen_ai.tool.call.result": "3 matches"
+      }
+    }
+  },
+  {
+    "name": "genai: the deprecated prompt and completion event attributes are messages",
+    "convention": "genai",
+    "input": {
+      "gen_ai.operation.name": "chat",
+      "gen_ai.prompt": "hi",
+      "gen_ai.completion": "hello"
+    },
+    "want": {
+      "off": {
+        "gen_ai.operation.name": "chat"
+      },
+      "messages": {
+        "gen_ai.operation.name": "chat",
+        "gen_ai.prompt": "hi",
+        "gen_ai.completion": "hello"
+      },
+      "tool_io": {
+        "gen_ai.operation.name": "chat"
+      },
+      "both": {
+        "gen_ai.operation.name": "chat",
+        "gen_ai.prompt": "hi",
+        "gen_ai.completion": "hello"
+      }
+    }
+  },
+  {
+    "name": "openinference: an LLM span's messages, values, prompts and template are messages",
+    "convention": "openinference",
+    "input": {
+      "openinference.span.kind": "LLM",
+      "llm.model_name": "gpt-4.1-mini",
+      "llm.prompt_template.version": "3",
+      "llm.token_count.prompt": "12",
+      "forge.ai.convention": "openinference",
+      "gen_ai.operation.name": "chat",
+      "llm.input_messages.0.message.role": "user",
+      "llm.input_messages.0.message.content": "hi",
+      "llm.output_messages.0.message.content": "hello",
+      "input.value": "hi",
+      "output.value": "hello",
+      "llm.prompts": "[\"hi\"]",
+      "llm.prompt_template.template": "say {x}",
+      "llm.prompt_template.variables": "{\"x\":\"hi\"}"
+    },
+    "want": {
+      "off": {
+        "openinference.span.kind": "LLM",
+        "llm.model_name": "gpt-4.1-mini",
+        "llm.prompt_template.version": "3",
+        "llm.token_count.prompt": "12",
+        "forge.ai.convention": "openinference",
+        "gen_ai.operation.name": "chat"
+      },
+      "messages": {
+        "openinference.span.kind": "LLM",
+        "llm.model_name": "gpt-4.1-mini",
+        "llm.prompt_template.version": "3",
+        "llm.token_count.prompt": "12",
+        "forge.ai.convention": "openinference",
+        "gen_ai.operation.name": "chat",
+        "llm.input_messages.0.message.role": "user",
+        "llm.input_messages.0.message.content": "hi",
+        "llm.output_messages.0.message.content": "hello",
+        "input.value": "hi",
+        "output.value": "hello",
+        "llm.prompts": "[\"hi\"]",
+        "llm.prompt_template.template": "say {x}",
+        "llm.prompt_template.variables": "{\"x\":\"hi\"}"
+      },
+      "tool_io": {
+        "openinference.span.kind": "LLM",
+        "llm.model_name": "gpt-4.1-mini",
+        "llm.prompt_template.version": "3",
+        "llm.token_count.prompt": "12",
+        "forge.ai.convention": "openinference",
+        "gen_ai.operation.name": "chat"
+      },
+      "both": {
+        "openinference.span.kind": "LLM",
+        "llm.model_name": "gpt-4.1-mini",
+        "llm.prompt_template.version": "3",
+        "llm.token_count.prompt": "12",
+        "forge.ai.convention": "openinference",
+        "gen_ai.operation.name": "chat",
+        "llm.input_messages.0.message.role": "user",
+        "llm.input_messages.0.message.content": "hi",
+        "llm.output_messages.0.message.content": "hello",
+        "input.value": "hi",
+        "output.value": "hello",
+        "llm.prompts": "[\"hi\"]",
+        "llm.prompt_template.template": "say {x}",
+        "llm.prompt_template.variables": "{\"x\":\"hi\"}"
+      }
+    }
+  },
+  {
+    "name": "openinference: retrieved, reranked and embedded documents are messages",
+    "convention": "openinference",
+    "input": {
+      "openinference.span.kind": "RETRIEVER",
+      "retrieval.top_k": "2",
+      "retrieval.documents.0.document.content": "doc text",
+      "reranker.input_documents.0.document.content": "doc text",
+      "reranker.output_documents.0.document.content": "doc text",
+      "embedding.embeddings.0.embedding.text": "embed me"
+    },
+    "want": {
+      "off": {
+        "openinference.span.kind": "RETRIEVER",
+        "retrieval.top_k": "2"
+      },
+      "messages": {
+        "openinference.span.kind": "RETRIEVER",
+        "retrieval.top_k": "2",
+        "retrieval.documents.0.document.content": "doc text",
+        "reranker.input_documents.0.document.content": "doc text",
+        "reranker.output_documents.0.document.content": "doc text",
+        "embedding.embeddings.0.embedding.text": "embed me"
+      },
+      "tool_io": {
+        "openinference.span.kind": "RETRIEVER",
+        "retrieval.top_k": "2"
+      },
+      "both": {
+        "openinference.span.kind": "RETRIEVER",
+        "retrieval.top_k": "2",
+        "retrieval.documents.0.document.content": "doc text",
+        "reranker.input_documents.0.document.content": "doc text",
+        "reranker.output_documents.0.document.content": "doc text",
+        "embedding.embeddings.0.embedding.text": "embed me"
+      }
+    }
+  },
+  {
+    "name": "openinference: on a TOOL span input.value and output.value are tool I/O",
+    "convention": "openinference",
+    "input": {
+      "openinference.span.kind": "TOOL",
+      "tool.name": "grep",
+      "forge.ai.convention": "openinference",
+      "gen_ai.operation.name": "execute_tool",
+      "input.value": "{\"pattern\":\"TODO\"}",
+      "output.value": "3 matches"
+    },
+    "want": {
+      "off": {
+        "openinference.span.kind": "TOOL",
+        "tool.name": "grep",
+        "forge.ai.convention": "openinference",
+        "gen_ai.operation.name": "execute_tool"
+      },
+      "messages": {
+        "openinference.span.kind": "TOOL",
+        "tool.name": "grep",
+        "forge.ai.convention": "openinference",
+        "gen_ai.operation.name": "execute_tool"
+      },
+      "tool_io": {
+        "openinference.span.kind": "TOOL",
+        "tool.name": "grep",
+        "forge.ai.convention": "openinference",
+        "gen_ai.operation.name": "execute_tool",
+        "input.value": "{\"pattern\":\"TODO\"}",
+        "output.value": "3 matches"
+      },
+      "both": {
+        "openinference.span.kind": "TOOL",
+        "tool.name": "grep",
+        "forge.ai.convention": "openinference",
+        "gen_ai.operation.name": "execute_tool",
+        "input.value": "{\"pattern\":\"TODO\"}",
+        "output.value": "3 matches"
+      }
+    }
+  },
+  {
+    "name": "openllmetry: indexed prompts and completions and the entity input and output are messages",
+    "convention": "openllmetry",
+    "input": {
+      "traceloop.span.kind": "task",
+      "llm.request.type": "chat",
+      "forge.ai.convention": "openllmetry",
+      "gen_ai.operation.name": "chat",
+      "gen_ai.prompt.0.role": "user",
+      "gen_ai.prompt.0.content": "hi",
+      "gen_ai.completion.0.content": "hello",
+      "traceloop.entity.input": "{\"q\":\"hi\"}",
+      "traceloop.entity.output": "{\"a\":\"hello\"}"
+    },
+    "want": {
+      "off": {
+        "traceloop.span.kind": "task",
+        "llm.request.type": "chat",
+        "forge.ai.convention": "openllmetry",
+        "gen_ai.operation.name": "chat"
+      },
+      "messages": {
+        "traceloop.span.kind": "task",
+        "llm.request.type": "chat",
+        "forge.ai.convention": "openllmetry",
+        "gen_ai.operation.name": "chat",
+        "gen_ai.prompt.0.role": "user",
+        "gen_ai.prompt.0.content": "hi",
+        "gen_ai.completion.0.content": "hello",
+        "traceloop.entity.input": "{\"q\":\"hi\"}",
+        "traceloop.entity.output": "{\"a\":\"hello\"}"
+      },
+      "tool_io": {
+        "traceloop.span.kind": "task",
+        "llm.request.type": "chat",
+        "forge.ai.convention": "openllmetry",
+        "gen_ai.operation.name": "chat"
+      },
+      "both": {
+        "traceloop.span.kind": "task",
+        "llm.request.type": "chat",
+        "forge.ai.convention": "openllmetry",
+        "gen_ai.operation.name": "chat",
+        "gen_ai.prompt.0.role": "user",
+        "gen_ai.prompt.0.content": "hi",
+        "gen_ai.completion.0.content": "hello",
+        "traceloop.entity.input": "{\"q\":\"hi\"}",
+        "traceloop.entity.output": "{\"a\":\"hello\"}"
+      }
+    }
+  },
+  {
+    "name": "openllmetry: on a tool span the entity input and output are tool I/O",
+    "convention": "openllmetry",
+    "input": {
+      "traceloop.span.kind": "tool",
+      "traceloop.entity.name": "grep",
+      "forge.ai.convention": "openllmetry",
+      "gen_ai.operation.name": "execute_tool",
+      "traceloop.entity.input": "{\"pattern\":\"TODO\"}",
+      "traceloop.entity.output": "3 matches"
+    },
+    "want": {
+      "off": {
+        "traceloop.span.kind": "tool",
+        "traceloop.entity.name": "grep",
+        "forge.ai.convention": "openllmetry",
+        "gen_ai.operation.name": "execute_tool"
+      },
+      "messages": {
+        "traceloop.span.kind": "tool",
+        "traceloop.entity.name": "grep",
+        "forge.ai.convention": "openllmetry",
+        "gen_ai.operation.name": "execute_tool"
+      },
+      "tool_io": {
+        "traceloop.span.kind": "tool",
+        "traceloop.entity.name": "grep",
+        "forge.ai.convention": "openllmetry",
+        "gen_ai.operation.name": "execute_tool",
+        "traceloop.entity.input": "{\"pattern\":\"TODO\"}",
+        "traceloop.entity.output": "3 matches"
+      },
+      "both": {
+        "traceloop.span.kind": "tool",
+        "traceloop.entity.name": "grep",
+        "forge.ai.convention": "openllmetry",
+        "gen_ai.operation.name": "execute_tool",
+        "traceloop.entity.input": "{\"pattern\":\"TODO\"}",
+        "traceloop.entity.output": "3 matches"
+      }
+    }
+  },
+  {
+    "name": "langfuse: observation and trace input and output are messages",
+    "convention": "langfuse",
+    "input": {
+      "langfuse.observation.type": "generation",
+      "langfuse.observation.model.name": "gpt-4.1-mini",
+      "langfuse.observation.input": "hi",
+      "langfuse.observation.output": "hello",
+      "langfuse.trace.input": "hi",
+      "langfuse.trace.output": "hello"
+    },
+    "want": {
+      "off": {
+        "langfuse.observation.type": "generation",
+        "langfuse.observation.model.name": "gpt-4.1-mini"
+      },
+      "messages": {
+        "langfuse.observation.type": "generation",
+        "langfuse.observation.model.name": "gpt-4.1-mini",
+        "langfuse.observation.input": "hi",
+        "langfuse.observation.output": "hello",
+        "langfuse.trace.input": "hi",
+        "langfuse.trace.output": "hello"
+      },
+      "tool_io": {
+        "langfuse.observation.type": "generation",
+        "langfuse.observation.model.name": "gpt-4.1-mini"
+      },
+      "both": {
+        "langfuse.observation.type": "generation",
+        "langfuse.observation.model.name": "gpt-4.1-mini",
+        "langfuse.observation.input": "hi",
+        "langfuse.observation.output": "hello",
+        "langfuse.trace.input": "hi",
+        "langfuse.trace.output": "hello"
+      }
+    }
+  },
+  {
+    "name": "vercel-ai: the prompt and response are messages, a tool call's args and result tool I/O",
+    "convention": "vercel-ai",
+    "input": {
+      "ai.model.id": "gpt-4.1-mini",
+      "ai.operationId": "ai.generateText",
+      "ai.toolCall.name": "grep",
+      "ai.response.finishReason": "stop",
+      "ai.prompt": "{\"prompt\":\"hi\"}",
+      "ai.prompt.messages": "[{\"role\":\"user\",\"content\":\"hi\"}]",
+      "ai.response.text": "hello",
+      "ai.response.object": "{\"a\":1}",
+      "ai.response.toolCalls": "[{\"toolName\":\"grep\"}]",
+      "ai.toolCall.args": "{\"pattern\":\"TODO\"}",
+      "ai.toolCall.result": "3 matches"
+    },
+    "want": {
+      "off": {
+        "ai.model.id": "gpt-4.1-mini",
+        "ai.operationId": "ai.generateText",
+        "ai.toolCall.name": "grep",
+        "ai.response.finishReason": "stop"
+      },
+      "messages": {
+        "ai.model.id": "gpt-4.1-mini",
+        "ai.operationId": "ai.generateText",
+        "ai.toolCall.name": "grep",
+        "ai.response.finishReason": "stop",
+        "ai.prompt": "{\"prompt\":\"hi\"}",
+        "ai.prompt.messages": "[{\"role\":\"user\",\"content\":\"hi\"}]",
+        "ai.response.text": "hello",
+        "ai.response.object": "{\"a\":1}",
+        "ai.response.toolCalls": "[{\"toolName\":\"grep\"}]"
+      },
+      "tool_io": {
+        "ai.model.id": "gpt-4.1-mini",
+        "ai.operationId": "ai.generateText",
+        "ai.toolCall.name": "grep",
+        "ai.response.finishReason": "stop",
+        "ai.toolCall.args": "{\"pattern\":\"TODO\"}",
+        "ai.toolCall.result": "3 matches"
+      },
+      "both": {
+        "ai.model.id": "gpt-4.1-mini",
+        "ai.operationId": "ai.generateText",
+        "ai.toolCall.name": "grep",
+        "ai.response.finishReason": "stop",
+        "ai.prompt": "{\"prompt\":\"hi\"}",
+        "ai.prompt.messages": "[{\"role\":\"user\",\"content\":\"hi\"}]",
+        "ai.response.text": "hello",
+        "ai.response.object": "{\"a\":1}",
+        "ai.response.toolCalls": "[{\"toolName\":\"grep\"}]",
+        "ai.toolCall.args": "{\"pattern\":\"TODO\"}",
+        "ai.toolCall.result": "3 matches"
+      }
+    }
+  }
+]
