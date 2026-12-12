@@ -697,6 +697,15 @@ var generatedToolParams = map[string]ToolParams{
 		},
 		Unbindable: map[string]string{},
 	},
+	"github__pr_list_open": {
+		Bindable: map[string]struct{}{
+			"connection": {},
+			"marker":     {},
+			"owner":      {},
+			"repo":       {},
+		},
+		Unbindable: map[string]string{},
+	},
 	"github__pr_review_comment_reply": {
 		Bindable: map[string]struct{}{
 			"body":        {},
