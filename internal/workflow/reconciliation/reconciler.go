@@ -2035,8 +2035,12 @@ func (r *Reconciler) awaitingUserInput(ctx context.Context, wf *db.Workflow) (bo
 	if err != nil {
 		return false, fmt.Errorf("checking pending approvals: %w", err)
 	}
-	if len(approvals) > 0 {
-		return true, nil
+	for _, a := range approvals {
+		// An informational card (an access request for a connection) waits
+		// on no run: a stalled run with only that open is still stalled.
+		if !a.IsInformational() {
+			return true, nil
+		}
 	}
 	chatWorkflows, err := r.repo.ListWorkflowsByChat(ctx, wf.ChatID)
 	if err != nil {

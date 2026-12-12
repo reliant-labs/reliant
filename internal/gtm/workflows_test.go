@@ -6,6 +6,7 @@ import (
 	"context"
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -320,14 +321,16 @@ func TestWorkflowTemplates(t *testing.T) {
 			assert.Empty(t, tpl.DefaultMachinePoolID)
 		}
 		assert.Equal(t, map[string]bool{
-			"prospect-finder": true, "crm-sync": false,
+			"prospect-finder": false, "crm-sync": false,
 			"drafter": false, "reply-watcher": false, "follow-up-sender": false, "blog-publisher": false,
-			"founder-reminders": false, "fundraising-research": false, "fundraising-review": false, "growth-review": false, "investor-update": false, "signal-watch": false, "teardown-outreach": false, "video-shotlist": false,
+			"founder-reminders": false, "fundraising-research": false, "fundraising-review": false, "growth-review": false, "investor-update": false, "teardown-outreach": false, "video-shotlist": false, "deck-writer": false,
+			"event-finder": false, "event-follow-up": false, "signal-watch": false,
 		}, mcp)
 		assert.Equal(t, map[string]bool{
-			"prospect-finder": true, "crm-sync": false, "blog-publisher": true,
+			"prospect-finder": false, "crm-sync": false, "blog-publisher": false,
 			"drafter": false, "reply-watcher": false, "follow-up-sender": false,
-			"founder-reminders": false, "fundraising-research": false, "fundraising-review": false, "growth-review": false, "investor-update": false, "signal-watch": false, "teardown-outreach": false, "video-shotlist": false,
+			"founder-reminders": false, "fundraising-research": false, "fundraising-review": false, "growth-review": false, "investor-update": false, "teardown-outreach": false, "video-shotlist": false, "deck-writer": false,
+			"event-finder": false, "event-follow-up": false, "signal-watch": false,
 		}, machine)
 		assert.Equal(t, map[string][]string{"reply-watcher": {"record_gtm_reply"}, "crm-sync": {"list_gtm_crm_outbox"}}, missing)
 		again, err := f.svc.ListWorkflowTemplates(ctx(), person, ListWorkflowTemplatesInput{Purpose: WorkflowCRMSync})
@@ -353,7 +356,7 @@ func TestWorkflowTemplates(t *testing.T) {
 		assert.Equal(t, "pool-1", res.Template.DefaultMachinePoolID)
 		assert.Equal(t, "pool pool-1", res.Template.DefaultMachinePoolName, "named for its owner")
 		assert.Equal(t, WorkflowTemplateSeed, res.Template.Source)
-		assert.True(t, res.Template.NeedsMCP)
+		assert.False(t, res.Template.NeedsMCP, "prospect-finder v2 runs with no machine")
 
 		mate := Actor{UserID: "u-mate", OrgID: orgA, Kind: ActorAgent}
 		got, err := f.svc.GetWorkflowTemplate(ctx(), mate, GetWorkflowTemplateInput{Key: "prospect-finder"})
@@ -361,13 +364,13 @@ func TestWorkflowTemplates(t *testing.T) {
 		assert.Equal(t, "pool-1", got.DefaultMachinePoolID)
 		assert.Empty(t, got.DefaultMachinePoolName, "another user's pool is not named")
 
-		_, err = f.svc.UpsertWorkflowTemplate(ctx(), person, UpsertWorkflowTemplateInput{ID: tpl.ID, ExpectedRevision: tpl.Revision, NeedsMCP: ptr(false)})
+		_, err = f.svc.UpsertWorkflowTemplate(ctx(), person, UpsertWorkflowTemplateInput{ID: tpl.ID, ExpectedRevision: tpl.Revision, NeedsMCP: ptr(true)})
 		var conflict *RevisionConflictError
 		require.ErrorAs(t, err, &conflict)
 
-		res, err = f.svc.UpsertWorkflowTemplate(ctx(), person, UpsertWorkflowTemplateInput{ID: tpl.ID, ExpectedRevision: res.Template.Revision, NeedsMCP: ptr(false)})
+		res, err = f.svc.UpsertWorkflowTemplate(ctx(), person, UpsertWorkflowTemplateInput{ID: tpl.ID, ExpectedRevision: res.Template.Revision, NeedsMCP: ptr(true)})
 		require.NoError(t, err)
-		assert.False(t, res.Template.NeedsMCP)
+		assert.True(t, res.Template.NeedsMCP)
 		assert.Equal(t, WorkflowTemplatePerson, res.Template.Source, "a content edit makes it the person's")
 	})
 
@@ -465,33 +468,39 @@ func TestDefaultWorkflowTemplatesShape(t *testing.T) {
 			assert.True(t, !d.NeedsMCP || d.NeedsMachine, "MCP needs a machine")
 			assert.Contains(t, d.DescriptionMD, "Enable it in a GTM project you own. Create one if you don't have one; it needs no repo.")
 			assert.NotContains(t, d.Definition, "enabled:")
+			orgWide := slices.Contains(orgWidePurposes, d.Purpose)
 			if d.Purpose == WorkflowReplyWatcher {
 				assert.NotContains(t, d.Definition, "campaign_id", "one per mailbox: no campaign to name")
 				assert.Contains(t, d.DescriptionMD, "stored where every member of the org can read them")
-			} else if d.Purpose == WorkflowSignalWatch {
-				assert.NotContains(t, d.Definition, "campaign_id", "one per org: every monitor, no campaign")
-			} else if d.Purpose != WorkflowCRMSync {
-				// The CRM sync drains the org's outbox: it names no campaign.
+			} else if orgWide {
+				assert.NotContains(t, d.Definition, "campaign_id", "org-wide: no campaign to name")
+				if d.Purpose != WorkflowSignalWatch {
+					assert.Contains(t, d.DescriptionMD, "no campaign to set")
+				}
+			} else if d.Purpose != WorkflowCRMSync && d.Purpose != WorkflowBlogPublisher {
+				// The CRM sync drains the org's outbox and the blog publisher
+				// the org's hosted blog: they name no campaign.
 				assert.Contains(t, d.Definition, "{{ inputs.campaign_id }}")
 			}
-			// The CRM sync drains the org's outbox and the signal watcher
-			// reads the org's monitors: no campaign's brief.
-			if d.Purpose != WorkflowReplyWatcher && d.Purpose != WorkflowCRMSync && d.Purpose != WorkflowSignalWatch {
+			// The CRM sync drains the org's outbox and the blog publisher
+			// publishes texts a person approved: no campaign's brief.
+			if !orgWide && d.Purpose != WorkflowCRMSync && d.Purpose != WorkflowBlogPublisher {
 				assert.Contains(t, d.Definition, "get_gtm_campaign_brief", "a run reads the brief first")
 			}
 			text := d.Definition + d.DescriptionMD
 			if d.Purpose == WorkflowCRMSync {
-				// The one exception, by decision: the CRM sync calls one CRM's
-				// REST API with one hosted secret, and both are literals of
-				// its definition (the origin must be, so no step can choose
-				// the host the key goes to; a secret reference must be, the
-				// validator refuses an expression). Nothing else vendor- or
-				// org-specific is allowed in it. (http/request@1 is the action it
-				// runs, whose version the "@" check would otherwise refuse.)
-				for _, literal := range []string{"https://api.attio.com/v2", "ATTIO_SECRET", "http/request@1"} {
+				// The one exception, by decision (Attio is the CRM GTM syncs
+				// to): the CRM sync calls one CRM's REST API through that
+				// CRM's integration, which fixes the origin the key goes to,
+				// on an Attio connection; its description names the hosted
+				// secret earlier versions read. Nothing else vendor- or
+				// org-specific is allowed in it. (The attio actions' versions
+				// would otherwise fail the "@" check.)
+				for _, literal := range []string{"attio/request@1", "attio/self.get@1", "ATTIO_SECRET"} {
 					require.Contains(t, text, literal)
 					text = strings.ReplaceAll(text, literal, "")
 				}
+				text = regexp.MustCompile(`(?i)attio`).ReplaceAllString(text, "")
 			}
 			// An action node's uses names its integration action at a
 			// major version (slack/message.post@1): the "@" there is the
@@ -504,13 +513,18 @@ func TestDefaultWorkflowTemplatesShape(t *testing.T) {
 		})
 		purposes[d.Purpose] = true
 	}
-	followUp := DefaultWorkflowTemplates()[3]
+	var followUp DefaultWorkflowTemplate
+	for _, d := range DefaultWorkflowTemplates() {
+		if d.Key == "follow-up-sender" {
+			followUp = d
+		}
+	}
 	require.Equal(t, "follow-up-sender", followUp.Key)
 	assert.Equal(t, int32(2), followUp.Version)
 	assert.Contains(t, followUp.Definition, "send_gtm_email")
 	assert.Contains(t, followUp.Definition, "An unattended send that no auto-approve rule covers is refused: leave that follow-up APPROVED for a person to send, and say so in your output.")
 	assert.Contains(t, followUp.DescriptionMD, "unattended only where an auto-approve rule a person made covers the send")
-	for _, p := range []WorkflowPurpose{WorkflowProspectFinder, WorkflowDrafter, WorkflowReplyWatcher, WorkflowFollowUpSender, WorkflowCRMSync, WorkflowBlogPublisher, WorkflowOther, WorkflowSignalWatch} {
+	for _, p := range workflowPurposes {
 		assert.True(t, purposes[p], "no seed for %s", p)
 	}
 }

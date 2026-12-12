@@ -8,6 +8,7 @@
 package wfcel
 
 import (
+	"crypto/sha256"
 	"encoding/json"
 	"fmt"
 	"reflect"
@@ -402,6 +403,10 @@ func nullSafeSizeFunction() cel.EnvOption {
 // CustomFunctions returns all custom CEL functions we provide.
 func CustomFunctions() []cel.EnvOption {
 	return []cel.EnvOption{
+		cel.Function("sha256", cel.Overload("sha256_string", []*cel.Type{cel.StringType}, cel.StringType,
+			cel.UnaryBinding(func(v ref.Val) ref.Val {
+				return types.String(fmt.Sprintf("%x", sha256.Sum256([]byte(v.(types.String)))))
+			}))),
 		celParseJsonFunction(),
 		celToJsonFunction(),
 		celCoalesceFunction(),

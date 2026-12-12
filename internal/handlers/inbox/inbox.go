@@ -29,6 +29,7 @@ import (
 // so a later block is a new item. Approval and question ids embed their row. Storage ids are described at storageItemID.
 const (
 	inboxApprovalPrefix          = "approval:"
+	inboxConnectionGrantPrefix   = "connection_grant_request:"
 	inboxQuestionPrefix          = "question:"
 	inboxWaitingForMachinePrefix = "waiting_for_machine:"
 	inboxFailingPrefix           = "automation_failing:"
@@ -57,7 +58,7 @@ var inboxItemPrefixes = []string{
 	inboxFailingPrefix, inboxLaunchFailedPrefix, inboxStoragePrefix,
 	inboxNeedsSetupPrefix, inboxRecoveryPrefix, inboxRunPausedPrefix, inboxDefinitionBrokenPrefix,
 	inboxWorktreeReclaimPrefix, inboxWorktreeMarkedPrefix, inboxPersonalFundingPrefix, inboxOrgKeyRejectedPrefix,
-	inboxNoOrgAccountPrefix, inboxOnPersonalAccountsPrefix, inboxNoticePrefix,
+	inboxNoOrgAccountPrefix, inboxOnPersonalAccountsPrefix, inboxNoticePrefix, inboxMlRemediationPrefix, inboxConnectionGrantPrefix,
 }
 
 // maxInboxDismissBatch bounds one Dismiss/Restore call ("Dismiss all" on a
@@ -102,12 +103,18 @@ type inboxReads struct {
 	recovery     []*reliantv1.InboxItem
 	// orgKeys are the rejected API keys of the orgs the caller administers.
 	orgKeys []*reliantv1.InboxItem
+	// connectionGrants are the pending access requests of the connections the
+	// caller administers.
+	connectionGrants []*reliantv1.InboxItem
 	// automationNotices are the org-provider-accounts §11 notices: automations
 	// paused for want of an org account, and the caller's automations still
 	// on their own accounts in a team org.
 	automationNotices []*reliantv1.InboxItem
 	// notices are what workflows sent the caller (notify).
 	notices []*reliantv1.InboxItem
+	// mlRemediations are the ML remediation proposals of the caller's orgs
+	// (inbox_ml_remediation.go).
+	mlRemediations []*reliantv1.InboxItem
 	// orgs is the org of each chat, project ("chat:<id>", "project:<id>")
 	// and trigger ("trigger:<id>") the items are about, nil for one with no
 	// org yet: what ListInbox's org scope decides an item by (itemOrg).

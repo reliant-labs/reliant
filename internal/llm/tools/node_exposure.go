@@ -109,13 +109,20 @@ var nodeExposedTools = []NodeExposure{
 	{Tool: ToolSaveGtmSignals, OutputType: reflect.TypeOf(SaveGtmSignalsOutput{})},
 	{Tool: ToolListGtmSignals, OutputType: reflect.TypeOf(ListGtmSignalsOutput{})},
 	{Tool: ToolMarkGtmSignalsDigested, OutputType: reflect.TypeOf(MarkGtmSignalsDigestedOutput{})},
-	// The event finder's first and last steps (gtm_event_tools.go): read
-	// the org's preferences and enabled sources, and save the judged
-	// candidates as SUGGESTED. No model: the workflow fetches each source
+	// The event finder's steps (gtm_event_tools.go): read the org's
+	// preferences and enabled sources, parse each fetched body in Go, and
+	// save the judged candidates as SUGGESTED. No model: the workflow fetches each source
 	// with http/request@1 (the platform's egress rules), a person decides
 	// every status past SUGGESTED, and nothing leaves Reliant.
 	{Tool: ToolGetGtmEventFinderConfig, OutputType: reflect.TypeOf(GetGtmEventFinderConfigOutput{})},
+	{Tool: ToolParseGtmEventFeed, OutputType: reflect.TypeOf(ParseGtmEventFeedOutput{})},
 	{Tool: ToolSaveGtmEvents, OutputType: reflect.TypeOf(SaveGtmEventsOutput{})},
+	// run_gtm_blog_publisher: "every morning, put the posts whose time has
+	// come on the blog, and ask me about the ones waiting" is the hosted
+	// blog publisher. It publishes only held posts a person pressed
+	// Publish to blog on (their approval of the exact text, D6), and
+	// otherwise reads.
+	{Tool: ToolRunGtmBlogPublisher, OutputType: reflect.TypeOf(RunGtmBlogPublisherOutput{})},
 }
 
 // NodeExposedTools returns every tool that opted in to node exposure, ordered

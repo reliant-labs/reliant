@@ -58,6 +58,9 @@ type Publication struct {
 	HeldAt      time.Time
 	PublishedAt *time.Time
 	CreatedAt   time.Time
+	// PublishAt is when a held hosted blog post goes live; nil for every
+	// other publication.
+	PublishAt *time.Time
 }
 
 // RecordItemPublicationInput is the input to Service.RecordItemPublication.
@@ -69,6 +72,14 @@ type RecordItemPublicationInput struct {
 	PostURL string
 	// ExpectedRevision, when set, is the item revision the person published.
 	ExpectedRevision *int32
+}
+
+// MarkItemEmailSentInput is the input to Service.MarkItemEmailSent.
+type MarkItemEmailSentInput struct {
+	ItemID string
+	// ExpectedRevision is the approved revision the person opened in their
+	// mail app and sent.
+	ExpectedRevision int32
 }
 
 // PublicationRecord is what Store.RecordPublished writes on a HELD

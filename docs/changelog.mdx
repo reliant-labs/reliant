@@ -13,6 +13,33 @@ Regenerate with: task generate:docs:changelog
 
 Track what's new in each Reliant release.
 
+<Update label="v1.57.0" description="December 12, 2026">
+### 5 new features, 4 fixes and 2 other changes
+
+Every pull request merged since v1.56.0, grouped by its conventional-commit type.
+
+#### Added
+
+- **gtm: read the GTM assets bucket from Cloud Storage with Workload Identity** [#4410](https://github.com/reliant-labs/reliant/pull/4410)
+- **integrations: apollo catalog manifest (people/company search, enrichment)** [#4422](https://github.com/reliant-labs/reliant/pull/4422)
+- **gtm: Events page, calendar layer, Settings › Events and add-to-calendar** [#4374](https://github.com/reliant-labs/reliant/pull/4374)
+- **web: rename an organization from Settings › Members** [#4384](https://github.com/reliant-labs/reliant/pull/4384)
+- **gtm: tag links to the org's sites with UTM parameters when an item is saved (off until an org turns it on)** [#4435](https://github.com/reliant-labs/reliant/pull/4435)
+
+#### Changed
+
+- **prompt: route an existing codebase to forge's adoption steps instead of turning it away** [#4458](https://github.com/reliant-labs/reliant/pull/4458)
+- **remove two flaky tests that failed once on main** [#4461](https://github.com/reliant-labs/reliant/pull/4461)
+
+#### Fixed
+
+- **rc: budget connections and daemonruntime, isolate credsandbox and heavyjob tests in the release gate** [#4463](https://github.com/reliant-labs/reliant/pull/4463)
+- **test-affected: list the tree-walking guard tests (walkers) for the PR check, and find more of them** [#4460](https://github.com/reliant-labs/reliant/pull/4460)
+- **rc: budget tools/test-affected in the release gate** [#4464](https://github.com/reliant-labs/reliant/pull/4464)
+- **web: the packs' boundary test parses each module's imports instead of transpiling it, and skips generated code** [#4468](https://github.com/reliant-labs/reliant/pull/4468)
+
+</Update>
+
 <Update label="v1.53.0" description="December 3, 2026">
 ### 4 new features, 6 fixes and 7 other changes
 

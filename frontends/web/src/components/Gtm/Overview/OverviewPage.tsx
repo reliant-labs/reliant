@@ -11,6 +11,8 @@
  *   Awaiting your decision proposed strategies (to Strategies) and items in
  *                          review (opened here, in the item's drawer).
  *   What's next            the next five dated posts and emails not yet out.
+ *
+ * Above them, for an org starting out, the first-run guide (FirstRunGuide).
  */
 
 import { timestampFromDate } from "@bufbuild/protobuf/wkt";
@@ -27,6 +29,7 @@ import { gtmPath, withSearch } from "@/lib/paths";
 
 import { GtmShell, useGtmOrgId } from "../shared/GtmShell";
 import { ItemDialog, useGtmChannels } from "../shared/ItemDialog";
+import { FirstRunGuide } from "./FirstRunGuide";
 import { startOfWeek, weekOf } from "./week";
 import { CategoryIcon, formatAndChannel, formatWhen, isItemOut, ItemStatusBadge, SourceTag, tsMs } from "../shared/ui";
 
@@ -112,6 +115,7 @@ export function OverviewView() {
   return (
     <div className="space-y-6" data-testid="gtm-overview-page">
       <PageHeader title="Overview" meta={<span>Where your go-to-market stands, and what needs you.</span>} className="" />
+      {orgId && <FirstRunGuide orgId={orgId} />}
       {loading ? (
         <SkeletonLoader variant="card" count={2} />
       ) : failed ? (

@@ -39,6 +39,9 @@ import { useGtmWriteError } from "../shared/writes";
 const SELECT =
   "h-9 w-full rounded-md border border-border-strong bg-surface px-2.5 text-sm text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
 
+/** A utm_campaign key: lower-case letters, digits and -, at most 64 (the server's rule). */
+const UTM_CAMPAIGN_KEY = /^[a-z0-9][a-z0-9-]{0,63}$/;
+
 const STATUSES = [GtmCampaignStatus.DRAFT, GtmCampaignStatus.ACTIVE, GtmCampaignStatus.DONE, GtmCampaignStatus.ARCHIVED];
 
 /** A timestamp as the YYYY-MM-DD a date input holds (local day); "" when unset. */
@@ -79,6 +82,7 @@ export function CampaignForm({
   const [status, setStatus] = useState(campaign?.status ?? GtmCampaignStatus.DRAFT);
   const [plannedChannels, setPlannedChannels] = useState<string[]>(campaign?.plannedChannelIds ?? []);
   const [plannedFormats, setPlannedFormats] = useState<GtmItemFormat[]>(campaign?.plannedFormats ?? []);
+  const [utmCampaign, setUtmCampaign] = useState(campaign?.utmCampaign ?? "");
   const onError = useGtmWriteError();
   const done = (id: string) => {
     onSaved?.(id);
@@ -88,7 +92,10 @@ export function CampaignForm({
   const updateC = useUpdateCampaign({ onSuccess: (r) => done(r.campaign?.id ?? ""), onError });
   const busy = createC.isPending || updateC.isPending;
   const badPeriod = start !== "" && end !== "" && end < start;
-  const valid = name.trim() !== "" && !badPeriod;
+  const badKey = utmCampaign !== "" && !UTM_CAMPAIGN_KEY.test(utmCampaign);
+  // A key once set is renamed, never cleared.
+  const clearedKey = !!campaign?.utmCampaign && utmCampaign === "";
+  const valid = name.trim() !== "" && !badPeriod && !badKey && !clearedKey;
 
   function save() {
     if (!campaign) {
@@ -102,6 +109,7 @@ export function CampaignForm({
         status,
         plannedChannelIds: plannedChannels,
         plannedFormats,
+        utmCampaign,
       });
       return;
     }
@@ -117,6 +125,7 @@ export function CampaignForm({
       ...(end ? { periodEnd: tsOfDay(end) } : { clearPeriodEnd: campaign.periodEnd !== undefined }),
       plannedChannelIds: create(GtmChannelIdListSchema, { ids: plannedChannels }),
       plannedFormats: create(GtmItemFormatListSchema, { formats: plannedFormats }),
+      ...(utmCampaign !== campaign.utmCampaign ? { utmCampaign } : {}),
     });
   }
 
@@ -187,6 +196,17 @@ export function CampaignForm({
           </label>
         </div>
         {badPeriod && <p className="text-danger-ink">The end is before the start.</p>}
+        <label className="block space-y-1.5">
+          <span className="font-medium text-ink">Link key (utm_campaign)</span>
+          <Input value={utmCampaign} onChange={(e) => setUtmCampaign(e.target.value.trim().toLowerCase())} placeholder="Made from the name when a link first needs it" />
+          <span className="block text-xs text-ink-muted">
+            {badKey
+              ? "Lower-case letters, digits and -, at most 64 characters."
+              : clearedKey
+                ? "A key can be renamed, not cleared."
+                : "Tagged links to your sites carry it. Renaming it keeps the links already out counted for this campaign."}
+          </span>
+        </label>
         <fieldset className="space-y-2">
           <legend className="font-medium text-ink">Planned channels</legend>
           <div className="flex flex-wrap gap-x-4 gap-y-2">

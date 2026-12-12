@@ -40,19 +40,20 @@ const (
 	WorkflowCRMSync        WorkflowPurpose = "GTM_WORKFLOW_PURPOSE_CRM_SYNC"
 	WorkflowBlogPublisher  WorkflowPurpose = "GTM_WORKFLOW_PURPOSE_BLOG_PUBLISHER"
 	WorkflowOther          WorkflowPurpose = "GTM_WORKFLOW_PURPOSE_OTHER"
-	// WorkflowSignalWatch is org-wide, like the reply watcher: its
-	// template declares no campaign_id.
-	WorkflowSignalWatch WorkflowPurpose = "GTM_WORKFLOW_PURPOSE_SIGNAL_WATCH"
+	// These workflows are org-wide: their templates declare no campaign_id.
+	WorkflowSignalWatch   WorkflowPurpose = "GTM_WORKFLOW_PURPOSE_SIGNAL_WATCH"
+	WorkflowEventFinder   WorkflowPurpose = "GTM_WORKFLOW_PURPOSE_EVENT_FINDER"
+	WorkflowEventFollowUp WorkflowPurpose = "GTM_WORKFLOW_PURPOSE_EVENT_FOLLOW_UP"
 )
 
 var workflowPurposes = []WorkflowPurpose{
 	WorkflowProspectFinder, WorkflowDrafter, WorkflowReplyWatcher, WorkflowFollowUpSender,
-	WorkflowCRMSync, WorkflowBlogPublisher, WorkflowOther, WorkflowSignalWatch,
+	WorkflowCRMSync, WorkflowBlogPublisher, WorkflowOther, WorkflowSignalWatch, WorkflowEventFinder, WorkflowEventFollowUp,
 }
 
 // orgWidePurposes are the purposes whose templates work for no one
 // campaign, so declare no inputs.campaign_id.
-var orgWidePurposes = []WorkflowPurpose{WorkflowReplyWatcher, WorkflowSignalWatch}
+var orgWidePurposes = []WorkflowPurpose{WorkflowReplyWatcher, WorkflowSignalWatch, WorkflowEventFinder, WorkflowEventFollowUp}
 
 // WorkflowTemplateSource is who wrote a workflow template.
 type WorkflowTemplateSource string
@@ -799,7 +800,7 @@ func checkMachinePoolID(id string) error {
 // template of purpose: workflow YAML (a mapping) with a name, that declares
 // inputs.campaign_id (but an org-wide one's, orgWidePurposes: one reply
 // watcher per mailbox covers every campaign its owner sends for, and the
-// signal watcher works for the org, so none works for one campaign) and never
+// signal watcher and event workflows work for the org, so none works for one campaign) and never
 // says enabled, at its top level or on a trigger: a person enables the
 // workflow made from it. It does not run the workflow validator, which the
 // workflow's own save does.

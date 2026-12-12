@@ -48,6 +48,7 @@ import {
   Route,
   ScrollText,
   Split,
+  Ticket,
   TrendingUp,
   Users,
   Waypoints,
@@ -641,7 +642,7 @@ const inStrategyLibrary = (ctx: NavCtx) => isAtOrBelow(ctx.pathname, gtmPath("st
 
 /**
  * GTM › — a drill-in like Agents: Overview, Strategies, Strategy library,
- * Campaigns, Calendar, Channels, Positioning & facts, Settings. Org-gated:
+ * Campaigns, Calendar, Events, Channels, Positioning & facts, Settings. Org-gated:
  * shown only when the server says the org may see it (`ctx.features.gtm`,
  * components/Gtm/shared/access.ts); hidden while that answer is missing.
  */
@@ -660,6 +661,7 @@ export const gtmArea: NavArea = {
     { kind: "row", id: "gtm-library", label: "Strategy library", flatIcon: icon(BookOpen), href: () => gtmLibraryPath(), match: inStrategyLibrary },
     gtmRow("campaigns", "Campaigns", SquareKanban),
     gtmRow("calendar", "Calendar", CalendarDays),
+    gtmRow("events", "Events", Ticket),
     gtmRow("channels", "Channels", Radio),
     gtmRow("positioning", "Positioning & facts", BadgeCheck),
     gtmRow("settings", "Settings", Settings),

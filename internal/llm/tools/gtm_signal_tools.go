@@ -4,6 +4,7 @@ package tools
 import (
 	"context"
 	"fmt"
+	"sort"
 	"strings"
 
 	"github.com/reliant-labs/reliant/internal/gtm"
@@ -239,16 +240,21 @@ func saveGtmSignals(ctx context.Context, svc GTMService, actor gtm.Actor, runID 
 		return gtmInvalid(fmt.Sprintf("at most %d candidate_ids", gtm.MaxSignalCandidates))
 	}
 	in := gtm.SaveSignalsInput{MonitorID: strings.TrimSpace(p.MonitorID), RunID: runID, CandidateIDs: gtmIDList(p.CandidateIDs)}
+	indexes := make([]int, 0, len(p.Signals))
+	refused := []GtmSignalRefusalView{}
 	for i, s := range p.Signals {
 		field := func(name string) string { return fmt.Sprintf("signals[%d].%s", i, name) }
 		src, err := gtmSignalSourceIn(field("source"), s.Source)
 		if err != nil {
-			return gtmInvalid(err.Error())
+			refused = append(refused, GtmSignalRefusalView{Index: i, ExternalID: strings.TrimSpace(s.ExternalID), Reason: err.Error()})
+			continue
 		}
 		posted, err := gtmTime(field("posted_at"), s.PostedAt)
 		if err != nil {
-			return gtmInvalid(err.Error())
+			refused = append(refused, GtmSignalRefusalView{Index: i, ExternalID: strings.TrimSpace(s.ExternalID), Reason: err.Error()})
+			continue
 		}
+		indexes = append(indexes, i)
 		in.Signals = append(in.Signals, gtm.SignalInput{
 			MonitorID: strings.TrimSpace(s.MonitorID), Source: src, ExternalID: strings.TrimSpace(s.ExternalID), URL: s.URL,
 			Kind: s.Kind, WhereLabel: s.Where, Author: s.Author, Title: s.Title, Excerpt: s.Excerpt, PostedAt: posted,
@@ -256,17 +262,22 @@ func saveGtmSignals(ctx context.Context, svc GTMService, actor gtm.Actor, runID 
 			DraftKind: gtm.SignalDraftKind(gtmLong(gtmSignalDraftKind, s.DraftKind)),
 		})
 	}
-	res, err := svc.SaveSignals(ctx, actor, in)
-	if err != nil {
-		return gtmFailure(err, gtmNotFound("signal monitor", in.MonitorID, ToolListGtmSignalMonitors), true)
+	var res gtm.SaveSignalsResult
+	if len(in.Signals) > 0 {
+		var err error
+		res, err = svc.SaveSignals(ctx, actor, in)
+		if err != nil {
+			return gtmFailure(err, gtmNotFound("signal monitor", in.MonitorID, ToolListGtmSignalMonitors), true)
+		}
 	}
 	out := SaveGtmSignalsOutput{
 		NewIDs: nonNilStrings(res.NewIDs), Saved: len(res.NewIDs) + res.BelowThreshold, BelowThreshold: res.BelowThreshold,
-		Duplicates: res.Duplicates, Refused: []GtmSignalRefusalView{},
+		Duplicates: res.Duplicates, Refused: refused,
 	}
 	for _, r := range res.Refused {
-		out.Refused = append(out.Refused, GtmSignalRefusalView{Index: r.Index, ExternalID: r.ExternalID, Reason: r.Reason})
+		out.Refused = append(out.Refused, GtmSignalRefusalView{Index: indexes[r.Index], ExternalID: r.ExternalID, Reason: r.Reason})
 	}
+	sort.Slice(out.Refused, func(i, j int) bool { return out.Refused[i].Index < out.Refused[j].Index })
 	return gtmStructured(out)
 }
 

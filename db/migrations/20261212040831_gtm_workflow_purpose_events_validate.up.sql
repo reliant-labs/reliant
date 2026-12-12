@@ -1,7 +1,7 @@
--- forge:backward-compatible — validates the existing rows against the purpose CHECKs 20261211101638_gtm_workflow_purpose_signal_watch widened NOT VALID; every existing row holds a value the narrower CHECK admitted, and nothing is written.
+-- forge:backward-compatible — validates the existing rows against the purpose CHECKs 20261212040830_gtm_workflow_purpose_events widened NOT VALID; every existing row holds a value the narrower CHECK admitted, and nothing is written.
 
--- Migration: gtm_workflow_purpose_signal_watch_validate
--- Created: 2026-12-11T10:16:41Z
+-- Migration: gtm_workflow_purpose_events_validate
+-- Created: 2026-12-11T03:24:50Z
 --
 -- VALIDATE CONSTRAINT holds SHARE UPDATE EXCLUSIVE, which blocks neither
 -- reads nor writes while it scans. lock_timeout bounds the wait.

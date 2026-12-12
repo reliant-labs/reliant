@@ -12,7 +12,7 @@ import (
 	"google.golang.org/protobuf/proto"
 
 	pb "github.com/reliant-labs/reliant/gen/reliant/v1"
-	gtmdomain "github.com/reliant-labs/reliant/internal/gtm"
+	gtmsvc "github.com/reliant-labs/reliant/internal/gtm"
 )
 
 // The linked-workflow rpcs over the real domain and Postgres: templates seed
@@ -25,14 +25,14 @@ func TestGtmWorkflowRPCs(t *testing.T) {
 
 	list, err := svc.ListWorkflowTemplates(token, connect.NewRequest(&pb.ListWorkflowTemplatesRequest{OrgId: orgA}))
 	require.NoError(t, err)
-	require.Len(t, list.Msg.GetTemplates(), len(gtmdomain.DefaultWorkflowTemplates()))
+	require.Len(t, list.Msg.GetTemplates(), len(gtmsvc.DefaultWorkflowTemplates()))
 	mcp := map[string]bool{}
 	for _, tpl := range list.Msg.GetTemplates() {
 		mcp[tpl.GetKey()] = tpl.GetNeedsMcp()
 		assert.Equal(t, pb.GtmWorkflowTemplateSource_GTM_WORKFLOW_TEMPLATE_SOURCE_SEED, tpl.GetSource())
 		assert.NotEqual(t, pb.GtmWorkflowPurpose_GTM_WORKFLOW_PURPOSE_UNSPECIFIED, tpl.GetPurpose(), tpl.GetKey())
 	}
-	assert.True(t, mcp["prospect-finder"])
+	assert.False(t, mcp["prospect-finder"], "v2 searches Apollo through its REST integration, no MCP")
 	assert.False(t, mcp["crm-sync"], "an HTTP workflow, no MCP")
 	assert.False(t, mcp["drafter"])
 
