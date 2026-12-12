@@ -1859,8 +1859,6 @@ var generatedToolParams = map[string]ToolParams{
 		},
 		Unbindable: map[string]string{},
 	},
-<<<<<<< HEAD
-=======
 	"parse_gtm_event_feed": {
 		Bindable: map[string]struct{}{
 			"error":     {},
@@ -1869,7 +1867,6 @@ var generatedToolParams = map[string]ToolParams{
 		},
 		Unbindable: map[string]string{},
 	},
->>>>>>> refs/remotes/origin/main
 	"pause_trigger": {
 		Bindable: map[string]struct{}{
 			"acting_identity":     {},

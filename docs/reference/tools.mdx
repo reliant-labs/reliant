@@ -45,11 +45,7 @@ Tools are organized by tags for filtering:
 - [Information Retrieval](#information-retrieval) (6 tools)
 - [Workflow Management](#workflow-management) (28 tools)
 - [System & Execution](#system--execution) (4 tools)
-<<<<<<< HEAD
-- [Other Tools](#other-tools) (151 tools)
-=======
 - [Other Tools](#other-tools) (157 tools)
->>>>>>> refs/remotes/origin/main
 
 ---
 
