@@ -446,6 +446,22 @@ func everyRPC() map[string]rpcCall {
 			_, err := s.UpdateGtmSettings(ctx, connect.NewRequest(&pb.UpdateGtmSettingsRequest{OrgId: org, ExpectedRevision: 0}))
 			return err
 		},
+		"GetGtmBlog": func(ctx context.Context, s *gtm.Service, org, _ string) error {
+			_, err := s.GetGtmBlog(ctx, connect.NewRequest(&pb.GetGtmBlogRequest{OrgId: org}))
+			return err
+		},
+		"SaveGtmBlog": func(ctx context.Context, s *gtm.Service, org, id string) error {
+			_, err := s.SaveGtmBlog(ctx, connect.NewRequest(&pb.SaveGtmBlogRequest{OrgId: org, Title: "Blog", ChannelId: id}))
+			return err
+		},
+		"PublishItemToBlog": func(ctx context.Context, s *gtm.Service, org, id string) error {
+			_, err := s.PublishItemToBlog(ctx, connect.NewRequest(&pb.PublishItemToBlogRequest{OrgId: org, Id: id}))
+			return err
+		},
+		"UnpublishItemFromBlog": func(ctx context.Context, s *gtm.Service, org, id string) error {
+			_, err := s.UnpublishItemFromBlog(ctx, connect.NewRequest(&pb.UnpublishItemFromBlogRequest{OrgId: org, Id: id}))
+			return err
+		},
 		// Voice and messaging (gtm_voice.proto).
 		"GetStyleGuides": func(ctx context.Context, s *gtm.Service, org, _ string) error {
 			_, err := s.GetStyleGuides(ctx, connect.NewRequest(&pb.GetStyleGuidesRequest{OrgId: org}))

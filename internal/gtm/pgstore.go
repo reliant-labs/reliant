@@ -88,6 +88,22 @@ var (
 type prospectBatchKey struct{}
 
 func (p pgStore) InTx(ctx context.Context, fn func(ctx context.Context) error) error {
+	if locked, _ := ctx.Value(blogPublishLockKey{}).(string); locked != "" {
+		// RunTx joins the lock transaction; handled errors still need rollback.
+		if _, err := p.db.Exec(ctx, "SAVEPOINT blog_operation"); err != nil {
+			return err
+		}
+		err := fn(ctx)
+		if err != nil {
+			if _, rollbackErr := p.db.Exec(ctx, "ROLLBACK TO SAVEPOINT blog_operation"); rollbackErr != nil {
+				return rollbackErr
+			}
+		}
+		if _, releaseErr := p.db.Exec(ctx, "RELEASE SAVEPOINT blog_operation"); releaseErr != nil {
+			return releaseErr
+		}
+		return err
+	}
 	if batch, _ := ctx.Value(prospectBatchKey{}).(bool); batch {
 		return p.db.RunTx(ctx, orm.Serializable.WithRetryOn(func(err error) bool {
 			switch orm.ConstraintName(err) {
