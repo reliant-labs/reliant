@@ -891,6 +891,7 @@ describe("the writes", () => {
       upsertCrmConnector: () => client.upsertCrmConnector({ ...other, name: "x" }), testCrmConnector: () => client.testCrmConnector(other),
       getGtmSettings: () => client.getGtmSettings(other), updateGtmSettings: () => client.updateGtmSettings(other),
       recordItemPublication: () => client.recordItemPublication({ ...other, id: "x", channelId: GTM_CHANNEL_IDS.x, postUrl: "https://x.com/me/status/123" }),
+      markItemEmailSent: () => client.markItemEmailSent({ ...other, id: "x", expectedRevision: 1 }),
       // Events (gtm_events.proto).
       updateGtmEventPreferences: () => client.updateGtmEventPreferences({ ...other, preferences: {} }),
       listEvents: () => client.listEvents(other), getEvent: () => client.getEvent({ ...other, id: "x" }),
@@ -910,10 +911,11 @@ describe("the writes", () => {
     // approvals added ten, send-as aliases one, threads two, N4 the eight
     // prospects rpcs (gtm_prospects.proto), and N12 the eight CRM sync and
     // settings rpcs (gtm_crm.proto), compose added RecordItemPublication,
-    // events eleven (gtm_events.proto and UpdateGtmEventPreferences), and
-    // recorded metrics their list and upsert (gtm_metrics.proto), and
-    // RenderDeck renders a DECK item's preview (gtm_deck.proto).
-    expect(GtmService.methods.length).toBe(107);
+    // events eleven (gtm_events.proto and UpdateGtmEventPreferences), the
+    // mail app MarkItemEmailSent, recorded metrics their list and upsert
+    // (gtm_metrics.proto), and RenderDeck renders a DECK item's preview
+    // (gtm_deck.proto).
+    expect(GtmService.methods.length).toBe(108);
   });
 
   it("records a compose publication in memory, validates its URL and refuses a second publication", async () => {

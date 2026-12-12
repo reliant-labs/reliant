@@ -20,7 +20,7 @@ import (
 )
 
 // forge:section MockService
-// forge:hash=e0ad54e707f6e394fbaf22da1e61f5d29864e4eab87ae79557fcf9bd1d8db9d1
+// forge:hash=5bb6d141f205e634460a278feb858246c66893af07844b65b21b6521913a2517
 
 // MockService is a test mock for the Service interface.
 //
@@ -43,6 +43,7 @@ type MockService struct {
 	SendItemEmailFunc              func(context.Context, Actor, SendItemEmailInput) (Item, error)
 	ResolveInDoubtSendFunc         func(context.Context, Actor, ResolveInDoubtSendInput) (Item, error)
 	RecordItemPublicationFunc      func(context.Context, Actor, RecordItemPublicationInput) (Item, Publication, error)
+	MarkItemEmailSentFunc          func(context.Context, Actor, MarkItemEmailSentInput) (Item, error)
 	EvaluateAutoSendFunc           func(context.Context, Actor, EvaluateAutoSendInput) (AutoSendDecision, error)
 	GetAutoSendGrantFunc           func(context.Context, Actor, EmailRun) (AutoSendGrant, error)
 	CheckSuppressionFunc           func(context.Context, Actor, string) error
@@ -259,6 +260,15 @@ func (m *MockService) RecordItemPublication(ctx context.Context, actor Actor, in
 		return m.RecordItemPublicationFunc(ctx, actor, in)
 	}
 	return Item{}, Publication{}, contractkit.MockNotSet("MockService", "RecordItemPublication")
+}
+
+// MarkItemEmailSent records the call and delegates to MarkItemEmailSentFunc when set.
+func (m *MockService) MarkItemEmailSent(ctx context.Context, actor Actor, in MarkItemEmailSentInput) (Item, error) {
+	m.Recorder.Record("MarkItemEmailSent", ctx, actor, in)
+	if m.MarkItemEmailSentFunc != nil {
+		return m.MarkItemEmailSentFunc(ctx, actor, in)
+	}
+	return Item{}, contractkit.MockNotSet("MockService", "MarkItemEmailSent")
 }
 
 // EvaluateAutoSend records the call and delegates to EvaluateAutoSendFunc when set.
@@ -1490,6 +1500,28 @@ func (m *MockService) RecordItemPublicationCalls() []MockServiceRecordItemPublic
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.Actor, _ = c.Args[1].(Actor)
 		r.In, _ = c.Args[2].(RecordItemPublicationInput)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServiceMarkItemEmailSentCall is one recorded call of MockService.MarkItemEmailSent, one
+// field per parameter.
+type MockServiceMarkItemEmailSentCall struct {
+	Ctx   context.Context
+	Actor Actor
+	In    MarkItemEmailSentInput
+}
+
+// MarkItemEmailSentCalls returns every recorded MarkItemEmailSent call, oldest first, with
+// its arguments typed. It reads the same log as Calls("MarkItemEmailSent").
+func (m *MockService) MarkItemEmailSentCalls() []MockServiceMarkItemEmailSentCall {
+	var out []MockServiceMarkItemEmailSentCall
+	for _, c := range m.Recorder.Calls("MarkItemEmailSent") {
+		var r MockServiceMarkItemEmailSentCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Actor, _ = c.Args[1].(Actor)
+		r.In, _ = c.Args[2].(MarkItemEmailSentInput)
 		out = append(out, r)
 	}
 	return out
