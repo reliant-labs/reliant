@@ -190,7 +190,7 @@ func PrepareTestDatabases() (release func(), err error) {
 	if err != nil {
 		return nil, fmt.Errorf("test template key: %w", err)
 	}
-	raw, _, cleanup, err := pgtest.NewFromTemplate(key, func(b *sql.DB, dsn string) error {
+	raw, _, cleanup, err := newFromTemplate(key, func(b *sql.DB, dsn string) error {
 		return buildMigratedTemplate(dsn, b)
 	})
 	if err != nil {
@@ -315,7 +315,7 @@ func (s *testDBSupply) fill(key string) {
 			return
 		default:
 		}
-		raw, dsn, cleanup, err := pgtest.NewFromTemplate(key, func(b *sql.DB, dsn string) error {
+		raw, dsn, cleanup, err := newFromTemplate(key, func(b *sql.DB, dsn string) error {
 			return buildMigratedTemplate(dsn, b)
 		})
 		if err != nil {
@@ -520,21 +520,46 @@ type tooManyClientsConnector struct {
 }
 
 func (c tooManyClientsConnector) Connect(ctx context.Context) (driver.Conn, error) {
+	var conn driver.Conn
+	err := waitOutTooManyClients(ctx, func() (err error) {
+		conn, err = c.Connector.Connect(ctx)
+		return err
+	})
+	return conn, err
+}
+
+// waitOutTooManyClients calls try until it succeeds or fails with anything
+// but the server's SQLSTATE 53300 (too_many_connections), backing off between
+// calls, for up to testConnectWait.
+func waitOutTooManyClients(ctx context.Context, try func() error) error {
 	deadline := time.Now().Add(testConnectWait)
 	delay := 20 * time.Millisecond
 	for {
-		conn, err := c.Connector.Connect(ctx)
+		err := try()
 		var pgErr *pgconn.PgError
 		if err == nil || !errors.As(err, &pgErr) || pgErr.Code != "53300" || time.Now().Add(delay).After(deadline) {
-			return conn, err
+			return err
 		}
 		select {
 		case <-ctx.Done():
-			return nil, err
+			return err
 		case <-time.After(delay):
 		}
 		delay = min(2*delay, time.Second)
 	}
+}
+
+// newFromTemplate is pgtest.NewFromTemplate waiting out a full server: the
+// clone dials the server's postgres database before the test's pool exists,
+// and failed there with SQLSTATE 53300 in internal/prrecords,
+// internal/threads and internal/triggers/recorddue at reliant a81238893. A
+// refused clone created nothing, so the retry makes a fresh one.
+func newFromTemplate(key string, build func(db *sql.DB, dsn string) error) (raw *sql.DB, dsn string, cleanup func(), err error) {
+	err = waitOutTooManyClients(context.Background(), func() (err error) {
+		raw, dsn, cleanup, err = pgtest.NewFromTemplate(key, build)
+		return err
+	})
+	return raw, dsn, cleanup, err
 }
 
 // buildMigratedTemplate migrates and seeds the empty template database at dsn.
@@ -556,7 +581,7 @@ func buildMigratedTemplate(dsn string, build *sql.DB) error {
 // it returns. key must change whenever what build produces does.
 func cloneTestTemplate(tb testing.TB, key string, build func(dsn string, db *sql.DB) error) (*sql.DB, string, func()) {
 	tb.Helper()
-	raw, dsn, cleanup, err := pgtest.NewFromTemplate(key, func(b *sql.DB, dsn string) error {
+	raw, dsn, cleanup, err := newFromTemplate(key, func(b *sql.DB, dsn string) error {
 		return build(dsn, b)
 	})
 	if err != nil {
