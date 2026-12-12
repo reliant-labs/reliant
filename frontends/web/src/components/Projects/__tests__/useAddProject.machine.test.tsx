@@ -38,3 +38,15 @@ it("opens the new chat on the machine of the folder, also when it joined an exis
   await act(() => result.current.openFolderPath("/code", "other"));
   expect(openNewChat).toHaveBeenCalledWith({ projectId: "existing", daemonId: "other" });
 });
+it("offers Start without a repo, enabled, and creates it with no_checkout, an empty path and no machine", async () => {
+  const chooseNew = vi.fn();
+  const { result } = renderHook(() => useAddProject({ onChooseClone: vi.fn(), onChooseFolderInBrowser: vi.fn(), onChooseNew: chooseNew }), { wrapper: ({ children }) => <QueryClientProvider client={new QueryClient()}>{children}</QueryClientProvider> });
+  const action = result.current.actions.find((a) => a.kind === "new")!;
+  expect(action.disabled).toBe(false);
+  action.onClick();
+  expect(chooseNew).toHaveBeenCalledOnce();
+  await act(() => result.current.createNoCheckoutProject("  Ideas "));
+  expect(create).toHaveBeenCalledWith(expect.objectContaining({ name: "Ideas", path: "", no_checkout: true }));
+  expect(create.mock.calls[0][0].daemon_id).toBeUndefined();
+  expect(openNewChat).toHaveBeenCalledWith({ projectId: "p", daemonId: undefined });
+});

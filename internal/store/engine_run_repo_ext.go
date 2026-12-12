@@ -395,7 +395,7 @@ FROM (
     SELECT 'approval' AS kind, a.id, a.created_at, r.run_id, r.end_user, r.decider,
         a.title, a.approval_type, COALESCE(a.batch_id, '') AS batch_id, NULL::text AS metadata, '' AS step_id, false AS async
     FROM approvals a JOIN chats c ON c.id = a.chat_id `+enginePendingRun+`
-    WHERE a.status = 1 AND `+common+`
+    WHERE a.status = 1 AND NOT `+InformationalApprovalSQL+` AND `+common+`
     UNION ALL
     SELECT 'question', q.id, q.created_at, r.run_id, r.end_user, r.decider,
         '', 0, '', q.metadata, q.step_id, q.async

@@ -75,6 +75,7 @@ import { timestampFromMs, timestampMs, type Timestamp } from "@bufbuild/protobuf
 import { Code, ConnectError } from "@connectrpc/connect";
 
 import { GtmActorKind } from "@/gen/reliant/v1/gtm_common_pb";
+import { GtmMetricSnapshotSchema, GtmMetricSnapshotStatus, type GtmMetricSnapshot } from "@/gen/reliant/v1/gtm_metrics_pb";
 import {
   GtmBusinessModel,
   GtmBusinessType,
@@ -101,6 +102,7 @@ import {
   GtmPublicationSchema,
   GtmPublicationSource,
   GtmPublicationStatus,
+  GtmSendMethod,
   GtmItemStatus,
   GtmItemStatusCountSchema,
   GtmFirstPartySourcesSchema,
@@ -124,6 +126,7 @@ import {
   type GtmPositioning,
   type GtmStrategyLibraryEntry,
   type GtmTailorAnswer,
+  GtmVerificationMethod,
 } from "@/gen/reliant/v1/gtm_pb";
 import {
   GtmAngleProofSchema,
@@ -177,7 +180,7 @@ import {
   type GtmCampaignContact,
   type GtmContact,
 } from "@/gen/reliant/v1/gtm_prospects_pb";
-import { GtmSettingsSchema, type GtmSettings } from "@/gen/reliant/v1/gtm_crm_pb";
+import { GtmLinkSettingsSchema, GtmSettingsSchema, GtmUtmEmailContent, type GtmSettings } from "@/gen/reliant/v1/gtm_crm_pb";
 import {
   GtmEventContactRole,
   GtmEventContactSchema,
@@ -195,6 +198,11 @@ import { gtmAssetImageUrl, gtmSampleData, GTM_SAMPLE_PERSON } from "../../data/g
 import { DEMO_ORG, demoNow, MINUTE } from "../../shopStory";
 import { serve } from "../serve";
 import { isComposeNetwork, isPostUrlFor } from "@/components/Gtm/shared/compose";
+
+/** The org's link settings before any is saved: off, forum and community skipped, emails by step. */
+function defaultLinkSettings() {
+  return create(GtmLinkSettingsSchema, { taggingEnabled: false, skipChannelTypes: ["forum", "community"], emailContent: GtmUtmEmailContent.CAMPAIGN });
+}
 
 /**
  * The GtmService rpcs the pack answers although its transport is read-only:
@@ -221,10 +229,12 @@ export const GTM_ANSWERS = [
   "reliant.v1.GtmService/UpdateItem",
   "reliant.v1.GtmService/ResolveItemSend",
   "reliant.v1.GtmService/RecordItemPublication",
+  "reliant.v1.GtmService/MarkItemEmailSent",
   "reliant.v1.GtmService/UpdatePositioning",
   "reliant.v1.GtmService/RestorePositioningRevision",
   "reliant.v1.GtmService/UpdateFirstPartySources",
   "reliant.v1.GtmService/UpsertClaim",
+  "reliant.v1.GtmService/UpsertMetricSnapshot",
   "reliant.v1.GtmService/SetAutoRulesPaused",
   "reliant.v1.GtmService/SetAutoSendCaps",
   "reliant.v1.GtmService/CreateAutoRule",
@@ -1704,6 +1714,22 @@ export function gtmHandlers({ firstRun = false }: { firstRun?: boolean } = {}) {
       const next = create(GtmItemSchema, { ...current, status: GtmItemStatus.PUBLISHED, publishedUrl: postUrl, revision: current.revision + 1, updatedAt: nowTs() });
       return { item: put(state().items, next), publication };
     },
+    // Sent from the person's own mail app: SENT with no Gmail message.
+    markItemEmailSent: (req) => {
+      const current = item(req.orgId, req.id);
+      if (!isEmailType(current.format)) throw invalid("id", "only an email is sent from a mail app");
+      if (current.status === GtmItemStatus.SENT) throw precondition("the item was already sent");
+      if (isHeld(current)) throw precondition("the item has a send in doubt; resolve it first");
+      checkRevision(req.id, req.expectedRevision, current.revision);
+      if (current.status !== GtmItemStatus.APPROVED) throw precondition("the item is not an approved email");
+      if (current.emailTo.length === 0) throw invalid("email_to", "the email has no recipients");
+      if (!current.emailSubject.trim()) throw invalid("email_subject", "the email has no subject");
+      const next = create(GtmItemSchema, {
+        ...current, status: GtmItemStatus.SENT, sentVia: GtmSendMethod.MAIL_APP, sentAt: nowTs(), sentBy: GTM_SAMPLE_PERSON,
+        approvalHash: `mail-app-${current.id}-${current.revision}`, revision: current.revision + 1, updatedAt: nowTs(),
+      });
+      return { item: put(state().items, next) };
+    },
     resolveItemSend: (req) => {
       const current = item(req.orgId, req.id);
       if (current.status === GtmItemStatus.SENT) throw precondition("the item was already sent");
@@ -1767,14 +1793,19 @@ export function gtmHandlers({ firstRun = false }: { firstRun?: boolean } = {}) {
     },
     getGtmSettings: (req) => {
       org(req.orgId);
-      return { settings: gtmSettings ?? create(GtmSettingsSchema, { orgId: req.orgId }) };
+      return { settings: gtmSettings ?? create(GtmSettingsSchema, { orgId: req.orgId, links: defaultLinkSettings() }) };
     },
     updateGtmSettings: (req) => {
       org(req.orgId);
       checkRevision("settings", req.expectedRevision, gtmSettings?.revision ?? 0);
+      // The link settings a write leaves out are kept, as the server keeps them.
+      const links = create(GtmLinkSettingsSchema, gtmSettings?.links ?? defaultLinkSettings());
+      if (req.links?.taggingEnabled !== undefined) links.taggingEnabled = req.links.taggingEnabled;
+      if (req.links?.skipChannelTypes) links.skipChannelTypes = [...req.links.skipChannelTypes.types];
+      if (req.links?.emailContent !== undefined) links.emailContent = req.links.emailContent;
       gtmSettings = create(GtmSettingsSchema, {
         orgId: req.orgId, crmIncludeBodies: req.crmIncludeBodies, revision: (gtmSettings?.revision ?? 0) + 1,
-        updatedBy: GTM_SAMPLE_PERSON, updatedAt: nowTs(), eventPreferences: gtmSettings?.eventPreferences,
+        updatedBy: GTM_SAMPLE_PERSON, updatedAt: nowTs(), links, eventPreferences: gtmSettings?.eventPreferences,
       });
       return { settings: gtmSettings };
     },
@@ -1786,7 +1817,7 @@ export function gtmHandlers({ firstRun = false }: { firstRun?: boolean } = {}) {
       if ((req.preferences?.homeLatitude === undefined) !== (req.preferences?.homeLongitude === undefined)) throw invalid("preferences", "both a latitude and a longitude, or neither");
       gtmSettings = create(GtmSettingsSchema, {
         orgId: req.orgId, crmIncludeBodies: gtmSettings?.crmIncludeBodies ?? false, revision: (gtmSettings?.revision ?? 0) + 1,
-        updatedBy: GTM_SAMPLE_PERSON, updatedAt: nowTs(), eventPreferences: req.preferences,
+        updatedBy: GTM_SAMPLE_PERSON, updatedAt: nowTs(), links: gtmSettings?.links, eventPreferences: req.preferences,
       });
       return { settings: gtmSettings };
     },
@@ -1979,6 +2010,10 @@ export function gtmHandlers({ firstRun = false }: { firstRun?: boolean } = {}) {
         text, textNorm, category, status, sourceUrl, sourceKind, excerpt,
         verifiedAt: status !== GtmClaimStatus.VERIFIED ? undefined : verifying ? nowTs() : existing?.verifiedAt,
         verifiedBy: status !== GtmClaimStatus.VERIFIED ? "" : verifying ? GTM_SAMPLE_PERSON : (existing?.verifiedBy ?? ""),
+        // The shop's verifier is a person, vouching.
+        verifiedByKind: status !== GtmClaimStatus.VERIFIED ? GtmActorKind.UNSPECIFIED : verifying ? GtmActorKind.PERSON : (existing?.verifiedByKind ?? GtmActorKind.UNSPECIFIED),
+        verificationMethod:
+          status !== GtmClaimStatus.VERIFIED ? GtmVerificationMethod.UNSPECIFIED : verifying ? GtmVerificationMethod.PERSON : (existing?.verificationMethod ?? GtmVerificationMethod.UNSPECIFIED),
         expiresOrRecheckAt: req.clearExpiresOrRecheckAt ? undefined : (req.expiresOrRecheckAt ?? existing?.expiresOrRecheckAt),
         notes: req.notes ?? existing?.notes ?? "",
         revision: (existing?.revision ?? 0) + 1,
@@ -1987,9 +2022,67 @@ export function gtmHandlers({ firstRun = false }: { firstRun?: boolean } = {}) {
       put(all.claims, next);
       return { claim: next, created: !existing };
     },
+    // The preview has no Go renderer: a plain stand-in deck, one escaped text block per slide, so the item drawer's
+    // frame and slide count work (internal/gtm/deck is the real one).
+    renderDeck: (req) => {
+      org(req.orgId);
+      const slides = req.bodyMd.replace(/\r\n/g, "\n").split(/\n---\n/).map((s) => s.trim()).filter(Boolean);
+      if (slides.length === 0) throw invalid("body_md", "it has no slides");
+      const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+      const html = `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'"><title>${esc(req.title)}</title></head><body style="font-family:system-ui;margin:0">${slides
+        .map((s, i) => `<section style="padding:2rem;border-bottom:1px solid #ddd"><pre style="white-space:pre-wrap">${esc(s)}</pre><small>${i + 1} / ${slides.length} (sample preview)</small></section>`)
+        .join("")}</body></html>`;
+      return { html, slideCount: slides.length, renderVersion: "fixture" };
+    },
     checkClaims: (req) => {
       const findings = checkClaims(req.text, org(req.orgId).claims, demoNow());
       return { findings, blocking: findings.some((f) => f.blocking) };
+    },
+
+    // ── Recorded metrics (gtm_metrics.proto) ─────────────────────────────────
+    listMetricSnapshots: (req) => {
+      const key = req.metricKey?.trim().toLowerCase();
+      const rows = org(req.orgId).metrics
+        .filter((m) => (!key || m.metricKey === key) && (req.status !== undefined ? m.status === req.status : req.includeRetired || m.status !== GtmMetricSnapshotStatus.RETIRED))
+        .filter((m) => (!req.from || m.periodEnd >= req.from) && (!req.to || m.periodStart <= req.to))
+        .sort((a, b) => b.periodEnd.localeCompare(a.periodEnd) || a.metricKey.localeCompare(b.metricKey));
+      const { rows: snapshots, next } = page(rows, req.pageSize, 200, req.pageToken);
+      return { snapshots, nextPageToken: next };
+    },
+    upsertMetricSnapshot: (req) => {
+      const all = org(req.orgId);
+      const existing = req.id ? all.metrics.find((m) => m.id === req.id) : undefined;
+      if (req.id && !existing) throw notFound("metric snapshot");
+      if (existing) checkRevision(req.id, req.expectedRevision, existing.revision);
+      const metricKey = existing?.metricKey ?? (req.metricKey ?? "").trim().toLowerCase().split(/[\s-]+/).join("_");
+      const periodStart = existing?.periodStart ?? req.periodStart ?? "";
+      const periodEnd = existing?.periodEnd ?? req.periodEnd ?? "";
+      if (!existing && (!/^[a-z][a-z0-9_]{0,63}$/.test(metricKey) || !periodStart || !periodEnd || req.value === undefined)) {
+        throw new ConnectError("a new value needs its metric, period and value", Code.InvalidArgument);
+      }
+      if (periodEnd < periodStart) throw invalid("period_end", "must not be before period_start");
+      if (!existing && req.status === GtmMetricSnapshotStatus.RETIRED) throw invalid("status", "a new snapshot cannot be retired");
+      // The shop's writer is a person: their record is verified unless they say otherwise.
+      const status = req.status ?? existing?.status ?? GtmMetricSnapshotStatus.VERIFIED;
+      const live = (m: GtmMetricSnapshot) => m.status !== GtmMetricSnapshotStatus.RETIRED;
+      if (status !== GtmMetricSnapshotStatus.RETIRED && all.metrics.some((m) => m.id !== existing?.id && live(m) && m.metricKey === metricKey && m.periodStart === periodStart && m.periodEnd === periodEnd)) {
+        throw new ConnectError("this metric already has a value for this period; change that one or retire it first", Code.AlreadyExists);
+      }
+      const value = req.value ?? existing?.value ?? 0;
+      const verifying = status === GtmMetricSnapshotStatus.VERIFIED && (existing?.status !== GtmMetricSnapshotStatus.VERIFIED || value !== existing?.value);
+      const next = create(GtmMetricSnapshotSchema, {
+        ...(existing ?? { id: nextId("gtm-metric"), orgId: req.orgId, metricKey, periodStart, periodEnd, recordedBy: GTM_SAMPLE_PERSON, recordedByKind: GtmActorKind.PERSON, createdAt: nowTs() }),
+        value, status,
+        unit: req.unit ?? existing?.unit ?? "",
+        source: req.source ?? existing?.source ?? "",
+        notes: req.notes ?? existing?.notes ?? "",
+        verifiedBy: status !== GtmMetricSnapshotStatus.VERIFIED ? "" : verifying ? GTM_SAMPLE_PERSON : (existing?.verifiedBy ?? ""),
+        verifiedAt: status !== GtmMetricSnapshotStatus.VERIFIED ? undefined : verifying ? nowTs() : existing?.verifiedAt,
+        revision: (existing?.revision ?? 0) + 1,
+        updatedAt: nowTs(),
+      });
+      put(all.metrics, next);
+      return { snapshot: next, created: !existing };
     },
 
     // ── Voice and messaging ──────────────────────────────────────────────────

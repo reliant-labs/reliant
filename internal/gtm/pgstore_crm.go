@@ -195,26 +195,47 @@ func (p pgStore) GetOrgSettings(ctx context.Context, orgID string) (*store.GtmOr
 	return one(rows, err, "gtm org settings")
 }
 
+// orgSettingCols are what PutOrgSettings writes: every setting but the
+// event preferences (PutEventPreferences').
+var orgSettingCols = []string{
+	store.GtmOrgSettingFieldCrmIncludeBodies, store.GtmOrgSettingFieldUtmTaggingEnabled,
+	store.GtmOrgSettingFieldUtmSkipChannelTypes, store.GtmOrgSettingFieldUtmEmailContent,
+	store.GtmOrgSettingFieldUpdatedBy, store.GtmOrgSettingFieldRevision,
+}
+
 // PutOrgSettings inserts the org's settings (expected 0) or rewrites them
 // at revision expected; either finding another is ErrRevisionConflict.
 func (p pgStore) PutOrgSettings(ctx context.Context, row *store.GtmOrgSetting, expected int32) error {
 	if expected == 0 {
-		res, err := p.db.Exec(ctx, `INSERT INTO gtm_org_settings (org_id, crm_include_bodies, revision, updated_by, created_at, updated_at)
-			VALUES ($1, $2, 1, $3, $4, $4) ON CONFLICT (org_id) DO NOTHING`,
-			row.OrgID, row.CrmIncludeBodies, row.UpdatedBy, row.UpdatedAt)
-		if err != nil {
-			return classifyCRM(err, "create gtm org settings")
+		v := store.GtmOrgSetting{
+			OrgID: row.OrgID, CrmIncludeBodies: row.CrmIncludeBodies,
+			UtmTaggingEnabled: row.UtmTaggingEnabled, UtmSkipChannelTypes: nonNil(row.UtmSkipChannelTypes), UtmEmailContent: utmEmailContent(row),
+			UpdatedBy: row.UpdatedBy, CreatedAt: row.UpdatedAt, UpdatedAt: row.UpdatedAt, Revision: 1,
+			EventHomeCities: []string{}, EventFlagships: []string{}, EventTopics: []string{},
 		}
-		n, err := res.RowsAffected()
-		return updated(n, err, "create gtm org settings")
+		err := store.CreateGtmOrgSetting(ctx, p.db, &v)
+		if orm.IsUniqueViolation(err) {
+			// The org's row appeared since the read: someone else wrote first.
+			return ErrRevisionConflict
+		}
+		return classifyCRM(err, "create gtm org settings")
 	}
-	res, err := p.db.Exec(ctx, `UPDATE gtm_org_settings SET crm_include_bodies = $1, revision = revision + 1, updated_by = $2, updated_at = $3
-		WHERE org_id = $4 AND revision = $5`, row.CrmIncludeBodies, row.UpdatedBy, row.UpdatedAt, row.OrgID, expected)
-	if err != nil {
-		return classifyCRM(err, "update gtm org settings")
-	}
-	n, err := res.RowsAffected()
+	v := *row
+	v.UtmSkipChannelTypes, v.UtmEmailContent = nonNil(row.UtmSkipChannelTypes), utmEmailContent(row)
+	v.Revision = expected + 1
+	n, err := store.UpdateGtmOrgSettingWhere(ctx, p.db, &v, orgSettingCols,
+		orm.WhereEq(store.GtmOrgSettingFieldOrgID, row.OrgID),
+		orm.WhereEq(store.GtmOrgSettingFieldRevision, expected))
 	return updated(n, err, "update gtm org settings")
+}
+
+// utmEmailContent is row's utm_email_content, the default for a row that
+// names none.
+func utmEmailContent(row *store.GtmOrgSetting) string {
+	if row.UtmEmailContent == "" {
+		return string(UTMEmailContentCampaign)
+	}
+	return row.UtmEmailContent
 }
 
 // classifyCRM is classify for the CRM tables: a link to a row the org

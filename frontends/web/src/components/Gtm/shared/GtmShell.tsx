@@ -33,6 +33,7 @@ export const GTM_PAGE_LABELS: Record<GtmShellPage, string> = {
   strategy: "Strategies",
   campaigns: "Campaigns",
   calendar: "Calendar",
+  events: "Events",
   channels: "Channels",
   positioning: "Positioning & facts",
   settings: "Settings",

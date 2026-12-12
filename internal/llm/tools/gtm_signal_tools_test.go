@@ -65,7 +65,7 @@ func TestGTMSignalTools(t *testing.T) {
 			assert.InDelta(t, 0.8, s.Score, 1e-9)
 			require.NotNil(t, s.PostedAt)
 			return gtm.SaveSignalsResult{NewIDs: []string{"sig-1"}, BelowThreshold: 2, Duplicates: 1,
-				Refused: []gtm.SaveSignalRefusal{{Index: 3, ExternalID: "hn:9", Reason: "not one of this run's candidates"}}}, nil
+				Refused: []gtm.SaveSignalRefusal{{Index: 0, ExternalID: "hn:9", Reason: "not one of this run's candidates"}}}, nil
 		}
 		resp := runGTM(t, newGTMTestTool(ToolSaveGtmSignals, m, nil), gtmTestChat,
 			`{"monitor_id":"m-1","candidate_ids":["hn:1","hn:2"],"signals":[{"source":"hn","external_id":"hn:1","where":"Hacker News","posted_at":"2026-12-01T10:00:00Z","score":0.8,"draft":"Try it","draft_kind":"talking_points"}]}`)
@@ -78,8 +78,39 @@ func TestGTMSignalTools(t *testing.T) {
 		assert.NotEmpty(t, resp.Metadata, "a node reads the structured output")
 
 		bad := runGTM(t, newGTMTestTool(ToolSaveGtmSignals, m, nil), gtmTestChat, `{"signals":[{"source":"twitter","external_id":"x:1","score":1}]}`)
-		require.True(t, bad.IsError)
-		assert.Contains(t, bad.Content, "Nothing was saved")
+		badOut := decodeGTM(t, bad)
+		assert.Equal(t, float64(0), badOut["saved"])
+		refusal := badOut["refused"].([]any)[0].(map[string]any)
+		assert.Equal(t, float64(0), refusal["index"])
+		assert.Contains(t, refusal["reason"], "not a signal source")
+		assert.Len(t, m.Calls("SaveSignals"), 1)
+	})
+
+	t.Run("save keeps valid entries and original refusal indexes", func(t *testing.T) {
+		m := gtmMock(t)
+		m.SaveSignalsFunc = func(_ context.Context, _ gtm.Actor, in gtm.SaveSignalsInput) (gtm.SaveSignalsResult, error) {
+			require.Len(t, in.Signals, 2)
+			assert.Equal(t, "hn:2", in.Signals[0].ExternalID)
+			assert.Equal(t, "hn:4", in.Signals[1].ExternalID)
+			return gtm.SaveSignalsResult{NewIDs: []string{"sig-2"}, Refused: []gtm.SaveSignalRefusal{
+				{Index: 1, ExternalID: "hn:4", Reason: "not one of this run's candidates"},
+			}}, nil
+		}
+		out := decodeGTM(t, runGTM(t, newGTMTestTool(ToolSaveGtmSignals, m, nil), gtmTestChat,
+			`{"signals":[{"source":"unknown","external_id":"bad:1","score":0.8},{"source":"hn","external_id":"hn:2","score":0.8},{"source":"hn","external_id":"hn:3","posted_at":"not a timestamp","score":0.8},{"source":"hn","external_id":"hn:4","score":0.8}]}`))
+		assert.Equal(t, []any{"sig-2"}, out["new_ids"])
+		assert.Equal(t, float64(1), out["saved"])
+		refused := out["refused"].([]any)
+		require.Len(t, refused, 3)
+		for i, want := range []struct {
+			index      int
+			id, reason string
+		}{{0, "bad:1", "not a signal source"}, {2, "hn:3", "posted_at"}, {3, "hn:4", "not one of this run's candidates"}} {
+			r := refused[i].(map[string]any)
+			assert.Equal(t, float64(want.index), r["index"])
+			assert.Equal(t, want.id, r["external_id"])
+			assert.Contains(t, r["reason"], want.reason)
+		}
 		assert.Len(t, m.Calls("SaveSignals"), 1)
 	})
 

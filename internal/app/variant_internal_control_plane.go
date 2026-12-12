@@ -7,7 +7,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/controlplane"
 )
 
-// InternalControlPlane is the api-server's control-plane client signed as
+// InternalControlPlane is the api-server's and worker's control-plane client signed as
 // the internal service (the project-move preview's facts, the org usage
 // view's list prices). CallerControlPlane presents the caller's bearer.
 type InternalControlPlane struct{ controlplane.Service }
@@ -21,7 +21,7 @@ type InternalControlPlaneDeps struct {
 // this process has no internal-service secret.
 //
 //forge:optional-component: a self-hosted deployment, or one without the internal-service secret, cannot sign as the internal service
-//forge:root-only api
+//forge:root-only api,worker
 func NewInternalControlPlane(d InternalControlPlaneDeps) (*InternalControlPlane, error) {
 	cp := ControlPlaneEndpoint(d.ControlPlane)
 	if !cp.Hosted() || cp.InternalServiceSecret == "" {
