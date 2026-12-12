@@ -45,6 +45,7 @@ func (s *Service) UpdateItem(
 		FollowUpAfterDays: m.FollowUpAfterDays,
 		InThread:          m.InThread,
 		PublishPRURL:      m.PublishPrUrl,
+		UTMTagging:        optEnumIn[gtmsvc.UTMTagging](m.UtmTagging),
 	}
 	if m.GetEmailTo() != nil {
 		to := append([]string{}, m.GetEmailTo().GetAddresses()...)

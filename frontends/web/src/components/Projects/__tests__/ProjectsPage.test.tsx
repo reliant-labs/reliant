@@ -449,6 +449,9 @@ describe("ProjectsBody with no machine connected", () => {
     expect(within(empty).getByRole("button", { name: "Open a folder" })).toHaveAccessibleDescription(/needs a connected machine/);
     fireEvent.click(clone);
     expect(state.openAddProject).toHaveBeenCalledWith("clone");
+    // Needs no machine: a project that lives in Reliant only.
+    fireEvent.click(within(empty).getByRole("button", { name: "Start without a repo" }));
+    expect(state.openAddProject).toHaveBeenLastCalledWith("new");
   });
 
   it("shows the empty list as before to a person with a machine", () => {

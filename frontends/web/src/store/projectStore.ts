@@ -487,6 +487,7 @@ export const useProjectStore = create<ProjectStore>((set, get) => ({
       path: data.path || "",
       description: data.description,
       default_branch: data.default_branch,
+      no_checkout: data.no_checkout,
     });
     if (isCurrent()) await get().selectProject(project, { isCurrent });
     return project;

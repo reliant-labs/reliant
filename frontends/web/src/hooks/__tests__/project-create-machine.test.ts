@@ -29,3 +29,11 @@ it("needs no machine echo when none was chosen", async () => {
   expect(result).toMatchObject({ attached: false, project: { id: "p" } });
   expect(result.projectDaemon).toBeUndefined();
 });
+it("creates a project with no checkout: no path and no machine sent, whatever the caller passed", async () => {
+  const create = vi.fn(async (_request: unknown) => ({ project: { id: "p", name: "Ideas", noCheckout: true }, attached: false }));
+  setTransport(mockTransport(serviceHandlers("ProjectService", { createProject: create })));
+  const result = await createProjectWithResult({ name: "Ideas", path: "/ignored", daemon_id: "remote", no_checkout: true });
+  expect(create.mock.calls[0][0]).toMatchObject({ name: "Ideas", path: "", noCheckout: true });
+  expect((create.mock.calls[0][0] as { daemonId?: string }).daemonId).toBeUndefined();
+  expect(result.project).toMatchObject({ id: "p", no_checkout: true });
+});

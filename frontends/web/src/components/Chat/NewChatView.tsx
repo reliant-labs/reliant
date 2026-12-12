@@ -282,10 +282,14 @@ export function NewChatView({
   // machines — including when the first read failed (a tab waking with a dead
   // connection). An empty list then is not "no machine", and No machine is a
   // one-way choice.
+  // A project with no checkout lives in Reliant only: its chats run with no
+  // machine, and the server refuses any other.
+  const projectNoCheckout = !onGroup && Boolean(currentProject?.no_checkout);
   const defaultMachine = defaultChatMachine({
     daemons,
     loading: !daemonsAnswered,
     awaitingBundledDaemon,
+    noCheckout: projectNoCheckout,
   });
   // A different project is a different set of checkouts: its new chat starts
   // from the default machine again, unless the user picked a machine first
@@ -312,7 +316,7 @@ export function NewChatView({
   const selectedWorkspace = selectedWorkspaceId
     ? (worktrees.find((w) => w.id === selectedWorkspaceId) ?? getCachedWorktree(selectedWorkspaceId))
     : undefined;
-  const effectiveChoice = canPickMachine ? machineChoice : null;
+  const effectiveChoice = projectNoCheckout ? NO_MACHINE : canPickMachine ? machineChoice : null;
   const resolvedMachine = resolveChatMachine({
     choice: effectiveChoice,
     fallback: defaultMachine ?? DEFAULT_MACHINE,
@@ -941,7 +945,7 @@ export function NewChatView({
                     }} />
                 )}
 
-                {canPickMachine && (
+                {canPickMachine && !projectNoCheckout && (
                   <MachinePicker
                     value={machine}
                     onChange={handleMachineChange}

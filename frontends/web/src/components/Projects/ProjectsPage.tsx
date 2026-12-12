@@ -46,7 +46,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
-import { Activity, AppWindow, Download, Eye, EyeOff, FolderGit2, FolderPlus, GitMerge, Laptop, MessageSquare, MoreHorizontal, Pin, PinOff, Plus, Settings2, Trash2 } from "lucide-react";
+import { Activity, AppWindow, Cloud, Download, Eye, EyeOff, FolderGit2, FolderPlus, GitMerge, Laptop, MessageSquare, MoreHorizontal, Pin, PinOff, Plus, Settings2, Trash2 } from "lucide-react";
 
 import AlertBanner from "@/components/forge-ui/alert_banner";
 import Button from "@/components/forge-ui/button";
@@ -95,7 +95,7 @@ import { AppChip } from "./AppChip";
 import { BulkDeleteDialog } from "./BulkDeleteDialog";
 import { MergeProjectsDialog } from "./MergeProjectsDialog";
 import { ProjectRowSummary } from "./ProjectRowSummary";
-import { ADD_PROJECT_LABEL, CLONE_REPOSITORY_LABEL, CONNECT_MACHINE_LABEL, OPEN_FOLDER_LABEL, PROJECT_NEEDS_MACHINE_COPY } from "./projectCopy";
+import { ADD_PROJECT_LABEL, CLONE_REPOSITORY_LABEL, CONNECT_MACHINE_LABEL, NO_CHECKOUT_PROJECT_COPY, NO_CHECKOUT_PROJECT_LABEL, OPEN_FOLDER_LABEL, PROJECT_NEEDS_MACHINE_COPY } from "./projectCopy";
 
 export function ProjectsPage() {
   return (
@@ -476,7 +476,7 @@ function NoProjects() {
  * now leads: deploying an app from the person's own computer needs no machine
  * here (ForgeFirstRun). Then the way to projects, which starts with
  * connecting a machine; Clone and Open stay, saying they need one (their
- * dialog offers the same step).
+ * dialog offers the same step). Start without a repo needs no machine.
  */
 function NoProjectsNoMachine({ setup }: { setup: "onboard" | "connect-machine" }) {
   return (
@@ -504,6 +504,9 @@ function NoProjectsNoMachine({ setup }: { setup: "onboard" | "connect-machine" }
           </Button>
           <Button variant="ghost" size="sm" leftIcon={<FolderPlus className="h-4 w-4" />} onClick={() => openAddProject("folder")} aria-describedby="projects-empty-needs-machine">
             {OPEN_FOLDER_LABEL}
+          </Button>
+          <Button variant="ghost" size="sm" leftIcon={<Cloud className="h-4 w-4" />} onClick={() => openAddProject("new")} title={NO_CHECKOUT_PROJECT_COPY} data-testid="projects-empty-no-checkout">
+            {NO_CHECKOUT_PROJECT_LABEL}
           </Button>
         </div>
         <p id="projects-empty-needs-machine" className="text-meta text-muted-foreground">
