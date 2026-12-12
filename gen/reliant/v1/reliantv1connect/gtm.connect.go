@@ -37,6 +37,12 @@ const (
 const (
 	// GtmServiceGetGtmAccessProcedure is the fully-qualified name of the GtmService's GetGtmAccess RPC.
 	GtmServiceGetGtmAccessProcedure = "/reliant.v1.GtmService/GetGtmAccess"
+	// GtmServiceGetGtmOrgEnablementProcedure is the fully-qualified name of the GtmService's
+	// GetGtmOrgEnablement RPC.
+	GtmServiceGetGtmOrgEnablementProcedure = "/reliant.v1.GtmService/GetGtmOrgEnablement"
+	// GtmServiceSetGtmOrgEnabledProcedure is the fully-qualified name of the GtmService's
+	// SetGtmOrgEnabled RPC.
+	GtmServiceSetGtmOrgEnabledProcedure = "/reliant.v1.GtmService/SetGtmOrgEnabled"
 	// GtmServiceListStrategiesProcedure is the fully-qualified name of the GtmService's ListStrategies
 	// RPC.
 	GtmServiceListStrategiesProcedure = "/reliant.v1.GtmService/ListStrategies"
@@ -364,6 +370,23 @@ type GtmServiceClient interface {
 	// gets {enabled: false}; an unauthenticated request is refused
 	// (Unauthenticated) by the listener before the handler runs.
 	GetGtmAccess(context.Context, *connect.Request[v1.GetGtmAccessRequest]) (*connect.Response[v1.GetGtmAccessResponse], error)
+	// GetGtmOrgEnablement reports GTM's self-serve switch for the org: whether
+	// this deployment offers it (self_serve: GtmConfig.all_orgs), whether the
+	// org's owners or admins turned it on (enabled, with who and when), and
+	// whether the org has GTM whatever the switch says (on_by_deployment).
+	// Unlike every other rpc here it is not behind the GTM gate: it is how an
+	// admin of an org without GTM finds the switch. Any live member of the org
+	// may read it (PermissionDenied otherwise; Unavailable when membership
+	// cannot be checked).
+	// forge:custom — an org's switch (org_feature_opt_ins) through internal/orgfeatures, not CRUD.
+	GetGtmOrgEnablement(context.Context, *connect.Request[v1.GetGtmOrgEnablementRequest]) (*connect.Response[v1.GetGtmOrgEnablementResponse], error)
+	// SetGtmOrgEnabled turns GTM on or off for the org. Only an owner or admin
+	// of the org, signed in to the app as a person, may: any other credential
+	// is PermissionDenied with reason human_only, any other member with reason
+	// org_admin_required. A deployment that does not offer self-serve GTM
+	// (GtmConfig.all_orgs off) refuses it with FailedPrecondition. Setting the
+	// value already set succeeds and changes nothing but who and when.
+	SetGtmOrgEnabled(context.Context, *connect.Request[v1.SetGtmOrgEnabledRequest]) (*connect.Response[v1.SetGtmOrgEnabledResponse], error)
 	// ListStrategies lists the org's strategies, newest first.
 	ListStrategies(context.Context, *connect.Request[v1.ListStrategiesRequest]) (*connect.Response[v1.ListStrategiesResponse], error)
 	// GetStrategy returns one strategy with its campaigns, at most 200
@@ -1000,6 +1023,20 @@ func NewGtmServiceClient(httpClient connect.HTTPClient, baseURL string, opts ...
 			baseURL+GtmServiceGetGtmAccessProcedure,
 			connect.WithSchema(gtmServiceMethods.ByName("GetGtmAccess")),
 			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+			connect.WithClientOptions(opts...),
+		),
+		getGtmOrgEnablement: connect.NewClient[v1.GetGtmOrgEnablementRequest, v1.GetGtmOrgEnablementResponse](
+			httpClient,
+			baseURL+GtmServiceGetGtmOrgEnablementProcedure,
+			connect.WithSchema(gtmServiceMethods.ByName("GetGtmOrgEnablement")),
+			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+			connect.WithClientOptions(opts...),
+		),
+		setGtmOrgEnabled: connect.NewClient[v1.SetGtmOrgEnabledRequest, v1.SetGtmOrgEnabledResponse](
+			httpClient,
+			baseURL+GtmServiceSetGtmOrgEnabledProcedure,
+			connect.WithSchema(gtmServiceMethods.ByName("SetGtmOrgEnabled")),
+			connect.WithIdempotency(connect.IdempotencyIdempotent),
 			connect.WithClientOptions(opts...),
 		),
 		listStrategies: connect.NewClient[v1.ListStrategiesRequest, v1.ListStrategiesResponse](
@@ -1761,6 +1798,8 @@ func NewGtmServiceClient(httpClient connect.HTTPClient, baseURL string, opts ...
 // gtmServiceClient implements GtmServiceClient.
 type gtmServiceClient struct {
 	getGtmAccess               *connect.Client[v1.GetGtmAccessRequest, v1.GetGtmAccessResponse]
+	getGtmOrgEnablement        *connect.Client[v1.GetGtmOrgEnablementRequest, v1.GetGtmOrgEnablementResponse]
+	setGtmOrgEnabled           *connect.Client[v1.SetGtmOrgEnabledRequest, v1.SetGtmOrgEnabledResponse]
 	listStrategies             *connect.Client[v1.ListStrategiesRequest, v1.ListStrategiesResponse]
 	getStrategy                *connect.Client[v1.GetStrategyRequest, v1.GetStrategyResponse]
 	createStrategy             *connect.Client[v1.CreateStrategyRequest, v1.CreateStrategyResponse]
@@ -1884,6 +1923,16 @@ type gtmServiceClient struct {
 // GetGtmAccess calls reliant.v1.GtmService.GetGtmAccess.
 func (c *gtmServiceClient) GetGtmAccess(ctx context.Context, req *connect.Request[v1.GetGtmAccessRequest]) (*connect.Response[v1.GetGtmAccessResponse], error) {
 	return c.getGtmAccess.CallUnary(ctx, req)
+}
+
+// GetGtmOrgEnablement calls reliant.v1.GtmService.GetGtmOrgEnablement.
+func (c *gtmServiceClient) GetGtmOrgEnablement(ctx context.Context, req *connect.Request[v1.GetGtmOrgEnablementRequest]) (*connect.Response[v1.GetGtmOrgEnablementResponse], error) {
+	return c.getGtmOrgEnablement.CallUnary(ctx, req)
+}
+
+// SetGtmOrgEnabled calls reliant.v1.GtmService.SetGtmOrgEnabled.
+func (c *gtmServiceClient) SetGtmOrgEnabled(ctx context.Context, req *connect.Request[v1.SetGtmOrgEnabledRequest]) (*connect.Response[v1.SetGtmOrgEnabledResponse], error) {
+	return c.setGtmOrgEnabled.CallUnary(ctx, req)
 }
 
 // ListStrategies calls reliant.v1.GtmService.ListStrategies.
@@ -2494,6 +2543,23 @@ type GtmServiceHandler interface {
 	// gets {enabled: false}; an unauthenticated request is refused
 	// (Unauthenticated) by the listener before the handler runs.
 	GetGtmAccess(context.Context, *connect.Request[v1.GetGtmAccessRequest]) (*connect.Response[v1.GetGtmAccessResponse], error)
+	// GetGtmOrgEnablement reports GTM's self-serve switch for the org: whether
+	// this deployment offers it (self_serve: GtmConfig.all_orgs), whether the
+	// org's owners or admins turned it on (enabled, with who and when), and
+	// whether the org has GTM whatever the switch says (on_by_deployment).
+	// Unlike every other rpc here it is not behind the GTM gate: it is how an
+	// admin of an org without GTM finds the switch. Any live member of the org
+	// may read it (PermissionDenied otherwise; Unavailable when membership
+	// cannot be checked).
+	// forge:custom — an org's switch (org_feature_opt_ins) through internal/orgfeatures, not CRUD.
+	GetGtmOrgEnablement(context.Context, *connect.Request[v1.GetGtmOrgEnablementRequest]) (*connect.Response[v1.GetGtmOrgEnablementResponse], error)
+	// SetGtmOrgEnabled turns GTM on or off for the org. Only an owner or admin
+	// of the org, signed in to the app as a person, may: any other credential
+	// is PermissionDenied with reason human_only, any other member with reason
+	// org_admin_required. A deployment that does not offer self-serve GTM
+	// (GtmConfig.all_orgs off) refuses it with FailedPrecondition. Setting the
+	// value already set succeeds and changes nothing but who and when.
+	SetGtmOrgEnabled(context.Context, *connect.Request[v1.SetGtmOrgEnabledRequest]) (*connect.Response[v1.SetGtmOrgEnabledResponse], error)
 	// ListStrategies lists the org's strategies, newest first.
 	ListStrategies(context.Context, *connect.Request[v1.ListStrategiesRequest]) (*connect.Response[v1.ListStrategiesResponse], error)
 	// GetStrategy returns one strategy with its campaigns, at most 200
@@ -3126,6 +3192,20 @@ func NewGtmServiceHandler(svc GtmServiceHandler, opts ...connect.HandlerOption) 
 		svc.GetGtmAccess,
 		connect.WithSchema(gtmServiceMethods.ByName("GetGtmAccess")),
 		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+		connect.WithHandlerOptions(opts...),
+	)
+	gtmServiceGetGtmOrgEnablementHandler := connect.NewUnaryHandler(
+		GtmServiceGetGtmOrgEnablementProcedure,
+		svc.GetGtmOrgEnablement,
+		connect.WithSchema(gtmServiceMethods.ByName("GetGtmOrgEnablement")),
+		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+		connect.WithHandlerOptions(opts...),
+	)
+	gtmServiceSetGtmOrgEnabledHandler := connect.NewUnaryHandler(
+		GtmServiceSetGtmOrgEnabledProcedure,
+		svc.SetGtmOrgEnabled,
+		connect.WithSchema(gtmServiceMethods.ByName("SetGtmOrgEnabled")),
+		connect.WithIdempotency(connect.IdempotencyIdempotent),
 		connect.WithHandlerOptions(opts...),
 	)
 	gtmServiceListStrategiesHandler := connect.NewUnaryHandler(
@@ -3885,6 +3965,10 @@ func NewGtmServiceHandler(svc GtmServiceHandler, opts ...connect.HandlerOption) 
 		switch r.URL.Path {
 		case GtmServiceGetGtmAccessProcedure:
 			gtmServiceGetGtmAccessHandler.ServeHTTP(w, r)
+		case GtmServiceGetGtmOrgEnablementProcedure:
+			gtmServiceGetGtmOrgEnablementHandler.ServeHTTP(w, r)
+		case GtmServiceSetGtmOrgEnabledProcedure:
+			gtmServiceSetGtmOrgEnabledHandler.ServeHTTP(w, r)
 		case GtmServiceListStrategiesProcedure:
 			gtmServiceListStrategiesHandler.ServeHTTP(w, r)
 		case GtmServiceGetStrategyProcedure:
@@ -4132,6 +4216,14 @@ type UnimplementedGtmServiceHandler struct{}
 
 func (UnimplementedGtmServiceHandler) GetGtmAccess(context.Context, *connect.Request[v1.GetGtmAccessRequest]) (*connect.Response[v1.GetGtmAccessResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.GetGtmAccess is not implemented"))
+}
+
+func (UnimplementedGtmServiceHandler) GetGtmOrgEnablement(context.Context, *connect.Request[v1.GetGtmOrgEnablementRequest]) (*connect.Response[v1.GetGtmOrgEnablementResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.GetGtmOrgEnablement is not implemented"))
+}
+
+func (UnimplementedGtmServiceHandler) SetGtmOrgEnabled(context.Context, *connect.Request[v1.SetGtmOrgEnabledRequest]) (*connect.Response[v1.SetGtmOrgEnabledResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.SetGtmOrgEnabled is not implemented"))
 }
 
 func (UnimplementedGtmServiceHandler) ListStrategies(context.Context, *connect.Request[v1.ListStrategiesRequest]) (*connect.Response[v1.ListStrategiesResponse], error) {

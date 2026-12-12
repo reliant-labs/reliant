@@ -897,6 +897,8 @@ describe("the writes", () => {
       deleteSignalMonitor: () => client.deleteSignalMonitor({ ...other, id: "x" }), listSignals: () => client.listSignals(other),
       getSignal: () => client.getSignal({ ...other, id: "x" }), updateSignal: () => client.updateSignal({ ...other, id: "x", expectedRevision: 1 }),
       createSignal: () => client.createSignal({ ...other, url: "https://example.com/t/1" }),
+      // The org switch.
+      getGtmOrgEnablement: () => client.getGtmOrgEnablement(other), setGtmOrgEnabled: () => client.setGtmOrgEnabled({ ...other, enabled: true }),
       markItemEmailSent: () => client.markItemEmailSent({ ...other, id: "x", expectedRevision: 1 }),
       // Events (gtm_events.proto).
       updateGtmEventPreferences: () => client.updateGtmEventPreferences({ ...other, preferences: {} }),
@@ -921,11 +923,11 @@ describe("the writes", () => {
     // prospects rpcs (gtm_prospects.proto), and N12 the eight CRM sync and
     // settings rpcs (gtm_crm.proto), compose added RecordItemPublication,
     // events eleven (gtm_events.proto and UpdateGtmEventPreferences), the
-    // signal inbox seven (gtm_signals.proto), the hosted blog four (gtm_blog.proto),
-    // the mail app MarkItemEmailSent,
+    // signal inbox seven (gtm_signals.proto), the org switch its read and its write,
+    // the hosted blog four (gtm_blog.proto), the mail app MarkItemEmailSent,
     // recorded metrics their list and upsert (gtm_metrics.proto), and
     // RenderDeck renders a DECK item's preview (gtm_deck.proto).
-    expect(GtmService.methods.length).toBe(119);
+    expect(GtmService.methods.length).toBe(121);
   });
 
   it("serves a signal inbox: best score first, a paste stored once, and a person's decisions", async () => {

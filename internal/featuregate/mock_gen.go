@@ -143,6 +143,149 @@ func (m *MockEntitledOrgs) ResolveEntitledOrgsCalls() []MockEntitledOrgsResolveE
 // Compile-time check.
 var _ EntitledOrgs = (*MockEntitledOrgs)(nil)
 
+// forge:section MockOptIns
+// forge:hash=1ccd6f77e2131062aead176819195deb64063c5c8dd198779fb3fa920d0b8dcd
+
+// MockOptIns is a test mock for the OptIns interface.
+//
+// The embedded contractkit.Recorder records every call so tests can
+// assert call counts and captured arguments; each method's <Method>Calls
+// returns its calls with every argument as a named, typed field. Set
+// XxxFunc fields to override per-method behaviour; unset methods return the
+// canonical "MockOptIns.<Method>Func not set" error.
+type MockOptIns struct {
+	contractkit.Recorder
+	OptedInFunc func(context.Context, Feature, string) (bool, error)
+}
+
+// OptedIn records the call and delegates to OptedInFunc when set.
+func (m *MockOptIns) OptedIn(ctx context.Context, f Feature, orgID string) (bool, error) {
+	m.Recorder.Record("OptedIn", ctx, f, orgID)
+	if m.OptedInFunc != nil {
+		return m.OptedInFunc(ctx, f, orgID)
+	}
+	return false, contractkit.MockNotSet("MockOptIns", "OptedIn")
+}
+
+// MockOptInsOptedInCall is one recorded call of MockOptIns.OptedIn, one
+// field per parameter.
+type MockOptInsOptedInCall struct {
+	Ctx   context.Context
+	F     Feature
+	OrgID string
+}
+
+// OptedInCalls returns every recorded OptedIn call, oldest first, with
+// its arguments typed. It reads the same log as Calls("OptedIn").
+func (m *MockOptIns) OptedInCalls() []MockOptInsOptedInCall {
+	var out []MockOptInsOptedInCall
+	for _, c := range m.Recorder.Calls("OptedIn") {
+		var r MockOptInsOptedInCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.F, _ = c.Args[1].(Feature)
+		r.OrgID, _ = c.Args[2].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// Compile-time check.
+var _ OptIns = (*MockOptIns)(nil)
+
+// forge:section MockOptedInOrgs
+// forge:hash=c78e0f9cc454e7fa0a7090ba880ac85e5e44f737d0217c022ad43137d976b24a
+
+// MockOptedInOrgs is a test mock for the OptedInOrgs interface.
+//
+// The embedded contractkit.Recorder records every call so tests can
+// assert call counts and captured arguments; each method's <Method>Calls
+// returns its calls with every argument as a named, typed field. Set
+// XxxFunc fields to override per-method behaviour; unset methods return the
+// canonical "MockOptedInOrgs.<Method>Func not set" error.
+type MockOptedInOrgs struct {
+	contractkit.Recorder
+	OptedInOrgsFunc func(context.Context, Feature) ([]string, error)
+}
+
+// OptedInOrgs records the call and delegates to OptedInOrgsFunc when set.
+func (m *MockOptedInOrgs) OptedInOrgs(ctx context.Context, f Feature) ([]string, error) {
+	m.Recorder.Record("OptedInOrgs", ctx, f)
+	if m.OptedInOrgsFunc != nil {
+		return m.OptedInOrgsFunc(ctx, f)
+	}
+	return nil, contractkit.MockNotSet("MockOptedInOrgs", "OptedInOrgs")
+}
+
+// MockOptedInOrgsOptedInOrgsCall is one recorded call of MockOptedInOrgs.OptedInOrgs, one
+// field per parameter.
+type MockOptedInOrgsOptedInOrgsCall struct {
+	Ctx context.Context
+	F   Feature
+}
+
+// OptedInOrgsCalls returns every recorded OptedInOrgs call, oldest first, with
+// its arguments typed. It reads the same log as Calls("OptedInOrgs").
+func (m *MockOptedInOrgs) OptedInOrgsCalls() []MockOptedInOrgsOptedInOrgsCall {
+	var out []MockOptedInOrgsOptedInOrgsCall
+	for _, c := range m.Recorder.Calls("OptedInOrgs") {
+		var r MockOptedInOrgsOptedInOrgsCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.F, _ = c.Args[1].(Feature)
+		out = append(out, r)
+	}
+	return out
+}
+
+// Compile-time check.
+var _ OptedInOrgs = (*MockOptedInOrgs)(nil)
+
+// forge:section MockDefaultOrgs
+// forge:hash=168c14aa4ac951f6f49365e95dfb351abfb215abd867fff174ab0433ee9d6112
+
+// MockDefaultOrgs is a test mock for the DefaultOrgs interface.
+//
+// The embedded contractkit.Recorder records every call so tests can
+// assert call counts and captured arguments; each method's <Method>Calls
+// returns its calls with every argument as a named, typed field. Set
+// XxxFunc fields to override per-method behaviour; unset methods return the
+// canonical "MockDefaultOrgs.<Method>Func not set" error.
+type MockDefaultOrgs struct {
+	contractkit.Recorder
+	DefaultOrgFunc func(context.Context, string) (string, error)
+}
+
+// DefaultOrg records the call and delegates to DefaultOrgFunc when set.
+func (m *MockDefaultOrgs) DefaultOrg(ctx context.Context, userID string) (string, error) {
+	m.Recorder.Record("DefaultOrg", ctx, userID)
+	if m.DefaultOrgFunc != nil {
+		return m.DefaultOrgFunc(ctx, userID)
+	}
+	return "", contractkit.MockNotSet("MockDefaultOrgs", "DefaultOrg")
+}
+
+// MockDefaultOrgsDefaultOrgCall is one recorded call of MockDefaultOrgs.DefaultOrg, one
+// field per parameter.
+type MockDefaultOrgsDefaultOrgCall struct {
+	Ctx    context.Context
+	UserID string
+}
+
+// DefaultOrgCalls returns every recorded DefaultOrg call, oldest first, with
+// its arguments typed. It reads the same log as Calls("DefaultOrg").
+func (m *MockDefaultOrgs) DefaultOrgCalls() []MockDefaultOrgsDefaultOrgCall {
+	var out []MockDefaultOrgsDefaultOrgCall
+	for _, c := range m.Recorder.Calls("DefaultOrg") {
+		var r MockDefaultOrgsDefaultOrgCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.UserID, _ = c.Args[1].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// Compile-time check.
+var _ DefaultOrgs = (*MockDefaultOrgs)(nil)
+
 // forge:section MockMembership
 // forge:hash=b191c58527f6b1083c8cd09b956667eb224e368b96531113928c7e5bd6667227
 

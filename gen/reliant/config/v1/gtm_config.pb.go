@@ -71,8 +71,18 @@ type GtmConfig struct {
 	// then setting an alias is refused (FailedPrecondition); clearing one,
 	// and sending as one already set, still work.
 	SendAsAliasEnabled bool `protobuf:"varint,4,opt,name=send_as_alias_enabled,json=sendAsAliasEnabled,proto3" json:"send_as_alias_enabled,omitempty"`
-	unknownFields      protoimpl.UnknownFields
-	sizeCache          protoimpl.SizeCache
+	// Whether GTM is self-serve: an owner or admin of ANY org may turn GTM on
+	// for it in Settings (GtmService.SetGtmOrgEnabled, stored in
+	// org_feature_opt_ins), and the Gate then lets that org's live members in,
+	// re-read within orgfeatures.CacheTTL, no restart. Off by default:
+	// then only the orgs allowed_org_ids lists (or control-plane entitles) have
+	// GTM, the switch is not offered and SetGtmOrgEnabled is refused
+	// (FailedPrecondition). An org the list names has GTM whatever its switch
+	// says. Turning this off again hides GTM from every org that only had the
+	// switch; their rows are kept and count again once it is back on.
+	AllOrgs       bool `protobuf:"varint,6,opt,name=all_orgs,json=allOrgs,proto3" json:"all_orgs,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *GtmConfig) Reset() {
@@ -131,6 +141,13 @@ func (x *GtmConfig) GetAttachFromChatEnabled() bool {
 func (x *GtmConfig) GetSendAsAliasEnabled() bool {
 	if x != nil {
 		return x.SendAsAliasEnabled
+	}
+	return false
+}
+
+func (x *GtmConfig) GetAllOrgs() bool {
+	if x != nil {
+		return x.AllOrgs
 	}
 	return false
 }
@@ -275,7 +292,7 @@ var File_reliant_config_v1_gtm_config_proto protoreflect.FileDescriptor
 
 const file_reliant_config_v1_gtm_config_proto_rawDesc = "" +
 	"\n" +
-	"\"reliant/config/v1/gtm_config.proto\x12\x11reliant.config.v1\x1a\x1bbuf/validate/validate.proto\x1a\x14forge/v1/forge.proto\"\xd4\x06\n" +
+	"\"reliant/config/v1/gtm_config.proto\x12\x11reliant.config.v1\x1a\x1bbuf/validate/validate.proto\x1a\x14forge/v1/forge.proto\"\xfa\a\n" +
 	"\tGtmConfig\x12\xc3\x01\n" +
 	"\x0fallowed_org_ids\x18\x01 \x03(\tB\x9a\x01\x82\xce\x18\x93\x01\n" +
 	"\x13GTM_ALLOWED_ORG_IDS*|Deprecated: grant the gtm org entitlement at control-plane instead. Comma-separated organization ids GTM is also enabled for\x18\x01R\rallowedOrgIds\x12\xea\x01\n" +
@@ -284,7 +301,9 @@ const file_reliant_config_v1_gtm_config_proto_rawDesc = "" +
 	"\x18attach_from_chat_enabled\x18\x03 \x01(\bB\x87\x01\x82\xce\x18\x82\x01\n" +
 	"\x1cGTM_ATTACH_FROM_CHAT_ENABLED*bLet GTM's agent copy an attachment stamped with the GTM org into the asset library (default false)R\x15attachFromChatEnabled\x12\xcf\x01\n" +
 	"\x15send_as_alias_enabled\x18\x04 \x01(\bB\x9b\x01\x82\xce\x18\x96\x01\n" +
-	"\x19GTM_SEND_AS_ALIAS_ENABLED\x1a\x04true*sLet a person set a Gmail send-as alias on a GTM channel or auto-send rule (default true; false refuses a new alias)R\x12sendAsAliasEnabled\"\xeb\x0f\n" +
+	"\x19GTM_SEND_AS_ALIAS_ENABLED\x1a\x04true*sLet a person set a Gmail send-as alias on a GTM channel or auto-send rule (default true; false refuses a new alias)R\x12sendAsAliasEnabled\x12\xa3\x01\n" +
+	"\ball_orgs\x18\x06 \x01(\bB\x87\x01\x82\xce\x18\x82\x01\n" +
+	"\fGTM_ALL_ORGS*rLet an owner or admin of any organization turn GTM on for it in Settings (default false: only GTM_ALLOWED_ORG_IDS)R\aallOrgs\"\xeb\x0f\n" +
 	"\x0fGtmAssetsConfig\x12\x83\x01\n" +
 	"\bendpoint\x18\x01 \x01(\tBg\x82\xce\x18c\n" +
 	"\x13GTM_ASSETS_ENDPOINT*LGTM assets bucket: the S3 API base URL this process dials (forge.bucket_env)R\bendpoint\x12\xbb\x01\n" +
