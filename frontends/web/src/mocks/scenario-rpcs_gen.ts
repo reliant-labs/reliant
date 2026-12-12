@@ -274,7 +274,7 @@ export type ScenarioRpcHandlers =
   }
 
   // forge:section reliant.v1.GtmService
-  // forge:hash=46066e6c8157bc5aa5441b683cc64633c0c11de8339cea722918b821ac53a445
+  // forge:hash=f09d15a5236189fa5ec75ba8f48a8d26a32905771760d74065163e793a03fe85
   & {
     "reliant.v1.GtmService/GetGtmAccess"?: (req: import("@/gen/reliant/v1/gtm_pb").GetGtmAccessRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_pb").GetGtmAccessResponseSchema>>;
     "reliant.v1.GtmService/ListStrategies"?: (req: import("@/gen/reliant/v1/gtm_pb").ListStrategiesRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_pb").ListStrategiesResponseSchema>>;
@@ -384,6 +384,10 @@ export type ScenarioRpcHandlers =
     "reliant.v1.GtmService/ListEventSources"?: (req: import("@/gen/reliant/v1/gtm_events_pb").ListEventSourcesRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_events_pb").ListEventSourcesResponseSchema>>;
     "reliant.v1.GtmService/UpsertEventSource"?: (req: import("@/gen/reliant/v1/gtm_events_pb").UpsertEventSourceRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_events_pb").UpsertEventSourceResponseSchema>>;
     "reliant.v1.GtmService/DeleteEventSource"?: (req: import("@/gen/reliant/v1/gtm_events_pb").DeleteEventSourceRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_events_pb").DeleteEventSourceResponseSchema>>;
+    "reliant.v1.GtmService/GetGtmBlog"?: (req: import("@/gen/reliant/v1/gtm_blog_pb").GetGtmBlogRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_blog_pb").GetGtmBlogResponseSchema>>;
+    "reliant.v1.GtmService/SaveGtmBlog"?: (req: import("@/gen/reliant/v1/gtm_blog_pb").SaveGtmBlogRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_blog_pb").SaveGtmBlogResponseSchema>>;
+    "reliant.v1.GtmService/PublishItemToBlog"?: (req: import("@/gen/reliant/v1/gtm_pb").PublishItemToBlogRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_pb").PublishItemToBlogResponseSchema>>;
+    "reliant.v1.GtmService/UnpublishItemFromBlog"?: (req: import("@/gen/reliant/v1/gtm_pb").UnpublishItemFromBlogRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_pb").UnpublishItemFromBlogResponseSchema>>;
   }
 
   // forge:section reliant.v1.InboxService
