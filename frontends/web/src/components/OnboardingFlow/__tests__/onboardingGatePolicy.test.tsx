@@ -450,6 +450,16 @@ describe.each([false, true])("chatRouteAction (forge brand %s)", (forgeBrand) =>
     expect(act("/", persona("onboarded, machines failed"), true)).toEqual(stay);
   });
 
+  it("keeps the new-chat view open with no machine when the person has a project with no checkout", () => {
+    const [, facts] = persona("onboarded, no machine");
+    const base = { href: "/new", chatIntent: false, userLoading: facts.userLoading, user: facts.user, setup: chatSetup(facts), forgeBrand };
+    expect(chatRouteAction({ ...base, pathname: "/new", hasNoCheckoutProject: true })).toEqual(stay);
+    expect(chatRouteAction({ ...base, pathname: "/o/acme/new", hasNoCheckoutProject: true })).toEqual(stay);
+    expect(chatRouteAction({ ...base, pathname: "/new", hasNoCheckoutProject: false })).toEqual(machines);
+    // The home still goes to Projects: it is not a chat the person asked for.
+    expect(chatRouteAction({ ...base, pathname: "/", hasNoCheckoutProject: true })).toEqual(projects);
+  });
+
   it("does nothing off the chat routes", () => {
     for (const path of ["/projects", "/apps", "/forge/p/x", "/inbox", "/workflows", "/usage", "/settings"]) {
       expect(act(path, persona("not onboarded, no machine"))).toEqual(stay);

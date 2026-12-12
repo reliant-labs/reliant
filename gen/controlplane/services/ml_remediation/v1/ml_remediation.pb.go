@@ -9,6 +9,7 @@ package controlplanev1
 import (
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
+	structpb "google.golang.org/protobuf/types/known/structpb"
 	timestamppb "google.golang.org/protobuf/types/known/timestamppb"
 	reflect "reflect"
 	sync "sync"
@@ -872,11 +873,752 @@ func (x *DeclineMlRemediationResponse) GetRemediation() *MlRemediation {
 	return nil
 }
 
+type ResumeMlRemediationRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	OrgId         string                 `protobuf:"bytes,1,opt,name=org_id,json=orgId,proto3" json:"org_id,omitempty"`
+	ClusterId     string                 `protobuf:"bytes,2,opt,name=cluster_id,json=clusterId,proto3" json:"cluster_id,omitempty"`
+	Reason        string                 `protobuf:"bytes,3,opt,name=reason,proto3" json:"reason,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ResumeMlRemediationRequest) Reset() {
+	*x = ResumeMlRemediationRequest{}
+	mi := &file_services_ml_remediation_v1_ml_remediation_proto_msgTypes[11]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ResumeMlRemediationRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ResumeMlRemediationRequest) ProtoMessage() {}
+
+func (x *ResumeMlRemediationRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_services_ml_remediation_v1_ml_remediation_proto_msgTypes[11]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ResumeMlRemediationRequest.ProtoReflect.Descriptor instead.
+func (*ResumeMlRemediationRequest) Descriptor() ([]byte, []int) {
+	return file_services_ml_remediation_v1_ml_remediation_proto_rawDescGZIP(), []int{11}
+}
+
+func (x *ResumeMlRemediationRequest) GetOrgId() string {
+	if x != nil {
+		return x.OrgId
+	}
+	return ""
+}
+
+func (x *ResumeMlRemediationRequest) GetClusterId() string {
+	if x != nil {
+		return x.ClusterId
+	}
+	return ""
+}
+
+func (x *ResumeMlRemediationRequest) GetReason() string {
+	if x != nil {
+		return x.Reason
+	}
+	return ""
+}
+
+type ResumeMlRemediationResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Whether the executor was halted before this call.
+	WasHalted     bool `protobuf:"varint,1,opt,name=was_halted,json=wasHalted,proto3" json:"was_halted,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ResumeMlRemediationResponse) Reset() {
+	*x = ResumeMlRemediationResponse{}
+	mi := &file_services_ml_remediation_v1_ml_remediation_proto_msgTypes[12]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ResumeMlRemediationResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ResumeMlRemediationResponse) ProtoMessage() {}
+
+func (x *ResumeMlRemediationResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_services_ml_remediation_v1_ml_remediation_proto_msgTypes[12]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ResumeMlRemediationResponse.ProtoReflect.Descriptor instead.
+func (*ResumeMlRemediationResponse) Descriptor() ([]byte, []int) {
+	return file_services_ml_remediation_v1_ml_remediation_proto_rawDescGZIP(), []int{12}
+}
+
+func (x *ResumeMlRemediationResponse) GetWasHalted() bool {
+	if x != nil {
+		return x.WasHalted
+	}
+	return false
+}
+
+// MlRemediationExecutor is what a cluster executor reports about itself on
+// each pull.
+type MlRemediationExecutor struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The executor's version (its image tag or forge version).
+	Version string `protobuf:"bytes,1,opt,name=version,proto3" json:"version,omitempty"`
+	// The digest of the policy it runs (the forge.dev/ml-remediation/v1
+	// document in its cluster).
+	PolicyDigest string `protobuf:"bytes,2,opt,name=policy_digest,json=policyDigest,proto3" json:"policy_digest,omitempty"`
+	// The declared mode: "recommend" or "act".
+	Mode string `protobuf:"bytes,3,opt,name=mode,proto3" json:"mode,omitempty"`
+	// The leader identity (its Lease holder).
+	Leader string `protobuf:"bytes,4,opt,name=leader,proto3" json:"leader,omitempty"`
+	// Its RBAC self-check: what a SelfSubjectRulesReview says it holds, one
+	// rule per entry ("patch nodes").
+	Rbac          []string `protobuf:"bytes,5,rep,name=rbac,proto3" json:"rbac,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *MlRemediationExecutor) Reset() {
+	*x = MlRemediationExecutor{}
+	mi := &file_services_ml_remediation_v1_ml_remediation_proto_msgTypes[13]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *MlRemediationExecutor) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*MlRemediationExecutor) ProtoMessage() {}
+
+func (x *MlRemediationExecutor) ProtoReflect() protoreflect.Message {
+	mi := &file_services_ml_remediation_v1_ml_remediation_proto_msgTypes[13]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use MlRemediationExecutor.ProtoReflect.Descriptor instead.
+func (*MlRemediationExecutor) Descriptor() ([]byte, []int) {
+	return file_services_ml_remediation_v1_ml_remediation_proto_rawDescGZIP(), []int{13}
+}
+
+func (x *MlRemediationExecutor) GetVersion() string {
+	if x != nil {
+		return x.Version
+	}
+	return ""
+}
+
+func (x *MlRemediationExecutor) GetPolicyDigest() string {
+	if x != nil {
+		return x.PolicyDigest
+	}
+	return ""
+}
+
+func (x *MlRemediationExecutor) GetMode() string {
+	if x != nil {
+		return x.Mode
+	}
+	return ""
+}
+
+func (x *MlRemediationExecutor) GetLeader() string {
+	if x != nil {
+		return x.Leader
+	}
+	return ""
+}
+
+func (x *MlRemediationExecutor) GetRbac() []string {
+	if x != nil {
+		return x.Rbac
+	}
+	return nil
+}
+
+type PullMlRemediationWorkRequest struct {
+	state     protoimpl.MessageState `protogen:"open.v1"`
+	OrgId     string                 `protobuf:"bytes,1,opt,name=org_id,json=orgId,proto3" json:"org_id,omitempty"`
+	ClusterId string                 `protobuf:"bytes,2,opt,name=cluster_id,json=clusterId,proto3" json:"cluster_id,omitempty"`
+	// The cursor of the previous response; empty on the first pull. A pull
+	// whose cursor matches the current work waits (up to 25 s) for a change.
+	Cursor   string                 `protobuf:"bytes,3,opt,name=cursor,proto3" json:"cursor,omitempty"`
+	Executor *MlRemediationExecutor `protobuf:"bytes,4,opt,name=executor,proto3" json:"executor,omitempty"` // The cluster the executor's policy declares: its kube context, the name
+	// findings, the control plane's planner and stored actions key the cluster
+	// by. cluster_id is the connected cluster the token is bound to; when the
+	// two differ, the cluster registry's env bindings must bind this context to
+	// that connected cluster with no conflicting owner, including registered
+	// cluster names reserved by the registry. Unbound alternate keys are refused.
+	// Empty (an older executor): the
+	// connected cluster's one bound context, else cluster_id.
+	PolicyCluster string `protobuf:"bytes,5,opt,name=policy_cluster,json=policyCluster,proto3" json:"policy_cluster,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *PullMlRemediationWorkRequest) Reset() {
+	*x = PullMlRemediationWorkRequest{}
+	mi := &file_services_ml_remediation_v1_ml_remediation_proto_msgTypes[14]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PullMlRemediationWorkRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PullMlRemediationWorkRequest) ProtoMessage() {}
+
+func (x *PullMlRemediationWorkRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_services_ml_remediation_v1_ml_remediation_proto_msgTypes[14]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PullMlRemediationWorkRequest.ProtoReflect.Descriptor instead.
+func (*PullMlRemediationWorkRequest) Descriptor() ([]byte, []int) {
+	return file_services_ml_remediation_v1_ml_remediation_proto_rawDescGZIP(), []int{14}
+}
+
+func (x *PullMlRemediationWorkRequest) GetOrgId() string {
+	if x != nil {
+		return x.OrgId
+	}
+	return ""
+}
+
+func (x *PullMlRemediationWorkRequest) GetClusterId() string {
+	if x != nil {
+		return x.ClusterId
+	}
+	return ""
+}
+
+func (x *PullMlRemediationWorkRequest) GetCursor() string {
+	if x != nil {
+		return x.Cursor
+	}
+	return ""
+}
+
+func (x *PullMlRemediationWorkRequest) GetExecutor() *MlRemediationExecutor {
+	if x != nil {
+		return x.Executor
+	}
+	return nil
+}
+
+func (x *PullMlRemediationWorkRequest) GetPolicyCluster() string {
+	if x != nil {
+		return x.PolicyCluster
+	}
+	return ""
+}
+
+// MlRemediationApproval is an approved action handed to the executor.
+type MlRemediationApproval struct {
+	state    protoimpl.MessageState `protogen:"open.v1"`
+	ActionId string                 `protobuf:"bytes,1,opt,name=action_id,json=actionId,proto3" json:"action_id,omitempty"`
+	// The approving person's user id.
+	ApprovedBy string                 `protobuf:"bytes,2,opt,name=approved_by,json=approvedBy,proto3" json:"approved_by,omitempty"`
+	ApprovedAt *timestamppb.Timestamp `protobuf:"bytes,3,opt,name=approved_at,json=approvedAt,proto3" json:"approved_at,omitempty"`
+	// Past this the executor must refuse it (reported failed, reason stale).
+	ExpiresAt *timestamppb.Timestamp `protobuf:"bytes,4,opt,name=expires_at,json=expiresAt,proto3" json:"expires_at,omitempty"`
+	// The policy digest the action was planned under.
+	PolicyDigest  string `protobuf:"bytes,5,opt,name=policy_digest,json=policyDigest,proto3" json:"policy_digest,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *MlRemediationApproval) Reset() {
+	*x = MlRemediationApproval{}
+	mi := &file_services_ml_remediation_v1_ml_remediation_proto_msgTypes[15]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *MlRemediationApproval) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*MlRemediationApproval) ProtoMessage() {}
+
+func (x *MlRemediationApproval) ProtoReflect() protoreflect.Message {
+	mi := &file_services_ml_remediation_v1_ml_remediation_proto_msgTypes[15]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use MlRemediationApproval.ProtoReflect.Descriptor instead.
+func (*MlRemediationApproval) Descriptor() ([]byte, []int) {
+	return file_services_ml_remediation_v1_ml_remediation_proto_rawDescGZIP(), []int{15}
+}
+
+func (x *MlRemediationApproval) GetActionId() string {
+	if x != nil {
+		return x.ActionId
+	}
+	return ""
+}
+
+func (x *MlRemediationApproval) GetApprovedBy() string {
+	if x != nil {
+		return x.ApprovedBy
+	}
+	return ""
+}
+
+func (x *MlRemediationApproval) GetApprovedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.ApprovedAt
+	}
+	return nil
+}
+
+func (x *MlRemediationApproval) GetExpiresAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.ExpiresAt
+	}
+	return nil
+}
+
+func (x *MlRemediationApproval) GetPolicyDigest() string {
+	if x != nil {
+		return x.PolicyDigest
+	}
+	return ""
+}
+
+// MlRemediationSignal is an open control-plane finding on the cluster: act
+// mode's evidence (decision R5), judged by the executor's own policy.
+type MlRemediationSignal struct {
+	state     protoimpl.MessageState `protogen:"open.v1"`
+	FindingId string                 `protobuf:"bytes,1,opt,name=finding_id,json=findingId,proto3" json:"finding_id,omitempty"`
+	RuleId    string                 `protobuf:"bytes,2,opt,name=rule_id,json=ruleId,proto3" json:"rule_id,omitempty"`
+	// The node the finding is about; empty for a finding about no node.
+	Node string `protobuf:"bytes,3,opt,name=node,proto3" json:"node,omitempty"`
+	// When the finding was last seen.
+	ObservedAt    *timestamppb.Timestamp `protobuf:"bytes,4,opt,name=observed_at,json=observedAt,proto3" json:"observed_at,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *MlRemediationSignal) Reset() {
+	*x = MlRemediationSignal{}
+	mi := &file_services_ml_remediation_v1_ml_remediation_proto_msgTypes[16]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *MlRemediationSignal) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*MlRemediationSignal) ProtoMessage() {}
+
+func (x *MlRemediationSignal) ProtoReflect() protoreflect.Message {
+	mi := &file_services_ml_remediation_v1_ml_remediation_proto_msgTypes[16]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use MlRemediationSignal.ProtoReflect.Descriptor instead.
+func (*MlRemediationSignal) Descriptor() ([]byte, []int) {
+	return file_services_ml_remediation_v1_ml_remediation_proto_rawDescGZIP(), []int{16}
+}
+
+func (x *MlRemediationSignal) GetFindingId() string {
+	if x != nil {
+		return x.FindingId
+	}
+	return ""
+}
+
+func (x *MlRemediationSignal) GetRuleId() string {
+	if x != nil {
+		return x.RuleId
+	}
+	return ""
+}
+
+func (x *MlRemediationSignal) GetNode() string {
+	if x != nil {
+		return x.Node
+	}
+	return ""
+}
+
+func (x *MlRemediationSignal) GetObservedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.ObservedAt
+	}
+	return nil
+}
+
+type PullMlRemediationWorkResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Pass it on the next pull.
+	Cursor string `protobuf:"bytes,1,opt,name=cursor,proto3" json:"cursor,omitempty"`
+	// Halted until a person resumes (ResumeMlRemediation).
+	Halted bool `protobuf:"varint,2,opt,name=halted,proto3" json:"halted,omitempty"`
+	// Why: "budget".
+	HaltReason    string                   `protobuf:"bytes,3,opt,name=halt_reason,json=haltReason,proto3" json:"halt_reason,omitempty"`
+	Approved      []*MlRemediationApproval `protobuf:"bytes,4,rep,name=approved,proto3" json:"approved,omitempty"`
+	Signals       []*MlRemediationSignal   `protobuf:"bytes,5,rep,name=signals,proto3" json:"signals,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *PullMlRemediationWorkResponse) Reset() {
+	*x = PullMlRemediationWorkResponse{}
+	mi := &file_services_ml_remediation_v1_ml_remediation_proto_msgTypes[17]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PullMlRemediationWorkResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PullMlRemediationWorkResponse) ProtoMessage() {}
+
+func (x *PullMlRemediationWorkResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_services_ml_remediation_v1_ml_remediation_proto_msgTypes[17]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PullMlRemediationWorkResponse.ProtoReflect.Descriptor instead.
+func (*PullMlRemediationWorkResponse) Descriptor() ([]byte, []int) {
+	return file_services_ml_remediation_v1_ml_remediation_proto_rawDescGZIP(), []int{17}
+}
+
+func (x *PullMlRemediationWorkResponse) GetCursor() string {
+	if x != nil {
+		return x.Cursor
+	}
+	return ""
+}
+
+func (x *PullMlRemediationWorkResponse) GetHalted() bool {
+	if x != nil {
+		return x.Halted
+	}
+	return false
+}
+
+func (x *PullMlRemediationWorkResponse) GetHaltReason() string {
+	if x != nil {
+		return x.HaltReason
+	}
+	return ""
+}
+
+func (x *PullMlRemediationWorkResponse) GetApproved() []*MlRemediationApproval {
+	if x != nil {
+		return x.Approved
+	}
+	return nil
+}
+
+func (x *PullMlRemediationWorkResponse) GetSignals() []*MlRemediationSignal {
+	if x != nil {
+		return x.Signals
+	}
+	return nil
+}
+
+// MlRemediationReport is one transition of one action.
+type MlRemediationReport struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The action as forge pkg/mlremediate encodes it (Action's JSON: id, on,
+	// do, subject, run, pods, state, suppression, reason, approve, evidence,
+	// commands, needs).
+	Action *structpb.Struct `protobuf:"bytes,1,opt,name=action,proto3" json:"action,omitempty"`
+	// "proposed", "applied", "failed" or "suppressed".
+	Transition string `protobuf:"bytes,2,opt,name=transition,proto3" json:"transition,omitempty"`
+	// Distinguishes repeated occurrences of one transition (a second failed
+	// attempt); empty for a transition that happens once. A retry of one
+	// occurrence reuses it, and is recorded once.
+	OccurrenceId string `protobuf:"bytes,3,opt,name=occurrence_id,json=occurrenceId,proto3" json:"occurrence_id,omitempty"`
+	// Why: the failure, or the suppression ("budget").
+	Reason string `protobuf:"bytes,4,opt,name=reason,proto3" json:"reason,omitempty"`
+	// For applied: how long the run took to resume, in seconds; 0 when not
+	// measured.
+	TimeToResumeSeconds int64 `protobuf:"varint,5,opt,name=time_to_resume_seconds,json=timeToResumeSeconds,proto3" json:"time_to_resume_seconds,omitempty"`
+	// When it happened, by the executor's clock.
+	At            *timestamppb.Timestamp `protobuf:"bytes,6,opt,name=at,proto3" json:"at,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *MlRemediationReport) Reset() {
+	*x = MlRemediationReport{}
+	mi := &file_services_ml_remediation_v1_ml_remediation_proto_msgTypes[18]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *MlRemediationReport) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*MlRemediationReport) ProtoMessage() {}
+
+func (x *MlRemediationReport) ProtoReflect() protoreflect.Message {
+	mi := &file_services_ml_remediation_v1_ml_remediation_proto_msgTypes[18]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use MlRemediationReport.ProtoReflect.Descriptor instead.
+func (*MlRemediationReport) Descriptor() ([]byte, []int) {
+	return file_services_ml_remediation_v1_ml_remediation_proto_rawDescGZIP(), []int{18}
+}
+
+func (x *MlRemediationReport) GetAction() *structpb.Struct {
+	if x != nil {
+		return x.Action
+	}
+	return nil
+}
+
+func (x *MlRemediationReport) GetTransition() string {
+	if x != nil {
+		return x.Transition
+	}
+	return ""
+}
+
+func (x *MlRemediationReport) GetOccurrenceId() string {
+	if x != nil {
+		return x.OccurrenceId
+	}
+	return ""
+}
+
+func (x *MlRemediationReport) GetReason() string {
+	if x != nil {
+		return x.Reason
+	}
+	return ""
+}
+
+func (x *MlRemediationReport) GetTimeToResumeSeconds() int64 {
+	if x != nil {
+		return x.TimeToResumeSeconds
+	}
+	return 0
+}
+
+func (x *MlRemediationReport) GetAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.At
+	}
+	return nil
+}
+
+type ReportMlRemediationRequest struct {
+	state     protoimpl.MessageState `protogen:"open.v1"`
+	OrgId     string                 `protobuf:"bytes,1,opt,name=org_id,json=orgId,proto3" json:"org_id,omitempty"`
+	ClusterId string                 `protobuf:"bytes,2,opt,name=cluster_id,json=clusterId,proto3" json:"cluster_id,omitempty"`
+	// The digest of the policy the executor runs.
+	PolicyDigest string `protobuf:"bytes,3,opt,name=policy_digest,json=policyDigest,proto3" json:"policy_digest,omitempty"`
+	// The declared mode: "recommend" or "act".
+	Mode    string                 `protobuf:"bytes,4,opt,name=mode,proto3" json:"mode,omitempty"`
+	Reports []*MlRemediationReport `protobuf:"bytes,5,rep,name=reports,proto3" json:"reports,omitempty"` // The cluster the executor's policy declares: its kube context, the name
+	// findings, the control plane's planner and stored actions key the cluster
+	// by. cluster_id is the connected cluster the token is bound to; when the
+	// two differ, the cluster registry's env bindings must bind this context to
+	// that connected cluster with no conflicting owner, including registered
+	// cluster names reserved by the registry. Unbound alternate keys are refused.
+	// Empty (an older executor): the
+	// connected cluster's one bound context, else cluster_id.
+	PolicyCluster string `protobuf:"bytes,6,opt,name=policy_cluster,json=policyCluster,proto3" json:"policy_cluster,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ReportMlRemediationRequest) Reset() {
+	*x = ReportMlRemediationRequest{}
+	mi := &file_services_ml_remediation_v1_ml_remediation_proto_msgTypes[19]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ReportMlRemediationRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ReportMlRemediationRequest) ProtoMessage() {}
+
+func (x *ReportMlRemediationRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_services_ml_remediation_v1_ml_remediation_proto_msgTypes[19]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ReportMlRemediationRequest.ProtoReflect.Descriptor instead.
+func (*ReportMlRemediationRequest) Descriptor() ([]byte, []int) {
+	return file_services_ml_remediation_v1_ml_remediation_proto_rawDescGZIP(), []int{19}
+}
+
+func (x *ReportMlRemediationRequest) GetOrgId() string {
+	if x != nil {
+		return x.OrgId
+	}
+	return ""
+}
+
+func (x *ReportMlRemediationRequest) GetClusterId() string {
+	if x != nil {
+		return x.ClusterId
+	}
+	return ""
+}
+
+func (x *ReportMlRemediationRequest) GetPolicyDigest() string {
+	if x != nil {
+		return x.PolicyDigest
+	}
+	return ""
+}
+
+func (x *ReportMlRemediationRequest) GetMode() string {
+	if x != nil {
+		return x.Mode
+	}
+	return ""
+}
+
+func (x *ReportMlRemediationRequest) GetReports() []*MlRemediationReport {
+	if x != nil {
+		return x.Reports
+	}
+	return nil
+}
+
+func (x *ReportMlRemediationRequest) GetPolicyCluster() string {
+	if x != nil {
+		return x.PolicyCluster
+	}
+	return ""
+}
+
+type ReportMlRemediationResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// How many reports were recorded (a retried occurrence counts: it is
+	// accepted, and recorded once).
+	Accepted      int32 `protobuf:"varint,1,opt,name=accepted,proto3" json:"accepted,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ReportMlRemediationResponse) Reset() {
+	*x = ReportMlRemediationResponse{}
+	mi := &file_services_ml_remediation_v1_ml_remediation_proto_msgTypes[20]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ReportMlRemediationResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ReportMlRemediationResponse) ProtoMessage() {}
+
+func (x *ReportMlRemediationResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_services_ml_remediation_v1_ml_remediation_proto_msgTypes[20]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ReportMlRemediationResponse.ProtoReflect.Descriptor instead.
+func (*ReportMlRemediationResponse) Descriptor() ([]byte, []int) {
+	return file_services_ml_remediation_v1_ml_remediation_proto_rawDescGZIP(), []int{20}
+}
+
+func (x *ReportMlRemediationResponse) GetAccepted() int32 {
+	if x != nil {
+		return x.Accepted
+	}
+	return 0
+}
+
 var File_services_ml_remediation_v1_ml_remediation_proto protoreflect.FileDescriptor
 
 const file_services_ml_remediation_v1_ml_remediation_proto_rawDesc = "" +
 	"\n" +
-	"/services/ml_remediation/v1/ml_remediation.proto\x12\x0fcontrolplane.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"\\\n" +
+	"/services/ml_remediation/v1/ml_remediation.proto\x12\x0fcontrolplane.v1\x1a\x1cgoogle/protobuf/struct.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\\\n" +
 	"\x14MlRemediationSubject\x12\x12\n" +
 	"\x04kind\x18\x01 \x01(\tR\x04kind\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x1c\n" +
@@ -945,7 +1687,70 @@ const file_services_ml_remediation_v1_ml_remediation_proto_rawDesc = "" +
 	"\x0eremediation_id\x18\x02 \x01(\tR\rremediationId\x12\x16\n" +
 	"\x06reason\x18\x03 \x01(\tR\x06reason\"`\n" +
 	"\x1cDeclineMlRemediationResponse\x12@\n" +
-	"\vremediation\x18\x01 \x01(\v2\x1e.controlplane.v1.MlRemediationR\vremediation*\xad\x02\n" +
+	"\vremediation\x18\x01 \x01(\v2\x1e.controlplane.v1.MlRemediationR\vremediation\"j\n" +
+	"\x1aResumeMlRemediationRequest\x12\x15\n" +
+	"\x06org_id\x18\x01 \x01(\tR\x05orgId\x12\x1d\n" +
+	"\n" +
+	"cluster_id\x18\x02 \x01(\tR\tclusterId\x12\x16\n" +
+	"\x06reason\x18\x03 \x01(\tR\x06reason\"<\n" +
+	"\x1bResumeMlRemediationResponse\x12\x1d\n" +
+	"\n" +
+	"was_halted\x18\x01 \x01(\bR\twasHalted\"\x96\x01\n" +
+	"\x15MlRemediationExecutor\x12\x18\n" +
+	"\aversion\x18\x01 \x01(\tR\aversion\x12#\n" +
+	"\rpolicy_digest\x18\x02 \x01(\tR\fpolicyDigest\x12\x12\n" +
+	"\x04mode\x18\x03 \x01(\tR\x04mode\x12\x16\n" +
+	"\x06leader\x18\x04 \x01(\tR\x06leader\x12\x12\n" +
+	"\x04rbac\x18\x05 \x03(\tR\x04rbac\"\xd7\x01\n" +
+	"\x1cPullMlRemediationWorkRequest\x12\x15\n" +
+	"\x06org_id\x18\x01 \x01(\tR\x05orgId\x12\x1d\n" +
+	"\n" +
+	"cluster_id\x18\x02 \x01(\tR\tclusterId\x12\x16\n" +
+	"\x06cursor\x18\x03 \x01(\tR\x06cursor\x12B\n" +
+	"\bexecutor\x18\x04 \x01(\v2&.controlplane.v1.MlRemediationExecutorR\bexecutor\x12%\n" +
+	"\x0epolicy_cluster\x18\x05 \x01(\tR\rpolicyCluster\"\xf2\x01\n" +
+	"\x15MlRemediationApproval\x12\x1b\n" +
+	"\taction_id\x18\x01 \x01(\tR\bactionId\x12\x1f\n" +
+	"\vapproved_by\x18\x02 \x01(\tR\n" +
+	"approvedBy\x12;\n" +
+	"\vapproved_at\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\n" +
+	"approvedAt\x129\n" +
+	"\n" +
+	"expires_at\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\texpiresAt\x12#\n" +
+	"\rpolicy_digest\x18\x05 \x01(\tR\fpolicyDigest\"\x9e\x01\n" +
+	"\x13MlRemediationSignal\x12\x1d\n" +
+	"\n" +
+	"finding_id\x18\x01 \x01(\tR\tfindingId\x12\x17\n" +
+	"\arule_id\x18\x02 \x01(\tR\x06ruleId\x12\x12\n" +
+	"\x04node\x18\x03 \x01(\tR\x04node\x12;\n" +
+	"\vobserved_at\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\n" +
+	"observedAt\"\xf4\x01\n" +
+	"\x1dPullMlRemediationWorkResponse\x12\x16\n" +
+	"\x06cursor\x18\x01 \x01(\tR\x06cursor\x12\x16\n" +
+	"\x06halted\x18\x02 \x01(\bR\x06halted\x12\x1f\n" +
+	"\vhalt_reason\x18\x03 \x01(\tR\n" +
+	"haltReason\x12B\n" +
+	"\bapproved\x18\x04 \x03(\v2&.controlplane.v1.MlRemediationApprovalR\bapproved\x12>\n" +
+	"\asignals\x18\x05 \x03(\v2$.controlplane.v1.MlRemediationSignalR\asignals\"\x84\x02\n" +
+	"\x13MlRemediationReport\x12/\n" +
+	"\x06action\x18\x01 \x01(\v2\x17.google.protobuf.StructR\x06action\x12\x1e\n" +
+	"\n" +
+	"transition\x18\x02 \x01(\tR\n" +
+	"transition\x12#\n" +
+	"\roccurrence_id\x18\x03 \x01(\tR\foccurrenceId\x12\x16\n" +
+	"\x06reason\x18\x04 \x01(\tR\x06reason\x123\n" +
+	"\x16time_to_resume_seconds\x18\x05 \x01(\x03R\x13timeToResumeSeconds\x12*\n" +
+	"\x02at\x18\x06 \x01(\v2\x1a.google.protobuf.TimestampR\x02at\"\xf2\x01\n" +
+	"\x1aReportMlRemediationRequest\x12\x15\n" +
+	"\x06org_id\x18\x01 \x01(\tR\x05orgId\x12\x1d\n" +
+	"\n" +
+	"cluster_id\x18\x02 \x01(\tR\tclusterId\x12#\n" +
+	"\rpolicy_digest\x18\x03 \x01(\tR\fpolicyDigest\x12\x12\n" +
+	"\x04mode\x18\x04 \x01(\tR\x04mode\x12>\n" +
+	"\areports\x18\x05 \x03(\v2$.controlplane.v1.MlRemediationReportR\areports\x12%\n" +
+	"\x0epolicy_cluster\x18\x06 \x01(\tR\rpolicyCluster\"9\n" +
+	"\x1bReportMlRemediationResponse\x12\x1a\n" +
+	"\baccepted\x18\x01 \x01(\x05R\baccepted*\xad\x02\n" +
 	"\x12MlRemediationState\x12$\n" +
 	" ML_REMEDIATION_STATE_UNSPECIFIED\x10\x00\x12!\n" +
 	"\x1dML_REMEDIATION_STATE_PROPOSED\x10\x01\x12!\n" +
@@ -954,12 +1759,15 @@ const file_services_ml_remediation_v1_ml_remediation_proto_rawDesc = "" +
 	"\x1cML_REMEDIATION_STATE_EXPIRED\x10\x04\x12 \n" +
 	"\x1cML_REMEDIATION_STATE_APPLIED\x10\x05\x12\x1f\n" +
 	"\x1bML_REMEDIATION_STATE_FAILED\x10\x06\x12#\n" +
-	"\x1fML_REMEDIATION_STATE_SUPPRESSED\x10\a2\xe2\x03\n" +
+	"\x1fML_REMEDIATION_STATE_SUPPRESSED\x10\a2\xbe\x06\n" +
 	"\x14MlRemediationService\x12r\n" +
 	"\x12ListMlRemediations\x12*.controlplane.v1.ListMlRemediationsRequest\x1a+.controlplane.v1.ListMlRemediationsResponse\"\x03\x90\x02\x01\x12l\n" +
 	"\x10GetMlRemediation\x12(.controlplane.v1.GetMlRemediationRequest\x1a).controlplane.v1.GetMlRemediationResponse\"\x03\x90\x02\x01\x12s\n" +
 	"\x14ApproveMlRemediation\x12,.controlplane.v1.ApproveMlRemediationRequest\x1a-.controlplane.v1.ApproveMlRemediationResponse\x12s\n" +
-	"\x14DeclineMlRemediation\x12,.controlplane.v1.DeclineMlRemediationRequest\x1a-.controlplane.v1.DeclineMlRemediationResponseB\xe2\x01\n" +
+	"\x14DeclineMlRemediation\x12,.controlplane.v1.DeclineMlRemediationRequest\x1a-.controlplane.v1.DeclineMlRemediationResponse\x12p\n" +
+	"\x13ResumeMlRemediation\x12+.controlplane.v1.ResumeMlRemediationRequest\x1a,.controlplane.v1.ResumeMlRemediationResponse\x12v\n" +
+	"\x15PullMlRemediationWork\x12-.controlplane.v1.PullMlRemediationWorkRequest\x1a..controlplane.v1.PullMlRemediationWorkResponse\x12p\n" +
+	"\x13ReportMlRemediation\x12+.controlplane.v1.ReportMlRemediationRequest\x1a,.controlplane.v1.ReportMlRemediationResponseB\xe2\x01\n" +
 	"\x13com.controlplane.v1B\x12MlRemediationProtoP\x01ZZgithub.com/reliant-labs/reliant/gen/controlplane/services/ml_remediation/v1;controlplanev1\xa2\x02\x03CXX\xaa\x02\x0fControlplane.V1\xca\x02\x0fControlplane\\V1\xe2\x02\x1bControlplane\\V1\\GPBMetadata\xea\x02\x10Controlplane::V1b\x06proto3"
 
 var (
@@ -975,47 +1783,73 @@ func file_services_ml_remediation_v1_ml_remediation_proto_rawDescGZIP() []byte {
 }
 
 var file_services_ml_remediation_v1_ml_remediation_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_services_ml_remediation_v1_ml_remediation_proto_msgTypes = make([]protoimpl.MessageInfo, 11)
+var file_services_ml_remediation_v1_ml_remediation_proto_msgTypes = make([]protoimpl.MessageInfo, 21)
 var file_services_ml_remediation_v1_ml_remediation_proto_goTypes = []any{
-	(MlRemediationState)(0),              // 0: controlplane.v1.MlRemediationState
-	(*MlRemediationSubject)(nil),         // 1: controlplane.v1.MlRemediationSubject
-	(*MlRemediationRun)(nil),             // 2: controlplane.v1.MlRemediationRun
-	(*MlRemediation)(nil),                // 3: controlplane.v1.MlRemediation
-	(*ListMlRemediationsRequest)(nil),    // 4: controlplane.v1.ListMlRemediationsRequest
-	(*ListMlRemediationsResponse)(nil),   // 5: controlplane.v1.ListMlRemediationsResponse
-	(*GetMlRemediationRequest)(nil),      // 6: controlplane.v1.GetMlRemediationRequest
-	(*GetMlRemediationResponse)(nil),     // 7: controlplane.v1.GetMlRemediationResponse
-	(*ApproveMlRemediationRequest)(nil),  // 8: controlplane.v1.ApproveMlRemediationRequest
-	(*ApproveMlRemediationResponse)(nil), // 9: controlplane.v1.ApproveMlRemediationResponse
-	(*DeclineMlRemediationRequest)(nil),  // 10: controlplane.v1.DeclineMlRemediationRequest
-	(*DeclineMlRemediationResponse)(nil), // 11: controlplane.v1.DeclineMlRemediationResponse
-	(*timestamppb.Timestamp)(nil),        // 12: google.protobuf.Timestamp
+	(MlRemediationState)(0),               // 0: controlplane.v1.MlRemediationState
+	(*MlRemediationSubject)(nil),          // 1: controlplane.v1.MlRemediationSubject
+	(*MlRemediationRun)(nil),              // 2: controlplane.v1.MlRemediationRun
+	(*MlRemediation)(nil),                 // 3: controlplane.v1.MlRemediation
+	(*ListMlRemediationsRequest)(nil),     // 4: controlplane.v1.ListMlRemediationsRequest
+	(*ListMlRemediationsResponse)(nil),    // 5: controlplane.v1.ListMlRemediationsResponse
+	(*GetMlRemediationRequest)(nil),       // 6: controlplane.v1.GetMlRemediationRequest
+	(*GetMlRemediationResponse)(nil),      // 7: controlplane.v1.GetMlRemediationResponse
+	(*ApproveMlRemediationRequest)(nil),   // 8: controlplane.v1.ApproveMlRemediationRequest
+	(*ApproveMlRemediationResponse)(nil),  // 9: controlplane.v1.ApproveMlRemediationResponse
+	(*DeclineMlRemediationRequest)(nil),   // 10: controlplane.v1.DeclineMlRemediationRequest
+	(*DeclineMlRemediationResponse)(nil),  // 11: controlplane.v1.DeclineMlRemediationResponse
+	(*ResumeMlRemediationRequest)(nil),    // 12: controlplane.v1.ResumeMlRemediationRequest
+	(*ResumeMlRemediationResponse)(nil),   // 13: controlplane.v1.ResumeMlRemediationResponse
+	(*MlRemediationExecutor)(nil),         // 14: controlplane.v1.MlRemediationExecutor
+	(*PullMlRemediationWorkRequest)(nil),  // 15: controlplane.v1.PullMlRemediationWorkRequest
+	(*MlRemediationApproval)(nil),         // 16: controlplane.v1.MlRemediationApproval
+	(*MlRemediationSignal)(nil),           // 17: controlplane.v1.MlRemediationSignal
+	(*PullMlRemediationWorkResponse)(nil), // 18: controlplane.v1.PullMlRemediationWorkResponse
+	(*MlRemediationReport)(nil),           // 19: controlplane.v1.MlRemediationReport
+	(*ReportMlRemediationRequest)(nil),    // 20: controlplane.v1.ReportMlRemediationRequest
+	(*ReportMlRemediationResponse)(nil),   // 21: controlplane.v1.ReportMlRemediationResponse
+	(*timestamppb.Timestamp)(nil),         // 22: google.protobuf.Timestamp
+	(*structpb.Struct)(nil),               // 23: google.protobuf.Struct
 }
 var file_services_ml_remediation_v1_ml_remediation_proto_depIdxs = []int32{
 	1,  // 0: controlplane.v1.MlRemediation.subject:type_name -> controlplane.v1.MlRemediationSubject
 	2,  // 1: controlplane.v1.MlRemediation.run:type_name -> controlplane.v1.MlRemediationRun
 	0,  // 2: controlplane.v1.MlRemediation.state:type_name -> controlplane.v1.MlRemediationState
-	12, // 3: controlplane.v1.MlRemediation.created_at:type_name -> google.protobuf.Timestamp
-	12, // 4: controlplane.v1.MlRemediation.updated_at:type_name -> google.protobuf.Timestamp
-	12, // 5: controlplane.v1.MlRemediation.expires_at:type_name -> google.protobuf.Timestamp
-	12, // 6: controlplane.v1.MlRemediation.decided_at:type_name -> google.protobuf.Timestamp
+	22, // 3: controlplane.v1.MlRemediation.created_at:type_name -> google.protobuf.Timestamp
+	22, // 4: controlplane.v1.MlRemediation.updated_at:type_name -> google.protobuf.Timestamp
+	22, // 5: controlplane.v1.MlRemediation.expires_at:type_name -> google.protobuf.Timestamp
+	22, // 6: controlplane.v1.MlRemediation.decided_at:type_name -> google.protobuf.Timestamp
 	3,  // 7: controlplane.v1.ListMlRemediationsResponse.remediations:type_name -> controlplane.v1.MlRemediation
 	3,  // 8: controlplane.v1.GetMlRemediationResponse.remediation:type_name -> controlplane.v1.MlRemediation
 	3,  // 9: controlplane.v1.ApproveMlRemediationResponse.remediation:type_name -> controlplane.v1.MlRemediation
 	3,  // 10: controlplane.v1.DeclineMlRemediationResponse.remediation:type_name -> controlplane.v1.MlRemediation
-	4,  // 11: controlplane.v1.MlRemediationService.ListMlRemediations:input_type -> controlplane.v1.ListMlRemediationsRequest
-	6,  // 12: controlplane.v1.MlRemediationService.GetMlRemediation:input_type -> controlplane.v1.GetMlRemediationRequest
-	8,  // 13: controlplane.v1.MlRemediationService.ApproveMlRemediation:input_type -> controlplane.v1.ApproveMlRemediationRequest
-	10, // 14: controlplane.v1.MlRemediationService.DeclineMlRemediation:input_type -> controlplane.v1.DeclineMlRemediationRequest
-	5,  // 15: controlplane.v1.MlRemediationService.ListMlRemediations:output_type -> controlplane.v1.ListMlRemediationsResponse
-	7,  // 16: controlplane.v1.MlRemediationService.GetMlRemediation:output_type -> controlplane.v1.GetMlRemediationResponse
-	9,  // 17: controlplane.v1.MlRemediationService.ApproveMlRemediation:output_type -> controlplane.v1.ApproveMlRemediationResponse
-	11, // 18: controlplane.v1.MlRemediationService.DeclineMlRemediation:output_type -> controlplane.v1.DeclineMlRemediationResponse
-	15, // [15:19] is the sub-list for method output_type
-	11, // [11:15] is the sub-list for method input_type
-	11, // [11:11] is the sub-list for extension type_name
-	11, // [11:11] is the sub-list for extension extendee
-	0,  // [0:11] is the sub-list for field type_name
+	14, // 11: controlplane.v1.PullMlRemediationWorkRequest.executor:type_name -> controlplane.v1.MlRemediationExecutor
+	22, // 12: controlplane.v1.MlRemediationApproval.approved_at:type_name -> google.protobuf.Timestamp
+	22, // 13: controlplane.v1.MlRemediationApproval.expires_at:type_name -> google.protobuf.Timestamp
+	22, // 14: controlplane.v1.MlRemediationSignal.observed_at:type_name -> google.protobuf.Timestamp
+	16, // 15: controlplane.v1.PullMlRemediationWorkResponse.approved:type_name -> controlplane.v1.MlRemediationApproval
+	17, // 16: controlplane.v1.PullMlRemediationWorkResponse.signals:type_name -> controlplane.v1.MlRemediationSignal
+	23, // 17: controlplane.v1.MlRemediationReport.action:type_name -> google.protobuf.Struct
+	22, // 18: controlplane.v1.MlRemediationReport.at:type_name -> google.protobuf.Timestamp
+	19, // 19: controlplane.v1.ReportMlRemediationRequest.reports:type_name -> controlplane.v1.MlRemediationReport
+	4,  // 20: controlplane.v1.MlRemediationService.ListMlRemediations:input_type -> controlplane.v1.ListMlRemediationsRequest
+	6,  // 21: controlplane.v1.MlRemediationService.GetMlRemediation:input_type -> controlplane.v1.GetMlRemediationRequest
+	8,  // 22: controlplane.v1.MlRemediationService.ApproveMlRemediation:input_type -> controlplane.v1.ApproveMlRemediationRequest
+	10, // 23: controlplane.v1.MlRemediationService.DeclineMlRemediation:input_type -> controlplane.v1.DeclineMlRemediationRequest
+	12, // 24: controlplane.v1.MlRemediationService.ResumeMlRemediation:input_type -> controlplane.v1.ResumeMlRemediationRequest
+	15, // 25: controlplane.v1.MlRemediationService.PullMlRemediationWork:input_type -> controlplane.v1.PullMlRemediationWorkRequest
+	20, // 26: controlplane.v1.MlRemediationService.ReportMlRemediation:input_type -> controlplane.v1.ReportMlRemediationRequest
+	5,  // 27: controlplane.v1.MlRemediationService.ListMlRemediations:output_type -> controlplane.v1.ListMlRemediationsResponse
+	7,  // 28: controlplane.v1.MlRemediationService.GetMlRemediation:output_type -> controlplane.v1.GetMlRemediationResponse
+	9,  // 29: controlplane.v1.MlRemediationService.ApproveMlRemediation:output_type -> controlplane.v1.ApproveMlRemediationResponse
+	11, // 30: controlplane.v1.MlRemediationService.DeclineMlRemediation:output_type -> controlplane.v1.DeclineMlRemediationResponse
+	13, // 31: controlplane.v1.MlRemediationService.ResumeMlRemediation:output_type -> controlplane.v1.ResumeMlRemediationResponse
+	18, // 32: controlplane.v1.MlRemediationService.PullMlRemediationWork:output_type -> controlplane.v1.PullMlRemediationWorkResponse
+	21, // 33: controlplane.v1.MlRemediationService.ReportMlRemediation:output_type -> controlplane.v1.ReportMlRemediationResponse
+	27, // [27:34] is the sub-list for method output_type
+	20, // [20:27] is the sub-list for method input_type
+	20, // [20:20] is the sub-list for extension type_name
+	20, // [20:20] is the sub-list for extension extendee
+	0,  // [0:20] is the sub-list for field type_name
 }
 
 func init() { file_services_ml_remediation_v1_ml_remediation_proto_init() }
@@ -1030,7 +1864,7 @@ func file_services_ml_remediation_v1_ml_remediation_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_services_ml_remediation_v1_ml_remediation_proto_rawDesc), len(file_services_ml_remediation_v1_ml_remediation_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   11,
+			NumMessages:   21,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

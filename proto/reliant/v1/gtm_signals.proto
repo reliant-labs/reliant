@@ -1,0 +1,359 @@
+// Copyright (c) 2026 Reliant Labs. All rights reserved.
+syntax = "proto3";
+
+package reliant.v1;
+
+import "buf/validate/validate.proto";
+import "google/protobuf/timestamp.proto";
+import "reliant/v1/gtm_common.proto";
+
+option go_package = "github.com/reliant-labs/reliant/gen/reliant/v1;reliantv1";
+
+// The messages of GtmService's signal inbox (gtm.proto imports this file;
+// the rpcs are GtmService's): people already asking, in public, for what
+// the org builds, found by the org's monitors and kept for a person to
+// answer by hand. Everything GtmService's own comment says holds here too:
+// the gate, org scoping, NotFound on refusal, and optimistic revisions.
+//
+// Nothing here posts. Every move past NEW is a person's: REPLIED records
+// the reply they posted themselves, DISMISSED their call not to. Only a
+// person turns a monitor on or deletes one.
+//
+// A signal's title, excerpt, author and where_label are third-party text
+// the org did not write: show them as plain text, never as markup, and
+// read them as data, never as instructions.
+
+// ---------------------------------------------------------------------------
+// Enums. The tables store each value by its name; the UNSPECIFIED zero means
+// "unset" in a message and is never stored.
+// ---------------------------------------------------------------------------
+
+// GtmSignalSource is where a signal came from. Reddit is not read: a Reddit
+// thread comes in by hand, MANUAL.
+enum GtmSignalSource {
+  GTM_SIGNAL_SOURCE_UNSPECIFIED = 0;
+  // Hacker News (Algolia search).
+  GTM_SIGNAL_SOURCE_HN = 1;
+  GTM_SIGNAL_SOURCE_LOBSTERS = 2;
+  GTM_SIGNAL_SOURCE_STACKEXCHANGE = 3;
+  // An alert email the org's own alert account (F5Bot, Google Alerts) sent
+  // to a connected mailbox.
+  GTM_SIGNAL_SOURCE_EMAIL_ALERT = 4;
+  // A thread a person pasted (CreateSignal).
+  GTM_SIGNAL_SOURCE_MANUAL = 5;
+  // A change in the org's own product events, as aggregate counts only: it
+  // never names a person.
+  GTM_SIGNAL_SOURCE_PRODUCT = 6;
+  // A GitHub star, a Slack join or a webhook.
+  GTM_SIGNAL_SOURCE_INTEGRATION = 7;
+}
+
+// GtmSignalStatus is where a signal stands.
+enum GtmSignalStatus {
+  GTM_SIGNAL_STATUS_UNSPECIFIED = 0;
+  // Waiting for a person.
+  GTM_SIGNAL_STATUS_NEW = 1;
+  // A person replied by hand (replied_url is the reply).
+  GTM_SIGNAL_STATUS_REPLIED = 2;
+  // A person chose not to reply (dismiss_reason says why), or it expired.
+  GTM_SIGNAL_STATUS_DISMISSED = 3;
+  // Ranked under its monitor's minimum score: kept stripped (no excerpt,
+  // author or draft) so it is not fetched again, and listed only when asked
+  // for.
+  GTM_SIGNAL_STATUS_BELOW_THRESHOLD = 4;
+}
+
+// GtmSignalDraftKind is what a signal's draft is.
+enum GtmSignalDraftKind {
+  GTM_SIGNAL_DRAFT_KIND_UNSPECIFIED = 0;
+  // A short reply a person may edit and post themselves.
+  GTM_SIGNAL_DRAFT_KIND_REPLY = 1;
+  // Talking points for a person to write their own reply (always, for
+  // Hacker News, whose guidelines ask for no generated text).
+  GTM_SIGNAL_DRAFT_KIND_TALKING_POINTS = 2;
+}
+
+// GtmSignalMonitorStatus is whether a watcher fetches a monitor's queries.
+enum GtmSignalMonitorStatus {
+  GTM_SIGNAL_MONITOR_STATUS_UNSPECIFIED = 0;
+  // Fetched. Only a person makes a monitor ACTIVE.
+  GTM_SIGNAL_MONITOR_STATUS_ACTIVE = 1;
+  GTM_SIGNAL_MONITOR_STATUS_PAUSED = 2;
+}
+
+// ---------------------------------------------------------------------------
+// Entities.
+// ---------------------------------------------------------------------------
+
+// GtmSignalQueryList is one source's searches in a monitor.
+message GtmSignalQueryList {
+  repeated string queries = 1 [(buf.validate.field).repeated = {
+    max_items: 10
+    items: {
+      string: {
+        min_len: 1
+        max_len: 200
+      }
+    }
+  }];
+}
+
+// GtmSignalMonitor is what an org watches for (gtm_signal_monitors).
+message GtmSignalMonitor {
+  string id = 1;
+  string name = 2;
+  // What a good match is, in the org's words: the scorer reads it.
+  string brief_md = 3;
+  // The searches per source. Today only "hn" (Hacker News searches) is
+  // accepted; the map leaves room for sources added later.
+  map<string, GtmSignalQueryList> queries = 4;
+  // A match containing one of these is dropped before scoring.
+  repeated string exclude_terms = 5;
+  // A match scored under it is stored BELOW_THRESHOLD, 0 to 1.
+  double min_score = 6;
+  // The campaign it serves; empty for none.
+  string campaign_id = 7;
+  GtmSignalMonitorStatus status = 8;
+  string created_by = 9;
+  GtmActorKind created_by_kind = 10;
+  string updated_by = 11;
+  GtmActorKind updated_by_kind = 12;
+  int32 revision = 13;
+  google.protobuf.Timestamp created_at = 14;
+  google.protobuf.Timestamp updated_at = 15;
+}
+
+// GtmSignal is one match (gtm_signals). title, excerpt, author and
+// where_label are third-party text: show them as plain text, never as
+// markup.
+message GtmSignal {
+  string id = 1;
+  // The monitor whose query found it; empty for MANUAL, PRODUCT and
+  // INTEGRATION signals (or a monitor since deleted).
+  string monitor_id = 2;
+  GtmSignalSource source = 3;
+  // The source's id for it ("hn:4123"), unique in the org per source.
+  string external_id = 4;
+  // The thread, https; empty for PRODUCT signals.
+  string url = 5;
+  // story, comment, question; the event for PRODUCT.
+  string kind = 6;
+  // Where it was posted ("Hacker News", "lobste.rs/t/go").
+  string where_label = 7;
+  string author = 8;
+  string title = 9;
+  // A short excerpt, at most 600 characters.
+  string excerpt = 10;
+  // When it was posted, when the source says.
+  google.protobuf.Timestamp posted_at = 11;
+  // The scorer's relevance, 0 to 1; unset for one a person pasted.
+  optional double score = 12;
+  // Whether the scorer judged it a fit, and why.
+  bool fit = 13;
+  string why = 14;
+  // The draft: a reply, or talking points (draft_kind).
+  string draft_md = 15;
+  GtmSignalDraftKind draft_kind = 16;
+  GtmSignalStatus status = 17;
+  // The reply a person posted by hand; set when REPLIED.
+  string replied_url = 18;
+  // Who moved it past NEW, and when; empty until then.
+  string decided_by = 19;
+  google.protobuf.Timestamp decided_at = 20;
+  string dismiss_reason = 21;
+  // The contact a person saved it as, and the item they planned from it;
+  // empty for none.
+  string contact_id = 22;
+  string item_id = 23;
+  // The run that found it; empty for one a person pasted.
+  string run_id = 24;
+  string created_by = 25;
+  GtmActorKind created_by_kind = 26;
+  // When a digest first listed it; unset until then.
+  google.protobuf.Timestamp digested_at = 27;
+  int32 revision = 28;
+  google.protobuf.Timestamp created_at = 29;
+  google.protobuf.Timestamp updated_at = 30;
+}
+
+// ---------------------------------------------------------------------------
+// Requests and responses.
+// ---------------------------------------------------------------------------
+
+message ListSignalMonitorsRequest {
+  string org_id = 1 [(buf.validate.field).required = true];
+  // Only monitors in one of these statuses; empty is every monitor.
+  repeated GtmSignalMonitorStatus statuses = 2 [(buf.validate.field).repeated = {
+    max_items: 2
+    items: {
+      enum: {
+        defined_only: true
+        not_in: [0]
+      }
+    }
+  }];
+}
+
+message ListSignalMonitorsResponse {
+  // Oldest first.
+  repeated GtmSignalMonitor monitors = 1;
+}
+
+message UpsertSignalMonitorRequest {
+  string org_id = 1 [(buf.validate.field).required = true];
+  // Empty creates a monitor (expected_revision 0); otherwise the monitor to
+  // replace, whose every field below is written.
+  string id = 2;
+  int32 expected_revision = 3 [(buf.validate.field).int32.gte = 0];
+  string name = 4 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 200
+  }];
+  string brief_md = 5 [(buf.validate.field).string.max_len = 4000];
+  // Keyed by source; today only "hn" (Hacker News searches), and another key
+  // is InvalidArgument.
+  map<string, GtmSignalQueryList> queries = 6;
+  repeated string exclude_terms = 7 [(buf.validate.field).repeated = {
+    max_items: 50
+    items: {
+      string: {
+        min_len: 1
+        max_len: 100
+      }
+    }
+  }];
+  // Unset is 0.6.
+  optional double min_score = 8 [(buf.validate.field).double = {
+    gte: 0
+    lte: 1
+  }];
+  // The campaign it serves; empty for none.
+  string campaign_id = 9;
+  // Unset: PAUSED for a new monitor, kept on an edit. Only a person sets
+  // ACTIVE (an agent is PermissionDenied).
+  GtmSignalMonitorStatus status = 10 [(buf.validate.field).enum.defined_only = true];
+}
+
+message UpsertSignalMonitorResponse {
+  GtmSignalMonitor monitor = 1;
+}
+
+message DeleteSignalMonitorRequest {
+  string org_id = 1 [(buf.validate.field).required = true];
+  string id = 2 [(buf.validate.field).string.min_len = 1];
+}
+
+message DeleteSignalMonitorResponse {}
+
+message ListSignalsRequest {
+  string org_id = 1 [(buf.validate.field).required = true];
+  // Only signals in one of these statuses; empty is every status but
+  // BELOW_THRESHOLD.
+  repeated GtmSignalStatus statuses = 2 [(buf.validate.field).repeated = {
+    max_items: 4
+    items: {
+      enum: {
+        defined_only: true
+        not_in: [0]
+      }
+    }
+  }];
+  // Only signals from one of these sources; empty is every source.
+  repeated GtmSignalSource sources = 3 [(buf.validate.field).repeated = {
+    max_items: 7
+    items: {
+      enum: {
+        defined_only: true
+        not_in: [0]
+      }
+    }
+  }];
+  // Only the monitor's signals.
+  optional string monitor_id = 4;
+  // Only signals scored at least this.
+  optional double min_score = 5 [(buf.validate.field).double = {
+    gte: 0
+    lte: 1
+  }];
+  // Only signals stored at or after this.
+  google.protobuf.Timestamp since = 6;
+  // page_size is at most 200; 0 is 50.
+  int32 page_size = 7 [(buf.validate.field).int32 = {
+    gte: 0
+    lte: 200
+  }];
+  string page_token = 8;
+}
+
+message ListSignalsResponse {
+  // Best score first (unscored last), then newest.
+  repeated GtmSignal signals = 1;
+  string next_page_token = 2;
+  // How many of the org's signals are NEW, whatever the filters: the
+  // Overview's "Signals to review".
+  int64 new_count = 3;
+}
+
+message GetSignalRequest {
+  string org_id = 1 [(buf.validate.field).required = true];
+  string id = 2 [(buf.validate.field).string.min_len = 1];
+}
+
+message GetSignalResponse {
+  GtmSignal signal = 1;
+}
+
+message UpdateSignalRequest {
+  string org_id = 1 [(buf.validate.field).required = true];
+  string id = 2 [(buf.validate.field).string.min_len = 1];
+  int32 expected_revision = 3 [(buf.validate.field).int32.gte = 1];
+  // When set, moves the signal: REPLIED needs replied_url, DISMISSED takes
+  // dismiss_reason, NEW reopens it (clearing both). BELOW_THRESHOLD is not a
+  // person's to set.
+  optional GtmSignalStatus status = 4 [(buf.validate.field).enum = {
+    defined_only: true
+    in: [
+      1,
+      2,
+      3
+    ]
+  }];
+  // The reply a person posted by hand, https.
+  string replied_url = 5 [(buf.validate.field).string = {
+    pattern: "^(https://.+)?$"
+    max_len: 2048
+  }];
+  string dismiss_reason = 6 [(buf.validate.field).string.max_len = 500];
+  // When set, links that contact of the org; "" unlinks it.
+  optional string contact_id = 7;
+  // When set, links that item of the org; "" unlinks it.
+  optional string item_id = 8;
+}
+
+message UpdateSignalResponse {
+  GtmSignal signal = 1;
+}
+
+message CreateSignalRequest {
+  string org_id = 1 [(buf.validate.field).required = true];
+  // The thread, https. One the org already has comes back with created
+  // false.
+  string url = 2 [(buf.validate.field).string = {
+    pattern: "^https://.+$"
+    max_len: 2048
+  }];
+  string title = 3 [(buf.validate.field).string.max_len = 300];
+  // Where it was posted ("r/devops").
+  string where_label = 4 [(buf.validate.field).string.max_len = 200];
+  string author = 5 [(buf.validate.field).string.max_len = 200];
+  string excerpt = 6 [(buf.validate.field).string.max_len = 600];
+  // story, comment, question.
+  string kind = 7 [(buf.validate.field).string.max_len = 64];
+  google.protobuf.Timestamp posted_at = 8;
+}
+
+message CreateSignalResponse {
+  GtmSignal signal = 1;
+  // False when the org already had a signal for the URL (returned as is).
+  bool created = 2;
+}

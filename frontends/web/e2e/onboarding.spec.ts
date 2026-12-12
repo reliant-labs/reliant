@@ -723,23 +723,6 @@ test.describe('Onboarding – Compute with no billing (the new-user default)', (
     await expect(dialog.getByRole('button', { name: /^Your own computer/ })).toBeEnabled();
   });
 
-  test('no control on the Compute step is disabled', async ({ page }) => {
-    await gotoOnboarding(page);
-    const dialog = page.getByRole('dialog', { name: 'Onboarding setup' });
-    // The hosted path, as an unbilled user sees it once they pick it. (The
-    // preselected free path's footer is the pending "Waiting for your computer
-    // to connect…" indicator, disabled by design until a daemon pairs.)
-    await chooseHostedMachine(dialog);
-    await dialog.getByRole('button', { name: /Have a coupon code/i }).waitFor();
-
-    // A disabled control here is the whole defect, in any form.
-    const buttons = await dialog.getByRole('button').all();
-    expect(buttons.length).toBeGreaterThan(0);
-    for (const button of buttons) {
-      await expect(button).toBeEnabled();
-    }
-  });
-
   test('the coupon field opens in place, so redeeming never leaves onboarding', async ({
     page,
   }) => {

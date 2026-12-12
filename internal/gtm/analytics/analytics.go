@@ -384,6 +384,9 @@ func decode(q gtm.AnalyticsQuery, resp *obsv1.QueryPanelResponse) (gtm.Analytics
 		return res, nil
 	}
 
+	if q.Template == gtm.AnalyticsCampaignAttribution {
+		return decodeAttribution(q, resp, res)
+	}
 	col := map[string]int{countColumn: -1, groupsColumn: -1, hiddenColumn: -1}
 	for i, c := range resp.GetColumns() {
 		if _, ok := col[c]; ok {
@@ -510,3 +513,98 @@ func foldRedacted(rows []gtm.AnalyticsRow) []gtm.AnalyticsRow {
 	}
 	return out
 }
+
+// decodeAttribution reads campaign_attribution's rows into res. A campaign
+// is one the query named; a content the query named (or an email's step,
+// none, or OtherContent) is kept as it is, any other redacted; a source is
+// redacted when it is shaped like an identifier. Rows come back by
+// visitor-days, then sign-ups.
+func decodeAttribution(q gtm.AnalyticsQuery, resp *obsv1.QueryPanelResponse, res gtm.AnalyticsResult) (gtm.AnalyticsResult, error) {
+	col := map[string]int{visitorsColumn: -1, signupsColumn: -1, visitorsHiddenColumn: -1, signupsHiddenColumn: -1, groupsColumn: -1, hiddenColumn: -1}
+	for i, c := range resp.GetColumns() {
+		if _, ok := col[c]; ok {
+			col[c] = i
+		}
+	}
+	for name, i := range col {
+		if i < 0 {
+			return gtm.AnalyticsResult{}, fmt.Errorf("sql: no %s column", name)
+		}
+	}
+	campaigns := make(map[string]bool, len(q.Campaigns))
+	for _, c := range q.Campaigns {
+		campaigns[c] = true
+	}
+	contents := make(map[string]bool, len(q.Contents)+2)
+	for _, c := range append([]string{"", gtm.OtherContent}, q.Contents...) {
+		contents[c] = true
+	}
+	total, summaries := int64(0), 0
+	for _, r := range resp.GetRows() {
+		missing := make(map[int]bool, len(r.GetMissingValueIndexes()))
+		for _, m := range r.GetMissingValueIndexes() {
+			missing[int(m)] = true
+		}
+		value := func(name string) int64 {
+			i := col[name]
+			if i >= len(r.GetValues()) || missing[i] {
+				return 0
+			}
+			return int64(r.GetValues()[i])
+		}
+		g := r.GetGroup()
+		switch g[kindColumn] {
+		case kindSummary:
+			summaries++
+			total = value(groupsColumn)
+			res.HiddenGroups += int(value(hiddenColumn))
+			continue
+		case kindGroup:
+		default:
+			return gtm.AnalyticsResult{}, fmt.Errorf("sql: row kind %q", g[kindColumn])
+		}
+		if !campaigns[g[campaignColumn]] {
+			return gtm.AnalyticsResult{}, fmt.Errorf("sql: a campaign the query did not name")
+		}
+		row := gtm.AnalyticsRow{
+			Campaign: g[campaignColumn], Content: g[contentColumn], Source: redact(g[sourceColumn]),
+			Visitors: value(visitorsColumn), Signups: value(signupsColumn),
+		}
+		if !contents[row.Content] && !stepContent.MatchString(row.Content) {
+			row.Content = redact(row.Content)
+		}
+		row.Count = row.Visitors
+		if value(visitorsHiddenColumn) != 0 {
+			row.Hidden |= gtm.HiddenVisitors
+			res.HiddenGroups++
+		}
+		if value(signupsHiddenColumn) != 0 {
+			row.Hidden |= gtm.HiddenSignups
+			res.HiddenGroups++
+		}
+		res.Rows = append(res.Rows, row)
+	}
+	if summaries != 1 {
+		return gtm.AnalyticsResult{}, fmt.Errorf("sql: %d summary rows", summaries)
+	}
+	sort.SliceStable(res.Rows, func(i, j int) bool {
+		a, b := res.Rows[i], res.Rows[j]
+		if a.Visitors != b.Visitors {
+			return a.Visitors > b.Visitors
+		}
+		if a.Signups != b.Signups {
+			return a.Signups > b.Signups
+		}
+		return a.Campaign+"\x00"+a.Content+"\x00"+a.Source < b.Campaign+"\x00"+b.Content+"\x00"+b.Source
+	})
+	if len(res.Rows) > q.Limit {
+		res.Rows, res.Truncated = res.Rows[:q.Limit], true
+	}
+	if total > int64(len(res.Rows)) {
+		res.Truncated = true
+	}
+	return res, nil
+}
+
+// stepContent is an email's utm_content: its step in the sequence.
+var stepContent = regexp.MustCompile(`^step-[0-9]{1,2}$`)

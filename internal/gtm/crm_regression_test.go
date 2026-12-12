@@ -118,8 +118,9 @@ func TestCRMWorkflowRequiresJSONResponses(t *testing.T) {
 		if tmpl.Purpose != WorkflowCRMSync {
 			continue
 		}
-		requests := strings.Count(tmpl.Definition, "uses: http/request@1")
-		require.Positive(t, requests)
-		assert.Equal(t, requests, strings.Count(tmpl.Definition, "response_format: json"))
+		// attio/request@1 reads every response as JSON: a 2xx that is not
+		// JSON fails the step (internal/integrations/catalog/attio).
+		require.Positive(t, strings.Count(tmpl.Definition, "uses: attio/request@1"))
+		assert.NotContains(t, tmpl.Definition, "uses: http/request@1")
 	}
 }

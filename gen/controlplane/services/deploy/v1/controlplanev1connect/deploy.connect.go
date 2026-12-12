@@ -98,6 +98,12 @@ const (
 	// DeployServiceCompleteAppStepUpProcedure is the fully-qualified name of the DeployService's
 	// CompleteAppStepUp RPC.
 	DeployServiceCompleteAppStepUpProcedure = "/controlplane.v1.DeployService/CompleteAppStepUp"
+	// DeployServiceBeginAppsStepUpProcedure is the fully-qualified name of the DeployService's
+	// BeginAppsStepUp RPC.
+	DeployServiceBeginAppsStepUpProcedure = "/controlplane.v1.DeployService/BeginAppsStepUp"
+	// DeployServiceCompleteAppsStepUpProcedure is the fully-qualified name of the DeployService's
+	// CompleteAppsStepUp RPC.
+	DeployServiceCompleteAppsStepUpProcedure = "/controlplane.v1.DeployService/CompleteAppsStepUp"
 	// DeployServiceScheduleAppDeletionProcedure is the fully-qualified name of the DeployService's
 	// ScheduleAppDeletion RPC.
 	DeployServiceScheduleAppDeletionProcedure = "/controlplane.v1.DeployService/ScheduleAppDeletion"
@@ -335,8 +341,34 @@ type DeployServiceClient interface {
 	// cancel the app's deletion until `valid_until`; the grant belongs to the
 	// caller, to this app, and to nothing else.
 	CompleteAppStepUp(context.Context, *connect.Request[v1.CompleteAppStepUpRequest]) (*connect.Response[v1.CompleteAppStepUpResponse], error)
+	// BeginAppsStepUp starts ONE step-up for scheduling the deletion of several
+	// apps: the server records the batch (the apps listed, each resolved to
+	// the org's app of that name) and emails one code to the caller's verified
+	// address, naming every app. Nothing changes until CompleteAppsStepUp. The
+	// whole request is refused when any name is not an app of the org
+	// (NOT_FOUND), the list is empty, longer than 100 or repeats a name
+	// (INVALID_ARGUMENT), or inside a minute of the caller's last batch in the
+	// org (RESOURCE_EXHAUSTED). Owner or admin, as a person, admitted as
+	// BeginAppStepUp is. The audit trail records the batch with every app it
+	// lists. UNIMPLEMENTED where this deployment has no batch step-up: a client
+	// asks for one code per app (BeginAppStepUp) instead.
+	BeginAppsStepUp(context.Context, *connect.Request[v1.BeginAppsStepUpRequest]) (*connect.Response[v1.BeginAppsStepUpResponse], error)
+	// CompleteAppsStepUp redeems the batch's code. On success, until
+	// `valid_until`, the caller may schedule the deletion of each listed app
+	// ONCE, by naming the batch in ScheduleAppDeletionRequest.batch_id. The
+	// grant is the caller's, for exactly the listed apps, and authorizes
+	// nothing else: not cancelling a deletion, not secrets, and not a protected
+	// environment, each of which still needs its own step-up. Owner or admin,
+	// as a person, read again here.
+	CompleteAppsStepUp(context.Context, *connect.Request[v1.CompleteAppsStepUpRequest]) (*connect.Response[v1.CompleteAppsStepUpResponse], error)
 	// ScheduleAppDeletion schedules the app's deletion and stops it. Idempotent:
 	// scheduling a scheduled app keeps its date and stops anything started since.
+	// With batch_id, the batch's grant (CompleteAppsStepUp) stands in for the
+	// app's own step-up, and is used up for this app; an app the batch does not
+	// cover (not listed, already used, the grant expired or another person's)
+	// is refused FAILED_PRECONDITION with reason app_batch_step_up_required. A
+	// protected environment's step-up is still required, with reason
+	// step_up_required, and is checked before the batch is used.
 	ScheduleAppDeletion(context.Context, *connect.Request[v1.ScheduleAppDeletionRequest]) (*connect.Response[v1.ScheduleAppDeletionResponse], error)
 	// CancelAppDeletion clears a scheduled deletion, and nothing else: the
 	// app's environments stay stopped until someone starts them
@@ -929,6 +961,18 @@ func NewDeployServiceClient(httpClient connect.HTTPClient, baseURL string, opts 
 			connect.WithSchema(deployServiceMethods.ByName("CompleteAppStepUp")),
 			connect.WithClientOptions(opts...),
 		),
+		beginAppsStepUp: connect.NewClient[v1.BeginAppsStepUpRequest, v1.BeginAppsStepUpResponse](
+			httpClient,
+			baseURL+DeployServiceBeginAppsStepUpProcedure,
+			connect.WithSchema(deployServiceMethods.ByName("BeginAppsStepUp")),
+			connect.WithClientOptions(opts...),
+		),
+		completeAppsStepUp: connect.NewClient[v1.CompleteAppsStepUpRequest, v1.CompleteAppsStepUpResponse](
+			httpClient,
+			baseURL+DeployServiceCompleteAppsStepUpProcedure,
+			connect.WithSchema(deployServiceMethods.ByName("CompleteAppsStepUp")),
+			connect.WithClientOptions(opts...),
+		),
 		scheduleAppDeletion: connect.NewClient[v1.ScheduleAppDeletionRequest, v1.ScheduleAppDeletionResponse](
 			httpClient,
 			baseURL+DeployServiceScheduleAppDeletionProcedure,
@@ -1274,6 +1318,8 @@ type deployServiceClient struct {
 	extendRestoredDatabase       *connect.Client[v1.ExtendRestoredDatabaseRequest, v1.ExtendRestoredDatabaseResponse]
 	beginAppStepUp               *connect.Client[v1.BeginAppStepUpRequest, v1.BeginAppStepUpResponse]
 	completeAppStepUp            *connect.Client[v1.CompleteAppStepUpRequest, v1.CompleteAppStepUpResponse]
+	beginAppsStepUp              *connect.Client[v1.BeginAppsStepUpRequest, v1.BeginAppsStepUpResponse]
+	completeAppsStepUp           *connect.Client[v1.CompleteAppsStepUpRequest, v1.CompleteAppsStepUpResponse]
 	scheduleAppDeletion          *connect.Client[v1.ScheduleAppDeletionRequest, v1.ScheduleAppDeletionResponse]
 	cancelAppDeletion            *connect.Client[v1.CancelAppDeletionRequest, v1.CancelAppDeletionResponse]
 	getAppDeletion               *connect.Client[v1.GetAppDeletionRequest, v1.GetAppDeletionResponse]
@@ -1428,6 +1474,16 @@ func (c *deployServiceClient) BeginAppStepUp(ctx context.Context, req *connect.R
 // CompleteAppStepUp calls controlplane.v1.DeployService.CompleteAppStepUp.
 func (c *deployServiceClient) CompleteAppStepUp(ctx context.Context, req *connect.Request[v1.CompleteAppStepUpRequest]) (*connect.Response[v1.CompleteAppStepUpResponse], error) {
 	return c.completeAppStepUp.CallUnary(ctx, req)
+}
+
+// BeginAppsStepUp calls controlplane.v1.DeployService.BeginAppsStepUp.
+func (c *deployServiceClient) BeginAppsStepUp(ctx context.Context, req *connect.Request[v1.BeginAppsStepUpRequest]) (*connect.Response[v1.BeginAppsStepUpResponse], error) {
+	return c.beginAppsStepUp.CallUnary(ctx, req)
+}
+
+// CompleteAppsStepUp calls controlplane.v1.DeployService.CompleteAppsStepUp.
+func (c *deployServiceClient) CompleteAppsStepUp(ctx context.Context, req *connect.Request[v1.CompleteAppsStepUpRequest]) (*connect.Response[v1.CompleteAppsStepUpResponse], error) {
+	return c.completeAppsStepUp.CallUnary(ctx, req)
 }
 
 // ScheduleAppDeletion calls controlplane.v1.DeployService.ScheduleAppDeletion.
@@ -1771,8 +1827,34 @@ type DeployServiceHandler interface {
 	// cancel the app's deletion until `valid_until`; the grant belongs to the
 	// caller, to this app, and to nothing else.
 	CompleteAppStepUp(context.Context, *connect.Request[v1.CompleteAppStepUpRequest]) (*connect.Response[v1.CompleteAppStepUpResponse], error)
+	// BeginAppsStepUp starts ONE step-up for scheduling the deletion of several
+	// apps: the server records the batch (the apps listed, each resolved to
+	// the org's app of that name) and emails one code to the caller's verified
+	// address, naming every app. Nothing changes until CompleteAppsStepUp. The
+	// whole request is refused when any name is not an app of the org
+	// (NOT_FOUND), the list is empty, longer than 100 or repeats a name
+	// (INVALID_ARGUMENT), or inside a minute of the caller's last batch in the
+	// org (RESOURCE_EXHAUSTED). Owner or admin, as a person, admitted as
+	// BeginAppStepUp is. The audit trail records the batch with every app it
+	// lists. UNIMPLEMENTED where this deployment has no batch step-up: a client
+	// asks for one code per app (BeginAppStepUp) instead.
+	BeginAppsStepUp(context.Context, *connect.Request[v1.BeginAppsStepUpRequest]) (*connect.Response[v1.BeginAppsStepUpResponse], error)
+	// CompleteAppsStepUp redeems the batch's code. On success, until
+	// `valid_until`, the caller may schedule the deletion of each listed app
+	// ONCE, by naming the batch in ScheduleAppDeletionRequest.batch_id. The
+	// grant is the caller's, for exactly the listed apps, and authorizes
+	// nothing else: not cancelling a deletion, not secrets, and not a protected
+	// environment, each of which still needs its own step-up. Owner or admin,
+	// as a person, read again here.
+	CompleteAppsStepUp(context.Context, *connect.Request[v1.CompleteAppsStepUpRequest]) (*connect.Response[v1.CompleteAppsStepUpResponse], error)
 	// ScheduleAppDeletion schedules the app's deletion and stops it. Idempotent:
 	// scheduling a scheduled app keeps its date and stops anything started since.
+	// With batch_id, the batch's grant (CompleteAppsStepUp) stands in for the
+	// app's own step-up, and is used up for this app; an app the batch does not
+	// cover (not listed, already used, the grant expired or another person's)
+	// is refused FAILED_PRECONDITION with reason app_batch_step_up_required. A
+	// protected environment's step-up is still required, with reason
+	// step_up_required, and is checked before the batch is used.
 	ScheduleAppDeletion(context.Context, *connect.Request[v1.ScheduleAppDeletionRequest]) (*connect.Response[v1.ScheduleAppDeletionResponse], error)
 	// CancelAppDeletion clears a scheduled deletion, and nothing else: the
 	// app's environments stay stopped until someone starts them
@@ -2361,6 +2443,18 @@ func NewDeployServiceHandler(svc DeployServiceHandler, opts ...connect.HandlerOp
 		connect.WithSchema(deployServiceMethods.ByName("CompleteAppStepUp")),
 		connect.WithHandlerOptions(opts...),
 	)
+	deployServiceBeginAppsStepUpHandler := connect.NewUnaryHandler(
+		DeployServiceBeginAppsStepUpProcedure,
+		svc.BeginAppsStepUp,
+		connect.WithSchema(deployServiceMethods.ByName("BeginAppsStepUp")),
+		connect.WithHandlerOptions(opts...),
+	)
+	deployServiceCompleteAppsStepUpHandler := connect.NewUnaryHandler(
+		DeployServiceCompleteAppsStepUpProcedure,
+		svc.CompleteAppsStepUp,
+		connect.WithSchema(deployServiceMethods.ByName("CompleteAppsStepUp")),
+		connect.WithHandlerOptions(opts...),
+	)
 	deployServiceScheduleAppDeletionHandler := connect.NewUnaryHandler(
 		DeployServiceScheduleAppDeletionProcedure,
 		svc.ScheduleAppDeletion,
@@ -2724,6 +2818,10 @@ func NewDeployServiceHandler(svc DeployServiceHandler, opts ...connect.HandlerOp
 			deployServiceBeginAppStepUpHandler.ServeHTTP(w, r)
 		case DeployServiceCompleteAppStepUpProcedure:
 			deployServiceCompleteAppStepUpHandler.ServeHTTP(w, r)
+		case DeployServiceBeginAppsStepUpProcedure:
+			deployServiceBeginAppsStepUpHandler.ServeHTTP(w, r)
+		case DeployServiceCompleteAppsStepUpProcedure:
+			deployServiceCompleteAppsStepUpHandler.ServeHTTP(w, r)
 		case DeployServiceScheduleAppDeletionProcedure:
 			deployServiceScheduleAppDeletionHandler.ServeHTTP(w, r)
 		case DeployServiceCancelAppDeletionProcedure:
@@ -2913,6 +3011,14 @@ func (UnimplementedDeployServiceHandler) BeginAppStepUp(context.Context, *connec
 
 func (UnimplementedDeployServiceHandler) CompleteAppStepUp(context.Context, *connect.Request[v1.CompleteAppStepUpRequest]) (*connect.Response[v1.CompleteAppStepUpResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("controlplane.v1.DeployService.CompleteAppStepUp is not implemented"))
+}
+
+func (UnimplementedDeployServiceHandler) BeginAppsStepUp(context.Context, *connect.Request[v1.BeginAppsStepUpRequest]) (*connect.Response[v1.BeginAppsStepUpResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("controlplane.v1.DeployService.BeginAppsStepUp is not implemented"))
+}
+
+func (UnimplementedDeployServiceHandler) CompleteAppsStepUp(context.Context, *connect.Request[v1.CompleteAppsStepUpRequest]) (*connect.Response[v1.CompleteAppsStepUpResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("controlplane.v1.DeployService.CompleteAppsStepUp is not implemented"))
 }
 
 func (UnimplementedDeployServiceHandler) ScheduleAppDeletion(context.Context, *connect.Request[v1.ScheduleAppDeletionRequest]) (*connect.Response[v1.ScheduleAppDeletionResponse], error) {

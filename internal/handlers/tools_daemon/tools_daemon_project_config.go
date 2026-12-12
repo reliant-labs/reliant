@@ -367,6 +367,10 @@ func (s *Service) handleProjectConfigDelta(ctx context.Context, conn *daemonConn
 	}
 
 	project, err := s.ensureOwnedProjectForPath(ctx, conn, projectPath, nil)
+	if errors.Is(err, errProjectPathDismissed) {
+		s.unwatchDismissedPath(conn, projectPath)
+		return nil
+	}
 	if errors.Is(err, errProjectDetached) {
 		return nil
 	}
@@ -414,6 +418,9 @@ func (s *Service) persistProjectConfigSnapshot(ctx context.Context, conn *daemon
 	}
 
 	project, err := s.ensureOwnedProjectForPath(ctx, conn, projectPath, nil)
+	if errors.Is(err, errProjectPathDismissed) {
+		s.unwatchDismissedPath(conn, projectPath)
+	}
 	if errors.Is(err, errProjectDetached) {
 		logging.DebugContext(ctx, "[ToolsDaemon] Dropped a config snapshot of a project detached from this machine",
 			"projectPath", projectPath, "daemonID", conn.daemonID)
@@ -700,6 +707,15 @@ func (s *Service) resolveProjectForPath(ctx context.Context, conn *daemonConnect
 		remoteClaimed = claimed
 	}
 
+	// A folder whose project the user deleted stays theirs to recreate:
+	// the machine keeps reporting it (its config watcher, its working
+	// directory), and read as new it would bring the project back.
+	if dismissed, err := s.pathDismissed(ctx, conn, path, scope); err != nil {
+		return nil, false, err
+	} else if dismissed {
+		return nil, false, errProjectPathDismissed
+	}
+
 	// ospath.Base, not filepath.Base: on a Linux server the latter returns
 	// `C:\Users\sean\src\proj` whole, so a Windows daemon's discovered
 	// project would be named after its entire path.
@@ -744,6 +760,38 @@ func (s *Service) resolveProjectForPath(ctx context.Context, conn *daemonConnect
 		logging.WarnContext(ctx, "failed to create the discovered project's main worktree", "error", err, "project_id", project.ID)
 	}
 	return project, true, nil
+}
+
+// errProjectPathDismissed is resolveProjectForPath's answer for a folder
+// whose project the user deleted (project_path_dismissals): like a detached
+// one, nothing is recorded for it, and the config watcher still reporting it
+// is told to stop.
+var errProjectPathDismissed = fmt.Errorf("the project at this path was deleted: %w", errProjectDetached)
+
+// pathDismissed reports whether the connection's user deleted a project at
+// path in the org a project created for it would be in: the machine's, or
+// the scope's when the machine's is not known.
+func (s *Service) pathDismissed(ctx context.Context, conn *daemonConnection, path string, scope *core.OrgScope) (bool, error) {
+	if s.deps.Dismissals == nil {
+		return false, nil
+	}
+	keys := []string{strings.TrimSpace(conn.orgID)}
+	if scope != nil && scope.OrgID != keys[0] {
+		keys = append(keys, scope.OrgID)
+	}
+	return s.deps.Dismissals.ProjectPathDismissed(ctx, conn.userID, keys, path)
+}
+
+// unwatchDismissedPath tells the machine to stop watching the config of a
+// folder whose project the user deleted, so it stops reporting it. Best
+// effort: the gateway ignores its reports either way.
+func (s *Service) unwatchDismissedPath(conn *daemonConnection, path string) {
+	msg := &reliantv1.ServerMessage{Message: &reliantv1.ServerMessage_UnwatchProjectConfigs{
+		UnwatchProjectConfigs: &reliantv1.UnwatchProjectConfigsRequest{ProjectPath: path},
+	}}
+	if err := s.sendToConn(conn, msg); err != nil {
+		logging.Debug(LOG_PREFIX_TOOLS_DAEMON+" Could not unwatch a deleted project's folder", "error", err, "projectPath", path, "daemonID", conn.daemonID)
+	}
 }
 
 // discoveredRemote is the git remote a daemon reported for a discovered

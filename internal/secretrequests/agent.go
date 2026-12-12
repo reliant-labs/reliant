@@ -8,6 +8,7 @@ import (
 
 	"github.com/reliant-labs/forge/pkg/svcerr"
 
+	"github.com/reliant-labs/reliant/internal/authz"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/stepsecrets"
 	"github.com/reliant-labs/reliant/internal/workflow/workflowref"
@@ -56,7 +57,7 @@ func (s *Service) FileForAgent(ctx context.Context, in AgentInput) (*Filed, erro
 			}
 			return nil, err
 		}
-		if d == nil || d.UserID != in.UserID {
+		if !authz.CanReadWorkflow(ctx, in.UserID, d) {
 			return nil, svcerr.NotFound("workflow")
 		}
 	}

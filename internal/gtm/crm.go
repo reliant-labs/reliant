@@ -1181,7 +1181,7 @@ func (s *service) GetGtmSettings(ctx context.Context, actor Actor) (Settings, er
 	row, err := s.store.GetOrgSettings(ctx, actor.OrgID)
 	switch {
 	case errors.Is(err, ErrNotFound):
-		return Settings{OrgID: actor.OrgID}, nil
+		return Settings{OrgID: actor.OrgID, Links: DefaultLinkSettings()}, nil
 	case err != nil:
 		return Settings{}, err
 	}
@@ -1203,7 +1203,20 @@ func (s *service) UpdateGtmSettings(ctx context.Context, actor Actor, in UpdateG
 	var out Settings
 	err := s.store.InTx(ctx, func(ctx context.Context) error {
 		now := s.now()
-		row := &store.GtmOrgSetting{OrgID: actor.OrgID, CrmIncludeBodies: in.CRMIncludeBodies, UpdatedBy: actor.UserID, CreatedAt: now, UpdatedAt: now}
+		def := DefaultLinkSettings()
+		row := &store.GtmOrgSetting{OrgID: actor.OrgID, UtmSkipChannelTypes: def.SkipChannelTypes, UtmEmailContent: string(def.EmailContent)}
+		// The link settings a request leaves out are kept: read them first.
+		cur, err := s.store.GetOrgSettings(ctx, actor.OrgID)
+		switch {
+		case err == nil:
+			row = cur
+		case !errors.Is(err, ErrNotFound):
+			return err
+		}
+		row.CrmIncludeBodies, row.UpdatedBy, row.CreatedAt, row.UpdatedAt = in.CRMIncludeBodies, actor.UserID, now, now
+		if err := s.applyLinkSettings(ctx, actor.OrgID, row, in.Links); err != nil {
+			return err
+		}
 		if err := s.store.PutOrgSettings(ctx, row, in.ExpectedRevision); err != nil {
 			if errors.Is(err, ErrRevisionConflict) {
 				cur, gerr := s.store.GetOrgSettings(ctx, actor.OrgID)
@@ -1247,5 +1260,5 @@ func crmConnectorFromRow(r *store.GtmCrmConnector) CRMConnector {
 
 func settingsFromRow(r *store.GtmOrgSetting) Settings {
 	return Settings{OrgID: r.OrgID, CRMIncludeBodies: r.CrmIncludeBodies, Revision: r.Revision, UpdatedBy: r.UpdatedBy, UpdatedAt: r.UpdatedAt,
-		EventPreferences: eventPreferencesFromRow(r)}
+		Links: linkSettingsFromRow(r), EventPreferences: eventPreferencesFromRow(r)}
 }

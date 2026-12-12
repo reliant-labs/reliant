@@ -13,6 +13,7 @@
  * A request filed by a workflow save the person just approved (toolCallId
  * with a live intent, lib/secretRequestIntents) is approved once on its own;
  * a provide request never is.
+<<<<<<< HEAD
  *
  * A provide request's approver may type the value under the hosts. It is
  * write-only: sent to control-plane's secret store on approve and cleared
@@ -20,13 +21,22 @@
  */
 
 import { useEffect, useId, useState, type ReactNode } from "react";
+=======
+ */
+
+import { useEffect, type ReactNode } from "react";
+>>>>>>> refs/remotes/origin/main
 
 import { StepUpDialog } from "@/components/Forge/Secrets/StepUpDialog";
 import { SecretRequestCardStatus, type SecretRequestCard as SecretRequestCardData } from "@/gen/reliant/v1/approval_pb";
 import { useSecretRequestDecision } from "@/hooks/useSecretRequestDecision";
 import { formatAbsoluteTime } from "@/lib/relativeTime";
 import { consumeSecretRequestIntent } from "@/lib/secretRequestIntents";
+<<<<<<< HEAD
 import { MAX_PROVIDED_VALUE_BYTES, providedValueBytes, type SecretDecision } from "@/services/secretRequests";
+=======
+import type { SecretDecision } from "@/services/secretRequests";
+>>>>>>> refs/remotes/origin/main
 import { ApprovalActions } from "./ApprovalActions";
 
 export interface SecretRequestCardProps {
@@ -79,6 +89,7 @@ export function SecretRequestCard({ card, approvalId, onDecided, now }: SecretRe
   const status =
     card.status === SecretRequestCardStatus.PENDING && !open ? "Expired" : STATUS_LABEL[card.status];
 
+<<<<<<< HEAD
   const valueId = useId();
   const [value, setValue] = useState("");
   const tooLarge = providedValueBytes(value) > MAX_PROVIDED_VALUE_BYTES;
@@ -88,6 +99,10 @@ export function SecretRequestCard({ card, approvalId, onDecided, now }: SecretRe
     const provided = card.kind === "provide" && decision === "approve" && value !== "" ? value : undefined;
     setValue("");
     if (await decide(decision, provided === undefined ? { quiet } : { quiet, value: provided })) onDecided?.(decision);
+=======
+  const act = async (decision: SecretDecision, quiet = false) => {
+    if (await decide(decision, { quiet })) onDecided?.(decision);
+>>>>>>> refs/remotes/origin/main
   };
 
   const autoApprove = open && (card.kind === "grant" || card.kind === "mint") && !!card.toolCallId;
@@ -114,9 +129,16 @@ export function SecretRequestCard({ card, approvalId, onDecided, now }: SecretRe
       </p>
       {card.kind === "provide" && (
         <p className="text-ui text-muted-foreground">
+<<<<<<< HEAD
           An approver supplies the value. Approve grants the secret's current value unless you type a new one.
         </p>
       )}
+=======
+          An approver supplies the value. Approve grants the secret's current value.
+        </p>
+      )}
+
+>>>>>>> refs/remotes/origin/main
       <dl className="space-y-1.5">
         <Field label="Sent only to">
           {card.hosts.length > 0 ? (
@@ -163,6 +185,7 @@ export function SecretRequestCard({ card, approvalId, onDecided, now }: SecretRe
         {card.requestedAt && <Field label="Requested">{formatAbsoluteTime(card.requestedAt)}</Field>}
         {card.expiresAt && <Field label="Expires">{formatAbsoluteTime(card.expiresAt)}</Field>}
       </dl>
+<<<<<<< HEAD
       {open && card.kind === "provide" && (
         <div className="space-y-1">
           <label htmlFor={valueId} className="block text-meta font-medium text-foreground">
@@ -188,6 +211,8 @@ export function SecretRequestCard({ card, approvalId, onDecided, now }: SecretRe
           </p>
         </div>
       )}
+=======
+>>>>>>> refs/remotes/origin/main
       {status && (
         <p className="text-ui text-muted-foreground" role="status">
           <span className="font-medium text-foreground">{status}</span>
@@ -210,7 +235,11 @@ export function SecretRequestCard({ card, approvalId, onDecided, now }: SecretRe
             compact
             approveName={`Approve ${workflow} using ${card.secretName}`}
             denyName={`Deny ${workflow} using ${card.secretName}`}
+<<<<<<< HEAD
             disabled={busy || tooLarge}
+=======
+            disabled={busy}
+>>>>>>> refs/remotes/origin/main
             onApprove={() => void act("approve")}
             onDeny={() => void act("deny")}
           />

@@ -26,6 +26,13 @@ type OrgLister interface {
 	ListMyOrganizations(ctx context.Context, jwt string) ([]controlplane.MyOrganization, error)
 }
 
+// MlRemediations lists an org's ML remediation actions that wait for a
+// decision, from the control plane, as the caller (jwt is their session).
+// controlplane.Service satisfies it.
+type MlRemediations interface {
+	ListPendingMlRemediations(ctx context.Context, jwt, orgID string, now time.Time) ([]controlplane.MlRemediation, error)
+}
+
 // OrgMemberCounter is how many live members an org has, asked of the control
 // plane now as userID (orgs.Resolver.LiveMembersFresh); known is false when it
 // gives no count.
@@ -60,6 +67,13 @@ type Items interface {
 	// An unfinished observer without an open incident is not suppressible.
 	ListAttentionIncidents(ctx context.Context, userID string) ([]*core.AttentionIncident, error)
 	AttentionManagedChats(ctx context.Context, userID string, chatIDs []string) (map[string]bool, error)
+}
+
+// InboxNotices lists the notices workflows sent a person (inbox_notices) that
+// have not expired at now, newest first. store.InboxNoticeExtStore satisfies
+// it.
+type InboxNotices interface {
+	ListInboxNotices(ctx context.Context, userID string, now time.Time, limit int) ([]*core.InboxNotice, error)
 }
 
 // Firings is what an automation's health is judged from. store.TriggerEventExtStore

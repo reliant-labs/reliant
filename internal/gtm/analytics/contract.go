@@ -17,9 +17,10 @@
 // for every query (WithOverride), as before. A browser session is never the
 // credential: a scheduled run has none (internal/changetools/controller.go).
 //
-// Every query is built here from a fixed template: event_counts, event_trend
-// and property_breakdown are sql panels over product_events (templates.go),
-// funnel is the control plane's own funnel panel. The caller never supplies
+// Every query is built here from a fixed template: event_counts, event_trend,
+// property_breakdown, active_users, retention and campaign_attribution are
+// sql panels over product_events (templates.go), funnel is the control
+// plane's own funnel panel. The caller never supplies
 // SQL, names reach a statement only as escaped literals after validation, and
 // every answer is aggregates: no user id or other identifier is selected or
 // returned. Control-plane errors are logged and returned as fixed messages.

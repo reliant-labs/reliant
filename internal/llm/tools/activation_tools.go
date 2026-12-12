@@ -81,6 +81,12 @@ type ActivationPreview struct {
 	// Connection is set for a propose_connection card: what it asks the
 	// person to connect. Its approval is decided by making the connection.
 	Connection *core.ConnectionProposal `json:"connection,omitempty"`
+	// SecretUse is set for a run_with_secrets card (Kind
+	// PreviewKindSecretUse): the command, machine and secrets it asks to
+	// run with. Names only, never a value.
+	SecretUse *core.SecretUse `json:"secret_use,omitempty"`
+	// Body is the card's markdown body, when it has one beyond its title.
+	Body string `json:"body,omitempty"`
 }
 
 // ApprovalRequiredMessage is the refusal when a change needs a card and none

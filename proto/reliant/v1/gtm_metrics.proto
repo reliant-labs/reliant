@@ -1,0 +1,140 @@
+// Copyright (c) 2026 Reliant Labs. All rights reserved.
+syntax = "proto3";
+
+package reliant.v1;
+
+import "buf/validate/validate.proto";
+import "google/protobuf/timestamp.proto";
+import "reliant/v1/gtm_common.proto";
+
+option go_package = "github.com/reliant-labs/reliant/gen/reliant/v1;reliantv1";
+
+// GtmService's manual metric snapshots (gtm.proto imports this file; the
+// rpcs are GtmService's): the value of one of an org's metrics (MAU, signups,
+// churn, revenue, pipeline: a free-form key) for one period, recorded by a
+// person or an agent, for orgs whose product does not send product events to
+// Reliant observability. The growth-review and investor-update templates
+// read them when product analytics has no answer, and say where each number
+// came from.
+//
+// Provenance follows the claims registry: a person's record is VERIFIED (they
+// vouch for it) unless they say otherwise; an agent's is UNVERIFIED and names
+// its source until a person verifies it. Only a person verifies or retires a
+// snapshot; an agent edits only an UNVERIFIED snapshot an agent recorded. An
+// org holds one live (not RETIRED) value per metric and period.
+
+// GtmMetricSnapshotStatus is a metric snapshot's state.
+enum GtmMetricSnapshotStatus {
+  GTM_METRIC_SNAPSHOT_STATUS_UNSPECIFIED = 0;
+  // A person vouched for the value (verified_by, verified_at).
+  GTM_METRIC_SNAPSHOT_STATUS_VERIFIED = 1;
+  // Recorded but not vouched for: every agent's record starts here.
+  GTM_METRIC_SNAPSHOT_STATUS_UNVERIFIED = 2;
+  // Withdrawn as wrong. Kept for history; frees its period for a new value.
+  GTM_METRIC_SNAPSHOT_STATUS_RETIRED = 3;
+}
+
+// GtmMetricSnapshot is one recorded value of a metric for a period
+// (gtm_metric_snapshots).
+message GtmMetricSnapshot {
+  string id = 1;
+  string org_id = 2;
+  // The metric: a lower-case key of letters, digits and underscores (mau,
+  // signups, churn_pct, revenue_usd, pipeline_usd).
+  string metric_key = 3;
+  // The days the value covers, both included, YYYY-MM-DD.
+  string period_start = 4;
+  string period_end = 5;
+  double value = 6;
+  // What the value counts (users, USD, %); empty for a plain count.
+  string unit = 7;
+  // Where the number comes from (a dashboard, an export, a report).
+  string source = 8;
+  string notes = 9;
+  GtmMetricSnapshotStatus status = 10;
+  // Who recorded it: the person, or the person an agent acted for.
+  string recorded_by = 11;
+  // Whether a person or an agent recorded it; output only.
+  GtmActorKind recorded_by_kind = 12;
+  // The agent's chat, when an agent recorded it.
+  string recorded_chat_id = 13;
+  // The person who vouched for a VERIFIED value, and when.
+  string verified_by = 14;
+  google.protobuf.Timestamp verified_at = 15;
+  int32 revision = 16;
+  google.protobuf.Timestamp created_at = 17;
+  google.protobuf.Timestamp updated_at = 18;
+}
+
+message ListMetricSnapshotsRequest {
+  option (buf.validate.message).cel = {
+    id: "list_metric_snapshots_window_order"
+    message: "to must not be before from"
+    expression: "this.from == '' || this.to == '' || this.to >= this.from"
+  };
+  string org_id = 1 [(buf.validate.field).required = true];
+  // Keeps one metric; empty is every metric.
+  optional string metric_key = 2 [(buf.validate.field).string.max_len = 64];
+  // Keep the snapshots whose period overlaps [from, to]; YYYY-MM-DD, either
+  // may be empty.
+  string from = 3 [(buf.validate.field).string.pattern = "^([0-9]{4}-[0-9]{2}-[0-9]{2})?$"];
+  string to = 4 [(buf.validate.field).string.pattern = "^([0-9]{4}-[0-9]{2}-[0-9]{2})?$"];
+  // Keeps one status; unset is every status but RETIRED, unless
+  // include_retired.
+  optional GtmMetricSnapshotStatus status = 5 [(buf.validate.field).enum.defined_only = true];
+  bool include_retired = 6;
+  // page_size is at most 500; 0 is 200.
+  int32 page_size = 7 [(buf.validate.field).int32 = {
+    gte: 0
+    lte: 500
+  }];
+  string page_token = 8;
+}
+
+// ListMetricSnapshotsResponse lists snapshots latest period first, then by
+// metric.
+message ListMetricSnapshotsResponse {
+  repeated GtmMetricSnapshot snapshots = 1;
+  string next_page_token = 2;
+}
+
+message UpsertMetricSnapshotRequest {
+  option (buf.validate.message).cel = {
+    id: "upsert_metric_snapshot_shape"
+    message: "a create (id empty) needs metric_key, period_start, period_end and value; a change (id set) needs expected_revision > 0"
+    expression: "this.id == '' ? (has(this.metric_key) && has(this.period_start) && has(this.period_end) && has(this.value)) : this.expected_revision > 0"
+  };
+  string org_id = 1 [(buf.validate.field).required = true];
+  // Empty: record a value. Set: change that snapshot (expected_revision > 0
+  // required; metric_key and the period must be unset or equal to the stored
+  // ones).
+  string id = 2;
+  int32 expected_revision = 3 [(buf.validate.field).int32.gte = 0];
+  // Trimmed and lower-cased, words joined by underscores ("Revenue USD" is
+  // revenue_usd).
+  optional string metric_key = 4 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 64
+  }];
+  // A real calendar date, YYYY-MM-DD; period_end not before period_start.
+  optional string period_start = 5 [(buf.validate.field).string.pattern = "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"];
+  optional string period_end = 6 [(buf.validate.field).string.pattern = "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"];
+  // A finite number.
+  optional double value = 7 [(buf.validate.field).double.finite = true];
+  optional string unit = 8 [(buf.validate.field).string.max_len = 32];
+  // Required of an agent: where the number comes from.
+  optional string source = 9 [(buf.validate.field).string.max_len = 2000];
+  optional string notes = 10 [(buf.validate.field).string.max_len = 2000];
+  // VERIFIED or RETIRED: a person only. Unset on create: VERIFIED for a
+  // person, UNVERIFIED for an agent. A new snapshot cannot be RETIRED.
+  optional GtmMetricSnapshotStatus status = 11 [(buf.validate.field).enum = {
+    defined_only: true
+    not_in: [0]
+  }];
+}
+
+message UpsertMetricSnapshotResponse {
+  GtmMetricSnapshot snapshot = 1;
+  // True when this call recorded the snapshot.
+  bool created = 2;
+}

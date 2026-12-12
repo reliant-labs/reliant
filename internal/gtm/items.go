@@ -8,11 +8,13 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/oklog/ulid/v2"
+
 	"github.com/reliant-labs/reliant/internal/store"
 )
 
 var (
-	itemFormats  = []ItemFormat{FormatShortPost, FormatLongPost, FormatEmail, FormatColdOutreach, FormatVideo, FormatMediaPitch, FormatAd, FormatOther}
+	itemFormats  = []ItemFormat{FormatShortPost, FormatLongPost, FormatEmail, FormatColdOutreach, FormatVideo, FormatMediaPitch, FormatAd, FormatOther, FormatDeck}
 	itemStatuses = []ItemStatus{ItemDraft, ItemReview, ItemApproved, ItemScheduled, ItemSent, ItemPublished, ItemPaused}
 )
 
@@ -70,6 +72,7 @@ func (s *service) GetItem(ctx context.Context, actor Actor, in GetItemInput) (It
 		return Item{}, s.notFound(ctx, err, "item", in.ID)
 	}
 	out := itemFromRow(row)
+	s.readItemLinks(ctx, &out)
 	// An email is sent, never published: only a post has publications.
 	if !out.Format.EmailType() {
 		if out.LatestPublication, err = s.latestPublication(ctx, actor.OrgID, row.ID); err != nil {
@@ -112,6 +115,12 @@ func (s *service) CreateItem(ctx context.Context, actor Actor, in CreateItemInpu
 	if in.FollowUpOfItemID == "" && in.FollowUpAfterDays != 0 {
 		return Item{}, invalid("follow_up_after_days", "only a follow-up (follow_up_of_item_id) has days")
 	}
+	if in.UTMTagging == "" {
+		in.UTMTagging = UTMTaggingAuto
+	}
+	if err := checkUTMTagging("utm_tagging", in.UTMTagging); err != nil {
+		return Item{}, err
+	}
 	now := s.now()
 	var out Item
 	err := s.store.InTx(ctx, func(ctx context.Context) error {
@@ -123,6 +132,8 @@ func (s *service) CreateItem(ctx context.Context, actor Actor, in CreateItemInpu
 			return err
 		}
 		row := &store.GtmItem{
+			// Assigned here, not by the insert: utm_content names it.
+			ID:           ulid.Make().String(),
 			OrgID:        actor.OrgID,
 			CampaignID:   strPtrOrNil(in.CampaignID),
 			Format:       string(in.Format),
@@ -138,6 +149,7 @@ func (s *service) CreateItem(ctx context.Context, actor Actor, in CreateItemInpu
 			UpdatedAt:    now,
 			ContactID:    strPtrOrNil(in.ContactID),
 			PublishPrURL: strPtrOrNil(in.PublishPRURL),
+			UtmTagging:   string(in.UTMTagging),
 			EventID:      strPtrOrNil(in.EventID),
 		}
 		if err := setFollowUp(row, strPtrOrNil(in.FollowUpOfItemID), &in.FollowUpAfterDays, in.InThread); err != nil {
@@ -158,6 +170,15 @@ func (s *service) CreateItem(ctx context.Context, actor Actor, in CreateItemInpu
 		// The contact it is for: the org's, not suppressed for an email, and
 		// the email's recipient when it names none.
 		if err := s.itemContact(ctx, actor.OrgID, row, false); err != nil {
+			return err
+		}
+		// Before the agent's snapshot and any auto-approval: the tagged
+		// body is the one reviewed and approved.
+		linkNote, domains, err := s.tagItem(ctx, row, nil)
+		if err != nil {
+			return err
+		}
+		if err := checkLen("body_md", row.BodyMd, 0, MaxBodyLen); err != nil {
 			return err
 		}
 		if err := s.snapshotAgentDraft(ctx, actor, row); err != nil {
@@ -181,6 +202,7 @@ func (s *service) CreateItem(ctx context.Context, actor Actor, in CreateItemInpu
 		}
 		out = itemFromRow(row)
 		out.ContactNote = note
+		itemLinks(&out, row.BodyMd, domains, linkNote)
 		return nil
 	})
 	return out, err
@@ -277,6 +299,21 @@ func (s *service) UpdateItem(ctx context.Context, actor Actor, in UpdateItemInpu
 			}
 			return invalid("scheduled_at", "a scheduled item needs a date")
 		}
+		// Tag the links of an item this save leaves in DRAFT or REVIEW, one
+		// that was there or whose content it changed: never an approved
+		// item's (relinking its campaign does not retag it), and never at
+		// approval, so a person approves only tags they saw. Before the
+		// feedback snapshot and any auto-approval.
+		var linkNote string
+		var domains []string
+		if agentEditable(ItemStatus(row.Status)) && (agentEditable(cur) || itemContent(row) != before) {
+			if linkNote, domains, err = s.tagItem(ctx, row, &prev); err != nil {
+				return err
+			}
+			if err := checkLen("body_md", row.BodyMd, 0, MaxBodyLen); err != nil {
+				return err
+			}
+		}
 		// What this change teaches (feedback.go): before any auto-approval,
 		// which is no person's act.
 		feedback, err := s.itemFeedback(ctx, actor, &prev, row, in.FeedbackReason)
@@ -295,6 +332,11 @@ func (s *service) UpdateItem(ctx context.Context, actor Actor, in UpdateItemInpu
 		}
 		if out, err = s.writeItem(ctx, actor.OrgID, row, in.ExpectedRevision); err != nil {
 			return err
+		}
+		if domains == nil {
+			s.readItemLinks(ctx, &out)
+		} else {
+			itemLinks(&out, out.BodyMD, domains, linkNote)
 		}
 		if out.ContactNote, err = s.draftedForContact(ctx, actor, row); err != nil {
 			return err
@@ -343,6 +385,9 @@ func checkItemUpdate(in UpdateItemInput) error {
 	}
 	if in.PublishPRURL != nil {
 		checks = append(checks, checkURL("publish_pr_url", *in.PublishPRURL))
+	}
+	if in.UTMTagging != nil {
+		checks = append(checks, checkUTMTagging("utm_tagging", *in.UTMTagging))
 	}
 	return firstErr(checks...)
 }
@@ -450,6 +495,9 @@ func (s *service) applyItemUpdate(ctx context.Context, orgID string, row *store.
 	if in.PublishPRURL != nil {
 		row.PublishPrURL = strPtrOrNil(*in.PublishPRURL)
 	}
+	if in.UTMTagging != nil {
+		row.UtmTagging = string(*in.UTMTagging)
+	}
 	if in.EventID != nil {
 		if err := s.checkEventLink(ctx, orgID, *in.EventID); err != nil {
 			return err
@@ -496,7 +544,7 @@ func publishPRURLOnly(in UpdateItemInput) bool {
 	return in.PublishPRURL != nil && in.Format == nil && in.Title == nil && in.BodyMD == nil && in.ChannelID == nil &&
 		in.CampaignID == nil && in.ScheduledAt == nil && !in.ClearScheduledAt && in.EmailTo == nil && in.EmailSubject == nil &&
 		in.Status == nil && in.PublishedURL == nil && in.ContactID == nil && in.FeedbackReason == nil &&
-		in.FollowUpOfItemID == nil && in.FollowUpAfterDays == nil && in.InThread == nil && in.EventID == nil
+		in.FollowUpOfItemID == nil && in.FollowUpAfterDays == nil && in.InThread == nil && in.UTMTagging == nil && in.EventID == nil
 }
 
 // checkPublishPRURL keeps a pull request off emails: it is a blog
