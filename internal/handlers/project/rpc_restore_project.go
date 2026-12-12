@@ -34,6 +34,16 @@ func (s *Service) RestoreProject(
 		logging.InfoContext(ctx, "[project] restored a project scheduled for deletion", "project_id", project.ID,
 			"restored_by", userID, "triggers_resumed", len(resumed))
 	}
+	// The app deletions its delete scheduled are cancelled (a restore of a
+	// project not deleted finds none).
+	var apps []*pb.ProjectAppDeletion
+	if s.deps.AppDeletions != nil {
+		results, err := s.deps.AppDeletions.Restore(ctx, project.ID, userID)
+		if err != nil {
+			return nil, svcerr.WrapOr(err, svcerr.Unavailable("the project is restored, but its apps' restore could not be recorded; restore it again"))
+		}
+		apps = appDeletionsToProto(results)
+	}
 	restored, err := s.deps.ProjectRows.GetProject(ctx, project.ID)
 	if err != nil {
 		return nil, svcerr.WrapOr(err, svcerr.Internal("failed to read the restored project"))
@@ -41,5 +51,6 @@ func (s *Service) RestoreProject(
 	return connect.NewResponse(&pb.RestoreProjectResponse{
 		Project:         deletedProjectToProto(restored, authority),
 		TriggersResumed: int32(len(resumed)),
+		AppDeletions:    apps,
 	}), nil
 }

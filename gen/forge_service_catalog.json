@@ -92,6 +92,7 @@
         "Project",
         "ProjectGroup",
         "Projectaccess",
+        "Projectappdelete",
         "Projectpurge",
         "ProviderAccount",
         "Providerbackoff",
@@ -590,6 +591,7 @@
         "GtmAssets",
         "IntegrationSettings",
         "IntegrationsWriteledger",
+        "InternalControlPlane",
         "LedgerRetention",
         "MachineController",
         "MergeQueue",
@@ -605,8 +607,10 @@
         "Privacy",
         "ProcessRuntime",
         "ProcessSettings",
+        "ProjectAppDeletions",
         "ProjectPurge",
         "Projectaccess",
+        "Projectappdelete",
         "Projectpurge",
         "Providerbackoff",
         "RecordDueScanner",
@@ -24050,6 +24054,16 @@
           "auth_required": true
         },
         {
+          "id": "reliant.v1.GtmService/MarkItemEmailSent",
+          "name": "MarkItemEmailSent",
+          "input": "reliant.v1.MarkItemEmailSentRequest",
+          "output": "reliant.v1.MarkItemEmailSentResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "UNKNOWN",
+          "auth_required": true
+        },
+        {
           "id": "reliant.v1.GtmService/RecordItemPublication",
           "name": "RecordItemPublication",
           "input": "reliant.v1.RecordItemPublicationRequest",
@@ -25243,6 +25257,30 @@
               "Writer": "INTERCEPTOR"
             },
             "Description": "RecordItemPublication records that a person published an approved post\nthrough its network's compose page (GtmChannel.compose_network): they\nopened the page with the post's text prefilled, pressed Post there, and\npasted the post's URL back. Nothing is posted from Reliant.\n\nIn one write it records a publication (GtmPublication, source COMPOSE)\nand marks the item PUBLISHED with published_url = post_url. A person's\nact only; an agent is PermissionDenied.\n\n  - The item is a SHORT_POST or LONG_POST, APPROVED or SCHEDULED, on\n    channel_id (its own channel), and that channel has a compose_network;\n    anything else is FailedPrecondition (status, channel moved) or\n    InvalidArgument (format, no compose network).\n  - post_url is https on the network's own host (linkedin.com, x.com or\n    twitter.com, bsky.app, reddit.com or redd.it, news.ycombinator.com),\n    else InvalidArgument.\n  - expected_revision, when set, must be the item's revision (Aborted\n    otherwise).\n  - An item already published (or being published) on the channel is\n    FailedPrecondition: one live publication per item and channel."
+          },
+          {
+            "Name": "MarkItemEmailSent",
+            "InputType": "MarkItemEmailSentRequest",
+            "OutputType": "MarkItemEmailSentResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "Idempotency": "IDEMPOTENCY_UNKNOWN",
+            "InputTypeFQ": "reliant.v1.MarkItemEmailSentRequest",
+            "OutputTypeFQ": "reliant.v1.MarkItemEmailSentResponse",
+            "InputProtoFile": "reliant/v1/gtm.proto",
+            "OutputProtoFile": "reliant/v1/gtm.proto",
+            "InputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "OutputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "Activity": {
+              "Mutating": true,
+              "Declared": true,
+              "Verb": "mark_email_sent",
+              "TargetKind": "gtm_item",
+              "Writer": "INTERCEPTOR"
+            },
+            "Description": "MarkItemEmailSent records that a person sent an approved email from\ntheir own mail app: they opened it there with its recipients, subject\nand body filled in (a mailto: link), sent it, and pressed \"Mark as sent\".\nNothing is sent from Reliant. It is the way out for a person with no\nGmail connection; SendItemEmail stays the Gmail path.\n\nThe item becomes SENT, sent_via MAIL_APP, sent by the caller now, under\nthe hash of the approved text (approval_hash): as a Gmail send, its\ncontact moves to SENT in its campaign, its follow-ups fall due and the\nCRM outbox records it. It has no Gmail message or thread, so no reply is\nrecorded for it. A person's act only; an agent is PermissionDenied.\n\n  - The item is EMAIL or COLD_OUTREACH and APPROVED, with recipients\n    and a subject; anything else is FailedPrecondition (status) or\n    InvalidArgument (format, no recipients or subject).\n  - expected_revision must be the item's revision: the approved text the\n    person opened in their mail app (Aborted otherwise).\n  - A HELD item (a Gmail send in doubt) is FailedPrecondition: resolve it\n    with ResolveItemSend. A SENT one is FailedPrecondition."
           },
           {
             "Name": "GetPositioning",
@@ -29293,6 +29331,31 @@
               "ProtoType": "[]message",
               "IsOptional": false,
               "MessageType": "reliant.v1.GtmWorkflowTemplate"
+            }
+          ],
+          "MarkItemEmailSentRequest": [
+            {
+              "Name": "org_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "expected_revision",
+              "ProtoType": "int32",
+              "IsOptional": false
+            }
+          ],
+          "MarkItemEmailSentResponse": [
+            {
+              "Name": "item",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.GtmItem"
             }
           ],
           "RecordItemPublicationRequest": [
@@ -35221,6 +35284,11 @@
               "kind": "string"
             },
             {
+              "name": "sent_via",
+              "kind": "enum",
+              "type_name": "reliant.v1.GtmSendMethod"
+            },
+            {
               "name": "utm_tagging",
               "kind": "enum",
               "type_name": "reliant.v1.GtmUtmTagging"
@@ -37085,6 +37153,36 @@
               "kind": "message",
               "type_name": "reliant.v1.GtmWorkflowTemplate",
               "repeated": true
+            }
+          ],
+          "reliant.v1.MarkItemEmailSentRequest": [
+            {
+              "name": "org_id",
+              "kind": "string",
+              "validate": {
+                "required": true
+              }
+            },
+            {
+              "name": "id",
+              "kind": "string",
+              "validate": {
+                "required": true
+              }
+            },
+            {
+              "name": "expected_revision",
+              "kind": "int32",
+              "validate": {
+                "gt": "0"
+              }
+            }
+          ],
+          "reliant.v1.MarkItemEmailSentResponse": [
+            {
+              "name": "item",
+              "kind": "message",
+              "type_name": "reliant.v1.GtmItem"
             }
           ],
           "reliant.v1.RecordItemPublicationRequest": [
@@ -39685,6 +39783,8 @@
           "reliant.v1.ListSuppressionsResponse": "reliant/v1/gtm.proto",
           "reliant.v1.ListWorkflowTemplatesRequest": "reliant/v1/gtm_workflows.proto",
           "reliant.v1.ListWorkflowTemplatesResponse": "reliant/v1/gtm_workflows.proto",
+          "reliant.v1.MarkItemEmailSentRequest": "reliant/v1/gtm.proto",
+          "reliant.v1.MarkItemEmailSentResponse": "reliant/v1/gtm.proto",
           "reliant.v1.RecordItemPublicationRequest": "reliant/v1/gtm.proto",
           "reliant.v1.RecordItemPublicationResponse": "reliant/v1/gtm.proto",
           "reliant.v1.RemoveEventContactRequest": "reliant/v1/gtm_events.proto",
@@ -40078,6 +40178,11 @@
             "GTM_PUBLICATION_STATUS_HELD",
             "GTM_PUBLICATION_STATUS_PUBLISHED",
             "GTM_PUBLICATION_STATUS_NOT_PUBLISHED"
+          ],
+          "reliant.v1.GtmSendMethod": [
+            "GTM_SEND_METHOD_UNSPECIFIED",
+            "GTM_SEND_METHOD_GMAIL",
+            "GTM_SEND_METHOD_MAIL_APP"
           ],
           "reliant.v1.GtmStrategyCategory": [
             "GTM_STRATEGY_CATEGORY_UNSPECIFIED",
@@ -40475,6 +40580,11 @@
             2,
             3
           ],
+          "reliant.v1.GtmSendMethod": [
+            0,
+            1,
+            2
+          ],
           "reliant.v1.GtmStrategyCategory": [
             0,
             1,
@@ -40732,6 +40842,10 @@
           "reliant.v1.GtmPublicationStatus": {
             "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
             "GoName": "GtmPublicationStatus"
+          },
+          "reliant.v1.GtmSendMethod": {
+            "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "GoName": "GtmSendMethod"
           },
           "reliant.v1.GtmStrategyCategory": {
             "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
@@ -52045,6 +52159,12 @@
               "ProtoType": "[]message",
               "IsOptional": false,
               "MessageType": "reliant.v1.ProjectMachineRemoval"
+            },
+            {
+              "Name": "app_deletions",
+              "ProtoType": "[]message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.ProjectAppDeletion"
             }
           ],
           "DetachProjectFromDaemonRequest": [
@@ -52781,6 +52901,12 @@
               "ProtoType": "[]message",
               "IsOptional": false,
               "MessageType": "reliant.v1.ProjectMachineRemoval"
+            },
+            {
+              "Name": "app_deletions",
+              "ProtoType": "[]message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.ProjectAppDeletion"
             }
           ],
           "RecloneProjectOnDaemonRequest": [
@@ -52833,6 +52959,12 @@
               "Name": "triggers_resumed",
               "ProtoType": "int32",
               "IsOptional": false
+            },
+            {
+              "Name": "app_deletions",
+              "ProtoType": "[]message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.ProjectAppDeletion"
             }
           ],
           "SaveProjectPromptsRequest": [
@@ -53146,6 +53278,12 @@
               "name": "machine_removals",
               "kind": "message",
               "type_name": "reliant.v1.ProjectMachineRemoval",
+              "repeated": true
+            },
+            {
+              "name": "app_deletions",
+              "kind": "message",
+              "type_name": "reliant.v1.ProjectAppDeletion",
               "repeated": true
             }
           ],
@@ -54047,6 +54185,26 @@
               "type_name": "reliant.v1.HostedApp"
             }
           ],
+          "reliant.v1.ProjectAppDeletion": [
+            {
+              "name": "app",
+              "kind": "string"
+            },
+            {
+              "name": "status",
+              "kind": "enum",
+              "type_name": "reliant.v1.ProjectAppDeletionStatus"
+            },
+            {
+              "name": "message",
+              "kind": "string"
+            },
+            {
+              "name": "purge_after",
+              "kind": "string",
+              "optional": true
+            }
+          ],
           "reliant.v1.ProjectCheckout": [
             {
               "name": "daemon_id",
@@ -54615,6 +54773,12 @@
               "kind": "message",
               "type_name": "reliant.v1.ProjectMachineRemoval",
               "repeated": true
+            },
+            {
+              "name": "app_deletions",
+              "kind": "message",
+              "type_name": "reliant.v1.ProjectAppDeletion",
+              "repeated": true
             }
           ],
           "reliant.v1.RecloneProjectOnDaemonRequest": [
@@ -54659,6 +54823,12 @@
             {
               "name": "triggers_resumed",
               "kind": "int32"
+            },
+            {
+              "name": "app_deletions",
+              "kind": "message",
+              "type_name": "reliant.v1.ProjectAppDeletion",
+              "repeated": true
             }
           ],
           "reliant.v1.SaveProjectPromptsRequest": [
@@ -54835,6 +55005,7 @@
           "reliant.v1.PreviewProjectOrgMoveResponse": "reliant/v1/project.proto",
           "reliant.v1.Project": "reliant/v1/project.proto",
           "reliant.v1.ProjectApp": "reliant/v1/project.proto",
+          "reliant.v1.ProjectAppDeletion": "reliant/v1/project.proto",
           "reliant.v1.ProjectCheckout": "reliant/v1/project.proto",
           "reliant.v1.ProjectDaemon": "reliant/v1/project.proto",
           "reliant.v1.ProjectDaemonNestedRepo": "reliant/v1/project.proto",
@@ -54900,6 +55071,20 @@
             "HOSTED_APPS_STATE_OK",
             "HOSTED_APPS_STATE_NO_ACCESS",
             "HOSTED_APPS_STATE_UNAVAILABLE"
+          ],
+          "reliant.v1.ProjectAppDeletionStatus": [
+            "PROJECT_APP_DELETION_STATUS_UNSPECIFIED",
+            "PROJECT_APP_DELETION_STATUS_SCHEDULED",
+            "PROJECT_APP_DELETION_STATUS_PENDING",
+            "PROJECT_APP_DELETION_STATUS_NEEDS_ADMIN",
+            "PROJECT_APP_DELETION_STATUS_NEEDS_STEP_UP",
+            "PROJECT_APP_DELETION_STATUS_HELD_BY_ANOTHER_PROJECT",
+            "PROJECT_APP_DELETION_STATUS_ALREADY_SCHEDULED",
+            "PROJECT_APP_DELETION_STATUS_NOT_ENABLED",
+            "PROJECT_APP_DELETION_STATUS_CANCELLED",
+            "PROJECT_APP_DELETION_STATUS_PURGE_STARTED",
+            "PROJECT_APP_DELETION_STATUS_PURGING",
+            "PROJECT_APP_DELETION_STATUS_FAILED"
           ],
           "reliant.v1.ProjectAppLink": [
             "PROJECT_APP_LINK_UNSPECIFIED",
@@ -54971,6 +55156,20 @@
             2,
             3
           ],
+          "reliant.v1.ProjectAppDeletionStatus": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11
+          ],
           "reliant.v1.ProjectAppLink": [
             0,
             1,
@@ -55029,6 +55228,10 @@
           "reliant.v1.HostedAppsState": {
             "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
             "GoName": "HostedAppsState"
+          },
+          "reliant.v1.ProjectAppDeletionStatus": {
+            "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "GoName": "ProjectAppDeletionStatus"
           },
           "reliant.v1.ProjectAppLink": {
             "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
@@ -83323,6 +83526,18 @@
       "implementation_candidates": []
     },
     {
+      "id": "ProjectAppDeletions",
+      "name": "ProjectAppDeletions",
+      "kind": "provider",
+      "type": "*github.com/reliant-labs/reliant/internal/app.ProjectAppDeletions",
+      "source": {
+        "path": "internal/app/providers_worker.go",
+        "symbol": "NewProjectAppDeletions"
+      },
+      "methods": [],
+      "implementation_candidates": []
+    },
+    {
       "id": "ProjectGroup",
       "name": "ProjectGroup",
       "kind": "component",
@@ -83385,6 +83600,43 @@
           "type": "*github.com/reliant-labs/reliant/internal/projectaccess.service",
           "source": {
             "path": "internal/projectaccess/service.go",
+            "symbol": "service"
+          },
+          "methods": []
+        }
+      ]
+    },
+    {
+      "id": "Projectappdelete",
+      "name": "Projectappdelete",
+      "kind": "component",
+      "type": "github.com/reliant-labs/reliant/internal/projectappdelete.Service",
+      "source": {
+        "path": "internal/projectappdelete/contract.go",
+        "symbol": "New"
+      },
+      "methods": [],
+      "implementation_candidates": [
+        {
+          "type": "*github.com/reliant-labs/reliant/internal/projectappdelete.MockService",
+          "source": {
+            "path": "internal/projectappdelete/mock_gen.go",
+            "symbol": "MockService"
+          },
+          "methods": []
+        },
+        {
+          "type": "*github.com/reliant-labs/reliant/internal/projectappdelete.forgeMiddlewareService",
+          "source": {
+            "path": "internal/projectappdelete/middleware_gen.go",
+            "symbol": "forgeMiddlewareService"
+          },
+          "methods": []
+        },
+        {
+          "type": "*github.com/reliant-labs/reliant/internal/projectappdelete.service",
+          "source": {
+            "path": "internal/projectappdelete/service.go",
             "symbol": "service"
           },
           "methods": []
@@ -87191,6 +87443,19 @@
     },
     {
       "consumer": "Project",
+      "field": "AppDeletions",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/project.ProjectAppDeletions",
+      "methods": [],
+      "candidates": [
+        "Projectappdelete"
+      ],
+      "providers": [
+        "Projectappdelete"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "Project",
       "field": "Apps",
       "interface": "github.com/reliant-labs/reliant/internal/handlers/project.HostedApps",
       "methods": [],
@@ -87431,6 +87696,19 @@
       "resolution": "unresolved"
     },
     {
+      "consumer": "ProjectAppDeletions",
+      "field": "Deletions",
+      "interface": "github.com/reliant-labs/reliant/internal/projectappdelete.Service",
+      "methods": [],
+      "candidates": [
+        "Projectappdelete"
+      ],
+      "providers": [
+        "Projectappdelete"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
       "consumer": "ProjectGroup",
       "field": "Groups",
       "interface": "github.com/reliant-labs/reliant/internal/handlers/project_group.Groups",
@@ -87492,6 +87770,32 @@
       "interface": "github.com/reliant-labs/reliant/internal/projectaccess.Store",
       "methods": [],
       "candidates": [],
+      "providers": [
+        "Database"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "Projectappdelete",
+      "field": "ControlPlane",
+      "interface": "github.com/reliant-labs/reliant/internal/projectappdelete.ControlPlane",
+      "methods": [],
+      "candidates": [
+        "CallerControlPlane",
+        "ControlPlaneAccounts",
+        "InternalControlPlane"
+      ],
+      "providers": [],
+      "resolution": "unresolved"
+    },
+    {
+      "consumer": "Projectappdelete",
+      "field": "DB",
+      "interface": "github.com/reliant-labs/forge/pkg/orm.Context",
+      "methods": [],
+      "candidates": [
+        "ORM"
+      ],
       "providers": [
         "Database"
       ],
@@ -90521,6 +90825,14 @@
       "component": "ProjectGroup.Tx",
       "source": {
         "path": "internal/handlers/project_group/service.go",
+        "symbol": "New"
+      }
+    },
+    {
+      "code": "binding_unresolved",
+      "component": "Projectappdelete.ControlPlane",
+      "source": {
+        "path": "internal/projectappdelete/contract.go",
         "symbol": "New"
       }
     },
