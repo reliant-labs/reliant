@@ -233,8 +233,6 @@ type Service interface {
 	// ErrCredentialRequestNotFound when it is not shown.
 	GetCredentialRequest(ctx context.Context, token, environmentID, id string) (CredentialRequest, error)
 
-<<<<<<< HEAD
-=======
 	// NotifyMemberUnreadNotices asks control-plane to email one org member,
 	// at most daily, how many notices wait unread in their Inbox
 	// (OrgNotifyInternalService.NotifyMemberUnreadNotices; a fixed template
@@ -260,7 +258,6 @@ type Service interface {
 	// *ProjectOrgMoveError for a site never published.
 	GetOrgSite(ctx context.Context, orgID, site string) (OrgSite, error)
 
->>>>>>> refs/remotes/origin/main
 	// GetModelListPrices reads the list price of each model from
 	// control-plane's LLMPriceInternalService (LiteLLM's model catalog;
 	// docs/design/org-provider-accounts.md §5, P9), one per ref in order, and

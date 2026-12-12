@@ -74,14 +74,11 @@ type Deps struct {
 	// (org-provider-accounts §11.3). nil lists none.
 	// forge:optional-dep
 	Members OrgMemberCounter
-<<<<<<< HEAD
-=======
 	// MlRemediations lists the ML remediation proposals of the caller's
 	// orgs, from the control plane, as the caller (inbox_ml_remediation.go).
 	// nil (self-hosted, no control plane) lists none.
 	// forge:optional-dep
 	MlRemediations MlRemediations
->>>>>>> refs/remotes/origin/main
 	// GrantRequests lists the pending access requests of host-pinned
 	// connections: the caller's own, and those of the orgs they administer.
 	// nil lists none.

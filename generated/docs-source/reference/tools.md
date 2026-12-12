@@ -46,9 +46,13 @@ Tools are organized by tags for filtering:
 - [Workflow Management](#workflow-management) (28 tools)
 - [System & Execution](#system--execution) (4 tools)
 <<<<<<< HEAD
+<<<<<<< HEAD
 - [Other Tools](#other-tools) (151 tools)
 =======
 - [Other Tools](#other-tools) (159 tools)
+>>>>>>> refs/remotes/origin/main
+=======
+- [Other Tools](#other-tools) (160 tools)
 >>>>>>> refs/remotes/origin/main
 
 ---
@@ -1868,6 +1872,7 @@ _Miscellaneous tools and utilities._
 | [`github__pr_create`](#github__pr_create) | integration | Open a pull request merging head into base. The head branch must already be pushed (from a worksp... |
 | [`github__pr_get`](#github__pr_get) | integration | Return one pull request: title, body, state, draft and merged flags, the head and base refs (bran... |
 | [`github__pr_list_files`](#github__pr_list_files) | integration | List the files a pull request changes: filename, status (added, modified, removed, renamed, ...),... |
+| [`github__pr_list_open`](#github__pr_list_open) | integration | Reads the open-pull-request endpoint, not the search index. Refuses an ambiguous full last page r... |
 | [`github__pr_review_comment_reply`](#github__pr_review_comment_reply) | integration | Post a reply to an inline review comment, in the same thread. comment_id is the id of a comment i... |
 | [`github__pr_review_comments_list`](#github__pr_review_comments_list) | integration | List the inline review comments on a pull request: comments attached to a line of the diff, inclu... |
 | [`github__pr_review_create`](#github__pr_review_create) | integration | Submit a review on a pull request with a verdict: COMMENT (the default), APPROVE, or REQUEST_CHAN... |
@@ -2385,6 +2390,14 @@ Return one pull request: title, body, state, draft and merged flags, the head an
 **Tags:** `integration`
 
 List the files a pull request changes: filename, status (added, modified, removed, renamed, ...), line counts and the unified diff hunk (patch). patch is null for binary files and very large diffs. Follows GitHub's pagination up to 1000 files; GitHub itself caps the list at 3000. For a large pull request, list it with include_patch false (names and line counts only), then fetch diffs a directory at a time with path_prefix.
+
+---
+
+### github__pr_list_open
+
+**Tags:** `integration`
+
+Reads the open-pull-request endpoint, not the search index. Refuses an ambiguous full last page rather than claiming no matching PR exists.
 
 ---
 

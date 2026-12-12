@@ -75,8 +75,6 @@ func (r *inboxReads) itemOrg(it *reliantv1.InboxItem) (*string, itemPlacement) {
 		org := orgKeyItemOrg(it)
 		return &org, placedInOrg
 	}
-<<<<<<< HEAD
-=======
 	if org, ok := noticeOrg(it); ok {
 		// Sent by a run of that org; stored with it, so it stays in that
 		// org's scope after the run is gone.
@@ -87,7 +85,6 @@ func (r *inboxReads) itemOrg(it *reliantv1.InboxItem) (*string, itemPlacement) {
 		org := it.GetMlRemediation().GetOrgId()
 		return &org, placedInOrg
 	}
->>>>>>> refs/remotes/origin/main
 	if it.Kind == reliantv1.InboxItemKind_INBOX_ITEM_KIND_CONNECTION_GRANT_REQUEST {
 		// About the connection's organization; a personal connection's
 		// request is its owner's, in every scope.

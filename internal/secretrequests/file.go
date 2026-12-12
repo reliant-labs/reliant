@@ -133,7 +133,6 @@ func (s *Service) File(ctx context.Context, in FileInput) (*Filed, error) {
 			ProjectID: in.ProjectID, WorkflowName: in.WorkflowName, Source: source, Ref: ref,
 			Digest: in.Workflow.Digest, Hosts: in.Hosts,
 		},
-<<<<<<< HEAD
 		Reason:        in.Reason,
 		RunID:         in.RunID,
 		Kind:          in.Kind,
@@ -144,26 +143,14 @@ func (s *Service) File(ctx context.Context, in FileInput) (*Filed, error) {
 	if errors.Is(err, controlplane.ErrCredentialSatisfied) {
 		return &Filed{Satisfied: true}, nil
 	}
-=======
-		Reason: in.Reason,
-		RunID:  in.RunID,
-	})
->>>>>>> refs/remotes/origin/main
 	if err != nil {
 		// control-plane's refusal is the caller's to read (an unknown
 		// environment is NotFound, a malformed ask InvalidArgument).
 		return nil, err
 	}
 	filed := &Filed{RequestID: req.ID, Created: created, Status: req.Status, ExpiresAt: req.ExpiresAt}
-<<<<<<< HEAD
 	if err := s.raiseCard(ctx, in, req); err != nil {
 		s.log.WarnContext(ctx, "could not raise the card of a secret request", "request_id", req.ID, "error", err)
-=======
-	if in.ChatID != "" {
-		if err := s.raiseCard(ctx, in, req); err != nil {
-			s.log.WarnContext(ctx, "could not raise the card of a secret request", "request_id", req.ID, "error", err)
-		}
->>>>>>> refs/remotes/origin/main
 	}
 	if created {
 		if _, err := s.deps.ControlPlane.NotifyOrgCredentialRequested(ctx, controlplane.OrgCredentialRequestedNotice{
@@ -189,18 +176,14 @@ func principalRef(p core.GrantPrincipal) (source, ref string) {
 
 // raiseCard puts the request's card in in.ChatID, once per request: a card
 // that is already there (this request was filed before) is left as it is.
-<<<<<<< HEAD
 // With no chat (a workflow enabled from its page) the card has none: only
 // the Inbox of the organization's owners and admins lists it, which reads
 // cards by organization, not by chat.
-=======
->>>>>>> refs/remotes/origin/main
 func (s *Service) raiseCard(ctx context.Context, in FileInput, req controlplane.CredentialRequest) error {
 	entity := core.SecretRequestCardEntityPrefix + req.ID
 	meta := core.SecretRequestCard{
 		Kind: core.ApprovalKindSecretRequest, RequestID: req.ID, OrgID: in.OrgID,
 		EnvironmentID: req.EnvironmentID, Environment: in.Environment, SecretName: in.SecretName,
-<<<<<<< HEAD
 		RequestKind: firstNonEmpty(req.Kind, in.Kind), Workflow: in.Workflow, WorkflowName: in.WorkflowName, Hosts: in.Hosts,
 		Reason: in.Reason, RequestedBy: in.UserID, RunID: in.RunID, RequestedAt: req.CreatedAt, ExpiresAt: req.ExpiresAt,
 		ToolCallID: in.ToolCallID,
@@ -210,10 +193,6 @@ func (s *Service) raiseCard(ctx context.Context, in FileInput, req controlplane.
 		if in.TTLDays > 0 {
 			meta.TTL = fmt.Sprintf("%dd", in.TTLDays)
 		}
-=======
-		RequestKind: req.Kind, Workflow: in.Workflow, WorkflowName: in.WorkflowName, Hosts: in.Hosts,
-		Reason: in.Reason, RequestedBy: in.UserID, RunID: in.RunID, RequestedAt: req.CreatedAt, ExpiresAt: req.ExpiresAt,
->>>>>>> refs/remotes/origin/main
 	}
 	if meta.RequestedAt.IsZero() {
 		meta.RequestedAt = s.now()
@@ -248,12 +227,9 @@ func (s *Service) raiseCard(ctx context.Context, in FileInput, req controlplane.
 		if err := s.deps.Cards.CreateApproval(ctx, card); err != nil {
 			return fmt.Errorf("create the secret request card: %w", err)
 		}
-<<<<<<< HEAD
 		if in.ChatID == "" {
 			return nil
 		}
-=======
->>>>>>> refs/remotes/origin/main
 		if err := s.deps.Cards.UpdateChatUnread(ctx, in.ChatID, true, "approval_required"); err != nil {
 			return fmt.Errorf("mark the chat unread: %w", err)
 		}
@@ -261,17 +237,12 @@ func (s *Service) raiseCard(ctx context.Context, in FileInput, req controlplane.
 	})
 }
 
-<<<<<<< HEAD
 // announce tells the chat's feed the card's state; a card with no chat has
 // no feed.
 func (s *Service) announce(ctx context.Context, card *core.Approval, status, reason string) error {
 	if card.ChatID == "" {
 		return nil
 	}
-=======
-// announce tells the chat's feed the card's state.
-func (s *Service) announce(ctx context.Context, card *core.Approval, status, reason string) error {
->>>>>>> refs/remotes/origin/main
 	update := map[string]any{
 		"update_type": "approval", "id": card.ID, "approval_type": "tool_call", "entity_id": card.EntityID,
 		"status": status, "title": card.Title, "created_at": card.CreatedAt.Format(time.RFC3339),

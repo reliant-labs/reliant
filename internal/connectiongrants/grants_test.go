@@ -111,8 +111,6 @@ func TestGrantsAreAdminAndPersonOnly(t *testing.T) {
 	assert.Equal(t, "human_only", reasonOf(err))
 }
 
-<<<<<<< HEAD
-=======
 func TestPersonalGrantAndRequestListsArePersonOnly(t *testing.T) {
 	f := newFixture(t)
 	conn := f.connection("", "mel", "Mine")
@@ -149,7 +147,6 @@ func TestPersonalGrantAndRequestListsArePersonOnly(t *testing.T) {
 	}
 }
 
->>>>>>> refs/remotes/origin/main
 // A membership lookup that cannot answer is Unavailable, never an allow.
 func TestGrantsFailClosedOnAMembershipOutage(t *testing.T) {
 	f := newFixture(t)

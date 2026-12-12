@@ -18,10 +18,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/authz"
 	"github.com/reliant-labs/reliant/internal/controlplane"
 	"github.com/reliant-labs/reliant/internal/db/core"
-<<<<<<< HEAD
 	"github.com/reliant-labs/reliant/internal/secretasks"
-=======
->>>>>>> refs/remotes/origin/main
 )
 
 // txOptions is the isolation a card's write and close run at.

@@ -58,11 +58,7 @@ var inboxItemPrefixes = []string{
 	inboxFailingPrefix, inboxLaunchFailedPrefix, inboxStoragePrefix,
 	inboxNeedsSetupPrefix, inboxRecoveryPrefix, inboxRunPausedPrefix, inboxDefinitionBrokenPrefix,
 	inboxWorktreeReclaimPrefix, inboxWorktreeMarkedPrefix, inboxPersonalFundingPrefix, inboxOrgKeyRejectedPrefix,
-<<<<<<< HEAD
-	inboxNoOrgAccountPrefix, inboxOnPersonalAccountsPrefix, inboxConnectionGrantPrefix,
-=======
 	inboxNoOrgAccountPrefix, inboxOnPersonalAccountsPrefix, inboxNoticePrefix, inboxMlRemediationPrefix, inboxConnectionGrantPrefix,
->>>>>>> refs/remotes/origin/main
 }
 
 // maxInboxDismissBatch bounds one Dismiss/Restore call ("Dismiss all" on a

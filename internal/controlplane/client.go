@@ -155,10 +155,7 @@ type client struct {
 	organizations  organizationv1connect.OrganizationServiceClient
 	deploy         deployv1connect.DeployServiceClient
 	secretStore    secretstorev1connect.SecretStoreServiceClient
-<<<<<<< HEAD
-=======
 	mlRemediations mlremediationv1connect.MlRemediationServiceClient
->>>>>>> refs/remotes/origin/main
 }
 
 // New returns the adapter for the control plane deps.ControlPlane names.
@@ -193,10 +190,7 @@ func New(deps Deps) Service {
 		organizations:  organizationv1connect.NewOrganizationServiceClient(rpcClient, baseURL, rpcOpts...),
 		deploy:         deployv1connect.NewDeployServiceClient(rpcClient, baseURL, rpcOpts...),
 		secretStore:    secretstorev1connect.NewSecretStoreServiceClient(rpcClient, baseURL, rpcOpts...),
-<<<<<<< HEAD
-=======
 		mlRemediations: mlremediationv1connect.NewMlRemediationServiceClient(rpcClient, baseURL, rpcOpts...),
->>>>>>> refs/remotes/origin/main
 	}
 }
 

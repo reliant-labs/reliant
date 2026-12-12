@@ -80,11 +80,7 @@ func (s *Service) ListInbox(
 	}
 	// The read may be shared with concurrent calls (sharedRead): this
 	// response gets its own copies.
-<<<<<<< HEAD
-	for _, shared := range [][]*reliantv1.InboxItem{read.failing, read.storage, read.declarations, read.recovery, read.orgKeys, read.automationNotices, read.connectionGrants} {
-=======
 	for _, shared := range [][]*reliantv1.InboxItem{read.failing, read.storage, read.declarations, read.recovery, read.orgKeys, read.automationNotices, read.notices, read.mlRemediations, read.connectionGrants} {
->>>>>>> refs/remotes/origin/main
 		for _, it := range shared {
 			items = append(items, proto.CloneOf(it))
 		}

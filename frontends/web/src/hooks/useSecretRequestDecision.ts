@@ -23,16 +23,11 @@ export interface SecretRequestDecision {
   /** The last decision's failure, or a notice it closed with. */
   error: string | null;
   notice: string | null;
-<<<<<<< HEAD
   /**
    * Resolves true when the card was closed by this decision. `quiet` keeps a
    * failure off the card (an automatic attempt leaves it open for others).
    */
   decide(decision: SecretDecision, options?: { quiet?: boolean }): Promise<boolean>;
-=======
-  /** Resolves true when the card was closed by this decision. */
-  decide(decision: SecretDecision): Promise<boolean>;
->>>>>>> refs/remotes/origin/main
 }
 
 export function useSecretRequestDecision(card: SecretRequestCard, approvalId: string): SecretRequestDecision {
@@ -45,11 +40,7 @@ export function useSecretRequestDecision(card: SecretRequestCard, approvalId: st
   const [notice, setNotice] = useState<string | null>(null);
 
   const decide = useCallback(
-<<<<<<< HEAD
     async (decision: SecretDecision, options?: { quiet?: boolean }) => {
-=======
-    async (decision: SecretDecision) => {
->>>>>>> refs/remotes/origin/main
       setBusy(true);
       setError(null);
       setNotice(null);
@@ -71,11 +62,7 @@ export function useSecretRequestDecision(card: SecretRequestCard, approvalId: st
       } catch (err) {
         const cause = err instanceof SecretDecisionError ? err.cause : err;
         // Closing the step-up dialog is a choice, not a failure.
-<<<<<<< HEAD
         if (!isStepUpCancelled(cause) && !options?.quiet) setError(err instanceof Error ? err.message : String(err));
-=======
-        if (!isStepUpCancelled(cause)) setError(err instanceof Error ? err.message : String(err));
->>>>>>> refs/remotes/origin/main
         return false;
       } finally {
         setBusy(false);

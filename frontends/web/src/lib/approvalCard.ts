@@ -240,11 +240,7 @@ export function hasOptions(approval: { options?: readonly ApprovalChoice[] }): b
  * Otherwise each of them stays out and is decided on its own card, since one
  * Approve all can answer only one value.
  */
-<<<<<<< HEAD
-export function planApprovalBatch<T extends { title: string; connectionProposal?: unknown; secretRequest?: unknown; options?: readonly ApprovalChoice[] }>(
-=======
 export function planApprovalBatch<T extends { title: string; connectionProposal?: unknown; secretRequest?: unknown; secretUse?: unknown; options?: readonly ApprovalChoice[] }>(
->>>>>>> refs/remotes/origin/main
   approvals: readonly T[],
 ): ApprovalBatchPlan<T> {
   const plan: ApprovalBatchPlan<T> = { together: [], grants: [], apart: [] };
@@ -259,15 +255,12 @@ export function planApprovalBatch<T extends { title: string; connectionProposal?
       plan.apart.push({ approval, reason: SECRET_REQUEST_REASON });
       continue;
     }
-<<<<<<< HEAD
-=======
     // The server approves a secret-use card only on its own
     // (ReasonSecretUseApprovedAlone): never offer it in a batch.
     if (approval.secretUse || SECRET_USE_OPERATION.test(approval.title)) {
       plan.apart.push({ approval, reason: SECRET_USE_REASON });
       continue;
     }
->>>>>>> refs/remotes/origin/main
     if (card.legacyActivation) {
       plan.apart.push({ approval, reason: LEGACY_ACTIVATION_REASON });
       continue;
