@@ -832,6 +832,57 @@ func (m *MockMachineCheckouts) ListProjectDaemonDetachmentsForDaemonCalls() []Mo
 // Compile-time check.
 var _ MachineCheckouts = (*MockMachineCheckouts)(nil)
 
+// forge:section MockProjectPathDismissals
+// forge:hash=dbdbb46c82447b9f7cee553e0dd0c58c75aced768b03341abd50b7fb752a4b75
+
+// MockProjectPathDismissals is a test mock for the ProjectPathDismissals interface.
+//
+// The embedded contractkit.Recorder records every call so tests can
+// assert call counts and captured arguments; each method's <Method>Calls
+// returns its calls with every argument as a named, typed field. Set
+// XxxFunc fields to override per-method behaviour; unset methods return the
+// canonical "MockProjectPathDismissals.<Method>Func not set" error.
+type MockProjectPathDismissals struct {
+	contractkit.Recorder
+	ProjectPathDismissedFunc func(context.Context, string, []string, string) (bool, error)
+}
+
+// ProjectPathDismissed records the call and delegates to ProjectPathDismissedFunc when set.
+func (m *MockProjectPathDismissals) ProjectPathDismissed(ctx context.Context, userID string, orgKeys []string, path string) (bool, error) {
+	m.Recorder.Record("ProjectPathDismissed", ctx, userID, orgKeys, path)
+	if m.ProjectPathDismissedFunc != nil {
+		return m.ProjectPathDismissedFunc(ctx, userID, orgKeys, path)
+	}
+	return false, contractkit.MockNotSet("MockProjectPathDismissals", "ProjectPathDismissed")
+}
+
+// MockProjectPathDismissalsProjectPathDismissedCall is one recorded call of MockProjectPathDismissals.ProjectPathDismissed, one
+// field per parameter.
+type MockProjectPathDismissalsProjectPathDismissedCall struct {
+	Ctx     context.Context
+	UserID  string
+	OrgKeys []string
+	Path    string
+}
+
+// ProjectPathDismissedCalls returns every recorded ProjectPathDismissed call, oldest first, with
+// its arguments typed. It reads the same log as Calls("ProjectPathDismissed").
+func (m *MockProjectPathDismissals) ProjectPathDismissedCalls() []MockProjectPathDismissalsProjectPathDismissedCall {
+	var out []MockProjectPathDismissalsProjectPathDismissedCall
+	for _, c := range m.Recorder.Calls("ProjectPathDismissed") {
+		var r MockProjectPathDismissalsProjectPathDismissedCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.UserID, _ = c.Args[1].(string)
+		r.OrgKeys, _ = c.Args[2].([]string)
+		r.Path, _ = c.Args[3].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// Compile-time check.
+var _ ProjectPathDismissals = (*MockProjectPathDismissals)(nil)
+
 // forge:section MockMachineDetachments
 // forge:hash=c2987b427e9a78661999fec0b480349f48919c287de05be7d54cf9ec177c6e96
 
