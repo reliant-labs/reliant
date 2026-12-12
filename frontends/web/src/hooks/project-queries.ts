@@ -33,6 +33,7 @@ import { partialMatchKey, useQuery, useQueryClient, type QueryClient } from "@ta
 import {
   GetProjectPromptsResponseSchema,
   ProjectService,
+  ProjectAppDeletionStatus,
   ProjectInstallState,
   type FileChange as ProtoFileChange,
   type GetProjectGitInfoResponse,
@@ -573,6 +574,36 @@ export async function updateProject(projectId: string, input: UpdateProjectInput
   return projectFromProto(updated);
 }
 
+/**
+ * What a delete says about the hosted apps it took along: nothing when every
+ * one was scheduled for deletion with the project; otherwise which were kept,
+ * and why (DeleteProjectResponse.app_deletions).
+ */
+export function keptAppsNotice(deletions: readonly { app: string; status: ProjectAppDeletionStatus; message: string }[]): string | null {
+  const kept = deletions.filter(
+    (d) =>
+      d.status !== ProjectAppDeletionStatus.SCHEDULED &&
+      d.status !== ProjectAppDeletionStatus.ALREADY_SCHEDULED &&
+      d.status !== ProjectAppDeletionStatus.PURGING,
+  );
+  if (kept.length === 0) return null;
+  const line = (d: { app: string; status: ProjectAppDeletionStatus; message: string }) => {
+    switch (d.status) {
+      case ProjectAppDeletionStatus.PENDING:
+        return `${d.app} will be deleted once the control plane answers`;
+      case ProjectAppDeletionStatus.NEEDS_ADMIN:
+        return `${d.app} was kept: deleting an app needs an org owner or admin`;
+      case ProjectAppDeletionStatus.NEEDS_STEP_UP:
+        return `${d.app} was kept: it has a protected environment, delete it from its page`;
+      case ProjectAppDeletionStatus.HELD_BY_ANOTHER_PROJECT:
+        return `${d.app} was kept: another project holds it`;
+      default:
+        return `${d.app} was kept${d.message ? `: ${d.message}` : ""}`;
+    }
+  };
+  return kept.map(line).join(". ") + ".";
+}
+
 export interface DeleteProjectOptions {
   /**
    * One of a batch (the Projects page's bulk delete): no toast and no
@@ -582,7 +613,9 @@ export interface DeleteProjectOptions {
 }
 
 export async function deleteProject(projectId: string, options: DeleteProjectOptions = {}): Promise<void> {
-  await client.deleteProject({ projectId });
+  const response = await client.deleteProject({ projectId });
+  const notice = keptAppsNotice(response.appDeletions ?? []);
+  if (notice && !options.quiet) toast.info(notice);
   // From whichever org's list holds it, not only the tab's current one.
   queryClient.setQueriesData<ListProjectsResponse>({ queryKey: projectServiceKeys.listProjects.all }, (prev) =>
     prev && prev.projects.some((row) => row.id === projectId)
